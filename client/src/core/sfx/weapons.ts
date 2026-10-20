@@ -171,6 +171,13 @@ const SHOT_LAYERS: Partial<Record<number, [name: string, gain: number, rate?: nu
     ['dash2', 0.85, 1.5],
     ['hg_tick', 0.4, 2.2, 3000, 0.05, 0.04],
   ],
+  // Shocklance: the Laser Construction Kit's short burst — a bright
+  // plasma zap with a hard transient and a fast-decaying tail. Cut at
+  // 0.62s (the tail is already at -26dB there, so the fade is inaudible)
+  // to keep the ring from smearing over the next zap at the 2s cadence.
+  [WeaponType.Shocklance]: [
+    ['UL_Short_burst_118', 0.8, 1, undefined, 0.62],
+  ],
   // Chaingun @ ~11/s: voice is the authentic T2 fire crack (bright
   // high-band snap — 60% of its energy sits >2kHz, vs the old sample's
   // mid-heavy body that stacked into sputter). Punch lives in ONE
@@ -260,7 +267,8 @@ const SYNTH_SHOTS: Record<number, (g: GainNode) => void> = {
   [WeaponType.Sprinkler]:  synthSprinkler,
   [WeaponType.Railgun]:   (g): void => { osc('sawtooth', 2600, 200, 0.22, 0.25, g); noise(0.15, 0.2, g, 'highpass', 4000, 6000); },
   [WeaponType.Lightning]: synthLightning,
-  // Shocklance: one fat discharge — bright noise snap + a falling saw zap
+  // Shocklance: FALLBACK only (the bank may not have decoded the sample
+  // yet) — one fat discharge: bright noise snap + a falling saw zap
   // + a chest thump + a sizzle tail so the bolt lingers audibly after
   // the flash (sells the cycle's one-shot, not a beam tick).
   [WeaponType.Shocklance]: (g): void => {

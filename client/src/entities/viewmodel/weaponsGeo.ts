@@ -84,16 +84,27 @@ export const FIST_JAB = new THREE.Vector3(-0.02, -0.14, -0.62);
 // know where to land back.
 export const FIST_ROT = new THREE.Euler(0.15, 0.25, -0.1);
 
-// Warhammer swing path (viewmodel-group space): the swing env writes
-// position+rotation through these staged poses — cock up-right, chop
-// across to low-left, exit off-frame bottom.
-export const HAMMER_COCK = new THREE.Vector3(0.42, -0.42, -0.5);
-export const HAMMER_UP = new THREE.Vector3(0.3, 0.1, -0.55);
-export const HAMMER_LOW = new THREE.Vector3(-0.26, -0.1, -0.5);
-export const HAMMER_EXIT = new THREE.Vector3(-0.45, -0.5, -0.5);
-export const HAMMER_ROT_COCK = new THREE.Euler(0.15, -0.25, 0.75);
-export const HAMMER_ROT_LOW = new THREE.Euler(-0.35, 0.2, -1.05);
-export const HAMMER_ROT_EXIT = new THREE.Euler(-0.1, 0.3, -0.7);
+// Warhammer swing path (viewmodel-group space). The HANDLE leads: the
+// grip sweeps right→left across the frame and the head DRAGS behind it
+// (overlapping action), then whips into the contact a beat later. That
+// lag is what makes a rigid prop read as a swing instead of a slide —
+// the head arrives at the crosshair last, and it is arriving fast.
+//
+// The entry is handle-first: the grip sits close to the camera in the
+// lower right with the head still off-frame, so the swing comes in from
+// the right the way a hand sweeps across the view.
+//
+// Euler is (pitch, yaw, roll) with the head on the local -Z: pitch
+// positive lifts the head (it hangs above the grip), yaw negative puts
+// it right of the hand.
+export const HAMMER_ENTER = new THREE.Vector3(0.05, 0.00, -0.01);
+export const HAMMER_COCK = new THREE.Vector3(0.01, 0.02, 0.03);
+export const HAMMER_CONTACT = new THREE.Vector3(-0.15, 0.10, -0.07);
+export const HAMMER_EXIT = new THREE.Vector3(-0.33, -0.02, -0.05);
+export const HAMMER_ROT_ENTER = new THREE.Euler(0.62, -0.75, 0.20);
+export const HAMMER_ROT_COCK = new THREE.Euler(0.81, -0.38, 0.10);
+export const HAMMER_ROT_CONTACT = new THREE.Euler(0.22, 0.32, -0.25);
+export const HAMMER_ROT_EXIT = new THREE.Euler(-0.41, 0.85, -0.55);
 
 export function buildHandAndFlash(parent: THREE.Group): HandFlash {
 // Muzzle flash — single billboard quad at the bore, additive, ~70ms.
@@ -138,36 +149,52 @@ fistGroup.rotation.copy(FIST_ROT);
 fistGroup.visible = false;
 parent.add(fistGroup);
 
-// Warhammer — the melee swing prop at full viewmodel scale. Haft along
-// the strike axis (-Z) with the steel head across the tip: face block
-// ahead, claw spike back. The swing env flies it through the staged
-// HAMMER_* poses; it owns the frame while the gun dips underneath.
+// Warhammer — the melee swing prop. Sized for the SCREEN, not for a
+// real workshop: at true scale (8cm head, 14mm haft) it read as a
+// stick flying around the view, so the head is chunky and the haft
+// short — the head leads the swing, the haft trails it. The group
+// origin is the GRIP: the swing env flies it through the staged
+// HAMMER_* poses and it owns the frame (the gun is holstered).
 const woodMat = new THREE.MeshLambertMaterial({ color: 0x5A_3C_24 });
 const steelMat = new THREE.MeshLambertMaterial({ color: 0xC8_D0_D8, emissive: 0x2A_2E_33 });
 const hammerGroup = new THREE.Group();
-const haft = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.016, 0.5, 6), woodMat);
+// Haft — 38cm of oak, tapering toward the head. Deliberately short: the
+// head is the thing the eye tracks, and a long lever throws it out of
+// frame at the top of the swing.
+const haft = new THREE.Mesh(new THREE.CylinderGeometry(0.026, 0.034, 0.38, 8), woodMat);
 haft.rotation.x = Math.PI / 2;
-haft.position.z = -0.22;
+haft.position.z = -0.16;
 hammerGroup.add(haft);
-const wrap = new THREE.Mesh(new THREE.CylinderGeometry(0.019, 0.019, 0.06, 6), knuckleMat);
+// Leather grip wrap — reads as the hand end of the haft.
+const wrap = new THREE.Mesh(new THREE.CylinderGeometry(0.037, 0.037, 0.12, 8), knuckleMat);
 wrap.rotation.x = Math.PI / 2;
-wrap.position.z = -0.08;
+wrap.position.z = -0.03;
 hammerGroup.add(wrap);
-const head = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.075, 0.16), steelMat);
-head.position.z = -0.5;
+// Steel langet running from the haft up into the head.
+const langet = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.035, 0.16), steelMat);
+langet.position.z = -0.32;
+hammerGroup.add(langet);
+// The head — the whole point of the prop. 26cm across, ~15% of the
+// frame width at the cock.
+const head = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.2, 0.3), steelMat);
+head.position.z = -0.44;
 hammerGroup.add(head);
-const face = new THREE.Mesh(new THREE.BoxGeometry(0.085, 0.08, 0.024), darkMat);
-face.position.z = -0.59;
+// Striking face — darker, slightly proud of the head.
+const face = new THREE.Mesh(new THREE.BoxGeometry(0.275, 0.215, 0.04), darkMat);
+face.position.z = -0.605;
 hammerGroup.add(face);
-const claw = new THREE.Mesh(new THREE.CylinderGeometry(0.005, 0.026, 0.12, 6), steelMat);
-claw.rotation.x = Math.PI / 2;
-claw.position.z = -0.42;
-hammerGroup.add(claw);
-const pommel = new THREE.Mesh(new THREE.SphereGeometry(0.022, 6, 5), steelMat);
-pommel.position.z = 0.04;
+// Rear peen + top spike — the warhammer silhouette.
+const peen = new THREE.Mesh(new THREE.BoxGeometry(0.15, 0.14, 0.12), darkMat);
+peen.position.z = -0.25;
+hammerGroup.add(peen);
+const spike = new THREE.Mesh(new THREE.ConeGeometry(0.042, 0.16, 6), steelMat);
+spike.position.set(0, 0.16, -0.44);
+hammerGroup.add(spike);
+const pommel = new THREE.Mesh(new THREE.SphereGeometry(0.032, 8, 6), steelMat);
+pommel.position.z = 0.05;
 hammerGroup.add(pommel);
-hammerGroup.position.copy(HAMMER_COCK);
-hammerGroup.rotation.copy(HAMMER_ROT_COCK);
+hammerGroup.position.copy(HAMMER_ENTER);
+hammerGroup.rotation.copy(HAMMER_ROT_ENTER);
 hammerGroup.visible = false;
 parent.add(hammerGroup);
   return { fistGroup, hammerGroup, flashMat, flashMesh, flashMesh2 };

@@ -7,7 +7,7 @@ import { VmEnvelopes } from './vmEnvelopes.js';
 import { VmBaked } from './vmBaked.js';
 // Timing constants live with the envelopes — re-export so Player/fire.ts
 // keep importing them from the file they already know.
-export { THROW_RELEASE, THROW_TOTAL, SIDEARM_DRAW_TIME } from './vmEnvelopes.js';
+export { THROW_RELEASE, THROW_TOTAL, SIDEARM_DRAW_TIME, SWING_CONTACT_T, SWING_STRIKE_T } from './vmEnvelopes.js';
 
 // Port of Assets/Scripts/WeaponSway.cs (Unity FPS_Test) — mouse-lag sway,
 // velocity offset, perlin-ish bob, and landing dip.
@@ -47,8 +47,11 @@ const PUNCH_ROT = -0.35; // muzzle tips DOWN (negative like switch) — butt-up 
 const THRUST_Z = -0.21;  // the lance jabs ~21cm — nearly half the gun length
 const THRUST_Y = -0.015;
 const THRUST_ROT = -0.05; // slight nose-down drive — tip stays on the aim line
-const SWING_DIP_Y = -0.14; // gun rides a partial lower while the hammer swings
-const SWING_DIP_ROT = -0.18; // slight muzzle-down — hands the frame to the prop
+// The melee swing HOLSTERS the gun (the envelope hides it) instead of
+// dipping it — a group dip would drag the hammer with it, and the
+// hammer's poses are authored in group-rest space.
+const SWING_DIP_Y = 0;
+const SWING_DIP_ROT = 0;
 
 export class ViewModel {
   readonly group: THREE.Group;
@@ -379,7 +382,8 @@ export class ViewModel {
     this.env.thrust();
   }
 
-  /** Hammer swing — the melee prop chops across while the gun dips. */
+  /** Hammer swing — the melee prop chops down-left through the crosshair
+   *  while the gun is holstered. */
   swing(landed = false): void {
     this.env.swing(landed);
   }

@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { FIST_JAB, FIST_OFF, FIST_ROT, HAMMER_COCK, HAMMER_UP, HAMMER_LOW, HAMMER_EXIT, HAMMER_ROT_COCK, HAMMER_ROT_LOW, HAMMER_ROT_EXIT } from './viewmodel/weaponsGeo.js';
+import { FIST_JAB, FIST_OFF, FIST_ROT, HAMMER_ENTER, HAMMER_COCK, HAMMER_CONTACT, HAMMER_EXIT, HAMMER_ROT_ENTER, HAMMER_ROT_COCK, HAMMER_ROT_CONTACT, HAMMER_ROT_EXIT } from './viewmodel/weaponsGeo.js';
 
 // Animation envelopes — the three dip cycles (belt throw, weapon switch,
 // melee punch) plus their trigger calls. Split out of ViewModel so that
@@ -29,13 +29,29 @@ const THRUST_HOLD = 0.07; // full extension — the zap lands here
 const THRUST_OUT = 0.26; // retract
 export const THRUST_TOTAL = THRUST_IN + THRUST_HOLD + THRUST_OUT;
 
-// Warhammer swing: cock up-right → chop across → exit bottom-left. The
-// gun rides a partial dip underneath — the anims overlap on purpose so
-// the hammer hands the frame back seamlessly.
-const SWING_COCK = 0.09;  // hammer rises into frame
-const SWING_CHOP = 0.15;  // the sweep across
-const SWING_HOLD = 0.06;  // connect dwell — the head stops ON the target
-const SWING_OUT = 0.24;   // follow-through + exit
+// Warhammer swing. The HANDLE leads: the grip sweeps right→left across
+// the frame, the head DRAGS behind it (overlapping action — the base of
+// the chain moves, the far end lags), then whips into the contact a
+// beat later. That lag is what makes a rigid prop read as a swing
+// instead of a slide: the head arrives at the crosshair last, and it is
+// arriving fast.
+//
+// Phases: load (anticipation) → sweep (the handle leads) → whip (the
+// head catches up — this is the impact) → hit-stop → follow-through.
+// The gun is holstered for the whole swing — the hammer IS the melee,
+// and two props in one frame read as clutter.
+const SWING_LOAD = 0.055;  // the grip loads back-right, the head cocks over
+const SWING_SWEEP = 0.05;  // the grip sweeps right→left
+const SWING_WHIP = 0.028;  // the head whips the rest of the way in
+const SWING_HIT_HOLD = 0.05;   // hit-stop — the head planted on the target
+const SWING_WHIFF_HOLD = 0.018; // whiff snaps through
+const SWING_OUT = 0.14;    // follow-through + exit
+/** Seconds from the press to the contact frame — impact FX land here. */
+export const SWING_CONTACT_T = SWING_LOAD + SWING_SWEEP + SWING_WHIP;
+/** Seconds from the press to the strike — the whoosh goes with this. */
+export const SWING_STRIKE_T = SWING_LOAD;
+/** How much of the head's rotation the sweep covers — the rest is the whip. */
+const SWING_HEAD_LAG = 0.35;
 
 // Melee punch: CoD-style — the weapon drops low/right like holstering while
 // an off-hand fist jabs in from bottom-left. Fast in, impact hold, spring back.
@@ -210,46 +226,88 @@ export class VmEnvelopes {
     return 1 - u * u * (3 - 2 * u);
   }
 
-  // Hammer swing envelope: three staged poses — rise in cocked, chop
-  // across (ease-out — the strike lands hard), exit off-frame. The
-  // returned scalar is the gun's partial dip so the anims overlap.
+  // Hammer swing envelope: load → sweep → whip → hit-stop → follow-through.
+  // Position and rotation run on SEPARATE clocks — the grip's path and
+  // the head's rotation are interpolated independently, so the head can
+  // lag the handle and then snap into the contact.
   private updateSwingDip(dt: number): number {
     if (this.swingT < 0) {return 0;}
     this.swingT += dt;
-    const hold = this.swingLanded ? SWING_HOLD : 0;
-    const total = SWING_COCK + SWING_CHOP + hold + SWING_OUT;
+    const hold = this.swingLanded ? SWING_HIT_HOLD : SWING_WHIFF_HOLD;
+    const total = SWING_LOAD + SWING_SWEEP + SWING_WHIP + hold + SWING_OUT;
     const t = this.swingT;
     const hg = this.h.hammerGroup;
+    // The gun steps aside for the whole swing. Re-fetched every tick so a
+    // weapon switch mid-swing can't leave the new gun on screen.
+    const gun = this.h.weapons.get(this.h.activeWeapon);
+    if (gun) {gun.visible = false;}
     if (t >= total) {
       this.swingT = -1;
       hg.visible = false;
-      hg.position.copy(HAMMER_COCK);
-      hg.rotation.copy(HAMMER_ROT_COCK);
+      hg.position.copy(HAMMER_ENTER);
+      hg.rotation.copy(HAMMER_ROT_ENTER);
+      const cur = this.h.weapons.get(this.h.activeWeapon);
+      if (cur) {cur.visible = true;}
       return 0;
     }
-    if (t < SWING_COCK) {
-      const u = t / SWING_COCK;
-      hg.position.lerpVectors(HAMMER_COCK, HAMMER_UP, u);
-      hg.rotation.x = HAMMER_ROT_COCK.x + (HAMMER_ROT_LOW.x - HAMMER_ROT_COCK.x) * u * 0.3;
-      hg.rotation.y = HAMMER_ROT_COCK.y;
-      hg.rotation.z = HAMMER_ROT_COCK.z + (1.2 - HAMMER_ROT_COCK.z) * u; // cock FURTHER before the chop
-      return u * 0.55; // gun starts under — overlap, not a sequential swap
+    if (t < SWING_LOAD) {
+      // Load: the grip pulls back-right and the head cocks over the top.
+      // The handle is what the player sees coming in.
+      const u = t / SWING_LOAD;
+      const e = u * u * (3 - 2 * u);
+      hg.position.lerpVectors(HAMMER_ENTER, HAMMER_COCK, e);
+      hg.rotation.set(
+        HAMMER_ROT_ENTER.x + (HAMMER_ROT_COCK.x - HAMMER_ROT_ENTER.x) * e,
+        HAMMER_ROT_ENTER.y + (HAMMER_ROT_COCK.y - HAMMER_ROT_ENTER.y) * e,
+        HAMMER_ROT_ENTER.z + (HAMMER_ROT_COCK.z - HAMMER_ROT_ENTER.z) * e,
+      );
+      return 0;
     }
-    if (t < SWING_COCK + SWING_CHOP + hold) {
-      const u = Math.min(1, (t - SWING_COCK) / SWING_CHOP);
-      const e = 1 - (1 - u) * (1 - u); // ease-out — the strike lands hard
-      hg.position.lerpVectors(HAMMER_UP, HAMMER_LOW, e);
-      hg.rotation.x = HAMMER_ROT_COCK.x + (HAMMER_ROT_LOW.x - HAMMER_ROT_COCK.x) * e;
-      hg.rotation.y = HAMMER_ROT_COCK.y + (HAMMER_ROT_LOW.y - HAMMER_ROT_COCK.y) * e;
-      hg.rotation.z = 1.2 + (HAMMER_ROT_LOW.z - 1.2) * e;
+    if (t < SWING_LOAD + SWING_SWEEP) {
+      // The handle leads: the grip accelerates across the frame while the
+      // head only covers a third of its rotation — it is being dragged.
+      const u = (t - SWING_LOAD) / SWING_SWEEP;
+      const e = 1 - (1 - u) * (1 - u);
+      hg.position.lerpVectors(HAMMER_COCK, HAMMER_CONTACT, e);
+      const r = e * SWING_HEAD_LAG;
+      hg.rotation.set(
+        HAMMER_ROT_COCK.x + (HAMMER_ROT_CONTACT.x - HAMMER_ROT_COCK.x) * r,
+        HAMMER_ROT_COCK.y + (HAMMER_ROT_CONTACT.y - HAMMER_ROT_COCK.y) * r,
+        HAMMER_ROT_COCK.z + (HAMMER_ROT_CONTACT.z - HAMMER_ROT_COCK.z) * r,
+      );
       return 1;
     }
-    const u = (t - SWING_COCK - SWING_CHOP - hold) / SWING_OUT;
-    const e = u * u * (3 - 2 * u); // smoothstep — exits softly
-    hg.position.lerpVectors(HAMMER_LOW, HAMMER_EXIT, e);
-    hg.rotation.x = HAMMER_ROT_LOW.x + (HAMMER_ROT_EXIT.x - HAMMER_ROT_LOW.x) * e;
-    hg.rotation.y = HAMMER_ROT_LOW.y + (HAMMER_ROT_EXIT.y - HAMMER_ROT_LOW.y) * e;
-    hg.rotation.z = HAMMER_ROT_LOW.z + (HAMMER_ROT_EXIT.z - HAMMER_ROT_LOW.z) * e;
+    if (t < SWING_LOAD + SWING_SWEEP + SWING_WHIP) {
+      // The whip: the head snaps the rest of the way into the contact.
+      // Fast in, hard stop — the impact frame.
+      const u = (t - SWING_LOAD - SWING_SWEEP) / SWING_WHIP;
+      const e = 1 - (1 - u) * (1 - u) * (1 - u);
+      const r = SWING_HEAD_LAG + (1 - SWING_HEAD_LAG) * e;
+      hg.position.copy(HAMMER_CONTACT);
+      hg.rotation.set(
+        HAMMER_ROT_COCK.x + (HAMMER_ROT_CONTACT.x - HAMMER_ROT_COCK.x) * r,
+        HAMMER_ROT_COCK.y + (HAMMER_ROT_CONTACT.y - HAMMER_ROT_COCK.y) * r,
+        HAMMER_ROT_COCK.z + (HAMMER_ROT_CONTACT.z - HAMMER_ROT_COCK.z) * r,
+      );
+      return 1;
+    }
+    if (t < SWING_LOAD + SWING_SWEEP + SWING_WHIP + hold) {
+      // Hit-stop: the head is planted on the target.
+      hg.position.copy(HAMMER_CONTACT);
+      hg.rotation.copy(HAMMER_ROT_CONTACT);
+      return 1;
+    }
+    // Follow-through: the head carries on past the target and out of the
+    // bottom-left. It keeps rotating (momentum) while the grip settles.
+    const u = (t - SWING_LOAD - SWING_SWEEP - SWING_WHIP - hold) / SWING_OUT;
+    const ep = u * u * (3 - 2 * u);
+    const er = 1 - (1 - u) * (1 - u);
+    hg.position.lerpVectors(HAMMER_CONTACT, HAMMER_EXIT, ep);
+    hg.rotation.set(
+      HAMMER_ROT_CONTACT.x + (HAMMER_ROT_EXIT.x - HAMMER_ROT_CONTACT.x) * er,
+      HAMMER_ROT_CONTACT.y + (HAMMER_ROT_EXIT.y - HAMMER_ROT_CONTACT.y) * er,
+      HAMMER_ROT_CONTACT.z + (HAMMER_ROT_EXIT.z - HAMMER_ROT_CONTACT.z) * er,
+    );
     return 1 - u;
   }
 

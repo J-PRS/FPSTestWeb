@@ -109,6 +109,9 @@ export class AudioEngine {
       'announce_rampage.wav', 'announce_dominating.wav', 'announce_unstoppable.wav',
       'announce_firstblood.wav', 'announce_precision.wav', 'announce_eradication.wav',
       'announce_killshot.wav',
+      // Shocklance zap — Laser Construction Kit, "Short bursts" folder.
+      // Original filename kept so the source batch stays greppable.
+      'UL_Short_burst_118.wav',
     ];
     return Promise.all(names.map((n): Promise<Map<string, AudioBuffer> | undefined> => fetch(`/sfx/${n.includes('.') ? n : `${n}.ogg`}`)
       .then((res): Promise<ArrayBuffer> | undefined => res.ok ? res.arrayBuffer() : undefined)
