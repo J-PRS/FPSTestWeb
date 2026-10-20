@@ -9,7 +9,8 @@
  * weaponType is the stable wire ID (binary frames carry it as u8).
  */
 
-import { WeaponType, type WeaponStats, WEAPONS } from './weaponTable.js';
+import { WeaponType, type WeaponStats } from './weaponTable.js';
+import { WEAPONS } from './weaponRows.js';
 export const AOE_VFX_SCALE = 0.8;
 
 /** Melee cone half-angle (cos) — ~57°. The client swings this cone for
@@ -52,7 +53,8 @@ export function scaledDirectDamage(weaponType: number, airtime?: number): number
   return w.directDamage * Math.min(AIRTIME_DMG_CAP, 1 + airtime);
 }
 
-export { WeaponType, WEAPONS, idSeed, jitteredTtl, RIDE_CATCH_R } from './weaponTable.js';
+export { WeaponType, idSeed, jitteredTtl, RIDE_CATCH_R } from './weaponTable.js';
+export { WEAPONS } from './weaponRows.js';
 export type { WeaponStats } from './weaponTable.js';
 
 /** Claimless-combat rollout: intents (shotFired) for these weaponTypes

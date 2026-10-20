@@ -6,7 +6,8 @@
 // cap/label for the loadout menu and HUD. Per-kind behavior (throw visual,
 // plant entity class, SFX) still lives with the entity — visuals can't be
 // shared (three.js isn't importable here).
-import { WEAPONS, WeaponType } from './weaponTable.ts';
+import { WeaponType } from './weaponTable.ts';
+import { WEAPONS } from './weaponRows.ts';
 
 export type DeployKind = 'turret' | 'mortar' | 'cgturret' | 'mine' | 'station' | 'drone' | 'shield' | 'nugget' | 'beacon' | 'watersphere' | 'tether'
   // Authored-only base assets — cap 0 means a player can never plant one;
