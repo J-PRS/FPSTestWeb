@@ -216,7 +216,7 @@ function run(weapons: WeaponType[], seed: number): {
     console.log('\n--- Chaos Mode: Per-Weapon Tally ---');
     console.log('weapon           | kills | deaths | K/D');
     for (const [w, stats] of [...chaosAgg.entries()].sort((a, b) => b[1].kills - a[1].kills)) {
-      const name = WeaponType[w].padEnd(16);
+      const name = (WeaponType[w] ?? String(w)).padEnd(16);
       const kd = stats.deaths > 0 ? (stats.kills / stats.deaths).toFixed(2) : (stats.kills > 0 ? 'inf' : '0');
       console.log(`${name} | ${String(stats.kills).padStart(5)} | ${String(stats.deaths).padStart(6)} | ${kd.padStart(5)}`);
     }
