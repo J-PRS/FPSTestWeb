@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { FIST_JAB, FIST_OFF } from './viewmodel/weaponsGeo.js';
+import { FIST_JAB, FIST_OFF, FIST_ROT, HAMMER_COCK, HAMMER_UP, HAMMER_LOW, HAMMER_EXIT, HAMMER_ROT_COCK, HAMMER_ROT_LOW, HAMMER_ROT_EXIT } from './viewmodel/weaponsGeo.js';
 
 // Animation envelopes — the three dip cycles (belt throw, weapon switch,
 // melee punch) plus their trigger calls. Split out of ViewModel so that
@@ -22,6 +22,12 @@ const SWITCH_RAISE_TIME = 0.16;
 // Sidearm hold-out gates its fire on the raise completing — a "pull it out
 // and it's live" beat, same window the viewmodel spends drawing the gun.
 export const SIDEARM_DRAW_TIME = SWITCH_LOWER_TIME + SWITCH_RAISE_TIME;
+
+// Shocklance thrust: a fast forward jab — the bolt fires at the apex.
+const THRUST_IN = 0.1;   // reach extension
+const THRUST_HOLD = 0.07; // full extension — the zap lands here
+const THRUST_OUT = 0.26; // retract
+export const THRUST_TOTAL = THRUST_IN + THRUST_HOLD + THRUST_OUT;
 
 // Melee punch: CoD-style — the weapon drops low/right like holstering while
 // an off-hand fist jabs in from bottom-left. Fast in, impact hold, spring back.
@@ -60,6 +66,7 @@ export class VmEnvelopes {
   private throwScale = 1; // >1 stretches the wind-up — a satchel plant is deliberate
   private punchT = -1;
   private punchLanded = false;
+  private thrustT = -1;
 
   constructor(private h: EnvHost) {}
 
@@ -100,13 +107,24 @@ export class VmEnvelopes {
     if (this.switchT < 0) {this.switchT = 0;} // already lowering: just retarget
   }
 
-  /** Tick all three envelopes, returning their dip scalars for the pose
+  /** The forward jab — one-shot pull-out weapons (shocklance) time
+   *  their discharge to the apex. */
+  thrust(): void {
+    this.thrustT = 0;
+  }
+
+  /** Seconds until the thrust reaches full extension — the caller fires
+   *  the bolt at exactly this offset so the zap reads at the stab's end. */
+  static readonly THRUST_APEX = THRUST_IN;
+
+  /** Tick all four envelopes, returning their scalars for the pose
    *  composition pass. */
-  tick(dt: number): { dip: number; switchDip: number; punch: number } {
+  tick(dt: number): { dip: number; switchDip: number; punch: number; thrust: number } {
     return {
       dip: this.updateThrowDip(dt),
       switchDip: this.updateSwitchDip(dt),
       punch: this.updatePunchDip(dt),
+      thrust: this.updateThrustDip(dt),
     };
   }
 
@@ -154,6 +172,23 @@ export class VmEnvelopes {
     return dip;
   }
 
+  // Thrust envelope: fast reach-out, brief apex dwell, retract — the
+  // scalar is the extension 0→1→0 (ease-in on the jab, ease-out on the
+  // return so the strike doesn't spring like a kick).
+  private updateThrustDip(dt: number): number {
+    if (this.thrustT < 0) {return 0;}
+    this.thrustT += dt;
+    const t = this.thrustT;
+    if (t >= THRUST_TOTAL) { this.thrustT = -1; return 0; }
+    if (t < THRUST_IN) {
+      const u = t / THRUST_IN;
+      return u * u * (3 - 2 * u); // smoothstep — accelerates into the lunge
+    }
+    if (t < THRUST_IN + THRUST_HOLD) {return 1;}
+    const u = (t - THRUST_IN - THRUST_HOLD) / THRUST_OUT;
+    return 1 - u * u * (3 - 2 * u);
+  }
+
   // Punch swing envelope: snap in, brief apex hold, spring back out.
   // Also flies the fist — weapon envelope drives the gun, this moves the glove.
   private updatePunchDip(dt: number): number {
@@ -166,6 +201,7 @@ export class VmEnvelopes {
       this.punchT = -1;
       this.h.fistGroup.visible = false;
       this.h.fistGroup.position.copy(FIST_OFF);
+      this.h.fistGroup.rotation.copy(FIST_ROT);
       return 0;
     }
     // oxlint-disable-next-line init-declarations -- assigned later
@@ -179,6 +215,10 @@ export class VmEnvelopes {
     else if (t < PUNCH_IN + hold + 0.05) {ft = 1;}
     const ease = 1 - (1 - ft) * (1 - ft); // ease-out — fast launch, lands hard
     this.h.fistGroup.position.lerpVectors(FIST_OFF, FIST_JAB, ease);
+    // Chop roll — the warhammer cocks high (wound back) and follows
+    // through low; without the roll the prop reads as a straight jab,
+    // not a swing.
+    this.h.fistGroup.rotation.z = FIST_ROT.z - 0.55 + ease * 0.95;
     return env;
   }
 }

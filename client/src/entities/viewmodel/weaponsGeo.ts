@@ -1,9 +1,10 @@
 import * as THREE from 'three';
 import { WeaponType } from '../../../../shared/weapons.js';
 import { getMuzzleFlashTexture } from '../../effects/glowTexture.js';
-import { mkPlasmaCannon, mkPlasmaGun, mkSprinkler, mkRailgun, mkLightningGun } from './weaponsGeoEnergy.js';
+import { mkPlasmaCannon, mkPlasmaGun, mkSprinkler, mkRailgun, mkLightningGun, mkShocklance } from './weaponsGeoEnergy.js';
 import { mkPistol, mkRevolver, mkRepair } from './weaponsGeoSidearm.js';
 import { mkBolt, mkDisc, mkChaingun, mkMortar, mkGrenadeLauncher, mkSticky, mkFlak, mkShotgun, mkCannon, mkRpg, mkMrv, mkBombard } from './weaponsGeoBallistic.js';
+import { darkMat } from './weaponKit.js';
 
 // Procedural weapon geometry — every viewmodel gun built from primitives.
 // Extracted from ViewModel's constructor; returns the built maps so the
@@ -36,6 +37,7 @@ export const MODEL_BUILDERS: [number, () => THREE.Group][] = [
   [WeaponType.Repair, mkRepair],
   [WeaponType.MRVLauncher, mkMrv],
   [WeaponType.Bombard, mkBombard],
+  [WeaponType.Shocklance, mkShocklance],
 ];
 
 export function buildWeaponMeshes(parent: THREE.Group, muzzleZ: Record<number, number>): WeaponMeshes {
@@ -69,6 +71,7 @@ export function buildWeaponMeshes(parent: THREE.Group, muzzleZ: Record<number, n
 
 export interface HandFlash {
   fistGroup: THREE.Group;
+  hammerGroup: THREE.Group;
   flashMat: THREE.MeshBasicMaterial;
   flashMesh: THREE.Mesh;
   flashMesh2: THREE.Mesh;
@@ -77,6 +80,20 @@ export interface HandFlash {
 // Fist flight path (group-local space): off-screen bottom-left → jab center
 export const FIST_OFF = new THREE.Vector3(-0.42, -0.34, -0.5);
 export const FIST_JAB = new THREE.Vector3(-0.02, -0.14, -0.62);
+// Rest pose — the punch env sweeps rotation.z through the chop and must
+// know where to land back.
+export const FIST_ROT = new THREE.Euler(0.15, 0.25, -0.1);
+
+// Warhammer swing path (viewmodel-group space): the swing env writes
+// position+rotation through these staged poses — cock up-right, chop
+// across to low-left, exit off-frame bottom.
+export const HAMMER_COCK = new THREE.Vector3(0.42, -0.42, -0.5);
+export const HAMMER_UP = new THREE.Vector3(0.3, 0.1, -0.55);
+export const HAMMER_LOW = new THREE.Vector3(-0.26, -0.1, -0.5);
+export const HAMMER_EXIT = new THREE.Vector3(-0.45, -0.5, -0.5);
+export const HAMMER_ROT_COCK = new THREE.Euler(0.15, -0.25, 0.75);
+export const HAMMER_ROT_LOW = new THREE.Euler(-0.35, 0.2, -1.05);
+export const HAMMER_ROT_EXIT = new THREE.Euler(-0.1, 0.3, -0.7);
 
 export function buildHandAndFlash(parent: THREE.Group): HandFlash {
 // Muzzle flash — single billboard quad at the bore, additive, ~70ms.
@@ -117,8 +134,41 @@ wrist.rotation.x = Math.PI / 2;
 wrist.position.set(0, -0.02, 0.11);
 fistGroup.add(wrist);
 fistGroup.position.copy(FIST_OFF);
-fistGroup.rotation.set(0.15, 0.25, -0.1);
+fistGroup.rotation.copy(FIST_ROT);
 fistGroup.visible = false;
 parent.add(fistGroup);
-  return { fistGroup, flashMat, flashMesh, flashMesh2 };
+
+// Warhammer — the melee swing prop at full viewmodel scale. Haft along
+// the strike axis (-Z) with the steel head across the tip: face block
+// ahead, claw spike back. The swing env flies it through the staged
+// HAMMER_* poses; it owns the frame while the gun dips underneath.
+const woodMat = new THREE.MeshLambertMaterial({ color: 0x5A_3C_24 });
+const steelMat = new THREE.MeshLambertMaterial({ color: 0xC8_D0_D8, emissive: 0x2A_2E_33 });
+const hammerGroup = new THREE.Group();
+const haft = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.016, 0.5, 6), woodMat);
+haft.rotation.x = Math.PI / 2;
+haft.position.z = -0.22;
+hammerGroup.add(haft);
+const wrap = new THREE.Mesh(new THREE.CylinderGeometry(0.019, 0.019, 0.06, 6), knuckleMat);
+wrap.rotation.x = Math.PI / 2;
+wrap.position.z = -0.08;
+hammerGroup.add(wrap);
+const head = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.075, 0.16), steelMat);
+head.position.z = -0.5;
+hammerGroup.add(head);
+const face = new THREE.Mesh(new THREE.BoxGeometry(0.085, 0.08, 0.024), darkMat);
+face.position.z = -0.59;
+hammerGroup.add(face);
+const claw = new THREE.Mesh(new THREE.CylinderGeometry(0.005, 0.026, 0.12, 6), steelMat);
+claw.rotation.x = Math.PI / 2;
+claw.position.z = -0.42;
+hammerGroup.add(claw);
+const pommel = new THREE.Mesh(new THREE.SphereGeometry(0.022, 6, 5), steelMat);
+pommel.position.z = 0.04;
+hammerGroup.add(pommel);
+hammerGroup.position.copy(HAMMER_COCK);
+hammerGroup.rotation.copy(HAMMER_ROT_COCK);
+hammerGroup.visible = false;
+parent.add(hammerGroup);
+  return { fistGroup, hammerGroup, flashMat, flashMesh, flashMesh2 };
 }

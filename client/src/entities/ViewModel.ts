@@ -44,6 +44,9 @@ const PUNCH_Y = -0.3;    // and deep — nearly holstered, not a recoil
 const PUNCH_Z = 0.06;
 const PUNCH_ROLL = 0.5;
 const PUNCH_ROT = -0.35; // muzzle tips DOWN (negative like switch) — butt-up sweep, never recoil-up
+const THRUST_Z = -0.21;  // the lance jabs ~21cm — nearly half the gun length
+const THRUST_Y = -0.015;
+const THRUST_ROT = -0.05; // slight nose-down drive — tip stays on the aim line
 
 export class ViewModel {
   readonly group: THREE.Group;
@@ -63,6 +66,7 @@ export class ViewModel {
     [WeaponType.Shotgun]: -0.41, [WeaponType.Cannon]: -0.53,
     [WeaponType.RocketLauncher]: -0.44, // just past the warhead tip
     [WeaponType.Lightning]: -0.42, // emitter ball at the prong tips
+    [WeaponType.Shocklance]: -0.56, // blade tip — just clear of the point
     [WeaponType.Sticky]: -0.4,
     [WeaponType.Pistol]: -0.17,   // stubby barrel face
     [WeaponType.Revolver]: -0.27, // long barrel + underlug tip
@@ -366,6 +370,11 @@ export class ViewModel {
     this.env.punch(landed);
   }
 
+  /** Forward jab — the shocklance's discharge pose; bolt times to the apex. */
+  thrust(): void {
+    this.env.thrust();
+  }
+
   switchWeapon(index: number): void {
     this.env.switchWeapon(index);
   }
@@ -430,26 +439,26 @@ export class ViewModel {
     this.kickX *= Math.exp(-dt * this.kickDecay * 1.4); // jitter settles faster than the shove
     const kickZ = this.kickAmount * 0.55 * this.kickBack;
     const kickY = this.kickAmount * 0.12;
-    const { dip, switchDip, punch } = this.env.tick(dt);
+    const { dip, switchDip, punch, thrust } = this.env.tick(dt);
     const totalDip = Math.max(dip, switchDip);
 
     const target = this.tmpDir.set(
       REST_POS.x + moveX + bobX + fallX + this.kickX * this.kickAmount + punch * PUNCH_X,
-      REST_POS.y + moveY + bobY + fallY + kickY + dip * THROW_DIP_Y + switchDip * SWITCH_DIP_Y + punch * PUNCH_Y,
-      REST_POS.z + fallZ + kickZ + dip * THROW_DIP_Z + punch * PUNCH_Z
+      REST_POS.y + moveY + bobY + fallY + kickY + dip * THROW_DIP_Y + switchDip * SWITCH_DIP_Y + punch * PUNCH_Y + thrust * THRUST_Y,
+      REST_POS.z + fallZ + kickZ + dip * THROW_DIP_Z + punch * PUNCH_Z + thrust * THRUST_Z
     );
     // Kick contribution isolated for inspect consumers: the recoil is
     // written into vm.group's transform, but gunlab's inspect anchor
     // parks the weapon OUTSIDE vm.group — copy the delta onto the anchor.
     this.kickDeltaPos.set(this.kickX * this.kickAmount + punch * PUNCH_X,
-      kickY + punch * PUNCH_Y, kickZ + punch * PUNCH_Z);
-    this.kickDeltaRotX = this.kickAmount * 0.7 * this.kickAmp + punch * PUNCH_ROT;
+      kickY + punch * PUNCH_Y + thrust * THRUST_Y, kickZ + punch * PUNCH_Z + thrust * THRUST_Z);
+    this.kickDeltaRotX = this.kickAmount * 0.7 * this.kickAmp + punch * PUNCH_ROT + thrust * THRUST_ROT;
     this.kickDeltaRotZ = punch * PUNCH_ROLL + this.kickRoll * this.kickAmount;
     // Snap fast to the kicked pose so the punch is actually visible
     this.group.position.lerp(target, Math.min(dt * 20, 1));
     // Muzzle rise is the readable half of a kick — pitch up hard
     // (×0.55, was 0.28 → ~10° at full strength, mortar/cannon more)
-    this.group.rotation.x = this.baseRotX + this.kickAmount * 0.7 * this.kickAmp + dip * THROW_DIP_ROT + switchDip * SWITCH_DIP_ROT + punch * PUNCH_ROT;
+    this.group.rotation.x = this.baseRotX + this.kickAmount * 0.7 * this.kickAmp + dip * THROW_DIP_ROT + switchDip * SWITCH_DIP_ROT + punch * PUNCH_ROT + thrust * THRUST_ROT;
     this.group.rotation.z = this.baseRotZ + totalDip * THROW_DIP_ROLL + punch * PUNCH_ROLL
       + this.kickRoll * this.kickAmount;
     // Post-write truth: lerped position and instant rotations resolve to
