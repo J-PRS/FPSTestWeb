@@ -29,6 +29,14 @@ const THRUST_HOLD = 0.07; // full extension — the zap lands here
 const THRUST_OUT = 0.26; // retract
 export const THRUST_TOTAL = THRUST_IN + THRUST_HOLD + THRUST_OUT;
 
+// Warhammer swing: cock up-right → chop across → exit bottom-left. The
+// gun rides a partial dip underneath — the anims overlap on purpose so
+// the hammer hands the frame back seamlessly.
+const SWING_COCK = 0.09;  // hammer rises into frame
+const SWING_CHOP = 0.15;  // the sweep across
+const SWING_HOLD = 0.06;  // connect dwell — the head stops ON the target
+const SWING_OUT = 0.24;   // follow-through + exit
+
 // Melee punch: CoD-style — the weapon drops low/right like holstering while
 // an off-hand fist jabs in from bottom-left. Fast in, impact hold, spring back.
 const PUNCH_IN = 0.09;
@@ -46,6 +54,7 @@ export interface EnvHost {
   flashMesh: THREE.Object3D;
   flashMesh2: THREE.Object3D;
   fistGroup: THREE.Object3D;
+  hammerGroup: THREE.Object3D;
   /** Field-shell state the switch must re-wrap onto the new gun. */
   shieldShells: readonly THREE.Object3D[];
   shellColor: number;
@@ -67,6 +76,8 @@ export class VmEnvelopes {
   private punchT = -1;
   private punchLanded = false;
   private thrustT = -1;
+  private swingT = -1;
+  private swingLanded = false;
 
   constructor(private h: EnvHost) {}
 
@@ -117,14 +128,24 @@ export class VmEnvelopes {
    *  the bolt at exactly this offset so the zap reads at the stab's end. */
   static readonly THRUST_APEX = THRUST_IN;
 
-  /** Tick all four envelopes, returning their scalars for the pose
+  /** The melee swing — warhammer chops across while the gun dips.
+   *  `landed` stretches the connect dwell so the head visibly STOPS
+   *  on the target instead of sweeping through it. */
+  swing(landed = false): void {
+    this.swingT = 0;
+    this.swingLanded = landed;
+    this.h.hammerGroup.visible = true;
+  }
+
+  /** Tick all envelopes, returning their scalars for the pose
    *  composition pass. */
-  tick(dt: number): { dip: number; switchDip: number; punch: number; thrust: number } {
+  tick(dt: number): { dip: number; switchDip: number; punch: number; thrust: number; swing: number } {
     return {
       dip: this.updateThrowDip(dt),
       switchDip: this.updateSwitchDip(dt),
       punch: this.updatePunchDip(dt),
       thrust: this.updateThrustDip(dt),
+      swing: this.updateSwingDip(dt),
     };
   }
 
@@ -187,6 +208,49 @@ export class VmEnvelopes {
     if (t < THRUST_IN + THRUST_HOLD) {return 1;}
     const u = (t - THRUST_IN - THRUST_HOLD) / THRUST_OUT;
     return 1 - u * u * (3 - 2 * u);
+  }
+
+  // Hammer swing envelope: three staged poses — rise in cocked, chop
+  // across (ease-out — the strike lands hard), exit off-frame. The
+  // returned scalar is the gun's partial dip so the anims overlap.
+  private updateSwingDip(dt: number): number {
+    if (this.swingT < 0) {return 0;}
+    this.swingT += dt;
+    const hold = this.swingLanded ? SWING_HOLD : 0;
+    const total = SWING_COCK + SWING_CHOP + hold + SWING_OUT;
+    const t = this.swingT;
+    const hg = this.h.hammerGroup;
+    if (t >= total) {
+      this.swingT = -1;
+      hg.visible = false;
+      hg.position.copy(HAMMER_COCK);
+      hg.rotation.copy(HAMMER_ROT_COCK);
+      return 0;
+    }
+    if (t < SWING_COCK) {
+      const u = t / SWING_COCK;
+      hg.position.lerpVectors(HAMMER_COCK, HAMMER_UP, u);
+      hg.rotation.x = HAMMER_ROT_COCK.x + (HAMMER_ROT_LOW.x - HAMMER_ROT_COCK.x) * u * 0.3;
+      hg.rotation.y = HAMMER_ROT_COCK.y;
+      hg.rotation.z = HAMMER_ROT_COCK.z + (1.2 - HAMMER_ROT_COCK.z) * u; // cock FURTHER before the chop
+      return u * 0.55; // gun starts under — overlap, not a sequential swap
+    }
+    if (t < SWING_COCK + SWING_CHOP + hold) {
+      const u = Math.min(1, (t - SWING_COCK) / SWING_CHOP);
+      const e = 1 - (1 - u) * (1 - u); // ease-out — the strike lands hard
+      hg.position.lerpVectors(HAMMER_UP, HAMMER_LOW, e);
+      hg.rotation.x = HAMMER_ROT_COCK.x + (HAMMER_ROT_LOW.x - HAMMER_ROT_COCK.x) * e;
+      hg.rotation.y = HAMMER_ROT_COCK.y + (HAMMER_ROT_LOW.y - HAMMER_ROT_COCK.y) * e;
+      hg.rotation.z = 1.2 + (HAMMER_ROT_LOW.z - 1.2) * e;
+      return 1;
+    }
+    const u = (t - SWING_COCK - SWING_CHOP - hold) / SWING_OUT;
+    const e = u * u * (3 - 2 * u); // smoothstep — exits softly
+    hg.position.lerpVectors(HAMMER_LOW, HAMMER_EXIT, e);
+    hg.rotation.x = HAMMER_ROT_LOW.x + (HAMMER_ROT_EXIT.x - HAMMER_ROT_LOW.x) * e;
+    hg.rotation.y = HAMMER_ROT_LOW.y + (HAMMER_ROT_EXIT.y - HAMMER_ROT_LOW.y) * e;
+    hg.rotation.z = HAMMER_ROT_LOW.z + (HAMMER_ROT_EXIT.z - HAMMER_ROT_LOW.z) * e;
+    return 1 - u;
   }
 
   // Punch swing envelope: snap in, brief apex hold, spring back out.

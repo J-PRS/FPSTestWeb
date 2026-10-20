@@ -4,7 +4,7 @@ import { POWERUP } from '../../shared/pickups.ts';
 
 import { logger } from './logger.ts';
 import { classCanFire } from '../../shared/botClasses.ts';
-import { serverSimmed, BELT_THROW_WEAPONS, beltThrowCost, WeaponType, getWeaponStats, REPAIR_RANGE, WEAPON_FIRE_INTERVAL_S, LANCE_RANGE } from '../../shared/weapons.ts';
+import { serverSimmed, BELT_THROW_WEAPONS, beltThrowCost, WeaponType, getWeaponStats, REPAIR_RANGE, WEAPON_FIRE_INTERVAL_S, LANCE_RANGE, LANCE_CADENCE_S } from '../../shared/weapons.ts';
 import { finiteVec } from '../../shared/wire.ts';
 import type { StructureCollider } from '../../shared/ballSim.ts';
 import { ColliderIndex } from '../../shared/solidWorld.ts';
@@ -388,7 +388,10 @@ w.n += 1;
     // lance damage. No ramp/bank economy — that's the LG's business.
     if (msg.weaponType === WeaponType.Shocklance && dir && this.deps.beamSweep) {
       const lastL = this.lastLance.get(playerId) ?? 0;
-      if (now - lastL < 850) { this.hb('drop.lanceCadence'); return; }
+      // The gate sits 150ms UNDER the client's cadence (the old pair was
+      // 1.0s client / 850ms server) — arrival jitter must never refuse a
+      // shot the honest trigger just released.
+      if (now - lastL < LANCE_CADENCE_S * 1000 - 150) { this.hb('drop.lanceCadence'); return; }
       this.lastLance.set(playerId, now);
       player.protectedUntil = simMs(0);
       const mpos = rewindPos(player, shooterTransitMs(this.deps.transitOf, playerId, player.ping));

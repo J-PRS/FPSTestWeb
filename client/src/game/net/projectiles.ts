@@ -71,7 +71,6 @@ function paintLgBeam(deps: NetCtx['deps'], ownerId: string, origin: THREE.Vector
 // stop (terrain march like the shooter's own trace) + the layered arc
 // burst only when it lands — same "air shots stay invisible" rule.
 const LANCE_STRAND_COLORS = [0xA0_50_FF, 0x40_70_FF, 0xFF_C0_50] as const;
-const _lanceDir = new THREE.Vector3();
 const _lanceUp = new THREE.Vector3();
 const _lanceSide = new THREE.Vector3();
 const _lanceTip = new THREE.Vector3();

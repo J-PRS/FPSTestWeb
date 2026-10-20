@@ -398,27 +398,23 @@ lg.visible = false;
 return lg;
 }
 
-// Weapon 38 — shocklance: an energy SPEAR, not a gun with prongs. The
-// read that survives first person: a long hafted shaft with brass
-// charge coils, then the head — a socket collar opening into two
-// splayed tines converging on a plasma-violet emitter node. Amber
-// cap nodes at the tine tips so the fork reads charged end-to-end.
+// Shocklance — the power spear. A hafted emitter-lance: wrapped charge
+// coils up the grip, a socket collar, two VERTICAL electrodes swept 45°
+// forward off the hub (up and down — they read as the source of the
+// zap), and a real spearblade down the middle with a glow fuller.
 export function mkShocklance(): THREE.Group {
 const ln = new THREE.Group();
-const lnHotMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(0xC0_90_FF).multiplyScalar(EMIT_GAIN) });
-const lnAmberMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(0xFF_D8_66).multiplyScalar(EMIT_GAIN) });
+const lnHotMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(0xB0_80_FF).multiplyScalar(EMIT_GAIN) });
+const lnAmberMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(0xFF_C0_50).multiplyScalar(EMIT_GAIN) });
 
-// Haft — two-stage shaft tapering toward the head, the spear read:
-// fat grip section back by the hand, slimmer fore-shaft to the head.
-ln.add(mkTube(0.052, 0.058, 0.34, 0.12, bodyMat));
-ln.add(mkTube(0.038, 0.048, 0.24, -0.17, darkMat));
-// Charge coils wrapped on the grip — brass rings are the "this shaft
-// stores the zap" tell, same trick as the LG's winding stack.
-for (let i = 0; i < 3; i += 1) {
-  ln.add(mkTube(0.06, 0.06, 0.01, 0.02 + i * 0.08, brassMat));
-  ln.add(mkTube(0.057, 0.057, 0.024, 0.045 + i * 0.08, darkMat));
+// Haft — slimmer than a gun body, it reads as a spear shaft, not a bore.
+ln.add(mkTube(0.045, 0.055, 0.55, 0.1, bodyMat));
+// Charge coils — brass wraps stacked along the grip half: the "stored
+// energy" tell shared with the LG's tesla stack.
+for (let i = 0; i < 5; i += 1) {
+  ln.add(mkTube(0.058, 0.058, 0.012, -0.02 + i * 0.055, brassMat));
 }
-// Glow slits down the haft flanks — a charged spear, not a painted stick.
+// Charge slits — two hot grooves along the haft, violet.
 for (const s of [-1, 1]) {
   const slit = new THREE.Mesh(new THREE.BoxGeometry(0.012, 0.014, 0.26), lnHotMat);
   slit.position.set(s * 0.053, 0, 0.12);
@@ -473,13 +469,13 @@ const core = new THREE.Mesh(new THREE.SphereGeometry(0.024, 10, 8), lnHotMat);
 core.position.z = EMITTER_Z;
 core.layers.enable(BLOOM_LAYER);
 ln.add(core);
-const halo = new THREE.Mesh(
+const corona = new THREE.Mesh(
   new THREE.SphereGeometry(0.05, 12, 10),
-  new THREE.MeshBasicMaterial({ color: new THREE.Color(0xA0_60_FF).multiplyScalar(EMIT_GAIN), transparent: true, opacity: 0.3, depthWrite: false, blending: THREE.AdditiveBlending, fog: false })
+  new THREE.MeshBasicMaterial({ color: new THREE.Color(0x8A_50_FF).multiplyScalar(EMIT_GAIN), transparent: true, opacity: 0.26, depthWrite: false, blending: THREE.AdditiveBlending, fog: false })
 );
-halo.position.z = EMITTER_Z;
-halo.layers.enable(BLOOM_LAYER);
-ln.add(halo);
+corona.position.z = EMITTER_Z;
+corona.layers.enable(BLOOM_LAYER);
+ln.add(corona);
 ln.visible = false;
 return ln;
 }

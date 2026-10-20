@@ -104,6 +104,11 @@ export const CONC_JET_DRAIN = 40;         // jet energy the concussion blast sap
 // Shocklance — the honest ray's reach for the pull-out zap. Shared: the
 // client draws the bolt to the same stop the server's beamSweep pays at.
 export const LANCE_RANGE = 18;
+// Shocklance cadence — seconds between zaps. ONE number, read by the
+// client trigger (the weapon def's rate), the legal-cadence table below
+// (bots, the server's spawn-claim window) and the server's own lance
+// gate, so a lance can't drift into a 2s client against a 1.85s server.
+export const LANCE_CADENCE_S = 2;
 
 // Belt economy — one charge pool feeds every belt throw AND every pack
 // deploy: the nuggets you pick up ARE the ordnance you carry.
@@ -168,7 +173,7 @@ export const WEAPON_FIRE_INTERVAL_S: Partial<Record<WeaponType, number>> = {
   [WeaponType.Sprinkler]: 0.1,
   [WeaponType.HealBeam]: 0.1, // heal ticks like the repair beam — cadence IS the heal rate
   [WeaponType.Melee]: 0.5,
-  [WeaponType.Shocklance]: 1, // one zap per pull-out cycle — the cycle IS the cadence
+  [WeaponType.Shocklance]: LANCE_CADENCE_S, // one zap per pull-out cycle — the cycle IS the cadence
   [WeaponType.MRVLauncher]: 2.4, // slower than the mortar — one trigger = a whole volley
   [WeaponType.Bombard]: 1.6, // slower than the cannon — 160dmg can't ride a 0.55s cadence
   // Belt throws: THROW_TOTAL (0.7 release + 0.3 raise) gates the human

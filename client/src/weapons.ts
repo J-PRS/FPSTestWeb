@@ -11,7 +11,7 @@
 // To add a weapon: shared/weapons.ts stats + ProjectileConfig + geo/sfx
 // entries, then ONE def here. Nothing else aligns positionally.
 
-import { WeaponType } from '../../shared/weapons.js';
+import { WeaponType, LANCE_CADENCE_S } from '../../shared/weapons.js';
 import type { ProjectileConfig } from './projectiles/types.js';
 import { BOLT_CONFIG } from './projectiles/boltConfig.js';
 import { DISC_CONFIG } from './projectiles/discConfig.js';
@@ -107,8 +107,9 @@ export const SLOT_DEFS: readonly WeaponDef[] = [
   def(WeaponType.Repair, REPAIR_RATE, REPAIR_CONFIG, 0, { auto: true, sidearm: true }),
   def(WeaponType.MRVLauncher, MRV_RATE, MRV_CONFIG, 2.2),
   def(WeaponType.Bombard, BOMBARD_RATE, BOMBARD_CONFIG, 2.4),
-  // Shocklance — the hold-out power lance: 18m zap on a 1s refire.
-  def(WeaponType.Shocklance, 1, SHOCKLANCE_CONFIG, 0.4, { sidearm: true }),
+  // Shocklance — the hold-out power lance: 18m zap on a 2s refire
+  // (LANCE_CADENCE_S — the same number the server's lance gate reads).
+  def(WeaponType.Shocklance, LANCE_CADENCE_S, SHOCKLANCE_CONFIG, 0.4, { sidearm: true }),
 ];
 
 /** wid of the shocklance def — the 'lance' sidearm pick binds this. */

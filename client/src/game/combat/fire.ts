@@ -281,7 +281,7 @@ function meleeGroundContact(playerPos: THREE.Vector3, dir: THREE.Vector3, terrai
 function meleeSwingFx(deps: CombatDeps, e: FireArgs, fxPos: THREE.Vector3, groundHit: THREE.Vector3 | null, landed: boolean): void {
   const player = deps.lazyPlayer();
   const stats = getWeaponStats(WeaponType.Melee);
-  deps.lazyViewModel()?.punch(landed); // landed = apex hold — the hit-pose dwell
+  deps.lazyViewModel()?.swing(landed); // landed = connect dwell — the hammer stops on them
   deps.world.explosions.push(new Explosion(
     deps.lazyScene(), fxPos, true, 0, deps.lazyTerrain(),
     (stats.aoeRadius * 0.7) / EXPLOSION_VFX_RADIUS, 0xAA_DD_FF, 'punch',
