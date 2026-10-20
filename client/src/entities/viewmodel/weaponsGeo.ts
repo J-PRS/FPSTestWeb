@@ -60,6 +60,9 @@ export function buildWeaponMeshes(parent: THREE.Group, muzzleZ: Record<number, n
     muzzleNodes.set(wt, mz);
   }
   weapons.set(WeaponType.DiscPull, weapons.get(WeaponType.Disc)!);
+  // Shocklance borrows the LG model for now — same emitter-gun read;
+  // the zap itself carries the plasma-purple identity.
+  if (weapons.get(WeaponType.Lightning)) {weapons.set(WeaponType.Shocklance, weapons.get(WeaponType.Lightning)!);}
   const pullMz = new THREE.Object3D();
   pullMz.position.z = muzzleZ[WeaponType.DiscPull] ?? -0.35;
   weapons.get(WeaponType.Disc)!.add(pullMz);

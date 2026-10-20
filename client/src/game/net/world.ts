@@ -301,6 +301,9 @@ export function wireWorld(ctx: NetCtx): void {
     // Real state landed — the loop drops the veil once frames stabilize
     // (warmup window; the 8s timer remains the connect-fail escape).
     sessionVeilReady = true;
+    // The 8s connect-fail escape only guards the wait for gameState; once
+    // it lands the veil holds until the local player actually spawns.
+    if (sessionVeilTimer) { clearTimeout(sessionVeilTimer); sessionVeilTimer = null; }
   };
 }
 

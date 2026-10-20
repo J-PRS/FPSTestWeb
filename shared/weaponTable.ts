@@ -40,6 +40,8 @@ export enum WeaponType {
   Concussion = 34,       // belt throw: T2 conc — fuse bomb, tiny sting, huge shove, strips the flag and drains jets
   Bombard = 35,          // heavy siege slug: the cannon's bigger brother — biggest direct hit in the game, NEVER explodes, crumbles on any contact
   BeltSticky = 36,       // belt throw: hand-lobbed glue bomb — same payload as the launcher, but slow enough to be CAUGHT: a same-owner shell picks it up mid-flight and it rides dead-center to the target (Painkiller combo)
+  Hook = 37,             // belt throw: rope dart — terrain/world contact reels the OWNER toward the anchor; a body hit reels the VICTIM toward the shooter. One impulse, no damage, no blast.
+  Shocklance = 38,       // melee-key pull-out zap: one-shot hitscan bolt, lance reach. No backstab/energy economy yet.
 }
 
 export interface WeaponStats {
@@ -132,6 +134,10 @@ export interface WeaponStats {
    *  simming, centers on the host, and detonates where the host dies.
    *  Both ends run the same catch or replicas unride. */
   rides?: boolean;
+  /** Rope dart (Hook): contact is not an explosion — a body hit yanks the
+   *  VICTIM toward the shooter, anything else yanks the OWNER toward the
+   *  contact. knockbackForce is the impulse magnitude; aoe fields inert. */
+  hook?: boolean;
 }
 
 /** Catch radius for the belt-sticky combo — shared so the server and
@@ -359,6 +365,21 @@ export const WEAPONS: Record<number, WeaponStats> = {
     aoeRadius: 1.6, // narrow shaft — tracking weapon, not a wake
     knockbackForce: 4, // the drag: a pull nudge per tick — it accrues at 22/s, keep it modest
     forceMode: 'pull',
+    speed: 0,
+    gravity: false,
+    bodyRadius: 0,
+    hitMin: 0,
+    hitMax: 0,
+    hitGrow: 0,
+  },
+  [WeaponType.Shocklance]: {
+    // T2 shocklance, first pass: a single hitscan zap on the pull-out
+    // cycle — directDamage IS the bolt (no splash, no backstab yet).
+    directDamage: 70,
+    aoeDamage: 0,
+    aoeRadius: 0,
+    knockbackForce: 30,
+    forceMode: 'push',
     speed: 0,
     gravity: false,
     bodyRadius: 0,
@@ -829,6 +850,28 @@ export const WEAPONS: Record<number, WeaponStats> = {
     bounceRestitution: 0.5,
     bounceFriction: 0.5,
     maxBounces: 0,
+  },
+  [WeaponType.Hook]: {
+    // Rope dart: contact is never a blast — hitting a body reels the
+    // victim toward the shooter, hitting anything else reels the shooter
+    // toward the anchor (the movement tool). No damage, no splash: the
+    // yank IS the payload, so aoe fields stay zero and `hook` marks the
+    // detonation branch both sims take.
+    directDamage: 0,
+    aoeDamage: 0,
+    aoeRadius: 0,
+    knockbackForce: 18, // the reel — a firm snap, no falloff: flat hits
+    //   harder per point than any blast (disc-jump 45 only peaks there at
+    //   the T1 curve's sweet spot), so 18 lands ~half a good disc jump.
+    forceMode: 'pull',
+    speed: 110,   // a thrown line reads fast — slower and skiers outrun it
+    gravity: false, // ropes fly flat — a drooping line can't reach what you aimed at
+    bodyRadius: 0.3,
+    hitMin: 0,
+    hitMax: 1.2, // a rope snags, doesn't pierce — the grab window IS the weapon
+    hitGrow: 0.15,
+    maxLifetime: 0.45, // ~50m of rope — past that the line snaps mid-flight
+    hook: true,
   },
 };
 

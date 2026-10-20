@@ -51,7 +51,7 @@ export function buildInputCtx(p: Player): PlayerInputHandlers {
     isDeadSpectating: (): boolean => p.deadSpectateIdx >= 0,
     deadSpectateCycle: (): void => p.deadSpectateCycle(),
     toggleSpectator: (): void => p.toggleSpectator(),
-    melee: (): void => p.tryMelee(),
+    melee: (): void => p.tryLance(),
     toggleCamera: (): void => {
       p.thirdPerson = !p.thirdPerson;
       p.model?.setVisible(p.thirdPerson && !p.isDead);

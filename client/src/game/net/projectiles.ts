@@ -5,7 +5,7 @@ import * as THREE from 'three';
 import * as sfx from '../../core/sfx.js';
 import { Projectile } from '../../projectiles/Projectile.js';
 import { BOLT_CONFIG, getProjectileConfig } from '../../projectiles/index.js';
-import { WeaponType, getWeaponStats } from '../../../../shared/weapons.js';
+import { WeaponType, getWeaponStats, LANCE_RANGE } from '../../../../shared/weapons.js';
 import { Explosion } from '../../effects/explosion.js';
 import { swingSwipe } from '../../effects/swingTrails.js';
 import { MELEE_RANGE, EXPLOSION_VFX_RADIUS, LG_RANGE, LG_BOUNCE_RANGE } from '../../core/config.js';
@@ -67,6 +67,25 @@ function paintLgBeam(deps: NetCtx['deps'], ownerId: string, origin: THREE.Vector
   deps.lazyEffects().spawnBeam(start, origin.clone().addScaledVector(dir, LG_RANGE), 0x8F_DC_FF);
 }
 
+// Shocklance zap, observer side: plasma rod to the honest stop (terrain
+// march like the shooter's own trace) + the layered arc burst only when
+// it actually lands — same "air shots stay invisible" rule.
+function paintLanceBolt(deps: NetCtx['deps'], origin: THREE.Vector3, dir: THREE.Vector3): void {
+  const terr = deps.lazyTerrain();
+  let d = LANCE_RANGE;
+  for (let m = 1.5; m <= LANCE_RANGE; m += 1.5) {
+    _bP.copy(origin).addScaledVector(dir, m);
+    if (_bP.y < terr.getHeight(_bP.x, _bP.z)) { d = m; break; }
+  }
+  _bP.copy(origin).addScaledVector(dir, d);
+  deps.lazyEffects().spawnBeam(origin, _bP, 0xB0_60_FF);
+  if (d < LANCE_RANGE) {
+    deps.world.explosions.push(new Explosion(
+      deps.lazyScene(), _bP, true, 0, terr, 4 / EXPLOSION_VFX_RADIUS, 0xB0_60_FF, 'arc',
+    ));
+  }
+}
+
 export function wireProjectiles(ctx: NetCtx): void {
   const { deps, networkManager, nm } = ctx;
 
@@ -94,6 +113,8 @@ export function wireProjectiles(ctx: NetCtx): void {
       meleeFlash(origin, dir);
     } else if (weaponType === WeaponType.Lightning) {
       paintLgBeam(deps, ownerId, origin, dir);
+    } else if (weaponType === WeaponType.Shocklance) {
+      paintLanceBolt(deps, origin, dir);
     } else {
       return false;
     }

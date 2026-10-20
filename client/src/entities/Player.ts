@@ -13,7 +13,7 @@ import { inv } from '../../../shared/invariants.js';
 import { PlayerStatus } from './playerStatus.js';
 
 import { MovementController, type MovementState } from './movement.js';
-import { type WeaponDef } from '../weapons.js';
+import { type WeaponDef, weaponDef, LANCE_WID } from '../weapons.js';
 import { settings } from '../core/settings.js';
 import * as read from './playerRead.js';
 import { PlayerInput } from './player/input.js';
@@ -29,6 +29,7 @@ import { ENERGY, MOVEMENT_CONFIG } from '../../../shared/movement.js';
 import { PlayerVisuals } from './PlayerVisuals.js';
 import { urlParams } from '../core/params.js';
 import { ChildLogger } from '../core/Logger.js';
+import { markProbe } from '../core/fxDiag.js';
 
 const logger = new ChildLogger('Player');
 
@@ -44,7 +45,7 @@ export const SKILL_ORDER: SkillId[] = ['bounce', 'blink', 'dash', 'slam', 'warp'
 // Belt loadout slot — one throwable on the belt key; fire.ts maps each id
 // to its projectile config. Order is the loadout-menu order.
 // 'remoterailgun' = capacitor slug that discharges a hitscan rail mid-flight.
-export const BELT_ITEMS = ['disc', 'grenade', 'cluster', 'javelin', 'sticky', 'impact', 'conc', 'remoterailgun', 'armornade', 'proxy', 'satchel', 'heal'] as const;
+export const BELT_ITEMS = ['disc', 'grenade', 'cluster', 'javelin', 'sticky', 'impact', 'conc', 'remoterailgun', 'armornade', 'proxy', 'satchel', 'heal', 'hook'] as const;
 
 /** Per-item throw-anim stretch — the satchel plant is a deliberate
  *  two-beat reach, not a flick; multiplies THROW_RELEASE/THROW_TOTAL. */
@@ -85,7 +86,7 @@ export class Player {
   armor = 0;
   /** Timed powerup expiries (server epoch ms — same clock offset the
    *  buff message `until` arrives on; we just compare against Date.now). */
-  buffUntil = { regen: 0, dd: 0 };
+  buffUntil = { regen: 0, dd: 0, shield: 0 };
   /** Spawn shield (performance.now deadline) — prediction suppresses the
    *  enemy-blast shove/damage the server refuses during the window; the
    *  remaining time rides localPlayerState.protectedMs on join. */
@@ -130,6 +131,7 @@ export class Player {
     this.jetLockT = 0;
     this.buffUntil.regen = 0;
     this.buffUntil.dd = 0;
+    this.buffUntil.shield = 0;
     this.lastDamageSource = '';
     this.protectedUntil = performance.now() + SPAWN_PROTECT_MS;
     this.beltCharges = BELT_MAX;
@@ -384,7 +386,23 @@ export class Player {
   beltCharges = BELT_MAX;
   /** Headhunt held tokens — server-owned count, HUD reads it raw. */
   heldTokens = 0;
+  /** True when the held-token drip is live (≥3 tokens, 8s since last hit). */
+  get heldBuffActive(): boolean {
+    const hb = heldBuffRates(this.heldTokens, performance.now() - this._heldHurtT);
+    return hb.hp > 0 || hb.armor > 0 || hb.belt > 0;
+  }
   onMelee: ((e: FireEvent) => void) | null = null;
+
+  // Shocklance (E): pull out → zap once → holster. One press = the whole
+  // cycle; a held key does nothing and a press mid-cycle is ignored.
+  private lanceT = -1;
+  private lanceFired = false;
+  tryLance(): void {
+    if (this.lanceT >= 0) {return;}
+    this.lanceT = 0;
+    this.lanceFired = false;
+    this.armory.secondaryDown(LANCE_WID);
+  }
   onWeaponSwitch: ((index: number) => void) | null = null;
   /** Pack items — main wires these to the deployables manager. */
   onDeploy: (() => void) | null = null;
@@ -435,6 +453,9 @@ export class Player {
     if (this.model) {
       await this.model.load();
       this.model.setScale(CLASS_MODEL_SCALE[this.appliedClass]);
+      // Aim-probe tag — if the FP body ever renders on the crosshair the
+      // dump names it instead of an anonymous brute mesh.
+      if (this.model.object3D) {markProbe(this.model.object3D, { kind: 'fxMesh', label: 'body:local' });}
       // Hide model for first-person view
       this.model.setVisible(false);
       // A cloak running before the GLB arrived never got its ghost —
@@ -576,6 +597,17 @@ export class Player {
     this.throwLockT = Math.max(0, this.throwLockT - dt);
     this.armory.secondaryDrawT = Math.max(0, this.armory.secondaryDrawT - dt);
     this.meleeCooldown = Math.max(0, this.meleeCooldown - dt);
+    // Shocklance cycle: the draw timer is the only gate to the zap —
+    // hold never refires. Dwell after the bolt, then holster back.
+    if (this.lanceT >= 0) {
+      this.lanceT += dt;
+      if (!this.lanceFired && this.armory.secondaryDrawT <= 0) {
+        this.lanceFired = true;
+        this.shootAnimTimer = 0.3;
+        this.onWeaponFire?.(weaponDef(LANCE_WID), { origin: this.pos.clone(), dir: this.getAimDir(), playerVel: this.vel.clone() });
+      }
+      if (this.lanceT >= 0.75) {this.lanceT = -1; this.armory.secondaryUp();}
+    }
     this.skills.tickCooldowns(dt);
     this.skills.updateBeacon(dt);
     this.skills.updateCloak(dt);
@@ -746,7 +778,7 @@ export class Player {
   grantJetBoost(): void { imp.grantJetBoost(this); }
   heal(fraction: number): void { imp.heal(this, fraction); }
   applyKnockback(from: THREE.Vector3, force: number): void { imp.applyKnockback(this, from, force); }
-  applyPull(to: THREE.Vector3, force: number): void { imp.applyPull(this, to, force); }
+  applyPull(to: THREE.Vector3, force: number, yank = false): void { imp.applyPull(this, to, force, yank); }
 
   getSpeed(): number {
     return Math.hypot(this.vel.x, this.vel.z);
