@@ -233,6 +233,17 @@ export function adminRoute(ctx: HttpCtx, req: Request, url: URL): Response | Pro
   if (url.pathname === '/admin/logtail' && req.method === 'GET') {
     return logTail(url);
   }
+  // One-shot diagnostics bundle: metrics + every room's rolling health
+  // counters + the server warn tail - the server half of a client diag
+  // paste, so a bug report carries both worlds without journalctl access.
+  if (url.pathname === '/admin/diag' && req.method === 'GET') {
+    return json({
+      at: new Date().toISOString(),
+      metrics: ctx.gameServer.getMetrics(),
+      health: ctx.gameServer.roomHealth(),
+    });
+  }
+
   if (req.method !== 'POST') {return corsResponse('POST only', { status: 405 });}
 
   const ADMIN_ACTIONS: Record<string, () => Response | Promise<Response>> = {

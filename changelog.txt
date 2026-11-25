@@ -1,3 +1,4 @@
+2026-11-25 - /admin/diag: one-shot server diagnostics bundle (metrics + per-room health counters) - pairs with the client paste so bug reports carry both worlds without journalctl
 2026-11-25 - birth-divergence observability: server body-refuse logs the shell birth record (origin/vel/ownerVel-inherit/lag + shotId), client dump gains bind-splice (how far the echo re-seated the prediction + velocity mismatch decomposition) - one paste now diffs client birth vs server birth
 2026-11-25 - javelin model: lance bulk - head cone 0.28r and socket collar 0.3r (was 0.1/0.13, now ball-shell thick), shaft taper 0.18 fore
 2026-11-25 - airtime skillshot ramp doubled: direct dmg = base x min(4, 1 + 2*airtime) was 1 + airtime - 0.5s lead pays 2x (was 1.5x), 4x cap at 1.5s (was 2s); bolt/disc/implo/belt/fastdisc only, splash flat

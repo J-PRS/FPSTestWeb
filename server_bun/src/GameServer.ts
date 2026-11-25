@@ -755,6 +755,16 @@ export class GameServer {
   /** Ops snapshot for /metrics. */
   getMetrics(): ReturnType<typeof opsGetMetrics> { return opsGetMetrics(this); }
 
+  /** Every room's rolling health counters in one map - the /admin/diag
+   *  bundle's half of the story (refuse/reject/anomaly counts per room). */
+  roomHealth(): Record<string, Record<string, number>> {
+    const out: Record<string, Record<string, number>> = {};
+    for (const room of this.rooms.values()) {
+      out[room.name] = Object.fromEntries(room.health);
+    }
+    return out;
+  }
+
   setBunServer(server: Server<WebSocketData>): void {
     this.bunServer = server;
     // uWS topic fanout: reliable broadcast frames publish once to every
