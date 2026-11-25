@@ -1,0 +1,94 @@
+# 2026-11-25 - Tech-debt status report
+
+Follows `2026-11-22_TECH_DEBT_AUDIT.md` and the `2026-11-23` freshness check.
+Three days of soak-round-4 + parity work moved several items; this records
+what closed, what's still open, and the re-ranked attack order.
+
+Provenance: `git log --oneline` + `grep`/`wc -l` census on this tree,
+`bun test` 1722 pass at write time, `_docs/UPHEAVAL/CANDIDATES.md` statuses.
+
+## Closed since the 11-22 audit
+
+- **Dash mass-cleanup (was "blocked on user-facing copy")** — DONE.
+  35,020 mojibake-prone glyphs (em/en dashes, smart quotes, U+2212,
+  U+2026) swept across 2,149 files by `_tools/devin_scratch/desweep.mjs`
+  (UTF-8 round-trip, dry-run default). Commit `534d7d8f`. Two new gates
+  now enforce strict-zero: `dashWatch` (raw dash count per .ts) and
+  `copyWatch` (glyphs inside string literals + .html tag text), both
+  baselines regenerated empty — any new glyph anywhere fails. Policy
+  recorded in `AGENTS.md`. Pre-existing mojibake (`â€"`, `â†'`, `Â°`)
+  found and repaired in 5 files incl. `maps/crossfire.toml` (was one
+  quote-collapse away from a TOML parse break).
+- **Item 4 - two bot armies** — CLOSED as a debt class (11-25 addendum):
+  one shared `BotBrain` drives both sides; `botArsenal` already reads
+  `BOT_TUNING`; the only execution literals left (`botMobility` SHEEP_*
+  weights, unstick cadence) are server-local with no client counterpart
+  to drift against. The "merge the armies" framing is retired.
+- **Item 6 - 8/IP join cap** — landed: `GameServer.ts` keeps `provenByIp`
+  and raises the pending cap to `min(8 + proven, 64)`.
+- **Item 2 partial - Room.ts whale** — 1933→1627L via roomUnbury/
+  roomGunGame/roomInfo extractions; under the 1000-counted-line lint
+  ceiling with warning-free status.
+- **`hitLedger` self-frag probes** — opt-in via `enableHitProbes()`
+  (commit 2026-11-24); prod damage path no longer pays upkeep.
+- **`segFieldHit` bisect** — landed 2026-11-25: detonation/blast centers
+  land ON the surface instead of up to 0.4m under, shared both ends.
+- **`native/_tail.ts` stray** — deleted (item 8 partial).
+
+## Still open (re-ranked)
+
+1. **Transport matrix = bug factory** — UNCHANGED top item. 4 inbound
+   lanes (WS + WT datagrams + RTC + UDP volatile) plus dev-gated P2P all
+   live: `RtcServer` 262L, `RtcRelay` 89L, `UdpLane` 136L, `WtServer`
+   328L, client `p2p/` + `tiers*.ts` + `claimLedger` ~1k lines.
+   Tonight's evidence (2026-11-24/25 session): WT zombie-process churn
+   produced a join-timeout storm for real join attempts; flap/bench
+   machinery held but only after ~4min of retries; a Session-0 orphan
+   owned :8000/:9443 across three restarts. The lean delta (~-3.5k
+   lines: delete RTC/P2P + claimLedger) is still a DECISION, not code.
+2. **C5 residual — client-side mirror ("Room-as-replica")** — wire
+   spine landed; the unfinished half is replicas still hand-building
+   objects from wire rows instead of generated `kind.make()` + replayed
+   sim. This is the honest next upheaval pilot — it would also retire
+   the per-kind replica-drift class that keeps producing nugrest/
+   trajDiv rows.
+3. **C7 pilot follow-through** — claim-free spawn frame landed
+   (claimLedger.rewindFrame) and tonight's batch hardened the clock
+   story (bias-corrected rewind, per-claim ff window, echo reanchor off
+   lp.age). Residual: hb counters (`shot.frameDerive/frameThin/
+   frameStale`) need a prod window before the fallback claimOrigin path
+   can be judged thin enough to shrink.
+4. **`wtmin.html` + remaining stray dist files** — still shipped with a
+   noindex band-aid instead of a build exclusion. Trivial; item 8 tail.
+5. **Leaderboard signing dead weight** — `resultSigner.ts` 86L +
+   `leaderboard.ts` 167L, `KRIBES_SIGN_KEY` never set on prod.
+   Sign-or-delete decision.
+6. **Lint ratchet** — 1150→527 warnings done; continuing passes
+   available but low pain.
+7. **NEW: join-during-restart gap** — the `/state` seat handoff covers
+   seated sessions only; joins mid-handshake die to dev-watch respawns
+   and surface as 15s join timeouts (observed in production tonight,
+   4+ min loop). Candidate: carry pending joins through the handoff,
+   or accept as dev-only pain.
+
+## Parity-class fixes landed this cycle (context for the ranking)
+
+- C7 spawnFrame stale-journal fallback (`SHADOW_STALE_MS` 900ms) — the
+  353m phantom-arc class (`aoe-refuse env` spam).
+- `reject()` gunRung re-seat — ladder-mirror desync after lost rung edges.
+- `SHOVE_GRACE_MS` 600→2000 + rebase-window suppression — kb-unpredicted
+  and nugrest post-resync noise classified as designed divergence.
+- Loot hover-gem — tumble settle check gated on ground contact both ends.
+- Chaingun bloom mid-burst reset — decay now measures stamped `fireAt`
+  not claim arrival (arrival jitter bled the cone while held).
+- Echo reanchor + fast-forward now use the painted shell's own clock and
+  per-claim bias-stripped window — the along-arc residual decomposed to
+  clock bias, not arc error.
+
+## Recommendation
+
+The open list is now mostly DECISIONS (transport delete, signing,
+join-handoff acceptance) plus one real code upheaval (C5 client mirror).
+Cheapest next pilot remains C5's mirror half; cheapest decision remains
+the transport delete — the P2P/RTC lanes are the only ones no prod
+session has used this month.

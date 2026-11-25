@@ -139,6 +139,7 @@ The project produces a lot of documentation. This file is the map.
 | `_docs/2026-11-20_SEO_COPY_DRAFT.md` | SEO copy deck awaiting JP approval - title options, meta description, OG/Twitter tags, VideoGame JSON-LD, webmanifest, crawl-visible body block, portal blurb+tags; zero-copy items (robots/sitemap/canonical/theme-color/preconnect/noindex) already staged in working tree |
 | `_docs/2026-11-22_TECH_DEBT_AUDIT.md` | Whole-repo tech-debt audit - debt concentrated in the transport matrix (~60% of week-11-15..21 changelog = lane-semantics fixes), whale files sit where parity bugs live, 1152 oxlint warnings losing ratchet, two bot armies, half-alive leaderboard signing, 8/IP join cap; lean delta ~-3.5k lines (kill RTC/P2P + claimLedger + signing + strays) |
 | `_docs/2026-11-23_TECH_DEBT_STATUS.md` | Freshness check on the 11-22 audit - still current; Room split landed (Room.ts 1933→1627L + 5 new room*/bot* files) and proven-IP join-cap fix already in the dirty batch; transport matrix + two bot armies + signing untouched |
+| `_docs/2026-11-25_TECH_DEBT_STATUS.md` | Status report post-soak-round-4: dash sweep + bot-armies + join-cap + Room split + hitLedger probes CLOSED; open = transport-matrix decision, C5 client-mirror pilot, C7 hb-counter window, wtmin stray, leaderboard signing, lint ratchet, NEW join-during-restart gap |
 
 ## Agent memory (append-only, one line each)
 
