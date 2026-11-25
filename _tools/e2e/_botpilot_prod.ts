@@ -1,0 +1,66 @@
+/** _botpilot_prod.ts - botpilot soak against the PROD fleet. A real
+ *  browser client (vite dev page on localhost, ?server=play.jprice.app)
+ *  driven by the shared BotBrain: real socket, real prediction, real
+ *  uplink transit - the damage-registration evidence loop without a
+ *  human at the keys. Expects vite dev already serving :5400.
+ *
+ *    E2E_GPU=1 bun _tools/e2e/_botpilot_prod.ts [secs] [map] [mode]
+ */
+import { launchClient, closeClient, type Client } from './browser.ts';
+
+const SECS = Number(process.argv[2] ?? 150);
+const MAP = process.argv[3] ?? 'rimrock';
+const MODE = process.argv[4] ?? 'headhunt';
+const ROOM = 'pilotprobe';
+
+const glitches = new Map<string, number>();
+const glitchLines: string[] = [];
+const url = `http://localhost:5400/?server=play.jprice.app&room=${ROOM}&map=${MAP}&mode=${MODE}&autopilot=1`;
+console.log(`pilot -> ${url}`);
+const c: Client = await launchClient(url);
+c.page.on('console', async (m) => {
+  const t = m.text();
+  if (t.includes('[GLITCH:')) {
+    const tag = /GLITCH:([a-z-]+)/.exec(t)?.[1] ?? '?';
+    glitches.set(tag, (glitches.get(tag) ?? 0) + 1);
+    // Payload rides inline in the text (the console tap stringifies);
+    // strip the timestamp/severity prefix, keep the JSON verbatim.
+    const json = t.slice(t.indexOf('[GLITCH:'));
+    glitchLines.push(json.slice(0, 400).replace(/\s+\[Parity\].*$/, ''));
+  }
+});
+
+try {
+  await c.waitFor(`t.networkManager && t.networkManager.isConnected()`, 60000);
+  await c.waitFor(`window.__botpilot`, 20000);
+  console.log(`pilot armed - soaking ${SECS}s on prod ${ROOM}`);
+  const t0 = Date.now();
+  let lastSample = '';
+  while ((Date.now() - t0) / 1000 < SECS) {
+    await new Promise((r): void => { setTimeout(r, 5000); });
+    const s = await c.test<Record<string, unknown>>(`(() => {
+      const nm = t.networkManager;
+      return {
+        conn: nm.isConnected(),
+        ping: nm.getPing?.() ?? nm.ping ?? -1,
+        players: nm.getPlayers ? nm.getPlayers().size : -1,
+        hp: t.player ? Math.round(t.player.health) : -1,
+        pos: t.player ? [Math.round(t.player.pos.x), Math.round(t.player.pos.y), Math.round(t.player.pos.z)] : null,
+      };
+    })()`).catch(() => null);
+    if (s) {lastSample = JSON.stringify(s);}
+    console.log(`t+${Math.round((Date.now() - t0) / 1000)}s ${lastSample}`);
+  }
+  // Full parity probe extraction - the Alt+Q evidence without a human.
+  const dump = await c.page.evaluate(`window.__parityDump ? window.__parityDump() : []`).catch(() => [] as string[]);
+  console.log('=== parity dump ===');
+  for (const l of dump as string[]) {console.log(l);}
+} finally {
+  console.log('=== glitch census ===');
+  for (const [tag, n] of [...glitches.entries()].sort((a, b): number => b[1] - a[1])) {
+    console.log(`${tag}: ${n}`);
+  }
+  console.log('=== glitch lines (first 40) ===');
+  for (const l of glitchLines.slice(0, 40)) {console.log(l);}
+  await closeClient(c);
+}

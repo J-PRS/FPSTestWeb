@@ -20,7 +20,7 @@
  * crossing stats.rayDelay discharges a hitscan beam along the velocity
  * line (dischargeRay) so remote railgun blasts land where the beam hit.
  */
-import { projStep, projFastForward, type SimProjectile } from '../../shared/projSim.ts';
+import { projStep, type SimProjectile } from '../../shared/projSim.ts';
 import { ColliderIndex } from '../../shared/solidWorld.ts';
 import { structureColliders, type StructureCollider } from '../../shared/ballSim.ts';
 import type { StructureSpec } from '../../shared/mapSpec.ts';
@@ -308,19 +308,20 @@ export class RoomProjectiles {
     // replica by lag x speed along the flight line - permanently. That
     // was the damage-registration disease: painted contacts validated
     // against a shell meters behind (along-arc divergence scaling
-    // exactly with uplink transit).
+    // exactly with uplink transit). And the ff must be SWEPT: a blind
+    // ballistic projection tunnels bounce weapons through the dirt they
+    // should skip off - a different arc entirely, not a timing offset.
     const birthPos: Vec3 = Object.assign({}, origin);
     // Launch vel is the echo/birth-record truth - receivers project the
     // arc forward through age themselves, so a post-ff gravity-bent vel
     // would double-count the curvature.
     const launchVel: Vec3 = { x: vel.x, y: vel.y, z: vel.z };
-    projFastForward(birthPos, vel, g, lagS);
     // Schedule the first age at which this arc could reach the terrain
     // ceiling; spawned inside it → sweep every tick as before.
     const terrainAt = this.field ? timeToCeiling(birthPos.y, vel.y, g, this.fieldMax + stats.bodyRadius) : 0;
     if (this.room.health) {this.room.health.set('shot.spawned', (this.room.health.get('shot.spawned') ?? 0) + 1);}
-    this.projs.set(id, {
-      id, ownerId, weaponType, stats, p: { pos: birthPos, vel, age: lagS }, terrainAt,
+    const rec: LiveProj = {
+      id, ownerId, weaponType, stats, p: { pos: birthPos, vel, age: 0 }, terrainAt,
       birth: { o: [origin.x, origin.y, origin.z], v: [launchVel.x, launchVel.y, launchVel.z],
         owv: [ownerVel.x, ownerVel.y, ownerVel.z], lag: lagS },
       pull: shotId ?? id,
@@ -328,11 +329,42 @@ export class RoomProjectiles {
       // ttl scales by the same cut ratio - capped shells keep range.
       ttl: (jitteredTtl(stats, idSeed(id)) ?? HARD_TTL_S) * speedRatio,
       directBonus: (capped ? Math.min(1.5, speedRatio) : 1) * dmgMult,
-    });
+    };
+    this.projs.set(id, rec);
+    // Age accrues through the same projStep the tick uses, so the record
+    // lands exactly on lagS - the echo's stamped age stays honest.
+    if (lagS > 0 && !this.fastForwardShell(rec, lagS, g)) {
+      // Died inside the window (terrain/player contact) - detonate()
+      // already emitted the gone edge; a create echo for a shell that
+      // never outlived its birth transit is pure wire noise.
+      return null;
+    }
     // shotId/pellet are the intent's nonce - the shooter's predicted
     // shell binds its server identity off this echo (linkOwnProjectile).
     this.edgeSpawn(id, ownerId, origin, launchVel, weaponType, shotId, pellet, lagS, variant);
     return id;
+  }
+
+  /** Swept lag fast-forward: sub-stepped projStep + the tick's own
+   *  stepContact, so bounces, arming gates, walls and bodies all resolve
+   *  inside the window exactly as live flight would. shortcut: no
+   *  waterDomeDrag/ray-discharge inside the window - drag is a velocity
+   *  rounding error over ≤200ms and rayDelay crossings inside a lag
+   *  window are a corner of a corner; upgrade if either ever surfaces.
+   *  Returns false when the shell died in the window. */
+  private fastForwardShell(proj: LiveProj, lagS: number, g: number): boolean {
+    const from: Vec3 = { x: 0, y: 0, z: 0 };
+    let acc = lagS;
+    while (acc > 1e-9) {
+      const dt = Math.min(0.005, acc);
+      acc -= dt;
+      // A lodged/stuck shell freezes in place but its fuse keeps burning -
+      // same split the tick makes.
+      if (proj.stuck) {proj.p.age += dt; from.x = proj.p.pos.x; from.y = proj.p.pos.y; from.z = proj.p.pos.z;}
+      else {projStep(proj.p, dt, g, from);}
+      if (this.stepContact(proj, proj.stats, from, dt)) {return false;}
+    }
+    return true;
   }
 
   /** Binary edge (~46B+shotId vs ~200B JSON) - the create/gone pair was

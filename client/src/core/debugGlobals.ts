@@ -66,6 +66,8 @@ declare global {
     __playRec?: (src: string | File, speed?: number) => Promise<() => void>;
     /** ?autopilot - shared BotBrain driving the local player's inputs. */
     __botpilot?: { stop: () => void };
+    /** Parity probe report lines (bind-splice/traj/echo census) - dev only. */
+    __parityDump?: () => Promise<string[]>;
     /** ?telemetry=deep - the flight recorder's journal dump. */
     __telemetry?: { enabled: boolean; dump: () => Record<string, unknown> };
     __clips?: string[];

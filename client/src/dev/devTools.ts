@@ -88,4 +88,7 @@ export async function wireDebugTools(c: DevToolsCtx): Promise<void> {
     const { startBotPilot } = await import('./botPilot.js');
     window.__botpilot = { stop: startBotPilot({ player: c.player, networkManager: c.networkManager, world: c.world, terrain: c.terrain, entities: c.entities }) };
   }
+  // Pilot extraction: the full parity probe report (bind-splice, traj
+  // divergence, echo census) without a human pasting Alt+Q.
+  window.__parityDump = async (): Promise<string[]> => (await import('../game/parity.js')).parityLines();
 }
