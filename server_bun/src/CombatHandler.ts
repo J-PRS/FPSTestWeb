@@ -989,11 +989,20 @@ win.violations += 1;
     if (msg.weaponType === undefined) {return;}
     const st = getWeaponStats(msg.weaponType);
     if (!(st.bloomMax || st.spreadBase)) {return;}
-    const bs = bloomRadius(player.bloom, player.bloomAt, msg.weaponType, now / 1000);
+    // Decay measures the STAMPED trigger instant, not claim arrival: on
+    // a jittered uplink an arrival gap > fireInterval bled the cone
+    // while the trigger was still held (the client never lazy-decays
+    // mid-hold), and every echo then healed bloom down - the mid-burst
+    // reset. A future stamp only dodges decay, so clamp it like
+    // cmdOrder's fireAt gate; a forged PAST stamp just bleeds itself.
+    const fireS = Math.min(msg.fireAt ?? now, now) / 1000;
+    const bs = bloomRadius(player.bloom, player.bloomAt, msg.weaponType, fireS);
     this.bloomPre.set(msg, { radius: bs.radius, seq: player.bloomSeq });
     player.bloomSeq += 1;
     player.bloom = bloomGrow(bs.bloom, msg.weaponType);
-    player.bloomAt = now / 1000;
+    // Stamped claims can reorder across the wire; a backward stamp must
+    // not inflate the NEXT claim's gap into phantom decay.
+    player.bloomAt = Math.max(player.bloomAt, fireS);
   }
 
   /** shotId → spawn bookkeeping: dedupe record, stale-entry trim,
