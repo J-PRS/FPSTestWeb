@@ -181,6 +181,16 @@ code," a ghost owns it: `node _tools/procs.mjs --kill`.
   topic only. Pre-commit refuses commits under 50 changed lines - batch
   small fixes; a genuine one-liner uses `--no-verify` deliberately.
   Windows+Git Bash: `cmd //c "taskkill /F /PID <pid>"`.
+- Typography is ASCII-only repo-wide (comments, docs, strings, HTML):
+  no em/en dashes (U+2013/U+2014/U+2015), smart quotes, U+2212 minus,
+  U+2026 ellipsis. Two tests enforce it:
+  `dashWatch` (raw en/em-dash count per .ts under shared/+client/src+server_bun/src)
+  and `copyWatch` (mojibake glyphs inside string literals + .html tag text);
+  `tests/*Baseline.txt` pins both at zero - any glyph is a failure. The
+  2026-11-25 sweep (35k glyphs, commit 534d7d8f) used
+  `_tools/devin_scratch/desweep.mjs` (`--write` applies, dry-run default);
+  it skip-lists the watch files that carry the glyph set deliberately.
+  Mojibake bytes (`â€"`, `â†'`, `Â°`) count as violations too - fix, don't pin.
 - Every report, doc, or changelog entry that cites a measurement,
   profile, or test result MUST name the script, command, or source file
   that produced it (e.g. `_tools/profload.ts --cpuprof`, `bun test
