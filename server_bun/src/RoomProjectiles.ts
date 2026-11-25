@@ -595,6 +595,18 @@ export class RoomProjectiles {
     // (~0.1-0.3s) instead of its pop (~attach+3s) and every replica
     // reads a garbage epoch: the wt18 traj-epoch class.
     proj.contactAge = undefined;
+    // Victim-riding sticks must reach the wire: the ride is terminal and
+    // the victim keeps moving, so a replica that missed the contact (or
+    // glued at its own stale-capsule point) diverges without bound until
+    // the fuse pop - the wt18 90m+ traj-outlier class. shortcut: terrain
+    // sticks stay silent (static contact, bounded error); carrying the
+    // stick inside the spawn edge for in-window glues is the upgrade if
+    // the pending-stash on the client ever shows in the census.
+    if (playerId) {
+      this.room.broadcast(eventPayload(WORLD_MODEL.projectile!, 'projStick', 'projectileId', proj.id, {
+        playerId, off: proj.stuck!.off,
+      }) as ServerMessage);
+    }
   }
 
   /** Combo catch - a same-owner airborne belt sticky inside the swept

@@ -339,6 +339,7 @@ export type ServerMessage =
   // trusted for damage, only for muzzle audio/visual on observers.
   | { type: 'playerShot'; id: string; weaponType?: number; pos?: Vec3; dir?: Vec3 }
   | { type: 'projRide'; projectileId: string; host: string }
+  | { type: 'projStick'; projectileId: string; playerId?: string | null; off?: Vec3 | null }
   | { type: 'spearCollect'; ownerId: string; position: Vec3 }
   | { type: 'projectileDestroyed'; projectileId: string; shotId?: string;
       /** Server-true contact point - replicas snap here before exploding

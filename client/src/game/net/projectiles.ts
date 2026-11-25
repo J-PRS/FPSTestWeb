@@ -64,6 +64,33 @@ function noteShellId(id: string): void {
   if (seenShellRing.length > 600) {seenShellIds.delete(seenShellRing.shift()!);}
 }
 
+/** Victim-riding glue correction: the server's sticky is terminal and
+ *  its victim keeps moving, so a replica that glued at its own stale-
+ *  capsule contact (or never glued) diverges without bound until the
+ *  fuse pop. The projStick edge reseats the replica onto the same ride -
+ *  anchor+off reads the victim's CURRENT position, which is exactly the
+ *  ride state regardless of when the stick happened server-side. The
+ *  positions map carries live vector references (RemotePlayer.position
+ *  mutates in place), so tickStuck tracks the ride with no further wire.
+ *  shortcut: a victim who leaves mid-fuse strands the ride at the last
+ *  vector - the gone edge corrects at pop; upgrading means subscribing
+ *  to roster leaves. */
+const pendingWireSticks = new Map<string, { playerId: string | null; off: { x: number; y: number; z: number } | null }>();
+function applyWireStick(deps: NetDeps, p: Projectile, playerId: string | null, off: { x: number; y: number; z: number } | null): void {
+  if (!playerId || !off || p.dead) {return;}
+  const positions = new Map<string, THREE.Vector3>();
+  let anchor: THREE.Vector3 | undefined;
+  if (playerId === deps.lazyNetworkManager()?.getLocalPlayerId?.()) {
+    const pl = deps.lazyPlayer?.();
+    if (pl?.pos) {positions.set(playerId, pl.pos); anchor = pl.pos;}
+  } else {
+    const victim = deps.world.remotePlayers.get(playerId);
+    if (victim) {positions.set(playerId, victim.position); anchor = victim.position;}
+  }
+  if (!anchor) {return;} // victim off-roster already - the gone edge corrects at pop
+  p.glue.stickAt(new THREE.Vector3(anchor.x + off.x, anchor.y + off.y, anchor.z + off.z), undefined, playerId, positions);
+}
+
 export function clipMetaForShot(shotId: string): PendingClipMeta | undefined {
   const m = pendingClipMeta.get(shotId);
   if (m && performance.now() - m.t < 5000) {pendingClipMeta.delete(shotId); return m;}
@@ -657,6 +684,10 @@ function handleProjectileCreated(deps: NetDeps, nm: NetCtx['nm'], remoteProjecti
   remoteProjectiles.set(projectileId, remoteProjectile);
   noteShellId(projectileId);
   wireRemoteTail(deps, remoteProjectiles, remoteProjectile, origin, a);
+  // A stick inside the birth lag-window edges BEFORE this spawn - the
+  // stash applies it now instead of dropping the correction.
+  const pend = pendingWireSticks.get(projectileId);
+  if (pend) {pendingWireSticks.delete(projectileId); applyWireStick(deps, remoteProjectile, pend.playerId, pend.off);}
 }
 
 /** Bounce-keyframe reseat, pure: snap pos/vel to the authority's
@@ -768,6 +799,15 @@ export function wireProjectiles(ctx: NetCtx): void {
     const rider = remoteProjectiles.get(riderId) ?? reg.byId.get(riderId);
     const host = remoteProjectiles.get(hostId) ?? reg.byId.get(hostId);
     if (rider && host) {rider.host = host;}
+  };
+
+  // Glue correction - see applyWireStick. Edges that beat the spawn
+  // (in-window sticks) stash and drain at creation instead of dropping.
+  networkManager.onProjStick = (projectileId, playerId, off): void => {
+    const reg = deps.world.projectileRegistry;
+    const rp = remoteProjectiles.get(projectileId) ?? reg.byId.get(projectileId);
+    if (!rp) {pendingWireSticks.set(projectileId, { playerId, off }); return;}
+    applyWireStick(deps, rp, playerId, off);
   };
 
   // Server-paid spear reclaim: the owner's planted corpse near the edge

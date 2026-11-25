@@ -384,6 +384,13 @@ export const WORLD_MODEL: Record<string, WorldKindDecl> = {
       projRide: [
         { name: 'host', wire: 'str', channel: 'edge' },
       ],
+      // Glue edge: a contact-frozen bomb riding a victim diverges without
+      // bound while the wire stays silent (the victim moves, the replica
+      // doesn't) - playerId+off reseat the replica onto the same ride.
+      projStick: [
+        { name: 'playerId', wire: 'str', channel: 'edge', absent: null },
+        { name: 'off', wire: 'vec3', channel: 'edge', absent: null },
+      ],
     },
   },
   // The player lane: join announce / leave / gameState roster rows / the
