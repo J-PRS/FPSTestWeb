@@ -110,7 +110,7 @@ export class BotGreedy {
         const d1 = Math.hypot(tgt.x - s.pos.x, tgt.z - s.pos.z);
         const v12 = s.vel.x * s.vel.x + s.vel.y * s.vel.y + s.vel.z * s.vel.z;
         const dE = (v12 / 2 + 28 * s.pos.y) - e0;
-        // progress + banked energy − wall bleed. 0.06·dE: a +30 m/s
+        // progress + banked energy - wall bleed. 0.06·dE: a +30 m/s
         // gain is worth ~27m of line; a 30m dead climb costs ~50.
         const score = (d0 - d1) + 0.06 * dE - 4 * pinnedTicks + (d1 < 8 ? 40 : 0);
         if (score > bestScore) {bestScore = score; best = { yaw: baseYaw + dyaw, jet, ticks: DECIDE_TICKS, slow: 0 };}

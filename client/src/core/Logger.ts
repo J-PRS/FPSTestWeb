@@ -45,7 +45,7 @@ export namespace Logger {
   let currentTag = '';
   const logBuffer: string[] = [];
   const maxBufferSize = 1000; // Keep last 1000 log entries
-  // Trim a whole chunk once over cap+grace instead of shift() per push —
+  // Trim a whole chunk once over cap+grace instead of shift() per push -
   // shift() is O(n) on every line under sustained log spam.
   const TRIM_GRACE = 128;
   function trimBuffer(): void {
@@ -54,13 +54,13 @@ export namespace Logger {
     }
   }
   let writingToConsole = false; // suppress console wrapper re-entry
-  // Consecutive-repeat fold — see log(); key is level+tag+body (no
+  // Consecutive-repeat fold - see log(); key is level+tag+body (no
   // timestamp), count resets on any different line.
   let lastFoldKey = '';
   let lastFoldCount = 0;
 
   /** Route stray console.warn/error through the buffer so Alt+Q sees
-   *  EVERYTHING — a raw console call outside the logger is invisible to
+   *  EVERYTHING - a raw console call outside the logger is invisible to
    *  the dump otherwise. Native errors (throw, unhandledrejection) are
    *  already covered by installErrorHooks; the writingToConsole flag
    *  keeps our own console writes from recursing back in. */
@@ -167,7 +167,7 @@ export namespace Logger {
     // Add to in-memory buffer for export
     const ctxStr = context === undefined ? '' : ` ${JSON.stringify(context)}`;
     const logLine = fullMessage + ctxStr;
-    // Consecutive identical bodies fold into `line (×N)` — spam bursts
+    // Consecutive identical bodies fold into `line (×N)` - spam bursts
     // (desync warns, knockback stamps, "no live lane") used to evict
     // real history from the 1000-line cap while saying nothing new.
     // The fold key skips the timestamp so rapid repeats actually match.
@@ -181,7 +181,7 @@ lastFoldCount += 1;
       logBuffer.push(logLine);
     }
 
-    // WARN+ also queues for server shipping — the on-disk client.log
+    // WARN+ also queues for server shipping - the on-disk client.log
     if (level >= LogLevel.WARN) {queueForShip(logLine);}
 
     lineListener?.(logLine, level);
@@ -189,7 +189,7 @@ lastFoldCount += 1;
     trimBuffer();
   }
 
-  /** Live line feed for the in-game log panel — one subscriber, set once
+  /** Live line feed for the in-game log panel - one subscriber, set once
    *  at boot. DOM work stays out of the logger: the panel decides whether
    *  it's worth appending (it no-ops while hidden). */
   type LineListener = (line: string, level: LogLevel) => void;
@@ -198,7 +198,7 @@ lastFoldCount += 1;
     lineListener = fn;
   }
 
-  /** WARN+ complaint feed for the HUD's conn-banner slot — every warn,
+  /** WARN+ complaint feed for the HUD's conn-banner slot - every warn,
    *  error, and console-tap line surfaces live so a ghost-shell or
    *  dead-lane drop is visible mid-match without opening the console. */
   let complaintListener: LineListener | null = null;
@@ -206,7 +206,7 @@ lastFoldCount += 1;
     complaintListener = fn;
   }
 
-  /** Register a diagnostics dump — prepended to Alt+Q/export output so bug
+  /** Register a diagnostics dump - prepended to Alt+Q/export output so bug
    *  reports carry live game state (isDead, connection, ids) not just logs. */
   let diagnosticsProvider: ((verbose: boolean) => string[]) | null = null;
   export function setDiagnostics(fn: (verbose: boolean) => string[]): void {
@@ -279,7 +279,7 @@ lastFoldCount += 1;
       await navigator.clipboard.writeText(lines);
       return logBuffer.slice(-count).length;
     } catch {
-      // Clipboard unavailable (insecure context / denied) — fall back to console
+      // Clipboard unavailable (insecure context / denied) - fall back to console
       // (error so it bypasses the log/info console filter)
       console.error(lines);
       return -1;
@@ -291,7 +291,7 @@ lastFoldCount += 1;
   // logs/client.log on disk. Batched every 5s; a sendBeacon on pagehide
   // catches the tail. No-op until initShipping is called with the URL.
   const shipQueue: string[] = [];
-  // Offline/bot sessions never call initShipping — without a cap every
+  // Offline/bot sessions never call initShipping - without a cap every
   // WARN+ line still queued for a flush that can never fire.
   const SHIP_QUEUE_MAX = 2000;
   function queueForShip(line: string): void {
@@ -332,7 +332,7 @@ lastFoldCount += 1;
     });
   }
 
-  // A crash before initShipping would otherwise die in the queue — the server
+  // A crash before initShipping would otherwise die in the queue - the server
   // never sees the one log line that explains a black-screen boot. Resolve the
   // endpoint the same way connectServer does (?server= → tunnel wss/https,
   // else same-host:8000) and beacon the queue immediately.
@@ -456,13 +456,13 @@ if (typeof window !== 'undefined') {
   // (logger output is excluded via isWritingToConsole to avoid duplicates)
   for (const m of ['log', 'info', 'warn', 'error'] as const) {
     const orig = console[m].bind(console);
-    // log/info stay buffered for Alt+Q but don't hit the console — only
+    // log/info stay buffered for Alt+Q but don't hit the console - only
     // warn/error pass through (mirrors the Logger console filter). On a
     // public deploy the console stays silent entirely - everything still
     // lands in the buffer; `?console` opts back in.
     const passthrough = (m === 'warn' || m === 'error') && Logger.consoleOpen();
     console[m] = (...args: unknown[]): void => {
-      // Raw console lines keep their level for the panel's coloring —
+      // Raw console lines keep their level for the panel's coloring -
       // log/info read as INFO, warn/error stay warn/error.
       let lvl = LogLevel.INFO;
 if (m === 'warn') {lvl = LogLevel.WARN;}
@@ -472,7 +472,7 @@ else if (m === 'error') {lvl = LogLevel.ERROR;}
     };
   }
 
-  // Alt+Q — copy last 300 log lines to clipboard without opening devtools
+  // Alt+Q - copy last 300 log lines to clipboard without opening devtools
   let toastEl: HTMLDivElement | null = null;
   let toastTimer = 0;
   const toast = (msg: string, ok = true): void => {
@@ -489,14 +489,14 @@ else if (m === 'error') {lvl = LogLevel.ERROR;}
     toastTimer = setTimeout((): void => { toastEl!.style.opacity = '0'; }, 1500) as unknown as number;
   };
   document.addEventListener('keydown', (e): void => {
-    // F1 — same visuals-only debug flag the menu DEBUG toggle writes
+    // F1 - same visuals-only debug flag the menu DEBUG toggle writes
     // (settings.fps-debug); every consumer reads urlParams.debug live,
-    // so no reload. Browsers own F1 for help — preventDefault keeps it.
+    // so no reload. Browsers own F1 for help - preventDefault keeps it.
     if (e.code === 'F1' && isDevHost()) {
       e.preventDefault();
       const on = !settings.get('fps-debug');
       settings.set('fps-debug', on ? 1 : 0);
-      // Toast the EFFECTIVE state — on an https deploy the flag is
+      // Toast the EFFECTIVE state - on an https deploy the flag is
       // force-off, and "DEBUG ON" with no wireframes is a lie.
       toast(urlParams.debug ? 'DEBUG ON' : 'DEBUG OFF');
       return;
@@ -509,7 +509,7 @@ else if (m === 'error') {lvl = LogLevel.ERROR;}
         const srv = (window as { __serverStamp?: { url?: string } }).__serverStamp;
         const text = `=== GAME STATE ===\nserver: ${srv?.url ?? '?'}\n${dump.join('\n')}`;
         navigator.clipboard.writeText(text).then((): void => { toast(`Game state copied (${dump.length} rows)`); },
-          (): void => { console.log(text); toast('Clipboard unavailable — dumped to console', false); }).catch((): void => undefined);
+          (): void => { console.log(text); toast('Clipboard unavailable - dumped to console', false); }).catch((): void => undefined);
         return;
       }
       const verbose = e.ctrlKey;
@@ -518,8 +518,8 @@ else if (m === 'error') {lvl = LogLevel.ERROR;}
           toast(`Copied ${n} log lines${verbose ? ' (full census)' : ''}`);
           console.log(`[Logger] Copied ${n} log lines to clipboard`);
         } else {
-          toast('Clipboard unavailable — dumped to console', false);
-          console.log('[Logger] Clipboard unavailable — dumped to console');
+          toast('Clipboard unavailable - dumped to console', false);
+          console.log('[Logger] Clipboard unavailable - dumped to console');
         }
       return; }).catch((): void => undefined);
     }
@@ -539,7 +539,7 @@ else if (m === 'error') {lvl = LogLevel.ERROR;}
   console.log('Client logging initialized. Call exportClientLogs() to download logs, Alt+Q to copy.');
 }
 
-// Module-load install — importing Logger anywhere (main.ts imports it first)
+// Module-load install - importing Logger anywhere (main.ts imports it first)
 // arms the hooks before boot-time crashes can happen.
 Logger.installErrorHooks();
 Logger.installConsoleTap();

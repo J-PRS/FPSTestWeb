@@ -1,4 +1,4 @@
-// Terrain shape census — per-map relief/slope/flat metrics.
+// Terrain shape census - per-map relief/slope/flat metrics.
 // bun _tools/terrstats.ts [name...]
 import { readFileSync, readdirSync, existsSync } from 'node:fs';
 import { join } from 'node:path';

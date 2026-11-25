@@ -7,7 +7,7 @@ export default {
   coverageAnalysis: 'perTest',
   mutate: ['src/game/blastForce.ts'],
   incremental: true,
-  // ../../shared/ imports escape the client sandbox copy — mutate in
+  // ../../shared/ imports escape the client sandbox copy - mutate in
   // place instead (Stryker restores originals after the run).
   inPlace: true,
   incrementalFile: 'reports/mutation/stryker-incremental.json',

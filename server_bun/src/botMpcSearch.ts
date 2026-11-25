@@ -1,5 +1,5 @@
 /**
- * botMpcSearch — the beam search itself, isolated so it can run on the
+ * botMpcSearch - the beam search itself, isolated so it can run on the
  * room's tick thread (fallback) or inside botMpcWorker (normal path).
  * Pure function: one scratch sim, snapshot nodes, projection scoring.
  */
@@ -16,11 +16,11 @@ export interface MpcPlan { act: { yaw: number; jet: boolean }[]; exp: { x: numbe
 export interface MpcJob {
   snap: SimSnapshot;
   mass: number; eyeHeight: number; bodyRadius: number; speedScale: number;
-  /** Sea surface the search must swim in — mirrors the shadow's level so
+  /** Sea surface the search must swim in - mirrors the shadow's level so
    *  plans don't walk through water the sim would float them out of. */
   waterLevel?: number;
   e0: number; ec: MpcEcon; tgt: BotVec; beamW: number; horizon: number;
-  /** Deep run-in dive — fires once per run and buys the fast grabs, so
+  /** Deep run-in dive - fires once per run and buys the fast grabs, so
    *  it always gets the full horizon (no stagnation exit). */
   deep?: boolean;
   /** A/B hook: forbid jet thrust while the terrain under the velocity
@@ -55,7 +55,7 @@ function key(s: SimSnapshot['st'], e: number): number {
     ^ (q(e, 5) * 991) ^ (s.onGround ? 1 : 0)) | 0;
 }
 
-/** Projected arrival speed at the stand — the beam's currency. Blend
+/** Projected arrival speed at the stand - the beam's currency. Blend
  *  with closing rate: pure proj rewards high-altitude states past the
  *  stand; pure closing kills descent lines. */
 function proj(field: Heightfield, px: number, pz: number, py: number, vx: number, vz: number, e0: number, B: BotVec): number {
@@ -76,7 +76,7 @@ function proj(field: Heightfield, px: number, pz: number, py: number, vx: number
 }
 
 export function runSearch(surface: MoveSurface, field: Heightfield, job: MpcJob): MpcPlan {
-  // One scratch sim replays every child — nodes carry plain snapshots
+  // One scratch sim replays every child - nodes carry plain snapshots
   // so the arena is memory, not live sims (the old JSON round-trip per
   // child was the dominant replan cost by an order of magnitude).
   const scratch = new MoveSim(surface,
@@ -135,7 +135,7 @@ export function runSearch(surface: MoveSurface, field: Heightfield, job: MpcJob)
             const sp = scratch.state.pos;
             // Squared test, not Math.hypot: this runs 9x per child
             // (~500k times a search) and hypot's overflow-safe scaling
-            // costs several times a multiply — it was 3.7% of the whole
+            // costs several times a multiply - it was 3.7% of the whole
             // process profile. Same comparison, no root.
             const dx = B.x - sp.x, dz = B.z - sp.z;
             if (dx * dx + dz * dz <= 36 && Math.abs(sp.y - B.y) <= 6) {hit = true; break;}
@@ -164,7 +164,7 @@ export function runSearch(surface: MoveSurface, field: Heightfield, job: MpcJob)
     }
     frontier = next;
     if (frontier.length === 0) {break;}
-    // Best node IN THIS LAYER only — same elapsed time across the row,
+    // Best node IN THIS LAYER only - same elapsed time across the row,
     // so projections compare. A cross-layer max picked 1-act winners
     // that exhausted in 3 ticks -> replan 6.7x/s at ~0.5s a solve.
     let bi = -1, bs = -Infinity;
@@ -174,10 +174,10 @@ export function runSearch(surface: MoveSurface, field: Heightfield, job: MpcJob)
     }
     bestIdx = bi;
     // Stagnation exit (transit only): three layers without a better
-    // layer-best means the beam is grinding a flat stretch — the found
+    // layer-best means the beam is grinding a flat stretch - the found
     // line won't improve, so stop paying layers for it. proj plateaus
     // legitimately across flats, so two was too tight; and the deep
-    // run-in dive never truncates — its horizon IS the grab speed.
+    // run-in dive never truncates - its horizon IS the grab speed.
     if (!job.deep) {
       if (bi >= 0 && bs <= lastBest) {stall += 1; if (stall >= 3) {break;}}
       else if (bi >= 0) {stall = 0; lastBest = bs;}

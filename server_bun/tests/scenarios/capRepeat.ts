@@ -7,7 +7,7 @@ import type { RunStat } from './capMeasure.ts';
 
 // Back-to-back cap telemetry: one capper, one live match, every cap he
 // completes timed on its own leg. measureCap stops at the first cap and
-// answers "can he do it"; this answers "can he keep doing it" — the
+// answers "can he do it"; this answers "can he keep doing it" - the
 // scoreboard for a capper that is supposed to look effortless.
 
 export interface CapLeg {
@@ -91,7 +91,7 @@ export function measureRepeat(
     simT += dt;
     const carrying = flag.state === 'carried' && flag.carrier === capper.id;
     if (grabbedAt < 0) {
-      // Approach leg: mechanical energy is the capper's real currency —
+      // Approach leg: mechanical energy is the capper's real currency -
       // a route that arrives fast but dry is a different animal from one
       // that banked altitude and spent it at the stand.
       const e = mechE(capper);
@@ -108,7 +108,7 @@ export function measureRepeat(
       pathM = 0;
     }
     if (grabbedAt >= 0 && flag.state === 'dropped') {
-      // Fumbled — the leg is spoiled but the run continues; reset the
+      // Fumbled - the leg is spoiled but the run continues; reset the
       // leg clock so the next grab is timed from the fumble.
       fumbles++;
       grabbedAt = -1;
@@ -117,7 +117,7 @@ export function measureRepeat(
     }
     const sc = w.count('teamScore');
     if (sc > score) {
-      // A cap closed the leg (teamScore broadcast) — or the match ended.
+      // A cap closed the leg (teamScore broadcast) - or the match ended.
       const carryT = simT - grabbedAt;
       legs.push({
         index: legs.length + 1,

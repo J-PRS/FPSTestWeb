@@ -2,7 +2,7 @@
 // emission bookkeeping (travelDistance/previousWorldPos from its LAST
 // owner). activateSystem must re-baseline all of it to the new position,
 // or the first emit reads the teleport as travel and dumps the whole
-// debt as one stationary burst — the "muzzle blob" regression.
+// debt as one stationary burst - the "muzzle blob" regression.
 import { describe, it, expect } from 'vitest';
 import * as THREE from 'three';
 import { ParticleSystem, ConstantValue } from 'three.quarks';
@@ -44,17 +44,17 @@ describe('activateSystem (pooled-emitter checkout)', (): void => {
 
     expect(st.travelDistance).toBe(0);
     expect(st.waitEmiting).toBe(0);
-    // previousWorldPos must equal the NEW emitter world position — not the
+    // previousWorldPos must equal the NEW emitter world position - not the
     // stale value and not undefined (which quarks would lazily re-seed
     // from a stale matrixWorld on the next emit).
     expect(st.previousWorldPos).toBeDefined();
     expect(st.previousWorldPos!.distanceTo(muzzle)).toBeLessThan(1e-4);
   });
 
-  it('refreshes matrixWorld before baselining — same-frame position writes count', (): void => {
+  it('refreshes matrixWorld before baselining - same-frame position writes count', (): void => {
     const ps = makeSystem();
     const muzzle = new THREE.Vector3(-30, 5, 120);
-    // Position written but matrixWorld never flushed — the classic first-
+    // Position written but matrixWorld never flushed - the classic first-
     // emit-after-teleport ordering that produced particles:1563.
     ps.emitter.position.copy(muzzle);
     const st = emissionState(ps);
@@ -80,7 +80,7 @@ describe('activateSystem (pooled-emitter checkout)', (): void => {
 });
 
 describe('resyncEmission', (): void => {
-  it('is idempotent — a second resync keeps the baseline', (): void => {
+  it('is idempotent - a second resync keeps the baseline', (): void => {
     const ps = makeSystem();
     const pos = new THREE.Vector3(7, 8, 9);
     activateSystem(ps, pos);
@@ -91,7 +91,7 @@ describe('resyncEmission', (): void => {
   });
 });
 
-// TrailDriver (VFX P1): the emit-vs-jump decision lives in ONE place —
+// TrailDriver (VFX P1): the emit-vs-jump decision lives in ONE place - 
 // updateVfx ticks registered drivers; a host discontinuity cuts every
 // layer without any caller declaring a teleport.
 const fakeLayer = (): { emits: number; teleports: number; emitSegment(): void; teleport(): void; } => ({ emits: 0, teleports: 0,
@@ -101,13 +101,13 @@ const fakeRibbon = (): { pushes: number; clears: number; push(): void; clear(): 
 
 describe('TrailDriver', (): void => {
 
-  it('emits on ordinary travel, cuts every layer on a jump — no caller teleport', (): void => {
+  it('emits on ordinary travel, cuts every layer on a jump - no caller teleport', (): void => {
     const host = { pos: new THREE.Vector3(0, 0, 0), vel: new THREE.Vector3(10, 0, 0) };
     const layer = fakeLayer(); const rib = fakeRibbon();
     const d = new TrailDriver(host, [layer], [rib]);
     host.pos.x += 1; d.tick(0.016);          // ~legit frame of travel
     expect(layer.emits).toBe(1); expect(rib.pushes).toBe(1);
-    host.pos.x += 200; d.tick(0.016);        // discontinuity — no caller help
+    host.pos.x += 200; d.tick(0.016);        // discontinuity - no caller help
     expect(layer.teleports).toBe(2); expect(rib.clears).toBe(1); // +1 = startup resync on the first tick
     host.pos.x += 1; d.tick(0.016);          // motion resumes cleanly
     expect(layer.emits).toBe(3);
@@ -138,20 +138,20 @@ describe('TrailDriver', (): void => {
     const d = new TrailDriver(host, [layer], [rib]);
     host.pos.x += 1; d.tick(0.016);
     expect(layer.emits).toBe(1); expect(rib.pushes).toBe(1);
-    host.pos.x += 50; d.tick(0.016); // correction sweep — layers still cut…
+    host.pos.x += 50; d.tick(0.016); // correction sweep - layers still cut...
     expect(rib.clears).toBe(1); expect(layer.teleports).toBe(2); // +1 = startup resync on the first tick
-    expect(layer.emits).toBe(1); expect(rib.pushes).toBe(1); // …but nothing deposits
+    expect(layer.emits).toBe(1); expect(rib.pushes).toBe(1); // ...but nothing deposits
     moving = false; host.pos.x += 1; d.tick(0.016);
     expect(layer.emits).toBe(2); expect(rib.pushes).toBe(1); // dots sparkle, ribbon starves
     d.release();
   });
 
-  it('release() unregisters — updateVfx no longer ticks it', (): void => {
+  it('release() unregisters - updateVfx no longer ticks it', (): void => {
     const host = { pos: new THREE.Vector3(), vel: new THREE.Vector3(1, 0, 0) };
     const layer = fakeLayer();
     const d = new TrailDriver(host, [layer]);
     d.release();
-    host.pos.x += 1; d.tick(0.016); // direct tick still works — release only gates the registry
+    host.pos.x += 1; d.tick(0.016); // direct tick still works - release only gates the registry
     expect(layer.emits).toBe(1);
   });
 });

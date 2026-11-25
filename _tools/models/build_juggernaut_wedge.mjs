@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Juggernaut from analytic primitives. Each primitive (frustum, ellipsoid,
-// rounded box) is tessellated as its OWN flat-shaded plate — armor plates
+// rounded box) is tessellated as its OWN flat-shaded plate - armor plates
 // don't melt into each other. An earlier SDF smooth-union version welded
 // the legs into a skirt and sawtoothed every material seam; plates rigidly
 // follow their bone, which is also how armor actually articulates.
@@ -27,7 +27,7 @@ const ell = (c, r, bone, mat) => P.push({ t: 'ell', c, r, bone, mat });
 
 for (const [s, sx] of [['l', 1], ['r', -1]]) {
   // WEDGE v3 = SIEGE: proven jugg massing plus oversized pauldron
-  // bells and a backpack landmark — "the heavily plated one".
+  // bells and a backpack landmark - "the heavily plated one".
   cone([sx * 0.17, 0.01, 1.04], [sx * 0.18, 0.01, 0.42], 0.13, 0.11, 'thigh_' + s, DARK);
   cone([sx * 0.17, 0.01, 0.5], [sx * 0.16, -0.02, 0.12], 0.11, 0.09, 'calf_' + s, DARK);
   cone([sx * 0.3, 0, 1.56], [sx * 0.7, 0.04, 1.46], 0.1, 0.09, 'upperarm_' + s, DARK);
@@ -40,7 +40,7 @@ for (const [s, sx] of [['l', 1], ['r', -1]]) {
   ell([sx * 0.17, -0.16, 0.06], [0.13, 0.2, 0.07], 'foot_' + s, ARMOR);
   box([sx * 0.17, -0.32, 0.05], [0.13, 0.06, 0.05], 0.02, 'foot_' + s, ARMOR);
   box([sx * 0.17, 0.12, 0.05], [0.11, 0.07, 0.05], 0.02, 'foot_' + s, DARK);
-  // giant pauldron — stacked ells swallowing the shoulder
+  // giant pauldron - stacked ells swallowing the shoulder
   ell([sx * 0.46, 0.01, 1.58], [0.3, 0.3, 0.24], 'clavicle_' + s, ARMOR);
   ell([sx * 0.4, -0.02, 1.72], [0.2, 0.22, 0.14], 'clavicle_' + s, ARMOR);
   cone([sx * 0.44, 0, 1.52], [sx * 0.66, 0.04, 1.46], 0.15, 0.13, 'upperarm_' + s, ARMOR);
@@ -61,7 +61,7 @@ box([0, 0.27, 1.52], [0.4, 0.1, 0.16], 0.09, 'spine_03', DARK);
 box([0, 0.22, 1.3], [0.34, 0.1, 0.13], 0.08, 'spine_03', DARK);
 box([0, -0.33, 1.42], [0.1, 0.05, 0.2], 0.045, 'spine_03', DARK);
 ell([0, -0.02, 1.6], [0.36, 0.3, 0.1], 'spine_03', DARK);
-// backpack: ammo-drum slab + twin nozzle cans — the landmark
+// backpack: ammo-drum slab + twin nozzle cans - the landmark
 box([0, 0.36, 1.55], [0.2, 0.12, 0.18], 0.05, 'spine_03', DARK);
 cone([-0.13, 0.38, 1.58], [-0.13, 0.4, 1.84], 0.07, 0.06, 'spine_03', DARK);
 cone([0.13, 0.38, 1.58], [0.13, 0.4, 1.84], 0.07, 0.06, 'spine_03', DARK);
@@ -81,7 +81,7 @@ const unit = (a) => { const l = Math.hypot(...a) || 1; return a.map(v => v / l);
 const add3 = (a, b) => [a[0] + b[0], a[1] + b[1], a[2] + b[2]];
 const mul3 = (a, s) => [a[0] * s, a[1] * s, a[2] * s];
 
-// Triangle soup per material — each entry {p:[x,y,z], n:[x,y,z], bone, mat}
+// Triangle soup per material - each entry {p:[x,y,z], n:[x,y,z], bone, mat}
 // positions/normals in Blender frame; converted at GLB write.
 const groups = [[], [], []];
 const TAU = Math.PI * 2;
@@ -113,14 +113,14 @@ function meshCone(a, b, r1, r2, bone, mat, N = 10) {
     tri(ra[i], ra[j], rb[j], bone, mat);
     tri(ra[i], rb[j], rb[i], bone, mat);
   }
-  // caps — fan around centre, skipped when the end tapers to a point
+  // caps - fan around centre, skipped when the end tapers to a point
   if (r1 > 0.01) {for (let i = 0; i < N; i++) {tri(a, ra[(i + 1) % N], ra[i], bone, mat);}}
   if (r2 > 0.01) {for (let i = 0; i < N; i++) {tri(b, rb[i], rb[(i + 1) % N], bone, mat);}}
 }
 
 // Corner-chamfered box: faces stay flat but every corner is truncated
 // into a triangle, so plates stop reading as literal cubes. `ch` is the
-// chamfer depth — larger on the carapace, small on sabatons.
+// chamfer depth - larger on the carapace, small on sabatons.
 function meshBox(c, h, ch, bone, mat) {
   const [cx, cy, cz] = c, [hx, hy, hz] = h;
   const k = Math.min(ch, Math.min(hx, hy, hz) * 0.9);
@@ -234,7 +234,7 @@ function accessor(typed, componentType, type, count, extra = {}) {
   return gltf.accessors.length - 1;
 }
 
-// Rigid plates interpenetrate at joints — looking into an overlap shows
+// Rigid plates interpenetrate at joints - looking into an overlap shows
 // a plate's BACK face, which single-sided culling drops. DoubleSide.
 for (const m of gltf.materials ?? []) {m.doubleSided = true;}
 

@@ -1,6 +1,6 @@
 import { wallMs, type WallMs } from './wallClock.ts';
 
-// Fleet directory — which worker owns which room. Pure state, no IO:
+// Fleet directory - which worker owns which room. Pure state, no IO:
 // the launcher (fleet.ts) drives it from worker heartbeats and /join
 // claims, and tests drive it with staged clocks.
 
@@ -22,16 +22,16 @@ export interface FleetWorker {
 
 export class FleetDirectory {
   readonly workers = new Map<string, FleetWorker>();
-  /** Rooms confirmed by a worker heartbeat — the directory's source of
+  /** Rooms confirmed by a worker heartbeat - the directory's source of
    *  truth. Pending claims only cover the gap between /join and the
    *  worker's next beat so two simultaneous joiners can't split. */
   private readonly roomHome = new Map<string, string>();
   private readonly claims = new Map<string, { workerId: string; at: WallMs }>();
 
-  /** A beat older than this marks the worker down — its rooms re-open
+  /** A beat older than this marks the worker down - its rooms re-open
    *  for placement on the survivors (clients rejoin through /join). */
   static readonly BEAT_STALE_MS = 8000;
-  /** A pending claim lives only until the beat confirms — a join that
+  /** A pending claim lives only until the beat confirms - a join that
    *  never completes must not pin the room forever. 30s covers slow
    *  admission under join storms (the failure mode of a shorter TTL is
    *  the same room minting on two workers and splitting the lobby). */
@@ -59,7 +59,7 @@ export class FleetDirectory {
     }
     for (const room of rooms) {
       const home = this.roomHome.get(room);
-      // A pending claim on another worker wins over a stale beat —
+      // A pending claim on another worker wins over a stale beat - 
       // matches the claim's purpose (first joiner pins the placement).
       if (home === undefined) {this.roomHome.set(room, id);}
     }
@@ -77,7 +77,7 @@ export class FleetDirectory {
       const claim = this.claims.get(room);
       const claimW = claim ? this.workers.get(claim.workerId) : undefined;
       if (claim && now - claim.at < FleetDirectory.CLAIM_TTL_MS && claimW?.up) {
-        // Continued interest extends the pin — slow admission is still
+        // Continued interest extends the pin - slow admission is still
         // steering joiners to the same worker, only a dead claim expires.
         claim.at = now;
         return claimW;
@@ -114,7 +114,7 @@ export class FleetDirectory {
       if (w.up && now - w.lastBeat > FleetDirectory.BEAT_STALE_MS) {
         w.up = false;
         w.ccu = 0;
-        // Its confirmed homes re-open — but claims pointing at it are
+        // Its confirmed homes re-open - but claims pointing at it are
         // dead weight until they expire, so drop them now.
         for (const [room, home] of this.roomHome) {
           if (home === w.id) {this.roomHome.delete(room);}
@@ -124,14 +124,14 @@ export class FleetDirectory {
         }
       }
     }
-    // Expired claims must be deleted, not just ignored — a flood of
+    // Expired claims must be deleted, not just ignored - a flood of
     // one-off room names would otherwise grow the map without bound.
     for (const [room, c] of this.claims) {
       if (now - c.at > FleetDirectory.CLAIM_TTL_MS) {this.claims.delete(room);}
     }
   }
 
-  /** Every name the fleet currently knows — confirmed rooms + pending
+  /** Every name the fleet currently knows - confirmed rooms + pending
    *  claims. The mint side of quick-join must not collide with either. */
   roomNames(): Set<string> {
     const names = new Set<string>(this.roomHome.keys());

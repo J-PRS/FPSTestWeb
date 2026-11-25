@@ -5,26 +5,26 @@ import { join, relative } from 'node:path';
 /** ROADMAP next-list: a ~900-line ceiling that flags the next
  *  Player.ts/CombatHandler.ts before it needs a burn-down. New files
  *  fail outright over the ceiling; existing giants are pinned at their
- *  current size + 15% — in-flight edits get room, but a real blow-up
+ *  current size + 15% - in-flight edits get room, but a real blow-up
  *  trips the alarm before the file needs a burn-down. */
 const GROWTH_ALLOWANCE = 1.15;
 const CEILING = 900;
 const GRANDFATHERED: Record<string, number> = {
-  // Re-pinned at the worker-crash-escalation size — still alarms at +15%.
+  // Re-pinned at the worker-crash-escalation size - still alarms at +15%.
   // Re-pinned at the fire-intent resend ledger + bloomSync solver size -
   // claim-resend machinery legitimately lives in the transport owner.
   'client/src/networking/NetworkManager.ts': 1590,
-  // Re-pinned at the atlas-bake + shared class_anims size — rig loading
+  // Re-pinned at the atlas-bake + shared class_anims size - rig loading
   // legitimately aggregates; still alarms at +15%.
   'client/src/entities/PlayerModel.ts': 1686,
   'client/src/gunlab.ts': 1458,
   'client/src/maplab.ts': 1845,
   'client/src/lab/scenarios.ts': 1000,
-  // Re-pinned at the C4 edge-relay + bot-edge-mint size — Room legitimately
+  // Re-pinned at the C4 edge-relay + bot-edge-mint size - Room legitimately
   // aggregates the match container; still alarms at +15%.
   'server_bun/src/Room.ts': 1765,
   'server_bun/src/serverSenses.ts': 1045,
-  // Crossed via the C4 remote-replay block — the netcode half legitimately
+  // Crossed via the C4 remote-replay block - the netcode half legitimately
   // aggregates interp/DR/replay paths. Pinned; still alarms at +15%.
   'client/src/entities/remoteInterp.ts': 913,
   // Crossed via the 2026-11-09 fog-stack work (directional tint + animated
@@ -33,22 +33,22 @@ const GRANDFATHERED: Record<string, number> = {
   'client/src/effects/vertexAO.ts': 956,
   'shared/botTaunts.ts': 1360,
   // Re-pinned at 1258 after the CTF flag-passing + headhunt hoard brain
-  // growth — bots legitimately aggregates behaviors; still alarms at +15%.
+  // growth - bots legitimately aggregates behaviors; still alarms at +15%.
   'shared/botBrain.ts': 1258,
-  // Breached unpinned by the air-lover bot WIP (fd58d853) — pinned at
+  // Breached unpinned by the air-lover bot WIP (fd58d853) - pinned at
   // current size so the next 15% still alarms.
   'shared/botMoves.ts': 975,
-  'client/src/main.ts': 1450, // re-pinned at post-reclaim-fix size — still alarms at +15%
+  'client/src/main.ts': 1450, // re-pinned at post-reclaim-fix size - still alarms at +15%
   // Re-pinned at 1300 after the hudTick five-tick split + region-stack
-  // HUD layout batch — the per-frame orchestrator legitimately
+  // HUD layout batch - the per-frame orchestrator legitimately
   // aggregates; still alarms at +15%.
   'client/src/game/gameLoop.ts': 1300,
   // Pinned after the alarm tripped (ROADMAP next-list: burn down the
   // ichor/corpse FX block + cluster bomblets into their own modules).
-  // Re-pinned at 1319 after the predicted-contact-FX + in-flight work —
+  // Re-pinned at 1319 after the predicted-contact-FX + in-flight work - 
   // the burn-down note above still stands; +15% alarms.
   'client/src/game/combat/impact.ts': 1319,
-  // Crossed via the botMpc capper-drive WIP (6fbf15b7) — pinned at its
+  // Crossed via the botMpc capper-drive WIP (6fbf15b7) - pinned at its
   // breached size; still alarms if it grows another 15%.
   'server_bun/src/botRouting.ts': 1011,
   // Breached unpinned (pre-existing): pinned at current size so the
@@ -57,57 +57,57 @@ const GRANDFATHERED: Record<string, number> = {
   'client/src/game/deployables.ts': 1142,
   'client/src/game/lobbyPanel.ts': 1227,
   'client/src/game/net/mapAssets.ts': 1763,
-  // Re-pinned at the 2026-11-14 mist-endpoint fix + CDLOD pilot size —
+  // Re-pinned at the 2026-11-14 mist-endpoint fix + CDLOD pilot size - 
   // shader chunks legitimately aggregate per-preset GLSL; +15% alarms.
   'client/src/world/terrainShaders.ts': 1062,
-  // Crossed via the arsenal rework (eafd1c11) — pinned at its breached
+  // Crossed via the arsenal rework (eafd1c11) - pinned at its breached
   // size; still alarms if it grows another 15%. Re-pinned at 1124 after
   // the howitzer bot kit/plant work (deploy gates + fallback picks).
   'server_bun/src/botArsenal.ts': 1124,
   // Breached via the wire-batch addition (the codec file legitimately
-  // aggregates frame encoders) — pinned; still alarms at +15%.
+  // aggregates frame encoders) - pinned; still alarms at +15%.
   // Re-pinned at 1227 after the binary event family + evScratch ring.
   'shared/wire.ts': 1227,
-  // Breached via the gonne/basilisk builders — ballistic viewmodel
+  // Breached via the gonne/basilisk builders - ballistic viewmodel
   // file legitimately aggregates gun constructors; next split goes to
   // weaponsGeoArchive. Pinned; still alarms at +15%. Re-pinned at 1084
   // after mkHowitzer (the sliding-barrel gun is a ballistic sibling).
   'client/src/entities/viewmodel/weaponsGeoBallistic.ts': 1084,
-  // Crossed via the draw-call campaign — the renderer legitimately
+  // Crossed via the draw-call campaign - the renderer legitimately
   // aggregates passes; pinned at its breached size, +15% alarms.
   'client/src/core/renderer.ts': 907,
-  // Procedural map toolkit — gen mutations accumulate here; pinned,
+  // Procedural map toolkit - gen mutations accumulate here; pinned,
   // still alarms at +15%.
   'client/src/maplab/gen.ts': 966,
-  // Crossed via the ballmats material lineup — a lab file that
+  // Crossed via the ballmats material lineup - a lab file that
   // legitimately accumulates preview variants. Pinned; +15% alarms.
   'client/src/gunlab/previews.ts': 901,
-  // Crossed via the bot-brain decision tables — bots legitimately
+  // Crossed via the bot-brain decision tables - bots legitimately
   // aggregates behaviors. Pinned; +15% alarms.
-  'client/src/game/bots/index.ts': 1049, // re-pinned after dashWatch payoff (fc623e26) — still alarms at +15%
-  // Crossed via the server-authoritative spread + ammo-pool claims —
+  'client/src/game/bots/index.ts': 1049, // re-pinned after dashWatch payoff (fc623e26) - still alarms at +15%
+  // Crossed via the server-authoritative spread + ammo-pool claims - 
   // the damage funnel legitimately aggregates intents. Pinned; +15% alarms.
   // Re-pinned at 1054 after the room-modifier weapon gate (gungame
-  // ladder + instagib whitelist unify in shotAdmit) — still +15% alarms.
+  // ladder + instagib whitelist unify in shotAdmit) - still +15% alarms.
   // Re-pinned at the C7 spawnFrame + adaptive claim-window size - the
   // spawn-frame adjudication is combat-claim logic by definition.
   'server_bun/src/CombatHandler.ts': 1255,
-  // Crossed via the parked-bot hunt-memory + arsenal work — the bot
+  // Crossed via the parked-bot hunt-memory + arsenal work - the bot
   // roster orchestrator legitimately aggregates. Pinned; +15% alarms.
   'server_bun/src/ServerBots.ts': 916,
-  // Breached at 902 via the howitzer fall-boost line — the local player
+  // Breached at 902 via the howitzer fall-boost line - the local player
   // assembly legitimately aggregates hooks; pinned at breached size.
   'client/src/entities/Player.ts': 902,
   // Breached unpinned (pre-existing): pinned at current size so the
   // watch alarms on further growth, per convention.
   'server_bun/src/GameServer.ts': 930,
   'client/src/effects/vfx.ts': 906,
-  // Crossed via the tick pipeline refactor (2f851eec/21557fc0 — c34/c122
-  // stage splits) — the record fanout legitimately aggregates emitters.
+  // Crossed via the tick pipeline refactor (2f851eec/21557fc0 - c34/c122
+  // stage splits) - the record fanout legitimately aggregates emitters.
   // Pinned at breached size; still alarms at +15%.
   'server_bun/src/tickRecords.ts': 1054,
   // Crossed via sub-tick input edges + complexity extraction
-  // (636a9c9a/8a201990) — the move claim pipeline legitimately
+  // (636a9c9a/8a201990) - the move claim pipeline legitimately
   // aggregates. Pinned at breached size; still alarms at +15%.
   'server_bun/src/RoomMoveSim.ts': 906,
   // Breached unpinned (pre-existing): bot decision brain aggregates
@@ -117,7 +117,7 @@ const GRANDFATHERED: Record<string, number> = {
   // files crossed by the loaded-shell variant plumbing, pinned at size.
   'shared/worldModel.ts': 903,
   'client/src/projectiles/Projectile.ts': 902,
-  // Crossed via the drawn-ghost/bootId wire batch — the message
+  // Crossed via the drawn-ghost/bootId wire batch - the message
   // dispatcher legitimately aggregates handlers like its pinned siblings.
   'server_bun/src/MessageHandler.ts': 906,
 };

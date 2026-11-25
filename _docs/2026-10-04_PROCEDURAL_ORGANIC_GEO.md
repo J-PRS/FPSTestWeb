@@ -1,7 +1,7 @@
-# Procedural Organic Creature Geometry — Reference
+# Procedural Organic Creature Geometry - Reference
 
 Why this doc exists: our creature bodies are `mergeGeometries()` unions of
-primitives. Unions produce hard seams and silhouette breaks — that is *why*
+primitives. Unions produce hard seams and silhouette breaks - that is *why*
 rakk v1 read as "a bat made of black planes" and v2 still looks assembled.
 Organic bodies need smooth blending, which primitives cannot express. This
 doc surveys the viable techniques and recommends one for this codebase.
@@ -13,7 +13,7 @@ doc surveys the viable techniques and recommends one for this codebase.
 This is the Spore creature-creator approach, and ZBrush ZSpheres, and the
 standard "SDF character modeling" recipe in the shader-toy world.
 
-A body is a **signed distance field** — a function `f(p) -> d` returning
+A body is a **signed distance field** - a function `f(p) -> d` returning
 distance to the nearest surface (negative inside). Build it from cheap
 primitives evaluated in code (no meshes involved at this stage):
 
@@ -33,7 +33,7 @@ smin(a, b, k) = min(a,b) - h*h*0.25/k     (polynomial variant)
 
 `k` is the blend radius: `k=0.05` is a tight muscle junction, `k=0.3` is a
 fat melting join. Because capsules take *two endpoints*, you place segments
-along a curve — a drooping snout, an arcing tail — for free. No primitive
+along a curve - a drooping snout, an arcing tail - for free. No primitive
 in three.js can bend; an SDF chain can.
 
 **Surface extraction**: evaluate the field on a regular grid and polygonize
@@ -44,12 +44,12 @@ from the field gradient (`n = ∇f/|∇f|`, finite-difference or analytic).
 Output is an ordinary `BufferGeometry`.
 
 **Free vertex colors**: carry a material-id through the smin (`vec2 smin`
-keeps the dominant primitive's id — see the shader-dev reference below) and
+keeps the dominant primitive's id - see the shader-dev reference below) and
 bake per-vertex tint zones: dark dorsal, pale belly, bone crest. Works with
 `MeshLambertMaterial({ vertexColors: true })`, zero texture memory.
 
 **What it's bad at**: `smin` is inherently soft. Hard blades, talon hooks,
-crest plates, eye quads stay as rigid primitive parts — which is correct:
+crest plates, eye quads stay as rigid primitive parts - which is correct:
 bone and chitin *should* read hard against soft hide.
 
 ### 2. Swept / lofted tubes along curves
@@ -59,7 +59,7 @@ radius/rotation. `TubeGeometry` is the toy version; a custom loft (~80
 lines) gives radius taper + elliptical cross-sections + ring twist.
 
 Best for: whippy tails, necks, tentacles, wing finger struts, horns.
-Limitation: still a hard union at junctions — smooth *parts*, not a smooth
+Limitation: still a hard union at junctions - smooth *parts*, not a smooth
 *creature*. Use it for appendages, not torsos.
 
 ### 3. Subdivision surfaces
@@ -75,21 +75,21 @@ Add low-frequency noise to the field (`f(p) + n(p)*s`) or displace vertices
 post-hoc. Cheap secondary detail: skin lumps, muscle asymmetry, horn ripples.
 Apply AFTER the base shape is right; it decorates, it doesn't rescue.
 
-## The instancing constraint — read this first
+## The instancing constraint - read this first
 
 `SpeciesRenderer` is `InstancedMesh`-per-part: every instance is a rigid
 transform. **No per-instance vertex deformation, period.** SDF bake affects
-the *shared geometry*, not per-instance shape — that's fine and even good
+the *shared geometry*, not per-instance shape - that's fine and even good
 (bake once → all 512 rakks share it).
 
 Consequences:
 
 - Joints (wing hinge, tail root) stay rigid articulations. Even the real
-  Morrowind cliffracer was segmented — this is honest low-poly practice,
+  Morrowind cliffracer was segmented - this is honest low-poly practice,
   not a hack.
 - The trick that hides joints: **overlap the child part deep inside the
   parent's volume**. With SDF bodies, burying a wing shoulder capsule
-  inside the torso blob makes the hinge invisible — the seam only shows
+  inside the torso blob makes the hinge invisible - the seam only shows
   as a crease at large angles, exactly like a real shoulder.
 - Keep per-part counts low; every extra part is +1 matrix write per
   creature per frame.
@@ -117,26 +117,26 @@ Implementation notes:
 - Surface-nets: mark cells whose 8 corners straddle the surface; vertex per
   cell at edge-intersection centroid; quads between adjacent sign-crossing
   cells (two tris, pick the diagonal by field curvature or just fixed).
-- Normals: `normalize(∇f)` sampled at each vertex — butter-smooth for free.
+- Normals: `normalize(∇f)` sampled at each vertex - butter-smooth for free.
 - Bake lazily like the current `_bodyGeo` pattern: first `rakkParts()`
-  call, cached forever. A 48³-ish grid is ~110k field evals ≈ low-ms —
+  call, cached forever. A 48³-ish grid is ~110k field evals ≈ low-ms - 
   once, at spawn-in of the species module, not per instance.
 - Keep it deterministic: no `Math.random` in fields; static arrays only.
 
 ## Rakk v3 sketch (if we build it)
 
 - **Body SDF**: torso ellipsoid → neck stick → flat head ellipsoid →
-  snout stick → rump stick — one smin group, zero seams from skull to
+  snout stick → rump stick - one smin group, zero seams from skull to
   tail root.
 - **Wings**: unchanged rigid 2-joint parts, but shoulder ball buried in
   the torso volume.
 - **Tail**: SDF chain of shrinking capsules along an arc (whip curve),
   talon cone stays rigid.
-- **Crest/talon/eyes**: hard primitives — correct contrast.
+- **Crest/talon/eyes**: hard primitives - correct contrast.
 
 ## Beyond in-repo geometry: AI / tooling pipelines
 
-Instancing constrains *deformation*, not geometry *source* — a GLB file
+Instancing constrains *deformation*, not geometry *source* - a GLB file
 extracts to an ordinary `BufferGeometry` and drops into `SwarmPart` the
 same as a procedural one (or splits into rigid sub-meshes at bone bounds
 to keep the articulated-wing trick). So the mesh can come from anywhere.
@@ -145,34 +145,34 @@ to keep the articulated-wing trick). So the mesh can come from anywhere.
 
 Current generation tools are genuinely usable for stylized creatures:
 
-- **Meshy 7** — best out-of-box game asset quality: ~30k tri mesh + PBR
+- **Meshy 7** - best out-of-box game asset quality: ~30k tri mesh + PBR
   maps from a prompt or reference photo, direct GLB/FBX/OBJ export, plus
   `smart-topology`/`target_polycount` options for cleaner topology.
-- **Rodin Gen-2.5** (Hyper3D) — carves the most surface detail, but
+- **Rodin Gen-2.5** (Hyper3D) - carves the most surface detail, but
   returns ~500k tris; needs a hard decimation pass. Close-up grade.
-- **Tripo 3.1** — fastest/cheapest, decent geometry, bakes color into a
+- **Tripo 3.1** - fastest/cheapest, decent geometry, bakes color into a
   single texture by default. Draft/blockout tier.
-- **Hunyuan3D** — open-source, self-hostable, rougher textures needing
+- **Hunyuan3D** - open-source, self-hostable, rougher textures needing
   refinement.
 
 Reality check: *nobody ships raw output*. Expect a decimate + topology
 cleanup + texture pass regardless. For our deliberately-low-poly look the
-value is the silhouette/sculpt, not the density — treat AI output as a
+value is the silhouette/sculpt, not the density - treat AI output as a
 clay block to decimate, not a finished asset.
 
 ### Full agent pipelines (exist already)
 
-Public reference: `animated-asset-skill` — a prompt → Seedream concept art
+Public reference: `animated-asset-skill` - a prompt → Seedream concept art
 → Hunyuan-3D mesh → voxelizer → **headless Blender derives the skeleton
 from the voxel grid** (legs = bottom split blobs, tail = trailing slices,
 head = front rise) → procedural gait clips → rigged glTF. The rig/gaits
-are verified *numerically*, never eyeballed — that's the pattern worth
+are verified *numerically*, never eyeballed - that's the pattern worth
 copying even if we don't use the pipeline.
 
 ### Blender procedural (we have live MCP access)
 
-Blender metaballs are literally the same blob math as the SDF proposal —
-smooth unions, no seams — but with a real modeling tool doing the meshing:
+Blender metaballs are literally the same blob math as the SDF proposal - 
+smooth unions, no seams - but with a real modeling tool doing the meshing:
 
 ```
 metaball skeleton → convert to mesh → voxel remesh → decimate → GLB
@@ -184,14 +184,14 @@ screenshots for review), exports straight into
 
 ### Ranked paths for the rakk
 
-1. **Blender metaball sculpt via MCP** — true smooth-union body, real
+1. **Blender metaball sculpt via MCP** - true smooth-union body, real
    tool, zero deps/cost, iterate via screenshots. Then decimate to
-   ~3–8k tris → `rakk.glb` → split wings/tail for articulation.
-2. **In-repo SDF mesher** (`blobGeo.ts` above) — same math, no Blender
+   ~3 - 8k tris → `rakk.glb` → split wings/tail for articulation.
+2. **In-repo SDF mesher** (`blobGeo.ts` above) - same math, no Blender
    roundtrip, stays fully procedural. More code, less tooling risk.
-3. **AI gen (Meshy/Hunyuan3D API)** — highest raw fidelity ceiling;
+3. **AI gen (Meshy/Hunyuan3D API)** - highest raw fidelity ceiling;
    needs an API key, a decimate pass, and an asset/license to track.
-4. **Hybrid** — AI for concept silhouette, Blender metaballs for the
+4. **Hybrid** - AI for concept silhouette, Blender metaballs for the
    shipped mesh. Art direction without inheriting AI mesh jank.
 
 Fallback discipline either way: keep the procedural visual archived so
@@ -199,14 +199,14 @@ each generated attempt is an A/B, not a commitment.
 
 ## Runtime deformation: rigid parts vs. bendable meshes
 
-The mesh-generation question and the animation question are separable —
+The mesh-generation question and the animation question are separable - 
 whatever produces the geometry, three render paths exist:
 
 ### A. Rigid articulated parts (current)
 
 Cut at joint boundaries; each part is a per-instance matrix inside one
 `InstancedMesh` per part. Cheapest possible rendering (one draw call per
-part for the whole swarm) but joints are hard hinges — wing membranes
+part for the whole swarm) but joints are hard hinges - wing membranes
 can't billow, tails can't whip smoothly; seams show at large angles.
 Mitigation: bury child roots inside parent volume so the hinge hides in
 flesh, which SDF/smooth-union bodies make painless.
@@ -216,17 +216,17 @@ flesh, which SDF/smooth-union bodies make painless.
 One mesh + bone hierarchy + vertex weights → continuous deformation,
 real wing folding and tail lash. Standard path: Blender rig → skin
 weights → GLB → `Skeleton`. Cost: **one draw call per creature** instead
-of instancing — a non-issue at single/low-dozens rakk counts, and the
+of instancing - a non-issue at single/low-dozens rakk counts, and the
 only path where the membrane stretches rather than hinges. Rig scope is
-small: spine chain + 2 wing chains + tail chain + jaw ≈ 7–10 bones,
-driven procedurally from `animT`/`state` — no clip assets needed.
+small: spine chain + 2 wing chains + tail chain + jaw ≈ 7 - 10 bones,
+driven procedurally from `animT`/`state` - no clip assets needed.
 
 ### C. Instanced skinning (scale card)
 
 Keep one draw call AND skinning: `skinIndex`/`skinWeight` vertex attrs +
 per-instance bone matrices packed into `InstancedBufferAttribute`/texture,
 linear-blend-skinning patched into the material via `onBeforeCompile`
-(~100 lines shader patch, known community pattern — three.js doesn't ship
+(~100 lines shader patch, known community pattern - three.js doesn't ship
 it). Use only if swarm counts ever reach hundreds of skinned creatures.
 
 ### D. Morph targets

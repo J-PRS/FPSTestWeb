@@ -149,7 +149,7 @@ export interface QuarksTrailHost {
 }
 
 /** Deterministic golden-angle scatter. Random ring offsets let two
- *  adjacent deposits land on the same spot — a doubled additive quad
+ *  adjacent deposits land on the same spot - a doubled additive quad
  *  reads as an unnaturally bright bead. Golden-angle ordering gives
  *  every particle a distinct (angle, radius): guaranteed minimum
  *  separation, and the column reads as a smooth spiral instead of

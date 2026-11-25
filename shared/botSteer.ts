@@ -1,5 +1,5 @@
 /**
- * BotSteer — context steering for the shared bot brain. Every direction
+ * BotSteer - context steering for the shared bot brain. Every direction
  * is scored instead of testing just the goal line: interest comes from
  * goal alignment and current heading (momentum); danger comes from
  * slope probes, bodies in the way, and the recently-visited memory
@@ -19,12 +19,12 @@ import { segSolidHit } from './solidWorld.ts';
 
 // --- context steering senses ---
         // directions sampled around the circle
-       // m — near slope probe
-       // m — far probe catches ridgelines early
-          // m — steering lookahead distance
-     // m — personal space vs other bodies
+       // m - near slope probe
+       // m - far probe catches ridgelines early
+          // m - steering lookahead distance
+     // m - personal space vs other bodies
      // recently-visited ground repels for this long
-    // m — memory trail influence radius
+    // m - memory trail influence radius
 
 export class BotSteer {
   private heading = { x: 1, z: 0 };
@@ -32,19 +32,19 @@ export class BotSteer {
   private memT = 0;
   /** A point the brain wants approached but NOT closed on yet (a
    *  defended stand the wave hasn't converged on). Steps toward it cost
-   *  danger inside `radius`; `strength` is how hard the field repels —
+   *  danger inside `radius`; `strength` is how hard the field repels - 
    *  fading it lets the approach resume gradually, not on a switch. */
   private standoff: { x: number; z: number; radius: number; strength: number } | null = null;
   setStandoff(s: { x: number; z: number; radius: number; strength: number } | null): void { this.standoff = s; }
   /** Lateral weave drive: a runner crossing open ground wants his line
-   *  to curve — an oscillating side-pull on interest so the carved path
+   *  to curve - an oscillating side-pull on interest so the carved path
    *  reads as jinking instead of a laser beeline. Strength is how hard
    *  it bends; the phase advances inside steer(). */
   private weave = 0;
   private weaveT = 0;
   setWeave(strength: number): void { this.weave = strength; }
   /** Holding a point: humans sway on the spot, never stand a perfect
-   *  statue — a slow small orbit around the goal, per-bot phase. */
+   *  statue - a slow small orbit around the goal, per-bot phase. */
   private swayT = botRand() * Math.PI * 2;
   /** Progress memory: slot scoring can mask every goalward slot and
    *  hold the bot on a tangent orbit (moving fast, going nowhere).
@@ -54,7 +54,7 @@ export class BotSteer {
   private legBest = Infinity;
   private noProgress = 0;
 
-  /** Committed wander lines read off the same heading the steerer keeps —
+  /** Committed wander lines read off the same heading the steerer keeps - 
    *  the cone roll needs "current facing", which is the heading state. */
   headingVec(): { x: number; z: number } { return this.heading; }
 
@@ -65,7 +65,7 @@ export class BotSteer {
     this.legLen = gd;
     if (gd < 0.5) {return dest;}
     // Arrived: drift a lazy figure around the point instead of freezing
-    // — statues are how bots out themselves on a held position. The
+    // - statues are how bots out themselves on a held position. The
     // radius breathes so it's a wander, not a metronome circle. Not on
     // the objective's doorstep: a flag touch is worth a still beat.
     if (gd < 4 && (!ctx.objective || Math.hypot(ctx.objective.x - pos.x, ctx.objective.z - pos.z) > 15)) {
@@ -83,12 +83,12 @@ export class BotSteer {
     const g0 = ctx.groundY(pos.x, pos.z);
     this.weaveT += dt * 1.3;
     // Committed final approach: a runner inside the last stretch aims
-    // dead at the objective. Slot scoring deflects it — a defender
+    // dead at the objective. Slot scoring deflects it - a defender
     // standing on the flag repels via personal space, and the 4 rad/s
     // turn cap makes a fast arrival circle the point instead of
     // correcting (soak: 37m/s flybys orbiting at ~20-60m, zero touches).
     const objD = ctx.objective ? Math.hypot(ctx.objective.x - pos.x, ctx.objective.z - pos.z) : Infinity;
-    // Beeline only when the line is actually clear — a shield pane or
+    // Beeline only when the line is actually clear - a shield pane or
     // wall between the bot and the objective used to be invisible here,
     // so the commit drove dead-straight into the glass until the stall
     // machinery noticed. Blocked → fall through to slot scoring, which
@@ -104,18 +104,18 @@ export class BotSteer {
     // The outbound runner's approach has the same hole: flagGoal hands
     // quiet-approach ring waypoints ~140m out, and at 60-160m the slot
     // scorer could orbit him around the stand for minutes (katabatic
-    // grab@218s — the return-leg fix has to be symmetric).
+    // grab@218s - the return-leg fix has to be symmetric).
     // Routed legs beeline at ANY range: dest is already the flood's
     // next hop (~40-90m), so gating on objective distance (~600m) meant
     // the slot scorer orbited the carrier between every hop forever.
-    // Un-routed legs (offline — no flood) keep the old 160m window.
+    // Un-routed legs (offline - no flood) keep the old 160m window.
     // beelineClear still gates on real structure in the way.
     if (beelineClear && (ctx.posted || objD < 40
       || (ctx.runner || ctx.running) && (ctx.route || objD < 160))) {
       // Posted anchors take the beeline at any range: slot scoring can
       // mask every goalward slot (slope probes on a ridgeline stand) and
       // the least-dangerous fallback walks the defender hundreds of
-      // meters along the ridge — the soak's 300m away-step excursions.
+      // meters along the ridge - the soak's 300m away-step excursions.
       // A jam on the straight line is stuckBreak's problem, not a
       // reason to wander.
       this.heading.x = gx; this.heading.z = gz;
@@ -149,7 +149,7 @@ export class BotSteer {
       (m): boolean => now - m.t < T.steer.memMs && distSqXZ(m, pos) < T.steer.memRange * T.steer.memRange,
     );
 
-    // Separation bodies are the only others a slot can ever see —
+    // Separation bodies are the only others a slot can ever see - 
     // gather them once instead of scanning the full roster per slot.
     const sep2 = T.steer.sepRange * T.steer.sepRange;
     let near: BotVec[] | null = null;
@@ -161,7 +161,7 @@ export class BotSteer {
     }
 
     // Eyes scale with speed: fixed 4-9m probes are ~0.1s of warning at
-    // ski pace — a 68m/s skier face-plants the massif before the slots
+    // ski pace - a 68m/s skier face-plants the massif before the slots
     // ever see the wall (katabatic bleed autopsy: KE->0 into the face,
     // then a walking grind). Look ahead by reaction distance instead:
     // faster legs get deeper eyes, capped so a parked bot isn't blind.
@@ -171,7 +171,7 @@ export class BotSteer {
 
     // Landing instinct: airborne + falling → steer the touchdown onto
     // the slope that best swallows the arc. JP's rule: the free speed
-    // comes from WHERE you land — a steep downslope redirects the fall
+    // comes from WHERE you land - a steep downslope redirects the fall
     // into ski speed, and the entry has to GRAZE (arc slope ≈ ground
     // grade) or the impact eats the KE it's meant to convert.
     const agl = pos.y - g0;
@@ -189,7 +189,7 @@ export class BotSteer {
       interest *= interest; // sharpen: prefer near-goal arcs over drift
       interest += 0.25 * Math.max(0, dx * this.heading.x + dz * this.heading.z);
       // Landing graze: score a slot by how well the ground's fall along
-      // it matches the arc's slope — peak at tangency (graze), fades to
+      // it matches the arc's slope - peak at tangency (graze), fades to
       // both splat (too steep) and glide-over (too shallow). Gated to
       // goal-aligned slots: it picks WHICH landing on the route, never
       // lures off it (an ungated pull cost a capper a 295s leg chasing
@@ -201,7 +201,7 @@ export class BotSteer {
           const ratio = grade / arcSlope;
           // JP's rule priced: a landing whose ground keeps FALLING past
           // the touchdown pays more than an equally-grazed dip that
-          // bottoms out — descent length IS the gravity budget the
+          // bottoms out - descent length IS the gravity budget the
           // landing buys. Diverting to it is free within the goal arc;
           // braking to reach one is a different (speed-for-energy)
           // trade this doesn't make.
@@ -211,13 +211,13 @@ export class BotSteer {
         }
       }
       // Weave: a side-pull perpendicular to the goal, oscillating so the
-      // carve alternates — the emergent serpentine a runner throws.
+      // carve alternates - the emergent serpentine a runner throws.
       if (this.weave > 0) {
         interest += this.weave * Math.sin(this.weaveT) * (dx * -gz + dz * gx);
       }
 
       // Final approach overrides the trail memory: crumbs exist to break
-      // local minima, but a goal this close IS the destination — repelling
+      // local minima, but a goal this close IS the destination - repelling
       // off it parked every stand press ~8m short of the flag pickup ring.
       const danger = this.slotDanger(ctx, pos, dx, dz, { g0, now, nearGoal: gd < T.steer.memRange, near, standoff: this.standoff, pa, pb });
       const score = interest * (1 - danger);
@@ -229,8 +229,8 @@ export class BotSteer {
     // worse than a sideways shuffle.
     if (bestScore <= 0.001) { bestX = safeX; bestZ = safeZ; }
 
-    // Carve, don't flick: a human swings their view at wrist speed —
-    // ~4 rad/s — so the heading can only rotate that far per tick and
+    // Carve, don't flick: a human swings their view at wrist speed - 
+    // ~4 rad/s - so the heading can only rotate that far per tick and
     // slot flips become smooth arcs instead of tick-to-tick skitter.
     // dodge/detour bypass this (they should read as decisive jukes).
     const cur = Math.atan2(this.heading.x, this.heading.z);
@@ -265,7 +265,7 @@ export class BotSteer {
     }
     // A bounded lip (dais skirt, deck edge, box face) is not a wall: the
     // legs' step-mount hops+jets straight over it, but masking the slot
-    // steered the step tangent — the mount probe never faced the lip and
+    // steered the step tangent - the mount probe never faced the lip and
     // the bot rim-orbited the stand forever (soak: HALO/MARA pinned vs
     // the henge base dais). A face that stops rising within mount range
     // keeps the slot open; a real slope keeps rising past it.
@@ -274,7 +274,7 @@ export class BotSteer {
     if (slope > T.steer.slopeThresh) {danger = Math.min(1, danger + (slope - T.steer.slopeThresh) * T.steer.slopeW);}
     if (riseA < T.steer.sheerDrop) {danger = Math.min(1, danger + T.steer.sheerDanger);} // sheer drop
 
-    // Solid faces price like terrain — the steerer used to see only the
+    // Solid faces price like terrain - the steerer used to see only the
     // heightfield, so a shield pane or curtain was clear air until the
     // body bounced off it. Probed at body height so a jetting bot still
     // flies OVER a low wall (the pane's 80m face blocks anyway); own-team
@@ -297,7 +297,7 @@ export class BotSteer {
       }
     }
 
-    // Commitment leash: a posted anchor's field is bounded by its post —
+    // Commitment leash: a posted anchor's field is bounded by its post - 
     // steps that would carry it out of the leash read as danger, so the
     // feet hold the zone whatever the dest says (fight orbits, fear
     // retreats, flinch knocks all stop mattering where the leash ends).
@@ -310,7 +310,7 @@ export class BotSteer {
     }
 
     // Standoff repeller: a defended point the wave isn't ready for.
-    // The hold radius is never written anywhere — the field's own
+    // The hold radius is never written anywhere - the field's own
     // balance against goal interest decides where the bot circles.
     if (standoff) {
       const sx = pos.x - standoff.x, sz = pos.z - standoff.z;
@@ -341,7 +341,7 @@ export class BotSteer {
       }
     }
 
-    // Separation and trail memory are transit instincts — a posted body
+    // Separation and trail memory are transit instincts - a posted body
     // holds ground: it stacks on the stand with its squad and re-walks
     // its own patrol arc, so neither applies while posted.
     if (near && !ctx.posted) {

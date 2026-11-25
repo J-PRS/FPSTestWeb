@@ -35,11 +35,11 @@ describe('command buffer backstop', () => {
     const ws = fakeWs();
     gs.onOpen(ws as never);
     gs.onMessage(ws as never, JSON.stringify({ type: 'join', playerId: 'p1', room: 'default', mode: 'dm' }));
-    // The seat defers on terrainReady — playerRoom fills only after it.
+    // The seat defers on terrainReady - playerRoom fills only after it.
     await (peek.rooms.get('default') as { terrainReady?: Promise<unknown> } | undefined)?.terrainReady;
     const room = peek.playerRoom.get('p1')!;
 
-    // Park the buffer at the cap — a stalled tick's worst case.
+    // Park the buffer at the cap - a stalled tick's worst case.
     for (let i = 0; i < 2000; i++) room.commands.push({ playerId: 'p1', msg: {} as never, at: wallMs(0) });
     const rejectedBefore = peek.ops.msgsRejected;
 

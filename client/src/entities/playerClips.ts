@@ -1,5 +1,5 @@
 /**
- * playerClips — animation clip tables + bone-name maps for PlayerModel.
+ * playerClips - animation clip tables + bone-name maps for PlayerModel.
  * Pure data: which clip plays for each state per rig variant, and which
  * source-rig bone feeds each target-rig bone during retargeting.
  */
@@ -16,7 +16,7 @@ export const DIR_SUFFIX: Record<LocoDir, string> = {
 };
 
 // Map our states to clip names. UAL_* clips are retargeted at load from the
-// Quaternius Universal Animation Library (CC0) — the robot's native set is
+// Quaternius Universal Animation Library (CC0) - the robot's native set is
 // an emote pack (Dance/Wave/Yes...) with no aim, crouch, or fall poses.
 // Each entry falls back to the native clip if retargeting didn't run.
 export const ANIM_NAMES: Record<AnimationState, [ual: string, fallback: string]> = {
@@ -25,19 +25,19 @@ export const ANIM_NAMES: Record<AnimationState, [ual: string, fallback: string]>
   'run':    ['UAL_Sprint_Loop',       'Running'],
   'jump':   ['UAL_Jump_Loop',         'Jump'],
   'death':  ['UAL_Death01',           'Death'],
-  // Crouch_Fwd is a real tucked ski silhouette — knees bent, weight low —
+  // Crouch_Fwd is a real tucked ski silhouette - knees bent, weight low - 
   // a straight upgrade over Sitting-as-tuck.
   'ski':    ['UAL_Slide_Loop',        'Sitting'],
-  // Plain airborne hang — the NinjaJump tuck read too goofy for a jet
+  // Plain airborne hang - the NinjaJump tuck read too goofy for a jet
   // burn; the sternum lean layer is what sells thrust direction.
   'jet':    ['UAL_Jump_Loop',         'Jump'],
   'hit':    ['UAL_Hit_Chest',         'No'],
   'shoot':  ['UAL_Pistol_Shoot',      'Punch'],
-  // Belt throw / deploy swing — UAL2 is the only source that ships one.
+  // Belt throw / deploy swing - UAL2 is the only source that ships one.
   'throw':  ['UAL_OverhandThrow',     'Punch']
 };
 
-// Quaternius Knight_Male (CC0) — real-proportioned heavy silhouette on
+// Quaternius Knight_Male (CC0) - real-proportioned heavy silhouette on
 // the same bone names as the robot. Native clips, no retarget; the Roll
 // tuck doubles as the ski pose.
 export const KNIGHT_ANIMS: Record<AnimationState, string> = {
@@ -48,13 +48,13 @@ export const KNIGHT_ANIMS: Record<AnimationState, string> = {
 };
 
 // UAS class bodies (paid packs): their native clip packs were stripped
-// to shared sources for size — the old native anims tables are gone, so
+// to shared sources for size - the old native anims tables are gone, so
 // kevdev/UAL_ candidates drive these rigs like the other class bodies.
 // Vexa ships clips for every NON-locomotion state (idles, jumps, death,
 // damage, gunshots) but zero run/walk: kevdev supplies locomotion via
 // VEXA_KEVDEV_BONE_MAP below.
 
-/** RIG_MANIFEST — one row per body variant: where it loads from, how it
+/** RIG_MANIFEST - one row per body variant: where it loads from, how it
  *  fits the capsule, which anim sources feed its retarget bake, and its
  *  native clip table when it ships one. Adding a rig = one entry here +
  *  one animbake run; nothing else in the codebase needs to know it
@@ -65,7 +65,7 @@ export interface RigManifest {
   url: string;
   /** Far-LOD stand-in GLB on the same rig (decimated), if authored. */
   lodUrl?: string;
-  /** model.rotation.y — authored forward axis vs the game's -Z. */
+  /** model.rotation.y - authored forward axis vs the game's -Z. */
   yaw: number;
   fitH?: number;
   fixedScale?: number;
@@ -73,14 +73,14 @@ export interface RigManifest {
   /** Prop-gun + muzzle anchor in model-space meters [x right, y up, z
    *  fwd(-)]. Foreign rigs keep bones in armature frames up to ~100
    *  units off the rendered body, so bone-mounted props can't be
-   *  trusted — a fixed socket on the model root is predictable.
+   *  trusted - a fixed socket on the model root is predictable.
    *  Trade-off: the gun stays at chest-forward instead of tracking
    *  the hand, which reads as 'carried' rather than 'swung'. */
   gunLocal?: [number, number, number];
   /** Hand-bone mount (preferred over gunLocal when the rig exposes a
-   *  usable palm bone — the gun rides the hand through any pose).
+   *  usable palm bone - the gun rides the hand through any pose).
    *  bone: normalized palm key when the grip sits on a non-right hand.
-   *  quat: hand-local orientation (xyzw) solved on the posedump loop —
+   *  quat: hand-local orientation (xyzw) solved on the posedump loop - 
    *    raw quats, not eulers: euler extraction is lossy under these
    *    bone spaces.
    *  euler: plain-euler rigs (mannequin/robot) where recoil composes
@@ -97,33 +97,33 @@ export interface RigManifest {
     fat?: number;
     pos?: [number, number, number];
     /** Parent the prop to the model root and drive it from the bone's
-     *  world transform per frame — for rigs whose bone chain carries
+     *  world transform per frame - for rigs whose bone chain carries
      *  rotated non-uniform scale (shear no diagonal compensation can
      *  undo). pos/quat keep their bone-space meanings. */
     world?: boolean;
     /** Palm-line mount: gun sits at the right palm, oriented along
-     *  grip→foregrip every frame — a computed socket, no quat to drift
+     *  grip→foregrip every frame - a computed socket, no quat to drift
      *  when the hand basis differs between clips. Falls back to model
      *  forward when the hands split (one-hand clips). */
     palms?: boolean;
-    /** Metres to slide the seat along the palm line toward the foregrip —
+    /** Metres to slide the seat along the palm line toward the foregrip - 
      *  seated AT the grip palm reads too far back on two-hand holds. */
     palmFwd?: number;
-    /** Invert the palm line — rigs whose grip bone is the FORE hand
+    /** Invert the palm line - rigs whose grip bone is the FORE hand
      *  (polyart seats on handright with the muzzle aimed back down the
      *  line at handleft). */
     palmsFlip?: boolean;
-    /** Radians to yaw the barrel off the palm line (around model up) —
+    /** Radians to yaw the barrel off the palm line (around model up) - 
      *  swings the muzzle sideways while the seat stays on the grip. */
     palmYaw?: number;
-    /** Metres to lift the seat along model up — palm mounts seat inside
+    /** Metres to lift the seat along model up - palm mounts seat inside
      *  the fist; a small raise gets the prop riding on the palm. */
     palmUp?: number;
     /** World mounts only: pin orientation to model-facing + aim pitch
-     *  (seat still follows the fist) — rigs whose hand basis twists
+     *  (seat still follows the fist) - rigs whose hand basis twists
      *  under the aim layer can't be trusted to aim the prop. */
     aimPin?: boolean;
-    /** Model-space seat offset in meters, added to the fist position —
+    /** Model-space seat offset in meters, added to the fist position - 
      *  poses that park the hand beside the head need a nudge inward. */
     aimSeat?: [number, number, number];
   };
@@ -131,11 +131,11 @@ export interface RigManifest {
    *  convention π off the rig's -Z, alignHipYaw adds this to the canonical
    *  target so the whole set unwinds onto the authored forward. */
   clipYawFix?: number;
-  /** Apply the canned hip-fire grip only while idling — for rigs whose
+  /** Apply the canned hip-fire grip only while idling - for rigs whose
    *  retargeted clips animate the arms fine but whose idle clip is an
    *  aimed stance (cyber's UAL idle reads as shouldered, not carried). */
   idleHold?: boolean;
-  /** Pin the arm chain to the hip-fire grip in EVERY state — for rigs
+  /** Pin the arm chain to the hip-fire grip in EVERY state - for rigs
    *  whose native clips carry a low-ready hold (scifisoldier's *_Rifle
    *  family) instead of T:A's always-ready grip. The pinned hand basis
    *  also makes the mount quat pose-invariant. Fire_* oneshots don't
@@ -144,21 +144,21 @@ export interface RigManifest {
   armedHold?: boolean;
   /** Directional walk strides the GLB ships natively (polyart's
    *  WalkLeft/WalkRight/WalkBack family). Only pure lateral sectors
-   *  snap to the side clips — forward diagonals keep the forward
+   *  snap to the side clips - forward diagonals keep the forward
    *  stride (per JP: strafes are for actual strafing). */
   walkDirs?: Partial<Record<LocoDir, string>>;
   /** Native clips also register under their UAL_ alias (mannequin's set
    *  IS the UAL library). */
   ualAlias?: boolean;
   /** Strip AIM_BONE_MASK/torso quat tracks from loco clips at register so
-   *  the masked Pistol_Aim_* layer owns the upper body — for rigs whose
+   *  the masked Pistol_Aim_* layer owns the upper body - for rigs whose
    *  clips flail the arms during locomotion (native mannequin clips get
    *  this via `mann`; this flag is the same treatment for other rigs). */
   aimMask?: boolean;
   /** Anim-source ids (playerUal SPECS) this rig's retarget bake draws
-   *  from — empty for native-only rigs. */
+   *  from - empty for native-only rigs. */
   sources: string[];
-  /** Bake the weapon AO+wear+grime pipeline onto the body at load —
+  /** Bake the weapon AO+wear+grime pipeline onto the body at load - 
    *  worn gunmetal armor, matte (metalness flattened, no maps). */
   gunmetal?: boolean;
 }
@@ -174,30 +174,30 @@ export const RIG_MANIFEST: Record<string, RigManifest> = {
                   mount: { world: true, aimPin: true, pos: [0.002, 0.059, -0.011], aimSeat: [-0.02, -0.08, -0.06] } },
   knight:       { url: '/assets/models/knight.glb', yaw: 0, fitH: 2, sources: [] },
   // All class rigs author facing -Z (the camera check showed backs at
-  // the legacy π flip) — no yaw needed.
-  // CyberSoldier ships zero clips — his set is 100% retarget: mannequin's
+  // the legacy π flip) - no yaw needed.
+  // CyberSoldier ships zero clips - his set is 100% retarget: mannequin's
   // native UAL states via CYBER_MANNEQUIN_BONE_MAP + kevdev 8-way
   // locomotion via CYBER_KEVDEV_BONE_MAP.
-  // Clip-less since the UAS pack strip — its Rig* skeleton has no bone
+  // Clip-less since the UAS pack strip - its Rig* skeleton has no bone
   // map into any shared source (kevdev/UAL bake would bind nothing).
   'scifisoldier': { url: '/assets/models/class_light.glb',  yaw: 0, fitH: 1.89, gunLocal: [0.22, 1.15, -0.35], sources: [],
                     mount: { palms: true } },
-  // Cyber+vexa are 100% retarget bakes — their source hip convention
+  // Cyber+vexa are 100% retarget bakes - their source hip convention
   // lands facing +Z (toward the third-person camera), so the whole set
   // gets a π unwind onto the rig's -Z forward.
   'cybersoldier': { url: '/assets/models/class_cyber.glb',  yaw: 0, fitH: 2.2,  gunLocal: [0.28, 1.35, -0.45], sources: ['kevdev', 'mannequin'], clipYawFix: 0, idleHold: true,
-                    // Bake ships no overhand clip — Pistol_Shoot's fast
+                    // Bake ships no overhand clip - Pistol_Shoot's fast
                     // arm extension stands in for the belt throw.
                     anims: { throw: 'UAL_Pistol_Shoot' },
                     mount: { quat: [-0.4085, 0.3914, -0.0042, 0.8246] } },
-  // Vexa fits 10% over her 2.0m capsule eye — slim anatomy reads small
+  // Vexa fits 10% over her 2.0m capsule eye - slim anatomy reads small
   // next to the armored classes; the cap keeps the honest hitbox.
   'vexa':         { url: '/assets/models/class_medium.glb', yaw: 0, fitH: 2.2,  gunLocal: [0.26, 1.35, -0.45], sources: ['kevdev'], clipYawFix: Math.PI,
                     mount: { quat: [0.8778, -0.1951, -0.3364, -0.2796] } },
   'polyart':      { url: '/assets/models/class_heavy.glb',  yaw: 0, fitH: 2.76, gunLocal: [0.38, 1.7, -0.55], sources: ['kevdev', 'ual2'],
                     walkDirs: { B: 'WalkBack_Shoot_ar', L: 'WalkLeft_Shoot_ar', R: 'WalkRight_Shoot_ar' },
                     mount: { palms: true, palmFwd: 0.35, palmYaw: -0.25, palmUp: 0.05, size: 1.3 } },
-  // Procedural Keel-style brute (_tools/models/build_brute.py) — ships
+  // Procedural Keel-style brute (_tools/models/build_brute.py) - ships
   // zero clips, rides the full retarget pack. Bones use the
   // RobotExpressive names so the default maps apply unmodified.
   'brute':        { url: '/assets/models/class_brute.glb', yaw: 0, fitH: 2.8, sources: [],
@@ -220,7 +220,7 @@ export const RIG_MANIFEST: Record<string, RigManifest> = {
                              shoot: 'Pistol_Shoot', throw: 'Throw Object',
                              hit: 'Hit_Chest', death: 'Death_A' },
                     walkDirs: { L: 'Strafe_left', R: 'Strafe_right', B: 'Walk_Backwards' } },
-  // Blender-built rig — juggernaut_bld.blend is the source of truth;
+  // Blender-built rig - juggernaut_bld.blend is the source of truth;
   // _tools/models/build_juggernaut_bld.py regenerates plates + GLB.
   'juggernaut_bld': { url: '/assets/models/class_juggernaut_bld.glb', yaw: 0, fitH: 2.8, sources: [],
                     gunmetal: true,
@@ -232,7 +232,7 @@ export const RIG_MANIFEST: Record<string, RigManifest> = {
                              shoot: 'Pistol_Shoot', throw: 'Throw Object',
                              hit: 'Hit_Chest', death: 'Death_A' },
                     walkDirs: { L: 'Strafe_left', R: 'Strafe_right', B: 'Walk_Backwards' } },
-  // Light plate/shell rigs — jugg builders scaled 0.68 onto the scout
+  // Light plate/shell rigs - jugg builders scaled 0.68 onto the scout
   // skeleton (build_light_plate.mjs / build_light_shell.mjs).
   'light_plate': { url: '/assets/models/class_light_plate.glb', yaw: 0, fitH: 1.9, sources: [],
                     gunmetal: true,
@@ -264,7 +264,7 @@ export const RIG_MANIFEST: Record<string, RigManifest> = {
                              shoot: 'Pistol_Shoot', throw: 'Throw Object',
                              hit: 'Hit_Chest', death: 'Death_A' },
                     walkDirs: { L: 'Strafe_left', R: 'Strafe_right', B: 'Walk_Backwards' } },
-  // Light sculpted rig — build_light_scp.py on the scout skeleton.
+  // Light sculpted rig - build_light_scp.py on the scout skeleton.
   'light_scp': { url: '/assets/models/class_light_scp.glb', yaw: 0, fitH: 1.9, sources: [],
                     gunmetal: true,
                     aimMask: true,
@@ -275,7 +275,7 @@ export const RIG_MANIFEST: Record<string, RigManifest> = {
                              shoot: 'Pistol_Shoot', throw: 'Throw Object',
                              hit: 'Hit_Chest', death: 'Death_A' },
                     walkDirs: { L: 'Strafe_left', R: 'Strafe_right', B: 'Walk_Backwards' } },
-  // Shell rig — slim dark undersuit + ~14 big floating armor shells
+  // Shell rig - slim dark undersuit + ~14 big floating armor shells
   // (Halo/EVA logic: fewest pieces, max silhouette, suit shows at joints).
   'juggernaut_shell': { url: '/assets/models/class_juggernaut_shell.glb', yaw: 0, fitH: 2.8, sources: [],
                     gunmetal: true,
@@ -287,7 +287,7 @@ export const RIG_MANIFEST: Record<string, RigManifest> = {
                              shoot: 'Pistol_Shoot', throw: 'Throw Object',
                              hit: 'Hit_Chest', death: 'Death_A' },
                     walkDirs: { L: 'Strafe_left', R: 'Strafe_right', B: 'Walk_Backwards' } },
-  // Sculpted rig — ONE continuous skin smoothly weighted across joints
+  // Sculpted rig - ONE continuous skin smoothly weighted across joints
   // (build_juggernaut_scp.py / juggernaut_scp.blend). Old-school.
   'juggernaut_scp': { url: '/assets/models/class_juggernaut_scp.glb', yaw: 0, fitH: 2.8, sources: [],
                     gunmetal: true,
@@ -299,7 +299,7 @@ export const RIG_MANIFEST: Record<string, RigManifest> = {
                              shoot: 'Pistol_Shoot', throw: 'Throw Object',
                              hit: 'Hit_Chest', death: 'Death_A' },
                     walkDirs: { L: 'Strafe_left', R: 'Strafe_right', B: 'Walk_Backwards' } },
-  // Kitbash rig — build_juggernaut_kit.mjs assembles designed part
+  // Kitbash rig - build_juggernaut_kit.mjs assembles designed part
   // subassemblies (boot, pauldron, helm) per body slot.
   'juggernaut_kit': { url: '/assets/models/class_juggernaut_kit.glb', yaw: 0, fitH: 2.8, sources: [],
                     gunmetal: true,
@@ -311,7 +311,7 @@ export const RIG_MANIFEST: Record<string, RigManifest> = {
                              shoot: 'Pistol_Shoot', throw: 'Throw Object',
                              hit: 'Hit_Chest', death: 'Death_A' },
                     walkDirs: { L: 'Strafe_left', R: 'Strafe_right', B: 'Walk_Backwards' } },
-  // Technique A/B rigs — build_juggernaut_brick.mjs (boxes only) and
+  // Technique A/B rigs - build_juggernaut_brick.mjs (boxes only) and
   // build_juggernaut_wedge.mjs (cones only). Preview-only like jugg.
   'juggernaut_brick': { url: '/assets/models/class_juggernaut_brick.glb', yaw: 0, fitH: 2.8, sources: [],
                     aimMask: true,
@@ -331,7 +331,7 @@ export const RIG_MANIFEST: Record<string, RigManifest> = {
                              shoot: 'Pistol_Shoot', throw: 'Throw Object',
                              hit: 'Hit_Chest', death: 'Death_A' },
                     walkDirs: { L: 'Strafe_left', R: 'Strafe_right', B: 'Walk_Backwards' } },
-  // A/B compare rig — build_juggernaut_OG.mjs snapshot for gunlab
+  // A/B compare rig - build_juggernaut_OG.mjs snapshot for gunlab
   // side-by-side against whatever the current juggernaut builder ships.
   'juggernaut_og': { url: '/assets/models/class_juggernaut_og.glb', yaw: 0, fitH: 2.8, sources: [],
                     aimMask: true,
@@ -342,10 +342,10 @@ export const RIG_MANIFEST: Record<string, RigManifest> = {
                              shoot: 'Pistol_Shoot', throw: 'Throw Object',
                              hit: 'Hit_Chest', death: 'Death_A' },
                     walkDirs: { L: 'Strafe_left', R: 'Strafe_right', B: 'Walk_Backwards' } },
-  // Dreadnought — siege-walker sibling of juggernaut (stacked pauldrons
+  // Dreadnought - siege-walker sibling of juggernaut (stacked pauldrons
   // over a buried bucket helm, backpack antennae). Same builder + rig:
   // _tools/models/build_dreadnought.mjs over brute's skeleton and clips.
-  // Preview-only like juggernaut — no class maps yet.
+  // Preview-only like juggernaut - no class maps yet.
   'dreadnought': { url: '/assets/models/class_dreadnought.glb', yaw: 0, fitH: 2.8, sources: [],
                     aimMask: true,
                     gunLocal: [0.55, 0.7, -0.15],
@@ -355,7 +355,7 @@ export const RIG_MANIFEST: Record<string, RigManifest> = {
                              shoot: 'Pistol_Shoot', throw: 'Throw Object',
                              hit: 'Hit_Chest', death: 'Death_A' },
                     walkDirs: { L: 'Strafe_left', R: 'Strafe_right', B: 'Walk_Backwards' } },
-  // Same M2M skeleton + clip set as brute — brawler is the medium tier,
+  // Same M2M skeleton + clip set as brute - brawler is the medium tier,
   // scout the light. Only silhouette and fit height differ.
   'brawler':      { url: '/assets/models/class_brawler.glb', yaw: 0, fitH: 2.3, sources: [],
                     aimMask: true,
@@ -377,10 +377,10 @@ export const RIG_MANIFEST: Record<string, RigManifest> = {
                     walkDirs: { L: 'Strafe_left', R: 'Strafe_right', B: 'Walk_Backwards' } },
 };
 
-// armorClass → dedicated body GLB, derived from the manifest — table
+// armorClass → dedicated body GLB, derived from the manifest - table
 // presence marks the variant as class-native: the silhouette IS the
 // class (no _classScale stack). A present `anims` table means the GLB's
-// own clips drive it; vexa ships no table — her clips sit on the
+// own clips drive it; vexa ships no table - her clips sit on the
 // ANIM_NAMES fallback slots while the kevdev bake supplies UAL_*
 // locomotion (VEXA_KEVDEV_BONE_MAP).
 export const CLASS_BODY_SPEC: Record<string, {
@@ -398,27 +398,27 @@ export const CLASS_BODY_SPEC: Record<string, {
 // armorClass from the wire → class-body variant. A mid-match re-fit swaps
 // the whole GLB (RemotePlayer.setClass).
 export const CLASS_BODY_VARIANT: Record<string, string> = {
-  // M2M procedural trio — revert to mannequin/mannequin/polyart to undo.
+  // M2M procedural trio - revert to mannequin/mannequin/polyart to undo.
   light: 'scout', medium: 'brawler', heavy: 'brute',
 };
 
 // Classes whose mannequin body gets the INVERSE material swap
-// (torso = prop-gun recipe, joints = gunmetal) — light reads dark-jointed
+// (torso = prop-gun recipe, joints = gunmetal) - light reads dark-jointed
 // vs medium's gunmetal-jointed so the two same-rig classes still differ
 // at a glance.
 export const CLASS_BODY_MAT_REV = new Set(['light']);
 
-// Death clips per class body — corpse-clamp like 'Death'/'UAL_Death01'.
+// Death clips per class body - corpse-clamp like 'Death'/'UAL_Death01'.
 export const CLASS_BODY_DEATH_CLIPS = new Set(['Death_Rifle', 'Die', 'Death']);
 
 // RobotExpressive bone → UAL source bone. RobotExpressive bones carry
 // Blender names (UpperArm.L); UAL uses DEF-* (DEF-upper_arm.L). Both sides
 // get name-sanitized by GLTFLoader, so matching is done on lowercase
-// alphanumerics — see findSrcBones().
+// alphanumerics - see findSrcBones().
 export const UAL_BONE_MAP: Record<string, string> = {
   Hips: 'hips',
   Abdomen: 'spine001',
-  // GLTFLoader dedupes name clashes — the mesh under Body is 'Torso', the
+  // GLTFLoader dedupes name clashes - the mesh under Body is 'Torso', the
   // spine bone got renamed 'Torso_1'.
   Torso_1: 'spine003',
   Neck: 'neck',
@@ -427,11 +427,11 @@ export const UAL_BONE_MAP: Record<string, string> = {
   ShoulderR: 'shoulderr', UpperArmR: 'upper_armr', LowerArmR: 'forearmr', Palm2R: 'handr',
   UpperLegL: 'thighl', LowerLegL: 'shinl',
   UpperLegR: 'thighr', LowerLegR: 'shinr',
-  // Foot.L/R are deliberately unmapped — they're IK-target bones detached
+  // Foot.L/R are deliberately unmapped - they're IK-target bones detached
   // from the leg chain; feet get snapped to the shin tips procedurally.
 };
 
-// Same mapping against the UAL2 rig — v2 switched to UE-style bone names
+// Same mapping against the UAL2 rig - v2 switched to UE-style bone names
 // (thigh_l, upperarm_l, spine_01..03) and 'pelvis' for hips.
 export const UAL2_BONE_MAP: Record<string, string> = {
   Hips: 'pelvis',
@@ -445,43 +445,43 @@ export const UAL2_BONE_MAP: Record<string, string> = {
   UpperLegR: 'thighr', LowerLegR: 'calfr',
 };
 
-// Clips that must not LoopRepeat — a flinch or a fire that loops reads as a
+// Clips that must not LoopRepeat - a flinch or a fire that loops reads as a
 // twitch loop instead of a single reaction. Callers time-revert the state.
 export const ONESHOT_CLIPS = new Set(['No', 'Punch', 'UAL_Pistol_Shoot', 'UAL_Hit_Chest', 'UAL_Hit_Head',
-  // Knight-native singles — a fire/flinch that loops reads as a twitch.
+  // Knight-native singles - a fire/flinch that loops reads as a twitch.
   'Shoot_OneHanded', 'RecieveHit', 'Punch',
   // Class-body flinches + fires (Yurowm / SciFiWarrior clip names).
   'Hit', 'Damage1', 'Damage2', 'Damage3', 'Reload',
   'Fire_1Pistol', 'Fire_2Pistol', 'Fire_SniperRifle',
   'Shoot_SingleShot_AR', 'Shoot_BurstShot_AR', 'Shoot_AutoShot_AR',
   'UAL_OverhandThrow', 'UAL_Hit_Knockback',
-  // Mesh2Motion native names (brute) — same full-body ownership rule.
+  // Mesh2Motion native names (brute) - same full-body ownership rule.
   'Two-hand Blast', 'Pistol_Shoot', 'Throw Object', 'OverhandThrow',
   'Hit_Chest', 'Hit_Knockback', 'Death_A', 'Death_D']);
 
-// Per-variant clip overrides — states whose ANIM_NAMES pair can't resolve
+// Per-variant clip overrides - states whose ANIM_NAMES pair can't resolve
 // on that rig. cybersoldier ski: mannequin's clip set has no Slide_Loop
 // (UAL2 is robot-locked) and 'Sitting' isn't a mannequin clip either, so
-// skis parked him on the idle loop — Crouch_Fwd is the same tuck the
+// skis parked him on the idle loop - Crouch_Fwd is the same tuck the
 // mannequin itself uses for ski. Mannequin's own specials live here too
-// (armed idle, crouch-tuck ski) — overrides and specials were the same
+// (armed idle, crouch-tuck ski) - overrides and specials were the same
 // concept on two code paths.
 export const VARIANT_CLIP_OVERRIDES: Record<string, Partial<Record<AnimationState, string | string[]>>> = {
   cybersoldier: {
     ski: 'UAL_Crouch_Fwd_Loop',
-    // Same armed stance as the mannequin — his mannequin-source bake
+    // Same armed stance as the mannequin - his mannequin-source bake
     // ships Pistol_Idle; Idle_Loop dangles the socket-mounted gun.
     idle: 'UAL_Pistol_Idle_Loop',
   },
   mannequin: {
-    // No native slide clip — the UAL2 retarget bakes limb-axis artifacts
+    // No native slide clip - the UAL2 retarget bakes limb-axis artifacts
     // on this rig, so ski rides the tucked Crouch_Fwd.
     ski: ['UAL_Crouch_Fwd_Loop', 'Crouch_Fwd_Loop'],
-    // Default stance is armed — the relaxed Idle_Loop dangles the gun at
+    // Default stance is armed - the relaxed Idle_Loop dangles the gun at
     // the thigh; Pistol_Idle parks it beside the head on the wrong
     // (lefty-looking) side; Aim_Neutral is the squared-up grip.
     idle: 'UAL_Pistol_Aim_Neutral',
-    // Bake sources are kevdev-only — UAL_OverhandThrow (UAL2) never
+    // Bake sources are kevdev-only - UAL_OverhandThrow (UAL2) never
     // lands here, so 'throw' bottomed out on 'Punch', which this rig
     // doesn't ship either (warn + hold pose). Pistol_Shoot's arm
     // extension is the same stand-in the cybersoldier override uses.
@@ -489,7 +489,7 @@ export const VARIANT_CLIP_OVERRIDES: Record<string, Partial<Record<AnimationStat
   },
 };
 
-/** Ordered clip candidates for (variant, state, dir) — the resolution
+/** Ordered clip candidates for (variant, state, dir) - the resolution
  *  cascade as data, shared by PlayerModel and the coverage test so the
  *  two can't drift. Try each in turn; the first name the loaded set has
  *  wins. `dir` marks dedicated locomotion strides (callers keep the
@@ -497,7 +497,7 @@ export const VARIANT_CLIP_OVERRIDES: Record<string, Partial<Record<AnimationStat
 export interface ClipCandidate { name: string; dir: boolean }
 /** Class-spec rigs: directional strides where the rig ships them
  *  (polyart's Walk* family), then the state clip. States the table
- *  lacks (e.g. 'throw') return empty so the generic UAL cascade fills —
+ *  lacks (e.g. 'throw') return empty so the generic UAL cascade fills - 
  *  missing clips resolve to hold-previous, not a snap. */
 function specClipCandidates(spec: NonNullable<(typeof CLASS_BODY_SPEC)[string]>, state: AnimationState, dir: LocoDir): ClipCandidate[] {
   const out: ClipCandidate[] = [];
@@ -527,10 +527,10 @@ function ualLocoCandidates(variant: string, state: AnimationState, dir: LocoDir)
     for (const s of state === 'run' ? ['Sprint01', 'Run01'] : ['Walk01'])
       {out.push({ name: `UAL_${s}_Forward`, dir: true });}
   } else if (variant !== 'mannequin') {
-    // The Sprint set only covers the forward hemisphere — back-half
+    // The Sprint set only covers the forward hemisphere - back-half
     // run sectors ride the Run clips. Mannequin's kevdev directional
     // bake ships a ~180° hip yaw per clip (the source turns the body
-    // to face travel) — taken raw, strafing pivots the whole rig off
+    // to face travel) - taken raw, strafing pivots the whole rig off
     // the aim. He stays on the reversed-walk + lean fallback instead.
     const fwdHemi = dir === 'FL' || dir === 'FR' || dir === 'L' || dir === 'R';
     let set = 'Walk01';
@@ -568,10 +568,10 @@ export const MANNEQUIN_UAL2_BONE_MAP: Record<string, string> = {
   'DEF-thighR': 'thighr', 'DEF-shinR': 'calfr',
 };
 
-// Kevin Iglesias Human Basic Motions (free tier) — the directional
+// Kevin Iglesias Human Basic Motions (free tier) - the directional
 // locomotion source UAL's free packs lack (8-dir Walk/Run, 5-dir Sprint).
 // B-* rig names arrive norm'd to 'bhips', 'bupperarml', etc.
-// Values are prefix-free — bakeSource prepends spec.prefix ('b') when it
+// Values are prefix-free - bakeSource prepends spec.prefix ('b') when it
 // looks nodes up, so 'bhips' here would resolve as 'bbhips' and match
 // nothing. The B-* rig names arrive norm'd to 'bhips', 'bupperarml', etc.
 export const KEVDEV_BONE_MAP: Record<string, string> = {
@@ -600,11 +600,11 @@ export const MANNEQUIN_KEVDEV_BONE_MAP: Record<string, string> = {
 };
 
 // `_N` tails are GLTFLoader dedupe suffixes (multi-skin GLBs repeat joint
-// names), not authored bones — strip before normalizing.
+// names), not authored bones - strip before normalizing.
 export const normBone = (s: string): string => s.replace(/_\d+$/, '').toLowerCase().replace(/[^a-z0-9]/g, '');
 
 // Vexa rig → kevdev B-* names. The Base_Human* chain is semantically 1:1
-// with the robot's — extra limb segments (Upperarm2/3, digits, lash/eye
+// with the robot's - extra limb segments (Upperarm2/3, digits, lash/eye
 // helpers) stay unmapped and inherit their parent's motion.
 export const VEXA_KEVDEV_BONE_MAP: Record<string, string> = {
   Base_HumanPelvis: 'hips',
@@ -618,7 +618,7 @@ export const VEXA_KEVDEV_BONE_MAP: Record<string, string> = {
   Base_HumanRThigh: 'thighr', Base_HumanRCalf: 'shinr',
 };
 
-// Polyart (class_heavy) rig → kevdev B-* names — the rig's loco pack is
+// Polyart (class_heavy) rig → kevdev B-* names - the rig's loco pack is
 // produced by the same retarget path as the other class bodies.
 export const POLYART_KEVDEV_BONE_MAP: Record<string, string> = {
   Hips: 'hips', Spine: 'spine', Chest: 'chest', Neck: 'neck', Head: 'head',
@@ -628,7 +628,7 @@ export const POLYART_KEVDEV_BONE_MAP: Record<string, string> = {
   UpperLeg_Right: 'thighr', LowerLeg_Right: 'shinr',
 };
 
-// Polyart rig → UAL2 (robot-anims2, UE-style names normalized) — only the
+// Polyart rig → UAL2 (robot-anims2, UE-style names normalized) - only the
 // oneshot set feeds it (throw/knockback/slide/ninja), not locomotion.
 export const POLYART_UAL2_BONE_MAP: Record<string, string> = {
   Hips: 'pelvis', Spine: 'spine01', Chest: 'spine03', Neck: 'neck01', Head: 'head',
@@ -649,7 +649,7 @@ export const CYBER_KEVDEV_BONE_MAP: Record<string, string> = {
 };
 
 // CyberSoldier rig → mannequin DEF-* names (minus the 'DEF-' prefix; the
-// bake prepends spec.prefix). Same canonical space as the kevdev map —
+// bake prepends spec.prefix). Same canonical space as the kevdev map - 
 // MANNEQUIN_KEVDEV_BONE_MAP inverted.
 export const CYBER_MANNEQUIN_BONE_MAP: Record<string, string> = {
   Hips: 'hips', Spine: 'spine001', Chest: 'spine003', Neck: 'neck', Head: 'head',
@@ -658,7 +658,7 @@ export const CYBER_MANNEQUIN_BONE_MAP: Record<string, string> = {
   UpperLegL: 'thighL', LowerLegL: 'shinL', UpperLegR: 'thighR', LowerLegR: 'shinR',
 };
 
-// Shared radial-gradient flash texture — one per process, all remote
+// Shared radial-gradient flash texture - one per process, all remote
 // muzzle sprites reuse it
 let _flashTex: THREE.CanvasTexture | null = null;
 export function makeFlashTexture(): THREE.CanvasTexture {

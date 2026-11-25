@@ -1,4 +1,4 @@
-// Identify the ~46 remaining castShadow Lambert meshes — color, verts,
+// Identify the ~46 remaining castShadow Lambert meshes - color, verts,
 // position cluster, userData keys.
 import { launchClient, closeClient } from './browser.ts';
 const client = await launchClient('http://localhost:5400/?mode=ctf&map=bastion&bots=16');

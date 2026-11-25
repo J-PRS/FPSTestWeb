@@ -1,8 +1,8 @@
 /**
- * creatureFlyer — the flyer family (rakk pilot, gnat). Same committed-
+ * creatureFlyer - the flyer family (rakk pilot, gnat). Same committed-
  * snapshot contract as the hop sim: the wire carries only state edges and
  * both sides run this identically. The orbit→dive cycle maps onto the
- * same edge kinds — 'windup' is the fold telegraph, 'pounce' is the dive
+ * same edge kinds - 'windup' is the fold telegraph, 'pounce' is the dive
  * launch, 'bite' is the claw contact. Climb and orbit re-entry are
  * continuous motion, so they never need an event of their own.
  */
@@ -23,11 +23,11 @@ export const FLYER_SIM = {
   DIVE_CD_MIN: 2.5,     // RNG window between dives (seeded, shared)
   DIVE_CD_VAR: 2,
   WINDUP_S: 0.55,       // fold telegraph before the launch
-  DIVE_T_MAX: 1.8,      // abort the dive past this — climb away
+  DIVE_T_MAX: 1.8,      // abort the dive past this - climb away
   CLIMB_RATE: 9,
   HIT_D2: 2.4 * 2.4,    // claw contact radius vs the committed point
   AGGRO_D2: 85 * 85,
-  STEER_K: 3.5,         // exponential steering gain — 1/s
+  STEER_K: 3.5,         // exponential steering gain - 1/s
   STUN_S: 0.6,
 } as const;
 
@@ -42,7 +42,7 @@ export type FlyerState = 'orbit' | 'windup' | 'dive' | 'climb';
 type FlyerTunables = { readonly [K in keyof typeof FLYER_SIM]: number };
 
 /** Shares the hop sim's wire/sim fields so CreatureSim + the client replay
- *  helpers treat both families uniformly — only `state`, the tunables and
+ *  helpers treat both families uniformly - only `state`, the tunables and
  *  the flyer-only anchors differ. */
 export interface SimFlyer extends Omit<SimCrawler, 'state' | 'sp' | 'family'> {
   family: 'fly';
@@ -51,8 +51,8 @@ export interface SimFlyer extends Omit<SimCrawler, 'state' | 'sp' | 'family'> {
   orbitPhase: number;
   orbitDir: 1 | -1;
   diveTimer: number;    // in windup: telegraph left; in dive: abort clock
-  diveCooldown: number; // seeded RNG cooldown — both sides roll identically
-  /** Orbit anchor — the committed prey snapshot when tgtValid, else the
+  diveCooldown: number; // seeded RNG cooldown - both sides roll identically
+  /** Orbit anchor - the committed prey snapshot when tgtValid, else the
    *  spawn-home point the flyer circles until a target commits. */
   hx: number; hy: number; hz: number;
 }
@@ -97,7 +97,7 @@ function flyToward(c: SimFlyer, gx: number, gy: number, gz: number, speed: numbe
 function stepClimb(c: SimFlyer, dt: number, field: Heightfield): CrawlerEvent | null {
   const gy = hmHeight(field, c.x, c.z);
   // NaN floor would latch climb forever (y >= NaN never holds, flyToward
-  // would chase a NaN target) — hold altitude until the field answers.
+  // would chase a NaN target) - hold altitude until the field answers.
   if (!Number.isFinite(gy)) {return null;}
   flyToward(c, c.x, gy + c.sp.ORBIT_ALT + 4, c.z, c.sp.CLIMB_RATE, dt);
   if (c.y >= gy + c.sp.ORBIT_ALT) {
@@ -129,7 +129,7 @@ function stepDive(c: SimFlyer, dt: number, target: SimVec | null, authoritative:
 
 
 function stepWindup(c: SimFlyer, dt: number): CrawlerEvent | null {
-  // Fold telegraph — brake hard; the dive launch is the wire event.
+  // Fold telegraph - brake hard; the dive launch is the wire event.
   const k = Math.min(1, 6 * dt);
   c.vx -= c.vx * k; c.vy -= c.vy * k; c.vz -= c.vz * k;
   c.diveTimer -= dt;
@@ -167,7 +167,7 @@ function stepOrbit(
 
 
 
-/** One step — authority and predictor run the same transitions. `target`
+/** One step - authority and predictor run the same transitions. `target`
  *  is the committed snapshot; the orbit anchor falls back to spawn-home
  *  when no prey is committed. */
 export function stepFlyer(
@@ -182,7 +182,7 @@ export function stepFlyer(
   const anchor = c.tgtValid ? { x: c.tx, y: c.ty, z: c.tz } : { x: c.hx, y: c.hy, z: c.hz };
 
   // Per-state steppers return the edge to emit, or null to fall through
-  // to integration — the event kinds are the wire.
+  // to integration - the event kinds are the wire.
   let ev: CrawlerEvent | null = null;
   switch (c.state) {
     case 'orbit': { ev = stepOrbit(c, dt, field, anchor, target); break;
@@ -201,7 +201,7 @@ export function stepFlyer(
   c.x += c.vx * dt; c.y += c.vy * dt; c.z += c.vz * dt;
   clipMotion(c, px, py, pz, cols);
   // Chord floor so the clearance holds against the drawn mesh, not the
-  // field under it — a gully's bridged chord is the real clip surface.
+  // field under it - a gully's bridged chord is the real clip surface.
   const gy = Math.max(hmHeight(field, c.x, c.z), hmChord(field, c.x, c.z));
   if (c.y < gy + 0.8) {c.y = gy + 0.8;}
   if (c.vx * c.vx + c.vz * c.vz > 1) {c.yaw = datan2(c.vx, c.vz);}

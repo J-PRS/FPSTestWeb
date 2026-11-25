@@ -44,7 +44,7 @@ describe('Headhunt', () => {
     room.scoring.syncHeld();
     room.removePlayerCompletely('p1', 'test', (): void => {});
     const snaps = room.pickups!.snapshot();
-    // Leavers forfeit the bounty — exact held only: 13 → 9+3+1.
+    // Leavers forfeit the bounty - exact held only: 13 → 9+3+1.
     expect(snaps.map((s): number => s.val).sort()).toEqual([1, 3, 9]);
     expect(room.scores.alpha).toBe(0);
   });
@@ -72,7 +72,7 @@ describe('Headhunt', () => {
     room.ballSim.onKilled!('hunter', { x: 10, y: 0, z: 0 }, 0);
     const snaps = room.pickups!.snapshot();
     expect(snaps.length).toBeGreaterThanOrEqual(1);
-    // Score drops are tokens — a rolled powerup may sit alongside them.
+    // Score drops are tokens - a rolled powerup may sit alongside them.
     const scoreKinds = snaps.filter((s): boolean => s.kind === 'token' || s.kind === 'gem' || s.kind === 'tag');
     expect(scoreKinds.length).toBeGreaterThanOrEqual(1);
     for (const s of scoreKinds) {expect(s.kind).toBe('token');}

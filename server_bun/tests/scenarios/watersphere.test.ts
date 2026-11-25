@@ -2,7 +2,7 @@ import { describe, it, expect } from 'bun:test';
 import { WeaponType } from '../../../shared/weapons.ts';
 import { mkRoom, step, freeze } from './harness.ts';
 
-// Watersphere dome drag on projectiles — EVERY shell wades the pocket
+// Watersphere dome drag on projectiles - EVERY shell wades the pocket
 // (environmental obstacle, no team check). shared/deployItems.ts
 // waterDomeDrag is the one rule; RoomProjectiles.tick and the client's
 // Projectile.stepFrame run the identical pass. This pins the authority

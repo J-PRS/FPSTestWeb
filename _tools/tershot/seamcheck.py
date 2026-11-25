@@ -51,7 +51,7 @@ def edge(w, h, img, e):
     return [px(img, w-1, y, w) for y in range(h)]
 
 def seam_err(faces):
-    # pairs discovered by edge_report on escalade — adjacency-by-content,
+    # pairs discovered by edge_report on escalade - adjacency-by-content,
     # not assumed GL net orientation.
     return _seam_err_impl(faces)
 

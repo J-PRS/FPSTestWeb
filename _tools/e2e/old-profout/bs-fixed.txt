@@ -6,14 +6,14 @@
 [console.warn] [.WebGL-0x50e40017be00] GL_INVALID_OPERATION: glDrawElements: Mismatch between texture format and sampler type (signed/unsigned/float/shadow).
 [console.warn] [.WebGL-0x50e40017be00] GL_INVALID_OPERATION: glDrawElements: Mismatch between texture format and sampler type (signed/unsigned/float/shadow).
 [console.warn] [.WebGL-0x50e40017be00] GL_INVALID_OPERATION: glDrawElements: Mismatch between texture format and sampler type (signed/unsigned/float/shadow).
-[console.warn] 2026-10-17T13:51:11.320+02:00 [PlayerModel] [WARN] Animation not found: Jump (variant mannequin) 
-init 38775ms, connected 39034ms — watching 30s
-[console.error] 2026-10-17T13:51:13.999+02:00  [ERROR] [console.error] [GLITCH:seg-div] {"m":23,"spanMs":750,"enr":0} 
-[console.error] 2026-10-17T13:51:18.396+02:00  [ERROR] [console.error] [GLITCH:parity-nugrest] {"dM":2.7} 
-[console.error] 2026-10-17T13:51:18.396+02:00  [ERROR] [console.error] [GLITCH:parity-nugrest] {"dM":1.8} 
-[console.error] 2026-10-17T13:51:26.556+02:00  [ERROR] [console.error] [GLITCH:remote-buried] {"id":"BOT-TALUS-08","depth":6.6,"lift":2.5,"fieldD":7.9} 
-[console.error] 2026-10-17T13:51:26.765+02:00  [ERROR] [console.error] [GLITCH:parity-nugrest] {"dM":2} 
-[console.error] 2026-10-17T13:51:39.322+02:00  [ERROR] [console.error] [GLITCH:remote-buried] {"id":"BOT-PICO-05","depth":0.9,"lift":2.5,"fieldD":3.4} 
+[console.warn] 2026-10-17T13:51:11.320+02:00 [PlayerModel] [WARN] Animation not found: Jump (variant mannequin)
+init 38775ms, connected 39034ms - watching 30s
+[console.error] 2026-10-17T13:51:13.999+02:00  [ERROR] [console.error] [GLITCH:seg-div] {"m":23,"spanMs":750,"enr":0}
+[console.error] 2026-10-17T13:51:18.396+02:00  [ERROR] [console.error] [GLITCH:parity-nugrest] {"dM":2.7}
+[console.error] 2026-10-17T13:51:18.396+02:00  [ERROR] [console.error] [GLITCH:parity-nugrest] {"dM":1.8}
+[console.error] 2026-10-17T13:51:26.556+02:00  [ERROR] [console.error] [GLITCH:remote-buried] {"id":"BOT-TALUS-08","depth":6.6,"lift":2.5,"fieldD":7.9}
+[console.error] 2026-10-17T13:51:26.765+02:00  [ERROR] [console.error] [GLITCH:parity-nugrest] {"dM":2}
+[console.error] 2026-10-17T13:51:39.322+02:00  [ERROR] [console.error] [GLITCH:remote-buried] {"id":"BOT-PICO-05","depth":0.9,"lift":2.5,"fieldD":3.4}
 {
  "programs": 48,
  "progList": [

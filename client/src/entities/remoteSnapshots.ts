@@ -9,20 +9,20 @@ if (v > hi) {return hi;}
 return v;
 }
 
-// Scratch for hermiteBounded — keeps the per-frame sample zero-alloc.
+// Scratch for hermiteBounded - keeps the per-frame sample zero-alloc.
 const _hermiteOut = { x: 0, y: 0, z: 0 };
 
 /**
- * SnapshotBuffer — the remote-player interpolation core.
+ * SnapshotBuffer - the remote-player interpolation core.
  *
  * The server streams position/rotation/velocity snapshots; this buffer holds
  * the last ~1s of them and answers "where should the remote be rendered right
- * now?" — a renderTime pulled back by an adaptive delay that tracks observed
+ * now?" - a renderTime pulled back by an adaptive delay that tracks observed
  * arrival jitter (stretchy cadence from server send-suppression does NOT count
  * as jitter, or idle remotes would pin the delay at max and render stale).
  *
  * Between two snapshots the position follows a cubic Hermite whose tangents
- * are the server-reported velocities — C1-continuous, so direction changes
+ * are the server-reported velocities - C1-continuous, so direction changes
  * curve smoothly instead of zig-zagging across linear segments. A bogus or
  * stale velocity that overshoots wildly vs the straight lerp falls back to
  * linear (guard below). Past the newest snapshot it extrapolates velocity for
@@ -30,12 +30,12 @@ const _hermiteOut = { x: 0, y: 0, z: 0 };
  *
  * Timestamps are SERVER time (tickSeq × tick period), never arrival
  * wall time: a jittered packet then slots into the correct timeline
- * position instead of pushing the whole render window forward — arrival
+ * position instead of pushing the whole render window forward - arrival
  * stamping folds jitter straight into the rendered path (rubberbands).
  * renderTime re-anchors on the newest snapshot's server time plus elapsed
  * wall time, so it advances smoothly between pushes with no clock engine.
  *
- * Pure math + Date.now() — no scene objects, so it's unit-testable in
+ * Pure math + Date.now() - no scene objects, so it's unit-testable in
  * isolation from RemotePlayer's models/gizmos.
  */
 
@@ -52,31 +52,31 @@ export class SnapshotBuffer {
 
   private snapshots: NetSnapshot[] = [];
   private pool: NetSnapshot[] = [];
-  /** True while the sampler is clamped at the extrapolation cap — the
+  /** True while the sampler is clamped at the extrapolation cap - the
    *  remote is freeze-framing on stale truth, so the caller should hand
    *  motion to dead reckoning rather than wait out the silence timer. */
   atExtCap = false;
-  /** Times the buffer ran dry — the user-visible starvation counter:
+  /** Times the buffer ran dry - the user-visible starvation counter:
    *  each one is a freeze/dead-reckon episode a soak can count. */
   underruns = 0;
-  /** Wall-ms spent clamped at the cap — underrun severity, not just count. */
+  /** Wall-ms spent clamped at the cap - underrun severity, not just count. */
   extCapMsTotal = 0;
   private extCapStart = 0;
   /** True between a clear() and the first sample after it: the buffer
    *  holds only post-teleport truth, so the caller snaps to the sample
-   *  directly — steering the old position across the gap would slide a
+   *  directly - steering the old position across the gap would slide a
    *  respawn's corpse path into the new seat. */
   freshSeed = false;
   // Anchor pair for the render clock: newest snapshot's server time and
   // the client wall time it arrived. renderTime = latestT + elapsed.
-  // Reordered packets must NOT move the anchor — rewinding latestT snaps
+  // Reordered packets must NOT move the anchor - rewinding latestT snaps
   // the rendered remote backward each stale arrival.
   private latestT = 0;
   private latestArrive = 0;
-  /** Arrival stamp of the last push — jitter stats measure the wire, not
+  /** Arrival stamp of the last push - jitter stats measure the wire, not
    *  the timeline order, so they track raw arrivals even when reordered. */
   private lastArrive = 0;
-  /** Small renderTime rewinds are tolerable — jitter under ~40ms shifts
+  /** Small renderTime rewinds are tolerable - jitter under ~40ms shifts
    *  the sampled window less than a stride. Big rewinds (delay inflating
    *  on arrival spikes) walk the remote BACKWARD along its own path: the
    *  visible rubberband. Those get pinned as bounded extrapolation and
@@ -84,38 +84,38 @@ export class SnapshotBuffer {
   private static readonly MAX_RENDER_REWIND = 80;
   private lastRenderTime = -Infinity;
   private lastSampleWall = 0;
-  /** Wall time when the rewind pin engaged — see sample(). */
+  /** Wall time when the rewind pin engaged - see sample(). */
   private rewindPinAt = 0;
   /** The delay inflates instantly (a late packet must fit inside the
-   *  window) but deflates slowly — an arrival spike that relaxes a
+   *  window) but deflates slowly - an arrival spike that relaxes a
    *  +300ms delay in one push rewinds renderTime by that much and the
    *  remote warps BACKWARD along its own path: the visible rubberband.
    *  Slewed deflation turns the same adaptation into a glide. */
   interpDelay = SnapshotBuffer.BASE_INTERP_DELAY;
-  /** Actual staleness of the last drawn sample — interpDelay minus any
+  /** Actual staleness of the last drawn sample - interpDelay minus any
    *  extrapolation overshoot (renderTime past the newest snapshot), so
    *  it can sit near zero while the setting reads ~200ms. This is the
    *  number lag-comp must rewind by: it is the shooter's literal view,
-   *  not the buffer's intent. Clamped ≥0 — a view fresher than the wire
+   *  not the buffer's intent. Clamped ≥0 - a view fresher than the wire
    *  has no rewindable epoch. */
   get viewLagMs(): number {
     if (this.lastRenderTime === -Infinity || this.latestT === 0) {return this.interpDelay;}
     const lag = this.latestT + (this.lastSampleWall - this.latestArrive) - this.lastRenderTime;
     return Math.max(0, lag);
   }
-  /** Damped version of the computed delay need — see push(). */
+  /** Damped version of the computed delay need - see push(). */
   private delayTarget = SnapshotBuffer.BASE_INTERP_DELAY;
-  /** EMA of the observed arrival interval — send suppression stretches it
+  /** EMA of the observed arrival interval - send suppression stretches it
    *  well past the nominal 20Hz without being jitter. */
   arrivalInterval = 50;
   /** Recent raw arrival gaps (unsorted ring ≤32) + reusable sorted copy.
-   *  The p90 of real gaps is the jitter cushion the delay needs to cover —
-   *  an EMA of |gap−interval| breathes ±100ms on WAN noise and lags tier
+   *  The p90 of real gaps is the jitter cushion the delay needs to cover - 
+   *  an EMA of |gap-interval| breathes ±100ms on WAN noise and lags tier
    *  changes, so a stable stream pays for jitter it no longer has. */
   private arrivalGaps: number[] = [];
   private gapsSorted: number[] = [];
   /** The latest a packet has legitimately been: p90 observed gap + one
-   *  full cadence. Silence beyond this is proven starvation — wall-clock
+   *  full cadence. Silence beyond this is proven starvation - wall-clock
    *  guesses (jitter EMAs, nominal rates) flap DR during send gaps the
    *  stream itself produces. */
   get starveMs(): number {
@@ -137,7 +137,7 @@ export class SnapshotBuffer {
     arriveMs = Date.now(),
   ): number {
     // The wire boundary: a NaN/Infinity here poisons the Hermite and
-    // every render derived from it — name it at the gate, never let it
+    // every render derived from it - name it at the gate, never let it
     // propagate into a "sometimes teleports" report.
     const prev = this.lastArrive;
     const gap = prev > 0 ? arriveMs - prev : 0;
@@ -163,13 +163,13 @@ export class SnapshotBuffer {
     snap.t = t; snap.x = pos.x; snap.y = pos.y; snap.z = pos.z;
     snap.yaw = rot.yaw; snap.pitch = rot.pitch;
     snap.vx = vel.x * vScale; snap.vy = vel.y * vScale; snap.vz = vel.z * vScale;
-    // Datagram lanes deliver out of order — insert at timeline position,
+    // Datagram lanes deliver out of order - insert at timeline position,
     // never a plain append: the sampler assumes monotonic t.
     let idx = this.snapshots.length;
     while (idx > 0 && this.snapshots[idx - 1]!.t > t) {idx -= 1;}
     this.snapshots.splice(idx, 0, snap);
 
-    // Keep a few intervals of history — the delay window plus one pair.
+    // Keep a few intervals of history - the delay window plus one pair.
     const cutoff = this.latestT - Math.max(1000, this.arrivalInterval * 4);
     while (this.snapshots.length > 2 && this.snapshots[0]!.t < cutoff) {
       this.pool.push(this.snapshots.shift()!);
@@ -177,7 +177,7 @@ export class SnapshotBuffer {
     return gap;
   }
 
-  /** The newest received-truth position — what a blend should chase when
+  /** The newest received-truth position - what a blend should chase when
    *  the render clock runs past the buffer. Chasing sample() there chases
    *  the coast (fabricated), so converge clamps to this instead. */
   latestPos(outPos: THREE.Vector3): boolean {
@@ -192,13 +192,13 @@ export class SnapshotBuffer {
          fallbackPos: THREE.Vector3, fallbackYaw: number, fallbackPitch: number): void {
     // renderTime rides the server timeline: re-anchored by each push,
     // free-runs at wall rate between them. A jittered/late packet raises
-    // elapsed — bounded extrapolation — instead of shifting the window.
+    // elapsed - bounded extrapolation - instead of shifting the window.
     const now = Date.now();
     const desired = this.latestT + (now - this.latestArrive) - this.interpDelay;
     // The render clock slews, it never steps: each push re-anchors
     // desired by that packet's arrival jitter, so a raw copy warps the
     // remote by jitter×speed EVERY arrival (2-3m pops at ski speed on a
-    // WAN). Clamp the chase to a fraction of frame time — a 50ms early/
+    // WAN). Clamp the chase to a fraction of frame time - a 50ms early/
     // late packet absorbs over ~10 frames as an imperceptible speed
     // change. Big rewinds still pin (a backward walk is worse than a
     // freeze), and real teleports re-seat via clear(), never through
@@ -212,18 +212,18 @@ export class SnapshotBuffer {
       const err = desired - this.lastRenderTime;
       if (err > 200) {
         // Post-gap resync, not jitter: DR owns the body while the wire
-        // was silent, so the clock can just jump — slewing seconds at
+        // was silent, so the clock can just jump - slewing seconds at
         // 1.35x leaves renderTime behind the buffer's retention and the
         // sample pins to the oldest snapshot (a visible warp anyway).
         renderTime = desired;
       } else {
         // Backward applies in full down to the rewind pin: a small
-        // rewind is the remote retracing its own path — slewing it
+        // rewind is the remote retracing its own path - slewing it
         // leaves renderTime trailing desired and drifts the sample
         // across pair boundaries, which pops harder than the rewind.
         // The pin must EXPIRE: if desired keeps asking for a bigger
         // rewind than 80ms for ~2 arrival intervals, the guess was
-        // wrong (a real server rewind) — holding renderTime forward
+        // wrong (a real server rewind) - holding renderTime forward
         // then bricks the remote into permanent extrapolation. Truth
         // beats smoothness; accept the rewind once it's persistent.
         const fwd = Math.min(dtMs * 1.35, 100);
@@ -231,7 +231,7 @@ export class SnapshotBuffer {
         if (err < -SnapshotBuffer.MAX_RENDER_REWIND) {
           if (this.rewindPinAt === 0) {this.rewindPinAt = now;}
           back = now - this.rewindPinAt > this.arrivalInterval * 2
-            ? err // pin expired — real rewind, take it
+            ? err // pin expired - real rewind, take it
             : 0;  // pin: absorb the rewind as future forward growth
         } else {
           this.rewindPinAt = 0;
@@ -246,7 +246,7 @@ export class SnapshotBuffer {
     if (snaps.length === 0) {
       this.atExtCap = false;
       // freshSeed survives: an empty buffer means no truth has landed
-      // yet — the FIRST real snapshot still counts as the re-seat.
+      // yet - the FIRST real snapshot still counts as the re-seat.
       outPos.copy(fallbackPos);
       outRot.yaw = fallbackYaw;
       outRot.pitch = fallbackPitch;
@@ -256,7 +256,7 @@ export class SnapshotBuffer {
 
     const newest = snaps[snaps.length - 1]!;
     if (renderTime >= newest.t) {
-      // Past the buffer — extrapolate briefly from the newest snapshot.
+      // Past the buffer - extrapolate briefly from the newest snapshot.
       // The cap covers ~one full arrival interval: a 400ms-tier remote
       // freeze-framing 160ms before dead reckoning takes over reads as a
       // stutter, so the coast hands off to DR at the cap instead.
@@ -266,14 +266,14 @@ export class SnapshotBuffer {
       else if (!capped && this.atExtCap) { this.extCapMsTotal += Date.now() - this.extCapStart; }
       this.atExtCap = capped;
       // Past the cap: keep coasting on the newest velocity instead of
-      // freeze-framing. atExtCap still arms DR at the starve threshold —
+      // freeze-framing. atExtCap still arms DR at the starve threshold - 
       // the freeze made every underrun a visible stall→DR→snap cycle,
       // while a coast reads as honest prediction error. The 2s bound
       // only matters if DR never fires (localDriven); a real stream's
       // DR takeover replaces this path long before it.
       const ext = Math.min(2, (renderTime - newest.t) / 1000);
       outPos.set(newest.x + newest.vx * ext, newest.y + newest.vy * ext, newest.z + newest.vz * ext);
-      // Rotation extrapolates too — a turning remote's head would otherwise
+      // Rotation extrapolates too - a turning remote's head would otherwise
       // freeze mid-swipe while the body keeps coasting. The rate comes from
       // the last pair (shortest-arc yaw delta / span), capped so a freak
       // 180° flick can't spin the model forever.
@@ -281,7 +281,7 @@ export class SnapshotBuffer {
       const rotSpan = Math.max(0.05, (newest.t - prev.t) / 1000);
       const yawRate = clampNum(wrapAngleDelta(newest.yaw - prev.yaw) / rotSpan, -6, 6);
       const pitchRate = clampNum((newest.pitch - prev.pitch) / rotSpan, -4, 4);
-      const rotExt = Math.min(ext, 0.35); // heading prediction stales fast — stop well inside the position cap
+      const rotExt = Math.min(ext, 0.35); // heading prediction stales fast - stop well inside the position cap
       outRot.yaw = newest.yaw + yawRate * rotExt;
       outRot.pitch = newest.pitch + pitchRate * rotExt;
       return;
@@ -307,7 +307,7 @@ export class SnapshotBuffer {
     const spanSec = span / 1000;
     // 1s cap: tier-suppressed streams legitimately span ~500ms. The
     // shared bounded Hermite (dmath) is the same curve the server's
-    // rewind uses — overshoot guard keeps curves bent, never ballooned.
+    // rewind uses - overshoot guard keeps curves bent, never ballooned.
     if (spanSec > 0 && spanSec < 1) {
       hermiteBounded(s0, s1, a, spanSec, _hermiteOut);
       outPos.set(_hermiteOut.x, _hermiteOut.y, _hermiteOut.z);
@@ -319,20 +319,20 @@ export class SnapshotBuffer {
     outRot.pitch = s0.pitch + (s1.pitch - s0.pitch) * a;
   }
 
-  /** Server-time epoch of the last drawn frame — the shooter's literal
+  /** Server-time epoch of the last drawn frame - the shooter's literal
    *  view instant. NaN before the first sample. Lag-comp ghost reads
    *  this to ask "where was the body when the shooter fired?" */
   get viewEpochT(): number { return this.lastRenderTime === -Infinity ? Number.NaN : this.lastRenderTime; }
 
-  /** Epoch query — the buffered truth at server-time `t`, linear between
+  /** Epoch query - the buffered truth at server-time `t`, linear between
    *  the straddling snapshots, bounded extrapolation off the newest.
-   *  Unlike sample(): no render clock, no slewing — a pure history read
+   *  Unlike sample(): no render clock, no slewing - a pure history read
    *  for the lag-comp ghost (projecting wire+vel misses direction
    *  changes the buffer already saw). */
   sampleAt(t: number, outPos: THREE.Vector3): boolean {
     const snaps = this.snapshots;
     // NaN epoch (pre-first-sample viewEpochT) would silently interpolate
-    // at the a=NaN boundary and emit a garbage position — refuse it.
+    // at the a=NaN boundary and emit a garbage position - refuse it.
     if (!Number.isFinite(t) || snaps.length === 0) {return false;}
     const newest = snaps[snaps.length - 1]!;
     if (t >= newest.t) {
@@ -350,7 +350,7 @@ export class SnapshotBuffer {
     const s0 = snaps[i]!;
     const s1 = snaps[i + 1]!;
     const a = s1.t > s0.t ? (t - s0.t) / (s1.t - s0.t) : 1;
-    // Same bounded Hermite the server's rewindPos runs — the ghost the
+    // Same bounded Hermite the server's rewindPos runs - the ghost the
     // client projects IS the ghost the server validates.
     hermiteBounded(s0, s1, a, (s1.t - s0.t) / 1000, _hermiteOut);
     outPos.set(_hermiteOut.x, _hermiteOut.y, _hermiteOut.z);
@@ -360,7 +360,7 @@ export class SnapshotBuffer {
   private noteArrivalGap(gap: number, vel: { x: number; y: number; z: number }): void {
     if (!(gap > 10 && gap < 2000)) {return;}
     // Fast EMA on cadence change (tier-10 streams arrive at 10x the
-    // baseline — 0.15 takes ~7s to converge, during which renderTime
+    // baseline - 0.15 takes ~7s to converge, during which renderTime
     // sits past the buffer and the remote mini-warps).
     const rate = gap > this.arrivalInterval * 2 ? 0.6 : 0.15;
     this.arrivalInterval += (gap - this.arrivalInterval) * rate;
@@ -371,27 +371,27 @@ export class SnapshotBuffer {
     this.gapsSorted.sort((a, b) => a - b);
     const p90gap = this.gapsSorted[Math.floor((this.gapsSorted.length - 1) * 0.9)]!;
     // The delay must cover a worst-ish arrival interval, not a noise
-    // estimate: the p90 gap IS the coverage need — one late packet in
+    // estimate: the p90 gap IS the coverage need - one late packet in
     // ten may briefly extrapolate, the other nine render on truth.
     // BUT the floor is cadence coverage: a delay below the arrival
-    // interval parks renderTime PERMANENTLY past the newest snapshot —
+    // interval parks renderTime PERMANENTLY past the newest snapshot - 
     // the body then renders ahead of wire truth on extrapolated
     // velocity every frame (WYSIWYG inversion: aiming at positions
     // the server never produced). Honest lag beats forward fiction.
     // Speed-scaled cap as before: delay × speed = rendered meters.
     const spd = Math.hypot(vel.x, vel.y, vel.z);
     // Edge-vs-middle: delay = p90gap parks renderTime AT the newest
-    // snapshot's edge — one jittered arrival and it's past the buffer
+    // snapshot's edge - one jittered arrival and it's past the buffer
     // (the atCap flap driving the per-push adj storms). The margin is
     // a FULL measured interval: coalesced/burst delivery (~300-400ms
     // spacing) needs renderTime deep enough inside history that the
-    // inter-burst coast never reaches newest.t — half an interval was
+    // inter-burst coast never reaches newest.t - half an interval was
     // still crossing it on every cycle = the adj oscillation.
     const cadenceFloor = Math.max(this.arrivalInterval, p90gap)
       + Math.max(80, this.arrivalInterval);
     // Ceiling is derived, not static: on a pathological stream whose
     // proven starvation bound (starveMs) exceeds 600ms, a flat cap
-    // guarantees renderTime NEVER reaches the buffer — permanent
+    // guarantees renderTime NEVER reaches the buffer - permanent
     // atCap with no recovery. Let the floor meet the measured need.
     const dynCap = Math.max(SnapshotBuffer.MAX_INTERP_DELAY, this.starveMs);
     const delayCap = spd > 5
@@ -401,25 +401,25 @@ export class SnapshotBuffer {
       delayCap,
       Math.max(cadenceFloor, SnapshotBuffer.BASE_INTERP_DELAY + p90gap),
     );
-    // The TARGET also needs damping — a jittered WAN arrival swings
+    // The TARGET also needs damping - a jittered WAN arrival swings
     // raw ±100ms between pushes, and even a slewed chase renders that
     // breathing as remote lurch. Slow EMA means a sustained shift still
     // converges (~1-2s) while packet-to-packet noise stops steering
     // the render window entirely.
-    // EMA + slew both ride the PUSH count — on a suppressed 2Hz stream
+    // EMA + slew both ride the PUSH count - on a suppressed 2Hz stream
     // 0.08/push and 8ms/push take ~30s to converge to the cadence floor,
     // during which renderTime sits past the buffer and the remote DRs
     // permanently (the all-sim:true dump). Scale by the arrival gap so
     // a sparse stream converges at the same wall-clock rate as a 20Hz
-    // one — jitter suppression still works because the RATE is fixed.
+    // one - jitter suppression still works because the RATE is fixed.
     const rateScale = Math.max(1, gap / 50);
     this.delayTarget += (raw - this.delayTarget) * Math.min(0.5, 0.08 * rateScale);
-    // The cap is a hard error bound (delay×speed = rendered meters) —
+    // The cap is a hard error bound (delay×speed = rendered meters) - 
     // it clamps the OUTPUT too, since the EMA lags a speed change.
     const target = Math.min(this.delayTarget, delayCap);
     // Slew BOTH ways: instant inflation made every jittered WAN
     // arrival ratchet the delay up, and each jump rewound/damped
-    // renderTime — remotes lurched on straight paths despite a full
+    // renderTime - remotes lurched on straight paths despite a full
     // buffer. ~160ms/s up converges on a real degradation in ~1s while
     // single late packets ride extrapolation instead. Deflate rides
     // rateScale too - a fixed -10/push on a sparse stream deflated
@@ -432,7 +432,7 @@ export class SnapshotBuffer {
 
   /** Recycle the whole buffer (teleport/disconnect reset). The render-
    *  clock anchor goes too: server time is per-room (tickSeq×50), and a
-   *  room hop/match restart rewinds it — a stale latestT would swallow
+   *  room hop/match restart rewinds it - a stale latestT would swallow
    *  every push as "not newest" and freeze renderTime on the old epoch. */
   clear(): void {
     this.pool.push(...this.snapshots);

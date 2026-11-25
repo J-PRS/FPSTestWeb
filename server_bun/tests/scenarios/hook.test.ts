@@ -3,7 +3,7 @@ import { mkRoom, step, freeze, twoPlayers } from './harness.ts';
 import type { ServerMessage } from '../../../shared/protocol.ts';
 
 describe('scenario: rope dart', () => {
-  // Terrain anchor: the dart sticks in a wall and reels the THROWER in —
+  // Terrain anchor: the dart sticks in a wall and reels the THROWER in - 
   // one impulse, then the sim carries them toward the contact.
   it('a terrain connect yanks the thrower toward the anchor', () => {
     const room = mkRoom({ bots: 2 }, 'dm');
@@ -22,7 +22,7 @@ describe('scenario: rope dart', () => {
     expect(after.x - before.x).toBeGreaterThan(0.5); // east = toward anchor
   });
 
-  // Body connect: the dart caught a player — the VICTIM is reeled toward
+  // Body connect: the dart caught a player - the VICTIM is reeled toward
   // the shooter, not the other way around.
   it('a body connect yanks the victim toward the shooter', () => {
     const room = mkRoom({ bots: 2 }, 'dm');
@@ -37,7 +37,7 @@ describe('scenario: rope dart', () => {
 
     room.messages.grapple(shooter.id, room.players.getPlayer(p.id)!.position, p.id);
     expect(toVictim.filter((m) => m.type === 'knockback').length).toBe(1);
-    // The dart is a reel, not a bullet — no blood changes hands.
+    // The dart is a reel, not a bullet - no blood changes hands.
     expect(room.players.getPlayer(p.id)!.health).toBe(room.players.getPlayer(p.id)!.maxHealth);
     step(room, 10);
     const after = room.moveSim.simPos(p.id)!;

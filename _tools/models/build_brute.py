@@ -1,10 +1,10 @@
 """Build a chunky Keel-style brute humanoid, rigid-skinned onto the
-Mesh2Motion human skeleton with its native clips embedded — the GLB
+Mesh2Motion human skeleton with its native clips embedded - the GLB
 self-animates, no runtime retarget bake (sources: []).
 
 Skeleton/anims: mesh2motion-app/static/animations/human-base-animations.glb
 (MIT/CC0). Every body part is a heavily-rounded plate bound 100% to one
-bone — hard-surface skinning, no weight painting.
+bone - hard-surface skinning, no weight painting.
 
 Run:  blender -b --factory-startup --python build_brute.py -- <anim.glb> <out.glb>
 """
@@ -16,7 +16,7 @@ argv = sys.argv[sys.argv.index('--') + 1:]
 OUT = argv[-1]
 ANIM_GLBS = argv[:-1]   # first = skeleton source; rest = extra clip packs
 
-# clips the game actually maps to states — keep the GLB lean
+# clips the game actually maps to states - keep the GLB lean
 KEEP = {
     # human-base pack
     'Idle_A', 'Pistol_Idle', 'Pistol_Aim_Neutral', 'Pistol_Shoot',
@@ -24,7 +24,7 @@ KEEP = {
     'Jump_Start', 'Jump_air', 'Jump_Land',
     'Slide', 'NinjaJump_Idle', 'Crouch_Idle', 'Crouch_Walk',
     'OverhandThrow', 'Hit_Chest', 'Hit_Knockback', 'Death_D',
-    # addon pack — heavier Tribes-flavored picks
+    # addon pack - heavier Tribes-flavored picks
     'Walk_Large', 'Run_Anime', 'Glide', 'Fighting Idle',
     'Two-hand Blast', 'Throw Object', 'Death_A',
     'Strafe_left', 'Strafe_right', 'Walk_Backwards', 'Levitate Idle', 'Jump_2',
@@ -40,7 +40,7 @@ arm.name = 'brute'
 for ob in [o for o in bpy.data.objects if o.type == 'MESH']:
     bpy.data.objects.remove(ob, do_unlink=True)
 
-# extra packs: same skeleton — keep only their actions, drop rigs/meshes
+# extra packs: same skeleton - keep only their actions, drop rigs/meshes
 for extra in ANIM_GLBS[1:]:
     before = set(bpy.data.actions)
     bpy.ops.import_scene.gltf(filepath=extra)
@@ -50,7 +50,7 @@ for extra in ANIM_GLBS[1:]:
         bpy.data.actions.remove(a)
 for a in [a for a in bpy.data.actions if a.name not in KEEP]:
     bpy.data.actions.remove(a)
-# strip root-bone translation — clips that bake root motion (hit/knockback
+# strip root-bone translation - clips that bake root motion (hit/knockback
 # lunges) would lift the model off the ground; the game owns position.
 def action_fcurves(a):
     if hasattr(a, 'fcurves'):
@@ -84,7 +84,7 @@ ACCENT = mat('accent', (0.45, 0.12, 0.10), metallic=0.2, rough=0.7)
 parts = []
 
 def plate(name, loc, dims, material, bone, taper=None, rnd=0.35, wedge=0.0, pinch=0.0):
-    """Tapered box with bevel = rnd * min(dims) — the rounded-slab look."""
+    """Tapered box with bevel = rnd * min(dims) - the rounded-slab look."""
     bm = bmesh.new()
     bmesh.ops.create_cube(bm, size=1.0)
     m = bpy.data.meshes.new(name)
@@ -107,13 +107,13 @@ def plate(name, loc, dims, material, bone, taper=None, rnd=0.35, wedge=0.0, pinc
             t = (v.co.y / sy + 0.5)
             v.co.z *= (1 + (wedge - 1) * (1 - t))
         if pinch:
-            # narrow the -Y (toe) end horizontally — the pointed boot front
+            # narrow the -Y (toe) end horizontally - the pointed boot front
             t = (v.co.y / sy + 0.5)
             v.co.x *= (1 - pinch * (1 - t))
     ob.location = loc
     m.materials.append(material)
     for p in m.polygons:
-        p.use_smooth = True   # always smooth — hard edges come from textures, not faceting
+        p.use_smooth = True   # always smooth - hard edges come from textures, not faceting
     w = min(rnd * min(dims), min(dims) * 0.49)
     if w > 0.004:
         mod = ob.modifiers.new('bev', 'BEVEL')
@@ -136,7 +136,7 @@ for s, x in [('l', 0.11), ('r', -0.11)]:
 plate('pelvis', (0, 0.0, 0.95), (0.54, 0.36, 0.22), DARK, 'pelvis', rnd=0.3)
 plate('codplate', (0, -0.16, 0.88), (0.22, 0.14, 0.26), ARMOR, 'pelvis', taper=(0.8, 1.0), rnd=0.25)
 
-# waist ring — dark underlayer between pelvis and carapace reads as a joint
+# waist ring - dark underlayer between pelvis and carapace reads as a joint
 plate('waist', (0, 0.0, 1.06), (0.40, 0.30, 0.12), DARK, 'spine_01', rnd=0.3)
 plate('belly',  (0, 0.02, 1.15), (0.50, 0.34, 0.16), DARK, 'spine_02', rnd=0.3)
 plate('chest',  (0, -0.03, 1.38), (0.78, 0.50, 0.36), ARMOR, 'spine_03', taper=(1.0, 0.72), rnd=0.18)

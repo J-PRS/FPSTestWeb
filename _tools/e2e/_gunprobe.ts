@@ -1,8 +1,8 @@
-// _gunprobe.ts — solve the mannequin hand-gun mount numerically.
-// Fast path: posedump's RAW clip mode (no PlayerModel, no retarget bake —
+// _gunprobe.ts - solve the mannequin hand-gun mount numerically.
+// Fast path: posedump's RAW clip mode (no PlayerModel, no retarget bake -
 // UAL_Pistol_Shoot is a native mannequin clip) poses the skeleton at t=
 // and freezes. We read DEF-handR's world quat, derive the rig's real
-// facing from hand−spine (never trust the -Z comment), and compute the
+// facing from hand-spine (never trust the -Z comment), and compute the
 // LOCAL quat that aims prop +Z down that facing with +Y up.
 //
 // --write patches the mannequin `mount:` entry in playerClips.ts.
@@ -19,7 +19,7 @@ try {
   }
   const client = await launchClient(
     'http://localhost:5456/posedump.html?glb=mannequin_opt&clip=UAL_Pistol_Shoot&t=0.5', {});
-  // waitFor() gates on window.__test which posedump never sets — poll raw.
+  // waitFor() gates on window.__test which posedump never sets - poll raw.
   await client.page.waitForFunction('window.__ready === true && !!window.__mdl', { timeout: 60000 });
   console.log('clips:', await client.page.evaluate('window.__clips'));
   const row = await client.page.evaluate(`(() => {
@@ -43,7 +43,7 @@ try {
     const hp = V(); bone.getWorldPosition(hp);
     const pl = V(); shoL.getWorldPosition(pl);
     const pr = V(); shoR.getWorldPosition(pr);
-    // Shoulder line gives the lateral axis but not the face direction —
+    // Shoulder line gives the lateral axis but not the face direction -
     // foot->toe does. Facing = lateral axis, signed so it agrees with toes.
     const toes = V(); toe.getWorldPosition(toes).sub(foot.getWorldPosition(V())); toes.y = 0;
     const fwd = V().subVectors(pl, pr).cross(V().set(0, 1, 0)); fwd.y = 0;
@@ -67,12 +67,12 @@ try {
   })()`);
   console.log(JSON.stringify(row, null, 1));
 
-  // Visual check needs the real PlayerModel+prop — pmodel path (slower:
+  // Visual check needs the real PlayerModel+prop - pmodel path (slower:
   // it waits on the kevdev bake). Side-on camera so barrel direction reads.
   const shot = await launchClient(
     'http://localhost:5456/posedump.html?pmodel=mannequin&state=idle&weapon=3&t=0.5', {});
   await shot.page.waitForFunction('window.__ready === true', { timeout: 120000 });
-  // Solve the mount at the LIVE retargeted pose — the raw clip and the
+  // Solve the mount at the LIVE retargeted pose - the raw clip and the
   // baked clip pose the hand differently, so solving raw was the bug.
   const solved = await shot.page.evaluate(`(() => {
     const mdl = window.__pm.object3D;
@@ -112,7 +112,7 @@ try {
     console.log('live:', JSON.stringify(live));
     await new Promise((r) => setTimeout(r, 250));
   }
-  // Aim-pin check: pitch the model up — barrel must tilt up with it.
+  // Aim-pin check: pitch the model up - barrel must tilt up with it.
   await shot.page.evaluate('window.__pm.setRotation(0, 0.8, 0)');
   await new Promise((r) => setTimeout(r, 1000));
   const pitched = await shot.page.evaluate(`(() => {

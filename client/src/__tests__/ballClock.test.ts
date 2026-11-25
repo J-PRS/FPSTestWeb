@@ -11,8 +11,8 @@ afterEach(() => vi.restoreAllMocks());
 
 function wall(sec: number): void { vi.spyOn(performance, 'now').mockReturnValue(sec * 1000); }
 
-describe('makeBallClock — sim-clock estimate', (): void => {
-  it('reports Infinity before any stamp — no clock, no gate', (): void => {
+describe('makeBallClock - sim-clock estimate', (): void => {
+  it('reports Infinity before any stamp - no clock, no gate', (): void => {
     const c = makeBallClock((): number => 0);
     expect(c.estSimNow()).toBe(Infinity);
   });
@@ -33,26 +33,26 @@ describe('makeBallClock — sim-clock estimate', (): void => {
     expect(c.estSimNow()).toBeCloseTo(10.89, 9);
   });
 
-  it('ignores out-of-order stamps — the clock never rewinds', (): void => {
+  it('ignores out-of-order stamps - the clock never rewinds', (): void => {
     const c = makeBallClock((): number => 0);
     wall(100); c.noteStamp(10);
-    wall(101); c.noteStamp(9); // older — dropped
+    wall(101); c.noteStamp(9); // older - dropped
     wall(101.5);
     expect(c.estSimNow()).toBeCloseTo(10 + 1.5, 9);
   });
 
-  it('re-anchors on epoch rewind — a stamp >2s below the max is a new timeline', (): void => {
+  it('re-anchors on epoch rewind - a stamp >2s below the max is a new timeline', (): void => {
     const c = makeBallClock((): number => 0);
-    wall(100); c.noteStamp(400); // old epoch — server sim clock later rewound
+    wall(100); c.noteStamp(400); // old epoch - server sim clock later rewound
     wall(100.5);
     expect(c.estSimNow()).toBeCloseTo(400.5, 9);
-    c.noteStamp(397); // 3s below max — past the reorder window, new epoch
+    c.noteStamp(397); // 3s below max - past the reorder window, new epoch
     wall(101);
-    // Anchored on the new epoch: ~397.5, not 401 — the gate engages again.
+    // Anchored on the new epoch: ~397.5, not 401 - the gate engages again.
     expect(c.estSimNow()).toBeLessThan(400);
     expect(c.estSimNow()).toBeGreaterThan(397);
     // In-epoch noise still can't rewind: small-below stamps are ignored.
-    c.noteStamp(396); // 1s below the 397 anchor — inside the window
+    c.noteStamp(396); // 1s below the 397 anchor - inside the window
     wall(101.5);
     expect(c.estSimNow()).toBeGreaterThan(397);
   });
@@ -75,7 +75,7 @@ describe('makeBallClock — sim-clock estimate', (): void => {
   });
 });
 
-describe('pruneNetBalls — roster reconciliation', (): void => {
+describe('pruneNetBalls - roster reconciliation', (): void => {
   it('netKills tracked balls missing from the roster', (): void => {
     const killed: number[] = [];
     const mkLog = (): { netKill: () => number; } => ({ netKill: (): number => killed.push(0) });

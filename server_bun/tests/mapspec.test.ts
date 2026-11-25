@@ -2,7 +2,7 @@ import { describe, expect, it } from 'bun:test';
 
 import { resolveMapSpec, specModes, DEFAULT_MAP_SPEC } from '../../shared/mapSpec.ts';
 
-describe('resolveMapSpec — path-traversal boundary', () => {
+describe('resolveMapSpec - path-traversal boundary', () => {
   it('rejects directory traversal in path fields', () => {
     for (const evil of ['../secret.bin', 'a/../../x.bin', '/abs/path.bin',
       'dir/../../etc/passwd', 'a.b/c.bin', '..', 'a/b/c/d/x.bin']) {
@@ -26,7 +26,7 @@ describe('resolveMapSpec — path-traversal boundary', () => {
   });
 });
 
-describe('resolveMapSpec — clamps and defaults', () => {
+describe('resolveMapSpec - clamps and defaults', () => {
   it('empty input yields the default spec', () => {
     const s = resolveMapSpec(undefined);
     expect(s.balls).toEqual(DEFAULT_MAP_SPEC.balls);
@@ -77,7 +77,7 @@ describe('resolveMapSpec — clamps and defaults', () => {
 describe('specModes', () => {
   it('declared modes win; bare mode degrades to itself; nothing = any', () => {
     expect(specModes(resolveMapSpec({ modes: ['ctf', 'nuggets'] }))).toEqual(['ctf', 'nuggets']);
-    // Modes are map-agnostic — a bare dm arena can host every ruleset,
+    // Modes are map-agnostic - a bare dm arena can host every ruleset,
     // ctf included (stands auto-place on geometry without authored bases).
     expect(specModes(resolveMapSpec({ mode: 'dm' }))).toEqual(
       expect.arrayContaining(['dm', 'ctf', 'tdm', 'nuggets', 'rabbit', 'duel']));
@@ -86,7 +86,7 @@ describe('specModes', () => {
   });
 });
 
-describe('resolveMapSpec — water', () => {
+describe('resolveMapSpec - water', () => {
   it('accepts a level with optional tints', () => {
     const s = resolveMapSpec({ water: { level: 12, color: [0.1, 0.34, 0.4], deep: [0.02, 0.1, 0.2] } });
     expect(s.water?.level).toBe(12);

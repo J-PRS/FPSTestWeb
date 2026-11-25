@@ -1,4 +1,4 @@
-// genlagoon_splat.js — the splat-texture case study for lagoon.
+// genlagoon_splat.js - the splat-texture case study for lagoon.
 //
 // Emits the full baked-material set beside the heightfield:
 //   maps/lagoon/albedo.png   base colour per texel (replaces the procedural
@@ -8,7 +8,7 @@
 //   maps/lagoon/mats.json    manifest the client's loadMats() reads
 //
 // The rules ARE the splat weights: seabed under waterline, sand on the
-// beach band, rock on steep/high ground, grass elsewhere — blended at the
+// beach band, rock on steep/high ground, grass elsewhere - blended at the
 // edges so layers feather instead of contour-banding.
 //
 //   bun _tools/mapbake/genlagoon_splat.js maps/lagoon.bin [--grid=256] [--water=2] [--hs=1.6]
@@ -29,7 +29,7 @@ const FULL = 125 * HS;
 const WATER = Number(opt.water ?? 2);
 const GRID = Number(opt.grid ?? 256);
 const TILE = 1500;
-// mats.json must sit beside the terrainTex image — assets go to
+// mats.json must sit beside the terrainTex image - assets go to
 // maps/lagoon/ so spec terrainTex "lagoon/albedo.png" finds them.
 const OUT_DIR = opt.out ?? path.join(path.dirname(binPath), 'lagoon');
 
@@ -112,7 +112,7 @@ const C = {
   cliff: [78, 72, 64],
 };
 
-const A = Math.round(opt.albedoRes ?? 1024); // albedo res — crisper than the 513 heightfield
+const A = Math.round(opt.albedoRes ?? 1024); // albedo res - crisper than the 513 heightfield
 const albedo = Buffer.alloc(A * A * 3);
 const alphas = new Uint8Array(GRID * GRID * LAYERS);
 

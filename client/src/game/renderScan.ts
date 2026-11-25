@@ -1,5 +1,5 @@
 /**
- * renderScan — staged render-cost breakdown for profiling. Renders extra
+ * renderScan - staged render-cost breakdown for profiling. Renders extra
  * bursts on top of the live loop, one stage at a time, and reports per-
  * stage CPU submit ms, draw calls, triangles, and GPU ms (when the
  * EXT_disjoint_timer_query_webgl2 ext is present). Deltas between stages
@@ -88,12 +88,12 @@ export function createRenderScan(deps: GameLoopDeps): (framesPerStage?: number) 
     try {
       const bareScene = (): void => r.render(sceneSetup.scene, camera);
       const out: Record<string, StageResult> = {};
-      // Stage 1: scene color+depth only, stale shadow map — no shadow pass.
+      // Stage 1: scene color+depth only, stale shadow map - no shadow pass.
       shadow.autoUpdate = false; shadow.needsUpdate = false;
       out.scene = await sampleStage(bareScene, framesPerStage, r);
       // Stage 2: same but the shadow map re-renders every frame.
       out.sceneShadow = await sampleStage((): void => { shadow.needsUpdate = true; bareScene(); }, framesPerStage, r);
-      // Stage 3: the real pipeline — composer or bare depending on mode.
+      // Stage 3: the real pipeline - composer or bare depending on mode.
       shadow.autoUpdate = prevAutoUpdate; shadow.needsUpdate = true;
       out.full = await sampleStage((): void => rendererSetup.render(0.016), framesPerStage, r);
       // Stage 4: viewmodel overlay pass on its own.

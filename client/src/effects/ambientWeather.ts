@@ -3,7 +3,7 @@ import type * as THREE from 'three';
 import { AmbientParticles, type AmbientKind } from './ambientParticles.js';
 import type { Terrain } from '../world/terrain.js';
 
-// Per-map ambient weather — one owner for the world-particle layers, so a
+// Per-map ambient weather - one owner for the world-particle layers, so a
 // map's `weather` block and the dynamic-quality switch can't fight over the
 // same cloud's visibility. Before this, main.ts spawned all three historic
 // kinds on EVERY map (embers glowing on sand, ash falling on grass). Absent
@@ -35,7 +35,7 @@ export class AmbientWeather {
     this.apply();
   }
 
-  /** Dynamic-quality switch — composes with the weather mask instead of
+  /** Dynamic-quality switch - composes with the weather mask instead of
    *  clobbering it (a quality wake-up must not resurrect a disabled kind). */
   setQuality(on: boolean): void {
     this.qualityOn = on;

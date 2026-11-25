@@ -1,7 +1,7 @@
 // Stale-heartbeat probe: two bots join, stream 3s, then go silent for 11s.
 // A watcher counts how many tick records each stale id still emits.
 // Pre-fix (shared lastStaleHeartbeat): only the FIRST stale sender in map
-// order ever heartbeat — one of these counts would sit at ~0.
+// order ever heartbeat - one of these counts would sit at ~0.
 import { decodeTickFrame, isWireFrame, WireIdRoster } from '../../shared/wire.ts';
 const wireRoster = new WireIdRoster();
 

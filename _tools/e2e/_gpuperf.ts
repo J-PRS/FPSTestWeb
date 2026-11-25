@@ -1,4 +1,4 @@
-// Per-pass composer GPU cost — boots a solo match with ?gpuperf=1,
+// Per-pass composer GPU cost - boots a solo match with ?gpuperf=1,
 // reads __gpuPass() after frames settle. E2E_GPU=1 for real GPU.
 //   set E2E_GPU=1& bun _tools/e2e/_gpuperf.ts
 import { launchClient, closeClient } from './browser.ts';

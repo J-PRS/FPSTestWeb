@@ -15,7 +15,7 @@
   .col-hint{color:#666;font-size:10px}
 </style></head><body>
 <button class="stopall" id="stopall">■ stop</button>
-<div id="root">loading…</div>
+<div id="root">loading...</div>
 <script src="manifest.js"></script>
 <script>
 const cur = new Set();
@@ -35,7 +35,7 @@ document.getElementById('stopall').onclick = stopAll;
     for (const g of genNames) {
       const td = tr.insertCell();
       const file = gens[g][l.chord];
-      if (!file) { td.textContent = '—'; continue; }
+      if (!file) { td.textContent = ' - '; continue; }
       const b = document.createElement('button');
       b.textContent = '▶';
       b.onclick = () => {

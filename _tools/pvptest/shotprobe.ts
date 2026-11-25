@@ -18,7 +18,7 @@ a.onopen = () => a.send(JSON.stringify({ type: 'join', playerId: 'PROBE-A', room
 a.onmessage = (ev) => {
   const m = JSON.parse(typeof ev.data === 'string' ? ev.data : '{}');
   if (m.type === 'gameState') {
-    // stagger a second fire inside the 50ms relay gate — must be dropped
+    // stagger a second fire inside the 50ms relay gate - must be dropped
     a.send(JSON.stringify({ type: 'shotFired', weaponType: 9 }));
     a.send(JSON.stringify({ type: 'shotFired', weaponType: 9 }));
   }

@@ -1,5 +1,5 @@
 /**
- * botMpcWorker — runs the MoveSim beam search off the room tick thread.
+ * botMpcWorker - runs the MoveSim beam search off the room tick thread.
  * Init carries the field + structure specs once (surfaces rebuild here);
  * jobs carry a snapshot + search params and return the plan. A deep
  * run-in solve (~1-3s) no longer sits inside a 50ms tick.
@@ -20,7 +20,7 @@ w.onmessage = (e: MessageEvent): void => {
   const m = e.data;
   if (m.kind === 'init') {
     field = m.field as Heightfield;
-    // Bot shadows ride the chord surface (the rendered mesh) — the plan
+    // Bot shadows ride the chord surface (the rendered mesh) - the plan
     // must predict the same ground the shadow stands on.
     surface = FieldSurface.fromFieldChord(field);
     surface.solid = m.solidSpecs?.length

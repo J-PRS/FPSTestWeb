@@ -13,7 +13,7 @@ import { healPool } from './healPool.ts';
 import { simNow , simMs} from './simClock.ts';
 import type { InfluenceMap } from './influenceMap.ts';
 
-// Score/kill economy — every path that turns a death or a touch into
+// Score/kill economy - every path that turns a death or a touch into
 // points, pickups, or the match horn. Split from Room.ts so the room file
 // stays wiring; the host supplies the world surface these rules read.
 
@@ -37,29 +37,29 @@ export interface ScoreHost {
 }
 
 export class RoomScore {
-  /** Per-player scoreboard for FFA modes (dm). Bots are in the same map —
+  /** Per-player scoreboard for FFA modes (dm). Bots are in the same map - 
    *  a bot can legitimately win a deathmatch. */
   readonly ffaScores = new Map<string, number>();
 
   constructor(private h: ScoreHost) {}
 
-  /** Per-player K/D at the horn — the match journal's useful payload. */
+  /** Per-player K/D at the horn - the match journal's useful payload. */
   matchPlayers(): { id: string; team?: string; kills: number; deaths: number }[] {
     return [...this.h.players.getAllPlayers().values()].map((p): { id: string; team: TeamId | undefined; kills: number; deaths: number; } => ({
       id: p.id, team: p.team, kills: p.kills, deaths: p.deaths,
     }));
   }
 
-  /** Non-player kill — fed by both non-player sims: BallSim balls (`b:`
+  /** Non-player kill - fed by both non-player sims: BallSim balls (`b:`
    *  ids) and CreatureSim species pops. FFA modes award the killer directly;
    *  team modes drop a nugget at the corpse that anyone must touch to
    *  bank (kill-confirmed style scoring). */
   nonPlayerKill(by: string, pos: Vec3, variant = 0): void {
-    // The economy runs on kills — soak validation needs these visible.
+    // The economy runs on kills - soak validation needs these visible.
     logger.debug('Creature killed', { room: this.h.name, by, variant });
-    // Powerup drops roll in EVERY mode — the pickup does the granting.
+    // Powerup drops roll in EVERY mode - the pickup does the granting.
     const powerup = rollCreatureDrop(this.h.rng(), this.h.rng());
-    // Creatures die mid-flight — the drop must land on the ground or the
+    // Creatures die mid-flight - the drop must land on the ground or the
     // dy<=6 pickup grab can never reach it and the economy starves.
     const gy = (this.h.field ? hmHeight(this.h.field, pos.x, pos.z) : pos.y) + 0.5;
     if (powerup) {
@@ -78,7 +78,7 @@ export class RoomScore {
   // burst, fodder still drops one (same scale curve the client uses).
   private teamDrops(by: string, pos: Vec3, variant: number): void {
     const drops = [1, 2, 3, 3][variant] ?? 1;
-    // Loot drifts toward the kill shot — corpses fall where balls
+    // Loot drifts toward the kill shot - corpses fall where balls
     // roam, so an unbiased spawn decays in dead corners; landing the
     // gem partway to the shooter puts it on a path someone walks.
     const killer = this.h.players.getPlayer(by);
@@ -89,14 +89,14 @@ export class RoomScore {
       const gz2 = pos.z + dz + (this.h.rng() - 0.5) * 2;
       const gy2 = (this.h.field ? hmHeight(this.h.field, gx2, gz2) : pos.y) + 0.5;
       // Launch from the corpse with real velocity so the server's tumble
-      // owns the arc — a ground-level zero-vel spawn made clients invent it.
+      // owns the arc - a ground-level zero-vel spawn made clients invent it.
       const launch = { x: dx * 2 + (this.h.rng() - 0.5) * 3, y: 4 + this.h.rng() * 2, z: dz * 2 + (this.h.rng() - 0.5) * 3 };
       this.h.pickups?.spawn({ x: pos.x, y: pos.y + 0.5, z: pos.z }, this.h.mode === 'headhunt' ? 'token' : 'gem', 0, 1, undefined, 0, launch);
       this.h.influence.splat({ x: gx2, y: gy2, z: gz2 }, 'opportunity', 0.5);
     }
   }
 
-  /** Powerup pickup resolution — buffs are server-owned so a client can
+  /** Powerup pickup resolution - buffs are server-owned so a client can
    *  never claim regen/dd it didn't touch. Bots collect too: they read
    *  the fields directly, no wire message needed for them. */
   applyPowerup(p: PlayerState, kind: PowerupKind): void {
@@ -124,32 +124,32 @@ export class RoomScore {
   onKill(targetId: string, shooterId: string): void {
     this.h.flagCarrierDied(targetId);
     this.h.deployables.clearOwner(targetId);
-    // A death is audible — nearby idle bots drift toward the kill spot.
+    // A death is audible - nearby idle bots drift toward the kill spot.
     const corpse = this.h.players.getPlayer(targetId);
     if (corpse) {this.h.pushNoise(corpse.position);}
     const spec = this.h.modeSpec;
-    // Corpse loot — offline drops 3 nuggets on every team-mode death
+    // Corpse loot - offline drops 3 nuggets on every team-mode death
     // ("kills feed the economy"); the wire must match or hosted rooms
     // starve on maps without creature pops. Runs before the shooter
     // checks: environment/self kills leave loot too, same as offline.
     // tdm keeps its single kill-confirm tag; other team modes scatter
-    // gems (belt income + heal — they only bank points where
+    // gems (belt income + heal - they only bank points where
     // modeSpec.gems says so).
     if (spec?.teams && corpse) {
       if (this.h.mode === 'tdm') {
-        // Kill-confirmed: ANY team grabs the tag for the point —
+        // Kill-confirmed: ANY team grabs the tag for the point - 
         // deny by touching it first.
         this.h.pickups?.spawn(corpse.position, 'tag', 0, 1, undefined, 0, { x: corpse.velocity.x * 0.5, y: corpse.velocity.y * 0.5, z: corpse.velocity.z * 0.5 });
         this.h.influence.splat(corpse.position, 'opportunity', 0.5);
       } else if (this.h.mode === 'headhunt') {
-        // Every held token comes back out plus one corpse bounty —
+        // Every held token comes back out plus one corpse bounty - 
         // base-3 coins, so a 10-hoard scatters 9+1+1 (blue + two
         // whites), not eleven singles. Killing a hoarder swings the
-        // live scoreboard in one burst — the mode's whole point.
+        // live scoreboard in one burst - the mode's whole point.
         const coins = decomposeTokens(corpse.heldTokens + 1);
         this.setHeld(corpse, 0);
         // FPS_HH_REGRAB_LOCK_S (experiment): the victim's own team can't
-        // regrab its scatter for N sim-seconds — breaks the
+        // regrab its scatter for N sim-seconds - breaks the
         // die-at-home-recycle loop the hhEvo ladder exposed. 0 = off.
         const lockS = Number(process.env.FPS_HH_REGRAB_LOCK_S ?? 0);
         for (const val of coins) {
@@ -172,12 +172,12 @@ export class RoomScore {
     }
     const shooter = this.h.players.getPlayer(shooterId);
     if (!spec || !shooter) {return;}
-    // Self-splash is a death, not a frag — kills/deaths still record,
+    // Self-splash is a death, not a frag - kills/deaths still record,
     // but a suicide must never pay a point toward winning.
     if (shooterId === targetId) {return;}
     // CTF personal board: a frag pays 1, doubled when the victim was in
     // a flag zone (defending your stand or clearing the enemy's). Runs
-    // BEFORE the ptsPlayerKill gate — ctf sets that to 0 because frags
+    // BEFORE the ptsPlayerKill gate - ctf sets that to 0 because frags
     // never moved the TEAM score, but personal points still pay.
     if (spec.teams && spec.flags) {
       const victim = this.h.players.getPlayer(targetId);
@@ -189,11 +189,11 @@ export class RoomScore {
     else if (shooter.team) {this.score(shooter.team, spec.ptsPlayerKill);}
   }
 
-  /** CTF damage economy — every 100 post-mitigation enemy damage pays 1
+  /** CTF damage economy - every 100 post-mitigation enemy damage pays 1
    *  personal pt (T2's damage-points). Chained through the hit EVENT, not
    *  applyHit, so environment/self/friendly damage never lands here:
    *  friendly fire is gated upstream and self-hits fail the id check.
-   *  The pool keeps the remainder — chip damage across lives still pays. */
+   *  The pool keeps the remainder - chip damage across lives still pays. */
   private dmgPool = new Map<string, number>();
   onDamage(shooterId: string, targetId: string, damage: number): void {
     const spec = this.h.modeSpec;
@@ -207,7 +207,7 @@ export class RoomScore {
     if (pts > 0) {this.awardPersonal(shooterId, pts * CTF_PTS.dmg);}
   }
 
-  /** Headhunt: the only writer for heldTokens — the count change and
+  /** Headhunt: the only writer for heldTokens - the count change and
    *  the score resync travel together so a silent reset (respawn wipe,
    *  match boundary, team swap) still flushes truth to the wire. */
   setHeld(p: PlayerState, n: number): void {
@@ -215,7 +215,7 @@ export class RoomScore {
     this.syncHeld();
   }
 
-  /** Last broadcast count per player — the diff that decides which
+  /** Last broadcast count per player - the diff that decides which
    *  playerHeld edges go out. */
   private heldEchoed = new Map<string, number>();
 
@@ -254,7 +254,7 @@ export class RoomScore {
   }
 
   /** Rabbit's bottom-feeder rule: exactly ONE last-place hunter may brawl
-   *  with anyone. Ties break on player id — every-min-tie used to exempt
+   *  with anyone. Ties break on player id - every-min-tie used to exempt
    *  the whole field, which left hunter-vs-hunter legal all game. */
   bottomFeeders(): Set<string> {
     let bottom: string | null = null;
@@ -269,7 +269,7 @@ export class RoomScore {
     return bottom === null ? new Set() : new Set([bottom]);
   }
 
-  /** Objective-time payout (rabbit hold ticks) — same broadcast +
+  /** Objective-time payout (rabbit hold ticks) - same broadcast +
    *  win-check funnel as frag points. */
   grantFfa(id: string, n: number): void { this.awardFfa(id, n); }
 
@@ -277,14 +277,14 @@ export class RoomScore {
     const spec = this.h.modeSpec!;
     const pts = (this.ffaScores.get(id) ?? 0) + n;
     this.ffaScores.set(id, pts);
-    // Delta row only — a full-board echo per kill is O(kills × players ×
+    // Delta row only - a full-board echo per kill is O(kills × players ×
     // board size) JSON on the wire; clients merge (gameState still sends
     // the whole board on join).
     this.h.broadcast({ type: 'ffaScore', playerId: id, score: pts, winAt: spec.winAt });
     if (pts >= spec.winAt) {this.h.endMatch(id);}
   }
 
-  /** Team-mode personal score — same ffaScores map + ffaScore echo, but
+  /** Team-mode personal score - same ffaScores map + ffaScore echo, but
    *  it can NEVER end a match: the PTS column is honor, not the win. */
   awardPersonal(id: string, n: number): void {
     const spec = this.h.modeSpec;
@@ -294,7 +294,7 @@ export class RoomScore {
     this.h.broadcast({ type: 'ffaScore', playerId: id, score: pts, winAt: spec.winAt });
   }
 
-  /** Player removal — drop their FFA row and re-echo the removal if it
+  /** Player removal - drop their FFA row and re-echo the removal if it
    *  had one. */
   dropPlayer(playerId: string): void {
     this.dmgPool.delete(playerId); // unbanked chip dies with the seat

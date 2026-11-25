@@ -1,23 +1,23 @@
 /**
- * hhEvo.ts — headhunt team-vs-team evolution pit. Each genome is a whole
+ * hhEvo.ts - headhunt team-vs-team evolution pit. Each genome is a whole
  * team's build: per-axis skill mix (aim/move/react/jitter/temper tiers)
  * plus its kit (near/mid/far/belt/perk). Pairings play `matches`
  * headhunt games with sides SWAPPED (spawn asymmetry is real); fitness
- * is held-token score margin — the mode's own objective, not K/D.
+ * is held-token score margin - the mode's own objective, not K/D.
  *
  * Population is a hall-of-fame pool, not a pair: each generation is a
  * round-robin, the top half lives, losers re-roll as mutants of a random
- * survivor. A champion only earns the crown by beating DIVERSE builds —
+ * survivor. A champion only earns the crown by beating DIVERSE builds -
  * A-beats-B-beats-A rock-paper-scissors can't fake its way to the top.
  *
  *   bun _tools/sweeps/hhEvo.ts                        # seed pool, 3 gens
  *   bun _tools/sweeps/hhEvo.ts --gens 8 --pop 8 --mins 6 --jobs out
  *   bun _tools/sweeps/hhEvo.ts --genomes mypool.json  # custom seed pool
  *
- * Results append JSONL to _tools/sweeps/out/hhevo.jsonl — reruns resume
+ * Results append JSONL to _tools/sweeps/out/hhevo.jsonl - reruns resume
  * the pool from the file's last `pool` line when it exists.
  */
-// Harnesses step() in a tight loop — the MPC worker never pumps, so
+// Harnesses step() in a tight loop - the MPC worker never pumps, so
 // every solve pays ~100-300ms synchronously inside the tick. Off by
 // default here; set FPS_MPC_OFF=0 to measure planner-on outcomes.
 process.env.FPS_MPC_OFF ??= '1';
@@ -41,7 +41,7 @@ const POP = Number(arg('pop', 6));
 const GENS = Number(arg('gens', 3));
 const MINS = Number(arg('mins', 4));
 const PER = Number(arg('per', 6));
-const MATCHES = Number(arg('matches', 2)); // per pairing — sides alternate
+const MATCHES = Number(arg('matches', 2)); // per pairing - sides alternate
 const SEED = Number(arg('seed', 1));
 const WALL_S = Number(arg('wall', 1800));
 const ARENA = Number(arg('arena', 300));
@@ -53,12 +53,12 @@ const OUT = resolve(OUT_DIR, arg('out', 'hhevo.jsonl'));
 // matches (per-pairing seeds), so results are identical at any N.
 const WORKERS = Math.max(1, Number(arg('workers', 1)));
 // --race θ: within a pairing (contiguous task group), once |margin|
-// exceeds θ the rest are skipped — successive-halving at match
+// exceeds θ the rest are skipped - successive-halving at match
 // granularity. 0 = off. Validate θ against pair-replay history:
 // headhunt margins can swing ~±50 on a late hoard scatter.
 const RACE = Number(arg('race', 0));
 // --tie θ / --tiebreak N: the budget inverse of racing. A pairing whose
-// worst-map margin lands inside ±θ is a coin flip at this sample size —
+// worst-map margin lands inside ±θ is a coin flip at this sample size -
 // spend N extra matches PER MAP on it. Budget flows from blowouts to
 // contested pairings, which is where the fitness information lives.
 const TIE = Number(arg('tie', MINS * 3)); // ~3-token/min swing scale
@@ -67,9 +67,9 @@ const TIEBREAK = Number(arg('tiebreak', 1));
 // ---- gene space -----------------------------------------------------------
 const TIERS: BotTier[] = ['easy', 'medium', 'hard', 'impossible'];
 // Slot pools = the codebase's own wildcard table (measured band
-// assignments) + the full PERK_ORDER — new weapons/perks join the evo
+// assignments) + the full PERK_ORDER - new weapons/perks join the evo
 // automatically instead of drifting stale. 'vitality' was a silent
-// no-op gene (not a PerkId — resolved to none); full perk list now.
+// no-op gene (not a PerkId - resolved to none); full perk list now.
 const PERKS = PERK_ORDER;
 const NEAR = WILDCARD_SLOTS.near;
 const MID = WILDCARD_SLOTS.mid;
@@ -78,14 +78,14 @@ const BELT = WILDCARD_SLOTS.belt;
 const SIDE = WILDCARD_SLOTS.side;
 const W = WeaponType;
 
-/** Flat index genome — every gene is an index into its DIMS table. */
+/** Flat index genome - every gene is an index into its DIMS table. */
 type GDims = Record<string, readonly unknown[]>;
 const DIMS: GDims = {
   aim: TIERS, move: TIERS, react: TIERS, jitter: TIERS, temper: TIERS,
   near: NEAR, mid: MID, far: FAR, belt: BELT, side: SIDE, perk: PERKS,
   pack: TIERS, // doctrine: squad staffing depth, indexes PACK_MUL
 };
-/** pack tier → TeamCommand.wantMul — lean squads hold back, floods staff
+/** pack tier → TeamCommand.wantMul - lean squads hold back, floods staff
  *  every contested job. Decision gene: changes WHAT the team attempts,
  *  not how well individuals aim. */
 const PACK_MUL = [0.5, 1, 2, 4] as const;
@@ -101,7 +101,7 @@ const kitOf = (g: Genome): BotLoadout => ({
   near: NEAR[g.near!]!, mid: MID[g.mid!]!, far: FAR[g.far!]!,
   belt: BELT[g.belt!]!, side: SIDE[g.side!]!,
 });
-/** kitConsistent rejects class-locked mixes — mutants that roll one
+/** kitConsistent rejects class-locked mixes - mutants that roll one
  *  re-roll, not crash. */
 const legal = (g: Genome): boolean => kitConsistent(kitOf(g));
 const gname = (g: Genome): string =>
@@ -110,7 +110,7 @@ const gname = (g: Genome): string =>
 
 const idx = (list: readonly unknown[], v: unknown): number => Math.max(0, list.indexOf(v));
 
-/** Parse a gname back into a Genome — lets --pairs replay any board row
+/** Parse a gname back into a Genome - lets --pairs replay any board row
  *  verbatim ("immhh:Shotgun+Disc+Mortar+Grenade/regenerator"). */
 const parseGname = (s: string): Genome | null => {
   const [axes, kit] = s.split(':');
@@ -183,9 +183,9 @@ const mapCtx = (name: string): MapCtx => {
   return { name, field, specTerrain: spec as Record<string, unknown>, atY: (x, z) => hmHeight(field, x, z) + 2 };
 };
 // --maps flat,katabatic: every pairing runs MATCHES games PER MAP and its
-// fitness margin is the WORST map — a genome that only works on one
+// fitness margin is the WORST map - a genome that only works on one
 // arena can't fake general strength (map-matrix admission).
-// --maps a,b,c | 'all' — expands to every maps/*.json. --mapsel random
+// --maps a,b,c | 'all' - expands to every maps/*.json. --mapsel random
 // draws one map per match (seeded, parent-side so sharding can't reorder
 // the stream); default 'matrix' runs every pairing on every map.
 const MAPSEL = arg('mapsel', 'matrix');
@@ -201,16 +201,16 @@ if (mapNames.length === 1 && mapNames[0] === 'all') {
   console.log(`maps=all → ${mapNames.length} playable: ${mapNames.join(' ')}\n`);
 }
 const MAPS = mapNames.map(mapCtx);
-// --mode: dm/ctf/headhunt/nuggets/conquest — fitness is always
+// --mode: dm/ctf/headhunt/nuggets/conquest - fitness is always
 // room.scores margin so the mode's own objective stays the target.
 // Duel = --mode dm --per 1.
 const MODE = arg('mode', 'headhunt');
 // --mode chaos: each match draws a random mode (seeded, parent-side like
-// mapsel=random). Fitness is each mode's own score — a chaos pool is
+// mapsel=random). Fitness is each mode's own score - a chaos pool is
 // selected for cross-mode generality.
 const MODES = MODE === 'chaos' ? ['headhunt', 'dm', 'ctf', 'conquest', 'nuggets', 'rabbit'] : [MODE];
 
-/** Behavior descriptors — the QD axes. agg=kills/min, mob=mean planar
+/** Behavior descriptors - the QD axes. agg=kills/min, mob=mean planar
  *  speed, air=airborne fraction, life=median lifespan, heldEnd=final
  *  pocket. Selection doesn't use them yet; they're the grid the
  *  MAP-Elites pass will key on. */
@@ -219,7 +219,7 @@ interface MatchResult { aScore: number; bScore: number; aK: number; aD: number; 
 
 /** One headhunt game: ga plays alpha, gb plays bravo. Score = held tokens. */
 function runMatch(ga: Genome, gb: Genome, seed: number, ctx: MapCtx = MAPS[0]!, mode: string = MODE): MatchResult {
-  // Fresh sim clock per match — respawn/protection timers read simNow
+  // Fresh sim clock per match - respawn/protection timers read simNow
   // absolutely, so without this a match's outcome depends on how much
   // sim-time ran before it (serial order ≠ shard order ≠ --pairs replay).
   simNowReset(0);
@@ -244,7 +244,7 @@ function runMatch(ga: Genome, gb: Genome, seed: number, ctx: MapCtx = MAPS[0]!, 
   };
   const bots = [...room.players.getAllPlayers().values()].filter((p) => p.isBot);
   // FFA modes (rabbit/duel/flagrun/dm): bots are teamless, so sides are
-  // a harness fiction — index split — and botSkill.{alpha,bravo} never
+  // a harness fiction - index split - and botSkill.{alpha,bravo} never
   // reaches tierFor(p.team). Kits are per-bot anyway; the skill matrix
   // gets re-rolled per genome directly on the brain.
   const ffa = !!room.modeSpec?.ffa;
@@ -255,7 +255,7 @@ function runMatch(ga: Genome, gb: Genome, seed: number, ctx: MapCtx = MAPS[0]!, 
     const kit = kitOf(team === 'alpha' ? ga : gb);
     ctl.loadouts.set(p.id, kit);
     ctl.roster.refitClass(p.id);
-    ctl.loadouts.set(p.id, kit); // refitClass rewrites far on heavies — put it back
+    ctl.loadouts.set(p.id, kit); // refitClass rewrites far on heavies - put it back
     ctl.roster.alts.set(p.id, {});
     p.perk = kit.perk;
     sides[team].push({ id: p.id });
@@ -263,12 +263,12 @@ function runMatch(ga: Genome, gb: Genome, seed: number, ctx: MapCtx = MAPS[0]!, 
 
   // pack gene → team doctrine: scales TeamCommand staffing (WANT).
   // Teamless FFA bots never reach a commander, so it only bites in
-  // objective modes — a real limitation, not a bug.
+  // objective modes - a real limitation, not a bug.
   const routing = (room.bots as unknown as { sense: { routing: { command(t: 'alpha' | 'bravo'): { wantMul: number } } } }).sense.routing;
   routing.command('alpha').wantMul = PACK_MUL[ga.pack ?? 1]!;
   routing.command('bravo').wantMul = PACK_MUL[gb.pack ?? 1]!;
 
-  // wide seating — each (re)spawn lands 60-200m from the enemy centroid,
+  // wide seating - each (re)spawn lands 60-200m from the enemy centroid,
   // the contact pressure teamSoak proved out; deterministic stream.
   let ss = (seed * 2654435761) >>> 0 || 1;
   const seatRand = (): number => ((ss = (ss * 1664525 + 1013904223) >>> 0) / 4294967296);
@@ -302,7 +302,7 @@ function runMatch(ga: Genome, gb: Genome, seed: number, ctx: MapCtx = MAPS[0]!, 
   const grabs = { alpha: 0, bravo: 0 };
   let ticks = 0;
   const traj: number[] = [];
-  // Roster is fixed post-setup — one array, not a Map-values copy per
+  // Roster is fixed post-setup - one array, not a Map-values copy per
   // batch (was ~6% of a match in wall reads + allocation churn).
   const allP = [...room.players.getAllPlayers().values()];
   let tp = PROF ? performance.now() : 0;
@@ -327,14 +327,14 @@ function runMatch(ga: Genome, gb: Genome, seed: number, ctx: MapCtx = MAPS[0]!, 
         spd[t] += Math.hypot(p.velocity.x, p.velocity.z);
         air[t] += p.position.y > ctx.atY(p.position.x, p.position.z) + 3 ? 1 : 0;
       }
-      // Token economy ledger: heldTokens only rises via pickup — the
+      // Token economy ledger: heldTokens only rises via pickup - the
       // positive delta is a grab (drops are losses, scored as -deltas).
       const dh = (p.heldTokens ?? 0) - (lastHeld.get(p.id) ?? 0);
       if (dh > 0) {grabs[t] += dh;}
       lastHeld.set(p.id, p.heldTokens ?? 0);
     }
     spd.n++; air.n++;
-    // Score-trajectory sample for the hype descriptor — reads the same
+    // Score-trajectory sample for the hype descriptor - reads the same
     // ledgers the post-match scoring does (scores / ffaScores by mode).
     if (ticks % (BATCH * 4) === 0) {
       const fs = (room.scoring as { ffaScores?: Map<string, number> }).ffaScores;
@@ -358,7 +358,7 @@ function runMatch(ga: Genome, gb: Genome, seed: number, ctx: MapCtx = MAPS[0]!, 
     allP.filter((p) => (sideOf.get(p.id)?.team ?? 'alpha') === t).reduce((n, p) => n + (p.heldTokens ?? 0), 0);
   const simMin = (ticks * dt) / 60;
   // Hype: lead changes + comeback depth. A match that ends close after
-  // swinging wide is watchable; a wire-to-wire blowout isn't. Symmetric —
+  // swinging wide is watchable; a wire-to-wire blowout isn't. Symmetric -
   // both sides share the match's trajectory.
   const sgn = (v: number): number => (v > 0 ? 1 : v < 0 ? -1 : 0);
   let leadChanges = 0, peak = 0;
@@ -377,7 +377,7 @@ function runMatch(ga: Genome, gb: Genome, seed: number, ctx: MapCtx = MAPS[0]!, 
     hype,
   });
   // FFA modes (dm/duel/rabbit/flagrun) bank per-player pts in ffaScores
-  // — kills AND rabbit hold-seconds land there; sum by our assigned
+  // - kills AND rabbit hold-seconds land there; sum by our assigned
   // sides. Team modes keep room.scores.
   const ffaScore = (t: 'alpha' | 'bravo'): number => {
     const fs = (room.scoring as { ffaScores?: Map<string, number> }).ffaScores;
@@ -424,7 +424,7 @@ const evalTasks = (tasks: PairTask[]): Map<number, MatchResult> => {
   return out;
 };
 
-// --eval FILE: worker mode — read a JSONL task list, write results JSONL.
+// --eval FILE: worker mode - read a JSONL task list, write results JSONL.
 const EVAL_FILE = arg('eval', '');
 if (EVAL_FILE) {
   const RES = arg('results', EVAL_FILE + '.res');
@@ -439,7 +439,7 @@ if (EVAL_FILE) {
 /** Dispatch tasks: in-process at WORKERS=1, else shard contiguous
  *  groups across N bun children (pairings never split mid-way, so
  *  --race sees the whole margin trajectory). Identical results at
- *  any worker count — seeds are per-task. */
+ *  any worker count - seeds are per-task. */
 const runTasks = async (tasks: PairTask[]): Promise<Map<number, MatchResult>> => {
   if (WORKERS <= 1 || tasks.length < WORKERS * 2) {return evalTasks(tasks);}
   // split at group boundaries so every pairing stays whole
@@ -477,7 +477,7 @@ const runTasks = async (tasks: PairTask[]): Promise<Map<number, MatchResult>> =>
 
 // ---- the tournament ---------------------------------------------------------
 interface Row { g: Genome; name: string; w: number; l: number; margin: number; kd: number; games: number;
-  /** Worst single-pairing margin — approximate exploitability: how badly
+  /** Worst single-pairing margin - approximate exploitability: how badly
    *  SOMEONE'S counter-build hurt this genome. Dominant genomes have
    *  shallow worsts; paper-scissors-rock picks have deep ones. */
   worst: number;
@@ -511,7 +511,7 @@ function nashMix(payoff: number[][], iters = 500): number[] {
   return rowCount.map((c) => c / tot);
 }
 
-console.log(`hhEvo: ${MODE} evolution — pop=${POP} gens=${GENS} ${MINS}min×${MATCHES} per pairing, ${PER}v${PER} arena r=${ARENA} maps=${MAPS.map((m) => m.name).join('+')} seed=${SEED}\n`);
+console.log(`hhEvo: ${MODE} evolution - pop=${POP} gens=${GENS} ${MINS}min×${MATCHES} per pairing, ${PER}v${PER} arena r=${ARENA} maps=${MAPS.map((m) => m.name).join('+')} seed=${SEED}\n`);
 
 let pool: Genome[] = SEED_POOL.filter((g) => {
   if (!legal(g)) {console.log(`  dropping illegal seed kit ${gname(g)}`); return false;}
@@ -522,13 +522,13 @@ if (poolFile) {pool = (JSON.parse(readFileSync(poolFile, 'utf8')) as Genome[]).f
 
 // ---- --pairs mode: replay named genomes, no evolution ----------------------
 // 'A;B;C;D' = pair A-vs-B and C-vs-D, side-swapped per match. The
-// experiment lane — tier ladders, forced-weapon matrices, champion checks.
+// experiment lane - tier ladders, forced-weapon matrices, champion checks.
 const PAIRS = arg('pairs', '');
 if (PAIRS) {
   for (const spec of PAIRS.split(';')) {
     const [na, nb] = spec.split(',');
     const ga = parseGname(na!), gb = parseGname(nb!);
-    if (!ga || !gb) {console.log(`skip ${spec} — unparseable or illegal`); continue;}
+    if (!ga || !gb) {console.log(`skip ${spec} - unparseable or illegal`); continue;}
     let mA = 0, winsA = 0;
     const dA: Desc[] = [], dB: Desc[] = [];
     for (let m = 0; m < MATCHES; m += 1) {
@@ -548,9 +548,9 @@ if (PAIRS) {
 
 // --qd: MAP-Elites archive over the behavior descriptors. Each
 // (agg, mob, air, hype) cell keeps its best genome across gens, so a
-// monoculture can't evict the specialists that hold other cells —
+// monoculture can't evict the specialists that hold other cells -
 // including the ones that produce interesting games. Buckets are coarse
-// on purpose — the chaos pool spans agg 0.2-2, mob 14-21, air 2-20%.
+// on purpose - the chaos pool spans agg 0.2-2, mob 14-21, air 2-20%.
 const QD = process.argv.includes('--qd');
 const archive = new Map<string, Row>();
 const cellOf = (d: Desc): string =>
@@ -566,14 +566,14 @@ const descMean = (r: Row): Desc | null => {
 };
 for (const g of pool) {stats.set(g, mkRow(g));}
 // Payoff matrix across the CURRENT pool, rebuilt per gen (genome objects
-// change between gens — index identity via pool position).
+// change between gens - index identity via pool position).
 let payoff: number[][] = [];
 
 const t0 = performance.now();
 let wallStop = false;
 for (let gen = 0; gen < GENS && !wallStop; gen += 1) {
   payoff = pool.map(() => pool.map(() => 0));
-  // Build the whole gen's match list as tasks, then dispatch — the
+  // Build the whole gen's match list as tasks, then dispatch - the
   // pairings only fold back into stats after all results land, so
   // ordering/worker count can't leak into fitness.
   const genTasks: PairTask[] = [];
@@ -592,9 +592,9 @@ for (let gen = 0; gen < GENS && !wallStop; gen += 1) {
       grp += 1;
     }
   }
-  if ((performance.now() - t0) / 1000 > WALL_S) {console.log(`wall cap — stopping before gen ${gen}`); wallStop = true; break;}
+  if ((performance.now() - t0) / 1000 > WALL_S) {console.log(`wall cap - stopping before gen ${gen}`); wallStop = true; break;}
   // Per-group accumulators live across dispatch rounds (base matches +
-  // any tiebreakers) — stats fold per task, margins only finalize once
+  // any tiebreakers) - stats fold per task, margins only finalize once
   // no more matches are queued for that pairing.
   const grpWins = new Map<number, number>();
   const grpPlayed = new Map<number, number>();
@@ -676,7 +676,7 @@ for (let gen = 0; gen < GENS && !wallStop; gen += 1) {
   }
   if (racedOut) {console.log(`  racing: ${racedOut} matches skipped`);}
   if (tiebroke) {console.log(`  tiebreak: ${tiebroke} close pairing(s) ×${TIEBREAK} extra`);}
-  if ((performance.now() - t0) / 1000 > WALL_S) {console.log(`wall cap — board partial, stopping`); wallStop = true;}
+  if ((performance.now() - t0) / 1000 > WALL_S) {console.log(`wall cap - board partial, stopping`); wallStop = true;}
   const board = pool.map((g) => stats.get(g)!).sort((x, y) => y.margin - x.margin);
   console.log(`\n── gen ${gen} board ──`);
   for (const r of board) {
@@ -692,7 +692,7 @@ for (let gen = 0; gen < GENS && !wallStop; gen += 1) {
   appendFileSync(OUT, `${JSON.stringify({ gen, nash: mix, board: board.map((r) => ({ g: r.g, w: r.w, l: r.l, margin: r.margin, worst: r.worst })) })}\n`);
 
   // Exploiter slot (AlphaStar 'main exploiter'): candidate genomes that
-  // ONLY play the champion; beat it and they earn a pool seat next gen —
+  // ONLY play the champion; beat it and they earn a pool seat next gen -
   // they exist to find the leader's hole before the meta settles.
   const champ = board[0]!.g;
   const exploiters: Genome[] = [];
@@ -759,7 +759,7 @@ for (let gen = 0; gen < GENS && !wallStop; gen += 1) {
     }
   }
   // Stagnation breaker: when the pool's kit diversity collapses (few
-  // distinct near/mid/far shells), mutation alone is local search —
+  // distinct near/mid/far shells), mutation alone is local search -
   // inject fully-random legal immigrants in place of the tail.
   const shells = new Set(pool.map((g) => `${g.near}.${g.mid}.${g.far}`));
   if (shells.size <= Math.max(2, Math.floor(pool.length / 3))) {
@@ -773,23 +773,23 @@ for (let gen = 0; gen < GENS && !wallStop; gen += 1) {
       pool[drop] = r; seen.add(gname(r)); stats.set(r, mkRow(r));
       added++;
     }
-    if (added) {console.log(`  stagnation — ${shells.size} shells in pool, injected ${added} immigrant(s)`);}
+    if (added) {console.log(`  stagnation - ${shells.size} shells in pool, injected ${added} immigrant(s)`);}
   }
-  // Winners keep accumulated stats — reigning champions defend the crown.
+  // Winners keep accumulated stats - reigning champions defend the crown.
   console.log('');
 }
 appendFileSync(OUT, `${JSON.stringify({ pool, done: true })}\n`);
 // The deliverable: the populated archive as a roster of named bot
-// personalities — cell, genome string (parseGname-loadable), margin, the
+// personalities - cell, genome string (parseGname-loadable), margin, the
 // style descriptors that define the personality, and a difficulty tier
-// cut by margin thirds (hard/med/easy — same data, different cut).
+// cut by margin thirds (hard/med/easy - same data, different cut).
 if (QD && archive.size) {
   const rows = [...archive.entries()].sort((a, b) => b[1].margin - a[1].margin);
   const tier = (i: number): string => (i < rows.length / 3 ? 'hard' : i < (2 * rows.length) / 3 ? 'med' : 'easy');
   appendFileSync(OUT, `${JSON.stringify({ roster: rows.map(([cell, r], i) => ({ cell, tier: tier(i), g: gname(r.g), margin: r.margin, desc: descMean(r) })) })}\n`);
   console.log(`roster: ${archive.size} personalities in ${OUT}`);
 }
-// Balance-regression signal: gene occupancy across the final pool —
+// Balance-regression signal: gene occupancy across the final pool -
 // a perk/weapon that dominates every run regardless of mode is a
 // balance bug report, not a meta finding.
 {
@@ -804,5 +804,5 @@ if (QD && archive.size) {
   }
   appendFileSync(OUT, `${JSON.stringify({ freq })}\n`);
 }
-console.log(`done in ${((performance.now() - t0) / 1000).toFixed(0)}s — pool + boards appended to ${OUT}`);
+console.log(`done in ${((performance.now() - t0) / 1000).toFixed(0)}s - pool + boards appended to ${OUT}`);
 process.exit(0);

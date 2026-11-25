@@ -1,4 +1,4 @@
-# 2026-11-22 — Tech-debt audit (whole repo)
+# 2026-11-22 - Tech-debt audit (whole repo)
 
 Read audit, no code run. Sources: direct file reads + `wc -l` census,
 `node _tools/health.mjs` output (`_tools/health/latest.md`, 2026-11-15),
@@ -12,7 +12,7 @@ client/src 133k / 570 files, 512 test files, jscpd duplication 0.03%
 (45 in client).
 
 Verdict up front: **healthy overall; the debt is concentrated.** Nearly
-every recurring bug class traces to one root cause — multi-lane
+every recurring bug class traces to one root cause - multi-lane
 transport semantics. The rest is ordinary scale debt.
 
 ---
@@ -26,20 +26,20 @@ transport semantics. The rest is ordinary scale debt.
   `server_bun/src/{WtServer 328L, RtcServer 262L, RtcRelay 89L,
   UdpLane 136L, ConnectionManager}.ts`, dispatch in
   `GameServer.ts:335-535`.
-- **What:** Four inbound lanes — WS JSON, ws binary frames, WT
-  datagrams, UDP shim — plus a dev-gated P2P/RTC host path, each with
+- **What:** Four inbound lanes - WS JSON, ws binary frames, WT
+  datagrams, UDP shim - plus a dev-gated P2P/RTC host path, each with
   different ordering guarantees. Combat claims have a second
   adjudication path (`claimLedger`) kept alive only for P2P hosts.
 - **Evidence this is THE bug class:** changelog 2026-11-15..21 is ~60%
-  lane-semantics fixes — corpse/drop out-of-order across wireCast vs
+  lane-semantics fixes - corpse/drop out-of-order across wireCast vs
   JSON (fd18e772 + two follow-ups), binary-vs-JSON duplicate ingest,
   UDP-shim local-network probe, RTC adapter close-race on reclaim,
   WT join-timeout churn, seat-gen stale-close flapping. Every feature
   must be correct on N lanes; nobody can hold the matrix.
 - **Fix:** WS+binary and WT are the production ladder. Decide on
-  RTC/P2P (dev-gated, ~1.7k client + ~350L server) — delete it or
+  RTC/P2P (dev-gated, ~1.7k client + ~350L server) - delete it or
   formally accept it as permanent parity surface. Structural cheap win:
-  finish the half-built canonical ingest — `handleBinaryFrame` repeats
+  finish the half-built canonical ingest - `handleBinaryFrame` repeats
   the same decode→try→onFatal block per frame kind; normalize all
   lanes to one ordered stream before dispatch.
 - **Skip cost:** every transport-adjacent feature keeps paying the
@@ -79,7 +79,7 @@ transport semantics. The rest is ordinary scale debt.
   (`shared/botBrain`, `botMoves`, `botHunt`, `botTuning`) but
   orchestration is twice-implemented.
 - **What:** tuning fixes land in one army, not the other; solo feel
-  silently drifts from online feel — matters because 6v6 headhunt solo
+  silently drifts from online feel - matters because 6v6 headhunt solo
   is now the first-boot default (2026-11-16 changelog).
 - **Fix:** long-term, run `ServerBots` logic in-process for solo (same
   JS). Short-term, force all tuning through `shared/botTuning.ts` and
@@ -94,8 +94,8 @@ transport semantics. The rest is ordinary scale debt.
   unset'}`), `server_bun/src/leaderboard.ts`, `_tools/verify.ts`,
   demo `SECTION_TOKEN`.
 - **What:** a security feature that exists, is tested, and is OFF on
-  prod — plus the env var still carries the dead codename.
-- **Fix:** decide — set the key and ship the leaderboard, or delete
+  prod - plus the env var still carries the dead codename.
+- **Fix:** decide - set the key and ship the leaderboard, or delete
   the signing path and keep `matches.jsonl` (MatchJournal) as the
   plain leaderboard source. Half-alive security machinery is the
   worst state.
@@ -105,11 +105,11 @@ transport semantics. The rest is ordinary scale debt.
 - **Where:** `GameServer.ts:302-303` (`PENDING_PER_IP = 8`),
   `unseatAllow`/`onOpen`.
 - **What:** flood guard for connected-never-joined sockets. School
-  networks (explicitly targeted — `_docs/2026-10-13_SCHOOL_FILTERS.md`)
+  networks (explicitly targeted - `_docs/2026-10-13_SCHOOL_FILTERS.md`)
   put hundreds of students behind one NAT IP; a join spike trips the
   cap and real players can't connect. Window is small (joins complete
   in ms) but WT tier-racing multiplies pending sockets per client.
-- **Fix:** cap 8/IP until an IP has N completed joins, then raise it —
+- **Fix:** cap 8/IP until an IP has N completed joins, then raise it - 
   proven-good egress earns a bigger pending budget.
 - **Skip cost:** a real outage exactly on the courted audience,
   diagnosed as "server down".
@@ -118,9 +118,9 @@ transport semantics. The rest is ordinary scale debt.
 
 ### 7. Debug probes in the prod damage path
 
-`hitLedger.ts:13-25` — module-global `selfKillImpactDist/Pos/Prey/
+`hitLedger.ts:13-25` - module-global `selfKillImpactDist/Pos/Prey/
 FoeDist/Trades` soak-autopsy arrays ship in every dedicated server's
-hot path. Capped at 256, so cheap — but gate behind `FPS_DEBUG` or
+hot path. Capped at 256, so cheap - but gate behind `FPS_DEBUG` or
 fold into `weaponStats`.
 
 ### 8. Stray dev files shipped in dist
@@ -136,7 +136,7 @@ Exclude them from the build instead of noindexing them.
 mapRelief, distSize, stripOldAssets, pruneLiveUnused, stale-probe,
 noreload stale-notify). Works; but `watch.usePolling: true` + the
 recursive stale-file watcher pays real CPU all day in dev. The
-LIVE_UNUSED prune list (30 GLBs) is a manual graveyard that rots —
+LIVE_UNUSED prune list (30 GLBs) is a manual graveyard that rots - 
 generate it from the loadout tables or accept the weight.
 
 ## Checked and healthy (don't re-audit)
@@ -150,8 +150,8 @@ generate it from the loadout tables or accept the weight.
 - Flood/DoS: pre-join 64KB + 16-frame cap, garbageStrike, per-IP
   pending cap, map-catalog negative cache, stats file-size cache.
 - Session lifecycle: seat-generation stale-close guard, grace reclaim,
-  AFK demote/re-seat — heavily scarred and now correct.
-- Duplication: jscpd 0.03% — essentially none.
+  AFK demote/re-seat - heavily scarred and now correct.
+- Duplication: jscpd 0.03% - essentially none.
 - Restore path: `exportRestore`/`restoreFrom` validates every field
   incl. NaN guards.
 - public/ `.old` graveyard: already cleaned (14MB total, 0 `.old`
@@ -161,7 +161,7 @@ generate it from the loadout tables or accept the weight.
 
 `shared/` sim internals (sampled only), `native/` shell, `_tools/`
 soaks beyond their outputs, `Room.ts`/`TickLoop.ts` in depth, all test
-code, live prod metrics. The gunlab/maplab "bloat" is NOT debt —
+code, live prod metrics. The gunlab/maplab "bloat" is NOT debt - 
 `index.html:150-158` ships them as player-facing features by design.
 
 ## Ranked lean delta

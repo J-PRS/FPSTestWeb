@@ -7,7 +7,7 @@ import type { Room } from '../../src/Room.ts';
 import type { ServerMessage } from '../../../shared/protocol.ts';
 
 /** Stop-tier (Nucleus stop-vs-cull): a far AND near-static seat
- *  replicates nothing on its sparse cadence — the receiver's retained
+ *  replicates nothing on its sparse cadence - the receiver's retained
  *  ~0-vel ghost IS the truth. The staggered heal-fulls still flow
  *  (r.force bypass), so the conn's decode basis stays fresh and an
  *  un-stop needs no re-entry handshake: the next masked delta decodes
@@ -56,10 +56,10 @@ import type { ServerMessage } from '../../../shared/protocol.ts';
 describe('stop tier', () => {
 
 
-  
+
 
   /** One sim-tick: 50ms of fake wall time (suppression needs >250ms to
-   *  re-arm heartbeats — 40 real-ms drains would eat every record). */
+   *  re-arm heartbeats - 40 real-ms drains would eat every record). */
   let fakeNow = wallNow();
   const drain = (room: Room, fanout: TickFanout): void => {
     room.tickSeq += 1;
@@ -73,7 +73,7 @@ describe('stop tier', () => {
     const observer = 'obs';
     const near = 'near', farStill = 'farStill', farFast = 'farFast';
     for (const id of [observer, near, farStill, farFast]) {room.players.addPlayer(id);}
-    // Mover needs velocity — freeze() pins the shadow; set wire fields.
+    // Mover needs velocity - freeze() pins the shadow; set wire fields.
     const p = room.players.getPlayer(farFast)!;
     p.velocity = { x: 25, y: 0, z: 0 }; // >12 m/s → never stopped
     freeze(room, observer, { x: 0, y: 60, z: 0 });
@@ -90,7 +90,7 @@ describe('stop tier', () => {
     const [fanout, metrics] = mkFanout();
     const w = watchConn(room, observer);
     // tickSeq must clear the introSeq window (first ~20 ticks full-force
-    // every record — the test's stop/quiet assertions start after it).
+    // every record - the test's stop/quiet assertions start after it).
     for (let t = 0; t < 40; t += 1) {drain(room, fanout);}
     w.decode();
 
@@ -99,15 +99,15 @@ describe('stop tier', () => {
     const farFastTicks = w.presentAt.get(farFast) ?? new Set<number>();
     const nearTicks = w.presentAt.get(near) ?? new Set<number>();
     // Post-window (tickSeq>20): the far-static seat appears ONLY on
-    // staggered-full ticks — count which seqs those should be.
+    // staggered-full ticks - count which seqs those should be.
     const expectedFulls = new Set<number>();
     for (let seq = 21; seq <= 40; seq += 1) {if ((seq + farWid) % 15 === 0) {expectedFulls.add(seq);}}
     const lateFar = new Set([...farTicks].filter((t) => t > 20));
     for (const t of lateFar) {expect(expectedFulls.has(t), `stopped seat sent on non-full tick ${t}`).toBe(true);}
-    // A far MOVER keeps its sparse cadence — present on non-full ticks.
+    // A far MOVER keeps its sparse cadence - present on non-full ticks.
     const lateFast = new Set([...farFastTicks].filter((t) => t > 20));
     expect([...lateFast].some((t) => !expectedFulls.has(t))).toBe(true);
-    // The near seat rides the tier-1 cadence — every built record lands
+    // The near seat rides the tier-1 cadence - every built record lands
     // (static heartbeats suppress to ~4Hz, still >> the far seat's fulls).
     expect(nearTicks.size).toBeGreaterThan(lateFar.size);
     expect(metrics.recordsStopped).toBeGreaterThan(0);

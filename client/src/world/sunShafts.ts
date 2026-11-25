@@ -1,17 +1,17 @@
 import * as THREE from 'three';
 
-// Fake god rays — one additive quad at the sun's position with a procedural
+// Fake god rays - one additive quad at the sun's position with a procedural
 // radial-streak texture. Real shafts need a depth-aware radial post pass;
 // this gets 90% of the read for one draw call and zero per-frame CPU. The
 // sprite is placed far out on the sun direction, so terrain/mountains
-// occlude it naturally (depthTest stays on) — that's what sells the rays
+// occlude it naturally (depthTest stays on) - that's what sells the rays
 // as coming *through* the world rather than pasted on screen.
 //
-// Opacity fades to zero when the camera isn't looking sunward — visible
+// Opacity fades to zero when the camera isn't looking sunward - visible
 // shafts staring at the ground would read as a UI artifact.
 
 const TEX_SIZE = 256;
-const SPRITE_SIZE = 2200; // meters across — spans a big chunk of sky
+const SPRITE_SIZE = 2200; // meters across - spans a big chunk of sky
 const MAX_OPACITY = 0.35;
 
 function makeShaftTexture(): THREE.CanvasTexture {
@@ -29,7 +29,7 @@ function makeShaftTexture(): THREE.CanvasTexture {
   ctx.fillStyle = core;
   ctx.fillRect(0, 0, TEX_SIZE, TEX_SIZE);
 
-  // Radial streaks — alpha varies per spoke so it reads as rays, not a glow
+  // Radial streaks - alpha varies per spoke so it reads as rays, not a glow
   ctx.globalCompositeOperation = 'lighter';
   const spokes = 24;
   for (let i = 0; i < spokes; i += 1) {
@@ -76,7 +76,7 @@ export class SunShafts {
   }
 
   update(camera: THREE.Camera, sunPosition: THREE.Vector3): void {
-    // Anchor on the sun direction at sky distance — parallax-free.
+    // Anchor on the sun direction at sky distance - parallax-free.
     this.sunDir.copy(sunPosition).normalize();
     this.sprite.position.copy(this.sunDir).multiplyScalar(3600).add(camera.position);
 

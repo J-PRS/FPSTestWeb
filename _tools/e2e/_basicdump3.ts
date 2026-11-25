@@ -1,5 +1,5 @@
-// Identify every bare-Mesh MeshBasicMaterial draw — name, verts, parent,
-// world pos, userData — so the last big bucket gets a real identity.
+// Identify every bare-Mesh MeshBasicMaterial draw - name, verts, parent,
+// world pos, userData - so the last big bucket gets a real identity.
 import { launchClient, closeClient } from './browser.ts';
 const client = await launchClient('http://localhost:5400/?mode=ctf&map=bastion&bots=16');
 try {

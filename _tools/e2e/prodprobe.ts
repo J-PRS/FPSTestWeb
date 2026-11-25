@@ -1,5 +1,5 @@
 /**
- * prodprobe.ts — observe remote bot movement on a live server.
+ * prodprobe.ts - observe remote bot movement on a live server.
  * Samples remote entities ~2Hz, then reports:
  *   - locomotion: speed profile, facing-vs-velocity divergence (sliding),
  *     still fraction, yaw jitter (turn smoothness), render-vs-wire Δ
@@ -72,7 +72,7 @@ try {
       if (spd < 1) {still += 1;}
       if (s[11] === 1) {simFrames += 1;}
       if (spd > 3) {
-        // yaw forward = (sin(yaw), cos(yaw)) vs velocity heading — sliding reads >25°.
+        // yaw forward = (sin(yaw), cos(yaw)) vs velocity heading - sliding reads >25°.
         const velYaw = Math.atan2(s[7], s[9]);
         let d = Math.abs(s[10] - velYaw);
         if (d > Math.PI) {d = 2 * Math.PI - d;}
@@ -105,7 +105,7 @@ try {
     const hy = centroids.reduce((a, c) => a + c[1], 0) / centroids.length;
     const hz = centroids.reduce((a, c) => a + c[2], 0) / centroids.length;
     const within30 = centroids.filter((c) => Math.hypot(c[0] - hx, c[1] - hy, c[2] - hz) < 30).length;
-    console.log(`\nherd centroid=(${hx.toFixed(0)},${hy.toFixed(0)},${hz.toFixed(0)}) — ${within30}/${centroids.length} bots within 30m`);
+    console.log(`\nherd centroid=(${hx.toFixed(0)},${hy.toFixed(0)},${hz.toFixed(0)}) - ${within30}/${centroids.length} bots within 30m`);
   }
 } finally {
   await closeClient(client);

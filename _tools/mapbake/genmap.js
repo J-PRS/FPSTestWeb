@@ -1,11 +1,11 @@
-// genmap.js — Tribe-legible terrain fields for the custom maps. Same output
+// genmap.js - Tribe-legible terrain fields for the custom maps. Same output
 // format as genfield.js (8-byte LE w,h + uint8 grid).
 //   bun _tools/mapbake/genmap.js <out.bin> [opts]
 //
 // Tuned against the real T2 ports shipped in maps/t2 (see terrainstats.js):
 // those fields carry ~125m relief at heightScale 1 with sd ~20-30m and real
 // energy from ~20m to ~200m feature size. genfield's fixed 8/24/64 octaves
-// leave a smooth plain with a fine carpet — ski-legible terrain wants BIG,
+// leave a smooth plain with a fine carpet - ski-legible terrain wants BIG,
 // low-curvature hills you can bank off, not a bumpy plate. Two things make
 // that happen here: (1) a wide fBm/ridged spectrum so energy survives at
 // 50-300m, and (2) features (bowls, plateaus, sea) that are DOMAIN-WARPED
@@ -26,7 +26,7 @@
 //   --sea=r,depth              sink everything beyond radius r (lagoon)
 //   --tilt=amp[:x|z]           one sinusoidal run across the tile
 //   --flats=x,z,r[;...]        level pads for bases (blend to their own center)
-//   --elong=4                  stretch noise k× along u — dune-sea ridges.
+//   --elong=4                  stretch noise k× along u - dune-sea ridges.
 //                              Period divides 1, so any positive k stays
 //                              tileable; ridges run along z.
 //   --raw                      skip normalization (keep absolute h)
@@ -117,7 +117,7 @@ for (let z = 0; z < N; z += 1) {
 }
 
 // Normalize so the u8 dump uses the full range (this is what T2 does: byte
-// 0..255 spans the map's 125m*hs relief) — but pads are levelled AFTER, to
+// 0..255 spans the map's 125m*hs relief) - but pads are levelled AFTER, to
 // their own local centre, so a base never becomes a pit.
 if (!opts.raw) {
   let mn = Infinity, mx = -Infinity;

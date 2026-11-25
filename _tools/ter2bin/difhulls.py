@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Emit .dif convex-hull collision into a map spec's structures[].
 
-T2 interiors carry Torque convexHulls — the authentic collision set, so
+T2 interiors carry Torque convexHulls - the authentic collision set, so
 hollow buildings stay enterable. Each hull's local AABB becomes one
 yaw-OBB 'hull' structure (collision-only; SolidWorld/structureColliders
 handle them like any box).
@@ -53,16 +53,16 @@ def main():
         p = i['pos']; s = i.get('scale', {'x': 1, 'y': 1, 'z': 1})
         rot = i.get('rot') or [0, 0, 0, 0]
         # Yaw-only T2 interiors: any non-w axis would need full OBBs our
-        # collider type can't express — flagged rather than approximated.
+        # collider type can't express - flagged rather than approximated.
         ax = rot[:3] if len(rot) >= 3 else [0, 0, 0]
         if (abs(ax[0]) > 1e-6 or abs(ax[1]) > 1e-6) and abs(rot[3]) > 1e-6:
-            print(f'  WARN {name}: non-yaw rotation {rot} — hull yaw only')
+            print(f'  WARN {name}: non-yaw rotation {rot} - hull yaw only')
         rot_y = -math.radians(rot[3]) if len(rot) >= 4 else 0.0
         c, sn = math.cos(rot_y), math.sin(rot_y)
 
         for h in hulls:
-            # .dif hull bounds are stored interleaved per axis —
-            # (minX,maxX,minY,maxY,minZ,maxZ) — NOT minXYZ/maxXYZ.
+            # .dif hull bounds are stored interleaved per axis - 
+            # (minX,maxX,minY,maxY,minZ,maxZ) - NOT minXYZ/maxXYZ.
             # Reading them grouped scrambles y/z into world offsets
             # ~90m from the mesh (verified vs the hull's own vertex run).
             u0, u1 = h.minX, h.minY
@@ -76,7 +76,7 @@ def main():
             ly = (w0 + w1) / 2 * s['y']
             lz = (v0 + v1) / 2 * s['z']
             sx, sy, sz = eu * s['x'], ew * s['y'], ev * s['z']
-            # yaw the center into world space — rendered offset is
+            # yaw the center into world space - rendered offset is
             # R(-theta) in T2 (u,v) space: u' = u c + v s, v' = -u s + v c
             # with c=cos(theta), s=sin(theta); rot_y=-theta makes c,s land
             # exactly as the mesh's own transform computes them.

@@ -3,7 +3,7 @@ import { MatchClock, type MatchHost } from '../../src/roomMatch.ts';
 import { simNow } from '../../src/simClock.ts';
 import type { ServerMessage } from '../../../shared/protocol.ts';
 
-// An empty room's clock must stay disarmed after a match end — otherwise
+// An empty room's clock must stay disarmed after a match end - otherwise
 // an unwatched countdown burns down forever and a rejoiner inherits a
 // stale mid-match clock instead of a fresh match.
 
@@ -25,7 +25,7 @@ function mkHost(humans: { n: number }) {
   };
   return { host, sent, intermission };
 }
-// simNow() stamp — tick() takes sim-clock time, and wall time diverges
+// simNow() stamp - tick() takes sim-clock time, and wall time diverges
 // once another suite's harness has warped the clock.
 
 describe('scenario: match clock in an empty room', () => {

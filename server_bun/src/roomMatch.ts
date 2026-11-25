@@ -6,7 +6,7 @@ import { setMatchMuted } from '../../shared/botTaunts.ts';
 import type { ResultToken } from '../../shared/resultToken.ts';
 import type { ResultSigner, MatchRecord } from './resultSigner.ts';
 
-/** The pieces of Room the match lifecycle touches — typed as an
+/** The pieces of Room the match lifecycle touches - typed as an
  *  interface so RoomMatchClock stays a leaf (no Room import cycle). */
 export interface MatchHost {
   readonly room: string;
@@ -26,15 +26,15 @@ export interface MatchHost {
   respawnAll?(): void;         // fresh round = fresh bodies on the new spec
   gunGameReset?(): void;       // gungame rooms: ladders back to rung 0
   onMatchEnd?: (record: MatchRecord & { token?: ResultToken }) => void;
-  onEnded?: (winner: string) => void;  // the horn fired — bots get their 'gg' beat
-  onStarted?(): void;                  // a match went live — bots get their gl-hf beat
+  onEnded?: (winner: string) => void;  // the horn fired - bots get their 'gg' beat
+  onStarted?(): void;                  // a match went live - bots get their gl-hf beat
   /** Intermission edge: true when the standings window opens, false as
-   *  the next match resets — Room gates the damage funnel on it. */
+   *  the next match resets - Room gates the damage funnel on it. */
   setIntermission?(on: boolean): void;
 }
 
 /**
- * Match lifecycle — clock, warnings, overtime, winner resolution, and
+ * Match lifecycle - clock, warnings, overtime, winner resolution, and
  * the endMatch reset funnel. Split out of Room so room.ts stays about
  * wiring sims together; every end path (score cap, flag cap, horn)
  * funnels through endMatch here. 'draw' is a legal winner (tied clock).
@@ -42,9 +42,9 @@ export interface MatchHost {
 export class MatchClock {
   /** ms timestamps; 0 = not armed (first human join starts the clock). */
   private endsAt = 0;
-  private warned = false;    // 60s warning — once per match
+  private warned = false;    // 60s warning - once per match
   private overtime = false;  // tied horn → next score wins
-  /** Intermission deadline — end broadcast fired, reset+matchStart
+  /** Intermission deadline - end broadcast fired, reset+matchStart
    *  waits here so clients can sit on the standings (T:A's podium beat). */
   private intermissionAt = 0;
   private static readonly INTERMISSION_MS = 15_000;
@@ -56,7 +56,7 @@ export class MatchClock {
     return this.endsAt ? Math.max(0, this.endsAt - simNow()) : 0;
   }
 
-  /** `now` is a simClock stamp — callers must pass simNow(), never a
+  /** `now` is a simClock stamp - callers must pass simNow(), never a
    *  wall clock (mixing domains shifts the horn by the warp offset). */
   tick(now: number): void {
     const spec = this.host.modeSpec;
@@ -78,7 +78,7 @@ export class MatchClock {
       this.warned = true;
       this.host.broadcast({ type: 'matchNotice', text: '60 seconds left' });
     }
-    // In overtime the horn is already past — any lead ends it instantly.
+    // In overtime the horn is already past - any lead ends it instantly.
     if (this.overtime) {
       const w = this.leader();
       if (w !== null) { this.end(w); return; }
@@ -89,7 +89,7 @@ export class MatchClock {
       if (this.overtime) { this.end('draw'); return; } // OT window spent
       this.overtime = true;
       this.endsAt = now + 120_000; // OT cap: still tied → draw
-      this.host.broadcast({ type: 'matchNotice', text: 'OVERTIME — next score wins' });
+      this.host.broadcast({ type: 'matchNotice', text: 'OVERTIME - next score wins' });
       return;
     }
     this.end(w);
@@ -131,7 +131,7 @@ else {w = s.alpha > s.bravo ? 'alpha' : 'bravo';}
     return true;
   }
 
-  /** Phase 1: end broadcast + record. The reset waits INTERMISSION_MS —
+  /** Phase 1: end broadcast + record. The reset waits INTERMISSION_MS - 
    *  clients pin the scoreboard on matchEnd and get their standings
    *  window before the world wipes. */
   end(w: string): void {
@@ -139,8 +139,8 @@ else {w = s.alpha > s.bravo ? 'alpha' : 'bravo';}
     // cap) must not re-fire the broadcast or restart the countdown.
     if (this.intermissionAt) {return;}
     const {host} = this;
-    host.setIntermission?.(true); // godmode for the standings window — the world runs on, nobody can kill
-    // Standings window is for the gg beat only — kills/contacts past the
+    host.setIntermission?.(true); // godmode for the standings window - the world runs on, nobody can kill
+    // Standings window is for the gg beat only - kills/contacts past the
     // horn shouldn't keep barking over the scoreboard.
     setMatchMuted(true);
     const spec = host.modeSpec!;
@@ -148,11 +148,11 @@ else {w = s.alpha > s.bravo ? 'alpha' : 'bravo';}
     host.broadcast({ type: spec.teams ? 'matchEnd' : 'ffaMatchEnd', winner: w, scores } as ServerMessage);
     const rec: MatchRecord & { token?: ResultToken } = { room: host.room, mode: host.mode, winner: w, scores, players: host.matchPlayers() };
     // Signed leaderboard receipt: mint carries the whole match's
-    // outcome-event hash — async (crypto.subtle) so the token broadcast +
+    // outcome-event hash - async (crypto.subtle) so the token broadcast +
     // journal record land a microtask late. Unsigned dev rooms skip the
     // round trip entirely.
     if (host.resultSigner) {
-      // The room's own clock stamps the receipt — same grid the event
+      // The room's own clock stamps the receipt - same grid the event
       // hashes are stamped on, so a verifier replaying this match
       // re-derives byte-identical bytes (wall Date.now() here made the
       // signed payload depend on when the microtask happened to run).
@@ -182,7 +182,7 @@ else {w = s.alpha > s.bravo ? 'alpha' : 'bravo';}
     host.scores.bravo = 0;
     host.ffaScores.clear();
     host.endCleanup();
-    // Reshuffle bot teams each match — persistent sides bake one spawn's
+    // Reshuffle bot teams each match - persistent sides bake one spawn's
     // skill draw into a permanent advantage, and mixing is what lets
     // per-bot skill→outcome regression mean anything later. Humans keep
     // their picked team; only bot assignments churn.
@@ -190,7 +190,7 @@ else {w = s.alpha > s.bravo ? 'alpha' : 'bravo';}
     const next = host.rotate();
     if (next) {host.applySpec(next);}
     host.gunGameReset?.();
-    // Fresh round = fresh bodies — dead players (and everyone standing on
+    // Fresh round = fresh bodies - dead players (and everyone standing on
     // the old layout) respawn onto the NEW spec's spawn points. Without
     // this a corpse's respawn timer outlives the reset and they join the
     // round already behind.

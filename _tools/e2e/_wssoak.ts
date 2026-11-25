@@ -1,4 +1,4 @@
-/** _wssoak.ts — real browser client, ws tier, live combat; sample Alt+Q
+/** _wssoak.ts - real browser client, ws tier, live combat; sample Alt+Q
  *  metrics every 2s for N seconds, catch drops/stalls/coal spikes. */
 import { launchClient, closeClient } from './browser.ts';
 import { upStack } from './env.ts';

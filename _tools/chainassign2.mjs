@@ -34,13 +34,13 @@ for (const [f, lns] of byF) {
     const ind = s.match(/^\s*/)[0];
     const TAIL = '(\\s*(?:\\/\\/.*)?\\s*)$';
 
-    // A: decl with inner assign — rhs greedy to last ')' or ';'
+    // A: decl with inner assign - rhs greedy to last ')' or ';'
     let m = s.match(new RegExp(
       '^(\\s*)(const|let|var)\\s+([\\w$]+)\\s*=\\s*\\(?\\s*(' + LV + ')\\s*(=|\\?\\?=|\\+=|-=|\\*=|/=)\\s*(.*\\S)\\s*\\)?\\s*;' + TAIL));
     if (m) {
       const [, ws, kw, name, tgt, op, rhs0, tail] = m;
       let rhs = rhs0;
-      // if decl was '... (T op= E) ;' the captured rhs holds trailing ')' — strip one if unbalanced
+      // if decl was '... (T op= E) ;' the captured rhs holds trailing ')' - strip one if unbalanced
       if (/\)\s*$/.test(rhs) && (rhs.match(/\(/g) || []).length < (rhs.match(/\)/g) || []).length) {
         rhs = rhs.replace(/\)\s*$/, '');
       }

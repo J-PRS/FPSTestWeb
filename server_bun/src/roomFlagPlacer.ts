@@ -5,7 +5,7 @@ import type { Vec3 } from './types.ts';
 import type { RoomFlags } from './RoomFlags.ts';
 import type { BallSim } from './BallSim.ts';
 
-/** Where flags and seeded deploys legally stand — the room's placement
+/** Where flags and seeded deploys legally stand - the room's placement
  *  domain. Homes snap to walkable surfaces (kit stand decks, structure
  *  tops, terrain), unreachable shelves walk downhill, and seeded deploys
  *  seat on the first solid top up out of buried fill. */
@@ -18,14 +18,14 @@ export class FlagPlacer {
       ballSim: BallSim;
       mode: string;
     },
-    /** Stands moved with the re-snap — collision hulls are spec entries,
+    /** Stands moved with the re-snap - collision hulls are spec entries,
      *  so the sims re-attach the merged list and (optionally) push the
      *  skinny mapUpdate. */
     private relayout: (broadcast: boolean) => void,
-    /** Spawn anchors track corrected stands — a mid-match terrain attach
+    /** Spawn anchors track corrected stands - a mid-match terrain attach
      *  can move them tens of meters. */
     private syncTeamBases: (snapped: { alpha: Vec3; bravo: Vec3 }) => void,
-    /** Fires only on the no-authored-bases path — the Room turns the
+    /** Fires only on the no-authored-bases path - the Room turns the
      *  minted rings into teamSpawns so a spawnless spec doesn't drop
      *  players on the global ring mid-map. */
     private syncAutoSpawns?: (rings: { alpha: SpawnPoint[]; bravo: SpawnPoint[] }) => void,
@@ -33,7 +33,7 @@ export class FlagPlacer {
 
   /** Rabbit's one stand: the midpoint of a two-base map (a team's own
    *  stand would hand them free territory), else the arena center, else
-   *  the first spawn — always de-shelved + snapped to walkable ground. */
+   *  the first spawn - always de-shelved + snapped to walkable ground. */
   rabbitFlagHome(): Vec3 {
     const {spec} = this.host;
     const src = (spec.bases?.alpha && spec.bases?.bravo)
@@ -50,17 +50,17 @@ export class FlagPlacer {
     return { x: p.x, y: this.standTop(p.x, p.z), z: p.z };
   }
 
-  // Spec y is advisory — flags live on the walkable surface, so touch
+  // Spec y is advisory - flags live on the walkable surface, so touch
   // checks measure feet-to-flag, not feet-to-arbitrary-height. Both error
   // directions land the same: a flag authored under the terrain or inside
   // a stand pad pops up to the pad's deck, and a flag authored floating
-  // drops onto it — max() of every surface the point could stand on IS
+  // drops onto it - max() of every surface the point could stand on IS
   // the perfect spot either way.
   standTop(x: number, z: number): number {
     let top = this.host.field ? hmHeight(this.host.field, x, z) : 0;
     for (const s of this.host.spec.structures ?? []) {
       if (s.kind === 'kit') {
-        // Authored stand pieces ARE the platform — a base inside one's
+        // Authored stand pieces ARE the platform - a base inside one's
         // footprint homes onto its standing surface (KIT_STAND_TOP).
         // Other kits' placeholder {1,1,1} size must never count.
         const lift = KIT_STAND_TOP[s.piece ?? ''];
@@ -85,7 +85,7 @@ export class FlagPlacer {
   }
 
   /** Unreachable-shelf rescue: a flag snapped onto a mesa or pad that
-   *  towers over every approach is a flag nobody can touch — walk it
+   *  towers over every approach is a flag nobody can touch - walk it
    *  downhill toward the gentlest ring neighbor until some side is a
    *  jet-able climb (~18m over 60m) instead of a wall. */
   deShelf(v: { x: number; z: number }): { x: number; z: number } {
@@ -99,7 +99,7 @@ export class FlagPlacer {
       const ground = this.host.field ? hmHeight(this.host.field, x, z) : 0;
       if (top > ground + 0.5) {break;}
       // Reachable when SOME side offers a jet-able approach (~18m over
-      // 60m); a big flat mesa reads correctly this way — local flatness
+      // 60m); a big flat mesa reads correctly this way - local flatness
       // doesn't fake accessibility, the far ring does.
       let bestTop = -Infinity, bx = x, bz = z;
       for (let a = 0; a < 8; a += 1) {
@@ -116,7 +116,7 @@ export class FlagPlacer {
   }
 
   /** Highest walkable surface under a seeded deploy that isn't a climb
-   *  away from its authored height — genhouse decks ride ~1m over the
+   *  away from its authored height - genhouse decks ride ~1m over the
    *  seated base, walls/roofs sit higher and must not win. Returns the
    *  authored y when nothing taller is under it, so tower-top assets
    *  are never dragged down and terrain never hoists anything. */
@@ -126,7 +126,7 @@ export class FlagPlacer {
     //
     // The floor is the LOWEST solid top above the authored point, not
     // the highest: a genhouse seats its foundation on max terrain, so
-    // the authored y often lands INSIDE the buried slab — taking the
+    // the authored y often lands INSIDE the buried slab - taking the
     // highest top in reach would plant the generator on the roof.
     // The first surface up out of the fill is the deck.
     let floor = Infinity;
@@ -143,7 +143,7 @@ export class FlagPlacer {
 
   /** Local-peak finder for the no-bases path: from a seed, step to the
    *  highest walkable top within 100m until it stops rising. Hilltops
-   *  are the classic readable stand — visible and defensible — and
+   *  are the classic readable stand - visible and defensible - and
    *  deShelf still rescues the rare pure-cliff summit it lands on. */
   private hilltop(x0: number, z0: number): { x: number; z: number } {
     let x = x0, z = z0, top = this.standTop(x, z);
@@ -163,7 +163,7 @@ export class FlagPlacer {
     return { x, z };
   }
 
-  /** Spawn rings minted around auto-derived stands — a spawnless spec
+  /** Spawn rings minted around auto-derived stands - a spawnless spec
    *  otherwise drops bravo players next to alpha's flag on the global
    *  config ring. Three anchors 35m out, snapped to standTop. */
   private autoSpawnRings(bases: { alpha: Vec3; bravo: Vec3 }): { alpha: SpawnPoint[]; bravo: SpawnPoint[] } {
@@ -213,7 +213,7 @@ export class FlagPlacer {
   }
 
   /** Seeds 150m either side of the map center on each diagonal; a pair
-   *  counts when the peaks end 150–500m apart — closer is one hill
+   *  counts when the peaks end 150 - 500m apart - closer is one hill
    *  claiming both seeds, farther means the climbs ran off the map. */
   private diagonalHilltops(): { alpha: Vec3like; bravo: Vec3like } | null {
     const {spec} = this.host;
@@ -267,7 +267,7 @@ export class FlagPlacer {
     const lam1 = tr + disc, lam2 = tr - disc;
     let ux = 0, uz = 0;
     if (disc < 1e-6 || lam1 / lam2 < 1.25) {
-      // Symmetric cloud — the axis is ambiguous, take the diagonal.
+      // Symmetric cloud - the axis is ambiguous, take the diagonal.
       ux = Math.SQRT1_2; uz = Math.SQRT1_2;
     } else {
       let vx = sxz, vz = lam1 - sxx;
@@ -284,7 +284,7 @@ export class FlagPlacer {
     }
     const span = tMax - tMin;
     if (span < 20) {
-      // Coincident anchors — nothing to split along.
+      // Coincident anchors - nothing to split along.
       return { alpha: { x: -50, y: 0, z: 0 }, bravo: { x: 50, y: 0, z: 0 } };
     }
     const seat = (t: number): Vec3like => ({ x: cx + ux * t, y: 0, z: cz + uz * t });
@@ -301,7 +301,7 @@ export class FlagPlacer {
 
   /** Re-snaps flag homes against the LIVE heightfield. The ctor runs this
    *  with whatever field the host had at boot (often null), and the real
-   *  per-map terrain lands later via the async attachTerrain promise —
+   *  per-map terrain lands later via the async attachTerrain promise - 
    *  without this refresh the homes stay snapped to the wrong ground.
    *  Called again on every terrain attach and applySpec (bases can move
    *  with the map). */
@@ -315,7 +315,7 @@ export class FlagPlacer {
     }
     const {bases} = host.spec;
     if (!host.flags.flags.has('bravo')) {return;}
-    // Auto-placed homes (bare spec) re-derive the same way — terrain
+    // Auto-placed homes (bare spec) re-derive the same way - terrain
     // lands after the ctor, so the first snap was against null ground.
     const snapped = bases?.alpha && bases?.bravo
       ? this.snapFlagBases({ alpha: bases.alpha, bravo: bases.bravo })

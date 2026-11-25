@@ -1,4 +1,4 @@
-// bake_map — regenerate a shipped map .bin from the gen.ts pipeline.
+// bake_map - regenerate a shipped map .bin from the gen.ts pipeline.
 // bun _tools/bake_map.ts wyrd [--seed 42]
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';

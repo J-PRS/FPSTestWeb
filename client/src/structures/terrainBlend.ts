@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import type { Terrain } from '../world/terrain.js';
 
-// Terrain↔structure seam blend — sand creeping up the foot of every kit
+// Terrain↔structure seam blend - sand creeping up the foot of every kit
 // piece and spec box instead of a hard intersection line. Implemented as
 // a shared onBeforeCompile patch: the fragment computes height-above-
 // terrain from the SAME heightfield texture the terrain displaces by,
@@ -42,7 +42,7 @@ const FRAG_BODY = /* glsl */ `
   {
     float tbGround = texture2D(uTbHmap, fract(vTbW.xz / uTbWorldScale)).r * uTbHScale;
     float tbRel = vTbW.y - tbGround;
-    // Noise-broken top edge — a straight sand line reads as painted-on.
+    // Noise-broken top edge - a straight sand line reads as painted-on.
     float tbBand = 1.0 - smoothstep(0.0, 1.3, tbRel - (tbNoise(vTbW.xz * 0.9) - 0.5) * 0.8);
     // Up-facing surfaces catch full sand; walls get a low dusting only.
     vec3 tbWN = transpose(mat3(viewMatrix)) * normal;
@@ -52,7 +52,7 @@ const FRAG_BODY = /* glsl */ `
   }
 `;
 
-/** Bind a material into the terrain blend — idempotent, safe to call per
+/** Bind a material into the terrain blend - idempotent, safe to call per
  *  build. The uniform objects are terrain.heightU's own, so heightmap
  *  reloads and per-map scale swaps propagate without repatching. */
 export function applyTerrainBlend(m: THREE.Material, heightU: HeightU): void {
@@ -75,7 +75,7 @@ export function applyTerrainBlend(m: THREE.Material, heightU: HeightU): void {
   m.needsUpdate = true;
 }
 
-/** Per-map sand tint — non-desert presets can recolor the creep. */
+/** Per-map sand tint - non-desert presets can recolor the creep. */
 export function setTerrainBlendSand(hex: number): void {
   SAND.setHex(hex);
 }

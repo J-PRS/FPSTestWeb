@@ -1,7 +1,7 @@
 /**
- * ballSpawn — BallSim's spawn + targeting family, split out so BallSim
+ * ballSpawn - BallSim's spawn + targeting family, split out so BallSim
  * stays about tick/segment cadence. Everything here answers "where does
- * a new ball appear" and "who is it pulling toward" — including the
+ * a new ball appear" and "who is it pulling toward" - including the
  * committed target snapshot that keeps server and client replays on the
  * same aim point.
  */
@@ -28,7 +28,7 @@ export function rollVariant(mix: readonly number[] = DEFAULT_MIX, rng: () => num
 }
 
 export function alivePlayers(players: PlayerManager, out: { id: string; pos: SimVec }[] = []): { id: string; pos: SimVec }[] {
-  // `out` scratch is owned by the caller and read only inside the step —
+  // `out` scratch is owned by the caller and read only inside the step -
   // reusing it kills a full-roster object churn per sim tick (the
   // {id,pos} allocs were the visible cost in the cpuprofile).
   let n = 0;
@@ -45,7 +45,7 @@ export function alivePlayers(players: PlayerManager, out: { id: string; pos: Sim
   return out;
 }
 
-/** Nearest alive, uncloaked player — the fodder target rule. */
+/** Nearest alive, uncloaked player - the fodder target rule. */
 export function nearestPlayer(b: SimBall, alive: { id: string; pos: SimVec }[]): { id: string; pos: SimVec } | null {
   let best: { id: string; pos: SimVec } | null = null;
   let bestD = Infinity;
@@ -68,7 +68,7 @@ export interface SpawnHost {
   broadcast: (msg: ServerMessage) => void;
   players: PlayerManager;
   nextId: number;
-  /** Highest structure top under (x,z) — a map whose floor is decks
+  /** Highest structure top under (x,z) - a map whose floor is decks
    *  (the sky arenas) has no terrain worth spawning on. */
   structureTopAt?(x: number, z: number): number | undefined;
   readonly balls: Map<number, SimBall>;
@@ -80,11 +80,11 @@ export interface SpawnHost {
 
 export const RETARGET_INTERVAL = 2;  // seconds between nearest-player re-evals
 export const RESYNC_INTERVAL = 1.2;
-/** Worst-case replay drift tolerated before a resync heartbeat — the
+/** Worst-case replay drift tolerated before a resync heartbeat - the
  *  per-ball interval is min(RESYNC_INTERVAL, budget/speed). */
 export const DIVERGENCE_BUDGET_M = 8;
 /** Enraged legs replay off a stale aim snapshot while pulling hard at a
- *  moving target — divergence compounds faster than speed alone says,
+ *  moving target - divergence compounds faster than speed alone says,
  *  so they get a tighter budget. Inert legs stay on the flat one. */
 export const ENRAGED_DIVERGENCE_BUDGET_M = 6;
 export const BRAIN_BUCKETS = 8;
@@ -109,7 +109,7 @@ export function spawnBall(h: SpawnHost, variant: BallVariant, near?: SimVec, pos
     const cx = near ? near.x : 0;
     const cz = near ? near.z : 0;
     // A map whose play space is STRUCTURES (the sky arenas) has its floor
-    // on the decks, not on the plain far below — a ball dropped 90m under
+    // on the decks, not on the plain far below - a ball dropped 90m under
     // the arena is a ball nobody can reach. Keep picking until the point
     // sits over a deck (a map with no structures falls straight through
     // to the plain, as before).
@@ -126,7 +126,7 @@ export function spawnBall(h: SpawnHost, variant: BallVariant, near?: SimVec, pos
     }
     // A 60-120m ring around a player is mostly VOID on the sky arenas (they
     // are ~108m across), so all eight picks usually miss and x,z would keep
-    // the last rejected point — the ball would spawn over the abyss, fall
+    // the last rejected point - the ball would spawn over the abyss, fall
     // through killY and be deleted again. Drop onto the player's own footing
     // instead: it is a deck by definition, and reachable.
     if (deckAt && !found && Number.isFinite(deckAt(cx, cz))) {
@@ -135,7 +135,7 @@ export function spawnBall(h: SpawnHost, variant: BallVariant, near?: SimVec, pos
     }
   }
   const ground = hmHeight(field, x, z);
-  // The floor is whichever surface is under the ball — the terrain plain or
+  // The floor is whichever surface is under the ball - the terrain plain or
   // the deck above it.
   const deck = h.structureTopAt?.(x, z);
   const floor = deck !== undefined && Number.isFinite(deck) ? Math.max(ground, deck) : ground;
@@ -151,7 +151,7 @@ export function spawnBall(h: SpawnHost, variant: BallVariant, near?: SimVec, pos
   const spd = h.structureTopAt ? 0 : h.rng() * 20;
   const b = makeSimBall(
     // Wrap below the demo format's lane base: demo targetIds are u16 and
-    // 0x4000+ belongs to the deployable/creature/flag/pickup namespaces —
+    // 0x4000+ belongs to the deployable/creature/flag/pickup namespaces -
     // an uncapped counter leaks ball ids into those lanes in a long sim.
     (h.nextId = h.nextId % 0x3F_FF + 1), variant, Math.floor(h.rng() * 8),
     { x, y, z },
@@ -162,7 +162,7 @@ export function spawnBall(h: SpawnHost, variant: BallVariant, near?: SimVec, pos
   h.retargetAcc.set(b.id, -RETARGET_INTERVAL * ((b.id % BRAIN_BUCKETS) / BRAIN_BUCKETS));
   h.resyncAcc.set(b.id, -RESYNC_INTERVAL * ((b.id % BRAIN_BUCKETS) / BRAIN_BUCKETS));
   h.balls.set(b.id, b);
-  // The payload's field names come from the declaration — adding a wire
+  // The payload's field names come from the declaration - adding a wire
   // field means adding it to the table, so a spawn can't drift a key the
   // client never consumes.
   const spawnMsg: Record<string, unknown> = { type: 'ballSpawn', id: b.id };
@@ -179,7 +179,7 @@ export function spawnBall(h: SpawnHost, variant: BallVariant, near?: SimVec, pos
 }
 
 /** Freeze the pull/lunge aim into the sim ball. stepBall reads the
- *  snapshot, the wire carries it — both sides integrate the same input.
+ *  snapshot, the wire carries it - both sides integrate the same input.
  *  (If the predictor aimed at the LIVE local player pos while the server
  *  aimed at its last-received pos, arcs diverged ~100m per segment.) */
 export function snapTarget(players: PlayerManager, b: SimBall, zone?: { x: number; y: number; z: number }): void {

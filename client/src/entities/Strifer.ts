@@ -27,21 +27,21 @@ const EYES_PER = 1;
 
 // v2: votive shard / forgotten gun-platform. The hull is a 4-sided
 // tapered spire (same obelisk family as the totem) with a ceremonial
-// collar ring, a swept brow crest and a chin spike — carved relic
+// collar ring, a swept brow crest and a chin spike - carved relic
 // proportions, not aerodynamics. Blade vanes and an ember core sell
 // "artifact that happens to shoot" instead of "toy plane".
 let _bodyGeo: THREE.BufferGeometry | null = null;
 function bodyGeo(): THREE.BufferGeometry {
   if (!_bodyGeo) {
-    // Keel — diamond-cross-section spire lying nose-forward (+z).
+    // Keel - diamond-cross-section spire lying nose-forward (+z).
     const keel = new THREE.CylinderGeometry(0.14, 0.5, 2.2, 4);
     keel.rotateX(Math.PI / 2);
-    // Brow crest — blade swept back off the top, worn sentinel horn.
+    // Brow crest - blade swept back off the top, worn sentinel horn.
     const crest = new THREE.ConeGeometry(0.16, 0.95, 4);
     crest.scale(1.7, 1, 0.35);
     crest.rotateX(-Math.PI / 2.3);
     crest.translate(0, 0.38, -0.42);
-    // Dorsal ridge — stepped plates rising off the keel spine. The bare
+    // Dorsal ridge - stepped plates rising off the keel spine. The bare
     // spire's top was one flat facet; a carved ridge gives the side
     // profile a crown-line and reads "shrine ornament" at range.
     const ridge: THREE.BufferGeometry[] = [];
@@ -52,11 +52,11 @@ function bodyGeo(): THREE.BufferGeometry {
       plate.translate(0, 0.26 + i * 0.06, 0.55 - i * 0.5); // march down the spine
       ridge.push(plate);
     }
-    // Chin spike under the nose — the shard's dangling point.
+    // Chin spike under the nose - the shard's dangling point.
     const chin = new THREE.ConeGeometry(0.11, 0.7, 4);
     chin.rotateX(Math.PI * 0.75);
     chin.translate(0, -0.32, 0.6);
-    // Collar — square ring around the tail, the "mounted relic" read.
+    // Collar - square ring around the tail, the "mounted relic" read.
     const collar = new THREE.TorusGeometry(0.44, 0.06, 4, 4);
     collar.rotateX(0.78); // tilted like a bronze hoop, not a jet ring
     collar.translate(0, 0, -0.72);
@@ -65,8 +65,8 @@ function bodyGeo(): THREE.BufferGeometry {
   return _bodyGeo;
 }
 
-// Blade vane — swept-back crescent, flat in plan. Shape space: x = span
-// out, y = fore(+)/aft(−). One geometry instanced per side; the left
+// Blade vane - swept-back crescent, flat in plan. Shape space: x = span
+// out, y = fore(+)/aft(-). One geometry instanced per side; the left
 // mirror is handled by a negative-X scale in the pose writer.
 let _wingGeo: THREE.BufferGeometry | null = null;
 function wingGeo(): THREE.BufferGeometry {
@@ -91,7 +91,7 @@ let _wingMat: THREE.MeshLambertMaterial | null = null;
 let _eyeMat: THREE.MeshBasicMaterial | null = null;
 
 export function striferParts(): SwarmPart[] {
-  // Same grunge/wear convention as the turretter — carved metal that
+  // Same grunge/wear convention as the turretter - carved metal that
   // catches the sun, not bare plastic.
   if (!_bodyMat) { _bodyMat = new THREE.MeshLambertMaterial({ color: 0xFF_FF_FF, emissive: 0x0A_0D_12 }); _bodyMat.userData.__wearInt = 2.2; }
   if (!_wingMat) { _wingMat = new THREE.MeshLambertMaterial({ color: 0xB8_C2_CF, side: THREE.DoubleSide, emissive: 0x0A_0D_12 }); _wingMat.userData.__wearInt = 2.2; }
@@ -109,13 +109,13 @@ export function striferParts(): SwarmPart[] {
 interface StriferBolt { pos: THREE.Vector3; vel: THREE.Vector3; age: number; }
 
 /**
- * Strifer — the standoff strafing drone. Orbits the player just outside
+ * Strifer - the standoff strafing drone. Orbits the player just outside
  * melee reach, periodically breaks into a hover, fires a bolt volley at
  * the player's position, then slides back onto the orbit. The gap between
- * volleys and the low health is the counterplay — it's a sniper that
+ * volleys and the low health is the counterplay - it's a sniper that
  * relocates, not a turret that camps.
  *
- * Renders into the shared strifer swarm — owns no meshes.
+ * Renders into the shared strifer swarm - owns no meshes.
  */
 export class Strifer implements Targetable, SwarmSlotOwner {
   readonly id: number;
@@ -152,7 +152,7 @@ export class Strifer implements Targetable, SwarmSlotOwner {
 
   readonly bolts: StriferBolt[] = [];
 
-  /** pos = bolt impact point — the strafing run may carry the bolt a
+  /** pos = bolt impact point - the strafing run may carry the bolt a
    *  long way from the drone's current position. */
   onBoltHit?: (strifer: Strifer, pos: THREE.Vector3) => void;
   onBoltLand?: (pos: THREE.Vector3) => void;
@@ -184,7 +184,7 @@ export class Strifer implements Targetable, SwarmSlotOwner {
     this.updateBolts(dt, terrain, playerPos);
 
     if (this.stunTimer > 0) {
-      // staggered — drift, no maneuvering
+      // staggered - drift, no maneuvering
       this.capSpeed(STRIFER_SPEED * 0.3);
     } else {
       const ctx = Strifer._ctx;
@@ -212,7 +212,7 @@ export class Strifer implements Targetable, SwarmSlotOwner {
       this.roll = -dy * 0.4;
       this.pitch = THREE.MathUtils.clamp(-this.vel.y * 0.05, -0.6, 0.5);
     } else if (this.state === 'hover') {
-      // face the target while gunning — the fuselage must track the player
+      // face the target while gunning - the fuselage must track the player
       const targetYaw = Math.atan2(playerPos.x - this.pos.x, playerPos.z - this.pos.z);
       let dy = targetYaw - this.yaw;
       while (dy > Math.PI) {dy -= Math.PI * 2;}
@@ -222,7 +222,7 @@ export class Strifer implements Targetable, SwarmSlotOwner {
     }
   }
 
-  // Static state table + shared scratch ctx — see Seeker for the pattern.
+  // Static state table + shared scratch ctx - see Seeker for the pattern.
   private static readonly _ctx: StriferCtx = { dt: 0, terrain: null as never, playerPos: null as never };
   private static readonly STATES: Record<StriferState, (s: Strifer, c: StriferCtx) => void> = {
     orbit(s, c): void {
@@ -310,7 +310,7 @@ s.volleyLeft -= 1;
     this.vel.addScaledVector(_scratch, force);
     this.stunTimer = STRIFER_STUN;
     if (this.state === 'hover') {
-      // a blast knocks the drone out of its firing hover — counterplay
+      // a blast knocks the drone out of its firing hover - counterplay
       this.state = 'orbit';
       this.stateTimer = STRIFER_REFIRE_MIN;
       this.volleyLeft = 0;

@@ -35,10 +35,10 @@ const BAR_WIDTH = 40;
 const BAR_HEIGHT = 5;
 const FLASH_DURATION = 0.12;
 const DELAY_DURATION = 0.3;
-const BAR_LIFETIME = 5; // hit-popup linger — a wounded readout, not a flash
-const REPAIR_LINGER = 0.4; // weld bar outlives the beam by a beat — no flicker between ticks
+const BAR_LIFETIME = 5; // hit-popup linger - a wounded readout, not a flash
+const REPAIR_LINGER = 0.4; // weld bar outlives the beam by a beat - no flicker between ticks
 
-/** Structural repair target — deployables.ts Item satisfies this; kept
+/** Structural repair target - deployables.ts Item satisfies this; kept
  *  structural so ui/ doesn't import the game module. */
 export interface RepairTarget {
   pos: THREE.Vector3;
@@ -121,18 +121,18 @@ export class HealthBarSystem {
     this.upsertBar(playerId, damage, health, armor);
   }
 
-  // Repair-weld bars — keyed by the item itself; health/armor read LIVE
+  // Repair-weld bars - keyed by the item itself; health/armor read LIVE
   // off item.v every frame so the bar visibly climbs with the beam,
   // not just on the tick that spawned it. A short linger absorbs the
   // 100ms fire interval; release the trigger and it fades out.
   private repairBars = new Map<RepairTarget, { bar: HealthBar; armorEl: HTMLDivElement }>();
 
-  /** Beam is touching this item right now — show/refresh its vitals. */
+  /** Beam is touching this item right now - show/refresh its vitals. */
   showRepair(item: RepairTarget): void {
     this.showVitals(item, true, REPAIR_LINGER); // welded things are friendly by definition
   }
 
-  /** Took damage — same live-vitals bar, ally color only for our team's
+  /** Took damage - same live-vitals bar, ally color only for our team's
    *  gear; lingers like a hit popup, not the weld tick. */
   showDamage(item: RepairTarget, ally: boolean): void {
     this.showVitals(item, ally, BAR_LIFETIME);
@@ -227,7 +227,7 @@ export class HealthBarSystem {
   }
 
   private updateRepairBars(dt: number, cameraPos: THREE.Vector3, cameraDir: THREE.Vector3): void {
-    // Repair bars — vitals mirror the live item record so the weld
+    // Repair bars - vitals mirror the live item record so the weld
     // visibly knits the bar shut (and the armor sliver grows past full).
     for (const [item, r] of this.repairBars) {
       if (item.dead) { this.removeRepair(item); continue; }
@@ -254,7 +254,7 @@ export class HealthBarSystem {
     const playerState = players.get(playerId);
     const rp = remotePlayers?.get(playerId);
     // Local bots ('bot:', 'BOT-') have a rendered body but no wire-roster
-    // entry — a live rp is sufficient authority for the bar.
+    // entry - a live rp is sufficient authority for the bar.
     if ((!playerState && !rp) || rp?.isDead || playerState?.isDead) {
       this.removeBar(playerId);
       return;
@@ -263,14 +263,14 @@ export class HealthBarSystem {
     this.tagAlly(bar, playerState?.team ?? (rp as { team?: string } | undefined)?.team, localTeam);
 
     const pos = rp ? rp.position : playerState!.position;
-    // Wire class decides the pool — class bonuses stay invisible until
+    // Wire class decides the pool - class bonuses stay invisible until
     // the roster carries it, which still beats a flat 100 for heavies.
     bar.maxHealth = this.maxFor(playerId, (rp as { armorClass?: string } | undefined)?.armorClass);
     this.syncVitals(playerId, bar);
     // pos is EYE height - a small margin above it is already over the head.
     // renderLift rides along: the slope lift raises the mesh, not the
     // logical position, so anchoring raw eye sinks the bar mid-body.
-    // Stack ABOVE the +1.0 indicator marker — the wounded-popup bar at
+    // Stack ABOVE the +1.0 indicator marker - the wounded-popup bar at
     // +0.5 collapsed onto the class silhouette at distance. Repair
     // bars use +1.6 for the same reason; +1.8 clears the marker row.
     const targetPos = _targetPos.set(pos.x, pos.y + ((rp as { renderLift?: number } | undefined)?.renderLift ?? 0) + 1.8, pos.z);
@@ -297,14 +297,14 @@ export class HealthBarSystem {
     this.updateBar(bar, dt, targetPos, cameraPos, cameraDir, (): void => this.removeBallBar(ball));
   }
 
-  /** Class-aware pool — heavy reads against 200, not 100. */
+  /** Class-aware pool - heavy reads against 200, not 100. */
   private maxFor(playerId: string, cls: string | undefined): number {
     const max = MAX_HEALTH + (CLASS_STATS[cls as keyof typeof CLASS_STATS]?.maxHealth ?? 0);
     this.knownMax.set(playerId, max);
     return max;
   }
 
-  /** Friend-or-foe bar color — wire team wins; offline GameBots carry the
+  /** Friend-or-foe bar color - wire team wins; offline GameBots carry the
    *  field on their rp record. No team info = red, same as the gizmo tint
    *  rule (teamless modes never turn friendly). Class writes only on flip
    *  so classList churn doesn't run every frame per bar. */
@@ -321,7 +321,7 @@ export class HealthBarSystem {
     }
   }
 
-  /** Player left the roster — drop the bar AND the remembered vitals.
+  /** Player left the roster - drop the bar AND the remembered vitals.
    *  Kept separate from removeBar, which also runs on fade expiry:
    *  knownMax must survive a faded bar or a heavy's next hit re-maxes
    *  at the light default. */
@@ -461,11 +461,11 @@ export class HealthBarSystem {
     }
 
     bar.el.style.display = 'block';
-    // transform positioning — compositor-only, no layout work per frame
+    // transform positioning - compositor-only, no layout work per frame
     bar.el.style.transform = `translate(-50%, -50%) translate(${x.toFixed(1)}px, ${y.toFixed(1)}px)`;
   }
 
-  // Ratio math + element writes — health/armor/damage/white-flash paint.
+  // Ratio math + element writes - health/armor/damage/white-flash paint.
   private paintBar(bar: HealthBar): void {
     const armor = bar.currentArmor ?? 0;
     const total = bar.currentHealth + armor;
@@ -478,7 +478,7 @@ export class HealthBarSystem {
     if (bar.armorEl?.classList.contains('player-armor')) {
       // In-bar segment: gold tail starting where health ends. Repair-bar
       // slivers (class 'armor', under-bar cyan) own their geometry in the
-      // repair loop — writing left=healthRatio here AND width=armor/cap
+      // repair loop - writing left=healthRatio here AND width=armor/cap
       // there made the sliver overshoot the bar's right edge.
       bar.armorEl.style.display = armor > 0.5 ? 'block' : 'none';
       bar.armorEl.style.left = `${BAR_WIDTH * healthRatio}px`;

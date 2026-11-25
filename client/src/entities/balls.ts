@@ -230,7 +230,7 @@ export class Ball {
   // -bounce identical, so corrections are invisible unless latency spikes.
   netDriven = false;
   /** Demo playback: pos/vel come from recorded edges (reseeded via
-   *  seedSim), the sim only fills physics between them — pass
+   *  seedSim), the sim only fills physics between them - pass
    *  authoritative=false + target=null to stepBall or its enrage pull /
    *  stall-breaker / leash teleport fire on the sim's own clock toward
    *  the local player, not the recorded one (phantom fly-aways). */

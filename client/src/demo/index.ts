@@ -1,4 +1,4 @@
-// Barrel export for the demo system — only the symbols external code
+// Barrel export for the demo system - only the symbols external code
 // imports through here live here; internal modules import siblings
 // directly (knip keeps this honest).
 

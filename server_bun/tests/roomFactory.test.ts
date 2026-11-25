@@ -5,7 +5,7 @@ import type { MapSpec } from '../../shared/mapSpec.ts';
 
 // Terrain cache eviction: loadField caches on `file@scale`, so a .bin
 // re-baked under the same name survives reloadRoom forever unless
-// invalidateField evicts it. The pin counts Bun.file reads — a second
+// invalidateField evicts it. The pin counts Bun.file reads - a second
 // attachTerrain without eviction returns the cached promise (1 read);
 // with it, the file is re-read (2).
 
@@ -62,7 +62,7 @@ describe('roomFactory terrain cache', () => {
     expect(first).not.toBeNull();
 
     // Same-name attach without eviction: cached promise, no re-read,
-    // identical field object — this is the stale-terrain bug.
+    // identical field object - this is the stale-terrain bug.
     factory.attachTerrain(room, spec);
     await Bun.sleep(10);
     expect(reads).toBe(1);

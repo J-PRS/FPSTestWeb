@@ -2,7 +2,7 @@ import {ProjectileEventType, TargetEventType, TARGETTYPE_CREATURE_BASE, TARGETTY
 import type { Vec3 } from './interfaces.js';
 import type { DemoRecorder } from './DemoRecorder.js';
 
-// Event recorders — the rate-limited projectile/target event spool.
+// Event recorders - the rate-limited projectile/target event spool.
 // DemoRecorder keeps the flat interface; these take it as the host.
 const MAX_EVENTS_PER_SEC = 1000;
 function checkEventRate(b: DemoRecorder): boolean {
@@ -15,19 +15,19 @@ b.eventCountThisSecond += 1;
     return true;
   }
 
-  // Marker lanes — game-state edges packed into targetEvents:
+  // Marker lanes - game-state edges packed into targetEvents:
   // kill (224): victim roster idx in targetId, weapon in health,
   //   shooter roster idx + 1 in peakPosX.
   // flag (225): state code in health (0 home / 1 carried / 2 dropped),
   //   carrier roster idx + 1 in peakPosX.
-  // pickup (226+kind): spawn/gone, gone carries no pos — spawn seeds it.
+  // pickup (226+kind): spawn/gone, gone carries no pos - spawn seeds it.
 
 function rosterIdx(b: DemoRecorder, id: string | null): number {
     if (!id) {return -1;}
     let i = b.rosterIdxById.get(id);
     if (i === undefined) {
       // Adopt-if-unknown, same policy as remote sampling: kills reference
-      // victims the 20Hz sampler never captured — including the LOCAL
+      // victims the 20Hz sampler never captured - including the LOCAL
       // player, who never enters remoteFrames at all. A -1→0 clamp would
       // silently misname roster[0] as the victim.
       i = b.roster.length;
@@ -51,14 +51,14 @@ export function recordFired(b: DemoRecorder, position: Vec3, velocity: Vec3, wea
     e.velX = velocity.x; e.velY = velocity.y; e.velZ = velocity.z;
     e.projectileId = id; e.weaponType = weaponType;
     e.surfaceNormalX = 0; e.surfaceNormalY = 0; e.surfaceNormalZ = 0;
-    // targetId rides along as shooter rosterIdx+1 — playback needs it to
+    // targetId rides along as shooter rosterIdx+1 - playback needs it to
     // tell the local player's shots (0, viewmodel kick) from the other 19
     // guns' tracers, which must never kick the camera.
     e.targetId = shooterId ? Math.max(0, rosterIdx(b, shooterId)) + 1 : 0;
     e.targetType = 0; e.hasPeakPosition = false;
     e.peakPosX = 0; e.peakPosY = 0; e.peakPosZ = 0;
     b.projectileEvents.push(e);
-    // Long-lived shells outlive the rolling event window — track live ids
+    // Long-lived shells outlive the rolling event window - track live ids
     // so the prune keeps their Fired edge (a Destroyed that outlives its
     // Fired audits as a phantom blast).
     b.liveProjIds.add(id);
@@ -66,7 +66,7 @@ export function recordFired(b: DemoRecorder, position: Vec3, velocity: Vec3, wea
   }
 
 export function recordBounce(b: DemoRecorder, projectileId: number, position: Vec3, velocity: Vec3, surfaceNormal: Vec3): void {
-    // 0 = recordFired's rate-limit/not-recording sentinel — no live projectile
+    // 0 = recordFired's rate-limit/not-recording sentinel - no live projectile
     if (projectileId === 0 || !b.recording || !checkEventRate(b)) {return;}
     const e = b.projectileEventPool.pop() ?? ({} as ProjectileEvent);
     e.eventType = ProjectileEventType.Bounce;
@@ -87,7 +87,7 @@ export function recordHit(b: DemoRecorder, projectileId: number, position: Vec3,
     e.timestamp = b.elapsedTime;
     e.posX = position.x; e.posY = position.y; e.posZ = position.z;
     e.velX = 0; e.velY = 0; e.velZ = 0;
-    // Seek reconstruction rebuilds the terminal explosion from this — the
+    // Seek reconstruction rebuilds the terminal explosion from this - the
     // shell itself is already gone, so the Hit must carry its own config id.
     e.projectileId = projectileId; e.weaponType = weaponType;
     e.surfaceNormalX = 0; e.surfaceNormalY = 0; e.surfaceNormalZ = 0;
@@ -113,7 +113,7 @@ export function recordDestroyed(b: DemoRecorder, projectileId: number, position:
   }
 
 export function recordRemoteFired(b: DemoRecorder, serverId: string, position: Vec3, velocity: Vec3, weaponType: number, ownerId?: string): void {
-    // Missing ownerId must NOT mint targetId 0 — that bit is reserved for
+    // Missing ownerId must NOT mint targetId 0 - that bit is reserved for
     // the local player's gun (viewmodel kick). Unknown remote shooters get
     // their own roster entry so every kick check sees them as remote.
     const id = recordFired(b, position, velocity, weaponType, ownerId ?? '[unknown]');
@@ -128,15 +128,15 @@ export function recordRemoteBounce(b: DemoRecorder, serverId: string, position: 
 
 export function recordRemoteDestroyed(b: DemoRecorder, serverId: string, position: Vec3): void {
     const id = b.remoteProjIdByServerId.get(serverId);
-    if (id === undefined) {return;} // fired edge predates the window — nothing to pair
+    if (id === undefined) {return;} // fired edge predates the window - nothing to pair
     b.remoteProjIdByServerId.delete(serverId);
     recordDestroyed(b, id, position);
   }
 
-  // Creature lane — rides targetEvents with targetType = 64 + species idx
+  // Creature lane - rides targetEvents with targetType = 64 + species idx
   // and a top-bit-namespaced demo id so it can't alias a ball's id.
 const ZERO_VEC: Vec3 = { x: 0, y: 0, z: 0 };
-// weaponType sentinel for deployable-fired bolts — no real weapon owns it;
+// weaponType sentinel for deployable-fired bolts - no real weapon owns it;
 // playback falls back to the bolt config for unknown ids anyway.
 const DEPLOY_SHOT_WEAPON = 254;
 
@@ -201,7 +201,7 @@ export function recordTargetPeak(b: DemoRecorder, targetId: number, position: Ve
 export function recordCreatureRoster(b: DemoRecorder, netId: number, species: string, position: Vec3, velocity: Vec3): void {
     if (!b.creatureTtByNetId.has(netId)) {
       // A roster row can be the first sight of a creature spawned before
-      // the record window — adopt it so the clip is complete.
+      // the record window - adopt it so the clip is complete.
       recordCreatureSpawned(b, netId, species, position);
       return;
     }
@@ -230,7 +230,7 @@ export function recordCreatureDie(b: DemoRecorder, netId: number, position: Vec3
     recordTargetDestroyed(b, creatureDemoId(netId), position, tt);
   }
 
-  // Deployable lane — targetType = 128 + kind idx, demo id 0x4000|netId.
+  // Deployable lane - targetType = 128 + kind idx, demo id 0x4000|netId.
   // gone/down/up/hp edges carry no position, so spawn seeds deployInfo and
   // the terminal events reuse its last known spot.
 
@@ -271,9 +271,9 @@ export function recordDeployHp(b: DemoRecorder, netId: number, hp: number): void
 export function recordDeployShot(b: DemoRecorder, netId: number, target: Vec3): void {
     const info = b.deployInfoByNetId.get(netId);
     if (!info) {return;} // shot from a deployable that predates the window
-    // Deploy bolts replay as plain tracers — a Fired event with the
+    // Deploy bolts replay as plain tracers - a Fired event with the
     // weaponType sentinel; the reader falls back to the bolt config.
-    // Shooter rides as a shared pseudo-id — without it targetId lands 0
+    // Shooter rides as a shared pseudo-id - without it targetId lands 0
     // (local lane) and every turret bolt kicks the playback viewmodel.
     const speed = 80;
     const dx = target.x - info.x, dy = target.y - info.y, dz = target.z - info.z;
@@ -289,10 +289,10 @@ export function recordDeployBoom(b: DemoRecorder, netId: number, position: Vec3)
     recordTargetDestroyed(b, deployDemoId(netId), position, info.tt);
   }
 
-/** PvP hit edge — same lane as recordKill (victim rosterIdx, shooter in
+/** PvP hit edge - same lane as recordKill (victim rosterIdx, shooter in
  *  peakPosX+1) but eventType=Hit so demos carry EVERY damage instance the
  *  server credited, not just fatal ones. demodiff pairs these 1:1 with the
- *  server's own playerHit edges — a missing one is a dropped wire event. */
+ *  server's own playerHit edges - a missing one is a dropped wire event. */
 export function recordPlayerHit(b: DemoRecorder, shooterId: string | null, targetId: string, damage: number, position: Vec3): void {
     if (!b.recording || !checkEventRate(b)) {return;}
     const e = b.targetEventPool.pop() ?? ({} as TargetEvent);
@@ -328,13 +328,13 @@ export function recordKill(b: DemoRecorder, shooterId: string | null, targetId: 
 const FLAG_TEAM_IDX: Record<string, number> = { alpha: 0, bravo: 1 };
 const FLAG_STATE_CODE: Record<string, number> = { home: 0, carried: 1, dropped: 2 };
 
-// Conquest node lane — targetType 240. peakPosX packs the marker state
+// Conquest node lane - targetType 240. peakPosX packs the marker state
 // verbatim (owner|core|show|hot|buildBy) so playback needs no topology
 // recompute; hp rides health, grid coords ride peakPosY/Z.
 const NODE_OWNER_CODE: Record<string, number> = { neutral: 0, alpha: 1, bravo: 2 };
 
-// Match meta lane — scoreboard + clock change edges (targetType 241).
-// Recorded only when alpha/bravo/remainingMs actually move — clock
+// Match meta lane - scoreboard + clock change edges (targetType 241).
+// Recorded only when alpha/bravo/remainingMs actually move - clock
 // updates are 1Hz-ish, bucketed to whole seconds so jitter doesn't spam.
 export function recordMatchMeta(b: DemoRecorder, alpha: number, bravo: number, remainingMs: number): void {
     if (!b.recording) {return;}
@@ -359,7 +359,7 @@ export function recordNodeUpdate(b: DemoRecorder, r: { id: number; pos: Vec3; ow
       | (r.core ? 4 : 0) | (r.show ? 8 : 0) | (r.hot ? 16 : 0)
       | ((NODE_OWNER_CODE[r.buildBy ?? 'neutral'] ?? 0) << 5);
     // Dedupe: record only on marker-visible state change, >0.5m move, or
-    // a >25hp bucket boundary — under-fire cores don't stream 20Hz.
+    // a >25hp bucket boundary - under-fire cores don't stream 20Hz.
     const sig = meta | (Math.round(r.hp / 25) << 8) | (Math.round(r.pos.x + r.pos.y + r.pos.z) << 20);
     if (b.nodeLast.get(r.id) === sig) {return;}
     if (!checkEventRate(b)) {return;}
@@ -421,7 +421,7 @@ export function recordPickupGone(b: DemoRecorder, netId: number): void {
     recordTargetDestroyed(b, pickupDemoId(netId), info, info.tt);
   }
 
-  // Periodic world-state sweep — one StateChanged per live entity so a
+  // Periodic world-state sweep - one StateChanged per live entity so a
   // clip's baseline pass can always rebuild entities whose real lifecycle
   // edges aged out of the ring (quiet balls/creatures spawn invisibly
   // otherwise). Bypasses the rate limiter: it's the correctness floor,

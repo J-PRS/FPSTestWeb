@@ -1,4 +1,4 @@
-// Scratch: mortar vs MRV over many seeds — run with
+// Scratch: mortar vs MRV over many seeds - run with
 //   bun tests/scenarios/_mrvduel.ts
 import { mkRoom, step, pin, watch } from './harness.ts';
 import { type BotLoadout } from '../../../shared/botLoadouts.ts';
@@ -52,7 +52,7 @@ function duel(loA: BotLoadout, loB: BotLoadout, distM: number, seed: number, idl
   }
   const acc = (id: string): Acc => {
     // Honest accuracy: a shot counts once, when ANY damage traced back to
-    // its projectileCreated id — a 6-bomblet volley is one connect, not six.
+    // its projectileCreated id - a 6-bomblet volley is one connect, not six.
     const shots = new Set(
       w.msgs.filter((m) => m.type === 'projectileCreated' && (m as { ownerId?: string }).ownerId === id)
         .map((m) => (m as { projectileId?: string }).projectileId));
@@ -81,8 +81,8 @@ for (const dist of [25, 43, 75, 100]) {
     tA.shots += dres.a.shots; tA.hits += dres.a.hits; tA.dmg += dres.a.dmg;
     tB.shots += dres.b.shots; tB.hits += dres.b.hits; tB.dmg += dres.b.dmg;
   }
-  const pct = (t: Acc) => t.shots ? (100 * t.hits / t.shots).toFixed(0) + '%' : '–';
-  console.log(`dist ${dist}m — mortar ${wA}  mrv ${wB}  draw ${d}  avg ${(ticks / 8 * 0.05).toFixed(0)}s` +
+  const pct = (t: Acc) => t.shots ? (100 * t.hits / t.shots).toFixed(0) + '%' : ' - ';
+  console.log(`dist ${dist}m - mortar ${wA}  mrv ${wB}  draw ${d}  avg ${(ticks / 8 * 0.05).toFixed(0)}s` +
     `  |  MOR ${tA.shots}sh ${tA.hits}hit ${pct(tA)} ${tA.dmg | 0}dmg` +
     `  |  MRV ${tB.shots}sh ${tB.hits}hit ${pct(tB)} ${tB.dmg | 0}dmg`);
 }

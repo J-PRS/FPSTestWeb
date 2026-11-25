@@ -9,7 +9,7 @@ describe('scenario: snake hunts a player', () => {
     bot.health = 500;
     room.creatureSim.step(0.05);
     const snake = room.creatureSim.roster()[0]!;
-    // Snakes lunge from coil range — park just inside it so the
+    // Snakes lunge from coil range - park just inside it so the
     // coil→lunge→bite chain is under test, not the approach.
     bot.position = { x: snake.position.x + 7, y: snake.position.y, z: snake.position.z };
     for (let i = 0; i < 400; i++) room.creatureSim.step(0.05); // ~20s

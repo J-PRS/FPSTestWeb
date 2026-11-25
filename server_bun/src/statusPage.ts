@@ -1,10 +1,10 @@
 /**
- * statusPage — self-contained ops dashboard served at /status.html.
+ * statusPage - self-contained ops dashboard served at /status.html.
  * Polls /metrics every 2s and renders: health banner (degraded =
  * quarantined room or tick lag), the tick bandwidth rollup with the
  * per-phase ms bars, per-room rows (players, scores, bot stage CPU,
  * client fps/loss tails, health counters), and session anomalies.
- * Zero deps, zero build — one string, same convention as WEAPONSTATS_PAGE.
+ * Zero deps, zero build - one string, same convention as WEAPONSTATS_PAGE.
  */
 export const STATUS_PAGE = `<!doctype html><html><head><meta charset=utf-8>
 <title>FPS server status</title>
@@ -21,7 +21,7 @@ th{color:#8b949e;font-weight:400}
 #banner.running{background:#0f2d16;color:#3fb950;border:1px solid #238636}
 #banner.degraded{background:#3d1215;color:#ff7b72;border:1px solid #da3633}
 </style></head><body>
-<div id=banner>connecting…</div>
+<div id=banner>connecting...</div>
 <div id=cards></div>
 <h2>tick phases (ms/tick, last 10s window)</h2><div id=phases></div>
 <h2>rooms</h2><div id=rooms></div>
@@ -36,7 +36,7 @@ async function tick(){
  const degraded=h.status!=='running';
  const bn=document.getElementById('banner');
  bn.className=degraded?'degraded':'running';
- bn.textContent=degraded?'DEGRADED — '+(h.quarantined?('quarantined: '+h.quarantined.join(', ')+' '):'')+(h.tickLagMsAvg?('tick lag avg '+h.tickLagMsAvg+'ms'):''):'running · '+h.players+'/'+h.maxPlayers+' players';
+ bn.textContent=degraded?'DEGRADED - '+(h.quarantined?('quarantined: '+h.quarantined.join(', ')+' '):'')+(h.tickLagMsAvg?('tick lag avg '+h.tickLagMsAvg+'ms'):''):'running · '+h.players+'/'+h.maxPlayers+' players';
  const bw=m.bandwidth||{};
  let cards='';
  const card=(v,l,c)=>{cards+='<div class=card><b class="'+(c||'')+'">'+v+'</b><span>'+l+'</span></div>'};
@@ -54,7 +54,7 @@ async function tick(){
  document.getElementById('cards').innerHTML=cards;
  const ph=bw.phaseMs||{},tot=Object.values(ph).reduce((a,b)=>a+b,0)||1;
  document.getElementById('phases').innerHTML=Object.entries(ph).sort((a,b)=>b[1]-a[1]).map(([k,v])=>
-  '<div><span class=bar style="width:'+Math.max(2,Math.round(v/tot*160))+'px"></span>'+esc(k)+' '+f(v,2)+'</div>').join('')||'—';
+  '<div><span class=bar style="width:'+Math.max(2,Math.round(v/tot*160))+'px"></span>'+esc(k)+' '+f(v,2)+'</div>').join('')||' - ';
  let rows='<tr><th>room</th><th>players</th><th>scores</th><th>bot ms/s (flagGoal·build·think·fire·drive)</th><th>clients</th><th>health</th></tr>';
  for(const r of m.rooms||[]){
   const bm=r.botMs?[r.botMs.flagGoal,r.botMs.build,r.botMs.think,r.botMs.fire,r.botMs.drive].map(v=>f(v,0)).join('·'):'';
@@ -65,9 +65,9 @@ async function tick(){
  }
  document.getElementById('rooms').innerHTML='<table>'+rows+'</table>';
  const s=m.sessions||{};
- document.getElementById('sessions').innerHTML=Object.entries(s).map(([k,v])=>'<div class=card><b>'+esc(v)+'</b><span>'+esc(k)+'</span></div>').join('')||'—';
+ document.getElementById('sessions').innerHTML=Object.entries(s).map(([k,v])=>'<div class=card><b>'+esc(v)+'</b><span>'+esc(k)+'</span></div>').join('')||' - ';
  document.getElementById('raw').textContent=JSON.stringify(m,null,1);
- }catch(e){document.getElementById('banner').textContent='server unreachable — '+e;document.getElementById('banner').className='degraded'}
+ }catch(e){document.getElementById('banner').textContent='server unreachable - '+e;document.getElementById('banner').className='degraded'}
 }
 tick();setInterval(tick,2000);
 </script></body></html>`;

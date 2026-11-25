@@ -1,10 +1,10 @@
-// NetBot behavior — a REAL BotBrain driving a REAL wire client. Movement
+// NetBot behavior - a REAL BotBrain driving a REAL wire client. Movement
 // goes out on the position channel (the bot owns its own kinematics like a
 // v1 client); fire decisions go through the real claim chain the browser
 // client uses: spawn `shot` → hit claim `shot` / blast claim `aoeShot`,
 // bound by shotId. That chain is exactly what the deferred-claim and
 // seq-watermark fixes protect, which is what this harness exists to
-// exercise — a server-internal bot can never produce a reject.
+// exercise - a server-internal bot can never produce a reject.
 
 import { BotBrain, type BotEnemy, type BrainCtx } from '../../shared/botBrain.ts';
 import { MoveSim, ENERGY } from '../../shared/movement.ts';
@@ -22,7 +22,7 @@ import { encodePosition, encodeInputMove, encodePosClaim, WIRE_JUMP, WIRE_JETPAC
 
 const THINK_S = 0.3;
 const POS_HZ = 10;
-/** Client-side cruise speed — roughly a medium on skis. */
+/** Client-side cruise speed - roughly a medium on skis. */
 const CRUISE = 32;
 
 export class NetBot {
@@ -35,7 +35,7 @@ export class NetBot {
   private posTimer: ReturnType<typeof setInterval> | null = null;
   private hopTimer: ReturnType<typeof setInterval> | null = null;
   private dropTimer: ReturnType<typeof setInterval> | null = null;
-  /** Fire silence during the last stretch before a room hop — jittered
+  /** Fire silence during the last stretch before a room hop - jittered
    *  claims sent right up to the switch land in the NEW room carrying
    *  the old position, and the server rightly rejects them as
    *  implausible spawns. A player stops shooting while they click the
@@ -49,13 +49,13 @@ export class NetBot {
     this.forceSkier = Boolean(opts.skier);
     this.brain = new BotBrain({ x: 0, y: 60, z: 0 });
     this.rand = opts.seed ?? Math.random;
-    // Blast shoves hit the server shadow via applyImpulse — the local
+    // Blast shoves hit the server shadow via applyImpulse - the local
     // MoveSim must take the same dv or every blast is a ~60m divergence.
     // Same math as combatBlast.shove / client playerImpulse.applyKnockback.
     nc.onKnockback = (pos, force, pull) => this.takeShove(pos, force, pull);
     if (opts.hopEveryMs) {
       this.hopTimer = setInterval(() => {
-        // Hold fire for the jitter window first, THEN send the switch —
+        // Hold fire for the jitter window first, THEN send the switch - 
         // see holdFireUntil.
         this.holdFireUntil = Date.now() + 300;
         setTimeout(() => {
@@ -65,7 +65,7 @@ export class NetBot {
         }, 200);
       }, opts.hopEveryMs);
     }
-    // Periodic raw socket drop — the reclaim path's long-run churn. The
+    // Periodic raw socket drop - the reclaim path's long-run churn. The
     // reconnect rejoins under the same identity token, so a healthy
     // server restores state instead of logging a fresh join every time.
     if (opts.dropEveryMs) {
@@ -97,7 +97,7 @@ export class NetBot {
       if (this.nc.self.team && e.team === this.nc.self.team) {continue;}
       out.push({ id, pos: { x: e.pos.x, y: e.pos.y, z: e.pos.z }, vel: { x: e.vel.x, y: e.vel.y, z: e.vel.z }, alive: true });
     }
-    // Creatures join the foe list like the server sense does — hunting
+    // Creatures join the foe list like the server sense does - hunting
     // them is the actual objective in nuggets rooms, and the creatureHit
     // wire path only gets exercised if wire bots shoot them. Engagement
     // range caps the list: a knocked-high or roaming ball across the map
@@ -115,7 +115,7 @@ export class NetBot {
     return out;
   }
 
-  /** Look up a fire target — players live in the roster, creatures in
+  /** Look up a fire target - players live in the roster, creatures in
    *  their own wire-fed maps keyed `b:<id>` / `c:<id>` like the server
    *  sense names them. */
   private targetEntry(targetId: string): RemoteEntry | null {
@@ -124,7 +124,7 @@ export class NetBot {
     return this.nc.roster.get(targetId) ?? null;
   }
 
-  /** CTF objective from the wire flag states — same roleObjective table
+  /** CTF objective from the wire flag states - same roleObjective table
    *  the server and offline bots run, so a wire bot plays the same CTF.
    *  Netbots default to offense/capper (the roles that need no deploy or
    *  cloak intent). */
@@ -153,7 +153,7 @@ export class NetBot {
     return e ? { ...e.pos } : null;
   }
 
-  /** Closest hostile inside the home ring — feeds the HoF body block. */
+  /** Closest hostile inside the home ring - feeds the HoF body block. */
   private standThreat(home: Vec3, myTeam: string): Vec3 | null {
     let best: Vec3 | null = null, bestD = 45;
     for (const e of this.nc.roster.values()) {
@@ -166,7 +166,7 @@ export class NetBot {
 
   /** Squad role computed each call: every peer sorts the same roster and
    *  walks assignRole's fill order, so the whole wire squad converges on
-   *  one layout without a coordinator — specialist slots land on whoever
+   *  one layout without a coordinator - specialist slots land on whoever
    *  sorts into them. Commitment matters more than optimality though:
    *  a bot holds its current role for a window before accepting a
    *  re-shuffle, so mid-route cappers don't flip to defense on every
@@ -177,20 +177,20 @@ export class NetBot {
    *  where squad fill might never assign one. */
   private forceCapper = false;
   /** Skier probe bot: fixed heading, full forward + jet, no strafe or
-   *  think-steering — a straight-line fast mover to prove remote
+   *  think-steering - a straight-line fast mover to prove remote
    *  interpolation is smooth when the input stream isn't jerky. */
   private forceSkier = false;
   private skiDest: { x: number; y: number; z: number } | null = null;
 
   private squadRole(): BotRole {
     if (this.forceCapper) {return 'capper';}
-    this.roleT -= 0.3; // think cadence — close enough for a soft window
+    this.roleT -= 0.3; // think cadence - close enough for a soft window
     if (this.roleT > 0) {return this.role;}
     const mates = [this.nc.id];
     for (const [id, e] of this.nc.roster) {
       if (e.team === this.nc.self.team) {mates.push(id);}
     }
-    // Kit-weighted squad fill — every peer sees the same armorClass in
+    // Kit-weighted squad fill - every peer sees the same armorClass in
     // roster entries, so argmax lands on the same bodies on all sides.
     const next = assignRole(this.nc.id, mates, WIRE_ROLES, (id) =>
       id === this.nc.id ? this.cls : this.nc.roster.get(id)?.cls);
@@ -217,12 +217,12 @@ export class NetBot {
   }
 
   /** The brain picks by range band, but a light-class bot can't claim
-   *  heavy-tier ordnance — the server's class-lock gate would (rightly)
+   *  heavy-tier ordnance - the server's class-lock gate would (rightly)
    *  reject it as a doctored-client claim. Fall back to the sidearm. */
   private legalWeapon(dist: number): number {
     const w = pickBotWeapon(this.loadout, dist, dist, (t) => aimSkillFor(this.brain.skill, t, 0));
     if (!HEAVY_ONLY_WEAPONS.has(w) && (WEAPONS[w]?.speed ?? 0) > 0) {return w;}
-    // Beam/throw picks have no projectile claim shape — a bot that draws
+    // Beam/throw picks have no projectile claim shape - a bot that draws
     // Lightning would hold it and never claim. Fall to the nearest
     // claimable slot (splash mid > near > far > side) so the draw still
     // produces wire traffic.
@@ -232,7 +232,7 @@ export class NetBot {
     return this.loadout.side;
   }
 
-  /** Pain bookkeeping — a hit the client hasn't flinched to yet. */
+  /** Pain bookkeeping - a hit the client hasn't flinched to yet. */
   private lastPainAt = 0;
 
   private think(): void {
@@ -240,7 +240,7 @@ export class NetBot {
     if (nc.self.isDead) {
       return;
     }
-    // Getting shot is a priority interrupt — a bot that keeps walking
+    // Getting shot is a priority interrupt - a bot that keeps walking
     // while hit reads as exactly the sheep the meter counts on 'ignore'.
     const pain = nc.lastAttacker;
     if (pain && pain.at > this.lastPainAt) {
@@ -249,7 +249,7 @@ export class NetBot {
       this.brain.takeHit(shooter ? { ...shooter.pos } : { ...nc.self.pos });
     }
     const out = this.brain.think(THINK_S, this.ctx());
-    // The forceCapper pin exists for harness lane coverage — the brain's
+    // The forceCapper pin exists for harness lane coverage - the brain's
     // utility goals still outrank the route otherwise, so hard-steer.
     if (this.forceCapper) {
       const fo = this.flagObjective();
@@ -264,7 +264,7 @@ export class NetBot {
     }
 
     // The brain's objective goals ignore enemies it can't see, and a
-    // 8s test can't wait for spawns 250m apart to wander into LOS —
+    // 8s test can't wait for spawns 250m apart to wander into LOS - 
     // steer toward the nearest live enemy when the brain isn't firing.
     // An objective (flag route) outranks the steer though: a capper
     // detouring to every near enemy never reaches the stand.
@@ -279,7 +279,7 @@ export class NetBot {
     }
 
     // Locomotion intent → the MoveSim turns it into real physics in
-    // sendPos. Without terrain the bot keeps its old eased kinematics —
+    // sendPos. Without terrain the bot keeps its old eased kinematics - 
     // a fake, but better than standing still.
     const dx = out.dest.x - nc.self.pos.x;
     const dz = out.dest.z - nc.self.pos.z;
@@ -289,20 +289,20 @@ export class NetBot {
     this.wantMove = {
       yaw: this.wantMove.yaw, // eased in sendPos
       // Humans feather the stick, weave under fire, and let off when
-      // arriving — a rail-to-rail forward is what the sheep meter eats.
+      // arriving - a rail-to-rail forward is what the sheep meter eats.
       forward: d > 0.5 ? Math.min(1, 0.65 + this.rand() * 0.4) : 0,
       right: d > 8 ? Math.sin(this.strafePhase) * 0.6 : 0,
-      // Real players jet the flats and the uphills — skiing alone leaves
+      // Real players jet the flats and the uphills - skiing alone leaves
       // a bot crawling valleys the fake kinematics used to skip over.
       // The vertical term stands alone: a stand parked overhead has
       // ~zero XZ distance, so gating it on d strands bots underneath.
       // The diveRun cut matches botMoves: inside graze range with the
-      // target at deck level, thrust is what holds the body airborne —
+      // target at deck level, thrust is what holds the body airborne - 
       // cut it and let momentum graze the stand.
       jet: this.forceCapper && d < 25
         // Final approach on foot: thrust this close keeps the body at
         // cruise altitude over the flag where the 6m touch cap can't
-        // reach — the grab needs feet near deck level.
+        // reach - the grab needs feet near deck level.
         ? false
         : ((Boolean(out.move?.jet) || d > 60 || out.dest.y > nc.self.pos.y + 4)
           && !(d < 45 && out.dest.y < nc.self.pos.y + 4)),
@@ -310,7 +310,7 @@ export class NetBot {
     };
     if (this.forceSkier) {
       // Long straight fast legs: pick a far anchor, ski to it, pick
-      // another on arrival — minimal turns, full throttle.
+      // another on arrival - minimal turns, full throttle.
       if (!this.skiDest || Math.hypot(this.skiDest.x - nc.self.pos.x, this.skiDest.z - nc.self.pos.z) < 30) {
         const a = this.rand() * Math.PI * 2;
         this.skiDest = { x: nc.self.pos.x + Math.cos(a) * 400, y: nc.self.pos.y, z: nc.self.pos.z + Math.sin(a) * 400 };
@@ -346,18 +346,18 @@ export class NetBot {
     const target = this.targetEntry(targetId);
     if (!target || target.isDead) {return blocked('dead');}
     const dist = Math.hypot(target.pos.x - nc.self.pos.x, target.pos.y - nc.self.pos.y, target.pos.z - nc.self.pos.z);
-    // Long shots are unclaimable on jitter — a shell in the air >0.5s
+    // Long shots are unclaimable on jitter - a shell in the air >0.5s
     // leaves the target too much room to dodge past the legal radius
     // by the time the hit claim lands. Real fights close first anyway.
     if (dist > 45) {return blocked('dist');}
     // No wounded-target gate: a real player keeps firing at sub-50hp
-    // enemies — it's the most human shot there is. A claim that lands
+    // enemies - it's the most human shot there is. A claim that lands
     // after the target dies hits the same server reject any player's
     // late volley would.
     const weaponType = this.legalWeapon(dist);
     const w = WEAPONS[weaponType];
-    if (!w || w.speed <= 0) {return blocked('speed0');} // hitscan kinds — skip for now, beams need their own claim shape
-    // The server enforces WEAPON_FIRE_INTERVAL_S per spawn claim — fire
+    if (!w || w.speed <= 0) {return blocked('speed0');} // hitscan kinds - skip for now, beams need their own claim shape
+    // The server enforces WEAPON_FIRE_INTERVAL_S per spawn claim - fire
     // slower than it and every spawn claim reads as spam.
     const interval = (WEAPON_FIRE_INTERVAL_S[weaponType as WeaponType] ?? 0.1) * 1000;
     if (Date.now() - this.lastFireAt < interval) {return blocked('interval');}
@@ -371,7 +371,7 @@ export class NetBot {
     };
     const dl = Math.hypot(dir.x, dir.y, dir.z) || 1;
     const shotId = `${nc.id}-s${++this.shotN}`;
-    // Claimless: one fire intent carries aim only — the server sims the
+    // Claimless: one fire intent carries aim only - the server sims the
     // shell and declares every outcome. No spawn claim, no hit claim,
     // no settle bookkeeping; a real client predicts and stops there.
     nc.send({
@@ -387,17 +387,17 @@ export class NetBot {
   private inSeq = 0;
   private sim: MoveSim | null = null;
   private wantMove = { yaw: 0, forward: 0, right: 0, jet: false, jump: false };
-  /** Where the nose should end up — sendPos eases yaw toward this at a
+  /** Where the nose should end up - sendPos eases yaw toward this at a
    *  mouse-speed turn rate so the heading doesn't snap per think. */
   private targetYaw = 0;
   private strafePhase = Math.random() * Math.PI * 2;
-  /** Local mirror of the server shadow's jet tank — it only thrusts
+  /** Local mirror of the server shadow's jet tank - it only thrusts
    *  while energy > 0, so an always-on jet claim would diverge the
    *  moment the modeled tank emptied. */
   private energy: number = ENERGY.max;
   private jetting = false;
 
-  /** One local MoveSim per bot, fed the same input stream it sends — the
+  /** One local MoveSim per bot, fed the same input stream it sends - the
    *  server's shadow replays the identical class on the identical field,
    *  so divergence shrinks to packet loss, not a fake-kinematics gap. */
   private ensureSim(): MoveSim | null {
@@ -408,7 +408,7 @@ export class NetBot {
         pos: { ...nc.self.pos }, vel: { ...nc.self.vel },
         yaw: 0, pitch: 0, onGround: true,
       });
-      // Same class body as the server shadow — mass/eye/radius/speed all
+      // Same class body as the server shadow - mass/eye/radius/speed all
       // ride the class row or the contact resolve diverges by design.
       const st = CLASS_STATS[this.cls];
       this.sim.speedScale = st.speedScale;
@@ -420,7 +420,7 @@ export class NetBot {
   }
 
   /** The wire knockback echo → the local sim's velocity. Mirrors
-   *  combatBlast.shove: eff = force/class mass, dir = self − blast,
+   *  combatBlast.shove: eff = force/class mass, dir = self - blast,
    *  push lifts 0.5·eff, pull sucks and lifts 0.3·eff. */
   private takeShove(from: Vec3, force: number, pull?: boolean): void {
     const eff = force / CLASS_STATS[this.cls].mass;
@@ -435,11 +435,11 @@ export class NetBot {
     const {sim} = this;
     if (sim) {
       sim.state.vel.x += dv.x; sim.state.vel.y += dv.y; sim.state.vel.z += dv.z;
-      sim.state.onGround = false; // blast ungrounds — friction would eat the shove
+      sim.state.onGround = false; // blast ungrounds - friction would eat the shove
     }
   }
 
-  /** Set while dead — the first post-respawn sendPos force-reseats the
+  /** Set while dead - the first post-respawn sendPos force-reseats the
    *  local sim (a corpse within 20m of the spawn point would otherwise
    *  keep its stale position AND stale momentum). */
   private wasDead = false;
@@ -450,7 +450,7 @@ export class NetBot {
     const sim = this.ensureSim();
     if (sim) {
       // A server-side snap (respawn, correction, room-hop gameState) is
-      // the truth — reseat the local sim on it instead of gliding over.
+      // the truth - reseat the local sim on it instead of gliding over.
       const ddx = nc.self.pos.x - sim.state.pos.x;
       const ddy = nc.self.pos.y - sim.state.pos.y;
       const ddz = nc.self.pos.z - sim.state.pos.z;
@@ -458,7 +458,7 @@ export class NetBot {
         sim.setState({ pos: { ...nc.self.pos }, vel: { ...nc.self.vel }, yaw: this.wantMove.yaw, pitch: 0, onGround: true });
       }
       this.wasDead = false;
-      // Mouse-speed turn toward targetYaw — an instant snap per think
+      // Mouse-speed turn toward targetYaw - an instant snap per think
       // is the dead giveaway the sheep meter was built to catch.
       const TURN = 6.5 / POS_HZ;
       let dy = this.targetYaw - this.wantMove.yaw;
@@ -486,13 +486,13 @@ export class NetBot {
     this.inSeq++;
     const move = { forward: this.wantMove.forward, right: this.wantMove.right, jump: this.wantMove.jump ? 1 : 0, ski: 1, jet: this.jetting ? 1 : 0 };
     nc.sendBin(encodeInputMove(this.inSeq, move), true);
-    // Movement stays ordered (steady) — jitter lives on the claim channel,
+    // Movement stays ordered (steady) - jitter lives on the claim channel,
     // matching how the real client keeps movement seq-gated.
-    // Real clients ride their ping in every position frame — omitting it
+    // Real clients ride their ping in every position frame - omitting it
     // leaves the roster row ping-less, which the remote-liveness gate
     // reads as a dead socket: the render entity goes staleHidden and its
     // position freezes at spawn while the wire records keep flowing.
-    // Binary lanes (same frames the browser client sends) — ~4-5× less
+    // Binary lanes (same frames the browser client sends) - ~4-5× less
     // upload than the JSON senders, which is what capped WAN fleets.
     nc.sendBin(encodePosition(nc.self.pos, { yaw, pitch: 0 }, nc.self.vel, this.inSeq, nc.pingMs, this.inSeq, move), true);
   }

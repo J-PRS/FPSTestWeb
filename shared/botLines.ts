@@ -1,12 +1,12 @@
 /**
- * BotLines — meso-scale line picking for the shared bot brain. The
+ * BotLines - meso-scale line picking for the shared bot brain. The
  * steerer sees ~9m: enough to avoid a bump, not enough to see a valley
- * trap. This layer samples candidate runs 15–60m out against the live
+ * trap. This layer samples candidate runs 15 - 60m out against the live
  * heightfield each commitment window and hands the steerer a landing
- * spot instead of the raw goal — a downhill-biased choice that keeps
+ * spot instead of the raw goal - a downhill-biased choice that keeps
  * speed up and reads as skiing rather than point-blank beelining.
  *
- * Everything is probed live — no waypoints, no nav mesh, no A*. A bot
+ * Everything is probed live - no waypoints, no nav mesh, no A*. A bot
  * facing a crater re-plans from where it stands every few seconds, so
  * the same code adapts to any terrain the field throws at it.
  */
@@ -17,19 +17,19 @@ import { dirXZ } from './botVec.ts';
 import { segSolidHit } from './solidWorld.ts';
 
           // fan of candidate directions around the goal
-        // rad — half-angle of the fan
+        // rad - half-angle of the fan
            // probes per ray
-        // m — farthest landing probe
-         // m — nearest landing probe
+        // m - farthest landing probe
+         // m - nearest landing probe
     // hold a line this long before re-planning
-        // m — closer than this counts as reached
-       // don't line-plan close work — steerer owns that
-       // m — goal drift that forces an early re-roll
+        // m - closer than this counts as reached
+       // don't line-plan close work - steerer owns that
+       // m - goal drift that forces an early re-roll
 
 /** Lookahead along the flow route scales with speed: at 40 m/s a 34m
  *  waypoint is under a second of travel, so a fast bot steers into
  *  terrain the route already priced around. Reading the line further
- *  out keeps the fast line on the flood's corridor — slow walkers keep
+ *  out keeps the fast line on the flood's corridor - slow walkers keep
  *  the corridor-scale 34m the bend-heavy maps need. */
 function aheadFor(ctx: BrainCtx): number {
   const v = ctx.vel ? Math.hypot(ctx.vel.x, ctx.vel.z) : 0;
@@ -43,25 +43,25 @@ export class BotLines {
   private lastGd = Infinity;
   private stale = 0;
   /** Pass memory: points where this bot's own climb actually converted
-   *  to altitude — experience, not a path table. When the cone can't
+   *  to altitude - experience, not a path table. When the cone can't
    *  find a way over, a remembered pass beats another wall probe. */
   private passes: BotVec[] = [];
   private lastY = -Infinity;
-  /** Traverse direction lock — without it every re-plan re-picks the
+  /** Traverse direction lock - without it every re-plan re-picks the
    *  "goal-side" end of the contour and the bot zigzags around the ring
    *  instead of walking it monotonically until the grade opens. */
   private traverseDir: 1 | -1 | null = null;
   /** Orbit-escape latch: goal distance when the give-up path armed.
-   *  A massif ring pays ~8m of "progress" per pocket lap — small gains
+   *  A massif ring pays ~8m of "progress" per pocket lap - small gains
    *  released the latch instantly and reset the traverse lock, which is
    *  exactly the treadmill (kata: 180s circling ~160m short of the
    *  stand). Escape needs a real net gain, not a lap dividend. */
   private orbitGd = Infinity;
-  /** Escape picks rolled while the orbit latch is armed — enough of them
+  /** Escape picks rolled while the orbit latch is armed - enough of them
    *  without the 30m release means the terrain itself owns the trap
    *  (basin treadmill) and the answer stops being terrain-aware. */
   private orbitFails = 0;
-  /** Goal the orbit latch armed for — the release radius belongs to that
+  /** Goal the orbit latch armed for - the release radius belongs to that
    *  goal, so a dest that moved (flag grab flips enemy→home stand
    *  mid-think) can't inherit a latch whose radius never releases:
    *  the carrier crawled the whole return leg in 40m beeline hops
@@ -72,7 +72,7 @@ export class BotLines {
   /** Convert the raw goal into a committed landing spot for the steerer. */
   plan(dt: number, ctx: BrainCtx, pos: BotVec, dest: BotVec): BotVec {
     const gd = Math.hypot(dest.x - pos.x, dest.z - pos.z);
-    // A structure on the goal ray is invisible to the terrain fan —
+    // A structure on the goal ray is invisible to the terrain fan - 
     // the flood is the only layer that priced the walls. One probe per
     // plan buys two things: short legs still consult the route, and the
     // close-in homing squash can't flatten a real detour into a hull.
@@ -83,14 +83,14 @@ export class BotLines {
     this.lineT -= dt;
     // A leg that moved real altitude is worth remembering: the ramp
     // down is the ramp up in reverse, and only terrain the bot itself
-    // crossed gets filed — no map knowledge it never earned.
+    // crossed gets filed - no map knowledge it never earned.
     if (Math.abs(pos.y - this.lastY) > 12 && gd < this.lastGd + 60) {
       this.passes.push({ x: pos.x, y: pos.y, z: pos.z });
       if (this.passes.length > 8) {this.passes.shift();}
     }
     this.lastY = pos.y;
     // Runner close-out reaches further than minGd: inside the stand's
-    // apron a pocket waypoint is just another lap of the ring — aim the
+    // apron a pocket waypoint is just another lap of the ring - aim the
     // pole itself and let the moves layer own the touch.
     if (gd < (ctx.runner ? T.lines.runnerDirectGd : T.lines.minGd) && !solidAhead) {
       this.wp = null; this.lastGd = Infinity; this.stale = 0;
@@ -99,7 +99,7 @@ export class BotLines {
     }
 
     // Ballistic descent aims at the objective itself: a runner high
-    // over the approach doesn't need a terrain pocket — steering at the
+    // over the approach doesn't need a terrain pocket - steering at the
     // flag converts the apex into a landing ON the stand instead of
     // touching down a field away and walking the last leg (surreal
     // autopsy: a clean 300m apex landed ~150m off-target because the
@@ -113,22 +113,22 @@ export class BotLines {
       return this.wp;
     }
 
-    // Runner with a route: the flood already priced the whole leg — take
+    // Runner with a route: the flood already priced the whole leg - take
     // its next hop and skip the pocket rescore + orbit machinery below.
     // A per-think terrain fan on a 600m commute re-yaws the chain every
     // commit window (katabatic autopsy: carrier orbited one basin 240s
     // on fresh pocket picks, dHome oscillating 680-850). Flood hops are
     // monotone by construction, so the chain converges. `running` covers
-    // opportunistic carriers (a defender who picks up a dropped flag) —
+    // opportunistic carriers (a defender who picks up a dropped flag) - 
     // the carry leg has the same orbit shape regardless of role.
     if ((ctx.runner || ctx.running) && ctx.route) {
       // Runner crest-aim REVERTED: aiming at the flood's first crest
       // bought a faster dunes carry (30s/29m/s) but regressed its grab
-      // (50→70s) and broke katabatic outright — the crest sits ON the
+      // (50→70s) and broke katabatic outright - the crest sits ON the
       // path, but heading straight at it skips the bends the flood
       // priced around, so the runner climbs into walls it can't pay.
       const hop = ctx.route(pos.x, pos.z, dest.x, dest.z, aheadFor(ctx));
-      // Stagnation counting must live ABOVE this return — a runner whose
+      // Stagnation counting must live ABOVE this return - a runner whose
       // flood hop sits behind a face it can't pay loops the same bounce
       // forever otherwise (katabatic autopsy: ~128s orbiting ~250m out
       // on a hop the corridor priced but the jets couldn't climb). Once
@@ -152,7 +152,7 @@ export class BotLines {
     const wpD = this.wp ? Math.hypot(this.wp.x - pos.x, this.wp.z - pos.z) : Infinity;
     const drifted = this.wpGoal ? Math.hypot(dest.x - this.wpGoal.x, dest.z - this.wpGoal.z) > T.lines.redest : true;
     // A roll that found no line (all rays vetoed or floor-failed) still
-    // costs the whole fan — without a latch the same dead roll re-ran
+    // costs the whole fan - without a latch the same dead roll re-ran
     // every think (~83% of the think stage on soak). Hold the empty
     // result for the commit window like a real waypoint.
     if (!this.wp && this.lineT > 0 && !drifted) {return dest;}
@@ -160,7 +160,7 @@ export class BotLines {
       if (!drifted) {return this.wp;}
       // Goal drifted: keep the committed line while it still runs inside
       // the fan cone of the new goal. Live-lead destinations (escort
-      // intercept, carrier follow) slide every think — re-rolling the
+      // intercept, carrier follow) slide every think - re-rolling the
       // whole probe fan on each jitter was ~83% of the think stage.
       const gx = (dest.x - pos.x) / gd, gz = (dest.z - pos.z) / gd;
       const wx = (this.wp.x - pos.x) / wpD, wz = (this.wp.z - pos.z) / wpD;
@@ -171,23 +171,23 @@ export class BotLines {
     }
 
     // Eyes ahead, not scars behind: the goal line's worst rise-per-meter
-    // is probed before spending any momentum — a face that exceeds the
+    // is probed before spending any momentum - a face that exceeds the
     // mountable band engages the traverse pick NOW instead of after the
     // stagnation ladder bleeds a few hundred E into it (katabatic soaks:
     // sheep warns carrying 400-1100 bleed).
     const faceAhead = gd > T.lines.faceProbeMin && this.routeRise(ctx, pos, dest, Math.min(gd, 40)) > T.lines.faceRise;
     // Stagnation meter: a route that re-plans without closing ground is
-    // in an orbit trap — on a massif the energy-play exemption keeps
+    // in an orbit trap - on a massif the energy-play exemption keeps
     // picking lateral downhill pockets and the bot laps the contour at
     // fixed radius forever (soak: bravo capper orbited the stand at
     // ~750m for the whole match). Two dead rolls drop the exemption;
-    // the third gives up on terrain scoring entirely and beelines —
+    // the third gives up on terrain scoring entirely and beelines - 
     // humans grind the climb when carving stops paying. A pass the bot
     // has actually made before outranks another face probe.
     if (gd > this.lastGd - 8) {this.stale += 1;}
     else { this.stale = 0; if (this.orbitGd === Infinity) {this.traverseDir = null;} }
     this.lastGd = gd;
-    // Release the orbit latch only on net progress from where it armed —
+    // Release the orbit latch only on net progress from where it armed - 
     // or when the goal itself moved: a latch armed for the enemy stand
     // has no authority over the homeward leg.
     if (this.orbitGoal && Math.hypot(dest.x - this.orbitGoal.x, dest.z - this.orbitGoal.z) > T.lines.redest) {
@@ -204,14 +204,14 @@ export class BotLines {
       let bestPass: BotVec | null = null, bestPassD = 250;
       for (const pass of this.passes) {
         const pd = Math.hypot(pass.x - pos.x, pass.z - pos.z);
-        // Count only passes on the goal side of the bot — one it already
+        // Count only passes on the goal side of the bot - one it already
         // crossed backward is another lap of the same trap.
         if (pd < bestPassD && Math.hypot(dest.x - pass.x, dest.z - pass.z) < gd) { bestPass = pass; bestPassD = pd; }
       }
       const reach = Math.min(40, gd);
       let wp = bestPass;
       if (!wp && ctx.route && (gd > T.graph.minGd || solidAhead)) {
-        // The flood already priced every saddle map-wide — a myopic
+        // The flood already priced every saddle map-wide - a myopic
         // traverse guesses at the exit direction while the route walks
         // the pass it found. Consult it inside the escape, not just on
         // the happy path (kata outbound: the apron's face dance burned
@@ -227,12 +227,12 @@ export class BotLines {
       }
       if (this.orbitFails >= 2) {
         // Two escape picks without release = the trap isn't a wall the
-        // traverse can walk, it's a basin. Stop scoring terrain — beeline
+        // traverse can walk, it's a basin. Stop scoring terrain - beeline
         // the goal and let the moves layer jet-hop whatever's in the way
         // (humans grind the climb when carving stops paying).
         // Carrier exception: a mid-carry basin trap (katabatic 9002:
         // ~30s bouncing 110-220m) should try the flow-field route one
-        // more time before beelining — the corridor may have a pass the
+        // more time before beelining - the corridor may have a pass the
         // local fan missed. Beeline only if the route has nothing.
         if (ctx.running && ctx.route) {
           const r2 = ctx.route(pos.x, pos.z, dest.x, dest.z, aheadFor(ctx));
@@ -243,7 +243,7 @@ export class BotLines {
         }
       } else if (!wp) {
         // Contour traverse: when the goal sits across an unclimbable
-        // face, the way out is sideways — walk perpendicular to the
+        // face, the way out is sideways - walk perpendicular to the
         // steepest uphill until a gentler grade appears in the fan.
         // Beeline only when the terrain around is already flat.
         const g0 = ctx.groundY(pos.x, pos.z);
@@ -259,13 +259,13 @@ export class BotLines {
           const a = { x: pos.x + px * t, z: pos.z + pz * t };
           const b = { x: pos.x - px * t, z: pos.z - pz * t };
           if (this.traverseDir === null) {
-            // First traverse: a switchback, not a level contour — the
+            // First traverse: a switchback, not a level contour - the
             // escape buys altitude a few meters per leg, so ends that
             // climb moderately beat ends that hold flat; diving is
             // always bad. Afterwards the direction is fixed so the bot
             // walks the ring monotonically instead of zigzagging back.
             // Rim scout: on each candidate arm, march the line toward
-            // the goal and take the highest terrain on it — the side
+            // the goal and take the highest terrain on it - the side
             // with the lower crest is the saddle a human would scan
             // for, which beats walking whichever contour feels flat
             // (both arms of a moat read equally flat while one ends
@@ -309,7 +309,7 @@ export class BotLines {
 
     // Long legs consult the flow field first: the fan's reach can't
     // see a saddle a few hundred meters off the beeline, but the shared
-    // flood already priced the whole map. Short legs keep the fan —
+    // flood already priced the whole map. Short legs keep the fan - 
     // its energy scoring reads what a coarse grid can't.
     tp = prof ? sharedEnv.wallPerf!() : 0;
     let routed: BotVec | null = null;
@@ -318,7 +318,7 @@ export class BotLines {
       // Inside the homing band a bending polyline overshoots: the route
       // aim rides the flood's terrain-following bend PAST the goal and
       // the bot spends the next 20s climbing back. When the goal ray
-      // itself is clear, cut to it — the human line is nearly straight
+      // itself is clear, cut to it - the human line is nearly straight
       // in close, jets absorb the small stuff. A solid on the ray makes
       // the bend real: the flood is detouring a wall, not terrain.
       if (routed && gd < 150 && !faceAhead && !solidAhead) {
@@ -334,7 +334,7 @@ export class BotLines {
     }
     this.wp = routed ?? this.roll(ctx, pos, dest, gd);
     if (prof) {prof.set('lines:roll', (prof.get('lines:roll') ?? 0) + sharedEnv.wallPerf!() - tp);}
-    // A fresh roll that lands inside `arrive` is no waypoint at all —
+    // A fresh roll that lands inside `arrive` is no waypoint at all - 
     // latching it would re-roll every think (the residual fan storm);
     // commit the empty result like a null roll: walk at the goal.
     if (this.wp && Math.hypot(this.wp.x - pos.x, this.wp.z - pos.z) <= T.lines.arrive) {this.wp = null;}
@@ -343,7 +343,7 @@ export class BotLines {
     return this.wp ?? dest;
   }
 
-  /** Worst local rise-per-meter along the goal line out to `dist` —
+  /** Worst local rise-per-meter along the goal line out to `dist` - 
    *  a ramp reads ~0.2-0.4, a bounded lip ~0.5-1, a sheer face >>1.
    *  Same metric botEscape's pickDetour scores candidate routes on. */
   private routeRise(ctx: BrainCtx, pos: BotVec, dest: BotVec, dist: number): number {
@@ -366,18 +366,18 @@ export class BotLines {
     // is invisible at normal reach, and skiing over it costs more than
     // the long way around.
     // Far goals get far eyes: capped at ~128m a runner facing a
-    // massif-crossing leg can only probe the wall in front of it —
+    // massif-crossing leg can only probe the wall in front of it - 
     // the saddle pass sits beyond reach, so every roll lands another
     // pocket on the same face (the bravo capper's match-long orbit).
     // At long range extend the probe to ~half the remaining leg so the
     // pass shows up in the fan at all.
     const reach = Math.min(gd, ctx.runner && gd > T.lines.farReachGd ? Math.max(T.lines.reach * T.lines.runnerReachK, gd * T.lines.farReachK) : T.lines.reach * (ctx.runner ? T.lines.runnerReachK : 1));
     // Runners (carriers, cappers) get a wider fan and harder downhill
-    // pull — a momentum run arcs around climbs rather than over them.
+    // pull - a momentum run arcs around climbs rather than over them.
     const cone = T.lines.cone * (ctx.runner ? T.lines.runnerConeK : 1);
     const dropW = ctx.runner ? T.lines.runnerDropW : T.lines.dropW;
     const straightW = ctx.runner ? T.lines.runnerStraightW : T.lines.straightW;
-    // A runner's real currency is mechanical energy — ½v²+g·h totalled,
+    // A runner's real currency is mechanical energy - ½v²+g·h totalled,
     // not the momentary speed. Landings priced above the bot's energy
     // budget can't be reached without spending on jets or slope work,
     // so lines that keep E banked score ahead of raw drop-chasing.
@@ -390,7 +390,7 @@ export class BotLines {
       const dx = gx * Math.cos(a) - gz * Math.sin(a);
       const dz = gx * Math.sin(a) + gz * Math.cos(a);
 
-      // Terrain profile along the ray — the run's shape decides its
+      // Terrain profile along the ray - the run's shape decides its
       // worth, not just where it lands.
       let earlyClimb = 0;
       let prevG = g0, prevD = 0;
@@ -404,7 +404,7 @@ export class BotLines {
         prevG = g; prevD = d;
       }
       const sheer = Math.min(...drops.map((g, i): number => g - (i ? drops[i - 1]! : g0)));
-      if (sheer < T.lines.sheerVeto) {continue;} // cliff face — don't route bots off sheers
+      if (sheer < T.lines.sheerVeto) {continue;} // cliff face - don't route bots off sheers
 
       // Best landing on this ray: the deepest pocket that still gains
       // on the goal. Downhill pockets buy speed; the goal term keeps
@@ -415,20 +415,20 @@ export class BotLines {
         const gained = gd - Math.hypot(dest.x - wx, dest.z - wz);
         const drop = g0 - drops[p]!;
         // Energy-conserving endpoint: the landing's E is the launch E
-        // shifted between kinetic and potential — a landing priced
+        // shifted between kinetic and potential - a landing priced
         // above what E affords reads as spent, keeping the run inside
         // its real budget instead of over-climbing.
         const vEndSq = vNow * vNow + 56 * (pos.y - drops[p]!);
         const eScore = ctx.runner ? (28 * drops[p]! + 0.5 * Math.max(0, vEndSq) - eNow) * T.lines.eScoreW : 0;
         // Progress floor: a run has to close a real share of its own
-        // travel toward the goal — unless it's an energy play, banking
+        // travel toward the goal - unless it's an energy play, banking
         // speed off a side valley to convert later (that's a legit ski
         // setup, not a loop). Without the floor a deep side valley
         // always outscores the route and the bot orbits midfield
         // forever (soak: align=0.00, prog=0).
         if (gained < d * T.lines.gainedFloor && (eScore <= T.lines.eScoreEscape || this.stale >= 2)) {continue;}
         // Apex setup (last leg, runners only): a landing above the goal
-        // banks altitude the dive converts back into arrival speed —
+        // banks altitude the dive converts back into arrival speed - 
         // the flank-crest-and-drop that makes a flag run survivable.
         // Gated to the last leg so mid-route stays direct instead of
         // carving side-hills forever.

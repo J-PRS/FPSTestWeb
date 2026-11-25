@@ -6,7 +6,7 @@ import { makeShieldedMesh, type ShieldBubble } from '../effects/shieldBubble.js'
 import type { Terrain, FieldRing } from '../world/terrain.js';
 import { makePartPool, takeSlot, releaseSlot, ZERO_M4, type PartPool } from './deployPool.js';
 
-// Barrier dome pack — plants a field emitter that projects a hex-lattice
+// Barrier dome pack - plants a field emitter that projects a hex-lattice
 // energy dome. Hostile shells detonate on the face; friendly fire passes
 // through. The counterplay is Tribes-canonical: the emitter takes blast
 // damage like any deployable, so shelling the dome cracks the field.
@@ -41,10 +41,10 @@ const _p = new THREE.Vector3();
 const _s = new THREE.Vector3();
 const _q = new THREE.Quaternion();
 
-// Field-edge contact — a shader-projected terrain decal (same slot
+// Field-edge contact - a shader-projected terrain decal (same slot
 // system the station pad uses). The ring is drawn IN the terrain's own
 // fragment shader, so it conforms to the displaced clipmap surface
-// exactly — a draped mesh can only approximate it between the 5m
+// exactly - a draped mesh can only approximate it between the 5m
 // chords, which is what clipped into bumps before.
 
 export class DeployShield {
@@ -70,7 +70,7 @@ export class DeployShield {
   private scene: THREE.Scene;
   private terrain: Terrain;
 
-  /** Projectile-blocking radius — the dome visual matches exactly, so
+  /** Projectile-blocking radius - the dome visual matches exactly, so
    *  shells pop the moment they touch the visible lattice. */
   static readonly RADIUS = 6;
 
@@ -122,7 +122,7 @@ export class DeployShield {
     pool.tip.mesh.instanceMatrix.needsUpdate = true;
   }
 
-  /** The dome only exists once the emitter lands — a sphere centered on
+  /** The dome only exists once the emitter lands - a sphere centered on
    *  the pad, half-buried, reads as a dome on any slope without any
    *  terrain-conforming logic (same trick as DeployStation's field). */
   private buildDome(): void {
@@ -132,14 +132,14 @@ export class DeployShield {
     this.dome = makeShieldedMesh(this.anchor, new THREE.SphereGeometry(DeployShield.RADIUS * 0.99, 36, 24), 0x66_CC_EE);
     this.dome.mesh.visible = true;
 
-    // Ground contact glow — dome-contact slot: passes the sphere's
+    // Ground contact glow - dome-contact slot: passes the sphere's
     // center height so the shader traces the TRUE sphere∩terrain
-    // contour (a circle only on flat ground — uphill it bites in,
+    // contour (a circle only on flat ground - uphill it bites in,
     // downhill it runs wide, exactly where the shell pierces dirt).
     this.edge = this.terrain.addFieldRing(this.pos.x, this.pos.z, DeployShield.RADIUS, [0.4, 0.8, 0.93], this.pos.y);
   }
 
-  /** A hostile shell touched the field — flare the lattice. */
+  /** A hostile shell touched the field - flare the lattice. */
   flash(): void { this.dome?.flash(); }
 
   update(dt: number): void {
@@ -150,7 +150,7 @@ export class DeployShield {
     if (this.edge) {
       this.edge.intensity = 0.5 + Math.sin(this.animT * 2.6) * 0.12;
     }
-    // Tip idles a slow spin + glow pulse — the emitter shows it's live.
+    // Tip idles a slow spin + glow pulse - the emitter shows it's live.
     this.tip.rotation.y += dt * 2.4;
     const pulse = 0.85 + Math.sin(this.animT * 3.2) * 0.15;
     this.tipGlow.material.opacity = 0.5 + pulse * 0.4;

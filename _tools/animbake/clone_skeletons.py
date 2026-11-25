@@ -1,6 +1,6 @@
 # Normalize class_heavy.glb's 5-skeleton rig: each part mesh (head/body/
 # backpack/arm/leg) has its own 57-bone tree, but only Body1's carries real
-# transforms — the other four are identity chains nested inside it, so their
+# transforms - the other four are identity chains nested inside it, so their
 # meshes render rigidly. The IBMs are already real per-bone binds (identical
 # to the canonical skin's), so the fix is: copy the canonical TRS into every
 # duplicate tree, reparent the tree roots as siblings of the canonical root,
@@ -22,7 +22,7 @@ for i, n in enumerate(nodes):
     for c in n.get('children', []):
         parent[c] = i
 
-canon = g['skins'][1]['joints']              # Body1 — the animated tree
+canon = g['skins'][1]['joints']              # Body1 - the animated tree
 canon_root_parent = parent[canon[0]]         # node 0 (armature root)
 canon_names = {nodes[j].get('name'): j for j in canon}
 

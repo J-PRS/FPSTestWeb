@@ -1,5 +1,5 @@
 /**
- * API surface soak — exercises every HTTP route and the spectate/admin
+ * API surface soak - exercises every HTTP route and the spectate/admin
  * wire paths over a live server. Run against a server started with
  * FPS_ADMIN_TOKEN set (probe asserts the auth gate both ways).
  *
@@ -11,7 +11,7 @@ const BASE = process.argv[2] ?? 'http://localhost:8000';
 const TOKEN = process.argv[3] ?? 'soak';
 const WS = BASE.replace(/^http/, 'ws') + '/ws';
 const FAIL = (m: string): never => { console.log('FAIL:', m); process.exit(1); };
-const ok = (m: string) => console.log('ok —', m);
+const ok = (m: string) => console.log('ok - ', m);
 
 const get = async (p: string, auth = false) => {
   const r = await fetch(BASE + p, auth ? { headers: { authorization: `Bearer ${TOKEN}` } } : {});
@@ -86,7 +86,7 @@ if (!Array.isArray(spec.state.players)) FAIL('spectator got no roster');
 // spectator receives tick frames (binary)
 await new Promise(r => setTimeout(r, 1500));
 if (!spec.binary) FAIL('spectator got no tick frames');
-// spectator position writes must be ignored — send inputMove, expect no crash
+// spectator position writes must be ignored - send inputMove, expect no crash
 spec.sock.send(JSON.stringify({ type: 'inputMove', seq: 1, x: 0, y: 0, z: 0 }));
 await new Promise(r => setTimeout(r, 300));
 ok('spectator: no player state, receives ticks, writes ignored');

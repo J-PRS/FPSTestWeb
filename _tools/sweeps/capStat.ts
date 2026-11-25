@@ -1,5 +1,5 @@
 /**
- * Cap-stat table — the capper scoreboard, printed per map per seed.
+ * Cap-stat table - the capper scoreboard, printed per map per seed.
  *
  *   cd server_bun && bun ../_tools/sweeps/capStat.ts [--maps a,b] [--seeds 1,2]
  *                                              [--budget 120] [--repeat 3] [--verbose]
@@ -31,7 +31,7 @@ const BUDGET = numArg('budget', 120);
 const REPEAT = numArg('repeat', 1);
 const VERBOSE = process.argv.includes('--verbose');
 
-// --set moves.runInSpeed=52 — poke one BOT_TUNING knob for an A/B without
+// --set moves.runInSpeed=52 - poke one BOT_TUNING knob for an A/B without
 // editing the table. Repeatable. Dotted path, same shape capperSweep uses.
 const sets = process.argv.flatMap((a, i) => (a === '--set' ? [process.argv[i + 1]!] : []));
 for (const s of sets) {

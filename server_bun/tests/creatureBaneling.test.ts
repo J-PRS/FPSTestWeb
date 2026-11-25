@@ -7,7 +7,7 @@ import type { Heightfield } from '../../shared/heightfield.ts';
 import type { StructureCollider } from '../../shared/ballSim.ts';
 import { SPECIES } from '../../shared/species.ts';
 
-// The sac's wire story: roller chassis, one new edge kind 'detonate' —
+// The sac's wire story: roller chassis, one new edge kind 'detonate' - 
 // the pop IS the attack (3D fuse or LIFE_S clock, authority maps it to
 // AOE + crawlDie). Pins: homing accel + terminal bleed, both detonate
 // paths, dead-flag semantics, twin replay.
@@ -20,7 +20,7 @@ const mk = (x = 0, z = 0) => makeSimBaneling(1, { x, y: 0, z }, false, 42);
 const stepTo = (c: ReturnType<typeof mk>, target: { x: number; y: number; z: number } | null, authoritative = false, cols?: StructureCollider[]) =>
   stepBaneling(c, DT, FLAT, target, authoritative, cols);
 
-it('baneling species come from the unified registry — blast row required', () => {
+it('baneling species come from the unified registry - blast row required', () => {
   expect(BANELING_SPECIES.baneling).toBeDefined();
   for (const [name, row] of Object.entries(BANELING_SPECIES)) {
     expect(SPECIES[name], name).toBe(row);
@@ -39,7 +39,7 @@ it('uber quadruples health, doubles bite, widens blast 1.7x; seed 0 lives', () =
   expect(makeSimBaneling(1, { x: 0, y: 0, z: 0 }, false, 0).rng).toBe(1);
 });
 
-it('the sac homes hard — wide aggro envelope, TOPSPEED cap holds', () => {
+it('the sac homes hard - wide aggro envelope, TOPSPEED cap holds', () => {
   const c = mk();
   const target = { x: 100, y: 0, z: 0 }; // inside AGGRO (140m)
   for (let i = 0; i < 20; i++) {
@@ -49,7 +49,7 @@ it('the sac homes hard — wide aggro envelope, TOPSPEED cap holds', () => {
   expect(c.vx).toBeGreaterThan(0);
 });
 
-it('out-of-aggro throttle is 20% accel — a born homer still drifts', () => {
+it('out-of-aggro throttle is 20% accel - a born homer still drifts', () => {
   const near = mk();
   const far = mk();
   for (let i = 0; i < 10; i++) {
@@ -59,7 +59,7 @@ it('out-of-aggro throttle is 20% accel — a born homer still drifts', () => {
   expect(near.vx).toBeGreaterThan(far.vx * 3);
 });
 
-it('a stunned sac coasts — homing skipped while stunTimer runs', () => {
+it('a stunned sac coasts - homing skipped while stunTimer runs', () => {
   const c = mk();
   c.stunTimer = 1;
   c.vx = 2; c.vz = 0;
@@ -67,16 +67,16 @@ it('a stunned sac coasts — homing skipped while stunTimer runs', () => {
   expect(c.vx).toBe(2);
 });
 
-it('3D proximity detonates — detonate edge + dead flag, no pendingBite', () => {
+it('3D proximity detonates - detonate edge + dead flag, no pendingBite', () => {
   const c = mk();
   const target = { x: 1, y: c.y, z: 0 }; // inside FUSE_D2
   const ev = stepTo(c, target, true);
   expect(ev).toBe('detonate');
   expect(c.dead).toBe(true);
-  expect(c.pendingBite).toBe(false); // the blast is the attack — no bite flag
+  expect(c.pendingBite).toBe(false); // the blast is the attack - no bite flag
 });
 
-it('the life clock self-detonates at LIFE_S — same edge, same flag', () => {
+it('the life clock self-detonates at LIFE_S - same edge, same flag', () => {
   const c = mk();
   c.age = BANELING_SIM.LIFE_S - DT;
   const ev = stepTo(c, null, true);
@@ -87,13 +87,13 @@ it('the life clock self-detonates at LIFE_S — same edge, same flag', () => {
 it('just inside fuse range detonates on the same step it crosses', () => {
   const c = mk(0, 0);
   const target = { x: 4.5, y: c.y, z: 0 }; // just outside FUSE_D2 (4.2^2=17.64, 4.5^2=20.25)
-  // homing pulls it in — the frame it crosses FUSE_D2 is the pop frame
+  // homing pulls it in - the frame it crosses FUSE_D2 is the pop frame
   let ev: string | null = null;
   for (let i = 0; i < 60 && ev !== 'detonate'; i++) ev = stepTo(c, target, true);
   expect(ev).toBe('detonate');
 });
 
-it('a distant target never detonates — chase continues', () => {
+it('a distant target never detonates - chase continues', () => {
   const c = mk();
   for (let i = 0; i < 10; i++) {
     expect(stepTo(c, { x: 100, y: 0, z: 0 })).toBeNull();
@@ -101,31 +101,31 @@ it('a distant target never detonates — chase continues', () => {
   }
 });
 
-it('rides the terrain low — y tracks ground + 0.7', () => {
+it('rides the terrain low - y tracks ground + 0.7', () => {
   const c = mk();
   c.y = 20;
   stepTo(c, null);
   expect(c.y).toBeCloseTo(0.7, 9);
 });
 
-it('clipMotion parks the sac on a wall face — it cannot tunnel to fuse', () => {
+it('clipMotion parks the sac on a wall face - it cannot tunnel to fuse', () => {
   const c = mk(0, 0);
   const wall: StructureCollider = { cx: 3, cy: 1, cz: 0, hx: 0.5, hy: 2, hz: 10, cos: 1, sin: 0 };
   const target = { x: 40, y: 0, z: 0 };
   for (let i = 0; i < 100; i++) {
     const ev = stepTo(c, target, false, [wall]);
-    if (ev === 'detonate') break; // it may wrap the wall and reach the fuse — legal
+    if (ev === 'detonate') break; // it may wrap the wall and reach the fuse - legal
   }
   expect(c.x).toBeLessThan(40); // detonate-or-park, never teleport through
 });
 
-it('shooting it pops it — lethal damage flags dead (the counterplay)', () => {
+it('shooting it pops it - lethal damage flags dead (the counterplay)', () => {
   const c = mk();
   expect(applyBanelingDamage(c, c.health + 1)).toBe(true);
   expect(c.dead).toBe(true);
 });
 
-it('two banelings stepped identically stay bit-identical — replay holds', () => {
+it('two banelings stepped identically stay bit-identical - replay holds', () => {
   const a = mk(), b = mk();
   const target = { x: 60, y: 0, z: 20 };
   for (let i = 0; i < 300; i++) {

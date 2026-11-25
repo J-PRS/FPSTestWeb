@@ -17,7 +17,7 @@ const compile = spawnSync(tsc, [
 ], { cwd: client, stdio: ['inherit', 'ignore', 'inherit'] });
 if (compile.status !== 0 && compile.status === null) process.exit(1);
 
-// tsc emits despite the (expected) type-resolution warnings — the output
+// tsc emits despite the (expected) type-resolution warnings - the output
 // is what matters.
 const r = spawnSync(process.execPath, ['.animbake-tmp/_tools/animbake/bake.js'], { cwd: client, stdio: 'inherit' });
 process.exit(r.status ?? 1);

@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// _tools/shotwebp.mjs — shrink screenshot PNGs to webp in place.
+// _tools/shotwebp.mjs - shrink screenshot PNGs to webp in place.
 //
 //   node _tools/shotwebp.mjs            # convert eligible PNGs
 //   node _tools/shotwebp.mjs --dry-run  # report only
@@ -7,11 +7,11 @@
 //
 // Skips:
 //  - precision captures (name matches diff/alpha/heat/mask/height/normal/
-//    baseline/spec) — pixel-exact comparisons need lossless PNG
-//  - files younger than --days (default 7) — fresh shots may still be
+//    baseline/spec) - pixel-exact comparisons need lossless PNG
+//  - files younger than --days (default 7) - fresh shots may still be
 //    re-captured or diffed by tools
 //  - files whose basename appears in any tracked text file (docs, code,
-//    baselines) — converting would break the reference
+//    baselines) - converting would break the reference
 // Originals are deleted only after the webp verifies decodable.
 import { createRequire } from 'node:module';
 import { execFileSync } from 'node:child_process';

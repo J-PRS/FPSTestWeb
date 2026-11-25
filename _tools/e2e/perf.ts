@@ -1,14 +1,14 @@
 /**
- * perf.ts — frame-time regression harness.
+ * perf.ts - frame-time regression harness.
  *
  *   bun _tools/e2e/perf.ts [--bots 8] [--secs 20] [--out _tools/e2e/baseline.json]
  *
  * Boots the real client headless in a busy room and samples rAF frame
- * deltas INSIDE the page — the same clock the render loop sees. Reports
+ * deltas INSIDE the page - the same clock the render loop sees. Reports
  * median/p95/p99 frame ms, fps, and long-frame counts (>25ms, >50ms).
  *
  * Under SwiftShader absolute numbers are software-rendered, not your GPU
- * — use this for REGRESSION DIFFS against a saved baseline, not absolute
+ * - use this for REGRESSION DIFFS against a saved baseline, not absolute
  * 60fps claims. `--out baseline.json` writes the sample for a later run's
  * `--compare baseline.json` to diff against.
  */
@@ -33,9 +33,9 @@ interface PerfSample {
   p95Ms: number;
   p99Ms: number;
   over25: number;   // frames slower than a 40fps budget
-  over50: number;   // frames slower than 20fps — visible hitches
+  over50: number;   // frames slower than 20fps - visible hitches
   longestMs: number;
-  /** Fraction of wall time the main thread spent in JS (0-1) —
+  /** Fraction of wall time the main thread spent in JS (0-1) - 
    *  GPU-independent: SwiftShader raster is excluded from this signal
    *  only partially, but game-logic/sim/net cost shows up cleanly. */
   jsBusyFrac: number;
@@ -51,7 +51,7 @@ try {
   await client.waitFor(`t.networkManager && t.networkManager.isConnected()`, 30000);
   await client.waitFor(`t.world.remotePlayers.entities.size >= 1`, 20000);
 
-  // Sample rAF deltas in-page — the render loop's own clock.
+  // Sample rAF deltas in-page - the render loop's own clock.
   await client.page.evaluate(`(() => {
     window.__frames = [];
     let last = performance.now();
@@ -106,7 +106,7 @@ try {
 
   console.log(`PERF bots=${BOTS} frames=${n} | fps=${sample.fps} median=${sample.medianMs}ms p95=${sample.p95Ms}ms p99=${sample.p99Ms}ms | >25ms:${sample.over25} >50ms:${sample.over50} worst=${sample.longestMs}ms | jsBusy=${(sample.jsBusyFrac * 100).toFixed(1)}% heap=${sample.memMb}MB`);
 
-  // Phase attribution — __perf() is the gameLoop's own EMA table
+  // Phase attribution - __perf() is the gameLoop's own EMA table
   // (sim/fx/hud/render + budget + draws). A median that grew is only
   // half an answer; this says which subsystem grew it.
   const ph = await client.test<Record<string, number>>(`window.__perf ? window.__perf() : null`).catch(() => null);
@@ -118,7 +118,7 @@ try {
     console.log(`  phases frame=${(ph.frame ?? 0).toFixed(1)}ms | ${row}`);
   }
 
-  // Per-pass GPU ms (?gpuperf=1) — real raster time per composer pass,
+  // Per-pass GPU ms (?gpuperf=1) - real raster time per composer pass,
   // unfuzzed under --enable-webgl-developer-extensions. This is the
   // 'exactly which pass costs what' table, not a phase estimate.
   const gp = await client.test<{ pass: string; avgMs: number; maxMs: number; n: number }[]>(
@@ -129,7 +129,7 @@ try {
     }
   }
 
-  // Draw-call census: visible meshes grouped by class name + parent —
+  // Draw-call census: visible meshes grouped by class name + parent - 
   // 'which objects cost the 300 calls', grouped so instanced pools
   // (one mesh, many slots) report correctly.
   const census = await client.test<Record<string, number>>(`(() => {
@@ -177,10 +177,10 @@ try {
   if (COMPARE && existsSync(COMPARE)) {
     const base = JSON.parse(readFileSync(COMPARE, 'utf8')) as PerfSample;
     const d = (k: keyof PerfSample) => `${k}: ${base[k]} → ${sample[k]} (${((sample[k] as number) - (base[k] as number)) >= 0 ? '+' : ''}${((sample[k] as number) - (base[k] as number)).toFixed(1)})`;
-    console.log(`  vs ${COMPARE} — ${d('fps')} | ${d('medianMs')} | ${d('p95Ms')} | ${d('jsBusyFrac')} | ${d('over50')}`);
+    console.log(`  vs ${COMPARE} - ${d('fps')} | ${d('medianMs')} | ${d('p95Ms')} | ${d('jsBusyFrac')} | ${d('over50')}`);
     // Regression gates. jsBusy at +75% is the load-bearing signal: it's
     // frame-count-independent CPU share, stable across noisy runs.
-    // p95 sits at 3x because ~70-frame samples put it on ~3 tail frames —
+    // p95 sits at 3x because ~70-frame samples put it on ~3 tail frames - 
     // SwiftShader spikes swing it 2x run-to-run even when median/jsBusy
     // are flat (verified: +133% p95 with identical median).
     if (sample.p95Ms > base.p95Ms * 3.0) {

@@ -48,7 +48,7 @@ describe('applyStatus', (): void => {
 
   it('a held drain that empties the tank drops the skill', (): void => {
     const b = mkBot(ENERGY.mendCost + 1); // barely affords the activation
-    applyStatus(b, STATUS.MEND, 0.1); // pays cost + drains — starving the same call drops it
+    applyStatus(b, STATUS.MEND, 0.1); // pays cost + drains - starving the same call drops it
     expect(b.status & STATUS.MEND).toBe(0);
     expect(b.energy).toBe(0);
     const c = mkBot(100);
@@ -101,7 +101,7 @@ describe('fuelTick', (): void => {
     const c = mkBot(50);
     fuelTick(c, 1, false);
     expect(c.energy).toBeCloseTo(50 + ENERGY.jetCharge, 5);
-    // Player rule: airborne still regens — only jets/channels starve it.
+    // Player rule: airborne still regens - only jets/channels starve it.
     c.moveState.onGround = false;
     c.energy = 50;
     fuelTick(c, 1, false);

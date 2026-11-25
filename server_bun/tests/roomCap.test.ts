@@ -21,7 +21,7 @@ interface Peek {
   removePlayerCompletely(room: Room, playerId: string, reason: string): void;
 }
 
-// Room minting is join-driven — an attacker cycling fresh names grows
+// Room minting is join-driven - an attacker cycling fresh names grows
 // `rooms` forever without the cap. The recycle keeps named-room
 // semantics (an evicted room remints on next join) while bounding the
 // map; only a roster of genuinely live rooms refuses new mints.
@@ -40,7 +40,7 @@ describe('room cap', () => {
     ;(CONFIG as unknown as { maxRooms: number }).maxRooms = 3;
     const peek = mkServer();
     // Boot-seeded standing lobbies share the rooms map but sit outside
-    // the join-driven cap — count only join-driven rooms.
+    // the join-driven cap - count only join-driven rooms.
     const joinRooms = () => [...peek.rooms.values()].filter((r) => !r.standing).length;
     peek.factory.roomFor('a'); peek.factory.roomFor('b'); peek.factory.roomFor('c');
     expect(joinRooms()).toBe(3);
@@ -58,7 +58,7 @@ describe('room cap', () => {
     peek.factory.roomFor('a'); peek.factory.roomFor('b'); peek.factory.roomFor('c');
     expect(peek.rooms.has('a')).toBe(false);
 
-    // The name is free again — a later joiner gets a live room, not a
+    // The name is free again - a later joiner gets a live room, not a
     // tombstone; nothing was lost by the eviction.
     expect(peek.factory.roomFor('a')).not.toBeNull();
     expect(peek.rooms.has('a')).toBe(true);
@@ -85,7 +85,7 @@ describe('room cap', () => {
     // A dead player in a room-forever-living world keeps a real
     // setTimeout armed; recycling without draining it fires playerRespawn
     // into a room nobody can reach.
-    // Bot corpse — a human would keep 'a' live and correctly unrecyclable.
+    // Bot corpse - a human would keep 'a' live and correctly unrecyclable.
     a.players.addPlayer('b1', undefined, 'none', 'medium', true);
     a.players.getPlayer('b1')!.isDead = true;
     const resp = a.messages.combat.respawner as unknown as {
@@ -102,13 +102,13 @@ describe('room cap', () => {
 
   it('player departure purges the playerRoom index too', async () => {
     // playerRoom lives on GameServer, above the room-level funnel §2.91
-    // pins — a missed delete leaves roomOfPlayer answering a ghost id
+    // pins - a missed delete leaves roomOfPlayer answering a ghost id
     // with a stale room for the server's life.
     const peek = mkServer();
     const ws = fakeWs();
     gs.onOpen(ws as never);
     gs.onMessage(ws as never, JSON.stringify({ type: 'join', playerId: 'p1', room: 'default' }));
-    // The seat defers on the joined room's map load — 'default' may
+    // The seat defers on the joined room's map load - 'default' may
     // resolve to a different mint (preferHumans), so await all rooms.
     await Promise.all([...peek.rooms.values()].map((r) => r.terrainReady));
     const room = peek.playerRoom.get('p1')!;
@@ -122,7 +122,7 @@ describe('room cap', () => {
     ;(CONFIG as unknown as { maxRooms: number }).maxRooms = 2;
     const peek = mkServer();
     peek.factory.roomFor('a');
-    // Fault history is keyed by name — left over a recycle, the remint
+    // Fault history is keyed by name - left over a recycle, the remint
     // starts one error away from quarantine (or born quarantined).
     peek.tickLoop.tickErrStreak.set('a', 4);
     peek.tickLoop.tickQuarantined.add('a');
@@ -134,7 +134,7 @@ describe('room cap', () => {
     expect(peek.tickLoop.tickQuarantined.has('a')).toBe(false);
   });
 
-  it('spectators count as audience — a watched room is not recyclable', () => {
+  it('spectators count as audience - a watched room is not recyclable', () => {
     ;(CONFIG as unknown as { maxRooms: number }).maxRooms = 2;
     const peek = mkServer();
     const a = peek.factory.roomFor('a')!;

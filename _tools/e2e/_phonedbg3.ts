@@ -1,4 +1,4 @@
-// DPR + canvas ownership — who owns the 8744px canvas, and what's the
+// DPR + canvas ownership - who owns the 8744px canvas, and what's the
 // phone's real devicePixelRatio + max texture size.
 import { chromium } from 'playwright-core';
 const b = await chromium.connectOverCDP('http://localhost:9333');

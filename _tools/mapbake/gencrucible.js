@@ -1,6 +1,6 @@
-// gencrucible.js — Crucible: a giant volcanic crater bowl for CTF.
+// gencrucible.js - Crucible: a giant volcanic crater bowl for CTF.
 // Dangerous-Crossing layout: base pads on opposite rim crests (±300,0),
-// the bowl is the transit — but the floor is RELIEF, not a flat pit:
+// the bowl is the transit - but the floor is RELIEF, not a flat pit:
 // ejecta-ray ridges radiate from centre, secondary craters bite the
 // floor, a scattered crag field gives cover, a broad vent plug sits at
 // the heart. Outside the rim: rolling badlands.
@@ -8,7 +8,7 @@
 //   bun _tools/mapbake/gencrucible.js maps/crucible.bin [--size=513] [--seed=21]
 //
 // Heights authored in METERS, quantized with the spec's heightScale
-// (125 * hs meters full-scale). Dry map — no water.
+// (125 * hs meters full-scale). Dry map - no water.
 
 const { writeFileSync } = await import('node:fs');
 
@@ -31,7 +31,7 @@ const M_PER_BYTE = (125 * HS) / 255;
 const FULL = 255 * M_PER_BYTE;
 
 // --- crater geometry (engine metres, centre = world origin) ---------
-const RIM_R = 300;        // crest radius — base pads sit on the rim band
+const RIM_R = 300;        // crest radius - base pads sit on the rim band
 const RIM_H = 98;         // nominal crest height
 const RIM_W = 95;         // rim half-width (falloff)
 const BOWL_FLOOR = 16;    // bowl base
@@ -43,7 +43,7 @@ const CRATERS = [
   { x: -150, z: -95, r: 58, d: 12 },
   { x: -60, z: 160, r: 44, d: 9 },
 ];
-// Base pads + rim spawn pads — flattened discs.
+// Base pads + rim spawn pads - flattened discs.
 const PADS = [
   { x: -300, z: 0, r: 62, h: 102 },   // alpha base
   { x: 300, z: 0, r: 62, h: 102 },    // bravo base
@@ -89,7 +89,7 @@ for (let z = 0; z < N; z += 1) {
     const d = Math.hypot(ex, ez);
     const ang = Math.atan2(ez, ex); // -PI..PI
 
-    // Rim warp so the crest meanders — the bowl isn't a circle.
+    // Rim warp so the crest meanders - the bowl isn't a circle.
     const warp = 1 + 0.16 * (fbm(u * 4 + 3.1, v * 4 + 7.7) - 0.5) + 0.07 * (fbm(u * 9 + 1.3, v * 9 + 4.4) - 0.5);
     const dr = d / warp;
 
@@ -97,7 +97,7 @@ for (let z = 0; z < N; z += 1) {
     const extH = EXTERIOR + 20 * fbm(u * 4 + 0.5, v * 4 + 1.3) + 26 * ridged(u * 3 + 2.1, v * 3 + 0.7) / 2.2 - 14;
 
     // Rim crest: annulus peaked at RIM_R, height modulated so the ridge
-    // walks (85-112m) — never a smooth ring.
+    // walks (85-112m) - never a smooth ring.
     const rimBand = 1 - smoothstep(0, RIM_W, Math.abs(dr - RIM_R));
     const rimJit = 0.87 + 0.24 * fbm(u * 5 + 6.6, v * 5 + 2.2);
     const rimH = RIM_H * rimJit;
@@ -106,7 +106,7 @@ for (let z = 0; z < N; z += 1) {
     let bowl = BOWL_FLOOR;
     // Central vent plug: broad dome, noisied so it isn't a bullseye.
     const plug = PLUG_H * (1 - smoothstep(0, PLUG_R, dr * (0.85 + 0.3 * (fbm(u * 7 + 2.8, v * 7 + 9.1) - 0.5))));
-    // Ejecta rays: ridged noise sampled in polar space (angle, radius) —
+    // Ejecta rays: ridged noise sampled in polar space (angle, radius) - 
     // radial streaks breaking across the floor and over the rim slope.
     const rays = ridged(ang * 0.64 + 4.0 + 0.8 * (fbm(u * 5, v * 5) - 0.5), dr * 0.012)
       * 0.5 * smoothstep(RIM_R + 40, 60, dr);

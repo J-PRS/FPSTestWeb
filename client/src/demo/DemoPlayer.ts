@@ -13,7 +13,7 @@ export interface InterpolatedRemote {
   velX: number; velY: number; velZ: number;
   yaw: number; pitch: number;
   flags: number;
-  // v8 meta — stepped (not lerped) like flags: hp/team/held jump, never blend.
+  // v8 meta - stepped (not lerped) like flags: hp/team/held jump, never blend.
   team?: number; hp?: number; held?: number; sheep?: number;
   cls?: number; status?: number; wid?: number;
 }
@@ -51,7 +51,7 @@ export class DemoPlayer {
   lastTargetEventIndex = 0;
   lastRemoteFrameIndex = 0;
 
-  // Remote frames grouped per roster index at load — the wire interleaves
+  // Remote frames grouped per roster index at load - the wire interleaves
   // players, but interpolation wants a per-player ordered stream.
   remotesByIdx: Map<number, RemoteFrame[]> = new Map();
 
@@ -180,12 +180,12 @@ export class DemoPlayer {
     this.frameIndex = pb.findFrameIndex(this, this.currentTime);
     // Reset event pointers and re-emit all events from the beginning, so
     // playback reconstructs all in-flight projectiles and balls at the seek
-    // time — works even when paused (update() returns early when not playing).
+    // time - works even when paused (update() returns early when not playing).
     const { newProjEvents, newTargetEvents, projCount, tgtCount } =
       pb.reconstructToTime(this, this.currentTime);
     const state = pb.getInterpolatedState(this);
     if (this.callbacks.onFrameUpdate) {
-      // remotes aren't re-emitted on seek — the handler reads
+      // remotes aren't re-emitted on seek - the handler reads
       // getRemoteStates() and snaps every replica to its pose at `time`
       this.callbacks.onFrameUpdate(state, { projectiles: newProjEvents, targets: newTargetEvents, remotes: [] });
     }
@@ -204,7 +204,7 @@ export class DemoPlayer {
     this.playbackSpeed = speed;
   }
 
-  // Forward-only incremental step to `time` — emits just the events in
+  // Forward-only incremental step to `time` - emits just the events in
   // (currentTime, time], unlike seek() which rebuilds the whole world.
   // Offline renderers pump this per output frame; O(new events) not O(all).
   scrubTo(time: number): void {
@@ -288,7 +288,7 @@ export class DemoPlayer {
     }
   }
 
-  // Interpolated pose of every rostered remote at the current demo time —
+  // Interpolated pose of every rostered remote at the current demo time - 
   // used on seek and when the caller needs positions without event deltas.
   getRemoteStates(): InterpolatedRemote[] {
     const out: InterpolatedRemote[] = [];
@@ -330,5 +330,5 @@ export class DemoPlayer {
   }
 
 }
-  // Playback internals moved to demoPlayback.ts — delegates keep the
+  // Playback internals moved to demoPlayback.ts - delegates keep the
   // flat surface the rest of the class calls.

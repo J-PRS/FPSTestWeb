@@ -1,8 +1,8 @@
-# C5 pilot review — 2026-11-02
+# C5 pilot review - 2026-11-02
 
 ## Candidate
 
-C5 — One world model: every entity kind is a shared sim + declared lane
+C5 - One world model: every entity kind is a shared sim + declared lane
 (UPHEAVAL MAX). Status before this review: protocol spine landed (2026-10-08);
 client mirror (replicas consuming the declaration) still hand-built.
 
@@ -10,8 +10,8 @@ client mirror (replicas consuming the declaration) still hand-built.
 
 - `shared/worldModel.ts` declares 7 kinds (ball, creature, deploy, flag, pickup,
   player, projectile?) with field/channel declarations and spawn/gone/roster
-  shapes. No `make` exists yet — the declaration describes data, not construction.
-- `shared/stateHash.ts` provides `replicaHash` + `kindFieldDiffs` — the shared
+  shapes. No `make` exists yet - the declaration describes data, not construction.
+- `shared/stateHash.ts` provides `replicaHash` + `kindFieldDiffs` - the shared
   lane machinery is in place and already consumed by `stateDebug.ts` (all 5 lanes
   use the shared `laneCheck` driver). C4's pilot is effectively landed.
 - `client/src/game/replicas.ts` provides the shared roster-reconcile lifecycle
@@ -20,7 +20,7 @@ client mirror (replicas consuming the declaration) still hand-built.
 - `client/src/game/entities.ts` hand-builds `Ball` replicas from wire rows.
 - Conformance suite: `server_bun/tests/worldModel.test.ts` (17 tests).
 - Churn: worldModel.ts 14 touches/3wk, TickLoop.ts 10, stateDebug 4. The spine
-  is still moving — high collision risk.
+  is still moving - high collision risk.
 
 ## Review
 
@@ -31,7 +31,7 @@ Nothing interactive client-decided; nothing visual wire-decided.
 
 ### Falsifier
 If any interactive kind needs client-decided outcomes (a latency argument
-prediction can't cover), C5's universal claim is falsified — that kind stays a
+prediction can't cover), C5's universal claim is falsified - that kind stays a
 declared exception in the table. Detect via: a kind whose outcome can't be
 predicted from inputs + server edges alone (e.g. hitscan with no travel time).
 Currently: melee/LG/repair/healbeam/slam remain claim-based (C1 residual ~50
@@ -53,7 +53,7 @@ lines). These are the declared exceptions.
 - CPU: full local mirror grows client CPU. Soak-proven for 16 bots; needs
   measured budget for full lobby.
 - Wire: no change in pilot (compat preserved).
-- Desync surface: inherits movement's predict/reconcile for every kind —
+- Desync surface: inherits movement's predict/reconcile for every kind -
   more kinds = more correction paths, but ONE machinery.
 
 ### Pilot scope (smallest slice that proves the shape)
@@ -67,13 +67,13 @@ Take the **ball** kind (worldModel's stated pilot) and:
 No wire change. No deletion. Rollback = revert the factory call site.
 
 ### Rollback cost
-Low — gate per kind; the old `new Ball(...)` path stays wired until the pilot
+Low - gate per kind; the old `new Ball(...)` path stays wired until the pilot
 proves out. Deletion is a separate, later commit.
 
 ### Who else touches this
 - `entities.ts` (Ball construction), `world.ts` (netBallSpawn/Segment/Die/Roster
   handlers), `replicas.ts` (lifecycle). Multi-agent: check git status before
-  editing — these are high-churn seams.
+  editing - these are high-churn seams.
 
 ### Determinism gate
 Ball sim is already deterministic (shared/ballSim, ballCollide). No ambient
@@ -94,11 +94,11 @@ Proposed next session:
 4. Run `bun test` + `bun _tools/e2e/all.ts` (E2E_GPU=1) + a ballFuzz soak.
 5. If falsifier holds and soak green, record + update CANDIDATES status.
 
-## Falsifier check (not run — deferred with pilot)
+## Falsifier check (not run - deferred with pilot)
 Would require a kind that needs client-decided outcomes. Melee/LG/repair/
 healbeam/slam are the declared exceptions. No new falsifier triggered by this
 review; the universal claim stands pending pilot evidence.
 
 ## Status
-REVIEWED 2026-11-02 — pilot plan written, not implemented (no soak budget).
+REVIEWED 2026-11-02 - pilot plan written, not implemented (no soak budget).
 Next: implement pilot in a dedicated session with soak verification.

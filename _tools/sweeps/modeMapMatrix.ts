@@ -1,5 +1,5 @@
 /**
- * modeMapMatrix — every game mode on every custom (non-_t2) map, one
+ * modeMapMatrix - every game mode on every custom (non-_t2) map, one
  * short bot warp each. The point isn't balance, it's "does this combo
  * live": does the match run, do bots move, fight, and play the mode's
  * objective, or does the field read dead (no kills, hunt ~0, crash).
@@ -24,7 +24,7 @@ const only = ((): Set<string> | null => {
   return i >= 0 ? new Set(process.argv.slice(i + 1).filter((s) => !s.startsWith('--'))) : null;
 })();
 
-// Custom = no _t2 provenance marker AND not delisted — `hidden` specs
+// Custom = no _t2 provenance marker AND not delisted - `hidden` specs
 // are dev/experimental arenas the picker excludes; soaking them would
 // be measuring maps players can't reach.
 const custom: string[] = [];
@@ -40,7 +40,7 @@ const rows: Row[] = [];
 const combos = MODES.flatMap((mode) => custom.map((map) => ({ map, mode })))
   .filter((c) => !only || [`${c.map},${c.mode}`, c.map, c.mode].some((k) => only.has(k)));
 
-// 4-deep pool — each soak is its own process; parallel lanes cut the
+// 4-deep pool - each soak is its own process; parallel lanes cut the
 // matrix wall time ~4x without the rooms sharing the weaponStats ledger.
 const POOL = 4;
 for (let at = 0; at < combos.length; at += POOL) {
@@ -58,7 +58,7 @@ for (let at = 0; at < combos.length; at += POOL) {
     const spd = Number(contact?.[1] ?? 0), hunt = Number(contact?.[3] ?? 0);
     const tags: string[] = [];
     if (r.exitCode !== 0 || err) {tags.push(`ERR:${(err?.[0] ?? `exit${r.exitCode}`).slice(0, 40)}`);}
-    // Conquest spreads a front across the lattice — hunt%/kills read low
+    // Conquest spreads a front across the lattice - hunt%/kills read low
     // by design; the liveness signals are flips (territory churn) and
     // bots reaching nodes at all (spd). Other modes keep their gauges.
     if (mode !== 'conquest' && hunt < 10) {tags.push(`hunt=${hunt}%`);}

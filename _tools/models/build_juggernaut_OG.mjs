@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// OG Juggernaut — the SDF smooth-union version, kept for gunlab A/B
+// OG Juggernaut - the SDF smooth-union version, kept for gunlab A/B
 // comparison against the plate builder (build_juggernaut.mjs). Primitives
 // are smooth-unioned into one body, polygonised with naive surface nets,
 // and flat-shaded. Each triangle takes the material and skin joint of its
@@ -26,7 +26,7 @@ const ORIGIN = [-1.25, -0.7, -0.05];             // grid corner, Blender frame
 // Blender frame: +X left, -Y front, +Z up. Rest pose is the M2M T.
 const P = [];
 // Fuse groups: smin welds only inside a group; different groups meet
-// with a hard crease. Each leg is its own group — a shared weld between
+// with a hard crease. Each leg is its own group - a shared weld between
 // the legs is what fused the crotch into a skirt. Torso/arms/pelvis
 // share group 0 and still weld to the thigh tops normally.
 const cone = (a, b, r1, r2, bone, mat, g = 0) => P.push({ t: 'cone', a, b, r1, r2, bone, mat, g });
@@ -115,7 +115,7 @@ function smin(a, b) {
 
 function field(px, py, pz) {
   // Legs weld to the torso smoothly (smin) but to EACH OTHER with a hard
-  // min() crease — the shared weld is what fused the crotch into a skirt,
+  // min() crease - the shared weld is what fused the crotch into a skirt,
   // and the all-groups crease was what read as mangled seams.
   let body = Infinity;
   const perLeg = [Infinity, Infinity];
@@ -126,7 +126,7 @@ function field(px, py, pz) {
   }
   const legs = Math.min(perLeg[0], perLeg[1]);
   // Legs hard-union against the body too: a smin weld fillets the crotch
-  // gap shut AND gives shared verts blended thigh_l/thigh_r weights —
+  // gap shut AND gives shared verts blended thigh_l/thigh_r weights -
   // the sheet tears the moment the legs stride apart in anim.
   return Math.min(body, legs);
 }
@@ -148,7 +148,7 @@ function nearest(px, py, pz) {
   return P[best];
 }
 
-// Rigid skinning rips the SDF sheet apart at joints — the surface is a
+// Rigid skinning rips the SDF sheet apart at joints - the surface is a
 // continuum but each rigid triangle follows ONE bone fully, so a limb
 // bend opens a real see-through gap at the primitive seam (the visible
 // "holes"). Blend the two nearest DISTINCT-bone primitives over a band

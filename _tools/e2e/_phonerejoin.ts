@@ -23,7 +23,7 @@ await new Promise(x => { ws.onopen = x; });
 console.log(await evalJs(`(localStorage.setItem('fps-nomobile','1'), 'flag set')`));
 await send('Page.enable');
 await send('Page.reload');
-// Wait for the seat (poll — no waitForFunction in raw CDP)
+// Wait for the seat (poll - no waitForFunction in raw CDP)
 {
   const t0 = Date.now(); let ok = false;
   while (Date.now() - t0 < 120000) {

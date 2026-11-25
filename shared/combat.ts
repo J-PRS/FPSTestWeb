@@ -1,6 +1,6 @@
 /**
 
- * Shared combat math — damage falloff, wake-proxy hit radius, and the
+ * Shared combat math - damage falloff, wake-proxy hit radius, and the
 
  * hit-claim validation the server runs against client-reported hits.
 
@@ -55,7 +55,7 @@ export function aoeFalloff(dist: number, radius: number): number {
 
 /** Banded splash falloff: three equal-width rings inside the blast
 
- *  radius pay 75% / 50% / 25% of the base amount — a shell lands hard or
+ *  radius pay 75% / 50% / 25% of the base amount - a shell lands hard or
 
  *  glances, there's no smooth gradient to exploit. Knockback stays on
 
@@ -63,7 +63,7 @@ export function aoeFalloff(dist: number, radius: number): number {
 
 export const AOE_BAND_SCALES = [0.75, 0.5, 0.25] as const;
 
-/** Global splash dial — every band scales by this. 1.0 for now. */
+/** Global splash dial - every band scales by this. 1.0 for now. */
 
 export const AOE_DAMAGE_MULT = 1;
 
@@ -79,7 +79,7 @@ export function aoeBandScale(dist: number, radius: number, scales: readonly numb
 
 
 
-/** Banded falloff applied to an already-resolved amount — used by both the
+/** Banded falloff applied to an already-resolved amount - used by both the
 
  *  client's predicted splash and the server's authoritative pass. The
 
@@ -95,19 +95,19 @@ export function aoeDamage(amount: number, dist: number, radius: number, scales?:
 
 
 
-/** Global knockback dial — applied at the call sites, not inside
+/** Global knockback dial - applied at the call sites, not inside
 
  *  aoeImpulse, so the falloff math stays pure/testable. 3.0 sent rocket
 
  *  jumps into orbit (and Slam stacked power on top → ~300 m/s launches);
 
- *  pulled back to 1.0 — keep the constant as the single tuning point. */
+ *  pulled back to 1.0 - keep the constant as the single tuning point. */
 
 export const KNOCKBACK_SCALE = 1;
 
 
 
-/** Ceiling on a single blast's impulse magnitude — blasts scale their
+/** Ceiling on a single blast's impulse magnitude - blasts scale their
 
  *  shove down rather than being truncated, so no point-blank pop can
 
@@ -119,7 +119,7 @@ export const BLAST_IMPULSE_MAX = 30;
 
 
 
-/** Ceiling on self-splash damage from your own blast — a feet-shot
+/** Ceiling on self-splash damage from your own blast - a feet-shot
 
  *  disc-jump costs real health so launching is a resource spend, not
 
@@ -143,7 +143,7 @@ export function aoeImpulse(force: number, dist: number, radius: number): number 
 
  *  distance clamped to 1m. Power RAMPS UP over the smallest hitbox
 
- *  dimension before falling off — a feet blast from a standstill is
+ *  dimension before falling off - a feet blast from a standstill is
 
  *  weaker than the same blast caught a meter out mid-air, which is the
 
@@ -151,7 +151,7 @@ export function aoeImpulse(force: number, dist: number, radius: number): number 
 
  *  dimension (2·capsule radius: light 1.0 = T1's own). Reach extends to
 
- *  surface distance = radius — i.e. ~minbox past the center-distance rim. */
+ *  surface distance = radius - i.e. ~minbox past the center-distance rim. */
 
 export function aoeImpulseT1(force: number, dist: number, radius: number, minbox: number): number {
 
@@ -163,13 +163,13 @@ export function aoeImpulseT1(force: number, dist: number, radius: number, minbox
 
   // The raw curve overshoots ~2× at the hitbox rim (its quirk is a
 
-  // position-dependent *shape*, not a global boost) — normalize by the
+  // position-dependent *shape*, not a global boost) - normalize by the
 
   // peak power so `force` still means "max impulse", then return raw
 
   // shape × force. Peak sits at dist = minbox+1 where d is still 1:
 
-  // power = (minbox+1)·(1 − 1/radius).
+  // power = (minbox+1)·(1 - 1/radius).
 
   const peak = (minbox + 1) * (1 - 1 / radius);
 
@@ -179,7 +179,7 @@ export function aoeImpulseT1(force: number, dist: number, radius: number, minbox
 
 
 
-/** Victim hitbox min-dimension for aoeImpulseT1 — capsule width and depth
+/** Victim hitbox min-dimension for aoeImpulseT1 - capsule width and depth
 
  *  are both 2·radius and always smaller than the height. */
 
@@ -191,7 +191,7 @@ export function t1Minbox(cls?: string): number {
 
 
 
-/** aoeImpulseT1 from positions — T1 measures blast→hitbox-center, not
+/** aoeImpulseT1 from positions - T1 measures blast→hitbox-center, not
 
  *  blast→feet, and the center distance is what puts a feet blast near
 
@@ -243,7 +243,7 @@ export function aoeImpulseAt(dist: number, weaponType: number | undefined): numb
 
 /**
 
- * Wake-proxy hit radius at a given airtime — mirrors the client's
+ * Wake-proxy hit radius at a given airtime - mirrors the client's
 
  * Projectile.hitRadius getter exactly (hitMin is only a descriptive floor;
 
@@ -277,7 +277,7 @@ export function wakeScaleAt(feetAboveGround: number): number {
 
 /** Lightning beam ramp-down: consecutive ticks on the same target step
 
- *  4 → 3 → 2 (halved from 8→6→4 — ~45 dps sustained, the pop bank is the
+ *  4 → 3 → 2 (halved from 8→6→4 - ~45 dps sustained, the pop bank is the
 
  *  damage, not the beam), floor reached at tick 10 (~0.5s of hold at 20
 
@@ -297,7 +297,7 @@ return 2;
 
 
 
-/** Gap after which a beam's ramp resets — misses within the window keep
+/** Gap after which a beam's ramp resets - misses within the window keep
 
  *  the count. Sized off the 50ms tick so brief tracking errors forgive. */
 
@@ -305,11 +305,11 @@ export const LG_RAMP_WINDOW_S = 0.3;
 
 
 
-/** Pop-charge economy — shared so the server banks/detonates the same
+/** Pop-charge economy - shared so the server banks/detonates the same
 
  *  numbers the client predicts. The victim's withheld tick damage
 
- *  (LG_TICK_BASE − stepped tick) banks at MULT ×, caps at DMG_CAP, and drains at
+ *  (LG_TICK_BASE - stepped tick) banks at MULT ×, caps at DMG_CAP, and drains at
 
  *  DRAIN/s once the beam leaves them. */
 
@@ -317,7 +317,7 @@ export const LG_POP_DMG_CAP = 320;
 
 export const LG_POP_CHARGE_MULT = 2;
 
-export const LG_CHARGE_DRAIN_S = 400; // 800 emptied a full bank in 0.4s — the pop only worked indoors; half that keeps the swap-and-pop window real in open terrain
+export const LG_CHARGE_DRAIN_S = 400; // 800 emptied a full bank in 0.4s - the pop only worked indoors; half that keeps the swap-and-pop window real in open terrain
 
 export const LG_POP_RADIUS_MAX = 14;
 
@@ -325,7 +325,7 @@ export const LG_POP_RADIUS_MIN = 3;
 
 
 
-/** Beam reach + the chain-fork fork range/damage scale — shared so the
+/** Beam reach + the chain-fork fork range/damage scale - shared so the
 
  *  server's beam trace pays the same set the client predicts. */
 
@@ -334,7 +334,7 @@ export const LG_RANGE = 55;
 export const LG_CHAIN_RANGE = 9;
 
 export const LG_CHAIN_DMG_SCALE = 0.5;
-// Terrain bounce — the bolt grounds, then arcs to the nearest enemy
+// Terrain bounce - the bolt grounds, then arcs to the nearest enemy
 // within LG_BOUNCE_RANGE of the contact. Half damage up to the NEAR
 // range, quarter past it. Client prediction and the server's
 // beamSweepRay share these; a bounce only happens when TERRAIN is the
@@ -351,7 +351,7 @@ export function lgBounceDmgScale(dist: number): number {
 
 
 
-/** Decayed banked charge on a victim — both ends run the same lazy drain.
+/** Decayed banked charge on a victim - both ends run the same lazy drain.
 
  *  `chargeT` is in the caller's timebase (server: epoch seconds). */
 
@@ -379,7 +379,7 @@ export interface TrackedProjectile {
 
   spawnAt: number;
 
-  /** Client-generated nonce from the spawn claim — claims can name the
+  /** Client-generated nonce from the spawn claim - claims can name the
 
    *  shell before (or instead of) the server-minted id echo. */
 
@@ -405,7 +405,7 @@ export type HitClaimVerdict =
 
  * around the capsule center, spheres at the caps. `cls` picks the body's
 
- * size — a 2.5m heavy head is a different target than a 1.8m light.
+ * size - a 2.5m heavy head is a different target than a 1.8m light.
 
  */
 
@@ -427,7 +427,7 @@ export function pointToCapsuleDistance(point: Vec3Like, eyePos: Vec3Like, cls?: 
 
 
 
-// Slack allowances — the client's hit position is an end-of-frame sample and
+// Slack allowances - the client's hit position is an end-of-frame sample and
 
 // the target's position is whatever the server last saw, so these cover
 
@@ -473,11 +473,11 @@ function arcBlockedAt(
 
     const t = i * dt;
 
-    if (t > 0.03) { // muzzle grace — a spawn point may hug a doorway lip
+    if (t > 0.03) { // muzzle grace - a spawn point may hug a doorway lip
 
       // Terminal-step grace: a shell that honestly detonates ON a face
 
-      // lands its final segment on that face — that is the impact the
+      // lands its final segment on that face - that is the impact the
 
       // claim describes, not a wall flown through. Only a face hit
 
@@ -503,7 +503,7 @@ function arcBlockedAt(
 
  *  ray-burst range once the discharge delay has passed (remote railgun
 
- *  teleports its beam forward — that range is legal reach). */
+ *  teleports its beam forward - that range is legal reach). */
 
 function flightReach(stats: ReturnType<typeof getWeaponStats>, speed: number, airtime: number): number {
 
@@ -541,13 +541,13 @@ function checkFlightLegality(args: {
 
   now: number;
 
-  /** Map-structure colliders — when present, the claimed flight must
+  /** Map-structure colliders - when present, the claimed flight must
 
    *  not pass through a wall to reach its end point. */
 
   solids?: readonly StructureCollider[];
 
-  /** Shooter's team — team-filtered solids (shield gates) don't block
+  /** Shooter's team - team-filtered solids (shield gates) don't block
 
    *  a matching shell's claimed flight. */
 
@@ -571,7 +571,7 @@ function checkFlightLegality(args: {
 
   // NaN position components pass every distance comparison below
 
-  // (NaN > x is always false) — a non-finite end point would otherwise
+  // (NaN > x is always false) - a non-finite end point would otherwise
 
   // sail through reach and target-proximity checks into an accepted hit.
 
@@ -599,7 +599,7 @@ function checkFlightLegality(args: {
 
   }
 
-  // Clamp rather than reject small under-reports — reach/wake checks use it.
+  // Clamp rather than reject small under-reports - reach/wake checks use it.
 
   airtime = Math.min(airtime, elapsed + AIRTIME_SLACK_S);
 
@@ -631,7 +631,7 @@ function checkFlightLegality(args: {
 
 
 
-  // Wall occlusion: sample the ballistic arc — a shell that would have
+  // Wall occlusion: sample the ballistic arc - a shell that would have
 
   // struck a face before its claimed end can't honestly get there.
 
@@ -659,7 +659,7 @@ function checkFlightLegality(args: {
 
  *  sims step (projSim.ts: vel.y += g·dt then pos += vel·dt), not the
 
- *  analytic v·t+½g·t² — the analytic path diverges from the sim by
+ *  analytic v·t+½g·t² - the analytic path diverges from the sim by
 
  *  ½·g·T·dt·(steps), up to a metre on a long lob, which rejected honest
 
@@ -689,11 +689,11 @@ export function validateHitClaim(args: {
 
   solids?: readonly StructureCollider[];
 
-  /** Shooter's team — gate solids matching it don't occlude the claim. */
+  /** Shooter's team - gate solids matching it don't occlude the claim. */
 
   shooterTeam?: string;
 
-  /** Target armor class — the capsule a heavy presents is taller. */
+  /** Target armor class - the capsule a heavy presents is taller. */
 
   targetClass?: string;
 
@@ -743,7 +743,7 @@ export function validateHitClaim(args: {
 
  * AOE blast claims end a tracked projectile's flight wherever the shooter
 
- * says it detonated — the legality check is trajectory + airtime only.
+ * says it detonated - the legality check is trajectory + airtime only.
 
  * Without this, a client could detonate anywhere within 200m of itself.
 
@@ -763,7 +763,7 @@ export function validateAoeClaim(args: {
 
   solids?: readonly StructureCollider[];
 
-  /** Shooter's team — gate solids matching it don't occlude the claim. */
+  /** Shooter's team - gate solids matching it don't occlude the claim. */
 
   shooterTeam?: string;
 

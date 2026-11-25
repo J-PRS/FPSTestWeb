@@ -21,12 +21,12 @@ describe('poissonDisc', (): void => {
     for (let i = 0; i < n; i += 1) {
       for (let j = i + 1; j < n; j += 1) {
         const d = Math.hypot(pts[i].x - pts[j].x, pts[i].y - pts[j].y);
-        expect(d).toBeGreaterThan(minDist * 0.5); // relaxed bound — fallback spiral may starve
+        expect(d).toBeGreaterThan(minDist * 0.5); // relaxed bound - fallback spiral may starve
       }
     }
   });
 
-  it('caches per count — repeated calls return the same array', (): void => {
+  it('caches per count - repeated calls return the same array', (): void => {
     expect(poissonDisc(8)).toBe(poissonDisc(8));
   });
 });
@@ -40,7 +40,7 @@ describe('ExplosionTracker', (): void => {
     expect(got).toHaveLength(1);
     expect(got[0].shooterId).toBe('p1');
     expect(got[0].force).toBe(100);
-    expect(got[0].position).not.toBe(pos); // clone — caller mutation mustn't leak
+    expect(got[0].position).not.toBe(pos); // clone - caller mutation mustn't leak
     pos.x = 99;
     expect(got[0].position.x).toBe(1);
   });

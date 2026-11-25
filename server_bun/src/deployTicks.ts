@@ -65,7 +65,7 @@ export function tickDrone(r: RoomDeployables, d: Deployed, dt: number): void {
   }
 
   /** Proximity mine: after the arm delay, a hostile stepping inside the
-   *  fuse radius detonates it — blast applies through the shared AOE
+   *  fuse radius detonates it - blast applies through the shared AOE
    *  funnel (falloff + knockback + friendly gate), clients paint the boom
    *  off the mineBoom broadcast. */
 export function tickMine(r: RoomDeployables, d: Deployed, _dt: number): void {
@@ -75,7 +75,7 @@ export function tickMine(r: RoomDeployables, d: Deployed, _dt: number): void {
     for (const [pid, p] of r.room.players.getAllPlayers()) {
       if (p.isDead || pid === d.owner) {continue;}
       if (dTeam && p.team === dTeam) {continue;}
-      // Spawn grace exempts like the sentry scan — a fresh spawn standing
+      // Spawn grace exempts like the sentry scan - a fresh spawn standing
       // on a fuse shouldn't eat it before control hands over.
       if (p.protectedUntil > simNow()) {continue;}
       const dx = p.position.x - d.pos.x, dy = p.position.y - d.pos.y, dz = p.position.z - d.pos.z;
@@ -254,7 +254,7 @@ export function tickSpider(r: RoomDeployables, d: Deployed, dt: number): void {
 
   /** Resupply pad: friendlies in the envelope get a slow health refill.
    *  Energy stays client-side (the move shadow doesn't model the tank
-   *  top-off) — health is the server-owned half of the pad's job. */
+   *  top-off) - health is the server-owned half of the pad's job. */
 export function tickStation(r: RoomDeployables, d: Deployed, dt: number): void {
     d.fireCd -= dt;
     if (d.fireCd > 0) {return;}
@@ -274,7 +274,7 @@ export function tickStation(r: RoomDeployables, d: Deployed, dt: number): void {
   /** Water sphere: a pocket of sea on the ground. Every ENEMY wading
    *  through it gets the water dome on their move shadow, which slows
    *  them (the sea's drag law + a speed cap). The planter and their team
-   *  walk through dry — the counterplay is to walk around it or shell
+   *  walk through dry - the counterplay is to walk around it or shell
    *  it, not to out-sprint it. */
   export function tickWatersphere(r: RoomDeployables, d: Deployed, _dt: number): void {
     const def = DEPLOY_ITEMS.watersphere;
@@ -296,7 +296,7 @@ export function tickStation(r: RoomDeployables, d: Deployed, dt: number): void {
 
   /** Server-side sentry fire: nearest hostile player in the envelope gets
    *  a bolt every TURRET_FIRE_INTERVAL. Damage rides the shared funnel so
-   *  kill credit, spawn protection and respawn all behave — the client
+   *  kill credit, spawn protection and respawn all behave - the client
    *  visual layer shows the matching rocket via the turretShot broadcast. */
 export function tickTurret(r: RoomDeployables, d: Deployed, dt: number): void {
     d.fireCd -= dt;
@@ -324,7 +324,7 @@ const CG_FIRE_INTERVAL = DEPLOY_ITEMS.cgturret.fireInterval!;
 const CG_DAMAGE = DEPLOY_ITEMS.cgturret.damage!;
 
 /** Chaingun turret: same nearest-hostile + LOS scan as the sentry, but
- *  the pulse pays a ~3-bolt burst's damage on the turretShot wire — the
+ *  the pulse pays a ~3-bolt burst's damage on the turretShot wire - the
  *  spray is cosmetic (client paints tracers), the outcome rides the same
  *  turretAttack funnel so kill credit/protection behave identically. */
 export function tickCg(r: RoomDeployables, d: Deployed, dt: number): void {
@@ -357,7 +357,7 @@ const SENTRY_BLAST_RADIUS = DEPLOY_ITEMS.baseturret.blastRadius!;
 const SENTRY_KNOCKBACK = DEPLOY_ITEMS.baseturret.knockback!;
 
 /** Base sentry: same nearest-hostile scan as the field turret, but the
- *  shell is a REAL bolt — it aims at the target's lead point (pos +
+ *  shell is a REAL bolt - it aims at the target's lead point (pos +
  *  vel × flight time), flies there, then blasts whoever's still inside
  *  the small radius. Moving targets are dodged honestly: nothing homes.
  *  The sentryShot broadcast carries the aim point so clients paint the
@@ -370,7 +370,7 @@ function sentryFoe(d: Deployed, dTeam: string | undefined, pid: string, p: Playe
 }
 
 // Nearest living non-owner non-teammate in range with clear LOS from
-// `from` — shared by the sentry gun and the loiter dive pick. Returns
+// `from` - shared by the sentry gun and the loiter dive pick. Returns
 // the lead inputs the aim needs, or null to idle-cool.
 function nearestFoe(r: RoomDeployables, d: Deployed, dTeam: string | undefined, from: Vec3, range: number): { target: string; tp: Vec3; tv: { x: number; y: number; z: number }; dist: number } | null {
   let target: string | null = null;
@@ -394,7 +394,7 @@ function sentryTarget(r: RoomDeployables, d: Deployed): { target: string; tp: Ve
   return nearestFoe(r, d, r.teamOf(d), d.pos, SENTRY_RANGE);
 }
 
-// Spider pick: nearest GROUNDED hostile in the ring — air is the hard
+// Spider pick: nearest GROUNDED hostile in the ring - air is the hard
 // counter, so an airborne body never trips it. No LOS check: the spider
 // is ground-bound and its blast is point-blank.
 function spiderTarget(r: RoomDeployables, d: Deployed, tr: number): { tp: Vec3 } | null {
@@ -420,11 +420,11 @@ export function tickSentry(r: RoomDeployables, d: Deployed, dt: number): void {
     const { tp, tv, dist } = pick;
     d.fireCd = SENTRY_FIRE_INTERVAL;
     const flight = dist / SENTRY_BOLT_SPEED;
-    // Lead the runner at chest height — a still target gets the bolt dead
+    // Lead the runner at chest height - a still target gets the bolt dead
     // on, a skier crossing at 40 m/s watches it land behind them.
     const aim = {
       x: tp.x + tv.x * flight,
-      y: tp.y + 1 + tv.y * flight * 0.5, // partial vertical lead — bolts drop nothing anyway
+      y: tp.y + 1 + tv.y * flight * 0.5, // partial vertical lead - bolts drop nothing anyway
       z: tp.z + tv.z * flight,
     };
     r.room.broadcast(eventPayload(WORLD_MODEL.deploy!, 'sentryShot', 'id', d.id, { owner: d.owner, x: aim.x, y: aim.y, z: aim.z }) as ServerMessage);
@@ -440,7 +440,7 @@ const MORTAR_KNOCKBACK = DEPLOY_ITEMS.mortar.knockback!;
 const MORTAR_SHELL_SPEED = DEPLOY_ITEMS.mortar.projSpeed!;
 const MORTAR_MUZZLE_UP = 1.6; // tube mouth above the tripod base
 
-/** Field mortar — lobs REAL mortar shells (weapon row 4 gravity/speed)
+/** Field mortar - lobs REAL mortar shells (weapon row 4 gravity/speed)
  *  over cover onto the nearest hostile inside the [minRange, range]
  *  band. Deliberately NO losClear: artillery exists to drop over the
  *  hill the sentry can't shoot through. The bolt lands at the solved
@@ -453,7 +453,7 @@ export function tickMortar(r: RoomDeployables, d: Deployed, dt: number): void {
     if (!pick) { d.fireCd = 0.25; return; }
     const { target, tv } = pick;
     // One lead iteration: solve the arc to the led point. Low branch of
-    // asin — same family the bot lob solver uses.
+    // asin - same family the bot lob solver uses.
     const arc = solveMortarArc(d.pos, target, tv);
     if (!arc) { d.fireCd = 0.5; return; }
     d.fireCd = MORTAR_FIRE_INTERVAL;
@@ -461,7 +461,7 @@ export function tickMortar(r: RoomDeployables, d: Deployed, dt: number): void {
     r.bolts.push({ at: arc.aim, ttl: arc.flight, owner: d.owner, dmg: MORTAR_DAMAGE, rad: MORTAR_BLAST_RADIUS, kb: MORTAR_KNOCKBACK });
   }
 
-  // Nearest hostile inside the [minRange, range] horizontal band — the
+  // Nearest hostile inside the [minRange, range] horizontal band - the
   // arc eats height, so the band check is 2D. No LOS: artillery exists
   // to drop over the hill the sentry can't shoot through.
   function mortarTarget(r: RoomDeployables, d: Deployed): { target: Vec3; tv: { x: number; y: number; z: number } } | null {
@@ -511,7 +511,7 @@ const SENSOR_RANGE = DEPLOY_ITEMS.sensor.range!;
 const SENSOR_SCAN_S = DEPLOY_ITEMS.sensor.fireInterval!;
 
 /** Base sensor mast: sweeps its radius for hostiles and relays them to
- *  the owning team — the compound's early-warning net. Clients draw the
+ *  the owning team - the compound's early-warning net. Clients draw the
  *  pings as map blips; enemies learn to kill the mast first, which is
  *  the point of a raid prep phase. */
 export function tickSensor(r: RoomDeployables, d: Deployed, dt: number): void {

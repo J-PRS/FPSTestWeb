@@ -1,5 +1,5 @@
 /**
- * botBeam — the non-shell fire paths of BotArsenal: creature shots
+ * botBeam - the non-shell fire paths of BotArsenal: creature shots
  * (real shells sweep live balls), and projectile-less beam-class weapons
  * where an honest ray decides contact (earliest of terrain/wall/player/
  * creature pays; a whiff is a real miss). Extracted from botArsenal so
@@ -19,7 +19,7 @@ const BOLT_SPEED = 60; // m/s visual bolt + hitscan travel is instant
 
 type BotBody = { id: string; position: Vec3; velocity: Vec3 };
 
-/** Minimal arsenal surface the beam family needs — the arsenal keeps the
+/** Minimal arsenal surface the beam family needs - the arsenal keeps the
  *  private maps; these are the helpers already public-ish on it. */
 export interface BeamHost {
   room: Room;
@@ -29,7 +29,7 @@ export interface BeamHost {
   loadouts: Map<string, BotLoadout>;
 }
 
-/** Projectile-less weapons (beam-class): an honest ray decides contact —
+/** Projectile-less weapons (beam-class): an honest ray decides contact - 
  *  earliest of terrain/wall/player/creature pays, a whiff is a real
  *  miss. Damage lands via the same funnels the projectile paths use. */
 export function fireSpeedless(h: BeamHost, id: string, muzzle: Vec3, dir: Vec3, wt: number): void {
@@ -52,7 +52,7 @@ export function fireSpeedless(h: BeamHost, id: string, muzzle: Vec3, dir: Vec3, 
 
 
 
-/** Creature targets fire REAL shells — the projectile sim sweeps them
+/** Creature targets fire REAL shells - the projectile sim sweeps them
  *  against live balls and pays through handleHit, so a bot kill drops
  *  its gem/FFA point identically to a player's. Melee and projectile-
  *  less weapons keep the honest geometric checks. */
@@ -66,7 +66,7 @@ export function fireAtBall(h: BeamHost, p: BotBody, ball: number, aim: Vec3, pic
   const wt = h.pickWeapon(lo, Math.hypot(dxb, dzb), lenb);
   if (!h.rateOk(p.id, wt)) {return;}
   if (wt === WeaponType.Melee) {
-    // The punch lands if the creature is inside the swing's reach —
+    // The punch lands if the creature is inside the swing's reach - 
     // geometry decides, not a dice roll.
     const b = h.room.ballSim.ballAt(ball);
     const stats = getWeaponStats(WeaponType.Melee);
@@ -87,7 +87,7 @@ export function fireAtBall(h: BeamHost, p: BotBody, ball: number, aim: Vec3, pic
 }
 
 /** First thing a 60m ray actually strikes: terrain face, wall, player
- *  chest, or creature — earliest contact wins, like dischargeRay. */
+ *  chest, or creature - earliest contact wins, like dischargeRay. */
 function beamContact(h: BeamHost, shooterId: string, muzzle: Vec3, dir: Vec3, range = 60): { playerId?: string; ballId?: number; crawlerId?: number } | null {
   const end = { x: muzzle.x + dir.x * range, y: muzzle.y + dir.y * range, z: muzzle.z + dir.z * range };
   let bestT = 1;
@@ -106,7 +106,7 @@ function beamContact(h: BeamHost, shooterId: string, muzzle: Vec3, dir: Vec3, ra
 
 
 /** Players and creatures the ray reaches before its first world
- *  contact — earliest wins; none = the beam ended in dirt. */
+ *  contact - earliest wins; none = the beam ended in dirt. */
 function beamEntityAt(h: BeamHost, shooterId: string, muzzle: Vec3, end: Vec3, worldT: number): { playerId?: string; ballId?: number; crawlerId?: number } | null {
   let bestT = worldT;
   let playerId: string | undefined = undefined;

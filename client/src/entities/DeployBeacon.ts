@@ -5,7 +5,7 @@ import { tickUnfold, unfoldDone, damageDeploy } from './deployBody.js';
 import type { Terrain } from '../world/terrain.js';
 import { makePartPool, takeSlot, releaseSlot, type PartPool } from './deployPool.js';
 
-// Targeting beacon pack — a thrown puck that plants a holo emitter. Its
+// Targeting beacon pack - a thrown puck that plants a holo emitter. Its
 // job is to be SEEN: the sky pillar and spinning diamond are the far-read,
 // and the HUD solves the mortar arc onto it (deployables.ts). Same entity
 // contract as the other deployables so pods/owner/blast treat it alike.
@@ -19,7 +19,7 @@ const _holoMat = new THREE.MeshBasicMaterial({
   color: 0x7D_F9_FF, transparent: true, opacity: 0.85,
   blending: THREE.AdditiveBlending, depthWrite: false,
 });
-// Sky pillar — unit-height additive shaft anchored at the emitter base
+// Sky pillar - unit-height additive shaft anchored at the emitter base
 // (translated so y=0 sits at the origin); update() stretches it to the
 // lob apex so the beam literally reaches the aim arc.
 const _geoPillar = new THREE.CylinderGeometry(0.18, 0.6, 1, 6, 1, true);
@@ -92,7 +92,7 @@ export class DeployBeacon {
     this.holoGlow.position.y = 1;
     this.group.add(this.holoGlow);
 
-    // Nothing glows until touchdown — a lit shaft streaking through the
+    // Nothing glows until touchdown - a lit shaft streaking through the
     // air reads as a trajectory bug, not a thrown device.
     this.holoGlow.visible = false;
 
@@ -129,7 +129,7 @@ export class DeployBeacon {
     pool.pillar.mesh.instanceMatrix.needsUpdate = true;
   }
 
-  /** Stretch the sky shaft along a direction for a given length — the
+  /** Stretch the sky shaft along a direction for a given length - the
    *  owner's beacon reaches it to the solved lob apex; defaults are a
    *  40m straight-up column. */
   setAim(dir: THREE.Vector3, len: number): void {

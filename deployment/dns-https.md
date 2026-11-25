@@ -53,19 +53,19 @@ Auth: JSON body `{"apikey": "...", "secretapikey": "..."}`, or the `X-API-Key` /
 ## anabatic.gg (client CDN)
 
 - Registered at Porkbun 2026-11-16; authoritative DNS delegated to Cloudflare
-  (`harleigh`/`piers.ns.cloudflare.com`) — set via `/domain/updateNs` API.
+  (`harleigh`/`piers.ns.cloudflare.com`) - set via `/domain/updateNs` API.
 - Cloudflare zone on the game account; `anabatic.gg` + `www` are attached as
-  custom domains on the `anabatic` Worker (static assets) — Workers custom
+  custom domains on the `anabatic` Worker (static assets) - Workers custom
   domains manage their own DNS records on the zone, no manual CNAME needed.
   Cert issuance follows zone activation (pending the .gg TLD publishing the
-  new NS — recheck with `nslookup -type=NS anabatic.gg 8.8.8.8`).
+  new NS - recheck with `nslookup -type=NS anabatic.gg 8.8.8.8`).
 - Canonical host is the apex: a Single Redirect Rule
   (`http_request_dynamic_redirect`, `www.anabatic.gg → 301 https://anabatic.gg`,
   path+query preserved) folds www into it. `anabatic.jprice-a.workers.dev`
-  stays reachable — workers.dev hostnames can't be disabled or redirected
+  stays reachable - workers.dev hostnames can't be disabled or redirected
   from our zone (same story for the stale `anabatic.pages.dev` Pages deploy).
 - Porkbun-side records for anabatic.gg (ALIAS/wildcard to pixie) are inert once
-  delegated; leave them. `jprice.app` DNS stays at Porkbun — unchanged.
+  delegated; leave them. `jprice.app` DNS stays at Porkbun - unchanged.
 
 ## Caddy (HTTPS front)
 
@@ -98,7 +98,7 @@ Auth: JSON body `{"apikey": "...", "secretapikey": "..."}`, or the `X-API-Key` /
 - Security headers are set in the same site block: `Strict-Transport-Security`,
   `X-Content-Type-Options nosniff`, `Referrer-Policy no-referrer`, and `-Server`.
   Previous config saved at `/etc/caddy/Caddyfile.bak` on the box.
-- 2026-11-23: `:8000` is `src/fleet.ts` (matchmaker) — it answers /health,
+- 2026-11-23: `:8000` is `src/fleet.ts` (matchmaker) - it answers /health,
   /join, /rooms but has NO /maps route, so spec-terrain fetches 404'd
   prod-wide until this fix. Live Caddyfile now routes `handle /maps*` →
   `localhost:8001` (a real worker) ahead of the @api block, same pattern

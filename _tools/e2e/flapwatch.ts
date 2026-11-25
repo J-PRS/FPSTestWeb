@@ -1,5 +1,5 @@
 /**
- * flapwatch.ts — sit a real client in a room for 60s and record every
+ * flapwatch.ts - sit a real client in a room for 60s and record every
  * spontaneous disconnect/reconnect plus the server-side reason lines.
  *
  *   bun _tools/e2e/flapwatch.ts [seconds]
@@ -11,7 +11,7 @@ const seconds = Number(process.argv[2] ?? 60);
 const stack = await upStack();
 const client = await launchClient(stack.clientUrl('&room=e2eflap&bots=4'));
 
-// Console capture — 'Disconnected'/'tier:'/'Connected as' land here.
+// Console capture - 'Disconnected'/'tier:'/'Connected as' land here.
 const events: string[] = [];
 client.page.on('console', (msg) => {
   const t = msg.text();
@@ -22,7 +22,7 @@ client.page.on('console', (msg) => {
 
 try {
   await client.waitFor(`t.networkManager && t.networkManager.isConnected()`, 30000);
-  console.log(`connected — watching ${seconds}s`);
+  console.log(`connected - watching ${seconds}s`);
   const t0 = Date.now();
   while (Date.now() - t0 < seconds * 1000) {
     await new Promise((r) => setTimeout(r, 2000));

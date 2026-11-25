@@ -9,7 +9,7 @@ interface RoomPeek {
   rateLimiter: { limits: Map<string, Map<string, unknown>> };
 }
 
-// removePlayerCompletely is THE depart funnel — every player-keyed
+// removePlayerCompletely is THE depart funnel - every player-keyed
 // registry must drain through it or a kicked/reaped/hopping player
 // leaves per-id state in the room for its life (the stale-key class
 // that produced §2.58-§2.90's fixes). A new keyed map without a delete
@@ -35,8 +35,8 @@ describe('scenario: depart funnel purges all per-player state', () => {
       expect(m.has(p.id)).toBe(false);
     }
     expect(r.wireIds.has(p.id)).toBe(false);
-    // The u16 retires into the quiet-window ledger — reissue after
-    // WIRE_ID_QUIET_MS, never a live alias — but the live binding dies.
+    // The u16 retires into the quiet-window ledger - reissue after
+    // WIRE_ID_QUIET_MS, never a live alias - but the live binding dies.
     expect(r.rateLimiter.limits.has(p.id)).toBe(false);
   });
 });

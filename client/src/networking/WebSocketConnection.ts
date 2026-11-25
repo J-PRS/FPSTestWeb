@@ -8,13 +8,13 @@ import { netLogger } from './netLog.js';
 import { WS_RECONNECT_INTERVAL } from '../core/config.js';
 import type { ServerMessage } from '../../../shared/protocol.js';
 
-// netLogger, not ChildLogger — this file also runs inside the net worker,
+// netLogger, not ChildLogger - this file also runs inside the net worker,
 // where Logger's settings/urlParams imports would crash on load.
 const logger = netLogger('WebSocketConnection');
 
 export interface ConnectionConfig {
   url: string;
-  /** Fleet hook: re-resolve the connect target before a retry — a dead
+  /** Fleet hook: re-resolve the connect target before a retry - a dead
    *  worker's direct URL would otherwise be retried forever while the
    *  room already re-homed elsewhere. null → keep config.url. */
   resolveUrl?: () => Promise<string | null>;
@@ -26,7 +26,7 @@ export interface ConnectionConfig {
   onMessage?: (data: ServerMessage) => void;
   onBinaryMessage?: (data: Uint8Array) => void;
   /** Worker transports report their own ping RTT (measured off the main
-   *  thread — the honest wire number). */
+   *  thread - the honest wire number). */
   onRtt?: (rttMs: number) => void;
 }
 
@@ -40,38 +40,38 @@ export class WebSocketConnection {
   private messageQueue: { data: string | Uint8Array; type?: string; at: number }[] = [];
   private readonly MAX_QUEUE_SIZE = 100;
   // Queue-staleness policy (mirrors the server journal's volatile split):
-  // KEEP_NEWEST types only ever flush the freshest entry — a reconnect
+  // KEEP_NEWEST types only ever flush the freshest entry - a reconnect
   // shouldn't replay 100 stale positions. KEEP_ALWAYS types are durable
   // intents that survive any gap (a chat line, a loadout pick). Everything
-  // else — claims and one-shot intents like deploy/shot/skillUse — is only
+  // else - claims and one-shot intents like deploy/shot/skillUse - is only
   // worth sending inside STALE_MS; older than that it references a sim
   // moment that no longer exists and the server would reject it anyway.
-  // No 'shotFired': it's NOT a replaceable state update — each queued
+  // No 'shotFired': it's NOT a replaceable state update - each queued
   // fire is a distinct shell the server must either spawn or reject.
   // KEEP_NEWEST evicted earlier fires when a newer one queued behind a
   // dead lane: the ghost-shell class (predicted hit, server never saw
   // the intent). It rides the default STALE_MS window like aoeShot.
   private static readonly KEEP_NEWEST = new Set(['inputMove', 'position', 'teleport', 'jump', 'jetpack']);
-  // No 'pong': a queued pong's timestamp goes stale in the queue — the
+  // No 'pong': a queued pong's timestamp goes stale in the queue - the
   // echo arrives with seconds of phantom transit and poisons the server's
   // transit EMA; a missing RTT sample costs nothing by comparison.
-  // No 'respawn'/'switchRoom'/'throwFlag' either — same rule NM's QUEUEABLE
+  // No 'respawn'/'switchRoom'/'throwFlag' either - same rule NM's QUEUEABLE
   // applies: a suicide or room-hop queued pre-flap and flushed into the
   // next session is worse than losing the click. They fall under STALE_MS.
   private static readonly KEEP_ALWAYS = new Set(['join', 'chat', 'classUpdate', 'perkUpdate', 'snapshotRequest', 'resync']);
   private static readonly STALE_MS = 3000;
   private hasLoggedConnectionError = false;
-  // 'close' fires asynchronously — a deliberate disconnect() would
+  // 'close' fires asynchronously - a deliberate disconnect() would
   // otherwise reach the close handler below and schedule a reconnect,
   // resurrecting a session the caller wanted gone.
   private closedIntentionally = false;
   // minUptime damper (Colyseus): a session that dies before it ever
-  // stabilized is a flap candidate — immediate retry just loops connect →
+  // stabilized is a flap candidate - immediate retry just loops connect →
   // die → connect. Uptime <5s gets a 4x backoff instead of the base tick.
   private openedAt = 0;
   private static readonly MIN_UPTIME_MS = 5000;
   /** A black-holed connect (host up, port filtered, server dead) sits in
-   *  CONNECTING for the OS TCP timeout (~2min) firing NO events — the
+   *  CONNECTING for the OS TCP timeout (~2min) firing NO events - the
    *  reconnect loop starves that whole window. Bound the handshake; the
    *  close it triggers feeds the normal retry path. */
   private connectTimer: ReturnType<typeof setTimeout> | null = null;
@@ -100,7 +100,7 @@ export class WebSocketConnection {
       if (this.connectTimer) {clearTimeout(this.connectTimer);}
       this.connectTimer = setTimeout((): void => {
         if (this.ws === sock && sock.readyState === WebSocket.CONNECTING) {
-          logger.warn(`connect handshake stuck ${WebSocketConnection.CONNECT_MS}ms — closing to retry`);
+          logger.warn(`connect handshake stuck ${WebSocketConnection.CONNECT_MS}ms - closing to retry`);
           sock.close();
         }
       }, WebSocketConnection.CONNECT_MS);
@@ -140,7 +140,7 @@ export class WebSocketConnection {
         if (this.closedIntentionally) {return;}
 
         // Attempt reconnection
-        // ?? not || — an explicit 0 means "never reconnect", not "five tries"
+        // ?? not || - an explicit 0 means "never reconnect", not "five tries"
         if (this.reconnectAttempts < (this.config.maxReconnectAttempts ?? 5)) {
 this.reconnectAttempts += 1;
           const uptime = this.openedAt ? Date.now() - this.openedAt : 0;
@@ -148,12 +148,12 @@ this.reconnectAttempts += 1;
             ? (this.config.reconnectInterval ?? 1000) * 4
             : this.config.reconnectInterval;
           if (uptime < WebSocketConnection.MIN_UPTIME_MS) {
-            logger.warn(`session died at ${Math.round(uptime)}ms uptime (${event.code}) — backoff ${delay}ms (flap damper)`);
+            logger.warn(`session died at ${Math.round(uptime)}ms uptime (${event.code}) - backoff ${delay}ms (flap damper)`);
           } else {
             logger.info(`Reconnection attempt ${this.reconnectAttempts} in ${delay}ms`);
           }
           this.reconnectTimer = setTimeout((): void => {
-            // Fleet: re-resolve through the matchmaker — the room may
+            // Fleet: re-resolve through the matchmaker - the room may
             // have re-homed onto a live worker since this URL died. Only
             // async when a resolver exists: an unconditional await pushed
             // plain-WS reconnects past the timer tick for no benefit.
@@ -166,7 +166,7 @@ this.reconnectAttempts += 1;
                   logger.info(`reconnect re-resolved ${this.config.url} -> ${next}`);
                   this.config.url = next;
                 }
-              } catch { /* keep the last URL — matchmaker hiccup isn't fatal */ }
+              } catch { /* keep the last URL - matchmaker hiccup isn't fatal */ }
               this.connect();
             })();
           }, delay);
@@ -204,7 +204,7 @@ this.reconnectAttempts += 1;
   }
 
   private handleTextMessage(data: string): void {
-    // Binary data can arrive as a string — non-printable first char means it's
+    // Binary data can arrive as a string - non-printable first char means it's
     // really binary; convert and route to the binary handler
     if (data.charCodeAt(0) < 32 || data.charCodeAt(0) > 126) {
       logger.warn('Binary data received as string, converting to Uint8Array');
@@ -240,7 +240,7 @@ this.reconnectAttempts += 1;
       }
       return;
     }
-    logger.warn('Binary frame with no onBinaryMessage callback — dropped');
+    logger.warn('Binary frame with no onBinaryMessage callback - dropped');
   }
 
   /**
@@ -267,7 +267,7 @@ this.reconnectAttempts += 1;
    */
   send(data: string | Uint8Array): boolean {
     if (!this.isConnected || !this.ws) {
-      // Binary frames are volatile state (position) — only the newest one
+      // Binary frames are volatile state (position) - only the newest one
       // is worth flushing after reconnect; drop queued predecessors instead
       // of replaying 100 stale positions into the live socket.
       let type: string | undefined = undefined;
@@ -295,7 +295,7 @@ this.reconnectAttempts += 1;
         // under newer TS DOM types (SharedArrayBuffer possibility)
         this.ws.send(new Uint8Array(data));
       } else {
-        logger.warn('send() called with non-string/non-binary data — dropped');
+        logger.warn('send() called with non-string/non-binary data - dropped');
         return false;
       }
       return true;

@@ -1,4 +1,4 @@
-// The third-person hand prop — one merged geometry + shared material per
+// The third-person hand prop - one merged geometry + shared material per
 // remote (two meshes used to cost a draw call apiece). Owns the gun
 // group, its mount (hand-bone per-axis / palm-line / world-frame /
 // model-root socket), the per-frame bone-follow, and the baked-weapon
@@ -38,7 +38,7 @@ export interface GunAttachArgs {
 }
 
 export class PlayerGun {
-  /** The baked-geo swap also invalidates the model's wireframe capture —
+  /** The baked-geo swap also invalidates the model's wireframe capture -
    *  PlayerModel sets this once. */
   onGeoSwap: (() => void) | null = null;
 
@@ -46,20 +46,20 @@ export class PlayerGun {
   mesh: THREE.Mesh | null = null;
   muzzleFlash: THREE.Sprite | null = null;
   // Weapon switches fire before the GLB loads (spawn loadout races the
-  // async mesh) — the pick stashes here so attach's tail can re-apply it
+  // async mesh) - the pick stashes here so attach's tail can re-apply it
   // the moment a mount exists instead of dropping it.
   heldWeapon = -1;
-  // Base transform the fx envelopes (kick/swap/throw/punch) compose on —
+  // Base transform the fx envelopes (kick/swap/throw/punch) compose on -
   // ModelFx reads these through the host surface each frame.
   unit = 1; // 1 world meter in bone-space units
   baseY = 0;
   baseZ = 0;
   restX = 0; // socket-mounted guns park at a lateral offset
-  baseX = 0; // mannequin attach pitch — recoil adds on top
+  baseX = 0; // mannequin attach pitch - recoil adds on top
   kickZ = 0;
   baseQuat: THREE.Quaternion | null = null;
   size = 0.7;
-  // Bone-mounted gun: world scale is renormalized every follow — rigs
+  // Bone-mounted gun: world scale is renormalized every follow - rigs
   // like polyart carry non-uniform armature scale that shifts with the
   // pose, so a one-time per-axis divide still let the prop stretch
   // needle-thin (the "sword" gun).
@@ -95,7 +95,7 @@ export class PlayerGun {
     }
   }
 
-  /** Procedural gun in the right hand — follows every animation.
+  /** Procedural gun in the right hand - follows every animation.
    *  Bone-mounted on rigs whose bones match the rendered body
    *  (mannequin/robot), socket-mounted on class bodies whose armature
    *  frames don't (cyber's bones sit ~98 units off). */
@@ -112,7 +112,7 @@ export class PlayerGun {
     this.attachBone(a, a.handBone);
   }
 
-  /** Hand-bone mount — palms / world-frame / per-axis variants. */
+  /** Hand-bone mount - palms / world-frame / per-axis variants. */
   private attachBone(a: GunAttachArgs, handBone: THREE.Bone): void {
     const { model, modelScale, mount } = a;
     const group = this.group!;
@@ -125,7 +125,7 @@ export class PlayerGun {
     }
     if (mount?.world && model) {
       // World-frame mount: the prop parents to the model root and tracks
-      // the bone's world transform in follow() — rigs with rotated
+      // the bone's world transform in follow() - rigs with rotated
       // non-uniform armature scale shear a bone-parented prop into a
       // needle, which no per-axis scale compensation can undo.
       this.aimPin = Boolean(mount.aimPin);
@@ -138,7 +138,7 @@ export class PlayerGun {
     this.attachPerAxis(mount, group, ws);
     // Muzzle flash: additive sprite at the barrel tip, flashed on
     // fire() and faded in update(). Cheap (one sprite per remote),
-    // blooms nicely at distance — this is what makes remote fire
+    // blooms nicely at distance - this is what makes remote fire
     // readable when tracking small targets in the sky.
     this.muzzleFlash = ModelFx.buildMuzzleFlash();
     group.add(this.muzzleFlash);
@@ -146,7 +146,7 @@ export class PlayerGun {
     if (this.heldWeapon >= 0) {this.setWeapon(this.heldWeapon);}
   }
 
-  /** Palm-line mount state: model-root prop driven per frame — position
+  /** Palm-line mount state: model-root prop driven per frame - position
    *  at the grip palm, +Z along grip→foregrip. No authored quat: the
    *  palm line IS the barrel axis the clip intends, so it survives
    *  every clip's differing hand basis. */
@@ -180,13 +180,13 @@ export class PlayerGun {
     // Orientation comes from the manifest: euler rigs (mannequin) roll
     // recoil through baseX; quat rigs write baseQuat so fx
     // envelopes compose on top instead of stomping rotation.x/z.
-    // Palm axes differ per rig family — quats were solved per rig on the
+    // Palm axes differ per rig family - quats were solved per rig on the
     // posedump loop, tune via debugSetGunRot.
     if (mount?.euler) {
       group.rotation.set(mount.euler[0], mount.euler[1], mount.euler[2]);
       // Same bone-frame trap as the position kick: rotation.x on an euler
       // mount is arbitrary in bone space, so the fx pitch delta swung the
-      // gun sideways. Stash the rest orientation as a quat — the fx path
+      // gun sideways. Stash the rest orientation as a quat - the fx path
       // then composes deltas in the gun's own frame (muzzle-up pitch).
       this.baseQuat = group.quaternion.clone();
     } else if (mount?.quat) {
@@ -222,7 +222,7 @@ export class PlayerGun {
     if (this.heldWeapon >= 0) {this.setWeapon(this.heldWeapon);}
   }
 
-  // Model-root mount tail shared by the palms/world branches — the prop
+  // Model-root mount tail shared by the palms/world branches - the prop
   // lives under the model, not the hand bone, so uniform modelScale is
   // the only scale compensation needed.
   private mountOnModel(bone: THREE.Object3D | null, mount: RigMount, model: THREE.Object3D, modelScale: number): void {
@@ -238,7 +238,7 @@ export class PlayerGun {
     if (this.heldWeapon >= 0) {this.setWeapon(this.heldWeapon);}
   }
 
-  /** Per-frame bone follow for the model-root mounts — rewrites the fx
+  /** Per-frame bone follow for the model-root mounts - rewrites the fx
    *  base fields from the bone's live world transform so tickGunFx
    *  composes kick/swap/throw deltas on top of these. */
   follow(dt: number, model: THREE.Object3D | null, modelScale: number, handBoneL: THREE.Bone | null, pitch = 0): void {
@@ -251,10 +251,10 @@ export class PlayerGun {
     this.restX = _gunV.x; this.baseY = _gunV.y; this.baseZ = _gunV.z;
     if (this.palms && handBoneL) {this.followPalms(model, handBoneL, dt);}
     else if (this.aimPin) {
-      // Orientation = model forward tilted by aim pitch — the hand
+      // Orientation = model forward tilted by aim pitch - the hand
       // quat is poisoned by the aim layer on these rigs, so only the
       // seat position (above) follows the bone. +Z group axis already
-      // lands model-forward here (no π flip — that made the barrel
+      // lands model-forward here (no π flip - that made the barrel
       // face backward in the lineup).
       this.baseQuat!.setFromAxisAngle(_gunDir.set(1, 0, 0), -pitch);
     } else {
@@ -274,12 +274,12 @@ export class PlayerGun {
     _gunDir.subVectors(_gunPalmL, _gunV);
     const len = _gunDir.length();
     if (len > 0.03) {_gunDir.divideScalar(len);} else {_gunDir.set(0, 0, -1);}
-    // |z| guard: hand-splits (one-hand clips) give lateral axes —
+    // |z| guard: hand-splits (one-hand clips) give lateral axes -
     // fall back to model forward. Either z sign is valid: rigs grip
     // both handednesses (polyart's palm line runs +Z).
     if (Math.abs(_gunDir.z) < 0.15) {_gunDir.set(0, 0, -1);}
     if (this.palmFlip) {_gunDir.negate();}
-    // Seat offset along the barrel — right-palm seat alone reads too
+    // Seat offset along the barrel - right-palm seat alone reads too
     // far back on two-hand holds (polyart's marine grip).
     if (this.palmFwd || this.palmUp) {
       _gunV.addScaledVector(_gunDir, this.palmFwd);
@@ -296,21 +296,21 @@ export class PlayerGun {
     this.baseQuat!.slerp(_gunQ2, Math.min(dt * 14, 1));
   }
 
-  /** Barrel-tip world point — third-person beam/tracer anchor. */
+  /** Barrel-tip world point - third-person beam/tracer anchor. */
   muzzleWorld(out: THREE.Vector3): boolean {
     if (!this.muzzleFlash) {return false;}
     this.muzzleFlash.getWorldPosition(out);
     return true;
   }
 
-  /** Live-tune the hand-bone mount rotation (posedump loop) — deg euler. */
+  /** Live-tune the hand-bone mount rotation (posedump loop) - deg euler. */
   setRotDeg(x: number, y: number, z: number): void {
     this.group?.rotation.set(x * Math.PI / 180, y * Math.PI / 180, z * Math.PI / 180);
   }
 
   /** Swap the hand prop to the real weapon's silhouette. The wire only
    *  reveals a remote's weapon when they use it (playerShot/kill feed),
-   *  so types without a baked model — or not yet seen firing — keep the
+   *  so types without a baked model - or not yet seen firing - keep the
    *  generic prop rather than guess wrong. */
   setWeapon(wt: number): void {
     this.heldWeapon = wt;
@@ -321,14 +321,14 @@ export class PlayerGun {
       this.mesh.geometry = geo;
       // Baked models carry their own per-part materials; the generic prop
       // keeps its shared grey. The cached mats ARE the viewmodel's shared
-      // palette (bodyMat/darkMat) — assigned raw because setGhost swaps
+      // palette (bodyMat/darkMat) - assigned raw because setGhost swaps
       // material references instead of mutating them, so a shimmer can't
       // leak into other models. Sharing also skips r184's clone() cost:
       // Material.copy runs a full toJSON on textured mats (PNG-encodes
       // every map), which profiled at ~20% of the frame during a fight.
       this.mesh.material = hit ? hit.mats : PlayerGun.mat!;
       this.onGeoSwap?.();
-      // Flash rides the baked model's real muzzle, not a fixed offset —
+      // Flash rides the baked model's real muzzle, not a fixed offset -
       // each baked geo already carries its bounding box from the baker.
       if (this.muzzleFlash && geo.boundingBox) {
         this.muzzleFlash.position.set(0, 0.05, geo.boundingBox.max.z + 0.08);

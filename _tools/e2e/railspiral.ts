@@ -1,5 +1,5 @@
 /**
- * railspiral.ts — fire the railgun straight up and screenshot the Q2 coil
+ * railspiral.ts - fire the railgun straight up and screenshot the Q2 coil
  * mid-flight. The coil is distance-phased (not time), so a vertical shot
  * keeps the whole helix on-screen under the ascending slug.
  *   bun _tools/e2e/railspiral.ts
@@ -23,7 +23,7 @@ try {
     const { weaponDef } = await import('/src/weapons.ts');
     const p = t.player;
     const V = p.pos.constructor;
-    // Straight up — the coil hangs in the air while the slug climbs.
+    // Straight up - the coil hangs in the air while the slug climbs.
     const spawn = p.pos.clone().add(new V(0, 1.4, 0));
     p.onWeaponFire(weaponDef(7), {
       origin: spawn, dir: new V(0.12, 1, 0).normalize(),

@@ -2,9 +2,9 @@ import type * as THREE from 'three';
 import { audio } from '../audio.js';
 import { ctx, play, osc, noise, layer } from './util.js';
 
-// Lightning gun beam loop — a CONTINUOUS drone under the per-tick crackle.
+// Lightning gun beam loop - a CONTINUOUS drone under the per-tick crackle.
 // The hum is the real LG voice: two detuned saws lowpassed into a
-// transformer growl + a hiss band. beamLoop() is keepalive — call every
+// transformer growl + a hiss band. beamLoop() is keepalive - call every
 // tick while firing; beamLoopStop() ramps it out when the trigger drops.
 
 let lgLoopGain: GainNode | null = null;
@@ -13,7 +13,7 @@ const lgLoopSrcs: AudioScheduledSourceNode[] = [];
 export function beamLoop(): void {
   const bus = audio.sfxBus, c = ctx();
   if (!bus || !c) {return;}
-  if (lgLoopGain) {return;} // already droning — keepalive is implicit
+  if (lgLoopGain) {return;} // already droning - keepalive is implicit
   const g = c.createGain();
   g.connect(bus);
   g.gain.value = 0.0001;
@@ -31,7 +31,7 @@ export function beamLoop(): void {
     o.start();
     lgLoopSrcs.push(o);
   }
-  // Arc hiss: filtered noise on top — the electricity flavor
+  // Arc hiss: filtered noise on top - the electricity flavor
   if (audio.noise) {
     const n = c.createBufferSource();
     n.buffer = audio.noise; n.loop = true;

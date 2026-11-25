@@ -17,7 +17,7 @@ import { TerrainFoot } from '../effects/terrainFoot.js';
 import { writeTotemInstances } from './totemVisual.js';
 export { totemParts } from './totemVisual.js';
 
-// 'materialize' is spawn dressing — the shared sim has no state for it;
+// 'materialize' is spawn dressing - the shared sim has no state for it;
 // the entity runs the grow-in, then hands control to stepTotem.
 type TotemState = 'materialize' | 'aim' | 'charge' | 'blinkOut' | 'blinkIn';
 
@@ -25,9 +25,9 @@ const _v = new THREE.Vector3();
 
 
 /**
- * Sniper totem — the perpendicular-movement teacher. Blinks to high ground,
+ * Sniper totem - the perpendicular-movement teacher. Blinks to high ground,
  * charges a visible aim-beam at the player, fires a fast flat bolt.
- * Renders into the shared totem swarm; the TerrainFoot stays per-instance —
+ * Renders into the shared totem swarm; the TerrainFoot stays per-instance - 
  * it conforms to the local heightmap, which instancing can't express.
  */
 export class Totem implements Targetable, SwarmSlotOwner {
@@ -36,7 +36,7 @@ export class Totem implements Targetable, SwarmSlotOwner {
   readonly variant = 0;
 
   pos: THREE.Vector3;
-  vel = new THREE.Vector3(); // never ballistic — it blinks, not hops
+  vel = new THREE.Vector3(); // never ballistic - it blinks, not hops
   yaw = 0;                     // netDriven: face the committed target
   dead = false;
   readonly uber: boolean;
@@ -44,9 +44,9 @@ export class Totem implements Targetable, SwarmSlotOwner {
   maxHealth: number;
   radius: number;
   // Obelisk hitbox: the 4-sided shaft is 0.7×radius at the base corners
-  // tapering to ~0.35 — a sphere at scale-radius is ~2× too fat at the
+  // tapering to ~0.35 - a sphere at scale-radius is ~2× too fat at the
   // top. 0.68 splits the difference (corner-grazes at the base, mildly
-  // generous at the tip — better than whiffing the visible shaft).
+  // generous at the tip - better than whiffing the visible shaft).
   hitRadius = 0;
   // Capsule covers feet→cap tip: shaft 4.2 + cap ~1.0, all ×radius scale.
   capsuleTop = 0;
@@ -55,15 +55,15 @@ export class Totem implements Targetable, SwarmSlotOwner {
 
   swarmSlot = -1;
   shadowSlot = -1;
-  hasSlots = false; // public — writeTotemInstances gates on it
-  foot: TerrainFoot | null = null; // public — totemFsm conforms it on arrival
-  terrain: Terrain;               // public — totemFsm height-samples blinks
+  hasSlots = false; // public - writeTotemInstances gates on it
+  foot: TerrainFoot | null = null; // public - totemFsm conforms it on arrival
+  terrain: Terrain;               // public - totemFsm height-samples blinks
 
-  // Visual channel — public so totemVisual.ts can read the flat fields
+  // Visual channel - public so totemVisual.ts can read the flat fields
   // (same host-interface pattern as ballNet).
   bodyScale = 0.3;   // materialize grow-in / blinkOut shrink
   eyeScale = 0.4;
-  eyeBright = 0;     // 0..1 charge heat — instanceColor on the eye quad
+  eyeBright = 0;     // 0..1 charge heat - instanceColor on the eye quad
   beamOn = false;
   beamOpacity = 0;
   beamWidth = 0.65;
@@ -74,16 +74,16 @@ export class Totem implements Targetable, SwarmSlotOwner {
 
   state: TotemState = 'materialize';
   stateTimer = TOTEM_MATERIALIZE;
-  // Stagger lock: every hit sets ~2.1s of "can't blink" — sustained fire
+  // Stagger lock: every hit sets ~2.1s of "can't blink" - sustained fire
   // pins the obelisk in place. That's the counterplay: it can still shoot
   // back, but it can't escape while you're landing damage. Mirrors the
   // sim's stunTimer.
   staggerT = 0;
-  lockDir = new THREE.Vector3();   // locked firing direction — mirrored from the sim's committed line
+  lockDir = new THREE.Vector3();   // locked firing direction - mirrored from the sim's committed line
   lockDist = 0;
   beamFade = 0;                    // post-shot beam decay timer
 
-  /** netDriven = server-authoritative replay — the shared SimTotem drives
+  /** netDriven = server-authoritative replay - the shared SimTotem drives
    *  the state machine; this class only mirrors it into the visuals. */
   netDriven = false;
   netId = 0;
@@ -118,7 +118,7 @@ export class Totem implements Targetable, SwarmSlotOwner {
     }
   }
 
-  /** 'fire' edge — the discharge flash; damage is the authority's job. */
+  /** 'fire' edge - the discharge flash; damage is the authority's job. */
   onSimFire(): void {
     this.beamWidth = this.uber ? UBER_TOTEM_BEAM_WIDTH * 0.5 : 0.3;
     this.beamOpacity = 1;
@@ -128,7 +128,7 @@ export class Totem implements Targetable, SwarmSlotOwner {
     this.chargeGlow = 0;
   }
 
-  /** pos = beam impact point — the sniper sits a map away from where the
+  /** pos = beam impact point - the sniper sits a map away from where the
    *  ray lands. */
   onBoltHit?: (t: Totem, pos: THREE.Vector3) => void;
   onBoltLand?: (pos: THREE.Vector3) => void;
@@ -144,14 +144,14 @@ export class Totem implements Targetable, SwarmSlotOwner {
     this.radius = uber ? UBER_TOTEM_RADIUS : TOTEM_RADIUS;
     this.hitRadius = this.radius * 0.68;
     this.capsuleTop = 5.2 * this.radius; // visual top: cap tip at 5.2r
-    // Uber reads as a crowned elder — gold-bronze massif, not obsidian
+    // Uber reads as a crowned elder - gold-bronze massif, not obsidian
     this.color = new THREE.Color(uber ? 0x5A_40_20 : 0x2A_24_38);
     this.scale = uber ? 2.4 : 1.4;
 
     this.pos = pos.clone();
     this.pos.y = terrain.getHeight(pos.x, pos.z);
 
-    // Local authority: the same shared sim the wire replays — aim/charge/
+    // Local authority: the same shared sim the wire replays - aim/charge/
     // blink state machine, lock line, blink perch picks all live there.
     this.sim = makeSimTotem(this.id, { x: this.pos.x, y: this.pos.y, z: this.pos.z }, uber, this.id, 'totem');
     this.health = this.sim.health;
@@ -160,7 +160,7 @@ export class Totem implements Targetable, SwarmSlotOwner {
     this.hasSlots = allocSlots('totem', this);
     if (!this.hasSlots) {this.dead = true;}
 
-    // Foundation foot — obelisk rim extruded into the dirt. Per-instance:
+    // Foundation foot - obelisk rim extruded into the dirt. Per-instance:
     // it conform-samples the heightmap, which an InstancedMesh can't express.
     this.foot = new TerrainFoot(scene, this.radius * 0.66);
     this.foot.conform(this.pos.x, this.pos.z, this.pos.y, terrain);
@@ -186,7 +186,7 @@ export class Totem implements Targetable, SwarmSlotOwner {
   }
 
   // 'fire' event: resolve the locked beam against the LIVE player
-  // position — same contract as totemFireTargets on the server.
+  // position - same contract as totemFireTargets on the server.
   private fireBeam(s: SimTotem, playerPos: THREE.Vector3): void {
     this.onSimFire();
     const ex = s.x, ey = s.y + s.sp.EYE_HEIGHT * s.radius, ez = s.z;
@@ -200,7 +200,7 @@ export class Totem implements Targetable, SwarmSlotOwner {
     }
   }
 
-  // Grow-in dressing — the sim has no materialize state; it idles in
+  // Grow-in dressing - the sim has no materialize state; it idles in
   // 'aim' until the body exists. Caller guarantees materialize-or-simless.
   private tickMaterialize(dt: number): void {
     this.stateTimer -= dt;
@@ -215,7 +215,7 @@ export class Totem implements Targetable, SwarmSlotOwner {
     }
   }
 
-  /** netDriven leg — the shared sim owns the state machine; this maps its
+  /** netDriven leg - the shared sim owns the state machine; this maps its
    *  state onto the same visual fields the offline path animates. */
   private updateNet(dt: number, terrain: Terrain): void {
     const s = this.sim;
@@ -227,7 +227,7 @@ export class Totem implements Targetable, SwarmSlotOwner {
     if (this.foot) {getShadows()?.set(this, this.pos, this.radius * 0.9, 0.35);}
   }
 
-  /** Sim state → visual fields — shared by the net replay and the local
+  /** Sim state → visual fields - shared by the net replay and the local
    *  authority paths so blink/charge read identically either way. */
   private mirrorSim(dt: number, prevState: SimTotem['state']): void {
     const s = this.sim!;
@@ -256,7 +256,7 @@ export class Totem implements Targetable, SwarmSlotOwner {
         this.beamOn = false;
         this.foot!.mesh.visible = false;
       } else {
-        // aim — body fully materialized; post-blink arrival re-foots.
+        // aim - body fully materialized; post-blink arrival re-foots.
         if (prevState === 'blinkIn' || this.bodyScale < 1) {
           this.bodyScale = 1;
           this.shimmerOn = false;
@@ -266,7 +266,7 @@ export class Totem implements Targetable, SwarmSlotOwner {
         this.eyeBright = 0.8;
         this.eyeScale = 1.1;
       }
-      // Beam afterglow decay — the net path's only decay site (local
+      // Beam afterglow decay - the net path's only decay site (local
       // update() runs its own after the state step).
       if (this.beamFade > 0) {
         this.beamFade -= dt;
@@ -281,7 +281,7 @@ export class Totem implements Targetable, SwarmSlotOwner {
     writeTotemInstances(this);
   }
 
-  // Anchored — a blast during charge drops the aim. Staggered it can't
+  // Anchored - a blast during charge drops the aim. Staggered it can't
   // even flee: the charge fizzles but the totem holds its ground. Unpinned,
   // the blast spends the shot budget and the sim relocates on its next
   // aim step (its own perch rules, not a caller-issued blink).
@@ -290,7 +290,7 @@ export class Totem implements Targetable, SwarmSlotOwner {
     if (!s || s.state !== 'charge') {return;}
     if (s.stunTimer > 0 || s.blinkCd > 0) {
       s.state = 'aim';
-      s.windupTimer = Math.max(s.windupTimer, 0.4); // fizzle — refire isn't free
+      s.windupTimer = Math.max(s.windupTimer, 0.4); // fizzle - refire isn't free
     } else {
       s.state = 'aim';
       s.shotsFired = s.sp.RELOCATE_SHOTS; // relocate check fires next aim step
@@ -308,7 +308,7 @@ export class Totem implements Targetable, SwarmSlotOwner {
 
   takeDamage(damage: number, opts?: { serverPaid?: boolean }): boolean {
     if (this.netDriven) {
-      // Claim-only — the authority decides; a local flash still telegraphs.
+      // Claim-only - the authority decides; a local flash still telegraphs.
       this.flash = 0.12;
       return claimDamageMelee(this, damage, Totem.hitClaim, opts?.serverPaid);
     }

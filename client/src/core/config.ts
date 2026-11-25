@@ -248,9 +248,9 @@ export const ROLLER_HIT_FORCE = 22;      // shove on contact
 // Tumbleweed - destructible rolling props. Wind-blown (same drift direction
 // as the ambient dust), bounce off slopes, pop into twigs when shot.
 export const WEED_SPAWN_INTERVAL = 2.5;
-export const WEED_SPAWN_MIN = 40;      // spawn upwind of the player…
+export const WEED_SPAWN_MIN = 40;      // spawn upwind of the player...
 export const WEED_SPAWN_MAX = 70;
-export const WEED_KILL_DIST = 110;     // …despawn once blown this far past
+export const WEED_KILL_DIST = 110;     // ...despawn once blown this far past
 export const WEED_RADIUS = 1.5;
 export const WEED_HEALTH = 25;           // pops to any direct hit
 export const WEED_SPEED = 7;           // cruise speed downwind

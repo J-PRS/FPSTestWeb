@@ -3,7 +3,7 @@ import { botDisplayName } from '../../../../shared/botNames.js';
 import type { HUD } from '../hud.js';
 import { hudRegion } from './regions.js';
 
-// HUD chrome family — kill feed, match clock + flag chips, death
+// HUD chrome family - kill feed, match clock + flag chips, death
 // vignette/countdown, spectator hint, status-effect chip+vignette.
 // All flip DOM elements only; field state lives on the HUD.
 
@@ -17,7 +17,7 @@ else if (st === 'carried') {el.textContent = '⚑ TAKEN';}
 };
 
 // Enum-name reverse lookup: `WeaponType[7]` → 'PlasmaCannon'. Unknown/absent → nothing shown.
-// Projectile airtime rides after the weapon: `[PlasmaCannon] [1.3s]` —
+// Projectile airtime rides after the weapon: `[PlasmaCannon] [1.3s]` - 
 // long-lob kills earn the visible flight time. Sub-100ms hits are
 // effectively point-blank; the bracket would just be noise.
 function weaponTag(weapon: number | undefined, air: number | undefined): string {
@@ -26,7 +26,7 @@ function weaponTag(weapon: number | undefined, air: number | undefined): string 
     return wName || airTag ? ` ${wName}${airTag} ` : '';
 }
 
-// Self-inflicted kill (own splash): "X cratered" — "X ▸ X" reads as a
+// Self-inflicted kill (own splash): "X cratered" - "X ▸ X" reads as a
 // normal frag in the feed.
 function killRow(shooter: string, target: string, localIsShooter: boolean, localIsTarget: boolean, meta?: { shooter?: string; target?: string; weapon?: number; air?: number; sName?: string; tName?: string }): HTMLDivElement {
     const { shooter: sTeam, target: tTeam, weapon, air, sName, tName } = meta ?? {};
@@ -35,7 +35,7 @@ function killRow(shooter: string, target: string, localIsShooter: boolean, local
     if (localIsShooter) {row.classList.add('me');}
     const suicide = shooter === target;
     const s = document.createElement('span');
-    // Team tint like the TAB board — alpha/bravo first letter keys the class.
+    // Team tint like the TAB board - alpha/bravo first letter keys the class.
     s.className = `kf-s${  sTeam ? ` tm-${sTeam[0]}` : ''}`;
     s.textContent = shooter === 'environment' ? '☠' : (sName ?? botDisplayName(shooter));
     const w = document.createElement('span');
@@ -55,10 +55,10 @@ export function feedKill(h: HUD, shooter: string, target: string, localIsShooter
     const row = killRow(shooter, target, localIsShooter, localIsTarget, meta);
     h.killFeed.append(row);
     while (h.killFeed.childElementCount > 6) {h.killFeed.firstElementChild!.remove();}
-    // Hard expiry — a fading ghost row reads as a smear while the stack
+    // Hard expiry - a fading ghost row reads as a smear while the stack
     // snaps up through it; classic feeds just cut the row in one frame.
     setTimeout((): void => row.remove(), 5200);
-    // Kills render ONCE, here — the #player-list log (logEvent) keeps the
+    // Kills render ONCE, here - the #player-list log (logEvent) keeps the
     // non-frag timeline (flags, match text) or every kill doubles up.
   }
 
@@ -103,14 +103,14 @@ export function setDeathOverlay(h: HUD, on: boolean): void {
     }
   }
 
-/** Frame tick while dead — counts down to the server respawnMs deadline.
+/** Frame tick while dead - counts down to the server respawnMs deadline.
  *  A held corpse (L's die+spectate) doesn't count down: the server parks
  *  it until a dead-state press, so the line says so instead of lying. */
 export function updateDeathCountdown(h: HUD, respawnMs: number, held = false): void {
     if (!h.deathClock) {return;}
     const left = Math.max(0, respawnMs - (performance.now() - h.diedAt));
     let txt = 'RESPAWNING';
-    if (held) {txt = 'DEAD — CLICK TO RESPAWN';}
+    if (held) {txt = 'DEAD - CLICK TO RESPAWN';}
     else if (left > 0) {txt = `RESPAWN IN ${(left / 1000).toFixed(1)}`;}
     if (txt !== h.lastDeathTxt) {
       h.deathClock.textContent = txt;
@@ -119,7 +119,7 @@ export function updateDeathCountdown(h: HUD, respawnMs: number, held = false): v
   }
 
   /** Boot veil: one blurred overlay while the FPS warmup hold runs.
- *  Release only flips a class — the blur dissolve itself animates on the
+ *  Release only flips a class - the blur dissolve itself animates on the
  *  compositor and the node is dropped once transparent. */
 let bootVeil: HTMLDivElement | null = null;
 export function setBootVeil(on: boolean): void {
@@ -132,7 +132,7 @@ export function setBootVeil(on: boolean): void {
       const el = bootVeil;
       bootVeil = null;
       el.classList.add('releasing');
-      // A node that reached opacity 0 is dead weight — drop it after the
+      // A node that reached opacity 0 is dead weight - drop it after the
       // dissolve; the timeout doubles as a skipped-transitionend fallback.
       setTimeout((): void => el.remove(), 700);
     }
@@ -154,7 +154,7 @@ export function setSpectatorHint(h: HUD, on: boolean): void {
   }
 
   /* Status effects (cloak/shield/mend) share one chrome shape: a top-center
-     chip + a full-screen edge vignette. Colors/offsets live in hud.css —
+     chip + a full-screen edge vignette. Colors/offsets live in hud.css - 
      these methods just flip elements on and off. */
 export function setStatusFx(h: HUD, kind: 'cloak' | 'shield' | 'mend', label: string, on: boolean): void {
     const fx = h.statusFx.get(kind);

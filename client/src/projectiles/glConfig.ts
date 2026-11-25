@@ -6,7 +6,7 @@ import { WEAPONS, AOE_VFX_SCALE } from '../../../shared/weapons.js';
 import type { ProjectileConfig } from './types.js';
 
 // T2 grenade launcher: arcing shells that BOUNCE off terrain until the
-// fuse expires — direct player/ball contact detonates instantly.
+// fuse expires - direct player/ball contact detonates instantly.
 // AOE stats intentionally match the server's 'grenade' profile.
 export const GL_CONFIG: ProjectileConfig = {
   name: 'grenadeLauncher',
@@ -14,13 +14,13 @@ export const GL_CONFIG: ProjectileConfig = {
   weaponType: 5,
   speed: WEAPONS[5].speed,
   gravity: WEAPONS[5].gravity,
-  // VFX = 80% of damage reach — damage covers the shock ring, not just the dome
+  // VFX = 80% of damage reach - damage covers the shock ring, not just the dome
   explosionRadius: WEAPONS[5].aoeRadius * AOE_VFX_SCALE,
   force: WEAPONS[5].knockbackForce,
   forceMode: 'push',
   bodyRadius: WEAPONS[5].bodyRadius,
   hitMin: WEAPONS[5].hitMin,
-  hitMax: WEAPONS[5].hitMax, // tight proxy — bouncing shells shouldn't drag a huge wake
+  hitMax: WEAPONS[5].hitMax, // tight proxy - bouncing shells shouldn't drag a huge wake
   hitGrow: WEAPONS[5].hitGrow,
   forceMultiplier: KNOCKBACK_MULTIPLIER,
   aoeDamage: WEAPONS[5].aoeDamage,
@@ -57,7 +57,7 @@ export const GL_CONFIG: ProjectileConfig = {
   terrainOffset: WEAPONS[5].hitMin,
   needsServerTracking: true,
   maxLifetime: WEAPONS[5].maxLifetime,
-  armTime: WEAPONS[5].armTime, // bounce window only — dirt skips until cooked
+  armTime: WEAPONS[5].armTime, // bounce window only - dirt skips until cooked
   bodyArmTime: WEAPONS[5].bodyArmTime, // T2 GL: bodies pop at any age
   trailMeshType: 'sphere',
   bounces: WEAPONS[5].terrainBounce === true,

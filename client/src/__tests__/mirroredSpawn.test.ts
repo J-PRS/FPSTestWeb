@@ -6,10 +6,10 @@ type Hist = WorldState['localPosHistory'];
 const at = (backMs: number, tag: number): Hist[number] =>
   ({ t: performance.now() - backMs, x: tag, y: tag, z: tag, vx: tag * 100, vy: tag * 100, vz: tag * 100 });
 
-describe('histAt — local-position epoch reads (ghost sweeps)', () => {
+describe('histAt - local-position epoch reads (ghost sweeps)', () => {
   it('returns undefined on empty history only', () => {
     expect(histAt([], 50)).toBeUndefined();
-    // A present sample answers even a degenerate back-off — the caller
+    // A present sample answers even a degenerate back-off - the caller
     // decides what epoch means, not the sampler.
     expect(histAt([at(10, 1)], 0)!.x).toBe(1);
     expect(histAt([at(10, 1)], -1)!.x).toBe(1);

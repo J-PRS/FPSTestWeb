@@ -1,4 +1,4 @@
-/** _prodshot.ts — open a URL (prod by default) in real Chrome, capture a
+/** _prodshot.ts - open a URL (prod by default) in real Chrome, capture a
  * screenshot + console errors + failed requests. For eyeballing deploys. */
 import { launchClient, closeClient } from './browser.ts';
 

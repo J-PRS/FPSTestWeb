@@ -3,7 +3,7 @@ import tseslint from '@typescript-eslint/eslint-plugin'
 
 export default [
   // Enable the standard TypeScript ruleset (unused vars, no-explicit-any,
-  // no-floating-promises, prefer-const, no-var, etc.) — was installed but
+  // no-floating-promises, prefer-const, no-var, etc.) - was installed but
   // never wired up before, so eslint only reported cognitive-complexity.
   ...tseslint.configs['flat/recommended'],
 

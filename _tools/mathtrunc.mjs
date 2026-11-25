@@ -3,7 +3,7 @@ import fs from 'fs';
 // node mathtrunc.mjs <warn-file> [--apply]
 // `X | 0` / `X << 0` sites:
 //   - operands that can overflow int32 (hash mixing, big multipliers,
-//     bit shifts) keep `| 0`/`<< 0` — int32 wrap is the point — and get
+//     bit shifts) keep `| 0`/`<< 0` - int32 wrap is the point - and get
 //     a scoped oxlint-disable comment on the line above.
 //   - everything else -> Math.trunc(X).
 const apply = process.argv[3] === '--apply';

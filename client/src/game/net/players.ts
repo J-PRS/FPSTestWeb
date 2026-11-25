@@ -63,7 +63,7 @@ function wirePlayerLifecycle(ctx: NetCtx): void {
       // would ping-pong dead↔alive off each one (gib spam, flailing
       // corpse). The row is patched from this same message before this
       // callback runs, so isDead here is already current. A live row
-      // still revives a stale-dead entity — the dropped-respawn-echo case.
+      // still revives a stale-dead entity - the dropped-respawn-echo case.
       if (nm().getPlayers().get(playerId)?.isDead) {return;}
       remotePlayer.update(position, rotation, REMOTE_PLAYER_FIXED_DT, nm().getPing(), velocity, serverMs);
       if (Math.random() < DEBUG_LOG_SAMPLE_RATE) { // 5% of updates log for debugging
@@ -459,7 +459,7 @@ function makeShotRejectedHandler(ctx: NetCtx, networkManager: NetCtx['networkMan
     // to the class fallback once and the next pull fires something legal.
     // unshoulderLiveSlot, not setLoadoutSlot: a banked class swap would
     // redirect the write into pendingLoadout and the live gun never heals.
-    // Wire reasons are `${kind}: ${reason}` ("Shot: class-locked weapon") —
+    // Wire reasons are `${kind}: ${reason}` ("Shot: class-locked weapon") - 
     // endsWith so a future kind prefix can't silently dead-code this scrub.
     if (reason.endsWith('class-locked weapon') && weaponType !== undefined) {
       for (let i = 0; i < player.loadout.length; i += 1) {

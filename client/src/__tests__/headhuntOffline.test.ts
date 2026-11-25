@@ -6,7 +6,7 @@ import type { GameBot } from '../game/bots/botBrain.js';
 
 type THost = MatchHost & { _held: Map<string, number> };
 
-// Offline headhunt referee — the TeamBots half of the hold economy.
+// Offline headhunt referee - the TeamBots half of the hold economy.
 // MatchHost fakes carry the same held/teamOf/scores surface the real
 // host does, so collect/syncHeld/clockWin/checkWin/resetMatch run their
 // real logic without a live lobby.
@@ -49,14 +49,14 @@ describe('offline headhunt economy', (): void => {
     expect(m.scores.bravo).toBe(3);
   });
 
-  it('gems do not score in headhunt — only tokens pocket', (): void => {
+  it('gems do not score in headhunt - only tokens pocket', (): void => {
     const m = mkHost();
     collect(m, 'local', undefined, 1); // a stray gem/powerup touch
     expect(m.heldOf('local')).toBe(0);
     expect(m.scores.alpha + m.scores.bravo).toBe(0);
   });
 
-  it('a hoard collapsing flips the live score — collect-driven resync', (): void => {
+  it('a hoard collapsing flips the live score - collect-driven resync', (): void => {
     const m = mkHost();
     const held = heldOf(m);
     held.set('local', 10);
@@ -70,7 +70,7 @@ describe('offline headhunt economy', (): void => {
     expect(m.scores.bravo).toBe(11);
   });
 
-  it('reaching 100 held wins instantly — no horn needed', (): void => {
+  it('reaching 100 held wins instantly - no horn needed', (): void => {
     const m = mkHost();
     heldOf(m).set('local', 40);
     heldOf(m).set('b1', 60);
@@ -87,7 +87,7 @@ describe('offline headhunt economy', (): void => {
     expect(clockWin(m)).toBeNull(); // tie → sudden death, not a draw
   });
 
-  it('resetMatch empties every pocket — no hoard carries over', (): void => {
+  it('resetMatch empties every pocket - no hoard carries over', (): void => {
     const m = mkHost();
     const held = heldOf(m);
     held.set('local', 10);

@@ -156,7 +156,7 @@ export function createBlastForce(deps: CombatDeps, hooks: BlastForceHooks): {
     if (rp.isDead) {return;}
     _ghost ??= rp.position.clone();
     // The authority's rewind is shallower by the victim's own transit:
-    // epoch = view + (victimPing − shooterPing)/2 - pass the shooter's
+    // epoch = view + (victimPing - shooterPing)/2 - pass the shooter's
     // transit so a fat-pipe victim is judged where the server sees them.
     const nmPing = deps.lazyNetworkManager()?.serverPingMs ?? deps.lazyNetworkManager()?.getPing?.() ?? 0;
     const shooterTransit = shooterId === undefined || shooterId === 'local'
@@ -305,14 +305,14 @@ export function createBlastForce(deps: CombatDeps, hooks: BlastForceHooks): {
     // quantization the shadow sits behind even at LAN ping.
     const nmPing = deps.lazyNetworkManager?.()?.serverPingMs ?? deps.lazyNetworkManager?.()?.getPing?.() ?? 0;
     // The server's rewind depth isn't a fixed transit - splashOne judges
-    // the victim at shooterTransit + the shooter's render lag − victim
+    // the victim at shooterTransit + the shooter's render lag - victim
     // uplink, i.e. roughly the shooter's viewLagMs of me. A skier at
     // 40m/s sits ~4m differently between the shallow fixed 75ms rewind
     // and the real ghost epoch - that gap IS the measured kb-echo miss
     // (offM:0 - same blast center, wrong victim point). Fall back to the
     // transit estimate when the shooter isn't a tracked remote.
-    // Server rewind = shooterTransit + shooterViewLag − myTransit - the
-    // shooter's viewLag alone undershoots the ghost by (shooterPing −
+    // Server rewind = shooterTransit + shooterViewLag - myTransit - the
+    // shooter's viewLag alone undershoots the ghost by (shooterPing -
     // myPing)/2 - a fat-pipe shooter's server judges me ~90ms deeper
     // than their rendered epoch, the f:30 pop:wire refuse class.
     const evalPos = shadowEvalPos(player, shooterId, nmPing);
@@ -397,7 +397,7 @@ export function createBlastForce(deps: CombatDeps, hooks: BlastForceHooks): {
     const fate = stamp.pid ? projWireAt.get(stamp.pid) : undefined;
     if (fate) {stamp.wireAt = fate.at; stamp.wireT = fate.t;}
     stamps.push(stamp);
-    // Offline has no echo lane — stamping 'kb-echo' just reports the
+    // Offline has no echo lane - stamping 'kb-echo' just reports the
     // self-shove as a parity miss at expiry; same reason `self` is set.
     if (kbNm?.isConnected?.() ?? false) {parityStamp('kb-echo');}
     settleShoveStamps(stamps, player, now, horizon);
@@ -502,7 +502,7 @@ export function createBlastForce(deps: CombatDeps, hooks: BlastForceHooks): {
     applyForceToBalls({ pos, radius, force: kbForce, forceMode, forceMultiplier: 1, aoeDamage: 0, directHitTargetId: null }, applyTo, false);
     // Nuggets only on a wire-true center: a remote replica pops at its
     // painted contact, which can sit tens of meters off the authority's
-    // detonation (offM≤84m in dumps) — a phantom-center knock rests the
+    // detonation (offM≤84m in dumps) - a phantom-center knock rests the
     // gem where the server never moved it, a silent desync the rest edge
     // then snaps as nugrest. The server's own pickup-knock re-anchor
     // (pos+vel edge → relaunch) converges the tumble one transit later.

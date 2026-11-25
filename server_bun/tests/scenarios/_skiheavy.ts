@@ -1,4 +1,4 @@
-// Scratch probe: post-fix flat-ground ski behavior — ski is now a pure
+// Scratch probe: post-fix flat-ground ski behavior - ski is now a pure
 // friction toggle (no accel); the Jumpstart perk adds a one-shot
 // +6 m/s on the press EDGE, gated at/below the class walk cap
 // (max payout = cap + 6).
@@ -44,30 +44,30 @@ for (const cls of ['light', 'medium', 'heavy'] as const) {
   s.setInput({ skiHeld: true });
   s.update(1 / 60);
   run(s, 3);
-  console.log(`no perk — walk ${v0.toFixed(2)} -> ski+1step/3s: ${h(s).toFixed(3)} (should be ~${cap.toFixed(1)})`);
+  console.log(`no perk - walk ${v0.toFixed(2)} -> ski+1step/3s: ${h(s).toFixed(3)} (should be ~${cap.toFixed(1)})`);
   // standstill + ski: pushes off at WALK speed (legs work), capped
   const t = mk(cls);
   t.setInput({ forward: 1, skiHeld: true });
   run(t, 1.5);
-  console.log(`no perk — standstill + ski + fwd 1.5s: ${h(t).toFixed(3)} (expect ~${cap.toFixed(1)}, never above)`);
+  console.log(`no perk - standstill + ski + fwd 1.5s: ${h(t).toFixed(3)} (expect ~${cap.toFixed(1)}, never above)`);
 
   // Jumpstart: edge +6 below cap, legs converge after; at-cap/fast -> 0
   const j = mk(cls, 6);
   j.setInput({ forward: 0, skiHeld: true });
   j.update(1 / 60);                                   // first step = pure edge boost
-  console.log(`jumpstart — first ski step:          ${h(j).toFixed(3)} (expect 6.0)`);
+  console.log(`jumpstart - first ski step:          ${h(j).toFixed(3)} (expect 6.0)`);
   j.setInput({ forward: 1, skiHeld: true });
   run(j, 1.5);
-  console.log(`jumpstart — ski+fwd 1.5s:            ${h(j).toFixed(3)} (legs converge to ${cap.toFixed(1)}, no re-fire)`);
+  console.log(`jumpstart - ski+fwd 1.5s:            ${h(j).toFixed(3)} (legs converge to ${cap.toFixed(1)}, no re-fire)`);
   const k = mk(cls, 6);
   k.setInput({ forward: 1 });
   run(k, 4);
   k.setInput({ skiHeld: true });
   run(k, 0.5);
-  console.log(`jumpstart — ski at walk cap:       ${h(k).toFixed(3)} (expect ${(cap + 6).toFixed(1)} — cap+boost is the max payout)`);
+  console.log(`jumpstart - ski at walk cap:       ${h(k).toFixed(3)} (expect ${(cap + 6).toFixed(1)} - cap+boost is the max payout)`);
   const f = mk(cls, 6);
   f.state.vel.x = 30; // fast skier already at pace
   f.setInput({ skiHeld: true });
   run(f, 0.5);
-  console.log(`jumpstart — ski at 30 m/s:         ${h(f).toFixed(3)} (expect ~30 — can't buy speed)`);
+  console.log(`jumpstart - ski at 30 m/s:         ${h(f).toFixed(3)} (expect ~30 - can't buy speed)`);
 }

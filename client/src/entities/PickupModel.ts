@@ -1,4 +1,4 @@
-// Server-owned pickup identity — pickups are diegetic now: every kind is
+// Server-owned pickup identity - pickups are diegetic now: every kind is
 // the same tumbling physics gem (Nugget), and the kind reads purely by
 // color. This table is the one place those colors live so the body tint
 // and the collect burst can't drift apart.
@@ -11,14 +11,14 @@ import { blastBurst } from '../effects/vfx.js';
 export const PICKUP_ACCENT: Record<PickupKind, number> = {
   gem:   0xFF_D5_4A, // warm gold
   tag:   0xFF_33_55, // dog-tag red
-  token: 0xBB_66_FF, // headhunt violet — the prize reads at 200m
+  token: 0xBB_66_FF, // headhunt violet - the prize reads at 200m
   heal:  0x44_FF_66, // medkit green
   armor: 0xFF_AA_22, // plating orange
   regen: 0x66_FF_EE, // regen teal
   dd:    0xFF_44_22, // overcharge red-orange
 };
 
-// Per-kind diegetic shapes — real objects that tumble and settle like the
+// Per-kind diegetic shapes - real objects that tumble and settle like the
 // gem does, identity carried by silhouette: a med capsule, an armor plate,
 // an energy cell, a dog tag, a caged power core. Each returns a dark
 // gunmetal BODY plus a thin ACCENT part that takes the kind's emissive
@@ -30,7 +30,7 @@ const _parts = new Map<PickupKind, PickupParts | null>();
 function buildParts(kind: PickupKind): PickupParts | null {
   switch (kind) {
     case 'token': {
-      // Octahedron core inside a bigger dark octa shell — slightly larger
+      // Octahedron core inside a bigger dark octa shell - slightly larger
       // than the gem's silhouette, and it carries the sky-beam flag so a
       // dropped pile reads at render distance.
       const shell = new THREE.OctahedronGeometry(0.42, 0);
@@ -38,7 +38,7 @@ function buildParts(kind: PickupKind): PickupParts | null {
       return { body: shell, accent: core, beam: true };
     }
     case 'heal': {
-      // Medical capsule — fat pill with a pale band around the waist.
+      // Medical capsule - fat pill with a pale band around the waist.
       const body = mergeGeometries([
         new THREE.CapsuleGeometry(0.16, 0.34, 4, 10),
       ], false)!;
@@ -47,18 +47,18 @@ function buildParts(kind: PickupKind): PickupParts | null {
       return { body, accent: band, bodyColor: 0xCF_CF_C4 };
     }
     case 'armor': {
-      // Layered plating — a hex core with stepped face plates and
+      // Layered plating - a hex core with stepped face plates and
       // beveled caps mirrored on both sides: laminate strata read as a
       // chunk of armor, not a single disc. Accent is the rim band.
       const back = new THREE.CylinderGeometry(0.3, 0.3, 0.1, 6);
       back.rotateX(Math.PI / 2);
-      // Stepped face + beveled cap, mirrored to both sides — a laminate
+      // Stepped face + beveled cap, mirrored to both sides - a laminate
       // reads the same from either face (and symmetric tumbling).
       const faceA = new THREE.CylinderGeometry(0.24, 0.27, 0.09, 6);
       faceA.rotateX(Math.PI / 2);
       faceA.translate(0, 0, 0.07);
       const faceB = faceA.clone();
-      faceB.rotateX(Math.PI); // mirror — plain -z translate keeps the taper pointing the wrong way
+      faceB.rotateX(Math.PI); // mirror - plain -z translate keeps the taper pointing the wrong way
       const capA = new THREE.CylinderGeometry(0.15, 0.21, 0.07, 6);
       capA.rotateX(Math.PI / 2);
       capA.translate(0, 0, 0.15);
@@ -72,7 +72,7 @@ function buildParts(kind: PickupKind): PickupParts | null {
       };
     }
     case 'regen': {
-      // Energy cell — short canister with glowing end-caps.
+      // Energy cell - short canister with glowing end-caps.
       const can = mergeGeometries([
         new THREE.CylinderGeometry(0.14, 0.14, 0.42, 10),
       ], false)!;
@@ -84,7 +84,7 @@ function buildParts(kind: PickupKind): PickupParts | null {
       return { body: can, accent: mergeGeometries([capA, capB], false)! };
     }
     case 'tag': {
-      // Octagonal token — a thick coin standing on an edge, confirm-mark
+      // Octagonal token - a thick coin standing on an edge, confirm-mark
       // embossed on both faces. Silhouette reads "kill marker" without
       // the cassette-plate look the old flattened box had.
       const coin = new THREE.CylinderGeometry(0.22, 0.22, 0.09, 8);
@@ -99,7 +99,7 @@ function buildParts(kind: PickupKind): PickupParts | null {
       return { body: coin, accent: mergeGeometries([faceA, faceB, pip], false)! };
     }
     case 'dd': {
-      // Power core — emissive nucleus held in an open cubic frame.
+      // Power core - emissive nucleus held in an open cubic frame.
       // 12 thin box rods, one per cube edge, oriented along that edge's
       // axis so the cage merges as a solid mesh.
       const rods: THREE.BufferGeometry[] = [];
@@ -109,9 +109,9 @@ function buildParts(kind: PickupKind): PickupParts | null {
         const ry = new THREE.BoxGeometry(T, L, T); ry.translate(a, 0, b); rods.push(ry);
         const rz = new THREE.BoxGeometry(T, T, L); rz.translate(a, b, 0); rods.push(rz);
       }}
-      // Violent nucleus — the smooth icosahedron reads dormant; jagged
+      // Violent nucleus - the smooth icosahedron reads dormant; jagged
       // shards radiating through the cage gaps sell "contained arc".
-      // Deterministic axis set, not random — this geometry is cached.
+      // Deterministic axis set, not random - this geometry is cached.
       const core = new THREE.IcosahedronGeometry(0.12, 0);
       const spikes: THREE.BufferGeometry[] = [core];
       const dirs: [number, number, number][] = [
@@ -148,7 +148,7 @@ export function pickupParts(kind: PickupKind): PickupParts | null {
   return built;
 }
 
-/** Kind-tinted collect burst — rising sparks in the pickup's accent. */
+/** Kind-tinted collect burst - rising sparks in the pickup's accent. */
 export function pickupBurst(pos: THREE.Vector3, kind: PickupKind): void {
   const c = new THREE.Color(PICKUP_ACCENT[kind]);
   blastBurst(pos, {

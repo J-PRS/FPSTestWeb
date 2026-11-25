@@ -33,7 +33,7 @@ export function buildDemoFile(r: DemoRecorder, description = ''): DemoFile {
   // an orphaned Destroyed.
   const clipStart = frames.length > 0 ? frames[0]!.timestamp : r.elapsedTime - r.bufferSeconds;
   const targetEvents = collectTargetEvents(r.targetEvents, clipStart, r.elapsedTime);
-  // Checkpoint marks ride absolute here (renormalized only for clips) —
+  // Checkpoint marks ride absolute here (renormalized only for clips) - 
   // marks older than the ring's leading edge anchor pruned tails.
   const snapshots = r.snapshots.filter((t): boolean => t >= clipStart);
 
@@ -78,7 +78,7 @@ export function extractClip(r: DemoRecorder, startTime: number, endTime: number,
 
   const projEvents = collectProjectileEvents(r.projectileEvents, clipStart, clipEnd);
   const tgtEvents = collectTargetEvents(r.targetEvents, clipStart, clipEnd);
-  // Checkpoints renormalize with the streams — a mark is a timestamp, not
+  // Checkpoints renormalize with the streams - a mark is a timestamp, not
   // an index, so the same shift applies and out-of-window marks drop.
   const snapshots = r.snapshots
     .filter((t): boolean => t >= clipStart && t <= clipEnd)

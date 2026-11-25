@@ -14,9 +14,9 @@ describe('scenario: proximity mine', () => {
     freeze(room, enemy.id, { x: 30, y: 31, z: 0 });
     room.deployables.handleDeploy(planter.id, 'mine', { x: 5, y: 31, z: 0 });
     expect(w.count('deploySpawn')).toBe(1);
-    // Enemy is 25m out — no boom during the arm window even if they drifted.
+    // Enemy is 25m out - no boom during the arm window even if they drifted.
     freeze(room, enemy.id, { x: 5, y: 31, z: 0 });
-    step(room, 15); // 0.75s — still arming
+    step(room, 15); // 0.75s - still arming
     expect(w.count('mineBoom')).toBe(0);
     const hp = enemy.health;
     step(room, 10); // past the 1s arm, target inside fuse

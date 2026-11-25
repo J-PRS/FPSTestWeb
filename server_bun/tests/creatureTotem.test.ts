@@ -8,7 +8,7 @@ import type { Heightfield } from '../../shared/heightfield.ts';
 import type { StructureCollider } from '../../shared/ballSim.ts';
 import { SPECIES } from '../../shared/species.ts';
 
-// The obelisk's wire story: it never walks — it BLINKS (peak-seek) and
+// The obelisk's wire story: it never walks - it BLINKS (peak-seek) and
 // fires a hitscan rail down a COMMITTED line. 'charge' carries the lock,
 // 'fire' resolves vs LIVE positions, 'blink'/'land' bookend relocation.
 // Pins: aim→charge→fire cycle, relocation triggers, stagger pin,
@@ -22,7 +22,7 @@ const mk = (x = 0, z = 0) => makeSimTotem(1, { x, y: 0, z }, false, 42);
 const stepTo = (c: ReturnType<typeof mk>, target: { x: number; y: number; z: number } | null, authoritative = false, cols?: StructureCollider[]) =>
   stepTotem(c, DT, FLAT, target, authoritative, cols);
 
-it('totem species come from the unified registry — totem row exists', () => {
+it('totem species come from the unified registry - totem row exists', () => {
   expect(TOTEM_SPECIES.totem).toBeDefined();
   for (const [name, row] of Object.entries(TOTEM_SPECIES)) {
     expect(SPECIES[name], name).toBe(row);
@@ -30,7 +30,7 @@ it('totem species come from the unified registry — totem row exists', () => {
   }
 });
 
-it('uber mirrors the crowned elder — slower refire, longer telegraph, wider catch, taller eye', () => {
+it('uber mirrors the crowned elder - slower refire, longer telegraph, wider catch, taller eye', () => {
   const u = makeSimTotem(1, { x: 0, y: 0, z: 0 }, true, 42);
   const row = SPECIES.totem!;
   expect(u.health).toBeCloseTo(row.health * 2.5, 6);
@@ -41,21 +41,21 @@ it('uber mirrors the crowned elder — slower refire, longer telegraph, wider ca
   expect(u.radius).toBe(1.8);
 });
 
-it('a target in range with a ready clock locks — charge edge + committed beam', () => {
+it('a target in range with a ready clock locks - charge edge + committed beam', () => {
   const c = mk();
   c.windupTimer = 0;
-  // chest-height target — a feet-level lock grazes terrain in the last
+  // chest-height target - a feet-level lock grazes terrain in the last
   // samples (line-clear fails) and the obelisk relocates instead
   const ev = stepTo(c, { x: 50, y: 2, z: 0 });
   expect(ev).toBe('charge');
   expect<string>(c.state).toBe('charge');
   expect(c.hopTimer).toBeCloseTo(TOTEM_SIM.CHARGE, 9);
-  // beam is committed now — direction toward the snapshot point
+  // beam is committed now - direction toward the snapshot point
   expect(c.lockDirX).toBeGreaterThan(0.9);
   expect(c.lockDist).toBeGreaterThan(0);
 });
 
-it('no charge while the refire clock runs — the aim state just idles', () => {
+it('no charge while the refire clock runs - the aim state just idles', () => {
   const c = mk();
   c.windupTimer = 2; // fresh spawn is already 2.6
   const ev = stepTo(c, { x: 50, y: 0, z: 0 });
@@ -71,7 +71,7 @@ it('out-of-range target never locks', () => {
   expect<string>(c.state).toBe('aim');
 });
 
-it('charge completes into fire — edge, refire rearmed, shot counted', () => {
+it('charge completes into fire - edge, refire rearmed, shot counted', () => {
   const c = mk();
   c.state = 'charge';
   c.hopTimer = DT;
@@ -89,7 +89,7 @@ it('charge completes into fire — edge, refire rearmed, shot counted', () => {
   expect(p.pendingBite).toBe(false);
 });
 
-it('a too-close player forces a blink — MIN_RANGE relocation', () => {
+it('a too-close player forces a blink - MIN_RANGE relocation', () => {
   const c = mk();
   const ev = stepTo(c, { x: 10, y: 0, z: 0 }); // inside MIN_RANGE=22
   expect(ev).toBe('blink');
@@ -127,7 +127,7 @@ it('blinkOut snaps to the committed point, blinkIn lands back in aim', () => {
   expect(c.blinkCd).toBeLessThanOrEqual(TOTEM_SIM.BLINK_CD_MIN + TOTEM_SIM.BLINK_CD_VAR);
 });
 
-it('a mid-blink totem is intangible — damage returns false, nothing sticks', () => {
+it('a mid-blink totem is intangible - damage returns false, nothing sticks', () => {
   for (const s of ['blinkOut', 'blinkIn'] as const) {
     const c = mk();
     c.state = s;
@@ -138,7 +138,7 @@ it('a mid-blink totem is intangible — damage returns false, nothing sticks', (
   }
 });
 
-it('damage pins the obelisk — stagger blocks relocation while stunned', () => {
+it('damage pins the obelisk - stagger blocks relocation while stunned', () => {
   const c = mk();
   applyTotemDamage(c, 1);
   expect(c.stunTimer).toBeCloseTo(TOTEM_SIM.STAGGER_S, 9);
@@ -156,7 +156,7 @@ it('blink cooldown blocks chain escapes even with a close target', () => {
   expect<string>(c.state).toBe('aim');
 });
 
-it('totemSolveBeam commits the line — unit dir, terrain-clipped dist', () => {
+it('totemSolveBeam commits the line - unit dir, terrain-clipped dist', () => {
   const c = mk();
   totemSolveBeam(c, FLAT, 50, c.y + TOTEM_SIM.EYE_HEIGHT, 0); // level shot
   expect(c.lockDirX).toBeCloseTo(1, 5);
@@ -180,7 +180,7 @@ it('totemBeamHit catches a body on the line, misses beside/behind/past the clip'
   expect(totemBeamHit(c, 200, eye, 0)).toBe(false);        // past lockDist
 });
 
-it('totemFireTargets sweeps live positions — the sidestep counterplay whiffs', () => {
+it('totemFireTargets sweeps live positions - the sidestep counterplay whiffs', () => {
   const c = mk();
   const eye = c.y + TOTEM_SIM.EYE_HEIGHT;
   totemSolveBeam(c, FLAT, 50, eye, 0);
@@ -191,7 +191,7 @@ it('totemFireTargets sweeps live positions — the sidestep counterplay whiffs',
   expect(hits).toEqual(['on-line']);
 });
 
-it('two totems stepped identically stay bit-identical — replay holds', () => {
+it('two totems stepped identically stay bit-identical - replay holds', () => {
   const a = mk(0, 0), b = mk(0, 0);
   const target = { x: 55, y: 0, z: 10 };
   for (let i = 0; i < 400; i++) {

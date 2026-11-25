@@ -1,7 +1,7 @@
-// Passive wire recorder — joins a room, writes every inbound message to a
+// Passive wire recorder - joins a room, writes every inbound message to a
 // .rec file for offline replay (netcode regression, decoder benchmarks).
 // Usage: bun record.ts <outfile.rec> [seconds] [--room=NAME]
-// Line format: <ms>\t<kind>\t<payload> — kind 'bin' (hex) or 'json'.
+// Line format: <ms>\t<kind>\t<payload> - kind 'bin' (hex) or 'json'.
 import { appendFileSync, writeFileSync } from 'node:fs';
 
 const OUT = process.argv[2] ?? 'capture.rec';

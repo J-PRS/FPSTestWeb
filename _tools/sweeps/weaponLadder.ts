@@ -1,5 +1,5 @@
 /**
- * weaponLadder.ts — fills weapon_results.jsonl with mirrored matches so
+ * weaponLadder.ts - fills weapon_results.jsonl with mirrored matches so
  * weaponRank.ts can ladder the whole pool. Each pool weapon draws
  * --foes N distinct opponents (seeded, mirrored --mix so no side skew),
  * then you run weaponRank for the table. Matches append to the same

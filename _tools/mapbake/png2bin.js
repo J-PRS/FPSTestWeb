@@ -1,6 +1,6 @@
 // PNG heightmap → server heightfield .bin (8-byte LE w,h + uint8 grid).
 // Usage: node png2bin.js <in.png> <out.bin>
-// The PNG's R channel becomes the raw field byte — same convention the
+// The PNG's R channel becomes the raw field byte - same convention the
 // client's loadHeightmap and the server's parseHeightmap share, so a
 // bin baked from the boot PNG is byte-identical to what clients had.
 // Runs inside headless Chrome for the canvas decode; puppeteer-core is

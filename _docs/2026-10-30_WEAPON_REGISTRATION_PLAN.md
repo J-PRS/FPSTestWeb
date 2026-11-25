@@ -14,12 +14,12 @@ A new weapon today touches, in order:
 |---|------|---------------|
 | 1 | `shared/weaponTable.ts` | `WeaponType` enum entry |
 | 2 | `shared/weaponRows.ts` | `WEAPONS[type]` stat row |
-| 3 | `shared/weapons.ts` | `GIB_WEAPONS`, `AIRTIME_SCALED`, `directHitAoeBonus`, `WEAPON_FIRE_INTERVAL_S` — 4 hand-maintained tables |
+| 3 | `shared/weapons.ts` | `GIB_WEAPONS`, `AIRTIME_SCALED`, `directHitAoeBonus`, `WEAPON_FIRE_INTERVAL_S` - 4 hand-maintained tables |
 | 4 | `shared/botClasses.ts` | `HEAVY/MEDIUM/LIGHT_ONLY_WEAPONS` tier sets |
 | 5 | `shared/botLoadouts.ts` + `botSkill.ts` | bot loadout pools, aim-style `case` |
 | 6 | `client/src/weapons.ts` | `SLOT_DEFS` def line + fire-rate import |
-| 7 | `client/src/projectiles/<w>Config.ts` | ~60-80 field `ProjectileConfig` — biggest per-weapon blob |
-| 8 | `client/src/projectiles/index.ts` | import + export + `WEAPON_CONFIGS` entry — 3 edits for 1 registration |
+| 7 | `client/src/projectiles/<w>Config.ts` | ~60-80 field `ProjectileConfig` - biggest per-weapon blob |
+| 8 | `client/src/projectiles/index.ts` | import + export + `WEAPON_CONFIGS` entry - 3 edits for 1 registration |
 | 9 | `client/src/entities/viewmodel/weaponsGeo.ts` | viewmodel mesh map |
 | 10 | `client/src/entities/viewmodel/weaponVisual.ts` | muzzleZ/recoil/flash row |
 | 11 | `client/src/core/sfx/weapons.ts` | 3 tables (layered samples, SHOT_SAMPLES, SYNTH_SHOTS) + `layerJitter` special-cases |
@@ -35,7 +35,7 @@ written in different files: "this gun is like the bolt launcher."
 
 `beltThrow` and `fireInterval` are **marker fields on `WeaponStats`**;
 `BELT_THROW_WEAPONS` and `_autoFireIntervals` are **derived by scanning
-`WEAPONS`** — the row is the single declaration, every set is generated:
+`WEAPONS`** - the row is the single declaration, every set is generated:
 
 ```ts
 export const BELT_THROW_WEAPONS = new Set<number>([
@@ -46,7 +46,7 @@ export const BELT_THROW_WEAPONS = new Set<number>([
 ```
 
 The fix is to graduate the remaining classification tables to the same
-scheme — not to invent a new one.
+scheme - not to invent a new one.
 
 ## Plan
 
@@ -55,13 +55,13 @@ scheme — not to invent a new one.
 Add to `WeaponStats` (`shared/weaponTable.ts`):
 
 ```ts
-/** Marker fields — derived sets in weapons.ts scan these; a new weapon
+/** Marker fields - derived sets in weapons.ts scan these; a new weapon
  *  declares itself entirely in its row. */
-tier?: 'light' | 'medium' | 'heavy';  // class lock (exact-class for medium — see botClasses)
+tier?: 'light' | 'medium' | 'heavy';  // class lock (exact-class for medium - see botClasses)
 gib?: boolean;         // direct kill bursts the body (GIB_WEAPONS)
 airtimeScale?: boolean; // direct damage × min(CAP, 1+airtime) (AIRTIME_SCALED)
 aoeBonus?: boolean;    // directHitAoeBonus ×1.5 club
-sfxKey?: string;       // sound/visual family alias (§4) — default = weaponType
+sfxKey?: string;       // sound/visual family alias (§4) - default = weaponType
 ```
 
 Then `shared/weapons.ts` replaces the literal Sets:
@@ -75,14 +75,14 @@ export const directHitAoeBonus = (t) =>
 
 Tier sets in `botClasses.ts` derive the same way (`tier === 'heavy'` →
 `HEAVY_ONLY_WEAPONS`). `playerLoadout.HEAVY_ONLY` already reads wid
-indices — it must stay a **post-`SLOT_DEFS` derivation** (it maps
-weaponType → wid via `widOf()`), not a literal `[3,6,11,18,19,24]` —
+indices - it must stay a **post-`SLOT_DEFS` derivation** (it maps
+weaponType → wid via `widOf()`), not a literal `[3,6,11,18,19,24]` -
 that's exactly the stale-index class of bug the comment there already
 warns about. Deriving it from markers + `widOf` removes both the
 hardcoded wids AND the hand-synced comments.
 
 `WEAPON_FIRE_INTERVAL_S` keeps its explicit rows for any gun whose
-cadence ISN'T the `fireInterval` row marker — the `..._autoFireIntervals`
+cadence ISN'T the `fireInterval` row marker - the `..._autoFireIntervals`
 spread already merges; move remaining literals to `fireInterval` markers
 in the rows and the whole table becomes derived.
 
@@ -94,12 +94,12 @@ Today a gun registers in `index.ts` (import/export/array) AND
 - `SLOT_DEFS` generated from `WEAPON_CONFIGS`: configs get an optional
   `slot?: { rate: number; zoomFov?: number; auto?: boolean; sidearm?: boolean; pellets?... }`
   field; `SLOT_DEFS = WEAPON_CONFIGS.filter(c => c.slot).toSorted(append order)`.
-  **wid must stay append-only** — the slot index is wire identity, so
+  **wid must stay append-only** - the slot index is wire identity, so
   the sort key needs an explicit `slotOrder` counter or the array's
   literal order stays the authority. Safer variant: keep the `def()`
   list in weapons.ts (it IS the order) but read `config` from
-  `WEAPON_CONFIGS` by weaponType — kills the index.ts triple-edit.
-- Or: `def()` scans `WEAPON_CONFIGS` — `def(WeaponType.RocketLauncher, BOLT_FIRE_RATE, 1)`
+  `WEAPON_CONFIGS` by weaponType - kills the index.ts triple-edit.
+- Or: `def()` scans `WEAPON_CONFIGS` - `def(WeaponType.RocketLauncher, BOLT_FIRE_RATE, 1)`
   with no config arg; the config lookup is by `weaponType`.
 
 Either way: index.ts becomes pure re-export plumbing, one place.
@@ -109,7 +109,7 @@ Either way: index.ts becomes pure re-export plumbing, one place.
 The 60-80 field configs are ~90% family boilerplate: the bolt recipe,
 the 80 m/s gravity-arc family (cannon/gonne/basilisk already copy each
 other), the belt throws, the plasma family. `rocketConfig.ts` (the
-type-44 addition) is `boltConfig.ts` with 5 fields changed — proof.
+type-44 addition) is `boltConfig.ts` with 5 fields changed - proof.
 
 Provide factories, not inheritance:
 
@@ -130,7 +130,7 @@ export const mkArc80 = (over: Partial<ProjectileConfig>): ProjectileConfig =>
 
 `sfxKey` on the row (or a `soundFamily` on the ProjectileConfig) aliases
 all presentation maps: `SHOT_SAMPLES[type] = SHOT_SAMPLES[sfxKey ?? type]`
-shape — i.e., lookups go `SHOTS[sfxKeyOf(type)]`, so a new gun inherits
+shape - i.e., lookups go `SHOTS[sfxKeyOf(type)]`, so a new gun inherits
 the bolt sound by writing `sfxKey: 'bolt'` once, instead of copying
 entries into layered/samples/synth + the `layerJitter` branch +
 explosion table + viewmodel geo + weaponVisual row.
@@ -141,12 +141,12 @@ key, so `RocketLauncher → 'bolt'` is one field, not four file edits.
 
 ### What stays
 
-- `Record<WeaponType, WeaponStats>` + derived sets — the right shape.
+- `Record<WeaponType, WeaponStats>` + derived sets - the right shape.
   No Weapon classes, no methods-on-data; client prediction and server
   authority read identical rows and can't drift. That is the feature
   this design protects.
-- `SLOT_DEFS` append-only — wid is wire identity.
-- Per-family sfx/visual maps — they just get a family key.
+- `SLOT_DEFS` append-only - wid is wire identity.
+- Per-family sfx/visual maps - they just get a family key.
 
 ## Migration order (each commit independently green)
 
@@ -162,16 +162,16 @@ key, so `RocketLauncher → 'bolt'` is one field, not four file edits.
 
 ## Risks / rules
 
-- **Grep-ability:** derived sets hide membership — keep marker names
+- **Grep-ability:** derived sets hide membership - keep marker names
   boring (`gib`, `tier`, `fireInterval`) and ALL derivation in
   `weapons.ts` so `grep "tier"` still lands the table.
 - **Don't over-abstract configs:** factories for families with ≥3
   members only; a one-off preset is worse than a clear full row.
-- **Test pins exist:** net-parity tests replay weapon behavior — the
+- **Test pins exist:** net-parity tests replay weapon behavior - the
   derived sets must produce byte-identical membership or the pins fire.
   Verify by snapshotting each derived set before/after (assert
   `new Set([...oldLiteral])` deep-equals the scan on commit-1).
-- **Don't break wid order** — every SLOT_DEFS refactor keeps the
+- **Don't break wid order** - every SLOT_DEFS refactor keeps the
   literal array order as the authority.
 
 ## Target blast radius after
@@ -188,12 +188,12 @@ row says "like a bolt but flat" once, in one place.
   `sfxTypeOf`/`vmTypeOf` in shared/weapons.ts).
 - **Derived everywhere it was literal**: GIB_WEAPONS, AIRTIME_SCALED,
   directHitAoeBonus, tier sets in botClasses, playerLoadout tier wids
-  (now `widOf`-derived — no more hardcoded `[3,6,11,18,19,24]`),
+  (now `widOf`-derived - no more hardcoded `[3,6,11,18,19,24]`),
   WEAPON_FIRE_INTERVAL_S (all literals except LANCE_CADENCE_S migrated).
 - **Registration**: `SLOT_DEFS.def()` resolves config by weaponType from
-  `WEAPON_CONFIGS` — index.ts is the single registry; weapons.ts has
+  `WEAPON_CONFIGS` - index.ts is the single registry; weapons.ts has
   zero config imports.
-- **Factory**: `mkBoltLike(type, overrides)` in boltConfig.ts — the
+- **Factory**: `mkBoltLike(type, overrides)` in boltConfig.ts - the
   rocket (44) is a ~20-line config instead of a 67-line copy.
 - **Split**: weaponRows.ts → A+B (Object.assign on export) at the
   900-line sizeWatch ceiling; append new rows in B.

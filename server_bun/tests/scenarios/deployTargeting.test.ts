@@ -4,7 +4,7 @@ import type { ServerMessage } from '../../../shared/protocol.ts';
 import type { PlayerState } from '../../src/types.ts';
 
 describe('scenario: deployable team targeting', () => {
-  it('a turret shoots hostiles only — a teammate standing in range is ignored', () => {
+  it('a turret shoots hostiles only - a teammate standing in range is ignored', () => {
     const room = mkRoom({ bots: 3 }, 'tdm');
     const w = watch(room);
     const [owner, mate, enemy] = [...room.players.getAllPlayers().values()].slice(0, 3) as [PlayerState, PlayerState, PlayerState];
@@ -16,7 +16,7 @@ describe('scenario: deployable team targeting', () => {
     freeze(room, enemy.id, { x: 20, y: 31, z: 0 });
     room.deployables.handleDeploy(owner.id, 'turret', { x: 10, y: 31, z: 0 });
     w.msgs.length = 0;
-    step(room, 80); // 4s — several fire intervals
+    step(room, 80); // 4s - several fire intervals
     const shots = w.msgs.filter((m: ServerMessage) => m.type === 'turretShot');
     expect(shots.length).toBeGreaterThan(0);
     for (const s of shots) {

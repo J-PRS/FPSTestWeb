@@ -1,5 +1,5 @@
 /**
- * _camtrace.ts — per DRAWN frame: camera position vs drawn ground under it.
+ * _camtrace.ts - per DRAWN frame: camera position vs drawn ground under it.
  *   bun _tools/e2e/_camtrace.ts [map]
  * Wraps renderer.render so every presented frame is recorded with the exact
  * camera that was drawn, whether the veil was up, and the rendered ground.

@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { DemoStorage } from '../src/DemoStorage.ts';
 import type { DemoMeta } from '../src/DemoStorage.ts';
 
-// /demos is a public route — the stale-file sweep stats every index
+// /demos is a public route - the stale-file sweep stats every index
 // entry per request. The 5s listing cache bounds that to one sweep per
 // window; uploads/evictions invalidate through saveIndex.
 describe('DemoStorage listDemos cache', () => {
@@ -24,11 +24,11 @@ describe('DemoStorage listDemos cache', () => {
     peek().index.push({ filename: 'x.demo', projectileLifetime: 99, timestamp: 0, description: 'd', fileSize: 1 });
   });
 
-  it('serves repeat lists from cache — no per-request stat sweep', async () => {
+  it('serves repeat lists from cache - no per-request stat sweep', async () => {
     const a = await store.listDemos();
     expect(a.length).toBe(1);
     expect(await store.listDemos()).toBe(a);
-    // The cached rows are served even after the file vanishes — proof the
+    // The cached rows are served even after the file vanishes - proof the
     // stat sweep did not run on the second call.
     rmSync(join(dir, 'x.demo'));
     expect(await store.listDemos()).toBe(a);

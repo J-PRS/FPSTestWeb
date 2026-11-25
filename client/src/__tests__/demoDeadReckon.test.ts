@@ -1,4 +1,4 @@
-// Dead-reckon dedupe: bit-identical frames must skip (lossless — playback
+// Dead-reckon dedupe: bit-identical frames must skip (lossless - playback
 // lerps constants identically), any single-field drift must write. This
 // is the recorder's size lever; a regression either bloats clips or eats
 // motion.
@@ -21,7 +21,7 @@ function rec(): { r: DemoRecorder; p: IPlayerDataProvider; i: IInputProvider } {
   return { r, p, i };
 }
 
-// dt must exceed tickInterval — equal-to-interval hits FP-boundary misses.
+// dt must exceed tickInterval - equal-to-interval hits FP-boundary misses.
 const tick = (r: DemoRecorder): void => r.update(0.02);
 
 describe('DemoRecorder dead-reckon', (): void => {
@@ -29,7 +29,7 @@ describe('DemoRecorder dead-reckon', (): void => {
     const { r, p } = rec();
     tick(r); tick(r); tick(r);
     expect(r.frameCount).toBe(1); // 2nd/3rd identical → skipped
-    p.velX = 4.0000001; // any drift — even sub-display
+    p.velX = 4.0000001; // any drift - even sub-display
     tick(r);
     expect(r.frameCount).toBe(2);
     p.velX = 4.0000001;

@@ -5,7 +5,7 @@ import { settings } from '../core/settings.js';
 import { TEAM_COLORS, type TeamId } from '../../../shared/teams.js';
 
 /**
- * Radar minimap — rotating, player-centered. Up on the map is where the
+ * Radar minimap - rotating, player-centered. Up on the map is where the
  * player faces (movement-shooter legibility: answer "where do I need to
  * look?" without spinning the camera).
  *
@@ -16,15 +16,15 @@ const SIZE = 160;          // css px, square
 const RANGE = 150;         // world meters shown at the rim
 const RIM = SIZE / 2 - 6;  // dot-clamp radius in px
 
-/** A player/bot blip — resolved to friend-or-foe by the caller, which owns
+/** A player/bot blip - resolved to friend-or-foe by the caller, which owns
  *  team state. Coords are world xz. */
 export interface MinimapPlayer { x: number; z: number; friendly: boolean; bot?: boolean }
 
-/** A conquest lattice cell — owner color; `hot` marks the contested
+/** A conquest lattice cell - owner color; `hot` marks the contested
  *  frontier (owned AND enemy-actionable) for either team's focus. */
 export interface MinimapNode { pos: { x: number; z: number }; owner: 'alpha' | 'bravo' | 'neutral'; core: boolean; hot: boolean }
 
-// Per-frame transform basis the draw layers share — computed once in update.
+// Per-frame transform basis the draw layers share - computed once in update.
 interface MapBasis { pos: THREE.Vector3; sin: number; cos: number; k: number; mid: number }
 
 export class Minimap {
@@ -41,7 +41,7 @@ export class Minimap {
     this.mode = mobileDefault ? 2 : Math.min(2, Math.max(0, settings.get('fps-minimap')));
 
     this.canvas = document.createElement('canvas');
-    // Backing store at device pixels — CSS size stays SIZE, draw space
+    // Backing store at device pixels - CSS size stays SIZE, draw space
     // stays [0,SIZE] via the ctx scale; without this hidpi upscales soft.
     const dpr = Math.min(window.devicePixelRatio, 2);
     this.canvas.height = SIZE * dpr;
@@ -50,7 +50,7 @@ export class Minimap {
     this.ctx = this.canvas.getContext('2d')!;
     this.ctx.scale(dpr, dpr);
 
-    // Settings-panel toggle — cycles corner → crosshair → off, applies live
+    // Settings-panel toggle - cycles corner → crosshair → off, applies live
     const btn = document.querySelector('#minimap-toggle');
     if (btn) {
       const MODE_NAMES = ['MINIMAP: CORNER', 'MINIMAP: CROSSHAIR', 'MINIMAP: OFF'];
@@ -66,7 +66,7 @@ export class Minimap {
   }
 
   private applyMode(): void {
-    // Crosshair mode: bare dots around the reticle, no dish, no hazards —
+    // Crosshair mode: bare dots around the reticle, no dish, no hazards - 
     // reading it must cost zero eye movement.
     // Dish mode rides the TR region stack; crosshair mode must anchor to
     // the HUD box itself (region-relative 50% would center on the stack).
@@ -95,7 +95,7 @@ export class Minimap {
     const k = RIM / RANGE;
     const t = { pos, sin, cos, k, mid };
 
-    // Crosshair mode is threats-only — pickups and hazards aren't threats.
+    // Crosshair mode is threats-only - pickups and hazards aren't threats.
     if (this.mode === 0) {this.drawNuggets(nuggets, t);}
     this.drawNodes(nodes, t);
     this.drawTargets(targets, t);
@@ -115,7 +115,7 @@ export class Minimap {
     }
   }
 
-  // Conquest nodes under everything — territory is context, not threat.
+  // Conquest nodes under everything - territory is context, not threat.
   // Cell = owner color square; contested frontier cells get a white
   // threat ring so "the fight is HERE" reads even without team memory.
   // Cores get a bold double-weight box = the win condition.
@@ -171,7 +171,7 @@ export class Minimap {
     }
   }
 
-  // Nuggets under enemies — pickups shouldn't hide threats.
+  // Nuggets under enemies - pickups shouldn't hide threats.
   private drawNuggets(nuggets: Nugget[], t: MapBasis): void {
     const c = this.ctx, m = this._map;
     for (const n of nuggets) {
@@ -185,13 +185,13 @@ export class Minimap {
     const c = this.ctx, m = this._map;
     for (const e of targets) {
       if (e.dead) {continue;}
-      // Scoreless props (tumbleweeds, buzzards) aren't threats — don't ping
+      // Scoreless props (tumbleweeds, buzzards) aren't threats - don't ping
       // radar. Buzzards still get their own debug rings below.
       if (e.scoreless) {continue;}
-      // Crosshair mode is threats-only — but an enraged ball IS a threat
+      // Crosshair mode is threats-only - but an enraged ball IS a threat
       if (this.mode === 1 && e instanceof Ball && !e.isEnraged) {continue;}
       this.toMap(e.pos.x - t.pos.x, e.pos.z - t.pos.z, t.sin, t.cos, t.k, t.mid);
-      // Enraged balls are actively hunting you — promote cyan hazard to
+      // Enraged balls are actively hunting you - promote cyan hazard to
       // red threat so an incoming dash pings radar like a real enemy.
       c.fillStyle = e instanceof Ball && !e.isEnraged ? 'rgba(80,200,255,0.9)' : 'rgba(255,70,60,0.95)';
       c.beginPath();
@@ -200,11 +200,11 @@ export class Minimap {
     }
   }
 
-  // Players and bots ride ON TOP of creature dots — a red threat dot the
+  // Players and bots ride ON TOP of creature dots - a red threat dot the
   // same size as a ball's reads as "creature", not "enemy". Marker colors
   // match the overhead .player-indicator: enemy red / friendly green,
   // white rim. 1.8px vs creatures' 2.5 so a stacked pair still separates.
-  // Humans draw as diamonds, bots as round dots — same split as the
+  // Humans draw as diamonds, bots as round dots - same split as the
   // overhead markers, so "who's real" reads on radar too.
   private drawPlayers(players: Iterable<MinimapPlayer> | undefined, t: MapBasis): void {
     if (!players) {return;}
@@ -218,7 +218,7 @@ export class Minimap {
       if (p.bot) {
         c.arc(m[0], m[1], 1.8, 0, Math.PI * 2);
       } else {
-        // Diamond ≈ the circle's bounding square — same visual weight.
+        // Diamond ≈ the circle's bounding square - same visual weight.
         const r = 2.5;
         c.moveTo(m[0], m[1] - r);
         c.lineTo(m[0] + r, m[1]);
@@ -231,7 +231,7 @@ export class Minimap {
     }
   }
 
-  // Debug: ambient buzzards — white hollow rings, unmistakably not enemies
+  // Debug: ambient buzzards - white hollow rings, unmistakably not enemies
   private drawBirds(birds: THREE.Vector3[] | undefined, t: MapBasis): void {
     if (!birds) {return;}
     const c = this.ctx, m = this._map;
@@ -246,7 +246,7 @@ export class Minimap {
   }
 
   private toMap(dx: number, dz: number, sin: number, cos: number, k: number, mid: number): void {
-    // right = (-cos, sin), forward = (sin, cos) — same basis as Player
+    // right = (-cos, sin), forward = (sin, cos) - same basis as Player
     const rx = -dx * cos + dz * sin;
     const ry = dx * sin + dz * cos;
     const px = rx * k, py = -ry * k; // screen y grows down

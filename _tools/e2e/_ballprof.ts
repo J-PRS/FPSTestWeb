@@ -1,6 +1,6 @@
 import { launchClient, closeClient } from './browser.ts';
 import { upStack } from './env.ts';
-// Offline classic-ish boot (no room → local ball authority) + ?ballprof —
+// Offline classic-ish boot (no room → local ball authority) + ?ballprof -
 // samples the 'balls' collectDiag section so we get the per-phase split
 // (net/render/rage/shadow/inst/trails) against a real population.
 const stack = await upStack();

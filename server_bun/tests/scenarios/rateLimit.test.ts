@@ -19,23 +19,23 @@ describe('scenario: per-type rate limits', () => {
     for (let i = 0; i < 6; i++) {
       room.messages.handleMessage(p.id, { type: 'chat', text: `msg ${i}` }, wallMs(t0 + i * 10));
     }
-    // Cap is 4/window — the 5th and 6th never reach the room. Filter to
+    // Cap is 4/window - the 5th and 6th never reach the room. Filter to
     // the test's own lines: the 4th rapid chat also trips noteChatPace's
-    // 12% 'quiet' reply roll on the ambient taunt stream — an occasional
+    // 12% 'quiet' reply roll on the ambient taunt stream - an occasional
     // extra chat here is the feature, not rate-limit leakage. Muted
     // echoes (the grayed copy bounced back to the spammer alone) aren't
-    // relays — exclude them from the count.
+    // relays - exclude them from the count.
     const relays = sent.filter((m) => m.type === 'chat' && m.text.startsWith('msg ') && !m.muted);
     expect(relays.length).toBe(4);
   });
 
-  it('declared teleports are honored, not silently dropped — cadence trips count as violations', () => {
+  it('declared teleports are honored, not silently dropped - cadence trips count as violations', () => {
     const room = mkRoom({ bots: 1 });
     const p = firstPlayer(room);
     // The client already applied the warp locally: refusing the reseat
     // converts it into pos-reject ping-pong (the force-accept loop) while
     // observers never get the relay. So inside-cadence warps reseat the
-    // anchor like any other — abuse rides the teleportSpam counter.
+    // anchor like any other - abuse rides the teleportSpam counter.
     room.messages.handleMessage(p.id, { type: 'teleport', position: { x: 1, y: 31, z: 0 }, velocity: { x: 0, y: 0, z: 0 }, rotation: { yaw: 0, pitch: 0 } });
     expect(p.lastValidPosition!.x).toBe(1);
     room.messages.handleMessage(p.id, { type: 'teleport', position: { x: 99, y: 31, z: 0 }, velocity: { x: 0, y: 0, z: 0 }, rotation: { yaw: 0, pitch: 0 } });

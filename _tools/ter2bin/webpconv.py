@@ -5,7 +5,7 @@ Runs over every maps/t2/<map>/ directory:
   tiles/*.png   -> .webp         (mats.json tiles[] paths updated)
   sky/*.png     -> .webp         (client loader tries .webp, then .png)
 
-Sources are deleted after a successful encode — the VL2 + this script
+Sources are deleted after a successful encode - the VL2 + this script
 regenerate them; keeping both copies doubles the shipped payload.
 """
 import json, sys
@@ -45,7 +45,7 @@ def main() -> None:
         if old:
             print(f"{mdir.name:20s} {old/1e6:7.2f}MB -> {new/1e6:6.2f}MB")
             tot_old += old; tot_new += new
-    # Spec terrainTex paths carry the filename verbatim — repoint them.
+    # Spec terrainTex paths carry the filename verbatim - repoint them.
     for spec in SPECS.glob("*.json"):
         s = spec.read_text(encoding="utf8")
         if 'albedo.png' in s:

@@ -1,6 +1,6 @@
-// CPU profile under 5x throttle on the LIVE server room — real remotes,
+// CPU profile under 5x throttle on the LIVE server room - real remotes,
 // real phases. CDP Profiler.start → stop, then self-time attribution
-// per (function,url,line). No phase guesses — actual hot functions.
+// per (function,url,line). No phase guesses - actual hot functions.
 import { launchClient, closeClient } from './browser.ts';
 const secs = Number(process.argv[2] ?? 15);
 const throttle = Number(process.argv[3] ?? 5);
@@ -21,7 +21,7 @@ try {
   const self = new Map<string, { name: string; url: string; line: number; us: number; hits: number }>();
   const nodes = new Map<number, any>();
   for (const n of profile.nodes) {nodes.set(n.id, n);}
-  // samples[i] hit during timeDeltas[i] us — attribute to the LEAF node
+  // samples[i] hit during timeDeltas[i] us - attribute to the LEAF node
   for (let i = 0; i < (profile.samples ?? []).length; i += 1) {
     const id = profile.samples[i];
     const dt = profile.timeDeltas[i] ?? 0;

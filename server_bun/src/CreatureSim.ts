@@ -1,14 +1,14 @@
 /**
- * CreatureSim — server-authoritative melee species (crawler pilot).
+ * CreatureSim - server-authoritative melee species (crawler pilot).
  *
  * Sister to BallSim: hop-driven creatures run the deterministic sim in
- * shared/creatureSim.ts, so the wire carries only EDGE events — spawn /
- * retarget / windup / pounce / bite / die — and every client replays the
+ * shared/creatureSim.ts, so the wire carries only EDGE events - spawn /
+ * retarget / windup / pounce / bite / die - and every client replays the
  * identical hop stream between them (per-creature seeded LCG + committed
  * target snapshots, same trick as the balls' segment events).
  *
  * Event budget: ~1 retarget per crawler per RETARGET_INTERVAL plus one
- * edge per attack cycle — a 6-crawler room ≈ a few hundred bytes/sec.
+ * edge per attack cycle - a 6-crawler room ≈ a few hundred bytes/sec.
  */
 import { type Heightfield } from '../../shared/heightfield.ts';
 import { botRand } from '../../shared/botRand.ts';
@@ -34,7 +34,7 @@ import { WORLD_MODEL, verbPayload, rosterRow } from '../../shared/worldModel.ts'
 
 const TICK_DT = SIM_TICK_DT;
 // Distance-tiered send: committed edges only matter to players who can
-// see the crawler. Everyone still replays the same sim stream — far
+// see the crawler. Everyone still replays the same sim stream - far
 // clients just ride an older committed snapshot longer, which is safe
 // because the sim only diverges at decisions and retargets are the
 // decisions. NEAR = full fidelity; FAR = every 4th edge (~8s cadence at
@@ -42,9 +42,9 @@ const TICK_DT = SIM_TICK_DT;
 const NEAR_D2 = 80 * 80;
 const FAR_SKIP = 4;
 export class CreatureSim {
-  // Public flat fields — creatureSpawn.ts's SpawnHost reads/writes them.
+  // Public flat fields - creatureSpawn.ts's SpawnHost reads/writes them.
   field: Heightfield | null = null;
-  /** Map yaw-OBBs — the totem beam solve and LOS gate clip against these
+  /** Map yaw-OBBs - the totem beam solve and LOS gate clip against these
    *  so a compound wall blocks the lock like it blocks projectiles. */
   colliders: readonly StructureCollider[] = [];
   readonly crawlers = new Map<number, SimBeing>();
@@ -59,7 +59,7 @@ export class CreatureSim {
   private tickAcc = 0;
   private static readonly TICK_CATCHUP_CAP = 0.25;
 
-  /** Max live count per melee species — map spec `creatures`. */
+  /** Max live count per melee species - map spec `creatures`. */
   pops: Record<string, number> = {};
 
   private aliveCount(species: string): number {
@@ -68,20 +68,20 @@ export class CreatureSim {
     return n;
   }
 
-  /** Spawn/host-side randomness — tests inject a seeded fn so scenario
+  /** Spawn/host-side randomness - tests inject a seeded fn so scenario
    *  runs are reproducible; the per-creature LCG stays the wire seed. */
   rng: () => number = (): number => botRand();
-  /** Bite delivery — Room wires this to the damage funnel. */
+  /** Bite delivery - Room wires this to the damage funnel. */
   onBite: ((crawler: SimBeing, targetId: string) => void) | null = null;
-  /** Extra gnawables — Room injects deployable candidates (`dep:N` ids)
+  /** Extra gnawables - Room injects deployable candidates (`dep:N` ids)
    *  so wildlife can raze a stand like the offline kit does. */
   extraTargets: (() => { id: string; pos: SimVec }[]) | null = null;
   /** Resolve a non-player target id → live position for target commits. */
   targetPos: ((id: string) => SimVec | null) | null = null;
-  /** Kamikaze pop — Room wires this to the AOE funnel. Fires whenever a
-   *  baneling dies, fuse or bullet — the pop IS the attack. */
+  /** Kamikaze pop - Room wires this to the AOE funnel. Fires whenever a
+   *  baneling dies, fuse or bullet - the pop IS the attack. */
   onDetonate: ((baneling: SimBaneling) => void) | null = null;
-  /** Kill feed / nugget drop hook — same shape as BallSim.onKilled. */
+  /** Kill feed / nugget drop hook - same shape as BallSim.onKilled. */
   onKilled: ((by: string, pos: Vec3) => void) | null = null;
 
   dormant = false;
@@ -110,7 +110,7 @@ export class CreatureSim {
   }
 
   stop(): void {
-    // No clock to clear — the room tick owns the cadence. Kept for the
+    // No clock to clear - the room tick owns the cadence. Kept for the
     // room-teardown call site.
     this.tickAcc = 0;
   }
@@ -129,11 +129,11 @@ export class CreatureSim {
         uber: c.uber, seed: c.rng, species: c.species, state: c.state,
         targetId: c.targetId, tp: this.targetSnap(c), t: this.simTime,
         // Flyer-only: orbitPhase/orbitDir steer the orbit anchor every tick
-        // but never ride edges — stun pauses and missed edges offset the
+        // but never ride edges - stun pauses and missed edges offset the
         // phase permanently (replicas orbit out of sync up to 2*ORBIT_R).
         ph: isFlyer(c) ? c.orbitPhase : 0,
         od: isFlyer(c) ? c.orbitDir : 0,
-        // sk rides the roster too — a client that missed retarget edges
+        // sk rides the roster too - a client that missed retarget edges
         // re-credits the skipped quanta here or its replay clock drifts ahead.
         sk: this.skipCount.get(c.id) ?? 0,
       }));
@@ -145,7 +145,7 @@ export class CreatureSim {
     return alivePlayersOf(this, this.aliveScratch);
   }
 
-  /** Caller-owned alive-list scratch — read only inside step(). */
+  /** Caller-owned alive-list scratch - read only inside step(). */
   private aliveScratch: { id: string; pos: SimVec }[] = [];
 
   private nearestPlayer(c: SimBeing, alive: { id: string; pos: SimVec }[]): { id: string; pos: SimVec } | null {
@@ -156,9 +156,9 @@ export class CreatureSim {
     return spawnCrawlerInto(this, near, species);
   }
 
-  /** Freeze the pounce/chase aim into the sim — same rationale as
+  /** Freeze the pounce/chase aim into the sim - same rationale as
    *  BallSim.snapTarget: both sides steer at THIS snapshot, not the
-   *  moving player. Public — creatureSpawn calls it back through the host. */
+   *  moving player. Public - creatureSpawn calls it back through the host. */
   snapTarget(c: SimBeing): void {
     snapTargetInto(this, c);
   }
@@ -167,7 +167,7 @@ export class CreatureSim {
     return targetSnapOf(c);
   }
 
-  /** Cumulative retarget-skip count per creature — a retarget tick is a
+  /** Cumulative retarget-skip count per creature - a retarget tick is a
    *  sim step the creature never took, so replays must subtract one
    *  quantum per skip. Absolute (since spawn), so a client that missed
    *  intermediate edges catches every skip on the next edge it sees. */
@@ -178,14 +178,14 @@ export class CreatureSim {
     if (kind === 'retarget') {this.skipCount.set(c.id, (this.skipCount.get(c.id) ?? 0) + 1);}
     const msg = verbPayload(WORLD_MODEL.creature!, 'update', 'id', c.id, {
       kind, sk: this.skipCount.get(c.id) ?? 0,
-      // For 'blink' the position field carries the committed DESTINATION —
+      // For 'blink' the position field carries the committed DESTINATION - 
       // a far client that missed the decision still teleports correctly.
       position: kind === 'blink' && isTotem(c)
         ? { x: c.blinkX, y: c.blinkY, z: c.blinkZ }
         : { x: c.x, y: c.y, z: c.z },
       velocity: { x: c.vx, y: c.vy, z: c.vz },
       targetId: c.targetId, tp: this.targetSnap(c), t: this.simTime,
-      // Live LCG — a dropped edge that consumed a crand draw desyncs a
+      // Live LCG - a dropped edge that consumed a crand draw desyncs a
       // replica's stream forever without it (roster heal is join-only).
       seed: c.rng,
     }) as ServerMessage;
@@ -195,7 +195,7 @@ export class CreatureSim {
     // The every-4th edge doubles as the resync: broadcast it so far
     // players AND watchers (no player record → unreachable via sendTo)
     // ride the same cadence; near players get every edge on top.
-    // Retarget edges always broadcast — they carry the committed aim
+    // Retarget edges always broadcast - they carry the committed aim
     // (tp), and a far client's replica otherwise waits ~4 emits for the
     // next %4 broadcast, drifting ~8s × target speed off the aim.
     if (n % FAR_SKIP === 0 || kind === 'retarget') { this.broadcast(msg); return; }
@@ -206,7 +206,7 @@ export class CreatureSim {
     }
   }
 
-  /** Armor-grenade plating — mirrors BallSim.armorBlast: overcap health,
+  /** Armor-grenade plating - mirrors BallSim.armorBlast: overcap health,
    *  no edge needed since creature hp never rides the wire either. */
   armorBlast(pos: SimVec, radius: number, amount: number): void {
     const r2 = radius * radius;
@@ -218,7 +218,7 @@ export class CreatureSim {
     }
   }
 
-  /** Splash into the pack — same falloff the ball swarm gets, so a disc
+  /** Splash into the pack - same falloff the ball swarm gets, so a disc
    *  landing among crawlers wounds the crowd instead of only the direct
    *  hit. skipId keeps a direct-hit crawler from eating blast twice. */
   splashDamage(ownerId: string, pos: SimVec, radius: number, maxDamage: number, skipId?: number): void {
@@ -231,14 +231,14 @@ export class CreatureSim {
     }
   }
 
-  /** Live lookup for honest melee/contact checks — mirrors
+  /** Live lookup for honest melee/contact checks - mirrors
    *  ballCombat.ballAt. */
   crawlerAt(id: number): { id: number; x: number; y: number; z: number } | null {
     const c = this.crawlers.get(id);
     return c && !c.dead ? { id: c.id, x: c.x, y: c.y, z: c.z } : null;
   }
 
-  /** Earliest live-creature contact along a segment — mirrors
+  /** Earliest live-creature contact along a segment - mirrors
    *  ballCombat.sweepHit so real shells can whiff/hit the swarm instead
    *  of every shot being an instant claim. Ground walkers use a modest
    *  body radius; totems carry their own scale. */
@@ -247,7 +247,7 @@ export class CreatureSim {
     let best: { id: number; t: number; d: number } | null = null;
     for (const c of this.crawlers.values()) {
       if (c.dead) {continue;}
-      // backMs rewinds along velocity — shooter rays validate against
+      // backMs rewinds along velocity - shooter rays validate against
       // the rendered ghost, not sim-now. Linear only: species gravity
       // isn't uniform and hop arcs barely move in ~200ms.
       const center = back === 0 ? { x: c.x, y: c.y + 1, z: c.z }
@@ -261,7 +261,7 @@ export class CreatureSim {
     return best;
   }
 
-  /** Server-derived melee swing — same cone BallCombat.meleeSweep pays
+  /** Server-derived melee swing - same cone BallCombat.meleeSweep pays
    *  balls with; crawler claims never carried an impulse, so this is
    *  damage-only like the claim path it replaces. */
   meleeSweep(ownerId: string, pos: SimVec, dir: SimVec): void {
@@ -278,7 +278,7 @@ export class CreatureSim {
     }
   }
 
-  /** Blast knockback on the pack — same flat dir*force the client predicts
+  /** Blast knockback on the pack - same flat dir*force the client predicts
    *  on net-driven creatures, pull flips it. Without it a blast visibly
    *  throws them and the next segment yanks them back. */
   knock(pos: SimVec, radius: number, force: number, pull = false): void {
@@ -296,7 +296,7 @@ export class CreatureSim {
     }
   }
 
-  /** crawlerHit claim — mirrors BallSim.handleHit (lenient clamps, the
+  /** crawlerHit claim - mirrors BallSim.handleHit (lenient clamps, the
    *  real validation is anticheat-phase). Returns whether it killed. */
   handleHit(playerId: string, id: number, damage: number): HitVerdict {
     const c = this.crawlers.get(id);
@@ -316,7 +316,7 @@ export class CreatureSim {
     const dead = SPECIES_FAMILY[c.family].damage(c, dmg);
     if (dead) {this.kill(c, playerId);}
     else {this.brain.noteHit(c.id, playerId);} // the shooter owns the grudge
-    // Stagger is a timer edge — the next hop decision diverges only if a
+    // Stagger is a timer edge - the next hop decision diverges only if a
     // predictor skips it, and the resync heartbeat bounds that drift.
     return { killed: dead };
   }
@@ -324,19 +324,19 @@ export class CreatureSim {
   private kill(c: SimBeing, by?: string): void {
     c.dead = true;
     this.crawlers.delete(c.id);
-    // Same key domain — the per-crawler state-sequence map would keep
+    // Same key domain - the per-crawler state-sequence map would keep
     // one dead entry per kill forever.
     this.edgeSeq.delete(c.id);
     this.skipCount.delete(c.id);
     this.brain.forget(c.id);
-    // A baneling dies by popping — shot or fuse, the blast is the point.
+    // A baneling dies by popping - shot or fuse, the blast is the point.
     if (isBaneling(c)) { this.edge(c, 'detonate'); this.onDetonate?.(c); }
     const pos = { x: c.x, y: c.y, z: c.z };
     this.broadcast(verbPayload(WORLD_MODEL.creature!, 'gone', 'id', c.id, { position: pos, by }) as ServerMessage);
     if (by) {this.onKilled?.(by, pos);}
   }
 
-  /** Gate-adoption cull: every crawler leaves with a 'gone' edge — a bare
+  /** Gate-adoption cull: every crawler leaves with a 'gone' edge - a bare
    *  crawlers.clear() orphans every replica (wire creatures have no TTL).
    *  Banelings do NOT detonate: a cull is a removal, not a kill. */
   cullAll(): void {
@@ -350,7 +350,7 @@ export class CreatureSim {
     }
   }
 
-  /** Step by real elapsed dt — the room tick calls this once per fire;
+  /** Step by real elapsed dt - the room tick calls this once per fire;
    *  tests and embedded hosts drive it directly (sim-time ≠ wall). */
   step(dt: number): void {
     if (!this.field || this.dormant) {return;}
@@ -372,7 +372,7 @@ export class CreatureSim {
     }
   }
 
-  /** Any creature still holding a committed target — a fully-cloaked room
+  /** Any creature still holding a committed target - a fully-cloaked room
    *  reports zero alive players but ghost-hunters must keep stepping. */
   private anyTargeted(): boolean {
     for (const c of this.crawlers.values()) {if (!c.dead && c.tgtValid) {return true;}}

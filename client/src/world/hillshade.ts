@@ -1,18 +1,18 @@
-// hillshade — the relief image hillshade.cjs emits for shipped maps, shared
+// hillshade - the relief image hillshade.cjs emits for shipped maps, shared
 // by maplab (slope/drain overlays) and the lobby's live map thumb (plain).
 import { hmHeight, hmNormal, type Heightfield } from '../../../shared/heightfield.js';
 
 export interface HillshadeOpts {
-  /** World span the field covers (meters) — maplab's fixed WS, or
+  /** World span the field covers (meters) - maplab's fixed WS, or
    *  field.worldScale for a spec's own tile span. */
   ws: number;
   /** Normalization denominator for the height band (expected max world
-   *  height — HM_HEIGHT_SCALE·heightScale for shipped maps, ·vscale for
+   *  height - HM_HEIGHT_SCALE·heightScale for shipped maps, ·vscale for
    *  maplab synths). */
   vmax: number;
   /** Red overlay where the face is too steep to ski (slope > ~0.8). */
   steep?: boolean;
-  /** D8 drainage accumulation — convergent flow draws as cyan threads. */
+  /** D8 drainage accumulation - convergent flow draws as cyan threads. */
   drain?: { acc: ArrayLike<number> & Iterable<number> };
 }
 
@@ -23,7 +23,7 @@ export function hillshadeImage(field: Heightfield, o: HillshadeOpts): ImageData 
   const N = field.size;
   const img = new ImageData(N, N);
   // Normalize the flow tint against the trunk channel, not the cell count
-  // — acc/(N²) keeps even the biggest river at a few percent of range.
+  // - acc/(N²) keeps even the biggest river at a few percent of range.
   let accMax = 1;
   if (o.drain) { for (const a of o.drain.acc) { if (a > accMax) { accMax = a; } } }
   for (let z = 0; z < N; z += 1) {

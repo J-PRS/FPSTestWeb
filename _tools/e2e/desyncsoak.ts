@@ -1,11 +1,11 @@
 /**
- * desyncsoak.ts — headless replica-fidelity soak.
+ * desyncsoak.ts - headless replica-fidelity soak.
  *
  *   bun _tools/e2e/desyncsoak.ts [--secs 60] [--bots 8] [--map dm]
  *
  * One real client in a bot-populated room runs the StateHash audit for a
  * window; every DESYNC warn the page logs is collected and fails the
- * spec. This is the check the raw fleet soak can't do — fleet bots decode
+ * spec. This is the check the raw fleet soak can't do - fleet bots decode
  * frames but never assert wire-state-vs-server, so a lane-wide desync
  * (the wire-z saturation, stranded creatures) sails through a "clean"
  * fleet run. Locked-PC safe: headless Chrome runs the same stateDebug
@@ -35,13 +35,13 @@ try {
   const remotes = await client.test<number>(`t.world.remotePlayers.entities.size`);
   check(remotes > 0, `room populated (${remotes} remotes)`);
 
-  console.log(`  soaking ${SECS}s wall (headless game-time is slower — lanes still check on wall cadence)`);
+  console.log(`  soaking ${SECS}s wall (headless game-time is slower - lanes still check on wall cadence)`);
   await new Promise((r) => setTimeout(r, SECS * 1000));
 
   check(desync.length === 0, `no DESYNC warns (${desync.length} in ${SECS}s)`);
   for (const line of desync.slice(0, 10)) console.log(`    ${line}`);
 
-  // A dead seat passes "no DESYNC warns" vacuously — the wire went silent
+  // A dead seat passes "no DESYNC warns" vacuously - the wire went silent
   // so nothing could ever disagree (seen live: WT reset + ws refused for
   // 30+s inside a "PASS"). Assert the lane was actually alive at the end:
   // connected, tick seq advancing, keepalives landing.

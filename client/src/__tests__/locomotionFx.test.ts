@@ -17,7 +17,7 @@ describe('isCarvingSki', (): void => {
     expect(isCarvingSki(vec(6, 0, 0), true, false)).toBe(false); // ski not held
     expect(isCarvingSki(vec(6, 0, 0), false, true)).toBe(false); // airborne
   });
-  it('counts horizontal speed only — a pure vertical drop never carves', (): void => {
+  it('counts horizontal speed only - a pure vertical drop never carves', (): void => {
     expect(isCarvingSki(vec(0, -30, 0), true, true)).toBe(false);
   });
 });
@@ -35,7 +35,7 @@ describe('emitLocomotionFx', (): void => {
   });
 
   // The whole point of the module: a local player and a remote fed identical
-  // state emit identical FX — no divergent thresholds between actor types.
+  // state emit identical FX - no divergent thresholds between actor types.
   it('routes every actor type through the identical gate', (): void => {
     const local = sinkSpy();
     const remote = sinkSpy();
@@ -54,7 +54,7 @@ describe('emitLocomotionFx', (): void => {
   });
 });
 
-// Minimal EmitHost — the local player's side of the shared pass.
+// Minimal EmitHost - the local player's side of the shared pass.
 type FakeHost = Record<string, unknown> & { onSki: Mock; onJetpack: Mock };
 const host = (over: Record<string, unknown> = {}): FakeHost => Object.assign({
   pos: vec(0, 0, 0), vel: vec(10, 0, 0), onGround: true, prevVelY: 0, wasOnGround: true,
@@ -64,7 +64,7 @@ const host = (over: Record<string, unknown> = {}): FakeHost => Object.assign({
   onNetworkJump: null, onNetworkJetpack: null,
 }, over) as FakeHost;
 
-describe('PlayerEmit — the local player rides the shared pass', (): void => {
+describe('PlayerEmit - the local player rides the shared pass', (): void => {
   it('emits ski dust on the carve gate and sets the audio flag', (): void => {
     const h = host();
     new PlayerEmit(h as never).moveEvents(false, true, false, 1 / 60);

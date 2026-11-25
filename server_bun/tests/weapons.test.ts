@@ -42,7 +42,7 @@ describe('weapons', () => {
     expect(scaledDirectDamage(WeaponType.BoltLauncher, -1)).toBe(w.directDamage);
   });
 
-  test('unknown weaponType returns 0 — a doctored claim can\'t inherit damage', () => {
+  test('unknown weaponType returns 0 - a doctored claim can\'t inherit damage', () => {
     expect(scaledDirectDamage(9999, 5)).toBe(0);
   });
 
@@ -60,7 +60,7 @@ describe('weapons', () => {
     expect(beltThrowCost(WeaponType.BoltLauncher)).toBe(BELT_THROW_COST);
   });
 
-  test('Sticky stays out of BELT_THROW_WEAPONS — launcher and toss share a type', () => {
+  test('Sticky stays out of BELT_THROW_WEAPONS - launcher and toss share a type', () => {
     expect(BELT_THROW_WEAPONS.has(WeaponType.Sticky)).toBe(false);
     expect(BELT_THROW_WEAPONS.has(WeaponType.Grenade)).toBe(true);
     expect(BELT_THROW_WEAPONS.has(WeaponType.Concussion)).toBe(true);

@@ -24,7 +24,7 @@ const _p = new THREE.Vector3();
 const _q = new THREE.Quaternion();
 
 const PART_BODY = 0;
-const PART_GLOW = 1; // sac glow — the whole threat read
+const PART_GLOW = 1; // sac glow - the whole threat read
 
 const _geo = new THREE.IcosahedronGeometry(1, 1); // lumpier facets than the boulder
 const _glowGeo = new THREE.PlaneGeometry(1, 1);
@@ -45,7 +45,7 @@ export function banelingParts(): SwarmPart[] {
 }
 
 /**
- * Baneling — Zerg-style rolling bomb birthed by the Overlord. Homes in,
+ * Baneling - Zerg-style rolling bomb birthed by the Overlord. Homes in,
  * glows harder as it closes, and detonates on proximity or when shot.
  * Shares the Roller's roll/chase chassis minus its contact-hit: the pop
  * IS the attack.
@@ -56,12 +56,12 @@ export class Baneling implements Targetable, SwarmSlotOwner {
   readonly variant = 0;
 
   readonly uber: boolean;
-  /** Blast envelope — entities reads this so a goliath pops bigger. */
+  /** Blast envelope - entities reads this so a goliath pops bigger. */
   readonly blastRadius: number;
 
   pos: THREE.Vector3;
   vel: THREE.Vector3;
-  yaw = 0; // heading — visual facing, sim-driven when netDriven
+  yaw = 0; // heading - visual facing, sim-driven when netDriven
   dead = false;
   health: number;
   maxHealth: number;
@@ -69,13 +69,13 @@ export class Baneling implements Targetable, SwarmSlotOwner {
   color = new THREE.Color(0x4A_8A_2A); // swollen green sac
   readonly debrisKind = 'goo' as const; // pops into splat blobs, not shards
   readonly ichor = 0xE0_A0_3C; // acid-orange sac contents
-  scale = 0.9; // small gibs — it's a sac of goo, not a body
+  scale = 0.9; // small gibs - it's a sac of goo, not a body
 
   swarmSlot = -1;
   shadowSlot = -1;
   private hasSlots = false;
 
-  /** netDriven = server-authoritative replay — same contract as Roller. */
+  /** netDriven = server-authoritative replay - same contract as Roller. */
   netDriven = false;
   netAcc = 0;
   netId = 0;
@@ -97,7 +97,7 @@ export class Baneling implements Targetable, SwarmSlotOwner {
     updateNetSim(this, dt, terrain, stepBaneling);
     const s = this.sim!;
     // Dressing mirrors the local path: roll spin from velocity, glow from
-    // urgency — measured to the committed snapshot, not the live player,
+    // urgency - measured to the committed snapshot, not the live player,
     // so the tell matches what the authority is fusing on.
     const hSpeed = Math.hypot(s.vx, s.vz);
     if (hSpeed > 0.1) {
@@ -125,16 +125,16 @@ export class Baneling implements Targetable, SwarmSlotOwner {
 
   constructor(scene: THREE.Scene, terrain: Terrain, pos: THREE.Vector3, uber = false) {
     this.id = nextTargetId();
-    // Uber = "goliath": a wobbling bomb-sack — bigger pop, harder to pop.
+    // Uber = "goliath": a wobbling bomb-sack - bigger pop, harder to pop.
     this.uber = uber;
     this.radius = uber ? BANELING_RADIUS * 1.7 : BANELING_RADIUS;
-    if (uber) {this.color.set(0x8A_6A_1A);} // overripe amber — visibly worse
+    if (uber) {this.color.set(0x8A_6A_1A);} // overripe amber - visibly worse
     this.pos = pos.clone();
     const gy = terrain.getHeight(pos.x, pos.z);
     if (this.pos.y < gy + this.radius) {this.pos.y = gy + this.radius;}
     this.airborne = this.pos.y > gy + this.radius + 0.5; // dropped from the overlord's belly
     this.vel = new THREE.Vector3();
-    // Local authority: the same shared sim the wire replays — health and
+    // Local authority: the same shared sim the wire replays - health and
     // blastRadius come off the sim so the entity never owns a second
     // copy of the tunables. bindNet overwrites it when a server creature
     // owns the id instead.
@@ -163,7 +163,7 @@ export class Baneling implements Targetable, SwarmSlotOwner {
     if (s) {s.age += dt;} // fuse clock ticks even during the airborne leg
 
     if (this.airborne) {
-      // The shared sim has no ballistic leg — the belly drop and blast
+      // The shared sim has no ballistic leg - the belly drop and blast
       // punts stay an entity override; the sim is reseated on landing.
       const gy = terrain.getHeight(this.pos.x, this.pos.z);
       this.vel.y += GRAVITY * dt;
@@ -186,7 +186,7 @@ export class Baneling implements Targetable, SwarmSlotOwner {
 
     const dist = this.pos.distanceTo(playerPos);
 
-    // Sac swells and glows harder the closer it gets — the tell you shoot
+    // Sac swells and glows harder the closer it gets - the tell you shoot
     const urgency = 1 - Math.min(1, dist / (BANELING_FUSE_DIST * 6));
     const p = (Math.sin((s?.age ?? 0) * 10) + 1) / 2;
     this.glowPulse = 0.4 + p * (0.3 + urgency * 0.5) + urgency * 0.3;
@@ -202,7 +202,7 @@ export class Baneling implements Targetable, SwarmSlotOwner {
     this.writeInstances(terrain);
   }
 
-  /** Instance + shadow writes — extracted so the netDriven replay path
+  /** Instance + shadow writes - extracted so the netDriven replay path
    *  (which drives pos/vel from the shared sim) shares one render path. */
   writeInstances(_terrain: Terrain): void {
     const swarm = getSwarm('baneling');
@@ -231,10 +231,10 @@ export class Baneling implements Targetable, SwarmSlotOwner {
   }
 
   takeDamage(damage = 1, opts?: { serverPaid?: boolean }): boolean {
-    // netDriven is a claim, never a pop — the authority's detonate edge
+    // netDriven is a claim, never a pop - the authority's detonate edge
     // + crawlDie decide, so a client can't fake-explode a sac.
     if (this.netDriven) {return claimDamageMelee(this, damage, Baneling.hitClaim, opts?.serverPaid);}
-    // Shooting it pops it — that IS the counterplay
+    // Shooting it pops it - that IS the counterplay
     if (this.sim) {applyBanelingDamage(this.sim, damage);}
     if (!this.sim || this.sim.dead) {this.detonate();}
     return true;
@@ -243,8 +243,8 @@ export class Baneling implements Targetable, SwarmSlotOwner {
   applyKnockback(from: THREE.Vector3, force: number): void {
     if (!Number.isFinite(from.x + from.y + from.z + force)) {return;}    _dir.copy(this.pos).sub(from).normalize();
     // Sim owns horizontal motion while grounded; entity vel owns the
-    // airborne leg — both get it, whichever drives wins.
-    this.vel.addScaledVector(_dir, force * 1.2); // light sac — blasts punt it
+    // airborne leg - both get it, whichever drives wins.
+    this.vel.addScaledVector(_dir, force * 1.2); // light sac - blasts punt it
     const s = this.sim;
     if (s) {s.vx += _dir.x * force * 1.2; s.vz += _dir.z * force * 1.2;}
     if (this.vel.y > 2) {this.airborne = true;}

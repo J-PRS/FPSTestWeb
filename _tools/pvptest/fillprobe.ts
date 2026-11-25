@@ -1,5 +1,5 @@
 // botFill probe: join 2 humans into crossfire (botFill=10); expect total
-// bodies to stay at 10 — bots retire as humans join, respawn after leave.
+// bodies to stay at 10 - bots retire as humans join, respawn after leave.
 import { decodeTickFrame, isWireFrame, WIRE_TICK, WIRE_TICK_V3, WireIdRoster } from '../../shared/wire.ts';
 const wireRoster = new WireIdRoster();
 

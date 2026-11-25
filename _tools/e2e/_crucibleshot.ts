@@ -16,15 +16,15 @@ try {
       p.pos.set(${x}, h + ${up}, ${z}); p.vel.set(0,0,0);
       p.yaw = ${yaw}; p.pitch = ${pitch};
       p.syncMovement && p.syncMovement(); p.markTeleport && p.markTeleport(); })()`;
-  // On the alpha rim pad looking across the bowl at bravo — the DC sightline.
+  // On the alpha rim pad looking across the bowl at bravo - the DC sightline.
   await c.page.evaluate(tp(-290, 10, 8, -Math.PI / 2, -0.12));
   await new Promise(r => setTimeout(r, 2000));
   await c.page.screenshot({ path: '_tools/e2e/shots/crucible_rim.png' });
-  // Inside the bowl looking at the crag field / vent plug — relief check.
+  // Inside the bowl looking at the crag field / vent plug - relief check.
   await c.page.evaluate(tp(90, 60, 10, -2.4, -0.1));
   await new Promise(r => setTimeout(r, 2000));
   await c.page.screenshot({ path: '_tools/e2e/shots/crucible_bowl.png' });
-  // Top-down over the vent — ring, rays, sub-craters.
+  // Top-down over the vent - ring, rays, sub-craters.
   await c.page.evaluate(tp(0, 0, 500, 0.0, -1.5));
   await new Promise(r => setTimeout(r, 1500));
   await c.page.screenshot({ path: '_tools/e2e/shots/crucible_top.png' });

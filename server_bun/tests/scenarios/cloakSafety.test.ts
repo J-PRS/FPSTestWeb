@@ -6,13 +6,13 @@ describe('scenario: cloak confuses the hunt', () => {
   it('a cloaked player leaves creatures hunting a ghost, not U-turning', () => {
     const room = mkRoom({ creatures: { crawler: 3 } });
     const w = watch(room);
-    // A non-bot player — server brains stomp status each think, so a bot
+    // A non-bot player - server brains stomp status each think, so a bot
     // can't hold a manual cloak; a human's status bit is only wire-set.
     room.players.addPlayer('P1');
     const p = room.players.getPlayer('P1')!;
     p.health = 1000;
     pin(room, 'P1', { x: 40, y: 31, z: 0 });
-    // Uncloaked first: creatures spawn near the player and commit —
+    // Uncloaked first: creatures spawn near the player and commit - 
     // prove aggro actually existed before the stealth claim means anything.
     step(room, 200);
     const committed = w.msgs.some((m) => m.type === 'crawlEvt'
@@ -21,7 +21,7 @@ describe('scenario: cloak confuses the hunt', () => {
     expect(committed).toBe(true);
     const seen = w.msgs.length;
     p.status = STATUS.CLOAK;
-    // Move AWAY under cloak — the ghost must stay near the old sighting.
+    // Move AWAY under cloak - the ghost must stay near the old sighting.
     for (let i = 0; i < 300; i++) {
       pin(room, 'P1', { x: 80, y: 31, z: 60 });
       step(room, 1);

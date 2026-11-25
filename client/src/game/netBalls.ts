@@ -21,14 +21,14 @@ export interface NetBallsCtx {
 
 type Vec3Msg = { x: number; y: number; z: number };
 
-// Bounce carries approach overshoot proportional to speed — a
+// Bounce carries approach overshoot proportional to speed - a
 // terminal-speed ball legitimately diverges tens of meters on a bounce
 // tick, so its floor scales with velocity. Lunge/teleport/spawn are
 // server-side RNG the predictor can't foresee; segment heartbeat is the
-// only kind where >4m is a real desync — but a bounce whose segment is
+// only kind where >4m is a real desync - but a bounce whose segment is
 // still in flight inflates the check by up to speed×~0.5s (latency +
 // batch window), so the heartbeat floor scales the same way. A truly
-// missed resync drifts two whole intervals — still well above it.
+// missed resync drifts two whole intervals - still well above it.
 function rubberbandWarnAt(kind: string, speed: number): number {
   if (kind === 'lunge' || kind === 'teleport' || kind === 'spawn') {return 40;}
   if (kind === 'bounce' || kind === 'stall') {return Math.max(12, speed * 0.6);}
@@ -36,7 +36,7 @@ function rubberbandWarnAt(kind: string, speed: number): number {
 }
 
 /** Roster reconciliation: anything we track that the server's roster no
- *  longer lists gets netKill'd — a ball that died during a reconnect gap
+ *  longer lists gets netKill'd - a ball that died during a reconnect gap
  *  (or whose ballDie dropped) would otherwise ghost forever. */
 export function pruneNetBalls(map: Map<number, { netKill(): void }>, liveIds: Set<number>): void {
   for (const [id, ball] of map) {
@@ -52,7 +52,7 @@ export function pruneNetBalls(map: Map<number, { netKill(): void }>, liveIds: Se
 // integrator. Offline = the classic local sim (see spawnBall in entities).
 // Server-sim clock: every ball event is stamped with the server's
 // monotonic sim time. Track the newest stamp + when it arrived to
-// estimate "server now" — event AGE = estNow − stamp measures TRUE
+// estimate "server now" - event AGE = estNow - stamp measures TRUE
 // staleness including packet loss/retransmit delay, which ping÷2 can't
 // see (at 50% loss, events routinely arrive hundreds of ms late).
 export function makeBallClock(getPing: () => number): {
@@ -61,21 +61,21 @@ export function makeBallClock(getPing: () => number): {
   ballEventAge: (t?: number) => number;
 } {
   let lastEst = -1;
-  // The server's sim clock is setInterval-driven — under load it ticks
+  // The server's sim clock is setInterval-driven - under load it ticks
   // slower than wall time. Track the sim→wall RATE (Δstamp/Δarrival is
   // an exact rate sample regardless of how events space out) so both the
   // prediction gate and event-age extrapolation ride the server's clock,
   // not ours. Without it we extrapolate legs too far and watch bounces
-  // early — the residual rubberband warns.
+  // early - the residual rubberband warns.
   const clock = { t: -1, at: 0, rate: 1 };
   // Same epoch-rewind contract isStaleSeg enforces per ball: emit order is
   // stamp order on the wire, so a stamp this far below the newest is a new
   // sim timeline (server bounce, room re-mint), never an in-epoch packet.
-  const STAMP_REWIND_S = 2; // mirrors ballNet TIMELINE_RESET_S — any rewind past one drain is a new epoch
+  const STAMP_REWIND_S = 2; // mirrors ballNet TIMELINE_RESET_S - any rewind past one drain is a new epoch
   function noteStamp(t: number): void {
     const now = performance.now() / 1000;
     // Without this the max-tracking below ignores every new-epoch stamp
-    // forever — estSimNow keeps extrapolating a dead timeline, the
+    // forever - estSimNow keeps extrapolating a dead timeline, the
     // prediction gate never re-engages, and every sim free-runs ahead of
     // authority until reload (the constant rubberband/follow-jump storm).
     if (clock.t - t > STAMP_REWIND_S) {
@@ -87,7 +87,7 @@ export function makeBallClock(getPing: () => number): {
       if (clock.t >= 0) {
         const ds = t - clock.t, dw = now - clock.at;
         if (ds > 0 && dw > 0.2) {
-          // 0.9 floor: the wire clock steps at real-time by construction —
+          // 0.9 floor: the wire clock steps at real-time by construction - 
           // an EMA dragged to 0.5 by arrival bursts leaves estSimNow
           // sagging seconds behind live stamps (the 17s-under ball
           // rubberband/desync class).
@@ -97,7 +97,7 @@ export function makeBallClock(getPing: () => number): {
       }
       clock.t = t; clock.at = now;
       // Re-anchor also lowers the floor when the stamp is far behind the
-      // running estimate (reconnect epoch, burst replay) — otherwise a
+      // running estimate (reconnect epoch, burst replay) - otherwise a
       // stale-high lastEst would pin every event's age at 0.
       lastEst = Math.min(lastEst, t + 0.5);
     }
@@ -105,7 +105,7 @@ export function makeBallClock(getPing: () => number): {
   // The estimate must never rewind: every consumer turns it into a
   // position (rem extrapolation on _rpos) or an age. A new stamp that
   // lands BELOW the running extrapolation (rate overshot, or events
-  // arrived in a burst) would snap _rpos backward by vel×Δ — the ball
+  // arrived in a burst) would snap _rpos backward by vel×Δ - the ball
   // follow-jump cuts in the dump. Clamp monotonic; the EMA rate heals
   // any forward overshoot by slowing the clock instead of jumping it.
   function estSimNow(): number {
@@ -117,7 +117,7 @@ export function makeBallClock(getPing: () => number): {
   }
   function ballEventAge(t: number | undefined): number {
     if (t === undefined) {
-      // Unstamped (shouldn't happen post-v3) — fall back to ½RTT.
+      // Unstamped (shouldn't happen post-v3) - fall back to ½RTT.
       return Math.min(0.2, getPing() / 2000);
     }
     noteStamp(t);
@@ -134,7 +134,7 @@ function targetPosForId(deps: EntitiesDeps, id: string | null | undefined): THRE
 
 // Terrain forensics: a bounce stamp lands at ground contact, so truth.y
 // should sit ~radius above the field the sim bounced on. fieldH vs
-// terrainH split "stale heightfield" from "integrator drift" — if they
+// terrainH split "stale heightfield" from "integrator drift" - if they
 // differ, Ball.field is a dead snapshot.
 function rubberbandForensics(deps: EntitiesDeps, b: Ball, m: { position: Vec3Msg }) {
   const bf = Ball.netField;
@@ -153,7 +153,7 @@ function rubberbandForensics(deps: EntitiesDeps, b: Ball, m: { position: Vec3Msg
     legAge: diag ? Number(diag.legAge.toFixed(2)) : null,
     enraged: diag?.enraged ?? null,
     tgtValid: diag?.tgtValid ?? null,
-    // Anchor = leg start state, rounded — raw f64s made every warn line
+    // Anchor = leg start state, rounded - raw f64s made every warn line
     // triple-wide for digits nobody reads (replay offline if needed).
     anchor: diag?.anchor
       ? { x: Number(diag.anchor.x.toFixed(1)), y: Number(diag.anchor.y.toFixed(1)), z: Number(diag.anchor.z.toFixed(1)),
@@ -175,7 +175,7 @@ function netBallDie(deps: EntitiesDeps, netBallById: Map<number, Ball>,
   sfx.enemyCue(b.pos, 'die');
   screenShake.blast(b.pos, 1.6, deps.lazyPlayer().pos);
   if (m.by && m.by === deps.lazyNetworkManager()?.getLocalPlayerId()) {
-    // Our kill — in team rooms the server drops a gem at the corpse
+    // Our kill - in team rooms the server drops a gem at the corpse
     // (pickupSpawn); collecting it is the score AND the reward.
     deps.lazyPlayer().kills += 1;
   }
@@ -183,16 +183,16 @@ function netBallDie(deps: EntitiesDeps, netBallById: Map<number, Ball>,
 
 // Rubberband watch: how far our predicted replay was from the event's
 // truth. >2m = visible warp worth logging; >4m means prediction diverged
-// hard (latency spike or a sim mismatch — that one's a bug, not lag).
+// hard (latency spike or a sim mismatch - that one's a bug, not lag).
 // Per-ball throttle folds repeats into ×N; the fleet aggregate folds
-// THROTTLED warns into one 10s summary — a desync storm reads as a
+// THROTTLED warns into one 10s summary - a desync storm reads as a
 // number, not a scroll.
 interface RbMsg { id: number; kind?: string; position: Vec3Msg; velocity: Vec3Msg; t?: number; enraged?: boolean; et?: number; slowT?: number; damp?: boolean; tp?: Vec3Msg | null }
 
 /** Cursor-vs-stamp skew classes where err can't measure divergence.
  *  Behind: the sim never replayed through the stamp (two segments drained
- *  in one frame — err is event spacing, ~17m at ball speed). Ahead:
- *  predictAt can't rewind, so err is pure flight lag up to speed×gap —
+ *  in one frame - err is event spacing, ~17m at ball speed). Ahead:
+ *  predictAt can't rewind, so err is pure flight lag up to speed×gap - 
  *  the same spanMs<0 class applySeg's foldExplained names; only err
  *  BEYOND that bound is unaccounted-for divergence. */
 function stampSkew(m: RbMsg, simT: number | undefined, err: number, speed: number): string | null {
@@ -202,7 +202,7 @@ function stampSkew(m: RbMsg, simT: number | undefined, err: number, speed: numbe
   return null;
 }
 
-/** Fleet aggregate — folds THROTTLED warns into one 10s summary so a
+/** Fleet aggregate - folds THROTTLED warns into one 10s summary so a
  *  desync storm reads as a number, not a scroll. */
 function makeRbFleetMeter(logger: ChildLogger): { note: (id: number, err: number) => void; flush: () => void } {
   const MS = 10_000;
@@ -228,7 +228,7 @@ function makeRbFleetMeter(logger: ChildLogger): { note: (id: number, err: number
 
 export function makeRubberbandWatch(deps: EntitiesDeps, ballEventAge: (t?: number) => number, estSimNow: () => number, logger: ChildLogger): { check: (b: Ball, m: RbMsg) => void; rbFleetFlush: () => void; } {
   const _truthPos = new THREE.Vector3(), _msgPos = new THREE.Vector3();
-  // predictAt's world view — same field/colliders/clock the live replay reads.
+  // predictAt's world view - same field/colliders/clock the live replay reads.
   const NET_PROBE_S = {
     field: () => Ball.netField,
     simNow: (): number => estSimNow(),
@@ -240,7 +240,7 @@ export function makeRubberbandWatch(deps: EntitiesDeps, ballEventAge: (t?: numbe
   const rbLastWarn = new Map<number, number>();
   const rbSuppressed = new Map<number, number>();
   // Warn-throttle receipts are keyed by ball id and this closure can't
-  // see the roster prune — a long match churns ids and the maps would
+  // see the roster prune - a long match churns ids and the maps would
   // grow forever. Evict-oldest bounds them; a dropped receipt just
   // re-arms a warn.
   const RB_MAP_MAX = 512;
@@ -255,7 +255,7 @@ export function makeRubberbandWatch(deps: EntitiesDeps, ballEventAge: (t?: numbe
   const rbFleet = makeRbFleetMeter(logger);
 
   /** Where the segment's own state lands by now when replayed through the
-   *  same integrator the prediction ran — a ballistic pos+vel*age can't
+   *  same integrator the prediction ran - a ballistic pos+vel*age can't
    *  follow gravity or the enrage pull, so pulled balls were tripping the
    *  warn on the metric, not the desync. Falls back to ballistic when the
    *  field isn't bound yet. */
@@ -263,7 +263,7 @@ export function makeRubberbandWatch(deps: EntitiesDeps, ballEventAge: (t?: numbe
     const field = Ball.netField;
     // Advance truth to the SAME endpoint the prediction evaluates at:
     // enraged legs step to the simT cursor, inert legs solve the arc at
-    // estSimNow (simT stays at the anchor) — take whichever leads, so
+    // estSimNow (simT stays at the anchor) - take whichever leads, so
     // the compare can't misread clock lead as divergence. The 8s cap is
     // the same bound the inert T evaluation uses.
     const span = m.t === undefined ? age : Math.min(8, Math.max(b.netDiag?.simT ?? 0, estSimNow()) - m.t);
@@ -287,14 +287,14 @@ export function makeRubberbandWatch(deps: EntitiesDeps, ballEventAge: (t?: numbe
     for (let i = 0; i < steps; i += 1) {
       stepBall(s, SIM_TICK_DT, field, s.tgtValid ? _rbTgt : null, false, { colliders: Ball.colliders, colliderIndex: Ball.colliderIndex ?? undefined });
     }
-    // Sub-cell remainder is ballistic — a partial step would leave the
+    // Sub-cell remainder is ballistic - a partial step would leave the
     // probe off the server's tick phase (same rule stepNetLeg obeys).
     const rem = span - steps * SIM_TICK_DT;
     _truthPos.set(s.x + s.vx * rem, s.y + s.vy * rem, s.z + s.vz * rem);
   }
 
 
-  /** Noise gates between the error measurement and the warn — every early
+  /** Noise gates between the error measurement and the warn - every early
    *  out is a divergence that's the design working, not a desync signal. */
   function gated(b: Ball, m: RbMsg, kind: string, err: number, speed: number): boolean {
     if (err <= rubberbandWarnAt(kind, speed)) {
@@ -304,7 +304,7 @@ export function makeRubberbandWatch(deps: EntitiesDeps, ballEventAge: (t?: numbe
     // A sim that never replayed through this stamp can't have diverged
     // from it: when two segments for one ball drain in the same frame
     // (a stall's backlog, hidden-tab catch-up), applySeg just re-anchored
-    // the cursor — pred sits one event-spacing behind truth and err
+    // the cursor - pred sits one event-spacing behind truth and err
     // measures segment spacing (~17m at ball speed), not prediction drift.
     // One cell of slack covers the sim resting mid-grid, not unreplayed.
     const skew = stampSkew(m, b.netDiag?.simT, err, speed);
@@ -313,7 +313,7 @@ export function makeRubberbandWatch(deps: EntitiesDeps, ballEventAge: (t?: numbe
       return true;
     }
     // Join window: the ball clock and replay cursors are still
-    // bootstrapping (estSimNow cold, segments draining in a burst) —
+    // bootstrapping (estSimNow cold, segments draining in a burst) - 
     // divergence measured in the first seconds is join race, not sim
     // mismatch. Soaks logged a ~40-warn storm at t≈4s, one per ball,
     // all with simT ahead of the still-warming clock. Same exemption
@@ -323,7 +323,7 @@ export function makeRubberbandWatch(deps: EntitiesDeps, ballEventAge: (t?: numbe
       return true;
     }
     // A terrain swap leaves prediction on the previous field until the new
-    // bin loads and rebinds — every bounce in that window diverges by
+    // bin loads and rebinds - every bounce in that window diverges by
     // design, so the warn is noise, not a desync signal.
     if (Ball.terrainSwapping) {
       logger.debug(`ball #${m.id} ${kind} rubberband ${err.toFixed(1)}m during terrain swap`);
@@ -332,14 +332,14 @@ export function makeRubberbandWatch(deps: EntitiesDeps, ballEventAge: (t?: numbe
     // Stale-leg extrapolation isn't a desync: distance-tiered sends leave
     // far balls on a committed anchor for many seconds, and the inert leg
     // CAN'T track lunge/enrage retargets in between. Divergence there is
-    // the design working — warn only on a fresh anchor, where the sim
+    // the design working - warn only on a fresh anchor, where the sim
     // genuinely disagrees with the server.
     const legAge = b.netDiag?.legAge ?? 0;
     if (legAge > 3) {
       logger.debug(`ball #${m.id} ${kind} rubberband ${err.toFixed(1)}m on stale leg (legAge ${legAge.toFixed(1)}s)`);
       return true;
     }
-    // A parked leg is the predictor's own guess at a terrain settle — if
+    // A parked leg is the predictor's own guess at a terrain settle - if
     // the authority bounced instead, the event is simply still in flight
     // and the gap is the park-vs-bounce ambiguity, not desync.
     if (b.netDiag?.parked) {
@@ -356,7 +356,7 @@ export function makeRubberbandWatch(deps: EntitiesDeps, ballEventAge: (t?: numbe
     // Segment heartbeats measure divergence, not spacing: step the LIVE
     // replay sim to the stamp's sim-time and compare endpoints. The old
     // metric (host.pos vs the new anchor replayed to estSimNow) found the
-    // sim still parked on the anchor applied in the same drain batch —
+    // sim still parked on the anchor applied in the same drain batch - 
     // every heartbeat warned at ~speed×legAge (~17m) forever.
     const stamped = kind === 'segment' && m.t !== undefined
       && predictAt(NET_PROBE_S, b.netS, m.t, _truthPos);
@@ -368,14 +368,14 @@ export function makeRubberbandWatch(deps: EntitiesDeps, ballEventAge: (t?: numbe
     warnDivergence(b, m, kind, err, age);
   }
 
-  /** Post-gate warn path — only divergences worth a warn line reach here. */
+  /** Post-gate warn path - only divergences worth a warn line reach here. */
   function warnDivergence(b: Ball, m: RbMsg, kind: string, err: number, age: number): void {
     // Discontinuity kinds (teleport/spawn/lunge/enrage) carry NO desync
-    // signal — they reposition or retarget the ball, so err measures the
+    // signal - they reposition or retarget the ball, so err measures the
     // correction's own size (~legAge×speed), which prediction can never
     // foresee. Counting them made the fleet warn report event spacing.
     // Continuation kinds (bounce/stall) keep a path prediction already
-    // knew — divergence there is real — and join 'segment' heartbeats in
+    // knew - divergence there is real - and join 'segment' heartbeats in
     // the fleet metric.
     if (kind !== 'segment' && kind !== 'bounce' && kind !== 'stall') {
       logger.debug(`ball #${m.id} ${kind} correction ${err.toFixed(1)}m (path-changing event)`);
@@ -401,7 +401,7 @@ export function makeRubberbandWatch(deps: EntitiesDeps, ballEventAge: (t?: numbe
         ` py=${b.pos.y.toFixed(0)} ty=${m.position.y.toFixed(0)} gy=${Ball.netField ? hmHeight(Ball.netField, m.position.x, m.position.z).toFixed(0) : '?'}`
       : '';
     logger.warn(
-      `ball #${m.id} ${kind} rubberband ${err.toFixed(1)}m (age ${(age * 1000).toFixed(0)}ms) — prediction diverged${regime}${sup ? ` (×${sup + 1})` : ''}`,
+      `ball #${m.id} ${kind} rubberband ${err.toFixed(1)}m (age ${(age * 1000).toFixed(0)}ms) - prediction diverged${regime}${sup ? ` (×${sup + 1})` : ''}`,
       rubberbandForensics(deps, b, m));
   }
 
@@ -436,7 +436,7 @@ export function createNetBalls(deps: EntitiesDeps, ctx: NetBallsCtx, logger: Chi
     });
   });
   const netBallById = new Map<number, Ball>();
-  // A P2P host carries no ball sim — peers keep client-side balls there.
+  // A P2P host carries no ball sim - peers keep client-side balls there.
   const serverBalls = (): boolean => deps.lazyNetworkManager()?.authoritySims() ?? false;
   Ball.hitClaim = (netId, dmg, ix, iy, iz): void =>
     deps.lazyNetworkManager()?.sendCreatureHit(netId, dmg, ix, iy, iz);
@@ -446,7 +446,7 @@ export function createNetBalls(deps: EntitiesDeps, ctx: NetBallsCtx, logger: Chi
   Ball.netSimNow = estSimNow;
 
   // A non-finite component in authority state (server fault, hostile p2p
-  // peer) silently poisons the replay sim — drop the edge and warn.
+  // peer) silently poisons the replay sim - drop the edge and warn.
 
   function netBallSpawn(m: { id: number; variant: number; colorIdx: number; position: Vec3Msg; velocity: Vec3Msg; t?: number; enraged?: boolean; targetId?: string | null; tp?: Vec3Msg | null; et?: number; slowT?: number; damp?: boolean }): void {
     if (!finiteMsg(m)) {logger.warn(`ball spawn #${m.id} dropped: non-finite vector`); return;}
@@ -463,7 +463,7 @@ export function createNetBalls(deps: EntitiesDeps, ctx: NetBallsCtx, logger: Chi
     if (dm?.isRecording) {
       dm.recordTargetSpawned(m.id, m.position, m.velocity, m.variant);
     }
-    // Spawn events are stale on arrival too — fast-forward from the
+    // Spawn events are stale on arrival too - fast-forward from the
     // stamped state so the ball materializes where the server already is.
     // Always applies (even at ~0ms): it's the only path that seeds the
     // committed targetId + aim snapshot before the first segment lands.
@@ -484,7 +484,7 @@ export function createNetBalls(deps: EntitiesDeps, ctx: NetBallsCtx, logger: Chi
     if (!b) {return;}
     if (!finiteMsg(m)) {logger.warn(`ball #${m.id} ${m.kind ?? 'segment'} dropped: non-finite vector`); return;}
     // Out-of-order delivery guard: an older stamp would rewind the sim
-    // anchor and the next frames would extrapolate a stale leg — that
+    // anchor and the next frames would extrapolate a stale leg - that
     // rewind was a live source of the giant rubberband warns.
     if (b.isStaleSegment(m.t)) {
       logger.debug(`ball #${m.id} stale segment dropped (t=${m.t})`);
@@ -503,9 +503,9 @@ export function createNetBalls(deps: EntitiesDeps, ctx: NetBallsCtx, logger: Chi
     noteSegmentDemo(m, b);
   }
 
-  // Only real discontinuities are worth a demo keyframe — 'segment'
+  // Only real discontinuities are worth a demo keyframe - 'segment'
   // heartbeats would drown the event stream (dozens/sec fleet-wide).
-  // …but a heartbeat decimated to ~1Hz is the anchor floor for balls
+  // ...but a heartbeat decimated to ~1Hz is the anchor floor for balls
   // the StateChanged sweep can't see (its source enumerates local
   // entities; wire-only balls got zero edges and drifted 150m+ in
   // replay). Wire presence = recorded presence, unconditionally.
@@ -523,7 +523,7 @@ export function createNetBalls(deps: EntitiesDeps, ctx: NetBallsCtx, logger: Chi
 
   // Roster is authoritative for membership, not just spawns: a ball that
   // died while we were reconnecting (or whose ballDie dropped on an
-  // unreliable lane) would otherwise ghost forever — nothing else removes it.
+  // unreliable lane) would otherwise ghost forever - nothing else removes it.
   function netBallRoster(m: { balls: { id: number; variant: number; colorIdx: number; position: Vec3Msg; velocity: Vec3Msg; t?: number; enraged?: boolean; targetId?: string | null; tp?: Vec3Msg | null; et?: number; slowT?: number; damp?: boolean }[] }): void {
     reconcileReplicas(netBallById, m.balls, {
       rowId: (r): number => r.id,
@@ -531,13 +531,13 @@ export function createNetBalls(deps: EntitiesDeps, ctx: NetBallsCtx, logger: Chi
       reap: (b): void => b.netKill(),
     });
     // Membership reconcile alone left existing replicas running on stale
-    // regime fields (enraged/targetId/timers) — a missed retarget edge
+    // regime fields (enraged/targetId/timers) - a missed retarget edge
     // then desynced the ball lane permanently. The roster is also the
     // state heal: soft-apply each row's committed state onto live balls.
     for (const r of m.balls) {
       const b = netBallById.get(r.id);
-      if (!b) {continue;} // just spawned — seeded already
-      // Variant is constructor-fixed — a wrong-variant replica (recycled
+      if (!b) {continue;} // just spawned - seeded already
+      // Variant is constructor-fixed - a wrong-variant replica (recycled
       // id, corrupt spawn edge) can't patch its way to truth, it can only
       // desync the lane on every hash check. Roster wins: kill + respawn.
       if (b.variant !== r.variant) {
@@ -547,7 +547,7 @@ export function createNetBalls(deps: EntitiesDeps, ctx: NetBallsCtx, logger: Chi
         continue;
       }
       // Same wire law as netBallSegment: a NaN roster row would write
-      // straight into the ball's replay state — the segment gate never
+      // straight into the ball's replay state - the segment gate never
       // sees this path.
       if (!finiteMsg(r)) {logger.warn(`ball #${r.id} roster edge dropped: non-finite vector`); continue;}
       b.applyNetSegment({
@@ -560,7 +560,7 @@ export function createNetBalls(deps: EntitiesDeps, ctx: NetBallsCtx, logger: Chi
     }
   }
 
-  // A netDriven ball pulls toward ITS committed target — resolve the id to
+  // A netDriven ball pulls toward ITS committed target - resolve the id to
   // a live position (ours or the remote's) each frame.
   function netTargetPosFor(b: Ball): THREE.Vector3 {
     const id = b.netTargetId;
@@ -568,7 +568,7 @@ export function createNetBalls(deps: EntitiesDeps, ctx: NetBallsCtx, logger: Chi
       const p = targetPosForId(deps, id);
       if (p) {return p;}
     }
-    return b.pos; // no committed target — self pos means zero pull direction
+    return b.pos; // no committed target - self pos means zero pull direction
   }
 
   return { serverBalls, netBallSpawn, netBallSegment,

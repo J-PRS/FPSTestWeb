@@ -1,4 +1,4 @@
-"""Dump a .blend's objects, materials, and node graphs — run via
+"""Dump a .blend's objects, materials, and node graphs - run via
 blender -b file.blend --python blend_dump.py"""
 import bpy
 

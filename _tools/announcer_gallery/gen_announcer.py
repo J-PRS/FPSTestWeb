@@ -81,7 +81,7 @@ def fxpass():
             Reverb(room_size=0.7, wet_level=0.35, dry_level=0.75),
             Compressor(threshold_db=-20, ratio=8), Limiter(threshold_db=-1.5),
         ]),
-        # Angelic/ethereal: +5st, chorus shimmer, cathedral tail — female
+        # Angelic/ethereal: +5st, chorus shimmer, cathedral tail - female
         # bases only (FEMALE set gates it below).
         'angel': Pedalboard([
             PitchShift(semitones=5), Chorus(rate_hz=1.2, depth=0.25, mix=0.4),

@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
 """dif -> collision trimesh for KRIBES interiors.
 
-Reads a T2 .dif via the io_dif parser (headless — hxDif needs no bpy) and
+Reads a T2 .dif via the io_dif parser (headless - hxDif needs no bpy) and
 emits <name>.col.bin: u32 triCount + f32 x9 per tri, verts in T2 space.
 
 Surfaces fan-triangulate through `windings` (point indices). Null surfaces
-are skipped — they're the render-only faces (detail trim, decals); Torque
+are skipped - they're the render-only faces (detail trim, decals); Torque
 never collides on them.
 
 Usage: python3 difcol.py <in.dif> <out.col.bin>
@@ -24,7 +24,7 @@ spec.loader.exec_module(hx)
 def main():
     src, dst = sys.argv[1], sys.argv[2]
     dif = hx.Dif.read(hx.io_BytesReader(hx.haxe_io_Bytes.ofData(open(src, 'rb').read())))
-    it = dif.interiors[0]  # detail level 0 — full geometry
+    it = dif.interiors[0]  # detail level 0 - full geometry
     pts = it.points
     windings = it.windings
     tris = bytearray()

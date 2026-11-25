@@ -1,4 +1,4 @@
-// Locomotion clip surgery — mannequin/knight rigs carry authored root
+// Locomotion clip surgery - mannequin/knight rigs carry authored root
 // motion and full-body tracks our layered system has to carve up.
 import * as THREE from 'three';
 import { normBone, DIR8, DIR_SUFFIX, type LocoDir } from './playerClips.js';
@@ -10,13 +10,13 @@ export { DIR8, DIR_SUFFIX, type LocoDir };
 const _dampA = new THREE.Quaternion();
 const _dampB = new THREE.Quaternion();
 
-// Norm'd bone names that carry the rig's world-translation — the entity
+// Norm'd bone names that carry the rig's world-translation - the entity
 // owns world position, so these tracks pin their XZ or loop clips walk
 // the mesh out from under the hitbox. 'pelvis' suffix catches authored
 // rigs like Vexa's Base_HumanPelvis.
 const ROOT_POS_BONES = new Set(['defhips', 'root', 'hips', 'bone']);
 
-/** Strip hip/root XZ translation — the entity owns world position; left
+/** Strip hip/root XZ translation - the entity owns world position; left
  *  in, loop clips translate the mesh out from under the hitbox.
  *  `extraRoots` lets the caller pass rig-specific carriers computed from
  *  the model itself: authored rigs animate their armature-level parents
@@ -32,7 +32,7 @@ export function stripHipXZ(clip: THREE.AnimationClip, extraRoots?: ReadonlySet<s
   }
 }
 
-/** Clamp hip/root Y excursion — same "entity owns position" rule as
+/** Clamp hip/root Y excursion - same "entity owns position" rule as
  *  stripHipXZ, but Y needs a band not a pin: crouch/bob dips are legit
  *  pose, while authored jump arcs (polyart 'Jump' bakes +0.8m into the
  *  hips) float the mesh clear out of the collider while the capsule
@@ -51,7 +51,7 @@ export function clampHipY(clip: THREE.AnimationClip, maxDev = 0.25, extraRoots?:
   }
 }
 
-// Nodes above the hips that authored rigs animate as root motion — the
+// Nodes above the hips that authored rigs animate as root motion - the
 // ancestor chain of the skeleton's shallowest joint (Vexa animates
 // 'Armature', Yurowm 'Rig'). No name table covers these; computed from
 // the loaded hierarchy once per model.
@@ -80,7 +80,7 @@ export function isLayeredClip(name: string): boolean {
     name !== 'Two-hand Blast' && name !== 'Throw Object' && name !== 'OverhandThrow';
 }
 
-// Arms only — spine/neck/head stay with the locomotion clip so the torso
+// Arms only - spine/neck/head stay with the locomotion clip so the torso
 // keeps its run-bob and sway (owning them froze the torso over running
 // legs, which read as sliding). Aim pitch on the torso comes from the
 // procedural aimBones pass instead.
@@ -88,7 +88,7 @@ export const AIM_BONE_MASK = new Set([
   'defshoulderl', 'defshoulderr',
   'defupperarml', 'defupperarmr', 'defforearml', 'defforearmr',
   'defhandl', 'defhandr',
-  // UAL2 robot chain — without these the masked layer filtered every arm
+  // UAL2 robot chain - without these the masked layer filtered every arm
   // track out and robot aimed by spine pitch alone.
   'shoulderl', 'shoulderr', 'upperarml', 'upperarmr',
   'lowerarml', 'lowerarmr', 'palm1l', 'palm1r', 'palm2l', 'palm2r', 'palm3l', 'palm3r',
@@ -108,7 +108,7 @@ export const AIM_TORSO_BONES = new Set([
   'spine01', 'spine02', 'spine03', 'neck01',
 ]);
 
-// Torso chain whose locomotion sway gets halved — spine roll is what
+// Torso chain whose locomotion sway gets halved - spine roll is what
 // swung the aimed gun side to side. Position tracks (hip bob) untouched.
 export const SWAY_BONES = new Set([
   'defhips', 'defspine001', 'defspine002', 'defspine003', 'defneck', 'defhead',
@@ -118,10 +118,10 @@ export const SWAY_BONES = new Set([
 ]);
 
 /** Dampen torso-chain sway: full-run spine roll carries the aimed arms
- *  with it and reads as the CoD sprint wade — waving the gun side to
+ *  with it and reads as the CoD sprint wade - waving the gun side to
  *  side. Each quaternion key slerps `amt` toward the track's baseline,
  *  so the bob timing and stride direction survive at reduced amplitude.
- *  Directional clips get the stronger damp — the kevdev strafes author
+ *  Directional clips get the stronger damp - the kevdev strafes author
  *  a ~90° spine twist toward travel, which drags the aimed muzzle
  *  off-bore; ~0.8 leaves a readable lean into the step. Position tracks
  *  (hip bob) are untouched. `swayBones` comes from the caller because

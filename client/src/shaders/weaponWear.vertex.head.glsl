@@ -1,4 +1,4 @@
-// Injected after `#include <common>` in the vertex shader — declares
+// Injected after `#include <common>` in the vertex shader - declares
 // the wear-bake attributes and the varyings the fragment stage reads.
 varying vec3 vWpos;
 attribute float wear; varying float vWear;

@@ -93,7 +93,7 @@ export function applyMapFog(ctx: NetCtx, fog?: MapSnapshot['fog']): void {
   ctx.deps.lazyTerrain().setFogVolumes(fog?.volumes ?? null);
 }
 
-// Distance-gradient haze stops [t, r, g, b] — sRGB like fog.color,
+// Distance-gradient haze stops [t, r, g, b] - sRGB like fog.color,
 // sorted by t, capped at the shader's 6-stop array. <2 stops = flat.
 function parseFogRamp(rampIn: [number, number, number, number][] | undefined): { t: number; color: THREE.Color }[] | null {
   return rampIn && rampIn.length >= 2
@@ -1694,7 +1694,7 @@ interiorsEpoch += 1;
 
       // Material dedup: the DIF exporter emits the same Blender material
 
-      // under a new `.NNN` name per GLB (BE_EWAL01B, .001…005) - ~360
+      // under a new `.NNN` name per GLB (BE_EWAL01B, .001...005) - ~360
 
       // distinct uuids for ~60 real materials. Canonicalize on the
 

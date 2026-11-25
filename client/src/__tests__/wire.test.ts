@@ -66,7 +66,7 @@ describe('position frame round-trip', (): void => {
     const framed = encodePosition(pos, rot, vel, 7, 12, 1234);
     expect(framed.length).toBe(34);
     expect(decodePosition(framed)!.inputSeq).toBe(1234);
-    // Legacy client: no inputSeq field — frame is 30B and decodes clean.
+    // Legacy client: no inputSeq field - frame is 30B and decodes clean.
     const legacy = encodePosition(pos, rot, vel, 7, 12);
     expect(legacy.length).toBe(30);
     const d = decodePosition(legacy)!;
@@ -137,7 +137,7 @@ describe('tick frame round-trip', (): void => {
     expect(decoded.updates).toHaveLength(2);
     const [a, b] = decoded.updates;
     expect(a!.playerId).toBe('player_abc');
-    // Heavy/bot hp runs past the old u8 record — >255 must survive the wire.
+    // Heavy/bot hp runs past the old u8 record - >255 must survive the wire.
     expect(a!.health).toBe(300);
     expect(a!.ping).toBe(55);
     expect(a!.ski).toBe(1);
@@ -148,7 +148,7 @@ describe('tick frame round-trip', (): void => {
   });
 
   it('position quantization stays within POS_Q/2 at any in-range coordinate', (): void => {
-    // POS_Q=0.04 i16 grid: decoded pos may drift ≤2cm — fine for the
+    // POS_Q=0.04 i16 grid: decoded pos may drift ≤2cm - fine for the
     // interp-only consumers (upsertRemotePlayer), a hard error if any
     // future path seeds sim state from tick records.
     const cases = [
@@ -269,7 +269,7 @@ describe('ballSegment binary codec', (): void => {
 describe('position frame adversarial decode', (): void => {
 
   it('rejects absurd and non-finite positions', (): void => {
-    // 8192m bound — the JSON validator's same radius.
+    // 8192m bound - the JSON validator's same radius.
     expect(decodePosition(encPos({ x: 9000, y: 0, z: 0 }))).toBeNull();
     // Sphere, not per-axis: 6000 on two axes exceeds the bound together.
     expect(decodePosition(encPos({ x: 6000, y: 6000, z: 0 }))).toBeNull();
@@ -413,14 +413,14 @@ describe('v4 delta-masked records', (): void => {
     const last = v4Last();
     const p = baseTickP();
     encodeTickPlayerV4(7, p, enc, last, false);
-    p.health = 30; // took damage between ticks — must surface on the wire
+    p.health = 30; // took damage between ticks - must surface on the wire
     const delta = encodeTickPlayerV4(7, p, enc, last, false);
     expect(delta.length).toBe(15 + 3); // mask+pos + hpPing group
     const d = decodeTickFrame(encodeTickFrame(0, 2, 0, [delta], WIRE_TICK_V4), r.pool)!;
     expect(d.updates[0]!.health).toBe(30);
   });
 
-  it('wireId reuse forces a full record — no field inheritance across players', (): void => {
+  it('wireId reuse forces a full record - no field inheritance across players', (): void => {
     const enc = tickEncodeScratch();
     const last = v4Last();
     encodeTickPlayerV4(7, baseTickP(), enc, last, false);
@@ -431,14 +431,14 @@ describe('v4 delta-masked records', (): void => {
     expect(rec.length).toBe(30);
   });
 
-  it('a single lost frame self-heals — the K-deep basis resends the field', (): void => {
+  it('a single lost frame self-heals - the K-deep basis resends the field', (): void => {
     const r = new WireIdRoster();
     r.feed({ type: 'wireIds', add: { 7: 'player_seven' } });
     const enc = tickEncodeScratch();
     const last = v4Last();
     const p = baseTickP();
     decodeTickFrame(encodeTickFrame(0, 1, 0, [encodeTickPlayerV4(7, p, enc, last, false)], WIRE_TICK_V4), r.pool);
-    // Health changes on a frame the link "loses" (never decoded) — but
+    // Health changes on a frame the link "loses" (never decoded) - but
     // the K-basis keeps carrying it for the next V4_BASIS_DEPTH-1 ticks.
     p.health = 12;
     const lost = encodeTickPlayerV4(7, p, enc, last, false);
@@ -469,35 +469,35 @@ describe('v4 delta-masked records', (): void => {
     expect(healed.updates[0]!.health).toBe(12);
   });
 
-  it('a truncated frame evicts the baselines it touched — degrades to a lost frame, heals on the next full', (): void => {
+  it('a truncated frame evicts the baselines it touched - degrades to a lost frame, heals on the next full', (): void => {
     // Two-player frame truncated mid-second-record: before the fix the
     // first record's partially-applied decode stayed in byId, so every
     // later delta inherited poisoned state. Now a failed frame rolls the
-    // touched baselines out — deltas drop (no baseline) until the full.
+    // touched baselines out - deltas drop (no baseline) until the full.
     const r = new WireIdRoster();
     r.feed({ type: 'wireIds', add: { 7: 'player_seven', 9: 'player_nine' } });
     const enc = tickEncodeScratch();
-    // One basis ring per record slot — same as production; sharing one
+    // One basis ring per record slot - same as production; sharing one
     // across wireIds would force fulls by wireId mismatch.
     const last7 = v4Last();
     const last9 = v4Last();
     const p7 = baseTickP();
     const p9 = { ...baseTickP(), position: { x: 9, y: 9, z: 9 } };
-    // NOTE: scratch-encoded records share enc's buffer — copy each
+    // NOTE: scratch-encoded records share enc's buffer - copy each
     // before the next encode or it gets overwritten.
     const rec7 = encodeTickPlayerV4(7, p7, enc, last7, false).slice();
     const rec9 = encodeTickPlayerV4(9, p9, enc, last9, false).slice();
     decodeTickFrame(encodeTickFrame(0, 1, 0, [rec7, rec9], WIRE_TICK_V4), r.pool);
     expect(r.pool.byId!.has(7)).toBe(true);
-    // Truncate inside the second record — both are 15B deltas now, so
+    // Truncate inside the second record - both are 15B deltas now, so
     // 15+15+10 lands mid-way through rec9's groups.
     const torn = encodeTickFrame(0, 2, 0, [
       encodeTickPlayerV4(7, p7, enc, last7, false).slice(),
       encodeTickPlayerV4(9, p9, enc, last9, false).slice(),
     ], WIRE_TICK_V4).slice(0, 15 + 15 + 10);
     expect(decodeTickFrame(torn, r.pool)).toBeNull();
-    expect(r.pool.byId!.has(7)).toBe(false); // evicted — half-applied poison gone
-    expect(r.pool.byId!.has(9)).toBe(true);  // frame died before touching it — still valid
+    expect(r.pool.byId!.has(7)).toBe(false); // evicted - half-applied poison gone
+    expect(r.pool.byId!.has(9)).toBe(true);  // frame died before touching it - still valid
     // A post-loss delta has nothing to inherit from → drops via the
     // empty-id convention, exactly like a dropped frame.
     p7.position.x = 3;
@@ -512,7 +512,7 @@ describe('v4 delta-masked records', (): void => {
 
   it('a masked delta with no decode baseline drops, then the full record seats it', (): void => {
     // Mid-join window: the roster knows wireId 7 but this receiver never
-    // decoded a full record for it — inheriting masked groups would read
+    // decoded a full record for it - inheriting masked groups would read
     // zeros (health=0 ghost) until the next forced-full.
     const r = new WireIdRoster();
     r.feed({ type: 'wireIds', add: { 7: 'player_seven' } });
@@ -529,21 +529,21 @@ describe('v4 delta-masked records', (): void => {
     const seated = decodeTickFrame(encodeTickFrame(0, 3, 0, [full], WIRE_TICK_V4), r.pool)!;
     expect(seated.updates[0]!.playerId).toBe('player_seven');
     expect(seated.updates[0]!.health).toBe(100);
-    // Baseline now exists — the next delta inherits it.
+    // Baseline now exists - the next delta inherits it.
     p.position.x = 4;
     const after = decodeTickFrame(encodeTickFrame(0, 4, 0, [encodeTickPlayerV4(7, p, enc, last, false)], WIRE_TICK_V4), r.pool)!;
     expect(after.updates[0]!.health).toBe(100);
     expect(after.updates[0]!.position.x).toBeCloseTo(4);
   });
 
-  it('sparse far-tier record strips vel/rot — retained values survive, vitals still flow', (): void => {
+  it('sparse far-tier record strips vel/rot - retained values survive, vitals still flow', (): void => {
     const r = new WireIdRoster();
     r.feed({ type: 'wireIds', add: { 7: 'player_seven' } });
     const enc = tickEncodeScratch();
     const sparseEnc = tickEncodeScratch();
     const last = v4Last();
     const p = baseTickP();
-    // Seat the baseline with a full, then change EVERY group — the sparse
+    // Seat the baseline with a full, then change EVERY group - the sparse
     // transform must keep hp/flags while vel/rot emit retained.
     decodeTickFrame(encodeTickFrame(0, 1, 0, [encodeTickPlayerV4(7, p, enc, last, false)], WIRE_TICK_V4), r.pool);
     p.position.x = 8; p.velocity.x = 99; p.rotation.yaw = 2.5; p.health = 55; p.sheep = 80;
@@ -558,7 +558,7 @@ describe('v4 delta-masked records', (): void => {
     expect(u.sheep).toBe(80);                   // flags/sheep flow
     expect(u.velocity.x).toBeCloseTo(10);       // retained, not 99
     expect(u.rotation.yaw).toBeCloseTo(0.5);    // retained, not 2.5
-    // The K-deep basis still carries hp+flags for the resend window —
+    // The K-deep basis still carries hp+flags for the resend window - 
     // sparse keeps those (they're the vitals); only vel/rot stay out.
     const carry = sparseV4Record(encodeTickPlayerV4(7, p, enc, last, false), sparseEnc);
     expect(carry.length).toBe(15 + 3 + 2);
@@ -570,7 +570,7 @@ describe('v4 delta-masked records', (): void => {
     expect(bare.length).toBe(15);
   });
 
-  it('sparse matrix — every group combination round-trips; baseline-less sparse always drops', (): void => {
+  it('sparse matrix - every group combination round-trips; baseline-less sparse always drops', (): void => {
     const r = mkRoster();
     const enc = tickEncodeScratch();
     const sparseEnc = tickEncodeScratch();
@@ -596,16 +596,16 @@ describe('v4 delta-masked records', (): void => {
     u = decode(rotOnly, 3);
     expect(u.rotation.yaw).toBeCloseTo(0.5);
 
-    // hp-only delta survives the strip — vitals ride far tiers.
+    // hp-only delta survives the strip - vitals ride far tiers.
     p.health = 30;
     const hpOnly = sparseV4Record(encodeTickPlayerV4(7, p, enc, last, false), sparseEnc);
-    const hpBytes = hpOnly.slice();              // copy — the next sparse encode overwrites the view
+    const hpBytes = hpOnly.slice();              // copy - the next sparse encode overwrites the view
     expect(hpOnly.length).toBe(18);              // 15 + hpPing(3)
     u = decode(hpOnly, 4);
     expect(u.health).toBe(30);
     expect(u.sheep).toBe(40);                    // flags retained
 
-    // flags delta — the K-deep basis still carries the just-changed hp in
+    // flags delta - the K-deep basis still carries the just-changed hp in
     // its resend window (self-healing), so HP_PING rides too: 15+3+2=20.
     p.isDead = true;
     const flagsOnly = sparseV4Record(encodeTickPlayerV4(7, p, enc, last, false), sparseEnc);
@@ -614,7 +614,7 @@ describe('v4 delta-masked records', (): void => {
     expect(u.isDead).toBe(true);
     expect(u.health).toBe(30);
 
-    // A baseline-less sparse decode is ALWAYS a drop — the strip guarantees
+    // A baseline-less sparse decode is ALWAYS a drop - the strip guarantees
     // mask != FULL, so a fresh pool must refuse it (no phantom zero rows).
     const r2 = mkRoster();
     const d2 = decodeTickFrame(encodeTickFrame(0, 9, 0, [hpBytes], WIRE_TICK_V4), r2.pool)!;

@@ -1,5 +1,5 @@
 /**
- * Connection-quality telemetry — ping RTT history, tick-arrival gap
+ * Connection-quality telemetry - ping RTT history, tick-arrival gap
  * tracking, jitter. Pulled out of NetworkManager so the wire manager
  * stays about messages; this is a pure numbers box with no transport.
  */
@@ -11,16 +11,16 @@ const RTT_REJECT_MS = 10_000;
 export class NetTelemetry {
   ping = 0;
   // Timestamped so a hidden-tab pong can't poison jitter for the next
-  // 10 probes — a 12s-parked pong is one |ΔRTT| of ~12s in a 9-sample
+  // 10 probes - a 12s-parked pong is one |ΔRTT| of ~12s in a 9-sample
   // mean (the soak's 2458ms readout), not a real network property.
   private pingHistory: { t: number; rtt: number }[] = [];
   private lastTickAt = 0;
   private firstTickAt = 0;
   private tickWindow: { t: number; missed: number }[] = [];
-  // Seq-gap window — REAL loss: a frame whose tickSeq never arrived
+  // Seq-gap window - REAL loss: a frame whose tickSeq never arrived
   // (server shed under backpressure, or a datagram genuinely dropped).
   // Distinct from arrival gaps below: TCP can't lose a frame, so an
-  // arrival gap is coalescing/jitter — "late", never "gone".
+  // arrival gap is coalescing/jitter - "late", never "gone".
   private seqWindow: { t: number; missed: number }[] = [];
 
   constructor(private readonly expectedTickMs: number) {}
@@ -33,7 +33,7 @@ export class NetTelemetry {
     while (this.pingHistory.length > PING_HISTORY_MAX || (this.pingHistory.length > 0 && now - this.pingHistory[0]!.t > TICK_WINDOW_MS)) {this.pingHistory.shift();}
   }
 
-  /** A tickSeq hole — the frame never reached us. Called from the wire
+  /** A tickSeq hole - the frame never reached us. Called from the wire
    *  decoder when an applied frame's seq jumps by >1. */
   onSeqGap(now: number, skipped: number): void {
     if (skipped <= 0) {return;}
@@ -41,7 +41,7 @@ export class NetTelemetry {
     while (this.seqWindow.length > 0 && now - this.seqWindow[0]!.t > TICK_WINDOW_MS) {this.seqWindow.shift();}
   }
 
-  /** A seq counted missed that arrived late anyway — unordered lanes
+  /** A seq counted missed that arrived late anyway - unordered lanes
    *  reorder constantly; canceling keeps packetLoss honest. */
   onSeqReorder(now: number, count: number): void {
     let left = count;
@@ -54,7 +54,7 @@ export class NetTelemetry {
     }
   }
 
-  // "Loss" over a reliable WS transport isn't packet loss — what players
+  // "Loss" over a reliable WS transport isn't packet loss - what players
   // feel is delivery gaps. Track the tick stream: a frame arriving
   // >1 expected-interval late counts the skipped slots as missed.
   onTickArrival(now: number): void {
@@ -72,26 +72,26 @@ export class NetTelemetry {
     if (this.lastTickAt === 0 || window.length === 0) {return 0;}
     const missed = window.reduce((s, w): number => s + w.missed, 0);
     // Denominator is ticks since the FIRST tick ever (capped at the
-    // window), not since the first miss — a single early gap otherwise
+    // window), not since the first miss - a single early gap otherwise
     // divides by a tiny span and pins the display at 100% for minutes.
     const spanMs = Math.max(1, now - this.firstTickAt);
     const expected = Math.max(1, Math.round(Math.min(TICK_WINDOW_MS, spanMs) / this.expectedTickMs));
     return Math.min(100, Math.round((missed / expected) * 100));
   }
 
-  /** True loss — seq holes. ~0 on WS; nonzero on WT datagrams or when
+  /** True loss - seq holes. ~0 on WS; nonzero on WT datagrams or when
    *  the server sheds frames under backpressure. */
   packetLoss(now: number): number {
     return this.windowLoss(now, this.seqWindow);
   }
 
-  /** Arrival-cadence gaps — late/coalesced delivery. This is what used
+  /** Arrival-cadence gaps - late/coalesced delivery. This is what used
    *  to masquerade as "packet loss" on TCP loopback. */
   deliveryGap(now: number): number {
     return this.windowLoss(now, this.tickWindow);
   }
 
-  // A disconnect leaves lastTickAt stale — the reconnect gap would count
+  // A disconnect leaves lastTickAt stale - the reconnect gap would count
   // as missed ticks and pin the loss meter for the whole 5s window.
   reset(): void {
     this.lastTickAt = 0;

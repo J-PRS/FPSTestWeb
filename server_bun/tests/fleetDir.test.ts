@@ -14,7 +14,7 @@ describe('fleet directory', () => {
     d.beat('w0', [], 50, wallMs(1000));
     d.beat('w1', [], 10, wallMs(1000));
     expect(d.resolve('alpha', wallMs(1100))?.id).toBe('w1');
-    // The pending claim holds until the beat confirms — a simultaneous
+    // The pending claim holds until the beat confirms - a simultaneous
     // second joiner must land on the same worker, not split.
     expect(d.resolve('alpha', wallMs(1200))?.id).toBe('w1');
     d.beat('w1', ['alpha'], 12, wallMs(2000));
@@ -27,7 +27,7 @@ describe('fleet directory', () => {
     const d = mkDir();
     d.beat('w0', ['alpha'], 30, wallMs(1000));
     d.beat('w1', [], 60, wallMs(1000));
-    // w0 goes silent past the stale bound — its rooms re-open.
+    // w0 goes silent past the stale bound - its rooms re-open.
     d.beat('w1', [], 60, wallMs(20_000));
     const w = d.resolve('alpha', wallMs(20_100));
     expect(w?.id).toBe('w1');
@@ -41,16 +41,16 @@ describe('fleet directory', () => {
     // Claim lands on w1, but the joiner never arrives and w1 dies.
     d.resolve('beta', wallMs(1100));
     d.beat('w0', [], 90, wallMs(19_000));
-    // w1 never beats again — its pending claim must not pin beta to it.
+    // w1 never beats again - its pending claim must not pin beta to it.
     const w = d.resolve('beta', wallMs(20_000));
     expect(w?.id).toBe('w0');
   });
 
-  it('pending claims weigh like seats — mints spread on a ccu tie', () => {
+  it('pending claims weigh like seats - mints spread on a ccu tie', () => {
     const d = mkDir();
     d.beat('w0', [], 0, wallMs(1000));
     d.beat('w1', [], 0, wallMs(1000));
-    // Without claim-weighting both mints land on w0 — every fresh room
+    // Without claim-weighting both mints land on w0 - every fresh room
     // piles onto the first-up worker until its ccu grows.
     expect(d.resolve('alpha', wallMs(1100))?.id).toBe('w0');
     expect(d.resolve('bravo', wallMs(1200))?.id).toBe('w1');
@@ -76,19 +76,19 @@ describe('fleet directory', () => {
     const d = mkDir();
     d.beat('w0', ['alpha'], 20, wallMs(1000));
     d.beat('w1', [], 0, wallMs(1000));
-    // Room drained/disposed on w0 — next beat omits it, and a new join
+    // Room drained/disposed on w0 - next beat omits it, and a new join
     // for the same name re-places on the emptier worker.
     d.beat('w0', [], 18, wallMs(2000));
     d.beat('w1', [], 0, wallMs(2000));
     expect(d.resolve('alpha', wallMs(2100))?.id).toBe('w1');
   });
 
-  it('continued interest refreshes the claim — slow admission stays pinned', () => {
+  it('continued interest refreshes the claim - slow admission stays pinned', () => {
     const d = mkDir();
     d.beat('w0', [], 10, wallMs(1000));
     d.beat('w1', [], 1, wallMs(1000));
     d.resolve('beta', wallMs(1100)); // claim → w1
-    // Joiners keep asking inside the TTL — each hit refreshes the pin so
+    // Joiners keep asking inside the TTL - each hit refreshes the pin so
     // a slow join storm can't split the room across workers.
     d.beat('w0', [], 0, wallMs(20_000)); // w0 now emptier
     d.beat('w1', [], 1, wallMs(20_000));
@@ -98,11 +98,11 @@ describe('fleet directory', () => {
     expect(d.resolve('beta', wallMs(45_100))?.id).toBe('w1');
   });
 
-  it('abandoned claims are garbage-collected — the map cannot grow unbounded', () => {
+  it('abandoned claims are garbage-collected - the map cannot grow unbounded', () => {
     const d = mkDir();
     d.beat('w0', [], 0, wallMs(1000));
     for (let i = 0; i < 500; i++) {d.resolve(`spam-${i}`, wallMs(1100));}
-    // Past the TTL, one sweep frees every dead claim — a name flood is
+    // Past the TTL, one sweep frees every dead claim - a name flood is
     // a memory event only while the names are live.
     d.sweep(wallMs(100_000));
     expect(d.roomNames().size).toBe(0);

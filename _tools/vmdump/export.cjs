@@ -5,7 +5,7 @@ const path = require('path');
 
 const EXE = 'C:/Users/JPrice/AppData/Local/ms-playwright/chromium-1234/chrome-win64/chrome.exe';
 const OUT = path.join(__dirname, 'models');
-// Any vite port serving the client works — VMDUMP_PORT lets a stale
+// Any vite port serving the client works - VMDUMP_PORT lets a stale
 // 5199 squatter not block the bake (vite auto-increments when busy).
 const PORT = process.env.VMDUMP_PORT || 5199;
 

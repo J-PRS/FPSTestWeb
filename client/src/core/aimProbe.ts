@@ -1,4 +1,4 @@
-// Crosshair probe for the Alt+Q dump — raycasts the center of the screen
+// Crosshair probe for the Alt+Q dump - raycasts the center of the screen
 // against every object carrying a `userData.dbg` tag and names what's
 // actually under the reticle: ribbon slot + owner, pooled shell instance,
 // swarm entity, quarks system, beam. Frozen VFX bugs need "what IS that
@@ -11,7 +11,7 @@ import type { DbgTag } from './fxDiag.js';
 
 const _ray = new THREE.Raycaster();
 // Points/Lines only hit when the ray passes within this world-space
-// radius — a crosshair over a small sparkle still registers.
+// radius - a crosshair over a small sparkle still registers.
 _ray.params.Points = { threshold: 1.5 };
 _ray.params.Line = { threshold: 1.5 };
 const _ndc = new THREE.Vector2(0, 0);
@@ -32,7 +32,7 @@ function describeHit(h: THREE.Intersection): string {
 
 
 
-/** Type + parent chain + name — enough to find which subsystem owns an
+/** Type + parent chain + name - enough to find which subsystem owns an
  *  untagged render object without guessing. */
 function describeRaw(o: THREE.Object3D): string {
   const chain: string[] = [];
@@ -51,14 +51,14 @@ export function aimProbe(scene: THREE.Scene, camera: THREE.Camera): string[] {
   _ray.setFromCamera(_ndc, camera);
   const hits = _ray.intersectObjects(objs, false);
   if (hits.length > 0) {return hits.slice(0, MAX_HITS).map((h): string => `${h.distance.toFixed(0)}m ${describeHit(h)}`);}
-  // Nothing tagged under the reticle — blind spot report. Raycast the
+  // Nothing tagged under the reticle - blind spot report. Raycast the
   // whole scene and describe what IS there by type/parent/material, so a
   // frozen thing made by an untagged system still names itself (that's
   // the signal to give it a markProbe).
   return _ray.intersectObjects(scene.children, true)
     .filter((h): boolean => {
       // `visible` is per-node: a mesh under a hidden ancestor still
-      // raycasts but isn't on screen — walking the chain is what the
+      // raycasts but isn't on screen - walking the chain is what the
       // camera actually sees.
       for (let p: THREE.Object3D | null = h.object; p; p = p.parent) {
         if (!p.visible) {return false;}
@@ -77,7 +77,7 @@ export function aimProbe(scene: THREE.Scene, camera: THREE.Camera): string[] {
     .slice(0, MAX_HITS);
 }
 
-// SwarmSlotOwner carries no name — best-effort identity from whatever
+// SwarmSlotOwner carries no name - best-effort identity from whatever
 // the concrete owner exposes (Ball has pos/netId, RemotePlayer has id).
 function describeOwner(owner: SwarmSlotOwner | undefined): string {
   if (!owner) {return 'none';}
@@ -92,7 +92,7 @@ function describeOwner(owner: SwarmSlotOwner | undefined): string {
 
 
 
-// Instance-backed pools — one describe for anything with a slot index +
+// Instance-backed pools - one describe for anything with a slot index +
 // a free list, since the leak signature is the same for all of them:
 // a visible instance already back in the free stack.
 function describePooled(d: DbgTag, h: THREE.Intersection): string {

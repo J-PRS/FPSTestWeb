@@ -1,4 +1,4 @@
-// Shared context the per-domain wire modules receive. One object — adding a
+// Shared context the per-domain wire modules receive. One object - adding a
 // handler domain is a new file taking NetCtx, never a new param trail.
 
 import type { NetDeps } from '../netHandlers.js';
@@ -14,9 +14,9 @@ export interface NetCtx {
   chat: Chat;
   /** Both first-seen-update and respawn-into-missing end up here. */
   ensureRemotePlayer(playerId: string, position: { x: number; y: number; z: number }, via: string): RemotePlayer;
-  /** Server-owned pickup meshes — gem/dog-tag renderers. */
+  /** Server-owned pickup meshes - gem/dog-tag renderers. */
   addPickup(id: number, pos: { x: number; y: number; z: number }, kind?: PickupKind, val?: number): void;
-  /** Reconcile against the server roster — drop meshes whose ids aren't in
+  /** Reconcile against the server roster - drop meshes whose ids aren't in
    *  the set (their pickupGone was missed during a disconnect). */
   reconcilePickups(liveIds: ReadonlySet<number>): void;
 }

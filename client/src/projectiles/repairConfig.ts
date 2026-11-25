@@ -4,7 +4,7 @@ import { WEAPONS } from '../../../shared/weapons.js';
 
 import type { ProjectileConfig } from './types.js';
 
-// Repair tool: a beam weapon — this config carries display/menu identity
+// Repair tool: a beam weapon - this config carries display/menu identity
 // only; the heal is not a projectile so most ballistics fields are inert.
 export const REPAIR_CONFIG: ProjectileConfig = {
   name: 'repair',

@@ -1,11 +1,11 @@
 /**
- * Chaos transport for the netcode suite — a deterministic packet pipe that
+ * Chaos transport for the netcode suite - a deterministic packet pipe that
  * injects latency, jitter, loss, duplication, and reordering, plus a
  * ServerWebSocket-shaped test double that routes its sends through it.
  *
  * Everything is driven by an injected clock, never wall time: a test can
  * simulate minutes of adverse link in milliseconds of CPU, and a seeded
- * run is bit-reproducible (the WHOLE POINT — nondeterministic chaos tests
+ * run is bit-reproducible (the WHOLE POINT - nondeterministic chaos tests
  * just move the flake into the harness).
  */
 
@@ -20,7 +20,7 @@ export function mulberry(seed: number): () => number {
 }
 
 export type ChaosSpec = {
-  /** One-way delay in sim-ms (HALF the RTT — apply per direction). */
+  /** One-way delay in sim-ms (HALF the RTT - apply per direction). */
   latencyMs?: number;
   /** Uniform +- jitter added to each frame's delay. */
   jitterMs?: number;
@@ -28,7 +28,7 @@ export type ChaosSpec = {
   lossP?: number;
   /** Probability a frame is enqueued twice. */
   dupP?: number;
-  /** Probability a frame borrows a random extra 0..50ms delay — enough to
+  /** Probability a frame borrows a random extra 0..50ms delay - enough to
    *  land out of order against a same-window frame. */
   reorderP?: number;
 };
@@ -62,7 +62,7 @@ export class ChaosLink {
   }
 
   /** Everything due by `now`, in due order. Reordering is a byproduct of
-   *  jitter/reorder delays competing, not a shuffle — same as a real link. */
+   *  jitter/reorder delays competing, not a shuffle - same as a real link. */
   deliver(now: number): (string | Uint8Array)[] {
     this.q.sort((a, b) => a.due - b.due);
     const out: Queued[] = [];

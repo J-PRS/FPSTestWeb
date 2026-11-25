@@ -1,18 +1,18 @@
 /** Deterministic math for cross-engine replayed sims.
  *
- *  WHY: ECMAScript leaves Math.sin/cos/atan2/… implementation-defined —
+ *  WHY: ECMAScript leaves Math.sin/cos/atan2/... implementation-defined -
  *  JavaScriptCore (Bun server) and V8 (browser client) return different
  *  ULPs on real inputs (measured: atan2 22% of inputs, hypot 41%,
  *  sin/cos ~1.5%). Sims that replay on BOTH engines (movement, ball,
- *  creatures, combat) then diverge sub-ULP per call and compound —
+ *  creatures, combat) then diverge sub-ULP per call and compound -
  *  phantom corrections, false replica-hash DESYNCs.
  *
- *  Anything built from +−×÷ and Math.sqrt is bit-identical across
+ *  Anything built from +-×÷ and Math.sqrt is bit-identical across
  *  conforming engines (sqrt is correctly-rounded; measured identical).
- *  The implementations below use only those ops — accuracy is ~1e-13
+ *  The implementations below use only those ops - accuracy is ~1e-13
  *  rad, plenty for game math, and identical bit-for-bit everywhere.
  *
- *  Server-only files (bot*, mode sims) keep native Math — they never
+ *  Server-only files (bot*, mode sims) keep native Math - they never
  *  compare bits across engines. sharedPurity bans the divergent natives
  *  except in the allowlisted server-side set. */
 
@@ -49,7 +49,7 @@ function cosSmall(r: number): number {
   return 1 - 0.5 * z + z * z * (C1 + z * (C2 + z * (C3 + z * (C4 + z * (C5 + z * C6)))));
 }
 
-/** |x| up to ~1e9; beyond that the range reduction loses the low bits —
+/** |x| up to ~1e9; beyond that the range reduction loses the low bits -
  *  sim angles are always bounded well below that. */
 function reduce(x: number): { r: number; k: number } {
   const k = Math.round(x * INV_PIO2);
@@ -133,8 +133,8 @@ export function datan2(y: number, x: number): number {
   if (y === 0) {return x < 0 ? (1 / y < 0 ? -PI : PI) : y;}
   const ax = x < 0 ? -x : x;
   const ay = y < 0 ? -y : y;
-  // Both arguments to atanUnit stay ≤ 1 — fold the |y|>|x| half-plane
-  // through atan(1/t) = π/2 − atan(t).
+  // Both arguments to atanUnit stay ≤ 1 - fold the |y|>|x| half-plane
+  // through atan(1/t) = π/2 - atan(t).
   const v = ay <= ax ? atanUnit(ay / ax) : HALF_PI - atanUnit(ax / ay);
   let r = x < 0 ? PI - v : v;
   if (y < 0) {r = -r;}
@@ -143,18 +143,18 @@ export function datan2(y: number, x: number): number {
 
 /* ---- hypot: sqrt is correctly-rounded → identical across engines ---- */
 
-/** drop-in for Math.hypot — sqrt is correctly-rounded and identical
+/** drop-in for Math.hypot - sqrt is correctly-rounded and identical
  *  across engines; the naive squares are fine at game magnitudes. */
 export function dhypot(...v: number[]): number {
   let s = 0;
   for (const x of v) {s += x * x;}
   return Math.sqrt(s);
 }
-/** Fixed-arity — no args-array alloc; the ...v form is for cold callers. */
+/** Fixed-arity - no args-array alloc; the ...v form is for cold callers. */
 export function dhypot2(x: number, z: number): number { return Math.sqrt(x * x + z * z); }
 export function dhypot3(x: number, y: number, z: number): number { return Math.sqrt(x * x + y * y + z * z); }
 
-/* ---- bounded Hermite position interp — lag-comp shared curve ------- */
+/* ---- bounded Hermite position interp - lag-comp shared curve ------- */
 
 export interface HermiteSample { x: number; y: number; z: number; vx: number; vy: number; vz: number }
 
@@ -163,8 +163,8 @@ export interface HermiteSample { x: number; y: number; z: number; vx: number; vy
  *  renderer drew; the overshoot guard rejects ballooning curves (turns
  *  where endpoint tangents fight) and falls back to the linear chord.
  *  Client render interp, client ghost query, and server rewind MUST all
- *  use this — a divergent ghost curve rewinds hit validation onto a
- *  path nobody saw. Pure +−×÷/sqrt — identical on both engines. */
+ *  use this - a divergent ghost curve rewinds hit validation onto a
+ *  path nobody saw. Pure +-×÷/sqrt - identical on both engines. */
 export function hermiteBounded(
   s0: HermiteSample, s1: HermiteSample, f: number, spanSec: number,
   out: { x: number; y: number; z: number },

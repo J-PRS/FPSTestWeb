@@ -5,12 +5,12 @@ import { GRAVITY } from '../../core/config.js';
 import { ENERGY } from '../../../../shared/movement.js';
 import type { SkillsCtx } from './skills.js';
 
-// Warp beacon — Q-down throws the anchor; it flies/arcs/bounces while Q
+// Warp beacon - Q-down throws the anchor; it flies/arcs/bounces while Q
 // is held, Q-up teleports the player onto it with momentum preserved.
 const TL_THROW_SPEED = 45;   // m/s along the crosshair (+ 50% inherit)
-const TL_COOLDOWN = 1;     // s after a teleport — energy does the pricing
-const TL_MAX_LIFE = 6;     // held beacon fizzles — can't camp it forever
-const TL_BOUNCE = 0.35;      // restitution — it skitters, doesn't thud
+const TL_COOLDOWN = 1;     // s after a teleport - energy does the pricing
+const TL_MAX_LIFE = 6;     // held beacon fizzles - can't camp it forever
+const TL_BOUNCE = 0.35;      // restitution - it skitters, doesn't thud
 const _up = new THREE.Vector3(0, 1, 0);
 
 export class WarpBeacon {
@@ -20,7 +20,7 @@ export class WarpBeacon {
   private glow: THREE.Sprite | null = null;
   private ring: THREE.Mesh | null = null;
   private trailT = 0;
-  // Energy ribbon welded to the beacon while it flies — a teleport
+  // Energy ribbon welded to the beacon while it flies - a teleport
   // anchor must read as a streak, not a pebble shedding dust. Owned
   // here: pushed each airborne tick, stopped on landing/fizzle,
   // kept updating through its fade until done → dispose.
@@ -34,14 +34,14 @@ export class WarpBeacon {
 
   throwBeacon(): void {
     if (this.beacon || this.cooldown > 0) {return;}
-    // The ante is on the throw like every other skill — a beacon you
+    // The ante is on the throw like every other skill - a beacon you
     // can't afford to warp to shouldn't exist. Spend it here and the
     // release's teleport is free (already paid for).
     if (!this.ctx.spendEnergy(ENERGY.skillCost)) {return;}
     this.ctx.skillUsed();
     if (!this.mesh) {
       // Glowing beacon: white-hot octa core + additive halo + a flat
-      // orbit ring — it must read as a warp anchor, not a pebble, at
+      // orbit ring - it must read as a warp anchor, not a pebble, at
       // 60m against the sand
       this.mesh = new THREE.Mesh(
         new THREE.OctahedronGeometry(0.42),
@@ -56,7 +56,7 @@ export class WarpBeacon {
       }));
       this.glow.scale.setScalar(3.2);
       this.mesh.add(this.glow);
-      // Anchor ring — a flat hoop orbiting the core reads as a tear in
+      // Anchor ring - a flat hoop orbiting the core reads as a tear in
       // space, sells "you will land HERE" harder than a glowing dot.
       this.ring = new THREE.Mesh(
         new THREE.RingGeometry(0.55, 0.75, 24),
@@ -68,7 +68,7 @@ export class WarpBeacon {
     const dir = this.ctx.aimDir();
     this.beacon = {
       // Same spawn rule as gun shells (fire.ts MUZZLE_LEAD): on the aim
-      // line at the eye, 1m forward — pos is already eye height, the old
+      // line at the eye, 1m forward - pos is already eye height, the old
       // +1.4 threw it visibly out of the top of the head.
       pos: this.ctx.pos.clone().addScaledVector(dir, 1),
       vel: dir.multiplyScalar(TL_THROW_SPEED).addScaledVector(this.ctx.vel, 0.5),
@@ -92,12 +92,12 @@ export class WarpBeacon {
     this.ribbon?.stop(); // fades out in updateBeacon; the anchor is spent
     if (!b) {return;}
     if (this.mesh) {this.mesh.visible = false;}
-    // Energy already paid at throw — release just commits the teleport.
-    // Land the player just over the beacon — never inside terrain
+    // Energy already paid at throw - release just commits the teleport.
+    // Land the player just over the beacon - never inside terrain
     const gy = this.ctx.terrain.getHeight(b.pos.x, b.pos.z);
     const from = this.ctx.pos.clone();
     this.ctx.pos.set(b.pos.x, Math.max(b.pos.y + 0.4, gy + 0.4), b.pos.z);
-    // Momentum survives the warp (UT rule) — vel untouched
+    // Momentum survives the warp (UT rule) - vel untouched
     this.cooldown = TL_COOLDOWN;
     this.ctx.syncMovement();
     this.ctx.markTeleport(); // tell the server this jump is intentional
@@ -110,7 +110,7 @@ export class WarpBeacon {
     if (this.mesh) {this.mesh.visible = false;}
   }
 
-  /** Ribbon lifecycle — ticks even with no live beacon, since a stopped
+  /** Ribbon lifecycle - ticks even with no live beacon, since a stopped
    *  trail still owes its fade (skipping it freezes the streak mid-air
    *  until the orphan sweep reaps it: a leak path, not a fade). */
   private tickRibbon(dt: number): void {
@@ -140,13 +140,13 @@ export class WarpBeacon {
         if (b.vel.y === 0 && b.vel.lengthSq() < 4) {
           b.vel.set(0, 0, 0); b.grounded = true;
           // Anchor-set beat: a small cyan burst so the landing point
-          // announces itself — that's the spot you're about to warp to.
+          // announces itself - that's the spot you're about to warp to.
           this.ribbon?.stop();
           this.ctx.emitBounce(b.pos.clone(), _up);
         }
       }
     }
-    // Spark trail while airborne — the flight path must be visible to
+    // Spark trail while airborne - the flight path must be visible to
     // read "I'm about to warp THERE". Grounded beacon just glows.
     if (!b.grounded) {
       this.trailT += dt;
@@ -160,11 +160,11 @@ export class WarpBeacon {
       this.mesh.rotation.y += dt * 8;
       this.mesh.rotation.x += dt * 5;
       if (this.ring) {
-        // Hoop tumbles on its own axes — orbital, not glued to the core's spin
+        // Hoop tumbles on its own axes - orbital, not glued to the core's spin
         this.ring.rotation.x += dt * 6;
         this.ring.rotation.y -= dt * 4;
       }
-      // Halo pulses — a live anchor, not a dead pebble
+      // Halo pulses - a live anchor, not a dead pebble
       this.glow?.scale.setScalar(3.2 + Math.sin(b.age * 10) * 0.7);
     }
   }

@@ -210,7 +210,7 @@ skill.cell.append(ui.skillDrop.el);
 const perk = mkCellDom(kitRowB);
 perk.cap.textContent = 'PERK';
 ui.perkDrop = mkDropFn(
-  // 'none' stays on top — it banners full-width as the absence pick.
+  // 'none' stays on top - it banners full-width as the absence pick.
   PERK_ORDER.map((p): { v: PerkId; label: string; desc: string; } => ({ v: p, label: PERKS[p].name, desc: PERKS[p].blurb }))
     .toSorted((a, b): number => {
       if (a.v === 'none') {return -1;}

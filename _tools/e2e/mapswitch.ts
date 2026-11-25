@@ -1,5 +1,5 @@
 /**
- * mapswitch.ts — in-place map-change latency benchmark (regression guard).
+ * mapswitch.ts - in-place map-change latency benchmark (regression guard).
  *
  *   bun _tools/e2e/mapswitch.ts [room...]
  *
@@ -83,7 +83,7 @@ try {
     const flag = !hop.ok || hop.timedOut ? 'FAIL' : hop.ms > BUDGET_MS ? 'SLOW' : 'ok  ';
     console.log(`  ${flag} ${hop.before ?? '?'} -> ${hop.room.padEnd(9)} state@${String(hop.ms).padStart(5)}ms  field=${String(hop.appliedFile).padEnd(10)} frames=${hop.frames} maxGap=${hop.maxGapMs}ms${hop.sent ? '' : ' UNSENT'}`);
     if (!hop.ok || hop.timedOut || hop.ms > BUDGET_MS || hop.maxGapMs > STALL_MS) failed += 1;
-    // Space the hops out — the server's join-flood guard drops rapid re-joins.
+    // Space the hops out - the server's join-flood guard drops rapid re-joins.
     await new Promise((r) => setTimeout(r, 1500));
   }
 

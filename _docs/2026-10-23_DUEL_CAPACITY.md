@@ -1,4 +1,4 @@
-# 1v1 capacity — deep report
+# 1v1 capacity - deep report
 
 Date: 2026-10-23. Follow-up to `_docs/2026-10-23_SERVER_HOTPATH_AUDIT.md`.
 Question: **if the code were smarter and battles were 1v1, would one core
@@ -6,11 +6,11 @@ serve more CCU?**
 
 Short answer: **not with the current server.** Measured, splitting the same
 64 players into 32 duel rooms costs *more* than putting them in two 32-seat
-rooms — 36.6 % of a core versus 24.1 % (175 vs 266 CCU/core). The reason is
+rooms - 36.6 % of a core versus 24.1 % (175 vs 266 CCU/core). The reason is
 that 1v1 removes the term people expect to dominate (per-record fanout) and
 leaves the two terms that actually dominate: **per-room fixed work** and
 **per-client transport work**. Both are attackable, but neither is touched by
-"fewer players per room" — that's what this report is about.
+"fewer players per room" - that's what this report is about.
 
 Everything below is either measured on this box (i7-13700KF, 16C/24T) or
 explicitly labelled a projection. No projection is in the summary table.
@@ -19,7 +19,7 @@ explicitly labelled a projection. No projection is in the summary table.
 
 ## 1. Method
 
-`bun _tools/profload.ts --bots N --rooms <list> --secs 40` — real WebSocket
+`bun _tools/profload.ts --bots N --rooms <list> --secs 40` - real WebSocket
 clients driven by `server_bun/tools/netBot.ts`, one Bun server process,
 CPU read as `(cpu time delta) / wall` via `Get-Process`, i.e. **percent of one
 core**, which for a single-threaded Bun process is percent of one P-core.
@@ -49,7 +49,7 @@ Rules learned the hard way (two earlier runs were thrown away):
 | **32 rooms × 2** | 64 | **36.6 %** | **0.15 ms** | **0.572 %** | **175** |
 
 Read the two bold columns against each other. Duel rooms cut the per-room
-tick from 0.96 ms to 0.15 ms — the tick is nearly free — and CPU still went
+tick from 0.96 ms to 0.15 ms - the tick is nearly free - and CPU still went
 **up 50 %** for the same headcount. Whatever costs the core is not in
 `tickRoom`'s measured phases.
 
@@ -75,7 +75,7 @@ of samples, bucketed; native frames blur attribution by a point or two.
 Two things jump out.
 
 **The ambient world costs about as much as the players.** `encodeBallSegment`
-alone is 4.8 % of the core — second only to the movement sim's `tick`, and it
+alone is 4.8 % of the core - second only to the movement sim's `tick`, and it
 is pure ambient wildlife. A duel room with two players still spawns,
 bounces and streams balls every tick, because `registerSims()`
 (`Room.ts:838`) pushes `balls`, `crawl`, `bots`, `flags`, `pickups`,
@@ -95,8 +95,8 @@ Two unknowns, three equations. Marginal per-room cost from the two 64-player
 runs at different room counts:
 
 ```
-(36.6 − 24.1) / (32 − 2) = 0.417 % of a core per room
-per-client at duel density  = 0.572 − 0.417/2 = 0.364 %
+(36.6 - 24.1) / (32 - 2) = 0.417 % of a core per room
+per-client at duel density  = 0.572 - 0.417/2 = 0.364 %
 check: 100 / (0.417/2 + 0.364) = 175 CCU/core   ← matches the measured 175
 ```
 
@@ -105,15 +105,15 @@ and capacity falls out as `100 / (room/2 + client)`.
 
 Two consequences:
 
-1. **Per-client cost is not constant — it is worst at n=2.** Distance tiers
-   (`tickRecords.ts:380`: every tick inside 150 m, 150–400 m, 400–600 m,
+1. **Per-client cost is not constant - it is worst at n=2.** Distance tiers
+   (`tickRecords.ts:380`: every tick inside 150 m, 150 - 400 m, 400 - 600 m,
    every 8th tick past 600 m) cull most records in a 32-player room. In a
    duel the two players are almost always inside 150 m, so **100 % of records
-   are tier-0** — the one shape where interest management has nothing to cut.
+   are tier-0** - the one shape where interest management has nothing to cut.
    1v1 is the least efficient density this stack supports, not the most.
 2. **A naive additive model fits poorly.** It predicts 48 % for
    4 × 32 at 128 players where 36.7 % was measured, because it assumes the
-   per-client term is density-independent — which §4.1 just showed it isn't.
+   per-client term is density-independent - which §4.1 just showed it isn't.
    Use the marginal-room / per-client split only near the duel shape.
 
 ## 5. Levers, in payoff order
@@ -121,7 +121,7 @@ Two consequences:
 Estimates are arithmetic on the model in §4, not measurements. Each lever
 lists what it changes and what it risks.
 
-### L1 — Mode-scoped sims (biggest single lever)
+### L1 - Mode-scoped sims (biggest single lever)
 
 A duel room needs `move`, `proj`, `health`, `ping`, `bots` and `records`. It
 does not need `balls`, `crawl`, `pickups`, `deploy`, `flags`, `arena` or
@@ -130,8 +130,8 @@ everything, and extend the existing `noBalls`/`noCreatures` plumbing into a
 `world: 'empty'` mode flag rather than two booleans.
 
 Expect the ambient bucket (~6 % at 32 rooms) plus its share of native
-allocation to fall out, and `encodeBallSegment` — the single largest JS
-function — to disappear entirely in duel rooms. Estimate: room cost
+allocation to fall out, and `encodeBallSegment` - the single largest JS
+function - to disappear entirely in duel rooms. Estimate: room cost
 0.42 → ~0.25 %, i.e. ~213 CCU/core.
 
 Risk: low. These sims are independent; the only coupling is the world-state
@@ -139,14 +139,14 @@ replay used by `stateHash` (`TickLoop.ts:419`) and by joiners. Both must
 emit an empty lane rather than `undefined` for consistency with the existing
 "unspawned never leaves the server" rule.
 
-### L2 — Quiet-room tick
+### L2 - Quiet-room tick
 
 `tickRoom` ships a frame **unconditionally** (`TickLoop.ts:334`) so the
 client's loss metric can read arrival cadence. That is correct for a live
 match and wrong for a duel where nothing moved this tick. Two options:
 
 - a low-rate heartbeat (e.g. 4 Hz) when the room is fully suppressed and no
-  events fired, with `ackSeq` still riding each heartbeat — the client must
+  events fired, with `ackSeq` still riding each heartbeat - the client must
   distinguish "quiet" from "lost", so this needs an explicit flag, not
   silence;
 - decimate the room's *tick* (not just its records) to 10 Hz when no player
@@ -159,14 +159,14 @@ Risk: medium. Touches the loss metric, `stateHistory` pruning, match clock
 and respawn timers. Scenario tests should pin the heartbeat semantics before
 code lands.
 
-### L3 — Ambient decimation
+### L3 - Ambient decimation
 
-For low-pop rooms, step balls/creatures at half rate (still deterministic —
+For low-pop rooms, step balls/creatures at half rate (still deterministic -
 they are server-authoritative edges, so the client replays whatever arrives).
 This is a cheaper variant of L1 for modes that want wildlife but not much of
 it. Estimate: a third of the ambient bucket.
 
-### L4 — Occupancy-scaled hash cadence
+### L4 - Occupancy-scaled hash cadence
 
 `broadcastStateHash` runs every `hashBroadcastIntervalMs` (2 s) per room and
 builds every world-state lane (`TickLoop.ts:419`). At 32 rooms that is 16
@@ -174,12 +174,12 @@ full-roster hashes per second to verify rooms with two players. Scale the
 cadence by occupancy, or hash only the lanes the mode actually has (which
 follows from L1).
 
-### L5 — Sample the phase marks
+### L5 - Sample the phase marks
 
 `mark()` is ~1.7 % of samples for a debug metric. Mark every 10th tick (or
 gate behind `FPS_TICK_PHASES=1`) and keep the EMA. Free ~1.5 points.
 
-### L6 — Frame allocation
+### L6 - Frame allocation
 
 `Uint8Array` + `DataView` + buffer getter ≈ 14 % of samples. `evScratch`
 (`f0ee644a`) removed the event-path triple-alloc; the tick path still builds
@@ -187,14 +187,14 @@ a frame per recipient per tick (`encodeTickFrame` returns a sized subarray).
 A per-connection frame arena (reuse the buffer until the socket drains) would
 cut most of it. Medium effort, no semantic change.
 
-### L7 — Per-send cost
+### L7 - Per-send cost
 
 `send` is 6.9 % of samples for 1 280 sends/s (~53 µs each). `WIRE_BATCH`
 already merged the in-tick sends. Remaining wins are frame size (L1/L3 shrink
 the payload, which also shrinks the syscall) and, for identical payloads,
 `publish`. Duel frames are per-recipient, so publish does not apply.
 
-### L8 — Process-per-core
+### L8 - Process-per-core
 
 Independent of everything above: capacity per *box* is `cores × per-core`,
 and the lobby already multi-tenants rooms. The missing piece for 1v1 at scale
@@ -205,7 +205,7 @@ where a name hash lands.
 ## 6. Projection
 
 Arithmetic from §4, with per-client shrinking because L1/L3 remove records
-from the duel frame. **Not measured** — the experiment plan in §8 is how these
+from the duel frame. **Not measured** - the experiment plan in §8 is how these
 get their real numbers.
 
 | state | room % | client % | CCU/core |
@@ -216,7 +216,7 @@ get their real numbers.
 | + L6/L7 smaller frames | 0.10 | 0.20 | ~400 |
 | + L5, L4, tuned | 0.05 | 0.15 | ~570 |
 
-For reference, **Photon reports 2 000–3 000 CCU on a 4-core box** (500–750
+For reference, **Photon reports 2 000 - 3 000 CCU on a 4-core box** (500 - 750
 CCU/core) at ~200 messages/room/s and says the bottleneck is usually the NIC,
 not the CPU ([Photon perf tests](https://doc.photonengine.com/zh-tw/server/v4/performance/performance-tests)).
 They simulate nothing; we currently simulate a full CTF world per duel. The
@@ -226,7 +226,7 @@ gap between 175 and ~570 is the price of that world, not of the players.
 
 1. **Room is the scaling unit; the matchmaker is stateless.** Colyseus:
    rooms distribute across processes, a join reserves a seat via Redis
-   presence, then the client connects directly to the owning process —
+   presence, then the client connects directly to the owning process -
    "increasing the number of processes increases the amount of rooms"
    ([docs](https://docs.colyseus.io/scalability)). Photon: a Master Server
    distributes rooms across Game Servers
@@ -237,7 +237,7 @@ gap between 175 and ~570 is the price of that world, not of the players.
    *sims + records + hash per room per second*, and a duel room should have a
    much smaller bill of materials than a 32-seat CTF room.
 3. **Fanout is c·n·s·f; attack n and s.** AOI filtering plus delta encoding
-   took Quake II at 8–64 players down to 62–492 kbps
+   took Quake II at 8 - 64 players down to 62 - 492 kbps
    ([Colyseus/NSDI'06](https://www.usenix.org/legacy/event/nsdi06/tech/full_papers/bharambe/bharambe.pdf)).
    At n=2 there is nothing left to filter, which is exactly why the duel
    needs *fewer things in the room*, not smarter filtering of them.
@@ -255,7 +255,7 @@ gap between 175 and ~570 is the price of that world, not of the players.
 ### Runs
 
 - **L6 landed + measured:** per-conn tick-frame arenas. Also a CORRECTNESS
-  fix — the shared frameArena's views are retained in the outbox until
+  fix - the shared frameArena's views are retained in the outbox until
   flush, so every queued frame aliased the last-encoded one (wrong
   ackSeq/inputAck, wrong record sets on divergent ticks). Measured:
   24.7 % core / 0.386 %/client / **259 CCU/core**.
@@ -263,16 +263,16 @@ gap between 175 and ~570 is the price of that world, not of the players.
 - **L5 landed + measured:** `--bots 64 --roomspec duel=32 --mode duel
   --secs 40`. Phase marks now run every 10th room-tick (all-or-none so
   intra-tick deltas stay honest). Result: 27.0 % core / 237 CCU/core vs
-  L1's 26.6 %/240 — within run noise; the ~1.7 % mark() share was a
+  L1's 26.6 %/240 - within run noise; the ~1.7 % mark() share was a
   cpuprof attribution and lands sub-noise unprofiled. Kept: strictly
   less work, phaseMs still surfaces.
 
 - **L1 landed + measured (this session):** `--bots 64 --roomspec duel=32
   --mode duel --secs 40`, activity: full combat, **ambient sims OFF**
   (world:'empty'). Result: **26.6 % of a core, 0.416 %/client, 240
-  CCU/core** — beats the ≥220 target. txByKind confirms zero ballbatch
+  CCU/core** - beats the ≥220 target. txByKind confirms zero ballbatch
   frames and `sim:balls/crawl/pickups/deploy/influence` all absent from
-  phaseMs. `j:deploy` claims arrive (136) and are refused `'nomode'` —
+  phaseMs. `j:deploy` claims arrive (136) and are refused `'nomode'` -
   a planted prop in an empty-world room would spawn and never tick, so
   the claim is rejected honestly.
 
@@ -281,7 +281,7 @@ Each step is one `profload` run (~90 s), matched against the 175 baseline.
 1. **Empty-world duel.** Add a `duel` mode (or pass `noBalls`+`noCreatures`
    plus skip flags/pickups/deploy/influence) and run
    `--bots 64 --rooms duel1..duel32`. This needs `netBot` to forward the
-   join flags — it currently does not (`server_bun/tools` has no
+   join flags - it currently does not (`server_bun/tools` has no
    `noBalls`/`noCreatures`). Acceptance: ≥ 220 CCU/core, `encodeBallSegment`
    absent from the profile.
 2. **Quiet tick.** Only after the state-hash and loss-metric semantics are
@@ -301,7 +301,7 @@ comparable.
 
 - **State hash is load-bearing.** Any sim you skip in L1 must still emit its
   lane in `stateHash`, or every client trips `Hash mismatch` forever. The
-  existing rule — "an empty lane, not `undefined`" (`TickLoop.ts:419`) —
+  existing rule - "an empty lane, not `undefined`" (`TickLoop.ts:419`) -
   exists for exactly this.
 - **The client's loss metric reads cadence, not content.** A silent room is
   indistinguishable from a dropped stream; L2 must ship a heartbeat.
@@ -309,7 +309,7 @@ comparable.
   their *send* rate is safe (edges + committed snapshots); decimating their
   *sim* rate changes trajectories and needs the shared sim changed on both
   ends in the same commit.
-- **Bot fill expectations.** Bots are virtual clients — they generate inputs
+- **Bot fill expectations.** Bots are virtual clients - they generate inputs
   and claims at full rate, so a "quiet" room with bots is never quiet.
   Measure quiet-tick wins with bots parked or absent, then re-measure with
   bots to see the real number.
@@ -318,12 +318,12 @@ comparable.
 
 ## 10. Bottom line
 
-1v1 is not a shortcut to capacity on this stack — measured, it is **1.5× more
+1v1 is not a shortcut to capacity on this stack - measured, it is **1.5× more
 expensive per client** than a full 32-seat room, because tiers cull nothing at
 n=2 and every duel room carries a complete simulated world. The capacity is
 recoverable, but only by **making the room smaller in content, not in
 players**: empty-world duel mode (L1) is the lever that matters, quiet-tick
 (L2) and frame allocation (L6) are the follow-ups, and the per-core number
-should land somewhere around 220–400 CCU/core before the NIC becomes the
-constraint — still short of a relay-only stack like Photon, and honestly so,
+should land somewhere around 220 - 400 CCU/core before the NIC becomes the
+constraint - still short of a relay-only stack like Photon, and honestly so,
 because we simulate and they do not.

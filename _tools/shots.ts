@@ -1,4 +1,4 @@
-// _tools/shots.ts — post-hoc best-shot scanner/extractor for .demo files.
+// _tools/shots.ts - post-hoc best-shot scanner/extractor for .demo files.
 //
 //   bun _tools/shots.ts server_bun/demos/stream_gmwgr09h2_*.demo --top 15
 //   bun _tools/shots.ts <files...> --sort streak|air|dist|score
@@ -11,14 +11,14 @@
 // remapped to a unified roster. Client clip_* files score the recorder as
 // the only shooter (all Fired events are theirs).
 //
-// Shot model: Fired → last event per projectileId. air = end−fire,
+// Shot model: Fired → last event per projectileId. air = end-fire,
 // dist = |firePos→endPos|. Outcome = player hit/kill when a KILL-lane
 // targetEvent lands within a blast window of the shot's end. On server
 // streams targetEvents carry victim/shooter rosterIdx (shooter in
 // peakPosX = idx+1); unattributed Fired events resolve their shooter by
 // muzzle proximity to a remote frame (≤6m).
 //
-// score = acc·dist·air·refire — the HUD formula (projectiles/index.ts
+// score = acc·dist·air·refire - the HUD formula (projectiles/index.ts
 // shotScore), with acc≈10 for kills/direct, 7 for splash hits. The live
 // formula also folds in per-hit accuracy the demo doesn't record, so
 // treat score as a ranking estimate, not the in-game number.
@@ -94,7 +94,7 @@ async function loadSession(paths: string[]): Promise<Session> {
       return i;
     });
     // Server streams are the only recordings with KILL-lane player combat;
-    // detect by filename — clips carry frames AND a non-stream prefix.
+    // detect by filename - clips carry frames AND a non-stream prefix.
     const isStream = /(^|[\\/])stream_/.test(p) || demo.frames.length === 0;
     ses.isStream ||= isStream;
     for (const e of demo.projectileEvents) {
@@ -109,7 +109,7 @@ async function loadSession(paths: string[]): Promise<Session> {
       if (e.eventType !== TargetEventType.Hit && e.eventType !== TargetEventType.Destroyed) { continue; }
       const killLane = e.targetType === TARGETTYPE_KILL;
       // Streams encode shooterIdx+1 in peakPosX (y=z=0); clips write a real
-      // peak pos — near-impossible to alias, so the signature is the tell.
+      // peak pos - near-impossible to alias, so the signature is the tell.
       const shooterCoded = killLane && e.hasPeakPosition && e.peakPosY === 0 && e.peakPosZ === 0;
       ses.hits.push({ t: e.timestamp + off, off, file: ses.srcs.length, ev: {
         victim: killLane ? (rmap[e.targetId] ?? e.targetId) : -1,
@@ -121,7 +121,7 @@ async function loadSession(paths: string[]): Promise<Session> {
       } });
     }
     // Dead-flag transitions in remote frames are the only player-kill
-    // signal clips carry — the KILL lane is stream-only.
+    // signal clips carry - the KILL lane is stream-only.
     const lastFlags = new Map<number, number>();
     for (const f of demo.remoteFrames) {
       const idx = rmap[f.rosterIdx] ?? f.rosterIdx;
@@ -179,7 +179,7 @@ interface Shot {
 function shots(ses: Session, localOwner: number): Shot[] {
   const out: Shot[] = [];
   for (const f of ses.fired) {
-    // projIds recycle — the shot's life ends at its last event before the
+    // projIds recycle - the shot's life ends at its last event before the
     // id's next Fired, else air inflates across an unrelated second shot.
     const life = ses.proj.get(f.ev.projectileId)!.filter(e => e.t >= f.t - 1e-6);
     const refire = life.findIndex((e, i) => i > 0 && e.ev.eventType === ProjectileEventType.Fired);
@@ -191,7 +191,7 @@ function shots(ses: Session, localOwner: number): Shot[] {
     const dist = Math.hypot(e.posX - f.ev.posX, e.posY - f.ev.posY, e.posZ - f.ev.posZ);
     const direct = e.eventType === ProjectileEventType.Hit;
     // Player hits first (KILL lane on streams, Dead-flag on clips), then
-    // creature/ball lanes — a credited env hit still breaks a miss streak.
+    // creature/ball lanes - a credited env hit still breaks a miss streak.
     const blast = (WEAPONS[f.ev.weaponType]?.aoeRadius ?? 5) + 10;
     const near = (h: Session['hits'][number]): boolean =>
       Math.abs(h.t - last.t) <= 0.35 &&
@@ -240,11 +240,11 @@ async function extract(ses: Session, t0: number, t1: number, desc: string, lifet
   const clip: DemoFile = { header: { ...ses.srcs[0]!.demo.header }, frames: [], projectileEvents: [], targetEvents: [], roster: [], remoteFrames: [] };
   const h = clip.header;
   h.timestamp = Date.now(); h.duration = end - start; h.description = desc; h.projectileLifetime = lifetime;
-  // Chunk rosters are per-chunk seat tables — the same player can sit at
+  // Chunk rosters are per-chunk seat tables - the same player can sit at
   // different indices in different chunks. Dedupe by NAME so every chunk's
   // frames for one player collapse to a single roster row; per-(file,idx)
   // rows would spawn one ghost body per chunk in playback.
-  // Wire projectileIds recycle constantly (u16 space) — remap each
+  // Wire projectileIds recycle constantly (u16 space) - remap each
   // (chunk, origId) life to a fresh clip-local id so a fired→hit pair can
   // never alias another projectile's events. Without this the seekbar's
   // marker pairing scrambles and every tick renders cold/grey.
@@ -266,19 +266,19 @@ async function extract(ses: Session, t0: number, t1: number, desc: string, lifet
   for (const [si, s] of ses.srcs.entries()) {
     const lo = start - s.off, hi = end - s.off;
     const d = s.demo;
-    // Skip chunks outside the window outright — calling a window*
+    // Skip chunks outside the window outright - calling a window*
     // collector with fromT > toT still injects synthetic baselines at
     // fromT, which renormalize to t=0 and spawn ghost projectiles.
     if (hi < 0 || lo > d.header.duration) { continue; }
     // Only the chunk containing clip-start injects baselines (alive
     // spawns, in-flight Fired, last-seen frames). Later chunks raw-filter
-    // — a second baseline stamp would double-spawn entities mid-clip.
+    // - a second baseline stamp would double-spawn entities mid-clip.
     const isStartChunk = lo >= 0 && lo <= d.header.duration;
     let base = 0;
     // povName set = rebuild the camera lane from the SHOOTER's remote
     // frames so playback is always shooter-POV, even when the recorder
     // was someone else. The recorder's own frames lane is dropped and the
-    // shooter leaves remoteFrames — a POV player never sees themselves.
+    // shooter leaves remoteFrames - a POV player never sees themselves.
     if (!povName) {
       for (const f of d.frames) {
         if (f.timestamp < lo || f.timestamp > hi) { continue; }
@@ -286,7 +286,7 @@ async function extract(ses: Session, t0: number, t1: number, desc: string, lifet
         clip.frames.push({ ...f, timestamp: f.timestamp + s.off - start, frameNumber: (f.frameNumber - base + 65536) % 65536 });
       }
     } else if (recName) {
-      // POV rebuild drops the recorder's camera lane — but the recorder
+      // POV rebuild drops the recorder's camera lane - but the recorder
       // is usually the VICTIM: re-mint them as a remote body (their own
       // full-rate frames are the best samples we have of them) or the
       // person who got shot has no body in the clip.
@@ -304,7 +304,7 @@ async function extract(ses: Session, t0: number, t1: number, desc: string, lifet
     for (const e of isStartChunk
       ? windowProjectileEvents(d.projectileEvents, lo, hi, null)
       : d.projectileEvents.filter(e => e.timestamp >= lo && e.timestamp <= hi)) {
-      // The featured shot may end Destroyed (detonation) — the seekbar
+      // The featured shot may end Destroyed (detonation) - the seekbar
       // only pairs Hit events, so a confirmed hit gets the Hit lane or
       // the clip's red/blue markers never light.
       let et = e.eventType;
@@ -319,7 +319,7 @@ async function extract(ses: Session, t0: number, t1: number, desc: string, lifet
       const c = { ...e, timestamp: e.timestamp + s.off - start };
       if (e.targetType === TARGETTYPE_KILL) {
         c.targetId = remap(si, e.targetId);
-        // peakPosX=idx+1 with 0 = no shooter — remap only real seats so a
+        // peakPosX=idx+1 with 0 = no shooter - remap only real seats so a
         // zero doesn't mint an "idx-1" roster row.
         if (e.hasPeakPosition && e.peakPosX > 0) { c.peakPosX = remap(si, (e.peakPosX | 0) - 1) + 1; }
       }
@@ -331,7 +331,7 @@ async function extract(ses: Session, t0: number, t1: number, desc: string, lifet
       const ts = f.timestamp + s.off - start;
       if (povName && d.roster[f.rosterIdx]?.name === povName) {
         // Remote → local lane: camera-relevant fields carry over, the
-        // recorder-only lanes (inputs/mouse/fuel) zero out — playback
+        // recorder-only lanes (inputs/mouse/fuel) zero out - playback
         // renders this exactly like a native first-person recording.
         if (!firstF) { firstF = { ...f, yaw: f.yaw, pitch: f.pitch }; }
         clip.frames.push({
@@ -379,7 +379,7 @@ for (const paths of groups.values()) {
   const ses = await loadSession(paths);
   if (ses.srcs.length === 0) { continue; }
   if (FULL) {
-    // Whole chained session as one playable demo, native recorder POV —
+    // Whole chained session as one playable demo, native recorder POV -
     // roster dedupe + pid remap run in extract() like any clip.
     const last = ses.srcs[ses.srcs.length - 1]!;
     const end = last.off + last.demo.header.duration;
@@ -389,7 +389,7 @@ for (const paths of groups.values()) {
     continue;
   }
   attribute(ses.fired, ses);
-  // Clip rosters hold only remotes — the recorder gets a synthetic entry.
+  // Clip rosters hold only remotes - the recorder gets a synthetic entry.
   let local = ses.roster.indexOf(ses.srcs[0]!.demo.header.playerName);
   if (local < 0 && !ses.isStream) {
     local = ses.roster.push(ses.srcs[0]!.demo.header.playerName || 'local') - 1;
@@ -410,7 +410,7 @@ if (SORT === 'streak') {
   console.log(`#  owner              n   score   window`);
   top.forEach((x, i) => {
     const s = x.st;
-    console.log(`${String(i + 1).padEnd(3)}${name(x.ses, s.owner).padEnd(19)}${String(s.count).padEnd(4)}${String(s.score).padEnd(8)}t=${s.shots[0]!.tFire.toFixed(1)}–${s.shots[s.shots.length - 1]!.tEnd.toFixed(1)}`);
+    console.log(`${String(i + 1).padEnd(3)}${name(x.ses, s.owner).padEnd(19)}${String(s.count).padEnd(4)}${String(s.score).padEnd(8)}t=${s.shots[0]!.tFire.toFixed(1)} - ${s.shots[s.shots.length - 1]!.tEnd.toFixed(1)}`);
   });
 } else {
   ranked.sort(cmp[SORT] ?? cmp.score!);
@@ -425,11 +425,11 @@ if (SORT === 'streak') {
       const s = top[i]; if (!s) { console.error(`no shot #${i + 1}`); continue; }
       const out = join(OUTDIR ?? dirname(s.ses.srcs[0]!.file), `shot_${i + 1}_${s.ses.name}_${s.air.toFixed(1)}s.demo`);
       const nick = (n: string): string => n.replace(/^player_/, '');
-      // '?' owners on a client stream are the recorder — resolve to a
+      // '?' owners on a client stream are the recorder - resolve to a
       // 0-remoteFrame human seat's name so the feed reads a name, not ?.
       // Reconnects seat multiple ids for one human (each 0-rf), so pick
-      // the victim's own seat when it's 0-rf — a kill lands exactly at
-      // the recorder's position — else the 0-rf seat dying most inside
+      // the victim's own seat when it's 0-rf - a kill lands exactly at
+      // the recorder's position - else the 0-rf seat dying most inside
       // the window (the reconnect-id that's active then).
       const recName = (ses: Session, t0?: number, t1?: number, victimIdx = -1): string => {
         if (ses.localOwner >= 0) { return ses.roster[ses.localOwner]!; }
@@ -452,12 +452,12 @@ if (SORT === 'streak') {
         }
         return ses.roster[zeros[0]!]!;
       };
-      // Killfeed-style: `pov shooter [Weapon] victim · dist` — the panel
+      // Killfeed-style: `pov shooter [Weapon] victim · dist` - the panel
       // parses the dist tail into the foot row.
       // REC = shooter's native first-person camera (owner unattributed or
-      // a roster member with zero remoteFrames — a client never frames
+      // a roster member with zero remoteFrames - a client never frames
       // itself). POV = shooter's camera reconstructed from their remote
-      // frames — the clip's frames lane is theirs, so playback still
+      // frames - the clip's frames lane is theirs, so playback still
       // watches through the shooter's eyes.
       const rec = (i: number): boolean => i < 0 || i === s.ses.localOwner || (s.ses.rfCount.get(i) ?? 0) === 0;
       const pov = rec(s.owner) ? 'REC' : 'POV';

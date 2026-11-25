@@ -20,8 +20,8 @@ function mannJointMat(): THREE.MeshStandardMaterial {
   return _mannMetal;
 }
 
-/** Fresnel rim — emissive edge glow injected into a Standard material's
- *  shader (rim lives on the surface, not a separate shell — a softer read
+/** Fresnel rim - emissive edge glow injected into a Standard material's
+ *  shader (rim lives on the surface, not a separate shell - a softer read
  *  than the hull outline). Uniform-driven so color flips cost nothing
  *  after the one-time program patch. Shared by setRim's loop and the
  *  ghost-clone path (clone() drops onBeforeCompile, so ghost variants
@@ -29,7 +29,7 @@ function mannJointMat(): THREE.MeshStandardMaterial {
 export function patchRimMat(m: THREE.Material, col: number): void {
   const sm = m as THREE.MeshStandardMaterial;
   if (!sm.isMeshStandardMaterial) {return;}
-  // clone() JSON-roundtrips userData — a cloned rimU lands as a dead
+  // clone() JSON-roundtrips userData - a cloned rimU lands as a dead
   // {r,g,b} with no setHex; rebuild the uniform rather than trusting it.
   let u = sm.userData.rimU as { value: THREE.Color } | undefined;
   if (!u || typeof u.value?.setHex !== 'function') {
@@ -188,7 +188,7 @@ export class PlayerMats {
    *  material lives outside the clone set). */
   readonly extraRim: THREE.Material[] = [];
 
-  /** Last setRim color (0 = off) — adopt()/extraRim materials registered
+  /** Last setRim color (0 = off) - adopt()/extraRim materials registered
    *  AFTER a setRim call patch themselves on entry, so a late-registered
    *  black/atlas material can't sit rim-less while its siblings glow. */
   private rimCol = 0;
@@ -209,7 +209,7 @@ export class PlayerMats {
     if (!this.flashMats.some((f): boolean => f.m === m)) {
       this.flashMats.push({ m, e: m.emissive.clone(), i: m.emissiveIntensity });
     }
-    // Materials adopted after a setRim call patch themselves on entry —
+    // Materials adopted after a setRim call patch themselves on entry - 
     // a late black/atlas body can't sit rim-less while siblings glow.
     if (this.rimCol) {this.setRim(this.rimCol);}
   }

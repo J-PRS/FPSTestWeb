@@ -1,6 +1,6 @@
 /* oxlint-disable vitest/no-conditional-in-test -- table/fuzz harness: branchy drives and ?? fallbacks ARE the test logic */
 /**
- * P2PHost authority tests — fake P2PLinks stand in for loopback/DataChannel,
+ * P2PHost authority tests - fake P2PLinks stand in for loopback/DataChannel,
  * exercising join → handshake → tick → shot → leave against the REAL server
  * modules (PlayerManager/MessageHandler/validation) the host embeds.
  */
@@ -49,7 +49,7 @@ describe('P2PHost', (): void => {
   it('notifies the other peer on join and leave', (): void => {
     const a = new FakeLink(); const b = new FakeLink();
     join(host, a, 'A'); join(host, b, 'B');
-    // A join alone must not announce — that spawned ghost meshes at the
+    // A join alone must not announce - that spawned ghost meshes at the
     // spawn default for peers who never entered the world. The announce
     // fires on B's first position report.
     expect(a.lastJson('playerJoined')).toBeUndefined();
@@ -78,9 +78,9 @@ describe('P2PHost', (): void => {
     expect(tick!.updates.some((p): boolean => p.playerId === 'A' && p.position.x === 1)).toBe(true);
   });
 
-  it('tickSeq advances once per tick per recipient — no gapped streams', (): void => {
+  it('tickSeq advances once per tick per recipient - no gapped streams', (): void => {
     // Regression: the seq used to increment inside the recipient loop,
-    // so each client got every-other seq (0,2,4,...) — a permanent ~50%
+    // so each client got every-other seq (0,2,4,...) - a permanent ~50%
     // apparent loss + tickNack spam on every P2P session.
     const a = new FakeLink(); const b = new FakeLink();
     join(host, a, 'A'); join(host, b, 'B');
@@ -107,11 +107,11 @@ describe('P2PHost', (): void => {
     join(host, a, 'A'); join(host, b, 'B');
     // Park B at a known spot, then A fires a hit claim at point blank.
     host.onData(b, encodePosition({ x: 5, y: 60, z: 5 }, { yaw: 0, pitch: 0 }, { x: 0, y: 0, z: 0 }, 1, 0));
-    // A must report near the shot origin — spawn sanity rejects claims far
+    // A must report near the shot origin - spawn sanity rejects claims far
     // from the shooter's last position.
     host.onData(a, encodePosition({ x: 4, y: 60, z: 5 }, { yaw: 0, pitch: 0 }, { x: 0, y: 0, z: 0 }, 1, 0));
     // Melee intent: shotFired carries only aim; the server derives the
-    // arc point at A's position — B stands 1m along +x, inside reach.
+    // arc point at A's position - B stands 1m along +x, inside reach.
     host.onData(a, JSON.stringify({
       type: 'shotFired', weaponType: 10 /* Melee */, dir: { x: 1, y: 0, z: 0 },
     }));
@@ -134,10 +134,10 @@ describe('P2PHost', (): void => {
     expect(spawned!.ownerId).toBe('A');
   });
 
-  it('beam intents resolve through the host sweep — no claims', (): void => {
+  it('beam intents resolve through the host sweep - no claims', (): void => {
     const a = new FakeLink(); const b = new FakeLink();
     join(host, a, 'A'); join(host, b, 'B');
-    // Lightning is light-locked — the class gate would reject the intent.
+    // Lightning is light-locked - the class gate would reject the intent.
     (host as unknown as { playerManager: { getPlayer(id: string): { armorClass?: string } | undefined } })
       .playerManager.getPlayer('A')!.armorClass = 'light';
     host.onData(b, encodePosition({ x: 10, y: 60, z: 0 }, { yaw: 0, pitch: 0 }, { x: 0, y: 0, z: 0 }, 1, 0));

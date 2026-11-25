@@ -7,13 +7,13 @@ import type { Terrain, FieldRing } from '../world/terrain.js';
 import { DEPLOY_ITEMS } from '../../../shared/deployItems.js';
 import { makePartPool, takeSlot, releaseSlot, ZERO_M4, type PartPool } from './deployPool.js';
 
-// Player-deployable recharge pad — the T2 remote-inventory-station role:
+// Player-deployable recharge pad - the T2 remote-inventory-station role:
 // a field post you stand beside to refill health + energy. Destructible:
 // the wildlife targets it like any deployable (dep:N candidate), so a pad
-// you throw down buys you uptime, not safety — defend it or lose it.
+// you throw down buys you uptime, not safety - defend it or lose it.
 // Real meshes, not swarm instances: capped at one per player anyway.
 
-// Shared module resources — one pad per player doesn't justify instancing.
+// Shared module resources - one pad per player doesn't justify instancing.
 const _metal = new THREE.MeshLambertMaterial({ color: 0x3A_45_50 });
 const _dark = new THREE.MeshLambertMaterial({ color: 0x1E_24_2B });
 const _crystalMat = new THREE.MeshBasicMaterial({ color: 0x55_FF_CC });
@@ -44,7 +44,7 @@ const _q = new THREE.Quaternion();
 const _up = new THREE.Vector3(0, 1, 0);
 
 // The ground ring is a projected terrain-shader decal (Terrain.addFieldRing)
-// — it conforms to the displaced surface by construction. A draped mesh
+// - it conforms to the displaced surface by construction. A draped mesh
 // can't: the clipmap renders 5m chords, so ANY denser grid drowns under
 // terrain bumps between render verts. Same mechanism as scorch marks.
 
@@ -52,10 +52,10 @@ const MOTE_COUNT = 48;
 
 export class DeployStation {
   readonly id: number;
-  /** Species-candidate id — what a creature's threat table commits to. */
+  /** Species-candidate id - what a creature's threat table commits to. */
   readonly candId: string;
   readonly pos = new THREE.Vector3();
-  readonly vel = new THREE.Vector3(); // bolted down — gnaw knockback no-ops
+  readonly vel = new THREE.Vector3(); // bolted down - gnaw knockback no-ops
   dead = false;
   health = 90;
   maxHealth = 90;
@@ -98,7 +98,7 @@ export class DeployStation {
     this.group.add(this.glow);
 
     // Charge envelope (terrain-conforming decal + dome + heal motes) is
-    // built lazily on the first update AFTER unfold — the thrown pod's
+    // built lazily on the first update AFTER unfold - the thrown pod's
     // pos isn't the landing spot, and the decal bakes to dirt.
 
     this.group.position.copy(this.pos);
@@ -132,23 +132,23 @@ export class DeployStation {
     pool.crystal.mesh.instanceMatrix.needsUpdate = true;
   }
 
-  /** Recharge envelope — the aura ring is drawn at exactly this radius. */
+  /** Recharge envelope - the aura ring is drawn at exactly this radius. */
   static readonly RANGE = DEPLOY_ITEMS.station.range!;
-  /** Energy refill while in the envelope — 3× the ambient regen. */
+  /** Energy refill while in the envelope - 3× the ambient regen. */
   static readonly JET_RATE = 24;
   /** Health refill as a fraction of max per second (~11s to full). */
   static readonly HP_RATE = DEPLOY_ITEMS.station.healRate!;
-  /** Pulse intensity 0..1 — drives the crystal spin speed + glow flare. */
+  /** Pulse intensity 0..1 - drives the crystal spin speed + glow flare. */
   private charge = 0;
 
-  /** Returns true while a player stands in the envelope — caller applies
+  /** Returns true while a player stands in the envelope - caller applies
    *  the actual refill (energy + health) so authority stays one place. */
   update(dt: number, playerPos: THREE.Vector3): boolean {
     if (this.dead) {return false;}
     this.animT += dt;
     const inRange = this.pos.distanceToSquared(playerPos) < DeployStation.RANGE * DeployStation.RANGE;
     this.charge += ((inRange ? 1 : 0) - this.charge) * Math.min(1, dt * 4);
-    // Crystal: spin faster + flare while charging someone — the pad shows
+    // Crystal: spin faster + flare while charging someone - the pad shows
     // its work, you don't need a HUD line to know it's live.
     this.crystal.rotation.y += dt * (1.2 + this.charge * 4);
     this.crystal.position.y = 1.55 + Math.sin(this.animT * 1.8) * 0.08;
@@ -160,13 +160,13 @@ export class DeployStation {
     return inRange;
   }
 
-  /** Ground ring as a shader-projected terrain decal — conforms exactly,
+  /** Ground ring as a shader-projected terrain decal - conforms exactly,
    *  zero mesh. Plus the dome bubble and rising heal motes. */
   private buildEnvelope(): void {
     const R = DeployStation.RANGE;
     this.ring = this.terrain.addFieldRing(this.pos.x, this.pos.z, R, [0.33, 1, 0.8]);
 
-    // FULL sphere centered on the pad — a hemisphere dome planted at
+    // FULL sphere centered on the pad - a hemisphere dome planted at
     // pod height carves a bright rim through any slope it sits on. A
     // sphere buries its lower half evenly on every side, so the visible
     // cap conforms to ANY terrain with zero conforming logic.
@@ -180,7 +180,7 @@ export class DeployStation {
     this.dome.renderOrder = 2;
     this.scene.add(this.dome);
 
-    // Heal motes — a fixed Points cloud drifting up inside the dome.
+    // Heal motes - a fixed Points cloud drifting up inside the dome.
     const pts = new Float32Array(MOTE_COUNT * 3);
     this.moteData.length = 0;
     for (let i = 0; i < MOTE_COUNT; i += 1) {
@@ -221,7 +221,7 @@ export class DeployStation {
     (this.motes!.material as THREE.PointsMaterial).opacity = 0.4 + this.charge * 0.45;
   }
 
-  /** Unfold beat while the thrown pod is airborne — same contract as
+  /** Unfold beat while the thrown pod is airborne - same contract as
    *  DeployTurret so the pod path can treat them identically. */
   tickUnfold(dt: number): void {
     tickUnfold(this, dt);
@@ -253,9 +253,9 @@ export class DeployStation {
       _pool.strut.free.push(this.slot);
       this.slot = -1;
     }
-    // Shared materials/geometries intentionally not disposed — module-owned.
+    // Shared materials/geometries intentionally not disposed - module-owned.
     this.glow.material.dispose();
-    // The ring slot is a terrain-uniform lease — release it or the decal
+    // The ring slot is a terrain-uniform lease - release it or the decal
     // outlives the pad.
     if (this.ring) { this.terrain.removeFieldRing(this.ring); this.ring = null; }
     // Envelope pieces are per-instance (baked to THIS landing spot).

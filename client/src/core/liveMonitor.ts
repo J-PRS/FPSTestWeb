@@ -1,4 +1,4 @@
-// Live invariant monitor — opt-in via ?monitor=1. Records violations of
+// Live invariant monitor - opt-in via ?monitor=1. Records violations of
 // netcode invariants while you play; never changes gameplay. Read the
 // console for `[MONITOR]` lines or call window.__monitor.dump() for the ring.
 
@@ -19,7 +19,7 @@ export function violation(kind: string, detail: Record<string, unknown>): void {
 }
 
 // Same shot id hitting the same victim more than once inside the window.
-// Multi-pellet weapons may legitimately repeat — the log keeps the weapon
+// Multi-pellet weapons may legitimately repeat - the log keeps the weapon
 // id so the report can tell them apart.
 const hitSeen = new Map<string, number>();
 const DUP_WINDOW_MS = 250;

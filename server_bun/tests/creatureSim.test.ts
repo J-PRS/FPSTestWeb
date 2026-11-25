@@ -6,7 +6,7 @@ import {
 import { structureColliders } from '../../shared/ballSim.ts';
 import type { Heightfield } from '../../shared/heightfield.ts';
 
-// Flat field — every runtime's heightmap sample agrees trivially.
+// Flat field - every runtime's heightmap sample agrees trivially.
 const FLAT: Heightfield = {
   size: 64, data: new Uint8Array(64 * 64), stride: 1,
 };
@@ -47,7 +47,7 @@ describe('creatureSim determinism', () => {
     expect(c.state).toBe('wander');
     expect(events).not.toContain('windup');
     expect(events).not.toContain('bite');
-    // moving — not parked
+    // moving - not parked
     expect(Math.hypot(c.x, c.z)).toBeGreaterThan(1);
   });
 
@@ -83,11 +83,11 @@ describe('creatureSim determinism', () => {
     const c = makeSimCrawler(1, { x: 0, y: 0, z: 0 }, false, 99);
     const rng0 = c.rng;
     run(c, null, 300);
-    expect(c.rng).not.toBe(rng0); // consumed — replay needs the same stream
+    expect(c.rng).not.toBe(rng0); // consumed - replay needs the same stream
   });
 
   it('a hop into a wall stops at the face instead of tunneling', () => {
-    // Wall face at x=9 — a chase hop aimed straight at it must not pass.
+    // Wall face at x=9 - a chase hop aimed straight at it must not pass.
     const wall = structureColliders([{ kind: 'wall', pos: { x: 10, y: 0, z: 10 }, size: { x: 2, y: 20, z: 20 } }]);
     const c = makeSimCrawler(1, { x: 0, y: 0, z: 0 }, false, 7);
     commitTarget(c, 'p1', { x: 20, y: 0, z: 10 });
@@ -111,6 +111,6 @@ describe('creatureSim determinism', () => {
     expect(c.x).toBeLessThan(10); // parked at the face
     expect(c.vx).toBe(0);
     const d = { x: 12, y: 1, z: 30, vx: 5, vy: 0, vz: 0 };
-    expect(clipMotion(d, 5, 1, 30, wall)).toBe(false); // beside the wall — free
+    expect(clipMotion(d, 5, 1, 30, wall)).toBe(false); // beside the wall - free
   });
 });

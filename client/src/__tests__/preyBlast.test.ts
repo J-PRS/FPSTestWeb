@@ -7,7 +7,7 @@ import { KNOCKBACK_SCALE, aoeImpulse } from '../../../shared/combat.js';
 // applyForceToPrey is the remote-blast shove on replayed prey sims
 // (balls + nuggets): the server's 'prey' knock event applies a flat,
 // UNCAPPED dir*force envelope with no occlusion check. The prediction
-// must mirror that exactly — a player-feel cap (BLAST_IMPULSE_MAX=30
+// must mirror that exactly - a player-feel cap (BLAST_IMPULSE_MAX=30
 // while knockbackForce reaches 45) or a LOS gate is a rubberband on
 // every heavy blast near a swarm.
 
@@ -26,7 +26,7 @@ const fakeBall = (x: number, y: number, z: number, radius = 1): FakeBall => ({
   radius,
   imp: new THREE.Vector3(),
   applyKnockback(from: THREE.Vector3, force: number): void {
-    // Ball.applyKnockback's own math: flat dir*force, no falloff —
+    // Ball.applyKnockback's own math: flat dir*force, no falloff - 
     // identical to the server sim's knock().
     this.imp.copy(this.pos).sub(from).normalize().multiplyScalar(force);
   },
@@ -44,20 +44,20 @@ function rig(balls: FakeBall[], nuggets: { dead: boolean; collected: boolean; po
   return createBlastForce(deps, { onTargetDestroyed: (): void => {} });
 }
 
-describe('applyForceToPrey — remote-blast knock mirrors server prey knock', (): void => {
+describe('applyForceToPrey - remote-blast knock mirrors server prey knock', (): void => {
   const blast = new THREE.Vector3(0, 0, 0);
 
   it('pushes a ball inside the envelope with the full uncapped impulse', (): void => {
     const b = fakeBall(10, 0, 0);
     const { applyForceToPrey } = rig([b]);
     applyForceToPrey(blast, 30, 45, 'push');
-    // Server: b.v += (dx/d)*force — flat 45, not the 30 player-feel cap.
+    // Server: b.v += (dx/d)*force - flat 45, not the 30 player-feel cap.
     expect(b.imp.x).toBeCloseTo(45 * KNOCKBACK_SCALE, 4);
     expect(b.imp.y).toBeCloseTo(0, 6);
     expect(b.imp.z).toBeCloseTo(0, 6);
   });
 
-  it('ignores occlusion — the server knock is distance-envelope only', (): void => {
+  it('ignores occlusion - the server knock is distance-envelope only', (): void => {
     const b = fakeBall(10, 0, 0);
     const { applyForceToPrey } = rig([b]);
     applyForceToPrey(blast, 30, 40, 'push');
@@ -88,7 +88,7 @@ describe('applyForceToPrey — remote-blast knock mirrors server prey knock', ()
     expect(b.imp.x).toBeLessThan(0);
   });
 
-  it('nuggets take aoeImpulse falloff × 0.4 — same as server pickup knock', (): void => {
+  it('nuggets take aoeImpulse falloff × 0.4 - same as server pickup knock', (): void => {
     const nug = { dead: false, collected: false, pos: new THREE.Vector3(15, 0, 0), imp: new THREE.Vector3() };
     const { applyForceToPrey } = rig([], [nug]);
     applyForceToPrey(blast, 30, 40, 'push', true); // wire-true center

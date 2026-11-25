@@ -4,7 +4,7 @@ import { resolveMapSpec } from '../../shared/mapSpec';
 
 const noop = () => {};
 
-// maintain() is wall-clock throttled at 1s — tests ungate it directly.
+// maintain() is wall-clock throttled at 1s - tests ungate it directly.
 function forceMaintain(room: Room): void {
   (room.bots as unknown as { roster: { maintainAt: number } }).roster.maintainAt = 0;
   room.bots.tick(0.016);
@@ -27,9 +27,9 @@ describe('botFill', () => {
     expect(resolveMapSpec({}).terrain).toBeUndefined();
   });
 
-  test('room tops up to the floor — only once a human seats it', () => {
+  test('room tops up to the floor - only once a human seats it', () => {
     const room = new Room('bf', null, '', resolveMapSpec({ botFill: 5 }));
-    // Empty rooms don't mint (fill:97c5db5b) — an empty lobby must not
+    // Empty rooms don't mint (fill:97c5db5b) - an empty lobby must not
     // read as "5 humans online" in the roster.
     forceMaintain(room);
     expect(room.bots.count).toBe(0);

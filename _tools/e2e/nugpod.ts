@@ -1,5 +1,5 @@
 /**
- * nugpod.ts — offline nugget-pack probe: throw the pod, then sample the
+ * nugpod.ts - offline nugget-pack probe: throw the pod, then sample the
  * pod and the minted nugget state for ~8s. Float/unpickable bug shows as
  * a pod that never lands or a nugget that never settles/collects.
  *   bun _tools/e2e/nugpod.ts
@@ -18,7 +18,7 @@ try {
     const t = window.__test;
     const p = t.player;
     p.pos.set(0, t.terrain.getHeight(0, 0) + 1.6, 0);
-    // Throw far ahead and stand still — keep the landing spot outside
+    // Throw far ahead and stand still - keep the landing spot outside
     // the 7m magnet radius so the nugget has to actually come to rest.
     p.yaw = 0; p.pitch = 0.5;
     p.packItem = 'nugget';
@@ -51,7 +51,7 @@ try {
     const t = window.__test;
     const n = t.entities.nuggets[0];
     if (!n) {return 'no-nugget';}
-    // stand next to it — magnet radius 7m pulls it in
+    // stand next to it - magnet radius 7m pulls it in
     t.player.pos.set(n.pos.x - 2, n.pos.y + 1.2, n.pos.z);
     for (let i = 0; i < 40; i += 1) {
       await new Promise((r) => setTimeout(r, 100));

@@ -1,9 +1,9 @@
-// Accelerated bot-match soak WITH a live DemoRecorder — same lane routing
+// Accelerated bot-match soak WITH a live DemoRecorder - same lane routing
 // as tools/demorec.ts's observer but fed from the offline room (no wire):
 // every broadcast goes through the same recorder calls the browser's net
 // handlers make, remote frames sample the room roster at the real 20Hz
-// remote cadence, and the best midair kill is cut out with extractClip —
-// shotTime−PRE → kill+POST, the flytime itself inside the clip.
+// remote cadence, and the best midair kill is cut out with extractClip - 
+// shotTime-PRE → kill+POST, the flytime itself inside the clip.
 //   bun tools/midairclip.ts --hours 1.1 --map katabatic_bare --seed 99 --out demos_out/
 
 import { readFileSync } from 'node:fs';
@@ -88,9 +88,9 @@ room.projectiles.detonate = (proj: { id: string; ownerId: string; weaponType: nu
   return origDet(proj as never, at, directHitId, ballId, bodyDirect, crawlerId);
 };
 
-// ── Demo recorder wiring — observer routing, offline source ────────────
+// ── Demo recorder wiring - observer routing, offline source ────────────
 // Local "camera": --shooter <name> pins it to a known killer (two-pass
-// workflow — pass 1 --norec prints the leaderboard, pass 2 reruns with
+// workflow - pass 1 --norec prints the leaderboard, pass 2 reruns with
 // the winner's shooter so the clip rides the shooter's eyes). Default is
 // the first bot, which makes a spectator clip but a boring POV.
 const localBot = String(args.shooter ?? '') || [...room.players.getAllPlayers().keys()][0]!;
@@ -124,17 +124,17 @@ rec.start({
   get jetpackFlags() { return 0; }, get jetpackFuel() { return 0; },
 });
 
-// Offline soak records at 20fps — dead-reckon dedup can eat EVERY local
+// Offline soak records at 20fps - dead-reckon dedup can eat EVERY local
 // frame across a still-bot window and then extractClip has nothing to
 // anchor the camera to. Real client clips keep dedup on; this harness
 // can afford the writes.
 rec.deadReckon = false;
 let killRouteSeen = 0, killRouteNull = 0;
-// Viewmodel drives off the recorder's weaponType getter — feed it the last
+// Viewmodel drives off the recorder's weaponType getter - feed it the last
 // thing the local bot actually fired or the clip's gun animates a wrong
 // (default) weapon. Local shells ride the same remote-fired lane as
 // everyone else's: the demo's "local shot" distinction is about input
-// replay, and we record no inputs — the projectile just needs to exist.
+// replay, and we record no inputs - the projectile just needs to exist.
 let localWeapon = 0;
 const route = (m: ServerMessage) => {
   const r = rec;
@@ -195,7 +195,7 @@ const route = (m: ServerMessage) => {
         gravity: stats?.gravity ?? false,
       });
       if (m.ownerId === localBot) {
-        // Local-lane event (shooter field 0): it's the POV bot's own gun —
+        // Local-lane event (shooter field 0): it's the POV bot's own gun - 
         // playback kicks the viewmodel on these, like a real first-person
         // clip. Still register the pairing so Destroyed edges resolve.
         const id = r.recordFired(m.position, m.velocity, m.weaponType ?? 0);
@@ -227,7 +227,7 @@ room.connections.broadcast = (m: ServerMessage) => {
     const v = k.targetId ? room.players.getPlayer(k.targetId) : undefined;
     km._sx = s?.position.x ?? 0; km._sy = s?.position.y ?? 0; km._sz = s?.position.z ?? 0;
     km._vx = v?.position.x ?? 0; km._vy = v?.position.y ?? 0; km._vz = v?.position.z ?? 0;
-    // Kill happens inside THIS tick — drain stamps at batch end, which
+    // Kill happens inside THIS tick - drain stamps at batch end, which
     // can sit ~100 sim-s later and shove the clip window off the shot.
     km._st = simTicks * DT;
   }
@@ -278,8 +278,8 @@ const wname = (wt: number) => WeaponType[wt] ?? `w${wt}`;
 console.log(`[midairclip] ${MAP}/${mode} ${BOTS} bots seed ${SEED}, ${HOURS}h sim, recording...`);
 const wall0 = performance.now();
 // Per-tick drive, not harness step(): the recorder samples live positions
-// and feeds them its own elapsedTime — both must advance with the sim.
-// The room's seeded streams stay injected for the whole run — same
+// and feeds them its own elapsedTime - both must advance with the sim.
+// The room's seeded streams stay injected for the whole run - same
 // objects step() wraps per call, so draws land identical to batch-soak
 // order (that's what reproduces the kill table midairsoak printed).
 const rng = roomRng(room);
@@ -301,7 +301,7 @@ for (let done = 0; done < totalTicks; done++) {
   simTicks++;
   if (done % BATCH === BATCH - 1) {
     // midairsoak parity: respawnTick runs between step() calls, i.e. with
-    // the streams released — keep the same rng environment so respawn
+    // the streams released - keep the same rng environment so respawn
     // draws land identical and the kill table reproduces.
     if (rng.bot) botRngRelease();
     if (rng.taunt) tauntRng(Math.random);
@@ -322,8 +322,8 @@ drainMsgs();
 rec.stop();
 
 // Pick the winner: longest non-AOE midair kill (a direct hit reads as
-// "the shot", an aoe splash reads as "the blast" — JP's pick was direct).
-// --minalt N filters to airborne shooters (N meters above ground) — a
+// "the shot", an aoe splash reads as "the blast" - JP's pick was direct).
+// --minalt N filters to airborne shooters (N meters above ground) - a
 // stationary artillery bot's POV is authentic but reads as a frozen cam.
 const MINALT = Number(args.minalt ?? '0');
 const pool = kills.filter((k) => !k.blast && k.shooterAlt >= MINALT);
@@ -335,17 +335,17 @@ for (const [i, k] of pool.slice(0, 10).entries()) {
 }
 const PICK = Number(args.pick ?? '1') - 1;
 const best = pool[PICK] ?? pool[0];
-if (!best) { console.log('no direct midair kill — nothing to clip'); simNowReset(); process.exit(0); }
+if (!best) { console.log('no direct midair kill - nothing to clip'); simNowReset(); process.exit(0); }
 if (NOREC) {
-  console.log(`[norec] pick #${PICK + 1}: ${wname(best.weapon)} ${best.airtime.toFixed(2)}s — shooter ${best.shooter} (pass 2: --shooter ${best.shooter})`);
+  console.log(`[norec] pick #${PICK + 1}: ${wname(best.weapon)} ${best.airtime.toFixed(2)}s - shooter ${best.shooter} (pass 2: --shooter ${best.shooter})`);
   simNowReset(); process.exit(0);
 }
 
-// shotTime = killTime − airtime; clip = PRE before the shot → POST after
-// the kill. Times are recorder elapsedTime = simTicks*DT — same domain.
+// shotTime = killTime - airtime; clip = PRE before the shot → POST after
+// the kill. Times are recorder elapsedTime = simTicks*DT - same domain.
 const killT = best.t, shotT = best.t - best.airtime;
 const clipStart = Math.max(0, shotT - PRE), clipEnd = killT + POST;
-const desc = `${wname(best.weapon)} ${best.airtime.toFixed(2)}s air, ${best.dist.toFixed(0)}m — ${best.shooter} -> ${best.victim}`;
+const desc = `${wname(best.weapon)} ${best.airtime.toFixed(2)}s air, ${best.dist.toFixed(0)}m - ${best.shooter} -> ${best.victim}`;
 const inWin = rec.remoteFrames.filter((f) => f.timestamp >= clipStart && f.timestamp <= clipEnd).length;
 console.log(`[dbg] buffers: local ${rec.frameBuffer.Count}, remote ${rec.remoteFrames.length} (${inWin} in clip window), proj ${rec.projectileEvents.length}, tgt ${rec.targetEvents.length}`);
 console.log(`[dbg] remote ts range ${rec.remoteFrames[0]?.timestamp.toFixed(1)} .. ${rec.remoteFrames[rec.remoteFrames.length - 1]?.timestamp.toFixed(1)}`);
@@ -355,20 +355,20 @@ console.log(`[dbg] local buf span: ${rec.frameBuffer.Count ? rec.frameBuffer.pee
 const clip = extractClip(rec, clipStart, clipEnd, desc, best.airtime);
 if (!clip) { console.log('extractClip returned null (buffer window missed the shot)'); simNowReset(); process.exit(1); }
 
-// POV swap: the recording "local" is an arbitrary observer bot — reseat
+// POV swap: the recording "local" is an arbitrary observer bot - reseat
 // the clip's local lane on the WINNING shooter by promoting his own
-// remote samples to local frames (his recorded pos/vel/yaw at 20Hz —
+// remote samples to local frames (his recorded pos/vel/yaw at 20Hz - 
 // plenty for a camera track). His remote replicas and shooter-stamped
 // Fired events get re-read as local too: no body glued to the camera,
 // and the viewmodel kicks on HIS shots.
 if (best.shooter !== localBot) {
   const shooterIdx = rec.rosterIdxById.get(best.shooter);
-  if (shooterIdx === undefined) { console.log(`shooter ${best.shooter} never entered roster — keeping observer POV`); }
+  if (shooterIdx === undefined) { console.log(`shooter ${best.shooter} never entered roster - keeping observer POV`); }
   else {
     const sFrames = rec.remoteFrames.filter((f) => f.rosterIdx === shooterIdx && f.timestamp >= clipStart && f.timestamp <= clipEnd);
-    if (sFrames.length === 0) { console.log('shooter has no remote samples in window — keeping observer POV'); }
+    if (sFrames.length === 0) { console.log('shooter has no remote samples in window - keeping observer POV'); }
     else {
-      // His fired weapons by time — remote-fired events stamped
+      // His fired weapons by time - remote-fired events stamped
       // targetId=shooterIdx+1 carry the weapon id.
       const shots = clip.projectileEvents.filter((e) => e.eventType === 0 && e.targetId === shooterIdx + 1)
         .sort((a, b) => a.timestamp - b.timestamp);
@@ -385,7 +385,7 @@ if (best.shooter !== localBot) {
       });
       clip.remoteFrames = clip.remoteFrames.filter((f) => f.rosterIdx !== shooterIdx);
       // The displaced observer's own shots were minted targetId=0 (local
-      // lane) — hand them back to remote so they stop kicking the swapped
+      // lane) - hand them back to remote so they stop kicking the swapped
       // viewmodel, THEN the shooter's shots claim the 0 bit.
       let obsIdx = rec.rosterIdxById.get(localBot);
       if (obsIdx === undefined) { obsIdx = rec.roster.length; rec.rosterIdxById.set(localBot, obsIdx); rec.roster.push({ name: localBot }); }

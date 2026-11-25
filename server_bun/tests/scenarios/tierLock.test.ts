@@ -38,7 +38,7 @@ describe('scenario: class-locked ordnance', () => {
     expect(w.count('projectileCreated')).toBe(1);
   });
 
-  it('medium-tier guns refuse on light AND heavy — exact-tier lock', () => {
+  it('medium-tier guns refuse on light AND heavy - exact-tier lock', () => {
     const room = mkRoom({ bots: 2 }, 'dm');
     const w = watch(room);
     const [a] = twoPlayers(room);
@@ -73,7 +73,7 @@ describe('scenario: class-locked ordnance', () => {
         type: 'shotFired', dir: { x: 0, y: 0.3, z: 1 }, pos: { x: 1, y: 32, z: 0 }, weaponType,
       } as never);
     }
-    // Flak is a burst fan — one intent spawns a pellet spread, so assert
+    // Flak is a burst fan - one intent spawns a pellet spread, so assert
     // per-weapon creation instead of a flat count of 2.
     for (const weaponType of [WeaponType.PlasmaGun, WeaponType.Flak]) {
       expect(w.msgs.filter((m) => m.type === 'projectileCreated' && (m as { weaponType?: number }).weaponType === weaponType).length).toBeGreaterThan(0);
@@ -99,7 +99,7 @@ describe('scenario: class-locked ordnance', () => {
       pos: { x: 1, y: 32, z: 0 },
       weaponType: WeaponType.Railgun,
     } as never);
-      // The LG beam intent hits the same class lock — refused either way.
+      // The LG beam intent hits the same class lock - refused either way.
       room.messages.handleMessage(a.id, {
         type: 'shotFired',
         dir: { x: 0, y: 0.3, z: 1 },

@@ -1,4 +1,4 @@
-// _corpsehunt.ts — join a bot DM room, poll world.remotePlayers for
+// _corpsehunt.ts - join a bot DM room, poll world.remotePlayers for
 // corpses that outlive the shrink window (dead + scale>0 for >4s).
 //   E2E_GPU=1 bun _tools/e2e/_corpsehunt.ts [map] [secs]
 import { launchClient, closeClient } from './browser.ts';

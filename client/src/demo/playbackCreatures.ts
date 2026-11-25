@@ -1,8 +1,8 @@
-// Creature playback lane — creature targetEvents (targetType >=
+// Creature playback lane - creature targetEvents (targetType >=
 // TARGETTYPE_CREATURE_BASE) replay as lightweight proxies, not the live
 // species classes: those pull terrain pools, sim edges and sfx deps a
 // 50-year-old clip shouldn't need. A proxy is a ballistic capsule driven
-// by the recorded keyframes — spawn/keyframe/die is enough motion for
+// by the recorded keyframes - spawn/keyframe/die is enough motion for
 // the spirit of the shot, and roster snapshots bound the drift.
 
 import * as THREE from 'three';
@@ -25,7 +25,7 @@ const PROXY_SPECS: Record<number, { color: number; r: number; gravity: boolean }
   7: { color: 0xBB_66_FF, r: 0.7,  gravity: false }, // totem
 };
 
-// Geometries/materials are shared module-level per species — same policy as
+// Geometries/materials are shared module-level per species - same policy as
 // shared/ geometries: never disposed, they're a fixed small set.
 const geoBySpecies = new Map<number, THREE.CapsuleGeometry>();
 const matBySpecies = new Map<number, THREE.MeshLambertMaterial>();
@@ -57,7 +57,7 @@ export class PlaybackCreature {
     scene.add(this.mesh);
   }
 
-  /** Ballistic drift between recorded keyframes — the real hop arcs are
+  /** Ballistic drift between recorded keyframes - the real hop arcs are
    *  ballistic too, so this stays close to truth at roster cadence. */
   update(dt: number): void {
     if (this.dead) {return;}
@@ -78,10 +78,10 @@ function speciesIdxOf(ev: TargetEvent): number {
   return ev.targetType - TARGETTYPE_CREATURE_BASE;
 }
 
-const PLAYBACK_CREATURE_SNAP_SQ = 2.25; // m² — drift beyond this snaps
+const PLAYBACK_CREATURE_SNAP_SQ = 2.25; // m² - drift beyond this snaps
 const PLAYBACK_CREATURE_SMOOTH = 0.4; // per-keyframe blend under the snap gate
 
-/** Seek path — same contract as reconstructSeekTarget: spawn + fast-forward. */
+/** Seek path - same contract as reconstructSeekTarget: spawn + fast-forward. */
 export function reconstructSeekCreature(world: PlaybackWorld, ev: TargetEvent, deadIds: Set<number>, seekTime: number): void {
   const map = world.playbackCreatureById;
   if (deadIds.has(ev.targetType * 65_536 + ev.targetId)) {return;}
@@ -100,7 +100,7 @@ export function reconstructSeekCreature(world: PlaybackWorld, ev: TargetEvent, d
   fastForward(seekTime - ev.timestamp, (): boolean => !c.dead, (s): void => c.update(s));
 }
 
-/** Forward playback — events arrive in timestamp order as demo time passes. */
+/** Forward playback - events arrive in timestamp order as demo time passes. */
 export function applyPlaybackCreatureEvent(world: PlaybackWorld, ev: TargetEvent): void {
   const map = world.playbackCreatureById;
   if (ev.eventType === TargetEventType.Spawned) {
@@ -114,7 +114,7 @@ export function applyPlaybackCreatureEvent(world: PlaybackWorld, ev: TargetEvent
   if (!c || c.dead) {return;}
 
   if (ev.eventType === TargetEventType.Destroyed) {
-    // Generic death cue — species action barks (pounce/zap/skitter) aren't
+    // Generic death cue - species action barks (pounce/zap/skitter) aren't
     // in the recording; a proxy can't invent them.
     sfxWorld.enemyCue(c.pos, 'die');
     c.dead = true;
@@ -122,7 +122,7 @@ export function applyPlaybackCreatureEvent(world: PlaybackWorld, ev: TargetEvent
     map.delete(ev.targetId);
     return;
   }
-  // Bounce/StateChanged/Hit — recorded keyframe. The proxy walks the
+  // Bounce/StateChanged/Hit - recorded keyframe. The proxy walks the
   // wire velocity between keyframes; small residual drift blends out
   // (a hard snap every second reads as a teleport pop), large drift
   // means the proxy diverged and snaps.
@@ -139,12 +139,12 @@ export function applyPlaybackCreatureEvent(world: PlaybackWorld, ev: TargetEvent
   c.mesh.position.copy(c.pos);
 }
 
-/** Per-frame drift tick — call alongside updateBallsPlayback. */
+/** Per-frame drift tick - call alongside updateBallsPlayback. */
 export function updatePlaybackCreatures(world: PlaybackWorld, dt: number): void {
   for (const c of world.playbackCreatureById.values()) {c.update(dt);}
 }
 
-/** Full teardown — ESC-stop path. */
+/** Full teardown - ESC-stop path. */
 export function clearPlaybackCreatures(world: PlaybackWorld): void {
   for (const c of world.playbackCreatureById.values()) {c.dispose(world.scene);}
   world.playbackCreatureById.clear();

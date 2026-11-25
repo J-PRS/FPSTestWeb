@@ -4,7 +4,7 @@ import { selfKillImpactDist, selfKillFoeDist, enableHitProbes } from '../../src/
 
 enableHitProbes();
 
-// The self-frag probes are module-global soak data — they must stay
+// The self-frag probes are module-global soak data - they must stay
 // tail-capped or a long-lived room grows them forever.
 describe('scenario: self-kill probes stay bounded', () => {
   it('probe arrays never exceed the cap under a self-frag flood', () => {

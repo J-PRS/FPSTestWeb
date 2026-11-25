@@ -5,12 +5,12 @@ import { SPECIES } from '../../shared/species.ts';
 import { DEPLOY_ITEMS } from '../../shared/deployItems.ts';
 
 /**
- * Demo coverage registry — the "is anything not recorded?" tripwire.
+ * Demo coverage registry - the "is anything not recorded?" tripwire.
  *
  * Every ServerMessage wire type and every creature/deployable/pickup
  * kind is either RECORDED (a demo lane owns it) or EXEMPT with a reason.
  * Adding a new wire type, species, deploy kind or pickup kind without a
- * recording lane fails this test — the failure IS the warning JP asked
+ * recording lane fails this test - the failure IS the warning JP asked
  * for: nothing live goes unrecorded silently.
  */
 
@@ -26,7 +26,7 @@ const RECORDED: Record<string, string> = {
   deployUp: 'deployables', deployHp: 'deployables',
   turretShot: 'deployables', sentryShot: 'deployables', mineBoom: 'deployables', mortarShot: 'deployables',
   flagUpdate: 'flags',
-  // Signed match receipt — the demo trailer owns it (DemoRecorder.matchToken
+  // Signed match receipt - the demo trailer owns it (DemoRecorder.matchToken
   // → demoWriter/demoReader), so leaderboard submissions can pair clip+token.
   matchToken: 'match receipt (demo trailer)',
   pickupSpawn: 'pickups', pickupGone: 'pickups',
@@ -40,43 +40,43 @@ const RECORDED: Record<string, string> = {
 // wire type -> why it is intentionally not recorded. An unclassed new type
 // fails below until it lands in one of these maps.
 const EXEMPT: Record<string, string> = {
-  gameState: 'join snapshot — roster adoption covers its actors',
-  // Conquest lattice — no demo lane yet (mode pilot); flagged exempt so a
+  gameState: 'join snapshot - roster adoption covers its actors',
+  // Conquest lattice - no demo lane yet (mode pilot); flagged exempt so a
   // future lane removal can't silently orphan the type.
-  nodeUpdate: 'conquest pilot — demo lane lands with the mode, not before',
+  nodeUpdate: 'conquest pilot - demo lane lands with the mode, not before',
   mapUpdate: 'terrain is excluded from demos by design (action only)',
   chat: 'comms are not action',
   matchNotice: 'meta text, not an actor',
-  matchStart: 'match meta — room/mode already ride the header',
+  matchStart: 'match meta - room/mode already ride the header',
   matchEnd: 'match meta',
-  teamScore: 'score meta — not a body on the field',
+  teamScore: 'score meta - not a body on the field',
   ffaScore: 'score meta',
   ffaMatchEnd: 'score meta',
   teamUpdate: 'roster meta',
   classUpdate: 'roster meta',
   perkUpdate: 'roster meta',
-  playerHeld: 'roster meta — headhunt crown/count are cosmetic reads',
-  weaponUpdate: 'roster meta — held-gun silhouette is a cosmetic read',
-  playerStale: 'roster meta — ghost shimmer is a cosmetic read; remote frames own the body',
-  gunRung: 'roster meta — gungame ladder position is UI/loadout state, not an actor',
-  buff: 'local-state echo — local frames own hp/armor',
+  playerHeld: 'roster meta - headhunt crown/count are cosmetic reads',
+  weaponUpdate: 'roster meta - held-gun silhouette is a cosmetic read',
+  playerStale: 'roster meta - ghost shimmer is a cosmetic read; remote frames own the body',
+  gunRung: 'roster meta - gungame ladder position is UI/loadout state, not an actor',
+  buff: 'local-state echo - local frames own hp/armor',
   yourHealth: 'local-state echo',
   yourCharge: 'local-state echo',
   yourAmmo: 'local-state echo',
-  playerShot: 'hitscan cosmetic relay — no actor persists',
-  playerHit: 'hit feedback — remote frames carry the damage result',
-  jump: 'remote anim relay — remote frames already carry pos/flags',
-  landed: 'remote anim/FX relay — slam thud + dust, remote frames carry the landing',
+  playerShot: 'hitscan cosmetic relay - no actor persists',
+  playerHit: 'hit feedback - remote frames carry the damage result',
+  jump: 'remote anim relay - remote frames already carry pos/flags',
+  landed: 'remote anim/FX relay - slam thud + dust, remote frames carry the landing',
   jetpack: 'remote anim relay',
-  knockback: 'impulse echo — remote frames carry the result',
-  padBoing: 'launch FX relay — remote frames carry the resulting velocity',
-  loiterDive: 'dive FX relay — the blast arrives through the mineBoom funnel',
-  projRide: 'cosmetic pairing relay — destroy events carry the contact pos',
-  spearCollect: 'collect FX relay — the charge lands through yourAmmo, the corpse fade is cosmetic',
+  knockback: 'impulse echo - remote frames carry the result',
+  padBoing: 'launch FX relay - remote frames carry the resulting velocity',
+  loiterDive: 'dive FX relay - the blast arrives through the mineBoom funnel',
+  projRide: 'cosmetic pairing relay - destroy events carry the contact pos',
+  spearCollect: 'collect FX relay - the charge lands through yourAmmo, the corpse fade is cosmetic',
   srvPing: 'liveness',
   aoeShot: 'cosmetic beam relay',
-  sensorPing: 'intel relay — no actor state',
-  intel: 'per-player IFF feed — marker visibility is UI state, not an actor',
+  sensorPing: 'intel relay - no actor state',
+  intel: 'per-player IFF feed - marker visibility is UI state, not an actor',
   correction: 'self-sync control traffic',
   inputSync: 'control traffic',
   uplinkStall: 'control traffic',

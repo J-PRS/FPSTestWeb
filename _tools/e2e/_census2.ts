@@ -1,4 +1,4 @@
-// Scene-children census — per top-level group, count visible renderables
+// Scene-children census - per top-level group, count visible renderables
 // inside (the first eval couldn't attribute unnamed meshes to clusters).
 import { launchClient, closeClient } from './browser.ts';
 

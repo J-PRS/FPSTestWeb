@@ -19,7 +19,7 @@ export class CircularBuffer<T> {
   get IsFull(): boolean { return this.count === this.capacity; }
   get IsEmpty(): boolean { return this.count === 0; }
 
-  // Index add() will write next — lets callers reuse the object already
+  // Index add() will write next - lets callers reuse the object already
   // stored in that slot so a full ring allocates nothing per add.
   slotForNext(): number { return this.head; }
   rawAt(index: number): T | undefined { return this.buffer[index]; }
@@ -60,7 +60,7 @@ this.count += 1;
     this.head = 0;
     this.tail = 0;
     this.count = 0;
-    // Wipe the backing array — extractAll returns frame objects BY
+    // Wipe the backing array - extractAll returns frame objects BY
     // REFERENCE, and a still-recording consumer's next slotForNext/rawAt
     // would otherwise hand an extracted object back and rewrite its
     // fields in the already-serialized array (the mid-file timestamp

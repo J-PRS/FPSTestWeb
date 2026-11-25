@@ -1,4 +1,4 @@
-// Ball soak on a loaded map — drop probe balls, run N secs, dump HUD stats.
+// Ball soak on a loaded map - drop probe balls, run N secs, dump HUD stats.
 // MAP=broadside_t1 SECS=15 bun _tools/e2e/_ballsoak.ts
 import { launchClient, closeClient } from './browser.js';
 const map = process.env.MAP ?? 'broadside_t1';

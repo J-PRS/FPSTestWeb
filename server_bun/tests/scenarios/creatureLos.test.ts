@@ -3,7 +3,7 @@ import { mkRoom, step, pin, firstPlayer } from './harness.ts';
 
 describe('scenario: creature wall-gate', () => {
   it('a walled-off bot is unreachable by melee species', () => {
-    // A full pen around the bot — walls only block bites and motion, so any
+    // A full pen around the bot - walls only block bites and motion, so any
     // damage means a clip-through, not a walk-around. 30m-tall so hops
     // can't clear it either.
     const room = mkRoom({

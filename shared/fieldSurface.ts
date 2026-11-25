@@ -1,4 +1,4 @@
-/** FieldSurface — ground sampler + map-structure solids as ONE move
+/** FieldSurface - ground sampler + map-structure solids as ONE move
  *  surface. getHeight reports structure top faces as floor (bounded by
  *  the caller's step reach), resolveBody pushes capsules out of
  *  walls/ceilings. Shared because every side that integrates movement
@@ -8,7 +8,7 @@
  *  saw.
  *
  *  The compositing rules (reach-bounded tops, flat-up structure normals,
- *  wall push-out) live HERE and only here — callers supply a bare ground
+ *  wall push-out) live HERE and only here - callers supply a bare ground
  *  sampler and get the same solid overlay on both ends. A client once
  *  re-implemented this over its own terrain class and silently dropped
  *  the maxTop bound, teleporting walkers onto every roof; keep the
@@ -17,7 +17,7 @@ import { hmHeight, hmChord, hmNormal, type Heightfield } from './heightfield.ts'
 import type { SolidWorld } from './solidWorld.ts';
 import type { MoveState, Vec3Like } from './movement.ts';
 
-/** Bare ground under the solids — two reads, nothing else. The server
+/** Bare ground under the solids - two reads, nothing else. The server
  *  wraps a Heightfield (fromField), the client wraps its Terrain. */
 export interface GroundSampler {
   getHeight(x: number, z: number): number;
@@ -36,7 +36,7 @@ export class FieldSurface {
     });
   }
 
-  /** Server bot shadows ground on the RENDERED surface — the level-0
+  /** Server bot shadows ground on the RENDERED surface - the level-0
    *  clipmap draws each 5m quad as two flat triangles whose chord sits
    *  above the smooth field in gullies, so a bot clamped to hmHeight
    *  alone sinks under the mesh on every client's screen. Bots only:

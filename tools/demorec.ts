@@ -1,4 +1,4 @@
-// Headless demo recorder — boots a real GameServer, fills the room with
+// Headless demo recorder - boots a real GameServer, fills the room with
 // real NetBot fighters, attaches an OBSERVER NetClient that feeds the
 // actual client DemoRecorder the same way the browser's net handlers do,
 // then writes .demo files to disk. Usage:
@@ -20,7 +20,7 @@ import { serializeDemo } from '../client/src/demo/demoWriter.ts';
 import { getWeaponStats, idSeed, jitteredTtl } from '../shared/weapons.ts';
 import { GRAVITY } from '../shared/movement.ts';
 
-// Wire projectiles never carry a destroy edge for claim-path shots — the
+// Wire projectiles never carry a destroy edge for claim-path shots - the
 // replica dies locally on fuse/terrain. Mirror the browser: jitteredTtl
 // seeded by the server id pops the replica at the same age.
 const PROJ_FLOOR_Y = -220;
@@ -68,7 +68,7 @@ function bootServer() {
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 /** Observer: a NetClient whose every ServerMessage is also fed into the
- *  DemoRecorder lanes — same routing the browser net/ handlers use. */
+ *  DemoRecorder lanes - same routing the browser net/ handlers use. */
 class DemoObserver extends NetClient {
   rec = new DemoRecorder(BUFFER_SECONDS, 60);
   ballVariants = new Map<number, number>();
@@ -77,7 +77,7 @@ class DemoObserver extends NetClient {
     age: number; ttl: number; gravity: boolean;
   }>();
 
-  /** Ballistic step for the remote-replica fuse sim — same math the
+  /** Ballistic step for the remote-replica fuse sim - same math the
    *  client Projectile runs for non-stuck shells. */
   stepRemoteProjectiles(dt: number): void {
     for (const [id, p] of this.remoteProjSim) {
@@ -204,7 +204,7 @@ for (let match = 0; match < MATCHES; match++) {
   }
   // Scripted planter: exercises the deploy lane (spawn/hp/gone + turret
   // tracers + mine booms) and the 'nugget' kind mints ground gems for the
-  // pickup lane — NetBots themselves never plant.
+  // pickup lane - NetBots themselves never plant.
   let planter: NetClient | undefined;
   let plantTimer: ReturnType<typeof setInterval> | undefined;
   if (PLANT) {
@@ -218,7 +218,7 @@ for (let match = 0; match < MATCHES; match++) {
       planter.send({ type: 'deploy', kind: kinds[ki++ % kinds.length]!, position: { x: p.x + 3, y: p.y, z: p.z + 3 } });
     }, 7000);
   }
-  // v5 HMAP trailer — wait for the observer's heightfield fetch (async
+  // v5 HMAP trailer - wait for the observer's heightfield fetch (async
   // loadField rides alongside connect), then snapshot the coarse grid.
   for (let i = 0; i < 100 && !obs.field; i++) await sleep(50);
   obs.rec.setHeightmap(obs.field);
@@ -226,7 +226,7 @@ for (let match = 0; match < MATCHES; match++) {
   obs.startRecording();
   console.log(`[demorec] match ${match + 1}: ${BOTS} fighters + observer, ${DURATION}s`);
 
-  // Wall-clock dt — timer coalescing under load would otherwise
+  // Wall-clock dt - timer coalescing under load would otherwise
   // under-record the clip's true duration.
   let lastTick = Date.now();
   const tickTimer = setInterval(() => {

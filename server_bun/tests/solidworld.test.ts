@@ -10,10 +10,10 @@ import type { Vec3Like } from '../../shared/movement.ts';
 
 const H = MOVEMENT_CONFIG.playerHeight; // pos.y is capsule top
 
-// Flat plain at y=0 — the solid layer alone decides contact outcomes.
+// Flat plain at y=0 - the solid layer alone decides contact outcomes.
 const flat = { getHeight: () => 0, getNormal: (_x: number, _z: number, out: Vec3Like) => { out.x = 0; out.y = 1; out.z = 0; return out; } };
 
-// Real FieldSurface over a flat heightfield — the compositor the game
+// Real FieldSurface over a flat heightfield - the compositor the game
 // actually runs, so reach-limited floors are exercised end to end.
 const flatField: Heightfield = { size: 4, data: new Uint8Array(64 * 64), stride: 64 };
 const fieldSurf = (specs: StructureSpec[]): FieldSurface => {
@@ -95,7 +95,7 @@ describe('SolidWorld', () => {
     };
     const sim = new MoveSim(surf, simAt(0, 6 + H, 0, { onGround: false }));
     for (let i = 0; i < 60; i++) sim.update(1 / 30);
-    // Grounded at the top face — the contact band settles ~0.2 above the
+    // Grounded at the top face - the contact band settles ~0.2 above the
     // exact clamp, so assert the window rather than the millimeter.
     expect(sim.state.pos.y).toBeGreaterThan(3 + H - 0.05);
     expect(sim.state.pos.y).toBeLessThan(3 + H + 0.25);
@@ -104,21 +104,21 @@ describe('SolidWorld', () => {
 
   test('knee-high ledge is a floor, not a blocker', () => {
     const w = SolidWorld.fromSpecs(lowStep);
-    const s = simAt(10, 0.5 + H, 0); // feet at 0.5 — above top(0.4)-step(0.55)? 0.5 > -0.15 ✓ floor
+    const s = simAt(10, 0.5 + H, 0); // feet at 0.5 - above top(0.4)-step(0.55)? 0.5 > -0.15 ✓ floor
     w.resolveBody(s);
     expect(s.pos.x).toBe(10); // no push-out
   });
 
   test('MoveSim: walking under a floating deck never snaps onto it', () => {
     const deck: StructureSpec[] = [
-      { kind: 'box', pos: { x: 10, y: 2.5, z: 0 }, size: { x: 4, y: 5, z: 4 } }, // spans y 2.5–7.5
+      { kind: 'box', pos: { x: 10, y: 2.5, z: 0 }, size: { x: 4, y: 5, z: 4 } }, // spans y 2.5 - 7.5
     ];
     const sim = new MoveSim(fieldSurf(deck), simAt(4, H, 0));
     sim.setInput({ forward: 1 });
     sim.state.yaw = Math.PI / 2;
     for (let i = 0; i < 240; i++) sim.update(1 / 60);
     expect(sim.state.pos.x).toBeGreaterThan(12); // walked through under the deck
-    expect(sim.state.pos.y).toBeCloseTo(H, 1);   // stayed on the terrain — no up-snap
+    expect(sim.state.pos.y).toBeCloseTo(H, 1);   // stayed on the terrain - no up-snap
   });
 
   test('MoveSim: a tall wall blocks horizontally through the real surface', () => {
@@ -174,7 +174,7 @@ const obox = (cx: number, cy: number, cz: number, hx: number, hy: number, hz: nu
 const BIGWALL = [obox(5, 1, 0, 1, 2, 5)];      // x∈[4,6], z∈[-5,5], y∈[-1,3]
 
 describe('ColliderIndex', () => {
-  test('queries return only nearby boxes — pruning, not skipping', () => {
+  test('queries return only nearby boxes - pruning, not skipping', () => {
     const far = obox(500, 0, 500, 2, 2, 2);
     const idx = new ColliderIndex([...BIGWALL, far]);
     const out: StructureCollider[] = [];

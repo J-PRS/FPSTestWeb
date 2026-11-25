@@ -3,11 +3,11 @@ import { MapCatalog } from '../src/mapCatalog.ts';
 import { resolveMapSpec } from '../../shared/mapSpec.ts';
 
 // hidden=true keeps a map off the menu but the rotation list is a plain
-// names file — nextRotationSpec must skip them or a test map (crossfire
+// names file - nextRotationSpec must skip them or a test map (crossfire
 // shipped hidden in rotation.json) drops players into it at the horn.
 
 describe('mapCatalog rotation', () => {
-  it('skips hidden specs — playable only, even when the list names them', () => {
+  it('skips hidden specs - playable only, even when the list names them', () => {
     process.env.FPS_MAP_ROTATION = '__hidden_a,__visible_b';
     const cat = new MapCatalog();
     // Stub disk reads so the test doesn't depend on maps/*.json contents.

@@ -10,7 +10,7 @@
 
   <meta name="dcterms.date" content="2025-11-08">
 
-  <title>Analysing Midairs netcode &amp; lag compensation – karan.codes</title>
+  <title>Analysing Midairs netcode &amp; lag compensation - karan.codes</title>
   <style>
     /* Default styles provided by pandoc.
 ** See https://pandoc.org/MANUAL.html#variables-for-html for config info.
@@ -302,7 +302,7 @@
         <h2 id="toc-title">On this page</h2>
 
         <ul>
-          <li><a href="#authors-note" id="toc-authors-note"><span class="header-section-number">1</span> Author’s
+          <li><a href="#authors-note" id="toc-authors-note"><span class="header-section-number">1</span> Author's
               note</a></li>
           <li><a href="#glossary" id="toc-glossary"><span class="header-section-number">2</span> Glossary</a>
             <ul>
@@ -475,7 +475,7 @@
         </ul>
       </nav>
       <section id="authors-note" class="level1" data-number="1">
-        <h1 data-number="1"><span class="header-section-number">1</span> Author’s note</h1>
+        <h1 data-number="1"><span class="header-section-number">1</span> Author's note</h1>
         <p>I have no experience (personal or professional) in game development or with Unreal Engine 4. Therefore, some
           interpretations presented in this article may not be fully accurate due to the complexity of Unreal Engine.
           This project was undertaken purely for educational purposes, focusing on reverse engineering, mathematical
@@ -573,20 +573,20 @@
           ultimately shutting due to being a buggy, incomplete, unbalanced mess that could no longer be maintained due
           to fledgling resources.</p>
         <p>Central to Midairs identity, and the subject of this article, were claims made by the development team and
-          the broader community regarding the quality of the game’s netcode and lag compensation. These claims were
+          the broader community regarding the quality of the game's netcode and lag compensation. These claims were
           numerous, persistent, and emphatic - spanning years of forum posts, Discord messages, Reddit comments, and
           YouTube videos.</p>
         <p>This article examines those claims through two complementary approaches: a mathematical analysis of the lag
           compensation mechanism, and a code analysis via reverse engineering of the publicly available Midair client.
           The findings are unambiguous. Midairs netcode is stock Unreal Engine 4 with no meaningful modifications. The
-          lag compensation is a direct copy of Epic Games’ Unreal Tournament 4, reduces mathematically to a single naive
+          lag compensation is a direct copy of Epic Games' Unreal Tournament 4, reduces mathematically to a single naive
           kinematic offset, and is covered under a license that explicitly prohibits its use in other projects. The
           claims made about these systems are not merely overstated - they are false.</p>
       </section>
       <section id="sec-background" class="level1" data-number="5">
         <h1 data-number="5"><span class="header-section-number">5</span> Background and claims</h1>
         <p>The implementation of Midairs lag compensation and custom tailored netcode is credited to <a
-            href="https://www.reddit.com/user/Mabeline/">Bazika “Mabel (Mabeline)” Huffman-Kinyalolo</a>.</p>
+            href="https://www.reddit.com/user/Mabeline/">Bazika "Mabel (Mabeline)" Huffman-Kinyalolo</a>.</p>
         <p>Quoting directly from Midairs <a
             href="https://www.kickstarter.com/projects/archetypestudios/midair">Kickstarter</a>:</p>
         <blockquote class="blockquote">
@@ -603,7 +603,7 @@
           till now which make claim to the superior performance and implementation of Midairs netcode and lag
           compensation.</p>
         <p>Unfortunately two of the largest resources, the official Midair forums (playmidair.com), and official Midair
-          discord, have both been essentially “nuked”.</p>
+          discord, have both been essentially "nuked".</p>
         <section id="midair-today" class="level2" data-number="5.1">
           <h2 data-number="5.1" class="anchored" data-anchor-id="midair-today"><span
               class="header-section-number">5.1</span> Midair today</h2>
@@ -660,9 +660,9 @@
                   </blockquote>
                   <blockquote class="blockquote">
                     <blockquote class="blockquote">
-                      <p>What you’re getting is essentially an updated t1/t2c but with amazing net code/lag comp,
+                      <p>What you're getting is essentially an updated t1/t2c but with amazing net code/lag comp,
                         matchmaking to find balanced, fun games and the possibility of an alive player-base which is
-                        something you won’t be getting with the older tribes games.</p>
+                        something you won't be getting with the older tribes games.</p>
                     </blockquote>
                     <p>- <a
                         href="https://www.reddit.com/r/Tribes/comments/4i15dq/comment/d2u4l86/"><strong>WorkingAsIntended</strong></a>
@@ -670,7 +670,7 @@
                   </blockquote>
                   <blockquote class="blockquote">
                     <blockquote class="blockquote">
-                      <p>…and we (finally!) have some exciting netcode improvements like lag compensation. All of these
+                      <p>...and we (finally!) have some exciting netcode improvements like lag compensation. All of these
                         are pretty huge for the game experience. Lag compensation alone opens up a huge amount of
                         options. Users across the whole of the US can play on the same server with basically no issues
                       </p>
@@ -690,7 +690,7 @@
                   </blockquote>
                   <blockquote class="blockquote">
                     <blockquote class="blockquote">
-                      <p>Yeah big time. The best in the business in fact, you won’t find better lag comp in the market.
+                      <p>Yeah big time. The best in the business in fact, you won't find better lag comp in the market.
                       </p>
                     </blockquote>
                     <p>- <a
@@ -760,9 +760,9 @@
                   <blockquote class="blockquote">
                     <blockquote class="blockquote">
                       <p>So I know the way that the netcode works is has been heavily modified by Mabel in particular.
-                        There’s been a lot of effort spent on getting this right… and some of the benefits we see from
+                        There's been a lot of effort spent on getting this right... and some of the benefits we see from
                         that are some nice smooth gameplay especially with inconsistent ping and latency and that sort
-                        of thing. But yeah, so it was like one of the other benefits is actually cross region play…</p>
+                        of thing. But yeah, so it was like one of the other benefits is actually cross region play...</p>
                     </blockquote>
                     <p>- <a href="https://youtu.be/jR_0L4F94CI?t=4707"><strong>BugsPray</strong></a> (Midair developer,
                       CEO of Archetype Studios) on March 20, 2016</p>
@@ -770,7 +770,7 @@
                   <blockquote class="blockquote">
                     <blockquote class="blockquote">
                       <p>As far as consistency goes, the guys going through and making the game right now they put a lot
-                        of work into the netcode… and the netcode in this game is pretty remarkable, especially for an
+                        of work into the netcode... and the netcode in this game is pretty remarkable, especially for an
                         FPS-Z game.</p>
                     </blockquote>
                     <p>- <a href="https://youtu.be/4vvFmfy_fMI?t=163"><strong>GuitarGuy</strong></a> on May 8, 2016</p>
@@ -778,13 +778,13 @@
                   <blockquote class="blockquote">
                     <blockquote class="blockquote">
                       <p>Yeah the other thing thats contributing to that is Mabel is something of a savant when it comes
-                        to netcode… the netcode we have in Midair is second to none.</p>
+                        to netcode... the netcode we have in Midair is second to none.</p>
                     </blockquote>
                     <p>- <a href="https://youtu.be/4vvFmfy_fMI?t=8152">Unknown</a> on May 8, 2016</p>
                   </blockquote>
                   <blockquote class="blockquote">
                     <blockquote class="blockquote">
-                      <p>We’ve actually done something really cool with Midair in particular with match making, so we’ve
+                      <p>We've actually done something really cool with Midair in particular with match making, so we've
                         taken Unreals netcode and stripped out a bunch and done a bunch of our own work to it and one of
                         the neat impacts of that is that we are going to have cross region play for matchmaking. Which
                         is super neat because it means that, and we actually do that now, I in Seattle play all the time
@@ -834,7 +834,7 @@
                 <li>Midair uses <strong>stock standard UE4 netcode</strong> (replication, UNet*)</li>
                 <li>Midairs lag compensation uses <strong>basic kinematics</strong></li>
                 <li>Midairs lag compensation is <strong>copied from Epic Games UT4</strong></li>
-                <li>Epic Games UT4 repository license clearly says it’s code <strong>may not be used in another
+                <li>Epic Games UT4 repository license clearly says it's code <strong>may not be used in another
                     project</strong></li>
                 <li>Midair heavily relies on client-side simulation to <strong>fake reduction of latency</strong>
                   (e.g.&nbsp;fake projectiles)</li>
@@ -852,7 +852,7 @@
         <section id="sec-netcode-lagcomp" class="level2" data-number="8.1">
           <h2 data-number="8.1" class="anchored" data-anchor-id="sec-netcode-lagcomp"><span
               class="header-section-number">8.1</span> Defining netcode and lag compensation</h2>
-          <p>Netcode is defined as the part of a game’s programming that manages communication between the client
+          <p>Netcode is defined as the part of a game's programming that manages communication between the client
             (player) and the server.</p>
           <p>Lag compensation is defined as the techniques used to reduce the perceived effect of network latency
             (i.e.&nbsp;ping).</p>
@@ -1178,10 +1178,10 @@
                 </div>
               </div>
               <div class="callout-body-container callout-body">
-                <p>The thought process behind this form of lag compensation can be described as: “I know my client is
+                <p>The thought process behind this form of lag compensation can be described as: "I know my client is
                   <span class="math inline">\(\text{OWD}\)</span> seconds in the past compared to server. To combat
                   this, the client shall simply guess where other players will be <span
-                    class="math inline">\(\text{OWD}\)</span> seconds in the future”.
+                    class="math inline">\(\text{OWD}\)</span> seconds in the future".
                 </p>
                 <p>It is extremely simple, naive and generally ineffective (as discussed further below).</p>
               </div>
@@ -1289,7 +1289,7 @@
               class="header-section-number">9.3</span> Identifying the existing mechanisms for lag compensation in the
             Midair client</h2>
           <p>The Midair client uses a console command to set the degree of lag compensation to perform. This console
-            command is called <code>Predict</code>. It’s usage is documented as follows:
+            command is called <code>Predict</code>. It's usage is documented as follows:
             <code>Predict &lt;value&gt;</code> (i.e.&nbsp;<code>Predict 160</code>).
           </p>
           <p>Once player position playback is running server side, the <code>Predict</code> value can be varied to see
@@ -1306,7 +1306,7 @@
             <div class="callout-body-container callout-body">
               <p>The <code>Predict</code> console command is <strong>NOT</strong> a part of UE4. This is a custom
                 console command that was introduced by the Midair development team.</p>
-              <p>It’s logic and implementation is actually plagiarised from UT4. More on this will be covered later
+              <p>It's logic and implementation is actually plagiarised from UT4. More on this will be covered later
                 below.</p>
             </div>
           </div>
@@ -1505,11 +1505,11 @@
       <section id="code-analysis-of-midairs-lag-compensation-and-netcode" class="level1" data-number="11">
         <h1 data-number="11"><span class="header-section-number">11</span> Code analysis of Midairs lag compensation and
           netcode</h1>
-        <p>I won’t go too much into this because if you don’t understand code then this won’t make much sense to you…
+        <p>I won't go too much into this because if you don't understand code then this won't make much sense to you...
           and if you do understand code then this is pretty simple and straight forward.</p>
         <p>The folks at Vector Z Studios were kind enough to ship the earliest release of Midair: Community Edition with
           a PDB (Program Database) file.</p>
-        <p>I’ll use the PDB in combination with the Midair: Community Edition client in Ghidra to find certain
+        <p>I'll use the PDB in combination with the Midair: Community Edition client in Ghidra to find certain
           functionality related to lag compensation and netcode. Only functions will be listed, as providing class
           definitions and their comparisons will be too time consuming.</p>
         <div class="callout callout-style-default callout-important callout-titled">
@@ -1522,7 +1522,7 @@
             </div>
           </div>
           <div class="callout-body-container callout-body">
-            <p>I’ve linked relevant sections of code from the official UT4 source code that are associated with the code
+            <p>I've linked relevant sections of code from the official UT4 source code that are associated with the code
               identified in Midair.</p>
           </div>
         </div>
@@ -1630,15 +1630,15 @@
                 href="https://github.com/karan283861/unrealTournament/blob/cac883d9143e72d21c046bfa4a0915b3ad533dad/UnrealTournament/Source/UnrealTournament/Private/UTCharacter.cpp#L6135">void
                 AUTCharacter::UTUpdateSimulatedPosition</a>.</p>
             <p>The logic is <em>practically</em> identical.</p>
-            <p><strong>Note that the function and variable names are almost identical. The prefix ‘UT’ has been replaced
-                by ‘MA’.</strong></p>
+            <p><strong>Note that the function and variable names are almost identical. The prefix 'UT' has been replaced
+                by 'MA'.</strong></p>
           </section>
           <section id="other-functions" class="level3" data-number="11.1.4">
             <h3 data-number="11.1.4" class="anchored" data-anchor-id="other-functions"><span
                 class="header-section-number">11.1.4</span> Other functions</h3>
             <p>Listing all the functions used for lag compensation, their code, what they do, and finding their
               equivalents from UT4 would be overly exhausting.</p>
-            <p>Instead I’ll provide a table of function names from Midair and their equivalent function from UT4.</p>
+            <p>Instead I'll provide a table of function names from Midair and their equivalent function from UT4.</p>
             <table class="caption-top table">
               <thead>
                 <tr class="header">
@@ -1691,24 +1691,24 @@
             <p>In fact, Mabel loosely admitted to it in a reddit post as quoted below.</p>
             <blockquote class="blockquote">
               <blockquote class="blockquote">
-                <p>For other players, we basically decide to ‘split the difference’ to hide latency. You predict other
-                  players ahead by about 1/2 your RTT, and when the server sees you fire things, it basically ‘fast
-                  forwards’ your projectiles from their predicted point in time (1/2 RTT ago, basically). This is done
+                <p>For other players, we basically decide to 'split the difference' to hide latency. You predict other
+                  players ahead by about 1/2 your RTT, and when the server sees you fire things, it basically 'fast
+                  forwards' your projectiles from their predicted point in time (1/2 RTT ago, basically). This is done
                   to mitigate the effect of player movement misprediction errors, hiding some of the latency on the
                   receiving end of projectiles.</p>
               </blockquote>
             </blockquote>
             <blockquote class="blockquote">
               <blockquote class="blockquote">
-                <p>…</p>
+                <p>...</p>
               </blockquote>
             </blockquote>
             <blockquote class="blockquote">
               <blockquote class="blockquote">
-                <p>This is essentially the same model that Reflex and UT4 use. We’re able to use prediction because we
-                  don’t have very precise hitboxes, we basically just have big capsules jumping around and you really
-                  don’t need pixel-perfect accuracy to hit individual hitboxes. If we did, we’d have to use a model more
-                  like Overwatch as we simply couldn’t deal with misprediction errors that bad. If you’ve ever played OW
+                <p>This is essentially the same model that Reflex and UT4 use. We're able to use prediction because we
+                  don't have very precise hitboxes, we basically just have big capsules jumping around and you really
+                  don't need pixel-perfect accuracy to hit individual hitboxes. If we did, we'd have to use a model more
+                  like Overwatch as we simply couldn't deal with misprediction errors that bad. If you've ever played OW
                   with &gt;200 ping (which is around where it starts doing prediction) you can see how fast the hitreg
                   starts failing when the game starts using prediction.</p>
               </blockquote>
@@ -1724,7 +1724,7 @@
         <section id="analysing-netcode" class="level2" data-number="11.2">
           <h2 data-number="11.2" class="anchored" data-anchor-id="analysing-netcode"><span
               class="header-section-number">11.2</span> Analysing netcode</h2>
-          <p>I won’t waste my time going into a deep explanation of my findings regarding Midairs “custom tailored”
+          <p>I won't waste my time going into a deep explanation of my findings regarding Midairs "custom tailored"
             netcode. Midair uses stock UE4 netcode. If there were any modifications made to the netcode, their impact is
             practically negligible. In fact, contextually, Midair did not require any modifications to the netcode in
             the first place to perform at an acceptable benchmark.</p>
@@ -1755,10 +1755,10 @@
           <h2 data-number="12.2" class="anchored" data-anchor-id="fake-projectiles"><span
               class="header-section-number">12.2</span> Fake projectiles</h2>
           <p>Fake projectiles (also called client-side predicted projectiles) are visual-only representations of
-            projectiles spawned immediately on the shooter’s client when they fire, before the server confirms the shot.
+            projectiles spawned immediately on the shooter's client when they fire, before the server confirms the shot.
           </p>
-          <p>The server runs its own authoritative simulation of the projectile separately. The client’s projectile is
-            “fake” because it doesn’t determine hit results - it just exists to mask latency.</p>
+          <p>The server runs its own authoritative simulation of the projectile separately. The client's projectile is
+            "fake" because it doesn't determine hit results - it just exists to mask latency.</p>
           <section id="how-it-works" class="level3" data-number="12.2.1">
             <h3 data-number="12.2.1" class="anchored" data-anchor-id="how-it-works"><span
                 class="header-section-number">12.2.1</span> How it works</h3>
@@ -1774,7 +1774,7 @@
         <section id="how-good-is-midairs-lag-compensation" class="level2" data-number="12.3">
           <h2 data-number="12.3" class="anchored" data-anchor-id="how-good-is-midairs-lag-compensation"><span
               class="header-section-number">12.3</span> How good is Midairs lag compensation?</h2>
-          <p>At low pings (30ms or under), it’s fine. As the ping increases, the game state on the client becomes more
+          <p>At low pings (30ms or under), it's fine. As the ping increases, the game state on the client becomes more
             and more inaccurate. The use of fake projectiles mask the perceived latency resulting in a placebo effect
             regarding the efficacy of the lag compensation.</p>
           <div class="callout callout-style-default callout-important callout-titled">
@@ -1787,7 +1787,7 @@
               </div>
             </div>
             <div class="callout-body-container callout-body">
-              <p>It’s a simple trade off - a responsive game client side in return for an inaccurate game state.</p>
+              <p>It's a simple trade off - a responsive game client side in return for an inaccurate game state.</p>
               <p><strong>The game lies to you about its real states to hide latency and feel responsive. As ping
                   increases, the game remains responsive, however, the lie becomes bigger.</strong> Sometimes, the lie
                 just happens to be accurate, and you manage to successfully land shots. However, majority of the time,
@@ -1806,8 +1806,8 @@
             </div>
             <div class="callout-body-container callout-body">
               <p>No.</p>
-              <p>It would probably pass for UT4, but, Midair isn’t UT4.</p>
-              <p>In fact, there’s a few glaring issues with this lag compensation implementation, essentially leaving it
+              <p>It would probably pass for UT4, but, Midair isn't UT4.</p>
+              <p>In fact, there's a few glaring issues with this lag compensation implementation, essentially leaving it
                 incomplete. One major issue being the amount of leading required remains a function of ping, which
                 defeats the purpose of lag compensation in the first place.</p>
             </div>
@@ -1816,9 +1816,9 @@
         <section id="how-does-it-compare-to-tribes-titles" class="level2" data-number="12.4">
           <h2 data-number="12.4" class="anchored" data-anchor-id="how-does-it-compare-to-tribes-titles"><span
               class="header-section-number">12.4</span> How does it compare to Tribes titles</h2>
-          <p>It’s basically the same functionality as PFT (Predict Forward Time) from Starsiege: Tribes and Interpolate
+          <p>It's basically the same functionality as PFT (Predict Forward Time) from Starsiege: Tribes and Interpolate
             from Tribes 2, just a smoother implementation (the player models do not teleport/warp as much during
-            prediction thanks to what’s happening under the hood in UE4). This smoother implementation comes at the
+            prediction thanks to what's happening under the hood in UE4). This smoother implementation comes at the
             obvious cost of updating large positional changes slowly, which results in (unnoticeable) desync.</p>
           <p>Tribes: Ascend has no form of lag compensation.</p>
           <p>Tribes 3: Rivals uses a similar but more complete implementation that provides better overall results with
@@ -1832,7 +1832,7 @@
               class="header-section-number">13.1</span> Server-side rewind</h2>
           <p>Server-side rewind (also called lag compensation via history buffers) is the industry standard approach.
             Rather than guessing where a player will be in the future on the client, the server maintains a rolling
-            history of every player’s position over recent time. When a client fires a shot and the server receives that
+            history of every player's position over recent time. When a client fires a shot and the server receives that
             input, the server rewinds world state back to the moment the client fired (accounting for ping), evaluates
             the hit against that historical snapshot, and then restores the present state.</p>
           <section id="why-it-is-strictly-better" class="level3" data-number="13.1.1">
@@ -1842,11 +1842,11 @@
               <li><strong>Accuracy is not a function of acceleration</strong>: because the server replays recorded
                 positions rather than extrapolating from velocity, the result is accurate regardless of whether the
                 target was accelerating, decelerating, or changing direction at the time of the shot.</li>
-              <li><strong>The shooter hits what they aim at</strong>: from the shooter’s perspective, if they aim
+              <li><strong>The shooter hits what they aim at</strong>: from the shooter's perspective, if they aim
                 correctly at the target visible on their screen at the moment of firing, the shot registers. This is not
                 guaranteed under Midairs model.</li>
               <li><strong>The trade-off is shifted, not eliminated:</strong> the receiver of a shot may feel they were
-                hit “around a corner” - a well-known side effect. However, this is a far more acceptable and consistent
+                hit "around a corner" - a well-known side effect. However, this is a far more acceptable and consistent
                 artefact than shots simply failing to register.</li>
             </ul>
           </section>
@@ -1882,7 +1882,7 @@
             be critical. Players can be skeptical. A bad product receives honest feedback. In a community-developed
             successor project, that distance does not exist. Criticising the game means criticising your friends in a
             community you depend on for social belonging. Skepticism about the netcode means implicitly questioning
-            Mabel, who everyone knows personally and who is generally liked and hailed as a “genius”. The social cost of
+            Mabel, who everyone knows personally and who is generally liked and hailed as a "genius". The social cost of
             honest scrutiny is high, and the reward is low - so almost nobody does it.</p>
           <p>This dynamic allowed a simple pattern to persist for years: one person made a technically
             impressive-sounding claim, people who trusted that person repeated it, and the repetition created the
@@ -1902,10 +1902,10 @@
           <h2 data-number="15.1" class="anchored" data-anchor-id="midair-community"><span
               class="header-section-number">15.1</span> Midair community</h2>
           <p>Unsurprisingly, the response from the Midair community has been overwhelmingly negative towards the
-            findings this article. I won’t bother to include quotes of the numerous cringe inducing responses because
+            findings this article. I won't bother to include quotes of the numerous cringe inducing responses because
             the authors are clearly deranged.</p>
-          <p>It seems Mabel slander will not be tolerated… despite the fact he deliberately misled a community that
-            trusted him. Or, perhaps they just can’t handle the fact the game they cherish so much is a dead,
+          <p>It seems Mabel slander will not be tolerated... despite the fact he deliberately misled a community that
+            trusted him. Or, perhaps they just can't handle the fact the game they cherish so much is a dead,
             technically mediocre product built on borrowed code and propped up by years of unchallenged myth.</p>
         </section>
         <section id="vector-z-studios" class="level2" data-number="15.2">
@@ -1926,8 +1926,8 @@
           <h2 data-number="16.1" class="anchored" data-anchor-id="failure-to-deliver-kickstarter-goals"><span
               class="header-section-number">16.1</span> Failure to deliver Kickstarter goals</h2>
           <p>As mentioned in <a href="#sec-background" class="quarto-xref">Section&nbsp;5</a>, Midair was initially
-            funded using Kickstarter, which listed “Custom Tailored Networking” as one it’s features.</p>
-          <p>Now that the game has released and been abandoned, let’s take a look at the list of features the
+            funded using Kickstarter, which listed "Custom Tailored Networking" as one it's features.</p>
+          <p>Now that the game has released and been abandoned, let's take a look at the list of features the
             Kickstarter promised, and which (if any) features were delivered.</p>
           <table class="caption-top table">
             <thead>
@@ -1973,7 +1973,7 @@
               </tr>
             </tbody>
           </table>
-          <p>Archetype Studios raised $128,416 via Kickstarter and didn’t really seem to deliver on anything they said
+          <p>Archetype Studios raised $128,416 via Kickstarter and didn't really seem to deliver on anything they said
             they would.</p>
         </section>
         <section id="over-500000-of-combined-sales-and-funding" class="level2" data-number="16.2">

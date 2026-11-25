@@ -1,12 +1,12 @@
 /**
- * sxs.ts — one-shot demo→mp4 render + side-by-side stack.
+ * sxs.ts - one-shot demo→mp4 render + side-by-side stack.
  *
  *   bun _tools/e2e/sxs.ts clip.demo [live.mp4] [out.mp4]
  *   bun _tools/e2e/sxs.ts clip.demo --fps=30 --size=1280x720
  *
  * Renders the demo through demorender (authored-timestamp scrub, exact
  * demo-clock window), then hstack's it against the live capture when
- * one is given — the "play, score a shot, compare" workflow without the
+ * one is given - the "play, score a shot, compare" workflow without the
  * multi-step plumbing. No live mp4 → just the replay render.
  */
 import { execFileSync, spawnSync } from 'node:child_process';
@@ -40,7 +40,7 @@ const replayMp4 = join(OUT, `${stem}-replay.mp4`);
 
 mkdirSync(OUT, { recursive: true });
 
-// Probe the live clip first — the replay renders at ITS size+fps so the
+// Probe the live clip first - the replay renders at ITS size+fps so the
 // stack is a fair pixel-for-pixel compare, not an upscale.
 const probe = (f: string): { w: number; h: number; fps: number } => {
   const j = JSON.parse(execFileSync(FFPROBE, [
@@ -55,7 +55,7 @@ const lp = liveMp4 ? probe(liveMp4) : null;
 const size = opts.size ?? (lp ? `${lp.w}x${lp.h}` : '1280x720');
 const fps = opts.fps ?? (lp ? Math.round(lp.fps) : 30);
 
-// Render the demo — authored-timestamp scrub, exact demo window, live
+// Render the demo - authored-timestamp scrub, exact demo window, live
 // post chain on (--post) so the grade matches a real capture.
 console.log(`render ${demo} → ${replayMp4} @${size} ${fps}fps post`);
 const r = spawnSync('node', [

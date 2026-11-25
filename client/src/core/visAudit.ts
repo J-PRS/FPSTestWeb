@@ -1,9 +1,9 @@
-// Live-scene geometry audit — the "is something rendered in an absurd
+// Live-scene geometry audit - the "is something rendered in an absurd
 // place" check the line-streak bug demanded. Runs a scene traverse on
 // demand (Alt+Q section 'visAudit', or the _tools/e2e/visaudit.ts probe)
 // and flags primitives spanning impossible distances, NaN verts, and
 // giant/orphaned instances. Terrain/sky/sprites legitimately span the
-// world — only structures where a long edge is always wrong are checked.
+// world - only structures where a long edge is always wrong are checked.
 import type * as THREE from 'three';
 import { registerDiag } from './fxDiag';
 
@@ -38,7 +38,7 @@ const tagOf = (o: THREE.Object3D): string =>
 interface SpanProbe { maxEdge: number; nan: number; at: number[] }
 type VertCheck = (a: number, b: number) => void;
 
-/** Real segment pairs — the only honest measure for lines. */
+/** Real segment pairs - the only honest measure for lines. */
 function scanLines(geo: THREE.BufferGeometry, arr: ArrayLike<number>, check: VertCheck): void {
   const idx = geo.index ? geo.index.array : null;
   const nseg = idx ? idx.length / 2 : arr.length / 6;
@@ -59,10 +59,10 @@ function scanTrailSlots(geo: THREE.BufferGeometry, arr: ArrayLike<number>, check
   }
 }
 
-/** Geometry is authored at bind pose — a stretched rig hides in the
+/** Geometry is authored at bind pose - a stretched rig hides in the
  *  BONES' world positions, so measure skeleton spread, not verts.
  *  The 60m edge limit that catches trail teleports catches an
- *  exploded skeleton identically. matrixWorld.elements[12..14] — no
+ *  exploded skeleton identically. matrixWorld.elements[12..14] - no
  *  Vector3 needed (THREE is a type-only import in this file). */
 function scanSkeleton(o: THREE.Object3D, p: SpanProbe): boolean {
   const skel = (o as unknown as { skeleton?: { bones: { updateWorldMatrix(a: boolean, b: boolean): void; matrixWorld: { elements: ArrayLike<number> } }[] } }).skeleton;
@@ -82,7 +82,7 @@ function scanSkeleton(o: THREE.Object3D, p: SpanProbe): boolean {
   return true;
 }
 
-/** Giant or off-field instances — matrix rows give scale+position. */
+/** Giant or off-field instances - matrix rows give scale+position. */
 function scanInstances(anyO: { count?: number; instanceMatrix?: { array: ArrayLike<number> } }, p: SpanProbe): void {
   const im = anyO.instanceMatrix!.array;
   for (let i = 0; i < (anyO.count ?? 0); i += 1) {
@@ -151,6 +151,6 @@ registerDiag('visAudit', (): { visAudit: string; } => {
   return {
     visAudit: r.offenders.length > 0
       ? `${r.offenders.length} offenders / ${r.scanned} scanned: ${r.offenders.slice(0, 5).map((o): string => `${o.tag}@${o.edge}m`).join(', ')}`
-      : `clean — ${r.scanned} objects scanned`,
+      : `clean - ${r.scanned} objects scanned`,
   };
 });

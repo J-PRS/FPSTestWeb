@@ -8,7 +8,7 @@ export interface ViewModelSetup {
   viewModel: ViewModel;
 }
 
-// The viewmodel renders in its own scene+pass with a fixed FOV — the standard
+// The viewmodel renders in its own scene+pass with a fixed FOV - the standard
 // FPS technique so the gun never stretches at high world FOV and never clips
 // into walls. aspect follows the main camera's.
 export function createViewModelScene(aspect: number): ViewModelSetup {

@@ -1,4 +1,4 @@
-# Tech Debt Reduction Plan — Client and `server_bun`
+# Tech Debt Reduction Plan - Client and `server_bun`
 
 **Date:** 2026-07-18  
 **Scope:** `client/` and `server_bun/`  
@@ -12,7 +12,7 @@
 | **Server** | 10 TS files | ~800 | Well-structured, minor issues |
 
 - Client is a Three.js + Vite project with `client/src/main.ts` as a 1741-line / 72 KB monolith.
-- `server_bun` is a Bun WebSocket/HTTP server — well-modularized into `GameServer`, `MessageHandler`, `PlayerManager`, `ConnectionManager`, `RateLimiter`, `validation`, `DemoStorage`.
+- `server_bun` is a Bun WebSocket/HTTP server - well-modularized into `GameServer`, `MessageHandler`, `PlayerManager`, `ConnectionManager`, `RateLimiter`, `validation`, `DemoStorage`.
 - Client `tsconfig.json` has `strict: true` but leaves `noUnusedLocals` / `noUnusedParameters` disabled.
 - `client/src/physics/` is empty.
 - Archived code exists in `_zzz/`, `_DEMO/`, and `zzz/`.
@@ -22,9 +22,9 @@
 
 Per project priorities:
 
-1. **Low server cost** — do not add server-side physics simulation, lag compensation, or position history rewinding.
-2. **Lagless client-driven feel** — keep client-side prediction and hit detection as the visual source of truth.
-3. **Cheat prevention** — server validation stays cheap (distance, rate, sanity checks).
+1. **Low server cost** - do not add server-side physics simulation, lag compensation, or position history rewinding.
+2. **Lagless client-driven feel** - keep client-side prediction and hit detection as the visual source of truth.
+3. **Cheat prevention** - server validation stays cheap (distance, rate, sanity checks).
 
 Any refactor that increases server CPU or memory per player should be rejected unless essential.
 
@@ -34,18 +34,18 @@ Any refactor that increases server CPU or memory per player should be rejected u
 
 ### C1. `main.ts` is a 1741-line / 72KB monolith (Critical)
 
-`client/src/main.ts` contains the game loop, init, all networking callbacks, demo playback event handling, input/pointer-lock, projectile management, ball spawning, explosion processing, state hash comparison, and debug globals — all in one file.
+`client/src/main.ts` contains the game loop, init, all networking callbacks, demo playback event handling, input/pointer-lock, projectile management, ball spawning, explosion processing, state hash comparison, and debug globals - all in one file.
 
 **Proposed split:**
-- `GameLoop.ts` — the `loop()` function and update orchestration
-- `NetworkCallbacks.ts` — all `networkManager.on*` handler registrations (~200 lines)
-- `DemoPlaybackHandler.ts` — the `onPlaybackEvent`/`onPlaybackSeek`/`onPlaybackStart`/`onPlaybackStop` logic (~400 lines)
-- `InputController.ts` — pointer lock, overlay, keydown handling (~80 lines)
-- `StateHashChecker.ts` — the djb2 hash comparison + snapshot diff logic (~120 lines)
-- `DebugGlobals.ts` — `window.*` debug function exports (~120 lines)
-- `main.ts` — just imports, scene/camera/renderer setup, and `init()` call
+- `GameLoop.ts` - the `loop()` function and update orchestration
+- `NetworkCallbacks.ts` - all `networkManager.on*` handler registrations (~200 lines)
+- `DemoPlaybackHandler.ts` - the `onPlaybackEvent`/`onPlaybackSeek`/`onPlaybackStart`/`onPlaybackStop` logic (~400 lines)
+- `InputController.ts` - pointer lock, overlay, keydown handling (~80 lines)
+- `StateHashChecker.ts` - the djb2 hash comparison + snapshot diff logic (~120 lines)
+- `DebugGlobals.ts` - `window.*` debug function exports (~120 lines)
+- `main.ts` - just imports, scene/camera/renderer setup, and `init()` call
 
-### C2. Dead/deprecated networking files — ~21KB (High)
+### C2. Dead/deprecated networking files - ~21KB (High)
 
 Four `.old`/`.deprecated` adapter files + orphaned type declaration, none imported anywhere:
 
@@ -57,7 +57,7 @@ Four `.old`/`.deprecated` adapter files + orphaned type declaration, none import
 
 **Action:** Delete all 5 files.
 
-### C3. Tribes2 networking subsystem is dead code — ~58KB (High)
+### C3. Tribes2 networking subsystem is dead code - ~58KB (High)
 
 `NETWORK_BACKEND = 'fastapi'` in config. The entire Tribes2 stack is never activated:
 
@@ -68,49 +68,49 @@ Four `.old`/`.deprecated` adapter files + orphaned type declaration, none import
 - `client/src/networking/MoveManager.ts` (8.5KB)
 - `client/src/networking/StreamManager.ts` (9.2KB)
 
-Only `WebSocketConnection.ts` (8KB) is shared with `FastAPIAdapter` — keep that.
+Only `WebSocketConnection.ts` (8KB) is shared with `FastAPIAdapter` - keep that.
 
 **Action:** Delete the 6 Tribes2-only files. Remove `'tribes2'` from `NetworkBackend` type and `NetworkAdapterFactory`. Remove Tribes2 constants from `config.ts`.
 
-### C4. `NetworkManager.ts` — callback hell with 12+ public callback props (Medium)
+### C4. `NetworkManager.ts` - callback hell with 12+ public callback props (Medium)
 
-`client/src/networking/NetworkManager.ts:27-40` — 12 public nullable callback properties. This is fragile and hard to extend.
+`client/src/networking/NetworkManager.ts:27-40` - 12 public nullable callback properties. This is fragile and hard to extend.
 
 **Action:** Replace with a typed event emitter pattern (`EventEmitter<NetworkEvents>`) or at minimum group callbacks into an interface.
 
-### C5. `NetworkManager.ts` — unimplemented stubs (Low)
+### C5. `NetworkManager.ts` - unimplemented stubs (Low)
 
-- `getPacketLoss()` returns 0 — "Not implemented yet"
-- `getJitter()` returns 0 — "Not implemented yet"
+- `getPacketLoss()` returns 0 - "Not implemented yet"
+- `getJitter()` returns 0 - "Not implemented yet"
 - `ping` field is never updated (stays at 0)
 
 **Action:** Either implement ping (send/receive timestamp) or remove the stubs and the HUD elements that display them.
 
-### C6. `FastAPIAdapter.ts` — dead methods (Low)
+### C6. `FastAPIAdapter.ts` - dead methods (Low)
 
-`client/src/networking/FastAPIAdapter.ts:141-160` — `getPlayers()`, `updateLocalPlayer()`, `sendShot()` are never called by `NetworkManager`.
+`client/src/networking/FastAPIAdapter.ts:141-160` - `getPlayers()`, `updateLocalPlayer()`, `sendShot()` are never called by `NetworkManager`.
 
 **Action:** Remove dead methods.
 
-### C7. `Logger.ts` — `ChildLogger` uses `(Logger as any).context` hack (Medium)
+### C7. `Logger.ts` - `ChildLogger` uses `(Logger as any).context` hack (Medium)
 
-`client/src/core/Logger.ts:143-146` — 15 `as any` casts. Mutates static state to pass context. Fragile pattern.
+`client/src/core/Logger.ts:143-146` - 15 `as any` casts. Mutates static state to pass context. Fragile pattern.
 
 **Action:** Refactor `ChildLogger` to pass context as a parameter to `Logger.log()` instead of mutating static state.
 
-### C8. `main.ts` — 16 `as any` casts (Medium)
+### C8. `main.ts` - 16 `as any` casts (Medium)
 
-Includes `(rp as any).isDead`, `(terrain as any).material`, `(rp as any).scale` — these indicate missing type definitions on `RemotePlayer` and `Terrain`.
+Includes `(rp as any).isDead`, `(terrain as any).material`, `(rp as any).scale` - these indicate missing type definitions on `RemotePlayer` and `Terrain`.
 
 **Action:** Add proper typed properties (`isDead`, `scale`) to `RemotePlayer`. Expose `material` on `Terrain`.
 
 ### C9. Empty `physics/` directory (Trivial)
 
-`client/src/physics/` — 0 items.
+`client/src/physics/` - 0 items.
 
 **Action:** Delete.
 
-### C10. `config.ts` — 197 lines of flat constants (Low)
+### C10. `config.ts` - 197 lines of flat constants (Low)
 
 No namespacing. Physics, weapons, rendering, networking, UI constants all at one level.
 
@@ -118,9 +118,9 @@ No namespacing. Physics, weapons, rendering, networking, UI constants all at one
 
 ### C11. Large entity files (Low)
 
-- `RemotePlayer.ts` (20KB) — likely mixes rendering, interpolation, networking, death animation
-- `DemoManager.ts` (23KB) — recording + playback + seek in one class
-- `Projectile.ts` (20KB) — physics + collision + rendering + trails
+- `RemotePlayer.ts` (20KB) - likely mixes rendering, interpolation, networking, death animation
+- `DemoManager.ts` (23KB) - recording + playback + seek in one class
+- `Projectile.ts` (20KB) - physics + collision + rendering + trails
 
 **Action:** Decompose when touching these files for other work. Not urgent but worth tracking.
 
@@ -128,13 +128,13 @@ No namespacing. Physics, weapons, rendering, networking, UI constants all at one
 
 ## Server Tech Debt
 
-### S1. `validation.ts` — 3 near-identical AOE validation blocks (Medium)
+### S1. `validation.ts` - 3 near-identical AOE validation blocks (Medium)
 
-`server_bun/src/validation.ts:92-129` — `aoeShot`, `discAOEShot`, `grenadeAOEShot` have identical validation logic copy-pasted.
+`server_bun/src/validation.ts:92-129` - `aoeShot`, `discAOEShot`, `grenadeAOEShot` have identical validation logic copy-pasted.
 
 **Action:** Extract a `validateAOEShot(type, obj)` helper.
 
-### S2. `GameServer.ts` — mixed concerns (Medium)
+### S2. `GameServer.ts` - mixed concerns (Medium)
 
 `server_bun/src/GameServer.ts` (303 lines) contains tick broadcast, hash broadcast, handshake/reconnection logic, and status logging.
 
@@ -142,7 +142,7 @@ No namespacing. Physics, weapons, rendering, networking, UI constants all at one
 
 ### S3. No tests for `MessageHandler` or `GameServer` (High)
 
-`server_bun/tests/` — only `PlayerManager`, `RateLimiter`, `validation` have tests. `MessageHandler` contains the core game logic (damage, AOE, kills, respawns).
+`server_bun/tests/` - only `PlayerManager`, `RateLimiter`, `validation` have tests. `MessageHandler` contains the core game logic (damage, AOE, kills, respawns).
 
 **Action:** Add `messagehandler.test.ts` covering: shot validation, AOE damage falloff, self-damage rejection, distance checks, respawn scheduling.
 
@@ -154,15 +154,15 @@ No namespacing. Physics, weapons, rendering, networking, UI constants all at one
 
 **Action:** Move to `config.ts` as named constants.
 
-### S5. `GameServer.ts` — hardcoded delta thresholds (Low)
+### S5. `GameServer.ts` - hardcoded delta thresholds (Low)
 
-`server_bun/src/GameServer.ts:251` — `0.01` and `0.0004` movement/rotation thresholds.
+`server_bun/src/GameServer.ts:251` - `0.01` and `0.0004` movement/rotation thresholds.
 
 **Action:** Move to `config.ts`.
 
 ### S6. Unused `input` message type (Trivial)
 
-`server_bun/src/types.ts:41` — `{ type: 'input'; input: unknown }` handled as no-op in `MessageHandler`.
+`server_bun/src/types.ts:41` - `{ type: 'input'; input: unknown }` handled as no-op in `MessageHandler`.
 
 **Action:** Remove from `ClientMessage` union and validation.
 
@@ -182,7 +182,7 @@ Client and server independently define `Vec3`, `Rotation`, message types. Config
 |-------|--------------------|--------------------|
 | Rocket AOE damage | `ROCKET_AOE_DAMAGE = 15` | `aoeDamage = 15` |
 | Rocket AOE radius | `ROCKET_AOE_RADIUS = 6.0` | `aoeRadius = 6.0` |
-| Disc AOE damage | — (in `discConfig.ts`) | `discAoeDamage = 10` |
+| Disc AOE damage | - (in `discConfig.ts`) | `discAoeDamage = 10` |
 | Grenade AOE damage | `GRENADE_AOE_DAMAGE = 20` | `grenadeAoeDamage = 20` |
 | Knockback force | `ROCKET_FORCE = 28.0` | `knockbackForce = 28.0` |
 
@@ -190,9 +190,9 @@ Client and server independently define `Vec3`, `Rotation`, message types. Config
 
 ### X3. Archived/alternative implementations clutter repo (Low)
 
-- `zzz/` — 4 alternative client engines (Babylon, Heaps, PlayCanvas, RunDot)
-- `_zzz/` — archived TS files, `GlobalFog.cs`
-- `_DEMO/` — C# Unity reference files
+- `zzz/` - 4 alternative client engines (Babylon, Heaps, PlayCanvas, RunDot)
+- `_zzz/` - archived TS files, `GlobalFog.cs`
+- `_DEMO/` - C# Unity reference files
 
 **Action:** Move to a separate `archive/` branch or delete if no longer referenced.
 

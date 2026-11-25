@@ -1,4 +1,4 @@
-// Park probe — spectator join, decode binary tick stream, measure
+// Park probe - spectator join, decode binary tick stream, measure
 // per-bot XZ displacement over the window. Standing bots = ~0m.
 import { decodeTickFrame, iterBatch } from '../../shared/wire.ts';
 
@@ -52,7 +52,7 @@ setTimeout((): void => {
     const f0 = first.get(id)!;
     return { id, d: Math.hypot(p.x - f0.x, p.y - f0.y, p.z - f0.z), dead: dead.has(id) };
   }).sort((a, b) => a.d - b.d);
-  console.log(`frames=${frames} decoded=${decN}`); console.log(`park probe ${ROOM} ${SECS}s — ${rows.length} bodies seen`);
+  console.log(`frames=${frames} decoded=${decN}`); console.log(`park probe ${ROOM} ${SECS}s - ${rows.length} bodies seen`);
   for (const r of rows) {console.log(`  ${r.id.padEnd(20)} ${r.d.toFixed(1).padStart(7)}m${r.dead ? ' (dead now)' : ''}`);}
   process.exit(0);
 }, SECS * 1000);

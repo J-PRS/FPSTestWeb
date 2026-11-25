@@ -1,4 +1,4 @@
-// Quake-style kill/death chatter for server bots — rides the real 'chat'
+// Quake-style kill/death chatter for server bots - rides the real 'chat'
 // wire so it lands in the same feed as player lines. Cooldown + a speak
 // chance keep it a flavor line, not a spam channel.
 
@@ -6,7 +6,7 @@ import { tauntRand } from './botRand.ts';
 import { sharedNow } from './env.ts';
 import { TREE, type VgsNode } from './vgsTree.ts';
 
-/** chord → canon line, walked out of the shared VGS tree — the same
+/** chord → canon line, walked out of the shared VGS tree - the same
  *  table the menu and TTS use. Bots store CHORDS, not chord/text pairs,
  *  so a mismatched pairing can't be written here; the wrong-chord pick
  *  is the only remaining error. */
@@ -64,8 +64,8 @@ const KILL_LINES = [
   'gg no re {v}',
   'took the scenic route to spawn',
   'caught {v} mid-route',
-  // Era deep cuts — Quake lobby-speak, Tribes jargon, forum culture
-  'LPB diff',              // low-ping-bastard — canonical Quake insult
+  // Era deep cuts - Quake lobby-speak, Tribes jargon, forum culture
+  'LPB diff',              // low-ping-bastard - canonical Quake insult
   'disc\'d {v}',
   'gibbed {v}',
   'blue plate special {v}',// the spinfusor disc's actual community name
@@ -73,17 +73,17 @@ const KILL_LINES = [
   'schooled {v}',
   'served {v}',
   'pwnd',
-  'llama {v}',             // slow-cap insult — THE Tribes word
+  'llama {v}',             // slow-cap insult - THE Tribes word
   'camp harder {v}',
-  'MA\'d {v}',               // mid-air callout — the crown jewel frag
+  'MA\'d {v}',               // mid-air callout - the crown jewel frag
   'BB\'d {v}',               // body block
   'rolled {v}',
   'chaser down',              // the carrier-hunter role, humbled
   'TM cleared',               // turret monkey / farmer down
   'farmer got farmed',
-  'ski free {v}',             // SkiFree — same Windows era, same snow
+  'ski free {v}',             // SkiFree - same Windows era, same snow
   'see you at the stand {v}',
-  'spammed {v} from beyond LOS', // mortar spam — T2's dirtiest word
+  'spammed {v} from beyond LOS', // mortar spam - T2's dirtiest word
   'KS? earned',               // kill-steal accusation, refused
 ];
 
@@ -118,7 +118,7 @@ const DEATH_LINES = [
   'full send',
   'my bad',
   'tilted',
-  // Era deep cuts — accusations every 90s/00s lobby ran on
+  // Era deep cuts - accusations every 90s/00s lobby ran on
   'hax',
   'aimbot much {k}',
   'wallhack {k}',
@@ -130,7 +130,7 @@ const DEATH_LINES = [
   'LPB wins again',
   'camper got me',
   'spawn roulette',
-  'MAMD?? {k} showoff',       // mid-air mine-disc — the unicorn shot
+  'MAMD?? {k} showoff',       // mid-air mine-disc - the unicorn shot
   'played it like a llama',
   'HOF\'d into it',          // ran face-first into Heavy on Flag
   'sick route {k}',           // capper compliment even in death
@@ -155,7 +155,7 @@ const ENV_DEATH_LINES = [
   'full send, no landing',
   'shazbot',
   'SkiFree\'d into the yeti', // same Windows CD, same snow physics
-  'failed the DJ',            // disc-jump — speed at the cost of hull
+  'failed the DJ',            // disc-jump - speed at the cost of hull
   'terrain TK',
   'disc-jumped into orbit',
   'crater diff',
@@ -174,7 +174,7 @@ const SPREE_LINES = [
   'route is clear',
   'snowballing',
   'untouchable today',
-  // UT announcer canon — the spree ladder as self-report
+  // UT announcer canon - the spree ladder as self-report
   'rampage',
   'dominating',
   'unstoppable',
@@ -183,10 +183,10 @@ const SPREE_LINES = [
   'wicked sick',
 ];
 
-// ---- Situation pools — brains emit event kinds (BrainOut.say), hosts
+// ---- Situation pools - brains emit event kinds (BrainOut.say), hosts
 // resolve them through `chatter()` so the cooldown gate applies to all. ----
 
-/** Fresh target acquired — hunt went null→player enemy this think. */
+/** Fresh target acquired - hunt went null→player enemy this think. */
 const CONTACT_LINES = [
   'contact',
   'eyes on {t}',
@@ -209,7 +209,7 @@ const CONTACT_LINES = [
   'eyes {d}',
 ];
 
-/** Hunt dropped — they broke LOS or died before the bot finished. */
+/** Hunt dropped - they broke LOS or died before the bot finished. */
 const LOST_LINES = [
   'lost them',
   'they slipped',
@@ -242,7 +242,7 @@ const THIEF_LINES = [
   'thief {d} side',
 ];
 
-/** Rising edge of fear — below FEAR_HP with no hero roll. */
+/** Rising edge of fear - below FEAR_HP with no hero roll. */
 const FEAR_LINES = [
   'falling back',
   'too hot',
@@ -259,7 +259,7 @@ const FEAR_LINES = [
   'down to {h} hp',
 ];
 
-/** Rising edge of a hero roll — low HP, last-stand mode instead. */
+/** Rising edge of a hero roll - low HP, last-stand mode instead. */
 const HERO_LINES = [
   'screw it',
   'all in',
@@ -273,7 +273,7 @@ const HERO_LINES = [
   'not dying quiet',
 ];
 
-/** Inbound shells detected — the dodge sense just fired. */
+/** Inbound shells detected - the dodge sense just fired. */
 const UNDERFIRE_LINES = [
   'taking fire',
   'who shot me',
@@ -302,7 +302,7 @@ const BELT_LINES = [
   'cooking this one',
 ];
 
-/** Deploy claim went out — a builder's emplacement landed. */
+/** Deploy claim went out - a builder's emplacement landed. */
 const DEPLOY_LINES = [
   'turret up',
   'deploying',
@@ -316,7 +316,7 @@ const DEPLOY_LINES = [
   'housekeeping',
 ];
 
-/** Long stretch with nothing seen — the quiet-match murmur. */
+/** Long stretch with nothing seen - the quiet-match murmur. */
 const BORED_LINES = [
   'quiet out there',
   'where is everyone',
@@ -334,14 +334,14 @@ const BORED_LINES = [
   'rolling a d20 alone',
 ];
 
-/** The bot's own flag play — grabbed the enemy flag. */
+/** The bot's own flag play - grabbed the enemy flag. */
 const FLAG_GRAB_LINES = [
   'flag secured',
   'routing home',
   'got it, moving',
   'snatched',
   'im out',
-  'e-grab!',          // high-speed touch-and-go — T2 vernacular
+  'e-grab!',          // high-speed touch-and-go - T2 vernacular
   'grab and gone',
   'no llama today',   // the slow-cap insult, worn proudly
   'scooped',
@@ -360,7 +360,7 @@ const FLAG_CAP_LINES = [
   'one down',
   'that counts',
   'easy route',
-  'CO watch',                 // cap-out/shutout — the stomp callout
+  'CO watch',                 // cap-out/shutout - the stomp callout
   'shutout brewing',
   'cap out',
   'bank that',
@@ -384,7 +384,7 @@ const FLAG_RETURN_LINES = [
   'not today',
 ];
 
-/** The bot died carrying — the fumbled-flag lament. */
+/** The bot died carrying - the fumbled-flag lament. */
 const FLAG_DROP_LINES = [
   'fumbled',
   'dropped it',
@@ -392,7 +392,7 @@ const FLAG_DROP_LINES = [
   'flag loose',
   'so close',
   'llama\'d it',
-  'route diff',      // their route beat my route — capper honesty
+  'route diff',      // their route beat my route - capper honesty
   'HOF\'d',
   'inb4 return',
   'it slipped',
@@ -401,13 +401,13 @@ const FLAG_DROP_LINES = [
   'cover the flag',
 ];
 
-/** A teammate just said something — the low-effort acknowledgment that
+/** A teammate just said something - the low-effort acknowledgment that
  *  turns one bark into a two-bot beat. Era mix is deliberate: ~80%
- *  90s/00s (Quake/UT/CS-lobby + forum-speak), ~15% 10s, ~5% 20s — the
+ *  90s/00s (Quake/UT/CS-lobby + forum-speak), ~15% 10s, ~5% 20s - the
  *  chat should sound like the server time-traveled from 2002, with a
  *  couple of stragglers who never left Discord. */
 const REPLY_LINES = [
-  // 90s/00s — IRC, GameSpy, clan servers, forum culture
+  // 90s/00s - IRC, GameSpy, clan servers, forum culture
   'lol',
   'rofl',
   'heh',
@@ -417,26 +417,26 @@ const REPLY_LINES = [
   'yup',
   'n1',
   'owned',
-  'qft',          // "quoted for truth" — peak 00s forum
-  'teh truth',    // deliberate 'teh' — same typo family as pwned
+  'qft',          // "quoted for truth" - peak 00s forum
+  'teh truth',    // deliberate 'teh' - same typo family as pwned
   'no u',
   'u2',
   'ditto',
   'yea',
   'damn right',
-  // 10s — the "this." forum-to-Twitter bridge
+  // 10s - the "this." forum-to-Twitter bridge
   'this',
   'same',
   'truth',
-  // 20s — one Discord-native straggler keeps it honest
+  // 20s - one Discord-native straggler keeps it honest
   'real',
-  // Forum-board culture — the reply is the point
+  // Forum-board culture - the reply is the point
   'seconded',
   'sauce?',
   'thread delivers',
 ];
 
-/** Third death in a row — the tilt is audible now. */
+/** Third death in a row - the tilt is audible now. */
 const TILT_LINES = [
   'again??',
   'ok who fed {k}',
@@ -450,14 +450,14 @@ const TILT_LINES = [
   'i blame the spawns',
   'fkn hitreg',
   'warp city over here',
-  'ff',                        // CS forfeit — the vote of surrender
+  'ff',                        // CS forfeit - the vote of surrender
   'voteban me pls',
   'votekick {k}',          // era lobby democracy
   'team diff',
   'stacked server',
 ];
 
-/** Fist kill — a different flavor of humiliation than a frag. */
+/** Fist kill - a different flavor of humiliation than a frag. */
 const FIST_LINES = [
   'punched out {v}',
   'fisted {v}',
@@ -469,19 +469,19 @@ const FIST_LINES = [
   'gun? what gun {v}',
 ];
 
-/** A human typed gg — bots close the loop. */
+/** A human typed gg - bots close the loop. */
 const GG_LINES = [
   'gg',
   'gg wp',
   'gg all',
   'gg no re',
-  'gg — same time tomorrow?',
+  'gg - same time tomorrow?',
 ];
 
-// ---- Match-end pools — the horn beat: what a bot says depends on how
+// ---- Match-end pools - the horn beat: what a bot says depends on how
 // its side finished, so the room's chatter reads the scoreboard too. ----
 
-/** Won the match — the celebrate-and-gg mix a winning lobby sounds like. */
+/** Won the match - the celebrate-and-gg mix a winning lobby sounds like. */
 const END_WIN_LINES = [
   'gg',
   'gg wp',
@@ -494,7 +494,7 @@ const END_WIN_LINES = [
   'too easy',
   'thats a wrap',
 ];
-/** Lost the match — salt-and-respect mix; losing bots still say gg. */
+/** Lost the match - salt-and-respect mix; losing bots still say gg. */
 const END_LOSS_LINES = [
   'gg',
   'gg wp',
@@ -507,7 +507,7 @@ const END_LOSS_LINES = [
   'rough one',
   'gg, rematch',
 ];
-/** Margin of 1 — the down-to-the-wire read both sides share. */
+/** Margin of 1 - the down-to-the-wire read both sides share. */
 const END_CLOSE_LINES = [
   'gg',
   'gg wp',
@@ -517,7 +517,7 @@ const END_CLOSE_LINES = [
   'what a finish',
   'heart attack game',
 ];
-/** Tied at the horn — the rare nobody-won lobby. */
+/** Tied at the horn - the rare nobody-won lobby. */
 const END_DRAW_LINES = [
   'gg all',
   'a tie??',
@@ -526,7 +526,7 @@ const END_DRAW_LINES = [
   'nobody wins huh',
 ];
 
-/** Won BY A POINT — winners of a squeaker trash-talk ironically; the
+/** Won BY A POINT - winners of a squeaker trash-talk ironically; the
  *  respect lines stay in the mix so it lands as banter, not a script. */
 const END_WINCLOSE_LINES = [
   'easiest game of my life',
@@ -538,7 +538,7 @@ const END_WINCLOSE_LINES = [
   'what a finish',
   'wp both teams',
 ];
-/** Match start — the gl-hf lobby opener. */
+/** Match start - the gl-hf lobby opener. */
 const START_LINES = [
   'gl hf',
   'gl',
@@ -570,23 +570,23 @@ const END_VGS: Record<EndOutcome, string[]> = {
 
 const SPEAK_CHANCE = 0.55;
 const COOLDOWN_MS = 20_000;
-// Match-over participation — nearly everyone says something at the horn;
+// Match-over participation - nearly everyone says something at the horn;
 // the stagger (killFeed) is what keeps it from reading as a chorus.
 const END_SPEAK_CHANCE = 0.8;
 const TAUNT_VGS_CHANCE = 0.45;
 // Set by the match lifecycle (roomMatch.end/startNext): once the horn
-// fires, gameplay chatter (kills, contacts, 'incoming') is dead air —
+// fires, gameplay chatter (kills, contacts, 'incoming') is dead air - 
 // only the outcome-shaped endTaunt beat should land on the scoreboard.
 let matchMuted = false;
 export function setMatchMuted(muted: boolean): void { matchMuted = muted; }
 
 const lastSpoke = new Map<string, number>();
 const pick = <T>(arr: readonly T[]): T => arr[Math.trunc(tauntRand() * arr.length)] as T;
-// Recently-spoken ring PER POOL — the biggest tell of canned chatter is
+// Recently-spoken ring PER POOL - the biggest tell of canned chatter is
 // the same line landing twice while it's still in short-term memory. A
 // window covering most of the pool approximates a shuffle-bag: a line
 // can't repeat until nearly every sibling has aired. A shared ring was
-// too weak — fire kinds evicted each other's memory and small pools
+// too weak - fire kinds evicted each other's memory and small pools
 // recycled within minutes. Re-draws are bounded so a degenerate rng
 // can't spin forever; a rare repeat stays legal.
 const recentByPool = new Map<readonly string[], string[]>();
@@ -602,13 +602,13 @@ const pickLine = (pool: readonly string[]): string => {
 };
 
 /** Chatter cooldown is wall-clock by nature (a pause between lines, not a
- *  sim step) — injectable so scenario tests can pin time rather than
+ *  sim step) - injectable so scenario tests can pin time rather than
  *  flake on real elapsed ms. */
 let tauntNow: () => number = sharedNow;
 export function setTauntClock(now: () => number): void { tauntNow = now; }
 
 // Line production is lazy: a suppressed event draws no RNG and touches
-// no ring — quiet rolls cost nothing and can't starve a replay's seed.
+// no ring - quiet rolls cost nothing and can't starve a replay's seed.
 function maybe<T>(botId: string, line: () => T): T | null {
   if (matchMuted) {return null;}
   const now = tauntNow();
@@ -616,12 +616,12 @@ function maybe<T>(botId: string, line: () => T): T | null {
   if (now - last < COOLDOWN_MS || tauntRand() > SPEAK_CHANCE) {return null;}
   lastSpoke.set(botId, now);
   // Eldest-evict, not clear(): a wholesale wipe under bot churn would
-  // reset every bot's cooldown at once — a mass-chatter burst.
+  // reset every bot's cooldown at once - a mass-chatter burst.
   if (lastSpoke.size > 256) {lastSpoke.delete(lastSpoke.keys().next().value!);}
   return line();
 }
 
-/** One match-start line — same once-per-match shape as endTaunt: high
+/** One match-start line - same once-per-match shape as endTaunt: high
  *  flat participation, no shared cooldown, stamps lastSpoke. */
 export function startTaunt(botId: string): TauntLine | null {
   if (tauntRand() > 0.7) {return null;}
@@ -634,7 +634,7 @@ export function startTaunt(botId: string): TauntLine | null {
 }
 
 /** One match-end line for `botId`, shaped by how its side finished.
- *  NOT the shared cooldown gate — the gg beat is a once-per-match moment
+ *  NOT the shared cooldown gate - the gg beat is a once-per-match moment
  *  and a bot that just taunted shouldn't sit it out; participation is a
  *  flat high roll of its own. Still stamps lastSpoke so a bot that got
  *  its line doesn't then double-speak through another path. */
@@ -649,7 +649,7 @@ export function endTaunt(botId: string, outcome: EndOutcome): TauntLine | null {
   return { text: pickLine(END_POOLS[outcome]) };
 }
 
-/** A human called it ez — salt is the honest response. */
+/** A human called it ez - salt is the honest response. */
 const SALTY_LINES = [
   'we\'ll see',
   'scoreboard says hi',
@@ -664,7 +664,7 @@ const SALTY_LINES = [
   'r/nocontext {t}',
 ];
 
-/** A human is machine-gunning the feed — VGQ is the canon answer but
+/** A human is machine-gunning the feed - VGQ is the canon answer but
  *  kept rare upstream so it lands as annoyance, not a reflex. */
 const QUIET_LINES = [
   'less typing more skiing {t}',
@@ -677,7 +677,7 @@ const QUIET_LINES = [
   'vgq exists for a reason {t}',
 ];
 
-/** You died to a genuinely hard shot — the sportsmanship half of the
+/** You died to a genuinely hard shot - the sportsmanship half of the
  *  personality. `{t}` is the shooter who earned it. */
 const PROPS_LINES = [
   'nice shot {t}',
@@ -694,7 +694,7 @@ const PROPS_LINES = [
   'earned that one {t}',
 ];
 
-/** A bot watched someone crater or frag themselves nearby — the
+/** A bot watched someone crater or frag themselves nearby - the
  *  peanut-gallery quip. `{t}` is the victim. */
 const WITNESS_LINES = [
   'nice one {t}',
@@ -712,7 +712,7 @@ const WITNESS_LINES = [
   'crater season',
 ];
 
-/** A human opened with a greeting — the lobby acknowledgment, brief and
+/** A human opened with a greeting - the lobby acknowledgment, brief and
  *  human. Nobody writes a paragraph back to a 'hi'. */
 const HELLO_LINES = [
   'yo',
@@ -728,7 +728,7 @@ const HELLO_LINES = [
   'wb {t}',
 ];
 
-/** A human thanked the room or someone in it — the social contract
+/** A human thanked the room or someone in it - the social contract
  *  answer. {t} is whoever spoke. */
 const THANKS_LINES = [
   'np',
@@ -742,7 +742,7 @@ const THANKS_LINES = [
   'np np',
 ];
 
-/** A human apologized — shrug it off, everybody whiffs. */
+/** A human apologized - shrug it off, everybody whiffs. */
 const SORRY_LINES = [
   'all good',
   'happens',
@@ -755,9 +755,9 @@ const SORRY_LINES = [
   'worse has happened',
 ];
 
-/** The bot keeps dying to one specific enemy and has never answered —
+/** The bot keeps dying to one specific enemy and has never answered - 
  *  the one-sided rivalry beat. Rare because the pair condition is rare;
- *  the name fill keeps it personal. Works for any killer id — a bot
+ *  the name fill keeps it personal. Works for any killer id - a bot
  *  doing the bullying gets the same read, not just a human. */
 const BULLY_LINES = [
   'why you bully me {t}',
@@ -776,10 +776,10 @@ const BULLY_LINES = [
   'is this a bounty thing {t}',
 ];
 
-/** The shooter just landed a real skill kill — long airtime shell or
+/** The shooter just landed a real skill kill - long airtime shell or
  *  a midair victim. The HYPE half of the exchange: the victim's 'props'
  *  pool answers it, then a quiet shooter may close the beat with
- *  'thanks'. Tribes air-discs were THE brag kill — this is the whoohoo. */
+ *  'thanks'. Tribes air-discs were THE brag kill - this is the whoohoo. */
 const AIR_LINES = [
   'whoohoo',
   'did you see that {t}',
@@ -794,14 +794,14 @@ const AIR_LINES = [
   'lobbed it in {t}',
 ];
 
-/** The carrier is running with hostiles close — the "cover me" call.
+/** The carrier is running with hostiles close - the "cover me" call.
  *  When it comes out as VDM/VNE the room's radio wiring turns the chord
  *  into an actual escort pin on the speaker. */
-/** The rare tryhard announcing a committed run — PUG voice, not pub
+/** The rare tryhard announcing a committed run - PUG voice, not pub
  *  chatter ("going in 10" is the whole personality). */
 const CAPCALL_LINES = [
-  'going in 10', 'hitting stand in 10', 'cap inbound — clear the stand',
-  'on route, watch for my grab', 'push NOW', 'timing the run — go go go',
+  'going in 10', 'hitting stand in 10', 'cap inbound - clear the stand',
+  'on route, watch for my grab', 'push NOW', 'timing the run - go go go',
 ];
 
 const CALLFOR_LINES = [
@@ -815,7 +815,7 @@ const CALLFOR_LINES = [
   'get me home',
 ];
 
-/** Earnest warmth about the game/map/lobby — the wholesome half of FPS
+/** Earnest warmth about the game/map/lobby - the wholesome half of FPS
  *  culture. Bots agree rather than stand there like furniture. */
 const WHOLESOME_LINES = [
   'right?',
@@ -826,7 +826,7 @@ const WHOLESOME_LINES = [
   'agreed',
   'this server rox',
   'phat map',
-  'the ASE was worth the wait', // the All-Seeing Eye — era's real server browser
+  'the ASE was worth the wait', // the All-Seeing Eye - era's real server browser
   'this is why i still play',
   'tribes never dies',
   'found it on a PC Gamer demo disc',
@@ -834,13 +834,13 @@ const WHOLESOME_LINES = [
   'this lobby is why i own a 56k upgrade',
 ];
 
-/** A human is malding in public — the pile-on is the culture, but
+/** A human is malding in public - the pile-on is the culture, but
  *  sympathy sneaks in occasionally so it reads like a person, not a
  *  heckler subroutine. */
 const MALD_LINES = [
   'lol',
   'drama',
-  'qq',                    // crying eyes — Quake/WC2 vintage
+  'qq',                    // crying eyes - Quake/WC2 vintage
   'qq more',
   'cry moar',              // 'moar' is 00s forum orthography
   'u mad?',
@@ -855,7 +855,7 @@ const MALD_LINES = [
   'log off {t}',
 ];
 
-/** A human asked the room a question — helpful where confident,
+/** A human asked the room a question - helpful where confident,
  *  honest shrug where not. Generic tips only: answering with wrong
  *  specifics is worse than a shrug. */
 const QUESTION_LINES = [
@@ -866,14 +866,14 @@ const QUESTION_LINES = [
   'ski fast, shoot straight',
   'try things till it works',
   'aim where they land not where they are',
-  'the disc is a blue plate — order accordingly',
+  'the disc is a blue plate - order accordingly',
   'press V like its 1999',
   'check your cl_updaterate',  // CS 1.6 console folklore
   'rtfm',
   'read the MOTD',
 ];
 
-/** A human is complaining about lag/ping — commiseration is the
+/** A human is complaining about lag/ping - commiseration is the
  *  universal multiplayer bonding ritual. */
 const LAG_LINES = [
   'same boat',
@@ -882,19 +882,19 @@ const LAG_LINES = [
   'packet loss is a personality',
   'playing on a toaster too',
   'relatable',
-  'HPB life',                  // high-ping-bastard — Quake's canonical gripe
+  'HPB life',                  // high-ping-bastard - Quake's canonical gripe
   'welcome to warp city',
   'choke 99%',
   'check your rate settings',
   'interp doing interp things',
-  'WON auth is down again',    // Half-Life's auth server — deep cut
+  'WON auth is down again',    // Half-Life's auth server - deep cut
   'my 56k is showing',
   'net_graph 3 says it all',   // CS's built-in lagometer
   'rate 25000 my ass',
   'ex_interp 0.01 cope',
 ];
 
-/** A human announced they are leaving — the valediction. Short, no
+/** A human announced they are leaving - the valediction. Short, no
  *  guilt trip, occasionally fond. */
 const BYE_LINES = [
   'cya',
@@ -908,7 +908,7 @@ const BYE_LINES = [
   'one more for the road',
 ];
 
-/** A teammate called a command over VGS — the squad acknowledgment.
+/** A teammate called a command over VGS - the squad acknowledgment.
  *  Short radio voice; the canon task-report chords carry it too. */
 const ACK_LINES = [
   'on it',
@@ -924,7 +924,7 @@ const ACK_LINES = [
   'ack',
 ];
 
-/** Someone said the bot's name — acknowledgment, nothing more. */
+/** Someone said the bot's name - acknowledgment, nothing more. */
 const MENTION_LINES = [
   'yo',
   'sup {t}',
@@ -964,7 +964,7 @@ const STREAK_END_LINES = [
   'balanced the books',
 ];
 
-/** Room event went our way — teammates murmur approval. */
+/** Room event went our way - teammates murmur approval. */
 const CHEER_LINES = [
   'nice',
   'lets go',
@@ -981,7 +981,7 @@ const CHEER_LINES = [
   'farmed em',
 ];
 
-/** The other team scored — the losers' side of the room. */
+/** The other team scored - the losers' side of the room. */
 const GROAN_LINES = [
   'damn',
   'ugh',
@@ -996,7 +996,7 @@ const GROAN_LINES = [
   'theyre in again',
 ];
 
-/** Our flag just walked out the door — the defense alarm. */
+/** Our flag just walked out the door - the defense alarm. */
 const ALERT_LINES = [
   'they have our flag',
   'flag is out',
@@ -1066,10 +1066,10 @@ const CHATTER_POOLS: Record<ChatterKind, string[]> = {
   capcall: CAPCALL_LINES,
 };
 
-/** Canon VGS alternates — some kinds have a real quick-chat chord, and
+/** Canon VGS alternates - some kinds have a real quick-chat chord, and
  *  bots speak it ~40% of the time instead of text. Chords only: the
  *  line text resolves out of the shared tree (vgsText), never written
- *  here — so a pair like VGCS→wrong text can't exist. Chord validity
+ *  here - so a pair like VGCS→wrong text can't exist. Chord validity
  *  is on the author; text correctness is the tree's. */
 const VGS_FOR: Partial<Record<ChatterKind, string[]>> = {
   contact:    ['VTA', 'VSE'],
@@ -1110,7 +1110,7 @@ const VGS_FOR: Partial<Record<ChatterKind, string[]>> = {
   bully:      ['VGS', 'VGQ'],
 };
 const VGS_CHANCE = 0.4;
-/** Per-kind overrides — quick-chord IS the comms mode in Tribes, so
+/** Per-kind overrides - quick-chord IS the comms mode in Tribes, so
  *  kinds with canon chords that ARE the line (kill hype, props, gg)
  *  speak VGS most of the time; situational kinds keep the text-heavy
  *  default so the feed doesn't read as radio spam. */
@@ -1121,14 +1121,14 @@ const VGS_CHANCE_FOR: Partial<Record<ChatterKind, number>> = {
   gg: 0.65,
 };
 
-/** Situation line for a brain/host event — same cooldown+chance gate as
+/** Situation line for a brain/host event - same cooldown+chance gate as
  *  kill/death chatter. `other` fills {t}/{v} when the line names a foe.
  *  ~40% of gated kinds come back as a VGS chord + its canonical line.
  *  `team` marks non-Global chords (canon: only VG* is all-chat) so the
  *  host can keep "Defend our flag!" off the enemy feed. Bot VGS picks
- *  avoid VV* entirely — a team-scoped reply would never reach an
+ *  avoid VV* entirely - a team-scoped reply would never reach an
  *  enemy who prompted it. */
-/** 8-way compass for the {d} fill — callouts get a bearing, the thing
+/** 8-way compass for the {d} fill - callouts get a bearing, the thing
  *  real VGS-era binds printed as $l. North = -z (map convention). */
 const COMPASS = ['n', 'ne', 'e', 'se', 's', 'sw', 'w', 'nw'] as const;
 export function dir8(dx: number, dz: number): string {
@@ -1136,10 +1136,10 @@ export function dir8(dx: number, dz: number): string {
   return COMPASS[Math.round(a / (Math.PI / 4)) & 7]!;
 }
 
-/** Where a team VGS command points — the call implies a POSITION, not
+/** Where a team VGS command points - the call implies a POSITION, not
  *  just a vibe. The intent is side-relative ('own' = the caller's flag
  *  stand); hosts resolve it to a world pos since they own the flag
- *  table. Chords not here are flavor, not orders — bots ack but don't move. */
+ *  table. Chords not here are flavor, not orders - bots ack but don't move. */
 export type RadioAim = 'own' | 'enemy' | 'actor' | 'carrier';
 const RADIO_AIM: Readonly<Record<string, RadioAim>> = {
   VDB: 'own', VDF: 'own', VDE: 'own', VDR: 'own', VDG: 'own', VDS: 'own', VDT: 'own', VFD: 'own',
@@ -1177,13 +1177,13 @@ export function chatter(kind: ChatterKind, botId: string, other?: string, fill?:
 }
 
 /** Chords the personal taunts (kill/death/spree) speak ~45% of the
- *  time — the loudest moments were the ones missing VGS entirely, which
+ *  time - the loudest moments were the ones missing VGS entirely, which
  *  is why bot chat read as Quake, not Tribes. All VG* (global scope). */
 const KILL_VGS = ['VGTB', 'VGTA', 'VGTT', 'VGTG', 'VGCN'];
 const DEATH_VGS = ['VGS', 'VGCN', 'VGTB'];
 const ENV_DEATH_VGS = ['VGO', 'VGS', 'VGW'];
 const SPREE_VGS = ['VGTG', 'VGCA', 'VGW'];
-/** Killing the SAME victim again while the last one still stings — the
+/** Killing the SAME victim again while the last one still stings - the
  *  dominance beat. VGTW is double-listed: it IS the canon line here. */
 const REPEAT_KILL_LINES = [
   'again {v}?',
@@ -1198,45 +1198,45 @@ const REPEAT_KILL_VGS = ['VGTW', 'VGTW', 'VGTB'];
 
 export interface TauntLine { text: string; vgs?: string }
 
-/** The "VGS combo" era hack — a second chord fired fast enough to hard-
- *  stop the speaker's in-flight sample ("I am the— SHAZBOT!"). Not a
+/** The "VGS combo" era hack - a second chord fired fast enough to hard-
+ *  stop the speaker's in-flight sample ("I am the - SHAZBOT!"). Not a
  *  real feature back then either: players discovered a fresh VGS cuts
  *  their own last sample, so the splice lives in the audio channel,
  *  never the data. Here it's modeled as intent: after speaking a
  *  combo-able chord the bot rolls a rare chance to fire the cut chord
- *  a beat later — two ordinary chat lines, the medium does the splice. */
+ *  a beat later - two ordinary chat lines, the medium does the splice. */
 /** Chord → candidate cut chords (weighted by repetition). Provenance:
  *  VGTG→VGS is the documented flagship ("I am the Shazbot" is a named
  *  meme), VGS→VGS machine-gunning is verbatim spam-era behavior, and the
  *  any-line-into-any-line mechanism is proven by the GO SHAZBOT remix
  *  genre. The rest are era-plausible reconstructions built from canon
- *  lines — the contradiction, the self-hype, the stutter, the sore-
- *  loser hijack — not individually cited pairings. */
+ *  lines - the contradiction, the self-hype, the stutter, the sore-
+ *  loser hijack - not individually cited pairings. */
 const VGS_COMBOS: Readonly<Record<string, readonly string[]>> = {
-  VGTG: ['VGS', 'VGS', 'VGY'],  // "I am the— SHAZBOT!" / "I am the— YES." boast undercut
-  VGTA: ['VGS', 'VGS', 'VGN', 'VGW'],   // "Awww that's too— SHAZBOT!" / "— NO." / "— WOOHOO!"
-  VGTB: ['VGS', 'VGS', 'VGY', 'VGTW'],  // "Is that the best— YES." / "— WHEN WILL YOU LEARN?"
-  VGTW: ['VGS', 'VGTW'],        // "When will you— SHAZBOT!" / stutter-repeat
-  VGTT: ['VGS', 'VGCN'],                // "THAT was— SHAZBOT!" / "— NICE MOVE." undercut
-  VGCG: ['VGS', 'VGTA', 'VGCA'],        // "Good— SHAZBOT!" / "Good— AWWW THAT'S TOO BAD!" / "— AWESOME."
-  VGO:  ['VGS', 'VGW'],                 // "Oo— SHAZBOT!" / "Ooops— WOOHOO!" celebrating the fail
-  VGS:  ['VGS'],                        // "SHA— SHAZBOT!" — the machine-gun spam chain
-  VGCN: ['VGS', 'VGTB'],                // "Nice— SHAZBOT!" / "Nice move— ...BEST YOU CAN DO?" soured compliment
-  VGCY: ['VGS', 'VGCY'],                // "You— SHAZBOT!" / "You— ROCK!" self-hype
-  VGCA: ['VGS'],                // "Aweso— SHAZBOT!"
-  VGCS: ['VGS', 'VGTB'],                // "Great— SHAZBOT!" / the compliment that corrects itself
-  VGRA: ['VGS'],                        // "Any— SHAZBOT!"
-  VGN:  ['VGY'],                        // "N— YES." — the contradiction gag
-  VGY:  ['VGN', 'VGO'],                 // "Ye— NO." / "Yes— OOOPS." instant regret
-  VGH:  ['VGB', 'VGS'],                 // "Hi— BYE." drive-by greeting / "Hi— SHAZBOT!" false warmth
-  VGW:  ['VGTG', 'VGS'],                // "Wooh— I AM THE GREATEST!" / "Wooh— SHAZBOT!" crash mid-celebration
-  VGQ:  ['VGS', 'VGTW'],                // "Qui— SHAZBOT!" / "Quiet— WHEN WILL YOU LEARN?"
-// Note: the chat-line comments show the AUDIO cut — the voice snap lands on
+  VGTG: ['VGS', 'VGS', 'VGY'],  // "I am the - SHAZBOT!" / "I am the - YES." boast undercut
+  VGTA: ['VGS', 'VGS', 'VGN', 'VGW'],   // "Awww that's too - SHAZBOT!" / " - NO." / " - WOOHOO!"
+  VGTB: ['VGS', 'VGS', 'VGY', 'VGTW'],  // "Is that the best - YES." / " - WHEN WILL YOU LEARN?"
+  VGTW: ['VGS', 'VGTW'],        // "When will you - SHAZBOT!" / stutter-repeat
+  VGTT: ['VGS', 'VGCN'],                // "THAT was - SHAZBOT!" / " - NICE MOVE." undercut
+  VGCG: ['VGS', 'VGTA', 'VGCA'],        // "Good - SHAZBOT!" / "Good - AWWW THAT'S TOO BAD!" / " - AWESOME."
+  VGO:  ['VGS', 'VGW'],                 // "Oo - SHAZBOT!" / "Ooops - WOOHOO!" celebrating the fail
+  VGS:  ['VGS'],                        // "SHA - SHAZBOT!" - the machine-gun spam chain
+  VGCN: ['VGS', 'VGTB'],                // "Nice - SHAZBOT!" / "Nice move - ...BEST YOU CAN DO?" soured compliment
+  VGCY: ['VGS', 'VGCY'],                // "You - SHAZBOT!" / "You - ROCK!" self-hype
+  VGCA: ['VGS'],                // "Aweso - SHAZBOT!"
+  VGCS: ['VGS', 'VGTB'],                // "Great - SHAZBOT!" / the compliment that corrects itself
+  VGRA: ['VGS'],                        // "Any - SHAZBOT!"
+  VGN:  ['VGY'],                        // "N - YES." - the contradiction gag
+  VGY:  ['VGN', 'VGO'],                 // "Ye - NO." / "Yes - OOOPS." instant regret
+  VGH:  ['VGB', 'VGS'],                 // "Hi - BYE." drive-by greeting / "Hi - SHAZBOT!" false warmth
+  VGW:  ['VGTG', 'VGS'],                // "Wooh - I AM THE GREATEST!" / "Wooh - SHAZBOT!" crash mid-celebration
+  VGQ:  ['VGS', 'VGTW'],                // "Qui - SHAZBOT!" / "Quiet - WHEN WILL YOU LEARN?"
+// Note: the chat-line comments show the AUDIO cut - the voice snap lands on
 // the last-word boundary (comboCutDelayMs paces the feed to roughly then), so
-// multi-word lines keep their full head ("Good— SHAZBOT!"), while single-
-// word lines get clipped mid-vowel ("SHA— SHAZBOT!").
+// multi-word lines keep their full head ("Good - SHAZBOT!"), while single-
+// word lines get clipped mid-vowel ("SHA - SHAZBOT!").
 };
-// Combos are the discovered-trick flavor — broad table, still a rare roll
+// Combos are the discovered-trick flavor - broad table, still a rare roll
 // so any single one lands as a surprise rather than a tic.
 const COMBO_CHANCE = 0.12;
 
@@ -1250,7 +1250,7 @@ export function comboTailFor(chord: string): { chord: string; text: string } | u
   return { chord: tail, text: vgsText(tail) };
 }
 
-/** How long after the first line to fire the cut chord — this paces the
+/** How long after the first line to fire the cut chord - this paces the
  *  CHAT FEED, not the splice: the client's speakVgs snaps the audio cut
  *  to the live line's measured last-word boundary regardless of when
  *  the tail lands. Rough last-word pacing just keeps the two feed
@@ -1262,7 +1262,7 @@ export function comboCutDelayMs(firstText: string): number {
   return Math.max(250, Math.trunc(cut + (tauntRand() - 0.5) * 140));
 }
 
-/** Roll text-vs-chord for a personal taunt — returns the feed-ready
+/** Roll text-vs-chord for a personal taunt - returns the feed-ready
  *  {text, vgs} pair. Chord lines are canon text; the feed prints the
  *  [VGS] prefix itself. */
 function tauntPick(pool: string[], chords: string[], fill: (line: string) => string): TauntLine {
@@ -1273,15 +1273,15 @@ function tauntPick(pool: string[], chords: string[], fill: (line: string) => str
   return { text: fill(pickLine(pool)) };
 }
 
-/** Frag history for the repeat-kill read — kills are recorded whether or
+/** Frag history for the repeat-kill read - kills are recorded whether or
  *  not the bot speaks, so a silent frag still counts toward the pattern. */
 const lastKillOn = new Map<string, number>();
 const REPEAT_KILL_MS = 90_000;
 
-/** Ordered pair kill ledger — 'killer|victim' → count. Hosts feed every
+/** Ordered pair kill ledger - 'killer|victim' → count. Hosts feed every
  *  player-kill through noteFrag so bulliedBy can ask the real question:
  *  has this victim EVER answered this killer? The ledger is identity-
- *  blind on purpose — a bot farming another bot earns the same line
+ *  blind on purpose - a bot farming another bot earns the same line
  *  as a human doing it. */
 const pairKills = new Map<string, number>();
 export function noteFrag(killerId: string, victimId: string): void {
@@ -1297,7 +1297,7 @@ export function bulliedBy(victimId: string, killerId: string): boolean {
 
 /** One taunt line for a kill where `botId` fragged `other`, or null when
  *  the bot stays quiet (cooldown or dice). The same victim inside 90s
- *  flips the pool to dominance lines — VGTW lives there, not in deaths. */
+ *  flips the pool to dominance lines - VGTW lives there, not in deaths. */
 export function killTaunt(botId: string, victim: string): TauntLine | null {
   const key = `${botId}|${victim}`;
   const repeat = tauntNow() - (lastKillOn.get(key) ?? Number.NEGATIVE_INFINITY) < REPEAT_KILL_MS;
@@ -1324,11 +1324,11 @@ export function spreeTaunt(botId: string): TauntLine | null {
 }
 
 /** A human chat line → the chatter kind it might trigger, or null.
- *  Patterns stay small and high-confidence on purpose — a false positive
+ *  Patterns stay small and high-confidence on purpose - a false positive
  *  reads as a bot answering nonsense, which is worse than silence. */
 // Ordered so specific beats generic (a "thanks gg" still reads gg). The
-// canonical tribes greeting/curse — answering a shazbot is what makes a
-// lobby feel inhabited — sits early so it can't be swallowed by praise
+// canonical tribes greeting/curse - answering a shazbot is what makes a
+// lobby feel inhabited - sits early so it can't be swallowed by praise
 // patterns. 'lol' alone stays unclassified on purpose: it attaches to
 // half of all chat and would read as a reflex.
 const CHAT_RULES: ReadonlyArray<readonly [RegExp, ChatterKind]> = [
@@ -1336,7 +1336,7 @@ const CHAT_RULES: ReadonlyArray<readonly [RegExp, ChatterKind]> = [
   [/\bez\b/, 'salty'],
   [/shazbot/, 'reply'],
   // Earnest praise gets reciprocated ('props' lines name the speaker
-  // back); snark gets the dismissive 'quiet' answer — VGQ is the canon
+  // back); snark gets the dismissive 'quiet' answer - VGQ is the canon
   // chord for exactly this.
   [/\b(nice|good|sick|clean|great|sweet|filthy|insane|nasty) (shot|hit|snipe|kill|play|cap|grab|route|ski)\b|^(ns|wp|gj|nice one|well played|props)\b/, 'props'],
   [/nice try|noob|camper|camping|tryhard|git gud|scrub|pwned|\bowned\b|lucky (shot|hit|snipe)|luck(ing|er)\b/, 'quiet'],
@@ -1361,13 +1361,13 @@ export function chatKindFor(text: string): ChatterKind | null {
 /** A human's VGS chord → the chatter kind it might trigger, or null.
  *  Command families (attack/defend/flag/need/repair/target/warn) earn a
  *  radio ack; VG* lines carry text already (the string path classifies
- *  them), VV* are one-key answers and VS* are self-reports — none of
+ *  them), VV* are one-key answers and VS* are self-reports - none of
  *  those are requests, so they stay silent here. */
 export function vgsCommandFor(chord: string): ChatterKind | null {
   return /^V[ADFNRTUW]/.test(chord) ? 'ack' : null;
 }
 
-/** Test hook — cooldown/repeat state is per-process, tests need a clean table. */
+/** Test hook - cooldown/repeat state is per-process, tests need a clean table. */
 export function resetTauntCooldowns(): void {
   lastSpoke.clear();
   lastKillOn.clear();

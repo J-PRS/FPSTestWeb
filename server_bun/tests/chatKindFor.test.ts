@@ -40,8 +40,8 @@ describe('chatKindFor human-chat spectrum', () => {
     expect(vgsCommandFor('VDF')).toBe('ack');   // defend our flag
     expect(vgsCommandFor('VAF')).toBe('ack');   // get the enemy flag
     expect(vgsCommandFor('VTT')).toBe('ack');   // target turret
-    expect(vgsCommandFor('VGS')).toBeNull();    // shazbot — text path handles
-    expect(vgsCommandFor('VVY')).toBeNull();    // quick "yes" — an answer, not a request
-    expect(vgsCommandFor('VSTC')).toBeNull();   // self "I'll cover you" — not a request
+    expect(vgsCommandFor('VGS')).toBeNull();    // shazbot - text path handles
+    expect(vgsCommandFor('VVY')).toBeNull();    // quick "yes" - an answer, not a request
+    expect(vgsCommandFor('VSTC')).toBeNull();   // self "I'll cover you" - not a request
   });
 });

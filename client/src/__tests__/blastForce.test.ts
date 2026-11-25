@@ -81,7 +81,7 @@ describe('applyExplosionForce - local player', (): void => {
     const r = mkRig();
     r.player.pos.set(5, 0, 0); // dist 5 of radius 10 → falloff dmg = 40 * 0.5 = 20
     r.blast.applyExplosionForce(args());
-    // Own blast: the server charges the self-splash authoritatively — the
+    // Own blast: the server charges the self-splash authoritatively - the
     // client only flashes the prediction, it never claims env damage.
     expect(r.net.sendEnvironmentDamage).not.toHaveBeenCalled();
 
@@ -104,7 +104,7 @@ describe('applyExplosionForce - local player', (): void => {
   it('own direct hit on self flashes the direct amount; server pays the damage', (): void => {
     const r = mkRig();
     r.player.pos.set(5, 0, 0);
-    // My own shell tags 'local' — the shot claim can't resolve, so the
+    // My own shell tags 'local' - the shot claim can't resolve, so the
     // blast shows the direct amount (no splash flash on top). The actual
     // health cost is server-side selfDmg, not an env claim.
     r.blast.applyExplosionForce(args({ directHitTargetId: 'local' }));
@@ -112,7 +112,7 @@ describe('applyExplosionForce - local player', (): void => {
     expect(r.net.sendEnvironmentDamage).not.toHaveBeenCalled();
   });
 
-  it('enemy shell direct-hit on me is server-paid — no self claim', (): void => {
+  it('enemy shell direct-hit on me is server-paid - no self claim', (): void => {
     const r = mkRig();
     r.player.pos.set(5, 0, 0);
     r.blast.applyExplosionForce(args({ shooterId: 'bot:7', directHitTargetId: 'local' }));
@@ -143,7 +143,7 @@ describe('applyForceToRemotes', (): void => {
     const rp = mkRemote(5);
     r.remotes.set('p1', rp);
     r.blast.applyExplosionForce(args());
-    // Remote kb prediction disabled — wire carries the real shove.
+    // Remote kb prediction disabled - wire carries the real shove.
     expect(rp.applyPredictedKnockback).not.toHaveBeenCalled();
     expect(r.hbs.predictDamage).toHaveBeenCalledWith('p1', 20); // 40 * 0.5
     expect(r.hud.showHitMarker).toHaveBeenCalled();
@@ -225,7 +225,7 @@ describe('applyForceToRemotes', (): void => {
   });
 });
 
-describe('applyExplosionForce — balls and nuggets', (): void => {
+describe('applyExplosionForce - balls and nuggets', (): void => {
   const mkBall = (x: number, hp = 30): Targetable & { health: number; } => {
     let health = hp;
     return {
@@ -276,9 +276,9 @@ describe('applyExplosionForce — balls and nuggets', (): void => {
 });
 
 // Remote-blast prediction: the replica is visual-only for damage, but the
-// shove must be predicted so its wire knockback dedupes — and the echo
+// shove must be predicted so its wire knockback dedupes - and the echo
 // that raced in BEFORE the replica exploded must consume, not double.
-describe('predictLocalShove — remote-blast knockback dedup', (): void => {
+describe('predictLocalShove - remote-blast knockback dedup', (): void => {
   it('shoves + stamps so the server echo is eaten', (): void => {
     const r = mkRig();
     const applied = r.blast.predictLocalShove(new THREE.Vector3(5, 0, 0), 10, 30, 'push', 'bot:ENEMY-1');
@@ -288,7 +288,7 @@ describe('predictLocalShove — remote-blast knockback dedup', (): void => {
     expect(r.stamps[0].x).toBe(5);
   });
 
-  it('a raced raw echo at the same center consumes — no second shove', (): void => {
+  it('a raced raw echo at the same center consumes - no second shove', (): void => {
     const r = mkRig();
     (r.deps.world as { recentKb: { x: number; y: number; z: number; t: number }[] }).recentKb
       .push({ x: 5, y: 0, z: 0, t: performance.now() });
@@ -307,12 +307,12 @@ describe('predictLocalShove — remote-blast knockback dedup', (): void => {
     expect(applied).toBe(false);
     expect(r.player.knock).not.toHaveBeenCalled();
     expect(r.stamps).toHaveLength(0);
-    expect(w.recentKb).toHaveLength(1); // a different blast's echo — keep it
+    expect(w.recentKb).toHaveLength(1); // a different blast's echo - keep it
   });
 
   it('a refused verdict reverses the recorded impulse off the body', (): void => {
     const r = mkRig();
-    // The reversal writes player.vel directly — give the stub a real
+    // The reversal writes player.vel directly - give the stub a real
     // vector and a knockback that moves it, so iv records a true delta.
     const vel = new THREE.Vector3();
     (r.player as { vel?: THREE.Vector3 }).vel = vel;

@@ -1,9 +1,9 @@
-// demorender — offline .demo → .mp4 converter.
+// demorender - offline .demo → .mp4 converter.
 //
 // Deterministic scrub render: seeks the demo clock to each output frame time
 // (NOT wall-clock capture), grabs the WebGL canvas straight from RAM
 // (toDataURL, falling back to CDP screenshot if preserveDrawingBuffer is off),
-// and pipes JPEG bytes into `ffmpeg -f image2pipe` on stdin — zero temp files,
+// and pipes JPEG bytes into `ffmpeg -f image2pipe` on stdin - zero temp files,
 // zero disk writes except the final mp4.
 //
 // Usage:
@@ -12,7 +12,7 @@
 //                  [--chrome="C:\path\to\chrome.exe"]
 //
 // Needs a running vite dev server (--url or auto-detect ports 5400-5410).
-// Headed (default) uses the real GPU — much faster than headless SwiftShader.
+// Headed (default) uses the real GPU - much faster than headless SwiftShader.
 // -framerate MUST precede -i on ffmpeg's args: as an input option placed after
 // the pipe it gets ignored and the timeline silently stretches (puppeteer
 // shipped exactly that bug in their screencast recorder).
@@ -64,11 +64,11 @@ async function findServer() {
 
 (async () => {
   const url = await findServer();
-  if (!url) { console.error('no vite dev server on :5400-5410 — start one (cd client && npm run dev) or pass --url='); process.exit(1); }
+  if (!url) { console.error('no vite dev server on :5400-5410 - start one (cd client && npm run dev) or pass --url='); process.exit(1); }
   console.log(`server ${url}  size ${W}x${H}  fps ${FPS}  crf ${CRF}  ${HEADLESS ? 'headless' : 'headed'}`);
 
   // ---------- ffmpeg encoder: frames in via stdin, mp4 out ----------
-  // Prefer GPU encoders (NVENC/AMF/QSV) when present — encodes faster than
+  // Prefer GPU encoders (NVENC/AMF/QSV) when present - encodes faster than
   // realtime and leaves the CPU for the renderer.
   const encoderList = (() => { try { return execSync('ffmpeg -hide_banner -encoders').toString(); } catch { return ''; } })();
   const encArgs =
@@ -84,7 +84,7 @@ async function findServer() {
   let encDone = null;
   const startEncoder = (mode, cw, ch, wallclock = false) => {
     console.log(`frame path: ${mode} ${mode === 'raw' ? `(${cw}x${ch})` : ''}`);
-    // wallclock: stamp each piped frame at arrival time — screencast
+    // wallclock: stamp each piped frame at arrival time - screencast
     // frames arrive at the capture rate, not a fake 1/FPS grid, so a
     // slow capture no longer stretches/squeezes the timeline.
     ffmpeg = spawn('ffmpeg', mode === 'raw' ? [
@@ -123,7 +123,7 @@ async function findServer() {
       '--mute-audio',
       '--no-sandbox',
       // Fresh-profile Chrome stalls the FIRST page fetch ~30-45s on WPAD
-      // probes / variations seeding / first-run work — the same flags
+      // probes / variations seeding / first-run work - the same flags
       // _tools/e2e/browser.ts carries for exactly this.
       '--no-proxy-server',
       '--disable-background-networking', '--disable-component-update',
@@ -140,7 +140,7 @@ async function findServer() {
   const page = await browser.newPage();
   page.on('pageerror', e => console.error('[pageerror]', e.message));
 
-  // Pointer lock can't engage without a real gesture/headless flag — stub it
+  // Pointer lock can't engage without a real gesture/headless flag - stub it
   // so the demo's playback path (lock compare vs rendererCanvas) runs.
   await page.evaluateOnNewDocument(() => {
     window.__lockedEl = null;
@@ -171,7 +171,7 @@ async function findServer() {
   await page.waitForFunction('window.__demoManager.player.isLoaded === true', { timeout: 10000 });
 
   const duration = await page.evaluate(() => window.__demoManager.player.duration);
-  // --from/--to clip the rendered window (demo seconds) — democmp aligns
+  // --from/--to clip the rendered window (demo seconds) - democmp aligns
   // this to the live video's capture window via recorder.elapsedTime.
   const FROM = Math.max(0, Number(opt.from || 0));
   const TO = Math.min(duration, opt.to ? Number(opt.to) : duration);
@@ -182,7 +182,7 @@ async function findServer() {
   await page.evaluate((realtime) => {
     const dm = window.__demoManager;
     // Start via togglePlayPause so onPlaybackStart fires (playbackMode, hidden
-    // live remotes, overlay close — the full replay-setup path).
+    // live remotes, overlay close - the full replay-setup path).
     dm.togglePlayPause();
     if (!realtime) dm.player.pause(); // scrubbed renders own the demo clock;
     // realtime leaves it playing at 1×.
@@ -201,7 +201,7 @@ async function findServer() {
   await sleep(300);
 
   // ---------- frame pump ----------
-  // scrubTo() emits only the events inside (prev,t] — O(delta) per frame —
+  // scrubTo() emits only the events inside (prev,t] - O(delta) per frame - 
   // vs seek() which tears down and rebuilds every playback object.
   //
   // Fast path: gl.readPixels on the same context, called inside a rAF so it
@@ -251,7 +251,7 @@ async function findServer() {
   const t0 = Date.now();
   if (REALTIME) {
     // ---------- realtime capture ----------
-    // CDP screencast: the compositor hands us each frame it produces — that
+    // CDP screencast: the compositor hands us each frame it produces - that
     // IS the realtime path (no RAF stepping, no per-frame screenshot call).
     // Frames arrive as jpeg at whatever rate the machine sustains; ffmpeg
     // timestamps them at --fps intervals, so a GPU that keeps 60fps yields a

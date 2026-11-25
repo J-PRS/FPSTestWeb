@@ -5,8 +5,8 @@ import type { Terrain, FieldRing } from '../world/terrain.js';
 import { DEPLOY_ITEMS } from '../../../shared/deployItems.js';
 import { getGlowTexture } from '../effects/glowTexture.js';
 
-// Watersphere — a pocket of sea planted on dry ground: a full translucent
-// sphere centered on the seed, half-buried (DeployShield's trick — reads
+// Watersphere - a pocket of sea planted on dry ground: a full translucent
+// sphere centered on the seed, half-buried (DeployShield's trick - reads
 // as water on any slope with no terrain-conforming mesh). The waterline
 // is a shader-projected terrain decal (addFieldRing domeY mode) that
 // traces the TRUE sphere∩terrain contour, so slopes get a lopsided
@@ -15,7 +15,7 @@ import { getGlowTexture } from '../effects/glowTexture.js';
 
 const R = DEPLOY_ITEMS.watersphere.waterRadius ?? 7;
 const _sphere = new THREE.SphereGeometry(R, 36, 24);
-// Phong, not Lambert: the specular glint is the whole "wet" read — a
+// Phong, not Lambert: the specular glint is the whole "wet" read - a
 // matte dome is glass/plastic, a shiny one is liquid.
 const _water = new THREE.MeshPhongMaterial({
   color: 0x1B_4E_79, specular: 0xAA_DD_FF, shininess: 90,
@@ -27,7 +27,7 @@ const _sheen = new THREE.SpriteMaterial({
 });
 const _core = new THREE.SphereGeometry(0.4, 8, 6);
 const _coreMat = new THREE.MeshLambertMaterial({ color: 0x18_38_55 });
-// Waterline tint — pale sea-foam blue.
+// Waterline tint - pale sea-foam blue.
 const SHORE_TINT: readonly [number, number, number] = [0.55, 0.82, 0.95];
 
 export class DeployWatersphere {
@@ -57,12 +57,12 @@ export class DeployWatersphere {
     if (Number.isFinite(bg)) {this.pos.y = bg;}
     this.dome = new THREE.Mesh(_sphere, _water);
     this.group.add(this.dome);
-    // The seed — a dark wet pebble at the sphere's heart, the destructible
+    // The seed - a dark wet pebble at the sphere's heart, the destructible
     // bit the eye should find.
     const core = new THREE.Mesh(_core, _coreMat);
     core.position.y = 0.25;
     this.group.add(core);
-    // Sun-glint on the dome crown — the "this is WATER" read at distance.
+    // Sun-glint on the dome crown - the "this is WATER" read at distance.
     this.sheenTop = new THREE.Sprite(_sheen);
     this.sheenTop.scale.setScalar(R * 1.6);
     this.sheenTop.position.y = R * 0.55;
@@ -70,7 +70,7 @@ export class DeployWatersphere {
     this.group.position.copy(this.pos);
     scene.add(this.group);
 
-    // Shoreline decal — dome-contact slot: passes the sphere center's Y
+    // Shoreline decal - dome-contact slot: passes the sphere center's Y
     // so the terrain shader traces the true sphere∩terrain contour
     // (same slot system the shield dome uses; a draped ring can't follow
     // the clipmap's displaced surface).
@@ -80,7 +80,7 @@ export class DeployWatersphere {
   update(dt: number): void {
     if (this.dead) {return;}
     this.animT += dt;
-    // Breathing surface — water that sits perfectly still reads as glass.
+    // Breathing surface - water that sits perfectly still reads as glass.
     const w = Math.sin(this.animT * 1.7);
     this.dome.scale.set(1 + w * 0.015, 1 - w * 0.01, 1 + w * 0.015);
     _water.opacity = 0.28 + 0.05 * Math.sin(this.animT * 2.3);

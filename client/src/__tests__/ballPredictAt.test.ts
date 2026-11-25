@@ -6,7 +6,7 @@ import * as THREE from 'three';
 
 // predictAt is the rubberband watch's probe: it must clone-and-step the
 // live replay (never mutate it), evaluate at the stamp's sim-time bounded
-// by simT+8 (never the clock estimate — est-truncation read batch spacing
+// by simT+8 (never the clock estimate - est-truncation read batch spacing
 // as desync), and land the sub-cell remainder ballistically.
 const FLAT: Heightfield = { size: 1, data: new Uint8Array([0]), stride: 1 };
 
@@ -22,7 +22,7 @@ function rig(simNow: () => number | undefined = (): number => Infinity) {
   return { st, bag };
 }
 
-describe('predictAt — probe bounds and isolation', (): void => {
+describe('predictAt - probe bounds and isolation', (): void => {
   const out = new THREE.Vector3();
 
   it('returns false when no replay sim exists', (): void => {
@@ -43,16 +43,16 @@ describe('predictAt — probe bounds and isolation', (): void => {
     const { st, bag } = rig((): number => 0.1);
     predictAt(st, bag, 5, out);
     // end = min(5, 0+8) = 5 → the probe reaches the stamp's sim-time even
-    // when the estimate lags it — batch spacing is not divergence.
+    // when the estimate lags it - batch spacing is not divergence.
     expect(out.x).toBeCloseTo(10 * 5, 4);
   });
 
-  it('caps the chase at simT + 8s — stale legs cannot runaway', (): void => {
+  it('caps the chase at simT + 8s - stale legs cannot runaway', (): void => {
     const { st, bag } = rig();
     bag.simT = 2;
     predictAt(st, bag, 1000, out);
     // end = 2.0 + 8 = 10.0 → the ball travelled only 8s of vx=10 plus
-    // gravity fall — but y=1000 ran out of altitude long before;
+    // gravity fall - but y=1000 ran out of altitude long before;
     // assert the x horizon specifically.
     expect(out.x).toBeLessThanOrEqual(10 * 8 + 10 * 0.05 + 1e-6);
   });

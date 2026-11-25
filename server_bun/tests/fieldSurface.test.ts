@@ -6,7 +6,7 @@ import type { MoveState } from '../../shared/movement.ts';
 import { TREE, type VgsNode } from '../../shared/vgsTree.ts';
 
 // FieldSurface fuses the heightfield with map-structure solids into ONE
-// move surface — the server shadow, client predictor, and netbot harness
+// move surface - the server shadow, client predictor, and netbot harness
 // each build the same object, so a box only one side saw is a guaranteed
 // divergence. Pin the fusion rules and the VGS chord-tree data.
 
@@ -22,7 +22,7 @@ describe('fieldSurface', () => {
     expect(fs.getHeight(0, 0)).toBe(0); // off the footprint: terrain
   });
 
-  it('maxTop bounds which tops count — a deck overhead is not a floor', () => {
+  it('maxTop bounds which tops count - a deck overhead is not a floor', () => {
     const fs = FieldSurface.fromField(FLAT);
     fs.solid = slab();
     // Feet can only claim tops within reach; capping below the slab's
@@ -31,7 +31,7 @@ describe('fieldSurface', () => {
     expect(fs.getHeight(10, 20, 10)).toBeCloseTo(6, 10);
   });
 
-  it('normal over a structure is flat-up — a walker stands level on the slab', () => {
+  it('normal over a structure is flat-up - a walker stands level on the slab', () => {
     const fs = FieldSurface.fromField(FLAT);
     fs.solid = slab();
     const out = { x: 9, y: 9, z: 9 };
@@ -39,7 +39,7 @@ describe('fieldSurface', () => {
     expect(out).toEqual({ x: 0, y: 1, z: 0 });
   });
 
-  it('no solid means pure terrain — getHeight/getNormal pass through', () => {
+  it('no solid means pure terrain - getHeight/getNormal pass through', () => {
     const fs = FieldSurface.fromField(FLAT);
     expect(fs.getHeight(10, 20)).toBe(0);
     const out = { x: 0, y: 0, z: 0 };
@@ -82,7 +82,7 @@ describe('vgsTree', () => {
     }
   });
 
-  it('category nodes carry only children — no line-shaped cat', () => {
+  it('category nodes carry only children - no line-shaped cat', () => {
     const cats = (node: VgsNode, path: string) => {
       if ('line' in node) return;
       expect(node.children && Object.keys(node.children).length, path).toBeGreaterThan(0);

@@ -1,5 +1,5 @@
 /**
- * structshot.ts — headless gunlab structure screenshots.
+ * structshot.ts - headless gunlab structure screenshots.
  * bun _tools/e2e/structshot.ts <piece> [piece...]
  */
 import { createRequire } from 'node:module';

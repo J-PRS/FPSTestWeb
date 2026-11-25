@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { MatchJournal } from '../src/matchJournal.ts';
 
-// /stats is a public route — the aggregate must not reparse the whole
+// /stats is a public route - the aggregate must not reparse the whole
 // append-only journal per request. The cache is keyed on file size, so
 // a poll storm reparses only when a match lands.
 describe('MatchJournal stats cache', () => {
@@ -21,7 +21,7 @@ describe('MatchJournal stats cache', () => {
       const mj = new MatchJournal(path);
       const a = await mj.stats();
       const b = await mj.stats();
-      // Cache hit returns the same rows object — a reparse would re-sort
+      // Cache hit returns the same rows object - a reparse would re-sort
       // into a fresh array.
       expect(b).toBe(a);
       expect((a as { playerId: string; wins: number }[])[0]).toMatchObject({ playerId: 'p1', wins: 1 });

@@ -6,21 +6,21 @@
 [console.warn] [.WebGL-0x36d40017d000] GL_INVALID_OPERATION: glDrawElements: Mismatch between texture format and sampler type (signed/unsigned/float/shadow).
 [console.warn] [.WebGL-0x36d40017d000] GL_INVALID_OPERATION: glDrawElements: Mismatch between texture format and sampler type (signed/unsigned/float/shadow).
 [console.warn] [.WebGL-0x36d40017d000] GL_INVALID_OPERATION: glDrawElements: Mismatch between texture format and sampler type (signed/unsigned/float/shadow).
-[console.warn] 2026-10-17T14:08:32.259+02:00 [PlayerModel] [WARN] Animation not found: Jump (variant mannequin) 
-[console.error] 2026-10-17T14:08:33.727+02:00  [ERROR] [console.error] [GLITCH:seg-div] {"m":25,"spanMs":1000,"enr":0} 
-[console.error] 2026-10-17T14:08:34.234+02:00  [ERROR] [console.error] [GLITCH:seg-div] {"m":26,"spanMs":1050,"enr":0} 
-[console.error] 2026-10-17T14:08:34.235+02:00  [ERROR] [console.error] [GLITCH:seg-div] {"m":25,"spanMs":900,"enr":0} 
-[console.error] 2026-10-17T14:08:34.238+02:00  [ERROR] [console.error] [GLITCH:render-blend] {"netId":7,"offM":25,"skewMs":-53} 
-[console.error] 2026-10-17T14:08:34.238+02:00  [ERROR] [console.error] [GLITCH:render-blend] {"netId":5,"offM":21,"skewMs":-3} 
-[console.error] 2026-10-17T14:08:34.238+02:00  [ERROR] [console.error] [GLITCH:render-blend] {"netId":4,"offM":21,"skewMs":-3} 
-init 47645ms, connected 48344ms — watching 20s
-[console.error] 2026-10-17T14:08:41.537+02:00  [ERROR] [console.error] [GLITCH:parity-nugrest] {"dM":0.5} 
-[console.error] 2026-10-17T14:08:41.538+02:00  [ERROR] [console.error] [GLITCH:parity-nugrest] {"dM":0.7} 
-[console.error] 2026-10-17T14:08:42.511+02:00  [ERROR] [console.error] [GLITCH:remote-buried] {"id":"BOT-DUNE-04","depth":18.4,"lift":2.5,"fieldD":20.9} 
-[console.error] 2026-10-17T14:08:45.377+02:00  [ERROR] [console.error] [GLITCH:remote-buried] {"id":"BOT-SLATE-02","depth":16.8,"lift":2.5,"fieldD":19.3} 
-[console.error] 2026-10-17T14:08:47.586+02:00  [ERROR] [console.error] [GLITCH:parity-nugrest] {"dM":1.8} 
-[console.error] 2026-10-17T14:08:52.044+02:00  [ERROR] [console.error] [GLITCH:remote-buried] {"id":"BOT-RANCHO-06","depth":1.8,"lift":2.5,"fieldD":4.4} 
-[console.error] 2026-10-17T14:08:53.401+02:00  [ERROR] [console.error] [GLITCH:parity-kb-unpredicted] {"x":-147,"y":19,"z":25,"force":14.2,"pull":false} 
+[console.warn] 2026-10-17T14:08:32.259+02:00 [PlayerModel] [WARN] Animation not found: Jump (variant mannequin)
+[console.error] 2026-10-17T14:08:33.727+02:00  [ERROR] [console.error] [GLITCH:seg-div] {"m":25,"spanMs":1000,"enr":0}
+[console.error] 2026-10-17T14:08:34.234+02:00  [ERROR] [console.error] [GLITCH:seg-div] {"m":26,"spanMs":1050,"enr":0}
+[console.error] 2026-10-17T14:08:34.235+02:00  [ERROR] [console.error] [GLITCH:seg-div] {"m":25,"spanMs":900,"enr":0}
+[console.error] 2026-10-17T14:08:34.238+02:00  [ERROR] [console.error] [GLITCH:render-blend] {"netId":7,"offM":25,"skewMs":-53}
+[console.error] 2026-10-17T14:08:34.238+02:00  [ERROR] [console.error] [GLITCH:render-blend] {"netId":5,"offM":21,"skewMs":-3}
+[console.error] 2026-10-17T14:08:34.238+02:00  [ERROR] [console.error] [GLITCH:render-blend] {"netId":4,"offM":21,"skewMs":-3}
+init 47645ms, connected 48344ms - watching 20s
+[console.error] 2026-10-17T14:08:41.537+02:00  [ERROR] [console.error] [GLITCH:parity-nugrest] {"dM":0.5}
+[console.error] 2026-10-17T14:08:41.538+02:00  [ERROR] [console.error] [GLITCH:parity-nugrest] {"dM":0.7}
+[console.error] 2026-10-17T14:08:42.511+02:00  [ERROR] [console.error] [GLITCH:remote-buried] {"id":"BOT-DUNE-04","depth":18.4,"lift":2.5,"fieldD":20.9}
+[console.error] 2026-10-17T14:08:45.377+02:00  [ERROR] [console.error] [GLITCH:remote-buried] {"id":"BOT-SLATE-02","depth":16.8,"lift":2.5,"fieldD":19.3}
+[console.error] 2026-10-17T14:08:47.586+02:00  [ERROR] [console.error] [GLITCH:parity-nugrest] {"dM":1.8}
+[console.error] 2026-10-17T14:08:52.044+02:00  [ERROR] [console.error] [GLITCH:remote-buried] {"id":"BOT-RANCHO-06","depth":1.8,"lift":2.5,"fieldD":4.4}
+[console.error] 2026-10-17T14:08:53.401+02:00  [ERROR] [console.error] [GLITCH:parity-kb-unpredicted] {"x":-147,"y":19,"z":25,"force":14.2,"pull":false}
 {
  "gpu": {
   "renderer": "ANGLE (NVIDIA, NVIDIA GeForce RTX 3070 Ti (0x00002482) Direct3D11 vs_5_0 ps_5_0, D3D11)",

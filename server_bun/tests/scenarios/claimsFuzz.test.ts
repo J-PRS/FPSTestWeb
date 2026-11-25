@@ -2,21 +2,21 @@
 //
 // Where wireFuzz covers "what reaches a client", this covers "what a
 // client may make true": every damage/economy-bearing message type gets
-// honest and forged payloads driven through the REAL pipeline —
+// honest and forged payloads driven through the REAL pipeline - 
 // WIRE.validate (the GameServer-side gate) then
 // messages.handleMessage (rate limiter + checkIntent + handler). A
 // seeded op stream mixes live/dead/gone claimers, plausible and
 // out-of-range values, valid and bypassed validation.
 //
-// Invariants checked after EVERY op — a violation names a bug:
+// Invariants checked after EVERY op - a violation names a bug:
 //   * health/armor finite and in bounds (the NaN-poison class envClaims
-//     guards against — a NaN write once polluted tick broadcasts)
+//     guards against - a NaN write once polluted tick broadcasts)
 //   * isDead ⇒ health === 0 (the corpse-can't-have-hp class)
 //   * a claim from a gone player mutates nothing
 //   * a claim from a dead player never damages anyone else
 //   * exactly one claimAck per claimSeq-bearing claim
 //   * a non-claimer's health only drops when a damage-capable op ran
-//     this step — truth can't move without a validated cause
+//     this step - truth can't move without a validated cause
 import { describe, it, expect } from 'bun:test';
 import { mkRoom, step, lcg } from './harness.ts';
 import { WIRE } from '../../src/wire.ts';
@@ -55,8 +55,8 @@ function randDir(rng: () => number): { x: number; y: number; z: number } {
   return { x: v.x / l, y: v.y / l, z: v.z / l };
 }
 
-// One random claim payload — honest half the time, forged the rest.
-// The point isn't "will the validator catch this" (it should) — it's
+// One random claim payload - honest half the time, forged the rest.
+// The point isn't "will the validator catch this" (it should) - it's
 // that whatever gets through must still respect the truth invariants.
 function forgeClaim(rng: () => number, room: Room, claimer: PlayerState, others: string[]): Record<string, unknown> {
   const kind = rng();
@@ -189,7 +189,7 @@ describe('claims conformance fuzz', () => {
 
       const OPS = 220;
       for (let op = 0; op < OPS; op++) {
-        clock = wallMs(clock + 40 + Math.floor(rng() * 200)); // fake wall spacing — exercises limits without starving every claim
+        clock = wallMs(clock + 40 + Math.floor(rng() * 200)); // fake wall spacing - exercises limits without starving every claim
         const roll = rng();
         const before = snapshot(room);
         let opDesc = 'noop';
@@ -211,7 +211,7 @@ describe('claims conformance fuzz', () => {
             opDesc = `leave ${gone}`;
           }
         } else if (roll < 0.20) {
-          // Server kill — puts a real corpse in the room so dead-shooter
+          // Server kill - puts a real corpse in the room so dead-shooter
           // claims get exercised against something true.
           const id = pickAny();
           if (id) {
@@ -220,7 +220,7 @@ describe('claims conformance fuzz', () => {
             damageCapable = true;
           }
         } else {
-          // Claim op: pick a claimer — mostly live, sometimes dead,
+          // Claim op: pick a claimer - mostly live, sometimes dead,
           // sometimes fully gone.
           const ids = alive();
           const cid = rng() < 0.12 ? `ghost_${seed}` : pickAny();
@@ -231,10 +231,10 @@ describe('claims conformance fuzz', () => {
           opDesc = `${(claim as {type: string}).type} by ${cid}`;
           const entry = WIRE[(claim as {type: keyof typeof WIRE}).type] as { validate?: (o: Record<string, unknown>) => { success: boolean; data?: ClientMessage } } | undefined;
           let msg = claim as unknown as ClientMessage;
-          // ~20% of claims bypass the validator — the model for a
+          // ~20% of claims bypass the validator - the model for a
           // validator GAP. Handlers must either survive or throw inside
           // drainCommands' containment; a validated message may NEVER
-          // throw (that's the same contract intentConsumers pins —
+          // throw (that's the same contract intentConsumers pins - 
           // validate-ok ⇒ handler-safe).
           const bypass = rng() < 0.2;
           let acceptedByGate = false;
@@ -246,14 +246,14 @@ describe('claims conformance fuzz', () => {
             acceptedByGate = !bypass;
           }
           if (!bypass && entry?.validate && !acceptedByGate) {
-            // Production drops the rejected message — it never reaches
+            // Production drops the rejected message - it never reaches
             // the room. Assert the drop itself mutated nothing.
           } else {
             const throwBefore = room.health.get('handlerThrow') ?? 0;
             room.commands.push({ playerId: cid, msg, at: clock });
             // A claim is damage-capable when it could reach a damage
             // path AND the claimer is in a state to author it. Dead/
-            // gone claimers can't hurt anyone — that's an invariant,
+            // gone claimers can't hurt anyone - that's an invariant,
             // not an exception.
             const claimerLive = !!claimer && !claimer.isDead;
             const t = (msg as { type: string }).type;
@@ -264,14 +264,14 @@ describe('claims conformance fuzz', () => {
         }
 
         step(room, 1);
-        // Server heals/regen can move hp up — never down. Damage-capable
+        // Server heals/regen can move hp up - never down. Damage-capable
         // is only about downward moves.
         checkInvariants(`seed=${seed} op=${op}`, before, opDesc, damageCapable);
-        // A validated message must NEVER throw in the handler — the
+        // A validated message must NEVER throw in the handler - the
         // validator is the contract, and a throw means it passed an
         // unsafe shape through.
         if (throwCtx && (room.health.get('handlerThrow') ?? 0) > throwCtx.before) {
-          if (throwCtx.accepted) violations.push(`seed=${seed} op=${op}: VALIDATED message threw — validator passed an unsafe shape (${throwCtx.desc})`);
+          if (throwCtx.accepted) violations.push(`seed=${seed} op=${op}: VALIDATED message threw - validator passed an unsafe shape (${throwCtx.desc})`);
         }
       }
 

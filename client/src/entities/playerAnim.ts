@@ -14,12 +14,12 @@ import type { PlayerModelVariant } from './PlayerModel.js';
 const logger = new ChildLogger('PlayerModel');
 
 
-// A missing clip is authored into the GLB — the variant's whole fleet
+// A missing clip is authored into the GLB - the variant's whole fleet
 // misses the same set, so the dedupe is (variant, clip) per session,
 // not per model instance. 20 bots of one rig warn once, not 20 times.
 const warnedAnimMisses = new Set<string>();
 
-/** The model-side surface PlayerAnim reads — live getters, so the rig
+/** The model-side surface PlayerAnim reads - live getters, so the rig
  *  fallback's pose/variant re-assignment stays visible after attach. */
 export interface PlayerAnimHost {
   readonly variant: PlayerModelVariant;
@@ -38,32 +38,32 @@ export class PlayerAnim {
   mixer: THREE.AnimationMixer | null = null;
   readonly animations: Map<string, THREE.AnimationAction> = new Map();
   private _loaded = false;
-  // Requests that arrive before the GLB lands — anim state still applies
+  // Requests that arrive before the GLB lands - anim state still applies
   // on load instead of warning against an empty map.
   private _queuedAnim: string | null = null;
   currentAction: THREE.AnimationAction | null = null;
   /** Manual weight ramps, stepped in tick(). three's fadeIn/fadeOut
    *  hardcode interpolant endpoints 0→1 / 1→0 regardless of live weight,
-   *  so re-firing an action mid-transition snaps its weight to 0 — and a
+   *  so re-firing an action mid-transition snaps its weight to 0 - and a
    *  sub-1 coverage frame mixes toward bind pose (the T-pose flash on
    *  spam). These fades ramp from the action's live weight instead. */
   private fades = new Map<THREE.AnimationAction, {
     from: number; to: number; t: number; dur: number;
   }>();
   currentState: AnimationState = 'idle';
-  // Facing-frame locomotion direction, quantized to 8 sectors — feeds the
+  // Facing-frame locomotion direction, quantized to 8 sectors - feeds the
   // KevDev directional clip table when state is 'walk'/'run'.
   private locoDir: LocoDir = 'F';
-  /** True while a dedicated directional clip drives the current action —
+  /** True while a dedicated directional clip drives the current action -
    *  callers skip the reverse-playback/strafe-lean fallbacks then. */
   dirClipActive = false;
   currentClipName: string | null = null;
-  /** Clip handoff moment — fades.ts ramps for ~0.2s, but the freed
+  /** Clip handoff moment - fades.ts ramps for ~0.2s, but the freed
    *  binding's restore-to-bind can still pose bones on the frame after.
    *  The model-offset canary reads posed bounds, so a mid-handoff sample
    *  (corpse pose bleeding into idle) flags as a sink that isn't real. */
   private clipSetAt = 0;
-  /** True while a crossfade is live or a clip swap is still settling —
+  /** True while a crossfade is live or a clip swap is still settling -
    *  anything that measures posed geometry should skip this window. */
   get transitioning(): boolean {
     return this.fades.size > 0 || performance.now() - this.clipSetAt < 400;
@@ -86,7 +86,7 @@ export class PlayerAnim {
 
   /** Called when the GLB lands: start whatever the last request was
    *  (remotes spawn mid-load and ask for Running/Walking before the
-   *  mixer exists). The default goes through the state table — a bare
+   *  mixer exists). The default goes through the state table - a bare
    *  'Idle' name only exists on knight's rig, other variants resolve
    *  their own idle. */
   markLoaded(): void {
@@ -96,19 +96,19 @@ export class PlayerAnim {
     this._queuedAnim = null;
   }
 
-  // Mannequin/knight clips need their hip XZ root motion stripped — the
+  // Mannequin/knight clips need their hip XZ root motion stripped - the
   // entity owns world position, and loop clips otherwise translate the
   // mesh out from under the hitbox each cycle. Y stays (the crouch dip).
   registerClip(clip: THREE.AnimationClip, mann: boolean, knight: boolean, rootMotion: Set<string>): void {
     // Garbage-keyframe guard: corrupt exports (class_heavy ships ~1e26
     // translation keys in Shoot_SingleShot_AR and ~1e28 translations AND
     // ~1e32 quats in Reload) throw every vert weighted to the bone past
-    // the skybox — the 'model-stretch' glitch. Bounds per track path are
+    // the skybox - the 'model-stretch' glitch. Bounds per track path are
     // wide vs authored ranges (cm rigs top out ~50 pos, quats are unit,
     // bone scales ~1): only bit-rot fails them, and a poisoned track is
     // dropped whole rather than interpolated into the corruption.
     clip.tracks = clip.tracks.filter((t): boolean => {
-      // Non-monotonic/NaN key TIMES are poison too — the interpolant
+      // Non-monotonic/NaN key TIMES are poison too - the interpolant
       // binary-searches them, lands off the end, and cubic-extrapolates
       // into km-scale bone fliers (class_heavy: 154 such channels in
       // Shoot_SingleShot_AR). Can't re-sort without re-sorting values.
@@ -122,9 +122,9 @@ else if (t.name.endsWith('.scale')) {cap = 1e3;}
       for (const v of t.values) {if (!Number.isFinite(v) || Math.abs(v) > cap) {return false;}}
       return true;
     });
-    // A clip the filter gutted whole still registers — a zero-track
+    // A clip the filter gutted whole still registers - a zero-track
     // action runs, covers nothing, and reads as the bind pose for the
-    // clip's duration (polyart's poisoned Shoot/Reload — the "heavy
+    // clip's duration (polyart's poisoned Shoot/Reload - the "heavy
     // robot T-posing sometimes" report). Skip it so the candidate
     // resolver misses onto a real clip.
     if (clip.tracks.length === 0) {
@@ -142,7 +142,7 @@ else if (t.name.endsWith('.scale')) {cap = 1e3;}
         clip.tracks = clip.tracks.filter((t): boolean => {
           const bn = normBone(t.name.slice(0, t.name.indexOf('.')));
           // Arm tracks always yield; torso quat tracks too (aim layer
-          // owns them now) — position tracks stay for the stride bob.
+          // owns them now) - position tracks stay for the stride bob.
           if (AIM_BONE_MASK.has(bn)) {return false;}
           if (t.name.endsWith('.quaternion') && AIM_TORSO_BONES.has(bn)) {return false;}
           return true;
@@ -155,7 +155,7 @@ else if (t.name.endsWith('.scale')) {cap = 1e3;}
     if (mann) {this.animations.set(`UAL_${  clip.name}`, action);}
   }
 
-  /** Authored clips can bake a facing turn into the hip track — the
+  /** Authored clips can bake a facing turn into the hip track - the
    *  polyart pack's Idle_Ducking_ar carries the body at +95° vs the
    *  ~-138° every other clip agrees on, so skiing flipped him toward
    *  the camera. Measure each clip's first key on the animated hip
@@ -168,7 +168,7 @@ else if (t.name.endsWith('.scale')) {cap = 1e3;}
     const q = new THREE.Quaternion();
     // Track names may carry loader dedup suffixes (Hips_1) and rigs can
     // contain more than one 'Hips' node, so resolve each quaternion
-    // track's target and keep the shallowest real bone — the node the
+    // track's target and keep the shallowest real bone - the node the
     // clips actually rotate.
     const hipTrackOf = (clip: THREE.AnimationClip): { tr: THREE.KeyframeTrack; node: THREE.Object3D } | null => {
       let best: { tr: THREE.KeyframeTrack; node: THREE.Object3D } | null = null;
@@ -183,7 +183,7 @@ else if (t.name.endsWith('.scale')) {cap = 1e3;}
       return best ?? any;
     };
     // Yaw must be measured in WORLD space: hips whose parent carries a
-    // non-Y rotation (M2M rigs — 'root' bakes Blender's -90° X flip) report
+    // non-Y rotation (M2M rigs - 'root' bakes Blender's -90° X flip) report
     // a local-quat yaw that diverges nonlinearly from the rendered facing,
     // so corrections land at the wrong magnitude. The world-Y twist of
     // parentQ*key moves 1:1 with the RotY premultiply applied below.
@@ -202,7 +202,7 @@ else if (t.name.endsWith('.scale')) {cap = 1e3;}
     };
     model.updateMatrixWorld(true);
     const canonical = ((): number | null => {
-      // A rig's own authored clips set the convention — a retarget pack
+      // A rig's own authored clips set the convention - a retarget pack
       // can outnumber them (29 baked vs 16 native on class_heavy) and
       // swing the vote to the bake's frame, rotating the native set.
       // When natives exist they alone define canonical; pure-bake rigs
@@ -229,7 +229,7 @@ else if (t.name.endsWith('.scale')) {cap = 1e3;}
     if (canonical === null) {return;}
     // clipYawFix is an explicit unwind: rigs whose whole retarget set
     // shares the wrong convention (100%-bake rigs) can't derive a target
-    // from local-track yaw — the armature parent carries its own offset —
+    // from local-track yaw - the armature parent carries its own offset -
     // so every hip track just gets premultiplied by the fix, no measure.
     const fixRad = RIG_MANIFEST[this.host.variant]?.clipYawFix ?? 0;
     const fixed: string[] = [];
@@ -243,7 +243,7 @@ else if (t.name.endsWith('.scale')) {cap = 1e3;}
       while (delta > Math.PI) {delta -= 2 * Math.PI;}
       while (delta < -Math.PI) {delta += 2 * Math.PI;}
       if (Math.abs(delta) < 0.5) {continue;}
-      // Every hip-skeleton copy carries the same yaw — retarget fan-out
+      // Every hip-skeleton copy carries the same yaw - retarget fan-out
       // ships one track per skin joint, so the fix lands on all of them
       // or the meshes rotate away from each other.
       const hipBase = hit.node.name.replace(/_\d+$/, '');
@@ -277,7 +277,7 @@ else if (t.name.endsWith('.scale')) {cap = 1e3;}
     if (!this._loaded) { this._queuedAnim = name; return; }
     const base = this.animations.get(name);
     if (!base) {
-      // An EMPTY table is the pre-bake window — zero-native-clip variants
+      // An EMPTY table is the pre-bake window - zero-native-clip variants
       // (cybersoldier) resolve every state to a miss until the retarget
       // lands; warning there is noise. A miss inside a populated set is
       // the real defect the warn exists for.
@@ -289,7 +289,7 @@ else if (t.name.endsWith('.scale')) {cap = 1e3;}
         }
       }
       // Zero-native-clip variants (cybersoldier) resolve every state to a
-      // missing fallback until the async retarget bake lands — returning
+      // missing fallback until the async retarget bake lands - returning
       // with no action running holds the model at bind pose for the whole
       // window. Any real clip beats bind pose, so park on the idle loop
       // (or the first available clip) while the requested one is absent.
@@ -300,7 +300,7 @@ else if (t.name.endsWith('.scale')) {cap = 1e3;}
       return;
     }
     const action = this.host.distal.action(base, this.mixer!);
-    // Same clip re-requested (jump↔jet share clips on the class rigs) —
+    // Same clip re-requested (jump↔jet share clips on the class rigs) -
     // refading an already-running action dips its weight through 0 and
     // flashes the bind pose; oneshots still restart since a replay is
     // the point of re-firing them. The isRunning check is the stall
@@ -313,7 +313,7 @@ else if (t.name.endsWith('.scale')) {cap = 1e3;}
       return;
     }
 
-    // (no per-clip head bookkeeping — the pitch un-apply in tick() handles
+    // (no per-clip head bookkeeping - the pitch un-apply in tick() handles
     // both tracked and untracked head bones, including the case where the
     // mixer skips writing because the track value didn't change)
 
@@ -321,7 +321,7 @@ else if (t.name.endsWith('.scale')) {cap = 1e3;}
     if (prev && prev !== action) {this.fadeAction(prev, 0, 0.2);}
 
     action.reset();
-    // Pistol_Shoot's first ~180ms is a draw wind-up — an arm sweeps wide
+    // Pistol_Shoot's first ~180ms is a draw wind-up - an arm sweeps wide
     // before settling on target. Replayed every shot it reads as the
     // model spreading its arms each trigger pull. Skip to the aimed
     // frame and crossfade fast so the snap reads as recoil, not a draw.
@@ -335,7 +335,7 @@ else if (t.name.endsWith('.scale')) {cap = 1e3;}
     this.fadeAction(action, 1, isShoot ? 0.06 : 0.2);
     action.timeScale = 1;
     // Death: play once, clamp the corpse.
-    // Jump: Tribes-style fall cycle — ping-pong at ~1/3 speed. LoopRepeat
+    // Jump: Tribes-style fall cycle - ping-pong at ~1/3 speed. LoopRepeat
     // restarts the clip every cycle (bunny-hop midair); a frozen clamp
     // reads as a statue. The slow reversed tuck↔extend cycle reads as
     // flailing/swimming through air and needs no separate fall anim.
@@ -345,7 +345,7 @@ else if (t.name.endsWith('.scale')) {cap = 1e3;}
     } else if (ONESHOT_CLIPS.has(name)) {
       action.setLoop(THREE.LoopOnce, 1);
       // A finished unclamped action gets deactivated by the mixer, and a
-      // deactivated binding restores the bone's ORIGINAL transform — the
+      // deactivated binding restores the bone's ORIGINAL transform - the
       // literal bind-pose flash when the sole covering action ends before
       // the next state takes over. Clamp every oneshot's tail; the state
       // machine time-reverts these anyway, so the freeze is invisible.
@@ -369,7 +369,7 @@ else if (t.name.endsWith('.scale')) {cap = 1e3;}
   /** Facing-frame velocity → 8-way dir; when the KevDev directional clips
    *  baked, walk/run re-resolves onto the matching stride (phase carried
    *  over so the footfall doesn't pop). Returns true while a dedicated
-   *  clip drives the motion — callers drop the reverse/lean fallbacks. */
+   *  clip drives the motion - callers drop the reverse/lean fallbacks. */
   setLocomotionVector(fwd: number, side: number): boolean {
     const dir = DIR8[((Math.round(Math.atan2(side, fwd) / (Math.PI / 4)) % 8) + 8) % 8];
     if (dir !== this.locoDir) {
@@ -381,7 +381,7 @@ else if (t.name.endsWith('.scale')) {cap = 1e3;}
   }
 
   // Locomotion direction: sectors without a dedicated clip run the
-  // walk/run clip in reverse (the UE "Rate Scale -1" blendspace trick —
+  // walk/run clip in reverse (the UE "Rate Scale -1" blendspace trick -
   // the footstep phase flips too, which is what kills the moonwalk look).
   setLocomotionReversed(rev: boolean): void {
     const a = this.currentAction;
@@ -403,14 +403,14 @@ else if (t.name.endsWith('.scale')) {cap = 1e3;}
   }
 
   // Force animation switch without checking current state (for hysteresis).
-  // keepPhase carries the outgoing clip's cycle position into the new one —
+  // keepPhase carries the outgoing clip's cycle position into the new one -
   // used when a locomotion direction flip re-resolves walk/run mid-stride.
   forceAnimationState(state: AnimationState, keepPhase = false): void {
     const prev = this.currentAction;
     const phase = keepPhase && prev ? prev.time / Math.max(prev.getClip().duration, 1e-6) : 0;
     this.currentState = state;
     this.dirClipActive = false;
-    // The whole cascade lives in clipCandidates — knight/class tables,
+    // The whole cascade lives in clipCandidates - knight/class tables,
     // directional strides, per-variant overrides, UAL→native fallback,
     // in that order. The last candidate is always a table-native name
     // played unconditionally (missing clip = hold pose, not snap).
@@ -423,11 +423,11 @@ else if (t.name.endsWith('.scale')) {cap = 1e3;}
       this.playAnimation(c.name, c.dir ? phase : 0);
       return;
     }
-    // Empty table (class-body anims gap) — hold the previous action.
+    // Empty table (class-body anims gap) - hold the previous action.
   }
 
   /**
-   * Bake the Quaternius UAL clips onto the robot skeleton — once per
+   * Bake the Quaternius UAL clips onto the robot skeleton - once per
    * process. The first loaded model pays the resample; every later
    * instance reuses the name-keyed clip data (all robots share the same
    * rest pose, so the results are identical).
@@ -437,26 +437,26 @@ else if (t.name.endsWith('.scale')) {cap = 1e3;}
     if (!model) {return;}
     const adopt = (baked: Map<string, THREE.AnimationClip>): void => {
       if (this.host.disposed || !this.mixer || !this.host.model) {return;}
-      // Baked clips arrive fully cooked — hip-XZ strip and the
+      // Baked clips arrive fully cooked - hip-XZ strip and the
       // mannequin aim-layer carve are applied at bake time.
       // `__holdbake1` marks packs whose arm tracks already carry the
-      // hip-fire grip — the runtime holdBones compose stands down.
+      // hip-fire grip - the runtime holdBones compose stands down.
       this.host.pose.holdBaked = baked.has('__holdbake1');
       for (const [name, clip] of baked) {
         if (name === '__holdbake1') {continue;}
         this.animations.set(name, this.mixer.clipAction(clip));
       }
-      // Baked clips land AFTER the load-time alignHipYaw ran — for
+      // Baked clips land AFTER the load-time alignHipYaw ran - for
       // retarget-only rigs that pass saw an empty table and did nothing.
       // Re-run so the bake's own hip convention gets canonicalized.
       if (CLASS_BODY_SPEC[this.host.variant]) {this.alignHipYaw();}
-      // Aim clips ride inside the retarget pack for rigs like robot —
+      // Aim clips ride inside the retarget pack for rigs like robot -
       // the load-time aim-layer build saw an empty table for them.
       // Robot's aim clips carry pitch in the spine tracks, so his mask
       // includes the torso chain (arm-only sweeps horizontally).
       if ([...baked.keys()].some((n): boolean => n.includes('Aim_')))
         {this.host.pose.buildAimLayer(this.mixer, this.animations, this.host.variant === 'robot');}
-      // Re-resolve the current state onto the better clip if one landed —
+      // Re-resolve the current state onto the better clip if one landed -
       // the baked names now sit in the same candidate table the state
       // resolver reads, so let it pick (a bare 'Idle' name doesn't exist
       // on every rig).
@@ -493,13 +493,13 @@ else if (t.name.endsWith('.scale')) {cap = 1e3;}
     // Stalled-cover guard: a disabled sole action restores bind pose the
     // next mixer tick. If the current action ever stops running outside
     // death, re-enter the state rather than let the body T-pose. A
-    // finished oneshot parked on clampWhenFinished reads paused — its
+    // finished oneshot parked on clampWhenFinished reads paused - its
     // tail pose IS the cover, not a stall; re-entering replays the
     // clip forever (perf run: 'shoot' state looping every clip-length).
     if (this.currentAction && !this.currentAction.isRunning() && !this.currentAction.paused && this.currentState !== 'death') {
       if (!warnedAnimMisses.has('__stall')) {
         warnedAnimMisses.add('__stall');
-        logger.warn(`Anim action stalled in state '${this.currentState}' (${this.currentClipName}) — re-entering`);
+        logger.warn(`Anim action stalled in state '${this.currentState}' (${this.currentClipName}) - re-entering`);
       }
       // Re-entering restarts the clip at t=0 - the stalled pose snaps to
       // cycle start = a visible pop every stall. Carry the dead action's

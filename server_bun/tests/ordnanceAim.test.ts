@@ -4,18 +4,18 @@ import { weaponStats } from '../src/weaponStats.ts';
 import { WeaponType } from '../../shared/weapons.ts';
 
 /** Ordnance aim is a decision about where the blast can reach, not where
- *  the body is. The EV argmax replaces a hard airborne cutoff — grounded
+ *  the body is. The EV argmax replaces a hard airborne cutoff - grounded
  *  targets get the dirt under them, airborne targets get the risky
  *  direct shot because the ground can't splash them. */
-describe('ordnanceAimY — EV ordnance aim', () => {
+describe('ordnanceAimY - EV ordnance aim', () => {
   it('fires the dirt under a grounded target', () => {
     // RL at 40m: direct odds are thin at this flight time, ground splash
-    // is nearly guaranteed — the argmax picks the ground point.
+    // is nearly guaranteed - the argmax picks the ground point.
     const aim = { x: 0, y: 11, z: 0 };
     expect(ordnanceAimY(aim, 10, 40, WeaponType.RocketLauncher)).toBe(10.5);
   });
   it('takes the risky direct when the target is airborne', () => {
-    // 20m above the ground: the blast can't reach — no point aiming at
+    // 20m above the ground: the blast can't reach - no point aiming at
     // dirt, so the shot stays on the body.
     const aim = { x: 0, y: 30, z: 0 };
     expect(ordnanceAimY(aim, 10, 40, WeaponType.RocketLauncher)).toBe(30);
@@ -30,7 +30,7 @@ describe('ordnanceAimY — EV ordnance aim', () => {
     expect(ordnanceAimY(aim, 10, 40, WeaponType.MissileLauncher)).toBe(10.5);
   });
   it('a huge blast still reaches a target 10m up', () => {
-    // Mortar: 18m envelope — 10m of lift stays inside the radius edge
+    // Mortar: 18m envelope - 10m of lift stays inside the radius edge
     // where the ground shot pays more than the thin direct. The return
     // is the launch aim, not the pop point: drop comp lifts it +3.5 so
     // the gravity arc lands ON the ground point under the target.
@@ -39,9 +39,9 @@ describe('ordnanceAimY — EV ordnance aim', () => {
   });
 });
 
-/** conn counts trigger pulls that tagged at least one victim — a flak
+/** conn counts trigger pulls that tagged at least one victim - a flak
  *  fan is 1 conn of ~8 hits, not 8 conn. Deduped on the pull nonce. */
-describe('weaponStats conn — pull-level connects', () => {
+describe('weaponStats conn - pull-level connects', () => {
   it('pellets of one pull count once; separate pulls count each', () => {
     const w = weaponStats as unknown as { table: Record<string, Record<string, { conn: number; hits: number }>> };
     weaponStats.record('test-conn', 'w-testfan', 10, false, true, 30, 'pull-1');

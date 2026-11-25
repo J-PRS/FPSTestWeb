@@ -7,7 +7,7 @@ describe('scenario: creature hunts a player', () => {
     const w = watch(room);
     const bot = room.players.getPlayer('BOT-VEKTOR-01')!;
     bot.health = 500; // survive long enough for several pounces
-    // Creatures seed on the first tick near players — step once so the
+    // Creatures seed on the first tick near players - step once so the
     // roster isn't empty, then park the bot next to a real crawler. A
     // roaming bot would outrun the hop sim; the hunt chain is under test,
     // not the bot's evasion.

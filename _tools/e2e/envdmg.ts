@@ -1,5 +1,5 @@
 /**
- * envdmg.ts — does a client-sent environmentDamage claim over the RTC tier
+ * envdmg.ts - does a client-sent environmentDamage claim over the RTC tier
  * get applied by the server? Repro for "bots shoot me, I take no damage".
  *
  *   bun _tools/e2e/envdmg.ts
@@ -19,7 +19,7 @@ try {
   const tier = await c.test<string>(`t.networkManager.transportTier ?? t.networkManager.ws?.tier`);
   console.log('tier:', tier);
 
-  // Spawn protection is 2s — wait it out so protectedUntil can't mask this.
+  // Spawn protection is 2s - wait it out so protectedUntil can't mask this.
   await sleep(3000);
   const hp0 = await c.test<number>(`t.player.health`);
   console.log('hp before:', hp0);
@@ -35,7 +35,7 @@ try {
   const hp2 = await c.test<number>(`t.player.health`);
   console.log('hp after tagged 9:', hp2);
 
-  console.log(hp1 < hp0 && hp2 < hp1 ? 'PASS envDamage applied over ' + tier : 'FAIL — claims sent, health unchanged');
+  console.log(hp1 < hp0 && hp2 < hp1 ? 'PASS envDamage applied over ' + tier : 'FAIL - claims sent, health unchanged');
 } finally {
   await closeClient(c);
   console.log('--- server log tail ---');

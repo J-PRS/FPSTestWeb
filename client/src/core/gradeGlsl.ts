@@ -1,17 +1,17 @@
 import { TONE_MAPPING_EXPOSURE } from './config.js';
 
-// Authored colors in our custom ShaderMaterials are DISPLAY-referred —
+// Authored colors in our custom ShaderMaterials are DISPLAY-referred - 
 // written to look correct when gl_FragColor goes straight to canvas.
 // The composer instead grades a linear HDR buffer with ACES + sRGB
 // encode, so those raw values get lifted mid-tone ("washed out"), and
 // adding tonemapping_fragment/colorspace_fragment naively does the same
 // lift on the CANVAS path.
 //
-// ungradeColor() inverts the whole output transform — sRGB decode, then
+// ungradeColor() inverts the whole output transform - sRGB decode, then
 // the exact ACESFilmic fit inverse (Hill matrices + rrtOdtFit quadratic)
-// + exposure — so `ungradeColor(c)` followed by the two output chunks
+// + exposure - so `ungradeColor(c)` followed by the two output chunks
 // reproduces c bit-for-bit on BOTH paths. Values with a channel >1 are
-// HDR emitters (sun disc) — they pass through untouched so the linear
+// HDR emitters (sun disc) - they pass through untouched so the linear
 // buffer keeps >1 luminance for bloom to threshold.
 export const UNGRADE_GLSL = /* glsl */ `
 vec3 ungradeColor(vec3 disp) {
@@ -34,10 +34,10 @@ vec3 ungradeColor(vec3 disp) {
   return max(ACESInputInv * x, vec3(0.0)) / (${TONE_MAPPING_EXPOSURE.toFixed(4)} / 0.6);
 }
 
-// Terrain bloom guard — runs AFTER ungradeColor, in the same HDR-linear
+// Terrain bloom guard - runs AFTER ungradeColor, in the same HDR-linear
 // space bloom thresholds. Bloom's 1.3 gate has a 0.25 soft knee, so
 // linear luminance from ~1.05 up already blooms partially. Terrain is NOT
-// an emitter (bloom is for explosions, projectiles and trails) — hard
+// an emitter (bloom is for explosions, projectiles and trails) - hard
 // clamp its luminance to 0.95 so it sits safely below the soft-knee start
 // and contributes zero bloom. Real emitters (sun disc, trails, VFX) write
 // their own >1 color and never pass through this call.

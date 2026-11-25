@@ -20,31 +20,31 @@ const countSpan = (n: number): string => `<span class="${n > 0 ? 'hot' : 'dim'}"
 
 export class HUD {
   private el: HTMLDivElement;
-  health: HTMLSpanElement  // public — HudStats family paints it;
-  energy: HTMLSpanElement  // public — HudStats family paints it;
+  health: HTMLSpanElement  // public - HudStats family paints it;
+  energy: HTMLSpanElement  // public - HudStats family paints it;
   private ammo: HTMLSpanElement;
   private beltFill!: HTMLElement;
-  speed: HTMLSpanElement  // public — HudStats family paints it;
-  speedH: HTMLSpanElement  // public — HudStats family paints it;
-  speedV: HTMLSpanElement  // public — HudStats family paints it;
-  kills: HTMLSpanElement  // public — HudStats family paints it;
-  state: HTMLSpanElement  // public — HudStats family paints it;
-  ping: HTMLSpanElement  // public — HudStats family paints it;
-  loss: HTMLSpanElement  // public — HudStats family paints it;
-  jitter: HTMLSpanElement  // public — HudStats family paints it;
-  fps: HTMLSpanElement  // public — HudStats family paints it;
+  speed: HTMLSpanElement  // public - HudStats family paints it;
+  speedH: HTMLSpanElement  // public - HudStats family paints it;
+  speedV: HTMLSpanElement  // public - HudStats family paints it;
+  kills: HTMLSpanElement  // public - HudStats family paints it;
+  state: HTMLSpanElement  // public - HudStats family paints it;
+  ping: HTMLSpanElement  // public - HudStats family paints it;
+  loss: HTMLSpanElement  // public - HudStats family paints it;
+  jitter: HTMLSpanElement  // public - HudStats family paints it;
+  fps: HTMLSpanElement  // public - HudStats family paints it;
   crosshair: HTMLDivElement;
-  hitMarker: HTMLDivElement  // public — HudStats family paints it;
+  hitMarker: HTMLDivElement  // public - HudStats family paints it;
   private minimap: Minimap;
   private cmdmap: CommandMap;
-  dmgVignette: HTMLDivElement  // public — HudStats family paints it;
-  dmgEdge: HTMLDivElement  // public — HudStats family paints it;
-  dmgDir: HTMLDivElement  // public — HudStats family paints it;
-  dmgDirArc: HTMLDivElement  // public — HudStats family paints it;
-  ghostBar: HTMLDivElement  // public — HudStats family paints it;
+  dmgVignette: HTMLDivElement  // public - HudStats family paints it;
+  dmgEdge: HTMLDivElement  // public - HudStats family paints it;
+  dmgDir: HTMLDivElement  // public - HudStats family paints it;
+  dmgDirArc: HTMLDivElement  // public - HudStats family paints it;
+  ghostBar: HTMLDivElement  // public - HudStats family paints it;
   private indicators!: PlayerIndicators;
   // Per-frame stat painter (vitals, speed, telemetry, slots,
-  // hit marker, damage fx, buffs, fps) — hud/hudStats.ts
+  // hit marker, damage fx, buffs, fps) - hud/hudStats.ts
   private stats!: HudStats;
   playerList: HTMLDivElement;
   private ballCountEl: HTMLDivElement;
@@ -56,9 +56,9 @@ export class HUD {
   private tsB: HTMLElement;
   private heldCount: HTMLDivElement;
   private classicScore: HTMLDivElement;
-  armor: HTMLSpanElement  // public — HudStats family paints it;
-  armorBar: HTMLDivElement  // public — HudStats family paints it;
-  buffsRow: HTMLDivElement  // public — HudStats family paints it;
+  armor: HTMLSpanElement  // public - HudStats family paints it;
+  armorBar: HTMLDivElement  // public - HudStats family paints it;
+  buffsRow: HTMLDivElement  // public - HudStats family paints it;
 
   constructor() {
     const d = createHudDom();
@@ -128,7 +128,7 @@ export class HUD {
 
   private lastSheepShown = -1;
   private lastEnergyShown = -1;
-  /** Own sheep score under the crosshair — same thresholds/colors as the
+  /** Own sheep score under the crosshair - same thresholds/colors as the
    *  bot indicator badges so the number reads identically everywhere. */
   setSheep(shown: number): void {
     if (shown === this.lastSheepShown) {return;}
@@ -141,7 +141,7 @@ export class HUD {
     this.sheepReadout.style.color = sheepColor;
   }
 
-  /** Total mechanical energy (KE+PE) as equivalent flat-ground speed —
+  /** Total mechanical energy (KE+PE) as equivalent flat-ground speed - 
    *  ½v² + g·h reads in m²/s², but "42 E" where E is sqrt(2·E) keeps the
    *  number in the same m/s head-units as the speedo. Suffix shows the
    *  split so height↔speed conversion is visible mid-ski. */
@@ -155,7 +155,7 @@ export class HUD {
     this.energyReadout.textContent = `E ${shown} (${k}k ${p}p)`;
   }
 
-  /** Air/ground probe under the energy readout — tag plus height above
+  /** Air/ground probe under the energy readout - tag plus height above
    *  the terrain surface so the grounded flag's actual behavior is visible. */
   setGround(grounded: boolean, terrainDist: number): void {
     const text = `[${grounded ? 'G' : 'A'}] ${Math.max(0, terrainDist).toFixed(1)}m`;
@@ -163,7 +163,7 @@ export class HUD {
     this.groundReadout.textContent = text;
   }
 
-  /** Kill feed — "shooter [weapon] ▸ target" under the match strip. Timed
+  /** Kill feed - "shooter [weapon] ▸ target" under the match strip. Timed
    *  fade, capped at 6 rows; textContent only (names are server strings). */
   feedKill(shooter: string, target: string, localIsShooter: boolean, localIsTarget: boolean,
     meta?: { shooter?: string; target?: string; weapon?: number; air?: number; sName?: string; tName?: string }): void {
@@ -171,12 +171,12 @@ export class HUD {
   }
 
   /** Run clock is only meaningful while the wave director ticks (offline
-   *  sandbox) — online/matches it's a frozen 00:00, so hide it. */
+   *  sandbox) - online/matches it's a frozen 00:00, so hide it. */
   setTimerVisible(v: boolean): void {
     this.timerEl.style.display = v ? '' : 'none';
   }
 
-  /** Run clock — MM:SS, DOM write only when the second rolls over */
+  /** Run clock - MM:SS, DOM write only when the second rolls over */
   setTimer(seconds: number): void {
     const s = Math.floor(seconds);
     if (s === this.lastTimerSec) {return;}
@@ -185,20 +185,20 @@ export class HUD {
       `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`;
   }
 
-  /** Entity census row is a debug panel — shown by the ` toggle that
+  /** Entity census row is a debug panel - shown by the ` toggle that
    *  drives stats.js + perfHud, hidden in normal play. */
   setEntCountsVisible(v: boolean): void {
     this.ballCountEl.style.display = v ? 'block' : 'none';
   }
 
-  /** Live ball count — DOM write only on change */
+  /** Live ball count - DOM write only on change */
   setBallCount(n: number): void {
     if (n === this.lastBallCount) {return;}
     this.lastBallCount = n;
     this.ballCountEl.textContent = String(n);
   }
 
-  /** Detailed entity/effect census — bottom-left, DOM write only on change.
+  /** Detailed entity/effect census - bottom-left, DOM write only on change.
    *  Three lines: fodder, hunters (chase/attack you), and load counters
    *  that matter for perf (total targets, projectiles, active FX). */
   setEntityCounts(c: {
@@ -222,7 +222,7 @@ export class HUD {
   }
   private lastCountsKey = '';
 
-  /** Nugget Wars team totals — shown only while the mode runs. */
+  /** Nugget Wars team totals - shown only while the mode runs. */
   private lastTeamScore = '';
   setTeamScore(a: number, b: number): void {
     const key = `${a}|${b}`;
@@ -238,7 +238,7 @@ export class HUD {
     if (this.lastTeamScore !== 'off') {this.lastTeamScore = 'off'; this.teamScore.style.display = 'none';}
   }
 
-  /** ?mode=classic top-center readout — the Unity layout: "score - kills"
+  /** ?mode=classic top-center readout - the Unity layout: "score - kills"
    *  over a running-seconds clock. null hides it (non-classic modes). */
   private lastClassicKey = '';
   setClassicScore(parts: { score: number; kills: number; seconds: number } | null): void {
@@ -250,7 +250,7 @@ export class HUD {
     // wins, or the "0 - 0" line overlaps the ALPHA/BRAVO readout.
     if (this.lastTeamScore !== 'off' && this.lastTeamScore !== '') {this.classicScore.style.display = 'none'; return;}
     this.classicScore.style.display = 'block';
-    // Two children, written independently — the clock rolls at frame rate.
+    // Two children, written independently - the clock rolls at frame rate.
     const line = `${parts.score} - ${parts.kills}`;
     const kids = this.classicScore.children;
     if (kids[0]!.textContent !== line) {kids[0]!.textContent = line;}
@@ -271,13 +271,13 @@ export class HUD {
     ch.setMatchStatus(this, msLeft, flags);
   }
 
-  /** Nuggets collected + regen sliver — DOM writes only on change */
+  /** Nuggets collected + regen sliver - DOM writes only on change */
   setNuggets(n: number, regenFrac = 0): void {
     this.stats.setText(this.ammo, 'nuggets', String(n));
     this.stats.setStyle(this.beltFill, 'beltfill', 'transform', `scaleX(${regenFrac.toFixed(3)})`);
   }
 
-  /** Headhunt held tokens — the prominent counter above the stat block.
+  /** Headhunt held tokens - the prominent counter above the stat block.
    *  Font grows with the pile: your number inflating IS the warning
    *  that you're becoming the lobby's target. null or 0 hides it. */
   private lastHeldKey = '';
@@ -294,7 +294,7 @@ export class HUD {
     const num = this.heldCount.querySelector('#held-n') as HTMLElement;
     num.textContent = String(n);
     num.style.fontSize = `${size}px`;
-    // Top denomination colors your pile — a purple number means you're
+    // Top denomination colors your pile - a purple number means you're
     // carrying a purple-or-better hoard.
     this.heldCount.style.color = `#${tokenTier(n).color.toString(16).padStart(6, '0')}`;
   }
@@ -308,14 +308,14 @@ export class HUD {
   setScoreboardNetVisible(v: boolean): void { this.sb.setNetVisible(v); }
   setScoreboardTeamScores(s: { alpha: number; bravo: number } | null): void { this.sb.setTeamScores(s); }
 
-  /** Intermission footer on the board — "NEXT MATCH IN N". */
+  /** Intermission footer on the board - "NEXT MATCH IN N". */
   setScoreboardCountdown(secLeft: number | null): void { this.sb.setCountdown(secLeft); }
 
-  /** Header over the roster — "CAPTURE THE FLAG · Dangerous Crossing". */
+  /** Header over the roster - "CAPTURE THE FLAG · Dangerous Crossing". */
   setScoreboardTitle(t: string): void { this.sb.setTitle(t); }
 
   weaponBar!: HTMLDivElement;
-  weaponSlots: HTMLSpanElement[] = [];  // public — HudStats family paints it
+  weaponSlots: HTMLSpanElement[] = [];  // public - HudStats family paints it
   healthBar!: HTMLDivElement;
   energyBar!: HTMLDivElement;
   private sb!: Scoreboard;
@@ -332,7 +332,7 @@ export class HUD {
 
   // Death overlay: desaturate the world + dark vignette while dead.
   // Lives outside #hud (appended to body) so hide() doesn't remove it;
-  // pure DOM/CSS — one backdrop-filter composite, no render-pass cost.
+  // pure DOM/CSS - one backdrop-filter composite, no render-pass cost.
   deathOverlay: HTMLDivElement | null = null;
   deathClock: HTMLDivElement | null = null;
   diedAt = 0;
@@ -352,18 +352,18 @@ export class HUD {
     ch.setStatusFx(this, kind, label, on);
   }
 
-  // Cloak reads as indigo, shield as cyan, mend as green — the energy bar
+  // Cloak reads as indigo, shield as cyan, mend as green - the energy bar
   // shows the drain/soak underneath.
   setCloak(on: boolean): void { this.setStatusFx('cloak', 'CLOAKED', on); }
   setShield(on: boolean): void { this.setStatusFx('shield', 'SHIELDED', on); }
   setMend(on: boolean): void { this.setStatusFx('mend', 'MENDING', on); }
-  /** Local player took damage — vignette pulse scaled to the hit, plus a
+  /** Local player took damage - vignette pulse scaled to the hit, plus a
    *  directional arc pointing at the source when we know where it is. */
   showDamage(fromPos: THREE.Vector3 | null, damage: number): void {
     this.stats.damage(fromPos, damage);
   }
 
-  /** Shielded hit — same directional language but cyan: the bubble ate it. */
+  /** Shielded hit - same directional language but cyan: the bubble ate it. */
   showShieldDamage(fromPos: THREE.Vector3 | null, damage: number): void {
     this.stats.shieldDamage(fromPos, damage);
   }
@@ -376,7 +376,7 @@ export class HUD {
   private connFlashTxt = '';
   private connFlashCls: 'up' | 'warn' = 'up';
   private connLastTxt = '';
-  /** Server-flagged warning (anti-cheat verdict) — reuses the conn-banner
+  /** Server-flagged warning (anti-cheat verdict) - reuses the conn-banner
    *  slot in amber for a few seconds; setConnDown's per-frame pass renders
    *  it via the flash path. */
   serverWarn(text: string): void {
@@ -384,14 +384,14 @@ export class HUD {
     this.connFlashTxt = text;
     this.connFlashCls = 'warn';
   }
-  /** Live complaint feed — Logger WARN+ lines (ghost shells, dead lanes,
+  /** Live complaint feed - Logger WARN+ lines (ghost shells, dead lanes,
    *  GLITCH parity misses) surface in the conn-banner for a beat instead
    *  of only sitting in the console/log buffer. The down-state paint
    *  wins while the socket is actually out, so a complaint can't mask a
    *  real disconnect; the latest complaint wins the slot until it expires. */
   complaint(line: string): void {
     if (this.connDownAt) {return;}
-    // logLine is `${ts} [tag] [LEVEL] msg` — drop the timestamp, cap the
+    // logLine is `${ts} [tag] [LEVEL] msg` - drop the timestamp, cap the
     // banner at one readable line.
     const txt = line.replace(/^\S+ /, '').slice(0, 110);
     this.connFlashUntil = performance.now() + 4000;
@@ -404,18 +404,18 @@ export class HUD {
       if (!this.connDownAt) {this.connDownAt = now;}
       const s = (now - this.connDownAt) / 1000;
       // A reasoned close ('server restarting') names itself and reads
-      // amber — expected, transient. A silent 1006 keeps the generic red
-      // CONNECTION LOST — that's the one that means something broke.
+      // amber - expected, transient. A silent 1006 keeps the generic red
+      // CONNECTION LOST - that's the one that means something broke.
       // The reason text is wire jargon on prod - dev hosts keep it.
       const label = reason && isDevHost() ? reason.toUpperCase() : 'CONNECTION LOST';
-      this.paintConn(`${label} — reconnecting ${s.toFixed(1)}s`, reason ? 'warn' : 'down');
+      this.paintConn(`${label} - reconnecting ${s.toFixed(1)}s`, reason ? 'warn' : 'down');
       return;
     }
     if (this.connDownAt) {
       const s = (now - this.connDownAt) / 1000;
       this.connDownAt = 0;
       this.connFlashUntil = now + 4000;
-      this.connFlashTxt = `back online — was down ${s.toFixed(1)}s`;
+      this.connFlashTxt = `back online - was down ${s.toFixed(1)}s`;
     }
     if (now < this.connFlashUntil) {
       this.paintConn(this.connFlashTxt, this.connFlashCls);
@@ -447,7 +447,7 @@ export class HUD {
     this.cmdmap.update(pos, yaw, players, flags, nodes, spawnPools);
   }
 
-  /** A frame was presented — feeds the FPS readout. Called only on
+  /** A frame was presented - feeds the FPS readout. Called only on
    *  render frames; the loop ticks faster than renders under fps-cap. */
   markFrame(elapsed: number): void { this.stats.rendered(elapsed); }
 
@@ -462,16 +462,16 @@ export class HUD {
     this.indicators.update(playerId, position, camera, opts);
   }
 
-  /** CTF flag marker — same through-terrain DOM overlay as player dots,
+  /** CTF flag marker - same through-terrain DOM overlay as player dots,
    *  styled as a team-colored diamond so it can't be mistaken for a player.
-   *  `kind:'stand'` draws the hollow socket the flag diamond nests in —
+   *  `kind:'stand'` draws the hollow socket the flag diamond nests in - 
    *  paired at home they read as one complete mark. */
   updateFlagIndicator(id: string, position: { x: number; y: number; z: number },
                       camera: THREE.Camera, team: TeamId | 'rabbit' | 'neutral', kind: 'flag' | 'stand' = 'flag'): void {
     this.indicators.update(id, position, camera, { variant: `${kind} ${team}` });
   }
 
-  /** Targeting-beacon aim reticles — Deployables solves both lob roots
+  /** Targeting-beacon aim reticles - Deployables solves both lob roots
    *  each frame (low/direct + high arc) and hands the world-space aim
    *  points here; null hides that marker. `reachable=false` means the
    *  current gun's arc can't carry that far (single shared marker). */
@@ -492,7 +492,7 @@ export class HUD {
     }
     el.classList.toggle('noarc', !reachable);
     const v = this._beaconProj.copy(point).project(camera);
-    if (v.z > 1) { // behind the camera — no honest on-screen position
+    if (v.z > 1) { // behind the camera - no honest on-screen position
       el.classList.add('hidden');
       return;
     }
@@ -501,7 +501,7 @@ export class HUD {
     ndcToClient(v.x, v.y, scr);
     let {x} = scr;
     let {y} = scr;
-    // Long lobs aim nearly overhead — the aim point leaves the frustum but
+    // Long lobs aim nearly overhead - the aim point leaves the frustum but
     // the reticle must survive, so off-screen positions clamp to the edge
     // pointing at the arc (same read as off-screen player indicators).
     const m = 14;
@@ -528,7 +528,7 @@ export class HUD {
     this.indicators.clear();
   }
 
-  /** Battle log — the old roster slot now scrolls match events (kills,
+  /** Battle log - the old roster slot now scrolls match events (kills,
    *  deaths, flag grabs/caps/returns). Rows linger longer than the top-
    *  right feed so the timeline reads like a log, not a ticker. */
   logEvent(text: string, cls?: string): void {
@@ -537,6 +537,6 @@ export class HUD {
     row.textContent = feedNames(text);
     this.playerList.append(row);
     while (this.playerList.childElementCount > 9) {this.playerList.firstElementChild!.remove();}
-    setTimeout((): void => row.remove(), 9000); // hard cut — see feedKill
+    setTimeout((): void => row.remove(), 9000); // hard cut - see feedKill
   }
 }

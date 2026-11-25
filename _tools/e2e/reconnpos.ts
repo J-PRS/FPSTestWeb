@@ -1,10 +1,10 @@
 /**
- * reconnpos.ts — grace reconnect POSITION restore.
+ * reconnpos.ts - grace reconnect POSITION restore.
  *
  *   bun _tools/e2e/reconnpos.ts
  *
  * Same drop/reclaim dance as reconnect.ts, but asserts the LOCAL player
- * lands back where they were — not at the spawn ring.
+ * lands back where they were - not at the spawn ring.
  */
 import { launchClient, closeClient } from './browser.ts';
 import { upStack } from './env.ts';
@@ -22,14 +22,14 @@ try {
   const p0 = await client.test<{ x: number; y: number; z: number }>(`({ x: t.player.pos.x, y: t.player.pos.y, z: t.player.pos.z })`);
   console.log(`  spawn pos: ${JSON.stringify(p0)}`);
 
-  // Declared teleport ~25m off — the judge needs markTeleport or the jump
+  // Declared teleport ~25m off - the judge needs markTeleport or the jump
   // reads as divergence and a correction would pollute the measurement.
   await client.test(`(() => {
     t.player.pos.set(t.player.pos.x + 25, t.player.pos.y + 1, t.player.pos.z + 25);
     t.player.markTeleport();
     return true;
   })()`);
-  await sleep(800); // reports stream at 20Hz — plenty of landing time
+  await sleep(800); // reports stream at 20Hz - plenty of landing time
 
   const p1 = await client.test<{ x: number; y: number; z: number }>(`({ x: t.player.pos.x, y: t.player.pos.y, z: t.player.pos.z })`);
   console.log(`  moved pos: ${JSON.stringify(p1)}`);

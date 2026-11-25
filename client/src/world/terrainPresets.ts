@@ -1,7 +1,7 @@
-// Extra terrain palettes (snow / volcanic / badlands / coast) — split out of
+// Extra terrain palettes (snow / volcanic / badlands / coast) - split out of
 // terrainShaders.ts to keep that file under the ~900-line size-watch ceiling.
 // Spliced INSIDE the terrain fragment shader's main() as an #elif chain on
-// the compile-time TERRAIN_PRESET define (not the old runtime uniform — dead
+// the compile-time TERRAIN_PRESET define (not the old runtime uniform - dead
 // preset code must never reach the compiler; the six-branch monolith cost
 // ~30-70s of sync D3D compile per program). Leans on the same scope: the
 // varyings, derived `height`/`slope`, uv sets, noise helpers, `shadowMask`.
@@ -57,7 +57,7 @@ export const TERRAIN_PRESET_GLSL = /* glsl */`
 
       float snowMask = (1.0 - smoothstep(0.32, 0.62, slope)) * (1.0 - smoothstep(0.45, 0.92, height));
       vec3 col = mix(cSnowOld, cSnowNew, smoothstep(0.30, 0.72, medium));
-      // Wind-scoured ice ribs — ridged noise on the exposed faces.
+      // Wind-scoured ice ribs - ridged noise on the exposed faces.
       col = mix(col, cIceBlue, smoothstep(0.55, 0.85, ridged) * 0.45 * (1.0 - smoothstep(0.55, 0.82, height)));
       vec3 rock = mix(cRockWarm, cRockCold, cell);
       col = mix(rock, col, snowMask);
@@ -74,10 +74,10 @@ export const TERRAIN_PRESET_GLSL = /* glsl */`
       float rim = pow(1.0 - max(dot(vNormal, vec3(0,1,0)), 0.0), 2.5) * 0.15;
       vec3 lit = ambientColor + sunColor * shadow * shadowMask + vec3(rim);
       col *= lit;
-      // Snow albedo × full sun clears the 1.3 bloom gate — a HARD cap
+      // Snow albedo × full sun clears the 1.3 bloom gate - a HARD cap
       // flickers (detail noise parks pixels right at the boundary), so
       // shoulder-compress above 0.9 instead: continuous, hue-preserving,
-      // and even sunlit peaks land ~1.0 — far under the gate.
+      // and even sunlit peaks land ~1.0 - far under the gate.
       float snowLum = dot(col, vec3(0.2126, 0.7152, 0.0722));
       col *= (snowLum > 0.9 ? (0.9 + (snowLum - 0.9) * 0.15) : snowLum) / max(snowLum, 0.001);
       col += scorchEmberGlow(vWorldPos);
@@ -151,7 +151,7 @@ export const TERRAIN_PRESET_GLSL = /* glsl */`
       col = mix(col, mix(cBasalt, cBasaltHi, ridged), smoothstep(0.28, 0.60, slope));
       col = mix(col, cBasaltHi, crest * ridged * 0.55);
       col = mix(col, cSulphur, crest * smoothstep(0.55, 0.85, ridged) * 0.30);
-      // Crack veins — narrow bright cells in the low, flat ground.
+      // Crack veins - narrow bright cells in the low, flat ground.
       float crack = smoothstep(0.80, 0.93, cell2) * flatness * (1.0 - crest);
       col *= 0.86 + 0.26 * detail;
       col *= 1.0 + (grain - 0.5) * 0.45 * grainFade + (triGrain - 0.5) * 0.2 * grainFade;
@@ -164,7 +164,7 @@ export const TERRAIN_PRESET_GLSL = /* glsl */`
       vec3 lit = ambientColor + sunColor * shadow * shadowMask + vec3(rim);
       col *= lit;
 
-      // Molten pool — the deepest, flattest ground inside the basin. Emissive:
+      // Molten pool - the deepest, flattest ground inside the basin. Emissive:
       // it reads through the sun term, hot yellow at the core, cooling to red.
       float deep   = 1.0 - smoothstep(0.055, 0.20, height);
       float molten = deep * inBasin * (1.0 - smoothstep(0.22, 0.50, slope));
@@ -175,7 +175,7 @@ export const TERRAIN_PRESET_GLSL = /* glsl */`
       // Ember veins glow warmer as they near the basin.
       col += crack * vec3(0.72, 0.25, 0.05) * (0.55 + 0.45 * inBasin);
 
-      // Obsidian sheen — grazing specular on the steep dark faces.
+      // Obsidian sheen - grazing specular on the steep dark faces.
       vec3 viewDirV = normalize(vCameraPos - vWorldPos);
       float sheen = pow(max(dot(reflect(-sunDir, vNormal), viewDirV), 0.0), 22.0);
       col += sheen * smoothstep(0.42, 0.72, slope) * vec3(0.10, 0.09, 0.12);
@@ -235,7 +235,7 @@ export const TERRAIN_PRESET_GLSL = /* glsl */`
       vec3 bandA = mix(cRust, cOchre, abs(fract(bi * 0.37) - 0.5) * 2.0);
       vec3 bandB = mix(cOchre, cPale, abs(fract(bi * 0.61) - 0.5) * 2.0);
       vec3 col = mix(bandA, bandB, fract(bi * 0.5));
-      // Seam AO — the dark line where one ledge meets the next.
+      // Seam AO - the dark line where one ledge meets the next.
       col *= 0.70 + 0.46 * bf;
       col = mix(col, cRust * 0.8, (1.0 - smoothstep(0.10, 0.30, height)) * 0.4);
       col = mix(col, cPale, smoothstep(0.80, 0.98, height) * 0.35);
@@ -318,7 +318,7 @@ export const TERRAIN_PRESET_GLSL = /* glsl */`
       col = mix(col, mix(cRockC, cDrySand, 0.3), smoothstep(0.28, 0.55, slope) * smoothstep(0.10, 0.18, height));
       col *= mix(1.06, 0.84, smoothstep(0.0, 0.45, slope));
       col *= 0.90 + 0.18 * detail;
-      // Grain only on dry ground — water stays smooth (its ripples read as ripples).
+      // Grain only on dry ground - water stays smooth (its ripples read as ripples).
       col *= 1.0 + ((grain - 0.5) * 0.42 + (triGrain - 0.5) * 0.2) * grainFade * smoothstep(0.05, 0.10, height);
       col *= 1.0 - scorchMask(vWorldPos);
       { float splM; vec3 splC = splatStain(vWorldPos.xz, splM); col = mix(col, splC, splM); }
@@ -327,7 +327,7 @@ export const TERRAIN_PRESET_GLSL = /* glsl */`
       float rim = pow(1.0 - max(dot(vNormal, vec3(0,1,0)), 0.0), 2.5) * 0.15;
       vec3 lit = ambientColor + sunColor * shadow * shadowMask + vec3(rim);
       col *= lit;
-      // Water glint — grazing specular only on the low water band.
+      // Water glint - grazing specular only on the low water band.
       vec3 viewDirC = normalize(vCameraPos - vWorldPos);
       float glint = pow(max(dot(reflect(-sunDir, vNormal), viewDirC), 0.0), 24.0);
       col += glint * (1.0 - smoothstep(0.05, 0.10, height)) * vec3(0.22, 0.26, 0.26);
@@ -349,9 +349,9 @@ export const TERRAIN_PRESET_GLSL = /* glsl */`
 
     // --- crag preset: storm-swept granite arena. Dark slate walls,
     // pale wind-scoured scree on the tops, olive moss in the flat
-    // hollows, crevice lines on steep faces — cooler and greyer than
+    // hollows, crevice lines on steep faces - cooler and greyer than
     // the canyon strata, the "jagged rock field" skin (Vortex/Ridges).
-    // NOTE: preset 7 had no branch — vortex+ridges rendered undefined
+    // NOTE: preset 7 had no branch - vortex+ridges rendered undefined
     // fragments (fell inside the >=3<=9 gate past every elif). ---
 #elif TERRAIN_PRESET == 7
     {
@@ -427,7 +427,7 @@ export const TERRAIN_PRESET_GLSL = /* glsl */`
 
     // --- canyon preset: stratified mesas. SLOPE is the rock gate, HEIGHT
     // picks flat-top grass vs floor sand: green table tops, bare rock
-    // walls, sand in the basins — the strata read is topographic, not
+    // walls, sand in the basins - the strata read is topographic, not
     // painted bands (Strata map). ---
 #elif TERRAIN_PRESET == 8
     {
@@ -474,7 +474,7 @@ export const TERRAIN_PRESET_GLSL = /* glsl */`
       float drift = noise(vWorldPos.xz * 0.055 + q * 0.8) * 0.5 + noise(vWorldPos.xz * 0.13 + r * 0.5) * 0.5;
       vec3 sand = mix(cSandD, cSandL, drift);
       vec3 rock = mix(cRockW, cRockC, cell) * (0.9 + 0.25 * triRock);
-      // Strata seam lines across the walls — thin pale/dark ledger bands.
+      // Strata seam lines across the walls - thin pale/dark ledger bands.
       float seam = smoothstep(0.82, 0.95, abs(sin(warpedH * 44.0 + medium * 4.0)));
       rock = mix(rock, cSandL * 0.9, seam * 0.35);
 
@@ -511,7 +511,7 @@ export const TERRAIN_PRESET_GLSL = /* glsl */`
       return;
     }
 
-    // --- arcane preset: Elysium meadow — indigo/violet fae-grass, blue
+    // --- arcane preset: Elysium meadow - indigo/violet fae-grass, blue
     // meadow regions, pockets of ordinary green in the hollows, lilac
     // stone, and ley veins that emit their own light (Wyrd). ---
 #elif TERRAIN_PRESET == 9
@@ -544,7 +544,7 @@ export const TERRAIN_PRESET_GLSL = /* glsl */`
       vec3 cStoneA  = vec3(0.52, 0.50, 0.66);   // lilac stone
       vec3 cCliff   = vec3(0.18, 0.16, 0.26);
 
-      // Landform-driven zones — every hue answers "what is this ground",
+      // Landform-driven zones - every hue answers "what is this ground",
       // not "what does the noise say": valleys pool teal wyrm-moss,
       // mid slopes carry the violet canopy, high flats go amber, and
       // stone only claims the steep. fbm wobbles boundaries so nothing
@@ -563,7 +563,7 @@ export const TERRAIN_PRESET_GLSL = /* glsl */`
       vec3 col = grass;
       col = mix(col, cStoneA * (0.85 + 0.3 * triDetail), smoothstep(0.55, 0.78, height) * (0.4 + 0.6 * ridged));
       float slopeBlend = smoothstep(0.20, 0.48, slope);
-      // Rock faces carry their own value range — wyrd is ~27% steep, so a
+      // Rock faces carry their own value range - wyrd is ~27% steep, so a
       // dark slopeCol turns half the map into a featureless night wall.
       vec3 rockFace = mix(cFaeDeep * 0.9, cStoneA * (0.75 + 0.5 * triDetail), 0.35 + 0.5 * ridged);
       vec3 slopeCol = mix(rockFace, cCliff, smoothstep(0.34, 0.70, slope));
@@ -587,7 +587,7 @@ export const TERRAIN_PRESET_GLSL = /* glsl */`
       // Faint cool ambient lift so shadowed faces never go black.
       col += vec3(0.020, 0.018, 0.045) * (0.6 + 0.4 * medium);
 
-      // Ley veins EMIT along terrain fault lines — ridged noise seams
+      // Ley veins EMIT along terrain fault lines - ridged noise seams
       // gated to ridge spines and valley seams, where a magical vein
       // would actually outcrop. Violet cores on ridges, cyan in valleys.
       float leyBase = 1.0 - abs(2.0 * fbm(uvMed * 0.9 + q * 0.6 + 4.1) - 1.0);
@@ -598,7 +598,7 @@ export const TERRAIN_PRESET_GLSL = /* glsl */`
           * smoothstep(0.40, 0.68, fbm(uvMed * 0.5 + 1.3))
           * (1.0 - smoothstep(200.0, 600.0, camDist) * 0.6);
       col += ley * mix(vec3(0.45, 0.20, 0.95), vec3(0.20, 0.65, 1.0), leyValley) * 0.7;
-      // Spore motes drift off the glowing valleys — source matches cause.
+      // Spore motes drift off the glowing valleys - source matches cause.
       float mote = noise(uvFin * 3.8 + q * 4.0) * noise(uvFin * 7.2 + r * 2.5 + 3.1);
       col += vec3(0.55, 0.75, 0.95) * smoothstep(0.78, 0.92, mote) * valley * detFade * 0.45;
       col += scorchEmberGlow(vWorldPos);

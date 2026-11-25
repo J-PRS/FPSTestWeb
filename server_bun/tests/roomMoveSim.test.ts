@@ -55,14 +55,14 @@ describe('RoomMoveSim', () => {
     const m = new RoomMoveSim(flat);
     m.track('p1', { x: 0, y: 0, z: 0 }, 0);
     for (let i = 0; i < 10; i++) {m.tick(0.05);}
-    // small drift — no divergence
+    // small drift - no divergence
     expect(m.reconcile('p1', { x: 1, y: 0, z: 0 }, 0)).toBeNull();
-    // 100m blink — correction state comes back, sim keeps its own truth
+    // 100m blink - correction state comes back, sim keeps its own truth
     // (resyncing onto the rejected report would ping-pong corrections).
     const truth = m.reconcile('p1', { x: 100, y: 0, z: 0 }, 0);
     expect(truth).not.toBeNull();
     expect(Math.abs(m.simPos('p1')!.x)).toBeLessThan(8);
-    // Throttled — an immediate second divergent report doesn't refire.
+    // Throttled - an immediate second divergent report doesn't refire.
     expect(m.reconcile('p1', { x: 100, y: 0, z: 0 }, 0)).toBeNull();
   });
 
@@ -94,12 +94,12 @@ describe('RoomMoveSim', () => {
     for (let i = 0; i < 10; i++) {m.tick(0.05);}
     m.reconcile('p1', { x: 0, y: 0, z: 0 }, 0); // seed
     for (let s = 1; s <= 5; s++) {m.setInput('p1', { forward: 1 }, 0, s);}
-    // Server respawns the player 100m away — the journal is cleared.
+    // Server respawns the player 100m away - the journal is cleared.
     m.resync('p1', { x: 100, y: 0, z: 100 }, 0);
     // A report still in flight from the corpse position (stamped seq 4,
     // at/below the resync seq) must not read as a blow-through.
     expect(m.reconcile('p1', { x: 0, y: 0, z: 0 }, 0, undefined, 4)).toBeNull();
-    // A NEW-epoch report is also muted inside the 1-RTT respawn grace —
+    // A NEW-epoch report is also muted inside the 1-RTT respawn grace -
     // the client hasn't seen its respawn yet and honestly reports the
     // corpse spot. Past the window it must flag again.
     expect(m.reconcile('p1', { x: 0, y: 0, z: 0 }, 0, undefined, 6)).toBeNull();
@@ -123,7 +123,7 @@ describe('RoomMoveSim', () => {
   test('gravity acts on the shadow', () => {
     const m = new RoomMoveSim(flat);
     m.track('p1', { x: 0, y: 50, z: 0 }, 0);
-    m.tick(0.05); // first tick just clears onGround — collision runs after move
+    m.tick(0.05); // first tick just clears onGround - collision runs after move
     m.tick(0.05);
     expect(m.simPos('p1')!.y).toBeLessThan(50);
   });
@@ -138,7 +138,7 @@ describe('RoomMoveSim', () => {
     expect(hits).toBe(1);
     expect(impact).toBeGreaterThan(MOVEMENT_CONFIG.fallDamageMinSpeed);
     expect(m.simState('p1')!.onGround).toBe(true);
-    // A hop off a 3m ledge (~13 m/s) stays under the 25 m/s floor —
+    // A hop off a 3m ledge (~13 m/s) stays under the 25 m/s floor -
     // T1 never charged for small drops either.
     const m2 = new RoomMoveSim(flat);
     let hits2 = 0;
@@ -168,7 +168,7 @@ describe('RoomMoveSim', () => {
     const m = new RoomMoveSim(flat);
     m.track('p1', { x: 0, y: MOVEMENT_CONFIG.playerHeight, z: 0 }, 0);
     const s = m.simState('p1')!;
-    s.vel.x = 20; // a blast shove — above cap
+    s.vel.x = 20; // a blast shove - above cap
     m.setInput('p1', { forward: 1 }); // walking during the slide
     let first = Infinity;
     for (let i = 0; i < 200; i++) {
@@ -189,7 +189,7 @@ describe('RoomMoveSim', () => {
     expect(MOVEMENT_CONFIG.maxVelocityGround).toBe(12);
   });
 
-  test('modeled energy gates the jet claim — infinite jetting dries up', () => {
+  test('modeled energy gates the jet claim - infinite jetting dries up', () => {
     const m = new RoomMoveSim(flat);
     m.track('p1', { x: 0, y: 0, z: 0 }, 0);
     m.setInput('p1', { jetHeld: true });
@@ -198,7 +198,7 @@ describe('RoomMoveSim', () => {
       m.tick(0.05);
       peak = Math.max(peak, m.simPos('p1')!.y);
     }
-    // 60 energy / 15 per sec ≈ 4s of thrust — after that gravity wins
+    // 60 energy / 15 per sec ≈ 4s of thrust - after that gravity wins
     // and the player comes back down; an ungated sim would still climb.
     const {y} = m.simPos('p1')!;
     expect(peak).toBeGreaterThan(5);
@@ -220,14 +220,14 @@ describe('RoomMoveSim', () => {
 
   test('cloak ante + drain charge the shadow tank', () => {
     const m = new RoomMoveSim(flat);
-    // Stand above the collision plane — spawning under it tunnels.
+    // Stand above the collision plane - spawning under it tunnels.
     m.track('p1', { x: 0, y: MOVEMENT_CONFIG.playerHeight + 0.5, z: 0 }, 0);
     // Rising edge on CLOAK costs 20 immediately, then 5/s while up;
     // recharge is suppressed while a toggle skill runs.
     m.setInput('p1', { jetHeld: true }, STATUS.CLOAK);
     let peak = 0;
     for (let i = 0; i < 100; i++) { m.tick(0.05); peak = Math.max(peak, m.simPos('p1')!.y); }
-    // 40 energy after the ante ÷ (15+5)/s ≈ 2s of jet — much less
+    // 40 energy after the ante ÷ (15+5)/s ≈ 2s of jet - much less
     // than the ~4s a clean tank buys.
     const base = 2.3;
     expect(peak).toBeGreaterThan(base);
@@ -239,12 +239,12 @@ describe('RoomMoveSim', () => {
     expect(m.authoritative).toBe(true);
     m.track('p1', { x: 0, y: 0, z: 0 }, 0);
     for (let i = 0; i < 10; i++) {m.tick(0.05);}
-    // First report is the spawn-landing seed — snaps the sim, never judges.
+    // First report is the spawn-landing seed - snaps the sim, never judges.
     expect(m.reconcile('p1', { x: 0, y: 0, z: 0 }, 0)).toBeNull();
-    // 4m off — inside the correction snap budget (max(1.4×tol, 2m)),
+    // 4m off - inside the correction snap budget (max(1.4×tol, 2m)),
     // past it: truth fires.
     expect(m.reconcile('p1', { x: 4, y: 0, z: 0 }, 0)).not.toBeNull();
-    // Throttled at 100ms — an immediate second report doesn't refire.
+    // Throttled at 100ms - an immediate second report doesn't refire.
     expect(m.reconcile('p1', { x: 2, y: 0, z: 0 }, 0)).toBeNull();
   });
 
@@ -253,7 +253,7 @@ describe('RoomMoveSim', () => {
     expect(m.authoritative).toBe(false);
   });
 
-  test('stale inputMove seqs are dropped — unordered transports can reorder', () => {
+  test('stale inputMove seqs are dropped - unordered transports can reorder', () => {
     const m = new RoomMoveSim(flat);
     m.track('p1', { x: 0, y: MOVEMENT_CONFIG.playerHeight + 0.5, z: 0 }, 0);
     expect(m.setInput('p1', { forward: 1 }, 0, 5)).toBe(true);
@@ -266,10 +266,10 @@ describe('RoomMoveSim', () => {
     expect(m.setInput('p1', { forward: 0 })).toBe(true);
   });
 
-  test('a stopped skier pushes off at walk speed — never past the cap', () => {
+  test('a stopped skier pushes off at walk speed - never past the cap', () => {
     // Contract 2026-10-23: the ski push-off shares the walker's bounded
     // converge-to-wish force below the class cap (legs still work), but
-    // buys nothing above it — the old uncapped accel pumped +8.9..12.2
+    // buys nothing above it - the old uncapped accel pumped +8.9..12.2
     // m/s in one flat step (medium hit 23). Pin both halves.
     const m = new RoomMoveSim(flat);
     m.track('p1', { x: 0, y: MOVEMENT_CONFIG.playerHeight, z: 0 }, 0);
@@ -288,12 +288,12 @@ describe('RoomMoveSim', () => {
     m.setInput('p1', { forward: 1, right: 0, jumpHeld: false, skiHeld: true });
     m.tick(0.05);
     let s = m.simState('p1')!;
-    // The edge boost fired — walking alone reaches ~4 m/s in 3 steps.
+    // The edge boost fired - walking alone reaches ~4 m/s in 3 steps.
     expect(Math.hypot(s.vel.x, s.vel.z)).toBeGreaterThanOrEqual(5.9);
-    for (let i = 0; i < 20; i++) {m.tick(0.05);} // held — no re-fire; legs converge to cap, never past it
+    for (let i = 0; i < 20; i++) {m.tick(0.05);} // held - no re-fire; legs converge to cap, never past it
     s = m.simState('p1')!;
     expect(Math.hypot(s.vel.x, s.vel.z)).toBeLessThanOrEqual(MOVEMENT_CONFIG.maxVelocityGround + 0.01);
-    // Pressing AT the walk cap buys the +8 — that cap+8 is the max payout.
+    // Pressing AT the walk cap buys the +8 - that cap+8 is the max payout.
     const m2 = new RoomMoveSim(flat);
     m2.track('p2', { x: 0, y: MOVEMENT_CONFIG.playerHeight, z: 0 }, 0);
     m2.setPerk('p2', 'jumpstart');
@@ -304,10 +304,10 @@ describe('RoomMoveSim', () => {
     m2.tick(0.05);
     s = m2.simState('p2')!;
     expect(Math.hypot(s.vel.x, s.vel.z)).toBeCloseTo(cap + 8, 0);
-    for (let i = 0; i < 20; i++) {m2.tick(0.05);} // held — coasts, never more
+    for (let i = 0; i < 20; i++) {m2.tick(0.05);} // held - coasts, never more
     s = m2.simState('p2')!;
     expect(Math.hypot(s.vel.x, s.vel.z)).toBeLessThanOrEqual(cap + 8 + 0.01);
-    // At real pace the perk is inert — can't be milked for speed.
+    // At real pace the perk is inert - can't be milked for speed.
     const m3 = new RoomMoveSim(flat);
     m3.track('p3', { x: 0, y: MOVEMENT_CONFIG.playerHeight, z: 0 }, 0);
     m3.setPerk('p3', 'jumpstart');
@@ -321,7 +321,7 @@ describe('RoomMoveSim', () => {
   });
 
   test('a report ahead of the shadow by in-flight inputs compares against the probe', () => {
-    // The client consumed inputs the server hasn't received yet — its
+    // The client consumed inputs the server hasn't received yet - its
     // position legitimately leads the sim by ~vel * pending. With the
     // inputSeq anchor this must not flag; without it the same report is
     // a teleport-scale divergence at ski speeds.
@@ -330,19 +330,19 @@ describe('RoomMoveSim', () => {
     m.setInput('p1', { forward: 1, right: 0, jumpHeld: false, skiHeld: true }, 0, 1);
     for (let i = 0; i < 60; i++) {m.tick(1 / 30);} // build up real speed
     const s = m.simState('p1')!;
-    // A report ~4 steps ahead of the sim — inside probe range (cap 8).
+    // A report ~4 steps ahead of the sim - inside probe range (cap 8).
     const ahead = { x: s.pos.x + s.vel.x * (4 / 30), y: s.pos.y, z: s.pos.z + s.vel.z * (4 / 30) };
     expect(m.reconcile('p1', ahead, 0, s.vel, 5)).toBeNull();
     // Same offset with no anchor (old client) → judged on stale state.
     // At ski speed the gap can exceed tolerance, so this is allowed to
-    // flag — the assert that matters is above.
+    // flag - the assert that matters is above.
   });
 
   test('in-flight input gap defers strike banking, not corrections', async () => {
     // Live-net regression: a joiner whose first inputMove is still in
     // flight stamps reports with seqs past everything the server saw.
     // Judging those raw compares a jetting client against an input-
-    // starved idle shadow — 60m+ in <1s — and 3 strikes latched the
+    // starved idle shadow - 60m+ in <1s - and 3 strikes latched the
     // cheat flag on honest queue latency (seen: 7 warns in one batch
     // right after a 16-bot join wave). Young gaps defer STRIKE BANKING
     // for 600ms (heartbeat + RTT) while corrections keep flowing; only a
@@ -357,10 +357,10 @@ describe('RoomMoveSim', () => {
     const corr = m.reconcile('p1', { x: 100, y: 0, z: 0 }, 0, undefined, 9); // in-flight → young gap
     m.reconcile('p1', { x: 110, y: 0, z: 0 }, 0, undefined, 9);
     m.reconcile('p1', { x: 120, y: 0, z: 0 }, 0, undefined, 9); // streak 3 → inputSync hint
-    expect(corr).not.toBeNull(); // corrections still flow — only banking defers
+    expect(corr).not.toBeNull(); // corrections still flow - only banking defers
     expect(flagged).toBe(0); // queue latency banks no strikes
     expect(gaps).toBe(1);
-    // Past the defer window the edge is provably lost — raw judging
+    // Past the defer window the edge is provably lost - raw judging
     // resumes and teleport-scale departures still reach the latch.
     await new Promise((r) => setTimeout(r, 620));
     m.reconcile('p1', { x: 130, y: 0, z: 0 }, 0, undefined, 10);
@@ -372,7 +372,7 @@ describe('RoomMoveSim', () => {
   test('open input gap scales the severe bar by starved-input deficit', async () => {
     // RTC-congestion regression: while a report runs ahead of the input
     // watermark the shadow replays stale input, so an honest moving client
-    // drifts speed×gapAge — a ~1s blackout at ski speed reads 60–99m and
+    // drifts speed×gapAge - a ~1s blackout at ski speed reads 60 - 99m and
     // banked teleport strikes (seen: ~3 warns/80s on a 16-bot RTC soak).
     // The severe bar now credits the deficit (speed×gap age, capped 2s):
     // divergences/corrections still count, strikes wait for a gap the
@@ -383,15 +383,15 @@ describe('RoomMoveSim', () => {
     m.track('p1', { x: 0, y: 0, z: 0 }, 0);
     m.reconcile('p1', { x: 1, y: 0, z: 0 }, 0); // seed
     const s = m.simState('p1')!;
-    s.vel.x = 30; // ski-speed shadow — credit = 30×gapAge
+    s.vel.x = 30; // ski-speed shadow - credit = 30×gapAge
     // Open a gap: reports stamp seqs ahead of everything consumed.
     m.reconcile('p1', { x: 70, y: 0, z: 0 }, 0, undefined, 9);
-    // Past the defer window the gap is still open — dist 70 > SEVERE_M 60
+    // Past the defer window the gap is still open - dist 70 > SEVERE_M 60
     // but inside 60 + 30×~0.62s credit: no strike banks.
     await new Promise((r) => setTimeout(r, 620));
     for (let i = 0; i < 4; i++) {m.reconcile('p1', { x: 70 + i, y: 0, z: 0 }, 0, undefined, 9);}
     expect(flagged).toBe(0);
-    // A real teleport is a step function — far past the linear credit.
+    // A real teleport is a step function - far past the linear credit.
     m.reconcile('p1', { x: 300, y: 0, z: 0 }, 0, undefined, 10);
     m.reconcile('p1', { x: 310, y: 0, z: 0 }, 0, undefined, 10);
     m.reconcile('p1', { x: 320, y: 0, z: 0 }, 0, undefined, 10);
@@ -400,7 +400,7 @@ describe('RoomMoveSim', () => {
 
   test('a closed input gap keeps crediting the catch-up report', async () => {
     // 64-client soak regression: when the client's frame stream stalls,
-    // the shadow FREE-RUNS the stale input — a ~1.5s stall at ski speed
+    // the shadow FREE-RUNS the stale input - a ~1.5s stall at ski speed
     // ends with the catch-up report landing ~99m BEHIND it, precisely
     // when the streak closes to zero and the open-gap credit vanishes.
     // That single report banked a strike; the >severeM no-reseat rule
@@ -412,7 +412,7 @@ describe('RoomMoveSim', () => {
     m.track('p1', { x: 0, y: 0, z: 0 }, 0);
     m.reconcile('p1', { x: 1, y: 0, z: 0 }, 0); // seed
     const s = m.simState('p1')!;
-    s.vel.x = 60; // ski-speed shadow — the credit is speed × gap age
+    s.vel.x = 60; // ski-speed shadow - the credit is speed × gap age
     // Open a sustained gap: the report's watermark leads everything the
     // server has consumed, so the streak arms and stays open.
     m.reconcile('p1', { x: 5, y: 0, z: 0 }, 0, undefined, 20);
@@ -420,7 +420,7 @@ describe('RoomMoveSim', () => {
     // The shadow free-runs the stale held input meanwhile: ~1.5s × 60.
     s.pos.x = 95;
     // Catch-up report: same seq (covered) closes the streak, dist ~90
-    // > SEVERE_M 60 — inside the closed-gap credit (60 × 1.5s), so it
+    // > SEVERE_M 60 - inside the closed-gap credit (60 × 1.5s), so it
     // banks nothing and the reseat re-anchors the stale shadow.
     m.reconcile('p1', { x: 5, y: 0, z: 0 }, 0, undefined, 20);
     expect(flagged).toBe(0);
@@ -447,7 +447,7 @@ describe('RoomMoveSim', () => {
     m.track('p1', { x: 0, y: 0, z: 0 }, 0);
     m.reconcile('p1', { x: 1, y: 0, z: 0 }, 0); // seed
     const s = m.simState('p1')!;
-    s.vel.x = 66; // shadow at ski speed — the credit is speed × elapsed
+    s.vel.x = 66; // shadow at ski speed - the credit is speed × elapsed
     await new Promise((r) => setTimeout(r, 1500)); // client stalled, then resumed
     // Self-admitted catch-up: 99m step over ~1.5s at the shadow's ~66 m/s
     // is inside REPORT_VEL_CAP and inside the time-capped credit
@@ -458,7 +458,7 @@ describe('RoomMoveSim', () => {
     expect(flagged).toBe(0);
     expect(Math.round(s.pos.x)).toBe(100);
     // A forged jump in the same instant: 300m step at an impossible rate
-    // — no credit, strikes bank on each report, no reseat.
+    // - no credit, strikes bank on each report, no reseat.
     m.reconcile('p1', { x: 400, y: 0, z: 0 }, 0);
     m.reconcile('p1', { x: 410, y: 0, z: 0 }, 0);
     m.reconcile('p1', { x: 420, y: 0, z: 0 }, 0);
@@ -488,12 +488,12 @@ describe('RoomMoveSim', () => {
     // Wire admits ≤1000 m/s claims; a 500 m/s report used to scale
     // lag/transit tolerance by ~4× before the judge clamped adoption
     // at the plausible ceiling (REPORT_VEL_CAP 200).
-    const warp = { x: 900, y: 0, z: 0 }; // 900 > 200 — forged
+    const warp = { x: 900, y: 0, z: 0 }; // 900 > 200 - forged
     const blink = { x: 150, y: 0, z: 0 }; // past SEVERE_M even alone
     // First forged-vel report: correction must still fire (the claim
     // buys clamped-200 tolerance, not claimed-900).
     expect(m.reconcile('p1', blink, 0, warp)).not.toBeNull();
-    // Shadow must not adopt the full forged velocity either — adoption
+    // Shadow must not adopt the full forged velocity either - adoption
     // of ~900 m/s would compound into later tolerance windows.
     const v = m.simState('p1')!.vel;
     expect(Math.hypot(v.x, v.y, v.z)).toBeLessThanOrEqual(200 + 1e-6);
@@ -521,7 +521,7 @@ describe('RoomMoveSim', () => {
   test('uplinkBias measures fireAt uplink against the unblended pong channel', () => {
     const m = new RoomMoveSim(flat);
     m.track('p1', { x: 0, y: 0, z: 0 }, 0);
-    // Pong channel only — uplink samples alone never seed the bias base.
+    // Pong channel only - uplink samples alone never seed the bias base.
     for (let i = 0; i < 5; i++) {m.feedUplink('p1', 100);}
     expect(m.uplinkBiasStats().n).toBe(0);
     // rtt 40 → pong transit 20; a matching uplink stream biases ~0.

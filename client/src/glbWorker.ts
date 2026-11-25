@@ -1,5 +1,5 @@
 /* oxlint-disable unicorn/require-post-message-target-origin -- WorkerGlobalScope postMessage has no targetOrigin param */
-// GLB parse worker — the ~1.7s meshopt-decode + scene-build block that
+// GLB parse worker - the ~1.7s meshopt-decode + scene-build block that
 // owned main during boot (load:rigParse) runs here; main rebuilds real
 // THREE objects from transferred arrays (glbSer.rebuildGltf).
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
@@ -16,7 +16,7 @@ async function load(id: number, url: string): Promise<void> {
     const { data, transfers } = serializeGltf(gltf);
     (self as unknown as Worker).postMessage({ id, ok: true, data }, transfers);
   } catch (error) {
-    // 'ser' = we parsed but can't serialize (morphs, weird attrs) — main
+    // 'ser' = we parsed but can't serialize (morphs, weird attrs) - main
     // can still load it on its own loader; 'parse' = genuinely bad file.
     const ser = error instanceof Error && (error.message.includes('glbSer') || (error as { __ser?: boolean }).__ser === true) ? 'ser' : 'parse';
     (self as unknown as Worker).postMessage({ id, ok: false, code: ser, err: error instanceof Error ? error.message : String(error) });

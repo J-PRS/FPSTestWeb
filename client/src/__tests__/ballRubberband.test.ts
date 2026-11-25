@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { makeRubberbandWatch } from '../game/netBalls.js';
 import type { Ball } from '../entities/balls.js';
 
-// netDiag fields the watch reads — a fake Ball carries just the diagnostics
+// netDiag fields the watch reads - a fake Ball carries just the diagnostics
 // surface; check() never touches mesh/sim beyond netS.sim (null = replay
 // sim not bound, so predictAt declines and truthAt takes the ballistic path).
 function fakeBall(over: { simT: number; legAge?: number; parked?: boolean }): Ball {
@@ -50,10 +50,10 @@ function rig() {
   return { watch, logger };
 }
 
-describe('rubberband watch — unreplayed-stamp gate', (): void => {
+describe('rubberband watch - unreplayed-stamp gate', (): void => {
   it('suppresses warn when the sim never replayed through the stamp', (): void => {
     const { watch, logger } = rig();
-    // simT 9.0 < t 10.0 - 0.05: the cursor sits on a just-re-anchored leg —
+    // simT 9.0 < t 10.0 - 0.05: the cursor sits on a just-re-anchored leg - 
     // err measures event spacing, not divergence. The a3a77034 fix.
     watch.check(fakeBall({ simT: 9 }), Object.assign({}, SEG, {t: 10}));
     expect(logger.warn).not.toHaveBeenCalled();
@@ -63,7 +63,7 @@ describe('rubberband watch — unreplayed-stamp gate', (): void => {
   it('still warns when the sim DID replay through the stamp and diverged', (): void => {
     const { watch, logger } = rig();
     // simT 10.4 > t 10.0 - 0.05: sim ran through the stamp and still sits
-    // far off truth — a real desync worth the full warn + forensics.
+    // far off truth - a real desync worth the full warn + forensics.
     watch.check(fakeBall({ simT: 10.4 }), Object.assign({}, SEG, {t: 10}));
     expect(logger.warn).toHaveBeenCalledTimes(1);
     expect(logger.warn.mock.calls[0]![0]).toContain('rubberband');

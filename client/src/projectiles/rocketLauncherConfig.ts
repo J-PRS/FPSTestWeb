@@ -8,7 +8,7 @@ import { WEAPONS, AOE_VFX_SCALE } from '../../../shared/weapons.js';
 import type { ProjectileConfig } from './types.js';
 
 // RPG missile: flat-trajectory, deliberately slow, big warhead boom.
-// Smoke-column trail is the whole read — a rocket announces itself.
+// Smoke-column trail is the whole read - a rocket announces itself.
 export const RKT_CONFIG: ProjectileConfig = {
   name: 'missileLauncher',
   displayName: 'Missile Launcher',
@@ -27,7 +27,7 @@ export const RKT_CONFIG: ProjectileConfig = {
   aoeRadius: WEAPONS[15].aoeRadius,
   vfx: 'concussion',
   damageColor: '#ffaa55',
-  // Thick exhaust column — hot orange at the motor, drying to grey smoke.
+  // Thick exhaust column - hot orange at the motor, drying to grey smoke.
   // MRV-inspired linger: at 2.5s cadence each missile is an event, so the
   // smoke column hangs around to read the flight line after it's gone.
   trailColors: [
@@ -49,13 +49,13 @@ export const RKT_CONFIG: ProjectileConfig = {
   trailScaleMin: 0.7,
   trailScaleMax: 1.8,
   trailRampIn: 0.1,
-  meshColor: 0x3D_4A_35, // military olive — ordnance, not energy
+  meshColor: 0x3D_4A_35, // military olive - ordnance, not energy
   meshType: 'rocket',
   glowShell: true,
   glowColor: 0xFF_55_00, // burning motor at the tail
   glowOpacity: 0.35,
   glowScale: 0.9,
-  // Billboard streak like the MRV carrier — the missile's flight line
+  // Billboard streak like the MRV carrier - the missile's flight line
   // reads at range, not just its smoke puffs.
   ribbonTrail: true,
   ribbonWidth: 0.8,

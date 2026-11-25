@@ -41,7 +41,7 @@ describe('TDM kill-confirmed scoring', () => {
     room.players.getPlayer('c')!.team = 'bravo';
     room.players.getPlayer('b')!.position = { x: 5, y: 0, z: 5 };
     kill(room, 'a', 'b');
-    // bravo's 'c' walks onto the tag — denies nothing, but banks the point.
+    // bravo's 'c' walks onto the tag - denies nothing, but banks the point.
     room.players.getPlayer('c')!.position = { x: 5, y: 0, z: 5 };
     room.sims.forEach(s => s.tick(0.05));
     const scores = sent.filter(m => m.type === 'teamScore').map(m => (m as { scores: { alpha: number; bravo: number } }).scores);

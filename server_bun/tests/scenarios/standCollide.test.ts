@@ -7,8 +7,8 @@ import { CLASS_STATS } from '../../../shared/botClasses.ts';
 // Authored 'stand' structure collision: the innate flag socket is
 // visual-only (no injected hull), so a map that wants a platform writes
 // the box itself. These scenarios drive the real sims into an authored
-// 2.4w×0.8h plinth — a walker pushing the face, a body dropped onto
-// it, a bolt crossing the slab — so authored stands can't silently
+// 2.4w×0.8h plinth - a walker pushing the face, a body dropped onto
+// it, a bolt crossing the slab - so authored stands can't silently
 // lose their solidity.
 
 const FLOOR = hmHeight(flat, 0, 0);
@@ -22,7 +22,7 @@ function standRoom() {
     bases: { alpha: { x: -120, y: FLOOR, z: 0 }, bravo: { x: 0, y: FLOOR, z: 40 } } }, 'ctf');
 }
 
-/** Track a medium body in the move shadow — same wiring as jetReach:
+/** Track a medium body in the move shadow - same wiring as jetReach:
  *  addPlayer doesn't seed a shadow, the sim needs track+body. */
 function trackBody(room: ReturnType<typeof mkRoom>, id: string, pos: { x: number; y: number; z: number }, yaw: number): void {
   const st = CLASS_STATS.medium;
@@ -33,9 +33,9 @@ function trackBody(room: ReturnType<typeof mkRoom>, id: string, pos: { x: number
 }
 
 describe('scenario: authored stand collision', () => {
-  it('no stand is auto-injected — a bare flag home is socket-on-dirt', () => {
+  it('no stand is auto-injected - a bare flag home is socket-on-dirt', () => {
     const room = standRoom();
-    // The only stand collider is the authored one — flag homes add none.
+    // The only stand collider is the authored one - flag homes add none.
     const stands = room.ballSim.colliders.filter((c) => c.hx === 1.2 && c.hy === 0.4);
     expect(stands.length).toBe(1);
     expect(stands[0]!.cx).toBeCloseTo(HOME.x, 3);
@@ -54,7 +54,7 @@ describe('scenario: authored stand collision', () => {
         expect(Math.abs(s.x)).toBeGreaterThanOrEqual(SKIRT_FACE);
       }
     }
-    // Knee-high: the solver may let him step ON the platform — legal. The
+    // Knee-high: the solver may let him step ON the platform - legal. The
     // failure this guards is tunneling THROUGH the plinth at deck level.
     const s = room.moveSim.simState('pusher')!.pos;
     expect(s.x).toBeLessThan(15); // traveled toward the stand
@@ -66,7 +66,7 @@ describe('scenario: authored stand collision', () => {
     trackBody(room, 'drop', { x: 0, y: FLOOR + 8, z: 0 }, 0);
     for (let i = 0; i < 80; i++) step(room, 1);
     const s = room.moveSim.simState('drop')!.pos;
-    // Eye rests at deck top + eye height — the top face is walkable.
+    // Eye rests at deck top + eye height - the top face is walkable.
     expect(s.y).toBeGreaterThan(DECK_TOP + st.eyeHeight - 0.5);
     expect(s.y).toBeLessThan(DECK_TOP + st.eyeHeight + 0.5);
   });
@@ -75,7 +75,7 @@ describe('scenario: authored stand collision', () => {
     const room = standRoom();
     const w = watch(room);
     room.players.addPlayer('shooter');
-    // Aim at plinth mid-height — the socket face at x=1.2 eats the bolt.
+    // Aim at plinth mid-height - the socket face at x=1.2 eats the bolt.
     room.projectiles.spawn('shooter', WeaponType.PlasmaGun,
       { x: 30, y: FLOOR + 0.4, z: 0 }, { x: -1, y: 0, z: 0 }, { x: 0, y: 0, z: 0 });
     const projs = (room.projectiles as unknown as { projs: Map<string, { p: { pos: { x: number; y: number } } }> }).projs;
@@ -83,7 +83,7 @@ describe('scenario: authored stand collision', () => {
       step(room, 1);
       for (const pr of projs.values()) {
         // While still inside the plinth's height band it may not cross
-        // the face line — a live bolt at x<1.2 means it tunneled.
+        // the face line - a live bolt at x<1.2 means it tunneled.
         if (pr.p.pos.y < FLOOR + 0.8) expect(pr.p.pos.x).toBeGreaterThanOrEqual(SKIRT_FACE - 0.5);
       }
       if (w.count('projectileDestroyed') > 0) break;

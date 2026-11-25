@@ -1,8 +1,8 @@
 /**
- * creatureGauntlet — one 'impossible'-skill bot vs a creature horde.
+ * creatureGauntlet - one 'impossible'-skill bot vs a creature horde.
  * Each level is ONE life: fresh room, horde at that cap, the bot fights
  * until dead or the level timer expires. Metrics per level: median
- * survival seconds, kills, hp at death — the level where survival
+ * survival seconds, kills, hp at death - the level where survival
  * collapses is the creature pressure ceiling for a lone elite.
  *
  * Usage:
@@ -39,7 +39,7 @@ const LVL_S = Number(arg('lvl', 60));      // sim-seconds max per level
 const MAXLVL = Number(arg('maxlvl', 12));
 const SEED = Number(arg('seed', 7));
 const QUIET = arg('quiet', '') === '1';
-const REC = arg('record', '');            // .rec out path — last level only
+const REC = arg('record', '');            // .rec out path - last level only
 const SCRIPT = arg('script', '');
 /** Authored wave list: level i (1-based) -> species->count map. */
 const WAVES: Record<string, number>[] = SCRIPT

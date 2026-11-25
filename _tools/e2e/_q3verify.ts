@@ -1,5 +1,5 @@
 /**
- * _q3verify.ts — batch verify + soak for q3conv-ported maps.
+ * _q3verify.ts - batch verify + soak for q3conv-ported maps.
  *
  *   E2E_GPU=1 bun _tools/e2e/_q3verify.ts [map ...]
  *
@@ -11,7 +11,7 @@
 import { launchClient, closeClient } from './browser.ts';
 import { mkdirSync } from 'node:fs';
 
-// Dev stack (:5400/:8000) — the spawned e2e stack's ?server= param routes
+// Dev stack (:5400/:8000) - the spawned e2e stack's ?server= param routes
 // through the fleet matchmaker (/join ignores ?room=), which lands every
 // client in headhunt-1. The dev server mints named rooms directly.
 

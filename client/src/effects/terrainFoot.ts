@@ -5,12 +5,12 @@ import { markProbe } from '../core/fxDiag.js';
 const _v = new THREE.Vector3();
 
 /**
- * TerrainFoot — the "extend the rim into the ground" seat helper.
+ * TerrainFoot - the "extend the rim into the ground" seat helper.
  *
  * A 2-ring open wall: top ring is a rim circle (optionally transformed by a
  * quaternion so it tracks a slope-tilted body), bottom ring is the SAME XZ
  * column pushed `depth` below the terrain at that spot. The wall between
- * rim and dirt is solid geometry — there is no plane that can gap, on any
+ * rim and dirt is solid geometry - there is no plane that can gap, on any
  * slope/crest/hollow. Piling-foundation approach: don't estimate contact,
  * extrude until provably inside the ground.
  */

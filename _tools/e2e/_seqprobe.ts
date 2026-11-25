@@ -1,4 +1,4 @@
-/** _seqprobe.ts — sample lastTickSeq deltas to see the gap pattern. */
+/** _seqprobe.ts - sample lastTickSeq deltas to see the gap pattern. */
 import { launchClient, closeClient } from './browser.ts';
 import { upStack } from './env.ts';
 const stack = await upStack();

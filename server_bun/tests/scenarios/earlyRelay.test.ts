@@ -52,7 +52,7 @@ describe('early muzzle relay', () => {
     expect(shots()).toBe(1);
   });
 
-  it('a server-simmed weapon does not early flash — its shell is the relay', () => {
+  it('a server-simmed weapon does not early flash - its shell is the relay', () => {
     const room = setup();
     const shots = countShotFrames(room);
     room.earlyShotRelay('p1', { shotId: 's2', weaponType: WeaponType.Disc, dir });

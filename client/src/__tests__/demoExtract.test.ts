@@ -54,7 +54,7 @@ describe('extractClip', (): void => {
     const r = host([0, 1, 2, 3, 4]);
     r.projectileEvents.push(pEvt(0.5, 1), pEvt(2.5, 2), pEvt(6, 3));
     const clip = extractClip(r, 2, 4, 'w')!;
-    // Projectile 1 is mid-flight when the clip opens — playback needs its
+    // Projectile 1 is mid-flight when the clip opens - playback needs its
     // launch state, so a synthetic Fired lands at t=0. Projectile 3 is
     // outside the window entirely.
     expect(clip.projectileEvents.length).toBe(2);
@@ -102,7 +102,7 @@ describe('buildDemoFile', (): void => {
 
 describe('extract decoupling', (): void => {
   // Regression: extractAll returns frame objects BY REFERENCE while
-  // clear() left them in the backing array — a still-recording recorder's
+  // clear() left them in the backing array - a still-recording recorder's
   // next slotForNext/rawAt handed an extracted object back and rewrote
   // its fields, splicing the newest timestamp into an old file position
   // (seen live: index0 = t_newest, and the mid-sequence f#3969 splice).
@@ -114,7 +114,7 @@ describe('extract decoupling', (): void => {
     const file = buildDemoFile(r, 'x');
     expect(file.frames.length).toBe(6);
     // The recorder keeps writing: slotForNext must not hand back a live
-    // extracted object — rawAt returns undefined post-clear → fresh alloc.
+    // extracted object - rawAt returns undefined post-clear → fresh alloc.
     expect(buf.rawAt(buf.slotForNext())).toBeUndefined();
     buf.add(frame(99, 99));
     expect(file.frames[0]!.timestamp).toBe(0);

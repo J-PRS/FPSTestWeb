@@ -1327,7 +1327,7 @@ function styleRow(): HTMLDivElement {
   const lab = document.createElement('label'); lab.textContent = 'style';
   const sel = document.createElement('select');
   const none = document.createElement('option');
-  none.value = ''; none.textContent = 'apply a style…';
+  none.value = ''; none.textContent = 'apply a style...';
   sel.append(none);
   for (const k of Object.keys(BUNDLES)) {
     const o = document.createElement('option'); o.value = k; o.textContent = k;

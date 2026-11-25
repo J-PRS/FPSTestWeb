@@ -10,7 +10,7 @@ import { Tumbleweed } from '../../entities/Tumbleweed.js';
 import type { SpeciesCtx } from './context.js';
 import { capFor } from './ambientCaps.js';
 
-// Ambient family — destructible props that aren't really enemies.
+// Ambient family - destructible props that aren't really enemies.
 // Tumbleweeds: wind-blown ambience you can shoot.
 export function createAmbientSpecies({ deps, kit, targets }: SpeciesCtx): { weeds: Tumbleweed[]; spawnWeed: () => void; updateWeeds: (dt: number) => void; } {
   const { scene } = deps;
@@ -31,7 +31,7 @@ export function createAmbientSpecies({ deps, kit, targets }: SpeciesCtx): { weed
       0,
       player.pos.z - weedWind.z * dist + weedWind.x * side,
     );
-    // ~1 in 8 is a megaweed — 2x ball, 6x hp, 3 nuggets
+    // ~1 in 8 is a megaweed - 2x ball, 6x hp, 3 nuggets
     const w = new Tumbleweed(scene, deps.lazyTerrain(), pos, simRand() < 0.125);
     burrow(w);
     weeds.push(w);
@@ -40,7 +40,7 @@ export function createAmbientSpecies({ deps, kit, targets }: SpeciesCtx): { weed
 
   const weedSpecies: Species<Tumbleweed> = {
     list: weeds, interval: WEED_SPAWN_INTERVAL, t: 0,
-    decor: true, // ambience — ?nocreatures gates combat species, not set dressing
+    decor: true, // ambience - ?nocreatures gates combat species, not set dressing
     spawn: spawnWeed,
     tick: (w, dt): void => { w.update(dt, deps.lazyTerrain(), deps.lazyPlayer().pos); kickDust(w, dt); },
   };

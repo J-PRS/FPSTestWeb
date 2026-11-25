@@ -1,4 +1,4 @@
-// terrperf — clean terrain-shader cost per map: bots=0, aerial vantage with
+// terrperf - clean terrain-shader cost per map: bots=0, aerial vantage with
 // terrain filling the frame, GPU ms on the RenderPass + uncapped fps.
 // For baked maps also toggles useAlbedo/useMats to split shader branches.
 //   bun _tools/e2e/_terrperf.ts <map> [x z up] [--uncap] [--secs 8]
@@ -43,7 +43,7 @@ try {
     window.__test.scene.traverse((o) => { const ms = Array.isArray(o.material) ? o.material : [o.material];
       for (const m of ms) {if (m?.uniforms?.useAlbedo?.value) {f = true;}} });
     return f; })()`);
-  // --hidewater: the 3750m translucent sea plane — water maps pay a second
+  // --hidewater: the 3750m translucent sea plane - water maps pay a second
   // surface over every submerged pixel; toggle to isolate its share.
   const hideWater = process.argv.includes('--hidewater');
   if (hideWater) {

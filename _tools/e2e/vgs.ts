@@ -1,10 +1,10 @@
 /**
- * vgs.ts — VGS e2e: real key chords → real chat wire.
+ * vgs.ts - VGS e2e: real key chords → real chat wire.
  *
  *   bun _tools/e2e/vgs.ts
  *
  * Two clients in one room. A presses V,G,S (Global ▸ Shazbot) via real
- * keyboard events; B must receive 'SHAZBOT!' on the chat wire — proving
+ * keyboard events; B must receive 'SHAZBOT!' on the chat wire - proving
  * the whole path: key handler → chord menu → wire send → remote receive.
  * Also asserts a tactical chord (V,A,A) delivers (ffa rooms fall back to
  * global scoping, same as a real un-teamed Tribes server).
@@ -22,7 +22,7 @@ try {
     await c.waitFor(`t.networkManager && t.networkManager.isConnected()`, 30000);
   }
 
-  // Spy B's receive path BEFORE chords fire — feed DOM fades make
+  // Spy B's receive path BEFORE chords fire - feed DOM fades make
   // polling flaky under SwiftShader, onChat is the raw wire landing.
   await b.page.evaluate(`(() => {
     const nm = window.__test.networkManager;
@@ -31,7 +31,7 @@ try {
     nm.onChat = (id, text, team) => { window.__chatLog.push({ from: id, text, team }); orig?.(id, text, team); };
   })()`);
 
-  // Real key chords — V opens the menu, G picks Global, S is Shazbot.
+  // Real key chords - V opens the menu, G picks Global, S is Shazbot.
   await a.page.keyboard.press('v');
   await new Promise((r) => setTimeout(r, 300));
   await a.page.keyboard.press('g');
@@ -45,7 +45,7 @@ try {
   } catch { /* diagnostics below */ }
   check(shazbot, `V,G,S → B receives 'SHAZBOT!' (log: ${JSON.stringify(await b.test(`window.__chatLog`))})`);
 
-  // Tactical chord V,A,A → 'Attack!' — team-scoped line; un-teamed rooms
+  // Tactical chord V,A,A → 'Attack!' - team-scoped line; un-teamed rooms
   // fall back to global so B still hears it.
   await a.page.keyboard.press('v');
   await new Promise((r) => setTimeout(r, 300));

@@ -1,5 +1,5 @@
 // Seek checkpoints: the tail window must rebuild the same alive set as a
-// from-0 replay — synthetic baselines stand in for pre-window Spawned/Fired.
+// from-0 replay - synthetic baselines stand in for pre-window Spawned/Fired.
 import { describe, expect, it } from 'vitest';
 import { reconstructToTime } from '../demo/demoPlayback.js';
 import {
@@ -41,7 +41,7 @@ describe('checkpoint tail windows', (): void => {
     expect(tail[0]!.eventType).toBe(ProjectileEventType.Fired);
     expect(tail[0]!.timestamp).toBe(30);
     expect(tail[0]!.projectileId).toBe(5);
-    // Last known state rides the baseline — Bounce at 20, not Fired at 1.
+    // Last known state rides the baseline - Bounce at 20, not Fired at 1.
     expect(tail[0]!.posX).toBe(20);
   });
 
@@ -70,7 +70,7 @@ describe('checkpoint tail windows', (): void => {
     expect(r.newProjEvents[0]!.timestamp).toBe(30);
     expect(r.newTargetEvents).toHaveLength(1);
     expect(r.newTargetEvents[0]!.timestamp).toBe(30);
-    // Pointers still index the full arrays — forward playback continues.
+    // Pointers still index the full arrays - forward playback continues.
     expect(r.projCount).toBe(2);
     expect(r.tgtCount).toBe(1);
   });

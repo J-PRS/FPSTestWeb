@@ -7,35 +7,35 @@ import type { Targetable } from '../entities/balls.js';
 import { nextTargetId } from '../entities/targetIds.js';
 import { markProbe } from '../core/fxDiag.js';
 
-// Ambient birds — a small kettle of buzzards riding a thermal above the
+// Ambient birds - a small kettle of buzzards riding a thermal above the
 // player. Dark silhouettes, banked circling, flap-burst-then-glide wing
 // cycles. ~15 draw calls total, zero allocation per frame.
 const KETTLE_COUNT = 3;   // separate thermals riding the horizon ring
-const BIRD_COUNT = 9;     // 2–4 birds per kettle
+const BIRD_COUNT = 9;     // 2 - 4 birds per kettle
 const ALT_MIN = 45;
 const ALT_MAX = 80;
 const DRIFT = 1.6;        // thermal wander speed (m/s)
 
 // ---- Aggro ----
 // Shoot a bird and the WHOLE SKY hates you: the flock dive-bombs until
-// you're dead or they've had their fill. They're not ambience anymore —
+// you're dead or they've had their fill. They're not ambience anymore - 
 // 200hp each and a peck that removes half a health bar. Don't shoot the
 // wildlife.
 const BIRD_HEALTH = 200;
-const BIRD_RADIUS = 1.2;      // generous — it's a big silhouette
+const BIRD_RADIUS = 1.2;      // generous - it's a big silhouette
 const AGGRO_TIME = 45;        // they hold a grudge
 
 export interface Kettle {
   center: THREE.Vector3;
   roamAngle: number;   // position on the lazy orbit ring around the player
   roamDist: number;
-  roamW: number;       // its own drift speed — kettles don't march in formation
+  roamW: number;       // its own drift speed - kettles don't march in formation
   wanderPhase: number;
-  reformTimer: number; // thermals die and reform elsewhere — kettle relocates
+  reformTimer: number; // thermals die and reform elsewhere - kettle relocates
 }
 
 export interface Bird {
-  /** Transform holder only — never added to the scene; its matrixWorld is
+  /** Transform holder only - never added to the scene; its matrixWorld is
    *  copied into the shared instanced mesh each frame. */
   group: THREE.Group;
   slot: number;        // instance index in the shared flock mesh
@@ -75,14 +75,14 @@ function tagWing(geo: THREE.BufferGeometry, side: number): void {
 }
 
 export class AmbientBirds {
-  birds: Bird[] = [];  // public — flight family iterates it
-  /** Push these into entities.targets — birds become shootable. */
+  birds: Bird[] = [];  // public - flight family iterates it
+  /** Push these into entities.targets - birds become shootable. */
   readonly targets: Targetable[] = [];
-  /** Called when an aggroed bird connects — wire to player damage. */
+  /** Called when an aggroed bird connects - wire to player damage. */
   onPeck: ((pos: THREE.Vector3) => void) | null = null;
   aggroT = 0; // >0: the whole sky hates you
-  departT = 0; // >0: target died mid-frenzy — birds peel off and scatter instead of snapping back to soaring in one frame
-  // Fully random bearings/distances — thermals form where they form, not
+  departT = 0; // >0: target died mid-frenzy - birds peel off and scatter instead of snapping back to soaring in one frame
+  // Fully random bearings/distances - thermals form where they form, not
   // on a designed ring. Occasionally several share a bearing; that's fine.
   kettles: Kettle[] = Array.from({ length: KETTLE_COUNT }, () => ({
     center: new THREE.Vector3(),
@@ -96,7 +96,7 @@ export class AmbientBirds {
   // Dive/depart/soar/orbit flight modes live in birdFlight.ts.
   private flight = new BirdFlight(this);
 
-  /** Live bird world positions — feeds the minimap debug layer. */
+  /** Live bird world positions - feeds the minimap debug layer. */
   positions(out: THREE.Vector3[]): void {
     out.length = 0;
     for (const b of this.birds) {out.push(b.group.position);}
@@ -107,7 +107,7 @@ export class AmbientBirds {
   private scene: THREE.Scene;
 
   /** distScale shrinks the whole world-box (roam rings, altitudes, orbit
-   *  radii) — the gunlab previews a kettle at ~1/12 scale, close enough
+   *  radii) - the gunlab previews a kettle at ~1/12 scale, close enough
    *  to actually see. */
   constructor(scene: THREE.Scene, private distScale = 1) {
     this.scene = scene;
@@ -115,17 +115,17 @@ export class AmbientBirds {
     const bodyGeo = new THREE.ConeGeometry(0.12, 0.9, 5);
     bodyGeo.rotateX(-Math.PI / 2); // nose along -Z so lookAt aims it
     tagWing(bodyGeo, 0);
-    // Wing: flat quad hinged at the inner edge (pivot trick — translate the
+    // Wing: flat quad hinged at the inner edge (pivot trick - translate the
     // geometry so rotation.z flaps the tip, not the root)
     const wingLGeo = new THREE.PlaneGeometry(1.15, 0.38);
     wingLGeo.translate(0.575, 0, 0);
     wingLGeo.rotateX(-Math.PI / 2); // flat, facing up
     tagWing(wingLGeo, 1);
     const wingRGeo = wingLGeo.clone();
-    wingRGeo.scale(-1, 1, 1); // mirror — same geometry, opposite wing
+    wingRGeo.scale(-1, 1, 1); // mirror - same geometry, opposite wing
     tagWing(wingRGeo, -1);
 
-    // One instanced mesh for the whole kettle — was 3 meshes per bird
+    // One instanced mesh for the whole kettle - was 3 meshes per bird
     // (27 draws for ambient decor). wingSide tags each vertex so the shader
     // flaps wings about the hinge Z while the body stays rigid.
     const geo = mergeGeometries([bodyGeo, wingLGeo, wingRGeo], false)!;
@@ -149,20 +149,20 @@ export class AmbientBirds {
     this.flock = new THREE.InstancedMesh(geo, mat, BIRD_COUNT);
     this.flock.matrixWorldAutoUpdate = false;
     this.flock.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-    this.flock.frustumCulled = false; // 9 birds span a huge volume — cull math isn't worth it
+    this.flock.frustumCulled = false; // 9 birds span a huge volume - cull math isn't worth it
     scene.add(this.flock);
     markProbe(this.flock, { kind: 'fxMesh', label: 'birds' });
 
     for (let i = 0; i < BIRD_COUNT; i += 1) {
       const group = new THREE.Group();
-      // Oversized silhouette — at 150–500m real buzzard scale is invisible
+      // Oversized silhouette - at 150 - 500m real buzzard scale is invisible
       group.scale.setScalar(3.2);
 
       this.birds.push({
         group, slot: i, flapPose: 0,
-        // Every 4th bird starts a loner — free-fliers roaming the sky
+        // Every 4th bird starts a loner - free-fliers roaming the sky
         kettle: (i + 1) % 4 === 0 ? -1 : i % KETTLE_COUNT,
-        orbitR: (20 + Math.random() * 55) * this.distScale,   // wide spread — a loose kettle, not a dot
+        orbitR: (20 + Math.random() * 55) * this.distScale,   // wide spread - a loose kettle, not a dot
         orbitA: Math.random() * Math.PI * 2,
         orbitW: (0.15 + Math.random() * 0.4) * (Math.random() < 0.85 ? 1 : -1), // mostly same-way, a few contrarians
         heading: Math.random() * Math.PI * 2,
@@ -184,7 +184,7 @@ export class AmbientBirds {
         pullUp: 0,
       });
 
-      // Targetable facade — pos/vel are live references into the bird, so
+      // Targetable facade - pos/vel are live references into the bird, so
       // projectile sweeps and blasts see the real position every frame.
       const bb = this.birds[this.birds.length - 1]!;
       this.targets.push({
@@ -199,7 +199,7 @@ export class AmbientBirds {
         color: bb.color,
         scale: bb.scale,
         scoreless: true,
-        lootless: true, // wildlife pays nothing — no frags, no nuggets
+        lootless: true, // wildlife pays nothing - no frags, no nuggets
         debrisKind: 'brush' as const, // feathers, not rocks
         dieCue: 'squawk' as const, // dying bird screech, not the alien squeal
         takeDamage: (dmg): boolean => {
@@ -227,14 +227,14 @@ export class AmbientBirds {
     }
   }
 
-  /** The whole flock snaps aggro — one bird bleeds, they all dive. */
+  /** The whole flock snaps aggro - one bird bleeds, they all dive. */
   aggro(): void { if (this.active) {this.aggroT = AGGRO_TIME;} }
 
-  /** Dynamic-quality switch — hides the flock and skips the flock sim.
+  /** Dynamic-quality switch - hides the flock and skips the flock sim.
    *  Live birds keep their slots in targets but stay parked. The hide
    *  happens HERE, not in update(): the caller gates update() on the
    *  same quality level, so an update-side hide would leave the last
-   *  matrices parked mid-air — the frozen-buzzard bug. */
+   *  matrices parked mid-air - the frozen-buzzard bug. */
   setActive(on: boolean): void {
     this.active = on;
     if (!on && !this.hidden) {
@@ -269,7 +269,7 @@ export class AmbientBirds {
       // Flap bursts: amp decays to glide, occasionally re-ignites
       if (b.flapAmp > 0) {b.flapAmp = Math.max(0, b.flapAmp - dt * 0.5);}
       if (Math.random() < dt * 0.25) {b.flapAmp = 1;} // burst ~every 4s avg
-      // Player buzzing a bird scatters it — flap hard
+      // Player buzzing a bird scatters it - flap hard
       const pd = b.group.position.distanceToSquared(playerPos);
       if (pd < 225) { b.flapAmp = 1; b.orbitR = Math.min(b.orbitR + dt * 6, 40); }
 
@@ -283,7 +283,7 @@ export class AmbientBirds {
     this.syncFlock();
   }
 
-  /** Lab/debug teardown — game kettles live for the match. */
+  /** Lab/debug teardown - game kettles live for the match. */
   dispose(): void {
     this.scene.remove(this.flock);
     this.flock.geometry.dispose();
@@ -330,7 +330,7 @@ export class AmbientBirds {
   }
 
   /** Each kettle roams: slow orbit around the player's general area plus a
-   *  small figure-8 wander — birds drift past the horizon over time and
+   *  small figure-8 wander - birds drift past the horizon over time and
    *  the two groups approach from different bearings. */
   private roamKettles(dt: number, playerPos: THREE.Vector3, terrain: Terrain): void {
     for (let ki = 0; ki < this.kettles.length; ki += 1) {
@@ -339,7 +339,7 @@ export class AmbientBirds {
       k.wanderPhase += dt * 0.07;
 
       // The thermal collapses: kettle "reforms" at a fresh random bearing
-      // and distance. At 200–400m a teleport is invisible — to the player
+      // and distance. At 200 - 400m a teleport is invisible - to the player
       // the group simply isn't there anymore and a new one appeared.
       k.reformTimer -= dt;
       if (k.reformTimer <= 0) {

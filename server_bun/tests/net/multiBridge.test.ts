@@ -1,5 +1,5 @@
 /**
- * Multi-client prediction convergence — the bridge scaled to a real
+ * Multi-client prediction convergence - the bridge scaled to a real
  * room's contention: 4 predicted players on heterogeneous links against
  * ONE authority + ONE ConnectionManager. What breaks at N>1 that a
  * single-client bridge cannot see:
@@ -55,14 +55,14 @@ test('4 clients on mixed links: every player converges, fanout is exactly-once',
     // Convergence: post-replay residual bounded even on the adverse link.
     // The dropper's residual is the outage class: its journal replay
     // under-covers the 2s dead window (same bounded residual the stall
-    // tests measure), so its bound is the stall bound — the tail
+    // tests measure), so its bound is the stall bound - the tail
     // assertion below is its real heal contract.
     const postBound = id === 'dropper' ? 40 : 2.5;
     expect(p95(c.postErr), `${id} postErr p95`).toBeLessThan(postBound);
     totalSnaps += c.snaps;
     // Fanout: strictly increasing, no duplicates. Full coverage holds on
     // a lossless downlink (WS semantics); on a lossy link frames the
-    // transport dropped are simply absent — no dup, order intact.
+    // transport dropped are simply absent - no dup, order intact.
     expect(strictlyIncreasing(c.durableEvs), `${id} ev order`).toBe(true);
     const lossP = c === r.clients.get('lossy') || c === r.clients.get('adverse') ? 0.1 : 0;
     if (lossP === 0) {expect(c.durableEvs.length, `${id} ev coverage`).toBe(r.broadcasts);}
@@ -87,7 +87,7 @@ test('adverse all-links room still converges for the whole roster', () => {
   for (const [id, c] of r.clients) {
     expect(p95(c.postErr), `${id} postErr p95`).toBeLessThan(3);
     expect(strictlyIncreasing(c.durableEvs), `${id} ev order`).toBe(true);
-    // ~8% down-link loss modelled as UDP-style drops — delivery is
+    // ~8% down-link loss modelled as UDP-style drops - delivery is
     // lossy by construction; what must hold is order + no duplicates.
     expect(c.durableEvs.length, `${id} ev coverage`).toBeGreaterThan(r.broadcasts * 0.7);
   }

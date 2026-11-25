@@ -5,7 +5,7 @@ import { ROLE_PRIORITY, STRICT_CLASS, type BotRole } from '../../../shared/flagG
 import type { BotLoadout } from '../../../shared/botLoadouts.ts';
 import type { PerkId } from '../../../shared/perks.ts';
 
-// Defense telemetry, parameterized: a REAL 8v8 CTF match on a real field —
+// Defense telemetry, parameterized: a REAL 8v8 CTF match on a real field - 
 // nobody is quiet, so the HoF score includes surviving offense clears,
 // re-posting under fire, and the midfield war stealing his attention.
 // _tools/sweeps/hofSweep perturbs BOT_TUNING and reads these columns.
@@ -14,7 +14,7 @@ export interface DefStat {
   caps: number;         // enemy caps conceded, both teams
   drops: number;        // carriers dropped mid-route
   returns: number;      // dropped-flag returns home
-  medHold: number;      // median carrier hold time (s) — short = defense kills fast
+  medHold: number;      // median carrier hold time (s) - short = defense kills fast
   awayS: number;        // sim-seconds any flag sat not-home
   hofKills: number;     // kills dealt by hof-role bots
   hofDeaths: number;    // deaths of hof-role bots
@@ -27,14 +27,14 @@ export interface DefMeasureOpts {
   simBudgetS?: number;
   seed?: number;
   tag?: string;
-  /** Base-level genome: the HoF's whole archetype — kit, perk, builder
+  /** Base-level genome: the HoF's whole archetype - kit, perk, builder
    *  trait. Applied to whichever bot the roster names 'hof' each second
    *  (rebalance re-stamps perk/builder, so this re-asserts). STRICT_CLASS
-   *  for hof is lifted for the run so a non-heavy kit keeps its body —
+   *  for hof is lifted for the run so a non-heavy kit keeps its body - 
    *  the class gene is implicit in the weapon picks (mortar ⇒ heavy,
    *  lightning ⇒ light). */
   hofSpec?: { perk: PerkId; kit: BotLoadout; builder: boolean };
-  /** Capper slots per team for the run — more runners = more flag events
+  /** Capper slots per team for the run - more runners = more flag events
    *  per match-minute (more signal per wall-second), and the missing
    *  bodies in other roles is the exact pressure a real HoF faces. */
   capperWant?: number;
@@ -48,7 +48,7 @@ export function measureDefense(
   opts: DefMeasureOpts = {},
 ): DefStat {
   const simBudgetS = opts.simBudgetS ?? 360;
-  // botFill must match bots — map specs ship a lower floor (10) that would
+  // botFill must match bots - map specs ship a lower floor (10) that would
   // retire the populate down to 5v5 and strip the hof slot being measured.
   const room = mkRoom({ ...spec, mode: 'ctf', bots: 16, botFill: 16, bases }, 'ctf', opts.seed ?? 9001, false, fld);
   let clock = 0;
@@ -59,7 +59,7 @@ export function measureDefense(
     brains: Map<string, { setBuilder(v: boolean): void }>;
   };
   const roles = ctl.roster.roleInfo;
-  // A swept kit picks its own class — lift the hof strict refit so the
+  // A swept kit picks its own class - lift the hof strict refit so the
   // roster doesn't snap every hof back to heavy+mortar each 5s cycle.
   const hadStrict = 'hof' in STRICT_CLASS;
   if (opts.hofSpec) delete STRICT_CLASS.hof;
@@ -103,7 +103,7 @@ export function measureDefense(
     capRow.want = prevCap;
   }
 
-  // Pair each grab with its outcome — same ledger shape as matchSim.
+  // Pair each grab with its outcome - same ledger shape as matchSim.
   const carries: { grabT: number; endT?: number; result: 'cap' | 'drop' | 'held' }[] = [];
   const prev: Record<string, { state: string }> = {};
   let kills = 0, returns = 0, hofKills = 0, hofDeaths = 0;

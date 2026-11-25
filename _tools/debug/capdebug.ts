@@ -1,6 +1,6 @@
-// Capper debug harness — replicate measureCap's setup, watch the bot's
+// Capper debug harness - replicate measureCap's setup, watch the bot's
 // real goal/dest/position over the grab→cap leg. Usage:
-//   bun _tools/debug/capdebug.ts        (from server_bun won't work — run at repo root via bun)
+//   bun _tools/debug/capdebug.ts        (from server_bun won't work - run at repo root via bun)
 import { mkRoom, step } from '../../server_bun/tests/scenarios/harness.ts';
 import { hmParseBin, hmHeight } from '../../shared/heightfield.ts';
 import { readFileSync } from 'fs';

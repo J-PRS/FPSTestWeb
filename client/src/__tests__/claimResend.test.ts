@@ -1,4 +1,4 @@
-// Claim resend — FAST_LANE claims ride the datagram lane and can drop
+// Claim resend - FAST_LANE claims ride the datagram lane and can drop
 // outright; the ledger must resend the verbatim msg (same claimSeq) until
 // acked, bounded at 2 tries, then the normal unconfirmed path.
 import { describe, it, expect } from 'vitest';

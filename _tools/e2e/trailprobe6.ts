@@ -1,5 +1,5 @@
 /**
- * trailprobe6.ts — project a live ribbon slot's verts to NDC and count
+ * trailprobe6.ts - project a live ribbon slot's verts to NDC and count
  * the draw call: is the strip on-screen while invisible?
  *   bun _tools/e2e/trailprobe6.ts
  */
@@ -28,7 +28,7 @@ try {
     p.onWeaponFire(weaponDef(0), {
       origin: p.pos.clone().add(new V(0, 1.4, 0)),
       dir, playerVel: new V(0, 0, 0) });
-    // Opaque red — if a fat streak still doesn't show, it isn't drawing.
+    // Opaque red - if a fat streak still doesn't show, it isn't drawing.
     t.scene.traverse(o => {
       if (o.userData?.dbg?.kind !== 'trailBatch') return;
       const M = o.material.constructor;
@@ -36,7 +36,7 @@ try {
       o.material.vertexColors = false;
       o.material.needsUpdate = true;
     });
-    // Park 40m off the flight line and track the bolt — perpendicular
+    // Park 40m off the flight line and track the bolt - perpendicular
     // view so the ribbon can't foreshorten into a dot.
     for (let f = 0; f < 40; f++) {
       const q = t.world.projectiles.find(x => !x.exploded && !x.dead);

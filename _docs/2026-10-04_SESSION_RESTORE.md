@@ -1,15 +1,15 @@
-# Session restore — boot order, the veil, and what runs underneath
+# Session restore - boot order, the veil, and what runs underneath
 
 ## Symptom
 
 On F5 with a live room session, the client showed **RESTORING SESSION**
-while gunfire, bot chatter, and sheep spam continued underneath — clicks
+while gunfire, bot chatter, and sheep spam continued underneath - clicks
 even discharged weapons. The veil looked like a polite loading screen;
 underneath it a full offline match was running.
 
 ## What was actually behind the curtain
 
-Not a temp mode and not a leak — the client's always-on local world.
+Not a temp mode and not a leak - the client's always-on local world.
 `main.ts` boots terrain, Player, entities, wave director, bots, and the
 whole sim before networking resolves, because the same binary is the
 offline game. Until `gameState` arrived and reseeded everything, that
@@ -27,7 +27,7 @@ stored fps-session-token + online intent (?room/?p2p/?mode)
    ┌────┴────────┐
    live          dead
    │              │
-   veil + connect no veil — offline world owns the
+   veil + connect no veil - offline world owns the
    │              first frames immediately
    ▼
 loop frozen under veil (no sim/fx/HUD/render/input/audio)
@@ -36,9 +36,9 @@ loop frozen under veil (no sim/fx/HUD/render/input/audio)
 gameState → dropSessionVeil → normal play
 ```
 
-- `main.ts` `connectPhase` — veil arms only after `pingServer` answers.
-- `game/net/world.ts` — `isSessionVeiled()` exposes the flag.
-- `gameLoop.ts` — early-out right after the frame watchdog while veiled.
+- `main.ts` `connectPhase` - veil arms only after `pingServer` answers.
+- `game/net/world.ts` - `isSessionVeiled()` exposes the flag.
+- `gameLoop.ts` - early-out right after the frame watchdog while veiled.
   Safe because `gameState` is socket-event driven, not tick-polled, so
   the freeze can never deadlock the restore it's waiting on.
 
@@ -47,7 +47,7 @@ gameState → dropSessionVeil → normal play
 The user's framing was correct: *before connect there is no game*, so
 the honest state is "nothing", not "a muted game you can't see". Freezing
 the loop also skips the wave director, bot ticks, and ambient audio loops
-(jet/wind/ski stay at zero gain — nothing calls `set()`), kills weapon
+(jet/wind/ski stay at zero gain - nothing calls `set()`), kills weapon
 input (it lives inside `player.update`), and saves the render pass. Only
 rAF, stats, and the watchdog keep breathing so the frame stays alive.
 
@@ -61,7 +61,7 @@ rAF, stats, and the watchdog keep breathing so the frame stays alive.
 
 ## Related fixes in the same pass
 
-- Lobby thumb probe is `fetch`-gated (`lobbyPanel.ts`) — a missing
+- Lobby thumb probe is `fetch`-gated (`lobbyPanel.ts`) - a missing
   `maps/thumbs/<name>.png` (trident) hides silently instead of 404ing.
 - `sfx.powerup('gem'|'tag')` bypass the generic `powerup.ogg` fallback so
   nuggets play the authored chime+swell, not the stock powerup clip.

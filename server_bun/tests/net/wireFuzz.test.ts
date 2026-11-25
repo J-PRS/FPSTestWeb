@@ -1,5 +1,5 @@
 /**
- * Ingress fuzz — adversarial/malformed frames must REJECT, never crash.
+ * Ingress fuzz - adversarial/malformed frames must REJECT, never crash.
  * validateMessage is the choke point every socket frame passes through;
  * a throw here is a room-killing unhandled exception. Seeded mutations
  * over every known wire type: null/undefined fields, wrong types, NaN
@@ -11,7 +11,7 @@ import { validateMessage } from '../../src/wire.ts';
 import type { ClientMessage } from '../../src/types.ts';
 import { mulberry } from './chaos.ts';
 
-// One valid specimen per type — mutations target its fields.
+// One valid specimen per type - mutations target its fields.
 const SPECIMENS: Record<string, Record<string, unknown>> = {
   position: { type: 'position', position: { x: 1, y: 2, z: 3 }, velocity: { x: 0, y: 0, z: 0 }, rotation: { yaw: 0, pitch: 0 }, seq: 4, inputSeq: 3 },
   teleport: { type: 'teleport', position: { x: 1, y: 2, z: 3 }, velocity: { x: 0, y: 0, z: 0 }, rotation: { yaw: 0, pitch: 0 } },
@@ -52,7 +52,7 @@ test('every wire type rejects garbage without throwing', () => {
     if (res.success) accepted++; else rejected++;
     if (res.success) expect(res.data.type === c.obj.type).toBe(true);
   }
-  // Fuzz should mostly reject — a >90% accept rate means a validator is
+  // Fuzz should mostly reject - a >90% accept rate means a validator is
   // too permissive to matter.
   expect(rejected / cases.length).toBeGreaterThan(0.5);
   expect(accepted).toBeLessThan(cases.length * 0.5);
@@ -69,7 +69,7 @@ test('non-object and unknown frames reject cleanly', () => {
   }
 });
 
-test('validated messages hold their shape — no smuggled fields survive', () => {
+test('validated messages hold their shape - no smuggled fields survive', () => {
   const res = validateMessage(SPECIMENS.position!);
   expect(res.success).toBe(true);
   if (res.success) {
@@ -77,7 +77,7 @@ test('validated messages hold their shape — no smuggled fields survive', () =>
     expect(m.position).toEqual({ x: 1, y: 2, z: 3 });
     expect(typeof m.seq).toBe('number');
   }
-  // aoeShot position is REQUIRED — dropping it must fail.
+  // aoeShot position is REQUIRED - dropping it must fail.
   const noPos = { ...SPECIMENS.aoeShot! };
   delete noPos.position;
   expect(validateMessage(noPos).success).toBe(false);

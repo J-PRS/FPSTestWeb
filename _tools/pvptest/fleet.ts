@@ -1,5 +1,5 @@
 /**
- * Stress fleet — N networked bots in ONE process (per-process bots hit the
+ * Stress fleet - N networked bots in ONE process (per-process bots hit the
  * OS process cap ~80). Each bot is a real WS client: join handshake,
  * 20Hz binary position frames, JSON event handling, orbit movement.
  *
@@ -16,7 +16,7 @@ const ROOMS = parseInt(process.argv[4] ?? '10');
 const PER_ROOM = parseInt(process.argv[5] ?? '10');
 const SECONDS = parseInt(process.argv[6] ?? '60');
 const TIER = (process.argv.find(a => a.startsWith('--tier='))?.slice(7) ?? 'ws') as Tier;
-// --drop=N: skip N% of position reports — simulates upstream packet loss.
+// --drop=N: skip N% of position reports - simulates upstream packet loss.
 // The judge should converge through corrections, not flag divergence on
 // what is ordinary internet weather.
 const DROP_PCT = parseFloat(process.argv.find(a => a.startsWith('--drop='))?.slice(7) ?? '0');
@@ -30,9 +30,9 @@ import { FieldSurface } from '../../shared/fieldSurface.ts';
 import { readFileSync } from 'fs';
 
 // Honest movement: each bot runs the shared MoveSim against the SAME
-// heightfield the server sweeps — reports are true prediction, so a
+// heightfield the server sweeps - reports are true prediction, so a
 // clean run shows zero divergence/rejects. FLEET_SPOOF=1 restores the
-// old position-spoofing orbit (deliberately illegal — for testing the
+// old position-spoofing orbit (deliberately illegal - for testing the
 // anti-cheat path itself).
 const SPOOF = process.env.FLEET_SPOOF === '1';
 
@@ -54,7 +54,7 @@ function fieldFor(terrain?: string): Promise<Heightfield> {
   }
   return p;
 }
-// The shared FieldSurface — hand-rolled ground samplers are a divergence
+// The shared FieldSurface - hand-rolled ground samplers are a divergence
 // class (wrong normal step, missing solid overlay, dropped reach bound).
 const surfaceOf = (f: Heightfield) => FieldSurface.fromField(f);
 
@@ -81,17 +81,17 @@ interface Bot {
   rejects: number;
   kills: number;
   corrections: number;
-  /** Largest pre-snap gap a correction was asked to fix — a measure of
+  /** Largest pre-snap gap a correction was asked to fix - a measure of
    *  how far the two sims had drifted when the server stepped in. */
   maxCorrectionGap: number;
-  /** Next plant time + cycling kind — exercises the deploy claim path. */
+  /** Next plant time + cycling kind - exercises the deploy claim path. */
   deployAt: number;
   deployKind: number;
   deploys: number;
-  /** Journaled inputs not yet acked by the server — replayed over a
+  /** Journaled inputs not yet acked by the server - replayed over a
    *  correction snap exactly like the real client's input journal. */
   journal: { seq: number; yaw: number }[];
-  /** Observability: raw wire-truth samples per remote for chop detection —
+  /** Observability: raw wire-truth samples per remote for chop detection - 
    *  a real client interpolates between these, so an >X m single-step jump
    *  is exactly the pop a player would see smoothed. */
   prevObs: Map<string, { t: number; x: number; y: number; z: number; dead: boolean }>;
@@ -103,10 +103,10 @@ interface Bot {
 const bots: Bot[] = [];
 let joins = 0, joinFails = 0, totalTickFrames = 0, totalSends = 0;
 let deploySpawns = 0, deployGones = 0, turretShots = 0, mineBooms = 0;
-// Deep-soak tallies — see SOAK REPORT for what each one gates.
+// Deep-soak tallies - see SOAK REPORT for what each one gates.
 let hitsLanded = 0, hitsTaken = 0;     // playerHit evidence: damage actually applying
-let chopEvents = 0, maxRemoteStep = 0; // 4–15m single-tick jumps on remotes
-let teleportSteps = 0, maxTeleport = 0;   // >15m jumps — respawn/reseat snaps
+let chopEvents = 0, maxRemoteStep = 0; // 4 - 15m single-tick jumps on remotes
+let teleportSteps = 0, maxTeleport = 0;   // >15m jumps - respawn/reseat snaps
 let tickGapEvents = 0, maxTickGapMs = 0; // tick-frame arrival gaps >150ms (starved stream)
 let corrStreaks = 0;                   // corrections <1.5s apart = rubberbanding
 const rejectReasons = new Map<string, number>(); // 'target already dead' is a legal race, not a bug
@@ -154,12 +154,12 @@ async function spawnBot(room: string, name: string): Promise<void> {
           if (m.shooterId === name) hitsLanded++;
           if (m.targetId === name) hitsTaken++;
         } else if (m.type === 'playerLeft') {
-          // Stale roster entries read as 'unknown target' rejects — a bot
+          // Stale roster entries read as 'unknown target' rejects - a bot
           // that never forgets departed players keeps shooting ghosts.
           bot.remotes.delete(m.playerId);
           bot.prevObs.delete(m.playerId);
         } else if (m.type === 'playerKill') {
-          // Death starts a corpse→spawn teleport shortly after — don't let
+          // Death starts a corpse→spawn teleport shortly after - don't let
           // the respawn snap count as chop while the kill settles.
           bot.prevObs.delete(m.targetId);
           const v = bot.remotes.get(m.targetId);
@@ -171,7 +171,7 @@ async function spawnBot(room: string, name: string): Promise<void> {
         } else if (m.type === 'gameState') {
           bot.joined = true; joins++;
           bot.team = m.team;
-          // Seed the local sim at the spawn the server assigned —
+          // Seed the local sim at the spawn the server assigned - 
           // reports are only honest if we start where the server put us.
           const lp = m.localPlayerState;
           if (lp?.position) {
@@ -183,7 +183,7 @@ async function spawnBot(room: string, name: string): Promise<void> {
             });
           }
         } else if (m.type === 'correction' && bot.sim) {
-          // A correction is the server's truth — snap the sim to it
+          // A correction is the server's truth - snap the sim to it
           // exactly like the client does, or divergence compounds.
           bot.corrections++;
           // Corrections arriving back-to-back = the rubberbanding a player
@@ -199,7 +199,7 @@ async function spawnBot(room: string, name: string): Promise<void> {
             pos: { ...m.position }, vel: { ...(m.velocity ?? { x: 0, y: 0, z: 0 }) },
             yaw: m.rotation?.yaw ?? bot.yaw, pitch: 0, onGround: m.grounded ?? true,
           });
-          // Replay the journaled inputs the server hadn't consumed — the
+          // Replay the journaled inputs the server hadn't consumed - the
           // blind snap would otherwise shed in-flight input and the sims
           // sit at a permanent ~RTT lag, re-triggering corrections.
           bot.journal = bot.journal.filter(j => j.seq > (m.inputSeq ?? -1));
@@ -210,17 +210,17 @@ async function spawnBot(room: string, name: string): Promise<void> {
             bot.sim.update(1 / 30);
           }
           // The correction should bring the client sim into near-agreement
-          // with the server — a residual still >2m means the two sims
+          // with the server - a residual still >2m means the two sims
           // disagree structurally, not just on timing.
           bot.maxCorrectionGap = Math.max(bot.maxCorrectionGap, before);
         } else if (m.type === 'playerRespawn') {
-          // Respawn is a legal teleport — re-baseline chop tracking or the
+          // Respawn is a legal teleport - re-baseline chop tracking or the
           // spawn snap counts against remote smoothness.
           bot.prevObs.delete(m.playerId);
           const v = bot.remotes.get(m.playerId);
           if (v) v.dead = false;
           if (m.playerId === name && bot.sim) {
-            // Own respawn — reseat the sim at the spawn point exactly like the
+            // Own respawn - reseat the sim at the spawn point exactly like the
             // client's syncMovement, or the corpse-to-spawn jump reads as a
             // (legit, once-per-life) divergence spike.
             bot.sim.setState({
@@ -229,11 +229,11 @@ async function spawnBot(room: string, name: string): Promise<void> {
             });
           }
         } else if (m.type === 'knockback') {
-          // The impulse lands server-side then broadcasts — observers see a
+          // The impulse lands server-side then broadcasts - observers see a
           // legitimate jump, not chop. Only the target eats the sim impulse.
           bot.prevObs.delete(m.targetId);
           if (bot.sim && m.targetId === name) {
-          // Server shoved us — apply the same impulse the real client would,
+          // Server shoved us - apply the same impulse the real client would,
           // or the judge sees the un-eaten impulse as divergence.
           const s = bot.sim.state;
           const dx = s.pos.x - m.position.x, dz = s.pos.z - m.position.z;
@@ -259,7 +259,7 @@ async function spawnBot(room: string, name: string): Promise<void> {
               const p = f.updates[pi]!;
               if (!p.playerId || p.playerId === name) continue;
               // Chop vs teleport: a >15m step inside consecutive updates is
-              // a respawn/warp (legit, event-driven); 4–15m is the pop a
+              // a respawn/warp (legit, event-driven); 4 - 15m is the pop a
               // player would actually notice through interpolation.
               const prev = bot.prevObs.get(p.playerId);
               if (prev && !prev.dead && !p.isDead && now - prev.t < 120) {
@@ -289,7 +289,7 @@ async function spawnBot(room: string, name: string): Promise<void> {
   }
 }
 
-// Stagger joins — 100 simultaneous handshakes would test connection
+// Stagger joins - 100 simultaneous handshakes would test connection
 // burst, not steady-state load.
 for (let r = 0; r < ROOMS; r++) {
   for (let p = 0; p < PER_ROOM; p++) {
@@ -306,19 +306,19 @@ const moveTimer = setInterval(() => {
   const dt = 1 / 30;
   for (const b of bots) {
     if (!b.joined || !b.ws || b.ws.readyState !== 1) continue;
-    // Honest bots hold all sends until the sim is seeded — the frames
+    // Honest bots hold all sends until the sim is seeded - the frames
     // between gameState and the async field load would otherwise leave
     // as orbit spoofs and get rejected as teleports.
     if (!SPOOF && !b.sim) continue;
     if (!SPOOF && b.sim) {
-      // MoveSim substeps at 1/60 internally — the update() granularity is
+      // MoveSim substeps at 1/60 internally - the update() granularity is
       // just how the accumulator drains, so it can't cause the drift the
       // server shadow logs. Keep the old 1/30 feeding cadence.
       const SIM_DT = 1 / 30;
       b.acc = (b.acc ?? 0) + dt;
       while (b.acc >= SIM_DT) {
         b.acc -= SIM_DT;
-        b.yaw += SIM_DT * 0.35; // gentle arc — a Tribes-ish carve
+        b.yaw += SIM_DT * 0.35; // gentle arc - a Tribes-ish carve
         b.sim.setInput({ forward: 1, right: 0, jumpHeld: false, skiHeld: true, jetHeld: false });
         b.sim.update(SIM_DT);
       }
@@ -354,17 +354,17 @@ const moveTimer = setInterval(() => {
 }, 33);
 
 // Honest combat: honest bots lob real PlasmaGun bolts at the nearest
-// remote seen on tick frames — spawn the projectile (miss-branch shot),
+// remote seen on tick frames - spawn the projectile (miss-branch shot),
 // land the hit claim after the true flight time, then destroy the shell.
 // Exercises the full claim pipeline (projectileCreated → validateHitClaim
 // → playerHit → kill credit) under fleet load.
-const FLEE_WID = 23; // WeaponType.PlasmaGun — fat bolt forgives lead error
+const FLEE_WID = 23; // WeaponType.PlasmaGun - fat bolt forgives lead error
 const fireTimer = setInterval(() => {
   const speed = getWeaponStats(FLEE_WID).speed;
   const now = Date.now();
   for (const b of bots) {
     if (!b.joined || !b.ws || b.ws.readyState !== 1 || !b.sim) continue;
-    // Tick records don't carry teams — a teamed bot can't tell friend
+    // Tick records don't carry teams - a teamed bot can't tell friend
     // from foe, so it holds fire (the friendly gate already proved itself
     // by rejecting these as 'friendly fire'). Combat testing belongs to
     // FFA rooms.
@@ -373,7 +373,7 @@ const fireTimer = setInterval(() => {
       // Land the claim once the bolt would have arrived.
       if (b.pending.id && now - b.pending.firedAt >= b.pending.flyS * 1000) {
         // Claim where the BOLT is (muzzle + dir·speed·flyS), not where the
-        // target is now — a skier can drag its live position hundreds of
+        // target is now - a skier can drag its live position hundreds of
         // meters off the trajectory, which reads as an impossible claim.
         const p = b.pending;
         const end = {
@@ -382,7 +382,7 @@ const fireTimer = setInterval(() => {
           z: p.muzzle.z + p.dir.z * speed * p.flyS,
         };
         const t = b.remotes.get(p.targetId);
-        // The server distances the claim against ITS truth — our sample is
+        // The server distances the claim against ITS truth - our sample is
         // stale by its age, so only attach when even worst-case drift can't
         // push the target out of the legal radius (a fast skier leaves any
         // stale position behind in ~50ms).
@@ -392,7 +392,7 @@ const fireTimer = setInterval(() => {
         const td = t && !t.dead
           ? Math.hypot(t.x - end.x, t.y - end.y, t.z - end.z) : Infinity;
         b.ws.send(JSON.stringify({
-          // Attach targetId only when staleness can't invalidate it —
+          // Attach targetId only when staleness can't invalidate it - 
           // an attached-but-wrong id reads as an impossible claim.
           type: 'shot', targetId: td + drift <= 1.2 ? p.targetId : null,
           projectileId: p.id,
@@ -435,7 +435,7 @@ const fireTimer = setInterval(() => {
 }, 80);
 
 // Deployables: every few seconds each honest bot plants the next kind in
-// rotation a few meters ahead — exercises the deploy claim path, caps,
+// rotation a few meters ahead - exercises the deploy claim path, caps,
 // TTLs, and the server-side combat sims under load.
 const DEPLOY_KINDS = ['turret', 'mine', 'station', 'drone'];
 const deployTimer = setInterval(() => {
@@ -478,7 +478,7 @@ setTimeout(() => {
     console.log(`  ${b.name}: ${b.tickFrames} frames, ${b.sends} sends, ${b.kills} kills, ${b.rejects} rejects, ${b.corrections} corr`);
   }
 
-  // ── SOAK REPORT — one verdict per observability axis, with the tallies
+  // ── SOAK REPORT - one verdict per observability axis, with the tallies
   // behind it. soakreport.ts also parses the SOAK_JSON line. ──
   const verdict = (ok: boolean, label: string, detail: string) =>
     console.log(`  [${ok ? 'PASS' : 'FAIL'}] ${label}: ${detail}`);
@@ -489,20 +489,20 @@ setTimeout(() => {
   const hardRejects = rejects - raceRejects;
   verdict(hardRejects === 0, 'shot rejects', `${hardRejects} rejected claims (${raceRejects} dead-target races)`);
   verdict(corrStreaks === 0, 'rubberbanding', `${corrStreaks} back-to-back correction streaks, ${corr} corrections total (worst gap ${worstGap.toFixed(1)}m)`);
-  // The 4–15m band is mostly convergent reseats: when the server corrects a
+  // The 4 - 15m band is mostly convergent reseats: when the server corrects a
   // diverged client its authoritative record snaps, and observers see the
   // same pop. A worst pop under 15m = correction-sized, expected. Anything
   // bigger that isn't a respawn is an unexplained jump → fail.
   // Coverage gate first: a fleet that decoded no frames at all cannot
-  // pass on 0-gap/0-pop numbers — that's a decode drift (e.g. a new
+  // pass on 0-gap/0-pop numbers - that's a decode drift (e.g. a new
   // WIRE_TICK version), not a healthy stream.
   const decoded = totalTickFrames;
   verdict(decoded > 0, 'tick coverage', `${decoded} frames decoded fleet-wide (${bots.reduce((a, b) => a + b.tickFrames, 0)} raw)`);
-  verdict(maxRemoteStep < 15 && decoded > 0, 'remote smoothness', `${chopEvents} 4–15m pops, worst ${maxRemoteStep.toFixed(1)}m (${teleportSteps} respawn teleports, max ${maxTeleport.toFixed(0)}m)`);
+  verdict(maxRemoteStep < 15 && decoded > 0, 'remote smoothness', `${chopEvents} 4 - 15m pops, worst ${maxRemoteStep.toFixed(1)}m (${teleportSteps} respawn teleports, max ${maxTeleport.toFixed(0)}m)`);
   verdict(tickGapEvents < bots.length && decoded > 0, 'tick stream', `${tickGapEvents} >150ms tick gaps, worst ${maxTickGapMs}ms`);
   console.log(`SOAK_JSON ${JSON.stringify({ joined, joinFails, kills, hitsLanded, hitsTaken, rejects, corr, worstGap: +worstGap.toFixed(2), corrStreaks, chopEvents, maxRemoteStep: +maxRemoteStep.toFixed(2), hardRejects, tickGapEvents, maxTickGapMs, deploys, deploySpawns, turretShots, mineBooms })}`);
   const ok = joined === bots.length && hardRejects === 0 && corrStreaks === 0 && maxRemoteStep < 15 && decoded > 0;
   process.exit(ok ? 0 : 1);
 }, SECONDS * 1000 + ROOMS * PER_ROOM * 40 + 2000);
 
-console.log(`spawning ${ROOMS * PER_ROOM} bots across ${ROOMS} rooms on tier=${TIER} — ${SECONDS}s run`);
+console.log(`spawning ${ROOMS * PER_ROOM} bots across ${ROOMS} rooms on tier=${TIER} - ${SECONDS}s run`);

@@ -4,7 +4,7 @@ import { STATUS } from '../../../shared/status.ts';
 
 // Update suppression is the bandwidth core: a player holding course is
 // skipped because clients already extrapolate them. These tests pin the
-// tolerances — what counts as "still predictable" vs "must send".
+// tolerances - what counts as "still predictable" vs "must send".
 
 const sent = {
   x: 0, y: 0, z: 0, vx: 10, vy: 0, vz: 0,
@@ -18,7 +18,7 @@ const player = {
 
 describe('recordSuppressed', () => {
   it('suppresses a player still on the extrapolated path', () => {
-    // 100ms later the prediction puts them at x=1 — exactly where they are.
+    // 100ms later the prediction puts them at x=1 - exactly where they are.
     player.position.x = 1;
     expect(recordSuppressed(player, sent, 1100)).toBe(true);
   });
@@ -39,7 +39,7 @@ describe('recordSuppressed', () => {
     player.isDead = true;
     expect(recordSuppressed(player, sent, 1100)).toBe(false);
     player.isDead = false;
-    // Jet is a wire state bit too — a flip while hovering must not be
+    // Jet is a wire state bit too - a flip while hovering must not be
     // eaten or remotes keep burning thrust on the stale flag.
     player.jetting = 1;
     expect(recordSuppressed(player, sent, 1100)).toBe(false);
@@ -63,7 +63,7 @@ describe('recordSuppressed', () => {
 
   it('suppresses a yaw that crossed the wrap point', () => {
     // lastSent yaw 0.0 vs live 6.2832 (~2π) is a ~0.003 rad turn, not a
-    // full circle — a raw delta would defeat suppression every wrap.
+    // full circle - a raw delta would defeat suppression every wrap.
     const wrapped = { ...sent, yaw: 0 };
     player.rotation.yaw = Math.PI * 2;
     expect(recordSuppressed(player, wrapped, 1100)).toBe(true);
@@ -71,7 +71,7 @@ describe('recordSuppressed', () => {
   });
 
   it('suppresses while a server-owned status bit is active', () => {
-    // wireStatus is the record's byte — REGEN/DD OR'd in at emit time —
+    // wireStatus is the record's byte - REGEN/DD OR'd in at emit time - 
     // so an active buff compares equal and doesn't defeat suppression.
     const buffed = { ...sent, status: STATUS.REGEN };
     expect(recordSuppressed(player, buffed, 1100, 0, STATUS.REGEN)).toBe(true);

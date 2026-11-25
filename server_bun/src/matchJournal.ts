@@ -1,7 +1,7 @@
 /**
- * MatchJournal — match-end history: an in-memory ring (100 entries,
+ * MatchJournal - match-end history: an in-memory ring (100 entries,
  * newest last) plus an append-only `logs/matches.jsonl` journal so the
- * leaderboard survives restarts. Split out of GameServer — it's a
+ * leaderboard survives restarts. Split out of GameServer - it's a
  * self-contained reporting surface, no room coupling.
  */
 import { join } from 'node:path';
@@ -43,17 +43,17 @@ export class MatchJournal {
     }
   }
 
-  /** Recent match results — newest last. */
+  /** Recent match results - newest last. */
   list(): unknown[] {
     return this.ring;
   }
 
-  /** The journal only grows via recordEnd — cache the aggregate on file
+  /** The journal only grows via recordEnd - cache the aggregate on file
    *  size so a /stats poll storm reparses only when a match lands, not
    *  per request. */
   private statsCache: { size: number; rows: unknown[] } | null = null;
 
-  /** Lifetime leaderboard read off the match journal — survives restarts
+  /** Lifetime leaderboard read off the match journal - survives restarts
    *  since matches.jsonl is append-only. */
   async stats(): Promise<unknown[]> {
     interface Row { playerId: string; matches: number; wins: number; kills: number; deaths: number }
@@ -68,7 +68,7 @@ export class MatchJournal {
         if (!line.trim()) {continue;}
         this.accumLine(agg, line);
       }
-    } catch { /* no journal yet — empty leaderboard */ }
+    } catch { /* no journal yet - empty leaderboard */ }
     const rows = [...agg.values()].toSorted((a, b): number => b.wins - a.wins || b.kills - a.kills);
     if (size >= 0) {this.statsCache = { size, rows };}
     return rows;

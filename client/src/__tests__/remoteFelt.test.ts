@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { RemoteInterp, type InterpHost } from '../entities/remoteInterp.js';
 
 /**
- * Felt-state canary — the render-side half of "correct & validated":
+ * Felt-state canary - the render-side half of "correct & validated":
  * wire tests pin what the server sent; this pins what the CLIENT RENDERS
  * against where the remote actually was. A scripted analytic mover emits
  * snapshots through a simulated transport (transit + jitter + loss + a
@@ -26,7 +26,7 @@ class Host implements InterpHost {
   wireJet = false;
 }
 
-// Analytic mover — a big ski carve: position AND velocity known at every t.
+// Analytic mover - a big ski carve: position AND velocity known at every t.
 const R = 80, W = 0.55, Y = 4;
 function truth(tMs: number): { x: number; y: number; z: number; vx: number; vy: number; vz: number; } {
   const t = tMs / 1000;
@@ -70,7 +70,7 @@ function runLink(opts: { transit: number; jitter: number; loss: number; secs: nu
     vi.setSystemTime(now);
 
     // Server emits on its own 50ms cadence; transport delivers late/jittered.
-    // (frame-index gated — float `now % 50` almost never lands exactly)
+    // (frame-index gated - float `now % 50` almost never lands exactly)
     if (f % Math.round((opts.tickMs ?? TICK_MS) / FRAME_MS) === 0) {
       const silent = opts.silentFrom !== undefined && now >= opts.silentFrom && now < (opts.silentTo ?? 0);
       if (!silent && rand() > opts.loss) {
@@ -90,7 +90,7 @@ function runLink(opts: { transit: number; jitter: number; loss: number; secs: nu
     const t = truth(now);
     errs.push(h.position.distanceTo(new THREE.Vector3(t.x, t.y, t.z)));
 
-    // Snap: a frame displacement no real velocity explains — rendered
+    // Snap: a frame displacement no real velocity explains - rendered
     // speed may exceed cruise (interp curves, DR physics) but a jump
     // past speed×frame + slack is a teleport the eye sees.
     const jump = h.position.distanceTo(prev);
@@ -116,7 +116,7 @@ describe('felt-state canary (rendered remote vs truth)', (): void => {
   it('LAN-class link (40ms, no loss): ghost rides truth within the snap floor', (): void => {
     const r = runLink({ transit: 20, jitter: 5, loss: 0, secs: 12 });
     // At ~44 m/s the interp delay (~150ms) alone prices ~6.5m of truth lag
-    // the shooter also sees — the felt budget is what a led broadcast aims
+    // the shooter also sees - the felt budget is what a led broadcast aims
     // for, not zero. The hard floor is no visible warp at all.
     assert.equal(r.snaps, 0, JSON.stringify(r));
     expect(r.p95).toBeLessThan(10);
@@ -126,7 +126,7 @@ describe('felt-state canary (rendered remote vs truth)', (): void => {
   it('150ms-class link (75ms transit, ±40ms jitter, 3% loss): stays inside the speed-scaled budget', (): void => {
     const r = runLink({ transit: 75, jitter: 40, loss: 0.03, secs: 20, seed: 777 });
     assert.equal(r.snaps, 0, JSON.stringify(r));
-    // ~44 m/s × ~250ms effective render lag — the same speed-scaled ~5m
+    // ~44 m/s × ~250ms effective render lag - the same speed-scaled ~5m
     // budget the correction path uses, plus the true interp delay.
     expect(r.p95).toBeLessThan(18);
     expect(r.max).toBeLessThan(25);
@@ -136,11 +136,11 @@ describe('felt-state canary (rendered remote vs truth)', (): void => {
     // Interest-tier suppression is the production shape the canary was
     // missing: snapshots arrive 5x slower than the server emits them.
     // The speed-scaled delay cap (~90ms at 44m/s) trades cushion for
-    // freshness — the ghost rides ~250ms-old truth between arrivals and
+    // freshness - the ghost rides ~250ms-old truth between arrivals and
     // must not step at the send rate.
     const r = runLink({ transit: 40, jitter: 25, loss: 0, secs: 15, tickMs: 250, seed: 99 });
     assert.equal(r.snaps, 0, JSON.stringify(r));
-    // ~44 m/s × ~450ms effective lag ≈ 20m — the cadence floor covers
+    // ~44 m/s × ~450ms effective lag ≈ 20m - the cadence floor covers
     // the 250ms arrival interval (honest lag over ahead-of-wire fiction),
     // the alternation between buffer and DR must not double it.
     expect(r.p95).toBeLessThan(28);
@@ -148,7 +148,7 @@ describe('felt-state canary (rendered remote vs truth)', (): void => {
   });
 
   it('bursty uplink (15% loss at 50ms ticks → clumped arrivals): no steps, stays converged', (): void => {
-    // Loss turns a dense stream into irregular bursts — ~300-500ms gaps
+    // Loss turns a dense stream into irregular bursts - ~300-500ms gaps
     // between clumps, then several packets at once. The same flap as the
     // suppressed case, arrived at by the wire instead of by tiering.
     const r = runLink({ transit: 40, jitter: 30, loss: 0.15, secs: 15, tickMs: 50, seed: 314 });
@@ -157,7 +157,7 @@ describe('felt-state canary (rendered remote vs truth)', (): void => {
     expect(r.max).toBeLessThan(20);
   });
 
-  it('undeclared big jump snaps in one frame — never a multi-frame slide', (): void => {
+  it('undeclared big jump snaps in one frame - never a multi-frame slide', (): void => {
     const h = new Host();
     const interp = new RemoteInterp(h);
     const FRAME = 1000 / 60;
@@ -175,7 +175,7 @@ describe('felt-state canary (rendered remote vs truth)', (): void => {
       h.previousPosition.copy(h.position);
       interp.step(FRAME / 1000, false);
     }
-    // Stale post-reconnect frame lands 100m away — the plausibility gate
+    // Stale post-reconnect frame lands 100m away - the plausibility gate
     // must wipe and re-seat, not steer across the map.
     vi.setSystemTime(200);
     const tp = { x: t0.x + 100, y: t0.y + 10, z: t0.z };
@@ -205,12 +205,12 @@ describe('felt-state canary (rendered remote vs truth)', (): void => {
     h.position.copy(spawn); // host re-seats the body, sim must not fight it
     h.previousPosition.copy(h.position);
     interp.step(1 / 60, false);
-    // Buffer is wiped — with no new truth the interp must hold the seat,
+    // Buffer is wiped - with no new truth the interp must hold the seat,
     // not interpolate back toward the corpse's path.
     expect(h.position.distanceTo(spawn)).toBeLessThan(0.5);
   });
 
-  it('held jet bit keeps a DR remote climbing through a silence gap — no mid-air drop tell', (): void => {
+  it('held jet bit keeps a DR remote climbing through a silence gap - no mid-air drop tell', (): void => {
     const h = new Host();
     h.wireJet = true; // the wire says this remote is burning
     const interp = new RemoteInterp(h);
@@ -219,7 +219,7 @@ describe('felt-state canary (rendered remote vs truth)', (): void => {
     const start = { x: 0, y: 20, z: 0 };
     interp.onUpdate(start, { yaw: 0, pitch: 0 }, 40, { x: 0, y: 8, z: 0 }, 0);
     h.position.set(0, 20, 0);
-    // Wire goes silent past the DR threshold — the ghost must keep the
+    // Wire goes silent past the DR threshold - the ghost must keep the
     // jet burn going (gravity alone would visibly drop it mid-air).
     for (let f = 1; f <= 60; f += 1) {
       vi.setSystemTime(f * FRAME);
@@ -227,7 +227,7 @@ describe('felt-state canary (rendered remote vs truth)', (): void => {
       interp.step(FRAME / 1000, false);
     }
     expect(interp.simulating).toBe(true);
-    expect(h.position.y).toBeGreaterThan(15); // still aloft — never the "why did he drop" tell
+    expect(h.position.y).toBeGreaterThan(15); // still aloft - never the "why did he drop" tell
   });
 
   it('silence gap + reconnect: DR runs, rejoin converges with zero snaps', (): void => {
@@ -243,7 +243,7 @@ describe('felt-state canary (rendered remote vs truth)', (): void => {
     vi.setSystemTime(0);
     interp.onUpdate({ x: 0, y: 20, z: 0 }, { yaw: 0, pitch: 0 }, 40, { x: 0, y: 0, z: 0 }, 0);
     h.position.set(0, 20, 0);
-    // Repeated predicted blasts ~150ms apart — each used to re-arm the
+    // Repeated predicted blasts ~150ms apart - each used to re-arm the
     // window, so wire truth arriving mid-spam could never exit the sim.
     for (let b = 0; b < 6; b += 1) {
       vi.setSystemTime(b * 150);
@@ -258,7 +258,7 @@ describe('felt-state canary (rendered remote vs truth)', (): void => {
     vi.advanceTimersByTime(500);
     interp.onUpdate({ x: 5, y: 20, z: 0 }, { yaw: 0, pitch: 0 }, 40, { x: 0, y: 0, z: 0 }, 50);
     // The update arms the converge phase inside the sim (the collapse:
-    // converging IS simulating — the steer shares the sim's velocity).
+    // converging IS simulating - the steer shares the sim's velocity).
     // The ballistic ghost must steer back toward truth: distance shrinks.
     const driftBefore = h.position.distanceTo(new THREE.Vector3(5, 20, 0));
     for (let f = 0; f < 15; f += 1) {

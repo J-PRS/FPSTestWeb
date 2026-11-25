@@ -7,7 +7,7 @@ import type { ServerMessage } from '../../shared/protocol.ts';
 import { SPAWN_PROTECT_MS } from '../../shared/constants.ts';
 
 /** Spawn shield vs blast: protection already dropped the damage, but the
- *  shove still launched the victim — an "invulnerable" player flying with
+ *  shove still launched the victim - an "invulnerable" player flying with
  *  zero feedback read as phantom wind. Shielded targets now take the hit
  *  (playerHit still broadcasts) without the impulse. */
 
@@ -31,7 +31,7 @@ function harness() {
 
 const speed = (v: { x: number; y: number; z: number }) => Math.hypot(v.x, v.y, v.z);
 
-describe('spawn shield — blast knockback', () => {
+describe('spawn shield - blast knockback', () => {
   it('protected victim is not shoved by an enemy slam', () => {
     const { combat, target } = harness();
     target.protectedUntil = simMs(simNow() + SPAWN_PROTECT_MS);

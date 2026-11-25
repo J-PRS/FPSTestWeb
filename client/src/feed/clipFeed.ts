@@ -447,7 +447,7 @@ clipGen += 1;
   await dm.fetchCoolShotsFromServer();
   // Copy before shuffling - getCoolShots returns the manager's live
   // array and the panel's best-first order must survive feed playback.
-  // Dev-time window: prefer clips from the last 24h — stale demos from
+  // Dev-time window: prefer clips from the last 24h - stale demos from
   // older builds break playback. Under 20 fresh ones, fall back to the
   // 20 most recent overall so the feed isn't empty.
   const all = [...dm.getCoolShots()].toSorted((a, b): number => b.timestamp - a.timestamp);

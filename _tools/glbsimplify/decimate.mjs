@@ -1,5 +1,5 @@
 // Decimate a GLB's triangle count by rewriting ONLY the index buffer.
-// Attribute streams (JOINTS/WEIGHTS/UV/NORMAL) are untouched — meshopt
+// Attribute streams (JOINTS/WEIGHTS/UV/NORMAL) are untouched - meshopt
 // simplify() emits new indices into the original vertex order, so skin
 // bindings stay valid. Verts remain in memory; per-frame skinning/GPU
 // vertex cost drops with the triangle count.

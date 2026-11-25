@@ -40,13 +40,13 @@ export function writeInstances(s: Strifer): void {
     const hovering = s.state === 'hover';
     for (let i = 0; i < WINGS_PER; i += 1) {
       const side = i === 0 ? -1 : 1;
-      // Vanes cant down while hovering — the platform braces to fire.
+      // Vanes cant down while hovering - the platform braces to fire.
       // The -X scale mirrors the right vane's geometry for the left;
       // wingMat is DoubleSide so the flipped winding still shades.
       const dip = hovering ? 0.3 : 0;
       _e.set(0, -0.12, 0.12 + dip, 'YXZ');
       _q.setFromEuler(_e);
-      // Mirror OUTSIDE the rotation — compose()'s T·R·S applies the -X
+      // Mirror OUTSIDE the rotation - compose()'s T·R·S applies the -X
       // scale before the quaternion, which lands the roll inverted on
       // the left vane (one tip up, one down). T·M·R mirrors the posed
       // result instead: symmetric cant, mirrored crescent.
@@ -58,7 +58,7 @@ export function writeInstances(s: Strifer): void {
       swarm.setColor(PART_WING, slot * WINGS_PER + i, cr * 0.75, cg * 0.75, cb * 0.75);
     }
 
-    // Nose glyph slit — vertical carved line, burns while a bolt charges.
+    // Nose glyph slit - vertical carved line, burns while a bolt charges.
     const hot = hovering ? 2.2 : 0.8;
     _local.compose(_v.set(0, 0.02, 1.18), _q.identity(), _s.set(0.3, 0.65, 1));
     _world.multiplyMatrices(_root, _local);

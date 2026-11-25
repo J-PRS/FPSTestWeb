@@ -4,7 +4,7 @@ import { TickLoop } from '../../src/TickLoop.ts';
 import { mkRoom, pin, seat } from './harness.ts';
 
 // Frame cadence: a tick frame must reach every player EVERY tick, even
-// when suppression emptied the record set — the client's loss metric
+// when suppression emptied the record set - the client's loss metric
 // reads arrival cadence (a silent stream is ~100% loss) and ackSeq
 // pruning rides each frame. Regression for the fanout gate that skipped
 // quiet ticks entirely.

@@ -4,7 +4,7 @@ import { STATUS } from '../../../shared/status.js';
 import { SHIELD_DMG_PER_ENERGY } from './player/skills.js';
 import {type ShieldBubble, makeContouredShield, makeShieldBubble} from '../effects/shieldBubble.js';
 
-// Toggle-status family — cloak/shield/mend flags + the wire status byte
+// Toggle-status family - cloak/shield/mend flags + the wire status byte
 // + the third-person shield bubble + spectator ghost-flight. Split from
 // Player.ts: owns the flags and their setters; the host keeps everything
 // they reach (energy, model visibility, pending inputs, hooks).
@@ -30,15 +30,15 @@ export class PlayerStatus {
   mending = false;
   spectating = false;
 
-  // Third-person bubble — lazily built so a non-shield slot costs nothing.
+  // Third-person bubble - lazily built so a non-shield slot costs nothing.
   shieldBubble: ShieldBubble | null = null;
-  // Mend glow — same aura remotes see (RemoteAuras 'mend'), so healing
+  // Mend glow - same aura remotes see (RemoteAuras 'mend'), so healing
   // reads on your own body in third person, not just to everyone else.
   mendBubble: ShieldBubble | null = null;
 
   constructor(private h: StatusHost) {}
 
-  // All toggle states collapse into the wire status byte — one place
+  // All toggle states collapse into the wire status byte - one place
   // computes it so a new channel never forgets its wire bit.
   bits(): number {
     return (this.cloaked ? STATUS.CLOAK : 0)
@@ -50,7 +50,7 @@ export class PlayerStatus {
     const {h} = this;
     if (this.cloaked === on) {return;}
     this.cloaked = on;
-    // Own body never vanishes for its owner — cloak ghosts it like the
+    // Own body never vanishes for its owner - cloak ghosts it like the
     // FP viewmodel does; invisibility is only what ENEMIES get on the
     // wire (RemotePlayer cloakHidden path).
     h.model?.setVisible(h.thirdPerson && !h.isDead && !this.spectating);
@@ -67,7 +67,7 @@ export class PlayerStatus {
       const root = h.model?.object3D;
       this.shieldBubble = (root ? makeContouredShield(root) : null) ?? makeShieldBubble(h.scene);
     }
-    // Own bubble only renders in third person — in first person it would
+    // Own bubble only renders in third person - in first person it would
     // swallow the camera; the gun shell + vignette are the FP read instead.
     this.syncBubbleVisibility();
     h.onShield?.(on);
@@ -82,7 +82,7 @@ export class PlayerStatus {
     if (this.mending === on) {return;}
     this.mending = on;
     if (on && !this.mendBubble) {
-      // Contoured shell — healing should read ON the body like the FP
+      // Contoured shell - healing should read ON the body like the FP
       // gun shell does, not as a bubble standing around it. Sphere is
       // the pre-model-load fallback only.
       const root = this.h.model?.object3D;
@@ -106,7 +106,7 @@ export class PlayerStatus {
   }
 
   /** Inbound damage while the bubble is up burns energy (10 dmg = 1 energy)
-   *  instead of health. Returns the health damage that still gets through —
+   *  instead of health. Returns the health damage that still gets through - 
    *  zero while the tank holds. */
   absorbShieldDamage(dmg: number): number {
     const {h} = this;
@@ -115,7 +115,7 @@ export class PlayerStatus {
     this.shieldBubble?.flash();
     if (h.energy <= 0) {
       h.skills.forceShieldOff();
-      return 0; // popped exactly on empty — the breaking hit is still soaked
+      return 0; // popped exactly on empty - the breaking hit is still soaked
     }
     return 0;
   }
@@ -124,7 +124,7 @@ export class PlayerStatus {
     const {h} = this;
     if (h.isDead) {return;} // dead already gives you this cam
     this.spectating = !this.spectating;
-    // Land mid-toggle-off in the air and the body floats — drop the ghost's
+    // Land mid-toggle-off in the air and the body floats - drop the ghost's
     // drift so gravity owns the fall again. Also drop any fire/jet clicks
     // queued while ghosted so they don't discharge on the way out.
     if (!this.spectating) {

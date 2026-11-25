@@ -1,4 +1,4 @@
-// Boot bastion with ?shadererrors=1 — three's checkShaderErrors now
+// Boot bastion with ?shadererrors=1 - three's checkShaderErrors now
 // reports the real failing program (name + infoLog).
 import { upStack } from './env.ts';
 import { launchClient, closeClient } from './browser.ts';

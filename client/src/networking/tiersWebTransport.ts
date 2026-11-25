@@ -5,14 +5,14 @@ import { netLogger } from './netLog.js';
 
 const logger = netLogger('NetWt');
 
-// QUIC datagrams don't fragment — anything past the path MTU (~1200B) is
+// QUIC datagrams don't fragment - anything past the path MTU (~1200B) is
 // dropped ENTIRELY, so "unreliable" there means "never arrives". Small
 // binary frames (position reports) are safe to send unreliably; anything
 // bigger must ride the reliable stream. Matches the server's cap.
 const WT_MAX_DATAGRAM = 1200;
 
 /**
- * WebTransport tier — QUIC session, two lanes mapped to the seam:
+ * WebTransport tier - QUIC session, two lanes mapped to the seam:
  * datagrams carry unreliable binary (position frames), a single
  * bidirectional stream carries reliable JSON text.
  */
@@ -23,11 +23,11 @@ export class WebTransportGameTransport implements GameTransport {
   private dgWriter: WritableStreamDefaultWriter<Uint8Array> | null = null;
   // Retained for the session's life: a GC'd stream/reader wrapper can be
   // finalized into a stream close server-side (worker GC timing made this
-  // sporadic — the reliable pump then reads a reset that looks like a
+  // sporadic - the reliable pump then reads a reset that looks like a
   // peer kill). Only reader/writer halves being referenced is NOT enough.
   private stream: WebTransportBidirectionalStream | null = null;
   // Stream-2 (caps.binLane): u16-framed raw binary, HoL-isolated from the
-  // JSON lane — opened only when the server advertises it on gameState.
+  // JSON lane - opened only when the server advertises it on gameState.
   private binStream: WebTransportBidirectionalStream | null = null;
   private binWriter: WritableStreamDefaultWriter<Uint8Array> | null = null;
   private rr: ReadableStreamDefaultReader<Uint8Array> | null = null;
@@ -54,7 +54,7 @@ export class WebTransportGameTransport implements GameTransport {
       const stream = await wt.createBidirectionalStream();
       this.stream = stream;
       this.writer = stream.writable.getWriter();
-      // Datagram uplink is an optimization — a session whose writable is
+      // Datagram uplink is an optimization - a session whose writable is
       // unavailable still works fully reliable.
       try { this.dgWriter = wt.datagrams.writable?.getWriter() ?? null; } catch { this.dgWriter = null; }
       this.rr = stream.readable.getReader();
@@ -73,7 +73,7 @@ export class WebTransportGameTransport implements GameTransport {
       this.config.onError?.(error instanceof Error ? error : new Error(String(error)));
       this.config.onDisconnect?.(1006, 'webtransport failed');
     });
-    // wt.closed REJECTS on abnormal close — an unhandled rejection for
+    // wt.closed REJECTS on abnormal close - an unhandled rejection for
     // every failed probe (the log-spam bug). Rejection = closed.
     wt.closed.then(
       (): void => this.declareDead('webtransport closed'),
@@ -81,10 +81,10 @@ export class WebTransportGameTransport implements GameTransport {
     ).catch((): void => undefined);
   }
 
-  /** The one place a dead lane becomes a disconnect event — EVERY death
+  /** The one place a dead lane becomes a disconnect event - EVERY death
    *  detector (wt.closed, either pump ending, a pathological carry, a
    *  reset stream) must land here. The old pump path called disconnect()
-   *  directly, which sets open=false WITHOUT onDisconnect — so
+   *  directly, which sets open=false WITHOUT onDisconnect - so
    *  TieredTransport never learned the lane died, never reprobed, and
    *  the session just black-holed sends forever. */
   private declareDead(reason: string): void {
@@ -100,11 +100,11 @@ export class WebTransportGameTransport implements GameTransport {
     try {
       for (;;) {
       const { done, value } = await reader.read();
-      // Reliable lane ended while the session was expected live — same
+      // Reliable lane ended while the session was expected live - same
       // verdict as wt.closed: dead, reconnect.
       if (done) { this.declareDead('wt reliable stream ended'); return; }
       carry += this.decoder.decode(value, { stream: true });
-      // Bound a pathological never-terminated line — but 64K was too
+      // Bound a pathological never-terminated line - but 64K was too
       // tight: a full map gameState (or a 'bin'-wrapped segment burst)
       // legitimately exceeds it. 4MB keeps the guard without killing
       // real frames.
@@ -120,7 +120,7 @@ export class WebTransportGameTransport implements GameTransport {
   }
 
   // One complete JSON frame from the reliable stream. The server wraps
-  // reliable-binary frames in a JSON envelope — the stream is text-framed
+  // reliable-binary frames in a JSON envelope - the stream is text-framed
   // so raw bytes would corrupt it (how ball segments arrive on wt).
   private dispatchLine(line: string): void {
     // oxlint-disable-next-line init-declarations -- assigned later (callback/beforeEach)
@@ -140,14 +140,14 @@ export class WebTransportGameTransport implements GameTransport {
   private async openBinLane(): Promise<void> {
     try {
       // createBidirectionalStream can hang pending under stream-limit
-      // backpressure — without a timeout the lane silently never opens
+      // backpressure - without a timeout the lane silently never opens
       // and ticks stay on the ~33%-loss datagram lane forever.
       const stream = await Promise.race([
         this.wt.createBidirectionalStream(),
         new Promise<never>((_res, rej): void => { setTimeout((): void => rej(new Error('binLane open timeout')), 2000); }),
       ]);
       // A second stream could have been opened by a later gameState
-      // (resync replays the caps) — keep the first, drop the extra.
+      // (resync replays the caps) - keep the first, drop the extra.
       if (this.binStream) { stream.readable.cancel().catch((): void => { return; }); stream.writable.close().catch((): void => { return; }); return; }
       this.binStream = stream;
       this.binWriter = stream.writable.getWriter();
@@ -168,7 +168,7 @@ export class WebTransportGameTransport implements GameTransport {
         }
       }
     } catch { /* lane reset */ }
-    // Bin lane dying degrades to base64 on stream 1 — never kills the
+    // Bin lane dying degrades to base64 on stream 1 - never kills the
     // session (same rule as the datagram lane). But WITHOUT it the tick
     // feed falls back to the datagram lane's measured ~33% seq loss, so
     // a failed/dead lane is worth retrying while the session lives.
@@ -176,7 +176,7 @@ export class WebTransportGameTransport implements GameTransport {
     this.binStream = null;
     this.binWriter = null;
     if (wasUp || this.wantBinLane) {
-      logger.warn('wt bin lane ended — reopening');
+      logger.warn('wt bin lane ended - reopening');
       this.retryBinLane(500);
     }
   }
@@ -201,35 +201,35 @@ export class WebTransportGameTransport implements GameTransport {
         this.config.onBinaryMessage?.(value);
       }
     } catch { /* lane reset */ }
-    // The datagram lane is an optimization — its death degrades the
+    // The datagram lane is an optimization - its death degrades the
     // session to reliable-only, it must not kill the connection (a
     // dead lane declared the whole session dead, flapping reconnects
     // every few seconds and desyncing remotes by hundreds of meters).
     // Real session death is owned by wt.closed and the reliable pump.
     this.dgWriter = null;
-    logger.warn('wt datagram lane ended — degrading to reliable-only');
+    logger.warn('wt datagram lane ended - degrading to reliable-only');
   }
 
   send(data: string | Uint8Array): boolean {
     // The tier transport flushes its parked join via send() right after
-    // t.connect() — before wt.ready resolves. Returning false DROPS it:
+    // t.connect() - before wt.ready resolves. Returning false DROPS it:
     // the server's first frame then becomes 'ready' → 'pre-join frame
     // rejected' → session kills itself on every dial. Strings park in
-    // preOpen (joins/control must wait, not drop); binary stays volatile —
+    // preOpen (joins/control must wait, not drop); binary stays volatile - 
     // superseding state, the join is never binary.
     if (!this.open) {
       if (typeof data === 'string' && this.preOpen.length < 100) {this.preOpen.push(data);}
       return true;
     }
     // Seq'd binary frames (position reports): prefer stream-2 when it's
-    // up — reliable AND HoL-isolated from the JSON lane, and the
+    // up - reliable AND HoL-isolated from the JSON lane, and the
     // datagram lane measured ~33% loss on loopback (QUIC drops dgrams
     // that exceed the congestion window; they are cc'd but never
-    // retransmitted). Datagrams remain the pre-binLane fallback —
+    // retransmitted). Datagrams remain the pre-binLane fallback - 
     // superseding state, so a drop costs one frame's staleness.
     if (data instanceof Uint8Array) {
       if (this.binWriter && data.byteLength <= 0xFF_FF) {
-        // One concatenated write — a shared u16 scratch can be
+        // One concatenated write - a shared u16 scratch can be
         // overwritten before the earlier write() flushes (see WtServer).
         const frame = new Uint8Array(2 + data.byteLength);
         frame[0] = data.byteLength & 0xFF; frame[1] = data.byteLength >> 8;
@@ -249,18 +249,18 @@ export class WebTransportGameTransport implements GameTransport {
         return true;
       }
     }
-    // Binary must be enveloped too — decoding arbitrary bytes as UTF-8
+    // Binary must be enveloped too - decoding arbitrary bytes as UTF-8
     // mangled them before this ever worked.
     const payload = typeof data === 'string' ? data
       : `{"type":"bin","d":"${btoa(Array.from(data, (b): string => String.fromCharCode(b)).join(''))}"}`;
     // onConnect fires only after the stream is live, but a same-tick send
-    // can still race the writer assignment — hold those briefly.
+    // can still race the writer assignment - hold those briefly.
     if (!this.writer) { this.preOpen.push(payload); return true; }
     this.flushDatagram(payload);
     return true;
   }
 
-  // A write can outlive the session — teardown rejects it; that's a
+  // A write can outlive the session - teardown rejects it; that's a
   // normal close, not an error.
   private flushDatagram(payload: string): void {
     this.writer?.write(this.encoder.encode(`${payload  }\n`)).catch((error): void => {
@@ -269,7 +269,7 @@ export class WebTransportGameTransport implements GameTransport {
   }
 
   connected(): boolean { return this.open; }
-  /** Deliberate teardown ONLY — losing probe / NetworkManager shutdown.
+  /** Deliberate teardown ONLY - losing probe / NetworkManager shutdown.
    *  Internal failures must use declareDead() so the tier manager learns
    *  the lane died and reprobes. */
   disconnect(): void {
@@ -282,23 +282,23 @@ export class WebTransportGameTransport implements GameTransport {
 
 export async function tryWebTransport(config: ConnectionConfig): Promise<GameTransport | null> {
   if (typeof WebTransport === 'undefined') {return null;}
-  // WT runs on its own QUIC port — ask /wthash (plain HTTP on the WS port)
+  // WT runs on its own QUIC port - ask /wthash (plain HTTP on the WS port)
   // for the port + the cert's DER SHA-256 so self-signed dev certs pin
   // without a CA install. Absent/disabled → no tier.
   try {
     const httpBase = config.url.replace(/^wss?:/, `http${  config.url.startsWith('wss') ? 's' : ''  }:`).replace(/\/ws$/, '');
-    // Bounded — a flapping tunnel left this fetch hanging forever, which
+    // Bounded - a flapping tunnel left this fetch hanging forever, which
     // stalled the whole re-probe and the session never recovered.
     const info = await (await fetch(`${httpBase}/wthash`, { signal: AbortSignal.timeout(4000) })).json();
     if (!info?.enabled || !info.port || !info.sha256) {return null;}
     // WT needs a direct UDP path to host:port. Through any forward proxy
     // (quick tunnel, CDN) HTTPS rides :443 but the QUIC port is never
-    // forwarded — probing it burns the 3s timeout AND churns the WS lane
+    // forwarded - probing it burns the 3s timeout AND churns the WS lane
     // on every reconnect. A 443 origin advertising a different wt port
     // means the only reachable wt is one sharing 443.
     const basePort = new URL(httpBase).port || '443';
     if (basePort === '443' && String(info.port) !== '443') {return null;}
-    // Chrome resolves `localhost` to ::1 but the QUIC listener is IPv4 —
+    // Chrome resolves `localhost` to ::1 but the QUIC listener is IPv4 - 
     // normalized here (the pvptest adapter does the same) or loopback WT
     // dies with ERR_CONNECTION_RESET before the handshake starts.
     const rawHost = new URL(httpBase).hostname;
@@ -307,18 +307,18 @@ export async function tryWebTransport(config: ConnectionConfig): Promise<GameTra
     const wt = new WebTransport(`https://${host}:${info.port}`, {
       serverCertificateHashes: [{ algorithm: 'sha-256', value: hashBytes }],
     });
-    // Failed probes leave wt.closed rejected with no subscriber —
+    // Failed probes leave wt.closed rejected with no subscriber - 
     // unhandledrejection noise. Swallow it here; the winning session's
     // close is handled by WebTransportGameTransport's own subscription.
     wt.closed.catch((): void => { return; });
     try {
-      // The probe IS the session — don't handshake twice. Cap must cover a
+      // The probe IS the session - don't handshake twice. Cap must cover a
       // COLD first handshake (~2.5-3.2s measured: no resumption ticket +
       // self-signed cert path); warm dials resume 0-RTT in ~200ms.
       await Promise.race([wt.ready, new Promise((_, rej): NodeJS.Timeout => setTimeout(rej, 4500))]);
     } catch {
       // A losing probe otherwise leaks a pending session (Chrome caps at
-      // 64 — reconnects exhausted it before the miss cache existed).
+      // 64 - reconnects exhausted it before the miss cache existed).
       wt.close();
       return null;
     }

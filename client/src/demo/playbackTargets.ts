@@ -14,7 +14,7 @@ import * as sfxWorld from '../core/sfx/world.js';
 
 /** Re-seed a playback ball's local sim at the RECORDED state. The Ball
  *  ctor builds the sim at a random ambient ring spot; left alone,
- *  tickLocal writes that spot over pos on frame 1 — every playback ball
+ *  tickLocal writes that spot over pos on frame 1 - every playback ball
  *  teleported ~200m from its recorded track. The sim must stay (it
  *  supplies terrain bounces between sparse edges), it just has to start
  *  where the recording says. */
@@ -85,7 +85,7 @@ function smoothSnapBall(ball: Ball, ...rest: [ex: number, ey: number, ez: number
   pb.pbTargetVel.set(evx, evy, evz);
   // Teleport = the RECORDED EDGES can't be connected by the recorded
   // velocity (ball jumped in the data itself), not the sim-vs-edge drift.
-  // A fast ball legitimately drifts 25m+ between sparse edges — popping
+  // A fast ball legitimately drifts 25m+ between sparse edges - popping
   // the spawn spring on each one reads as rhythmic pulsation.
   let edgeJump = true;
   if (pb.pbEdge) {
@@ -101,7 +101,7 @@ function smoothSnapBall(ball: Ball, ...rest: [ex: number, ey: number, ez: number
   pb.pbEdge.t = et;
   if (edgeJump) {
     // Real teleport (edges unreachable via their own recorded vel): the
-    // old tails must end here — snap everything, no sweep, trail cuts.
+    // old tails must end here - snap everything, no sweep, trail cuts.
     ball.pos.set(ex, ey, ez);
     ball.vel.set(evx, evy, evz);
     seedSim(ball, ex, ey, ez, evx, evy, evz);
@@ -119,7 +119,7 @@ function smoothSnapBall(ball: Ball, ...rest: [ex: number, ey: number, ez: number
   // converges sim+render+trail smoothly onto the recorded arc; a mid-air
   // pos jump is what chopped trails and popped the spawn spring at
   // every sparse-edge correction.
-  // Small drift: the SIM still gets the edge — tickLocal writes s.x/y/z
+  // Small drift: the SIM still gets the edge - tickLocal writes s.x/y/z
   // over pos every frame, so an un-corrected sim stomps the blend and
   // walks its own track (the phantom-ring bug). Reseeding is the only
   // write that survives.
@@ -135,7 +135,7 @@ export function blendPlaybackBall(ball: Ball, dt: number): void {
   if (!pb.pbTarget || !pb.pbTargetVel || ball.dead) {return;}
   // Dead-reckon the target: the recorded point is where the ball WAS at
   // the edge; pulling pos toward it drags a ball that flew past back-
-  // wards — the rubberband. Advancing the target at the recorded vel
+  // wards - the rubberband. Advancing the target at the recorded vel
   // (+gravity) makes the blend converge on where the ball should be NOW.
   const g = GRAVITY;
   pb.pbTarget.x += pb.pbTargetVel.x * dt;
@@ -209,7 +209,7 @@ export function applyPlaybackTargetEvent(world: PlaybackWorld, ev: TargetEvent):
     ball.health = ev.health;
     ball.dead = ball.health <= 0;
     ball.update(0, terrain, playerPos);
-    // A killing Hit bursts like a Destroyed — without debris the body
+    // A killing Hit bursts like a Destroyed - without debris the body
     // loses its swarm slot instantly and only the trail wisp remains,
     // which reads as "the ball vanished" on midair kills.
     if (ball.dead) {
@@ -220,7 +220,7 @@ export function applyPlaybackTargetEvent(world: PlaybackWorld, ev: TargetEvent):
     // fade, slot free) and splices on `disposed`. Unmapping here freezes
     // the corpse midair.
   } else if (ev.eventType === TargetEventType.Destroyed) {
-    // Terminal edge: seat the corpse at the recorded spot before debris —
+    // Terminal edge: seat the corpse at the recorded spot before debris -
     // an edge-starved ball can sit 100m+ off its last bounce keyframe,
     // and the gibs must burst where the kill actually happened.
     ball.pos.set(ev.posX, ev.posY, ev.posZ);

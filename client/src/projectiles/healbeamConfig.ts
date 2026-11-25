@@ -4,7 +4,7 @@ import { WEAPONS } from '../../../shared/weapons.js';
 
 import type { ProjectileConfig } from './types.js';
 
-// Heal beam: the medic's pocket beam — same display-only config as the
+// Heal beam: the medic's pocket beam - same display-only config as the
 // repair tool; the payload is HP on a teammate (HEALBEAM_* in shared/
 // weapons), the ammo is jet energy. Ballistics fields inert.
 export const HEALBEAM_CONFIG: ProjectileConfig = {

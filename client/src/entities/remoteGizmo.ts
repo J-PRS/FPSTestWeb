@@ -2,11 +2,11 @@ import * as THREE from 'three';
 import { acquireBatch, retireBatch, type BatchMap } from '../core/batchPool.js';
 import { markProbe } from '../core/fxDiag.js';
 
-// Team-tintable ring hovering above a remote player's head — the "alive"
+// Team-tintable ring hovering above a remote player's head - the "alive"
 // marker. Every remote used to own a Mesh: ~18 head rings = ~18 draw
-// calls of a 64-tri ring. Now all gizmos share one InstancedMesh —
+// calls of a 64-tri ring. Now all gizmos share one InstancedMesh - 
 // one draw total; follow/setColor/hide write per-instance data.
-const MAX_GIZMOS = 64; // slots per batch — overflow spawns a sibling mesh
+const MAX_GIZMOS = 64; // slots per batch - overflow spawns a sibling mesh
 const _ringGeo = new THREE.RingGeometry(0.3, 0.4, 32);
 const _flat = new THREE.Quaternion().setFromEuler(new THREE.Euler(-Math.PI / 2, 0, 0));
 const _one = new THREE.Vector3(1, 1, 1);
@@ -24,7 +24,7 @@ interface GizmoPool {
 
 // Dynamic batching, same contract as the trail/dot batches: overflow
 // gizmos spawn a sibling InstancedMesh, an emptied overflow batch retires
-// — pools[0] is the floor. count++ past capacity was a silent no-op
+// - pools[0] is the floor. count++ past capacity was a silent no-op
 // (out-of-bounds instance writes are ignored), starving remote rings.
 const pools: BatchMap<THREE.Scene, GizmoPool> = new Map();
 

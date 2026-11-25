@@ -12,7 +12,7 @@ describe('scenario: creature kill pays out', () => {
     room.creatureSim.handleHit(bot.id, crawler.id, 9999);
     const drops = w.msgs.filter((m) => m.type === 'pickupSpawn');
     expect(drops.length).toBeGreaterThan(0);
-    // The drop must land at the corpse's ground height — a pickup 6m in
+    // The drop must land at the corpse's ground height - a pickup 6m in
     // the air starves the economy (dy<=6 grab range).
     for (const d of drops) {
       const p = (d as { pos: { y: number } }).pos;

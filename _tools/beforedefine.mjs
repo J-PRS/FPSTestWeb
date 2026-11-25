@@ -26,7 +26,7 @@ for (const [f, list] of sites) {
   const lineStarts = sf.getLineStarts();
   const topFn = new Map();
   sf.forEachChild(n => { if (ts.isFunctionDeclaration(n) && n.name && !topFn.has(n.name.text)) topFn.set(n.name.text, n); });
-  // earliest use per name — later warnings resolve once the decl is moved
+  // earliest use per name - later warnings resolve once the decl is moved
   const earliest = new Map();
   for (const { line, name } of list) {
     const cur = earliest.get(name);

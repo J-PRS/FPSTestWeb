@@ -317,7 +317,7 @@ function restoreClipHeightmap(d: DemoLifecycleCtx, demoManager: DemoManager): vo
   const live = getHeightfield();
   if (live && hmapMatches(emb, live)) {return;}
   // hmapToField applies the corr tail (peak-preserving deltas on a
-  // finer grid) — injecting the raw coarse bytes loses the bounce
+  // finer grid) - injecting the raw coarse bytes loses the bounce
   // fidelity the recorder paid bytes to keep.
   const ef = hmapToField(emb);
   d.hmRestore = injectHeightmapBytes(ef.data, ef.size, ef.heightScale ?? emb.heightScale, ef.worldScale ?? emb.worldScale);
@@ -330,7 +330,7 @@ function restoreClipHeightmap(d: DemoLifecycleCtx, demoManager: DemoManager): vo
 }
 
 // Dispose every live-game entity so nothing hangs frozen in the scene
-// during playback — balls not owned by the clip, projectiles, species.
+// during playback - balls not owned by the clip, projectiles, species.
 function disposeLiveEntities(d: DemoLifecycleCtx): void {
   const playbackBallSet = new Set(d.playbackBallById.values());
   for (let i = d.balls.length - 1; i >= 0; i -= 1) {
@@ -376,7 +376,7 @@ function playbackStart(d: DemoLifecycleCtx, demoManager: DemoManager): void {
   // The feed plays clips without a user gesture - pointer lock would
   // throw (and is meaningless there: no aiming, no input).
   if (!feedMode.on) {d.rendererCanvas.requestPointerLock()?.catch?.((): void => { return; });}
-  // Live remote players would otherwise stand ghosted inside the replay —
+  // Live remote players would otherwise stand ghosted inside the replay -
   // stale only shimmers (they stay valid live targets), so playback needs a
   // REAL hide plus a blob-shadow free or ghost bodies + their shadows
   // linger over the clip.
@@ -386,11 +386,11 @@ function playbackStart(d: DemoLifecycleCtx, demoManager: DemoManager): void {
   }
   // networkTick returns early in playbackMode, so live HUD markers
   // (nametags, chevrons, flag/node diamonds) never get refreshed or
-  // reaped — wipe the overlay or the pre-clip match floats over the
+  // reaped - wipe the overlay or the pre-clip match floats over the
   // replay. Playback re-mints its pb:/flag:/node: ids each tick.
   d.lazyHud().clearPlayerIndicators();
   // Same story one lane down: the live wire's flag/node marker objects
-  // still get projected by tickFlagMarkers/tickNodeMarkers in playback —
+  // still get projected by tickFlagMarkers/tickNodeMarkers in playback -
   // drop them so only clip-minted markers (playbackFlagTeams/NodeIds)
   // draw. The live feed re-mints them on the next wire update post-stop.
   for (const team of ['alpha', 'bravo'] as const) {
@@ -413,7 +413,7 @@ function playbackStop(d: DemoLifecycleCtx, demoManager: DemoManager, onPlaybackS
   // inheriting whatever the previous clip left selected.
   d.playbackWid = -1;
   for (const rp of d.world.remotePlayers.values()) {
-    // Respect the gates the live vis paths own — a corpse or a cloaked
+    // Respect the gates the live vis paths own - a corpse or a cloaked
     // body must not be resurrected by the replay's exit.
     if (!rp.isDead && !rp.cloakHidden && !rp.frustumHidden) {showRemote(rp);}
   }
@@ -440,7 +440,7 @@ function playbackStop(d: DemoLifecycleCtx, demoManager: DemoManager, onPlaybackS
   onPlaybackStop();
 }
 
-// SECTION_ATMO apply sequence — shared by playback start (clip's
+// SECTION_ATMO apply sequence - shared by playback start (clip's
 // recorded look) and stop (hand the live map's look back).
 function applyAtmoSection(d: DemoLifecycleCtx, atmo: unknown): void {
   const ctx = { deps: d } as never;

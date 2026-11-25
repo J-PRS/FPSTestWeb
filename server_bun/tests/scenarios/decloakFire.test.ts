@@ -3,7 +3,7 @@ import { STATUS } from '../../../shared/status.ts';
 import { simNow, simNowAdvance } from '../../src/simClock.ts';
 import { mkRoom, step, pin, watch, firstPlayer } from './harness.ts';
 
-// Decloak-on-fire: a cloaked target that shoots owes 2s of visibility —
+// Decloak-on-fire: a cloaked target that shoots owes 2s of visibility - 
 // bots regain him mid-stealth, then lose him again when the window lapses.
 // lastFireSim is what the Room 'fire' handler stamps on every claim.
 const aimedShotsAt = (msgs: object[], tx: number, ty: number, tz: number, from = 0) =>
@@ -26,7 +26,7 @@ describe('scenario: firing decloaks for 2s', () => {
     p.team = bot.team === 'alpha' ? 'bravo' : 'alpha';
     p.health = 1000;
     p.status = STATUS.CLOAK;
-    p.lastFireSim = simNow(); // he just fired — reveal window live
+    p.lastFireSim = simNow(); // he just fired - reveal window live
     // Let pre-reveal traffic drain so the count below is only new fire.
     for (let i = 0; i < 40; i++) {
       pin(room, bot.id, { x: 40, y: 31, z: 0 });
@@ -40,7 +40,7 @@ describe('scenario: firing decloaks for 2s', () => {
       step(room, 1);
     }
     expect(aimedShotsAt(w.msgs, 50, 31, 0, during)).toBeGreaterThan(0);
-    // Window lapses — the senses stop seeing him again.
+    // Window lapses - the senses stop seeing him again.
     simNowAdvance(6000);
     const after = w.msgs.length;
     for (let i = 0; i < 150; i++) {

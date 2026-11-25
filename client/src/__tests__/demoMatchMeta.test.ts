@@ -1,4 +1,4 @@
-// TARGETTYPE_MATCH round-trip — scoreboard/clock edges serialize and
+// TARGETTYPE_MATCH round-trip - scoreboard/clock edges serialize and
 // deserialize verbatim, and the sig dedupe doesn't double-write.
 // democmp can't reach this lane (casual rooms carry no matchEndsAt), so
 // the coverage lives here.
@@ -42,8 +42,8 @@ describe('match-meta events', (): void => {
     const r = rec();
     r.update(0.02);
     r.recordMatchMeta(1, 1, 60_000);
-    r.recordMatchMeta(1, 1, 60_000); // identical — deduped
-    r.recordMatchMeta(2, 1, 59_000); // alpha moved — writes
+    r.recordMatchMeta(1, 1, 60_000); // identical - deduped
+    r.recordMatchMeta(2, 1, 59_000); // alpha moved - writes
     const n = r.targetEvents.filter(e => e.targetType === TARGETTYPE_MATCH).length;
     expect(n).toBe(2);
   });
@@ -73,7 +73,7 @@ describe('node-marker events', (): void => {
     const r = rec();
     r.update(0.02);
     r.recordNodeUpdate(NODE_ROW);
-    r.recordNodeUpdate(NODE_ROW); // identical — deduped
+    r.recordNodeUpdate(NODE_ROW); // identical - deduped
     r.recordNodeUpdate({ ...NODE_ROW, owner: 'bravo' }); // owner changed
     const n = r.targetEvents.filter(e => e.targetType === TARGETTYPE_NODE).length;
     expect(n).toBe(2);

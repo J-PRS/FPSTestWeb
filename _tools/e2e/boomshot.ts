@@ -1,5 +1,5 @@
 /**
- * boomshot.ts — fire a real AOE blast + projectile through the wire, then
+ * boomshot.ts - fire a real AOE blast + projectile through the wire, then
  * screenshot mid-blast so bloom/emitter HDR can be eyeballed.
  *   bun _tools/e2e/boomshot.ts [pitch] [yaw] [extra]
  * Writes _tools/e2e/shots/boom.png
@@ -35,7 +35,7 @@ try {
     const pos = { x: bx, y: (by ?? p.y - 2) + 0.5, z: bz };
     t.networkManager.send({ type: 'aoeShot', position: pos, weaponType: 4,
       excludeTargetId: null, directHit: false });
-    // Rocket projectile for a trail — fired forward, tracked by server.
+    // Rocket projectile for a trail - fired forward, tracked by server.
     t.networkManager.send({ type: 'shot', targetId: null, weaponType: 0,
       position: { x: p.x, y: p.y, z: p.z },
       velocity: { x: dir.x * 60, y: 2, z: dir.z * 60 },

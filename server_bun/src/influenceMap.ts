@@ -1,26 +1,26 @@
 import { HM_WORLD_SCALE } from '../../shared/heightfield.ts';
 import type { Vec3 } from './types.ts';
-/** Spatial memory for the whole room: a coarse grid where events —
- *  contacts, deaths, gem drops, flag moves — deposit influence that
+/** Spatial memory for the whole room: a coarse grid where events - 
+ *  contacts, deaths, gem drops, flag moves - deposit influence that
  *  spreads with distance and decays with time. Bots read it for free:
  *  where the fighting *was*, not just what's visible *now*. This is the
  *  pheromone-map idea (Yahyavi & Kemme): event scent beats line-of-sight
  *  for human-looking spatial behavior.
  *
  *  Layers:
- *   - dangerA / dangerB: hostile-presence scent PER TEAM — a cell is hot
+ *   - dangerA / dangerB: hostile-presence scent PER TEAM - a cell is hot
  *     for the team that got hurt there. Deaths and contested shots write
  *     against the victim's team.
- *   - opportunity: things worth walking toward regardless of team —
+ *   - opportunity: things worth walking toward regardless of team - 
  *     gem drops, flag moves, fight noises.
- *   - traffic: where everyone has been — supports "fresh route" bias.
+ *   - traffic: where everyone has been - supports "fresh route" bias.
  *
  *  Deterministic: decay is ticked on the sim clock, never wallNow(). */
 
-export const IMAP_CELL = 32; // meters per cell — reads like "this area"
+export const IMAP_CELL = 32; // meters per cell - reads like "this area"
 const DEFAULT_WORLD = HM_WORLD_SCALE; // the map is a square wrap of this size
 const DECAY = 0.5 ** (0.1 / 30); // ~30s half-life per 0.1s tick
-const SPLAT_RADIUS = 2; // cells each way — a splat covers ~160m across
+const SPLAT_RADIUS = 2; // cells each way - a splat covers ~160m across
 export type IMapLayer = 'dangerA' | 'dangerB' | 'opportunity' | 'traffic';
 
 export class InfluenceMap {
@@ -28,15 +28,15 @@ export class InfluenceMap {
   private world: number;
   private grid: number;
   /** Cheap spread: a splat writes the center at full strength, the ring
-   *  at half — distance falloff without BFS. `world` is the map's tile
-   *  span (spec.tileSize; default 1500) — a 2048m T2 field gets a wider grid. */
+   *  at half - distance falloff without BFS. `world` is the map's tile
+   *  span (spec.tileSize; default 1500) - a 2048m T2 field gets a wider grid. */
   constructor(world = DEFAULT_WORLD) {
     this.world = world;
     this.grid = Math.ceil(world / IMAP_CELL);
     this.layers = this.freshLayers();
   }
 
-  /** Map rotation onto a different tile span — fresh layers, stale
+  /** Map rotation onto a different tile span - fresh layers, stale
    *  scent doesn't translate anyway. */
   resize(world: number): void {
     if (world === this.world) {return;}
@@ -61,7 +61,7 @@ export class InfluenceMap {
   }
 
   /** Deposit influence at a world position. strength ~1 for a contact,
-   *  ~2 for a death, scaled by callers — reads as "how loud the event". */
+   *  ~2 for a death, scaled by callers - reads as "how loud the event". */
   splat(pos: Vec3, layer: IMapLayer, strength = 1): void {
     const g = this.layers[layer];
     const cx = Math.floor((pos.x + this.world / 2) / IMAP_CELL);
@@ -76,7 +76,7 @@ export class InfluenceMap {
     }
   }
 
-  /** Raw read at a position — what a bot's feet tell it. */
+  /** Raw read at a position - what a bot's feet tell it. */
   value(pos: Vec3, layer: IMapLayer): number {
     return this.layers[layer][this.idx(pos.x, pos.z)]!;
   }
@@ -87,7 +87,7 @@ export class InfluenceMap {
     return team === 'alpha' ? 'dangerA' : 'dangerB';
   }
 
-  /** Lowest-value cell in a ring around `pos` — the flee-direction
+  /** Lowest-value cell in a ring around `pos` - the flee-direction
    *  query. Scans cells only (sub-µs), returns a direction vector. */
   quietestDir(pos: Vec3, layer: IMapLayer, cells = 5): { x: number; z: number } {
     const g = this.layers[layer];
@@ -119,7 +119,7 @@ export class InfluenceMap {
 
   /** Threat-aware approach: instead of the straight line to `home`,
    *  return a ring point off it whose corridor from `pos` is quietest
-   *  on `layer`. Used for long exposed runs (flag carrier's home run —
+   *  on `layer`. Used for long exposed runs (flag carrier's home run - 
    *  the direct line is the map's most predictable corridor). `ringR`
    *  is how far off the target the waypoint orbits; the distance
    *  wobble keeps unscented runs on the near side instead of picking
@@ -138,7 +138,7 @@ export class InfluenceMap {
     return best;
   }
 
-  /** Hottest opportunity cell within `cells` of `pos` — the "drift
+  /** Hottest opportunity cell within `cells` of `pos` - the "drift
    *  toward the action" read. Returns null when nothing is scented. */
   hottestNear(pos: Vec3, layer: IMapLayer, cells = 6): { x: number; z: number; v: number } | null {
     const g = this.layers[layer];
@@ -157,7 +157,7 @@ export class InfluenceMap {
     return { x: bx * IMAP_CELL - this.world / 2 + IMAP_CELL / 2, z: bz * IMAP_CELL - this.world / 2 + IMAP_CELL / 2, v: best };
   }
 
-  /** One decay pass per room tick — sim clock, so warps stay honest. */
+  /** One decay pass per room tick - sim clock, so warps stay honest. */
   tick(_dt: number): void {
     for (const g of Object.values(this.layers)) {
       // In-place decay: the layer array is long-lived and shared, map() would re-identity it per tick.

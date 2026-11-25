@@ -33,17 +33,17 @@ describe('boot warmup', (): void => {
   it('uses the wall-clock cap on a persistently slow machine', async (): Promise<void> => {
     const gate = new BootWarmup();
     const waiting = gate.whenStable();
-    // 39 slow frames ≈ 3.9s — under the 4s cap, still gated.
+    // 39 slow frames ≈ 3.9s - under the 4s cap, still gated.
     frames(gate, 39, 0.1);
     expect(gate.released).toBe(false);
-    gate.tick(0.1); // 4.0s — the cap drops the veil regardless of stability
+    gate.tick(0.1); // 4.0s - the cap drops the veil regardless of stability
     await waiting;
     expect(gate.released).toBe(true);
   });
 
   it('tolerates occasional slow frames but requires a majority-stable window', (): void => {
     const gate = new BootWarmup();
-    // Fill the window with mostly slow frames — should NOT release.
+    // Fill the window with mostly slow frames - should NOT release.
     frames(gate, 20, 0.1);
     frames(gate, 10, 1 / 60);
     expect(gate.released).toBe(false);

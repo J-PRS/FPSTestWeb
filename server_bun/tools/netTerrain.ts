@@ -1,12 +1,12 @@
 /**
- * netTerrain — heightfield loading for wire-level test bots.
+ * netTerrain - heightfield loading for wire-level test bots.
  *
- * A named room plays on its map spec's terrain — simming the default
+ * A named room plays on its map spec's terrain - simming the default
  * heightmap against e.g. swarm.bin ground leaves every report floating
  * tens of meters off the shadow and reads as a movement cheat. Spec-less
  * rooms replay the server's own heightmap.bin (it lives in server_bun/,
  * not maps/). Rooms can sit on DIFFERENT terrain files, so each bot
- * loads its room's field on every re-seat — a shared mutable field
+ * loads its room's field on every re-seat - a shared mutable field
  * swapped on hop corrupts every sim still in the old room.
  */
 import type { Heightfield } from '../../shared/heightfield.ts';
@@ -65,13 +65,13 @@ export function makeTerrainLoader(fallback: Heightfield): (name: string) => Prom
     try {
       const parsed = parseField(new Uint8Array(await bunFile!(here(`../../maps/${name}`)).arrayBuffer()));
       if (parsed) { f = parsed; console.log(`[netBot] terrain loaded: ${name}`); }
-    } catch { /* unknown file — default, matching the server's fallback */ }
+    } catch { /* unknown file - default, matching the server's fallback */ }
     cache.set(name, f);
     return f;
   };
 }
 
-/** MoveSim surface over a heightfield — the shared FieldSurface, so the
+/** MoveSim surface over a heightfield - the shared FieldSurface, so the
  *  netbot's ground normals (hmNormal's 2.5m diff step, not a hand-rolled
  *  0.5m one) and structure overlay are byte-identical to the server's.
  *  A netbot sim that rolls its own surface is a divergence generator:

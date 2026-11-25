@@ -1,4 +1,4 @@
-// Reveal the in-game HUD on the phone — the overlay only closes on
+// Reveal the in-game HUD on the phone - the overlay only closes on
 // pointerlockchange (impossible on touch), so dismiss it + un-hide the
 // HUD layer. Run once after the match joins.
 import { chromium } from 'playwright-core';

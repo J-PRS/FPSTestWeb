@@ -35,7 +35,7 @@ ws.onopen = (): void => {
   ws.send(JSON.stringify({ type: 'join', playerId: `nugthrow-${Date.now() % 1e6}`, room: 'nugthrow', mode: 'headhunt', bots: 0, map: 'rimrock' }));
   setTimeout(() => {
     if (!me) { log('no seat'); process.exit(2); }
-    // Release-style claim: chest position + a forward lob — server sims the flight.
+    // Release-style claim: chest position + a forward lob - server sims the flight.
     ws.send(JSON.stringify({
       type: 'deploy', kind: 'nugget',
       position: { x: me.x + 1, y: me.y + 0.4, z: me.z },
@@ -45,16 +45,16 @@ ws.onopen = (): void => {
   }, 800);
   setTimeout(() => {
     const gem = [...pickups.values()].find((p) => p.kind === 'gem');
-    if (!gem) { log('FAIL — no gem spawned'); process.exit(1); }
-    log(`gem rest at ${JSON.stringify(gem.pos)} — teleporting onto it`);
+    if (!gem) { log('FAIL - no gem spawned'); process.exit(1); }
+    log(`gem rest at ${JSON.stringify(gem.pos)} - teleporting onto it`);
     // Walk onto the gem to collect.
     ws.send(JSON.stringify({ type: 'teleport', position: { x: gem.pos.x, y: gem.pos.y + 0.5, z: gem.pos.z }, claimSeq: ++seq }));
     setTimeout(() => {
       if (pickups.size === 0 && events.some((e) => e.startsWith('gone'))) {
-        log('PASS — gem spawned, settled, and was collected');
+        log('PASS - gem spawned, settled, and was collected');
         process.exit(0);
       }
-      log(`FAIL — gem still live or never collected (pickups=${pickups.size})`);
+      log(`FAIL - gem still live or never collected (pickups=${pickups.size})`);
       process.exit(1);
     }, 2500);
   }, 6000);

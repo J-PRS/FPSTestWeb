@@ -5,7 +5,7 @@ import { KIT_HULLS, KIT_PIECES } from '../../../shared/structKits.ts';
 import type { HullBox } from '../structures/structKit.ts';
 
 // The drift pin shared/structKits.ts asks for: the server collides kit
-// pieces as KIT_HULLS while the client builds the real mesh — the two
+// pieces as KIT_HULLS while the client builds the real mesh - the two
 // must never disagree or a shot/player behaves differently per side.
 // Builders emit their own userData.hulls sidecar (authored next to the
 // geometry), so the check is builder-hull vs table-hull, not a guess.

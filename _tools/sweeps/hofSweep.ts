@@ -1,15 +1,15 @@
 /**
- * HoF genome sweep — BASE-LEVEL evolution for the heavy-on-flag role.
+ * HoF genome sweep - BASE-LEVEL evolution for the heavy-on-flag role.
  * Two gene families:
- *   categorical — the whole archetype: perk, weapon slots, builder trait.
+ *   categorical - the whole archetype: perk, weapon slots, builder trait.
  *     Class is implicit in the kit (mortar ⇒ heavy, lightning ⇒ light),
  *     so evolution can reject "heavy+mortar+planted" outright if a roving
- *     mid anchor denies better. The mortar stays in the pool on purpose —
+ *     mid anchor denies better. The mortar stays in the pool on purpose - 
  *     if it's dead weight on the stand, the sweep proves it.
- *   continuous — the posted-anchor policy params in BOT_TUNING.hof plus
+ *   continuous - the posted-anchor policy params in BOT_TUNING.hof plus
  *     the bodyblock-pop thresholds and duty/leash scaling.
  *
- * Scored inside REAL 8v8 matches (nobody frozen — offense clears, re-posts,
+ * Scored inside REAL 8v8 matches (nobody frozen - offense clears, re-posts,
  * midfield wars all count) with 2 cappers per side for flag-event density.
  *
  *   cd server_bun && bun ../_tools/sweeps/hofSweep.ts [--genomes 16] [--seed 1] [--mins 6]
@@ -25,7 +25,7 @@ import type { BotLoadout } from '../../shared/botLoadouts.ts';
 import { measureDefense, type DefStat } from '../../server_bun/tests/scenarios/defenseMeasure.ts';
 
 const OUT_DIR = resolve(import.meta.dir, 'out');
-// Cheapest flag-action density first — successive-halving race.
+// Cheapest flag-action density first - successive-halving race.
 const MAPS = ['raindance_nef', 'surreal'].map((name) => {
   const spec = JSON.parse(readFileSync(resolve(import.meta.dir, `../../maps/${name}.json`), 'utf8'));
   const f = hmParseBin(new Uint8Array(readFileSync(resolve(import.meta.dir, `../../maps/${spec.terrain}`))));
@@ -181,7 +181,7 @@ console.log(`  baseline fit=${results[0]!.fit.toFixed(0)}`);
 
 if (GENS > 0) {
   // Mixed-genome ES: continuous dims get antithetic ±ε children;
-  // categorical genes mutate by resample (15% per slot) — a Gaussian
+  // categorical genes mutate by resample (15% per slot) - a Gaussian
   // nudge on an index isn't a mutation, it's drift toward the middle.
   const mean = results[0]!.genes.slice();
   const sigma = DIMS.map(([, lo, hi]) => (hi - lo) * 0.25);

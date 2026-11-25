@@ -1,10 +1,10 @@
 /**
- * vidcmp.ts — SSIM compare between two mp4s.
+ * vidcmp.ts - SSIM compare between two mp4s.
  *
  *   bun _tools/e2e/vidcmp.ts live.mp4 replay.mp4 [lagScan] [segSec]
  *
  * Decodes both to 80x45 gray @10fps via ffmpeg rawvideo (no decoder dep),
- * then computes windowed SSIM (8x8, stride 2) in-process — raw abs luma
+ * then computes windowed SSIM (8x8, stride 2) in-process - raw abs luma
  * diff proved useless on this content (sandy terrain is self-similar;
  * nondeterministic particles dominate abs diff; a MISMATCHED pair scored
  * better). SSIM compares local structure, which is what replay fidelity
@@ -12,7 +12,7 @@
  *
  * Alignment is per-SEGMENT: the live video runs on wall clock while the
  * demo clock accumulates clamped dt, so the offset drifts across the
- * window — each ~2s segment picks its own best lag.
+ * window - each ~2s segment picks its own best lag.
  */
 import { execFileSync } from 'node:child_process';
 
@@ -20,7 +20,7 @@ export const CW = 80, CH = 45, CFPS = 10;
 const FFMPEG = process.env.FFMPEG ?? 'ffmpeg';
 const FSIZE = CW * CH;
 
-/** Decode to fixed-size gray frames — rawvideo keeps the compare
+/** Decode to fixed-size gray frames - rawvideo keeps the compare
  *  dependency-free (no png/jpeg decoder needed). */
 const grayFrames = (file: string): Buffer =>
   execFileSync(FFMPEG, ['-v', 'error', '-i', file,

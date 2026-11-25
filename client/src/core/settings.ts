@@ -14,6 +14,7 @@ type Schema = {
   'fps-wpos': boolean;       // worldpos pin trails (debugPins) - shows pins/connectors without F1
   'fps-bloom': boolean;
   'fps-invert-y': boolean;
+  'fps-autoski': boolean;     // hold ski whenever sliding preserves/gains speed; release to brake
   'fps-sens': number;
   'fps-minimap': number;      // 0 = corner radar, 1 = crosshair threat overlay, 2 = off
   'fps-loadout': string;      // "0,2,6,7" - weapon id per slot (active class's kit)
@@ -86,6 +87,7 @@ const DEFAULTS: Schema = {
   'fps-wpos': true,
   'fps-bloom': true,
   'fps-invert-y': false,
+  'fps-autoski': false,
   'fps-sens': 0.8, // menu shows 8 → ~12.5cm/360 @800dpi - casual flick default; tuners drop it
   'fps-minimap': 0,
   'fps-loadout': '0,2,6,7',

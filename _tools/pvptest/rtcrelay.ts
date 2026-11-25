@@ -1,5 +1,5 @@
 /**
- * RTC relay soak — the /rtc P2P signalling path never exercised: two
+ * RTC relay soak - the /rtc P2P signalling path never exercised: two
  * sockets in a room must shuttle SDP/ICE to each other, the host gets
  * the 'peer' kick, a third join is refused, and a leave notifies the
  * survivor with 'peer-left'.
@@ -8,7 +8,7 @@
  */
 const BASE = (process.argv[2] ?? 'ws://localhost:8000/rtc');
 const FAIL = (m: string): never => { console.log('FAIL:', m); process.exit(1); };
-const ok = (m: string) => console.log('ok —', m);
+const ok = (m: string) => console.log('ok - ', m);
 
 function rtc(name: string, room: string): Promise<{ ws: WebSocket; msgs: any[] }> {
   return new Promise((res, rej) => {

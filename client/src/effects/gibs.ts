@@ -8,30 +8,30 @@ import type { Terrain } from '../world/terrain.js';
 import type { SpeciesSwarm } from '../entities/swarm.js';
 
 /**
- * Gib pool — seamless enemy shatter for instanced species.
+ * Gib pool - seamless enemy shatter for instanced species.
  *
  * On death, every part INSTANCE of the body is copied into a matching gib
  * InstancedMesh at the identical world transform, so the corpse on frame 0
- * is pixel-identical to the living enemy — no pop, no swap seam (the
+ * is pixel-identical to the living enemy - no pop, no swap seam (the
  * "pre-fractured swap" trick, except instanced bodies come pre-fractured
  * for free). Gibs then fly outward along their offset from the body
  * center, tumble, bounce off terrain, and shrink away once landed.
  *
  * Cheap by construction: gibs reuse the swarm's own geometries/materials,
- * one InstancedMesh per part — a whole dying swarm costs a handful of draw
+ * one InstancedMesh per part - a whole dying swarm costs a handful of draw
  * calls and zero geometry allocation.
  */
 
 // Cap per PART mesh. Crawler legs are 8/owner, so this is ~24 bodies' worth
-// of simultaneous gibbage per part — a queue, not a budget.
+// of simultaneous gibbage per part - a queue, not a budget.
 const GIB_CAP = 192;
 // Held under quarter-occupancy this long → buffers contract back to the
 // nearest GIB_CAP multiple covering 2× live (same keep-alive contract
 // as the quarks pool).
 
 const UP_BIAS = 2;
-const IMPULSE_CARRY = 6; // matches Debris — the shot's push travels through
-// Smoke trail: one quarks puff per GIB_PUFF_DT per airborne gib — the
+const IMPULSE_CARRY = 6; // matches Debris - the shot's push travels through
+// Smoke trail: one quarks puff per GIB_PUFF_DT per airborne gib - the
 // batch absorbs it (jet/ski trails ride the same pool), landed gibs shed
 // nothing. Dark wisp, slight up-drift, shed opposite velocity.
 const GIB_PUFF_DT = 0.07;
@@ -85,7 +85,7 @@ class GibMeshPool {
    *  slots first (sparse) so nothing live is truncated. */
   private resize(cap: number): void {
     const growA = (a: Float32Array): Float32Array<ArrayBuffer> => {
-      const n = new Float32Array(cap); n.set(a.subarray(0, cap)); return n; // subarray — set() throws when the source outlives the target
+      const n = new Float32Array(cap); n.set(a.subarray(0, cap)); return n; // subarray - set() throws when the source outlives the target
     };
     this.px = growA(this.px); this.py = growA(this.py); this.pz = growA(this.pz);
     this.vx = growA(this.vx); this.vy = growA(this.vy); this.vz = growA(this.vz);
@@ -111,7 +111,7 @@ class GibMeshPool {
   private grow(): void { this.resize((this.freeIdx.length + this.live) * 2); }
 
   /** Pack live slots to [0, live) and realloc at the smallest GIB_CAP
-   *  multiple covering 2× live — mirrors the swarm's idle-shrink so a
+   *  multiple covering 2× live - mirrors the swarm's idle-shrink so a
    *  burst spike doesn't pin peak buffers forever. Sparse slots mean a
    *  remap pass, not a truncate. */
   checkShrink(now: number): void {
@@ -159,7 +159,7 @@ class GibMeshPool {
     this.mesh.instanceMatrix = mat;
     this.mesh.instanceColor = col;
     mat.needsUpdate = true; col.needsUpdate = true;
-    // Dead slots vanish — everything past live is a fresh free index.
+    // Dead slots vanish - everything past live is a fresh free index.
     this.freeIdx = [];
     for (let i = target - 1; i >= this.live; i -= 1) {this.freeIdx.push(i);}
     this.mesh.count = Math.max(this.mesh.count, this.live);
@@ -197,7 +197,7 @@ this.live += 1;
   }
 
   update(dt: number, terrain: Terrain): void {
-    // Nothing alive: skip the slot walk AND the GPU buffer upload — with
+    // Nothing alive: skip the slot walk AND the GPU buffer upload - with
     // ~20 species pools this is 20 dead matrix writes per frame otherwise
     if (this.live === 0) {return;}
     // Walk live slots via the count bound; dead slots get compacted lazily
@@ -269,7 +269,7 @@ this.live -= 1;
       _m.compose(_p, _q, _s);
       this.mesh.setMatrixAt(i, _m);
     }
-    // Upload only the live slot span — capacity is far larger than the
+    // Upload only the live slot span - capacity is far larger than the
     // gib count in play, and idle pools skip the transfer entirely.
     if (this.live > 0 || wrote) {
       this.mesh.instanceMatrix.addUpdateRange(0, this.mesh.count * 16);
@@ -300,19 +300,19 @@ export class GibPool {
     return n;
   }
 
-  /** Live gib slots across all part pools — dump census. */
+  /** Live gib slots across all part pools - dump census. */
   get live(): number {
     let n = 0;
     for (const p of this.pools) {n += p.live;}
     return n;
   }
 
-  /** Idle-shrink pass — delegates to each part pool's compaction check. */
+  /** Idle-shrink pass - delegates to each part pool's compaction check. */
   checkShrink(now: number): void {
     for (const p of this.pools) {p.checkShrink(now);}
   }
 
-  /** Allocated gib slots across part pools — census pair for `live`. */
+  /** Allocated gib slots across part pools - census pair for `live`. */
   get cap(): number {
     let n = 0;
     for (const p of this.pools) {n += p.cap;}

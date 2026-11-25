@@ -1,7 +1,7 @@
 import { launchClient, closeClient } from './browser.ts';
 import { upStack } from './env.ts';
 
-// 16x CPU throttle probe — find the real hotspots under extreme slowdown.
+// 16x CPU throttle probe - find the real hotspots under extreme slowdown.
 const stack = await upStack();
 const c = await launchClient(stack.clientUrl('&room=throttle16&map=crossfire&bots=10&mode=ctf'));
 await c.waitFor(`t.networkManager && t.networkManager.isConnected()`, 30000);

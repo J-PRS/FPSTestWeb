@@ -43,6 +43,8 @@ import { mkBastion, mkBaseTower, mkWallRun, mkWallGate, mkGenDome, mkLandingPad,
 import { ramp } from '../structures/structKit.js';
 import { KIT_BUILDERS } from '../world/mapStructures.js';
 import { resolveMapSpec, parseMapSpecJson } from '../../../shared/mapSpec.js';
+import { WEAPON_CONFIGS } from '../projectiles/index.js';
+import { shellMesh } from '../effects/projectileVisuals.js';
 import bastionJson from '../../../maps/bastion.json';
 export const previewLive: { tick: ((dt: number) => void) | null } = { tick: null };
 
@@ -901,3 +903,22 @@ export const CLASSES: [label: string, build: () => THREE.Group][] = [
   ['mann',  mkLineup([['mannequin' as PlayerModelVariant, SOLO_X, 'mannequin', 2.5, 'medium', false, undefined, Math.PI]])],
   ['polyart', mkLineup([['polyart' as PlayerModelVariant, SOLO_X, 'polyart', 3.2, 'heavy', false, undefined, Math.PI]])],
 ];
+
+// Shell picks - one rail entry per unique (meshType, bodyRadius) across
+// the real weapon configs, same geometry+material the live pool uses.
+export const PROJECTILES: [label: string, build: () => THREE.Group][] = (() => {
+  const seen = new Set<string>();
+  const rows: [label: string, build: () => THREE.Group][] = [];
+  for (const c of WEAPON_CONFIGS) {
+    const key = `${c.meshType}:${c.bodyRadius}`;
+    if (seen.has(key)) {continue;}
+    seen.add(key);
+    const cfg = c;
+    rows.push([cfg.displayName ?? cfg.name, (): THREE.Group<THREE.Object3DEventMap> => {
+      const g = new THREE.Group();
+      g.add(shellMesh(cfg));
+      return g;
+    }]);
+  }
+  return rows;
+})();

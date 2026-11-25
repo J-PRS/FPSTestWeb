@@ -1,13 +1,13 @@
 {
   "$schema": "https://raw.githubusercontent.com/oxc-project/oxc/main/npm/oxlint/configuration_schema.json",
   "extends": ["./.oxlintrc.json"],
-  // Type-aware pass — oxlint builds the program from the nearest tsconfig,
+  // Type-aware pass - oxlint builds the program from the nearest tsconfig,
   // so this is slower; run deliberately, not in the edit loop.
   "options": {
     "typeAware": true
   },
   "rules": {
-    // Only exist under type-aware mode — these catch lost/misused
+    // Only exist under type-aware mode - these catch lost/misused
     // promises inside async fns too, which is why the blanket
     // oxc/no-async-await ban is off in the base config.
     "typescript/no-floating-promises": "warn",

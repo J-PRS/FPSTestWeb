@@ -197,7 +197,7 @@ function markIndicator(deps: RemotesDeps, hud: HUD, playerId: string, remotePlay
   // mesh ~2.5m over the logical feet; marking raw position sinks the
   // chevron into the body exactly when the lift is live.
   _markPos.copy(remotePlayer.position); _markPos.y += remotePlayer.renderLift;
-  // A lingering contact marks where he WAS (last-known), ghosted —
+  // A lingering contact marks where he WAS (last-known), ghosted -
   // but only while his body isn't on screen. Pinning the marker to a
   // stale spot while the enemy is plainly rendered detaches it from
   // the body you can see (and pinning it to him leaks nothing: the
@@ -324,7 +324,7 @@ function tickRemotePlayer(deps: RemotesDeps, lastTintOf: Map<string, string>,
   if (playerState.isDead !== remotePlayer.isDead) {
     if (playerState.isDead) {
       remotePlayer.playDeath();
-      // Same hide+gib outcome as the kill wire — the isDead tick can beat
+      // Same hide+gib outcome as the kill wire - the isDead tick can beat
       // a wid-queued playerKill event; without this the corpse flails
       // visibly until the event lands (or forever if it's lost).
       gibRemoteBody(deps, remotePlayer, playerState.team);
@@ -682,7 +682,7 @@ function aimGhostFor(nm: NetworkManager, player: Player, remotes: Iterable<[stri
   const fx = cp * Math.sin(player.yaw), fy = Math.sin(player.pitch), fz = cp * Math.cos(player.yaw);
   // Nearest to the aim RAY, not the tightest cone: a led projectile puts
   // the crosshair meters off the victim (8m lead on a 30m/s strafe at
-  // 30m bolt range is ~14deg — a ~5deg cone never reports that ghost and
+  // 30m bolt range is ~14deg - a ~5deg cone never reports that ghost and
   // the server env-refuses a visually direct hit). 4 + 0.15d covers real
   // leads; the server's rewind/live slack gate still bounds what a
   // report can credit, so width buys a forger nothing.

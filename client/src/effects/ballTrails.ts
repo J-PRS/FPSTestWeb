@@ -1,12 +1,12 @@
 /**
- * ballTrails — the sparkle layer behind a bouncing ball. Two-layer dot
+ * ballTrails - the sparkle layer behind a bouncing ball. Two-layer dot
  * (tinted halo + near-white core) scattered inside a small sphere around
  * the ball, random size and lifetime.
  *
  * Drawn as ONE THREE.Points for the whole layer: ~40 balls × 28 sprites
  * used to cost ~1000 unbatchable draw calls, then one Points per trail
  * still cost ~57 calls (census). Now every trail owns a fixed slot range
- * inside a single shared geometry — the layer is one draw call total.
+ * inside a single shared geometry - the layer is one draw call total.
  */
 import * as THREE from 'three';
 import { acquireBatch, retireBatch, type BatchMap } from '../core/batchPool.js';
@@ -29,10 +29,10 @@ interface TrailDot {
   wIdx: number;    // vert index this dot's pos was last written to (-1 = unwritten)
 }
 
-// Dot pool — a trail cycles ~40 dots/sec and each spawn used to fresh-
+// Dot pool - a trail cycles ~40 dots/sec and each spawn used to fresh-
 // alloc a Vector3 + Color + wrapper (~1400 objects/s across the roster).
 const _dotPool: TrailDot[] = [];
-// Freelist high-water mark — storage only, never a cap on live dots.
+// Freelist high-water mark - storage only, never a cap on live dots.
 // A burst can leave thousands idle; the per-frame trim drains the
 // excess so a quiet match doesn't keep the whole spike resident.
 const DOT_POOL_KEEP = 512;
@@ -73,10 +73,10 @@ function trailMat(): THREE.ShaderMaterial {
     _mat = new THREE.ShaderMaterial({
       uniforms: {
         uTex: { value: getTrailTex() },
-        // viewport height in px — world size -> gl_PointSize needs it and
+        // viewport height in px - world size -> gl_PointSize needs it and
         // projectionMatrix[1][1]; updated per frame in fade()
         uHeight: { value: 800 },
-        // ShaderMaterials ignore scene.fog — bind the shared range so
+        // ShaderMaterials ignore scene.fog - bind the shared range so
         // distant dots die in the fog wall instead of painting through.
         fogNear: FX_FOG.near,
         fogFar: FX_FOG.far,
@@ -110,7 +110,7 @@ function trailMat(): THREE.ShaderMaterial {
   return _mat;
 }
 
-// One shared Points mesh per batch — each trail owns a contiguous
+// One shared Points mesh per batch - each trail owns a contiguous
 // slot range (TRAIL_COUNT*2 verts) inside the shared geometry.
 const SLOT_VERTS = TRAIL_COUNT * 2;   // halo + core per dot
 const BATCH_TRAILS = 128;
@@ -143,14 +143,14 @@ class DotBatch {
     this.geo.dispose();
   }
 
-  /** Accumulate a dirty vert range — flush() uploads just the touched
+  /** Accumulate a dirty vert range - flush() uploads just the touched
    *  span instead of the whole ~90KB buffer every frame. */
   mark(lo: number, hi: number): void {
     if (lo < this.dirtyLo) {this.dirtyLo = lo;}
     if (hi > this.dirtyHi) {this.dirtyHi = hi;}
   }
 
-  // Pending-queue union in VERT units — flush() runs per trail and a
+  // Pending-queue union in VERT units - flush() runs per trail and a
   // bare clearUpdateRanges() would erase the spans earlier trails queued
   // this frame (three only drains updateRanges at upload). See
   // TrailBatch.queueDirty for the full rationale.
@@ -162,7 +162,7 @@ class DotBatch {
     this.dirtyLo = Infinity; this.dirtyHi = 0;
     if (hi - lo <= 0) {return;}
     if (urlParams.fxfull) {
-      // Full upload — ?fxfull A/B bypass, see trailBatch.flush.
+      // Full upload - ?fxfull A/B bypass, see trailBatch.flush.
       this.posAttr.needsUpdate = true;
       this.sizeAttr.needsUpdate = true;
       this.colAttr.needsUpdate = true;
@@ -189,7 +189,7 @@ class DotBatch {
 
 // Dynamic batching, same contract as the trail batches: spawn a sibling
 // batch when every existing slot is taken (one extra draw call), retire
-// an overflow batch the moment it empties — batch[0] is the floor. The
+// an overflow batch the moment it empties - batch[0] is the floor. The
 // old code silently rendered nothing once 128 trails were live.
 const dotBatches: BatchMap<THREE.Scene, DotBatch> = new Map();
 
@@ -205,7 +205,7 @@ function releaseDotSlot(scene: THREE.Scene, batch: DotBatch, slot: number): void
   retireBatch(dotBatches, scene, batch,( b): boolean => b.free.length === BATCH_TRAILS,( b): void => b.dispose());
 }
 
-// Alt+Q census — a trail that emits but draws nothing shows here as a
+// Alt+Q census - a trail that emits but draws nothing shows here as a
 // live slot with a dead batch (freed verts, culled/invisible Points).
 registerDiag('ballDots', (): { ballDots: { free: number; visible: boolean; inScene: boolean; }[]; } => ({
   ballDots: [...dotBatches.values()].flat().map((b): { free: number; visible: boolean; inScene: boolean; } => ({
@@ -236,7 +236,7 @@ export class BallTrailDots {
     this.base = this.slot * SLOT_VERTS;
   }
 
-  /** Emit a sparkle when the cadence fires — caller passes the ball's
+  /** Emit a sparkle when the cadence fires - caller passes the ball's
    *  render pos, radius, and tint (enraged tint swaps handled upstream). */
   emit(dt: number, pos: THREE.Vector3, vel: THREE.Vector3, radius: number, tint: THREE.Color): void {
     if (!settings.get('fps-dots')) {return;} // DOTS kill switch
@@ -247,14 +247,14 @@ export class BallTrailDots {
     this.spawn(pos, radius, tint);
   }
 
-  /** Dust-burst at takeoff/land — count dots now, timer not involved. */
+  /** Dust-burst at takeoff/land - count dots now, timer not involved. */
   burst(count: number, pos: THREE.Vector3, radius: number, tint: THREE.Color): void {
     for (let i = 0; i < count; i += 1) {this.spawn(pos, radius, tint);}
   }
 
   get size(): number { return this.dots.length; }
 
-  /** Per-trail state for the Alt+Q dump — emit cadence vs live dots is
+  /** Per-trail state for the Alt+Q dump - emit cadence vs live dots is
    *  the emitting-vs-invisible split (timer runs but dots=0 = spawn starved). */
   dbg(): { slot: number; dots: number; timer: number; lastLive: number; batchFree: number } {
     return { slot: this.slot, dots: this.dots.length, timer: Number(this.timer.toFixed(3)), lastLive: this._lastLive, batchFree: this.batch.free.length };
@@ -268,7 +268,7 @@ export class BallTrailDots {
     const d = takeDot();
     d.pos.copy(spawn);
     d.age = 0;
-    d.wIdx = -1; // fresh position — force a pos write on next fade
+    d.wIdx = -1; // fresh position - force a pos write on next fade
     d.life = 0.35 + Math.random() * 0.85;
     d.haloSz = radius * (1.8 + Math.random() * 2) * this.sizeMul;
     d.coreSz = radius * (0.9 + Number(Math.random())) * this.sizeMul;
@@ -288,11 +288,11 @@ export class BallTrailDots {
         this.dots.splice(i, 1);
       }
     }
-    // Attribute rewrite at ~30Hz — dots live ~1s, so a frame of stale
+    // Attribute rewrite at ~30Hz - dots live ~1s, so a frame of stale
     // alpha/size is invisible; aging/pruning above still runs full rate.
     this._half = !this._half;
     if (this._half && this.dots.length > 0) {return;}
-    // gl_PointSize is in FRAMEBUFFER px — the buffer is innerHeight/pscale
+    // gl_PointSize is in FRAMEBUFFER px - the buffer is innerHeight/pscale
     // in chunky modes and upscales afterward, so feeding the CSS height
     // made trails render pscale× too big (the chunky-mode fat trails).
     trailMat().uniforms.uHeight.value = fxBufferHeight();
@@ -304,7 +304,7 @@ export class BallTrailDots {
       const haloS = d.haloSz * (0.7 + 0.3 * t);
       const coreS = d.coreSz * (0.4 + 0.6 * t);
       const h = this.base + w * 2, c = h + 1;
-      // Dot positions are static — only re-upload when the dot is new or
+      // Dot positions are static - only re-upload when the dot is new or
       // an earlier death slid it into a different vert index.
       if (d.wIdx !== w) {
         this.batch.posAttr.setXYZ(h, d.pos.x, d.pos.y, d.pos.z);
@@ -318,12 +318,12 @@ export class BallTrailDots {
       this.batch.colAttr.setXYZW(c, _tmpC.r, _tmpC.g, _tmpC.b, coreA);
       w += 1;
     }
-    // Zero freed tail slots only when the live count shrank — a stable
+    // Zero freed tail slots only when the live count shrank - a stable
     // roster re-zeroes nothing (the tail was already zeroed last shrink).
     if (w < this._lastLive) {
       for (let s = this.base + w * 2; s < this.base + this.maxDots * 2; s += 1) {this.batch.sizeAttr.setX(s, 0);}
     }
-    // Skip the buffer upload when nothing lives — an idle trail was still
+    // Skip the buffer upload when nothing lives - an idle trail was still
     // pushing 3 attribute uploads per ball per frame (~100/frame total).
     if (w === 0 && this._lastLive === 0) {return;}
     this._lastLive = w;

@@ -1,5 +1,5 @@
 /**
- * itemshot.ts — headless gunlab item/deployable screenshots.
+ * itemshot.ts - headless gunlab item/deployable screenshots.
  * bun _tools/e2e/itemshot.ts <label> [label...]
  */
 import { createRequire } from 'node:module';
@@ -25,11 +25,11 @@ page.on('pageerror', (e) => console.error('[pageerror]', e instanceof Error ? e.
 
 await page.goto(`${base}/gunlab.html`, { waitUntil: 'networkidle0', timeout: 30000 });
 await page.waitForFunction('document.querySelectorAll("#rail button").length > 0', { timeout: 30000 });
-await page.evaluate(() => {
+await page.evaluate((cat) => {
   const sel = [...document.querySelectorAll('select')].find((s) =>
-    [...s.options].some((o) => o.value === 'items'));
-  if (sel) { sel.value = 'items'; sel.dispatchEvent(new Event('change')); }
-});
+    [...s.options].some((o) => o.value === cat));
+  if (sel) { sel.value = cat; sel.dispatchEvent(new Event('change')); }
+}, process.env.CAT ?? 'items');
 await new Promise((r) => setTimeout(r, 600));
 
 for (const piece of pieces) {

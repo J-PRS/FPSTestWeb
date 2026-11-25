@@ -32,7 +32,7 @@ const M_PER_BYTE = (125 * HS) / 255;       // meters per byte in the field
 const FULL = 255 * M_PER_BYTE;             // field's full vertical range, meters
 const WATER = Number(opt.water ?? 2);       // sea level in world meters (very low)
 
-// Layout: a main mass + a smaller off-centre mass — the two-part silhouette
+// Layout: a main mass + a smaller off-centre mass - the two-part silhouette
 // reads as a natural island group, not a radial dome.
 const MASSES = [
   { x: -60, z: -20, r: 640, peak: 118 },
@@ -71,7 +71,7 @@ for (let z = 0; z < N; z += 1) {
     const u = x / N, v = z / N;
     const wx = u * TILE, wz = v * TILE;
 
-    // Coastline domain warp for organic shape — stronger than v1 so the
+    // Coastline domain warp for organic shape - stronger than v1 so the
     // shore meanders instead of tracing a circle.
     const warp = 1 + 0.8 * (fbm(u * 3 + 1.7, v * 3 + 9.2) - 0.5) + 0.35 * (fbm(u * 6 + 8.3, v * 6 + 2.8) - 0.5);
 
@@ -81,15 +81,15 @@ for (let z = 0; z < N; z += 1) {
     const rid = ridged(u * 3 + 2.1, v * 3 + 0.7) / 2.2;
     const pBump = 0.7 + 0.3 * fbm(u * 6 + 3.1, v * 6 + 7.9);
 
-    // Engine frame: texel wx∈[0,1500) is world coords wrapped — the world
+    // Engine frame: texel wx∈[0,1500) is world coords wrapped - the world
     // ORIGIN is the texel corner, ±750 the centre. Masses live in engine
     // coords, so unwrap before measuring (v2's 750+off put the island on
-    // the wrap seam — every gameplay coordinate read ocean).
+    // the wrap seam - every gameplay coordinate read ocean).
     const ex = wx > TILE / 2 ? wx - TILE : wx;
     const ez = wz > TILE / 2 ? wz - TILE : wz;
 
     // Each mass contributes a full seafloor->land surface; the MAX keeps
-    // the union continuous — the domes meet in a ridge, not a seam (a
+    // the union continuous - the domes meet in a ridge, not a seam (a
     // winner-take-all distance switch left a visible arc).
     let hi = seafloor;
     for (const m of MASSES) {
@@ -98,7 +98,7 @@ for (let z = 0; z < N; z += 1) {
       const coast = 1 - smoothstep(0.75, 1.0, dc);
       if (coast <= 0) {continue;}
       // The lerp seafloor<->land keeps the descent through the waterline
-      // monotonic — the old land*coast+clamp collapsed the ~coast<0.1
+      // monotonic - the old land*coast+clamp collapsed the ~coast<0.1
       // band to just-below-sea, painting pond pits around the island.
       const peakBoost = (1 - cDist * cDist) * 0.40 * pBump;
       const land = m.peak * (0.12 + 0.30 * roll + 0.35 * rid * RIDGE + peakBoost) + 4.0;
@@ -110,7 +110,7 @@ for (let z = 0; z < N; z += 1) {
 }
 
 // Pond fill: a below-water texel ringed by land is a speckled pit, not a
-// lake — raise it just above the waterline (the old field's "weird holes").
+// lake - raise it just above the waterline (the old field's "weird holes").
 // Filled pits can ring NEW pits, so loop to convergence.
 let filled = 0;
 for (let pass = 0; pass < 8; pass += 1) {

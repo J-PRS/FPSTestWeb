@@ -4,7 +4,7 @@ import { TickLoop } from '../../src/TickLoop.ts';
 import { decodeTickFrame } from '../../../shared/wire.ts';
 import { mkRoom, seat } from './harness.ts';
 
-// A connected human sitting in menu/lobby never sends position reports —
+// A connected human sitting in menu/lobby never sends position reports - 
 // but the tick loop still emitted records at the spawn default, so every
 // peer rendered a frozen avatar there (the pos=(0,60,0) wire ghosts in
 // diagnostics). Bots are exempt: the sim writes their position directly.
@@ -13,7 +13,7 @@ describe('ghost records', () => {
     const room = mkRoom({ bots: 1 });
     room.players.addPlayer('ghost');
     const sent: string[] = [];
-    // Capture decoded record ids via the sendBinary hook — simpler: watch
+    // Capture decoded record ids via the sendBinary hook - simpler: watch
     // which playerIds get records by intercepting encodeTickFrame? The
     // frame is binary; instead count frames reaching a live observer and
     // check the ghost contributes nothing. We use a second human as the
@@ -29,8 +29,8 @@ describe('ghost records', () => {
     };
     const loop = new TickLoop(new Map([['t', room]]), { tickLagMsMax: 0, tickLagMsSum: 0, tickLagSamples: 0, lastTickAt: 0 }, () => {});
     loop.tickRoomNow(room, wallMs(Date.now()));
-    // Binary frame — decode ids instead: easier to assert on record count
-    // via the metrics path… simplest reliable check: the ghost's id never
+    // Binary frame - decode ids instead: easier to assert on record count
+    // via the metrics path... simplest reliable check: the ghost's id never
     // appears in the encoded payload.
     const ghostId = 'ghost';
     let ghostMentions = 0;
@@ -44,15 +44,15 @@ describe('ghost records', () => {
     expect(sent.length).toBeGreaterThanOrEqual(0); // frames did flow above
   });
 
-  it('an idle ghost is still reaped — ghost check must not swallow the reap', () => {
+  it('an idle ghost is still reaped - ghost check must not swallow the reap', () => {
     const room = mkRoom({ bots: 0 });
     room.players.addPlayer('staleGhost');
     const p = room.players.getPlayer('staleGhost');
     if (!p) {throw new Error('no staleGhost');}
-    // Silenced far past the idle-kick window with NO position report —
+    // Silenced far past the idle-kick window with NO position report - 
     // hasReceivedPosition=false would normally short-circuit skipRecord.
     p.lastSeen = wallMs(Date.now() - 120_000);
-    // tickRoomNow's onRemove is normally GameServer.removePlayerCompletely —
+    // tickRoomNow's onRemove is normally GameServer.removePlayerCompletely - 
     // assert the reap was delegated rather than checking the roster.
     let reaped = '';
     const loop = new TickLoop(new Map([['t', room]]), { tickLagMsMax: 0, tickLagMsSum: 0, tickLagSamples: 0, lastTickAt: 0 }, (_room, id, reason) => { reaped = `${id}:${reason}`; });
@@ -68,7 +68,7 @@ describe('ghost records', () => {
     p.hasReceivedPosition = true;
     p.lastSeen = wallMs(Date.now());
     let mentions = 0;
-    // v3 frames carry u16 wire-ids — the playerId string lives in the
+    // v3 frames carry u16 wire-ids - the playerId string lives in the
     // 'wireIds' roster event, so decode through the real path.
     const roster = new Map<number, string>();
     room.connections.broadcast = (msg) => {
@@ -118,7 +118,7 @@ describe('ghost records', () => {
     expect(room.wireIds.has('churn')).toBe(false);
     expect(room.wireIdRetired.get(wid!)).toBeDefined();
     expect(removes).toContain(wid!);
-    // Backdate the retirement past the quiet window — the next mint must
+    // Backdate the retirement past the quiet window - the next mint must
     // prefer the recycled id over burning toward the u16 wrap.
     room.wireIdRetired.set(wid!, 1);
     room.players.addPlayer('churn2');
@@ -133,7 +133,7 @@ describe('ghost records', () => {
   it('u16 space exhaustion recycles the eldest retired id, loud', () => {
     const room = mkRoom({ bots: 0 });
     // Burn the counter to the wrap and retire an id inside the quiet
-    // window — quiet-recycle can't help, so the eldest fallback must
+    // window - quiet-recycle can't help, so the eldest fallback must
     // fire rather than a silent modulo-wrap aliasing a live binding.
     room.nextWireId = 0x1_00_00;
     room.wireIdRetired.set(7, Date.now());

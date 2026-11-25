@@ -2,11 +2,11 @@ import { describe, it, expect } from 'bun:test';
 import { mkRoom } from './harness.ts';
 import { decodeBallAny } from '../../../shared/wire.ts';
 
-// A due retarget spends the ball's whole tick — stepAll emits the
+// A due retarget spends the ball's whole tick - stepAll emits the
 // 'bounce' segment then `continue`s, taking NO stepBall step that tick.
 // Unlike creatures (whose retarget edge is a marker the replay counts),
-// the ball's segment IS the anchor: it must carry the post-skip state —
-// the roster position at end of tick — or every client's replay anchors
+// the ball's segment IS the anchor: it must carry the post-skip state - 
+// the roster position at end of tick - or every client's replay anchors
 // one step ahead of authority on each retarget (§2.38's rubberband
 // class). Pin: on any emitted segment, position equals post-step
 // roster truth.

@@ -1,15 +1,15 @@
-// Room lifecycle conformance fuzz — mint/lookup/recycle/dispose under
+// Room lifecycle conformance fuzz - mint/lookup/recycle/dispose under
 // a seeded chaos stream on the REAL GameServer. Distinct from
 // sessionFuzz (seat-level store agreement): this fuzzes the room
-// directory itself — a small name pool to exercise reuse, a stream of
+// directory itself - a small name pool to exercise reuse, a stream of
 // fresh names to hammer the cap's recycle path, unlisted mints that
 // must stay invisible to quick-join, switchRoom hops that mint and
 // cross, and dispose draining.
 //
 // Invariants checked after every op:
-//   * join-driven rooms ≤ maxRooms — the cap is hard, recycling is bounded;
+//   * join-driven rooms ≤ maxRooms - the cap is hard, recycling is bounded;
 //     boot-seeded standing lobbies sit outside it (roomFactory.roomFor)
-//   * a seated player lives in exactly one live room — never a
+//   * a seated player lives in exactly one live room - never a
 //     recycled corpse, never two rooms
 //   * unlisted rooms are joinable by name but invisible to quickRoom
 //   * a recycled name remints fresh (no fault streak, no players)
@@ -62,7 +62,7 @@ describe('room lifecycle conformance fuzz', () => {
     const SEEDS = [11, 23, 37, 61, 83];
     for (const seed of SEEDS) {
       const rng = lcg(seed);
-      // Small cap so the recycle path fires constantly — 256 real rooms
+      // Small cap so the recycle path fires constantly - 256 real rooms
       // of pressure is what the fuzz means, not what it costs.
       (CONFIG as unknown as { maxRooms: number }).maxRooms = 6;
       gs = new GameServer();
@@ -84,7 +84,7 @@ describe('room lifecycle conformance fuzz', () => {
         let totalPlayers = 0;
         for (const [name, room] of peek.rooms) {
           for (const [id, p] of room.players.getAllPlayers()) {
-            // Server-side bots live in rosters with no socket — the
+            // Server-side bots live in rosters with no socket - the
             // playerRoom index only ever tracks socket-seated players.
             if ((p as { isBot?: boolean }).isBot) {continue;}
             totalPlayers++;
@@ -113,7 +113,7 @@ describe('room lifecycle conformance fuzz', () => {
         let desc = 'noop';
 
         if (r < 0.25) {
-          // Join the pool — 'unlisted-vip' minted unlisted half the time.
+          // Join the pool - 'unlisted-vip' minted unlisted half the time.
           const name = pool[Math.floor(rng() * pool.length)]!;
           const sock = mkSock();
           gs.onOpen(sock as never);
@@ -124,7 +124,7 @@ describe('room lifecycle conformance fuzz', () => {
           sockets.set(id, sock);
           desc = `join ${id}@${name}`;
         } else if (r < 0.38) {
-          // Fresh name — mint pressure. Past the cap the eldest
+          // Fresh name - mint pressure. Past the cap the eldest
           // audience-less room recycles.
           const name = `u${seed}_${uniqueN++}`;
           const sock = mkSock();
@@ -137,7 +137,7 @@ describe('room lifecycle conformance fuzz', () => {
           const room = peek.roomOfPlayer(id);
           if (room && !peek.rooms.has(room.name)) {violations.push(`${ctx(op, desc)}: seated in a room not in the directory`);}
         } else if (r < 0.52) {
-          // Room switch — to a pool name, a fresh name, or unlisted.
+          // Room switch - to a pool name, a fresh name, or unlisted.
           const sock = sockets.get(id);
           if (sock?.data.playerId) {
             const target = rng() < 0.6 ? pool[Math.floor(rng() * pool.length)]! : `hop${Math.floor(rng() * 4)}`;
@@ -145,18 +145,18 @@ describe('room lifecycle conformance fuzz', () => {
             desc = `switch ${id}→${target}`;
           }
         } else if (r < 0.65) {
-          // Leave — the close funnel.
+          // Leave - the close funnel.
           const sock = sockets.get(id);
           if (sock) { gs.onClose(sock as never); desc = `close ${id}`; }
         } else if (r < 0.72) {
-          // Spectator join — watch audience, not a player seat.
+          // Spectator join - watch audience, not a player seat.
           const sock = mkSock();
           gs.onOpen(sock as never);
           const name = pool[Math.floor(rng() * pool.length)]!;
           gs.onMessage(sock as never, JSON.stringify({ type: 'join', playerId: `spec_${seed}_${Math.floor(rng() * 3)}`, room: name, spectate: true }));
           desc = `spectate@${name}`;
         } else if (r < 0.8) {
-          // Fault-streak seeding on a random room name — a recycled name
+          // Fault-streak seeding on a random room name - a recycled name
           // must remint clean (the roomCap pin, exercised under chaos).
           const names = [...peek.rooms.keys()];
           if (names.length > 0) {
@@ -166,7 +166,7 @@ describe('room lifecycle conformance fuzz', () => {
             desc = `fault-seed ${n}`;
           }
         } else if (r < 0.86) {
-          // Direct recycle pressure — mint via the factory like a join
+          // Direct recycle pressure - mint via the factory like a join
           // storm would.
           peek.factory.roomFor(`direct${Math.floor(rng() * 20)}`, '', '', 0, { unlisted: rng() < 0.2 });
           desc = 'direct-mint';

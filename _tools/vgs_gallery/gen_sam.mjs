@@ -1,4 +1,4 @@
-// SAM (sam-js) VGS gallery renderer — PCM → WAV per line per voice preset.
+// SAM (sam-js) VGS gallery renderer - PCM → WAV per line per voice preset.
 // Run: node gen_sam.mjs   (bun works too)
 import { createRequire } from 'module';
 import { writeFileSync, mkdirSync, readFileSync, existsSync } from 'fs';
@@ -14,7 +14,7 @@ const LINES_FILE = process.env.LINES ?? 'lines.json';
 const OUT = process.env.OUT ?? 'out';
 const lines = JSON.parse(readFileSync(join(here, LINES_FILE), 'utf8')).lines;
 
-// Same preset table as client/src/core/tts.ts — keep in sync.
+// Same preset table as client/src/core/tts.ts - keep in sync.
 const VOICES = [
   { name: 'stock',    pitch: 64, speed: 72, mouth: 128, throat: 128 },
   { name: 'lowbuzz',  pitch: 48, speed: 74, mouth: 150, throat: 110 },

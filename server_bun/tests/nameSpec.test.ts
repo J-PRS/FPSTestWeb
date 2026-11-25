@@ -4,7 +4,7 @@ import { SessionRegistry } from '../src/sessionRegistry.ts';
 import { mkRoom } from './scenarios/harness.ts';
 
 // The display name lands verbatim in DOM text on every client (scoreboard,
-// kill feed, chat) — the wire sanitize is the only scrub. If it drifts,
+// kill feed, chat) - the wire sanitize is the only scrub. If it drifts,
 // control bytes or 10KB names ride gameState/playerJoined into the render
 // path. Pinned at the join seam since nameSpec is private.
 function fakeWs() {
@@ -61,7 +61,7 @@ describe('display-name sanitize', () => {
     expect(joinName(mgr, room, 'p3', undefined)).toBeUndefined();
   });
 
-  it('strips bidi overrides and zero-width chars — name spoofing', () => {
+  it('strips bidi overrides and zero-width chars - name spoofing', () => {
     const room = mkRoom({}, 'tdm');
     const { mgr } = mkSessions(room);
     // bidi override (\u202e/\u202c) renders reversed text in scoreboard/chat;

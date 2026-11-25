@@ -10,12 +10,12 @@ import { createRequire } from 'node:module';
 // Drives ONE warm headless Chrome (SwiftShader WebGL) against this same
 // dev server: open gunlab, click the weapon, click "▦ sheet", poll
 // window.__sheetPNG, hand the dataURL back as the response. Serialised
-// — SwiftShader renders are slow and concurrent pages would thrash.
+// - SwiftShader renders are slow and concurrent pages would thrash.
 const gunSheet = {
   name: 'gun-sheet',
   configureServer(server) {
     const require = createRequire(join(server.config.root, '../_tools/package.json'));
-    let browserP = null; // lazy — agents may never hit the endpoint
+    let browserP = null; // lazy - agents may never hit the endpoint
     let queue = Promise.resolve();
     const chrome = process.env.CHROME_PATH
       ?? ['C:/Program Files/Google/Chrome/Application/chrome.exe',
@@ -29,7 +29,7 @@ const gunSheet = {
     const render = async (wt, port) => {
       const browser = await getBrowser();
       const page = await browser.newPage();
-      // Wide buffer like a desktop window — the fps cell right-crops a
+      // Wide buffer like a desktop window - the fps cell right-crops a
       // square out of it, and a narrow page crops the viewmodel off.
       await page.setViewport({ width: 1600, height: 900 });
       try {
@@ -61,7 +61,7 @@ const gunSheet = {
 
 // POST /shot?name=w25_sheet.png with a PNG body → client/shots/<name>.
 // Lets gunlab (and tests) drop reference renders where an agent can
-// read them straight off disk — no download round-trip.
+// read them straight off disk - no download round-trip.
 const shotSaver = {
   name: 'shot-saver',
   configureServer(server) {
@@ -94,7 +94,7 @@ const mapRelief = {
       const m = file.match(/[/\\]([^/\\]+)\.(bin|json)$/);
       if (!m || m[2] === 'json' && !existsSync(join(mapsDir, `${m[1]}.bin`))) {return;}
       const bin = join(mapsDir, `${m[1]}.bin`);
-      clearTimeout(pending.get(bin)); // genmap writes stream — debounce
+      clearTimeout(pending.get(bin)); // genmap writes stream - debounce
       pending.set(bin, setTimeout(() => {
         if (!existsSync(bin)) {return;}
         execFile(process.execPath, [tool, bin], (e) => { if (e) {server.config.logger.warn(`[map-relief] ${m[1]}: ${e.message}`);} });
@@ -102,7 +102,7 @@ const mapRelief = {
     };
     server.watcher.add(join(mapsDir, '*.bin'), join(mapsDir, '*.json'));
     server.watcher.on('add', regen).on('change', regen);
-    // Backfill any missing relief on boot — one pass, no watcher needed.
+    // Backfill any missing relief on boot - one pass, no watcher needed.
     for (const f of readdirSync(mapsDir)) {
       if (!f.endsWith('.bin')) {continue;}
       const png = join(mapsDir, f.replace(/\.bin$/, '.relief.png'));
@@ -111,11 +111,11 @@ const mapRelief = {
   },
 };
 
-// public/ doubles as the .old graveyard — every corpse file gets copied
+// public/ doubles as the .old graveyard - every corpse file gets copied
 // into dist and shipped (~27MB dead weight). Strip .old from the OUTPUT
 // only: sources stay for the scheduled cleanup pass, dev server still
 // serves them if anything old needs checking live.
-// dist census — the wire cost is what we actually serve (entire dist dir),
+// dist census - the wire cost is what we actually serve (entire dist dir),
 // so report file count + raw/gzip/brotli totals after every build.
 let distT0 = 0;
 const distSize = {
@@ -131,7 +131,7 @@ const distSize = {
       }
     };
     try { walk(dist); } catch { return; }
-    // Already-compressed formats pass the wire as-is — gzipping a .glb or
+    // Already-compressed formats pass the wire as-is - gzipping a .glb or
     // .ogg gains ~0% and hosts/CDNs skip them. Count them raw; only
     // text-ish payloads get real compression numbers.
     const BINARY = /\.(?:glb|bin|ogg|mp3|wav|png|jpe?g|webp|ktx2|wasm|woff2?|zip|avif|mp4|webm|hdr|exr)$/i;
@@ -141,7 +141,7 @@ const distSize = {
       raw += n;
       if (BINARY.test(p)) {bin += n;}
     }
-    // Build stamp — /build.txt rides the same dist dir everywhere it's
+    // Build stamp - /build.txt rides the same dist dir everywhere it's
     // served (preview, tunnel, prod static), no CI needed. Hash of all
     // file contents = "which exact build", timestamp = when.
     const h = createHash('sha256');
@@ -149,7 +149,7 @@ const distSize = {
     writeFileSync(join(dist, 'build.txt'), `${h.digest('hex').slice(0, 8)} ${Math.floor(Date.now() / 1000)}`);
     const mb = (n) => `${(n / 1024 / 1024).toFixed(2).padStart(6)} MB`;
     const took = ((performance.now() - distT0) / 1000).toFixed(2);
-    console.log(`\n  dist census — ${rows.length} files, ${took}s build`);
+    console.log(`\n  dist census - ${rows.length} files, ${took}s build`);
     console.log(`    binary assets (served as-is): ${mb(bin)}`);
     console.log(`    text/code:                    ${mb(raw - bin)}`);
     console.log(`    total:                        ${mb(raw)}`);
@@ -206,17 +206,17 @@ export default defineConfig(({ mode }) => ({
   // `vite --mode noreload` (npm run dev:noreload): agentic edit batches were
   // nuking in-world state on every file save. HMR socket stays alive but the
   // stale-notify plugin SWALLOWS every update and instead pushes a custom
-  // event — the client counts changed files in a corner badge.
+  // event - the client counts changed files in a corner badge.
   // Manual Ctrl+R when you want the new code.
   plugins: [shotSaver, gunSheet, stripOldAssets, pruneLiveUnused, mapRelief, distSize, {
     name: 'stale-probe',
     // vite preview: the built client can't hear a watcher, so serve
-    // 'how stale is this bundle' — mtime scan: any source file newer
+    // 'how stale is this bundle' - mtime scan: any source file newer
     // than dist's newest file means the bundle behind it is old.
     // Catches edits between build and preview boot (fs.watch can't).
     configurePreviewServer(server) {
       const root = fileURLToPath(new URL('..', import.meta.url));
-      // dist newest-mtime — recomputed per scan: a rebuild refreshes dist
+      // dist newest-mtime - recomputed per scan: a rebuild refreshes dist
       // but a one-shot stamp left every newer src file reading 'stale'
       // forever after /dev/rebuild or an external npm run build.
       const buildStamp = () => {
@@ -256,7 +256,7 @@ export default defineConfig(({ mode }) => ({
       server.middlewares.use('/dev/rebuild', (req, res) => {
         if (req.method !== 'POST' || rebuilding) {res.statusCode = rebuilding ? 409 : 404; res.end(); return;}
         rebuilding = true;
-        // Long response — build is ~1s, client reloads after it lands.
+        // Long response - build is ~1s, client reloads after it lands.
         execFile('npm', ['run', 'build'], { cwd: join(root, 'client'), shell: true }, (err) => {
           rebuilding = false;
           res.statusCode = err ? 500 : 200;
@@ -295,7 +295,7 @@ export default defineConfig(({ mode }) => ({
     name: 'stale-notify',
     configureServer(server) {
       // Vite hard-codes a full-reload for ANY .html change (client env,
-      // dist chunks/node.js — "page reload" on empty module set and on
+      // dist chunks/node.js - "page reload" on empty module set and on
       // isClientHtmlChange). Returning [] from handleHotUpdate can't stop
       // it, so filter the wire: drop full-reload sends in noreload mode.
       const env = server.environments?.client;
@@ -308,12 +308,12 @@ export default defineConfig(({ mode }) => ({
       };
     },
     handleHotUpdate({ server, modules, file }) {
-      // index.html never reaches the module graph — count it directly.
+      // index.html never reaches the module graph - count it directly.
       const files = modules.length
         ? modules.map(m => m.file).filter(Boolean)
         : [file];
       server.ws.send({ type: 'custom', event: 'stale:changed', data: { count: files.length, files } });
-      return []; // swallow — no HMR, no full-reload
+      return []; // swallow - no HMR, no full-reload
     },
   }] : [])],
   // dedupe three: every dep must share the app's three module instance.
@@ -324,22 +324,22 @@ export default defineConfig(({ mode }) => ({
   resolve: { dedupe: ['three'] },
   optimizeDeps: {
     // quarks inside optimizeDeps shares the dep graph's three chunk
-    // (same as postprocessing) — the dedupe above keeps it that way.
+    // (same as postprocessing) - the dedupe above keeps it that way.
     include: ['three.quarks', 'quarks.core'],
   },
   build: {
     outDir: 'dist',
     target: 'es2022',
     // game.js is ~2.9MB by design (engine + all assets inlined in one
-    // bundle); the warning is noise until it GROWS — warn at 3.2MB.
+    // bundle); the warning is noise until it GROWS - warn at 3.2MB.
     chunkSizeWarningLimit: 3200,
-    // Skip the gzip-pass over 2.85MB of output — the size report is the
+    // Skip the gzip-pass over 2.85MB of output - the size report is the
     // only consumer and pure build time.
     reportCompressedSize: false,
     // Disable rolldown for better CommonJS compatibility
     rollupOptions: {
       // server_bun modules legitimately ship in the client graph (shared
-      // sim/journal code) — node:* externalization is correct there,
+      // sim/journal code) - node:* externalization is correct there,
       // per-file warnings are noise. Any OTHER warning still prints.
       onLog(level, log, dflt) {
         if (log.code === 'MODULE_EXTERNALIZED' || String(log.message).includes('externalized for browser compatibility')) {return;}
@@ -348,7 +348,7 @@ export default defineConfig(({ mode }) => ({
       output: {
         codeSplitting: false,
         entryFileNames: 'game.js',
-        // The net worker is the only secondary chunk (codeSplitting off) —
+        // The net worker is the only secondary chunk (codeSplitting off) -
         // a fixed 'game.js' here would collide with the entry bundle.
         chunkFileNames: 'net-worker-[hash].js',
         assetFileNames: 'game.[ext]',
@@ -357,7 +357,7 @@ export default defineConfig(({ mode }) => ({
   },
   worker: { format: 'es' },
   experimental: {
-    // Vite 8.1 bundled dev mode — rolldown serves bundled modules in dev
+    // Vite 8.1 bundled dev mode - rolldown serves bundled modules in dev
     // (lazy bundling, ESM output, instant HMR) instead of the ~250-request
     // per-module ESM waterfall. Boot/F5 on dev goes from ~8s of waterfall
     // to ~1s. DISABLED: the "Bundling in progress" overlay hangs on this
@@ -367,7 +367,7 @@ export default defineConfig(({ mode }) => ({
     bundledDev: false,
   },
   preview: {
-    // tailscale funnel (jp-oooff...ts.net:10000) fronts this — vite's host
+    // tailscale funnel (jp-oooff...ts.net:10000) fronts this - vite's host
     // check 403s the tunnel origin without it
     allowedHosts: ['.tailaba354.ts.net', 'jp-oooff.tailaba354.ts.net'],
   },
@@ -384,7 +384,7 @@ export default defineConfig(({ mode }) => ({
       'Document-Policy': 'js-profiling',
       // crossOriginIsolated: unlocks unthrottled performance.now()
       // precision (timing attacks gate it) plus SharedArrayBuffer for
-      // any future SAB net/sim ring. Safe here — all assets are
+      // any future SAB net/sim ring. Safe here - all assets are
       // same-origin; nothing external needs CORP. Prod static host
       // needs the same pair before an SAB ship.
       'Cross-Origin-Opener-Policy': 'same-origin',
@@ -405,11 +405,11 @@ export default defineConfig(({ mode }) => ({
     warmup: {
       clientFiles: ['./src/main.ts'],
     },
-    // API proxy — lets a single cloudflared tunnel carry the whole app
+    // API proxy - lets a single cloudflared tunnel carry the whole app
     // (game ws + demo clips + map assets). Only reachable on tunneled
     // origins; localhost dev still hits :8000 directly. /clips and
     // /server.json must stay UN-proxied: /clips is the client's own SPA
-    // route and /server.json is a public asset (prefix-match footgun —
+    // route and /server.json is a public asset (prefix-match footgun -
     // the stale /server proxy that used to live here WS-proxied it to
     // :8080 and spammed ECONNREFUSED).
     proxy: {

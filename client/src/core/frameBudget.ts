@@ -1,4 +1,4 @@
-// FrameBudget — the general form of the bucket stagger used by the
+// FrameBudget - the general form of the bucket stagger used by the
 // server sims and the species LOD: iterable work runs until a ms quota
 // is spent, then yields and resumes at the cursor next frame. Anything
 // "expensive but not subtle" (spawn waves, debris storms, structure
@@ -15,15 +15,15 @@
 export interface FrameBudget {
   /** Process items from the FRONT of the caller's array until msCap is
    *  exhausted or the list drains. Returns remaining count. Mutates the
-   *  array — completed items are shifted out so the same array passed
+   *  array - completed items are shifted out so the same array passed
    *  next frame resumes correctly. */
   each<T>(name: string, items: T[], msCap: number, fn: (item: T) => void): number;
   /** Periodic work: run fn at most once per intervalMs, phased by name
    *  hash so several sweeps don't align on the same frame. For jobs that
-   *  must see the WHOLE list (sweeps, not queues) — minimap blips,
+   *  must see the WHOLE list (sweeps, not queues) - minimap blips,
    *  census passes, cache invalidations. */
   sweep(name: string, intervalMs: number, fn: () => void): boolean;
-  /** EMA stats per queue name — item throughput + worst single-item cost,
+  /** EMA stats per queue name - item throughput + worst single-item cost,
    *  so the profiler can see whether a budgeted queue is keeping up. */
   stats(): Record<string, { perFrame: number; worstItemMs: number; backlog: number }>;
   reset(name: string): void;
@@ -45,7 +45,7 @@ done += 1;
       if (itemMs > s.worst) {s.worst = itemMs;}
       if (performance.now() - t0 >= msCap && done < items.length) {break;}
     }
-    // One O(n) splice for the completed prefix — shift()-per-item would
+    // One O(n) splice for the completed prefix - shift()-per-item would
     // be O(n²) on a big backlog.
     items.splice(0, done);
     s.done += done;s.calls += 1; s.backlog = items.length;
@@ -57,7 +57,7 @@ done += 1;
   function sweep(name: string, intervalMs: number, fn: () => void): boolean {
     let last = sweeps.get(name);
     if (last === undefined) {
-      // First-run phase — a cheap name hash spaces sweeps so three
+      // First-run phase - a cheap name hash spaces sweeps so three
       // 40ms jobs don't all fire on frame N together.
       let h = 0;
       // oxlint-disable-next-line prefer-math-trunc -- int32 wrap is the point

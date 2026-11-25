@@ -1,8 +1,8 @@
 /**
- * ConquestSim — the host-agnostic lattice state machine. RoomConquest
+ * ConquestSim - the host-agnostic lattice state machine. RoomConquest
  * drove this inline until solo/offline needed the same rules without a
  * Room; the seams a host must supply (terrain, roster, wire, scores,
- * spawns, match end) are the ConquestHost interface — the dedicated
+ * spawns, match end) are the ConquestHost interface - the dedicated
  * server and the offline client both answer them.
  *
  * Rules (constants + lattice math live in conquest.ts):
@@ -10,12 +10,12 @@
  *    its territory (owned nodes + its core count).
  *  - Neutral + actionable + touch → starts building for the toucher's
  *    team; BUILD_S seconds later it's captured. The build is autonomous
- *    once started — the enemy aborts it by presence-drain or blast.
+ *    once started - the enemy aborts it by presence-drain or blast.
  *  - Enemy owned node + actionable → presence-raze (uncontested foes in
  *    the ring for RAZE_S) or blast it to 0 → back to neutral.
  *  - Corner cores are the master nodes: same attack rules, bigger pool.
  *    A dead core ends the match for the attacker.
- *  - You CANNOT sever a chain — ownership persists regardless of
+ *  - You CANNOT sever a chain - ownership persists regardless of
  *    connectivity; the link only gates what you can act on next.
  *  - Scoreboard = nodes held.
  */
@@ -28,7 +28,7 @@ import { WORLD_MODEL, rosterRow } from './worldModel.ts';
 
 export interface Vec3 { x: number; y: number; z: number }
 
-/** A live body for the touch-ring scan — servers and solo bots both fit. */
+/** A live body for the touch-ring scan - servers and solo bots both fit. */
 export interface ConquestBody {
   id: string;
   team?: string;
@@ -36,19 +36,19 @@ export interface ConquestBody {
   isDead?: boolean;
 }
 
-/** What the environment must provide — every field maps 1:1 to what
+/** What the environment must provide - every field maps 1:1 to what
  *  RoomConquest used to reach into Room for. */
 export interface ConquestHost {
   groundAt(x: number, z: number): number;
   bodies(): Iterable<ConquestBody>;
-  /** Shooter id → team — blast credit needs it; unknown ids mean the
+  /** Shooter id → team - blast credit needs it; unknown ids mean the
    *  blast doesn't count (spectator/env). */
   teamOf(id: string | undefined): TeamId | undefined;
-  /** One roster covers the whole lifecycle — the server's broadcast or
+  /** One roster covers the whole lifecycle - the server's broadcast or
    *  the solo client's direct onNodeUpdate call. */
   emitNodes(rows: Record<string, unknown>[]): void;
   setScores(alpha: number, bravo: number): void;
-  /** Node-linked respawns — owned nodes mint spawn spheres + the cores
+  /** Node-linked respawns - owned nodes mint spawn spheres + the cores
    *  are the team bases. Optional: a host without a team-spawn seam just
    *  keeps its authored spawns. */
   setSpawns?(rings: Record<TeamId, { x: number; y: number; z: number; r: number }[]>,
@@ -58,7 +58,7 @@ export interface ConquestHost {
   endMatch?(winner: TeamId): void;
 }
 
-/** Bot goal descriptor — the same shape botRouting.flagGoal returns so
+/** Bot goal descriptor - the same shape botRouting.flagGoal returns so
  *  brains stay mode-agnostic. */
 export interface ConquestObjective {
   pos: Vec3;
@@ -67,30 +67,30 @@ export interface ConquestObjective {
 
 export class ConquestSim {
   readonly nodes: ConquestNode[] = [];
-  /** Kit specs mirroring the lattice — rebuilt in layout(); pos aliases
+  /** Kit specs mirroring the lattice - rebuilt in layout(); pos aliases
    *  the live node vec so terrain re-snaps reach the wire echo. */
   private nodeSpecs: StructureSpec[] = [];
   private n = 3;
   private dirty = true;
-  /** Ownership flips — soak telemetry (cap churn, not just the scoreline). */
+  /** Ownership flips - soak telemetry (cap churn, not just the scoreline). */
   private flips = 0;
   /** Per-tick touch-ring tally: node.id → live bodies by team. */
   private readonly presence = new Map<number, { alpha: number; bravo: number }>();
-  /** Bot → node assignment — the coordinator state. objectiveFor
+  /** Bot → node assignment - the coordinator state. objectiveFor
    *  consults this instead of a free per-bot pick, so the squad masses
    *  ~NODE_STAFF_MAX per priority node rather than fanning one-per-node
    *  (UT's TeamAI/SquadAI in ~60 lines). Sticky: reassessed only when
-   *  the TTL lapses or the node stops being a valid target — the
+   *  the TTL lapses or the node stops being a valid target - the
    *  replan-every-think twitch lives and dies in this map. */
   private readonly assignments = new Map<string, { node: number; t: number; team: TeamId }>();
-  /** Accumulated sim time — deterministic, no wall clock in sims. */
+  /** Accumulated sim time - deterministic, no wall clock in sims. */
   private simT = 0;
 
   constructor(private readonly host: ConquestHost, private span: number, private forcedN?: number | undefined) {
     this.layout();
   }
 
-  /** Full lattice (re)mint — ctor, match reset, and spec rotation all
+  /** Full lattice (re)mint - ctor, match reset, and spec rotation all
    *  land here. Corner cells own the two cores; everything else neutral. */
   private layout(): void {
     this.n = this.forcedN ?? conquestN(this.span);
@@ -102,7 +102,7 @@ export class ConquestSim {
       if (c.gx === cores.alpha.gx && c.gz === cores.alpha.gz) {core = 'alpha';}
       else if (c.gx === cores.bravo.gx && c.gz === cores.bravo.gz) {core = 'bravo';}
       // shortcut: node sits at the cell center snapped to the draw
-      // surface — a cell that lands inside a hill needs a nudge pass
+      // surface - a cell that lands inside a hill needs a nudge pass
       // (spiral-search nearest legal spot) when a real map buries one.
       this.nodes.push({
         id: i, gx: c.gx, gz: c.gz,
@@ -114,7 +114,7 @@ export class ConquestSim {
     }
     this.syncSpawns();
     this.syncScores();
-    // Structure specs alias n.pos — a later terrain re-snap writes the
+    // Structure specs alias n.pos - a later terrain re-snap writes the
     // same vec the echo/colliders read, never a stale copy.
     this.nodeSpecs = this.nodes.map((n) => ({
       kind: 'kit' as const,
@@ -126,7 +126,7 @@ export class ConquestSim {
   }
 
   /** Node-linked respawns: every owned node (cores always owned) mints a
-   *  spawn sphere, so territory literally projects your team forward —
+   *  spawn sphere, so territory literally projects your team forward - 
    *  the Onslaught respawn rule. */
   private syncSpawns(): void {
     if (!this.host.setSpawns) {return;}
@@ -143,7 +143,7 @@ export class ConquestSim {
       a && b ? { alpha: Object.assign({}, a.pos), bravo: Object.assign({}, b.pos) } : { alpha: { x: 0, y: 0, z: 0 }, bravo: { x: 0, y: 0, z: 0 } });
   }
 
-  /** Territory IS the scoreboard — held-node counts ride the same
+  /** Territory IS the scoreboard - held-node counts ride the same
    *  score path a cap does. */
   private syncScores(): void {
     const a = this.nodes.filter((n): boolean => n.owner === 'alpha').length;
@@ -151,13 +151,13 @@ export class ConquestSim {
     this.host.setScores(a, b);
   }
 
-  /** Node bases as structure specs — 'kit' pieces so the visual stand/
+  /** Node bases as structure specs - 'kit' pieces so the visual stand/
    *  dome and any colliders come through the authored-structure pipeline. */
   structures(): StructureSpec[] {
     return this.nodeSpecs;
   }
 
-  /** The roster feed — one message covers the whole lattice lifecycle. */
+  /** The roster feed - one message covers the whole lattice lifecycle. */
   snapshot(): Record<string, unknown>[] {
     return this.nodes.map((n) => rosterRow(WORLD_MODEL.node!, 'id', n.id, {
       gx: n.gx, gz: n.gz, pos: Object.assign({}, n.pos), owner: n.owner,
@@ -165,7 +165,7 @@ export class ConquestSim {
       build: Math.min(1, n.buildT / CONQUEST.BUILD_S), buildBy: n.buildBy, core: n.core }));
   }
 
-  /** Emit if changed — hosts decide what 'emit' means (wire vs direct
+  /** Emit if changed - hosts decide what 'emit' means (wire vs direct
    *  handler call); the dirty gate is the same both ends. */
   flush(): void {
     if (!this.dirty) {return;}
@@ -173,7 +173,7 @@ export class ConquestSim {
     this.host.emitNodes(this.snapshot());
   }
 
-  /** Standing objective for one bot — a coordinator pick, not a free
+  /** Standing objective for one bot - a coordinator pick, not a free
    *  nearest-query. An existing assignment that still targets a valid
    *  node is kept until the TTL lapses; only then does assign() re-score
    *  the lattice. */
@@ -235,7 +235,7 @@ export class ConquestSim {
       if (s === -Infinity) {continue;}
       const o = occ.get(n.id) ?? 0;
       if (o >= CONQUEST.NODE_STAFF_MAX) {continue;}
-      // No soft occupancy penalty and no per-id jitter — the cap is the
+      // No soft occupancy penalty and no per-id jitter - the cap is the
       // spread mechanism. Same-position bots score identically, mass on
       // the best node until it's staffed, then overflow to the next.
       s -= dhypot2(n.pos.x - p.position.x, n.pos.z - p.position.z) * 0.02;
@@ -248,7 +248,7 @@ export class ConquestSim {
     return { pos: { x: n.pos.x, y: n.pos.y, z: n.pos.z }, infiltrating: n.owner !== me };
   }
 
-  /** Bodies inside each node's touch ring — 2D ring + a vertical slack
+  /** Bodies inside each node's touch ring - 2D ring + a vertical slack
    *  band so a flyer 10m over the pad isn't "on" it. */
   private scanPresence(): void {
     this.presence.clear();
@@ -315,7 +315,7 @@ export class ConquestSim {
       }
       return;
     }
-    // First touch arms the build — exactly one team present, and only
+    // First touch arms the build - exactly one team present, and only
     // when its chain reaches (you can't touch across enemy territory).
     let t: TeamId | null = null;
     if (pr.alpha > 0 && pr.bravo === 0) {t = 'alpha';}
@@ -341,7 +341,7 @@ export class ConquestSim {
     }
   }
 
-  /** One blast's effect on one reachable node — cores and owned nodes
+  /** One blast's effect on one reachable node - cores and owned nodes
    *  lose hp, buildings lose build progress (converted through NODE_HP). */
   private damageNode(n: ConquestNode, dmg: number, attacker: TeamId): void {
     this.dirty = true;
@@ -389,12 +389,12 @@ export class ConquestSim {
     this.host.endMatch?.(attacker);
   }
 
-  /** Match boundary — a fresh match re-mints the lattice. */
+  /** Match boundary - a fresh match re-mints the lattice. */
   reset(): void {
     this.layout();
   }
 
-  /** Spec rotation — the lattice re-derives on the new span (+ the
+  /** Spec rotation - the lattice re-derives on the new span (+ the
    *  authored grid override when the spec carries one). */
   onSpec(span: number, n?: number): void {
     this.span = span;
@@ -402,7 +402,7 @@ export class ConquestSim {
     this.layout();
   }
 
-  /** Live terrain (re)attach — re-snap heights, keep the ownership map. */
+  /** Live terrain (re)attach - re-snap heights, keep the ownership map. */
   onTerrain(): void {
     for (const n of this.nodes) {n.pos.y = this.host.groundAt(n.pos.x, n.pos.z);}
     this.dirty = true;

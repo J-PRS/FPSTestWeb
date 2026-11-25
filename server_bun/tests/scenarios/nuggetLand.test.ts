@@ -1,11 +1,11 @@
 import { describe, it, expect } from 'bun:test';
 import { mkRoom, step, freeze, watch } from './harness.ts';
 
-// The nugget deploy mints a 'gem' pickup where the pod lands — it must
+// The nugget deploy mints a 'gem' pickup where the pod lands - it must
 // survive ground contact and stay grabbable, not blink out on landing.
 
 describe('scenario: nugget deploy mints a persistent pickup', () => {
-  it('the gem lands, settles, and remains grabbable — not gone on impact', () => {
+  it('the gem lands, settles, and remains grabbable - not gone on impact', () => {
     const room = mkRoom({
       mode: 'tdm', bots: 1,
       bases: { alpha: { x: -70, y: 60, z: 0 }, bravo: { x: 70, y: 60, z: 0 } },
@@ -31,7 +31,7 @@ describe('scenario: nugget deploy mints a persistent pickup', () => {
     expect(rested.length).toBe(1); // STILL THERE after ground contact
     expect(w.count('pickupGone')).toBe(0);
 
-    // And it can actually be picked up — walk onto it, one step past arm.
+    // And it can actually be picked up - walk onto it, one step past arm.
     for (let i = 0; i < 30; i++) {
       freeze(room, alpha.id, { x: 4, y: 31, z: 4 });
       step(room, 1);

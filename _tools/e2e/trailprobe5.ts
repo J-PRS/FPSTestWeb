@@ -1,5 +1,5 @@
 /**
- * trailprobe5.ts — side-on view test: fire along +X, teleport the player
+ * trailprobe5.ts - side-on view test: fire along +X, teleport the player
  * perpendicular to the flight line, and screenshot so a ribbon can't
  * hide as an end-on speck. Also dumps renderer.info + NDC projection of
  * the live slot's head verts.

@@ -7,7 +7,7 @@ try {
   const moved = await client.page.evaluate(`(() => {
     const t = window.__test;
     const p = t.player.position ?? t.player.pos;
-    // find a remote entity object with a position/vel — the wire remotes map
+    // find a remote entity object with a position/vel - the wire remotes map
     const w = t.world;
     const cands = [];
     if (w && w.remotes) { for (const r of w.remotes.values ? w.remotes.values() : []) { cands.push(r); } }
@@ -15,7 +15,7 @@ try {
     // fallback: walk scene for atlas-body owners via netWorld
     if (!cands.length && t.netWorld && t.netWorld.remotes) { for (const r of t.netWorld.remotes.values()) { cands.push(r); } }
     const r = cands[0];
-    if (!r) { return 'no remote found — keys: ' + Object.keys(w || {}).join(','); }
+    if (!r) { return 'no remote found - keys: ' + Object.keys(w || {}).join(','); }
     const pos = r.position ?? r.pos;
     pos.set(p.x + 3, p.y, p.z);
     return 'moved ' + (r.name ?? r.playerId ?? '?') + ' to ' + pos.x.toFixed(0) + ',' + pos.y.toFixed(0) + ',' + pos.z.toFixed(0);

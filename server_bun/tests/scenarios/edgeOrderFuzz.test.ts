@@ -1,16 +1,16 @@
-// edgeOrderFuzz — lifecycle ordering conformance over the whole wire.
+// edgeOrderFuzz - lifecycle ordering conformance over the whole wire.
 // Captures EVERY msg a room emits (broadcast + near-player sendTo = the
 // union stream a maximally-informed client could ride) while bots fight,
 // then asserts the happens-before grammar every replica relies on:
 //
-//   * spawn before life — an update/gone for an id that never spawned
+//   * spawn before life - an update/gone for an id that never spawned
 //     during the run is only legal if it predates capture (warmup);
 //     within the capture window spawn must precede everything
-//   * gone is terminal — no message for a dead id afterward (ids are
+//   * gone is terminal - no message for a dead id afterward (ids are
 //     monotonic per room: no reuse within a room's life)
-//   * no double spawn while live — a second spawn for a live id is a
+//   * no double spawn while live - a second spawn for a live id is a
 //     lifecycle leak (the ghost class)
-//   * stamped edges are non-decreasing per id — isStaleSeg and the
+//   * stamped edges are non-decreasing per id - isStaleSeg and the
 //     appliedSkips math both assume monotone stamps
 import { describe, it, expect } from 'bun:test';
 import { mkRoom, step } from './harness.ts';
@@ -46,7 +46,7 @@ for (const [fam, f] of Object.entries(FAMILIES)) {
   if (f.spawn) TYPE_FAMILY.set(f.spawn, { fam, cls: 'spawn' });
   if (f.gone) TYPE_FAMILY.set(f.gone, { fam, cls: 'gone' });
 }
-// Edge types per family — anything stamped or id-bearing that isn't
+// Edge types per family - anything stamped or id-bearing that isn't
 // spawn/gone must arrive between them.
 const EDGE_TYPES: Record<string, string[]> = {
   ball: ['ballSegment'],
@@ -70,7 +70,7 @@ describe('wire lifecycle ordering fuzz', () => {
     room.connections.broadcast = (m: ServerMessage, ex?: string) => { seen.push({ type: m.type, m, op: OPS_SEEN }); prevB(m, ex); };
     const prevS = room.connections.sendToPlayer.bind(room.connections);
     room.connections.sendToPlayer = (pid: string, m: ServerMessage) => { seen.push({ type: m.type, m, op: OPS_SEEN }); prevS(pid, m); };
-    // ballSegment rides the binary lane — decode to the same stream.
+    // ballSegment rides the binary lane - decode to the same stream.
     const prevBin = room.connections.broadcastBinaryReliable.bind(room.connections);
     room.connections.broadcastBinaryReliable = (data: Uint8Array) => {
       for (const s of decodeBallAny(data)) {seen.push({ type: 'ballSegment', m: s as unknown as ServerMessage, op: OPS_SEEN });}
@@ -106,21 +106,21 @@ describe('wire lifecycle ordering fuzz', () => {
         if (st.dead) violations.push(`${key}: double gone (${type}) at op ${op}`);
         st.dead = true;
       } else if (meta.cls === 'spawn') {
-        if (st.dead) violations.push(`${key}: spawn after gone at op ${op} — id reuse breaks replica baselines`);
+        if (st.dead) violations.push(`${key}: spawn after gone at op ${op} - id reuse breaks replica baselines`);
         else if (st.spawned) violations.push(`${key}: duplicate spawn at op ${op}`);
         st.spawned = true;
       } else {
-        if (st.dead) violations.push(`${key}: ${type} after gone at op ${op} — resurrecting edge`);
+        if (st.dead) violations.push(`${key}: ${type} after gone at op ${op} - resurrecting edge`);
         const t = (m as { t?: number }).t;
         if (f.stamps && t !== undefined) {
-          if (t < st.lastT) violations.push(`${key}: stamp rewound ${st.lastT} → ${t} at op ${op} — stale-drop relies on monotone t`);
+          if (t < st.lastT) violations.push(`${key}: stamp rewound ${st.lastT} → ${t} at op ${op} - stale-drop relies on monotone t`);
           st.lastT = t;
         }
       }
     }
 
     // Sanity: the capture must have seen real lifecycle traffic or the
-    // pass is vacuous — balls alone emit hundreds of segments.
+    // pass is vacuous - balls alone emit hundreds of segments.
     const segCount = counts.get('ballSegment') ?? 0;
     expect(segCount).toBeGreaterThan(100);
     expect((counts.get('crawlEvt') ?? 0)).toBeGreaterThan(10);

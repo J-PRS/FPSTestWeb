@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""q3tex — resolve Quake3 .map shader names to web-ready PNG textures.
+"""q3tex - resolve Quake3 .map shader names to web-ready PNG textures.
 
 Scans .map files for surface names, resolves them through Q3 shader
 scripts (.shader) to a diffuse image, converts tga/jpg/png/pcx to PNG,
@@ -62,7 +62,7 @@ def parse_shaders(text):
                     break
             j += 1
         body = text[i:j]
-        # first 'map <path>' inside a stage block (ignore shader-level keys —
+        # first 'map <path>' inside a stage block (ignore shader-level keys - 
         # 'map' only appears inside {} stages anyway)
         mm = re.search(r'\bmap\s+([A-Za-z0-9_./\-]+)', body)
         yield name, (mm.group(1) if mm else None)
@@ -173,7 +173,7 @@ def main():
             index[key] = None
             miss += 1
             continue
-        # downscale huge textures to 512 max — web perf, still sharp
+        # downscale huge textures to 512 max - web perf, still sharp
         ow, oh = im.size
         if max(ow, oh) > 512:
             im.thumbnail((512, 512), Image.LANCZOS)

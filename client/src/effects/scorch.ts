@@ -9,7 +9,7 @@ const EMBER_PEAK = 0.9;
 
 /**
  * Scorch decal: projected in the terrain fragment shader (see
- * scorchMask/scorchEmberGlow in terrain.ts) — this class only owns the
+ * scorchMask/scorchEmberGlow in terrain.ts) - this class only owns the
  * decal's lifetime, animating `intensity` (char mark) and `ember`
  * (brief glowing rim) on its registered slot.
  */
@@ -20,7 +20,7 @@ export class ScorchDecal {
   private age = 0;
 
   constructor(_scene: THREE.Scene, terrain: Terrain, pos: THREE.Vector3, radius: number) {
-    // See Explosion — hidden-tab spawns die at birth.
+    // See Explosion - hidden-tab spawns die at birth.
     if (typeof document !== 'undefined' && document.hidden) { this.dead = true; return; }
     this.terrain = terrain;
     this.entry = terrain.addScorch(pos.x, pos.z, radius, pos.y);

@@ -1,4 +1,4 @@
-/** Raw ws probe — is the socket itself reachable from the page? */
+/** Raw ws probe - is the socket itself reachable from the page? */
 import { launchClient, closeClient } from './browser.ts';
 import { upStack } from './env.ts';
 

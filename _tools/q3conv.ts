@@ -1,10 +1,10 @@
 /**
- * q3conv — Quake3-style .map → our map spec pipeline.
+ * q3conv - Quake3-style .map → our map spec pipeline.
  *
  *   bun _tools/q3conv.ts <in.map> <outName> [--scale 0.0254] [--ws 256]
  *
  * Emits:
- *   maps/<outName>.json                  spec (spawns, interiors, killY, fog…)
+ *   maps/<outName>.json                  spec (spawns, interiors, killY, fog...)
  *   maps/t2/<outName>/hullboxes.json     per-brush collision boxes
  *   maps/<outName>.bin                   baked floor heightfield
  *   maps/t2/dif/<outName>.glb            merged brush mesh (flat-color mats)
@@ -17,7 +17,7 @@
  * Collision: each brush becomes a yaw-OBB when it's an upright box
  * (hullboxes.json `yaw` → StructureSpec.rotY), else Y-sliced AABBs so
  * wedges/stairs collide as stair-steps instead of one fat block.
- * Only worldspawn/func_* brushes are world geometry — trigger, item,
+ * Only worldspawn/func_* brushes are world geometry - trigger, item,
  * light and misc entities carry brush VOLUMES that must never collide.
  * Sky/caulk-only shell brushes are dropped from both sides.
  */
@@ -108,7 +108,7 @@ function parseMap(src: string): Ent[] {
         }
         const shader = word();
         // trailing texture params: sShift tShift rotate sScale tScale then
-        // flags — first five drive QuakeTextureVecs (q3map/map.c)
+        // flags - first five drive QuakeTextureVecs (q3map/map.c)
         const tex: number[] = [];
         for (let k = 0; k < 8; k++) {
           const save = i;
@@ -124,7 +124,7 @@ function parseMap(src: string): Ent[] {
       if (c === '/' && src[i + 1] === '/') { while (i < n && src[i] !== '\n') {i++;} continue; }
       if (c === '/' && src[i + 1] === '*') { i += 2; while (i < n && !(src[i] === '*' && src[i + 1] === '/')) {i++;} i += 2; continue; }
       const k = word();
-      // patchDef2/3 = curved mesh patches — different grammar ((x y z u v)
+      // patchDef2/3 = curved mesh patches - different grammar ((x y z u v)
       // control-point grids). Skip the whole block; v1 renders brushes only.
       if (k === 'patchDef2' || k === 'patchDef3') {
         ws();
@@ -148,7 +148,7 @@ function parseMap(src: string): Ent[] {
   const flatten = (b: Block, parentCls: string): void => {
     const fields = new Map(b.pairs);
     const cls = fields.get('classname') ?? parentCls;
-    // Own brushes only — inheriting ancestor brushes downward made every
+    // Own brushes only - inheriting ancestor brushes downward made every
     // world brush re-emit once per nested func_* entity (dm8: 28.8k specs
     // for ~200 unique colliders).
     const brushes: Brush[] = [];
@@ -206,7 +206,7 @@ function brushSolid(brush: Brush): Solid | null {
   // .map plane points are arbitrary coplanar refs (often OUTSIDE the face),
   // so "other planes' points" can't reveal the interior side. Instead:
   // enumerate triple intersections, then refine each plane's interior sign
-  // by the median f-value of surviving candidates — real verts dominate
+  // by the median f-value of surviving candidates - real verts dominate
   // once bogus far intersections are filtered out.
   const bmin = [Infinity, Infinity, Infinity], bmax = [-Infinity, -Infinity, -Infinity];
   for (const pl of planes) for (const p of pl.pts) for (let k = 0; k < 3; k++) {
@@ -223,7 +223,7 @@ function brushSolid(brush: Brush): Solid | null {
   if (cand.length < 4) { return null; }
   // Fast path: the centroid of a convex brush's face points sits inside
   // the solid, so each plane's interior sign is just the sign of fval at
-  // the centroid — one shot, no iteration. The iterative median-refine
+  // the centroid - one shot, no iteration. The iterative median-refine
   // below collapses (alive<4) on ~20% of real brushes whose candidate
   // set is polluted by near-parallel triple hits. Non-convex brushes can
   // fool the centroid; those still fall through to the iterative path
@@ -435,7 +435,7 @@ function xzHull(pts: number[][]): number[][] {
 }
 
 /** Non-box brush → Y-sliced AABBs (staircase collision for wedges).
- *  Consecutive slabs with near-identical XZ hulls merge into one box —
+ *  Consecutive slabs with near-identical XZ hulls merge into one box - 
  *  straight walls/ramps don't need a box per slab. */
 function brushSlices(s: Solid, slab: number): { min: number[]; max: number[] }[] {
   const raw: { min: number[]; max: number[] }[] = [];
@@ -591,9 +591,9 @@ function loadTexIndex(): Map<string, TexInfo | null> {
 
 /** Face-vertex UVs in q3 space. Internal coords are (x, yUp, z) ↔ q3 (x, z, y). */
 function faceUVs(plane: Plane, poly: number[][], tex: TexInfo): [number, number][] {
-  // TrenchBroom stores explicit projection axes — uv = dot(pos, axis).
+  // TrenchBroom stores explicit projection axes - uv = dot(pos, axis).
   // shortcut: assumes axes are already in texture-fraction units; if TB
-  // actually wants /texWidth, textures will tile ~ow× too fast — verify
+  // actually wants /texWidth, textures will tile ~ow× too fast - verify
   // visually and drop the /ow below if so.
   if (plane.texvec && plane.texvec.length >= 2) {
     const [su, tv] = plane.texvec;
@@ -674,7 +674,7 @@ function writeGlb(path: string, prims: GlbPrim[], mats: GlbMat[]): void {
     views.push({ buffer: 0, byteOffset, byteLength: data.length, target });
     return views.length - 1;
   };
-  // embedded PNGs — bufferView indices assigned after geometry views
+  // embedded PNGs - bufferView indices assigned after geometry views
   const imgViews: { tex: TexInfo; bv: number }[] = [];
   for (const [tex, ti] of [...texIndex.entries()].sort((a, b) => a[1] - b[1])) {
     const data = readFileSync(join(MAPS, 't2', 'q3tex', tex.f));
@@ -768,7 +768,7 @@ const brushSeen = new Set<string>();
 for (const e of ents) {
   if (!WORLD_ENT(e.cls)) { continue; }
   for (const b of e.brushes) {
-    // identical plane sets appear twice in some sources — collide once
+    // identical plane sets appear twice in some sources - collide once
     const key = b.planes.map((p) => p.pts.map((q) => q.map((v) => v.toFixed(1)).join(',')).join(';') + '|' + p.shader).join('#');
     if (brushSeen.has(key)) { continue; }
     brushSeen.add(key);
@@ -778,7 +778,7 @@ for (const e of ents) {
 console.log(`entities: ${ents.length}, world brushes: ${brushes.length}`);
 
 const SKIP_RENDER = /caulk|nodraw|clip|skip|sky/i;
-// clip/skip faces are non-solid in Q3 — a brush made only of them must not collide
+// clip/skip faces are non-solid in Q3 - a brush made only of them must not collide
 const NONSOLID = /clip|skip/i;
 
 // solids
@@ -796,7 +796,7 @@ if (process.env.Q3DEBUG) {
   for (const { solid } of solids) { hist.set(solid.verts.length, (hist.get(solid.verts.length) ?? 0) + 1); }
   console.log('vert-count hist:', [...hist.entries()].sort((a, b) => b[1] - a[1]).slice(0, 10));
   console.log('failed plane-count hist:', [...badHist.entries()].sort((a, b) => b[1] - a[1]).slice(0, 10));
-  // largest solids by X span — find the bogus ones
+  // largest solids by X span - find the bogus ones
   const big = [...solids].sort((a, b) =>
     (b.solid.max[0]! - b.solid.min[0]!) - (a.solid.max[0]! - a.solid.min[0]!)).slice(0, 5);
   for (const { brush, solid } of big) {
@@ -810,10 +810,10 @@ if (process.env.Q3DEBUG) {
   }
 }
 
-// spawns first — needed for the shell test
+// spawns first - needed for the shell test
 const SPAWN_CLASSES = new Set([
   'info_player_deathmatch', 'info_player_start', 'info_player_intermission', 'info_player_coop',
-  // TDM/CTF team spawns — also feed teamSpawns below
+  // TDM/CTF team spawns - also feed teamSpawns below
   'info_player_dd_red', 'info_player_dd_blue', 'info_player_team',
   'team_CTF_redspawn', 'team_CTF_bluespawn', 'team_CTF_redplayer', 'team_CTF_blueplayer',
 ]);
@@ -858,7 +858,7 @@ const toWorld = (p: number[]): number[] => [p[0] * YSCALE + offX, p[1] * YSCALE 
 
 // ── collision → spec.structures (kind 'hull' = collision-only) ──────────
 // Every collider ships IN the spec so solo (?map=) and hosted rooms see the
-// identical set — no hullboxes.json second source to drift.
+// identical set - no hullboxes.json second source to drift.
 const structures: Record<string, unknown>[] = [];
 let obbCount = 0, sliceCount = 0, dropCount = 0;
 const SLAB = 48;
@@ -951,15 +951,15 @@ for (const { brush, solid } of solids) {
   for (const f of solid.faces) {
     const plane = brush.planes[f.plane]!;
     const n = outwardNormal(plane, signs[f.plane]!);
-    // floor bake uses the same outward normal — up-facing = n.y > .5
+    // floor bake uses the same outward normal - up-facing = n.y > .5
     const wpoly = f.poly.map((p) => toWorld(p));
     if (n[1] > 0.5) { floorFaces.push({ poly: f.poly, polyW: wpoly, n }); }
     if (SKIP_RENDER.test(plane.shader)) { continue; }
-    // cull sliver faces — adds no visible area, costs verts+tris
+    // cull sliver faces - adds no visible area, costs verts+tris
     let area2 = 0;
     for (let k = 0; k < f.poly.length; k++) {
       const p = f.poly[k]!, q = f.poly[(k + 1) % f.poly.length]!;
-      area2 += p[0]! * q[2]! - q[0]! * p[2]!; // xz proj — undercounts walls, fine
+      area2 += p[0]! * q[2]! - q[0]! * p[2]!; // xz proj - undercounts walls, fine
     }
     if (Math.abs(area2) < 4 && Math.abs(n[1]) > 0.9) { continue; }
     faceCount++;
@@ -1001,7 +1001,7 @@ mkdirSync(DIF, { recursive: true });
 const spec = {
   name: outName,
   mode: 'dm',
-  _q3: true, // ported-map family badge — lobby splits T2/Q3/custom on this
+  _q3: true, // ported-map family badge - lobby splits T2/Q3/custom on this
   maxPlayers: 16,
   bots: 0,
   botFill: 0,
@@ -1016,7 +1016,7 @@ const spec = {
   interiors: [{ file: `${outName}.dif`, pos: { x: 0, y: 0, z: 0 } }],
   fog: { color: [0.7, 0.75, 0.8], distance: 60, visible: 400 },
   atmosphere: { rayleigh: 1.0, mie: 1.6, sunIntensity: 1.0, timeOfDay: 0.4 },
-  _notes: `q3conv port of ${inMap} — ${brushes.length} brushes, ${solids.length} solids, ${triCount} tris.`,
+  _notes: `q3conv port of ${inMap} - ${brushes.length} brushes, ${solids.length} solids, ${triCount} tris.`,
 };
 writeFileSync(join(MAPS, `${outName}.json`), JSON.stringify(spec));
 writeFileSync(join(MAPS, `${outName}.bin`), bin);

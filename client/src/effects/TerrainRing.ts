@@ -9,14 +9,14 @@ const LIFT = 0.18; // clearance above terrain so chords between samples don't cl
 const VERTS = (SEGS + 1) * 2;
 const MAX_RINGS = 48;
 
-// Expanding ground ring draped onto the terrain — vertices are re-sampled to
+// Expanding ground ring draped onto the terrain - vertices are re-sampled to
 // getHeight() every frame at the live radius, so it hugs slopes (RTS
 // selection-ring style). Pure decal semantics: the depth test decides
 // visibility, so arcs behind a ridge simply occlude. (An earlier
-// GreaterDepth "ghost" re-pass showed buried arcs dimly — it also painted
+// GreaterDepth "ghost" re-pass showed buried arcs dimly - it also painted
 // rings through entire mountains and was removed.)
 //
-// All live rings write into ONE shared vertex buffer (position + color) —
+// All live rings write into ONE shared vertex buffer (position + color) - 
 // per-ring color and fade are baked into vertex rgb: additive blending
 // makes black invisible, so scaling the rgb IS the opacity.
 
@@ -33,7 +33,7 @@ interface RingPool {
 
 // Dynamic batching, same contract as the trail/dot batches: spawn a
 // sibling pool when every slot is taken (two extra draw calls: main +
-// ghost), retire an overflow pool the moment it empties — pools[0] is
+// ghost), retire an overflow pool the moment it empties - pools[0] is
 // the floor. The old code silently no-op'd the ring once 48 were live.
 const pools: BatchMap<THREE.Scene, RingPool> = new Map();
 
@@ -166,7 +166,7 @@ export class TerrainRing {
         col[vi] = r * opacity; col[vi + 1] = g * opacity; col[vi + 2] = b * opacity;
       }
     }
-    // Update ranges, not whole-buffer uploads — each ring writes only
+    // Update ranges, not whole-buffer uploads - each ring writes only
     // its own slot span (~1.5KB) instead of the full ~75KB per attribute.
     const vo = base * 3;
     this.pool.pos.addUpdateRange(vo, VERTS * 3);

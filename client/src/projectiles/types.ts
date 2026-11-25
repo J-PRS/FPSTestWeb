@@ -49,7 +49,7 @@ export interface ProjectileConfig {
   /** Body contact pays its hit and the shell KEEPS FLYING (javelin
    *  skewer) - mirrors the shared stats.pierce the server sweep reads. */
   pierce?: boolean;
-  /** Explicit body material override (e.g. the viewmodel gun bodyMat) —
+  /** Explicit body material override (e.g. the viewmodel gun bodyMat) -
    *  wins over meshColor/litMesh; shared, never mutated. */
   bodyMaterial?: THREE.Material;
   glowShell: boolean;

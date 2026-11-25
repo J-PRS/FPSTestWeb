@@ -13,7 +13,7 @@ describe('scenario: carrier death drops the flag', () => {
     carrier.position = { ...bravoFlag.pos };
     room.tickFlags(0.05);
     expect(room.flags!.flags.get('bravo')!.carrier).toBe(carrier.id);
-    // Die midfield — the drop lands at the corpse, not the stand. pin()
+    // Die midfield - the drop lands at the corpse, not the stand. pin()
     // resyncs the shadow too; raw position writes get stomped by moveSim.
     pin(room, carrier.id, { x: 0, y: 31, z: 0 });
     room.players.applyDamage(carrier.id, 500);

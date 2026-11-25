@@ -7,7 +7,7 @@ const LEVEL_PRIORITY: Record<LogLevel, number> = {
   error: 3,
 };
 
-// Console-only color — the file sink must never see escape codes.
+// Console-only color - the file sink must never see escape codes.
 const C = { reset: '\x1b[0m', dim: '\x1b[2m', bold: '\x1b[1m',
   red: '\x1b[31m', green: '\x1b[32m', yellow: '\x1b[33m', cyan: '\x1b[36m' };
 const LEVEL_COLOR: Record<LogLevel, string> = {
@@ -25,7 +25,7 @@ class Logger {
   constructor(level: LogLevel = 'info') {
     this.level = level;
     this.startTime = performance.now();
-    // File sink — warn+ always land on disk so degraded behavior is
+    // File sink - warn+ always land on disk so degraded behavior is
     // observable after the fact, not just in a live console. Bun-only:
     // browser hosts (P2P embeds of PlayerManager/CombatHandler) have no
     // fs, so resolve it through require at construction and stay quiet
@@ -61,7 +61,7 @@ class Logger {
   }
 
   /** Cheap public probe so hot paths can skip building args the level
-   *  would discard — logger.debug(msg, obj) still evaluates `obj`. */
+   *  would discard - logger.debug(msg, obj) still evaluates `obj`. */
   enabled(level: LogLevel): boolean {
     return this.shouldLog(level);
   }
@@ -97,7 +97,7 @@ class Logger {
   }
 
   // A hot fault path (claim rejections, unconfirmed hits, send failures)
-  // can emit the same line every few ms under packet loss — one line per
+  // can emit the same line every few ms under packet loss - one line per
   // event is a flood, not a signal. Identical messages inside 5s collapse
   // to every 8th with a count; distinct messages always land.
   private warnBurst = { msg: '', n: 0, at: 0 };
@@ -138,7 +138,7 @@ burst.n += 1;
 }
 
 // P2P hosts embed the server modules (PlayerManager/CombatHandler) inside
-// the browser — Bun.env doesn't exist there, so read it defensively.
+// the browser - Bun.env doesn't exist there, so read it defensively.
 // Base output is warn+error only: real faults (desync, rubberbanding,
 // anomalies) stay loud while periodic chatter (Status rosters, mobility,
 // bandwidth, hits, skills) lives at debug. LOG_LEVEL overrides outright;

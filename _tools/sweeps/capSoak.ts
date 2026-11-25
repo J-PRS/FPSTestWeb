@@ -1,5 +1,5 @@
 /**
- * Capacity soak — ramp live entities until the room's sim step blows a
+ * Capacity soak - ramp live entities until the room's sim step blows a
  * per-tick budget, so "how many bots/creatures can a room hold" is a
  * measured number, not a guess.
  *
@@ -10,7 +10,7 @@
  * bots: populate() in --incr chunks (each a real roster bot with a live
  * brain); creatures: raises creatureSim.pops so the sim back-fills.
  * Each level warms 2 sim-s then measures --secs sim-s of step() with the
- * room's per-sim-phase profiler — the knee row says which phase cracked.
+ * room's per-sim-phase profiler - the knee row says which phase cracked.
  */
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
@@ -49,7 +49,7 @@ const bases = FIELD === 'default'
       bravo: at((spec as never as { bases: { bravo: { x: number; z: number } } }).bases.bravo.x, (spec as never as { bases: { bravo: { z: number } } }).bases.bravo.z) };
 
 const room = mkRoom({ ...spec, mode: 'ctf', bots: KIND === 'bots' ? 0 : 4, bases }, 'ctf', SEED, false, f);
-// The soak drives the roster itself — an honored botFill would cull every
+// The soak drives the roster itself - an honored botFill would cull every
 // populate() back to the map's fill count once a second.
 room.spec.botFill = 0;
 if (KIND === 'creatures') room.creatureSim.pops = { [CREATURE_KIND]: 0 };
@@ -74,7 +74,7 @@ const measure = (simSecs: number) => {
   return { median: percentile(totals, 50), p95: percentile(totals, 95), max: Math.max(...totals) };
 };
 
-// Cumulative phase breakdown over the measured window — which stage
+// Cumulative phase breakdown over the measured window - which stage
 // owns the knee (bots think/drive, crawl brains, move integration...).
 const phaseProfile = (simSecs: number) => {
   const profile = new Map<string, number>();
@@ -107,5 +107,5 @@ for (;;) {
   n += INCR;
 }
 console.log(firstBust > 0
-  ? `knee: p95>${BUDGET}ms at ${firstBust} ${KIND} — last good level is one step below`
+  ? `knee: p95>${BUDGET}ms at ${firstBust} ${KIND} - last good level is one step below`
   : `no knee: ${KIND} held under ${BUDGET}ms through ${MAX}`);

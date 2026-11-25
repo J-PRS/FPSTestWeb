@@ -6,28 +6,28 @@
 [console.warn] [.WebGL-0x3f4c010b5000] GL_INVALID_OPERATION: glDrawElements: Mismatch between texture format and sampler type (signed/unsigned/float/shadow).
 [console.warn] [.WebGL-0x3f4c010b5000] GL_INVALID_OPERATION: glDrawElements: Mismatch between texture format and sampler type (signed/unsigned/float/shadow).
 [console.warn] [.WebGL-0x3f4c010b5000] GL_INVALID_OPERATION: glDrawElements: Mismatch between texture format and sampler type (signed/unsigned/float/shadow).
-[console.warn] 2026-10-17T14:05:49.197+02:00 [PlayerModel] [WARN] Animation not found: Jump (variant mannequin) 
-[console.warn] 2026-10-17T14:05:49.555+02:00 [NetworkManager] [WARN] no server traffic in 74419ms — socket silent, reprobing [object Object]
-[console.warn] 2026-10-17T14:05:49.656+02:00 [NetworkManager] [WARN] send dropped x1 — no live lane [object Object]
+[console.warn] 2026-10-17T14:05:49.197+02:00 [PlayerModel] [WARN] Animation not found: Jump (variant mannequin)
+[console.warn] 2026-10-17T14:05:49.555+02:00 [NetworkManager] [WARN] no server traffic in 74419ms - socket silent, reprobing [object Object]
+[console.warn] 2026-10-17T14:05:49.656+02:00 [NetworkManager] [WARN] send dropped x1 - no live lane [object Object]
 [console.error] Failed to establish a connection to https://127.0.0.1:9920/: net::ERR_QUIC_PROTOCOL_ERROR.QUIC_TLS_CERTIFICATE_UNKNOWN (TLS handshake failure (ENCRYPTION_HANDSHAKE) 46: certificate unknown. SSLErrorStack:[..\..\third_party\boringssl\src\ssl\handshake.cc:320] error:1000007d:SSL routines:OPENSSL_internal:CERTIFICATE_VERIFY_FAILED).
-[console.error] 2026-10-17T14:05:50.982+02:00  [ERROR] [console.error] [GLITCH:seg-div] {"m":40,"spanMs":1450,"enr":0} 
-[console.error] 2026-10-17T14:05:50.982+02:00  [ERROR] [console.error] [GLITCH:seg-div] {"m":35,"spanMs":1400,"enr":0} 
-[console.error] 2026-10-17T14:05:50.982+02:00  [ERROR] [console.error] [GLITCH:seg-div] {"m":33,"spanMs":1350,"enr":0} 
-[console.warn] 2026-10-17T14:05:50.982+02:00 [Wire] [WARN] Server correction at seq 0: pos=(0.0,46.6,0.0) 
-[console.error] 2026-10-17T14:05:51.232+02:00  [ERROR] [console.error] [GLITCH:render-blend] {"netId":5,"offM":24,"skewMs":-223} 
-[console.error] 2026-10-17T14:05:51.232+02:00  [ERROR] [console.error] [GLITCH:render-blend] {"netId":3,"offM":23,"skewMs":-224} 
-[console.error] 2026-10-17T14:05:51.232+02:00  [ERROR] [console.error] [GLITCH:render-blend] {"netId":2,"offM":27,"skewMs":-174} 
-[console.warn] 2026-10-17T14:05:51.648+02:00  [WARN] LOW FPS sustained — perf dump [object Object]
-[console.warn] 2026-10-17T14:05:51.649+02:00  [WARN] auto-quality: cpu level 1 (sustained low fps) 
-init 76554ms, connected 76867ms — watching 30s
-[console.error] 2026-10-17T14:05:53.643+02:00  [ERROR] [console.error] [GLITCH:parity-kb-unpredicted] {"x":0,"y":35,"z":3,"force":24.1,"pull":false} 
-[console.error] 2026-10-17T14:05:54.803+02:00  [ERROR] [console.error] [GLITCH:parity-kb-unpredicted] {"x":-2,"y":31,"z":0,"force":10.1,"pull":false} 
-[console.error] 2026-10-17T14:05:54.815+02:00  [ERROR] [console.error] [GLITCH:parity-kb-echo] {"x":0,"y":35,"z":3,"by":"BOT-OZONE-07","f":45,"ageMs":1167} 
-[console.error] 2026-10-17T14:05:55.846+02:00  [ERROR] [console.error] [GLITCH:remote-buried] {"id":"BOT-TALUS-08","depth":3.7,"lift":2.5,"fieldD":6.2} 
-[console.error] 2026-10-17T14:05:59.763+02:00  [ERROR] [console.error] [GLITCH:remote-buried] {"id":"BOT-TALUS-08","depth":1,"lift":2.5,"fieldD":3.5} 
-[console.error] 2026-10-17T14:06:04.771+02:00  [ERROR] [console.error] [GLITCH:parity-nugrest] {"dM":0.8} 
-[console.error] 2026-10-17T14:06:11.703+02:00  [ERROR] [console.error] [GLITCH:parity-nugrest] {"dM":1.4} 
-[console.error] 2026-10-17T14:06:14.109+02:00  [ERROR] [console.error] [GLITCH:parity-nugrest] {"dM":1.8} 
+[console.error] 2026-10-17T14:05:50.982+02:00  [ERROR] [console.error] [GLITCH:seg-div] {"m":40,"spanMs":1450,"enr":0}
+[console.error] 2026-10-17T14:05:50.982+02:00  [ERROR] [console.error] [GLITCH:seg-div] {"m":35,"spanMs":1400,"enr":0}
+[console.error] 2026-10-17T14:05:50.982+02:00  [ERROR] [console.error] [GLITCH:seg-div] {"m":33,"spanMs":1350,"enr":0}
+[console.warn] 2026-10-17T14:05:50.982+02:00 [Wire] [WARN] Server correction at seq 0: pos=(0.0,46.6,0.0)
+[console.error] 2026-10-17T14:05:51.232+02:00  [ERROR] [console.error] [GLITCH:render-blend] {"netId":5,"offM":24,"skewMs":-223}
+[console.error] 2026-10-17T14:05:51.232+02:00  [ERROR] [console.error] [GLITCH:render-blend] {"netId":3,"offM":23,"skewMs":-224}
+[console.error] 2026-10-17T14:05:51.232+02:00  [ERROR] [console.error] [GLITCH:render-blend] {"netId":2,"offM":27,"skewMs":-174}
+[console.warn] 2026-10-17T14:05:51.648+02:00  [WARN] LOW FPS sustained - perf dump [object Object]
+[console.warn] 2026-10-17T14:05:51.649+02:00  [WARN] auto-quality: cpu level 1 (sustained low fps)
+init 76554ms, connected 76867ms - watching 30s
+[console.error] 2026-10-17T14:05:53.643+02:00  [ERROR] [console.error] [GLITCH:parity-kb-unpredicted] {"x":0,"y":35,"z":3,"force":24.1,"pull":false}
+[console.error] 2026-10-17T14:05:54.803+02:00  [ERROR] [console.error] [GLITCH:parity-kb-unpredicted] {"x":-2,"y":31,"z":0,"force":10.1,"pull":false}
+[console.error] 2026-10-17T14:05:54.815+02:00  [ERROR] [console.error] [GLITCH:parity-kb-echo] {"x":0,"y":35,"z":3,"by":"BOT-OZONE-07","f":45,"ageMs":1167}
+[console.error] 2026-10-17T14:05:55.846+02:00  [ERROR] [console.error] [GLITCH:remote-buried] {"id":"BOT-TALUS-08","depth":3.7,"lift":2.5,"fieldD":6.2}
+[console.error] 2026-10-17T14:05:59.763+02:00  [ERROR] [console.error] [GLITCH:remote-buried] {"id":"BOT-TALUS-08","depth":1,"lift":2.5,"fieldD":3.5}
+[console.error] 2026-10-17T14:06:04.771+02:00  [ERROR] [console.error] [GLITCH:parity-nugrest] {"dM":0.8}
+[console.error] 2026-10-17T14:06:11.703+02:00  [ERROR] [console.error] [GLITCH:parity-nugrest] {"dM":1.4}
+[console.error] 2026-10-17T14:06:14.109+02:00  [ERROR] [console.error] [GLITCH:parity-nugrest] {"dM":1.8}
 {
  "gpu": {
   "renderer": "ANGLE (NVIDIA, NVIDIA GeForce RTX 3070 Ti (0x00002482) Direct3D11 vs_5_0 ps_5_0, D3D11)",

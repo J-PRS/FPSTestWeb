@@ -1,7 +1,7 @@
 // Sentry mini-rockets - the friendly homing bolts deployables lob. A real
 // flying body with mild homing, a smoke trail, and a proper little blast
 // on contact. Roughly the same DPS as the old hitscan snap, MUCH better
-// read. AoE lands on creatures and enemy bots — never on the owner or the
+// read. AoE lands on creatures and enemy bots - never on the owner or the
 // deployables themselves (not in entities.targets, by design).
 import * as THREE from 'three';
 import { Explosion } from '../effects/explosion.js';
@@ -12,7 +12,7 @@ import * as sfx from '../core/sfx.js';
 import type { DeployDeps } from './deployables.js';
 
 const ROCKET_SPEED = 46;  // m/s cruise
-const ROCKET_TURN = 4.5;  // rad/s homing authority — leads, doesn't snap
+const ROCKET_TURN = 4.5;  // rad/s homing authority - leads, doesn't snap
 const ROCKET_TTL = 4;
 const ROCKET_FUSE = 1.7;  // proximity detonation distance to the target
 const ROCKET_AOE = 3.2;
@@ -27,7 +27,7 @@ const _rktGlowMat = new THREE.SpriteMaterial({
   blending: THREE.AdditiveBlending, depthWrite: false,
 });
 const _FWD = new THREE.Vector3(0, 0, 1);
-// Ribbon colors — hot orange band, white-hot core pair. Same 3-lane recipe
+// Ribbon colors - hot orange band, white-hot core pair. Same 3-lane recipe
 // as live projectiles so a sentry rocket reads as the same class of threat.
 const RKTT_COLOR = 0xFF_99_44;
 const RKTT_CORE = new THREE.Color(RKTT_COLOR).lerp(new THREE.Color(0xFF_FF_FF), 0.6).getHex();
@@ -41,21 +41,21 @@ interface Rocket {
   ttl: number;
   puff: number;
   dmgScale: number;
-  /** Planter id — 'bot:*' for bot deployables, unset for the player's.
+  /** Planter id - 'bot:*' for bot deployables, unset for the player's.
    *  Damage numbers only fire on unattributed (mine) hits. */
   owner?: string;
-  /** Base-turret bolt: its blast hits foes of THIS team — the local
-   *  player included — instead of the player's enemy list. */
+  /** Base-turret bolt: its blast hits foes of THIS team - the local
+   *  player included - instead of the player's enemy list. */
   team?: string;
   group: THREE.Group;
   ribbons: RibbonTrail[];
-  /** Set right after the literal — the driver needs r itself as host. */
+  /** Set right after the literal - the driver needs r itself as host. */
   driver?: TrailDriver;
 }
 
 export class DeployRockets {
   private rockets: Rocket[] = [];
-  /** Stopped ribbons still fade — a detonated missile's streak burns out
+  /** Stopped ribbons still fade - a detonated missile's streak burns out
    *  in place instead of vanishing frame-perfect with the mesh. */
   private dying = new DyingRibbons();
   private _rktDir = new THREE.Vector3();
@@ -89,7 +89,7 @@ export class DeployRockets {
       ],
     };
     r.driver = new TrailDriver(r, [], r.ribbons);
-    if (!target) { // fired with no live target — lob up-forward, no homing
+    if (!target) { // fired with no live target - lob up-forward, no homing
       const {yaw} = this.deps.lazyPlayer();
       r.vel.set(Math.sin(yaw), 0.3, Math.cos(yaw)).normalize().multiplyScalar(ROCKET_SPEED);
       group.position.copy(muzzle);
@@ -130,7 +130,7 @@ export class DeployRockets {
     const terrain = this.deps.lazyTerrain();
 
     // Homing: steer the velocity vector toward the (lead-compensated)
-    // target with a hard turn cap — a missile that curves, not teleports.
+    // target with a hard turn cap - a missile that curves, not teleports.
     if (r.target?.alive) {
       this._rktAim.copy(r.target.pos);
       this._rktAim.y += 0.5;
@@ -153,7 +153,7 @@ export class DeployRockets {
     this._rktDir.copy(r.vel).normalize();
     r.group.quaternion.setFromUnitVectors(_FWD, this._rktDir);
 
-    // Motor smoke — one puff every ~50ms sells the burn without a particle
+    // Motor smoke - one puff every ~50ms sells the burn without a particle
     // system per rocket.
     r.puff -= dt;
     if (r.puff <= 0) {
@@ -185,7 +185,7 @@ export class DeployRockets {
 
   // Bot-side splash: same falloff as the target loop. A bolt caught on
   // the local body pays through the environment-damage funnel (dedicated
-  // rooms already paid at fire time — the claim would double-charge).
+  // rooms already paid at fire time - the claim would double-charge).
   private detonateBots(r: Rocket): void {
     for (const b of (r.team === undefined ? this.deps.enemyBots?.() : this.deps.botFoes?.(r.team)) ?? []) {
       if (!b.alive) {continue;}
@@ -199,9 +199,9 @@ export class DeployRockets {
 
   private rocketBotHit(r: Rocket, b: { playerId?: string; alive: boolean; pos: THREE.Vector3 }, dmg: number): void {
     if (b.playerId === 'local') {
-      // Base-turret bolt caught the player — same authority funnel
+      // Base-turret bolt caught the player - same authority funnel
       // every offline hit uses (clamped, resist-scaled). Dedicated
-      // rooms already pay through turretAttack at fire time — the
+      // rooms already pay through turretAttack at fire time - the
       // claim would double-charge the same bolt.
       if (this.deps.lazyNetworkManager().authoritySims() !== true) {
         this.deps.lazyNetworkManager().sendEnvironmentDamage(dmg, r.owner);

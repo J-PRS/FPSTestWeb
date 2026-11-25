@@ -4,15 +4,15 @@ import { getGlowTexture } from './glowTexture.js';
 import { markProbe } from '../core/fxDiag.js';
 import type { Terrain } from '../world/terrain.js';
 
-// Ambient world particles — dust motes / embers / falling ash drifting
+// Ambient world particles - dust motes / embers / falling ash drifting
 // through the air around the player. Each kind is a single THREE.Points
 // cloud (one draw call, zero per-frame allocation).
 //
 // Distribution: each mote has a short life; on expiry it respawns at a
 // uniform-random point inside a sphere around the camera (ember/ash kinds
-// bias the spawn height — embers seed near the ground, ash falls from
+// bias the spawn height - embers seed near the ground, ash falls from
 // above). Particles live in world space, so flying through them gives true
-// relative motion — they read as part of the world, not a screen overlay.
+// relative motion - they read as part of the world, not a screen overlay.
 export type AmbientKind = 'dust' | 'embers' | 'ash' | 'snow';
 
 interface KindConfig {
@@ -22,14 +22,14 @@ interface KindConfig {
   vel: { x: number; y: number; z: number };
   velSpread: number;   // per-particle random velocity on top of base drift
   wobble: number;      // sine wobble amplitude (m/s)
-  gust?: number;       // whole-field wind waves — a slow sine swept onto
+  gust?: number;       // whole-field wind waves - a slow sine swept onto
                        // every live mote's sideways drift (blizzard squalls)
-  blink: boolean;      // ember/firefly flicker — color attribute goes black
+  blink: boolean;      // ember/firefly flicker - color attribute goes black
   spawnY: 'shell' | 'ground' | 'sky'; // respawn height band
   colors(): THREE.Color;
 }
 
-const R_MIN = 4;         // keep motes off the near plane — an additive glow
+const R_MIN = 4;         // keep motes off the near plane - an additive glow
                          // sprite at arm's length is a white blob
 const R_MAX = 30;        // respawn shell outer radius (m)
 const KILL_R = 45;       // outrun one this far and it reseeds
@@ -39,7 +39,7 @@ const LIFE_MAX = 12;
 const _c = new THREE.Color();
 
 const KINDS: Record<AmbientKind, KindConfig> = {
-  // Lazy floating dust/pollen — the baseline field
+  // Lazy floating dust/pollen - the baseline field
   dust: {
     count: 220, size: 0.14, opacity: 0.22,
     vel: { x: 1.4, y: 0.15, z: 0.6 }, velSpread: 0.4,
@@ -48,7 +48,7 @@ const KINDS: Record<AmbientKind, KindConfig> = {
       ? _c.setRGB(0.55, 0.85, 1)
       : _c.setRGB(1, 0.9 + Math.random() * 0.1, 0.65 + Math.random() * 0.2),
   },
-  // Embers — sparse warm sparks that rise off the ground and blink.
+  // Embers - sparse warm sparks that rise off the ground and blink.
   // Blink works by writing black into the color attribute: additive
   // blending makes black invisible.
   embers: {
@@ -57,7 +57,7 @@ const KINDS: Record<AmbientKind, KindConfig> = {
     wobble: 1, blink: true, spawnY: 'ground',
     colors: (): THREE.Color => _c.setRGB(1, 0.45 + Math.random() * 0.2, 0.1),
   },
-  // Ash fall — gray-white flecks settling slowly, heavier sway
+  // Ash fall - gray-white flecks settling slowly, heavier sway
   ash: {
     count: 120, size: 0.16, opacity: 0.18,
     vel: { x: 0.9, y: -0.7, z: 0.5 }, velSpread: 0.5,
@@ -67,7 +67,7 @@ const KINDS: Record<AmbientKind, KindConfig> = {
       return _c.setRGB(g, g, g * 0.95);
     },
   },
-  // Snow — pale flakes gusting out of a grey sky. Denser + larger than
+  // Snow - pale flakes gusting out of a grey sky. Denser + larger than
   // ash with a whole-field wind wave so a blizzard reads as weather:
   // squall lines sweep through, not just lazy individual drift.
   snow: {
@@ -112,7 +112,7 @@ export class AmbientParticles {
       this.vels[i * 3] = cfg.vel.x + (Math.random() - 0.5) * cfg.velSpread;
       this.vels[i * 3 + 1] = cfg.vel.y + (Math.random() - 0.5) * cfg.velSpread;
       this.vels[i * 3 + 2] = cfg.vel.z + (Math.random() - 0.5) * cfg.velSpread;
-      this.life[i] = Math.random() * LIFE_MAX; // staggered — no mass respawn
+      this.life[i] = Math.random() * LIFE_MAX; // staggered - no mass respawn
       cfg.colors().toArray(colors, i * 3);
       cfg.colors().toArray(this.baseColors, i * 3);
     }
@@ -134,18 +134,18 @@ export class AmbientParticles {
     });
 
     this.points = new THREE.Points(geo, mat);
-    this.points.frustumCulled = false; // positions move every frame — a stale bounding sphere would clip it
+    this.points.frustumCulled = false; // positions move every frame - a stale bounding sphere would clip it
     scene.add(this.points);
     markProbe(this.points, { kind: 'fxMesh', label: 'ambientParticles' });
   }
 
-  /** Dynamic-quality switch — hides the cloud and skips the per-frame
+  /** Dynamic-quality switch - hides the cloud and skips the per-frame
    *  integration so CPU-throttled machines shed the whole cost. */
   setActive(on: boolean): void { this.points.visible = on; this.active = on; }
   private active = true;
 
   /** Per-map weather intensity: 0 = off, 1 = full, >1 thickens (denser
-   *  draw range + hotter opacity). Independent of setActive — the weather
+   *  draw range + hotter opacity). Independent of setActive - the weather
    *  owner composes the two. */
   setIntensity(k: number): void {
     this.points.geometry.setDrawRange(0, Math.round(this.cfg.count * Math.min(1, Math.max(0, k))));
@@ -197,7 +197,7 @@ export class AmbientParticles {
 
     let colorDirty = false;
     const colors = this.colorAttr.array as Float32Array;
-    // Slow wind wave — all live motes surge together, a visible squall
+    // Slow wind wave - all live motes surge together, a visible squall
     // line rolling through the field instead of uniform drift.
     const gust = cfg.gust ? Math.sin(this.time * 0.35) * cfg.gust : 0;
 
@@ -219,7 +219,7 @@ export class AmbientParticles {
       p[ix + 1]! += (this.vels[ix + 1]! + Math.cos(this.time * spd * 0.7 + phase * 2) * cfg.wobble * 0.5) * dt;
       p[ix + 2]! += (this.vels[ix + 2]! + gust * 0.4 + Math.sin(this.time * spd * 0.5 + phase * 3) * cfg.wobble) * dt;
 
-      // Ember/firefly blink — slow sine gate; black adds nothing under
+      // Ember/firefly blink - slow sine gate; black adds nothing under
       // additive blending so the mote just vanishes and rekindles.
       if (cfg.blink) {
         const gate = Math.sin(this.time * spd * 1.7 + phase * 5);

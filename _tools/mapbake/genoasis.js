@@ -1,4 +1,4 @@
-// genoasis.js — native (non-T2) oasis: sandy dunes around scattered water
+// genoasis.js - native (non-T2) oasis: sandy dunes around scattered water
 // pools. Coast palette (preset 6) bands. Smoothed to reduce jaggedness.
 const { writeFileSync } = await import('node:fs');
 

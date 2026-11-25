@@ -1,4 +1,4 @@
-// Gunlab pick + scene introspection — verify instanced deployable parts
+// Gunlab pick + scene introspection - verify instanced deployable parts
 // actually render (count InstancedMesh in the scene the camera draws).
 import { launchClient, closeClient } from './browser.ts';
 const pick = process.argv[2] ?? 'mortar';

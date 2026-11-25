@@ -1,17 +1,17 @@
 #!/usr/bin/env node
-// _tools/health.mjs — repo health report, LLM-readable markdown.
+// _tools/health.mjs - repo health report, LLM-readable markdown.
 //
 //   node _tools/health.mjs                # full census + audits → latest.md
 //   node _tools/health.mjs --if-stale 24  # skip if latest.md is <24h old
 //   node _tools/health.mjs --fast         # census only, skip knip/jscpd/madge
 //
 // Sections:
-//   repo census — procs, git dirtiness, stale branches, cycles vs
+//   repo census - procs, git dirtiness, stale branches, cycles vs
 //                 baseline, TODO/FIXME, disk hogs  (cheap, every run)
-//   knip        — dead files / unused exports / unused deps (client)
-//   jscpd       — duplicate code across client/src + server_bun/src + shared
+//   knip - dead files / unused exports / unused deps (client)
+//   jscpd - duplicate code across client/src + server_bun/src + shared
 //
-// Output: _tools/health/latest.md (gitignored — regenerated, not history).
+// Output: _tools/health/latest.md (gitignored - regenerated, not history).
 // Advisory, not a gate: knip reports candidates, not proof of death.
 import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, readdirSync, statSync, readFileSync, writeFileSync, rmSync } from 'node:fs';
@@ -24,7 +24,7 @@ const staleH = Number(process.argv[process.argv.indexOf('--if-stale') + 1]) || 0
 
 if (staleH > 0 && existsSync(REPORT)
     && (Date.now() - statSync(REPORT).mtimeMs) < staleH * 3600e3) {
-  console.log(`[health] report fresh (<${staleH}h) — skipping`);
+  console.log(`[health] report fresh (<${staleH}h) - skipping`);
   process.exit(0);
 }
 mkdirSync(OUT, { recursive: true });
@@ -39,7 +39,7 @@ const run = (cmd, args, cwd, timeoutMs = 300e3) => {
 
 const FAST = process.argv.includes('--fast');
 const L = [];
-L.push(`# repo health — ${new Date().toISOString()}`);
+L.push(`# repo health - ${new Date().toISOString()}`);
 L.push('');
 
 const mb = (n) => (n / 1e6).toFixed(1);
@@ -48,12 +48,12 @@ const mb = (n) => (n / 1e6).toFixed(1);
 L.push('## census');
 L.push('');
 {
-  // zombie census — advisory list only, never kills here
+  // zombie census - advisory list only, never kills here
   const p = run('node', ['_tools/procs.mjs'], REPO, 60e3);
   const procLines = p.out.split('\n');
   const killable = procLines.filter((l) => /^\s+pid=/.test(l)).length;
   const kept = procLines.filter((l) => /\[kept\]\s+pid=/.test(l)).length;
-  L.push(`- **processes**: ${killable} repo-rooted killable, ${kept} kept (dev stack/infra) — \`npm run procs\` for detail`);
+  L.push(`- **processes**: ${killable} repo-rooted killable, ${kept} kept (dev stack/infra) - \`npm run procs\` for detail`);
 
   // git dirtiness + freshness
   const st = run('git', ['status', '--porcelain'], REPO);
@@ -79,14 +79,14 @@ L.push('');
     } catch { /* deleted/renamed-away paths have no mtime */ }
   }
   oldDirty.sort((a, b) => parseFloat(b.match(/\((\d+)h\)/)?.[1] ?? 0) - parseFloat(a.match(/\((\d+)h\)/)?.[1] ?? 0));
-  L.push(`- **dirty-age**: ${oldDirty.length} uncommitted paths untouched >24h${oldDirty.length ? ` — ${oldDirty.slice(0, 8).join(', ')}${oldDirty.length > 8 ? ` +${oldDirty.length - 8}` : ''}` : ''}`);
+  L.push(`- **dirty-age**: ${oldDirty.length} uncommitted paths untouched >24h${oldDirty.length ? ` - ${oldDirty.slice(0, 8).join(', ')}${oldDirty.length > 8 ? ` +${oldDirty.length - 8}` : ''}` : ''}`);
 
   // stale branches (>30d since last commit)
   const refs = run('git', ['for-each-ref', '--format=%(refname:short)|%(committerdate:unix)', 'refs/heads/'], REPO);
   const stale = refs.out.split('\n').filter(Boolean)
     .map((l) => { const [n, t] = l.split('|'); return { n, age: (Date.now() / 1e3 - Number(t)) / 86400 }; })
     .filter((b) => b.age > 30);
-  L.push(`- **branches**: ${stale.length} stale >30d${stale.length ? ` — ${stale.map((b) => `${b.n} (${b.age.toFixed(0)}d)`).join(', ')}` : ''}`);
+  L.push(`- **branches**: ${stale.length} stale >30d${stale.length ? ` - ${stale.map((b) => `${b.n} (${b.age.toFixed(0)}d)`).join(', ')}` : ''}`);
 
   // TODO/FIXME/HACK census over the three source trees
   let todos = 0; const todoRe = /TODO|FIXME|HACK|XXX/;
@@ -133,7 +133,7 @@ L.push('');
     }
   }
 
-  // disk hogs — fixed list of known growable dirs
+  // disk hogs - fixed list of known growable dirs
   const dirSize = (dir) => {
     let s = 0;
     const w = (d) => { try { for (const e of readdirSync(d, { withFileTypes: true })) {
@@ -164,7 +164,7 @@ L.push('');
 }
 
 /* ---------- knip ---------- */
-L.push('## knip — dead files / unused exports / unused deps (client)');
+L.push('## knip - dead files / unused exports / unused deps (client)');
 L.push('');
 {
   const r = run('node', ['node_modules/knip/bin/knip.js', '--reporter', 'json'], join(REPO, 'client'));
@@ -176,7 +176,7 @@ L.push('');
     const files = j.files ?? [];
     L.push(`**unused files: ${files.length}**`);
     for (const f of files.slice(0, 20)) {L.push(`- ${f}`);}
-    if (files.length > 20) {L.push(`- … +${files.length - 20} more`);}
+    if (files.length > 20) {L.push(`- ... +${files.length - 20} more`);}
     L.push('');
     const issues = j.issues ?? {};
     for (const [kind, label] of [['exports', 'unused exports'], ['types', 'unused types'],
@@ -190,14 +190,14 @@ L.push('');
       if (items.length === 0) {continue;}
       L.push(`**${label}: ${items.length}**`);
       for (const i of items.slice(0, 15)) {L.push(`- ${i}`);}
-      if (items.length > 15) {L.push(`- … +${items.length - 15} more`);}
+      if (items.length > 15) {L.push(`- ... +${items.length - 15} more`);}
       L.push('');
     }
   }
 }
 
 /* ---------- jscpd ---------- */
-L.push('## jscpd — duplicate code (client/src + server_bun/src + shared)');
+L.push('## jscpd - duplicate code (client/src + server_bun/src + shared)');
 L.push('');
 {
   const jd = join(OUT, 'jscpd');
@@ -210,7 +210,7 @@ L.push('');
   } else {
     const j = JSON.parse(readFileSync(jf, 'utf8'));
     const t = j.statistics?.total ?? {};
-    L.push(`**duplication: ${t.percentage ?? '?'}% — ${t.clones ?? 0} clones, ${t.duplicatedLines ?? '?'} lines over ${t.sources ?? '?'} files**`);
+    L.push(`**duplication: ${t.percentage ?? '?'}% - ${t.clones ?? 0} clones, ${t.duplicatedLines ?? '?'} lines over ${t.sources ?? '?'} files**`);
     L.push('');
     const dups = (j.duplicates ?? [])
       .sort((a, b) => (b.lines - a.lines) || (b.tokens - a.tokens))
@@ -220,14 +220,14 @@ L.push('');
       const b = `${d.secondFile.name}:${d.secondFile.start}-${d.secondFile.end}`;
       L.push(`- ${d.lines}L/${d.tokens}t  ${a}  <->  ${b}`);
     }
-    if ((j.duplicates ?? []).length > 15) {L.push(`- … +${j.duplicates.length - 15} more`);}
+    if ((j.duplicates ?? []).length > 15) {L.push(`- ... +${j.duplicates.length - 15} more`);}
   }
 }
 } // !FAST
 
 L.push('');
 L.push('_Advisory: knip lists candidates (re-exports, plugin indirection,');
-L.push('_tools probes), not proof of death — verify before deleting._');
+L.push('_tools probes), not proof of death - verify before deleting._');
 
 writeFileSync(REPORT, L.join('\n'));
 console.log(`[health] wrote ${REPORT}`);

@@ -3,7 +3,7 @@ import { RtcRelay } from '../src/RtcRelay.ts';
 import type { ServerWebSocket } from 'bun';
 import type { WebSocketData } from '../src/types.ts';
 
-/** Fake socket — records sent frames, readyState=1 (OPEN). */
+/** Fake socket - records sent frames, readyState=1 (OPEN). */
 function fakeWs(room: string, open = false) {
   const sent: (string | ArrayBuffer)[] = [];
   const ws = {
@@ -77,11 +77,11 @@ describe('RtcRelay', () => {
     const b = fakeWs('closed1');       // private duel
     relay.onOpen(a); relay.onOpen(b);
     expect(relay.lobbies().map((l) => l.room)).toEqual(['open1']);
-    // a guest arrives — the room fills and drops off the list
+    // a guest arrives - the room fills and drops off the list
     const g = fakeWs('open1');
     relay.onOpen(g);
     expect(relay.lobbies()).toEqual([]);
-    // guest drops again — the open host is waiting once more
+    // guest drops again - the open host is waiting once more
     relay.onClose(g);
     expect(relay.lobbies().map((l) => l.room)).toEqual(['open1']);
   });
@@ -91,7 +91,7 @@ describe('RtcRelay', () => {
     const host = fakeWs('r', true);
     const guest = fakeWs('r');
     relay.onOpen(host); relay.onOpen(guest);
-    relay.onClose(guest);            // back to waiting — listed
+    relay.onClose(guest);            // back to waiting - listed
     expect(relay.lobbies().length).toBe(1);
     relay.onClose(host);             // host gone → lone guest isn't a lobby
     expect(relay.lobbies()).toEqual([]);

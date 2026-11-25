@@ -8,7 +8,7 @@ import { KIT_HULLS, seatKits } from '../../shared/structKits.ts';
 import { hmParseBin, hmHeight } from '../../shared/heightfield.ts';
 
 // Shipped-data tripwire: resolveMapSpec coerces malformed fields and
-// reports each one in spec.warnings (§5 "coercion reports itself") — a
+// reports each one in spec.warnings (§5 "coercion reports itself") - a
 // map file producing ANY warning carries a field the author meant to
 // take and the parser dropped or clamped. This fails on the first
 // silently-defaulted edit instead of surfacing it as a weird spawn.
@@ -23,7 +23,7 @@ function readSpecFile(f: string): unknown {
     : parseMapSpecJson(text);
 }
 
-describe('maps/*.{json,toml} — shipped specs resolve clean', () => {
+describe('maps/*.{json,toml} - shipped specs resolve clean', () => {
   it('has map files', () => {
     expect(files.length).toBeGreaterThan(10);
   });
@@ -57,7 +57,7 @@ describe('maps/*.{json,toml} — shipped specs resolve clean', () => {
   // Building-swallowing-building is the bug class: kit×kit containment
   // means a dome eats a bunker, doubled colliders, z-fighting mesh.
   // Scatter embedding (pillar through a wall joint, ported hull packs)
-  // is normal authored practice — only kit pairs gate.
+  // is normal authored practice - only kit pairs gate.
   it('no map has kit pieces interpenetrating', () => {
     const bad: string[] = [];
     for (const f of files) {
@@ -65,7 +65,7 @@ describe('maps/*.{json,toml} — shipped specs resolve clean', () => {
       for (const o of findStructureOverlaps(spec.structures)) {
         const a = spec.structures![o.a]!, b = spec.structures![o.b]!;
         if (a.kind !== 'kit' || b.kind !== 'kit') {continue;}
-        // Deck panels and piers are the arena's floor/support grid — a
+        // Deck panels and piers are the arena's floor/support grid - a
         // building on the deck and a column under a stand legitimately
         // share volume with them.
         if (a.piece === 'arenapanel' || b.piece === 'arenapanel' ||
@@ -79,7 +79,7 @@ describe('maps/*.{json,toml} — shipped specs resolve clean', () => {
   // The screenshot bug class: a kit seated on the footprint MAX (genhouse
   // keeps its deck above dirt) hangs its downhill wall in the air when
   // the site slopes. Hulls whose bottom sits at the base plane are the
-  // ground contacts — measure air under each; >3m reads as floating.
+  // ground contacts - measure air under each; >3m reads as floating.
   it('no kit piece floats above terrain', () => {
     const bad: string[] = [];
     for (const f of files) {

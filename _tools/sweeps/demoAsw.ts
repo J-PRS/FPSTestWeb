@@ -1,4 +1,4 @@
-// demoAsw.ts — locomotion autopsy for a .demo file: asw buckets,
+// demoAsw.ts - locomotion autopsy for a .demo file: asw buckets,
 // speed/altitude percentiles, energy profile, jet-burn segmentation
 // (when do burns start: grounded-launch vs airborne, duration, what
 // buys altitude), and the ascend/glide cycle structure.

@@ -20,7 +20,7 @@ const _q = new THREE.Quaternion();
 const _e = new THREE.Euler();
 const _s = new THREE.Vector3();
 
-// Part indices into the gnat swarm — order must match gnatParts().
+// Part indices into the gnat swarm - order must match gnatParts().
 const PART_BODY = 0;
 const PART_WING = 1;  // two per gnat
 const WINGS_PER = 2;
@@ -38,7 +38,7 @@ const _wingGeo = new THREE.BoxGeometry(0.9, 0.02, 0.35);
 let _bodyMat: THREE.MeshLambertMaterial | null = null;
 let _wingMat: THREE.MeshLambertMaterial | null = null;
 
-/** Swarm part table — registered once in swarms.initSwarms. */
+/** Swarm part table - registered once in swarms.initSwarms. */
 export function gnatParts(): SwarmPart[] {
   if (!_bodyMat) {_bodyMat = new THREE.MeshLambertMaterial({
     color: 0xFF_FF_FF, flatShading: true,
@@ -53,11 +53,11 @@ export function gnatParts(): SwarmPart[] {
 }
 
 /**
- * Gnat — boid-cloud harasser. The flock owns a shared cloud center that
+ * Gnat - boid-cloud harasser. The flock owns a shared cloud center that
  * chases the player; each gnat orbits a personal ring inside it with
  * noise jitter, and on its own cooldown darts in for a nip and zips back.
- * It never commits to a divebomb — harassment, not a bombing run.
- * Renders into the shared gnat swarm — owns no meshes.
+ * It never commits to a divebomb - harassment, not a bombing run.
+ * Renders into the shared gnat swarm - owns no meshes.
  */
 export class Gnat implements Targetable, SwarmSlotOwner {
   readonly species: string = 'gnat';
@@ -83,7 +83,7 @@ export class Gnat implements Targetable, SwarmSlotOwner {
   readonly dieCue = 'splat' as const;
   readonly ichor = 0x54_C0_B0; // teal-cyan gnat juice
   scale: number;
-  scoreless = true;  // fodder kills don't pump the kill counter — too trivial
+  scoreless = true;  // fodder kills don't pump the kill counter - too trivial
   lootless = true;
 
   swarmSlot = -1;
@@ -91,12 +91,12 @@ export class Gnat implements Targetable, SwarmSlotOwner {
   private hasSlots = false;
 
   private animT = Math.random() * 10;
-  yaw = 0; // net replay writes this — drives the body part orientation
+  yaw = 0; // net replay writes this - drives the body part orientation
   private flash = 0;
 
   onNip?: (gnat: Gnat) => void;
 
-  /** netDriven = server-authoritative replay — same contract as Rakk. */
+  /** netDriven = server-authoritative replay - same contract as Rakk. */
   netDriven = false;
   netId = 0;
   sim: SimFlyer | null = null;
@@ -127,7 +127,7 @@ export class Gnat implements Targetable, SwarmSlotOwner {
   constructor(scene: THREE.Scene, terrain: Terrain, pos: THREE.Vector3, uber = false) {
     this.id = nextTargetId();
     // Uber = the cloud's queen: three times the body, actually tanky, and
-    // her darts carry a real sting. She shares the cloud — the swarm orbits HER.
+    // her darts carry a real sting. She shares the cloud - the swarm orbits HER.
     this.uber = uber;
     this.radius = uber ? GNAT_RADIUS * 2.4 : GNAT_RADIUS;
     this.scale = uber ? 0.8 : 0.3;
@@ -135,7 +135,7 @@ export class Gnat implements Targetable, SwarmSlotOwner {
     if (uber) {this.color.set(0x8A_6A_1A);} // wasp queen amber
     this.pos = pos.clone();
     this.vel = new THREE.Vector3();
-    // Local authority: the same shared sim the wire replays — orbit anchor,
+    // Local authority: the same shared sim the wire replays - orbit anchor,
     // seeded dart cooldown, dart geometry all live there. bindNet
     // overwrites it when a server creature owns the id instead.
     this.sim = makeSimFlyer(this.id, { x: this.pos.x, y: this.pos.y, z: this.pos.z }, uber, this.id, 'gnat');
@@ -145,7 +145,7 @@ export class Gnat implements Targetable, SwarmSlotOwner {
     if (!this.hasSlots) {this.dead = true;}
   }
 
-  /** Cloud members share one object — set by joinCloud after construction. */
+  /** Cloud members share one object - set by joinCloud after construction. */
   joinCloud(cloud: { center: THREE.Vector3; nipGate: number }): void { this.cloud = cloud; }
 
   update(dt: number, terrain: Terrain, playerPos: THREE.Vector3): void {
@@ -184,7 +184,7 @@ export class Gnat implements Targetable, SwarmSlotOwner {
     swarm.setMatrix(PART_BODY, slot, _root);
     swarm.setColor(PART_BODY, slot, this.color.r * fr, this.color.g * fr, this.color.b * fr);
 
-    // Wings buzz at insect frequency — nearly a blur, correct for a gnat
+    // Wings buzz at insect frequency - nearly a blur, correct for a gnat
     const buzz = Math.sin(this.animT * 55) * 0.7;
     for (let i = 0; i < WINGS_PER; i += 1) {
       const side = i === 0 ? -1 : 1;

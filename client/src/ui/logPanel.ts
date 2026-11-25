@@ -1,9 +1,9 @@
-// In-game log mirror — a small scrolling console in the bottom-right so
+// In-game log mirror - a small scrolling console in the bottom-right so
 // warnings/errors are visible without opening devtools. Shows with the
 // backquote debug overlay or an Alt+Q peek (which also copies the buffer).
 // The menu DEBUG toggle is visuals-only (wireframes/gizmos) and must NOT
 // pull this panel in. Lines come live off Logger's lineListener; while
-// hidden nothing is appended — the panel reseeds from the ring buffer on
+// hidden nothing is appended - the panel reseeds from the ring buffer on
 // show so storms never do DOM work nobody can see.
 
 import { Logger, LogLevel } from '../core/Logger.js';
@@ -22,7 +22,7 @@ const LEVEL_CLASS: Partial<Record<LogLevel, string>> = {
   [LogLevel.ERROR]: 'err',
 };
 
-// Seeded lines come back as plain strings — the level lives in the
+// Seeded lines come back as plain strings - the level lives in the
 // `[LEVEL]` marker each writer stamps (logger and the console wrapper).
 function levelOf(line: string): LogLevel {
   const m = line.match(/\[(ERROR|WARN|INFO|DEBUG|LOG)\]/);
@@ -76,7 +76,7 @@ function ensurePanel(): void {
   body = document.createElement('div');
   body.className = 'lp-body';
   body.addEventListener('scroll', (): void => {
-    // Re-stick only when scrolled back to the tail — new lines must not
+    // Re-stick only when scrolled back to the tail - new lines must not
     // yank a review scroll back to the bottom.
     stick = body!.scrollTop + body!.clientHeight >= body!.scrollHeight - 8;
   });
@@ -85,7 +85,7 @@ function ensurePanel(): void {
   hudRegion('br').append(panel);
 }
 
-/** Backquote debug overlay — same visibility contract as stats/perfHud. */
+/** Backquote debug overlay - same visibility contract as stats/perfHud. */
 export function setLogOverlayVisible(show: boolean): void {
   overlay = show;
   ensurePanel();

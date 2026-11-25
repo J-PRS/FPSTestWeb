@@ -1,8 +1,8 @@
-// Parsed-GLTF scene serializer — a GLTFLoader result crossing a Worker
+// Parsed-GLTF scene serializer - a GLTFLoader result crossing a Worker
 // boundary can't postMessage as Object3D; walk it into transferable
 // typed arrays here and rebuild real THREE objects on the far side.
 // The worker pays the meshopt decode; main pays only BufferGeometry
-// construction (array wraps — no decode).
+// construction (array wraps - no decode).
 import * as THREE from 'three';
 import type { GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js';
 
@@ -41,7 +41,7 @@ function serTex(t: THREE.Texture | null): Tex | undefined {
 }
 
 function serMat(m: THREE.Material, ser: Ser): number {
-  // Rebuilding a Lambert/Physical/Basic as Standard changes the render —
+  // Rebuilding a Lambert/Physical/Basic as Standard changes the render - 
   // refuse and let the caller's own loader keep the exact material.
   if (m.type !== 'MeshStandardMaterial') {
     const e = new Error(`glbSer: material type ${m.type}`);
@@ -105,12 +105,12 @@ function serMesh(ser: Ser, mesh: THREE.Mesh | THREE.SkinnedMesh, matIdx: Map<THR
 }
 
 /** scene + animations → flat transferable. Throws on shapes we don't
- *  carry (morphs, interleaved attrs, non-bitmap textures) — callers fall
+ *  carry (morphs, interleaved attrs, non-bitmap textures) - callers fall
  *  back to a main-thread parse for those files. */
 export function serializeGltf(gltf: { scene: THREE.Group; animations: THREE.AnimationClip[] }): { data: Ser; transfers: Transferable[] } {
   const ser: Ser = { nodes: [], mats: [], clips: [], bufs: [] };
   const nodeIdx = new Map<THREE.Object3D, number>();
-  // Index pass first — skin joint refs need every node's slot before
+  // Index pass first - skin joint refs need every node's slot before
   // meshes serialize (a joint can sit below its SkinnedMesh sibling).
   gltf.scene.traverse((o): void => { nodeIdx.set(o, nodeIdx.size); });
   const matIdx = new Map<THREE.Material, number>();
@@ -154,7 +154,7 @@ export function serializeGltf(gltf: { scene: THREE.Group; animations: THREE.Anim
   const seenTex = new Set<ImageBitmap>();
   for (const m of ser.mats) {
     for (const t of [m.map, m.nrm, m.rgh, m.mtl, m.ao, m.emi]) {
-      // One bitmap may back several slots — duplicate entries in the
+      // One bitmap may back several slots - duplicate entries in the
       // transfer list throw DataCloneError on postMessage.
       if (t && !seenTex.has(t.bmp)) {seenTex.add(t.bmp); transfers.push(t.bmp);}
     }
@@ -179,7 +179,7 @@ function tex(t: Tex | undefined): THREE.Texture | null {
 }
 
 /** serialized payload → real THREE objects. Rebuild is the main-thread
- *  half — BufferGeometry wraps the transferred arrays (no decode), the
+ *  half - BufferGeometry wraps the transferred arrays (no decode), the
  *  material construction is the same work any loader would pay. */
 export function rebuildGltf(ser: Ser): GLTF {
   const mats = ser.mats.map((m): THREE.MeshStandardMaterial => {
@@ -208,7 +208,7 @@ export function rebuildGltf(ser: Ser): GLTF {
       if (n.mesh.index) {g.setIndex(new THREE.BufferAttribute(arr(ser, n.mesh.index), 1));}
       if (n.mesh.groups) {for (const x of n.mesh.groups) {g.addGroup(x.start, x.count, x.materialIndex);}}
       const mm = n.mesh.mats.map((mi): THREE.Material => mats[mi]!);
-      // A single group → single material (GLTFLoader's own shape — an
+      // A single group → single material (GLTFLoader's own shape - an
       // array-of-one reads as undefined to `mesh.material as Material`).
       const mmOrOne = mm.length === 1 ? mm[0]! : mm;
       const m = n.mesh.skin ? new THREE.SkinnedMesh(g, mmOrOne) : new THREE.Mesh(g, mmOrOne);
@@ -226,7 +226,7 @@ export function rebuildGltf(ser: Ser): GLTF {
     if (n.ud) {o.userData = n.ud;}
     for (const k of n.kids) {o.add(objs[k]!);}
   });
-  // Skeletons bind after the tree — joints can be anywhere in it.
+  // Skeletons bind after the tree - joints can be anywhere in it.
   ser.nodes.forEach((n, i): void => {
     if (!n.mesh?.skin) {return;}
     const sm = objs[i] as THREE.SkinnedMesh;

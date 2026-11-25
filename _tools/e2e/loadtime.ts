@@ -1,5 +1,5 @@
 /**
- * loadtime.ts — how fast the game opens: navigation → __test init →
+ * loadtime.ts - how fast the game opens: navigation → __test init →
  * connected → first frame. Headless cold boot, no warm cache.
  *
  *   bun _tools/e2e/loadtime.ts [--bots 0] [--runs 3]
@@ -25,14 +25,14 @@ for (let run = 0; run < RUNS; run += 1) {
   try {
     await client.waitFor('t.player', 60000);
   } catch {
-    // Dump what the page actually reached — WebGL fail, stuck import, etc.
+    // Dump what the page actually reached - WebGL fail, stuck import, etc.
     const state = await client.page.evaluate(`({
       hasTest: !!window.__test,
       ready: document.readyState,
       err: String(window.__bootErr ?? ''),
       webgl: (() => { try { const c = document.createElement('canvas'); return !!c.getContext('webgl2'); } catch (e) { return String(e); } })(),
     })`).catch((e: unknown) => String(e));
-    console.log('init timeout — page state:', JSON.stringify(state));
+    console.log('init timeout - page state:', JSON.stringify(state));
     await closeClient(client);
     continue;
   }

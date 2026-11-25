@@ -12,14 +12,14 @@ import type { EntitiesDeps } from './entities.js';
 
 // One ambient species: a live-count cap, a spawn cadence timer, and a
 // per-frame update + disposal pass over its registry. The per-species
-// blocks in entities.ts are all this shape — the table kills the copy-paste.
+// blocks in entities.ts are all this shape - the table kills the copy-paste.
 export interface Species<T extends Targetable & { dispose(): void }> {
   list: T[];
   interval: number;
   t: number;
   spawn: () => void;
   tick: (e: T, dt: number) => void;
-  /** Ambient dressing, not creature population — ?nocreatures leaves it
+  /** Ambient dressing, not creature population - ?nocreatures leaves it
    *  alone (the server gate only empties the combat-species pops too). */
   decor?: boolean;
 }
@@ -27,9 +27,9 @@ export interface Species<T extends Targetable & { dispose(): void }> {
 // Shared machinery every species block in entities.ts drives: the
 // threat-table funnel (candidates/aggro/wander), the player-damage funnel,
 // spawn-ring placement, the LOD-ticking species loop, and the small dust/
-// bolt fx emitters. Nothing here owns state of its own — it operates on
+// bolt fx emitters. Nothing here owns state of its own - it operates on
 // deps + the shared `targets` surface passed in.
-/** Structural slice of game/deployables.ts — the Deployables manager.
+/** Structural slice of game/deployables.ts - the Deployables manager.
  *  Passed lazily because deployables is constructed after this kit. */
 export interface DeployableRef {
   /** Live deployable candidates for creature brains (id `dep:N`). */
@@ -39,15 +39,15 @@ export interface DeployableRef {
 }
 
 // Contact DPS a committed creature deals to a deployable it's standing on.
-// Generic funnel — per-species bite damage lives in each entity's onHit,
+// Generic funnel - per-species bite damage lives in each entity's onHit,
 // which only reaches the player; gnaw is the deployable-specific path.
 const DEP_GNAW_DPS = 10;
 
-// Rare uber roll — ambient (no-pos) spawns only. Event/demo/director
+// Rare uber roll - ambient (no-pos) spawns only. Event/demo/director
 // spawns pass an explicit pos and never surprise-upgrade unless asked.
 const rollUber = (): boolean => Math.random() < UBER_CHANCE;
 
-// Living-population check — every species spawn gate filters out dead
+// Living-population check - every species spawn gate filters out dead
 // members; counting in-place avoids a temp array per spawn attempt.
 function atCap<T extends { dead: boolean }>(list: T[], max: number): boolean {
   let n = 0;
@@ -100,14 +100,14 @@ class SpeciesKitImpl {
 
 
   // Remove a dead/disposed entity from its registry AND the shared targets
-  // surface — the targets array is what projectiles and blasts iterate.
+  // surface - the targets array is what projectiles and blasts iterate.
   removeTarget = <T extends Targetable>(list: T[], i: number, e: T): void  => {
     list.splice(i, 1);
     const ti = this.targets.indexOf(e);
     if (ti !== -1) {this.targets.splice(ti, 1);}
   }
 
-  // Spawn position on a ring around the player — every ambient spawn uses it.
+  // Spawn position on a ring around the player - every ambient spawn uses it.
   ringPos = (min: number, max: number): THREE.Vector3  => {
     const ang = Math.random() * Math.PI * 2;
     const dist = min + Math.random() * (max - min);
@@ -120,56 +120,56 @@ class SpeciesKitImpl {
   // Enemy-contact damage funnel: knockback + server env-damage + hit flash.
   // Identical at every onHit/onSting/onClaw/onBoltHit site. `deathText` is
   // the kill-feed attribution ("devoured by a crawler") recorded in case
-  // this damage is the killing blow — the server only reports 'environment'.
+  // this damage is the killing blow - the server only reports 'environment'.
   hurtPlayer = (fromPos: THREE.Vector3, force: number, damage: number, deathText: string, reach?: number, attacker?: { vel?: THREE.Vector3 } & object): boolean  => {
     const p = this.deps.lazyPlayer();
     if (p.isDead) {return false;} // corpse shouldn't get knocked around or re-hurt
-    // Victim check — a creature's bite fires for whomever ITS threat table
+    // Victim check - a creature's bite fires for whomever ITS threat table
     // committed to. Only an EXPLICIT local commitment hurts this client: a
     // remote target means their sim claims it, and a NULL target means the
-    // creature is wandering a waypoint and bit empty air — not you.
-    // (Was: every bite anywhere on the map drained the local player — the
+    // creature is wandering a waypoint and bit empty air - not you.
+    // (Was: every bite anywhere on the map drained the local player - the
     // 300m-away phantom hits in the logs.)
     if (attacker) {
       const brain = this.targetReg.for(attacker);
       const t = brain.target;
-      // Committed to someone else — their sim claims it, not yours.
+      // Committed to someone else - their sim claims it, not yours.
       if (t && t.id !== 'local') {return false;}
-      // No commitment: a waypoint bite is biting air — UNLESS the creature
+      // No commitment: a waypoint bite is biting air - UNLESS the creature
       // is frenzied, where its thrash lunges at your last-known position
       // are real contact and landing one is legit. This is what keeps
       // point-blank cloak sniping dangerous.
       if (!t && brain.frenzyT <= 0) {return false;}
-      // "Always miss the first time" — a creature that JUST committed to you
+      // "Always miss the first time" - a creature that JUST committed to you
       // whiffs its opening strike instead of arriving pre-warmed. Reads as a
       // warning shot: you get a beat to react before contact damage starts.
       if (brain.engagedT < this.ENGAGE_GRACE) {return false;}
     }
-    // Reach gate — melee callers pass their contact reach. A hit landing
+    // Reach gate - melee callers pass their contact reach. A hit landing
     // from beyond it is a phantom: triggers fire against the brain's
     // lastSeen snapshot (refreshed on eval ticks, up to ~2.5s stale), so a
     // fast-skating player takes damage where they WERE, not where they
-    // ARE. The creature still bites — it just bites your ghost. Whiff it:
+    // ARE. The creature still bites - it just bites your ghost. Whiff it:
     // "oh shit I dodged that" moments are earned by being somewhere else.
     if (reach !== undefined) {
-      // netDriven attackers replay the authority's sim — the strike was
+      // netDriven attackers replay the authority's sim - the strike was
       // already adjudicated server-side, so the reach gate can only ever
       // false-positive on replica lag (the soak's ×33 scarab siege: a
       // stationary replica 10-20m behind truth reads as a reach lie, and
-      // the whiff then DROPPED the damage claim entirely — server-valid
+      // the whiff then DROPPED the damage claim entirely - server-valid
       // hits landing as damage-from-nowhere echoes instead).
-      // netDriven flag, not .sim — locals run the same shared sim type
+      // netDriven flag, not .sim - locals run the same shared sim type
       // (constructor seeds it), so .sim would mark every attacker wired.
       const netDriven = attacker !== undefined && (attacker as { netDriven?: boolean }).netDriven === true;
       const d = fromPos.distanceTo(p.pos);
       if (d > reach && !netDriven) {
-        // Ski-speed whiffs are earned dodges, not bugs — the strike fired on
+        // Ski-speed whiffs are earned dodges, not bugs - the strike fired on
         // a lastSeen snapshot and a fast mover is already gone. Only a whiff
         // against a slow/stationary player means the reach math lied.
         // A swarm besieging a stationary player whiffs EVERY bite, so the
-        // warn folds repeats per species into ×N — a siege reads as one
+        // warn folds repeats per species into ×N - a siege reads as one
         // line, not a scroll.
-        // Ski-speed whiffs are earned dodges, not bugs — the strike fired
+        // Ski-speed whiffs are earned dodges, not bugs - the strike fired
         // on a lastSeen snapshot and a fast mover is already gone. Same
         // on the attacker side: a netDriven creature/ball replaying at
         // ~40 m/s legitimately reads ~20m off the snapshot it bit on, so
@@ -204,7 +204,7 @@ fold.count += 1;
     return true;
   }
 
-  // Melee/bite call-site shorthand — every species' onBite/onSting/onClaw
+  // Melee/bite call-site shorthand - every species' onBite/onSting/onClaw
   // was the same uber-scaled funnel: force×k, dmg×k, uber death text, reach
   // = radius + gap. One entry point keeps the variants consistent.
   bite = (
@@ -240,7 +240,7 @@ fold.count += 1;
     return dmg;
   }
 
-  // Compact orange pop shared by turret shells, totem bolts, mines — reads
+  // Compact orange pop shared by turret shells, totem bolts, mines - reads
   // as a small explosion, not a rocket.
   boltPop = (pos: THREE.Vector3, scale: number, color: number, shake: number): void  => {
     this.deps.world.explosions.push(new Explosion(this.deps.scene, pos, false, 0, this.deps.lazyTerrain(), scale, color));
@@ -248,18 +248,18 @@ fold.count += 1;
     sfx.explosionAt(pos, false);
   }
 
-  // ?spawns=random — waveDirector's flat random mode suppresses ambient
+  // ?spawns=random - waveDirector's flat random mode suppresses ambient
   // per-species spawn timers so the total budget isn't double-spent.
   readonly RANDOM_SPAWNS = urlParams.randomSpawns;
 
-  // AI LOD — distant enemies tick at reduced rate so swarm counts don't
+  // AI LOD - distant enemies tick at reduced rate so swarm counts don't
   // scale the CPU linearly. Accumulated dt keeps AI math time-correct;
   // 20Hz mid / 5Hz far is invisible at those distances.
   readonly AI_LOD_MID_SQ = 120 * 120;
   readonly AI_LOD_FAR_SQ = 300 * 300;
   readonly AI_LOD_MID_DT = 1 / 20;
   readonly AI_LOD_FAR_DT = 1 / 5;
-  // Bucket phase — accumulators start pre-charged by id%8 so a wave of
+  // Bucket phase - accumulators start pre-charged by id%8 so a wave of
   // entities entering a band together doesn't all tick on the same frame
   // (the server sims stagger the same way).
   readonly LOD_BUCKETS = 8;
@@ -269,7 +269,7 @@ fold.count += 1;
   updateSpecies = <T extends Targetable & { dispose(): void }>(s: Species<T>, dt: number): void  => {
     s.t += dt;
     // authoritySims() rooms own their creature population on the wire
-    // — a local ambient spawn is invisible to the server and its bites
+    // - a local ambient spawn is invisible to the server and its bites
     // claim unverifiable envDamage (envdmg.far). P2P hosts keep local
     // species: their rooms carry no creature sim.
     const wireOwned = this.deps.lazyNetworkManager()?.authoritySims() ?? false;
@@ -281,7 +281,7 @@ fold.count += 1;
     for (let i = s.list.length - 1; i >= 0; i -= 1) {
       const e = s.list[i]!;
       // Wire-owned room: a !netDriven entry is a pre-connect local the
-      // server never minted — cull it like netKill does for balls.
+      // server never minted - cull it like netKill does for balls.
       // Decor species stay (ambient dressing, no interactive claims).
       if (wireOwned && !s.decor && !(e as { netDriven?: boolean }).netDriven) {e.dead = true;}
       const tickDt = this.lodTick(e, e.pos.distanceToSquared(playerPos), dt);
@@ -295,7 +295,7 @@ fold.count += 1;
     }
   }
 
-  // Accumulated LOD dt for one entity this frame — 0 = skip the tick.
+  // Accumulated LOD dt for one entity this frame - 0 = skip the tick.
   lodTick = (e: Targetable, dSq: number, dt: number): number  => {
     let tier = 0;
     if (dSq > this.AI_LOD_FAR_SQ) {tier = this.AI_LOD_FAR_DT;}
@@ -308,13 +308,13 @@ fold.count += 1;
   }
 
   // Gnaw: a creature committed to a deployable and standing on it chews
-  // it down — reach envelope is generous since bite anim reach varies.
+  // it down - reach envelope is generous since bite anim reach varies.
   /** Ambient spawn gate: authority rooms own their population on the
    *  wire; offline rooms spawn locally unless gated off. Ambient
-   *  spawning is owned by this one path — director spawns are gated in
+   *  spawning is owned by this one path - director spawns are gated in
    *  gameLoop (per-species isPlaying guards are harmless defense).
-   *  ?spawns=random: ambient timers stay off — the random director owns
-   *  population so the total budget isn't double-spent. ?nocreatures —
+   *  ?spawns=random: ambient timers stay off - the random director owns
+   *  population so the total budget isn't double-spent. ?nocreatures - 
    *  the lobby sim-gate on the local ambient population. */
   private maybeAmbientSpawn<T extends Targetable & { dispose(): void }>(s: Species<T>, wireOwned: boolean): void {
     if (wireOwned || this.RANDOM_SPAWNS || this.deps.lazyDemoManager()?.isPlaying || (urlParams.noCreatures && !s.decor)) {return;}
@@ -339,11 +339,11 @@ fold.count += 1;
     this.deps.lazyEffects().spawnJumpDust(e.pos);
   }
 
-  // rollUber + atCap live at module scope — no closure state needed.
+  // rollUber + atCap live at module scope - no closure state needed.
 
   // Ground dust: distance-based emission, so faster movers naturally puff
   // more and a standing creature puffs nothing. SpawnMoveDust scales the
-  // puff itself by speed + body radius — rollers roostertail, grubs barely
+  // puff itself by speed + body radius - rollers roostertail, grubs barely
   // stir the dirt. Per-entity accumulator dies with the entity.
   readonly dustAcc = new WeakMap<Targetable, number>();
   kickDust = (e: { dead: boolean; pos: THREE.Vector3; vel: THREE.Vector3; radius: number } & Targetable, dt: number): void  => {
@@ -351,7 +351,7 @@ fold.count += 1;
     const sp = Math.hypot(e.vel.x, e.vel.z);
     if (sp < 2) {return;} // creepers don't raise dust
     const gy = this.deps.lazyTerrain().getHeight(e.pos.x, e.pos.z);
-    if (e.pos.y - gy > e.radius * 2.5) {return;} // airborne — no ground contact
+    if (e.pos.y - gy > e.radius * 2.5) {return;} // airborne - no ground contact
     const acc = (this.dustAcc.get(e) ?? 0) + sp * dt;
     const spacing = e.radius * 1.5 + 0.4;
     if (acc >= spacing) {
@@ -360,9 +360,9 @@ fold.count += 1;
     }
   }
 
-  // Flyer slipstream — same distance-accumulator pattern as kickDust but
+  // Flyer slipstream - same distance-accumulator pattern as kickDust but
   // sparser, higher speed floor, and subtle by design: singular fliers
-  // only (rakks, seekers, overlords). NOT for boid clouds or buzzards —
+  // only (rakks, seekers, overlords). NOT for boid clouds or buzzards - 
   // a hundred faint motes is a hundred draw-submit worth of noise.
   readonly trailAcc = new WeakMap<Targetable, number>();
   kickTrail = (e: { dead: boolean; pos: THREE.Vector3; vel: THREE.Vector3 } & Targetable, dt: number): void  => {
@@ -370,7 +370,7 @@ fold.count += 1;
     const sp = Math.hypot(e.vel.x, e.vel.z);
     if (sp < 6) {return;} // hovering/circling slow = no trail
     const acc = (this.trailAcc.get(e) ?? 0) + sp * dt;
-    const spacing = 2.5 + Math.random() * 1.5; // irregular — no dotted-line uniformity
+    const spacing = 2.5 + Math.random() * 1.5; // irregular - no dotted-line uniformity
     if (acc >= spacing) {
       this.trailAcc.set(e, acc - spacing);
       this.deps.lazyEffects().spawnFlyTrail(e.pos, e.vel, sp);

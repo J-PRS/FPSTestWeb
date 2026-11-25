@@ -6,7 +6,7 @@
 [console.warn] [.WebGL-0x18c40017c400] GL_INVALID_OPERATION: glDrawElements: Mismatch between texture format and sampler type (signed/unsigned/float/shadow).
 [console.warn] [.WebGL-0x18c40017c400] GL_INVALID_OPERATION: glDrawElements: Mismatch between texture format and sampler type (signed/unsigned/float/shadow).
 [console.warn] [.WebGL-0x18c40017c400] GL_INVALID_OPERATION: glDrawElements: Mismatch between texture format and sampler type (signed/unsigned/float/shadow).
-init 27054ms, connected 27375ms — watching 25s
+init 27054ms, connected 27375ms - watching 25s
 {
  "programs": 33,
  "marks": [

@@ -4,10 +4,10 @@ import type { ServerMessage } from '../../../shared/protocol.ts';
 
 // The zombie-seat regression a headless soak ran into: a seat believed
 // itself connected for 75s while every keepalive (ping/stateHash),
-// broadcast, and tick was dark — only inputSync trickled. Server-side
+// broadcast, and tick was dark - only inputSync trickled. Server-side
 // that reads as "this socket exists but the room never emits to it."
-// A live human seat MUST see periodic keepalives — ping round-robins
-// every ~0.5s per human and stateHash ticks the whole room — so this is
+// A live human seat MUST see periodic keepalives - ping round-robins
+// every ~0.5s per human and stateHash ticks the whole room - so this is
 // the wire-vitality invariant the soak was collecting but never asserting.
 describe('scenario: seat keepalive', () => {
   it('a joined human seat receives ping + stateHash inside 5s of ticks', () => {
@@ -25,7 +25,7 @@ describe('scenario: seat keepalive', () => {
     step(room, 100); // 5s of sim ticks
     const types = new Set(got.map((m) => m.type));
     expect(types.has('ping')).toBe(true);
-    // stateHash rides TickLoop's wall-clock interval, not Room.sims —
+    // stateHash rides TickLoop's wall-clock interval, not Room.sims - 
     // unreachable in a stepped harness. ping alone is the seat-vitality
     // contract the soak canary asserts on the far end.
   });

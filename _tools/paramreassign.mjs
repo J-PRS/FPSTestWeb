@@ -35,7 +35,7 @@ for (const [f, list] of byF) {
     for (let i = ln - 1; i >= Math.max(0, ln - 80); i--) {
       const l = lines[i];
       if (/\bif\b|\bfor\b|\bwhile\b|\bswitch\b|\bcatch\b|=>/.test(l) && !/function|constructor|\)\s*[:{]/.test(l)) {
-        // control-flow or arrow — keep scanning but remember arrow = abort
+        // control-flow or arrow - keep scanning but remember arrow = abort
         if (/=>/.test(l) && !/\bfunction\b/.test(l)) { break; }
       }
       if (/[({]\s*$|\)\s*[:{]|\)\s*=>\s*\{|\bfunction\b.*\(/.test(l) && l.includes('(')) {

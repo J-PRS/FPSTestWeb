@@ -17,8 +17,8 @@ import { bindNetSim, applyNetEdgeSim, updateNetSim, updateLocalSim, claimDamageM
 
 const _dir = new THREE.Vector3();
 
-// Part indices into the scarab swarm — order must match scarabParts().
-const LEGS_PER = 6;   // beetle, not spider — six legs
+// Part indices into the scarab swarm - order must match scarabParts().
+const LEGS_PER = 6;   // beetle, not spider - six legs
 const EYES_PER = 2;
 
 // Dome carapace + small head lobe merged into one instanced draw.
@@ -26,7 +26,7 @@ let _bodyGeo: THREE.BufferGeometry | null = null;
 function bodyGeo(): THREE.BufferGeometry {
   if (!_bodyGeo) {
     const shell = new THREE.IcosahedronGeometry(1, 0);
-    shell.scale(0.8, 0.55, 1); // hard dome — the beetle silhouette
+    shell.scale(0.8, 0.55, 1); // hard dome - the beetle silhouette
     shell.translate(0, 0.25, -0.1);
     const head = new THREE.IcosahedronGeometry(0.35, 0);
     head.scale(1, 0.6, 0.8);
@@ -35,13 +35,13 @@ function bodyGeo(): THREE.BufferGeometry {
   }
   return _bodyGeo;
 }
-// Stubby scythe leg — a single angled cone, cheap per instance
+// Stubby scythe leg - a single angled cone, cheap per instance
 let _legGeo: THREE.BufferGeometry | null = null;
 function legGeo(): THREE.BufferGeometry {
   if (!_legGeo) {
     _legGeo = new THREE.ConeGeometry(0.05, 0.7, 4);
-    // Short scuttle stubs again — but REACHING now: the root seats 0.55r
-    // low so ground is only −0.45 local; tip lands right on it.
+    // Short scuttle stubs again - but REACHING now: the root seats 0.55r
+    // low so ground is only -0.45 local; tip lands right on it.
     _legGeo.rotateZ(Math.atan2(-0.35, -0.55)); // tip down-out
     _legGeo.translate(0.2, -0.28, 0);
   }
@@ -52,7 +52,7 @@ let _bodyMat: THREE.MeshLambertMaterial | null = null;
 let _eyeMat: THREE.MeshBasicMaterial | null = null;
 let _eyeGeo: THREE.PlaneGeometry | undefined = undefined;
 
-/** Swarm part table — registered once in swarms.initSwarms. */
+/** Swarm part table - registered once in swarms.initSwarms. */
 export function scarabParts(): SwarmPart[] {
   if (!_bodyMat) {_bodyMat = new THREE.MeshLambertMaterial({
     color: 0xFF_FF_FF, flatShading: true,
@@ -70,9 +70,9 @@ export function scarabParts(): SwarmPart[] {
 }
 
 /**
- * Scarab — cannon fodder. Spawns in packs, skitters at you fast with a
+ * Scarab - cannon fodder. Spawns in packs, skitters at you fast with a
  * lateral zigzag, and nibbles on contact. Dies to anything; dangerous
- * only as a crowd. Renders into the shared scarab swarm — owns no meshes.
+ * only as a crowd. Renders into the shared scarab swarm - owns no meshes.
  */
 export class Scarab implements Targetable, SwarmSlotOwner {
   readonly species: string = 'scarab';
@@ -91,7 +91,7 @@ export class Scarab implements Targetable, SwarmSlotOwner {
   readonly dieCue = 'splat' as const;
   readonly ichor = 0x3F_C9_B0; // teal hemolymph under the dark shell
   scale: number;
-  // Uber = "dreadbeetle": bigger, harder to pop — the shared sim carries
+  // Uber = "dreadbeetle": bigger, harder to pop - the shared sim carries
   // its motion; entities reads these for the hit funnel.
   biteDamage: number;
   biteForce: number;
@@ -103,9 +103,9 @@ export class Scarab implements Targetable, SwarmSlotOwner {
   animT = Math.random() * 10;
   yaw = 0; // net replay writes this from the sim
   flash = 0;
-  private biteCd = 0; // contact-hit throttle — the server gates its own funnel the same way
+  private biteCd = 0; // contact-hit throttle - the server gates its own funnel the same way
 
-  /** netDriven = server-authoritative replay (shared hop sim) — see
+  /** netDriven = server-authoritative replay (shared hop sim) - see
    *  Crawler.bindNet; offline instances leave it false. */
   netDriven = false;
   netId = 0;
@@ -124,7 +124,7 @@ export class Scarab implements Targetable, SwarmSlotOwner {
     applyNetEdgeSim(this, m);
   }
 
-  // Burrow-in state (set by spawn) — slides up out of the ground on emerge
+  // Burrow-in state (set by spawn) - slides up out of the ground on emerge
   emergeT = 0;
   emergeDepth = 0;
   emergeRestY = 0;
@@ -140,9 +140,9 @@ export class Scarab implements Targetable, SwarmSlotOwner {
     this.uber = uber;
     this.radius = uber ? SCARAB_RADIUS * 1.7 : SCARAB_RADIUS;
     this.scale = uber ? 1.1 : 0.45;
-    this.biteDamage = uber ? 12 : 0; // entities reads these — normal uses the shared consts
+    this.biteDamage = uber ? 12 : 0; // entities reads these - normal uses the shared consts
     this.biteForce = uber ? 14 : 0;
-    if (uber) {this.color.set(0x6A_4A_20);} // bronze shell — reads "the big one"
+    if (uber) {this.color.set(0x6A_4A_20);} // bronze shell - reads "the big one"
     this.pos = pos.clone();
     this.pos.y = terrain.getHeight(pos.x, pos.z) + this.radius;
     this.vel = new THREE.Vector3();
@@ -220,7 +220,7 @@ export class Scarab implements Targetable, SwarmSlotOwner {
 
   applyKnockback(from: THREE.Vector3, force: number): void {
     if (!Number.isFinite(from.x + from.y + from.z + force)) {return;}    _dir.copy(this.pos).sub(from).normalize();
-    // Featherweight — blasts LAUNCH fodder, that's the fun
+    // Featherweight - blasts LAUNCH fodder, that's the fun
     const s = this.sim;
     if (s) {
       s.vx += _dir.x * force * 1.8; s.vy += _dir.y * force * 1.8 + force * 0.6; s.vz += _dir.z * force * 1.8;

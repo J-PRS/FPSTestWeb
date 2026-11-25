@@ -20,7 +20,7 @@ for (const f of files) {
     if (!m) return;
     const [, typeKw, clause, path] = m;
     if (!clause.startsWith('{')) {
-      // default or namespace import — leave alone but note
+      // default or namespace import - leave alone but note
       (groups.get(path) ?? groups.set(path, []).get(path)).push({ line: i, raw: s, complex: true });
       return;
     }

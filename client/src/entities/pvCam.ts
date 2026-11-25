@@ -13,7 +13,7 @@ export const TP_FOCUS = 180;  // camera converges on the aim point at this range
 const _obTarget = new THREE.Vector3(); // observer drift target - scratch
 
 // Camera paths: first/third-person boom, frozen (demo playback), and the
-// T1/T2 observer free-fly rig — plus the feet gizmo that shares their
+// T1/T2 observer free-fly rig - plus the feet gizmo that shares their
 // terrain reads.
 
 export function updateCamera(v: PlayerVisuals, camera: THREE.PerspectiveCamera, terrain: Terrain, cam: { pos: THREE.Vector3; yaw: number; pitch: number; thirdPerson: boolean; orbit?: { yaw: number; pitch: number }; dist?: number }): void {
@@ -22,7 +22,7 @@ export function updateCamera(v: PlayerVisuals, camera: THREE.PerspectiveCamera, 
       // Middle-mouse inspect cam: boom rides the ORBIT angles (detached from
       // aim yaw/pitch) and frames the body, so spinning the view never moves
       // the crosshair. Camera sits on the far side of `pos` from the orbit
-      // direction — drag left to walk the view around him.
+      // direction - drag left to walk the view around him.
       const back = dist ?? TP_BACK;
       const ax = Math.cos(orbit.pitch) * Math.sin(orbit.yaw);
       const ay = Math.sin(orbit.pitch);
@@ -40,7 +40,7 @@ export function updateCamera(v: PlayerVisuals, camera: THREE.PerspectiveCamera, 
       return;
     }
     if (thirdPerson) {
-      // Spherical orbit: the boom opposes the FULL aim vector — aim down
+      // Spherical orbit: the boom opposes the FULL aim vector - aim down
       // and the camera swings up overhead, aim up and it drops low behind
       // you. This is what separates a chase cam from "FP moved back".
       const ax = Math.cos(pitch) * Math.sin(yaw);
@@ -55,7 +55,7 @@ export function updateCamera(v: PlayerVisuals, camera: THREE.PerspectiveCamera, 
       if (camera.position.y < groundAtCam + 0.25) {
         camera.position.y = groundAtCam + 0.25;
       }
-      // Converge on the aim point at TP_FOCUS range, not parallel gaze —
+      // Converge on the aim point at TP_FOCUS range, not parallel gaze -
       // the slight downward tilt toward YOU is what drops the body into
       // the lower third and makes it feel like a chase cam, while the
       // crosshair still lands shots at typical engagement distances
@@ -71,7 +71,7 @@ export function updateCamera(v: PlayerVisuals, camera: THREE.PerspectiveCamera, 
     if (camera.position.y < groundAtCam + 0.25) {
       camera.position.y = groundAtCam + 0.25;
     }
-    // Look target from the CLAMPED camera position — if the eye got lifted
+    // Look target from the CLAMPED camera position - if the eye got lifted
     // above the terrain while pos sits lower (dead-observer noclip), aiming
     // at pos would tilt the view pitch. yaw/pitch must mean mouse-look only.
     const tx = camera.position.x + Math.cos(pitch) * Math.sin(yaw);
@@ -80,14 +80,14 @@ export function updateCamera(v: PlayerVisuals, camera: THREE.PerspectiveCamera, 
     camera.lookAt(tx, ty, tz);
   }
 
-  // Feet marker — pinned to the terrain surface below the player, tinted
+  // Feet marker - pinned to the terrain surface below the player, tinted
   // by the live ASW bucket (same classifier the scoreboard accrues with).
   // Rides getRenderedHeight too: the mesh chord sits above the heightfield
   // on slopes, and a heightfield-only pin dug the ring into the visuals.
 export function updateFeetMarker(v: PlayerVisuals, terrain: Terrain, pos: THREE.Vector3, feetY = pos.y, speed = 0, skiing = false): void {
     const groundY = Math.max(terrain.getHeight(pos.x, pos.z), terrain.getRenderedHeight(pos.x, pos.z));
     v.groundGizmo.position.set(pos.x, groundY + 0.05, pos.z);
-    // Conform the ring's verts to the rendered chord — a flat disc
+    // Conform the ring's verts to the rendered chord - a flat disc
     // (or even a normal-tilted one) digs into curved terrain across its
     // span. Standard terrain-decal trick: each vertex reads its own
     // height, so the decal can't clip at any angle. 98 verts ~ free.
@@ -108,14 +108,14 @@ export function updateFrozenCamera(v: PlayerVisuals, camera: THREE.PerspectiveCa
     updateFeetMarker(v, terrain, pos);
   }
 
-  // T1/T2 observer mode while dead: you become a ghost — free mouse-look
+  // T1/T2 observer mode while dead: you become a ghost - free mouse-look
   // plus noclip flight (WASD + Space to rise, Shift to sink) until the
   // server respawns you. No forced camera motion, so zero sim-sickness
   // risk; the player drives the view like T1's observer/Tab mode.
 export function updateObserverCam(v: PlayerVisuals, dt: number, camera: THREE.PerspectiveCamera, terrain: Terrain, pos: THREE.Vector3, ...rest: [vel: THREE.Vector3, yaw: number, pitch: number, input: { forward: number; right: number; jumpHeld: boolean; shiftDown: boolean }]): void {
     const [vel, yaw, pitch, input] = rest;
     // Ghost drift, not sprint: 12 m/s ceiling reached through an
-    // exponential ramp (~0.25s to bite) and released the same way — a
+    // exponential ramp (~0.25s to bite) and released the same way - a
     // dead cam that snaps to full speed reads as alive-and-moving.
     // `vel` doubles as the drift accumulator (the dead body's sim
     // velocity is dead weight anyway); it enters holding whatever the
@@ -137,10 +137,10 @@ export function updateObserverCam(v: PlayerVisuals, dt: number, camera: THREE.Pe
     pos.addScaledVector(vel, dt);
     // Terrain collider, spectator-flavored: the floor under the EYE always
     // holds, and when the view pitches down the terrain ahead of the eye
-    // matters too — the near plane is what dirt clips. Blend the look-dir
+    // matters too - the near plane is what dirt clips. Blend the look-dir
     // footprint in by sin(pitch): level flight is only clamped by ground
     // below, steep-down flight is clamped by the slope it's about to face.
-    // Creature/projectile collision stays off — it's a ghost, just not a
+    // Creature/projectile collision stays off - it's a ghost, just not a
     // dirty one.
     let groundY = terrain.getHeight(pos.x, pos.z);
     const down = Math.max(0, -Math.sin(pitch)); // pitch<0 = looking down
@@ -154,7 +154,7 @@ export function updateObserverCam(v: PlayerVisuals, dt: number, camera: THREE.Pe
       );
       if (aheadY > groundY) {groundY += (aheadY - groundY) * down;}
     }
-    const floorY = groundY + 0.6; // eye clearance — not a buried-body fight
+    const floorY = groundY + 0.6; // eye clearance - not a buried-body fight
     if (pos.y < floorY) {pos.y = floorY; vel.y = Math.max(0, vel.y);} // floor holds the drift too
     updateCamera(v, camera, terrain, { pos, yaw, pitch, thirdPerson: false }); // keeps the camera above the terrain surface
   }

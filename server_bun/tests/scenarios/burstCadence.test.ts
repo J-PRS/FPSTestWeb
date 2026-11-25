@@ -7,7 +7,7 @@ describe('scenario: fire cadence', () => {
       bases: { alpha: { x: -100, y: 60, z: 0 }, bravo: { x: 100, y: 60, z: 0 } } }, 'tdm');
     const w = watch(room);
     const [a, b] = [...room.players.getAllPlayers().values()].filter((p) => p.isBot);
-    // 25m — inside BOT_FIRE_RANGE, far enough to keep them shooting.
+    // 25m - inside BOT_FIRE_RANGE, far enough to keep them shooting.
     for (let i = 0; i < 20; i++) {
       pin(room, a!.id, { x: -12, y: 31, z: 0 });
       pin(room, b!.id, { x: 12, y: 31, z: 0 });
@@ -17,7 +17,7 @@ describe('scenario: fire cadence', () => {
     for (let i = 0; i < 200; i++) {
       pin(room, a!.id, { x: -12, y: 31, z: 0 });
       pin(room, b!.id, { x: 12, y: 31, z: 0 });
-      // Kills teleport the survivor off the staging — keep them in the duel.
+      // Kills teleport the survivor off the staging - keep them in the duel.
       a!.health = 500; b!.health = 500;
       step(room, 1);
     }
@@ -26,7 +26,7 @@ describe('scenario: fire cadence', () => {
     // 10 sim-seconds: the arsenal rate-gates to the weapon's own interval
     // (Bolt 0.8s → ~12 max, Disc 1.0s → ~10, minus acquisition delay), so
     // sustained fire measures ~8-11. A regression to timid plinking lands
-    // under half that — the floor stays well above "stopped fighting".
+    // under half that - the floor stays well above "stopped fighting".
     expect(shots).toBeGreaterThanOrEqual(6);
   });
 });

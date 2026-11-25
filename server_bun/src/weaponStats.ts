@@ -1,5 +1,5 @@
 /**
- * weaponStats — balance telemetry. Every credited hit routes through
+ * weaponStats - balance telemetry. Every credited hit routes through
  * CombatHandler.applyHit, so one hook records the whole picture per
  * room mode: damage dealt, hits, and kills per weapon (non-weapon
  * sources like turrets/mines key on their log label). Human vs bot
@@ -7,12 +7,12 @@
  * differently than one that works for people.
  *
  * Persistence: a rollup appends to logs/weaponstats.jsonl every FLUSH_MS
- * (and /weaponstats serves the live in-memory table) — accumulated data
+ * (and /weaponstats serves the live in-memory table) - accumulated data
  * survives restarts, the same convention as matches.jsonl.
  */
 import { logger } from './logger.ts';
 
-// This module rides p2p/host.ts into the browser bundle — node builtins
+// This module rides p2p/host.ts into the browser bundle - node builtins
 // are externalized stubs there, so fs resolves lazily inside flush()
 // (never called client-side) instead of at import time.
 const NODE = typeof window === 'undefined';
@@ -22,7 +22,7 @@ async function statsFile(): Promise<{ dir: string; file: string } | null> {
   if (!statsPaths) {
     const { dirname, join } = await import('node:path');
     const { fileURLToPath } = await import('node:url');
-    // import.meta.dir is Bun-only — the vitest suite imports this too.
+    // import.meta.dir is Bun-only - the vitest suite imports this too.
     const here = (import.meta as { dir?: string }).dir ?? dirname(fileURLToPath(import.meta.url));
     const dir = join(here, '..', '..', 'logs');
     statsPaths = { dir, file: join(dir, 'weaponstats.jsonl') };
@@ -38,20 +38,20 @@ export interface WeaponRow {
   hitsRaw: number;
   damage: number;
   kills: number;
-  /** Trigger pulls — shots×firePeriod = trigger-uptime seconds, the
+  /** Trigger pulls - shots×firePeriod = trigger-uptime seconds, the
    *  K/s denominator that stays honest across weapon switching. */
   shots: number;
-  /** Shot counts by shooter→aim distance band — a weapon spammed out of
+  /** Shot counts by shooter→aim distance band - a weapon spammed out of
    *  its band shows as volume where it can't connect. */
   dist?: { [band: string]: number };
-  /** Trigger pulls that connected at least once — deduped on shotId so
+  /** Trigger pulls that connected at least once - deduped on shotId so
    *  a flak fan or an aoe multi-tag counts ONE connect, not one per
    *  pellet/victim. `hits` stays pellet-level for damage accounting. */
   conn: number;
-  /** Outcome per distance band — where a gun actually converts vs where
+  /** Outcome per distance band - where a gun actually converts vs where
    *  it just makes noise. `dist` alone can't say that. */
   band?: { [band: string]: { h: number; d: number; k: number } };
-  /** Bot-authored share of damage — >0.9 means the weapon's numbers come
+  /** Bot-authored share of damage - >0.9 means the weapon's numbers come
    *  from aim-bot fights, not representative of human play. */
   botDamage: number;
   botKills: number;
@@ -61,15 +61,15 @@ interface ModeTable { [source: string]: WeaponRow }
 interface RoomTable { [mode: string]: ModeTable }
 
 // Balance telemetry beyond raw damage:
-// - deaths: kill locations binned to 10m cells — heatmaps expose spawn
+// - deaths: kill locations binned to 10m cells - heatmaps expose spawn
 //   traps, dead zones, and dominant sightlines per map/mode.
-// - ttk: first-hit→kill ms per weapon source — raw damage overstates
+// - ttk: first-hit→kill ms per weapon source - raw damage overstates
 //   spray weapons; engagement time is the real lethality signal.
-// - flags: carrier hold ms on cap, dropped ms on return — answers
+// - flags: carrier hold ms on cap, dropped ms on return - answers
 //   "do flags die on the stand or never reach midfield".
 interface TtkRow { n: number; totalMs: number }
 interface FlagRow { caps: number; holdMs: number; returns: number; dropMs: number }
-// speeds: kill moments binned to 5 m/s buckets for shooter and victim —
+// speeds: kill moments binned to 5 m/s buckets for shooter and victim - 
 // Tribes balance lives on movement; if kills only happen at low speed
 // the game is a foot-shooter, not a ski game.
 interface SpeedBins { [bucket: string]: number }
@@ -77,7 +77,7 @@ interface SpeedBins { [bucket: string]: number }
 // |vy| > 4 m/s at kill moment reads as airborne (a ski crest or jet
 // climb always carries vertical speed; walking never does).
 interface SpeedRow { shooter: SpeedBins; victim: SpeedBins; airShooter: number; airVictim: number }
-// pickups: economy funnel per pickup kind — spawned vs banked vs decayed.
+// pickups: economy funnel per pickup kind - spawned vs banked vs decayed.
 // A kind that mostly decays means drops outpace collectors (bots under-
 // farm, or the loot isn't worth the detour).
 interface PickupRow { spawned: number; banked: number; decayed: number; refused: number }
@@ -85,7 +85,7 @@ interface PickupRow { spawned: number; banked: number; decayed: number; refused:
 const CELL = 10;
 const SPEED_BIN = 5;
 
-// One key per 5 m/s forever is an unbounded keyspace — legit speeds top
+// One key per 5 m/s forever is an unbounded keyspace - legit speeds top
 // out near ~150 (jet cap + dive conversion), so anything past that is a
 // physics anomaly that belongs in one 'fast' bucket, not a fresh mint.
 const speedBin = (v: { x: number; y: number; z: number } | null): string => {
@@ -105,23 +105,23 @@ export class WeaponStats {
   private flags: { [mode: string]: FlagRow } = {};
   private speeds: { [mode: string]: SpeedRow } = {};
   private pickups: { [mode: string]: { [kind: string]: PickupRow } } = {};
-  // deployables: placements per kind — cross-read with the 'Turret hit' /
+  // deployables: placements per kind - cross-read with the 'Turret hit' /
   // 'Mine hit' damage rows for kills-per-placement (deployable value).
   private deploys: { [mode: string]: { [kind: string]: number } } = {};
   private dirty = false;
-  // Pull-level dedupe: `${mode}|${source}|${shotId}` keys — bounded by the
+  // Pull-level dedupe: `${mode}|${source}|${shotId}` keys - bounded by the
   // same cap style as the mode table (a flood of unique nonces just folds
   // into per-hit counting, which is what they are anyway).
   private seen = new Set<string>();
 
   // Mode names are client-chosen (any word() on join/switchRoom), so
-  // every per-mode table shares one cap — a spammer minting unique mode
+  // every per-mode table shares one cap - a spammer minting unique mode
   // names would otherwise grow these maps (and the jsonl) forever.
   private static readonly MAX_MODES = 64;
   private modeOk(mode: string): boolean {
     if (this.table[mode]) {return true;}
     if (Object.keys(this.table).length >= WeaponStats.MAX_MODES) {return false;}
-    this.table[mode] = {}; // admit — one slot covers every per-mode map
+    this.table[mode] = {}; // admit - one slot covers every per-mode map
     return true;
   }
 
@@ -129,7 +129,7 @@ export class WeaponStats {
   private row(mode: string, source: string): WeaponRow {
     this.table[mode] ??= {};
     const m = this.table[mode];
-    // Source keys are 'w<client-claimed weaponType>' — arbitrary numbers
+    // Source keys are 'w<client-claimed weaponType>' - arbitrary numbers
     // mint arbitrary keys, so overflow folds into a shared 'other' row.
     const key = source in m || Object.keys(m).length < WeaponStats.MAX_SOURCES ? source : 'other';
     return (m[key] ??= { hits: 0, hitsRaw: 0, damage: 0, kills: 0, shots: 0, conn: 0, botDamage: 0, botKills: 0, dist: {} });
@@ -150,12 +150,12 @@ r.hitsRaw += 1;
       r.hits += 1;
     }
     if (shotId === undefined) {
-      r.conn += 1; // no pull identity — per-hit IS per-pull for this path
+      r.conn += 1; // no pull identity - per-hit IS per-pull for this path
     } else {
       const sk = `${mode}|${source}|${shotId}`;
       if (!this.seen.has(sk)) {
         this.seen.add(sk);r.conn += 1;
-        // Cap the nonce ledger — a long server run mints ids forever;
+        // Cap the nonce ledger - a long server run mints ids forever;
         // dropping the oldest quarter keeps dedupe where it matters.
         if (this.seen.size > 16_384) {
           let n = 0;
@@ -187,7 +187,7 @@ r.hitsRaw += 1;
     this.dirty = true;
   }
 
-  /** One trigger pull — every shooter funnels here so a weapon's
+  /** One trigger pull - every shooter funnels here so a weapon's
    *  kills can be priced against its own trigger-uptime, not just
    *  hits that actually landed. */
   recordShot(mode: string, source: string, dist?: number): void {
@@ -208,7 +208,7 @@ r.shots += 1;
     if (!this.modeOk(mode)) {return;}
     this.deaths[mode] ??= {};
     const m = this.deaths[mode];
-    // Cell coords derive from client position claims — unbounded
+    // Cell coords derive from client position claims - unbounded
     // magnitude mints unbounded cells, so overflow folds into 'far'.
     const raw = `${Math.round(pos.x / CELL)},${Math.round(pos.z / CELL)}`;
     const cell = raw in m || Object.keys(m).length < 512 ? raw : 'far';
@@ -311,7 +311,7 @@ r[event] += 1;
 
   start(): void {
     const t = setInterval((): void => this.flush(), FLUSH_MS);
-    // Client tsc sees setInterval as the DOM overload (returns number) —
+    // Client tsc sees setInterval as the DOM overload (returns number) - 
     // unref exists on the Node/Bun timer but not that signature.
     (t as unknown as { unref?: () => void }).unref?.();
   }

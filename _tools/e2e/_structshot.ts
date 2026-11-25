@@ -16,12 +16,12 @@ try {
       p.pos.set(${x}, h + ${up}, ${z}); p.vel.set(0,0,0);
       p.yaw = ${yaw}; p.pitch = ${pitch};
       p.syncMovement && p.syncMovement(); p.markTeleport && p.markTeleport(); })()`;
-  // Alpha compound: genhouse at (-500,-48) scale 4 — stand 25m south
+  // Alpha compound: genhouse at (-500,-48) scale 4 - stand 25m south
   // looking north at its lit face; katastand (-500,60) close-up second.
   await c.page.evaluate(tp(-500, -10, 6, Math.PI, -0.05));
   await new Promise(r => setTimeout(r, 2000));
   await c.page.screenshot({ path: '_tools/e2e/shots/struct_close.png' });
-  // Same compound from ~60m — the mid-range read.
+  // Same compound from ~60m - the mid-range read.
   await c.page.evaluate(tp(-440, 30, 12, -2.0, -0.08));
   await new Promise(r => setTimeout(r, 2000));
   await c.page.screenshot({ path: '_tools/e2e/shots/struct_mid.png' });

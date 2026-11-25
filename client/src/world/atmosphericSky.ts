@@ -15,11 +15,11 @@ const atmosphereVertexShader = /* glsl */`
 
 // Real Rayleigh/Mie single-scattering (wwwtyro/glsl-atmosphere), the same
 // technique Unity's procedural skybox is based on. Produces a physically
-// plausible gradient — deep zenith, pale horizon, natural warmth toward the
-// sun — without hand-tuned color bands.
+// plausible gradient - deep zenith, pale horizon, natural warmth toward the
+// sun - without hand-tuned color bands.
 const atmosphereFragmentShader = /* glsl */`
   varying vec3 vDir;
-  uniform vec3 fogColor;      // ground fog — the h=0 seam must equal saturated terrain exactly
+  uniform vec3 fogColor;      // ground fog - the h=0 seam must equal saturated terrain exactly
   uniform vec3 horizonColor;  // map-painted horizon tint, drifts in just above the seam
   uniform vec3 sunPosition;   // world-space sun position (used for direction only)
   uniform float sunIntensity;
@@ -127,11 +127,11 @@ const atmosphereFragmentShader = /* glsl */`
     // Soft exposure curve (the raw HDR output needs tonemapping)
     color = 1.0 - exp(-1.6 * color);
 
-    // Saturation boost — physical scattering trends toward hazy teal;
+    // Saturation boost - physical scattering trends toward hazy teal;
     // push toward the vivid royal blue of a stylized/game sky.
     float luma = dot(color, vec3(0.299, 0.587, 0.114));
     color = mix(vec3(luma), color, 1.6);
-    // Hue shift toward royal blue — raw Rayleigh reads too cyan/green
+    // Hue shift toward royal blue - raw Rayleigh reads too cyan/green
     color.g *= 0.90;
     color.b *= 1.18;
     color = clamp(color, 0.0, 1.0);
@@ -139,12 +139,12 @@ const atmosphereFragmentShader = /* glsl */`
     // Two-stop haze: h=0 is exactly the ground fog color so saturated
     // terrain meets the sky color-for-color; the map's painted horizon
     // tint owns the band just above it, then the real atmosphere takes
-    // over. One-stop blends fed the horizon tint AT the seam — a bluer
+    // over. One-stop blends fed the horizon tint AT the seam - a bluer
     // spec horizon re-cut the line the fog saturation fixed.
     vec3 haze = mix(fogColor, horizonColor, smoothstep(0.0, 0.05, h));
     color = mix(haze, color, smoothstep(0.0, 0.2, h));
 
-    // No sun disc — Tribes-style tracking needs uniform sky brightness.
+    // No sun disc - Tribes-style tracking needs uniform sky brightness.
     // sunPosition only suppresses stars near the sun direction below.
     float sunDot = max(dot(dir, normalize(sunPosition)), 0.0);
 
@@ -181,9 +181,9 @@ export class AtmosphericSky {
   private material: THREE.ShaderMaterial;
   private sunPosition: THREE.Vector3;
   private timeOfDay = 0.5; // 0-1, 0.5 = noon
-  private sunAzimuth = 0; // degrees off +X — sun heading
+  private sunAzimuth = 0; // degrees off +X - sun heading
   private sunRadiance = 22; // uniform sunIntensity at local noon
-  // Spec multiplier carried separately — sunIntensity is recomputed as
+  // Spec multiplier carried separately - sunIntensity is recomputed as
   // sunRadiance*elevation*sunSpecMult, NOT multiplied into the live
   // uniform (setAtmosphere runs on every gameState/reconnect/room hop,
   // and *= compounded once per apply: the sky climbed brighter each
@@ -217,7 +217,7 @@ export class AtmosphericSky {
     this.mesh = new THREE.Mesh(geometry, this.material);
     this.mesh.name = '__sky'; // map specs with a baked skybox hide this
     // Per-map `atmosphere` overrides reach this instance through the mesh
-    // (mapAssets has only the scene) — same trick as the baked-sky hide.
+    // (mapAssets has only the scene) - same trick as the baked-sky hide.
     this.mesh.userData.sky = this;
     scene.add(this.mesh);
     
@@ -226,7 +226,7 @@ export class AtmosphericSky {
     this.sunRadiance = params.sunIntensity ?? 22;
     this.setTimeOfDay(0.38);
 
-    // Boot atmosphere — spec overrides are multipliers on these, so a map
+    // Boot atmosphere - spec overrides are multipliers on these, so a map
     // that omits a field (or carries no atmosphere at all) keeps this look.
     const u0 = this.material.uniforms;
     this.baseAtmosphere = {
@@ -257,13 +257,13 @@ export class AtmosphericSky {
     if (params.starIntensity !== undefined) {u.starIntensity!.value = params.starIntensity;}
     if (params.sunIntensity !== undefined) {this.sunSpecMult = params.sunIntensity;}
     if (params.timeOfDay !== undefined || params.sunAzimuth !== undefined || params.sunIntensity !== undefined) {
-      // Elevation first — it rewrites sunIntensity. The spec's
+      // Elevation first - it rewrites sunIntensity. The spec's
       // sunIntensity is a multiplier folded into the same recompute.
       this.setTimeOfDay(params.timeOfDay ?? this.timeOfDay, params.sunAzimuth ?? this.sunAzimuth);
     }
   }
 
-  /** Restore the boot sky — a map with no `atmosphere` runs this so a room
+  /** Restore the boot sky - a map with no `atmosphere` runs this so a room
    *  hop can't inherit the previous map's tint or sun. */
   resetAtmosphere(): void {
     const u = this.material.uniforms;
@@ -315,7 +315,7 @@ export class AtmosphericSky {
     this.material.uniforms.fogColor.value.copy(color);
   }
 
-  /** Painted horizon band — distinct from the seam color so a spec can
+  /** Painted horizon band - distinct from the seam color so a spec can
    *  glow the low sky without breaking the fog/terrain melt. */
   setHorizonColor(color: THREE.Color): void {
     this.material.uniforms.horizonColor.value.copy(color);

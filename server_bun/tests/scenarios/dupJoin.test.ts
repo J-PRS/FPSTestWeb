@@ -12,17 +12,17 @@ function wsSpy(room: ReturnType<typeof mkRoom>, pid: string): ServerMessage[] {
 }
 
 describe('scenario: duplicate join on a seated socket', () => {
-  it('resends worldstate quietly — a lost gameState reply heals, no warn', () => {
+  it('resends worldstate quietly - a lost gameState reply heals, no warn', () => {
     const room = mkRoom({ bots: 2 });
     const p = firstPlayer(room);
     const sent = wsSpy(room, p.id);
-    // A client whose gameState was lost retries join on the same socket —
+    // A client whose gameState was lost retries join on the same socket - 
     // the seated dispatch must resend the world, not reject spam.
     room.messages.handleMessage(p.id, { type: 'join', playerId: p.id });
     expect(sent.some((m) => m.type === 'gameState')).toBe(true);
   });
 
-  it('a join naming a different playerId dies silently — sockets never re-seat', () => {
+  it('a join naming a different playerId dies silently - sockets never re-seat', () => {
     const room = mkRoom({ bots: 2 });
     const [a, b] = twoPlayers(room);
     const sentA = wsSpy(room, a.id);

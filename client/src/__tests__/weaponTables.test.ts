@@ -13,7 +13,7 @@ import { REMOTE_RAILGUN_CONFIG } from '../projectiles/remotergunConfig';
 import type { Terrain } from '../world/terrain';
 
 // The registry exists because slot space (wid) and wire space (WeaponType)
-// used to live in four parallel arrays that desynced silently — a missing
+// used to live in four parallel arrays that desynced silently - a missing
 // entry once made the sticky launcher fire rockets. These tests pin the
 // invariants the registry now carries structurally.
 
@@ -50,7 +50,7 @@ describe('weapon registry', (): void => {
       expect(c.gravity).toBe(w.gravity);
       expect(c.aoeRadius).toBe(w.aoeRadius);
       // aoeDamage is inert when there's no splash (chaingun keeps a
-      // placeholder) — only real AOE weapons must agree on it.
+      // placeholder) - only real AOE weapons must agree on it.
       expect(c.aoeRadius <= 0 || c.aoeDamage === w.aoeDamage, `${c.name} aoeDamage must match when radius > 0`).toBe(true);
       expect(c.bodyRadius).toBe(w.bodyRadius);
     }
@@ -76,7 +76,7 @@ describe('weapon registry', (): void => {
     // fraction of directDamage, so the direct line stays the ceiling.
     expect(w.aoeDamage).toBe(w.directDamage);
     expect(w.aoeRadius).toBeGreaterThan(0);
-    expect(w.aoeRadius).toBe(2); // a tiny reliable sphere — not a shard cone
+    expect(w.aoeRadius).toBe(2); // a tiny reliable sphere - not a shard cone
     expect(w.aoeRadius).toBeLessThan(w.directDamage / 4); // splash, not a mortar shell
     // Bounce experiment is SHELVED: maxBounces 0 = crumble on first contact.
     expect(w.terrainBounce).toBe(true);
@@ -85,7 +85,7 @@ describe('weapon registry', (): void => {
     expect(w.bounceFriction).toBe(0.5);
     expect(serverSimmed(WeaponType.Bombard)).toBe(true);
     expect(HEAVY_ONLY_WEAPONS.has(WeaponType.Bombard)).toBe(true);
-    // The slot-space gate must agree with the wire-space gate — the bombard
+    // The slot-space gate must agree with the wire-space gate - the bombard
     // slot def is the last SLOT_DEFS entry and both lists must carry it.
     const wid = SLOT_DEFS.findIndex((d): boolean => d.weaponType === WeaponType.Bombard);
     expect(wid).toBeGreaterThanOrEqual(0);
@@ -104,12 +104,12 @@ describe('weapon registry', (): void => {
     const c = WEAPONS[WeaponType.Gonne];
     const k = WEAPONS[WeaponType.Cannon];
     expect(c).toBeDefined();
-    // The family contract: same arc, same splash — only the gun differs.
+    // The family contract: same arc, same splash - only the gun differs.
     for (const f of ['aoeDamage', 'knockbackForce', 'speed', 'gravity'] as const) {
       expect(c[f], `gonne ${f} drifts from cannon`).toBe(k[f]);
     }
     // The honest deviations: smaller ball (mesh AND hitbox from bodyRadius),
-    // a smaller blast, and the lightest payload — the ladders are
+    // a smaller blast, and the lightest payload - the ladders are
     // aoe gonne 6 < cannon 7 < basilisk 8, dmg 60 < 65 < 70.
     expect(c.bodyRadius).toBeCloseTo(k.bodyRadius * 2 / 3, 2);
     expect(c.aoeRadius).toBe(6);
@@ -148,7 +148,7 @@ describe('weapon registry', (): void => {
   });
 
   // The hardcoded-wid failure mode: an append to SLOT_DEFS shifted the
-  // indices a static table pointed at — menu "Blaster" would have
+  // indices a static table pointed at - menu "Blaster" would have
   // equipped HealBeam. These pins fail if any SIDEARM entry's wid
   // drifts off its weaponType or a new sidearm def goes unregistered.
   const SIDEARM_BY_WT = new Map<number, string>([
@@ -182,7 +182,7 @@ describe('weapon registry', (): void => {
 });
 
 // Remote railgun: the mid-flight hitscan discharge is the only client-side
-// mechanic in the codebase where a projectile teleports — pin the behavior.
+// mechanic in the codebase where a projectile teleports - pin the behavior.
 const flatTerrain = { getHeight: (): number => 0 } as unknown as Terrain;
 
 function stepUntil(p: Projectile, cond: () => boolean, maxSeconds = 10): void {
@@ -214,7 +214,7 @@ describe('ray-burst discharge (remote railgun)', (): void => {
 
   it('detonates on a target inside the beam path', (): void => {
     const p = spawnRRG(new THREE.Vector3(0, 50, 0), new THREE.Vector3(1, 0, 0));
-    // Beam dir follows velocity — flat flight now, so the beam line stays
+    // Beam dir follows velocity - flat flight now, so the beam line stays
     // level at y=50 and crosses x=70 on the throw axis.
     const players = new Map<string, THREE.Vector3>([['p1', new THREE.Vector3(70, 50, 0)]]);
     const dt = 1 / 60;

@@ -3,8 +3,8 @@ import { mkRoom, step, flat } from './harness.ts';
 import { BotGreedy } from '../../src/botGreedy.ts';
 
 // Greedy pilot: the driver must move a live shadow toward a target
-// using only per-decide rollouts — no plan, no arm plumbing.
-describe('botGreedy — path-free driver', () => {
+// using only per-decide rollouts - no plan, no arm plumbing.
+describe('botGreedy - path-free driver', () => {
   it('drives a shadow toward the target and holds no state at release', () => {
     const room = mkRoom({}, 'ctf');
     room.players.addPlayer('b1', 'alpha', 'none', 'medium');
@@ -21,7 +21,7 @@ describe('botGreedy — path-free driver', () => {
       minD = Math.min(minD, Math.hypot(tgt.x - s.x, tgt.z - s.z));
     }
     expect(drove).toBeGreaterThan(200);
-    // No brake logic — a greedy driver skis THROUGH the target and
+    // No brake logic - a greedy driver skis THROUGH the target and
     // re-decides, so assert arrival, not final proximity.
     expect(minD).toBeLessThan(12);
     drv.release('b1');

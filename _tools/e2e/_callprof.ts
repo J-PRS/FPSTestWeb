@@ -1,5 +1,5 @@
 // Per-subtree draw-call + triangle profiler. Patches WebGLRenderer's
-// renderBufferDirect — the single funnel every GL draw goes through —
+// renderBufferDirect - the single funnel every GL draw goes through -
 // so calls attribute to their object + top-level scene ancestor with
 // zero misses (sprites, batched VFX, viewmodel, HUD all included).
 //   E2E_GPU=1 bun _tools/e2e/_callprof.ts [bots] [secs]
@@ -41,7 +41,7 @@ const rows = await c.page.evaluate(`new Promise((done) => {
   };
   const hookScene = (s) => s.traverse((o) => { if (o.geometry || o.isSprite || o.isPoints || o.isLine || o.isMesh) { hookObj(o, s); } });
   hookScene(window.__test.scene);
-  // per-render()-call pass totals — info.calls is that pass's exact count
+  // per-render()-call pass totals - info.calls is that pass's exact count
   const origR = r.render.bind(r);
   const passes = new Map(); // sceneName -> {renders, calls, tris}
   r.render = function (scene, camera) {

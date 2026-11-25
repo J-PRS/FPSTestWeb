@@ -9,7 +9,7 @@ describe('scenario: position magnitude bound', () => {
   it('JSON lane rejects a position past 8192m', () => {
     const far = { x: 1e9, y: 0, z: 0 };
     expect(validateMessage({ type: 'position', position: far, rotation: { yaw: 0, pitch: 0 }, velocity: { x: 0, y: 0, z: 0 } }).success).toBe(false);
-    // Teleports share the body validator — warp beacons legitimately land
+    // Teleports share the body validator - warp beacons legitimately land
     // hundreds of metres out, so the bound must stay generous, not tight.
     expect(validateMessage({ type: 'teleport', position: far, rotation: { yaw: 0, pitch: 0 }, velocity: { x: 0, y: 0, z: 0 } }).success).toBe(false);
   });
@@ -26,7 +26,7 @@ describe('scenario: position magnitude bound', () => {
   });
 
   it('binary lane rejects velocity past the JSON lane\'s 1000 m/s bound', () => {
-    // i16 @0.1 m/s quantization reaches ±3276 — without the bound the
+    // i16 @0.1 m/s quantization reaches ±3276 - without the bound the
     // binary lane admits what validateBody refuses, and the claimed
     // velocity anchors moveJudge's divergence math.
     const fast = encodePosition({ x: 0, y: 0, z: 0 }, { yaw: 0, pitch: 0 }, { x: 1100, y: 0, z: 0 }, 1, 0);

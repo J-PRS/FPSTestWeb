@@ -58,7 +58,7 @@ openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes -days 13 \
 
 The first cert expires **2026-11-06**. Renew before then:
 
-1. Re-run the command above — **cert AND key together**. Regenerating
+1. Re-run the command above - **cert AND key together**. Regenerating
    only cert.pem leaves a KeyMismatch and WT silently stays off
    (happened 2026-11-07: renewed cert didn't pair with old key).
    Sanity: `openssl x509 -in cert.pem -pubkey -noout | diff - <(openssl pkey -in key.pem -pubout)`.
@@ -70,7 +70,7 @@ The first cert expires **2026-11-06**. Renew before then:
 ## Ports
 
 - The WT listener is UDP `9444` on fleet w0 (`FPS_PORT 8001 + 1443`;
-  pre-fleet docs said 9443 — the fleet spawn computes BASE+1443).
+  pre-fleet docs said 9443 - the fleet spawn computes BASE+1443).
   w1/w2 get `FPS_WT_PORT=0` (QUIC can't cross workers).
 - Clients dial the port in `/wthash`, which is `FPS_WT_ADVERTISE_PORT` when set,
   otherwise the listener port. On the A1 it is `443`, because the HTTPS origin

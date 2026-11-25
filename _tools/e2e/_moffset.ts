@@ -1,4 +1,4 @@
-// _moffset.ts — per-skinned-mesh world bounds vs logical feet for each remote.
+// _moffset.ts - per-skinned-mesh world bounds vs logical feet for each remote.
 import { upStack } from './env.ts';
 import { launchClient, closeClient } from './browser.ts';
 

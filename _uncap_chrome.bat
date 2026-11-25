@@ -1,6 +1,6 @@
 @echo off
 rem Launches a NEW Chrome window with vsync/frame-rate limits OFF and
-rem opens the game — real uncapped FPS like Quake's fps_max 500.
+rem opens the game - real uncapped FPS like Quake's fps_max 500.
 rem Flags are per-process: your normal Chrome is unaffected.
 rem Usage: _uncap_chrome.bat [url]   (default: prod preview on :5500)
 set URL=%~1

@@ -488,7 +488,7 @@ export class RemoteDeployables {
     sfx.shotAt(it.pos, WeaponType.MissileLauncher);
   }
 
-  // Nearest living foe in turret range with structure-LOS clear —
+  // Nearest living foe in turret range with structure-LOS clear -
   // muzzle (+2.4) to chest (+1.0); a pad-edge ray would falsely clip
   // its plinth. Returns the foe + its distance² for flight-time lead.
   private nearestFoe(it: Item): { target: Foe; bestD2: number } | null {

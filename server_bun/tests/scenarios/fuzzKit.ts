@@ -5,7 +5,7 @@
 // and the convergence oracle (does the receiver's view match room
 // truth once the link goes quiet).
 //
-// The class of bug this kills isn't "case X didn't work" — it's EVERY
+// The class of bug this kills isn't "case X didn't work" - it's EVERY
 // ordering of state-machine edges against the real code paths. Any
 // violation names a bug; every future bug becomes a new op or a new
 // invariant.
@@ -29,7 +29,7 @@ export interface FuzzReplica {
 
 /** The transport between room and replicas: two lanes. `msgs` (reliable
  *  JSON: wireIds roster deltas, playerLeft) deliver in order but can lag
- *  frames — a datagram arriving before its roster edge is the mid-join
+ *  frames - a datagram arriving before its roster edge is the mid-join
  *  hazard class. `frames` can drop or reorder outright. */
 export interface Lane {
   msgs: ServerMessage[];
@@ -49,7 +49,7 @@ export function fuzzDeliverMsg(rep: FuzzReplica, m: ServerMessage): void {
     for (const wid of w.remove ?? []) {
       rep.roster.delete(wid);
       // The client's contract: a retired wireId's decode baseline dies
-      // with the binding — a recycled id must never inherit it.
+      // with the binding - a recycled id must never inherit it.
       rep.pool.byId?.delete(wid);
     }
   } else if (m.type === 'playerLeft') {
@@ -62,9 +62,9 @@ export function fuzzDeliverFrame(rep: FuzzReplica, frame: Uint8Array): void {
   if (!f) { rep.violations.push('decode:null'); return; }
   for (let i = 0; i < f.count; i++) {
     const u = f.updates[i]!;
-    if (!u.playerId) {continue;} // unresolved/dropped record — legal
+    if (!u.playerId) {continue;} // unresolved/dropped record - legal
     // A decoded update must resolve through the CURRENT roster binding
-    // — a playerId that doesn't match wireId→playerId means a stale
+    // - a playerId that doesn't match wireId→playerId means a stale
     // baseline leaked into a reassigned id.
     const bound = rep.roster.get(u.wireId ?? -1);
     if (u.wireId !== undefined && bound !== u.playerId) {
@@ -125,7 +125,7 @@ export function mountFuzzFanout(
   room.connections.sendBinaryToPlayer = (pid: string, data: Uint8Array) => {
     const i = repIds.indexOf(pid);
     if (i === -1) {return prevSendBin.call(room.connections, pid, data);}
-    // Slice: the frame arena recycles the buffer next encode — a queued
+    // Slice: the frame arena recycles the buffer next encode - a queued
     // view would alias the NEXT player's frame (a real transport copies
     // at send).
     lanes[i]!.frames.push(data.slice());
@@ -160,7 +160,7 @@ export function assertFuzzConverged(room: Room, reps: FuzzReplica[], ctx: string
       if (h.isDead !== tp.isDead) {rep.violations.push(`${ctx}: isDead ${id} held=${h.isDead} room=${tp.isDead}`);}
     }
     // Rostered players the replica never saw are legal ONLY if their
-    // record was suppressed/lost this whole run — after the clean
+    // record was suppressed/lost this whole run - after the clean
     // window every live wireId owner must be held.
     for (const [wid, id] of rep.roster) {
       if (t.has(id) && !rep.held.has(id)) {rep.violations.push(`${ctx}: missing ${id} (wireId ${wid})`);}

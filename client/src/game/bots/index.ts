@@ -40,7 +40,7 @@ import { simRand } from '../../../../shared/simRand.js';
  *
  * Brain is intentionally simple utility AI: collect nuggets > fight the
  * nearest enemy > roam. Aim uses last-seen position + lead + speed-scaled
- * scatter — the same Omicron delay as the pvptest harness bots.
+ * scatter - the same Omicron delay as the pvptest harness bots.
  */
 
 import { BOT_NAMES } from '../../../../shared/botNames.js';
@@ -54,21 +54,21 @@ export interface BotsDeps extends GameContext {
   lazyScene(): THREE.Scene;
   lazyCamera(): THREE.Camera;
   lazyHealthBarSystem(): { spawn(id: string, dmg: number, hp: number): void };
-  /** Live creature list — bots fight these too. */
+  /** Live creature list - bots fight these too. */
   targets: Targetable[];
 }
 
 interface BotHooks {
   /** Drop pickups where a bot died (entities owns the nugget factory). */
   dropNuggets(pos: THREE.Vector3, n: number, inheritVel: THREE.Vector3, kind?: PickupKind, val?: number): void;
-  /** Local player died to a bot — mirrors netHandlers' kill path. */
+  /** Local player died to a bot - mirrors netHandlers' kill path. */
   localPlayerKilled(killerName: string): void;
-  /** Match announcements — win banners, NEW MATCH, flag grabs. Center-screen. */
+  /** Match announcements - win banners, NEW MATCH, flag grabs. Center-screen. */
   remoteKillFeed(text: string): void;
-  /** YOUR frag — mid-tier center line (FragMessages.showKill). A frag is
+  /** YOUR frag - mid-tier center line (FragMessages.showKill). A frag is
    *  below a flag grab/death in hierarchy; it doesn't get the red slab. */
   fragBanner?(text: string): void;
-  /** A kill happened — CS-style killfeed row in the corner, not the
+  /** A kill happened - CS-style killfeed row in the corner, not the
    *  center banner (that's reserved for YOUR frags/deaths). */
   killFeed(shooter: string, victim: string, localIsShooter: boolean, localIsVictim: boolean,
     meta?: { shooter?: string; target?: string; weapon?: number; air?: number }): void;
@@ -76,21 +76,21 @@ interface BotHooks {
   nearestNugget(pos: THREE.Vector3, maxDist: number): Nugget | null;
   /** Nearest hostile creature (targets list entry) for a bot to fight. */
   nearestCreature(pos: THREE.Vector3, maxDist: number): Targetable | null;
-  /** This map spawns real (scored) creatures — mirrors the server's
+  /** This map spawns real (scored) creatures - mirrors the server's
    *  creatureSim.pops check for huntCreatures. */
   hasCreatures(): boolean;
-  /** A bot's bolt connected with a creature — damage through the entity.
+  /** A bot's bolt connected with a creature - damage through the entity.
    *  Returns true on kill (DM credits the bot). */
   damageCreature(id: number, dmg: number, attackerId: string): boolean;
-  /** A builder bot wants to plant — owner wrapper keeps the item's foes,
+  /** A builder bot wants to plant - owner wrapper keeps the item's foes,
    *  anchors, and heals pointed at the bot, not the local player. */
   botDeploy?(kind: string, pos: { x: number; y: number; z: number }, owner: DeployOwner): void;
-  /** Damaged friendly deployable the bot could weld — mirrors the
+  /** Damaged friendly deployable the bot could weld - mirrors the
    *  server senses' repairJob scan (nearest within ~45m). */
   botRepairJob?(team: string, pos: THREE.Vector3, botId: string): { key: string; pos: THREE.Vector3; frac: number } | null;
-  /** Apply a weld tick — returns true while the item still exists. */
+  /** Apply a weld tick - returns true while the item still exists. */
   botWeld?(key: string): boolean;
-  /** Nearest hostile emplacement the bot could shell — mirrors the
+  /** Nearest hostile emplacement the bot could shell - mirrors the
    *  server senses' hostileGear scan. */
   hostileGear?(team: string | undefined, pos: THREE.Vector3, range: number): { pos: THREE.Vector3; kind: string } | null;
 }
@@ -107,32 +107,32 @@ export class TeamBots {
   readonly ffaScores = new Map<string, number>();
   readonly dmgPool = new Map<string, number>(); // CTF damage-economy remainder
   over: string | null = null;
-  /** Match-clock origin — headhunt resolves by timeLimitS, not a bank. */
+  /** Match-clock origin - headhunt resolves by timeLimitS, not a bank. */
   matchStart = performance.now();
   readonly spec: (typeof MODES)[ModeId];
 
-  // Public — botMatch.ts (the match referee) reads/resets flags through it.
+  // Public - botMatch.ts (the match referee) reads/resets flags through it.
   ctf: CtfBridge | null = null;
-  /** Single neutral flag + carrier gate — offline mirror of the
+  /** Single neutral flag + carrier gate - offline mirror of the
    *  server's rabbit rules (botRabbit.ts owns flag state + scoring). */
   rabbit: RabbitBridge | null = null;
-  /** Solo cap circuit — flagrun's own ruleset (any-stand cap, lap
+  /** Solo cap circuit - flagrun's own ruleset (any-stand cap, lap
    *  timing), not the two-team CtfBridge referee. */
   flagrun: FlagRunBridge | null = null;
-  /** Solo conquest module — owns the lattice when mode is conquest;
+  /** Solo conquest module - owns the lattice when mode is conquest;
    *  minted by setupOfflineMode after construction. */
   conquest: { objectiveInfoFor(bot: GameBot): { pos: THREE.Vector3; infiltrating: boolean } | null; reset?(): void } | null = null;
-  /** Node-linked spawn rings — the conquest sim's setSpawns lands here;
+  /** Node-linked spawn rings - the conquest sim's setSpawns lands here;
    *  spawnSpot consults them before the authored spec pools. */
   nodeSpawns: Record<TeamId, { x: number; y: number; z: number; r: number }[]> | null = null;
-  /** Conquest core kill = match end — the update win check reads this
+  /** Conquest core kill = match end - the update win check reads this
    *  before checkWin (node counts never reach the 999 winAt). */
   conquestWin: string | null = null;
   private senses: BotSenses;
   private readonly notices = new RoomNoticer();
   private fire: BotFire;
   // Anti-pedestrian meter (idle/ignore/bleed/coverage) lives in
-  // botSheep.ts — rates mirror the server meter.
+  // botSheep.ts - rates mirror the server meter.
   sheep = new SheepMeter({ warn: (m): void => this.deps.logger.warn(m) });
 
   constructor(
@@ -141,12 +141,12 @@ export class TeamBots {
     private playerTeam: string,
     counts: { alpha: number; bravo: number },
     readonly mode: ModeId,
-    /** Solo map spec (maps/<X>.json resolved client-side) — feeds flag
+    /** Solo map spec (maps/<X>.json resolved client-side) - feeds flag
      *  homes and authored spawn anchors; absent = the old around-player
      *  ±70m default bases. */
     private mapSpec?: MapSpec,
   ) {
-    this.spec = MODES[mode]; // param props assign after field inits — do it here
+    this.spec = MODES[mode]; // param props assign after field inits - do it here
     this.deps.world.mode = mode; // wire rooms set this on gameState; offline must too (scoreboard title)
     this.senses = new BotSenses({
       bots: this.bots,
@@ -181,7 +181,7 @@ export class TeamBots {
       for (let i = 0; i < n; i += 1) {
         const spawn = this.spawnSpot(team);
         const name = ffa ? BOT_NAMES[((ni += 1) - 1) % BOT_NAMES.length] : `${BOT_NAMES[((ni += 1) - 1) % BOT_NAMES.length]}-${team === 'alpha' ? 'A' : 'B'}`;
-        // Same roster the dedicated server fields — loadout picks the
+        // Same roster the dedicated server fields - loadout picks the
         // weapon by engagement range instead of one generic bolt, and
         // the kit picks the body (botClassForLoadout) so the class gate
         // never arms an offline bot with contraband guns.
@@ -211,15 +211,15 @@ export class TeamBots {
           : cls === 'heavy' ? (botRand() < 0.5 ? 'slam' : 'medkit')
           : (['dash', 'bounce', 'warp', 'shield'] as const)[Math.floor(botRand() * 4)]!;
         bot.loadoutAlts = (insta || gg) ? {} : (wildcard ? WILDCARD_SLOTS : BOT_ALT_SLOTS[kitIdx]);
-        // The spawn pick is skill-weighted, not flat — the brain's own
+        // The spawn pick is skill-weighted, not flat - the brain's own
         // matrix rerolls every open slot toward what it hits with.
         if (!insta && !gg) {bot.adaptLoadout();}
         if (ffa) {
-          // FFA pseudo-team = own id — everyone is everyone else's enemy.
+          // FFA pseudo-team = own id - everyone is everyone else's enemy.
           bot.team = bot.playerId;
           this.ffaScores.set(bot.playerId, 0);
         }
-        // Debug hitbox tint matches the name-gizmo verdict — squadmates
+        // Debug hitbox tint matches the name-gizmo verdict - squadmates
         // green, everything else red (FFA pseudo-teams never match 'local').
         const friendly = bot.team === this.teamOf.get('local');
         bot.setColliderColor(friendly ? 0x00_FF_00 : 0xFF_33_33);
@@ -239,7 +239,7 @@ export class TeamBots {
       mk('alpha', counts.alpha);
       mk('bravo', counts.bravo);
     }
-    // CtfBridge is a two-team sim — rabbit's single neutral flag has no
+    // CtfBridge is a two-team sim - rabbit's single neutral flag has no
     // offline referee yet, so only team-flag modes wire it. flagrun owns
     // its flag circuit through FlagRunBridge instead.
     if (this.spec.flags && this.spec.teams && mode !== 'flagrun') {
@@ -253,7 +253,7 @@ export class TeamBots {
         onFeed: (t): void => this.hooks.remoteKillFeed(t),
         onPersonalPoints: (id, n): void => awardPersonal(this, id, n),
         onFlagNotice: (kind, actorId, actorTeam, at): void =>
-          // Grabs/drops pin the flag spot for the DEFENDING side — the
+          // Grabs/drops pin the flag spot for the DEFENDING side - the
           // grabber's team already knows where their runner is.
           this.notice(kind, actorId, actorTeam,
             kind === 'flaggrab' || kind === 'flagdrop' ? at : undefined, 'other'),
@@ -265,7 +265,7 @@ export class TeamBots {
       this.rabbit = new RabbitBridge(deps, (t): void => this.hooks.remoteKillFeed(t));
     }
     if (mode === 'headhunt') {
-      // Field seeding — the server mints tokens at spawn points; offline
+      // Field seeding - the server mints tokens at spawn points; offline
       // has no RoomPickups, so scatter a ring of 1-coins around the local
       // spawn. Zero tokens on the field stays 0-0 to the horn.
       const terr = deps.lazyTerrain();
@@ -289,24 +289,24 @@ export class TeamBots {
     }
   }
 
-  // Rebuilt each frame but never reallocated — one ~10-slot array of
+  // Rebuilt each frame but never reallocated - one ~10-slot array of
   // Vector3 refs per frame was steady GC churn for zero benefit.
   private readonly othersScratch: THREE.Vector3[] = [];
-  // Contact capsules for the same live bodies — bodyblock physics reads
+  // Contact capsules for the same live bodies - bodyblock physics reads
   // this (the steerer's separation sense reads the positions above).
   private readonly bodyScratch: BodyCapsule[] = [];
 
   /** Per-frame: brains, fire resolution, respawns, win check. */
   update(dt: number): void {
     const player = deps0(this).lazyPlayer();
-    // Separation sense — every live body the steerer should keep space
+    // Separation sense - every live body the steerer should keep space
     // from. A bot's own position reads as dist 0 and is skipped inside.
     const others = this.othersScratch;
     others.length = 0;
     for (const b of this.bots) {if (!b.isDead) {others.push(b.position);}}
     others.push(player.pos);
     const bodies = this.bodyScratch;
-    // Pooled per index — length is only trimmed at the end, so entries
+    // Pooled per index - length is only trimmed at the end, so entries
     // survive between frames and reuse kills ~3 allocs/bot/frame (the
     // literal plus classCapsule's fresh object per call).
     let bn = 0;
@@ -338,7 +338,7 @@ bn += 1;
         this.over = w;
         this.hooks.remoteKillFeed(winText(this, w) + (this.flagrun?.statsLine() ?? ''));
         sfx.pickup();
-        // Standings window — pin the board unless the player already
+        // Standings window - pin the board unless the player already
         // had it open, so auto-shown means auto-dismissed only.
         const hud = this.deps.lazyHud();
         hud.setScoreboardCountdown?.(10);
@@ -359,10 +359,10 @@ bn += 1;
     }
   }
 
-  overAt = 0; // public — botMatch writes it via the host interface
+  overAt = 0; // public - botMatch writes it via the host interface
   private sbAutoShown = false;
 
-  /** Headhunt held-token crowns — the marker itself rides remotes.ts's
+  /** Headhunt held-token crowns - the marker itself rides remotes.ts's
    *  local-bot lane (position + renderLift anchor, same as wire remotes);
    *  a second writer here flickered the chevron ~2m every frame. This
    *  pass now only syncs the crown count. */
@@ -370,11 +370,11 @@ bn += 1;
     for (const b of this.bots) {b.setHeld(b.heldTokens);} // the crown is the pile
   }
 
-  /** Per-bot think pass — interp tick, respawn countdown, brain, fire. */
+  /** Per-bot think pass - interp tick, respawn countdown, brain, fire. */
   private tickBots(dt: number, others: THREE.Vector3[], bodies: BodyCapsule[]): void {
     const terrain = this.deps.lazyTerrain();
-    this.fire.tickBolts(dt); // frame-rate, not per-bot — it was over-integrating in the loop
-    // Sheep coverage windows run on sim ms advanced ONCE per frame —
+    this.fire.tickBolts(dt); // frame-rate, not per-bot - it was over-integrating in the loop
+    // Sheep coverage windows run on sim ms advanced ONCE per frame - 
     // doing it inside sheepTick scaled every 5s window by the roster
     // size (9 bots → windows fired ~9x too often, cover-dominated max-outs).
     this.sheep.advance(Math.min(dt, 1)); // stall frames can't bankroll idle windows
@@ -384,18 +384,18 @@ bn += 1;
 
   // Think rate: brains decide at ~10Hz (staggered per bot so thinks
   // don't pile onto one frame), fed the real elapsed since the last
-  // think — steering reads identically, senses/fire just run at the
+  // think - steering reads identically, senses/fire just run at the
   // human-plausible cadence instead of 60+.
   private static readonly THINK_PERIOD = 0.1;
   private thinkAccum = new Map<string, number>();
 
   private tickBot(bot: GameBot, dt: number, others: THREE.Vector3[], bodies: BodyCapsule[], terrain: Terrain, rosterIdx = 0): void {
     // Local bots aren't in the wire roster, so remotes.ts never ticks
-    // them — tick() is what advances the snapshot interpolation and
+    // them - tick() is what advances the snapshot interpolation and
     // AnimationMixer onto the model. Without it think() moves the
     // logical position but the rendered body stands frozen at spawn.
     bot.tick(dt);
-    // Friendly cloak renders the ghost shimmer instead of vanishing —
+    // Friendly cloak renders the ghost shimmer instead of vanishing - 
     // refresh the verdict's team each frame so a re-seat flips it live.
     bot.localTeam = this.teamOf.get('local');
     if (bot.isDead) {
@@ -403,14 +403,14 @@ bn += 1;
       if (bot.respawnAt <= 0) {this.respawnBot(bot);}
       return;
     }
-    // Movement integrates every frame — the 10Hz think gate below is for
+    // Movement integrates every frame - the 10Hz think gate below is for
     // decisions only; gating movement made every bot warp in 100ms hops.
-    // Shared list like the server shadows — the sim skips its own
+    // Shared list like the server shadows - the sim skips its own
     // capsule by selfId instead of keeping a filtered copy per bot.
     bot.movement.selfId = bot.playerId;
     bot.movement.bodies = bodies;
     bot.stepFrame(dt, { terrain });
-    // Roster-indexed start phase spreads thinks across the period —
+    // Roster-indexed start phase spreads thinks across the period - 
     // without it every bot thinks on the same frame and stays aligned.
     const acc = (this.thinkAccum.get(bot.playerId)
       ?? (rosterIdx * TeamBots.THINK_PERIOD) / Math.max(1, this.bots.length)) + dt;
@@ -419,7 +419,7 @@ bn += 1;
     this.thinkAccum.set(bot.playerId, 0);
     let foes = this.senses.enemyList(bot);
     // Rabbit: while a carrier exists, a plain hunter's only legal
-    // targets are the rabbit and any bottom feeders — feeding the
+    // targets are the rabbit and any bottom feeders - feeding the
     // brain the full roster just wastes bolts on blocked hits. The
     // rabbit itself (and bottom feeders) keeps open season.
     const rb = this.rabbit;
@@ -433,10 +433,10 @@ bn += 1;
     const ctx = this.ctxFor(bot, foes, others, terrain);
     // The sweatlord's reset key: instant self-frag through the local
     // damage funnel (attackerId === self reads as a suicide), same as
-    // the server's serverHit path — not a splash war of attrition.
+    // the server's serverHit path - not a splash war of attrition.
     if (ctx.kout) {this.hit(bot.playerId, 1e9, bot.position, bot.playerId); return;}
     const shot = bot.think(acc, ctx);
-    // Standing down between rounds is correct play — metering it would
+    // Standing down between rounds is correct play - metering it would
     // charge every bot a guaranteed ~150 idle points per match end.
     if (this.over) {return;}
     this.afterThink(bot, shot, acc, foes, terrain);
@@ -446,7 +446,7 @@ bn += 1;
     foes: Parameters<GameBot['think']>[1]['enemies'], terrain: Terrain): void {
     this.speakEdge(bot);
     if (shot) {this.fire.resolveShot(bot, shot.targetId, shot.aim);}
-    // Belt + propel are real-spawn actions — offline only, same gate
+    // Belt + propel are real-spawn actions - offline only, same gate
     // as resolveShot (a connected room's wire remotes can't attribute).
     const online = this.deps.lazyNetworkManager?.()?.isConnected() ?? false;
     if (!online) {
@@ -456,12 +456,12 @@ bn += 1;
       // same arc a human G-press resolves, aimed at the teammate.
       if (bot.wantPass) {this.ctf?.throwBot(bot, bot.wantPass); bot.wantPass = null;}
       if (bot.wantRepair) {
-        // Welding — the heal rate mirrors a human trigger hold (~50hp/s
+        // Welding - the heal rate mirrors a human trigger hold (~50hp/s
         // at think cadence). A welded item counts as productive work for
         // the meter: parked but not sheeping.
         const welded = this.hooks.botWeld?.(bot.wantRepair) ?? false;
         if (welded) {this.sheep.markShot(bot.playerId);}
-        else {bot.wantRepair = null;} // died mid-walk — drop the intent
+        else {bot.wantRepair = null;} // died mid-walk - drop the intent
       }
       this.trySiege(bot);
       this.fire.tryPropel(bot, Boolean(shot));
@@ -470,7 +470,7 @@ bn += 1;
     this.sheepTick(bot, acc, foes, terrain);
   }
 
-  /** Offline siege — mirror of ServerBots' hostileGear lob: an idle bot
+  /** Offline siege - mirror of ServerBots' hostileGear lob: an idle bot
    *  with belt charges shells the nearest enemy emplacement. Bots with a
    *  live hunt target fight that instead (players > gear). */
   private readonly gearLobT = new Map<string, number>();
@@ -484,7 +484,7 @@ bn += 1;
     this.gearLobT.set(bot.playerId, now + 4000);
   }
 
-  /** Sheep-meter bookkeeping tail of afterThink — foe-sight, dest
+  /** Sheep-meter bookkeeping tail of afterThink - foe-sight, dest
    *  progress, weld-busy. */
   private sheepTick(bot: GameBot, acc: number,
     foes: Parameters<GameBot['think']>[1]['enemies'], terrain: Terrain): void {
@@ -492,7 +492,7 @@ bn += 1;
     this.sheep.tick(bot, Math.min(acc, 1), terrain, { foe: this.senses.foeSeen(bot, foes, terrain), hasDest, dest: bot.lastDest, busy: bot.wantRepair !== null });
   }
 
-  /** Situation chatter edge — same pools + throttle as the wire path,
+  /** Situation chatter edge - same pools + throttle as the wire path,
    *  resolved locally since offline bots never touch the chat wire. */
   private speakEdge(bot: GameBot): void {
     if (!bot.wantSay) {return;}
@@ -501,7 +501,7 @@ bn += 1;
       tgt === 'local' ? 'YOU' : tgt?.replace('bot:', ''),
       { d: bot.wantSay.d, h: bot.wantSay.h });
     if (c) {
-      // A spoken command chord is a real call — teammates get the pin,
+      // A spoken command chord is a real call - teammates get the pin,
       // same as the wire's botSpoke→radio path. Barks stay replies.
       const goal = c.vgs ? this.radioGoal(c.vgs, bot.playerId) : undefined;
       this.notice(goal ? 'ack' : 'reply', bot.playerId, bot.team ?? undefined, goal);
@@ -510,7 +510,7 @@ bn += 1;
     bot.wantSay = null;
   }
 
-  /** Offline-only action intents — belt throw, emplacement, weld, disc
+  /** Offline-only action intents - belt throw, emplacement, weld, disc
    *  jump. A connected room's wire remotes can't attribute these. */
   private offlineActs(bot: GameBot, hasShot: boolean): void {
     if (bot.wantBelt) {this.fire.throwBelt(bot);}
@@ -521,22 +521,22 @@ bn += 1;
     // same arc a human G-press resolves, aimed at the teammate.
     if (bot.wantPass) {this.ctf?.throwBot(bot, bot.wantPass); bot.wantPass = null;}
     if (bot.wantRepair) {
-      // Welding — the heal rate mirrors a human trigger hold (~50hp/s
+      // Welding - the heal rate mirrors a human trigger hold (~50hp/s
       // at think cadence). A welded item counts as productive work for
       // the meter: parked but not sheeping.
       const welded = this.hooks.botWeld?.(bot.wantRepair) ?? false;
       if (welded) {this.sheep.markShot(bot.playerId);}
-      else {bot.wantRepair = null;} // died mid-walk — drop the intent
+      else {bot.wantRepair = null;} // died mid-walk - drop the intent
     }
     this.fire.tryPropel(bot, hasShot);
   }
 
-  // Per-bot persistent think ctx — the literal was a fresh ~1KB object
+  // Per-bot persistent think ctx - the literal was a fresh ~1KB object
   // (plus two sense arrays) per bot per frame; the brain consumes it
   // synchronously so reusing the same record is safe.
   private ctxCache = new Map<string, Parameters<GameBot['think']>[1]>();
 
-  /** One brain ctx per bot per tick — every sense the server feeds its
+  /** One brain ctx per bot per tick - every sense the server feeds its
    *  brains (objective+infiltrating, huntCreatures, hearing, dodge) has
    *  a client-side mirror here. */
   private ctxFor(bot: GameBot, enemies: Parameters<GameBot['think']>[1]['enemies'], others: THREE.Vector3[], terrain: Terrain): Parameters<GameBot['think']>[1] {
@@ -555,7 +555,7 @@ bn += 1;
     }
     ctx.terrain = terrain;
     ctx.enemies = enemies;
-    // Nuggets mode KNOWS the field — wide scan like the server's, and
+    // Nuggets mode KNOWS the field - wide scan like the server's, and
     // the goal picker's distance falloff decides whether the hike is
     // worth it. Elsewhere a short scan is opportunism, not an objective.
     ctx.nugget = this.spec.flags ? null : this.hooks.nearestNugget(bot.position, this.mode === 'nuggets' || this.mode === 'headhunt' ? 500 : 60);
@@ -583,7 +583,7 @@ bn += 1;
     ctx.objective = info?.pos ?? rabbitGoal;
     ctx.infiltrating = info?.infiltrating ?? false;
     ctx.running = info?.running ?? rabbitGoal !== null;
-    // Rabbit hunters get the server's runner commitment — the flag
+    // Rabbit hunters get the server's runner commitment - the flag
     // outranks combat/hunt senses. Without this they only crash it
     // inside 40m, which read as "bots don't care about the flag".
     ctx.runner = rabbitGoal !== null;
@@ -599,18 +599,18 @@ bn += 1;
     ctx.flagPos = flagTeam ? this.ctf!.flagPos(flagTeam, false) ?? null : null;
   }
 
-  /** Sense fields that don't depend on the objective info — wildlife,
+  /** Sense fields that don't depend on the objective info - wildlife,
    *  squad, reach, hearing, repair jobs. */
   private fillSenses(ctx: Parameters<GameBot['think']>[1], bot: GameBot, others: THREE.Vector3[]): void {
-    // Nuggets rooms farm wildlife for the objective — the server
+    // Nuggets rooms farm wildlife for the objective - the server
     // flips the same flag only in economy modes.
     ctx.huntCreatures = this.mode === 'nuggets' || this.mode === 'headhunt' || this.hooks.hasCreatures();
     ctx.others = others;
     ctx.allies = this.alliesOf(bot);
-    // Mortar heavies reach past the duel band — same reach rule the
+    // Mortar heavies reach past the duel band - same reach rule the
     // server senses applies.
     this.fillNerve(ctx, bot);
-    // Economy + desperation channels — the shared brain already reads
+    // Economy + desperation channels - the shared brain already reads
     // these fields; feeding them isn't a leak, just correct wiring.
     // convoy = richest ally hoard worth drifting to escort; spillSoon =
     // a rich ally visibly dying (vultures camp the corpse). desperate =
@@ -645,7 +645,7 @@ bn += 1;
     this.notices.notice(kind, actorId, actorTeam, performance.now(), goal, goalSide);
   }
 
-  /** The local player's own chat/VGS — offline never sees the wire, so
+  /** The local player's own chat/VGS - offline never sees the wire, so
    *  this is the parity hook a real room gets through Room's chat event:
    *  classify the line, mention-check it, aim team commands at a spot. */
   hearLocal(text: string, team: boolean, vgs?: string): void {
@@ -656,7 +656,7 @@ bn += 1;
     if (kind) {this.notice(kind, 'local', this.teamOf.get('local'), goal);}
   }
 
-  /** Same chord→spot resolution Room.radioGoal runs on the wire —
+  /** Same chord→spot resolution Room.radioGoal runs on the wire - 
    *  offline flag stands live in the ctf bridge, actor pos is the local
    *  player's. */
   private radioGoal(chord: string, actorId = 'local'): { x: number; y: number; z: number } | undefined {
@@ -674,7 +674,7 @@ bn += 1;
     return this.ctf?.flagPos(flagTeam, false);
   }
 
-  /** Mirrors ServerBotSenses.confidenceOf — the goal picker's nerve
+  /** Mirrors ServerBotSenses.confidenceOf - the goal picker's nerve
    *  input must read the same scoreboard offline that it reads on the
    *  wire, or solo bots herd differently than hosted ones. */
   private confidenceOf(bot: GameBot): number | undefined {
@@ -686,7 +686,7 @@ bn += 1;
     return Math.min(1, Math.max(0, 0.5 + margin * 0.35 + kd * 0.25));
   }
 
-  /** Room-event ping + hero feed — the nerve channels the shared brain
+  /** Room-event ping + hero feed - the nerve channels the shared brain
    *  reads; split out of fillSenses to keep both under the complexity cap. */
   private fillNerve(ctx: Parameters<GameBot['think']>[1], bot: GameBot): void {
     ctx.engageRange = bot.loadout?.far === WeaponType.Mortar ? 95 : undefined;
@@ -699,7 +699,7 @@ bn += 1;
     ctx.notice = this.notices.for(bot.playerId, bot.team, performance.now());
   }
 
-  /** Mirrors ServerBotSenses.heroOf — the shared brain's resolve feed
+  /** Mirrors ServerBotSenses.heroOf - the shared brain's resolve feed
    *  must read the same scoreboard offline that it reads on the wire. */
   private heroOf(bot: GameBot): { deficit: number; ownPerf: number; menace: number; menacePos?: { x: number; y: number; z: number }; menaceHp?: number } | undefined {
     const teams = this.spec.teams === true && (bot.team === 'alpha' || bot.team === 'bravo');
@@ -746,7 +746,7 @@ bn += 1;
 
   /** Rally channel = live teammates (incl. the local player). Team
    *  modes have a real squad to fold onto; FFA passes nothing (there's
-   *  nobody safe to run to — bot.team is its own playerId there). */
+   *  nobody safe to run to - bot.team is its own playerId there). */
   private alliesOf(bot: GameBot): THREE.Vector3[] | undefined {
     if (bot.team !== 'alpha' && bot.team !== 'bravo') {return undefined;}
     // Reused scratch: think() consumes it synchronously before the next bot.
@@ -758,21 +758,21 @@ bn += 1;
     return allies;
   }
 
-  /** Sheep meter accrual — fills while the bot moves like a pedestrian
+  /** Sheep meter accrual - fills while the bot moves like a pedestrian
    *  (slow, grounded, or parked), drains while it's doing Tribes things
-   *  (covering ground, airborne, jetting). At 100 it clamps — a
+   *  (covering ground, airborne, jetting). At 100 it clamps - a
    *  readout for the badge, not a punish lever. */
-  // Coverage window — mirrors BotSheepMeter.coverageDebit on the wire:
+  // Coverage window - mirrors BotSheepMeter.coverageDebit on the wire:
   // under ~30m of real displacement per 5s while the brain claims a
   // destination reads as sheeping even when per-tick speed squeaks by.
-  /** Bot spawn point — spec teamSpawns/spawns when a map authored them
+  /** Bot spawn point - spec teamSpawns/spawns when a map authored them
    *  (with a jitter so a stack doesn't overlap), else the legacy ±50m
    *  ring around the player. FFA pseudo-teams fall through to 'spawns'. */
   spawnSpot(team: string): THREE.Vector3 {
     const terrain = this.deps.lazyTerrain();
     const rings = this.nodeSpawns?.[team as TeamId];
     if (rings?.length) {
-      // Conquest spawn spheres — a live point inside the ring, snapped.
+      // Conquest spawn spheres - a live point inside the ring, snapped.
       const ring = rings[Math.floor(simRand() * rings.length)]!;
       const a = simRand() * Math.PI * 2;
       const r = simRand() * ring.r;
@@ -786,7 +786,7 @@ bn += 1;
       return Number.isFinite(g) ? g : 0;
     };
     if (pool?.length) {
-      // Enemy clearance — the shared pool means alpha and bravo can
+      // Enemy clearance - the shared pool means alpha and bravo can
       // draw the same anchor, which is a spawn-kill, not a spawn. Same
       // rule the server's spawnPicker scores on: random among anchors
       // with a live-foe buffer; if every draw is camped, take the
@@ -817,7 +817,7 @@ bn += 1;
     return new THREE.Vector3(sx, floorAt(sx, sz) + EYE, sz);
   }
 
-  /** Terrain swapped under the roster — re-seat every live bot on its
+  /** Terrain swapped under the roster - re-seat every live bot on its
    *  team's spawn anchors without touching hp/meters/loadout. */
   reseatAll(): void {
     for (const bot of this.bots) {
@@ -828,19 +828,19 @@ bn += 1;
     }
   }
 
-  /** The player's live team is world.localTeam — a connected room can
+  /** The player's live team is world.localTeam - a connected room can
    *  re-seat you on bravo after the boot-time alpha. teamOf must follow
    *  or the bots' friend/foe reads the WRONG side of the scoreboard.
    *  And if the flip lands you on the 5-bot side, a bot crosses over:
    *  the match is authored as you+4 vs 5 either way. */
-  // Bots failing silently is the recurring bug class — the watchdog
+  // Bots failing silently is the recurring bug class - the watchdog
   // diffs logic vs render motion; see botWatchdog.ts. Assigned in the
   // ctor: param props aren't visible to field initializers.
   private wd: BotWatchdog;
 
-  respawnBot(bot: GameBot): void { respawnBotF(this, bot); } // public — botMatch's resetMatch calls it
+  respawnBot(bot: GameBot): void { respawnBotF(this, bot); } // public - botMatch's resetMatch calls it
 
-  /** botMatch's jersey swap renames a bot in place — every id-keyed
+  /** botMatch's jersey swap renames a bot in place - every id-keyed
    *  meter follows or the defector leaks a stale cell and restarts
    *  think-stagger/sheep/seen windows from zero. */
   rekeyBot(oldId: string, newId: string): void {
@@ -858,27 +858,27 @@ bn += 1;
 
   /** Match over → wipe scores, flags home. Rounds are seamless: live
    *  bots keep their ground (hp/meters refilled), only the dead come
-   *  back through the spawn ring — teleporting a healthy squad reads
+   *  back through the spawn ring - teleporting a healthy squad reads
    *  as a glitch, not a new match. */
-  /** DM kill credit — a player/bot frag vs a creature frag. */
+  /** DM kill credit - a player/bot frag vs a creature frag. */
   creditKill(id: string, isCreature: boolean, victimPos?: { x: number; y: number; z: number }): void {
     creditKill(this, id, isCreature, victimPos);
-    this.deathStreak.delete(id); // a frag clears the victim's tilt counter — server's announce does the same
+    this.deathStreak.delete(id); // a frag clears the victim's tilt counter - server's announce does the same
   }
 
-  /** Unanswered-death counter per victim — feeds the 'tilt' line at 3+,
+  /** Unanswered-death counter per victim - feeds the 'tilt' line at 3+,
    *  the offline mirror of server killFeed.deathStreak. */
   readonly deathStreak = new Map<string, number>();
 
-  /** CTF damage points — hitF/hurtLocal call after their gates so
+  /** CTF damage points - hitF/hurtLocal call after their gates so
    *  friendly or rabbit-blocked damage never banks. */
   creditDamage(attackerId: string, victimId: string, dmg: number): void {
     creditDamage(this, attackerId, victimId, dmg);
   }
 
-  /** Builder bots plant — the brain picked kind+spot, the deployables
+  /** Builder bots plant - the brain picked kind+spot, the deployables
    *  pipeline owns the pod+item (mirrors the server's handleDeploy). */
-  /** Instant Q-skill press on a local bot — same ante + effect terms as
+  /** Instant Q-skill press on a local bot - same ante + effect terms as
    *  the server actuation: dash/bounce ride the velocity, slam dives +
    *  lands a blast, blink/warp teleport toward the current goal. */
   private applySkill(bot: GameBot): void {
@@ -930,32 +930,32 @@ bn += 1;
     });
   }
 
-  /** Bots hostile to the LOCAL player — the deployable turret's target
+  /** Bots hostile to the LOCAL player - the deployable turret's target
    *  list. Enemy-team members in team modes, everyone in FFA. */
   enemyBotsForLocal(): { playerId: string; pos: THREE.Vector3; vel: THREE.Vector3; alive: boolean }[] {
     return this.senses.enemyBotsForLocal();
   }
 
-  /** Players hostile to a GIVEN team — bot-owned turrets/mines scan
+  /** Players hostile to a GIVEN team - bot-owned turrets/mines scan
    *  these: enemy bots AND the local player on the other side. */
   enemyBotsForTeam(team: string): BotEntry[] {
     return this.senses.enemyBotsForTeam(team);
   }
 
-  /** Player/explosion damage routed here when the victim is a bot —
+  /** Player/explosion damage routed here when the victim is a bot - 
    *  combat consults `hit` before predictDamage. A bot shell can also
-   *  hit 'local' (sweepLocal) — that resolves through the same funnel. */
+   *  hit 'local' (sweepLocal) - that resolves through the same funnel. */
   hit(playerId: string, dmg: number, fromPos: THREE.Vector3, attackerId = 'local', meta?: { weapon?: number; air?: number }): boolean {
     return hitF(this, playerId, dmg, fromPos, attackerId, meta);
   }
 
-  /** DM: local player's creature kill — combat calls this from
+  /** DM: local player's creature kill - combat calls this from
    *  onTargetDestroyed via the botKilled path for creature credit. */
   creatureKilled(attackerId: string): void {
     this.creditKill(attackerId, true);
   }
 
-  /** The local player died (any mode) — release a carried flag; in
+  /** The local player died (any mode) - release a carried flag; in
    *  rabbit every corpse is a flag event (first one spawns it). */
   localDied(): void {
     const {pos} = this.deps.lazyPlayer();
@@ -970,13 +970,13 @@ bn += 1;
     this.flagrun?.dropCarried('local', pos);
   }
 
-  /** Live position by roster id — 'local' or a bot. */
+  /** Live position by roster id - 'local' or a bot. */
   private posOf(id: string): THREE.Vector3 | null {
     if (id === 'local') {return this.deps.lazyPlayer().pos;}
     return this.bots.find((b): boolean => b.playerId === id)?.position ?? null;
   }
 
-  /** Rabbit +1/sec — same FFA board the wire's hold grants write. */
+  /** Rabbit +1/sec - same FFA board the wire's hold grants write. */
   private holdPoint(id: string): void {
     this.ffaScores.set(id, (this.ffaScores.get(id) ?? 0) + 1);
     const me = this.ffaScores.get('local') ?? 0;
@@ -985,7 +985,7 @@ bn += 1;
     this.deps.lazyHud().setTeamScore?.(me, lead);
   }
 
-  /** Tied-for-last FFA ids — the server's bottomFeeders rule: exempt
+  /** Tied-for-last FFA ids - the server's bottomFeeders rule: exempt
    *  only while someone is actually below them (full-field tie = none). */
   bottomFeeders(): ReadonlySet<string> {
     if (this.ffaScores.size === 0) {return _emptySet;}
@@ -998,12 +998,12 @@ bn += 1;
   }
 
 
-  /** A nugget was collected by 'local' or a bot id — bank it for the team. */
+  /** A nugget was collected by 'local' or a bot id - bank it for the team. */
   collect(collectorId: string, kind?: string, val?: number): void {
     collect(this, collectorId, kind, val);
   }
 
-  /** Headhunt held — 'local' is the player's own counter (the HUD reads
+  /** Headhunt held - 'local' is the player's own counter (the HUD reads
    *  it directly), bots carry theirs on the GameBot. */
   heldOf(id: string): number {
     if (id === 'local') {return this.deps.lazyPlayer().heldTokens;}
@@ -1014,7 +1014,7 @@ bn += 1;
     const b = this.bots.find((x): boolean => x.playerId === id);
     if (b) {b.heldTokens = n;}
   }
-  /** Headhunt hoard-drip for bots — the local player's channels run in
+  /** Headhunt hoard-drip for bots - the local player's channels run in
    *  Player.tick (its yourHealth-mirror path), bots tick here. hp only:
    *  bots carry no armor pool offline and their belt isn't charge-counted. */
   private headhuntDrip(dt: number): void {
@@ -1026,7 +1026,7 @@ bn += 1;
     }
   }
 
-  /** Headhunt death/leaver scatter — base-3 coin denominations, same
+  /** Headhunt death/leaver scatter - base-3 coin denominations, same
    *  decompose the server runs (10-held corpse = blue + two whites). */
   scatterTokens(id: string, pos: THREE.Vector3, vel: THREE.Vector3, bonus: number): void {
     const held = this.heldOf(id);
@@ -1039,7 +1039,7 @@ bn += 1;
     syncHeld(this);
   }
 
-  /** Per-id perk mods — 'local' reads the live player. */
+  /** Per-id perk mods - 'local' reads the live player. */
   private modsFor(id: string) {
     return id === 'local' ? this.deps.lazyPlayer().mods : this.bots.find((b): boolean => b.playerId === id)?.perkMods;
   }

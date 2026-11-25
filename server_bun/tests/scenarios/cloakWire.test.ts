@@ -8,7 +8,7 @@ import { wallNow } from '../../src/wallClock.ts';
 import type { ServerMessage } from '../../../shared/protocol.ts';
 
 // Wire-invisible cloak: the record itself must not reach non-teammates
-// — a visual-only hide still ships the position on the wire.
+// - a visual-only hide still ships the position on the wire.
   const mkFanout = () => {
     const metrics: FanoutMetrics = {
       recordsBuilt: 0, recordsSuppressed: 0, recordsIdleReaped: 0,
@@ -58,7 +58,7 @@ describe('scenario: cloak wire secrecy', () => {
     };
 
     tick(); // mint wireIds (first emit is a full record for everyone)
-    tick(); // b is now minted — second emit exercises the cloak gate
+    tick(); // b is now minted - second emit exercises the cloak gate
     expect(seen.get(a.id)?.has(b.id)).toBe(false); // enemy: no record at all
     expect(seen.get(c.id)?.has(b.id)).toBe(true);  // teammate: still streams
 

@@ -2,7 +2,7 @@ import { describe, it, expect } from 'bun:test';
 import { mkRoom, flat } from './harness.ts';
 import { hmHeight } from '../../../shared/heightfield.ts';
 
-// Spawn anchors are authored data that can predate the terrain — a buried
+// Spawn anchors are authored data that can predate the terrain - a buried
 // point must lift to the heightfield surface, not spawn a player into the
 // ground (observed live: a bot materialized at y=8 under 27.5m terrain).
 describe('scenario: spawn lifts to terrain', () => {

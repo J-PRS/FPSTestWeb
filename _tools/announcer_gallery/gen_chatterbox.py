@@ -1,4 +1,4 @@
-# Chatterbox TTS announcer renders — raw wav into raw/chatterbox(-x),
+# Chatterbox TTS announcer renders - raw wav into raw/chatterbox(-x),
 # then run gen_announcer.py's fxpass step separately or call fx() here.
 import json, os, sys
 

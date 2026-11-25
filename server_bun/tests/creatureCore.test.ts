@@ -7,7 +7,7 @@ import type { Heightfield } from '../../shared/heightfield.ts';
 import type { StructureCollider } from '../../shared/ballSim.ts';
 
 // The hop family's wire story is: edges only, both ends replay. These
-// pins cover the substrate that makes that safe — the carried LCG, the
+// pins cover the substrate that makes that safe - the carried LCG, the
 // committed snapshot, clipMotion's face parking, and the state machine.
 
 const FLAT: Heightfield = { size: 1, data: new Uint8Array([0]), stride: 1 };
@@ -28,7 +28,7 @@ it('the carried LCG reproduces the identical stream', () => {
   }
 });
 
-it('two crawlers stepped identically stay bit-identical — replay holds', () => {
+it('two crawlers stepped identically stay bit-identical - replay holds', () => {
   const a = mk(), b = mk();
   commitTarget(a, 'p1', { x: 30, y: 0, z: 30 });
   commitTarget(b, 'p1', { x: 30, y: 0, z: 30 });
@@ -42,7 +42,7 @@ it('two crawlers stepped identically stay bit-identical — replay holds', () =>
   }
 });
 
-it('species rows scale the hop constants — scarab is faster and senses further', () => {
+it('species rows scale the hop constants - scarab is faster and senses further', () => {
   const c = makeSimCrawler(1, { x: 0, y: 0, z: 0 }, false, 42, 'scarab');
   expect(c.sp.HOP_SPEED).toBeCloseTo(CRAWLER_SIM.HOP_SPEED * 1.35, 9);
   expect(c.sp.AGGRO_D2).toBe(55 * 55);
@@ -55,10 +55,10 @@ it('uber triples health; seed 0 still leaves a live LCG state', () => {
   expect(uber.health).toBeCloseTo(70 * 3.4, 6);
   expect(uber.maxHealth).toBe(uber.health);
   const zeroSeed = makeSimCrawler(1, { x: 0, y: 0, z: 0 }, false, 0);
-  expect(zeroSeed.rng).toBe(1); // || 1 — a dead stream can never sit at 0
+  expect(zeroSeed.rng).toBe(1); // || 1 - a dead stream can never sit at 0
 });
 
-it('commitTarget snapshots the position — null clears validity, keeps the id', () => {
+it('commitTarget snapshots the position - null clears validity, keeps the id', () => {
   const c = mk();
   commitTarget(c, 'p1', { x: 5, y: 1, z: 7 });
   expect(c.targetId).toBe('p1');
@@ -67,7 +67,7 @@ it('commitTarget snapshots the position — null clears validity, keeps the id',
   commitTarget(c, null, null);
   expect(c.targetId).toBeNull();
   expect(c.tgtValid).toBe(false);
-  expect(c.tx).toBe(5); // stale snapshot stays — validators use tgtValid, not the coords
+  expect(c.tx).toBe(5); // stale snapshot stays - validators use tgtValid, not the coords
 });
 
 it('clipMotion parks a whisker outside the face and kills velocity', () => {
@@ -102,7 +102,7 @@ it('grounded with prey inside POUNCE_D2 → windup edge, then pounce launch', ()
   expect(c.vx).toBeGreaterThan(0);
 });
 
-it('landing within POUNCE_HIT_D2 of the committed point is the bite — authority flags it', () => {
+it('landing within POUNCE_HIT_D2 of the committed point is the bite - authority flags it', () => {
   const auth = mk();
   commitTarget(auth, 'p1', { x: 1, y: 0, z: 0 });
   const at = { x: 1, y: 0, z: 0 };

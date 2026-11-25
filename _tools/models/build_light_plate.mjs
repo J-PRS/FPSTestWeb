@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Juggernaut from analytic primitives. Each primitive (frustum, ellipsoid,
-// rounded box) is tessellated as its OWN flat-shaded plate — armor plates
+// rounded box) is tessellated as its OWN flat-shaded plate - armor plates
 // don't melt into each other. An earlier SDF smooth-union version welded
 // the legs into a skirt and sawtoothed every material seam; plates rigidly
 // follow their bone, which is also how armor actually articulates.
@@ -25,7 +25,7 @@ const cone = (a, b, r1, r2, bone, mat) => P.push({ t: 'cone', a, b, r1, r2, bone
 const box = (c, h, r, bone, mat) => P.push({ t: 'box', c, h, r, bone, mat });
 const ell = (c, r, bone, mat) => P.push({ t: 'ell', c, r, bone, mat });
 
-// LIGHT PLATE: scout-class proportions, written directly — narrow
+// LIGHT PLATE: scout-class proportions, written directly - narrow
 // torso, small pauldron caps, thin limbs, small helm. Not a scaled jugg.
 for (const [s, sx] of [['l', 1], ['r', -1]]) {
   cone([sx * 0.089, 0, 0.93], [sx * 0.089, 0, 0.53], 0.065, 0.055, 'thigh_' + s, DARK);
@@ -63,7 +63,7 @@ ell([0, 0, 1.12], [0.15, 0.13, 0.1], 'spine_01', DARK);
 ell([0, 0, 1.28], [0.16, 0.14, 0.11], 'spine_03', DARK);
 
 
-// layered legs: thigh plates, knee cap, shin guard, calf plate, boot — stacked like the scout
+// layered legs: thigh plates, knee cap, shin guard, calf plate, boot - stacked like the scout
 for (const [s, sx] of [['l', 1], ['r', -1]]) {
   cone([sx * 0.1, 0.005, 0.9], [sx * 0.1, 0.005, 0.6], 0.11, 0.09, 'thigh_' + s, ARMOR);
   cone([sx * 0.08, -0.04, 0.85], [sx * 0.08, -0.04, 0.62], 0.09, 0.08, 'thigh_' + s, DARK);
@@ -72,7 +72,7 @@ for (const [s, sx] of [['l', 1], ['r', -1]]) {
   cone([sx * 0.11, 0.02, 0.45], [sx * 0.1, 0.02, 0.22], 0.06, 0.05, 'calf_' + s, DARK);
 }
 
-// plate boot: thick smooth armored shin-to-toe, rounded sole — Tribes-style heavy foot
+// plate boot: thick smooth armored shin-to-toe, rounded sole - Tribes-style heavy foot
 for (const [s, sx] of [['l', 1], ['r', -1]]) {
   ell([sx * 0.089, -0.04, 0.1], [0.1, 0.15, 0.09], 'foot_' + s, ARMOR);
   ell([sx * 0.089, -0.13, 0.06], [0.09, 0.1, 0.07], 'foot_' + s, ARMOR);
@@ -86,7 +86,7 @@ const unit = (a) => { const l = Math.hypot(...a) || 1; return a.map(v => v / l);
 const add3 = (a, b) => [a[0] + b[0], a[1] + b[1], a[2] + b[2]];
 const mul3 = (a, s) => [a[0] * s, a[1] * s, a[2] * s];
 
-// Triangle soup per material — each entry {p:[x,y,z], n:[x,y,z], bone, mat}
+// Triangle soup per material - each entry {p:[x,y,z], n:[x,y,z], bone, mat}
 // positions/normals in Blender frame; converted at GLB write.
 const groups = [[], [], []];
 const TAU = Math.PI * 2;
@@ -118,14 +118,14 @@ function meshCone(a, b, r1, r2, bone, mat, N = 10) {
     tri(ra[i], ra[j], rb[j], bone, mat);
     tri(ra[i], rb[j], rb[i], bone, mat);
   }
-  // caps — fan around centre, skipped when the end tapers to a point
+  // caps - fan around centre, skipped when the end tapers to a point
   if (r1 > 0.01) {for (let i = 0; i < N; i++) {tri(a, ra[(i + 1) % N], ra[i], bone, mat);}}
   if (r2 > 0.01) {for (let i = 0; i < N; i++) {tri(b, rb[i], rb[(i + 1) % N], bone, mat);}}
 }
 
 // Corner-chamfered box: faces stay flat but every corner is truncated
 // into a triangle, so plates stop reading as literal cubes. `ch` is the
-// chamfer depth — larger on the carapace, small on sabatons.
+// chamfer depth - larger on the carapace, small on sabatons.
 function meshBox(c, h, ch, bone, mat) {
   const [cx, cy, cz] = c, [hx, hy, hz] = h;
   const k = Math.min(ch, Math.min(hx, hy, hz) * 0.9);
@@ -239,7 +239,7 @@ function accessor(typed, componentType, type, count, extra = {}) {
   return gltf.accessors.length - 1;
 }
 
-// Rigid plates interpenetrate at joints — looking into an overlap shows
+// Rigid plates interpenetrate at joints - looking into an overlap shows
 // a plate's BACK face, which single-sided culling drops. DoubleSide.
 for (const m of gltf.materials ?? []) {m.doubleSided = true;}
 

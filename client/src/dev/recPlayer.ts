@@ -1,5 +1,5 @@
 /**
- * recPlayer — replay a .rec wire capture through the live message
+ * recPlayer - replay a .rec wire capture through the live message
  * pipeline so a recorded run (creatureGauntlet --record, pvptest
  * record.ts) plays in-game as real gameplay. Dev-only: reaches the
  * NetworkManager via window.__test and schedules each line at its

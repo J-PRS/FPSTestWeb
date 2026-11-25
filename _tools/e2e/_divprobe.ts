@@ -1,4 +1,4 @@
-// _divprobe.ts — teleport to spots, scan a fine grid for drawn-vs-collider
+// _divprobe.ts - teleport to spots, scan a fine grid for drawn-vs-collider
 // divergence (catches intra-cell chord bulges the 5m-lattice probe misses).
 //   bun _tools/e2e/_divprobe.ts <map> [extra-url-params] [spots "x,z;x,z"]
 import { launchClient, closeClient } from './browser.ts';

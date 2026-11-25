@@ -40,10 +40,10 @@ client/src/main.ts:410: : want === undefined ? spec.ffa ? { alpha: 5, bravo: 4 }
 client/src/networking/tiers.ts:505: const dc = lane?.readyState === 'open' ? lane : alt?.readyState === 'open' ? alt : null;
 client/src/projectiles/projStuck.ts:86: const anchor = this.stuckTo ? (this.stuckTo.dead ? null : this.stuckTo.pos)
 client/src/ui/hud.ts:122: this.sheepReadout.style.color = shown >= 60 ? '#ff6b6b' : shown >= 30 ? '#ffd166' : '#7ddf7d';
-client/src/ui/hud/hudChrome.ts:102: const txt = held ? 'DEAD — CLICK TO RESPAWN'
+client/src/ui/hud/hudChrome.ts:102: const txt = held ? 'DEAD - CLICK TO RESPAWN'
 client/src/ui/hud/hudStats.ts:193: this.fpsValue < 40 ? '#f44' :
 client/src/ui/hud/hudStats.ts:194: this.fpsValue < 50 ? '#f80' :
-client/src/ui/hud/scoreboard.ts:139: const cells = [String(r.frags), String(r.deaths), r.score === null ? '—' : String(r.score), r.net ?? '—',
+client/src/ui/hud/scoreboard.ts:139: const cells = [String(r.frags), String(r.deaths), r.score === null ? ' - ' : String(r.score), r.net ?? ' - ',
 client/src/ui/hud/scoreboard.ts:51: const map = mapName ? prettifyMapName(mapName) : (label ? 'Default' : '');
 client/src/ui/loadoutMenu.ts:211: o.disabled ? 2 : o.label.startsWith('[') ? 1 : 0;
 client/src/ui/logPanel.ts:29: return m[1] === 'ERROR' ? LogLevel.ERROR : m[1] === 'WARN' ? LogLevel.WARN

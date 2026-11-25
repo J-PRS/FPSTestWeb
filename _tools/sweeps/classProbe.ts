@@ -1,4 +1,4 @@
-// classProbe.ts — why don't heavy bots fly? Per-class tallies in a
+// classProbe.ts - why don't heavy bots fly? Per-class tallies in a
 // headhunt era: airborne share, jet duty, hunting share, posted share.
 // bun _tools/sweeps/classProbe.ts
 import { mkRoom, step } from '../../server_bun/tests/scenarios/harness.ts';

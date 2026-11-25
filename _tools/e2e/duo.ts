@@ -1,5 +1,5 @@
 /**
- * duo.ts — two-client E2E: two real Chrome clients in the same room.
+ * duo.ts - two-client E2E: two real Chrome clients in the same room.
  *
  *   bun _tools/e2e/duo.ts
  *
@@ -22,7 +22,7 @@ const ok = (cond: boolean, label: string) => {
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 const stack = await upStack();
-// bots=0 — no server bots, so a counted 'teleport' message can only be
+// bots=0 - no server bots, so a counted 'teleport' message can only be
 // A's declared warp (bot spawns would pollute the tpSeen counter).
 const url = stack.clientUrl('&room=e2eduo&bots=0');
 const [a, b] = await Promise.all([launchClient(url), launchClient(url)]);
@@ -34,7 +34,7 @@ try {
   }
   ok(true, 'both clients connected and seated');
 
-  // Each sees the other (plus any server bots) — find the peer by id.
+  // Each sees the other (plus any server bots) - find the peer by id.
   const aId = await a.test<string>(`t.networkManager.localPlayerId`);
   const bId = await b.test<string>(`t.networkManager.localPlayerId`);
   console.log(`   (peers: a=${aId} b=${bId})`);
@@ -44,7 +44,7 @@ try {
   const bSeesA = await b.test<boolean>(`t.world.remotePlayers.entities.has('${aId}')`);
   ok(aSeesB && bSeesA, `mutual visibility (a→b=${aSeesB} b→a=${bSeesA})`);
 
-  // A teleports a modest hop; B's wire snapshot of A must track it — proves
+  // A teleports a modest hop; B's wire snapshot of A must track it - proves
   // real position propagation, not just presence. Kept inside B's interest
   // radius on purpose: a 500m+ jump leaves the position-record radius, so
   // B legitimately keeps a stale target (only the event arrives). Count
@@ -53,7 +53,7 @@ try {
   await b.page.evaluate(`(() => { const nm = window.__test.networkManager; const orig = nm.onRemoteTeleport; window.__tpSeen = 0; nm.onRemoteTeleport = (...args) => { window.__tpSeen++; orig?.(...args); }; })()`);
   const bx0 = await b.test<number>(`(t.world.remotePlayers.entities.get('${aId}')?.position?.x) ?? 1e9`);
   // The REAL warp path: set pos → syncMovement (reseats the controller so
-  // the sim doesn't revert next frame) → markTeleport — the next position
+  // the sim doesn't revert next frame) → markTeleport - the next position
   // report then emits the 'teleport' verb. Bare sendTeleport only DECLARES
   // a warp; the player's real pos stays put and the judge corrects them
   // back (verified: aPos stayed ~80 while B saw the stale 79).
@@ -78,7 +78,7 @@ try {
     console.log(`   srvlog tail:\n${stack.serverLog().split('\n').slice(-30).join('\n')}`);
   }
 
-  // Chat both directions on the real wire — capture at onChat (the raw
+  // Chat both directions on the real wire - capture at onChat (the raw
   // receive path; DOM fades make feed polling flaky under SwiftShader).
   for (const c of [a, b]) {
     await c.page.evaluate(`(() => { const nm = window.__test.networkManager; const orig = nm.onChat; window.__chatLog = []; nm.onChat = (id, text, team) => { window.__chatLog.push({ from: id, text, team }); orig?.(id, text, team); }; })()`);
@@ -86,7 +86,7 @@ try {
   await a.page.evaluate(`window.__test.networkManager.send({ type: 'chat', text: 'hello from A' })`);
   await b.page.evaluate(`window.__test.networkManager.send({ type: 'chat', text: 'hello from B' })`);
   // Under SwiftShader + machine load, wall-clock timeouts are ~7x
-  // tighter in game time — 30s is still only a few seconds of sim.
+  // tighter in game time - 30s is still only a few seconds of sim.
   const [bHeard, aHeard] = await Promise.all([
     b.waitFor(`window.__chatLog?.some(l => l.text === 'hello from A')`, 30000).then(() => true).catch(() => false),
     a.waitFor(`window.__chatLog?.some(l => l.text === 'hello from B')`, 30000).then(() => true).catch(() => false),
@@ -96,7 +96,7 @@ try {
   // Zero corrections on either client for the whole session
   const corrA = await a.test<number>(`window.__corrCount ?? 0`).catch(() => -1);
   const corrB = await b.test<number>(`window.__corrCount ?? 0`).catch(() => -1);
-  console.log(`   (correction counters: a=${corrA} b=${corrB} — not instrumented, informational)`);
+  console.log(`   (correction counters: a=${corrA} b=${corrB} - not instrumented, informational)`);
 } finally {
   await Promise.all([closeClient(a), closeClient(b)]);
   stack.down();

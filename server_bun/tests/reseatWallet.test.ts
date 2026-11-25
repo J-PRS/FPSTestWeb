@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeEach, afterEach } from 'bun:test';
 import { GameServer } from '../src/GameServer.ts';
 
-/** Minimal ServerWebSocket stand-in — same shape as roomswitch.test.ts. */
+/** Minimal ServerWebSocket stand-in - same shape as roomswitch.test.ts. */
 function fakeWs() {
   const sent: string[] = [];
   return {
@@ -16,7 +16,7 @@ function fakeWs() {
 }
 
 /** Re-seat wallet: an F5 that lands on a still-live roster row must carry
- *  tokens/belt/score across the addPlayer swap — the wipe happens when
+ *  tokens/belt/score across the addPlayer swap - the wipe happens when
  *  reclaim fails and the seat path mints a fresh record over the old one. */
 describe('reseatWallet', () => {
   let gs: GameServer;
@@ -42,7 +42,7 @@ describe('reseatWallet', () => {
     p.armor = 30;
     p.charge = 55;
 
-    // F5: a fresh socket, same playerId, no token — the seat path, not
+    // F5: a fresh socket, same playerId, no token - the seat path, not
     // reclaim, so addPlayer runs over the live row.
     gs.onMessage(fakeWs(), join());
 

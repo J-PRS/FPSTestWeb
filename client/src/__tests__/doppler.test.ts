@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { AudioEngine } from '../core/audio.js';
 
 // Doppler factor math: relative radial velocity along the listener→emitter
-// line bends pitch (approaching >1, receding <1) — one-shots sample it once,
+// line bends pitch (approaching >1, receding <1) - one-shots sample it once,
 // loops re-evaluate per frame. Effective c=550 keeps it musical at game speeds.
 function engine(listenerVel = new THREE.Vector3()): AudioEngine {
   const e = new AudioEngine();
@@ -25,7 +25,7 @@ describe('dopplerRate', (): void => {
     expect(r).toBeCloseTo(1, 5);
   });
 
-  it('a moving listener counts too — skiing toward a source bends it up', (): void => {
+  it('a moving listener counts too - skiing toward a source bends it up', (): void => {
     const e = engine(new THREE.Vector3(40, 0, 0));
     expect(e.dopplerRate(new THREE.Vector3(50, 0, 0))).toBeGreaterThan(1);
     // Listener retreating reads the same as the emitter retreating.
@@ -33,7 +33,7 @@ describe('dopplerRate', (): void => {
     expect(e2.dopplerRate(new THREE.Vector3(50, 0, 0))).toBeLessThan(1);
   });
 
-  it('relative velocity cancels — matching velocities stay flat', (): void => {
+  it('relative velocity cancels - matching velocities stay flat', (): void => {
     const e = engine(new THREE.Vector3(40, 0, 0));
     expect(e.dopplerRate(new THREE.Vector3(50, 0, 0), new THREE.Vector3(40, 0, 0))).toBeCloseTo(1, 5);
   });

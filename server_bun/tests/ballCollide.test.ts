@@ -2,7 +2,7 @@ import { describe, it, expect } from 'bun:test';
 import { structureColliders, collideStructures, BALL_BOUNCE } from '../../shared/ballCollide.ts';
 import { makeSimBall, BALL_BASE_RADIUS } from '../../shared/ballSim.ts';
 
-// The shared sphere-vs-structure solver — server authority and client
+// The shared sphere-vs-structure solver - server authority and client
 // replay step this identically; a behavioral change here IS a desync.
 // Variant 0 radius = BALL_BASE_RADIUS (1.2).
 const R = BALL_BASE_RADIUS;
@@ -14,13 +14,13 @@ const BOX = { kind: 'box' as const, pos: { x: 0, y: 0, z: 0 }, size: { x: 10, y:
 // collider: center (0,1,0), half (5,1,5) → top face at y=2, sphere rests at 3.2
 const REST_Y = 2 + R;
 
-describe('structureColliders — spec to yaw-OBB', () => {
+describe('structureColliders - spec to yaw-OBB', () => {
   it('box pieces center at pos.y + size.y/2', () => {
     const [c] = structureColliders([{ kind: 'box', pos: { x: 10, y: 0, z: 20 }, size: { x: 4, y: 6, z: 8 } }]);
     expect(c).toMatchObject({ cx: 10, cy: 3, cz: 20, hx: 2, hy: 3, hz: 4 });
   });
 
-  it('root pieces collide as two feet — the arch span stays open', () => {
+  it('root pieces collide as two feet - the arch span stays open', () => {
     const cols = structureColliders([{ kind: 'root', pos: { x: 0, y: 0, z: 0 }, size: { x: 5, y: 1, z: 1 } }]);
     expect(cols).toHaveLength(2);
     expect(cols[0]!.cx).toBe(-5);
@@ -44,7 +44,7 @@ describe('structureColliders — spec to yaw-OBB', () => {
   });
 });
 
-describe('collideStructures — push-out + elastic reflect', () => {
+describe('collideStructures - push-out + elastic reflect', () => {
   it('a sphere grazing a face is pushed to contact distance and reflects', () => {
     const cols = structureColliders([BOX]);
     const b = ball(0, REST_Y - 0.1, 0, 0, -5, 0); // 0.1 into the top face, falling
@@ -64,16 +64,16 @@ describe('collideStructures — push-out + elastic reflect', () => {
 
   it('a center inside the box exits along the least-penetration axis', () => {
     const cols = structureColliders([BOX]);
-    const b = ball(0.2, 1.1, 0.1, 0, 0, 0); // inside, just above center — top face nearest
+    const b = ball(0.2, 1.1, 0.1, 0, 0, 0); // inside, just above center - top face nearest
     expect(collideStructures(b, cols)).toBe(true);
     expect(b.y).toBeCloseTo(REST_Y, 9); // exited upward to contact distance
     expect(b.x).toBeCloseTo(0.2, 9); // not sideways
     expect(b.z).toBeCloseTo(0.1, 9);
   });
 
-  it('below-center inside exits downward — the nearer face wins', () => {
+  it('below-center inside exits downward - the nearer face wins', () => {
     const cols = structureColliders([BOX]);
-    const b = ball(0, 0.9, 0, 0, 0, 0); // inside, just below center — bottom face nearest
+    const b = ball(0, 0.9, 0, 0, 0, 0); // inside, just below center - bottom face nearest
     expect(collideStructures(b, cols)).toBe(true);
     expect(b.y).toBeCloseTo(0 - R, 9); // pushed to contact under the box
   });
@@ -85,7 +85,7 @@ describe('collideStructures — push-out + elastic reflect', () => {
     expect({ x: b.x, y: b.y, z: b.z, vx: b.vx }).toEqual({ x: 50, y: 50, z: 50, vx: 1 });
   });
 
-  it('yaw rotation turns the contact face — world +z hits the rotated x-face', () => {
+  it('yaw rotation turns the contact face - world +z hits the rotated x-face', () => {
     // rotY=90° maps world +z to local +x → the hx=5 face, not hz=1.
     const cols = structureColliders([{ kind: 'box', pos: { x: 0, y: 0, z: 0 }, size: { x: 10, y: 2, z: 2 }, rotY: Math.PI / 2 }]);
     const b = ball(0, 1, 5 + R - 0.1, 0, 0, -5); // approaching along world -z

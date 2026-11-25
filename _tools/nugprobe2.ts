@@ -22,6 +22,6 @@ ws.onopen = (): void => {
     ws.send(JSON.stringify({ type: 'deploy', kind: 'nugget', position: { x: me.x + 2, y: me.y, z: me.z }, claimSeq: ++seq }));
     log('bare deploy sent');
   }, 800);
-  setTimeout(() => { log('done — exiting'); process.exit(0); }, 6000);
+  setTimeout(() => { log('done - exiting'); process.exit(0); }, 6000);
 };
 ws.onerror = (): void => { log('err'); };

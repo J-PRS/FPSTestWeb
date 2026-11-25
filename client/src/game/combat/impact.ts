@@ -345,7 +345,7 @@ function claimAdmitted(c: CombatCtx, p: Projectile, mine: boolean, willClaim: un
   // the shooter's view epoch, which is what the server rewinds to.
   // Validating against the rendered `position` suppresses honest claims
   // whenever the two diverge (converge/drift episodes, 6-14m observed).
-  // The server's rewind is (victimPing−myPing)/2 shallower than the
+  // The server's rewind is (victimPing-myPing)/2 shallower than the
   // view ghost - validate at the adjudicated epoch, not the painted one.
   const myTransit = (deps.lazyNetworkManager?.()?.serverPingMs ?? deps.lazyNetworkManager?.()?.getPing?.() ?? 0) / 2;
   const claimTarget = targetPlayer ? targetPlayer.ghostPosition(_claimTarget, myTransit) : hitPos;
@@ -512,7 +512,7 @@ export function recordProjectileHit(c: CombatCtx, p: Projectile): void {
       p.coolShotFired = true;
       demoManager.autoClipOnHit(p.hitAge, 0.2, undefined, undefined, undefined, {
         weapon: p.config.displayName, distance: p.hitDistance,
-        // Same acc·dist·air·refire the HUD frag score uses — the tile ranks by it.
+        // Same acc·dist·air·refire the HUD frag score uses - the tile ranks by it.
         score: shotScore(computeAccuracy(p.hitAccuracy, p.directHit), p.hitDistance, p.hitAge, p.config.weaponType),
       });
 

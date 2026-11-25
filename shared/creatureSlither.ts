@@ -1,9 +1,9 @@
 /**
- * creatureSlither — the viper: serpentine S-weave at the committed
- * snapshot, coil telegraph, then a committed straight lunge — jukeable by
+ * creatureSlither - the viper: serpentine S-weave at the committed
+ * snapshot, coil telegraph, then a committed straight lunge - jukeable by
  * design. The weave phase lives in sim state (animT) so authority and
  * predictor produce the same wiggle. Edge kinds reuse windup/pounce/bite
- * — zero new wire vocab.
+ * - zero new wire vocab.
  */
 
 import { type Heightfield, hmHeight, hmChord } from './heightfield.js';
@@ -21,14 +21,14 @@ export const SLITHER_SIM = {
   STRIKE_D2: 5.5 * 5.5,
   STRIKE_CD: 2.2,
   WINDUP_S: 0.45,
-  LUNGE_T: 1.2,      // safety cap — landing ends the leap long before this
+  LUNGE_T: 1.2,      // safety cap - landing ends the leap long before this
   LUNGE_SPEED: 14,
-  GRAVITY,           // the leap arc pays world gravity — one source in movement.ts
-  OVERSHOOT: 3.5,    // aim point past the target — the leap goes THROUGH
+  GRAVITY,           // the leap arc pays world gravity - one source in movement.ts
+  OVERSHOOT: 3.5,    // aim point past the target - the leap goes THROUGH
   BITE_D2: 2.4 * 2.4,
   WEAVE_HZ: 7,       // animT multiplier for the S-weave
   WEAVE_AMP: 0.5,    // radians of heading wobble
-  STUN_S: 0.8,       // a hit breaks the strike — matches applyKnockback
+  STUN_S: 0.8,       // a hit breaks the strike - matches applyKnockback
 } as const;
 
 // Slither rows live in the unified SPECIES registry; derived view.
@@ -44,7 +44,7 @@ export interface SimSlither extends Omit<SimCrawler, 'state' | 'sp' | 'family'> 
   family: 'slither';
   state: SlitherState;
   sp: SlitherTunables;
-  animT: number;      // weave phase — sim-owned so the S is deterministic
+  animT: number;      // weave phase - sim-owned so the S is deterministic
   strikeCd: number;
   struck: boolean;    // the leap already spent its one pass-through bite
 }
@@ -98,7 +98,7 @@ function stepWeave(
 
 
 
-/** Leap leg — airborne arc. One bite on the pass-through; the flight
+/** Leap leg - airborne arc. One bite on the pass-through; the flight
  *  keeps going (that's the point) and touchdown ends the strike. */
 function stepLeap(
   c: SimSlither, dt: number, field: Heightfield,
@@ -111,7 +111,7 @@ function stepLeap(
   c.x += c.vx * dt; c.y += c.vy * dt; c.z += c.vz * dt;
   clipMotion(c, px, py, pz, cols);
 
-  // Pass-through contact — fires once per leap, mid-flight, and the
+  // Pass-through contact - fires once per leap, mid-flight, and the
   // snake keeps moving. A body already past still counts on the frame.
   if (target && !c.struck) {
     const bdx = target.x - c.x, bdz = target.z - c.z, bdy = target.y - c.y;
@@ -139,7 +139,7 @@ function stepLeap(
 
 
 
-/** Coil — stationary telegraph; contact during the coil doesn't bite,
+/** Coil - stationary telegraph; contact during the coil doesn't bite,
  *  the committed leap does. */
 function stepCoil(c: SimSlither, dt: number, g: SlitherGeom): CrawlerEvent | null {
   c.vx = 0; c.vz = 0;
@@ -149,7 +149,7 @@ function stepCoil(c: SimSlither, dt: number, g: SlitherGeom): CrawlerEvent | nul
     c.struck = false;
     // The leap is ballistic THROUGH the target, not a dash to it: the
     // aim point rides an OVERSHOOT past the prey, and vy is solved like
-    // the crawler pounce so the arc arrives at the target's own height —
+    // the crawler pounce so the arc arrives at the target's own height - 
     // it passes through legs-to-chest and keeps flying.
     const d = Math.sqrt(g.distSq) || 0.001;
     const ux = g.dx / d, uz = g.dz / d;
@@ -183,7 +183,7 @@ export function stepSlither(
   const geom = { dx, dz, dy, ty: target ? target.y : c.y, distSq: dx * dx + dz * dz, hitSq: dx * dx + dz * dz + dy * dy };
 
   // Per-state steppers return the edge to emit, or null to fall through
-  // to integration — the event kinds are the wire.
+  // to integration - the event kinds are the wire.
   // oxlint-disable-next-line init-declarations -- assigned later
   let ev!: CrawlerEvent | null;
   switch (c.state) {
@@ -215,7 +215,7 @@ export function applySlitherDamage(c: SimSlither, damage: number): boolean {
   if (!Number.isFinite(damage)) { inv('creature-damage-finite', false, { damage, kind: 'slither' }); return false; }
   c.health -= damage;
   c.stunTimer = Math.max(c.stunTimer, c.sp.STUN_S);
-  // A hit breaks the strike — matches the client's applyKnockback.
+  // A hit breaks the strike - matches the client's applyKnockback.
   if (c.state === 'windup' || c.state === 'lunge') { c.state = 'slither'; c.hopTimer = 0; }
   if (c.health <= 0) { c.dead = true; return true; }
   return false;

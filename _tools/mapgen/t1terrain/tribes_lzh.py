@@ -321,7 +321,7 @@ def huff_get_byte(pInput):
     global d_getbuf, d_getlen
 
     while d_getlen <= 8:
-        cc = pInput.read_bytes(1)[0]  # Assuming this reads a single byte as int (0–255)
+        cc = pInput.read_bytes(1)[0]  # Assuming this reads a single byte as int (0 - 255)
         d_getbuf |= cc << (8 - d_getlen)
         d_getlen += 8
 
@@ -329,7 +329,7 @@ def huff_get_byte(pInput):
     d_getbuf <<= 8
     d_getlen -= 8
 
-    return (i >> 8) & 0xFF  # Ensure return value is in 0–255
+    return (i >> 8) & 0xFF  # Ensure return value is in 0 - 255
 
 
 def huff_decode_position(input_stream : BitStream.BitStream):

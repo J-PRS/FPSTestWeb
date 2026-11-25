@@ -7,7 +7,7 @@ import type { ServerMessage } from '../../shared/protocol.ts';
 
 // Unordered transports (WT/RTC datagram lanes) can deliver a projectile's
 // destroy before the aoeShot it pairs with. The spent tombstone must keep
-// that reordered claim resolvable — deleting it was the "blast with no
+// that reordered claim resolvable - deleting it was the "blast with no
 // known projectile" storm in the Sep-28 logs.
 
 function harness() {
@@ -25,7 +25,7 @@ const rejections = (sentTo: { id: string; msg: ServerMessage }[], id: string) =>
   sentTo.filter((m) => m.id === id && m.msg.type === 'shotRejected');
 
 describe('skill claims', () => {
-  it('melee aoeShot needs no projectile — the swing validates on reach', () => {
+  it('melee aoeShot needs no projectile - the swing validates on reach', () => {
     const { players, combat, sentTo } = harness();
     const p1 = players.addPlayer('p1');
     p1.position = { x: 0, y: 10, z: 0 };
@@ -37,7 +37,7 @@ describe('skill claims', () => {
       type: 'aoeShot',
       position: { x: 0, y: 10, z: -1 }, // swing point in front of p1
       weaponType: WeaponType.Melee,
-      // no projectileId, no airtime — melee is a skill, not a shell
+      // no projectileId, no airtime - melee is a skill, not a shell
     });
 
     expect(rejections(sentTo, 'p1')).toEqual([]);
@@ -46,7 +46,7 @@ describe('skill claims', () => {
 });
 
 describe('hitscan AOE claims (lightning beam)', () => {
-  // Speed-0 weapons track no server projectile — their blast claims
+  // Speed-0 weapons track no server projectile - their blast claims
   // validate against eye→tip reach and wall occlusion instead.
   it('a beam tip within range applies splash damage', () => {
     const { players, combat, sentTo } = harness();
@@ -80,7 +80,7 @@ describe('hitscan AOE claims (lightning beam)', () => {
     expect(rejections(sentTo, 'p1').length).toBe(1);
   });
 
-  it('the excluded victim still eats the tick — the beam has no paired shot claim', () => {
+  it('the excluded victim still eats the tick - the beam has no paired shot claim', () => {
     const { players, combat, sentTo } = harness();
     const p1 = players.addPlayer('p1', undefined, 'none', 'light');
     p1.position = { x: 0, y: 10, z: 0 };
@@ -127,7 +127,7 @@ describe('hitscan AOE claims (lightning beam)', () => {
     expect(t5).toBeLessThan(t1); // hold-decay: same gun, less pay
   });
 
-  it('a tip behind a wall rejects — beams cannot pierce structures', async () => {
+  it('a tip behind a wall rejects - beams cannot pierce structures', async () => {
     const { structureColliders } = await import('../../shared/ballSim.ts');
     const { players, combat, sentTo } = harness();
     const p1 = players.addPlayer('p1', undefined, 'none', 'light');
@@ -170,12 +170,12 @@ describe('shotFired relay', () => {
     expect(m.type).toBe('playerShot');
     expect(m.id).toBe('p1');
     expect(m.weaponType).toBe(3);
-    expect(m.pos).toEqual({ x: 5, y: 10, z: -3 }); // pos.y IS the eye — crosshair spawn, no bump
+    expect(m.pos).toEqual({ x: 5, y: 10, z: -3 }); // pos.y IS the eye - crosshair spawn, no bump
     expect(m.dir).toEqual({ x: 1, y: 0, z: 0 });
     expect(broadcasts[0]!.exclude).toBe('p1');
   });
 
-  it('the 50ms relay gate drops the burst — silent, no reject', () => {
+  it('the 50ms relay gate drops the burst - silent, no reject', () => {
     const { players, combat, broadcasts } = shotHarness();
     players.addPlayer('p1');
     combat.handleShotFired('p1', { type: 'shotFired', weaponType: 3 });
@@ -250,7 +250,7 @@ describe('spree announcements', () => {
       kill('b', 'a'); // b builds a 3-streak
     }
     players.getPlayer('b')!.isDead = false;
-    players.getPlayer('a')!.isDead = false; // a died to b three times — revive before the revenge kill
+    players.getPlayer('a')!.isDead = false; // a died to b three times - revive before the revenge kill
     kill('a', 'b');
     expect(notices().some((t) => t.includes('a') && t.includes('b') && t.includes('ended'))).toBe(true);
     expect(players.getPlayer('b')!.streak).toBe(0);
@@ -281,7 +281,7 @@ describe('bot fire legality', () => {
 });
 
 describe('heal claims', () => {
-  it('free-form heals are rate-gated — a spammed second claim inside the window is dropped', () => {
+  it('free-form heals are rate-gated - a spammed second claim inside the window is dropped', () => {
     const { players, combat } = harness();
     players.addPlayer('p1');
     const p = players.getPlayer('p1')!;

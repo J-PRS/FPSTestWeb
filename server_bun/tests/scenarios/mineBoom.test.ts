@@ -14,7 +14,7 @@ describe('scenario: proximity mine detonates', () => {
     room.deployables.handleDeploy(alpha.id, 'mine', { x: 5, y: 31, z: 0 });
     for (let i = 0; i < 60; i++) {
       // Frozen bots: a still-thinking bot wanders out of the blast or
-      // picks up a status channel (shield) mid-test — both silently eat
+      // picks up a status channel (shield) mid-test - both silently eat
       // the assert. Pinned but thinking is the flake source.
       freeze(room, alpha.id, { x: 0, y: 31, z: 0 });
       freeze(room, bravo.id, { x: 6, y: 31, z: 0 }); // inside trigger once armed

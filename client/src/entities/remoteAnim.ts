@@ -10,15 +10,15 @@ import { bodyGroundLift, easeGroundLift } from './bodyGround.js';
 import { classCapsule } from '../../../shared/botClasses.js';
 import { glitch } from '../core/fxDiag.js';
 
-// Model-anim drive — turns RemotePlayer's movement/state into PlayerModel
+// Model-anim drive - turns RemotePlayer's movement/state into PlayerModel
 // animation: locomotion/jet/jump picks, landing pulse, air trail, shoot/hit
 // oneshots and the distance-tiered mixer LOD. Split out of RemotePlayer so
 // that file stays netcode; this family owns all its internal timers.
 
-const _trailTint = new THREE.Color(0.75, 0.85, 1); // cool air-sheen — jets tint it warmer on top
+const _trailTint = new THREE.Color(0.75, 0.85, 1); // cool air-sheen - jets tint it warmer on top
 
 /** Auto-quality override: gpu ladder ≥3 pins every remote to the
- *  decimated rig regardless of distance — skinned verts are the saving
+ *  decimated rig regardless of distance - skinned verts are the saving
  *  that scales with remote count, and resScale can't reach it. */
 let _forcedRemoteLod: 0 | 1 | null = null;
 export function setForcedRemoteLod(level: 0 | 1 | null): void { _forcedRemoteLod = level; }
@@ -27,7 +27,7 @@ export interface AnimHost {
   readonly playerId: string;
   readonly armorClass?: string;
   readonly position: THREE.Vector3;
-  /** Start-of-frame pos — speed derivation copies it out at the end. */
+  /** Start-of-frame pos - speed derivation copies it out at the end. */
   readonly previousPosition: THREE.Vector3;
   readonly rotation: { yaw: number; pitch: number; roll: number };
   readonly velocity: THREE.Vector3;
@@ -40,20 +40,20 @@ export interface AnimHost {
   readonly model: PlayerModel;
   readonly loaded: boolean;
   wireSki: boolean | undefined;
-  /** True while dead-reckoning/converge owns the body — those paths skip
+  /** True while dead-reckoning/converge owns the body - those paths skip
    *  the terrain floor deliberately, so a buried sample during them is
    *  expected-transient, not an unbury-class anomaly. */
   readonly isSimulating: boolean;
-  /** Last raw wire position — the buried alarm measures THIS, not the
+  /** Last raw wire position - the buried alarm measures THIS, not the
    *  blended `position` (converge/DR artifacts aren't server truth). */
   readonly wirePosition: THREE.Vector3;
-  /** Records stopped — the body is a frozen last-seen replica, and a
+  /** Records stopped - the body is a frozen last-seen replica, and a
    *  buried sample on it measures wire staleness, not server ground. */
   readonly staleHidden: boolean;
   /** Render-only ground lift the body currently rides (written back so
    *  HUD markers anchor to the DRAWN body, not the logical feet). */
   renderLift: number;
-  /** Client wall ms of the last wire update — a stale replica can read
+  /** Client wall ms of the last wire update - a stale replica can read
    *  buried without the server being at fault; the alarm emits this so
    *  the next fire answers fresh-vs-stale instead of asking. */
   readonly lastUpdateTime: number;
@@ -61,9 +61,9 @@ export interface AnimHost {
   tickAuras(dt: number): void;
 }
 
-/** Anim LOD table — Infinity = freeze everything (renderer already
+/** Anim LOD table - Infinity = freeze everything (renderer already
  *  culls the skin, so only CPU bone evaluation was burning). Floor is
- *  15Hz — slower idle tiers read as steppy even at distance. */
+ *  15Hz - slower idle tiers read as steppy even at distance. */
 export function pickAnimCadence(onScreen: boolean, camDistSq: number, _moving: boolean): number {
   if (onScreen === false) {return Infinity;}
   if (camDistSq > 120 * 120) {return 1 / 15;}
@@ -74,7 +74,7 @@ export function pickAnimCadence(onScreen: boolean, camDistSq: number, _moving: b
 
 
 export class RemoteAnim {
-  // Damage flinch / shot recoil timers — fire()/flinch() on the host set
+  // Damage flinch / shot recoil timers - fire()/flinch() on the host set
   // them; the shoot oneshot outranks the flinch so a trigger pull snaps
   // to aim instead of flailing through the hit with the weapon down.
   hitT = 0;
@@ -84,11 +84,11 @@ export class RemoteAnim {
   private _airborne = false;
   private _fallV = 0;
   private _speed = 0;
-  // Faint air trail — the ballistic arc read a bouncing ball gets for
+  // Faint air trail - the ballistic arc read a bouncing ball gets for
   // free. Innate to every flyer; the jetpack flame stacks on top.
   private airTrail: BallTrailDots | null = null;
   private trailDriver: TrailDriver | null = null;
-  // Driver host state — tickAirTrail refreshes these; the driver's own
+  // Driver host state - tickAirTrail refreshes these; the driver's own
   // jump detection replaces the hand-rolled _lastTrailPos correction cut.
   private _trailAnchor = new THREE.Vector3();
   private _trailOn = false;
@@ -109,7 +109,7 @@ export class RemoteAnim {
   private _buriedStreak = 0;
 
   /** Oneshot timers (throw/shoot/hit) pick the animation state while
-   *  live. Returns true when one owns this frame — locomotion only runs
+   *  live. Returns true when one owns this frame - locomotion only runs
    *  on a free frame. A fired shot outranks the flinch: the shoot
    *  oneshot is itself an aimed pose, so a bot shooting mid-hit snaps
    *  its gun back to aim instead of flailing through the flinch. */
@@ -117,13 +117,13 @@ export class RemoteAnim {
     const {h} = this;
     if (this.throwT > 0) {
       this.throwT -= dt;
-      // A belt/deploy swing outranks the armed pose — the arm is
+      // A belt/deploy swing outranks the armed pose - the arm is
       // committed to the throw, not the aim.
       if (this.throwT > 0) {h.model.setAnimationState('throw');}
       return true;
     }
     if (this.shootT > 0) {
-      // Re-arm while already 'shoot' (auto fire) means a new shot —
+      // Re-arm while already 'shoot' (auto fire) means a new shot - 
       // force replays the clip from its aimed frame; otherwise the
       // oneshot plays once and every following pull shows nothing.
       if (this.shootT > this._lastShootT) {h.model.forceAnimationState('shoot');}
@@ -143,7 +143,7 @@ export class RemoteAnim {
    *  feet), not the blended render position: interp clamps to the
    *  rendered chord every frame and converge/DR deliberately skip the
    *  floor, so a blended-sample burial only proves the client moved the
-   *  body — while a wire sample under the field IS the server's sim
+   *  body - while a wire sample under the field IS the server's sim
    *  sunk. Skipped while simulating (starved wire isn't server truth). */
   private tickBuried(lift: number): void {
     const {h} = this;
@@ -152,7 +152,7 @@ export class RemoteAnim {
     const depth = w.lengthSq() === 0 ? 0
       : h.terrain!.getRenderedHeight(w.x, w.z) - wFeet; // (0,0,0) = no wire yet
     // wireMs > 2s: the sample is measuring a dead lane, not server truth
-    // — a buried streak can't build on stale positions. The warn still
+    // - a buried streak can't build on stale positions. The warn still
     // reports wireMs so a fresh-wire burial stays distinguishable.
     const wireFresh = Date.now() - h.lastUpdateTime < 2000;
     // Gate on the FIELD comparison too: a wire resting at field level in
@@ -165,7 +165,7 @@ export class RemoteAnim {
       this._buriedStreak += 1;
       // Streak 8 (~2.4s): the server unbury rescues every 0.5s, but a
       // tier-skipped remote's wire can still be holding pre-rescue
-      // truth for another ~1.5s — 3 samples was inside that lag.
+      // truth for another ~1.5s - 3 samples was inside that lag.
       if (this._buriedStreak >= 8) {
         glitch('remote-buried', { id: h.playerId, depth: Number(depth.toFixed(1)), lift: Number(lift.toFixed(1)), fieldD: Number((h.terrain!.getHeight(w.x, w.z) - wFeet).toFixed(1)), wireMs: Math.round(Date.now() - h.lastUpdateTime) });
       }
@@ -176,9 +176,9 @@ export class RemoteAnim {
     const {h} = this;
     if (!h.loaded || h.staleHidden) {return;}
     // Rendered-feet lift vs the drawn terrain chord (wire/sim truth
-    // unchanged — aim, hits and the blob shadow stay on position). The
+    // unchanged - aim, hits and the blob shadow stay on position). The
     // lift self-heals the legit under-field wire dips; a remote STILL
-    // buried past the lift cap is the anomaly worth counting — the wire
+    // buried past the lift cap is the anomaly worth counting - the wire
     // is holding it deep enough that no render floor can cover.
     let lift = 0;
     if (h.terrain) {
@@ -198,13 +198,13 @@ export class RemoteAnim {
     // dt=0 (paused/first frame) would blow speed to Infinity → 'ski' flicker
     this._speed = dt > 0 ? h.position.distanceTo(h.previousPosition) / dt : 0;
     const speed = this._speed;
-    // Airborne overrides locomotion — the speed check alone reads jetting
+    // Airborne overrides locomotion - the speed check alone reads jetting
     // as "run", i.e. the robot sprinting on air. Feet clearly above
     // terrain → Jump pose; grounded/skiing keeps the walk/run cycle.
     const airborne = h.terrain
       ? h.feetY - h.terrain.getHeight(h.position.x, h.position.z) > 0.6
       : false;
-    // Landing compress — peak fall speed at touchdown drives the pulse,
+    // Landing compress - peak fall speed at touchdown drives the pulse,
     // same cue the local model gets from onLand.
     if (airborne) {this._fallV = Math.min(this._fallV, h.velocity.y);}
     else if (this._airborne) { h.model.landPulse(-this._fallV); this._fallV = 0; }
@@ -219,10 +219,10 @@ export class RemoteAnim {
     this.tickRenderLod();
   }
 
-  /** Anim LOD — the mixer step is the dominant per-remote cost, so far
+  /** Anim LOD - the mixer step is the dominant per-remote cost, so far
    *  bodies animate in coarser bursts (accumulated dt keeps playback
    *  speed correct) instead of a full mixer update every frame. Offscreen
-   *  bodies get an Infinity cadence — the renderer already culls the skin,
+   *  bodies get an Infinity cadence - the renderer already culls the skin,
    *  only CPU bone evaluation was still burning. */
   private stepMixer(dt: number): void {
     const {h} = this;
@@ -240,7 +240,7 @@ export class RemoteAnim {
       this.animAcc = 0;
       h.model.update(dt);
     }
-    // Zero-coverage census — a visible remote whose mixer holds no
+    // Zero-coverage census - a visible remote whose mixer holds no
     // running action IS a T-pose report the stall guard inside didn't
     // catch (re-entry can re-park on another non-covering clip). Death's
     // clamped tail and paused oneshot clamps are legit stillness.
@@ -258,9 +258,9 @@ export class RemoteAnim {
   private _coverAcc = 0;
 
   /** Bone freeze/distal LOD sync. Frozen bones skip updateMatrixWorld
-   *  entirely — valid only while the mixer never runs (animDt Infinity),
+   *  entirely - valid only while the mixer never runs (animDt Infinity),
    *  otherwise the pose stalls. Progressive bone LOD: past the 30Hz tier,
-   *  freeze every bone no key bone (aim/grip/feet/steady) hangs under —
+   *  freeze every bone no key bone (aim/grip/feet/steady) hangs under - 
    *  fingers, toes, end-markers stop composing matrices while the core
    *  pose still animates. */
   private syncBoneLod(animDt: number, frozen: boolean): void {
@@ -268,7 +268,7 @@ export class RemoteAnim {
     if (frozen !== this._bonesFrozen) {
       this._bonesFrozen = frozen;
       h.model.setBonesFrozen(frozen);
-      // Full freeze/unfreeze rewrites every bone's flag — the distal LOD
+      // Full freeze/unfreeze rewrites every bone's flag - the distal LOD
       // state below must be re-applied after it.
       h.model.setDistalFrozen(this._distalFrozen);
     }
@@ -279,17 +279,17 @@ export class RemoteAnim {
     }
   }
 
-  /** Distance-tiered render budget — cast shadows, skinned geo LOD. */
+  /** Distance-tiered render budget - cast shadows, skinned geo LOD. */
   private tickRenderLod(): void {
     const {h} = this;
-    // Shadow pass re-runs skinning on every caster — past ~80m a figure's
+    // Shadow pass re-runs skinning on every caster - past ~80m a figure's
     // cast shadow is unreadable anyway, so far remotes drop out of it.
     const cast = h.camDistSq < 80 * 80;
     if (cast !== this._castShadow) { this._castShadow = cast; h.model.setCastShadow(cast); }
-    // Past ~70m swap to the ~1.2k-tri decimated rig — vertex/skinning
+    // Past ~70m swap to the ~1.2k-tri decimated rig - vertex/skinning
     // cost per remote drops ~80% where the silhouette delta is unreadable.
     // Hysteresis keeps hovering players from flapping the swap each frame.
-    // Forced LOD (auto-quality ladder) wins over distance — geometry shed
+    // Forced LOD (auto-quality ladder) wins over distance - geometry shed
     // is the one saving that scales with remote count, not pixel count.
     let distLod = this._lodLevel;
     if (h.camDistSq > 70 * 70) {distLod = 1;}
@@ -320,14 +320,14 @@ export class RemoteAnim {
             if (!this.airTrail) {this.airTrail = new BallTrailDots(h.scene, { opacity: 0.32, sizeMul: 0.45, interval: 0.05, maxDots: 18 });}
             this.airTrail.emit(this._trailDt, this._trailAnchor, h.velocity, 0.4, _trailTint);
           },
-          teleport: (): void => { /* dots fade fast — emit suppression is the cut */ },
+          teleport: (): void => { /* dots fade fast - emit suppression is the cut */ },
         }],
       );
     }
     this.airTrail?.fade(dt);
   }
 
-  // Powered climb reads as jetting (same inference the jet audio makes) —
+  // Powered climb reads as jetting (same inference the jet audio makes) - 
   // a plain airborne fall keeps the jump loop. Directional jetting tilts
   // the whole body toward horizontal velocity in the facing frame: pitch
   // into forward thrust, roll into lateral strafe.

@@ -1,4 +1,4 @@
-// Gunlab preview verify for the instanced deployables — seeds pick into
+// Gunlab preview verify for the instanced deployables - seeds pick into
 // localStorage before the page boots, reloads, screenshots.
 import { launchClient, closeClient } from './browser.ts';
 const pick = process.argv[2] ?? 'mortar';

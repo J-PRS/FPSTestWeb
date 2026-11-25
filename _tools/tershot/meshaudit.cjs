@@ -31,7 +31,7 @@ const ROOM = 'audit-' + Date.now();
       seen.add(g?.uuid);
     });
     const geo = Object.entries(buckets).sort((a, b) => b[1] - a[1]).slice(0, 25);
-    // shared geometry instances — same uuid reused = pooled family
+    // shared geometry instances - same uuid reused = pooled family
     const shared = {};
     t.scene.children.forEach((o) => {
       if (o.type !== 'Mesh' || !o.visible) return;

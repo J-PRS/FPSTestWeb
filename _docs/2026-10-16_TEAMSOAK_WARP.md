@@ -1,13 +1,13 @@
-# Themed team matchups — and the warp collapse they exposed
+# Themed team matchups - and the warp collapse they exposed
 
 Living reference for two things that ended up in the same session:
 
-1. **`_tools/sweeps/teamSoak.ts`** — the themed team-vs-team warp soak
+1. **`_tools/sweeps/teamSoak.ts`** - the themed team-vs-team warp soak
    ("railgun team vs mortar team"). How to run it, what its numbers mean,
    and the four traps that make a bench lie about itself.
 2. **A throughput regression**: on the same box, in the same minute,
    `fastSoak` runs a **16-bot TDM room at 234x real-time but a 16-bot CTF
-   room at 1x** — no headroom at all. The bot tick owns 100% of it, and
+   room at 1x** - no headroom at all. The bot tick owns 100% of it, and
    the difference is flag-runners arming the new MPC planner.
 
 Written 2026-10-16. Every number below is a real run of the command next
@@ -37,7 +37,7 @@ FPS_SOAK_MS=6000 FPS_SOAK_MODE=ctf bun test tests/scenarios/fastSoak.test.ts   #
 | `--ring R` | 70 (0 in ctf) | half-separation of the two facing lines, metres |
 | `--class T` | off | pin every body to light/medium/heavy (kit-faithful when off) |
 | `--berserk` | off | never holster the primary (see trap 4) |
-| `--arena M` | 0 | dome for bot roam targets only — it does **not** create contact |
+| `--arena M` | 0 | dome for bot roam targets only - it does **not** create contact |
 
 Read this line first on every run:
 
@@ -59,7 +59,7 @@ hundreds of metres is starvation, not a stalemate.
    fix is not the arena: `RoomArena` documents that its pull-back shove
    was removed and it only warns now, so an arena clamp changes bot roam
    *targets* and nothing else. `teamSoak` seats both sides on facing
-   lines inside sight range instead, and **re-seats every respawn** — a
+   lines inside sight range instead, and **re-seats every respawn** - a
    bench that only seats at spawn drifts apart one death at a time.
    With `--ring 70`: nearest foe 69-80 m, hunt 92-99%.
 2. **The warped kits leak away one life at a time.** Respawn adaptation
@@ -70,19 +70,19 @@ hundreds of metres is starvation, not a stalemate.
    to reroll). Symptom before the fix: the ledger listed 9 weapons for a
    2-weapon bench.
 3. **Heavy kits silently lose their far gun.** `applyClass` rewrites
-   `far` to Mortar on anything heavy ("heavies shoulder the mortar" —
+   `far` to Mortar on anything heavy ("heavies shoulder the mortar" -
    product behavior). Inject the kit, refit the body, then **write the
    kit again**, or a "PlasmaCannon team" fields Mortar at range and the
    scoreline is a lie. Related: a kit its own class can't fire is the
-   quietest way to lose a bench — every shot comes back "class-locked
-   weapon" — so the tool checks `kitConsistent` and shouts.
+   quietest way to lose a bench - every shot comes back "class-locked
+   weapon" - so the tool checks `kitConsistent` and shouts.
 4. **CTF refits kits by role, and that is correct.** Flag modes assign
    strict roles, and the roster swaps illegal slots for legal staples
    (capper gets a Disc, HoF gets mines, medic gets the beam). A *pure*
    one-weapon team is a TDM/DM property; in CTF expect the leaders to
    carry their job's gun. Don't "fix" this in the bench.
 
-Also: the ledger's `hits/sh` is per-slot **hits per shot**, not accuracy —
+Also: the ledger's `hits/sh` is per-slot **hits per shot**, not accuracy -
 multi-projectile weapons exceed 100% legitimately (MRV bomblets read
 317%, shotgun 247%), so the column is labelled for what it is. And a
 mirror matchup shows **one** row for both sides (the table is keyed by
@@ -102,7 +102,7 @@ weapon), so the mirror's damage is the match total.
 Two things worth keeping:
 
 - **The mirror is the bench's sanity check.** Railgun-vs-Railgun lands
-  0.91 / 1.10 over 403 kills — a ~5% edge, i.e. the terrain and the
+  0.91 / 1.10 over 403 kills - a ~5% edge, i.e. the terrain and the
   harness are not structurally favouring a side. Any matchup reading
   outside ±15% is the weapons, not the seat.
 - **Damage is not frags.** The railgun side out-damages the mortar side
@@ -123,7 +123,7 @@ FPS_SOAK_MODE=ctf  ->    140 ticks,    7 sim-s in 7.8 wall-s -   1x real-time
 
 234x means the box has ~234 sim-seconds of headroom per wall-second
 before a live 20 Hz room would fall behind. 1x means a 16-bot CTF room
-**already consumes the whole tick budget** — no headroom, on the current
+**already consumes the whole tick budget** - no headroom, on the current
 uncommitted tree. (The repo's capper doc recorded 73x for this same
 probe, so this is a recent move, not the long-standing cost.)
 
@@ -145,7 +145,7 @@ if ((ctx.runner || ctx.running) && ctx.objective && this.field) {
 
 i.e. **any capper or flag carrier on a map with a heightfield** arms
 `BotMpc`, and `mpc.drive()` is called from the *move* path (line 663),
-not the think path — a receding-horizon replan per tick per armed bot.
+not the think path - a receding-horizon replan per tick per armed bot.
 TDM/DM have no runners, so the MPC never arms there, which is exactly why
 the two modes differ by two orders of magnitude.
 
@@ -182,7 +182,7 @@ report to `_tools/sweeps/out/*.txt`. 136 pairs ≈ 12 min sequential,
 
 **Trap 5, found by the matrix: the score column is structurally
 near-tied.** TDM pays a kill point to the shooter AND drops a `tag` on
-the corpse that pays a point to *whoever touches it* — own side or
+the corpse that pays a point to *whoever touches it* - own side or
 enemy, "deny" still pays the denier (`roomScore.ts:131-135`,
 `Room.ts:603`). Ring-seated respawns land bots on their own dead, so
 each side banks kills + own-tags ≈ `K + D` ≈ total carnage either way.
@@ -191,14 +191,14 @@ ran **33-268** (K/D 0.12). On this bench the verdict is the K/D +
 medLife table; the score only measures how much dying happened.
 
 **Trap 6: the seat leans bravo for arcing heavies.** Mirrors at ring-70
-aren't all 50/50 — Mortar/RL/MRV/Sticky mirrors read bravo +20-45%
+aren't all 50/50 - Mortar/RL/MRV/Sticky mirrors read bravo +20-45%
 (spawn-side geometry favours the arc), while hitscan mirrors are clean.
 `--mix` removes the question entirely: each side fields half of each
 weapon, the verdict table reports per-weapon K/D across both teams, and
 a mirror is symmetric by construction (skipped in the matrix).
 
 **`--seat map`**: hands respawns to the real `spawnPicker` (foe
-clearance over the flat `spawns` pool) instead of scripted ring seats —
+clearance over the flat `spawns` pool) instead of scripted ring seats -
 team pools/bases are stripped first in non-ctf since authored team
 spheres sit at bases ~400m apart and reintroduce transit starvation.
 
@@ -210,53 +210,53 @@ Disc 1.11 / Lightning 1.05 / PlasmaGun 1.03 > Sprinkler 0.87 / Mortar
 chaingun-class guns match it in the arena's close fight; RocketLauncher
 collapses on the small map; Sticky is dead last on both benches. Data:
 `_tools/sweeps/out/matrix_dunes_mix.json` (+ `matrix_kd.json` for the
-ring run). One seed/map throughout — treat <±15% edges as noise.
+ring run). One seed/map throughout - treat <±15% edges as noise.
 
 ## Doc rot found while writing this
 
 `server_bun/tests/scenarios/_ffasoak.ts` justifies its arena with
-"RoomArena shoves rim offenders back in". It does not — see
+"RoomArena shoves rim offenders back in". It does not - see
 `RoomArena.ts`, whose own header says the pull-back shove was removed
 (nothing enforces the dome server-side). Anyone trusting that comment
 for contact pressure gets a starved match, as I did.
 
-## Wave 2 — wild lobbies, range curves, cycle coverage, better telemetry
+## Wave 2 - wild lobbies, range curves, cycle coverage, better telemetry
 
 Four more modes and three ledger upgrades, same runner:
 
-**`--wild`**: every bot rolls `rollWildcard` — the closest thing to a real
+**`--wild`**: every bot rolls `rollWildcard` - the closest thing to a real
 lobby. 10 seeds x 8v8 dunes (1,980 kills): BoltLauncher 23% / Mortar 17% /
 Disc 17% own the meta; sidearms take 12.6% of all kills (the wounded-
 holster gate working, not a bug); RocketLauncher 3 kills total; Lightning
-0 (draw-starved — it rolls only on light kits). Kill counts here are
-draw-rate-confounded — read shares, not totals.
+0 (draw-starved - it rolls only on light kits). Kill counts here are
+draw-rate-confounded - read shares, not totals.
 
 **`--force`**: the dealt weapon fires at every range → per-weapon RANGE
 CURVES. Headline corrections: Chaingun's 15m slot was a joke (best at
 25-60, converts to 120+); Mortar is dead under 25m and apexes 60-120;
 RocketLauncher's best band is 25-60, not "far"; Lightning hard-stops at
 60m (LG_RANGE 55 + slack). Bands are now preferences (0.08 floor +
-BOT_NEAR_M 15→25 + plateau near-fit), never hard bans — the user rule:
+BOT_NEAR_M 15→25 + plateau near-fit), never hard bans - the user rule:
 bots are allowed to be suboptimal like humans.
 
-**`--cycle`**: a bot walks to the next weapon in the pool on every kill —
+**`--cycle`**: a bot walks to the next weapon in the pool on every kill -
 all 32 fireable types in ONE 10-min run. Settled previously un-benched
 weapons: PlasmaCannon (weak, ~0.3 k/10s), all belt throws (they DO fire
-as primaries — DiscPull legitimately works), SatchelCharge/HealGrenade
+as primaries - DiscPull legitimately works), SatchelCharge/HealGrenade
 (duds as expected).
 
 **Ledger upgrades:**
-- `conn` — pull-level connects deduped on a per-pull nonce (pf-N minted
+- `conn` - pull-level connects deduped on a per-pull nonce (pf-N minted
   in `RoomProjectiles.spawn` for unclaimed fans). Flak now reads ~46%
   not 162%. `hits` stays pellet-level for damage accounting.
-- `up(s)` — shots × `WEAPON_FIRE_INTERVAL_S` = trigger-uptime; `dmg/10s`
+- `up(s)` - shots × `WEAPON_FIRE_INTERVAL_S` = trigger-uptime; `dmg/10s`
   and `k/10s` price weapons per second of firing. Mortar's kill volume is
   longevity, not lethality (0.32-0.38 k/10s).
-- Per-band hits/damage/kills — the `--force` curve data.
+- Per-band hits/damage/kills - the `--force` curve data.
 
 **Ordnance aim (the big finding):** RL was bottom-tier everywhere UNTIL
 bots were taught to aim. `ordnanceAimY` picks max expected damage between
-a direct shot and the ground point under the led position — reachable-disc
+a direct shot and the ground point under the led position - reachable-disc
 uncertainty (`reachR ~ t²`), splash via `aoeDamageAt`, direct-or-splash
 pricing for grounded targets. Airborne targets score ~0 ground EV and get
 the risky direct automatically. `ORDNANCE_EV=false` restores the ≤4m
@@ -265,6 +265,6 @@ heuristic. RL vs CG same-seed: K/D 0.36 chest-aim → 0.57 heuristic →
 
 **Remaining open items:** RL cadence 2.5→2.0 / speed 48→65 are the last
 stat levers; the CTF stand-clearing bench (deployables + stationary
-defenders) is still unbuilt — needed before declaring RL dead since
+defenders) is still unbuilt - needed before declaring RL dead since
 mobile-duel K/D can't measure its real job. Sprinkler/Sticky are the
 true bottom guns across every bench.

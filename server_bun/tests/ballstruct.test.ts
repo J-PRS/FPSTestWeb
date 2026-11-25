@@ -3,7 +3,7 @@ import { makeSimBall, stepBall, structureColliders } from '../../shared/ballSim.
 import { hmHeight } from '../../shared/heightfield.ts';
 import type { Heightfield } from '../../shared/heightfield.ts';
 
-// Flat, high field — the test exercises structure contact, not terrain.
+// Flat, high field - the test exercises structure contact, not terrain.
 const FIELD: Heightfield = { size: 4, data: new Uint8Array(16).fill(0), stride: 1 };
 const wall = structureColliders([{
   kind: 'wall',
@@ -57,7 +57,7 @@ describe('ball vs structure collision', () => {
 
 describe('terrain probe scheduler', () => {
   // Half-raised field: the x=0 column is a 29m plateau, rest is flat.
-  // Near wx=0 hmHeight blends toward it — a rising slope, i.e. terrain
+  // Near wx=0 hmHeight blends toward it - a rising slope, i.e. terrain
   // that climbs INTO a flying ball's path.
   const BUMP: Heightfield = {
     size: 4,
@@ -65,7 +65,7 @@ describe('terrain probe scheduler', () => {
     stride: 1,
   };
 
-  test('a dropped ball still bounces — and the field is sampled every step', () => {
+  test('a dropped ball still bounces - and the field is sampled every step', () => {
     const b = makeSimBall(1, 0, 0, { x: 0, y: 40, z: 0 }, { x: 0, y: 0, z: 0 });
     const kinds: (string | null)[] = [];
     let probesEveryStep = true;
@@ -80,7 +80,7 @@ describe('terrain probe scheduler', () => {
     expect(b.y).toBeGreaterThanOrEqual(b.radius - 0.01); // never buried
   });
 
-  test('terrain rising into the flight path still collides — bounded undershoot', () => {
+  test('terrain rising into the flight path still collides - bounded undershoot', () => {
     // Ball cruises at ~8m toward the plateau face; the drift trigger +
     // early resample must catch the climb within a few ticks.
     const b = makeSimBall(1, 0, 0, { x: -60, y: 12, z: 0 }, { x: 20, y: 0, z: 0 });

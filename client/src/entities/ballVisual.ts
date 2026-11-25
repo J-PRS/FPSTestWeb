@@ -156,7 +156,7 @@ export function tickBallTrails(b: Ball, dt: number, viewPos: THREE.Vector3): voi
       b._blendCut = false;
     }
     b.trails.fade(dt);
-    // F1 position pin — drops every 0.1s at the ball's live render pos;
+    // F1 position pin - drops every 0.1s at the ball's live render pos;
     // unrelated to the trail system: lets you compare where the body
     // actually was vs where the trail skeleton claims.
     dropDebugPin(b, b._rpos, 4, b.renderOffset.lengthSq() > 0.5); // blend snaps flag silently

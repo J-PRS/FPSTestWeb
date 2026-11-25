@@ -7,7 +7,7 @@ import { WEAPONS, AOE_VFX_SCALE, WeaponType } from '../../../shared/weapons.js';
 
 import type { ProjectileConfig } from './types.js';
 
-// Belt heal grenade — a thrown med-charge: the pop coats allies in a
+// Belt heal grenade - a thrown med-charge: the pop coats allies in a
 // strong heal while enemies caught eat only the sting + shove. Visual
 // language is clean clinical cyan-white, distinct from the armornade's
 // weld-arc green.
@@ -41,7 +41,7 @@ export const HEALNADE_CONFIG: ProjectileConfig = {
   trailLifeMax: 0.7,
   trailSpread: 0.1,
   trailForwardSpread: 0.05,
-  trailParticleGravity: -0.15, // motes rise — the med-mist feel
+  trailParticleGravity: -0.15, // motes rise - the med-mist feel
   trailOpacity: 0.55,
   trailBaseSize: 0.06,
   trailSizeRange: 0.15,

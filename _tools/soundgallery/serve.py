@@ -24,7 +24,7 @@ class H(http.server.BaseHTTPRequestHandler):
             path = path[6:] or '/'
         if path == '/':
             path = '/index.html'
-        # files local to soundgallery (index.html, data.js) — no traversal
+        # files local to soundgallery (index.html, data.js) - no traversal
         if '/' not in path.strip('/'):
             full = os.path.normpath(os.path.join(ROOT, path.lstrip('/')))
             if full.startswith(os.path.normpath(ROOT)) and os.path.isfile(full):

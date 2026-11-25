@@ -4,7 +4,7 @@ import { weaponDef } from '../../weapons.js';
 import { ammoOf, getWeaponStats } from '../../../../shared/weapons.js';
 
 /**
- * HudStats — the per-frame stat painter: vitals (health/energy/armor),
+ * HudStats - the per-frame stat painter: vitals (health/energy/armor),
  * speed readouts, net telemetry, weapon slots, hit marker, damage
  * vignette + direction arc, buff chips, and the FPS meter. Every element
  * ref it paints comes off the host; its own change-detection state
@@ -43,7 +43,7 @@ export interface StatsHost {
 }
 
 export class HudStats {
-  // Last-rendered values — skip redundant DOM writes
+  // Last-rendered values - skip redundant DOM writes
   private lastText: Record<string, string> = {};
   private lastHealthPct = -1;
   private prevIsDead = false;
@@ -237,10 +237,10 @@ export class HudStats {
   // that bleeds down at ~40%/s so a hit reads as loss, not a snap.
   private tickVitals(dt: number, player: Player): void {
     const {h} = this;
-    // health is float (regen ticks at 12/s leave fractions) — the chip
+    // health is float (regen ticks at 12/s leave fractions) - the chip
     // shows whole hp or it prints 78.00000000000001.
     this.setText(h.health, 'health', String(Math.round(player.health)));
-    // Bar %, not raw hp — heavy runs a 200hp pool and light 75, so the
+    // Bar %, not raw hp - heavy runs a 200hp pool and light 75, so the
     // width must normalize or heavies read "full" through half a healthbar.
     const healthPct = Math.round((player.health / player.maxHealth) * 100);
     // A first sample or restored life has no previous health to lose.
@@ -275,14 +275,14 @@ export class HudStats {
     }
   }
 
-  // Ghost sliver: translate to the new health edge, scale the delta —
+  // Ghost sliver: translate to the new health edge, scale the delta -
   // transform-only, no layout while it drains.
   private paintGhost(healthPct: number): void {
     this.h.ghostBar.style.transform =
       `translateX(${healthPct}%) scaleX(${(this.ghostPct - healthPct) / 100})`;
   }
 
-  // Timed buffs — chips with seconds left; rebuilt only on change.
+  // Timed buffs - chips with seconds left; rebuilt only on change.
   private tickBuffs(player: Player): void {
     const now = Date.now();
     const hoardActive = player.heldBuffActive;
@@ -312,7 +312,7 @@ export class HudStats {
     }
   }
 
-  /** A frame actually RENDERED — the FPS meter counts renders, not loop
+  /** A frame actually RENDERED - the FPS meter counts renders, not loop
    *  ticks: the fps-cap skips renderFrame while sim/input tick at full
    *  rAF, so ticking here would read 60 on a 30fps cap. dt is the real
    *  elapsed time since the last render. */
@@ -339,8 +339,8 @@ this.fpsFrames += 1;
     }
   }
 
-  // Write text only when it changed — textContent assignment touches the DOM
-  // even for identical strings. Public — the host's own nugget chip paints
+  // Write text only when it changed - textContent assignment touches the DOM
+  // even for identical strings. Public - the host's own nugget chip paints
   // through the same cache.
   setText(el: HTMLElement, key: string, value: string): void {
     if (this.lastText[key] === value) {return;}
@@ -356,17 +356,17 @@ this.fpsFrames += 1;
     el.style[prop] = value;
   }
 
-  /** Local player took damage — vignette pulse scaled to the hit, plus a
+  /** Local player took damage - vignette pulse scaled to the hit, plus a
    *  directional arc pointing at the source when we know where it is. */
   damage(fromPos: THREE.Vector3 | null, damage: number): void {
     const {h} = this;
-    // Vignette: 10dmg ≈ subtle, 40+ ≈ strong. Pulse semantics — a hit
+    // Vignette: 10dmg ≈ subtle, 40+ ≈ strong. Pulse semantics - a hit
     // raises the level to its own size, it doesn't accumulate: chip
     // ticks +0.26 each at multi-hit/s otherwise saturate the edge ring
     // permanently and graze fire reads identical to a direct mortar.
     this.dmgT = Math.min(1, Math.max(this.dmgT, 0.22 + damage * 0.014));
     h.dmgVignette.style.opacity = String(Math.min(0.85, this.dmgT));
-    // A real hit during a shield glow takes the red shadow back now —
+    // A real hit during a shield glow takes the red shadow back now -
     // the shieldVignetteReset timeout alone would leave cyan until it fires.
     clearTimeout(this.shieldVignetteReset);
     h.dmgVignette.style.boxShadow = '';
@@ -374,13 +374,13 @@ this.fpsFrames += 1;
     if (fromPos) {this.pointAt(fromPos, Math.min(0.85, 0.25 + damage * 0.015));}
   }
 
-  /** Shielded hit — same directional language as damage() but cyan and
+  /** Shielded hit - same directional language as damage() but cyan and
    *  punchier: the bubble ate it, the energy bar is the real damage readout. */
   shieldDamage(fromPos: THREE.Vector3 | null, damage: number): void {
     const {h} = this;
     this.dmgT = Math.min(1, Math.max(this.dmgT, 0.15 + damage * 0.008));
     h.dmgVignette.style.opacity = String(Math.min(0.6, this.dmgT));
-    // The soak is cyan THROUGH the vignette — the red background would
+    // The soak is cyan THROUGH the vignette - the red background would
     // otherwise show under the shadow for a muddy purple mix, and the
     // 300ms restore put red back mid-fade. Swap the gradient too.
     h.dmgVignette.style.background =

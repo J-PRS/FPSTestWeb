@@ -1,5 +1,5 @@
 /**
- * Full-match capper soak — a real CTF room on a real map: every bot
+ * Full-match capper soak - a real CTF room on a real map: every bot
  * thinks, fights, dies, and respawns on sim clock. This is the defended-
  * stand counterpart to capMeasure's frozen-roster route metric.
  *
@@ -7,10 +7,10 @@
  *                                 [--spread 566] [--hscale 1] [--seed 1337] [--quiet]
  *
  * --field default runs the neutral generated heightfield
- * (server_bun/heightmap.bin) with bases on a diagonal — same routes as
+ * (server_bun/heightmap.bin) with bases on a diagonal - same routes as
  * neutralSoak, so empty-route times and contested times compare directly.
  *
- * Scores: caps per side, grab/cap sim-times, kills, flag drops — the
+ * Scores: caps per side, grab/cap sim-times, kills, flag drops - the
  * answers to "does the capper still finish the route when the other
  * team is trying to stop it".
  */
@@ -60,7 +60,7 @@ const markEvery = simS * 20 / marks;
 
 for (let i = 0; i < simS * 20; i++) {
   step(room, 1, dt);
-  // Stepped sims outrun wall-clock — the manager's own sim-deadline
+  // Stepped sims outrun wall-clock - the manager's own sim-deadline
   // ledger fires respawns here instead.
   room.messages.respawnTick(simNow());
   clock += dt;
@@ -72,7 +72,7 @@ for (let i = 0; i < simS * 20; i++) {
       if (fl.state !== 'carried' || !fl.carrier) continue;
       const c = room.players.getPlayer(fl.carrier);
       if (!c) continue;
-      // Enemy approach histogram — is ANY hostile closing on this
+      // Enemy approach histogram - is ANY hostile closing on this
       // carrier, or is the whole team parked in a midfield war?
       const ds: number[] = [];
       for (const p of all) {
@@ -87,7 +87,7 @@ for (let i = 0; i < simS * 20; i++) {
     const flags = [...(room.flags?.flags.values() ?? [])].map((fl) => `${fl.team[0]}:${fl.state}`).join(' ');
     console.log(`  t=${clock.toFixed(0)}s score ${room.scores.alpha}-${room.scores.bravo} alive=${alive} flags ${flags}${info}`);
     if (process.argv.includes('--sample')) {
-      // Who is where — role + position so "attackers never leave home"
+      // Who is where - role + position so "attackers never leave home"
       // reads as a roster picture, not a hunch.
       const roles = room.bots.roster?.roles as Map<string, string> | undefined;
       const line = all
@@ -103,13 +103,13 @@ for (let i = 0; i < simS * 20; i++) {
 // dropped; hold time is the contested-transit metric that matters.
 let kills = 0, returns = 0;
 const carries: { team: string; carrier: string | null; grabT: number; endT?: number; result: 'cap' | 'drop' | 'held'; dropCause?: 'died' | 'threw' }[] = [];
-// Carrier-death correlation — a flagUpdate carries no drop cause, but
+// Carrier-death correlation - a flagUpdate carries no drop cause, but
 // "threw it" and "died holding it" are different failure modes. A
 // playerKill of the carrier within ~1.5s before the drop lands = died;
 // otherwise the carrier tossed it alive.
 const diedAt = new Map<string, number>();
 const prev: Record<string, { state: string; carrier: string | null }> = {};
-// Where each carry died — drop spot vs the flag's own home stand, so
+// Where each carry died - drop spot vs the flag's own home stand, so
 // "carriers die deep in enemy territory" and "killed on their own
 // doorstep" read as different failure modes.
 const dropDs: number[] = [];
@@ -132,7 +132,7 @@ for (const m of w.msgs as { type: string; _s?: number; targetId?: string; flags?
       if (fl.pos && fl.home) dropDs.push(Math.hypot(fl.pos.x - fl.home.x, fl.pos.z - fl.home.z));
     } else if (was?.state === 'carried' && fl.state === 'home') {
       // carried→home on the STOLEN flag only happens via cap or return-
-      // reset; teamScore adjacency is not needed — the flag teleporting
+      // reset; teamScore adjacency is not needed - the flag teleporting
       // home while carried IS the capture edge.
       const c = carries.findLast((x) => x.team === fl.team && x.result === 'held');
       if (c) { c.endT = m._s ?? 0; c.result = 'cap'; }

@@ -9,7 +9,7 @@ const PART_WING = 1;    // 2 per seeker
 const PART_STINGER = 2;
 const PART_JAW = 3;     // 2 per seeker
 const PART_EYE = 4;     // single cyclops eye quad
-const WINGS_PER = 6; // 3 pairs per side — abomination, not bee
+const WINGS_PER = 6; // 3 pairs per side - abomination, not bee
 const JAWS_PER = 2;
 
 const _root = new THREE.Matrix4();
@@ -20,7 +20,7 @@ const _q = new THREE.Quaternion();
 const _e = new THREE.Euler();
 const _s = new THREE.Vector3();
 
-// Shared geometries — skull is an elongated icosahedron, wings are thin
+// Shared geometries - skull is an elongated icosahedron, wings are thin
 // membrane planes, stinger a small rear cone.
 let _bodyGeo: THREE.IcosahedronGeometry | null = null;
 function bodyGeo(): THREE.BufferGeometry {
@@ -32,7 +32,7 @@ function bodyGeo(): THREE.BufferGeometry {
 }
 // Wing: bee teardrop with the root at the origin so the flap euler is a
 // real hinge, forewing + a smaller hindwing swept further back. Left
-// wing is the same shape yawed π — no negative-scale mirror.
+// wing is the same shape yawed π - no negative-scale mirror.
 const _wingGeo = ((): THREE.BufferGeometry<THREE.NormalBufferAttributes, THREE.BufferGeometryEventMap> => {
   const shape = new THREE.Shape();
   shape.moveTo(0, 0);
@@ -43,13 +43,13 @@ const _wingGeo = ((): THREE.BufferGeometry<THREE.NormalBufferAttributes, THREE.B
   const hind = fore.clone();
   hind.scale(0.62, 0.62, 1);
   // Tuck the hindwing inboard-and-back. Translates mirror cleanly under
-  // the left wing's yaw flip — an in-plane rotation would flip its
+  // the left wing's yaw flip - an in-plane rotation would flip its
   // sweep direction and read asymmetric.
   hind.translate(-0.1, -0.25, 0);
   const geo = mergeGeometries([fore, hind])!;
   geo.rotateX(-Math.PI / 2); // lie flat, +X out along the wing
   // No baked yaw: sweep-back lives in the pose so each side can mirror
-  // it — a geometry-level rotateY would flip to a forward sweep on the
+  // it - a geometry-level rotateY would flip to a forward sweep on the
   // π-rotated left wing.
   return geo;
 })();
@@ -63,7 +63,7 @@ let _eyeMat: THREE.MeshBasicMaterial | null = null;
 
 export function seekerParts(): SwarmPart[] {
   if (!_bodyMat) {_bodyMat = new THREE.MeshLambertMaterial({ color: 0xFF_FF_FF });}
-  // Opaque chitin wing — the transparent membrane was blending against
+  // Opaque chitin wing - the transparent membrane was blending against
   // the viewmodel/scene in the composer buffer.
   if (!_wingMat) {_wingMat = new THREE.MeshLambertMaterial({ color: 0x8A_7A_5F, side: THREE.DoubleSide });}
   if (!_eyeMat) {_eyeMat = new THREE.MeshBasicMaterial({
@@ -79,7 +79,7 @@ export function seekerParts(): SwarmPart[] {
   ];
 }
 
-/** Flat fields the swarm write reads — Seeker keeps them public. */
+/** Flat fields the swarm write reads - Seeker keeps them public. */
 export interface SeekerVisHost {
   hasSlots: boolean;
   swarmSlot: number;
@@ -116,18 +116,18 @@ export function writeSeekerInstances(s: SeekerVisHost): void {
   const cb = s.color.b * fr;
   swarm.setMatrix(PART_BODY, slot, _root);
   swarm.setColor(PART_BODY, slot, cr, cg, cb);
-  // Stinger kept dark — the threat end should read as a different
+  // Stinger kept dark - the threat end should read as a different
   // material than the fuzzy thorax at silhouette distance.
   swarm.setColor(PART_STINGER, slot, cr * 0.45, cg * 0.4, cb * 0.4);
   swarm.setColor(PART_EYE, slot, 1, 1, 1);
 
   // Stinger trails back-down at rest, but curls forward under the belly
-  // as the telegraph winds up (glow ramps 0→0.7 with it) — the wasp
+  // as the telegraph winds up (glow ramps 0→0.7 with it) - the wasp
   // strike pose IS the tell, and the dart releases from full curl.
-  // The cone pivots around its BASE, pinned at the tail anchor — sliding
+  // The cone pivots around its BASE, pinned at the tail anchor - sliding
   // the center would walk the stinger off the body mid-curl.
   const curl = Math.min(1, s.glow / 0.7);
-  // Negative sweep: the tip arcs down and under the belly — positive
+  // Negative sweep: the tip arcs down and under the belly - positive
   // rotation would swing it up through the tail.
   const theta = -1.9 - curl * 2.3;
   _e.set(theta, 0, 0);
@@ -150,7 +150,7 @@ export function writeSeekerInstances(s: SeekerVisHost): void {
   }
 
   // Wings flap around the root (geometry origin). Left wing yaws π so
-  // one geometry serves both sides — the roll sign stays shared, which
+  // one geometry serves both sides - the roll sign stays shared, which
   // keeps the flap mirrored (avoids the negative-scale one-up/one-down
   // trap).
   const flapRate = s.state === 'telegraph' ? 4 : 22;
@@ -161,7 +161,7 @@ export function writeSeekerInstances(s: SeekerVisHost): void {
     const side = (i & 1) === 0 ? -1 : 1;
     const pair = i >> 1; // 0 fore, 1 mid, 2 rear
     const wingA = Math.sin(s.animT * flapRate - pair * 0.9) * amp;
-    // Left yaw π−sweep mirrors right yaw +sweep: both tips trail
+    // Left yaw π-sweep mirrors right yaw +sweep: both tips trail
     // backward AND flap upward together.
     _e.set(0, side < 0 ? Math.PI - 0.3 : 0.3, 0.15 + wingA, 'YXZ');
     _q.setFromEuler(_e);
@@ -171,7 +171,7 @@ export function writeSeekerInstances(s: SeekerVisHost): void {
     swarm.setMatrix(PART_WING, slot * WINGS_PER + i, _world);
   }
 
-  // Cyclops eye — additive quad riding the face
+  // Cyclops eye - additive quad riding the face
   _local.compose(_p.set(0, 0.15, 0.75), _q.identity(), _s.setScalar(s.eyeScale * 0.9));
   _world.multiplyMatrices(_root, _local);
   swarm.setMatrix(PART_EYE, slot, _world);

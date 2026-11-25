@@ -16,7 +16,7 @@ import type { ServerWebSocket } from 'bun';
 
 const gameServer = new GameServer();
 const demoStorage = new DemoStorage(join(import.meta.dir, '..', 'demos'));
-// P2P signalling: /rtc sockets never touch GameServer — the relay just
+// P2P signalling: /rtc sockets never touch GameServer - the relay just
 // shuttles SDP/ICE between the two members of a room.
 const rtcRelay = new RtcRelay();
 // Server-peer WebRTC tier: /rtcs sockets carry signalling; the negotiated
@@ -26,7 +26,7 @@ const wtServer = new WtServer(gameServer);
 
 // Native-shell volatile lane: raw UDP carrying seq'd binary frames
 // (claims up, ticks down) for clients that expose the loopback shim.
-// Off unless FPS_UDP_PORT is set — nothing else on the box needs it.
+// Off unless FPS_UDP_PORT is set - nothing else on the box needs it.
 const udpPort = Number(process.env.FPS_UDP_PORT ?? 0);
 if (udpPort > 0) {
   const { UdpLane } = await import('./UdpLane.ts');
@@ -36,7 +36,7 @@ if (udpPort > 0) {
 }
 
 const LOOPBACK = new Set(['127.0.0.1', '::1', '::ffff:127.0.0.1']);
-// Proxied peers all read 127.0.0.1 — throttles/flood logs would key
+// Proxied peers all read 127.0.0.1 - throttles/flood logs would key
 // every client onto the proxy. Trust the LAST XFF hop only when the
 // peer actually is loopback; a direct socket can spoof XFF.
 function effClientIp(srv: { requestIP?(req: Request): { address?: string } | null }, req: Request): string | undefined {
@@ -50,7 +50,7 @@ function wsUpgrade(srv: { upgrade(req: Request, opts: { data: WebSocketData }): 
   return new Response('Upgrade failed', { status: 400 });
 }
 
-// Dev-watch seat carryover: the watcher holds one blob in memory — a
+// Dev-watch seat carryover: the watcher holds one blob in memory - a
 // restart restores seats so reconnecting players land where they were.
 // Production never sets FPS_STATE_URL; this lane is dev-only by env.
 const stateUrl = process.env.FPS_STATE_URL;
@@ -58,7 +58,7 @@ if (stateUrl) {
   try {
     const res = await fetch(stateUrl, { signal: AbortSignal.timeout(1500) });
     if (res.ok) {gameServer.restoreFrom(await res.json());}
-  } catch { /* watcher not serving — clean boot */ }
+  } catch { /* watcher not serving - clean boot */ }
 }
 
 rotateLogs();
@@ -68,7 +68,7 @@ let wtCertHash: string | null = null;
 // tried) reads the same as 'bind failed' without it, and a degraded tier
 // shouldn't need a log dig to explain.
 let wtDisabledWhy: string | null = null;
-// requestIP binds lazily — `server` doesn't exist until Bun.serve below
+// requestIP binds lazily - `server` doesn't exist until Bun.serve below
 // returns, but no request can arrive before that.
 // oxlint-disable-next-line no-use-before-define -- lazily bound, see comment above
 const httpCtx = { gameServer, demoStorage, rtcRelay, wtCertHash: (): string | null => wtCertHash, wtDisabledWhy: (): string | null => wtDisabledWhy, requestIP: (req: Request): Bun.SocketAddress | null => server?.requestIP(req) ?? null };
@@ -80,7 +80,7 @@ const ROUTES = makeRoutes(httpCtx);
 // fallback timer force-exits if a straggler socket lingers.
 async function shutdown(): Promise<void> {
   try {
-    // Snapshot seats BEFORE stop() closes sockets — the restore is only
+    // Snapshot seats BEFORE stop() closes sockets - the restore is only
     // useful if it still names live players. Awaited and abort-bounded:
     // the handoff must land before exit, or there's nothing to hand off.
     if (stateUrl) {
@@ -90,17 +90,17 @@ async function shutdown(): Promise<void> {
           body: JSON.stringify(gameServer.exportRestore()),
           signal: AbortSignal.timeout(400),
         });
-      } catch { /* watcher gone — nothing to hand off */ }
+      } catch { /* watcher gone - nothing to hand off */ }
     }
     gameServer.stop();
   } finally {
-    // Exit is the contract — a handoff/stop failure must still die.
+    // Exit is the contract - a handoff/stop failure must still die.
     setTimeout((): never => process.exit(0), 500).unref();
   }
 }
 
 // Drain-deploys: /admin/drain arms the flag; once every human seat is
-// empty the process exits so the new build takes over. 30s poll —
+// empty the process exits so the new build takes over. 30s poll - 
 // drain is never urgent (the deploy waits on it, players don't).
 setInterval((): void => {
   gameServer.afkSweep();
@@ -112,7 +112,7 @@ setInterval((): void => {
 
 
 // EADDRINUSE here is almost always a bun --watch orphan holding the port
-// after a crash — Windows never delivers SIGTERM to it. Reclaim only from
+// after a crash - Windows never delivers SIGTERM to it. Reclaim only from
 // bun.exe holders; anything else is a real conflict and stays untouched.
 function killPortHolders(port: number): boolean {
   const out = Bun.spawnSync(['netstat', '-ano', '-p', 'tcp']).stdout.toString();
@@ -121,9 +121,9 @@ function killPortHolders(port: number): boolean {
   for (const pid of pids) {
     const img = Bun.spawnSync(['tasklist', '/FI', `PID eq ${pid}`, '/FO', 'CSV', '/NH']).stdout.toString();
     // Same race as the UDP variant: dead-between-netstat-and-tasklist
-    // reads empty — skip it, don't refuse.
+    // reads empty - skip it, don't refuse.
     if (!img.trim()) {continue;}
-    if (!/bun\.exe/i.test(img)) { logger.error(`:${port} held by non-bun pid ${pid} — refusing to kill`); return false; }
+    if (!/bun\.exe/i.test(img)) { logger.error(`:${port} held by non-bun pid ${pid} - refusing to kill`); return false; }
     const r = Bun.spawnSync(['taskkill', '/F', '/PID', pid]);
     logger.warn(`stale bun (pid ${pid}) kill ${r.exitCode === 0 ? 'sent' : `FAILED (${r.exitCode})`} - it held :${port}`);
   }
@@ -131,7 +131,7 @@ function killPortHolders(port: number): boolean {
   return pids.length > 0;
 }
 
-/** UDP sibling of killPortHolders — the WT QUIC listener can't be probed
+/** UDP sibling of killPortHolders - the WT QUIC listener can't be probed
  *  like /metrics, so the same bun.exe-only guard stands in: a bun holding
  *  OUR wt port while another process owns the game port is an orphan. */
 function killUdpPortHolders(port: number): boolean {
@@ -140,10 +140,10 @@ function killUdpPortHolders(port: number): boolean {
     .filter((m): boolean => Number(m[1]) === port).map((m): string => m[2]!);
   for (const pid of pids) {
     const img = Bun.spawnSync(['tasklist', '/FI', `PID eq ${pid}`, '/FO', 'CSV', '/NH']).stdout.toString();
-    // Race: a pid that died between netstat and tasklist returns empty —
+    // Race: a pid that died between netstat and tasklist returns empty - 
     // nothing to kill, but it's no reason to refuse the reclaim either.
     if (!img.trim()) {continue;}
-    if (!/bun\.exe/i.test(img)) { logger.error(`udp:${port} held by non-bun pid ${pid} — refusing to kill`); return false; }
+    if (!/bun\.exe/i.test(img)) { logger.error(`udp:${port} held by non-bun pid ${pid} - refusing to kill`); return false; }
     const r = Bun.spawnSync(['taskkill', '/F', '/PID', pid]);
     logger.warn(`stale bun (pid ${pid}) kill ${r.exitCode === 0 ? 'sent' : `FAILED (${r.exitCode})`} - it held udp:${port}`);
   }
@@ -153,7 +153,7 @@ function killUdpPortHolders(port: number): boolean {
 
 function reclaimStaleBun(port: number): Promise<boolean> {
   // A live supervised server (dev-watch respawns children instantly) is
-  // not "stale" — killing it is whack-a-mole we'd lose. Stale means the
+  // not "stale" - killing it is whack-a-mole we'd lose. Stale means the
   // port is held but the game doesn't answer.
   // Probe with the admin token when one is set: a tokened /metrics
   // answers 401 to a bare fetch, which read a LIVE supervised sibling
@@ -161,7 +161,7 @@ function reclaimStaleBun(port: number): Promise<boolean> {
   const key = process.env.FPS_ADMIN_TOKEN ? `?key=${process.env.FPS_ADMIN_TOKEN}` : '';
   return fetch(`http://localhost:${port}/metrics${key}`, { signal: AbortSignal.timeout(800) }).then(
     (r): boolean => {
-      if (r.ok) { logger.error(`:${port} serves a live game server — not stale, refusing takeover`); return false; }
+      if (r.ok) { logger.error(`:${port} serves a live game server - not stale, refusing takeover`); return false; }
       return killPortHolders(port);
     },
     (): boolean => killPortHolders(port), // not answering = the zombie we reclaim
@@ -224,16 +224,16 @@ const serveOpts = {
     if (rtc === 'upgraded') {return undefined;}
     if (rtc) {return rtc;}
 
-    // Dev-watch graceful door: Windows kill() is TerminateProcess — no
+    // Dev-watch graceful door: Windows kill() is TerminateProcess - no
     // SIGTERM reaches the child, so restart would hard-drop every socket
     // (1006, silent). Loopback-only: the caller asks, we run the normal
-    // shutdown() — players get their 'server restarting' close frames.
+    // shutdown() - players get their 'server restarting' close frames.
     if (url.pathname === '/dev/shutdown') {
       const ip = srv.requestIP(req)?.address;
       if (ip !== '127.0.0.1' && ip !== '::1' && ip !== '::ffff:127.0.0.1') {
         return corsResponse('loopback only', { status: 403 });
       }
-      // Tunnels (cloudflared/ngrok) forward remote traffic AS loopback —
+      // Tunnels (cloudflared/ngrok) forward remote traffic AS loopback - 
       // without the token, any tunnel visitor gets a free server restart.
       // Unset token = closed to strangers, same rule as /admin/*.
       if (CONFIG.adminToken && url.searchParams.get('key') !== CONFIG.adminToken) {
@@ -251,7 +251,7 @@ const serveOpts = {
  *  off by default): /rtc = two-socket opaque P2P signalling relay,
  *  /rtcs = server-peer offer/answer then the DataChannel becomes the
  *  game socket. 'upgraded' marks a socket that took over (fetch must
- *  return undefined); undefined falls through to the HTTP routes —
+ *  return undefined); undefined falls through to the HTTP routes - 
  *  /rtcconfig and /rtc/lobbies live there so the gate covers them too. */
 function rtcUpgrade(req: Request, srv: Bun.Server<WebSocketData>, url: URL): Response | 'upgraded' | undefined {
   const isRtcPath = url.pathname === '/rtc' || url.pathname === '/rtcs'
@@ -298,7 +298,7 @@ function gameHttp(req: Request, url: URL, srv: Bun.Server<WebSocketData>): Respo
 const serve = (): ReturnType<typeof Bun.serve<WebSocketData>> =>
   Bun.serve<WebSocketData>(Object.assign({ port: CONFIG.port }, serveOpts));
 
-// The reclaim probe is async but no-async-await is repo law — the bind
+// The reclaim probe is async but no-async-await is repo law - the bind
 // runs as a flat promise chain and `server` stays a late-bound handle
 // every consumer (requestIP, setBunServer) only reaches after bind.
 // Bounded retry: a supervised predecessor mid-drain still answers
@@ -329,7 +329,7 @@ tryServe(0)
     throw error;
   });
 
-// WebTransport tier — opt-in via env (FPS_WT_PORT + cert/key paths).
+// WebTransport tier - opt-in via env (FPS_WT_PORT + cert/key paths).
 // Shares GameServer through the socket adapter; failure here must never
 // stop the WS game, so all errors are logged-and-continue inside start().
 if (CONFIG.wtPort > 0) {
@@ -337,12 +337,12 @@ if (CONFIG.wtPort > 0) {
     await wtTierBoot();
   } catch (error) {
     wtDisabledWhy = 'cert/key unreadable';
-    logger.warn('WebTransport disabled — cert/key unreadable', { error: (error as Error).message });
+    logger.warn('WebTransport disabled - cert/key unreadable', { error: (error as Error).message });
   }
 }
 
 // Chrome pins only certs that are valid AND ≤14-day-lived, so the dev
-// pair is minted 13-day — and silently bricks the WT tier every two
+// pair is minted 13-day - and silently bricks the WT tier every two
 // weeks when it lapses. Dev pair only: regen at <48h to expiry so an
 // unchecked-in week never degrades the ladder to bare WS again.
 async function wtCertRegen(certPath: string, keyPath: string): Promise<void> {
@@ -351,23 +351,23 @@ async function wtCertRegen(certPath: string, keyPath: string): Promise<void> {
   const validTo = new Date(new X509Certificate(rf(certPath, 'utf8')).validTo).getTime();
   if (validTo - Date.now() >= 48 * 3600 * 1000) {return;}
   const { spawnSync } = await import('node:child_process');
-  // EC + CA:FALSE are load-bearing — Chrome refuses
+  // EC + CA:FALSE are load-bearing - Chrome refuses
   // serverCertificateHashes on RSA and CA certs; openssl req -x509
   // defaults RSA + CA:TRUE, exactly the rejection we hit.
   const r = spawnSync('openssl', ['req', '-x509', '-newkey', 'ec', '-pkeyopt', 'ec_paramgen_curve:prime256v1', '-keyout', keyPath, '-out', certPath, '-days', '13', '-nodes', '-subj', '/CN=localhost', '-addext', 'subjectAltName=DNS:localhost,IP:127.0.0.1,IP:::1', '-addext', 'basicConstraints=critical,CA:FALSE'], { stdio: 'pipe' });
   if (r.status === 0) {logger.info('WebTransport dev cert regenerated (was expiring <48h)', { validTo });}
-  else {logger.warn('WebTransport dev cert expiring but regen failed — WT tier will degrade', { validTo, stderr: String(r.stderr) });}
+  else {logger.warn('WebTransport dev cert expiring but regen failed - WT tier will degrade', { validTo, stderr: String(r.stderr) });}
 }
 
 async function wtTierBoot(): Promise<void> {
   const { readFileSync: rf, existsSync: fileExists } = await import('node:fs');
   const { createHash, X509Certificate } = await import('node:crypto');
   // Dev convenience: a checked-in certs/dev.{crt,key} pair means "WT on"
-  // without env wiring — certs/ is dev-only self-signed anyway.
+  // without env wiring - certs/ is dev-only self-signed anyway.
   const certPath = CONFIG.wtCertPath || `${import.meta.dir}/../certs/dev.crt`;
   const keyPath = CONFIG.wtKeyPath || `${import.meta.dir}/../certs/dev.key`;
   if (!fileExists(certPath) || !fileExists(keyPath)) {
-    logger.warn('WebTransport disabled — no cert/key (env or certs/dev.*)', {});
+    logger.warn('WebTransport disabled - no cert/key (env or certs/dev.*)', {});
     return;
   }
   // Regen runs for env-pinned pairs too: prod uses the same self-signed
@@ -376,7 +376,7 @@ async function wtTierBoot(): Promise<void> {
   // <48h trigger inside wtCertRegen, so this is safe unconditionally.
   await wtCertRegen(certPath, keyPath);
   const certPem = rf(certPath, 'utf8');
-  // DER hash is what serverCertificateHashes expects — PEM is just the
+  // DER hash is what serverCertificateHashes expects - PEM is just the
   // base64 wrapper, so decode via X509Certificate to get the raw bytes.
   const wtOpts = { port: CONFIG.wtPort, certPem, keyPem: rf(keyPath, 'utf8') };
   // AddrInUse = an orphaned child squatting the QUIC port (the TCP
@@ -390,7 +390,7 @@ async function wtTierBoot(): Promise<void> {
     await new Promise((res): void => { setTimeout(res, 1000 * (retry + 1)); });
     wtOk = await wtServer.start(wtOpts);
   }
-  // Advertise only a live bind — a failed start leaving the hash set
+  // Advertise only a live bind - a failed start leaving the hash set
   // makes /wthash point clients at a dead UDP port (the flap-era
   // ERR_CONNECTION_RESET churn that looked like a transport bug).
   if (wtOk) {wtCertHash = createHash('sha256').update(new X509Certificate(certPem).raw).digest('base64');}
@@ -464,7 +464,7 @@ if (CONFIG.tlsCertPath || CONFIG.tlsKeyPath) {
   }
 }
 
-// Boot banner bypasses the log level — a server that prints nothing looks
+// Boot banner bypasses the log level - a server that prints nothing looks
 // dead. It's once-per-process, so it can never add to the chatter floor.
 // oxlint-disable-next-line no-console
 console.log(`\x1b[32m\x1b[1mFPS Bun Server started port=${CONFIG.port} tick=${CONFIG.tickRate} maxPlayers=${CONFIG.maxPlayers} respawnMs=${CONFIG.respawnDelayMs}\x1b[0m`);
@@ -475,12 +475,12 @@ console.log(`Health:    http://localhost:${CONFIG.port}/health`);
 // oxlint-disable-next-line no-console
 console.log(`RTC relay: ws://localhost:${CONFIG.port}/rtc?room=CODE\x1b[0m`);
 // No admin token = ops surfaces (/metrics /wire /weaponstats /status)
-// are WIDE OPEN — fine for dev, dangerous if a real deploy forgot the
+// are WIDE OPEN - fine for dev, dangerous if a real deploy forgot the
 // env. Scream at boot so a misconfig can't ship silently.
 // oxlint-disable-next-line no-console
-if (!CONFIG.adminToken) {console.log('\x1b[33mWARN: FPS_ADMIN_TOKEN unset — ops endpoints (/metrics /wire /status /weaponstats) are OPEN to anyone who can reach the port\x1b[0m');}
+if (!CONFIG.adminToken) {console.log('\x1b[33mWARN: FPS_ADMIN_TOKEN unset - ops endpoints (/metrics /wire /status /weaponstats) are OPEN to anyone who can reach the port\x1b[0m');}
 
-// Fleet worker heartbeat — under fleet.ts this process is one of N
+// Fleet worker heartbeat - under fleet.ts this process is one of N
 // children; the matchmaker tracks room homes + per-worker ccu off these
 // beats and serves the aggregated /rooms lobby list from `list`.
 const fleetReport = process.env.FPS_FLEET_REPORT;
@@ -498,13 +498,13 @@ if (fleetReport) {
         rooms: rooms.map((r): string => r.name),
         list: gameServer.listRooms(true),
       }),
-    }).catch((): void => { /* matchmaker restarting — the next beat retries */ });
+    }).catch((): void => { /* matchmaker restarting - the next beat retries */ });
   }, 2000);
 }
 
 // Last-resort catches: a stray timer callback (killFeed taunts, grace
 // sweeps) or a rejected promise must not drop every player in every room.
-// Room ticks have their own finer quarantine — whatever reaches here
+// Room ticks have their own finer quarantine - whatever reaches here
 // bypassed it, so log at error level rather than swallowing silently.
 process.on('unhandledRejection', (reason): void => {
   logger.error('Unhandled rejection (process survived)', { err: reason instanceof Error ? reason.stack ?? reason.message : String(reason) });

@@ -1,5 +1,5 @@
 /**
- * Multi-client prediction bridge — N real client MoveSims against one
+ * Multi-client prediction bridge - N real client MoveSims against one
  * RoomMoveSim authority through per-client ChaosLinks, sharing ONE
  * ConnectionManager (production's fanout/journal/only-exclude machinery).
  * Same sim-clock predict/correct/replay loop as bridge.ts; the point is
@@ -69,7 +69,7 @@ export type ClientResult = {
 
 export type BridgeNResult = {
   clients: Map<string, ClientResult>;
-  /** Broadcast frames emitted during the run — each live client's
+  /** Broadcast frames emitted during the run - each live client's
    *  durableEvs count must equal this (exactly-once fanout). */
   broadcasts: number;
 };
@@ -131,7 +131,7 @@ export function runBridgeN(field: Heightfield, specs: ClientSpec[], seconds: num
 
   let broadcasts = 0;
   // Sim clock, never wall time (see runBridge): wall-paced loops made
-  // every timed bound probabilistic — the flakes this suite exists to kill.
+  // every timed bound probabilistic - the flakes this suite exists to kill.
   let simNow = 0;
   setWallNow(() => simNow); // wall-windowed gates elapse on sim time
   const endAt = seconds * 1000;
@@ -172,7 +172,7 @@ export function runBridgeN(field: Heightfield, specs: ClientSpec[], seconds: num
       if (iseq !== null && !c.dead) {
         c.r.inputsSent++;
         // Production rides the previous edge inside every packet
-        // (InputStream.prev) — a single loss heals instantly.
+        // (InputStream.prev) - a single loss heals instantly.
         const prev = c.lastSentEdge ? { seq: c.lastSentEdge.seq, input: { ...c.lastSentEdge.input } } : undefined;
         c.lastSentEdge = { seq: iseq, input: { ...input } };
         c.up.send(JSON.stringify({ type: 'inputMove', seq: iseq, input, ...(prev ? { prev } : {}) }), now);
@@ -208,7 +208,7 @@ export function runBridgeN(field: Heightfield, specs: ClientSpec[], seconds: num
         }
       }
 
-      // Durable broadcast frames — emitted for ALL live clients like
+      // Durable broadcast frames - emitted for ALL live clients like
       // production's room fanout; each socket must deliver it exactly once.
       const profile = c.spec.profile;
       if (profile?.dropMs !== undefined && !c.reconnected) {
@@ -278,7 +278,7 @@ export function runBridgeN(field: Heightfield, specs: ClientSpec[], seconds: num
       }
     }
 
-    // One broadcast per interval — fanned out through cm like a real
+    // One broadcast per interval - fanned out through cm like a real
     // room event; the per-client replay/dedup logic above proves each
     // socket sees it exactly once.
     if (tMs - lastEventAt >= 600) {

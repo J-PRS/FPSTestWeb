@@ -1,4 +1,4 @@
-// Why don't the 3 atlas'd skinned parts merge — dump their bucket keys.
+// Why don't the 3 atlas'd skinned parts merge - dump their bucket keys.
 import { launchClient, closeClient } from './browser.ts';
 const client = await launchClient('http://localhost:5400/?mode=headhunt&map=rimrock&bots=16');
 try {

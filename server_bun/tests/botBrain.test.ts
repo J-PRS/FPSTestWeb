@@ -3,7 +3,7 @@ import { BotBrain, type BrainCtx, type BotEnemy, type BrainOut } from '../../sha
 import { botRng, botRngRelease } from '../../shared/botRand.ts';
 import { losMemoReset } from '../../shared/botLos.ts';
 
-// BotBrain.think — the decision head above the senses. The senses are
+// BotBrain.think - the decision head above the senses. The senses are
 // pinned in their own files; this pins what the HEAD does with them:
 // chatter edges fire once and in priority order, the belt window and
 // cooldown, the hurt/hero mood roll, objective outranking pickups, and
@@ -17,7 +17,7 @@ const foe = (over: Partial<BotEnemy> = {}): BotEnemy => ({
 const ctx = (over: Partial<BrainCtx> = {}): BrainCtx =>
   ({ pos: origin, vel: { x: 1, y: 0, z: 0 }, enemies: [], now: 0, groundY: FLAT, ...over } as BrainCtx);
 
-/** Drive thinks until `fn` yields a value or the step budget runs out —
+/** Drive thinks until `fn` yields a value or the step budget runs out - 
  *  acquisition has a human-scale reaction delay, so single-think asserts
  *  would flake on the acquiredAt lag, not the behavior. */
 const untilOut = (b: BotBrain, c: BrainCtx, fn: (o: BrainOut) => boolean, steps = 40): BrainOut => {
@@ -29,13 +29,13 @@ const untilOut = (b: BotBrain, c: BrainCtx, fn: (o: BrainOut) => boolean, steps 
 afterEach(() => { botRngRelease(); losMemoReset(); });
 
 describe('botBrain', () => {
-  it('acquiring a live enemy says contact once — not on every think', () => {
+  it('acquiring a live enemy says contact once - not on every think', () => {
     botRng(() => 0.9);
     const b = new BotBrain(origin);
     const c = ctx({ enemies: [foe()] });
     const hit = untilOut(b, c, (o) => o.say?.kind === 'contact');
     expect(hit.say?.kind).toBe('contact');
-    // Same enemy still visible — the edge already fired, no repeat.
+    // Same enemy still visible - the edge already fired, no repeat.
     for (let i = 0; i < 6; i++) { c.now += 350; const o = b.think(0.35, c); expect(o.say?.kind).not.toBe('contact'); }
   });
 
@@ -50,7 +50,7 @@ describe('botBrain', () => {
     for (let i = 0; i < 6; i++) { c.now += 350; const o = b.think(0.35, c); expect(o.say?.kind).not.toBe('lost'); }
   });
 
-  it('a wound under fearHp says fear when the hero roll fails — once per episode', () => {
+  it('a wound under fearHp says fear when the hero roll fails - once per episode', () => {
     botRng(() => 0.9); // 0.9 > heroChance → no hero
     const b = new BotBrain(origin);
     const c = ctx({ healthFrac: 0.1 });
@@ -60,10 +60,10 @@ describe('botBrain', () => {
     expect(b.think(0.35, c).say?.kind).not.toBe('fear');
   });
 
-  it('a heavy hoard raises the fear threshold — carriers bail earlier', () => {
+  it('a heavy hoard raises the fear threshold - carriers bail earlier', () => {
     botRng(() => 0.9);
     const b = new BotBrain(origin);
-    // 0.30 health is far above the 0.15 base floor — an empty pocket
+    // 0.30 health is far above the 0.15 base floor - an empty pocket
     // keeps fighting, a 40-token carrier is already breaking contact.
     const empty = ctx({ healthFrac: 0.3 });
     expect(b.think(0.35, empty).say?.kind).not.toBe('fear');
@@ -79,7 +79,7 @@ describe('botBrain', () => {
     expect(o.say?.kind).toBe('hero');
   });
 
-  it('healing re-arms the wound edge — the next episode speaks again', () => {
+  it('healing re-arms the wound edge - the next episode speaks again', () => {
     botRng(() => 0.9);
     const b = new BotBrain(origin);
     const c = ctx({ healthFrac: 0.1 });
@@ -89,7 +89,7 @@ describe('botBrain', () => {
     expect(b.think(0.35, c).say?.kind).toBe('fear');
   });
 
-  it('inbound shells say underfire once — the latch holds while threatened', () => {
+  it('inbound shells say underfire once - the latch holds while threatened', () => {
     botRng(() => 0.9);
     const b = new BotBrain(origin);
     const c = ctx({ threats: [{ x: 10, y: 1, z: 0 }] });
@@ -103,7 +103,7 @@ describe('botBrain', () => {
     botRng(() => 0.9);
     const b = new BotBrain(origin);
     const c = ctx();
-    c.now = 41_000; // lastSeenAt defaults to 0 — long-quiet
+    c.now = 41_000; // lastSeenAt defaults to 0 - long-quiet
     const o = untilOut(b, c, (o2) => o2.say?.kind === 'bored');
     expect(o.say?.kind).toBe('bored');
     c.now += 350;
@@ -114,7 +114,7 @@ describe('botBrain', () => {
     botRng(() => 0.9);
     const b = new BotBrain(origin);
     const c = ctx({ enemies: [foe({ pos: { x: 20, y: 0, z: 0 } })] });
-    // Belt needs a live hunt with a fresh lastSeen — drive until armed.
+    // Belt needs a live hunt with a fresh lastSeen - drive until armed.
     untilOut(b, c, () => b.currentHuntId === 'e1');
     expect(b.currentHuntId).toBe('e1');
     const lob = untilOut(b, c, (o) => o.belt === true, 30);
@@ -139,13 +139,13 @@ describe('botBrain', () => {
   it('a committed runner holds the objective; an uncommitted bot takes the nearer pickup', () => {
     botRng(() => 0.9);
     // Utility scoring: objective weight 3.5 when committed (runner/wave/
-    // posted) vs 1.0 idle — so the far flag beats a close gem only for
+    // posted) vs 1.0 idle - so the far flag beats a close gem only for
     // the bot whose job is the route.
     const runner = new BotBrain(origin);
     const cr = ctx({ runner: true, objective: { x: 120, y: 0, z: 0 }, pickup: { x: -50, y: 0, z: 0 } });
     for (let i = 0; i < 40; i++) { cr.now += 350; runner.think(0.35, cr); }
     // The step dest arcs with the ski-line planner (roundabout cap routes
-    // by design) — the commitment lives in the picked goal itself.
+    // by design) - the commitment lives in the picked goal itself.
     expect(runner.goalS.goal.x).toBeCloseTo(120, 0);
     // Coin-greed is a spawn-hash trait: origin hashes to ~0 (dead to
     // piles), (-30,0,0) hashes ~0.96 - the idle leg needs a greedy spawn

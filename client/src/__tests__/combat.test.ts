@@ -11,7 +11,7 @@ import { createWorldState } from '../game/worldState';
 
 describe('aoe banded falloff', (): void => {
   it('three equal thirds: 75/50/25, zero at edge', (): void => {
-    // radius 10 — bands are [0,3.33), [3.33,6.66), [6.66,10)
+    // radius 10 - bands are [0,3.33), [3.33,6.66), [6.66,10)
     expect(aoeDamage(50, 0, 10)).toBe(38);      // inner band, 0.75
     expect(aoeDamage(50, 5, 10)).toBe(25);      // mid band, 0.50
     expect(aoeDamage(50, 8, 10)).toBe(13);      // outer band, 0.25
@@ -63,7 +63,7 @@ describe('validateHitClaim', (): void => {
   };
 
   it('accepts an honest end-of-flight hit', (): void => {
-    // Rocket speed 120, 1s airtime, no drop — lands ~120m out
+    // Rocket speed 120, 1s airtime, no drop - lands ~120m out
     const hitPos = { x: 120, y: 60, z: 0 };
     const targetPos = { x: 120, y: 60 + PLAYER_HEIGHT / 2, z: 0 };
     const v = validateHitClaim(Object.assign({}, base, {hitPos,targetPos}));

@@ -3,13 +3,13 @@ import type * as THREE from 'three';
 import { classCapsule } from '../../../shared/botClasses.js';
 import {type ShieldBubble, makeContouredShield, makeShieldBubble} from '../effects/shieldBubble.js';
 
-// Status-aura family — the energy-shield bubble plus the one-bit status
+// Status-aura family - the energy-shield bubble plus the one-bit status
 // auras (mend/regen/dd/charge), identical lazy-glow plumbing per STATUS
 // bit. Split from RemotePlayer.ts; the host keeps position, scene,
 // model, and the cloak/stale hide flags the auras read.
 export interface AuraHost {
   position: THREE.Vector3;
-  /** Armor tier — the shield/aura anchor rides at the class's feet. */
+  /** Armor tier - the shield/aura anchor rides at the class's feet. */
   armorClass?: string;
   scene: THREE.Scene;
   model: { object3D: THREE.Object3D | null } | null;
@@ -18,7 +18,7 @@ export interface AuraHost {
 }
 
 export class RemoteAuras {
-  // Energy-shield bubble — lazily built on first use so un-shielded
+  // Energy-shield bubble - lazily built on first use so un-shielded
   // remotes cost nothing. Lives at scene level (not inside the model) so
   // cloak's setVisible(false) can't silently take it down with the body.
   private shieldBubble: ShieldBubble | null = null;
@@ -30,7 +30,7 @@ export class RemoteAuras {
     bubble: ShieldBubble; on: boolean;
     /** Auras that should hug the body (mend) remember their spec so a
      *  pre-model-load sphere can be rebuilt contoured in
-     *  upgradeContoured — the shield's two-step, generalized. */
+     *  upgradeContoured - the shield's two-step, generalized. */
     wantContoured: boolean; contoured: boolean;
     radius: number; color: number;
   }>();
@@ -49,7 +49,7 @@ export class RemoteAuras {
   }
 
   /** Post-load upgrade: a shield raised before the GLB landed sits in the
-   *  sphere fallback — rebuild it contoured once bones exist. Same swap
+   *  sphere fallback - rebuild it contoured once bones exist. Same swap
    *  for any active aura that wants the body-hugging read. */
   upgradeContoured(): void {
     if (this.shielded && !this.shieldContoured) {
@@ -78,7 +78,7 @@ export class RemoteAuras {
     if (this.shieldBubble) {this.shieldBubble.mesh.visible = on;}
   }
 
-  /** Soaked hit — flare the lattice. */
+  /** Soaked hit - flare the lattice. */
   flashShield(): void {
     if (this.shielded) {this.shieldBubble?.flash();}
   }
@@ -99,17 +99,17 @@ export class RemoteAuras {
     a.bubble.mesh.visible = on && !this.h.cloakHidden;
   }
 
-  // Medkit channel — green energy hugging the body, same read as the
+  // Medkit channel - green energy hugging the body, same read as the
   // local third-person mend shell (sphere only before the model loads).
   setMending(on: boolean): void { this.setAura('mend', on, 1.6, 0x3F_DD_6F, true); }
   get isMending(): boolean { return this.statusAuras.get('mend')?.on ?? false; }
 
-  // Powerup tells — a buffed enemy should be readable at range: regen
+  // Powerup tells - a buffed enemy should be readable at range: regen
   // shimmers teal, double-damage burns red. Server-owned bits.
   setRegenAura(on: boolean): void { this.setAura('regen', on, 1.8, 0x66_FF_EE); }
   setDdAura(on: boolean): void { this.setAura('dd', on, 1.8, 0xFF_44_22); }
 
-  // LG charge telegraph — the walking-bomb warning, same electric tint
+  // LG charge telegraph - the walking-bomb warning, same electric tint
   // as the beam so the read is instant. Bit-level flag only: remotes see
   // "loaded", not the exact bank size.
   setCharged(on: boolean): void { this.setAura('charge', on, 1.9, 0x9F_D8_FF); }

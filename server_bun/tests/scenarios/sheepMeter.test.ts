@@ -4,10 +4,10 @@ import { mkRoom, pin, freeze, step } from './harness.ts';
 // Sheep meter: pedestrian play fills it, a full meter just clamps (it's
 // a readout, not a lever), respawn and silenced bots get a clean slate.
 describe('sheep meter', () => {
-  it('a full meter clamps at 100 — no launch, no reset', () => {
+  it('a full meter clamps at 100 - no launch, no reset', () => {
     const room = mkRoom({ bots: 1 });
     const id = 'BOT-VEKTOR-01';
-    // Ground-height pin: the flat field tops out at ~29.4m — a 60m pin now
+    // Ground-height pin: the flat field tops out at ~29.4m - a 60m pin now
     // reads as 30m of stored potential energy (the meter counts KE+PE).
     pin(room, id, { x: 0, y: 31, z: 0 });
     room.bots.debugSetSheep(id, 99.9);
@@ -15,7 +15,7 @@ describe('sheep meter', () => {
     expect(room.bots.sheepOf(id)).toBe(100);
   });
 
-  it('a parked bot at altitude still accrues — potential requires motion', () => {
+  it('a parked bot at altitude still accrues - potential requires motion', () => {
     const room = mkRoom({ bots: 1 });
     const bots = room.bots as unknown as {
       sheep: { check(id: string, p: unknown, m: unknown, now: number): void; of(id: string): number };
@@ -38,7 +38,7 @@ describe('sheep meter', () => {
     const diving = { out: {}, airborne: true, hasDest: false, dt: 1, height: 30 };
     room.bots.debugSetSheep('BOT-VEKTOR-01', 60); // meters spawn at 100 now
     bots.sheep.check('BOT-VEKTOR-01', p, diving, 0);
-    expect(bots.sheep.of('BOT-VEKTOR-01')).toBeLessThan(60); // tribesing — drains, never charges
+    expect(bots.sheep.of('BOT-VEKTOR-01')).toBeLessThan(60); // tribesing - drains, never charges
   });
 
   it('a thinking bot that stays Tribes-ing never fills the meter', () => {
@@ -48,11 +48,11 @@ describe('sheep meter', () => {
     expect(room.bots.sheepOf(id)).toBeLessThan(100);
   });
 
-  it('silenced bots never accrue — a frozen body is a prop, not a sheep', () => {
+  it('silenced bots never accrue - a frozen body is a prop, not a sheep', () => {
     const room = mkRoom({ bots: 1 });
     const id = 'BOT-VEKTOR-01';
     freeze(room, id, { x: 0, y: 60, z: 0 });
-    // Untouched meters read the unproven default (100) — pin it low so
+    // Untouched meters read the unproven default (100) - pin it low so
     // "stays flat" is the assertion, not the default itself.
     room.bots.debugSetSheep(id, 0);
     step(room, 40);
@@ -70,7 +70,7 @@ describe('sheep meter', () => {
     expect(debit).toBe(20); // 5s window elapsed, zero real displacement
   });
 
-  it('covering ground clears the window — speed-check squeakers included', () => {
+  it('covering ground clears the window - speed-check squeakers included', () => {
     const room = mkRoom({ bots: 1 });
     const bots = room.bots as unknown as {
       coverageDebit(id: string, p: { position: { x: number; y: number; z: number } }, hasDest: boolean, simMs: number): number;
@@ -78,7 +78,7 @@ describe('sheep meter', () => {
     const p = { position: { x: 0, y: 60, z: 0 } };
     let debit = -1;
     for (let t = 0; t <= 5000; t += 100) {
-      p.position.x += 10; // 100 m/s of honest travel — 500m over the window
+      p.position.x += 10; // 100 m/s of honest travel - 500m over the window
       debit = bots.coverageDebit('BOT-VEKTOR-01', p, true, t);
     }
     expect(debit).toBe(0);
@@ -90,12 +90,12 @@ describe('sheep meter', () => {
       sheep: { check(id: string, p: unknown, m: unknown, now: number): void; of(id: string): number };
     };
     const p = { position: { x: 0, y: 60, z: 0 }, velocity: { x: 0, y: 0, z: 0 } };
-    // Dest 50m out — a post under 14m away would qualify for the
+    // Dest 50m out - a post under 14m away would qualify for the
     // trickle rate and mask the pedestrian charge under test.
     const idle = { out: { dest: { x: 50, y: 60, z: 0 } }, airborne: false, hasDest: true, foe: true, dt: 1 };
     room.bots.debugSetSheep('BOT-VEKTOR-01', 0); // meters spawn at 100 now
     bots.sheep.check('BOT-VEKTOR-01', p, idle, 0);
-    // 1s of ignoring = idle debit (9) + foe charge (40) — the foe term
+    // 1s of ignoring = idle debit (9) + foe charge (40) - the foe term
     // alone fills a meter in ~2.5s.
     expect(bots.sheep.of('BOT-VEKTOR-01')).toBeGreaterThanOrEqual(45);
   });
@@ -124,7 +124,7 @@ describe('sheep meter', () => {
     p.isDead = false; // respawn path: deadSet removal clears the slate
     p.position = { x: 0, y: 60, z: 0 };
     step(room, 1);
-    // The reset reads as the fresh-life default — unproven = 100.
+    // The reset reads as the fresh-life default - unproven = 100.
     expect(room.bots.sheepOf(id)).toBe(100);
   });
 });

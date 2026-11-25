@@ -1,6 +1,6 @@
 // Overflow-batch contract: grow sibling batches on demand, retire drained
 // overflow back to the batch[0] floor. Every batched FX pool shares these
-// two functions — a regression here silently starves or leaks render slots
+// two functions - a regression here silently starves or leaks render slots
 // (the exact bug class that froze ribbon trails midair).
 import { describe, it, expect } from 'vitest';
 import { acquireBatch, retireBatch, type BatchMap } from '../core/batchPool.js';
@@ -39,7 +39,7 @@ describe('batchPool', (): void => {
     const { map, alloc } = fixture();
     const a = alloc();
     expect(alloc()).toBe(a);
-    const c = alloc(); // first batch full (cap 2) — sibling required
+    const c = alloc(); // first batch full (cap 2) - sibling required
     expect(c).not.toBe(a);
     expect(map.get('scene')!.length).toBe(2);
   });

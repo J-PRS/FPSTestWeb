@@ -1,6 +1,6 @@
-// VGS voice — SAM (Software Automatic Mouth, 1982 C64 synth) via sam-js.
+// VGS voice - SAM (Software Automatic Mouth, 1982 C64 synth) via sam-js.
 
-// ~21KB bundled, zero assets, pure JS — the era-correct robot voice for a
+// ~21KB bundled, zero assets, pure JS - the era-correct robot voice for a
 
 // Tribes-alike. buf32() hands us raw PCM so the whole radio FX chain
 
@@ -10,9 +10,9 @@
 
 // Voice casting: each playerId maps deterministically to pitch/speed/
 
-// mouth/throat — a "voice pack" per speaker, stable across sessions.
+// mouth/throat - a "voice pack" per speaker, stable across sessions.
 
-// Typed chat can opt into plain system TTS (CHAT TTS toggle) — the two
+// Typed chat can opt into plain system TTS (CHAT TTS toggle) - the two
 
 // channels deliberately sound different.
 
@@ -34,7 +34,7 @@ const SAM_RATE = 22_050; // sam-js renders at a fixed 22050Hz
 
 
 
-// Per-speaker SAM voices — pitch/mouth/throat sweeps around the default
+// Per-speaker SAM voices - pitch/mouth/throat sweeps around the default
 
 // 64/72/128-ish register. Divergent enough to tell speakers apart,
 
@@ -116,13 +116,13 @@ function speakSystem(text: string, pitch = 0.85): void {
 
  *  A fresh line from the same speaker hard-stops their in-flight sample
 
- *  — the mechanism under the era's "VGS combo" hack ("I am the—
+ * - the mechanism under the era's "VGS combo" hack ("I am the - 
 
  *  SHAZBOT!"): the splice lives in the audio channel, not the text.
 
  *
 
- *  The cut doesn't fire on arrival — it snaps to the live line's
+ *  The cut doesn't fire on arrival - it snaps to the live line's
 
  *  last-word boundary, measured exactly by rendering the head text
 
@@ -130,7 +130,7 @@ function speakSystem(text: string, pitch = 0.85): void {
 
  *  synthesize it: buf32(head).length/SAM_RATE). Arrival-time slop and
 
- *  per-voice speed differences stop mattering: "I am the— SHAZBOT!"
+ *  per-voice speed differences stop mattering: "I am the - SHAZBOT!"
 
  *  always splices at "the", and a late tail still cuts mid-word like a
 
@@ -142,7 +142,7 @@ const liveVoice = new Map<string, LiveVoice>();
 
 
 
-/** Seconds at which the splice point lands in `who`'s voice — the last-
+/** Seconds at which the splice point lands in `who`'s voice - the last-
 
  *  word boundary for multi-word lines, a measured mid-word clip for
 
@@ -150,7 +150,7 @@ const liveVoice = new Map<string, LiveVoice>();
 
 const boundaryCache = new Map<string, number>();
 
-/** Where a single-word line clips for the combo splice — the syllable
+/** Where a single-word line clips for the combo splice - the syllable
 
  *  SAM can't report. Only canon words that actually combo need entries;
 
@@ -158,25 +158,25 @@ const boundaryCache = new Map<string, number>();
 
 const SPLICE_HEADS: Record<string, string> = {
 
-  anytime: 'any',       // "Any— SHAZBOT"
+  anytime: 'any',       // "Any - SHAZBOT"
 
-  awesome: 'aweso',     // "Aweso— SHAZBOT"
+  awesome: 'aweso',     // "Aweso - SHAZBOT"
 
-  woohoo: 'woo',        // "Woo— SHAZBOT" / "Woo— I AM THE GREATEST"
+  woohoo: 'woo',        // "Woo - SHAZBOT" / "Woo - I AM THE GREATEST"
 
-  ooops: 'oo',          // "Oo— SHAZBOT"
+  ooops: 'oo',          // "Oo - SHAZBOT"
 
-  shazbot: 'shaz',      // "Shaz— SHAZBOT" machine-gun chain
+  shazbot: 'shaz',      // "Shaz - SHAZBOT" machine-gun chain
 
-  quiet: 'qui',         // "Qui— SHAZBOT"
+  quiet: 'qui',         // "Qui - SHAZBOT"
 
-  yes: 'ye',            // "Ye— NO"
+  yes: 'ye',            // "Ye - NO"
 
-  no: 'n',              // "N— YES"
+  no: 'n',              // "N - YES"
 
-  hi: 'hi',             // "Hi— BYE" / "Hi— SHAZBOT" (cuts at word end)
+  hi: 'hi',             // "Hi - BYE" / "Hi - SHAZBOT" (cuts at word end)
 
-  bye: 'bye',           // "Bye— HI"
+  bye: 'bye',           // "Bye - HI"
 
 };
 
@@ -194,7 +194,7 @@ function wordBoundary(text: string, who: string | undefined, fullDurS: number): 
 
   try {
 
-    // One word → splice mid-word too ("Any— SHAZBOT"): canon lines get an
+    // One word → splice mid-word too ("Any - SHAZBOT"): canon lines get an
 
     // explicit head to cut after (the syllable SAM can't report), unknown
 
@@ -236,7 +236,7 @@ function playRadioVoice(ctx: BaseAudioContext, bus: AudioNode, buf: AudioBuffer,
 
 
 
-  // Soft clip — cheap grit, evens the synth's level swings too.
+  // Soft clip - cheap grit, evens the synth's level swings too.
 
   const clip = ctx.createWaveShaper();
 
@@ -252,7 +252,7 @@ function playRadioVoice(ctx: BaseAudioContext, bus: AudioNode, buf: AudioBuffer,
 
 
 
-  // Ring mod at 45Hz = metallic sidebands, mixed ~35% wet — SAM is
+  // Ring mod at 45Hz = metallic sidebands, mixed ~35% wet - SAM is
 
   // already robotic; too much ring just smears the words.
 
@@ -270,7 +270,7 @@ function playRadioVoice(ctx: BaseAudioContext, bus: AudioNode, buf: AudioBuffer,
 
 
 
-  // Speech-band bandpass — comm-radio tint under the game mix.
+  // Speech-band bandpass - comm-radio tint under the game mix.
 
   const bp = ctx.createBiquadFilter();
 
@@ -308,7 +308,7 @@ function playRadioVoice(ctx: BaseAudioContext, bus: AudioNode, buf: AudioBuffer,
 
 
 
-  // Squelch click at the head — the press-to-talk key-up.
+  // Squelch click at the head - the press-to-talk key-up.
 
   const sq = ctx.createBufferSource();
 
@@ -352,7 +352,7 @@ export function speakVgs(text: string, who?: string): void {
 
   if (live) {
 
-    // Snap the kill to the live line's last-word boundary — the "perfect
+    // Snap the kill to the live line's last-word boundary - the "perfect
 
     // splice" is measured, not timed. Past the boundary already = a
 
@@ -384,9 +384,9 @@ export function speakVgs(text: string, who?: string): void {
 
   }
 
-  // buf32 returns false (not throws) on unparseable text — apostrophes,
+  // buf32 returns false (not throws) on unparseable text - apostrophes,
 
-  // stray symbols — degrade to the system voice rather than silent.
+  // stray symbols - degrade to the system voice rather than silent.
 
   if (!(pcm instanceof Float32Array) || pcm.length === 0) { speakSystem(text); return; }
 
@@ -404,7 +404,7 @@ export function speakVgs(text: string, who?: string): void {
 
 
 
-/** Typed chat read-aloud — deliberately the plain system voice, NOT the
+/** Typed chat read-aloud - deliberately the plain system voice, NOT the
 
  *  robot, so typed messages and VGS calls sound like different channels.
 
@@ -418,17 +418,17 @@ export function speakChat(text: string, who?: string): void {
 
   if (who) {for (let i = 0; i < who.length; i += 1) {h = (h * 31 + who.charCodeAt(i)) | 0;}}
 
-  speakSystem(text, 0.7 + (Math.abs(h) % 8) * 0.08); // 0.70–1.26
+  speakSystem(text, 0.7 + (Math.abs(h) % 8) * 0.08); // 0.70 - 1.26
 
 }
 
 
 
-/** True when the CHAT TTS option is on — the call sites read through
+/** True when the CHAT TTS option is on - the call sites read through
 
  *  this so the toggle applies live, no reload. */
 
-/** The booth voice — the WARLORD announcer pack when its clip is
+/** The booth voice - the WARLORD announcer pack when its clip is
  *  loaded, system TTS pitched low as fallback. Not a speaker's radio:
  *  SAM would read 'double kill' as a bot quoting the board, not the
  *  booth. */
@@ -439,7 +439,7 @@ export function speakAnnounce(text: string, clip?: string): void {
     const src = bus.context.createBufferSource();
     const g = bus.context.createGain();
     src.buffer = buf;
-    src.connect(g).connect(bus); // no rate jitter — it's a voice line
+    src.connect(g).connect(bus); // no rate jitter - it's a voice line
     src.start();
     return;
   }
@@ -454,7 +454,7 @@ export function chatTtsEnabled(): boolean {
 
 
 
-/** Tiny white-noise pip, highpassed — press-to-talk squelch. */
+/** Tiny white-noise pip, highpassed - press-to-talk squelch. */
 
 function squelchBuf(ctx: BaseAudioContext): AudioBuffer {
 

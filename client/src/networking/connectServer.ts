@@ -6,22 +6,22 @@ import type { MapSnapshot } from '../game/net/mapAssets.js';
 
 export interface ConnectCtx {
   serverUrl: string;
-  /** Classic is a solo ruleset — connecting would hand ball ownership to the
+  /** Classic is a solo ruleset - connecting would hand ball ownership to the
    *  server sim, which enrages and spawns the full roster behind your back. */
   classicMode: boolean;
   networkManager: NetworkManager;
   logger: ChildLogger;
   fragMessages?: { show(text: string): void } | null;
   profiler: LoadProfiler;
-  /** The map this client built — a p2p host must hand it to guests through
+  /** The map this client built - a p2p host must hand it to guests through
    *  gameState or both ends silently live in different worlds. */
   bootMap?: MapSnapshot | null;
   /** Fleet only: re-resolve the ws target through the matchmaker before a
-   *  reconnect — the room's worker may have re-homed since the last URL. */
+   *  reconnect - the room's worker may have re-homed since the last URL. */
   resolveUrl?: () => Promise<string | null>;
 }
 
-/** ?p2p=quick — ask the relay for an open lobby and join the oldest. */
+/** ?p2p=quick - ask the relay for an open lobby and join the oldest. */
 async function quickRoomCode(serverUrl: string): Promise<string | null> {
   const base = new URL(serverUrl.replace(/^ws/, 'http')).origin;
   try {
@@ -32,10 +32,10 @@ async function quickRoomCode(serverUrl: string): Promise<string | null> {
 
 /**
  * Connect to the game server (non-blocking for offline mode).
- * ?p2p=host:CODE / ?p2p=join:CODE / ?p2p=quick — the server only relays
+ * ?p2p=host:CODE / ?p2p=join:CODE / ?p2p=quick - the server only relays
  * the WebRTC handshake (/rtc?room=CODE), then the peers talk directly
  * over a DataChannel. The HOST also embeds the real authority modules
- * (PlayerManager/CombatHandler — see networking/p2p/host.ts), so all
+ * (PlayerManager/CombatHandler - see networking/p2p/host.ts), so all
  * server rules apply; the host browser is just trusted by definition.
  */
 /** Peer-to-peer path: host embeds the authority, guest rides a DataChannel,
@@ -47,7 +47,7 @@ async function connectP2PMode(ctx: ConnectCtx, p2p: string): Promise<void> {
   let room = colon === -1 ? 'duel' : (p2p.slice(colon + 1) || 'duel');
   if (role === 'quick') {
     const found = await quickRoomCode(serverUrl);
-    if (!found) { fragMessages?.show('No open lobbies — host one and a friend can quick-join'); return; }
+    if (!found) { fragMessages?.show('No open lobbies - host one and a friend can quick-join'); return; }
     room = found;
     role = 'join';
   }
@@ -64,13 +64,13 @@ async function connectP2PMode(ctx: ConnectCtx, p2p: string): Promise<void> {
       const host = new P2PHost();
       host.setMap(ctx.bootMap ?? null);
       const dc = connectP2P({ signalUrl: sig.toString() }); // resolves when guest's channel pair opens
-      // Host plays immediately over loopback — no need to wait for a guest
+      // Host plays immediately over loopback - no need to wait for a guest
       await networkManager.connect(serverUrl, (cfg) => new LoopbackTransport(host, cfg));
       dc.then((chans): void => host.attachDataChannels(chans)).catch((error): void => logger.warn('P2P guest handshake failed', error));
-      logger.info(`P2P hosting room "${room}"${open ? ' (open lobby)' : ''} — share ?p2p=join:${room}`);
+      logger.info(`P2P hosting room "${room}"${open ? ' (open lobby)' : ''} - share ?p2p=join:${room}`);
       fragMessages?.show(open
-        ? `Open lobby "${room}" — anyone can quick-join`
-        : `P2P room "${room}" — friend joins with ?p2p=join:${room}`);
+        ? `Open lobby "${room}" - anyone can quick-join`
+        : `P2P room "${room}" - friend joins with ?p2p=join:${room}`);
     } else {
       const chans = await connectP2P({ signalUrl: sig.toString() });
       await networkManager.connect(serverUrl, (cfg) => new DataChannelTransport(chans, cfg));
@@ -79,7 +79,7 @@ async function connectP2PMode(ctx: ConnectCtx, p2p: string): Promise<void> {
     profiler.markTime('networkConnected');
   } catch (error) {
     logger.error('P2P connect failed', error);
-    fragMessages?.show('LAN connect failed — playing offline');
+    fragMessages?.show('LAN connect failed - playing offline');
   }
 }
 

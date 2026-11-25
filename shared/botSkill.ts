@@ -1,10 +1,10 @@
-/** Per-bot skill matrix — rolled once at spawn, drifts slightly across a
+/** Per-bot skill matrix - rolled once at spawn, drifts slightly across a
  *  match. Axes are independent draws: a bot can be a snap phenom AND a
  *  mortar artist, or hopeless at both, like a real lobby. Each aim axis
- *  splits vs-moving (lead/prediction) from vs-stationary (placement) —
+ *  splits vs-moving (lead/prediction) from vs-stationary (placement) -
  *  a mortar-vs-stand phenom can be terrible at leading a skier.
  *
- *  Rolls run on a PRIVATE PRNG seeded from the spawn point — never
+ *  Rolls run on a PRIVATE PRNG seeded from the spawn point - never
  *  botRand. Deterministic harnesses mock botRand's stream and pin exact
  *  duel outcomes; drawing skill numbers off that stream would silently
  *  re-sequence every behavior roll downstream. Same spawn → same
@@ -20,7 +20,7 @@ export type AimAxis = 'snap' | 'track' | 'arcLead' | 'arcJudge';
 
 export interface AxisPair { moving: number; still: number }
 
-/** Named difficulty band — one object scales every skill draw and
+/** Named difficulty band - one object scales every skill draw and
  *  reaction constant, so a lobby knob (easy→impossible) moves the
  *  whole distribution instead of one constant at a time. Team variance
  *  stays: the band shifts the distribution's center, each bot still
@@ -31,11 +31,11 @@ export interface BotTierMods {
   aim: number;
   /** Multiplies the movement (ski/jet competence) draw. */
   move: number;
-  /** Reaction-delay multiplier — lower reacts sooner. */
+  /** Reaction-delay multiplier - lower reacts sooner. */
   react: number;
-  /** Aim-error multiplier — lower lands steadier shots. */
+  /** Aim-error multiplier - lower lands steadier shots. */
   jitter: number;
-  /** Volley-cadence multiplier — higher fires faster. */
+  /** Volley-cadence multiplier - higher fires faster. */
   temper: number;
 }
 export const BOT_TIERS: Record<BotTier, BotTierMods> = {
@@ -43,11 +43,11 @@ export const BOT_TIERS: Record<BotTier, BotTierMods> = {
   easy: { aim: 0.55, move: 0.7, react: 2.2, jitter: 1.8, temper: 0.8 },
   medium: { aim: 1, move: 1, react: 1, jitter: 1, temper: 1 },
   hard: { aim: 1.25, move: 1.15, react: 0.7, jitter: 0.7, temper: 1.15 },
-  // Ceiling-ish, not superhuman — axes still cap at 1.5 like any phenom.
+  // Ceiling-ish, not superhuman - axes still cap at 1.5 like any phenom.
   impossible: { aim: 1.45, move: 1.3, react: 0.45, jitter: 0.5, temper: 1.3 },
 };
 
-/** Per-axis mix — each field names the band to borrow that axis from,
+/** Per-axis mix - each field names the band to borrow that axis from,
  *  so a team can be {aim:'impossible', move:'easy'} (stormtrooper
  *  skiers) vs the inverse. Missing axes default to medium. */
 export type BotSkillMix = Partial<Record<keyof BotTierMods, BotTier>>;
@@ -83,14 +83,14 @@ export interface BotSkill {
   /** Damage bought breathing room: hurting the menace pauses overdrive
    *  for odHold seconds - a one-tick snap would re-arm instantly. */
   odHold: number;
-  /** Ski/jet competence — how well it holds speed and picks lines. */
+  /** Ski/jet competence - how well it holds speed and picks lines. */
   movement: number;
   /** Form multiplier: >1 in the zone, <1 tilted. Random-walked each
    *  think; hits knock it down. */
   form: number;
   /** Preferred launch tool: pull-disc surfers lob the implosion ahead
    *  (no heel-shot turnaround); others ride the classic push blast. A
-   *  personality draw, not a skill — both styles top out the same. */
+   *  personality draw, not a skill - both styles top out the same. */
   beltPull: boolean;
   /** Low-HP close-combat nerve: high-courage bots keep firing explosives
    *  point-blank and take the occasional self-frag with the enemy;
@@ -113,11 +113,11 @@ export interface BotSkill {
    *  mods for reaction delay, jitter and cadence. */
   readonly spec: BotSkillSpec;
   readonly mods: BotTierMods;
-  /** Private stream — form drift consumes it, not the shared botRand. */
+  /** Private stream - form drift consumes it, not the shared botRand. */
   rng: () => number;
 }
 
-/** mulberry32 — tiny deterministic stream for skill rolls. */
+/** mulberry32 - tiny deterministic stream for skill rolls. */
 function prng(seed: number): () => number {
   let a = seed >>> 0;
   return (): number => {

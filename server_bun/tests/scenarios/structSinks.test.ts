@@ -4,7 +4,7 @@ import type { MapSpec, StructureSpec } from '../../../shared/mapSpec.ts';
 import type { Room } from '../../src/Room.ts';
 
 // A team shield pane gates on its generator: kill the gen and the pane
-// must vanish from EVERY sink RoomStructures feeds in the same call —
+// must vanish from EVERY sink RoomStructures feeds in the same call - 
 // the ball colliders, the skinny mapUpdate diff, and the join-time
 // setMap echo. The extraction's whole point is those three can't drift
 // apart; this pins it.
@@ -43,7 +43,7 @@ describe('scenario: structure sinks stay in sync', () => {
     // Join echo: a reconnecting client gets the same list the diff shipped.
     expect(paneCount(echoStructures(room))).toBe(0);
 
-    // A second power refresh is a silent no-op — no diff spam.
+    // A second power refresh is a silent no-op - no diff spam.
     room.refreshPowerStructures();
     expect(w.count('mapUpdate')).toBe(1);
   });

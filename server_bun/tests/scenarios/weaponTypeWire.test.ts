@@ -21,7 +21,7 @@ describe('wire: weaponType validation', () => {
   });
 
   it('rejects oversized projectileId on every claim site', () => {
-    // projectileId is a ledger/record map key — unbounded strings from a
+    // projectileId is a ledger/record map key - unbounded strings from a
     // 1MB frame were attacker-shaped key memory. Legit ids are short.
     const fat = 'p'.repeat(4096);
     const base = { aoeShot: { position: { x: 0, y: 0, z: 0 } } } as const;

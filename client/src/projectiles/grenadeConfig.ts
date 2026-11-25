@@ -24,7 +24,7 @@ export const GRENADE_CONFIG: ProjectileConfig = {
   aoeDamage: WEAPONS[2].aoeDamage,
   aoeRadius: WEAPONS[2].aoeRadius,
   damageColor: '#ff6600',
-  // Ember-streak trail — tighter and faster-fading than the old smoky
+  // Ember-streak trail - tighter and faster-fading than the old smoky
   // fireball trail, matching the small thrown ball
   trailColors: [
     new THREE.Color(1, 0.85, 0.4),
@@ -45,7 +45,7 @@ export const GRENADE_CONFIG: ProjectileConfig = {
   trailScaleMin: 0.5,
   trailScaleMax: 1.4,
   trailRampIn: 0.05,
-  meshColor: 0x3A_3D_42, // dark shell — the glow reads as heat leaking out
+  meshColor: 0x3A_3D_42, // dark shell - the glow reads as heat leaking out
   meshType: 'ball',
   glowShell: true,
   glowColor: 0xFF_55_00,
@@ -57,7 +57,7 @@ export const GRENADE_CONFIG: ProjectileConfig = {
   terrainOffset: WEAPONS[2].hitMin,
   needsServerTracking: true,
   maxLifetime: WEAPONS[2].maxLifetime,
-  // Fuse bomb: armTime == fuse ⇒ never "arms" — bodies phase through,
+  // Fuse bomb: armTime == fuse ⇒ never "arms" - bodies phase through,
   // terrain can only bounce it, the 1.5s timer is the sole trigger.
   armTime: WEAPONS[2].armTime,
   bounces: WEAPONS[2].terrainBounce === true,

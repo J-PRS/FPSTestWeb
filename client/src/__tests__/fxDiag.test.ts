@@ -1,5 +1,5 @@
 // Alt+Q registry contract: sections self-register and merge; a throwing
-// provider must degrade to an error row, never poison the whole dump —
+// provider must degrade to an error row, never poison the whole dump - 
 // the dump is the last-resort debugging surface, it can't afford to die.
 import { describe, it, expect } from 'vitest';
 import { registerDiag, collectDiag, markProbe } from '../core/fxDiag.js';

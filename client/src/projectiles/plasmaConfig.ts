@@ -7,7 +7,7 @@ import { WEAPONS, AOE_VFX_SCALE } from '../../../shared/weapons.js';
 
 import type { ProjectileConfig } from './types.js';
 
-// T1/T2 plasma cannon: fat glowing bolt, no gravity, small splash — the
+// T1/T2 plasma cannon: fat glowing bolt, no gravity, small splash - the
 // sustained midrange weapon between chaingun and rocket. The rapid-fire
 // Quake-style sibling is PLASMAGUN_CONFIG.
 export const PLASMA_CONFIG: ProjectileConfig = {
@@ -21,7 +21,7 @@ export const PLASMA_CONFIG: ProjectileConfig = {
   forceMode: 'push',
   bodyRadius: WEAPONS[7].bodyRadius,
   hitMin: WEAPONS[7].hitMin,
-  hitMax: WEAPONS[7].hitMax, // tight proxy — the fat bolt is already generous
+  hitMax: WEAPONS[7].hitMax, // tight proxy - the fat bolt is already generous
   hitGrow: WEAPONS[7].hitGrow,
   maxLifetime: WEAPONS[7].maxLifetime,
   forceMultiplier: KNOCKBACK_MULTIPLIER,

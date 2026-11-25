@@ -3,10 +3,10 @@ import { mkRoom, freeze, watch, twoPlayers, step } from './harness.ts';
 import { WeaponType, WEAPONS } from '../../../shared/weapons.ts';
 import type { ServerMessage } from '../../../shared/protocol.ts';
 
-// Bombard — the heavy's non-explosive siege slug. The contract that makes
+// Bombard - the heavy's non-explosive siege slug. The contract that makes
 // it NOT just a fat rocket: body contact pays the biggest direct line in
 // the game, while any other contact crumbles into a small STANDARD 2m
-// splash sphere (banded falloff, bounded well under the direct hit — no
+// splash sphere (banded falloff, bounded well under the direct hit - no
 // dome, no mortar-style blast).
 describe('scenario: bombard', () => {
   it('a medium cannot shoulder it; a heavy can', () => {
@@ -41,11 +41,11 @@ describe('scenario: bombard', () => {
     const [a, b] = twoPlayers(room);
     const pb = room.players.getPlayer(b.id)!;
     // Stand the target on flat ground (heightfield is 60) and shoot
-    // through the capsule axis — medium body, eye at 62, center ~61.1.
+    // through the capsule axis - medium body, eye at 62, center ~61.1.
     freeze(room, a.id, { x: 0, y: 61.1, z: 0 });
     freeze(room, b.id, { x: 10, y: 62, z: 0 });
     room.players.getPlayer(a.id)!.armorClass = 'heavy';
-    // Seed a pool deep enough to expose the whole line — a stock light's
+    // Seed a pool deep enough to expose the whole line - a stock light's
     // 125hp floor would clip the delta at the pool, not the damage.
     pb.maxHealth = pb.health = 200;
     const hp0 = pb.health;
@@ -53,25 +53,25 @@ describe('scenario: bombard', () => {
       type: 'shotFired', dir: { x: 1, y: 0, z: 0 }, pos: { x: 0, y: 61.1, z: 0 },
       weaponType: WeaponType.Bombard,
     } as never);
-    step(room, 30); // ~1.4s of flight at 100 m/s over 10m — contact lands fast
+    step(room, 30); // ~1.4s of flight at 100 m/s over 10m - contact lands fast
     expect(w.count('projectileCreated')).toBe(1);
-    // 140 is above a light's whole pool — dead or near-dead either way,
+    // 140 is above a light's whole pool - dead or near-dead either way,
     // but the ledger must show the FULL line (a clipped/flat payout is a bug).
     expect(hp0 - pb.health).toBeGreaterThanOrEqual(WEAPONS[WeaponType.Bombard]!.directDamage - 0.001);
   });
 
-  it('terrain contact crumbles into a tiny 2m splash — bounded, no dome', () => {
+  it('terrain contact crumbles into a tiny 2m splash - bounded, no dome', () => {
     const room = mkRoom({ bots: 2 }, 'dm');
     const w = watch(room);
     const [a, b] = twoPlayers(room);
     const pb = room.players.getPlayer(b.id)!;
-    // The slug crumbles on dirt at ~(14.6, 29.4) — the bystander stands
+    // The slug crumbles on dirt at ~(14.6, 29.4) - the bystander stands
     // ~1.4m past it (ball never reaches them), inside the 2m rim band.
     freeze(room, a.id, { x: -80, y: 62, z: 0 });
     freeze(room, b.id, { x: 16.0, y: 29, z: 0 });
     room.players.getPlayer(a.id)!.armorClass = 'heavy';
     const hp0 = pb.health;
-    // knockback rides sendToPlayer, not broadcast — intercept like the
+    // knockback rides sendToPlayer, not broadcast - intercept like the
     // class-lock test above.
     const toB: ServerMessage[] = [];
     const origSend = room.connections.sendToPlayer.bind(room.connections);
@@ -84,7 +84,7 @@ describe('scenario: bombard', () => {
     expect(w.count('projectileCreated')).toBe(1);
     expect(w.count('projectileDestroyed')).toBeGreaterThanOrEqual(1); // the 'gone' edge fired
     // Small standard sphere: the rim band pays something, bounded by the
-    // inner band (0.75× direct) — splash can never rival a body hit.
+    // inner band (0.75× direct) - splash can never rival a body hit.
     const dealt = hp0 - pb.health;
     expect(dealt).toBeGreaterThan(0);
     expect(dealt).toBeLessThanOrEqual(WEAPONS[WeaponType.Bombard]!.directDamage * 0.75 + 0.001);

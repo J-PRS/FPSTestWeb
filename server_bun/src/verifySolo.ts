@@ -1,15 +1,15 @@
-// Solo-run verification — the server-side gate for challenge-seeded
+// Solo-run verification - the server-side gate for challenge-seeded
 // submissions. Three tiers, same contract as _tools/verify.ts:
 //
-//   trajectory   — replay recorded inputs through the same MoveSim the
+//   trajectory - replay recorded inputs through the same MoveSim the
 //                  run ran on over the embedded hmap. First divergence
-//                  past eps fails the submission. HARD GATE — a
+//                  past eps fails the submission. HARD GATE - a
 //                  challenge seed binds the spawn dice, but nothing
 //                  stops a forged frame stream except this replay.
-//   spawn dice   — replay the runSeed-keyed stream; every recorded
+//   spawn dice - replay the runSeed-keyed stream; every recorded
 //                  Spawned event must land on its expected draw.
 //                  HARD GATE (event-mismatch).
-//   ball+proj legs — event-to-event ballistic re-sims. Evidence only:
+//   ball+proj legs - event-to-event ballistic re-sims. Evidence only:
 //                  unrecorded splash knocks legitimately diverge, so
 //                  legs report a distribution, never a verdict.
 //
@@ -18,7 +18,7 @@
 //   boot fill ×4    : [variant?] + ctor draws        (no timer)
 //   ambient trickle : [timer] + [variant?] + ctor draws
 //   split child     : ctor draws + split-vel draw     (pos inherits parent)
-// Variant draws only exist when the pool saw a non-0 variant — the mode
+// Variant draws only exist when the pool saw a non-0 variant - the mode
 // string lies, the data doesn't.
 
 import { join } from 'node:path';
@@ -36,7 +36,7 @@ import {
 } from '../../client/src/demo/types.ts';
 
 // Map resolution: the trailer's srcHash fingerprints the full-res field
-// it was recorded on — scan maps/*.bin once, match it, and the whole
+// it was recorded on - scan maps/*.bin once, match it, and the whole
 // verification runs at survey precision instead of 96² quantization.
 // Unknown hash (deleted/unshipped map) falls back to the trailer.
 const mapsDir = join(import.meta.dir, '..', '..', 'maps');
@@ -49,7 +49,7 @@ function fieldFor(hm: NonNullable<DemoFile['heightmap']>): { field: Heightfield;
         const field = hmParseBin(new Uint8Array(readFileSync(join(mapsDir, f))), hm.heightScale, hm.worldScale);
         m.set(hmapFingerprint(field), field);
       }
-    } catch { /* maps dir absent — trailer-only */ }
+    } catch { /* maps dir absent - trailer-only */ }
     return m;
   })();
   const real = fieldCache.get(hm.srcHash);
@@ -58,7 +58,7 @@ function fieldFor(hm: NonNullable<DemoFile['heightmap']>): { field: Heightfield;
 
 const BALL_COLOR_COUNT = 7;
 const EPS_COARSE = 2.5; // 96² trailer quantization bounds contact eps
-const EPS_TIGHT = 0.5;  // full-res map resolved by srcHash — no quantization
+const EPS_TIGHT = 0.5;  // full-res map resolved by srcHash - no quantization
 const BALL_STEP = 0.05; // client's fixed sim cadence
 const PROJ_STEP = 0.02;
 
@@ -141,7 +141,7 @@ function trajGate(demo: DemoFile, field: Heightfield, EPS: number): { worst: num
     if (err > worst) { worst = err; frame = f.frameNumber; }
     if (err > EPS && !firstBad) { firstBad = f; }
   }
-  const reason = firstBad ? `impossible-trajectory — frame ${firstBad.frameNumber} t=${firstBad.timestamp.toFixed(2)} (${worst.toFixed(2)}m)` : undefined;
+  const reason = firstBad ? `impossible-trajectory - frame ${firstBad.frameNumber} t=${firstBad.timestamp.toFixed(2)} (${worst.toFixed(2)}m)` : undefined;
   return { worst, frame, reason };
 }
 

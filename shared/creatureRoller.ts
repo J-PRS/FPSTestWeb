@@ -1,6 +1,6 @@
 /**
- * creatureRoller — the simplest family: a terrain-following boulder that
- * steers at the committed snapshot. No telegraphs — 'bite' is the only
+ * creatureRoller - the simplest family: a terrain-following boulder that
+ * steers at the committed snapshot. No telegraphs - 'bite' is the only
  * combat edge, everything else is continuous roll the predictor replays
  * on its own.
  */
@@ -33,7 +33,7 @@ export interface SimRoller extends Omit<SimCrawler, 'state' | 'sp' | 'family'> {
   family: 'roll';
   state: RollerState;
   sp: RollerTunables;
-  hitCd: number;        // contact invuln — deterministic cooldown
+  hitCd: number;        // contact invuln - deterministic cooldown
 }
 
 export function isRollerSpecies(species: string): boolean {
@@ -57,7 +57,7 @@ export function makeSimRoller(
     hitCd: 0 };
 }
 
-/** Rolling contact — the body IS the weapon, no separate swing. */
+/** Rolling contact - the body IS the weapon, no separate swing. */
 function rollContact(c: SimRoller, target: SimVec | null, authoritative: boolean): CrawlerEvent | null {
   if (target && c.hitCd <= 0) {
     const d3 = (target.x - c.x) ** 2 + (target.y - c.y) ** 2 + (target.z - c.z) ** 2;
@@ -72,7 +72,7 @@ function rollContact(c: SimRoller, target: SimVec | null, authoritative: boolean
 
 
 
-/** Push toward the committed snapshot, capped — stunned rollers coast. */
+/** Push toward the committed snapshot, capped - stunned rollers coast. */
 function rollSteer(c: SimRoller, dt: number, target: SimVec | null, dx: number, dz: number, distSq: number): void {
   if (c.stunTimer <= 0 && target && distSq > 0.01) {
     const aggro = distSq < c.sp.AGGRO_D2;
@@ -113,7 +113,7 @@ export function stepRoller(
   c.z += c.vz * dt;
   if (clipMotion(c, px, c.y, pz, cols)) { c.hitCd = Math.max(c.hitCd, 0.3); }
   const gy = hmHeight(field, c.x, c.z);
-  if (Number.isFinite(gy)) {c.y = gy + 1.6;} // rides the surface — radius baked into the constant
+  if (Number.isFinite(gy)) {c.y = gy + 1.6;} // rides the surface - radius baked into the constant
   const drop = prevY - c.y;
   if (drop > 0 && hSpeed > 0.1 && target && distSq > 0.01) {
     const d = Math.sqrt(distSq);

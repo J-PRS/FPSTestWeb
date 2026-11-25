@@ -14,7 +14,7 @@ const airAbsorbHz = (d: number): number =>
   /** Relative-pitch factor for a positional emitter: >1 approaching,
    *  <1 receding. Sampled once per one-shot (a sub-second sound doesn't
    *  visibly track) and driven per-frame by worldLoop for sustained
-   *  loops. Listener velocity counts too — skiing toward a fight
+   *  loops. Listener velocity counts too - skiing toward a fight
    *  pitches it up. */
 export function dopplerRate(e: AudioEngine, pos: THREE.Vector3, emitVel?: THREE.Vector3): number {
     const dx = pos.x - e.listenerPos.x;
@@ -50,7 +50,7 @@ export function worldInput(e: AudioEngine, pos: THREE.Vector3, emitVel?: THREE.V
       (dx * e.listenerRight.x + dz * e.listenerRight.z) / dist)) : 0;
     const g = e.ctx.createGain();
     g.gain.value = distGain;
-    // Two cascaded biquads = 24dB/oct — a single pole rolls off too
+    // Two cascaded biquads = 24dB/oct - a single pole rolls off too
     // gently, so a 100m shot still carried its 4kHz crack.
     const lp = e.ctx.createBiquadFilter();
     const lp2 = e.ctx.createBiquadFilter();
@@ -62,12 +62,12 @@ export function worldInput(e: AudioEngine, pos: THREE.Vector3, emitVel?: THREE.V
     p.pan.value = pan;
     g.connect(lp).connect(lp2).connect(p).connect(e.world);
     // Voice-cap rejections leave this chain attached to the bus forever
-    // (connected nodes aren't collectable) — callers free it via freeInput.
+    // (connected nodes aren't collectable) - callers free it via freeInput.
     (g as GainNode & { _tail?: AudioNode[] })._tail = [lp, lp2, p];
     return g;
   }
 
-  /** Drop a worldInput chain when the caller's voice was refused —
+  /** Drop a worldInput chain when the caller's voice was refused - 
    *  without this every capped shot leaks filter/panner nodes. */
 export function freeInput(g: GainNode): void {
     g.disconnect();

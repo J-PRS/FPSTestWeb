@@ -22,7 +22,7 @@ const _snapPos = new THREE.Vector3();
 interface Arc {
   line: THREE.Line;
   life: number; elapsed: number; dead: boolean;
-  basePts: Float32Array;              // ARC_POINTS*3 — spawn-time offsets from center
+  basePts: Float32Array;              // ARC_POINTS*3 - spawn-time offsets from center
   posAttr: THREE.BufferAttribute;     // preallocated, rewritten per frame
   mat: THREE.LineBasicMaterial;
 }
@@ -32,11 +32,11 @@ interface Core  { mesh: THREE.Mesh; mat: THREE.MeshBasicMaterial; dead: boolean 
 interface Hole  { mesh: THREE.Mesh; mat: THREE.MeshBasicMaterial; dead: boolean }
 interface Swirl { mesh: THREE.Mesh; mat: THREE.MeshBasicMaterial; tilt: number; spinDir: number; dead: boolean }
 
-// ---- Module pools — shared across all Implosion instances ----
+// ---- Module pools - shared across all Implosion instances ----
 const shockPool: Shock[] = [];
 const corePool: Core[] = [];
 const arcPool: Arc[] = [];
-// Grow-only freelists held peak-blast memory forever — keep a small warm
+// Grow-only freelists held peak-blast memory forever - keep a small warm
 // floor per kind and dispose the overflow (each entry owns a material;
 // arc also owns its line geometry).
 const SHOCK_POOL_KEEP = 8;
@@ -84,7 +84,7 @@ export class Implosion {
   private timeScale = 1;
 
   constructor(scene: THREE.Scene, pos: THREE.Vector3, age = 0, terrain?: Terrain) {
-    // See Explosion — hidden-tab spawns die at birth.
+    // See Explosion - hidden-tab spawns die at birth.
     if (typeof document !== 'undefined' && document.hidden) { this.dead = true; return; }
     this.scene = scene;
     this.ox = pos.x; this.oy = pos.y; this.oz = pos.z;
@@ -92,25 +92,25 @@ export class Implosion {
     // Scale factor based on projectile flight time: 50% at 0s, 100% at 1s (linear, clamped)
     const timeScale = Math.min(0.5 + age * 0.5, 1);
 
-    // Layers 1-3: glow rings converging inward — one batched burst each
+    // Layers 1-3: glow rings converging inward - one batched burst each
     // (the old path spawned 170 individually-drawn sprites/meshes per
     // implosion). Swirl ≈ 0.8·avgSpeed reproduces the spiral term.
-    implodeBurst(pos, { // outer ring — bright cyan, fast, biggest shell
+    implodeBurst(pos, { // outer ring - bright cyan, fast, biggest shell
       count: 80 * timeScale, rMin: 4, rMax: 7, spdMin: 25, spdMax: 40, swirl: 26,
       lifeMin: 0.25, lifeMax: 0.4, sizeMin: 3, sizeMax: 4.2,
       c1: [0.8, 1, 1], c2: [0, 0.5, 1], opacity: 0.9, stagger: 0.08,
     }, true);
-    implodeBurst(pos, { // inner ring — blue, tighter, slower
+    implodeBurst(pos, { // inner ring - blue, tighter, slower
       count: 60 * timeScale, rMin: 2.5, rMax: 4.5, spdMin: 18, spdMax: 28, swirl: 18,
       lifeMin: 0.3, lifeMax: 0.5, sizeMin: 2.7, sizeMax: 3.7,
       c1: [0.5, 0.8, 1], c2: [0, 0.4, 0.8], opacity: 0.9, stagger: 0.08,
     }, true);
-    implodeBurst(pos, { // core flash — white, very fast, small shell
+    implodeBurst(pos, { // core flash - white, very fast, small shell
       count: 30 * timeScale, rMin: 1.5, rMax: 2.5, spdMin: 35, spdMax: 55, swirl: 36,
       lifeMin: 0.12, lifeMax: 0.2, sizeMin: 2.4, sizeMax: 3.9,
       c1: [1, 1, 1], c2: [0.8, 0.9, 1], opacity: 0.9,
     }, true);
-    implodeBurst(pos, { // debris chunks — solid, inward, no spiral
+    implodeBurst(pos, { // debris chunks - solid, inward, no spiral
       count: 40 * timeScale, rMin: 3, rMax: 5.5, spdMin: 15, spdMax: 27,
       lifeMin: 0.2, lifeMax: 0.35, sizeMin: 0.6, sizeMax: 1.2,
       c1: [0.3, 0.6, 0.5], c2: [0, 0.2, 0.3], opacity: 1, spin: 4, stagger: 0.08,
@@ -188,7 +188,7 @@ export class Implosion {
     sw.life = SNAP_T; sw.elapsed = 0; sw.maxRadius = 8 * timeScale; sw.dead = false;
     this.shockwaves.push(sw);
 
-    // Layer 5b: Terrain-draped expanding ground ring — see TerrainRing
+    // Layer 5b: Terrain-draped expanding ground ring - see TerrainRing
     this.rings.push(new TerrainRing(this.scene, pos, 0x66_EE_FF, 0.5, 10 * timeScale, terrain));
 
     // Layer 6: Collapsing core - bright white sphere that shrinks
@@ -368,7 +368,7 @@ alive += 1;
       const t = arc.elapsed / arc.life;
       const ft = 1 - t;
 
-      // Shrink arc points toward center — rewrite the preallocated attribute
+      // Shrink arc points toward center - rewrite the preallocated attribute
       const arr = arc.posAttr.array as Float32Array;
       for (let i = 0; i < ARC_POINTS; i += 1) {
         arr[i * 3]     = this.ox + arc.basePts[i * 3] * ft;

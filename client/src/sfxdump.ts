@@ -1,4 +1,4 @@
-// WAV dump page — renders every sfx through OfflineAudioContext so the
+// WAV dump page - renders every sfx through OfflineAudioContext so the
 // headless pipeline can inspect/attach real audio. Loads only under
 // /sfxdump.html on the dev server; never referenced by the game.
 import * as THREE from 'three';
@@ -8,7 +8,7 @@ import { WeaponType } from '../../shared/weapons.js';
 import { isDevHost } from './core/params.js';
 
 if (!isDevHost()) {
-  document.body.innerHTML = '<div style="color:#cde;font:14px monospace;padding:2em">dev tool — not available on this build.</div>';
+  document.body.innerHTML = '<div style="color:#cde;font:14px monospace;padding:2em">dev tool - not available on this build.</div>';
   throw new Error('sfxdump: dev-only surface');
 }
 
@@ -85,7 +85,7 @@ const jobs: Array<[string, number, () => void]> = [
   ['cue_launch', 0.8, (): void => sfx.enemyCue(near, 'launch')],
   ['cue_die', 0.8, (): void => sfx.enemyCue(near, 'die')],
   ['cue_die_far', 0.8, (): void => sfx.enemyCue(far, 'die')],
-  // Disc launch candidates — [name, gain, rate, lowpassHz, cutAfterSec]
+  // Disc launch candidates - [name, gain, rate, lowpassHz, cutAfterSec]
   ['disc_e_twang', 1, (): void => sfx.debugMix([
     ['shot_cannon', 0.9, 0.6, 800, 0.4], ['hg_clang', 0.5, 1.5, undefined, 0.15], ['punch', 0.4, 1.2, undefined, 0.2]])],
   // Bass-forward variants: let the body breathe longer
@@ -97,7 +97,7 @@ const jobs: Array<[string, number, () => void]> = [
     ['thud_big', 1, 0.5, 400], ['shot_cannon', 0.8, 0.7, 1000, 0.45], ['sparks', 0.3, 1.4, undefined, 0.15]])],
   ['disc_d_current', 1, (): void => sfx.debugMix([
     ['shot_cannon', 0.8, 0.55], ['cryst_bang', 0.65, 0.9], ['punch', 0.5, 1.2], ['whistle', 0.3]])],
-  // Loops at full intensity — same shapes gameLoop drives live
+  // Loops at full intensity - same shapes gameLoop drives live
   ['loop_jet', 1, (): void | undefined => audio.noiseLoop('lowpass', 700)?.set(0.5)],
   ['loop_ski', 1, (): void | undefined => audio.noiseLoop('bandpass', 1400)?.set(0.35)],
   ['loop_wind', 1, (): void | undefined => audio.noiseLoop('lowpass', 900)?.set(0.5)],

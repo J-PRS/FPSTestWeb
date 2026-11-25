@@ -36,7 +36,7 @@ describe('scenario: shield dome blocks enemy fire', () => {
       freeze(room, bravo.id, { x: 0, y: 31, z: 0 });
       step(room, 1);
     }
-    expect(bravo.health).toBe(hp0); // dome ate the shell — no damage inside
+    expect(bravo.health).toBe(hp0); // dome ate the shell - no damage inside
     expect(w.count('playerHit')).toBe(0);
   });
 
@@ -54,7 +54,7 @@ describe('scenario: shield dome blocks enemy fire', () => {
     freeze(room, alpha.id, { x: -40, y: 31, z: 0 });
     const hp0 = bravo.health;
 
-    // Hitscan path goes through dischargeRay — same dome sweep.
+    // Hitscan path goes through dischargeRay - same dome sweep.
     const bots = room.bots as unknown as {
       arsenal: { fireAt(p: { id: string; position: Vec3; velocity: Vec3 }, t: string, aim: Vec3): void };
     };

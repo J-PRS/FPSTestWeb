@@ -29,7 +29,7 @@ if (DRIVER === 'greedy') {
 let grabs = 0, caps = 0;
 const armSpeed = new Map<string, { n: number; sum: number; max: number }>();
 let armSamples = 0;
-// Grabs read the flag sim's own state transitions (carried edges) —
+// Grabs read the flag sim's own state transitions (carried edges) -
 // there is no flagGrab event; flagUpdate is the only broadcast.
 const carry = new Map<string, string>();
 const lastState = new Map<string, string>();

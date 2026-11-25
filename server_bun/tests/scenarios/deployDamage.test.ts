@@ -4,7 +4,7 @@ import type { MapSpec } from '../../../shared/mapSpec.ts';
 import { WeaponType } from '../../../shared/weaponTable.ts';
 import { DEPLOY_ITEMS } from '../../../shared/deployItems.ts';
 
-// Deployable damage BOTH ways — the siege loop lives on it: emplacements
+// Deployable damage BOTH ways - the siege loop lives on it: emplacements
 // deal damage (covered by baseAssets' sentry-bolt test) AND take it from
 // real shells. A turret that can't be shelled, a generator a lob can't
 // reach through the hull sweep, or a Sticky that doesn't pay its 2x
@@ -32,14 +32,14 @@ describe('scenario: deployables take real damage', () => {
 
     room.deployables.applyBlast({ x: t.pos.x + 2, y: t.pos.y, z: t.pos.z }, 40, 8, 'raider');
     expect(t.hp).toBeLessThan(DEPLOY_ITEMS.turret.hp);
-    // Lethal edge — static gear takes at least half splash inside radius,
+    // Lethal edge - static gear takes at least half splash inside radius,
     // so a close-in shell always pays something real.
     room.deployables.applyBlast({ x: t.pos.x + 2, y: t.pos.y, z: t.pos.z }, 200, 8, 'raider');
     expect(room.deployables.items.has(t.id)).toBe(false);
     expect(w.count('deployGone')).toBe(1);
   });
 
-  it('a base turret goes DOWN like the gen — hulk, not removal', () => {
+  it('a base turret goes DOWN like the gen - hulk, not removal', () => {
     const room = mkRoom({
       deploys: [{ kind: 'baseturret', pos: { x: 0, y: 0, z: 0 }, team: 'alpha' }],
     }, 'ctf');
@@ -66,7 +66,7 @@ describe('scenario: deployables take real damage', () => {
     room.players.addPlayer('sieger', 'bravo', 'none', 'medium');
     const gen = items(room, 'generator')[0]!;
     const w = watch(room);
-    // Flat point-blank bolt line into the gen's body — the dyn-hull sweep
+    // Flat point-blank bolt line into the gen's body - the dyn-hull sweep
     // (projContact's solidCols pass) is what makes the shell pop on the
     // target instead of streaking past it.
     room.projectiles.spawn('sieger', WeaponType.Grenade,
@@ -76,7 +76,7 @@ describe('scenario: deployables take real damage', () => {
     expect(gen.hp).toBeLessThan(DEPLOY_ITEMS.generator.hp);
   });
 
-  it("the owner's own blast never hurts their gear — only the enemy shells it", () => {
+  it("the owner's own blast never hurts their gear - only the enemy shells it", () => {
     const room = mkRoom({}, 'tdm');
     room.players.addPlayer('engi', 'alpha', 'none', 'medium');
     room.players.addPlayer('buddy', 'alpha', 'none', 'medium');
@@ -95,7 +95,7 @@ describe('scenario: deployables take real damage', () => {
     expect(t.hp).toBeLessThan(DEPLOY_ITEMS.turret.hp);
   });
 
-  it('a downed generator darkens its team turret — power is the kill reward', () => {
+  it('a downed generator darkens its team turret - power is the kill reward', () => {
     const room = mkRoom({
       deploys: [
         { kind: 'generator', pos: { x: 0, y: 0, z: 0 }, team: 'alpha' },

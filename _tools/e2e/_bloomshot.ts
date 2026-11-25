@@ -1,5 +1,5 @@
 /**
- * _bloomshot.ts — mapshot with bloom ON, to catch terrain pixels that
+ * _bloomshot.ts - mapshot with bloom ON, to catch terrain pixels that
  * clear the 1.3 luminance gate.
  *   bun _tools/e2e/_bloomshot.ts <map> [x z] [alt] [tag]
  * Writes _tools/e2e/shots/bloom<tag>_<map>_yaw<n>.png

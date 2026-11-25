@@ -3,7 +3,7 @@ import { botRand, botRng, botRngRelease, tauntRand, tauntRng } from '../../share
 import { sharedEnv } from '../../shared/env.ts';
 import { dist3, distSq } from '../../shared/botVec.ts';
 
-// botRand is the ONLY draw bot-side heuristics may take — strictRng
+// botRand is the ONLY draw bot-side heuristics may take - strictRng
 // exists so a deterministic harness catches a stray Math.random instead
 // of replaying a different squad every run. The gate's semantics are
 // subtle on purpose: a never-injected stream AND raw Math.random are
@@ -19,11 +19,11 @@ afterEach(() => {
 describe('botRand gate', () => {
   it('strictRng rejects unblessed ambient but honors botRngRelease', () => {
     sharedEnv.strictRng = true;
-    // Injecting Math.random directly IS ambient — the gate exists to
+    // Injecting Math.random directly IS ambient - the gate exists to
     // catch exactly this ("forgot to seed" reads as a stray dice roll).
     botRng(Math.random);
     expect(() => botRand()).toThrow(/ambient/);
-    // botRngRelease() is the BLESSED ambient path — a tagged wrapper, so
+    // botRngRelease() is the BLESSED ambient path - a tagged wrapper, so
     // harnesses can restore ambient dice between seeded windows without
     // tripping the gate.
     botRngRelease();
@@ -38,7 +38,7 @@ describe('botRand gate', () => {
     expect(botRand()).toBeCloseTo(0.2, 10);
   });
 
-  it('an injected stream controls the draws — same seed, same sequence', () => {
+  it('an injected stream controls the draws - same seed, same sequence', () => {
     sharedEnv.strictRng = true;
     botRng(() => 0.42);
     expect(botRand()).toBe(0.42);
@@ -52,7 +52,7 @@ describe('botRand gate', () => {
     expect(v).toBeLessThan(1);
   });
 
-  it('tauntRand is an independent stream — behavior rolls never mix with chatter', () => {
+  it('tauntRand is an independent stream - behavior rolls never mix with chatter', () => {
     tauntRng(() => 0.99);
     botRng(() => 0.01);
     expect(tauntRand()).toBe(0.99);

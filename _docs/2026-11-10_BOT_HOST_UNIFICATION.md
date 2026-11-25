@@ -1,4 +1,4 @@
-# Bot host unification plan — client vs server drift surface
+# Bot host unification plan - client vs server drift surface
 
 Measured surface (2026-11-10):
 
@@ -12,24 +12,24 @@ Measured surface (2026-11-10):
 Failure mode this session proved twice: a policy change lands on one
 host and silently misses the other (`thrift`/`airLove`/`speedScale`
 needed 2 ctx sites each; the Hook belt gate needed 2 throwBelt sites).
-`undefined` ctx fields read as "not equipped" — the bugs are silent.
+`undefined` ctx fields read as "not equipped" - the bugs are silent.
 
 ## Plan (value-ordered)
 
-### Phase 1 — ctx parity (~1-2 days)
+### Phase 1 - ctx parity (~1-2 days)
 Extract `shared/buildBrainCtx(common inputs)`; both hosts supply their
 senses through one typed assembler. Retires the silent-dead-channel
 class permanently. Cheap because both call sites already pass the same
-data — it's assembly, not logic.
+data - it's assembly, not logic.
 
-### Phase 2 — arsenal policy (~2-3 days)
+### Phase 2 - arsenal policy (~2-3 days)
 Move decisions to `shared/botArsenalPolicy`: pickWeapon, throwBelt
 gating (Hook-refusal, wounded-explosive, belt-dry), support nades,
 self-splash vetoes. Hosts keep only `spawn()` + FX/anim. The client's
-340-line subset is strictly a fork of the 1160-line original — port
+340-line subset is strictly a fork of the 1160-line original - port
 server policy down rather than reconcile two versions.
 
-### Phase 3 — orchestration (3-5 days, lowest value)
+### Phase 3 - orchestration (3-5 days, lowest value)
 Roster/respawn legitimately differs (authority vs approximated); only
 role-assignment and kit-pick policy unify. Skippable if 1+2 land.
 

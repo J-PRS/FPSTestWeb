@@ -2,11 +2,11 @@ import * as THREE from 'three';
 
 import { makeProjectileConfig } from './makeConfig.js';
 
-// Concussion grenade: pale stun-shell read — cold white-blue, a dense
+// Concussion grenade: pale stun-shell read - cold white-blue, a dense
 // sparkle trail. Fuse bomb like the frag grenade: armTime == fuse so it
-// never arms — bodies phase through, dirt only bounces it, and the 1.5s
+// never arms - bodies phase through, dirt only bounces it, and the 1.5s
 // timer pops the flag-strip envelope. Visual sibling of the frag but
-// icy instead of ember — players should tell them apart mid-flight.
+// icy instead of ember - players should tell them apart mid-flight.
 export const CONC_CONFIG = makeProjectileConfig(34, {
   name: 'concussion',
   displayName: 'Concussion Grenade',

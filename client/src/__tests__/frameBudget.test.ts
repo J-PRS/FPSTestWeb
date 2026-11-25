@@ -53,7 +53,7 @@ describe('frameBudget.sweep', (): void => {
     const calls = fn.mock.calls.length;
     now += 10;
     b.sweep('s', 50, fn);
-    expect(fn.mock.calls.length).toBe(calls); // too soon — gated
+    expect(fn.mock.calls.length).toBe(calls); // too soon - gated
     now += 50;
     b.sweep('s', 50, fn);
     expect(fn.mock.calls.length).toBe(calls + 1);

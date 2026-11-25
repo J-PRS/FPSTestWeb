@@ -32,7 +32,7 @@ describe('hmHeight', () => {
     expect(mid).toBeCloseTo((height(0) + height(10)) / 2, 3);
   });
 
-  it('wraps toroidally — ±one world period samples identically', () => {
+  it('wraps toroidally - ±one world period samples identically', () => {
     const f = field((x, z) => x * 10 + z);
     for (const [wx, wz] of [[vx(3, 8), vx(2, 8)], [vx(7, 8), vx(0, 8)], [40, -70]] as [number, number][]) {
       const h = hmHeight(f, wx, wz);
@@ -51,7 +51,7 @@ describe('hmNormal', () => {
   });
 
   it('slope along +x tilts the normal toward -x', () => {
-    // vertex value ramps with x — world height rises along +x.
+    // vertex value ramps with x - world height rises along +x.
     const n = { x: 0, y: 0, z: 0 };
     hmNormal(field((x) => x * 20), vx(4, 8), vx(4, 8), n);
     expect(n.x).toBeLessThan(0);
@@ -69,7 +69,7 @@ describe('hmFingerprint', () => {
     expect(hmFingerprint(a)).not.toBe(hmFingerprint(c));
   });
 
-  it('includes size — same data at different resolution differs', () => {
+  it('includes size - same data at different resolution differs', () => {
     const small = field(() => 5, 8);
     const big = field(() => 5, 16);
     expect(hmFingerprint(small)).not.toBe(hmFingerprint(big));

@@ -31,7 +31,7 @@ export function writeInstances(sc: Scarab, terrain: Terrain): void {
 
     _e.set(0, sc.yaw, 0);
     _q.setFromEuler(_e);
-    // Grounded scarabs hug the slope — a skittering pack crossing a hill
+    // Grounded scarabs hug the slope - a skittering pack crossing a hill
     // reads flat-footed instead of piercing the dirt.
     if (!sc.airborne) {
       _tiltQ.setFromUnitVectors(_UP, terrain.getNormal(sc.pos.x, sc.pos.z));
@@ -39,7 +39,7 @@ export function writeInstances(sc: Scarab, terrain: Terrain): void {
     }
     _s.setScalar(r);
     // Seat the VISUAL root low: pos is the hit-capsule center (ground+r),
-    // but a scarab is a low-slung skitterer — shell hugs the dirt, short
+    // but a scarab is a low-slung skitterer - shell hugs the dirt, short
     // legs sweep it along. Not applied while airborne (a pounce carries
     // the real capsule).
     const seat = sc.airborne ? 0 : r * 0.55;
@@ -50,7 +50,7 @@ export function writeInstances(sc: Scarab, terrain: Terrain): void {
     swarm.setMatrix(PART_BODY, slot, _root);
     swarm.setColor(PART_BODY, slot, sc.color.r * fr, sc.color.g * fr, sc.color.b * fr);
 
-    // Six legs, 3 per side — frantic alternating scuttle, way faster than
+    // Six legs, 3 per side - frantic alternating scuttle, way faster than
     // the crawler's: scarabs are all legs and panic.
     let amp = sc.vel.lengthSq() > 4 ? 0.6 : 0.2;
 if (sc.airborne) {amp = 0.06;}

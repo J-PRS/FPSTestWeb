@@ -4,12 +4,12 @@ import { urlParams } from '../core/params.js';
 import { settings } from '../core/settings.js';
 
 // Fleet deployment: the matchmaker (fleet.ts) sits on the base port and
-// hands each client its room's worker — connect straight to the worker so
+// hands each client its room's worker - connect straight to the worker so
 // nothing relays frames. ?fleet or server.json {"fleet": true} opts in;
 // any failure falls back to treating the host as a standalone server.
-/** Named servers — the /<alias>/<room> path resolves through this table
+/** Named servers - the /<alias>/<room> path resolves through this table
  *  (populated from server.json "servers") so links read /jp/rimrock-1
- *  instead of ?server=ws://…. Empty in-repo: real hosts are deploy
+ *  instead of ?server=ws://.... Empty in-repo: real hosts are deploy
  *  config, not source. */
 export const NAMED_SERVERS: Record<string, string> = {
   pub: 'https://play.jprice.app',
@@ -22,10 +22,10 @@ export const NAMED_SERVERS: Record<string, string> = {
 export interface ServerEndpoints {
   wsUrl: string;
   httpUrl: string;
-  /** Fleet only: the matchmaker's base — fleet-wide listings (/rooms,
+  /** Fleet only: the matchmaker's base - fleet-wide listings (/rooms,
    *  quick-join) live there; httpUrl points at your room's worker. */
   lobbyUrl?: string;
-  /** Fleet resolved — live in-worker room hops can't cross processes,
+  /** Fleet resolved - live in-worker room hops can't cross processes,
    *  so room joins must go back through the matchmaker. */
   fleet?: boolean;
 }
@@ -43,7 +43,7 @@ async function resolveFleet(httpUrl: string): Promise<ServerEndpoints | null> {
 
 
 
-/** Re-resolve a live worker URL — the reconnect path's resolveUrl hook. */
+/** Re-resolve a live worker URL - the reconnect path's resolveUrl hook. */
 export async function fleetWorkerUrl(httpUrl: string): Promise<string | null> {
   return (await resolveFleet(httpUrl))?.wsUrl ?? null;
 }
@@ -70,15 +70,15 @@ export async function resolveServerEndpoints(): Promise<ServerEndpoints> {
   const { host, fleet } = pick;
   const done = async (ep: ServerEndpoints): Promise<ServerEndpoints> => (fleet ? await resolveFleet(ep.httpUrl) : null) ?? ep;
 
-  // Explicit ws(s) URL wins outright — devs targeting a plain-ws box on a
+  // Explicit ws(s) URL wins outright - devs targeting a plain-ws box on a
   // public IP (no TLS cert for a bare IP) get the exact scheme they typed
   // instead of the hostname heuristics guessing TLS.
   if (/^wss?:\/\//i.test(host)) {return done(explicitWsEp(host));}
-  // LAN/plain hosts — localhost, private IPs — can't ride the tunnel's
+  // LAN/plain hosts - localhost, private IPs - can't ride the tunnel's
   // wss/https rewrite; hitting them with wss just fails the handshake
   // silently (botwatch hit this on :8460). Judge the HOSTNAME, not the
   // port: a public FQDN with an explicit port (tailscale funnel :10000)
-  // is still TLS — ws:// on it just gets the handshake reset.
+  // is still TLS - ws:// on it just gets the handshake reset.
   if (lanHost(host)) {
     const h = host.replace(/^https?:\/\//, '');
     return done({ wsUrl: `ws://${h}/ws`, httpUrl: `http://${h}` });
@@ -96,7 +96,7 @@ async function pickHost(): Promise<{ ep: ServerEndpoints } | { host: string; fle
   const local = localEp(hn);
   let host = savedHost();
   // A remote host is a fleet matchmaker unless it answers no /join, which
-  // falls back to the direct URL below — so default on, not behind ?fleet.
+  // falls back to the direct URL below - so default on, not behind ?fleet.
   let fleet = urlParams.has('fleet') || host.length > 0;
   // Localhost pages prefer the dev server when it answers; prod is the fallback.
   if (!host && !urlParams.serverPath && localPage(hn) && await isUp(local.httpUrl)) {return { ep: local };}
@@ -105,7 +105,7 @@ async function pickHost(): Promise<{ ep: ServerEndpoints } | { host: string; fle
   if (cfgFleet) {fleet = true;}
   if (urlParams.serverPath) {host = NAMED_SERVERS[urlParams.serverPath] ?? '';}
   // Any non-empty host from any source (?server, saved, server.json,
-  // named path) is remote-of-some-sort — resolve it through the fleet
+  // named path) is remote-of-some-sort - resolve it through the fleet
   // matchmaker first; resolveFleet's failure falls back to the direct
   // URL below, so non-fleet boxes are unaffected.
   if (host.length > 0) {fleet = true;}
@@ -128,7 +128,7 @@ async function pickHost(): Promise<{ ep: ServerEndpoints } | { host: string; fle
 }
 /** ?server= wins (shareable link); the lobby's saved host is the
  *  standing choice so nobody has to edit a URL to switch servers.
- *  /quickplay|/quickjoin mean "the public pool" — a saved localhost
+ *  /quickplay|/quickjoin mean "the public pool" - a saved localhost
  *  pick would send friends to a server that only exists on the
  *  host's own machine, so those paths ignore the saved host. */
 function savedHost(): string {
@@ -178,7 +178,7 @@ async function hostConfig(host: string, serverPath: string | null): Promise<{ ho
     out = host || cfg.server?.trim() || '';
     if (cfg.fleet) {fleet = true;}
     if (cfg.servers) {Object.assign(NAMED_SERVERS, cfg.servers);}
-  } catch { /* no server.json — stay local */ }
+  } catch { /* no server.json - stay local */ }
   return { host: out, fleet };
 }
 
@@ -192,7 +192,7 @@ function explicitWsEp(host: string): ServerEndpoints {
   };
 }
 
-/** Public host:port — TLS regardless of port (tailscale funnel etc.);
+/** Public host:port - TLS regardless of port (tailscale funnel etc.);
  *  a bare name like ?server=foo-bar-baz assumes a trycloudflare quick
  *  tunnel. */
 function publicHostEp(host: string): ServerEndpoints {

@@ -24,7 +24,7 @@ bpy.ops.object.mode_set(mode='OBJECT')
 obj.data.materials.clear()
 obj.data.materials.append(mat)
 
-# Bake target: Cycles writes into the material's ACTIVE image node —
+# Bake target: Cycles writes into the material's ACTIVE image node - 
 # add one per material slot... there's one slot, shared material:
 # the node must live in the shared tree, active-selected.
 img = bpy.data.images.new('BAKE_TARGET', width=512, height=512)

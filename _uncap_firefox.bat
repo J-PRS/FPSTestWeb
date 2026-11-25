@@ -1,5 +1,5 @@
 @echo off
-rem Launches a NEW Firefox window uncapped — layout.frame_rate=999,
+rem Launches a NEW Firefox window uncapped - layout.frame_rate=999,
 rem vsync-agnostic the same way Chrome's --disable-frame-rate-limit works.
 rem Separate -profile so your normal Firefox is unaffected.
 rem Usage: _uncap_firefox.bat [url]   (default: prod preview on :5500)

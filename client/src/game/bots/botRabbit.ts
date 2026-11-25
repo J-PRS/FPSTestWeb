@@ -7,10 +7,10 @@ import { mkFlagMesh } from '../ctfFlags.js';
 const _indAnchor = new THREE.Vector3();
 
 /**
- * Offline rabbit referee — the no-server mirror of the server's RoomFlags
+ * Offline rabbit referee - the no-server mirror of the server's RoomFlags
  * + CombatHandler rules. The flag starts unspawned: the FIRST corpse of
  * the match drops it, whoever touches it becomes the rabbit, and while a
- * rabbit exists only damage pairs that include the carrier resolve —
+ * rabbit exists only damage pairs that include the carrier resolve - 
  * rabbit hits everyone, hunters hit the rabbit, hunter-vs-hunter is
  * rejected like friendly fire. Tied-for-last bottom feeders get open
  * season (they can hit and be hit by anyone). Holding ticks +1 pt/sec.
@@ -18,23 +18,23 @@ const _indAnchor = new THREE.Vector3();
 export class RabbitBridge {
   state: 'unspawned' | 'dropped' | 'carried' = 'unspawned';
   carrier: string | null = null;
-  /** Loose-flag spot — also the mesh's home while dropped. */
+  /** Loose-flag spot - also the mesh's home while dropped. */
   readonly pos = new THREE.Vector3();
   private holdAcc = 0;
-  /** Loose-flag ballistic velocity (RoomFlags.vel parity) — nonzero
+  /** Loose-flag ballistic velocity (RoomFlags.vel parity) - nonzero
    *  means the flag is tumbling, not resting. */
   private flyVel = new THREE.Vector3();
-  /** Whose toss is still airborne — the rabbit can't instantly re-grab
+  /** Whose toss is still airborne - the rabbit can't instantly re-grab
    *  its own throw, same guard the server applies. It outlives the flight:
    *  a hand-off arc lands inside your own 6m ring, so you must step off the
    *  release spot before the flag is yours again. */
   private airborneBy: string | null = null;
-  /** Release spot for the guard above — only read while `airborneBy`
+  /** Release spot for the guard above - only read while `airborneBy`
    *  names the thrower, so a stale value is inert. */
   private throwFrom: { x: number; z: number } | null = null;
   private readonly group = new THREE.Group();
 
-  /** world pos while the flag exists — pos is the loose anchor, group
+  /** world pos while the flag exists - pos is the loose anchor, group
    *  follows the carrier; the indicator reads whichever is current. */
   flagPos(): THREE.Vector3 { return this.group.position; }
 
@@ -57,7 +57,7 @@ export class RabbitBridge {
     },
     private announce: (text: string) => void,
   ) {
-    // The networked flag's look, no stand — neutral gold since rabbit is FFA.
+    // The networked flag's look, no stand - neutral gold since rabbit is FFA.
     this.group.add(mkFlagMesh('alpha', 0xFF_CC_44));
     this.group.visible = false;
     this.d.lazyScene().add(this.group);
@@ -67,7 +67,7 @@ export class RabbitBridge {
     return this.state === 'carried' ? this.carrier : null;
   }
 
-  /** Damage gate mirroring CombatHandler.friendly — true = blocked.
+  /** Damage gate mirroring CombatHandler.friendly - true = blocked.
    *  No carrier (unspawned or loose flag) means open season. */
   blocks(attacker: string, victim: string, bottom: ReadonlySet<string>): boolean {
     if (attacker === victim) {return false;} // self-splash / rocket jumps stay legal
@@ -81,7 +81,7 @@ export class RabbitBridge {
   onDeath(id: string, pos: THREE.Vector3): void {
     if (this.state === 'unspawned') {
       this.drop(pos);
-      this.announce('FLAG LOOSE — GRAB IT');
+      this.announce('FLAG LOOSE - GRAB IT');
       return;
     }
     if (this.carrier === id) {this.drop(pos);}
@@ -97,7 +97,7 @@ export class RabbitBridge {
     this.group.visible = true;
   }
 
-  /** Local G-press flag toss — the same claim RoomFlags.throwFor
+  /** Local G-press flag toss - the same claim RoomFlags.throwFor
    *  resolves online: FULL carrier speed inherited, deliberate lob
    *  along aim, airborneBy re-grab guard. */
   throwLocal(carrierId: string, pos: THREE.Vector3, vel: THREE.Vector3,
@@ -139,7 +139,7 @@ export class RabbitBridge {
       }
       return;
     }
-    // Dropped: the flag tumbles loose (RoomFlags.tickBallistic parity —
+    // Dropped: the flag tumbles loose (RoomFlags.tickBallistic parity - 
     // world gravity, 0.3 bounce, 4/s skid bleed, settles below 0.6 m/s).
     if (this.flyVel.x || this.flyVel.y || this.flyVel.z) {
       this.flyVel.y += GRAVITY * dt;
@@ -171,7 +171,7 @@ export class RabbitBridge {
     }
   }
 
-  /** Per-frame through-terrain marker — same diamond the CTF flags get,
+  /** Per-frame through-terrain marker - same diamond the CTF flags get,
    *  anchored above the pole finial. Call after update(). */
   tickIndicator(): void {
     if (this.state === 'unspawned') {return;}
@@ -179,7 +179,7 @@ export class RabbitBridge {
     this.d.lazyHud().updateFlagIndicator('flag:rabbit', _indAnchor, this.d.lazyCamera(), 'rabbit');
   }
 
-  /** Bot brain objective — hunters run at the loose flag or the rabbit;
+  /** Bot brain objective - hunters run at the loose flag or the rabbit;
    *  the rabbit itself gets none (its combat/kite logic takes over). */
   goalFor(id: string, posOf: (id: string) => THREE.Vector3 | null): THREE.Vector3 | null {
     if (this.state === 'unspawned' || this.carrier === id) {return null;}

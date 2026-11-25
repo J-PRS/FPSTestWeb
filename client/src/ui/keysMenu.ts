@@ -1,5 +1,5 @@
 /**
- * Keybind editor — a single KEYBINDS button in the side menu opens a
+ * Keybind editor - a single KEYBINDS button in the side menu opens a
  * centered popup listing every bindable action; click a key chip to
  * capture the next keypress (or mouse button) as the new binding.
  * Conflicts swap rather than orphan; Esc cancels a capture.
@@ -69,7 +69,7 @@ export function buildKeysMenu(openBtn: HTMLElement, host: HTMLElement): { close(
     grid.append(row);
   }
 
-  // Hardcoded keys — shown for completeness, not rebindable. Context-only
+  // Hardcoded keys - shown for completeness, not rebindable. Context-only
   // keys (demo F6/space, dev Alt+*) are deliberately absent.
   // Perf stats + pixel mode are dev tools - prod doesn't list them.
   const FIXED: [label: string, key: string][] = [
@@ -100,7 +100,7 @@ export function buildKeysMenu(openBtn: HTMLElement, host: HTMLElement): { close(
   host.addEventListener('click', (e): void => {
     if (e.target === host) {close();}
   });
-  // Esc closes the popup — but not while a capture is live (Esc there means
+  // Esc closes the popup - but not while a capture is live (Esc there means
   // "cancel the rebind" and is already consumed by the capture listener).
   document.addEventListener('keydown', (e): void => {
     if (e.code === 'Escape' && host.classList.contains('open') && !isCapturing()) {

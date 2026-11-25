@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""vidcheck — cheap motion analyzer for rendered demo clips.
+"""vidcheck - cheap motion analyzer for rendered demo clips.
 
 Samples one frame per second out of a video and reports how much the
 picture actually changes between samples. A real gameplay POV (moving
@@ -26,7 +26,7 @@ if not os.path.exists(FFMPEG):
 
 def png_size_and_pixels(path):
     """Decode a PNG (8-bit RGB/RGBA, no interlace) to (w, h, bytearray).
-    Minimal decoder — we only need mean abs diff, so filter types are
+    Minimal decoder - we only need mean abs diff, so filter types are
     unwound manually."""
     with open(path, "rb") as f:
         raw = f.read()
@@ -105,7 +105,7 @@ def main():
 
     frames = sorted(f for f in os.listdir(tmp) if f.startswith("f") and f.endswith(".png"))
     if len(frames) < 2:
-        sys.exit(f"only {len(frames)} frames sampled — is the video playable?")
+        sys.exit(f"only {len(frames)} frames sampled - is the video playable?")
 
     prev = None
     deltas = []
@@ -123,11 +123,11 @@ def main():
     avg = sum(deltas) / len(deltas)
     print(f"avg motion {avg:.2f} | still seconds {still}/{len(deltas)} (threshold {args.threshold})")
     if avg < args.threshold:
-        print("VERDICT: FROZEN — camera/world barely changes, likely a broken or spectator clip")
+        print("VERDICT: FROZEN - camera/world barely changes, likely a broken or spectator clip")
     elif still > len(deltas) * 0.6:
-        print("VERDICT: SUSPICIOUS — over half the clip is still")
+        print("VERDICT: SUSPICIOUS - over half the clip is still")
     else:
-        print("VERDICT: OK — picture is moving")
+        print("VERDICT: OK - picture is moving")
 
 
 if __name__ == "__main__":

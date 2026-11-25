@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DemoStorage } from '../src/DemoStorage.ts';
 
-// saveDemo mints `clip_<iso-second>_<lifetime>s.demo` — second precision
+// saveDemo mints `clip_<iso-second>_<lifetime>s.demo` - second precision
 // plus 0.1s rounding means same-second uploads with equal air-time used
 // to clobber each other (one file, two index rows). The suffix loop must
 // rename instead of overwrite.
@@ -32,7 +32,7 @@ describe('DemoStorage filename collisions', () => {
 
   it('same-second same-lifetime uploads get distinct filenames', async () => {
     const dir = mkdtempSync(join(tmpdir(), 'demos-col-'));
-    // Freeze the clock so both saves mint the identical base name —
+    // Freeze the clock so both saves mint the identical base name - 
     // without the suffix loop, save b would overwrite save a's file.
     const RealDate = globalThis.Date;
     class Frozen extends RealDate {

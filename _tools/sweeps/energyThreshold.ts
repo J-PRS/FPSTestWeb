@@ -1,5 +1,5 @@
 /**
- * 1-dim threshold sweep on moves.skiVetoSpeed — the param that actually
+ * 1-dim threshold sweep on moves.skiVetoSpeed - the param that actually
  * flips the capper from slow (grabV~10) to fast (grabV~17+).
  * eScoreW alone is flat; skiVetoSpeed is the interaction lever.
  */

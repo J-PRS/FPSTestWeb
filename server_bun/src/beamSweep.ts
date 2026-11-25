@@ -1,8 +1,8 @@
-/** beamSweep — the honest ray Lightning/Repair intents resolve through.
+/** beamSweep - the honest ray Lightning/Repair intents resolve through.
  *  Free-function so BOTH authority shapes run the identical cast: Room's
  *  method delegates with its live sims; P2PHost calls the same code with
  *  whatever it has (players + field, no creature rosters).
- *  Contact grammar: first occluder wins — terrain, structure, creature,
+ *  Contact grammar: first occluder wins - terrain, structure, creature,
  *  then the player capsule; a creature hit chains to the nearest OTHER
  *  live creature forward of the beam. */
 
@@ -21,25 +21,25 @@ import { rewindPos, shooterTransitMs } from './claimLedger.ts';
 import { renderLagOf, renderLagOfTarget, renderLagBoundOf } from './rewind.ts';
 import { CONFIG } from './config.ts';
 
-/** The sweep only reads positions/ids off the sims — structural slices
+/** The sweep only reads positions/ids off the sims - structural slices
  *  keep Room's concrete sims and a P2P host's lighter set compatible. */
 export interface BeamSweepWorld {
   players: PlayerManager;
   field: Heightfield | null;
   solids: readonly StructureCollider[];
-  /** Deployable hulls — same dynCols the projectile contact sweep uses;
+  /** Deployable hulls - same dynCols the projectile contact sweep uses;
    *  a turret body-blocks the beam like a wall. */
   dynSolids?: readonly StructureCollider[];
   ballSim?: { balls: Map<number, { id: number; x: number; y: number; z: number; dead: boolean }>; sweepHit(a: Vec3, b: Vec3, pad: number, backMs?: number): { id: number; t: number; d: number } | null };
   creatureSim?: { crawlers: Map<number, { id: number; x: number; y: number; z: number; dead: boolean }>; sweepHit(a: Vec3, b: Vec3, pad: number, backMs?: number): { id: number; t: number; d: number } | null };
-  /** Target uplink-transit estimate (ms) — the same lead the tick
+  /** Target uplink-transit estimate (ms) - the same lead the tick
    *  broadcast applies. Absent = no lead knowledge. */
   transitOf?: (playerId: string) => number;
-  /** Link jitter EMA — bounds the shooter's claimed render lag. */
+  /** Link jitter EMA - bounds the shooter's claimed render lag. */
   transitVarOf?: (playerId: string) => number;
 }
 
-/** Chain-fork pick — the nearest OTHER live creature within range of
+/** Chain-fork pick - the nearest OTHER live creature within range of
  *  the primary contact, forward-ish of the beam so the arc can't
  *  reach backward through the shooter. */
 type ChainCand = { id: number; kind: 'ball' | 'crawl'; x: number; y: number; z: number; d2: number };
@@ -84,7 +84,7 @@ export function beamSweepRay(world: BeamSweepWorld, shooterId: string, muzzle: V
   const end = { x: muzzle.x + dir.x * range, y: muzzle.y + dir.y * range, z: muzzle.z + dir.z * range };
   const at = (t: number): Vec3 => ({ x: muzzle.x + (end.x - muzzle.x) * t, y: muzzle.y + (end.y - muzzle.y) * t, z: muzzle.z + (end.z - muzzle.z) * t });
   let bestT = 1;
-  // Terrain kept apart — a FIELD stop can bounce the bolt once; a wall
+  // Terrain kept apart - a FIELD stop can bounce the bolt once; a wall
   // or hull never can.
   let fieldT = 1;
   if (world.field) {
@@ -100,22 +100,22 @@ export function beamSweepRay(world: BeamSweepWorld, shooterId: string, muzzle: V
     if (dh) {bestT = Math.min(bestT, segPointT(muzzle, end, dh));}
   }
   // Ghost-truth lag-comp: the shooter's beam was aimed at the rendered
-  // ghost — sim(t − shooterTransit − renderDelay + vel·lead) — and the
+  // ghost - sim(t - shooterTransit - renderDelay + vel·lead) - and the
   // rewind history itself rides the target's uplink, so the honest back
-  // is shooterTransit + renderDelay − targetTransit. One-way hops only:
+  // is shooterTransit + renderDelay - targetTransit. One-way hops only:
   // a full-RTT term rewinds ~RTT/2 behind the ghost and registers hits
   // on a model the shooter already watched leave the spot.
   const shooter = world.players.getPlayer(shooterId);
-  // Bots see server truth — no render pipeline, no ghost to chase.
+  // Bots see server truth - no render pipeline, no ghost to chase.
   const shooterPing = shooter?.isBot ? 0 : (shooter?.ping ?? 0);
-  // Server-observed cap on the shooter's claimed staleness — the claim
+  // Server-observed cap on the shooter's claimed staleness - the claim
   // can hint high on a clean link, it can't earn the rewind.
   const shooterBound = renderLagBoundOf(world.transitOf, world.transitVarOf, shooterId);
   const shooterLag = shooter?.isBot ? 0 : renderLagOf(shooter, shooterBound);
   const shooterTransit = shooter?.isBot ? 0 : shooterTransitMs(world.transitOf, shooterId, shooterPing);
   const creatureBack = shooterTransit + shooterLag;
 
-  // First entity along segment a→b, capped at limitT — shared by the
+  // First entity along segment a→b, capped at limitT - shared by the
   // straight leg and the terrain-bounce leg.
   const sweepEnts = (a: Vec3, b: Vec3, limitT: number, beamDir: Vec3): BeamContact | null => {
     let tMin = limitT;
@@ -129,7 +129,7 @@ export function beamSweepRay(world: BeamSweepWorld, shooterId: string, muzzle: V
       const cap = classCapsule(t.armorClass);
       const targetTransit = world.transitOf?.(pid) ?? 0;
       // Full rewind to the shooter's reported view epoch (viewLag is
-      // extrapolation-aware client-side) — the literal rendered ghost.
+      // extrapolation-aware client-side) - the literal rendered ghost.
       const back = Math.max(0, shooterTransit + renderLagOfTarget(shooter, pid, shooterBound) - targetTransit);
       const tp = rewindPos(t, back, world.field);
       const c = { x: tp.x, y: tp.y + cap.centerOff, z: tp.z };
@@ -152,7 +152,7 @@ export function beamSweepRay(world: BeamSweepWorld, shooterId: string, muzzle: V
       const tt = segPointT(a, b, c);
       if (tt <= tMin) { tMin = tt; playerId = pid; }
     }
-    // Creature sims run server-side — no uplink staleness in their
+    // Creature sims run server-side - no uplink staleness in their
     // history and no broadcast lead, so the ghost sits exactly
     // shooterTransit + renderDelay back.
     const bc = world.ballSim?.sweepHit(a, b, 0.2, creatureBack);
@@ -175,8 +175,8 @@ export function beamSweepRay(world: BeamSweepWorld, shooterId: string, muzzle: V
   if (first) {return first;}
 
   // Terrain bounce: the bolt grounds, then arcs to the nearest enemy
-  // within LG_BOUNCE_RANGE of the contact — any angle, half damage.
-  // Only when the heightfield is the first stopper — walls and hulls
+  // within LG_BOUNCE_RANGE of the contact - any angle, half damage.
+  // Only when the heightfield is the first stopper - walls and hulls
   // eat it as before.
   if (fieldT < 1 && bestT === fieldT) {
     const bp = at(fieldT);
@@ -190,7 +190,7 @@ export function beamSweepRay(world: BeamSweepWorld, shooterId: string, muzzle: V
       const back = Math.max(0, shooterTransit + renderLagOfTarget(shooter, pid, shooterBound) - targetTransit);
       const tp = rewindPos(t, back, world.field);
       const c = { x: tp.x, y: tp.y + cap.centerOff, z: tp.z };
-      // Distance to the capsule AXIS — a standing enemy counts even
+      // Distance to the capsule AXIS - a standing enemy counts even
       // when the contact is at their feet.
       const dy = Math.max(-cap.half, Math.min(cap.half, bp.y - c.y));
       const ay = c.y + dy;

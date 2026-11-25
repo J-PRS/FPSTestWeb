@@ -1,5 +1,5 @@
 // LOD seam weld: each clipmap level's outer-edge verts morph onto the
-// parent ring's drawn surface — the same two-triangle field chord the
+// parent ring's drawn surface - the same two-triangle field chord the
 // parent's flat grid interpolates. These tests port the vertex-shader
 // math 1:1 (terrainShaders.ts) and assert the weld stays exact even
 // when origin snapping lands the boundary off the parent lattice, and
@@ -7,7 +7,7 @@
 import { describe, it, expect } from 'vitest';
 
 // Mirrors CLIPMAP_LEVELS + the outer-ring half-division geometry in
-// terrain.ts — real vertex spacing is what the mesh actually draws, not
+// terrain.ts - real vertex spacing is what the mesh actually draws, not
 // cfg.spacing (that mismatch was the original distant-hole bug).
 const LEVELS = [
   { levelScale: 5 * 80,  vertSpacing: 5 },
@@ -16,7 +16,7 @@ const LEVELS = [
   { levelScale: 40 * 80, vertSpacing: 80 },
 ] as const;
 
-// A curved field — linear fields can't expose chord-vs-polyline error.
+// A curved field - linear fields can't expose chord-vs-polyline error.
 const field = (x: number, z: number): number =>
   Math.sin(x * 0.013) * 14 + Math.cos(z * 0.021) * 9 + Math.sin((x + z) * 0.004) * 22;
 
@@ -52,12 +52,12 @@ function morphHeight(p: [number, number], own: [number, number], levelScale: num
     smoothstep(morphStart, halfOuter, dist);
 }
 
-// The parent ring's drawn surface IS the tri-chord — same function.
+// The parent ring's drawn surface IS the tri-chord - same function.
 const parentSurface = parentChord;
 
 describe('LOD seam weld', (): void => {
   // Boundary verts (dist >= halfSize) must land exactly on the parent's
-  // drawn surface — that's what makes the discard-hole seam watertight.
+  // drawn surface - that's what makes the discard-hole seam watertight.
   // Sweeps player positions that snap inner/outer origins to opposite
   // lattice parities, the case the old coarse→fine morph left cracked.
   it('outer-edge verts lie exactly on the parent surface at any parity', (): void => {
@@ -79,7 +79,7 @@ describe('LOD seam weld', (): void => {
   });
 
   // Residual between the fine edge TRIANGLE and the parent surface is
-  // bounded by the quad-split fold only — not the field-vs-chord meters
+  // bounded by the quad-split fold only - not the field-vs-chord meters
   // the old scheme leaked at every seam.
   it('edge-tri residual stays within the triangle-split fold', (): void => {
     const px = 7.5; // worst-case parity

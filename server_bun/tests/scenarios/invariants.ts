@@ -1,17 +1,17 @@
 /**
- * L2 invariant probes — property checks that must hold EVERY tick, not
+ * L2 invariant probes - property checks that must hold EVERY tick, not
  * just at an assert site. The detTrace lockstep proves equality; these
  * prove legality: an engine can be perfectly deterministic and still
  * drift into impossible states (NaN velocity, dead-but-moving, energy
  * out of bounds, flag carried by a corpse). Called on a schedule inside
- * scenario/soak runs — returns violation strings so the caller decides
+ * scenario/soak runs - returns violation strings so the caller decides
  * how to report.
  */
 
 import type { Room } from '../../src/Room.ts';
 import { ENERGY } from '../../../shared/movement.ts';
 
-// Generous speed cap — terminal is 100 and knockback spikes legitimately
+// Generous speed cap - terminal is 100 and knockback spikes legitimately
 // exceed it momentarily; only a broken integrator produces ~500+.
 const MAX_SPEED = 500;
 
@@ -36,7 +36,7 @@ export function checkRoom(room: Room, tag = ''): string[] {
     if (Number.isFinite(p.maxHealth) && p.health > p.maxHealth + 0.001) {
       say(`${p.id}: health ${p.health.toFixed(1)} > max ${p.maxHealth}`);
     }
-    // Life/health agreement — a dead flag with positive health (or a live
+    // Life/health agreement - a dead flag with positive health (or a live
     // flag at zero) is a resurrection-ledger bug, not a damage number.
     if (p.isDead && p.health > 0.001) say(`${p.id}: isDead but health ${p.health}`);
     if (!p.isDead && p.health <= 0) say(`${p.id}: alive but health ${p.health}`);
@@ -48,7 +48,7 @@ export function checkRoom(room: Room, tag = ''): string[] {
   }
 
   // Flag authority: a carrier must be a living player on the opposing
-  // team — a corpse or teammate holding it is a flag-ledger split-brain.
+  // team - a corpse or teammate holding it is a flag-ledger split-brain.
   if (room.flags) {
     for (const f of room.flags.flags.values()) {
       if (f.carrier === null) continue;

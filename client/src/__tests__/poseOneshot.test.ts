@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { oneshotOwnsArms } from '../entities/playerPose.js';
 
 // The aim layer + hip-fire hold must yield only while a full-body oneshot
-// OWNS the arms — weight > 0.5 while running. Suppressing on isRunning
+// OWNS the arms - weight > 0.5 while running. Suppressing on isRunning
 // alone used to drop the hold for ~200ms after every shot (arms drifted
 // to bind pose on each trigger pull).
 function action(running: boolean, weight: number): THREE.AnimationAction {
@@ -21,7 +21,7 @@ describe('oneshotOwnsArms', (): void => {
     expect(oneshotOwnsArms(action(true, 0.9), 'UAL_Run_F')).toBe(false); // locomotion
     expect(oneshotOwnsArms(action(true, 0.9), null)).toBe(false);
     expect(oneshotOwnsArms(null, 'UAL_Pistol_Shoot')).toBe(false);
-    // Death never fades back — clamps at full weight, holds suppression.
+    // Death never fades back - clamps at full weight, holds suppression.
     expect(oneshotOwnsArms(action(true, 1), 'UAL_Death01')).toBe(true);
   });
 });

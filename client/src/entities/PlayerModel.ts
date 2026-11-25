@@ -53,10 +53,10 @@ function makeAtlasMat(): THREE.MeshStandardMaterial {
     sh.fragmentShader = sh.fragmentShader
       .replace('#include <common>', '#include <common>\nvarying float vRough;\nvarying float vMetal;')
       .replace('float roughnessFactor = roughness;', 'float roughnessFactor = vRough;')
-      // Retro armor is matte, not metallic — clamp spec sheen so panels
+      // Retro armor is matte, not metallic - clamp spec sheen so panels
       // read as painted steel plates, not polished plastic.
       .replace('float metalnessFactor = metalness;', 'float metalnessFactor = min(vMetal, 0.15);')
-      // Fresnel rim on top of emissive — one dot product; silhouette
+      // Fresnel rim on top of emissive - one dot product; silhouette
       // separation is functional on low-detail armor (CHEAP_GFX #4).
       // Cool tint stays neutral so team rims still own the hue read.
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
@@ -108,7 +108,7 @@ const ATLAS_BLACK_LIT = typeof window.location !== 'undefined' && new URLSearchP
 // back to the file's own set when present (unstripped rigs, mannequin).
 let _classAnimsP: Promise<THREE.AnimationClip[]> | null = null;
 function classAnims(loader: ReturnType<typeof mkGltfLoader>): Promise<THREE.AnimationClip[]> {
-  // Scout IS the pack — it keeps the shared 32-clip set embedded, so
+  // Scout IS the pack - it keeps the shared 32-clip set embedded, so
   // stripped variants reuse its rig fetch (loadGltfCached dedupes URLs).
   _classAnimsP ??= loadGltfCached(loader, '/assets/models/class_scout.glb').then((g): THREE.AnimationClip[] => g.animations);
   return _classAnimsP;
@@ -189,7 +189,7 @@ function prefetchAtlas(variant: string): Promise<THREE.BufferGeometry | null> {
  *  the bake it replaced ran at load pose ≈ bind pose anyway. */
 /** Quantized rigs store position/normal as integer arrays (u16 + a node
  *  dequantize scale, or normalized u16). applyMatrix4 writes transformed
- *  values back into the int array — verts snap to integers and clamp at
+ *  values back into the int array - verts snap to integers and clamp at
  *  65535, collapsing the merged body. Convert to Float32 before the bake. */
 function denormGeo(g: THREE.BufferGeometry): THREE.BufferGeometry {
   const DIV: Record<string, number> = {
@@ -216,7 +216,7 @@ function cheapSkinnedBounds(sm: THREE.SkinnedMesh): void {
   if (!sm.boundingSphere) {sm.boundingSphere = new THREE.Sphere();}
   sm.boundingSphere.copy(g.boundingSphere!);
   // Bind-pose bounds under-cover animation: a run/jet swing carries
-  // verts ~1.5-2m past the load pose — the old +0.6 pad frustum-culled
+  // verts ~1.5-2m past the load pose - the old +0.6 pad frustum-culled
   // remotes the moment they animated. +2.5 keeps culling honest and the
   // mesh visible in every pose.
   sm.boundingSphere.radius += 2.5;
@@ -431,7 +431,7 @@ export class PlayerModel {
           performance.mark(`load:rigCloneDone:${this.variant}`);
           await atlasP; // bake file → _atlasGeoCache or null (live-bake fallback)
           const clips = gltf.animations.length > 0 ? gltf.animations : await classAnims(loader);
-          // Pack clips carry scout's root-motion track (scout.position) —
+          // Pack clips carry scout's root-motion track (scout.position) -
           // each rig's root is named after its own variant, so rebind on
           // the per-model CLONE (mutating the shared clip would poison
           // every other variant's rename).
@@ -777,7 +777,7 @@ export class PlayerModel {
    *  constant. */
   private mergeAtlasParts(animations: THREE.AnimationClip[]): void {
     const parts = this.skinnedMeshes.filter((sm): boolean => (sm.material as THREE.Material).userData.atlasMat === true);
-    // ?noatlas — debug bypass: keep per-part skinned draws to isolate
+    // ?noatlas - debug bypass: keep per-part skinned draws to isolate
     // merge regressions (invisible-bodies class) without a revert.
     if (parts.length < 2 || !this.model || globalThis.location?.search.includes('noatlas')) {return;}
     const animated = new Set<string>();
@@ -834,7 +834,7 @@ export class PlayerModel {
     mm.frustumCulled = parts[0]!.frustumCulled;
     anchor.add(mm);
     // Parts were bound model-locally at GLB load (bindMatrix_i = L_i =
-    // M·T_i), before the remote's world transform existed — binding the
+    // M·T_i), before the remote's world transform existed - binding the
     // merge with A(0) bakes the spawn transform in twice and smears the
     // body into a slab. M = L_0·T_0⁻¹ reproduces every part's original
     // skinVertex: A(0) cancels between bake and bind.
@@ -854,7 +854,7 @@ export class PlayerModel {
       mat.userData.__grimeTex = fxT ?? null; // grime R + edge G + tint B
       merged.userData.__keepUv = true;
     }
-    // Wear bake already ran inside the geo-cache build — the cached
+    // Wear bake already ran inside the geo-cache build - the cached
     // clone carries it; per-model cost is just the material hook.
     // ATLAS_BLACK skips it too - its fbm wear/grime is the granite speckle.
     if (!ATLAS_BLACK) {enhanceWeaponMaterial(mm.material as THREE.MeshStandardMaterial);}
@@ -922,14 +922,14 @@ export class PlayerModel {
     }
     merged.userData.authColor = auth;
     merged.userData.tintMask = mask;
-    // Same wear bake the weapons get — run it HERE, pre-stash, so the
+    // Same wear bake the weapons get - run it HERE, pre-stash, so the
     // cached clone carries baked attrs and a second player of this
     // variant pays zero bake (was re-baking per model = seconds each).
     if (!ATLAS_BLACK) {
       const bakeWrap = new THREE.Group();
       bakeWrap.add(new THREE.Mesh(merged, parts[0]!.material));
       bakeVertexAO(bakeWrap, { grime: false, wearBoost: 0.2, edgeAngle: 28 });
-      // Pull the bake's darkening back toward authored color — full-
+      // Pull the bake's darkening back toward authored color - full-
       // strength AO paints joints/underlaps as void-black blotches on
       // an organic body; floor keeps crevice shading without glitch-read.
       const col = merged.getAttribute('color') as THREE.BufferAttribute | undefined;
@@ -1493,7 +1493,7 @@ export class PlayerModel {
         const mesh = child as THREE.Mesh;
         const mat = mesh.material as THREE.Material | THREE.Material[] | undefined;
         if (!mat) {return;}
-        // The IFF hull rides this.hullMat — ghosting it fades the enemy
+        // The IFF hull rides this.hullMat - ghosting it fades the enemy
         // outline to 28% exactly when he's stale/half-cloaked (still a
         // live target). Body shimmers, the silhouette stays hostile-red.
         if (mat === this.hullMat) {return;}
@@ -1619,7 +1619,7 @@ export class PlayerModel {
   }
 
   /** The atlas/LOD mesh swaps above consume the meshes hull clones were
-   *  parented to — leave them and `hulls.length > 0` suppresses every
+   *  parented to - leave them and `hulls.length > 0` suppresses every
    *  future rebuild (the "enemy with no outline" bug). Drop the orphans;
    *  the next setOutline tick rebuilds on the live meshes. */
   private invalidateHulls(): void {

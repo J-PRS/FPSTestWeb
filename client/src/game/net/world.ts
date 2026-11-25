@@ -1,4 +1,4 @@
-// World wire handlers — gameState join/restore, admin mapUpdate, and the
+// World wire handlers - gameState join/restore, admin mapUpdate, and the
 // server-owned creature (ball) event channel.
 
 import * as THREE from 'three';
@@ -24,26 +24,26 @@ import { voidPendingEchoes } from '../parity.js';
 import { applyTerrain, applyInteriors, applyMapFog, applyWeather, applyAtmosphere, applyWater, applyKillZone, firstTerrain, type MapSnapshot } from './mapAssets.js';
 import type { PickupKind } from '../../../../shared/pickups.js';
 import type { WorldState } from '../worldState.js';
-// Boot/terrain machinery lives in mapAssets.js — re-exported so main.ts
+// Boot/terrain machinery lives in mapAssets.js - re-exported so main.ts
 // and lastRoom.ts keep a single import site.
 export { firstTerrain, probeBootMap, bootPrimeTerrain, bootPrimedPreset } from './mapAssets.js';
 export type { MapSnapshot } from './mapAssets.js';
 
-// Session veil — an F5 boot with a stored session token waits on the
+// Session veil - an F5 boot with a stored session token waits on the
 // server to either restore the old body (gameState/localPlayerState) or
 // reject the token. Rendering the default spawn in that gap flashes a
 // fake position/health, so we cover it until the first gameState lands.
 const _reseatPos = new THREE.Vector3();
 
-// The snapshot replaces the world — reseat every remote at its wire pos
+// The snapshot replaces the world - reseat every remote at its wire pos
 // (or drop it when the roster doesn't name it). Locally-owned bodies are
 // never on the wire and are cleaned up by their owner (TeamBots; the
-// ?dummy/?dummylineup hook) — purging them here disposed a body
+// ?dummy/?dummylineup hook) - purging them here disposed a body
 // mid-GLB-load and left it invisible with zero registered clips (the
 // 'heavy robot T-posed/messed up' report: class_heavy is the biggest
 // body, so it was the one still loading when the first snapshot landed).
 // Same ownership exemption RemoteSet.prune already applies. A NaN row
-// would reseat the remote into a poisoned motion state — the net.push
+// would reseat the remote into a poisoned motion state - the net.push
 // finite gate doesn't cover this path.
 function purgeStaleRemotes(world: WorldState, wire: ReadonlyMap<string, { x: number; y: number; z: number }>): void {
   for (const [id, rp] of world.remotePlayers) {
@@ -57,7 +57,7 @@ function purgeStaleRemotes(world: WorldState, wire: ReadonlyMap<string, { x: num
 let sessionVeil: HTMLDivElement | null = null;
 let sessionVeilTimer: ReturnType<typeof setTimeout> | null = null;
 let sessionVeilLabelTimer: ReturnType<typeof setTimeout> | null = null;
-// 'ready' sender — armed alongside the veil; the server holds the body
+// 'ready' sender - armed alongside the veil; the server holds the body
 // off-spawn until this fires (whatever the drop path: stable frames or
 // the 8s force-drop timer below).
 let sessionVeilDropCb: (() => void) | null = null;
@@ -85,24 +85,24 @@ export function armSessionVeil(label = 'RECONNECTING', onDrop?: () => void): voi
   el.id = 'session-veil';
   document.body.append(el);
   sessionVeil = el;
-  // A label implies a wait — only show it if the veil outlives ~1s,
+  // A label implies a wait - only show it if the veil outlives ~1s,
   // which means the restore hit a genuinely slow path.
   sessionVeilLabelTimer = setTimeout((): void => {
     const el2 = document.createElement('span');
-    el2.textContent = label; // player's frame, not the protocol's — F5 with a stored token IS a rejoin
+    el2.textContent = label; // player's frame, not the protocol's - F5 with a stored token IS a rejoin
     sessionVeil?.append(el2);
   }, 1000);
-  // Connect may fail outright — never leave a black curtain up.
+  // Connect may fail outright - never leave a black curtain up.
   sessionVeilTimer = setTimeout(dropSessionVeil, 8000);
 }
 
-// gameState landed — the loop may drop the veil once frames stabilize
+// gameState landed - the loop may drop the veil once frames stabilize
 // (warmup window: shaders/textures must not compile on the player's
 // first interactive frame).
 let sessionVeilReady = false;
 export function isSessionVeilReady(): boolean { return sessionVeilReady; }
 
-/** A wire seat landed — respawn or gameState restore wrote pos. The veil
+/** A wire seat landed - respawn or gameState restore wrote pos. The veil
  *  must not drop on the boot default `(0, startH+10, 0)`: origin can sit
  *  under a hill, so the first live frames would render under terrain
  *  (and stream claims that read as a kill-zone dive). */
@@ -110,11 +110,11 @@ let sessionSeated = false;
 export function isSessionSeated(): boolean { return sessionSeated; }
 export function markLocalSeated(): void { sessionSeated = true; }
 
-/** While veiled there IS no session — the game loop freezes rather than
+/** While veiled there IS no session - the game loop freezes rather than
  *  simulating a boot world the incoming gameState discards anyway. */
 export function isSessionVeiled(): boolean { return sessionVeil !== null; }
 
-/** Local-player half of gameState — position/rotation/health restore on
+/** Local-player half of gameState - position/rotation/health restore on
  *  reconnect. Velocity only survives if gentle: the stored value is
  *  whatever the last packet before disconnect reported, and replaying a
  *  stale knockback vector on reload produced phantom launches. */
@@ -122,7 +122,7 @@ function restoreLocalPlayer(ctx: NetCtx, localPlayerState: LocalPlayerState): vo
   const { deps } = ctx;
   deps.logger.debug(`Restoring local player state from gameState: ${JSON.stringify(localPlayerState)}`);
   const player = deps.lazyPlayer();
-  // A non-finite stored vector would poison the sim on every reconnect —
+  // A non-finite stored vector would poison the sim on every reconnect - 
   // drop the restore rather than write NaN into the movement controller.
   const p = localPlayerState.position;
   if (!finiteVec(p)) {
@@ -168,7 +168,7 @@ function restoreBodyPosition(ctx: NetCtx, player: LocalPlayer, localPlayerState:
     pos: new THREE.Vector3(p.x, p.y, p.z),
     vel: new THREE.Vector3(anchorVel.x, anchorVel.y, anchorVel.z),
     yaw: player.yaw, pitch: player.pitch,
-    // localPlayerState doesn't carry grounded — seeded true, but only
+    // localPlayerState doesn't carry grounded - seeded true, but only
     // the first replayed update() consults it before raycasting real
     // contact, so a mid-air restore costs at most one step of friction.
     onGround: true,
@@ -204,8 +204,8 @@ function applyRestoredVitals(ctx: NetCtx, player: LocalPlayer, localPlayerState:
   if (Number.isFinite(localPlayerState.health)) {player.health = localPlayerState.health;}
   player.armor = Number.isFinite(localPlayerState.armor) ? localPlayerState.armor! : 0;
   player.isDead = localPlayerState.isDead;
-  player.syncMovement(); // reseat controller — restored pos/vel otherwise revert
-  // A join reseat is a declared discontinuity like any respawn — without
+  player.syncMovement(); // reseat controller - restored pos/vel otherwise revert
+  // A join reseat is a declared discontinuity like any respawn - without
   // it the first pos report can be judged a 50m+ jump, and the camera
   // spinout watchdog flags the spawn snap as a 100°+/frame flick. Skipped
   // for sub-3m restores, which report inside plausibility undeclared.
@@ -219,14 +219,14 @@ function applyRestoredVitals(ctx: NetCtx, player: LocalPlayer, localPlayerState:
   }
   markLocalSeated();
   // A veil-less seat (menu-join / room-switch mid-session) has no drop
-  // to fire it — release the spawn-hold now; the server no-ops 'ready'
+  // to fire it - release the spawn-hold now; the server no-ops 'ready'
   // on a seat that isn't held. Veiled seats release via the drop cb.
   if (!isSessionVeiled()) {nm().sendReady();}
 }
 
 
 
-/** Room snapshot half of gameState — mode, team, scores, clock, map
+/** Room snapshot half of gameState - mode, team, scores, clock, map
  *  geometry, mid-flight pickups/flags. Pure world setup, no local player. */
 function applyRoomInfo(ctx: NetCtx, playerCount: number, roomInfo?: Parameters<NonNullable<NetworkManager['onGameState']>>[2], seated = true): void {
   const { deps, networkManager } = ctx;
@@ -248,11 +248,11 @@ function applyRoomInfo(ctx: NetCtx, playerCount: number, roomInfo?: Parameters<N
   applyPickupRoster(ctx, roomInfo);
   reconcileDeployables(ctx, roomInfo.deployables);
   applyMapSnapshot(ctx, roomInfo.map);
-  // Remember this room's map — F5 boots straight into it while the
+  // Remember this room's map - F5 boots straight into it while the
   // socket round-trips instead of flashing the default field.
   resolveServerEndpoints().then(({ httpUrl }): void => saveLastRoomMap(httpUrl, roomInfo.map))
     .catch((error): void => ctx.deps.logger.warn(`saveLastRoomMap failed: ${error instanceof Error ? error.message : String(error)}`));
-  // Flags mid-flight when we joined — same path as a flagUpdate broadcast.
+  // Flags mid-flight when we joined - same path as a flagUpdate broadcast.
   // An empty/absent list on a room hop must also clear the old room's
   // banners and HUD chips, so fire it either way.
   networkManager.onFlagUpdate?.(roomInfo.flags ?? []);
@@ -272,7 +272,7 @@ export function wireWorld(ctx: NetCtx): void {
   const { deps, networkManager, chat } = ctx;
   const {logger} = deps;
 
-  // Server-owned creatures — events only; the client replays the shared
+  // Server-owned creatures - events only; the client replays the shared
   // sim between segments.
   networkManager.onBallSpawn = (data): void => {
     if (deps.world.playbackMode) {return;}
@@ -291,7 +291,7 @@ export function wireWorld(ctx: NetCtx): void {
     deps.entities().netBallRoster(data);
   };
 
-  // Server-owned melee species — crawl* events drive netDriven Crawler
+  // Server-owned melee species - crawl* events drive netDriven Crawler
   // instances replaying shared/creatureSim.ts (see game/netCrawlers.ts).
   networkManager.onCrawlSpawn = (data): void => {
     if (deps.world.playbackMode) {return;}
@@ -310,12 +310,12 @@ export function wireWorld(ctx: NetCtx): void {
     deps.entities().netCrawlRoster(data);
   };
 
-  // Admin hot-reload — the room's map spec changed mid-match. Rebuild the
+  // Admin hot-reload - the room's map spec changed mid-match. Rebuild the
   // static geometry exactly like the join path does from gameState.
   networkManager.onMapUpdate = (map): void => {
     if (map.mapName) {deps.world.mapName = map.mapName;}
     buildStructures(map.structures ?? [], deps.lazyScene(), deps.lazyTerrain());
-    // Mode-minted solids die with the world rebuild — a live mode
+    // Mode-minted solids die with the world rebuild - a live mode
     // bridge re-feeds them on its next lattice sync.
     clearExtraStructures();
     applyStructureSpecs(map.structures, deps.lazyPlayer().movement);
@@ -344,10 +344,10 @@ export function wireWorld(ctx: NetCtx): void {
     if (!map.silent) {chat.add(null, 'map updated by admin');}
   };
 
-  // Initial connection and reconnection — full roster + local restore.
+  // Initial connection and reconnection - full roster + local restore.
   networkManager.onGameState = (players: GameStatePlayer[], localPlayerState: LocalPlayerState | undefined, roomInfo?: { room?: string; mode?: string; instagib?: boolean; gungame?: boolean; igun?: boolean; mapName?: string; team?: TeamId; scores?: { alpha: number; bravo: number }; ffaScores?: Record<string, number>; pickups?: { id: number; pos: { x: number; y: number; z: number }; kind?: PickupKind; val?: number }[]; flags?: { team: TeamId; pos: { x: number; y: number; z: number }; home?: { x: number; y: number; z: number }; state: 'home' | 'carried' | 'dropped'; carrier: string | null }[]; matchEndsAt?: number; respawnMs?: number; deployables?: { id: number; owner: string; kind: DeployKind; pos: { x: number; y: number; z: number }; team?: string }[]; map?: { mode?: string; bases?: { alpha?: { x: number; y: number; z: number }; bravo?: { x: number; y: number; z: number } }; structures?: StructureSpec[]; arena?: { x: number; z: number; radius: number }; killY?: number; ambient?: Record<string, number>; terrain?: string; heightScale?: number; tileSize?: number; fog?: { color: [number, number, number]; distance?: number; visible?: number; horizon?: [number, number, number] }; water?: WaterSpec; spawns?: SpawnPoint[]; teamSpawns?: { alpha?: SpawnPoint[]; bravo?: SpawnPoint[] }; terrainTex?: string; terrainPreset?: number; sky?: string; weather?: WeatherSpec; atmosphere?: AtmosphereSpec; interiors?: InteriorSpec[] } }): void => {
     logger.info(`gameState room=${roomInfo?.room} mapKeys=${roomInfo?.map ? Object.keys(roomInfo.map).join(',') : 'none'}`);
-    // The snapshot replaces the world — any volatile layer still alive
+    // The snapshot replaces the world - any volatile layer still alive
     // pre-reconnect is stale fast-forward, not truth. Purge before
     // re-seeding (the hidden-tab regain path can't cover a socket that
     // died and rejoined while we were still looking at the screen).
@@ -357,18 +357,18 @@ export function wireWorld(ctx: NetCtx): void {
     // consume queue) or every pre-drop prediction expires as a false miss.
     voidPendingEchoes();
     deps.world.selfBlastStamps.length = 0;
-    // A gameState is a full world snapshot — every remote snapshot buffered
+    // A gameState is a full world snapshot - every remote snapshot buffered
     // before it is stale. Worse, serverMs is per-room (tickSeq×50): a room
     // hop/restart rewinds it, and pushes stamped behind the buffer's anchor
-    // get pruned as stale — the remote freezes at its old-room coords while
+    // get pruned as stale - the remote freezes at its old-room coords while
     // the wire keeps updating (the 500m renderΔ rubber-band). Reseat every
-    // remote: wire pos where the roster has one, own position otherwise —
+    // remote: wire pos where the roster has one, own position otherwise - 
     // either way the buffer clears and the next push re-anchors.
     const wire = new Map(players.map(p => [p.id, p.position]));
     purgeStaleRemotes(deps.world, wire);
     applyRoomInfo(ctx, players.length, roomInfo, localPlayerState !== undefined);
     if (localPlayerState) {restoreLocalPlayer(ctx, localPlayerState);}
-    // Warm every class-body rig parse — remote ctors fire on paced spawn
+    // Warm every class-body rig parse - remote ctors fire on paced spawn
     // admits, so the last variant's ~460ms worker parse otherwise starts
     // ~5s into the veil (the 10s rig tail). The class set is closed
     // (scout/brawler/brute + vexa fallback); warming all four in the
@@ -384,9 +384,9 @@ export function wireWorld(ctx: NetCtx): void {
       const loader = mkGltfLoader();
       for (const u of urls) {void loadGltfCached(loader, u).catch((): void => undefined);}
     }
-    // Real state landed — the loop drops the veil once frames stabilize
+    // Real state landed - the loop drops the veil once frames stabilize
     // (warmup window; the 8s timer remains the connect-fail escape).
-    // The seat sits on the ROOM's field, not the boot heightmap — until
+    // The seat sits on the ROOM's field, not the boot heightmap - until
     // the terrain swap completes the local sim would fall toward
     // boot-ground and eat a 40m+ correction snap. The veil holds through
     // the swap so the first simulated frame runs on the right field.
@@ -397,13 +397,13 @@ export function wireWorld(ctx: NetCtx): void {
   };
 }
 
-/** Structures, dome, and per-map species caps — shared by gameState's
+/** Structures, dome, and per-map species caps - shared by gameState's
  *  join path; mapUpdate handles the same rebuild itself since it always
  *  knows a spec exists. Clears rather than skips on absence: a room hop
  *  re-runs gameState, and the old room's geometry must not survive. */
 /** (Re)build the F1 spawn-sphere domes from the stored pools. The
  *  heightfield swap resolves async, so domes built against the boot
- *  field re-seat when the real terrain lands — the chain on
+ *  field re-seat when the real terrain lands - the chain on
  *  onTerrainApplied (bot reseat already owns the slot) arms once and
  *  re-reads the live pools, so reconnects don't stack wrappers. */
 let spawnGizmoHookArmed = false;
@@ -416,11 +416,11 @@ function installSpawnGizmos(ctx: NetCtx): void {
   const prev = deps.world.onTerrainApplied;
   deps.world.onTerrainApplied = (file): void => {
     prev?.(file);
-    // Bots re-seat via teamBots.reseatAll — the LOCAL player needs the
+    // Bots re-seat via teamBots.reseatAll - the LOCAL player needs the
     // same mercy: a joiner seats against the boot heightmap, and if the
     // room's real field is higher their sim falls to boot-ground before
     // the first report (the 47m join snap + teleport-above-ground
-    // invariants the server then counts). Lift to the new floor — the
+    // invariants the server then counts). Lift to the new floor - the
     // server's seat correction owns the fine position either way.
     const p = deps.lazyPlayer();
     const g = groundAt(p.pos.x, p.pos.z);
@@ -448,7 +448,7 @@ function applyMapStructures(ctx: NetCtx, map?: MapSnapshot): void {
   buildStructures(map?.structures ?? [], deps.lazyScene(), deps.lazyTerrain());
   clearExtraStructures();
   applyStructureSpecs(map?.structures, deps.lazyPlayer().movement);
-  // Spawn pools ride the map snapshot — debug command-map layer only.
+  // Spawn pools ride the map snapshot - debug command-map layer only.
   // Clears on absence: a room hop must not keep the old map's spheres.
   deps.world.spawnPools = map?.spawns || map?.teamSpawns ? { spawns: map.spawns, teamSpawns: map.teamSpawns } : null;
   installSpawnGizmos(ctx);
@@ -488,28 +488,28 @@ function applyMapTail(ctx: NetCtx, map?: MapSnapshot): void {
 
 
 
-/** Chat lines summarizing what we just joined — clock, room, team, board. */
+/** Chat lines summarizing what we just joined - clock, room, team, board. */
 function announceRoom(ctx: NetCtx, playerCount: number, roomInfo?: RoomInfo): void {
   const { chat } = ctx;
   if (roomInfo?.matchEndsAt) {
     const leftMin = Math.max(0, Math.ceil((roomInfo.matchEndsAt - Date.now()) / 60_000));
-    chat.add(null, `match clock — ~${leftMin}m left${leftMin === 0 ? ' (overtime)' : ''}`);
+    chat.add(null, `match clock - ~${leftMin}m left${leftMin === 0 ? ' (overtime)' : ''}`);
   }
   if (roomInfo?.room && roomInfo.room !== 'default') {
-    chat.add(null, `joined room '${roomInfo.room}'${roomInfo.mode ? ` (${roomInfo.mode})` : ''} — ${playerCount} other player(s)`);
+    chat.add(null, `joined room '${roomInfo.room}'${roomInfo.mode ? ` (${roomInfo.mode})` : ''} - ${playerCount} other player(s)`);
   }
   if (roomInfo?.team) {
-    chat.add(null, `you are on ${roomInfo.team.toUpperCase()}${roomInfo.scores ? ` — ALPHA ${roomInfo.scores.alpha} : BRAVO ${roomInfo.scores.bravo}` : ''}`);
+    chat.add(null, `you are on ${roomInfo.team.toUpperCase()}${roomInfo.scores ? ` - ALPHA ${roomInfo.scores.alpha} : BRAVO ${roomInfo.scores.bravo}` : ''}`);
   }
   if (roomInfo?.ffaScores && Object.keys(roomInfo.ffaScores).length > 0) {
     const top = Object.entries(roomInfo.ffaScores).toSorted((a, b): number => b[1] - a[1]).slice(0, 3);
-    chat.add(null, `dm board — ${top.map(([id, s]): string => `${id} ${s}`).join(' / ')}`);
+    chat.add(null, `dm board - ${top.map(([id, s]): string => `${id} ${s}`).join(' / ')}`);
   }
 }
 
 
 
-/** Match meta (team/scores/clock/board) — a room-scoped gameState is
+/** Match meta (team/scores/clock/board) - a room-scoped gameState is
  *  authoritative, so a hop that drops them clears rather than leaves the
  *  old match's residue. The `room` gate keeps offline modes (TeamBots
  *  localTeam) untouched: only the server sends a room name. */
@@ -558,7 +558,7 @@ function applyPartialMeta(ctx: NetCtx, roomInfo: RoomInfo, scores: { alpha: numb
 
 type RoomInfo = Parameters<NonNullable<NetworkManager['onGameState']>>[2];
 
-/** Apply the probed saved map once the net ctx exists — structures,
+/** Apply the probed saved map once the net ctx exists - structures,
  *  arena, interiors, albedo, sky. gameState that follows re-applies the
  *  same map for free or corrects it outright. */
 export function bootApplySavedMap(ctx: NetCtx, map: MapSnapshot | null): void {

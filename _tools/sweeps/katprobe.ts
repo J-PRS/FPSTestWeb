@@ -1,4 +1,4 @@
-// Katabatic capper wander probe v2 — replicates measureCap setup and
+// Katabatic capper wander probe v2 - replicates measureCap setup and
 // wraps the flag drop paths to name WHO fumbles the flag 1-2s after
 // every grab. Also logs capper health (passFlag needs <40%).
 //   cd server_bun && bun ../_tools/sweeps/katprobe.ts [seed] [budgetS]
@@ -51,7 +51,7 @@ ctl.roster.roles.set(capper.id, 'capper');
 capper.perk = process.env.FPS_KAT_PERK ?? 'featherjets';
 room.moveSim.setPerk(capper.id, 'featherjets');
 // INVINCIBLE probe mode: god-mode the capper to isolate "can it cap"
-// from "can it survive the route" — argv[4]=='god' pins health each tick.
+// from "can it survive the route" - argv[4]=='god' pins health each tick.
 const god = process.argv[4] === 'god';
 for (const p of bots) {
   if (p !== capper) {
@@ -77,7 +77,7 @@ flagsObj.dropIfCarrier = (id: string): void => {
 };
 
 // Landing forensics: every paid fall-damage hit, with the surface
-// impact speed and the body state at contact — separates steep-face
+// impact speed and the body state at contact - separates steep-face
 // landings (vy-dominated) from wall slams (horizontal KE into -v·n).
 const ms = room.moveSim as unknown as { onLanding: ((pid: string, impact: number) => void) | null };
 const origLand = ms.onLanding;

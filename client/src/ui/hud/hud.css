@@ -1,8 +1,8 @@
-/* HUD stylesheet — imported by dom.ts (Vite injects it). Behavior and the
+/* HUD stylesheet - imported by dom.ts (Vite injects it). Behavior and the
    element map stay in TS; presentation lives here. resumePulse is defined
    in chrome.css (global overlay keyframes). */
 
-/* Oxanium — variable techno face (wght 200-800), elegant at light
+/* Oxanium - variable techno face (wght 200-800), elegant at light
    weights and solid at bold. Single variable file covers the range. */
 @font-face {
   font-family: 'Oxanium';
@@ -17,12 +17,12 @@
    Chrome never positions itself. Every piece lives inside exactly ONE
    region stack; the region owns the anchor and the flow order, so two
    pieces can't land on the same pixels. To add chrome: append it to the
-   right region — in-#hud regions are declared in dom.ts markup, body-
-   level regions come from hudRegion() in regions.ts — and give it a
+   right region - in-#hud regions are declared in dom.ts markup, body-
+   level regions come from hudRegion() in regions.ts - and give it a
    flex `order` if row position matters (see the #hud-reg-br map below).
    World-anchored + screen-edge FX stay absolute; everything else stacks. */
 
-/* In-#hud regions — absolute against the HUD box (inset:0). */
+/* In-#hud regions - absolute against the HUD box (inset:0). */
 #hud-reg-tc {
   position: absolute; top: 12px; left: 50%; transform: translateX(-50%);
   display: flex; flex-direction: column; align-items: center; gap: 8px;
@@ -39,14 +39,14 @@
   position: absolute; bottom: 24px; left: 50%; transform: translateX(-50%);
   display: flex; flex-direction: column; align-items: center; gap: 8px;
 }
-/* Below-reticle readout column — hangs off the crosshair, hidden rows
+/* Below-reticle readout column - hangs off the crosshair, hidden rows
    collapse instead of burning a slot. */
 #hud-reg-ret {
   position: absolute; top: calc(50% + 16px); left: 50%; transform: translateX(-50%);
   display: flex; flex-direction: column; align-items: center; gap: 3px;
 }
 
-/* Body-level regions — fixed; their tenants are created outside the HUD
+/* Body-level regions - fixed; their tenants are created outside the HUD
    element (chat/VGS/frag messages/debug panels) and outlive it. */
 #hud-reg-uc {
   position: fixed; top: 22%; left: 50%; transform: translateX(-50%);
@@ -63,7 +63,7 @@
   display: flex; flex-direction: column; justify-content: flex-end;
   align-items: flex-end; gap: 8px; pointer-events: none;
 }
-/* BR stack order — screen top→bottom. The stack reflows on show/hide, so
+/* BR stack order - screen top→bottom. The stack reflows on show/hide, so
    the old per-element re-anchor :has() rules are gone entirely. */
 #hud-reg-br > #perf-hud    { order: 1; }
 #hud-reg-br > #stats-row   { order: 2; }
@@ -95,16 +95,16 @@
   margin-left: 5px; font-variant-numeric: tabular-nums;
   letter-spacing: 0;
 }
-/* Bare-number readouts — hue carries the stat, matching its bar below
+/* Bare-number readouts - hue carries the stat, matching its bar below
    (health red, armor amber, energy cyan; nuggets stays gold inline). */
 #hud-bc #hp { color: #f77; }
 #hud-bc #armor { color: #fc6; }
 #hud-bc #nrg { color: #7df; }
-/* Vitals split into two clusters — status (hp+armor) left, resources
+/* Vitals split into two clusters - status (hp+armor) left, resources
    (nuggets+energy) right. */
 #hud-bc .labels .vpair { display: flex; align-items: baseline; gap: 10px; }
 #hud-bc .labels .vpair .v { margin-left: 0; }
-/* Belt-regen sliver — the same hairline track the speedo cells ride,
+/* Belt-regen sliver - the same hairline track the speedo cells ride,
    gold fill matching the nugget count above it. */
 #hud-bc .vcell { display: flex; flex-direction: column; }
 #hud-bc .vunder { height: 1px; background: rgba(255,255,255,0.10); margin-top: 1px; }
@@ -120,9 +120,9 @@
   border: 1px solid rgba(255,255,255,0.12);
 }
 #hud-bc .bar-wrap.thin { height: 5px; }
-/* Tuck the energy bar under health — reads as the classic HP/MP pair. */
+/* Tuck the energy bar under health - reads as the classic HP/MP pair. */
 #hud-bc .bar-wrap.hp + .bar-wrap.thin { margin-top: -6px; }
-/* Speedo cells — three equal shares of the row's free space; label+number
+/* Speedo cells - three equal shares of the row's free space; label+number
    centered on each cell's tick with tabular nums. */
 #hud-speedo {
   display: flex; gap: 14px; flex: 1; min-width: 0;
@@ -159,7 +159,7 @@
 #health-bar { background: linear-gradient(90deg, #e33, #f77); box-shadow: 0 0 6px rgba(255,80,80,0.5); }
 #energy-bar { background: linear-gradient(90deg, #0af, #7df); box-shadow: 0 0 6px rgba(80,180,255,0.5); }
 #armor-bar { background: linear-gradient(90deg, #fa0, #fc6); box-shadow: 0 0 6px rgba(255,170,40,0.5); }
-/* Armor rides INSIDE the health track as a thin top strip — stacked
+/* Armor rides INSIDE the health track as a thin top strip - stacked
    pattern (Fortnite/Halo), health keeps the dominant fill. */
 #hud-bc .bar-wrap.hp { position: relative; height: 10px; }
 #hud-bc .armor-fill {
@@ -186,7 +186,7 @@
   text-align: right; line-height: 1;
 }
 #ent-counts {
-  /* Debug census — hidden until the ` (backquote) debug row is toggled on,
+  /* Debug census - hidden until the ` (backquote) debug row is toggled on,
    * same toggle as the stats.js charts + perfHud. */
   display: none;
   text-align: right;
@@ -201,7 +201,7 @@
 #ent-counts .dim { color: #777; }
 #ent-counts .hot { color: #fc8; font-weight: bold; }
 
-/* In-game log mirror — docked at the bottom of the BR region stack;
+/* In-game log mirror - docked at the bottom of the BR region stack;
  * the siblings above it reflow automatically while it's on screen.
  * Shows with the backquote debug view, the DEBUG menu toggle, or an
  * Alt+Q peek. */
@@ -214,7 +214,7 @@
   font-family: 'Courier New', monospace; text-shadow: none;
 }
 #log-panel .lp-body {
-  /* Thin styled scrollbar — the default gutter bar was chunky chrome. */
+  /* Thin styled scrollbar - the default gutter bar was chunky chrome. */
   scrollbar-width: thin;
   scrollbar-color: rgba(255,255,255,0.22) transparent;
 }
@@ -243,7 +243,7 @@
 #log-panel .lp-line.wrn { color: #fc8; }
 #log-panel .lp-line.err { color: #f77; }
 #hud-timer {
-  /* Top-right stack under FPS — top-center belongs to the team score. */
+  /* Top-right stack under FPS - top-center belongs to the team score. */
   font-size: 1.1rem; font-weight: bold; color: #ffd9a0;
   font-variant-numeric: tabular-nums;
   text-shadow: 0 0 6px rgba(0,0,0,0.8), 1px 1px 0 #000;
@@ -286,7 +286,7 @@
 }
 #bloom-arms .ba-e { left: var(--gap, 0px); }
 #bloom-arms .ba-w { left: calc(-8px - var(--gap, 0px)); }
-/* Own sheep meter — small readout under the crosshair, same coloring
+/* Own sheep meter - small readout under the crosshair, same coloring
    * as the indicator badges so sheepish reads the same everywhere. */
 #sheep-readout {
   font: 600 13px 'Rajdhani', 'Segoe UI', sans-serif;
@@ -294,7 +294,7 @@
   text-shadow: 0 0 6px rgba(0,0,0,0.9), 1px 1px 0 #000;
   pointer-events: none;
 }
-/* Own total energy — mechanical E under the sheep meter, same units as
+/* Own total energy - mechanical E under the sheep meter, same units as
    * the speedo so height↔speed conversion reads intuitively. */
 #energy-readout {
   font: 600 12px 'Rajdhani', 'Segoe UI', sans-serif;
@@ -310,7 +310,7 @@
   text-shadow: 0 0 6px rgba(0,0,0,0.9), 1px 1px 0 #000;
   pointer-events: none;
 }
-/* Weapon pool ammo — under the crosshair readout column, plasma cyan.
+/* Weapon pool ammo - under the crosshair readout column, plasma cyan.
    Empty textContent = hidden (unlimited weapons paint nothing). */
 #wammo-readout {
   font: 600 13px 'Rajdhani', 'Segoe UI', sans-serif;
@@ -348,7 +348,7 @@
 #hit-marker::after  { transform: rotate(-45deg); }
 #hit-marker.visible { opacity: 1; }
 
-/* Damage feedback — thin edge vignette, never a blood overlay.
+/* Damage feedback - thin edge vignette, never a blood overlay.
    68%→100% covered a third of the screen radius and read as a red halo
    around the reticle; keep the red in the last ~10% so it hugs glass. */
 #dmg-vignette {
@@ -357,17 +357,17 @@
     transparent 76%, rgba(220,40,30,0.22) 88%,
     rgba(220,40,30,0.5) 100%);
 }
-/* Directional edge flash — full-screen layer rotated to the source
+/* Directional edge flash - full-screen layer rotated to the source
    bearing; the red mass hugs the screen edge nearest the attacker
    (Halo/CoD convention: peripheral, big, off the reticle). The .grit
    layer runs the same gradient through the bloom lens-dirt texture so
    the edge breaks up like smudged glass instead of a clean wedge. */
 #dmg-edge {
-  display: none; /* off for now — the full-screen vignette carries damage feedback */
+  display: none; /* off for now - the full-screen vignette carries damage feedback */
   position: absolute; inset: 0; opacity: 0; pointer-events: none;
 }
 #dmg-edge .wedge, #dmg-edge .grit {
-  position: absolute; inset: -15%; /* bleed — corners stay covered when rotated */
+  position: absolute; inset: -15%; /* bleed - corners stay covered when rotated */
 }
 #dmg-edge .wedge {
   background: radial-gradient(ellipse 75% 32% at 50% -12%,
@@ -381,7 +381,7 @@
   -webkit-mask-size: cover;
   mask-size: cover;
 }
-/* Directional arc — a thick arc segment rotated to the source bearing */
+/* Directional arc - a thick arc segment rotated to the source bearing */
 #dmg-dir {
   position: absolute; top: 50%; left: 50%;
   width: 110px; height: 110px;
@@ -394,7 +394,7 @@
   border-top-color: rgba(255,60,40,0.9);
   filter: drop-shadow(0 0 6px rgba(255,40,20,0.7));
 }
-/* Ghost bar — the lost HP drains as a pale segment behind the fill */
+/* Ghost bar - the lost HP drains as a pale segment behind the fill */
 #hud-bc .bar-ghost {
   position: absolute; height: 100%; left: 0; width: 100%;
   transform-origin: left;
@@ -403,7 +403,7 @@
   transition: none;
 }
 
-/* Headhunt held counter — sits right above the bottom-center stat
+/* Headhunt held counter - sits right above the bottom-center stat
    block (weapons/labels), the personal-UI neighborhood. Violet like
    the pickups; size grows with the hoard. */
 #held-count {
@@ -424,7 +424,7 @@
   transform: translate(-50%, -50%);
   transition: opacity 0.1s;
 }
-/* The mark itself lives on ::before — clip-path silhouettes would
+/* The mark itself lives on ::before - clip-path silhouettes would
    otherwise clip children (sheep badge), and the class shape stays
    swappable while the outer div keeps position semantics. */
 .player-indicator::before {
@@ -440,13 +440,13 @@
   --ind-bg: #4d4;
   --ind-glow: rgba(68, 221, 68, 0.8);
 }
-/* Bots: same class silhouette, dimmed — "who's real" is an alpha read,
+/* Bots: same class silhouette, dimmed - "who's real" is an alpha read,
    not a different shape. */
 .player-indicator.bot { opacity: 0.75; }
-/* Lingering IFF contact (mem) — remembered, not currently detected.
+/* Lingering IFF contact (mem) - remembered, not currently detected.
    Ghosted harder than a bot so stale never reads as live. */
 .player-indicator.mem { opacity: 0.5; }
-/* Class silhouettes — shape carries light/medium/heavy. Border + radius
+/* Class silhouettes - shape carries light/medium/heavy. Border + radius
    + box-shadow drop out for shaped marks; drop-shadow re-adds the white
    rim because it follows the CLIPPED path where a box border can't. */
 .player-indicator[class*="cls-"]::before {
@@ -480,7 +480,7 @@
   text-shadow: 0 0 4px #000;
   white-space: nowrap;
 }
-/* Headhunt held count — stacks above the HP badge; inline fontSize
+/* Headhunt held count - stacks above the HP badge; inline fontSize
    grows with the pile so a fat carrier reads as the lobby's jackpot. */
 .player-indicator .held-badge {
   position: absolute;
@@ -491,7 +491,7 @@
   text-shadow: 0 0 4px #000;
   white-space: nowrap;
 }
-/* Offscreen: collapse to a hollow ring — the clipped silhouette would
+/* Offscreen: collapse to a hollow ring - the clipped silhouette would
    render nothing with a transparent fill, and direction is all the rim
    marker needs to say. */
 .player-indicator.offscreen::before {
@@ -508,13 +508,13 @@
   opacity: 0;
 }
 /* Scoreboard/command map open: world-anchored markers are HUD siblings
-   that paint above the panel (DOM order, no z-index) — fade them out. */
+   that paint above the panel (DOM order, no z-index) - fade them out. */
 .sb-open .player-indicator,
 .cm-open .player-indicator {
   opacity: 0;
 }
 /* End-of-match banner (#frag-msg) sits above the centered scoreboard
-   instead of overlapping its top rows — the board grows from center. */
+   instead of overlapping its top rows - the board grows from center. */
 body.sb-open #hud-reg-uc { top: 12%; }
 /* Healthbars have the same problem one level up: #healthbar-container is
    appended to body AFTER #hud, so it paints over the board/map. */
@@ -522,7 +522,7 @@ body.sb-open #healthbar-container,
 body:has(#hud.cm-open) #healthbar-container {
   opacity: 0;
 }
-/* Flag markers — diamond silhouette, team color, always legible. */
+/* Flag markers - diamond silhouette, team color, always legible. */
 .player-indicator.flag {
   width: 14px;
   height: 14px;
@@ -537,7 +537,7 @@ body:has(#hud.cm-open) #healthbar-container {
 .player-indicator.flag.rabbit { --ind-bg: #ffcc44; }
 /* Conquest lattice: unclaimed nodes read grey until a team's beam owns them. */
 .player-indicator.flag.neutral { --ind-bg: #9aa0a8; }
-/* Stand marker — the empty socket the flag diamond plugs into. Hollow
+/* Stand marker - the empty socket the flag diamond plugs into. Hollow
    rotated square, ~40% larger than the flag's mark via negative inset
    (the distance-scaled inline size would otherwise shrink it to match):
    flag home = filled diamond nested in its socket = "complete". */
@@ -553,7 +553,7 @@ body:has(#hud.cm-open) #healthbar-container {
 .player-indicator.stand.alpha { --ind-bg: #55aaff; }
 .player-indicator.stand.bravo { --ind-bg: #ff8855; }
 /* Offscreen the generic rim-ring override would erase the socket shape
-   — keep the hollow diamond, just smaller. */
+ - keep the hollow diamond, just smaller. */
 .player-indicator.stand.offscreen::before {
   background: transparent;
   border: 2px solid var(--ind-bg, #888);
@@ -562,7 +562,7 @@ body:has(#hud.cm-open) #healthbar-container {
   transform: rotate(45deg);
   filter: none;
 }
-/* Targeting-beacon aim reticle — hollow diamond-in-ring, cyan. Unlike the
+/* Targeting-beacon aim reticle - hollow diamond-in-ring, cyan. Unlike the
    indicators it marks an aim DIRECTION (solved lob arc), not an entity. */
 .beacon-aim {
   position: absolute;
@@ -587,7 +587,7 @@ body:has(#hud.cm-open) #healthbar-container {
   background: #7df9ff;
   clip-path: polygon(50% 0%, 100% 50%, 50% 100%, 0% 50%);
 }
-/* The lob can't reach the beacon with this gun — read as a dead marker,
+/* The lob can't reach the beacon with this gun - read as a dead marker,
    not a false promise. */
 .beacon-aim.noarc::before { border-color: #ff6b6b; filter: none; }
 .beacon-aim.noarc::after { background: #ff6b6b; }
@@ -602,14 +602,14 @@ body:has(#hud.cm-open) #healthbar-container {
   border-radius: 50%;
   clip-path: none;
 }
-/* Edge-clamped (arc apex off-screen): shrink to a plain rim marker — the
+/* Edge-clamped (arc apex off-screen): shrink to a plain rim marker - the
    direction is the information, not the diamond read. */
 .beacon-aim.edge { width: 12px; height: 12px; }
 .beacon-aim.edge::before { clip-path: none; border-radius: 50%; border-color: #7df9ff; background: transparent; }
 .beacon-aim.edge::after { content: none; }
 .beacon-aim.hidden { opacity: 0; }
 .sb-open .beacon-aim, .cm-open .beacon-aim { opacity: 0; }
-/* A flag offscreen stays a filled diamond — losing the flag's edge marker
+/* A flag offscreen stays a filled diamond - losing the flag's edge marker
    is exactly the failure mode this element exists to prevent. */
 .player-indicator.flag.offscreen::before {
   clip-path: polygon(50% 0%, 100% 50%, 50% 100%, 0% 50%);
@@ -660,7 +660,7 @@ body:has(#hud.cm-open) #healthbar-container {
   font-variant-numeric: tabular-nums;
 }
 /* PLAYER hugs the left edge; every stat column is centered under its
- * header — values and labels share one axis per column. */
+ * header - values and labels share one axis per column. */
 #scoreboard th {
   font-size: 0.6rem; letter-spacing: 0.15em; font-weight: 600;
   color: rgba(200,220,240,0.5); text-align: center;
@@ -678,7 +678,7 @@ body:has(#hud.cm-open) #healthbar-container {
 #scoreboard td:nth-child(2) {
   max-width: 24ch; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
-/* Offline boards drop the latency column — cell order is
+/* Offline boards drop the latency column - cell order is
    # / PLAYER / CLASS / FRAGS / DEATHS / PTS / NET / PING / ... */
 .sb-noping th:nth-child(8), .sb-noping td:nth-child(8) { display: none; }
 .sb-nonet th:nth-child(7), .sb-nonet td:nth-child(7) { display: none; }
@@ -689,13 +689,13 @@ body:has(#hud.cm-open) #healthbar-container {
 #scoreboard tr.self td { color: #8fd8ff; font-weight: 600; }
 #scoreboard tr.dead td { opacity: 0.45; }
 #scoreboard tr.sb-team td {
-  /* Divider row, no text — a 1px team-tinted hairline drawn CENTERED in
+  /* Divider row, no text - a 1px team-tinted hairline drawn CENTERED in
    *  the cell via background-gradient, so the gap is symmetric. A plain
    *  border-top hugs the top edge of the row and looks lopsided. */
   font-size: 0; height: 11px; padding: 0;
   background: linear-gradient(rgba(255,255,255,0.1), rgba(255,255,255,0.1)) no-repeat center/100% 1px;
 }
-/* Team aggregate strip — "17 – 7" centered under the title, team-
+/* Team aggregate strip - "17 - 7" centered under the title, team-
  *  colored numerals, no labels. Hidden by setTeamScores for modes
  *  without team scores. */
 #sb-teams {
@@ -707,18 +707,18 @@ body:has(#hud.cm-open) #healthbar-container {
 #sb-teams .sep { color: #8899aa; margin: 0 8px; font-weight: 400; }
 #scoreboard tr.sb-team.alpha td { background-image: linear-gradient(rgba(85,170,255,0.35), rgba(85,170,255,0.35)); }
 #scoreboard tr.sb-team.bravo td { background-image: linear-gradient(rgba(255,136,85,0.35), rgba(255,136,85,0.35)); }
-/* Name cell tinted by team — readable at a glance even flat-sorted. */
+/* Name cell tinted by team - readable at a glance even flat-sorted. */
 #scoreboard tr.sb-alpha td:nth-child(2) { color: #7db8ff; }
 #scoreboard tr.sb-bravo td:nth-child(2) { color: #ff9a6a; }
-/* CLASS column — one hue per chassis so comp reads at a glance. */
-/* tr prefix: tr.self td also reaches 0-1-2 specificity — without it the
+/* CLASS column - one hue per chassis so comp reads at a glance. */
+/* tr prefix: tr.self td also reaches 0-1-2 specificity - without it the
  *  self-row tint flattens the class color on your own row. Order alone
  *  isn't enough (self is equally specific and the class rules must win). */
 #scoreboard tr td.sb-cls-light { color: #9fe8a9; }
 #scoreboard tr td.sb-cls-medium { color: #ffd27f; }
 #scoreboard tr td.sb-cls-heavy { color: #ff8f8f; }
 #scoreboard tr td.sb-cls-none { color: #666; }
-/* Locomotion split column (HA/A/S/W/ST/I) — one hue per bucket, shared
+/* Locomotion split column (HA/A/S/W/ST/I) - one hue per bucket, shared
  *  by the header letters and the per-row values. */
 #scoreboard .asw-ha { color: #b06ee8; }
 #scoreboard .asw-a { color: #6ea8ff; }
@@ -739,7 +739,7 @@ body:has(#hud.cm-open) #healthbar-container {
   font-variant-numeric: tabular-nums;
   text-shadow: 0 0 8px #000, 1px 1px 0 #000;
 }
-/* Match meta strip under the score — clock + flag chips. Only shows
+/* Match meta strip under the score - clock + flag chips. Only shows
    in matches that declare them (same gate as the score strip). */
 #match-status {
   display: none; align-items: center; gap: 12px;
@@ -753,7 +753,7 @@ body:has(#hud.cm-open) #healthbar-container {
 #match-status .fchip.b { color: #ff8855; border: 1px solid rgba(255,136,85,0.4); }
 #match-status .fchip.taken { animation: resumePulse 1s ease-in-out infinite; }
 
-/* Connection-loss banner — live elapsed timer while down, short 'was
+/* Connection-loss banner - live elapsed timer while down, short 'was
    down' flash after reconnect so even sub-second drops are visible. */
 #conn-banner {
   display: none; font: 700 15px/1 Rajdhani, sans-serif; letter-spacing: 0.18em;
@@ -788,11 +788,11 @@ body:has(#hud.cm-open) #healthbar-container {
   color: #cfe8ff; font: 700 26px/1 Rajdhani, sans-serif; letter-spacing: 0.2em;
   text-shadow: 0 1px 4px #000; opacity: 0.9;
 }
-/* Boot veil — blurs the world through the offline FPS warmup, then
+/* Boot veil - blurs the world through the offline FPS warmup, then
  * dissolves on release. The blur lives on #gl (the canvas) itself rather
  * than a backdrop-filter overlay: backdrop-filter doesn't reliably sample
  * a WebGL canvas, so the blur never reached the pixels. A CSS filter on
- * the canvas composites on its own output. No dim wash — just a real blur. */
+ * the canvas composites on its own output. No dim wash - just a real blur. */
 #gl { transition: filter 0.45s ease-out; }
 html.boot-holding #gl { filter: blur(18px); }
 #boot-veil {
@@ -804,11 +804,11 @@ html.boot-holding #gl { filter: blur(18px); }
   opacity: 0;
 }
 
-/* Underwater grade — camera below the sea level. The terrain shader owns
+/* Underwater grade - camera below the sea level. The terrain shader owns
  * its own fog uniforms so scene.fog can't sell the volume; a DOM grade
  * does: teal tint + desat/soft-blur backdrop (murk), vignette (visibility
  * loss), light swaying from above, drifting motes (particulates).
- * JS drives opacity per-frame by depth — a splash entry flashes teal,
+ * JS drives opacity per-frame by depth - a splash entry flashes teal,
  * a real dive goes full murk. */
 #water-grade {
   position: fixed; inset: 0; pointer-events: none; z-index: 5;
@@ -842,7 +842,7 @@ html.boot-holding #gl { filter: blur(18px); }
 @keyframes uwMotes {
   to { transform: translate3d(56px, -130px, 0); }
 }
-/* Underwater refraction sway — the world drifts a few px on a slow loop.
+/* Underwater refraction sway - the world drifts a few px on a slow loop.
  * Composited transform = free; the 2% overscan hides the edges. The
  * keyframes re-supply the -50%,-50% centering the canvas's inline
  * transform normally provides. */
@@ -854,7 +854,7 @@ body.underwater #gl {
   to   { transform: translate(-50%, -50%) scale(1.02) translateX(4px) translateY(-3px); }
 }
 
-/* Status chrome — one chip + one edge vignette per effect, tinted per kind */
+/* Status chrome - one chip + one edge vignette per effect, tinted per kind */
 .status-vignette { position: fixed; inset: 0; pointer-events: none; z-index: 4; }
 .status-vignette.cloak {
   box-shadow: inset 0 0 22vmax rgba(90,120,255,0.5),
@@ -876,13 +876,13 @@ body.underwater #gl {
 .status-hint.shield { color: #9adcf9; opacity: 0.8; }
 .status-hint.mend { color: #8ff5ae; opacity: 0.8; }
 
-/* Spectator hint — only chrome shown while flying */
+/* Spectator hint - only chrome shown while flying */
 #spectate-hint {
   pointer-events: none; z-index: 5; color: #cfe8ff; opacity: 0.7;
   font: 600 13px/1 monospace; letter-spacing: 0.15em; text-shadow: 0 1px 3px #000;
 }
 
-/* Kill feed — top-left (classic CS spot), newest at bottom, timed fade */
+/* Kill feed - top-left (classic CS spot), newest at bottom, timed fade */
 #killfeed {
   display: flex; flex-direction: column;
   align-items: flex-start; gap: 4px; pointer-events: none;

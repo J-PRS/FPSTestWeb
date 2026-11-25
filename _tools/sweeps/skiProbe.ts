@@ -1,6 +1,6 @@
 /**
- * skiProbe.ts — "does the terrain ski?"  Drop N frictionless balls
- * (MoveSim with skiHeld — friction off above walk speed, inelastic
+ * skiProbe.ts - "does the terrain ski?"  Drop N frictionless balls
+ * (MoveSim with skiHeld - friction off above walk speed, inelastic
  * landings = 0% bounce) at uniform random spots and measure what the
  * heightfield alone produces: peak speeds, travel distance, airtime,
  * time-to-rest, and how hard the ground hits back (landingImpact >=
@@ -14,7 +14,7 @@
  * Read it: %>40 is the ski line (peak horizontal speed above real-ski
  * pace); splat% = drops that hit hard enough to charge fall damage (fast
  * terrain that kills you is the katabatic failure mode); still% = balls
- * still moving at the cap. still% alone is ambiguous — a frictionless
+ * still moving at the cap. still% alone is ambiguous - a frictionless
  * ball rolling across good ground AND one oscillating forever in a single
  * bowl both read as "still". loop% splits that out: still-moving balls
  * whose NET displacement stayed under TRAP_R (they burned a long path
@@ -24,7 +24,7 @@
  *
  * --jet re-runs the probe with the jet pulse-boosted on the ground (cut
  * once airborne, so it stays a traverse and not a flight) and the ball
- * steering downhill every frame — an idealized jet-skier. It is the
+ * steering downhill every frame - an idealized jet-skier. It is the
  * complementary layer to the pure-ski pass: geometry that reads flat can
  * still be traversable on the tank, so the two bracket "what momentum
  * alone gives" against "what the tank can rescue".
@@ -46,11 +46,11 @@ const MAP = arg('map', '');
 const JET = process.argv.includes('--jet');
 const REST_SPEED = 1.5;   // m/s h-speed = "stopped"
 const REST_HOLD = 1.0;    // sustained seconds under REST_SPEED = rested
-const TRAP_R = 40;        // m — net displacement under this while still rolling = confined
-const TRAP_PATH = 300;    // m — path long enough that small net = a loop, not a short roll
-const JET_TARGET = 25;    // m/s h-speed the jet pass boosts to hold — pulse, don't fly
+const TRAP_R = 40;        // m - net displacement under this while still rolling = confined
+const TRAP_PATH = 300;    // m - path long enough that small net = a loop, not a short roll
+const JET_TARGET = 25;    // m/s h-speed the jet pass boosts to hold - pulse, don't fly
 
-// Deterministic PRNG — same seed = same drop pattern across runs.
+// Deterministic PRNG - same seed = same drop pattern across runs.
 function mulberry32(a: number): () => number {
   let s = a | 0;
   return () => {
@@ -118,7 +118,7 @@ function runMap(name: string): void {
       if (JET) {
         // Idealized jet-skier: face the fall line so thrust aims downhill,
         // and PULSE the jet to hold JET_TARGET rather than burning it flat
-        // — continuous thrust just flies (60s airtime, no ground contact,
+        // - continuous thrust just flies (60s airtime, no ground contact,
         // nothing learned). Pulsing models a skier boosting to keep pace,
         // so dist/loop/splat stay comparable to the pure-ski pass.
         const st = b.sim.state;
@@ -148,7 +148,7 @@ function runMap(name: string): void {
     }
     if (live === 0) {break;}
   }
-  // Basin concentration: modal rest cell at 100m grid — high share = the
+  // Basin concentration: modal rest cell at 100m grid - high share = the
   // map funnels everyone to one pocket (loot floor / death bowl).
   const cells = new Map<string, number>();
   let rested = 0, splatters = 0, airSum = 0, looped = 0;
@@ -187,7 +187,7 @@ function runMap(name: string): void {
   );
 }
 
-console.log(`skiProbe — ${BALLS} frictionless balls, ${SECS}s cap, seed ${SEED}, dt 1/30${JET ? '  [jet pass: ground-boosted, downhill-steered]' : ''}`);
+console.log(`skiProbe - ${BALLS} frictionless balls, ${SECS}s cap, seed ${SEED}, dt 1/30${JET ? '  [jet pass: ground-boosted, downhill-steered]' : ''}`);
 for (const n of names) {
   try { runMap(n); } catch (e) { console.log(`${n.padEnd(22)} FAILED ${(e as Error).message}`); }
 }

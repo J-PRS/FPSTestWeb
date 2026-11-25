@@ -1,7 +1,7 @@
 /* oxlint-disable typescript/no-explicit-any -- test stubs are deliberately loosely typed */
 /* oxlint-disable vitest/no-conditional-in-test -- table/fuzz harness: branchy drives and ?? fallbacks ARE the test logic */
 /**
- * Root-motion audit — every class body GLB's clips are checked for hip XZ
+ * Root-motion audit - every class body GLB's clips are checked for hip XZ
  * translation (root motion), the thing that drags the mesh out from under
  * the hitbox. Reports per-clip pre-strip drift (the profiling answer) and
  * asserts stripHipXZ leaves ~zero residual drift on every real track.
@@ -51,7 +51,7 @@ function accessor(g: Glb, i: number): Float32Array {
 const norm = (s: string): string => s.toLowerCase().replace(/[^a-z0-9]/g, '');
 
 /** Same rule PlayerModel computes: ancestor chain of the shallowest skin
- *  joint, plus the static hip names — the carriers of baked root motion. */
+ *  joint, plus the static hip names - the carriers of baked root motion. */
 function rootMotionNodes(g: Glb): Set<string> {
   const parents = new Map<number, number>();
   (g.json.nodes || []).forEach((n: any, i: number): void => {
@@ -99,7 +99,7 @@ function clipDrifts(g: Glb, roots: Set<string>): Drift[] {
       const s = anim.samplers[ch.sampler];
       const times = accessor(g, s.input);
       const vals = accessor(g, s.output);
-      // Some exports ship a translation channel with zero keys — no
+      // Some exports ship a translation channel with zero keys - no
       // motion to pin; GLTFLoader skips it and so should we.
       if (times.length === 0 || vals.length === 0) {continue;}
       const track = new THREE.VectorKeyframeTrack(`${nodeName  }.position`, Array.from(times), Array.from(vals));
@@ -128,7 +128,7 @@ const BODIES: [file: string, fitH: number][] = [
   ['class_heavy.glb', 2.76],
 ];
 
-// Native anims tables must name real clips — a typo'd entry silently
+// Native anims tables must name real clips - a typo'd entry silently
 // leaves the previous action running (or bind-poses on first request).
 // Clips can live in the class GLB or any of the variant's retarget sources.
 describe('class anims tables resolve to real clips', (): void => {
@@ -156,14 +156,14 @@ describe('class anims tables resolve to real clips', (): void => {
 
 describe('class body root motion', (): void => {
   for (const [file, fitH] of BODIES) {
-    it(`${file  } — every root track is pinned by stripHipXZ`, (): void => {
+    it(`${file  } - every root track is pinned by stripHipXZ`, (): void => {
       const g = parseGlb(path.join(MODELS_DIR, file));
       const drifts = clipDrifts(g, rootMotionNodes(g));
       const scale = fitH / rawHeight(g);
       for (const d of drifts) {
         console.log(`  ${file} ${d.clip} :: ${d.node} raw drift ${d.preMax.toFixed(3)} raw-units (in-game ~${(d.preMax * scale).toFixed(3)}m)`);
       }
-      // Exports with no nonzero root-carrier keys pin vacuously — the
+      // Exports with no nonzero root-carrier keys pin vacuously - the
       // drift contract only applies where motion data exists.
       if (drifts.length === 0) {return;}
       for (const d of drifts) {

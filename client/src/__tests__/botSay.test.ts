@@ -3,7 +3,7 @@ import { describe, expect, it, vi, beforeEach, afterEach } from 'vitest';
 import { botSay, botSayDrain } from '../game/bots/botKill.js';
 import { chatSink } from '../game/chat.js';
 
-// botSay queues DOM timers for taunt lines + VGS combo tails — the feed
+// botSay queues DOM timers for taunt lines + VGS combo tails - the feed
 // outlives the match, so drain must kill every pending line or a dead
 // roster taunts into the next room's chat.
 
@@ -28,7 +28,7 @@ describe('botSay lifecycle', (): void => {
     expect(adds).toEqual(['ez {v}']);
   });
 
-  it('drain kills pending lines — a dead match cannot taunt', (): void => {
+  it('drain kills pending lines - a dead match cannot taunt', (): void => {
     botSay('bot:PICO-05', 'ez');
     botSay('bot:MARA-03', 'wp');
     botSayDrain();

@@ -1,9 +1,9 @@
-// MPC capper pilot — a quieted bot driven by receding-horizon search
+// MPC capper pilot - a quieted bot driven by receding-horizon search
 // over the real MoveSim (same BFS machinery as tasStand.ts, small and
 // per-replan). Every ~1s (or on divergence) it searches a bounded beam
 // forward ~5s of sim time, takes the input schedule of the first node
 // to hit the grab capsule (or best-progress), and plays it back through
-// the live shadow. No map knowledge, no baked route — the plan is
+// the live shadow. No map knowledge, no baked route - the plan is
 // recomputed from senses every window.
 //
 //   cd server_bun && bun ../_tools/sweeps/mpcCap.ts --map katabatic --seed 9002
@@ -32,7 +32,7 @@ const DYAW = Number(process.env.MPC_DYAW ?? 0.05);
 const DYAWS = [-(DYAW * 2), -DYAW, -DYAW * 0.4, 0, DYAW * 0.4, DYAW, DYAW * 2];
 const HORIZON = Number(process.env.MPC_HORIZON_S ?? 5);
 const BEAM = Number(process.env.MPC_BEAM ?? 400);
-// Asymmetric budget: inside the committed run-in the needle is narrow —
+// Asymmetric budget: inside the committed run-in the needle is narrow - 
 // dive-pump sequences die in a shallow beam. Spend the deep search
 // only where it pays (transit stays cheap).
 const DEEP_BEAM = Number(process.env.MPC_DEEP_BEAM ?? 1200);
@@ -63,13 +63,13 @@ function cloneSim(m: MoveSim): MoveSim {
 
 /** Projected arrival speed at the stand from a mid-trajectory state:
  *  the same point-mass-on-terrain integration electHead scores with.
- *  The beam ranks by this — "slow now, 60 m/s in 4s" beats "fast now,
- *  flat" — which is the descent trade a closing-rate score can't see. */
+ *  The beam ranks by this - "slow now, 60 m/s in 4s" beats "fast now,
+ *  flat" - which is the descent trade a closing-rate score can't see. */
 function projScore(px: number, pz: number, py: number, vx: number, vz: number, e0: number,
   B: { x: number; y: number; z: number }): number {
   let v = Math.max(6, Math.hypot(vx, vz)), e = e0, time = 0, hPrev = py;
   const len = Math.hypot(B.x - px, B.z - pz);
-  const steps = Math.min(20, Math.max(2, Math.ceil(len / 50))); // ~50m probes, capped — runs per CHILD, so it must stay cheap
+  const steps = Math.min(20, Math.max(2, Math.ceil(len / 50))); // ~50m probes, capped - runs per CHILD, so it must stay cheap
   const ds = len / steps;
   for (let s = 1; s <= steps; s += 1) {
     const h = hmHeight(f, px + (B.x - px) * (s / steps), pz + (B.z - pz) * (s / steps));
@@ -85,7 +85,7 @@ function projScore(px: number, pz: number, py: number, vx: number, vz: number, e
 interface Plan { act: { yaw: number; jet: boolean }[]; exp: { x: number; z: number; y: number }[]; hit: boolean }
 /** Bounded forward search from a live state. Returns the input schedule
  *  of the first node to reach the grab capsule, else best progress.
- *  `exp` is the expected state at each step — divergence from it is
+ *  `exp` is the expected state at each step - divergence from it is
  *  what makes a hit-plan stale. */
 function search(rootSim: MoveSim, e0: number, B: { x: number; y: number; z: number },
   beamW = BEAM, horizon = HORIZON): Plan {
@@ -162,8 +162,8 @@ function unwind(arena: Node[], idx: number): { act: { yaw: number; jet: boolean 
   return out;
 }
 
-/** Two-level: the descent-head sense elects an intermediate waypoint —
- *  the crest that starts the fastest projected route into the stand —
+/** Two-level: the descent-head sense elects an intermediate waypoint - 
+ *  the crest that starts the fastest projected route into the stand - 
  *  and the MPC searches toward IT, not the far flag. Same scoring as
  *  botRouting's headGoal: projected arrival speed over pos->via->stand.
  *  Returns the head point while it's still ahead of the bot's run. */
@@ -217,7 +217,7 @@ if (!room.flags) { throw new Error('no flags'); }
 const bots = [...room.players.getAllPlayers().values()].filter((p) => p.isBot);
 const capper = bots.find((p) => p.team === 'alpha');
 if (!capper) { throw new Error('no alpha bot'); }
-for (const p of bots) { room.bots.quiet.add(p.id); }   // EVERY bot quiet — we drive the capper
+for (const p of bots) { room.bots.quiet.add(p.id); }   // EVERY bot quiet - we drive the capper
 capper.perk = 'featherjets';
 room.moveSim.setPerk(capper.id, 'featherjets');
 const flag = room.flags.flags.get('bravo')!;
@@ -231,7 +231,7 @@ const rootSim = new MoveSim(surface, st0 ? JSON.parse(JSON.stringify(st0)) : und
 for (let i = 0; i < BUDGET_S * 20; i++) {
   const st = room.moveSim.simState(capper.id);
   if (st && !capper.isDead) {
-    // Replan when the schedule is exhausted, the timer lapsed — or a
+    // Replan when the schedule is exhausted, the timer lapsed - or a
     // HIT plan diverged from its expected path (blast knock, body bump,
     // searched-sim vs shadow drift). A hit plan is precious: don't
     // re-roll it on the timer.
@@ -257,7 +257,7 @@ for (let i = 0; i < BUDGET_S * 20; i++) {
       planI = 0; lastReplan = simT;
       if (plan.hit || replans <= 3 || replans % 20 === 0) {console.log(`replan#${replans} t=${simT.toFixed(1)} hit=${plan.hit} steps=${plan.act.length} tgt=${head ? 'HEAD' : 'flag'} div=${diverged}`);}
     }
-    // The schedule is one entry per 0.15s search step; the tick is 0.05 —
+    // The schedule is one entry per 0.15s search step; the tick is 0.05 - 
     // each act must hold for 3 ticks or the plan plays back 3x fast.
     const a = plan.act[Math.floor(planI / 3)];
     planI += 1;
@@ -268,7 +268,7 @@ for (let i = 0; i < BUDGET_S * 20; i++) {
   }
   step(room, 1, dt);
   simT += dt;
-  // The quiet bot's position commit is ours — driveMove normally does
+  // The quiet bot's position commit is ours - driveMove normally does
   // this for live bots (botDrive.ts:104); without it the shadow moves
   // but the player record (and the flag touch) stays frozen.
   const stNow = room.moveSim.simState(capper.id);

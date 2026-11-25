@@ -6,18 +6,18 @@ import type { Terrain } from '../world/terrain.js';
 import { DEPLOY_ITEMS } from '../../../shared/deployItems.js';
 import { makePartPool, takeSlot, releaseSlot, type PartPool } from './deployPool.js';
 
-// Player-deployable escort drone — hovers above/behind the owner's head and
+// Player-deployable escort drone - hovers above/behind the owner's head and
 // plinks nearby enemies with the same mini-rocket plumbing the sentry uses.
 // Slower + weaker than the sentry: it trades kill power for following you.
-// It's a dep: candidate like every deployable — enemies can target and
+// It's a dep: candidate like every deployable - enemies can target and
 // kill it, so it buys uptime, not immunity.
 
 const RANGE = DEPLOY_ITEMS.drone.range!;           // acquire envelope
 const FIRE_INTERVAL = DEPLOY_ITEMS.drone.fireInterval!;  // deliberately weaker than the sentry's 1.25s
 const HOVER_UP = DEPLOY_ITEMS.drone.hoverUp!;       // anchor height above the owner's head
-const HOVER_BACK = 0.9;     // slight back-offset — keeps it out of the crosshair
-const SPRING = 14;          // anchor pull strength — lag is emergent, not faked
-const DAMP = 5.5;           // velocity damping — settles without orbit-jitter
+const HOVER_BACK = 0.9;     // slight back-offset - keeps it out of the crosshair
+const SPRING = 14;          // anchor pull strength - lag is emergent, not faked
+const DAMP = 5.5;           // velocity damping - settles without orbit-jitter
 const CLEARANCE = 1.1;      // min height above terrain
 
 const _metal = new THREE.MeshLambertMaterial({ color: 0x4A_55_60 });
@@ -57,10 +57,10 @@ const _anchor = new THREE.Vector3();
 
 export class DeployDrone {
   readonly id: number;
-  /** Species-candidate id — what a creature's threat table commits to. */
+  /** Species-candidate id - what a creature's threat table commits to. */
   readonly candId: string;
   readonly pos = new THREE.Vector3();
-  readonly vel = new THREE.Vector3(); // free-flying — knockback matters
+  readonly vel = new THREE.Vector3(); // free-flying - knockback matters
   readonly radius = 0.4;
   dead = false;
   health = 50;
@@ -116,7 +116,7 @@ export class DeployDrone {
   /**
    * Follow + shoot. Anchor hovers above/behind the owner's head; the
    * spring gives the natural trail-behind lag. Returns {muzzle, target}
-   * on the firing beat — caller owns the rocket.
+   * on the firing beat - caller owns the rocket.
    */
   update(dt: number, ownerPos: THREE.Vector3, ownerYaw: number,
          enemies: { pos: THREE.Vector3; vel: THREE.Vector3; alive: boolean }[]):
@@ -128,7 +128,7 @@ export class DeployDrone {
     this.flash.visible = this.flashT > 0; // opacity-0 sprites still cost a draw call
     this.rotorSpin += dt * 30;
 
-    // Anchor: above the head, biased slightly back — out of view, close
+    // Anchor: above the head, biased slightly back - out of view, close
     // enough to read as YOURS. The spring does the "lags behind" part.
     _anchor.set(
       ownerPos.x - Math.sin(ownerYaw) * HOVER_BACK,
@@ -146,7 +146,7 @@ export class DeployDrone {
       if (this.vel.y < 0) {this.vel.y = 0;}
     }
 
-    // Lean into motion — a hover body that doesn't bank reads as a sprite.
+    // Lean into motion - a hover body that doesn't bank reads as a sprite.
     this.group.position.copy(this.pos);
     const lean = THREE.MathUtils.clamp(this.vel.length() * 0.03, 0, 0.45);
     _aim.copy(this.vel).normalize();

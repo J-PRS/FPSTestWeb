@@ -83,7 +83,7 @@ export class CoolShotsPanel {
     };
     syncRec();
     setInterval(syncRec, 1000);
-    
+
     // Refresh "time ago" labels every second - but only while the panel
     // is actually up: a closed overlay re-render is a 1Hz DOM rebuild
     // nobody sees. Same skip for a backgrounded tab.
@@ -114,7 +114,7 @@ export class CoolShotsPanel {
 
   private async exportVault(): Promise<void> {
     const btn = document.getElementById('cs-vault-zip');
-    if (btn) {btn.textContent = '…';}
+    if (btn) {btn.textContent = '...';}
     const files = await this.demoManager.vaultDump();
     if (files.length === 0) {
       if (btn) {btn.textContent = 'ZIP';}
@@ -391,7 +391,7 @@ export class CoolShotsPanel {
     this.refreshVaultFoot();
     this.coolShotsTop.innerHTML = '';
     this.coolShotsRecent.innerHTML = '';
-    
+
     if (shots.length === 0) {
       this.coolShotsTop.innerHTML = '<div class="cool-shot-item empty">No best shots yet</div>';
       this.coolShotsRecent.innerHTML = '<div class="cool-shot-item empty">No recent shots</div>';

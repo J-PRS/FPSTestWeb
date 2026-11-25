@@ -2,7 +2,7 @@ import { describe, it, expect } from 'bun:test';
 import { mkRoom, step, pin } from './harness.ts';
 import type { Vec3 } from '../../src/types.ts';
 
-// SpawnBall is private — scenario tests stage creatures directly rather
+// SpawnBall is private - scenario tests stage creatures directly rather
 // than waiting on the population drip's wall-clock accumulator.
 type Sim = { spawnBall(v: number, near?: Vec3, pos?: Vec3): { id: number };
   balls: Map<number, { health: number }> };
@@ -35,7 +35,7 @@ describe('scenario: bots defend against creatures in any mode', () => {
     const foe = room.players.addPlayer('t-foe', 'bravo', 'none', 'medium');
     foe.isBot = false;
     pin(room, bot.id, { x: 0, y: 31, z: 0 });
-    // Enemy player at 40m — inside THREAT_M, would normally always win
+    // Enemy player at 40m - inside THREAT_M, would normally always win
     // the hunt. Beast at 8m must outrank it anyway.
     pin(room, foe.id, { x: 40, y: 31, z: 0 });
     const bid = spawnAt(room, { x: 8, y: 31, z: 0 });

@@ -90,9 +90,9 @@ export class RemotePlayer {
    *  literally where the shooter saw them. Envelope math (blast/shock
    *  beams, shell sweeps) must read this - rendered pos ghosts hits on
    *  fast movers, wire pos leads them.
-   *  The server's rewind is shooterTransit+lag−targetTransit, NOT the
+   *  The server's rewind is shooterTransit+lag-targetTransit, NOT the
    *  pure view epoch - a victim on a fatter pipe gets judged
-   *  (victimPing−shooterPing)/2 ms LATER than the paint shows. Pass the
+   *  (victimPing-shooterPing)/2 ms LATER than the paint shows. Pass the
    *  shooter's transit so the sampled ghost lands on the adjudicated
    *  body, not the rendered one. */
   ghostPosition(out: THREE.Vector3, shooterTransitMs = 0): THREE.Vector3 {
@@ -444,7 +444,7 @@ export class RemotePlayer {
 
   /** Faint dots on the flight path - readable arc on a jetting bot,
    *  subtle enough not to pile on the jetpack flame itself. Emits at
-   *  chest (eye −0.7); a >15m jump (teleport/respawn edge) drops the
+   *  chest (eye -0.7); a >15m jump (teleport/respawn edge) drops the
    *  frame rather than streaking a dotted line across the map. */
   private updateAliveModel(dt: number): void {
     this.anim.tickModel(dt);
@@ -524,7 +524,7 @@ export class RemotePlayer {
     this._model.setColliderColor(hex);
   }
 
-  /** Set once the death gib burst has spawned — the roster-mirror death
+  /** Set once the death gib burst has spawned - the roster-mirror death
    *  path and the kill wire can both reach gibBurst for one death; the
    *  flag keeps the debris single-spawn. Reset on respawn. */
   deathGibbed = false;

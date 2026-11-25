@@ -1,5 +1,5 @@
 # Fix disc.blend: step the silhouettes so no two parts share flank planes.
-# halves stay 1.00, breech ×1.02, collar ×1.04 — weapon XY == blender X,Z.
+# halves stay 1.00, breech ×1.02, collar ×1.04 - weapon XY == blender X,Z.
 import bpy
 bpy.ops.wm.open_mainfile(filepath=r'C:\TEMP\_WEB\FPSWebTest\_tools\vmdump\models\disc.blend')
 import mathutils

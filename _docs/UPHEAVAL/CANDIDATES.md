@@ -1,6 +1,6 @@
 # Upheaval Candidates Ledger
 
-Ranked architectural-change candidates. Accepted ≠ shipped — it means the
+Ranked architectural-change candidates. Accepted ≠ shipped - it means the
 argument held; implementation is a separate decision. Rejected entries stay
 recorded so they're not re-argued without new evidence.
 
@@ -19,8 +19,8 @@ still *decides* rather than predicts.
 
 ## Candidates
 
-### C5 — One world model: every entity kind is a shared sim + declared lane (UPHEAVAL MAX)
-- **Status**: PROTOCOL SPINE LANDED (2026-10-08) — the wire half of the
+### C5 - One world model: every entity kind is a shared sim + declared lane (UPHEAVAL MAX)
+- **Status**: PROTOCOL SPINE LANDED (2026-10-08) - the wire half of the
   end state is done: all seven entity kinds declared in
   `shared/worldModel.ts`, every server→client payload generated from
   declarations, inbound intents+packets+rosters+envelopes shape-checked
@@ -28,7 +28,7 @@ still *decides* rather than predicts.
   suite (44 checks) pins declaration↔union↔codec, and `claimsAccepted=
   false` refuses remaining combat claims on dedicated. P2P hosts run
   RoomMoveSim + RoomWeaponSim so peer reports are judged, not trusted.
-  What remains of the end state: the client-side mirror — replicas
+  What remains of the end state: the client-side mirror - replicas
   still hand-build objects from wire rows rather than consuming the
   declaration (generated `kind.make()` + replayed sim = the
   "Room-as-replica" lead below). Server-side claim layer is residual:
@@ -38,39 +38,39 @@ still *decides* rather than predicts.
   maximally clean + robust" (2026-10-07). Subsumes C1 (entry slice) and
   C4 (the lane registry this makes non-optional).
 - **The end state**: `shared/` holds the sims for EVERY interactive
-  entity kind — players, projectiles, balls, creatures, deployables,
+  entity kind - players, projectiles, balls, creatures, deployables,
   pickups, flags, heals/damage. The server runs the authoritative `Room`.
   The client runs the same `Room` as a predicted mirror: local entities
   predicted, remote entities replayed from edges, everything presented
   from one codepath. Nothing interactive is client-decided; nothing
   visual is wire-decided.
-- **One wire vocabulary for all kinds**: each kind declares itself ONCE —
+- **One wire vocabulary for all kinds**: each kind declares itself ONCE - 
   `{ simFields, edgeFields, echoFields, spawn edge, gone edge, localMap }`.
   sim/edge/echo channels already exist as a concept in
-  `FIELD_CHANNELS` (stateHash.ts) — C5 makes the declaration the *only*
+  `FIELD_CHANNELS` (stateHash.ts) - C5 makes the declaration the *only*
   implementation. Spawn/tick/gone/hash/diff are generated per kind from
   the table; no per-kind protocol fields, no per-kind hash body, no
   per-kind compare block.
 - **What dies (counted)**:
-  - The entire claim layer — ~2,750 lines (server 1,906 + shared ~350 +
+  - The entire claim layer - ~2,750 lines (server 1,906 + shared ~350 +
     client ~500): shotClaims, combatAoe, combatBlast, claimLedger×2,
     envClaims, CombatHandler, combatCharge, impact.ts claim senders.
-    Every reject-warn class measured in the census dies with it — the
+    Every reject-warn class measured in the census dies with it - the
     code can't express a client-outcome claim anymore.
   - Five hand-written replica lanes (~200 lines × seams): one
     kind-table + one generated compare/diff/report replaces
     stateDebug's five blocks, stateHash's five bodies, TickLoop's five
     computations, protocol's parallel hash/fields slots.
   - The "Nth copy of a lane-drift bug" class (changelog 2.156, 2.160,
-    2.161, 2.163, 2.165–2.169 — eight entries in one week, same class).
+    2.161, 2.163, 2.165 - 2.169 - eight entries in one week, same class).
   - The claim-vs-sim authority asymmetry: movement's predict/reconcile
     becomes the ONLY model in the game.
 - **What stays**: server authority over every outcome (invariant);
   client prediction of everything local-visible (WYSIWYG mandate);
-  per-kind *content* (a flag isn't a ball — the table declares the
+  per-kind *content* (a flag isn't a ball - the table declares the
   difference, the machinery doesn't).
 - **Costs (honest, even when effort is free)**:
-  - Every entity kind must now satisfy `shared/` determinism — no
+  - Every entity kind must now satisfy `shared/` determinism - no
     ambient time/RNG, seeded everything. Kinds that currently cheat
     (client-decided projectile spawns, any Math.random in sim reach)
     must be made deterministic or declared non-sim. This is the real
@@ -78,29 +78,29 @@ still *decides* rather than predicts.
     not aspirational.
   - Client CPU grows: full local mirror of the world sim. Soak-proven
     for 16 bots; needs a measured budget for full-lobby scale.
-  - Wire shape changes — a protocol generation boundary. Old
+  - Wire shape changes - a protocol generation boundary. Old
     clients/servers can't mix across it; the game ships client+server
     together so this is a versioned cut, not a compat problem.
   - Predicted-mirror adds a desync surface movement already manages
-    (correction/replay) — C5 inherits that machinery for every kind,
+    (correction/replay) - C5 inherits that machinery for every kind,
     which is exactly why it's robust: ONE correction path, not N.
-- **Sequencing**: C1 is the first slice of C5 — BoltLauncher through
+- **Sequencing**: C1 is the first slice of C5 - BoltLauncher through
   `RoomProjectiles.spawn` proves "server-sims + client-predicts" for the
   hardest kind (fast, bouncy, player-owned). Then kind-by-kind table
   adoption; claim-layer modules deleted last, when nothing calls them.
 - **Falsifier**: if any interactive kind turns out to *need*
   client-decided outcomes (a latency argument prediction can't cover),
-  C5's universal claim is falsified — that kind stays a declared
+  C5's universal claim is falsified - that kind stays a declared
   exception in the table, and the table still wins.
 
-### C1 — Kill the combat claim layer (server-simmed projectiles)
-- **Status**: LANDED 2026-10-01 (was the entry slice of C5) — 'shot' wire
+### C1 - Kill the combat claim layer (server-simmed projectiles)
+- **Status**: LANDED 2026-10-01 (was the entry slice of C5) - 'shot' wire
   claim deleted end-to-end; shotFired intent is the only path; all bodied
   weapons server-simmed (burst pellet-index echo binding; proxy/satchel
   server sticks). Only true hitscan (melee/LG/repair/healbeam/slam) +
   armed deployables remain on claims. Residual claim layer: ~50 lines of
   rewind util + skill adjudication (see C5 status).
-- **Model collapse**: projectiles join movement's predict/reconcile —
+- **Model collapse**: projectiles join movement's predict/reconcile - 
   client predicts a shell locally on fire intent, server sims truth,
   outcomes broadcast. One sim, no adjudication.
 - **Pain surface (measured, 2026-10-07 run)**: ~1,900 lines server-side
@@ -109,13 +109,13 @@ still *decides* rather than predicts.
   claim-validation lines and ~500 client claim-side lines (impact.ts 501,
   claimLedger 176). Warn census from the user's live log: `projectileId:
   invalid or oversized` (recurring), `flight blocked by structure`,
-  `end ~1000m beyond reach`, `no known projectile — spawn claim never
+  `end ~1000m beyond reach`, `no known projectile - spawn claim never
   arrived` (+16 suppressed), `fire rate (flood: 4/s)`, `dropped deferred
   claims`. Every one of these categories is a claim-model disagreement
   that cannot exist when the server sims the shell.
 - **Feasibility confirmed**: `RoomProjectiles.spawn(ownerId, weaponType,
   origin, dir, ownerVel)` already sims owner-class shells authoritatively
-  and already broadcasts `projectileCreated` — bots ride it today. The
+  and already broadcasts `projectileCreated` - bots ride it today. The
   human pilot is a re-route, not a new system.
 - **What dies**: `shot`/`aoeShot` claims, claimLedger (both ends),
   deferrals, `validateAoeClaim`, projectileId plumbing, every reject-warn
@@ -123,48 +123,48 @@ still *decides* rather than predicts.
 - **What stays predicted (WYSIWYG mandate)**: local shell spawn/arc/
   blast, blast knockback on everyone, self-splash, hitmarker+numbers.
   Only the *outcome declaration* (damage/kill/exclude math) moves to the
-  server sim — feedback fires on predicted contact and reconciles.
+  server sim - feedback fires on predicted contact and reconciles.
 - **Costs**: hit-confirm ≤ half-RTT (predicted feedback covers it);
   server CPU sims all live shells (bounded, soak-proven); predicted→server
   shell reconciliation keyed on the spawn echo.
-- **Pilot** (done — generalized to every bodied weapon 2026-10-01): one weapon class (BoltLauncher) server-simmed end-to-end —
+- **Pilot** (done - generalized to every bodied weapon 2026-10-01): one weapon class (BoltLauncher) server-simmed end-to-end - 
   human `shotFired` → `RoomProjectiles.spawn` → outcomes broadcast;
   client keeps its predicted shell + feedback, drops the `shot`/`aoeShot`
   senders for that class only. Observable verdict: shot/AOE reject warns
   for that class reach zero; `shotRejected` can't exist for it.
-- **Rollback cost**: low — claim path stays wired, gate per weapon class.
-- **Ponytail/ultra pass (2026-10-07)**: pilot shrunk to three gates —
+- **Rollback cost**: low - claim path stays wired, gate per weapon class.
+- **Ponytail/ultra pass (2026-10-07)**: pilot shrunk to three gates - 
   (a) server `shot` handler: BoltLauncher → `room.projectiles.spawn`,
   skip validation; (b) client: BoltLauncher → skip sendShot/sendAOEShot,
   predicted shell unchanged; (c) ~15 lines stamping the
   `projectileCreated` id onto the nearest unmatched predicted shell.
-  No flag config, no reconcile framework, no pairing ledger — the nonce
+  No flag config, no reconcile framework, no pairing ledger - the nonce
   existed to join two claims and there's only one shell now. Everything
   else in the claim layer stays loaded but dead-for-Bolt until the pilot
   proves out; then it's deletion, not migration.
 
-### C4 — One replicated-lane implementation (unify the 5 hash channels)
+### C4 - One replicated-lane implementation (unify the 5 hash channels)
 - **Status**: SUBSUMED BY C5 (upheaval-max, 2026-10-07). Under effort-
   free ranking the "wait for the next bug" laziness argument flips: the
   kind-table is no longer speculative dedup, it's the canonical shape of
-  the world model — every lane *must* declare itself once or it isn't a
+  the world model - every lane *must* declare itself once or it isn't a
   kind. C4's evidence (five live drift fixes in a week) stands as proof
   the hand-written-lane approach can't stay.
 - **The duplication (measured)**: five near-identical implementations of
   "server edges → local replica map → lane hash → streak-hysteresis →
   per-id diff → warn". `shared/stateHash.ts` has 5 ~15-line hash bodies
-  (~85% identical FNV-sum, differing only in field selection — correctly
+  (~85% identical FNV-sum, differing only in field selection - correctly
   per kind). `client/core/stateDebug.ts` has five ~35-line
-  compare-and-report blocks (lines 328–480, ~170 lines, differing only in
+  compare-and-report blocks (lines 328 - 480, ~170 lines, differing only in
   local-map extraction + diff formatting). TickLoop repeats the five
   computations; protocol.ts carries 5 parallel `*Hash`/`*Fields` slots.
 - **Why the class is live, not theoretical**: changelog 2.156 (deploy
   hash semantics fabricated client-side), 2.160/2.161 (deployGone/cull
-  missed own plants — two separate lane copies), 2.163 (deployFields diff
+  missed own plants - two separate lane copies), 2.163 (deployFields diff
   added to one lane at a time), 2.167 (ballFields added as the fifth
-  copy). Every fix lands on ONE lane's copy of the pattern — the bugs
+  copy). Every fix lands on ONE lane's copy of the pattern - the bugs
   re-bloom on the next lane.
-- **The upheaval**: a lane *declaration*, not five bodies —
+- **The upheaval**: a lane *declaration*, not five bodies - 
   `{ compute(map), extract(world), diffEntry(fields) }` per kind, one
   shared compare+streak+report loop, one wire slot shape (`replicaHashes:
   Record<kind, {hash, fields}>` instead of five named slots). Server side:
@@ -172,56 +172,56 @@ still *decides* rather than predicts.
 - **What dies**: ~200 duplicated lines across the four seams; the
   "add kind K" cost drops from touching 4 files/5 codepaths to one table row.
 - **Costs**: per-kind diff formatters must survive as data (they're the
-  semantic payload — e.g. creature `state` churn vs deploy `owner`);
+  semantic payload - e.g. creature `state` churn vs deploy `owner`);
   wire shape change needs a compat story or a protocol bump.
 - **Pilot**: fold the two *most recently diverging* lanes (deploy + ball)
-  onto a shared `checkLane` driver inside stateDebug only — proves the
+  onto a shared `checkLane` driver inside stateDebug only - proves the
   table shape without touching the wire, then expand.
 - **PILOT LANDED 2026-11-24**: deploy + ball lanes folded onto
-  `runHashLane` in `stateDebug.ts` — each lane now declares
+  `runHashLane` in `stateDebug.ts` - each lane now declares
   `{kind, extract, perKey, warnWhy, transientWhy}`; hash →
   mismatch-gated `kindFieldDiffs` → detail → `laneCheck` runs once.
   Creature lane stays hand-written (its diff-heal is extra duty, not a
-  compare); flag/pickup are next (they're already thin — no fields).
+  compare); flag/pickup are next (they're already thin - no fields).
 - **EXPANSION LANDED 2026-11-24**: all five fidelity lanes now fold onto
-  `runHashLane` — flag + pickup as plain declarations (flag keeps its
+  `runHashLane` - flag + pickup as plain declarations (flag keeps its
   `states=` detail via `spec.detail`), creature via two new spec hooks:
   `onDiff` (its replica-label heal is extra duty on a field diff, not a
   compare) and `perKeyFrom: 'values'` (escalation keys on id+field+value-
   pair so healthy state cycling stays quiet). Remaining: server-side
-  `emitReplicaLanes()` + the `replicaHashes: Record<kind,…>` wire-slot
+  `emitReplicaLanes()` + the `replicaHashes: Record<kind,...>` wire-slot
   unification (needs a compat story).
 
-### C2 — Full lockstep / GGPO input-only netcode
-- **Status**: REJECTED — trades working authority-by-construction for a
+### C2 - Full lockstep / GGPO input-only netcode
+- **Status**: REJECTED - trades working authority-by-construction for a
   worse desync model (every desync becomes everyone's problem); the game
   already owns a stronger model on its busiest lane.
 
-### C3 — Sim-in-a-WebWorker
-- **Status**: REJECTED as upheaval — moves jank, doesn't remove a failure
+### C3 - Sim-in-a-WebWorker
+- **Status**: REJECTED as upheaval - moves jank, doesn't remove a failure
   class; adds a serialization boundary on shared types.
 
 ## Open hunt areas (unscored leads)
 
-- (Entity-kind unification was scored 2026-10-07 — it became C4, #2.)
+- (Entity-kind unification was scored 2026-10-07 - it became C4, #2.)
 - Room-as-replica: client runs a local `Room` for *everything*, not just
-  predicted movement — server snapshot becomes a reconciliation source
-  for the full world. Subsumes C1 but 5–10× the migration surface.
+  predicted movement - server snapshot becomes a reconciliation source
+  for the full world. Subsumes C1 but 5 - 10× the migration surface.
   PARTIALLY LANDED (2026-10-08): `client/src/game/replicas.ts` now owns
   the single roster-reconcile lifecycle every kind shares (live set →
   dead-evict → ensure → apply → reap) and the worldModel declarations
-  exist to generate `kind.make()` — what remains is the replicas
+  exist to generate `kind.make()` - what remains is the replicas
   themselves consuming the declaration instead of hand-built classes.
 
-### C5 — Navigation: route owns the runner, point-seek is escape-only
-- **Status**: LANDED (pilot) 2026-10-13 — `runner`+`ctx.route` legs ride
+### C5 - Navigation: route owns the runner, point-seek is escape-only
+- **Status**: LANDED (pilot) 2026-10-13 - `runner`+`ctx.route` legs ride
   the flood carrot every think (pure pursuit); steerer beelines routed
   hops at any range. capRun 0 caps/480s → grab@108s, cap@~176s.
 - **What dies when extended**: stale/orbitGd/orbitFails/traverseDir/
   passes (~100+ lines of orbit compensation in botLines.plan) shrink to
   "no-route fallback" only; seek-point becomes an escape hatch, not a
   navigation model. Next: `running` transits, then soak-verified retire.
-- **Cost**: offline bots have no flood (`ctx.route` undefined) — they
+- **Cost**: offline bots have no flood (`ctx.route` undefined) - they
   keep the old machinery; port a light flow field or accept it.
 - **Ref**: `_docs/2026-10-13_BOT_NAV_ORBITS.md`
 
@@ -230,7 +230,7 @@ still *decides* rather than predicts.
 
 ## Pilot history
 
-- 2026-11-02 — C5 client-mirror pilot (ball kind): added client/src/game/kindMake.ts
+- 2026-11-02 - C5 client-mirror pilot (ball kind): added client/src/game/kindMake.ts
   factory registry (registerMake/makeKind/hasMake) and routed netBallSpawn
   construction through makeKind('ball', m, ctx) instead of 
 ew Ball(...).
@@ -241,8 +241,8 @@ ew Ball(...).
   factory call site. Remaining 5 kinds (deploy/flag/pickup/creature/player)
   still hand-build; next pilot extends the registry to one of them.
 
-### C6 — One position authority per rendered thing (marker anchors + ground truth)
-- **Status**: LANDED 2026-11-13 — anchors half landed with the
+### C6 - One position authority per rendered thing (marker anchors + ground truth)
+- **Status**: LANDED 2026-11-13 - anchors half landed with the
   `onScreen`-gated mem-marker fix in remotes.ts (all three indicator
   writers now anchor `body.position + renderLift`; contact coords only
   survive as the designed last-known feature while no body is on
@@ -253,16 +253,16 @@ ew Ball(...).
   and `clipmapSurfaceHeight` mirrors per-level samplers CPU-side. The
   drawn surface is now a provable lower bound of the collider (bound
   pinned by lodMin.test.ts). Verified: buttes horizon shot reads
-  natural — no skyline scalloping; 758 client tests + tsc clean.
-- **Status (prior)**: RANKED 2026-11-13 — evidence is two same-class bugs in
+  natural - no skyline scalloping; 758 client tests + tsc clean.
+- **Status (prior)**: RANKED 2026-11-13 - evidence is two same-class bugs in
   five days, fresh, not theoretical.
 - **The class**: anything the screen shows has ONE owner that decides
   where it is. Twice now a second owner positioned it:
-  - 2026-11-08 changelog: IFF marker flicker — headhuntBadges wrote
+  - 2026-11-08 changelog: IFF marker flicker - headhuntBadges wrote
     `position+1.6`, remotes lane wrote `position+renderLift`, same id.
-  - 2026-11-13: detached marker — intel `contact.x/y/z` overwrote the
+  - 2026-11-13: detached marker - intel `contact.x/y/z` overwrote the
     body anchor for stale contacts while the body was on-screen.
-  - Sibling: remote under-terrain — sim `getHeight`/`hmChord` vs drawn
+  - Sibling: remote under-terrain - sim `getHeight`/`hmChord` vs drawn
     clipmap `getRenderedHeight`, two "ground" truths; F1 patch lifted
     the *remote* case but pickups/corpses/balls/deployables still can
     bury, and wire-below-drawn dips remain honest-but-invisible.
@@ -271,35 +271,35 @@ ew Ball(...).
     replica itself produced (`remotePlayer.position + renderLift` or
     nothing). Intel contacts carry *detection state* (fresh/mem/stale
     styling), never coordinates. "Either the body owns the point or
-    nobody draws it" — a detached marker becomes unexpressible.
+    nobody draws it" - a detached marker becomes unexpressible.
   - **Ground**: min-filter the clipmap LOD height reduction so the
     drawn surface is a provable LOWER bound of the sim surface. "Under
-    terrain" stops existing for every entity kind at once — no
+    terrain" stops existing for every entity kind at once - no
     per-kind patch. Residual flips to "slightly above a coarsened dip",
     which is shootable-honest.
 - **What dies**: the marker-detach class (2 occurrences/5 days); the
   F1 conditional lift's residual cases; every future "X renders inside
   terrain" report for any entity kind.
-- **Costs**: anchors — intel markers can no longer hold a last-known
+- **Costs**: anchors - intel markers can no longer hold a last-known
   spot for an off-screen fresh contact, but that's allowed: mem markers
   keep `contact` coords (no body to contradict). The rule
   is only that a coordinate source loses to a live body, always.
-  Ground — distant terrain reads very slightly deflated; min-filter
+  Ground - distant terrain reads very slightly deflated; min-filter
   can exaggerate thin spikes downward (one low vertex drags a cell);
   a percentile filter (say p5) instead of hard min is the cheap
   fallback if that reads badly.
-- **Pilot**: anchors first — it's ~30 lines: strip coordinate reads
+- **Pilot**: anchors first - it's ~30 lines: strip coordinate reads
   from the intel-contact path in remotes.ts so contact only gates
   styling/visibility; observable verdict = a stale-contact sweep while
   the body is on-screen can never move the marker off the body
   (headless repro: force contact.fresh=false with body on-screen).
-  Ground second — pilot on the mid-ring cell reduction only;
+  Ground second - pilot on the mid-ring cell reduction only;
   falsifier = distant skyline visibly scallops or bodies float >2m on
   typical map cells.
 - **Rollback**: both halves are local-render only; wire untouched.
 
-### C7 — Derive, don't arbitrate: the claim-free spawn frame
-- **Status**: PILOT 2026-11-24 — `claimLedger.rewindFrame` derives
+### C7 - Derive, don't arbitrate: the claim-free spawn frame
+- **Status**: PILOT 2026-11-24 - `claimLedger.rewindFrame` derives
   origin (hermite pos + MUZZLE_LEAD) and ownerVel (lerped shadow vel)
   when the journal reaches fireAt; claim pos ignored on the derived
   path, claim vel bounded to VEL_FRAME_SLACK=45 else shadow wins.
@@ -307,34 +307,34 @@ ew Ball(...).
   `shot.frameDerive`/`shot.frameThin`/`shot.frameVelBound` heartbeat
   counters. claimOrigin/ownerVelOf moved to claimLedger.ts.
   **dir = declared claim field** (REVIEW 2026-11-24): aim is unbounded
-  between moveReport samples — a 180° flick inside the journal gap is
+  between moveReport samples - a 180° flick inside the journal gap is
   honest play, so a derived dir would punish exactly the shots it must
   accept, and any angular bound loose enough for flicks catches nothing.
   The claim is the only carrier of fire-instant aim; derivation
   rejected, not deferred.
-- **Prior**: PROPOSED 2026-11-23 — full audit in
+- **Prior**: PROPOSED 2026-11-23 - full audit in
   `_docs/2026-11-23_NET_TRUST_BOUNDARY_AUDIT.md`. Evidence: prod
-  `body refuse`/`aoe-refuse` forensics — painted hits refused 16-41m out
+  `body refuse`/`aoe-refuse` forensics - painted hits refused 16-41m out
   when the per-field `ownerVel` gate silently swapped claim velocity for
-  a stale shadow (gate removed in `edea3619`, but the *pattern* — every
-  spawn field carrying its own asymmetric gate — is what keeps blooming
+  a stale shadow (gate removed in `edea3619`, but the *pattern* - every
+  spawn field carrying its own asymmetric gate - is what keeps blooming
   honest-play refusals).
 - **The upheaval**: `shotFired` becomes a pure intent (`fireAt`,
   `weaponType`, `shotId`); the server rewinds the shooter's OWN shadow
-  to fireAt and derives origin/dir/ownerVel — the same "inputs up, truth
+  to fireAt and derives origin/dir/ownerVel - the same "inputs up, truth
   down" model movement already uses. Nothing left to forge or desync
   against.
 - **What dies**: `claimOrigin`, per-field spawn gates, `spawnWarp`
   forensics, the 3m clamp path. **What stays**: clamped-claim path as
   the declared fallback for rewind-thin shooters (reconnect, tab-resume).
 - **Falsifier**: rewind-thin shooters get worse spawn frames than
-  clamped claims — pilot keeps the claim fields sent-but-ignored behind
+  clamped claims - pilot keeps the claim fields sent-but-ignored behind
   a history-thickness check.
 
-## Open hunt areas (unscored leads) — addendum 2026-11-13
+## Open hunt areas (unscored leads) - addendum 2026-11-13
 - Remote-presentation lane count keeps growing: interp / DR simStep /
   edge-replay MoveSim (C4 pilot) / floorToGround floors now all own a
   slice of "where is this remote". C5's remote-replica unification is
   the structural answer; watch whether edge-replay eats interp's role
-  first — if it does, floorToGround and half of remoteInterp can die
+  first - if it does, floorToGround and half of remoteInterp can die
   rather than be unified.

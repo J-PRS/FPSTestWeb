@@ -9,7 +9,7 @@ import type { Terrain } from '../world/terrain';
 
 const flatTerrain = { getHeight: (): number => 0 } as unknown as Terrain;
 
-// Minimal SweepHost stand-in — tickRemote only reads config/canBounce/
+// Minimal SweepHost stand-in - tickRemote only reads config/canBounce/
 // rayFired, runs sweepTerrain on pos/prevPos, then explode()/stickAt().
 function remoteHost(config: Partial<ProjectileConfig>, from: [number, number, number], to: [number, number, number]): Projectile & { exploded: boolean; stuck: boolean; } {
   const h = {
@@ -31,7 +31,7 @@ function remoteHost(config: Partial<ProjectileConfig>, from: [number, number, nu
 describe('tickRemote', (): void => {
   it('pops a contact-fused replica (no armTime/bounce/stick/embed) on terrain', (): void => {
     // Plasma-shaped config: the server's destroy edge is a loss-prone
-    // hint — without a terrain sweep the replica streaks ~870m through
+    // hint - without a terrain sweep the replica streaks ~870m through
     // the world until the 10s backstop.
     const h = remoteHost({}, [0, 5, 0], [0, -5, 0]);
     expect(tickRemote(h, flatTerrain)).toBe(true);
@@ -46,7 +46,7 @@ describe('tickRemote', (): void => {
 });
 
 // A remote shell seeds renderOffset so it visibly leaves the shooter's
-// rendered muzzle — the blend must converge on sim truth fast enough
+// rendered muzzle - the blend must converge on sim truth fast enough
 // that dodgers never aim at the decoy.
 describe('remote muzzle blend', (): void => {
   it('rendered converges on the true path inside ~200ms, pos never lies', (): void => {
@@ -60,12 +60,12 @@ describe('remote muzzle blend', (): void => {
       p.update(dt, flatTerrain);
       // Sim truth is untouched by the visual offset; rendered may lead
       // pos by the sub-cell ballistic remainder (cellAcc · vel ≤ 50ms
-      // of flight) — the grid holds pos, the remainder draws the arc.
+      // of flight) - the grid holds pos, the remainder draws the arc.
       const cellLead = p.vel.length() * 0.05;
       expect(p.rendered.distanceTo(p.pos)).toBeLessThanOrEqual(p.renderOffset.length() + cellLead + 1e-6);
     }
-    // τ=0.05 exp decay: ~0.03% of the offset survives 400ms — invisible.
-    // rendered still leads pos by the live cell remainder — assert the
+    // τ=0.05 exp decay: ~0.03% of the offset survives 400ms - invisible.
+    // rendered still leads pos by the live cell remainder - assert the
     // blend (renderOffset), not the remainder, converged.
     expect(p.renderOffset.length()).toBeLessThan(1e-3);
     p.dispose();

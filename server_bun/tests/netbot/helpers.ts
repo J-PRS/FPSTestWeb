@@ -9,7 +9,7 @@ import { BOT_LOADOUTS, botClassForLoadout } from '../../../shared/botLoadouts.ts
 import type { NdModule } from '../../../tools/netbot/rtcSocket.ts';
 
 // Real-socket tier: an actual Bun.serve + actual WebSocket clients, so the
-// join/tick/claim pipeline runs the same code path a browser would — the
+// join/tick/claim pipeline runs the same code path a browser would - the
 // scenario suite drives GameServer in-process and structurally cannot
 // produce reorders or lifecycle gaps. LatencyLink supplies the jitter that
 // makes claims race their spawn registrations.
@@ -27,7 +27,7 @@ export function bootServer(): { gs: GameServer; server: ReturnType<typeof Bun.se
     },
     fetch(req, srv) {
       const url = new URL(req.url);
-      // Netbots fetch the room's field the way the browser does —
+      // Netbots fetch the room's field the way the browser does - 
       // without this every bot falls back to heightmap.bin regardless
       // of the room's actual map, and mirror-vs-shadow sims diverge
       // tens of meters at every terrain contact.
@@ -48,7 +48,7 @@ export function bootServer(): { gs: GameServer; server: ReturnType<typeof Bun.se
 
 export const sleep = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms));
 
-/** Poll `cond` every 250ms until true or the deadline passes — returns
+/** Poll `cond` every 250ms until true or the deadline passes - returns
  *  the outcome so the caller's expect() still fails the same way. Fixed
  *  sleep windows were the flake source: engagement timing varies wildly
  *  under CI scheduling while the property under test (claims resolve)
@@ -63,7 +63,7 @@ export const until = async (cond: () => boolean, maxMs: number): Promise<boolean
 };
 
 /** Starvation-aware `until`: while `progress()` keeps increasing the
- *  deadline extends by `extendMs` per check — a suite-starved bot still
+ *  deadline extends by `extendMs` per check - a suite-starved bot still
  *  ticks, just slower, and punishing a slow start with a wall deadline
  *  was the wsFight flake. A genuine stall (no progress for extendMs)
  *  still fails at the base deadline; `hardCapMs` bounds total wait so a
@@ -91,7 +91,7 @@ export const untilProgress = async (
   return cond();
 };
 
-// node-datachannel resolves from server_bun/node_modules — injected into
+// node-datachannel resolves from server_bun/node_modules - injected into
 // netbot's RTC transport rather than imported inside tools/.
 export const nd = await import('node-datachannel').then((m) => ((m as { default?: NdModule }).default ?? m) as NdModule).catch(() => null);
 
@@ -123,24 +123,24 @@ export function mkNetbots(): {
 
   const spawn = async (n: number, link: LatencyOpts | LatencyOpts[], opts: SpawnOpts = {}) => {
     // NETBOT_URL override: drive the same scenarios at a REAL remote
-    // server (tunnel soaks — LatencyLink still wraps the socket, so a
+    // server (tunnel soaks - LatencyLink still wraps the socket, so a
     // harsh-WAN profile stacks synthetic jitter on the true WAN path).
     const url = process.env.NETBOT_URL;
     if (!url) {env = bootServer();}
     for (let i = 0; i < n; i++) {
       const transport = opts.transports?.[i % opts.transports.length] ?? 'ws';
-      // Kit and tier declared up front like a real loadout pick — the
+      // Kit and tier declared up front like a real loadout pick - the
       // squad-role weighting reads armorClass off roster entries.
       const lo = BOT_LOADOUTS[i % BOT_LOADOUTS.length]!;
       const li = Array.isArray(link) ? link[i % link.length]! : link;
-      // Remote runs share one live server across runs — a parked seat from
+      // Remote runs share one live server across runs - a parked seat from
       // a previous test still claims `nb_0`, so nonce the ids per HARNESS
       // (process.pid collides: every test file in a run shares it).
       const id = url ? `nb_${nonce}_${i}` : `nb_${i}`;
       const nc = new NetClient(url ?? env!.url, id, new LatencyLink(li), { transport, rtc: nd ? { nd } : undefined, room: opts.room, mode: opts.mode, bots: opts.bots, armorClass: botClassForLoadout(lo) });
       const bot = new NetBot(nc, { ...opts, loadout: lo });
       bots.push({ nc, bot });
-      // Staggered connects — a burst of simultaneous socket opens made
+      // Staggered connects - a burst of simultaneous socket opens made
       // some joins never land (silent ghost sockets), exactly the flake
       // a join-retry now papers over.
       await nc.connect();

@@ -15,7 +15,7 @@ const ctx = (over: Partial<BrainCtx> = {}): BrainCtx => ({
   ...over,
 } as BrainCtx);
 
-describe('attention cone — committed hunts tunnel', () => {
+describe('attention cone - committed hunts tunnel', () => {
   const EAST = mkEnemy('east', 60, 0);       // on the focus bearing
   const BEHIND = mkEnemy('behind', -60, 0);  // opposite the bearing
   const FACE = mkEnemy('face', -10, 0);      // behind but inside 25m reflex
@@ -37,7 +37,7 @@ describe('attention cone — committed hunts tunnel', () => {
   });
 });
 
-describe('dodge horizon — anticipation by shell velocity', () => {
+describe('dodge horizon - anticipation by shell velocity', () => {
   const dest = { x: 0, y: 0, z: 100 };
 
   it('a closing shell at 40m reads as arriving - vel anticipates', () => {
@@ -59,7 +59,7 @@ describe('dodge horizon — anticipation by shell velocity', () => {
   });
 });
 
-describe('finisher bias — wounded outranks near', () => {
+describe('finisher bias - wounded outranks near', () => {
   const st = newHuntState(pos, 'medium');
   const WOUNDED = mkEnemy('wounded', 80, 0, 0.3);
   const HEALTHY = mkEnemy('healthy', 50, 10, 1);

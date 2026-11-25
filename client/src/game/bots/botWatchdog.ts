@@ -39,7 +39,7 @@ export class BotWatchdog {
   private readonly stuckWindows = new Map<string, number>();
   private idleWindows = 0;
 
-  /** Jersey swap — samples migrate so the same body keeps its
+  /** Jersey swap - samples migrate so the same body keeps its
    *  displacement anchor/warn state instead of restarting windows
    *  and leaving a dead-id entry behind. */
   rekey(oldId: string, newId: string): void {
@@ -60,7 +60,7 @@ export class BotWatchdog {
   }
 
   step(dt: number, bots: Iterable<WatchBot>): void {
-    // A hidden-tab stall lands as one giant frame — counting it as its
+    // A hidden-tab stall lands as one giant frame - counting it as its
     // real span closes travel windows over positions that never ticked,
     // so every bot reads "stuck" on resume. Clamp to one interval.
     this.t += Math.min(dt, WD_DT);
@@ -83,10 +83,10 @@ alive += 1;
     // Whole-squad freeze: every bot that finished a displacement window
     // this tick came up stuck. Two consecutive all-stuck ticks = brains
     // aren't producing travel at all (not just one wedged path).
-    if (stuckEval === 0) {return;} // nobody closed a window — keep the streak
+    if (stuckEval === 0) {return;} // nobody closed a window - keep the streak
     if (stuckNow === stuckEval && stuckEval >= Math.max(1, alive >> 1) && !this.matchOver()) {
       if ((this.idleWindows += 1) >= 2) {
-        this.log.warn(`all ${alive} bots pinned — <${WD_STUCK_D}m net travel per ${WD_STUCK_T}s window (brains not ticking?)`);
+        this.log.warn(`all ${alive} bots pinned - <${WD_STUCK_D}m net travel per ${WD_STUCK_T}s window (brains not ticking?)`);
         this.idleWindows = 0; // re-arm the counter, not the warning state
       }
     } else {
@@ -110,14 +110,14 @@ alive += 1;
     if (disp < WD_STUCK_D && !this.matchOver()) {
       if (!this.stuck.has(bot.playerId)) {
         this.stuck.add(bot.playerId);
-        this.log.warn(`bot ${bot.playerId} stuck — only ${disp.toFixed(1)}m net travel in ${WD_STUCK_T}s (wedged or brain loop?)`);
+        this.log.warn(`bot ${bot.playerId} stuck - only ${disp.toFixed(1)}m net travel in ${WD_STUCK_T}s (wedged or brain loop?)`);
       }
       this.recover(bot);
       return 'stuck';
     }
     if (this.stuck.delete(bot.playerId)) {
       this.stuckWindows.delete(bot.playerId);
-      this.log.info(`bot ${bot.playerId} unstuck — ${disp.toFixed(1)}m net travel`);
+      this.log.info(`bot ${bot.playerId} unstuck - ${disp.toFixed(1)}m net travel`);
     }
     return 'ok';
   }
@@ -142,7 +142,7 @@ alive += 1;
     this.log.info(`bot ${bot.playerId} unstick teleport after ${n - 1} failed boosts`);
   }
 
-  /** Render-side leg — model position vs its own last sample. Feet sit
+  /** Render-side leg - model position vs its own last sample. Feet sit
    *  EYE below the logical pos; only the delta matters. */
   private checkRender(bot: WatchBot, logicD: number): void {
     const have = bot.model.getModelPosition(_wdPos);
@@ -156,7 +156,7 @@ alive += 1;
     rp.copy(_wdPos);
     if (logicD > 1.5 && renderD < 0.2 && !this.stalled.has(bot.playerId)) {
       this.stalled.add(bot.playerId);
-      this.log.warn(`bot ${bot.playerId} render stalled — logic moved ${logicD.toFixed(1)}m, model moved ${renderD.toFixed(2)}m (tick/interp not running)`);
+      this.log.warn(`bot ${bot.playerId} render stalled - logic moved ${logicD.toFixed(1)}m, model moved ${renderD.toFixed(2)}m (tick/interp not running)`);
     } else if (renderD > 0.5 && this.stalled.delete(bot.playerId)) {
       this.log.info(`bot ${bot.playerId} render recovered`);
     }

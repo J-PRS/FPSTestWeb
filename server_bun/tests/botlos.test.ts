@@ -21,7 +21,7 @@ describe('losClear', () => {
   });
 
   test('point-blank skips the march entirely', () => {
-    // A 2m gap is inside the coarsest probe — even a spike can't occlude.
+    // A 2m gap is inside the coarsest probe - even a spike can't occlude.
     expect(losClear(ctx(() => 999), V(0, 0, 0), V(1.9, 0, 0))).toBe(true);
   });
 
@@ -47,7 +47,7 @@ describe('losClear', () => {
   });
 
   test('eye height matters: a low berm blocks prone but not standing', () => {
-    // Berm at ground+1m — under BOT_EYE so a standing eye sees over it.
+    // Berm at ground+1m - under BOT_EYE so a standing eye sees over it.
     const berm = (x: number) => (x > 20 && x < 30 ? 1 : 0);
     expect(losClear(ctx(berm), V(0, 0, 0), V(50, 0, 0))).toBe(true);
     expect(BOT_EYE).toBeGreaterThan(1);

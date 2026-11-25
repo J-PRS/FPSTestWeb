@@ -1,6 +1,6 @@
 # Workflow: Robustify round
 
-Spec for one "Robustify skill" message — the recurring hardening loop.
+Spec for one "Robustify skill" message - the recurring hardening loop.
 
 ## Trigger
 
@@ -8,7 +8,7 @@ Spec for one "Robustify skill" message — the recurring hardening loop.
 
 ## Run
 
-1. Pick the next unhardened lane — rotate: registry capacity →
+1. Pick the next unhardened lane - rotate: registry capacity →
    validation → state lifecycle → spawn/resync → input window →
    log/warn/reject → storage → resume -> dedupe -> send-backpressure ->
    host-maps -> sync-fallback -> recent server-side edits -> rarest.
@@ -22,7 +22,7 @@ Spec for one "Robustify skill" message — the recurring hardening loop.
    `./node_modules/.bin/vitest run`; `cd server_bun &&
    ~/.bun/bin/bun test` + `bun x tsc --noEmit`. Scoped reruns while
    iterating, affected suite in full before reporting.
-5. Append §2.x to `_docs/ROBUSTIFY/ROBUSTIFICATION.md` — concrete
+5. Append §2.x to `_docs/ROBUSTIFY/ROBUSTIFICATION.md` - concrete
    evidence (repo actions + before/after), ends `### 2.x - end`.
 6. Prepend `YYYY-MM-DD - <summary>` to `changelog.txt` (ASCII only).
 7. Commit: `git add` explicit paths, one commit per concern. Never push.
@@ -30,9 +30,9 @@ Spec for one "Robustify skill" message — the recurring hardening loop.
 
 ## Checkpoint
 
-None — fully autonomous per round. JP steers between rounds only.
+None - fully autonomous per round. JP steers between rounds only.
 
 ## Done when
 
 The commit lands green with doc + changelog. A round that finds nothing
-shippable still ships a pin — never ends empty.
+shippable still ships a pin - never ends empty.

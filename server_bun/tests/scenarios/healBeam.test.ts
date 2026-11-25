@@ -4,7 +4,7 @@ import { mkRoom, pin, twoPlayers } from './harness.ts';
 
 // Heal beam rides the beam intent path like Lightning/Repair: shotFired
 // carries only aim, the room's honest ray names the contact, and when
-// it's a teammate healPool pays the tick — the shooter's jet tank is
+// it's a teammate healPool pays the tick - the shooter's jet tank is
 // the ammo. Enemies and non-contacts pay nothing.
 const HB = WeaponType.HealBeam;
 type Room = ReturnType<typeof mkRoom>;
@@ -28,7 +28,7 @@ describe('scenario: heal beam intent', () => {
   it('a teammate in reach heals + the shooter pays jet energy', () => {
     const room = mkRoom({ bots: 2 }, 'tdm');
     const [a, b] = twoPlayers(room);
-    a.team = 'alpha'; b.team = 'alpha'; // split-roster default — pin same side
+    a.team = 'alpha'; b.team = 'alpha'; // split-roster default - pin same side
     pin(room, a.id, { x: 0, y: 31, z: 0 });
     pin(room, b.id, { x: 10, y: 31, z: 0 }); // well inside HEALBEAM_RANGE
     b.health = 40;
@@ -38,7 +38,7 @@ describe('scenario: heal beam intent', () => {
     expect(room.moveSim.energyOf(a.id) ?? 0).toBe(tank - HEALBEAM_ENERGY);
   });
 
-  it('an enemy contact pays nothing — the beam stops on the body it pinned', () => {
+  it('an enemy contact pays nothing - the beam stops on the body it pinned', () => {
     const room = mkRoom({ bots: 2 }, 'tdm');
     const [a, b] = twoPlayers(room);
     a.team = 'alpha'; b.team = 'bravo';
@@ -60,7 +60,7 @@ describe('scenario: heal beam intent', () => {
     expect(b.health).toBe(40);
   });
 
-  it('a dry tank refuses the tick — no energy, no heal', () => {
+  it('a dry tank refuses the tick - no energy, no heal', () => {
     const room = mkRoom({ bots: 2 }, 'tdm');
     const [a, b] = twoPlayers(room);
     a.team = 'alpha'; b.team = 'alpha';

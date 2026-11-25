@@ -131,7 +131,7 @@ export class ServerBots {
 
   /** A human seated onto `team` - their spot replaces that side's
    *  weakest bot so the sides stay even (corpse preferred over a live
-   *  vanish, then lowest kills−deaths). */
+   *  vanish, then lowest kills-deaths). */
   retireWorst(team: string | undefined): void {
     this.roster.retireWorst(team);
   }
@@ -145,7 +145,7 @@ export class ServerBots {
   skillOf(id: string): BotSkill | undefined {
     return this.brains.get(id)?.skill;
   }
-  /** The brain's shared aim-turn tracker — botDrive reads it through
+  /** The brain's shared aim-turn tracker - botDrive reads it through
    *  DriveHost so yaw/pitch get the spring+noise model, not a ramp. */
   slewFor(id: string): BotSlew | undefined {
     return this.brains.get(id)?.slew;
@@ -336,7 +336,7 @@ export class ServerBots {
    *  brain may raise it again (cloak/mend/shield share the window). */
   private skillOffAt = new Map<string, Map<number, number>>();
   private static readonly SKILL_REARM_MS = 1500;
-  /** Instant Q-skill press: the bot's own declared skill only — the
+  /** Instant Q-skill press: the bot's own declared skill only - the
    *  ante + cooldown floor are the same terms onSkillUse enforces for
    *  a wire claim. Effects: dash/bounce ride applyImpulse, slam dives
    *  + lands a blast, blink/warp teleport toward the current goal with

@@ -4,7 +4,7 @@
 // 64 + index into DEMO_SPECIES, deploy/pickup kinds index DEMO_DEPLOY_KINDS /
 // DEMO_PICKUP_KINDS, and ball targetType is an index into the shared variant
 // arrays. A reorder or edit of any of those tables silently remaps every demo
-// ever recorded — the one durability failure the format can't detect by
+// ever recorded - the one durability failure the format can't detect by
 // itself. header.tableHash makes it loud: the writer stamps crc32 of the
 // canonical table serialization, and demovalidate compares it against the
 // running build so a drifted table surfaces as a warning on old clips.

@@ -1,4 +1,4 @@
-# edge-tts renders — mp3 per line per neural voice. alt['edge'] respell wins.
+# edge-tts renders - mp3 per line per neural voice. alt['edge'] respell wins.
 # Skips existing files. Run: python gen_edge.py  (from _tools/vgs_gallery)
 import asyncio, json, os, re
 import edge_tts

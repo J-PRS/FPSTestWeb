@@ -1,4 +1,4 @@
-// Maplab verbs smoke test — apply rock+scree on a synth field, screenshot.
+// Maplab verbs smoke test - apply rock+scree on a synth field, screenshot.
 //   bun _tools/e2e/_verbshot.ts <out.png>
 import { upStack } from './env.ts';
 import { launchClient, closeClient } from './browser.ts';

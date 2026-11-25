@@ -1,5 +1,5 @@
 /**
- * Tick-rate degradation — what happens to prediction when the authority
+ * Tick-rate degradation - what happens to prediction when the authority
  * can't hold its 30Hz cadence. Real netcodes break here first: queued
  * inputs pile up, corrections arrive stale, and clients free-run long
  * enough that the snap threshold produces teleports instead of healing.
@@ -52,7 +52,7 @@ const T = 30000;
 describe('netcode chaos: tick-rate degradation', () => {
   it('sustained 15Hz authority: corrections still converge, inputs all consumed', () => {
     const r = runBridge(field, { tick: { hz: 15 } }, sporty, RUN_S);
-    // Half cadence doubles the integration gap between authority echoes —
+    // Half cadence doubles the integration gap between authority echoes - 
     // bounds relax accordingly but must still hold.
     expect(r.corrections).toBeGreaterThan(0);
     expect(p95(r.postErr)).toBeLessThan(4);
@@ -63,7 +63,7 @@ describe('netcode chaos: tick-rate degradation', () => {
 
   it('2s authority stall mid-run: drift is bounded, first post-stall correction heals', () => {
     const r = runBridge(field, { tick: { stalls: [{ atMs: 4000, ms: 2000 }] } }, sporty, RUN_S);
-    // During the stall the authority freezes while the client free-runs —
+    // During the stall the authority freezes while the client free-runs - 
     // steady error MUST grow (that's the physics), and post-stall the
     // correction path must pull it back. Split the series at the stall.
     const during = r.errSeries.filter((_, i) => {

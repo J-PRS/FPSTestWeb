@@ -6,12 +6,12 @@ T1 layout differs from the T2 port (mis2spec.py):
   - teams are TeamGroup "Team0"|"Team1"  (=> alpha|bravo)
   - flag stand  = Item "flag"            inside the TeamGroup
   - team spawns = Marker "Drop Point"    inside SimGroup "DropPoints"
-  - buildings   = InteriorShape (T1 .dif — we can't render them; terrain
+  - buildings   = InteriorShape (T1 .dif - we can't render them; terrain
     still carries the baked base shadows, so the stands read fine)
   - terrain     = a zip .ted holding a GBLK .dtb (quadtree blocks handled
     by the vendored TribesToBlender decoder in t1terrain/)
 
-T1 playfield is the MIDDLE of a 3x3-tiled 2048m tile — mission coords sit
+T1 playfield is the MIDDLE of a 3x3-tiled 2048m tile - mission coords sit
 inside [-1024,1024], which is exactly our tileSize:2048 wrap. Heights are
 compressed into u8 with spec.heightScale = relief/125 (same trick the T2
 ports use: ctf.bin 0..255 -> 0..125m * heightScale).
@@ -35,7 +35,7 @@ from t1terrain import terrain as _terrain  # noqa: E402
 INSTANT_RE = re.compile(r'instant\s+(\w+)\s+"([^"]*)"\s*\{')
 FIELD_RE = re.compile(r'(\w+)\s*=\s*"([^"]*)"\s*;')
 
-TILE_M = 2048.0          # T1 tile span — mission coords live in [-1024,1024]
+TILE_M = 2048.0          # T1 tile span - mission coords live in [-1024,1024]
 HM_SCALE_M = 125.0       # our u8->meter scale before spec.heightScale
 
 
@@ -56,7 +56,7 @@ def parse_fields(block):
 
 
 def parse_objs(src, start=0, end_limit=None, team=None, in_drops=False):
-    """Yield (cls, name, fields, team, in_drops) — team from enclosing
+    """Yield (cls, name, fields, team, in_drops) - team from enclosing
     TeamGroup, in_drops from enclosing SimGroup "DropPoints"."""
     pos = start
     limit = end_limit if end_limit is not None else len(src)
@@ -120,7 +120,7 @@ def orient(hm, flip):
 
 def calibrate(hm, anchors):
     """T1 mission coords aren't centered on the tile and the .dtb row
-    order differs from world axes — brute-force the dihedral flip plus
+    order differs from world axes - brute-force the dihedral flip plus
     the (dx,dy) offset that puts every anchor on its baked dirt.
     anchors = [(mis_x, mis_y, mis_z), ...].  -> (hm_oriented, dx, dy)"""
     n = hm.shape[0] - 1

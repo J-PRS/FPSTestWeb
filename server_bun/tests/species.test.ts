@@ -2,7 +2,7 @@ import { describe, it, expect } from 'bun:test';
 import { SPECIES, speciesFamily, type SpeciesFamily } from '../../shared/species.ts';
 import { SPECIES_FAMILY } from '../../shared/creatureSim.ts';
 
-// SPECIES is the creature registry — a data row both ends resolve by
+// SPECIES is the creature registry - a data row both ends resolve by
 // name from the wire. A row pointing at a family with no sim means the
 // creature spawns and then never steps; a missing stat silently reads
 // as zero health or zero damage. Pin the table's contract.
@@ -10,7 +10,7 @@ import { SPECIES_FAMILY } from '../../shared/creatureSim.ts';
 const FAMILIES: SpeciesFamily[] = ['hop', 'fly', 'roll', 'slither', 'baneling', 'totem'];
 
 describe('species', () => {
-  it('every row references a real family sim — SPECIES_FAMILY covers the union', () => {
+  it('every row references a real family sim - SPECIES_FAMILY covers the union', () => {
     for (const f of FAMILIES) {
       expect(SPECIES_FAMILY[f], `family ${f} has no sim`).toBeDefined();
     }
@@ -20,7 +20,7 @@ describe('species', () => {
     }
   });
 
-  it('every row has positive health and bite — a zero stat is a ghost or a pillow', () => {
+  it('every row has positive health and bite - a zero stat is a ghost or a pillow', () => {
     for (const [name, row] of Object.entries(SPECIES)) {
       expect(row.health, name).toBeGreaterThan(0);
       expect(row.bite, name).toBeGreaterThan(0);
@@ -32,19 +32,19 @@ describe('species', () => {
     }
   });
 
-  it('baneling-family rows carry a blast radius — the suicide pop is the family', () => {
+  it('baneling-family rows carry a blast radius - the suicide pop is the family', () => {
     for (const [name, row] of Object.entries(SPECIES)) {
       if (row.family === 'baneling') {
         expect(row.blast, name).toBeGreaterThan(0);
       } else {
-        // blast outside baneling is dead data — flag it so the field
+        // blast outside baneling is dead data - flag it so the field
         // stays meaning-only-where-it-acts.
         expect(row.blast, name).toBeUndefined();
       }
     }
   });
 
-  it('totem rows are sessile — no speed override', () => {
+  it('totem rows are sessile - no speed override', () => {
     for (const [name, row] of Object.entries(SPECIES)) {
       if (row.family === 'totem') expect(row.speed, name).toBeUndefined();
     }
@@ -59,7 +59,7 @@ describe('species', () => {
     }
   });
 
-  it('unknown species names ride the hop fallback — same default as always', () => {
+  it('unknown species names ride the hop fallback - same default as always', () => {
     expect(speciesFamily('crawler')).toBe('hop');
     expect(speciesFamily('baneling')).toBe('baneling');
     expect(speciesFamily('goblin')).toBe('hop');

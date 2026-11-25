@@ -28,7 +28,7 @@ export function showRemote(p: RemotePlayer): void {
 }
 
 // Server-declared stale feed (playerStale edge): ghost shimmer, never a
-// hide — the body keeps dead-reckoning and stays a valid target until the
+// hide - the body keeps dead-reckoning and stays a valid target until the
 // server's own reap/despawn removes it.
 export function setStaleVis(p: RemotePlayer, stale: boolean): void {
   if (stale === p.staleHidden) {return;}
@@ -40,7 +40,7 @@ export function setCloakVis(p: RemotePlayer, hidden: boolean): void {
   if (hidden === p.cloakHidden) {return;}
   p.cloakHidden = hidden;
   if (hidden) {
-    // Recloaking mid-reveal doesn't wash the shot — the shimmer (and
+    // Recloaking mid-reveal doesn't wash the shot - the shimmer (and
     // HUD marker, via ghostT) owes the window its remainder.
     if (p.revealT > 0 && p._loaded) { p.ghostT = p.revealT; p._model.setGhost(true); p.model.setVisible(true); return; }
     hideRemote(p);
@@ -48,7 +48,7 @@ export function setCloakVis(p: RemotePlayer, hidden: boolean): void {
 }
 
 // Friendly cloak: a teammate's held cloak renders as the ghost shimmer,
-// not an empty space — only enemies are fully invisible. The flag just
+// not an empty space - only enemies are fully invisible. The flag just
 // swaps the model's materials, so stale/frustum/dead gates keep owning
 // real visibility and a decloak restores the skin untouched.
 export function setCloakGhost(p: RemotePlayer, on: boolean): void {
@@ -57,7 +57,7 @@ export function setCloakGhost(p: RemotePlayer, on: boolean): void {
   p._model.setGhost(on || p.staleHidden); // stale shimmer outlives the cloak flag
 }
 
-// Frustum hide: an offscreen rig is detached outright — visible=false
+// Frustum hide: an offscreen rig is detached outright - visible=false
 // still gets walked by updateMatrixWorld/projectObject (~300 nodes, most
 // of them bones). The anim gate already skips its mixer; stale/cloak
 // hides only need visible=false because their costs don't include the

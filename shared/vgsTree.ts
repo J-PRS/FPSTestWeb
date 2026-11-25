@@ -1,4 +1,4 @@
-/** The VGS chord tree — pure data. Split from vgs.ts: editing a line
+/** The VGS chord tree - pure data. Split from vgs.ts: editing a line
  *  or category shouldn't re-read the input plumbing. */
 
 export type VgsNode = { label: string } & ({ line: string; team?: boolean } | { children: Record<string, VgsNode> });
@@ -9,7 +9,7 @@ const say = (label: string, text?: string): VgsNode => line(label, text, false);
 
 export const TREE: Record<string, VgsNode> = {
   G: cat('Global', {
-    // VG* is all-chat in canon — compliments/responds/taunts are for
+    // VG* is all-chat in canon - compliments/responds/taunts are for
     // the whole server, team scoping them hides the shit-talk entirely.
     C: cat('Compliment', {
       A: say('Awesome'),
@@ -79,7 +79,7 @@ export const TREE: Record<string, VgsNode> = {
     C: line('Covering fire', 'Need covering fire.'),
     D: line('Driver', 'I need a driver.'),
     E: line('Escort', 'I need an escort.'),
-    // Canon VNH is "Hold that vehicle!" — no vehicles yet, so the hold
+    // Canon VNH is "Hold that vehicle!" - no vehicles yet, so the hold
     // lands on a position instead.
     H: line('Hold', "Hold that position! I'm coming!"),
     N: line('Nuggets', 'I need nuggets!'),
@@ -124,10 +124,10 @@ export const TREE: Record<string, VgsNode> = {
     S: line('Sensors', 'Target the sensors!'),
     T: line('Turret', "Target the turret! I'm in position."),
     V: line('Vehicle', "Target the vehicle! I'm in position."),
-    W: line('Wait', 'Wait — target not yet.'),
+    W: line('Wait', 'Wait - target not yet.'),
   }),
   W: cat('Warning', {
-    B: line('Behind us', 'Watch — enemies behind us!'),
+    B: line('Behind us', 'Watch - enemies behind us!'),
     C: line('Cover', 'Take cover!'),
     E: line('Enemies', 'Incoming hostiles!'),
     F: line('Fall back', 'Fall back!'),
@@ -138,7 +138,7 @@ export const TREE: Record<string, VgsNode> = {
     V: line('Vehicle', 'Incoming enemy vehicle!'),
     W: line('Watch it', 'Watch it!'),
   }),
-  // Canon VU/VSU upgrade tree — kept for chord completeness even though
+  // Canon VU/VSU upgrade tree - kept for chord completeness even though
   // base assets don't have an upgrade mechanic yet; the lines read fine
   // as a request to whoever owns repairs.
   U: cat('Upgrade', {
@@ -146,7 +146,7 @@ export const TREE: Record<string, VgsNode> = {
     S: line('Sensors', 'Upgrade our sensors!'),
     T: line('Turrets', 'Upgrade our base turrets!'),
   }),
-  // Canon "VV" quick-response category — one-key answers under V V.
+  // Canon "VV" quick-response category - one-key answers under V V.
   // Team-scoped like canon: only the VG* family is all-chat.
   V: cat('Quick', {
     A: line('Any time'),

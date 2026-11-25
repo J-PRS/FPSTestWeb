@@ -1,4 +1,4 @@
-// The height in px of the buffer the scene actually rasterizes into —
+// The height in px of the buffer the scene actually rasterizes into - 
 // innerHeight/pscale in chunky modes, innerHeight*resScale on the plain
 // path. FX shaders that convert world size → gl_PointSize must scale by
 // THIS height, not window.innerHeight: the buffer is upscaled after

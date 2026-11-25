@@ -14,7 +14,7 @@ describe('scenario: server-owned heal channels', () => {
     const room = mkRoom({ bots: 1 });
     const p = firstPlayer(room);
     pin(room, p.id, { x: 0, y: 31, z: 0 });
-    p.health = Math.max(1, p.maxHealth - 20); // classes vary the pool — just leave heal room
+    p.health = Math.max(1, p.maxHealth - 20); // classes vary the pool - just leave heal room
     p.status = STATUS.MEND;
     const heal = healPerTick(p, Date.now());
     expect(heal).toBeCloseTo(12 / CONFIG.tickRate, 8);
@@ -35,12 +35,12 @@ describe('scenario: server-owned heal channels', () => {
     p.regenUntil = simMs(now + 30_000);
     expect(healPerTick(p, now)).toBeCloseTo(POWERUP.regenHpPerSec / CONFIG.tickRate, 8);
 
-    // Expired window — nothing (default perk has no regen either).
+    // Expired window - nothing (default perk has no regen either).
     p.regenUntil = simMs(now - 1);
     expect(healPerTick(p, now)).toBeCloseTo(perkMods(p.perk).regen / CONFIG.tickRate, 8);
 
     // Regenerator winds up after 5 unhurt seconds: 10s deep it pays
-    // ramp×(10−5) on top of the powerup; inside the window it pays 0.
+    // ramp×(10-5) on top of the powerup; inside the window it pays 0.
     p.perk = 'regenerator';
     p.lastDamageAt = simMs(now - 10_000);
     p.regenUntil = simMs(now + 30_000);

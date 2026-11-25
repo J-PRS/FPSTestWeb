@@ -70,7 +70,7 @@ export class WireIn {
    *  retained high watermark would silently drop every hit for the whole
    *  session - the "half my damage instances don't work" desync. */
   private lastHitSeq = 0;
-  /** True once a gameState carried localPlayerState — the demote signal
+  /** True once a gameState carried localPlayerState - the demote signal
    *  is a LATER gameState without it (genuine spectators never set it). */
   private hadSeat = false;
   private demoted = false;
@@ -108,7 +108,7 @@ export class WireIn {
     this.lastTickSeq = -1;
     this.lastHitSeq = 0;
     this.pendingMissed.clear();
-    this.hadSeat = false; // new session, new seat — stale demote memory would double-join
+    this.hadSeat = false; // new session, new seat - stale demote memory would double-join
     this.demoted = false;
   }
 
@@ -576,7 +576,7 @@ dropCensus.total += 1;
     if (!this.checkProtocol(serverProto)) {return;}
     try { sessionStorage.removeItem('fps-proto-reload'); } catch { /* no budget to reset */ } // clean connect - reset the budget
     // pv did its one job (bust the CDN's stale bundle on the mismatch
-    // reload) — drop it from the bar so /s/ links stay clean.
+    // reload) - drop it from the bar so /s/ links stay clean.
     if (typeof window !== 'undefined' && new URLSearchParams(window.location.search).has('pv')) {
       const u = new URL(window.location.href);
       u.searchParams.delete('pv');
@@ -607,14 +607,14 @@ dropCensus.total += 1;
     // sent while the lane was down never reaches the server.
     if (data.localPlayerState) {this.h.sendHeldWeapon(this.h.joinHeld?.());}
     // AFK demotion detection: a seat we used to hold answers resync with
-    // the bare spectator envelope (no localPlayerState) — combat claims
+    // the bare spectator envelope (no localPlayerState) - combat claims
     // get refused from here on, so the only sane move is to re-join.
     // Gated on having held a seat before: a genuine spectator handshake
     // must not rejoin-loop.
     if (data.localPlayerState) {this.hadSeat = true; this.demoted = false;}
     else if (this.hadSeat || this.demoted) {
       this.hadSeat = false;
-      // A hidden tab has no claims to make — reseating now just re-fills
+      // A hidden tab has no claims to make - reseating now just re-fills
       // the seat the AFK sweep is trying to free (the 90s demote/rejoin
       // churn loop) and a later spectator gameState finds hadSeat already
       // consumed, leaving us a ghost forever. Defer the rejoin to the
@@ -622,7 +622,7 @@ dropCensus.total += 1;
       if (document.hidden) {this.demoted = true;}
       else {
         this.demoted = false;
-        logger.warn(`gameState has no localPlayerState — seat was demoted, re-joining room=${String(data.room)}`);
+        logger.warn(`gameState has no localPlayerState - seat was demoted, re-joining room=${String(data.room)}`);
         this.h.reseat();
       }
     }

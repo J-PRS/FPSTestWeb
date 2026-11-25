@@ -3,7 +3,7 @@ import { mkRoom, step } from './harness.ts';
 import { WORLD_MODEL, kindFields, declaredFieldNames, type WorldKindDecl } from '../../../shared/worldModel.ts';
 
 // Producer-side conformance: a declared wire field with no `absent`
-// marker must resolve on every live roster — kindFields() emits
+// marker must resolve on every live roster - kindFields() emits
 // `absent ?? null` for a missing property, so a dropped producer
 // (the dead-rttMs class: declared, decoded, then stranded between
 // handler signature and consumer) ships silent nulls clients read as
@@ -16,7 +16,7 @@ function laneErrors(kind: WorldKindDecl, roster: Iterable<{ id: number }>): stri
   const errs: string[] = [];
   for (const row of rows) {
     for (let i = 0; i < required.length; i++) {
-      // Slot i+1 — row[0] is the id. Required means "writer must fill
+      // Slot i+1 - row[0] is the id. Required means "writer must fill
       // it"; null is only ever the absent-fallback for those.
       if (row[i + 1] == null) errs.push(`${kind.kind}#${row[0]}.${required[i]!.name}`);
     }
@@ -28,7 +28,7 @@ describe('producer-side wire conformance', () => {
   const room = mkRoom({ creatures: { crawler: 3, rakk: 2 }, bots: 2 });
   step(room, 60);
   // Force one of each placeable so the deploy/pickup lanes have a live
-  // producer to check — an empty roster pins nothing.
+  // producer to check - an empty roster pins nothing.
   room.deployables.seedBase([{ kind: 'sentry', pos: { x: 4, y: 0.5, z: 4 }, team: 'A' as never }]);
   room.pickups?.spawn({ x: 1, y: 0.5, z: 1 } as never, 'gem', 0);
   step(room, 5);
@@ -43,12 +43,12 @@ describe('producer-side wire conformance', () => {
   for (const [kind, roster] of lanes) {
     it(`every non-optional ${kind.kind} field has a live writer`, () => {
       const errs = laneErrors(kind, roster);
-      expect(errs, `declared ${kind.kind} fields emit null — writer missing: ${errs.join(', ')}`).toEqual([]);
+      expect(errs, `declared ${kind.kind} fields emit null - writer missing: ${errs.join(', ')}`).toEqual([]);
     });
   }
 
   it('every non-optional player wire field resolves on a live Player object', () => {
-    // The player lane hand-packs tick records, not kindFields — the pin
+    // The player lane hand-packs tick records, not kindFields - the pin
     // is the property existing on the object those packers read, across
     // every declared slot (update ∪ spawn ∪ roster ∪ fields).
     const players = [...room.players.getAllPlayers().values()];
@@ -67,20 +67,20 @@ describe('producer-side wire conformance', () => {
         if (!(f.name in r) || r[f.name] == null) errs.push(`${p.id ?? '?'}.${f.name}`);
       }
     }
-    expect(errs, `declared player fields unresolved — writer missing: ${errs.join(', ')}`).toEqual([]);
+    expect(errs, `declared player fields unresolved - writer missing: ${errs.join(', ')}`).toEqual([]);
     void names;
   });
 
   it('position rttMs reaches the shadow transit channel end-to-end', () => {
     // The dead-EMA regression pin: 'ping' is a declared optional field of
-    // the position intent — the report delegate must forward it to
+    // the position intent - the report delegate must forward it to
     // reconcile or the client transit channel sits at 0 and every led
     // mechanism silently disables. Calling the room's moveReport delegate
     // exercises the same arg list MessageHandler's decode result lands on.
     const room2 = mkRoom({ bots: 1 });
     step(room2, 10);
     const pid2 = [...room2.players.getAllPlayers().keys()][0]!;
-    // Dispatch through the real handler surface — a stranded arg at ANY
+    // Dispatch through the real handler surface - a stranded arg at ANY
     // hop (decode → handlePosition → moveReport → reconcile) zeros the
     // channel, which is where the original dead-EMA bug lived.
     room2.messages.moves.handlePosition(pid2, {
@@ -91,6 +91,6 @@ describe('producer-side wire conformance', () => {
       seq: 1, inputSeq: 1, ping: 120,
     });
     const ch = room2.moveSim.transitChannelsOf(pid2);
-    expect(ch.client, 'rttMs stranded between handler and shadow — clientTransitEma never populated').toBeGreaterThan(0);
+    expect(ch.client, 'rttMs stranded between handler and shadow - clientTransitEma never populated').toBeGreaterThan(0);
   });
 });

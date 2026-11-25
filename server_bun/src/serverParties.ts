@@ -1,10 +1,10 @@
 /**
- * ServerParties — one roster snapshot per sim tick, shared by every bot
+ * ServerParties - one roster snapshot per sim tick, shared by every bot
  * think staggered into that tick, plus a coarse spatial grid so each
  * think's sense lists (enemies/allies/others) only iterate bodies inside
  * the legal sight domain. A 200-bot room used to pay O(bots × players)
  * of roster filtering per tick; now it's O(players) once plus O(nearby)
- * per think. The candidate sets are unchanged — nothing past the sight
+ * per think. The candidate sets are unchanged - nothing past the sight
  * domain could pass the acquisition range gate anyway, so dropping it
  * from the scan loses no information a bot could legally act on.
  */
@@ -34,12 +34,12 @@ export class ServerParties {
   private seq = -1;
   private players: Row[] = [];
   bodies: BotEnemy[] = [];
-  /** Full live roster — flagGoal/standThreat reason globally (a threat
+  /** Full live roster - flagGoal/standThreat reason globally (a threat
    *  on the stand matters wherever the thinker stands), so this list
    *  is NOT domain-limited. */
   roster: { id: string; pos: Vec3; team?: string }[] = [];
   pickups: { id: number; pos: Vec3; kind: PickupKind; val: number }[] = [];
-  /** ally/body channels stay global like roster — every consumer
+  /** ally/body channels stay global like roster - every consumer
    *  (rally fold, retreat fold) picks the nearest live point and
    *  excludes self by the d>4 minimum, so the shared list is
    *  semantically identical to the old per-think filtered one. */
@@ -48,7 +48,7 @@ export class ServerParties {
   private grid = new Map<number, number[]>();
 
   /** Positions are live refs, so the cached lists stay correct within
-   *  the tick. Keyed on simNow, not tickSeq — bots think at their own
+   *  the tick. Keyed on simNow, not tickSeq - bots think at their own
    *  cadence and scenario steps advance simNow without bumping tickSeq. */
   tick(): this {
     if (this.seq === simNow()) {return this;}
@@ -77,14 +77,14 @@ export class ServerParties {
       {this.bodies.push({ id: `b:${b.id}`, pos: b.position, vel: b.velocity, alive: true, aimY: 0 });}
     for (const cr of this.room.creatureSim.roster())
       {this.bodies.push({ id: `c:${cr.id}`, pos: cr.position, vel: cr.velocity, alive: true, aimY: 0 });}
-    // Pickups ride the same cache — gems only move on rare blast edges,
+    // Pickups ride the same cache - gems only move on rare blast edges,
     // so per-step freshness matches every other channel here.
     const snaps = this.room.pickups?.snapshot();
     if (snaps) {for (const g of snaps) {this.pickups.push(g);}}
     return this;
   }
 
-  /** One think's roster view — only `enemies` is domain-limited (the
+  /** One think's roster view - only `enemies` is domain-limited (the
    *  domain exceeds every acquisition gate, so the sets a think could
    *  legally engage are identical); allies/others stay global. */
   of(p: { id: string; team?: string; position: Vec3 }): Parties {
@@ -102,19 +102,19 @@ export class ServerParties {
           if (q.id === p.id || q.dead || q.cloaked) {continue;}
           const dx = q.pos.x - p.position.x, dz = q.pos.z - p.position.z;
           if (dx * dx + dz * dz > DOMAIN_R2) {continue;}
-          // Teamless modes are open season on every live body — bot or
+          // Teamless modes are open season on every live body - bot or
           // human makes no difference to the gun.
           if (teams ? q.team !== p.team : true) {enemies.push(q.en);}
         }
       }
     }
-    // Non-player bodies (balls/crawlers) ride ungridded — their counts
+    // Non-player bodies (balls/crawlers) ride ungridded - their counts
     // are small and their acquisition range is a separate gate.
     for (const b of c.bodies) {enemies.push(b);}
     return { enemies, allies: p.team ? (c.alliesByTeam.get(p.team) ?? []) : [], others: c.othersAll, roster: c.roster };
   }
 
-  /** Live non-teammates inside `r` of (x,z) — the stand-threat anchor
+  /** Live non-teammates inside `r` of (x,z) - the stand-threat anchor
    *  asks "who's pressing the stand", a question about a fixed point,
    *  not the thinker's spot. Cells prune to the ring; caller re-checks
    *  distance/team. Players returned in roster order. */

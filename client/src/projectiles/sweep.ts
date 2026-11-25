@@ -1,11 +1,11 @@
 /**
- * sweep.ts — the swept-collision math that used to live inside Projectile.
+ * sweep.ts - the swept-collision math that used to live inside Projectile.
  * Free functions over a `SweepHost` so the checks are unit-testable without
  * constructing a scene-bound projectile.
  *
  * Wake semantics (see Projectile.ts for the full writeup): the expanding
  * hitRadius only lands when the projectile has passed its closest approach
- * and is moving away — otherwise a stale min-distance would let the wake
+ * and is moving away - otherwise a stale min-distance would let the wake
  * trigger before the projectile ever reached the core.
  */
 import * as THREE from 'three';
@@ -39,14 +39,14 @@ export interface SweepHost {
   readonly wakePlayerDistances: Map<string, number>;
   hitAt(x: number, y: number, z: number, t: number): void;
   /** Earliest-contact arbitration: when terrain/structures already found a
-   *  contact at tMax, body hits later than it are unreachable — the shell
+   *  contact at tMax, body hits later than it are unreachable - the shell
    *  died before it got there (the "tunnel through the ball" bug). */
   tMax?: number;
 }
 
 // Swept sphere terrain check: sample along path, then bisect to refine
 // the crossing point into hitPoint. The step scales with the effective
-// collision offset — a fixed 0.5 step tunnels through the thin
+// collision offset - a fixed 0.5 step tunnels through the thin
 // "surface + offset" band for small-radius projectiles (a 0.05-offset
 // chaingun bolt could clear a whole sample between checks).
 export function sweepTerrain(p: SweepHost, terrain: Terrain): boolean {
@@ -54,12 +54,12 @@ export function sweepTerrain(p: SweepHost, terrain: Terrain): boolean {
   const dy = p.pos.y - p.prevPos.y;
   const dz = p.pos.z - p.prevPos.z;
   const dist = (dx * dx + dy * dy + dz * dz) ** 0.5;
-  // Bouncers collide on their body radius — a sphere rests ON the
+  // Bouncers collide on their body radius - a sphere rests ON the
   // dirt, not center-deep in it. Non-bouncers explode on contact so
   // the shallow offset is fine (the ball never visually sits there).
   const offset = Math.max(p.config.terrainOffset,
     p.canBounce ? p.config.bodyRadius : 0);
-  // Whole field tops out at TERRAIN_HEIGHT_SCALE × the map's height gain —
+  // Whole field tops out at TERRAIN_HEIGHT_SCALE × the map's height gain - 
   // a segment whose lowest endpoint clears it can never intersect. Skips
   // the ~96-getHeight loop for every high-altitude shell (most mid-flight).
   if (Math.min(p.pos.y, p.prevPos.y) > TERRAIN_HEIGHT_SCALE * getHeightScale() + offset) {return false;}
@@ -98,7 +98,7 @@ export function sweepTerrain(p: SweepHost, terrain: Terrain): boolean {
 }
 
 /** Sphere-reject gate: can the swept segment come within `reach` of the
- *  target's closest point? Compared against the segment's midpoint —
+ *  target's closest point? Compared against the segment's midpoint - 
  *  misses only when the target is provably outside, so no hit is ever
  *  skipped that the full check would have caught. */
 function segmentSphereReject(p: SweepHost, cx: number, cy: number, cz: number, reach: number): boolean {
@@ -113,8 +113,8 @@ function segmentSphereReject(p: SweepHost, cx: number, cy: number, cz: number, r
 
 // Distance vector from a sample point to the target's closest point.
 // Capsule targets: distance to a segment, not a point.
-//  capsuleTop (Totem) — vertical, feet to feet+height
-//  capsuleEnd (Overlord) — centered, pos ± heading-aligned half-extent
+//  capsuleTop (Totem) - vertical, feet to feet+height
+//  capsuleEnd (Overlord) - centered, pos ± heading-aligned half-extent
 const _delta = new THREE.Vector3();
 function targetDelta(ball: Targetable, pos: THREE.Vector3, sx: number, sy: number, sz: number): THREE.Vector3 {
   const o = _delta;
@@ -131,13 +131,13 @@ function targetDelta(ball: Targetable, pos: THREE.Vector3, sx: number, sy: numbe
 }
 
 /** Ghost-epoch sweep positions for net-driven targets (balls/crawlers):
- *  the server's creatureSweep rewinds by shooterTransit + renderLag —
+ *  the server's creatureSweep rewinds by shooterTransit + renderLag - 
  *  sweeping replay-live pos reads ~0.15s fresher than the epoch the
  *  authority judges. Set per-frame from the combat tick; absent in
  *  offline sims where targets are locally authoritative. */
 export const ballGhostPos = new Map<Targetable, THREE.Vector3>();
 
-// Swept sphere vs ball — checks core (direct) then expanding (wake) hitbox.
+// Swept sphere vs ball - checks core (direct) then expanding (wake) hitbox.
 // `pos` overrides the evaluated position when set: netDriven targets are
 // swept at the server's ghost-rewound epoch (server creatureSweep rewinds
 // by shooterTransit + renderLag), not the replay-live pos the render uses.
@@ -146,7 +146,7 @@ export function sweepBall(p: SweepHost, ball: Targetable, pos?: THREE.Vector3): 
   const bpos = pos ?? ball.pos;
   const tr = ball.hitRadius ?? ball.radius; // render ≠ hitbox on tapered bodies (totem)
   // Capsule targets extend past pos (capsuleTop up, capsuleEnd along the
-  // heading) — the reject must cover the farthest reach point or it lies.
+  // heading) - the reject must cover the farthest reach point or it lies.
   const capsuleExt = Math.max(ball.capsuleTop ?? 0, ball.capsuleEnd ? ball.capsuleEnd.length() : 0);
   if (segmentSphereReject(p, bpos.x, bpos.y, bpos.z, tr + p.hitRadius + capsuleExt + 0.5)) {return false;}
   const dx = p.pos.x - p.prevPos.x;
@@ -290,12 +290,12 @@ export function sweepPlayer(p: SweepHost, playerPos: THREE.Vector3, playerId: st
   return false;
 }
 
-// Swept hit vs a moving obstacle — segment-vs-segment closest approach.
+// Swept hit vs a moving obstacle - segment-vs-segment closest approach.
 // Both objects moved this frame, so the check runs in the projectile's
-// relative frame: R(t) = (P0 − B0) + (dP − dB)·t, minimize |R|² on [0,1].
-// No sampling steps — the closest-approach time is solved exactly.
+// relative frame: R(t) = (P0 - B0) + (dP - dB)·t, minimize |R|² on [0,1].
+// No sampling steps - the closest-approach time is solved exactly.
 export function sweepObstacle(p: SweepHost, o: SweepObstacle): boolean {
-  // Obstacle also moved — reject on its current midpoint vs the shell's
+  // Obstacle also moved - reject on its current midpoint vs the shell's
   // segment; its frame displacement is tiny next to the +0.5 slack.
   if (segmentSphereReject(p, o.pos.x, o.pos.y, o.pos.z, p.config.bodyRadius + o.radius + 0.5)) {return false;}
   const dx = p.pos.x - p.prevPos.x;

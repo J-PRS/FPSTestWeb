@@ -11,7 +11,7 @@ try {
     if (!target) { return 'no atlas-body'; }
     const v = new (Object.getPrototypeOf(scene.position).constructor)();
     target.getWorldPosition(v);
-    // Camera near the remote — move the LOCAL player view (game reads camera quat/pos per frame; easiest: move the camera + let the frame render it).
+    // Camera near the remote - move the LOCAL player view (game reads camera quat/pos per frame; easiest: move the camera + let the frame render it).
     const cam = t.camera || (t.player && t.player.camera);
     if (cam) {
       cam.position.set(v.x + 4, v.y + 1.6, v.z + 4);
@@ -23,7 +23,7 @@ try {
   })()`);
   console.log('remote at', pos);
   await new Promise(r => setTimeout(r, 800));
-  // Re-aim — the game loop may have reset the camera; apply then shoot fast.
+  // Re-aim - the game loop may have reset the camera; apply then shoot fast.
   await client.page.evaluate(`(() => {
     const t = window.__test; const scene = t.scene;
     let target = null;

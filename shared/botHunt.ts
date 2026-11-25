@@ -277,18 +277,18 @@ function thiefBeacon(ctx: BrainCtx, pos: BotVec): BotEnemy | null {
 }
 
 /** Headhunt carrier beacon: the richest live hoard in the senses packet
- *  becomes the feet's objective — the hunt lane already keeps the gun on
+ *  becomes the feet's objective - the hunt lane already keeps the gun on
  *  nearby threats, so the bot chases value while answering whatever's in
  *  front of it. Same legality as the thief beacon: the held count is the
  *  last read, so a carrier dead since the packet drops out next think. */
 function carrierObjective(st: HuntState, ctx: BrainCtx, now: number): BotVec | null {
-  // No absolute gate — the richest live holder IS the objective, however
+  // No absolute gate - the richest live holder IS the objective, however
   // poor. Whether the chase outbids pickups and fights is the goal
   // scorer's weight problem, not a legality cutoff here.
   let best: BotEnemy | null = null;
   for (const e of ctx.enemies) {
     if (!e.alive || e.id === ctx.id || !(e.held ?? 0)) {continue;}
-    // A carrier that defeated the escape kit stays blacklisted — chasing
+    // A carrier that defeated the escape kit stays blacklisted - chasing
     // it again is the wall-grind loop unreachUntil exists to break.
     if ((st.unreachUntil.get(e.id) ?? 0) > now) {continue;}
     if (!best || (e.held ?? 0) > (best.held ?? 0)) {best = e;}

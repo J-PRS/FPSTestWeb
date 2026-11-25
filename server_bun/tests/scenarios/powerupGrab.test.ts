@@ -21,7 +21,7 @@ describe('scenario: powerup pickups', () => {
     expect(toA.filter((m) => m.type === 'buff').length).toBe(1);
   });
 
-  it('a regen pickup sets a server-owned regenUntil — clients can\'t claim it', () => {
+  it('a regen pickup sets a server-owned regenUntil - clients can\'t claim it', () => {
     const room = mkRoom({ bots: 1 }, 'dm');
     const a = firstPlayer(room);
     freeze(room, a.id, { x: 0, y: 31, z: 0 });

@@ -4,9 +4,9 @@ import { PERKS, PERK_ORDER, perkMods, effectiveResist, isPerkId, chamberedEligib
 // The perk table is server-enforced economy: the wire validator gates
 // join.perk through isPerkId, applyDamage reads effectiveResist, the
 // heal cap reads maxHealth. A drifted row silently buffs or dead-perks
-// a loadout — pin the contract both ends share.
+// a loadout - pin the contract both ends share.
 
-// Derived from the ZERO row — a new mod key can never drift past this list.
+// Derived from the ZERO row - a new mod key can never drift past this list.
 const MOD_KEYS = Object.keys(perkMods('none')) as (keyof PerkMods)[];
 
 describe('perks', () => {
@@ -24,7 +24,7 @@ describe('perks', () => {
         expect(MOD_KEYS as readonly string[], `${id}.${k} is not a known mod`).toContain(k);
         expect(Number.isFinite(v as number), `${id}.${k}`).toBe(true);
         expect(v as number, `${id}.${k}`).toBeGreaterThanOrEqual(0);
-        // Multipliers must stay inside a sane band — a 0 or 5x modifier
+        // Multipliers must stay inside a sane band - a 0 or 5x modifier
         // is a balance typo, not a perk.
         if (k !== 'maxHealth' && k !== 'regen' && k !== 'regenRamp' && k !== 'damageResist' && k !== 'fallSoak' && k !== 'jumpstart' && k !== 'platingPer' && k !== 'hpPlating' && k !== 'projSpeedCap') {
           expect(v as number, `${id}.${k}`).toBeLessThanOrEqual(3);
@@ -36,7 +36,7 @@ describe('perks', () => {
 
   it('perkMods: unknown/absent ids fall back to the ZERO row, never null', () => {
     const zero = perkMods('none');
-    // platingPer is a divisor (10), not a multiplier — its neutral row
+    // platingPer is a divisor (10), not a multiplier - its neutral row
     // is neither 0 nor 1, so it gets its own case.
     const ADDITIVE = new Set(['maxHealth', 'regen', 'regenRamp', 'damageResist', 'meleeHeal', 'fallSoak', 'jumpstart', 'hpPlating', 'projSpeedCap', 'singleChamber', 'flyRamp']);
     for (const k of MOD_KEYS) {
@@ -52,13 +52,13 @@ describe('perks', () => {
     expect(p.jetDrain).toBe(1); // untouched keys stay at the neutral 1
   });
 
-  it('perkMods returns a fresh copy — mutating it cannot corrupt the table', () => {
+  it('perkMods returns a fresh copy - mutating it cannot corrupt the table', () => {
     const a = perkMods('armored');
     a.damageResist = 99;
     expect(perkMods('armored').damageResist).toBe(0.4);
   });
 
-  it('plated resist only counts below 20% max health — the underdog plate', () => {
+  it('plated resist only counts below 20% max health - the underdog plate', () => {
     const mods = perkMods('armored');
     expect(effectiveResist(mods, 19, 100)).toBe(0.4);
     expect(effectiveResist(mods, 20, 100)).toBe(0); // at the line: healthy

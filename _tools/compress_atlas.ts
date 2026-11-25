@@ -1,4 +1,4 @@
-// compress_atlas.ts — shrink *_atlas.glb in place: dedup + quantize.
+// compress_atlas.ts - shrink *_atlas.glb in place: dedup + quantize.
 // Quantize is SKIN-SAFE (gltf-transform docs): positions snap to a
 // 14-bit grid (inverse-bind comp handled), weights u8-normalized,
 // KHR_mesh_quantization decodes natively in three's GLTFLoader.

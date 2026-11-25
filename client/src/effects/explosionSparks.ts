@@ -3,7 +3,7 @@ import { BLOOM_LAYER, EMIT_GAIN } from '../core/config.js';
 import { acquireBatch, retireBatch, type BatchMap } from '../core/batchPool.js';
 import { markProbe } from '../core/fxDiag.js';
 
-// Batched trail sparks — every explosion's debris streaks baked into ONE
+// Batched trail sparks - every explosion's debris streaks baked into ONE
 // LineSegments after construction (~40 sparks → 1 draw call where each
 // used to be its own Line + geometry + material). Split from
 // explosion.ts; owns the spark data, the shared position/color buffers,
@@ -20,20 +20,20 @@ export interface Spark {
   life: number;
   elapsed: number;
   dead: boolean;
-  // Fixed ring buffer of trail points — no Vector3 array churn
+  // Fixed ring buffer of trail points - no Vector3 array churn
   trailBuf: Float32Array; // SPARK_TRAIL * 3
   trailHead: number;
   trailCount: number;
-  // Base color + opacity — the shared vertex-color attribute fades by
+  // Base color + opacity - the shared vertex-color attribute fades by
   // writing color*(1-t)*o each frame (additive blending: black = gone).
   r: number; g: number; b: number; o: number;
-  /** Gravity multiplier — default 1 (full -40 drop). Edge telegraph
+  /** Gravity multiplier - default 1 (full -40 drop). Edge telegraph
    *  embers want to HANG on the blast shell, not rain off it. */
   grav?: number;
   slice: number; // float offset into the shared position/color arrays
 }
 
-// One LineSegments for EVERY explosion's sparks — each blast leased its
+// One LineSegments for EVERY explosion's sparks - each blast leased its
 // own mesh+draw before (~20 draws in a firefight); slots are contiguous
 // SPARK_FLOATS ranges in a shared buffer.
 const MAX_SPARKS = 1024;
@@ -45,7 +45,7 @@ class SparkBatch {
   mesh: THREE.LineSegments;
   private free: { start: number; count: number }[] = [];
   private next = 0;
-  /** Outstanding slices — the overflow-batch retire check. */
+  /** Outstanding slices - the overflow-batch retire check. */
   used = 0;
 
   constructor(private scene: THREE.Scene) {
@@ -56,7 +56,7 @@ class SparkBatch {
     this.mesh = new THREE.LineSegments(this.geo, new THREE.LineBasicMaterial({
       vertexColors: true, transparent: true, blending: THREE.AdditiveBlending,
       depthWrite: false, // additive VFX must not punch depth holes for later transparents
-      // Dead slices are black verts collapsed at the origin — without
+      // Dead slices are black verts collapsed at the origin - without
       // fog:false the fog mix repaints them as a fog-colored speck.
       fog: false,
     }));
@@ -95,7 +95,7 @@ class SparkBatch {
   }
 
   // Dirty-span tracking: a live firefight touches dozens of slices, not
-  // the whole 43k-float buffer — upload just the written float range.
+  // the whole 43k-float buffer - upload just the written float range.
   private dirtyLo = Infinity;
   private dirtyHi = 0;
   mark(lo: number, hi: number): void {
@@ -116,11 +116,11 @@ class SparkBatch {
 // Dynamic batches per scene: a blast's spark range used to be refused
 // silently once the single shared buffer filled (alloc returned -1 and
 // finalize dropped the whole burst). Now sibling batches spawn on demand
-// and retire when empty — batches[0] is the floor.
+// and retire when empty - batches[0] is the floor.
 const sparkBatches: BatchMap<THREE.Scene, SparkBatch> = new Map();
 
 function sparkAlloc(scene: THREE.Scene, n: number): { batch: SparkBatch; base: number } {
-  // hasRoom runs alloc() speculatively — -1 means the batch is full,
+  // hasRoom runs alloc() speculatively - -1 means the batch is full,
   // not a side effect: free-list splices are only kept when they fit.
   let hit: SparkBatch | undefined = undefined;
   let base = -1;
@@ -146,7 +146,7 @@ export class ExplosionSparks {
 
   constructor(private scene: THREE.Scene) {}
 
-  /** Register a spark — spawn code fills vel/life/color on the returned
+  /** Register a spark - spawn code fills vel/life/color on the returned
    *  record before finalize() bakes the batch. */
   alloc(pos: THREE.Vector3): Spark {
     const spark: Spark = {
@@ -158,7 +158,7 @@ export class ExplosionSparks {
     return spark;
   }
 
-  /** Lease this blast's spark range in the shared batch — called once
+  /** Lease this blast's spark range in the shared batch - called once
    *  at the end of the spawn pass. */
   finalize(): void {
     const n = this.sparks.length;
@@ -180,7 +180,7 @@ export class ExplosionSparks {
       spark.elapsed += dt;
       if (spark.elapsed >= spark.life) {
         spark.dead = true;
-        // Collapse the slice — degenerate segments rasterize nothing.
+        // Collapse the slice - degenerate segments rasterize nothing.
         posArr.fill(0, spark.slice, spark.slice + SPARK_FLOATS);
         wrote = true;
         continue;
@@ -211,7 +211,7 @@ alive += 1;
   }
 
   // Write this spark's trail slice: oldest→newest segment pairs, tail
-  // dims toward the oldest point. Fade lives in vertex color — additive
+  // dims toward the oldest point. Fade lives in vertex color - additive
   // blending makes black invisible, so color*(1-t)*o replaces the old
   // per-Line material opacity.
   private writeSlice(spark: Spark, posArr: Float32Array, colArr: Float32Array): void {

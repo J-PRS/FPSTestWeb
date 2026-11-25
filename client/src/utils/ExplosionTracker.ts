@@ -11,7 +11,7 @@ interface ExplosionInfo {
 
 export class ExplosionTracker {
   private recentExplosions: ExplosionInfo[] = [];
-  /** Server shoves that arrived before their blast edge (lane reorder —
+  /** Server shoves that arrived before their blast edge (lane reorder - 
    *  the knockback rides the reliable lane ahead of the explode event).
    *  A blast landing within the horizon consumes them; expiry is the
    *  caller's anomaly, not ours. */
@@ -27,7 +27,7 @@ export class ExplosionTracker {
     // A poisoned entry leaks NaN into gib impulse math at kill time.
     if (!Number.isFinite(pos.x + pos.y + pos.z + force)) {return;}
     const now = Date.now();
-    // A late blast edge redeems its earlier knockback — drop the shove.
+    // A late blast edge redeems its earlier knockback - drop the shove.
     for (let i = this.pendingShoves.length - 1; i >= 0; i -= 1) {
       const s = this.pendingShoves[i]!;
       const dx = pos.x - s.x; const dy = pos.y - s.y; const dz = pos.z - s.z;
@@ -42,12 +42,12 @@ export class ExplosionTracker {
     this.cleanup();
   }
 
-  /** Server shove with no rendered blast yet — hold for the edge. */
+  /** Server shove with no rendered blast yet - hold for the edge. */
   shoveArrived(x: number, y: number, z: number, force: number, pull: boolean): void {
     this.pendingShoves.push({ x, y, z, t: Date.now(), force, pull });
   }
 
-  /** Shoves whose grace expired without a matching blast — anomaly. */
+  /** Shoves whose grace expired without a matching blast - anomaly. */
   expiredShoves(now: number): { x: number; y: number; z: number; t: number; force: number; pull: boolean }[] {
     const out = this.pendingShoves.filter((s): boolean => now - s.t > ExplosionTracker.SHOVE_GRACE_MS);
     this.pendingShoves = this.pendingShoves.filter((s): boolean => now - s.t <= ExplosionTracker.SHOVE_GRACE_MS);
@@ -61,7 +61,7 @@ export class ExplosionTracker {
 
   private cleanup(): void {
     const cutoff = Date.now() - FRAG_MESSAGE_DURATION;
-    // Entries are append-ordered by timestamp — find the first live one
+    // Entries are append-ordered by timestamp - find the first live one
     // and drop the whole expired prefix in one splice; shift() per entry
     // is O(n) per add under a burst.
     let live = 0;

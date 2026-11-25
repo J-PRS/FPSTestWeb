@@ -1,4 +1,4 @@
-// Scratch: server-side bot ski census — mkRoom with bots, step the room,
+// Scratch: server-side bot ski census - mkRoom with bots, step the room,
 // sample p.skiing + airborne per bot to see whether brains ever hold ski.
 import { mkRoom, step } from './harness.ts';
 import { hmParseBin } from '../../../shared/heightfield.ts';

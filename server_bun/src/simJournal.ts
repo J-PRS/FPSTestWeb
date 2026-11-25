@@ -1,20 +1,20 @@
-/** simJournal — the moveSim-seam recorder (GGPO journal half).
- *  Every call that can move sim state — track/untrack/input edges,
- *  impulses, resyncs, reports, energy grants/drains, water — lands in
+/** simJournal - the moveSim-seam recorder (GGPO journal half).
+ *  Every call that can move sim state - track/untrack/input edges,
+ *  impulses, resyncs, reports, energy grants/drains, water - lands in
  *  the journal with the tick index it applied on, plus a state hash
  *  marker every HASH_EVERY ticks. When a desync escapes the wire-hash
  *  canaries, the match's inputs are already recorded: replayJournal
  *  drives a fresh sim with the same call stream and names the tick the
- *  hash first splits — the Factorio-style forensic.
+ *  hash first splits - the Factorio-style forensic.
  *  Events use `t` = completed-tick count: "happened after t ticks,
  *  before tick t+1". Hash markers use `t` = ticks run when emitted.
- *  Named SimJournal to stay distinct from matchJournal.ts — that one
+ *  Named SimJournal to stay distinct from matchJournal.ts - that one
  *  is the match-END scoreboard history. */
 import type { Vec3Like } from '../../shared/movement.ts';
 import type { MoveInput } from '../../shared/movement.ts';
 import type { RoomMoveSim } from './RoomMoveSim.ts';
 
-// File append resolves lazily via dynamic import — this module reaches
+// File append resolves lazily via dynamic import - this module reaches
 // the browser bundle via the P2P host's RoomMoveSim import, where
 // node:fs is a stub whose property access throws. NOTE: globalThis.require
 // is undefined under Bun ESM, so require-style probes never resolve.
@@ -22,7 +22,7 @@ type FsAppend = (p: string, s: string) => void;
 let fsAppend: FsAppend | undefined;
 const fsReady: Promise<void> = import('node:fs').then((m): void => {
   if (typeof m.appendFileSync === 'function') {fsAppend = m.appendFileSync;}
-}).catch((): void => { /* browser bundle — no fs, journal stays memory-only */ });
+}).catch((): void => { /* browser bundle - no fs, journal stays memory-only */ });
 
 export const JOURNAL_HASH_EVERY = 50;
 
@@ -39,22 +39,22 @@ export type JournalEv =
   | { t: number; kind: 'killY'; level?: number }
   | { t: number; kind: 'hash'; h: number };
 
-/** Omit doesn't distribute member-wise over a union — this does. */
+/** Omit doesn't distribute member-wise over a union - this does. */
 export type JournalEvNoT = JournalEv extends infer E ? E extends JournalEv ? Omit<E, 't'> : never : never;
 
 export class SimJournal {
   readonly events: JournalEv[] = [];
-  /** Header the replay needs to rebuild the room — map name + roster
+  /** Header the replay needs to rebuild the room - map name + roster
    *  seed written by the Room when it attaches the journal. */
   header: { map?: string; seed?: number } = {};
   private file?: string;
-  /** Events that landed before node:fs resolved — flushed once fsReady.
+  /** Events that landed before node:fs resolved - flushed once fsReady.
    *  Bounded: a browser host never sets file, so this only ever holds
    *  the import-resolution window (a few ticks), but cap regardless. */
   private pending: string[] = [];
   private static PENDING_MAX = 4096;
 
-  /** NDJSON file target — env-gated at the Room (FPS_JOURNAL). Appends
+  /** NDJSON file target - env-gated at the Room (FPS_JOURNAL). Appends
    *  per event; the rate is forensic-tool scale, not hot-path scale. */
   attachFile(path: string): void {
     this.file = path;

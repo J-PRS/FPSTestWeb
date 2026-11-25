@@ -1,20 +1,20 @@
-# 2026-11-23 — Tech-debt status: is the 11-22 audit still true?
+# 2026-11-23 - Tech-debt status: is the 11-22 audit still true?
 
 Freshness check on `2026-11-22_TECH_DEBT_AUDIT.md` against the current
 tree (master `9b350691` + the uncommitted Room-split work). Read-only
-verification: `wc -l` census + targeted greps — no test runs.
+verification: `wc -l` census + targeted greps - no test runs.
 
-**Short answer: yes, current — with two items already moving.**
+**Short answer: yes, current - with two items already moving.**
 
 ## Changed since the audit
 
-- **Item 2 (big files):** `Room.ts` is now **1627L** (was 1933L) — the
+- **Item 2 (big files):** `Room.ts` is now **1627L** (was 1933L) - the
   opportunistic split the audit prescribed is in flight in the dirty
   tree: `roomUnbury.ts` 85L, `roomGunGame.ts` 112L, `roomInfo.ts` 291L,
   `botSelfBlast.ts` 224L, `botTrackAim.ts` 122L. `NetworkManager.ts`
   actually grew to 1552L; `wireIn.ts` 854L. The advice stands for the
   remaining whales.
-- **Item 6 (8/IP join cap):** already fixed in the same dirty batch —
+- **Item 6 (8/IP join cap):** already fixed in the same dirty batch - 
   `GameServer.ts:306-329` now keeps `provenByIp` (completed joins per
   egress IP) and raises the pending cap to `min(8 + proven, 64)`. This
   was the audit's exact suggested fix; once committed, school-NAT join
@@ -22,7 +22,7 @@ verification: `wc -l` census + targeted greps — no test runs.
 
 ## Still true
 
-- **1. Transport matrix = bug factory.** Unchanged — 4 inbound lanes +
+- **1. Transport matrix = bug factory.** Unchanged - 4 inbound lanes +
   dev-gated RTC/P2P still all present (`RtcServer` 262L, `RtcRelay`
   89L, `UdpLane` 136L, `WtServer` 328L; client `p2p/` + `tiers*.ts` +
   `claimLedger` ~1k lines). The delete-vs-accept decision is still the
@@ -30,7 +30,7 @@ verification: `wc -l` census + targeted greps — no test runs.
   untouched.
 - **3. Lint ratchet.** No burn-down pass observed; ~1150-warning noise
   floor stands (audit census, `node _tools/health.mjs` 2026-11-15).
-- **4. Two bot armies.** Untouched — but note the split just added two
+- **4. Two bot armies.** Untouched - but note the split just added two
   more bot files server-side (`botSelfBlast`, `botTrackAim`), so the
   army keeps growing on the server side only; the drift risk the audit
   named is worsening slightly, not improving.
@@ -38,7 +38,7 @@ verification: `wc -l` census + targeted greps — no test runs.
   `leaderboard.ts` 167L still present, `KRIBES_SIGN_KEY` still unset on
   prod (health endpoint still reports the disabled reason). Still
   carrying the dead codename in the env var too.
-- **7. hitLedger debug probes.** Still live in the prod damage path —
+- **7. hitLedger debug probes.** Still live in the prod damage path - 
   `selfKillImpactDist/Pos/Prey/FoeDist/Trades` at `hitLedger.ts:13-25`.
 - **8-9. Stray dist files / vite.config.** `native/_tail.ts` is
   deleted in the dirty tree (one down); `wtmin.html` still ships and
@@ -46,9 +46,9 @@ verification: `wc -l` census + targeted greps — no test runs.
 
 ## Updated ranking (what I'd attack first)
 
-1. Transport matrix decision (unchanged — biggest parity surface,
+1. Transport matrix decision (unchanged - biggest parity surface,
    ~3.5k-line lean delta still on the table).
-2. Land the dirty Room-split + proven-IP batch — two audit items
+2. Land the dirty Room-split + proven-IP batch - two audit items
    completed for free once committed.
 3. Shared `botTuning` funnel for the two armies (item 4, worsening).
 4. Lint burn-down on top 2-3 rules (item 3).
@@ -146,14 +146,14 @@ All pure extractions; gates: tsc clean, full 792 vitest green on the combat spli
 
 ## 2026-11-25 correction: item 4 (two bot armies) is misdocumented
 
-Verified in-tree: there is ONE shared decision core — `shared/botBrain.ts`
-(1258L) consuming `shared/botTuning.ts` (247L) — and BOTH armies already
+Verified in-tree: there is ONE shared decision core - `shared/botBrain.ts`
+(1258L) consuming `shared/botTuning.ts` (247L) - and BOTH armies already
 ride it: server `ServerBots.ts:826` calls `brain.think()` on a
 `Map<string, BotBrain>` of the same class the client offline bots use.
 The split the audit named is not duplicated DECISION logic; it is the
 execution plumbing (server botDrive/botMobility/botArsenal/
 serverSenses/serverAttacks vs client bots/* movement-fire glue), which
-MUST differ — the two runtimes own different locomotion and hit
+MUST differ - the two runtimes own different locomotion and hit
 resolution. The real residual debt is narrower: tuning literals hardcoded
 in the execution layers instead of shared/botTuning (scope unaudited),
 plus the ever-growing server-only wrapper surface. The "merge the armies"
@@ -172,27 +172,27 @@ leaderboard sign-or-delete (JP decision), Room-split batch landing
 (other session's dirty tree - not ours to commit).
 
 
-## 2026-11-25 additions — voxel-extraction wave + sweep assessment
+## 2026-11-25 additions - voxel-extraction wave + sweep assessment
 
 **Done**: moveSurfaceContract.test.ts (both surfaces answer one behavioral
 suite, 10/10), shared/terrainSweep.ts (unified sweep primitive exists +
 tested), shared/voxSurface.ts (voxel surface out of the client lab).
 
-**Corrected assessment — segFieldHit is already the unified heightfield
+**Corrected assessment - segFieldHit is already the unified heightfield
 sweep**: 8+ consumers (projContact, beamSweep, botBeam, ballCombat,
 RoomProjectiles, CreatureSim, shared/projSim, lab/simKit) already share it.
 The "private ray math everywhere" framing was overstated. What IS true:
 segFieldHit returns the first sub-step sample (up to TERRAIN_SAMPLE_STEP
-INSIDE the ground) — no bisect refinement, so detonation/blast centers sit
+INSIDE the ground) - no bisect refinement, so detonation/blast centers sit
 biased up to ~0.5m underground. Fix candidate: upgrade segFieldHit itself
 with bisect (one place, all consumers benefit, both sides stay consistent
-since client+server share it) — marginal gameplay value (~0.25m avg blast
+since client+server share it) - marginal gameplay value (~0.25m avg blast
 center shift on 8-14m radii) but exactness is cheap. terrainSweep.ts stays
 for the voxel future.
 
 **Dash mass-cleanup is blocked on user-facing copy, not effort**:
 dashBaseline pins 13,713 em/en dashes across 676 files. The cleanup is
 queued per the watcher comment, but mechanical stripping hits string
-literals — and JP approves all user-facing copy. Needs a strings-vs-comments
+literals - and JP approves all user-facing copy. Needs a strings-vs-comments
 split pass with JP review of the string subset, not a blanket sed. Also
 conflict-prone with other sessions' dirty files in-tree.

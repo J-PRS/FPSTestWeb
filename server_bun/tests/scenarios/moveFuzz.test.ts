@@ -1,19 +1,19 @@
-// Prediction/shadow convergence fuzz — the client↔server movement
+// Prediction/shadow convergence fuzz - the client↔server movement
 // contract under chaos. Per player the fuzz runs TWO sims: a client-side
 // MoveSim oracle (the honest predictor, input applied instantly) and the
 // server's RoomMoveSim shadow (input via queueInput → tick drain). The
 // op stream mixes honest edges, stale/dup/unsent seqs, honest and forged
-// position reports, resyncs, impulses, transit feeds, track/untrack —
+// position reports, resyncs, impulses, transit feeds, track/untrack - 
 // then checks the invariants every step:
 //
-//   * shadow state always finite — no input poisons the integrator
+//   * shadow state always finite - no input poisons the integrator
 //   * inputSeqOf monotone; stale/dup edges are refused
 //   * a forged report never moves the shadow's position (the judge
 //     banks divergences; the sim keeps its own trajectory)
 //   * resync = declared discontinuity: divergences reset, stale-epoch
 //     reports can't bank strikes against the new trajectory
 //   * honest streams never flag the cheat counter and stay inside the
-//     divergence band — no correction spirals
+//     divergence band - no correction spirals
 //   * deterministic: same seed → identical physics twice
 import { describe, it, expect } from 'bun:test';
 import { mkRoom, lcg, flat } from './harness.ts';
@@ -21,13 +21,13 @@ import { FieldSurface } from '../../src/moveJudge.ts';
 import { MoveSim, ENERGY, type MoveInput, type MoveState } from '../../../shared/movement.ts';
 import type { Vec3 } from '../../../shared/protocol.ts';
 
-const DT = 0.05; // room tick quantum (20Hz) — harness step() convention
+const DT = 0.05; // room tick quantum (20Hz) - harness step() convention
 
 interface ClientSim {
   sim: MoveSim;
   seq: number;
   forged: boolean; // this player has submitted forged reports
-  // The honest client models its own jet tank — the shadow refuses
+  // The honest client models its own jet tank - the shadow refuses
   // jets on modeled-empty, so a client that never ran dry would read
   // as a permanent divergence. Same rules, both ends.
   energy: number;
@@ -39,7 +39,7 @@ function clientState(pos: Vec3, yaw: number): MoveState {
   return { pos: { x: pos.x, y: pos.y, z: pos.z }, vel: { x: 0, y: 0, z: 0 }, yaw, pitch: 0, onGround: true };
 }
 
-// One fuzz run — returns the final per-player states for the
+// One fuzz run - returns the final per-player states for the
 // determinism double-run pin.
 function run(seed: number): { violations: string[]; final: Map<string, { pos: Vec3; vel: Vec3; energy: number | null; seq: number }>; cheats: string[] } {
   const rng = lcg(seed);
@@ -59,7 +59,7 @@ function run(seed: number): { violations: string[]; final: Map<string, { pos: Ve
     const c = { sim: new MoveSim(surface, clientState(pos, 0)), seq: 0, forged: false, energy: ENERGY.max, jetLockT: 0, jetHeld: false };
     clients.set(id, c);
     lastSeq.set(id, 0);
-    // The 'seed' phase adopts ANY first report's position — that's the
+    // The 'seed' phase adopts ANY first report's position - that's the
     // landing-spot contract, honest by design. Forge immunity only
     // exists AFTER it, so every spawned shadow gets an honest seed.
     room.moveSim.reconcile(id, { ...pos }, 0, { x: 0, y: 0, z: 0 }, 0, 30);
@@ -75,7 +75,7 @@ function run(seed: number): { violations: string[]; final: Map<string, { pos: Ve
     let desc = 'tick';
 
     if (roll < 0.06 && client) {
-      // Honest input edge — client applies instantly, server queues for
+      // Honest input edge - client applies instantly, server queues for
       // the next tick drain. The skew is the honest drift this whole
       // machinery exists to absorb.
       const input: Partial<MoveInput> = {
@@ -93,7 +93,7 @@ function run(seed: number): { violations: string[]; final: Map<string, { pos: Ve
       if (!accepted) violations.push(`${ctx(op, `input seq=${client.seq}`)}: honest edge refused`);
       desc = `input ${id} seq=${client.seq}`;
     } else if (roll < 0.11 && client) {
-      // Stale/dup input — out-of-order or repeated packets must be refused
+      // Stale/dup input - out-of-order or repeated packets must be refused
       // and must not move the watermark backwards.
       const want = client.seq - (rng() < 0.5 ? 1 + Math.floor(rng() * 10) : 0);
       const before = room.moveSim.inputSeqOf(id);
@@ -102,7 +102,7 @@ function run(seed: number): { violations: string[]; final: Map<string, { pos: Ve
       if (room.moveSim.inputSeqOf(id) < before) violations.push(`${ctx(op, 'stale input')}: inputSeq regressed`);
       desc = `stale-input ${id} seq=${want}`;
     } else if (roll < 0.30 && client) {
-      // Honest position report — the client's own state, its seq
+      // Honest position report - the client's own state, its seq
       // watermark and a plausible RTT.
       const st = client.sim.state;
       const corr = room.moveSim.reconcile(id, { ...st.pos }, st.yaw, { ...st.vel }, client.seq, 10 + rng() * 250);
@@ -112,7 +112,7 @@ function run(seed: number): { violations: string[]; final: Map<string, { pos: Ve
       }
       desc = `report ${id}`;
     } else if (roll < 0.36 && client) {
-      // Forged teleport report — a cheat-shaped report must bank
+      // Forged teleport report - a cheat-shaped report must bank
       // divergences WITHOUT moving the shadow's own position.
       const before = room.moveSim.simPos(id);
       const forge = { x: (rng() - 0.5) * 600, y: 40 + rng() * 200, z: (rng() - 0.5) * 600 };
@@ -121,13 +121,13 @@ function run(seed: number): { violations: string[]; final: Map<string, { pos: Ve
       const after = room.moveSim.simPos(id);
       if (before && after) {
         const moved = Math.hypot(after.x - before.x, after.y - before.y, after.z - before.z);
-        // The judge must not resync the sim onto a rejected report —
+        // The judge must not resync the sim onto a rejected report - 
         // velocity may be adopted (it's a continuation hint), position may not.
         if (moved > 5) violations.push(`${ctx(op, `forge ${id}`)}: forged report moved shadow ${moved.toFixed(1)}m`);
       }
       desc = `forge ${id}`;
     } else if (roll < 0.42 && client) {
-      // Declared discontinuity — both ends jump together (a real teleport
+      // Declared discontinuity - both ends jump together (a real teleport
       // moves client AND server; the shadow resyncs without counting).
       const pos = { x: (rng() - 0.5) * 80, y: 60, z: (rng() - 0.5) * 80 };
       const refill = rng() < 0.5;
@@ -144,14 +144,14 @@ function run(seed: number): { violations: string[]; final: Map<string, { pos: Ve
       }
       desc = `resync ${id}`;
     } else if (roll < 0.48 && client) {
-      // Server-side impulse (knockback) — real physics both ends see.
+      // Server-side impulse (knockback) - real physics both ends see.
       const dv = { x: (rng() - 0.5) * 30, y: rng() * 20, z: (rng() - 0.5) * 30 };
       room.moveSim.applyImpulse(id, dv);
       const v = client.sim.state.vel;
       client.sim.setState({ pos: client.sim.state.pos, vel: { x: v.x + dv.x, y: v.y + dv.y, z: v.z + dv.z }, yaw: client.sim.state.yaw, pitch: client.sim.state.pitch, onGround: false });
       desc = `impulse ${id}`;
     } else if (roll < 0.53 && client) {
-      // Transit feed — client-reported + server-measured RTT channels.
+      // Transit feed - client-reported + server-measured RTT channels.
       room.moveSim.feedTransit(id, 5 + rng() * 400);
       desc = `transit ${id}`;
     } else if (roll < 0.57 && client) {
@@ -170,7 +170,7 @@ function run(seed: number): { violations: string[]; final: Map<string, { pos: Ve
         desc = `track ${nid}`;
       }
     } else if (roll < 0.68 && client) {
-      // Input with NO seq (legacy fire-and-forget) — must always land.
+      // Input with NO seq (legacy fire-and-forget) - must always land.
       const input: Partial<MoveInput> = { forward: rng() < 0.5 ? 1 : 0, jetHeld: rng() < 0.4, skiHeld: rng() < 0.3 };
       client.jetHeld = input.jetHeld === true;
       client.sim.setInput(input);
@@ -178,7 +178,7 @@ function run(seed: number): { violations: string[]; final: Map<string, { pos: Ve
       desc = `unseq'd input ${id}`;
     }
 
-    // One server tick + one client frame — the honest rate mismatch.
+    // One server tick + one client frame - the honest rate mismatch.
     // Client-side energy mirrors the shadow's gating: jets burn while
     // held-and-fueled, recharge while off, lock out on empty.
     room.moveSim.tick(DT);
@@ -207,13 +207,13 @@ function run(seed: number): { violations: string[]; final: Map<string, { pos: Ve
     }
   }
 
-  // Closing window — honest reports only for 60 ops. No honest stream
+  // Closing window - honest reports only for 60 ops. No honest stream
   // may ever trip the cheat counter, and shadow vs client truth must
   // stay inside the divergence band (60m = SEVERE_M; honest drift tops
   // ~15m by design).
   for (let op = 0; op < 60; op++) {
     for (const [pid, c] of clients) {
-      // Forged players EARNED their divergence — the honest-window
+      // Forged players EARNED their divergence - the honest-window
       // convergence pin only covers streams that stayed legal.
       if (c.forged) continue;
       const st = c.sim.state;
@@ -250,7 +250,7 @@ describe('movement shadow conformance fuzz', () => {
     const allViolations: string[] = [];
     for (const seed of SEEDS) allViolations.push(...runs.get(seed)!.violations);
 
-    // Deterministic replay: run seed 13 again — identical inputs must
+    // Deterministic replay: run seed 13 again - identical inputs must
     // produce identical physics (wall-time-free fields only).
     const replay = run(13);
     const orig = runs.get(13)!;

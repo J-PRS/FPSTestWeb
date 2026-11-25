@@ -1,5 +1,5 @@
 /**
- * Approach probe — tick-resolution telemetry for the last stretch of a
+ * Approach probe - tick-resolution telemetry for the last stretch of a
  * capper's run at the enemy stand. Answers "where did the speed go"
  * instead of "did he cap": prints od, speed, height over the flag, the
  * jet gate that fired and the move intent, plus the closest point of

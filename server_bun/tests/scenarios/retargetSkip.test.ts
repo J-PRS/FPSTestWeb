@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'bun:test';
 import { mkRoom, watch } from './harness.ts';
 
-// A due retarget spends the creature's whole tick — it re-aims and takes
+// A due retarget spends the creature's whole tick - it re-aims and takes
 // NO sim step that tick (creatureBrain.stepAll: edge then continue).
 // The client replay mirrors this by counting each retarget edge as the
 // skipped step; pin the authority side of the contract: on the tick a
@@ -35,7 +35,7 @@ describe('scenario: retarget edge marks the skipped sim step', () => {
     // Watchers (and far players) only see every FAR_SKIP-th edge; the
     // sendTo-only retargets in between still consume ticks, so a
     // broadcast edge legitimately jumps sk by >1. The wire contract the
-    // replay relies on is: sk never decreases within a creature's life —
+    // replay relies on is: sk never decreases within a creature's life - 
     // a reset, wrap, or per-edge recount would corrupt netAcc deltas.
     const room = mkRoom({ creatures: { crawler: 3 }, bots: 1 });
     const w = watch(room);

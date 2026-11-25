@@ -1,16 +1,16 @@
 /**
- * all.ts — run the whole headless E2E suite in one command.
+ * all.ts - run the whole headless E2E suite in one command.
  *
  *   bun _tools/e2e/all.ts [--skip perf]
  *
  * Each spec boots its own stack (env.ts probes for free ports), so they
- * run sequentially in-process — parallel headless Chromes would contend
+ * run sequentially in-process - parallel headless Chromes would contend
  * under SwiftShader and flake timing asserts. Exit code aggregates.
  */
 import { spawn } from 'node:child_process';
 
 if (process.env.E2E_GPU !== '1' && !process.env.CI) {
-  console.warn('\\n[E2E] WARNING: E2E_GPU is not set — running on software rendering (SwiftShader).');
+  console.warn('\\n[E2E] WARNING: E2E_GPU is not set - running on software rendering (SwiftShader).');
   console.warn('[E2E] This is SLOW (60-90s GLB loads) and flakes timing asserts.');
   console.warn('[E2E] Set E2E_GPU=1 for headless+GPU, or E2E_HEADED=1 for visible+GPU.\\n');
 }

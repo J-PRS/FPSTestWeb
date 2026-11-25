@@ -1,10 +1,10 @@
-// WIRE — the client→server message contract as ONE table. A new message
+// WIRE - the client→server message contract as ONE table. A new message
 // type is a single entry here: its validator (wire bytes → typed msg),
 // its rate limit (omit for the shared default bucket), and its room
 // handler. Validation happens pre-room (GameServer.validate), the limit
 // and handler run inside the room's command drain at tick phase 0.
 //
-// 'join' has an entry only for the retry path — the handshake itself is
+// 'join' has an entry only for the retry path - the handshake itself is
 // sessions.handle's job. 'switchRoom' validates here but is intercepted
 // by GameServer before room dispatch, so it carries no handle.
 
@@ -30,7 +30,7 @@ import { CLIENT_STATUS_MASK } from '../../shared/status.ts';
 import { WEAPONS } from '../../shared/weapons.ts';
 import { wallNow } from './wallClock.ts';
 
-/** weaponType is a claim the cadence law and belt costs key off — an
+/** weaponType is a claim the cadence law and belt costs key off - an
  *  out-of-table index skips every per-weapon gate while getWeaponStats
  *  silently defaults to BoltLauncher. Unknown ids are malformed, period. */
 const optWeaponType = (v: unknown): { ok: boolean; v?: number } => {
@@ -43,7 +43,7 @@ export interface RateLimit {
   maxCount: number;
   windowMs: number;
   /** T2-style flood control: exceeding maxCount mutes the type for this
-   *  long — not just drops within the window, a real timeout. */
+   *  long - not just drops within the window, a real timeout. */
   muteMs?: number;
 }
 
@@ -74,14 +74,14 @@ const parseEdge = (raw: unknown): { seq?: number; ageMs?: number; input: { forwa
 };
 
 export const WIRE: { [K in ClientMessage['type']]?: WireEntry<K> } = {
-  // The handshake join never reaches a room — but a RETRY does: a client
+  // The handshake join never reaches a room - but a RETRY does: a client
   // whose gameState reply was lost resends join on an already-seated
   // socket. Resending world state heals that loop silently; a join
   // naming a different playerId can't re-seat a live socket, so it dies
   // here instead of warn-spamming every drained retry.
   join: {
     // Retry headroom matters: a flapping client resends join while its
-    // gameState never lands — dropping retry #5 starves the very heal
+    // gameState never lands - dropping retry #5 starves the very heal
     // it's asking for (the WAN-flap "connected but never seated" stall).
     limit: { maxCount: 10, windowMs: 10_000 },
     validate: (obj) => typeof obj.playerId === 'string'
@@ -92,7 +92,7 @@ export const WIRE: { [K in ClientMessage['type']]?: WireEntry<K> } = {
     },
   },
 
-  // tickNack: the client detected a tickSeq gap on the lossy lane —
+  // tickNack: the client detected a tickSeq gap on the lossy lane -
   // answer with a full-record window (Room.nackFulls, room-cooldowned).
   // Limit is per-player flood control; the real cap is the room one.
   tickNack: {
@@ -106,7 +106,7 @@ export const WIRE: { [K in ClientMessage['type']]?: WireEntry<K> } = {
       // the intro fulls, and stamping introSeq here would grow the very
       // join burst the gate is waiting on.
       if (h.roomInfo.drainedForTicks?.(id) === false) {return;}
-      // A spectator's gap is theirs alone — scope the reseed to their own
+      // A spectator's gap is theirs alone - scope the reseed to their own
       // intro window instead of forcing room-wide fulls (spec count is
       // unbounded relative to players, so a nacking spec fleet would be a
       // full-record amplifier).
@@ -124,7 +124,7 @@ export const WIRE: { [K in ClientMessage['type']]?: WireEntry<K> } = {
       const seq = isFiniteNumber(obj.seq) ? obj.seq : undefined;
       const inputSeq = isFiniteNumber(obj.inputSeq) ? obj.inputSeq : undefined;
       const ping = isFiniteNumber(obj.ping) ? obj.ping : undefined;
-      // Held input piggybacks on volatile frames — optional, validated
+      // Held input piggybacks on volatile frames - optional, validated
       // like inputMove's fields, dropped silently when malformed.
       let input: { forward: number; right: number; jump: number; ski: number; jet: number } | undefined = undefined;
       const rawInput = obj.input;
@@ -152,7 +152,7 @@ export const WIRE: { [K in ClientMessage['type']]?: WireEntry<K> } = {
 
   teleport: {
     // NO rate limit on purpose: teleport is a declared discontinuity the
-    // client already applied locally — silently dropping it doesn't stop
+    // client already applied locally - silently dropping it doesn't stop
     // the warp, it just converts it into pos-reject ping-pong + an event
     // observers never see. Anti-spam lives in handleTeleport's violation
     // counter (teleportSpam) instead, which honors-and-counts rather than
@@ -166,7 +166,7 @@ export const WIRE: { [K in ClientMessage['type']]?: WireEntry<K> } = {
   },
 
   aoeShot: {
-    // All AOE weapons share one bucket — GL spam is the ceiling it guards,
+    // All AOE weapons share one bucket - GL spam is the ceiling it guards,
     // but the floor is the Lightning beam: ~22 on-target ticks/s, so a held
     // beam + a GL volley legitimately runs ~24/s. 30 leaves the flood gate
     // in place without eating honest beam ticks.
@@ -206,7 +206,7 @@ export const WIRE: { [K in ClientMessage['type']]?: WireEntry<K> } = {
   },
 
   shotFired: {
-    // Cosmetic relay, but every claim fans out to the room — an uncapped
+    // Cosmetic relay, but every claim fans out to the room - an uncapped
     // flood is free egress amplification. One per trigger pull, so the
     // legal ceiling is the shot cadence itself.
     limit: { maxCount: 40, windowMs: 1000 },
@@ -235,7 +235,7 @@ export const WIRE: { [K in ClientMessage['type']]?: WireEntry<K> } = {
   },
 
   slam: {
-    // One landing per skill dive — a real player can't land twice a
+    // One landing per skill dive - a real player can't land twice a
     // second; the gate exists because every slam runs a blast sweep.
     limit: { maxCount: 6, windowMs: 1000 },
     validate: (obj) => {
@@ -271,7 +271,7 @@ export const WIRE: { [K in ClientMessage['type']]?: WireEntry<K> } = {
     validate: (obj) => {
       const edge = parseEdge(obj);
       if (typeof edge === 'string') {return { success: false, error: edge };}
-      // prev is optional redundancy: same shape, validated the same —
+      // prev is optional redundancy: same shape, validated the same -
       // a malformed copy must not sink the good current edge though, so
       // it fails soft (dropped, not rejected).
       let prev: typeof edge | undefined = undefined;
@@ -287,7 +287,7 @@ export const WIRE: { [K in ClientMessage['type']]?: WireEntry<K> } = {
       const apply = (e: { seq?: number; ageMs?: number; input: { forward: number; right: number; jump: number; ski: number; jet?: number; status?: number } }): boolean => {
         const i = e.input;
         const newStatus = (i.status ?? 0) & CLIENT_STATUS_MASK;
-        // Stale edges must not touch skiing/status either — the sim's
+        // Stale edges must not touch skiing/status either - the sim's
         // seq gate decides before we commit.
         if (h.roomInfo.moveInput?.(id, i, newStatus, e.seq, e.ageMs) === false) {return false;}
         p.skiing = i.ski ? 1 : 0;
@@ -320,7 +320,7 @@ export const WIRE: { [K in ClientMessage['type']]?: WireEntry<K> } = {
 
   environmentDamage: {
     // One bucket serves crawler pounces, host-simmed bot damage on the
-    // local player (attacker-tagged), deployables, and self-splash — a
+    // local player (attacker-tagged), deployables, and self-splash - a
     // firefight can legitimately burst past 10/s, and drops are silent.
     // Still self-report-only and capped per-claim (80 tagged / 40 plain).
     limit: { maxCount: 30, windowMs: 1000 },
@@ -329,7 +329,7 @@ export const WIRE: { [K in ClientMessage['type']]?: WireEntry<K> } = {
         return { success: false, error: 'amount must be a finite number' };
       }
       // Attribution rides through for host-simmed sources ('bot:*',
-      // deployable owners). Same grammar CombatHandler re-checks —
+      // deployable owners). Same grammar CombatHandler re-checks -
       // validation is the gate that actually strips hostile payloads.
       const attacker = typeof obj.attacker === 'string' && /^[\w: .-]{1,32}$/.test(obj.attacker)
         ? obj.attacker : undefined;
@@ -341,7 +341,7 @@ export const WIRE: { [K in ClientMessage['type']]?: WireEntry<K> } = {
   heal: {
     // Team rooms gate heal claims behind server-granted credit; non-team
     // claims are free-form (local nuggets have no server backing), so the
-    // only bound there is rate — 3 per 2s caps invincibility-heals at
+    // only bound there is rate - 3 per 2s caps invincibility-heals at
     // ~37hp/s while leaving burst pickups legal.
     limit: { maxCount: 3, windowMs: 2000 },
     validate: (obj) => {
@@ -350,11 +350,11 @@ export const WIRE: { [K in ClientMessage['type']]?: WireEntry<K> } = {
       }
       return { success: true, data: { type: 'heal', amount: obj.amount, claimSeq: optClaimSeq(obj.claimSeq) } };
     },
-    // Dedicated sims every pickup server-side — a legit heal always
+    // Dedicated sims every pickup server-side - a legit heal always
     // arrives via onCollect, never a client claim. P2P hosts still
     // accept (their ambient nuggets have no server entity). Without
     // this the free-form non-team branch is a 25hp/1.5s regen window
-    // any client could open — and team rooms already refuse every
+    // any client could open - and team rooms already refuse every
     // claim ('nocredit'), so nothing legit changes there either.
     handle: (h, id, m): void => {
       if (h.acceptClaims === false) { h.claimAck(id, 'heal', m.claimSeq, 'outcomes are server-simmed'); return; }
@@ -391,7 +391,7 @@ export const WIRE: { [K in ClientMessage['type']]?: WireEntry<K> } = {
       if (!isFiniteNumber(obj.damage)) {
         return { success: false, error: 'damage must be a finite number' };
       }
-      // No kx/ky/kz here — the crawler channel is melee-PvE and walkers
+      // No kx/ky/kz here - the crawler channel is melee-PvE and walkers
       // don't take impulses (SPECIES_FAMILY.damage has no impulse arg),
       // so accepting them would be dead grammar clients could forge.
       return { success: true, data: { type: 'crawlerHit', id: obj.id, damage: obj.damage, claimSeq: optClaimSeq(obj.claimSeq) } };
@@ -430,7 +430,7 @@ export const WIRE: { [K in ClientMessage['type']]?: WireEntry<K> } = {
     handle: (h, id, m): void => h.claimAck(id, 'repair', m.claimSeq, h.acceptClaims === false ? 'outcomes are server-simmed' : (h.roomInfo.onRepair?.(id, m.targetId) ?? 'gone')),
   },
 
-  // Mirror-only claim: the server re-derives the energy ante itself —
+  // Mirror-only claim: the server re-derives the energy ante itself -
   // the message deliberately carries no amount or skill id.
   skillUse: {
     // Deliberate presses; the ante re-derivation keeps floods harmless
@@ -459,7 +459,7 @@ export const WIRE: { [K in ClientMessage['type']]?: WireEntry<K> } = {
   },
 
   snapshotRequest: {
-    // Each request reserializes + resends the whole world state — the
+    // Each request reserializes + resends the whole world state - the
     // most expensive message per byte a client can send. Legit uses are
     // join-time and a rare manual resync.
     limit: { maxCount: 3, windowMs: 5000 },
@@ -469,11 +469,11 @@ export const WIRE: { [K in ClientMessage['type']]?: WireEntry<K> } = {
     handle: (h, id): void => { h.hb('snapreq'); h.handleSnapshotRequest(id); },
   },
 
-  // Deliberate respawn — `hold` (the L bind) parks the corpse for
+  // Deliberate respawn - `hold` (the L bind) parks the corpse for
   // spectating until a plain dead-state respawn releases it; the kill
   // path derives everything (kill feed, respawn timer, banked loadout).
   respawn: {
-    // A held-corpse player hits respawn again to revive — L then a quick
+    // A held-corpse player hits respawn again to revive - L then a quick
     // click must both land. 3/s still refuses a stuck-key kill-feed flood.
     limit: { maxCount: 3, windowMs: 1000 },
     validate: (obj): { success: true; data: { type: "respawn"; hold: true | undefined; }; } => {
@@ -482,7 +482,7 @@ export const WIRE: { [K in ClientMessage['type']]?: WireEntry<K> } = {
     handle: (h, id, m): void => h.combat.respawnRequest(id, m.hold === true),
   },
 
-  // Carried-flag throw: no payload — the arc derives from the shadow's
+  // Carried-flag throw: no payload - the arc derives from the shadow's
   // position/velocity/rotation truth, never a client-claimed direction.
   throwFlag: {
     limit: { maxCount: 4, windowMs: 1000 }, // spam-tossing churns flagUpdate for everyone
@@ -494,12 +494,12 @@ export const WIRE: { [K in ClientMessage['type']]?: WireEntry<K> } = {
 
   resync: {
     // Same cost shape as snapshotRequest (sendWorldState) plus a shadow
-    // reseat — a manual desync escape hatch, not a stream.
+    // reseat - a manual desync escape hatch, not a stream.
     limit: { maxCount: 3, windowMs: 5000 },
     validate: (): { success: true; data: { type: "resync"; }; } => {
       return { success: true, data: { type: 'resync' } };
     },
-    // Reseat BEFORE the replay goes out — the shadow and the echoed
+    // Reseat BEFORE the replay goes out - the shadow and the echoed
     // localPlayerState must describe the same spot or the client's
     // post-snap reports/shots get judged against the stale anchor.
     handle: (h, id): void => { h.hb('resync'); h.moves.handleResyncSeat(id); h.sendWorldState(id); },
@@ -514,7 +514,7 @@ export const WIRE: { [K in ClientMessage['type']]?: WireEntry<K> } = {
       }
       return { success: true, data: { type: 'classUpdate', armorClass: c } };
     },
-    // Tribes rule: the tier swap banks on the next respawn — applying
+    // Tribes rule: the tier swap banks on the next respawn - applying
     // it mid-life would be a free heal and flip the sim's speed scale
     // without the shadow knowing.
     handle: (h, id, m): void => {
@@ -565,7 +565,7 @@ export const WIRE: { [K in ClientMessage['type']]?: WireEntry<K> } = {
     },
   },
 
-  // Same name/map/mode grammar as the join handshake — a bad name just
+  // Same name/map/mode grammar as the join handshake - a bad name just
   // lands you in 'default', never a rejection. No handle: GameServer
   // intercepts room hops before they reach a room's handler.
   switchRoom: {
@@ -577,11 +577,11 @@ export const WIRE: { [K in ClientMessage['type']]?: WireEntry<K> } = {
     },
   },
 
-  // Relay-only content: length cap is the whole validation — the server
+  // Relay-only content: length cap is the whole validation - the server
   // never interprets the text, clients render it escaped (textContent).
   chat: {
     // Tribes 2 flood control verbatim: 4 messages per 5s trips a 10s
-    // mute — canonically enough for a two-chord VGS combo, fatal to
+    // mute - canonically enough for a two-chord VGS combo, fatal to
     // machine-gun shazbotting.
     limit: { maxCount: 4, windowMs: 5000, muteMs: 10_000 },
     validate: (obj) => {
@@ -589,19 +589,19 @@ export const WIRE: { [K in ClientMessage['type']]?: WireEntry<K> } = {
         return { success: false, error: 'chat text must be 1-200 chars' };
       }
       // vgs carries the chord letters ("VGS") so receivers can print the
-      // keypath alongside the line — newbies learn the menu by reading chat.
+      // keypath alongside the line - newbies learn the menu by reading chat.
       const vgs = typeof obj.vgs === 'string' && /^[A-Z]{1,8}$/.test(obj.vgs) ? obj.vgs : undefined;
       return { success: true, data: { type: 'chat', text: obj.text, team: obj.team === true ? true : undefined, vgs } };
     },
-    // Room-scoped relay — broadcast() only reaches this room's sockets.
+    // Room-scoped relay - broadcast() only reaches this room's sockets.
     handle: (h, id, m): void => {
       const sender = h.playerManager.getPlayer(id);
-      // Truncate — the relay is the broadcast ceiling too, so an
+      // Truncate - the relay is the broadcast ceiling too, so an
       // oversized payload would amplify one client's bandwidth into
       // every socket in the room.
       const text = typeof m.text === 'string' ? m.text.slice(0, 280) : '';
       if (!text) {return;}
-      // Team channel: only the sender's own team hears it — and only
+      // Team channel: only the sender's own team hears it - and only
       // when the sender actually carries a team, else a ffa client
       // claiming 'team' would quietly self-filter to nobody.
       const vgs = typeof m.vgs === 'string' ? m.vgs : undefined;
@@ -614,13 +614,13 @@ export const WIRE: { [K in ClientMessage['type']]?: WireEntry<K> } = {
       h.broadcast({ type: 'chat', playerId: id, text, vgs });
       // Bots can read: the relay above ships the line, this lets the
       // room turn high-confidence phrases (gg, ez, a bot's name) into
-      // a squad notice — whether anyone answers is still dice+cooldown.
+      // a squad notice - whether anyone answers is still dice+cooldown.
       h.roomInfo.emit?.({ type: 'chat', id, text, vgs });
     },
   },
 
   clientStats: {
-    // Self-reported — no rate limit needed beyond the default bucket; the
+    // Self-reported - no rate limit needed beyond the default bucket; the
     // client sends ~0.1Hz and forged numbers only pollute metrics, not state.
     validate: (obj) => {
       const fields: Record<string, unknown> = {};
@@ -654,7 +654,7 @@ export const WIRE: { [K in ClientMessage['type']]?: WireEntry<K> } = {
   },
 
   ready: {
-    // Stateless release — the seat's own awaitingReady flag is the gate,
+    // Stateless release - the seat's own awaitingReady flag is the gate,
     // so a forged/extra 'ready' is a no-op, not a lever.
     validate: () => ({ success: true, data: { type: 'ready' } }),
     handle: (h, id): void => { h.roomInfo.readySpawn?.(id); },
@@ -671,13 +671,13 @@ export const WIRE: { [K in ClientMessage['type']]?: WireEntry<K> } = {
       const p = h.playerManager.getPlayer(id);
       if (!p) {return;}
       const now = wallNow();
-      p.lastSeen = now; // ping is a liveness signal too —
+      p.lastSeen = now; // ping is a liveness signal too -
       // without it a non-moving client could still go "stale"
       // Clock-drift probe: a client whose whole runtime runs fast
-      // (time-dilation speedhack) stamps pings at ~rate× real time —
+      // (time-dilation speedhack) stamps pings at ~rate× real time -
       // declared stamp spacing vs arrival spacing diverges. 20s window
       // before a verdict; per-ping jitter averages out. Strikes count
-      // on the heartbeat only — flag-for-review, never auto-kick.
+      // on the heartbeat only - flag-for-review, never auto-kick.
       const cp = p.clockProbe ??= { s0: m.timestamp, a0: now, s: m.timestamp, a: now, strikes: 0 };
       cp.s = m.timestamp;
       cp.a = now;
@@ -691,7 +691,7 @@ export const WIRE: { [K in ClientMessage['type']]?: WireEntry<K> } = {
     },
   },
 
-  // Echo of the server's own ping — the measured RTT cross-checks the
+  // Echo of the server's own ping - the measured RTT cross-checks the
   // client-reported ping riding every position frame (forgery must fool
   // both channels, and a delayed echo only shrinks what it could buy).
   pong: {
@@ -726,7 +726,7 @@ export function validateMessage(raw: unknown): ValidationResult<ClientMessage> {
   return validator(obj) as ValidationResult<ClientMessage>;
 }
 
-/** Rate-limit bucket key for a wire type — types without their own limit
+/** Rate-limit bucket key for a wire type - types without their own limit
  *  share the 'default' bucket. */
 export function wireLimitKey(messageType: string): string {
   return WIRE[messageType as ClientMessage['type']]?.limit ? messageType : 'default';
@@ -736,7 +736,7 @@ export function wireLimit(messageType: string): RateLimit {
   return WIRE[messageType as ClientMessage['type']]?.limit ?? WIRE_DEFAULT_LIMIT;
 }
 
-/** Room/map/mode name grammar — one owner so the join handshake and the
+/** Room/map/mode name grammar - one owner so the join handshake and the
  *  room-hop path agree on what a legal name is (a drifted second copy
  *  would let one path mint rooms the other refuses). */
 export const ROOM_NAME_RE = /^[\w-]{1,32}$/;

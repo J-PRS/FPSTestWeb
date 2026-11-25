@@ -1,7 +1,7 @@
-// Heightfield .bin resample — box-average downsample to a smaller grid.
+// Heightfield .bin resample - box-average downsample to a smaller grid.
 // Usage: node binresize.js <in.bin> <out.bin> <size>
 // Same wire format as png2bin (8-byte LE w,h + uint8 grid). Averaging
-// whole texel blocks — not nearest — so quantized terracing smooths a
+// whole texel blocks - not nearest - so quantized terracing smooths a
 // little instead of picking lucky samples. <size> must divide the
 // source edge evenly (2048 -> 512, not 2048 -> 500).
 

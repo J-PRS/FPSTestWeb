@@ -7,7 +7,7 @@ import { resetTauntCooldowns } from '../../../shared/botTaunts.ts';
 describe('scenario: bot kill taunts', () => {
   beforeEach(() => {
     resetTauntCooldowns();
-    // The scenario clock is sim-time — production's typed-reply beat
+    // The scenario clock is sim-time - production's typed-reply beat
     // would land after the test ended.
     CombatHandler.tauntDelayMs = () => 0;
   });
@@ -18,7 +18,7 @@ describe('scenario: bot kill taunts', () => {
     const bots = [...room.players.getAllPlayers().values()].filter((p) => p.isBot);
     const [shooter, target] = bots;
     pin(room, shooter!.id, { x: 0, y: 32, z: 0 });
-    // Speak chance is a die roll — run a string of frags and expect the
+    // Speak chance is a die roll - run a string of frags and expect the
     // wire to carry at least one bot-authored chat line eventually.
     let sawChat = false;
     for (let k = 0; k < 30 && !sawChat; k++) {

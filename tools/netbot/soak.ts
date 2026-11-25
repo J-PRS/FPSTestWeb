@@ -1,4 +1,4 @@
-// Netbot soak runner — connects N headless bots to a LIVE server over real
+// Netbot soak runner - connects N headless bots to a LIVE server over real
 // WebSockets with simulated WAN conditions, lets them fight, then prints
 // per-bot + aggregate telemetry. The assertions a soak can honestly make:
 // zero shotRejected (every claim a legit client sends should resolve),
@@ -29,7 +29,7 @@ const DROP_EVERY = arg('--drop-every', 0, num);
 const ROOM = arg('--room', '', String);
 const MODE = arg('--mode', '', String);
 const STAGGER = arg('--stagger', 50, num);
-// --net ws|rtc|mixed — mixed assigns transports round-robin-randomly so a
+// --net ws|rtc|mixed - mixed assigns transports round-robin-randomly so a
 // public-match split of socket types contends in one room. RTC needs
 // node-datachannel (same import the test helpers use); if it can't load,
 // rtc picks degrade to ws.
@@ -37,14 +37,14 @@ const NET = arg('--net', 'ws', String);
 const nd = (NET === 'ws')
   ? null
   : await import('node-datachannel').then((m) => ((m as { default?: unknown }).default ?? m) as never).catch(() => null);
-if (NET !== 'ws' && !nd) {console.log('node-datachannel unavailable — rtc picks run ws');}
+if (NET !== 'ws' && !nd) {console.log('node-datachannel unavailable - rtc picks run ws');}
 const pickNet = (): 'ws' | 'rtc' =>
   NET === 'mixed' ? (nd && Math.random() < 0.5 ? 'rtc' : 'ws')
     : NET === 'rtc' && nd ? 'rtc' : 'ws';
 
 console.log(`netbot soak: ${BOTS} bots → ${URL_} for ${SECONDS}s (ping=${PING}ms jitter=${JITTER}ms loss=${LOSS} net=${NET}${ROOM ? ` room=${ROOM}/${MODE}` : ''})`);
 
-// Unique ids per run — the server pins each playerId to an HMAC identity
+// Unique ids per run - the server pins each playerId to an HMAC identity
 // token permanently (anti-impersonation), so reusing netbot_N across runs
 // gets 'Player ID claimed' rejections. A browser survives this because
 // localStorage keeps the token; a soak gets a fresh tag.
@@ -59,7 +59,7 @@ for (let i = 0; i < BOTS; i++) {
   bots.push({ nc, bot });
 }
 
-// Staggered connects — a simultaneous handshake burst over a shared
+// Staggered connects - a simultaneous handshake burst over a shared
 // tunnel/loopback dropped joins entirely in live testing (sockets open,
 // no gameState ever). The bun test staggers for the same reason.
 for (const b of bots) {

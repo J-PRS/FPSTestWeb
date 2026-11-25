@@ -1,7 +1,7 @@
-// structKit — base-structure primitives for Tribes-style bases.
+// structKit - base-structure primitives for Tribes-style bases.
 // Rides weaponKit's loft machinery (it's scale-agnostic); the pieces here
 // are the T:A kit-of-parts: raked skirt, tiered tower, dome, pad, glow band.
-// Language rules (from T1/T2/TA research): scale IS the detail — nothing
+// Language rules (from T1/T2/TA research): scale IS the detail - nothing
 // under ~0.5m; every structure gets ONE emissive accent; silhouette sells
 // function (tower=flag, dome=gen, plate=pad).
 
@@ -12,7 +12,7 @@ import {
   type LoftSection, type Ring2,
 } from '../entities/viewmodel/weaponKit';
 
-// — palette — concrete gunmetal + dark trim + one glow line per structure —
+// - palette - concrete gunmetal + dark trim + one glow line per structure - 
 // applyStructSurface layers procedural detail on top (mottle/seams/grime/
 // dust); terrainBlend still chains on at buildStructures for the foot tint.
 import { applyStructSurface } from './structSurface';
@@ -32,9 +32,9 @@ export const darkMat  = applyStructSurface(
   new THREE.MeshStandardMaterial({ color: 0x14_15_18, roughness: 0.9,  metalness: 0.2  }),
   { panel: 0,   mottle: 0.05, grime: 0.15, dust: 0.2 });
 
-/** Add mesh w/ shadows on — every kit piece goes through this. */
+/** Add mesh w/ shadows on - every kit piece goes through this. */
 
-// Vertical axis is Y here (buildings) — weaponKit lofts along Z, so kit
+// Vertical axis is Y here (buildings) - weaponKit lofts along Z, so kit
 // pieces build in Z then rotate -90° on X. rotUp() is the one-line adapter.
 function rotUp(m: THREE.Mesh): THREE.Mesh {
   m.rotation.x = -Math.PI / 2;
@@ -43,15 +43,15 @@ function rotUp(m: THREE.Mesh): THREE.Mesh {
 
 // WINDING CONTRACT: mkLoft's quad order is outward-facing only when
 // sections are listed HIGH-z FIRST (the weapon convention: rear → muzzle).
-// Since our buildings list top-first anyway this reads naturally — but a
+// Since our buildings list top-first anyway this reads naturally - but a
 // bottom→top section list skins the mesh inside-out.
 /** Sections helper: top → bottom ordering, the winding mkLoft wants. */
 export const topDown = (...secs: LoftSection[]): LoftSection[] =>
   secs.toSorted((a, b): number => b.z - a.z);
 
-/** Raked talus skirt — the T2 "grounded into the mountain" flare.
+/** Raked talus skirt - the T2 "grounded into the mountain" flare.
  *  ring = top profile, flare = foot radius multiplier (1.4 ≈ 40% overhang).
- *  bury = how far below origin the foot continues — on uneven terrain the
+ *  bury = how far below origin the foot continues - on uneven terrain the
  *  skirt keeps going down into the ground instead of floating on stilts. */
 export function skirt(ring: Ring2, height: number, flare = 1.4, mat = hullMat, bury = 0): THREE.Mesh {
   const foot = scaleRing(ring, flare);
@@ -59,7 +59,7 @@ export function skirt(ring: Ring2, height: number, flare = 1.4, mat = hullMat, b
     { z: height, ring },
     { z: height * 0.85, ring },
     { z: 0, ring: foot },
-    // Buried section NECKS DOWN instead of staying full-width — on a
+    // Buried section NECKS DOWN instead of staying full-width - on a
     // slope steeper than the bury depth an exposed end reads as a root
     // piling driven into the ground, not a flat slab underside.
     ...(bury ? [
@@ -70,7 +70,7 @@ export function skirt(ring: Ring2, height: number, flare = 1.4, mat = hullMat, b
   return rotUp(m);
 }
 
-/** Tiered tower shaft — fat chamfered column, tiers get slimmer going up.
+/** Tiered tower shaft - fat chamfered column, tiers get slimmer going up.
  *  tiers: [{w, h}] bottom→top; each step gets a trim ledge ring. */
 export function towerShaft(w: number, h: number, tiers = 2, mat = hullMat): THREE.Group {
   const g = new THREE.Group();
@@ -91,7 +91,7 @@ export function towerShaft(w: number, h: number, tiers = 2, mat = hullMat): THRE
   return g;
 }
 
-/** Chamfered cap plate for a tower top — slight overhang = cornice line. */
+/** Chamfered cap plate for a tower top - slight overhang = cornice line. */
 export function capPlate(w: number, over = 0.06, thick = 0.6, mat = trimMat): THREE.Mesh {
   const ow = w * (1 + over);
   const m = mkLoft(topDown(
@@ -102,7 +102,7 @@ export function capPlate(w: number, over = 0.06, thick = 0.6, mat = trimMat): TH
   return rotUp(m);
 }
 
-/** Emissive band inset between tiers — the ONE glow accent (T:A window line). */
+/** Emissive band inset between tiers - the ONE glow accent (T:A window line). */
 export function windowBand(w: number, h = 0.5, glow = glowCyan): THREE.Mesh {
   const m = mkLoft(topDown(
     { z: h, ring: profOct(w * 1.005, w * 1.005, w * 0.12) },
@@ -111,7 +111,7 @@ export function windowBand(w: number, h = 0.5, glow = glowCyan): THREE.Mesh {
   return rotUp(m);
 }
 
-/** Octagonal landing/flag pad — plate + recessed centre disc + glow rim. */
+/** Octagonal landing/flag pad - plate + recessed centre disc + glow rim. */
 export function pad(r: number, thick = 0.5, glow = glowCyan): THREE.Group {
   const g = new THREE.Group();
   const plate = mkLoft(topDown(
@@ -120,14 +120,14 @@ export function pad(r: number, thick = 0.5, glow = glowCyan): THREE.Group {
   ), deckMat);
   rotUp(plate);
   g.add(plate);
-  // glow rim — a thin annulus wrapped on the plate's edge face
+  // glow rim - a thin annulus wrapped on the plate's edge face
   const rim = mkAnnulus(profOct(r * 2, r * 2, r * 0.25), profOct(r * 1.96, r * 1.96, r * 0.24), thick - 0.15, thick, glow);
   rim.rotation.x = -Math.PI / 2;
   g.add(rim);
   return g;
 }
 
-/** Faceted dome — generator / sensor read. r = base radius. */
+/** Faceted dome - generator / sensor read. r = base radius. */
 export function dome(r: number, mat = hullMat): THREE.Mesh {
   const prof: [number, number][] = [];
   const N = 10;
@@ -138,7 +138,7 @@ export function dome(r: number, mat = hullMat): THREE.Mesh {
   return rotUp(mkRevolve(prof, mat, 12, true));
 }
 
-/** Antenna mast — tapered shaft + guy wires + beacon tip. */
+/** Antenna mast - tapered shaft + guy wires + beacon tip. */
 export function mast(h: number, r = 0.35, mat = trimMat, glow = glowAmber): THREE.Group {
   const g = new THREE.Group();
   const shaft = mkLoft(topDown(
@@ -148,14 +148,14 @@ export function mast(h: number, r = 0.35, mat = trimMat, glow = glowAmber): THRE
   ), mat);
   rotUp(shaft);
   g.add(shaft);
-  // beacon — the mast's emissive accent
+  // beacon - the mast's emissive accent
   const tip = new THREE.Mesh(new THREE.SphereGeometry(r * 1.1, 8, 6), glow);
   tip.position.y = h + r * 0.5;
   g.add(tip);
   return g;
 }
 
-/** Thin lit bar — parapet strips, door slots, bezel lines. The kit's
+/** Thin lit bar - parapet strips, door slots, bezel lines. The kit's
  *  ONE sanctioned non-silhouette accent, in one place. Lies along X. */
 export function glowStrip(len: number, h: number, depth = 0.12, glow = glowCyan): THREE.Mesh {
   const m = mkLoft(topDown(
@@ -165,7 +165,7 @@ export function glowStrip(len: number, h: number, depth = 0.12, glow = glowCyan)
   return rotUp(m);
 }
 
-/** Wall terminator — squat battered post that closes a curtain's open
+/** Wall terminator - squat battered post that closes a curtain's open
  *  loft end. Without one a wall run just stops mid-air, hollow end on
  *  show. ~0.4m taller than the wall it caps. */
 export function endPost(h = 4.2, w = 3): THREE.Group {
@@ -177,14 +177,14 @@ export function endPost(h = 4.2, w = 3): THREE.Group {
   ), hullMat);
   rotUp(post);
   g.add(post);
-  // A post is solid geometry — without the sidecar it renders but never
+  // A post is solid geometry - without the sidecar it renders but never
   // collides when folded into a compound (the KIT_HULLS table assumed it
   // did; that drift is what the parity test exists to catch).
   g.userData.hulls = [{ pos: { x: 0, y: (h + 0.4) / 2, z: 0 }, size: { x: w, y: h + 0.4, z: w } } satisfies HullBox];
   return g;
 }
 
-/** Collision sidecar — a coarse box in the piece's LOCAL frame, same
+/** Collision sidecar - a coarse box in the piece's LOCAL frame, same
  *  shape as a 'hull' StructureSpec. Builders attach their own via
  *  userData.hulls so map specs stay in step with the visuals; compound()
  *  folds them into compound space. */
@@ -192,11 +192,11 @@ export interface HullBox {
   pos: { x: number; y: number; z: number };
   size: { x: number; y: number; z: number };
   rotY?: number;
-  /** Hemisphere radius — dome cap, not a box (see KitHull.dome). */
+  /** Hemisphere radius - dome cap, not a box (see KitHull.dome). */
   dome?: number;
 }
 
-/** Compound assembly — [piece, x, z, rotY?] entries placed in local
+/** Compound assembly - [piece, x, z, rotY?] entries placed in local
  *  space; child userData.hulls are rotated+translated into compound
  *  space so a composed base emits ready-made 'hull' specs. */
 export function compound(
@@ -222,7 +222,7 @@ export function compound(
   return g;
 }
 
-/** Approach ramp — battered wedge, ground to deck height, running
+/** Approach ramp - battered wedge, ground to deck height, running
  *  +Z low→high. Deliberately long and shallow: it should read skiable,
  *  not stair-stepped. Carries its own box hull. */
 export function ramp(w = 5, len = 12, rise = 2.5): THREE.Group {
@@ -238,7 +238,7 @@ export function ramp(w = 5, len = 12, rise = 2.5): THREE.Group {
   return g;
 }
 
-/** Minimal ground interface — Terrain and the lab stub both satisfy it. */
+/** Minimal ground interface - Terrain and the lab stub both satisfy it. */
 export interface GroundLike {
   getHeight(x: number, z: number): number;
   getNormal(x: number, z: number): THREE.Vector3;
@@ -247,7 +247,7 @@ export interface GroundLike {
 const _seatN = new THREE.Vector3();
 const _seatQ = new THREE.Quaternion();
 const _seatUp = new THREE.Vector3(0, 1, 0);
-/** Seat a piece on terrain — y at ground level and tilted toward the
+/** Seat a piece on terrain - y at ground level and tilted toward the
  *  terrain normal, clamped to `maxTilt` rad: skirts already bury so the
  *  tilt only needs to stop a compound straddling a slope badly. */
 export function seatOn(g: THREE.Object3D, ground: GroundLike, x: number, z: number, maxTilt = 0.35): THREE.Object3D {
@@ -261,7 +261,7 @@ export function seatOn(g: THREE.Object3D, ground: GroundLike, x: number, z: numb
   return g;
 }
 
-/** Radial placement — n slots around a circle, calls fn(i, angle) and
+/** Radial placement - n slots around a circle, calls fn(i, angle) and
  *  parents the result at the slot, rotated to face out. Pads around a
  *  dome, turret spokes, radial courtyards. */
 export function polar(n: number, r: number, fn: (i: number, a: number) => THREE.Object3D): THREE.Group {
@@ -276,4 +276,4 @@ export function polar(n: number, r: number, fn: (i: number, a: number) => THREE.
   return g;
 }
 
-/** The composed pieces live in structures.ts — this kit stays primitive. */
+/** The composed pieces live in structures.ts - this kit stays primitive. */

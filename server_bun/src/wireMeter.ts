@@ -1,4 +1,4 @@
-/** Wire byte accounting — cumulative per-connection + global totals.
+/** Wire byte accounting - cumulative per-connection + global totals.
  *  The probe diffs two reads; no rate machinery lives here. Hooks sit
  *  at the three send chokes (reliable, tick-binary, ball-binary) and at
  *  GameServer.onMessage for inbound. */
@@ -16,7 +16,7 @@ function slot(pid: string): ConnBytes {
   return s;
 }
 
-/** Precomputed `bin:N` metering tags — a template literal per send was
+/** Precomputed `bin:N` metering tags - a template literal per send was
  *  ~25K string allocs/s of pure bookkeeping churn. */
 export const BIN_KIND: readonly string[] = Array.from({ length: 256 }, (_, i) => `bin:${i}`);
 
@@ -46,7 +46,7 @@ export function wireTx(pid: string, bytes: number, kind?: string): void {
   }
 }
 
-/** Seat closed — drop its cumulative entry so /wire lists live conns,
+/** Seat closed - drop its cumulative entry so /wire lists live conns,
  *  not every id that ever connected. Totals stay cumulative by design. */
 export function wireClose(pid: string): void { conns.delete(pid); }
 

@@ -137,7 +137,7 @@ class dml_material:
         self.rgbf = helper.get_int(data, curr_data_index)
         self.name = data[curr_data_index[0]:curr_data_index[0] + 32].decode('utf8').split("\x00")[0]
         curr_data_index[0] += 32
-        # v2 records are 48 bytes: flags/alpha/index/rgbf/name32 and STOP —
+        # v2 records are 48 bytes: flags/alpha/index/rgbf/name32 and STOP - 
         # there is no type field, so reading one desyncs every later
         # material by 4 bytes (the litesky.dml symptom: 'lsky0.BMP' then
         # '1.bmp' then garbage).

@@ -10,7 +10,7 @@ describe('scenario: mid-match joiner gets the world', () => {
       creatures: { crawler: 3 },
     }, 'ctf');
     // A visible body first: creature spawns anchor on UNCLOAKED players,
-    // and server bots legitimately cloak at spawn — with no visible
+    // and server bots legitimately cloak at spawn - with no visible
     // target the world stays empty.
     room.players.addPlayer('P1');
     const p = room.players.getPlayer('P1')!;
@@ -32,7 +32,7 @@ describe('scenario: mid-match joiner gets the world', () => {
     // Bots on the roster (the joiner isn't one of them), flags, live gem.
     expect((gs!.players as unknown[]).length).toBe(2);
     expect((gs!.flags as unknown[]).length).toBe(2);
-    // Creature kills during the warm-up can drop extra gems — the joiner
+    // Creature kills during the warm-up can drop extra gems - the joiner
     // just needs the staged one present, not an exact count.
     expect((gs!.pickups as unknown[]).length).toBeGreaterThanOrEqual(1);
     expect(gs!.team).toBeTruthy();
@@ -43,7 +43,7 @@ describe('scenario: mid-match joiner gets the world', () => {
     expect(cr!.crawlers.length).toBe(3);
   });
 
-  it('gameState is a faithful mirror of live truth — not a stale snapshot', () => {
+  it('gameState is a faithful mirror of live truth - not a stale snapshot', () => {
     // Presence alone can pass while the payload drifts (a joiner would
     // reconstruct a world that disagrees with the authority's). Assert
     // every echoed value equals what the room currently believes.
@@ -67,14 +67,14 @@ describe('scenario: mid-match joiner gets the world', () => {
     const roster = gs!.players as GsPlayer[];
     const live = room.players.getAllPlayers();
     // Roster completeness: every in-world body except the joiner itself
-    // (the roster is "others" — the joiner arrives via localPlayerState).
+    // (the roster is "others" - the joiner arrives via localPlayerState).
     expect(roster.length).toBe(live.size - 1);
     const byId = new Map(roster.map((r) => [r.id, r]));
     for (const [id, p] of live) {
       if (id === 'JOINER') continue;
       const row = byId.get(id);
       expect(row, `roster missing ${id}`).toBeTruthy();
-      // Echoed position is the live sim position — the authority-mode
+      // Echoed position is the live sim position - the authority-mode
       // p.position IS the sim output (TickLoop copies s.pos each tick).
       expect(Math.hypot(
         row!.position.x - p.position.x,
@@ -84,7 +84,7 @@ describe('scenario: mid-match joiner gets the world', () => {
       expect(row!.team).toBe(p.team!);
     }
     // localPlayerState echoes the joiner's own live truth (position,
-    // health) — the client seeds its prediction sim from this.
+    // health) - the client seeds its prediction sim from this.
     const lps = gs!.localPlayerState as { position: { x: number; y: number; z: number }; health: number };
     expect(Math.hypot(
       lps.position.x - joiner.position.x,

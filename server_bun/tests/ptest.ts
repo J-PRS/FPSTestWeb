@@ -1,5 +1,5 @@
 /**
- * Parallel suite runner — `bun test` is single-process by design, so a
+ * Parallel suite runner - `bun test` is single-process by design, so a
  * 24-core box runs 184 files one at a time (~4min). This shards the
  * file list across N bun processes (N = cores/2, capped) and merges
  * results: same coverage, near-linear wall speedup.
@@ -11,7 +11,7 @@
  * Files that bind sockets use port:0 (ephemeral) so shards can't
  * collide. WEIGHTS is expected seconds per known-heavy file (greedy
  * LPT packing); unknown files cost 0.5s. Update it when a file's real
- * duration drifts — stale weights only cost balance, not correctness.
+ * duration drifts - stale weights only cost balance, not correctness.
  */
 
 import { readdirSync, statSync } from 'fs';
@@ -21,7 +21,7 @@ const ROOT = join(import.meta.dir, '..');
 const TESTS = join(ROOT, 'tests');
 
 const WEIGHTS: Record<string, number> = {
-  // netbot/ is real-socket + wall-paced — the heaviest shard material.
+  // netbot/ is real-socket + wall-paced - the heaviest shard material.
   'netbot/bigSoak.test.ts': 60,
   'netbot/ctfFlag.test.ts': 30,
   'netbot/rtcLanes.test.ts': 15,
@@ -96,5 +96,5 @@ await Promise.all(procs.map(async (p, i) => {
 }));
 
 console.log(tails.join('\n'));
-console.log(`ptest done in ${((Date.now() - t0) / 1000).toFixed(1)}s — ${fails ? 'FAILED' : 'all green'}`);
+console.log(`ptest done in ${((Date.now() - t0) / 1000).toFixed(1)}s - ${fails ? 'FAILED' : 'all green'}`);
 process.exit(fails ? 1 : 0);

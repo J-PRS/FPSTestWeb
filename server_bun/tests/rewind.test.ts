@@ -25,7 +25,7 @@ describe('pushRewindSample', () => {
   it('trims samples older than the rewind window', () => {
     const p = fakePlayer();
     pushRewindSample(p, wallMs(1000));
-    pushRewindSample(p, wallMs(1000 + REWIND_MS));      // edge: exactly at window — kept
+    pushRewindSample(p, wallMs(1000 + REWIND_MS));      // edge: exactly at window - kept
     pushRewindSample(p, wallMs(1000 + REWIND_MS + 1));  // pushes the first out
     expect(p.history.length).toBe(2);
     expect(p.history[0]!.t).toBe(wallMs(1000 + REWIND_MS));
@@ -33,7 +33,7 @@ describe('pushRewindSample', () => {
 
   it('never keeps more than the window worth of samples', () => {
     const p = fakePlayer();
-    // Trimming is relative to each pushed timestamp, not wall-clock —
+    // Trimming is relative to each pushed timestamp, not wall-clock - 
     // a static buffer keeps whatever was within-window at its last push.
     const t0 = Date.now() - 5000;
     let last = t0;
@@ -103,7 +103,7 @@ describe('clampPing', () => {
 });
 
 // Rewind-entitlement hardening: clientStats.renderLag is client-claimed,
-// so it's a hint — the ceiling is what the server measures on the path.
+// so it's a hint - the ceiling is what the server measures on the path.
 describe('renderLag bound', () => {
   const statsP = (renderLagMs: number, renderLag?: Record<string, number>) => ({
     clientStats: { renderLagMs, renderLag, at: Date.now() },
@@ -112,7 +112,7 @@ describe('renderLag bound', () => {
   it('clean link: a claimed 800ms binds to the casual floor, not the claim', () => {
     const bound = renderLagBoundOf(() => 10, () => 3, 'p1'); // floors at 350
     expect(bound).toBe(350);
-    // The exploit: claim 800 on a 10ms path — earns the floor, not 800.
+    // The exploit: claim 800 on a 10ms path - earns the floor, not 800.
     expect(renderLagOf(statsP(800), bound)).toBe(350);
     expect(renderLagOfTarget(statsP(800, { t1: 800 }), 't1', bound)).toBe(350);
   });
@@ -124,7 +124,7 @@ describe('renderLag bound', () => {
   });
 
   it('bad link: bound still opens to the buffer ceiling', () => {
-    // 400ms transit + 150ms jitter — a real bad-link client keeps the
+    // 400ms transit + 150ms jitter - a real bad-link client keeps the
     // full window. Ceiling is 1200 (shooter-first: honest deep lag binds).
     expect(renderLagBoundOf(() => 400, () => 150, 'p1')).toBe(1200);
     const bound = renderLagBoundOf(() => 300, () => 50, 'p1'); // 200+600+150=950, under cap

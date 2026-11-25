@@ -1,5 +1,5 @@
 /**
- * loopPerf — the adaptive-quality family for gameLoop: the low-FPS
+ * loopPerf - the adaptive-quality family for gameLoop: the low-FPS
  * watchdog (dump + degrade decision) and the GPU/CPU auto-scale ladders.
  * Kept apart so gameLoop owns orchestration while this owns "how the
  * frame budget responds when the machine can't keep up".
@@ -14,11 +14,11 @@ import type { createFrameBudget } from '../core/frameBudget.js';
 import type { createPerfHud } from '../core/perfHud.js';
 import type { GameLoopDeps, LoopState } from './gameLoop.js';
 
-// Per-fxJob EMA ms — 'fx' was one opaque phase over nine rotated jobs;
+// Per-fxJob EMA ms - 'fx' was one opaque phase over nine rotated jobs;
 // the dump couldn't tell the quarks batch from a legacy list pileup.
 // EMA hides the burst spikes (a 2.5ms single-frame job averages away),
 // so a decaying max rides beside it and resets with each dump.
-// Owned here (not gameLoop) so loopPerf doesn't value-import the loop —
+// Owned here (not gameLoop) so loopPerf doesn't value-import the loop -
 // one-directional dep.
 const fxJobMs = new Map<string, number>();
 const fxJobMax = new Map<string, number>();
@@ -32,7 +32,7 @@ export function fxJobStats(): Record<string, number> {
   for (const [k, v] of fxJobMax) {out[`max:${k}`] = Number(v.toFixed(2));}
   return out;
 }
-/** Clear the per-job maxes — called per dump so a spike doesn't fossilize. */
+/** Clear the per-job maxes - called per dump so a spike doesn't fossilize. */
 export function fxJobResetMax(): void { fxJobMax.clear(); }
 
 /** Expensive rungs (shadow recompiles, cloud dome, forced LOD, post
@@ -43,7 +43,7 @@ export function fxJobResetMax(): void { fxJobMax.clear(); }
 const EXPENSIVE_RESTORE_MS = 180_000;
 
 function autoScale(deps: GameLoopDeps, st: LoopState, dir: number, now: number): void {
-  // The SETTINGS toggle is the master switch — an opted-out user keeps
+  // The SETTINGS toggle is the master switch - an opted-out user keeps
   // their manual pixel/shadow picks no matter how low the fps sits.
   if (!settings.get('fps-autoq')) {return;}
   if (st.cpuBound) {return autoScaleCpu(deps, st, dir);}
@@ -53,7 +53,7 @@ function autoScale(deps: GameLoopDeps, st: LoopState, dir: number, now: number):
   if (!target) {return;}
   const { next, baselineLevel } = target;
   // Shadows shed with the pixel tier under pressure and restore on
-  // recovery, but only while the USER's fps-shadows pick stays on —
+  // recovery, but only while the USER's fps-shadows pick stays on -
   // setShadows must not overwrite it or a degrade would persist
   // shadow-off forever (and the old floor clause then trapped the
   // ladder at level 1, so it never came back).
@@ -88,7 +88,7 @@ function autoScale(deps: GameLoopDeps, st: LoopState, dir: number, now: number):
   // vertex cost. Forced lod1 at ≥3; restored on recovery.
   setForcedRemoteLod(off.lod ? 1 : null);
   shedPostPasses(rendererSetup, off.post);
-  // Quarks sim is pure CPU — on weak GPUs (usually weak CPUs too, e.g.
+  // Quarks sim is pure CPU - on weak GPUs (usually weak CPUs too, e.g.
   // chromebooks) thin burst density before the pressure curve engages.
   let vfxScale = 1;
   if (next >= 4) {vfxScale = 0.45;}
@@ -105,7 +105,7 @@ function dumpPerf(deps: GameLoopDeps, st: LoopState, budget: ReturnType<typeof c
   const nm = deps.lazyNetworkManager();
   const {info} = deps.rendererSetup.renderer;
   const {entities} = deps;
-  Logger.warn('LOW FPS sustained — perf dump', {
+  Logger.warn('LOW FPS sustained - perf dump', {
     avgFps: Math.round(st.lowFpsFrames / st.lowFpsAccum),
     frames: st.lowFpsFrames,
     pos: { x: Number(player.pos.x.toFixed(1)), y: Number(player.pos.y.toFixed(1)), z: Number(player.pos.z.toFixed(1)) },
@@ -126,7 +126,7 @@ function dumpPerf(deps: GameLoopDeps, st: LoopState, budget: ReturnType<typeof c
     triangles: info.render.triangles,
     geometries: info.memory.geometries,
     textures: info.memory.textures,
-    // "SwiftShader"/"ANGLE (Google, Vulkan)" — the whole frame-vs-fps gap
+    // "SwiftShader"/"ANGLE (Google, Vulkan)" - the whole frame-vs-fps gap
     // question answered inside the dump instead of a chrome://gpu detour.
     gl: gpuId(deps.rendererSetup.renderer),
     dpr: Math.round(window.devicePixelRatio * 100) / 100,
@@ -139,7 +139,7 @@ function dumpPerf(deps: GameLoopDeps, st: LoopState, budget: ReturnType<typeof c
       ? Math.round((performance as { memory?: { usedJSHeapSize: number } }).memory!.usedJSHeapSize / 1_048_576)
       : undefined,
   });
-  // worstItemMs is an all-time max — reset per dump so it reflects the
+  // worstItemMs is an all-time max - reset per dump so it reflects the
   // current window, not a fossil from the worst frame ever recorded.
   budget.reset('fxdecay');
   fxJobResetMax();
@@ -147,13 +147,13 @@ function dumpPerf(deps: GameLoopDeps, st: LoopState, budget: ReturnType<typeof c
 
 
 
-// FPS watchdog — sustained <40fps for >10 consecutive frames fires a
+// FPS watchdog - sustained <40fps for >10 consecutive frames fires a
 // one-shot stats dump (ships to logs/client.log via the WARN+ pipeline),
 // throttled to once per 10s. Uses rawElapsed, not clamped dt, and skips
 // hidden tabs (rAF throttling ≠ real perf).
 export function fpsWatchdog(deps: GameLoopDeps, st: LoopState, budget: ReturnType<typeof createFrameBudget>, perf: ReturnType<typeof createPerfHud>, rawElapsed: number, now: number): void {
   if (document.hidden || rawElapsed <= 0) {return;}
-  // A >0.5s frame isn't a slow frame — it's an rAF stall (occluded/
+  // A >0.5s frame isn't a slow frame - it's an rAF stall (occluded/
   // headless tab, OS jank). Counting them reported "avgFps 1" dumps on
   // machines rendering fine; stalls fall into the healthy branch and
   // reset the counter instead.
@@ -192,7 +192,7 @@ function gpuId(renderer: THREE.WebGLRenderer): string {
 
 
 
-// Dynamic quality scaling — the render cost follows the machine instead of
+// Dynamic quality scaling - the render cost follows the machine instead of
 // a manual ?shadows=off param. dir -1 steps down per sustained low-fps dump
 // (10s throttle), +1 steps up per ~20s of >55fps headroom.
 //
@@ -227,7 +227,7 @@ function tierToPM(next: number, baseP: number, baseM: number): { p: number; m: n
 }
 // Non-retro baselines get a gradual degrade: fractional render scale
 // softens evenly, while hard-pixel modes would shimmer on non-integer
-// factors — they keep the integer tiers above instead.
+// factors - they keep the integer tiers above instead.
 const RES_LADDER = [1, 1, 0.85, 0.7, 0.55, 0.4]; // gpu level → resScale
 
 /** Where the GPU ladder wants to land: the user-pinned pixel baseline is
@@ -246,8 +246,8 @@ export function setShadows(deps: GameLoopDeps, on: boolean): void {
   const { rendererSetup, sceneSetup } = deps;
   rendererSetup.renderer.shadowMap.enabled = on;
   sceneSetup.sun.castShadow = on;
-  // Lit materials cache shadow uniforms — flag for recompile once.
-  // vmScene renders with its own lit set (the viewmodel pass) — leaving
+  // Lit materials cache shadow uniforms - flag for recompile once.
+  // vmScene renders with its own lit set (the viewmodel pass) - leaving
   // it out crashed the next vm render on a stale directionalShadow
   // uniform layout (the 'shadowIntensity' TypeError).
   for (const s of [sceneSetup.scene, deps.vmScene()]) {
@@ -262,7 +262,7 @@ export function setShadows(deps: GameLoopDeps, on: boolean): void {
 
 
 
-// CPU-bound ladder — JS phases dominate the frame, so a smaller buffer
+// CPU-bound ladder - JS phases dominate the frame, so a smaller buffer
 // buys nothing; shed ambient JS work first, then drop res as a last resort.
 function autoScaleCpu(deps: GameLoopDeps, st: LoopState, dir: number): void {
   const base = baselinePixel();
@@ -279,7 +279,7 @@ function autoScaleCpu(deps: GameLoopDeps, st: LoopState, dir: number): void {
   deps.groundMist().setActive(ambientOn);
   deps.ambientBirds.setActive(ambientOn);
   applyCpuPixel(deps, st, next, base);
-  // Deepest tier also caps renders at 30 — GPU fill + composer time halve
+  // Deepest tier also caps renders at 30 - GPU fill + composer time halve
   // while sim/input stay full-rate. Runtime-only (persist=false like the
   // pixel step); an explicit fps-cap always wins inside fpsCapAllows.
   st.autoCap = next === 2 ? 30 : null;
@@ -290,7 +290,7 @@ function autoScaleCpu(deps: GameLoopDeps, st: LoopState, dir: number): void {
 
 /** Pixel-step application: stepping back up restores the baseline pick,
  *  not necessarily OFF. CPU-bound drops to a 2x raw buffer (or the
- *  baseline's scale, mode demoted to raw — CPU dither/xBR passes cost
+ *  baseline's scale, mode demoted to raw - CPU dither/xBR passes cost
  *  JS/GPU either way). */
 function applyCpuPixel(deps: GameLoopDeps, st: LoopState, next: number, base: { p: number; m: number }): void {
   if (!(next === 2 || (st.autoPixel && next < 2))) {return;}
@@ -302,12 +302,12 @@ function applyCpuPixel(deps: GameLoopDeps, st: LoopState, next: number, base: { 
 
 
 
-// Post passes are pure fill cost — bloom's mip-blur chain is the last
+// Post passes are pure fill cost - bloom's mip-blur chain is the last
 // thing a starving GPU needs. Shed at the deepest tier and restore by
 // the user's own toggles on recovery (pass flags only, settings kept).
 function shedPostPasses(rendererSetup: GameLoopDeps['rendererSetup'], shed: boolean): void {
   if (rendererSetup.bloomPass) {rendererSetup.bloomPass.enabled = !shed && rendererSetup.isBloomEnabled();}
-  // The grade pass is the fused sanitize+dirt+aces+contrast blit —
+  // The grade pass is the fused sanitize+dirt+aces+contrast blit -
   // shedding it at the deepest tier drops the whole grade chain
   // (raw output), which was already the intent for dirt+contrast.
   if (rendererSetup.gradePass) {rendererSetup.gradePass.enabled = !shed && rendererSetup.isPostProcessingEnabled();}
@@ -334,11 +334,11 @@ let _gpuId: string | null = null;
 
 /** First-impression fix: the reactive ladder needs ~10s of <40fps per
  *  step, so a weak GPU eats a bad minute before it finds its floor.
- *  The renderer string already names the class — seed the level at
+ *  The renderer string already names the class - seed the level at
  *  boot so a chromebook starts mid-ladder, not at the top.
  *  Class read: llvmpipe/SwiftShader = software raster (deep tier);
  *  Intel UHD/HD and 'Mesa Intel' = iGPU (mid); Apple M / NVIDIA / AMD
- *  dGPU = 0. Unknown string stays 0 — better slow-then-recover than
+ *  dGPU = 0. Unknown string stays 0 - better slow-then-recover than
  *  start degraded on a misread name. */
 function gpuClassTier(id: string): number {
   const s = id.toLowerCase();
@@ -347,7 +347,7 @@ function gpuClassTier(id: string): number {
   return 0;
 }
 
-/** Seed once, after the renderer exists — applies the same sheds the
+/** Seed once, after the renderer exists - applies the same sheds the
  *  ladder would have reached reactively, minus the res step (baseline
  *  stays the user's; the watchdog owns scale steps from here). */
 export function seedGpuTier(deps: GameLoopDeps, st: LoopState): void {
@@ -367,10 +367,10 @@ export function seedGpuTier(deps: GameLoopDeps, st: LoopState): void {
   Logger.warn(`auto-quality: seeded gpu level ${tier} (${gpuId(deps.rendererSetup.renderer)})`);
 }
 
-/** Undo every ladder step — called when AUTO QUALITY flips off so the
+/** Undo every ladder step - called when AUTO QUALITY flips off so the
  *  player isn't stranded on a degraded preset it chose for them. */
 export function resetAutoQuality(deps: GameLoopDeps, st: LoopState): void {
-  // Restore the stored baseline — the user's own pixel pick, not forced 0.
+  // Restore the stored baseline - the user's own pixel pick, not forced 0.
   if (st.autoPixel) {
     const base = baselinePixel();
     if (base.p <= 1) {deps.rendererSetup.setResScale(1);}

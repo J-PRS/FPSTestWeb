@@ -1,6 +1,6 @@
 /**
- * creatureBaneling — the sac: roller chassis, but the pop IS the attack.
- * No bite cooldown — a fuse (3D proximity) or a lifetime clock emits
+ * creatureBaneling - the sac: roller chassis, but the pop IS the attack.
+ * No bite cooldown - a fuse (3D proximity) or a lifetime clock emits
  * 'detonate', the one new edge kind on the wire, and the authority maps
  * it to an AOE blast + crawlDie. Shooting it pops it the same way, which
  * is the counterplay.
@@ -16,8 +16,8 @@ import { inv } from './invariants.js';
 export const BANELING_SIM = {
   ACCEL: 22,
   TOPSPEED: 20,
-  AGGRO_D2: 140 * 140,   // born homing — a wide chase envelope
-  // Player capsule + sac radius stop it ~3m out via clipMotion — the fuse
+  AGGRO_D2: 140 * 140,   // born homing - a wide chase envelope
+  // Player capsule + sac radius stop it ~3m out via clipMotion - the fuse
   // must cover contact distance, else it orbits the body and never pops.
   FUSE_D2: 4.2 * 4.2,    // 3D proximity pop (includes body radii)
   LIFE_S: 25,          // self-detonates eventually
@@ -37,7 +37,7 @@ export interface SimBaneling extends Omit<SimCrawler, 'state' | 'sp' | 'family'>
   family: 'baneling';
   state: BanelingState;
   sp: BanelingTunables;
-  age: number;          // fuse life clock — deterministic, drives the pop
+  age: number;          // fuse life clock - deterministic, drives the pop
   blastRadius: number;  // authority reads this for the AOE sweep
 }
 

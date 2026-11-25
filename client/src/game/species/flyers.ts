@@ -35,10 +35,10 @@ export function createFlyerSpecies({ deps, kit, targets }: SpeciesCtx) {
   const gnatClouds: { center: THREE.Vector3; nipGate: number }[] = [];
   const seekers: Seeker[] = [];
   const rakks: Rakk[] = [];
-  const strifers: Strifer[] = []; const buzzards: Buzzard[] = []; // wire-owned — server `creatures` pops mint them; no ambient spawn
+  const strifers: Strifer[] = []; const buzzards: Buzzard[] = []; // wire-owned - server `creatures` pops mint them; no ambient spawn
   const _gnatTarget = new THREE.Vector3();
 
-  // ---- Gnats (boid harasser cloud — orbits you, darts for nips) ----
+  // ---- Gnats (boid harasser cloud - orbits you, darts for nips) ----
   function spawnGnatCloud(uber?: boolean): void {
     if (atCap(gnats, capFor('gnat'))) {return;}
     const u = uber ?? rollUber();
@@ -53,7 +53,7 @@ export function createFlyerSpecies({ deps, kit, targets }: SpeciesCtx) {
       nipGate: 0,
     };
     gnatClouds.push(cloud);
-    // Uber roll = a QUEEN — one big tanky gnat with a small escort retinue,
+    // Uber roll = a QUEEN - one big tanky gnat with a small escort retinue,
     // not a whole cloud of queens.
     const n = u
       ? 1 + Math.floor(simRand() * 3) + 2      // queen + 2-4 escorts
@@ -76,7 +76,7 @@ export function createFlyerSpecies({ deps, kit, targets }: SpeciesCtx) {
     tick: (g, dt): void => g.update(dt, deps.lazyTerrain(), aggroFor(g, g.pos, dt, PROFILES.flyer)),
   };
   function updateGnats(dt: number): void {
-    // Cloud centers stalk the player loosely — the swarm hovers over you
+    // Cloud centers stalk the player loosely - the swarm hovers over you
     // and drifts along as you move, never quite settling. Each cloud gets
     // its own brain: in shared PvE a cloud picks a victim and stalks THEM.
     for (let i = gnatClouds.length - 1; i >= 0; i -= 1) {
@@ -94,7 +94,7 @@ export function createFlyerSpecies({ deps, kit, targets }: SpeciesCtx) {
     updateSpecies(gnatSpecies, dt);
   }
 
-  // ---- Seekers (airborne sting enemies — telegraphed darts) ----
+  // ---- Seekers (airborne sting enemies - telegraphed darts) ----
   function spawnSeeker(uber?: boolean): void {
     if (atCap(seekers, capFor('seeker'))) {return;}
     const u = uber ?? rollUber();
@@ -111,7 +111,7 @@ export function createFlyerSpecies({ deps, kit, targets }: SpeciesCtx) {
   };
   function updateSeekers(dt: number): void { updateSpecies(seekerSpecies, dt); }
 
-  // ---- Rakks (circling cliff-racers — fold-and-swoop passes) ----
+  // ---- Rakks (circling cliff-racers - fold-and-swoop passes) ----
   function spawnRakk(uber?: boolean): void {
     if (deps.lazyDemoManager()?.isPlaying) {return;}
     if (atCap(rakks, capFor('rakk'))) {return;}
@@ -121,14 +121,14 @@ export function createFlyerSpecies({ deps, kit, targets }: SpeciesCtx) {
       const hit = hurtPlayer(rk.pos, RAKK_CLAW_FORCE * (rk.uber ? 1.5 : 1), RAKK_CLAW_DAMAGE * (rk.uber ? 2 : 1),
         rk.uber ? 'carried off by an elder rakk' : 'shredded by a rakk', rk.radius + RAKK_CLAW_DIST + 1, rk);
       if (hit && rk.uber) {
-        // Elder talons hoist you — a claw hit throws you skyward, which is
+        // Elder talons hoist you - a claw hit throws you skyward, which is
         // worse than the damage when you're already committed to a ski line.
         const player = deps.lazyPlayer();
         player.vel.y += 14;
         player.vel.addScaledVector(rk.vel, 0.3);
       }
     };
-    r.onDive = (rk): void => { deps.lazyEffects().spawnJumpDust(rk.pos); sfx.enemyCue(rk.pos, 'dart'); }; // wing-tuck puff — silhouette cue
+    r.onDive = (rk): void => { deps.lazyEffects().spawnJumpDust(rk.pos); sfx.enemyCue(rk.pos, 'dart'); }; // wing-tuck puff - silhouette cue
     rakks.push(r);
     targets.push(r);
   }
@@ -140,7 +140,7 @@ export function createFlyerSpecies({ deps, kit, targets }: SpeciesCtx) {
   };
   function updateRakks(dt: number): void { updateSpecies(rakkSpecies, dt); }
 
-  // ---- Strifers (standoff strafing drones — orbit, hover, bolt volley) ----
+  // ---- Strifers (standoff strafing drones - orbit, hover, bolt volley) ----
   function spawnStrifer(uber?: boolean): void {
     if (deps.lazyDemoManager()?.isPlaying) {return;}
     if (atCap(strifers, capFor('strifer'))) {return;}
@@ -161,7 +161,7 @@ export function createFlyerSpecies({ deps, kit, targets }: SpeciesCtx) {
   };
   function updateStrifers(dt: number): void { updateSpecies(striferSpecies, dt); }
 
-  const buzzardSpecies: Species<Buzzard> = { list: buzzards, interval: Number.POSITIVE_INFINITY, t: 0, spawn: (): void => undefined, tick: (b, dt): void => { b.update(dt, deps.lazyTerrain(), aggroFor(b, b.pos, dt, PROFILES.flyer)); } }; // wire owns it — never ambient
+  const buzzardSpecies: Species<Buzzard> = { list: buzzards, interval: Number.POSITIVE_INFINITY, t: 0, spawn: (): void => undefined, tick: (b, dt): void => { b.update(dt, deps.lazyTerrain(), aggroFor(b, b.pos, dt, PROFILES.flyer)); } }; // wire owns it - never ambient
   function updateBuzzards(dt: number): void { updateSpecies(buzzardSpecies, dt); }
   return {
     gnats, gnatClouds, seekers, rakks, strifers, buzzards,

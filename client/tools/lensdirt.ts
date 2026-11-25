@@ -1,4 +1,4 @@
-// Regenerates public/assets/LensDirt/LensDirt03_1k.avif — the lens-dirt
+// Regenerates public/assets/LensDirt/LensDirt03_1k.avif - the lens-dirt
 // multiplier mask renderer.ts feeds the post chain. Procedural on purpose:
 // the upstream LensDirt texture was never committable (license), so this
 // bakes a deterministic look-alike (seeded) instead of shipping a rip.
@@ -11,7 +11,7 @@ let s = 0x9e3779b9;
 const rnd = () => (s = (s * 1664525 + 1013904223) >>> 0) / 4294967296;
 const buf = new Float32Array(N * N * 3);
 
-// ~90 soft elongated smudges — gaussian blobs stretched along a random axis
+// ~90 soft elongated smudges - gaussian blobs stretched along a random axis
 for (let i = 0; i < 90; i++) {
   const cx = rnd() * N, cy = rnd() * N, ang = rnd() * Math.PI;
   const rx = 40 + rnd() * 180, ry = 8 + rnd() * 30, a = 0.05 + rnd() * 0.35;
@@ -27,7 +27,7 @@ for (let i = 0; i < 90; i++) {
     }
 }
 
-// dust speckle — sparse bright dots with soft falloff
+// dust speckle - sparse bright dots with soft falloff
 for (let i = 0; i < 300; i++) {
   const cx = (rnd() * N) | 0, cy = (rnd() * N) | 0, r = 1 + rnd() * 3, a = 0.1 + rnd() * 0.5;
   for (let y = Math.max(0, cy - 6); y < Math.min(N, cy + 6); y++)

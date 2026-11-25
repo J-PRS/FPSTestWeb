@@ -7,7 +7,7 @@ import type { WireTickPlayer } from '../../shared/wire.ts';
 
 // World-model <-> wire-union drift tripwire. The emits generate payloads
 // from the declared field lists, but the `as ServerMessage` casts mean
-// nothing checks the declarations against the union they land on — a
+// nothing checks the declarations against the union they land on - a
 // renamed field or a deleted union member would sail through tsc and
 // only surface as a client reading `undefined`. protocol.ts members are
 // single-line object literals, so a line scan pins each verb's fields.
@@ -17,14 +17,14 @@ const PROTOCOL = readFileSync(
 
 function unionLine(verb: string): string | null {
   // Members are `| { type: 'v'; ... }` and may wrap lines (crawlEvt's sk
-  // comment does) — capture to the next member, not to end-of-line.
+  // comment does) - capture to the next member, not to end-of-line.
   const re = new RegExp(`type: '${verb}'[\\s\\S]*?(?=\\n\\s*\\|)`);
   const m = PROTOCOL.match(re);
   return m ? m[0] : null;
 }
 
 // Roster rows can live inside a named interface (gameState's players are
-// GameStatePlayer[]) — resolve `interface X { ... }` bodies the same way
+// GameStatePlayer[]) - resolve `interface X { ... }` bodies the same way
 // so a field-name reference can't hide drift.
 const INTERFACES = new Map<string, string>();
 for (const m of PROTOCOL.matchAll(/interface (\w+) \{([\s\S]*?)\n\}/g)) {
@@ -34,7 +34,7 @@ const hasField = (text: string, name: string) =>
   text.includes(`${name}:`) || text.includes(`${name}?:`);
 
 // A verb member can point at a named row type (`updates: TickUpdatePlayer[]`)
-// — expand the search text to include the bodies of any interfaces it names.
+// - expand the search text to include the bodies of any interfaces it names.
 function withInterfaces(member: string): string {
   let text = member;
   for (const m of member.matchAll(/(\w+)\[\]/g)) {
@@ -48,7 +48,7 @@ const VERB_LISTS: [('spawn' | 'update' | 'gone' | 'roster'), 'spawnFields' | 'up
   ['spawn', 'spawnFields'],
   ['update', 'updateFields'],
   ['gone', 'goneFields'],
-  // flag's update verb IS its roster feed — no separate roster verb.
+  // flag's update verb IS its roster feed - no separate roster verb.
   ['roster', 'rosterFields'],
 ];
 
@@ -82,7 +82,7 @@ describe('world model <-> protocol conformance', () => {
     if (kind.rosterFields) {
       it(`${kind.kind} roster row fields exist in a protocol member`, () => {
         // Roster rows live inside a roster verb (ballRoster/crawlRoster/
-        // flagUpdate) — find the union line whose row shape carries every
+        // flagUpdate) - find the union line whose row shape carries every
         // declared roster field.
         const names = kind.rosterFields!.map((f) => f.name);
         // Check inline union members AND named interface bodies.
@@ -112,8 +112,8 @@ describe('world model <-> protocol conformance', () => {
     }
   });
 
-  it('every ClientMessage union member has a declared intent — and its fields exist', () => {
-    // Slice just the ClientMessage union, split members on `| { type:` —
+  it('every ClientMessage union member has a declared intent - and its fields exist', () => {
+    // Slice just the ClientMessage union, split members on `| { type:` -
     // members span lines, so a line scan can't isolate them.
     const start = PROTOCOL.indexOf('export type ClientMessage');
     const end = PROTOCOL.indexOf('export interface TickUpdatePlayer');
@@ -124,7 +124,7 @@ describe('world model <-> protocol conformance', () => {
       const fields = CLIENT_INTENTS[type];
       expect(fields, `ClientMessage '${type}' has no CLIENT_INTENTS declaration`).toBeDefined();
       for (const f of fields ?? []) {
-        expect(m.includes(`${f.name}:`) || m.includes(`${f.name}?:`), `'${type}' union member carries no '${f.name}' field — declaration drifted`).toBe(true);
+        expect(m.includes(`${f.name}:`) || m.includes(`${f.name}?:`), `'${type}' union member carries no '${f.name}' field - declaration drifted`).toBe(true);
       }
     }
     // And no declared intent names a type the union dropped.
@@ -135,7 +135,7 @@ describe('world model <-> protocol conformance', () => {
   });
 
   it('every declared verb and event type exists on the ServerMessage union', () => {
-    // A declared verb nothing emits is worse than none — it reads as a
+    // A declared verb nothing emits is worse than none - it reads as a
     // wire surface that doesn't exist. Pin declarations to union members.
     const sStart = PROTOCOL.indexOf('export type ServerMessage');
     const union = PROTOCOL.slice(sStart);
@@ -144,15 +144,15 @@ describe('world model <-> protocol conformance', () => {
       for (const v of verbs) {
         if (!v) {continue;}
         // indexOf, not includes: the prefer-set-has autofix rewrites
-        // includes→new Set(str).has — a CHAR-set check that always fails.
+        // includes→new Set(str).has - a CHAR-set check that always fails.
         // This exact lint --fix revert has killed the tripwire ~10 times.
-        expect(union.indexOf(`type: '${v}'`) >= 0, `${kind.kind} declares '${v}' — no ServerMessage member carries it`).toBe(true);
+        expect(union.indexOf(`type: '${v}'`) >= 0, `${kind.kind} declares '${v}' - no ServerMessage member carries it`).toBe(true);
       }
     }
   });
 
   it('binary position report round-trips every declared position-intent field', () => {
-    // WIRE_POSITION is the binary lane of the 'position' intent — the
+    // WIRE_POSITION is the binary lane of the 'position' intent - the
     // declared field list is what the frame must actually carry.
     const back = decodePosition(encodePosition(
       { x: 10.5, y: 2.25, z: -4.5 }, { yaw: 1.2, pitch: -0.4 },
@@ -165,11 +165,11 @@ describe('world model <-> protocol conformance', () => {
   });
 
   it('only edge-channel fields sit on the hashed fields list', () => {
-    // replicaHash walks kind.fields verbatim — a 'sim' field (streamed
+    // replicaHash walks kind.fields verbatim - a 'sim' field (streamed
     // motion, always up to a frame stale) or 'echo' field (server-owned,
     // always up to an echo-interval stale) hashed at exact granularity
     // is the phantom-desync class FIELD_CHANNELS warns about.
-    // Player is exempt — it hashes through computeStateHash's own
+    // Player is exempt - it hashes through computeStateHash's own
     // channel-aware quantizer, not replicaHash.
     for (const kind of Object.values(WORLD_MODEL)) {
       if (kind.kind === 'player') {continue;}
@@ -180,7 +180,7 @@ describe('world model <-> protocol conformance', () => {
   });
 
   it('tick player record round-trips every declared update field', () => {
-    // Same pin for the binary tick frame — the declared updateFields are
+    // Same pin for the binary tick frame - the declared updateFields are
     // the field list the hand-packed record must actually carry.
     const p: WireTickPlayer = {
       playerId: 'p1', position: { x: 10.5, y: 2.25, z: -4.5 },
@@ -191,7 +191,7 @@ describe('world model <-> protocol conformance', () => {
     const back = decodeTickFrame(frame);
     expect(back).not.toBeNull();
     const u = back!.updates[0]!;
-    expect(u.playerId).toBe(''); // wireId unbound without a roster — the record carries the field, not the lookup
+    expect(u.playerId).toBe(''); // wireId unbound without a roster - the record carries the field, not the lookup
     for (const f of WORLD_MODEL.player!.updateFields!) {
       expect(u as unknown as Record<string, unknown>, `decoded tick record missing '${f.name}'`)
         .toHaveProperty(f.name);
@@ -199,7 +199,7 @@ describe('world model <-> protocol conformance', () => {
   });
 
   it('tick player record survives coordinates past the old i16 bound', () => {
-    // i16×0.04 saturated at ±1310m — a skier past that edge clamped on
+    // i16×0.04 saturated at ±1310m - a skier past that edge clamped on
     // the wire and every client read them parked at 1310.7 while the sim
     // moved on (the dunes z-freeze desync). i32 keeps 4cm precision and
     // moves the bound out of reach of any real map.
@@ -216,7 +216,7 @@ describe('world model <-> protocol conformance', () => {
   });
 
   it('player roster field union covers every RemotePlayerState patch slot', () => {
-    // The client derives its roster patch list from this union — a field
+    // The client derives its roster patch list from this union - a field
     // declared on one verb but missing the union would silently never
     // patch through. Pin the full expected set.
     expect(new Set(declaredFieldNames(WORLD_MODEL.player!, 'spawnFields', 'updateFields', 'rosterFields')))
@@ -228,7 +228,7 @@ describe('world model <-> protocol conformance', () => {
   });
 
   it('GameStatePlayer interface keys match the declared roster row', () => {
-    // The row type is hand-written next to the generated emit — a field
+    // The row type is hand-written next to the generated emit - a field
     // added on either side drifts silently. Pin the source-level match.
     const body = PROTOCOL.match(/export interface GameStatePlayer \{([^}]*)\}/)![1]!;
     const keys = [...body.matchAll(/^\s*(\w+)\??:/gm)].map((m) => m[1]);
@@ -238,7 +238,7 @@ describe('world model <-> protocol conformance', () => {
 
   it('gameState inline roster rows match each kind\'s declared row', () => {
     // flags/pickups/deployables ride gameState as inline anonymous row
-    // types — same drift surface as GameStatePlayer, same pin.
+    // types - same drift surface as GameStatePlayer, same pin.
     const cases: [string, string, string][] = [
       // [container key, idField, kind]
       ['flags', 'team', 'flag'],
@@ -254,7 +254,7 @@ describe('world model <-> protocol conformance', () => {
   });
 
   it('SnapshotPlayer keys stay inside the declared roster row', () => {
-    // The debug feed's row is a subset of the roster row plus kill stats —
+    // The debug feed's row is a subset of the roster row plus kill stats -
     // a key it carries that the model doesn't declare can't come from
     // live state. Pin the subset relation (kills/deaths are the extras).
     const body = PROTOCOL.match(/export interface SnapshotPlayer \{([^}]*)\}/)![1]!;
@@ -267,7 +267,7 @@ describe('world model <-> protocol conformance', () => {
   });
 
   it('RemotePlayerState keys stay inside the declared field union', () => {
-    // The replica record is the landing zone for roster/update patches —
+    // The replica record is the landing zone for roster/update patches -
     // a key there with no declared field can never be written by wire
     // data (dead slot); a declared field with no key can never land.
     const nm = readFileSync(
@@ -275,7 +275,7 @@ describe('world model <-> protocol conformance', () => {
     const body = nm.match(/export interface RemotePlayerState \{([\s\S]*?)\n\}/)![1]!;
     const keys = new Set([...body.matchAll(/^  (\w+)\??:/gm)].map((m) => m[1]));
     // 'id' keys the replica; 'posAt' is client-local metadata (drift
-    // diagnostics stamp it locally — never off the wire, by design).
+    // diagnostics stamp it locally - never off the wire, by design).
     const declared = new Set(['id', 'posAt', ...declaredFieldNames(WORLD_MODEL.player!, 'spawnFields', 'updateFields', 'rosterFields')]);
     expect(keys).toEqual(declared);
   });

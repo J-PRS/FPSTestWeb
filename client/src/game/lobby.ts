@@ -85,7 +85,7 @@ export interface LobbyDeps {
    *  the default room" and the join path dead-ends (row disabled,
    *  early return). Absent → assume online (legacy behavior). */
   isConnected?(): boolean;
-  /** Resolved backend name ('PUB (play.jprice.app)', 'LOCAL (…:8000)', …)
+  /** Resolved backend name ('PUB (play.jprice.app)', 'LOCAL (...:8000)', ...)
    *  - stamped next to the saved-host field so "blank = local" can't
    *  hide which box the room list and joins actually come from. */
   serverLabel?: string;

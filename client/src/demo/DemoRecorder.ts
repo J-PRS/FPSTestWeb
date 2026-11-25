@@ -17,15 +17,15 @@ import type { ResultToken } from '../../../shared/resultToken.ts';
 
 const DEFAULT_BUFFER_SECONDS = 30;
 const DEFAULT_TICK_RATE = 60; // frames per second
-// Remote players don't need the local tick rate — the wire itself only
+// Remote players don't need the local tick rate - the wire itself only
 // carries ~20Hz, so sampling faster just stores duplicates.
 const REMOTE_SAMPLE_HZ = 20;
-// World-state sweep cadence — tight enough that a clip's baseline spawn
+// World-state sweep cadence - tight enough that a clip's baseline spawn
 // is ≤2s stale, sparse enough to stay noise next to real edge events.
 // Walkers drift several metres between keyframes and the playback lane only
-// knows ballistic drift — 1s keeps parked-proxy error under a body length.
+// knows ballistic drift - 1s keeps parked-proxy error under a body length.
 const TARGET_SNAPSHOT_INTERVAL = 1;
-// Seek-checkpoint cadence — tail replay after a seek is bounded by one
+// Seek-checkpoint cadence - tail replay after a seek is bounded by one
 // interval (see _docs/2026-10-14_DEMO_SEEK_CHECKPOINTS.md). 4 bytes per
 // mark; matches the rolling ring's order so marks stay inside the window.
 const SEEK_SNAPSHOT_INTERVAL = 30;
@@ -40,7 +40,7 @@ function pruneEventsBefore<T extends { timestamp: number }>(events: T[], cutoff:
     if (events[mid].timestamp < cutoff) {lo = mid + 1;}
     else {hi = mid;}
   }
-  // Retired events go back on the freelist — recording is always-on now,
+  // Retired events go back on the freelist - recording is always-on now,
   // so a churn-free spool keeps GC out of the steady frame. copyWithin
   // not splice: the splice form allocates the cut array every tick.
   for (let i = 0; i < lo; i += 1) {pool.push(events[i]!);}
@@ -48,7 +48,7 @@ function pruneEventsBefore<T extends { timestamp: number }>(events: T[], cutoff:
   events.length -= lo;
 }
 
-/** Projectile prune — same rolling-window drop EXCEPT a Fired whose shell
+/** Projectile prune - same rolling-window drop EXCEPT a Fired whose shell
  *  is still live survives: a mortar/bolt can outfly the buffer window, and
  *  its terminal edge (Hit/Destroyed) then audits as a phantom blast. */
 function pruneProjEvents(events: ProjectileEvent[], cutoff: number, pool: ProjectileEvent[], live: Set<number>): void {
@@ -70,7 +70,7 @@ function pruneProjEvents(events: ProjectileEvent[], cutoff: number, pool: Projec
   events.length -= lo - keep;
 }
 
-// v8 meta — encode wire strings to the u8 lanes; absent stays 0.
+// v8 meta - encode wire strings to the u8 lanes; absent stays 0.
 function fillRemoteMeta(f: RemoteFrame, s: RemoteSample): void {
   f.team = s.team ? (TEAM_CODE[s.team] ?? 0) : 0;
   f.hp = Math.max(0, Math.min(255, Math.round(s.health ?? 0)));
@@ -81,7 +81,7 @@ function fillRemoteMeta(f: RemoteFrame, s: RemoteSample): void {
   f.wid = (s.weapon ?? 0) & 0xFF;
 }
 
-// Minimal shape the recorder needs from a live remote player —
+// Minimal shape the recorder needs from a live remote player -
 // RemotePlayer and the bots' entries both satisfy it.
 export interface RemoteSample {
   id: string;
@@ -89,7 +89,7 @@ export interface RemoteSample {
   velX: number; velY: number; velZ: number;
   yaw: number; pitch: number;
   dead: boolean; ski: boolean;
-  // v8 meta — optional so old sources (bot entries without wire state)
+  // v8 meta - optional so old sources (bot entries without wire state)
   // still satisfy the shape; absent lanes encode 0.
   team?: string; health?: number; held?: number; sheep?: number;
   armorClass?: string; status?: number; weapon?: number;
@@ -99,7 +99,7 @@ export interface DemoContext {
   room: string; mode: string; playerName: string;
 }
 
-// One live entity for the world-state sweep — ids/targetType are already
+// One live entity for the world-state sweep - ids/targetType are already
 // in DEMO space (caller does creatureDemoId/deployDemoId etc).
 export interface TargetSnapshot {
   targetId: number; targetType: number;
@@ -113,7 +113,7 @@ export class DemoRecorder implements IProjectileEventRecorder, ITargetEventRecor
   projectileEvents: ProjectileEvent[] = [];
   targetEvents: TargetEvent[] = [];
   remoteFrames: RemoteFrame[] = [];
-  /** Freed objects from the prune window — reused by the next push so the
+  /** Freed objects from the prune window - reused by the next push so the
    *  rolling window stops churning fresh literals every tick. */
   projectileEventPool: ProjectileEvent[] = [];
   targetEventPool: TargetEvent[] = [];
@@ -125,7 +125,7 @@ export class DemoRecorder implements IProjectileEventRecorder, ITargetEventRecor
    *  as string ids over the wire and need the same dedupe table so their
    *  Destroyed edge finds the Fired record. */
   remoteProjIdByServerId = new Map<string, number>();
-  /** Minted demo ids of shells still in flight — the rolling event prune
+  /** Minted demo ids of shells still in flight - the rolling event prune
    *  keeps their Fired edge so a long-lived shell's terminal edge never
    *  audits as an orphan (live capture showed ~12 phantom Destroyeds). */
   liveProjIds = new Set<number>();
@@ -133,45 +133,45 @@ export class DemoRecorder implements IProjectileEventRecorder, ITargetEventRecor
    *  Die/evt edges arrive without a species name, so spawn/roster rows
    *  seed the table and it dies with the creature. */
   creatureTtByNetId = new Map<number, number>();
-  /** Server deployable netId -> recorded targetType + last known pos —
+  /** Server deployable netId -> recorded targetType + last known pos -
    *  gone/down/up/hp edges arrive without a position, so the spawn and
    *  hp edges keep this table warm until the deployable dies. */
   deployInfoByNetId = new Map<number, { tt: number; x: number; y: number; z: number }>();
-  /** Server pickup netId -> targetType + rest pos — pickupGone carries
+  /** Server pickup netId -> targetType + rest pos - pickupGone carries
    *  no position, so spawn seeds the table. */
   pickupInfoByNetId = new Map<number, { tt: number; x: number; y: number; z: number }>();
-  /** Conquest node dedupe — last written sig per node id (see
+  /** Conquest node dedupe - last written sig per node id (see
    *  ev.recordNodeUpdate) plus the Spawned-once set. */
   nodeSeen = new Set<number>();
   nodeLast = new Map<number, number>();
-  /** Match-meta dedupe — last written (alpha|bravo|remaining) sig. */
+  /** Match-meta dedupe - last written (alpha|bravo|remaining) sig. */
   matchSig = -1;
-  /** Flag demo ids already Spawned this window — flags live forever, so
+  /** Flag demo ids already Spawned this window - flags live forever, so
    *  the lane emits one Spawned then only StateChanged keyframes. */
   flagSeen = new Set<number>();
   remoteSource: (() => Iterable<RemoteSample>) | null = null;
   lastRemoteSampleT = 0;
-  /** Live world-state enumerator — polled every TARGET_SNAPSHOT_INTERVAL
+  /** Live world-state enumerator - polled every TARGET_SNAPSHOT_INTERVAL
    *  so clip baselines see entities whose lifecycle edges aged out. */
   targetSnapshotSource: (() => Iterable<TargetSnapshot>) | null = null;
   lastTargetSnapT = 0;
-  /** Last stored sample per roster idx — the dead-reckon comparator.
+  /** Last stored sample per roster idx - the dead-reckon comparator.
    *  Lives outside remoteFrames so pooled/pruned frames don't alias it. */
   private lastRemoteByIdx = new Map<number, { posX: number; posY: number; posZ: number; velX: number; velY: number; velZ: number; yaw: number; pitch: number; flags: number }>();
   context: DemoContext = { room: '', mode: '', playerName: '' };
-  /** Map look spec — captured at map-apply time so the clip replays the
+  /** Map look spec - captured at map-apply time so the clip replays the
    *  recorded haze/sky, not whatever map is live at playback. */
   atmo?: { fog?: unknown; weather?: unknown; atmosphere?: unknown; terrain?: unknown; terrainTex?: unknown; terrainPreset?: unknown; heightScale?: unknown; tileSize?: unknown; sky?: unknown };
-  /** Seek-checkpoint marks (elapsed seconds, ascending) — emitted every
+  /** Seek-checkpoint marks (elapsed seconds, ascending) - emitted every
    *  SEEK_SNAPSHOT_INTERVAL while recording; serialized as SECTION_SNAP. */
   snapshots: number[] = [];
   private lastSnapshotT = -SEEK_SNAPSHOT_INTERVAL;
-  /** v5 trailer: coarse u8 downsample of the match terrain — captured
+  /** v5 trailer: coarse u8 downsample of the match terrain - captured
    *  once at start so the file self-describes its battlefield even if
    *  the map file vanishes later. */
   heightmap: DemoHeightmap | null = null;
 
-  /** Call once the room's field has loaded — snapshots a ~9KB coarse
+  /** Call once the room's field has loaded - snapshots a ~9KB coarse
    *  grid + a fingerprint of the full-res source for the match check. */
   setHeightmap(field: Heightfield | null): void {
     this.heightmap = field ? hmapDownsample(field) : null;
@@ -190,7 +190,7 @@ export class DemoRecorder implements IProjectileEventRecorder, ITargetEventRecor
   startTime = 0;
   elapsedTime = 0;
   lastTickTime = 0;
-  /** (elapsed sec, wall ms) anchors — elapsedTime drifts from real time
+  /** (elapsed sec, wall ms) anchors - elapsedTime drifts from real time
    *  under throttle, so video-clip windows map through these marks. */
   wallMarks: { wall: number; t: number }[] = [];
   private lastWallMarkT = -1;
@@ -198,7 +198,7 @@ export class DemoRecorder implements IProjectileEventRecorder, ITargetEventRecor
   bufferSeconds: number;
   nextProjectileId = 1;
 
-  /** Server-signed result receipt — embedded into the demo on save. */
+  /** Server-signed result receipt - embedded into the demo on save. */
   public matchToken: ResultToken | null = null;
   private playerData: IPlayerDataProvider | null = null;
   private inputData: IInputProvider | null = null;
@@ -218,7 +218,7 @@ export class DemoRecorder implements IProjectileEventRecorder, ITargetEventRecor
   get frameCount(): number { return this.frameBuffer.Count; }
   get duration(): number { return this.elapsedTime; }
 
-  /** Map a recorder-time stamp to wall ms by lerping the anchor marks —
+  /** Map a recorder-time stamp to wall ms by lerping the anchor marks -
    *  exact regardless of throttle drift. Extrapolates flatly past the
    *  mark ends; null only before any mark exists. */
   wallForElapsed(t: number): number | null {
@@ -273,7 +273,7 @@ export class DemoRecorder implements IProjectileEventRecorder, ITargetEventRecor
     this.recording = false;
   }
 
-  // Who/where the clip happened — stamped into every file written from now on
+  // Who/where the clip happened - stamped into every file written from now on
   setContext(ctx: Partial<DemoContext>): void {
     Object.assign(this.context, ctx);
   }
@@ -312,7 +312,7 @@ export class DemoRecorder implements IProjectileEventRecorder, ITargetEventRecor
       this.roster.push({ name: s.id });
     }
     let flags = (s.dead ? RemoteFrameFlags.Dead : 0) | (s.ski ? RemoteFrameFlags.Ski : 0);
-    // Respawn/reclaim jumps read as impossible speed in audit — mark
+    // Respawn/reclaim jumps read as impossible speed in audit - mark
     // them like the server recorder does (>8m between samples = a
     // seat re-root, not motion; 160m/s is the audit flight envelope).
     const prev = this.lastRemoteByIdx.get(idx);
@@ -361,7 +361,7 @@ export class DemoRecorder implements IProjectileEventRecorder, ITargetEventRecor
     return false;
   }
 
-  /** Bit-exact change test for the local dead-reckon skip — any field
+  /** Bit-exact change test for the local dead-reckon skip - any field
    *  that differs (including under future physics like drag) forces a write. */
   private static frameIdentical(last: DemoFrame, p: IPlayerDataProvider, i: IInputProvider): boolean {
     return last.posX === p.posX && last.posY === p.posY && last.posZ === p.posZ &&
@@ -391,7 +391,7 @@ export class DemoRecorder implements IProjectileEventRecorder, ITargetEventRecor
     this.elapsedTime += dt;
     const now = this.elapsedTime;
 
-    // Wall-clock anchor pair — elapsedTime accumulates CLAMPED dt, so it
+    // Wall-clock anchor pair - elapsedTime accumulates CLAMPED dt, so it
     // drifts from real time under throttling. A raw (wall, elapsed) mark
     // per tick lets clip windows map to the video ring's wall stamps
     // exactly instead of guessing from `now - duration`.
@@ -405,7 +405,7 @@ export class DemoRecorder implements IProjectileEventRecorder, ITargetEventRecor
     const i = this.inputData;
 
     // Dead-reckoned skip: a frame identical to the last stored one
-    // carries zero information — playback lerps between timestamps and
+    // carries zero information - playback lerps between timestamps and
     // would reproduce the same constants anyway. Idle stretches cost
     // ~12 compares instead of a 49B write each.
     const last = this.deadReckon && this.frameBuffer.Count > 0 ? this.frameBuffer.peekNewest() : undefined;
@@ -417,7 +417,7 @@ export class DemoRecorder implements IProjectileEventRecorder, ITargetEventRecor
 
     const tf = performance.now();
 
-    // Reuse the slot's existing frame object — the ring overwrites it
+    // Reuse the slot's existing frame object - the ring overwrites it
     // anyway, so allocating per tick is pure churn.
     const slot = this.frameBuffer.slotForNext();
     const frame = this.frameBuffer.rawAt(slot) ?? createFrame(this.frameNumber, now);
@@ -436,7 +436,7 @@ export class DemoRecorder implements IProjectileEventRecorder, ITargetEventRecor
     this.frameBuffer.add(frame);
     // Ring-write invariant: the frame we just stored must be the newest
     // AND adjacent to the prior write. A splice here means slotForNext
-    // returned a live slot — the exact corruption the audit caught in
+    // returned a live slot - the exact corruption the audit caught in
     // live_botfight.demo (f#3969 sitting mid-sequence). Names the fault
     // at write time instead of leaving it for post-hoc file analysis.
     const newest = this.frameBuffer.peekNewest();
@@ -453,12 +453,12 @@ export class DemoRecorder implements IProjectileEventRecorder, ITargetEventRecor
     this.prof.updateNs += performance.now() - t0;
   }
 
-  /** Remote sampling + rolling-window prune — runs on every tick whether
+  /** Remote sampling + rolling-window prune - runs on every tick whether
    *  the local frame was written or dead-reckon skipped. */
   private housekeep(now: number): void {
     this.sampleRemotes(now);
     this.sampleTargets(now);
-    // Checkpoint mark — a seek landing past here replays at most one
+    // Checkpoint mark - a seek landing past here replays at most one
     // interval of tail instead of the whole file (see demoPlayback).
     if (now - this.lastSnapshotT >= SEEK_SNAPSHOT_INTERVAL) {
       this.lastSnapshotT = now;
@@ -471,11 +471,11 @@ export class DemoRecorder implements IProjectileEventRecorder, ITargetEventRecor
     pruneEventsBefore(this.remoteFrames, cutoff, this.remoteFramePool);
     this.prof.pruneNs += performance.now() - tp;
     this.prof.pruneN += 1;
-    // Marks older than the ring are unseekable — the tail they anchor is gone.
+    // Marks older than the ring are unseekable - the tail they anchor is gone.
     while (this.snapshots.length > 0 && this.snapshots[0]! < cutoff) {this.snapshots.shift();}
   }
 
-  // Event recorders — the rate-limited projectile/target event spool
+  // Event recorders - the rate-limited projectile/target event spool
   // lives in demoEvents.ts; these keep the interface shape.
   recordFired(position: Vec3, velocity: Vec3, weaponType: number, shooterId?: string): number {
     return ev.recordFired(this, position, velocity, weaponType, shooterId);
@@ -505,7 +505,7 @@ export class DemoRecorder implements IProjectileEventRecorder, ITargetEventRecor
     ev.recordTargetDestroyed(this, targetId, position, targetType, health);
   }
 
-  /** Remote-owned shell spawned on the wire — mints and remembers the
+  /** Remote-owned shell spawned on the wire - mints and remembers the
    *  demo id so its Destroyed edge pairs with this Fired record. */
   recordRemoteFired(serverId: string, position: Vec3, velocity: Vec3, weaponType: number, ownerId?: string): void {
     ev.recordRemoteFired(this, serverId, position, velocity, weaponType, ownerId);
@@ -517,7 +517,7 @@ export class DemoRecorder implements IProjectileEventRecorder, ITargetEventRecor
     ev.recordRemoteDestroyed(this, serverId, position);
   }
 
-  /** Creature lifecycle — netId is the server creature id; the demo
+  /** Creature lifecycle - netId is the server creature id; the demo
    *  targetId is namespaced (top bit) so it can't alias a ball's id. */
   recordCreatureSpawned(netId: number, species: string, position: Vec3): void {
     ev.recordCreatureSpawned(this, netId, species, position);
@@ -532,7 +532,7 @@ export class DemoRecorder implements IProjectileEventRecorder, ITargetEventRecor
     ev.recordCreatureDie(this, netId, position);
   }
 
-  /** Deployable lifecycle — netId is the server deploy id; the demo
+  /** Deployable lifecycle - netId is the server deploy id; the demo
    *  target space namespaces it (0x4000 bit) away from balls/creatures. */
   recordDeploySpawned(netId: number, kind: string, position: Vec3): void {
     ev.recordDeploySpawned(this, netId, kind, position);
@@ -550,11 +550,11 @@ export class DemoRecorder implements IProjectileEventRecorder, ITargetEventRecor
     ev.recordDeployBoom(this, netId, position);
   }
 
-  /** Game-state edges — kill markers, flag state, pickup lifecycle. */
+  /** Game-state edges - kill markers, flag state, pickup lifecycle. */
   recordKill(shooterId: string | null, targetId: string, weapon: number, position: Vec3): void {
     ev.recordKill(this, shooterId, targetId, weapon, position);
   }
-  /** PvP hit edge — every credited damage instance, paired with the
+  /** PvP hit edge - every credited damage instance, paired with the
    *  server's own playerHit lane by demodiff. */
   recordPlayerHit(shooterId: string | null, targetId: string, damage: number, position: Vec3): void {
     ev.recordPlayerHit(this, shooterId, targetId, damage, position);

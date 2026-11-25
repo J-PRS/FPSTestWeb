@@ -1,4 +1,4 @@
-# Offline preview of the cube-dome sky + fog band — same math as the
+# Offline preview of the cube-dome sky + fog band - same math as the
 # dome shader (dir -> cube face sample -> smoothstep band -> fog mix).
 import math
 import numpy as np
@@ -61,7 +61,7 @@ dx = d[..., 0] * cy_ + d[..., 2] * sy_
 dz = -d[..., 0] * sy_ + d[..., 2] * cy_
 d = np.stack([dx, d[..., 1], dz], -1)
 pxs = sample_cube(d)
-# sRGB-ish output is already in display space (faces are display pngs); fog color is linear —
+# sRGB-ish output is already in display space (faces are display pngs); fog color is linear - 
 # apply band in display space approximation to match visual expectation roughly.
 band = np.clip((0.09 - d[..., 1]) / (0.09 + 0.02), 0.0, 1.0)
 band = band * band * (3 - 2 * band)

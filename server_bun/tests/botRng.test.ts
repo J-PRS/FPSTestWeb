@@ -3,7 +3,7 @@ import { botRand, botRng, botRngRelease, tauntRand, tauntRng } from '../../share
 import { sharedEnv } from '../../shared/env.ts';
 
 // The strictRng gate: an ambient draw during a seeded scenario is a
-// silent desync — the gate exists to throw instead. Pin the throw, the
+// silent desync - the gate exists to throw instead. Pin the throw, the
 // seeded path, the blessed release, and the non-strict fallback.
 afterEach(() => {
   sharedEnv.strictRng = false;
@@ -13,7 +13,7 @@ afterEach(() => {
 describe('strictRng gate', () => {
   it('throws on an unmarked ambient draw', () => {
     sharedEnv.strictRng = true;
-    // Identity-bound Math.random is exactly the unmarked-ambient case —
+    // Identity-bound Math.random is exactly the unmarked-ambient case - 
     // the gate can't tell "forgot to seed" from "seeded ambient" without it.
     botRng(Math.random);
     expect(() => botRand()).toThrow(/ambient Math\.random under strictRng/);
@@ -27,7 +27,7 @@ describe('strictRng gate', () => {
     expect(botRand()).toBe(0.2);
   });
 
-  it('botRngRelease marks ambient blessed — no throw', () => {
+  it('botRngRelease marks ambient blessed - no throw', () => {
     sharedEnv.strictRng = true;
     botRngRelease();
     expect(() => botRand()).not.toThrow();
@@ -39,7 +39,7 @@ describe('strictRng gate', () => {
     expect(() => botRand()).not.toThrow();
   });
 
-  it('taunt stream is a separate channel — chat flavor never re-sequences behavior rolls', () => {
+  it('taunt stream is a separate channel - chat flavor never re-sequences behavior rolls', () => {
     const seq = [0.9]; let i = 0;
     tauntRng(() => seq[i++ % seq.length]!);
     expect(tauntRand()).toBe(0.9);

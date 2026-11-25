@@ -1,7 +1,7 @@
 // Melee swing slash. There's no arm animation, so the streak IS the
 // gesture. Two paths, both ribbons:
 //  - local swings re-trace from the live camera EVERY FRAME for their
-//    ~0.18s life — the X crossing can't drift off-center or lag at
+//    ~0.18s life - the X crossing can't drift off-center or lag at
 //    speed, like a viewmodel-attached streak;
 //  - remote punches are baked once in world space (someone else's
 //    gesture belongs where they threw it).
@@ -9,7 +9,7 @@ import * as THREE from 'three';
 import { RibbonTrail } from './RibbonTrail.js';
 const SWIPE_LIFE = 0.18;
 
-// Drained here — a swipe has no owner entity, so this module-level list
+// Drained here - a swipe has no owner entity, so this module-level list
 // plays the role DyingRibbons plays for deployable rockets.
 const list: RibbonTrail[] = [];
 
@@ -18,7 +18,7 @@ const _up = new THREE.Vector3();
 const _pos = new THREE.Vector3();
 const _vel = new THREE.Vector3();
 const _dirW = new THREE.Vector3();
-// Callers' camera pos/aim — traceStroke owns _side/_up/_dirW/_pos/_vel,
+// Callers' camera pos/aim - traceStroke owns _side/_up/_dirW/_pos/_vel,
 // so the inputs MUST live in dedicated scratches or the trace clobbers
 // the direction mid-call (that bug put the X off-screen entirely).
 const _camP = new THREE.Vector3();
@@ -30,7 +30,7 @@ const SWIPE_REACH = 2;
 const SWIPE_LEN = 1.9;
 const SWIPE_TILT = 0.65;
 
-/** World-space X-slash across `dir` from `origin` — remote players. */
+/** World-space X-slash across `dir` from `origin` - remote players. */
 export function swingSwipe(scene: THREE.Scene, origin: THREE.Vector3, dir: THREE.Vector3, color = 0x9F_D8_FF): void {
   for (const tilt of [SWIPE_TILT, -SWIPE_TILT]) {
     const r = RibbonTrail.acquire(scene, { color, width: 0.45, life: SWIPE_LIFE, billboard: true, tag: 'swipe' });
@@ -53,7 +53,7 @@ export function swingSwipe(scene: THREE.Scene, origin: THREE.Vector3, dir: THREE
 }
 
 // ── Camera-pinned X for the local swing ──────────────────────────────
-// Ribbons whose samples are re-written from the live camera each frame —
+// Ribbons whose samples are re-written from the live camera each frame - 
 // same hot additive streak look as every other trail, but mathematically
 // stuck to the crosshair like a viewmodel element.
 
@@ -62,7 +62,7 @@ function traceStroke(r: RibbonTrail, camPos: THREE.Vector3, camDir: THREE.Vector
   if (_side.lengthSq() < 1e-4) {_side.set(1, 0, 0);} else {_side.normalize();}
   _up.crossVectors(_side, camDir).normalize();
   const ct = Math.cos(tilt), st = Math.sin(tilt);
-  // Stroke direction = side axis rotated ±tilt toward up — the mirrored
+  // Stroke direction = side axis rotated ±tilt toward up - the mirrored
   // pair crosses at camPos + camDir·REACH, i.e. dead on the crosshair.
   _dirW.copy(_side).multiplyScalar(ct).addScaledVector(_up, st);
   for (let i = 0; i < SWIPE_SAMPLES; i += 1) {
@@ -70,7 +70,7 @@ function traceStroke(r: RibbonTrail, camPos: THREE.Vector3, camDir: THREE.Vector
     const s = (u - 0.5) * SWIPE_LEN * lenScale;
     _pos.copy(camPos).addScaledVector(camDir, SWIPE_REACH).addScaledVector(_dirW, s);
     _vel.copy(_dirW).multiplyScalar(10);
-    // Blade profile — width pinches to a point at both ends (sin curve),
+    // Blade profile - width pinches to a point at both ends (sin curve),
     // fat in the middle. Without it the strip is a constant-width bar.
     r.push(_pos, _vel, Math.sin(Math.PI * u));
   }
@@ -91,7 +91,7 @@ export function swingSwipeView(scene: THREE.Scene, cam: THREE.Camera, color = 0x
 }
 
 // ── Single-arc trail for the warhammer ──────────────────────────────
-// The hammer smacks sideways — ONE smear along the chop, not the X of
+// The hammer smacks sideways - ONE smear along the chop, not the X of
 // a sword slash. The stroke leans up-right → down-left so the trail
 // reads with the swing's direction instead of fighting it.
 export function swingArcView(scene: THREE.Scene, cam: THREE.Camera, color = 0x9F_D8_FF, tilt = SWIPE_TILT): void {
@@ -103,7 +103,7 @@ export function swingArcView(scene: THREE.Scene, cam: THREE.Camera, color = 0x9F
   camSwipes.push({ r, cam, tilt, t: SWIPE_LIFE });
 }
 
-/** Scene-teardown drain — these lists are module-global, so a scene
+/** Scene-teardown drain - these lists are module-global, so a scene
  *  rebuild mid-swipe would otherwise strand ribbons against the dead
  *  scene's batch (slots held until somebody noticed the frozen X). */
 export function disposeSwings(): void {
@@ -113,20 +113,20 @@ export function disposeSwings(): void {
   list.length = 0;
 }
 
-/** Per-frame drain — cam swipes re-trace from their camera until their
+/** Per-frame drain - cam swipes re-trace from their camera until their
  *  life expires, then join the fading list like every other ribbon. */
 export function updateSwings(dt: number, camera?: THREE.Camera): void {
   const camPos = camera?.position;
   for (let i = camSwipes.length - 1; i >= 0; i -= 1) {
     const s = camSwipes[i]!;
     s.t -= dt;
-    // Dead swipes DISPOSE, not stop-and-fade — a stopped ribbon freezes
+    // Dead swipes DISPOSE, not stop-and-fade - a stopped ribbon freezes
     // in world space and the player flies into the streak's corpse.
     if (s.t <= 0) { s.r.dispose(); camSwipes.splice(i, 1); continue; }
     s.r.clear();
     s.cam.getWorldPosition(_camP);
     s.cam.getWorldDirection(_aim);
-    // The swipe sweeps open then collapses: sin envelope on length —
+    // The swipe sweeps open then collapses: sin envelope on length - 
     // full span mid-life, pinches to nothing at expiry.
     traceStroke(s.r, _camP, _aim, s.tilt, Math.sin(Math.PI * (1 - s.t / SWIPE_LIFE)));
     s.r.update(dt, camPos);

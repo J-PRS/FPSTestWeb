@@ -11,7 +11,7 @@ it('wrapAngleDelta returns the shortest signed arc in (-π, π]', () => {
   expect(wrapAngleDelta(0)).toBe(0);
   expect(wrapAngleDelta(PI / 2)).toBeCloseTo(PI / 2, 12);
   expect(wrapAngleDelta(-PI / 2)).toBeCloseTo(-PI / 2, 12);
-  // exactly π stays +π — the half-open bound is the convention
+  // exactly π stays +π - the half-open bound is the convention
   expect(wrapAngleDelta(PI)).toBeCloseTo(PI, 12);
 });
 
@@ -24,7 +24,7 @@ it('wrapAngleDelta collapses multi-turn deltas to the shortest arc', () => {
   expect(wrapAngleDelta(-(2 * PI + 0.3))).toBeCloseTo(-0.3, 9);
 });
 
-it('just past ±π flips sign — the discontinuity is at the poles, not ±π', () => {
+it('just past ±π flips sign - the discontinuity is at the poles, not ±π', () => {
   expect(wrapAngleDelta(PI + 0.01)).toBeCloseTo(-PI + 0.01, 9);
   expect(wrapAngleDelta(-PI - 0.01)).toBeCloseTo(PI - 0.01, 9);
 });
@@ -35,11 +35,11 @@ it('lerpAngle picks the short arc across the ±π seam', () => {
   const mid = lerpAngle(a, b, 0.5);
   expect(mid).toBeCloseTo(0, 9); // halfway backwards through 0
   // the t=1 endpoint is angle-equivalent to b but lands on the short-arc
-  // side (b - 2π) — equality is modulo the wrap, not literal
+  // side (b - 2π) - equality is modulo the wrap, not literal
   expect(wrapAngleDelta(lerpAngle(a, b, 1) - b)).toBeCloseTo(0, 9);
 });
 
-it('lerpAngle endpoints are exact — t=0 and t=1 hit a and b', () => {
+it('lerpAngle endpoints are exact - t=0 and t=1 hit a and b', () => {
   expect(lerpAngle(1.0, 2.5, 0)).toBe(1.0);
   expect(lerpAngle(1.0, 2.5, 1)).toBe(2.5);
   expect(lerpAngle(1.0, 2.5, 0.5)).toBeCloseTo(1.75, 12);

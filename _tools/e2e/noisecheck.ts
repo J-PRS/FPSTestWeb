@@ -1,4 +1,4 @@
-// Verifies makeNoiseTexture's math — same code copied inline.
+// Verifies makeNoiseTexture's math - same code copied inline.
 const _noiseHash = (x: number, y: number): number => {
   let h = (x * 374761393 + y * 668265263) | 0;
   h = (h ^ (h >> 13)) * 1274126177 | 0;

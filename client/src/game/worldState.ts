@@ -25,7 +25,7 @@ export interface WorldState {
   /** Remote players - lifecycle (spawn/stale/prune) lives in RemoteSet;
    *  hooks are wired by createRemotes once the deps exist. */
   remotePlayers: RemoteSet<RemotePlayer, RemotePlayerState>;
-  /** Demo playback mirrors — replayed actors as roster-keyed maps so HUD
+  /** Demo playback mirrors - replayed actors as roster-keyed maps so HUD
    *  systems (health bars) read them through the same shape the wire feeds.
    *  Replayed actors are first-class, not a side lane. */
   playbackPlayers: Map<string, { position: { x: number; y: number; z: number }; isDead: boolean; health?: number; armor?: number; team?: string }>;

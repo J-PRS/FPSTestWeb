@@ -1,5 +1,5 @@
 /**
- * Headless PvP bot — joins the live server as a real player over the wire
+ * Headless PvP bot - joins the live server as a real player over the wire
  * protocol (binary position frames + JSON events), moves on the terrain
  * heightfield, and fights with legal hit claims (real projectile spawn →
  * airtime wait → hit claim, same shape the client sends).
@@ -26,29 +26,29 @@ const ORBIT = process.argv.includes('--orbit');
 const TEST = process.argv.includes('--test');
 const TEST2 = process.argv.includes('--test2');
 const TEST3 = process.argv.includes('--test3');
-const PARK = process.argv.includes('--park'); // stand at spawn — far-range target for abuse tests
+const PARK = process.argv.includes('--park'); // stand at spawn - far-range target for abuse tests
 const TEST4 = process.argv.includes('--test4');
 const TEST5 = process.argv.includes('--test5'); // tick-stream quality: rate, gaps, self-echo drift
-const IDLE = process.argv.includes('--idle'); // join then go silent — tests the 60s idle reap
-// --room=NAME — join a named match room instead of 'default' (load tests
+const IDLE = process.argv.includes('--idle'); // join then go silent - tests the 60s idle reap
+// --room=NAME - join a named match room instead of 'default' (load tests
 // can split fleets across rooms to prove per-match isolation).
 const ROOM = process.argv.find(a => a.startsWith('--room='))?.slice(7);
 const WATCH = process.argv.includes('--watch'); // passive observer: log join/left cadence and per-peer tick freshness
 const BALLS = process.argv.includes('--balls'); // measure ballSegment cadence + event-age jitter
 const SPEC = process.argv.includes('--spec'); // spectate-only join: expect gameState + ticks, no roster entry
 const WS_URL = process.env.PVP_WS ?? 'ws://localhost:8000/ws';
-// --tier=wt|rtc|ws — ride a specific netcode-v2 transport instead of
+// --tier=wt|rtc|ws - ride a specific netcode-v2 transport instead of
 // WebSocket, so the fleet can exercise all three (net.ts adapters).
 const TIER = (process.argv.find(a => a.startsWith('--tier='))?.slice(7) ?? 'ws') as Tier;
 const POS_HZ = 20;            // under the 30/s rate limit
-const MOVE_SPEED = 30;        // m/s — well under the 300 reject bound
+const MOVE_SPEED = 30;        // m/s - well under the 300 reject bound
 const ENGAGE_RANGE = 60;      // start shooting inside this
 const ROCKET_SPEED = 120;     // shared/weapons Rocket.speed
 const FIRE_INTERVAL_MS = 1100;
 
-// Terrain for ground clamping — starts on the shared boot bin, then swaps
+// Terrain for ground clamping - starts on the shared boot bin, then swaps
 // to the room's real field once gameState names it (map.terrain). Parking
-// on the wrong field reads as a permanent ~20m divergence to the judge —
+// on the wrong field reads as a permanent ~20m divergence to the judge - 
 // the correction loop this probe itself is meant to measure.
 const hmBuf = readFileSync(path.join(__dirname, '../../server_bun/heightmap.bin'));
 const hmSize = Math.round(Math.sqrt(hmBuf.byteLength));
@@ -101,7 +101,7 @@ const ballSegStats = {
   lastByBall: new Map<number, { at: number; t: number }>(),
 };
 const ballClock = { t: -1, at: 0 }; // newest simTime stamp + local arrival ms
-/** Segment bookkeeping — JSON 'ballSegment' and binary WIRE_BALLSEG frames
+/** Segment bookkeeping - JSON 'ballSegment' and binary WIRE_BALLSEG frames
  *  both land here so --balls never misses the binary lane. */
 function recordBallSegment(id: number, t: number | undefined): void {
   const now = Date.now();
@@ -119,7 +119,7 @@ function recordBallSegment(id: number, t: number | undefined): void {
   }
   if ((t ?? -1) > ballClock.t) { ballClock.t = t!; ballClock.at = now; }
 }
-// Full RX accounting — every server message type tallied so soaks can see
+// Full RX accounting - every server message type tallied so soaks can see
 // what actually flowed. New protocol types land in unhandledRx instead of
 // vanishing silently.
 const rxCounts = new Map<string, number>();
@@ -157,7 +157,7 @@ let burstLeft = 0;
 let burstGapUntil = 0;
 const impVel = { x: 0, y: 0, z: 0 }; // knockback impulse accumulator
 // Omicron-style perception: we shoot where the target WAS, not where it is.
-// A short rolling history per target feeds the aim the player's old spot —
+// A short rolling history per target feeds the aim the player's old spot - 
 // fast movers dodge our rockets like they'd dodge a human's.
 const AIM_DELAY_MS = 350;
 const aimHist = new Map<string, { t: number; pos: Vec3; vel: Vec3 }[]>();
@@ -179,8 +179,8 @@ function aimPoint(id: string, o: Other, airtime: number): Vec3 {
     base = pick.pos;
   }
   // Lead by airtime off the target's CURRENT vel (a human guesses the
-  // drift — stale pos + live vel reads like tracking aim).
-  // Aim error grows with target speed — leading a still target is easy,
+  // drift - stale pos + live vel reads like tracking aim).
+  // Aim error grows with target speed - leading a still target is easy,
   // a strafing one gets the human scatter.
   const sp = Math.hypot(o.vel.x, o.vel.z);
   const err = 0.6 + sp * 0.12;
@@ -191,7 +191,7 @@ function aimPoint(id: string, o: Other, airtime: number): Vec3 {
   };
 }
 
-// Scripted test phases (TEST5 circling etc.) own pos directly — self-drive
+// Scripted test phases (TEST5 circling etc.) own pos directly - self-drive
 // must stand down or both writers fight and the stream sees teleport jumps.
 let scripted = false;
 let circleBase: { cx: number; cz: number; phase: number } | null = null;
@@ -199,13 +199,13 @@ let circleBase: { cx: number; cz: number; phase: number } | null = null;
 function tickBehavior(dt: number) {
   if (dead || !connected || scripted) return;
   // Knockback impulses land on vel; fighter/orbit recompute vel from
-  // movement each tick, which would swallow the shove — integrate the
+  // movement each tick, which would swallow the shove - integrate the
   // impulse into pos directly and decay it instead.
   pos.x += impVel.x * dt; pos.y += impVel.y * dt; pos.z += impVel.z * dt;
   impVel.x *= Math.max(0, 1 - dt * 4); impVel.y *= Math.max(0, 1 - dt * 4); impVel.z *= Math.max(0, 1 - dt * 4);
   if (PARK) {
     // Parked: no self-drive, but keep applied impulses (knockback) and let
-    // them decay — zeroing vel each tick would swallow a real shove.
+    // them decay - zeroing vel each tick would swallow a real shove.
     vel.x *= 0.92; vel.z *= 0.92;
     vel.y += -28 * dt; // gravity, same pull the sim uses
     pos.x += vel.x * dt;
@@ -246,7 +246,7 @@ function tickBehavior(dt: number) {
       vel = { x: (nx - pos.x) / dt, y: 0, z: (nz - pos.z) / dt };
       pos.x = nx; pos.z = nz;
     } else vel = { x: 0, y: 0, z: 0 };
-    // Glide toward ground level — snapping vertically over a cliff edge
+    // Glide toward ground level - snapping vertically over a cliff edge
     // trips the server's >300 m/s plausibility check.
     const gy = groundY(pos.x, pos.z);
     const dy = gy - pos.y;
@@ -254,7 +254,7 @@ function tickBehavior(dt: number) {
     pos.y += yStep;
     vel.y = yStep / dt;
 
-    // Burst fire: 3 rockets ~0.9s apart, then a ~2s lull — human trigger
+    // Burst fire: 3 rockets ~0.9s apart, then a ~2s lull - human trigger
     // rhythm, not a metronome.
     if (FIGHTER && dist < ENGAGE_RANGE && Date.now() - lastFireAt > FIRE_INTERVAL_MS * 0.8) {
       const now = Date.now();
@@ -317,7 +317,7 @@ function check(name: string, ok: boolean, detail = '') {
 
 function connect(): Promise<void> {
   return new Promise((resolve, reject) => {
-    // openSocket resolves only once the tier's session is live — send the
+    // openSocket resolves only once the tier's session is live - send the
     // join right away, no onopen dance needed.
     openSocket(WS_URL, TIER).then((s) => {
       ws = s;
@@ -344,7 +344,7 @@ function connect(): Promise<void> {
           tickStats.lastAt = now;
           tickStats.frames++;
           const f = decodeTickFrame(u8, wireRoster.pool);
-          // Pooled slots return the whole array + a live count — past it
+          // Pooled slots return the whole array + a live count - past it
           // are stale entries from earlier, larger frames.
           if (f) for (let i = 0; i < (f.count ?? f.updates.length); i++) {
             const u = f.updates[i]!;
@@ -380,7 +380,7 @@ function handleJson(m: any) {
     case 'gameState':
       sessionToken = m.sessionToken ?? sessionToken;
       if (m.map?.terrain) loadTerrain(m.map.terrain);
-      // Adopt the server-assigned spawn — claiming a made-up 0,60,0 reads
+      // Adopt the server-assigned spawn - claiming a made-up 0,60,0 reads
       // as a divergence the judge has to correct (fleet already does this).
       if (m.localPlayerState?.position) {
         pos = { ...m.localPlayerState.position };
@@ -460,7 +460,7 @@ function handleJson(m: any) {
       break;
     case 'shotRejected':
       shotRejects++;
-      // This is THE signal soaks exist to catch — a probe that can't see its
+      // This is THE signal soaks exist to catch - a probe that can't see its
       // own refusals validates nothing about the claim pipeline.
       log(`SHOT REJECTED: ${m.reason ?? '?'}${m.weaponType !== undefined ? ` w=${m.weaponType}` : ''}`);
       break;
@@ -474,11 +474,11 @@ function handleJson(m: any) {
     case 'mapUpdate': ecoStats.mapSwaps++; log(`MAP UPDATE → ${JSON.stringify(m.map ?? m.terrain ?? '')}`); break;
     case 'matchStart': ecoStats.matchStarts++; break;
     case 'shotFired': case 'playerShot': ecoStats.remoteShots++; break;
-    case 'stateHash': break; // desync telemetry — informational, no reply owed
+    case 'stateHash': break; // desync telemetry - informational, no reply owed
     case 'knockback':
       if (m.targetId === NAME) {
         knockbackCount++;
-        // Real clients apply the impulse — a real shove must show up in
+        // Real clients apply the impulse - a real shove must show up in
         // the victim's subsequent position stream or it's cosmetic-only.
         const dx = pos.x - m.position.x, dy = pos.y - m.position.y, dz = pos.z - m.position.z;
         const d = Math.hypot(dx, dy, dz) || 1;
@@ -597,7 +597,7 @@ async function main() {
       process.exit(fails ? 1 : 0);
     }
     log('running (Ctrl+C to quit)');
-    // Ctrl+C dumps the full RX tally — a long-running probe's value is the
+    // Ctrl+C dumps the full RX tally - a long-running probe's value is the
     // whole-protocol picture, not just the one counter a flag asked for.
     process.on('SIGINT', () => {
       log(`--- rx tally: ${rxReport()} ---`);
@@ -645,7 +645,7 @@ async function main() {
       const posBefore = { ...to.pos };
       const sawAoeHit = { v: false };
       hitListener = (m) => { if (m.targetId === tid) sawAoeHit.v = true; };
-      // Detonate 3m short of the predicted point — inside the rocket's AOE radius.
+      // Detonate 3m short of the predicted point - inside the rocket's AOE radius.
       const blast = { x: px - dx / dist * 3, y: py, z: pz - dz / dist * 3 };
       sendJson({
         type: 'aoeShot', position: blast, weaponType: WeaponType.Rocket,
@@ -660,7 +660,7 @@ async function main() {
       check('knockback displaces victim in stream', disp > 0.5, `moved ${disp.toFixed(2)}m`);
     }
 
-    // Reconnect: close + rejoin with the session token — server should
+    // Reconnect: close + rejoin with the session token - server should
     // restore us inside the grace window instead of a fresh spawn.
     const posBefore = { ...pos };
     ws.close();
@@ -684,7 +684,7 @@ async function main() {
     let tgt: [string, Other] | null = null;
     for (let i = 0; i < 40 && !tgt; i++) { await wait(250); tgt = nearestTarget(); }
     check('abuse: found live target', !!tgt, tgt ? tgt[0] : 'none');
-    // Only OUR shots count — other bots are live-firing nearby.
+    // Only OUR shots count - other bots are live-firing nearby.
     const anyHit = { v: false };
     hitListener = (m) => { if (m.shooterId === NAME) anyHit.v = true; };
 
@@ -697,7 +697,7 @@ async function main() {
     }
 
     // 2. Impossible reach: spawn a projectile then claim a hit on the
-    //    FARTHEST peer almost instantly — claimed airtime can't cover the
+    //    FARTHEST peer almost instantly - claimed airtime can't cover the
     //    distance (reach is radial by design; direction isn't checked).
     {
       let far: [string, Other] | null = null; let fd = 0;
@@ -716,7 +716,7 @@ async function main() {
           weaponType: WeaponType.Rocket, position: { ...far[1].pos }, airtime: 0.05 });
         await wait(400);
         check(`unreachable hit claim rejected (${fd.toFixed(0)}m)`, !anyHit.v);
-      } else log(`SKIP reach test — farthest peer ${fd.toFixed(0)}m, need >25`);
+      } else log(`SKIP reach test - farthest peer ${fd.toFixed(0)}m, need >25`);
     }
 
     // 3. Self-target → reject (also explicit server guard).
@@ -736,7 +736,7 @@ async function main() {
     });
     check('heal clamped to max health', selfHp >= 0 && selfHp <= 100, `hp=${selfHp}`);
 
-    // 5. Rate-limit spam: 60 position frames in 200ms — server should drop
+    // 5. Rate-limit spam: 60 position frames in 200ms - server should drop
     //    the excess without dropping us.
     const cBefore = corrections;
     for (let i = 0; i < 60; i++) sendPosition();
@@ -774,7 +774,7 @@ async function main() {
         sendJson({ type: 'projectileDestroy', projectileId: fId });
         await wait(400);
         check('foreign projectileDestroy ignored', !foreignSaw.v, `id=${fId}`);
-      } else log('SKIP foreign destroy — no peer projectile seen');
+      } else log('SKIP foreign destroy - no peer projectile seen');
       // Positive path: own destroy broadcasts.
       projDestroyedListener = (id) => { if (id === mineId) destroyedBy.v = true; };
       sendJson({ type: 'projectileDestroy', projectileId: mineId });
@@ -817,18 +817,18 @@ async function main() {
   if (TEST5) {
     scripted = true;
     // Walk a legal arc for 6s (keeps delta compression emitting frames
-    // for us too — a fully-parked lobby legitimately yields ~0Hz).
+    // for us too - a fully-parked lobby legitimately yields ~0Hz).
     PARK && (orbitSign = 1); // ensure movement: reuse orbit around spawn
     const endAt = Date.now() + 6000;
     while (Date.now() < endAt) {
-      // 15m/s circle — inside every plausibility bound.
+      // 15m/s circle - inside every plausibility bound.
       const t = (Date.now() - t0) / 1000;
       // Recenter after respawn: the circle's absolute coords would otherwise
       // read as a 15-30m jump from wherever the spawn point dropped us.
       if (!circleBase) circleBase = { cx: pos.x - 15, cz: pos.z, phase: -t * 0.5 };
       pos.x = circleBase.cx + Math.cos(t * 0.5 + circleBase.phase) * 15;
       pos.z = circleBase.cz + Math.sin(t * 0.5 + circleBase.phase) * 15;
-      // Glide y — snapping to a cliff edge trips the 300 m/s plausibility
+      // Glide y - snapping to a cliff edge trips the 300 m/s plausibility
       // check just like a real client teleporting down a ledge would.
       const gy = groundY(pos.x, pos.z);
       const dy = gy - pos.y;
@@ -853,7 +853,7 @@ async function main() {
     }
     check('no corrections while circling', corrections === 0, `${corrections} corrections`);
 
-    // Incremental legal move (steps stay under the 300 m/s cap) — the echo
+    // Incremental legal move (steps stay under the 300 m/s cap) - the echo
     // should track without any correction.
     const c0 = corrections;
     const startX = pos.x;
@@ -884,7 +884,7 @@ async function main() {
   check('no corrections under legal movement', corrections === c0, `${corrections - c0} corrections`);
 
   // Rubberband check B: 60m jump without declaring teleport → correction.
-  // The server ignores dead clients' positions entirely — SOAK may have
+  // The server ignores dead clients' positions entirely - SOAK may have
   // fragged us moments ago, so wait out the respawn window first or the
   // jump never reaches the plausibility check.
   for (let i = 0; i < 100 && dead; i++) await wait(100);
@@ -929,7 +929,7 @@ async function main() {
   if (livePeer) {
     const age = Date.now() - livePeer.lastTick;
     check('peer position stream fresh', age < 200, `last tick ${age}ms ago`);
-  } else log('SKIP peer freshness — no live peer');
+  } else log('SKIP peer freshness - no live peer');
 
   clearInterval(posTimer);
   const fails = results.filter((r) => !r.ok).length;

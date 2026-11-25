@@ -9,14 +9,14 @@ import type { CombatDeps } from '../combat.js';
 import type { FireEvent } from '../../entities/Player.js';
 import type { Item } from '../deployables.js';
 
-// Repair tool — the technician's sidearm. A short green beam that heals
+// Repair tool - the technician's sidearm. A short green beam that heals
 // a friendly deployable per tick, overflow banking as armor (see
 // REPAIR_* in shared/weapons). Same honest-hitscan shape as the LG:
 // eye ray → terrain/solid clip → padded sphere pick on the item body.
-// The heal claim carries only the item's wire id — the server re-derives
+// The heal claim carries only the item's wire id - the server re-derives
 // range, LOS, team, heal amount, and pacing itself.
 
-const _o = new THREE.Vector3();     // eye — the honest ray origin
+const _o = new THREE.Vector3();     // eye - the honest ray origin
 const _d = new THREE.Vector3();
 const _p = new THREE.Vector3();     // terrain march point
 const _muzzle = new THREE.Vector3();
@@ -38,7 +38,7 @@ function repairTrace(deps: CombatDeps, cam: THREE.Camera): { hitT: number; item:
     if (_p.y < deps.lazyTerrain().getHeight(_p.x, _p.z)) { hitT = d; break; }
   }
 
-  // Walls stop the weld — same rule as the LG (a beam through a base
+  // Walls stop the weld - same rule as the LG (a beam through a base
   // would heal things the shooter can't see, and the server rejects it).
   if (Projectile.solidColliders.length > 0) {
     _p.copy(_o).addScaledVector(_d, hitT);
@@ -54,7 +54,7 @@ export function createRepair(deps: CombatDeps) {
   const st: RepairState = { beam: null, lastFire: 0, beamTo: new THREE.Vector3() };
 
   function muzzle(cam: THREE.Camera): void {
-    // Same third-person rule as the LG: hidden viewmodel ≠ a muzzle —
+    // Same third-person rule as the LG: hidden viewmodel ≠ a muzzle - 
     // anchor the weld at the body model's barrel tip.
     const player = deps.lazyPlayer();
     if (player.thirdPerson && player.muzzleWorld(_muzzle)) {return;}
@@ -63,7 +63,7 @@ export function createRepair(deps: CombatDeps) {
     }
   }
 
-  // One beam tick — heal + claim. The visual weld runs every frame in
+  // One beam tick - heal + claim. The visual weld runs every frame in
   // updateBeamVisual (post-viewModel), same split as the LG.
   function repair(_e: FireEvent): void {
     const cam = deps.lazyCamera();
@@ -74,15 +74,15 @@ export function createRepair(deps: CombatDeps) {
     }
     st.lastFire = performance.now();
     const hit = repairTrace(deps, cam);
-    // Cone-assist welds: the beam bends to the ITEM, not the ray point —
+    // Cone-assist welds: the beam bends to the ITEM, not the ray point - 
     // tip stops short otherwise and the weld reads as a near-miss.
     if (hit.item) {st.beamTo.set(hit.item.pos.x, hit.item.pos.y + 0.7, hit.item.pos.z);}
     else {st.beamTo.copy(_o).addScaledVector(_d, hit.hitT);}
     if (hit.item) {
-      // Predicted heal — the deployHp echo lands the same number; an
+      // Predicted heal - the deployHp echo lands the same number; an
       // unreachable claim just snaps back on the next broadcast.
       deps.lazyDeployables?.().healItem(hit.item, REPAIR_HEAL_PER_TICK);
-      // No repair claim — the shotFired beam intent already resolves
+      // No repair claim - the shotFired beam intent already resolves
       // this weld server-side (server picks the same padded-sphere hit).
       deps.lazyDamageNumbers().spawn(hit.item.pos, REPAIR_HEAL_PER_TICK, '#7dffb8', cam);
       deps.lazyHealthBarSystem().showRepair(hit.item);
@@ -91,7 +91,7 @@ export function createRepair(deps: CombatDeps) {
     st.beam.fire(_muzzle, st.beamTo, cam.position, hit.item !== null, hit.item !== null);
   }
 
-  // Per-frame beam refresh — re-trace so the tip tracks the item (a
+  // Per-frame beam refresh - re-trace so the tip tracks the item (a
   // drone on the move) instead of staling between 100ms ticks.
   function updateBeamVisual(): void {
     if (!st.beam || st.lastFire <= 0 || performance.now() - st.lastFire > 90) {return;}
@@ -103,7 +103,7 @@ export function createRepair(deps: CombatDeps) {
     st.beam.fire(_muzzle, st.beamTo, cam.position, hit.item !== null, hit.item !== null);
   }
 
-  // Beam fades ~90ms after the last tick — driven from updateProjectiles.
+  // Beam fades ~90ms after the last tick - driven from updateProjectiles.
   function tickBeam(dt: number): void {
     if (!st.beam) {return;}
     st.beam.update(dt);

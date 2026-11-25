@@ -23,7 +23,7 @@ const host = (over: Partial<SpawnPickerHost> = {}): SpawnPickerHost => ({
 const SPAWN_POOL = [pt(0, 0), pt(100, 0), pt(-100, 0)];
 
 describe('SpawnPicker.pick', () => {
-  it('team spheres win over the flat pool — bravo never spawns alpha-side', () => {
+  it('team spheres win over the flat pool - bravo never spawns alpha-side', () => {
     const h = host({
       teamSpawns: () => ({ bravo: [pt(500, 500)] }),
       spawnPoints: () => SPAWN_POOL,
@@ -32,7 +32,7 @@ describe('SpawnPicker.pick', () => {
     expect(p).toEqual({ x: 500, y: 0, z: 500 });
   });
 
-  it('empty roster takes the first point — no clearance math needed', () => {
+  it('empty roster takes the first point - no clearance math needed', () => {
     const p = new SpawnPicker(host({ spawnPoints: () => SPAWN_POOL })).pick('me');
     expect(p).toEqual({ x: 0, y: 0, z: 0 });
   });
@@ -47,7 +47,7 @@ describe('SpawnPicker.pick', () => {
     const corpse = { position: { x: 95, y: 0, z: 0 }, isDead: true } as PlayerState;
     const mate = { position: { x: -95, y: 0, z: 0 }, isDead: false, team: 'alpha' } as PlayerState;
     const players = new Map<string, PlayerState>([['c', corpse], ['m', mate]]);
-    // Both near-spawns are safe for an alpha player — clearance ties,
+    // Both near-spawns are safe for an alpha player - clearance ties,
     // first point wins on score order.
     const p = new SpawnPicker(host({ spawnPoints: () => SPAWN_POOL, players: () => players })).pick('me', 'alpha');
     expect(p).toEqual({ x: 0, y: 0, z: 0 });
@@ -59,9 +59,9 @@ describe('SpawnPicker.pick', () => {
     expect(new SpawnPicker(h).pick('me').y).toBe(12);
   });
 
-  it('objective pull cannot claim a camped point — the enemy-base sphere stays off-limits', () => {
+  it('objective pull cannot claim a camped point - the enemy-base sphere stays off-limits', () => {
     // Bastion: flat pool, two points glued to each base. A bravo push
-    // member's goal is the alpha stand — uncapped pull would respawn
+    // member's goal is the alpha stand - uncapped pull would respawn
     // him inside the defended base.
     const pool = [pt(0, 0), pt(250, 0)]; // alpha-side, bravo-side
     const players = new Map([foeAt(10, 0, 'alpha')]);
@@ -77,7 +77,7 @@ describe('SpawnPicker.pick', () => {
 
   it('objective pull still wins when the enemy-side point is safe', () => {
     const pool = [pt(0, 0), pt(250, 0)];
-    const players = new Map([foeAt(125, 0, 'alpha')]); // midfield — both safe
+    const players = new Map([foeAt(125, 0, 'alpha')]); // midfield - both safe
     const h = host({
       spawnPoints: () => pool,
       players: () => players,

@@ -16,7 +16,7 @@ import {
 
   TOTEM_BOLT_DAMAGE, UBER_TOTEM_MAX, UBER_TOTEM_BOLT_DAMAGE,
 
-  EXPLOSION_VFX_RADIUS, // Explosion VFX scale reference — blast visuals normalize to it
+  EXPLOSION_VFX_RADIUS, // Explosion VFX scale reference - blast visuals normalize to it
 
 } from '../../core/config.js';
 import { simRand } from '../../../../shared/simRand.js';
@@ -83,7 +83,7 @@ function reapSpecies<T extends HasDead & Targetable>(list: T[], targets: Species
 
 
 
-// ---- Overlords + mines (burrowing zone-denial — punishes camping) ----
+// ---- Overlords + mines (burrowing zone-denial - punishes camping) ----
 
 function plantMineImpl(deps: SpeciesCtx['deps'], kit: SiegeKit,
 
@@ -99,7 +99,7 @@ function plantMineImpl(deps: SpeciesCtx['deps'], kit: SiegeKit,
 
     const oldest = mines.shift()!;
 
-    oldest.onDetonate = undefined; // retires quietly — no fake explosion
+    oldest.onDetonate = undefined; // retires quietly - no fake explosion
 
     oldest.dead = true;
 
@@ -113,13 +113,13 @@ function plantMineImpl(deps: SpeciesCtx['deps'], kit: SiegeKit,
 
   const m = new Mine(scene, deps.lazyTerrain(), pos, uber);
 
-  burrow(m); // planted mines bury themselves — thematic even from an Overlord drop
+  burrow(m); // planted mines bury themselves - thematic even from an Overlord drop
 
   const player = deps.lazyPlayer();
 
   m.onDetonate = (mine): void => {
 
-    // Mine pop — compact dirty-orange blast, not a rocket. Doombloom's
+    // Mine pop - compact dirty-orange blast, not a rocket. Doombloom's
 
     // blastRadius field carries its doubled envelope.
 
@@ -135,7 +135,7 @@ function plantMineImpl(deps: SpeciesCtx['deps'], kit: SiegeKit,
 
     if (mine.uber) {
 
-      // Doombloom chain: its blast sets off every OTHER mine it touches —
+      // Doombloom chain: its blast sets off every OTHER mine it touches - 
 
       // clearing a doombloom field by shooting one is a gamble, not a plan.
 
@@ -163,7 +163,7 @@ function plantMineImpl(deps: SpeciesCtx['deps'], kit: SiegeKit,
 
 
 
-// Overlord brood: green sac pop — same blast read as a mine, but rolling
+// Overlord brood: green sac pop - same blast read as a mine, but rolling
 
 function spawnBanelingImpl(deps: SpeciesCtx['deps'], kit: SiegeKit,
 
@@ -183,7 +183,7 @@ function spawnBanelingImpl(deps: SpeciesCtx['deps'], kit: SiegeKit,
 
   b.onDetonate = (bane): void => {
 
-    // blastRadius is per-instance — a goliath pops 1.7× wider
+    // blastRadius is per-instance - a goliath pops 1.7× wider
 
     deps.world.explosions.push(new Explosion(scene, bane.pos, false, 0, deps.lazyTerrain(), bane.blastRadius / EXPLOSION_VFX_RADIUS, 0x77_FF_44));
 
@@ -211,7 +211,7 @@ function spawnBanelingImpl(deps: SpeciesCtx['deps'], kit: SiegeKit,
 
 // ---- Totems (peak-seeking sniper obelisks) ----
 
-// Uber totem — the elite sniper: predicts your velocity, tags a held
+// Uber totem - the elite sniper: predicts your velocity, tags a held
 
 // course. One at a time; the fat gold obelisk + wide death ray IS the tell.
 
@@ -259,7 +259,7 @@ function spawnTotemImpl(deps: SpeciesCtx['deps'], kit: SiegeKit,
 
 
 
-// Siege family — things that hurt you at range or punish standing still:
+// Siege family - things that hurt you at range or punish standing still:
 
 // turretters (self-lobbing artillery with shootable shells), totems (peak
 
@@ -321,7 +321,7 @@ export function createSiegeSpecies({ deps, kit, targets }: SpeciesCtx) {
 
     t.onBoltHit = (x, pos): void => {
 
-      // Damage judges from the IMPACT point — the shell lands tens of
+      // Damage judges from the IMPACT point - the shell lands tens of
 
       // meters from the turret, so reach in the shooter's frame whiffs
 
@@ -435,7 +435,7 @@ export function createSiegeSpecies({ deps, kit, targets }: SpeciesCtx) {
 
   function spawnOverlord(uber?: boolean): void {
 
-    // Also called by director events — the species loop isn't the only caller
+    // Also called by director events - the species loop isn't the only caller
 
     if (deps.lazyDemoManager()?.isPlaying) {return;}
 
@@ -445,7 +445,7 @@ export function createSiegeSpecies({ deps, kit, targets }: SpeciesCtx) {
 
     const m = new Overlord(scene, deps.lazyTerrain(), ringPos(OVERLORD_SPAWN_MIN, OVERLORD_SPAWN_MAX), u);
 
-    deps.lazyEffects().spawnJumpDust(m.pos); // eruption dust — it lifts off out of the dirt
+    deps.lazyEffects().spawnJumpDust(m.pos); // eruption dust - it lifts off out of the dirt
 
     m.onMineDrop = (overlord): void => {
 
@@ -453,7 +453,7 @@ export function createSiegeSpecies({ deps, kit, targets }: SpeciesCtx) {
 
       if (overlord.uber) {
 
-        // Broodmother twin drop — a second sac spills out right behind
+        // Broodmother twin drop - a second sac spills out right behind
 
         spawnBaneling(overlord.pos.clone().add(new THREE.Vector3(
 

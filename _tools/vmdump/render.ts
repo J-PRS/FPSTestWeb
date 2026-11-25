@@ -1,4 +1,4 @@
-// Headless weapon render — NO browser, NO playwright. `bun render.ts w=0`
+// Headless weapon render - NO browser, NO playwright. `bun render.ts w=0`
 // builds the live procedural viewmodel, rasterizes it with a tiny
 // z-buffered software renderer (flat lambert + per-face shade), writes a
 // PNG. Silhouette/part-layout checks in milliseconds; AO/wear/shaders are
@@ -56,7 +56,7 @@ root.traverse(o => {
     for (let k = 0; k < 3; k++) {
       v.fromBufferAttribute(pos as any, i + k).applyMatrix4(m.matrixWorld);
       if (v.clone().sub(camPos).dot(camFwd) <= 0.01) { behind = true; break; }
-      v.applyMatrix4(vp); // already NDC — applyMatrix4 does the w divide
+      v.applyMatrix4(vp); // already NDC - applyMatrix4 does the w divide
       pts.push([(v.x * 0.5 + 0.5) * PW, (0.5 - v.y * 0.5) * PH, v.z]);
     }
     if (behind) continue;

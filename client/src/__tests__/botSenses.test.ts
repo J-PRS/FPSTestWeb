@@ -48,7 +48,7 @@ describe('enemyBotsForTeam', (): void => {
     const b = mkBot('b:e', 'bravo');
     r.bots.push(b);
     const out = r.senses.enemyBotsForTeam('bravo'); // who is hostile TO bravo
-    expect(out).toHaveLength(1); // b:e IS bravo — only local is hostile
+    expect(out).toHaveLength(1); // b:e IS bravo - only local is hostile
     expect(out[0]!.playerId).toBe('local');
     expect(out[0]!.alive).toBe(false); // cloaked → not targetable
     const sameTeam = r.senses.enemyBotsForTeam('alpha');
@@ -80,7 +80,7 @@ describe('incomingNear', (): void => {
     const cg = { weaponType: WeaponType.Chaingun };
     r.worldState.projectiles.push(
       { pos: v(5, 0, 0), vel: v(-1, 0, 0), config: cg },  // closing on the origin
-      { pos: v(5, 0, 0), vel: v(1, 0, 0), config: cg },   // flying away — no threat
+      { pos: v(5, 0, 0), vel: v(1, 0, 0), config: cg },   // flying away - no threat
       { pos: v(20, 0, 0), vel: v(-1, 0, 0), config: cg }, // closing but out of range
     );
     const out = r.senses.incomingNear(v());

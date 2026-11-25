@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Root-clutter gate — the repository and first-party project roots have
+ * Root-clutter gate - the repository and first-party project roots have
  * committed entry manifests. Ignored build/local artifacts are excluded.
  *
  * Any unignored add/remove fails. Nothing is deleted; new intentional
@@ -28,7 +28,7 @@ const UPDATE = process.argv.includes('--update') || process.argv.includes('--acc
 const FORCE = process.argv.includes('--force');
 
 // Entries that are almost certainly scratch/accidents, not real top-level
-// files. These fail the gate EVEN WHEN INDEXED — the index is for genuine
+// files. These fail the gate EVEN WHEN INDEXED - the index is for genuine
 // new top-level entries, not for silencing scratch. Real homes: ZZZ_ROOT
 // (archive), _scratch, logs/, or a subfolder. --force overrides --update only.
 const JUNK = [
@@ -59,7 +59,7 @@ const ignored = new Set(ignoredResult.stdout.split('\0').filter(Boolean)
 const actual = entries.filter((entry) => !ignored.has(entry));
 const junkPresent = actual.filter(isJunk);
 if (junkPresent.length) {
-  console.log(`\n[rootcheck] scratch-looking ${scope || 'repository'} root entries — do NOT index these:`);
+  console.log(`\n[rootcheck] scratch-looking ${scope || 'repository'} root entries - do NOT index these:`);
   for (const f of junkPresent) console.log(`    ! ${f}`);
   console.log('Move them into ZZZ_ROOT/ (archive), _scratch/, logs/, or a proper subfolder.');
   if (!FORCE) {process.exit(1);}
@@ -68,7 +68,7 @@ if (junkPresent.length) {
 
 if (UPDATE) {
   if (junkPresent.length && !FORCE) {
-    // unreachable — junk exits above — but keep the guard explicit.
+    // unreachable - junk exits above - but keep the guard explicit.
     process.exit(1);
   }
   writeFileSync(INDEX, actual.join('\n') + '\n');
@@ -83,7 +83,7 @@ try {
     .map((s) => s.trim())
     .filter((s) => s && !s.startsWith('#'));
 } catch {
-  console.log(`[rootcheck] ${scope ? `${scope}/` : ''}index_root.txt missing — run with --scope ${scope || '<scope>'} --update`);
+  console.log(`[rootcheck] ${scope ? `${scope}/` : ''}index_root.txt missing - run with --scope ${scope || '<scope>'} --update`);
   process.exit(1);
 }
 

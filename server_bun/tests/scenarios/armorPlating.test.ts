@@ -4,8 +4,8 @@ import { WeaponType, ARMORNADE_ARMOR, ARMORNADE_OVERCAP, getWeaponStats } from '
 import { POWERUP } from '../../../shared/pickups.ts';
 import type { Vec3 } from '../../src/types.ts';
 
-// Armor-grenade scenario: the blast plates EVERY player caught in it —
-// friends, foes, and the thrower alike — and creatures wear the plating
+// Armor-grenade scenario: the blast plates EVERY player caught in it - 
+// friends, foes, and the thrower alike - and creatures wear the plating
 // as overcap health (no creature armor field exists; hp never rides the
 // wire, so the overcap is invisible to clients).
 type Sim = { spawnBall(v: number, near?: Vec3, pos?: Vec3): { id: number };
@@ -30,7 +30,7 @@ describe('scenario: armor grenade plating', () => {
     expect(victim.armor).toBe(ARMORNADE_ARMOR);
   });
 
-  it('caps the pool at POWERUP.maxArmor — repeat pops top up, never stack', () => {
+  it('caps the pool at POWERUP.maxArmor - repeat pops top up, never stack', () => {
     const room = mkRoom({ bots: 2 }, 'dm');
     const [shooter, victim] = twoPlayers(room);
     freeze(room, shooter.id, { x: -40, y: 31, z: 0 });
@@ -40,11 +40,11 @@ describe('scenario: armor grenade plating', () => {
     expect(victim.armor).toBe(POWERUP.maxArmor);
   });
 
-  it('plates the thrower too — the blast is honest about "any player"', () => {
+  it('plates the thrower too - the blast is honest about "any player"', () => {
     const room = mkRoom({ bots: 2 }, 'dm');
     const [shooter, victim] = twoPlayers(room);
     // Both inside the radius: the support grenade can't be aimed to
-    // exclude the shooter — self-plating is the mechanic, not a bonus.
+    // exclude the shooter - self-plating is the mechanic, not a bonus.
     freeze(room, shooter.id, { x: -3, y: 31, z: 0 });
     freeze(room, victim.id, { x: 3, y: 31, z: 0 });
 
@@ -57,7 +57,7 @@ describe('scenario: armor grenade plating', () => {
     const room = mkRoom({ bots: 2 }, 'dm');
     const [shooter, victim] = twoPlayers(room);
     freeze(room, shooter.id, { x: -40, y: 31, z: 0 });
-    // Radius is 10m — park the victim just beyond it.
+    // Radius is 10m - park the victim just beyond it.
     freeze(room, victim.id, { x: STATS.aoeRadius + 2, y: 31, z: 0 });
 
     blastAt(room, shooter.id, { x: 0, y: 30.5, z: 0 });

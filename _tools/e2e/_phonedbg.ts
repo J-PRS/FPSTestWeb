@@ -1,4 +1,4 @@
-// Phone GL-state triage — is the canvas alive, is WebGL lost, what's
+// Phone GL-state triage - is the canvas alive, is WebGL lost, what's
 // __test saying, and the last console errors.
 import { chromium } from 'playwright-core';
 

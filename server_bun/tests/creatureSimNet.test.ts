@@ -6,7 +6,7 @@ import type { SimCrawler, SimFlyer, SimRoller, SimSlither, SimBaneling } from '.
 import type { Heightfield } from '../../shared/heightfield.ts';
 import type { ServerMessage } from '../src/types.ts';
 
-// Private surface the tests poke at — the harness for edge-fanout
+// Private surface the tests poke at - the harness for edge-fanout
 // behavior needs to drive one crawler, not a whole room tick.
 type SimPrivate = {
   crawlers: Map<number, SimCrawler>;
@@ -30,7 +30,7 @@ function addPlayerAt(sim: CreatureSim, id: string, x: number, z: number): void {
 }
 
 describe('MELEE_SPECIES table', () => {
-  it('resolves per-species stats — scarab is faster, weaker, cheaper bite', () => {
+  it('resolves per-species stats - scarab is faster, weaker, cheaper bite', () => {
     const cr = makeSimCrawler(1, { x: 0, y: 0, z: 0 }, false, 42, 'crawler');
     const sc = makeSimCrawler(2, { x: 0, y: 0, z: 0 }, false, 42, 'scarab');
     expect(cr.species).toBe('crawler');
@@ -55,16 +55,16 @@ describe('distance-tiered edge fanout', () => {
     return c;
   }
 
-  it('retarget edges broadcast — the resync carrier reaches far replicas', () => {
+  it('retarget edges broadcast - the resync carrier reaches far replicas', () => {
     const { sim, sent, bcast } = makeRoom();
     addPlayerAt(sim, 'near', 10, 0);   // ~10m from crawler
-    addPlayerAt(sim, 'far', 300, 0);   // ~300m — beyond NEAR_D2
+    addPlayerAt(sim, 'far', 300, 0);   // ~300m - beyond NEAR_D2
     const c = crawlerAt(0, 0);
     priv(sim).crawlers.set(c.id, c);
 
     for (let i = 0; i < 4; i++) {priv(sim).edge(c, 'retarget');}
 
-    // Retarget edges carry the committed aim (tp) — starving them behind
+    // Retarget edges carry the committed aim (tp) - starving them behind
     // the every-4th broadcast beat leaves a far replica chasing ~4 emits
     // of stale aim. They broadcast always now; near/far tiering only
     // applies to the non-aim edge kinds.
@@ -88,7 +88,7 @@ describe('distance-tiered edge fanout', () => {
 describe('brain buckets', () => {
   it('same-tick spawns stagger retargets across ticks, not in a spike', () => {
     const { sim } = makeRoom();
-    // Far enough that no crawler can aggro/windup — only retarget edges
+    // Far enough that no crawler can aggro/windup - only retarget edges
     // land in this window.
     addPlayerAt(sim, 'p1', 5000, 0);
     const priv = (sim as unknown as SimPrivate & {
@@ -101,20 +101,20 @@ describe('brain buckets', () => {
     });
     priv.field = { size: 1, data: new Uint8Array(1), stride: 1 };
 
-    // Plant 8 crawlers directly so they share the seeding logic —
+    // Plant 8 crawlers directly so they share the seeding logic - 
     // spawn() would need randomness; set the bucket the way it does.
     const crawlers: SimCrawler[] = [];
     for (let i = 0; i < 8; i++) {
       const c = makeSimCrawler(100 + i, { x: i * 5, y: 0, z: 0 }, false, 7 + i, 'crawler');
       // Same seeding as spawnCrawler: negative offset phases this
-      // crawler's first retarget into its bucket (2.0–3.75s window).
+      // crawler's first retarget into its bucket (2.0 - 3.75s window).
       priv.brain.retargetAcc.set(c.id, -2 * ((c.id % 8) / 8));
       priv.brain.resyncAcc.set(c.id, -4 * ((c.id % 8) / 8));
       priv.crawlers.set(c.id, c);
       crawlers.push(c);
     }
 
-    // Count edge() CALLS, not messages — a far player gets nothing
+    // Count edge() CALLS, not messages - a far player gets nothing
     // delivered but the decision still ran.
     const calls: { kind: string; tick: number }[] = [];
     let tick = 0;
@@ -125,7 +125,7 @@ describe('brain buckets', () => {
     };
 
     const alive = [{ id: 'p1', pos: { x: 5000, y: 0, z: 0 } }];
-    // 76 ticks = 3.8s — covers the staggered 2.0–3.75s first-retarget
+    // 76 ticks = 3.8s - covers the staggered 2.0 - 3.75s first-retarget
     // window without reaching any resync beat (4s+).
     for (let t = 0; t < 76; t++) {
       tick = t;
@@ -150,12 +150,12 @@ describe('crawlerHit claim gates', () => {
     (sim as unknown as { field: object }).field = { size: 1, data: new Uint8Array(1), stride: 1 };
 
     addPlayerAt(sim, 'shooter', 1, 0);
-    sim.handleHit('shooter', 999, 50);      // unknown id — no crash, no damage
+    sim.handleHit('shooter', 999, 50);      // unknown id - no crash, no damage
     expect(c.health).toBe(c.maxHealth);
 
     const far = pm.addPlayer('faraway');
     far.position.x = 5000; far.position.z = 5000; far.isDead = false;
-    sim.handleHit('faraway', c.id, 50);      // >600m gate — dropped
+    sim.handleHit('faraway', c.id, 50);      // >600m gate - dropped
     expect(c.health).toBe(c.maxHealth);
   });
 
@@ -188,7 +188,7 @@ describe('flyer family (rakk)', () => {
     const f = makeSimFlyer(3, { x: 0, y: 60, z: 0 }, false, 7, 'rakk');
     commitTarget(f, 'prey', { x: 0, y: 50, z: 0 });
     const events: string[] = [];
-    // 30s window — covers the seeded cooldown + a full attack cycle.
+    // 30s window - covers the seeded cooldown + a full attack cycle.
     for (let i = 0; i < 600 && events.filter(e => e === 'bite').length === 0; i++) {
       const ev = stepFlyer(f, 0.05, field, { x: 0, y: 50, z: 0 }, true);
       if (ev) {events.push(ev);}
@@ -196,7 +196,7 @@ describe('flyer family (rakk)', () => {
     expect(events[0]).toBe('windup');
     expect(events).toContain('pounce');
     expect(events).toContain('bite');
-    // The dive reconnects above ground — the sim's orbit anchor keeps it aloft.
+    // The dive reconnects above ground - the sim's orbit anchor keeps it aloft.
     expect(f.y).toBeGreaterThanOrEqual(0.8);
   });
 
@@ -253,7 +253,7 @@ describe('roller family', () => {
     commitTarget(r, 'prey', { x: 1, y: 1.6, z: 0 });
     const tgt = { x: 1, y: 1.6, z: 0 };
     let bites = 0;
-    for (let i = 0; i < 20; i++) { // 1s at melee range — cooldown gates re-bites
+    for (let i = 0; i < 20; i++) { // 1s at melee range - cooldown gates re-bites
       if (stepRoller(r, 0.05, field, tgt, true) === 'bite') {bites++;}
       r.x = 1; r.y = 1.6; r.z = 0; // hold it on the target
     }
@@ -372,7 +372,7 @@ describe('kamikaze family (baneling)', () => {
     expect(b.dead).toBe(true);
   });
 
-  it('a lethal hit detonates it — blast hook + die edge both fire', () => {
+  it('a lethal hit detonates it - blast hook + die edge both fire', () => {
     const { sim, sent, bcast } = makeRoom();
     const booms: number[] = [];
     sim.onDetonate = (b) => { booms.push(b.id); };
@@ -387,7 +387,7 @@ describe('kamikaze family (baneling)', () => {
     sim.handleHit('shooter', b.id, 999);
     expect(booms).toEqual([14]);
     // The detonate edge rides the near-player sendTo tier; crawlDie is
-    // the broadcast sweep — both channels carry part of the pop.
+    // the broadcast sweep - both channels carry part of the pop.
     expect(sent.filter(s => s.kind === 'detonate').length).toBe(1);
     expect(bcast.map(m => m.type)).toContain('crawlDie');
   });

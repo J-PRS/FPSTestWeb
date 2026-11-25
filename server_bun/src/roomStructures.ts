@@ -8,7 +8,7 @@ import type { BallSim } from './BallSim.ts';
 import type { ServerMessage } from './types.ts';
 import { existsSync, readFileSync } from 'node:fs';
 
-/** World-space AABBs baked per interior (tools/hullbox) — T2 maps ship
+/** World-space AABBs baked per interior (tools/hullbox) - T2 maps ship
  *  interiors not structures, so without these the hulls were ghosts:
  *  bots pathed through them, projectiles flew through, bots bled charge
  *  grinding a wall they couldn't see (raindance_nef 2731 pts). */
@@ -34,7 +34,7 @@ export function hullBoxes(mapSrc: string): StructureSpec[] {
   return HULLBOX_CACHE.get(mapSrc) ?? [];
 }
 
-/** The room-side surface RoomStructures needs — the room satisfies it
+/** The room-side surface RoomStructures needs - the room satisfies it
  *  structurally; every member reads live so late assigns (terrain,
  *  spec swap, deployables boot) are visible. */
 export interface RoomStructHost {
@@ -47,7 +47,7 @@ export interface RoomStructHost {
   projectiles: { attachStructures(list: StructureSpec[]): void } | null;
   ballSim: BallSim;
   deployables: { teamPowered(team: string): boolean } | null | undefined;
-  /** Pluggable mode's module — its structures() feeds eff() so node
+  /** Pluggable mode's module - its structures() feeds eff() so node
    *  bases and future mode solids ride the one collider/wire pipeline. */
   modeModule: { structures?(): StructureSpec[] } | null;
   messages: { setMap(spec: MapSpec): void };
@@ -55,53 +55,53 @@ export interface RoomStructHost {
   mapSrc: string;
 }
 
-/** The effective structure set — spec's authored structures plus the
- *  flag-dais hulls — and everywhere it feeds: colliders on every sim,
+/** The effective structure set - spec's authored structures plus the
+ *  flag-dais hulls - and everywhere it feeds: colliders on every sim,
  *  the join-time setMap echo, and the skinny mapUpdate diff. One owner
  *  so "which stand hulls exist" can't desync across the three sinks. */
 export class RoomStructures {
   constructor(private host: RoomStructHost) {}
 
-  /** The stand hulls as emitted — the baseline "every client holds"
+  /** The stand hulls as emitted - the baseline "every client holds"
    *  approximation: gameState echoes and pushes both serialize eff(),
    *  so the last push's snapshot is what a stayer has. */
   private emittedStands: string | null = null;
   private standsJson(): string {
-    // Shields ride the diff too — a generator flip changes which panes emit.
+    // Shields ride the diff too - a generator flip changes which panes emit.
     return JSON.stringify(this.eff().filter((s): boolean => s.kind === 'stand' || s.kind === 'shield'));
   }
 
-  /** The spec's authored structures — the flag socket is visual-only
+  /** The spec's authored structures - the flag socket is visual-only
    *  (mkFlagStand), so nothing is injected here; a map that wants a real
    *  platform authors a 'stand' box or a katastand/flagtower kit piece. */
   eff(): StructureSpec[] {
     const {host} = this;
-    // Team shield panes vanish while their grid is dark — no collider,
+    // Team shield panes vanish while their grid is dark - no collider,
     // no render, no blocker on either side.
-    // deployables construct after the first moveSim/ballSim attach —
+    // deployables construct after the first moveSim/ballSim attach - 
     // pre-seed the grid reads live, so a missing table means powered.
     const authored = (host.spec.structures ?? []).filter(
       (s): boolean => s.kind !== 'shield' || !s.team || (host.deployables?.teamPowered(s.team) ?? true),
     );
-    // 'hull' is the collider-only kind — the client mesh builder skips it
+    // 'hull' is the collider-only kind - the client mesh builder skips it
     // (GLB interiors already render), while every sim AND the wire echo
     // see the same boxes, so prediction collides identically both sides.
     const all = host.spec.interiors?.length ? authored.concat(hullBoxes(host.mapSrc)) : authored;
-    // Module-owned solids last — colliders, ball/projectile sims AND the
+    // Module-owned solids last - colliders, ball/projectile sims AND the
     // wire echo all see conquest bases / future mode geometry as one list.
     const mode = host.modeModule?.structures?.() ?? [];
     return mode.length > 0 ? all.concat(mode) : all;
   }
 
-  /** Re-attach the merged structure list everywhere it feeds — called
+  /** Re-attach the merged structure list everywhere it feeds - called
    *  at boot and whenever flag homes re-snap (terrain attach, map swap). */
   attach(): void {
     const {host} = this;
-    // Kit pieces ground-seat on the live heightfield — authored y in the
+    // Kit pieces ground-seat on the live heightfield - authored y in the
     // map file can't know the terrain, and a floating/buried compound is
     // worse than an advisory height. Spec objects are shared with the
     // wire echo, so the mutation reaches clients as the real position.
-    // Sky maps (killY) author decks in the air over a far-below plain — seating them would drop the deck into the kill zone.
+    // Sky maps (killY) author decks in the air over a far-below plain - seating them would drop the deck into the kill zone.
     if (host.field && host.spec.killY === undefined) {seatKits(host.spec.structures, (x, z): number => hmHeight(host.field!, x, z));}
     const list = this.eff();
     host.moveSim.attachStructures(list);
@@ -109,7 +109,7 @@ export class RoomStructures {
     if (host.ballSim) {host.ballSim.colliders = structureColliders(list);}
   }
 
-  /** Re-push the merged structure list when the stand hulls moved — a
+  /** Re-push the merged structure list when the stand hulls moved - a
    *  skinny mapUpdate (no terrain/name keys) so clients rebuild colliders
    *  without a full map reload. */
   pushUpdate(): void {
@@ -118,7 +118,7 @@ export class RoomStructures {
     if (stands === this.emittedStands) {return;}
     this.emittedStands = stands;
     const {spec} = host;
-    // Refresh the join-time echo too — setMap freezes whatever snap was
+    // Refresh the join-time echo too - setMap freezes whatever snap was
     // live when applySpec ran (often the previous map's field), and
     // gameState re-serves that stale list to every reconnect until the
     // map reloads.
@@ -140,14 +140,14 @@ export class RoomStructures {
     });
   }
 
-  /** Generator state flips which shield panes exist — colliders and the
+  /** Generator state flips which shield panes exist - colliders and the
    *  wire echo share this list, so one call re-syncs every client. */
   refreshPower(): void {
     this.attach();
     this.pushUpdate();
   }
 
-  /** Boot-time baseline — the stands the gameState echo already served,
+  /** Boot-time baseline - the stands the gameState echo already served,
    *  so a first no-op refresh doesn't spam mapUpdate. */
   baseline(): void {
     this.emittedStands = this.standsJson();

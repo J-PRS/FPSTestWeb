@@ -47,7 +47,7 @@ describe('spawn pacing', () => {
     expect(gs.players.length).toBe(MessageHandler.JOIN_INLINE_SEATS);
     expect(room.admitPending.get(joiner)?.size).toBe(ids.length - 1 - MessageHandler.JOIN_INLINE_SEATS);
 
-    // Drive the drain directly — each tick admits ≤ADMIT_PER_TICK seats
+    // Drive the drain directly - each tick admits ≤ADMIT_PER_TICK seats
     // via a direct playerJoined (the paced admit rides an ordinary edge).
     const fanout = mkFanout();
     const announces = (): ServerMessage[] => sent.filter((m): boolean => m.type === 'playerJoined');
@@ -57,7 +57,7 @@ describe('spawn pacing', () => {
       .toBe(ids.length - 1 - MessageHandler.JOIN_INLINE_SEATS);
   });
 
-  test('ADMIT_PER_TICK caps the drain — a 5-seat backlog admits 4 then 1', () => {
+  test('ADMIT_PER_TICK caps the drain - a 5-seat backlog admits 4 then 1', () => {
     const room = mkRoom({}, 'dm');
     const ids = roster(room, 6);
     const joiner = ids[0]!;

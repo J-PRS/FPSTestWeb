@@ -16,11 +16,11 @@ describe('scenario: declared teleport', () => {
     const warp = { x: 120, y: 31, z: 120 };
     room.messages.handleMessage(a.id, { type: 'teleport', position: warp, velocity: { x: 0, y: 0, z: 0 }, rotation: { yaw: 1, pitch: 0 } });
 
-    // lastValid seats at the warp — the NEXT position report deltas from
+    // lastValid seats at the warp - the NEXT position report deltas from
     // here, not from the corpse-side spot (that's the anti-snapback fix).
     expect(a.lastValidPosition).toEqual(warp);
     expect(a.position).toEqual(warp);
-    // Pre-warp rewind samples are a different location — the lag-comp
+    // Pre-warp rewind samples are a different location - the lag-comp
     // buffer restarts with exactly the post-warp sample.
     expect(a.history.length).toBe(1);
     expect(a.history[0]).toMatchObject({ x: 120, z: 120 });

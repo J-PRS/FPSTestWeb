@@ -49,7 +49,7 @@ try {
   const m1 = await fetch(murl).then(r => r.json()).catch(e => ({ err: String(e) }));
   await new Promise(r => setTimeout(r, 8000));
   const status = await fetch(murl).then(r => r.json()).catch(e => ({ err: String(e) }));
-  // Diff sim xz between the two scrapes — separates "sim frozen" from
+  // Diff sim xz between the two scrapes - separates "sim frozen" from
   // "sim moving but record/wire stale".
   const xz1 = new Map<string, string>();
   for (const room of (m1 as any).rooms ?? []) {for (const r of room.botParked ?? []) {const m = /xz=([-\d.]+),([-\d.]+)/.exec(r.mv ?? ''); if (m) {xz1.set(`${room.name}/${r.id}`, `${m[1]},${m[2]}`);}}}

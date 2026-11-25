@@ -1,4 +1,4 @@
-// Kill-feed-style battle log for auto-saved cool shots — top-right stack,
+// Kill-feed-style battle log for auto-saved cool shots - top-right stack,
 // newest on top, entries fade after a few seconds. CS feed, but the
 // "weapon icon" is the shot airtime and the timestamp is when it happened.
 import { hudRegion } from './hud/regions.js';
@@ -36,7 +36,7 @@ function entry(): HTMLDivElement {
 }
 
 function savedText(shotTime: number, airtimeSec: number, chain: number): string {
-  return `${fmtTime(shotTime)} — clip saved · ${airtimeSec.toFixed(1)}s air${chain > 1 ? ` x${chain}` : ''}`;
+  return `${fmtTime(shotTime)} - clip saved · ${airtimeSec.toFixed(1)}s air${chain > 1 ? ` x${chain}` : ''}`;
 }
 
 function retire(el: HTMLDivElement): void {
@@ -51,11 +51,11 @@ export function feedShot(shotTime: number, airtimeSec: number, chain = 1): void 
 }
 
 export interface PendingFeed {
-  /** Clip wait extended (a chained hit landed) — restart the fill. */
+  /** Clip wait extended (a chained hit landed) - restart the fill. */
   extend(waitSec: number): void;
-  /** Extraction finished — flip the entry to "clip saved". */
+  /** Extraction finished - flip the entry to "clip saved". */
   done(shotTime: number, airtimeSec: number, chain: number): void;
-  /** Clip abandoned (recording stopped/replaced) — remove the toast. */
+  /** Clip abandoned (recording stopped/replaced) - remove the toast. */
   discard(): void;
 }
 
@@ -67,7 +67,7 @@ export function feedShotPending(waitSec: number): PendingFeed {
   fill.style.cssText = 'position:absolute;inset:0;background:rgba(60,140,220,0.30);transform:scaleX(0);transform-origin:left;transition:transform 1s linear;';
   const label = document.createElement('span');
   label.style.position = 'relative';
-  label.textContent = 'saving clip…';
+  label.textContent = 'saving clip...';
   el.append(fill, label);
   const arm = (sec: number): void => {
     fill.style.transitionDuration = `${Math.max(0.2, sec)}s`;

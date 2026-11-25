@@ -2,7 +2,7 @@ import { describe, it, expect } from 'bun:test';
 import { mkRoom, twoPlayers } from './harness.ts';
 import type { ServerMessage } from '../../../shared/protocol.ts';
 
-// Per-connection delivery spy — broadcast(exclude) only shows up at the
+// Per-connection delivery spy - broadcast(exclude) only shows up at the
 // socket level, so the fake ws captures what each player actually gets.
 function wsSpy(room: ReturnType<typeof mkRoom>, pid: string): ServerMessage[] {
   const got: ServerMessage[] = [];
@@ -21,7 +21,7 @@ describe('scenario: presence relays', () => {
     const toB = wsSpy(room, b.id);
 
     room.messages.handleMessage(a.id, { type: 'jump', position: a.position });
-    expect(toA.length).toBe(0); // sender excluded — their own client renders it locally
+    expect(toA.length).toBe(0); // sender excluded - their own client renders it locally
     expect(toB.filter((m) => m.type === 'jump' && (m as { playerId: string }).playerId === a.id).length).toBe(1);
 
     room.messages.handleMessage(a.id, { type: 'jetpack', position: a.position });

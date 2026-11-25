@@ -1,11 +1,11 @@
 /**
- * reconnect.ts — grace-period reconnect E2E.
+ * reconnect.ts - grace-period reconnect E2E.
  *
  *   bun _tools/e2e/reconnect.ts
  *
  * Real client joins, drops its socket mid-match, reconnects with the
- * persisted session token, and must land back on the SAME player seat —
- * same id, roster intact, tick stream resumed — not a fresh join.
+ * persisted session token, and must land back on the SAME player seat - 
+ * same id, roster intact, tick stream resumed - not a fresh join.
  */
 import { launchClient, closeClient } from './browser.ts';
 import { upStack } from './env.ts';
@@ -21,18 +21,18 @@ try {
   const roster1 = await client.test<number>(`t.world.remotePlayers.entities.size`);
   const seq1 = await client.test<number>(`t.networkManager.lastTickSeq`);
 
-  // Hard drop — the server holds the seat open for the grace window.
+  // Hard drop - the server holds the seat open for the grace window.
   await client.test(`t.networkManager.disconnect()`);
   await new Promise((r) => setTimeout(r, 1500));
 
-  // Reconnect on the same URL — the session token in localStorage does
+  // Reconnect on the same URL - the session token in localStorage does
   // the reclaim; a fresh seat would mint a new playerId.
   const wsUrl = `ws://localhost:${stack.serverPort}/ws`;
   await client.page.evaluate(`window.__test.networkManager.connect('${wsUrl}')`);
   await client.waitFor(`t.networkManager.isConnected()`, 20000);
 
   const id2 = await client.test<string>(`t.networkManager.localPlayerId`);
-  check(id1 === id2, `seat reclaimed — same playerId (${id1} → ${id2})`);
+  check(id1 === id2, `seat reclaimed - same playerId (${id1} → ${id2})`);
 
   await client.waitFor(`t.world.remotePlayers.entities.size >= ${roster1}`, 20000);
   check(true, `roster rebuilt (${roster1} remotes)`);
@@ -42,7 +42,7 @@ try {
   const seq2 = await client.test<number>(`t.networkManager.lastTickSeq`);
   check(seq2 > seq0, `tick stream resumed (${seq0} → ${seq2})`);
 
-  // Server-side: the drop must NOT have produced a permanent leave —
+  // Server-side: the drop must NOT have produced a permanent leave - 
   // leaves counts only grace-expired removals.
   const m = await stack.serverMetrics();
   check(m.leaves === 0, `no leaves counted (leaves=${m.leaves})`);

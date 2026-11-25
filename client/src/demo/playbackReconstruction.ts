@@ -1,4 +1,4 @@
-// Demo playback world reconstruction — recreates balls, projectiles, debris,
+// Demo playback world reconstruction - recreates balls, projectiles, debris,
 // and explosion effects from recorded events. Used by both seek reconstruction
 // (rebuild full state at an arbitrary timestamp) and forward playback
 // (apply events incrementally as they arrive).
@@ -28,7 +28,7 @@ import { fastForward } from './playbackFF.js';
 
 const logger = new ChildLogger('DemoPlayback');
 
-// A fading additive rod from→to — the playback-side twin of
+// A fading additive rod from→to - the playback-side twin of
 // EffectsManager.spawnBeam, kept local because playback has no
 // EffectsManager reference (it owns its own registries, not the live one).
 export interface PlaybackBeam {
@@ -39,7 +39,7 @@ export interface PlaybackBeam {
 }
 
 // Shared mutable game state the reconstruction code needs. Arrays/maps are
-// live references — playback mutates them in place.
+// live references - playback mutates them in place.
 export interface PlaybackWorld {
   scene: THREE.Scene;
   terrain: Terrain;
@@ -52,17 +52,17 @@ export interface PlaybackWorld {
   playbackBallById: Map<number, Ball>;
   playbackCreatureById: Map<number, PlaybackCreature>;
   playbackDeployableById: Map<number, PlaybackDeployable>;
-  /** Flag + pickup proxies — keyed by their demo targetIds. */
+  /** Flag + pickup proxies - keyed by their demo targetIds. */
   playbackFlags: Map<number, THREE.Group>;
-  /** Conquest node markers decoded from TARGETTYPE_NODE events —
+  /** Conquest node markers decoded from TARGETTYPE_NODE events - 
    *  demoLifecycle mirrors them into world.nodeMarkers for the HUD. */
   playbackNodes: Map<number, { x: number; y: number; z: number; meta: number; gx: number; gz: number; hp: number }>;
-  /** Match-meta events project onto world.teamScores/matchEndsAt —
+  /** Match-meta events project onto world.teamScores/matchEndsAt - 
    *  the world state lives outside the playback world, so the lifecycle
    *  supplies the sink. */
   playbackMatchMeta?: (ev: { health: number; peakPosX: number; peakPosY: number; timestamp: number }) => void;
   playbackPickups: Map<number, { mesh: THREE.Object3D; dispose(scene: THREE.Scene): void }>;
-  /** Resolves a roster idx to the replayed remote player's rendered pos —
+  /** Resolves a roster idx to the replayed remote player's rendered pos - 
    *  wired by the playback lifecycle so a carried flag can ride its carrier. */
   remotePosAt?: (rosterIdx: number) => THREE.Vector3 | null;
   playbackProjectiles: Projectile[];
@@ -79,7 +79,7 @@ const beamGeo = new THREE.CylinderGeometry(1, 1, 1, 6, 1, true);
 const _beamDir = new THREE.Vector3();
 const _beamUp = new THREE.Vector3(0, 1, 0);
 
-// Same keep-floor contract as the live beam pool — a demo-heavy session
+// Same keep-floor contract as the live beam pool - a demo-heavy session
 // pins peak memory forever otherwise (each beam owns a material).
 const BEAM_POOL_KEEP = 32;
 export function releasePlaybackBeam(world: PlaybackWorld, b: PlaybackBeam): void {
@@ -110,7 +110,7 @@ export function spawnPlaybackBeam(world: PlaybackWorld, from: THREE.Vector3, to:
 }
 
 // Advance an entity from its event timestamp to the seek time in fixed
-// steps. Lives in playbackFF.ts (leaf module — importing it from here
+// steps. Lives in playbackFF.ts (leaf module - importing it from here
 // made the reconstruction↔applier import cycle); re-exported for compat.
 export { fastForward };
 
@@ -119,7 +119,7 @@ function spawnPlaybackProjectile(world: PlaybackWorld, ev: ProjectileEvent): Pro
   const origin = new THREE.Vector3(ev.posX, ev.posY, ev.posZ);
   const velocity = new THREE.Vector3(ev.velX, ev.velY, ev.velZ);
   const cfg = getProjectileConfig(ev.weaponType) ?? BOLT_CONFIG;
-  // Bodiless kinds (hitscan beams — speed 0) can't fly a trajectory:
+  // Bodiless kinds (hitscan beams - speed 0) can't fly a trajectory:
   // paint the beam the live wire path draws and skip the frozen mesh
   // replica that would hover to the backstop (the proj-fuseless class).
   if (cfg.speed <= 0) {
@@ -131,7 +131,7 @@ function spawnPlaybackProjectile(world: PlaybackWorld, ev: ProjectileEvent): Pro
   r.isRemote = true;
   r.spawnedThisFrame = false;
   r.vel.copy(velocity);
-  // Ray-burst replicas discharge deterministically — same hook as the live
+  // Ray-burst replicas discharge deterministically - same hook as the live
   // wire path so replays paint the rail beam too.
   if (cfg.rayBurst) {
     const beamColor = cfg.glowColor;
@@ -160,7 +160,7 @@ function reconstructSeekProjectile(world: PlaybackWorld, ev: ProjectileEvent, de
 
   if (ev.eventType === ProjectileEventType.Fired) {
     const r = spawnPlaybackProjectile(world, ev);
-    // Bodiless kinds return null (the beam was painted already) — there
+    // Bodiless kinds return null (the beam was painted already) - there
     // is no trajectory to fast-forward.
     if (!r) {return;}
     fastForward(seekTime - ev.timestamp, (): boolean => !r.dead && !r.exploded, (s): void => r.update(s, terrain));
@@ -191,7 +191,7 @@ export function reconstructSeek(world: PlaybackWorld, events: { projectiles: Pro
   // without a follow-up Destroyed). Treat both as terminal.
   // Keyed by (targetType, targetId), not raw id: the u16 targetId space is
   // shared by a wrap-around allocator, so a ball's id eventually lands in
-  // the creature/deployable namespaces — a raw-id set would let one lane's
+  // the creature/deployable namespaces - a raw-id set would let one lane's
   // Destroyed kill a live entity in another.
   const deadBallIds = new Set<number>();
   for (const ev of events.targets) {
@@ -229,7 +229,7 @@ function applyPlaybackProjectileHit(world: PlaybackWorld, ev: ProjectileEvent, r
   const { scene, terrain, explosions, implosions } = world;
 
   // Compute accuracy using the recorded target position when available.
-  // v6 targetType tells us the victim's lane — without it a creature/
+  // v6 targetType tells us the victim's lane - without it a creature/
   // deployable id aliasing a live ball would mis-score the frag. Files
   // before v6 read targetType 0 (ball lane), which their data was anyway.
   const ball = ev.targetId && ev.targetId !== 0xFF_FF && ev.targetType < TARGETTYPE_CREATURE_BASE
@@ -243,7 +243,7 @@ function applyPlaybackProjectileHit(world: PlaybackWorld, ev: ProjectileEvent, r
   }
   const acc = computeAccuracy(accRaw, directHit);
 
-  // Spawn correct effect (explosion for push, implosion for pull) — the
+  // Spawn correct effect (explosion for push, implosion for pull) - the
   // VFX is playback-owned but the boom rides the same sfx call the live
   // impact path makes (combat/impact.ts).
   if (r.config.forceMode === 'push') {
@@ -276,7 +276,7 @@ function applyPlaybackProjectileHit(world: PlaybackWorld, ev: ProjectileEvent, r
 function applyPlaybackProjectileEvent(world: PlaybackWorld, ev: ProjectileEvent): void {
   if (ev.eventType === ProjectileEventType.Fired) {
     spawnPlaybackProjectile(world, ev);
-    // Playback has no net handlers — the recorded fire event is where
+    // Playback has no net handlers - the recorded fire event is where
     // muzzle audio lives in a live game, so it has to play here.
     sfxWeapons.shotAt(new THREE.Vector3(ev.posX, ev.posY, ev.posZ), ev.weaponType);
     return;
@@ -289,12 +289,12 @@ function applyPlaybackProjectileEvent(world: PlaybackWorld, ev: ProjectileEvent)
       r.pos.set(ev.posX, ev.posY, ev.posZ);
       if (!r.exploded) {r.explode();}
       applyPlaybackProjectileHit(world, ev, r);
-      // Terminal event — drop the lookup entries so a long demo doesn't
+      // Terminal event - drop the lookup entries so a long demo doesn't
       // accumulate dead shells forever (same contract as netCrawlerById).
       world.playbackProjectileById.delete(ev.projectileId);
       world.playbackProjectileOrigin.delete(ev.projectileId);
     } else {
-      // The replayed sim runs live collision — a shell can self-detonate
+      // The replayed sim runs live collision - a shell can self-detonate
       // (or finish draining and unmap) BEFORE its recorded edge arrives.
       // The recording is the truth: spawn the blast at the recorded
       // point, or the demo silently loses the explosion.
@@ -317,7 +317,7 @@ function applyPlaybackProjectileEvent(world: PlaybackWorld, ev: ProjectileEvent)
   if (ev.eventType === ProjectileEventType.Bounce) {
     r.pos.set(ev.posX, ev.posY, ev.posZ);
     r.vel.set(ev.velX, ev.velY, ev.velZ);
-    // Live path pings a ricochet on bounce (projCollide) — only for
+    // Live path pings a ricochet on bounce (projCollide) - only for
     // bouncing shells (mortar pre-arm etc.), same bounceSfx gate.
     if (r.config.bounceSfx) {
       const gain = Math.min(1, r.vel.length() / 40);

@@ -65,13 +65,13 @@ describe('PlayerManager', () => {
     pm.addPlayer('tank', undefined, 'armored');
     pm.addPlayer('tough', undefined, 'lifesteal');
     pm.breakShield('tank'); pm.breakShield('tough');
-    // Underdog plate: full-health hits punch straight through…
+    // Underdog plate: full-health hits punch straight through...
     expect(pm.applyDamage('tank', 40).newHealth).toBe(85);
-    // …resist kicks in only below 20% max HP (125 → 25).
+    // ...resist kicks in only below 20% max HP (125 → 25).
     expect(pm.applyDamage('tank', 40).newHealth).toBe(45);
-    expect(pm.applyDamage('tank', 30).newHealth).toBe(15); // still above the line going in — full hit
-    expect(pm.applyDamage('tank', 10).newHealth).toBe(9);  // 15 - 10*0.6 — underdog plate active
-    expect(pm.getPlayer('tough')!.health).toBe(125);        // 100 + 25 — perks don't touch the pool
+    expect(pm.applyDamage('tank', 30).newHealth).toBe(15); // still above the line going in - full hit
+    expect(pm.applyDamage('tank', 10).newHealth).toBe(9);  // 15 - 10*0.6 - underdog plate active
+    expect(pm.getPlayer('tough')!.health).toBe(125);        // 100 + 25 - perks don't touch the pool
   });
 
   it('invulnerable (intermission godmode) blocks every damage path', () => {
@@ -131,7 +131,7 @@ describe('PlayerManager', () => {
     pm.addPlayer('alice', undefined, 'none', 'medium');
     pm.breakShield('alice');
     const mediumHp = pm.getPlayer('alice')!.maxHealth;
-    // Mid-life the pick is banked, not applied — no free heal mid-fight.
+    // Mid-life the pick is banked, not applied - no free heal mid-fight.
     pm.getPlayer('alice')!.pendingClass = 'heavy';
     expect(pm.getPlayer('alice')!.armorClass).toBe('medium');
     expect(pm.getPlayer('alice')!.maxHealth).toBe(mediumHp);
@@ -183,7 +183,7 @@ describe('PlayerManager', () => {
     expect(a2.position.x).toBeLessThan(0);
   });
 
-  it('unaffiliated ids keep the own-base pull — a Room-installed spawnHomeBias returning undefined must not mask the flat-pool fallback', () => {
+  it('unaffiliated ids keep the own-base pull - a Room-installed spawnHomeBias returning undefined must not mask the flat-pool fallback', () => {
     const pm = new PlayerManager();
     pm.spawnPoints = [{ x: -70, y: 0, z: 0 }, { x: 0, y: 0, z: 0 }, { x: 70, y: 0, z: 0 }];
     pm.teamBases = { alpha: { x: -70, y: 0, z: 0 }, bravo: { x: 70, y: 0, z: 0 } };
@@ -194,7 +194,7 @@ describe('PlayerManager', () => {
     pm.addPlayer('a1', 'alpha');
     pm.addPlayer('b1', 'bravo');
     const b1 = pm.getPlayer('b1')!;
-    // Enemy camps alpha's base — clearance-only scoring would push the
+    // Enemy camps alpha's base - clearance-only scoring would push the
     // next alpha join to bravo's side 140m from his flag.
     b1.position.x = -70; b1.position.z = 0;
     const a2 = pm.addPlayer('a2', 'alpha');

@@ -1,5 +1,5 @@
 // Hierarchy-safe GLB optimize: the full `optimize` preset's flatten+prune
-// reparented skin joints out from under rotated Armature nodes — baked
+// reparented skin joints out from under rotated Armature nodes - baked
 // anim tracks store LOCAL bone-space values, so they landed in the wrong
 // parent frame (cyber prone-hip bug). This chain keeps every node and
 // parent link: dedup + weld + resample + quantize + webp textures only.

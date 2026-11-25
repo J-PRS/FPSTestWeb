@@ -7,7 +7,7 @@ import { NetBot } from '../../tools/netbot/bot.ts';
 import { LatencyLink } from '../../tools/netbot/latency.ts';
 import { BOT_LOADOUTS, botClassForLoadout } from '../../shared/botLoadouts.ts';
 
-// Networked soak regression guard — does sim time track wall clock inside a real
+// Networked soak regression guard - does sim time track wall clock inside a real
 // room tick? Regression test for the room.sims clock migration: a fixed
 // TICK_DT feed lets interval lag drift sims ~18% behind wall time.
 function bootServer() {

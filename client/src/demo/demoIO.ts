@@ -1,5 +1,5 @@
 /**
- * demoIO — the file side of DemoManager: saving the recorder's buffer to a
+ * demoIO - the file side of DemoManager: saving the recorder's buffer to a
  * .demo download, loading demos from File/ArrayBuffer, and painting the
  * seekbar's shot/hit markers from a loaded file's projectile events.
  * Extracted so DemoManager stays orchestration-only.
@@ -49,7 +49,7 @@ export function saveDemo(h: DemoIOHost): void {
   downloadDemoFile(data, `demo_${timestampStr()}.demo`);
 }
 
-// Shared post-load: parked at 0, not playing — differs from playDemoData
+// Shared post-load: parked at 0, not playing - differs from playDemoData
 // which starts playback immediately.
 export function finishLoad(h: DemoIOHost, data: DemoFile): void {
   if (h.recorder.isRecording) {

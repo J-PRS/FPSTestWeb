@@ -1,4 +1,4 @@
-// Plain-node TLS repro: wss://…:8502 self-respawn, assert playerRespawn.
+// Plain-node TLS repro: wss://...:8502 self-respawn, assert playerRespawn.
 // Inlines the wire decode (WIRE_JSON 0x09 / WIRE_BATCH 0x0D) so node needs
 // no TS loader. Usage: node _tlskill.mjs wss://localhost:8502/ws
 import WebSocket from '../node_modules/ws/index.js';
@@ -34,7 +34,7 @@ function* msgs(d) {
 let myKill = false, myRespawn = null, sawAnyRespawn = 0;
 const ws = new WebSocket(WS_URL, { rejectUnauthorized: false });
 ws.on('message', (d, isBinary) => {
-  // ws delivers TEXT frames as Buffer too — isBinary is the only truth.
+  // ws delivers TEXT frames as Buffer too - isBinary is the only truth.
   if (!isBinary) {
     try {
       const m = JSON.parse(d.toString());

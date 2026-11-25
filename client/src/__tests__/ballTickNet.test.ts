@@ -19,7 +19,7 @@ function rig(simNow: () => number | undefined = (): number => Infinity): { st: N
     colliderIndex: (): null => null,
   };
   const bag = newNetBag();
-  // y=1000 keeps the ball in free space — no terrain/structure contact
+  // y=1000 keeps the ball in free space - no terrain/structure contact
   // confounds the grid bookkeeping being tested.
   bag.sim = makeSimBall(1, 0, 0, { x: 0, y: 1000, z: 0 }, { x: 10, y: 0, z: 0 });
   const host: NetHost = {
@@ -30,7 +30,7 @@ function rig(simNow: () => number | undefined = (): number => Infinity): { st: N
   return { st, bag, host };
 }
 
-describe('tickNet — grid discipline', (): void => {
+describe('tickNet - grid discipline', (): void => {
   it('consumes only whole 0.05 cells; simT stays on the grid', (): void => {
     const { st, bag, host } = rig();
     tickNet(st, bag, host, 0.12);
@@ -74,7 +74,7 @@ describe('tickNet — grid discipline', (): void => {
     expect(bag.simT).toBeCloseTo(0.2, 9);
   });
 
-  it('banks at most 0.5s of lead — long hitches cannot fast-forward', (): void => {
+  it('banks at most 0.5s of lead - long hitches cannot fast-forward', (): void => {
     const { st, bag, host } = rig();
     tickNet(st, bag, host, 2);
     expect(bag.simT).toBeLessThanOrEqual(0.5 + 1e-9);

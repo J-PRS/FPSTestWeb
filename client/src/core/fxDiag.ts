@@ -1,5 +1,5 @@
 // FX diagnostics registry: subsystems self-register a section provider
-// once at module load, and the Alt+Q dump is assembled by merging them —
+// once at module load, and the Alt+Q dump is assembled by merging them - 
 // adding a census never requires plumbing through gameLoop/stateDebug
 // again. A throwing provider degrades to an error row instead of
 // poisoning the whole dump.
@@ -23,7 +23,7 @@ export function collectDiag(): DiagSection {
   return out;
 }
 
-// Aim-probe tag contract — kind is a closed union so a tag the reader
+// Aim-probe tag contract - kind is a closed union so a tag the reader
 // doesn't understand can't be written. Lives here (not aimProbe.ts)
 // because the tagging modules are also the ones the probe imports back
 // for identification; a leaf keeps the graph acyclic.
@@ -44,24 +44,24 @@ export interface DbgTag {
   ps?: unknown;
 }
 
-/** Single write site for the probe contract — tag every render object an
+/** Single write site for the probe contract - tag every render object an
  *  on-screen frozen VFX could ever be blamed on. */
-/** Visual-glitch alarm — invariants like "a ribbon's verts lie on one
+/** Visual-glitch alarm - invariants like "a ribbon's verts lie on one
  *  trajectory" that, when broken, paint garbage on screen. Each kind is
  *  counted for the diag dump AND logged loudly (rate-limited so a
  *  per-frame offender can't flood the shipped log). */
 const glitchCounts: Record<string, number> = {};
-/** Payload + timestamp of the last emitted line per kind — identical
+/** Payload + timestamp of the last emitted line per kind - identical
  *  registrations within a burst are the same event logged twice (dual
  *  code paths, relay dupes); count them, log once with (xN). */
 const glitchLast: Record<string, { payload: string; n: number }> = {};
-/** Floats at 6dp turn every wire position into a 20-char token — 1dp is
+/** Floats at 6dp turn every wire position into a 20-char token - 1dp is
  *  all a glitch read needs (meters/ticks, not microns). */
 function compact(v: unknown): string {
   return JSON.stringify(v, (_k, x: unknown): unknown =>
     typeof x === 'number' && !Number.isInteger(x) ? Math.round(x * 10) / 10 : x);
 }
-/** Returns true when the occurrence was emitted — callers whose event is
+/** Returns true when the occurrence was emitted - callers whose event is
  *  rare-but-important (parity misses) can warn through their own channel
  *  when the rate limiter swallowed the console line. */
 export function glitch(kind: string, detail: Record<string, unknown> = {}, silent = false): boolean {
@@ -70,7 +70,7 @@ export function glitch(kind: string, detail: Record<string, unknown> = {}, silen
   const payload = compact(detail);
   const last = glitchLast[kind];
   if (last && last.payload === payload) {
-    last.n += 1; // identical payload — one line, count the dupes
+    last.n += 1; // identical payload - one line, count the dupes
     return false;
   }
   const suppressed = last && last.n > 1 ? ` (x${last.n})` : '';
@@ -79,7 +79,7 @@ export function glitch(kind: string, detail: Record<string, unknown> = {}, silen
   // kind is routine noise (parity-nugrest) not a live alarm.
   if (silent) {return false;}
   if (n <= 3 || n % 100 === 0) {
-    // Lazy import would devolve the module graph — Logger is core like us.
+    // Lazy import would devolve the module graph - Logger is core like us.
     // oxlint-disable-next-line no-console
     console.error(`[GLITCH:${kind}]${suppressed}`, payload);
     return true;

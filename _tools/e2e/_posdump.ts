@@ -1,10 +1,10 @@
 /**
- * _posdump.ts — remote-position relationship probe.
+ * _posdump.ts - remote-position relationship probe.
  *
  *   E2E_GPU=1 bun _tools/e2e/_posdump.ts [--secs 30] [--bots 8] [--map dm]
  *
  * One headless client in a bot room. Every poll dumps each remote's three
- * position truths — render pos, lastServerPosition, newest snapshot — plus
+ * position truths - render pos, lastServerPosition, newest snapshot - plus
  * the distances between them (render↔newest, render↔server, newest↔server),
  * so interp drift vs wire lag vs sim-vs-net divergence are visible as
  * separate numbers instead of one muddled gap.
@@ -32,7 +32,7 @@ const dump = async (): Promise<void> => {
       const v = (p) => p ? [p.x | 0, p.y | 0, p.z | 0] : null;
       const pos = v(rp.position);
       const srv = v(it?.lastServerPosition);
-      // The delayed ghost the shooter actually sees — buffer sample at the
+      // The delayed ghost the shooter actually sees - buffer sample at the
       // current view epoch (interpDelay back from the wire head).
       const gv = rp.position.clone();
       const gok = it?.net && it.sampleGhostAt
@@ -61,7 +61,7 @@ try {
   await client.waitFor(`t.networkManager && t.networkManager.isConnected()`, 45000);
   await client.waitFor(`t.world.remotePlayers.entities.size >= 3`, 45000);
   const n = await client.test<number>(`t.world.remotePlayers.entities.size`);
-  console.log(`seated, ${n} remotes — polling every 3s for ${SECS}s`);
+  console.log(`seated, ${n} remotes - polling every 3s for ${SECS}s`);
   const t0 = Date.now();
   while (Date.now() - t0 < SECS * 1000) {
     await dump();

@@ -1,5 +1,5 @@
 /**
- * _jetprobe.ts — offline headhunt: install an in-page accumulator that
+ * _jetprobe.ts - offline headhunt: install an in-page accumulator that
  * tracks per-bot HA time (>5m AGL), posted-role time, and recon fires.
  * Answers "who doesn't climb and why" in one ~24s run.
  *   E2E_GPU=1 bun _tools/e2e/_jetprobe.ts [--secs 24]

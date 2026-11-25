@@ -2,7 +2,7 @@ import { describe, it, expect } from 'bun:test';
 import { mkRoom, pin, twoPlayers, watch } from './harness.ts';
 
 // Melee rides the intent path: shotFired carries only aim, the server
-// derives the arc point from the rewound origin — no position is
+// derives the arc point from the rewound origin - no position is
 // claimed, so none can be forged.
 describe('scenario: melee intent', () => {
   it('a shotFired swing damages a target inside the arc', () => {
@@ -19,7 +19,7 @@ describe('scenario: melee intent', () => {
     expect(w.count('playerHit')).toBeGreaterThan(0);
   });
 
-  it('aiming away from the target whiffs — no damage', () => {
+  it('aiming away from the target whiffs - no damage', () => {
     const room = mkRoom({ bots: 2 });
     const [a, b] = twoPlayers(room);
     pin(room, a.id, { x: 0, y: 31, z: 0 });
@@ -31,7 +31,7 @@ describe('scenario: melee intent', () => {
     expect(b.health).toBeGreaterThanOrEqual(hp);
   });
 
-  it('a target beyond fist reach whiffs — no damage', () => {
+  it('a target beyond fist reach whiffs - no damage', () => {
     const room = mkRoom({ bots: 2 });
     const [a, b] = twoPlayers(room);
     pin(room, a.id, { x: 0, y: 31, z: 0 });

@@ -1,5 +1,5 @@
 /**
- * prodboot.ts — measure PRODUCTION open time: serve dist/ via vite
+ * prodboot.ts - measure PRODUCTION open time: serve dist/ via vite
  * preview, real game server, headed Chrome. Reports the load:* marks
  * waterfall + nav→connected wall time.
  *
@@ -36,7 +36,7 @@ await waitHttp(`http://localhost:${prevPort}/`);
 const stack = await upStack({ clientPort: prevPort });
 try {
   const tNav = Date.now();
-  // ?debug — prod builds only wire window.__test with it (dev hosts only).
+  // ?debug - prod builds only wire window.__test with it (dev hosts only).
   const client = await launchClient(stack.clientUrl(`&room=prodboot&map=${MAP}&bots=${BOTS}&mode=ctf&net=ws&debug`));
   const t0 = Date.now();
   client.page.on('request', (r) => console.log(`  req@${Date.now() - t0}ms ${r.method()} ${r.url().slice(0, 110)}`));

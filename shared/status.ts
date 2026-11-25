@@ -1,5 +1,5 @@
 /**
- * Player status bitmask — toggle-state effects that ride inputMove
+ * Player status bitmask - toggle-state effects that ride inputMove
  * (client→server) and the tick frame's flag byte (server→client).
  *
  * Bits 1 (isDead) and 2 (skiing) are NOT here: they're part of the same
@@ -15,25 +15,25 @@
  */
 export const STATUS = {
   CLOAK: 4,  // invisible to remotes (model, marker, shadow, indicators)
-  SHIELD: 8, // energy bubble — damage routes to energy (server: no health damage)
-  MEND: 16,  // medkit channel — server regenerates health while up
-  // Powerup buffs — SERVER-OWNED bits: the server ORs them onto tick
+  SHIELD: 8, // energy bubble - damage routes to energy (server: no health damage)
+  MEND: 16,  // medkit channel - server regenerates health while up
+  // Powerup buffs - SERVER-OWNED bits: the server ORs them onto tick
   // records itself; inputMove claims carrying them are stripped (clients
   // must not be able to claim a regen/dd they never picked up).
   REGEN: 32,
   DD: 64,
-  // LG pop-charge on the victim — server-owned like REGEN/DD: the beam
+  // LG pop-charge on the victim - server-owned like REGEN/DD: the beam
   // banks it, the server advertises the walking-bomb flag on tick records
   // so remotes render the charge shroud. Clients never claim it.
   CHARGED: 128,
 } as const;
 
-/** Medkit channel rate — every side that heals while STATUS.MEND is up
+/** Medkit channel rate - every side that heals while STATUS.MEND is up
  *  (server tick heal, offline bots, local skill channel) reads this. */
 export const MEND_HP_PER_SEC = 12;
 
 /** Firing decloaks: a shot out of stealth reveals the shooter for this
- *  long — to remotes (ghost shimmer + HUD marker) AND to enemy senses
+ *  long - to remotes (ghost shimmer + HUD marker) AND to enemy senses
  *  (bots/creatures read him visible again). The cloak bit stays set the
  *  whole time; consumers mask it with this window. */
 export const SHOOT_REVEAL_S = 2;

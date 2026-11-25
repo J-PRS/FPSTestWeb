@@ -1,5 +1,5 @@
 /**
- * cloudshot.ts — look up, screenshot the cloud layer.
+ * cloudshot.ts - look up, screenshot the cloud layer.
  *   bun _tools/e2e/cloudshot.ts [pitch] [yaw]
  * Writes _tools/e2e/shots/clouds.png
  */
@@ -21,7 +21,7 @@ try {
     const p = window.__test.player;
     p.pitch = ${pitch}; p.yaw = ${yaw};
   })()`);
-  // SwiftShader runs ~7x slow — give it wall time to draw a few frames.
+  // SwiftShader runs ~7x slow - give it wall time to draw a few frames.
   await new Promise(r => setTimeout(r, 6000));
   mkdirSync(OUT, { recursive: true });
   const file = join(OUT, 'clouds.png');

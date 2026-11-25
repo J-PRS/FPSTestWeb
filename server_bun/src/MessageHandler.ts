@@ -41,81 +41,81 @@ export interface RoomInfo {
   /** Whether outcome claims (aoeShot, creatureHit, heal, repair,
    *  projectileDestroy) are adjudicated. A sim-running authority sets
    *  false: clients only ever send intents there, so a claim that still
-   *  arrives is forged or stale — reject, don't adjudicate. A P2P host
+   *  arrives is forged or stale - reject, don't adjudicate. A P2P host
    *  embeds these modules without sims and leaves it unset (default
    *  true): there the claim IS the authority path. */
   claimsAccepted?: boolean;
-  /** Live scoreboard object (mutated by Room.score) — echoed into gameState. */
+  /** Live scoreboard object (mutated by Room.score) - echoed into gameState. */
   scores?: { alpha: number; bravo: number };
   /** Team-mode room → friendly fire is blocked at the damage funnel. */
   teams?: boolean;
   /** Server option (CONFIG.friendlyFire / FPS_FRIENDLY_FIRE): when set,
-   *  teammates CAN damage each other — the friendly gate opens. */
+   *  teammates CAN damage each other - the friendly gate opens. */
   friendlyFire?: boolean;
   winAt?: number;
-  /** Objective anchors from the map spec — echoed on gameState so clients
+  /** Objective anchors from the map spec - echoed on gameState so clients
    *  place flags/bases where the map says, not where the URL guessed. */
   bases?: { alpha?: { x: number; y: number; z: number }; bravo?: { x: number; y: number; z: number } };
-  /** Effective spawn pools — thunks like mapName: mode modules re-mint
+  /** Effective spawn pools - thunks like mapName: mode modules re-mint
    *  spheres mid-match (conquest node rings), so gameState reads the live
    *  PlayerManager pools, not the spec's authored copy. Debug dressing
    *  only (F1 command-map layer). */
   spawns?: () => SpawnPoint[] | null;
   teamSpawns?: () => { alpha?: SpawnPoint[]; bravo?: SpawnPoint[] } | null;
-  /** Static structures from the map spec — echoed on gameState so every
+  /** Static structures from the map spec - echoed on gameState so every
    *  client builds the same base compounds/cover. */
   structures?: StructureSpec[];
-  /** Arena dome from the map spec — center {x,z} + radius. */
+  /** Arena dome from the map spec - center {x,z} + radius. */
   arena?: { x: number; z: number; radius: number };
-  /** Kill zone height (world Y) — echoed for the client's own prediction. */
+  /** Kill zone height (world Y) - echoed for the client's own prediction. */
   killY?: number;
-  /** World-state replay frames the room's registered sims emit —
+  /** World-state replay frames the room's registered sims emit - 
    *  roster snapshots a joiner/resync replays (Room.sims worldState). */
   simsWorldState?: () => ServerMessage[];
-  /** Map display name for the scoreboard chrome — lazy like ffaScores:
+  /** Map display name for the scoreboard chrome - lazy like ffaScores:
    *  the spec source lands after Room's ctor (factory/rotation/reload),
    *  so a frozen string would miss the real name on the first gameState. */
   mapName?: () => string | undefined;
   /** Ambient species population overrides from the map spec. */
   ambient?: Record<string, number>;
-  /** Heightfield file (maps/<name>.bin) — echoed on gameState so clients
+  /** Heightfield file (maps/<name>.bin) - echoed on gameState so clients
    *  fetch the identical terrain the server's sims run on. */
   terrain?: string;
-  /** Vertical gain on the room's field — clients must scale their copy
+  /** Vertical gain on the room's field - clients must scale their copy
    *  identically or prediction diverges. */
   heightScale?: number;
-  /** Meters per heightmap wrap — the field sampling span clients must
+  /** Meters per heightmap wrap - the field sampling span clients must
    *  match (spec.tileSize; absent = engine default). */
   tileSize?: number;
-  /** Mission-authored haze — spec.fog, client dressing only. */
+  /** Mission-authored haze - spec.fog, client dressing only. */
   fog?: { color: [number, number, number]; distance?: number; visible?: number; horizon?: [number, number, number] };
-  /** Gameplay water — spec.water, echoed for client surface + prediction. */
+  /** Gameplay water - spec.water, echoed for client surface + prediction. */
   water?: WaterSpec;
-  /** Baked terrain albedo + skybox dir — client dressing only. */
+  /** Baked terrain albedo + skybox dir - client dressing only. */
   terrainPreset?: number;
   terrainTex?: string;
   sky?: string;
-  /** Ambient particle weather + procedural-sky tuning — client dressing only. */
+  /** Ambient particle weather + procedural-sky tuning - client dressing only. */
   weather?: WeatherSpec;
   atmosphere?: AtmosphereSpec;
-  /** Interior placements (T2 .dif→.glb buildings) — client dressing only. */
+  /** Interior placements (T2 .dif→.glb buildings) - client dressing only. */
   interiors?: { file: string; pos: { x: number; y: number; z: number }; rot?: number[]; scale?: { x: number; y: number; z: number } }[];
-  /** Domain-event sink — combat/chat notifications (kill, hit, fire,
+  /** Domain-event sink - combat/chat notifications (kill, hit, fire,
    *  botSpoke, chat) fan out to the room's subscribers. Commands and
    *  queries stay as direct hooks below; an event never carries a
    *  verdict back. */
   emit?: RoomEventSink;
-  /** Seeded room rng — scenario harnesses inject it so claim-path dice
+  /** Seeded room rng - scenario harnesses inject it so claim-path dice
    *  (bomblet scatter) replay identically under a seed. */
   rng?: () => number;
-  /** FFA scoreboard supplier for gameState joins — Room.ffaScores. */
+  /** FFA scoreboard supplier for gameState joins - Room.ffaScores. */
   ffaScores?: () => Record<string, number>;
-  /** v3 record-id roster snapshot for gameState joins — Room.wireIds as
+  /** v3 record-id roster snapshot for gameState joins - Room.wireIds as
    *  {wireId: playerId}; deltas only reach sockets already live. */
   wireIds?: () => Record<number, string>;
-  /** Flag snapshot supplier for gameState joins — RoomFlags.snapshot. */
+  /** Flag snapshot supplier for gameState joins - RoomFlags.snapshot. */
   flags?: () => { team: TeamId; pos: Vec3; state: 'home' | 'carried' | 'dropped'; carrier: string | null }[];
-  /** Live pickups for gameState joins — RoomPickups.snapshot. */
+  /** Live pickups for gameState joins - RoomPickups.snapshot. */
   pickups?: () => { id: number; pos: Vec3; kind: PickupKind }[];
   /** Live room-modifier reader - roomFactory can flip the flags on a
    *  reused Room after this snapshot, so combatDeps and the gameState
@@ -123,10 +123,10 @@ export interface RoomInfo {
   mods?: () => RoomMods;
   gunRungOf?: (playerId: string) => number;
   gunGameHeld?: (playerId: string, weaponType: number) => void;
-  /** Match-clock deadline (epoch ms) for gameState joins — Room.matchEndsAt.
+  /** Match-clock deadline (epoch ms) for gameState joins - Room.matchEndsAt.
    *  0 means "not armed yet" (no humans have joined). */
   matchEndsAt?: () => number;
-  /** tickNack sink — a client that lost a tick burst asks for a
+  /** tickNack sink - a client that lost a tick burst asks for a
    *  full-record window so its masked-field baselines reseed in ~1s
    *  instead of waiting out the 750ms stagger. Room-cooldowned. */
   nackFulls?: () => void;
@@ -136,69 +136,69 @@ export interface RoomInfo {
   nackFor?: (playerId: string) => boolean;
   /** Seat is a spectator: no player record, still eats broadcasts. */
   isSpectator?: (playerId: string) => boolean;
-  /** 'ready' sink — a held-off-spawn seat's client finished warming
+  /** 'ready' sink - a held-off-spawn seat's client finished warming
    *  (session veil dropped); releases the body into the world. */
   readySpawn?: (playerId: string) => void;
-  /** Spawn pacing — seat ids the joiner's world hasn't admitted yet;
+  /** Spawn pacing - seat ids the joiner's world hasn't admitted yet;
    *  TickFanout admits them a few per tick and gates their records
    *  meanwhile. Room.admitPending.set. */
   admitQueue?: (playerId: string, ids: Set<string>) => void;
-  /** tickNack gate — false while the client's join burst still holds
+  /** tickNack gate - false while the client's join burst still holds
    *  its tick frames (seq gaps there are by design, not loss). */
   drainedForTicks?: (playerId: string) => boolean;
   /** Flood-control breach → pause the socket's inbound dispatch for ms.
    *  A tripped socket stops paying parse+validate per flooded frame;
    *  Bun 1.4 ws.pause()/resume() closes the no-inbound-backpressure gap. */
   floodPause?: (playerId: string, ms: number) => void;
-  /** Deploy claim sink — Room.deployables.handleDeploy. The return is
+  /** Deploy claim sink - Room.deployables.handleDeploy. The return is
    *  the claim verdict the claimant sees in its claimAck. */
   onDeploy?: (playerId: string, kind: string, pos: Vec3, vel?: Vec3) => ClaimVerdict;
-  /** Repair-beam claim sink — Room.deployables.repair. */
+  /** Repair-beam claim sink - Room.deployables.repair. */
   onRepair?: (playerId: string, targetId: number) => ClaimVerdict;
   /** Blast aftermath (deployables, flag/pickup punts, wildlife splash,
-   *  armor sweeps, shadow impulses, flag drops) rides the emit channel —
+   *  armor sweeps, shadow impulses, flag drops) rides the emit channel - 
    *  subscribe to the bus instead of hanging a hook here. */
   influence?: InfluenceMap;
-  /** Instant-skill claim sink — Room.moveSim.drainEnergy(ENERGY.skillCost). */
+  /** Instant-skill claim sink - Room.moveSim.drainEnergy(ENERGY.skillCost). */
   onSkillUse?: (playerId: string, skill?: string) => ClaimVerdict;
-  /** Carried-flag throw claim — RoomFlags.throwFor. */
+  /** Carried-flag throw claim - RoomFlags.throwFor. */
   onThrowFlag?: (playerId: string) => void;
-  /** Shadow-move hooks — Room.moveSim. Position reports reconcile the
+  /** Shadow-move hooks - Room.moveSim. Position reports reconcile the
    *  sim; teleport/respawn resync it; inputMove feeds it. */
   /** Returns false when the event is stale (seq regression on an
-   *  unordered transport) — the handler then skips its side effects. */
+   *  unordered transport) - the handler then skips its side effects. */
   moveInput?: (playerId: string, input: { forward: number; right: number; jump: number; ski: number; jet?: number }, status?: number, seq?: number, ageMs?: number) => boolean | void;
   /** Reports reconcile the sim; a non-null return is the sim's truth when
-   *  the report diverged past tolerance — send it back as a correction. */
+   *  the report diverged past tolerance - send it back as a correction. */
   moveReport?: (playerId: string, pos: Vec3, yaw: number, vel?: Vec3, inputSeq?: number, rttMs?: number) => { pos: Vec3; vel: Vec3; inputSeq: number; onGround: boolean } | null;
-  /** Shadow's consumed-input watermark for gameState restores — anchors
+  /** Shadow's consumed-input watermark for gameState restores - anchors
    *  the client's post-flap journal replay. */
   inputSeqOf?: (playerId: string) => number;
   /** Rabbit rooms: current flag carrier (null = flag loose). Present only
-   *  in rabbit rooms — CombatHandler gates all PvP damage on the pair
+   *  in rabbit rooms - CombatHandler gates all PvP damage on the pair
    *  involving the carrier. */
   rabbitCarrier?: () => string | null;
-  /** Rabbit flag exists (first corpse spawned it) — CombatHandler. */
+  /** Rabbit flag exists (first corpse spawned it) - CombatHandler. */
   rabbitFlagLive?: () => boolean;
-  /** Rabbit bottom-feeder ids — RoomScore.bottomFeeders. */
+  /** Rabbit bottom-feeder ids - RoomScore.bottomFeeders. */
   rabbitBottom?: () => Set<string>;
-  /** Jet-tank access for heal-beam ammo — energy is server truth. */
+  /** Jet-tank access for heal-beam ammo - energy is server truth. */
   drainEnergy?: (playerId: string, amount: number) => void;
-  /** Enemy-dome blast occlusion — blast at the shield edge can't splash
+  /** Enemy-dome blast occlusion - blast at the shield edge can't splash
    *  occupants inside. Wired from Room.deployables.shieldedPoint. */
   shieldBlocked?: (from: Vec3, to: Vec3, shooterId: string) => boolean;
-  /** Target uplink-transit estimate (ms) — blast lag-comp subtracts the
+  /** Target uplink-transit estimate (ms) - blast lag-comp subtracts the
    *  broadcast lead so validation aims at the shooter's screen point. */
   transitOf?: (playerId: string) => number;
-  /** Link jitter EMA — bounds the shooter's claimed render lag. */
+  /** Link jitter EMA - bounds the shooter's claimed render lag. */
   transitVarOf?: (playerId: string) => number;
-  /** Server-measured RTT (ping/pong echo) — cross-checks the
+  /** Server-measured RTT (ping/pong echo) - cross-checks the
    *  client-reported transit inside the move shadow. */
   transitNote?: (playerId: string, rttMs: number, stamp: number) => void;
-  /** Claim-declared trigger instant — the shooter's server-clock estimate;
-   *  (arrival − fireAt) is that claim's measured uplink transit. */
+  /** Claim-declared trigger instant - the shooter's server-clock estimate;
+   *  (arrival - fireAt) is that claim's measured uplink transit. */
   uplinkNote?: (playerId: string, fireAt: number) => void;
-  /** Binary playerHit lane — the room owns wireIds, returns false when an
+  /** Binary playerHit lane - the room owns wireIds, returns false when an
    *  id can't resolve so the caller falls back to the JSON broadcast. */
   wireHit?: CombatDeps['wireHit'];
   /** Drawn-ghost reports carry a u16 - resolve back to a seat. */
@@ -207,7 +207,7 @@ export interface RoomInfo {
   widOf?: (playerId: string) => number | undefined;
   /** Broadcast one pre-encoded binary frame (broadcastBinaryReliable). */
   wireCast?: (data: Uint8Array, journaled?: boolean | 'volatile', exclude?: string) => void;
-  /** Single-recipient reliable binary (knockback — victim-only). */
+  /** Single-recipient reliable binary (knockback - victim-only). */
   wireTo?: (playerId: string, data: Uint8Array, journaled?: boolean | 'volatile') => void;
   /** Arrival-time muzzle relay already flashed this shotId. */
   earlyRelayed?: (playerId: string, shotId?: string) => boolean;
@@ -217,10 +217,10 @@ export interface RoomInfo {
    *  non-teammates while this holds (records, relays, snapshots). */
   cloakHidden?: (playerId: string) => boolean;
   moveResync?: (playerId: string, pos: Vec3, yaw: number, fullEnergy?: boolean) => void;
-  /** Bot chat lands as a 'botSpoke' event — Room relays it as a 'reply'
-   *  notice to the squad. Player chat lands as 'chat' — Room keyword-
+  /** Bot chat lands as a 'botSpoke' event - Room relays it as a 'reply'
+   *  notice to the squad. Player chat lands as 'chat' - Room keyword-
    *  matches it into a bot notice (gg/ez/name-mention). */
-  /** Mute the shadow's divergence judge ~1 RTT without re-seating it —
+  /** Mute the shadow's divergence judge ~1 RTT without re-seating it - 
    *  armed alongside correctionGraceUntil whenever a correction goes out:
    *  pre-correction reports still in flight would otherwise blip the
    *  divergence counter toward a kick. */
@@ -230,17 +230,17 @@ export interface RoomInfo {
   /** When set, the sim is truth: position reports degrade to aim/ping/
    *  liveness hints and never write player.position. */
   moveAuthority?: () => boolean;
-  /** Room heartbeat counters — every validation/damage funnel bumps its
+  /** Room heartbeat counters - every validation/damage funnel bumps its
    *  own tags; Room.healthTick flushes the map on a timer. */
   health?: Map<string, number>;
-  /** Distance from a player to the nearest live creature — env-damage
+  /** Distance from a player to the nearest live creature - env-damage
    *  claims far past melee range get flagged, not silently eaten. */
   envRange?: (playerId: string) => number;
-  /** Nearest ball / crawler to a point — self-frag autopsy. */
+  /** Nearest ball / crawler to a point - self-frag autopsy. */
   preyNear?: (pos: Vec3, shooterId?: string) => { ball: number; crawler: number; foe: number };
-  /** A legit fire claim lands as a 'fire' event — the sheep meter's
+  /** A legit fire claim lands as a 'fire' event - the sheep meter's
    *  human ignore debit reads its recency (bots report via BrainOut). */
-  /** Live deployables for gameState joins — RoomDeployables.snapshot. */
+  /** Live deployables for gameState joins - RoomDeployables.snapshot. */
   deployables?: () => { id: number; owner: string; kind: DeployKind; pos: Vec3; hp?: number; armor?: number; team?: string }[];
   /** Fire-intent → authoritative shell spawn (RoomProjectiles). Returns
    *  the LiveProj id or null when the weapon has no body. Only
@@ -251,17 +251,17 @@ export interface RoomInfo {
   /** Late drawn-ghost report: retroactively test the reporter's live
    *  shells whose flight may already have swept past the drawn body. */
   ghostSweep?: (playerId: string, victimId: string, pt: Vec3) => void;
-  /** Beam-intent resolution — the honest ray a Lightning tick strikes
+  /** Beam-intent resolution - the honest ray a Lightning tick strikes
    *  (terrain/wall/player/creature, earliest wins). Room.beamSweep. */
   beamSweep?: (shooterId: string, muzzle: Vec3, dir: Vec3, range: number, includeTeammates?: boolean, snapPad?: number, coneCos2?: number) => BeamContact | null;
-  /** Beam contact damage sinks — BallSim/CreatureSim handleHit. */
+  /** Beam contact damage sinks - BallSim/CreatureSim handleHit. */
   ballHit?: (playerId: string, id: number, damage: number) => HitVerdict | null;
   crawlerHit?: (playerId: string, id: number, damage: number) => HitVerdict | null;
-  /** Repair-beam intent resolution — Room.deployables.repairTarget. */
+  /** Repair-beam intent resolution - Room.deployables.repairTarget. */
   repairTarget?: (playerId: string, muzzle: Vec3, dir: Vec3, range: number) => number | null;
 }
 
-/** RoomInfo → CombatDeps projection — kept out of the constructor so the
+/** RoomInfo → CombatDeps projection - kept out of the constructor so the
  *  handler table stays the ctor's readable half. */
 function combatDeps(roomInfo: RoomInfo | undefined): CombatDeps {
   return {
@@ -305,28 +305,28 @@ function combatDeps(roomInfo: RoomInfo | undefined): CombatDeps {
 
 export class MessageHandler {
   // Public fields/methods are the MoveClaims host surface (moveClaims.ts)
-  // — the position/teleport plausibility funnel lives there.
+  // - the position/teleport plausibility funnel lives there.
   playerManager: PlayerManager;
   private rateLimiter: RateLimiter;
   broadcast: BroadcastFn;
   sendToPlayer: SendToPlayerFn;
-  // Public — wire.ts handlers drive these directly.
+  // Public - wire.ts handlers drive these directly.
   moves: MoveClaims;
-  // Everything that deals damage — projectiles, blasts, env damage, respawns
+  // Everything that deals damage - projectiles, blasts, env damage, respawns
   combat: CombatHandler;
   /** Room/flag code reads killFeed for situation chatter (bot 'say' events). */
   get killFeed(): KillFeed { return this.combat.killFeed; }
   /** Fast-forward driver seam: lapses sim-timed respawn deadlines when
-   *  sim-time outruns wall time. Live rooms never call it — the wall
+   *  sim-time outruns wall time. Live rooms never call it - the wall
    *  timers fire first there, so this is a no-op shadow. */
   respawnTick(now: number): void { this.combat.respawner.tick(now); }
-  // Server-owned creatures (balls). Optional — a missing/unloadable
+  // Server-owned creatures (balls). Optional - a missing/unloadable
   // heightmap must not take down the whole game server.
   ballSim: BallSim | null = null;
-  // Server-owned melee species (crawlers) — same pattern as ballSim.
+  // Server-owned melee species (crawlers) - same pattern as ballSim.
   creatureSim: CreatureSim | null = null;
   private rateLimitWarnings: Map<string, number> = new Map();
-  /** Bot bolt ids are wallNow-keyed — a bot firing several bolts in the
+  /** Bot bolt ids are wallNow-keyed - a bot firing several bolts in the
    *  same millisecond (multi-weapon tick) would otherwise broadcast one
    *  id twice and the client's registry would overwrite the first mesh. */
   private botBoltSeq = 0;
@@ -334,7 +334,7 @@ export class MessageHandler {
 
   /** UDP volatile lane: mint a session bind token for a joiner (native
    *  clients read `udp:{token,port}` in gameState and point their loopback
-   *  shim at it). Static/global like ConnectionManager.publishFns —
+   *  shim at it). Static/global like ConnectionManager.publishFns - 
    *  server.ts sets it when FPS_UDP_PORT is live; absent = key omitted
    *  from gameState (JSON.stringify drops undefined fields). */
   static udpBind: ((playerId: string) => { token: string; port: number } | undefined) | undefined;
@@ -344,7 +344,7 @@ export class MessageHandler {
 
   roomInfo: RoomInfo = { room: 'default', mode: '' };
 
-  /** Set from roomInfo.claimsAccepted at construction — wire.ts's claim
+  /** Set from roomInfo.claimsAccepted at construction - wire.ts's claim
    *  verbs consult it before adjudicating (RoomInfo has the doc). */
   readonly acceptClaims: boolean;
 
@@ -353,7 +353,7 @@ export class MessageHandler {
     if (h) {h.set(key, (h.get(key) ?? 0) + n);}
   }
 
-  /** Uniform claim verdict — one ack per claim that carried claimSeq;
+  /** Uniform claim verdict - one ack per claim that carried claimSeq;
    *  claims without one stay legacy fire-and-forget (bot paths, old
    *  clients). Rejects bump the heartbeat so a massed drop pattern
    *  shows up on /metrics before any single client reports it. */
@@ -367,10 +367,10 @@ export class MessageHandler {
     this.sendToPlayer(id, Object.assign({kind,seq,ok}, (ok ? {} : { reason: verdict }), {type: 'claimAck' as const}));
   }
 
-  /** (playerId:type:claimSeq) → verdict — makes every stamped claim
+  /** (playerId:type:claimSeq) → verdict - makes every stamped claim
    *  idempotent under replay: a socket that died mid-flight gets its
    *  intent resent post-reclaim, and the replay must not double-apply
-   *  (double belt charge, double plant, double slam damage). Bounded —
+   *  (double belt charge, double plant, double slam damage). Bounded - 
    *  claimSeq is monotonic per player, so oldest-first eviction keeps
    *  the replay window covered. */
   private claimVerdicts = new Map<string, { ok: boolean; reason?: string }>();
@@ -396,11 +396,11 @@ export class MessageHandler {
     this.combat = new CombatHandler(playerManager, broadcast, sendToPlayer, combatDeps(roomInfo));
     this.moves = new MoveClaims(this);
     this.attachStructures(roomInfo?.structures);
-    // Per-type dispatch lives in wire.ts — a new message type is one
+    // Per-type dispatch lives in wire.ts - a new message type is one
     // WIRE entry (validate + limit + handle), not edits in three files.
   }
 
-  /** Server-sim entry point — deployable sentries fire through the same
+  /** Server-sim entry point - deployable sentries fire through the same
    *  outcome funnel as player/bot damage. */
   mineBlast(ownerId: string, pos: Vec3, maxDamage: number, radius: number, knockback: number): void {
     this.combat.mineBlast(ownerId, pos, maxDamage, radius, knockback);
@@ -422,20 +422,20 @@ export class MessageHandler {
     this.combat.crawlerAttack(targetId, damage, species, from);
   }
 
-  /** MoveSim-measured hard contact — server computes it on the shadow,
+  /** MoveSim-measured hard contact - server computes it on the shadow,
    *  never trusts a claim: fall damage can't be faked upward or dodged
    *  downward by what a client chooses to report. */
   fallDamage(targetId: string, damage: number): void {
     this.combat.serverHit('environment', targetId, damage, 'fell to death', { hb: 'dmg.fall' });
   }
 
-  /** Kill zone — the shadow measured the body below the map's floor.
+  /** Kill zone - the shadow measured the body below the map's floor.
    *  Server-authoritative like the fall path: the client has no say. */
   killZone(targetId: string, damage: number): void {
     this.combat.serverHit('environment', targetId, damage, 'fell out of the arena', { hb: 'dmg.killzone' });
   }
 
-  /** Admin hot-reload — re-point the map echo fields so the next gameState
+  /** Admin hot-reload - re-point the map echo fields so the next gameState
    *  (joiners/spectators) carries the new layout. In-room clients get the
    *  matching `mapUpdate` broadcast from Room.applySpec. */
   setMap(m: Pick<RoomInfo, 'bases' | 'structures' | 'arena' | 'killY' | 'ambient' | 'terrain' | 'heightScale' | 'tileSize' | 'fog' | 'water' | 'terrainTex' | 'terrainPreset' | 'sky' | 'weather' | 'atmosphere' | 'interiors'>): void {
@@ -460,7 +460,7 @@ export class MessageHandler {
     this.attachStructures(m.structures);
   }
 
-  /** Rebuild the collider set claim validation occludes against —
+  /** Rebuild the collider set claim validation occludes against - 
    *  ctor and admin hot-reload both come through here. Interior hull
    *  boxes ride the wire list already (eff() merges them). */
   attachStructures(list: RoomInfo['structures']): void {
@@ -481,24 +481,24 @@ export class MessageHandler {
     if (hit && targetId) {this.combat.botAttack(shooterId, targetId, weaponType);}
   }
 
-  /** Server-simulated projectile blast (bot rockets etc.) — combat's
+  /** Server-simulated projectile blast (bot rockets etc.) - combat's
    *  trusted AOE path; the sim placed the pop, no cheat check needed. */
   serverBlast(ownerId: string, pos: Vec3, weaponType: number, excludeTargetId: string | null, opts?: { shotId?: string; attribWeaponType?: number; power?: number; air?: number; radiusScale?: number }): void {
     this.combat.serverBlast(ownerId, pos, weaponType, excludeTargetId, opts);
   }
 
-  /** Rope-dart contact — room projectile sim resolved a Hook connect. */
+  /** Rope-dart contact - room projectile sim resolved a Hook connect. */
   grapple(ownerId: string, anchor: Vec3, victimId: string | null): void {
     this.combat.grapple(ownerId, anchor, victimId);
   }
 
-  /** Server-simulated direct hit — the room's projectile sim resolved the
+  /** Server-simulated direct hit - the room's projectile sim resolved the
    *  contact; combat applies damage through the same funnel as botFire. */
   botAttack(shooterId: string, targetId: string, weaponType: number, airtime?: number, shotId?: string): void {
     this.combat.botAttack(shooterId, targetId, weaponType, airtime, shotId);
   }
 
-  /** Warn keys are ${id}:${msg.type} — every teardown path must sweep
+  /** Warn keys are ${id}:${msg.type} - every teardown path must sweep
    *  them or a leaver's entries sit in the map for the room's life. */
   private dropWarnKeys(playerId: string): void {
     for (const key of this.rateLimitWarnings.keys()) {
@@ -516,7 +516,7 @@ export class MessageHandler {
   }
 
   /** Drop live projectiles when a player is fully removed (grace timeout /
-   *  idle reap) — NOT on socket close, so a rejoining player keeps theirs.
+   *  idle reap) - NOT on socket close, so a rejoining player keeps theirs.
    *  Warn keys are cleared here too: a room hop is a removal without a
    *  disconnect, and the hopper's ${id}:* keys would otherwise sit in the
    *  old room's map for its life. */
@@ -530,12 +530,12 @@ export class MessageHandler {
   }
 
   /** A reclaimed session may restore a dead player whose respawn timer was
-   *  cancelled at disconnect — re-arm it or they stay a ghost forever. */
+   *  cancelled at disconnect - re-arm it or they stay a ghost forever. */
   onPlayerReconnected(playerId: string): void {
     this.combat.ensureRespawn(playerId);
   }
 
-  /** The room-echo half of gameState — identical for joiners and
+  /** The room-echo half of gameState - identical for joiners and
    *  spectators: mode, team scores, map layout, mid-flight world state. */
   private roomEcho() {
     return {
@@ -567,7 +567,7 @@ export class MessageHandler {
     this.roomInfo.moveTrack?.(playerId, player.position, player.rotation.yaw);
 
     if (isReconnect) {
-      // A reclaimed session's seq counter restarted at 0 on the client —
+      // A reclaimed session's seq counter restarted at 0 on the client - 
       // the retained lastSeq from the dead socket would class every new
       // report as stale, freezing position for the whole session (seen:
       // F5 reload → permanent hash desync + implausible-spawn rejects).
@@ -580,12 +580,12 @@ export class MessageHandler {
     }
 
     // Reconnecting dead player: the disconnect cancelled their respawn
-    // timer — re-arm it or they stay dead for the rest of the session.
+    // timer - re-arm it or they stay dead for the rest of the session.
     this.combat.ensureRespawnScheduled(playerId);
 
     this.sendWorldState(playerId, sessionToken);
 
-    // The playerJoined announce waits for the first position report —
+    // The playerJoined announce waits for the first position report - 
     // a menu/lobby sitter who never reports would otherwise spawn a
     // frozen ghost mesh at the spawn default on every peer's screen.
     // announceIfInWorld() fires it from handlePosition/handleTeleport.
@@ -598,7 +598,7 @@ export class MessageHandler {
 
   /** In-world roster as a join snapshot. Join storms reserialize the
    *  same O(n) roster per joiner, so build once per TTL window and share
-   *  — the snapshot can lag ≤100ms, invisible under client interp which
+   * - the snapshot can lag ≤100ms, invisible under client interp which
    *  converges to live updates within frames anyway. Callers must not
    *  mutate the returned array (the cache hands it back out). */
   private rosterCache: { at: WallMs; data: GameStatePlayer[] } | undefined;
@@ -612,7 +612,7 @@ export class MessageHandler {
     return data;
   }
 
-  /** Full world-state replay for one player — the (re)join payload:
+  /** Full world-state replay for one player - the (re)join payload:
    *  gameState (roster/team/map/flags/pickups/deployables) plus the
    *  creature rosters. Shared by handshake and the resync request, so an
    *  alt-tab catch-up rebuilds the same truth a reload would. */
@@ -625,7 +625,7 @@ export class MessageHandler {
       return;
     }
 
-    // Humans that never reported a position aren't in-world yet — listing
+    // Humans that never reported a position aren't in-world yet - listing
     // them spawns a frozen ghost mesh at the spawn default for the joiner.
     // Cloak-hidden seats are out of the snapshot too: the joiner's mesh
     // for them spawns when the record stream re-admits them post-reveal.
@@ -643,12 +643,12 @@ export class MessageHandler {
     if (pending.size > 0) {this.roomInfo.admitQueue?.(playerId, pending);}
     const playersData = roster.filter((p): boolean => !pending.has(p.id));
 
-    // Early map announce on the silent mapUpdate verb — the joiner's
+    // Early map announce on the silent mapUpdate verb - the joiner's
     // ~2.7s terrain fetch+apply waits on gameState otherwise; shipping
     // the identical map payload one message earlier lets the client
     // build the world while the roster snapshot + creature rosters
     // serialize behind it. gameState still carries map (unchanged wire);
-    // applyTerrain is keyed — the second apply is a no-op.
+    // applyTerrain is keyed - the second apply is a no-op.
     const early = this.roomEcho();
     if (early.map) {this.sendToPlayer(playerId, Object.assign({type: 'mapUpdate' as const, mapName: early.mapName, silent: true}, early.map));}
 
@@ -661,7 +661,7 @@ export class MessageHandler {
       // this session by token; volatile claims/ticks ride UDP, reliable
       // stays on ws. Absent when the lane isn't live.
       udp: MessageHandler.udpBind?.(playerId),
-      // v3 record-id roster — everyone minted before this joiner needs
+      // v3 record-id roster - everyone minted before this joiner needs
       // their mapping shipped inline (deltas only reach live sockets).
       wireIds: this.roomInfo.wireIds?.() ?? {},
       team: player.team,
@@ -672,11 +672,11 @@ export class MessageHandler {
         health: player.health,
         armor: player.armor,
         isDead: player.isDead,
-        // The shadow's input watermark — the anchor is last-accepted
+        // The shadow's input watermark - the anchor is last-accepted
         // truth, so the reconnecting client replays its journal over
         // it instead of snapping backward (see restoreLocalPlayer).
         inputSeq: this.roomInfo.inputSeqOf?.(playerId),
-        // Remaining spawn shield — a joiner who lands mid-window has the
+        // Remaining spawn shield - a joiner who lands mid-window has the
         // client predict blasts the server is still refusing to apply.
         protectedMs: Math.max(0, player.protectedUntil - simNow()),
         held: player.heldTokens || undefined,
@@ -684,12 +684,12 @@ export class MessageHandler {
       },
     });
 
-    // Sim replay frames — each world sim reports its own roster
+    // Sim replay frames - each world sim reports its own roster
     // snapshot; anything spawned after arrives as a live event.
     this.sendSimWorldState(playerId);
   }
 
-  /** The one gameState builder — spectator gets the bare envelope,
+  /** The one gameState builder - spectator gets the bare envelope,
    *  joiners layer identity/local-state fields on top via extras. */
   private sendGameState(
     playerId: string,
@@ -699,10 +699,10 @@ export class MessageHandler {
     this.sendToPlayer(playerId, Object.assign({players: playersData,protocolVersion: PROTOCOL_VERSION,serverVersion: SERVER_VERSION,serverBuild: SERVER_BUILD,bootId: BOOT_ID}, this.roomEcho(), extras, {type: 'gameState' as const}));
   }
 
-  /** Broadcast the playerJoined announce once — gates on the flag so a
+  /** Broadcast the playerJoined announce once - gates on the flag so a
    *  player reports for a while, then a second path can't re-announce. */
   announceIfInWorld(player: PlayerState): void {
-    // Held-off-spawn seats must not announce — their position reports
+    // Held-off-spawn seats must not announce - their position reports
     // during the veil warmup would otherwise mint the remote mesh early.
     // A cloaked seat's announce carries position to enemies too; leave
     // the flag unset so the first uncloaked report announces it instead.
@@ -718,7 +718,7 @@ export class MessageHandler {
       position: player.position,
       rotation: player.rotation,
       team: player.team,
-      // Emit-time composite — see toGameStatePlayer; the record stays
+      // Emit-time composite - see toGameStatePlayer; the record stays
       // pure, a live udp lane advertises itself as '<tier>+udp'.
       transport: ConnectionManager.udpLive?.(player.id) ? `${player.transport ?? 'ws'}+udp` : player.transport,
       armorClass: player.armorClass,
@@ -729,7 +729,7 @@ export class MessageHandler {
     }) as ServerMessage, player.id);
   }
 
-  /** Spectator join — no player record, so everyone is "others", there's
+  /** Spectator join - no player record, so everyone is "others", there's
    *  no localPlayerState, and no playerJoined goes out. The socket still
    *  gets every broadcast + tick frame (sent to connections, not players). */
   handleSpectatorHandshake(playerId: string): void {
@@ -739,13 +739,13 @@ export class MessageHandler {
     this.sendSimWorldState(playerId);
   }
 
-  /** World-state replay frames every registered sim opts into — adding
+  /** World-state replay frames every registered sim opts into - adding
    *  a world sim to room.sims is now the whole wiring for its replay. */
   private sendSimWorldState(playerId: string): void {
     for (const m of this.roomInfo.simsWorldState?.() ?? []) {this.sendToPlayer(playerId, m);}
   }
 
-  /** `at` = socket-arrival time — the command drain runs it against the
+  /** `at` = socket-arrival time - the command drain runs it against the
    *  rate limiter so a tick-lag backlog is windowed by when it came in,
    *  not by when the stalled tick caught up. */
   handleMessage(playerId: string, msg: ClientMessage, at?: WallMs, trusted = false): void {
@@ -757,38 +757,38 @@ export class MessageHandler {
       const warnKey = `${playerId}:${msg.type}`;
       const now = wallNow();
       const lastWarn = this.rateLimitWarnings.get(warnKey);
-      // Per-type key, not a flat counter — /metrics answers "what was
+      // Per-type key, not a flat counter - /metrics answers "what was
       // flooding" without a log dig. Message types are a bounded union.
       this.hb(`ratelimit:${msg.type}`);
-      // Muted chat still echoes back to the sender, flagged — the
+      // Muted chat still echoes back to the sender, flagged - the
       // client grays the line it already printed so the spammer sees
       // their words went nowhere, like a censored send.
       if ((verdict === 'tripped' || verdict === 'muted') && msg.type === 'chat') {
         this.sendToPlayer(playerId, { type: 'chat', playerId, text: msg.text, vgs: msg.vgs, team: msg.team || undefined, muted: true });
       }
-      // The trip tells the offender once — T2's flood-control notice;
+      // The trip tells the offender once - T2's flood-control notice;
       // continued muted drops are logged but silent (canon: the spammer
       // already knows why they went quiet).
       if (verdict === 'tripped') {
         logger.warn(`Flood control tripped`, { playerId, messageType: msg.type });
         this.sendToPlayer(playerId, { type: 'serverWarn', text: `flood control: ${msg.type} muted` });
         // A tripping socket keeps paying full parse+validate per frame
-        // on drops — pause stops inbound dispatch entirely for a second.
+        // on drops - pause stops inbound dispatch entirely for a second.
         this.roomInfo.floodPause?.(playerId, 1000);
       } else if (!lastWarn || now - lastWarn > this.RATE_WARN_COOLDOWN_MS) {
         this.rateLimitWarnings.set(warnKey, now);
         logger.warn(`Rate limit exceeded`, { playerId, messageType: msg.type });
-        // Silent drops look like lag to the offender — tell them. Same
+        // Silent drops look like lag to the offender - tell them. Same
         // 5s throttle as the log line so the notice can't itself flood.
         this.sendToPlayer(playerId, { type: 'serverWarn', text: `rate-limited: ${msg.type} dropped` });
       }
       return;
     }
 
-    // Indexed access widens to the union of all handler signatures —
+    // Indexed access widens to the union of all handler signatures - 
     // the per-key narrowing already happened in the table, so one cast
     // here replaces one per entry.
-    // Any valid, rate-limit-passing message proves the socket is alive —
+    // Any valid, rate-limit-passing message proves the socket is alive - 
     // liveness can't live per-handler or a chatty-but-untracked type
     // (inputMove in authority mode) starves the idle reaper mid-match.
     player.lastSeen = wallNow();
@@ -798,7 +798,7 @@ export class MessageHandler {
     (msg as { arrivedAt?: WallMs }).arrivedAt = at ?? wallNow();
 
     // Binary-decoded frames were shape+range-checked at the byte
-    // boundary — re-walking their field table is pure noise.
+    // boundary - re-walking their field table is pure noise.
     if (!trusted) {checkIntent(msg.type, msg as unknown as Record<string, unknown>);}
     const handler = WIRE[msg.type]?.handle as ((h: MessageHandler, id: string, m: ClientMessage) => void) | undefined;
     if (!handler) {
@@ -807,7 +807,7 @@ export class MessageHandler {
       return;
     }
     // Stamped-claim idempotency: the post-reclaim replay resends the same
-    // message verbatim — same claimSeq — so a second arrival replays the
+    // message verbatim - same claimSeq - so a second arrival replays the
     // recorded verdict instead of re-applying the effect.
     const cs = (msg as { claimSeq?: number }).claimSeq;
     if (cs !== undefined) {
@@ -821,7 +821,7 @@ export class MessageHandler {
     }
     try { handler(this, playerId, msg); }
     finally { this.pendingClaimKey = undefined; }
-    // Bound the map — a player legitimately replays only the last ~3s of
+    // Bound the map - a player legitimately replays only the last ~3s of
     // stamps; 4k entries is far past every player's window.
     if (this.claimVerdicts.size > 4096) {
       const it = this.claimVerdicts.keys();
@@ -829,7 +829,7 @@ export class MessageHandler {
     }
   }
 
-  // MoveClaims host surface — the room's optional moveSim hooks arrive
+  // MoveClaims host surface - the room's optional moveSim hooks arrive
   // as always-defined delegates so the funnel doesn't sprinkle ?.().
   moveAuthority(): boolean { return this.roomInfo.moveAuthority?.() ?? false; }
   moveReport(playerId: string, pos: Vec3, yaw: number, vel?: Vec3, inputSeq?: number, rttMs?: number): { pos: Vec3; vel: Vec3; inputSeq: number; onGround: boolean; } | null {
@@ -845,7 +845,7 @@ export class MessageHandler {
   idOfWid(wid: number): string | undefined { return this.roomInfo.idOfWid?.(wid); }
   ghostSweep(playerId: string, victimId: string, pt: Vec3): void { this.roomInfo.ghostSweep?.(playerId, victimId, pt); }
 
-  // jump/jetpack are pure presence relays — same shape, dead check, echo
+  // jump/jetpack are pure presence relays - same shape, dead check, echo
   // to everyone but the sender for remote-side jump-dust/jet FX.
   relayPresenceEvent(playerId: string, msg: Extract<ClientMessage, { type: 'jump' | 'jetpack' }>): void {
     const player = this.playerManager.getPlayer(playerId);
@@ -889,7 +889,7 @@ export class MessageHandler {
       timestamp: wallNow(),
     });
 
-    // Players were the only healed lane — a desynced flag/pickup/deploy
+    // Players were the only healed lane - a desynced flag/pickup/deploy
     // had no path back to truth and warned forever. Resync replays the
     // same world rosters a fresh joiner gets.
     this.sendSimWorldState(playerId);
@@ -904,7 +904,7 @@ export class MessageHandler {
     logger.debug(`Snapshot requested by ${playerId} | Server state: ${stateStr} | Hash input: ${hashInput}`);
   }
 
-  /** Room teardown — the combat funnel owns the pending timers. */
+  /** Room teardown - the combat funnel owns the pending timers. */
   dispose(): void {
     this.combat.dispose();
   }

@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// _tools/reap.mjs — auto-reaper for stale FPSWebTest dev processes.
+// _tools/reap.mjs - auto-reaper for stale FPSWebTest dev processes.
 //
 // Usage:
 //   node _tools/reap.mjs            # dry-run: list stale candidates, exit 0

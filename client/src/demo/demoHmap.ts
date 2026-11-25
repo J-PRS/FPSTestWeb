@@ -1,11 +1,11 @@
-// Optional embedded heightmap (v5 HMAP trailer section) — a coarse u8
+// Optional embedded heightmap (v5 HMAP trailer section) - a coarse u8
 // grid sampled off the live Heightfield so a demo still replays a
 // recognizably-shaped battlefield when the original map file is gone,
 // and so playback can detect "map exists but doesn't match the action".
 //
-// Raw grid, no codec: at 96x96 u8 the payload is ~9.2KB — under the 10KB
+// Raw grid, no codec: at 96x96 u8 the payload is ~9.2KB - under the 10KB
 // budget without a single line of compression code. Decode is free too:
-// the grid IS a Heightfield { size, data, stride:1 } — hmHeight() samples
+// the grid IS a Heightfield { size, data, stride:1 } - hmHeight() samples
 // it through the exact same path the live map uses.
 
 import {type Heightfield, hmHeight} from '../../../shared/heightfield.js';
@@ -13,15 +13,15 @@ import { crc32 } from './demoWriter.js';
 import type { DemoHeightmap } from './types.js';
 
 // 96² is the sweet spot measured on the real map set: ~1-2m rms error on
-// normal maps, ~4m on the most mountainous one — the "spirit of the
+// normal maps, ~4m on the most mountainous one - the "spirit of the
 // shot", not survey data.
 export const HMAP_GRID = 96;
 
-/** Identity hash of the SOURCE field's full-res bytes — a playback-side
+/** Identity hash of the SOURCE field's full-res bytes - a playback-side
  *  match check never rebuilds the downsample, it compares fingerprints. */
 export function hmapFingerprint(field: Heightfield): number {
   // Stride-1 .bin data hashes directly; RGBA client fields would carry 4x
-  // the bytes with identical R content — hash every stride-th byte so
+  // the bytes with identical R content - hash every stride-th byte so
   // both representations fingerprint the same terrain.
   const d = field.data;
   const s = field.stride;
@@ -37,7 +37,7 @@ export function hmapDownsample(field: Heightfield, gridN: number = HMAP_GRID): D
   const ws = field.worldScale ?? 1500;
   for (let z = 0; z < gridN; z += 1) {
     for (let x = 0; x < gridN; x += 1) {
-      // Sample at the CENTER of each output cell's world footprint —
+      // Sample at the CENTER of each output cell's world footprint - 
       // hmHeight() already applies the texel-center convention, so the
       // coarse grid round-trips through the same sampler cleanly.
       const h = hmHeight(field, (x / gridN) * ws, (z / gridN) * ws);
@@ -54,7 +54,7 @@ export function hmapDownsample(field: Heightfield, gridN: number = HMAP_GRID): D
   };
 }
 
-/** The embedded grid dressed as a Heightfield — playback feeds it
+/** The embedded grid dressed as a Heightfield - playback feeds it
  *  straight into hmHeight()/FieldSurface like a normal map. With
  *  corrections it decodes onto the finer correction grid instead:
  *  peaks/saddles survive the bilinear upsample. */
@@ -72,7 +72,7 @@ export function hmapToField(hm: DemoHeightmap): Heightfield {
 
 export const HMAP_CORR_GRID = 192; // decode lattice for corrections
 
-/** Bilinear upsample a u8 grid — the base the delta list edits. */
+/** Bilinear upsample a u8 grid - the base the delta list edits. */
 export function upsampleGrid(src: Uint8Array, srcN: number, dstN: number): Uint8Array {
   const out = new Uint8Array(dstN * dstN);
   const scale = (srcN - 1) / (dstN - 1);
@@ -89,11 +89,11 @@ export function upsampleGrid(src: Uint8Array, srcN: number, dstN: number): Uint8
   return out;
 }
 
-/** Greedy error-driven correction list — every fine-grid sample where
+/** Greedy error-driven correction list - every fine-grid sample where
  *  the coarse reconstruction misses by > boundU8 steps, worst-first,
  *  capped. See _docs/2026-10-27_DEMO_HMAP_DELTA.md. */
 // Cap raised after the rimrock audit: rough maps select >6000 samples at
-// bound 3 (≈16% of the 192² lattice) — 12000 covers a third of the
+// bound 3 (≈16% of the 192² lattice) - 12000 covers a third of the
 // lattice at ~60KB, still trivial next to the clip's frame data.
 export function hmapCorrections(field: Heightfield, hm: DemoHeightmap, boundU8 = 3, cap = 12_000): DemoHeightmap['corr'] {
   const dst = HMAP_CORR_GRID;
@@ -103,7 +103,7 @@ export function hmapCorrections(field: Heightfield, hm: DemoHeightmap, boundU8 =
   const errs: { idx: number; delta: number }[] = [];
   for (let z = 0; z < dst; z += 1) {
     for (let x = 0; x < dst; x += 1) {
-      // Texel-center convention — hmHeight applies it, so decode-side
+      // Texel-center convention - hmHeight applies it, so decode-side
       // samples land exactly where these were evaluated.
       const trueH = hmHeight(field, ((x + 0.5) / dst) * ws, ((z + 0.5) / dst) * ws);
       const q = Math.max(0, Math.min(255, Math.round((trueH / gain) * 255)));
@@ -126,7 +126,7 @@ export function hmapCorrections(field: Heightfield, hm: DemoHeightmap, boundU8 =
  *  full-res, else sampled-height agreement within a walkable tolerance. */
 export function hmapMatches(hm: DemoHeightmap, field: Heightfield): boolean {
   if (hmapFingerprint(field) === hm.srcHash) {return true;}
-  // Different byte stream — maybe same terrain from a different build.
+  // Different byte stream - maybe same terrain from a different build.
   // Compare sampled heights at the grid points; 1.5m is under the
   // flag-touch window so genuine same-shape maps pass and wrong maps
   // (which disagree by 10m+ somewhere) fail.

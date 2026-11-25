@@ -41,9 +41,9 @@ interface BotsPeek {
 }
 
 // ServerBots.untrack is the single funnel every bot-keyed map drains
-// through — a retired bot must leave zero per-bot state behind or the
+// through - a retired bot must leave zero per-bot state behind or the
 // maps grow with cumulative churn. The funnel delegates into arsenal/
-// senses/roster teardown, so those internals get seeded here too — a
+// senses/roster teardown, so those internals get seeded here too - a
 // dropped delete in any of them fails this pin, not a silent leak.
 describe('scenario: bot untrack purges all per-bot state', () => {
   it('untrack empties the bot\'s entries in every map', () => {
@@ -51,7 +51,7 @@ describe('scenario: bot untrack purges all per-bot state', () => {
     const p = firstPlayer(room);
     const bots = room.bots as unknown as BotsPeek;
     expect(bots.brains.has(p.id)).toBe(true);
-    // Seed every delegated teardown surface — a live bot may not have
+    // Seed every delegated teardown surface - a live bot may not have
     // entries yet in trigger/propels/roles.
     for (const m of [bots.arsenal.trigger, bots.arsenal.propelT, bots.arsenal.propelJetUntil,
       bots.arsenal.wasCarrying, bots.arsenal.lastShot, bots.arsenal.lastPropelAt,

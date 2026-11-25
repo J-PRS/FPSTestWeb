@@ -5,27 +5,27 @@ import { WeaponType } from '../../../shared/weapons.ts';
 import type { PlayerState } from '../../src/types.ts';
 
 // Cap-run telemetry, parameterized: a real-terrain CTF match where the
-// capper's speed IS the scoreboard — grab time, transit speed, cap time.
+// capper's speed IS the scoreboard - grab time, transit speed, cap time.
 // The scenario test asserts on it; _tools/sweeps scores genomes with it.
 export interface RunStat {
   grabT: number;        // sim-s of first grab
   carryT: number;       // sim-s the carrier held the flag
   pathM: number;        // meters the carrier covered while holding
-  avgSpeed: number;     // pathM / carryT — the capper's honest route pace
+  avgSpeed: number;     // pathM / carryT - the capper's honest route pace
   avgE: number;         // mean mechanical energy ½v²+g·hAGL while carrying
   caps: number;
   passV: number;        // fastest pass through the stand cylinder (d<40m,
-                        // |dy|<15) before the grab — separates "never
+                        // |dy|<15) before the grab - separates "never
                         // arrived fast" from "arrived fast, missed touch"
   passDy: number;       // signed height-over-flag at that fastest pass:
                         // + = sailed over the pole, - = hit below it
-  passD: number;        // planar distance at that fastest pass — how far
+  passD: number;        // planar distance at that fastest pass - how far
                         // off the 6m touch ring the fast line actually ran
-  grabV: number;        // speed through the stand at the grab instant —
+  grabV: number;        // speed through the stand at the grab instant -
                         // THE capper stat: llama walk-in vs speed grab
-  peakE: number;        // max mechanical E banked during the approach —
+  peakE: number;        // max mechanical E banked during the approach -
                         // the potential-to-kinetic reserve the route built
-  approachE: number;    // mean E through the approach — a runner who only
+  approachE: number;    // mean E through the approach - a runner who only
                         // hops low bleeds ~0; skiing banks altitude into E
 }
 
@@ -33,10 +33,10 @@ export interface MeasureOpts {
   simBudgetS?: number;  // max sim-seconds to wait for a cap (default 240)
   verbose?: boolean;    // per-beat console telemetry (scenario test = on)
   tag?: string;
-  seed?: number;        // room seed — grabT is one deterministic path per
+  seed?: number;        // room seed - grabT is one deterministic path per
                         // seed, so sweeps sample several rather than
                         // trusting a single trajectory
-  bareFlags?: boolean;  // strip the dais colliders — flag on bare terrain,
+  bareFlags?: boolean;  // strip the dais colliders - flag on bare terrain,
                         // for isolating ring-orbit behavior from the
                         // ~3m platform hop
 }
@@ -50,7 +50,7 @@ export function measureCap(
 ): RunStat {
   const { simBudgetS = 240, verbose = false, tag = '' } = opts;
   const room = mkRoom({
-    // botFill pinned to bots — a higher spec floor would top the room up
+    // botFill pinned to bots - a higher spec floor would top the room up
     // mid-measure and contaminate the baseline.
     mode: 'ctf', bots: 6, botFill: 6,
     bases,
@@ -58,7 +58,7 @@ export function measureCap(
   const w = watch(room);
   if (!room.flags) {throw new Error('ctf room has no flags');}
   if (opts.bareFlags) {
-    // Room merges dais hulls into the sims' structure list — override
+    // Room merges dais hulls into the sims' structure list - override
     // with authored-only so the flag stands on bare ground.
     const authored = room.spec.structures ?? [];
     const sims = room as unknown as {
@@ -86,11 +86,11 @@ export function measureCap(
   ctl.loadouts.set(capper.id, { ...BOT_LOADOUTS[0]!, belt: WeaponType.Implodisc });
   ctl.roster.refitClass(capper.id);
   ctl.roster.roles.set(capper.id, 'capper');
-  // Same perk pin rebalanceTeam applies in a live roster — the direct
+  // Same perk pin rebalanceTeam applies in a live roster - the direct
   // roles.set here skips it otherwise.
   capper.perk = 'featherjets';
   room.moveSim.setPerk(capper.id, 'featherjets');
-  // Pure route metric: every other body freezes — respawn timers run on
+  // Pure route metric: every other body freezes - respawn timers run on
   // wall-clock in scenario steps, so a mid-route death would sideline
   // the runner permanently and pollute the timing with a corpse watch.
   for (const p of bots) {
@@ -104,7 +104,7 @@ export function measureCap(
   const dt = 0.05;
   let simT = 0;
   // Wall-clock watchdog: a degenerate genome (or plain bad luck) can
-  // send the capper into an orbit that never resolves — the sim loop
+  // send the capper into an orbit that never resolves - the sim loop
   // stays bounded, but a pathological think loop inside step() is not.
   // Sweeps bail at ~3x the expected wall time instead of hanging.
   const t0 = Date.now();
@@ -112,7 +112,7 @@ export function measureCap(
   let carrying = false;
   let lastAliveT = 0;
   let lastPos: PlayerState['position'] | null = null;
-  // The capper's real budget is total mechanical energy — speed read
+  // The capper's real budget is total mechanical energy - speed read
   // alone hides that a route dumped altitude for nothing. E is
   // measured against local ground so banked potential counts.
   let eSum = 0, eSamples = 0;
@@ -123,21 +123,21 @@ export function measureCap(
   };
   // Spendable energy: ½v² + g·(altitude ABOVE the destination). The AGL
   // metric reads a grounded climb as a loss (h~0 while v falls) when
-  // it's really conversion — height over the flag is the bank a route
+  // it's really conversion - height over the flag is the bank a route
   // can cash into speed; height below it is debt the tank must repay.
   const flagY = bases.bravo.y;
   const spendE = () => {
     const v2 = capper.velocity.x ** 2 + capper.velocity.y ** 2 + capper.velocity.z ** 2;
     return 0.5 * v2 + 28 * (capper.position.y - flagY);
   };
-  // Bleed forensics: a sharp spendable-E drop is a REAL loss — landing
+  // Bleed forensics: a sharp spendable-E drop is a REAL loss - landing
   // on flat/rising ground killing vy, ground friction on a ski-released
   // climb, or thrust spent fighting a face. Conversions don't count
   // here: banked altitude still reads in the total.
   let ePrev = 0, dropAcc = 0, dropT0 = 0;
   const drops: { t: number; dE: number; v: number; agl: number; dy: number; slope: number; air: boolean; jet: string }[] = [];
   const trace: string[] = [];
-  // Long budget — deaths reset the run and a second attempt is honest
+  // Long budget - deaths reset the run and a second attempt is honest
   // capper behavior (nobody caps first try on a defended stand).
   for (let i = 0; i < simBudgetS * 20 && stat.caps === 0; i++) {
     if (Date.now() - t0 > wallBudget) {break;}
@@ -202,7 +202,7 @@ export function measureCap(
       lastPos = { ...capper.position };
       eSum += mechE(); eSamples++;
       if (bravoFlag.state === 'dropped') {
-        // Fumbled mid-route — reset the run clock for the next attempt.
+        // Fumbled mid-route - reset the run clock for the next attempt.
         carrying = false;
         stat.pathM = 0;
         eSum = 0; eSamples = 0;
@@ -210,7 +210,7 @@ export function measureCap(
       }
       if (w.count('matchEnd') > 0) {
         // A cap that wins the match never flips the flag back 'home'
-        // until the intermission lapses — the matchEnd IS the cap tick.
+        // until the intermission lapses - the matchEnd IS the cap tick.
         stat.caps = w.count('teamScore');
         stat.carryT = simT - stat.grabT;
         stat.avgSpeed = stat.carryT > 0 ? stat.pathM / stat.carryT : 0;

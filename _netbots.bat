@@ -22,4 +22,4 @@ if not "%~1"=="" set "FLAGS=%*"
 for /l %%i in (1,1,%COUNT%) do (
   start "netbot-%%i" /min "%BUN%" bot.ts NETBOT-%%i %FLAGS%
 )
-echo spawned %COUNT% netbots (%FLAGS%) — close the netbot-* windows to stop them
+echo spawned %COUNT% netbots (%FLAGS%) - close the netbot-* windows to stop them

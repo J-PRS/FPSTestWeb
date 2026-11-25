@@ -3,7 +3,7 @@ import { mkRoom, watch } from './harness.ts';
 import { CTF_PTS, CTF_DMG_PER_PTS } from '../../../shared/teams.ts';
 
 // CTF personal score (the PTS column): kills pay 1, doubled in a flag
-// zone, caps pay 10, returns 3 — and none of it ends the match.
+// zone, caps pay 10, returns 3 - and none of it ends the match.
 describe('scenario: ctf personal score', () => {
   const setup = () => {
     const room = mkRoom({
@@ -17,7 +17,7 @@ describe('scenario: ctf personal score', () => {
 
   it('a frag pays 1; a frag near either stand pays 2', () => {
     const { room, alpha, bravo } = setup();
-    bravo.position = { x: 0, y: 60, z: 0 }; // midfield — 70m from both stands
+    bravo.position = { x: 0, y: 60, z: 0 }; // midfield - 70m from both stands
     room.scoring.onKill(bravo.id, alpha.id);
     expect(room.ffaScores.get(alpha.id)).toBe(CTF_PTS.kill);
 
@@ -25,7 +25,7 @@ describe('scenario: ctf personal score', () => {
     room.scoring.onKill(bravo.id, alpha.id);
     expect(room.ffaScores.get(alpha.id)).toBe(CTF_PTS.kill + CTF_PTS.flagZoneKill);
 
-    bravo.position = { ...room.flags!.flags.get('bravo')!.home }; // on bravo's stand — same bonus
+    bravo.position = { ...room.flags!.flags.get('bravo')!.home }; // on bravo's stand - same bonus
     room.scoring.onKill(bravo.id, alpha.id);
     expect(room.ffaScores.get(alpha.id)).toBe(CTF_PTS.kill + CTF_PTS.flagZoneKill * 2);
   });
@@ -49,7 +49,7 @@ describe('scenario: ctf personal score', () => {
     room.tickFlags(0.05); // alpha grabs bravo's flag
     room.flagCarrierDied(alpha.id); // drops on the spot
     expect(bravoFlag.state).toBe('dropped');
-    // Staged teleports sweep a touch capsule from the OLD pos — alpha
+    // Staged teleports sweep a touch capsule from the OLD pos - alpha
     // stepping off the flag would re-grab it through its own sweep.
     // Park the dropped flag on neutral midfield instead.
     bravoFlag.pos = { x: 0, y: 60, z: 0 };
@@ -84,7 +84,7 @@ describe('scenario: ctf personal score', () => {
   it('personal points never end a team match', () => {
     const { room, alpha, bravo } = setup();
     const w = watch(room);
-    // winAt is 5 caps — a player at 100+ personal pts still hasn't won.
+    // winAt is 5 caps - a player at 100+ personal pts still hasn't won.
     for (let i = 0; i < 120; i++) {
       bravo.position = { x: 0, y: 60, z: 0 };
       room.scoring.onKill(bravo.id, alpha.id);

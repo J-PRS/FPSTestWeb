@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { AggroKit } from '../game/speciesAggro.js';
 import type { EntitiesDeps } from '../game/entities.js';
 
-// AggroKit only reads lazyPlayer/lazyTerrain/world off deps — the rest of
+// AggroKit only reads lazyPlayer/lazyTerrain/world off deps - the rest of
 // the surface is unused by the targeting layer.
 export const stubPlayer = () => ({
   pos: new THREE.Vector3(),
@@ -31,7 +31,7 @@ describe('AggroKit candidate roster', (): void => {
     const cands = kit.candidates();
     expect(cands.some((c): boolean => c.id === 'local')).toBe(true);
     p.isDead = true;
-    // Roster memoizes per 16ms performance frame — force the next eval.
+    // Roster memoizes per 16ms performance frame - force the next eval.
     kit._candFrame = -1;
     expect(kit.candidates().find((c): boolean => c.id === 'local')!.alive).toBe(false);
   });

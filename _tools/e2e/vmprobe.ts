@@ -1,5 +1,5 @@
 /**
- * vmprobe.ts — is the viewmodel (first-person weapon) in the vm scene?
+ * vmprobe.ts - is the viewmodel (first-person weapon) in the vm scene?
  *
  *   E2E_GPU=1 bun _tools/e2e/vmprobe.ts
  *
@@ -45,7 +45,7 @@ try {
       }
       return scenes;
     })()`);
-    console.log('vmScene accessor missing — scene-like globals:', JSON.stringify(fallback));
+    console.log('vmScene accessor missing - scene-like globals:', JSON.stringify(fallback));
   } else {
     console.log(`vmScene census: ${(census as unknown[]).length} nodes`);
     console.log(JSON.stringify(census, null, 0).slice(0, 6000));

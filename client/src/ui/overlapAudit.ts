@@ -1,4 +1,4 @@
-// HUD overlap audit — a runtime layout lint. There's no static check for
+// HUD overlap audit - a runtime layout lint. There's no static check for
 // this: overlap only exists once the browser resolves layout, so we scan
 // the rendered chrome (getBoundingClientRect) and report intersecting
 // pairs. Runs when the debug view opens, on Alt+Q reveal, and headlessly
@@ -6,7 +6,7 @@
 //
 // Scope: top-level chrome only (direct children of #hud or body) that are
 // small, positioned, and visible. The <12% viewport-area rule skips the
-// canvas, the inset:0 #hud root, modals and menu sidebars — those cover
+// canvas, the inset:0 #hud root, modals and menu sidebars - those cover
 // the screen BY DESIGN and would flag every row under them.
 
 import { Logger } from '../core/Logger.js';
@@ -16,10 +16,10 @@ const MAX_AREA_FRAC = 0.12; // modal/overlay floor: bigger = intentional cover
 const MIN_AREA_PX = 4;
 
 // Exempt by design: canvas is the render surface everything draws over;
-// #crosshair and #dmg-dir are the center stack — the damage arc wraps the
+// #crosshair and #dmg-dir are the center stack - the damage arc wraps the
 // reticle and every center readout on purpose. #altq-toast is a transient
 // notification, not chrome (1.5s fade, dismissed by its own timer).
-// .player-indicator is a world-space marker — nameplates roam under the
+// .player-indicator is a world-space marker - nameplates roam under the
 // chrome wherever the camera points; they're scene content, not layout.
 const EXEMPT = 'canvas, #crosshair, #dmg-dir, #altq-toast, .player-indicator';
 
@@ -29,7 +29,7 @@ function name(el: Element): string {
   if (el.id) {return `#${el.id}`;}
   const [cls] = el.classList;
   if (cls) {return `${el.tagName.toLowerCase()}.${cls}`;}
-  // Anonymous div — a text snippet beats a bare "div" when reading reports.
+  // Anonymous div - a text snippet beats a bare "div" when reading reports.
   const txt = el.textContent?.trim().replace(/\s+/g, ' ').slice(0, 24);
   return `${el.tagName.toLowerCase()}${txt ? `("${txt}")` : ''}`;
 }
@@ -83,7 +83,7 @@ declare global {
   interface Window { __hudOverlap?: () => OverlapHit[] }
 }
 
-/** Called once at boot — exposes the probe for headless specs. */
+/** Called once at boot - exposes the probe for headless specs. */
 export function installOverlapAudit(): void {
   window.__hudOverlap = auditHudOverlap;
 }

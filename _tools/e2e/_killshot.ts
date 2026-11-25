@@ -1,6 +1,6 @@
 // Ball-kill closeup: record a classic (ball-only) demo, find a ball
 // Destroyed edge, replay to it, park the camera at the kill point and
-// screenshot before/during/after — proves the ball is visible at death.
+// screenshot before/during/after - proves the ball is visible at death.
 // bun _tools/e2e/_killshot.ts [recordSecs]
 import { launchClient, closeClient } from './browser.ts';
 import { upStack } from './env.ts';
@@ -10,12 +10,12 @@ const secs = Number(process.argv[2] ?? 20);
 const stack = await upStack();
 let c: Awaited<ReturnType<typeof launchClient>> | null = null;
 try {
-  // TRUE offline (no server): the client owns ball spawning — connected
+  // TRUE offline (no server): the client owns ball spawning - connected
   // mode hands it to the wire and spawnBall() silently no-ops.
   c = await launchClient(`http://localhost:${stack.clientPort}/?mode=classic&bots=0&autopilot`);
   await c.waitFor(`window.__test && window.__test.demoManager`, 45000);
   await new Promise(r => setTimeout(r, 4000));
-  // Nobody shoots balls in classic bots=0 — force a kill through the real
+  // Nobody shoots balls in classic bots=0 - force a kill through the real
   // death path so the clip carries a Destroyed edge to aim the camera at.
   const dbg = await c.page.evaluate(`(async () => {
     const t = window.__test;
@@ -46,7 +46,7 @@ try {
     for (let i = 0; i < buf.length; i += CH) {s += String.fromCharCode.apply(null, Array.from(buf.subarray(i, i + CH)));}
     return { b64: btoa(s), kill, dur: f.header.duration };
   })()`) as { b64: string; kill: { timestamp: number; posX: number; posY: number; posZ: number } | null; dur: number };
-  if (!out.kill) {throw new Error('no ball edges in clip — needs longer record');}
+  if (!out.kill) {throw new Error('no ball edges in clip - needs longer record');}
   console.log(`kill edge @t=${out.kill.timestamp.toFixed(2)} pos=(${out.kill.posX.toFixed(0)},${out.kill.posY.toFixed(0)},${out.kill.posZ.toFixed(0)})`);
 
   // Reload the SAME page into playback of that clip, seek to the kill.
@@ -72,7 +72,7 @@ try {
       dm.player.pause();
       dm.player.seek(t);
       dm.onRemotePlayback?.(dm.player.getRemoteStates(), 0);
-      // Report the playback replica's live state — is the ball even in the world?
+      // Report the playback replica's live state - is the ball even in the world?
       const cands = [window.__test.demoLifecycle, window.__test.demoLifecycle?.d,
         window.__test.world, window.__test.demoManager?.player];
       const map = cands.map((o) => o?.playbackBallById).find(Boolean) ?? new Map();
@@ -80,7 +80,7 @@ try {
       const b = pb[0];
       window.__dbg = { n: pb.length, pos: b ? [b.pos.x, b.pos.y, b.pos.z] : null,
         dead: b?.dead, meshRemoved: b?.meshRemoved, slot: b?.swarmSlot, scale: b?.scale };
-      // Camera: third-person of the ball — 7m behind + 2m above its LIVE pos.
+      // Camera: third-person of the ball - 7m behind + 2m above its LIVE pos.
       const cam = window.__test.getCamera?.() ?? window.__camera;
       const at = b ? b.pos : { x: px, y: py, z: pz };
       if (cam) {

@@ -1,5 +1,5 @@
 /**
- * Demo endpoint soak — POST /demos/upload, GET /demos, GET /demos/:file.
+ * Demo endpoint soak - POST /demos/upload, GET /demos, GET /demos/:file.
  * Crafts a valid v2+ demo binary (magic 0x44 + header) and verifies:
  * accept above the lifetime floor, reject below, bad magic rejected,
  * path traversal rejected, download bytes round-trip.
@@ -8,7 +8,7 @@
  */
 const BASE = process.argv[2] ?? 'http://localhost:8000';
 const FAIL = (m: string): never => { console.log('FAIL:', m); process.exit(1); };
-const ok = (m: string) => console.log('ok —', m);
+const ok = (m: string) => console.log('ok - ', m);
 
 // Header layout mirrored from DemoStorage.parseDemoHeader.
 function buildDemo(lifetime: number, desc = 'soak clip'): ArrayBuffer {

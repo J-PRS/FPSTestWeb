@@ -12,12 +12,12 @@ export class Explosion {
   private layers: ExplosionLayers | null = null;
   private scene!: THREE.Scene;
   private elapsed = 0;
-  /** Immobile after construction — the blast's hearing surface for
+  /** Immobile after construction - the blast's hearing surface for
    *  bot senses (mirrors the server's noise events). */
   readonly pos!: THREE.Vector3;
   get age(): number { return this.elapsed; }
   private ox!: number; private oy!: number; private oz!: number;
-  // Per-weapon energy tint — lerped into glow particles, shock dome and
+  // Per-weapon energy tint - lerped into glow particles, shock dome and
   // ground ring so a teal plasma bolt doesn't pop orange.
   private readonly tint = new THREE.Color();
   private hasTint = false;
@@ -27,12 +27,12 @@ export class Explosion {
   // a mortar's 14m blast shouldn't render like a 6m rocket.
   constructor(scene: THREE.Scene, pos: THREE.Vector3, directHit = false, age = 0, ...opts: [terrain?: Terrain, sizeScale?: number, tint?: string | number, vfx?: 'splash' | 'punch' | 'energy' | 'kinetic' | 'concussion' | 'arc' | 'bolt' | 'flak' | 'emp' | 'shellburst', staticRing?: boolean]) {
     const [terrain, sizeScale = 1, tint, vfx] = opts;
-    // pos/scene must always bind — bot senses read .pos for blast
+    // pos/scene must always bind - bot senses read .pos for blast
     // hearing even on a dead-at-birth shell.
     this.scene = scene;
     this.ox = pos.x; this.oy = pos.y; this.oz = pos.z;
     this.pos = pos.clone();
-    // Hidden tabs decay ~1 frame/sec — spawning full VFX there stacks
+    // Hidden tabs decay ~1 frame/sec - spawning full VFX there stacks
     // hundreds of live particles into the frame you tab back to.
     if (typeof document !== 'undefined' && document.hidden) { this.dead = true; return; }
     if (tint !== undefined) {
@@ -57,17 +57,17 @@ export class Explosion {
     if (alive === 0) {this.dead = true;}
   }
 
-  /** Distance-gated tick — far blasts skip the spark buffer writes
+  /** Distance-gated tick - far blasts skip the spark buffer writes
    *  nobody can see, but layers still tick: a frozen shock dome/ground
    *  ring parked at spawn opacity reads as a glowing white circle for
    *  the full 6s instead of fading in 0.45s. */
   tickAge(dt: number): void {
     this.elapsed += dt;
     this.layers?.update(dt);
-    // Sparks tick too — they're sub-pixel out here, but a blast that
+    // Sparks tick too - they're sub-pixel out here, but a blast that
     // crosses the gate mid-flight leaves already-written trail slices
     // parked at full brightness for the 6s sweep. Their life is ≤0.9s,
-    // so one update ages them out and collapses the slices — bounded
+    // so one update ages them out and collapses the slices - bounded
     // cost either way.
     this.sparks?.update(dt);
     if (this.elapsed > 6) {this.dead = true;}

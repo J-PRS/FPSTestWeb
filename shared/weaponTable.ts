@@ -73,7 +73,7 @@ export interface WeaponStats {
    *  every fire path - client prediction, server authority, bot arsenal.
    */
   recoilImpulse?: number;
-  /** Must be grounded (and not skiing) to fire — deploy weapons like the
+  /** Must be grounded (and not skiing) to fire - deploy weapons like the
    *  howitzer; the recoil-propulsion exploit dies by rule, not tuning. */
   groundedOnly?: boolean;
   /** Fraction of shooter velocity the shell inherits (default 0.5).
@@ -210,13 +210,13 @@ export interface WeaponStats {
    *  check so a dry tank can't draw a ghost bolt. */
   energyCost?: number;
   /** Per-weapon pool rounds (plasma-gun pilot): clip size; absent =
-   *  unlimited. Regen is lazy — reads accrue on the shooter's own clock. */
+   *  unlimited. Regen is lazy - reads accrue on the shooter's own clock. */
   ammoCap?: number;
-  /** Pool regen cadence as a multiple of fireInterval — 2 = one round
+  /** Pool regen cadence as a multiple of fireInterval - 2 = one round
    *  per 2× the shot interval, so a dry gun sustains at half rate. */
   ammoRegenMult?: number;
   /** Regen runs continuously even while firing (howitzer: the 6s charge
-   *  IS the reload — freezing it per-shot would double the drum time).
+   *  IS the reload - freezing it per-shot would double the drum time).
    *  Default off: quick pools pause one interval post-shot so the clip
    *  reads down-only during a burst. */
   ammoAlwaysRegen?: boolean;

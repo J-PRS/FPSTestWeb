@@ -1,5 +1,5 @@
 /**
- * ballwatch.ts — rubberband watch soak: real Chrome client vs real Bun
+ * ballwatch.ts - rubberband watch soak: real Chrome client vs real Bun
  * server, bots + server-owned balls flying, count the segment-rubberband
  * warns for ~90s.
  *
@@ -8,9 +8,9 @@
  * Asserts:
  *   1. ballRoster lands (balls are actually simulating server-side)
  *   2. tick frames advance (the client is live, not stalled)
- *   3. ZERO 'segment rubberband' warns and zero suppressed-fleet rollups —
+ *   3. ZERO 'segment rubberband' warns and zero suppressed-fleet rollups - 
  *      the metric is same-endpoint now, so any warn is real divergence.
- *   4. ZERO persistent [StateHash] lane DESYNCs — after the committed-regime
+ *   4. ZERO persistent [StateHash] lane DESYNCs - after the committed-regime
  *      fix every persistent desync is a genuinely missed edge, so it gates.
  */
 import { launchClient, closeClient } from './browser.ts';
@@ -37,7 +37,7 @@ client.page.on('console', (m) => {
   if (m.type() !== 'warn') return;
   const t = m.text();
   // Post committed-regime fix, a PERSISTENT lane desync is a genuinely
-  // missed edge — the transient one-check blip is still informational.
+  // missed edge - the transient one-check blip is still informational.
   if (/\[StateHash\] \w+ DESYNC.*persistent/.test(t)) {
     persistentDesyncs++;
     if (desyncSamples.length < 6) desyncSamples.push(t.slice(0, 300));
@@ -58,7 +58,7 @@ try {
   ok(true, 'client connected');
   await client.waitFor(`t.world.balls && t.world.balls.length >= 1`, 30000)
     .catch(() => null);
-  // balls may key off a different __test field — probe a few spellings
+  // balls may key off a different __test field - probe a few spellings
   const ballCount = await client.test<number>(`(
     (t.world.balls?.length) ??
     (t.entities?.balls?.length) ??
@@ -70,11 +70,11 @@ try {
   while (Date.now() - t0 < SOAK_MS) {
     await sleep(5000);
     const seq = await client.test<number>(`t.networkManager.lastTickSeq`).catch(() => -1);
-    process.stdout.write(`  … ${((Date.now() - t0) / 1000).toFixed(0)}s tickSeq=${seq} segWarns=${segWarns} fleetRollups=${fleetLines} edgeWarns=${bounceWarns} desync=${persistentDesyncs}\n`);
+    process.stdout.write(`  ... ${((Date.now() - t0) / 1000).toFixed(0)}s tickSeq=${seq} segWarns=${segWarns} fleetRollups=${fleetLines} edgeWarns=${bounceWarns} desync=${persistentDesyncs}\n`);
   }
 
   ok(segWarns === 0, `zero segment-rubberband warns over ${SOAK_MS / 1000}s (saw ${segWarns})`);
-  // Edge kinds (bounce/lunge/teleport/knockback) ARE corrections — their
+  // Edge kinds (bounce/lunge/teleport/knockback) ARE corrections - their
   // rollup counts event spacing, so hundreds of meters is by design.
   // Informational only; a huge count would still hint at a resync storm.
   console.log(`  info: ${fleetLines} edge-fleet rollups, ${bounceWarns} edge-kind warns (corrections, by design)`);

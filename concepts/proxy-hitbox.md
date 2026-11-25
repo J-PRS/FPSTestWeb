@@ -1,9 +1,9 @@
-# Proxy hitbox — the growing wake
+# Proxy hitbox - the growing wake
 
 Two concentric hit thresholds per projectile:
 
-1. **Core** — `targetRadius + bodyRadius`. The real collision.
-2. **Wake** — `targetRadius + hitRadius(t)`, where `hitRadius` grows from
+1. **Core** - `targetRadius + bodyRadius`. The real collision.
+2. **Wake** - `targetRadius + hitRadius(t)`, where `hitRadius` grows from
    `hitMin` to `hitMax` over `hitGrow` seconds (per-weapon, in
    `shared/weapons.ts`).
 
@@ -14,24 +14,24 @@ giving air a memory.
 
 ## The correctness problem
 
-A naive "distance < wake radius" check fires on *approach* — the projectile
+A naive "distance < wake radius" check fires on *approach* - the projectile
 hits the target's wake sphere before reaching the core, and every shot
 becomes a proxy hit. The fix (`Projectile.ts`):
 
 - **Track min-distance per target** across the projectile's life
-- **Wake hit only when distance is increasing** — the projectile passed its
+- **Wake hit only when distance is increasing** - the projectile passed its
   closest approach (`passedCenter`, recomputed per swept step) AND
   `d > prevMin`. It must be *leaving* the target to trigger.
 - Core always takes precedence within the same sweep.
 
-So the wake is only legal in the target's *rear hemisphere of history* —
+So the wake is only legal in the target's *rear hemisphere of history* - 
 literally a wake behind the projectile's path through its space.
 
 ## Shared math is the anti-cheat
 
 `hitRadiusAt(weaponType, airtime)` lives in `shared/combat.ts`. The server
 validates hit claims by recomputing the exact same expanding radius from
-the claimed airtime — client and server can't disagree about what
+the claimed airtime - client and server can't disagree about what
 constituted a hit because it's one function.
 
 ## Numbers

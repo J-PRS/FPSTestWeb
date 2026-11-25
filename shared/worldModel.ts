@@ -348,7 +348,7 @@ export const WORLD_MODEL: Record<string, WorldKindDecl> = {
       // srvAge >= ttl means the shell died before it was seen - skip.
       { name: 'age', wire: 'num', channel: 'echo', absent: null },
       // Server wall-ms at broadcast - the client keeps a clock-offset
-      // estimate (serverNowMs), so replica age = age + (serverNow − t)
+      // estimate (serverNowMs), so replica age = age + (serverNow - t)
       // is exact: intent lag + echo transit both measured, nothing
       // estimated. The age>sa traj-epoch class collapses to wire truth.
       { name: 't', wire: 'num', channel: 'echo', absent: null },
@@ -364,7 +364,7 @@ export const WORLD_MODEL: Record<string, WorldKindDecl> = {
       // shell's fate by it (srvAt verdict). Absent on bot shells.
       { name: 'shotId', wire: 'str', channel: 'echo', absent: null },
       // The server shell's age at detonation - a still-flying replica is
-      // `arrivalAge − srvAge` ahead of the fate, so trajDiv can compare
+      // `arrivalAge - srvAge` ahead of the fate, so trajDiv can compare
       // same-epoch positions instead of subtracting a ping estimate.
       { name: 'age', wire: 'num', channel: 'echo', absent: null },
       { name: 'fizzle', wire: 'bool', channel: 'edge', absent: null }, // chambered refire fade - remove quietly

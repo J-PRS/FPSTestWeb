@@ -1,5 +1,5 @@
 /**
- * weather.ts — per-map weather / atmosphere / terrain-palette regression.
+ * weather.ts - per-map weather / atmosphere / terrain-palette regression.
  *
  *   bun _tools/e2e/weather.ts [map...]
  *
@@ -8,11 +8,11 @@
  * GLSL typo in preset 6, a dropped weather kind, or a room hop that
  * inherits the previous map's tint all passed green. This walks the real
  * client through the maps and reads the live uniforms + particle draw
- * ranges against the specs, then writes a PNG per map (READ THEM — the
+ * ranges against the specs, then writes a PNG per map (READ THEM - the
  * numbers prove the wiring, only the eye proves it looks right).
  *
  * Sequence: boot on the CONTROL map (no weather/atmosphere block) to
- * baseline the sky uniforms, then hop to each spec map and back again —
+ * baseline the sky uniforms, then hop to each spec map and back again - 
  * the return leg is the regression that matters most (a room hop must
  * restore the default trio + boot sky, not keep the last map's snow).
  */
@@ -29,7 +29,7 @@ const SHOTS = join(REPO, '_tools/e2e/shots');
 const DEFAULT_CHAIN = ['hills', 'whiteout', 'caldera', 'rimrock', 'lagoon', 'hills'];
 const CHAIN = process.argv.slice(2).length ? process.argv.slice(2) : DEFAULT_CHAIN;
 
-/** Particle pool sizes in client/src/effects/ambientParticles.ts — the
+/** Particle pool sizes in client/src/effects/ambientParticles.ts - the
  *  position-attribute count is the only way to tell the four layers apart
  *  from outside (AmbientWeather owns them, the Points objects don't). */
 const COUNTS: Record<number, string> = { 220: 'dust', 60: 'embers', 120: 'ash', 380: 'snow' };
@@ -58,7 +58,7 @@ function expectFor(name: string, baseSun: number): {
     if (POOL[k] !== undefined) {draw[k] = Math.round(POOL[k] * Math.min(1, v));}
   }
   const a = s.atmosphere ?? {};
-  // sunIntensity is radiance × elevation × specMult — model timeOfDay or
+  // sunIntensity is radiance × elevation × specMult - model timeOfDay or
   // a dusk spec reads as a dimming bug. baseSun is the boot read at t=0.38.
   const baseElev = Math.max(0, Math.sin((0.38 - 0.25) * Math.PI * 2));
   const elev = Math.max(0, Math.sin(((a.timeOfDay ?? 0.38) - 0.25) * Math.PI * 2));
@@ -75,7 +75,7 @@ function hopExpr(room: string): string {
   return `(async () => {
     const t = window.__test;
     const prev = t.world.onTerrainApplied;
-    // Restore prev when we resolve — hops must not stack handlers (each
+    // Restore prev when we resolve - hops must not stack handlers (each
     // one would re-fire the whole chain on the next terrain swap).
     const applied = new Promise((res) => {
       t.world.onTerrainApplied = (f) => {
@@ -89,7 +89,7 @@ function hopExpr(room: string): string {
     await new Promise((r) => setTimeout(r, 2500));
     const sky = t.scene.getObjectByName('__sky');
     const su = sky && sky.userData.sky ? sky.material.uniforms : null;
-    // Uniform reads must be soft — a baked skybox tags __sky too but its
+    // Uniform reads must be soft - a baked skybox tags __sky too but its
     // material has no rayleigh/mie/star slots (procedural-only uniforms).
     const skyOut = su ? {
       rayleigh: su.rayleigh?.value,
@@ -105,14 +105,14 @@ function hopExpr(room: string): string {
           opacity: o.material.opacity, visible: o.visible });
       }
     });
-    // The palette is a #define (TERRAIN_PRESET) + terrain.preset — not a
+    // The palette is a #define (TERRAIN_PRESET) + terrain.preset - not a
     // uniform. levels[0].uniforms only carries height/scale channels.
     const preset = t.terrain && typeof t.terrain.preset === 'number' ? t.terrain.preset : null;
     return { map: t.world.mapName, preset, sky: skyOut, ambient };
   })()`;
 }
 
-/** Frame the shot from a fixed high vantage pitched at the sky — the
+/** Frame the shot from a fixed high vantage pitched at the sky - the
  *  particles live in a 30m shell around the camera, and a random spawn
  *  can land inside fog/against a wall, which makes the PNGs (the part a
  *  human has to read) useless for comparing weather across runs. */
@@ -169,7 +169,7 @@ try {
     const want = expectFor(name, baseSun);
     const bad: string[] = [];
     // A hop back to the control map must restore the BOOT sky + default
-    // trio — that is the room-hop inheritance regression.
+    // trio - that is the room-hop inheritance regression.
     const wantSky = name === first ? control.sky! : want.sky;
 
     if (want.preset !== undefined && snap.preset !== want.preset) { bad.push(`preset ${snap.preset} != ${want.preset}`); }
@@ -186,7 +186,7 @@ try {
     }
     const zeroed = snap.ambient.filter((a) => COUNTS[a.n] && want.draw[COUNTS[a.n]!] === 0 && a.visible);
     if (zeroed.length) { bad.push(`off kinds still visible: ${zeroed.map((z) => COUNTS[z.n]).join(',')}`); }
-    // The quality ladder composes with the weather mask — a dialed kind
+    // The quality ladder composes with the weather mask - a dialed kind
     // must actually be on screen, or a map's weather is decor.
     for (const k of Object.keys(want.draw)) {
       if (want.draw[k] === 0) {continue;}

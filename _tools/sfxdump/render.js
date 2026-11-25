@@ -1,5 +1,5 @@
 // Render every sfx to a WAV via the game's own engine + OfflineAudioContext.
-// Headless — never touches the visible browser.
+// Headless - never touches the visible browser.
 //   node render.js            -> writes out/<name>.wav + stats report
 const { chromium } = require('playwright-core');
 const fs = require('fs');

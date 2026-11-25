@@ -88,21 +88,21 @@ export class AoeClaims {
       return;
     }
 
-    // Every weapon with a real shell is server-simmed — a projectile
+    // Every weapon with a real shell is server-simmed - a projectile
     // aoeShot can't arrive legitimately anymore; the authority's shell
     // declares its own detonation.
     this.h.hb('aoe.legacyProj');
     this.h.reject(playerId, 'AOE', 'projectile blasts are server-simmed', undefined, msg.weaponType);
   }
 
-  /** Swing distance to the player — self-positioned skills (melee, slam)
+  /** Swing distance to the player - self-positioned skills (melee, slam)
    *  and the beam eye measure from different heights, so the caller picks
    *  the reference point. */
   private static distTo(from: Vec3, to: Vec3): number {
     return Math.hypot(from.x - to.x, from.y - to.y, from.z - to.z);
   }
 
-  /** The punch is a skill, not a projectile — same self-positioned
+  /** The punch is a skill, not a projectile - same self-positioned
    *  contract as Slam, tightened to melee reach. No projectile to
    *  resolve, no airtime to check: the swing point just has to sit
    *  in front of the swinger. */
@@ -115,7 +115,7 @@ export class AoeClaims {
     this.h.blast.processAOE(playerId, msg.position, msg.excludeTargetId, stats, { weapon: msg.weaponType });
   }
 
-  /** Slam is a skill, not a projectile — the blast must land where the
+  /** Slam is a skill, not a projectile - the blast must land where the
    *  player is (they slam into the ground under themselves). Power is a
    *  client-reported impact-speed scaler; clamped to the same range the
    *  client uses so a forged value can't exceed a max-dive blast. */
@@ -131,7 +131,7 @@ export class AoeClaims {
     this.h.blast.processAOE(playerId, msg.position, msg.excludeTargetId, Object.assign({}, stats, {aoeDamage: stats.aoeDamage * power,aoeRadius: stats.aoeRadius * power,knockbackForce: stats.knockbackForce * power}), { weapon: msg.weaponType });
   }
 
-  /** Hitscan-class (Lightning beam): the claim names no projectile —
+  /** Hitscan-class (Lightning beam): the claim names no projectile - 
    *  same self-positioned contract as Melee/Slam, tightened to the
    *  beam's range. The tip also can't sit through a wall: the eye→tip
    *  ray must be clear of structures. */
@@ -154,7 +154,7 @@ export class AoeClaims {
     // Same stepped ramp the client applies: consecutive ticks on one
     // target decay, a target switch or miss window resets to full.
     const n = this.h.chargeBank.step(playerId, msg.excludeTargetId ?? null);
-    // The withheld tick damage banks ON the victim — bank before the
+    // The withheld tick damage banks ON the victim - bank before the
     // blast resolves so this tick's share counts if it kills.
     const victim = msg.excludeTargetId ? this.h.playerManager.getPlayer(msg.excludeTargetId) : null;
     if (victim?.isDead) {
@@ -163,18 +163,18 @@ export class AoeClaims {
       this.h.notifyDrop(playerId, 'AOE', 'target dead', victim.id, msg.weaponType, msg.shotId);
     }
     if (victim && !victim.isDead && !this.h.friendly(playerId, victim.id)) {this.h.chargeBank.bank(victim, this.h.chargeBank.withheldFor(n));}
-    // The victim sits in excludeTargetId — projectile semantics would skip
+    // The victim sits in excludeTargetId - projectile semantics would skip
     // them in the blast, but the beam has no paired `shot` claim. Apply the
-    // tick directly (lag-comp'd, occluded, pin shove) — same ramp botAttack
+    // tick directly (lag-comp'd, occluded, pin shove) - same ramp botAttack
     // uses, so a held beam on one player decays identically either side.
     this.beamTickHit(playerId, player, msg, stats, victim, n);
     const scale = lgTickDamage(n) / LG_TICK_BASE;
     this.h.blast.processAOE(playerId, msg.position, msg.excludeTargetId, Object.assign({}, stats, {aoeDamage: stats.aoeDamage * scale}), { weapon: msg.weaponType });
   }
 
-  // The victim sits in excludeTargetId — projectile semantics would skip
+  // The victim sits in excludeTargetId - projectile semantics would skip
   // them in the blast, but the beam has no paired `shot` claim. Apply the
-  // tick directly (lag-comp'd, occluded, pin shove) — same ramp botAttack
+  // tick directly (lag-comp'd, occluded, pin shove) - same ramp botAttack
   // uses, so a held beam on one player decays identically either side.
   private beamTickHit(playerId: string, player: PlayerState, msg: Extract<ClientMessage, { type: 'aoeShot' }>, stats: WeaponStats, victim: PlayerState | null | undefined, n: number): void {
     if (!victim || victim.isDead) {return;}

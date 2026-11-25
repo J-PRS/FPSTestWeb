@@ -1,17 +1,17 @@
 /**
- * Clock-skew tolerance — a client whose frame clock lies about elapsed
+ * Clock-skew tolerance - a client whose frame clock lies about elapsed
  * time (slow/fast rAF, VM time drift, throttled timers). The wire
  * carries no client timestamps by design, so the only channel skew can
  * leak through is the client's own prediction dt: it integrates the
  * wrong amount of time and drifts from authority at a steady rate.
  *
  * What the netcode must prove: corrections bound that drift instead of
- * compounding it — every echo pulls the client back, so the error
+ * compounding it - every echo pulls the client back, so the error
  * becomes a sawtooth around the skew rate, not a random walk. Both
  * directions matter: a slow clock under-predicts (client lags truth),
  * a fast clock over-predicts (client runs ahead).
  *
- * Gate: p95 steady-state error stays under a bound sized by the skew —
+ * Gate: p95 steady-state error stays under a bound sized by the skew - 
  * at 0.8x a ~20m/s skier misintegrates ~4m/s, so between 50ms reports
  * the drift slice is small and the residual band is correction-shaped.
  */
@@ -44,7 +44,7 @@ describe('netcode: client clock skew', () => {
   it('slow client clock (0.8x): drift stays correction-bounded', () => {
     const r = runBridge(field, { ...CLEAN, clockSkew: 0.8 }, ski, 12);
     expect(r.corrections).toBeGreaterThan(5);
-    // 20% under-integration at ~15m/s ≈ 3m/s bias + jitter — the snap
+    // 20% under-integration at ~15m/s ≈ 3m/s bias + jitter - the snap
     // loop keeps it from walking; the bound sits above the clean p95
     // (~1m) and far below unbounded drift (tens of meters in 12s).
     expect(tail95(r)).toBeLessThan(15);

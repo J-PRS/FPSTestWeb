@@ -2,7 +2,7 @@ import { describe, it, expect } from 'bun:test';
 import { SessionRegistry } from '../../src/sessionRegistry.ts';
 
 // A player in grace who re-begins (room hop while the seat is warm)
-// replaces the session record — the prior record's grace countdown must
+// replaces the session record - the prior record's grace countdown must
 // die with it, or the dead session's onExpire fires against the NEW
 // session's playerId and reaps a just-seated player.
 describe('scenario: re-begin kills the orphaned grace timer', () => {
@@ -19,7 +19,7 @@ describe('scenario: re-begin kills the orphaned grace timer', () => {
 
     await new Promise((r) => setTimeout(r, 80));
     expect(expired).toBe(0);
-    // The new session is untouched — still seated, latest generation.
+    // The new session is untouched - still seated, latest generation.
     expect(reg.state('p1')).toBe('active');
   });
 

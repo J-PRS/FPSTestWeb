@@ -63,7 +63,7 @@ const remotes = Array.from({ length: 8 }, (_, i) => ({
   armorClass: 'medium', status: 0, weapon: 42,
 }));
 
-// 20 balls drifting — the world-state sweep cost path.
+// 20 balls drifting - the world-state sweep cost path.
 const balls = Array.from({ length: 20 }, (_, i) => ({
   targetId: 10 + i, targetType: 0,
   pos: { x: i * 50, y: 40 + (i % 5) * 20, z: i * -25 },
@@ -75,7 +75,7 @@ r.start(p as never, inp as never);
 r.setRemoteSource(() => remotes);
 r.setTargetSnapshotSource(() => balls);
 
-// Ball event traffic: ~3 edge events/sec/ball (bounce+peak) — realistic
+// Ball event traffic: ~3 edge events/sec/ball (bounce+peak) - realistic
 // mid-fight volume, exercises the push path housekeep can't reach.
 let evtN = 0;
 const pushBallEvent = (): void => {

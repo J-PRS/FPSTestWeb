@@ -21,8 +21,8 @@ interface GamePeek {
   departSpectator(id: string, reason: string, closeCode?: number): boolean;
 }
 
-// Spectator exit must collapse every seat in one move — roster,
-// connection, specRooms index, registry record — the same way
+// Spectator exit must collapse every seat in one move - roster,
+// connection, specRooms index, registry record - the same way
 // removePlayerCompletely does for players. A store missed here
 // resurrects a ghost seat the room keeps counting.
 describe('departSpectator', () => {
@@ -51,7 +51,7 @@ describe('departSpectator', () => {
     expect(peek.registry.state('watcher')).toBeUndefined();
   });
 
-  it('is a no-op for a player seat — the player funnel owns those', () => {
+  it('is a no-op for a player seat - the player funnel owns those', () => {
     gs = new GameServer();
     (gs as unknown as { tickLoop: { stop(): void } }).tickLoop.stop();
     const peek = gs as unknown as GamePeek;
@@ -60,7 +60,7 @@ describe('departSpectator', () => {
     gs.onOpen(ws as never);
     gs.onMessage(ws as never, JSON.stringify({ type: 'join', playerId: 'p1', room: 'default' }));
 
-    // A playing seat is not in specRooms — departing it through the
+    // A playing seat is not in specRooms - departing it through the
     // spectator funnel must refuse rather than half-tear it down.
     expect(peek.departSpectator('p1', 'test')).toBe(false);
   });
@@ -70,7 +70,7 @@ describe('departSpectator', () => {
     (gs as unknown as { tickLoop: { stop(): void } }).tickLoop.stop();
     const peek = gs as unknown as GamePeek;
 
-    // Fill the room's spectator seats to the cap — each seat is a socket,
+    // Fill the room's spectator seats to the cap - each seat is a socket,
     // a connection entry and a tick-fanout target, so the bound matters.
     const ws1 = fakeWs();
     gs.onOpen(ws1 as never);
@@ -106,7 +106,7 @@ describe('departSpectator', () => {
       const ws1 = fakeWs();
       gs.onOpen(ws1 as never);
       gs.onMessage(ws1 as never, JSON.stringify({ type: 'join', playerId: 'p1', room: 'default', mode: 'dm' }));
-      // Seat defers on terrainReady — the spectate join must see p1
+      // Seat defers on terrainReady - the spectate join must see p1
       // counted or it reads under-budget.
       await (peek.rooms.get('default') as { terrainReady?: Promise<unknown> } | undefined)?.terrainReady;
 

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'bun:test';
 import { mkRoom, freeze, step } from './harness.ts';
 
-// A silenced (quiet) bot skips the think pipeline — but the respawn
+// A silenced (quiet) bot skips the think pipeline - but the respawn
 // reseat used to sit BELOW that skip, so a quiet bot that died and
 // respawned kept its shadow at the corpse spot (every later tick
 // diverged) and its sheep meter never reset.
@@ -20,7 +20,7 @@ describe('quiet bot respawn upkeep', () => {
     // Shadow follows the respawn spot, not the corpse.
     const sh = room.moveSim.simState(id);
     expect(sh?.pos.x).toBeCloseTo(50, 0);
-    // Fresh leash on the meter too — a new life is unproven, so it
+    // Fresh leash on the meter too - a new life is unproven, so it
     // reseats at the 100 default, not zero.
     expect(room.bots.sheepOf(id)).toBe(100);
   });

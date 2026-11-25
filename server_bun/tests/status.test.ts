@@ -5,10 +5,10 @@ import { STATUS, STATUS_MASK, CLIENT_STATUS_MASK, SHOOT_REVEAL_S, shootRevealed,
 // movement/death plumbing, bits >=4 the status channel. A colliding or
 // mis-masked bit either strips a legit effect server-side or lets a
 // client claim a buff it never picked up (REGEN/DD/CHARGED are
-// server-owned — that boundary is the anti-cheat seam).
+// server-owned - that boundary is the anti-cheat seam).
 
 describe('status', () => {
-  it('every claimed bit is a unique power of two at >=4 — no collision with movement bits 1/2', () => {
+  it('every claimed bit is a unique power of two at >=4 - no collision with movement bits 1/2', () => {
     const bits = Object.values(STATUS);
     expect(new Set(bits).size).toBe(bits.length);
     for (const b of bits) {
@@ -27,7 +27,7 @@ describe('status', () => {
     for (const b of [STATUS.CLOAK, STATUS.SHIELD, STATUS.MEND]) {
       expect(CLIENT_STATUS_MASK & b).toBe(b);
     }
-    // REGEN/DD/CHARGED are server-owned — a client claiming them gets
+    // REGEN/DD/CHARGED are server-owned - a client claiming them gets
     // stripped; that strip is the only thing stopping a forged inputMove
     // from wearing a damage-doubler it never picked up.
     for (const b of [STATUS.REGEN, STATUS.DD, STATUS.CHARGED]) {
@@ -38,7 +38,7 @@ describe('status', () => {
     expect(CLIENT_STATUS_MASK & 3).toBe(0);
   });
 
-  it('shootRevealed: inside the window revealed, past it masked — boundary included', () => {
+  it('shootRevealed: inside the window revealed, past it masked - boundary included', () => {
     const fired = 10_000;
     expect(shootRevealed(fired, fired)).toBe(true);                        // same tick
     expect(shootRevealed(fired, fired + SHOOT_REVEAL_S * 1000)).toBe(true); // at the edge

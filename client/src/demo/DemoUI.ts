@@ -30,7 +30,7 @@ export class DemoUI {
   loadInput!: HTMLInputElement;
   private statusLabel!: HTMLSpanElement;
   private lastTimelineDuration = -1;
-  /** Set by demoUIBuild's pointer handlers — suppresses value writes mid-drag. */
+  /** Set by demoUIBuild's pointer handlers - suppresses value writes mid-drag. */
   timelineDragging = false;
 
   callbacks: DemoUICallbacks | null = null;
@@ -165,7 +165,7 @@ export class DemoUI {
   setMarkers(hitTimes: { t: number; hot: boolean }[], firedTimes: { t: number; hot: boolean }[], duration: number): void {
     this.clearMarkers();
     if (duration <= 0) {return;}
-    // Cold = background noise in the clip window — grey, unlit, so the
+    // Cold = background noise in the clip window - grey, unlit, so the
     // featured shot's markers pop instead of drowning in unrelated fire.
     for (const { t, hot } of hitTimes) {
       this.markerOverlay.append(hot

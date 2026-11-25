@@ -1,5 +1,5 @@
 // GGPO-style synctest: journal a scripted call stream against a live
-// moveSim, replay it into a fresh sim, and the hash markers must hold —
+// moveSim, replay it into a fresh sim, and the hash markers must hold - 
 // the forensic path works end to end. Also the negative control: a
 // tampered event must trip a marker, not pass silently.
 import { test, expect } from 'bun:test';
@@ -17,7 +17,7 @@ const flat: Heightfield = hmParseBin((() => {
 
 function scripted(sim: RoomMoveSim): void {
   // A realistic call mix: track, queued + immediate inputs, impulses,
-  // a resync discontinuity, an energy drain — the full journal surface.
+  // a resync discontinuity, an energy drain - the full journal surface.
   sim.track('p1', { x: 0, y: 60, z: 0 }, 0);
   sim.track('p2', { x: 20, y: 60, z: 10 }, 1.5);
   for (let t = 0; t < 130; t += 1) {
@@ -32,7 +32,7 @@ function scripted(sim: RoomMoveSim): void {
   }
 }
 
-test('journal replay is deterministic — hash markers hold through the whole call stream', () => {
+test('journal replay is deterministic - hash markers hold through the whole call stream', () => {
   const live = new RoomMoveSim(flat);
   live.journal = new SimJournal();
   scripted(live);
@@ -43,11 +43,11 @@ test('journal replay is deterministic — hash markers hold through the whole ca
   expect(split).toBe(-1);
 });
 
-test('a tampered event splits the hash at its marker — the check actually fires', () => {
+test('a tampered event splits the hash at its marker - the check actually fires', () => {
   const live = new RoomMoveSim(flat);
   live.journal = new SimJournal();
   scripted(live);
-  // Forge one input edge's forward axis — replay must diverge.
+  // Forge one input edge's forward axis - replay must diverge.
   const ev = live.journal.events.find((e) => e.kind === 'input')!;
   if (ev.kind === 'input') {ev.input.forward = -1;}
   const replay = new RoomMoveSim(flat);

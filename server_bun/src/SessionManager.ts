@@ -132,7 +132,7 @@ export class SessionManager {
     const handshake = raw as Record<string, unknown>;
     if (handshake.type === 'ping' || handshake.type === 'pong' || handshake.type === 'clientStats' || handshake.type === 'tickNack') {return null;}
     if (handshake.type !== 'join') {
-      // Any pre-join game frame is meaningless pre-seat — drop it, don't
+      // Any pre-join game frame is meaningless pre-seat - drop it, don't
       // kill. Closing here re-armed the client's reconnect with the SAME
       // stale frame still queued ahead of join (a 'held' weapon-switch
       // outran join on every WT redial → ~16s connect/die cycle forever).
@@ -171,7 +171,7 @@ export class SessionManager {
     const { token, roomName, resumeSeq, mods } = spec;
     const noBalls = mods.noBalls === true, noCreatures = mods.noCreatures === true;
     const reclaimRoom = this.d.roomOfPlayer(playerId);
-    // …but only for the SAME room: an explicit ?room=B while a grace seat
+    // ...but only for the SAME room: an explicit ?room=B while a grace seat
     // lingers in A is intent to move, not a flapping transport. Retire the
     // old seat now (one-seat-per-id is load-bearing  -  the lifecycle fuzz
     // enforces it) and fall through to a normal join in the new room.
@@ -411,7 +411,7 @@ export class SessionManager {
     // join (the flag lives on the player record) and only while ALIVE:
     // a corpse has nothing to veil (death already skips every funnel),
     // and holding a dead seat parks its respawn deadlines on the
-    // awaitingReady gate — resync churn re-latching the hold wedges the
+    // awaitingReady gate - resync churn re-latching the hold wedges the
     // seat dead forever. Dead seats keep their respawn timer instead;
     // the revive gets the normal spawn shield.
     if (existingPlayer.spawnHold && !existingPlayer.isDead) {room.players.holdSpawn(playerId);}

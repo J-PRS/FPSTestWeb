@@ -25,7 +25,7 @@ interface Peek {
 }
 
 // Private-room contract: an unlisted room is joinable by name but never
-// surfaces to the public browse — not in /rooms, not as a quick-join
+// surfaces to the public browse - not in /rooms, not as a quick-join
 // target. A dropped filter silently leaks the room.
 describe('unlisted rooms', () => {
   it('does not appear in /rooms or absorb quick-joins', () => {
@@ -38,12 +38,12 @@ describe('unlisted rooms', () => {
       // /rooms hides it.
       expect((peek.listRooms() as { name: string }[]).map(r => r.name)).not.toContain('secret');
 
-      // A quick-joiner must not land inside it — they mint a fresh room.
+      // A quick-joiner must not land inside it - they mint a fresh room.
       const joined = peek.factory.quickRoom('ctf');
       expect(joined).not.toBe(priv);
       expect(joined!.name).not.toBe('secret');
 
-      // But naming it still joins — that is the whole feature.
+      // But naming it still joins - that is the whole feature.
       expect(peek.factory.roomFor('secret')).toBe(priv);
     } finally {
       peek.tickLoop.stop();
@@ -57,14 +57,14 @@ describe('unlisted rooms', () => {
       const ws = fakeWs();
       gs.onMessage(ws, JSON.stringify({ type: 'join', playerId: 'p1', room: 'lobby' }));
 
-      // Hop minting a private room — the flag must survive the hop or the
+      // Hop minting a private room - the flag must survive the hop or the
       // hosted match leaks into /rooms the moment it forms.
       gs.onMessage(ws, JSON.stringify({ type: 'switchRoom', room: 'vip', unlisted: true }));
       const vip = peek.rooms.get('vip')!;
       expect(vip.mods.unlisted).toBe(true);
       expect((peek.listRooms() as { name: string }[]).map(r => r.name)).not.toContain('vip');
 
-      // A friend hopping BY NAME lands inside it — unlisted hides the room
+      // A friend hopping BY NAME lands inside it - unlisted hides the room
       // from browse, never from a targeted join. Minted-terrain hops seat
       // when the field lands (buried-spawn gate), so poll for the seat
       // rather than asserting synchronously.

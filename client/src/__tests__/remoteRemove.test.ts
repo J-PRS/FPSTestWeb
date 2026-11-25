@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import {createRemotes, type RemotesDeps} from '../game/remotes.js';
 import { lastWeaponByPlayer } from '../game/net/projectiles.js';
 
-// onRemove is the client depart funnel for wire players — every
+// onRemove is the client depart funnel for wire players - every
 // id-keyed receipt must drain through it or a leaver leaves per-id
 // state for the session's life. A new keyed map added without a
 // delete here fails this pin instead of leaking silently.
@@ -30,7 +30,7 @@ const mkDeps = () => {
 };
 
 describe('remote onRemove purges per-player receipts', (): void => {
-  it('a leaver drops out of lastWeaponByPlayer, HUD and health bars — scores persist', (): void => {
+  it('a leaver drops out of lastWeaponByPlayer, HUD and health bars - scores persist', (): void => {
     const { deps, world, hud, healthbars } = mkDeps();
     createRemotes(deps);
     const onRemove = world.remotePlayers.hooks.onRemove as (id: string) => void;

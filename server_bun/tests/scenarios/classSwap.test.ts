@@ -8,7 +8,7 @@ describe('scenario: class/perk swaps bank on respawn', () => {
   it('classUpdate is invisible mid-life, applied at the new life', () => {
     const room = mkRoom({ bots: 1 }, 'tdm');
     const p = firstPlayer(room);
-    // Spawn class follows the bot's kit now — the swap is what matters,
+    // Spawn class follows the bot's kit now - the swap is what matters,
     // not which body the roster dealt it.
     const startClass = p.armorClass;
     const startMax = p.maxHealth;
@@ -25,7 +25,7 @@ describe('scenario: class/perk swaps bank on respawn', () => {
     expect(p.pendingClass).toBeUndefined();
   });
 
-  it('perkUpdate banks the same way — swapped at respawn, not mid-life', () => {
+  it('perkUpdate banks the same way - swapped at respawn, not mid-life', () => {
     const room = mkRoom({ bots: 1 });
     const p = firstPlayer(room);
     const basePerk = p.perk;
@@ -63,13 +63,13 @@ describe('scenario: reclaim applies the rejoiner class', () => {
     const p = firstPlayer(room);
     // Restart-restore blob left the seat on 'medium'; the rejoiner is
     // live-'light' with a 'heavy' swap banked (pendingClass). The claim
-    // is the class being played — applying it must not consume the pick.
+    // is the class being played - applying it must not consume the pick.
     p.armorClass = 'medium';
     p.pendingClass = 'heavy';
     room.applyClaimedClass(p.id, 'light');
     expect(p.armorClass).toBe('light');
     // Clearing pendingClass here enforced 'light' at respawn while the
-    // client still banked 'heavy' — its heavy kit then reject-spammed.
+    // client still banked 'heavy' - its heavy kit then reject-spammed.
     expect(p.pendingClass).toBe('heavy');
     const res = room.players.respawnPlayer(p.id);
     expect(res?.armorClass).toBe('heavy');
@@ -86,7 +86,7 @@ describe('scenario: reclaim applies the rejoiner class', () => {
 
     // Live-light life, 'heavy' banked; seat blob says 'medium' (stale).
     // Pre-fix the handshake carried the PICK ('heavy') and this reclaim
-    // flipped the seat early — every Lightning tick reject-spammed.
+    // flipped the seat early - every Lightning tick reject-spammed.
     p.armorClass = 'medium';
     p.pendingClass = 'heavy';
     room.applyClaimedClass(p.id, 'light'); // what the fixed client sends: appliedClass
@@ -97,7 +97,7 @@ describe('scenario: reclaim applies the rejoiner class', () => {
     });
     expect(rejects()).toBe(0);
 
-    // The old claim (the banked pick) still locks the gun out — proving
+    // The old claim (the banked pick) still locks the gun out - proving
     // the reject path itself is alive and this test isn't vacuous.
     room.applyClaimedClass(p.id, 'heavy');
     room.messages.handleMessage(p.id, {

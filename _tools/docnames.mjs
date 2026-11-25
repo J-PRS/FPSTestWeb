@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// _docs filename normalizer — convention is YYYY-MM-DD_UPPER_SNAKE.md.
+// _docs filename normalizer - convention is YYYY-MM-DD_UPPER_SNAKE.md.
 //   node _tools/docnames.mjs          dry run (default)
 //   node _tools/docnames.mjs --fix    git mv + rewrite references in *.md
 //   node _tools/docnames.mjs --check  CI mode: exit 1 if any file is off-spec
@@ -8,7 +8,7 @@ import { execSync } from 'node:child_process';
 import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
 
 const DOCS = '_docs';
-// Living trackers/catalogs, not dated reports — a creation date on these
+// Living trackers/catalogs, not dated reports - a creation date on these
 // would read as staleness. Extend deliberately.
 const KEEP = new Set(['INDEX.md', 'NOTES.md', 'TASKS.md', 'CORRECTNESS.md', 'AUDITS.md']);
 const args = new Set(process.argv.slice(2));
@@ -70,4 +70,4 @@ for (const path of refs) {
     if (s !== orig) {writeFileSync(file, s);}
   }
 }
-console.log('done — review with: git status');
+console.log('done - review with: git status');

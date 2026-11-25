@@ -1,4 +1,4 @@
-/** _wtprobe.ts — which tier does the ladder land on now? */
+/** _wtprobe.ts - which tier does the ladder land on now? */
 import { launchClient, closeClient } from './browser.ts';
 import { upStack } from './env.ts';
 

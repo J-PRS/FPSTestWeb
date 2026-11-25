@@ -5,7 +5,7 @@ import { MOVEMENT_CONFIG } from '../../../shared/movement.js';
 import type { Terrain } from '../world/terrain.js';
 
 // The client TerrainSurface must forward the sim's reach bound (feet +
-// stepUp) into SolidWorld.topAt — before it did, a body walking into a
+// stepUp) into SolidWorld.topAt - before it did, a body walking into a
 // tall structure read the roof as its floor and the ground clamp
 // teleported it to the top. Bastion live repro: POS JUMP 10m/18m snaps
 // onto the alpha bastion hull at (-450, ~20, 110) → y≈38.
@@ -37,10 +37,10 @@ describe('client surface reach', (): void => {
       peakY = Math.max(peakY, mc.getState().pos.y);
     }
     const s = mc.getState();
-    // Never above standing eye height + step margin — the roof at y=12
+    // Never above standing eye height + step margin - the roof at y=12
     // must be unreachable by walking.
     expect(peakY).toBeLessThan(MOVEMENT_CONFIG.playerHeight + MOVEMENT_CONFIG.stepUp + 0.5);
-    // And the face must actually block — no walking through the wall.
+    // And the face must actually block - no walking through the wall.
     expect(s.pos.z).toBeLessThan(6.5);
   });
 

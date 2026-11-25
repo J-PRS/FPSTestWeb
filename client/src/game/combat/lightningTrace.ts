@@ -118,7 +118,7 @@ export function lgTrace(deps: CombatDeps, cam: THREE.Camera, traceT: { t: number
 } {
   _lgO.copy(cam.position);
   cam.getWorldDirection(_lgD);
-  // Server rewind = view + (victimPing−myPing)/2 - ghost sweeps judge
+  // Server rewind = view + (victimPing-myPing)/2 - ghost sweeps judge
   // the victim at the adjudicated epoch, not the rendered one.
   const o = { range: LG_RANGE, bounce: true, includeTeammates: false, snapPad: HEALBEAM_SNAP, coneCos2: HEALBEAM_ATTACH_COS2, ...opts };
   _lgTransit = (deps.lazyNetworkManager?.()?.serverPingMs ?? deps.lazyNetworkManager?.()?.getPing?.() ?? 0) / 2;
@@ -259,7 +259,7 @@ function sphereEntry(hitT: number, r: number, proj: number): number | null {
 
 /** Entry distance along _lgD for the player capsule at eyePos, or null.
  *  Closest-approach between the ray and the capsule's vertical axis
- *  segment, then back off the surface by sqrt(r²−d²) - the standard
+ *  segment, then back off the surface by sqrt(r²-d²) - the standard
  *  capsule-beam solve (exact for horizontal rays, ≤cm error for steep
  *  ones vs a true cylindrical cast). */
 function rayCapsuleEntry(eyePos: THREE.Vector3, hitT: number, cls: string | undefined, o: THREE.Vector3, d: THREE.Vector3, includeTeammates: boolean, snapPad = HEALBEAM_SNAP, coneCos2 = HEALBEAM_ATTACH_COS2): number | null {
@@ -282,7 +282,7 @@ function rayCapsuleEntry(eyePos: THREE.Vector3, hitT: number, cls: string | unde
   const wz = o.z - eyePos.z;
   const a = d.y;                        // axis dir is (0,1,0) → only y matters
   const b = wx * d.x + wy * d.y + wz * d.z; // w0·D (D normalized)
-  const denom = a * a - 1;                 // −(Dx²+Dz²): 0 for a vertical ray
+  const denom = a * a - 1;                 // -(Dx²+Dz²): 0 for a vertical ray
   // Unclamped line-line closest axis param, then clamp to the segment and
   // re-optimize the ray param for the clamped point.
   let s;

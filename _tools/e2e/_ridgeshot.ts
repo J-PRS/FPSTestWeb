@@ -1,4 +1,4 @@
-// ridges check: primitive wall/box structures in daylight — the spec-mat
+// ridges check: primitive wall/box structures in daylight - the spec-mat
 // path (Lambert + structSurface), not the kit path.
 import { upStack } from './env.ts';
 import { launchClient, closeClient } from './browser.ts';
@@ -16,7 +16,7 @@ try {
       p.pos.set(${x}, h + ${up}, ${z}); p.vel.set(0,0,0);
       p.yaw = ${yaw}; p.pitch = ${pitch};
       p.syncMovement && p.syncMovement(); p.markTeleport && p.markTeleport(); })()`;
-  // Walls cluster around (-85,-75) — stand SE of them looking NW.
+  // Walls cluster around (-85,-75) - stand SE of them looking NW.
   await c.page.evaluate(tp(-60, -50, 4, 2.4, -0.05));
   await new Promise(r => setTimeout(r, 2000));
   await c.page.screenshot({ path: '_tools/e2e/shots/ridges_structs.png' });

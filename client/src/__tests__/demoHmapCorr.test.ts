@@ -1,11 +1,11 @@
 // Greedy-delta HMAP corrections (_docs/2026-10-27_DEMO_HMAP_DELTA.md):
 // a ridge the coarse 96² bilinear grid flattens must be rebuilt within
-// the bound once corrections apply — peaks preserved exactly-ish.
+// the bound once corrections apply - peaks preserved exactly-ish.
 import { describe, it, expect } from 'vitest';
 import { hmapDownsample, hmapCorrections, hmapToField, upsampleGrid } from '../demo/demoHmap.js';
 import { hmHeight, type Heightfield } from '../../../shared/heightfield.js';
 
-// Sharp ridge + peak: bilinear downsampling smooths it — exactly the
+// Sharp ridge + peak: bilinear downsampling smooths it - exactly the
 // case the delta list exists for.
 const ridgeField = (size: number): Heightfield => {
   const data = new Uint8Array(size * size);
@@ -44,7 +44,7 @@ describe('HMAP corrections', (): void => {
     const fixed = hmapToField(hm);
     const errFixed = maxErr(field, fixed, hm.worldScale);
     expect(errFixed).toBeLessThan(errBare);
-    // The spike texel is the worst-error sample — it must be selected.
+    // The spike texel is the worst-error sample - it must be selected.
     expect(hm.corr!.idx.length).toBeLessThanOrEqual(12_000);
   });
   it('upsampleGrid preserves the corners', (): void => {

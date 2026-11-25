@@ -1,4 +1,4 @@
-# Native shell capabilities — beyond fullscreen + UDP
+# Native shell capabilities - beyond fullscreen + UDP
 
 2026-10-26 · research inventory for the Electrobun wrapper
 (see also `2026-10-26_NATIVE_UDP_LANE.md`)
@@ -11,7 +11,7 @@ it actually buys, ranked:
 
 ### Fullscreen exclusive + GPU control
 `BrowserWindow` supports `titleBarStyle:"hidden"` (borderless, no
-chrome) + `setWindowFullScreen` — a real-game window, not a tab.
+chrome) + `setWindowFullScreen` - a real-game window, not a tab.
 Beyond cosmetics:
 - Exclusive/borderless fullscreen beats the windowed-compositor present
   path on input-to-photon latency.
@@ -27,13 +27,13 @@ watch). Auto-record every match, clip hotkey, silent PNG screenshots.
 
 ### Notifications + presence
 - OS toasts while the window is hidden ("match found", invite,
-  friend-joined) — no browser Notification permission gating.
+  friend-joined) - no browser Notification permission gating.
 - Tray icon ("N online"), jump-list/recent rooms.
 
 ### Rich presence + deep links
-- Discord/Steam-style presence — "in duel-1" from the `/rooms` roster
+- Discord/Steam-style presence - "in duel-1" from the `/rooms` roster
   already exposed.
-- Protocol handler `kribes://join/duel-1` — one arg into `?room=`; a
+- Protocol handler `kribes://join/duel-1` - one arg into `?room=`; a
   shareable join link that lands a friend directly in the match.
 
 ### Push-to-talk / global hotkeys
@@ -43,12 +43,12 @@ screenshot key that writes to disk without a dialog.
 ### Anti-cheat attestation (the pro-client pitch)
 A signed shell is a harder-to-fake environment than a free browser:
 known viewport, no extensions, binary integrity, process checks. Not a
-kernel anticheat, but the credible "competitive client" story —
+kernel anticheat, but the credible "competitive client" story - 
 pair with the UDP lane + telemetry and it's the differentiator between
 the casual and pro tiers.
 
 ### Real perf telemetry
-Actual CPU/RSS/GPU usage, frame pacing, battery/thermal state — the
+Actual CPU/RSS/GPU usage, frame pacing, battery/thermal state - the
 things a page can't see. Correlates client stalls with server metrics
 in `/status` for both ops and automated client profiling.
 
@@ -56,13 +56,13 @@ in `/status` for both ops and automated client profiling.
 Raw HID/gamepad beyond the browser Gamepad API (flight/HOTAS sticks),
 unadjustedMouseMovement-class raw delta without Chrome flags.
 
-## Marginal / trap cards — named so we don't chase them
+## Marginal / trap cards - named so we don't chase them
 
 - **Faster rendering: no.** The webview is still Chromium's renderer +
-  JS — wrapping doesn't escape Chrome's input→frame pipeline.
-  (Electrobun's WGPU surfaces could host a native renderer someday —
+  JS - wrapping doesn't escape Chrome's input→frame pipeline.
+  (Electrobun's WGPU surfaces could host a native renderer someday - 
   that's a rewrite, not a win.)
-- **Unthrottled rAF: no.** A hidden/occluded webview still throttles —
+- **Unthrottled rAF: no.** A hidden/occluded webview still throttles - 
   the parked-tab desync class is untouched.
 - **Audio: still WebAudio.** Native VoIP is possible over the same
   socket story but it's a feature, not an upgrade.
@@ -84,5 +84,5 @@ than a tab, and the signed-shell+UDP+telemetry combo is the honest
 | PTT/global hotkeys | platform global-shortcut hook (per-OS; electrobun global-shortcut table) |
 | Telemetry | main proc samples → page or `/status` post |
 
-Each is a ~50–150-line island on top of the shell — none touches the
+Each is a ~50 - 150-line island on top of the shell - none touches the
 game protocol except the UDP lane.

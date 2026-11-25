@@ -17,7 +17,7 @@ bpy.ops.import_scene.gltf(filepath=src)
 
 meshes = [o for o in bpy.context.scene.objects if o.type == 'MESH']
 assert meshes, 'no meshes in ' + src
-# The chaingun barrel triad spins at runtime — it must stay its own node in
+# The chaingun barrel triad spins at runtime - it must stay its own node in
 # the baked GLB, so it skips the join and gets a separate small bake below.
 # The 'barrels' name sits on the glTF group node; its mesh children may
 # import unnamed, so collect descendants of that node too.
@@ -79,7 +79,7 @@ bpy.ops.mesh.select_all(action='SELECT')
 bpy.ops.uv.smart_project(angle_limit=1.15, island_margin=0.02)
 bpy.ops.object.mode_set(mode='OBJECT')
 
-# texture-baker needs UVs to exist — export the unwrapped mesh and let it
+# texture-baker needs UVs to exist - export the unwrapped mesh and let it
 # produce real mesh maps (raycast AO, mesh curvature, thickness, world normal).
 import subprocess
 uv_glb = os.path.abspath(out_prefix + '_uv.glb')
@@ -120,7 +120,7 @@ aoRamp.color_ramp.elements[0].color = (0.3, 0.3, 0.3, 1)
 aoRamp.color_ramp.elements[1].color = (1, 1, 1, 1)
 L(ao.outputs['AO'], aoRamp.inputs['Fac'])
 
-# Stains: low-freq blotchy variation like grime pooling — +-22%
+# Stains: low-freq blotchy variation like grime pooling - +-22%
 stain = N('ShaderNodeTexNoise')
 stain.inputs['Scale'].default_value = 3.5
 stain.inputs['Detail'].default_value = 3.0
@@ -136,7 +136,7 @@ L(noise.outputs['Fac'], motMul.inputs[0])
 motMul.inputs[1].default_value = 0.32
 motMul.inputs[2].default_value = 0.84
 
-# Grain: fine per-texel grain like cast/brushed metal — +-12%
+# Grain: fine per-texel grain like cast/brushed metal - +-12%
 grain = N('ShaderNodeTexNoise')
 grain.inputs['Scale'].default_value = 220.0
 grain.inputs['Detail'].default_value = 2.0
@@ -224,7 +224,7 @@ core = convex.copy()
 for _ in range(3):
     base = np.maximum.reduce([base, np.roll(base, 1, 0), np.roll(base, -1, 0), np.roll(base, 1, 1), np.roll(base, -1, 1)])
 base = (base + np.roll(base, 1, 0) + np.roll(base, -1, 0) + np.roll(base, 1, 1) + np.roll(base, -1, 1)) / 5
-# Cap base rims — small islands saturate edge-to-edge otherwise, wiping
+# Cap base rims - small islands saturate edge-to-edge otherwise, wiping
 # the wear into a flat sheet (w14 lathe showed this).
 base = np.clip(base * 1.5, 0, 0.85)
 
@@ -246,7 +246,7 @@ for _ in range(3):
 pm = np.clip(pm * (pm2 * 1.6 - 0.3), 0, 1)
 em = np.clip(base + wide * pm * 1.3, 0, 1).reshape(-1)
 
-# Normalize per-weapon median luminance to ~0.5 before shading — authored
+# Normalize per-weapon median luminance to ~0.5 before shading - authored
 # part colors range from near-black (railgun ~0.08) to mid-tan (cannon ~0.4),
 # and ACES @ 0.4 exposure crushes anything starting below ~0.2 into void.
 island = emit_px.max(axis=1) > 0.02
@@ -258,7 +258,7 @@ emit_px = np.clip(emit_px * gain, 0, 1)
 print('DBG norm med/gain:', med, float(gain))
 
 # Real raycast AO: deeper + more accurate than the Cycles AO node (which the
-# emit bake already carries at 32 samples — the two multiply fine, AO is
+# emit bake already carries at 32 samples - the two multiply fine, AO is
 # multiplicative by nature). Concave curvature adds crease darkening.
 emit_px = emit_px * (0.35 + 0.65 * ao2).reshape(-1, 1)
 emit_px = emit_px * (1.0 - 0.30 * concave).reshape(-1, 1)
@@ -266,12 +266,12 @@ emit_px = emit_px * (1.0 - 0.30 * concave).reshape(-1, 1)
 # Orientation layer: world-space normal Y = up/down facing. Up-facing
 # surfaces catch dust (lighten), down-facing pool grime (darken).
 nup = np.clip(wnz.reshape(-1) * 2.0 - 1.0, -1, 1)  # 0..1 nrm encodes -1..1
-# Hand-painted gradient: warm light pooling up, cool shadow down — tinted,
+# Hand-painted gradient: warm light pooling up, cool shadow down - tinted,
 # not neutral gray, so surfaces get directional warmth like the Unity refs.
 dust = np.clip(nup, 0, 1)[:, None] * np.array([0.17, 0.15, 0.10])
 grime = np.clip(-nup, 0, 1)[:, None] * np.array([0.13, 0.15, 0.20])
 
-# brighten edges on anything but the darkest crevice pixels — weapon albedos
+# brighten edges on anything but the darkest crevice pixels - weapon albedos
 # are dark (~0.15-0.3) so the gate must sit below that, not at ~0.5.
 lum = emit_px.max(axis=1)
 wear = em * np.clip(lum * 6.0 - 0.1, 0, 1) * 1.6
@@ -296,9 +296,9 @@ def dump_gray(name, plane):
 dump_gray('_edge', em)
 dump_gray('_grime', (0.35 + 0.65 * ao2) * (1.0 - 0.30 * concave))
 
-# No speckle — JP's refs are smooth mottled metal; random flecks read as noise.
+# No speckle - JP's refs are smooth mottled metal; random flecks read as noise.
 
-# Mild lift — the median normalization already lands us near mid-tone;
+# Mild lift - the median normalization already lands us near mid-tone;
 # this just offsets ACES crushing the bottom half.
 out = np.clip(out * 1.35 + 0.04, 0, 1)
 

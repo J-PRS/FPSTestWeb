@@ -1,5 +1,5 @@
 /**
- * Invariant-probe soak — run live rooms under several modes and assert
+ * Invariant-probe soak - run live rooms under several modes and assert
  * the global legality invariants hold on every sampled tick. A passing
  * lockstep proves rooms match; THIS proves they stay inside the rules:
  * finite kinematics, health/death agreement, bounded energy, and flag

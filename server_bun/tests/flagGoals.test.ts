@@ -15,7 +15,7 @@ function sit(o: Partial<FlagSituation> = {}): FlagSituation {
 
 describe('roleObjective', () => {
   test('hof never leaves the stand for a thief', () => {
-    // That's what light defense is for — a HoF chasing = open base.
+    // That's what light defense is for - a HoF chasing = open base.
     expect(roleObjective('hof', sit({ thief: THIEF }))).toBe(HOME);
   });
   test('hof picks up a dropped flag only in easy reach', () => {
@@ -51,7 +51,7 @@ describe('roleObjective', () => {
     expect(roleObjective('sniper', sit({ thief: THIEF }))).toBe(THIEF);
     expect(roleObjective('sniper', sit({ dropped: DROPPED }))).toBe(DROPPED);
     expect(roleObjective('sniper', sit({ escort: ESCORT }))).toBe(ESCORT);
-    // Idle: a perch ~75m toward the enemy stand, off the home pole —
+    // Idle: a perch ~75m toward the enemy stand, off the home pole - 
     // covering the approach lane without standing on the flag itself.
     const perch = roleObjective('sniper', sit(), 1, 1);
     const d = Math.hypot(perch.x - HOME.x, perch.z - HOME.z);
@@ -63,7 +63,7 @@ describe('roleObjective', () => {
   });
   test('called deny: attackers turn for the enemy flag over the thief', () => {
     const deny = sit({ thief: THIEF, deny: ENEMY });
-    // The thief is at our lip — a kill isn't guaranteed, taking THEIR
+    // The thief is at our lip - a kill isn't guaranteed, taking THEIR
     // flag is. Attackers fold to the grab; defenders keep the chase.
     expect(roleObjective('offense', deny)).toBe(ENEMY);
     expect(roleObjective('infiltrator', deny)).toBe(ENEMY);
@@ -81,7 +81,7 @@ describe('roleObjective', () => {
     expect(sweat.x).toBeLessThanOrEqual(30 + 40 * 2.5); // capped lead
   });
   test('K-out: sweaty + stranded + the goal near base wins', () => {
-    // 200m from home with both flags home and nothing to do — the
+    // 200m from home with both flags home and nothing to do - the
     // corpse is a free teleport to the wave/post. Any role, but only
     // the sweaty press it: the pub bot jogs back like everyone else.
     const stranded = sit({ me: { x: 200, z: 0 }, sweat: 0.9 });
@@ -89,7 +89,7 @@ describe('roleObjective', () => {
       expect(wantKOut(r, stranded)).toBe(true);
     }
     expect(wantKOut('offense', sit({ me: { x: 200, z: 0 } }))).toBe(false);
-    // Live flag work out here vetoes it — a flag in play means the
+    // Live flag work out here vetoes it - a flag in play means the
     // valuable goal is HERE, not at the respawn.
     expect(wantKOut('offense', sit({ ...stranded, thief: THIEF }))).toBe(false);
     expect(wantKOut('offense', sit({ ...stranded, dropped: DROPPED }))).toBe(false);

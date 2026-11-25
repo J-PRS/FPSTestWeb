@@ -1,4 +1,4 @@
-// Offline UAL retarget bake — the same pipeline PlayerModel would run at
+// Offline UAL retarget bake - the same pipeline PlayerModel would run at
 // load, executed here and shipped as public/assets/anims/<variant>.glb.
 // Runtime prefers the baked file so no client ever flashes bind pose or
 // pays the resample; the runtime bake stays as the dev fallback.
@@ -14,7 +14,7 @@ import type * as THREE from 'three';
 import type { GLTFLoader as GLTFLoaderT } from 'three/addons/loaders/GLTFLoader.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
-// This file also runs as emitted JS under client/.animbake-tmp/ — walk up
+// This file also runs as emitted JS under client/.animbake-tmp/ - walk up
 // until the dir whose client/node_modules/three exists.
 function findClient(start: string): string {
   let d = start;
@@ -32,7 +32,7 @@ const mod = (p: string) => pathToFileURL(path.join(NM, p)).href;
 
 const THREE = await import(mod('build/three.module.js')) as typeof import('three');
 const { GLTFLoader } = await import(mod('examples/jsm/loaders/GLTFLoader.js')) as { GLTFLoader: typeof GLTFLoaderT };
-// Repacked model GLBs are meshopt-quantized — without the decoder the
+// Repacked model GLBs are meshopt-quantized - without the decoder the
 // parse promise never settles and the bake exits silently.
 const { MeshoptDecoder } = await import(mod('examples/jsm/libs/meshopt_decoder.module.js')) as {
   MeshoptDecoder: { ready: Promise<void>; decode(buffer: ArrayBuffer, count: number, size: number, source: Uint8Array, offset: number): Uint8Array };
@@ -43,11 +43,11 @@ const { GLTFExporter } = await import(mod('examples/jsm/exporters/GLTFExporter.j
     parse(input: THREE.Object3D, onDone: (r: ArrayBuffer) => void, onErr: (e: Error) => void, opts?: object): void;
   };
 };
-// Logger (pulled in by playerUal) installs browser hooks at module load —
+// Logger (pulled in by playerUal) installs browser hooks at module load - 
 // stub the two listeners it touches; nothing else DOM runs headlessly.
 (globalThis as Record<string, unknown>).window ??= { addEventListener: () => {}, location: { search: '' } };
 (globalThis as Record<string, unknown>).document ??= { addEventListener: () => {} };
-// GLTFExporter serializes through FileReader — a Blob-backed shim is all
+// GLTFExporter serializes through FileReader - a Blob-backed shim is all
 // it needs for buffer-only output.
 (globalThis as Record<string, unknown>).FileReader ??= class {
   result: unknown = null;
@@ -78,7 +78,7 @@ const RIGS: Record<string, string> = {
 
 // GLTFLoader's image paths need a DOM (ImageBitmap/canvas). The bake only
 // needs joints + animations, so texture references are stripped from the
-// JSON chunk before parse — materials degrade harmlessly.
+// JSON chunk before parse - materials degrade harmlessly.
 function stripTextures(glb: Buffer): ArrayBuffer {
   const jsonLen = glb.readUInt32LE(12);
   const json = JSON.parse(glb.subarray(20, 20 + jsonLen).toString('utf8'));
@@ -115,7 +115,7 @@ function loadGlb(file: string): Promise<{ scene: THREE.Object3D; animations: THR
   });
 }
 
-// SPECS urls are web-rooted '/assets/models/…' — map to disk for the
+// SPECS urls are web-rooted '/assets/models/...' - map to disk for the
 // headless loader injected into bakeUALClips.
 const env = { loadGltf: (url: string) => loadGlb(url.replace(/^.*assets\/models\//, '')) };
 
@@ -133,7 +133,7 @@ for (const [variant, glb] of Object.entries(RIGS)) {
   const baked = await bakeUALClips(scene as THREE.Object3D, variant, env);
   // A marker-only pack would still satisfy loadBakedUALClips' non-empty
   // check and leave the rig with zero real clips at runtime.
-  if (baked.size <= (baked.has('__holdbake1') ? 1 : 0)) { console.log(`${variant}: no real clips — skipped`); continue; }
+  if (baked.size <= (baked.has('__holdbake1') ? 1 : 0)) { console.log(`${variant}: no real clips - skipped`); continue; }
   // Export the bone hierarchy only: a mesh-free armature scene keeps the
   // pack small; clip tracks bind by node name at load.
   const armature = new THREE.Scene();
@@ -148,10 +148,10 @@ for (const [variant, glb] of Object.entries(RIGS)) {
     while (top.parent && top.parent !== scene) top = top.parent;
     const clone = top.clone(true);
     clone.position.set(0, 0, 0); clone.quaternion.identity(); clone.scale.set(1, 1, 1);
-    // The holdbake marker clip is empty — meshopt repacks strip it. The
+    // The holdbake marker clip is empty - meshopt repacks strip it. The
     // armature root extras carry the same flag so -ke packs keep it.
     if (baked.has('__holdbake1')) {clone.userData = { holdbake1: 1 };}
-    // Clip tracks only need named joint nodes — meshes inside the cloned
+    // Clip tracks only need named joint nodes - meshes inside the cloned
     // armature (Vexa parents hers under it) would ship megabytes of
     // geometry nobody loads.
     const meshes: THREE.Object3D[] = [];

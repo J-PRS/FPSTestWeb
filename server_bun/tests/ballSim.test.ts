@@ -7,7 +7,7 @@ import {
 } from '../../shared/ballSim.ts';
 import type { Heightfield } from '../../shared/heightfield.ts';
 
-// The ball sim's committed-path guarantees — the authority and every
+// The ball sim's committed-path guarantees - the authority and every
 // client predictor run this same function, so every trigger and segment
 // kind has to fire identically on both ends. ballCaps pins the speed
 // ceilings; this pins the state machine underneath them.
@@ -34,7 +34,7 @@ describe('ballSim state machine', () => {
     const b = mk({ y: BALL_BASE_RADIUS * 1 + 0.01 }, { x: 1, y: -1, z: 0 });
     const kind = stepBall(b, DT, FLAT, null, true);
     expect(Math.hypot(b.vx, b.vy, b.vz)).toBe(0);
-    expect(kind).toBeNull(); // settle is not a segment — no broadcast
+    expect(kind).toBeNull(); // settle is not a segment - no broadcast
   });
 
   it('a resting ball wakes on the stall clock and launches at the target', () => {
@@ -68,7 +68,7 @@ describe('ballSim state machine', () => {
     expect(b.vz).toBeGreaterThan(0);
   });
 
-  it('enrage timeout teleports near the target — authority only', () => {
+  it('enrage timeout teleports near the target - authority only', () => {
     const a = mk({ y: 50 }, { x: 40, y: -10, z: 15 });
     const speedBefore = Math.hypot(a.vx, a.vy, a.vz);
     a.enraged = true; a.enrageTimer = BALL_ENRAGE_TIMEOUT;
@@ -82,11 +82,11 @@ describe('ballSim state machine', () => {
     // Surface drop: radius + margin above ground, never clipped into the collider.
     const gy = a.y - a.radius;
     expect(gy).toBeGreaterThanOrEqual(BALL_TELE_MARGIN - 0.01);
-    // The teleport's reflect rewrites direction, not magnitude — the only
+    // The teleport's reflect rewrites direction, not magnitude - the only
     // drift allowed is the enrage accel + gravity applied this same tick.
     expect(Math.abs(Math.hypot(a.vx, a.vy, a.vz) - speedBefore))
       .toBeLessThan((BALL_ENRAGE_FORCE + 10) * DT);
-    // Predictor path: no teleport — it lets the ball fly and waits for
+    // Predictor path: no teleport - it lets the ball fly and waits for
     // the authority's segment to snap it.
     const p = mk({ y: 50 });
     p.enraged = true; p.enrageTimer = BALL_ENRAGE_TIMEOUT;
@@ -101,11 +101,11 @@ describe('ballSim state machine', () => {
     expect(b.vy).toBeCloseTo(10 * BALL_BOUNCE - (-28) * DT, 1); // reflected, minus this step's gravity
   });
 
-  it('an overspeed impact lands at half elasticity — thud, not ricochet', () => {
+  it('an overspeed impact lands at half elasticity - thud, not ricochet', () => {
     const b = mk({ y: BALL_BASE_RADIUS + 0.001 }, { x: 0, y: -(BALL_OVERSPEED + 20), z: 0 });
     stepBall(b, DT, FLAT, null, true);
     // Half the incoming 120-ish impact velocity survives (gravity this
-    // step deepens dot slightly before the reflect) — still a thud.
+    // step deepens dot slightly before the reflect) - still a thud.
     expect(b.vy).toBeLessThan(BALL_OVERSPEED * 0.65);
     expect(b.vy).toBeGreaterThan(0);
   });
@@ -119,7 +119,7 @@ describe('ballSim state machine', () => {
     expect(b.health).toBe(0);
   });
 
-  it('a below-min-speed ball without a target stays parked — stall needs prey', () => {
+  it('a below-min-speed ball without a target stays parked - stall needs prey', () => {
     const b = mk({ y: BALL_BASE_RADIUS }, { x: 0, y: 0, z: 0 });
     for (let i = 0; i < Math.ceil(BALL_STALL_TIME / DT) + 10; i++) {
       expect(stepBall(b, DT, FLAT, null, true)).toBeNull();

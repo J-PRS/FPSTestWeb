@@ -6,8 +6,8 @@ import type { Terrain } from '../world/terrain.js';
 import { DEPLOY_ITEMS } from '../../../shared/deployItems.js';
 import { WEAPONS, WeaponType } from '../../../shared/weapons.js';
 
-// Player-deployable chaingun turret — the suppression emplacement. Same
-// language as the handheld chaingun: the barrels ARE the gun — three fat
+// Player-deployable chaingun turret - the suppression emplacement. Same
+// language as the handheld chaingun: the barrels ARE the gun - three fat
 // pipes on an exposed spinning rotor, collar bearing, receiver drum and
 // an ammo box slung low. Sprays REAL chaingun bolts (weapon row 3,
 // 250 m/s flat) at ~7/s inside a shorter envelope than the rocket
@@ -15,15 +15,15 @@ import { WEAPONS, WeaponType } from '../../../shared/weapons.js';
 // mount folds to two discs.
 
 const RANGE = DEPLOY_ITEMS.cgturret.range!;
-// Spray cadence — the wire pulse (DEPLOY_ITEMS.fireInterval) is the
+// Spray cadence - the wire pulse (DEPLOY_ITEMS.fireInterval) is the
 // server's coarse damage tick; the mount itself spits ~7 bolts a second.
 const FIRE_INTERVAL = 0.15;
 const BOLT_SPEED = WEAPONS[WeaponType.Chaingun]!.speed;
-const TURN_RATE = 5.5;      // rad/s — CG mounts track fast, it's their job
+const TURN_RATE = 5.5;      // rad/s - CG mounts track fast, it's their job
 const AIM_TOL = 0.09;
-const MUZZLE = new THREE.Vector3(0, 0, 1.5); // rotor face, head-local — XY comes from the live barrel angle
+const MUZZLE = new THREE.Vector3(0, 0, 1.5); // rotor face, head-local - XY comes from the live barrel angle
 const BARREL_COUNT = 3;
-const CLUSTER_R = 0.22;    // barrel circle radius — gatling, not a pipe pair
+const CLUSTER_R = 0.22;    // barrel circle radius - gatling, not a pipe pair
 const BARREL_LEN = 1.5;
 const SPIN_MAX = 18;       // rad/s rotor speed at full rate
 
@@ -36,7 +36,7 @@ _brass.userData.__wearInt = 2.2;
 const _glow = new THREE.MeshBasicMaterial({ color: 0xFF_AA_55 });
 const _geoBase = new THREE.CylinderGeometry(0.8, 1.1, 0.6, 8);
 const _geoMast = new THREE.CylinderGeometry(0.26, 0.36, 1.1, 6);
-// Gatling head — fat tapered pipes on a collar bearing, brass axle down
+// Gatling head - fat tapered pipes on a collar bearing, brass axle down
 // the middle, stubby receiver drum behind, ammo box slung underneath.
 const _geoBarrel = new THREE.CylinderGeometry(0.085, 0.11, BARREL_LEN, 8);
 const _geoThroat = new THREE.CylinderGeometry(0.11, 0.13, 0.14, 8);
@@ -49,7 +49,7 @@ const _geoEye = new THREE.SphereGeometry(0.16, 6, 5);
 const _v = new THREE.Vector3();
 const _aim = new THREE.Vector3();
 
-// All CG mounts share instanced part meshes — the ~14 real meshes per
+// All CG mounts share instanced part meshes - the ~14 real meshes per
 // mount became ~14 draws each; instance matrices compose straight from
 // group/head/rotor locals so slew, spin-up, and unfold need no walk.
 const POOL_CAP = 128;
@@ -132,7 +132,7 @@ export class DeployCg {
   private flashT = 0;
   private fireCd = DEPLOY_ITEMS.cgturret.armS!;
   private nextBarrel = 0;
-  private spinV = 0;                 // rotor wind-up — fires at speed
+  private spinV = 0;                 // rotor wind-up - fires at speed
   private idleSpin = Math.random() * Math.PI * 2;
   unfoldT = 0;
 
@@ -146,7 +146,7 @@ export class DeployCg {
     this.slot = poolFor(scene).free.pop() ?? -1;
 
     this.head.position.y = 1.25;
-    // Rotor sits fully ahead of the head pivot — barrels end at z=0 so
+    // Rotor sits fully ahead of the head pivot - barrels end at z=0 so
     // pitching can never sweep them through the mast behind.
     this.rotor.position.z = 0.25;
     this.head.add(this.rotor);
@@ -166,7 +166,7 @@ export class DeployCg {
     this.syncMatrices();
   }
 
-  /** Write this mount's instance slots from group/head/rotor transforms —
+  /** Write this mount's instance slots from group/head/rotor transforms - 
    *  the real meshes are pool-owned; the nodes only carry the slew/spin
    *  state and the flash sprite. */
   private syncMatrices(): void {
@@ -194,7 +194,7 @@ export class DeployCg {
     }
   }
 
-  /** Returns {muzzle, vel} when a bolt leaves a barrel — caller spawns
+  /** Returns {muzzle, vel} when a bolt leaves a barrel - caller spawns
    *  the real CG Projectile (offline) or the wire paints the burst
    *  (connected). LOS-gated like the sentry: no spray through dirt. */
   update(dt: number, enemies: { pos: THREE.Vector3; vel: THREE.Vector3; alive: boolean }[]):
@@ -212,12 +212,12 @@ export class DeployCg {
       const d2 = this.pos.distanceToSquared(e.pos);
       if (d2 < bestD2) { bestD2 = d2; best = e; }
     }
-    // Rotor wind-up — spools while it has a target, spins down idle.
+    // Rotor wind-up - spools while it has a target, spins down idle.
     this.spinV = Math.max(0, Math.min(SPIN_MAX, this.spinV + (best ? dt * 10 : -dt * 8)));
     this.rotor.rotation.z += this.spinV * dt;
     if (!best) { this.scan(dt); this.syncMatrices(); return null; }
 
-    // Lead the runner — a real bolt has travel time, aim at where the
+    // Lead the runner - a real bolt has travel time, aim at where the
     // target will be, not where it is.
     const dist = Math.sqrt(bestD2);
     const flight = dist / BOLT_SPEED;
@@ -231,7 +231,7 @@ export class DeployCg {
     this.fireCd = FIRE_INTERVAL;
     this.flashT = 0.06;
     this.spinV = SPIN_MAX;
-    // Bolt leaves the NEXT barrel on the spinning cluster — muzzle is the
+    // Bolt leaves the NEXT barrel on the spinning cluster - muzzle is the
     // live rotor angle, not a fixed side offset.
     const bi = this.nextBarrel;
     this.nextBarrel = (this.nextBarrel + 1) % BARREL_COUNT;
@@ -259,7 +259,7 @@ export class DeployCg {
     return Math.abs(dy) <= AIM_TOL && Math.abs(dp) <= AIM_TOL;
   }
 
-  /** Muzzle→aim LOS over terrain — same 8-sample march the sentry does:
+  /** Muzzle→aim LOS over terrain - same 8-sample march the sentry does:
    *  a CG bolt is a flat line, so a ridge in the way means hold fire. */
   private blockedTo(x: number, y: number, z: number): boolean {
     this.head.updateWorldMatrix(true, false);
@@ -274,7 +274,7 @@ export class DeployCg {
   }
 
   private scan(dt: number): void {
-    this.idleSpin += dt * 1.4; // faster idle sweep — sentry-on-alert read
+    this.idleSpin += dt * 1.4; // faster idle sweep - sentry-on-alert read
     this.head.rotation.y = this.idleSpin;
     this.head.rotation.x *= 1 - Math.min(1, dt * 4);
   }
@@ -301,6 +301,6 @@ export class DeployCg {
       this.slot = -1;
     }
     this.flash.material.dispose(); // per-instance SpriteMaterial
-    // Shared geometries/materials intentionally not disposed — module-owned.
+    // Shared geometries/materials intentionally not disposed - module-owned.
   }
 }

@@ -1,4 +1,4 @@
-# Medium rig joint map — mannequin bones measured in meters, relative to the
+# Medium rig joint map - mannequin bones measured in meters, relative to the
 # pelvis. Blender frame after glTF import: the medium GLB's skeleton is cm-scale
 # (armature world identity), so positions are scaled by 0.01 here.
 import bpy, json

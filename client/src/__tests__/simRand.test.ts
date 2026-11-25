@@ -2,11 +2,11 @@ import { describe, it, expect, afterEach } from 'vitest';
 import { lcg32, simRngSeed, simRng, simRand } from '../../../shared/simRand.js';
 
 // The demo-verification contract: a recorded seed must reproduce the
-// identical dice stream on replay — that's what makes a fabricated
+// identical dice stream on replay - that's what makes a fabricated
 // spawn event detectable instead of indistinguishable from luck.
 
 describe('simRand', () => {
-  afterEach(() => { simRng(() => 0.5); }); // park the stream — no ambient leaks between tests
+  afterEach(() => { simRng(() => 0.5); }); // park the stream - no ambient leaks between tests
 
   it('same seed produces the identical stream', () => {
     const a = lcg32(12_345);
@@ -44,7 +44,7 @@ describe('simRand', () => {
     expect(simRand()).toBe(a);
   });
 
-  it('simRngSeed is idempotent across re-seed — a replay can re-arm mid-run', () => {
+  it('simRngSeed is idempotent across re-seed - a replay can re-arm mid-run', () => {
     simRngSeed(9);
     simRand(); simRand();
     simRngSeed(9);
@@ -53,7 +53,7 @@ describe('simRand', () => {
   });
 
   it('save/restore resumes mid-stream and draw count tracks consumption', () => {
-    // The sync-report pair — {state, draws} fingerprints "a consumer
+    // The sync-report pair - {state, draws} fingerprints "a consumer
     // drew a random the other run didn't" (the classic desync signature).
     const r = lcg32(77);
     const lead = [r(), r(), r()];

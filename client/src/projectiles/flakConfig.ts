@@ -5,7 +5,7 @@ import { WEAPONS } from '../../../shared/weapons.js';
 import type { ProjectileConfig } from './types.js';
 
 // UT flak shard: fast jagged chunk that bounces off terrain a few times
-// and only damages on direct hits — no explosion, no AOE.
+// and only damages on direct hits - no explosion, no AOE.
 export const FLAK_CONFIG: ProjectileConfig = {
   name: 'flak',
   displayName: 'Flak Cannon',
@@ -22,7 +22,7 @@ export const FLAK_CONFIG: ProjectileConfig = {
   forceMultiplier: 0,
   aoeDamage: 0,
   aoeRadius: 0,
-  vfx: 'flak', // air-burst bloom — shell fragments, not a ground fireball
+  vfx: 'flak', // air-burst bloom - shell fragments, not a ground fireball
   damageColor: '#ffaa33',
   trailColors: [
     new THREE.Color(1, 0.75, 0.3),
@@ -58,7 +58,7 @@ export const FLAK_CONFIG: ProjectileConfig = {
   bounceRestitution: WEAPONS[6].bounceRestitution,
   bounceFriction: WEAPONS[6].bounceFriction,
   maxBounces: WEAPONS[6].maxBounces,
-  // Short single-lane streak like the chaingun tracer, but wider/longer —
+  // Short single-lane streak like the chaingun tracer, but wider/longer - 
   // a shard is slower and heavier than a bullet, it should read as a
   // tumbling chunk, not a laser flick.
   ribbonTrail: true,

@@ -3,7 +3,7 @@ import { waterCrossingFx } from './waterSplash.js';
 
 // One locomotion-FX pass for every actor type. The local player, network
 // remotes and offline bots each resolve their own "carving / burning"
-// signals — input+sim, the wire bits, the bot brain — then land here, so a
+// signals - input+sim, the wire bits, the bot brain - then land here, so a
 // teammate drags the same roostertail and burns the same plume no matter
 // who drives. Emitted per frame by all three; effectDust owns the particle
 // look, this file owns WHO emits and WHEN.
@@ -15,7 +15,7 @@ export function isCarvingSki(vel: THREE.Vector3, grounded: boolean, ski: boolean
   return ski && grounded && vel.x * vel.x + vel.z * vel.z > 10;
 }
 
-/** The slice of EffectsManager the locomotion pass needs — so the local
+/** The slice of EffectsManager the locomotion pass needs - so the local
  *  player's callback sink and the remotes' EffectsManager both satisfy it. */
 export interface LocomotionFxSink {
   spawnJetpack(pos: THREE.Vector3): void;

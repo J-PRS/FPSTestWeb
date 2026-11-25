@@ -55,9 +55,9 @@ makes that reachable. See `webtransport.md`.
 - Shared links: send `/pub/<room>` or `/?server=https://play.jprice.app`. Do not send
   `localhost` links, because they point at the recipient's own machine.
 
-## Static hosting (Cloudflare Workers Static Assets — live)
+## Static hosting (Cloudflare Workers Static Assets - live)
 
-`dist/` is served from the `anabatic` Worker's static assets — the OCI box
+`dist/` is served from the `anabatic` Worker's static assets - the OCI box
 stays API/game traffic only and the CDN is the unmetered path for the bundle.
 Asset-only Worker (no `main`, `run_worker_first=false` default): requests that
 match an asset are served by the platform and **never invoke Worker code**, so
@@ -73,21 +73,21 @@ rem && npx wrangler deploy        (reads client/wrangler.jsonc)
 ```
 
 - `client/wrangler.jsonc` holds the config: `assets.directory = ./dist`,
-  `not_found_handling = "single-page-application"` (native SPA fallback —
+  `not_found_handling = "single-page-application"` (native SPA fallback -
   `/quickjoin`, `/pub/<room>`, `/s/<room>` all serve the app; replaced the old
   `_redirects` file, which Workers rejects as a redirect loop),
   `routes` with `custom_domain` for apex + www.
 - `public/_headers` carries the security headers (`_headers` files are honored
   by Workers assets): nosniff, no-referrer, XFO DENY, Permissions-Policy,
   HSTS 1y (no includeSubDomains), immutable cache for hashed `/assets/*`. No
-  Cross-Origin-* or CSP — the client calls `play.jprice.app` cross-origin
+  Cross-Origin-* or CSP - the client calls `play.jprice.app` cross-origin
   and uses Workers/blob URLs/ws+wt, both break under stock hardening templates.
 - `server.json` in `public/` points the deploy at `https://play.jprice.app`; any
   remote host (any source) resolves through `/join` first since `eefbb9a4` + the
   server.json/named-path follow-up.
 - Migrated off Cloudflare Pages 2026-11-16 (Pages is maintenance-mode; Workers
   static assets is the successor). The `anabatic` Pages project is kept only to
-  reserve the `anabatic.pages.dev` name — its deploy was replaced with a
+  reserve the `anabatic.pages.dev` name - its deploy was replaced with a
   one-file redirect to `anabatic.gg` so no stale client is served.
 
 Verified 2026-10-29 while the Pages deploy was up: headless Chrome loaded the

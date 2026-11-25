@@ -4,7 +4,7 @@ import { TickLoop } from '../../src/TickLoop.ts';
 import { mkRoom } from './harness.ts';
 
 // Fault containment: a room that throws every tick must not take the
-// process or its neighbors down — 10 consecutive failures quarantine it,
+// process or its neighbors down - 10 consecutive failures quarantine it,
 // its humans are ejected through the normal removal funnel, and the name
 // frees for a fresh instance.
 describe('room quarantine', () => {
@@ -13,7 +13,7 @@ describe('room quarantine', () => {
   it('a room whose sim throws every tick drains at 10 and frees its name', () => {
     const room = mkRoom({ bots: 0 });
     room.players.addPlayer('victim');
-    // A sim that detonates each tick — the realistic shape of a room
+    // A sim that detonates each tick - the realistic shape of a room
     // gone bad (spec data, corrupt state), not a one-off exception.
     room.sims.push({ name: 'bang', tick() { throw new Error('boom'); } });
     const removed: string[] = [];
@@ -38,7 +38,7 @@ describe('room quarantine', () => {
     well.players.addPlayer('tenant');
     // mkRoom names every room 't'; the streak map is name-keyed, so a
     // same-named healthy neighbor would erase the sick one's streak on
-    // every good tick (prod can't collide — the map key IS the name).
+    // every good tick (prod can't collide - the map key IS the name).
     (well as { name: string }).name = 'well';
     const rooms = new Map([['t', sick], ['well', well]]);
     const loop = new TickLoop(rooms, ops(), () => {});
@@ -51,7 +51,7 @@ describe('room quarantine', () => {
     expect(well.players.getPlayer('tenant')).toBeTruthy();
   });
 
-  it('a transient failure resets the streak — 9 throws then a good tick survives', () => {
+  it('a transient failure resets the streak - 9 throws then a good tick survives', () => {
     const room = mkRoom({ bots: 0 });
     room.players.addPlayer('victim');
     let armed = true;
@@ -59,7 +59,7 @@ describe('room quarantine', () => {
     const rooms = new Map([['t', room]]);
     const loop = new TickLoop(rooms, ops(), () => {});
     for (let i = 0; i < 9; i++) loop.tickRoomGuarded(room, wallMs(Date.now() + i * 50));
-    armed = false; // root cause clears — the room should live on
+    armed = false; // root cause clears - the room should live on
     for (let i = 9; i < 20; i++) loop.tickRoomGuarded(room, wallMs(Date.now() + i * 50));
     expect(loop.quarantinedRooms().length).toBe(0);
     expect(rooms.has('t')).toBe(true);

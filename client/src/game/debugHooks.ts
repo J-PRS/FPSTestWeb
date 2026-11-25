@@ -15,8 +15,8 @@ export interface DebugHooksDeps {
 }
 
 // URL-param debug hooks for headless screenshots:
-//   ?yaw=<deg>&pitch=<deg>  — initial look direction
-//   ?dummy[&dummypitch=<deg>] — spawn a RemotePlayer ~4m ahead facing us,
+//   ?yaw=<deg>&pitch=<deg> - initial look direction
+//   ?dummy[&dummypitch=<deg>] - spawn a RemotePlayer ~4m ahead facing us,
 //     re-placed in front of the camera every frame so it's always in frame
 // Returns the per-frame dummy tick, or null when ?dummy is absent.
 export function applyDebugHooks(deps: DebugHooksDeps): ((dt: number) => void) | null {
@@ -25,7 +25,7 @@ export function applyDebugHooks(deps: DebugHooksDeps): ((dt: number) => void) | 
 
   if (qp.has('yaw')) {player.yaw = (Number.parseFloat(qp.get('yaw')!) || 0) * Math.PI / 180;}
   if (qp.has('pitch')) {player.pitch = (Number.parseFloat(qp.get('pitch')!) || 0) * Math.PI / 180;}
-  // ?dummylineup — three real RemotePlayers (light/medium/heavy) pinned
+  // ?dummylineup - three real RemotePlayers (light/medium/heavy) pinned
   // side by side in front of the camera for class-body screenshots.
   if (qp.has('dummylineup')) {
     const spots: [id: string, cls: 'light' | 'medium' | 'heavy', off: number][] = [
@@ -70,7 +70,7 @@ export function applyDebugHooks(deps: DebugHooksDeps): ((dt: number) => void) | 
 
   return (_dt: number): void => {
     const fx = Math.sin(player.yaw), fz = Math.cos(player.yaw);
-    // Float above eye — never buried in terrain
+    // Float above eye - never buried in terrain
     dummy.teleportTo(scratch.set(player.pos.x + fx * 4, player.pos.y + 2, player.pos.z + fz * 4));
     const m = dummy.model?.object3D;
     deps.logger.debug(`[dummy] pos=${dummy.position.toArray().map((v): string => v.toFixed(1)).join(',')} modelPos=${m ? m.getWorldPosition(scratch).toArray().map((v): string => v.toFixed(1)).join(',') : 'none'} visible=${m?.visible} scale=${m?.scale.x.toFixed(3)}`);

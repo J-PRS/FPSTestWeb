@@ -9,7 +9,7 @@ describe('InputStream.reset (reconnect epoch)', () => {
     const s = new InputStream();
     s.sendMove(MOVE, ROT, () => {});
     s.sendMove({ ...MOVE, jump: 1 }, ROT, () => {});
-    // New room echoes a small inputSeq — without reset(), every old-room
+    // New room echoes a small inputSeq - without reset(), every old-room
     // entry (all seq > it) would replay.
     s.reset();
     expect(s.inputsAfter(0)).toHaveLength(0);
@@ -20,7 +20,7 @@ describe('InputStream.reset (reconnect epoch)', () => {
     const sent: unknown[] = [];
     s.sendMove(MOVE, ROT, (m) => sent.push(m));
     s.reset();
-    // Same held input as before the flap — must still emit: the server
+    // Same held input as before the flap - must still emit: the server
     // never saw the release/edge that died on the dead lane.
     s.sendMove(MOVE, ROT, (m) => sent.push(m));
     expect(sent).toHaveLength(2);

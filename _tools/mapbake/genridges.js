@@ -1,4 +1,4 @@
-// genridges.js — bake recipe for the ridges field (maps/ridges.bin), the
+// genridges.js - bake recipe for the ridges field (maps/ridges.bin), the
 // ORIGINAL peaks terrain kept as its own map after the 2026-10-18 plateau
 // rebake took over peaks.bin.
 //

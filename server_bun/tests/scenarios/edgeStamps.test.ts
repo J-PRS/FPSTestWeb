@@ -27,7 +27,7 @@ describe('stamped input edges', () => {
   it('a late-stamped edge accelerates for its real slice, not the whole tick', () => {
     const stamped = speed(drive(5), 'p1');
     const uniform = speed(drive(undefined), 'p1');
-    // ~5ms of thrust vs ~50ms — the tail slice lands in the sim's
+    // ~5ms of thrust vs ~50ms - the tail slice lands in the sim's
     // sub-step accumulator (vz may still read 0 this tick; the residue
     // applies next tick). Assert ordering, not an absolute floor.
     expect(uniform).toBeGreaterThan(stamped * 2);
@@ -35,7 +35,7 @@ describe('stamped input edges', () => {
   });
 
   it('a forged deep-past ageMs clamps instead of time-traveling', () => {
-    // 60s ago is absurd on any link — clamps to the transit+jitter
+    // 60s ago is absurd on any link - clamps to the transit+jitter
     // window (~50ms floor), so it replays as a nearly-full-window edge:
     // bounded generosity, not arbitrary replay.
     const forged = speed(drive(60_000), 'p1');

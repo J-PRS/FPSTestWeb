@@ -1,10 +1,10 @@
-# UI / HUD review — 2026-10-19
+# UI / HUD review - 2026-10-19
 
 Code-level review of `client/src/ui` (hud.ts, hud/dom.ts, hud.css, scoreboard.ts,
 indicators.ts, minimap.ts, commandmap.ts, hudStats.ts) plus the menu files.
-No code changes — findings only. Prioritized P1–P3.
+No code changes - findings only. Prioritized P1 - P3.
 
-## P1 — high leverage
+## P1 - high leverage
 
 ### Information density (hudStats, ~15 spans/frame)
 `HudStats` paints health, energy, armor, speed×3, kills, state, ping, loss,
@@ -23,7 +23,7 @@ jitter, fps, slots every frame. Telemetry competes with the crosshair.
 Score, timer, team scores, held-count, classic-score live in separate
 corners. Consolidate into one top-center "match strip" to reduce eye travel.
 
-## P2 — medium
+## P2 - medium
 
 ### Health / energy
 - `HealthBarSystem` (15KB): verify smooth lerp on damage + low-health pulse
@@ -56,7 +56,7 @@ corners. Consolidate into one top-center "match strip" to reduce eye travel.
 - Throttle scoreboard DOM updates to ~4 Hz, batch writes.
 - `indicators.ts` (10KB): avoid per-frame `getBoundingClientRect`; use transforms.
 
-## P3 — low
+## P3 - low
 
 ### Frag / kill feed
 - `FragMessages.ts` + `shotFeed.ts`: fade + slide, stack without overlap,

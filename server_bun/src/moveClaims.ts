@@ -8,7 +8,7 @@ import { wallNow , wallMs, type WallMs } from './wallClock.ts';
 import { CLIENT_STATUS_MASK } from '../../shared/status.ts';
 import { inv } from '../../shared/invariants.ts';
 
-// Movement-claim family — position reports, declared teleports, and the
+// Movement-claim family - position reports, declared teleports, and the
 // plausibility judge that guards them. Split from MessageHandler so the
 // dispatch surface stays a routing table; all room/sim hooks arrive
 // through the host surface below.
@@ -19,15 +19,15 @@ export interface MoveHost {
   broadcast(msg: ServerMessage, excludePlayerId?: string): void;
   hb(key: string, n?: number): void;
   hbMax(key: string, v: number): void;
-  /** Room-side announce gate — first position report broadcasts join. */
+  /** Room-side announce gate - first position report broadcasts join. */
   announceIfInWorld(player: PlayerState): void;
   moveAuthority(): boolean;
-  /** Held input riding the volatile position stream — a superseding
+  /** Held input riding the volatile position stream - a superseding
    *  datagram-style input path next to the change-only inputMove
    *  edges: seq-ungated (monotonicity is enforced by the position
    *  seq gate at the call site), so a lost frame costs nothing. */
   moveInput?(playerId: string, input: { forward: number; right: number; jump: number; ski: number; jet?: number }, status?: number, seq?: number, ageMs?: number): boolean | void;
-  /** Highest inputMove edge seq consumed so far — held-state frames
+  /** Highest inputMove edge seq consumed so far - held-state frames
    *  older than it must not resurrect a released key. */
   inputSeqOf?(playerId: string): number;
   moveReport(playerId: string, pos: Vec3, yaw: number, vel?: Vec3, inputSeq?: number, rttMs?: number):
@@ -45,12 +45,12 @@ export interface MoveHost {
 }
 
 export class MoveClaims {
-  /** Declared-warp cadence — TL beacons are ≥4s apart (TL_COOLDOWN),
+  /** Declared-warp cadence - TL beacons are ≥4s apart (TL_COOLDOWN),
    *  joins/respawns are one-offs, so 3s leaves every legal warp free
    *  while a teleport-spam client eats plausibility corrections instead
    *  of free relocation. */
   private lastTeleport = new Map<string, number>();
-  /** Throttles the offender-facing warn — a spamming client would otherwise
+  /** Throttles the offender-facing warn - a spamming client would otherwise
    *  receive a serverWarn per claim, the same log-IO flood shape the
    *  invalid-message throttle covers. */
   private lastTeleportWarn = new Map<string, number>();
@@ -67,7 +67,7 @@ export class MoveClaims {
     if (!player || player.isDead) {return;}
 
     const now = wallNow();
-    // Liveness stamps on ANY well-formed report — a seq-regressed or
+    // Liveness stamps on ANY well-formed report - a seq-regressed or
     // plausibility-rejected client is still connected; gating lastSeen
     // inside the judge gates idle-reaps an actively-talking player.
     player.lastSeen = now;
@@ -85,7 +85,7 @@ export class MoveClaims {
 
     // Judge mode: divergence is an anti-cheat SIGNAL, never a correction.
     // The shadow sim replays snapshot inputs at fixed ticks while the
-    // client integrates per-frame — honest play drifts past tolerance
+    // client integrates per-frame - honest play drifts past tolerance
     // routinely, and snapping the client on sim drift IS the warp
     // players feel. reconcile() still counts divergences for kicks;
     // the client's own report stays truth (as updatePosition applies).
@@ -94,10 +94,10 @@ export class MoveClaims {
     this.h.announceIfInWorld(player);
     if (msg.ping !== undefined) {player.ping = Math.min(Math.max(1, msg.ping), 2000);}
     pushRewindSample(player, now);
-    // Don't broadcast immediately — batched in tickUpdate
+    // Don't broadcast immediately - batched in tickUpdate
   }
 
-  /** Held input rides the volatile frame — the superseding-stream
+  /** Held input rides the volatile frame - the superseding-stream
    *  input path. Two gates: the position seq must be the newest seen
    *  (an unordered older frame must not resurrect a released key),
    *  and the frame's inputSeq must cover the newest edge already
@@ -114,7 +114,7 @@ export class MoveClaims {
 
     // inputSeq (not the frame seq) anchors the probe: it's the count of
     // inputMove events the client had consumed when it took this snapshot.
-    // msg.ping is the client's own RTT measure riding this frame — the
+    // msg.ping is the client's own RTT measure riding this frame - the
     // judge credits it as link-transit staleness (see moveJudge).
     if (msg.aim !== undefined) {this.noteGhost(playerId, player, msg.aim, now);}
   }
@@ -133,7 +133,7 @@ export class MoveClaims {
     this.h.ghostSweep?.(playerId, aimId, aim);
   }
 
-  /** Authority mode: the sim owns position — the report only feeds it
+  /** Authority mode: the sim owns position - the report only feeds it
    *  yaw/vel hints and carries ping + liveness. Corrections still flow
    *  on divergence (tighter tolerance/throttle inside the sim). */
   private applyAuthority(playerId: string, player: PlayerState, msg: Extract<ClientMessage, { type: 'position' }>,
@@ -165,14 +165,14 @@ export class MoveClaims {
 
   /** Cheat prevention: position plausibility. Compares CONSECUTIVE reports
    *  (lastPosCheck* updates even on reject), so a rejected position
-   *  doesn't poison every subsequent check — the old version measured
+   *  doesn't poison every subsequent check - the old version measured
    *  each new report against a stale accepted pos, spiralling into
    *  permanent rejection once a player got >threshold away.
    *  Returns false when the report is rejected (still counting up the
    *  force-accept streak); true accepts, including the >10 force-accept
    *  resync for a client persisting past corrections. */
   private plausible(playerId: string, player: PlayerState, msg: Extract<ClientMessage, { type: 'position' }>, now: number): boolean {
-    // NaN math fails every comparison below — which would LOOK like a
+    // NaN math fails every comparison below - which would LOOK like a
     // reject, except the first report seeds the anchor unconditionally
     // (line ~140) and authority mode feeds the sim after this returns
     // true. One non-finite claim would poison both.
@@ -185,7 +185,7 @@ export class MoveClaims {
       player.lastPosCheckPos = Object.assign({}, msg.position);
       return true;
     }
-    // Field-wise anchor update — plausible() runs per position report
+    // Field-wise anchor update - plausible() runs per position report
     // (~20Hz/player), a spread per call is steady GC churn on the
     // hottest ingest path (same class as §2.63).
     const dx = msg.position.x - player.lastPosCheckPos.x;
@@ -198,13 +198,13 @@ export class MoveClaims {
     player.lastPosCheckPos.z = msg.position.z;
     // Reject only genuine impossibilities: >50m in one report, or speed
     // beyond any legit combination of skiing + knockback + jetpack.
-    // The window has to be a REAL window — position reports stream at
+    // The window has to be a REAL window - position reports stream at
     // 20Hz, so dt > ~0.5s means the report chain broke (transport blip,
     // hidden tab, transport switch), and the accumulated distance over
     // a dead interval isn't speed evidence (34s gap → 589m at 17m/s
     // used to reject). Reseat the anchor and resume measuring.
     // A correction we just sent snaps the client's reports onto sim
-    // truth — but reports emitted before the packet landed still come
+    // truth - but reports emitted before the packet landed still come
     // from the old trajectory and would all read as impossible speed.
     // Mute the check while those in-flight reports drain (grace covers
     // ~2 RTTs of stragglers).
@@ -222,7 +222,7 @@ export class MoveClaims {
     player.consecutiveRejects += 1;
     this.h.hb('posrej');
     this.h.hbMax('posrejSpeed', speed);
-    // Send correction on the first reject of a streak only — no flood.
+    // Send correction on the first reject of a streak only - no flood.
     // The warn follows the same rule: every report in a reject streak is
     // the same divergence (unique text also defeats logger burst-collapse),
     // so per-reject logging is ~20 warns/s of pure noise per offender.
@@ -238,12 +238,12 @@ export class MoveClaims {
           rotation: validState.rotation,
         });
         // COMMIT the anchor: reseat the check point AT the corrected
-        // position. We just told the client to teleport there — its
+        // position. We just told the client to teleport there - its
         // post-snap report legitimately sits ~far from the rejected
         // pos we recorded above, and without this reseat it is
         // guaranteed-rejected, accumulates to the >10 force-accept,
         // flips lastValid to the far anchor, and the next correction
-        // snaps the client BACK — the infinite ping-pong. One anchor,
+        // snaps the client BACK - the infinite ping-pong. One anchor,
         // one commit: either the client lands at the correction
         // (accepts immediately) or keeps fighting (rejects count up
         // to the force-accept, which then sticks).
@@ -262,20 +262,20 @@ export class MoveClaims {
   }
 
   // Declared discontinuity (warp beacon, respawn): position arrives
-  // pre-accepted — reseat the plausibility anchor so the NEXT report
+  // pre-accepted - reseat the plausibility anchor so the NEXT report
   // deltas from here instead of measuring a 50m jump as a speedhack.
   handleTeleport(playerId: string, msg: Extract<ClientMessage, { type: 'teleport' }>): void {
     const player = this.h.playerManager.getPlayer(playerId);
     if (!player || player.isDead) {return;}
     // lastValid* below are written directly, bypassing updatePosition's
-    // finite gate — a non-finite warp claim must die here, not after.
+    // finite gate - a non-finite warp claim must die here, not after.
     if (!Number.isFinite(msg.position.x + msg.position.y + msg.position.z
         + msg.velocity.x + msg.velocity.y + msg.velocity.z
         + msg.rotation.yaw + msg.rotation.pitch)) {return;}
     const now = wallNow();
     // Honor EVERY declared warp: the client already moved, so refusing
     // the reseat just recreates the warp as impossibly-fast pos reports
-    // (the force-accept loop) and starves observers of the relay — the
+    // (the force-accept loop) and starves observers of the relay - the
     // drop never stopped the warp anyway. Abuse is a violation count
     // toward the same kick wiring the diverge counter feeds.
     if ((this.lastTeleport.get(playerId) ?? 0) > now) {
@@ -283,7 +283,7 @@ export class MoveClaims {
       // Counted, not surfaced: legit flows (resync reseat + respawn,
       // beacon + death) land inside the window honestly, so serverWarn
       // stays for connection-class notices the player can act on.
-      logger.warn('teleport spam: inside cadence window — honored, counted', { playerId });
+      logger.warn('teleport spam: inside cadence window - honored, counted', { playerId });
     }
     this.lastTeleport.set(playerId, now + 3000);
     // Authority mode: the shadow owns position, so a declared warp only
@@ -298,7 +298,7 @@ export class MoveClaims {
     // land it anyway.
     if (this.h.moveAuthority() && this.refuseForgedReseat(playerId, player, msg, now)) {return;}
     // A declared warp landing under the floor is the same buried-body
-    // seed a bad spawn is — counted, never refused (the client already
+    // seed a bad spawn is - counted, never refused (the client already
     // moved; refusing recreates the warp as impossibly-fast reports).
     const tg = this.h.playerManager.groundAt?.(msg.position.x, msg.position.z);
     inv('teleport-above-ground', tg === undefined || !Number.isFinite(tg) || msg.position.y >= tg - 0.5,
@@ -307,7 +307,7 @@ export class MoveClaims {
     player.lastPosCheckTime = wallNow();
     player.consecutiveRejects = 0;
     this.h.playerManager.updatePosition(playerId, msg.position, msg.rotation, msg.velocity, undefined);
-    // updatePosition only touches lastValid on a seq bump — a declared
+    // updatePosition only touches lastValid on a seq bump - a declared
     // teleport has no seq, so seat it manually or the next correction
     // would snap the player back to BEFORE the warp
     player.lastValidPosition = Object.assign({}, msg.position);
@@ -316,10 +316,10 @@ export class MoveClaims {
     player.hasReceivedPosition = true;
     this.h.announceIfInWorld(player);
     this.h.moveResync(playerId, msg.position, msg.rotation.yaw);
-    // Reports already in flight predate the warp — same drain window
+    // Reports already in flight predate the warp - same drain window
     // corrections and respawns get.
     this.muteJudges(player, playerId, now);
-    // Pre-warp samples are a different location entirely — keeping them
+    // Pre-warp samples are a different location entirely - keeping them
     // lets lag-comp rewind land the shooter/target back at the corpse.
     player.history.length = 0;
     pushRewindSample(player, now);
@@ -351,12 +351,12 @@ export class MoveClaims {
   }
 
   /** Resync claim (alt-tab catch-up): the client is about to snap onto
-   *  our stored truth, which makes that truth a declared discontinuity —
+   *  our stored truth, which makes that truth a declared discontinuity -
    *  same seat discipline as a teleport. Without this the pre-stall
    *  anchor and the hidden interval's stale reports fight the fresh
    *  ones: the shadow stays frozen, StateHash reads a permanent desync,
    *  and every shot claim spawns "implausible" until reconnect.
-   *  No teleport broadcast — the stored pos hasn't moved, so remote
+   *  No teleport broadcast - the stored pos hasn't moved, so remote
    *  clients already interpolate to it. */
   handleResyncSeat(playerId: string): void {
     const player = this.h.playerManager.getPlayer(playerId);
@@ -367,7 +367,7 @@ export class MoveClaims {
     player.consecutiveRejects = 0;
     this.h.moveResync(playerId, player.position, player.rotation.yaw);
     this.muteJudges(player, playerId, now);
-    // Pre-stall rewind samples are a different timeline — same poison as
+    // Pre-stall rewind samples are a different timeline - same poison as
     // the pre-warp history a teleport clears.
     player.history.length = 0;
     pushRewindSample(player, now);
@@ -375,7 +375,7 @@ export class MoveClaims {
 
   /** Every re-seat (correction out, respawn, room hop, teleport) must
    *  mute BOTH judges for the drain window: plausibility via the grace
-   *  timestamp, the shadow sim via moveMute/markReseated — in-flight
+   *  timestamp, the shadow sim via moveMute/markReseated - in-flight
    *  pre-warp reports otherwise read as speedhacks on one judge or
    *  divergences on the other. */
   private muteJudges(player: PlayerState, playerId: string, now: number): void {

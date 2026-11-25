@@ -39,10 +39,10 @@ setSharedEnv({ thinkProf: undefined });
 console.log(`n=${N} roomStep=${(wall / 200).toFixed(2)}ms/tick`);
 console.log('  sims  :', [...simMs.entries()].sort((a, b) => b[1] - a[1]).map(([k, v]) => `${k}=${(v / 200).toFixed(3)}`).join(' '));
 
-// Records+fanout — the OTHER n²: every recipient distance-checks every
+// Records+fanout - the OTHER n²: every recipient distance-checks every
 // record every tick. capSoak only times room.sims, so this phase's real
 // share at scale was invisible until now. Send targets are socketless
-// bots in a harness room — the CPU cost (checks+encode) is what counts.
+// bots in a harness room - the CPU cost (checks+encode) is what counts.
 const fan = new TickFanout({ recordsBuilt: 0, recordsSuppressed: 0, recordsIdleReaped: 0, recordsSent: 0, recordsTierSkipped: 0, bytesSent: 0, tickFramesDropped: 0 }, () => {});
 const players = room.players.getAllPlayers();
 let recMs = 0, fanMs = 0;

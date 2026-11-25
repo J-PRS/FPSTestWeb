@@ -1,12 +1,12 @@
 /**
- * netsoak.ts — networked real-match fidelity soak.
+ * netsoak.ts - networked real-match fidelity soak.
  *
  *   LOG_LEVEL=debug bun _tools/e2e/netsoak.ts [--secs 120] [--bots 12] [--map lagoon]
  *
  * One headless client joins a bot-populated CTF room on a REAL server
  * over the wire. Collects the three fidelity signals a matchSim can't
  * see: client DESYNC audit lines (replica vs server divergence), the
- * server 'Room health' funnel (claims/rejects/applied damage — dropped
+ * server 'Room health' funnel (claims/rejects/applied damage - dropped
  * damage instances show up here), and /metrics tick-lag at the end.
  * LOG_LEVEL=debug is required or the Room health lines never print.
  */
@@ -56,7 +56,7 @@ try {
   await client.waitFor(`t.world.remotePlayers.entities.size >= 1`, 30000);
   console.log(`\n=== boot ===`);
   console.log(`nav→connected: ${tConn}ms wall`);
-  // Console lines fire before our handler attaches; the marks persist —
+  // Console lines fire before our handler attaches; the marks persist - 
   // read them out of the page directly.
   const marks = await client.test<[string, number][]>(
     `performance.getEntriesByType('mark').filter(m => m.name.startsWith('load:')).map(m => [m.name.slice(5), Math.round(m.startTime)])`);
@@ -64,7 +64,7 @@ try {
   for (const [name, t] of marks) { console.log(`  ${name}: +${t - prev}ms (total ${t}ms)`); prev = t; }
   for (const l of prof) console.log(`  ${l}`);
   const remotes = await client.test<number>(`t.world.remotePlayers.entities.size`);
-  console.log(`room populated (${remotes} remotes) — soaking ${SECS}s wall`);
+  console.log(`room populated (${remotes} remotes) - soaking ${SECS}s wall`);
 
   await new Promise((r) => setTimeout(r, SECS * 1000));
 

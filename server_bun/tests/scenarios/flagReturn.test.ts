@@ -11,7 +11,7 @@ describe('scenario: flag return on touch', () => {
     players[0]!.team = 'alpha';
     players[1]!.team = 'bravo';
 
-    // Drop bravo's flag at midfield — the bravo defender touching it
+    // Drop bravo's flag at midfield - the bravo defender touching it
     // returns it home without a carrier having to score anything.
     const flag = room.flags!.flags.get('bravo')!;
     flag.state = 'dropped';
@@ -19,7 +19,7 @@ describe('scenario: flag return on touch', () => {
     flag.dropT = 30;
     flag.droppedAt = Date.now();
 
-    // Keep the alpha bot far away — nearestTouching picks the closest
+    // Keep the alpha bot far away - nearestTouching picks the closest
     // player, and an alpha in range would grab instead of return.
     players[0]!.position = { x: -100, y: 60, z: -100 };
     players[1]!.position = { x: 0, y: 60, z: 0 };

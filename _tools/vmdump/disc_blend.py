@@ -39,7 +39,7 @@ for i in range(len(polys)):
     for j in range(i + 1, len(polys)):
         a, b = polys[i], polys[j]
         if a['obj'] == b['obj']:
-            continue  # different PARTS only — same-mesh coplanar adjacency is fine
+            continue  # different PARTS only - same-mesh coplanar adjacency is fine
         if a['n'].dot(b['n']) < 0.9999: continue
         if abs(a['n'].dot(b['c']) + a['d']) > 0.0005: continue  # b's center on a's plane
         # overlap test: any of b's verts inside any of a's tris (fan-triangulate)

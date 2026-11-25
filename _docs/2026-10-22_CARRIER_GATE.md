@@ -1,22 +1,22 @@
 # Capper Carrier-Gate Fix
 
-**Status:** partial — Edit 1 + Edit 4 + Edit 5 shipped; arrival deceleration abandoned (wrong tool)
+**Status:** partial - Edit 1 + Edit 4 + Edit 5 shipped; arrival deceleration abandoned (wrong tool)
 **Owner:** capper strike (bot AI)
-**Living doc — update as fixes land.** Companion to `_docs/2026-10-15_CAPPER_STRIKE.md`.
+**Living doc - update as fixes land.** Companion to `_docs/2026-10-15_CAPPER_STRIKE.md`.
 
 ## Problem
 
-The capper (flag carrier) can park 20–32 m short of home and drop the flag
-instead of scoring. Soak autopsy (oasis s1): 90 s stalled at odHome 20–32,
+The capper (flag carrier) can park 20 - 32 m short of home and drop the flag
+instead of scoring. Soak autopsy (oasis s1): 90 s stalled at odHome 20 - 32,
 move state `mv=---P` (parked, no ski/jet/jump). Across the 3 disjoint
-seed sets the honest scoreboard is caps/run ≈ 0.82–0.85, grabV ≈ 20–22 m/s
-mean (per-run 15–55) — roughly half the 50 m/s noob floor.
+seed sets the honest scoreboard is caps/run ≈ 0.82 - 0.85, grabV ≈ 20 - 22 m/s
+mean (per-run 15 - 55) - roughly half the 50 m/s noob floor.
 
 The stall-escape (`!ctx.running` → botLines stall escape) was already live
 (measured: ctx.running is true on 225/225 carrying thinks, false otherwise).
 The leak is elsewhere: the **park decision itself** does not distinguish a
 carrier from a non-carrying runner, so a carrier can satisfy the park gate
-and brake 20–30 m short of home.
+and brake 20 - 30 m short of home.
 
 ## Research basis (revised 2026-10-22, v3)
 
@@ -24,17 +24,17 @@ and brake 20–30 m short of home.
   - *Seek* drives through the target at full speed → "moth buzzing around a light bulb"
     overshoot/orbit. **This is the park↔jump churn.**
   - *Arrival* (ramp velocity to zero inside stopping radius) is the WRONG
-    tool for carriers near home — it kills speed and makes the carrier a
+    tool for carriers near home - it kills speed and makes the carrier a
     sitting duck. Tried twice, both regressed peaks carry 70.9→0s.
   - *Offset pursuit:* steer toward a point offset from a moving target at a
-    given radius — "fly-by" not collision. **Application:** grab-orbit at
+    given radius - "fly-by" not collision. **Application:** grab-orbit at
     pickup radius. Already done for runners; carrier exception for vertical
     orbit.
   - *Path following / flow fields:* follow a predetermined path spine, stay
     within radius. **Application:** terrain-trap bounce (~30s at 110-220m).
 
 - **Tribes is about speed and trajectory, not deceleration.** A capper's
-  speed IS the game — you don't slow down to land on the pole, you aim your
+  speed IS the game - you don't slow down to land on the pole, you aim your
   trajectory to hit the touch ring at speed (like a strafing run). The 50 m/s
   grab target requires maintaining speed through the stand, not bleeding it.
   Deceleration should be used **very sparingly**.
@@ -54,7 +54,7 @@ and brake 20–30 m short of home.
   someone grabs it. The carrier must re-grab if alone.
 
 - **Correction log (2026-10-15):** "Never infer a flag's semantics from the
-  goal builder's source — instrument it and count." `ctx.running` is true on
+  goal builder's source - instrument it and count." `ctx.running` is true on
   225/225 carrying thinks; `ctx.runner` is the role flag (428/428).
 
 ## Root cause in `shared/botMoves.ts`
@@ -68,12 +68,12 @@ satisfied this and park-braked 20-30m short. This is the "parked at
 odHome 20-32" defect.
 
 The breath/perch block (line ~217) gates on `!ctx.runner`, which correctly
-excludes carriers (runners don't perch — parking to refill tank makes them a
+excludes carriers (runners don't perch - parking to refill tank makes them a
 sitting duck). This was correct as-is; do NOT change it.
 
 ## Fix plan
 
-### Edit 1 — Park block: exclude carriers (SHIPPED)
+### Edit 1 - Park block: exclude carriers (SHIPPED)
 ```ts
 // Before:
 if (ctx.posted && spd0 > 1.5 && toward && od < ring + (spd0 * spd0) / 60) {
@@ -81,7 +81,7 @@ if (ctx.posted && spd0 > 1.5 && toward && od < ring + (spd0 * spd0) / 60) {
 if (ctx.posted && !ctx.running && spd0 > 1.5 && toward && od < ring + (spd0 * spd0) / 60) {
 ```
 
-### Edit 2 — Arrival deceleration: ABANDONED (wrong tool)
+### Edit 2 - Arrival deceleration: ABANDONED (wrong tool)
 Reynolds arrival (ramp velocity to zero) was attempted twice:
 1. Park at 30m → regressed peaks carry 70.9→0s (carrier stopped, became
    a sitting duck, bots killed him, flag dropped).
@@ -90,7 +90,7 @@ Reynolds arrival (ramp velocity to zero) was attempted twice:
 
 **Lesson:** Tribes is about speed and trajectory. Deceleration kills the
 carrier's defense (speed) and makes him a target. The correct approach for
-the park-short defect is NOT to decelerate — it's to **not park at all**
+the park-short defect is NOT to decelerate - it's to **not park at all**
 (Edit 1 already does this). The grab-orbit brake (lap detector) handles
 the overshoot case for runners; carriers should use offset pursuit (orbit
 at pickup radius) and path-following (route home), not deceleration.
@@ -100,16 +100,16 @@ impact (Edit 5). If a carrier overshoots the pole at speed, the fix is
 better *aiming* (offset pursuit around the stand) and *routing*
 (path-following home), not braking.
 
-### Edit 3 — Breath/perch block: NO CHANGE (reverted)
+### Edit 3 - Breath/perch block: NO CHANGE (reverted)
 Original `!ctx.runner` exclusion is correct. Carriers (runners by role)
-must not perch — parking to refill tank makes them a sitting duck.
+must not perch - parking to refill tank makes them a sitting duck.
 
-### Edit 4 — Drop-and-never-score (SHIPPED, RoomFlags.ts)
+### Edit 4 - Drop-and-never-score (SHIPPED, RoomFlags.ts)
 Clear `airborneBy` + `throwFrom` on carrier death (drop) and capture
 (home return). Prevents the ex-thrower guard from leaking across a flag
 return and blocking re-grab.
 
-### Edit 6 — Apex jetting (SHIPPED, botMoves.ts)
+### Edit 6 - Apex jetting (SHIPPED, botMoves.ts)
 Jet at the apex when the no-thrust arc won't reach the next peak:
 ```ts
 private apexNeedsJet(ctx, pos): boolean {
@@ -129,7 +129,7 @@ No regression (capRun 3/3 pass, capStat identical to baseline).
 Edit 1 alone. The park block was designed for non-carrying runners on the
 enemy stand (posted anchors). It was firing for carriers (who are also
 `ctx.runner` by role) and braking them 20-30m short of home. Adding
-`!ctx.running` excludes carriers. No deceleration needed — the carrier
+`!ctx.running` excludes carriers. No deceleration needed - the carrier
 just runs home at speed, and the grab-orbit brake handles any overshoot.
 
 ## Measurement protocol (established)
@@ -137,7 +137,7 @@ just runs home at speed, and the grab-orbit brake handles any overshoot.
 - 3 disjoint seed sets, ~48 runs each, 6 maps.
 - Metrics: caps/run, grabV (m/s).
 - Noise floor: <0.05 caps/run or <2 m/s grabV across ~126 runs is noise.
-- Baseline: caps/run ≈ 0.82–0.85, grabV ≈ 20–22 m/s mean (per-run 15–55).
+- Baseline: caps/run ≈ 0.82 - 0.85, grabV ≈ 20 - 22 m/s mean (per-run 15 - 55).
 - Target: 50 m/s grab, good cap times.
 
 ## Tuning constants (shared/botTuning.ts relevant entries)
@@ -150,17 +150,17 @@ just runs home at speed, and the grab-orbit brake handles any overshoot.
 - `crawlHopGd`: crawl hop distance
 - `breathRise` / `breathArm` / `breathHold`: tank thresholds
 - `mountE`: mount energy floor
-- `skiVetoRise`: 2.7 (m) — steep-climb grade that releases ski (low-speed)
-- `skiVetoSpeed`: 10 (m/s) — below this on a steep grade, don't ski
+- `skiVetoRise`: 2.7 (m) - steep-climb grade that releases ski (low-speed)
+- `skiVetoSpeed`: 10 (m/s) - below this on a steep grade, don't ski
 
 ## Landmines
 
-- `ctx.running` is NOT a role flag — it's true only while carrying. `ctx.runner`
+- `ctx.running` is NOT a role flag - it's true only while carrying. `ctx.runner`
   is the role flag (true for all cappers all the time). Conflating them is the
   bug. Every gate must ask "am I carrying?" (`ctx.running`) separately from
   "am I a capper?" (`ctx.runner`).
 - The grab-orbit brake's `belowFlag` widening (3× watchGd for carriers below
-  elevated home) must NOT be removed — it's the fix for the vertical orbit.
+  elevated home) must NOT be removed - it's the fix for the vertical orbit.
 - `park` releases the walk key (forward input overrides friction). A carrier
   who parks to bleed speed must still re-engage walk once below arrivalSpeed,
   or he stalls permanently. The crawl transition handles this.
@@ -181,11 +181,11 @@ just runs home at speed, and the grab-orbit brake handles any overshoot.
 - [x] Edit 4 shipped: RoomFlags airborneBy/throwFrom clear on drop + capture
 - [x] Edit 5 shipped: tactical ski-release (brief friction tap before steep hills, carriers only)
 - [x] Edit 6 shipped: apex jetting (jet at apex when no-thrust arc won't reach next peak)
-- [~] Edit 2 (arrival deceleration): **abandoned — wrong tool.** Tribes is
+- [~] Edit 2 (arrival deceleration): **abandoned - wrong tool.** Tribes is
   about speed and trajectory. Deceleration kills defense and makes carriers
   sitting ducks. Tactical ski-release (Edit 5) is the correct, sparing use.
 - [x] Edit 3: reverted (original `!ctx.runner` was correct)
 - [ ] Run 3-seed measurement on Edit 1 + Edit 4 + Edit 5 + Edit 6, compare to baseline
 - [ ] If terrain-trap bounce persists, apply path-following (flow field /
-  precomputed route home) — NOT full deceleration
+  precomputed route home) - NOT full deceleration
 - [ ] Update this doc with results

@@ -4,9 +4,9 @@ import { mkRoom, step, pin, freeze, watch } from './harness.ts';
 import type { Room } from '../../src/Room.ts';
 import type { PlayerState } from '../../src/types.ts';
 
-// Tribes Rabbit (T2 rules): NO flag at match start — the first corpse
+// Tribes Rabbit (T2 rules): NO flag at match start - the first corpse
 // of the match drops it. Whoever grabs it is the rabbit: the only legal
-// damage pairing is one involving the rabbit, EXCEPT the bottom feeder —
+// damage pairing is one involving the rabbit, EXCEPT the bottom feeder - 
 // last place on the leaderboard can hit/be hit by anyone.
 
 function mkRabbit(bots = 3): { room: Room; players: PlayerState[] } {
@@ -32,7 +32,7 @@ function shoot(room: Room, shooter: PlayerState, target: PlayerState, at: { x: n
   return hp - target.health;
 }
 
-/** Kill `victim` — the funnel call that drops/spawns the flag. */
+/** Kill `victim` - the funnel call that drops/spawns the flag. */
 function kill(room: Room, victim: PlayerState): void {
   room.players.applyDamage(victim.id, 10000);
   room.flagCarrierDied(victim.id); // the funnel path CombatHandler calls
@@ -79,10 +79,10 @@ describe('scenario: rabbit mode', () => {
     expect(room.flags!.carrierId()).toBe(grabber.id);
   });
 
-  it('open season while no rabbit exists — hunters can kill each other', () => {
+  it('open season while no rabbit exists - hunters can kill each other', () => {
     const { room, players } = mkRabbit();
     const [h1, h2] = players as [PlayerState, PlayerState];
-    // Park everyone else — a bot left mid-lane can eat the bolt (any
+    // Park everyone else - a bot left mid-lane can eat the bolt (any
     // skill-roll rng draw shifts the whole room stream; don't depend on it).
     scatter(room, [h1, h2]);
     freeze(room, h1.id, { x: 40, y: 32, z: 0 });
@@ -100,15 +100,15 @@ describe('scenario: rabbit mode', () => {
     room.tickFlags(0.05);
     expect(flag.carrier).toBe(rabbit.id);
 
-    // Board: rabbit + h1 + h2 mid-table, dead victim strictly last — the
+    // Board: rabbit + h1 + h2 mid-table, dead victim strictly last - the
     // bottom-feeder exemption must not leak into hunter-vs-hunter here.
     room.ffaScores.set(victim.id, 0);
     room.ffaScores.set(rabbit.id, 9);
     room.ffaScores.set(h1.id, 3);
     room.ffaScores.set(h2.id, 3);
-    // All four participants are live bots — silence the hunters' brains
+    // All four participants are live bots - silence the hunters' brains
     // too or one hunts the frozen rabbit mid-test, drops the flag, and
-    // flips the room back to open season (correctly — just not staged).
+    // flips the room back to open season (correctly - just not staged).
     freeze(room, rabbit.id, { x: 80, y: 32, z: 0 });
     room.bots.quiet.add(h1.id);
     room.bots.quiet.add(h2.id);
@@ -126,16 +126,16 @@ describe('scenario: rabbit mode', () => {
     const flag = room.flags!.flags.get('alpha')!;
     pin(room, rabbit.id, { ...flag.pos });
     room.tickFlags(0.05);
-    // Make `bottom` strictly last: everyone else has points — a min-tie
+    // Make `bottom` strictly last: everyone else has points - a min-tie
     // now resolves to ONE feeder (id order), not the whole tied field.
     room.ffaScores.set(victim.id, 9);
     room.ffaScores.set(rabbit.id, 5);
     room.ffaScores.set(other.id, 3);
-    // Same brain-silence as above — a live hunter brain can kill the
+    // Same brain-silence as above - a live hunter brain can kill the
     // staged rabbit and flip open season mid-shot.
     room.bots.quiet.add(bottom.id);
     room.bots.quiet.add(other.id);
-    // bottom (0 pts, last) hits `other` (3 pts) — legal despite both hunters
+    // bottom (0 pts, last) hits `other` (3 pts) - legal despite both hunters
     expect(shoot(room, bottom, other, { x: 60, y: 32, z: 0 })).toBeGreaterThan(0);
   });
 
@@ -154,7 +154,7 @@ describe('scenario: rabbit mode', () => {
     expect(room.ffaScores.get(rabbit.id) ?? 0).toBeGreaterThanOrEqual(3);
   });
 
-  it('a dropped flag stays locked — only the bottom feeder brawls', () => {
+  it('a dropped flag stays locked - only the bottom feeder brawls', () => {
     const { room, players } = mkRabbit(5);
     const [victim, rabbit, h1, h2, h3] = players as [PlayerState, PlayerState, PlayerState, PlayerState, PlayerState];
     scatter(room, players);
@@ -164,7 +164,7 @@ describe('scenario: rabbit mode', () => {
     pin(room, rabbit.id, { ...flag.pos });
     room.tickFlags(0.05);
     pin(room, rabbit.id, { x: 30, y: 32, z: -30 });
-    kill(room, rabbit); // flag loose again — but it exists, so season is closed
+    kill(room, rabbit); // flag loose again - but it exists, so season is closed
     expect(flag.state).toBe('dropped');
 
     room.ffaScores.set(victim.id, 9);

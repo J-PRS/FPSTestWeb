@@ -35,13 +35,13 @@ function prettifyMapName(file: string): string {
 
 
 
-/** Header text — "CAPTURE THE FLAG · Dangerous Crossing". The map arg
+/** Header text - "CAPTURE THE FLAG · Dangerous Crossing". The map arg
 
  *  arrives already resolved server-side (spec.name ?? spec filename);
 
  *  the filename fallback gets prettified (katabatic_bare → Katabatic Bare).
 
- *  Spec-less rooms play the built-in field — label it "Default" so the
+ *  Spec-less rooms play the built-in field - label it "Default" so the
 
  *  title still carries both halves (UT/Quake convention: mode · map). */
 
@@ -97,15 +97,15 @@ export type SbRow = {
 
   team?: TeamId; sheep?: number | null; bot?: boolean;
 
-  /** Armor class — 'light' | 'medium' | 'heavy', rides the roster. */
+  /** Armor class - 'light' | 'medium' | 'heavy', rides the roster. */
 
   cls?: string;
 
-  /** Seconds since last spawn/respawn — null while dead. */
+  /** Seconds since last spawn/respawn - null while dead. */
 
   alive?: number | null;
 
-  /** HA/A/S/W/ST/I — % of this life spent in each locomotion bucket. */
+  /** HA/A/S/W/ST/I - % of this life spent in each locomotion bucket. */
 
   asw?: AswSplit | null;
 
@@ -127,13 +127,13 @@ const CLASS_SHORT: Record<string, string> = { light: 'LGT', medium: 'MED', heavy
 
  *  frag leader; tdm sends kill pts to the TEAM score, leaving personal
 
- *  PTS empty — frags are the only rank either way. */
+ *  PTS empty - frags are the only rank either way. */
 
 const FRAG_RANKED: ReadonlySet<string> = new Set(
   Object.entries(MODES).filter(([, m]): boolean => m.fragRanked === true).map(([k]): string => k));
 
 const scoreboardPing = (ping: number | string | null): string => {
-  if (ping == null) {return '—';}
+  if (ping == null) {return '-';}
   if (typeof ping === 'string') {return ping;}
   return String(Math.round(ping));
 };
@@ -142,7 +142,7 @@ const scoreboardPing = (ping: number | string | null): string => {
 
 /** Row ordering per mode. Objective modes (ctf, flagrun, rabbit) pay
 
- *  personal pts for caps/returns/damage/hold-time — pts is the honor
+ *  personal pts for caps/returns/damage/hold-time - pts is the honor
 
  *  board there. Kill modes rank by frags. Both end on deaths + name so
 
@@ -168,7 +168,7 @@ export function rankRows(mode: string | undefined, rows: SbRow[]): SbRow[] {
 
 
 
-// textContent, not innerHTML — display names will be player-chosen
+// textContent, not innerHTML - display names will be player-chosen
 
 // strings; interpolating them raw is a stored-XSS hole in waiting.
 
@@ -178,7 +178,7 @@ function sbRowEl(r: SbRow, num = ''): HTMLTableRowElement {
 
   tr.className = `${r.self ? 'self' : ''}${r.dead ? ' dead' : ''}${r.team ? ` sb-${r.team}` : ''}`;
 
-  const cells = [String(r.frags), String(r.deaths), r.score === null ? '—' : String(r.score), r.net ?? '—', scoreboardPing(r.ping), r.sheep == null ? '—' : `${Math.round(r.sheep)}%`, r.alive == null ? '—' : `${r.alive}s`];
+  const cells = [String(r.frags), String(r.deaths), r.score === null ? '-' : String(r.score), r.net ?? '-', scoreboardPing(r.ping), r.sheep == null ? '-' : `${Math.round(r.sheep)}%`, r.alive == null ? '-' : `${r.alive}s`];
 
   const numTd = document.createElement('td');
 
@@ -188,7 +188,7 @@ function sbRowEl(r: SbRow, num = ''): HTMLTableRowElement {
 
   const nameTd = document.createElement('td');
 
-  // Bots carry a literal [BOT] badge in the name — a diamond/dot glyph
+  // Bots carry a literal [BOT] badge in the name - a diamond/dot glyph
 
   // in front would be a second legend saying the same thing.
 
@@ -199,11 +199,11 @@ function sbRowEl(r: SbRow, num = ''): HTMLTableRowElement {
 
   const clsTd = document.createElement('td');
 
-  // Three-letter class codes (T2 board convention) — a full word's width
+  // Three-letter class codes (T2 board convention) - a full word's width
 
   // for a three-value column is wasted; HVY over HEV is the era spelling.
 
-  clsTd.textContent = r.cls ? (CLASS_SHORT[r.cls] ?? r.cls.slice(0, 3).toUpperCase()) : '—';
+  clsTd.textContent = r.cls ? (CLASS_SHORT[r.cls] ?? r.cls.slice(0, 3).toUpperCase()) : '-';
 
   clsTd.className = `sb-cls-${r.cls ?? 'none'}`;
 
@@ -230,7 +230,7 @@ function sbRowEl(r: SbRow, num = ''): HTMLTableRowElement {
       span.textContent = String(r.asw![k]);
       aswTd.append(span);
     });
-  } else {aswTd.textContent = '—';}
+  } else {aswTd.textContent = '-';}
   tr.append(aswTd);
   // Loco windows 1/2/5/10/15s - same asw palette, no label (the
   // displacement story reads across the window chain, not one number).
@@ -244,7 +244,7 @@ function sbRowEl(r: SbRow, num = ''): HTMLTableRowElement {
       span.textContent = v;
       locoTd.append(span);
     });
-  } else {locoTd.textContent = '—';}
+  } else {locoTd.textContent = '-';}
   tr.append(locoTd);
 
   return tr;
@@ -269,7 +269,7 @@ export class Scoreboard {
 
   private countdownEl: HTMLElement | null;
 
-  /** Team aggregate strip under the title — "17 – 7" in team colors
+  /** Team aggregate strip under the title - "17 - 7" in team colors
    *  (CS2/Valorant convention: two numbers, no labels). Hidden for
    *  modes without team scores. */
   private teamsEl: HTMLElement | null;
@@ -277,7 +277,7 @@ export class Scoreboard {
   private tsB: HTMLElement | null;
   private lastTeamTxt = '';
 
-  /** Wall-clock deadline for "NEXT MATCH IN N" — 0 hides the footer.
+  /** Wall-clock deadline for "NEXT MATCH IN N" - 0 hides the footer.
 
    *  Client-side estimate: matchStart releases the board anyway, so a
 
@@ -316,7 +316,7 @@ export class Scoreboard {
 
 
 
-  /** Arm the intermission footer — seconds until the next matchStart. */
+  /** Arm the intermission footer - seconds until the next matchStart. */
 
   setCountdown(secLeft: number | null): void {
 
@@ -334,7 +334,7 @@ export class Scoreboard {
 
 
 
-  /** Header line — "CAPTURE THE FLAG · Dangerous Crossing". Change-guarded:
+  /** Header line - "CAPTURE THE FLAG · Dangerous Crossing". Change-guarded:
 
    *  callers recompute every scoreboard tick, but the DOM only pays when
 
@@ -360,7 +360,7 @@ export class Scoreboard {
 
     this.root.style.display = v ? 'block' : 'none';
 
-    // Player markers are later siblings in #hud — no z-index anywhere, so
+    // Player markers are later siblings in #hud - no z-index anywhere, so
 
     // they paint over the panel's translucent dim. Hide them while open.
 
@@ -377,7 +377,7 @@ export class Scoreboard {
 
 
   setTeamScores(s: { alpha: number; bravo: number } | null): void {
-    const txt = s ? `${s.alpha}–${s.bravo}` : '';
+    const txt = s ? `${s.alpha} - ${s.bravo}` : '';
     if (txt === this.lastTeamTxt || !this.teamsEl) {return;}
     this.lastTeamTxt = txt;
     this.teamsEl.style.display = s ? '' : 'none';
@@ -408,7 +408,7 @@ export class Scoreboard {
 
 
 
-  /** 4Hz re-render while open — cheap enough that diffing row state
+  /** 4Hz re-render while open - cheap enough that diffing row state
 
    *  isn't worth the bookkeeping. */
 
@@ -420,7 +420,7 @@ export class Scoreboard {
 
       const left = Math.max(0, Math.ceil((this.countdownAt - performance.now()) / 1000));
 
-      const txt = left > 0 ? `NEXT MATCH IN ${left}` : 'NEXT MATCH…';
+      const txt = left > 0 ? `NEXT MATCH IN ${left}` : 'NEXT MATCH...';
 
       if (txt !== this.lastCountdownTxt) {
 
@@ -456,7 +456,7 @@ export class Scoreboard {
 
     for (const team of ['alpha', 'bravo'] as const) {
 
-      // # restarts per team — the split makes size imbalance readable at
+      // # restarts per team - the split makes size imbalance readable at
 
       // a glance (a 9-row team vs a 3-row team is obvious).
 
@@ -464,7 +464,7 @@ export class Scoreboard {
 
       if (trs.length === 0) {continue;}
 
-      // Team label is redundant — name cells are already alpha/bravo
+      // Team label is redundant - name cells are already alpha/bravo
 
       // tinted. The row survives as a tinted hairline divider so the
 

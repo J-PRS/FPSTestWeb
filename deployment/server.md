@@ -12,12 +12,12 @@ Status and index: `readme.md`. HTTPS: `dns-https.md`. WebTransport: `webtranspor
   (`tsc` and `bun test`), not on the box.
 - Measured idle RSS: about 43 MB.
 - Env file: `~/kribes/.env` is what `deploy_server.sh` sources (`set -a; . ~/kribes/.env`).
-  `~/kribes/server.env` is the older name kept around with the same keys — keep both
+  `~/kribes/server.env` is the older name kept around with the same keys - keep both
   in sync when adding vars. Keys: `FPS_PORT`, `FPS_ADMIN_TOKEN`,
   `FPS_PUBLIC_BETA`, `FPS_WT_CERT`, `FPS_WT_KEY`, `FPS_WT_ADVERTISE_PORT=443`,
-  `FPS_UDP_PORT=9898` (2026-10-27 — volatile datagram lane for the native shell;
+  `FPS_UDP_PORT=9898` (2026-10-27 - volatile datagram lane for the native shell;
   NSG `anabatic-sl` carries the UDP 9898 ingress),
-  `FPS_CLIENT_ROOMS=0` (2026-11-02 — untrusted joins may only seat existing
+  `FPS_CLIENT_ROOMS=0` (2026-11-02 - untrusted joins may only seat existing
   rooms; minting stays with the admin key). Never print values.
 - Log: `~/kribes/server.log`.
 - Content gates: balls and creatures are OFF by default (PvP server). `FPS_ALLOW_BALLS=1` and
@@ -47,7 +47,7 @@ One process only. A second start fails with "Is port 8000 in use?".
 | `https://play.jprice.app/wthash` | WT port (443) and cert SHA-256 pin |
 | `wss://play.jprice.app/ws` | game WebSocket |
 | `wss://play.jprice.app/rtc?room=CODE` | RTC relay (WebSocket) |
-| UDP `play.jprice.app:443` | WebTransport (iptables REDIRECT → 9443; persisted by `anabatic-wt-forward.service`, added 2026-11-22 — the forward documented here did not exist before then) |
+| UDP `play.jprice.app:443` | WebTransport (iptables REDIRECT → 9443; persisted by `anabatic-wt-forward.service`, added 2026-11-22 - the forward documented here did not exist before then) |
 
 Plain HTTP on the direct IP exposes traffic and any token sent in a query string. Use
 the HTTPS name for anything shared.
@@ -99,6 +99,6 @@ restart between matches when possible.
   Headhunt token changes and WT advertise port synced. `/ping` added.
 - 2026-10-27: build `7a91d370` deployed. UDP volatile lane live: `FPS_UDP_PORT=9898`
   (both `.env` and `server.env`), NSG `anabatic-sl` gained UDP 9898 ingress, lane
-  verified — `gameState.udp` returns `{token, port}` on join. `deploy_server.sh`
+  verified - `gameState.udp` returns `{token, port}` on join. `deploy_server.sh`
   env vars: `FPS_DEPLOY_HOST=opc@92.5.61.55`, `FPS_SSH_KEY` = key with owner-only ACL
   (OpenSSH rejects group-readable keys).

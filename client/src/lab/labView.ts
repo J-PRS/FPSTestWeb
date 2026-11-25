@@ -1,10 +1,10 @@
 /**
- * Sim lab view — a self-contained fullscreen panel (own canvas, own
+ * Sim lab view - a self-contained fullscreen panel (own canvas, own
  * WebGLRenderer, own scene) opened from the ESC menu's SIM LAB button.
  * The game renderer, loop, and input stack never see it: the lab runs
  * its own rAF while open and tears everything down on close/switch.
  *
- * Adding a scenario = one entry in SCENARIOS (scenarios.ts) — the list,
+ * Adding a scenario = one entry in SCENARIOS (scenarios.ts) - the list,
  * preview, and dump panes pick it up automatically.
  */
 import * as THREE from 'three';
@@ -22,7 +22,7 @@ class LabView {
   private fallbackScene = new THREE.Scene();
   // Scenario content lives in ONE group inside the VFX scene, so real
   // trails/ribbons/explosions (bound to the game's quarks batcher) render
-  // unchanged — the lab hosts the real systems instead of cloning them.
+  // unchanged - the lab hosts the real systems instead of cloning them.
   private labRoot = new THREE.Group();
   private hiddenSiblings: THREE.Object3D[] = [];
   private camera = new THREE.PerspectiveCamera(55, 1, 0.1, 2000);
@@ -35,7 +35,7 @@ class LabView {
   private lastT = 0;
   private acc = 0;
   private dumpAt = 0;
-  // Orbit state — drag rotates, wheel dollies. Deliberately not the game
+  // Orbit state - drag rotates, wheel dollies. Deliberately not the game
   // camera stack: lab controls are independent and dead simple.
   private yaw = 0.7;
   private pitch = 0.55;
@@ -85,7 +85,7 @@ class LabView {
       this.dist = Math.max(15, Math.min(300, this.dist * (1 + Math.sign(e.deltaY) * 0.1)));
     }, { passive: false });
 
-    // ESC closes the lab — capture phase so it beats the menu toggle in
+    // ESC closes the lab - capture phase so it beats the menu toggle in
     // overlayInput (which would otherwise open/close the ESC menu under
     // the lab in the same keystroke).
     document.addEventListener('keydown', (e): void => {
@@ -98,13 +98,13 @@ class LabView {
 
   get open(): boolean { return this.root.classList.contains('open'); }
 
-  /** Active scenario's dump rows for the Alt+Q clipboard — undefined
+  /** Active scenario's dump rows for the Alt+Q clipboard - undefined
    *  when the lab is closed or nothing is running. */
   dumpRows(): [string, [string, string][]] | undefined {
     return this.instance ? [this.activeId, this.instance.dump()] : undefined;
   }
 
-  /** The scene the lab renders — the game's VFX-owning scene when it
+  /** The scene the lab renders - the game's VFX-owning scene when it
    *  exists (real quarks/ribbons live there), else a private fallback. */
   private world(): THREE.Scene { return vfxScene() ?? this.fallbackScene; }
 
@@ -113,7 +113,7 @@ class LabView {
   show(): void {
     const w = this.world();
     if (!this.labRoot.parent) {w.add(this.labRoot);}
-    // Hide the game world's own objects while the lab is up — the batcher
+    // Hide the game world's own objects while the lab is up - the batcher
     // and labRoot stay visible; everything restores on close.
     this.hiddenSiblings = [];
     for (const o of w.children) {
@@ -134,7 +134,7 @@ class LabView {
     setVfxCamOverride(null);
     for (const o of this.hiddenSiblings) {o.visible = true;}
     this.hiddenSiblings = [];
-    // labRoot borrows the LIVE scene — leave it attached and the last
+    // labRoot borrows the LIVE scene - leave it attached and the last
     // scenario's objects stay visible in-game after close.
     this.labRoot.removeFromParent();
   }
@@ -145,7 +145,7 @@ class LabView {
     this.instance?.dispose();
     this.instance = null;
     // Drop any strays a scenario leaked rather than letting them pile
-    // up in the lab root across switches — reverse-order removal so the
+    // up in the lab root across switches - reverse-order removal so the
     // children array mutation can't skip an index.
     for (let i = this.labRoot.children.length - 1; i >= 0; i -= 1) {
       const o = this.labRoot.children[i]!;
@@ -212,7 +212,7 @@ class LabView {
     );
     this.camera.lookAt(0, 0, 0);
     // Billboard ribbons and the quarks distance-pause steer at whichever
-    // camera the game gameLoop set this frame — repoint both at ours.
+    // camera the game gameLoop set this frame - repoint both at ours.
     setVfxCamOverride(this.camera.position);
     setRibbonCamera(this.camera.position);
     r.render(this.world(), this.camera);
@@ -222,20 +222,20 @@ class LabView {
 let lab: LabView | null = null;
 
 // Alt+Q hooks the active scenario dump through the same window-provider
-// convention __trailDump uses — diagDump stays decoupled from the lab.
+// convention __trailDump uses - diagDump stays decoupled from the lab.
 declare global {
   interface Window { __labDump?: () => [string, [string, string][]] | undefined }
 }
 
-/** Wire the SIM LAB button in the ESC menu. One call from overlayInput —
+/** Wire the SIM LAB button in the ESC menu. One call from overlayInput -
  *  that's the whole blast radius outside this module. The GUN LAB
- *  sibling opens the standalone viewer page in a second tab — it's an
+ *  sibling opens the standalone viewer page in a second tab - it's an
  *  asset-iteration tool, not an in-match overlay, so it keeps its own
  *  renderer rather than borrowing the game's. */
 export function wireLabButton(): void {
   const btn = document.querySelector('#lab-open') as HTMLElement | null;
   const gunBtn = document.querySelector('#gunlab-open') as HTMLElement | null;
-  // Player-facing on every host — the lab pages are un-gated too.
+  // Player-facing on every host - the lab pages are un-gated too.
   const mapBtn = document.querySelector('#maplab-open') as HTMLElement | null;
   gunBtn?.addEventListener('click', (): Window | null =>
     window.open('gunlab.html', '_blank'));

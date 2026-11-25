@@ -1,9 +1,9 @@
 /* oxlint-disable unicorn/require-post-message-target-origin -- WorkerGlobalScope postMessage has no targetOrigin param */
 /**
- * Net worker — owns the whole transport stack (tier race, ws/wt/rtc
+ * Net worker - owns the whole transport stack (tier race, ws/wt/rtc
  * lanes, reconnect machinery) on a dedicated event loop. Why it exists:
  * Blink queues WebSocket delivery at kNormalPriority and never
- * anti-starves it — under mousedown+mousemove (an FPS's busiest input)
+ * anti-starves it - under mousedown+mousemove (an FPS's busiest input)
  * or a heavy frame, onmessage can sit 60ms+ behind render work. In here
  * nothing competes with render or input: messages are received at wire
  * speed, and the ping/pong RTT is measured on this loop's clock, so the
@@ -20,7 +20,7 @@ import { TieredTransport, unbenchTiers } from './tiers.js';
 import { setNetLogSink, type NetLogLevel } from './netLog.js';
 import type { ServerMessage } from '../../../shared/protocol.js';
 
-// Worker context — the DOM lib types `self` as Window, so cast to the
+// Worker context - the DOM lib types `self` as Window, so cast to the
 // dedicated-worker scope for the worker global APIs.
 const w = self as unknown as {
   postMessage(m: unknown, transfer?: Transferable[]): void;
@@ -48,7 +48,7 @@ type Down =
 
 const post = (m: Up): void => w.postMessage(m);
 
-// Capture the REAL error the opaque outer ErrorEvent hides — uncaught
+// Capture the REAL error the opaque outer ErrorEvent hides - uncaught
 // exceptions and rejections inside the worker report back as text over
 // the nlog relay (the browser's own 'error' event on Worker() is often
 // blank for module workers).
@@ -62,9 +62,9 @@ const post = (m: Up): void => w.postMessage(m);
 });
 
 // Transport logs surface in the page's Alt+Q buffer, not just the
-// worker's devtools console — relay them as protocol messages. The ctx
+// worker's devtools console - relay them as protocol messages. The ctx
 // rides structured clone: DOM Events (WebTransportError et al.) can't
-// clone and would throw INSIDE the worker — a lane death then reports
+// clone and would throw INSIDE the worker - a lane death then reports
 // as a crashed worker instead of a clean disconnect.
 setNetLogSink((level, name, msg, ctx): void => {
   try {
@@ -78,12 +78,12 @@ let inner: GameTransport | null = null;
 let opts: { net?: string } = {};
 let lastBootId: number | undefined;
 let connected = false;
-// True once main has forwarded its first send (always 'join') — the
+// True once main has forwarded its first send (always 'join') - the
 // worker's own ping must never race it: QUIC lanes are unordered across
 // streams, so a ping landing before join gets the session closed as
 // 'Expected join handshake' (the wt flap loop this gate ended).
 let seated = false;
-// Sends that arrive while the lane is mid-probe used to be dropped —
+// Sends that arrive while the lane is mid-probe used to be dropped - 
 // the join included, which left fresh sessions with no handshake until
 // the server's join-timeout killed them (the silent half of the flap).
 // Bounded FIFO flushed on connect keeps the ordering guarantee
@@ -91,7 +91,7 @@ let seated = false;
 const sendQueue: (string | Uint8Array)[] = [];
 const SEND_QUEUE_MAX = 64;
 // --- Ping: owned here so the RTT is measured on an unstarved clock. ----
-// The client's pong reply to a SERVER ping still originates on main —
+// The client's pong reply to a SERVER ping still originates on main - 
 // so the server's own srvPing keeps capturing main-thread stall while
 // this probe reads the clean wire number. Both samples stay meaningful.
 const PING_INTERVAL = 2500;
@@ -101,12 +101,12 @@ setInterval((): void => {
 }, PING_INTERVAL);
 
 /** resolveUrl is a main-thread callback (matchmaker). Bridge it as a
- *  request/response pair — the transport's reconnect path awaits it. */
+ *  request/response pair - the transport's reconnect path awaits it. */
 let resolveSeq = 0;
 const resolveWaiters = new Map<number, (url: string | null) => void>();
 
 // --- Event batching: N inbound frames -> ONE postMessage -------------------
-// postMessage cost is per-call, not per-byte — a reconnect/reclaim backlog
+// postMessage cost is per-call, not per-byte - a reconnect/reclaim backlog
 // delivered 338 evs and stalled main 41ms draining them one post each
 // (drainMsMax). Batching every ready event into a single post collapses the
 // IPC cost; a 0ms flush lands at the end of the current worker turn, so a
@@ -160,17 +160,17 @@ function makeConfig(url: string, hasResolver: boolean): ConnectionConfig {
         if (lastBootId !== undefined && gs.bootId !== lastBootId) {unbenchTiers();}
         lastBootId = gs.bootId;
       }
-      // Inbound 'pong' is only ever a reply to a client 'ping' — ours.
+      // Inbound 'pong' is only ever a reply to a client 'ping' - ours.
       // Consume it here: main feeds its telemetry from the rtt event
       // instead of re-measuring stamp→receipt (which would fold the
       // main-thread queue delay back into the number).
       if ((m as { type?: string }).type === 'pong') {
         const stamp = (m as { timestamp?: number }).timestamp;
-        // Consume EVERY pong — they only exist as replies to our pings.
+        // Consume EVERY pong - they only exist as replies to our pings.
         // A stale one (arrived after the next ping went out) used to fall
         // through to main's pongReceived, which feeds the same telemetry
-        // with stamp→receipt — re-polluting the clean worker RTT with
-        // main-loop queue delay. now−stamp on the worker clock is the
+        // with stamp→receipt - re-polluting the clean worker RTT with
+        // main-loop queue delay. now-stamp on the worker clock is the
         // honest number either way.
         if (typeof stamp === 'number') {
           post({ kind: 'rtt', rtt: Date.now() - stamp });
@@ -180,7 +180,7 @@ function makeConfig(url: string, hasResolver: boolean): ConnectionConfig {
       postEv({ j: m, at: Date.now() });
     },
     onBinaryMessage: (b): void => {
-      // Transfer, don't clone — tick frames arrive at 20Hz and run tens
+      // Transfer, don't clone - tick frames arrive at 20Hz and run tens
       // of KB, so a per-frame structured clone was the new dominant copy.
       // Only transferable when the view owns its whole buffer; a subarray
       // view falls back to a slice so we don't detach a pooled parent.
@@ -195,7 +195,7 @@ function disconnectAll(): void {
   connected = false;
   inner?.disconnect();
   inner = null;
-  // In-flight resolves can never be answered now — fail them fast
+  // In-flight resolves can never be answered now - fail them fast
   // instead of parking the next transport's reconnect on the timeout.
   for (const res of resolveWaiters.values()) {res(null);}
   resolveWaiters.clear();
@@ -209,7 +209,7 @@ w.addEventListener('message', (e: MessageEvent<Down>): void => {
       break;
     }
     case 'connect': {
-      // A lingering lane from a previous connect gets torn down here —
+      // A lingering lane from a previous connect gets torn down here - 
       // orphan sockets are the parallel-join flood source. Queued sends
       // die with it too: they belong to the dead session, and flushing
       // them into the fresh lane lands stale frames ahead of 'join'.
@@ -225,13 +225,13 @@ w.addEventListener('message', (e: MessageEvent<Down>): void => {
       seated = true;
       const payload = 's' in m ? m.s : m.b;
       const ok = inner?.send(payload);
-      // Only queue when NO transport exists — a TieredTransport that
+      // Only queue when NO transport exists - a TieredTransport that
       // returns false already parked the send in its own pending list,
       // and queueing here too would double-deliver on connect.
       if (ok === undefined) { sendQueue.push(payload); }
       while (sendQueue.length > SEND_QUEUE_MAX) {sendQueue.shift();}
       // A lane that reports dead without a disconnect event was the
-      // contract-violation scream on main — keep it visible here.
+      // contract-violation scream on main - keep it visible here.
       if (ok === false && connected) {
         post({ kind: 'nlog', level: 'warn', name: 'NetW', msg: 'inner lane dropped a send while reporting connected' });
       }
@@ -250,9 +250,9 @@ w.addEventListener('message', (e: MessageEvent<Down>): void => {
 }
 });
 
-// DedicatedWorkerGlobalScope.onmessage assignment is the actual entry —
+// DedicatedWorkerGlobalScope.onmessage assignment is the actual entry - 
 // keep the export so bundlers treat this as a module.
-// Boot marker: posts after the whole module graph has eval'd — the main
+// Boot marker: posts after the whole module graph has eval'd - the main
 // thread marks 'load:netWorkerReady' off it to split worker-boot from
 // the transport dial in the connect chain.
 post({ kind: 'ready' });

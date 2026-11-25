@@ -1,4 +1,4 @@
-// Every player.on* hook assignment — combat routes and the FX/sfx side
+// Every player.on* hook assignment - combat routes and the FX/sfx side
 // effects for movement skills. Kept out of main.ts so the composition root
 // reads as construction order, not a wall of lambdas.
 import * as THREE from 'three';
@@ -40,11 +40,11 @@ export function wirePlayerHooks(c: PlayerHookCtx): void {
   player.onWarpTick = (pos): void => effects.spawnWarpTrail(pos); // spark trail ON the beacon
   player.onWarp = (from, to): void => {
   // Warp sell, in three beats:
-  //  1. DEPARTURE implosion — the space you vacated caves inward (the
+  //  1. DEPARTURE implosion - the space you vacated caves inward (the
   //     collapse reads as "torn out of the world", not "moved").
-  //  2. CONDUIT beam + dense streak corridor along the path — the eye
+  //  2. CONDUIT beam + dense streak corridor along the path - the eye
   //     needs to see WHERE you went or the teleport reads as a cut.
-  //  3. ARRIVAL discharge — a real blast at the landing anchor; it owns
+  //  3. ARRIVAL discharge - a real blast at the landing anchor; it owns
   //     the bigger share of the FX budget.
   world.implosions.push(new Implosion(scene, from, 0, terrain));
   effects.spawnBeam(from, to, 0x55_FF_DD);
@@ -73,14 +73,14 @@ export function wirePlayerHooks(c: PlayerHookCtx): void {
   player.onLand = (impactSpeed): void => sfx.land(impactSpeed);
   player.onJetpack = (pos): void => effects.spawnJetpack(pos);
   player.onSki = (pos, vel): void => effects.spawnSkiDust(pos, vel);
-  // Footstep dust — small radius (feet), speed drives the puff size so a
+  // Footstep dust - small radius (feet), speed drives the puff size so a
   // sprint kicks visibly more than a stroll
   player.onFootDust = (pos, vel): void => effects.spawnMoveDust(pos, vel, Math.hypot(vel.x, vel.z), 0.5);
   player.onBounce = (pos, dir): void => { effects.spawnBounce(pos, dir); speedLines.burst(); sfx.bounce(); };
   player.onBlink = (from, to): void => {
-  // Tracer-style whoosh — cyan streaks stamped along the blink path
+  // Tracer-style whoosh - cyan streaks stamped along the blink path
   speedLines.surge(from, to, 0x55_CC_FF);
-  // Cyan flash at both ends — departure pop + arrival streak along the path.
+  // Cyan flash at both ends - departure pop + arrival streak along the path.
   // A blocked warp can land on its origin: normalize of a zero vector is NaN.
   _blinkDir.subVectors(to, from);
   if (_blinkDir.lengthSq() > 1e-6) {_blinkDir.normalize();} else {_blinkDir.set(0, 1, 0);}
@@ -89,7 +89,7 @@ export function wirePlayerHooks(c: PlayerHookCtx): void {
   sfx.blink();
   };
   player.onDash = (pos, dir): void => {
-  // White-hot streak line along the dash — reads as a boost, not a redirect
+  // White-hot streak line along the dash - reads as a boost, not a redirect
   // (bounce's cyan cone is the redirect cue; dash shares no shape language)
   _blinkDir.copy(dir).multiplyScalar(7).add(pos);
   speedLines.surge(pos, _blinkDir, 0xFF_F2_CC, 10);

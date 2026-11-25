@@ -1,8 +1,8 @@
-// Long accelerated bot-match soak — harvests every midair kill with its
+// Long accelerated bot-match soak - harvests every midair kill with its
 // projectile's true flight age, shooter→victim distance, and weapon, so
 // "the coolest shot" is a measured thing before any demo clip exists.
 // Runs on the scenario harness (mkRoom/step/watch): real room, real map
-// field, server bots, sim-clock warp — no sockets, no wire.
+// field, server bots, sim-clock warp - no sockets, no wire.
 //   bun tools/midairsoak.ts --hours 2 --map henge --bots 20
 
 import { readFileSync } from 'node:fs';
@@ -51,7 +51,7 @@ const room = mkRoom({
   } : {}),
 }, mode, SEED, false, field);
 
-// Attack ledger — the killing projectile's real flight age rides
+// Attack ledger - the killing projectile's real flight age rides
 // botAttack(..., airtime). Every contact lands here, killed or not, so
 // the LAST attack against a victim is the kill hit (unless it fell or
 // ate a non-projectile death, which has no airtime and never wins anyway).
@@ -64,7 +64,7 @@ room.messages.combat.botAttack = (shooterId: string, targetId: string, weaponTyp
   return origBotAttack(shooterId, targetId, weaponType, airtime, shotId);
 };
 
-// AOE-kill ledger — botAttack only fires on direct body hits; a grenade
+// AOE-kill ledger - botAttack only fires on direct body hits; a grenade
 // or mortar blast kills inside serverBlast without ever touching it.
 // Every detonation carries the projectile's REAL flight age, so a victim
 // dying within the blast envelope attributes to the shell that popped.
@@ -74,11 +74,11 @@ const origDet = room.projectiles.detonate.bind(room.projectiles);
 room.projectiles.detonate = (proj: { id: string; ownerId: string; weaponType: number; stuck?: boolean; stats: { aoeRadius: number; cluster?: { count: number; radius: number } }; p: { pos: { x: number; y: number; z: number }; age: number } }, at: { x: number; y: number; z: number }, directHitId?: string | null, ballId?: number, bodyDirect?: boolean, crawlerId?: number) => {
   dets.push({
     shooter: proj.ownerId, weapon: proj.weaponType,
-    // A glued bomb's fuse ages while stuck — fuse-time isn't flight, so
+    // A glued bomb's fuse ages while stuck - fuse-time isn't flight, so
     // a stuck detonation reports age 0 (never wins a midair ranking).
     airtime: proj.stuck ? 0 : proj.p.age, t: simNow(),
     x: at.x, y: at.y, z: at.z,
-    // Bomblets scatter inside the carrier's cluster radius — the kill
+    // Bomblets scatter inside the carrier's cluster radius - the kill
     // envelope is the union of carrier pop + rain coverage.
     reach: Math.max(proj.stats.aoeRadius, proj.stats.cluster ? proj.stats.cluster.radius + 20 : 0),
   });
@@ -90,15 +90,15 @@ interface MidairKill {
   t: number; shooter: string; victim: string; airtime: number;
   weapon: number; dist: number; carryKm: number; // spawn->impact arc span
   blast?: boolean; // killed by the shell's blast, not the body
-  victimAlt: number;  // victim height above terrain at death — the
+  victimAlt: number;  // victim height above terrain at death - the
   // "true midair" test: a 3s shell into a grounded runner isn't the clip
-  shooterAlt: number; // shooter's own altitude — air-to-air vs ground snipe
+  shooterAlt: number; // shooter's own altitude - air-to-air vs ground snipe
 }
 const kills: MidairKill[] = [];
 let totalKills = 0, meleeOrEnv = 0, unclaimed = 0;
 
 const w = watch(room, () => simTicks * DT);
-// Kill-time positions: msgs drain per batch, up to 100 sim-s late — a
+// Kill-time positions: msgs drain per batch, up to 100 sim-s late - a
 // respawned pair would measure spawn-to-field, not the fight. Snapshot
 // both ends as the broadcast fires (inside applyHit, at the kill tick).
 interface KillStamp { _sx?: number; _sy?: number; _sz?: number; _vx?: number; _vy?: number; _vz?: number }
@@ -122,7 +122,7 @@ const drainMsgs = () => {
     totalKills++;
     const km = m as { shooterId: string; targetId: string; weapon?: number };
     if (!km.shooterId || km.shooterId === 'environment' || km.shooterId === km.targetId) { meleeOrEnv++; continue; }
-    // Attribute: last attack ON this victim — the kill hit is the most
+    // Attribute: last attack ON this victim - the kill hit is the most
     // recent contact by construction (victim's dead afterwards).
     let atk: Attack | undefined;
     for (let i = attacks.length - 1; i >= 0; i--) {
@@ -143,7 +143,7 @@ const drainMsgs = () => {
       });
       continue;
     }
-    // No airtime attack → either an instant kill (hitscan/melee — never
+    // No airtime attack → either an instant kill (hitscan/melee - never
     // midair) or a blast kill (grenade/mortar detonation inside whose
     // envelope the victim died). A covering detonation ≤400 sim-ms back
     // is the proximal lethal; otherwise the instant chip was the killer.
@@ -159,7 +159,7 @@ const drainMsgs = () => {
       continue;
     }
     if (!atk) { unclaimed++; continue; }
-    meleeOrEnv++; // hitscan/melee — instant, never midair
+    meleeOrEnv++; // hitscan/melee - instant, never midair
   }
 };
 
@@ -170,7 +170,7 @@ console.log(`[midairsoak] ${MAP}/${mode} ${BOTS} bots, ${HOURS}h sim (${totalTic
 const wall0 = performance.now();
 for (let done = 0; done < totalTicks; done += BATCH) {
   step(room, Math.min(BATCH, totalTicks - done), DT);
-  // Sim-paced respawn pass — the wall setTimeout respawn lags hours of
+  // Sim-paced respawn pass - the wall setTimeout respawn lags hours of
   // sim-time behind at warp; without this the room bleeds to a few
   // survivors within minutes (fastSoak does the same call).
   room.messages.respawnTick(simNow());
@@ -193,7 +193,7 @@ console.log(`  #  airtime  dist   vAlt   sAlt  weapon              shooter -> vi
 for (const [i, k] of top.entries()) {
   console.log(`  ${String(i + 1).padStart(2)} ${k.airtime.toFixed(2).padStart(6)}s ${k.dist.toFixed(0).padStart(5)}m ${k.victimAlt.toFixed(0).padStart(4)}m ${k.shooterAlt.toFixed(0).padStart(4)}m  ${(wname(k.weapon) + (k.blast ? ' [aoe]' : '')).padEnd(18)} ${k.shooter.padEnd(14)} -> ${k.victim.padEnd(14)} ${(k.t / 60).toFixed(1)}m`);
 }
-// TRUE midair table — victim actually airborne at death (>3m). Long-air
+// TRUE midair table - victim actually airborne at death (>3m). Long-air
 // shells into grounded runners are long shots, not midair kills.
 const trueAir = kills.filter((k) => k.victimAlt > 3).sort((a, b) => b.airtime - a.airtime).slice(0, 15);
 console.log(`\nTRUE MIDAIR (victim >3m above terrain): ${kills.filter((k) => k.victimAlt > 3).length} of ${kills.length} midair kills`);

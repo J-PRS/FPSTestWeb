@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import type { Terrain } from '../world/terrain.js';
 import type { Bird, Kettle } from './birds.js';
 
-// Per-bird flight modes — dive (aggro), depart (scatter on kill), and the
+// Per-bird flight modes - dive (aggro), depart (scatter on kill), and the
 // two soar modes (loner annulus drift, kettle orbit). Plus the shared
 // pose helpers every mode ends through. The flock itself (update loop,
 // kettle roam, seeding, shoot/die surface) stays in birds.ts.
@@ -28,13 +28,13 @@ export interface FlightHost {
 
 export class BirdFlight {
   constructor(private h: FlightHost) {}
-  /** Aggro decay — calm down when the timer runs out or the corpse stops
+  /** Aggro decay - calm down when the timer runs out or the corpse stops
    *  being interesting (dead players get their sky back immediately). */
   tickAggro(dt: number, playerPos: THREE.Vector3, playerDead: boolean): void {
     if (this.h.aggroT > 0) {
       this.h.aggroT -= dt;
       if (playerDead) {
-        // Corpse stops being interesting — but a bird mid-stoop can't just
+        // Corpse stops being interesting - but a bird mid-stoop can't just
         // snap back to its thermal. Every bird gets an outward heading and
         // a few seconds of "fly away" before normal soaring resumes.
         this.h.aggroT = 0;
@@ -52,14 +52,14 @@ export class BirdFlight {
     if (this.h.departT > 0) {this.h.departT -= dt;}
   }
 
-  /** Shared wing pose from flapPhase/flapAmp — every flight mode ends here.
+  /** Shared wing pose from flapPhase/flapAmp - every flight mode ends here.
    *  Wings flap in the instanced mesh's vertex shader; this just stores the
    *  current dihedral for the per-instance attribute. */
   flapWings(b: Bird): void {
     b.flapPose = Math.sin(b.flapPhase) * (0.15 + b.flapAmp * 0.85) + 0.15;
   }
 
-  /** Vel-derived lookAt + banked turn — dive/depart share the pose. */
+  /** Vel-derived lookAt + banked turn - dive/depart share the pose. */
   faceFlight(b: Bird, bank: number): void {
     _next.copy(b.group.position).add(b.vel);
     b.group.lookAt(_next);
@@ -79,16 +79,16 @@ export class BirdFlight {
     const bp = b.group.position;
     const prevX = bp.x, prevY = bp.y, prevZ = bp.z;
     b.peckCd -= dt;
-    b.flapAmp = 1; // aggroed birds flap hard constantly — audible anger
+    b.flapAmp = 1; // aggroed birds flap hard constantly - audible anger
     if (b.pullUp > 0) {
-      // Climb back out between passes — keeps them off the ground and
+      // Climb back out between passes - keeps them off the ground and
       // gives the dive a readable arc instead of a magnet-lock
       b.pullUp -= dt;
       bp.y += 22 * dt;
       bp.x += Math.cos(b.heading) * b.speed * 0.6 * dt;
       bp.z += Math.sin(b.heading) * b.speed * 0.6 * dt;
     } else {
-      // Dive STRAIGHT at the player — a tiny per-bird lateral weave
+      // Dive STRAIGHT at the player - a tiny per-bird lateral weave
       // keeps each bird on its own line without breaking the "it's
       // coming for ME" read.
       b.orbitA += dt * 2.2;
@@ -96,7 +96,7 @@ export class BirdFlight {
       _target.y += Math.sin(b.bobPhase * 1.7) * 1.2;
       _next.copy(_target).sub(bp);
       const d = _next.length();
-      // Weave: perpendicular sway, ±1.5m — breaks the single-file
+      // Weave: perpendicular sway, ±1.5m - breaks the single-file
       // convergence while the dive still reads aimed at your face.
       if (d > 0.01) {
         _rep.set(-_next.z, 0, _next.x).normalize();
@@ -123,13 +123,13 @@ export class BirdFlight {
         b.heading = Math.atan2(_next.z, _next.x);
       }
     }
-    // Knockback offset decays — blast-shoved birds slide back on target
+    // Knockback offset decays - blast-shoved birds slide back on target
     this.knockAndTrack(b, dt, prevX, prevY, prevZ);
     this.faceFlight(b, -0.35);
     this.flapWings(b);
   }
 
-  // --- DEPART: kill confirmed — scatter on outward headings, climbing ---
+  // --- DEPART: kill confirmed - scatter on outward headings, climbing ---
   departBird(b: Bird, dt: number): void {
     const bp = b.group.position;
     const prevX = bp.x, prevY = bp.y, prevZ = bp.z;
@@ -162,14 +162,14 @@ export class BirdFlight {
         b.orbitR = 20 + Math.random() * 55;
       }
     } else if (Math.random() < dt * 0.015) {
-      // Peels off the thermal — becomes a loner heading out on its own.
+      // Peels off the thermal - becomes a loner heading out on its own.
       // Heading starts along the orbit tangent so the departure is smooth.
       b.heading = b.orbitA + (b.orbitW > 0 ? Math.PI / 2 : -Math.PI / 2);
       b.kettle = -1;
     }
   }
 
-  // --- loner: free flight in the 180–450m annulus around the player ---
+  // --- loner: free flight in the 180 - 450m annulus around the player ---
   soarLoner(b: Bird, dt: number, playerPos: THREE.Vector3, terrain: Terrain): void {
     const px = b.group.position.x, pz = b.group.position.z;
     const dxP = px - playerPos.x, dzP = pz - playerPos.z;
@@ -202,7 +202,7 @@ export class BirdFlight {
     const k = this.h.kettles[b.kettle]!;
     b.orbitA += b.orbitW * dt;
 
-    // Orbit position — slight vertical bob rides the thermal
+    // Orbit position - slight vertical bob rides the thermal
     const px = k.center.x + Math.cos(b.orbitA) * b.orbitR;
     const pz = k.center.z + Math.sin(b.orbitA) * b.orbitR;
     const py = k.center.y + b.altOff + Math.sin(b.bobPhase * 0.6) * 1.5

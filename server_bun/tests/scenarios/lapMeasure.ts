@@ -6,7 +6,7 @@ import { simNow } from '../../src/simClock.ts';
 import type { PlayerState } from '../../src/types.ts';
 
 // Lap telemetry: the capper chases a teleporting enemy flag around a square
-// circuit — approach AND departure in one loop, so route speed and the
+// circuit - approach AND departure in one loop, so route speed and the
 // energy retained through each turn are both on the scoreboard.
 export interface LapStat {
   laps: number;         // completed circuits inside the budget
@@ -15,7 +15,7 @@ export interface LapStat {
   legTimes: number[];   // sim-s per leg, in order
   avgSpeed: number;     // m/s over the whole run
   avgE: number;         // mean mechanical energy (banked route economy)
-  grabs: number;        // real flag touches — teleport usually beats them
+  grabs: number;        // real flag touches - teleport usually beats them
 }
 
 export interface LapOpts {
@@ -23,7 +23,7 @@ export interface LapOpts {
   seed?: number;
   tag?: string;
   verbose?: boolean;
-  side?: number;        // m — square side (default 800)
+  side?: number;        // m - square side (default 800)
   heightScale?: number; // vertical gain on the field (1.0 flat-ish / 1.5 ski world)
 }
 

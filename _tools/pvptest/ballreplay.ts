@@ -1,9 +1,9 @@
 /**
- * Ball-replay E2E probe — joins the live server and verifies the client's
+ * Ball-replay E2E probe - joins the live server and verifies the client's
  * ball prediction scheme over the REAL wire: decodes ballSegment frames,
  * replays them through the same logic Ball.update uses (closed-form
  * ballistics for inert legs, grid-aligned 50ms stepping for enraged pulls)
- * and measures divergence at each event — the same quantity the in-game
+ * and measures divergence at each event - the same quantity the in-game
  * rubberband warn reports.
  *
  * Usage:
@@ -26,7 +26,7 @@ const hmBuf = readFileSync(path.join(__dirname, '../../server_bun/heightmap.bin'
 const hmSize = Math.round(Math.sqrt(hmBuf.byteLength));
 const HM: Heightfield = { size: hmSize, data: new Uint8Array(hmBuf), stride: 1 };
 
-// Stamped sim-clock estimate, same as netBalls' ballClock — including the
+// Stamped sim-clock estimate, same as netBalls' ballClock - including the
 // sim→wall RATE (setInterval drift): est now = t + wallΔ·rate.
 let clockT = -1, clockAt = 0, clockRate = 1;
 function noteStamp(t: number): void {
@@ -72,7 +72,7 @@ function makeReplay(m: Seg, age: number, variant: BallVariant = 0): Replay {
   };
 }
 
-/** Advance the replay to "now" — mirrors Ball.update's netDriven branch. */
+/** Advance the replay to "now" - mirrors Ball.update's netDriven branch. */
 function advance(r: Replay): void {
   const now = performance.now();
   const dt = Math.min((now - r.lastTick) / 1000, 0.25);
@@ -108,7 +108,7 @@ const KIND_LIMIT: Record<string, number> = { lunge: 40, teleport: 40, spawn: 40,
 const limitFor = (k: string) => KIND_LIMIT[k] ?? 4;
 const stats = new Map<string, { n: number; max: number; sum: number; over: number }>();
 // Resting detection: a ball whose events ALL report |v| < 5 (the stall
-// threshold) for the whole window never got launched — the breaker's
+// threshold) for the whole window never got launched - the breaker's
 // target gate is suspect.
 const speeds = new Map<number, { n: number; slow: number; first: number; last: number }>();
 let events = 0;
@@ -146,7 +146,7 @@ ws.onmessage = (ev) => {
     const lead = { x: r.pos.x + (r.sim.vx) * age, y: r.pos.y, z: r.pos.z }; // rough 'pred at truth time'
     void lead;
     // Honest divergence: evaluate the previous leg's prediction AT the
-    // event's stamped sim time — isolates sim-vs-sim from clock skew.
+    // event's stamped sim time - isolates sim-vs-sim from clock skew.
     // Enraged legs stepped so we can only compare pos-now for those.
     let px = r.pos.x, py = r.pos.y, pz = r.pos.z;
     if (!r.sim.enraged && r.legT0 >= 0) {
@@ -194,7 +194,7 @@ setTimeout(() => {
   ws.close();
   console.log(`\n[replay] ${events} segment events over ${DURATION_S}s, ${replays.size} live balls`);
   let fail = 0;
-  // Stall breaker should fire within ~2s of sub-5m/s movement — a ball
+  // Stall breaker should fire within ~2s of sub-5m/s movement - a ball
   // slow across >3s of events is resting, breaker never launched it.
   const resting = [...speeds.entries()].filter(([, s]) => s.last - s.first > 3000 && s.slow === s.n);
   const partial = [...speeds.entries()].filter(([, s]) => s.last - s.first > 3000 && s.slow > s.n * 0.5 && s.slow < s.n);
@@ -205,6 +205,6 @@ setTimeout(() => {
     console.log(`  ${kind.padEnd(9)} n=${String(st.n).padStart(4)}  mean=${mean.toFixed(2)}m  max=${st.max.toFixed(1)}m  >${limitFor(kind)}m:${st.over}`);
     fail += st.over;
   }
-  console.log(fail === 0 ? '[replay] PASS — no divergence past per-kind thresholds' : `[replay] FAIL — ${fail} events past thresholds`);
+  console.log(fail === 0 ? '[replay] PASS - no divergence past per-kind thresholds' : `[replay] FAIL - ${fail} events past thresholds`);
   process.exit(fail === 0 ? 0 : 1);
 }, DURATION_S * 1000);

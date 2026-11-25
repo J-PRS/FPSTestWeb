@@ -1,4 +1,4 @@
-# Server profiling hotspots — 512-player soak
+# Server profiling hotspots - 512-player soak
 
 Measured via `_tools/profload.ts --bots 512 --roomspec prof=16 --cpuprof`
 (512 players, 16 rooms of 32, 30 s measurement, WS tier). CPU profile:
@@ -48,16 +48,16 @@ fanout + encoding is.
 
 ## Hotspot ranking
 
-1. **`send` (2551 hits)** — raw socket write dominates. Egress is #1 cost.
-2. **`fanoutRecords` + `buildRecords` + `encode*`** — encoding player state
+1. **`send` (2551 hits)** - raw socket write dominates. Egress is #1 cost.
+2. **`fanoutRecords` + `buildRecords` + `encode*`** - encoding player state
    per recipient, per tick.
-3. **`RoomMoveSim.tick` + `bodiesNear`** — per-player movement + O(n²)
+3. **`RoomMoveSim.tick` + `bodiesNear`** - per-player movement + O(n²)
    spatial queries.
-4. **`humanFoeNear` / `meterHumans` / `reconcile`** — bot AI + lag comp.
+4. **`humanFoeNear` / `meterHumans` / `reconcile`** - bot AI + lag comp.
 
 ## Optimization roadmap (ordered by expected impact)
 
-### Tier 1 — encoding & fanout (biggest, ~40 % of tick)
+### Tier 1 - encoding & fanout (biggest, ~40 % of tick)
 
 1. **Encode once, fan out bytes.** `encodeBatch` already exists; verify no
    per-recipient re-encoding in `fanoutRecords`. Grep for `.encode(` inside
@@ -71,21 +71,21 @@ fanout + encoding is.
 4. **Reduce `send` call count.** `flushOutboxes` batches per-socket, but
    stray `send()` in bot/AI paths bypass it. Audit all `.send(` calls.
 
-### Tier 2 — movement & spatial (sim:move + bodiesNear)
+### Tier 2 - movement & spatial (sim:move + bodiesNear)
 
 5. **Broadphase for `bodiesNear`.** Replace O(n²) with a spatial grid or
    sweep-and-prune. `bodiesNear` is called per player per tick.
 6. **Skip `restore`/`reconcile` for idle players.** Only run lag comp
    for players with recent input.
 
-### Tier 3 — bot AI
+### Tier 3 - bot AI
 
 7. **Gate `humanFoeNear` / `meterHumans` by room type.** In 1v1 rooms
    without bots, these are no-ops but still iterate.
 8. **Reduce `ServerBots` think frequency.** Bots think every tick; many
-   could think every 2–3 ticks without perceptible degradation.
+   could think every 2 - 3 ticks without perceptible degradation.
 
-### Tier 4 — allocation hygiene
+### Tier 4 - allocation hygiene
 
 9. **Eliminate `Uint8Array`/`DataView` churn.** Pre-allocate encode buffers
    and reuse. GC pauses show up as tick spikes (max 20 ms).
@@ -140,16 +140,16 @@ for (const r of rows.slice(0, 25)) {
 
 ### 3. Key source files
 
-- `_tools/profload.ts` — orchestrator (server + bots + metrics + CPU sample).
-- `server_bun/src/TickLoop.ts` — per-room tick, phase timing, fanout.
-- `server_bun/src/tickRecords.ts` — `buildRecords`, `fanoutRecords`.
-- `server_bun/src/wire.ts` — `encodeTickPlayerV4`, `encodeTickFrame`, `encodeBatch`.
-- `server_bun/src/RoomMoveSim.ts` — movement sim, `bodiesNear`.
-- `server_bun/src/ConnectionManager.ts` — `flushOutboxes`, `send`.
+- `_tools/profload.ts` - orchestrator (server + bots + metrics + CPU sample).
+- `server_bun/src/TickLoop.ts` - per-room tick, phase timing, fanout.
+- `server_bun/src/tickRecords.ts` - `buildRecords`, `fanoutRecords`.
+- `server_bun/src/wire.ts` - `encodeTickPlayerV4`, `encodeTickFrame`, `encodeBatch`.
+- `server_bun/src/RoomMoveSim.ts` - movement sim, `bodiesNear`.
+- `server_bun/src/ConnectionManager.ts` - `flushOutboxes`, `send`.
 
 ## Next steps
 
 1. Run `--cpuprof` on a 1v1-only mix to see if the profile changes
    (expect `fanout` to shrink, `sim:move` to dominate).
-2. Implement Tier 1 (delta fanout) — highest impact, lowest risk.
+2. Implement Tier 1 (delta fanout) - highest impact, lowest risk.
 3. Re-run soak to measure before/after.

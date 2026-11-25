@@ -1,11 +1,11 @@
 import { describe, it, expect } from 'bun:test';
 import { mkNetbots } from './helpers.ts';
 
-describe.skipIf(!process.env.FPS_SOAK)('netbot — real clients over real sockets', () => {
+describe.skipIf(!process.env.FPS_SOAK)('netbot - real clients over real sockets', () => {
   const { spawn, bots, sleep, until, rejectsOf, totalRejects } = mkNetbots();
 
-  it('a dropped socket rejoins cleanly — post-reconnect claims resolve', async () => {
-    // 'dm' + four bots — two CTF bots can sit corners hunting different
+  it('a dropped socket rejoins cleanly - post-reconnect claims resolve', async () => {
+    // 'dm' + four bots - two CTF bots can sit corners hunting different
     // flags and blow the 20s engagement window; four FFA hunters engage
     // near-instantly, and the property under test is rejoin, not
     // marksmanship.
@@ -24,11 +24,11 @@ describe.skipIf(!process.env.FPS_SOAK)('netbot — real clients over real socket
     if (rejects) console.log(`  rejects: ${rejectsOf()}`);
     expect(victim.nc.tel.gameStates).toBeGreaterThan(gsBefore);
     expect(victim.nc.closed).toBe(false);
-    // Two bots on a large map can go a whole window without landing —
+    // Two bots on a large map can go a whole window without landing -
     // the property under test is rejoin + engagement, not marksmanship.
     expect(bots.reduce((a, b) => a + b.nc.tel.shots, 0)).toBeGreaterThan(0);
     // The bug this pins: a stale gameStates>0 used to un-gate gameplay
-    // before the new handshake — the server would 1008 the socket and
+    // before the new handshake - the server would 1008 the socket and
     // rejects would never even arrive to count.
     expect(rejects).toBe(0);
   }, 30000);

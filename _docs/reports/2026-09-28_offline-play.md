@@ -1,11 +1,11 @@
-# Offline play / client-server logic sharing — plan (2026-09-28)
+# Offline play / client-server logic sharing - plan (2026-09-28)
 
 Commissioned by JP: "Make a plan how to share logic where appropriate between
 client and server so we can support offline play ie enemy AI etc."
 
 ## What the server actually does today (the offline gap)
 
-Enemy AI, spawning, wave director, terrain, physics are **already client-side** —
+Enemy AI, spawning, wave director, terrain, physics are **already client-side** - 
 offline PvE needs no AI port at all. The server (`server_bun/`, ~3.6k lines) is a
 thin authority, not a simulator:
 
@@ -24,13 +24,13 @@ makes**, not a big port. Client code paths are already structured for it:
 send sink. The work is defining that seam and filling the local impl from
 `shared/` pieces.
 
-## The seam — `NetAuthority` interface
+## The seam - `NetAuthority` interface
 
 Everything the client asks of the server is either a **send** (`sendShot`,
 `sendAOEShot`, `sendEnvironmentDamage`, `sendHeal`, `sendTeleport`,
 `sendPosition`, `sendProjectileDestroy`, `sendJump/Jetpack`, `sendInputMove`)
 or a **callback** (`onPlayerHit`, `onKnockback`, `onPlayerJoined/Left`,
-`onBallSegment`, `onGameState`, ...). That's already the shape — the task is to
+`onBallSegment`, `onGameState`, ...). That's already the shape - the task is to
 name it:
 
 ```ts
@@ -47,40 +47,40 @@ export interface NetAuthority {
 }
 ```
 
-- `RemoteAuthority` — thin wrapper around the existing `NetworkManager`/
+- `RemoteAuthority` - thin wrapper around the existing `NetworkManager`/
   `WebSocketConnection`. Nearly a rename; send methods delegate, callbacks
   pass through.
-- `LocalAuthority` — in-process impl. Synthesizes `playerHit` (env damage &
+- `LocalAuthority` - in-process impl. Synthesizes `playerHit` (env damage &
   heal against local health), `knockback`, `ballSegment` (from local BallSim),
   and a `gameState`/`playerJoined` for the local player. Handles connect,
   respawn countdown, run timer.
 
 `netHandlers.ts` binds to `NetAuthority` instead of `NetworkManager` concretely;
 main.ts picks impl by URL param / failed connect / menu flag
-(`?offline`, or auto-fallback when `connect()` rejects — recommend explicit flag
+(`?offline`, or auto-fallback when `connect()` rejects - recommend explicit flag
 first; silent fallback confuses "why is nobody here").
 
 ## What moves to shared/ (and what doesn't)
 
 Move (server imports these today, LocalAuthority will too):
 
-1. **`validation.ts` hit-claim math → `shared/hitClaims.ts`** — the pure part:
+1. **`validation.ts` hit-claim math → `shared/hitClaims.ts`** - the pure part:
    airtime window, hit-radius for weapon, spawn-origin bounds, rate caps.
    Keep the return type the server uses. Server + local authority both call it.
-   (Already accompanied by shared `aoeDamage`/`weapons.ts` tables — no changes.)
-2. **BallSim driver → `shared/ballDriver.ts`** — `server_bun/BallSim.ts` already
+   (Already accompanied by shared `aoeDamage`/`weapons.ts` tables - no changes.)
+2. **BallSim driver → `shared/ballDriver.ts`** - `server_bun/BallSim.ts` already
    wraps `shared/ballSim.ts`; extract the *tick loop + segment emission* (the
    glue, ~150 lines of `BallSim.ts`) so both the server broadcaster and the
    local authority run the identical driver. Client replay stays untouched.
-3. **Health/respawn bookkeeping → `shared/lifecycle.ts`** — tiny: clamp
+3. **Health/respawn bookkeeping → `shared/lifecycle.ts`** - tiny: clamp
    `applyDamage` → `{killed, newHealth}`, respawn delay, kill credit.
    `PlayerManager.applyDamage` is already nearly pure; pulling the pure core
    out avoids two divergent health rules.
 
-Don't move: enemy AI (client-only, single-player needs the full set — the
+Don't move: enemy AI (client-only, single-player needs the full set - the
 shared-PvE targeting aggregator is the only piece that's server-mediated; for
 offline, `reportTargetDamage` just routes straight to the local threat table),
-position validation (no peers to protect), `DemoStorage` (server file I/O —
+position validation (no peers to protect), `DemoStorage` (server file I/O - 
 offline demos already have a client-side path via demoLifecycle).
 
 ## Bots for offline PvP flavor
@@ -88,7 +88,7 @@ offline demos already have a client-side path via demoLifecycle).
 The `_tools/pvptest/bot.ts` protocol bot proves a fake player only needs a
 position stream + legal shot claims. An in-game `LocalBot` (subclass
 `RemotePlayer`, drive `pos/vel` from the same `SkillsCtx`-style mover) gives
-"versus" matches offline without the server — its shots feed the same local
+"versus" matches offline without the server - its shots feed the same local
 authority hit-claim path, so the validation code is *exercised* offline
 instead of skipped.
 
@@ -107,10 +107,10 @@ instead of skipped.
 
 ## Effort
 
-Slices 1–3 ≈ one session (the hard part is already done: server logic is thin
-and shared modules exist). Slice 4 adds a bot driver — another session
+Slices 1 - 3 ≈ one session (the hard part is already done: server logic is thin
+and shared modules exist). Slice 4 adds a bot driver - another session
 including QA. Main risk: health currently lives in two places (server
-PlayerManager vs player.health assigned on `playerHit`) — the local path must
+PlayerManager vs player.health assigned on `playerHit`) - the local path must
 write health the *same way* (authoritative number → assign, never decrement)
 or the two modes diverge.
 

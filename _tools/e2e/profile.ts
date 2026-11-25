@@ -1,5 +1,5 @@
 /**
- * profile.ts — deep frame-profiler harness ("Lighthouse for game frames").
+ * profile.ts - deep frame-profiler harness ("Lighthouse for game frames").
  *
  *   bun _tools/e2e/profile.ts [--room PROF] [--bots 10] [--secs 20]
  *                             [--cpu 1] [--out _tools/e2e/profout/run.json]
@@ -12,7 +12,7 @@
  *   - hot functions (JS Self-Profiling API when Document-Policy allows)
  *   - LoAF entries  (every >50ms frame w/ script attribution)
  *   - scene census  (drawables / skinned / bones / material instances)
- *   - GPU drain     (gl.finish timing — portable timer-query stand-in)
+ *   - GPU drain     (gl.finish timing - portable timer-query stand-in)
  */
 import { launchClient, closeClient } from './browser.ts';
 import { upStack } from './env.ts';
@@ -143,7 +143,7 @@ const data = await c.page.evaluate(`(async () => {
   return { perfSnaps: P.perf.length, loaf: P.loaf, loafErr: P.loafErr, gpuStats, phaseTable, hot, cens };
 })()`);
 
-// RenderScan AFTER profiling (it renders extra bursts — disturbs live sampling)
+// RenderScan AFTER profiling (it renders extra bursts - disturbs live sampling)
 const scan = await c.page.evaluate(`window.__renderScan ? window.__renderScan(8) : null`).catch(() => null);
 
 if (CPU > 1) {
@@ -166,7 +166,7 @@ const report = {
 mkdirSync(dirname(OUT), { recursive: true });
 writeFileSync(OUT, JSON.stringify(report, null, 2));
 
-// Console summary — Unity-profiler-ish phase table + top offenders.
+// Console summary - Unity-profiler-ish phase table + top offenders.
 console.log(`\nPROFILE ${ROOM} cpu=${CPU}x secs=${SECS} -> ${OUT}`);
 console.log(`\n== phases (mean ms / max) ==`);
 for (const [k, v] of Object.entries(data.phaseTable).slice(0, 18)) {
@@ -184,7 +184,7 @@ if (data.hot) {
   for (const h of data.hot.slice(0, 15)) {console.log(`  ${String(h.self).padStart(5)}% / ${String(h.total).padStart(5)}%  ${h.fn}`);}
 } else {console.log(`\n== hot functions == unavailable (js-profiling header?)`);}
 if (data.loaf.length) {
-  console.log(`\n== LoAF (${data.loaf.length} long frames) — worst 5 ==`);
+  console.log(`\n== LoAF (${data.loaf.length} long frames) - worst 5 ==`);
   for (const e of [...data.loaf].sort((a, b) => b.dur - a.dur).slice(0, 5)) {
     console.log(`  ${e.dur}ms block=${e.block} :: ${e.scripts.map((s) => `${s.fn}(${s.ms}ms)`).join(', ')}`);
   }

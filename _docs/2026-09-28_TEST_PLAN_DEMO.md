@@ -1,4 +1,4 @@
-# Test plan — demo auto-recording + cool-shot playback (HEADLESS)
+# Test plan - demo auto-recording + cool-shot playback (HEADLESS)
 
 GUI is unavailable (Windows session locked, no creds). Approach: puppeteer-core
 + installed Chrome `--headless=new` at http://localhost:5302 (vite dev server).
@@ -38,7 +38,7 @@ Krunker-style "lock exit → menu" path including handleEscapeKey.
    `isRecording===true` again (restart on stop), then "click overlay backdrop"
    (dispatch click on overlay, target===overlay) → live play (lock stub
    re-engages, overlay closes).
-7. **v3 format**: check `DemoSerializer` version — serialize current recording
+7. **v3 format**: check `DemoSerializer` version - serialize current recording
    clip (or a saved .demo) and confirm version field === 3; if an older fixture
    exists in repo (demo/ dir), load via `demoManager.loadDemoFile` and play.
 8. **Console hygiene**: collect console errors + pageerrors; filter expected

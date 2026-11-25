@@ -1,4 +1,4 @@
-# Tribes — Quick PUG Guide (reference)
+# Tribes - Quick PUG Guide (reference)
 
 Source: https://www.dodgesdomain.com/docs/gameplay/guide-quick/
 Pulled 2026-10-18 as a design reference for role/team-play structure.

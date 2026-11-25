@@ -53,7 +53,7 @@ declare global {
     /** vfx pool hit/miss counters - perfprobe asserts pooling works. */
     __vfxStats?: { hits: number; misses: number };
     /** Merged FX census - sections self-register via registerDiag() in the
-     *  owning modules (vfx pools, ribbons, inst pools, swarms…). Sections
+     *  owning modules (vfx pools, ribbons, inst pools, swarms...). Sections
      *  are optional: a section absent means its module never loaded. */
     __trailDump?: () => Record<string, unknown>;
     /** Render-pipeline census - registered by createRenderer; the Alt+Q

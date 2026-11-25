@@ -26,7 +26,7 @@ export class PlayerVisuals {
   private airTrail: BallTrailDots | null = null;
 
   constructor(private scene: THREE.Scene) {
-    // Shadow blob — a small grid conforming to the terrain, not a flat
+    // Shadow blob - a small grid conforming to the terrain, not a flat
     // circle: on slopes a flat disc buries its uphill half inside the hill
     // and depthTest clips it. Vertices are displaced per-frame in
     // updateShadowBlob so the blob hugs the ground.
@@ -58,7 +58,7 @@ export class PlayerVisuals {
       `,
       transparent: true,
       depthWrite: false,
-      // depthTest on — the blob behind a ridge must be occluded by it.
+      // depthTest on - the blob behind a ridge must be occluded by it.
       // polygonOffset biases depth toward the camera so terrain detail
       // between grid vertices doesn't clip the blob as polygon wedges.
       depthTest: true,
@@ -68,26 +68,26 @@ export class PlayerVisuals {
     });
     this.shadowBlob = new THREE.Mesh(shadowGeo, shadowMat);
     this.shadowBlob.rotation.x = -Math.PI / 2; // Lay flat on ground
-    // Ground decal — only needs to land after terrain (-2); at 999 it
+    // Ground decal - only needs to land after terrain (-2); at 999 it
     // painted dark over explosion glow and damage numbers.
     this.shadowBlob.renderOrder = 0;
     scene.add(this.shadowBlob);
 
-    // Feet marker — soft glowing ring flat on the terrain (reads nicer than a wireframe sphere)
+    // Feet marker - soft glowing ring flat on the terrain (reads nicer than a wireframe sphere)
     const gizmoGeo = new THREE.RingGeometry(0.28, 0.36, 48);
     gizmoGeo.rotateX(-Math.PI / 2); // verts live in XZ; pvCam conforms Y per frame
-    // depthTest ON — the pin rides getRenderedHeight (the real mesh
+    // depthTest ON - the pin rides getRenderedHeight (the real mesh
     // chord) now, so depthTest:false only made it paint through walls and
     // players. polygonOffset buys the same slope-edge slack the shadow
     // blob gets, where the ring's span outruns the +0.05 lift.
     const gizmoMat = new THREE.MeshBasicMaterial({ color: 0x66_FF_CC, transparent: true, opacity: 0.55, side: THREE.DoubleSide, depthWrite: false, depthTest: true, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 });
     this.groundGizmo = new THREE.Mesh(gizmoGeo, gizmoMat);
-    // Same slot as the shadow blob — after terrain, before overlays.
+    // Same slot as the shadow blob - after terrain, before overlays.
     this.groundGizmo.renderOrder = 0;
     scene.add(this.groundGizmo);
   }
 
-  // Third-person chase cam — Tribes Ascend style: camera backs out along the
+  // Third-person chase cam - Tribes Ascend style: camera backs out along the
   // horizontal look axis and sits a little high, aim stays at screen center,
   // and the body renders in the lower third. No shoulder offset.
   // Camera boom constants moved to pvCam.ts (see pvCam.ts header) to break
@@ -97,7 +97,7 @@ export class PlayerVisuals {
   static readonly TP_UP = pvCam.TP_UP;
   static readonly TP_FOCUS = pvCam.TP_FOCUS;
 
-  // Update camera to final position — never let it go below the terrain
+  // Update camera to final position - never let it go below the terrain
   // surface, or steep slopes put the eye inside the mesh and you see the
   // interior of the mountain.
   updateCamera(camera: THREE.PerspectiveCamera, terrain: Terrain, cam: { pos: THREE.Vector3; yaw: number; pitch: number; thirdPerson?: boolean; orbit?: { yaw: number; pitch: number }; dist?: number }): void {
@@ -118,7 +118,7 @@ export class PlayerVisuals {
 
   updateShadowBlob(terrain: Terrain, pos: THREE.Vector3): void {
     const groundY = terrain.getHeight(pos.x, pos.z);
-    // Conform the grid to the terrain — local (x,y) → world (x,−y), local
+    // Conform the grid to the terrain - local (x,y) → world (x,-y), local
     // z → world up, so each vertex samples its own ground height.
     const attr = this.shadowPosAttr
       ?? (this.shadowPosAttr = this.shadowBlob.geometry.getAttribute('position') as THREE.BufferAttribute);
@@ -140,15 +140,15 @@ export class PlayerVisuals {
   }
 
   // Returns the new jumpAnimTimer (the one piece of player state the
-  // animation owns — set back on the Player by the caller)
-  // Continuous airtime for the airborne-anim gate — micro-frames over
+  // animation owns - set back on the Player by the caller)
+  // Continuous airtime for the airborne-anim gate - micro-frames over
   // bumps don't count as jumping.
   private airT = 0;
   private lastShootT = 0;
 
-  /** Faint innate air trail — the same arc read remotes get; gated to third person since your own dots would just bloom behind the camera. */
+  /** Faint innate air trail - the same arc read remotes get; gated to third person since your own dots would just bloom behind the camera. */
   private tickAirTrail(dt: number, pos: THREE.Vector3, vel: THREE.Vector3 | undefined, emit: boolean): void {
-    // Same correction-sweep guard as ballVisual — a smoothed correction
+    // Same correction-sweep guard as ballVisual - a smoothed correction
     // deposits dots along its path, so emit only on real travel.
     const moved = this._airLastInit ? this._airLast.distanceTo(pos) : 0;
     const travel = Math.max(1e-4, (vel?.length() ?? 0) * dt);
@@ -171,26 +171,26 @@ export class PlayerVisuals {
     if (jumpAnimTimer > 0) {
       jumpAnimTimer = Math.max(0, jumpAnimTimer - dt);
     }
-    // Airborne takes priority over locomotion — not just the jump
+    // Airborne takes priority over locomotion - not just the jump
     // transition: sustained jetting/falling at speed reads as "run on
     // air" under the pure speed pick. A powered climb gets the jet pose.
     // Sustained-air gate: cresting a bump drops onGround for a frame or
-    // two — treating that as airborne swap-tucks the model at running
+    // two - treating that as airborne swap-tucks the model at running
     // speed ("sliding while walking"). Only real airtime poses as jump.
     this.airT = onGround ? 0 : this.airT + dt;
     const airborne = this.airT > 0.12 || (!onGround && jumpAnimTimer > 0);
     this.tickAirTrail(dt, pos, vel, thirdPerson && airborne && speed > 6);
-    // Firing snaps the body into the armed pose — if the gun was down for
+    // Firing snaps the body into the armed pose - if the gun was down for
     // ANY reason (belt lower, flinch, holster), a trigger pull is the
     // moment it must read as aimed. Airborne keeps the jump/jet pose;
     // the arm-layer aims up there regardless.
     const animState = this.pickAnimState(model, airborne, jetting, shootT, speed, skiing, throwT);
-    // Each fresh trigger pull (shootT rising) kicks the gun — the recoil/
+    // Each fresh trigger pull (shootT rising) kicks the gun - the recoil/
     // flash runs for EVERY shot including the local third-person model,
     // which previously got no fire feedback at all.
     this.applyShootKick(model, animState, shootT);
     this.applyLocomotionLean(model, animState, yaw, speed, vel, jetting);
-    // pos is eye height — the model plants its feet eyeOff below it
+    // pos is eye height - the model plants its feet eyeOff below it
     // (per armor class: heavy stands 2.5m, light 1.8m).
     model.setPosition(pos.x, pos.y - eyeOff, pos.z);
     model.setRotation(yaw, pitch);
@@ -198,14 +198,14 @@ export class PlayerVisuals {
     return jumpAnimTimer;
   }
 
-  /** Firing snaps the body into the armed pose — if the gun was down for
+  /** Firing snaps the body into the armed pose - if the gun was down for
    *  ANY reason (belt lower, flinch, holster), a trigger pull is the
    *  moment it must read as aimed. The mannequin's fire feedback is the
-   *  procedural recoil + muzzle flash under the always-on aim layer —
+   *  procedural recoil + muzzle flash under the always-on aim layer - 
    *  the Pistol_Shoot clip only flickers the arms off-aim, so it never
    *  owns the state. */
   private pickAnimState(model: PlayerModel, airborne: boolean, jetting: boolean, shootT: number, speed: number, skiing?: boolean, throwT = 0): AnimationState {
-    // A belt/deploy swing outranks EVERYTHING — airborne most of all:
+    // A belt/deploy swing outranks EVERYTHING - airborne most of all:
     // in-flight tosses are the common case, and jet/jump + the aim layer
     // used to swallow the swing entirely.
     if (throwT > 0) {return 'throw';}
@@ -217,7 +217,7 @@ export class PlayerVisuals {
   private applyShootKick(model: PlayerModel, animState: AnimationState, shootT: number): void {
     if (shootT > this.lastShootT) {
       model.fire();
-      // Enter the shoot state once — re-forcing it every shot restarts the
+      // Enter the shoot state once - re-forcing it every shot restarts the
       // oneshot clip, and at fast cadences the fadeIn/fadeOut pair cycles
       // the arms through the unarmed grip mid-volley. Sustained fire keeps
       // the armed clip asserted; only the procedural kick pulses per shot.
@@ -230,7 +230,7 @@ export class PlayerVisuals {
   }
 
   /** Backpedal clip flip + jet tilt/strafe roll. vel is real velocity,
-   *  not an input echo — it stays honest through collisions/knockback. */
+   *  not an input echo - it stays honest through collisions/knockback. */
   private applyLocomotionLean(model: PlayerModel, animState: AnimationState, yaw: number, speed: number, vel: THREE.Vector3 | undefined, jetting: boolean): void {
     let fwd = 0, side = 0;
     if (vel && speed > 1) {
@@ -238,14 +238,14 @@ export class PlayerVisuals {
       fwd = vel.x * sin + vel.z * cos;
       side = vel.x * cos - vel.z * sin;
     }
-    // Dedicated 8-dir clips when the KevDev bake landed — otherwise the
+    // Dedicated 8-dir clips when the KevDev bake landed - otherwise the
     // reverse-playback backpedal trick covers backward motion.
     const dedicated = model.setLocomotionVector(fwd, side);
     if (!dedicated) {model.setLocomotionReversed(
       (animState === 'walk' || animState === 'run') && fwd < -0.6 * speed && -fwd > Math.abs(side));}
-    // Same directional jet tilt remotes get — your own body is visible
+    // Same directional jet tilt remotes get - your own body is visible
     // in third-person, so it should lean into the thrust too. Grounded
-    // strafing gets a smaller version of the same roll — without it the
+    // strafing gets a smaller version of the same roll - without it the
     // forward cycle's footwork reads as moonwalking sideways.
     if (jetting && vel) {
       model.setBodyLean(

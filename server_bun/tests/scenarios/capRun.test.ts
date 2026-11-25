@@ -4,24 +4,24 @@ import { hmParseBin, hmHeight } from '../../../shared/heightfield.ts';
 import { measureCap } from './capMeasure.ts';
 
 // Cap-run telemetry: a real-terrain CTF match where the capper's speed
-// IS the scoreboard — grab time, transit speed, cap time. The measure
+// IS the scoreboard - grab time, transit speed, cap time. The measure
 // lives in capMeasure.ts so _tools/sweeps scores genomes on the same loop.
 const field = hmParseBin(new Uint8Array(readFileSync(`${import.meta.dir}/../../../maps/peaks.bin`)));
 const katabatic = hmParseBin(new Uint8Array(readFileSync(`${import.meta.dir}/../../../maps/katabatic.bin`)));
 
-/** Two stands ~300m apart on real ground — the flag pos rides the
+/** Two stands ~300m apart on real ground - the flag pos rides the
  *  terrain height at its xz, so bases sit wherever the field says. */
 const baseAt = (x: number, z: number) => ({ x, y: hmHeight(field, x, z), z });
 const katAt = (x: number, z: number) => ({ x, y: hmHeight(katabatic, x, z), z });
 const BASES = { alpha: baseAt(-150, 0), bravo: baseAt(150, 0) };
-// Real T2 Katabatic stand positions (maps/katabatic.json `bases`) —
+// Real T2 Katabatic stand positions (maps/katabatic.json `bases`) - 
 // ~775m stand-to-stand, the actual map's flag line.
 const KAT_BASES = { alpha: katAt(236.85, -127.11), bravo: katAt(-423.57, 281.67) };
 
 // Programmatic flag stands: probe the field for two flat-ish, well-
 // separated cells instead of trusting authored bases. Flatness = max
 // |Δheight| across a 6m cross; "flat" means a runner doesn't face a
-// wall or a pit at the stand. Deterministic scan order — no RNG.
+// wall or a pit at the stand. Deterministic scan order - no RNG.
 function pickStands(
   fld: ReturnType<typeof hmParseBin>,
   worldScale: number,
@@ -49,12 +49,12 @@ function pickStands(
   return { alpha: a, bravo: b };
 }
 
-// Each run is ONE seeded trajectory — any change to shared rng
+// Each run is ONE seeded trajectory - any change to shared rng
 // consumption (a new belt-pool entry, a tuning knob) rerolls every
 // downstream draw and can flip a single seed from a winner to a
 // laggard without being a real regression (sweep-verified: identical
 // aggregate caps/run across the perturbation). So each map asserts the
-// capper CAN cap on this terrain at pace across two seeds — a
+// capper CAN cap on this terrain at pace across two seeds - a
 // systemic break fails both.
 const bestOf = (seeds: number[], run: (seed: number) => ReturnType<typeof measureCap>): ReturnType<typeof measureCap> => {
   let last: ReturnType<typeof measureCap> | null = null;
@@ -67,7 +67,7 @@ const bestOf = (seeds: number[], run: (seed: number) => ReturnType<typeof measur
 };
 
 describe('scenario: capper run on real terrain', () => {
-  it('300m stands on peaks.bin — grab and carry timed', () => {
+  it('300m stands on peaks.bin - grab and carry timed', () => {
     const stat = bestOf([9001, 9002], (seed) => measureCap(field, BASES, { verbose: true, tag: 'peaks', seed }));
     expect(stat.caps).toBeGreaterThan(0);
     // A stand-to-stand transit that walks most of the 300m on foot
@@ -75,9 +75,9 @@ describe('scenario: capper run on real terrain', () => {
     expect(stat.avgSpeed).toBeGreaterThan(10);
   }, 240_000);
 
-  it('dunes — programmatic stands on the dunes map terrain', () => {
+  it('dunes - programmatic stands on the dunes map terrain', () => {
     // maps/dunes.json rides slagheap.bin at heightScale 1.5 on the
-    // default 1500m wrap — rolling sand relief, stands chosen by the
+    // default 1500m wrap - rolling sand relief, stands chosen by the
     // field scan rather than the spec's authored bases.
     const dunes = hmParseBin(new Uint8Array(readFileSync(`${import.meta.dir}/../../../maps/slagheap.bin`)), 1.5, 1500);
     const stands = pickStands(dunes, 1500, 500);
@@ -95,7 +95,7 @@ describe('scenario: capper run on real terrain', () => {
     // the cap completes at all on this map's real distance.
     const stat = bestOf([9001, 9002], (seed) => measureCap(katabatic, KAT_BASES, { verbose: true, tag: 'katabatic', simBudgetS: 480, seed }));
     expect(stat.caps).toBeGreaterThan(0);
-    // The long route still has to beat a walk — no stand-distance
+    // The long route still has to beat a walk - no stand-distance
     // excuse for llama pace.
     expect(stat.avgSpeed).toBeGreaterThan(10);
   }, 240_000);

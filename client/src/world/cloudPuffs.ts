@@ -4,7 +4,7 @@ import { noiseHash, _smooth, sampleBase, NOISE_WORLD_SCALE } from './cloudNoise.
 
 // Cauliflower billboard sprite: overlapping gaussian blobs clipped by a
 // radial window, eroded by fbm so the edge is lumpy not circular. Alpha
-// lives in .a — the quad shades itself in-shader.
+// lives in .a - the quad shades itself in-shader.
 const _vn = (x: number, y: number): number => {
   const xi = Math.floor(x), yi = Math.floor(y);
   const xf = _smooth(x - xi), yf = _smooth(y - yi);
@@ -45,13 +45,13 @@ export function makePuffTexture(size = 256): THREE.DataTexture {
 }
 
 // ---------------------------------------------------------------------------
-// Billboard billow layer. The six dome decks alone still read flat — planes
+// Billboard billow layer. The six dome decks alone still read flat - planes
 // can never throw a billowy silhouette. This module seeds camera-facing
 // quads on the SAME noise field (inside deck blobs), so each cloud mass
 // gets a lumpy 3D edge. Quads billboard in the vertex shader, wrap with
 // the wind inside an 8km world cell, and shade sun-side-lit / belly-dark
 // per pixel. Exported: the sprite texture, the geometry builder, and the
-// two shaders — the host class assembles material/mesh/uniforms.
+// two shaders - the host class assembles material/mesh/uniforms.
 // ---------------------------------------------------------------------------
 
 export const puffVertex = /* glsl */`
@@ -66,14 +66,14 @@ export const puffVertex = /* glsl */`
   varying float vSeed;
   void main() {
     vec3 c = center;
-    // Wind wraps inside an 8km cell — puffs drift through like weather
+    // Wind wraps inside an 8km cell - puffs drift through like weather
     // instead of sailing off the map. Per-puff phase staggers the loop.
     c.xz = mod(c.xz + windOffset * (0.85 + seed * 0.3) + 4000.0, 8000.0) - 4000.0;
     vec4 mv = viewMatrix * vec4(c, 1.0);
     mv.xy += position.xy * radius;
     float dist = length(mv.xyz);
     // Near fade stops a giant sprite jumping the camera; far fade melts
-    // into the deck haze. Squash vertical fade too — horizon quads are
+    // into the deck haze. Squash vertical fade too - horizon quads are
     // already covered by the decks.
     vFade = smoothstep(220.0, 650.0, dist)
           * (1.0 - smoothstep(3200.0, 4600.0, dist));
@@ -98,7 +98,7 @@ export const puffFragment = /* glsl */`
     if (a <= 0.004 || vFade <= 0.002) discard;
     vec2 d = (vUv - 0.5) * 2.0;
     // Two light cues: sun-side gradient across the billboard face, and a
-    // darker bottom belly. Blend both — tops read lit even with a low sun.
+    // darker bottom belly. Blend both - tops read lit even with a low sun.
     float sunA = 0.5 + 0.5 * dot(normalize(d + vec2(1e-4)), vSun);
     float l = clamp(sunA * 0.55 + vUv.y * 0.55 + 0.08, 0.0, 1.0);
     vec3 belly = mix(cloudColor * 0.42, fogColor, 0.35);
@@ -110,7 +110,7 @@ export const puffFragment = /* glsl */`
   }
 `;
 
-// Puffs spawn where the base field is dense — a grid walk keeps them
+// Puffs spawn where the base field is dense - a grid walk keeps them
 // spread out instead of clustering into one mega-blob. Each dense cell
 // gets a main puff plus, sometimes, a smaller satellite. Positions are
 // pre-wind; the shader wraps them inside the 8km drift cell.
@@ -127,7 +127,7 @@ export function buildPuffGeometry(base: Float32Array, noiseSize: number, yMin: n
   };
   for (let gz = -PUFF_RADIUS; gz <= PUFF_RADIUS && seeds.length < MAX_PUFFS; gz += PUFF_CELL) {
     for (let gx = -PUFF_RADIUS; gx <= PUFF_RADIUS && seeds.length < MAX_PUFFS; gx += PUFF_CELL) {
-      // Same field the shader samples at windScroll=0 — uv = xz / scale.
+      // Same field the shader samples at windScroll=0 - uv = xz / scale.
       const f = sampleBase(base, noiseSize, gx / NOISE_WORLD_SCALE, gz / NOISE_WORLD_SCALE);
       if (f < 0.48) {continue;}
       const h1 = noiseHash(Math.trunc(gx), Math.trunc(gz)), h2 = noiseHash(Math.trunc(gx), (Math.trunc(gz)) + 77);
@@ -136,7 +136,7 @@ export function buildPuffGeometry(base: Float32Array, noiseSize: number, yMin: n
       const y = yMin + (0.25 + h1 * 0.5) * (yMax - yMin);
       push(x, y, z, 150 + h2 * 240, h1);
       if (h2 > 0.45) {
-        // Satellite puff — the lump next to the main mass that makes the
+        // Satellite puff - the lump next to the main mass that makes the
         // silhouette read cauliflower instead of single blob.
         push(x + (h1 - 0.5) * 320, y + (h2 - 0.5) * 160, z + (h2 - 0.5) * 320,
              90 + h1 * 150, h2);

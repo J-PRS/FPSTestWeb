@@ -1,5 +1,5 @@
 /**
- * visaudit.ts — live-scene geometry audit: walks every rendered object
+ * visaudit.ts - live-scene geometry audit: walks every rendered object
  * each second and flags primitives that span absurd distances (the
  * "streak across the map" class) or sit far outside the field. Aims to
  * NAME the guilty system via probe tags / object names, not just count.
@@ -47,7 +47,7 @@ const AUDIT = `(() => {
     };
 
     if (o.isLine || o.isLineSegments) {
-      // Real segment pairs — the only honest measure for lines.
+      // Real segment pairs - the only honest measure for lines.
       out.scanned++;
       const idx = geo.index ? geo.index.array : null;
       const nseg = idx ? idx.length/2 : arr.length/6;
@@ -67,7 +67,7 @@ const AUDIT = `(() => {
         for (let i = 0; i < VERTS/2 - 1; i++) check(base + i*2, base + i*2 + 2);
       }
     } else if (o.isInstancedMesh) {
-      // Giant or off-field instances — matrix rows give scale+position.
+      // Giant or off-field instances - matrix rows give scale+position.
       out.scanned++;
       const im = o.instanceMatrix.array;
       for (let i = 0; i < o.count; i++) {

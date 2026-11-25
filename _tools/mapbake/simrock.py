@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
 """
-simrock.py — Phase 1 of sim-sculpted terrain: ROCKFALL + MASS WASTING.
+simrock.py - Phase 1 of sim-sculpted terrain: ROCKFALL + MASS WASTING.
 
 Simulates dropping rocks onto a terrain and letting them carve cirques with
 talus aprons, followed by a mass-wasting (thermal erosion) pass that sheds
 material off slopes steeper than the angle of repose. The rock is a TOOL that
-disappears — only the impact scar + debris apron remain in the heightmap.
+disappears - only the impact scar + debris apron remain in the heightmap.
 
 Reads a .bin (8-byte LE w,h + uint8 grid), writes a .bin. Reads sibling
 <name>.json for heightScale/tileSize. Deterministic (seeded).

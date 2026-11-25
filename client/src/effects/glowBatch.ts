@@ -1,11 +1,11 @@
 import * as THREE from 'three';
 
 // Nugget/beam halo billboards: one InstancedMesh of camera-facing quads
-// serves every live glow — a Sprite per pickup was a draw + a material
+// serves every live glow - a Sprite per pickup was a draw + a material
 // each (the Sprite×24 census class). Per-instance center/size/alpha/color
 // ride instanced attributes; the vertex shader billboards by taking the
 // view matrix's right/up axes, so a single PlaneGeometry quad turns to
-// face the camera the same way SpriteMaterial does — minus the draws.
+// face the camera the same way SpriteMaterial does - minus the draws.
 const CAP = 256;
 const VERT = /* glsl */ `
   attribute vec3 aCenter;

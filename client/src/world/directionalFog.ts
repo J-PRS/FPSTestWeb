@@ -3,7 +3,7 @@ import * as THREE from 'three';
 // Sun-aware haze helper. three.js fog has a single flat color, so distant
 // terrain reads the same whether you look at the sun or away from it.
 // `fogTint` warms the color sunward and cools it away as a cheap Mie
-// forward-scatter stand-in — but it is NOT wired into the per-frame fog:
+// forward-scatter stand-in - but it is NOT wired into the per-frame fog:
 // the sky dome's ground/horizon band shares one uniform color, so a
 // camera-dependent tint would swing the dome with the camera and break the
 // seamless terrain→skybox blend. Kept (and tested) as an available utility;
@@ -19,7 +19,7 @@ const SUNWARD_STRENGTH = 0.42;
 const AWAY_STRENGTH = 0.18;
 
 export function fogTint(base: THREE.Color, camDir: THREE.Vector3, sunDir: THREE.Vector3, out: THREE.Color): THREE.Color {
-  // Only horizontal facing matters — looking straight up at the sun
+  // Only horizontal facing matters - looking straight up at the sun
   // shouldn't turn the ground haze white.
   const fwd = Math.hypot(camDir.x, camDir.z);
   if (fwd < 1e-6) {return out.copy(base);}
@@ -29,12 +29,12 @@ export function fogTint(base: THREE.Color, camDir: THREE.Vector3, sunDir: THREE.
   return out;
 }
 
-// Base color is captured lazily — scene.fog.color is the thing we mutate,
+// Base color is captured lazily - scene.fog.color is the thing we mutate,
 // so it can't be read back as the source on later frames.
 let _base: THREE.Color | null = null;
 const _tinted = new THREE.Color();
 
-/** Map-spec fog replaces the ambient haze — re-seed the base the sun
+/** Map-spec fog replaces the ambient haze - re-seed the base the sun
  *  tints from, since fog.color itself is overwritten each frame. */
 export function setFogBase(color: THREE.Color): void {
   _base = color.clone();
@@ -56,7 +56,7 @@ export function updateDirectionalFog(fog: THREE.Fog, camera: THREE.Camera, sunDi
   return fogTint(_base, _camDir, sunDir, _tinted);
 }
 
-// Shared fog-range uniforms for ShaderMaterials — scene.fog only reaches
+// Shared fog-range uniforms for ShaderMaterials - scene.fog only reaches
 // built-in materials, so world-space FX shaders (shields, dot trails)
 // bind these objects and get the same near/far the terrain is fed.
 // Synced once per frame in gameLoop.syncFog.

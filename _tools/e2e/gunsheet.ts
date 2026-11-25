@@ -1,5 +1,5 @@
 /**
- * gunsheet.ts — headless gunlab sheet generator.
+ * gunsheet.ts - headless gunlab sheet generator.
  *
  * bun _tools/e2e/gunsheet.ts <weaponType> [viteUrl]
  *
@@ -25,7 +25,7 @@ const CHROME = process.env.CHROME_PATH
     '/usr/bin/chromium-browser',
     '/usr/bin/chromium',
   ].find((p) => existsSync(p));
-if (!CHROME) { console.error('chrome not found — set CHROME_PATH'); process.exit(1); }
+if (!CHROME) { console.error('chrome not found - set CHROME_PATH'); process.exit(1); }
 
 const outPath = resolve(import.meta.dir, '../../client/shots', `w${wt}_sheet.png`);
 const before = existsSync(outPath) ? statSync(outPath).mtimeMs : 0;
@@ -40,7 +40,7 @@ await page.setViewport({ width: 1280, height: 800 });
 page.on('pageerror', (e) => console.error('[pageerror]', e instanceof Error ? e.message : e));
 
 await page.goto(`${base}/gunlab.html`, { waitUntil: 'networkidle0', timeout: 30000 });
-// The module builds every weapon before paintRail — networkidle alone
+// The module builds every weapon before paintRail - networkidle alone
 // fires too early (edge-bake logs still streaming).
 await page.waitForFunction('document.querySelectorAll("#rail button").length > 0', { timeout: 30000 });
 // Pick the weapon by its rail button label ("8 Lightning" → match prefix).

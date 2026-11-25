@@ -1,16 +1,16 @@
-// NetProbe — the netcode harness. Three jobs:
+// NetProbe - the netcode harness. Three jobs:
 //   1. Journal: a bounded ring of structured netcode events (corrections
 //      with their predicted-vs-authoritative delta, claim verdicts, spawn
 //      claim drift) so an Alt+Q dump or the live panel can answer "what
 //      did the server disagree with, how far off was I, and why".
-//   2. Overlay (Alt+N): a Source-style net_graph — ping/loss/jitter,
+//   2. Overlay (Alt+N): a Source-style net_graph - ping/loss/jitter,
 //      corrections/min with worst delta, reject census by reason, and
 //      the last few raw events.
 //   3. Ghosts: on a real correction, red wire sphere at the server's
-//      truth + green at our predicted pos for ~3s — the rubberband is
+//      truth + green at our predicted pos for ~3s - the rubberband is
 //      literally visible in the world instead of a number in a log.
 //
-// Everything degrades to silent no-ops until bindStats/attachScene run —
+// Everything degrades to silent no-ops until bindStats/attachScene run - 
 // the probe must never cost a session that never asked for it.
 
 import * as THREE from 'three';
@@ -51,7 +51,7 @@ let spawnDriftN = 0;
 /** Wire in the telemetry source (NetworkManager). Called once at wire-up. */
 export function bindStats(s: NetStats): void { stats = s; }
 
-/** Give the ghost renderer a scene — corrections draw truth vs predicted. */
+/** Give the ghost renderer a scene - corrections draw truth vs predicted. */
 export function attachScene(s: THREE.Scene): void { scene = s; }
 
 function push(kind: NetEvt['kind'], line: string): void {
@@ -62,7 +62,7 @@ function push(kind: NetEvt['kind'], line: string): void {
 // ---- recorders (called by the wire handlers) ----
 
 /** A server correction fired. `err` = metres between our predicted pos
- *  and the authoritative state BEFORE the snap — the rubberband size. */
+ *  and the authoritative state BEFORE the snap - the rubberband size. */
 export function corr(err: number, seq: number, journalLen: number, vel: number, snap: boolean): void {
   const ping = stats?.getPing() ?? -1;
 corrCount += 1;
@@ -71,7 +71,7 @@ corrCount += 1;
   corrWindow.push(performance.now());
   const line = `corr#${seq} err=${err.toFixed(2)}m journal=${journalLen} vel=${vel.toFixed(1)}m/s ping=${ping}ms${snap ? ' SNAP' : ' rew+replay'}`;
   push('corr', line);
-  // Corrections ≥0.5m already take the snap path — make the delta
+  // Corrections ≥0.5m already take the snap path - make the delta
   // searchable in the buffer/ship lane, not just panel-visible.
   logger.warn(line);
 }
@@ -84,23 +84,23 @@ export function claim(kind: 'reject' | 'drop', reason: string, weapon: string | 
 }
 
 /** Spawn-claim drift: metres/sec between the velocity claimed to the
- *  server and the velocity the projectile actually flies. Must be ~0 —
+ *  server and the velocity the projectile actually flies. Must be ~0 - 
  *  any nonzero here means the server replays a different arc than the
  *  one on screen (the 'flight blocked' class of phantom rejects). */
 export function spawnDrift(dv: number): void {
 spawnDriftN += 1;
   spawnDriftMax = Math.max(spawnDriftMax, dv);
-  // The journal is for anomalies — a 0.00 drift row is pure noise and
+  // The journal is for anomalies - a 0.00 drift row is pure noise and
   // used to flood every Alt+Q's recent-events tail. The summary line
   // (spawnDrift max/N) still counts every sample.
   if (dv >= 0.05) {push('spawn', `spawn claim drift=${dv.toFixed(2)}m/s`);}
-  if (dv > 0.5) {logger.error(`spawn claim drifts ${dv.toFixed(2)}m/s from real flight — server arc replay will diverge`);}
+  if (dv > 0.5) {logger.error(`spawn claim drifts ${dv.toFixed(2)}m/s from real flight - server arc replay will diverge`);}
 }
 
 // ---- Ghosts ----
 // Red sphere = server truth, green = where we thought we were. The line
 // between them is the snap the player just felt. Only while the panel
-// is open — invisible debugging shouldn't cost draw calls.
+// is open - invisible debugging shouldn't cost draw calls.
 
 const ghosts: { objs: THREE.Object3D[]; until: number }[] = [];
 const ghostGeo = new THREE.SphereGeometry(0.6, 10, 8);
@@ -197,7 +197,7 @@ export function initNetProbe(): void {
   });
 }
 
-/** Alt+Q dump section — the correction/claim census in the report. */
+/** Alt+Q dump section - the correction/claim census in the report. */
 export function diagLines(): string[] {
   const avg = corrCount ? corrErrSum / corrCount : 0;
   const out = [`netprobe: corr=${corrCount} (${corrPerMin()}/min) max=${corrErrMax.toFixed(1)}m avg=${avg.toFixed(2)}m spawnDrift=${spawnDriftMax.toFixed(2)}m/s/${spawnDriftN}`];

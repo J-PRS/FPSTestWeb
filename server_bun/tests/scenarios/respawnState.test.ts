@@ -16,12 +16,12 @@ describe('scenario: respawn is a clean life', () => {
     b.protectedUntil = simMs(0);
     room.players.applyDamage(b.id, 9999);
     expect(b.isDead).toBe(true);
-    expect(b.status).toBe(0); // death strips cloak/mend — no ghost buffs
+    expect(b.status).toBe(0); // death strips cloak/mend - no ghost buffs
     const back = room.players.respawnPlayer(b.id);
     expect(back).toBeTruthy();
     expect(b.isDead).toBe(false);
     expect(b.health).toBeGreaterThan(0);
-    // No armor handout on respawn — plating is earned via pickups/perks.
+    // No armor handout on respawn - plating is earned via pickups/perks.
     expect(b.armor).toBe(0);
     expect(b.protectedUntil).toBeGreaterThan(simNow()); // sim domain, not wall
     expect(b.pendingRespawn).toBe(false);

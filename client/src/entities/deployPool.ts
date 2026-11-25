@@ -3,9 +3,9 @@ import * as THREE from 'three';
 // Instanced part pools for deployable visuals: every unit of a kind draws
 // from shared InstancedMeshes instead of owning real meshes, so N planted
 // sentries/stations/shields cost a flat handful of draws (see the 16v16
-// deploy-farm profile — ~40 turrets × 8 meshes was the densest loose-mesh
+// deploy-farm profile - ~40 turrets × 8 meshes was the densest loose-mesh
 // cluster in the scene). Slots are matrices composed from each unit's own
-// transform locals — slew/recoil/spin need no scene-graph walk.
+// transform locals - slew/recoil/spin need no scene-graph walk.
 
 export const ZERO_M4 = new THREE.Matrix4().makeScale(0, 0, 0);
 
@@ -18,7 +18,7 @@ export function makePartPool(scene: THREE.Scene, geo: THREE.BufferGeometry, mat:
   const mesh = new THREE.InstancedMesh(geo, mat, cap);
   mesh.count = cap;
   mesh.frustumCulled = false; // units span the map
-  // Standard Lambert depth uses the built-in program — the instanced
+  // Standard Lambert depth uses the built-in program - the instanced
   // shadow GL failure was custom-material-specific (swarm.ts). Pass
   // cast=false for Basic glow parts (they'd cast opaque blobs).
   mesh.castShadow = !(mat instanceof THREE.MeshBasicMaterial);

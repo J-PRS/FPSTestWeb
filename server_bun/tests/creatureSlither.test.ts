@@ -8,7 +8,7 @@ import type { StructureCollider } from '../../shared/ballSim.ts';
 import { SPECIES } from '../../shared/species.ts';
 
 // The viper's wire story is the crawler family's: committed snapshot +
-// edge events only — windup/pounce/bite, no new vocab. These pins cover
+// edge events only - windup/pounce/bite, no new vocab. These pins cover
 // the weave→coil→leap state machine, the once-per-leap pass-through
 // bite, and identical replay (the weave lives in sim-state animT, not
 // wall-clock, or authority and predictor would diverge).
@@ -21,7 +21,7 @@ const mk = (x = 0, z = 0) => makeSimSlither(1, { x, y: 0, z }, false, 42);
 const stepTo = (c: ReturnType<typeof mk>, target: { x: number; y: number; z: number } | null, authoritative = false, cols?: StructureCollider[]) =>
   stepSlither(c, DT, FLAT, target, authoritative, cols);
 
-it('slither species come from the unified registry — snake exists, viper family filter holds', () => {
+it('slither species come from the unified registry - snake exists, viper family filter holds', () => {
   expect(SLITHER_SPECIES.snake).toBeDefined();
   for (const [name, row] of Object.entries(SLITHER_SPECIES)) {
     expect(SPECIES[name], name).toBe(row);
@@ -37,7 +37,7 @@ it('uber quadruples health; seed 0 still leaves a live LCG state', () => {
   expect(zeroSeed.rng).toBe(1);
 });
 
-it('out-of-aggro target gets no weave — the snake bleeds speed instead', () => {
+it('out-of-aggro target gets no weave - the snake bleeds speed instead', () => {
   const c = mk();
   c.vx = 3; c.vz = 4;
   const ev = stepTo(c, { x: 200, y: 0, z: 0 }); // way past AGGRO_D2
@@ -46,7 +46,7 @@ it('out-of-aggro target gets no weave — the snake bleeds speed instead', () =>
   expect(Math.hypot(c.vx, c.vz)).toBeLessThan(5); // bleeds 4/s
 });
 
-it('in-range target with a ready cooldown coils — windup edge, stationary telegraph', () => {
+it('in-range target with a ready cooldown coils - windup edge, stationary telegraph', () => {
   const c = mk();
   c.strikeCd = 0;
   const ev = stepTo(c, { x: 3, y: 0, z: 0 }); // inside STRIKE_D2
@@ -59,7 +59,7 @@ it('in-range target with a ready cooldown coils — windup edge, stationary tele
   expect(c.vz).toBe(0);
 });
 
-it('a ready cooldown is required to coil — post-strike cd blocks the telegraph', () => {
+it('a ready cooldown is required to coil - post-strike cd blocks the telegraph', () => {
   const c = mk();
   c.strikeCd = SLITHER_SIM.STRIKE_CD;
   const ev = stepTo(c, { x: 3, y: 0, z: 0 });
@@ -67,7 +67,7 @@ it('a ready cooldown is required to coil — post-strike cd blocks the telegraph
   expect(c.state).toBe('slither');
 });
 
-it('the coil commits into a ballistic leap — pounce edge, velocity through the target', () => {
+it('the coil commits into a ballistic leap - pounce edge, velocity through the target', () => {
   const c = mk();
   const target = { x: 8, y: 0, z: 0 };
   // force the windup state directly, run the coil clock out
@@ -85,12 +85,12 @@ it('the coil commits into a ballistic leap — pounce edge, velocity through the
 
 it('a leap bites once on pass-through, authority-only pendingBite, then never again', () => {
   const c = mk();
-  c.y = 2.2; // airborne — y<=terrain+0.5 lands the leap instantly
+  c.y = 2.2; // airborne - y<=terrain+0.5 lands the leap instantly
   const target = { x: 4, y: 0.5, z: 0 };
   c.state = 'lunge';
   c.hopTimer = 5;
   c.vx = SLITHER_SIM.LUNGE_SPEED; c.vz = 0; c.vy = 0;
-  // step until the first contact — must emit 'bite' exactly once
+  // step until the first contact - must emit 'bite' exactly once
   let bites = 0;
   for (let i = 0; i < 40 && c.state === 'lunge'; i++) {
     const ev = stepTo(c, target, true);
@@ -109,7 +109,7 @@ it('a leap bites once on pass-through, authority-only pendingBite, then never ag
   expect(p.pendingBite).toBe(false);
 });
 
-it('touchdown ends the strike — state resets, cooldown rearms', () => {
+it('touchdown ends the strike - state resets, cooldown rearms', () => {
   const c = mk();
   c.state = 'lunge';
   c.hopTimer = 0.01; // expires this step → force the landing branch
@@ -121,7 +121,7 @@ it('touchdown ends the strike — state resets, cooldown rearms', () => {
   expect(c.vx).toBe(0);
 });
 
-it('a hit breaks the strike — windup or lunge collapses back to slither', () => {
+it('a hit breaks the strike - windup or lunge collapses back to slither', () => {
   for (const s of ['windup', 'lunge'] as const) {
     const c = mk();
     c.state = s;
@@ -131,14 +131,14 @@ it('a hit breaks the strike — windup or lunge collapses back to slither', () =
   }
 });
 
-it('lethal damage flags dead — the sim reports the kill edge', () => {
+it('lethal damage flags dead - the sim reports the kill edge', () => {
   const c = mk();
   const killed = applySlitherDamage(c, c.health + 1);
   expect(killed).toBe(true);
   expect(c.dead).toBe(true);
 });
 
-it('two slithers stepped identically stay bit-identical — replay holds', () => {
+it('two slithers stepped identically stay bit-identical - replay holds', () => {
   const a = mk(), b = mk();
   const target = { x: 12, y: 0, z: 6 };
   for (let i = 0; i < 300; i++) {
@@ -149,7 +149,7 @@ it('two slithers stepped identically stay bit-identical — replay holds', () =>
   }
 });
 
-it('the weave is deterministic — animT drives the S, identical twins wiggle in lockstep', () => {
+it('the weave is deterministic - animT drives the S, identical twins wiggle in lockstep', () => {
   const a = mk(), b = mk();
   const target = { x: 40, y: 0, z: 0 }; // in aggro, out of strike
   stepTo(a, target);
@@ -160,7 +160,7 @@ it('the weave is deterministic — animT drives the S, identical twins wiggle in
   expect(Math.hypot(a.vx, a.vz)).toBeCloseTo(a.sp.SPEED, 6);
 });
 
-it('clipMotion still applies on the weave leg — a wall stops the S', () => {
+it('clipMotion still applies on the weave leg - a wall stops the S', () => {
   const c = mk(0, 0);
   const wall: StructureCollider = { cx: 2, cy: 1, cz: 0, hx: 0.5, hy: 2, hz: 10, cos: 1, sin: 0 };
   const target = { x: 40, y: 0, z: 0 };

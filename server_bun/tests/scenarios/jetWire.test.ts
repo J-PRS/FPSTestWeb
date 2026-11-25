@@ -6,7 +6,7 @@ import { wallNow } from '../../src/wallClock.ts';
 import type { ServerMessage } from '../../../shared/protocol.ts';
 
 // End-to-end pin for the held-jet wire bit: a player claiming jet through
-// inputMove must arrive on the binary tick frame with jet=1 — this is the
+// inputMove must arrive on the binary tick frame with jet=1 - this is the
 // seam class that left the transit EMA dead (wired, never fed).
 describe('scenario: held jet rides the tick frame', () => {
   it('inputMove jet=1 reaches the decoded tick record; jet=0 clears it', () => {
@@ -17,7 +17,7 @@ describe('scenario: held jet rides the tick frame', () => {
     room.moveSim.track(p.id, p.position, 0, { perk: p.perk });
 
     // Mount the production fanout as a sim and capture the spectator's
-    // binary frame (same path replica() uses — wireIds roster + v3 ticks).
+    // binary frame (same path replica() uses - wireIds roster + v3 ticks).
     const roster = new Map<number, string>();
     const pool: TickDecodePool = { slots: [] as WireTickPlayer[], byId: new Map(), resolveId: (w) => roster.get(w) };
     const metrics: FanoutMetrics = {
@@ -50,7 +50,7 @@ describe('scenario: held jet rides the tick frame', () => {
     expect(p.jetting).toBe(1);
 
     // Decode the frame a real client would get. Drive the fanout directly
-    // — a step() would tick botDrive first and let the bot seat overwrite
+    // - a step() would tick botDrive first and let the bot seat overwrite
     // jetting; the fanout alone is the wire path under test.
     const prevSend = room.connections.sendBinaryToPlayer;
     room.connections.sendBinaryToPlayer = (_pid: string, data: Uint8Array) => {

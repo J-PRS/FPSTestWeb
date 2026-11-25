@@ -1,5 +1,5 @@
 /**
- * gallery.ts — visual-regression sweep over the gunlab catalog.
+ * gallery.ts - visual-regression sweep over the gunlab catalog.
  *
  *   E2E_GPU=1 bun _tools/e2e/gallery.ts --write   # (re)generate goldens
  *   E2E_GPU=1 bun _tools/e2e/gallery.ts          # diff vs goldens
@@ -12,7 +12,7 @@
  *
  * GPU rendering is required for speed and for hardware-truth raster;
  * goldens are box-specific anyway (GPU/Driver variance makes cross-
- * machine pixel equality meaningless — the gate is PSNR + diff map,
+ * machine pixel equality meaningless - the gate is PSNR + diff map,
  * not bit-exactness).
  *
  *   GALLERY_PSNR=38   per-item pass threshold (default 38 dB)

@@ -1,12 +1,12 @@
-// Scratch: CTF botgame soak — a full bot lobby on the real
+// Scratch: CTF botgame soak - a full bot lobby on the real
 // Room/CombatHandler/RoomFlags path, real peaks.bin terrain, every bot
 // thinking. Tracks the flag lifecycle (grabs/drops/returns/caps), the
 // new brain tech (deny grabs, K-outs, sweat leads), per-role stats, and
-// grab→cap transit times — the fun-vs-sound balance made visible.
+// grab→cap transit times - the fun-vs-sound balance made visible.
 //   bun tests/scenarios/_ctfsoak.ts           # 2 rounds, 12 bots
 //   bun tests/scenarios/_ctfsoak.ts 4         # 4 rounds
 //   CTF_ROUND_S=300 CTF_BOTS=14 bun ...       # shape knobs
-//   CTF_MPC=1                                 # keep the capper MPC on —
+//   CTF_MPC=1                                 # keep the capper MPC on -
 //                                             # default off: sync solves
 //                                             # cost ~0.36s each inside
 //                                             # step() and the soak measures
@@ -34,7 +34,7 @@ const room = mkRoom({
   bases: BASES,
   arena: { x: 0, z: 0, radius: 450 },
 }, 'ctf', SEED, false, field);
-// Match clock needs a human seat — 'ref' is teamless and parked far out.
+// Match clock needs a human seat - 'ref' is teamless and parked far out.
 room.players.addPlayer('ref');
 pin(room, 'ref', { x: 800, y: 300, z: 800 });
 
@@ -56,7 +56,7 @@ let cur = fresh();
 let killsBase = 0;
 
 // Flag transition bookkeeping: alpha flag carried by a bravo bot and
-// vice versa — track per-flag carrier + grab time to measure holds.
+// vice versa - track per-flag carrier + grab time to measure holds.
 const carry = new Map<string, { carrier: string; t: number }>();
 const lastState = new Map<string, string>();
 let simS = 0;
@@ -83,7 +83,7 @@ function flagTransitions(): void {
       const g = cur.grabLog[cur.grabLog.length - 1];
       if (g && g.bot === held.carrier) {g.holdS = simS - held.t;}
       if (f.state === 'dropped') {cur.drops++;}
-      // carried→home = the cap reset — teamScore counts it in drain().
+      // carried→home = the cap reset - teamScore counts it in drain().
       carry.delete(team);
     }
   }
@@ -166,7 +166,7 @@ while (rounds.length < ROUNDS && simS < CAP_S) {
     console.log(`  flags: grabs=${cur.grabs} caps=${cur.caps} (${grabRate} capped) drops=${cur.drops} returns=${cur.returns} mutualCarries=${cur.denies}`);
     console.log(`  tech: kouts=${cur.kouts} leadSwaps=${cur.leadSwaps}`);
     console.log(`  tempo: avgHold=${avgHold.toFixed(1)}s avgCapT=${avgCap.toFixed(1)}s (grab→cap)`);
-    // Role scoreboard — who did the work: kills, deaths, grabs, caps per role.
+    // Role scoreboard - who did the work: kills, deaths, grabs, caps per role.
     const roleLine = new Map<string, { k: number; d: number; g: number; c: number }>();
     for (const p of bots) {
       const role = botCtl.roleOf(p.id) ?? 'offense';
@@ -180,7 +180,7 @@ while (rounds.length < ROUNDS && simS < CAP_S) {
     cur = fresh();
   }
 }
-// Wall-capped exits print the in-flight round too — partial data beats none.
+// Wall-capped exits print the in-flight round too - partial data beats none.
 cur.kills = killsTotal() - killsBase;
 if (cur.winner === '?' && (cur.grabs > 0 || cur.kills > 0 || cur.kouts > 0)) {
   const holds = cur.grabLog.map((g) => g.holdS);

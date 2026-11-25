@@ -76,7 +76,7 @@ def fbm_tileable(size: int, res: int, octaves: int, persistence: float,
 
 def ridged_tileable(size: int, res: int, octaves: int, persistence: float,
                     lacunarity: int, seed: int) -> np.ndarray:
-    """Tileable ridged multifractal noise — sharp mountain ridges.
+    """Tileable ridged multifractal noise - sharp mountain ridges.
 
     Generates per-octave tileable Perlin and applies the ridged transform:
     ridged = (1 - |noise|)^2, then stacks with amplitude weighting.
@@ -119,7 +119,7 @@ def apply_radial_falloff(height: np.ndarray, strength: float = 0.0,
 
 
 def _periodic_gradient(h: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
-    """Gradient with periodic (wrapping) boundary conditions — preserves tiling."""
+    """Gradient with periodic (wrapping) boundary conditions - preserves tiling."""
     gx = np.roll(h, -1, axis=1) - np.roll(h, 1, axis=1)
     gy = np.roll(h, -1, axis=0) - np.roll(h, 1, axis=0)
     return gx * 0.5, gy * 0.5
@@ -127,7 +127,7 @@ def _periodic_gradient(h: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
 
 def apply_erosion(height: np.ndarray, iterations: int = 100,
                   erosion_rate: float = 0.01, tileable: bool = True) -> np.ndarray:
-    """Thermal erosion — smooth steep slopes. Uses periodic boundaries when tileable."""
+    """Thermal erosion - smooth steep slopes. Uses periodic boundaries when tileable."""
     h = height.copy()
     for _ in range(iterations):
         if tileable:
@@ -147,7 +147,7 @@ def apply_plateau(height: np.ndarray, levels: int = 4) -> np.ndarray:
 
 
 def apply_valley(height: np.ndarray, depth: float = 0.3) -> np.ndarray:
-    """Carve valleys — lower the mid-range elevations."""
+    """Carve valleys - lower the mid-range elevations."""
     normalized = (height - height.min()) / (height.max() - height.min() + 1e-9)
     valley = 1.0 - np.abs(normalized - 0.5) * 2.0
     return height - valley * depth * (height.max() - height.min())
@@ -177,7 +177,7 @@ def wrap_edges(height_01: np.ndarray) -> np.ndarray:
     This follows the standard 2^n+1 convention used by Unity, Godot, and most
     terrain engines: heightmap pixels represent vertices, and the last vertex
     on each edge is shared with the neighboring tile. The +1 row/column is the
-    wrapped edge — identical to the first — so tiled terrain has no gaps or
+    wrapped edge - identical to the first - so tiled terrain has no gaps or
     overlaps.
 
     For our client's texture-based approach this is NOT needed (fract() wrapping
@@ -243,7 +243,7 @@ PRESETS = {
         "erosion_rate": 0.005,
         "falloff_strength": 0.6,
         "falloff_mode": "island",
-        "description": "Scattered islands with strong edge falloff (NOT tileable — falloff breaks tiling)",
+        "description": "Scattered islands with strong edge falloff (NOT tileable - falloff breaks tiling)",
     },
     "canyons": {
         "algorithm": "fbm",
@@ -306,7 +306,7 @@ def generate_heightmap(args) -> np.ndarray:
         # Presets with falloff > 0 break tiling
         if falloff_strength > 0:
             tileable = False
-        print(f"  Preset: {args.preset} — {cfg['description']}")
+        print(f"  Preset: {args.preset} - {cfg['description']}")
     else:
         algorithm = args.algorithm
         octaves = args.octaves
@@ -321,7 +321,7 @@ def generate_heightmap(args) -> np.ndarray:
     # Lacunarity must be integer for tileable noise
     lacunarity_int = int(lacunarity)
     if lacunarity != lacunarity_int and tileable:
-        print(f"  WARNING: lacunarity {lacunarity} is not integer — rounding to {lacunarity_int} for tiling")
+        print(f"  WARNING: lacunarity {lacunarity} is not integer - rounding to {lacunarity_int} for tiling")
         lacunarity = lacunarity_int
 
     _validate_tiling_constraints(size, res, octaves, lacunarity, tileable)
@@ -381,7 +381,7 @@ def generate_heightmap(args) -> np.ndarray:
         print(f"  Valley: depth={args.valley_depth}")
         height = apply_valley(height, depth=args.valley_depth)
 
-    # Radial falloff (breaks tiling — warn)
+    # Radial falloff (breaks tiling - warn)
     if falloff_strength > 0:
         if tileable:
             print(f"  WARNING: Radial falloff breaks seamless tiling!")
@@ -433,7 +433,7 @@ def cmd_info(args):
     print(f"  Size: {img.size[0]}x{img.size[1]}")
     print(f"  Mode: {img.mode}")
 
-    # Detect bit depth — 16-bit (I;16) images get converted to 8-bit by the
+    # Detect bit depth - 16-bit (I;16) images get converted to 8-bit by the
     # browser canvas, so we report both the raw and effective 8-bit values.
     is_16bit = img.mode in ("I;16", "I", "F") or arr.dtype == np.uint16
     if is_16bit:
@@ -502,7 +502,7 @@ def cmd_list_presets(args):
     print("Available presets:")
     for name, cfg in PRESETS.items():
         tileable = "tileable" if cfg["falloff_strength"] == 0 else "NOT tileable"
-        print(f"  {name:12s} — {cfg['description']}")
+        print(f"  {name:12s} - {cfg['description']}")
         print(f"               algo={cfg['algorithm']}, octaves={cfg['octaves']}, "
               f"res={cfg['res']}, erosion={cfg['erosion_iterations']}, {tileable}")
 
@@ -588,12 +588,12 @@ def build_parser() -> argparse.ArgumentParser:
     gen.add_argument("--octaves", type=int, default=6,
                      help="Number of noise octaves (default: 6)")
     gen.add_argument("--res", type=int, default=4,
-                     help="Grid cells for lowest octave — lower = larger features (default: 4). "
+                     help="Grid cells for lowest octave - lower = larger features (default: 4). "
                           "size must be divisible by res * lacunarity^(octaves-1) for tiling")
     gen.add_argument("--persistence", type=float, default=0.5,
                      help="Amplitude decay per octave (default: 0.5)")
     gen.add_argument("--lacunarity", type=int, default=2,
-                     help="Frequency growth per octave — must be integer for tiling (default: 2)")
+                     help="Frequency growth per octave - must be integer for tiling (default: 2)")
     gen.add_argument("--no-tile", action="store_true",
                      help="Disable seamless tiling (removes size/res constraints)")
     gen.add_argument("--vertex-grid", action="store_true",

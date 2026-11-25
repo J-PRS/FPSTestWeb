@@ -4,7 +4,7 @@ import { SessionRegistry } from '../../src/sessionRegistry.ts';
 import { CONFIG } from '../../src/config.ts';
 import { mkRoom } from './harness.ts';
 
-// Join-guard scenarios: the handshake is the only unauthenticated surface —
+// Join-guard scenarios: the handshake is the only unauthenticated surface -
 // flood throttle per IP and claimed-identity tokens keep a spammer or a
 // name-thief out. (Loopback is exempt by design: dev fleets join 24+/min.)
 
@@ -43,7 +43,7 @@ function mkSessions(room: ReturnType<typeof mkRoom>) {
 const join = (mgr: SessionManager, ws: FakeWs, playerId: string, token?: string) =>
   mgr.handle(ws as never, { type: 'join', playerId, room: 't', token });
 
-// Identity rejects send sessionRejected THEN close on a flush delay —
+// Identity rejects send sessionRejected THEN close on a flush delay -
 // asserting closed[] must wait out that deferral.
 const flush = () => new Promise((r) => setTimeout(r, 40));
 
@@ -69,7 +69,7 @@ describe('join guards', () => {
   it('throttles a join flood from one IP after the burst budget', () => {
     const room = mkRoom({}, 'tdm');
     const { mgr } = mkSessions(room);
-    // 20/min — a NAT'd household of players is legit; a script isn't.
+    // 20/min - a NAT'd household of players is legit; a script isn't.
     for (let i = 0; i < 20; i += 1) {join(mgr, fakeWs(), `flood${i}`);}
     const over = fakeWs();
     join(mgr, over, 'floodOver');
@@ -106,7 +106,7 @@ describe('join guards', () => {
     const { mgr } = mkSessions(room);
     const ws1 = fakeWs('10.1.1.1');
     join(mgr, ws1, 'victim'); // claims the id
-    // Original gone (not in grace — fully removed) but claim persists.
+    // Original gone (not in grace - fully removed) but claim persists.
     room.players.removePlayer('victim');
     const thief = fakeWs('10.2.2.2');
     join(mgr, thief, 'victim'); // no token → claim denied
@@ -117,7 +117,7 @@ describe('join guards', () => {
   it('a rejected join leaves no registry record behind', async () => {
     const room = mkRoom({}, 'tdm');
     const { mgr, reg } = mkSessions(room);
-    // Every reject path must return BEFORE registry.begin — a record
+    // Every reject path must return BEFORE registry.begin - a record
     // without a seat leaks a gen entry that never gets reaped.
     join(mgr, fakeWs(), 'victim'); // claim an id for the thief probe
     const throttled = fakeWs();
@@ -130,7 +130,7 @@ describe('join guards', () => {
     mgr.handle(bad as never, { type: 'notjoin' });
     await flush();
     expect(reg.state('fOver')).toBeUndefined();
-    // begin() on a live id would overwrite to 'connecting' + fresh gen —
+    // begin() on a live id would overwrite to 'connecting' + fresh gen -
     // the denied thief must never reach it; victim's seat stays 'active'.
     expect(reg.state('victim')).toBe('active');
     expect(bad.data.playerId).toBeUndefined();
@@ -141,7 +141,7 @@ describe('join guards', () => {
     const { mgr } = mkSessions(room);
     const bad = fakeWs();
     mgr.handle(bad as never, { type: 'notjoin' });
-    // Well-formed non-join frames are DROPPED, not closed — a queued game
+    // Well-formed non-join frames are DROPPED, not closed - a queued game
     // message (e.g. 'held') can legitimately outrun join on a reconnect;
     // closing re-arms the client's reconnect with the same stale frame
     // queued first (the ~16s connect/die cycle). Malformed still closes.
@@ -152,7 +152,7 @@ describe('join guards', () => {
     expect(room.playerCount()).toBe(0);
   });
 
-  // Mint denial: public deploys run FPS_CLIENT_ROOMS=0 — untrusted joins
+  // Mint denial: public deploys run FPS_CLIENT_ROOMS=0 - untrusted joins
   // may seat an EXISTING room but never conjure one (the room-count
   // side-channel under the join flood). Admin key overrides.
   describe('mint gate (FPS_CLIENT_ROOMS=0)', () => {
@@ -167,7 +167,7 @@ describe('join guards', () => {
 
 
 
-    it('an untrusted join naming a missing room lands elsewhere — no mint', () => {
+    it('an untrusted join naming a missing room lands elsewhere - no mint', () => {
       const room = mkRoom({}, 'tdm');
       const { mgr, calls } = mkMintSessions(room);
       // 'create params' (map) + a name the map doesn't hold = would mint.
@@ -208,7 +208,7 @@ describe('join guards', () => {
   });
 
   // The seat caps are the last wall between a join flood and a packed
-  // process — rooms share one core, so totalPlayers is the number that
+  // process - rooms share one core, so totalPlayers is the number that
   // matters for latency. A dropped check reopens unbounded seating.
   describe('seat caps', () => {
     const origRoom = CONFIG.maxPlayers;

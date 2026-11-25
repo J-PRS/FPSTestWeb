@@ -6,7 +6,7 @@ import { retreatDest } from './botHunt.ts';
 import type { BotVec, BrainCtx, BrainOut, BotBrain } from './botBrain.ts';
 import { dist3, dirXZ } from './botVec.ts';
 
-const CLOSE_PRESS_M = 6; // inside this the orbit breaks — press to fist range
+const CLOSE_PRESS_M = 6; // inside this the orbit breaks - press to fist range
 const FLINCH_DIST = 8;
 // Shield only while effectively planted: ground caps are 8/11/14 m/s
 // (heavy/medium/light), so 10 lets heavies shield at their run pace but
@@ -17,7 +17,7 @@ const SHIELD_PLANTED_SPEED = 10;
 const isPlanted = (vel: { x: number; z: number } | undefined): boolean =>
   !vel || Math.hypot(vel.x, vel.z) < SHIELD_PLANTED_SPEED;
 
-// Disposition family — step destination (flinch knock > hunt
+// Disposition family - step destination (flinch knock > hunt
 // press/retreat/orbit > goal), the fortification pick, and the
 // toggle-skill intent. BotBrain is the host; these take it flat.
 
@@ -30,30 +30,30 @@ export function pickDest(b: BotBrain, dt: number, ctx: BrainCtx, pos: BotVec, fe
       b.flinchT -= dt;
       const fx = pos.x - b.flinchFrom.x, fz = pos.z - b.flinchFrom.z;
       const f = dirXZ(fx, fz);
-      // The flinch dest says where it WANTS to knock the bot — the
+      // The flinch dest says where it WANTS to knock the bot - the
       // steering field decides how far feet may actually travel (a
       // posted leash already masks outward slots).
       const dx = pos.x + f.x * FLINCH_DIST, dz = pos.z + f.z * FLINCH_DIST;
       return { x: dx, y: pos.y, z: dz };
     }
     // Wall-walk override: a breach waypoint armed by the stall path
-    // outranks even the objective commit — inside 40m of the flag the
+    // outranks even the objective commit - inside 40m of the flag the
     // committed route IS what pinned the bot on the tower face. Feet
     // walk to the gap/low section; fire and aim stay live elsewhere.
     if (b.breachUntil > ctx.now) {
       if (Math.hypot(pos.x - b.breachGoal.x, pos.z - b.breachGoal.z) < 6) {b.breachUntil = 0;}
       else {return Object.assign({}, b.breachGoal);}
     }
-    // Carrying the objective: the run is the job — engaging whoever the
+    // Carrying the objective: the run is the job - engaging whoever the
     // hunt found converts the carrier into a duelist mid-route (orbit
     // fights won fights but lost flags). fire stays live elsewhere in
     // the pipeline; only the feet commit to the line.
     // Same for the outbound capper (runner): a capper that stops to
-    // fight every midfield contact dies ~130m short of the stand —
+    // fight every midfield contact dies ~130m short of the stand - 
     // soak autopsy showed the hunt pull eating every approach leg.
     // He shoots on the move; the route owns the feet.
     // Wave members get the same mass-orbit: a flood that trickles in
-    // one bot at a time dies piecemeal at the stand (soak: sup@0 —
+    // one bot at a time dies piecemeal at the stand (soak: sup@0 - 
     // members arrived but never together). The first to land holds a
     // few seconds for the rest; late or alone, he goes anyway.
     if (((ctx.runner && !ctx.running) || ctx.marshal) && ctx.objective) {
@@ -61,26 +61,26 @@ export function pickDest(b: BotBrain, dt: number, ctx: BrainCtx, pos: BotVec, fe
       // dies to focused interceptors ~40m out (ring autopsy: pushes
       // die at mdD@41m). He holds a ~110m orbit until the wave his
       // push call summoned is actually converging, then goes in with
-      // it. Patience wears out — alone past ~7s he goes anyway, a
+      // it. Patience wears out - alone past ~7s he goes anyway, a
       // low-percentage run beats a permanently parked capper.
       const gd = dist3(pos, ctx.objective);
       if (gd > 40 && gd < 160) {
         // Mutual-hold bug: the capper waits for an ally inside 70m while
-        // marshalled members hold the same 110m ring — both sides wait
+        // marshalled members hold the same 110m ring - both sides wait
         // on each other until stageT expires and he goes alone. A member
-        // staging at ~110m IS converging — count the ring as gathered.
+        // staging at ~110m IS converging - count the ring as gathered.
         // Converge radius follows the members' own ~110m stage orbit,
-        // plus slack for a member about to land on it — wider releases
+        // plus slack for a member about to land on it - wider releases
         // the capper while the "wave" is still a minute out (katabatic:
         // wave hovers ~170m and the capper's 25s expired alone).
         // A 2-member requirement regressed hard (4g/1c vs 6g/2c on the
         // same seed): the flood trickles in one at a time, so waiting
-        // for mass just burns the patience window — a single arrival
+        // for mass just burns the patience window - a single arrival
         // is the best convergence signal this wave produces.
         const wave = (ctx.allies ?? []).some((a): boolean => dist3(a, ctx.objective!) < 130);
         const wingman = (ctx.allies ?? []).some((a): boolean => dist3(a, pos) < 45);
         // 35s patience for the capper, 45s for wave members: the call
-        // posts at route start (~75s ETA), big-map waves transit 40s+ —
+        // posts at route start (~75s ETA), big-map waves transit 40s+ - 
         // 25s still released the capper before his flood landed, and a
         // member whose clock expires mid-flood presses the ring alone,
         // feeding instead of flooding. The member window tracks the
@@ -88,11 +88,11 @@ export function pickDest(b: BotBrain, dt: number, ctx: BrainCtx, pos: BotVec, fe
         // lives, so does the hold. The orbit is outside the posted
         // defense leash, so holding is cheap.
         // Members also release the moment the capper's push call goes
-        // live — he's committed inside the ETA window, and a member
+        // live - he's committed inside the ETA window, and a member
         // covering ~110m of stage orbit lands just behind him. Waiting
         // out the patience clock instead is what made the flood trickle.
         // Longer lone patience for the capper (55s) tried and reverted:
-        // waits aged the call and the soak still showed lone entries —
+        // waits aged the call and the soak still showed lone entries - 
         // a flood that hasn't formed by 35s isn't forming by 55
         // (seed 7 14g/8c->6g/5c, seed 11 9g/2c->5g/2c).
         if (!wave && !wingman && !(ctx.marshal && ctx.pushLive)) {
@@ -103,7 +103,7 @@ export function pickDest(b: BotBrain, dt: number, ctx: BrainCtx, pos: BotVec, fe
           if (b.stageT < limit) {
             b.stageT += dt;
             // Hold-off repeller around the defended ring: the dest stays
-            // the objective and the steering field owns the geometry —
+            // the objective and the steering field owns the geometry - 
             // where the bot circles emerges from goal-pull vs repel, not
             // a scripted orbit. Strength fades with patience so the
             // approach resumes as a drift inward, not a hard release.
@@ -119,11 +119,11 @@ export function pickDest(b: BotBrain, dt: number, ctx: BrainCtx, pos: BotVec, fe
         // zone dies in it (matchSim: ~260 kills/5min on lagoon, every
         // approach leg ended mid-field, 0 grabs on all four maps). He
         // holds just outside the brawl until the fight thins or his
-        // wave joins — the same "go with the flood" rule as the 160m
+        // wave joins - the same "go with the flood" rule as the 160m
         // staging orbit, but the staging ring is INSIDE the kill zone.
         // Gate is a live enemy inside ~180m of HIM (the lane is hot):
         // frozen-harness lanes are foe-free, so capStat's route metric
-        // is untouched. Loiter expires — some run beats never — but at
+        // is untouched. Loiter expires - some run beats never - but at
         // 60s, not the staging orbit's 35.
         if (ctx.runner && !ctx.running) {
           // Speed is the capper's armor: a runner already carrying
@@ -135,14 +135,14 @@ export function pickDest(b: BotBrain, dt: number, ctx: BrainCtx, pos: BotVec, fe
           const hot = slow && ctx.enemies.some((e): boolean => e.alive && dist3(e.pos, pos) < 180);
           const waveNear = (ctx.allies ?? []).some((a): boolean => dist3(a, ctx.objective!) < 130);
           if (!hot || waveNear) {
-            // Decay, don't zero — `hot` flickers every few seconds on a
+            // Decay, don't zero - `hot` flickers every few seconds on a
             // live map (probe: enemies in/out of 180m constantly), and
             // resetting on each lull yanked the capper into the next
             // cluster. A real lull drains the clock in ~20s.
             b.loiterT = Math.max(0, b.loiterT - dt * 2.5);
           }
           if (b.loiterT > 3 && b.loiterT < 60) {
-            // Repeller pinned at ~92% of his current stand distance —
+            // Repeller pinned at ~92% of his current stand distance - 
             // he orbits his current safe range instead of drifting in.
             b.standoff = {
               x: ctx.objective.x, z: ctx.objective.z,
@@ -156,15 +156,15 @@ export function pickDest(b: BotBrain, dt: number, ctx: BrainCtx, pos: BotVec, fe
     }
     if ((ctx.running || ctx.runner || ctx.wave) && ctx.objective) {
       // Jink on the run: a committed runner crossing open ground on a
-      // laser line is the easiest disc read in the game — humans weave.
+      // laser line is the easiest disc read in the game - humans weave.
       // The weave is a steering-field term: a lateral pull oscillating
       // around the goal line, so the carve is emergent (turn-limited,
       // terrain-aware) rather than a fake perpendicular waypoint.
-      // The last leg stays pure — jinking inside the grab ring is a
+      // The last leg stays pure - jinking inside the grab ring is a
       // missed flag.
       if (dist3(pos, ctx.objective) > 60) {b.weave = 0.35;}
       // Drop lead: an airborne runner steering at the flag overshoots
-      // the 2.2m touch ring every pass — the arc keeps flying while the
+      // the 2.2m touch ring every pass - the arc keeps flying while the
       // aim point says "here". Aim short by the arc's own overshoot so
       // the descent lands ON the stand (flagprobe: 120s orbits at planar
       // 4.7-50, dy 8-21, never touched). Pure ballistics, no tuning.
@@ -185,15 +185,15 @@ export function pickDest(b: BotBrain, dt: number, ctx: BrainCtx, pos: BotVec, fe
       return Object.assign({}, ctx.objective);
     }
     // Last-leg commitment beats self-preservation: inside ~40m of the
-    // objective a wounded bot still crashes the point — dying with the
+    // objective a wounded bot still crashes the point - dying with the
     // flag in hand beats surviving the approach. Only the feet commit;
     // fire stays live elsewhere.
     if (ctx.objective && dist3(pos, ctx.objective) < 40) {return Object.assign({}, ctx.objective);}
     if (!b.h.hunt) {
       // A builder with hands free welds the stand's wounded gear before
-      // wandering on — same "nobody close enough to interrupt" gate the
+      // wandering on - same "nobody close enough to interrupt" gate the
       // emplacement pick uses (a weld under fire is a feeding run).
-      // Builders weld what's in reach — but each hop makes the next
+      // Builders weld what's in reach - but each hop makes the next
       // damaged emplacement "nearest", so an ungated weld daisy-chains
       // an anchor 100m+ off post (the hof excursion probe caught
       // exactly this: 123m median dest while the flag sat home).
@@ -202,18 +202,18 @@ export function pickDest(b: BotBrain, dt: number, ctx: BrainCtx, pos: BotVec, fe
         return ctx.repair.pos;
       }
       // Quiet-map drift: with no hunt, no objective and no gem, pull the
-      // wander toward wherever the action last scented — fleets that
+      // wander toward wherever the action last scented - fleets that
       // only walk nav lines never meet. A pull, not a commit: the roam
       // goal still leads, the scent just bends it.
-      // Posted anchors don't drift toward fight scent — the idle
+      // Posted anchors don't drift toward fight scent - the idle
       // blend is what pulled a HoF 35% toward every rumor of a fight
       // three hills over, reading as wander on the heatmap.
       // Posted idle isn't a statue: a defender sweeps the stand in a
-      // slow patrol arc inside his leash — planted, never frozen. The
+      // slow patrol arc inside his leash - planted, never frozen. The
       // HoF keeps the tightest ring; his post is the flag itself.
       if (ctx.posted && ctx.objective && dist3(pos, ctx.objective) < ctx.posted * 0.5) {
         // Every anchored defender on this objective used to ride the
-        // SAME ring — same center, same angular rate, radius capped 8m:
+        // SAME ring - same center, same angular rate, radius capped 8m:
         // a fixed-separation carousel one mortar deletes whole. Spread
         // the annulus per bot: seeded direction and a greed-keyed
         // radius/speed factor keep the patrol but break the ring.
@@ -237,22 +237,22 @@ export function pickDest(b: BotBrain, dt: number, ctx: BrainCtx, pos: BotVec, fe
     }
     const t = b.h.hunt;
     const d = dist3(pos, t.pos);
-    // Posted anchors — a HoF or home defender fires on everything it
+    // Posted anchors - a HoF or home defender fires on everything it
     // can see but only leaves the post for a fight inside its leash.
     // The leash is a steering-field rule now (out-of-leash slots read as
-    // danger), so dests can say what they mean — a retreat aims away,
+    // danger), so dests can say what they mean - a retreat aims away,
     // the feet still hold the zone.
-    // A posted defender under fire still dodges — but the stand is the
+    // A posted defender under fire still dodges - but the stand is the
     // most-shelled ground on the map, and an unclamped fear retreat is
     // exactly how the HoF kept wandering: shell → flee 30m → walk back
     // → shell. He sidesteps inside his leash, not across the field.
     if (fearing) {return retreatDest(ctx, pos, t);}
     // Hurt-runner health-pack divert tried and reverted: eHp rose
-    // 33->37 but grabs collapsed 14->6 — the mid-run detour cost more
+    // 33->37 but grabs collapsed 14->6 - the mid-run detour cost more
     // momentum/timing than the HP bought. eHp is a combat-power
     // problem, not a routing one.
     // A gem chase is a route, not a duel pause: while a pickup sits on
-    // the goal line the feet keep walking it — fire and aim stay live
+    // the goal line the feet keep walking it - fire and aim stay live
     // elsewhere, so the bot hunts THROUGH the pickup like a player
     // strafing past a gem mid-fight. Only an enemy planted on the
     // route itself earns the orbit (same blocker test the objective
@@ -268,12 +268,12 @@ export function pickDest(b: BotBrain, dt: number, ctx: BrainCtx, pos: BotVec, fe
     // The committed-route and crash-the-point rules live above the hunt
     // section (runner/wave always objective; anyone <40m crashes the
     // point), so a hunt that survives to here is by definition a duel
-    // the objective hasn't claimed — no second gate needed.
+    // the objective hasn't claimed - no second gate needed.
     if (ctx.posted && ctx.objective && dist3(t.pos, ctx.objective) > ctx.posted) {
       return Object.assign({}, ctx.objective);
     }
     if (d < CLOSE_PRESS_M || d > b.h.orbitFar * (hero ? 0.7 : 1)) {
-      // Point-blank or outranged: press in — but a squad converging on
+      // Point-blank or outranged: press in - but a squad converging on
       // one target must not queue single-file into the same chokepoint.
       // Pick the bearing around the target the fewest allies already
       // hold and approach down that line: deterministic flank fan.
@@ -291,7 +291,7 @@ export function pickDest(b: BotBrain, dt: number, ctx: BrainCtx, pos: BotVec, fe
       }
       return Object.assign({}, t.pos);
     }
-    // fightPos comes from the last replan tick — "hold" used to mean
+    // fightPos comes from the last replan tick - "hold" used to mean
     // stand still and shoot, which reads (and meters) as sheeping.
     // A held position now strafes: orbit the target inside the
     // preferred range band, cycling angle so the bot keeps moving
@@ -312,7 +312,7 @@ export function pickDest(b: BotBrain, dt: number, ctx: BrainCtx, pos: BotVec, fe
     if (b.orbitFlipT <= 0) {
       b.orbitFlipT = 1.2 + botRand() * 1.4;
       b.orbitDir = -b.orbitDir;
-      b.orbitMul = 0.75 + botRand() * 0.4; // jink in/out too — not just direction
+      b.orbitMul = 0.75 + botRand() * 0.4; // jink in/out too - not just direction
     }
     const mid = (b.h.orbitFar + b.h.orbitClose) * 0.5 * b.orbitMul;
     // Open-flank rule: five bots on one target all carousel the same ring
@@ -337,7 +337,7 @@ export function pickDest(b: BotBrain, dt: number, ctx: BrainCtx, pos: BotVec, fe
 
   /** Fortification pick: planting while a fight rages on the stand is
    *  suicide, but a defender watching a duel across the field still has
-   *  hands free — the gate is "nobody close enough to interrupt", not
+   *  hands free - the gate is "nobody close enough to interrupt", not
    *  "nobody visible at all" (a busy room never goes fully quiet, which
    *  starved the sense). */
 // Station first when hurting; otherwise weighted by temperament roll.
@@ -367,7 +367,7 @@ export function pickDeploy(b: BotBrain, dt: number, ctx: BrainCtx, pos: BotVec, 
     b.deployT = b.deployCdLo + botRand() * b.deployCdSpan;
     // A hurting builder drops a station first (it heals the squad);
     // otherwise the stand gets guns, a minefield, or a patrol drone
-    // by temperament — drones roam the stand's perimeter so they're
+    // by temperament - drones roam the stand's perimeter so they're
     // the pick when the anchor is already watched.
     const kind = b.deployForce ?? deployKind(botRand(), ctx.healthFrac ?? 1);
     const a = botRand() * Math.PI * 2;
@@ -377,7 +377,7 @@ export function pickDeploy(b: BotBrain, dt: number, ctx: BrainCtx, pos: BotVec, 
   }
 
   /** Weld intent: a builder inside beam reach of the damaged item works
-   *  on it — same cadence a human holds the trigger, and the host-side
+   *  on it - same cadence a human holds the trigger, and the host-side
    *  heal path re-validates range/LOS/team like any claim. The hunt and
    *  fear gates mirror pickDeploy: nobody welds through a firefight. */
 export function pickRepair(b: BotBrain, ctx: BrainCtx, pos: BotVec, fearing: boolean): string | undefined {
@@ -387,15 +387,15 @@ export function pickRepair(b: BotBrain, ctx: BrainCtx, pos: BotVec, fearing: boo
     return ctx.repair.key;
   }
 
-  /** Toggle-skill intent — the STATUS bits a legal client claims. Mend
-   *  wins when hurt and unpressured — and while FLEEING: a retreat is
+  /** Toggle-skill intent - the STATUS bits a legal client claims. Mend
+   *  wins when hurt and unpressured - and while FLEEING: a retreat is
    *  exactly when a Tribes player channels, so fearing counts as the
    *  unpressured window even though the hunt is technically still live.
    *  Otherwise shield up in a real fight while the tank can carry the
    *  drain. Returns undefined when the host has no energy model. */
 export function statusIntent(b: BotBrain, ctx: BrainCtx, fearing: boolean): number | undefined {
     if (ctx.energy === undefined || b.skillsOff) {return undefined;}
-    // A pinned wall-mount needs the tank for jets — a held drain skill
+    // A pinned wall-mount needs the tank for jets - a held drain skill
     // keeps the tank sputter-locked at zero and the lip never mounts
     // (soak: shielded hunters pinned at the stand dais 5s+ cycles).
     if (b.mountWait) {return 0;}
@@ -414,14 +414,14 @@ export function statusIntent(b: BotBrain, ctx: BrainCtx, fearing: boolean): numb
     const has = (s: string): boolean => ctx.skill === undefined || ctx.skill === s;
     let status = 0;
     if (hurt && (!fighting || fearing) && ctx.energy >= ENERGY.mendCost + 10 && has('medkit')) {status |= STATUS.MEND;}
-    // REVERTED: SHIELD for committed runners inside 200m of the objective —
+    // REVERTED: SHIELD for committed runners inside 200m of the objective - 
     // same-seed soak identical (5g/2c, eHp 44->42). The ring kill window is
     // crossfire volume, not a tank problem; shields already fire once the
     // hunt flags 'fighting' inside the ring anyway.
     else if (fighting && planted && ctx.energy >= ENERGY.shieldCost + 15 && has('shield')) {status |= STATUS.SHIELD;}
     // Infiltration cloak: pressing an enemy stand unseen beats shielding
     // through it. A WOUNDED infiltrator slips the veil back on while
-    // retreating — the pest survives by breaking contact, not trading.
+    // retreating - the pest survives by breaking contact, not trading.
     if (ctx.infiltrating && (!fighting || fearing) && ctx.energy >= ENERGY.cloakCost + 15 && has('cloak')) {status |= STATUS.CLOAK;}
     return status;
   }

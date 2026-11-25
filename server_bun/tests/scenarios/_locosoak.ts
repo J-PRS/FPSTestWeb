@@ -1,4 +1,4 @@
-// Scratch: LOCOMOTION soak — measure bot net-displacement rates, not
+// Scratch: LOCOMOTION soak - measure bot net-displacement rates, not
 // gait. Mirrors the client LOCO column: per-bot |pos-pos@w|/w m/s at
 // 1s/2s/5s/10s/15s windows (sim time). A bowl-circler reads ~0-5
 // everywhere; a transiter reads high at the long windows.

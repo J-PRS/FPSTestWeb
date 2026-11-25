@@ -1,5 +1,5 @@
 // NaN geometry sniffer. THREE only logs "computeBoundingSphere(): radius
-// is NaN" and dumps the geometry — no owner, no call site. Patch the
+// is NaN" and dumps the geometry - no owner, no call site. Patch the
 // prototype once so a NaN radius triggers a scene walk that names the
 // mesh/group chain holding the buffer (incl. userData.dbg probe tags),
 // then surfaces every hit in the Alt+Q census via registerDiag.
@@ -10,12 +10,12 @@ const STOP = new Error('geoNaN-stop');
 
 interface NanHit {
   uuid: string;
-  /** scene path Scene/…/Type(name) — '(detached)' when never added */
+  /** scene path Scene/.../Type(name) - '(detached)' when never added */
   owner: string;
   /** dbg probe tag kind, when the owner was markProbe'd */
   tag?: string;
   verts: number;
-  /** attribute names present — 'position+normal' fingerprints the system */
+  /** attribute names present - 'position+normal' fingerprints the system */
   attrs: string;
   at: number; // seconds
   n: number;  // times this geometry computed NaN
@@ -37,7 +37,7 @@ function reportNaN(geo: THREE.BufferGeometry): void {
   const pos = geo.getAttribute('position');
   const hit = hits.get(geo.uuid);
   if (hit) {hit.n += 1; return; }
-  // Owner walk — NaN computes are rare (the error itself is once per
+  // Owner walk - NaN computes are rare (the error itself is once per
   // geometry per bounds miss), so a full traverse is fine here.
   let owner = '(detached)';
   let tag: string | undefined = undefined;
@@ -66,7 +66,7 @@ function reportNaN(geo: THREE.BufferGeometry): void {
 }
 
 
-/** Wire the watch — call once with the live scene. Re-calling with a new
+/** Wire the watch - call once with the live scene. Re-calling with a new
  *  scene (room rebuild) just re-points the owner walk. */
 export function installGeoNaNWatch(s: THREE.Scene): void {
   scene = s;

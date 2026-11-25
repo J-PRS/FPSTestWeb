@@ -1,4 +1,4 @@
-// lagoon shader-cost A/B/C: same island vantage, three terrain paths —
+// lagoon shader-cost A/B/C: same island vantage, three terrain paths - 
 //   A: baked albedo + splat detail (current spec)
 //   C: baked albedo only (mats off)
 //   B: procedural preset 6 (the pre-rework path)

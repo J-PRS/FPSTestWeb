@@ -41,7 +41,7 @@ describe('ResultSigner', () => {
 
   it('identical event streams produce identical hashes', async () => {
     // Pin BOTH clocks: the event stamps and the signed endedAtMs. Before
-    // this pinned, the two mints raced wall clock — the full-suite red
+    // this pinned, the two mints raced wall clock - the full-suite red
     // was two mints a millisecond apart, not a hash bug.
     const a = new ResultSigner(KEY, () => 'm-same');
     const b = new ResultSigner(KEY, () => 'm-same');
@@ -60,7 +60,7 @@ describe('ResultSigner', () => {
     expect(ta.eventHash).not.toBe(tb.eventHash);
   });
 
-  it('resets the chain after mint — the next match starts empty', async () => {
+  it('resets the chain after mint - the next match starts empty', async () => {
     const s = new ResultSigner(KEY, () => 'm-4');
     s.feed(knock());
     const t1 = await s.mint(rec);

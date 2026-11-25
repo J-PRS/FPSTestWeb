@@ -1,6 +1,6 @@
 // Simulated WAN link for netbot clients. Each send is scheduled on its own
 // delay (ping/2 + uniform jitter), so on the wire messages arrive in
-// shuffled order — the exact condition that exercises deferred claims and
+// shuffled order - the exact condition that exercises deferred claims and
 // stale-seq drops that a loopback TCP test can never produce.
 //
 // `steady` bypasses jitter variance: used for the position channel, where a
@@ -9,9 +9,9 @@
 // the same reason). Combat claims take the full jitter.
 
 export interface LatencyOpts {
-  /** Round-trip time in ms — half is applied to every send. */
+  /** Round-trip time in ms - half is applied to every send. */
   pingMs: number;
-  /** Uniform extra delay range in ms — THIS is what reorders messages. */
+  /** Uniform extra delay range in ms - THIS is what reorders messages. */
   jitterMs: number;
   /** Random drop probability per message (0..1). */
   lossRate: number;
@@ -34,10 +34,10 @@ export class LatencyLink {
     }, delay));
   }
 
-  /** Pending in-flight sends — the test waits for drain before asserting. */
+  /** Pending in-flight sends - the test waits for drain before asserting. */
   get inFlight(): number { return this.timers.length; }
 
-  /** Deliver nothing else — pending sends are abandoned with the socket. */
+  /** Deliver nothing else - pending sends are abandoned with the socket. */
   close(): void {
     for (const t of this.timers) {clearTimeout(t);}
     this.timers = [];

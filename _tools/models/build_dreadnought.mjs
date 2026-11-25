@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Dreadnought from analytic primitives — the siege-walker cousin of the
+// Dreadnought from analytic primitives - the siege-walker cousin of the
 // juggernaut: stacked pauldrons cresting over a buried bucket helm,
 // backpack with twin antennae, segmented gut plates, tall sabatons.
 // Each primitive tessellates as its OWN flat-shaded plate rigidly bound
@@ -26,14 +26,14 @@ const ell = (c, r, bone, mat) => P.push({ t: 'ell', c, r, bone, mat });
 
 for (const [s, sx] of [['l', 1], ['r', -1]]) {
   // legs: armored column + outer thigh plate + tall sabaton boot.
-  // Analytic plates don't weld — adjacent prims must INTERPENETRATE or
+  // Analytic plates don't weld - adjacent prims must INTERPENETRATE or
   // the seam between them is real open space.
   cone([sx * 0.2, 0, 0.95], [sx * 0.21, 0, 0.52], 0.21, 0.17, `thigh_${s}`, ARMOR);
   box([sx * 0.28, -0.02, 0.72], [0.12, 0.16, 0.2], 0.04, `thigh_${s}`, ARMOR);
   ell([sx * 0.21, -0.12, 0.48], [0.15, 0.12, 0.13], `calf_${s}`, DARK);
   cone([sx * 0.2, 0, 0.44], [sx * 0.18, 0, 0.08], 0.17, 0.15, `calf_${s}`, ARMOR);
   box([sx * 0.19, -0.12, 0.11], [0.15, 0.26, 0.11], 0.05, `foot_${s}`, ARMOR);
-  // THE shoulder: inner bell + outer plate + crest cap — pauldrons stack
+  // THE shoulder: inner bell + outer plate + crest cap - pauldrons stack
   // OVER the helm line (the hunched siege silhouette).
   ell([sx * 0.42, 0, 1.56], [0.27, 0.27, 0.21], `clavicle_${s}`, ARMOR);
   box([sx * 0.55, -0.02, 1.52], [0.18, 0.26, 0.15], 0.05, `clavicle_${s}`, ARMOR);
@@ -54,7 +54,7 @@ for (const sx of [-1, 1]) {
   box([sx * 0.16, -0.27, 0.9], [0.09, 0.05, 0.09], 0.02, 'pelvis', DARK);   // belt pouch
   box([sx * 0.37, -0.04, 0.78], [0.1, 0.2, 0.16], 0.04, 'pelvis', ARMOR);   // hip skirt plate
 }
-// segmented abdomen — plate bands overlapping pelvis and chest
+// segmented abdomen - plate bands overlapping pelvis and chest
 box([0, -0.02, 1.08], [0.34, 0.22, 0.09], 0.03, 'spine_01', ARMOR);
 box([0, -0.03, 1.18], [0.38, 0.23, 0.09], 0.03, 'spine_01', ARMOR);
 box([0, -0.03, 1.28], [0.42, 0.25, 0.08], 0.03, 'spine_01', ARMOR);
@@ -84,7 +84,7 @@ const unit = (a) => { const l = Math.hypot(...a) || 1; return a.map(v => v / l);
 const add3 = (a, b) => [a[0] + b[0], a[1] + b[1], a[2] + b[2]];
 const mul3 = (a, s) => [a[0] * s, a[1] * s, a[2] * s];
 
-// Triangle soup per material — each entry {p:[x,y,z], n:[x,y,z], bone, mat}
+// Triangle soup per material - each entry {p:[x,y,z], n:[x,y,z], bone, mat}
 // positions/normals in Blender frame; converted at GLB write.
 const groups = [[], [], []];
 const TAU = Math.PI * 2;
@@ -116,14 +116,14 @@ function meshCone(a, b, r1, r2, bone, mat, N = 10) {
     tri(ra[i], ra[j], rb[j], bone, mat);
     tri(ra[i], rb[j], rb[i], bone, mat);
   }
-  // caps — fan around centre, skipped when the end tapers to a point
+  // caps - fan around centre, skipped when the end tapers to a point
   if (r1 > 0.01) {for (let i = 0; i < N; i++) {tri(a, ra[(i + 1) % N], ra[i], bone, mat);}}
   if (r2 > 0.01) {for (let i = 0; i < N; i++) {tri(b, rb[i], rb[(i + 1) % N], bone, mat);}}
 }
 
 // Corner-chamfered box: faces stay flat but every corner is truncated
 // into a triangle, so plates stop reading as literal cubes. `ch` is the
-// chamfer depth — larger on the carapace, small on sabatons.
+// chamfer depth - larger on the carapace, small on sabatons.
 function meshBox(c, h, ch, bone, mat) {
   const [cx, cy, cz] = c, [hx, hy, hz] = h;
   const k = Math.min(ch, Math.min(hx, hy, hz) * 0.9);
@@ -237,7 +237,7 @@ function accessor(typed, componentType, type, count, extra = {}) {
   return gltf.accessors.length - 1;
 }
 
-// Rigid plates interpenetrate at joints — looking into an overlap shows
+// Rigid plates interpenetrate at joints - looking into an overlap shows
 // a plate's BACK face, which single-sided culling drops. DoubleSide.
 for (const m of gltf.materials ?? []) {m.doubleSided = true;}
 

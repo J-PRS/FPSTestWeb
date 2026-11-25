@@ -9,12 +9,12 @@ import { SkillChannels } from './skillChannels.js';
 import { WarpBeacon } from './skillBeacon.js';
 
 // ---- Skill tuning ----
-const _blinkA = new THREE.Vector3(); // blink march scratch — no per-press alloc
+const _blinkA = new THREE.Vector3(); // blink march scratch - no per-press alloc
 const _blinkB = new THREE.Vector3();
 
 const BLINK_RANGE = 20;      // metres along the crosshair
-const BLINK_TIME = 0.16;     // lerp duration — reads as a flash, not a slide
-// Cooldowns are a spam-breaker, not the economy — the ENERGY.skillCost
+const BLINK_TIME = 0.16;     // lerp duration - reads as a flash, not a slide
+// Cooldowns are a spam-breaker, not the economy - the ENERGY.skillCost
 // ante is what actually prices skill use, so every one-shot gets a
 // uniform 1s floor.
 const BLINK_COOLDOWN = 1;
@@ -26,12 +26,12 @@ const SLAM_SPEED = 55;       // m/s straight down
 const SLAM_COOLDOWN = 1;   // s
 
 
-// Energy economy constants live in shared/movement.ts (ENERGY) — the
+// Energy economy constants live in shared/movement.ts (ENERGY) - the
 // server shadow sims the same tank to judge jet/skill claims.
 export const SHIELD_DMG_PER_ENERGY = ENERGY.shieldDmgPerEnergy;
 export { MEND_HP_PER_SEC } from '../../../../shared/status.js';
 
-// Everything a skill needs from Player — mutable refs for pos/vel, plus
+// Everything a skill needs from Player - mutable refs for pos/vel, plus
 // plumbing callbacks (aim, movement sync, the per-frame blink visuals).
 export interface SkillsCtx {
   pos: THREE.Vector3;
@@ -42,10 +42,10 @@ export interface SkillsCtx {
   aimDir(): THREE.Vector3;
   syncMovement(): void;
   markTeleport(): void;
-  // Blink suspends physics but still needs the camera/shadow refreshed —
+  // Blink suspends physics but still needs the camera/shadow refreshed - 
   // Player provides the exact block it used to run inline.
   blinkFrame(): void;
-  // FX emitters — Player forwards its assignable on* hooks so skills never
+  // FX emitters - Player forwards its assignable on* hooks so skills never
   // touch the class directly.
   emitBlink(from: THREE.Vector3, to: THREE.Vector3): void;
   emitDash(pos: THREE.Vector3, dir: THREE.Vector3): void;
@@ -59,23 +59,23 @@ export interface SkillsCtx {
   /** Damage landed while shielded → drains energy (dmg/10), breaks at 0. */
   shieldAbsorb(dmg: number): void;
   emitMend(on: boolean): void;
-  /** Medkit trickle — offline only; MP heals through the server tick. */
+  /** Medkit trickle - offline only; MP heals through the server tick. */
   healSelf(hp: number): void;
-  /** True once a server owns health — mend stops self-healing. */
+  /** True once a server owns health - mend stops self-healing. */
   netHeals(): boolean;
-  // Energy is Player-owned — skills spend/drain through these so cloak
+  // Energy is Player-owned - skills spend/drain through these so cloak
   // and jets share the one pool with no duplicated state.
   energy(): number;
   /** Atomic check+deduct: false leaves the pool untouched. */
   spendEnergy(n: number): boolean;
   /** Mirrors the instant-skill ante on the server shadow (skillUse claim). */
   skillUsed(): void;
-  /** Unconditional drain — nugget jet-boost does NOT subsidize cloak. */
+  /** Unconditional drain - nugget jet-boost does NOT subsidize cloak. */
   drainEnergy(n: number): void;
 }
 
 // Q-slot skill state + behavior: bounce / blink / dash / slam / warp beacon.
-// One slot, mutually exclusive skills — Player forwards the keydown/keyup
+// One slot, mutually exclusive skills - Player forwards the keydown/keyup
 // and the update-time integration points.
 export class PlayerSkills {
   private bounceHeld = false;
@@ -163,7 +163,7 @@ export class PlayerSkills {
 
     const dir = this.ctx.aimDir();
     const { pos, terrain } = this.ctx;
-    // March the ray — truncate at the last point that stays clear of
+    // March the ray - truncate at the last point that stays clear of
     // terrain so you can't blink inside a hillside.
     let dist = 0;
     for (let d = 0.5; d <= BLINK_RANGE; d += 0.5) {
@@ -173,7 +173,7 @@ export class PlayerSkills {
       if (py < terrain.getHeight(px, pz) + 0.5) {break;}
       dist = d;
     }
-    // Structures too — the terrain-only march let a blink phase through
+    // Structures too - the terrain-only march let a blink phase through
     // base walls. Same swept-segment test the beams and shells use.
     if (dist >= 2 && Projectile.solidColliders.length > 0) {
       _blinkA.copy(pos);
@@ -181,8 +181,8 @@ export class PlayerSkills {
       const hit = segSolidHit(_blinkA, _blinkB, Projectile.solidColliders, Projectile.solidIndex ?? undefined);
       if (hit) {dist = Math.max(0, hit.t * dist - 0.5);}
     }
-    if (dist < 2) {return;} // wall in the face — fizzle, no cooldown
-    if (!this.paySkill()) {return;} // dry tank — the trick costs real mobility
+    if (dist < 2) {return;} // wall in the face - fizzle, no cooldown
+    if (!this.paySkill()) {return;} // dry tank - the trick costs real mobility
 
     this.blinkFrom.copy(pos);
     this.blinkTo.copy(dir).multiplyScalar(dist).add(pos);
@@ -196,12 +196,12 @@ export class PlayerSkills {
 
   // Blink: physics suspended, position lerps along the stored path,
   // velocity held at zero until the restore on completion. Returns true
-  // while active — Player's update early-outs on it.
+  // while active - Player's update early-outs on it.
   updateBlink(dt: number): boolean {
     if (!this.blinkActive) {return false;}
     this.blinkT += dt / BLINK_TIME;
     const t = Math.min(this.blinkT, 1);
-    const ease = t * t * (3 - 2 * t); // smoothstep — snap in, settle out
+    const ease = t * t * (3 - 2 * t); // smoothstep - snap in, settle out
     this.ctx.pos.lerpVectors(this.blinkFrom, this.blinkTo, ease);
     if (t >= 1) {
       this.blinkActive = false;
@@ -226,15 +226,15 @@ export class PlayerSkills {
     if (!this.paySkill()) {return;}
     this.slamActive = true;
     this.slamCooldown = SLAM_COOLDOWN;
-    this.ctx.vel.y = -SLAM_SPEED; // keep horizontal momentum — spike the vertical
+    this.ctx.vel.y = -SLAM_SPEED; // keep horizontal momentum - spike the vertical
     this.ctx.syncMovement();
   }
 
-  // Landing-transition handling — runs after movement.sync each frame.
+  // Landing-transition handling - runs after movement.sync each frame.
   // Bounce arms airborne and fires on touchdown; slam detonates on it.
   postMove(wasOnGround: boolean, onGround: boolean, prevVelY: number): void {
     const {ctx} = this;
-    // Bounce skill: arm while airborne, fire on the landing transition —
+    // Bounce skill: arm while airborne, fire on the landing transition - 
     // redirect full speed along the crosshair. Pure redirect: magnitude
     // preserved, nothing added or taken away.
     if (this.bounceHeld && !onGround) {this.bounceArmed = true;}
@@ -249,7 +249,7 @@ export class PlayerSkills {
       this.bounceArmed = false;
     }
 
-    // Slam detonation — the landing IS the trigger (mutually exclusive
+    // Slam detonation - the landing IS the trigger (mutually exclusive
     // with Bounce since they're one skill slot, so no ordering conflict)
     if (this.slamActive && !wasOnGround && onGround) {
       this.slamActive = false;

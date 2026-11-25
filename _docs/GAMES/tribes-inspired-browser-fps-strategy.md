@@ -5,7 +5,7 @@
 
 ## Executive Summary
 
-The browser FPS market is saturated with CS/Valorant/Krunker clones—twitch-based, hitscan shooting in small arenas. A Tribes-inspired game with jetpacks, skiing, and large-scale tactical combat represents a significant differentiation opportunity.
+The browser FPS market is saturated with CS/Valorant/Krunker clones - twitch-based, hitscan shooting in small arenas. A Tribes-inspired game with jetpacks, skiing, and large-scale tactical combat represents a significant differentiation opportunity.
 
 This approach offers:
 - **Unique gameplay** that stands out from competitors
@@ -122,7 +122,7 @@ This approach offers:
 **Critical reception:**
 - Eurogamer: "The most exciting first-person shooter I've played in years"
 - IGN: "Quite possibly the best free-to-play game to date"
-- "No other shooter conveys the same sense of speed – or the rush of pleasure that comes from nailing someone at over 100 KPH"
+- "No other shooter conveys the same sense of speed - or the rush of pleasure that comes from nailing someone at over 100 KPH"
 - Movement system praised as "a breath of fresh air for the shooter genre"
 
 **Key insight:**
@@ -824,8 +824,8 @@ A Tribes-inspired browser FPS represents a genuine differentiation opportunity i
 4. **Viral potential** through distinctive movement
 5. **Sustainable competitive advantage** if executed well
 
-The technical challenges are significant but manageable. Skiing physics, jetpack energy management, and large map optimization are complex but not insurmountable. The key is getting the movement "feel" right—this is what will make or break the game.
+The technical challenges are significant but manageable. Skiing physics, jetpack energy management, and large map optimization are complex but not insurmountable. The key is getting the movement "feel" right - this is what will make or break the game.
 
 **Strategic recommendation:** This is a high-risk, high-reward opportunity with genuine differentiation. If you have the technical skills and passion for the genre, it's worth pursuing as a side project. The moat is real, the audience exists, and the competition in browser space is non-existent.
 
-**Caveat:** Success still depends on execution. The idea is sound, but the implementation must be polished. Focus on movement feel above all else—if skiing doesn't feel good, nothing else matters.
+**Caveat:** Success still depends on execution. The idea is sound, but the implementation must be polished. Focus on movement feel above all else - if skiing doesn't feel good, nothing else matters.

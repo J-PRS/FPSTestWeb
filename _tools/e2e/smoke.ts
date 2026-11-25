@@ -1,5 +1,5 @@
 /**
- * smoke.ts — single-client E2E: real Chrome client vs real Bun server.
+ * smoke.ts - single-client E2E: real Chrome client vs real Bun server.
  *
  *   bun _tools/e2e/smoke.ts
  *
@@ -41,7 +41,7 @@ try {
   const remotes = await client.test<number>(`t.world.remotePlayers.entities.size`);
   ok(remotes >= 1, `${remotes} server bot(s) in remotePlayers`);
 
-  // Corrections counter — handleCorrection only logs; wrap to count.
+  // Corrections counter - handleCorrection only logs; wrap to count.
   await client.page.evaluate(`(() => { const nm = window.__test.networkManager; const orig = nm.handleCorrection.bind(nm); window.__corrCount = 0; nm.handleCorrection = (d) => { window.__corrCount++; orig(d); }; })()`);
   const pos0 = await client.test<number[]>(`[...t.world.remotePlayers.entities.values()].map(e => e.targetPosition ? e.targetPosition.x : e.position.x)`);
   await sleep(2000);
@@ -52,7 +52,7 @@ try {
   const corr = await client.test<number>(`window.__corrCount`);
   ok(corr === 0, `zero server corrections (got ${corr})`);
 
-  // 5. fire a shot — real input path (pointer-lock stubbed)
+  // 5. fire a shot - real input path (pointer-lock stubbed)
   await client.page.evaluate(`document.dispatchEvent(new MouseEvent('mousedown', { button: 0 }))`);
   await sleep(300);
   await client.page.evaluate(`document.dispatchEvent(new MouseEvent('mouseup', { button: 0 }))`);
@@ -60,7 +60,7 @@ try {
   const m = await stack.serverMetrics();
   ok((m.msgsRejected ?? 0) === 0, `no server-side rejections (msgsRejected=${m.msgsRejected})`);
 
-  // 6. chat round-trip on the real wire — capture at onChat (DOM feed
+  // 6. chat round-trip on the real wire - capture at onChat (DOM feed
   // lines fade on a timer; polling them can miss under SwiftShader)
   await client.page.evaluate(`(() => { const nm = window.__test.networkManager; const orig = nm.onChat; window.__chatLog = []; nm.onChat = (id, text, team) => { window.__chatLog.push({ from: id, text, team }); orig?.(id, text, team); }; })()`);
   await client.page.evaluate(`window.__test.networkManager.send({ type: 'chat', text: 'e2e ping' })`);

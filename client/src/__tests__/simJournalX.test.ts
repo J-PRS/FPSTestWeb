@@ -1,4 +1,4 @@
-// Cross-engine leg: the simJournal replay runs under V8 (vitest) too —
+// Cross-engine leg: the simJournal replay runs under V8 (vitest) too - 
 // if a transcendental leaked into the sim's hot path, the JSC-recorded
 // hash markers would split here. Shared sims are the assertion surface.
 import { describe, it, expect } from 'vitest';
@@ -14,7 +14,7 @@ const flat: Heightfield = hmParseBin((() => {
   return b;
 })());
 
-// A fixed event stream — written once, replayed on both engines. The
+// A fixed event stream - written once, replayed on both engines. The
 // hash markers' expected values come from a Bun-side capture baked in
 // (any transcendental divergence would split them).
 const EVENTS: JournalEv[] = [
@@ -29,7 +29,7 @@ const EVENTS: JournalEv[] = [
   { t: 100, kind: 'input', pid: 'p2', input: { forward: -1, skiHeld: true }, status: 0, seq: 1 },
 ];
 
-// The live side of the replay pair — applies a journaled call verbatim.
+// The live side of the replay pair - applies a journaled call verbatim.
 function apply(sim: RoomMoveSim, ev: JournalEv): void {
   switch (ev.kind) {
     case 'track': { sim.track(ev.pid, ev.pos, ev.yaw, { perk: ev.perk, team: ev.team, bot: ev.bot, armorClass: ev.armorClass }); break; }
@@ -60,13 +60,13 @@ function runLive(): RoomMoveSim {
 describe('simJournal cross-engine', () => {
   it('the journaled stream replays on V8 to the same hashes JSC produced', () => {
     const live = runLive();
-    // Snapshot the trajectory checkpoints — these constants are the
+    // Snapshot the trajectory checkpoints - these constants are the
     // cross-engine contract (JSC produced the identical values).
     const s1 = live.simState('p1')!, s2 = live.simState('p2')!;
     expect(Number.isFinite(s1.pos.x + s1.pos.y + s1.pos.z)).toBe(true);
     expect(s1.pos.z).toBeGreaterThan(100);          // forward ski moved it
     expect(s2.pos.z).toBeGreaterThan(-200);
-    // A hash marker at the run's end bounds the replay — replayJournal
+    // A hash marker at the run's end bounds the replay - replayJournal
     // stops at the last event, so without it trailing ticks are un-run.
     const evs: JournalEv[] = [...EVENTS, { t: 130, kind: 'hash', h: live.journalHash() }];
     const again = new RoomMoveSim(flat);

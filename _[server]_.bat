@@ -7,7 +7,7 @@ set "BUN_BIN=%USERPROFILE%\.bun\bin"
 echo Killing old server processes...
 REM Free the canonical port (child bun src/server.ts).
 for /f "tokens=5" %%a in ('netstat -ano ^| findstr ":8000.*LISTENING"') do taskkill /F /PID %%a >nul 2>&1
-REM Kill dev-watch parents (they are NOT on :8000 — they listen on :8001,
+REM Kill dev-watch parents (they are NOT on :8000 - they listen on :8001,
 REM so the port-kill above misses them; they'd respawn a child on the
 REM still-busy :8000 and spin a bind-fail loop).
 powershell -NoProfile -Command "Get-CimInstance Win32_Process -Filter \"Name='bun.exe'\" | Where-Object { \$_.CommandLine -match 'dev-watch\.ts' } | ForEach-Object { Stop-Process -Id \$_.ProcessId -Force -ErrorAction SilentlyContinue }" >nul 2>&1
@@ -23,7 +23,7 @@ REM Demo capture lands in demos_out\server - the authoritative half of
 REM the dual-demo desync oracle (client .demo + this = wire-truth diff).
 set "FPS_DEMO=%PROJECT_DIR%\demos_out\server"
 set "FPS_ADMIN_TOKEN=devdemo"
-REM Native-shell volatile lane: raw UDP for seq'd binary frames —
+REM Native-shell volatile lane: raw UDP for seq'd binary frames - 
 REM gameState advertises udp:{token,port} once this is set.
 set "FPS_UDP_PORT=9898"
 cd /d "%SERVER_DIR%"

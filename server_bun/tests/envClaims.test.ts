@@ -2,7 +2,7 @@ import { describe, it, expect } from 'bun:test';
 import { handleEnvironmentDamage, handleHeal } from '../src/envClaims.ts';
 import { wallNow } from '../src/wallClock.ts';
 
-// envClaims is the self-report funnel — crawler pounces, lava, gem heals.
+// envClaims is the self-report funnel - crawler pounces, lava, gem heals.
 // The forged-attribution and credit gates are where a cheater turns a
 // self-report into a killfeed forge or infinite regen. Pin the caps,
 // the range check, and the heal cadence against a minimal host.
@@ -68,7 +68,7 @@ describe('envClaims', () => {
     expect(h._hits[0]!.damage).toBe(80);
   });
 
-  it('a distant named attacker is a forge — attribution drops to environment and the cap halves', () => {
+  it('a distant named attacker is a forge - attribution drops to environment and the cap halves', () => {
     const h = host({ players: { p: {}, sniper: { position: { x: 500, y: 0, z: 0 } } } });
     handleEnvironmentDamage(h as never, 'p', envMsg(200, 'sniper'));
     expect(h._hits[0]!.shooter).toBe('environment');
@@ -76,7 +76,7 @@ describe('envClaims', () => {
     expect(h._beats).toContain('envdmg.attackerFar');
   });
 
-  it('bot:* tags skip the range gate — victim-side host sims have no server position', () => {
+  it('bot:* tags skip the range gate - victim-side host sims have no server position', () => {
     const h = host({ players: { p: {} } });
     handleEnvironmentDamage(h as never, 'p', envMsg(70, 'bot:swarm'));
     expect(h._hits[0]!.shooter).toBe('bot:swarm');
@@ -84,7 +84,7 @@ describe('envClaims', () => {
     expect(h._beats).not.toContain('envdmg.attackerFar');
   });
 
-  it('non-finite amounts are gone — handler is the trust boundary, not decode', () => {
+  it('non-finite amounts are gone - handler is the trust boundary, not decode', () => {
     const h = host({ players: { p: {} } });
     expect(handleEnvironmentDamage(h as never, 'p', envMsg(NaN))).toBe('gone');
     expect(handleHeal(h as never, 'p', healMsg(Infinity))).toBe('gone');
@@ -92,7 +92,7 @@ describe('envClaims', () => {
     expect(h._hits).toHaveLength(0);
   });
 
-  it('a dead or missing player claims are gone — no health writes', () => {
+  it('a dead or missing player claims are gone - no health writes', () => {
     const h = host({ players: { p: { isDead: true } } });
     expect(handleEnvironmentDamage(h as never, 'p', envMsg(10))).toBe('gone');
     expect(handleEnvironmentDamage(h as never, 'ghost', envMsg(10))).toBe('gone');
@@ -124,7 +124,7 @@ describe('envClaims', () => {
     expect(h._players.get('p')!.healCredit).toBe(0);
   });
 
-  it('over-cap heal lands only up to maxHealth — healPool clamps', () => {
+  it('over-cap heal lands only up to maxHealth - healPool clamps', () => {
     const h = host({ players: { p: { health: 95 } } });
     handleHeal(h as never, 'p', healMsg(25));
     expect(h._players.get('p')!.health).toBe(100);

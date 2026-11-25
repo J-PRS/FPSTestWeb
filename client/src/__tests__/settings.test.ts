@@ -25,11 +25,11 @@ describe('settings store', (): void => {
   it('corrupted numbers fall back to the default, not NaN', (): void => {
     store.setItem('fps-sens', 'banana');
     expect(settings.get('fps-sens')).toBe(0.8);
-    store.setItem('fps-aa', 'Infinity'); // parseFloat accepts it — store must not
+    store.setItem('fps-aa', 'Infinity'); // parseFloat accepts it - store must not
     expect(settings.get('fps-aa')).toBe(1);
   });
 
-  it("booleans parse strictly — anything but 'true' is false", (): void => {
+  it("booleans parse strictly - anything but 'true' is false", (): void => {
     store.setItem('fps-bloom', 'yes');
     expect(settings.get('fps-bloom')).toBe(false);
     store.setItem('fps-bloom', 'true');
@@ -44,7 +44,7 @@ describe('settings store', (): void => {
   });
 
   it('a fully-throwing localStorage still serves settings from the session shadow', (): void => {
-    // Private-mode Safari / storage-disabled embeds throw on every call —
+    // Private-mode Safari / storage-disabled embeds throw on every call -
     // a raw throw on get() at boot or set() on a toggle would kill the app.
     vi.stubGlobal('localStorage', {
       getItem: (): never => { throw new Error('SecurityError'); },

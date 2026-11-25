@@ -15,9 +15,9 @@ const _footW = new THREE.Vector3();
 const _footQ = new THREE.Quaternion();
 const _footPQ = new THREE.Quaternion();
 
-// Hip-fire grip pose data — shared with the animbake pass in playerUal
+// Hip-fire grip pose data - shared with the animbake pass in playerUal
 // so runtime pose correction and baked clips compose the SAME pose.
-// Right-arm grip per bone role — norm-name set + quat offset in
+// Right-arm grip per bone role - norm-name set + quat offset in
 // bone-local space. Solved analytically against the bind pose (target
 // world direction per bone's +Y axis → back-converted to a local offset);
 // blind euler tuning in bone space produces unpredictable world poses.
@@ -38,7 +38,7 @@ export const HOLD_QUATS: Record<string, [number, number, number, number][]> = {
     [-0.8729, 0, 0.4465, 0.1968],
     [-0.7144, 0, -0.0469, 0.6982],
   ],
-  // Sampled from Fire_2Pistol's aim frame (t≈0.3) — the pack's authored
+  // Sampled from Fire_2Pistol's aim frame (t≈0.3) - the pack's authored
   // forward two-hand aim, lifted as bind-relative offsets incl. the
   // collarbones (chain roles 6/7) so the pinned pose reproduces the
   // clip's shoulder line too, not just the arm links.
@@ -61,12 +61,12 @@ export function holdChains(): Set<string>[] {
       new Set(['upperarmr', 'basehumanrupperarm', 'basehumanrupperarm1', 'rigarmright1']),
       new Set(['lowerarmr', 'forearmr', 'basehumanrforearm1', 'basehumanrforearm', 'rigarmright2']),
       new Set(['handr', 'palm2r', 'fistr', 'basehumanrpalm', 'rigarmright3']),
-      // Left arm comes across to the foregrip — without it the retargeted
+      // Left arm comes across to the foregrip - without it the retargeted
       // clip tracks flail the free arm every frame.
       new Set(['upperarml', 'basehumanlupperarm', 'basehumanlupperarm1', 'rigarmleft1']),
       new Set(['lowerarml', 'forearml', 'basehumanlforearm1', 'basehumanlforearm', 'rigarmleft2']),
       new Set(['handl', 'palm2l', 'fistl', 'basehumanlpalm', 'rigarmleft3']),
-      // Collarbones — the clip still animates these, dragging the pinned
+      // Collarbones - the clip still animates these, dragging the pinned
       // arm chain's root (scifi's hold ended up muzzle-sideways).
       new Set(['rigarmrightcollarbone']),
       new Set(['rigarmleftcollarbone']),
@@ -77,7 +77,7 @@ export function holdChains(): Set<string>[] {
 
 /** True while a full-body oneshot (shoot/hit/death) actually OWNS the
  *  arms: during fadeOut the clip is still isRunning but its weight is
- *  decaying — suppressing on isRunning alone left the arm chain un-driven
+ *  decaying - suppressing on isRunning alone left the arm chain un-driven
  *  for ~200ms after every shot (arms drifted toward bind pose = the
  *  "opens hands, almost T-pose" on each trigger pull). Death clamps at
  *  full weight so its suppression still holds forever. */
@@ -94,35 +94,35 @@ export class PoseControl {
   // Aim-pitch bones: quaternion pitch stacked on top of the animated pose.
   private aimBones: { bone: THREE.Object3D; factor: number; last: THREE.Quaternion }[] = [];
   aimPitch = 0;
-  // Applied pitch lags the input — local mouse flicks and 20Hz wire
+  // Applied pitch lags the input - local mouse flicks and 20Hz wire
   // steps otherwise whip the head at frame/input rate. ~12/s chases
   // real aim while smoothing single-frame jumps.
   private aimPitchSm = 0;
-  // Whether `last` quats currently hold applied pose (pitch or grip) —
+  // Whether `last` quats currently hold applied pose (pitch or grip) - 
   // the un-apply pass skips entirely when flat, which is most frames on
   // idle bodies.
   private poseApplied = false;
-  // Socket-gun rigs: canned right-arm grip pose stacked post-mixer — their
+  // Socket-gun rigs: canned right-arm grip pose stacked post-mixer - their
   // retargeted clips flatten the arm raise (rig axis mismatch), so the arm
   // is posed procedurally to meet the fixed gun socket.
   private holdBones: { bone: THREE.Object3D; role: number; off: THREE.Quaternion; last: THREE.Quaternion; bind: THREE.Quaternion }[] = [];
   private holdQuats: [number, number, number, number][];
   wantHoldPose = false;
-  /** Hold the grip only in idle — rigs with good retargeted arm tracks
+  /** Hold the grip only in idle - rigs with good retargeted arm tracks
    *  keep them everywhere else; idle just swaps aimed for low-carry. */
   holdIdle = false;
   /** Clips already carry the grip pose in their arm tracks (the
-   *  `__holdbake1` marker on the adopted clip table) — the runtime
+   *  `__holdbake1` marker on the adopted clip table) - the runtime
    *  compose is for rigs on pre-bake files or native-only clip sets. */
   holdBaked = false;
-  /** armedHold rigs keep the grip through Fire_* oneshots — hip-fire
+  /** armedHold rigs keep the grip through Fire_* oneshots - hip-fire
    *  doesn't lower the weapon to shoot. Hit/death still own the arms. */
   holdShoots = false;
   private holdW = 0;
 
   // Masked aim layer (mannequin): Pistol_Aim_* clips filtered to the
   // spine/arms/head tracks, layered over whatever locomotion clip the legs
-  // are running — remotes always hold the weapon up, even mid-sprint. The
+  // are running - remotes always hold the weapon up, even mid-sprint. The
   // aim clips cover ~±55° of pitch; the procedural aimBones pitch applies
   // only the residual beyond that so extreme aim still lands.
   private aimUp: THREE.AnimationAction | null = null;
@@ -130,7 +130,7 @@ export class PoseControl {
   private aimDown: THREE.AnimationAction | null = null;
   private static readonly AIM_CLIP_RAD = 0.95; // pitch where Up/Down reaches full weight
   // Hips-and-up rotation chain locked toward bind pose while the model
-  // is firing — hip POSITION tracks still animate (stride bob survives,
+  // is firing - hip POSITION tracks still animate (stride bob survives,
   // and leg swing lives on the thigh bones, not hip rotation). DampenSway
   // leaves half the stride roll, which still waves the muzzle through
   // the arm chain's parent; this kills it outright while shots go out.
@@ -143,20 +143,20 @@ export class PoseControl {
   /** Aim-pin rigs (mannequin): even with arm/torso quat tracks yielded to
    *  the aim layer, ground loco still sways the upper body enough to drag
    *  the gripped weapon toward center. Pin the masked bones to their last
-   *  non-loco pose while walk/run plays — same hold as idle/airborne —
+   *  non-loco pose while walk/run plays - same hold as idle/airborne - 
    *  while legs and hip position bob keep animating underneath. */
   lockLocoTorso = false;
   private locoBones: { bone: THREE.Object3D; last: THREE.Quaternion; cached: boolean }[] = [];
   private locoW = 0;
-  // 0→1 ramp while recently fired — drives the spine lock.
+  // 0→1 ramp while recently fired - drives the spine lock.
   private armedT = 0;
   private armed = 0;
   /** The lock exists for UAL-retargeted clips that carry stride roll into
    *  the torso; a native shoot clip poses its own torso consistently, and
    *  locking it to bind pivots the arm chain (and the mounted gun) around
-   *  the torso/clip stance mismatch — the sideways gun swing on fire. */
+   *  the torso/clip stance mismatch - the sideways gun swing on fire. */
   wantSpineLock = true;
-  // Foot bones are IK targets detached from the leg chain — retargeted
+  // Foot bones are IK targets detached from the leg chain - retargeted
   // clips leave them frozen mid-air. When a UAL clip plays, snap each foot
   // to its shin tip (the *_end leaf node follows the skinned leg).
   private footSnaps: { foot: THREE.Object3D; shin: THREE.Object3D; tip: THREE.Object3D }[] = [];
@@ -166,7 +166,7 @@ export class PoseControl {
     this.holdQuats = HOLD_QUATS[variant] ?? HOLD_QUATS['cybersoldier']!;
   }
 
-  /** Bones the far-LOD swap must keep real (freeze-proof) — pose control
+  /** Bones the far-LOD swap must keep real (freeze-proof) - pose control
    *  writes into them every frame. */
   keyBones(): THREE.Object3D[] {
     return [
@@ -182,7 +182,7 @@ export class PoseControl {
     return this.aimBones.map((b): string => b.bone.name).join(', ') || 'NONE';
   }
 
-  /** Live-tune the hold pose (posedump iteration loop) — deg per role. */
+  /** Live-tune the hold pose (posedump iteration loop) - deg per role. */
   debugSetHold(upper: [number, number, number], lower: [number, number, number], hand: [number, number, number], lUpper: [number, number, number] = upper.map((v): number => -v) as [number, number, number], lLower: [number, number, number] = lower, lHand: [number, number, number] = hand): void {
     const rads = [upper, lower, hand, lUpper, lLower, lHand].map((e): THREE.Quaternion =>
       new THREE.Quaternion().setFromEuler(new THREE.Euler(e[0] * Math.PI / 180, e[1] * Math.PI / 180, e[2] * Math.PI / 180)));
@@ -196,7 +196,7 @@ export class PoseControl {
     } else if (child.name === 'Abdomen' || nb === 'defspine001' || nb === 'spine' || nb === 'rigspine2') {
       this.aimBones.push({ bone: child, factor: 0.6, last: new THREE.Quaternion() });
     }
-    // Socket-gun rig arm chain — norms collapse the per-pack naming
+    // Socket-gun rig arm chain - norms collapse the per-pack naming
     // (UpperArmr / Base_HumanRUpperarm / forearmr all land here).
     {
       const chains = holdChains();
@@ -218,7 +218,7 @@ export class PoseControl {
 
   // Foot-snap rig for retargeted clips on the robot rig (UAL doesn't
   // drive its IK foot bones). The mannequin's feet are real in-chain
-  // bones — nothing to snap.
+  // bones - nothing to snap.
   captureFootBone(child: THREE.Object3D, model: THREE.Group): void {
     const side = child.name === 'FootL' ? 'L' : 'R';
     const shin = model.getObjectByName(`LowerLeg${side}`);
@@ -227,7 +227,7 @@ export class PoseControl {
   }
 
   /** Build the masked aim layer: Pistol_Aim_* clips filtered down to
-   *  the arm chain so they pose the weapon hold over any locomotion clip. LoopOnce+clamp — they are static poses, so they
+   *  the arm chain so they pose the weapon hold over any locomotion clip. LoopOnce+clamp - they are static poses, so they
    *  play once and hold at full weight set per frame from aimPitch. */
   buildAimLayer(mixer: THREE.AnimationMixer, animations: Map<string, THREE.AnimationAction>, torso = false): void {
     if (this.aimNeutral && this.aimUp && this.aimDown) {return;}
@@ -249,10 +249,10 @@ export class PoseControl {
     this.aimUp = mk('Pistol_Aim_Up') ?? mk('UAL_Pistol_Aim_Up');
     this.aimNeutral = mk('Pistol_Aim_Neutral') ?? mk('UAL_Pistol_Aim_Neutral');
     this.aimDown = mk('Pistol_Aim_Down') ?? mk('UAL_Pistol_Aim_Down');
-    if (!this.aimNeutral) {logger.debug('Aim layer unavailable — no Pistol_Aim clips');}
+    if (!this.aimNeutral) {logger.debug('Aim layer unavailable - no Pistol_Aim clips');}
   }
 
-  /** Reveal that a shot went out — ramps the spine lock. */
+  /** Reveal that a shot went out - ramps the spine lock. */
   fire(): void { this.armedT = 0.45; }
 
   update(dt: number, mixer: THREE.AnimationMixer | null,
@@ -270,7 +270,7 @@ export class PoseControl {
         hb.bone.quaternion.multiply(_pitchQuat.copy(hb.last).invert());
       }
     }
-    // Masked aim layer — weights must land BEFORE mixer.update samples the
+    // Masked aim layer - weights must land BEFORE mixer.update samples the
     // pose. Suppressed while a full-body oneshot (shoot/hit/death) owns the
     // arms so it doesn't fight the reaction pose.
     let oneshot = oneshotOwnsArms(currentAction, currentClipName);
@@ -295,13 +295,13 @@ export class PoseControl {
       // Full-body oneshots own the arms while weighted in. Everything
       // else keeps the hold: cyber's retargeted clips pose the arm chain
       // wrong on their own (mannequin axis bake lands splayed), so the
-      // fixed hip-fire grip IS the correction — blend only so oneshot
+      // fixed hip-fire grip IS the correction - blend only so oneshot
       // transitions don't pop. holdW also decays after holdOn drops
       // (idle-gated rigs leaving idle) so the pose releases cleanly.
       this.holdW += (holdOn && !oneshot ? 6 : -6) * dt;
       this.holdW = Math.min(1, Math.max(0, this.holdW));
       if (this.holdW > 0) {for (const hb of this.holdBones) {
-        // Slerp toward BIND pose first — composing the fixed raise on top
+        // Slerp toward BIND pose first - composing the fixed raise on top
         // of the animated track means the arm flails with every clip
         // frame (the retargeted tracks are garbage on this rig anyway).
         hb.bone.quaternion.slerp(hb.bind, this.holdW);
@@ -309,7 +309,7 @@ export class PoseControl {
         hb.bone.quaternion.multiply(hb.last).normalize();
       }}
     }
-    // Ground-loco torso pin — post-mixer so the cache captures the fully
+    // Ground-loco torso pin - post-mixer so the cache captures the fully
     // layered pose (aim layer included), and the restore lands on top of
     // whatever the loco clip left in the masked bones. Runs before the
     // procedural pitch pass so aim still applies on top either way.
@@ -324,7 +324,7 @@ export class PoseControl {
     }
     if (procPitch) {for (const ab of this.aimBones) {
       if (root) {
-        // Pitch around the model's world-space right axis — bone local X
+        // Pitch around the model's world-space right axis - bone local X
         // is a yaw axis on some rigs (polyart), where a naive local-X
         // multiply turned aim pitch into a left/right gun sweep. `last`
         // stores the local-frame equivalent so the pre-mixer un-pitch
@@ -358,7 +358,7 @@ export class PoseControl {
     }
   }
 
-  // Retargeted clips don't drive the robot's IK foot bones — pin each
+  // Retargeted clips don't drive the robot's IK foot bones - pin each
   // foot to its shin tip and give it the shin's orientation.
   private snapFeetToShins(playingUAL: boolean): void {
     if (!playingUAL || this.footSnaps.length === 0) {return;}

@@ -7,7 +7,7 @@ const computeFlagHash = (m: Map<string, { state: string; carrier: string | null 
 const computePickupHash = (m: Map<number, { kind: string }>) =>
   replicaHash(WORLD_MODEL.pickup!, m as Map<number, Record<string, unknown>>);
 
-// §4.7 fidelity hashes — the desync signal is only as good as its
+// §4.7 fidelity hashes - the desync signal is only as good as its
 // stability: same roster must hash the same regardless of map order,
 // and any mirrored edge field changing must change the hash.
 describe('scenario: fidelity hashes (flags + pickups)', () => {
@@ -19,7 +19,7 @@ describe('scenario: fidelity hashes (flags + pickups)', () => {
     const reversed = new Map([...roster].reverse());
     expect(computeFlagHash(reversed)).toBe(computeFlagHash(roster));
 
-    // Every mirrored edge field perturbs the hash — a grab, a return,
+    // Every mirrored edge field perturbs the hash - a grab, a return,
     // a carrier swap must all surface.
     const grabbed = new Map([...roster].map(([t, f]) => [t, { ...f }]));
     grabbed.get('alpha')!.state = 'carried';
@@ -49,7 +49,7 @@ describe('scenario: fidelity hashes (flags + pickups)', () => {
     spawned.set(9, { kind: 'dd' });
     expect(computePickupHash(spawned)).not.toBe(computePickupHash(roster));
 
-    // Same roster, different kind on one id — a re-spawn rest spot that
+    // Same roster, different kind on one id - a re-spawn rest spot that
     // changed kind must not alias.
     const kindChanged = new Map([...roster].map(([id, p]) => [id, { ...p }]));
     kindChanged.get(1)!.kind = 'heal';

@@ -1,6 +1,6 @@
 // HUD DOM: the whole stylesheet + element tree + selector wiring lives
 // here so hud.ts holds only behavior. Everything needed by the class is
-// returned in one bag — field names match the old private members.
+// returned in one bag - field names match the old private members.
 import { hudRegion } from './regions.js';
 export interface HudDom {
   el: HTMLDivElement;
@@ -108,8 +108,8 @@ const HUD_HTML = `
       <div id="ent-counts"></div>
       <div id="scoreboard">
         <div id="sb-title"></div>
-        <div id="sb-teams"><span class="a" id="sb-ts-a">0</span><span class="sep">–</span><span class="b" id="sb-ts-b">0</span></div>
-        <table><thead><tr><th>#</th><th>PLAYER</th><th>CLASS</th><th>FRAGS</th><th>DEATHS</th><th>PTS</th><th>NET</th><th>PING</th><th>SHEEP</th><th>ALIVE</th><th title="high air / air / ski / walk / still / idle — % of current life"><span class="asw-ha">HA</span>/<span class="asw-a">A</span>/<span class="asw-s">S</span>/<span class="asw-w">W</span>/<span class="asw-st">ST</span>/<span class="asw-i">I</span></th><th title="net displacement m/s at 1/2/5/10/15s windows"><span class="asw-s">L</span><span class="asw-a">O</span><span class="asw-w">C</span><span class="asw-st">O</span></th></tr></thead><tbody id="sb-rows"></tbody></table>
+        <div id="sb-teams"><span class="a" id="sb-ts-a">0</span><span class="sep"> - </span><span class="b" id="sb-ts-b">0</span></div>
+        <table><thead><tr><th>#</th><th>PLAYER</th><th>CLASS</th><th>FRAGS</th><th>DEATHS</th><th>PTS</th><th>NET</th><th>PING</th><th>SHEEP</th><th>ALIVE</th><th title="high air / air / ski / walk / still / idle - % of current life"><span class="asw-ha">HA</span>/<span class="asw-a">A</span>/<span class="asw-s">S</span>/<span class="asw-w">W</span>/<span class="asw-st">ST</span>/<span class="asw-i">I</span></th><th title="net displacement m/s at 1/2/5/10/15s windows"><span class="asw-s">L</span><span class="asw-a">O</span><span class="asw-w">C</span><span class="asw-st">O</span></th></tr></thead><tbody id="sb-rows"></tbody></table>
         <div id="sb-countdown"></div>
       </div>
     `;
@@ -146,7 +146,7 @@ export function createHudDom(): HudDom {
     const scoreboard = el.querySelector('#scoreboard')! as HTMLDivElement;
     // Reparent edge effects to <body>: inside the HUD container a
     // transformed/letterboxed parent anchors fixed/absolute elements to
-    // IT, not the viewport — that's the detached-mid-screen vignette.
+    // IT, not the viewport - that's the detached-mid-screen vignette.
     // Scoreboard rides <body> too: death hides all of #hud, and a Tab
     // while dead must still pull the board up.
     document.body.append(dmgVignette, dmgEdge, dmgDir, scoreboard);
@@ -180,7 +180,7 @@ export function createHudDom(): HudDom {
     // other debug panels, not inside the HUD box.
     hudRegion('br').append(ballCountEl);
 
-  // Nugget counter — starts at 0, updated via setNuggets
+  // Nugget counter - starts at 0, updated via setNuggets
   ammo.textContent = '0';
   ammo.style.color = '#ffd54a'; // gold, matching the pickup
 

@@ -1,11 +1,11 @@
 /**
- * railSpiral — Quake 2 railgun corkscrew. A thin billboard ribbon whose
+ * railSpiral - Quake 2 railgun corkscrew. A thin billboard ribbon whose
  * samples are laid on a helix around the flight path, layered OVER the
  * straight core lanes (which this does not touch). Q2 draws the whole
  * coil instantly on a hitscan ray; ours is a real projectile, so the
  * helix is painted progressively behind the shell.
  *
- * One frame at ~450 m/s hops ~7.5 m — far too coarse to resolve a turn,
+ * One frame at ~450 m/s hops ~7.5 m - far too coarse to resolve a turn,
  * so push() re-samples the frame's travel into sub-step helix points.
  * Phase is a function of distance traveled, not time, so the coil shape
  * is speed-independent.
@@ -32,13 +32,13 @@ const _WHITE = new THREE.Color(0xFF_FF_FF);
 
 export class RailSpiral implements DriveRibbon {
   readonly ribbon: RibbonTrail;
-  /** TrailDriver binds the host pos here for head re-pinning — accepted
+  /** TrailDriver binds the host pos here for head re-pinning - accepted
    *  and deliberately unused: the coil head lives OFF the centerline, so
    *  pinning it would kink the newest segment onto the beam. */
   follow: THREE.Vector3 | null = null;
   private readonly last = new THREE.Vector3(Number.NaN, 0, 0);
   private phase = 0;
-  // Distance traveled — drives the muzzle ramp so the coil swells from a
+  // Distance traveled - drives the muzzle ramp so the coil swells from a
   // point to full radius over the first ~0.1s of flight (the visible
   // "thickness" is the helix radius, not the ribbon width).
   private traveled = 0;
@@ -56,7 +56,7 @@ export class RailSpiral implements DriveRibbon {
     this.ribbon.rampIn(0.1, 0);
   }
 
-  /** DriveRibbon entry — the driver calls this once per frame with the
+  /** DriveRibbon entry - the driver calls this once per frame with the
    *  host pos; we walk last→pos in STEP chunks and drop a helix-offset
    *  sample at each so the coil resolves instead of aliasing. */
   push(pos: THREE.Vector3, vel: THREE.Vector3): void {
@@ -66,7 +66,7 @@ export class RailSpiral implements DriveRibbon {
     _right.crossVectors(_dir, Math.abs(_dir.y) < 0.95 ? _UP : _FWD).normalize();
     _upAxis.crossVectors(_right, _dir);
     const dist = Number.isFinite(this.last.x) ? this.last.distanceTo(pos) : 0;
-    // A hop past ~2 turns can't coil-resolve — at low fps a fast shell
+    // A hop past ~2 turns can't coil-resolve - at low fps a fast shell
     // legitimately travels tens of meters per frame. Clear the ring so
     // the next sample starts fresh; painting a chord across the gap just
     // trips RibbonTrail's own jumpcut warn (the console flood).
@@ -77,7 +77,7 @@ export class RailSpiral implements DriveRibbon {
     }
     this.traveled += dist;
     // Project the gap onto the flight dir: a reversed/bounced shell would
-    // otherwise walk `last` AWAY from pos forever — the runaway loop that
+    // otherwise walk `last` AWAY from pos forever - the runaway loop that
     // flooded the console with jumpcuts (each overdrawn ring-buffer
     // sample reads 40-60m behind the marching head).
     let remaining = _pt.copy(pos).sub(this.last).dot(_dir);
@@ -99,7 +99,7 @@ export class RailSpiral implements DriveRibbon {
     this.last.copy(pos);
   }
 
-  /** DriveRibbon entry — driver's jump cut. */
+  /** DriveRibbon entry - driver's jump cut. */
   clear(): void {
     this.ribbon.clear();
     this.last.set(Number.NaN, 0, 0);

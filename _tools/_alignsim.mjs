@@ -37,7 +37,7 @@ for (const clip of gltf.animations) {
   if (hit) rows.push({ name: clip.name, node: hit.node.name, y: yawOf(hit.tr) });
 }
 
-// canonical — natives only (no UAL_ on this rig) — 10deg buckets
+// canonical - natives only (no UAL_ on this rig) - 10deg buckets
 const buckets = new Map();
 for (const r of rows) {
   const k = Math.round(r.y / (Math.PI / 18));

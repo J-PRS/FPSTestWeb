@@ -1,6 +1,6 @@
 // Rabbit flag-lay warp soak: how much sim-time does the flag sit
 // 'dropped' unpicked? JP's rule: >10% of spawned time = hunter AI busted
-// (flag is the rabbit priority). Runs on the warp clock — hours of
+// (flag is the rabbit priority). Runs on the warp clock - hours of
 // combat in minutes of wall time, sim-timers still honest.
 //
 //   bun tools/rabbitLay.ts [--map raindance] [--bots 12] [--hours 4] [--seed 4242]
@@ -27,7 +27,7 @@ const MAP = arg('map', 'raindance');
 const BOTS = Number(arg('bots', '12'));
 const HOURS = Number(arg('hours', '4'));
 const SEED = Number(arg('seed', '4242'));
-const WALL_S = Number(arg('wall', '0')); // wall-clock budget — real maps are far slower per sim-sec than flat arenas
+const WALL_S = Number(arg('wall', '0')); // wall-clock budget - real maps are far slower per sim-sec than flat arenas
 const DT = 0.05;
 
 const mapJson = JSON.parse(readFileSync(`${import.meta.dir}/../../maps/${MAP}.json`, 'utf8')) as {
@@ -39,7 +39,7 @@ const field = hmParseBin(new Uint8Array(readFileSync(
 
 // Rabbit's single flag is keyed 'alpha'; the room declares it via a
 // partial base. Center-ish anchor only matters for the pre-blood
-// 'unspawned' state — first corpse re-seeds it.
+// 'unspawned' state - first corpse re-seeds it.
 const alphaBase = mapJson.bases?.alpha ?? { x: 0, z: 0 };
 const room = mkRoom({
   mode: 'rabbit',
@@ -47,7 +47,7 @@ const room = mkRoom({
   bases: { alpha: { x: alphaBase.x, y: hmHeight(field, alphaBase.x, alphaBase.z), z: alphaBase.z } },
   balls: { base: 0, perPlayer: 0, max: 0 }, creatures: {},
 }, 'rabbit', SEED, false, field);
-// mkRoom leaves mapSrc '' — attach() then skips the baked interior boxes.
+// mkRoom leaves mapSrc '' - attach() then skips the baked interior boxes.
 room.mapSrc = MAP;
 if (mapJson.interiors?.length) {room.spec.interiors = mapJson.interiors;}
 room.structs.attach();
@@ -69,7 +69,7 @@ let t = 0;
 for (; t < ticks; t++) {
   if (WALL_S > 0 && Date.now() - w0 > WALL_S * 1000) {break;}
   step(room, 1, DT);
-  // Warp: wall-clock respawn timers can't keep pace — drive the sim-paced pass.
+  // Warp: wall-clock respawn timers can't keep pace - drive the sim-paced pass.
   room.messages.respawnTick(simNow());
   const f = room.flags?.flags.get('alpha');
   const st = f ? f.state : 'unspawned';
@@ -113,7 +113,7 @@ const med = sorted.length > 0 ? sorted[Math.floor(sorted.length / 2)]! : 0;
 const p95 = sorted.length > 0 ? sorted[Math.floor(sorted.length * 0.95)]! : 0;
 const max = sorted.length > 0 ? sorted[sorted.length - 1]! : 0;
 
-console.log(`rabbit flag-lay — map=${MAP} bots=${BOTS} sim=${(t * DT / 3600).toFixed(2)}h wall=${(wallMs / 1000).toFixed(0)}s (${(t * DT * 1000 / wallMs).toFixed(0)}x)`);
+console.log(`rabbit flag-lay - map=${MAP} bots=${BOTS} sim=${(t * DT / 3600).toFixed(2)}h wall=${(wallMs / 1000).toFixed(0)}s (${(t * DT * 1000 / wallMs).toFixed(0)}x)`);
 console.log(`  spawned=${(spawned / 3600).toFixed(2)}h carried=${(bucket.carried / 3600).toFixed(2)}h (${pct(bucket.carried, spawned)}%) dropped=${(bucket.dropped / 3600).toFixed(2)}h (${pct(bucket.dropped, spawned)}%) unspawned=${(bucket.unspawned / 3600).toFixed(2)}h`);
 console.log(`  drops=${drops} pickups=${latencies.length} despawned-unpicked=${expiries}`);
 console.log(`  pickup latency s: med=${med.toFixed(1)} p95=${p95.toFixed(1)} max=${max.toFixed(1)}`);
@@ -124,4 +124,4 @@ console.log(`  closest approach during lay m: med=${(dm[Math.floor(dm.length / 2
 const holds = carrierHolds.map(h => h.s).sort((a, b) => a - b);
 console.log(`  carrier holds n=${carrierHolds.length} med=${(holds[Math.floor(holds.length / 2)] ?? 0).toFixed(0)}s max=${(holds[holds.length - 1] ?? 0).toFixed(0)}s · roster frags=${frags} alive=${alive} dead=${dead}`);
 const downPct = spawned > 0 ? bucket.dropped / spawned : 0;
-console.log(`  VERDICT: flag down ${(downPct * 100).toFixed(1)}% of spawned time — ${downPct > 0.1 ? 'BUSTED (>10% threshold)' : 'healthy'}`);
+console.log(`  VERDICT: flag down ${(downPct * 100).toFixed(1)}% of spawned time - ${downPct > 0.1 ? 'BUSTED (>10% threshold)' : 'healthy'}`);

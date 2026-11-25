@@ -7,7 +7,7 @@ import {
 import { RoomNoticer } from '../../shared/roomNoticer.ts';
 import { tauntRng } from '../../shared/botRand.ts';
 
-// botTaunts rides the real 'chat' wire — a NaN cooldown or a chord that
+// botTaunts rides the real 'chat' wire - a NaN cooldown or a chord that
 // doesn't resolve turns into feed garbage or a bot that never speaks.
 // Pin the gates (cooldown / speak chance / match-mute / repeat-victim
 // pool flip), the classifier table, and canon-text resolution. The
@@ -39,10 +39,10 @@ describe('botTaunts', () => {
   });
 
   it('per-bot cooldown silences the same speaker for 20s', () => {
-    rng(0.1); // speaks, text path (0.1 < 0.45 would chord — use 0.5)
+    rng(0.1); // speaks, text path (0.1 < 0.45 would chord - use 0.5)
     rng(0.5);
     expect(killTaunt('b1', 'v')).not.toBeNull();
-    expect(killTaunt('b1', 'v2')).toBeNull();   // inside cooldown — rand never even drawn
+    expect(killTaunt('b1', 'v2')).toBeNull();   // inside cooldown - rand never even drawn
     expect(deathTaunt('b1', 'k')).toBeNull();    // cooldown is per-bot, not per-event
     expect(killTaunt('b2', 'v')).not.toBeNull(); // a different bot is unaffected
     now += 20_001;
@@ -110,7 +110,7 @@ describe('botTaunts', () => {
     expect(chatKindFor('the weather is nice')).toBeNull();
   });
 
-  it('vgsCommandFor acks request families only — V*/VG*/VS*/VV* stay silent', () => {
+  it('vgsCommandFor acks request families only - V*/VG*/VS*/VV* stay silent', () => {
     expect(vgsCommandFor('VAF')).toBe('ack');
     expect(vgsCommandFor('VDG')).toBe('ack');
     expect(vgsCommandFor('VGTB')).toBeNull();
@@ -125,7 +125,7 @@ describe('botTaunts', () => {
     expect(bulliedBy('b1', 'p:1')).toBe(false); // threshold not met
     noteFrag('p:1', 'b1');
     expect(bulliedBy('b1', 'p:1')).toBe(true);
-    // Even one frag back breaks the one-sided read — it becomes a rivalry.
+    // Even one frag back breaks the one-sided read - it becomes a rivalry.
     noteFrag('b1', 'p:1');
     expect(bulliedBy('b1', 'p:1')).toBe(false);
     // Identity-blind: a bot farming another bot earns the same flag.
@@ -146,7 +146,7 @@ describe('botTaunts', () => {
     rng(0.5); // text path
     const t2 = chatter('air', 'b2', 'skyrider');
     expect(t2!.text.length).toBeGreaterThan(0);
-    // thanks' canon chord is VGRT ('Thanks') — the props reply beat
+    // thanks' canon chord is VGRT ('Thanks') - the props reply beat
     rng(0);
     expect(chatter('thanks', 'b3', 'x')!.vgs).toBe('VGRT');
   });

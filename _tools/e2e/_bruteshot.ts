@@ -1,4 +1,4 @@
-// _bruteshot.ts — posedump screenshots of the brute variant.
+// _bruteshot.ts - posedump screenshots of the brute variant.
 import { launchClient, closeClient } from './browser.ts';
 import { spawn } from 'bun';
 import { mkdirSync } from 'node:fs';

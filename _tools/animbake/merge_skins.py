@@ -1,10 +1,10 @@
 # Normalize class_heavy.glb's 5-skeleton rig into ONE canonical skeleton.
 # Every part mesh (head/body/backpack/arm/leg) has its own 57-bone tree, but
-# only Body1's carries real transforms — the other four are identity-TRS
+# only Body1's carries real transforms - the other four are identity-TRS
 # mirrors nested bone-under-bone of their canonical namesake, so each part
 # joint's world already equals the canonical bone's world. Re-point each
 # skin's joints at the canonical nodes (IBMs stay valid unchanged) and drop
-# the dead mirror nodes — ~228 fewer scene-graph nodes per model instance.
+# the dead mirror nodes - ~228 fewer scene-graph nodes per model instance.
 import json, struct
 
 SRC = 'client/public/assets/models/class_heavy.glb'
@@ -42,7 +42,7 @@ def mark(i):
 
 for r in live_roots:
     mark(r)
-# canonical subtree contains dead roots as children — mark() already skips
+# canonical subtree contains dead roots as children - mark() already skips
 # them via the dead set. Any node not reached and not a dead-tree member is
 # also kept (conservative): keep non-dead nodes that mark() missed only if
 # they were unreachable through dead roots alone.

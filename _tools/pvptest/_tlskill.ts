@@ -1,4 +1,4 @@
-// TLS-listener repro: connect wss://…:8502 (the direct-TLS Bun.serve),
+// TLS-listener repro: connect wss://...:8502 (the direct-TLS Bun.serve),
 // self-respawn, assert playerRespawn actually arrives. Pre-fix the
 // :8443-class listener's pubbed sockets missed every async broadcast.
 import WebSocket from '../../_tools/node_modules/ws/index.js';

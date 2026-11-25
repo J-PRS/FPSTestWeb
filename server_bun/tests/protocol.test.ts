@@ -2,7 +2,7 @@ import { describe, it, expect } from 'bun:test';
 import { PROTOCOL_VERSION, type ClientMessage } from '../../shared/protocol.ts';
 import { WIRE } from '../src/wire.ts';
 
-// The wire contract drift tripwire. ClientMessage is a TS union — it
+// The wire contract drift tripwire. ClientMessage is a TS union - it
 // evaporates at runtime, so nothing stops a new message type landing in
 // the union without a WIRE entry: every such packet then falls into the
 // 'unhandled' heartbeat and is silently dropped for every player. The
@@ -30,7 +30,7 @@ describe('protocol wire contract', () => {
     }
   });
 
-  it('every WIRE entry carries a room handler — switchRoom is the documented exception', () => {
+  it('every WIRE entry carries a room handler - switchRoom is the documented exception', () => {
     // switchRoom validates here but GameServer intercepts before room
     // dispatch, so it carries no handle (see wire.ts head). join's
     // handler only heals the seated-socket retry (resends worldstate).
@@ -48,7 +48,7 @@ describe('protocol wire contract', () => {
     }
   });
 
-  it('protocol version is a positive integer — mismatch warns+retries client-side', () => {
+  it('protocol version is a positive integer - mismatch warns+retries client-side', () => {
     expect(Number.isInteger(PROTOCOL_VERSION)).toBe(true);
     expect(PROTOCOL_VERSION).toBeGreaterThan(0);
   });

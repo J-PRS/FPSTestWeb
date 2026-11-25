@@ -2,12 +2,12 @@ import { describe, it, expect } from 'bun:test';
 import { mkRoom, pin, watch, firstPlayer } from './harness.ts';
 
 describe('scenario: deploy rules', () => {
-  it('a third turret recycles the oldest — Tribes remote-arms, never a pile', () => {
+  it('a third turret recycles the oldest - Tribes remote-arms, never a pile', () => {
     const room = mkRoom({ mode: 'dm', bots: 1 });
     const w = watch(room);
     const bot = firstPlayer(room);
     pin(room, bot.id, { x: 40, y: 31, z: 0 });
-    bot.beltCharges = 99; // cap-recycling test — fund the belt, don't test the economy here
+    bot.beltCharges = 99; // cap-recycling test - fund the belt, don't test the economy here
     room.deployables.handleDeploy(bot.id, 'turret', { x: 40, y: 31, z: 2 });
     room.deployables.handleDeploy(bot.id, 'turret', { x: 40, y: 31, z: 4 });
     room.deployables.handleDeploy(bot.id, 'turret', { x: 40, y: 31, z: 6 });
@@ -16,8 +16,8 @@ describe('scenario: deploy rules', () => {
     expect(room.deployables.snapshot().filter((d) => d.owner === bot.id && d.kind === 'turret').length).toBe(2);
   });
 
-  it('a departed welder keeps no cooldown — clearOwner purges repair keys', () => {
-    // lastRepair keys are playerId:itemId — they used to die only with
+  it('a departed welder keeps no cooldown - clearOwner purges repair keys', () => {
+    // lastRepair keys are playerId:itemId - they used to die only with
     // the item, so an immortal base asset kept a leaver's cooldown entry
     // for the room's life. The removal funnel must purge the player's
     // side of the keyspace too.
@@ -43,7 +43,7 @@ describe('scenario: deploy rules', () => {
 
   it('a plant keeps its planting-team regime after the owner switches sides', () => {
     // The spawn edge sends the planter's team; snapshot() feeding the
-    // hash lane must emit the SAME committed value — a live owner-team
+    // hash lane must emit the SAME committed value - a live owner-team
     // lookup desynced the lane the moment a planter changed sides
     // (live soak: DEPLOY DESYNC diffs={id:team alpha/bravo}).
     const room = mkRoom({ mode: 'tdm', bots: 1 });
@@ -54,7 +54,7 @@ describe('scenario: deploy rules', () => {
     expect(room.deployables.handleDeploy(bot.id, 'turret', { x: 0, y: 31, z: 2 })).toBe(true);
     const planted = room.deployables.snapshot().find((d) => d.owner === bot.id)!;
     expect(planted.team).toBe('alpha');
-    bot.team = 'bravo' as never; // mid-match side switch — regime must hold
+    bot.team = 'bravo' as never; // mid-match side switch - regime must hold
     const snap = room.deployables.snapshot().find((d) => d.id === planted.id)!;
     expect(snap.team).toBe('alpha');
   });

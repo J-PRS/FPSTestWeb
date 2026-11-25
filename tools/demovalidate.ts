@@ -1,4 +1,4 @@
-// Demo file validator — deserializes each .demo (CRC + count checks via the
+// Demo file validator - deserializes each .demo (CRC + count checks via the
 // real reader), replays it through DemoPlayer's scrub/seek path, and
 // enforces the lane invariants the format promises. Usage:
 //   bun tools/demovalidate.ts demos_out/*.demo
@@ -41,7 +41,7 @@ const REQUIRE = (() => {
 function validateFile(path: string, file: DemoFile): void {
   const tag = `[${path}]`;
 
-  // Lane coverage — the "is anything not recorded?" ledger. targetType
+  // Lane coverage - the "is anything not recorded?" ledger. targetType
   // buckets mirror FORMAT.md: 0-63 balls, 64-127 creatures, 128-223
   // deployables, 224 kill, 225 flag, 226+ pickups.
   const lanes: Record<string, number> = { ball: 0, creature: 0, deploy: 0, kill: 0, flag: 0, pickup: 0 };
@@ -58,7 +58,7 @@ function validateFile(path: string, file: DemoFile): void {
   }
   console.log(`  lanes: ${Object.entries(lanes).map(([k, v]) => `${k}=${v}`).join(' ')} | proj fired=${projFired} done=${projDone}`);
   for (const lane of REQUIRE) {
-    check((lanes[lane] ?? 0) > 0, `${tag} required lane '${lane}' produced ZERO events — recording or game coverage gap`);
+    check((lanes[lane] ?? 0) > 0, `${tag} required lane '${lane}' produced ZERO events - recording or game coverage gap`);
   }
 
   // Stream ordering
@@ -74,12 +74,12 @@ function validateFile(path: string, file: DemoFile): void {
 
   // v6 content-table fingerprint: the file's enum-index references were
   // minted against the tables of its build. A mismatch means species/
-  // deploy/pickup/ball tables changed since — playback may remap, warn
+  // deploy/pickup/ball tables changed since - playback may remap, warn
   // loudly rather than silently (v5 and older carry no stamp).
   if (file.header.formatVersion >= 6) {
-    check(file.header.tableHash !== 0, `${tag} v6 file has zero tableHash — recorder did not stamp`);
+    check(file.header.tableHash !== 0, `${tag} v6 file has zero tableHash - recorder did not stamp`);
     if (file.header.tableHash !== 0 && file.header.tableHash !== demoTableHash()) {
-      warn(`${tag} tableHash ${file.header.tableHash} != current ${demoTableHash()} — content tables changed since recording; species/kind indices may remap`);
+      warn(`${tag} tableHash ${file.header.tableHash} != current ${demoTableHash()} - content tables changed since recording; species/kind indices may remap`);
     }
   }
 
@@ -130,7 +130,7 @@ function validateFile(path: string, file: DemoFile): void {
     }
   }
 
-  // Replay: scrub the whole file forward through the real DemoPlayer —
+  // Replay: scrub the whole file forward through the real DemoPlayer - 
   // every event must be emitted exactly once, in order.
   const p = new DemoPlayer();
   p.load(file);

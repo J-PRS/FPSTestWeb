@@ -1,10 +1,10 @@
-// Phone profiler — attach to the game page on the USB-connected phone via
+// Phone profiler - attach to the game page on the USB-connected phone via
 // CDP (adb forward tcp:9333 localabstract:chrome_devtools_remote), navigate
 // it into a live ctf bot match, then sample Performance metrics + rAF fps +
 // __test every 15s. One 15s devtools.timeline trace mid-run names the hot
 // main-thread functions.   bun _tools/e2e/_phoneprof.ts [wallSecs]
 //
-// Attaches to the PAGE target's webSocketDebuggerUrl over raw CDP — never
+// Attaches to the PAGE target's webSocketDebuggerUrl over raw CDP - never
 // playwright's connectOverCDP. Browser-level attach does Target.setAutoAttach
 // on EVERY target incl. orphaned workers/empty-URL tabs; one wedged target
 // stalls the handshake forever (agent-browser#87). Page attach can't stall.
@@ -46,13 +46,13 @@ const evalJs = async <T = unknown>(expr: string): Promise<T> => {
   return r.result?.value as T;
 };
 
-// rAF frame-time recorder — survives navigation because every stats read
+// rAF frame-time recorder - survives navigation because every stats read
 // recreates it when missing. Runs on the phone's real compositor.
 const inject = `(() => { const w = window; if (w.__ph) return; w.__ph = { frames: [] }; let last = performance.now(); const tick = () => { const now = performance.now(); w.__ph.frames.push(now - last); if (w.__ph.frames.length > 4096) w.__ph.frames.splice(0, w.__ph.frames.length - 4096); last = now; requestAnimationFrame(tick); }; requestAnimationFrame(tick); })()`;
 await send('Page.addScriptToEvaluateOnNewDocument', { source: inject });
 if (target.url.includes('5400')) { await evalJs(inject); }
 
-// waitForFunction equivalent — poll until the match seat lands
+// waitForFunction equivalent - poll until the match seat lands
 // (__test.player is the seat object; there is no scalar playerId).
 {
   const t0 = Date.now();
@@ -62,7 +62,7 @@ if (target.url.includes('5400')) { await evalJs(inject); }
     if (ok) { break; }
     await new Promise(r => setTimeout(r, 1000));
   }
-  if (!ok) { console.log('WARN: no player within 90s — still on menu?'); }
+  if (!ok) { console.log('WARN: no player within 90s - still on menu?'); }
 }
 
 const traceBuf: string[] = [];
@@ -93,7 +93,7 @@ for (let t = 0; t < secs; t += 15) {
   await stats();
   if (!traced && t + 15 >= 45) {
     traced = true;
-    console.log('  tracing 15s…');
+    console.log('  tracing 15s...');
     traceBuf.length = 0;
     await send('Tracing.start', { categories: 'devtools.timeline,v8.execute,blink.user_timing', transferMode: 'ReportEvents' });
     await new Promise(r => setTimeout(r, 15000));

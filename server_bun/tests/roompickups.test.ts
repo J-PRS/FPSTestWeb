@@ -84,11 +84,11 @@ describe('RoomPickups', () => {
   it('full nuggets funnel: creature kill → gem drop → touch → teamScore', () => {
     const room = new Room('t', null, '', TEAM_SPEC);
     const p = addAt(room, 'hunter', 'alpha', 10, 0);
-    // BallSim routes kills through nonPlayerKill — the gem must actually
+    // BallSim routes kills through nonPlayerKill - the gem must actually
     // materialize at the corpse for the mode to have a loop at all.
     room.ballSim.onKilled!('hunter', { x: 10, y: 0, z: 0 }, 0);
     expect(room.pickups!.snapshot().length).toBeGreaterThanOrEqual(1);
-    // Hunter stands on the corpse — next tick banks the point.
+    // Hunter stands on the corpse - next tick banks the point.
     room.pickups!.tick(0.05);
     expect(room.scores.alpha).toBe(1);
     expect(p.health).toBeGreaterThan(0);
@@ -120,7 +120,7 @@ describe('RoomPickups', () => {
     expect(p.health).toBe(50); // no credit, no heal
     room.pickups!.spawn({ x: 10, y: 0, z: 0 });
     room.pickups!.tick(0.05);
-    expect(p.health).toBe(70); // collect IS the intent — server declared the heal
+    expect(p.health).toBe(70); // collect IS the intent - server declared the heal
     room.messages.handleMessage('p1', { type: 'heal', amount: 25 });
     expect(p.health).toBe(70); // claims can't re-spend a heal already applied
   });
@@ -131,6 +131,6 @@ describe('RoomPickups', () => {
     p.health = 50;
     p.protectedUntil = simMs(0);
     room.messages.handleMessage('p1', { type: 'heal', amount: 25 });
-    expect(p.health).toBe(50); // dedicated sims pickups itself — no free-form heal lane
+    expect(p.health).toBe(50); // dedicated sims pickups itself - no free-form heal lane
   });
 });

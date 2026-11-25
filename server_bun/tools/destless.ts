@@ -1,6 +1,6 @@
 // Dest-less bot probe: what share of sim-time does each living bot run
 // with NO routing goal (brain's dest null)? The sheep meter's idle
-// channel charges these ticks hardest — this measures whether that's
+// channel charges these ticks hardest - this measures whether that's
 // a rare think-gap or a real no-goal population.
 //
 //   bun tools/destless.ts [--mode ctf] [--map raindance] [--bots 16] [--hours 1] [--seed 4242]
@@ -36,7 +36,7 @@ const room = mkRoom({
   bases: { alpha: base(mapJson.bases?.alpha) ?? { x: 0, y: hmHeight(field, 0, 0), z: 0 },
            bravo: base(mapJson.bases?.bravo) ?? { x: 80, y: hmHeight(field, 80, 80), z: 80 } },
 }, MODE, SEED, false, field);
-// mkRoom leaves mapSrc '' — attach() then skips the baked interior boxes.
+// mkRoom leaves mapSrc '' - attach() then skips the baked interior boxes.
 room.mapSrc = MAP;
 if (mapJson.interiors?.length) room.spec.interiors = mapJson.interiors;
 room.structs.attach();
@@ -48,7 +48,7 @@ const streak: Record<string, number> = {};
 const maxStreak: Record<string, number> = {};
 const lastPos: Record<string, { x: number; z: number }> = {};
 const travel: Record<string, number> = {};
-// 40m-cell dwell histogram per bot — where grinders actually spend time.
+// 40m-cell dwell histogram per bot - where grinders actually spend time.
 const dwell: Record<string, Map<string, number>> = {};
 const w0 = Date.now();
 for (let t = 0; t < ticks; t++) {
@@ -78,7 +78,7 @@ const rows = Object.keys(aliveT).map(id => ({
   maxStreak: maxStreak[id] ?? 0,
   mps: (travel[id] ?? 0) / aliveT[id],
 })).sort((a, b) => b.pct - a.pct);
-console.log(`dest-less probe — mode=${MODE} map=${MAP} bots=${BOTS} sim=${HOURS}h wall=${((Date.now() - w0) / 1000).toFixed(0)}s`);
+console.log(`dest-less probe - mode=${MODE} map=${MAP} bots=${BOTS} sim=${HOURS}h wall=${((Date.now() - w0) / 1000).toFixed(0)}s`);
 for (const r of rows) {
   console.log(`  ${r.id}: ${r.pct.toFixed(1)}% goal-less · ${r.mps.toFixed(1)} m/s avg travel · worst streak ${r.maxStreak.toFixed(1)}s`);
 }

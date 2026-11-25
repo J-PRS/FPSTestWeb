@@ -4,7 +4,7 @@ import { applyWaterSurface, getWaterLevel } from '../world/waterSurface.js';
 import { waterSplashAt } from '../effects/waterSplash.js';
 import type { Terrain } from '../world/terrain.js';
 
-// Gating only — blastBurst itself no-ops headless (vfx never init'ed).
+// Gating only - blastBurst itself no-ops headless (vfx never init'ed).
 const belowWater = { getHeight: (): number => 5 } as unknown as Terrain;   // seabed
 const aboveWater = { getHeight: (): number => 30 } as unknown as Terrain;  // beach
 const at = (y: number): THREE.Vector3 => new THREE.Vector3(10, y, -20);

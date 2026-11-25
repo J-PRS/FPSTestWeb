@@ -5,7 +5,7 @@ import { ChildLogger } from './core/Logger.js';
 
 const logger = new ChildLogger('Gltf');
 
-// public/ GLBs ship meshopt-compressed (see client/tools_meshopt.ts) — every
+// public/ GLBs ship meshopt-compressed (see client/tools_meshopt.ts) - every
 // loader needs the decoder or load() rejects with EXT_meshopt_compression.
 export function mkGltfLoader(): GLTFLoader {
   const loader = new GLTFLoader();
@@ -21,17 +21,17 @@ export function mkGltfLoader(): GLTFLoader {
 const gltfCache = new Map<string, Promise<GLTF>>();
 
 /** Worker-first GLB load. The meshopt decode + scene build is the ~1.7s
- *  block that owned main at boot (load:rigParse) — in a worker it costs
+ *  block that owned main at boot (load:rigParse) - in a worker it costs
  *  main only the BufferGeometry wrap. A 'ser' rejection means the file
- *  has a shape the serializer can't carry — fall back to the caller's
- *  loader for it (and only it — parse errors stay fatal). */
+ *  has a shape the serializer can't carry - fall back to the caller's
+ *  loader for it (and only it - parse errors stay fatal). */
 export function loadGlbOrMain(loader: GLTFLoader, url: string): Promise<GLTF> {
   if (!glbWorkerOk) {
     return new Promise<GLTF>((res, rej): void => loader.load(url, res, undefined, rej));
   }
   return loadGlbWorker(url).catch((error: Error & { code?: string }): Promise<GLTF> => {
     if (error.code !== 'ser') {throw error;}
-    logger.warn(`glb worker can't carry ${url} — main-thread parse`, { err: error.message });
+    logger.warn(`glb worker can't carry ${url} - main-thread parse`, { err: error.message });
     return new Promise<GLTF>((res, rej): void => loader.load(url, res, undefined, rej));
   });
 }

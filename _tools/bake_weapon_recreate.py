@@ -4,7 +4,7 @@ OUT = os.path.join(os.path.dirname(bpy.data.filepath), "recreated_bolt.png")
 TEX03 = os.path.join(os.path.dirname(bpy.data.filepath), "tex-03.jpg")
 
 # join all mesh objects into one bake target, preserving UVs
-# objects may live in collections excluded from the view layer — link them in
+# objects may live in collections excluded from the view layer - link them in
 sc_col = bpy.context.scene.collection
 meshes = []
 for o in bpy.data.objects:

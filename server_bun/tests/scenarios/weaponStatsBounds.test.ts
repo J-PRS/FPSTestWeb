@@ -2,7 +2,7 @@
 // client-chosen, so uncapped tables were attacker-shaped memory. Past
 // the caps sources fold into 'other', cells into 'far', modes refuse.
 import { describe, expect, it } from 'bun:test';
-// Fresh instance per suite — the exported singleton is shared state:
+// Fresh instance per suite - the exported singleton is shared state:
 // once the suite admits 64 modes, later ones are refused (by design),
 // which would make this file's expectations order-dependent.
 import { WeaponStats } from '../../src/weaponStats.ts';

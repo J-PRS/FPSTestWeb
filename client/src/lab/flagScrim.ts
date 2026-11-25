@@ -1,10 +1,10 @@
 /**
- * Flag scrim — 4v4 CTF: real BotBrain minds steered by the real role
+ * Flag scrim - 4v4 CTF: real BotBrain minds steered by the real role
  * table (assignRole → roleObjective, shared/flagGoals.ts). Flags run the
  * production touch/cap rules: PICKUP_R grab, HOME_R cap ring, RESET_S
  * dropped-flag walk home, death drops the flag where it fell. The chase
  * lead and the posted leash mirror botRouting's wiring, so what you
- * watch here is what the server bots do — minus the map.
+ * watch here is what the server bots do - minus the map.
  */
 import * as THREE from 'three';
 import { segPointDist } from '../../../shared/projSim.js';
@@ -62,7 +62,7 @@ function mkFlag(scene: THREE.Scene, team: TeamId, x: number): LabFlag {
 }
 
 /** A dropped flag sits where the carrier died until the reset timer
- *  walks it home — production FLAG_RESET_S rule. */
+ *  walks it home - production FLAG_RESET_S rule. */
 function dropFlag(f: LabFlag, pos: Pt): void {
   f.state = 'dropped';
   f.pos = { x: pos.x, y: pos.y, z: pos.z };
@@ -71,14 +71,14 @@ function dropFlag(f: LabFlag, pos: Pt): void {
 }
 
 /** Position + velocity snapshot the situation slots carry (thief/escort
- *  lead the run — chasing the raw position is wake-chasing). */
+ *  lead the run - chasing the raw position is wake-chasing). */
 function carrierPos(c: FlagBot | null): (Pt & { vx: number; vz: number }) | null {
   if (!c) { return null; }
   const p = c.sim.state.pos, v = c.sim.state.vel;
   return { x: p.x, y: p.y, z: p.z, vx: v.x, vz: v.z };
 }
 
-/** Squad roster: one heavy (HoF candidate), a medium, the rest lights —
+/** Squad roster: one heavy (HoF candidate), a medium, the rest lights - 
  *  the kit pull that CLASS_FITNESS reads in production assignment. */
 const CLASSES: FlagBot['cls'][] = ['heavy', 'medium', 'light', 'light'];
 
@@ -100,7 +100,7 @@ function spawnSquad(scene: THREE.Scene, team: TeamId, bots: FlagBot[]): void {
   }
 }
 
-/** The live flag picture one bot sees — same slots botRouting fills:
+/** The live flag picture one bot sees - same slots botRouting fills:
  *  thief beacon (velocity rides for aim lead), dropped, enemy stand
  *  lifted to deck height, escort, home-side threat. */
 function flagSituation(a: FlagBot, flags: Record<TeamId, LabFlag>, foes: FlagBot[]): FlagSituation {
@@ -149,7 +149,7 @@ function objectiveFor(a: FlagBot, flags: Record<TeamId, LabFlag>, foes: FlagBot[
     const eta = Math.min(10, Math.hypot(lead.x - s.x, lead.z - s.z) / 24);
     pick = { x: lead.x + (lead.vx ?? 0) * eta, y: lead.y, z: lead.z + (lead.vz ?? 0) * eta };
   }
-  // Posted leash for anchored roles — botRouting's duty-scaled base,
+  // Posted leash for anchored roles - botRouting's duty-scaled base,
   // widened once the home flag is out so the defense roams the counter.
   const anchored = a.role === 'hof' || a.role === 'ldefense' || a.role === 'defense';
   let posted = 0;

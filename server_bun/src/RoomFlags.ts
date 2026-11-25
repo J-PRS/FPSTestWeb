@@ -1,11 +1,11 @@
 /**
- * RoomFlags — server-authoritative CTF state. The server already tracks
+ * RoomFlags - server-authoritative CTF state. The server already tracks
  * every player's position and death, so flag rules run off that truth
  * with no client claims to trust: each tick we look at who is near a
  * flag and apply the same constants the offline sim uses
  * (FLAG_PICKUP_R / FLAG_HOME_R / FLAG_RESET_S from shared/teams.ts).
  *
- * State transitions only ever happen here — clients render flagUpdate
+ * State transitions only ever happen here - clients render flagUpdate
  * broadcasts; a client that ignores them just sees the wrong visuals,
  * never the wrong score.
  */
@@ -23,7 +23,7 @@ import { GRAVITY } from '../../shared/movement.ts';
 
 import { WORLD_MODEL, rosterRow } from '../../shared/worldModel.ts';
 
-// 'unspawned' is server-internal — rabbit's flag doesn't exist until
+// 'unspawned' is server-internal - rabbit's flag doesn't exist until
 // first blood, and it never reaches the wire (snapshot filters it).
 export type FlagState = 'unspawned' | 'home' | 'carried' | 'dropped';
 
@@ -33,7 +33,7 @@ export interface RoomFlag {
   pos: Vec3;
   state: FlagState;
   carrier: string | null;
-  /** Dropped-flag ballistic velocity — zero when resting. */
+  /** Dropped-flag ballistic velocity - zero when resting. */
   vel: Vec3;
   /** Seconds left before a dropped flag walks itself home. */
   dropT: number;
@@ -41,36 +41,36 @@ export interface RoomFlag {
    *  drop ms on return (flags dying on the stand vs midfield transit). */
   carriedAt: number;
   droppedAt: number;
-  /** Rabbit hold-time accumulator — each whole second carried pays out. */
+  /** Rabbit hold-time accumulator - each whole second carried pays out. */
   holdAcc: number;
-  /** Whose toss is still airborne — the thrower can't instantly re-grab
+  /** Whose toss is still airborne - the thrower can't instantly re-grab
    *  their own throw (the flag never leaves the touch ring in one tick).
    *  A hand-off arc is also shorter than the 6m touch ring, so a settled
    *  toss comes to rest inside the thrower's OWN ring: the guard outlives
    *  the flight and holds until he steps off the spot he threw from.
    *  Cleared on any change of hands / return home. */
   airborneBy: string | null;
-  /** Where the toss was released — the spot the thrower has to leave
+  /** Where the toss was released - the spot the thrower has to leave
    *  before his own settled flag is his again. Only ever read while
    *  `airborneBy` names him, so a stale value is inert. */
   throwFrom: { x: number; z: number } | null;
 }
 
-// Dropped-flag ballistics — a nugget-class loose object: pops out of the
+// Dropped-flag ballistics - a nugget-class loose object: pops out of the
 // dead carrier's grip, arcs to dirt, bounces a little, skids to rest.
 // Blast impulses knock it again; the rest spot is pickup truth.
 const FLAG_REST_LIFT = 0.5;   // sphere rest height above terrain
 const FLAG_BOUNCE = 0.3;      // vertical restitution
 const FLAG_FRICTION = 4;    // skid bleed per second
-const FLAG_GRAV = -GRAVITY;   // loose objects fall at world gravity — one constant, no soft-tumble fork
+const FLAG_GRAV = -GRAVITY;   // loose objects fall at world gravity - one constant, no soft-tumble fork
 const FLAG_KNOCK = 0.55;      // fraction of the player-scale blast impulse
 const FLAG_SETTLE = 0.6;      // |vel| below this on the ground = rest
-const FLAG_THROW_SPEED = 20;  // deliberate toss along aim — hand-off range, not a hail mary
+const FLAG_THROW_SPEED = 20;  // deliberate toss along aim - hand-off range, not a hail mary
 // Rabbit's ring is wider: carriers die every ~9s and a hunter arriving at
-// ski speed can't turn inside 2.2m — the overshoot lap was ~4s of flag-lay
+// ski speed can't turn inside 2.2m - the overshoot lap was ~4s of flag-lay
 // per drop (~30% of a match down on a 12-bot raindance soak).
 const RABBIT_PICKUP_R = 4.5;
-// Rabbit loose flag drifts toward the nearest living player — a corpse's
+// Rabbit loose flag drifts toward the nearest living player - a corpse's
 // fumble should find the next carrier fast; without it a flag that lands
 // 15m off anyone's line eats ~3s of pickup latency per drop (~18% of a
 // match down). Item-magnet, not AI: the flag comes to feet.
@@ -80,29 +80,29 @@ const RABBIT_MAGNET_SPEED = 8;
 export class RoomFlags {
   readonly flags = new Map<TeamId, RoomFlag>();
   private readonly room: Room;
-  /** Accrues between flag broadcasts — cadence is cheap since state is tiny. */
+  /** Accrues between flag broadcasts - cadence is cheap since state is tiny. */
   private dirty = true;
-  /** Per-cap telemetry: carrier, hold ms, cap sim-time — soak/reporting
+  /** Per-cap telemetry: carrier, hold ms, cap sim-time - soak/reporting
    *  reads real caps here instead of diffing flagUpdate broadcasts
    *  (match resets fake the same carried→home transition). */
   readonly capLog: { by: string; team: string; holdMs: number; capAt: number }[] = [];
-  /** Same ground truth for returns — who touched the dropped flag home. */
+  /** Same ground truth for returns - who touched the dropped flag home. */
   readonly retLog: { by: string; team: string; at: number }[] = [];
-  /** And for grabs — the stand-touch that starts a run. */
+  /** And for grabs - the stand-touch that starts a run. */
   readonly grabLog: { by: string; team: string; at: number }[] = [];
-  /** Last-tick positions for the sweep — a stand touch is a fast graze,
+  /** Last-tick positions for the sweep - a stand touch is a fast graze,
    *  not a park: at 60m/s a capper crosses the pickup ring between two
    *  20Hz frames, so the check must test the path, not the snapshot. */
   private prevPos = new Map<string, Vec3>();
 
-  /** Rabbit rooms run a single neutral flag (keyed 'alpha' on the wire) —
+  /** Rabbit rooms run a single neutral flag (keyed 'alpha' on the wire) - 
    *  Partial bases are how the room declares it. */
   private get rabbit(): boolean { return this.room.mode === 'rabbit'; }
 
   constructor(room: Room, bases: Partial<Record<TeamId, Vec3>>) {
     this.room = room;
     for (const [team, home] of Object.entries(bases) as [TeamId, Vec3][]) {
-      // Rabbit flags begin unspawned — the FIRST corpse of the match is
+      // Rabbit flags begin unspawned - the FIRST corpse of the match is
       // what brings the flag into the world, exactly like T2.
       const state: FlagState = this.rabbit ? 'unspawned' : 'home';
       this.flags.set(team, { team, home, pos: Object.assign({}, home), vel: { x: 0, y: 0, z: 0 }, state, carrier: null, dropT: 0, carriedAt: 0, droppedAt: 0, holdAcc: 0, airborneBy: null, throwFrom: null });
@@ -111,7 +111,7 @@ export class RoomFlags {
 
   /** Re-anchored homes after the real terrain landed or the spec's bases
    *  moved. Homes update unconditionally; a flag sitting 'home' also moves
-   *  its live pos, carried/dropped flags keep theirs — the wire shows
+   *  its live pos, carried/dropped flags keep theirs - the wire shows
    *  where they are, not where the stand is. */
   retargetHomes(homes: Partial<Record<TeamId, Vec3>>): void {
     for (const [team, f] of this.flags) {
@@ -124,7 +124,7 @@ export class RoomFlags {
     }
   }
 
-  /** Reset flags on a fresh match — rabbit's goes back to unspawned
+  /** Reset flags on a fresh match - rabbit's goes back to unspawned
    *  so the new match's first blood re-seeds it. */
   reset(): void {
     for (const f of this.flags.values()) {
@@ -138,7 +138,7 @@ export class RoomFlags {
       f.throwFrom = null;
     }
     this.dirty = true;
-    // Match-boundary wipe — consumers window by `at >= runStart`, so a
+    // Match-boundary wipe - consumers window by `at >= runStart`, so a
     // prior match's entries only ever read as noise while growing for
     // the room's life.
     this.capLog.length = 0;
@@ -148,22 +148,22 @@ export class RoomFlags {
 
   /** Snapshot for gameState joins and the flagUpdate broadcast. */
   snapshot() {
-    // home rides every snapshot — the stand mesh + socket marker are
+    // home rides every snapshot - the stand mesh + socket marker are
     // placed from it, including by clients who join mid-run while the
     // flag itself is away (a 'home'-state pos alone can't tell them).
     return [...this.flags.values()].filter((f): boolean => f.state !== 'unspawned').map((f) => rosterRow(WORLD_MODEL.flag!, 'team', f.team, {
       pos: Object.assign({}, f.pos), home: Object.assign({}, f.home),
-      // 'unspawned' is filtered above — the wire union only knows live states.
+      // 'unspawned' is filtered above - the wire union only knows live states.
       state: f.state, carrier: f.carrier,
     }) as { team: TeamId; pos: Vec3; home: Vec3; state: 'home' | 'carried' | 'dropped'; carrier: string | null });
   }
 
-  /** Carrier died — flag drops where they fell. Called from the shared
+  /** Carrier died - flag drops where they fell. Called from the shared
    *  damage funnel so ANY death source (shots, bots, environment) drops it. */
   dropIfCarrier(playerId: string): void {
     for (const f of this.flags.values()) {
       if (f.carrier !== playerId) {continue;}
-      // The dead carrier gets the fumble line — the killer's taunt
+      // The dead carrier gets the fumble line - the killer's taunt
       // already fires on the frag itself.
       this.room.messages.killFeed.say(playerId, 'flagdrop');
       const dp = this.room.players.getPlayer(playerId);
@@ -180,7 +180,7 @@ export class RoomFlags {
     }
   }
 
-  /** Rabbit: the flag isn't on a stand at match start — first blood
+  /** Rabbit: the flag isn't on a stand at match start - first blood
    *  drops it at the corpse. Called on EVERY death like dropIfCarrier;
    *  only the first 'unspawned' flag takes the corpse's position. */
   spawnAtCorpse(playerId: string): void {
@@ -199,14 +199,14 @@ export class RoomFlags {
     }
   }
 
-  /** The carrier hurls the flag along their look — hand it to a teammate
+  /** The carrier hurls the flag along their look - hand it to a teammate
    *  or ditch it away from a collapsing defense. The arc derives from the
    *  shadow's position/velocity/rotation truth: a client-claimed dir
    *  could punt the objective out of the arena from anywhere. */
   throwFor(playerId: string): void {
     const p = this.room.players.getPlayer(playerId);
     if (!p || p.isDead) {return;}
-    // sim-pos/sim-vel name a poisoned shadow but don't fix it — a NaN
+    // sim-pos/sim-vel name a poisoned shadow but don't fix it - a NaN
     // carrier vector here would write a NaN flag every client drops.
     if (!Number.isFinite(p.position.x + p.position.y + p.position.z
         + p.velocity.x + p.velocity.y + p.velocity.z
@@ -219,7 +219,7 @@ export class RoomFlags {
       f.state = 'dropped';
       f.dropT = FLAG_RESET_S;
       f.droppedAt = simNow();
-      // Deliberate throw rides FULL carrier speed — ski-speed hucks
+      // Deliberate throw rides FULL carrier speed - ski-speed hucks
       // carry; drops keep loose()'s half-vel fumble instead.
       f.vel.x = p.velocity.x + cp * Math.sin(p.rotation.yaw) * FLAG_THROW_SPEED;
       f.vel.y = p.velocity.y + 3 + sp * FLAG_THROW_SPEED;
@@ -237,7 +237,7 @@ export class RoomFlags {
    *  drop reads as a fumble, not a teleport to the dirt. The ballistic
    *  tick owns it from here; the rest spot snaps to walkable ground. */
   private loose(f: RoomFlag, vel?: Vec3): void {
-    // Rabbit keeps a short pop — a 40m/s corpse skid carried the flag
+    // Rabbit keeps a short pop - a 40m/s corpse skid carried the flag
     // ~20m past the killer and the re-touch took seconds; the flag
     // staying near the kill is what keeps rabbit's hot-potato pace.
     const k = this.rabbit ? 0.15 : 0.5;
@@ -247,11 +247,11 @@ export class RoomFlags {
     f.vel.z = (v?.z ?? 0) * k;
   }
 
-  /** A blast shoved a dropped flag — puntable objective, same deal as
+  /** A blast shoved a dropped flag - puntable objective, same deal as
    *  nuggets: server moves truth, flagUpdate streams the flight, the rest
    *  spot is what a touch resolves against. */
   knock(at: Vec3, radius: number, force: number, pull = false): void {
-    // d>=radius is false on NaN — the compare fails INTO the write, so a
+    // d>=radius is false on NaN - the compare fails INTO the write, so a
     // NaN blast center would += NaN into every dropped flag's velocity.
     if (!Number.isFinite(at.x + at.y + at.z + radius + force)) {return;}
     const s = pull ? -1 : 1;
@@ -263,12 +263,12 @@ export class RoomFlags {
       const mag = aoeImpulse(force, d, radius) * FLAG_KNOCK * s;
       f.vel.x += (dx / (d || 1)) * mag;
       f.vel.z += (dz / (d || 1)) * mag;
-      f.vel.y += Math.abs(mag) * 0.4; // pop off the dirt — tumble, not skid
+      f.vel.y += Math.abs(mag) * 0.4; // pop off the dirt - tumble, not skid
       this.dirty = true;
     }
   }
 
-  /** CTF flag-zone test for the personal-score bonus — is `pos` inside
+  /** CTF flag-zone test for the personal-score bonus - is `pos` inside
    *  radius of EITHER stand (defending yours or sieging theirs)? */
   nearStand(pos: Vec3, r: number): boolean {
     for (const f of this.flags.values()) {
@@ -278,7 +278,7 @@ export class RoomFlags {
     return false;
   }
 
-  /** One flag rule pass — rides the room's existing 20Hz tick. Returns the
+  /** One flag rule pass - rides the room's existing 20Hz tick. Returns the
    *  capturing team when a flag came home, so Room can bank the point. */
   tick(dt: number): TeamId | null {
     let captureBy: TeamId | null = null;
@@ -298,7 +298,7 @@ export class RoomFlags {
       this.dirty = false;
       this.room.broadcast({ type: 'flagUpdate', flags: this.snapshot() });
     }
-    // Snapshot AFTER the rules pass — the next tick's sweep segment
+    // Snapshot AFTER the rules pass - the next tick's sweep segment
     // starts exactly where this one ended. Reuse the stored Vec3 (must
     // stay a snapshot, not an alias): field writes kill N allocs/tick.
     for (const p of this.room.players.getAllPlayers().values()) {
@@ -313,14 +313,14 @@ export class RoomFlags {
   }
 
   /** Carried flag: rides the carrier (tracked for capture checks, never
-   *  broadcast — clients pin it to the carrier's rendered position, so a
+   *  broadcast - clients pin it to the carrier's rendered position, so a
    *  20Hz pos stream would buy zero visible difference). A vanished or
    *  dead carrier drops it on the spot; reaching the own-base ring with
    *  own flag home scores. Returns the capturing team, if any. */
   /** Rabbit's only truth: which player currently holds the neutral flag.
-   *  The damage gate and scoring both read this — a null return means the
+   *  The damage gate and scoring both read this - a null return means the
    *  flag is loose (see spawned() for whether that's still open season). */
-  /** Rabbit: the flag exists once first blood drops it — the 'unspawned'
+  /** Rabbit: the flag exists once first blood drops it - the 'unspawned'
    *  pre-game is open season, spawned-but-loose still enforces pairings. */
   spawned(): boolean {
     for (const f of this.flags.values()) {
@@ -339,7 +339,7 @@ export class RoomFlags {
   private tickCarried(f: RoomFlag, dt: number): TeamId | null {
     const carrier = f.carrier ? this.room.players.getPlayer(f.carrier) : undefined;
     if (!carrier || carrier.isDead) {
-      // Refresh pos from the corpse when it's still around — otherwise
+      // Refresh pos from the corpse when it's still around - otherwise
       // the flag teleports to wherever it was last tracked.
       if (carrier) {f.pos = Object.assign({}, carrier.position);}
       f.state = 'dropped';
@@ -353,7 +353,7 @@ export class RoomFlags {
       return null;
     }
     f.pos = Object.assign({}, carrier.position);
-    // Rabbit: no cap ring — the carrier IS the score. Every second held
+    // Rabbit: no cap ring - the carrier IS the score. Every second held
     // pays one FFA point through the same awardFfa → matchEnd funnel.
     if (this.rabbit) {
       f.holdAcc += dt;
@@ -363,7 +363,7 @@ export class RoomFlags {
       }
       return null;
     }
-    // Classic CTF: the cap only counts while your own flag is home —
+    // Classic CTF: the cap only counts while your own flag is home - 
     // otherwise a team could score with its flag in enemy hands.
     const ownFlag = this.flags.get(carrier.team as TeamId)!;
     const cdx = f.pos.x - ownFlag.home.x, cdz = f.pos.z - ownFlag.home.z;
@@ -391,7 +391,7 @@ export class RoomFlags {
     return null;
   }
 
-  /** Dropped flag countdown — time-out sends it home. */
+  /** Dropped flag countdown - time-out sends it home. */
   private tickDropped(f: RoomFlag, dt: number): void {
     this.tickBallistic(f, dt);
     if (this.rabbit && f.vel.x === 0 && f.vel.y === 0 && f.vel.z === 0) {this.magnet(f, dt);}
@@ -432,7 +432,7 @@ export class RoomFlags {
 
   /** Loose-flag physics: ballistic arc + terrain restitution, then a skid
    *  bleed to rest. While it moves, flagUpdate streams the live pos each
-   *  tick (truth matters — the ring a player grabs is THIS position);
+   *  tick (truth matters - the ring a player grabs is THIS position);
    *  at rest the spot is snapped to walkable ground like a nugget. */
   private tickBallistic(f: RoomFlag, dt: number): void {
     if (f.vel.x === 0 && f.vel.y === 0 && f.vel.z === 0) {return;}
@@ -442,7 +442,7 @@ export class RoomFlags {
     f.pos.y += f.vel.y * dt;
     f.pos.z += f.vel.z * dt;
     // Drawn-surface floor (same law as nuggets/bots): the chord dips
-    // below the field on convex ground and bridges it on concave — a
+    // below the field on convex ground and bridges it on concave - a
     // flag resting on the smooth field floats or sinks on your screen.
     const gy = field ? Math.max(hmHeight(field, f.pos.x, f.pos.z), hmChord(field, f.pos.x, f.pos.z)) + FLAG_REST_LIFT : f.pos.y;
     if (f.pos.y <= gy) {
@@ -461,19 +461,19 @@ export class RoomFlags {
       f.vel.z = 0;
       f.vel.y = f.vel.z;
       f.vel.x = f.vel.y;
-      // The guard survives settle on purpose — the rest spot is a hand-off
+      // The guard survives settle on purpose - the rest spot is a hand-off
       // arc, shorter than the touch ring, so it lands inside the thrower's
       // own reach and he would snap it straight back. `throwerMayGrab`
       // releases it the moment he steps off the release spot.
       if (field) {
         hmSettleWalkable(field, f.pos, FLAG_REST_LIFT);
-        // Settled spot is a seed like spawn/teleport — resting under the
+        // Settled spot is a seed like spawn/teleport - resting under the
         // drawn surface names it instead of a floating/buried flag.
         const dg = Math.max(hmHeight(field, f.pos.x, f.pos.z), hmChord(field, f.pos.x, f.pos.z));
         inv('flag-above-ground', !Number.isFinite(dg) || f.pos.y >= dg - 0.5, { team: f.team, y: Number(f.pos.y.toFixed(1)), ground: Number(dg.toFixed(1)) });
       }
     }
-    this.dirty = true; // flight is stream-worthy — see the doc comment
+    this.dirty = true; // flight is stream-worthy - see the doc comment
   }
 
   /** Touch rules: an enemy inside pickup radius grabs a home/dropped
@@ -481,7 +481,7 @@ export class RoomFlags {
   private tickTouch(f: RoomFlag): void {
     const t = this.nearestTouching(f);
     if (!t) {return;}
-    // Rabbit: the flag is neutral — anyone touching it becomes the
+    // Rabbit: the flag is neutral - anyone touching it becomes the
     // carrier, home or dropped. No return-by-touch exists; the only
     // way home is the drop timer.
     if (this.rabbit) {
@@ -519,7 +519,7 @@ export class RoomFlags {
       f.airborneBy = null;
       f.carriedAt = simNow();
       this.grabLog.push({ by: t.id, team: f.team, at: simNow() });
-      // A grab is the loudest objective scent — it starts the chase.
+      // A grab is the loudest objective scent - it starts the chase.
       this.room.influence.splat(f.pos, 'opportunity', 1.2);
       this.dirty = true;
     }
@@ -539,18 +539,18 @@ export class RoomFlags {
   private nearestTouching(f: RoomFlag): { id: string; team?: string } | null {
     let best: { id: string; team?: string; d: number } | null = null;
     for (const p of this.room.players.getAllPlayers().values()) {
-      // Rabbit is FFA — hunters carry no team, so the !p.team guard
+      // Rabbit is FFA - hunters carry no team, so the !p.team guard
       // would make the flag untouchable; it's a CTF-only filter.
       if (p.isDead || (!this.rabbit && !p.team)) {continue;}
       // A thrown flag can't be re-grabbed by its thrower until it settles,
       // and a settled toss stays his-blocked until he steps off the spot he
-      // threw from — a hand-off arc lands inside the thrower's own 6m ring,
+      // threw from - a hand-off arc lands inside the thrower's own 6m ring,
       // so without the second half the throw reads as a no-op.
       if (p.id === f.airborneBy && !this.throwerMayGrab(f, p.position)) {continue;}
       // Swept capsule: closest point on the player's path segment to the
       // flag, so a full-speed graze can't tunnel through the ring the
       // way a snapshot check does. Planar reach + vertical cap keep a
-      // real jet flyover from counting — the capsule is the touch.
+      // real jet flyover from counting - the capsule is the touch.
       const a = this.prevPos.get(p.id) ?? p.position;
       const b = p.position;
       const abx = b.x - a.x, aby = b.y - a.y, abz = b.z - a.z;

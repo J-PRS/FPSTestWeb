@@ -1,4 +1,4 @@
-// Deployable wire handlers — server-owned turrets/mines/stations/drones.
+// Deployable wire handlers - server-owned turrets/mines/stations/drones.
 // The server tracks existence and (for sentries) drives combat; clients
 // render dumb visuals keyed by the server id so deployGone can remove them.
 
@@ -13,13 +13,13 @@ export function wireDeployables(ctx: NetCtx): void {
 
   networkManager.onDeploySpawn = (id, owner, kind, pos, team): void => {
     deps.lazyDemoManager?.()?.recordDeploySpawned(id, kind, pos);
-    // Own plant: the pod path already rendered it — ackLocal stamps the
+    // Own plant: the pod path already rendered it - ackLocal stamps the
     // serverId. When no live pod exists (a dead-lane intent replayed
     // post-reclaim, or a claim sent without the pod path) fall back to
     // a remote replica or the item is a ghost the server thinks we see.
     if (owner === localId() && mgr().ackLocal(id)) {return;}
     mgr().remoteSpawn(id, { owner, kind, pos, team });
-    // The pod lands at release — swing the owner's model so the deploy
+    // The pod lands at release - swing the owner's model so the deploy
     // reads as a throw, not a teleporting object.
     deps.world.remotePlayers.get(owner)?.playThrow();
   };
@@ -70,18 +70,18 @@ export function wireDeployables(ctx: NetCtx): void {
     if (!Number.isFinite(hp + (armor ?? 0))) {return;}
     mgr().applyDeployHp(id, hp, armor);
     deps.lazyDemoManager?.()?.recordDeployHp(id, hp);
-    // A heal tick names its welder — draw the beam. The local player's
+    // A heal tick names its welder - draw the beam. The local player's
     // own weld is already rendered first-person by the repair tool.
     if (src && src !== localId()) {mgr().remoteWeld(src, id);}
   };
 }
 
-/** Join-time roster — same reconcile the pickups get: spawn what the
+/** Join-time roster - same reconcile the pickups get: spawn what the
  *  snapshot lists, drop what it doesn't (deployGone missed while down). */
 export function reconcileDeployables(ctx: NetCtx, roster: { id: number; owner: string; kind: DeployKind; pos: { x: number; y: number; z: number }; hp?: number; armor?: number; team?: string }[] | undefined): void {
   const mgr = ctx.deps.entities().deployables;
   const localId = ctx.deps.lazyNetworkManager().getLocalPlayerId();
-  // Deploy ids are per-room counters — a stale replica from the previous
+  // Deploy ids are per-room counters - a stale replica from the previous
   // room can sit on a reused id. reconcileReplicas only ensures absent
   // ids, so evict kind/owner mismatches before it runs or they ghost
   // the roster forever (the deploy-hash desync loop).
@@ -92,10 +92,10 @@ export function reconcileDeployables(ctx: NetCtx, roster: { id: number; owner: s
   const live = reconcileReplicas(mgr.remoteReplicas(), roster ?? [], {
     rowId: (d): number => d.id,
     ensure: (d) => {
-      // Deployables that predate the record window get adopted here — same
+      // Deployables that predate the record window get adopted here - same
       // trick the creature roster lane uses.
       ctx.deps.lazyDemoManager?.()?.recordDeploySpawned(d.id, d.kind, d.pos);
-      // Our own plants already exist as local items keyed by serverId —
+      // Our own plants already exist as local items keyed by serverId - 
       // the roster only carries their hp, not a second visual. When the
       // local plant is MISSING (replayed intent never had a pod) the
       // roster's copy must spawn a replica or the item is invisible.
@@ -112,6 +112,6 @@ export function reconcileDeployables(ctx: NetCtx, roster: { id: number; owner: s
       ctx.deps.lazyDemoManager?.()?.recordDeployGone(id);
     },
   });
-  // The own lane needs the same cull — remotes don't cover it.
+  // The own lane needs the same cull - remotes don't cover it.
   mgr.cullOwn(live);
 }

@@ -3,7 +3,7 @@
   blender -b -P dif2glb.py -- <in.dif> <out.glb> [texdir]
 
 Mounts the io_dif plugin dir directly (no addon install), imports the
-interior, exports glTF binary. T2 interiors ship no embedded textures —
+interior, exports glTF binary. T2 interiors ship no embedded textures - 
 `texdir` points at extracted texture PNGs if the plugin wants them.
 """
 import sys

@@ -13,7 +13,7 @@ const BUDGETS = [
 ];
 
 if (!fs.existsSync(dist)) {
-  console.error('client/dist missing — run `npm run build` first');
+  console.error('client/dist missing - run `npm run build` first');
   process.exit(2);
 }
 

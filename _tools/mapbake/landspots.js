@@ -1,4 +1,4 @@
-// landspots.js — pick per-island play anchors (bases, spawns) that are
+// landspots.js - pick per-island play anchors (bases, spawns) that are
 // actually ON the land: samples the heightfield around each given centre and
 // returns the flattest, comfortably-above-water spots, spread by bearing so
 // they don't stack on one another.

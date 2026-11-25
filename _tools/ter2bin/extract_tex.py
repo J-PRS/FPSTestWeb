@@ -1,5 +1,5 @@
 """Extract every texture PNG a set of difs references, from any vl2 under
-T2_BASE, into maps/t2/dif/ next to the difs — dif2glb resolves them by
+T2_BASE, into maps/t2/dif/ next to the difs - dif2glb resolves them by
 basename from the dif's own directory."""
 import zipfile, os, re, glob, sys
 
@@ -10,7 +10,7 @@ pat = sys.argv[1] if len(sys.argv) > 1 else "*.dif"
 names = set()
 for p in glob.glob(os.path.join(OUT, pat)):
     data = open(p, "rb").read()
-    # dif material refs are extensionless "world/NAME" paths — the vl2s
+    # dif material refs are extensionless "world/NAME" paths - the vl2s
     # store the actual files as textures/<world>/<NAME>.png
     for s in re.findall(rb"[\x20-\x7e]{4,}", data):
         s = s.decode("latin1").replace("\\", "/")

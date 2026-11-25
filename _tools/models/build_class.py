@@ -1,14 +1,14 @@
 """Build one armored-class humanoid, rigid-skinned onto the Mesh2Motion
-human skeleton with its native clips embedded — the GLB self-animates,
+human skeleton with its native clips embedded - the GLB self-animates,
 no runtime retarget bake (sources: []).
 
 Three bodies off one skeleton so the anims table + aimMask carry over:
-  brute   — heavy: Keel carapace, domed plates, crest
-  brawler — medium: leaner shell, asymmetric right war-pauldron, bare-helm jaw
-  scout   — light: exposed frame, fins instead of pauldrons, runner boots
+  brute - heavy: Keel carapace, domed plates, crest
+  brawler - medium: leaner shell, asymmetric right war-pauldron, bare-helm jaw
+  scout - light: exposed frame, fins instead of pauldrons, runner boots
 
 Skeleton/anims: mesh2motion-app/static/animations/human-base-animations.glb
-(MIT/CC0). Every body part is a rounded plate bound 100% to one bone —
+(MIT/CC0). Every body part is a rounded plate bound 100% to one bone -
 hard-surface skinning, no weight painting.
 
 Run:  blender -b --factory-startup --python build_class.py -- <anim.glb>... <out.glb> <class>
@@ -22,18 +22,18 @@ CLASS = argv[-1]
 OUT = argv[-2]
 ANIM_GLBS = argv[:-2]   # first = skeleton source; rest = extra clip packs
 
-# clips the game actually maps to states — keep the GLB lean
+# clips the game actually maps to states - keep the GLB lean
 KEEP = {
     # human-base pack
     'Idle_A', 'Pistol_Idle', 'Pistol_Shoot',
-    # the aim layer's pitch ladder — Neutral alone leaves the arm chain
+    # the aim layer's pitch ladder - Neutral alone leaves the arm chain
     # un-owned past ±55° pitch (weight fades to 0, stale bind-pose arms)
     'Pistol_Aim_Neutral', 'Pistol_Aim_Up', 'Pistol_Aim_Down',
     'Walk', 'Jog', 'Sprint',
     'Jump_Start', 'Jump_air', 'Jump_Land',
     'Slide', 'NinjaJump_Idle', 'Crouch_Idle', 'Crouch_Walk',
     'OverhandThrow', 'Hit_Chest', 'Hit_Knockback', 'Death_D',
-    # addon pack — heavier Tribes-flavored picks
+    # addon pack - heavier Tribes-flavored picks
     'Walk_Large', 'Run_Anime', 'Glide', 'Fighting Idle',
     'Two-hand Blast', 'Throw Object', 'Death_A',
     'Strafe_left', 'Strafe_right', 'Walk_Backwards', 'Levitate Idle', 'Jump_2',
@@ -49,7 +49,7 @@ arm.name = CLASS
 for ob in [o for o in bpy.data.objects if o.type == 'MESH']:
     bpy.data.objects.remove(ob, do_unlink=True)
 
-# extra packs: same skeleton — keep only their actions, drop rigs/meshes
+# extra packs: same skeleton - keep only their actions, drop rigs/meshes
 for extra in ANIM_GLBS[1:]:
     before = set(bpy.data.actions)
     bpy.ops.import_scene.gltf(filepath=extra)
@@ -59,7 +59,7 @@ for extra in ANIM_GLBS[1:]:
         bpy.data.actions.remove(a)
 for a in [a for a in bpy.data.actions if a.name not in KEEP]:
     bpy.data.actions.remove(a)
-# strip root-bone translation — clips that bake root motion (hit/knockback
+# strip root-bone translation - clips that bake root motion (hit/knockback
 # lunges) would lift the model off the ground; the game owns position.
 def action_fcurves(a):
     if hasattr(a, 'fcurves'):
@@ -90,12 +90,12 @@ parts = []
 
 def plate(name, loc, dims, material, bone, taper=None, rnd=0.35, wedge=0.0, pinch=0.0, bulge=0.12):
     """Tapered box; bevel=rnd*min(dims) softens edges, bulge pushes each
-    face's center outward along its axis — the carapace look: plates bow
+    face's center outward along its axis - the carapace look: plates bow
     like grown armor, not chamfered boxes."""
     bm = bmesh.new()
     bmesh.ops.create_cube(bm, size=1.0)
     if bulge:
-        # cuts=1 — one center vert per face, pushed out by bulge = the
+        # cuts=1 - one center vert per face, pushed out by bulge = the
         # Quake-era pyramid face. cuts=2 read as soft pillows, not plates.
         bmesh.ops.subdivide_edges(bm, edges=bm.edges, cuts=1, use_grid_fill=True)
     m = bpy.data.meshes.new(name)
@@ -119,14 +119,14 @@ def plate(name, loc, dims, material, bone, taper=None, rnd=0.35, wedge=0.0, pinc
             t = (v.co.y / sy + 0.5)
             v.co.z *= (1 + (wedge - 1) * (1 - t))
         if pinch:
-            # narrow the -Y (toe) end horizontally — the pointed boot front
+            # narrow the -Y (toe) end horizontally - the pointed boot front
             t = (v.co.y / sy + 0.5)
             v.co.x *= (1 - pinch * (1 - t))
         if bulge:
             # dominant axis = the face this vert belongs to; pull it out by
             # bulge*half-dim scaled by how centered the vert is on the face
             a = max(range(3), key=lambda i: abs(u[i]))
-            # max-perp, not mean — face EDGE verts keep their corner
+            # max-perp, not mean - face EDGE verts keep their corner
             # height (crisp pyramid), only the true center pops out
             perp = max(abs(u[(a + 1) % 3]), abs(u[(a + 2) % 3])) ** 2
             half = (sx, sy, sz)[a] * 0.5
@@ -138,7 +138,7 @@ def plate(name, loc, dims, material, bone, taper=None, rnd=0.35, wedge=0.0, pinc
     ob.location = loc
     m.materials.append(material)
     for p in m.polygons:
-        p.use_smooth = True   # always smooth — hard edges come from textures, not faceting
+        p.use_smooth = True   # always smooth - hard edges come from textures, not faceting
     w = min(rnd * min(dims), min(dims) * 0.49)
     if w > 0.004:
         mod = ob.modifiers.new('bev', 'BEVEL')
@@ -162,7 +162,7 @@ def body_brute(ARMOR, DARK, ACCENT):
     plate('pelvis', (0, 0.0, 0.95), (0.54, 0.36, 0.22), DARK, 'pelvis', rnd=0.3)
     plate('codplate', (0, -0.16, 0.88), (0.22, 0.14, 0.26), ARMOR, 'pelvis', taper=(0.8, 1.0), rnd=0.25)
 
-    # waist ring — dark underlayer between pelvis and carapace reads as a joint
+    # waist ring - dark underlayer between pelvis and carapace reads as a joint
     plate('waist', (0, 0.0, 1.06), (0.40, 0.30, 0.12), DARK, 'spine_01', rnd=0.3)
     plate('belly',  (0, 0.02, 1.15), (0.50, 0.34, 0.16), DARK, 'spine_02', rnd=0.3)
     plate('chest',  (0, -0.03, 1.38), (0.78, 0.50, 0.36), ARMOR, 'spine_03', taper=(1.0, 0.72), rnd=0.18)
@@ -186,10 +186,10 @@ def body_brute(ARMOR, DARK, ACCENT):
 
 
 def body_brawler(ARMOR, DARK, ACCENT):
-    """Medium: boxer anatomy — the mass lives in the fists and forearms,
+    """Medium: boxer anatomy - the mass lives in the fists and forearms,
     torso compact and dropped forward, hips wide. Asymmetric right
     war-pauldron; banded chest instead of the brute's carapace."""
-    for s, x in [('l', 0.11), ('r', -0.11)]:   # wide stance — the legs spread like a fighter's
+    for s, x in [('l', 0.11), ('r', -0.11)]:   # wide stance - the legs spread like a fighter's
         plate(f'thigh{s}', (x, -0.01, 0.70), (0.28, 0.28, 0.44), ARMOR, f'thigh_{s}', taper=(0.70, 0.76), rnd=0.18)
         plate(f'knee{s}',  (x, 0.0, 0.52), (0.20, 0.22, 0.09), DARK, f'calf_{s}', rnd=0.35)
         plate(f'shin{s}',  (x, 0.02, 0.31), (0.27, 0.27, 0.34), ARMOR, f'calf_{s}', taper=(0.66, 0.74), rnd=0.2)
@@ -198,7 +198,7 @@ def body_brawler(ARMOR, DARK, ACCENT):
         plate(f'ankle{s}', (x, 0.06, 0.23), (0.21, 0.21, 0.22), ARMOR, f'calf_{s}', rnd=0.3)
         plate(f'instep{s}', (x, -0.12, 0.16), (0.19, 0.18, 0.20), DARK, f'calf_{s}', rnd=0.45)
 
-    # wide low pelvis — the power stance
+    # wide low pelvis - the power stance
     plate('pelvis', (0, 0.0, 0.94), (0.52, 0.34, 0.20), DARK, 'pelvis', rnd=0.3)
     plate('codplate', (0, -0.15, 0.88), (0.20, 0.12, 0.22), ARMOR, 'pelvis', taper=(0.8, 1.0), rnd=0.25)
 
@@ -208,16 +208,16 @@ def body_brawler(ARMOR, DARK, ACCENT):
     plate('midriff', (0, 0.01, 1.29), (0.46, 0.28, 0.10), DARK, 'spine_02', rnd=0.3)
     plate('chest', (0, -0.04, 1.40), (0.64, 0.42, 0.28), ARMOR, 'spine_03', taper=(1.0, 0.74), rnd=0.18)
     plate('spineplate', (0, 0.21, 1.38), (0.34, 0.12, 0.30), DARK, 'spine_03', rnd=0.25)
-    # yoke — the pauldrons mount on clavicles that float off the chest;
+    # yoke - the pauldrons mount on clavicles that float off the chest;
     # a strap across the collarbones visually ties them into the shell
     plate('yoke', (0, -0.01, 1.52), (0.52, 0.34, 0.12), DARK, 'spine_03', rnd=0.3)
 
-    # both shoulders armored — the right war-pauldron just runs bigger,
+    # both shoulders armored - the right war-pauldron just runs bigger,
     # asymmetric without reading as a missing part
     plate('pauldronl', (0.24, -0.01, 1.49), (0.30, 0.36, 0.24), ARMOR, 'clavicle_l', taper=(0.58, 0.72), rnd=0.16)
     plate('pauldronr', (-0.28, 0.02, 1.48), (0.34, 0.40, 0.30), ARMOR, 'clavicle_r', taper=(0.55, 0.65), rnd=0.15)
     plate('spiker', (-0.39, 0.04, 1.58), (0.08, 0.13, 0.16), ACCENT, 'clavicle_r', taper=(0.5, 0.7), rnd=0.2)
-    # boxer arms: thin upper arm, then the forearm swells INTO the fist —
+    # boxer arms: thin upper arm, then the forearm swells INTO the fist -
     # gauntlet ends where the hand plate begins, no wrist break
     for s, x in [('l', 1), ('r', -1)]:
         plate(f'uarm{s}',  (x*0.34, 0.05, 1.44), (0.24, 0.20, 0.19), ARMOR, f'upperarm_{s}', rnd=0.22)
@@ -233,7 +233,7 @@ def body_brawler(ARMOR, DARK, ACCENT):
 
 
 def body_scout(ARMOR, DARK, ACCENT):
-    """Light: exposed frame — thin dark limbs with sparse armor shells,
+    """Light: exposed frame - thin dark limbs with sparse armor shells,
     swept-back shoulder FINS (not pauldrons), narrow runner boot,
     needle helm. Reads fast even standing still."""
     # long-leg read: leg plates sit lower/slimmer, pads float on the frame
@@ -249,20 +249,20 @@ def body_scout(ARMOR, DARK, ACCENT):
     plate('pelvis', (0, 0.0, 0.97), (0.36, 0.24, 0.16), DARK, 'pelvis', rnd=0.3)
     plate('hippad', (0, -0.12, 0.93), (0.15, 0.09, 0.17), ARMOR, 'pelvis', taper=(0.8, 1.0), rnd=0.25)
 
-    # torso rides high and narrow — the upright sprinter silhouette
+    # torso rides high and narrow - the upright sprinter silhouette
     plate('waist', (0, 0.0, 1.09), (0.28, 0.22, 0.10), DARK, 'spine_01', rnd=0.3)
     plate('belly',  (0, 0.01, 1.18), (0.31, 0.22, 0.14), DARK, 'spine_02', rnd=0.3)
-    # core strap — the gap between belly and chest read as a hole clean
+    # core strap - the gap between belly and chest read as a hole clean
     # through the body; a narrow dark rib fills it without killing the
     # exposed-frame look
     plate('core',   (0, 0.0, 1.30), (0.26, 0.22, 0.22), DARK, 'spine_02', rnd=0.3)
     plate('chest',  (0, -0.02, 1.42), (0.40, 0.28, 0.24), ARMOR, 'spine_03', taper=(1.0, 0.68), rnd=0.18)
     plate('spinefin', (0, 0.20, 1.44), (0.10, 0.10, 0.34), ACCENT, 'spine_03', taper=(0.5, 0.8), rnd=0.2)  # dorsal blade
 
-    # yoke — ties the floating fins into the chest shell
+    # yoke - ties the floating fins into the chest shell
     plate('yoke', (0, -0.01, 1.52), (0.42, 0.28, 0.10), DARK, 'spine_03', rnd=0.3)
 
-    # shoulder fins: small swept plates aimed back — the runner silhouette
+    # shoulder fins: small swept plates aimed back - the runner silhouette
     for s, x in [('l', 1), ('r', -1)]:
         plate(f'fin{s}',   (x*0.17, 0.09, 1.54), (0.16, 0.32, 0.10), ARMOR, f'clavicle_{s}', taper=(0.4, 0.6), rnd=0.15)
         plate(f'uarm{s}',  (x*0.34, 0.05, 1.44), (0.17, 0.16, 0.16), DARK, f'upperarm_{s}', rnd=0.22)

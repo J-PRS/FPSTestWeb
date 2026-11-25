@@ -309,7 +309,7 @@ export class RemoteInterp {
   }
 
   /** Hard re-seat (teleport/dummy hook): the buffer and every timing
-   *  field go back to zero-truth at `pos`. lastServerPosition moves too —
+   *  field go back to zero-truth at `pos`. lastServerPosition moves too -
    *  leaving it stale made the FIRST post-reseat snapshot flag an
    *  undeclared-teleport GLITCH (the purgeStaleRemotes reconnect path),
    *  and a room hop rewinds serverMs, so the stamp gate resets like
@@ -642,11 +642,11 @@ export class RemoteInterp {
   private floorToGround(p: THREE.Vector3): void {
     if (!this.h.terrain) {return;}
     const w = this.lastServerPosition;
-    // Stryker disable next-line ConditionalExpression,EqualityOperator: no-wire fallback — discriminating it needs a chord-above-field harness; both lanes end at no-lift where they can differ.
+    // Stryker disable next-line ConditionalExpression,EqualityOperator: no-wire fallback - discriminating it needs a chord-above-field harness; both lanes end at no-lift where they can differ.
     const feet = (w.lengthSq() > 0 ? w.y : p.y) - classCapsule(this.h.armorClass).eye;
     if (feet > this.h.terrain.getHeight(p.x, p.z) + 0.5) {
       // Airborne wire: the chord between snapshots can still shortcut
-      // THROUGH a rise the real path went over — the blanket skip left
+      // THROUGH a rise the real path went over - the blanket skip left
       // that render unchecked. Lift it to the DRAWN surface, but only
       // when the wire feet clear that same surface at this column: then
       // the lift strictly reduces render-vs-truth error and can never
@@ -654,12 +654,12 @@ export class RemoteInterp {
       // lifted eye stays below the wire eye).
       const drawn = this.h.terrain.getRenderedHeight(p.x, p.z);
       const {eye} = classCapsule(this.h.armorClass);
-      // Stryker disable next-line EqualityOperator: <= is an equivalent mutant — assigning drawn+eye when p.y==drawn+eye is a no-op.
+      // Stryker disable next-line EqualityOperator: <= is an equivalent mutant - assigning drawn+eye when p.y==drawn+eye is a no-op.
       if (feet > drawn && p.y < drawn + eye) {p.y = drawn + eye;}
       return;
     }
     const floor = this.groundY(p.x, p.z) + classCapsule(this.h.armorClass).eye;
-    // Stryker disable next-line EqualityOperator: <= is an equivalent mutant — assigning floor when p.y==floor is a no-op.
+    // Stryker disable next-line EqualityOperator: <= is an equivalent mutant - assigning floor when p.y==floor is a no-op.
     if (p.y < floor) {p.y = floor;}
   }
 

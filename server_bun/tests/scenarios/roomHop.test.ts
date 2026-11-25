@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'bun:test';
 import { GameServer } from '../../src/GameServer.ts';
 
-// Room-hop contract: same socket, new membership — the kit and any banked
+// Room-hop contract: same socket, new membership - the kit and any banked
 // respawn edits ride along, dead players can't dodge the respawn delay by
 // hopping, and hop spam is throttled. Drives the real onMessage dispatch,
 // not internals, so the leave/seat wiring is what's under test.
@@ -25,7 +25,7 @@ const asWs = (f: FakeWs) => f as never;
 
 function mkServer() {
   const gs = new GameServer();
-  // The suite owns timing — don't let the real 20Hz loop race assertions.
+  // The suite owns timing - don't let the real 20Hz loop race assertions.
   (gs as unknown as { tickLoop: { stop(): void } }).tickLoop.stop();
   return gs;
 }
@@ -37,7 +37,7 @@ function join(gs: GameServer, ws: FakeWs, id: string, room: string) {
   send(gs, ws, { type: 'join', playerId: id, room, mode: 'nuggets', perk: 'pathfinder', armorClass: 'light' });
 }
 
-// Minted rooms defer seating on terrainReady — poll it out. A cold field
+// Minted rooms defer seating on terrainReady - poll it out. A cold field
 // cache makes the first room's load outlive a bare microtask flush, so
 // setTimeout(0) alone races the first assertion.
 const settle = async (gs: GameServer, room: string, id: string) => {
@@ -50,7 +50,7 @@ const settle = async (gs: GameServer, room: string, id: string) => {
 const rooms = (gs: GameServer) => (gs as unknown as { rooms: Map<string, { players: { getPlayer(id: string): unknown } }> }).rooms;
 
 describe('scenario: room hop', () => {
-  it('moves the player — kit, team seat, and pending loadout ride along', async () => {
+  it('moves the player - kit, team seat, and pending loadout ride along', async () => {
     const gs = mkServer();
     const ws = fakeWs();
     gs.onOpen(asWs(ws));
@@ -72,7 +72,7 @@ describe('scenario: room hop', () => {
     expect(ws.sent.some(m => (m as { type?: string }).type === 'gameState')).toBe(true);
   });
 
-  it('denies a hop while dead — respawn delay is not skippable', async () => {
+  it('denies a hop while dead - respawn delay is not skippable', async () => {
     const gs = mkServer();
     const ws = fakeWs();
     gs.onOpen(asWs(ws));
@@ -82,12 +82,12 @@ describe('scenario: room hop', () => {
     (from.players.getPlayer('p1') as { isDead: boolean }).isDead = true;
 
     send(gs, ws, { type: 'switchRoom', room: 'r2' });
-    await new Promise(r => setTimeout(r, 0)); // denied hop needs no re-seat — just the Respawning warn
+    await new Promise(r => setTimeout(r, 0)); // denied hop needs no re-seat - just the Respawning warn
     expect(from.players.getPlayer('p1')).toBeDefined();
     expect(ws.sent.some(m => (m as { text?: string }).text?.includes('Respawning'))).toBe(true);
   });
 
-  it('throttles hop spam — second switch inside the cooldown is ignored', async () => {
+  it('throttles hop spam - second switch inside the cooldown is ignored', async () => {
     const gs = mkServer();
     const ws = fakeWs();
     gs.onOpen(asWs(ws));

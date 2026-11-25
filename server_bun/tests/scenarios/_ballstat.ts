@@ -1,4 +1,4 @@
-// Scratch: balls-only behavior census — runs the REAL server BallSim on a
+// Scratch: balls-only behavior census - runs the REAL server BallSim on a
 // real map heightfield with one pinned player as the spawn/rage anchor and
 // reports per-variant speed + height-over-terrain stats over a sim window.
 //   bun tests/scenarios/_ballstat.ts [seconds] [map]
@@ -35,11 +35,11 @@ let peakSpd = 0, peakSpdT = 0, peakH = 0, peakHT = 0;
 const prev = new Map<number, { x: number; y: number; z: number; spd: number; clr: number }>();
 const teles: { pre: number; post: number; clr: number; jump: number; v: number; dKE: number; kind: string }[] = [];
 // Energy ledger (per unit mass): E = ½v² + g·h conserves during free
-// flight. Expected discontinuities only — teleport resets PE (position
+// flight. Expected discontinuities only - teleport resets PE (position
 // jump, KE preserved), bounce scales KE by elasticity², enrage injects.
 const G = Math.abs(BALL_GRAVITY);
 const energy = (b: { vx: number; vy: number; vz: number; y: number; x: number; z: number }) =>
-  0.5 * (b.vx * b.vx + b.vy * b.vy + b.vz * b.vz) + G * b.y; // PE is absolute — terrain-relative would leak g·Δground as fake drift
+  0.5 * (b.vx * b.vx + b.vy * b.vy + b.vz * b.vz) + G * b.y; // PE is absolute - terrain-relative would leak g·Δground as fake drift
 const prevE = new Map<number, number>();
 let eDriftMax = 0; // worst free-flight drift observed
 let eDriftAt = 0;
@@ -65,7 +65,7 @@ for (let i = 0; i < TICKS; i++) {
       if (jump > 20) {
         teles.push({ pre: p0.spd, post: spdNow, clr: hNow, jump, v: b.variant, dKE: 0.5 * (spdNow * spdNow - p0.spd * p0.spd), kind: segTick.get(b.id) ?? '?' });
       } else if (hNow > 0.5 && p0.clr > 0.5 && !b.enraged && !segTick.has(b.id)) {
-        // True quiet flight — no event this tick. E may only drift via
+        // True quiet flight - no event this tick. E may only drift via
         // integrator error; anything else is an untracked energy leak.
         const d = Math.abs(eNow - (prevE.get(b.id) ?? eNow));
         if (d > eDriftMax) { eDriftMax = d; eDriftAt = t; }

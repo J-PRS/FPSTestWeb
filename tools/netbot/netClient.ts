@@ -1,4 +1,4 @@
-// Headless game client — connects to a running server over a REAL
+// Headless game client - connects to a running server over a REAL
 // WebSocket, speaks the real shared/protocol + wire codec, and keeps the
 // same client-side bookkeeping the browser client does (roster, per-room
 // seq watermarks, claim→projectile binding). The behavior layer lives in
@@ -21,7 +21,7 @@ export interface RemoteEntry {
   health: number;
   isDead: boolean;
   team?: string;
-  /** Armor tier — squad role weighting reads kit, not just ids. */
+  /** Armor tier - squad role weighting reads kit, not just ids. */
   cls?: string;
 }
 
@@ -35,11 +35,11 @@ export interface NetTelemetry {
   rejects: Map<string, number>;
   corrections: number;
   gameStates: number;
-  /** Accepted tick frames — stream-liveness signal per client. */
+  /** Accepted tick frames - stream-liveness signal per client. */
   ticks: number;
   hops: number;
   dedupDrops: number;
-  /** Brain fire intents and which gate each died on — the difference
+  /** Brain fire intents and which gate each died on - the difference
    *  between "never chose to shoot" and "chose but couldn't claim". */
   fireIntents: number;
   fireBlocked: Map<string, number>;
@@ -47,7 +47,7 @@ export interface NetTelemetry {
 
 const EVENT_TYPES = new Set(['playerHit', 'playerKill', 'playerRespawn', 'shotRejected', 'correction', 'yourHealth']);
 
-// Minimal structural socket — a real WebSocket and RtcGameSocket both fit.
+// Minimal structural socket - a real WebSocket and RtcGameSocket both fit.
 // Handler props are `unknown` so each side can keep its own event shape;
 // connect() assigns them once with locally-typed callbacks.
 type AnySocket = BotSocket & {
@@ -68,67 +68,67 @@ export class NetClient {
     fireIntents: 0, fireBlocked: new Map(),
   };
 
-  /** Self state — pos driven by bot locomotion (position channel), the
+  /** Self state - pos driven by bot locomotion (position channel), the
    *  rest adopted from server events exactly like the browser client. */
   self = { pos: { x: 0, y: 60, z: 0 } as Vec3, vel: { x: 0, y: 0, z: 0 } as Vec3, health: 100, isDead: false, team: undefined as string | undefined };
   roster = new Map<string, RemoteEntry>();
   /** shotId → server projectile id, learned from projectileCreated echoes. */
   projectiles = new Map<string, string>();
-  /** Deployables visible in this room — deploySpawn/Gone/Hp plus the
+  /** Deployables visible in this room - deploySpawn/Gone/Hp plus the
    *  gameState snapshot, same lifecycle as the browser's deploy layer. */
   deployables = new Map<number, { owner: string; kind: string; pos: Vec3; hp: number }>();
-  /** CTF flag states by team — gameState.flags + flagUpdate. */
+  /** CTF flag states by team - gameState.flags + flagUpdate. */
   flags = new Map<string, { pos: Vec3; state: 'home' | 'carried' | 'dropped'; carrier: string | null }>();
-  /** Server-owned creatures — ballRoster/ballSegment and crawlRoster/
+  /** Server-owned creatures - ballRoster/ballSegment and crawlRoster/
    *  crawlEvt streams, same lifecycle as the browser's creature layer. */
   balls = new Map<number, RemoteEntry>();
   crawlers = new Map<number, RemoteEntry>();
-  /** Recent combat-event arrivals — the desync forensic: when a ghost
+  /** Recent combat-event arrivals - the desync forensic: when a ghost
    *  paints a phantom death, this ring says WHICH wire event wrote it. */
   readonly evLog: string[] = [];
   private logEv(s: string): void { if (this.evLog.length >= 32) {this.evLog.shift();} this.evLog.push(s); }
-  /** Per-room hit seq watermark — same rule as the browser client: reset
+  /** Per-room hit seq watermark - same rule as the browser client: reset
    *  on every gameState so a room hop can't drop the new seq space. */
   private lastHitSeq = 0;
   private lastTickSeq = -1;
-  /** True between switchRoom and the new room's gameState — gameplay
+  /** True between switchRoom and the new room's gameState - gameplay
    *  sends during the gap carry the OLD room's position, which the new
    *  room's server rightly rejects as an implausible spawn. */
   private pendingRoom = false;
-  /** True only after a gameState arrives on THIS socket — tel.gameStates
+  /** True only after a gameState arrives on THIS socket - tel.gameStates
    *  is cumulative across reconnects, so gating join/gameplay on it
    *  would let a fresh socket emit gameplay before its handshake and
    *  get closed on the spot. */
   private joined = false;
-  /** Server-issued seat token — reclaiming a grace-period slot (or any
+  /** Server-issued seat token - reclaiming a grace-period slot (or any
    *  already-claimed id) requires presenting it in the next join, same
    *  as the browser client's localStorage 'fps-session-token' path. */
   private sessionToken?: string;
-  /** Terrain the room's sims run on — bot locomotion steps a real MoveSim
+  /** Terrain the room's sims run on - bot locomotion steps a real MoveSim
    *  against it so reports and the server's shadow sim replay the same
    *  physics; without it a bot's eased positions read as airborne drift. */
   field: Heightfield | null = null;
   surface: FieldSurface | null = null;
-  /** Last incoming hit + the shooter's roster position at that moment —
+  /** Last incoming hit + the shooter's roster position at that moment - 
    *  the pain signal a real player reacts to (server bots get it via
    *  brain.takeHit off the combat funnel). */
   lastAttacker: { at: number; shooterId: string | undefined } | null = null;
-  /** Behavior-layer hook for claim verdicts — a reject is a verdict, not
+  /** Behavior-layer hook for claim verdicts - a reject is a verdict, not
    *  transport loss, so the bot stops retransmitting that spawn. */
   onShotRejected?: (m: Extract<ServerMessage, { type: 'shotRejected' }>) => void;
-  /** Same hook for honest-lag discards — the claim is dead server-side,
+  /** Same hook for honest-lag discards - the claim is dead server-side,
    *  re-firing it only burns the fire window. */
   onClaimDropped?: (m: Extract<ServerMessage, { type: 'claimDropped' }>) => void;
-  /** Behavior-layer hook for world resyncs — a gameState means the world
+  /** Behavior-layer hook for world resyncs - a gameState means the world
    *  may have moved on without us (grace-gap knockback/kills), so claims
    *  queued before it are stale the same way pre-hop claims are. */
   onGameState?: () => void;
-  /** Server blast shove aimed at us — the impulse the shadow sim already
+  /** Server blast shove aimed at us - the impulse the shadow sim already
    *  received. The bot's local MoveSim must get the same dv or every
    *  blast reads as a teleport-scale divergence on the judge (the
    *  'Movement cheat' warns were exactly this gap). */
   onKnockback?: (pos: Vec3, force: number, pull?: boolean) => void;
-  /** Structures from gameState/mapUpdate — stashed until the field
+  /** Structures from gameState/mapUpdate - stashed until the field
    *  finishes loading so the attach survives a slow .bin fetch. */
   private structures?: readonly StructureSpec[];
   private attachStructures(list: readonly StructureSpec[]): void {
@@ -141,7 +141,7 @@ export class NetClient {
   pingMs = 0;
   private clockOffset = 0;
   private clockSynced = false;
-  /** Estimated server wall-clock now — the value fireAt claims carry. */
+  /** Estimated server wall-clock now - the value fireAt claims carry. */
   serverNowMs(): number | undefined {
     return this.clockSynced ? Date.now() + this.clockOffset : undefined;
   }
@@ -164,12 +164,12 @@ export class NetClient {
     this.closed = false;
     this.closeInfo = '';
     return new Promise((resolve, reject) => {
-      // RTC fires per-channel open (game + ctrl) — arm the handshake once.
+      // RTC fires per-channel open (game + ctrl) - arm the handshake once.
       let opened = false;
       ws.onopen = () => {
         if (opened) {return;}
         opened = true;
-        // Join retries until the first gameState lands — a swallowed or
+        // Join retries until the first gameState lands - a swallowed or
         // throttled join would otherwise leave the bot a silent ghost,
         // the same failure a real client's retry button papers over.
         const joinMsg = JSON.stringify({ type: 'join', playerId: this.id, transport, token: this.sessionToken, room: this.joinOpts.room, mode: this.joinOpts.mode, map: this.joinOpts.map, bots: this.joinOpts.bots, armorClass: this.joinOpts.armorClass, adminKey: this.joinOpts.adminKey });
@@ -177,7 +177,7 @@ export class NetClient {
         let tries = 0;
         this.joinTimer = setInterval(() => {
           if (this.joined || ++tries > 10) { if (this.joinTimer) {clearInterval(this.joinTimer);} return; }
-          // The handshake bypasses the latency link — jittering the join
+          // The handshake bypasses the latency link - jittering the join
           // would let gameplay messages beat it, and the server rightly
           // closes any socket whose first word isn't 'join'.
           if (ws.readyState === 1) {
@@ -193,7 +193,7 @@ export class NetClient {
       };
       ws.onclose = (ev: { code: number; reason: string }) => { this.closed = true; this.closeInfo = `${ev.code} ${ev.reason}`; };
       ws.onerror = () => reject(new Error(`netbot ${this.id} ${transport} error`));
-      // RtcGameSocket.dial resolves only after a channel opened — the open
+      // RtcGameSocket.dial resolves only after a channel opened - the open
       // event fired before these handlers existed, so re-arm manually.
       if (ws.readyState === 1) {(ws.onopen as () => void)?.();}
     });
@@ -205,7 +205,7 @@ export class NetClient {
     return RtcGameSocket.dial(this.url.replace(/\/ws$/, '/rtcs'), rtc.nd, rtc.iceServers ?? []);
   }
 
-  /** Fetch the room's heightfield the way the browser does — the gameState
+  /** Fetch the room's heightfield the way the browser does - the gameState
    *  names a maps/<file>.bin the server also serves over HTTP. A spec-less
    *  room falls back to the server's default field file read off disk,
    *  the same one GameServer itself boots with. */
@@ -225,28 +225,28 @@ export class NetClient {
       if (!buf || buf.byteLength < 9) {return;}
       const field = hmParseBin(buf, heightScale);
       this.field = field;
-      // Same FieldSurface the server shadow integrates on — terrain-only
+      // Same FieldSurface the server shadow integrates on - terrain-only
       // sims diverge exactly where a wall one side can't see stands.
       this.surface = FieldSurface.fromField(field);
       if (this.structures?.length) {this.surface.solid = SolidWorld.fromSpecs(this.structures);}
     } catch {
-      // No terrain — the bot stays on flat-world kinematics.
+      // No terrain - the bot stays on flat-world kinematics.
     }
   }
 
-  /** All outbound traffic flows through the latency shim — combat claims
+  /** All outbound traffic flows through the latency shim - combat claims
    *  take the full jitter (unordered transport), steady=true pins a fixed
    *  half-ping so a channel stays ordered. */
   send(msg: ClientMessage, steady = false): void {
     if (msg.type === 'switchRoom') {this.pendingRoom = true;}
-    // Gameplay sends are gated on the join handshake landing — the server
+    // Gameplay sends are gated on the join handshake landing - the server
     // closes any socket whose first word isn't 'join', so a jittered ping
     // or position arriving early would kill the connection outright.
     if (!this.ws || !this.joined || (this.pendingRoom && msg.type !== 'switchRoom')) {return;}
     this.link.send(this.ws, JSON.stringify(msg), steady);
   }
 
-  /** Binary lane — same joined gate as send(); the movement/intent frames
+  /** Binary lane - same joined gate as send(); the movement/intent frames
    *  a real client ships as wire binary instead of JSON text. */
   sendBin(data: Uint8Array, steady = false): void {
     if (!this.ws || !this.joined || this.pendingRoom) {return;}
@@ -260,13 +260,13 @@ export class NetClient {
     this.ws?.close();
   }
 
-  /** v3 roster: u16 -> playerId — gameState snapshot + 'wireIds' deltas. */
+  /** v3 roster: u16 -> playerId - gameState snapshot + 'wireIds' deltas. */
   private readonly wireIds = new Map<number, string>();
   private readonly tickPool = { slots: [] as never[], byId: new Map(), resolveId: (id: number) => this.wireIds.get(id) };
 
   private onBinary(u8: Uint8Array): void {
     if (!isWireFrame(u8)) {return;}
-    // The server coalesces each socket's tick traffic into ONE send —
+    // The server coalesces each socket's tick traffic into ONE send - 
     // demux subframes back through the ordinary handlers (in-tick
     // reliable events arrive JSON-in-binary inside the batch).
     if (u8[1] === WIRE_BATCH) {
@@ -278,7 +278,7 @@ export class NetClient {
       if (text !== null) {this.onMessage(JSON.parse(text) as ServerMessage);}
       return;
     }
-    // playerHit on the binary lane — same JSON-path handler (dedupe kept).
+    // playerHit on the binary lane - same JSON-path handler (dedupe kept).
     if (u8[1] === 0x13) {
       const h = decodeHit(u8);
       const targetId = h ? this.wireIds.get(h.targetWid) : undefined;
@@ -288,7 +288,7 @@ export class NetClient {
       }
       return;
     }
-    // wireId+pos event family — demux into the same onMessage the JSON
+    // wireId+pos event family - demux into the same onMessage the JSON
     // relay used (kind 0x14-0x19 share the decodeWidPos/etc codecs).
     if (u8[1]! >= 0x14 && u8[1]! <= 0x19) {
       const kind = u8[1]!;
@@ -312,7 +312,7 @@ export class NetClient {
       }
       return;
     }
-    // Stale-check BEFORE decode — v4 decode mutates the byId baseline,
+    // Stale-check BEFORE decode - v4 decode mutates the byId baseline,
     // so a reordered frame must never reach the decoder (see wireIn).
     if (u8.byteLength >= 15 && new DataView(u8.buffer, u8.byteOffset, u8.byteLength).getUint32(6, true) <= this.lastTickSeq) {return;}
     const tick = decodeTickFrame(u8, this.tickPool as never);
@@ -323,15 +323,15 @@ export class NetClient {
   }
 
   private applyTick(updates: TickUpdatePlayer[], count = updates.length): void {
-    // `updates` is the pooled slots array — bound by `count`: entries
+    // `updates` is the pooled slots array - bound by `count`: entries
     // past it are STALE tail rows replaying their last decode every tick
-    // (the phantom-ghost path — a slot once holding a poisoned baseline
+    // (the phantom-ghost path - a slot once holding a poisoned baseline
     // keeps injecting it into the roster even when the player isn't in
     // the frame).
     for (let i = 0; i < count && i < updates.length; i++) {
       const u = updates[i]!;
       if (!u.playerId || u.playerId === this.id) {continue;}
-      // Server invariant is dead-or-health>0 — a row claiming health 0
+      // Server invariant is dead-or-health>0 - a row claiming health 0
       // on a LIVE player is a fabricated decode (masked baseline 0 or a
       // wid aliased to a dying teammate). Log it: that's the phantom
       // death the wsFight desync hunt is after.
@@ -354,7 +354,7 @@ export class NetClient {
         this.tickPool.byId.clear(); // v4 masked state must not cross room epochs
         if (m.wireIds) {for (const [id, pid] of Object.entries(m.wireIds)) {this.wireIds.set(Number(id), pid);}}
         this.pendingRoom = false;
-        // Per-room seq spaces restart at 1 — the bug class this whole
+        // Per-room seq spaces restart at 1 - the bug class this whole
         // harness exists to catch lived in forgetting this.
         this.lastHitSeq = 0;
         this.lastTickSeq = -1;
@@ -378,7 +378,7 @@ export class NetClient {
         if (m.map?.structures) {this.attachStructures(m.map.structures);}
         if (m.sessionToken) {this.sessionToken = m.sessionToken;}
         this.self.team = m.team;
-        // Seats hold off-spawn until 'ready' — no veil in a netbot.
+        // Seats hold off-spawn until 'ready' - no veil in a netbot.
         this.send({ type: 'ready' });
         this.onGameState?.();
         break;
@@ -470,7 +470,7 @@ export class NetClient {
           this.self.isDead = false;
           this.self.health = 100;
           this.self.pos = { ...m.position };
-          // Respawn is a full state reset — keeping the pre-death
+          // Respawn is a full state reset - keeping the pre-death
           // velocity launches the local sim off the spawn point while
           // the server shadow starts stationary (~35m/s × seconds of
           // phantom divergence → judge 'Movement cheat' false trips).
@@ -506,9 +506,9 @@ export class NetClient {
       }
       case 'pong': { this.pingMs = Date.now() - m.timestamp; break;
       }
-      // Server-issued RTT probe — echo verbatim like the browser's
+      // Server-issued RTT probe - echo verbatim like the browser's
       // pingReceived; the timestamp is the server's clock, not ours.
-      // stamp + rtt/2 also seeds the clock offset fireAt rides on —
+      // stamp + rtt/2 also seeds the clock offset fireAt rides on - 
       // same math as NetworkManager.pingReceived.
       case 'ping': {
         this.send({ type: 'pong', timestamp: m.timestamp });

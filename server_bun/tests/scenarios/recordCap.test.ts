@@ -6,7 +6,7 @@ import { wallNow } from '../../src/wallClock.ts';
 import type { ServerMessage } from '../../../shared/protocol.ts';
 
 // K-nearest record cap: a recipient's frame is bounded at MAX_RECORDS
-// (32) regardless of roster density — egress stays O(seats x cap), not
+// (32) regardless of roster density - egress stays O(seats x cap), not
 // ~quadratic. Culled records are the farthest; their hit/kill truth
 // still rides reliable events.
 describe('scenario: K-nearest record cap', () => {
@@ -16,7 +16,7 @@ describe('scenario: K-nearest record cap', () => {
     seat(room, r0.id);
     pin(room, r0.id, { x: 0, y: 31, z: 0 });
 
-    // 32 near at ~50m + 8 far at ~140m — all inside the 150m tier-1 ring,
+    // 32 near at ~50m + 8 far at ~140m - all inside the 150m tier-1 ring,
     // so every record earns a slot on tier grounds; the cap does the cull.
     const nearIds: string[] = [], farIds: string[] = [];
     for (let i = 0; i < 40; i += 1) {
@@ -62,7 +62,7 @@ describe('scenario: K-nearest record cap', () => {
     // Wobble keeps everyone out of the suppression window; intro must be
     // past so the cadence tail isn't exempt-forced.
     room.introSeq = room.tickSeq - 25;
-    // Fresh seats are pending admission — the paced admit gate skips their
+    // Fresh seats are pending admission - the paced admit gate skips their
     // records until it drains (~4/tick). On any tick where the cap binds,
     // capture what r0 saw: everything culled must be a far id.
     let cappedSeen = new Set<string>();

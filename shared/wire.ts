@@ -2,13 +2,13 @@
  * Binary wire codec for the hot path (position up, tickUpdate down).
  *
  * Frame = [MAGIC][type][payload]. JSON remains for rare/reliable events
- * (join, hits, knockback, stateHash) — only the ~20Hz streams go binary.
+ * (join, hits, knockback, stateHash) - only the ~20Hz streams go binary.
  *
  * position:  28B  (vs ~140B JSON)
  * tickUpdate: 7B header + ~39B/player (vs ~150B/player JSON)
  *
  * Quantization: velocity i16 @0.1 m/s (max ±3276), yaw u16 over [0,2π),
- * pitch i16 over [-π,π], health u16, ping u8. Sub-cm/sub-degree precision —
+ * pitch i16 over [-π,π], health u16, ping u8. Sub-cm/sub-degree precision - 
  * far below interp error.
  */
 
@@ -23,11 +23,11 @@ export const WIRE_POSITION = 0x01;
 export const WIRE_INPUTMOVE = 0x08;
 export const WIRE_JSON = 0x09; // raw JSON bytes riding the binary lane
 export const WIRE_TICK = 0x04; // v2: positions are i16-quantized (POS_Q)
-export const WIRE_TICK_V1 = 0x02; // legacy f32 positions — decode-only,
+export const WIRE_TICK_V1 = 0x02; // legacy f32 positions - decode-only,
 // v3: record identity is a room-scoped u16 instead of an id string
 // (~9B saved per record at typical bot-name lengths). The id->playerId
 // roster arrives on the reliable JSON lane ('wireIds') before any frame
-// can reference it — same-socket ordering makes the dance free.
+// can reference it - same-socket ordering makes the dance free.
 export const WIRE_TICK_V3 = 0x06;
 /** v4 = v3 records + per-field delta mask. Masked groups inherit the
  *  receiver's last-decoded value for that wireId; encode-side compares
@@ -44,7 +44,7 @@ const DEC = new TextDecoder();
 export interface WireVec3 { x: number; y: number; z: number }
 export interface WireRot { yaw: number; pitch: number }
 
-/** NaN/Inf in a decoded vector poisons whatever sim consumes it —
+/** NaN/Inf in a decoded vector poisons whatever sim consumes it - 
  *  one guard every wire-consumer funnel calls before trusting xyz. */
 export function finiteVec(v: { x: number; y: number; z: number }): boolean {
   return Number.isFinite(v.x) && Number.isFinite(v.y) && Number.isFinite(v.z);
@@ -56,11 +56,11 @@ export interface WirePosition {
   rotation: WireRot;
   velocity: WireVec3;
   seq: number;
-  /** Last inputMove seq the client consumed — anchors the server's
+  /** Last inputMove seq the client consumed - anchors the server's
    *  divergence probe so in-flight inputs don't read as drift. Absent
    *  on old 30-byte frames. */
   inputSeq?: number;
-  /** Held input state riding the volatile frame — the datagram-lane
+  /** Held input state riding the volatile frame - the datagram-lane
    *  answer to inputMove: a superseding stream where a lost packet
    *  costs nothing because the next frame carries the same state.
    *  Trailing fields; absent on frames <37 bytes. */
@@ -76,7 +76,7 @@ export interface WirePosition {
 
 export interface WireTickPlayer {
   playerId: string;
-  /** v3 numeric id — set on decode, 0 on v1/v2 frames. */
+  /** v3 numeric id - set on decode, 0 on v1/v2 frames. */
   wireId?: number;
   position: WireVec3;
   rotation: WireRot;
@@ -85,12 +85,12 @@ export interface WireTickPlayer {
   isDead: boolean;
   ping?: number;
   ski: number;
-  /** Status bitmask (STATUS_* bits from status.ts) — bits 4+. */
+  /** Status bitmask (STATUS_* bits from status.ts) - bits 4+. */
   status?: number;
-  /** Sheep meter 0-100, bots only — how pedestrian the server thinks
+  /** Sheep meter 0-100, bots only - how pedestrian the server thinks
    *  this bot is. Trailing byte; absent on older records. */
   sheep?: number;
-  /** Held jet input (0/1) — rides sheep's bit 7 (sheep caps at 100, so
+  /** Held jet input (0/1) - rides sheep's bit 7 (sheep caps at 100, so
    *  the high bit was dead space) at zero bytes-per-record cost. Remote
    *  dead-reckon burns thrust on it; absent on older frames. */
   jet?: number;
@@ -100,7 +100,7 @@ export function isWireFrame(u8: Uint8Array): boolean {
   return u8.length >= 2 && u8[0] === MAGIC;
 }
 
-// Quantizers — shared by both encoders so position and tick records can
+// Quantizers - shared by both encoders so position and tick records can
 // never drift out of sync (each would silently decode differently).
 function packVel(d: DataView, o: number, v: WireVec3): number {
   let off = o;
@@ -145,9 +145,9 @@ export function encodePosition(pos: WireVec3, rot: WireRot, vel: WireVec3, seq: 
   o = packVel(d, o, vel);
   o = packRot(d, o, rot);
   d.setUint16(o, Math.min(65_535, Math.max(0, Math.round(ping))), true); o += 2;
-  // Trailing inputSeq is optional — old 30-byte frames still decode.
+  // Trailing inputSeq is optional - old 30-byte frames still decode.
   if (inputSeq !== undefined) { d.setUint32(o, inputSeq >>> 0, true); o += 4; }
-  // Held input as a superseding stream: +3B, seq'd by inputSeq — the
+  // Held input as a superseding stream: +3B, seq'd by inputSeq - the
   // seq gate drops stale applies, a dropped frame costs nothing.
   if (input !== undefined) {
     d.setInt8(((o += 1) - 1), Math.round(input.forward));
@@ -165,7 +165,7 @@ export function encodePosition(pos: WireVec3, rot: WireRot, vel: WireVec3, seq: 
   return new Uint8Array(buf, 0, o);
 }
 
-/** Reusable decode target — position reports are the hottest inbound
+/** Reusable decode target - position reports are the hottest inbound
  *  message (~30Hz per player × every player), ~4 fresh objects each.
  *  All consumers copy field-wise inside the handler, so a per-socket
  *  slot is safe: the returned object aliases `into` until the next call. */
@@ -197,7 +197,7 @@ export function decodePosition(u8: Uint8Array, into?: WirePosition): WirePositio
   msg.inputSeq = mid >= 4 ? d.getUint32(o, true) : undefined;
   o += mid >= 4 ? 4 : 0;
   if (mid === 3 || mid >= 7) {
-    // The input slot recycles too — a frame without the tail must not
+    // The input slot recycles too - a frame without the tail must not
     // inherit a prior message's held bits.
     if (!msg.input) {msg.input = { forward: 0, right: 0, jump: 0, ski: 0, jet: 0 } as NonNullable<WirePosition['input']>;}
     msg.input.forward = d.getInt8(o); msg.input.right = d.getInt8(o + 1);
@@ -215,7 +215,7 @@ export function decodePosition(u8: Uint8Array, into?: WirePosition): WirePositio
   }
   if (!Number.isFinite(px) || !Number.isFinite(py) || !Number.isFinite(pz) ||
       !Number.isFinite(msg.velocity.x) || !Number.isFinite(msg.velocity.y) || !Number.isFinite(msg.velocity.z)) {return null;}
-  // Same bounds as the JSON validator's validateBody — the binary lane
+  // Same bounds as the JSON validator's validateBody - the binary lane
   // must refuse what the JSON lane refuses, and position is judge-mode
   // truth, so an absurd claim would become broadcast state.
   if (px * px + py * py + pz * pz > 8192 * 8192) {return null;}
@@ -306,8 +306,8 @@ export function decodeInputMove(u8: Uint8Array): WireInputMove | null {
 
 // ---- C→S JSON-over-binary ----
 // Any ClientMessage can ride the fast binary lane as framed JSON: combat
-// claims (shotFired/aoeShot/deploy/…) get the position lane's transit
-// instead of the JSON stream's — same validation, same ordering within
+// claims (shotFired/aoeShot/deploy/...) get the position lane's transit
+// instead of the JSON stream's - same validation, same ordering within
 // the lane, ~50ms earlier arrival on WT. Decode returns the JSON text;
 // the caller runs the normal parse+validate path on it.
 export function encodeWireJson(text: string): Uint8Array {
@@ -327,12 +327,12 @@ export function decodeWireJson(u8: Uint8Array): string | null {
 
 // ---- S→C tickUpdate ----
 
-// Position quantization for tick records: i32 × 0.04m at 4cm steps —
+// Position quantization for tick records: i32 × 0.04m at 4cm steps - 
 // sub-pixel on screen and self is never in the record set, so nothing
 // reconciles against it. i16×0.04 saturated at ±1310m: skiers past that
 // edge CLAMPED on the wire and read as parked at 1310.7 while the sim
 // kept moving (the dunes z-freeze desync). i32 keeps the same precision
-// with ±85Mm of range the world can't outgrow — the clamp below is now
+// with ±85Mm of range the world can't outgrow - the clamp below is now
 // dead-capacity safety, not a reachable bound.
 const POS_Q = 0.04;
 const packPos = (d: DataView, o: number, x: number, y: number, z: number): number => {
@@ -343,7 +343,7 @@ const packPos = (d: DataView, o: number, x: number, y: number, z: number): numbe
   return off;
 };
 
-/** Pre-encode one player's record — done ONCE per tick, shared across recipients. */
+/** Pre-encode one player's record - done ONCE per tick, shared across recipients. */
 export function encodeTickPlayer(p: WireTickPlayer): Uint8Array {
   const id = ENC.encode(p.playerId);
   const buf = new ArrayBuffer(1 + id.length + 12 + 6 + 2 + 2 + 2 + 1 + 1 + 1);
@@ -355,24 +355,24 @@ export function encodeTickPlayer(p: WireTickPlayer): Uint8Array {
   o = packPos(d, o, p.position.x, p.position.y, p.position.z);
   o = packVel(d, o, p.velocity);
   o = packRot(d, o, p.rotation);
-  // u8 clamped real hp at 255 — heavies/bots run 300+, which shipped as
+  // u8 clamped real hp at 255 - heavies/bots run 300+, which shipped as
   // 255 on the wire and desynced every StateHash check against truth.
   d.setUint16(o, Math.max(0, Math.min(65_535, Math.round(p.health))), true); o += 2;
   u8[((o += 1) - 1)] = p.ping === undefined ? 0 : Math.max(0, Math.min(255, Math.round(p.ping)));
   u8[((o += 1) - 1)] = (p.isDead ? 1 : 0) | (p.ski ? 2 : 0) | ((p.status ?? 0) & STATUS_MASK);
-  // Always present — records are concatenated without lengths, so an
+  // Always present - records are concatenated without lengths, so an
   // optional trailing byte would alias as the next record's idLen.
   u8[((o += 1) - 1)] = Math.max(0, Math.min(100, Math.round(p.sheep ?? 0))) | (p.jet ? 0x80 : 0);
   return new Uint8Array(buf, 0, o);
 }
 
-/** v3 record byte length — u16 wireId replaces the idLen+string prefix. */
+/** v3 record byte length - u16 wireId replaces the idLen+string prefix. */
 export const TICK_PLAYER_V3_BYTES = 2 + 12 + 6 + 2 + 2 + 2 + 1 + 1 + 1;
 /** Reusable encode target for hot paths (one per pooled record slot):
  *  the returned Uint8Array aliases `into.buf` until the next encode. */
 export interface TickEncodeScratch { buf: ArrayBuffer; u8: Uint8Array; d: DataView }
 export function tickEncodeScratch(): TickEncodeScratch {
-  // Sized for the largest record any encoder writes — v4's mask byte
+  // Sized for the largest record any encoder writes - v4's mask byte
   // pushes a full record to 30B (one over v3's fixed 29).
   const buf = new ArrayBuffer(TICK_PLAYER_V3_BYTES + 1);
   return { buf, u8: new Uint8Array(buf), d: new DataView(buf) };
@@ -394,12 +394,12 @@ export function encodeTickPlayerV3(wireId: number, p: WireTickPlayer, into?: Tic
 }
 
 /** Header + concatenated player records. ackSeq is per-recipient (echo of
- *  the client's last-received pos seq); tickSeq is the SERVER's frame seq —
+ *  the client's last-received pos seq); tickSeq is the SERVER's frame seq - 
  *  under an unordered transport receivers drop tickSeq <= lastTickSeq.
  *  inputAck is the tick-set confirm (Quantum-style): the highest inputMove
- *  seq the server has consumed for this recipient — the client prunes its
+ *  seq the server has consumed for this recipient - the client prunes its
  *  input journal against it and detects a starving command stream. */
-/** Reusable frame target — the fanout builds every recipient's frame
+/** Reusable frame target - the fanout builds every recipient's frame
  *  into ONE arena because each transport's send() consumes the bytes
  *  synchronously before the next recipient's encode overwrites them.
  *  Do NOT retain the returned view past the send call. */
@@ -417,7 +417,7 @@ export function encodeTickFrame(ackSeq: number, tickSeq: number, inputAck: numbe
   let u8!: Uint8Array, d;
   if (into) {
     if (into.buf.byteLength < total) {
-      // Grow to the next power-of-two above need — resize-once amortized.
+      // Grow to the next power-of-two above need - resize-once amortized.
       let cap = into.buf.byteLength;
       while (cap < total) {cap *= 2;}
       into.buf = new ArrayBuffer(cap);
@@ -442,11 +442,11 @@ export function encodeTickFrame(ackSeq: number, tickSeq: number, inputAck: numbe
     o += r.length;
   }
   // Scratch encodes hand back a view into the arena (cap-sized u8), not
-  // a fresh exact-fit array — senders must consume it before the next call.
+  // a fresh exact-fit array - senders must consume it before the next call.
   return into ? u8.subarray(0, total) : u8;
 }
 
-/** Reusable decode pool — pass the SAME object every call and slot
+/** Reusable decode pool - pass the SAME object every call and slot
  *  entries are mutated in place instead of allocating ~4 objects per
  *  player per frame. The returned `updates` view aliases the pool and
  *  is only valid until the next decode: consumers must copy any field
@@ -456,7 +456,7 @@ export interface TickDecodePool {
   /** v3/v4 frames resolve numeric ids through the room roster the 'wireIds'
    *  JSON events maintain; unresolved ids decode with playerId ''. */
   resolveId?: (wireId: number) => string | undefined;
-  /** v4 masked fields inherit per-wireId state decoded here — the SAME
+  /** v4 masked fields inherit per-wireId state decoded here - the SAME
    *  slots the updates view hands out, so retention stays on the pool's
    *  "valid until next decode" contract. Cleared by WireIdRoster on a
    *  fresh gameState. */
@@ -474,12 +474,12 @@ export function decodeTickFrame(u8: Uint8Array, pool?: TickDecodePool): { ackSeq
   const v1 = u8[1] === WIRE_TICK_V1;
   const v3 = u8[1] === WIRE_TICK_V3;
   const v4 = u8[1] === WIRE_TICK_V4;
-  // Minimum guaranteed bytes after the id — covers the whole record
+  // Minimum guaranteed bytes after the id - covers the whole record
   // minus the optional sheep byte (v1 f32 pos: 12+6+4+2+1+1, v2 i32
-  // pos: 12+6+4+2+1+1 — coincidentally both 26).
+  // pos: 12+6+4+2+1+1 - coincidentally both 26).
   const tail = 26;
   const slots = pool ? pool.slots : [];
-  // v4 records decode into their retained baseline objects in place —
+  // v4 records decode into their retained baseline objects in place - 
   // a frame that dies mid-way would leave half-applied state that later
   // deltas inherit. Track touched wireIds so a failure can evict them:
   // the corrupt frame degrades to a lost frame and heals on the next
@@ -501,7 +501,7 @@ export function decodeTickFrame(u8: Uint8Array, pool?: TickDecodePool): { ackSeq
       playerId = pool?.resolveId?.(wireId) ?? '';
     } else if (v4) {
       // Variable-length record: bounds-check each present group as it
-      // decodes — a truncated frame must die, not read past the buffer.
+      // decodes - a truncated frame must die, not read past the buffer.
       if (o + 15 > u8.length) {return fail();}
       wireId = d.getUint16(o, true); o += 2;
       playerId = pool?.resolveId?.(wireId) ?? '';
@@ -562,17 +562,17 @@ export function decodeTickFrame(u8: Uint8Array, pool?: TickDecodePool): { ackSeq
       }
       if (!v4HadBase && (mask & V4_MASK_FULL) !== V4_MASK_FULL) {
         // Mid-join window: a masked delta without a decode baseline is
-        // undecodable — inherited fields would read as zeros until the
+        // undecodable - inherited fields would read as zeros until the
         // next forced-full (~750ms). Drop it like a lost frame via the
         // empty-id convention; the full record heals it.
         u.playerId = '';
         continue;
       }
       if (u.health === 0 && !u.isDead) {
-        // Impossible state — the encoder's wire-row-coherent invariant
+        // Impossible state - the encoder's wire-row-coherent invariant
         // (isDead || health>0) means hp0+alive can ONLY be corruption:
         // misaligned bytes, a recycled baseline, a torn frame. Left alone
-        // it persists FOREVER — hp is masked out of every delta until it
+        // it persists FOREVER - hp is masked out of every delta until it
         // changes, so a phantom-dead ghost survives until the next full.
         // Drop the row AND the poisoned baseline: baseline-less deltas
         // self-drop above, and the next periodic full reseeds cleanly.
@@ -608,13 +608,13 @@ export function decodeTickFrame(u8: Uint8Array, pool?: TickDecodePool): { ackSeq
     u.jet = (sheep & 0x80) === 0 ? 0 : 1;
     u.sheep = (sheep & 0x7F) > 0 ? sheep & 0x7F : undefined;
   }
-  // No slice: the pooled slots array outlives the frame — consumers loop
+  // No slice: the pooled slots array outlives the frame - consumers loop
   // to `count` so a fresh updates[] per 30Hz frame stops being an alloc.
   return { ackSeq, tickSeq, inputAck, updates: slots, count };
 }
 
 /** Receiver-side v3 roster: feed every JSON message through feed() and
- *  pass `pool` to decodeTickFrame — handles the gameState snapshot and
+ *  pass `pool` to decodeTickFrame - handles the gameState snapshot and
  *  'wireIds' deltas in one place (probes, netbot, replay tools). */
 export class WireIdRoster {
   readonly ids = new Map<number, string>();
@@ -627,7 +627,7 @@ export class WireIdRoster {
         if (this.ids.has(n)) {this.pool.byId?.delete(n);}
         this.ids.set(n, pid);
       }
-      // A retired id's decode baseline dies with it — a later reissue
+      // A retired id's decode baseline dies with it - a later reissue
       // must seat a fresh full record, never inherit the old owner's.
       for (const id of (m as { remove?: number[] }).remove ?? []) {this.pool.byId?.delete(Number(id));}
     } else if (m.type === 'gameState') {
@@ -643,30 +643,30 @@ export class WireIdRoster {
 
 /** tickSeq → server time: frames run at CONFIG.tickRate (20Hz = 50ms).
  *  Snapshot timelines must be stamped with this, not packet-arrival
- *  wall time — arrival stamps fold transport jitter into the render
+ *  wall time - arrival stamps fold transport jitter into the render
  *  position itself (the rubberband source). */
 export const SERVER_TICK_MS = 50;
-/** One sim quantum in seconds — server stepAll loops and client replays
+/** One sim quantum in seconds - server stepAll loops and client replays
  *  must agree or every edge/replay drifts one quantum per miss. */
 export const SIM_TICK_DT = SERVER_TICK_MS / 1000;
 
-/** Combat noise ring TTL — server `noises` and the client senses mirror
+/** Combat noise ring TTL - server `noises` and the client senses mirror
  *  must agree or offline bots hear less than online ones. */
 export const NOISE_TTL_MS = 2000;
 
-/** v4 record delta mask bits (position is unconditional — a record only
+/** v4 record delta mask bits (position is unconditional - a record only
  *  exists when its carrier moved enough to matter, and pos is the load-
  *  bearing field interp can never inherit). */
 export const V4_MASK_VEL = 0x02;
 export const V4_MASK_ROT = 0x04;
 export const V4_MASK_HP_PING = 0x08;
 export const V4_MASK_FLAGS_SHEEP = 0x10;
-/** All groups present — the encoder's "fresh" record carries every bit,
+/** All groups present - the encoder's "fresh" record carries every bit,
  *  which is also the ONLY record a baseline-less decoder may accept. */
 export const V4_MASK_FULL = V4_MASK_VEL | V4_MASK_ROT | V4_MASK_HP_PING | V4_MASK_FLAGS_SHEEP;
 
 /** Basis depth: each encode masks against the state from this many
- *  encodes ago, so a field that changed once rides the wire K times —
+ *  encodes ago, so a field that changed once rides the wire K times - 
  *  a dropped datagram (or short burst) self-heals on the next frame
  *  instead of waiting on the forced full. Per-client acked baselines
  *  would be tighter still, but cost an encode per recipient; this
@@ -680,7 +680,7 @@ interface V4Snap {
   hp: number; flags: number; sheepJet: number;
 }
 
-/** Encoder-side retained state per record slot — a ring of the last
+/** Encoder-side retained state per record slot - a ring of the last
  *  V4_BASIS_DEPTH wire-QUANTIZED states, so the mask decision matches
  *  what the receiver will have, not the pre-quantization floats.
  *  `wireId` detects slot reuse: a reassigned wireId forces a full
@@ -697,7 +697,7 @@ export function v4Last(): V4Last {
  *  Full record = 30B, minimum delta = 15B. */
 export function encodeTickPlayerV4(wireId: number, p: WireTickPlayer, into: TickEncodeScratch, last: V4Last, forceFull: boolean): Uint8Array {
   const { buf, u8, d } = into;
-  // Quantize first — the mask compares wire values, so sub-LSB wiggle
+  // Quantize first - the mask compares wire values, so sub-LSB wiggle
   // doesn't churn bytes for nothing.
   const velX = Math.round(p.velocity.x * 10), velY = Math.round(p.velocity.y * 10), velZ = Math.round(p.velocity.z * 10);
   const yaw = Math.round(((p.rotation.yaw % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2) * (65_535 / (Math.PI * 2)));
@@ -724,7 +724,7 @@ export function encodeTickPlayerV4(wireId: number, p: WireTickPlayer, into: Tick
   if (mask & V4_MASK_HP_PING) { d.setUint16(o, hp, true); o += 2; u8[((o += 1) - 1)] = pingB; }
   if (mask & V4_MASK_FLAGS_SHEEP) { u8[((o += 1) - 1)] = flags; u8[((o += 1) - 1)] = sheepJet; }
   // A fresh basis reseeds every slot so subsequent deltas mask against
-  // THIS state — the K-send redundancy window starts clean, not against
+  // THIS state - the K-send redundancy window starts clean, not against
   // whatever the retired owner's history still held.
   if (fresh) {
     for (const s of last.slots) {
@@ -743,7 +743,7 @@ export function encodeTickPlayerV4(wireId: number, p: WireTickPlayer, into: Tick
  *  record. Masked-out groups emit the receiver's retained slot values,
  *  so a >600m speck keeps dead-reckoning its last-seen velocity instead
  *  of paying 10B/record for a refresh it can't resolve on screen anyway
- *  (15-20B vs 25-30B). Never substitute on force sends — knockback
+ *  (15-20B vs 25-30B). Never substitute on force sends - knockback
  *  extrapolation needs the vel. Writes into `into` like the encoders. */
 export function sparseV4Record(rec: Uint8Array, into: TickEncodeScratch): Uint8Array {
   const mask = rec[2]! & ~(V4_MASK_VEL | V4_MASK_ROT);
@@ -799,7 +799,7 @@ export function encodeBallSegment(s: WireBallSegment): Uint8Array {
     (s.enraged ? 1 : 0) | (s.damp ? 2 : 0) | (s.tp ? 4 : 0) | (idBytes ? 8 : 0));
   // Float32, not tenths: the client replays the pull with these timers and
   // ±0.05s of quantization error compounds into meters of divergence at
-  // bounces — the last mid-leg mismatch after grid-locking.
+  // bounces - the last mid-leg mismatch after grid-locking.
   d.setFloat32(o, s.et, true); o += 4;
   d.setFloat32(o, s.slowT, true); o += 4;
   if (s.tp) {
@@ -818,16 +818,16 @@ export function decodeBallSegment(u8: Uint8Array): WireBallSegment | null {
   return decodeBallSegmentAt(u8, 0)?.seg ?? null;
 }
 
-/** Batch container: one frame per tick carries every ball segment —
+/** Batch container: one frame per tick carries every ball segment - 
  *  ~250 tiny reliable frames/s at 25 balls become ≤20/s. */
-export const WIRE_BALLBATCH = 0x0A; // 0x04/0x05 are tick-family tags — lane routers treat them as tickUpdate
+export const WIRE_BALLBATCH = 0x0A; // 0x04/0x05 are tick-family tags - lane routers treat them as tickUpdate
 
 // ---- S→C projectile edges (~45% of client down at 32 seats as JSON) ----
 // create: ~46B+shotId vs ~200B JSON; gone: ~18B+shotId vs ~120B JSON.
 export const WIRE_PROJSPAWN = 0x0B;
 export const WIRE_PROJGONE = 0x0C;
 /** Per-conn tick coalescing: everything a socket earns in one tick
- *  (tick frame + in-tick events) ships as ONE send — u16 len-prefixed
+ *  (tick frame + in-tick events) ships as ONE send - u16 len-prefixed
  *  subframes. Cuts socket-write syscalls ~3-4× under combat. */
 export const WIRE_BATCH = 0x0D;
 /** Mid-flight bounce keyframe: the authority shell reflected off dirt -
@@ -838,7 +838,7 @@ export const WIRE_PROJBOUNCE = 0x1A;
 export function encodeBatch(frames: Uint8Array[], into?: Uint8Array): Uint8Array {
   let n = 2;
   for (const f of frames) {n += 2 + f.length;}
-  // `into` callers pass a send-consumed-synchronously scratch — the view
+  // `into` callers pass a send-consumed-synchronously scratch - the view
   // is overwritten by the next batch, so it's only safe where the send
   // copies at call time (uWS does).
   const out = into && into.byteLength >= n ? into.subarray(0, n) : new Uint8Array(n);
@@ -849,7 +849,7 @@ export function encodeBatch(frames: Uint8Array[], into?: Uint8Array): Uint8Array
   return out;
 }
 
-/** Iterate a batch's len-prefixed subframes — each is a complete wire
+/** Iterate a batch's len-prefixed subframes - each is a complete wire
  *  frame; a truncated tail just ends the walk (subframe zeroed). */
 export function* iterBatch(u8: Uint8Array): Generator<Uint8Array> {
   const d = new DataView(u8.buffer, u8.byteOffset, u8.byteLength);
@@ -862,7 +862,7 @@ export function* iterBatch(u8: Uint8Array): Generator<Uint8Array> {
   }
 }
 
-// ---- C→S binary claims (skip the JSON text lane entirely — the
+// ---- C→S binary claims (skip the JSON text lane entirely - the
 // decode IS the validation: bounded reads + finite checks at the byte
 // boundary, then the trusted dispatch path like position/inputMove) ----
 
@@ -870,7 +870,7 @@ export const WIRE_JUMP = 0x0E;
 export const WIRE_JETPACK = 0x0F;
 export const WIRE_SHOT = 0x10;
 
-/** jump / jetpack: `{ type, position }` — 14B vs ~85B JSON. */
+/** jump / jetpack: `{ type, position }` - 14B vs ~85B JSON. */
 export function encodePosClaim(kind: number, pos: WireVec3): Uint8Array {
   const buf = new ArrayBuffer(14);
   const u8 = new Uint8Array(buf);
@@ -890,7 +890,7 @@ export function decodePosClaim(u8: Uint8Array, kind: number): { position: WireVe
 
 /** shotFired: weaponType u8 + presence flags + optional pos/dir/shotId
  *  + fireAt f64. Field PRESENCE is semantic (a bare intent's absent dir
- *  must not spawn a shell) — flags mirror the JSON message exactly.
+ *  must not spawn a shell) - flags mirror the JSON message exactly.
  *  ~12-45B vs ~190B JSON. */
 export function encodeShot(s: { weaponType: number; pos?: WireVec3; dir?: WireVec3; shotId?: string; fireAt?: number }): Uint8Array {
   const sid = s.shotId ? ENC.encode(s.shotId) : null;
@@ -939,9 +939,9 @@ export function decodeShot(u8: Uint8Array): { weaponType: number; pos?: WireVec3
   return r;
 }
 
-/** S→C playerHit — the hot combat event (~160B JSON → ~20B). Ids are
+/** S→C playerHit - the hot combat event (~160B JSON → ~20B). Ids are
  *  room wireIds (u16); shooterWid 0 = 'environment'. Presence flags
- *  cover armor/shotId/gd — the same optional fields the JSON carries. */
+ *  cover armor/shotId/gd - the same optional fields the JSON carries. */
 export const WIRE_HIT = 0x13;
 
 export interface WireHit { targetWid: number; shooterWid: number; damage: number; health: number; armor?: number; seq?: number; shotId?: string; gd?: number }
@@ -980,15 +980,15 @@ export function decodeHit(u8: Uint8Array): WireHit | null {
   return r;
 }
 
-// ---- S→C binary event relays (the wireId+pos family — same pattern as
+// ---- S→C binary event relays (the wireId+pos family - same pattern as
 // WIRE_HIT, decoded through the normal message() dispatch) ----
 
 /** Outbound event-frame ring: encoders write through a shared DataView
  *  into the next slot, return a sized subarray view. A frame stays valid
  *  until EV_SLOTS further encodes (~10+ ticks of headroom at real event
- *  rates) — the collect path consumes at tick-end flush, immediate sends
+ *  rates) - the collect path consumes at tick-end flush, immediate sends
  *  at ws.send(). Anything retained longer (the reclaim journal, segment
- *  queues) MUST copy — that's one slice() per journaled event instead
+ *  queues) MUST copy - that's one slice() per journaled event instead
  *  of a buffer+view+DataView alloc per encode. len > EV_SLOT falls back
  *  to a normal alloc, so callers never branch. */
 const EV_SLOTS = 128;
@@ -1009,7 +1009,7 @@ export function evScratch(len: number): { u8: Uint8Array; dv: DataView } {
   return { u8, dv: evDv };
 }
 
-/** True when `u8` is a view into the shared ring — any sink that RETAINS
+/** True when `u8` is a view into the shared ring - any sink that RETAINS
  *  the frame past the next evScratch() call must copy. Queued outbox
  *  frames are the hazard: >128 distinct encodes before flush wraps the
  *  ring and rewrites the queued bytes into a different event. */
@@ -1049,7 +1049,7 @@ export function decodeWidPos(u8: Uint8Array, kind: number): { wid: number; pos: 
   return r;
 }
 
-/** playerShot cosmetic relay — pos/dir presence flags mirror the JSON. */
+/** playerShot cosmetic relay - pos/dir presence flags mirror the JSON. */
 export function encodeShotEv(wid: number, weaponType: number | undefined, pos?: WireVec3, dir?: WireVec3): Uint8Array {
   const len = 6 + (pos ? 12 : 0) + (dir ? 12 : 0);
   const { u8, dv } = evScratch(len);
@@ -1086,7 +1086,7 @@ export function decodeShotEv(u8: Uint8Array): { wid: number; weaponType?: number
   return r;
 }
 
-/** knockback — victim-only send: wid + pos + force + pull/yank flags. */
+/** knockback - victim-only send: wid + pos + force + pull/yank flags. */
 export function encodeKnock(wid: number, pos: WireVec3, force: number, pull?: boolean, yank?: boolean): Uint8Array {
   const { u8, dv } = evScratch(21);
   const b = u8.byteOffset;
@@ -1108,7 +1108,7 @@ export function decodeKnock(u8: Uint8Array): { wid: number; pos: WireVec3; force
   return { wid: d.getUint16(2, true), pos: { x, y, z }, force, ...(flags & 1 ? { pull: true } : {}), ...(flags & 2 ? { yank: true } : {}) };
 }
 
-/** playerKill — durable journal event: shooter/target wireIds + optional
+/** playerKill - durable journal event: shooter/target wireIds + optional
  *  weapon (0xFF = none), streak u16, air f32, steal bit. */
 export function encodeKill(k: { shooterWid: number; targetWid: number; weapon?: number; streak?: number; air?: number; steal?: boolean; at?: { x: number; y: number; z: number } }): Uint8Array {
   const len = 8 + (k.streak === undefined ? 0 : 2) + (k.air === undefined ? 0 : 4) + (k.at === undefined ? 0 : 12);
@@ -1150,14 +1150,14 @@ export function decodeKill(u8: Uint8Array): { shooterWid: number; targetWid: num
 
 export interface WireProjSpawn {
   projId: number;          // numeric tail of 'sp-N'
-  ownerWireId: number;     // room wireId — receiver resolves via its roster
+  ownerWireId: number;     // room wireId - receiver resolves via its roster
   weaponType: number;
   pellet: number | undefined;
   age: number;             // server shell age (lagS) at emit
-  t: number;               // server wall ms — client computes transit via clockOffset
+  t: number;               // server wall ms - client computes transit via clockOffset
   position: WireVec3;
   velocity: WireVec3;
-  shotId: string | undefined; // owner's bind nonce — meaningless to others
+  shotId: string | undefined; // owner's bind nonce - meaningless to others
   /** Shell variant (PROJVAR_*): a spawn-time modifier the replica must
    *  show - e.g. a chambered spear's charged trail. Trailing byte so
    *  old readers round-trip clean (fizzle set the precedent). */

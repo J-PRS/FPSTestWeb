@@ -2,7 +2,7 @@ import { describe, expect, it } from 'bun:test';
 import { mkRoom, firstPlayer, pin, step, watch } from './harness.ts';
 import type { MapSpec } from '../../../shared/mapSpec.ts';
 
-// Authored base assets — the Tribes generator economy: spec `deploys`
+// Authored base assets - the Tribes generator economy: spec `deploys`
 // seeds live structures at room open; they take blast damage, go DOWN
 // (not gone) on death, come back on a long fuse, and a repair tech can
 // weld one back early. A dead generator darkens its team's other assets.
@@ -62,7 +62,7 @@ describe('base assets', () => {
     expect(gen.respawnT).toBe(0);
   });
 
-  it('enemy welders get refused — base assets weld friendly-side only', () => {
+  it('enemy welders get refused - base assets weld friendly-side only', () => {
     const room = mkRoom(SPEC, 'ctf');
     room.players.addPlayer('foe', 'bravo', 'none', 'medium');
     pin(room, 'foe', { x: -110, y: 0, z: 0 });
@@ -70,14 +70,14 @@ describe('base assets', () => {
     expect(room.deployables.repair('foe', gen.id)).toBe('enemy');
   });
 
-  it('a floating or buried plant claim grounds at the surface — server owns the landing spot', () => {
+  it('a floating or buried plant claim grounds at the surface - server owns the landing spot', () => {
     const room = mkRoom({}, 'dm');
     room.players.addPlayer('p1', 'alpha', 'none', 'medium');
     const p = firstPlayer(room);
     pin(room, 'p1', { x: 0, y: 29, z: 0 });
     p.beltCharges = 10;
     const TERRAIN_Y = (60 / 255) * 125; // flat harness field
-    // 30m in the air is not a pod landing — the replica grounds it.
+    // 30m in the air is not a pod landing - the replica grounds it.
     expect(room.deployables.handleDeploy('p1', 'turret', { x: 1, y: TERRAIN_Y + 30, z: 0 })).toBe(true);
     const grounded = [...room.deployables.items.values()].find(d => d.kind === 'turret')!;
     expect(grounded.pos.y).toBeCloseTo(TERRAIN_Y, 1);
@@ -87,7 +87,7 @@ describe('base assets', () => {
     expect(trusted.pos.y).toBeCloseTo(TERRAIN_Y + 1.5, 1);
   });
 
-  it('players cannot plant cap-0 kinds — generators are authored only', () => {
+  it('players cannot plant cap-0 kinds - generators are authored only', () => {
     const room = mkRoom({}, 'dm');
     room.players.addPlayer('p1', 'alpha', 'none', 'medium');
     const p = firstPlayer(room);
@@ -98,7 +98,7 @@ describe('base assets', () => {
     expect(p.beltCharges).toBe(10);
   });
 
-  it('base sentry flies a real bolt — blast lands at the lead point, teammates exempt', () => {
+  it('base sentry flies a real bolt - blast lands at the lead point, teammates exempt', () => {
     const room = mkRoom({
       deploys: [{ kind: 'baseturret', pos: { x: 0, y: 0, z: 0 }, team: 'alpha' }],
     }, 'ctf');
@@ -111,11 +111,11 @@ describe('base assets', () => {
     const ally = room.players.getPlayer('ally')!;
     const maxFoe = foe.health, maxAlly = ally.health;
 
-    step(room, Math.ceil(1.6 / 0.05));  // fire interval elapses — bolt launches
+    step(room, Math.ceil(1.6 / 0.05));  // fire interval elapses - bolt launches
     expect(w.count('sentryShot')).toBeGreaterThan(0);
     step(room, Math.ceil(0.5 / 0.05));  // ~0.38s flight: the shell lands
     expect(foe.health).toBeLessThan(maxFoe);
-    // base:alpha owner is not a player row — the friendly gate must still
+    // base:alpha owner is not a player row - the friendly gate must still
     // exempt the sentry's own team or its splash chews defenders.
     expect(ally.health).toBe(maxAlly);
   });

@@ -36,12 +36,12 @@ for (const [f, list] of byF) {
       const nl = s.match(/^(\s*(?:const|let|var)\s+[A-Za-z_$][\w$]*)/)[1].split(/[\s=]/).pop();
       const stmt = `${ind}${tgt} ${op} ${rhs};`;
       const decl = `${pre.replace(/=\s*$/, '= ' + tgt + ';')}${tail.trim()}`;
-      // if op is plain '=', target may not exist yet as a read — x = T is fine
+      // if op is plain '=', target may not exist yet as a read - x = T is fine
       src[i] = stmt + '\n' + ind + decl.trimStart();
       n++; done.add(i); continue;
     }
 
-    // Shape B: `s.prop = (G += 1)` — non-declaration with parenthesized assign RHS
+    // Shape B: `s.prop = (G += 1)` - non-declaration with parenthesized assign RHS
     m = s.match(new RegExp(
       '^(\\s*[A-Za-z_$][\\w$]*(?:\\.[A-Za-z_$][\\w$]*|\\[[^\\]]+\\])*\\s*=\\s*)\\((' + LV + ')\\s*(\\?\\?=|\\+=|-=|\\*=|/=)\\s*([^;)]+)\\)(\\s*;.*)$'));
     if (m) {

@@ -31,7 +31,7 @@ import type { BlastArgs } from '../blastForce.js';
 import type { Targetable } from '../../entities/balls.js';
 import { nextShotId } from '../projectileRegistry.js';
 
-// Shot dir scratch — rebuilt per shot, never retained
+// Shot dir scratch - rebuilt per shot, never retained
 const _flakDir = new THREE.Vector3();
 const _meleeHitPos = new THREE.Vector3();
 const _meleeToT = new THREE.Vector3();
@@ -46,13 +46,13 @@ export interface FireHooks {
 // projectiles (or a melee sweep), kicks the viewmodel, and reports the shot
 // to the server. The explosion/impact side lives in combat.ts.
 // Muzzle lead: shells spawn at the EYE (FireEvent origin = player.pos)
-// so every shot's glow envelope materializes wrapped around the camera —
+// so every shot's glow envelope materializes wrapped around the camera - 
 // a half-meter push down the aim line clears the near plane. The CLAIMED
 // spawn moves too (same origin in the shot message), keeping server
 // tracking and remote replicas consistent with what the shooter sees.
 const MUZZLE_LEAD = 1;
 // Shoulder drop (third person only): the eye-point origin reads as
-// forehead-fired on the chase cam — a small parallel offset puts the
+// forehead-fired on the chase cam - a small parallel offset puts the
 // launch at chest/gun height. First person keeps the Quake rule:
 // spawn exactly on the aim line from the eye/crosshair. The offset
 // rides the claimed origin, so what the 3P shooter sees is what
@@ -122,13 +122,13 @@ function spawnProjectile(deps: CombatDeps, config: ProjectileConfig, e: FireArgs
   deps.lazyPlayer().lastFireAt = performance.now();
   _spawnOrigin.copy(e.origin).addScaledVector(e.dir, MUZZLE_LEAD);
   if (deps.lazyPlayer().thirdPerson) {_spawnOrigin.y -= SHOULDER_DROP;}
-  // INSTANT SHOOTING: pure client spawn — the predicted shell leaves
+  // INSTANT SHOOTING: pure client spawn - the predicted shell leaves
   // the live muzzle, always. (Rewind-mirroring the server's birth epoch
-  // made the spawn point ping-dependent — shells visibly spawned ~1m
+  // made the spawn point ping-dependent - shells visibly spawned ~1m
   // behind a fast skier and blended forward over ~150ms. The server
   // still rewinds its own authoritative shell; any arc divergence is
-  // an echo-bind problem, not a feel problem — trajDiv watches it.)
-  // Every spawn below claims a wire identity — the nonce is what binds
+  // an echo-bind problem, not a feel problem - trajDiv watches it.)
+  // Every spawn below claims a wire identity - the nonce is what binds
   // the projectileCreated echo back to this shell. Minting only for
   // needsServerTracking left untracked shells (bomblets, MRV children)
   // registering server-side with no id to link: 'no local shell' warns.
@@ -205,17 +205,17 @@ function wireProjectileHooks(deps: CombatDeps, p: Projectile, config: Projectile
 
 /** Send shot to server so remote clients see it (weaponType selects
  *  their visual config). The claim MUST carry the same
- *  inherited-velocity flight the Projectile sim runs — omitting
+ *  inherited-velocity flight the Projectile sim runs - omitting
  *  playerVel*0.5 makes the server's arcBlockedAt replay a slower,
  *  undeflected arc that clips walls the real shell cleared ("flight
  *  blocked" rejects on honest hits). Simmed weapons go claimless: the
- *  intent is all we send — the server spawns its own authoritative
+ *  intent is all we send - the server spawns its own authoritative
  *  shell and echoes shotId on projectileCreated, which
  *  linkOwnProjectile binds to this predicted shell. Contact and blast
  *  outcomes arrive as broadcasts. quiet = one pellet of a burst fan:
  *  the pull sends ONE intent and the server fans the whole spread
  *  itself, echoing a pellet index. Non-simmed shells (bomblets,
- *  cookoff scatter) are prediction-only — the server's own
+ *  cookoff scatter) are prediction-only - the server's own
  *  carrier/body sim owns every authoritative spawn, so nothing claims
  *  a spawn over the wire anymore. */
 function sendSpawnClaim(deps: CombatDeps, p: Projectile, config: ProjectileConfig, e: FireArgs, cfg2: ProjectileConfig, claim: { quiet: boolean; claimType?: number }): void {
@@ -234,7 +234,7 @@ function sendSpawnClaim(deps: CombatDeps, p: Projectile, config: ProjectileConfi
       dir: { x: e.dir.x, y: e.dir.y, z: e.dir.z },
       pos: { x: _spawnOrigin.x, y: _spawnOrigin.y, z: _spawnOrigin.z },
       // The claim carries our live velocity so the server spawns with
-      // the SAME inherited flight — the echo then matches prediction
+      // the SAME inherited flight - the echo then matches prediction
       // and reanchorTo converges to ~zero instead of a mid-air jink.
       vel: { x: e.playerVel.x, y: e.playerVel.y, z: e.playerVel.z },
       shotId: p.shotId ?? undefined,
@@ -243,7 +243,7 @@ function sendSpawnClaim(deps: CombatDeps, p: Projectile, config: ProjectileConfi
 }
 
 // Belt items release mid-throw-anim; compute fresh aim at release time
-// (player may be skiing fast — stale origin would be meters off)
+// (player may be skiing fast - stale origin would be meters off)
 function freshFireArgs(deps: CombatDeps): FireArgs {
   const player = deps.lazyPlayer();
   return {
@@ -258,7 +258,7 @@ function freshFireArgs(deps: CombatDeps): FireArgs {
 }
 
 // Belt loadout → the projectile it throws. Belt sticky reuses the
-// launcher's glue bomb — same fuse, same chain rule, hand-thrown arc.
+// launcher's glue bomb - same fuse, same chain rule, hand-thrown arc.
 const BELT_THROWS: Record<BeltItem, ProjectileConfig> = {
   disc: BELT_DISC_CONFIG,
   pushdisc: BELT_DISC_PUSH_CONFIG,
@@ -279,7 +279,7 @@ const BELT_THROWS: Record<BeltItem, ProjectileConfig> = {
 
 function onBelt(deps: CombatDeps, _e: FireArgs, item: BeltItem): void {
   const p = deps.lazyPlayer();
-  // Ordnance economy: a dry belt can't throw — server enforces the same
+  // Ordnance economy: a dry belt can't throw - server enforces the same
   // rule on the spawn claim, this gate just saves the animation/no-op.
   const config = BELT_THROWS[item] ?? BELT_DISC_CONFIG;
   const cost = beltThrowCost(config.weaponType);
@@ -308,17 +308,17 @@ function onBelt(deps: CombatDeps, _e: FireArgs, item: BeltItem): void {
     return;
   }
   if (p.beltCharges < cost) {return;}
-  // Some throws are a deliberate plant, not a flick — the anim stretch and
+  // Some throws are a deliberate plant, not a flick - the anim stretch and
   // the release delay must agree or the bomb leaves the hand early.
   const timeScale = BELT_THROW_TIME[item] ?? 1;
   deps.lazyViewModel()?.startThrow(timeScale);
-  // Dying mid wind-up must not release — the server rejects dead-player
+  // Dying mid wind-up must not release - the server rejects dead-player
   // claims, leaving a local ghost projectile.
   setTimeout((): void => {
     const pl = deps.lazyPlayer();
     if (pl.isDead || pl.beltCharges < cost) {return;}
     pl.beltCharges -= cost;
-    // The javelin's juice is the THROW — a speedline whip on release so a
+    // The javelin's juice is the THROW - a speedline whip on release so a
     // spear leaving the hand reads as force, not a lob.
     if (item === 'javelin') {deps.lazySpeedLines?.().burst();}
     spawnProjectile(deps, config, freshFireArgs(deps));
@@ -326,7 +326,7 @@ function onBelt(deps: CombatDeps, _e: FireArgs, item: BeltItem): void {
 }
 
 // Pellet fan (flak/shotgun): one trigger = a poisson-disc spread of
-// projectiles — even coverage without clumping, rotated per shot so the
+// projectiles - even coverage without clumping, rotated per shot so the
 // pattern isn't visually memorized. One shot sfx for the whole burst.
 function spawnFan(deps: CombatDeps, config: ProjectileConfig, e: FireArgs, count: number, spread: number): void {
   sfx.shoot(config.weaponType);
@@ -344,7 +344,7 @@ function spawnFan(deps: CombatDeps, config: ProjectileConfig, e: FireArgs, count
   const ux = ry * e.dir.z - rz * e.dir.y, uy = rz * e.dir.x - rx * e.dir.z, uz = rx * e.dir.y - ry * e.dir.x;
   const golden = Math.PI * (3 - Math.sqrt(5));
   const registry = deps.world.projectileRegistry;
-  // Simmed fans ride ONE intent per pull — the server fans the spread
+  // Simmed fans ride ONE intent per pull - the server fans the spread
   // itself and echoes pellet indices, so each predicted pellet registers
   // under its own `${pullId}#${idx}` slot for the echo bind.
   const pullId = simmed ? nextShotId(registry) : '';
@@ -375,15 +375,15 @@ function spawnFan(deps: CombatDeps, config: ProjectileConfig, e: FireArgs, count
 }
 
 // Trigger dispatch: kick + spawn shape come from the def. 'beam' never
-// reaches here — combat.ts routes it to the lightning module, which owns
+// reaches here - combat.ts routes it to the lightning module, which owns
 // its own tick/raycast loop.
-/** Spend gates ahead of any spawn — a refused pull must not charge
+/** Spend gates ahead of any spawn - a refused pull must not charge
  *  energy or ammo, arm recoil, or draw a ghost shell prediction. */
 function spendFireGates(deps: CombatDeps, def: WeaponDef, e: FireArgs): boolean {
-  // Class lock ahead of every spend — a refused pull must not charge
+  // Class lock ahead of every spend - a refused pull must not charge
   // energy or ammo, and must not spawn the ghost shell prediction.
   if (!deps.lazyPlayer().armory.kitLocked && !classCanFire(deps.lazyPlayer().appliedClass, def.config.weaponType)) {return false;}
-  // Energy-paid weapons (Blaster): the jet tank IS the magazine — the
+  // Energy-paid weapons (Blaster): the jet tank IS the magazine - the
   // shared payShotCost gate keeps client prediction, server intent and
   // bot fire on one formula; a dry tank can't draw a ghost bolt.
   if (!payShotCost(def.config.weaponType, '', (): number => deps.lazyPlayer().energy,
@@ -456,7 +456,7 @@ function fireWeapon(deps: CombatDeps, def: WeaponDef, e: FireArgs): void {
 }
 
 // Terrain contact: march the fist ray against the heightfield. A swing
-// that reaches dirt relocates the whole punch FX to the contact point —
+// that reaches dirt relocates the whole punch FX to the contact point - 
 // punching the ground should read as punching the ground, not air near it.
 function meleeGroundContact(playerPos: THREE.Vector3, dir: THREE.Vector3, terrain: ReturnType<CombatDeps['lazyTerrain']>): THREE.Vector3 | null {
   for (let d = 0.4; d <= MELEE_RANGE; d += 0.4) {
@@ -470,7 +470,7 @@ function meleeGroundContact(playerPos: THREE.Vector3, dir: THREE.Vector3, terrai
 
 // Swing presentation: the swipe that sells the arc, the punch puff at
 // the resolved contact point, a scorch + dirt spray + thud on terrain
-// hits, and the camera kick. All visuals — the damage/force side stays
+// hits, and the camera kick. All visuals - the damage/force side stays
 // in melee() below.
 //
 // The FX are TIMED TO THE ANIMATION, not to the keypress: the whoosh
@@ -482,13 +482,13 @@ function meleeSwingFx(deps: CombatDeps, e: FireArgs, fxPos: THREE.Vector3, groun
   const player = deps.lazyPlayer();
   const stats = getWeaponStats(WeaponType.Melee);
   const landed = hitAt.length > 0;
-  deps.lazyViewModel()?.swing(landed); // landed = connect dwell — the hammer stops on them
+  deps.lazyViewModel()?.swing(landed); // landed = connect dwell - the hammer stops on them
   // The whoosh and the slash arc belong to the STRIKE, not to the press:
   // the smear appearing a frame after the keypress read as a white flash
   // that landed before the hammer did.
   window.setTimeout((): void => {
     sfx.shoot(WeaponType.Melee);
-    // The slash arc — the actual "swing" read. One smear along the chop
+    // The slash arc - the actual "swing" read. One smear along the chop
     // (the hammer smacks sideways), pinned to the camera so it can't lag
     // behind at speed. It peaks with the contact and fades after it.
     swingArcView(deps.lazyScene(), deps.lazyCamera());
@@ -504,10 +504,10 @@ function meleeSwingFx(deps: CombatDeps, e: FireArgs, fxPos: THREE.Vector3, groun
       // The number pops WITH the hit, not with the press.
       for (const h of hitAt) {deps.lazyDamageNumbers().spawn(h, MELEE_DAMAGE, '#aaddff', deps.lazyCamera());}
       deps.lazyHud().showHitMarker();
-      // The crack that sells it — positional impact on a confirmed hit.
+      // The crack that sells it - positional impact on a confirmed hit.
       sfx.at(at, 'impact', 1);
       sfx.hitMarker(true);
-      // Contact sparks + a shake bump — feedback that says HOW HARD.
+      // Contact sparks + a shake bump - feedback that says HOW HARD.
       fxPuff(at, {
         count: 10, pos: [0.3, 0.3, 0.3],
         velMin: [-5, 1, -5], velMax: [5, 6, 5],
@@ -519,7 +519,7 @@ function meleeSwingFx(deps: CombatDeps, e: FireArgs, fxPos: THREE.Vector3, groun
     if (groundHit) {
       if (deps.world.scorches.length >= SCORCH_MAX) {deps.world.scorches.shift()!.dispose();}
       deps.world.scorches.push(new ScorchDecal(deps.lazyScene(), deps.lazyTerrain(), groundHit, 1.4));
-      // Dirt spray kicked up off the fist — brown, gravity-bound, short.
+      // Dirt spray kicked up off the fist - brown, gravity-bound, short.
       fxPuff(groundHit, {
         count: 14, pos: [0.4, 0.1, 0.4],
         velMin: [-3.5, 2.5, -3.5], velMax: [3.5, 8, 3.5],
@@ -534,23 +534,23 @@ function meleeSwingFx(deps: CombatDeps, e: FireArgs, fxPos: THREE.Vector3, groun
   }, SWING_CONTACT_T * 1000);
 }
 
-// Melee sweep — the arc check happens around a point pushed forward
+// Melee sweep - the arc check happens around a point pushed forward
 // centered ahead of the fist so the puncher is outside its own radius.
 function melee(deps: CombatDeps, hooks: FireHooks, e: FireArgs): void {
   fadeChambered(deps, WeaponType.Melee);
   const player = deps.lazyPlayer();
   const stats = getWeaponStats(WeaponType.Melee);
-  player.lastFireAt = performance.now(); // decloak-on-fire — see spawnProjectile
+  player.lastFireAt = performance.now(); // decloak-on-fire - see spawnProjectile
   _meleeHitPos.copy(player.pos).addScaledVector(e.dir, MELEE_RANGE * 0.7);
 
   const groundHit = meleeGroundContact(player.pos, e.dir, deps.lazyTerrain());
 
   // Connected rooms pay the creature cone from the swing intent itself
-  // (server derives pos/dir) — claiming the contact too would double-pay.
+  // (server derives pos/dir) - claiming the contact too would double-pay.
   const serverPaid = deps.lazyNetworkManager()?.authoritySims() === true;
 
   // Hit positions are banked; the FEEDBACK fires on the animation's
-  // contact frame (see meleeSwingFx). The damage itself resolves now —
+  // contact frame (see meleeSwingFx). The damage itself resolves now - 
   // the server adjudicates the swing intent, and a late damage apply
   // would desync the predicted health.
   const hitAt: THREE.Vector3[] = [];
@@ -561,17 +561,17 @@ function melee(deps: CombatDeps, hooks: FireHooks, e: FireArgs): void {
     if (dist > MELEE_RANGE + (t.hitRadius ?? t.radius)) {continue;}
     _meleeToT.divideScalar(dist || 1);
     if (_meleeToT.dot(e.dir) < MELEE_ARC_DOT) {continue;}
-    t.applyKnockback(player.pos, stats.knockbackForce, true); // directed shove — server recomputes the same impulse in meleeSweep
+    t.applyKnockback(player.pos, stats.knockbackForce, true); // directed shove - server recomputes the same impulse in meleeSweep
     hitAt.push(t.pos.clone());
     deps.reportTargetDamage?.(t, MELEE_DAMAGE);
     if (t.takeDamage(MELEE_DAMAGE, { serverPaid })) {hooks.onTargetDestroyed(t, t.vel, WeaponType.Melee);}
     else if (!t.hideHealthBar) {deps.lazyHealthBarSystem().spawnBall(t, MELEE_DAMAGE, t.health);}
   }
 
-  // Swing FX — the swing itself plus the contact-frame feedback.
+  // Swing FX - the swing itself plus the contact-frame feedback.
   meleeSwingFx(deps, e, groundHit ?? _meleeHitPos, groundHit, hitAt);
 
-  // The swing intent rides shotFired — the server derives the arc point
+  // The swing intent rides shotFired - the server derives the arc point
   // itself and relays the fire for observers. pos rides along so the
   // sweep anchors at the claimed eye, not an estimated rewind.
   const networkManager = deps.lazyNetworkManager();

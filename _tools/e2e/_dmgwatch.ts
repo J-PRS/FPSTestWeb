@@ -10,7 +10,7 @@ const URL = process.argv[3]
 const c = await launchClient(URL);
 try {
   await c.waitFor(`window.__test && window.__test.networkManager && window.__test.networkManager.isConnected()`, 90000);
-  console.log(`connected — observing ${SECS}s`);
+  console.log(`connected - observing ${SECS}s`);
   await new Promise((r) => setTimeout(r, SECS * 1000));
   const parity = await c.test<any>(`JSON.stringify(window.__test.parity)`);
   console.log('parity census:', parity);

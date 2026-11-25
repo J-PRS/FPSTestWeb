@@ -11,7 +11,7 @@ import type { SnapshotPlayer } from '../../../shared/protocol.js';
 // drives the WHOLE loop under seeded chaos (roster churn, health/liveness
 // drift, lost + reordered snapshot replies, cooldown timing) and asserts the
 // invariant: after every snapshot reply the client roster converges to
-// server truth — membership, health, liveness — with no ghosts.
+// server truth - membership, health, liveness - with no ghosts.
 // Everything funnels through the real wireStateDebug path.
 
 function mulberry(seed: number): () => number {
@@ -63,12 +63,12 @@ describe('stateDebug heal-loop conformance fuzz', (): void => {
       const rnd = mulberry(seed);
       const { nm, remotePlayers, localPlayer } = mk();
       const server = new Map<string, ServerP>();
-      // Pending snapshot replies ride a queue that can be dropped/reordered —
+      // Pending snapshot replies ride a queue that can be dropped/reordered - 
       // exactly what a WAN does to the request→reply pair.
       const replyQueue: SnapshotPlayer[][] = [];
 
       const fireCheck = (): void => {
-        // 'zz' can never equal the computed FNV — every call is a mismatch,
+        // 'zz' can never equal the computed FNV - every call is a mismatch,
         // so every pending reply heals. Server id must always include the
         // local player (real snapshots do).
         nm.onStateHash?.('zz', 1, server.size + 1, Date.now());
@@ -90,7 +90,7 @@ describe('stateDebug heal-loop conformance fuzz', (): void => {
           const id = `srv-${Math.floor(rnd() * 1e6)}`;
           server.set(id, { id, x: rnd() * 100, y: rnd() * 50, z: rnd() * 100, health: Math.floor(rnd() * 101), isDead: rnd() < 0.1 });
         } else if (roll < 0.5) {
-          // Server drops a player — lost playerLeft.
+          // Server drops a player - lost playerLeft.
           server.delete(ids[Math.floor(rnd() * ids.length)]!);
         } else if (roll < 0.7) {
           // Server mutates: combat drift / liveness flip.
@@ -124,7 +124,7 @@ describe('stateDebug heal-loop conformance fuzz', (): void => {
             nm.onSnapshot?.(last, Date.now());
           }
         }
-        // Cooldown breathing — the 5s gate is part of the loop under test.
+        // Cooldown breathing - the 5s gate is part of the loop under test.
         vi.advanceTimersByTime(Math.floor(rnd() * 6000));
       }
 

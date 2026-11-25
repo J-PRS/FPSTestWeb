@@ -1,4 +1,4 @@
-// Static host for client/public on 127.0.0.1:5500 — tailscale serve proxies
+// Static host for client/public on 127.0.0.1:5500 - tailscale serve proxies
 // the tailnet port here. servers.html pulls its data from play.jprice.app,
 // so the static files are all this needs. Bare "/" lands on servers.html.
 const ROOT = new URL('../client/public/', import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1');

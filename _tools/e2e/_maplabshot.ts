@@ -1,4 +1,4 @@
-// maplab field screenshot — verify terrain gen visuals (seams, presets).
+// maplab field screenshot - verify terrain gen visuals (seams, presets).
 import { launchClient, closeClient } from './browser.js';
 
 const url = process.env.MAPLAB_URL ?? 'http://localhost:5400/maplab.html';

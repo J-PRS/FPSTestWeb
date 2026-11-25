@@ -1,6 +1,6 @@
 // Log-ring contract: the buffer trims in amortized chunks (maxBufferSize +
 // TRIM_GRACE slack), never grows unbounded, and always keeps the newest
-// lines — the dump surface must survive a spam storm.
+// lines - the dump surface must survive a spam storm.
 import { describe, it, expect } from 'vitest';
 import { Logger } from '../core/Logger.js';
 

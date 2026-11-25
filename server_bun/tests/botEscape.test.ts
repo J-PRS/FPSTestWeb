@@ -45,7 +45,7 @@ it('a closing shell gets a perpendicular hop that keeps momentum', () => {
   expect(Math.abs(w.z)).toBeLessThan(1);
 });
 
-it('a runner inside 80m of the objective never jukes — arrival speed is the armor', () => {
+it('a runner inside 80m of the objective never jukes - arrival speed is the armor', () => {
   const objective = { x: 50, y: 0, z: 0 };
   const c = ctx({ runner: true, objective, threats: [{ x: 0, y: 0, z: 5 }] });
   expect(dodge(c, origin, dest, false)).toBe(dest);
@@ -73,7 +73,7 @@ it('hero senses see farther and hop longer', () => {
 
 // ---------- stuckBreak ----------
 
-it('progress keeps the straight line — no streak, no detour', () => {
+it('progress keeps the straight line - no streak, no detour', () => {
   const s = mkState();
   let p = { x: 0, y: 0, z: 0 };
   for (let i = 0; i < 40; i++) {
@@ -97,7 +97,7 @@ it('parked past the 1.5s window earns a streak + a walkable-route detour', () =>
   expect(Math.abs(w.z)).toBeLessThan(0.001);
 });
 
-it('a wall dead ahead sends the detour down the walkable side — the ramp sense', () => {
+it('a wall dead ahead sends the detour down the walkable side - the ramp sense', () => {
   // +x is a sheer face (g jumps to 8 within 3m); every other heading is flat
   const wall = (x: number, _z: number) => (x > 2 ? 8 : 0);
   const s = mkState();
@@ -106,7 +106,7 @@ it('a wall dead ahead sends the detour down the walkable side — the ramp sense
   expect(w).toBe(s.detour!);
   const d = Math.hypot(w.x - origin.x, w.z - origin.z);
   expect(d).toBeCloseTo(14, 6);
-  // the route with no face wins — lateral detour, not into the wall
+  // the route with no face wins - lateral detour, not into the wall
   expect(Math.abs(w.z)).toBeGreaterThan(7);
 });
 
@@ -121,7 +121,7 @@ it('pinned through a detour escalates to the jet burst', () => {
 });
 
 it('a posted anchor parked on its step is a hold, not a trap', () => {
-  // parked-by-choice = standing on the step the brain asked for — the
+  // parked-by-choice = standing on the step the brain asked for - the
   // same "arrived" test the watchdog applies to lastDest.
   const s = mkState();
   const post = { x: 1, y: 0, z: 0 };
@@ -143,17 +143,17 @@ it('the 4s goal-distance window catches an orbit the pinned check cannot', () =>
   const gd = Math.hypot(dest.x - p.x, dest.z - p.z);
   s.progressGoalD = gd + 2; // only 2m gained in 4s < 4m threshold
   const w = stuckBreak(s, 4.01, ctx(), p, dest);
-  // the ORBIT streak arms — the pinned streak correctly resets (the bot
+  // the ORBIT streak arms - the pinned streak correctly resets (the bot
   // displaced real distance in the same call's fast window)
   expect(s.orbitStreak).toBe(1);
   expect(s.escapeJetT).toBeCloseTo(1.8, 6); // 1.1 + orbitStreak*0.7
   expect(w).not.toBe(dest);
 });
 
-it('consecutive ORBIT failures escalate the burst toward the 3s cap — the split streak survives displacement', () => {
+it('consecutive ORBIT failures escalate the burst toward the 3s cap - the split streak survives displacement', () => {
   botRng(() => 0.2);
   const s = mkState();
-  // real orbit: pos circles the goal at ~72m — big displacement, zero
+  // real orbit: pos circles the goal at ~72m - big displacement, zero
   // goal-distance gain. The pinned streak must keep resetting while the
   // orbit streak accumulates (pre-fix the same field died each window).
   const jets: number[] = [];

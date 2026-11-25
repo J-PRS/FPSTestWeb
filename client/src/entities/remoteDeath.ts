@@ -5,7 +5,7 @@ import type { Terrain } from '../world/terrain.js';
 
 // Dead-body rigidbody: gravity + tumble + terrain bounce + shrink-to-nothing.
 // Runs every frame at real dt (kicked off by playDeath) so corpses fall
-// smoothly — under 20Hz update() cadence they fell at ~32% speed.
+// smoothly - under 20Hz update() cadence they fell at ~32% speed.
 export interface CorpseState {
   position: THREE.Vector3;
   velocity: THREE.Vector3;
@@ -65,7 +65,7 @@ export function launchCorpse(s: CorpseState, explosionPos?: THREE.Vector3, explo
 
 const SHRINK_DURATION = 0.5;
 
-/** Advance corpse physics one frame. `eye` = the body's eye-above-feet —
+/** Advance corpse physics one frame. `eye` = the body's eye-above-feet - 
  *  position.y is eye-space, so the floor it rests on is ground + eye.
  *  Returns the current shrink scale. */
 export function stepCorpse(s: CorpseState, dt: number, terrain: Terrain | null, eye = 0): void {
@@ -78,9 +78,9 @@ export function stepCorpse(s: CorpseState, dt: number, terrain: Terrain | null, 
   s.rotation.roll += s.angularVelocity.z * dt;
 
   // Ground collision with bounce (flat 0 fallback without terrain). A
-  // NaN floor isn't a floor — skip the bounce or the corpse falls forever.
+  // NaN floor isn't a floor - skip the bounce or the corpse falls forever.
   // getRenderedHeight, not the field: the corpse is pure visual and must
-  // rest on the drawn chord — the level-0 mesh bridges gullies ABOVE the
+  // rest on the drawn chord - the level-0 mesh bridges gullies ABOVE the
   // bilinear field, so field-clamped corpses sink under the surface.
   const groundY = (terrain ? terrain.getRenderedHeight(s.position.x, s.position.z) : 0) + eye;
   if (Number.isFinite(groundY) && s.position.y < groundY) {

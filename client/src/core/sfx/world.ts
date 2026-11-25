@@ -3,12 +3,12 @@ import {audio, type LoopHandle, type PositionalLoop} from '../audio.js';
 import { ctx, play, osc, sample, layer, noise } from './util.js';
 
 // ---------------------------------------------------------------------------
-// Continuous loops — persistent nodes driven per-frame from the game loop.
+// Continuous loops - persistent nodes driven per-frame from the game loop.
 
 
 
 let loops: { wind: LoopHandle | null; ski: LoopHandle | null; skiTex: LoopHandle | null; jet: LoopHandle | null } | null = null;
-// Samples land individually — one latch per loop so a slow jet_loop
+// Samples land individually - one latch per loop so a slow jet_loop
 // fetch can't strand the pack on the sawtooth while snow_amb was quick.
 const realBound = { wind: false, skiTex: false, jet: false };
 const _right = new THREE.Vector3();
@@ -20,28 +20,28 @@ let jetCls = 'medium';
 
 function jetLoop(cls: string): LoopHandle | null {
   // No synth stand-in: a 90Hz sawtooth reads as a lawnmower, worse than
-  // silence. Null until the real sample lands — swapToRealSamples binds it.
+  // silence. Null until the real sample lands - swapToRealSamples binds it.
   return audio.sampleLoop('jet_loop', JET_RATE[cls] ?? 1);
 }
 
-/** Structural player shape — avoids importing Player (cycle). */
+/** Structural player shape - avoids importing Player (cycle). */
 interface LoopPlayer {
   vel: THREE.Vector3;
   jetting: boolean;
   skiing: boolean;
-  /** Tier actually simming — a banked class swap only takes on respawn. */
+  /** Tier actually simming - a banked class swap only takes on respawn. */
   appliedClass?: string;
 }
 
 function ensureLoops(): NonNullable<typeof loops> {
   if (!loops) {
     loops = {
-      // snow_amb is a real blizzard loop — the Tribes wind bed.
+      // snow_amb is a real blizzard loop - the Tribes wind bed.
       // jet_loop is the actual Legions jetpack sample.
       wind: audio.sampleLoop('snow_amb') ?? audio.noiseLoop('bandpass', 900),
       // Scrape = continuous bandpass noise body; the footstep sample
       // layers underneath as granular crunch (a single 0.47s step
-      // looped on its own just ticks — never reads as sliding).
+      // looped on its own just ticks - never reads as sliding).
       ski: audio.noiseLoop('bandpass', 900),
       skiTex: audio.sampleLoop('ski_scrape', 2.6),
       jet: jetLoop(jetCls),
@@ -50,7 +50,7 @@ function ensureLoops(): NonNullable<typeof loops> {
   return loops;
 }
 
-// Samples fetch async after unlock — swap each synth placeholder for the
+// Samples fetch async after unlock - swap each synth placeholder for the
 // real recording as ITS buffer lands (the bank resolves per-file, so the
 // old single latch could lock the sawtooth in when one fetch lagged).
 // Build before stop so a failed rebuild keeps the synth playing.
@@ -61,7 +61,7 @@ function swapToRealSamples(): void {
   if (jetBuf) { realBound.jet = true; l.jet?.stop(); l.jet = jetBuf; }
   const windBuf = !realBound.wind && audio.sample('snow_amb') && audio.sampleLoop('snow_amb');
   if (windBuf) { realBound.wind = true; l.wind?.stop(); l.wind = windBuf; }
-  // ski_scrape is a snow-footstep sample — looped ~2.6x it reads as
+  // ski_scrape is a snow-footstep sample - looped ~2.6x it reads as
   // crunching granular texture under the noise scrape, better than
   // filtered noise alone.
   const skiBuf = !realBound.skiTex && audio.sample('ski_scrape') && audio.sampleLoop('ski_scrape', 2.6);
@@ -80,7 +80,7 @@ export function updateAudio(dt: number, player: LoopPlayer, camera: THREE.Perspe
   _right.set(1, 0, 0).applyQuaternion(camera.quaternion);
   audio.updateListener(camera.position, _right, player.vel);
 
-  // Respawn can land a banked class swap — rebuild the jet loop at the
+  // Respawn can land a banked class swap - rebuild the jet loop at the
   // new pitch (loops carry no live rate control, so swap the handle).
   const cls = player.appliedClass ?? 'medium';
   if (cls !== jetCls) {
@@ -92,12 +92,12 @@ export function updateAudio(dt: number, player: LoopPlayer, camera: THREE.Perspe
   swapToRealSamples();
 
   const speed = player.vel.length();
-  // Wind whistles with airspeed — THE Tribes sound. Never fully silent:
+  // Wind whistles with airspeed - THE Tribes sound. Never fully silent:
   // a desert has a base breeze even standing still.
   l.wind?.set(Math.min(0.28, 0.04 + speed / 160 * 0.24));
-  // Ski scrape only when flagged — ground contact + speed gating lives
+  // Ski scrape only when flagged - ground contact + speed gating lives
   // on the Player side so this just follows the flag. The floor keeps a
-  // slow carve audible — the old pure-speed curve stayed inaudible until
+  // slow carve audible - the old pure-speed curve stayed inaudible until
   // ~60 m/s where it only matters at cap anyway.
   const skiGain = player.skiing ? Math.min(0.3, 0.04 + speed / 50 * 0.26) : 0;
   l.ski?.set(skiGain);
@@ -106,7 +106,7 @@ export function updateAudio(dt: number, player: LoopPlayer, camera: THREE.Perspe
 }
 
 /** Enemy telegraph/death sounds at world position. */
-/** Warp beacon toss — quick electric chirp, rising. */
+/** Warp beacon toss - quick electric chirp, rising. */
 export function warpThrow(): void {
   const c = ctx();
   if (!c) {return;}
@@ -117,7 +117,7 @@ export function warpThrow(): void {
   osc('sawtooth', 700, 2600, 0.14, 0.35, g);
 }
 
-/** Warp teleport — the money sound: discharge crack + whoosh collapse.
+/** Warp teleport - the money sound: discharge crack + whoosh collapse.
  *  Positional at the ARRIVAL point so distant warps read quiet. */
 export function warpJump(pos: THREE.Vector3, emitVel?: THREE.Vector3): void {
   const c = ctx();
@@ -155,10 +155,10 @@ export function padArm(pos: THREE.Vector3, emitVel?: THREE.Vector3): void {
 }
 
 // ---------------------------------------------------------------------------
-// Remote player move audio — pooled positional loops so you HEAR a disc-
+// Remote player move audio - pooled positional loops so you HEAR a disc-
 // jockey spooling up behind you, not just see dust. One jet+ski channel
 // pair per remote, capped: beyond the cap only silent slots are evicted.
-// The wire carries ski but no jet bit — jetting is inferred from a powered
+// The wire carries ski but no jet bit - jetting is inferred from a powered
 // climb (vel.y past walking jump apex), same read as the remote animation.
 // Callers gate on cloak/death upstream, so a cloaked jetter stays silent.
 interface RemoteLoops { jet: PositionalLoop | null; ski: PositionalLoop | null; busy: boolean; cls: string; jetSynth: boolean; skiSynth: boolean; }
@@ -183,12 +183,12 @@ function acquireRemoteLoops(id: string, cls: string): RemoteLoops | null {
   const jetReal = audio.sample('jet_loop') !== null;
   const skiReal = audio.sample('ski_scrape') !== null;
   const l: RemoteLoops = {
-    // Silent until the recording lands — no sawtooth placeholder.
+    // Silent until the recording lands - no sawtooth placeholder.
     jet: jetReal ? audio.worldLoop('sample', 'jet_loop', r) : null,
     ski: audio.worldLoop('sample', 'ski_scrape', 1.3) ?? audio.worldLoop('noise', 'bandpass', 2400),
     busy: false,
     cls,
-    // Fetched async — a remote that jets before the bank lands gets the
+    // Fetched async - a remote that jets before the bank lands gets the
     // sawtooth, which reads as a lawnmower. Flag it so the tick swaps in
     // the real recording once decoded instead of buzzing all session.
     jetSynth: !jetReal,
@@ -201,7 +201,7 @@ function acquireRemoteLoops(id: string, cls: string): RemoteLoops | null {
 export function remoteMoveAudio(id: string, pos: THREE.Vector3, speed: number, jetting: boolean, skiing: boolean, vel?: THREE.Vector3, cls = 'medium'): void {
   if (!audio.ready) {return;}
   let l = remoteLoops.get(id) ?? ((jetting || skiing) ? acquireRemoteLoops(id, cls) : null);
-  // Respawned into a new tier — the pack pitch follows the chassis.
+  // Respawned into a new tier - the pack pitch follows the chassis.
   if (l && l.cls !== cls) { remoteMoveAudioGone(id); l = (jetting || skiing) ? acquireRemoteLoops(id, cls) : null; }
   if (!l) {return;}
   // Late-arriving samples: swap the synth stand-ins like the local loops.
@@ -232,7 +232,7 @@ export function enemyCue(pos: THREE.Vector3, kind: CueKind, emitVel?: THREE.Vect
   } finally { audio.emitterPitch = 1; }
 }
 
-// Crawler landing: chitin tick-rattle + short hiss + soft leg thud —
+// Crawler landing: chitin tick-rattle + short hiss + soft leg thud - 
 // insectoid, not a monster bellow
 function cueSkitter(g: GainNode): void {
   if (sample('hg_tick', g, 0.55, 1.9)) {
@@ -283,7 +283,7 @@ function cueDie(g: GainNode): void {
   osc('square', 300, 60, 0.2, 0.35, g);
 }
 
-// Brush breaking apart: 3-4 dry snap ticks + a short papery crunch —
+// Brush breaking apart: 3-4 dry snap ticks + a short papery crunch - 
 // a tumbleweed should crackle, not squeal
 function cueRustle(g: GainNode): void {
   if (sample('hg_tick', g, 0.5, 1.1)) {
@@ -298,7 +298,7 @@ function cueRustle(g: GainNode): void {
 }
 
 // Bird death: short raucous screech (pitched monster bark) + wing
-// thrash — dying wildlife, not a monster roar
+// thrash - dying wildlife, not a monster roar
 function cueSquawk(g: GainNode): void {
   if (sample('monster2', g, 0.4, 2.4, undefined, 0.25)) {
     noise(0.16, 0.3, g, 'bandpass', 2800, 5000, 2);

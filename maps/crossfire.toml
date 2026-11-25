@@ -3,7 +3,7 @@ bots = 8
 botFill = 10
 terrain = "crossfire.bin"
 tileSize = 1000
-_creatures_notes = "Light neutral wildlife: midfield totems guard the plateau approaches, snakes lurk the flag lanes, rakks circle the pillars. Thin enough that flag runs stay primary â€” creatures are hazards, not the match."
+_creatures_notes = "Light neutral wildlife: midfield totems guard the plateau approaches, snakes lurk the flag lanes, rakks circle the pillars. Thin enough that flag runs stay primary  -  creatures are hazards, not the match."
 hidden = true
 creatures = { totem = 2, snake = 2, rakk = 2 }
 spawns = [

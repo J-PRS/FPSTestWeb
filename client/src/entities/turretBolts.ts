@@ -22,26 +22,26 @@ export interface Bolt {
   mesh: THREE.Mesh;
   glow: THREE.Sprite;
   pos: THREE.Vector3;
-  prevPos: THREE.Vector3; // start-of-frame pos — swept interception is segment-vs-segment
-  radius: number;         // intercept envelope (visual sphere is only 0.16 — this is the forgiving hitbox)
+  prevPos: THREE.Vector3; // start-of-frame pos - swept interception is segment-vs-segment
+  radius: number;         // intercept envelope (visual sphere is only 0.16 - this is the forgiving hitbox)
   vel: THREE.Vector3;
   life: number;
   trailAcc: number;
-  ribbon: RibbonTrail; // thin ember streak — stops on removal, fades out
+  ribbon: RibbonTrail; // thin ember streak - stops on removal, fades out
 }
 
-/** What the bolt pool needs from the turret — flat fields, no class import. */
+/** What the bolt pool needs from the turret - flat fields, no class import. */
 export interface BoltHost<T> {
   scene: THREE.Scene;
   bolts: Bolt[];
-  /** Shared Points-batch sparkle layer — one draw call for all embers
+  /** Shared Points-batch sparkle layer - one draw call for all embers
    *  (a firing turret used to emit ~33 separate dot Meshes per second). */
   trailFx: BallTrailDots;
-  /** Ribbons whose bolt is gone — owner contract: stop() on death, keep
+  /** Ribbons whose bolt is gone - owner contract: stop() on death, keep
    *  updating until done, then dispose. updateBolts ticks this list. */
   deadRibbons: RibbonTrail[];
   pos: THREE.Vector3;
-  /** pos = the bolt's impact point — damage/knockback must judge from
+  /** pos = the bolt's impact point - damage/knockback must judge from
    *  HERE, not the shooter: a lobbed shell lands tens of meters from the
    *  turret that fired it, so a reach check in the shooter's frame
    *  whiffs every legit hit. */
@@ -56,7 +56,7 @@ export function spawnBolt<T>(h: BoltHost<T>, vel: THREE.Vector3, muzzle?: THREE.
   const pos = muzzle ? muzzle.clone() : h.pos.clone();
   if (!muzzle) {pos.y += 1;} // muzzle-less hosts keep the old center-top spawn
   mesh.position.copy(pos);
-  // Hot halo — the bolt reads at range even when the sphere is subpixel
+  // Hot halo - the bolt reads at range even when the sphere is subpixel
   const glow = new THREE.Sprite(new THREE.SpriteMaterial({
     map: getGlowTexture(), color: 0xFF_AA_44, transparent: true,
     blending: THREE.AdditiveBlending, depthWrite: false,
@@ -67,12 +67,12 @@ export function spawnBolt<T>(h: BoltHost<T>, vel: THREE.Vector3, muzzle?: THREE.
   h.bolts.push({
     mesh, glow, pos,
     prevPos: pos.clone(),
-    radius: 1.5, // generous — clipping a 60m/s shell mid-air is a skill shot
+    radius: 1.5, // generous - clipping a 60m/s shell mid-air is a skill shot
     vel: vel.clone(),
-    life: 10, // lobbed shells are slow arks — long fuse so a shot fired
+    life: 10, // lobbed shells are slow arks - long fuse so a shot fired
     // at range actually lands instead of fizzing mid-air
     trailAcc: 0,
-    // Toned down on purpose: thin + short-lived — a whiff of ember, not
+    // Toned down on purpose: thin + short-lived - a whiff of ember, not
     // the fat ribbon player shells carry.
     ribbon: RibbonTrail.acquire(h.scene, {
       color: 0xFF_88_30, width: 0.12, life: 0.4, billboard: true, tag: 'tbolt',
@@ -92,7 +92,7 @@ function removeBolt<T>(h: BoltHost<T>, i: number): void {
 
 
 
-/** Cooked mid-air by a player shell — same cleanup as a landed bolt, no callbacks. */
+/** Cooked mid-air by a player shell - same cleanup as a landed bolt, no callbacks. */
 export function detonateBolt<T>(h: BoltHost<T>, i: number): void {
   if (!h.bolts[i]) {return;}
   removeBolt(h, i);
@@ -107,12 +107,12 @@ export function updateBolts<T>(h: BoltHost<T>, t: T, dt: number, terrain: Terrai
     b.pos.addScaledVector(b.vel, dt);
     b.mesh.position.copy(b.pos);
     b.glow.position.copy(b.pos);
-    // Stretch along velocity — a lobbed streak, not a marble
+    // Stretch along velocity - a lobbed streak, not a marble
     b.mesh.scale.set(1, 1, 1 + b.vel.length() * 0.05);
     _v.copy(b.vel).normalize();
     b.mesh.lookAt(_v.add(b.pos));
 
-    // Ember trail — one batched point per cadence tick + the streak
+    // Ember trail - one batched point per cadence tick + the streak
     b.trailAcc += dt;
     while (b.trailAcc > 0.03) {
       b.trailAcc -= 0.03;
@@ -147,7 +147,7 @@ export function disposeBolts<T>(h: BoltHost<T>): void {
   for (const b of h.bolts) {
     h.scene.remove(b.mesh, b.glow);
     (b.glow.material as THREE.SpriteMaterial).dispose();
-    b.ribbon.dispose(); // host is gone — no fade-out, just free the slots
+    b.ribbon.dispose(); // host is gone - no fade-out, just free the slots
   }
   h.bolts.length = 0;
   for (const r of h.deadRibbons) {r.dispose();}

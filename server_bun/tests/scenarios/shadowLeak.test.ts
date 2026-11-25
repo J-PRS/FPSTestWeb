@@ -2,7 +2,7 @@ import { describe, it, expect } from 'bun:test';
 import { mkRoom, firstPlayer } from './harness.ts';
 
 // Removal paths that skip onPlayerDisconnected (kick, idle reap, admin
-// reload, bot retire) must still free the moveSim shadow — the untrack
+// reload, bot retire) must still free the moveSim shadow - the untrack
 // lives on onPlayerRemoved so every funnel hits it.
 describe('scenario: moveSim shadow leak', () => {
   it('removePlayerCompletely frees the shadow', () => {

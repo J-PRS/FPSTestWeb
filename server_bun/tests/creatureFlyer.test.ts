@@ -9,7 +9,7 @@ import type { StructureCollider } from '../../shared/ballSim.ts';
 import { SPECIES } from '../../shared/species.ts';
 
 // The flyer's wire story is the crawler contract: committed snapshot +
-// edge events only — windup (fold telegraph) / pounce (dive launch) /
+// edge events only - windup (fold telegraph) / pounce (dive launch) /
 // bite (claw) / land (orbit re-entry). Pins: orbit→windup→dive→climb
 // cycle, seeded dive cooldowns, abort paths, authority-only pendingBite,
 // twin replay.
@@ -22,7 +22,7 @@ const mk = (x = 0, z = 0) => makeSimFlyer(1, { x, y: 0, z }, false, 42);
 const stepTo = (c: ReturnType<typeof mk>, target: { x: number; y: number; z: number } | null, authoritative = false, cols?: StructureCollider[]) =>
   stepFlyer(c, DT, FLAT, target, authoritative, cols);
 
-it('flyer species come from the unified registry — rakk + gnat, fly family filter holds', () => {
+it('flyer species come from the unified registry - rakk + gnat, fly family filter holds', () => {
   expect(FLYER_SPECIES.rakk).toBeDefined();
   expect(FLYER_SPECIES.gnat).toBeDefined();
   for (const [name, row] of Object.entries(FLYER_SPECIES)) {
@@ -31,7 +31,7 @@ it('flyer species come from the unified registry — rakk + gnat, fly family fil
   }
 });
 
-it('species rows scale the flyer constants — gnat overrides orbit radius and altitude', () => {
+it('species rows scale the flyer constants - gnat overrides orbit radius and altitude', () => {
   const g = makeSimFlyer(1, { x: 0, y: 0, z: 0 }, false, 42, 'gnat');
   expect(g.sp.ORBIT_R).toBe(10);
   expect(g.sp.ORBIT_ALT).toBe(8);
@@ -40,7 +40,7 @@ it('species rows scale the flyer constants — gnat overrides orbit radius and a
   expect(uber.health).toBeCloseTo(SPECIES.rakk!.health * 3.4, 6);
 });
 
-it('seed derives the orbit state deterministically — phase, direction, cooldown', () => {
+it('seed derives the orbit state deterministically - phase, direction, cooldown', () => {
   const a = mk(), b = mk();
   expect(a.orbitPhase).toBe(b.orbitPhase);
   expect(a.orbitDir).toBe(b.orbitDir);
@@ -49,16 +49,16 @@ it('seed derives the orbit state deterministically — phase, direction, cooldow
   expect(a.diveCooldown).toBeLessThanOrEqual(FLYER_SIM.DIVE_CD_MIN + FLYER_SIM.DIVE_CD_VAR);
 });
 
-it('no committed prey means circling the home anchor — no windup edge', () => {
+it('no committed prey means circling the home anchor - no windup edge', () => {
   const c = mk();
   c.diveCooldown = 0;
-  // a raw target exists but tgtValid is false — no committed snapshot
+  // a raw target exists but tgtValid is false - no committed snapshot
   const ev = stepTo(c, { x: 5, y: 0, z: 0 });
   expect(ev).toBeNull();
   expect<string>(c.state).toBe('orbit');
 });
 
-it('a committed target + expired cooldown folds — windup edge, brake telegraph', () => {
+it('a committed target + expired cooldown folds - windup edge, brake telegraph', () => {
   const c = mk();
   commitTarget(c, 'p1', { x: 20, y: 0, z: 0 });
   c.diveCooldown = 0;
@@ -66,13 +66,13 @@ it('a committed target + expired cooldown folds — windup edge, brake telegraph
   expect(ev).toBe('windup');
   expect<string>(c.state).toBe('windup');
   expect(c.diveTimer).toBeCloseTo(FLYER_SIM.WINDUP_S, 9);
-  // the fold brakes hard — velocity bleeds every step
+  // the fold brakes hard - velocity bleeds every step
   c.vx = 10; c.vy = 5; c.vz = 10;
   stepTo(c, { x: 20, y: 0, z: 0 });
   expect(Math.hypot(c.vx, c.vy, c.vz)).toBeLessThan(Math.hypot(10, 5, 10));
 });
 
-it('the fold commits into the dive — pounce edge, abort clock armed', () => {
+it('the fold commits into the dive - pounce edge, abort clock armed', () => {
   const c = mk();
   c.state = 'windup';
   c.diveTimer = DT;
@@ -82,7 +82,7 @@ it('the fold commits into the dive — pounce edge, abort clock armed', () => {
   expect(c.diveTimer).toBeCloseTo(FLYER_SIM.DIVE_T_MAX, 9);
 });
 
-it('claw contact ends the dive — bite edge, climb state, authority-only pendingBite', () => {
+it('claw contact ends the dive - bite edge, climb state, authority-only pendingBite', () => {
   const c = mk();
   c.y = 5;
   c.state = 'dive';
@@ -101,7 +101,7 @@ it('claw contact ends the dive — bite edge, climb state, authority-only pendin
   expect(p.pendingBite).toBe(false);
 });
 
-it('the abort clock re-orbits a missed dive — climb, no bite edge', () => {
+it('the abort clock re-orbits a missed dive - climb, no bite edge', () => {
   const c = mk();
   c.state = 'dive';
   c.diveTimer = DT; // expires this step
@@ -110,9 +110,9 @@ it('the abort clock re-orbits a missed dive — climb, no bite edge', () => {
   expect<string>(c.state).toBe('climb');
 });
 
-it('climb re-enters orbit at altitude — land edge, seeded cooldown re-rolled', () => {
+it('climb re-enters orbit at altitude - land edge, seeded cooldown re-rolled', () => {
   const c = mk();
-  c.y = FLYER_SIM.ORBIT_ALT - 2; // below re-entry — flyToward needs a few steps
+  c.y = FLYER_SIM.ORBIT_ALT - 2; // below re-entry - flyToward needs a few steps
   c.state = 'climb';
   const rngBefore = c.rng;
   let ev: string | null = null;
@@ -150,7 +150,7 @@ it('flyer never sinks below terrain + 0.8', () => {
   expect(c.y).toBeGreaterThanOrEqual(0.8 - 1e-9);
 });
 
-it('clipMotion applies mid-flight — a wall deflects the orbit', () => {
+it('clipMotion applies mid-flight - a wall deflects the orbit', () => {
   const c = mk(0, 0);
   c.y = 12;
   const wall: StructureCollider = { cx: 5, cy: 10, cz: 0, hx: 0.5, hy: 15, hz: 10, cos: 1, sin: 0 };
@@ -159,7 +159,7 @@ it('clipMotion applies mid-flight — a wall deflects the orbit', () => {
   expect(c.x).toBeLessThan(30); // it may orbit around but never tunnels
 });
 
-it('two flyers stepped identically stay bit-identical — replay holds', () => {
+it('two flyers stepped identically stay bit-identical - replay holds', () => {
   const a = mk(), b = mk();
   commitTarget(a, 'p1', { x: 25, y: 0, z: 10 });
   commitTarget(b, 'p1', { x: 25, y: 0, z: 10 });

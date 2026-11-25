@@ -1,7 +1,7 @@
 // v5 HMAP playback swap: the embedded grid must genuinely take over the
 // terrain (getHeightfield + sampleHeight serve the clip's shape), the
 // hmapMatches gate must only swap on missing/mismatched live maps, and
-// restore must hand the exact previous field back — a leak would write
+// restore must hand the exact previous field back - a leak would write
 // the coarse grid into the NEXT recording's trailer.
 import { describe, it, expect, afterEach } from 'vitest';
 import {
@@ -42,7 +42,7 @@ describe('embedded heightmap playback swap', (): void => {
     expect(hMid).toBeCloseTo((128 / 255) * 125 * 2 * 0.5, 1);
   });
 
-  it('restore hands the previous field back — no embedded leak', (): void => {
+  it('restore hands the previous field back - no embedded leak', (): void => {
     const live = new Uint8Array(4).fill(200);
     injectHeightmapBytes(live, 2, 1, 1500);
     const before = getHeightfield()!;
@@ -70,15 +70,15 @@ describe('embedded heightmap playback swap', (): void => {
     const fieldA = rampField(64, 3);
     const emb: DemoHeightmap = hmapDownsample(fieldA, 32);
 
-    // Live session loaded the SAME field — gate must say keep live.
+    // Live session loaded the SAME field - gate must say keep live.
     expect(hmapMatches(emb, fieldA)).toBe(true);
 
-    // Live session loaded a DIFFERENT terrain — gate must demand the swap.
+    // Live session loaded a DIFFERENT terrain - gate must demand the swap.
     const fieldB = rampField(64, 7);
     expect(hmapMatches(emb, fieldB)).toBe(false);
 
     // And the client-side representation (stride-4 RGBA) fingerprints the
-    // same as the stride-1 source — injected fields still match.
+    // same as the stride-1 source - injected fields still match.
     injectHeightmapBytes(fieldA.data, fieldA.size, 1, 1500);
     const liveRgba = getHeightfield()!;
     expect(hmapMatches(emb, liveRgba)).toBe(true);

@@ -1,4 +1,4 @@
-# Fog & Sky Horizon Blending — Research Report
+# Fog & Sky Horizon Blending - Research Report
 
 ## Problem Statement
 
@@ -9,12 +9,12 @@ When looking at the horizon, there is a visible seam/line where the terrain meet
 ## Root Causes Identified
 
 ### 1. Sky Sphere Not Following Camera
-**Problem:** The `AtmosphericSky` sphere was centered at world origin `(0,0,0)`. As the player moves away from origin, the sphere edge (equator) cuts across the view — causing a visible circular arc at the horizon.
+**Problem:** The `AtmosphericSky` sphere was centered at world origin `(0,0,0)`. As the player moves away from origin, the sphere edge (equator) cuts across the view - causing a visible circular arc at the horizon.
 
 **Fix:** Call `atmosphericSky.followCamera(camera.position)` each frame so the sphere is always centered on the camera.
 
 ### 2. Low Sphere Segment Count
-**Problem:** `SphereGeometry(4000, 32, 16)` — only 32 horizontal, 16 vertical segments. The polygon edges were visible as a "geometric circle" at the horizon.
+**Problem:** `SphereGeometry(4000, 32, 16)` - only 32 horizontal, 16 vertical segments. The polygon edges were visible as a "geometric circle" at the horizon.
 
 **Fix:** Increased to `SphereGeometry(4000, 64, 32)`.
 
@@ -30,7 +30,7 @@ Any mismatch creates a visible seam. This was the main persistent issue.
 **Additional complication:** The terrain shader applies lighting (`ambientColor * sunColor`) to terrain geometry *before* mixing in fog color. This means the terrain never reaches the raw fog color unless `fogFactor = 1.0` exactly. At asymptotic exponential fog, this never quite happens.
 
 ### 4. Terrain Shader Fog Color Hardcoded Independently
-**Problem:** `terrain.ts` had its own hardcoded `fogColor: 0x88bbdd` and `fogDensity: 0.006` — completely different from `config.ts` values. These were never synchronized, so terrain fog always differed from scene fog.
+**Problem:** `terrain.ts` had its own hardcoded `fogColor: 0x88bbdd` and `fogDensity: 0.006` - completely different from `config.ts` values. These were never synchronized, so terrain fog always differed from scene fog.
 
 **Fix:** Update terrain shader uniforms to match config values.
 
@@ -40,7 +40,7 @@ Any mismatch creates a visible seam. This was the main persistent issue.
 **Fix:** Raised to `(0.38, 0.45, 0.55)`.
 
 ### 6. Tone Mapping Interaction
-**Problem (theoretical):** `ACESFilmicToneMapping` at exposure `0.4` transforms colors non-linearly. Fog colors specified as hex are linear input, but the visual output is tone-mapped. Sky shader output also goes through tone mapping. However since both go through the same pipeline, if input linear values match, output should match — so this is less of an issue than initially suspected.
+**Problem (theoretical):** `ACESFilmicToneMapping` at exposure `0.4` transforms colors non-linearly. Fog colors specified as hex are linear input, but the visual output is tone-mapped. Sky shader output also goes through tone mapping. However since both go through the same pipeline, if input linear values match, output should match - so this is less of an issue than initially suspected.
 
 ---
 
@@ -54,16 +54,16 @@ Any mismatch creates a visible seam. This was the main persistent issue.
 ### Three.js Forum (discourse.threejs.org)
 The proper solutions in order of complexity:
 
-1. **Manual color matching** — eyedrop sky horizon, set fog to same value. Works but fragile if sky is dynamic.
+1. **Manual color matching** - eyedrop sky horizon, set fog to same value. Works but fragile if sky is dynamic.
 
-2. **Post-processing fog pass** — render depth buffer, reconstruct world position per pixel, apply sky-aware fog as full-screen quad. Most correct solution — fog color can vary based on view direction (matching the sky gradient). Recommended for serious projects.
+2. **Post-processing fog pass** - render depth buffer, reconstruct world position per pixel, apply sky-aware fog as full-screen quad. Most correct solution - fog color can vary based on view direction (matching the sky gradient). Recommended for serious projects.
 
-3. **Inject into `THREE.ShaderChunk.fog_fragment`** — override Three.js's built-in fog shader chunks globally at runtime to use sky-color logic. Complex, hacky, but works.
+3. **Inject into `THREE.ShaderChunk.fog_fragment`** - override Three.js's built-in fog shader chunks globally at runtime to use sky-color logic. Complex, hacky, but works.
 
-4. **`onBeforeCompile` per material** — inject custom fog logic into specific materials only. More targeted than global chunk replacement.
+4. **`onBeforeCompile` per material** - inject custom fog logic into specific materials only. More targeted than global chunk replacement.
 
 ### Wolfire Games Blog (Overgrowth devs)
-Technique used: **"horizon band"** — a fuzzy strip at the horizon colored by a blurred version of the sky. Drawn as a separate mesh. Entirely automated, cheap, effective.
+Technique used: **"horizon band"** - a fuzzy strip at the horizon colored by a blurred version of the sky. Drawn as a separate mesh. Entirely automated, cheap, effective.
 
 ---
 
@@ -125,6 +125,6 @@ For truly seamless sky-aware fog, the right approach is:
 4. Compute fog color from view direction using same sky gradient formula
 5. Mix scene color toward fog color based on depth-derived distance
 
-This means **one fog system** drives everything — no separate terrain fog uniforms, no color synchronization issues. The sky gradient and fog gradient are literally the same shader.
+This means **one fog system** drives everything - no separate terrain fog uniforms, no color synchronization issues. The sky gradient and fog gradient are literally the same shader.
 
 Cost: moderate complexity, needs `THREE.DepthTexture` piped into the composer.

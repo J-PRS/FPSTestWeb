@@ -1,8 +1,8 @@
-// bake_atlas.ts — ship the runtime merged+AO'd player atlas as GLBs.
+// bake_atlas.ts - ship the runtime merged+AO'd player atlas as GLBs.
 // Loads /modeldump.html headless (the live mergeAtlasParts + bakeVertexAO
 // path runs per class variant), pulls window.__glb, writes
 // client/public/assets/models/<variant>_atlas.glb. Runtime prefers the
-// file in _atlasGeoCache — the 4-5s raycast bake never runs at boot.
+// file in _atlasGeoCache - the 4-5s raycast bake never runs at boot.
 //   E2E_GPU=1 bun _tools/bake_atlas.ts [baseUrl]
 import { createRequire } from 'node:module';
 import { existsSync, writeFileSync, mkdirSync, readdirSync, statSync, rmSync } from 'node:fs';
@@ -43,6 +43,6 @@ for (const f of readdirSync(OUT).filter((n) => n.endsWith('_atlas.glb') && n !==
 }
 await browser.close();
 if (!existsSync(join(OUT, 'players_atlas.glb'))) {
-  console.error('bake failed — players_atlas.glb not emitted');
+  console.error('bake failed - players_atlas.glb not emitted');
   process.exit(1);
 }

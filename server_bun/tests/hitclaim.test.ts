@@ -89,7 +89,7 @@ describe('validateHitClaim', () => {
   it('rejects hits beyond ballistic reach', () => {
     const verdict = validateHitClaim({
       projectile: rocketProjectile(),
-      hitPos: V(500, 0, 0), // 500m in 0.5s — impossible at 120m/s
+      hitPos: V(500, 0, 0), // 500m in 0.5s - impossible at 120m/s
       targetPos: V(500, EYE_OFFSET, 0),
       airtime: 0.5,
       shooterVel: ZERO,
@@ -160,7 +160,7 @@ describe('validateHitClaim', () => {
       velocity: V(250, 0, 0),
       spawnAt: 1000,
     };
-    // 15m off the hit point — way past the 0.5m chaingun cap
+    // 15m off the hit point - way past the 0.5m chaingun cap
     const verdict = validateHitClaim({
       projectile: slug,
       hitPos: V(50, EYE_OFFSET, 0),
@@ -211,7 +211,7 @@ describe('validateAoeClaim', () => {
   });
 
   // Remote railgun: the slug's ray burst teleports the detonation forward
-  // by rayRange once past rayDelay — the reach check must allow the jump
+  // by rayRange once past rayDelay - the reach check must allow the jump
   // but only for that weapon and only after the delay.
   const rrgProjectile = () => rocketProjectile({
     weaponType: WeaponType.RemoteRailgun,

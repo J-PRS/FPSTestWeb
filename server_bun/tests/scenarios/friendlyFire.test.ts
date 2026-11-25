@@ -9,7 +9,7 @@ describe('scenario: friendly fire gate', () => {
       bases: { alpha: { x: -70, y: 60, z: 0 }, bravo: { x: 70, y: 60, z: 0 } },
     }, 'tdm');
     const [shooter, target] = twoPlayers(room);
-    // Force both onto alpha — team assignment would split them 1/1.
+    // Force both onto alpha - team assignment would split them 1/1.
     shooter.team = 'alpha'; target.team = 'alpha';
     pin(room, shooter.id, { x: 0, y: 32, z: 0 });
     freeze(room, target.id, { x: 20, y: 32, z: 0 });

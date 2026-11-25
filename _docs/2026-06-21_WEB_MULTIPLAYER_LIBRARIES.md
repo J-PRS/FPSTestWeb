@@ -625,7 +625,7 @@ This document compares multiplayer networking libraries and frameworks suitable 
 ### kernelplay
 **Best for: Unity-like Entity-Component-Script architecture in browser**
 
-**Philosophy:** A 2D/3D JavaScript game engine that feels like Unity — but lives in your browser
+**Philosophy:** A 2D/3D JavaScript game engine that feels like Unity - but lives in your browser
 
 **Pros:**
 - Entity-Component-Script architecture (like Unity)

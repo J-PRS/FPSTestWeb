@@ -1,4 +1,4 @@
-/** ppdebug.ts — probe the composer path: canvas sizes + GL pixel probe. */
+/** ppdebug.ts - probe the composer path: canvas sizes + GL pixel probe. */
 import { launchClient, closeClient } from './browser.ts';
 import { upStack } from './env.ts';
 
@@ -43,12 +43,12 @@ try {
         out.push({ directRender: { calls: info1.render.calls, tris: info1.render.triangles } });
         info1.autoReset = true;
         out.push({ manualRender: 'ok' });
-        // Read the composer's input buffer — is RenderPass drawing anything?
+        // Read the composer's input buffer - is RenderPass drawing anything?
         const ib = rs.composer.inputBuffer;
         const px = new Float32Array(4);
         rs.renderer.readRenderTargetPixels(ib, ib.width >> 1, ib.height >> 1, 1, 1, px);
         out.push({ inputBufCenterPx: [...px], inputBufType: ib.texture.type });
-        // Same-tick canvas readback — valid only inside the render's JS turn.
+        // Same-tick canvas readback - valid only inside the render's JS turn.
         const mc = [...document.querySelectorAll('canvas')].find(c => c.width === 800);
         const g2 = mc && (mc.getContext('webgl2') || mc.getContext('webgl'));
         if (g2) {

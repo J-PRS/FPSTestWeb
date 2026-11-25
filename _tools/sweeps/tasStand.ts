@@ -1,4 +1,4 @@
-// TAS stand leg — same reachability BFS as devin_scratch/.devin_tas.ts,
+// TAS stand leg - same reachability BFS as devin_scratch/.devin_tas.ts,
 // pointed at real CTF legs: alpha base -> bravo stand (and back). The hit
 // test IS the flag grab: planar <=6m and |y - standY| <=6, matching
 // RoomFlags' touch capsule. Reports speed AT the grab instant = the
@@ -95,7 +95,7 @@ function runLeg(A: { x: number; y: number; z: number }, B: { x: number; y: numbe
           };
           if (hitV >= 0) { arena.push(child); return { t: child.t, grabV: hitV, arena }; }
           const d = Math.hypot(B.x - s.pos.x, B.z - s.pos.z);
-          // Near-miss telemetry: the fastest pass inside 12m planar —
+          // Near-miss telemetry: the fastest pass inside 12m planar - 
           // speed through the ring even if the vertical cap missed.
           if (d <= 12) { const vh = Math.hypot(s.vel.x, s.vel.z); if (vh > flyV) { flyV = vh; flyDy = s.pos.y - B.y; } }
           if (seen.size >= MAX_SEEN) { continue; }
@@ -133,7 +133,7 @@ const report = (label: string, r: ReturnType<typeof runLeg>) => {
   console.log(`  ${label}: grab at t=${r.t.toFixed(1)}s grabV=${r.grabV.toFixed(1)} m/s  vAvg=${vAvg.toFixed(1)} vMax=${vMax.toFixed(1)} ski%=${skiPct.toFixed(0)} jet%=${jetPct.toFixed(0)}`);
 };
 
-// --straight: no search at all — one rollout per bearing: spawn on the
+// --straight: no search at all - one rollout per bearing: spawn on the
 // --dist ring, hold forward+ski(+jets) straight at the flag. Answers
 // "what's possible without turning" in milliseconds. TAS_JETS=0 = pure
 // gravity ski.
@@ -160,7 +160,7 @@ if (STRAIGHT) {
       bestD = Math.min(bestD, d);
       if (d <= 12 && v > flyV) { flyV = v; flyDy = p.y - B.y; }
       if (d <= 6 && Math.abs(p.y - B.y) <= 6) { grabV = v; break; }
-      if (d > D + 400) {break;} // blew past everything — done
+      if (d > D + 400) {break;} // blew past everything - done
     }
     const deg = (th * 180 / Math.PI).toFixed(0);
     if (grabV >= 0) {console.log(`  ${deg}°  start+${(A.y - B.y).toFixed(0)}m: GRAB at ${(sim.state ? 0 : 0)}v=${grabV.toFixed(1)} m/s (vMax=${vMax.toFixed(1)})`);}

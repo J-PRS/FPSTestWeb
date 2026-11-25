@@ -1,11 +1,11 @@
 /**
- * cloudNoise — the shared noise/field helpers for the cloud family:
+ * cloudNoise - the shared noise/field helpers for the cloud family:
  * tileable value-noise (dome deck) and billboard-puff sampling live in
  * volumetricClouds.ts / cloudPuffs.ts respectively; this leaf keeps the
  * dep one-directional instead of the two modules importing each other.
  */
 
-// World meters covered by one noise-tex repeat — ~500m puff features.
+// World meters covered by one noise-tex repeat - ~500m puff features.
 export const NOISE_WORLD_SCALE = 3200;
 
 export const noiseHash = (x: number, y: number): number => {

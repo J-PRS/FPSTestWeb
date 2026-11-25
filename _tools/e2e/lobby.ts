@@ -1,11 +1,11 @@
 /**
- * lobby.ts — open-lobby quick-join E2E.
+ * lobby.ts - open-lobby quick-join E2E.
  *
  *   bun _tools/e2e/lobby.ts
  *
  * Host marks its room public (?p2p=host:CODE&lobby); /rtc/lobbies lists
  * it while it waits; a second client with ?p2p=quick discovers and joins
- * it — no room code ever exchanged.
+ * it - no room code ever exchanged.
  */
 import { launchClient, closeClient } from './browser.ts';
 import { upStack } from './env.ts';
@@ -27,7 +27,7 @@ try {
   }
   check(listed.some((l) => l.room === 'e2elobby'), `/rtc/lobbies lists open room (${JSON.stringify(listed)})`);
 
-  // Quick-joiner never sees a code — it asks the relay for the lobby.
+  // Quick-joiner never sees a code - it asks the relay for the lobby.
   const guest = await launchClient(stack.clientUrl(`&p2p=quick`));
   try {
     await guest.waitFor(`t.networkManager && t.networkManager.isConnected()`, 45000);

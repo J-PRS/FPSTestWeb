@@ -553,7 +553,7 @@ function wireToggleButtons(modes: RenderModes, onBm: () => void, onPp: () => voi
     settings.set('fps-wake', v);
     wakeToggleBtn.classList.toggle('on', v);
   });
-  // Trail-isolation pair — cosmetic flags read per frame by the emit
+  // Trail-isolation pair - cosmetic flags read per frame by the emit
   // paths; killing one half of the trail stack names the smearer.
   for (const [id, key] of [['ptrail-toggle', 'fps-ptrails'], ['rtrail-toggle', 'fps-ribbons'], ['dotrail-toggle', 'fps-dots'], ['wpos-toggle', 'fps-wpos']] as const) {
     const btn = document.getElementById(id) as HTMLButtonElement | null;

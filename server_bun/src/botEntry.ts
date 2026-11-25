@@ -140,7 +140,7 @@ export class BotEntry {
    *  otherwise score the ring/flow/run-in candidates and elect one. */
   routeEntry(cx: EntryCtx): BotVec {
     const { p, enemyStand, dStand, capper, waveTask, laneBlocked } = cx;
-    // …unless the straight line to the stand is already open. Ring
+    // ...unless the straight line to the stand is already open. Ring
     // entries only earn their detour when terrain actually rises
     // into the approach; without this check a bot on the anchor
     // ring hops entry-to-entry ~60m out forever, never taking the
@@ -277,7 +277,7 @@ export class BotEntry {
       // at 6m, aim direct. A fixed 40m offset at 36 m/s approach
       // misses the 6m grab radius by 34m - the capper sails past
       // and orbits for 55+s.
-      // …and fade the pass-through OUT with speed: steering a
+      // ...and fade the pass-through OUT with speed: steering a
       // 30m/s line onto a point 15m past the flag bends the whole
       // trajectory off the pole - the converged path misses the
       // 6m ring laterally (surreal s2: od 30→76 @31m/s whiff).

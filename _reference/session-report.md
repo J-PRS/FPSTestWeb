@@ -1,7 +1,7 @@
 # Session Report: FPSWebTest Polish
 
-**Date:** Oct 18, 2026  
-**Project:** C:\TEMP\_WEB\FPSWebTest  
+**Date:** Oct 18, 2026
+**Project:** C:\TEMP\_WEB\FPSWebTest
 **Branch:** main (uncommitted changes)
 
 ---
@@ -18,7 +18,7 @@ This session covered four major work streams: (1) Quicksand bowl map rework, (2)
 Original quicksand used stamped square-mesa + annular-moat geometry from genfield. User wanted organic, not manmade. Central structure was underwhelming. Bowl was too small (spawns outside). Entry was a crater (fall in, not slide in).
 
 ### Solution
-- Created `genquicksand.js` — domain-warped organic bowl with ridged texture + thermal erosion
+- Created `genquicksand.js` - domain-warped organic bowl with ridged texture + thermal erosion
 - Bowl profile: shallow smoothstep concavity (0.10→0.22, ~15m drop) with rounded rim/bottom, rising outer ramp (0.22→0.47) for skiability
 - 2× scaled (200m radius) with proportional vertical scaling
 - Spawns moved inside bowl on outer edges (radius 150-190), facing inward via yaw=atan2(-x,-z)
@@ -46,10 +46,10 @@ Original quicksand used stamped square-mesa + annular-moat geometry from genfiel
 ## 3. Lagoon Island Map
 
 ### Problem
-Original lagoon was a 4-island archipelago with deep water between islands. User hated water as substrate — forced swimming to navigate.
+Original lagoon was a 4-island archipelago with deep water between islands. User hated water as substrate - forced swimming to navigate.
 
 ### Solution
-- Rewrote `genlagoon.js` — single medium island (~420m radius, ~136m peak) with ridged spine and organic coastline
+- Rewrote `genlagoon.js` - single medium island (~420m radius, ~136m peak) with ridged spine and organic coastline
 - Water level dropped from 12m to 2m (island is the playable surface)
 - Land: 24% of tile (was split across 4 small islands)
 - Central peak raised as interest point (organic, domain-warped)
@@ -87,7 +87,7 @@ The weapon roster is well-balanced for its design philosophy:
 - **Tracking-dependent weapons** (Chaingun, Lightning, PlasmaGun) have high theoretical DPS but require skill
 - **Splash radii** constrain high-DPS weapons (PlasmaCannon: 161 DPS but only 5.5m splash)
 - **Bolt vs Disc** differentiated by gravity (bolt arcs, disc flies flat) despite identical stats
-- **Cannon** at 0.7 s is defensible — bounces make splash hard to land
+- **Cannon** at 0.7 s is defensible - bounces make splash hard to land
 
 ### Weapon Rankings (unpinned, rimrock, real DM gameplay)
 | Rank | Weapon | K/D | Role |
@@ -115,7 +115,7 @@ The weapon roster is well-balanced for its design philosophy:
 
 ### Self-Splash Veto (botArsenal.ts)
 - **Threshold:** Flat 30 HP → weapon's actual aoeDamage (scaled by perk selfDamage modifier)
-- **HP gate:** Added in primary fire path — uses actual splash damage at target distance (including bands)
+- **HP gate:** Added in primary fire path - uses actual splash damage at target distance (including bands)
 - **Heroic exception:** willKill bypasses veto (bot accepts self-damage for a kill)
 - **Cumulative budget:** Per-bot budget (100 max) decrements on splash fire, regenerates at 5 HP/sim-s
 - **Human imperfection:** 5% chance to skip HP gate, 10% chance to skip selfBlastBlocked (simulates "fuck it" moments)
@@ -163,7 +163,7 @@ The 70% "self-splash" deaths were **not** from bots firing splash weapons at clo
 4. **Bot AI gaps ≠ weapon balance issues.** Self-splash deaths from terrain proximity are an AI issue. Don't tune weapons to fix AI limitations.
 5. **Environment deaths confound K/D on hilly maps.** Use kills as the primary metric. K/D is only clean on flat ground.
 6. **Squad spot reports in DM mode are dangerous.** Team-based filtering breaks when everyone is teamless. Always filter by entity ID.
-7. **Weapon balance is map-dependent.** This is good game design — different maps favor different loadouts.
+7. **Weapon balance is map-dependent.** This is good game design - different maps favor different loadouts.
 8. **The "heroic shot" exception is valuable.** A bot at low HP should be able to fire a splash weapon if it will kill the target. This creates dramatic moments.
 
 ---
@@ -195,5 +195,5 @@ The 70% "self-splash" deaths were **not** from bots firing splash weapons at clo
 - **Bot AI gaps ≠ weapon balance issues.** Self-splash deaths from terrain proximity are an AI issue. Don't tune weapons to fix AI limitations.
 - **Environment deaths confound K/D on hilly maps.** Use kills as the primary metric. K/D is only clean on flat ground.
 - **Squad spot reports in DM mode are dangerous.** Team-based filtering breaks when everyone is teamless. Always filter by entity ID.
-- **Weapon balance is map-dependent.** This is good game design — different maps favor different loadouts.
+- **Weapon balance is map-dependent.** This is good game design - different maps favor different loadouts.
 - **The "heroic shot" exception is valuable.** A bot at low HP should be able to fire a splash weapon if it will kill the target. This creates dramatic moments.

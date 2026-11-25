@@ -988,7 +988,7 @@ async function init(): Promise<void> {
   // match clock expired, scoreboard up, next match not started.
   // Menu/death are still live play. Grace cap inside bounds the wait.
   // Version footer - /build.txt (content hash + stamp, written by the
-  // dist-size plugin every build). version.txt is the deploy watcher’s
+  // dist-size plugin every build). version.txt is the deploy watcher's
   // stamp; build.txt is WHICH bundle this is.
   fetch('/build.txt', { cache: 'no-cache' })
     .then((r) => r.ok ? r.text() : '')
@@ -1001,7 +1001,7 @@ async function init(): Promise<void> {
   watchDeployVersion({ whenIdle: (): boolean =>
     world.matchEndsAt !== null && world.matchEndsAt <= Date.now() });
   networkManager = new NetworkManager();
-  // Stamp the recorder's identity into every clip header — the field has
+  // Stamp the recorder's identity into every clip header - the field has
   // existed since v3 but nothing ever wrote it, so uploaded shots were
   // anonymous in the shared vault.
   demoManager?.setContext({ playerName: networkManager.getLocalPlayerId() });
@@ -1400,7 +1400,7 @@ if (import.meta.env.PROD && (window.location.hostname === 'localhost' || window.
       rebuildDiv.style.cssText =
         'position:fixed;top:40%;left:50%;transform:translate(-50%,-50%);z-index:99999;' +
         'font:14px monospace;color:#ffb84d;background:rgba(0,0,0,0.75);padding:10px 16px;border-radius:6px;';
-      rebuildDiv.textContent = '⟳ rebuilding…';
+      rebuildDiv.textContent = '⟳ rebuilding...';
       document.body.append(rebuildDiv);
     }
     fetch('/dev/rebuild', { method: 'POST' })
@@ -1480,7 +1480,7 @@ if (hot) {
         document.body.append(rbadge);
       }
       rbadge.style.display = '';
-      rbadge.textContent = left > 0 ? `⟳ server restart in ${(left / 1000).toFixed(1)}s` : '⟳ server restarting…';
+      rbadge.textContent = left > 0 ? `⟳ server restart in ${(left / 1000).toFixed(1)}s` : '⟳ server restarting...';
     };
     setInterval(paint, 200);
     const pollRestart = async (url: string): Promise<boolean> => {

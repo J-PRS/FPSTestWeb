@@ -14,7 +14,7 @@ if "%DOMAIN%"=="" set "DOMAIN=testfps.surge.sh"
 echo Writing server.json (server="%TUNNEL_HOST%")...
 > "%CLIENT_DIR%\public\server.json" echo { "server": "%TUNNEL_HOST%" }
 
-REM Deploy stamp — clients poll this to auto-reload on a new version
+REM Deploy stamp - clients poll this to auto-reload on a new version
 powershell -NoProfile -Command "[DateTimeOffset]::UtcNow.ToUnixTimeSeconds()" > "%CLIENT_DIR%\public\version.txt"
 
 cd /d "%CLIENT_DIR%"

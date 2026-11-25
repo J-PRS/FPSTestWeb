@@ -1,6 +1,6 @@
 // In-expression ++/-- cleanup: ++X -> (X += 1), --X -> (X -= 1),
 // X++ -> ((X += 1) - 1), X-- -> ((X += 1) + 1). X = identifier path
-// (a, a.b, this.a.b, a[i] not handled for postfix — logged for manual).
+// (a, a.b, this.a.b, a[i] not handled for postfix - logged for manual).
 import fs from 'fs';
 
 const sites = fs.readFileSync('_tools/.pp.txt', 'utf8').trim().split(/\r?\n/);

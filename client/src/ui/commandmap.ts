@@ -7,18 +7,18 @@ import { urlParams } from '../core/params.js';
 import type { MinimapPlayer } from './minimap.js';
 
 /**
- * Command map — the T2-style full-field popup: the whole heightfield
+ * Command map - the T2-style full-field popup: the whole heightfield
  * hillshaded north-up with objectives and blips in world space. Distinct
- * from the radar Minimap (rotating, 150m threat range, zero eye travel) —
+ * from the radar Minimap (rotating, 150m threat range, zero eye travel) - 
  * this is the "where is everything / where am I going" view.
  *
  * The terrain bake renders once per heightfield (the heightmap buffer
- * reference doubles as the map-swap key — reloadHeightmap swaps it).
+ * reference doubles as the map-swap key - reloadHeightmap swaps it).
  */
 
-const RES = 512;            // bake pixels — sampled straight off the field
+const RES = 512;            // bake pixels - sampled straight off the field
 const DRAW = 560;           // css px square (CSS scales down on small screens)
-// Sun from NW, ~50° elevation — the classic map hillshade convention.
+// Sun from NW, ~50° elevation - the classic map hillshade convention.
 const SUN_X = -0.55, SUN_Z = -0.55, SUN_Y = 0.85;
 
 interface FlagBlip {
@@ -35,7 +35,7 @@ interface NodeBlip {
   hot?: boolean;
 }
 
-/** Effective spawn pools off the map snapshot — F1 debug layer only. */
+/** Effective spawn pools off the map snapshot - F1 debug layer only. */
 export interface SpawnPools {
   spawns?: SpawnPoint[];
   teamSpawns?: { alpha?: SpawnPoint[]; bravo?: SpawnPoint[] };
@@ -85,7 +85,7 @@ export class CommandMap {
     this.ensureBake();
     const c = this.ctx;
     if (this.bake) {c.drawImage(this.bake, 0, 0);} else { c.fillStyle = '#0a0e12'; c.fillRect(0, 0, RES, RES); }
-    // The heightfield wraps — a player at wx > W/2 is standing on valid
+    // The heightfield wraps - a player at wx > W/2 is standing on valid
     // repeating terrain. Fold coords into the tile or blips (incl. the
     // self arrow) draw off-canvas and vanish.
     const wrap = (w: number): number => (((w / W + 0.5) % 1) + 1) % 1 * RES;
@@ -123,7 +123,7 @@ export class CommandMap {
       c.fill();
     }
 
-    // Self: white heading wedge — facing read on a north-up map
+    // Self: white heading wedge - facing read on a north-up map
     const px = mx(pos.x), py = my(pos.z);
     c.save();
     c.translate(px, py);
@@ -136,7 +136,7 @@ export class CommandMap {
     c.restore();
   }
 
-  /** Conquest lattice: each node a cell square colored by owner — the
+  /** Conquest lattice: each node a cell square colored by owner - the
    *  territory shape is the whole mode, so every node draws (not just
    *  the HUD's actionable subset). Cores get a double box = win cond. */
   private drawNodes(nodes: Map<number, NodeBlip> | undefined, m: (w: number) => number): void {
@@ -147,7 +147,7 @@ export class CommandMap {
       const nx = m(nd.pos.x), ny = m(nd.pos.z);
       c.fillStyle = col;
       c.fillRect(nx - 3.5, ny - 3.5, 7, 7);
-      // Contested frontier — the cell BOTH teams can fight over next.
+      // Contested frontier - the cell BOTH teams can fight over next.
       if (nd.hot) {
         c.strokeStyle = 'rgba(255,255,255,0.95)';
         c.lineWidth = 1;
@@ -163,7 +163,7 @@ export class CommandMap {
     }
   }
 
-  /** F1 debug layer — spawn spheres. Neutral pool hollow grey rings,
+  /** F1 debug layer - spawn spheres. Neutral pool hollow grey rings,
    *  team pools in team color; `r` draws to scale so a 20m SpawnSphere
    *  reads as a zone, not a point. Ring centers mark r=0 anchors. */
   private drawSpawns(pools: SpawnPools | null | undefined, W: number, m: (w: number) => number): void {
@@ -184,7 +184,7 @@ export class CommandMap {
   }
 
   /** Hillshade bake: height ramp + NW sun slope lighting. sampleHeight is
-   *  bilinear off the same RGBA field the GPU displaces — the map is the
+   *  bilinear off the same RGBA field the GPU displaces - the map is the
    *  sim's ground truth, no second decode. */
   private ensureBake(): void {
     const hm = getHeightmapData();

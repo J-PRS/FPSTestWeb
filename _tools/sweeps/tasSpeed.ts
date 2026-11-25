@@ -1,13 +1,13 @@
-// TAS speed probe — beam search that maximizes |v|, no destination.
+// TAS speed probe - beam search that maximizes |v|, no destination.
 // The question: what does this map's terrain + the stock jet economy
 // actually let a skier reach, free to carve? Scores nodes on speed
 // alone and keeps position diversity in the beam so the search doesn't
-// collapse into one fast corridor — a speed trap that locks early
+// collapse into one fast corridor - a speed trap that locks early
 // dominates a slow-building line otherwise.
 //
 //   cd server_bun && bun ../_tools/sweeps/tasSpeed.ts --map peaks
 //   env: TAS_MAXT (s, default 45), TAS_BEAM (alive nodes), TAS_SEEN,
-//        TAS_JETS=0 (pure gravity — no burn nodes), TAS_SPREAD (yaw fan)
+//        TAS_JETS=0 (pure gravity - no burn nodes), TAS_SPREAD (yaw fan)
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { hmParseBin, hmHeight, hmSurface } from '../../shared/heightfield.ts';
@@ -19,12 +19,12 @@ const spec = JSON.parse(readFileSync(resolve(import.meta.dir, `../../maps/${MAP}
 const f = hmParseBin(new Uint8Array(readFileSync(resolve(import.meta.dir, `../../maps/${spec.terrain}`))), spec.heightScale ?? 1, spec.tileSize);
 const surface = hmSurface(f) as any;
 
-// Start: highest terrain on the map (that's where the energy lives) —
+// Start: highest terrain on the map (that's where the energy lives) -
 // --start x,z overrides.
 let sx = Number(arg('sx', 'NaN')), sz = Number(arg('sz', 'NaN'));
 if (!Number.isFinite(sx)) {
   let best = -1e9;
-  // Heightfield extent — scan a coarse grid for the peak.
+  // Heightfield extent - scan a coarse grid for the peak.
   const ext = f.worldScale ?? 1500;
   for (let x = -ext / 2; x <= ext / 2; x += 20) {
     for (let z = -ext / 2; z <= ext / 2; z += 20) {
@@ -42,7 +42,7 @@ const STEP_S = 0.15, TICKS = 9;
 const MAXT = Number(process.env.TAS_MAXT ?? 45);
 const MAX_ALIVE = Number(process.env.TAS_BEAM ?? 2_000);
 const MAX_SEEN = Number(process.env.TAS_SEEN ?? 800_000);
-// Yaw fan — wide: carving IS the speed mechanism (a descending traverse
+// Yaw fan - wide: carving IS the speed mechanism (a descending traverse
 // converts v down the fall line, then carves it forward).
 const SPREAD = Number(process.env.TAS_SPREAD ?? 0.4);
 const DYAWS = [-SPREAD, -SPREAD / 2, -SPREAD / 6, 0, SPREAD / 6, SPREAD / 2, SPREAD];

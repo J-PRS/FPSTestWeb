@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// _tools/lintaudit.mjs — type-aware oxlint pass (.oxlintrc.audit.json).
+// _tools/lintaudit.mjs - type-aware oxlint pass (.oxlintrc.audit.json).
 //
 //   node _tools/lintaudit.mjs [oxlint args...]
 //

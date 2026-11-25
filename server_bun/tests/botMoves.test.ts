@@ -23,7 +23,7 @@ describe('BotMoves.hints', () => {
     expect(m.hints(0.1, flat(), { x: 0, y: 0, z: 0 }, { x: 0.3, y: 0, z: 0.3 })).toEqual({ ski: false, jet: false, jump: false });
   });
 
-  it('Tribes default — ski is held whenever there is somewhere to be', () => {
+  it('Tribes default - ski is held whenever there is somewhere to be', () => {
     const m = moves();
     botRng(() => 0.99); // no jet re-arm
     const h = m.hints(0.1, flat({ energy: 10 }), { x: 0, y: 0, z: 0 }, { x: 10, y: 0, z: 0 });
@@ -52,13 +52,13 @@ describe('BotMoves.hints', () => {
     expect(m.hints(0.1, c, { x: 0, y: 0, z: 0 }, { x: 20, y: 10, z: 0 })!.jet).toBe(false);
   });
 
-  it('jet window latches — a flickering gate does not chop the burn', () => {
+  it('jet window latches - a flickering gate does not chop the burn', () => {
     const m = moves();
     botRng(() => 0);
     const uphill = flat({ groundY: (x) => x > 5 ? 10 : 0, energy: 50 });
     const p = { x: 0, y: 0, z: 0 };
     m.hints(0.1, uphill, p, { x: 20, y: 10, z: 0 }); // arms jetHold ~0.45-0.85s
-    // Second tick on now-flat ground still reads as burning — the latch,
+    // Second tick on now-flat ground still reads as burning - the latch,
     // not the terrain probe, owns the decision. Far enough out to stay
     // outside the dive graze (a near level destination rightly kills it).
     expect(m.hints(0.1, flat({ energy: 50 }), p, { x: 60, y: 0, z: 0 })!.jet).toBe(true);
@@ -105,7 +105,7 @@ describe('stuckBreak', () => {
     // Second pinned eval with the detour still committed → jet burst.
     s.detourT = 0.5;
     stuckBreak(s, 2, flat(), pos, { x: 5, y: 0, z: 0 });
-    // the 4s treadmill rollover co-detects the same pin — either counter proves it armed
+    // the 4s treadmill rollover co-detects the same pin - either counter proves it armed
     expect(s.stuckStreak).toBeGreaterThanOrEqual(2);
     expect(s.escapeJetT).toBeGreaterThan(1);
   });

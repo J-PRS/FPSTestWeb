@@ -31,13 +31,13 @@ describe('scenario: deploy claims', () => {
     pin(room, p.id, { x: 0, y: 31, z: 0 });
     const w = watch(room);
     // Two gates stack here: deploy is rate-limited to 4/s, and the
-    // per-kind cap is 6 — claims 5+ die at the rate gate first.
-    p.beltCharges = 99; // cap-recycling test — fund the belt, don't test the economy here
+    // per-kind cap is 6 - claims 5+ die at the rate gate first.
+    p.beltCharges = 99; // cap-recycling test - fund the belt, don't test the economy here
     for (let i = 0; i < 7; i++) {
       room.messages.handleMessage(p.id, { type: 'deploy', kind: 'mine', position: { x: i + 1, y: 31, z: i } });
     }
     expect(w.count('deploySpawn')).toBe(4);
-    // The recycle path itself lives below the rate gate — drive it directly:
+    // The recycle path itself lives below the rate gate - drive it directly:
     // claim 7 in one burst, cap keeps the pile at 6 with the oldest evicted.
     room.messages.handleMessage(p.id, { type: 'deploy', kind: 'turret', position: { x: 30, y: 31, z: 0 } }); // burns the rate window
     w.msgs.length = 0;

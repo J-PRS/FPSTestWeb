@@ -1,5 +1,5 @@
 /**
- * Prediction convergence under chaos links — the netcode suite's core
+ * Prediction convergence under chaos links - the netcode suite's core
  * gate. A real RoomMoveSim authority and a real client MoveSim exchange
  * inputMove/position/correction traffic through latency/jitter/loss/
  * reorder pipes, and we measure what the link does to prediction:
@@ -9,7 +9,7 @@
  *  - postErr  = residual after snap+replay (the replay path's quality)
  *  - steady   = per-frame |client - server| while running
  *
- * Assertions are about BOUNDS, not zero error — honest prediction drifts
+ * Assertions are about BOUNDS, not zero error - honest prediction drifts
  * between echoes by design; the contract is that corrections keep it
  * bounded and replay returns it to ~zero.
  */
@@ -18,7 +18,7 @@ import { describe, it, expect } from 'bun:test';
 import { runBridge, type BridgeScript } from './bridge.ts';
 import type { Heightfield } from '../../../shared/heightfield.ts';
 
-// Gentle sinusoid field — real terrain so ground snapping, slope slide,
+// Gentle sinusoid field - real terrain so ground snapping, slope slide,
 // and ski physics all run (flat hides terrain-coupled divergence).
 const field: Heightfield = (() => {
   const N = 32;
@@ -30,7 +30,7 @@ const field: Heightfield = (() => {
 })();
 
 // A circle-strafe run with ski on the downhills and a jet burst every
-// 3s — exercises ground accel, slide, launch, and jet economy all at once.
+// 3s - exercises ground accel, slide, launch, and jet economy all at once.
 const sporty: BridgeScript = (tMs) => {
   const yaw = (tMs / 1000) * 0.9;
   return {
@@ -51,19 +51,19 @@ const p95 = (xs: number[]) => {
 };
 
 const RUN_S = 8;
-const T = 30_000; // test timeout — wall-paced bridge needs real seconds
+const T = 30_000; // test timeout - wall-paced bridge needs real seconds
 
 describe('netcode chaos: prediction convergence', () => {
   it('clean link: prediction tracks authority within step-lag', () => {
     const r = runBridge(field, {}, sporty, RUN_S);
     expect(r.reportsSent).toBeGreaterThan(100);
     // Post-replay residual vs live authority: one tick of travel at
-    // most — the journal replay either converges or the whole
+    // most - the journal replay either converges or the whole
     // predict/correct contract is broken.
     expect(Math.max(0, ...r.postErr)).toBeLessThan(2);
     // p95 floor is ~2.04 since the world-up launch gate (034e1b29): a
     // crest skim inside the grace window now grounds on vel.y, which can
-    // disagree across a transit — the blast-launch fix buys knock parity
+    // disagree across a transit - the blast-launch fix buys knock parity
     // at the cost of a bounded crest residual. Pin above it, not at it.
     expect(p95(r.errSeries)).toBeLessThan(2.5);
   }, T);
@@ -75,10 +75,10 @@ describe('netcode chaos: prediction convergence', () => {
     }, sporty, RUN_S);
     // corrections>0 intentionally unasserted: bandDist/impulseT riding
     // the snapshot made replay faithful enough that steady error sits
-    // under the divergence tolerance — the heal path needn't fire when
+    // under the divergence tolerance - the heal path needn't fire when
     // nothing drifts. Convergence IS the contract here.
     expect(Math.max(0, ...r.postErr)).toBeLessThan(2);
-    // Between echoes the link lets drift grow — bounded, not zero.
+    // Between echoes the link lets drift grow - bounded, not zero.
     expect(Math.max(0, ...r.preErr)).toBeLessThan(15);
   }, T);
 
@@ -89,7 +89,7 @@ describe('netcode chaos: prediction convergence', () => {
     }, sporty, RUN_S);
     // A dead edge is a stale-input window, not a permanent split: the
     // server gap counter must have asked for a re-emit at least once,
-    // and correction + replay still converge. (snaps>0 unasserted —
+    // and correction + replay still converge. (snaps>0 unasserted - 
     // snapshot-complete replay may legitimately never drift past the
     // correction tolerance; the watchdog resend is the asserted heal.)
     expect(r.inputsResent).toBeGreaterThan(0);
@@ -102,8 +102,8 @@ describe('netcode chaos: prediction convergence', () => {
       up: { latencyMs: 30, jitterMs: 10 },
       down: { latencyMs: 30, jitterMs: 10, lossP: 0.15 },
     }, sporty, RUN_S);
-    // Lost echoes let the client free-run longer — bigger pre-err is the
-    // honest cost — but each surviving correction must still fix it.
+    // Lost echoes let the client free-run longer - bigger pre-err is the
+    // honest cost - but each surviving correction must still fix it.
     expect(Math.max(0, ...r.postErr)).toBeLessThan(2);
     expect(p95(r.errSeries)).toBeLessThan(20);
   }, T);
@@ -126,9 +126,9 @@ describe('netcode chaos: prediction convergence', () => {
     // corrections snap, replay converges. (A lost edge superseded by a
     // fresh one is self-healing, so re-emits aren't guaranteed; and a
     // snapshot-complete replay may never drift past correction
-    // tolerance at all — what must hold is convergence.)
+    // tolerance at all - what must hold is convergence.)
     // postErr is instantaneous residual vs an authority that kept
-    // simulating through the correction's own ~160ms flight — on an
+    // simulating through the correction's own ~160ms flight - on an
     // adverse link the honest floor is a few meters, not the clean-link
     // bound. Convergence is what the snaps+preErr pair asserts.
     expect(Math.max(0, ...r.postErr)).toBeLessThan(6);
@@ -142,14 +142,14 @@ describe('netcode chaos: prediction convergence', () => {
       dropMs: 3000, outageMs: 2000,
     }, sporty, RUN_S);
     // Every durable frame the room emitted must reach the client exactly
-    // once — the journal replay + ev dedupe contract. Chat frames arrive
+    // once - the journal replay + ev dedupe contract. Chat frames arrive
     // every 600ms; 8s run emits ~13, outage covers ~3.
     expect(r.durableEvs.length).toBeGreaterThanOrEqual(10);
     for (let i = 1; i < r.durableEvs.length; i++) {
       expect(r.durableEvs[i]).toBeGreaterThan(r.durableEvs[i - 1]!);
     }
     expect(new Set(r.durableEvs).size).toBe(r.durableEvs.length); // no dups
-    // Prediction free-ran for 2s of outage — the first post-reconnect
+    // Prediction free-ran for 2s of outage - the first post-reconnect
     // correction must land a big snap, then steady-state error falls
     // back under broadband bounds.
     expect(r.snaps).toBeGreaterThan(0);

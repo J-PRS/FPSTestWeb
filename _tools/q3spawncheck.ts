@@ -1,5 +1,5 @@
 /**
- * _tools/q3spawncheck.ts — static spawn safety audit for q3conv maps.
+ * _tools/q3spawncheck.ts - static spawn safety audit for q3conv maps.
  *
  *   bun _tools/q3spawncheck.ts [map ...]
  *
@@ -57,7 +57,7 @@ for (const name of (MAPS.length ? MAPS : ALL)) {
       if (gap < -0.6) {buried++;} else {head++;}
       if (bad.length < 4) {bad.push(`${tag}@(${s.x.toFixed(0)},${s.y.toFixed(0)},${s.z.toFixed(0)}) gap=${gap === -Infinity || gap > 1e8 ? 'inf' : gap.toFixed(1)} hr=${hr}`);}
     } else if (floor === -Infinity || gap > 4) {
-      // NOFLOOR may still be fine — spawn could stand on the terrain
+      // NOFLOOR may still be fine - spawn could stand on the terrain
       // heightfield rather than a structure. terrain.bin is the same
       // field the server/client collide against.
       const terr = field ? hmHeight(field, s.x, s.z) : -Infinity;

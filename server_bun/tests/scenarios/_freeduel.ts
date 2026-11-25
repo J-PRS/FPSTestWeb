@@ -1,4 +1,4 @@
-// Scratch: chaingun vs sprinkler with FREE movement — pin once at spawn to
+// Scratch: chaingun vs sprinkler with FREE movement - pin once at spawn to
 // clear protection, then the brains own the bodies. Measures the real duel,
 // not stand-and-deliver weapon efficiency.
 //   bun tests/scenarios/_freeduel.ts
@@ -29,7 +29,7 @@ function duel(loA: BotLoadout, loB: BotLoadout, distM: number, seed: number, max
   ctl.loadouts.set(b!.id, loB);
   ctl.roster.refitClass(a!.id);
   ctl.roster.refitClass(b!.id);
-  // Spawn pin ONLY — clears protection and opens at distM; after this the
+  // Spawn pin ONLY - clears protection and opens at distM; after this the
   // brains move wherever they want.
   pin(room, a!.id, { x: -distM / 2, y: 32, z: 0 });
   pin(room, b!.id, { x: distM / 2, y: 32, z: 0 });
@@ -40,7 +40,7 @@ function duel(loA: BotLoadout, loB: BotLoadout, distM: number, seed: number, max
   }
   const acc = (id: string): Acc => {
     // Honest accuracy: a shot counts once, when ANY damage traced back to
-    // its projectileCreated id — a 6-bomblet volley is one connect, not six.
+    // its projectileCreated id - a 6-bomblet volley is one connect, not six.
     const shots = new Set(
       w.msgs.filter((m) => m.type === 'projectileCreated' && (m as { ownerId?: string }).ownerId === id)
         .map((m) => (m as { projectileId?: string }).projectileId));
@@ -67,8 +67,8 @@ for (const dist of [10, 25, 50, 75, 100]) {
     tA.shots += a.shots; tA.hits += a.hits; tA.dmg += a.dmg;
     tB.shots += b.shots; tB.hits += b.hits; tB.dmg += b.dmg;
   }
-  const pct = (t: Acc) => t.shots ? (100 * t.hits / t.shots).toFixed(0) + '%' : '–';
-  console.log(`dist ${dist}m — chaingun ${wA}  sprinkler ${wB}  draw ${d}` +
+  const pct = (t: Acc) => t.shots ? (100 * t.hits / t.shots).toFixed(0) + '%' : ' - ';
+  console.log(`dist ${dist}m - chaingun ${wA}  sprinkler ${wB}  draw ${d}` +
     `  |  CG ${tA.shots}sh ${tA.hits}hit ${pct(tA)} ${tA.dmg}dmg` +
     `  |  SP ${tB.shots}sh ${tB.hits}hit ${pct(tB)} ${tB.dmg}dmg`);
 }

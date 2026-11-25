@@ -5,23 +5,23 @@ import { BEAM_ALPHA } from './Nugget.js';
 import { metalMat } from './procMetal.js';
 import { getGlowTexture } from '../effects/glowTexture.js';
 
-// HeldCrown — a headhunt carrier's hoard worn overhead: the same token
+// HeldCrown - a headhunt carrier's hoard worn overhead: the same token
 // octahedra the field drops, shrunk and orbiting the skull, one mesh per
 // decomposed denomination (greedy base-3 keeps 100 held = 6 meshes). A
 // short team-tinted beam rides the group so friend/foe still reads at
-// distance — the digit badge keeps the exact count, this sells the pile.
+// distance - the digit badge keeps the exact count, this sells the pile.
 const RING_R = 0.55;       // orbit radius around the neck column
-const SPIN = 0.9;          // rad/s — lazy carousel, not a turbine
+const SPIN = 0.9;          // rad/s - lazy carousel, not a turbine
 const BOB_AMP = 0.08;
-const COIN_BEAM_H = 3.2;   // short shaft per coin — the field drops get 16
+const COIN_BEAM_H = 3.2;   // short shaft per coin - the field drops get 16
 const MAX_MESHES = 8;      // pathological hoards degrade to biggest coins
 
-// Per-coin beacon: each denomination octa carries its own short shaft —
+// Per-coin beacon: each denomination octa carries its own short shaft -
 // the beams ride the ring with their coin, so two purples read as two
 // purple beacons, not one shaft floating off nothing.
 const _coinBeamGeo = new THREE.CylinderGeometry(0.05, 0.09, COIN_BEAM_H, 6, 1, true);
 // Same shell+core silhouette the field token uses (PickupModel 'token'
-// parts), shrunk — a single flat octa read unlit and unlike the drops.
+// parts), shrunk - a single flat octa read unlit and unlike the drops.
 const _shellGeo = new THREE.OctahedronGeometry(0.2, 0);
 const _coreGeo = new THREE.OctahedronGeometry(0.11, 0);
 const _shellMat = metalMat();
@@ -41,13 +41,13 @@ export class HeldCrown {
     scene.add(this.group);
   }
 
-  /** Feet-space follow — world position under the ring; topY = the
+  /** Feet-space follow - world position under the ring; topY = the
    *  model's capsule height so the crown rides class height. */
   follow(feet: THREE.Vector3, topY: number): void {
     this.group.position.set(feet.x, feet.y + topY + 0.45, feet.z);
   }
 
-  /** The beacon shafts are for OTHER eyes — the local player in third
+  /** The beacon shafts are for OTHER eyes - the local player in third
    *  person reads them as screen-filling pillars. Coins stay, beams off. */
   setBeams(on: boolean): void {
     this.showBeams = on;
@@ -56,7 +56,7 @@ export class HeldCrown {
   private showBeams = true;
 
   /** Rebuild the ring when the held value changes. Every coin gets its
-   *  own beam in its tier's color — a 54-held shows two purple shafts
+   *  own beam in its tier's color - a 54-held shows two purple shafts
    *  orbiting, while the indicator dot keeps the friend/foe read. */
   set(held: number): void {
     this.group.visible = held > 0;
@@ -71,13 +71,13 @@ export class HeldCrown {
     for (let i = 0; i < vals.length; i += 1) {
       const tier = tokenTier(vals[i]!);
       // Field-token recipe: emitColor is lerp-only (the ×EMIT_GAIN push
-      // lives on the bloom-writing core, not the shaft — a 3× additive
+      // lives on the bloom-writing core, not the shaft - a 3× additive
       // beam reads as a lightsaber, not a beacon).
       const shaft = new THREE.Color(tier.color).lerp(new THREE.Color(0xFF_FF_FF), 0.33);
       const emit = shaft.clone().multiplyScalar(EMIT_GAIN);
       const coin = new THREE.Group();
       // Same recipe as the field drop: dark lit shell, hot colored core,
-      // additive halo — a flat unlit octa read wrong against the ground tokens.
+      // additive halo - a flat unlit octa read wrong against the ground tokens.
       const shell = new THREE.Mesh(_shellGeo, _shellMat);
       const core = new THREE.Mesh(_coreGeo, new THREE.MeshBasicMaterial({ color: emit, fog: false }));
       core.layers.enable(BLOOM_LAYER);
@@ -94,13 +94,13 @@ export class HeldCrown {
       coin.userData.ringY = (i % 2) * 0.16; // two stacked lanes keep coins readable
       this.group.add(coin);
       this.octas.push(coin);
-      // The coin's own beacon — lives in the upright crown group (not the
+      // The coin's own beacon - lives in the upright crown group (not the
       // tumbling coin) so the shaft stays vertical while tracking its coin.
       const beam = new THREE.Mesh(_coinBeamGeo, new THREE.MeshBasicMaterial({
         color: shaft, transparent: true, opacity: 0.35, blending: THREE.AdditiveBlending,
         depthWrite: false, side: THREE.DoubleSide, fog: false, alphaMap: BEAM_ALPHA,
       }));
-      beam.scale.y = tier.scale; // taller shaft = fatter coin — the bounty reads at range
+      beam.scale.y = tier.scale; // taller shaft = fatter coin - the bounty reads at range
       beam.userData.h = COIN_BEAM_H * tier.scale;
       beam.visible = this.showBeams;
       beam.layers.enable(BLOOM_LAYER);

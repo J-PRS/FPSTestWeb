@@ -8,7 +8,7 @@ import { WeaponType, getWeaponStats } from '../../../shared/weapons.ts';
 type Room = ReturnType<typeof mkRoom>;
 type Player = ReturnType<typeof twoPlayers>[number];
 
-/** One beam tick = one shotFired Lightning intent — the room's honest
+/** One beam tick = one shotFired Lightning intent - the room's honest
  *  ray (beamSweep) names the contact and the charge economy pays it. */
 function beamTick(room: Room, shooter: Player, victim: Player): void {
   const eye = { x: shooter.position.x, y: shooter.position.y, z: shooter.position.z };
@@ -25,7 +25,7 @@ function beamTick(room: Room, shooter: Player, victim: Player): void {
   } as never);
 }
 
-/** Fire a real intent — the server sims the shell toward the victim and
+/** Fire a real intent - the server sims the shell toward the victim and
  *  owns the hit itself; the shooter only ever declares direction. */
 function shootAt(room: Room, shooter: Player, victim: Player, weapon: WeaponType): void {
   // Aim at the capsule's axis midpoint: position.y is the eye, so
@@ -41,7 +41,7 @@ function shootAt(room: Room, shooter: Player, victim: Player, weapon: WeaponType
     dir: { x: dir.x / len, y: dir.y / len, z: dir.z / len },
     pos: { x: shooter.position.x, y: shooter.position.y, z: shooter.position.z },
   } as never);
-  // The shell needs flight time to reach the victim — step the sim.
+  // The shell needs flight time to reach the victim - step the sim.
   step(room, Math.ceil(len / (getWeaponStats(weapon).speed || 90) * 30) + 5);
 }
 
@@ -56,12 +56,12 @@ describe('scenario: LG charge economy vs players', () => {
 
     for (let i = 0; i < 10; i++) {beamTick(room, a, b);}
     // Ticks 1-4 pay full damage (bank 0); 5-9 bank (4-3)x2=2 each,
-    // 10+ bank (4-2)x2=4 — 10 + 4 = 14 gross, minus tiny drain.
+    // 10+ bank (4-2)x2=4 - 10 + 4 = 14 gross, minus tiny drain.
     expect(b.charge).toBeGreaterThan(10);
     expect(b.charge).toBeLessThan(15);
   });
 
-  it('a non-LG hit detonates only min(banked, damage) — the rest smolders', () => {
+  it('a non-LG hit detonates only min(banked, damage) - the rest smolders', () => {
     const room = mkRoom({ bots: 2 }, 'dm');
     const [a, b] = twoPlayers(room);
     freeze(room, a.id, { x: 0, y: 31, z: 0 });
@@ -73,7 +73,7 @@ describe('scenario: LG charge economy vs players', () => {
     const dmg = getWeaponStats(WeaponType.Chaingun).directDamage;
 
     shootAt(room, a, b, WeaponType.Chaingun);
-    // The pellet sparks its own damage worth of charge — no more.
+    // The pellet sparks its own damage worth of charge - no more.
     expect(b.charge).toBeLessThan(banked);
     // Expected remainder minus the lazy drain between bank and detonate.
     const want = Math.max(0, banked - Math.min(banked, dmg));
@@ -104,7 +104,7 @@ describe('scenario: LG charge economy vs players', () => {
     expect(c.health).toBeLessThan(hpC);
   });
 
-  it('bot direct hits detonate too — the rule is not claim-path-only', () => {
+  it('bot direct hits detonate too - the rule is not claim-path-only', () => {
     const room = mkRoom({ bots: 2 }, 'dm');
     const [a, b] = twoPlayers(room);
     freeze(room, a.id, { x: 0, y: 31, z: 0 });

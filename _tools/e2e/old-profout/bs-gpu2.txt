@@ -6,13 +6,13 @@
 [console.warn] [.WebGL-0x5bd401062e00] GL_INVALID_OPERATION: glDrawElements: Mismatch between texture format and sampler type (signed/unsigned/float/shadow).
 [console.warn] [.WebGL-0x5bd401062e00] GL_INVALID_OPERATION: glDrawElements: Mismatch between texture format and sampler type (signed/unsigned/float/shadow).
 [console.warn] [.WebGL-0x5bd401062e00] GL_INVALID_OPERATION: glDrawElements: Mismatch between texture format and sampler type (signed/unsigned/float/shadow).
-[console.warn] 2026-10-17T13:59:14.776+02:00 [PlayerModel] [WARN] Animation not found: Jump (variant mannequin) 
-[console.error] 2026-10-17T13:59:16.337+02:00  [ERROR] [console.error] [GLITCH:seg-div] {"m":20,"spanMs":900,"enr":0} 
-[console.error] 2026-10-17T13:59:16.340+02:00  [ERROR] [console.error] [GLITCH:render-blend] {"netId":5,"offM":24,"skewMs":-2} 
-[console.error] 2026-10-17T13:59:16.469+02:00  [ERROR] [console.error] [GLITCH:seg-div] {"m":27,"spanMs":900,"enr":0} 
-[console.error] 2026-10-17T13:59:17.083+02:00  [ERROR] [console.error] [GLITCH:seg-div] {"m":27,"spanMs":900,"enr":0} 
-init 38620ms, connected 39452ms — watching 15s
-[console.error] 2026-10-17T13:59:26.717+02:00  [ERROR] [console.error] [GLITCH:remote-buried] {"id":"BOT-DUNE-04","depth":1.7,"lift":2.5,"fieldD":6} 
+[console.warn] 2026-10-17T13:59:14.776+02:00 [PlayerModel] [WARN] Animation not found: Jump (variant mannequin)
+[console.error] 2026-10-17T13:59:16.337+02:00  [ERROR] [console.error] [GLITCH:seg-div] {"m":20,"spanMs":900,"enr":0}
+[console.error] 2026-10-17T13:59:16.340+02:00  [ERROR] [console.error] [GLITCH:render-blend] {"netId":5,"offM":24,"skewMs":-2}
+[console.error] 2026-10-17T13:59:16.469+02:00  [ERROR] [console.error] [GLITCH:seg-div] {"m":27,"spanMs":900,"enr":0}
+[console.error] 2026-10-17T13:59:17.083+02:00  [ERROR] [console.error] [GLITCH:seg-div] {"m":27,"spanMs":900,"enr":0}
+init 38620ms, connected 39452ms - watching 15s
+[console.error] 2026-10-17T13:59:26.717+02:00  [ERROR] [console.error] [GLITCH:remote-buried] {"id":"BOT-DUNE-04","depth":1.7,"lift":2.5,"fieldD":6}
 {
  "gpu": {
   "renderer": "ANGLE (NVIDIA, NVIDIA GeForce RTX 3070 Ti (0x00002482) Direct3D11 vs_5_0 ps_5_0, D3D11)",

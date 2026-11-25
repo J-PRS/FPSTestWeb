@@ -1,4 +1,4 @@
-// Merge each skinned GLB's primitives into ONE mesh — the census showed
+// Merge each skinned GLB's primitives into ONE mesh - the census showed
 // every rig draws 5 meshes (Mannequin_1/2 + 3 DEF-* parts) = ~90 draw
 // calls for 18 remotes. Joined skinned prims share JOINTS/WEIGHTS
 // streams, so skinning is untouched; the rig renders in one call.

@@ -2,7 +2,7 @@ import { describe, it, expect, beforeEach, afterEach } from 'bun:test';
 import { GameServer } from '../src/GameServer.ts';
 import { CONFIG } from '../src/config.ts';
 
-/** Minimal ServerWebSocket stand-in — captures every send so the test
+/** Minimal ServerWebSocket stand-in - captures every send so the test
  *  can assert the new room's gameState actually reached the wire. */
 function fakeWs() {
   const sent: string[] = [];
@@ -30,10 +30,10 @@ describe('switchRoom', () => {
   beforeEach(() => { cfg.allowBalls = true; cfg.allowCreatures = true; });
   afterEach(() => { cfg.allowBalls = prevGates.balls; cfg.allowCreatures = prevGates.creatures; gs.stop(); });
 
-  // Join + hop both defer the seat on terrainReady (async map load) —
+  // Join + hop both defer the seat on terrainReady (async map load) - 
   // assertions need the room's ready promise first. The room itself is
   // minted lazily by the deferred hop, so `rooms.get` can still miss when
-  // this runs — poll for its existence before awaiting readiness, or the
+  // this runs - poll for its existence before awaiting readiness, or the
   // settle check resolves against a room that was never created (the
   // reclaim flake: disconnect raced the hop).
   const awaitSeat = async (rooms: Map<string, { terrainReady?: Promise<unknown> }>, name: string): Promise<void> => {
@@ -59,7 +59,7 @@ describe('switchRoom', () => {
     expect(gs2.room).toBe('dm-room');
   });
 
-  it('dead players cannot hop — that would dodge the respawn delay', async () => {
+  it('dead players cannot hop - that would dodge the respawn delay', async () => {
     gs = new GameServer();
     const ws = fakeWs();
     gs.onMessage(ws, JSON.stringify({ type: 'join', playerId: 'p1', room: 'a', mode: 'dm' }));
@@ -88,7 +88,7 @@ describe('switchRoom', () => {
     const ws = fakeWs();
     gs.onMessage(ws, JSON.stringify({ type: 'join', playerId: 'p1', room: 'a', mode: 'dm' }));
     gs.onMessage(ws, JSON.stringify({ type: 'switchRoom', room: 'b' }));
-    // Second hop lands inside 1500ms — denied. Name-spam at message rate
+    // Second hop lands inside 1500ms - denied. Name-spam at message rate
     // must not mint/churn rooms via roomFor.
     gs.onMessage(ws, JSON.stringify({ type: 'switchRoom', room: 'c' }));
     const {rooms} = (gs as unknown as { rooms: Map<string, { terrainReady?: Promise<unknown>; players: { getPlayer(id: string): unknown } }> });
@@ -96,7 +96,7 @@ describe('switchRoom', () => {
     expect(rooms.get('b')?.players.getPlayer('p1')).toBeTruthy();
     expect(rooms.get('c')?.players.getPlayer('p1')).toBeUndefined();
 
-    // The cooldown is per-player — someone else hops freely.
+    // The cooldown is per-player - someone else hops freely.
     const ws2 = fakeWs();
     gs.onMessage(ws2, JSON.stringify({ type: 'join', playerId: 'p2', room: 'a', mode: 'dm' }));
     await awaitSeat(rooms, 'a');
@@ -106,7 +106,7 @@ describe('switchRoom', () => {
   });
 
   it('refuses a hop when spectators fill the global budget', async () => {
-    // Spectators draw the same tick stream as players — a watcher fleet
+    // Spectators draw the same tick stream as players - a watcher fleet
     // must not leave headroom the per-room caps claim is free.
     (CONFIG as unknown as { globalMaxPlayers: number }).globalMaxPlayers = 2;
     try {
@@ -117,7 +117,7 @@ describe('switchRoom', () => {
       gs.onMessage(ws, JSON.stringify({ type: 'join', playerId: 'p1', room: 'a', mode: 'dm' }));
       const {rooms} = (gs as unknown as { rooms: Map<string, { terrainReady?: Promise<unknown>; players: { getPlayer(id: string): unknown } }> });
       await awaitSeat(rooms, 'a');
-      // budget: 1 player + 1 spectator = 2, at cap — the hop must deny.
+      // budget: 1 player + 1 spectator = 2, at cap - the hop must deny.
       gs.onMessage(ws, JSON.stringify({ type: 'switchRoom', room: 'b' }));
       expect(rooms.get('a')?.players.getPlayer('p1')).toBeTruthy();
       expect(rooms.get('b')?.players.getPlayer('p1')).toBeUndefined();
@@ -127,7 +127,7 @@ describe('switchRoom', () => {
     }
   });
 
-  it('reconnect tokens survive the hop — reclaim works in the new room', async () => {
+  it('reconnect tokens survive the hop - reclaim works in the new room', async () => {
     gs = new GameServer();
     const ws = fakeWs();
     gs.onMessage(ws, JSON.stringify({ type: 'join', playerId: 'p1', room: 'a', mode: 'dm' }));
@@ -145,7 +145,7 @@ describe('switchRoom', () => {
     expect(ws2.data.playerId).toBe('p1');
     // The reclaim can take the different-room path (join carries no room →
     // 'default' while the grace seat is in 'b'): the retired seat falls
-    // through to a normal join, which defers on terrainReady — under suite
+    // through to a normal join, which defers on terrainReady - under suite
     // load the gameState lands after this line, so poll for it.
     for (let i = 0; i < 200 && gameStates(ws2).length === 0; i++) {await new Promise((r): NodeJS.Timeout => setTimeout(r, 10));}
     expect(gameStates(ws2).length).toBeGreaterThan(0);
@@ -165,7 +165,7 @@ describe('switchRoom', () => {
     const room = rooms.get('r')!;
     expect(room.mods.noBalls).toBeUndefined();
 
-    // p1 hops away — 'r' keeps its bots but has no humans left.
+    // p1 hops away - 'r' keeps its bots but has no humans left.
     gs.onMessage(ws, JSON.stringify({ type: 'switchRoom', room: 'other' }));
     expect(room.players.getHumanCount()).toBe(0);
 
@@ -191,7 +191,7 @@ describe('switchRoom', () => {
     const stale = rooms.get('r')!;
     expect(stale.mode).toBe('nuggets');
 
-    // p1 hops away — 'r' is bot-only residue, nothing's being played.
+    // p1 hops away - 'r' is bot-only residue, nothing's being played.
     gs.onMessage(ws, JSON.stringify({ type: 'switchRoom', room: 'other' }));
     expect(stale.players.getHumanCount()).toBe(0);
 

@@ -62,7 +62,7 @@ for (const [f, warns] of byFile) {
     for (const dep of d.deps) {
       const dd = declOf.get(dep);
       if (dd && dd.name !== name && dd.start > insertAt - 1) {
-        // dep declared later — if dep itself is below useIdx, we cannot satisfy both; skip unless dep is a function (hoisted)
+        // dep declared later - if dep itself is below useIdx, we cannot satisfy both; skip unless dep is a function (hoisted)
         if (!/^ {0,4}(?:export\s+)?function/.test(lines[dd.start])) { insertAt = Math.max(insertAt, dd.end + 1); }
       }
     }

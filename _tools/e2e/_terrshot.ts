@@ -1,4 +1,4 @@
-// maplab shot: desiccator with the scramble verb — A/B for the phase-scramble.
+// maplab shot: desiccator with the scramble verb - A/B for the phase-scramble.
 import { launchClient, closeClient } from './browser.js';
 
 const c = await launchClient('http://localhost:5400/maplab.html');

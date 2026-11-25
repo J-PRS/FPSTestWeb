@@ -1,4 +1,4 @@
-// _juggdoubleside.ts — same posedump, but force DoubleSide on every
+// _juggdoubleside.ts - same posedump, but force DoubleSide on every
 // material before shooting. If the "holes" fill in, they're inverted
 // faces (backface culling), not missing geometry.
 import { launchClient, closeClient } from './browser.ts';

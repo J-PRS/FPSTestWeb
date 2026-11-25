@@ -1,5 +1,5 @@
 /**
- * Transport seam — the shape NetworkManager needs from a connection.
+ * Transport seam - the shape NetworkManager needs from a connection.
  * WebSocketConnection already satisfies this; P2P transports (loopback for
  * the host's own client, RTCDataChannel for the guest) plug in the same way.
  */
@@ -12,10 +12,10 @@ export interface GameTransport {
   send(data: string | Uint8Array): boolean;
   connected(): boolean;
   disconnect(): void;
-  /** Which netcode-v2 tier this transport is — reported in the join so
+  /** Which netcode-v2 tier this transport is - reported in the join so
    *  /metrics shows the real deployment's transport mix. */
   readonly tier?: TransportKind | 'p2p' | 'host';
-  /** Worker transports run their own ping cadence — NetworkManager must
+  /** Worker transports run their own ping cadence - NetworkManager must
    *  not double-send app-level 'ping' probes. */
   readonly ownsPing?: boolean;
   /** Worker-side probes (clean wire RTT, postMessage delivery lag,

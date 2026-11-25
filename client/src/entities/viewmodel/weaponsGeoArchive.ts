@@ -1,12 +1,12 @@
 import * as THREE from 'three';
 import { bodyMat, darkMat, boreMat, brassMat, mkTube, mkBore } from './weaponKit.js';
 
-// Retired weapon builders — kept for Gun Lab A/B reference, NOT wired
+// Retired weapon builders - kept for Gun Lab A/B reference, NOT wired
 // into the live viewmodel. When a mk* gets redesigned, move the old
 // version here under a dated name so the sheet can still render it.
 
 // mkCannon v1 (2026-10): ring-stack bombard. The reinforcing hoops
-// swelled to ~1.6x the tube radius — read as stacked donuts, not a
+// swelled to ~1.6x the tube radius - read as stacked donuts, not a
 // tapered barrel. Replaced by the tapering-tube + crowned-hoop version.
 export function mkCannon_v1(): THREE.Group {
 const cn = new THREE.Group();
@@ -33,7 +33,7 @@ return cn;
 }
 
 // mkPlasmaGun v1 (2026-10): tube body + three thin prongs around a collar.
-// Archived verbatim before the next plasma pass — generic tube-and-needles
+// Archived verbatim before the next plasma pass - generic tube-and-needles
 // silhouette, kept for A/B.
 export function mkPlasmaGun_v1(): THREE.Group {
 const plasmagun = new THREE.Group();
@@ -59,7 +59,7 @@ return plasmagun;
 }
 
 // mkChaingun v1 (2026-10): six exposed thin barrels + torus race/clamp.
-// Archived verbatim — the cluster read "pipes on a box"; replaced by the
+// Archived verbatim - the cluster read "pipes on a box"; replaced by the
 // fat-hex three-throat language shared with the railgun.
 function arcExtrudeAt(shape: THREE.Shape, zFront: number, depth: number, mat: THREE.Material): THREE.Mesh {
   const m = new THREE.Mesh(new THREE.ExtrudeGeometry(shape, { depth, bevelEnabled: false }), mat);
@@ -158,7 +158,7 @@ chain.visible = false;
 return chain;
 }
 
-// mkRakk v1 (2026-10): the original cliff-racer — squat icosahedron body,
+// mkRakk v1 (2026-10): the original cliff-racer - squat icosahedron body,
 // flat box wings, glow eyes. Read as a black kite/plane hybrid at range;
 // the flat slabs carried no membrane silhouette. Retired for the
 // articulated two-segment scalloped wing.
@@ -189,7 +189,7 @@ export function mkRakk_v1(): THREE.Group {
   return g;
 }
 
-// mkBolt v1 (2026-10): the slab launcher — flat octagonal block, trench
+// mkBolt v1 (2026-10): the slab launcher - flat octagonal block, trench
 // rail, box receiver. Reads as a generic rocket tube, nothing bolt/
 // crossbow about it. Retired for the T:A-style skeletal crossbow; the
 // w0_baked.glb of this mesh is parked as w0_baked.glb.old.
@@ -219,7 +219,7 @@ return rocket;
 }
 
 // mkMortar v1 (2026-11): fat tube + flared muzzle, base plate and bipod
-// under the breech, shell hopper on the left flank. Archived verbatim —
+// under the breech, shell hopper on the left flank. Archived verbatim - 
 // every identity part sat below/beside the tube, so in first person it
 // read as a stubby pipe. Replaced by the bell-mouth + top pan-drum build.
 export function mkMortar_v1(): THREE.Group {
@@ -227,13 +227,13 @@ const mortar = new THREE.Group();
 mortar.add(mkTube(0.19, 0.16, 0.42, -0.02, darkMat)); // main bore tube
 mortar.add(mkTube(0.22, 0.2, 0.1, -0.22, bodyMat)); // flared muzzle
 mortar.add(mkBore(0.17, -0.271));
-// Breech block + base plate — the mortar's tell: a flat plate the tube
+// Breech block + base plate - the mortar's tell: a flat plate the tube
 // seats on, like it's meant to be slammed down
 mortar.add(mkTube(0.1, 0.14, 0.14, 0.2, darkMat));
 const mBase = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.04, 0.24), bodyMat);
 mBase.position.set(0, -0.17, 0.2);
 mortar.add(mBase);
-// Bipod struts — angled legs off the mid-tube, the "crew-served" read
+// Bipod struts - angled legs off the mid-tube, the "crew-served" read
 for (const side of [-1, 1]) {
   const leg = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.22, 0.05), darkMat);
   leg.position.set(side * 0.14, -0.14, -0.1);
@@ -243,7 +243,7 @@ for (const side of [-1, 1]) {
   foot.position.set(side * 0.2, -0.24, -0.1);
   mortar.add(foot);
 }
-// Shell hopper on the left flank — a rack of finned bombs, tips
+// Shell hopper on the left flank - a rack of finned bombs, tips
 // visible above the tube. Live ordnance = the mortar read.
 const finMat = new THREE.MeshLambertMaterial({ color: 0x5A_4A_28, emissive: 0x18_12_05 });
 for (let i = 0; i < 3; i += 1) {
@@ -337,7 +337,7 @@ pistol.visible = false;
 return pistol;
 }
 
-// Registry for the Gun Lab — key is a display label.
+// Registry for the Gun Lab - key is a display label.
 export const ARCHIVE_BUILDERS: [string, () => THREE.Group][] = [
   ['cannon_v1', mkCannon_v1],
   ['plasmagun_v1', mkPlasmaGun_v1],

@@ -16,10 +16,10 @@ interface DirectorDeps {
 
 // ---- Credit pool: what a random spend can buy ------------------------------
 // Each entry: credit cost, the earliest minute it joins the pool, weight.
-// The pool grows over the run — early minutes are balls/crawlers only.
+// The pool grows over the run - early minutes are balls/crawlers only.
 interface PoolEntry {
   cost: number;
-  minT: number; // seconds — joins the pool after this
+  minT: number; // seconds - joins the pool after this
   weight: number;
   label: string;
   spawn: (e: ReturnType<typeof createEntities>) => void;
@@ -40,7 +40,7 @@ const POOL: PoolEntry[] = [
   { cost: 28, minT: 180, weight: 2, label: 'totem',      spawn: (e): void => e.spawnTotem() },
   { cost: 60, minT: 300, weight: 1, label: 'uber totem', spawn: (e): void => e.spawnUberTotem() },
   { cost: 30, minT: 150, weight: 1, label: 'elite ball', spawn: (e): void => e.spawnEliteBall() },
-  // Ubers — rare, expensive, late. Named threats, not population filler.
+  // Ubers - rare, expensive, late. Named threats, not population filler.
   { cost: 25, minT: 200, weight: 0.8, label: 'dreadbeetle',  spawn: (e): void => e.spawnScarab(undefined, true) },
   { cost: 18, minT: 150, weight: 0.8, label: 'bloatgrub',    spawn: (e): void => e.spawnGrub(undefined, true) },
   { cost: 22, minT: 200, weight: 0.8, label: 'gnat queen',   spawn: (e): void => e.spawnGnatCloud(true) },
@@ -54,7 +54,7 @@ const POOL: PoolEntry[] = [
 ];
 
 // ---- Scripted beats: authored moments on the clock -------------------------
-// Minute marks are moments — a surge the ambient pool can't produce.
+// Minute marks are moments - a surge the ambient pool can't produce.
 interface WaveBeat { at: number; name: string; run: (d: DirectorDeps) => void }
 
 function ringOf(d: DirectorDeps, n: number, dist: number, fn: (pos: THREE.Vector3) => void): void {
@@ -74,7 +74,7 @@ const WAVES: WaveBeat[] = [
       const p = d.lazyPlayer().pos;
       for (let i = 0; i < 6; i += 1) {
         const a = simRand() * Math.PI * 2, r = 8 + simRand() * 22;
-        // One doombloom hidden in the rain — clear the field carelessly
+        // One doombloom hidden in the rain - clear the field carelessly
         // and the whole garden goes up at once.
         d.entities.plantMine(new THREE.Vector3(p.x + Math.cos(a) * r, 0, p.z + Math.sin(a) * r), i === 0);
       }
@@ -91,19 +91,19 @@ const WAVES: WaveBeat[] = [
 const WAVE_LOOP = 120; // after the last beat, loop on a 2-minute cycle at higher intensity
 
 const SPEND_INTERVAL = 5;  // seconds between credit spends
-const CREDIT_CAP = 140;      // hoard cap — prevents absurd dump-bursts
-const CREDIT_BASE = 0.45;    // credits/sec at t=0 — one cheap pick every ~15s early
+const CREDIT_CAP = 140;      // hoard cap - prevents absurd dump-bursts
+const CREDIT_BASE = 0.45;    // credits/sec at t=0 - one cheap pick every ~15s early
 const CREDIT_RAMP = 0.0045;  // extra credits/sec per elapsed second (~+27/min by minute 10)
 
 // ---- Random mode (?spawns=random) ----------------------------------------
-// Testing mode: no scripted beats, no credit economy, no unlock timeline —
+// Testing mode: no scripted beats, no credit economy, no unlock timeline - 
 // EVERYTHING can spawn from t=0. Two knobs ramp slowly: total alive budget
 // and spawn cadence. Per-species MAX caps inside the spawn fns still apply
-// (a roll that hits a capped species just no-ops — no extra bookkeeping).
+// (a roll that hits a capped species just no-ops - no extra bookkeeping).
 // Weights are deliberately lopsided: fodder is common, dangerous/rare
 // enemies show up early but stay a small fraction of the population.
 const RANDOM_MODE = urlParams.randomSpawns;
-// ?mode=classic — the ball ambient timer is the whole population; the
+// ?mode=classic - the ball ambient timer is the whole population; the
 // director still ticks `elapsed` so the HUD timer works
 const CLASSIC_MODE = urlParams.isClassic;
 
@@ -122,7 +122,7 @@ const RANDOM_POOL: { weight: number; label: string; spawn: (e: ReturnType<typeof
   { weight: 0.6, label: 'totem',      spawn: (e): void => e.spawnTotem() },
   { weight: 0.2, label: 'uber totem', spawn: (e): void => e.spawnUberTotem() },
   { weight: 0.4, label: 'elite ball', spawn: (e): void => e.spawnEliteBall() },
-  // Ubers — same weight tier as the named elites
+  // Ubers - same weight tier as the named elites
   { weight: 0.3, label: 'dreadbeetle',  spawn: (e): void => e.spawnScarab(undefined, true) },
   { weight: 0.3, label: 'bloatgrub',    spawn: (e): void => e.spawnGrub(undefined, true) },
   { weight: 0.3, label: 'gnat queen',   spawn: (e): void => e.spawnGnatCloud(true) },
@@ -136,7 +136,7 @@ const RANDOM_POOL: { weight: number; label: string; spawn: (e: ReturnType<typeof
 ];
 const RANDOM_WEIGHT_TOTAL = RANDOM_POOL.reduce((s, p): number => s + p.weight, 0);
 
-// Budget ramp: 14 alive at t=0, +1 per 20s, hard-capped at 40 — the world
+// Budget ramp: 14 alive at t=0, +1 per 20s, hard-capped at 40 - the world
 // fills in over the first minutes instead of dumping the cap instantly.
 const RANDOM_BUDGET_BASE = 14;
 const RANDOM_BUDGET_RAMP_T = 20;   // s per +1
@@ -162,11 +162,11 @@ function aliveCount(e: ReturnType<typeof createEntities>): number {
  */
 export function createWaveDirector(deps: DirectorDeps): { update: (dt: number) => void; readonly elapsed: number; readonly credits: number; } {
   let elapsed = 0;
-  let credits = 0; // empty opening bank — ambient timers carry the first minute
+  let credits = 0; // empty opening bank - ambient timers carry the first minute
   let spendTimer = 12; // first spend ~12s in, not instantly
   let waveIdx = 0;
   let loopCount = 0;
-  let randomT = 1.5; // first random roll lands early — populate fast for testing
+  let randomT = 1.5; // first random roll lands early - populate fast for testing
 
   function updateRandom(dt: number): void {
     elapsed += dt;
@@ -192,8 +192,8 @@ export function createWaveDirector(deps: DirectorDeps): { update: (dt: number) =
     if (CLASSIC_MODE) {return;}
     credits = Math.min(CREDIT_CAP, credits + (CREDIT_BASE + elapsed * CREDIT_RAMP) * dt);
 
-    // Scripted beats — after the table runs out, loop the heavy ones
-    // (spaced by WAVE_LOOP, intensity unchanged — the pool escalates anyway)
+    // Scripted beats - after the table runs out, loop the heavy ones
+    // (spaced by WAVE_LOOP, intensity unchanged - the pool escalates anyway)
     if (waveIdx < WAVES.length && elapsed >= WAVES[waveIdx].at) {
       deps.logger.info(`[Director] wave ${waveIdx + 1}: ${WAVES[waveIdx].name} @ ${elapsed.toFixed(0)}s`);
       WAVES[waveIdx].run(deps);
@@ -206,7 +206,7 @@ waveIdx += 1;
 loopCount += 1;
     }
 
-    // Credit spend — weighted random affordable pick from the unlocked pool
+    // Credit spend - weighted random affordable pick from the unlocked pool
     spendTimer -= dt;
     if (spendTimer <= 0) {spend();}
   }

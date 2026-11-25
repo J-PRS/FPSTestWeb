@@ -235,16 +235,16 @@ TargetEvents:     uint32 count + count × 49-byte records
 ## Integration Points
 
 ### Game Loop (`main.ts`)
-- **Line 763**: `demoManager.update(dt)` — called every frame, zero-overhead when idle
+- **Line 763**: `demoManager.update(dt)` - called every frame, zero-overhead when idle
 - **Line 666**: Network position sends suppressed during `demoManager.isPlaying`
 - **Line 770-784**: Playback rockets updated and cleaned up
-- **Line 928-957**: `onPlaybackEvent` — spawns/explodes rockets on projectile events
-- **Line 960-985**: `onPlaybackState` — overrides player position/rotation; `onPlaybackEnd` — cleanup + show menu
-- **Line 986-993**: `onPlaybackSeek` — disposes all playback rockets on seek
-- **Line 304-311**: `onFire` — records projectile fired with velocity + player velocity inheritance
-- **Line 470-473**: `updateRockets` — records projectile hit with correct `demoProjectileId`
-- **Line 546-548**: `updateRockets` — records projectile destroyed
-- **Line 1327-1330**: Space key — `togglePlayPause` during playback
+- **Line 928-957**: `onPlaybackEvent` - spawns/explodes rockets on projectile events
+- **Line 960-985**: `onPlaybackState` - overrides player position/rotation; `onPlaybackEnd` - cleanup + show menu
+- **Line 986-993**: `onPlaybackSeek` - disposes all playback rockets on seek
+- **Line 304-311**: `onFire` - records projectile fired with velocity + player velocity inheritance
+- **Line 470-473**: `updateRockets` - records projectile hit with correct `demoProjectileId`
+- **Line 546-548**: `updateRockets` - records projectile destroyed
+- **Line 1327-1330**: Space key - `togglePlayPause` during playback
 
 ### Server (`server.ts`)
 - **POST `/demos/upload`**: Receives binary, `await demoStorage.saveDemo(body)`, returns metadata

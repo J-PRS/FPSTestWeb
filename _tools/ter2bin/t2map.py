@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""t2map — full-fidelity Tribes 2 map extraction for KRIBES.
+"""t2map - full-fidelity Tribes 2 map extraction for KRIBES.
 
 Pulls everything needed to render a stock T2 mission out of the game's
 own .vl2 archives (plain zips):
@@ -20,7 +20,7 @@ Outputs under maps/t2/<name>/:
   sky/*.png      - skybox faces in dml order (f r b l t d + emap/clouds)
   <name>.json    - map spec (bases/spawns scaled 2048m -> 1500m world)
 
-Local playtest assets only — extracted copyrighted content, gitignored.
+Local playtest assets only - extracted copyrighted content, gitignored.
 
 Usage:
   python _tools/ter2bin/t2map.py Escalade Equinox Invictus
@@ -41,7 +41,7 @@ from PIL import Image
 
 REPO = Path(__file__).resolve().parents[2]
 # Porter config remembers where the T2 install lives so future sessions
-# don't rediscover it — `_tools/ter2bin/t2porter.json` {"t2_base": ...}.
+# don't rediscover it - `_tools/ter2bin/t2porter.json` {"t2_base": ...}.
 # Resolution order: --base flag > T2_BASE env > config > this default.
 CONFIG = Path(__file__).resolve().parent / "t2porter.json"
 T2_BASE = Path(r"D:\[Games]\Tribes2\GameData\base")
@@ -118,7 +118,7 @@ def load_tex(mat_name: str) -> np.ndarray:
     raise SystemExit(f"no texture for material '{mat_name}'")
 
 
-# Texture repeat cadence in output pixels — T2 tiles material textures in
+# Texture repeat cadence in output pixels - T2 tiles material textures in
 # world space (continuous across grid cells), roughly one repeat per ~30m.
 # Smaller = finer repeats; the textures are 256px, so 32 keeps ~8px/m.
 TILE_PX = 32
@@ -126,7 +126,7 @@ TILE_PX = 32
 
 def half_shift(a):
     """T2's terrain square is centered on the world origin, but our
-    heightmap UV maps frac(world/1500) — a half-tile phase difference.
+    heightmap UV maps frac(world/1500) - a half-tile phase difference.
     Rolling every grid-derived export by half its width makes
     texel (x,z) land on T2 coordinate (u,v) instead of (u+1024,v+1024).
     ±half is identical modulo the wrap."""
@@ -134,7 +134,7 @@ def half_shift(a):
 
 
 def bake_albedo(matmap, names, used, alpha, res=ALBEDO_RES):
-    """alphaMap weights blend continuously-tiled material textures — T2's
+    """alphaMap weights blend continuously-tiled material textures - T2's
     real blend, not per-cell stamping. Weights are per-8m-cell, so
     upsampling alone leaves visible cell-boundary seams; feather them
     over ~1.5 cells with a small gaussian, the way T2's vertex-smoothed
@@ -151,7 +151,7 @@ def bake_albedo(matmap, names, used, alpha, res=ALBEDO_RES):
     wsum = np.clip(sum(ws), 1e-6, None)
     gy, gx = np.mgrid[0:res, 0:res]
     # Continuous world-space tiling: texel phase carries across cells.
-    # Pre-downsample each texture to TILE_PX (box filter — mip-correct)
+    # Pre-downsample each texture to TILE_PX (box filter - mip-correct)
     # rather than aliasing a nearest-neighbor skip through 256px.
     ty, tx = gy % TILE_PX, gx % TILE_PX
     for k, tex in enumerate(texs):
@@ -163,7 +163,7 @@ def bake_albedo(matmap, names, used, alpha, res=ALBEDO_RES):
 
 
 def tex_blob(mat_name: str):
-    """Raw PNG bytes for a material's 256px tile — shader-blend exports."""
+    """Raw PNG bytes for a material's 256px tile - shader-blend exports."""
     short = mat_name.split(".", 1)[1] if mat_name.startswith("terrain.") else mat_name
     for cand in (f"textures/terrain/{short}.png", f"textures/terrain/{mat_name}.png",
                  f"textures/{mat_name}.png"):
@@ -176,7 +176,7 @@ def tex_blob(mat_name: str):
 
 def export_mats(dest: Path, names, used, alpha, matmap, xz=XZ_SCALE):
     """Full-fidelity blend inputs for the terrain shader: the client tiles
-    each 256px material per 8m cell and blends by the alpha weights —
+    each 256px material per 8m cell and blends by the alpha weights - 
     effectively infinite detail vs the baked albedo, which stays as the
     distance/base tint. mats.json is the manifest the client fetches."""
     tdir = dest / "tiles"
@@ -194,7 +194,7 @@ def export_mats(dest: Path, names, used, alpha, matmap, xz=XZ_SCALE):
         "alphas": "alphas.bin",
         "matmap": "matmap.bin",
         # matmap cells index the 8-slot name table; tiles/alphas index the
-        # used[] order — map between them for the matmap fallback path.
+        # used[] order - map between them for the matmap fallback path.
         "matToLayer": [used.index(i) if i in used else -1 for i in range(8)],
         "tileMeters": round(T2_TILE_M * xz / GRID, 3),
     }
@@ -226,7 +226,7 @@ def extract_sky(mis_text, dest: Path):
     # order px=r, nx=l, py=top, ny=down, pz=back, nz=front.
     if len(raw_faces) < 6:
         return []
-    # Cube faces must share one resolution in GL — T2 ships 4x4
+    # Cube faces must share one resolution in GL - T2 ships 4x4
     # placeholders for the never-seen down face, which corrupts the
     # cubemap upload. Decode and resize everything up to the max.
     imgs = []
@@ -243,7 +243,7 @@ def extract_sky(mis_text, dest: Path):
         out.append((cube, im))
     # Some dml sets store the right face upside-down vs the GL cubemap
     # convention (an unflipped one renders its dark below-horizon half as
-    # a wedge across the upper sky) — but packs are inconsistent, so pick
+    # a wedge across the upper sky) - but packs are inconsistent, so pick
     # the orientation whose seams match the front/back neighbors.
     if len(out) >= 3:
         nz_i, px_i, pz_i = out[0][1], out[1][1], out[2][1]
@@ -253,7 +253,7 @@ def extract_sky(mis_text, dest: Path):
             fr = _np.asarray(nz_i, dtype=_np.int16)
             bk = _np.asarray(pz_i, dtype=_np.int16)
             # px left edge meets nz right edge; px right edge meets pz
-            # left edge — vertical edges run the same top-down order.
+            # left edge - vertical edges run the same top-down order.
             return (abs(a[:, 0] - fr[:, -1]).mean()
                   + abs(a[:, -1] - bk[:, 0]).mean())
         px_i = out[1][1]
@@ -268,7 +268,7 @@ def extract_sky(mis_text, dest: Path):
 def extract_fog(mis_text):
     """T2 Sky block haze: fogColor is the mission's authored air tint,
     fogDistance the start, visibleDistance where full fog swallows the
-    world. Per-map — Katabatic's blue-grey is not SunDried's dust."""
+    world. Per-map - Katabatic's blue-grey is not SunDried's dust."""
     m = re.search(r'new Sky\(.*?\{(.*?)\};', mis_text, re.S)
     if not m:
         return None
@@ -307,7 +307,7 @@ def parse_mis(name: str):
         return len(text)
 
     # ObserverDropPoints SpawnSpheres are spectator cams, not player
-    # spawns — find that group's extent and drop anything inside.
+    # spawns - find that group's extent and drop anything inside.
     obs = re.search(r"new SimGroup\(ObserverDropPoints\)", text)
     obs_range = (obs.start(), subtree_end(obs.end())) if obs else None
 
@@ -315,7 +315,7 @@ def parse_mis(name: str):
         return obs_range and obs_range[0] < i < obs_range[1]
 
     def spawns():
-        # SpawnSpheres are weighted VOLUMES — keep radius + sphereWeight
+        # SpawnSpheres are weighted VOLUMES - keep radius + sphereWeight
         # or every spawn lands on the sphere center. team_of attributes
         # each sphere to the SimGroup(TeamN) that contains it.
         out = []
@@ -334,7 +334,7 @@ def parse_mis(name: str):
                     "team": team_of(m.start()),
                 })
         return out
-    # Team subtrees — objects inside a SimGroup(TeamN) belong to that
+    # Team subtrees - objects inside a SimGroup(TeamN) belong to that
     # team. Naming isn't stable across maps (Team1/Team2 on Slapdash,
     # team0/Team1 on SunDried), so whichever TWO TeamN groups exist get
     # alpha/bravo in file order; extra TeamN groups fold into the first
@@ -358,7 +358,7 @@ def parse_mis(name: str):
         return tuple(float(v) for v in p.group(1).split()) if p else None
 
     def parent_group_name(i):
-        # Innermost enclosing 'new SimGroup(<name>)' — for objects whose
+        # Innermost enclosing 'new SimGroup(<name>)' - for objects whose
         # team shows up in the group name (base0/base1, TeamN) rather
         # than a TeamN subtree.
         name = None
@@ -387,9 +387,9 @@ def parse_mis(name: str):
     flags = {}
     stands = {}
     # Flag items: 'new Item(){ dataBlock="Flag" }' or Katabatic-style
-    # 'new Item(Team1Flag1)' — parens optional (SunDried uses a bare one).
+    # 'new Item(Team1Flag1)' - parens optional (SunDried uses a bare one).
     # ExteriorFlagStand StaticShapes anchor each team's stand and cover
-    # maps whose flag item is missing/ambiguous. Case-insensitive —
+    # maps whose flag item is missing/ambiguous. Case-insensitive - 
     # Surreal uses "FLAG".
     for m in re.finditer(r"new (Item|StaticShape)(?:\(([^)]*)\))?\s*\{(.*?)\};", text, re.S):
         kind, name, body = m.group(1), m.group(2) or "", m.group(3)
@@ -407,7 +407,7 @@ def parse_mis(name: str):
         flags.setdefault(our, p)
 
     # Flag-less missions (CnH/FFA variants): fabricate bases at the two
-    # most-separated player spawn spheres — playtest anchors, not real
+    # most-separated player spawn spheres - playtest anchors, not real
     # flag stands.
     all_sp = spawns()
     for our in ("alpha", "bravo"):
@@ -415,7 +415,7 @@ def parse_mis(name: str):
             continue
         pts = [s["pos"] for s in all_sp]
         if len(pts) < 2 or (max(abs(a[0]-b[0])+abs(a[1]-b[1]) for a in pts for b in pts) < 50):
-            # co-located spawns (CnH pads) — spread anchors over every
+            # co-located spawns (CnH pads) - spread anchors over every
             # positioned object in the Teams subtree instead
             tm = re.search(r"new SimGroup\(Teams\)", text)
             if tm:
@@ -428,7 +428,7 @@ def parse_mis(name: str):
                            key=lambda ab: (ab[0][0]-ab[1][0])**2 + (ab[0][1]-ab[1][1])**2)
                 flags["alpha"], flags["bravo"] = pair
             else:
-                # One real flag, one missing — anchor the absent side at the
+                # One real flag, one missing - anchor the absent side at the
                 # spawn farthest from the known stand.
                 known = flags.get("alpha") or flags.get("bravo")
                 flags[our] = max(pts, key=lambda p: (p[0]-known[0])**2 + (p[1]-known[1])**2)
@@ -469,20 +469,20 @@ def main():
     ap.add_argument("maps", nargs="+")
     ap.add_argument("--vl2", default="missions.vl2")
     ap.add_argument("--base", type=Path, default=None,
-                    help="T2 GameData/base dir — remembered in t2porter.json once used")
+                    help="T2 GameData/base dir - remembered in t2porter.json once used")
     ap.add_argument("--vscale", type=float, default=0.0)
     ap.add_argument("--keeprelief", action="store_true",
                     help="keep T2's real relief: emit spec.heightScale and skip "
                          "the 125m Y-compression on structures/interiors")
     ap.add_argument("--tilesize", type=float, default=OUR_TILE_M,
-                    help="meters the emitted map spans (spec.tileSize) — "
+                    help="meters the emitted map spans (spec.tileSize) - "
                          "2048 keeps T2's true proportions, no XZ squish")
     ap.add_argument("--res", type=int, default=ALBEDO_RES)
     args = ap.parse_args()
 
     args.base = args.base or load_base()
     if not (args.base / args.vl2).exists():
-        raise SystemExit(f"no {args.vl2} under {args.base} — pass --base or set T2_BASE")
+        raise SystemExit(f"no {args.vl2} under {args.base} - pass --base or set T2_BASE")
     save_base(args.base)  # keep the location remembered for next time
 
     mis_vl2 = zipfile.ZipFile(args.base / args.vl2)
@@ -519,7 +519,7 @@ def main():
         print(f"  albedo.webp {args.res}px, sky faces: {faces}")
 
         # T2 (u,v,w-up) -> ours (x,y,z): x=u·XZ, z=v·XZ, y=(w-lo)·vsampled/relief
-        # where vsampled = 125·heightScale — the relief the engine actually
+        # where vsampled = 125·heightScale - the relief the engine actually
         # renders once the spec's heightScale multiplies the u8 field. Scale
         # is emitted in OUR axes: u,v get XZ_SCALE, w gets the terrain's
         # vertical compression, so buildings squash with the map.

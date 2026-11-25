@@ -3,7 +3,7 @@ import { WeaponType } from '../../../shared/weapons.js';
 import type { ViewModel } from './ViewModel.js';
 import { recoilFor, flashFor } from './viewmodel/weaponVisual.js';
 
-// Full spin: 3 barrels at 0.09s cadence. Cosmetic only — spin doesn't
+// Full spin: 3 barrels at 0.09s cadence. Cosmetic only - spin doesn't
 // owe the firerate honesty: 2× the index-per-shot rate (~15.6 rad/s ≈
 // 15°/frame at 60fps) still sits far under the 120°-symmetry strobe
 // band, but reads as a properly spooled chaingun instead of a lazy rev.
@@ -12,7 +12,7 @@ const _flashPark = new THREE.Vector3();
 const FLASH_LIFE = 0.07; // 1-2 frames feel; >0.15 reads as flamethrower
 
 // Recoil family: one damped oscillator re-triggered per shot, plus a
-// muzzle FX pop — recoil feel and flash look are different concerns, so
+// muzzle FX pop - recoil feel and flash look are different concerns, so
 // they tune independently. The per-weapon tables live in weaponVisual.ts
 // (one WeaponVisual row: muzzleZ + recoil + flash); the lookup helpers
 // keep the old bolt-launcher fallbacks for unlisted types.
@@ -53,7 +53,7 @@ export function kickF(v: ViewModel, strength = 1): void {
     v.flashLifeScale = f.life;
     v.flashMesh.visible = true;
     v.flashMesh2.visible = true;
-    // Re-park per shot, not just on switch — a weapon equipped without a
+    // Re-park per shot, not just on switch - a weapon equipped without a
     // switch dip (spawn, loadout apply) would leave the flash at the
     // default group-axis spot, occluded inside the body forever.
     if (v.muzzleGroupPos(v.activeWeapon, _flashPark)) {
@@ -66,7 +66,7 @@ export function kickF(v: ViewModel, strength = 1): void {
     v.flashBaseS2 = s * 0.7;
     v.flashMesh.scale.setScalar(s);
     v.flashMesh2.scale.setScalar(v.flashBaseS2);
-    // 60-100ms light pop — reads as "the shot lit the room", not a decal.
+    // 60-100ms light pop - reads as "the shot lit the room", not a decal.
     v.flashLight.color.setHex(f.color);
     const ls = f.light;
     v.flashLightI = 5 * ls;

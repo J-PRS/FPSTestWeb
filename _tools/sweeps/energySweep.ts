@@ -1,5 +1,5 @@
 /**
- * Energy-retention sweep — focused 5-dim sweep on the levers that govern
+ * Energy-retention sweep - focused 5-dim sweep on the levers that govern
  * how much mechanical energy the capper banks between stands and arrives
  * with at the grab. Scores each genome on grabV (entry speed), approachE
  * (mean approach energy), peakE (max banked E), and avgSpeed.
@@ -7,11 +7,11 @@
  *   cd server_bun && bun ../_tools/sweeps/energySweep.ts [--genomes 20] [--seed 1] [--budget 180]
  *
  * The five dims (all from botTuning.ts):
- *   lines.eScoreW       — route scorer's energy weight (default 0.2)
- *   moves.skiVetoRise   — steep-climb grade that releases ski (default 2.7)
- *   moves.skiVetoSpeed  — below this on steep grade, don't ski (default 7)
- *   moves.runInSpeed    — committed runner boost ceiling (default 36)
- *   moves.strikeBankGd  — bank leg distance for refill (default 200)
+ *   lines.eScoreW - route scorer's energy weight (default 0.2)
+ *   moves.skiVetoRise - steep-climb grade that releases ski (default 2.7)
+ *   moves.skiVetoSpeed - below this on steep grade, don't ski (default 7)
+ *   moves.runInSpeed - committed runner boost ceiling (default 36)
+ *   moves.strikeBankGd - bank leg distance for refill (default 200)
  */
 import { readFileSync, appendFileSync, mkdirSync, existsSync } from 'node:fs';
 import { resolve } from 'node:path';

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import { pickAnimCadence } from '../entities/remoteAnim.js';
 
-// CADENCE — Infinity = offscreen freeze; 0 = full rate; everything in
+// CADENCE - Infinity = offscreen freeze; 0 = full rate; everything in
 // between is a burst interval. The tiers compose with the distal-bone
 // freeze (>= 1/30) and geo LOD (>70m) gates in remoteAnim.
 describe('pickAnimCadence', (): void => {
@@ -21,7 +21,7 @@ describe('pickAnimCadence', (): void => {
     expect(pickAnimCadence(true, 121 * 121, true)).toBe(1 / 15);
   });
 
-  it('idle keeps the distance tiers — sub-15Hz reads as steppy', (): void => {
+  it('idle keeps the distance tiers - sub-15Hz reads as steppy', (): void => {
     // The 5Hz idle tier was reverted: idle sway at 5Hz visibly stepped.
     expect(pickAnimCadence(true, 61 * 61, false)).toBe(1 / 30);
     expect(pickAnimCadence(true, 121 * 121, false)).toBe(1 / 15);
@@ -29,7 +29,7 @@ describe('pickAnimCadence', (): void => {
   });
 
   it('every decimated tier still qualifies for distal-bone freeze', (): void => {
-    // stepMixer gates distal freezing on animDt >= 1/30 — no tier may
+    // stepMixer gates distal freezing on animDt >= 1/30 - no tier may
     // fall inside (0, 1/30) or the freeze table silently stops applying.
     const cs = [61, 100, 121, 400].map((d): number => pickAnimCadence(true, d * d, true));
     cs.filter((c): boolean => c > 0).forEach((c): void => { expect(c).toBeGreaterThanOrEqual(1 / 30); });

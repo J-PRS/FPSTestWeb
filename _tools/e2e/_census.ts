@@ -1,4 +1,4 @@
-// Scene draw-call census — solo match, traverse the live scene, count
+// Scene draw-call census - solo match, traverse the live scene, count
 // visible renderables grouped by type + material + top-level cluster.
 //   set E2E_GPU=1& bun _tools/e2e/_census.ts
 import { launchClient, closeClient } from './browser.ts';

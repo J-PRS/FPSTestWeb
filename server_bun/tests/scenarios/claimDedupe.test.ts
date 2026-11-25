@@ -4,7 +4,7 @@ import { mkRoom, firstPlayer, pin } from './harness.ts';
 
 // Post-reclaim intent replay resends the same stamped claim verbatim.
 // (type, claimSeq) dedupe must replay the ORIGINAL verdict without
-// re-applying the effect — a resent deploy can't double-plant or
+// re-applying the effect - a resent deploy can't double-plant or
 // double-charge the belt.
 
 describe('claimSeq dedupe (post-reclaim replay)', () => {
@@ -23,7 +23,7 @@ describe('claimSeq dedupe (post-reclaim replay)', () => {
     room.messages.handleMessage('p1', claim);
     const minesAfterFirst = sent.filter((m) => m.type === 'deploySpawn').length;
     const beltAfterFirst = p.beltCharges;
-    room.messages.handleMessage('p1', claim); // verbatim replay — same seq
+    room.messages.handleMessage('p1', claim); // verbatim replay - same seq
     const acks = sent.filter((m) => m.type === 'claimAck');
     expect(minesAfterFirst).toBe(1);
     expect(sent.filter((m) => m.type === 'deploySpawn').length).toBe(1); // no second plant

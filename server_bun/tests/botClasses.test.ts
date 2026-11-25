@@ -8,7 +8,7 @@ import { MOVEMENT_CONFIG, GRAVITY } from '../../shared/movement.ts';
 
 // The armor-class contract: tier weapon locks are the server boundary in
 // CombatHandler, and the class stats feed the shared sim (mass divides
-// jet thrust and knockback) — a number that drifts here desyncs every
+// jet thrust and knockback) - a number that drifts here desyncs every
 // body. Pin the gate semantics and the stats' physics invariants.
 
 describe('botClasses', () => {
@@ -35,7 +35,7 @@ describe('botClasses', () => {
     expect(classCanFire('heavy', 16)).toBe(true);
   });
 
-  it('unknown class defaults to medium — same default the plumbing assumes', () => {
+  it('unknown class defaults to medium - same default the plumbing assumes', () => {
     expect(classCanFire(undefined, 16)).toBe(true);
     expect(classCanFire('goblin', 16)).toBe(true);
     expect(classCanFire(undefined, [...MEDIUM_ONLY_WEAPONS][0]!)).toBe(true);
@@ -45,14 +45,14 @@ describe('botClasses', () => {
     expect(classCapsule('goblin').eye).toBe(CLASS_STATS.medium.eyeHeight);
   });
 
-  it('minClassForWeapon: light-only reports light — the floor IS the ceiling', () => {
+  it('minClassForWeapon: light-only reports light - the floor IS the ceiling', () => {
     for (const w of LIGHT_ONLY_WEAPONS) expect(minClassForWeapon(w)).toBe('light');
     for (const w of MEDIUM_ONLY_WEAPONS) expect(minClassForWeapon(w)).toBe('medium');
     for (const w of HEAVY_ONLY_WEAPONS) expect(minClassForWeapon(w)).toBe('heavy');
     expect(minClassForWeapon(16)).toBe('light');
   });
 
-  it('every tier mass stays under the jet-lift ceiling — the pack can always lift the chassis', () => {
+  it('every tier mass stays under the jet-lift ceiling - the pack can always lift the chassis', () => {
     // accel = jetForceUp/mass must beat gravity or a heavy parks forever.
     const ceiling = MOVEMENT_CONFIG.jetForceUp / Math.abs(GRAVITY);
     for (const cls of ['light', 'medium', 'heavy'] as const) {
@@ -86,9 +86,9 @@ describe('botClasses', () => {
     }
   });
 
-  it('model scale stays consistent with eye heights — the silhouette is not a lie', () => {
+  it('model scale stays consistent with eye heights - the silhouette is not a lie', () => {
     for (const cls of ['light', 'medium', 'heavy'] as const) {
-      // Rendered eye ≈ 1.8*scale tracks the capsule's eyeHeight — medium
+      // Rendered eye ≈ 1.8*scale tracks the capsule's eyeHeight - medium
       // carries a documented silhouette bump (capsule 2.0, model ~2.07),
       // so bound the gap rather than demand identity.
       expect(Math.abs(CLASS_MODEL_SCALE[cls] * 1.8 - CLASS_STATS[cls].eyeHeight)).toBeLessThan(0.15);

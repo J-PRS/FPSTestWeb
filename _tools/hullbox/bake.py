@@ -1,5 +1,5 @@
 # Bake world-space AABBs for every interior in a map spec.
-# interiors carry file/pos/rot(axis-angle)/scale only — colliders and bot
+# interiors carry file/pos/rot(axis-angle)/scale only - colliders and bot
 # pathing need real extents, which live inside each dif->glb mesh. Reads the
 # GLB JSON chunk, walks the node graph applying TRS to each POSITION
 # accessor's min/max box, unions to a local AABB, then folds the spec's own
@@ -35,7 +35,7 @@ def glb_bounds(path):
         return [m[i][0] * p[0] + m[i][1] * p[1] + m[i][2] * p[2] + m[i][3] for i in range(3)]
 
     I = [[1, 0, 0, 0], [0, 1, 0, 0], [0, 0, 1, 0], [0, 0, 0, 1]]
-    boxes = []  # per-node local AABBs — a building's walls are separate
+    boxes = []  # per-node local AABBs - a building's walls are separate
     # meshes, so node-level boxes approximate the shell instead of one
     # solid block filling the whole footprint.
     meshes = g.get('meshes', [])
@@ -97,7 +97,7 @@ def main(spec_path):
                             wlo[i] = min(wlo[i], p[i]); whi[i] = max(whi[i], p[i])
             dx, dy, dz = whi[0] - wlo[0], whi[1] - wlo[1], whi[2] - wlo[2]
             if dx < 0.5 or dy < 0.5 or dz < 0.5:
-                continue  # degenerate plane slivers — no volume to collide
+                continue  # degenerate plane slivers - no volume to collide
             out.append({'file': it['file'], 'min': [round(v, 2) for v in wlo], 'max': [round(v, 2) for v in whi]})
     dst = os.path.join('maps/t2', name, 'hullboxes.json')
     json.dump(out, open(dst, 'w'))

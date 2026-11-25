@@ -1,5 +1,5 @@
 /**
- * BallCombat — the damage/query surface of BallSim: hit-claim
+ * BallCombat - the damage/query surface of BallSim: hit-claim
  * validation, AOE splash, melee sweeps, armor plating, and proximity
  * lookups. Split out so BallSim owns flight/spawn/edges while this owns
  * "how the swarm takes damage".
@@ -27,7 +27,7 @@ export interface BallCombatHost {
 export class BallCombat {
   constructor(private host: BallCombatHost) {}
 
-  /** Distance to the nearest live ball — env-damage plausibility wants to
+  /** Distance to the nearest live ball - env-damage plausibility wants to
    *  know whether a melee claim has any creature near it. */
   nearestBallDist(x: number, y: number, z: number): number {
     let best = Infinity;
@@ -40,7 +40,7 @@ export class BallCombat {
   }
 
   /** Armor-grenade plating: every live ball inside the blast wears the
-   *  grant as overcap health (≤ ARMORNADE_OVERCAP × maxHealth — same
+   *  grant as overcap health (≤ ARMORNADE_OVERCAP × maxHealth - same
    *  trick as deployable armor, so the soak needs no armor field). No
    *  segment: ball hp never rides the wire, so nothing to propagate. */
   armorBlast(pos: SimVec, radius: number, amount: number): void {
@@ -59,9 +59,9 @@ export class BallCombat {
     return b && !b.dead ? { x: b.x, y: b.y, z: b.z, radius: b.radius } : null;
   }
 
-  /** Earliest live-ball contact along a segment — same order rule the
+  /** Earliest live-ball contact along a segment - same order rule the
    *  player sweep uses (terrain/walls are the caller's to check first).
-   *  backMs rewinds each ball along its velocity (gravity-corrected) —
+   *  backMs rewinds each ball along its velocity (gravity-corrected) - 
    *  shooter-aimed rays validate against the rendered ghost, which
    *  rides ping+renderDelay behind sim-now. */
   sweepHit(from: SimVec, to: SimVec, extraReach: number, backMs = 0): { id: number; t: number; d: number } | null {
@@ -79,7 +79,7 @@ export class BallCombat {
     return best;
   }
 
-  /** Splash into the swarm — same falloff curve the AOE funnel applies to
+  /** Splash into the swarm - same falloff curve the AOE funnel applies to
    *  players. skipId keeps a direct-hit ball from eating blast twice. */
   splashDamage(ownerId: string, pos: SimVec, radius: number, maxDamage: number, skipId?: number): void {
     for (const b of this.host.balls().values()) {
@@ -90,7 +90,7 @@ export class BallCombat {
     }
   }
 
-  /** Server-derived melee swing — the intent already validated pos/dir,
+  /** Server-derived melee swing - the intent already validated pos/dir,
    *  so the cone pays full damage + radial shove with no claim. Mirrors
    *  the client's cone (reach + body radius, MELEE_ARC_DOT). */
   meleeSweep(ownerId: string, pos: SimVec, dir: SimVec): void {
@@ -106,7 +106,7 @@ export class BallCombat {
     }
   }
 
-  /** Blast shove on the swarm — mirrors the client's predicted
+  /** Blast shove on the swarm - mirrors the client's predicted
    *  Ball.applyKnockback (flat dir*force inside radius+body, pull flips
    *  it). Without it the client throws the ball and the next segment
    *  yanks it back. */
@@ -124,13 +124,13 @@ export class BallCombat {
     }
   }
 
-  /** creatureHit claim. Lenient sanity clamps only — real validation is an
+  /** creatureHit claim. Lenient sanity clamps only - real validation is an
    *  anticheat-phase concern; a bogus claim costs a shoved ball, not state.
    *  `killed` feeds kill-edge telemetry; `reason` names a claim the sim
    *  never touched (echoed to the claimant inside claimAck). */
   handleHit(playerId: string, id: number, damage: number, kx?: number, ky?: number, kz?: number): HitVerdict {
     const b = this.host.balls().get(id);
-    // A claim on a just-killed ball is the normal aim→claim race — the
+    // A claim on a just-killed ball is the normal aim→claim race - the
     // corpse still rendered when the shot was fired. Debug, not warn.
     if (b?.dead) {
       logger.debug('creatureHit on dead ball (aim/claim race)', { playerId, id });
@@ -138,9 +138,9 @@ export class BallCombat {
     }
     if (!b || !this.host.field()) {
       // Same race as the dead-ball path above: the ball was culled (kill,
-      // TTL, roster swap) between the shot and this claim — the client
+      // TTL, roster swap) between the shot and this claim - the client
       // genuinely saw it live. Warn only when there IS no field, which
-      // means the claim arrived before spec terrain attached — a real bug.
+      // means the claim arrived before spec terrain attached - a real bug.
       const lvl = this.host.field() ? 'debug' : 'warn';
       logger[lvl]('creatureHit dropped: unknown ball', { playerId, id, known: this.host.balls().size, field: Boolean(this.host.field()) });
       return { killed: false, reason: 'unknown' };
@@ -152,7 +152,7 @@ export class BallCombat {
     }
     // Loose plausibility: claimer within engagement envelope of the ball.
     // A claim in flight when the enrage leash teleported the ball is
-    // honestly stale — judge it against the pre-teleport site too.
+    // honestly stale - judge it against the pre-teleport site too.
     const far = (x: number, y: number, z: number): boolean => {
       const dx = claimer.position.x - x;
       const dy = claimer.position.y - y;
@@ -169,12 +169,12 @@ export class BallCombat {
       return { killed: false, reason: 'range' };
     }
 
-    // The claim carries no weapon ref — cap at the biggest legal one-hit
+    // The claim carries no weapon ref - cap at the biggest legal one-hit
     // (direct+splash, perk-boosted) instead of a flat 300.
     const dmg = Math.max(1, Math.min(MAX_HIT_CLAIM_DMG, damage));
 
     // Directed shoves (melee sweep, lightning pin) carry their impulse on
-    // the claim — the client already predicted it, so authority must apply
+    // the claim - the client already predicted it, so authority must apply
     // the same push or the ball rubberbands on the next segment. AoE blast
     // knock never rides claims ('knock' kind 'prey' event covers it), so a
     // claimed impulse can't double-shove. Cap keeps a forged claim honest.

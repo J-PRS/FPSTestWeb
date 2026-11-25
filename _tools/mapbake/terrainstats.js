@@ -1,4 +1,4 @@
-// terrainstats.js — relief profile of a heightfield .bin, for tuning
+// terrainstats.js - relief profile of a heightfield .bin, for tuning
 // generated fields against real reference maps.
 //   bun _tools/mapbake/terrainstats.js <bin> [<bin> ...]
 //
@@ -34,7 +34,7 @@ for (const bin of process.argv.slice(2)) {
 
   // Skiability: local slope in degrees (center difference). Mean is the
   // "average grade you carry speed through"; steep% is the fraction above
-  // 45 deg (cliff faces — you can't hold a line there).
+  // 45 deg (cliff faces - you can't hold a line there).
   let slopeSum = 0, steep = 0, n = 0;
   for (let z = 1; z < w - 1; z += 1) {
     for (let x = 1; x < w - 1; x += 1) {

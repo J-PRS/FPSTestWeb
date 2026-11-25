@@ -1,13 +1,13 @@
-// gunlab geometry scans — the lab's mesh lints, all pure functions
+// gunlab geometry scans - the lab's mesh lints, all pure functions
 // over a built Object3D. zScan: coplanar triangle pairs are what
-// shimmer — collect world-space triangles, bucket by plane (normal +
+// shimmer - collect world-space triangles, bucket by plane (normal +
 // offset), then SAT-test overlaps within a bucket. holeScan:
-// welded-edge census — an edge referenced by exactly one triangle is
+// welded-edge census - an edge referenced by exactly one triangle is
 // an open rim, i.e. a hole boundary (or an intentionally open face
-// like mkBore's disc — the report doesn't judge intent). gapScan:
-// floating-part lint via AABB union-find — a part whose box touches
+// like mkBore's disc - the report doesn't judge intent). gapScan:
+// floating-part lint via AABB union-find - a part whose box touches
 // no other part's box is detached geometry. volScan: signed-volume
-// winding census (divergence theorem) — a closed mesh sums positive
+// winding census (divergence theorem) - a closed mesh sums positive
 // when its tris face outward, NEGATIVE when it's inside-out; catches
 // the inverted-mesh bug holeScan can't since it's still watertight.
 import * as THREE from 'three';
@@ -34,7 +34,7 @@ function zOverlap2d(a: THREE.Vector2[], b: THREE.Vector2[]): boolean {
   return true;
 }
 
-/** Returns { pairs, at[], flagVerts } — flagVerts is the flat xyz list of
+/** Returns { pairs, at[], flagVerts } - flagVerts is the flat xyz list of
  *  every flagged triangle, for the magenta paint pass. */
 export function zScan(root: THREE.Object3D): { pairs: number; at: number[][]; flagVerts: number[]; who: string[] } {
   root.updateMatrixWorld(true);
@@ -65,11 +65,11 @@ meshId += 1;
   for (let i = 0; i < tris.length; i += 1) {
     for (let j = i + 1; j < tris.length; j += 1) {
       const x = tris[i]!, y = tris[j]!;
-      // Cross-mesh only — same-mesh coplanarity is authored tessellation
+      // Cross-mesh only - same-mesh coplanarity is authored tessellation
       // (extrude caps, fan splits), not a fight between two surfaces.
       if (x.m === y.m) {continue;}
       // Same-FACING coplanar only: opposite-facing pairs are flush butt
-      // joints hidden inside the model — they can't win pixels.
+      // joints hidden inside the model - they can't win pixels.
       if (x.n.dot(y.n) < 0.9999) {continue;}
       if (Math.abs(x.d - y.d) > 5e-4) {continue;}
       // Project to the plane's dominant 2D axes for the SAT overlap.
@@ -84,7 +84,7 @@ else if (an.y > an.z) {drop = 1;}
       };
       const xa = x.p.map(proj), ya = y.p.map(proj);
       if (!zOverlap2d(xa, ya)) {continue;}
-      // Clip x's projected tri by y's half-planes — the INTERSECTION is
+      // Clip x's projected tri by y's half-planes - the INTERSECTION is
       // the fighting patch; painting whole tris flags innocent surface.
       let poly = xa;
       const cx = (ya[0]!.x + ya[1]!.x + ya[2]!.x) / 3, cy = (ya[0]!.y + ya[1]!.y + ya[2]!.y) / 3;
@@ -110,7 +110,7 @@ else if (an.y > an.z) {drop = 1;}
       if (poly.length < 3) {continue;}
 pairs += 1;
       // Lift each clipped 2D point back to x's 3D plane via barycentrics
-      // of the projected triangle — axis-drop projection is affine.
+      // of the projected triangle - axis-drop projection is affine.
       const [p0, p1, p2] = xa, [q0, q1, q2] = x.p;
       const den = (p1.y - p2.y) * (p0.x - p2.x) + (p2.x - p1.x) * (p0.y - p2.y);
       const lift = (v: THREE.Vector2): number[] => {
@@ -233,11 +233,11 @@ export function volScan(root: THREE.Object3D): { inverted: number; who: string[]
       C.fromBufferAttribute(pos, ic).applyMatrix4(m.matrixWorld);
       vol += A.dot(EDGE.copy(B).cross(C)) / 6;
     }
-    // Normalise against the mesh's own AABB volume — a real shell reads
+    // Normalise against the mesh's own AABB volume - a real shell reads
     // as a stable fraction of its box; open discs read ~0 either sign.
     m.geometry.computeBoundingBox();
     const bb = m.geometry.boundingBox!.clone().applyMatrix4(m.matrixWorld).getSize(EDGE);
-    // Flat meshes (bore discs, glow strips) can't be volume-tested —
+    // Flat meshes (bore discs, glow strips) can't be volume-tested - 
     // a near-zero bbox axis explodes the ratio; skip them.
     if (Math.min(bb.x, bb.y, bb.z) < 0.002) {return;}
     const norm = vol / Math.max(bb.x * bb.y * bb.z, 1e-9);

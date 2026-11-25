@@ -1,5 +1,5 @@
 /**
- * creatureSim — facade re-exporting the deterministic creature sims.
+ * creatureSim - facade re-exporting the deterministic creature sims.
  * The substrate (crawler pilot + shared primitives) lives in
  * creatureCore.ts; each family has its own module (creatureFlyer,
  * creatureRoller, creatureSlither, creatureBaneling, creatureTotem).
@@ -25,7 +25,7 @@ export * from './creatureTotem.js';
 export * from './species.js';
 
 
-/** Every family shares the same wire/sim field set — the union only
+/** Every family shares the same wire/sim field set - the union only
  *  matters at step/damage dispatch, discriminated by the `family` tag
  *  (replaces the old duck-typed `field in c` checks: a new family field
  *  could collide, a literal can't). */
@@ -40,7 +40,7 @@ type StepFn = (c: SimBeing, dt: number, field: Heightfield,
   target: SimVec | null, authoritative: boolean,
   cols?: readonly StructureCollider[]) => CrawlerEvent | null;
 
-/** One row per movement family — the only place family→behavior is
+/** One row per movement family - the only place family→behavior is
  *  bound. Spawn/step/damage sites index SPECIES_FAMILY[c.family] (or
  *  SPECIES_FAMILY[speciesFamily(name)]) instead of open-coding a chain;
  *  a new family is one module + one row, never another if-branch.

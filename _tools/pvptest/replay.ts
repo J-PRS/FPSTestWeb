@@ -1,4 +1,4 @@
-// Offline replay — feeds a .rec capture through the real wire decoder.
+// Offline replay - feeds a .rec capture through the real wire decoder.
 // Regression check: every binary frame must decode; reports throughput.
 // Usage: bun replay.ts <capture.rec>
 import { readFileSync } from 'node:fs';
@@ -32,6 +32,6 @@ for (const line of readFileSync(file, 'utf8').split('\n')) {
 }
 const wallMs = performance.now() - t0;
 console.log(`${file}: ${frames} tick frames / ${records} records / ${bytes}B / ${jsons} json`);
-console.log(`decode: total ${decodeUs.toFixed(0)}us, avg ${(decodeUs / Math.max(1, frames)).toFixed(1)}us/frame, max ${maxFrameUs.toFixed(0)}us — wall ${wallMs.toFixed(0)}ms`);
+console.log(`decode: total ${decodeUs.toFixed(0)}us, avg ${(decodeUs / Math.max(1, frames)).toFixed(1)}us/frame, max ${maxFrameUs.toFixed(0)}us - wall ${wallMs.toFixed(0)}ms`);
 if (undecodable) { console.error(`FAIL: ${undecodable} undecodable frames`); process.exit(1); }
 console.log('PASS: all frames decodable');

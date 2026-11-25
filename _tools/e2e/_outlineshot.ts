@@ -1,4 +1,4 @@
-// _outlineshot.ts — gunlab classes lineup with mark=outline, side=enemy.
+// _outlineshot.ts - gunlab classes lineup with mark=outline, side=enemy.
 import { createRequire } from 'node:module';
 import { existsSync } from 'node:fs';
 import { resolve } from 'node:path';
@@ -48,7 +48,7 @@ try {
   });
   await new Promise((r) => setTimeout(r, 90000));
   await page.evaluate(() => {
-    // FPS-mode camera stomps orbit writes — switch to inspect first.
+    // FPS-mode camera stomps orbit writes - switch to inspect first.
     const btn = [...document.querySelectorAll<HTMLElement>('button')].find((b) => b.textContent?.includes('inspect'));
     btn?.click();
   });

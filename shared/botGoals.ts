@@ -52,10 +52,10 @@ export class BotGoals {
     private duty: () => number = (): number => 1,
     private social: () => number = (): number => 0.5,
     private greed: () => number = (): number => 0.5,
-    /** Seeded per-bot angle — escort/vulture goals ring the carrier
+    /** Seeded per-bot angle - escort/vulture goals ring the carrier
      *  here instead of stacking his exact spot (see the offer below). */
     private escortA: () => number = (): number => 0,
-    /** Hero resolve — a pressured bot's curiosity sharpens into
+    /** Hero resolve - a pressured bot's curiosity sharpens into
      *  predation: heardGoal's investigate roll climbs toward certain. */
     private resolve: () => number = (): number => 0,
   ) {}

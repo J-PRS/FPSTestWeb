@@ -1,5 +1,5 @@
 @echo off
-rem Multi-seed warp soak — runs the CTF soak N times back to back with
+rem Multi-seed warp soak - runs the CTF soak N times back to back with
 rem different room seeds, one heatmap + log set per seed, so a wall
 rem minute buys several match samples instead of one roll.
 rem Usage: soak_multi.bat [count]   (default 3 seeds from 4242)

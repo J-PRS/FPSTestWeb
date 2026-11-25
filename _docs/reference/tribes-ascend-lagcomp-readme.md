@@ -160,7 +160,7 @@ The project currently uses crude optimisations.
 Some techniques keep the per-tick overhead to a minimum:
 
 - **Ping bucket grouping** - Players are rewound at most once per unique ping value per tick. In practice most players on the same server cluster into a small number of distinct ping buckets, so the rewind/restore pair executes far fewer times than the raw projectile count.
-- **Ping delta gate** - A per-controller cached ping value is used when `|new_ping − last_ping| ≤ kMaxPingDelta` (4 ms).
+- **Ping delta gate** - A per-controller cached ping value is used when `|new_ping - last_ping| ≤ kMaxPingDelta` (4 ms).
 - **Direct class pointer comparison** - All hot-path actor type checks compare `actor->Class == kPlayerClass` directly. The `IsA()` virtual dispatch is explicitly avoided as documented in the codebase.
 - **Fixed-size circular buffer** - No heap allocations after initial `PlayerInformation` construction. `PushBack` is O(1) with no dynamic resizing.
 

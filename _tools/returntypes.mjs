@@ -74,7 +74,7 @@ for (const f of files) {
               // parameters.end sits just before the ')' for parenthesized params;
               // bare-param arrows (`x => body`) have no parens and need wrapping.
               // Bare-param arrow iff no '(' appears between the arrow's own
-              // start and its first param — a leading '(' before a bare param
+              // start and its first param - a leading '(' before a bare param
               // belongs to the enclosing call, not the param list.
               const first = n.parameters[0];
               const head = src.slice(n.pos, first ? first.pos : n.parameters.end);

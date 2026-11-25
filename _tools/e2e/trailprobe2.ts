@@ -1,5 +1,5 @@
 /**
- * trailprobe2.ts — bisect "lit ribbon slots but nothing on screen".
+ * trailprobe2.ts - bisect "lit ribbon slots but nothing on screen".
  * Fires shots, then swaps the ribbon batch material for opaque red:
  * red streaks appear -> blend/color path at fault; still nothing ->
  * geometry/index/draw-call level. Writes shots/trailprobe2*.png
@@ -61,7 +61,7 @@ try {
 
   await client.page.screenshot({ path: join(OUT, 'trailprobe2-before.png') });
 
-  // Opaque red swap — kills blend/color/alpha as suspects.
+  // Opaque red swap - kills blend/color/alpha as suspects.
   const swap = await client.page.evaluate(`(() => {
     const t = window.__test;
     let n = 0;

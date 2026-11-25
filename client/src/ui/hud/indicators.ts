@@ -1,4 +1,4 @@
-// Player indicators — the red dots marking remote players, including the
+// Player indicators - the red dots marking remote players, including the
 // screen-edge clamp when they're off-camera. Owns its per-player div map and
 // the projection scratch vectors (runs per-player per-frame, no allocs).
 import * as THREE from 'three';
@@ -9,7 +9,7 @@ import { ndcToClient } from '../ndcScreen.js';
 /** Badge text pick: sheep count > truncated name > HP number. */
 function sheepBadgeText(sheepMode: boolean, sheep: number | undefined, name: string | undefined, hp: number | undefined): string | null {
   if (sheepMode) {return `${Math.round(sheep!)}`;}
-  if (name) {return name.length > 16 ? `${name.slice(0, 15)}…` : name;}
+  if (name) {return name.length > 16 ? `${name.slice(0, 15)}...` : name;}
   if (hp !== undefined) {return `${Math.round(hp)}`;}
   return null;
 }
@@ -29,7 +29,7 @@ const _targetPos = new THREE.Vector3();
 const _toTarget = new THREE.Vector3();
 const _projected = new THREE.Vector3();
 
-/** Backquote debug overlay — sheep meters (the server's bot mobility
+/** Backquote debug overlay - sheep meters (the server's bot mobility
  *  stat) only draw under it. The everyday badge over a head is HP. */
 let debugOverlays = false;
 export function setDebugOverlays(v: boolean): void { debugOverlays = v; }
@@ -38,13 +38,13 @@ export function debugOverlaysOn(): boolean { return debugOverlays; }
 export class PlayerIndicators {
   private readonly container: HTMLElement;
   private readonly indicators = new Map<string, HTMLDivElement>();
-  // Cache last written values — position via transform (compositor-only,
+  // Cache last written values - position via transform (compositor-only,
   // no layout) and size only when the px value actually changes.
   private readonly lastSize = new Map<string, number>();
   private readonly lastSheep = new Map<string, string>();
   private readonly lastPos = new Map<string, number>();
 
-  // camera.getWorldPosition/Direction decomposes matrixWorld per call —
+  // camera.getWorldPosition/Direction decomposes matrixWorld per call - 
   // called once per remote per frame that was ~2 decomposes × N players.
   // The camera matrix changes at most once per render, so compare it and
   // reuse the decompose until it does.
@@ -82,7 +82,7 @@ export class PlayerIndicators {
     // so a stale marker never reads as a live one.
     indicator.classList.toggle('mem', mem);
     // Silhouette = armor class (light chevron / medium V+◆ / heavy ▼);
-    // bots render the same shape dimmed — class stays readable on bots.
+    // bots render the same shape dimmed - class stays readable on bots.
     indicator.classList.toggle('bot', Boolean(bot));
     const clsKey = cls === 'light' || cls === 'heavy' ? cls : 'medium';
     for (const k of ['light', 'medium', 'heavy']) {indicator.classList.toggle(`cls-${k}`, !variant && clsKey === k);}
@@ -98,13 +98,13 @@ export class PlayerIndicators {
 
     this.refreshCamera(camera);
 
-    // Position is at feet — point to center (feet + 1.0)
+    // Position is at feet - point to center (feet + 1.0)
     const targetPos = _targetPos.set(position.x, position.y + 1, position.z);
     const toTarget = _toTarget.subVectors(targetPos, _cameraPos);
 
     const behind = toTarget.angleTo(_cameraDir) > Math.PI / 2;
 
-    // Indicators reproject every frame — markers must track the rendered
+    // Indicators reproject every frame - markers must track the rendered
     // body 1:1. A rate-limited dot slides behind a panning camera, which
     // reads as lag on the ONE element that must feel snappy.
     const distSq = toTarget.lengthSq();
@@ -161,14 +161,14 @@ export class PlayerIndicators {
     }
   }
 
-  /** Head badge — human names win, bots keep the HP number (the cheap
+  /** Head badge - human names win, bots keep the HP number (the cheap
    *  who's-real read); under the backquote debug overlay the server's
    *  sheep meter takes the slot instead (that's where the
    *  pedestrian-vs-skier read lives for triage). */
   private updateSheepBadge(playerId: string, indicator: HTMLElement, sheep: number | undefined, hp: number | undefined, friendly: boolean, name?: string): void {
     const sheepMode = debugOverlays && sheep !== undefined && sheep > 0;
     const text = sheepBadgeText(sheepMode, sheep, name, hp);
-    // Text + team + mode ride the cache key — a rename, debug toggle or
+    // Text + team + mode ride the cache key - a rename, debug toggle or
     // team swap must rewrite the badge even when the text is unchanged.
     const key = text === null ? '' : `${text}|${sheepMode ? 's' : ''}|${friendly ? 'f' : 'e'}`;
     if (this.lastSheep.get(playerId) === key) {return;}
@@ -183,7 +183,7 @@ export class PlayerIndicators {
       }
       badge.textContent = text;
       // Team-locked color: the health-gradient read as "which side is
-      // that?" mid-fight — ally green / enemy red carries no HP info
+      // that?" mid-fight - ally green / enemy red carries no HP info
       // but never lies about allegiance. (sheep debug keeps its band.)
       badge.style.color = sheepMode ? band(sheep!, true) : friendly ? '#7ddf7d' : '#ff6b6b';
     } else if (badge) {
@@ -191,13 +191,13 @@ export class PlayerIndicators {
     }
   }
 
-  /** Headhunt held-token badge — stacked above the HP badge, team color,
+  /** Headhunt held-token badge - stacked above the HP badge, team color,
    *  font grows with the hoard (a fat count IS the bounty marker). Only
    *  renders while the wire carries `held` (headhunt rooms). */
   private readonly lastHeld = new Map<string, number>();
   private updateHeldBadge(playerId: string, indicator: HTMLElement, held: number | undefined, _friendly: boolean): void {
     // Count colored by the TOP coin in the pile (tokenTier snaps odd
-    // values to their denomination) — the dot/healthbar already carry
+    // values to their denomination) - the dot/healthbar already carry
     // the friend/foe read; the number should carry the bounty.
     const size = held === undefined ? -1 : Math.min(20, Math.max(11, 11 + Math.floor(held * 0.45)));
     const key = held === undefined ? -1 : held * 64 + size;
@@ -219,7 +219,7 @@ export class PlayerIndicators {
   }
 
   // transform keeps the -50% centering from the stylesheet while moving the
-  // element on the compositor — layout isn't touched at 60Hz. The packed
+  // element on the compositor - layout isn't touched at 60Hz. The packed
   // 0.1px-quantized key skips the style write entirely on still frames.
   private setPos(playerId: string, el: HTMLElement, x: number, y: number): void {
     const q = Math.round(x * 10) * 100_000 + Math.round(y * 10);

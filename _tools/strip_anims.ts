@@ -1,4 +1,4 @@
-// strip_anims.ts — dedupe the byte-identical 32-clip set embedded in
+// strip_anims.ts - dedupe the byte-identical 32-clip set embedded in
 // every class_*.glb (~518KB each): emit ONE class_anims.glb (skeleton +
 // clips only) and strip animations from all class files.
 //   bun _tools/strip_anims.ts
@@ -15,7 +15,7 @@ await MeshoptDecoder.ready;
 await MeshoptEncoder.ready;
 const io = new NodeIO().registerExtensions(ALL_EXTENSIONS).registerDependencies({ 'meshopt.decoder': MeshoptDecoder, 'meshopt.encoder': MeshoptEncoder });
 
-// Pack: scout's doc minus meshes/skins/materials/textures — nodes stay
+// Pack: scout's doc minus meshes/skins/materials/textures - nodes stay
 // (channels target them), everything else prunes out.
 const pack = await io.read(join(DIR, 'class_scout.glb'));
 for (const n of pack.getRoot().listNodes()) {n.setMesh(null);}

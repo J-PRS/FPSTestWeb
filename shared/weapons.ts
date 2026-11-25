@@ -1,10 +1,10 @@
 /**
- * Shared weapon table — THE single source of truth for anything that
+ * Shared weapon table - THE single source of truth for anything that
  * crosses the wire or affects gameplay outcomes on both sides.
  *
  * Client configs import rendering fields from here; server imports
  * damage/knockback/ballistics to validate claims. Never duplicate a
- * stat — that path already shipped a real bug (splash falloff desync).
+ * stat - that path already shipped a real bug (splash falloff desync).
  *
  * weaponType is the stable wire ID (binary frames carry it as u8).
  */
@@ -15,22 +15,22 @@ import { dcos, dsin, dhypot3 } from './dmath.js';
 import { inv } from './invariants.js';
 export const AOE_VFX_SCALE = 0.8;
 
-/** Melee cone half-angle (cos) — ~57°. The client swings this cone for
+/** Melee cone half-angle (cos) - ~57°. The client swings this cone for
  *  prediction; the server re-derives the same cone on the intent, so
  *  both ends need one constant or the paid set drifts from the shown set. */
 export const MELEE_ARC_DOT = 0.55;
-/** Flat damage a melee swing deals to creatures — the old creatureHit
+/** Flat damage a melee swing deals to creatures - the old creatureHit
  *  claim carried this, so the server sweep pays the same number. Player
  *  melee damage is aoeDamage (55) on the weapon table. */
 export const MELEE_CREATURE_DAMAGE = 60;
 
 /** Canonical launchers (Bolt + Disc) bloom their blast on a direct hit:
  *  aoeRadius × this. Shared so client prediction and server validation
- *  compute the same reach — the client claims `directHit` on the aoeShot
+ *  compute the same reach - the client claims `directHit` on the aoeShot
  *  and the server re-derives the bonus from this table, never trusting a
  *  radius over the wire. */
 export const DIRECT_HIT_AOE_BONUS = 1.5;
-/** Presentation aliases — `sfxKey`/`vmKey` markers on the stat row let a
+/** Presentation aliases - `sfxKey`/`vmKey` markers on the stat row let a
  *  weapon inherit another type's sound/viewmodel family. Every sfx/geo/
  *  visual lookup resolves through these instead of carrying a copied row. */
 export function sfxTypeOf(weaponType: number): number {
@@ -45,7 +45,7 @@ export function directHitAoeBonus(weaponType: number): number {
 }
 
 /** Skillshot ramp: the flagship launchers (and their belt cousins)
- *  pay direct damage × min(CAP, 1 + 2·airtime) — +20% per 0.1s of flight,
+ *  pay direct damage × min(CAP, 1 + 2·airtime) - +20% per 0.1s of flight,
  *  so a 0.5s lead is 2× and the 4× cap lands at 1.5s. Applies to the
  *  DIRECT line only: wakes and splash stay flat, otherwise near-misses
  *  would pay like hits. airtime is server-validated on the claim, so the
@@ -67,13 +67,13 @@ export type { WeaponStats } from './weaponTable.js';
 
 /** Claimless-combat rollout: intents (shotFired) for these weaponTypes
  *  spawn a server-authoritative shell instead of riding the
- *  shot/aoeShot claim path. One table on both ends — the client's
+ *  shot/aoeShot claim path. One table on both ends - the client's
  *  predictor and the server's intent gate must never disagree. */
 // The server sim (RoomProjectiles/projContact) models everything here:
-// every weapon whose shell has a body (speed > 0) — contact pops,
+// every weapon whose shell has a body (speed > 0) - contact pops,
 // bounce + arm time, fuses, stickies, proximity wake, cluster scatter,
 // ray-burst discharge, heal/armor payloads, burst fans (pellet-index
-// echoes). Excluded: the body-less kinds — Melee, Lightning, Repair,
+// echoes). Excluded: the body-less kinds - Melee, Lightning, Repair,
 // HealBeam, Slam, and the carrier-spawned bomblets.
 export const SERVER_SIMMED_WEAPONS = new Set<number>(Object.keys(WEAPONS).map(Number));
 export function serverSimmed(weaponType: number | undefined): boolean {
@@ -111,20 +111,20 @@ export const REPAIR_HEAL_PER_TICK = 5; // per fire tick → ~50 hp/s at 0.1s rat
 export const REPAIR_MIN_TICK_S = 0.07; // server: min seconds between claims per shooter+target
 export const REPAIR_ARMOR_MULT = 2;    // armor cap = this × the deployable's base hp
 
-// Armor-grenade economy — the plating the blast sprays is server-derived
+// Armor-grenade economy - the plating the blast sprays is server-derived
 // (claims carry no armor amount). Creatures wear it as overcap health up
-// to ARMORNADE_OVERCAP × maxHealth — same trick as deployable armor.
+// to ARMORNADE_OVERCAP × maxHealth - same trick as deployable armor.
 export const ARMORNADE_ARMOR = 50;     // flat armor each blast grants
 export const ARMORNADE_OVERCAP = 2;    // creature armor cap = this × maxHealth
 
-// Heal-kit economy — the beam's ammo is jet energy, so pocket-healing a
+// Heal-kit economy - the beam's ammo is jet energy, so pocket-healing a
 // push taxes the healer's own mobility. Claims carry no amounts: the
 // server re-derives the tick and the energy cost.
 export const HEALBEAM_RANGE = 40;         // beam reach (m)
 export const HEALBEAM_PER_TICK = 4;       // hp per fire tick → ~40 hp/s at 0.1s rate
 export const HEALBEAM_MIN_TICK_S = 0.07;  // min seconds between claims per shooter+target
-export const HEALBEAM_ENERGY = 1;         // jet energy per heal tick — 10/s drain vs 8/s regen: a full tank is ~30s of beam
-export const HEALBEAM_SNAP = 3;         // m of extra capsule radius for heal contacts — the magnet window (~4° at max range, ~30°+ point-blank). Heal intents (includeTeammates) read it on BOTH ends so a latched beam is a paid beam; damage beams keep the honest +0.2 pad.
+export const HEALBEAM_ENERGY = 1;         // jet energy per heal tick - 10/s drain vs 8/s regen: a full tank is ~30s of beam
+export const HEALBEAM_SNAP = 3;         // m of extra capsule radius for heal contacts - the magnet window (~4° at max range, ~30°+ point-blank). Heal intents (includeTeammates) read it on BOTH ends so a latched beam is a paid beam; damage beams keep the honest +0.2 pad.
 export const HEALBEAM_DETACH = 4.5;       // hysteresis: a latched patient must miss at THIS pad to break - a patient hovering at the snap edge can't flip-flop the beam every tick. Read on BOTH ends like SNAP.
 // Angular window (proper lock-on language): the flat meter pad is ~4° at
 // max range but ~37°+ point-blank, which let the beam attach to patients
@@ -136,32 +136,32 @@ export const HEALNADE_HEAL = 60;          // flat heal on allies caught in the n
 /** Shell variant ids on the projectileCreated edge (WireProjSpawn
  *  variant) - a spawn-time modifier the replica must render. */
 export const PROJVAR_LOADED = 1;          // chambered shell (stats.loadable) - charged trail
-export const CONC_JET_DRAIN = 40;         // jet energy the concussion blast saps — the escape debuff, not just the fumble
+export const CONC_JET_DRAIN = 40;         // jet energy the concussion blast saps - the escape debuff, not just the fumble
 
-// Shocklance — the honest ray's reach for the pull-out zap. Shared: the
+// Shocklance - the honest ray's reach for the pull-out zap. Shared: the
 // client draws the bolt to the same stop the server's beamSweep pays at.
 export const LANCE_RANGE = 18;
-// Shocklance cadence — seconds between zaps. ONE number, read by the
+// Shocklance cadence - seconds between zaps. ONE number, read by the
 // client trigger (the weapon def's rate), the legal-cadence table below
 // (bots, the server's spawn-claim window) and the server's own lance
 // gate, so a lance can't drift into a 2s client against a 1.85s server.
 export const LANCE_CADENCE_S = 2;
 
-// Belt economy — one charge pool feeds every belt throw AND every pack
+// Belt economy - one charge pool feeds every belt throw AND every pack
 // deploy: the nuggets you pick up ARE the ordnance you carry.
 export const BELT_MAX = 5;        // spawn stock AND the pickup cap
 export const BELT_THROW_COST = 1; // per belt toss
-export const BELT_REGEN_S = 10;   // ambient drip — one charge back per N seconds
+export const BELT_REGEN_S = 10;   // ambient drip - one charge back per N seconds
 
 /** Power-class weapons: a kill on DIRECT contact bursts the body into
  *  its chunk gibs. Splash from the same gun (and all bullet/hitscan
  *  kills) stays the Verlet ragdoll. */
 export const GIB_WEAPONS = new Set<number>(Object.entries(WEAPONS).filter(([, w]) => w.gib === true).map(([wt]) => Number(wt)));
-// Pack items (turret/mine/station/…) are priced per-kind in
-// shared/deployItems.ts (turret 2, mortar 3, …) — not a flat constant.
-// WeaponTypes that ONLY exist as belt throws — any spawn claim carrying
+// Pack items (turret/mine/station/...) are priced per-kind in
+// shared/deployItems.ts (turret 2, mortar 3, ...) - not a flat constant.
+// WeaponTypes that ONLY exist as belt throws - any spawn claim carrying
 // one pays BELT_THROW_COST. BeltSticky is its own type so a toss CAN be
-// told from a launcher shot — the old shared type made throws unchargeable.
+// told from a launcher shot - the old shared type made throws unchargeable.
 export const BELT_THROW_WEAPONS = new Set<number>([
   ...Object.entries(WEAPONS)
     .filter(([, w]) => w.beltThrow === true)
@@ -175,7 +175,7 @@ export const BELT_THROW_WEAPONS = new Set<number>([
   WeaponType.Hook, WeaponType.EMP, WeaponType.BeltDisc,
 ]);
 
-/** Nuggets charged per belt toss — heavy ordnance costs more than a
+/** Nuggets charged per belt toss - heavy ordnance costs more than a
  *  nade. Server deducts this on the spawn claim; client gates on it. */
 const BELT_THROW_COSTS = new Map<number, number>([
   [WeaponType.SatchelCharge, 2],
@@ -184,7 +184,7 @@ export function beltThrowCost(weaponType: number): number {
   return BELT_THROW_COSTS.get(weaponType) ?? BELT_THROW_COST;
 }
 
-/** Hold-out sidearms — derived from the stats row's `sidearm` marker,
+/** Hold-out sidearms - derived from the stats row's `sidearm` marker,
  *  same pattern as BELT_THROW_WEAPONS: one flag on the row replaces the
  *  menu list, the bot pool, and the def's sidearm opt. */
 export const SIDEARM_WEAPONS = new Set<number>(
@@ -193,10 +193,10 @@ export function isSidearm(weaponType: number | undefined): boolean {
   return weaponType !== undefined && SIDEARM_WEAPONS.has(weaponType);
 }
 
-/** Ammo economy for non-belt shots (energyCost today — the pattern any
+/** Ammo economy for non-belt shots (energyCost today - the pattern any
  *  future tank-paid weapon rides). ONE formula for all three gates:
  *  server intent (CombatHandler), bot fire (botArsenal), client
- *  prediction (fire.ts) — they passed different tank accessors but must
+ *  prediction (fire.ts) - they passed different tank accessors but must
  *  never disagree on the bill or the dry check.
  *  Returns true and debits when the tank covers the cost; zero-cost
  *  weapons always pass. */
@@ -213,7 +213,7 @@ export function payShotCost(
   return true;
 }
 
-/** Per-weapon pool rounds (ammoCap rows — PlasmaGun pilot). Fractional
+/** Per-weapon pool rounds (ammoCap rows - PlasmaGun pilot). Fractional
  *  lazy accrual: `t` is the last accrual stamp in the caller's own clock
  *  seconds (wall ms/1000 on the intent path, sim clock for bots, perf
  *  clock on the client). Each player only ever fires through ONE gate,
@@ -322,7 +322,7 @@ export function spendAmmo(pool: AmmoPool, weaponType: number, nowS: number): boo
 
 /** Biggest legal single damage claim vs a creature: table max
  *  (direct+splash) with perk headroom. creatureHit/crawlerHit claims
- *  carry no weapon ref, so this is the widest honest ceiling — anything
+ *  carry no weapon ref, so this is the widest honest ceiling - anything
  *  above it is doctored. */
 export const MAX_HIT_CLAIM_DMG = Math.ceil(
   Math.max(...Object.entries(WEAPONS).map(([wt, w]): number =>
@@ -332,12 +332,12 @@ export function getWeaponStats(weaponType: number | undefined): WeaponStats {
   return WEAPONS[weaponType ?? WeaponType.BoltLauncher] ?? WEAPONS[WeaponType.BoltLauncher]!;
 }
 
-/** Legal fire cadence per primary/sidearm (s between shots) — the same
+/** Legal fire cadence per primary/sidearm (s between shots) - the same
  *  numbers the client trigger enforces. Server bots gate on this so a
  *  drawn weapon can't out-cadence a human with the same gun (a mortar
  *  brain at 0.45s cadence would otherwise out-shoot a player's 2.0s). */
 // Belt throws: THROW_TOTAL (0.7 release + 0.3 raise) gates the human
-// toss — 1.0s mirrors it so a bot that somehow draws a belt weapon in a
+// toss - 1.0s mirrors it so a bot that somehow draws a belt weapon in a
 // combat slot obeys the same ceremony instead of defaulting to 0.1s.
 // Auto-generated from WEAPONS where fireInterval is set; fallback for legacy.
 const _autoFireIntervals: Record<number, number> = {};
@@ -353,13 +353,13 @@ export const WEAPON_FIRE_INTERVAL_S: Partial<Record<WeaponType, number>> = {
 };
 
 /** Belt-sticky ride: which shells may HOST a caught bomb. Only deliberate
- *  heavy shots qualify — a chaingun tick or shotgun pellet vacuuming the
+ *  heavy shots qualify - a chaingun tick or shotgun pellet vacuuming the
  *  sticky reads as a bug, not a skill shot. Gate = slow cadence AND a
  *  real direct-hit payload; belt throws (no cadence entry) can't host. */
 export const RIDE_HOST_MIN_INTERVAL_S = 0.7;
 export const RIDE_HOST_MIN_DIRECT = 45;
 export function canHostRide(weaponType: number, stats: { directDamage: number }): boolean {
-  // MRV exemption: the carrier's small pop is delivery, not the payload —
+  // MRV exemption: the carrier's small pop is delivery, not the payload - 
   // it airbursts mid-flight anyway, so a hitchhiker adds spectacle, not
   // a damage exploit the gate exists to prevent.
   if (weaponType === WeaponType.MRVLauncher) {return true;}

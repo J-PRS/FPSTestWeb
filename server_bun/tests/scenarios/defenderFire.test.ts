@@ -2,7 +2,7 @@ import { describe, it, expect } from 'bun:test';
 import { mkRoom, step } from './harness.ts';
 
 /** Regression: bot counts divisible by THINK_DIV parked the shared
- *  think counter — off-phase brains never thought, never fired; posted
+ *  think counter - off-phase brains never thought, never fired; posted
  *  HoFs stood on the flag while enemies pressed the stand. Assert that
  *  a multiple-of-5 roster produces real fire volume across roles. */
 describe('scenario: defenders fire in a free-running ctf room', () => {
@@ -18,7 +18,7 @@ describe('scenario: defenders fire in a free-running ctf room', () => {
       fires.set(p.id, (fires.get(p.id) ?? 0) + 1);
       return origFire(p, t, a);
     };
-    // ~120 sim-seconds — enough for hunts to acquire and volley.
+    // ~120 sim-seconds - enough for hunts to acquire and volley.
     for (let i = 0; i < 2400; i++) {
       step(room, 1, 0.05);
       room.creatureSim.step(0.05);

@@ -1,10 +1,10 @@
 /**
- * videorec.ts — canvas video recorder E2E: real Chrome vs real servers.
+ * videorec.ts - canvas video recorder E2E: real Chrome vs real servers.
  *
  *   bun _tools/e2e/videorec.ts
  *
  * Asserts through the live game:
- *   1. VideoRecorder.start lands on the WebCodecs path (hardware or sw —
+ *   1. VideoRecorder.start lands on the WebCodecs path (hardware or sw - 
  *      either way real encoded chunks flow).
  *   2. The rolling buffer accumulates chunks while frames render.
  *   3. cutWindow produces a standalone mp4: ftyp+moov boxes, >0 video data,
@@ -23,14 +23,14 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 const stack = await upStack();
 const client = await launchClient(stack.clientUrl('&room=e2evideo&bots=3'));
-// VIEWPORT=WxY pins a window size — overscan must still yield 16:9 frames.
+// VIEWPORT=WxY pins a window size - overscan must still yield 16:9 frames.
 if (process.env.VIEWPORT) {
   const [vw, vh] = process.env.VIEWPORT.split('x').map(Number);
   await client.page.setViewport({ width: vw, height: vh });
   await sleep(2000);
 }
 
-// Node-side mp4 top-level box walk — puppeteer can't return ArrayBuffers,
+// Node-side mp4 top-level box walk - puppeteer can't return ArrayBuffers,
 // so the page hands back base64 and we inspect here.
 const MP4_STATS = (buf: Uint8Array) => {
   const dv = new DataView(buf.buffer, buf.byteOffset, buf.byteLength);
@@ -57,7 +57,7 @@ try {
   await client.waitFor(`t.networkManager && t.networkManager.isConnected()`, 30000);
   await client.waitFor(`window.__demoManager`, 10000);
 
-  // 1. start capture — start() resolves true on either path
+  // 1. start capture - start() resolves true on either path
   const started = await client.page.evaluate(`window.__demoManager['startVideoCapture']()`);
   ok(started === true, 'startVideoCapture() returned true');
   await sleep(1500);
@@ -71,7 +71,7 @@ try {
   const ringLen = await client.test<number>(`window.__demoManager.video['ring'].length`);
   ok(ringLen > 10, `ring buffer accumulating chunks (${ringLen})`);
 
-  // 3. cut a 4s window from 6s ago — must produce a standalone mp4
+  // 3. cut a 4s window from 6s ago - must produce a standalone mp4
   const cut = await client.page.evaluate(`(async () => {
     const v = window.__demoManager.video;
     const now = performance.now();
@@ -91,7 +91,7 @@ try {
     const probe = Bun.spawnSync(['C:/Python313/Scripts/ffprobe.exe', '-v', 'error', '-show_entries', 'stream=codec_name,width,height,nb_frames,duration', '-of', 'json', '_tools/e2e/shots/videorec-cut.mp4']);
     const meta = JSON.parse(probe.stdout.toString()) as { streams?: { codec_name: string; width: number; height: number; nb_frames?: string; duration?: string }[] };
     const s = meta.streams?.[0];
-    // The encoder always emits 1920x1080 — the overscan canvas makes the
+    // The encoder always emits 1920x1080 - the overscan canvas makes the
     // CONTENT true 16:9 at any window shape, and NVENC/muxer pin the rest.
     const canvasDims = await client.test<{ w: number; h: number }>(
       `(() => { const c = t.rendererSetup.renderer.domElement; return { w: c.width, h: c.height }; })()`);

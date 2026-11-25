@@ -171,7 +171,7 @@ export class Projectile {
   /** Cool-shot clip already fired (local-sweep hit) - the wire-confirmed
    *  fallback in net/players.ts reads this so a shell never clips twice. */
   coolShotFired = false;
-  /** Demo bounce checkpoint hook — set by the lane that owns this shell's
+  /** Demo bounce checkpoint hook - set by the lane that owns this shell's
    *  recording (local demoProjectileId vs remote serverId map). Fires after
    *  a successful terrain bounce so the recorded arc re-seats on the
    *  post-bounce state; without it the clip's terminal edges sit off the
@@ -312,7 +312,7 @@ export class Projectile {
   private readonly deathScaleBase = new THREE.Vector3();
   private readonly deathGlowBase = new THREE.Vector3();
   private disposed = false;
-  // Blob-shadow owner handles (SwarmSlotOwner) — the sliver replaces the
+  // Blob-shadow owner handles (SwarmSlotOwner) - the sliver replaces the
   // old half-rate shadow-map cast that lagged 1-1.5m behind at speed.
   swarmSlot = -1;
   shadowSlot = -1;
@@ -502,7 +502,7 @@ export class Projectile {
     this.tickArmedFx();
 
     // Stuck bomb: planted on a surface, ticking down to fuse. Age is the
-    // fuse clock (fuseAge = age − armAge) - it advances wall-clock here,
+    // fuse clock (fuseAge = age - armAge) - it advances wall-clock here,
     // the cell grid only owns physics+collision while the shell flies.
     if (this.stuck) {
       this.age += dt; this.lastDt = dt;

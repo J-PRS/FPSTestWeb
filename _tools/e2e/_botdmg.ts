@@ -29,7 +29,7 @@ const hit = await c.page.evaluate(`(() => {
   const es = [...t.world.remotePlayers.entities.values()];
   const b = es[0];
   const before = b.botHp ?? -999;
-  // Direct-hit path: deps.botHit → teamBots.hit — call the same entry:
+  // Direct-hit path: deps.botHit → teamBots.hit - call the same entry:
   const tb = t.world.teamBots ?? t.teamBots;
   const fn = tb?.hit?.bind(tb) ?? (b.takeDamageLocal ? (id,d,f,a)=>{b.takeDamageLocal(d,f,a);return true;} : null);
   if (!fn) return { err: 'no hit path' };

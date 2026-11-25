@@ -1,5 +1,5 @@
 /**
- * Deployables probe — exercises the server-authoritative deployable layer
+ * Deployables probe - exercises the server-authoritative deployable layer
  * over a real socket. Joins a room with server bots (hostiles in FFA),
  * plants one of each kind near the planter, and asserts:
  *   - deploySpawn broadcast for each legit claim
@@ -17,7 +17,7 @@ const WS_URL = process.argv[2] ?? 'ws://localhost:8000/ws';
 const FAIL = (m: string): never => { console.log('FAIL:', m); process.exit(1); };
 const seen = { spawns: [] as any[], gones: [] as number[], shots: [] as any[], booms: 0 };
 
-// Broadcasts reach BOTH sockets — dedupe by id so counts are per-event.
+// Broadcasts reach BOTH sockets - dedupe by id so counts are per-event.
 const seenIds = new Set<number>();
 const goneIds = new Set<number>();
 function watch(sock: BotSocket): void {
@@ -46,7 +46,7 @@ function join(playerId: string): Promise<{ sock: BotSocket; state: any }> {
   });
 }
 
-// Claimed identities persist past room teardown — unique names per run
+// Claimed identities persist past room teardown - unique names per run
 // or the second run's join hits the anti-spoof gate.
 const run = Math.floor(Math.random() * 1e6);
 const a = await join(`deployer-A${run}`);
@@ -77,21 +77,21 @@ deploy('turret', pos);
 await new Promise(r => setTimeout(r, 400));
 const turretSpawns = seen.spawns.filter(s => s.kind === 'turret').length;
 if (turretSpawns !== 3) FAIL(`expected 3 turret spawns total, got ${turretSpawns}`);
-// A roaming bot may trip the mine mid-test (mineBoom → deployGone) — the
+// A roaming bot may trip the mine mid-test (mineBoom → deployGone) - the
 // assertion is that recycling happened AT ALL, not that it was the only one.
 if (seen.gones.length < 1) FAIL('no deployGone after exceeding turret cap');
-if (seen.booms > 0) console.log(`(mine tripped by a bot during the run — ${seen.booms} booms)`);
+if (seen.booms > 0) console.log(`(mine tripped by a bot during the run - ${seen.booms} booms)`);
 console.log('cap recycle ok');
 
-// Turret/drone fire at a roaming bot — wait for a turretShot broadcast
+// Turret/drone fire at a roaming bot - wait for a turretShot broadcast
 console.log('waiting for turretShot (hostiles roaming)...');
 const t0 = Date.now();
 while (seen.shots.length === 0 && Date.now() - t0 < 30000) await new Promise(r => setTimeout(r, 200));
-if (seen.shots.length === 0) console.log('WARN: no turretShot in 30s — bots may have stayed out of range');
-else console.log(`turret fired ${seen.shots.length}x — sim live`);
+if (seen.shots.length === 0) console.log('WARN: no turretShot in 30s - bots may have stayed out of range');
+else console.log(`turret fired ${seen.shots.length}x - sim live`);
 
 // Owner leave → whole field torn down (after the 10s reconnect grace
-// expires — deployables survive a grace reclaim on purpose)
+// expires - deployables survive a grace reclaim on purpose)
 a.sock.close();
 await new Promise(r => setTimeout(r, 12000));
 // observer should have seen gones for remaining items (4 spawns - 1 recycled = 3... plus fired/removed)

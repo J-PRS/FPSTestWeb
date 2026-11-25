@@ -15,19 +15,19 @@ import { WeaponType } from '../../../shared/weaponTable.ts';
 import { WEAPON_FIRE_INTERVAL_S } from '../../../shared/weapons.ts';
 
 // FPS_TRAIL=<file.png> plots every bot's XZ track (alpha=red, bravo=
-// blue) top-down over the 1500m terrain wrap at 512x512 — hotspots and
+// blue) top-down over the 1500m terrain wrap at 512x512 - hotspots and
 // dead routing lanes show instantly. One combined map plus one per
 // role (<file>_<role>.png) so a capper's lanes don't drown in the herd.
 // Costs a position snapshot per batch, so it stays opt-in.
 const TRAIL_PATH = process.env.FPS_TRAIL;
 // Sheep-meter verdicts would flood this run's console (every llama
-// re-maxes per life) — divert them to soak.log beside the heatmaps.
+// re-maxes per life) - divert them to soak.log beside the heatmaps.
 // FPS_SHEEP_LOG overrides where they go; deleting it restores console warns.
 process.env.FPS_SHEEP_LOG ??= TRAIL_PATH
   ? `${dirname(TRAIL_PATH)  }/soak.log`
   : `${import.meta.dir}/../../run/soak.log`;
 
-/** Lossless RGB PNG — zlib from node, no image deps. */
+/** Lossless RGB PNG - zlib from node, no image deps. */
 function pngWrite(path: string, w: number, h: number, px: Uint8Array): void {
   const crcTable = new Uint32Array(256).map((_, n) => {
     let c = n;
@@ -50,7 +50,7 @@ function pngWrite(path: string, w: number, h: number, px: Uint8Array): void {
   ihdr[8] = 8; ihdr[9] = 2; // 8-bit RGB
   const raw = Buffer.alloc(h * (w * 3 + 1));
   for (let y = 0; y < h; y++) {
-    raw[y * (w * 3 + 1)] = 0; // filter: none — heatmap pixels don't predict
+    raw[y * (w * 3 + 1)] = 0; // filter: none - heatmap pixels don't predict
     Buffer.from(px.buffer, y * w * 3, w * 3).copy(raw, y * (w * 3 + 1) + 1);
   }
   writeFileSync(path, Buffer.concat([
@@ -61,12 +61,12 @@ function pngWrite(path: string, w: number, h: number, px: Uint8Array): void {
 
 // Throughput probe: how much honest sim-time does a real CTF room burn
 // through per wall-second when stepped flat-out? "Honest" means the
-// whole room runs on the warp clock — respawns, spawn shields, flag and
+// whole room runs on the warp clock - respawns, spawn shields, flag and
 // match timers all lapse in sim-time, not wall-time, so minutes of
 // combat in seconds is actually minutes of combat.
 // FPS_SOAK_MAP=<name> picks the terrain (default katabatic). Stands and
 // spawn spheres come from the map's own JSON (real T2 placements for the
-// t2 ports — equinox/surreal/riverdance/... — home-authored elsewhere),
+// t2 ports - equinox/surreal/riverdance/... - home-authored elsewhere),
 // and a team with no authored spheres synthesizes one at its own base so
 // respawns stay near home, not midfield.
 const MAP = process.env.FPS_SOAK_MAP ?? 'katabatic';
@@ -78,7 +78,7 @@ const mapJson = JSON.parse(readFileSync(`${import.meta.dir}/../../../maps/${MAP 
   creatures?: Record<string, number>;
   ambient?: Record<string, number>;
 };
-// t2 ports store the heightfield under maps/t2/<name>/terrain.bin — honor
+// t2 ports store the heightfield under maps/t2/<name>/terrain.bin - honor
 // the JSON's own terrain path instead of assuming maps/<name>.bin.
 const field = hmParseBin(new Uint8Array(readFileSync(
   `${import.meta.dir}/../../../maps/${mapJson.terrain ?? `${MAP === 'katabatic' ? 'katabatic' : MAP  }.bin`}`)));
@@ -90,28 +90,28 @@ describe.skipIf(!process.env.FPS_SOAK)('scenario: warp soak throughput', () => {
   afterAll(() => simNowReset());
 
   it('steps a full 16-bot room flat-out for the wall budget', () => {
-    // Real T2 stand positions — a ctf room without bases spawns no
+    // Real T2 stand positions - a ctf room without bases spawns no
     // flags at all, and a flagless soak just measures wandering. A map
     // with no bases isn't an error: it runs its own mode (tdm/dm) as a
-    // pure combat-density soak — the flag probes simply never fire.
+    // pure combat-density soak - the flag probes simply never fire.
     const baseAt = (x: number, z: number) => ({ x, y: hmHeight(field, x, z), z });
     const spawnAt = (x: number, z: number, r: number, w: number) => ({ x, y: hmHeight(field, x, z), z, r, w });
     const ctf = Boolean(mapJson.bases);
     // Per-team fallback: a map may give spheres for one side only
-    // (SunDried's 4 spheres are shared neutrals) — the missing side
+    // (SunDried's 4 spheres are shared neutrals) - the missing side
     // still gets a sphere at its own base rather than midfield.
     const teamSpawns: Record<string, { x: number; z: number; r?: number; w?: number }[]> | undefined = ctf ? {
       alpha: mapJson.teamSpawns?.alpha ?? [{ ...mapJson.bases!.alpha, r: 50, w: 90 }],
       bravo: mapJson.teamSpawns?.bravo ?? [{ ...mapJson.bases!.bravo, r: 50, w: 90 }],
     } : undefined;
-    // FPS_SOAK_MODE overrides the authored mode — e.g. tdm on a ctf map
+    // FPS_SOAK_MODE overrides the authored mode - e.g. tdm on a ctf map
     // measures pure combat density on that terrain (flags stay on the
     // field as scenery, probes just report zero).
     const mode = process.env.FPS_SOAK_MODE ?? (ctf ? 'ctf' : (mapJson as { mode?: string }).mode ?? 'tdm');
     if (process.env.FPS_SHEEP_LOG) {mkdirSync(dirname(process.env.FPS_SHEEP_LOG), { recursive: true }); writeFileSync(process.env.FPS_SHEEP_LOG, '');}
     const room = mkRoom({
       mode, bots: 16, botFill: 16,
-      // Economy sims off by default in the combat soak — ball/creature
+      // Economy sims off by default in the combat soak - ball/creature
       // kills ride the same weapon-kill ledger and poison duel stats.
       // FPS_SOAK_ECO=1 restores the map's own population tables for
       // economy probes (a nuggets map without them spawns zero gems).
@@ -124,14 +124,14 @@ describe.skipIf(!process.env.FPS_SOAK)('scenario: warp soak throughput', () => {
           Object.entries(teamSpawns!).map(([t, ss]) => [t, ss.map((s) => spawnAt(s.x, s.z, s.r ?? 50, s.w ?? 90))]),
         ),
       } : {}),
-    // FPS_SOAK_SEED rerolls the room — the multi-soak bat runs several
+    // FPS_SOAK_SEED rerolls the room - the multi-soak bat runs several
     // seeds back to back so one wall-minute buys several match samples
     // instead of the same roll replayed.
     }, mode, Number(process.env.FPS_SOAK_SEED ?? 4242), false, field);
-    // Sim-clock stamped watch — _s lets post-run stats time flag
+    // Sim-clock stamped watch - _s lets post-run stats time flag
     // transitions (grab→cap deltas) instead of counting blind.
     let simTicks = 0;
-    // FPS_SIM_PROF=1: per-sim wall-time rollup — names ride the registry
+    // FPS_SIM_PROF=1: per-sim wall-time rollup - names ride the registry
     // (Room.registerSims), so a new sim names itself in the report.
     const simProf = process.env.FPS_SIM_PROF
       ? (() => {
@@ -143,37 +143,37 @@ describe.skipIf(!process.env.FPS_SOAK)('scenario: warp soak throughput', () => {
         return acc;
       })()
       : null;
-    // FPS_THINK_PROF=1: inside-think stage costs — the 'think' stage is
+    // FPS_THINK_PROF=1: inside-think stage costs - the 'think' stage is
     // ~77% of the bot tick; this names which decision chain owns it.
     if (process.env.FPS_THINK_PROF) {
       sharedEnv.thinkProf = new Map<string, number>();
       sharedEnv.wallPerf = () => performance.now();
     }
-    const dt = 0.05;                      // 20Hz — matches the live tick
+    const dt = 0.05;                      // 20Hz - matches the live tick
     const w = watch(room, () => simTicks * dt);
     if (mode === 'ctf') {expect(room.flags).not.toBeNull();}
 
     const wallBudgetMs = WALL_BUDGET_MS;
     const runStart = simNow();
     const t0 = performance.now();
-    const BATCH = 20; // sim-s granularity of stamped msgs — 100-tick
+    const BATCH = 20; // sim-s granularity of stamped msgs - 100-tick
     // batches made 5s caps read as 0.0s in the match report.
     // Per-side stand pressure: closest any team's bot ever got to the
-    // ENEMY stand — catches "one direction is unroutable" before the
+    // ENEMY stand - catches "one direction is unroutable" before the
     // grab count does (grab==0 can be a routing wall or no press).
     const alphaStand = ctf ? { x: mapJson.bases!.alpha.x, z: mapJson.bases!.alpha.z } : { x: 0, z: 0 };
     const bravoStand = ctf ? { x: mapJson.bases!.bravo.x, z: mapJson.bases!.bravo.z } : { x: 0, z: 0 };
     const press = { alpha: Infinity, bravo: Infinity };
-    // Vertical gap at the closest XZ approach — pickup needs |dy|<=6,
+    // Vertical gap at the closest XZ approach - pickup needs |dy|<=6,
     // so a press that stalls on a plateau rim shows up as press small
     // but pressY large (the bot is UNDER the stand lip, not on it).
     const pressY = { alpha: 0, bravo: 0 };
-    // Closest 3D approach to the live enemy flag — the pickup radius is
+    // Closest 3D approach to the live enemy flag - the pickup radius is
     // ~2.2m, so flagNear tells whether anyone ever got close enough to
     // matter, vs dying/routing in the deck kill-zone.
     const flagNear = { alpha: Infinity, bravo: Infinity };
     const flagDeaths: { alpha: number[]; bravo: number[] } = { alpha: [], bravo: [] };
-    // Same closest-approach probe, cappers only — if runners get to ~5m
+    // Same closest-approach probe, cappers only - if runners get to ~5m
     // while everyone else stalls at 50m, commitment works and the
     // missing piece is speed; if the capper stalls like the rest, the
     // route itself is the problem.
@@ -193,7 +193,7 @@ describe.skipIf(!process.env.FPS_SOAK)('scenario: warp soak throughput', () => {
     const capStop = { entries: 0, grabs: 0, died: 0, left: 0, liveCall: 0, dSpd: [] as number[], dHp: [] as number[], eSpd: [] as number[], eHp: [] as number[], tIn: [] as number[], mdD: [] as number[], mdL: [] as number[], sup: [] as number[], fSt: new Map<string, number>(), bSpd: [[], [], [], []] as number[][], gE: [] as number[], huntX: 0 };
     const CAP_BANDS = [150, 100, 60, 30];
     const bandHit = new Map<string, number>();
-    // Teammates within 60m of the enemy stand when a push resolves —
+    // Teammates within 60m of the enemy stand when a push resolves - 
     // the clearing wave the "cap in 10" stage is meant to buy.
     const supportAt = (foeF0: { pos: { x: number; z: number } }, pid: string) => {
       const me = room.players.getPlayer(pid);
@@ -224,7 +224,7 @@ describe.skipIf(!process.env.FPS_SOAK)('scenario: warp soak throughput', () => {
     const botCk = new Map<string, number>();
     const carriers = new Map<string, string>(); // flag team -> carrier id
     const killZone = { attack: 0, defense: 0, mid: 0 };
-    // Nugget risk probe — JP's model: going for a gem telegraphs your
+    // Nugget risk probe - JP's model: going for a gem telegraphs your
     // position, so a grab under enemy pressure is a trade. Track live
     // pickups from the spawn/gone broadcasts; classify each bank by the
     // collector's nearest-enemy distance at grab time (hot <40m) and each
@@ -236,7 +236,7 @@ describe.skipIf(!process.env.FPS_SOAK)('scenario: warp soak throughput', () => {
     let selfPropelK = 0, waveProp = 0;
     const waveD: number[] = [];
     const waveSpd: number[] = [];
-    // spd@ alone conflates fighting ticks with transit — freeSpd/fightSpd
+    // spd@ alone conflates fighting ticks with transit - freeSpd/fightSpd
     // split by the 45m foe bubble so a slow median names WHERE members
     // stall, not just that they do.
     const waveSpdFree: number[] = [];
@@ -276,7 +276,7 @@ describe.skipIf(!process.env.FPS_SOAK)('scenario: warp soak throughput', () => {
           const v = room.players.getPlayer(m.targetId);
           // Self-frag provenance: a selfK within ~2.5s of the victim's
           // own propel mark is a launch that cost too much, not a bad
-          // aimed shot — the fixes live in different gates.
+          // aimed shot - the fixes live in different gates.
           if (m.shooterId === m.targetId) {
             const lp = room.bots?.arsenal.lastPropel(m.targetId);
             if (lp !== undefined && simNow() - lp < 3500) {selfPropelK++;}
@@ -290,7 +290,7 @@ describe.skipIf(!process.env.FPS_SOAK)('scenario: warp soak throughput', () => {
           // Capper autopsy: WHERE a dead runner was on his route (dist
           // to the flag he was pressing), how fast he was going, and
           // which role killed him. "Dies 250m out walking" ≠ "dies on
-          // the stand" — the fixes are different legs of the run.
+          // the stand" - the fixes are different legs of the run.
           if (v?.team && room.bots?.roleOf(m.targetId) === 'capper') {
             const foeF3 = room.flags?.flags.get(v.team === 'alpha' ? 'bravo' : 'alpha');
             if (foeF3) {
@@ -315,7 +315,7 @@ describe.skipIf(!process.env.FPS_SOAK)('scenario: warp soak throughput', () => {
     };
     const trail: { x: number; z: number; team: string; carrying: boolean; role: string }[] = [];
     const deaths: { x: number; z: number; team: string; role: string }[] = [];
-    // Movement-energy telemetry — specific mechanical energy ½v²+g·h
+    // Movement-energy telemetry - specific mechanical energy ½v²+g·h
     // (h = height above terrain, J/kg), the "are they skiing like Tribes
     // or walking like llamas" meter. Sampled per batch per live bot.
     const eStats = new Map<string, { team: string; sum: number; max: number; n: number; spd: number; post: number; flag: number; flagHome: number }>();
@@ -326,13 +326,13 @@ describe.skipIf(!process.env.FPS_SOAK)('scenario: warp soak throughput', () => {
     const hofLadder: number[] = [];
     const hofTrips: { t: number; age: number; peak: number; dd0: number; gg0: number }[] = [];
     const hofBand2 = new Map<string, boolean>();
-    // HoF distance-from-stand audit keyed '<flagState><band>' — band 0
+    // HoF distance-from-stand audit keyed '<flagState><band>' - band 0
     // is <15m, 1 is 15-60m, 2 is beyond the stolen-flag roam radius.
     const hofAway = new Map<string, number>();
     // Per-bot lifetimes: respawn→death spans, role table's survival column.
     const lifeStart = new Map<string, number>();
     const lifeSpans = new Map<string, number[]>();
-    // Engagement density — mean share of brains with a live hunt target,
+    // Engagement density - mean share of brains with a live hunt target,
     // sampled per batch. The single number that separates "nobody ever
     // finds a fight" from "fights never finish".
     let huntSum = 0, huntN = 0, cloakSum = 0, nearFoeSum = 0, inSightSum = 0;
@@ -345,7 +345,7 @@ describe.skipIf(!process.env.FPS_SOAK)('scenario: warp soak throughput', () => {
     // Oscillation (goal churn) reads as ~zero net progress while moving;
     // a death loop reads as progress resets from respawn.
     const prog = new Map<string, { lastD: number; t: number; gained: number; windows: number }>();
-    // Goal churn: count per-bot flips — consecutive flagGoal samples
+    // Goal churn: count per-bot flips - consecutive flagGoal samples
     // landing >60m apart. A flip-heavy fleet with stable progress means
     // the goal itself ping-pongs; flips≈0 with prog≈0 points downstream.
     const flips = new Map<string, { lastG: { x: number; z: number }; n: number }>();
@@ -356,21 +356,21 @@ describe.skipIf(!process.env.FPS_SOAK)('scenario: warp soak throughput', () => {
     const wasDead = new Map<string, boolean>();
     // Return-leg autopsy: each grab opens a leg keyed by the STOLEN flag
     // team; while it stays carried we track how close to the carrier's
-    // OWN stand he got. Resolution reads capLog ground truth — caps vs
+    // OWN stand he got. Resolution reads capLog ground truth - caps vs
     // drops vs returns split "dies in transit" from "flag gets returned
     // under him" from "he actually converts".
     const carryLeg = new Map<string, { id: string; d0: number; minD: number; t: number; spd: number[] }>();
     const legOut = { cap: 0, died: [] as number[], ret: [] as number[], drop: [] as number[], diedSpd: [] as number[], capSpd: [] as number[] };
     const legMed = (a: number[]) => a.length > 0 ? a.sort((x, y) => x - y)[Math.floor(a.length / 2)]! : 0;
     while (performance.now() - t0 < wallBudgetMs) {
-      // Carrier truth BEFORE the step — a carrier killed inside the
+      // Carrier truth BEFORE the step - a carrier killed inside the
       // batch has already dropped by the time kill msgs drain, so the
       // pre-step snapshot is what a carrier-kill counts against.
       carriers.clear();
       for (const f of room.flags?.flags.values() ?? []) {
         if (f.carrier) {carriers.set(f.team, f.carrier);}
       }
-      // Return-leg sampling — runs BEFORE the step (same snapshot),
+      // Return-leg sampling - runs BEFORE the step (same snapshot),
       // resolutions flush after it via the flag's new state.
       for (const f of room.flags?.flags.values() ?? []) {
         const leg = carryLeg.get(f.team);
@@ -394,7 +394,7 @@ describe.skipIf(!process.env.FPS_SOAK)('scenario: warp soak throughput', () => {
           // Carry ended: cap if capLog credits this carrier's team,
           // else dead-vs-flag-state split (dropped = killed in transit,
           // home without cap = returned under him... flag can't be home
-          // unless capped or returned — carrier team != flag team).
+          // unless capped or returned - carrier team != flag team).
           const frac = 1 - leg.minD / leg.d0;
           const capped = (room.flags?.capLog ?? []).some((c) => c.by === leg.id && c.capAt >= leg.t * 1000 - 1);
           const carrierDead = room.players.getPlayer(leg.id)?.isDead ?? true;
@@ -404,7 +404,7 @@ describe.skipIf(!process.env.FPS_SOAK)('scenario: warp soak throughput', () => {
           carryLeg.delete(f.team);
         }
       }
-      // Advance the room's clock first, then step every sim — the
+      // Advance the room's clock first, then step every sim - the
       // order mirrors a live tick (timers lapse, then sims move).
       simNowAdvance(dt * 1000 * BATCH);
       step(room, BATCH, dt);
@@ -489,7 +489,7 @@ describe.skipIf(!process.env.FPS_SOAK)('scenario: warp soak throughput', () => {
       }
       for (const p of room.players.getAllPlayers().values()) {
         if (p.isDead) {
-          // Corpses can't press or carry — but the kill spot still feeds
+          // Corpses can't press or carry - but the kill spot still feeds
           // the death heatmap.
           if (TRAIL_PATH && p.team && !wasDead.get(p.id)) {deaths.push({ x: p.position.x, z: p.position.z, team: p.team, role: room.bots.roleOf(p.id) ?? 'bot' });}
           if (wasDead.get(p.id) === false) {
@@ -512,7 +512,7 @@ describe.skipIf(!process.env.FPS_SOAK)('scenario: warp soak throughput', () => {
             ringCap.delete(p.id);
           }
           // Near-flag deaths: how close to the ENEMY flag each kill
-          // landed — dying at 15m means the stand kill-zone eats runs,
+          // landed - dying at 15m means the stand kill-zone eats runs,
           // dying at 300m means routes never arrived.
           const foeF = p.team === 'alpha' ? room.flags?.flags.get('bravo') : room.flags?.flags.get('alpha');
           if (foeF && p.team) {
@@ -546,7 +546,7 @@ describe.skipIf(!process.env.FPS_SOAK)('scenario: warp soak throughput', () => {
             if (room.bots.roleOf(p.id) === 'capper') {
               const carrying = foeF0.carrier === p.id;
               // Run-in speed profile: first crossing of each band while
-              // closing — where does push momentum bleed away on approach.
+              // closing - where does push momentum bleed away on approach.
               const spd = Math.hypot(p.velocity.x, p.velocity.z);
               if (rd > 160) {bandHit.delete(p.id);}
               else {
@@ -567,7 +567,7 @@ describe.skipIf(!process.env.FPS_SOAK)('scenario: warp soak throughput', () => {
                 if (room.bots.pushActive(p.team)) {capStop.liveCall++;}
               } else if (carrying && ringCap.has(p.id)) {
                 capStop.grabs++; capStop.sup.push(supportAt(foeF0, p.id)); ringCap.delete(p.id);
-                // Tank left at the touch — the getaway blast drinks
+                // Tank left at the touch - the getaway blast drinks
                 // from the same tank the run-in burn just spent.
                 const ge = room.moveSim.energyOf(p.id);
                 if (ge !== null) {capStop.gE.push(ge);}
@@ -576,7 +576,7 @@ describe.skipIf(!process.env.FPS_SOAK)('scenario: warp soak throughput', () => {
                 capStop.left++;
                 // What pulled him out: if the flag left the stand mid-
                 // push (teammate grabbed, or a thief took it), 'repelled'
-                // is a role switch, not a retreat — tally the state.
+                // is a role switch, not a retreat - tally the state.
                 // Own-flag state tagged too: a capper who pivots to
                 // recover OUR flag mid-push reads 'home' otherwise.
                 const ownF = room.flags?.flags.get(p.team);
@@ -612,7 +612,7 @@ describe.skipIf(!process.env.FPS_SOAK)('scenario: warp soak throughput', () => {
           const k = p.team === 'alpha' ? 'alpha' : 'bravo';
           if (fd < flagNear[k]) {
             flagNear[k] = fd;
-            // Planar vs vertical + arrival speed at the closest moment —
+            // Planar vs vertical + arrival speed at the closest moment - 
             // 2.2m planar + |dy|<=6 is the touch test, and a slow arrival
             // is a dead arrival: Tribes runs survive on momentum.
             flagGap[k] = [
@@ -631,17 +631,17 @@ describe.skipIf(!process.env.FPS_SOAK)('scenario: warp soak throughput', () => {
             const dDest = Math.hypot(dest.x - foeFlag.pos.x, dest.z - foeFlag.pos.z);
             if (dDest < 340) {capRoute.route++;}
           }
-          // 'on' counts the bot inside graze range — the committed aim
+          // 'on' counts the bot inside graze range - the committed aim
           // pulls short of the stand, so dest distance can't measure it.
           if (dd < 12) {capRoute.on++;}
           // Stall autopsy: a capper parked outside the ring for a whole
           // minute is either routed into a wall or hunting instead of
-          // running — one line per stall names which. The raw "dd>80
+          // running - one line per stall names which. The raw "dd>80
           // for 60s" shape is transit noise on big maps (a healthy
           // 253s katabatic run warns 3-4x), so the window tracks dd
           // progress: closing <120m over the minute is the stall, not
           // the time. A respawn's position jump also counts as
-          // progress — the corpse-to-spawn teleport shrinks dd by
+          // progress - the corpse-to-spawn teleport shrinks dd by
           // hundreds of meters in one tick.
           const stall = capStall.get(p.id);
           if (dd > 80 && p.health > 0) {
@@ -675,12 +675,12 @@ describe.skipIf(!process.env.FPS_SOAK)('scenario: warp soak throughput', () => {
             const dh = Math.hypot(p.position.x - home.x, p.position.z - home.z);
             if (dh < 15) {s.post++;}
             // Contact rate only counts ticks where touching the pole is
-            // even possible — a stolen flag can't be sat on.
+            // even possible - a stolen flag can't be sat on.
             if (ownF?.state === 'home') {
               s.flagHome++;
               if (dh < 3) {s.flag++;}
             }
-            // HoF excursion audit — where is he when NOT on the pole,
+            // HoF excursion audit - where is he when NOT on the pole,
             // split by flag state. The stolen-flag window is the only
             // legal far roam; a >60m reading with the flag HOME is a
             // leak (wander, revenge, or a commander pull that survived).
@@ -688,7 +688,7 @@ describe.skipIf(!process.env.FPS_SOAK)('scenario: warp soak throughput', () => {
               if (!process.env.FPS_TRACE) {process.env.FPS_TRACE = p.id;}
               const band = dh < 15 ? 0 : dh < 60 ? 1 : 2;
               const st = ownF?.state === 'carried' ? 'car' : ownF?.state === 'dropped' ? 'drp' : 'home';
-              // A fresh-spawn walk-back reads identically to a leak —
+              // A fresh-spawn walk-back reads identically to a leak - 
               // flag it apart: 'R' suffix = still within the first 25s
               // of this life, when crossing the map is expected.
               const born = lifeStart.get(p.id);
@@ -717,7 +717,7 @@ describe.skipIf(!process.env.FPS_SOAK)('scenario: warp soak throughput', () => {
                 const gs = room.bots.debugGoal(p.id);
                 if (gs) {hofLadder.push(Math.hypot(gs.x - home.x, gs.z - home.z));}
               }
-              // Full trace — every ~5s sample where the hof actually
+              // Full trace - every ~5s sample where the hof actually
               // is and where he's pointing. Aggregates hid whether the
               // smear is one arc or a hundred orbits.
               if (simTicks * dt - ((hofLastTrace.get(p.id) ?? -99)) >= 5) {
@@ -740,7 +740,7 @@ describe.skipIf(!process.env.FPS_SOAK)('scenario: warp soak throughput', () => {
     const ratio = simSecs / (wallMs / 1000);
 
     // ── Match report ──────────────────────────────────────────────
-    // Caps come from flags.capLog — ground truth written at the capture
+    // Caps come from flags.capLog - ground truth written at the capture
     // instant (broadcast-diffing can't tell a cap from an end-of-match
     // flag reset). Grabs still diff flagUpdate transitions: carried is
     // unambiguous state.
@@ -802,11 +802,11 @@ describe.skipIf(!process.env.FPS_SOAK)('scenario: warp soak throughput', () => {
             {for (let dy = -1; dy <= 1; dy++)
               {if (d.team === 'alpha') {set(ix! + dx, iy! + dy, 140, 40, 30);} else {set(ix! + dx, iy! + dy, 40, 60, 140);}}}
         }
-        // Trail dots blend at ~25% over the terrain — overlaps stack, so
+        // Trail dots blend at ~25% over the terrain - overlaps stack, so
         // a single point reads as a pass and a hotspot reads as a habit
         // instead of both flattening into one solid blob.
         for (const t of rows) {
-          // Carriers glow so flag routes cut through the team-color noise —
+          // Carriers glow so flag routes cut through the team-color noise - 
           // orange for alpha, purple for bravo.
           const [r, g, b] = t.carrying
             ? (t.team === 'alpha' ? [255, 160, 40] : [190, 80, 255])
@@ -849,7 +849,7 @@ describe.skipIf(!process.env.FPS_SOAK)('scenario: warp soak throughput', () => {
     const fragger = [...players].sort((a, b) => b.kills - a.kills || a.deaths - b.deaths)[0];
     const kd = [...players].sort((a, b) => (b.kills / Math.max(1, b.deaths)) - (a.kills / Math.max(1, a.deaths)))[0];
     const kills = players.reduce((n, p) => n + p.kills, 0);
-    // Self-blast credit check: playerKill broadcasts carry shooter/target —
+    // Self-blast credit check: playerKill broadcasts carry shooter/target - 
     // a suicide counts once as scoreboard-zero but still hits the weapon
     // ledger, so selfK reconciles kills_a+b vs the weapons table.
     const pkMsgs = w.msgs.filter((m) => m.type === 'playerKill') as unknown as { shooterId: string; targetId: string; weapon?: number }[];
@@ -882,7 +882,7 @@ describe.skipIf(!process.env.FPS_SOAK)('scenario: warp soak throughput', () => {
     console.log(
       `warpSoak: ${simTicks} ticks, ${simSecs.toFixed(0)} sim-s ` +
       `(${(simSecs / 60).toFixed(1)} sim-min) in ${(wallMs / 1000).toFixed(1)} wall-s ` +
-      `— ${ratio.toFixed(0)}x real-time; ${alive}/${respawned} alive`,
+      ` - ${ratio.toFixed(0)}x real-time; ${alive}/${respawned} alive`,
     );
     if (simProf) {
       const total = [...simProf.values()].reduce((s, v) => s + v, 0) || 1;
@@ -905,7 +905,7 @@ describe.skipIf(!process.env.FPS_SOAK)('scenario: warp soak throughput', () => {
       const bn = ['flagGoal', 'build', 'think', 'fire', 'drive'];
       console.log(`  botProf ${bt.toFixed(0)}ms ${  bn.map((n, i) => `${n} ${(botProf[i]! / bt * 100).toFixed(0)}%`).join(' · ')}`);
     }
-    // Per-role stat lines — tuning needs "do cappers cap" and "does the
+    // Per-role stat lines - tuning needs "do cappers cap" and "does the
     // bombardier kill the stand guards", not team totals. roleInfo is
     // the live assignment map the rebalance owns.
     const byRole = new Map<string, { n: number; k: number; d: number }>();
@@ -935,7 +935,7 @@ describe.skipIf(!process.env.FPS_SOAK)('scenario: warp soak throughput', () => {
       const row = t === 'alpha' ? progRows.alpha : t === 'bravo' ? progRows.bravo : null;
       if (row) { row.sum += pr.gained / pr.windows; row.cnt++; }
     }
-    // KPI report — plain-language rows a human scans top-down, then the
+    // KPI report - plain-language rows a human scans top-down, then the
     // compact tables. The kpi-csv row at the end keeps one machine line
     // for A/B diffing runs.
     const fdie = (t: 'alpha' | 'bravo') => `${flagDeaths[t].length}@${flagDeaths[t].length > 0 ? (flagDeaths[t].reduce((s, v) => s + v, 0) / flagDeaths[t].length).toFixed(0) : '-'}m`;
@@ -952,17 +952,17 @@ describe.skipIf(!process.env.FPS_SOAK)('scenario: warp soak throughput', () => {
     console.log('');
     const roleOf = (id: string) => room.bots.roleOf(id);
     const sumFor = (r: string, m: Map<string, number>) => { let s = 0; for (const [id, v] of m) {if (roleOf(id) === r) {s += v;}} return s; };
-    console.log('  — K/D kills·deaths · dmg dealt · gr grabs · cp caps · rt returns · cK carrier-kills · spd avg speed · avgE avg energy · life avg lifespan · post% ticks within 15m of stand · flag% inside flag hitbox (<3m) —');
+    console.log(' - K/D kills·deaths · dmg dealt · gr grabs · cp caps · rt returns · cK carrier-kills · spd avg speed · avgE avg energy · life avg lifespan · post% ticks within 15m of stand · flag% inside flag hitbox (<3m) - ');
     console.log('  role           bots   K / D    dmg   gr cp rt cK   spd   avgE  life(s)  post% flag%');
     for (const [r, s] of [...byRole.entries()].sort()) {
-      // Per-role means of per-bot means — one hot bot can't skew a role.
+      // Per-role means of per-bot means - one hot bot can't skew a role.
       let spd = 0, en = 0, life = 0, post = 0, flag = 0, cnt = 0;
       for (const [id, es] of eStats) {
         if (roleOf(id) !== r || es.n === 0) {continue;}
         spd += es.spd / es.n; en += es.sum / es.n; post += es.post / es.n; flag += es.flagHome ? es.flag / es.flagHome : 0; cnt++;
         const spans = [...(lifeSpans.get(id) ?? [])];
         const born = lifeStart.get(id);
-        // The life still running counts too — a bot that died at 7s and
+        // The life still running counts too - a bot that died at 7s and
         // survived the rest of the match isn't a 7-second player.
         if (born !== undefined) {spans.push(simTicks * dt - born);}
         life += spans.length > 0 ? spans.reduce((a, b) => a + b, 0) / spans.length : 0;
@@ -972,13 +972,13 @@ describe.skipIf(!process.env.FPS_SOAK)('scenario: warp soak throughput', () => {
       const rt = (room.flags?.retLog ?? []).filter((x) => x.at >= runStart && roleOf(x.by) === r).length;
       console.log(`  ${r.padEnd(14)} ${String(s.n).padStart(4)}  ${String(s.k).padStart(3)} / ${s.d} ${String(Math.round(sumFor(r, botDmg))).padStart(6)} ${String(gr).padStart(3)} ${String(cp).padStart(2)} ${String(rt).padStart(2)} ${String(sumFor(r, botCk)).padStart(2)}   ${cnt ? (spd / cnt).toFixed(1).padStart(4) : '   -'} ${cnt ? (en / cnt).toFixed(0).padStart(5) : '    -'} ${cnt ? (life / cnt).toFixed(0).padStart(6) : '     -'} ${cnt ? ((post / cnt) * 100).toFixed(0).padStart(4) : '   -'} ${cnt ? ((flag / cnt) * 100).toFixed(0).padStart(4) : '   -'}`);
     }
-    // Per-bot sheet goes to soak.log, not the console — the role table
+    // Per-bot sheet goes to soak.log, not the console - the role table
     // hides individual outliers, and skill↔outcome reads need the person,
     // not the squad mean (a capper with movement .5 is a different
     // problem than a capper with movement 1.4 dying in the ring).
     const logPath = process.env.FPS_SHEEP_LOG;
     if (logPath) {
-      const lines: string[] = ['  — per-bot sheet (skill vs outcome) —', '  id               role          K / D   spd  move cour form pull axes(snap/track/arcL/arcJ avg)'];
+      const lines: string[] = [' - per-bot sheet (skill vs outcome) - ', '  id               role          K / D   spd  move cour form pull axes(snap/track/arcL/arcJ avg)'];
       for (const pl of [...players].sort((a, b) => a.id.localeCompare(b.id))) {
         if (!pl.id.startsWith('BOT')) {continue;}
         const s = room.bots?.skillOf(pl.id);
@@ -1026,7 +1026,7 @@ describe.skipIf(!process.env.FPS_SOAK)('scenario: warp soak throughput', () => {
       caps.length > 0 ? `,fastest_s=${(fastest.holdMs / 1000).toFixed(1)}` : ''}`,
     );
     console.log('');
-    // Launch telemetry — a soak that reports avgE without launches can't
+    // Launch telemetry - a soak that reports avgE without launches can't
     // tell whether bots ever disc-jump.
     const prop = room.bots?.arsenal.propels;
     if (prop?.size) {
@@ -1036,7 +1036,7 @@ describe.skipIf(!process.env.FPS_SOAK)('scenario: warp soak throughput', () => {
       console.log(`  propels    heel ${heel} · pull ${pull} · crest ${crest}   top ${byBot.slice(0, 3).map(([id, s]) => `${fmtId(id)} ${s.heel}/${s.pull}/${s.crest}`).join(' · ')}`);
     }
     console.log(`  energy     ${eLine}`);
-    // Per-weapon lethality — the ranking table the chaser-kit question
+    // Per-weapon lethality - the ranking table the chaser-kit question
     // needs: which guns actually convert hits to kills in real traffic.
     // weaponStats keys sources 'w<weaponType>' plus labels for turret/
     // mine/env; print everything that killed, damage-ordered.
@@ -1049,13 +1049,13 @@ describe.skipIf(!process.env.FPS_SOAK)('scenario: warp soak throughput', () => {
       .map(([w, r]) => {
         const name = (w.startsWith('w') ? WeaponType[Number(w.slice(1))] : undefined) ?? w;
         // Kills per trigger-uptime second: shots × the weapon's own
-        // fire period — fair across weapon switching since every pull
+        // fire period - fair across weapon switching since every pull
         // costs its own cadence, unlike duel-time which credits the
         // finisher for duels other weapons started.
         const iv = w.startsWith('w') ? WEAPON_FIRE_INTERVAL_S[Number(w.slice(1)) as WeaponType] : undefined;
         const trigS = iv !== undefined && r.shots > 0 ? r.shots * iv : 0;
         const t = wttk[w];
-        // Sub-50ms "duels" are claim/settle races, not engagements —
+        // Sub-50ms "duels" are claim/settle races, not engagements - 
         // a finisher landing on a pre-wounded body reads 76K/s without
         // the floor, which poisons the comparison.
         const duelKps = t && t.totalMs / Math.max(1, t.n) >= 50 ? (r.kills / (t.totalMs / 1000)).toFixed(2) : '';
@@ -1064,7 +1064,7 @@ describe.skipIf(!process.env.FPS_SOAK)('scenario: warp soak throughput', () => {
       });
     console.log('');
     if (wtable.length > 0) {
-      console.log('  — K kills · hits/victims credited (raw = applications) · acc% shots landing ≥1 hit · hit/sh hits per shot · K/tr-s kills per trigger-second · K/s kills per shot · shots-by-range aim-distance bands (m) —');
+      console.log(' - K kills · hits/victims credited (raw = applications) · acc% shots landing ≥1 hit · hit/sh hits per shot · K/tr-s kills per trigger-second · K/s kills per shot · shots-by-range aim-distance bands (m) - ');
     console.log('  weapon            K  hits   raw  shots   acc%  hit/sh   dmg  K/tr-s  K/s   shots-by-range');
       for (const { name, r, trigKps, duelKps } of wtable) {
         const acc = r.shots > 0 ? ((r.conn / r.shots) * 100).toFixed(0) : '-';
@@ -1085,7 +1085,7 @@ describe.skipIf(!process.env.FPS_SOAK)('scenario: warp soak throughput', () => {
     // at 20Hz should comfortably beat real-time, not crawl at 1x.
     expect(ratio).toBeGreaterThan(10);
     // Honesty check: after ~3h of sim a wall-clock-cheap room would be a
-    // graveyard — respawns must have kept cycling (some alive now).
+    // graveyard - respawns must have kept cycling (some alive now).
     expect(alive).toBeGreaterThan(0);
   }, WALL_BUDGET_MS + 30_000);
 });

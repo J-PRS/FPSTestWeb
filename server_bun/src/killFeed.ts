@@ -1,5 +1,5 @@
 /**
- * KillFeed — the kill-cam voice of the room: match notices (first blood,
+ * KillFeed - the kill-cam voice of the room: match notices (first blood,
  * spree tiers, streak endings) plus bot taunts delivered over the real
  * chat wire. Split from CombatHandler so the damage funnel stays about
  * damage policy; this file only knows roster lookups + broadcast.
@@ -15,13 +15,13 @@ import { evictEldest } from './evictEldest.ts';
 type BroadcastFn = (msg: ServerMessage, excludePlayerId?: string) => void;
 type SendToPlayerFn = (playerId: string, msg: ServerMessage) => void;
 
-/** UT canon ladder — same thresholds the client's STREAK_NAMES banner
+/** UT canon ladder - same thresholds the client's STREAK_NAMES banner
  *  uses so the feed, banner, and booth read one language. */
 const SPREE_TIERS: [number, string][] = [
   [5, 'killing spree'], [10, 'rampage'], [15, 'dominating'],
   [20, 'unstoppable'], [25, 'godlike'], [30, 'wicked sick'],
 ];
-/** ann key per spree tier — the client maps these to booth clips.
+/** ann key per spree tier - the client maps these to booth clips.
  *  'killing_spree'/'wicked_sick' have no WARLORD line → TTS fallback. */
 const SPREE_ANN: Record<number, string> = {
   5: 'killing_spree', 10: 'rampage', 15: 'dominating',
@@ -31,18 +31,18 @@ const MULTI_WINDOW_MS = 6000;
 const MULTI_NAMES: [number, string][] = [[2, 'double kill'], [3, 'triple kill'], [4, 'quad kill']];
 
 export class KillFeed {
-  /** Typing-beat delay supplier — tests stub CombatHandler.tauntDelayMs
+  /** Typing-beat delay supplier - tests stub CombatHandler.tauntDelayMs
    *  (injected here) so sim-time-only runs see taunts inside the frag
    *  loop. */
   private pending = new Set<ReturnType<typeof setTimeout>>();
-  /** victimId → killerId — a kill on someone who just fragged YOU is
+  /** victimId → killerId - a kill on someone who just fragged YOU is
    *  the revenge line's trigger; cleared implicitly as targets die to
    *  others (each frag overwrites the victim's slot). */
   private lastKiller = new Map<string, string>();
-  /** Consecutive deaths per bot — three unanswered deaths is the tilt
+  /** Consecutive deaths per bot - three unanswered deaths is the tilt
    *  threshold; cleared when the bot lands a kill of their own. */
   private deathStreak = new Map<string, number>();
-  /** shooterId → {last frag stamp, chain length} — frags inside
+  /** shooterId → {last frag stamp, chain length} - frags inside
    *  MULTI_WINDOW_MS chain into double/triple/quad calls. Sim-time, so
    *  the chain survives pauses and can't be farmed against a lag spike. */
   private lastFrag = new Map<string, { t: number; n: number }>();
@@ -51,11 +51,11 @@ export class KillFeed {
     private playerManager: PlayerManager,
     private broadcast: BroadcastFn,
     private tauntDelayMs: () => number,
-    /** A bot's line actually landed on the wire — hosts use it to offer
+    /** A bot's line actually landed on the wire - hosts use it to offer
      *  the room a 'reply' notice, so a bark can become a two-bot beat
      *  without any dialogue scripting. */
     private onBotSpoke?: (id: string, vgs?: string) => void,
-    /** Team-scoped delivery for tactical VGS chords — canon: only
+    /** Team-scoped delivery for tactical VGS chords - canon: only
      *  squadmates hear "Defend our flag!". */
     private sendToPlayer?: SendToPlayerFn,
   ) {}
@@ -87,14 +87,14 @@ export class KillFeed {
 
   announce(shooterId: string, targetId: string, weapon?: number, label?: string, air?: number, endedStreak?: number, now = 0): void {
     const victim = this.playerManager.getPlayer(targetId);
-    // endedStreak is the streak captured at the kill — applyDamage has
+    // endedStreak is the streak captured at the kill - applyDamage has
     // already zeroed victim.streak by the time we run.
     const ended = endedStreak ?? victim?.streak ?? 0;
     if (victim) {victim.streak = 0;}
     noteFrag(shooterId, targetId); // pair ledger must precede victimLine's bullied check
     if (targetId.startsWith('BOT-')) {this.victimLine(targetId, shooterId, weapon, air);}
     if (shooterId === 'environment') { this.witness(targetId); return; }
-    // Self-splash reads as a death, not a frag — no streak credit, no
+    // Self-splash reads as a death, not a frag - no streak credit, no
     // taunt, just the suicide notice.
     if (shooterId === targetId) {
       const name = this.displayName(targetId);
@@ -108,11 +108,11 @@ export class KillFeed {
 shooter.streak += 1;
     const revenge = this.lastKiller.get(shooterId) === targetId;
     this.lastKiller.set(targetId, shooterId);
-    // Bounded grudges — a long-running room shouldn't bank one entry
+    // Bounded grudges - a long-running room shouldn't bank one entry
     // per player who ever died.
     if (this.lastKiller.size > 256) {evictEldest(this.lastKiller);}
 
-    // Rapid-fire chain — the Quake multi-kill axis, orthogonal to the
+    // Rapid-fire chain - the Quake multi-kill axis, orthogonal to the
     // per-life spree streak. Only the notice is new; 'air'/'streakend'
     // keep owning the shooter's own line.
     const prev = this.lastFrag.get(shooterId);
@@ -122,10 +122,10 @@ shooter.streak += 1;
 
     this.notices(shooterId, targetId, shooter.streak, ended, multi);
 
-    // Bots mouth off on the real chat wire — same 'chat' shape players
+    // Bots mouth off on the real chat wire - same 'chat' shape players
     // send, so it lands in the feed indistinguishable from a human line.
     // The specific edge (revenge, ending a streak) outranks a generic
-    // kill line — it reads as noticing, not noise.
+    // kill line - it reads as noticing, not noise.
     if (shooterId.startsWith('BOT-')) {
       this.deathStreak.delete(shooterId);
       const targetName = this.displayName(targetId);
@@ -143,8 +143,8 @@ shooter.streak += 1;
 
   /** A noteworthy frag got an audience: same-team bots near the kill
    *  credit the shooter ('props' reads as teammate praise, not just the
-   *  victim's), their side groans rarely. Only fires on the brag kills —
-   *  skill shots, streak-enders, spree tiers — routine frags stay quiet
+   *  victim's), their side groans rarely. Only fires on the brag kills - 
+   *  skill shots, streak-enders, spree tiers - routine frags stay quiet
    *  so the beat reads as noticing, not a commentary track. */
   private spectate(shooter: { team?: string }, shooterId: string, targetId: string, weapon: number | undefined, air: number | undefined, streak: number, ended: number, multi: number): void {
     const skill = this.skillKill(weapon, air);
@@ -168,7 +168,7 @@ shooter.streak += 1;
   }
 
   /** The dead bot's half of announce: dying is +1 on the tilt counter
-   *  (fragging resets it in announce) — three unanswered deaths earns
+   *  (fragging resets it in announce) - three unanswered deaths earns
    *  the 'tilt' pool instead of the usual death/env line. */
   private victimLine(targetId: string, shooterId: string, weapon?: number, air?: number): void {
     const streak = (this.deathStreak.get(targetId) ?? 0) + 1;
@@ -179,7 +179,7 @@ shooter.streak += 1;
     else if (streak >= 3) {this.say(targetId, 'tilt', shooterName);}
     else if (this.hardShot(targetId, shooterId, weapon, air)) {
       // The props beat's second half: a victim who gave credit sometimes
-      // hears the shooter close it with 'thanks' — the full Tribes
+      // hears the shooter close it with 'thanks' - the full Tribes
       // banter exchange (air hype → nice shot → thanks).
       if (this.say(targetId, 'props', shooterName)) {this.thanksBeat(shooterId, targetId);}
     }
@@ -221,11 +221,11 @@ shooter.streak += 1;
   }
 
   /** Situation chatter from brains (contact/fear/bored/...) and flag
-   *  events — kind resolves through the shared pools + cooldown, so a
+   *  events - kind resolves through the shared pools + cooldown, so a
    *  loud situation still obeys the per-bot throttle. */
   say(id: string, kind: ChatterKind, other?: string, fill?: { d?: string; h?: string }): boolean {
     if (!id.startsWith('BOT-')) {return false;}
-    // Replies don't invite replies — a bark→answer beat is the whole
+    // Replies don't invite replies - a bark→answer beat is the whole
     // trick; letting 'reply' chain would ping-pong the room forever.
     const otherName = other ? this.displayName(other) : other;
     const c = chatter(kind, id, otherName, fill);
@@ -233,11 +233,11 @@ shooter.streak += 1;
     return c != null;
   }
 
-  /** A compliment was actually spoken — give the shooter a shot at the
+  /** A compliment was actually spoken - give the shooter a shot at the
    *  closing 'thanks'. The delay matters on two levels: the reply must
    *  land after the props line (which itself carries a typing beat),
    *  and the 20s cooldown means this only fires when the killer DIDN'T
-   *  gloat on the frag — quiet killers get the humble answer instead. */
+   *  gloat on the frag - quiet killers get the humble answer instead. */
   private thanksBeat(shooterId: string, targetId: string): void {
     if (!shooterId.startsWith('BOT-') || tauntRand() > 0.5) {return;}
     const t = setTimeout((): void => {
@@ -249,11 +249,11 @@ shooter.streak += 1;
   }
 
   /** A lob that rode half a second of airtime and still connected, on an
-   *  explosive shell — the Tribes skill kill (auto-weapon frags don't
+   *  explosive shell - the Tribes skill kill (auto-weapon frags don't
    *  qualify: spray kills aren't brag kills). Feeds the shooter's hype
    *  line AND tilts the victim's props roll. */
   private skillKill(weapon: number | undefined, air: number | undefined): boolean {
-    // air = the shell's flight time, not the victim's — a point-blank
+    // air = the shell's flight time, not the victim's - a point-blank
     // kill on a midair victim isn't the shot being rewarded. ≥50 damage
     // keeps pellet/chip weapons out while the travel requirement keeps
     // hitscan and face-tap lobs out.
@@ -261,9 +261,9 @@ shooter.streak += 1;
   }
 
   /** Did the victim die to a hard shot? Long range or midair both count
-   *  — the 'nice shot' compliment is earned, so it's a roll (~45%) on a
+   * - the 'nice shot' compliment is earned, so it's a roll (~45%) on a
    *  qualifying kill, never a routine death response. A true air-lob
-   *  (skillKill) earns a better roll — everyone respects the rainbow. */
+   *  (skillKill) earns a better roll - everyone respects the rainbow. */
   private hardShot(targetId: string, shooterId: string, weapon?: number, air?: number): boolean {
     if (tauntRand() > (this.skillKill(weapon, air) ? 0.7 : 0.45)) {return false;}
     const victim = this.playerManager.getPlayer(targetId);
@@ -276,7 +276,7 @@ shooter.streak += 1;
     return dx * dx + dy * dy + dz * dz > 70 * 70;
   }
 
-  /** A bot died to terrain or its own blast — one nearby spectator gets
+  /** A bot died to terrain or its own blast - one nearby spectator gets
    *  the peanut-gallery roll. Proximity keeps it truthful: you mock the
    *  crater you actually watched happen. */
   private witness(targetId: string): void {
@@ -293,7 +293,7 @@ shooter.streak += 1;
     this.say(near[Math.trunc((tauntRand() * near.length))]!, 'witness', targetId);
   }
 
-  /** Match-end chatter — one rolled outcome line per bot, spread across
+  /** Match-end chatter - one rolled outcome line per bot, spread across
    *  the standings window so the lobby reads as staggered voices rather
    *  than a chorus. */
   matchEnd(entries: { id: string; line: TauntLine }[]): void {
@@ -301,26 +301,26 @@ shooter.streak += 1;
     entries.forEach((e, i): void => this.botSay(e.id, e.line.text, true, e.line.vgs, false, 200 + i * step + tauntRand() * 400));
   }
 
-  /** Match-start chatter — the gl-hf opener, tighter spread than the gg
+  /** Match-start chatter - the gl-hf opener, tighter spread than the gg
    *  beat since the round is already live. */
   matchStart(entries: { id: string; line: TauntLine }[]): void {
     const step = entries.length > 1 ? Math.min(3000 / entries.length, 900) : 0;
     entries.forEach((e, i): void => this.botSay(e.id, e.line.text, true, e.line.vgs, false, 100 + i * step + tauntRand() * 300));
   }
 
-  /** A bot's chat line lands like a typed reply — a beat after the
+  /** A bot's chat line lands like a typed reply - a beat after the
    *  event, not inside the kill frame, and dropped if the speaker left
    *  the room meanwhile. Timers are tracked so room teardown can drain. */
   private botSay(id: string, line: string | null, inviteReply = true, vgs?: string, vgsTeam?: boolean, extraDelay = 0): void {
     if (!line) {return;}
     let delay = this.tauntDelayMs();
-    // Typing pace — a two-letter "ez" lands fast, a gripe takes a beat.
+    // Typing pace - a two-letter "ez" lands fast, a gripe takes a beat.
     // Only when the host delays at all (tests pin 0 = instant speech).
     if (delay > 0) {delay += Math.min(line.length * 35, 1400) + extraDelay;}
     const speak = (): void => {
       if (!this.playerManager.getPlayer(id)) {return;}
       // Tactical VGS is team-scoped (canon); plain lines and VG*/VV*
-      // chords go to everyone — a 'gg' answer must reach the human who
+      // chords go to everyone - a 'gg' answer must reach the human who
       // said it, whichever side they're on.
       const team = vgsTeam ? this.playerManager.getPlayer(id)?.team : undefined;
       if (team && this.sendToPlayer) {
@@ -332,7 +332,7 @@ shooter.streak += 1;
       }
       if (inviteReply) {this.onBotSpoke?.(id, vgs);}
       // The VGS-combo intent: a rare second chord timed to cut the first
-      // sample mid-word — two real chat lines, the listener's audio
+      // sample mid-word - two real chat lines, the listener's audio
       // channel produces the splice. VGS tails are all global scope.
       const tail = vgs ? comboTailFor(vgs) : undefined;
       if (tail) {
@@ -351,7 +351,7 @@ shooter.streak += 1;
     this.pending.add(t);
   }
 
-  /** Room teardown — drain queued taunts so a dead room can't speak. */
+  /** Room teardown - drain queued taunts so a dead room can't speak. */
   dispose(): void {
     for (const t of this.pending) {clearTimeout(t);}
     this.pending.clear();

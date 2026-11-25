@@ -1,4 +1,4 @@
-// Jet profile — light class stands on flat terrain and holds the jet
+// Jet profile - light class stands on flat terrain and holds the jet
 // button; prints height-above-stand vs time as an ASCII plot plus a raw
 // sample table. Run: bun tools/jetProfile.ts [class]
 import { mkRoom, flat, step } from '../tests/scenarios/harness.ts';
@@ -8,7 +8,7 @@ import { ENERGY } from '../../shared/movement.ts';
 
 const CLS = (process.argv[2] ?? 'light') as ArmorClass;
 const FLOOR = hmHeight(flat, 0, 0);
-// One sample per 60Hz sim step — enough to see whether the launch is
+// One sample per 60Hz sim step - enough to see whether the launch is
 // truly immediate or still creeps under the snap band for a few ticks.
 const DT = 1 / 60;
 const SECS = 12;
@@ -36,7 +36,7 @@ for (let i = 0; i < SECS / DT; i++) {
 const W = 96, ROWS = 28;
 const peak = Math.max(...ys, 1);
 const colW = ys.length / W;
-console.log(`${CLS} jet-from-standstill (mass ${st.mass}, drain ${ENERGY.jetDrain}/s, tank ${ENERGY.max}) — peak ${peak.toFixed(1)}m`);
+console.log(`${CLS} jet-from-standstill (mass ${st.mass}, drain ${ENERGY.jetDrain}/s, tank ${ENERGY.max}) - peak ${peak.toFixed(1)}m`);
 // One mark per column at the body's height band.
 for (let r = ROWS; r >= 0; r--) {
   const yAt = (r / ROWS) * peak, stepY = peak / ROWS;

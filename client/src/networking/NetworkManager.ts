@@ -111,6 +111,7 @@ export class NetworkManager {
   public onPlayerShot: ((id: string, weaponType: number | undefined, pos: { x: number; y: number; z: number } | undefined, dir: { x: number; y: number; z: number } | undefined) => void) | null = null;
   // oxlint-disable-next-line max-params -- wire-event signature, mandated by the gone payload
   public onProjectileDestroyed: ((projectileId: string, shotId?: string, position?: { x: number; y: number; z: number }, age?: number, fizzle?: boolean, planted?: boolean, hit?: boolean) => void) | null = null;
+  public onProjectileBounced: ((projectileId: string, position: { x: number; y: number; z: number }, velocity: { x: number; y: number; z: number }, age?: number, t?: number) => void) | null = null;
   /** Belt-sticky combo - rider server id glued dead-center onto host id. */
   public onProjRide: ((riderId: string, hostId: string) => void) | null = null;
   public onSpearCollect: ((ownerId: string, position: { x: number; y: number; z: number }) => void) | null = null;
@@ -301,7 +302,7 @@ export class NetworkManager {
   connect(url: string, makeTransport?: TransportFactory, resolveUrl?: () => Promise<string | null>): Promise<void> {
     this.onlineExpected = true;
     this.lastUrl = url;
-    serverStamp.url = url; // Alt+Q names the endpoint — "which box am I on"
+    serverStamp.url = url; // Alt+Q names the endpoint - "which box am I on"
     (window as { __serverStamp?: typeof serverStamp }).__serverStamp = serverStamp;
     this.lastFactory = makeTransport;
     this.lastResolveUrl = resolveUrl;
@@ -671,7 +672,7 @@ export class NetworkManager {
       this.connected = false; // let the HUD stall-watchdog see the drop
     }
 this.sendDrops += 1;
-    // Offline solo has no lane by design — jetpack/pos sends drop on the
+    // Offline solo has no lane by design - jetpack/pos sends drop on the
     // floor legitimately, so only warn when a lane was ever believed live.
     if (this.connected && (this.sendDrops === 1 || (this.sendDrops & 31) === 0)) {
       logger.warn(`send dropped x${this.sendDrops} - no live lane`, { lastType: type });
@@ -867,7 +868,7 @@ this.sendDrops += 1;
 
   /** Server-clock offset estimate - the 'ping' probe's timestamp is the
    *  server's wall clock, so stamp + rtt/2 approximates server-now.
-   *  fireAt claims ride on this: the server measures (arrival − fireAt)
+   *  fireAt claims ride on this: the server measures (arrival - fireAt)
    *  as the claim's true uplink transit instead of an EMA guess. */
   private clockOffset = 0;
   private clockSynced = false;
@@ -953,7 +954,7 @@ this.sendDrops += 1;
 
   /** Re-seat after an AFK demotion: the server stripped our player on
    *  the 90s claims sweep and answered resync with the bare spectator
-   *  gameState — the same join handshake re-seats us (sessionToken rides
+   *  gameState - the same join handshake re-seats us (sessionToken rides
    *  the reclaim path). Called from wireIn when a gameState that should
    *  carry localPlayerState doesn't. */
   reseat(): void {
@@ -1019,7 +1020,7 @@ this.sendDrops += 1;
     if (!existing) {this.players.set(playerId, next);}
   }
 
-  // Vec fields merge component-wise — a NaN component from any edge
+  // Vec fields merge component-wise - a NaN component from any edge
   // (join/respawn/roster heal) would poison the stored row forever, so
   // the whole vec drops rather than the player.
   private mergeVecPatch(next: RemotePlayerState, patch: Partial<RemotePlayerState>): void {

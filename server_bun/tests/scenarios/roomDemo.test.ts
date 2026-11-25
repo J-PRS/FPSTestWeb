@@ -7,8 +7,8 @@ import { deserializeDemo } from '../../../client/src/demo/demoReader.ts';
 import { ProjectileEventType, TargetEventType } from '../../../client/src/demo/types.ts';
 
 // Server-side demo capture (roomDemo.ts): FPS_DEMO=<dir> attaches a
-// RoomDemo that records the authoritative wire stream — remoteFrames
-// sampled off moveSim shadows, events mapped from broadcasts — and
+// RoomDemo that records the authoritative wire stream - remoteFrames
+// sampled off moveSim shadows, events mapped from broadcasts - and
 // flushes a v7 .demo on room.dispose(). The client reads the same format;
 // a server demo + client demo of the same match diff'd is the desync
 // oracle.
@@ -31,7 +31,7 @@ describe('server demo capture', () => {
     room.players.addPlayer('p2');
     room.moveSim.track('p1', { x: 10, y: 60, z: 10 }, 0);
     room.moveSim.track('p2', { x: 30, y: 60, z: 30 }, 1);
-    step(room, 40); // 2s of sim — remoteFrames sample ~20Hz
+    step(room, 40); // 2s of sim - remoteFrames sample ~20Hz
 
     // Authoritative wire edges a match emits.
     room.broadcast({ type: 'projectileCreated', projectileId: 's1', ownerId: 'p1',
@@ -50,7 +50,7 @@ describe('server demo capture', () => {
     expect(kill.length).toBe(1);
     expect(kill[0]!.targetType).toBe(224); // TARGETTYPE_KILL marker lane
 
-    // Respawn re-seat stamps the Teleport bit — audits skip it (a 300m
+    // Respawn re-seat stamps the Teleport bit - audits skip it (a 300m
     // jump is authoritative truth, not wire corruption).
     room.moveSim.resync('p1', { x: 900, y: 60, z: 900 }, 0, true);
     step(room, 2);

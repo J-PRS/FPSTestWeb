@@ -1,5 +1,5 @@
-// creatureFuzz — differential conformance over the crawl* edge stream.
-// Captures the REAL CreatureSim wire (broadcast + near-player sendTo —
+// creatureFuzz - differential conformance over the crawl* edge stream.
+// Captures the REAL CreatureSim wire (broadcast + near-player sendTo - 
 // the union is the superset stream any client can ride) and replays it
 // into independent shared/creatureSim replicas through WAN jitter,
 // duplication and reorder, then asserts convergence to authority.
@@ -7,11 +7,11 @@
 // Invariants (mirroring netCrawlers/netMelee semantics):
 //   * edges snap pos/vel + commitTarget; replicas step the shared sim on
 //     the 50ms grid between them
-//   * `sk` is cumulative retarget-skips — each retarget spends a whole
+//   * `sk` is cumulative retarget-skips - each retarget spends a whole
 //     tick re-aiming, so the replica owes one step quantum per skip
-//   * crawlDie ('gone') is terminal — a later edge never resurrects
+//   * crawlDie ('gone') is terminal - a later edge never resurrects
 //   * a joiner reconstructed purely from roster() + later edges converges
-//     to the same truth — snapshot + stream is complete
+//     to the same truth - snapshot + stream is complete
 import { describe, it, expect } from 'bun:test';
 import { mkRoom, lcg, flat, step } from './harness.ts';
 import { SPECIES_FAMILY, speciesFamily, type SimBeing } from '../../../shared/creatureSim.ts';
@@ -38,7 +38,7 @@ interface Replica {
   sim: SimBeing;
   netAcc: number;
   skips: number; // last applied cumulative sk
-  lastT: number; // stamp order — a reordered older edge must not overwrite
+  lastT: number; // stamp order - a reordered older edge must not overwrite
   dead: boolean;
 }
 
@@ -57,7 +57,7 @@ function mkReplica(m: CrawlMsg): Replica | null {
 // snaps pos/vel + committed target. Dead replicas drop everything.
 function applyEdge(rep: Replica, m: CrawlMsg): void {
   if (rep.dead) {return;}
-  // Emit order is stamp order — a WAN-reordered older edge carries stale
+  // Emit order is stamp order - a WAN-reordered older edge carries stale
   // position/target that must not overwrite newer truth (mirrors the
   // client's lastEvtT gate; balls gate the same via isStaleSeg).
   if (m.t !== undefined && m.t < rep.lastT) {return;}
@@ -66,7 +66,7 @@ function applyEdge(rep: Replica, m: CrawlMsg): void {
     rep.netAcc -= SIM_TICK_DT * (m.sk - rep.skips);
     rep.skips = m.sk;
   } else if (m.kind === 'retarget') {
-    rep.netAcc -= SIM_TICK_DT; // pre-sk fallback — one skip per retarget edge
+    rep.netAcc -= SIM_TICK_DT; // pre-sk fallback - one skip per retarget edge
   }
   const s = rep.sim;
   s.x = m.position.x; s.y = m.position.y; s.z = m.position.z;
@@ -83,7 +83,7 @@ function stepReplica(rep: Replica, room: { creatureSim: { colliders: readonly im
   while (rep.netAcc >= SIM_TICK_DT) {
     rep.netAcc -= SIM_TICK_DT;
     SPECIES_FAMILY[s.family].step(s, SIM_TICK_DT, flat, tgt, false, room.creatureSim.colliders);
-    // Local s.dead (baneling fuse/age) is NOT terminal on a real client —
+    // Local s.dead (baneling fuse/age) is NOT terminal on a real client - 
     // no creature replica propagates sim death to the entity; only the
     // authority's crawlDie kills. Mirroring production keeps a diverged
     // replica recoverable by the next resync edge instead of ghosting.
@@ -100,7 +100,7 @@ describe('creature replay conformance fuzz', () => {
       const ctx = (op: number, d: string) => `seed=${seed} op=${op} ${d}`;
 
       // Capture the real wire: edges ride broadcast OR near-player
-      // sendTo — capture both, the union is the full stream.
+      // sendTo - capture both, the union is the full stream.
       const wire: CrawlMsg[] = [];
       const isCrawl = (m: unknown): m is CrawlMsg => {
         const t = (m as { type?: string }).type;
@@ -114,7 +114,7 @@ describe('creature replay conformance fuzz', () => {
       const queue: { msg: CrawlMsg; hold: number }[] = [];
       const replicas = new Map<number, Replica>();
       // Joiner replica: built ONLY from a mid-run roster snapshot +
-      // whatever edges arrive after — the full snapshot+stream path.
+      // whatever edges arrive after - the full snapshot+stream path.
       const joiner = new Map<number, Replica>();
       let joinerBorn = -1;
 
@@ -123,14 +123,14 @@ describe('creature replay conformance fuzz', () => {
           if (--queue[i]!.hold > 0) {continue;}
           const m = queue.splice(i, 1)[0]!.msg;
           // Roster-born joiner replicas must get every edge even when
-          // the stream replica never saw a spawn — feed joiner first.
+          // the stream replica never saw a spawn - feed joiner first.
           if (joinerBorn >= 0) {
             const j = joiner.get(m.id);
             if (m.type === 'crawlDie') { if (j) {j.dead = true;} }
             else if (j) {applyEdge(j, m);}
             else {
               // An edge for a roster-unknown id still carries enough to
-              // seat it? No — no seed on edges; wait for roster/spawn.
+              // seat it? No - no seed on edges; wait for roster/spawn.
             }
           }
           if (m.type === 'crawlDie') {
@@ -152,7 +152,7 @@ describe('creature replay conformance fuzz', () => {
 
       const OPS = 300;
       for (let op = 0; op < OPS; op++) {
-        step(room, 1, SIM_TICK_DT); // drives creatureSim + bots move — targets churn
+        step(room, 1, SIM_TICK_DT); // drives creatureSim + bots move - targets churn
         while (wire.length > 0) {
           const m = wire.shift()!;
           queue.push({ msg: m, hold: Math.floor(rng() * 6) });
@@ -197,7 +197,7 @@ describe('creature replay conformance fuzz', () => {
 
       const truth = new Map(room.creatureSim.roster().map((c) => [c.id, c]));
       // Hops are short arcs; committed edges bound drift tightly. 40m is
-      // generous — anything past it is a missed edge or diverged sim.
+      // generous - anything past it is a missed edge or diverged sim.
       const BOUND = 40;
       for (const [name, map] of [['stream', replicas], ['joiner', joiner]] as const) {
         for (const [id, rep] of map) {
@@ -211,7 +211,7 @@ describe('creature replay conformance fuzz', () => {
           const gap = Math.hypot(s.x - t.position.x, s.y - t.position.y, s.z - t.position.z);
           // The committed aim itself lags by design: replicas steer at
           // tp snapshots that only refresh on retarget edges, so a chase
-          // can legitimately sit aim-lag × target-speed off truth — but
+          // can legitimately sit aim-lag × target-speed off truth - but
           // the replica must still be AT one of its known-good states:
           // near truth, or parked on its own committed aim. A replica
           // far from both missed an edge.
@@ -229,7 +229,7 @@ describe('creature replay conformance fuzz', () => {
         if (j && j.dead) {violations.push(`${ctx(OPS, 'joiner')}: creature ${id} live on authority, dead on joiner`);}
       }
 
-      // The stream must actually have flowed — an empty-wire pass would
+      // The stream must actually have flowed - an empty-wire pass would
       // prove nothing.
       expect(replicas.size + joiner.size).toBeGreaterThan(0);
 

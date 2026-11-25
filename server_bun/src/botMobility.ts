@@ -30,11 +30,11 @@ export interface MobilitySample {
 }
 
 /**
- * MobilityWatchdog — two alarms that catch "sheepish" behavior in
+ * MobilityWatchdog - two alarms that catch "sheepish" behavior in
  * logs rather than in playtests: a stuck warn when an alive bot covers
  * no ground for a few seconds, and a rolling mobility audit that flags
  * bots staying flat-footed while they claim to be travelling.
- * Renamed off "botWatchdog" — the client's BotWatchdog is a DIFFERENT
+ * Renamed off "botWatchdog" - the client's BotWatchdog is a DIFFERENT
  * tool (logic-vs-render stall detection), not a port of this.
  */
 export class MobilityWatchdog {
@@ -73,7 +73,7 @@ export class MobilityWatchdog {
   /** Warn when an alive bot hasn't covered ~2m in a few seconds. Re-arms
    *  each time the bot actually moves, so the log line marks the stall
    *  boundary rather than spamming every tick. Stand-and-shoot is a legal
-   *  pick — the timer is parked while the brain holds a combat spot. */
+   *  pick - the timer is parked while the brain holds a combat spot. */
   checkStuck(id: string, pos: Vec3, brain: BotBrain, carryingFlag: boolean, now: number): void {
     const w = this.stuck.get(id);
     if (!w) {
@@ -87,10 +87,10 @@ export class MobilityWatchdog {
     }
     if (!carryingFlag && brain.holding) { w.since = now; return; }
     // A perched bot (tank refill on a face, lip-mount staging) is
-    // standing still ON PURPOSE — not a pin. Same exemption shape as
+    // standing still ON PURPOSE - not a pin. Same exemption shape as
     // `holding`: parked by choice, re-arm the leash instead of warning.
     if (brain.perched) { w.since = now; return; }
-    // Standing on the destination is "arrived", not stuck — driveMove
+    // Standing on the destination is "arrived", not stuck - driveMove
     // cuts input inside 0.5m, so a parked-on-goal bot covers nothing by
     // design. 2.5m of slack covers yaw-circling around the point.
     const ddx = brain.lastDest.x - pos.x, ddz = brain.lastDest.z - pos.z;
@@ -106,7 +106,7 @@ export class MobilityWatchdog {
         hunting: brain.currentHuntId !== null,
         pos: { x: Number(pos.x.toFixed(1)), y: Number(pos.y.toFixed(1)), z: Number(pos.z.toFixed(1)) },
         // The destination it can't reach is what separates "parked by
-        // choice" from "grinding into a pocket" — log both ends.
+        // choice" from "grinding into a pocket" - log both ends.
         dest: { x: Number(brain.lastDest.x.toFixed(1)), y: Number(brain.lastDest.y.toFixed(1)), z: Number(brain.lastDest.z.toFixed(1)) },
         diag: brain.stuckDiag,
       });
@@ -128,7 +128,7 @@ export class MobilityWatchdog {
   }
 
   /** Rolling mobility audit. 'trying' = the brain has a destination this
-   *  tick — defenders parked on a stand don't accrue. Warns once per 10s
+   *  tick - defenders parked on a stand don't accrue. Warns once per 10s
    *  window when a mobile bot stays pedestrian: under the ski/air,
    *  jet-use, pace, or coverage floors. Healthy mobility is logged too,
    *  so a regression is visible not just failures. */
@@ -143,7 +143,7 @@ export class MobilityWatchdog {
     if (m.trying) {
 s.ticks += 1; s.dist += Math.hypot(dx, dz);
       if (m.ski || m.airborne) {s.skiAir += 1;}
-      // airPct is the honest "dynamic Tribes bot" number — skiHeld on the
+      // airPct is the honest "dynamic Tribes bot" number - skiHeld on the
       // ground counts as ski, but only real altitude counts as air.
       if (m.airborne) {s.air += 1;}
       if (m.jetting) {s.jet += 1;}
@@ -163,14 +163,14 @@ s.ticks += 1; s.dist += Math.hypot(dx, dz);
       };
       logger.debug('Bot mobility', stats);
       // Coverage is the ground truth: a bot topping 100m/s over 700m
-      // while holding no jet key is a fast skier, not a sheep — flagging
+      // while holding no jet key is a fast skier, not a sheep - flagging
       // on jetPct/skiAir alone was the main false-positive source.
       // Those stay in stats as diagnostics; the alarm asks only "did it
       // move" plus "did it ever leave the ground" for the slow cases.
       const jetPct = s.jet / s.ticks;
       const sheeping = (avgSpeed < SHEEP_SPEED || s.dist < SHEEP_COVER_M)
         && (frac < SHEEP_SKIAIR || jetPct < SHEEP_JETPCT);
-      // One slow window is a blip (downhill rest, orbital patrol) —
+      // One slow window is a blip (downhill rest, orbital patrol) - 
       // only a bot that stays immobile across consecutive windows is
       // worth a line. Healthy samples reset the streak.
       if (sheeping) {

@@ -7,7 +7,7 @@ import type { ServerMessage } from '../../shared/protocol.ts';
 
 // Map rotation: at the horn the room asks GameServer for the next spec
 // (onRotate) and applies it through the same applySpec hot-swap an admin
-// reload uses — mode stays the room's, layout/terrain/bots swap.
+// reload uses - mode stays the room's, layout/terrain/bots swap.
 
 function endDmMatch(room: Room): void {
   const {combat} = (room.messages as unknown as { combat: { botAttack(s: string, t: string, w: number): void } });
@@ -36,7 +36,7 @@ describe('Map rotation', () => {
     expect(room.spec.structures?.length).toBe(1);
   });
 
-  it('no rotation (null) replays the same map — no mapUpdate', () => {
+  it('no rotation (null) replays the same map - no mapUpdate', () => {
     const sent: ServerMessage[] = [];
     const room = new Room('t', null, '', resolveMapSpec({ mode: 'dm' }));
     room.connections.broadcast = (m) => { sent.push(m as ServerMessage); return 0; };

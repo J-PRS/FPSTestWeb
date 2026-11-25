@@ -12,7 +12,7 @@ import { NOISE_WORLD_SCALE, noiseHash, _smooth } from './cloudNoise.js';
 // ---------------------------------------------------------------------------
 // Clouds = one dome, six stacked noise DECKS, zero raymarching.
 //
-// First pass marched a slab with XZ-only density — every height sampled the
+// First pass marched a slab with XZ-only density - every height sampled the
 // same shape, so each cloud column composited into a vertical curtain and
 // the sky read as aurora. The cheap fix used by stylized-cloud shaders:
 // intersect the view ray with N horizontal planes inside [yMin, yMax] and
@@ -50,7 +50,7 @@ const fragmentShader = /* glsl */`
   uniform vec3 fogColor;
   uniform vec2 windScroll;      // accumulated uv scroll (world-meters / NOISE_WORLD_SCALE)
   uniform float density;        // master absorption
-  uniform float coverage;       // fbm threshold — higher = more sky covered
+  uniform float coverage;       // fbm threshold - higher = more sky covered
   uniform float yMin;
   uniform float yMax;
 
@@ -71,7 +71,7 @@ const fragmentShader = /* glsl */`
   void main() {
     vec3 ro = cameraPosition;
     vec3 rd = normalize(vWorldPos - ro);
-    if (abs(rd.y) < 0.015) discard; // horizon sliver — decks are parallel lines there
+    if (abs(rd.y) < 0.015) discard; // horizon sliver - decks are parallel lines there
 
     vec3 sunDir = normalize(sunDirection);
     float sunDot = max(dot(rd, sunDir), 0.0);
@@ -81,36 +81,36 @@ const fragmentShader = /* glsl */`
     float alpha = 0.0;
     float nearT = 0.0;
 
-    // Weather map — a big low-freq patch field sampled once per pixel at
+    // Weather map - a big low-freq patch field sampled once per pixel at
     // mid-deck. It does TWO anti-artificial jobs: coverage varies in
     // ~1km patches (clear / broken / overcast regions instead of uniform
     // scatter) AND it drives per-layer height wander below, so crowns
     // billow ± hundreds of meters instead of capping at one flat yMax
-    // ceiling — the "roof" artifact was all six decks sharing one top.
+    // ceiling - the "roof" artifact was all six decks sharing one top.
     float hMid = (yMin + yMax) * 0.5;
     float tMid = (hMid - ro.y) / rd.y;
     float wm = 0.5;
     if (tMid > 0.0 && tMid < ${MAX_DIST.toFixed(1)}) {
       wm = fbm((ro + rd * tMid).xz / (NOISE_SCALE * 3.1) + windScroll * 0.8);
     }
-    // Bias upward — wm runs the gauntlet of fbm's ~0.5 mean, so a flat
+    // Bias upward - wm runs the gauntlet of fbm's ~0.5 mean, so a flat
     // linear map would halve effective coverage everywhere.
     float covLocal = coverage * (0.75 + 0.9 * wm);
     // Crown wander: signed wobble, strongest in dense weather patches.
     float topWobble = (wm - 0.5) * (yMax - yMin) * 0.9;
 
     // Bottom→top = front-to-back for a camera under the deck. Each layer
-    // gets its own uv offset so a vertical column CANNOT line up — the
+    // gets its own uv offset so a vertical column CANNOT line up - the
     // anti-aurora guarantee.
     for (int i = 0; i < LAYERS; i++) {
       float fi = float(i) / float(LAYERS - 1); // 0 = base, 1 = crown
-      // Upper decks ride the weather wobble — bases stay glued.
+      // Upper decks ride the weather wobble - bases stay glued.
       float h = yMin + (yMax - yMin) * fi + topWobble * max(fi - 0.3, 0.0);
       float t = (h - ro.y) / rd.y;
       if (t <= 0.0 || t > ${MAX_DIST.toFixed(1)}) continue;
       if (nearT == 0.0) nearT = t;
 
-      // Wind shear: upper decks drift faster. Decorrelate per layer —
+      // Wind shear: upper decks drift faster. Decorrelate per layer - 
       // offset AND scale, else grazing views streak every deck along the
       // same stretched texel footprint into one comb pattern.
       vec2 uv = (ro + rd * t).xz / (NOISE_SCALE * (1.0 - fi * 0.3))
@@ -122,13 +122,13 @@ const fragmentShader = /* glsl */`
       float cov = covLocal * (1.0 - abs(fi - 0.45) * 0.6);
       float d = max(0.0, f - (1.0 - cov)) / max(cov, 0.001);
       d = d * d * (3.0 - 2.0 * d);
-      // Crown erosion — the detail octave eats the tops, not the bases.
+      // Crown erosion - the detail octave eats the tops, not the bases.
       float ero = texture2D(noiseTex, uv * 3.7 - windScroll * 0.6).g;
       d = clamp(d - ero * 0.55 * fi * fi, 0.0, 1.0);
       if (d <= 0.0) continue;
 
       // Self-shadow approx: resample the same field sunward-shifted.
-      // Cheap 2D Beer — shadowed cores read warm-grey, rims stay lit.
+      // Cheap 2D Beer - shadowed cores read warm-grey, rims stay lit.
       float shade = fbm(uv + sunDir.xz * (0.04 + fi * 0.04));
       float beer = exp(-shade * density * 3.5);
 
@@ -142,7 +142,7 @@ const fragmentShader = /* glsl */`
     }
     if (alpha <= 0.001) discard;
 
-    // Distance fade into horizon haze — far clouds ARE fog.
+    // Distance fade into horizon haze - far clouds ARE fog.
     float fade = 1.0 - smoothstep(2500.0, ${MAX_DIST.toFixed(1)}, nearT);
     alpha *= fade;
     col = mix(fogColor, col, fade);
@@ -153,7 +153,7 @@ const fragmentShader = /* glsl */`
 `;
 
 // Tileable value-noise FBM baked once into a DataTexture. Wrapping the
-// lattice by each octave's period keeps the tile seamless — the shader can
+// lattice by each octave's period keeps the tile seamless - the shader can
 // scroll UV forever without a seam sweeping through the sky.
 const _vnoise = (x: number, y: number, period: number): number => {
   const xi = Math.floor(x), yi = Math.floor(y);
@@ -197,7 +197,7 @@ function packNoiseTex(size: number, ch: {
 function makeNoiseTexture(size = 256): { tex: THREE.DataTexture; base: Float32Array } {
   // Two passes: bake raw fbm, then histogram-stretch to the full 0-255.
   // Value-noise fbm bunches hard around its mean (~0.23 here, max ~0.44)
-  // — unmapped, a 0.5 coverage threshold clips EVERYTHING and the sky
+  // - unmapped, a 0.5 coverage threshold clips EVERYTHING and the sky
   // renders empty. Normalized, coverage is a real coverage fraction.
   const rawR = new Float32Array(size * size);
   const rawG = new Float32Array(size * size);
@@ -220,7 +220,7 @@ function makeNoiseTexture(size = 256): { tex: THREE.DataTexture; base: Float32Ar
   tex.minFilter = THREE.LinearMipmapLinearFilter;
   tex.generateMipmaps = true;
   tex.needsUpdate = true;
-  // `base` = normalized R channel on the CPU — the billboard billow layer
+  // `base` = normalized R channel on the CPU - the billboard billow layer
   // seeds its puffs where this field is dense so sprites land inside the
   // shader's deck blobs instead of free-floating in clear sky.
   const base = new Float32Array(size * size);
@@ -231,14 +231,14 @@ function makeNoiseTexture(size = 256): { tex: THREE.DataTexture; base: Float32Ar
 
 
 export interface CloudParams {
-  count?: number;          // legacy — sphere-era param, unused by the dome
+  count?: number;          // legacy - sphere-era param, unused by the dome
   cloudColor?: THREE.Color;
   cloudDensity?: number;
   windSpeed?: number;
   windDirection?: THREE.Vector3;
   minHeight?: number;
   maxHeight?: number;
-  spreadRadius?: number;   // legacy — unused, the slab is unbounded
+  spreadRadius?: number;   // legacy - unused, the slab is unbounded
 }
 
 export class VolumetricClouds {
@@ -281,7 +281,7 @@ export class VolumetricClouds {
     });
 
     this.mesh = new THREE.Mesh(new THREE.SphereGeometry(DOME_RADIUS, 48, 24), this.material);
-    this.mesh.frustumCulled = false; // dome surrounds the camera — culling it per-tri is a lie
+    this.mesh.frustumCulled = false; // dome surrounds the camera - culling it per-tri is a lie
     this.mesh.renderOrder = 1;       // after the opaque sky sphere
     scene.add(this.mesh);
 
@@ -303,12 +303,12 @@ export class VolumetricClouds {
       side: THREE.DoubleSide,
     });
     this.puffMesh = new THREE.Mesh(buildPuffGeometry(base, 256, yMin, yMax), this.puffMat);
-    this.puffMesh.frustumCulled = false; // positions wrap in-shader — bounds are fiction
+    this.puffMesh.frustumCulled = false; // positions wrap in-shader - bounds are fiction
     this.puffMesh.renderOrder = 2;       // after the deck dome
     scene.add(this.puffMesh);
   }
 
-  /** Both cloud meshes cost full-sky fragment work — the auto-quality
+  /** Both cloud meshes cost full-sky fragment work - the auto-quality
    *  ladder sheds them before touching pixel scale again. */
   setEnabled(on: boolean): void {
     this.mesh.visible = on;

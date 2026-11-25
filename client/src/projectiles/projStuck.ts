@@ -4,7 +4,7 @@ import type { ProjectileConfig } from './types.js';
 import type { Targetable } from '../entities/balls.js';
 
 /**
- * ProjStuck — the planted-shell family: sticky glue attachment (rides a
+ * ProjStuck - the planted-shell family: sticky glue attachment (rides a
  * live victim at a fixed offset) and the javelin-style embed corpse
  * (holds at the swept contact point, then shrinks away). Both are
  * "motion off, fuse still burning" states layered over the same shell.
@@ -44,12 +44,12 @@ export interface StuckHost {
   explode(): void;
   popClass?: string;
   fuseTtl(): number | undefined;
-  /** Seconds since arming (-1 while unarmed — sticks arm on contact). */
+  /** Seconds since arming (-1 while unarmed - sticks arm on contact). */
   fuseAge(): number;
 }
 
 export class ProjStuck {
-  // Embed (javelin): world hit planted the shell — it holds at the
+  // Embed (javelin): world hit planted the shell - it holds at the
   // contact point for config.embeds seconds, then shrinks away. Combat
   // already resolved via explode(); this is purely the visible corpse.
   embedded = false;
@@ -59,18 +59,18 @@ export class ProjStuck {
   readonly embedDir = new THREE.Vector3(0, 0, 1);
 
   // Stick attachment: a bomb glued to a victim rides it at a fixed
-  // world-space offset (no victim-local frame — fine for spheres/capsules).
+  // world-space offset (no victim-local frame - fine for spheres/capsules).
   private stuckTo: Targetable | null = null;
   private stuckPlayerId: string | null = null;
   private stuckMap: Map<string, THREE.Vector3> | null = null;
   private readonly stuckOffset = new THREE.Vector3();
-  /** Age at first contact — arming moment. Stays set if the bomb later
+  /** Age at first contact - arming moment. Stays set if the bomb later
    *  unglues (victim died): once armed it stays armed. */
   armAge: number | undefined;
 
   constructor(private h: StuckHost) {}
 
-  /** Plant the bomb at a contact point — motion and sweeps stop, the
+  /** Plant the bomb at a contact point - motion and sweeps stop, the
    *  fuse doesn't. With a victim it tracks; without one it just hangs. */
   stickAt(p: THREE.Vector3, ball?: Targetable, playerId?: string,
           remotePlayers?: Map<string, THREE.Vector3>): void {
@@ -84,15 +84,15 @@ export class ProjStuck {
     this.stuckMap = remotePlayers ?? null;
     const anchor = ball ? ball.pos : (playerId && remotePlayers?.get(playerId));
     if (anchor) {this.stuckOffset.copy(p).sub(anchor);}
-    // Arming is a contact event — the fuse and the armed-light ramp both
+    // Arming is a contact event - the fuse and the armed-light ramp both
     // start here, so flight time doesn't burn the 3s down.
     this.armAge ??= h.age;
     h.updateMesh();
   }
 
-  // Stuck-bomb tick. No physics, no collision — only the fuse timer. A
+  // Stuck-bomb tick. No physics, no collision - only the fuse timer. A
   // bomb glued to a live mover RIDES it (world-space offset from
-  // contact) — freezing in place while the victim jets away reads as a
+  // contact) - freezing in place while the victim jets away reads as a
   // miss, not a hit. Returns true while still glued (caller returns).
   tickStuck(): boolean {
     const {h} = this;
@@ -105,19 +105,19 @@ export class ProjStuck {
         h.prevPos.copy(h.pos);
         h.hitPoint.copy(h.pos); // blast follows the ride, not the contact point
       } else {
-        // Victim died/despawned under the bomb — it lets go and falls.
+        // Victim died/despawned under the bomb - it lets go and falls.
         h.stuck = false;
         this.stuckTo = null;
         this.stuckPlayerId = null;
       }
     }
-    if (!h.stuck) {return false;} // dropped — fall through into physics with zero velocity
+    if (!h.stuck) {return false;} // dropped - fall through into physics with zero velocity
     if (h.fuseTtl() && h.fuseAge() >= h.fuseTtl()!) {h.popClass = 'stuck-fuse'; h.explode();}
     else {h.updateMesh();}
     return true;
   }
 
-  /** Explode-time embed check: world-hit + embeds config + no victim —
+  /** Explode-time embed check: world-hit + embeds config + no victim - 
    *  plants the shell as a planted corpse. Returns true when handled. */
   tryEmbed(): boolean {
     const {h} = this;
@@ -126,9 +126,9 @@ export class ProjStuck {
     this.embedded = true;
     this.embedAge = 0;
     this.embedDir.copy(h.vel).normalize();
-    // Tip-origin mesh: slide only a little along the flight line — the
+    // Tip-origin mesh: slide only a little along the flight line - the
     // head buries, ~1.6m of tail stays visibly planted in the dirt.
-    // hitPoint itself stays at the swept contact — the impact decal
+    // hitPoint itself stays at the swept contact - the impact decal
     // and blast position still read from it.
     h.pos.copy(h.hitPoint);
     if (h.vel.lengthSq() > 0.01) {

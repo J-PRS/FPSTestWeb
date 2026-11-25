@@ -8,7 +8,7 @@ import type { Terrain } from '../world/terrain.js';
 import { registerDiag, markProbe } from '../core/fxDiag.js';
 import { waterSplashAt } from './waterSplash.js';
 
-// All live managers (normally one per scene) feed the Alt+Q fx section —
+// All live managers (normally one per scene) feed the Alt+Q fx section - 
 // buckets/particles/beams were the last unaccounted FX resources.
 const managers: EffectsManager[] = [];
 registerDiag('fx', (): { fx: Record<string, unknown>[]; } => ({ fx: managers.map((m): { [x: string]: unknown; } => m.stats()) }));
@@ -28,7 +28,7 @@ interface Particle {
   sizeScale: number; // multiplies the update-loop scale formula (explosion flash)
 }
 
-// scratch — never retained
+// scratch - never retained
 const _v = new THREE.Vector3();
 const _v2 = new THREE.Vector3();
 const _v3 = new THREE.Vector3();
@@ -37,7 +37,7 @@ const _m = new THREE.Matrix4();
 
 const POOL_MAX = 128;
 
-/** One InstancedMesh per (geometry, blending, depthWrite, side) combo —
+/** One InstancedMesh per (geometry, blending, depthWrite, side) combo - 
  *  pooled particles share one draw call and one material instead of a
  *  unique material each (~80 programs re-keyed every frame before).
  *  Per-instance fade needs an alpha attribute MeshBasicMaterial lacks,
@@ -47,7 +47,7 @@ class InstBucket {
   private alphaAttr: THREE.InstancedBufferAttribute;
   free: number[] = [];
   used = 0;
-  key = ''; // buckets-map key — the retire path finds its list by it
+  key = ''; // buckets-map key - the retire path finds its list by it
 
   constructor(geo: THREE.BufferGeometry, readonly mat: THREE.MeshBasicMaterial) { 
     this.alphaAttr = new THREE.InstancedBufferAttribute(new Float32Array(POOL_MAX), 1);
@@ -85,7 +85,7 @@ this.used += 1;
   }
 
   give(s: number): void {
-    // Slot may sit inside the rendered [0,count) span — bury it so a
+    // Slot may sit inside the rendered [0,count) span - bury it so a
     // stale matrix doesn't flash a ghost quad for one frame.
     _m.makeScale(0, 0, 0);
     this.mesh.setMatrixAt(s, _m);
@@ -118,12 +118,12 @@ interface SpawnOpts {
   sizeScale?: number;
 }
 
-// Scratch object for lookAt orientation — discs need a facing quaternion
+// Scratch object for lookAt orientation - discs need a facing quaternion
 // without a real Mesh (instanced slots have none).
 const _dummy = new THREE.Object3D();
 
 /**
- * Particle effects — spawns are instanced into per-material buckets
+ * Particle effects - spawns are instanced into per-material buckets
  * (InstBucket): every pooled particle of a config shares one draw call
  * and one material.
  */
@@ -137,7 +137,7 @@ interface BeamFx {
 export class EffectsManager {
   private scene: THREE.Scene;
   private particles: Particle[] = [];
-  // Freelist high-water marks — storage only, never a cap on live
+  // Freelist high-water marks - storage only, never a cap on live
   // particles/beams. Post-burst excess is trimmed per frame.
   private deadP: Particle[] = [];
   private static DEADP_KEEP = 512;
@@ -168,7 +168,7 @@ export class EffectsManager {
     const side = opts.side ?? THREE.FrontSide;
     const key = `${geo.uuid}|${additive ? 1 : 0}|${depthWrite ? 1 : 0}|${side}`;
     // Same contract as every other FX batch: overflow spawns a sibling
-    // bucket (one more draw call) instead of dropping the particle —
+    // bucket (one more draw call) instead of dropping the particle - 
     // the old `take() === -1 → return null` silently ate spawn calls.
     const b = acquireBatch(this.buckets, key, (): InstBucket => {
       const nb = new InstBucket(geo, new THREE.MeshBasicMaterial({
@@ -211,8 +211,8 @@ export class EffectsManager {
   }
 
   spawnExplosion(pos: THREE.Vector3, radius: number, count: number): void {
-    // Batched burst — hemisphere elv 0..π/2 (old normalized (±, +, ±) dirs),
-    // HSL(0.05–0.13, 1, 0.5–0.8) ≈ the orange pair below.
+    // Batched burst - hemisphere elv 0..π/2 (old normalized (±, +, ±) dirs),
+    // HSL(0.05 - 0.13, 1, 0.5 - 0.8) ≈ the orange pair below.
     blastBurst(pos, {
       count,
       elvBase: 0, elvSpan: Math.PI / 2,
@@ -224,19 +224,19 @@ export class EffectsManager {
       opacity: 0.6,
     }, true);
 
-    // Flash sphere — sharedGeo scaled up via sizeScale in the update loop
+    // Flash sphere - sharedGeo scaled up via sizeScale in the update loop
     _c.setHex(0xFF_CC_44);
     _v.set(0, 0, 0);
     this.alloc(this.sharedGeo, pos, _v, 0.12, _c, { opacity: 0.9, sizeScale: (radius * 0.8) / 0.15 });
   }
 
-  // Small spark burst for bullet impacts — quarks batch now (one shared
+  // Small spark burst for bullet impacts - quarks batch now (one shared
   // draw call); the flash quad stays local, it's a single pooled mesh.
   spawnImpact(pos: THREE.Vector3, vel: THREE.Vector3): void {
     const back = vel.lengthSq() > 0 ? _v.copy(vel).normalize().negate() : _v.set(0, 1, 0);
     impactBurst(pos, vel);
     waterSplashAt(pos, 0.35, this.terrain ?? undefined); // slug at the waterline splashes instead of only sparking
-    // Tiny flash at the exact hit point — quad faces along the shot direction
+    // Tiny flash at the exact hit point - quad faces along the shot direction
     _c.setHex(0xFF_EE_99);
     _v2.copy(pos).addScaledVector(back, 0.05);
     const flash = this.alloc(this.sharedDiscGeo, _v2, _v3.set(0, 0, 0), 0.06, _c, { opacity: 0.8, additive: true, depthWrite: false, side: THREE.DoubleSide });
@@ -248,7 +248,7 @@ export class EffectsManager {
     }
   }
 
-  // Bullet pock — small dark disc pressed onto the terrain surface, shrinks
+  // Bullet pock - small dark disc pressed onto the terrain surface, shrinks
   // out over ~1s. Pooled; only stamped for actual terrain hits (a mid-air
   // mark where a ball stood would read as a floating smudge).
   spawnBulletMark(pos: THREE.Vector3): void {
@@ -259,7 +259,7 @@ export class EffectsManager {
     const hz = this.terrain.getHeight(pos.x, pos.z + e) - this.terrain.getHeight(pos.x, pos.z - e);
     _v.set(-hx / (2 * e), 1, -hz / (2 * e)).normalize(); // surface normal
     // Lift along the normal enough to clear surface bumps between the
-    // disc's center and rim — 3cm buried edges on anything but flat ground
+    // disc's center and rim - 3cm buried edges on anything but flat ground
     _v2.set(pos.x, h, pos.z).addScaledVector(_v, 0.12);
     _c.setHex(0x14_10_0C);
     const mark = this.alloc(this.sharedDiscGeo, _v2, _v3.set(0, 0, 0), 1, _c,
@@ -271,9 +271,9 @@ export class EffectsManager {
     }
   }
 
-  // Jet contrail — NOT an exhaust cloud. Tribes-style: a thin additive
+  // Jet contrail - NOT an exhaust cloud. Tribes-style: a thin additive
   // streak fired DOWN hard (~16m/s) so particles exit the view cone in
-  // ~0.1s — looking down you see a stream leaving, not a column of fat
+  // ~0.1s - looking down you see a stream leaving, not a column of fat
   // blobs you're inside of. Additive + small sizeScale so overlaps add
   // light instead of mass, and the grow-on-age update reads as streaks.
   spawnJetpack(pos: THREE.Vector3): void { du.spawnJetpack(this, pos); }
@@ -286,7 +286,7 @@ export class EffectsManager {
   spawnFlyTrail(pos: THREE.Vector3, vel: THREE.Vector3, speed: number): void { du.spawnFlyTrail(this, pos, vel, speed); }
 
   // Hitscan beam flash (remote railgun discharge): a transient additive
-  // rod from→to that fades fast. Pooled like particles — mesh+mat reused.
+  // rod from→to that fades fast. Pooled like particles - mesh+mat reused.
   spawnBeam(from: THREE.Vector3, to: THREE.Vector3, colorHex = 0x99_EE_FF): void {
     _v.subVectors(to, from);
     const len = _v.length();
@@ -310,7 +310,7 @@ export class EffectsManager {
     this.beams.push(b);
   }
 
-  /** Pool census for the Alt+Q dump — a bucket list that keeps growing
+  /** Pool census for the Alt+Q dump - a bucket list that keeps growing
    *  or a free stack that never drains is a release-side leak. */
   stats(): Record<string, unknown> {
     const bucketRows: Record<string, unknown>[] = [];
@@ -345,13 +345,13 @@ export class EffectsManager {
       p.life -= dt;
       if (p.life <= 0) {
         p.bucket.give(p.slot);
-        // Empty overflow bucket retires — the first bucket per material
+        // Empty overflow bucket retires - the first bucket per material
         // combo is the floor so idle capacity contracts.
         retireBatch(this.buckets, p.bucket.key, p.bucket,( b): boolean => b.used === 0,( b): void => b.dispose());
         this.deadP.push(p);
         const last = this.particles.length - 1;
         this.particles[i] = this.particles[last];
-        this.particles.pop(); // order doesn't matter — splice is O(n) shift
+        this.particles.pop(); // order doesn't matter - splice is O(n) shift
         continue;
       }
       const t = p.life / p.maxLife;

@@ -28,7 +28,7 @@ function declSpan(lines, flagLine, name) {
     }
     e = i;
     if (started && depth <= 0 && /[;,}]?\s*$/.test(lines[i])) {
-      // arrow body could end with `)` or object `}` then `;` — require the line to end stmt
+      // arrow body could end with `)` or object `}` then `;` - require the line to end stmt
       if (/[;,}]\s*;?\s*$/.test(l.trimEnd() + (lines[i].trimEnd().endsWith(';') ? ';' : '')) || lines[i].trimEnd().endsWith(';') || lines[i].trimEnd().endsWith('}')) {
         if (lines[i].trimEnd().endsWith(';') || /\}\s*\)?\s*;?\s*$/.test(lines[i])) { break; }
       }

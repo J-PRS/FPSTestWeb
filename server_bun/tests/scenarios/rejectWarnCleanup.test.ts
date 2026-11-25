@@ -14,7 +14,7 @@ interface ThrottlePeek {
   chargeBank: { ramp: Map<string, unknown> };
 }
 
-// The warn throttles are per-player churn maps — a leaver's entries must
+// The warn throttles are per-player churn maps - a leaver's entries must
 // not outlive them or the maps grow with cumulative room churn instead
 // of the live roster.
 describe('scenario: reject/drop warn throttles clear on departure', () => {
@@ -34,7 +34,7 @@ describe('scenario: reject/drop warn throttles clear on departure', () => {
   });
 
   it('disconnect purges every combat-side keyed map for the leaver', () => {
-    // The two warn throttles above are only half the funnel — fire-rate
+    // The two warn throttles above are only half the funnel - fire-rate
     // windows, heal ticks, lastHeal, fire-notify and the LG ramp all key
     // on the same id. One map missed here grows one entry per leaver
     // for the room's life.

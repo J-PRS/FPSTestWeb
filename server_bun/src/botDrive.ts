@@ -35,7 +35,7 @@ export interface DriveHost {
   checkSheep(id: string, p: { position: Vec3 }, m: MobilitySample, now: number): void;
   /** The brain's shared slew tracker (spring+noise aim turn model). */
   slewFor(id: string): BotSlew | undefined;
-  /** The bot's skill matrix — the slew's per-bot tuning input. */
+  /** The bot's skill matrix - the slew's per-bot tuning input. */
   skillOf(id: string): BotSkill | undefined;
 }
 
@@ -95,7 +95,7 @@ export function driveMove(h: DriveHost, id: string, p: { position: Vec3; velocit
     // not the eye: shots launch along this dir, so a facing solved at
     // eye height would loft every shell 1.4m over the capsule top.
     const wantPitch = aim ? -Math.atan2(aim.y - (p.position.y + 1.4), Math.hypot(aim.x - p.position.x, aim.z - p.position.z)) : 0;
-    // Human-shaped turn — shared/botSlew spring + settling noise, the
+    // Human-shaped turn - shared/botSlew spring + settling noise, the
     // same drive the offline host uses (was a flat 5 rad/s slew).
     const f = h.slewFor(id)?.face(dt, p.rotation.yaw, wantYaw, p.rotation.pitch, wantPitch, h.skillOf(id));
     if (f) {
@@ -108,7 +108,7 @@ export function driveMove(h: DriveHost, id: string, p: { position: Vec3; velocit
   // real health; a human feathers jets on the way down, and the reflex
   // lives below the brain (a splat is a reflex, not a decision). Gate is
   // world fall speed + ~0.8s to contact: slope-parallel descents carry
-  // the same vel.y with v·n≈0 and burn a little tank for nothing  - 
+  // the same vel.y with v·n≈0 and burn a little tank for nothing  -
   // under-flare is cheap, a splat is not.
   if (out.move && !sh.onGround && sh.vel.y < -MOVEMENT_CONFIG.fallDamageMinSpeed
     && sheepHeight < -sh.vel.y * 0.8) { out.move.jet = true; }

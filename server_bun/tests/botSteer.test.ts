@@ -26,7 +26,7 @@ describe('BotSteer.steer', () => {
     expect(d.x * 0 + d.z).toBeCloseTo(d.z, 5); // straight-ish line
   });
 
-  it('turn rate is wrist-capped — a 180° goal deflects, not flicks', () => {
+  it('turn rate is wrist-capped - a 180° goal deflects, not flicks', () => {
     const s = new BotSteer();
     // Prime heading toward +x.
     s.steer(0.5, flat(), pos, { x: 10, y: 0, z: 0 });
@@ -47,7 +47,7 @@ describe('BotSteer.steer', () => {
     expect(Math.abs(d.z)).toBeGreaterThan(0.01); // slid along, not into it
   });
 
-  it('bodies in the path separate — the step veers off a crowd', () => {
+  it('bodies in the path separate - the step veers off a crowd', () => {
     const s = new BotSteer();
     const c = flat({ others: [{ x: 2, y: 0, z: 0 }, { x: 4, y: 0, z: 1 }] });
     const d = s.steer(0.1, c, pos, { x: 10, y: 0, z: 0 });

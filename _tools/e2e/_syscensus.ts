@@ -6,7 +6,7 @@ await c.waitFor(`t.networkManager && t.networkManager.isConnected()`, 30000);
 await c.waitFor(`t.world.remotePlayers.entities.size >= 5`, 20000);
 await new Promise((r) => setTimeout(r, 12000));
 const out = await c.page.evaluate(`(() => {
-  // Per-top-level-child drawable census — which system owns the draws.
+  // Per-top-level-child drawable census - which system owns the draws.
   const scene = window.__scene;
   const rows = [];
   scene.children.forEach((c, i) => {

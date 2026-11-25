@@ -7,7 +7,7 @@ function row(name: string, frags: number, deaths: number, score: number | null =
 }
 
 describe('scoreboard ranking', (): void => {
-  it('dm ranks by frags — creature pts cannot outrank a frag leader', (): void => {
+  it('dm ranks by frags - creature pts cannot outrank a frag leader', (): void => {
     // BRICK case: 1 kill + 66 creature pts beat a 6-frag player under
     // the old score-first sort.
     const rows = [row('farmer', 1, 2, 67), row('slayer', 6, 6, 62)];

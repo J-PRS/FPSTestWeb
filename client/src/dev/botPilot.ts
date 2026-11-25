@@ -12,17 +12,17 @@ export interface PilotDeps {
   networkManager: NetworkManager;
   world: WorldState;
   terrain: Terrain;
-  /** The entity registry — nuggets carry the loose-token positions. */
+  /** The entity registry - nuggets carry the loose-token positions. */
   entities: { nuggets: { pos: THREE.Vector3 }[] };
 }
 
 // Soak driver: the shared BotBrain steers the LOCAL player through the
-// real input fields (keys/jet/mouse/yaw) — prediction, wire inputs, and
+// real input fields (keys/jet/mouse/yaw) - prediction, wire inputs, and
 // fire paths are identical to a human holding those buttons. Lives behind
-// ?autopilot — never constructed in a normal session.
+// ?autopilot - never constructed in a normal session.
 
-const TICK_MS = 50;      // think+slew cadence — GameBot thinks ~10Hz, 50ms keeps it lively
-const SLEW = 5;          // rad/s — the same wrist speed GameBot.locomote uses
+const TICK_MS = 50;      // think+slew cadence - GameBot thinks ~10Hz, 50ms keeps it lively
+const SLEW = 5;          // rad/s - the same wrist speed GameBot.locomote uses
 
 function slew(cur: number, want: number, maxDelta: number): number {
   let d = want - cur;
@@ -42,18 +42,18 @@ export function startBotPilot(deps: PilotDeps): () => void {
   let dest: { x: number; y: number; z: number } | null = null;
   let move: { ski?: boolean; jet?: boolean; jump?: boolean; park?: boolean } | undefined;
   let firing = false;
-  let releaseUntil = 0; // semi-auto pulse — needsRelease demands a mouse-up gap
+  let releaseUntil = 0; // semi-auto pulse - needsRelease demands a mouse-up gap
   let cycleNextAt = performance.now() + 8000 + Math.random() * 6000;
 
   const think = (): void => {
     const p = player;
-    // Enemies from the wire roster — same truth the senses render.
+    // Enemies from the wire roster - same truth the senses render.
     const enemies: { id: string; pos: { x: number; y: number; z: number }; vel: { x: number; y: number; z: number }; alive: boolean; aimY: number; hpFrac: number }[] = [];
     for (const [id, rec] of nm.getPlayers()) {
       if (world.localTeam && rec.team && rec.team === world.localTeam) {continue;}
       enemies.push({ id, pos: rec.position, vel: rec.velocity, alive: !rec.isDead, aimY: -0.7, hpFrac: (rec.health ?? 100) / 200 });
     }
-    // Nearest loose token as the pickup read — headhunt brains chase it.
+    // Nearest loose token as the pickup read - headhunt brains chase it.
     let pickup: { x: number; y: number; z: number } | null = null;
     let bestD = Infinity;
     for (const nug of deps.entities.nuggets) {
@@ -75,7 +75,7 @@ export function startBotPilot(deps: PilotDeps): () => void {
     });
     ({ dest, move } = out);
     firing = Boolean(out.fire);
-    // Wander the slots like a human scroll — the brain always fires the
+    // Wander the slots like a human scroll - the brain always fires the
     // selection, so slow cycling spreads shots across the simmed weapon
     // table instead of hammering the spawn sidearm all soak.
     if (!firing && performance.now() >= cycleNextAt) {
@@ -86,7 +86,7 @@ export function startBotPilot(deps: PilotDeps): () => void {
       aimPoint.set(out.fire.aim.x, out.fire.aim.y, out.fire.aim.z);
       aimFreshUntil = performance.now() + 1500;
     }
-    // Toggle-skill bits the brain claims — same STATUS mask a human's
+    // Toggle-skill bits the brain claims - same STATUS mask a human's
     // inputMove carries; the player's own tank gates what sticks.
     if (out.status !== undefined) {
       p.status.setCloaked(Boolean(out.status & STATUS.CLOAK));
@@ -117,7 +117,7 @@ export function startBotPilot(deps: PilotDeps): () => void {
       p.pitch = slew(p.pitch, Math.atan2(ay, Math.hypot(ax, az)), SLEW * dt);
     }
     // Trigger: autos ride mouseHeld; semi-autos need a release edge or
-    // needsRelease pins the second shot — pulse a short up-gap.
+    // needsRelease pins the second shot - pulse a short up-gap.
     if (firing && performance.now() >= releaseUntil) {
       p.input.mouseHeld = true;
       p.input.firePending = true;
@@ -130,11 +130,11 @@ export function startBotPilot(deps: PilotDeps): () => void {
   const iv = setInterval((): void => {
     const dt = TICK_MS / 1000;
     const p = player;
-    // Human override: pointer lock means a real person took the seat —
+    // Human override: pointer lock means a real person took the seat - 
     // the InputHandler owns every field we write, so hands entirely off.
     // Unlock hands the keys back and the brain picks up where it left.
     if (document.pointerLockElement) {return;}
-    // Dead: hands off — the server respawn timer owns the return.
+    // Dead: hands off - the server respawn timer owns the return.
     if (p.isDead || !nm.isConnected()) {
       p.input.keys[fwdKey] = false; p.input.keys[skiKey] = false;
       p.input.jumpHeld = false; p.input.jetPending = false; p.input.mouseHeld = false;

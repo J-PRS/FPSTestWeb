@@ -4,7 +4,7 @@ import { WEAPONS } from '../../../shared/weapons.js';
 
 import type { ProjectileConfig } from './types.js';
 
-// Hold-out revolver: the heavy slug — slower cadence than the pistol, a
+// Hold-out revolver: the heavy slug - slower cadence than the pistol, a
 // fatter/brighter tracer so the big shot announces itself.
 export const REVOLVER_CONFIG: ProjectileConfig = {
   name: 'revolver',

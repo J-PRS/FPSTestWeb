@@ -1,5 +1,5 @@
 /**
- * democmp.ts — demo-validation E2E: live WebCodecs mp4 vs demo→mp4 render
+ * democmp.ts - demo-validation E2E: live WebCodecs mp4 vs demo→mp4 render
  * of the SAME bot-driven gameplay window.
  *
  *   E2E_GPU=1 bun _tools/e2e/democmp.ts
@@ -10,13 +10,13 @@
  * (demorender/render.js --from/--to, anchored via recorder.elapsedTime)
  * and the two videos are compared per-segment on SSIM (vidcmp.ts).
  *
- * The gate is NOT "videos identical" — the demo is authoritative truth,
+ * The gate is NOT "videos identical" - the demo is authoritative truth,
  * the live clip is rendered beliefs (see _docs/2026-10-27_CLIP_TRUTH_VS_BEAUTY),
  * and particles/VFX are NOT in the demo stream so frames never match
  * pixel-perfect. What the gate bounds: median per-segment SSIM (same
  * scene rendered twice ≈ 0.6 measured; black/frozen/wrong-scene replay
  * collapses it) and lag consistency (clock offset must drift slowly,
- * not jump — jumping means replay desync, not capture jitter).
+ * not jump - jumping means replay desync, not capture jitter).
  *
  *   DEMOCMP_SECONDS=15   capture window
  *   DEMOCMP_SSIM=0.45    gate: median per-segment SSIM
@@ -98,13 +98,13 @@ try {
     const meta = ffprobe(livePath);
     console.log(`live.mp4: ${meta.duration.toFixed(2)}s @${meta.fps.toFixed(1)}fps`);
     const from = t0.demoT, to = t0.demoT + meta.duration;
-    // 640x360@10 is plenty — vidcmp downsamples to 80x45 luma anyway.
+    // 640x360@10 is plenty - vidcmp downsamples to 80x45 luma anyway.
     execFileSync('node', [`${REPO}_tools/demorender/render.js`, demoPath, replayPath,
       '--fps=10', '--size=640x360', '--headless',
       `--from=${from.toFixed(3)}`, `--to=${to.toFixed(3)}`,
       `--url=http://localhost:${stack.clientPort}/`], { stdio: 'inherit' });
 
-    // Per-segment SSIM with lag scan — wall-clock video vs demo clock
+    // Per-segment SSIM with lag scan - wall-clock video vs demo clock
     // drift needs per-segment alignment; ~0.9s capture lead-in in the
     // live mp4 is normal (encoder warmup), jumping lags are not.
     const r = vidcmp(livePath, replayPath);

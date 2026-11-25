@@ -1,9 +1,9 @@
 /**
- * Sim-lab entity kit — one spawnSim() call per shared sim kind, so a
+ * Sim-lab entity kit - one spawnSim() call per shared sim kind, so a
  * scenario is "spawn these real sims, move a target, collect dumps"
  * instead of per-sim mesh/step glue. Each entity wraps the production
  * sim function (shared/ballSim, creatureCore, projSim, MoveSim) and
- * owns one primitive mesh — no game classes, no pooling contracts.
+ * owns one primitive mesh - no game classes, no pooling contracts.
  */
 import * as THREE from 'three';
 import { makeSimBall, stepBall, BALL_OVERSPEED, type SimBall, type BallVariant } from '../../../shared/ballSim.js';
@@ -22,15 +22,15 @@ import { QuarksTrail } from '../effects/vfx.js';
 import { Explosion } from '../effects/explosion.js';
 import { hitRadiusAt } from '../../../shared/combat.js';
 
-/** What the lab gives every entity each tick — the same things the real
+/** What the lab gives every entity each tick - the same things the real
  *  sims read from the world (terrain, hunt target, clock). */
 export interface LabWorld {
   scene: THREE.Scene;
   field: Heightfield;
-  /** Shared prey point — scenarios move it; hunters chase it. */
+  /** Shared prey point - scenarios move it; hunters chase it. */
   target: { x: number; y: number; z: number } | null;
   time: number;
-  /** Live one-shot effects (real Explosions) — entities push, labOf ticks. */
+  /** Live one-shot effects (real Explosions) - entities push, labOf ticks. */
   effects: { update(dt: number): void; dead: boolean; dispose(): void }[];
 }
 
@@ -53,7 +53,7 @@ export const LAB_SURFACE: MoveSurface = {
   getNormal: (_x, _z, out) => { out.x = 0; out.y = 1; out.z = 0; return out; },
 };
 
-/** Seeded LCG — entities share it so replays stay deterministic. */
+/** Seeded LCG - entities share it so replays stay deterministic. */
 export function lcg(seed: number): () => number {
   let s = seed >>> 0;
   return (): number => ((s = (s * 1_664_525 + 1_013_904_223) >>> 0) / 0xFF_FF_FF_FF);
@@ -151,7 +151,7 @@ export function spawnFlyer(o: FlyerOpts, world: LabWorld): SimEntity & { sim: Si
     new THREE.ConeGeometry(1, 2.4, 6),
     new THREE.MeshBasicMaterial({ color: FLYER_STATE_COLOR.orbit! }),
   );
-  // Cones point +Y — roll forward so the dive reads nose-first.
+  // Cones point +Y - roll forward so the dive reads nose-first.
   mesh.rotation.x = Math.PI / 2;
   const pivot = new THREE.Group();
   pivot.add(mesh);
@@ -186,7 +186,7 @@ export interface BoltOpts {
   radius?: number; color?: number; gravity?: number; maxAge?: number;
   /** Wall planes: bolt dies when pos crosses one (lab colliders). */
   walls?: { axis: 'x' | 'y' | 'z'; at: number }[];
-  /** Extra impact effect — gets the point + whether it was a wall/terrain hit. */
+  /** Extra impact effect - gets the point + whether it was a wall/terrain hit. */
   onDone?: (impact: { x: number; y: number; z: number } | null) => void;
 }
 
@@ -201,7 +201,7 @@ export function spawnBolt(o: BoltOpts, world: LabWorld): SimEntity & { sim: SimP
   mesh.position.set(o.pos.x, o.pos.y, o.pos.z);
   world.scene.add(mesh);
 
-  // Ribbon-lite trail: a fading line of recent positions — reads as a
+  // Ribbon-lite trail: a fading line of recent positions - reads as a
   // weapon silhouette without pulling the game's batch machinery in.
   const trailGeo = new THREE.BufferGeometry();
   const trailPos = new Float32Array(BOLT_TRAIL_PTS * 3);
@@ -296,9 +296,9 @@ export function spawnBaneling(o: { id: number; pos: { x: number; y: number; z: n
 }
 
 /* ---------------------------------- */
-/* Totem — the committed-beam sniper: charge telegraphs the locked      */
+/* Totem - the committed-beam sniper: charge telegraphs the locked      */
 /* line, 'fire' discharges it, blink relocates. The lab draws the       */
-/* committed lockDir/lockDist — exactly what authority + predictors see. */
+/* committed lockDir/lockDist - exactly what authority + predictors see. */
 /* ---------------------------------- */
 
 const TOTEM_STATE_COLOR: Record<string, number> = {
@@ -331,7 +331,7 @@ export function spawnTotem(o: { id: number; pos: { x: number; y: number; z: numb
       body.scale.setScalar(c.radius);
       (body.material as THREE.MeshBasicMaterial).color.setHex(
         c.dead ? 0x33_3A_44 : TOTEM_STATE_COLOR[c.state] ?? 0x8A_A0_B5);
-      // Eye rides at EYE_HEIGHT·radius — same origin the client renders.
+      // Eye rides at EYE_HEIGHT·radius - same origin the client renders.
       const eye = { x: c.x, y: c.y + TOTEM_SIM.EYE_HEIGHT * c.radius, z: c.z };
       const pts = beamGeo.attributes.position!;
       pts.setXYZ(0, eye.x, eye.y, eye.z);
@@ -352,7 +352,7 @@ export function spawnTotem(o: { id: number; pos: { x: number; y: number; z: numb
 }
 
 /* ---------------------------------- */
-/* Real-VFX shell — the production projectile VISUAL path (instanced    */
+/* Real-VFX shell - the production projectile VISUAL path (instanced    */
 /* body mesh + glow + ribbons + quarks trail + Explosion) wrapped around */
 /* a lab-driven SimProjectile. Everything rendered is what the game     */
 /* renders; only the flight integrator is lab-side.                     */
@@ -364,7 +364,7 @@ export interface ShellOpts {
   vel: { x: number; y: number; z: number };
   gravity?: number; maxAge?: number;
   walls?: { axis: 'x' | 'y' | 'z'; at: number }[];
-  /** Custom hit channel (foe capsule, pad, ...) — return true = impact. */
+  /** Custom hit channel (foe capsule, pad, ...) - return true = impact. */
   hitTest?: (from: { x: number; y: number; z: number }, pos: { x: number; y: number; z: number }) => boolean;
   /** Explosion style override; defaults to the config's own blast look. */
   blastScale?: number; tint?: number | string;
@@ -419,7 +419,7 @@ export function spawnShell(o: ShellOpts, world: LabWorld): SimEntity & { sim: Si
       }
       for (const r of built.ribbons) {r.update(dt);}
       // Death waits on the visuals: an exploded shell stays until its
-      // trail is empty and every ribbon has faded — same rule Projectile
+      // trail is empty and every ribbon has faded - same rule Projectile
       // uses, so streaks don't cut mid-fade.
       if (exploded && trail.empty && built.ribbons.every((r): boolean => r.done)) {self.done = true;}
     },
@@ -446,7 +446,7 @@ export interface MoverOpts {
   color?: number; surface?: MoveSurface;
 }
 
-/** Real MoveSim body — the scenario scripts its input each tick via
+/** Real MoveSim body - the scenario scripts its input each tick via
  *  `drive(sim)`; the entity just integrates and reports. */
 export function spawnMover(o: MoverOpts, world: LabWorld): SimEntity & { sim: MoveSim; drive?: (dt: number) => void } {
   const sim = new MoveSim(o.surface ?? LAB_SURFACE, {

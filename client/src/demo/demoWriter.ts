@@ -8,7 +8,7 @@ import { BALL_VARIANT_HEALTH, BALL_VARIANT_SCALE } from '../../../shared/ballSim
 
 // CRC32 lookup table
 
-// Writer half of the demo codec — record encoders + serialize(). The
+// Writer half of the demo codec - record encoders + serialize(). The
 // reader lives in demoReader.ts; record sizes are shared from here.
 export const crcTable = ((): Uint32Array<ArrayBuffer> => {
   const table = new Uint32Array(256);
@@ -72,15 +72,15 @@ export const TARGET_EVENT_SIZE = 49;
 export const REMOTE_FRAME_SIZE = 46;
 export const REMOTE_FRAME_SIZE_V7 = 39;
 
-// v5 trailer: tagged optional sections after remoteFrames — each is
+// v5 trailer: tagged optional sections after remoteFrames - each is
 // u8 tag + u32 payloadLen + payload. Unknown tags are skipped by the
 // reader, so future sections slot in without a version bump.
 export const SECTION_HMAP = 1;
 export const SECTION_TOKEN = 2;
 // Seek checkpoints: u32 count + f32 ascending timestamps. Versionless by
-// design — old readers skip the tag, old files just seek from 0.
+// design - old readers skip the tag, old files just seek from 0.
 export const SECTION_SNAP = 3;
-// Map look spec — JSON {fog, weather, atmosphere} so a clip replays the
+// Map look spec - JSON {fog, weather, atmosphere} so a clip replays the
 // mission haze/sky it was recorded under (rimrock haze != caldera night).
 export const SECTION_ATMO = 4;
 
@@ -199,7 +199,7 @@ function writeRemoteFrames(view: DataView, pOffset: number, frames: DemoFile['re
     view.setFloat32(offset, f.yaw, true); offset += 4;
     view.setFloat32(offset, f.pitch, true); offset += 4;
     view.setUint8(((offset += 1) - 1), f.flags);
-    // v8 meta tail — 0 encodes "absent" so unset lanes stay free.
+    // v8 meta tail - 0 encodes "absent" so unset lanes stay free.
     view.setUint8(((offset += 1) - 1), f.team ?? 0);
     view.setUint8(((offset += 1) - 1), f.hp ?? 0);
     view.setUint8(((offset += 1) - 1), f.held ?? 0);
@@ -281,7 +281,7 @@ function writeDemoHeader(view: DataView, offset: number, data: DemoFile): number
     o = writeString(view, o, data.header.gameVersion);
     view.setFloat64(o, data.header.timestamp, true); o += 8;
     view.setFloat32(o, data.header.duration, true); o += 4;
-    // Counts come from the arrays, not the header — a stale caller count
+    // Counts come from the arrays, not the header - a stale caller count
     // would otherwise serialize a clip the reader then rejects.
     view.setUint32(o, data.frames.length, true); o += 4;
     view.setUint32(o, data.projectileEvents.length, true); o += 4;
@@ -300,17 +300,17 @@ function writeDemoHeader(view: DataView, offset: number, data: DemoFile): number
     o = writeString(view, o, data.header.room);
     o = writeString(view, o, data.header.mode);
     o = writeString(view, o, data.header.playerName);
-    // Stamped at write time, not taken from the caller — the hash must
+    // Stamped at write time, not taken from the caller - the hash must
     // describe the tables the running build actually wrote ids against.
     view.setUint32(o, demoTableHash(), true); o += 4;
-    // Run seed rides with the file — a verifier replays the whole dice
+    // Run seed rides with the file - a verifier replays the whole dice
     // stream from it, so the header field is stamped at write time like
     // tableHash rather than trusting the caller's copy.
     view.setUint32(o, getRunSeed(), true); o += 4;
     return o;
   }
 
-/** v5 trailer sections — u8 count, then tag+len+payload per section. */
+/** v5 trailer sections - u8 count, then tag+len+payload per section. */
 function writeDemoTrailer(view: DataView, offset: number, buffer: ArrayBuffer, data: DemoFile, atmoBytes: Uint8Array | null, tokenBytes: Uint8Array | null): number {
     let o = offset;
 

@@ -1,4 +1,4 @@
-// Gameplay-water surface — one translucent, wave-animated plane at the
+// Gameplay-water surface - one translucent, wave-animated plane at the
 // map's sea level. The lit seafloor (coast terrain preset) shows through it,
 // so shallow/deep reads come from the terrain below while this layer adds
 // ripple normals, a grazing-angle haze mirror, and a sun glint. Fog is
@@ -24,7 +24,7 @@ function vnoise(x: number, y: number, period: number): number {
   return a + (b - a) * xf + (c - a) * yf + (a - b - c + d) * xf * yf;
 }
 let noiseTex: THREE.DataTexture | null = null;
-/** R = coarse chop octave, G = fine — both tile at the texture edge so
+/** R = coarse chop octave, G = fine - both tile at the texture edge so
  *  any uv scale the shader scrolls wraps seamlessly. */
 function getNoiseTex(): THREE.DataTexture {
   if (noiseTex) {return noiseTex;}
@@ -47,7 +47,7 @@ function getNoiseTex(): THREE.DataTexture {
   return noiseTex;
 }
 
-// --- Water depth straight from the resident heightmap — the SAME bytes
+// --- Water depth straight from the resident heightmap - the SAME bytes
 // the terrain vertex shader displaces by, sampled per-pixel so the
 // shoreline follows the real coast instead of a coarse bake's texel
 // staircase. Bound lazily: the heightmap lands after the water plane on
@@ -73,7 +73,7 @@ function bindHeightmap(): void {
   hmBound = hm.data;
 }
 
-/** Authored defaults — used when the spec gives only a level. */
+/** Authored defaults - used when the spec gives only a level. */
 const DEFAULT_SHALLOW: [number, number, number] = [0.1, 0.34, 0.4];
 const DEFAULT_DEEP: [number, number, number] = [0.02, 0.1, 0.2];
 
@@ -95,7 +95,7 @@ uniform vec3 uDeep;
 uniform vec3 uSunDir;
 uniform vec3 uSunColor;
 uniform sampler2D uNoise;  // tileable value noise: R coarse, G fine
-uniform sampler2D uHm;     // terrain heightmap — same texture the ground displaces by
+uniform sampler2D uHm;     // terrain heightmap - same texture the ground displaces by
 uniform float uHmScale;    // heightmap world span (m)
 uniform float uHScale;     // heightmap value → world height
 uniform float uLevel;      // sea level (m)
@@ -103,7 +103,7 @@ uniform float uHasHm;
 varying vec3 vWorld;
 #include <fog_pars_fragment>
 
-// Broad swell — the only directional content left. Everything finer comes
+// Broad swell - the only directional content left. Everything finer comes
 // from the noise texture: sine chop stripes visibly, noise just sparkles.
 vec2 ripple(vec2 p, float t) {
   vec2 g = vec2(0.0);
@@ -118,7 +118,7 @@ vec2 ripple(vec2 p, float t) {
 
 float nR(vec2 uv) { return texture2D(uNoise, uv).r; }
 float nG(vec2 uv) { return texture2D(uNoise, uv).g; }
-// Finite-difference gradient of one noise channel — the micro normal
+// Finite-difference gradient of one noise channel - the micro normal
 // jitter that breaks a flat specular sheet into glitter.
 vec2 chopGrad(vec2 uv, float e, float amp, float sel) {
   float a = mix(nR(uv), nG(uv), sel);
@@ -130,7 +130,7 @@ void main() {
   vec2 g = ripple(vWorld.xz, uTime);
   vec3 view = normalize(cameraPosition - vWorld);
   float dist = length(cameraPosition - vWorld);
-  // Two noise octaves drifted on different vectors at different scales —
+  // Two noise octaves drifted on different vectors at different scales - 
   // incommensurate so the tile period never surfaces. Fades with distance
   // (~250m) where it's sub-pixel shimmer anyway.
   vec2 chop =
@@ -140,7 +140,7 @@ void main() {
   vec3 n = normalize(vec3(-g.x, 1.0, -g.y));
   float ndv = clamp(dot(n, view), 0.0, 1.0);
   float fres = pow(1.0 - ndv, 4.0);
-  // Per-pixel water depth — identical sample to the terrain's vertex
+  // Per-pixel water depth - identical sample to the terrain's vertex
   // displacement, so the waterline lands exactly on the drawn coast.
   float depth = uHasHm > 0.5
     ? max(0.0, uLevel - texture2D(uHm, fract(vWorld.xz / uHmScale)).r * uHScale)
@@ -150,9 +150,9 @@ void main() {
   vec3 col = uHasHm > 0.5
     ? mix(uDeep, uShallow, exp(-depth * 0.35))
     : mix(uDeep, uShallow, ndv * 0.6 + 0.25);
-  // Shoreline foam — two layers, both fed by the baked depth:
+  // Shoreline foam - two layers, both fed by the baked depth:
   //  1) a crisp line right at the waterline (the drawn shore edge)
-  //  2) broken clusters in the ~2m band behind it — two noise channels
+  //  2) broken clusters in the ~2m band behind it - two noise channels
   //     thresholded into clumps, marched shoreward by a wave phase so it
   //     reads as swash, not a static haze stripe.
   float nCl = nG(vWorld.xz * 0.07 + vec2(uTime * 0.006, -uTime * 0.004));
@@ -164,7 +164,7 @@ void main() {
   float band = smoothstep(3.0, 0.4, depth) * uHasHm;
   float foam = max(line, band * clump);
   col += vec3(0.92, 0.96, 1.0) * foam * 0.7;
-  // Open-water flecks — sparse high-threshold noise riding the chop so
+  // Open-water flecks - sparse high-threshold noise riding the chop so
   // the far field isn't a uniform sheet. Deliberately faint.
   float cap = smoothstep(0.86, 1.05, nG(vWorld.xz * 0.05 + vec2(uTime * 0.008, -uTime * 0.005))
     + nR(vWorld.xz * 0.13 - vec2(uTime * 0.012, uTime * 0.009)) * 0.35);
@@ -183,7 +183,7 @@ void main() {
   alpha *= mix(1.0, smoothstep(0.0, 0.45, depth), uHasHm); // waterline thins out
   alpha = max(alpha, max(foam * 0.9, cap * 0.15 * exp(-dist * 0.002)));
   if (!gl_FrontFacing) {
-    // Seen from below — murk not mirror, plus the Snell window: the
+    // Seen from below - murk not mirror, plus the Snell window: the
     // bright disc overhead where the surface still passes sky. Total
     // internal reflection kills the rest, so it reads as a lit porthole.
     col = mix(uDeep * 0.55, col, 0.3);
@@ -203,11 +203,11 @@ let geometry: THREE.PlaneGeometry | null = null;
 let builtSize = 0;
 let level: number | undefined;
 
-/** The map's sea level in world meters — undefined on a dry map. FX
+/** The map's sea level in world meters - undefined on a dry map. FX
  *  (water splashes) read this without needing the spec plumbed down. */
 export function getWaterLevel(): number | undefined { return level; }
 
-// --- Underwater camera grade — a DOM overlay, not renderer fog: the
+// --- Underwater camera grade - a DOM overlay, not renderer fog: the
 // terrain shader owns its fog uniforms so a scene.fog swap can't reach
 // it. Depth drives opacity: a splash entry flashes teal, a dive goes to
 // murk. Hysteresis keeps bobbing at the waterline from strobing it.
@@ -219,7 +219,7 @@ export function tickUnderwaterGrade(camY: number): void {
   const depth = level === undefined ? -1 : level - camY;
   uwOn = depth > (uwOn ? -0.1 : 0.02);
   const target = uwOn ? Math.min(0.85, 0.45 + depth * 0.05) : 0;
-  if (!uwOn && !uwShown) {return;} // dry world + dormant overlay — no DOM churn
+  if (!uwOn && !uwShown) {return;} // dry world + dormant overlay - no DOM churn
   if (!uwEl) {
     uwEl = document.createElement('div');
     uwEl.id = 'water-grade';
@@ -231,7 +231,7 @@ export function tickUnderwaterGrade(camY: number): void {
   uwShown = uwOn;
 }
 
-// Impact rings — a splash isn't real until the surface itself answers.
+// Impact rings - a splash isn't real until the surface itself answers.
 // One shared geometry, small live pool, ticked from the water mesh's
 // onBeforeRender so there's no per-frame plumbing. Ring = expanding
 // foam circle that decays in ~1s; scale grows into maxRadius.
@@ -241,7 +241,7 @@ const RING_GEO = new THREE.RingGeometry(0.75, 1, 40);
 const ringPool: { mesh: THREE.Mesh; mat: THREE.MeshBasicMaterial; t: number; maxR: number }[] = [];
 let ringClock = -1;
 
-/** Expanding foam ripple at (x, level, z) — the blast/splash's answer on
+/** Expanding foam ripple at (x, level, z) - the blast/splash's answer on
  *  the surface itself. No-op while dry. */
 export function addWaterRipple(x: number, z: number, maxRadius: number): void {
   if (level === undefined || !mesh) {return;}
@@ -256,7 +256,7 @@ export function addWaterRipple(x: number, z: number, maxRadius: number): void {
     r = { mesh: m, mat, t: RING_LIFE, maxR: 0 };
     ringPool.push(r);
   }
-  if (!r) {return;} // pool saturated — oldest keeps running
+  if (!r) {return;} // pool saturated - oldest keeps running
   r.t = 0;
   r.maxR = maxRadius;
   r.mat.opacity = 0.55;
@@ -273,7 +273,7 @@ function tickRings(now: number): void {
     if (r.t >= RING_LIFE) {continue;}
     r.t += dt;
     const t = Math.min(r.t / RING_LIFE, 1);
-    // Ease-out expansion — ring accelerates off the impact then dies wide.
+    // Ease-out expansion - ring accelerates off the impact then dies wide.
     r.mesh.scale.setScalar(0.2 + r.maxR * (1 - (1 - t) * (1 - t)));
     r.mat.opacity = 0.55 * (1 - t);
     if (t >= 1) {r.mesh.parent?.remove(r.mesh);}
@@ -288,7 +288,7 @@ function removeWaterSurface(scene: THREE.Scene): void {
   level = undefined;
   hmTex?.dispose(); hmTex = null; hmBound = null;
   for (const r of ringPool) { r.t = RING_LIFE; r.mesh.parent?.remove(r.mesh); }
-  // Map swap while submerged — the grade must not outlive its water.
+  // Map swap while submerged - the grade must not outlive its water.
   uwOn = false;
   if (uwEl) { uwEl.style.opacity = '0'; }
   uwShown = false;
@@ -331,12 +331,12 @@ export function applyWaterSurface(scene: THREE.Scene, water?: WaterSpec): void {
       side: THREE.DoubleSide,
     });
     material.uniforms.uNoise.value = getNoiseTex();
-    material.uniforms.uHm.value = getNoiseTex(); // placeholder until bindHeightmap swaps it — keeps the sampler bound
+    material.uniforms.uHm.value = getNoiseTex(); // placeholder until bindHeightmap swaps it - keeps the sampler bound
     mesh = new THREE.Mesh(geometry, material);
     mesh.rotation.x = -Math.PI / 2;
     mesh.renderOrder = 1;
     mesh.frustumCulled = false;
-    // Advance the ripple clock each frame it renders — wall time is fine for
+    // Advance the ripple clock each frame it renders - wall time is fine for
     // a purely visual layer (never feeds the sim).
     mesh.onBeforeRender = (): void => {
       const now = performance.now() * 0.001;
@@ -358,5 +358,5 @@ export function applyWaterSurface(scene: THREE.Scene, water?: WaterSpec): void {
   if (dir) {(material.uniforms.uSunDir.value as THREE.Vector3).copy(dir);}
   mesh!.position.y = water.level;
   material.uniforms.uLevel.value = water.level;
-  ({ level } = water); // publish last — teardown above must not clear it
+  ({ level } = water); // publish last - teardown above must not clear it
 }

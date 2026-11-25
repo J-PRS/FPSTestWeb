@@ -1,4 +1,4 @@
-// Scratch: chaingun vs plasma gun over several seeds — every slot forced to
+// Scratch: chaingun vs plasma gun over several seeds - every slot forced to
 // the gun under test so the band pick can't dodge the question.
 //   bun tests/scenarios/_cgduel.ts
 import { mkRoom, step, pin } from './harness.ts';
@@ -40,6 +40,6 @@ for (const dist of [10, 25, 50, 75, 100]) {
     const r = duel(cg, pg, dist, seed);
     if (r === 'a') wA++; else if (r === 'b') wB++; else d++;
   }
-  console.log(`dist ${dist}m — chaingun ${wA}  sprinkler ${wB}  draw ${d}`);
+  console.log(`dist ${dist}m - chaingun ${wA}  sprinkler ${wB}  draw ${d}`);
 }
 process.exit(0);

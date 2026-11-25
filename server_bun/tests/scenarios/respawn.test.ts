@@ -16,14 +16,14 @@ describe('scenario: death and respawn', () => {
     const kill = room.players.applyDamage(bravo.id, 500);
     expect(kill.killed).toBe(true);
     expect(bravo.isDead).toBe(true);
-    // The 3s respawn timer is wall-clock — call the respawn directly, the
+    // The 3s respawn timer is wall-clock - call the respawn directly, the
     // timer just schedules this same call in production.
     const res = room.players.respawnPlayer(bravo.id);
     expect(res).not.toBeNull();
     expect(bravo.isDead).toBe(false);
     expect(bravo.health).toBe(bravo.maxHealth);
     expect(bravo.protectedUntil).toBeGreaterThan(simNow()); // sim domain, not wall
-    // Bravo base sits at x=+70 — the respawn must land near it, not at the
+    // Bravo base sits at x=+70 - the respawn must land near it, not at the
     // corpse site (rewind buffer cleared too).
     expect(Math.abs(res!.position.x - 70)).toBeLessThan(30);
   });

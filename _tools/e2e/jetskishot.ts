@@ -1,10 +1,10 @@
 /**
- * jetskishot.ts — A/B capture of the locomotion VFX the user can't see:
+ * jetskishot.ts - A/B capture of the locomotion VFX the user can't see:
  * ski roostertail and jetpack plume. Freezes the local player as a fixed
  * camera (input.frozen => updateFrozenCamera, no sim) and drives the real
  * spawn hooks (player.onSki / player.onJetpack) at a fixed world point,
  * aiming the camera straight at it, so burst density/size/colour read
- * exactly as a teammate's would — no sim interference, no luck.
+ * exactly as a teammate's would - no sim interference, no luck.
  *   bun _tools/e2e/jetskishot.ts [map] [tag]
  * Writes _tools/e2e/shots/fx_<tag>_<case>_n.png
  */
@@ -96,7 +96,7 @@ try {
   for (const c of CASES) {
     console.log(c.name, JSON.stringify(await aim(c)));
     await new Promise((r) => setTimeout(r, 1200)); // camera settles on the new aim
-    // Baseline with the aim fixed but no plume — the diff pass then proves
+    // Baseline with the aim fixed but no plume - the diff pass then proves
     // exactly where and how strongly the effect lands on the framebuffer.
     const base = join(OUT, `fx_${tag}_${c.name}_0.png`);
     await client.page.screenshot({ path: base });

@@ -1,7 +1,7 @@
 // Shared game context surface.
 //
 // Dep-bag convention: every field that must resolve lazily (constructed
-// after the factory that receives it) is a `lazy*` getter — the naming is
+// after the factory that receives it) is a `lazy*` getter - the naming is
 // deliberate, it signals "call it when you need it, don't cache it at
 // init". Plain fields (`world`, `logger`, `balls`, ...) are safe to read
 // at construction time.
@@ -27,7 +27,7 @@ export interface GameContext {
   lazyHud: () => HUD;
   lazyNetworkManager: () => NetworkManager;
   lazyDemoManager: () => DemoManager | null;
-  /** Optional — factories that need first-person anims (belt/deploy throws). */
+  /** Optional - factories that need first-person anims (belt/deploy throws). */
   lazyViewModel?: () => ViewModel | undefined;
   world: WorldState;
   logger: ChildLogger;

@@ -5,22 +5,22 @@ import { hmHeight, hmChord, type Heightfield } from '../../shared/heightfield.ts
 import { classCapsule } from '../../shared/botClasses.ts';
 import { finiteVec } from '../../shared/wire.ts';
 
-// Lag compensation: clamp self-reported ping to a sane rewind window —
+// Lag compensation: clamp self-reported ping to a sane rewind window - 
 // unclamped, a forged 60s "ping" could rewind targets anywhere.
 const MAX_REWIND_MS = 400;
 
 export function clampPing(ping: number): number {
-  // NaN ping: Math.max(NaN,0)=NaN — rewindPos then walks history with a
+  // NaN ping: Math.max(NaN,0)=NaN - rewindPos then walks history with a
   // NaN target and validates against a garbage sample. No ping = 0.
   if (!Number.isFinite(ping)) {return 0;}
   return Math.min(Math.max(ping, 0), MAX_REWIND_MS);
 }
 
 /** The shooter's one-way uplink transit. transitOf already IS one-way
- *  (feedTransit stores rtt/2; feedUplink stores arrival−fireAt) — it
+ *  (feedTransit stores rtt/2; feedUplink stores arrival-fireAt) - it
  *  passes through verbatim. Only the cold-probe fallback is an RTT and
  *  earns the halve. (A blanket /2 here under-rewound every lag-comp
- *  ghost by half the real uplink — the same class as the 0.35·RTT
+ *  ghost by half the real uplink - the same class as the 0.35·RTT
  *  client mirror.) */
 export function shooterTransitMs(transitOf: ((playerId: string) => number) | undefined, shooterId: string, fallbackPingRtt: number): number {
   const t = transitOf?.(shooterId) ?? 0;
@@ -31,13 +31,13 @@ export function shooterTransitMs(transitOf: ((playerId: string) => number) | und
 // `field` opts into the rendered-floor mirror: the client lifts a
 // ground-contacted remote to the drawn clipmap chord (humans ground on
 // the plain field, so a gully body renders above its wire Y). Validating
-// at raw wire then whiffs shots aimed at the visible body — every rg
+// at raw wire then whiffs shots aimed at the visible body - every rg
 // outlier in the ghost soak was pure Y. Same gate as the client: feet
-// at/below the sim field only — airborne wire stays put.
+// at/below the sim field only - airborne wire stays put.
 export function rewindPos(target: PlayerState, backMs: number, field?: Heightfield | null): { x: number; y: number; z: number } {
   const h = target.history;
   let tp: { x: number; y: number; z: number };
-  // NaN backMs: every t-comparison below is false — the walk returns a
+  // NaN backMs: every t-comparison below is false - the walk returns a
   // garbage sample instead of the present. Present is the safe answer.
   if (h.length === 0 || !Number.isFinite(backMs)) {tp = target.position;}
   else {
@@ -52,7 +52,7 @@ export function rewindPos(target: PlayerState, backMs: number, field?: Heightfie
           if (h[i - 1]!.t <= tAt) {
             const a = h[i - 1]!, b = h[i]!;
             const spanMs = Math.max(b.t - a.t, 1);
-            // Hermite (shared/dmath) — the ghost rides the same curve the
+            // Hermite (shared/dmath) - the ghost rides the same curve the
             // shooter's renderer drew; the linear chord was the rg tail on
             // fast/curved movers.
             const r = { x: 0, y: 0, z: 0 };

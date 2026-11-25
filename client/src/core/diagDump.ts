@@ -215,7 +215,7 @@ export function diagLines(ctx: StateDebugContext, verbose = false): string[] {
     `local: dead=${p.isDead} hp=${p.health} pos=${fmt(p.pos)} vel=${fmt(p.vel)} yaw=${p.yaw.toFixed(2)} pitch=${p.pitch.toFixed(2)} onGround=${p.onGround}`,
     `lastSentPos: ${fmt(ctx.getLastSentPos())}`,
   ];
-  // Viewmodel row — "where's my gun": group hidden = the gameLoop gate
+  // Viewmodel row - "where's my gun": group hidden = the gameLoop gate
   // (dead/3p/spectate/orbit), mesh hidden = the switch envelope never
   // armed a weapon (the igun rung-0 same-slot case).
   const vm = ctx.viewModel;
@@ -320,7 +320,7 @@ interface TrailDump {
 }
 
 // Default-value suppression - rows repeat ~10 fields that are always the
-// same (attached:true, stopped:false, starved:0 …), so a paste is 90%
+// same (attached:true, stopped:false, starved:0 ...), so a paste is 90%
 // boilerplate and the anomaly hides in it. Fields drop ONLY when they
 // equal the default; anything odd survives verbatim.
 function slim(r: Record<string, unknown>, def?: Record<string, unknown>): Record<string, unknown> {
@@ -341,7 +341,7 @@ function slim(r: Record<string, unknown>, def?: Record<string, unknown>): Record
 function pushCapped(lines: string[], label: string, arr: Record<string, unknown>[] | undefined, cap = 24, def?: Record<string, unknown>): void {
   const rows = arr ?? [];
   for (const r of rows.slice(0, cap)) {lines.push(`  ${label} ${JSON.stringify(slim(r, def))}`);}
-  if (rows.length > cap) {lines.push(`  … ${rows.length - cap} more ${label}s`);}
+  if (rows.length > cap) {lines.push(`  ... ${rows.length - cap} more ${label}s`);}
 }
 
 // Per-section defaults - chosen so the *interesting* state always prints.
@@ -358,7 +358,7 @@ const BALL_DOTS_DEF = { timer: 0, lastLive: 0 };
 function pushTrailExtras(lines: string[], td: TrailDump, ctx: StateDebugContext): void {
   if (td.litAudit) {
     const {unowned} = td.litAudit;
-    lines.push(`litAudit: lit=${td.litAudit.lit} unowned=${unowned.length}${unowned.length > 0 ? ` slots=[${  unowned.slice(0, 12).join(',')  }${unowned.length > 12 ? ',…' : ''  }]` : ''} reaped=${td.reapedLit ?? 0}`);
+    lines.push(`litAudit: lit=${td.litAudit.lit} unowned=${unowned.length}${unowned.length > 0 ? ` slots=[${  unowned.slice(0, 12).join(',')  }${unowned.length > 12 ? ',...' : ''  }]` : ''} reaped=${td.reapedLit ?? 0}`);
   }
   if (td.inst) {lines.push(`instPools: ${JSON.stringify(td.inst)}`);}
   if (td.swarm) {lines.push(`swarm: ${JSON.stringify(td.swarm)}`);}
@@ -414,7 +414,7 @@ function pushUnclaimed(lines: string[], td: TrailDump): void {
     if (TRAIL_CLAIMED.has(k) || v == null) {continue;}
     const s = typeof v === 'object' ? JSON.stringify(v) : String(v);
     if (!s || s === '{}' || s === '[]') {continue;}
-    lines.push(`${k}: ${s.length > 600 ? `${s.slice(0, 600)  }…` : s}`);
+    lines.push(`${k}: ${s.length > 600 ? `${s.slice(0, 600)  }...` : s}`);
   }
 }
 

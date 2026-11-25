@@ -16,7 +16,7 @@ const logger = new ChildLogger('Impulse');
 
   /** Primary-fire intent: weapon lowered during a belt-throw, a held
    *  secondary auto-fires at its own cadence, and class-locked ordnance
-   *  in a stale/banked slot never predicts a shot — the menu greys it
+   *  in a stale/banked slot never predicts a shot - the menu greys it
    *  and the server rejects every claim (same gate, appliedClass). */
 function wantFireWeapon(p: Player, wid: number, auto: boolean): boolean {
     if (p.throwLockT > 0 || PlayerLoadout.lockedForClass(p.appliedClass, wid)) {return false;}
@@ -32,10 +32,10 @@ function wantFireWeapon(p: Player, wid: number, auto: boolean): boolean {
     return auto ? p.input.mouseHeld : (p.input.firePending || (p.input.mouseHeld && !p.input.needsRelease));
   }
 
-  /** A class-locked pick can't fire — same gate the server enforces. If
+  /** A class-locked pick can't fire - same gate the server enforces. If
    *  one still sits equipped (stale banked loadout, console edit), the
-   *  first trigger pull silently unshoulders it to the chaingun — every
-   *  class shoulders it — and the pull falls through to the swapped gun. */
+   *  first trigger pull silently unshoulders it to the chaingun - every
+   *  class shoulders it - and the pull falls through to the swapped gun. */
 function unshoulderOnPull(p: Player, wid: number): number {
     if (p.armory.secondaryWid !== null
         || !PlayerLoadout.lockedForClass(p.appliedClass, wid)) {return wid;}
@@ -44,7 +44,7 @@ function unshoulderOnPull(p: Player, wid: number): number {
   }
 
   /** Can a belt throw fire now? Paces on BOTH the 1s belt cadence and the
-   *  throw lock — a stretched throw (satchel ≈ 1.9s) outlasts the cadence,
+   *  throw lock - a stretched throw (satchel ≈ 1.9s) outlasts the cadence,
    *  so pacing on the cadence alone let a second throw start inside the
    *  first's wind-up (and its press-gate saw the unspent charges). */
 export function beltThrowReady(beltTimer: number, throwLockT: number): boolean {
@@ -62,7 +62,7 @@ export function beltPressPaid(charges: number, cost: number, item: string, loade
 
   // Weapon triggers: selected weapon (LMB) plus C/F belt throws.
 export function fireWeapons(p: Player): void {
-    // Dead men don't fire — there was no gate here (belt releases already
+    // Dead men don't fire - there was no gate here (belt releases already
     // guard isDead), so holding the trigger through a death spammed
     // shotFired intents the server rejects as 'Shot: shooter dead'.
     if (p.isDead) { p.input.firePending = false; return; }
@@ -78,10 +78,10 @@ export function fireWeapons(p: Player): void {
     }
     if (p.weaponDrawT <= 0) {p.input.firePending = false;}
 
-    // Belt item (C key) — the equipped throw; hold to repeat. The throw
+    // Belt item (C key) - the equipped throw; hold to repeat. The throw
     // lock gates too: a stretched throw (satchel ≈ 1.9s) outlasts the 1s
     // belt cadence, and pacing on beltTimer alone let a second throw start
-    // inside the first's wind-up. Charges gate the wind-up too — onBelt
+    // inside the first's wind-up. Charges gate the wind-up too - onBelt
     // re-checks before release, but a dry press still played the full
     // swing + lock. Satchel is the only multi-charge item
     // (beltThrowCost, shared/weapons).
@@ -93,13 +93,13 @@ export function fireWeapons(p: Player): void {
 // playerImpulse as `imp` for method delegation). Keep in sync if the
 // satchel stretch changes.
 p.throwLockT = THROW_TOTAL * (p.beltItem === 'satchel' ? 1.9 : 1);
-      p.shootAnimTimer = 0.3; // lob raise — same snap as a shot
+      p.shootAnimTimer = 0.3; // lob raise - same snap as a shot
       p.model?.weaponThrow();
       p.onBelt?.({ origin: p.pos.clone(), dir: p.getAimDir(), playerVel: p.vel.clone() }, p.beltItem);
     }
   }
 
-  /** Nugget pickup: half the tank back, no free-jet window — unlimited
+  /** Nugget pickup: half the tank back, no free-jet window - unlimited
    *  energy made the toggle skills (cloak/shield/mend) effectively free. */
 export function grantJetBoost(p: Player): void {
     p.energy = Math.min(p.energyCap, p.energy + p.energyCap * 0.5);
@@ -112,7 +112,7 @@ export function heal(p: Player, fraction: number): void {
 
 export function applyKnockback(p: Player, from: THREE.Vector3, force: number): void {
     // Force arrives pre-mass (server sends the raw impulse magnitude and
-    // scales its own dv by class mass) — divide here so the predicted and
+    // scales its own dv by class mass) - divide here so the predicted and
     // wire echoes land the same delta.
     const f = force / CLASS_STATS[p.appliedClass].mass;
     if (!Number.isFinite(f) || !finiteVec(from)) { inv('impulse-finite', false, { force, from }); return; }
@@ -120,7 +120,7 @@ export function applyKnockback(p: Player, from: THREE.Vector3, force: number): v
     const dir = p.pos.clone().sub(from).normalize();
     p.vel.addScaledVector(dir, f);
     p.vel.y += f * 0.5;
-    // Explosion impulse ungrounds — otherwise ground friction eats the
+    // Explosion impulse ungrounds - otherwise ground friction eats the
     // horizontal component while still within the near-ground band.
     p.onGround = false;
     p.syncMovement();
@@ -133,7 +133,7 @@ export function applyPull(p: Player, to: THREE.Vector3, force: number, yank = fa
     const dir = to.clone().sub(p.pos).normalize();
     p.vel.addScaledVector(dir, f);
     // Disc-suck pulls pop +0.3 up off the horizontal; a rope dart flies
-    // AT the anchor — its y already lives inside dir, pop would overshoot.
+    // AT the anchor - its y already lives inside dir, pop would overshoot.
     if (!yank) {p.vel.y += f * 0.3;}
     p.onGround = false;
     p.syncMovement();

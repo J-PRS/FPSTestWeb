@@ -16,7 +16,7 @@ export type RateVerdict = 'ok' | 'drop' | 'tripped' | 'muted';
 export class RateLimiter {
   private limits: Map<string, Map<string, RateLimitEntry>> = new Map();
 
-  /** `at` is ARRIVAL time — the command drain can run a stalled-tick
+  /** `at` is ARRIVAL time - the command drain can run a stalled-tick
    *  backlog seconds late, and windowing on drain time counts the whole
    *  backlog in one burst (position/teleport reports eaten wholesale). */
   check(playerId: string, messageType: string, at = wallNow()): RateVerdict {

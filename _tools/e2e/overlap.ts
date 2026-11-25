@@ -1,5 +1,5 @@
 /**
- * overlap.ts — HUD layout lint: no visible chrome elements may intersect.
+ * overlap.ts - HUD layout lint: no visible chrome elements may intersect.
  *
  *   bun _tools/e2e/overlap.ts
  *
@@ -7,7 +7,7 @@
  *   1. default HUD
  *   2. backquote debug view (stats charts + perfHud + ent-counts + log panel)
  *   3. log panel revealed alone (Alt+Q state, debug off)
- * Any rect intersection between top-level chrome elements is a failure —
+ * Any rect intersection between top-level chrome elements is a failure - 
  * the --z-* reserved rows exist so this never happens.
  */
 import { launchClient, closeClient } from './browser.ts';
@@ -32,11 +32,11 @@ try {
 
   const report = async (state: string) => {
     const hits = await audit();
-    ok(hits.length === 0, `no HUD overlap — ${state}` +
+    ok(hits.length === 0, `no HUD overlap - ${state}` +
       (hits.length ? ` (${hits.map((h) => `${h.a}×${h.b}@${h.px}px²`).join(', ')})` : ''));
   };
 
-  // Collisions are viewport-dependent — audit each state at small and
+  // Collisions are viewport-dependent - audit each state at small and
   // large windows (800×600 squeezes every reserved row together).
   for (const vp of [{ width: 800, height: 600 }, { width: 1600, height: 900 }]) {
     await client.page.setViewport(vp);
@@ -46,7 +46,7 @@ try {
     // 1. default chrome
     await report(`default HUD @ ${tag}`);
 
-    // 2. backquote debug view — stats panels + perfHud + ent-counts + log panel
+    // 2. backquote debug view - stats panels + perfHud + ent-counts + log panel
     await client.page.keyboard.press('Backquote');
     await sleep(300);
     await report(`debug view (backquote) @ ${tag}`);

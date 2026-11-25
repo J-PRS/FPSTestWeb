@@ -101,7 +101,7 @@ export class Room {
   rngSeed?: number;
   rngStream?: Lcg;
 
-  /** Grace seats live on the registry session itself (timer included)  - 
+  /** Grace seats live on the registry session itself (timer included)  -
    *  assigned post-ctor by the factory. `graceInRoom` replaces the old
    *  per-room disconnected map so the countdown can't outlive the
    *  session it belongs to. */
@@ -122,13 +122,13 @@ export class Room {
    *  prefers recycled ids over burning toward the 65536 wrap, where
    *  setUint16 would silently alias a live teammate's binding. */
   readonly wireIds = new Map<string, number>();
-  /** Reverse of wireIds — drawn-ghost reports (position.aim) carry a
+  /** Reverse of wireIds - drawn-ghost reports (position.aim) carry a
    *  u16 that must resolve back to a seat. Kept in step at the two
    *  write sites (tickRecords mint, depart release). */
   readonly widToId = new Map<number, string>();
   /** Spawn pacing: joiner playerId → seat ids still un-admitted to its
    *  world. gameState ships only admitted seats; the fanout admits a few
-   *  per tick via direct playerJoined and gates their records meanwhile  - 
+   *  per tick via direct playerJoined and gates their records meanwhile  -
    *  an unpaced world sends its biggest tick to the peer least able to
    *  take it (the joiner mid-handshake). */
   readonly admitPending = new Map<string, Set<string>>();
@@ -318,7 +318,7 @@ export class Room {
    *  every sim sees, so interval lag can't drift sim clocks off wall time. */
   lastStepAt = 0;
 
-  /** Inbound client messages park here until the next tick drains them  - 
+  /** Inbound client messages park here until the next tick drains them  -
    *  the Quake/Valve command-buffer pattern: all input lands at phase 0
    *  so sims see a deterministic order (input → sim → fanout) instead of
    *  arrival-time mutations interleaving with bot/projectile ticks. */
@@ -330,7 +330,7 @@ export class Room {
     // packet-arrival order  -  two shooters inside one 50ms tick resolve
     // by who actually fired first, not whose packet won the wire race.
     // fireAt is the shooter's own server-clock stamp, so clamp it to the
-    // physically possible window (arrival − 2× measured uplink transit,
+    // physically possible window (arrival - 2× measured uplink transit,
     // minus margin): a skewed/forged stamp degrades to arrival order
     // rather than buying free rewind priority. Unstamped commands keep
     // their arrival slot (sort is stable).
@@ -527,7 +527,7 @@ export class Room {
   /** Terrain swap  -  GameServer owns the field cache and attaches the
    *  loaded heightfield to ballSim/moveSim/projectiles. applySpec calls
    *  this when the new spec names a different terrain; without it the
-   *  sims keep the OLD map's field while clients load the new one  - 
+   *  sims keep the OLD map's field while clients load the new one  -
    *  balls bounce on ground that doesn't exist (the rubberband storm). */
   onTerrain?: (spec: MapSpec) => void;
 
@@ -559,7 +559,7 @@ export class Room {
     const prev = p.armorClass as ArmorClass;
     p.armorClass = cls;
     // pendingClass survives: it's the rejoiner's banked pick, still
-    // owed at respawn — clearing it here would strand the client
+    // owed at respawn - clearing it here would strand the client
     // shouldering the new tier's kit against the old enforced class.
     p.maxHealth = CONFIG.playerMaxHealth + perkMods(p.perk).maxHealth + CLASS_STATS[cls].maxHealth;
     // Chassis-up swaps grant the tier's extra pool like the bot roster's
@@ -1120,7 +1120,7 @@ export class Room {
     if (scoredBy) {this.score(scoredBy);}
   }
 
-  /** Beam-intent resolution: the honest ray a Lightning tick strikes  - 
+  /** Beam-intent resolution: the honest ray a Lightning tick strikes  -
    *  earliest of terrain face, wall, player capsule, or creature wins
    *  (same math as botBeam.beamContact). A creature contact also picks
    *  the chain fork; payment stays in CombatHandler. */
@@ -1159,7 +1159,7 @@ export class Room {
   /** MessageHandler's room-facing surface  -  same lazy-callback pattern
    *  as matchHost: moveSim/matchClock/ballSim are built after `messages`,
    *  so every reference resolves at call time, not at construction. */
-  /** Wire-invisible cloak predicate — masked CLOAK claim, modeled tank
+  /** Wire-invisible cloak predicate - masked CLOAK claim, modeled tank
    *  alive, shoot-reveal window closed (lastFireSim is sim-ms domain). */
   cloakHiddenOf(pid: string): boolean {
     const tp = this.players.getPlayer(pid);
@@ -1333,7 +1333,7 @@ export class Room {
 
   /** Nothing left to serve: no humans, no grace-period ghosts. Bots don't
    *  keep a match alive  -  they exist to serve the humans in it.
-   *  A pending terrainReady means a join is deferred on the map load  - 
+   *  A pending terrainReady means a join is deferred on the map load  -
    *  the seat hasn't registered yet, so the room reads "empty" and the
    *  sweep would dispose it mid-join, seating the joiner into a dead
    *  Room that's gone from gs.rooms (the zombie-seat soak bug: join
@@ -1490,7 +1490,7 @@ excess -= 1;
    *  never take a live room down with it. */
   dumpResults(reason: string, demoPath?: string): void {
     try {
-      // A match end inside a still-running room gets its own flush —
+      // A match end inside a still-running room gets its own flush -
       // without it the demo only lands at dispose and "every game"
       // really means "every teardown".
       let demo = demoPath;
@@ -1610,7 +1610,7 @@ excess -= 1;
     const pool = Math.max(1, Math.ceil(bots.length * 0.4));
     for (const p of bots.slice(0, pool)) {
       if (counts[big] - counts[small] < 2) {break;}
-      // A flipped carrier would hold the flag in 'carried' forever  - 
+      // A flipped carrier would hold the flag in 'carried' forever  -
       // tickCarried requires carrier.team !== flag.team, and the bot's
       // new own-team can't grab or return it. Drop it at their feet.
       this.flagCarrierDied(p.id);

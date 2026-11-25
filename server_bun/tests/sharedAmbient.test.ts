@@ -2,7 +2,7 @@ import { describe, it, expect } from 'bun:test';
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
-// §5 structural invariant: shared/ is the determinism boundary — a
+// §5 structural invariant: shared/ is the determinism boundary - a
 // Math.random/Date.now/performance.now call in a sim path is an
 // untraceable desync (§1 ambient nondeterminism). The ONLY legal ambient
 // draw lives in botRand.ts, which is the strictRng gate itself; this
@@ -10,7 +10,7 @@ import { join } from 'node:path';
 // waiting for a desync to surface it.
 const SHARED = join(import.meta.dir, '..', '..', 'shared');
 const AMBIENT = /\b(Math\.random|Date\.now|performance\.now)\s*\(/;
-// botRand.ts IS the gate — its AMBIENT fallback and the Math.random
+// botRand.ts IS the gate - its AMBIENT fallback and the Math.random
 // identity check are the mechanism, not violations.
 const GATE_FILE = 'botRand.ts';
 

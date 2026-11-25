@@ -2,10 +2,10 @@ import { launchClient, closeClient } from './browser.ts';
 import { upStack } from './env.ts';
 import { writeFileSync } from 'node:fs';
 
-// Record a short v7 demo headlessly (classic aim mode — balls solo),
+// Record a short v7 demo headlessly (classic aim mode - balls solo),
 // pull the serialized bytes out of the page, save next to demos_out.
 const stack = await upStack();
-// TRUE offline: no server param — the client owns ball spawning
+// TRUE offline: no server param - the client owns ball spawning
 // (server-owned balls draw from server RNG, a different stream).
 const c = await launchClient(`http://localhost:5400/?mode=classic&bots=0`);
 await c.waitFor(`window.__test && window.__test.demoManager`, 30000);

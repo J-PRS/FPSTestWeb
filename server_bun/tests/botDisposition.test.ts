@@ -24,7 +24,7 @@ const brain = () => new BotBrain({ x: 0, y: 0, z: 0 });
 afterEach(() => botRngRelease());
 
 describe('pickDest', () => {
-  it('flinch overrides everything — flees from the hit', () => {
+  it('flinch overrides everything - flees from the hit', () => {
     const b = brain();
     b.h.hunt = enemy(0, 0);
     b.flinchT = 1;
@@ -54,7 +54,7 @@ describe('pickDest', () => {
     expect(d).toEqual({ x: 1000, y: 0, z: 0 });
   });
 
-  it('mid-range holds an orbit inside the range band — never idles', () => {
+  it('mid-range holds an orbit inside the range band - never idles', () => {
     const b = brain();
     b.h.hunt = enemy(b.h.orbitFar * 0.6, 0);
     const d = pickDest(b, 0.1, ctx(), { x: 0, y: 0, z: 0 }, false, false);
@@ -123,7 +123,7 @@ describe('bot welding', () => {
     b.builder = true;
     const c = ctx({ repair: job });
     expect(pickRepair(b, c, { x: 22, y: 0, z: 0 }, false)).toBe('dep:7'); // 8m < REPAIR_RANGE*0.9
-    expect(pickRepair(b, c, { x: 0, y: 0, z: 0 }, false)).toBeUndefined(); // 30m away — walk first
+    expect(pickRepair(b, c, { x: 0, y: 0, z: 0 }, false)).toBeUndefined(); // 30m away - walk first
   });
 
   it('nobody welds mid-fight', () => {

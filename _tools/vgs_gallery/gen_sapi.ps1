@@ -1,4 +1,4 @@
-# Windows SAPI (System.Speech) VGS renders — one WAV per line per voice.
+# Windows SAPI (System.Speech) VGS renders - one WAV per line per voice.
 param([string]$Root = $PSScriptRoot)
 Add-Type -AssemblyName System.Speech
 $lines = (Get-Content "$Root\lines.json" | ConvertFrom-Json).lines

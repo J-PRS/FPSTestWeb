@@ -1,7 +1,7 @@
 /**
  * Worker-safe logger seam for transport code. The transport stack
  * (tiers/WebSocketConnection/WebTransport) runs in BOTH contexts: main
- * thread and the dedicated net worker. It can't import Logger directly —
+ * thread and the dedicated net worker. It can't import Logger directly - 
  * Logger pulls in settings/urlParams which touch window/localStorage at
  * module level and would crash a worker on import.
  *

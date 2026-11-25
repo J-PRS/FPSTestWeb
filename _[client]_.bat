@@ -9,7 +9,7 @@ node "%PROJECT_DIR%\_tools\reap.mjs" --kill
 
 echo Killing old process on port 5400...
 REM Kill EVERY listener row (IPv4+IPv6 are separate rows; the old for-loop
-REM only killed the first PID), then wait until the port is actually free —
+REM only killed the first PID), then wait until the port is actually free - 
 REM a killed node's socket releases asynchronously, so a fixed 1s sleep
 REM races and vite falls through to 5401.
 :free5400

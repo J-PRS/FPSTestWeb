@@ -1,12 +1,12 @@
-// Ghost-epoch trace — samples the three positions a remote body wears at
+// Ghost-epoch trace - samples the three positions a remote body wears at
 // once: rendered (interp), wire (last record), ghost (lag-comp epoch the
 // server validates against). The ?debug wireframes show them live; this
-// ring makes the soak measurable — pairwise divergence percentiles plus
+// ring makes the soak measurable - pairwise divergence percentiles plus
 // the worst rows, so "the yellow capsule was way off" becomes a number.
 //
-// rw  = rendered↔wire — interpolation lag, the delay you see
-// wg  = wire↔ghost    — lag-comp projection distance (viewLag of travel)
-// rg  = rendered↔ghost — what you see vs what the server judges
+// rw  = rendered↔wire - interpolation lag, the delay you see
+// wg  = wire↔ghost - lag-comp projection distance (viewLag of travel)
+// rg  = rendered↔ghost - what you see vs what the server judges
 // rg >> 0 is the class that makes honest shots whiff visually.
 
 import * as THREE from 'three';
@@ -20,17 +20,17 @@ const scratch = new THREE.Vector3();
 interface GhostRow {
   t: number; id: string;
   rw: number; wg: number; rg: number;
-  /** Vertical share of rg — a floorToGround lift is pure Y, path/steer
+  /** Vertical share of rg - a floorToGround lift is pure Y, path/steer
    *  divergence is mostly XZ. Tells which post-sample correction owns it. */
   rgY: number;
-  /** Speed of the wire record at sample time — divergence means more at
+  /** Speed of the wire record at sample time - divergence means more at
    *  60m/s than at 5m/s. */
   spd: number;
-  /** Interp phase flags at sample time — identifies WHICH mechanism let
+  /** Interp phase flags at sample time - identifies WHICH mechanism let
    *  rendered diverge from the ghost (DR free-run, converge steer,
    *  extrapolation cap, or plain silence). */
   sim: boolean; conv: boolean; cap: boolean;
-  /** Wall-ms since the last server update — separates "buffered interp"
+  /** Wall-ms since the last server update - separates "buffered interp"
    *  (fresh) from "no wire truth arrived" (stale). */
   silence: number;
 }

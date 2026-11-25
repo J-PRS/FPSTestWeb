@@ -4,7 +4,7 @@ import { WeaponType } from '../../shared/weaponTable.ts';
 import { botRng } from '../../shared/botRand.ts';
 import { sharedEnv } from '../../shared/env.ts';
 
-// rollSkill draws on a private mulberry32 seeded from the spawn point —
+// rollSkill draws on a private mulberry32 seeded from the spawn point - 
 // NEVER botRand. Under strictRng any botRand draw would throw, so a
 // green roll inside the armed gate is the proof the streams stay
 // separate. Same spawn must also give the same matrix (respawn keeps
@@ -16,7 +16,7 @@ afterEach(() => { sharedEnv.strictRng = false; });
 describe('rollSkill stream separation', () => {
   it('rolls under armed strictRng without touching botRand', () => {
     sharedEnv.strictRng = true;
-    botRng(Math.random); // armed-but-ambient — any draw throws
+    botRng(Math.random); // armed-but-ambient - any draw throws
     expect(() => rollSkill(spawn)).not.toThrow();
   });
 
@@ -73,7 +73,7 @@ describe('weaponAxis + aimSkillFor', () => {
     expect(weaponAxis(WeaponType.Mortar)).toBe('arcJudge');
   });
 
-  it('non-skill weapons return null — always shoot at 1x', () => {
+  it('non-skill weapons return null - always shoot at 1x', () => {
     for (const w of [WeaponType.Melee, WeaponType.Slam, WeaponType.Repair,
       WeaponType.HealBeam, WeaponType.Concussion, WeaponType.ClusterBomblet]) {
       expect(weaponAxis(w)).toBeNull();
@@ -104,7 +104,7 @@ describe('driftForm', () => {
     expect(s.form).toBeGreaterThanOrEqual(0.85);
   });
 
-  it('respects the armed strictRng gate — drift draws private, not ambient', () => {
+  it('respects the armed strictRng gate - drift draws private, not ambient', () => {
     sharedEnv.strictRng = true;
     botRng(Math.random);
     const s = rollSkill(spawn);

@@ -1,4 +1,4 @@
-// leaderboardSubmit — one call turns a finished run's DemoFile into a
+// leaderboardSubmit - one call turns a finished run's DemoFile into a
 // ranked row. Serializes (stamps tableHash/runSeed + SECTION_TOKEN),
 // attaches the boot-fetched challenge for solo runs, POSTs binary.
 // The server gates: format → token sig OR challenge-seed binding +

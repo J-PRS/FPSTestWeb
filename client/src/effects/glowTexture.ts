@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 
-// Shared radial-gradient sprite textures — generated once, reused by every
+// Shared radial-gradient sprite textures - generated once, reused by every
 // billboarded glow particle (trails, explosions, nuggets, impacts).
 const cache = new Map<number, THREE.Texture>();
 
@@ -26,7 +26,7 @@ export function getGlowTexture(size = 64, falloff = 0.35, midA = 0.65): THREE.Te
 }
 
 // Smoke/debris puff: several offset soft blobs composited into one
-// asymmetric blotch — a radially symmetric sprite makes billboard
+// asymmetric blotch - a radially symmetric sprite makes billboard
 // rotation invisible, which is why static quads read "low-poly 2005".
 const puffCache = new Map<number, THREE.Texture>();
 
@@ -38,7 +38,7 @@ export function getPuffTexture(size = 128): THREE.Texture {
     c.width = c.height;
     const ctx = c.getContext('2d')!;
     const half = size / 2;
-    // 7 overlapping blobs at fixed-but-ragged offsets — one draw call per
+    // 7 overlapping blobs at fixed-but-ragged offsets - one draw call per
     // particle still, but the silhouette tumbles when the quad spins.
     const blobs: [number, number, number][] = [
       [0, 0, 0.42], [0.28, -0.12, 0.3], [-0.24, 0.16, 0.32],
@@ -59,7 +59,7 @@ export function getPuffTexture(size = 128): THREE.Texture {
 }
 
 // Muzzle-flash sprite: hot radial core + a star of tapered spikes. Flat
-// quads need an alpha-shaped texture or they read as literal squares —
+// quads need an alpha-shaped texture or they read as literal squares - 
 // this gives the burst an irregular, spiky silhouette.
 const flashCache = new Map<number, THREE.Texture>();
 
@@ -72,7 +72,7 @@ export function getMuzzleFlashTexture(size = 128): THREE.Texture {
     const ctx = c.getContext('2d')!;
     const half = size / 2;
     ctx.translate(half, half);
-    // Spikes — tapered blades at uneven angles/lengths (roll on the mesh
+    // Spikes - tapered blades at uneven angles/lengths (roll on the mesh
     // re-randomizes the silhouette each shot anyway)
     const spikes = 6;
     for (let i = 0; i < spikes; i += 1) {
@@ -93,7 +93,7 @@ export function getMuzzleFlashTexture(size = 128): THREE.Texture {
       ctx.fill();
       ctx.restore();
     }
-    // Core glow on top — hot center that sells the burn
+    // Core glow on top - hot center that sells the burn
     const grad = ctx.createRadialGradient(0, 0, 0, 0, 0, half * 0.55);
     grad.addColorStop(0, 'rgba(255,255,255,1)');
     grad.addColorStop(0.4, 'rgba(255,255,255,0.7)');

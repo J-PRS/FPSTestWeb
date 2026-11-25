@@ -1,9 +1,9 @@
-// liveMapThumb — dev-only live map preview for the lobby picker: the real
+// liveMapThumb - dev-only live map preview for the lobby picker: the real
 // terrain fragment shader + AtmosphericSky over the spec's own heightmap,
 // so palette/preset/fog edits show in the picker instead of a stale baked
-// maps/thumbs/<name>.png. Renders one frame per selection — no loop, no
+// maps/thumbs/<name>.png. Renders one frame per selection - no loop, no
 // sim. Known gaps (documented, not silent): spec.sky baked cubemaps and
-// spec.water surfaces are not drawn — the thumb shows the procedural sky.
+// spec.water surfaces are not drawn - the thumb shows the procedural sky.
 import * as THREE from 'three';
 import { hmParseBin, hmHeight, HM_HEIGHT_SCALE, HM_WORLD_SCALE, type Heightfield } from '../../../shared/heightfield.js';
 import { terrainFrag, SCORCH_N, SPLAT_N, FIELD_N } from '../world/terrainShaders.js';
@@ -91,7 +91,7 @@ function buildRig(canvas: HTMLCanvasElement): Rig {
   });
   const mesh = new THREE.Mesh(geo, mat);
   scene.add(mesh);
-  // Top-down ortho for the textured HEIGHTMAP tile — up=(0,0,-1) orients
+  // Top-down ortho for the textured HEIGHTMAP tile - up=(0,0,-1) orients
   // +z down-screen so rows match the hillshade layout.
   const ortho = new THREE.OrthographicCamera();
   ortho.up.set(0, 0, -1);
@@ -143,8 +143,8 @@ function vantage(spec: Spec): Vantage {
   const cx = spec.arena?.x ?? 0;
   const cz = spec.arena?.z ?? 0;
   const rr = spec.arena?.radius ?? 400;
-  // Aim at the alpha base (flag stand when authored) when there is one —
-  // a compound anchors the frame better than midfield dirt — but keep the
+  // Aim at the alpha base (flag stand when authored) when there is one - 
+  // a compound anchors the frame better than midfield dirt - but keep the
   // camera a steep aerial over it so the whole field's relief reads.
   const base = spec.flags?.alpha ?? spec.bases?.alpha;
   const aimX = base?.x ?? cx;
@@ -160,7 +160,7 @@ function vantage(spec: Spec): Vantage {
 
 /** Exact-look heightmap: one ortho render through the same terrain
  *  shader (palette/preset/albedo/sun all live), blitted to the 2D
- *  canvas. Fog is lifted for the shot — at 3km top-down everything
+ *  canvas. Fog is lifted for the shot - at 3km top-down everything
  *  would be a haze card. */
 function renderTopo(r: Rig, field: Heightfield, tile: number, hmEl: HTMLCanvasElement): void {
   const u = r.mat.uniforms;
@@ -168,7 +168,7 @@ function renderTopo(r: Rig, field: Heightfield, tile: number, hmEl: HTMLCanvasEl
   u.fogStart.value = 1e7; u.fogEnd.value = 1e7;
   const skyMesh = r.scene.getObjectByName('__sky');
   if (skyMesh) { skyMesh.visible = false; }
-  // Fit the ortho to the mesh's real XZ extent — tile and mesh span can
+  // Fit the ortho to the mesh's real XZ extent - tile and mesh span can
   // disagree (scale applied to the whole plane), and any slack shows as
   // a fog-colored sky frame.
   const half = (r.geo.boundingBox?.max.x ?? WS / 2) * r.mesh.scale.x;
@@ -197,13 +197,13 @@ export function liveMapThumb(): LiveMapThumb {
   const el = document.createElement('div');
   el.style.cssText = 'display:none;min-width:0;';
   // VIEW = live 3D render, HEIGHTMAP = the hillshade relief the picker
-  // used to show baked — both painted per selection, toggle picks one.
+  // used to show baked - both painted per selection, toggle picks one.
   const btnRow = document.createElement('div');
   btnRow.className = 'lb-quick';
   btnRow.style.cssText = 'margin-top:4px;';
   const glEl = document.createElement('canvas');
   glEl.style.cssText = 'display:block;width:100%;height:auto;aspect-ratio:4/3;border-radius:4px;';
-  // The relief is field.size² — square, not the 4:3 the GL view uses.
+  // The relief is field.size² - square, not the 4:3 the GL view uses.
   const hmEl = document.createElement('canvas');
   hmEl.style.cssText = 'display:none;width:100%;height:auto;aspect-ratio:1/1;border-radius:4px;';
   const hmCtx = hmEl.getContext('2d')!;
@@ -240,7 +240,7 @@ export function liveMapThumb(): LiveMapThumb {
       if (stale() || !loaded) { return; }
       const { spec, field } = loaded;
       const hs = spec.heightScale ?? 1;
-      // Heightmap relief paints immediately — pure 2D, no GL compile wait.
+      // Heightmap relief paints immediately - pure 2D, no GL compile wait.
       hmEl.width = field.size; hmEl.height = field.size;
       hmCtx.putImageData(hillshadeImage(field, {
         ws: field.worldScale ?? HM_WORLD_SCALE,

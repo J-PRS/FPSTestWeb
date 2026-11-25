@@ -9,7 +9,7 @@ describe('scenario: gnat dives a player', () => {
     bot.health = 500;
     room.creatureSim.step(0.05);
     const gnatId = room.creatureSim.roster()[0]!.id;
-    // Flyers dive from overhead orbit — keep the bot pinned under the
+    // Flyers dive from overhead orbit - keep the bot pinned under the
     // gnat's patrol anchor or the dart cycle can drift out of range and
     // the check flakes on sim-seed luck. Roster returns snapshots, so the
     // position is re-read every step.

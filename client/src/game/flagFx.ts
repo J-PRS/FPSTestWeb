@@ -1,4 +1,4 @@
-// Flag-return ceremony — shared by the online wire path (net/flags.ts)
+// Flag-return ceremony - shared by the online wire path (net/flags.ts)
 // and the offline bot room (botCtf.ts). Keep the read consistent: the
 // flag SNAPS home, it doesn't teleport silently.
 
@@ -12,7 +12,7 @@ const _c = new THREE.Color();
 /** Flag snapping back to its stand: a team-colored shimmer CONVERGING on
  *  the socket (the flag re-materializing where it belongs) plus, when
  *  the dropped spot is known, a fast stretched streak flying the return
- *  path — so "it went home" reads at any distance, not just on-site. */
+ *  path - so "it went home" reads at any distance, not just on-site. */
 export function flagReturnFx(standPos: THREE.Vector3, team: TeamId | null, from?: THREE.Vector3 | null): void {
   const hex = team ? TEAM_COLORS[team] : 0xFF_D0_66; // rabbit's flag is neutral gold
   _c.setHex(hex);
@@ -23,7 +23,7 @@ export function flagReturnFx(standPos: THREE.Vector3, team: TeamId | null, from?
     c1: [1, 1, 1], c2, opacity: 0.9, stagger: 0.06,
   }, true);
   if (!from || from.distanceToSquared(standPos) < 4) {return;}
-  // dir must outlive this call — a cold-vfx queue holds the spec object.
+  // dir must outlive this call - a cold-vfx queue holds the spec object.
   const dir = new THREE.Vector3().subVectors(standPos, from).normalize();
   const spd = from.distanceTo(standPos) / 0.35;
   blastBurst(_p.copy(from).setY(from.y + 1), {

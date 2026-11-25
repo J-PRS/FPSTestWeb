@@ -7,7 +7,7 @@
 
   
 
-  Analysing Midairs netcode & lag compensation – karan.codes
+  Analysing Midairs netcode & lag compensation - karan.codes
   
 
   
@@ -118,7 +118,7 @@
         On this page
 
         
-          1 Author’s
+          1 Author's
               note
           2 Glossary
             
@@ -248,7 +248,7 @@
         
       
       
-        1 Author’s note
+        1 Author's note
         I have no experience (personal or professional) in game development or with Unreal Engine 4. Therefore, some
           interpretations presented in this article may not be fully accurate due to the complexity of Unreal Engine.
           This project was undertaken purely for educational purposes, focusing on reverse engineering, mathematical
@@ -345,19 +345,19 @@
           ultimately shutting due to being a buggy, incomplete, unbalanced mess that could no longer be maintained due
           to fledgling resources.
         Central to Midairs identity, and the subject of this article, were claims made by the development team and
-          the broader community regarding the quality of the game’s netcode and lag compensation. These claims were
+          the broader community regarding the quality of the game's netcode and lag compensation. These claims were
           numerous, persistent, and emphatic - spanning years of forum posts, Discord messages, Reddit comments, and
           YouTube videos.
         This article examines those claims through two complementary approaches: a mathematical analysis of the lag
           compensation mechanism, and a code analysis via reverse engineering of the publicly available Midair client.
           The findings are unambiguous. Midairs netcode is stock Unreal Engine 4 with no meaningful modifications. The
-          lag compensation is a direct copy of Epic Games’ Unreal Tournament 4, reduces mathematically to a single naive
+          lag compensation is a direct copy of Epic Games' Unreal Tournament 4, reduces mathematically to a single naive
           kinematic offset, and is covered under a license that explicitly prohibits its use in other projects. The
           claims made about these systems are not merely overstated - they are false.
       
       
         5 Background and claims
-        The implementation of Midairs lag compensation and custom tailored netcode is credited to Bazika “Mabel (Mabeline)” Huffman-Kinyalolo.
+        The implementation of Midairs lag compensation and custom tailored netcode is credited to Bazika "Mabel (Mabeline)" Huffman-Kinyalolo.
         Quoting directly from Midairs Kickstarter:
         
           Custom Tailored Networking
@@ -373,7 +373,7 @@
           till now which make claim to the superior performance and implementation of Midairs netcode and lag
           compensation.
         Unfortunately two of the largest resources, the official Midair forums (playmidair.com), and official Midair
-          discord, have both been essentially “nuked”.
+          discord, have both been essentially "nuked".
         
           5.1 Midair today
           In early 2020 a new independent studio called Vector Z Studios began development for Midair: Community
@@ -422,16 +422,16 @@
                   
                   
                     
-                      What you’re getting is essentially an updated t1/t2c but with amazing net code/lag comp,
+                      What you're getting is essentially an updated t1/t2c but with amazing net code/lag comp,
                         matchmaking to find balanced, fun games and the possibility of an alive player-base which is
-                        something you won’t be getting with the older tribes games.
+                        something you won't be getting with the older tribes games.
                     
                     - WorkingAsIntended
                       on May 5, 2016
                   
                   
                     
-                      …and we (finally!) have some exciting netcode improvements like lag compensation. All of these
+                      ...and we (finally!) have some exciting netcode improvements like lag compensation. All of these
                         are pretty huge for the game experience. Lag compensation alone opens up a huge amount of
                         options. Users across the whole of the US can play on the same server with basically no issues
                       
@@ -449,7 +449,7 @@
                   
                   
                     
-                      Yeah big time. The best in the business in fact, you won’t find better lag comp in the market.
+                      Yeah big time. The best in the business in fact, you won't find better lag comp in the market.
                       
                     
                     - Wildefyr
@@ -510,9 +510,9 @@
                   
                     
                       So I know the way that the netcode works is has been heavily modified by Mabel in particular.
-                        There’s been a lot of effort spent on getting this right… and some of the benefits we see from
+                        There's been a lot of effort spent on getting this right... and some of the benefits we see from
                         that are some nice smooth gameplay especially with inconsistent ping and latency and that sort
-                        of thing. But yeah, so it was like one of the other benefits is actually cross region play…
+                        of thing. But yeah, so it was like one of the other benefits is actually cross region play...
                     
                     - BugsPray (Midair developer,
                       CEO of Archetype Studios) on March 20, 2016
@@ -520,7 +520,7 @@
                   
                     
                       As far as consistency goes, the guys going through and making the game right now they put a lot
-                        of work into the netcode… and the netcode in this game is pretty remarkable, especially for an
+                        of work into the netcode... and the netcode in this game is pretty remarkable, especially for an
                         FPS-Z game.
                     
                     - GuitarGuy on May 8, 2016
@@ -528,13 +528,13 @@
                   
                     
                       Yeah the other thing thats contributing to that is Mabel is something of a savant when it comes
-                        to netcode… the netcode we have in Midair is second to none.
+                        to netcode... the netcode we have in Midair is second to none.
                     
                     - Unknown on May 8, 2016
                   
                   
                     
-                      We’ve actually done something really cool with Midair in particular with match making, so we’ve
+                      We've actually done something really cool with Midair in particular with match making, so we've
                         taken Unreals netcode and stripped out a bunch and done a bunch of our own work to it and one of
                         the neat impacts of that is that we are going to have cross region play for matchmaking. Which
                         is super neat because it means that, and we actually do that now, I in Seattle play all the time
@@ -581,7 +581,7 @@
                 Midair uses stock standard UE4 netcode (replication, UNet*)
                 Midairs lag compensation uses basic kinematics
                 Midairs lag compensation is copied from Epic Games UT4
-                Epic Games UT4 repository license clearly says it’s code may not be used in another
+                Epic Games UT4 repository license clearly says it's code may not be used in another
                     project
                 Midair heavily relies on client-side simulation to fake reduction of latency
                   (e.g. fake projectiles)
@@ -598,7 +598,7 @@
         8 Theory
         
           8.1 Defining netcode and lag compensation
-          Netcode is defined as the part of a game’s programming that manages communication between the client
+          Netcode is defined as the part of a game's programming that manages communication between the client
             (player) and the server.
           Lag compensation is defined as the techniques used to reduce the perceived effect of network latency
             (i.e. ping).
@@ -909,9 +909,9 @@
                 
               
               
-                The thought process behind this form of lag compensation can be described as: “I know my client is
+                The thought process behind this form of lag compensation can be described as: "I know my client is
                   \(\text{OWD}\) seconds in the past compared to server. To combat
-                  this, the client shall simply guess where other players will be \(\text{OWD}\) seconds in the future”.
+                  this, the client shall simply guess where other players will be \(\text{OWD}\) seconds in the future".
                 
                 It is extremely simple, naive and generally ineffective (as discussed further below).
               
@@ -1008,7 +1008,7 @@
           9.3 Identifying the existing mechanisms for lag compensation in the
             Midair client
           The Midair client uses a console command to set the degree of lag compensation to perform. This console
-            command is called Predict. It’s usage is documented as follows:
+            command is called Predict. It's usage is documented as follows:
             Predict <value> (i.e. Predict 160).
           
           Once player position playback is running server side, the Predict value can be varied to see
@@ -1025,7 +1025,7 @@
             
               The Predict console command is NOT a part of UE4. This is a custom
                 console command that was introduced by the Midair development team.
-              It’s logic and implementation is actually plagiarised from UT4. More on this will be covered later
+              It's logic and implementation is actually plagiarised from UT4. More on this will be covered later
                 below.
             
           
@@ -1215,11 +1215,11 @@
       
         11 Code analysis of Midairs lag compensation and
           netcode
-        I won’t go too much into this because if you don’t understand code then this won’t make much sense to you…
+        I won't go too much into this because if you don't understand code then this won't make much sense to you...
           and if you do understand code then this is pretty simple and straight forward.
         The folks at Vector Z Studios were kind enough to ship the earliest release of Midair: Community Edition with
           a PDB (Program Database) file.
-        I’ll use the PDB in combination with the Midair: Community Edition client in Ghidra to find certain
+        I'll use the PDB in combination with the Midair: Community Edition client in Ghidra to find certain
           functionality related to lag compensation and netcode. Only functions will be listed, as providing class
           definitions and their comparisons will be too time consuming.
         
@@ -1232,7 +1232,7 @@
             
           
           
-            I’ve linked relevant sections of code from the official UT4 source code that are associated with the code
+            I've linked relevant sections of code from the official UT4 source code that are associated with the code
               identified in Midair.
           
         
@@ -1331,14 +1331,14 @@
             The UT4 equivalent function is void
                 AUTCharacter::UTUpdateSimulatedPosition.
             The logic is practically identical.
-            Note that the function and variable names are almost identical. The prefix ‘UT’ has been replaced
-                by ‘MA’.
+            Note that the function and variable names are almost identical. The prefix 'UT' has been replaced
+                by 'MA'.
           
           
             11.1.4 Other functions
             Listing all the functions used for lag compensation, their code, what they do, and finding their
               equivalents from UT4 would be overly exhausting.
-            Instead I’ll provide a table of function names from Midair and their equivalent function from UT4.
+            Instead I'll provide a table of function names from Midair and their equivalent function from UT4.
             
               
                 
@@ -1385,24 +1385,24 @@
             In fact, Mabel loosely admitted to it in a reddit post as quoted below.
             
               
-                For other players, we basically decide to ‘split the difference’ to hide latency. You predict other
-                  players ahead by about 1/2 your RTT, and when the server sees you fire things, it basically ‘fast
-                  forwards’ your projectiles from their predicted point in time (1/2 RTT ago, basically). This is done
+                For other players, we basically decide to 'split the difference' to hide latency. You predict other
+                  players ahead by about 1/2 your RTT, and when the server sees you fire things, it basically 'fast
+                  forwards' your projectiles from their predicted point in time (1/2 RTT ago, basically). This is done
                   to mitigate the effect of player movement misprediction errors, hiding some of the latency on the
                   receiving end of projectiles.
               
             
             
               
-                …
+                ...
               
             
             
               
-                This is essentially the same model that Reflex and UT4 use. We’re able to use prediction because we
-                  don’t have very precise hitboxes, we basically just have big capsules jumping around and you really
-                  don’t need pixel-perfect accuracy to hit individual hitboxes. If we did, we’d have to use a model more
-                  like Overwatch as we simply couldn’t deal with misprediction errors that bad. If you’ve ever played OW
+                This is essentially the same model that Reflex and UT4 use. We're able to use prediction because we
+                  don't have very precise hitboxes, we basically just have big capsules jumping around and you really
+                  don't need pixel-perfect accuracy to hit individual hitboxes. If we did, we'd have to use a model more
+                  like Overwatch as we simply couldn't deal with misprediction errors that bad. If you've ever played OW
                   with >200 ping (which is around where it starts doing prediction) you can see how fast the hitreg
                   starts failing when the game starts using prediction.
               
@@ -1415,7 +1415,7 @@
         
         
           11.2 Analysing netcode
-          I won’t waste my time going into a deep explanation of my findings regarding Midairs “custom tailored”
+          I won't waste my time going into a deep explanation of my findings regarding Midairs "custom tailored"
             netcode. Midair uses stock UE4 netcode. If there were any modifications made to the netcode, their impact is
             practically negligible. In fact, contextually, Midair did not require any modifications to the netcode in
             the first place to perform at an acceptable benchmark.
@@ -1442,10 +1442,10 @@
         
           12.2 Fake projectiles
           Fake projectiles (also called client-side predicted projectiles) are visual-only representations of
-            projectiles spawned immediately on the shooter’s client when they fire, before the server confirms the shot.
+            projectiles spawned immediately on the shooter's client when they fire, before the server confirms the shot.
           
-          The server runs its own authoritative simulation of the projectile separately. The client’s projectile is
-            “fake” because it doesn’t determine hit results - it just exists to mask latency.
+          The server runs its own authoritative simulation of the projectile separately. The client's projectile is
+            "fake" because it doesn't determine hit results - it just exists to mask latency.
           
             12.2.1 How it works
             
@@ -1459,7 +1459,7 @@
         
         
           12.3 How good is Midairs lag compensation?
-          At low pings (30ms or under), it’s fine. As the ping increases, the game state on the client becomes more
+          At low pings (30ms or under), it's fine. As the ping increases, the game state on the client becomes more
             and more inaccurate. The use of fake projectiles mask the perceived latency resulting in a placebo effect
             regarding the efficacy of the lag compensation.
           
@@ -1472,7 +1472,7 @@
               
             
             
-              It’s a simple trade off - a responsive game client side in return for an inaccurate game state.
+              It's a simple trade off - a responsive game client side in return for an inaccurate game state.
               The game lies to you about its real states to hide latency and feel responsive. As ping
                   increases, the game remains responsive, however, the lie becomes bigger. Sometimes, the lie
                 just happens to be accurate, and you manage to successfully land shots. However, majority of the time,
@@ -1491,8 +1491,8 @@
             
             
               No.
-              It would probably pass for UT4, but, Midair isn’t UT4.
-              In fact, there’s a few glaring issues with this lag compensation implementation, essentially leaving it
+              It would probably pass for UT4, but, Midair isn't UT4.
+              In fact, there's a few glaring issues with this lag compensation implementation, essentially leaving it
                 incomplete. One major issue being the amount of leading required remains a function of ping, which
                 defeats the purpose of lag compensation in the first place.
             
@@ -1500,9 +1500,9 @@
         
         
           12.4 How does it compare to Tribes titles
-          It’s basically the same functionality as PFT (Predict Forward Time) from Starsiege: Tribes and Interpolate
+          It's basically the same functionality as PFT (Predict Forward Time) from Starsiege: Tribes and Interpolate
             from Tribes 2, just a smoother implementation (the player models do not teleport/warp as much during
-            prediction thanks to what’s happening under the hood in UE4). This smoother implementation comes at the
+            prediction thanks to what's happening under the hood in UE4). This smoother implementation comes at the
             obvious cost of updating large positional changes slowly, which results in (unnoticeable) desync.
           Tribes: Ascend has no form of lag compensation.
           Tribes 3: Rivals uses a similar but more complete implementation that provides better overall results with
@@ -1515,7 +1515,7 @@
           13.1 Server-side rewind
           Server-side rewind (also called lag compensation via history buffers) is the industry standard approach.
             Rather than guessing where a player will be in the future on the client, the server maintains a rolling
-            history of every player’s position over recent time. When a client fires a shot and the server receives that
+            history of every player's position over recent time. When a client fires a shot and the server receives that
             input, the server rewinds world state back to the moment the client fired (accounting for ping), evaluates
             the hit against that historical snapshot, and then restores the present state.
           
@@ -1524,11 +1524,11 @@
               Accuracy is not a function of acceleration: because the server replays recorded
                 positions rather than extrapolating from velocity, the result is accurate regardless of whether the
                 target was accelerating, decelerating, or changing direction at the time of the shot.
-              The shooter hits what they aim at: from the shooter’s perspective, if they aim
+              The shooter hits what they aim at: from the shooter's perspective, if they aim
                 correctly at the target visible on their screen at the moment of firing, the shot registers. This is not
                 guaranteed under Midairs model.
               The trade-off is shifted, not eliminated: the receiver of a shot may feel they were
-                hit “around a corner” - a well-known side effect. However, this is a far more acceptable and consistent
+                hit "around a corner" - a well-known side effect. However, this is a far more acceptable and consistent
                 artefact than shots simply failing to register.
             
           
@@ -1559,7 +1559,7 @@
             be critical. Players can be skeptical. A bad product receives honest feedback. In a community-developed
             successor project, that distance does not exist. Criticising the game means criticising your friends in a
             community you depend on for social belonging. Skepticism about the netcode means implicitly questioning
-            Mabel, who everyone knows personally and who is generally liked and hailed as a “genius”. The social cost of
+            Mabel, who everyone knows personally and who is generally liked and hailed as a "genius". The social cost of
             honest scrutiny is high, and the reward is low - so almost nobody does it.
           This dynamic allowed a simple pattern to persist for years: one person made a technically
             impressive-sounding claim, people who trusted that person repeated it, and the repetition created the
@@ -1578,10 +1578,10 @@
         
           15.1 Midair community
           Unsurprisingly, the response from the Midair community has been overwhelmingly negative towards the
-            findings this article. I won’t bother to include quotes of the numerous cringe inducing responses because
+            findings this article. I won't bother to include quotes of the numerous cringe inducing responses because
             the authors are clearly deranged.
-          It seems Mabel slander will not be tolerated… despite the fact he deliberately misled a community that
-            trusted him. Or, perhaps they just can’t handle the fact the game they cherish so much is a dead,
+          It seems Mabel slander will not be tolerated... despite the fact he deliberately misled a community that
+            trusted him. Or, perhaps they just can't handle the fact the game they cherish so much is a dead,
             technically mediocre product built on borrowed code and propped up by years of unchallenged myth.
         
         
@@ -1599,8 +1599,8 @@
         
           16.1 Failure to deliver Kickstarter goals
           As mentioned in Section 5, Midair was initially
-            funded using Kickstarter, which listed “Custom Tailored Networking” as one it’s features.
-          Now that the game has released and been abandoned, let’s take a look at the list of features the
+            funded using Kickstarter, which listed "Custom Tailored Networking" as one it's features.
+          Now that the game has released and been abandoned, let's take a look at the list of features the
             Kickstarter promised, and which (if any) features were delivered.
           
             
@@ -1645,7 +1645,7 @@
               
             
           
-          Archetype Studios raised $128,416 via Kickstarter and didn’t really seem to deliver on anything they said
+          Archetype Studios raised $128,416 via Kickstarter and didn't really seem to deliver on anything they said
             they would.
         
         

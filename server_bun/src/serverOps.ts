@@ -5,11 +5,11 @@ import type { GameServer } from './GameServer.js';
 import { wallNow } from './wallClock.ts';
 import { SERVER_VERSION, SERVER_BUILD } from './version.ts';
 
-// Ops/metrics surface — totalPlayers, the server-browser card, the
+// Ops/metrics surface - totalPlayers, the server-browser card, the
 // /health row and the /metrics snapshot. GameServer is the host; these
 // take it flat (same pattern as the client *Host splits).
 
-// monitorEventLoopDelay — enabled lazily on first scrape (perf_hooks
+// monitorEventLoopDelay - enabled lazily on first scrape (perf_hooks
 // needs a live loop on Bun). Exported in ms.
 let _eld: IntervalHistogram | null = null;
 function eventLoopHist(): IntervalHistogram {
@@ -26,7 +26,7 @@ export function totalPlayers(g: GameServer): number {
   return n;
 }
   /** Server-browser card: what a master list / LAN browser displays per
-   *  host. Cheap to poll — one row per room, no per-player data. */
+   *  host. Cheap to poll - one row per room, no per-player data. */
 export function getServerInfo(g: GameServer): Record<string, unknown> {
     const uptimeS = Math.floor((wallNow() - g.ops.startedAt) / 1000);
     return {
@@ -46,7 +46,7 @@ export function getHealthStatus(g: GameServer): Record<string, unknown> {
     // stopped simulating, or the tick loop is running meaningfully late.
     // A monitor polling /health sees the failure instead of 'running'.
     const quarantined = g.tickLoop.quarantinedRooms();
-    // Bun's setInterval fires ~11ms late at baseline — degraded means the
+    // Bun's setInterval fires ~11ms late at baseline - degraded means the
     // loop is losing a real slice of the 50ms budget, not normal jitter.
     const lagBad = g.ops.tickLagSamples > 100 && g.ops.tickLagMsSum / g.ops.tickLagSamples > 20;
     const degraded = quarantined.length > 0 || lagBad;
@@ -56,12 +56,12 @@ export function getHealthStatus(g: GameServer): Record<string, unknown> {
     return Object.assign({}, {status,version: SERVER_VERSION,build: SERVER_BUILD,bun: Bun.version,players: totalPlayers(g),maxPlayers: CONFIG.globalMaxPlayers || CONFIG.maxPlayers,tickRate: CONFIG.tickRate,boot: process.env.FPS_BOOT ?? null}, (quarantined.length > 0 ? { quarantined } : {}), (lagBad ? { tickLagMsAvg: Number((g.ops.tickLagMsSum / g.ops.tickLagSamples).toFixed(1)) } : {}));
   }
 
-  /** Ops snapshot for /metrics — counts since boot plus tick-lag stats,
+  /** Ops snapshot for /metrics - counts since boot plus tick-lag stats,
    *  with per-room occupancy/ball counts for match-level observability. */
 export function getMetrics(g: GameServer): Record<string, unknown> {
     const o = g.ops;
     const now = wallNow();
-    // Event-loop stall histogram — catches what tickLag can't: ANY long
+    // Event-loop stall histogram - catches what tickLag can't: ANY long
     // task on the loop (GC, a fat message handler, sync fs). Reset per
     // scrape so each window is fresh; lazy-init since perf_hooks needs
     // a live loop. Values arrive in ns, exported in ms.
@@ -74,7 +74,7 @@ export function getMetrics(g: GameServer): Record<string, unknown> {
     eld.reset();
     const uptimeS = Math.floor((now - o.startedAt) / 1000);
     const rooms = [...g.rooms.values()].map(r => {
-      // ClientStats uplink rollup — fresh reporters only (30s covers a
+      // ClientStats uplink rollup - fresh reporters only (30s covers a
       // couple of missed sends); bots never report so they can't dilute
       // the human view. Min fps + max loss are the actionable tails.
       let n = 0, fpsSum = 0, fpsMin = Infinity, lossMax = 0, pingMax = 0;
@@ -91,7 +91,7 @@ n += 1; fpsSum += s.fps; fpsMin = Math.min(fpsMin, s.fps);
       balls: r.ballSim.ballCount,
       clientStats: n ? { n, fpsAvg: Math.round(fpsSum / n), fpsMin, lossMax, pingMax } : undefined,
       scores: r.modeSpec?.teams ? Object.assign({}, r.scores) : undefined,
-      // Bot CPU per stage as ms/sec over the last 10s window — a room
+      // Bot CPU per stage as ms/sec over the last 10s window - a room
       // melting on think/drive shows it here instead of needing a soak.
       botMs: r.bots ? {
         flagGoal: Number(r.bots.stageMs[0]!.toFixed(1)), build: Number(r.bots.stageMs[1]!.toFixed(1)),
@@ -110,7 +110,7 @@ n += 1; fpsSum += s.fps; fpsMin = Math.min(fpsMin, s.fps);
         const b = r.moveSim.uplinkBiasStats();
         return b.n > 0 || b.life.n > 0 ? b : undefined;
       })(),
-      // Since-boot judge/claim counters — the room's 15s rollup clears
+      // Since-boot judge/claim counters - the room's 15s rollup clears
       // per flush, so scrapes need the cumulative mirror.
       health: Object.fromEntries(r.healthTotal),
       };
@@ -125,13 +125,13 @@ n += 1; fpsSum += s.fps; fpsMin = Math.min(fpsMin, s.fps);
         heapUsed: Number((mem.heapUsed / 1_048_576).toFixed(1)),
         heapTotal: Number((mem.heapTotal / 1_048_576).toFixed(1)),
       },
-      // Last 10s tick-fanout window — null until a player has been connected
+      // Last 10s tick-fanout window - null until a player has been connected
       // long enough to close one.
       bandwidth: g.tickLoop.bandwidthWindow(),
       quarantined: g.tickLoop.quarantinedRooms(),
       rooms,
       joins: o.joins,
-      // Join-phase rollup — wait = upgrade→handshake (inbound starvation),
+      // Join-phase rollup - wait = upgrade→handshake (inbound starvation),
       // work = seat+worldstate emit. introDrain lives per-room in health.
       joinMs: {
         n: o.joinN,
@@ -141,35 +141,35 @@ n += 1; fpsSum += s.fps; fpsMin = Math.min(fpsMin, s.fps);
         workMax: o.joinWorkMsMax,
       },
       leaves: o.leaves,
-      // Close attribution — ws close-code histogram + pre-seat deaths;
+      // Close attribution - ws close-code histogram + pre-seat deaths;
       // settles whether a mass drop was drown(1011), timeout(1000), or
       // client-side (1006) without log spelunking.
       closeCodes: Object.fromEntries(o.closeCodes),
       closesUnseated: o.closesUnseated,
       msgsIn: o.msgsIn,
       msgsRejected: o.msgsRejected,
-      // Session lifecycle rollup — live census + per-edge totals +
+      // Session lifecycle rollup - live census + per-edge totals +
       // anomaly counters (illegal edges, rebegin-over-live, reclaim on
       // non-live). Anomalies > 0 means lifecycle code disagreed with the
-      // state machine — page on it.
+      // state machine - page on it.
       sessions: g.registry.metrics(),
       tiers: { ws: o.tierWs, wt: o.tierWt, rtc: o.tierRtc, other: o.tierOther },
       tickLagMs: {
         avg: o.tickLagSamples ? Number((o.tickLagMsSum / o.tickLagSamples).toFixed(2)) : 0,
         max: o.tickLagMsMax,
       },
-      // Deadline overruns the compensated timer skipped — nonzero means
+      // Deadline overruns the compensated timer skipped - nonzero means
       // the loop stalled hard enough to lose whole ticks (GC pause,
       // syscall storm) rather than merely running late.
       ticksDropped: o.ticksDropped ?? 0,
       eventLoopDelayMs: eldStats,
-      // Heap census — heapUsed flat while rss ratchets = allocator cache
+      // Heap census - heapUsed flat while rss ratchets = allocator cache
       // retention (Bun's libpas holds freed backing stores), not a leak.
       memory: ((): Record<string, number> => {
         const m = process.memoryUsage();
         return { rssMb: Math.round(m.rss / 1_048_576), heapUsedMb: Math.round(m.heapUsed / 1_048_576), heapTotalMb: Math.round(m.heapTotal / 1_048_576) };
       })(),
-      // Per-thread CPU (Linux /proc, undefined elsewhere) — splits "JS
+      // Per-thread CPU (Linux /proc, undefined elsewhere) - splits "JS
       // loop busy" from "native helpers busy" (GC markers/JIT/io) which
       // the cpuprofile can't see. Consumers diff successive scrapes.
       threadCpu: threadCpu(),
@@ -185,7 +185,7 @@ function threadCpu(): { tid: number; comm: string; cpuMs: number }[] | undefined
     for (const tid of readdirSync(dir)) {
       try {
         const stat = readFileSync(`${dir}/${tid}/stat`, 'utf8');
-        // comm is "(name)" possibly containing spaces — split after it.
+        // comm is "(name)" possibly containing spaces - split after it.
         const end = stat.lastIndexOf(')');
         const comm = stat.slice(stat.indexOf('(') + 1, end);
         const f = stat.slice(end + 2).split(' ');

@@ -3,7 +3,7 @@ import { InfluenceMap, IMAP_CELL } from '../../src/influenceMap.ts';
 
 // The influence map is the room's spatial memory: events splat scent,
 // scent decays on the sim clock, and bots query hotspots/quiet lanes.
-// These guarantees are what hunt/flee consumers rely on — a broken
+// These guarantees are what hunt/flee consumers rely on - a broken
 // splat ring or a missing decay silently lobotomizes both.
 
 const WORLD = 1500;
@@ -14,14 +14,14 @@ describe('scenario: influence map', () => {
     const im = new InfluenceMap(WORLD);
     im.splat(C, 'dangerA', 2);
     expect(im.value(C, 'dangerA')).toBeCloseTo(2);
-    // One cell away reads half — the spread gives bots "where the
+    // One cell away reads half - the spread gives bots "where the
     // fighting was", not just the exact tile.
     expect(im.value({ x: IMAP_CELL, y: 0, z: 0 }, 'dangerA')).toBeCloseTo(1);
-    // Other layers untouched — a death writes danger, not opportunity.
+    // Other layers untouched - a death writes danger, not opportunity.
     expect(im.value(C, 'opportunity')).toBe(0);
   });
 
-  it('decay halves scent on the sim clock — old fights fade', () => {
+  it('decay halves scent on the sim clock - old fights fade', () => {
     const im = new InfluenceMap(WORLD);
     im.splat(C, 'traffic', 1);
     const v0 = im.value(C, 'traffic');
@@ -42,7 +42,7 @@ describe('scenario: influence map', () => {
 
   it('quietestDir points away from the hot side of the ring', () => {
     const im = new InfluenceMap(WORLD);
-    // Hot underfoot, cold on the far edge — the escape read picks the
+    // Hot underfoot, cold on the far edge - the escape read picks the
     // first unscented cell it scans, which sits on the west/north edge.
     im.splat(C, 'dangerA', 4);
     const d = im.quietestDir(C, 'dangerA', 5);

@@ -57,20 +57,20 @@ footer{margin-top:18px;display:flex;justify-content:space-between;font:11px ui-m
 }
 </style></head><body>
 <div class="wrap">
-<header><h1>SERVER <b>BROWSER</b></h1><span class="host" id="host">—</span></header>
+<header><h1>SERVER <b>BROWSER</b></h1><span class="host" id="host"> - </span></header>
 <div class="online">
-  <div class="stat"><b><i id="nplay">–</i></b><span>online</span></div>
-  <div class="stat"><b><i id="nrooms">–</i></b><span>live rooms</span></div>
-  <div class="stat"><b><i id="nhum">–</i></b><span>playing</span></div>
+  <div class="stat"><b><i id="nplay"> - </i></b><span>online</span></div>
+  <div class="stat"><b><i id="nrooms"> - </i></b><span>live rooms</span></div>
+  <div class="stat"><b><i id="nhum"> - </i></b><span>playing</span></div>
 </div>
 <table><thead><tr>
   <th>server</th><th>mode</th><th>map</th><th>players</th>
 </tr></thead><tbody id="rows"></tbody></table>
 <div id="online-players" style="margin-top:18px;display:none">
   <div style="font:600 10px ui-monospace,monospace;letter-spacing:.18em;text-transform:uppercase;color:var(--dim);margin-bottom:8px">online players</div>
-  <div id="player-list" style="font:13px ui-monospace,monospace;color:var(--bright);line-height:1.6">—</div>
+  <div id="player-list" style="font:13px ui-monospace,monospace;color:var(--bright);line-height:1.6"> - </div>
 </div>
-<footer><span id="stamp">—</span><span id="ver">—</span></footer>
+<footer><span id="stamp"> - </span><span id="ver"> - </span></footer>
 </div>
 <script>
 const API='https://play.jprice.app';
@@ -78,7 +78,7 @@ const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;',
 // Long mode names abbreviate in the badge; short ones stay verbatim.
 const MODE_SHORT={headhunt:'HH',conquest:'CONQ',infestation:'INF',deathball:'DB',rabbit:'RBT',teamrabbit:'TRBT'};
 const modeShort=m=>MODE_SHORT[m]||m;
-/* Last rendered room-table HTML — skip the innerHTML write when a poll
+/* Last rendered room-table HTML - skip the innerHTML write when a poll
    changes nothing (avoids a full re-flow every 5s). */
 let lastRowsHtml='';
 async function tick(){
@@ -88,15 +88,15 @@ async function tick(){
    (await fetch(API+'/rooms',{cache:'no-store'})).json(),
    (await fetch(API+'/health',{cache:'no-store'})).json()]);
    document.getElementById('host').textContent='v'+(h.version||'?');
-  // ONLINE = seated humans (sockets) — h.players counts bots too.
-  // PLAYING = a position claim in the last 90s — a parked hidden-tab
+  // ONLINE = seated humans (sockets) - h.players counts bots too.
+  // PLAYING = a position claim in the last 90s - a parked hidden-tab
   // client keeps its seat but doesn't read as "someone online".
   document.getElementById('nplay').textContent=rooms.reduce((a,r)=>a+(r.humans||0),0);
   document.getElementById('nrooms').textContent=rooms.length;
   document.getElementById('nhum').textContent=rooms.reduce((a,r)=>a+(r.active??r.humans??0),0);
   const sorted=[...rooms].sort((a,b)=>((b.active??b.humans)-(a.active??a.humans))||(b.players-a.players));
   const html=sorted.length?sorted.map(r=>{
-   // Headline = humans/max — bots never inflate the seat count (an
+   // Headline = humans/max - bots never inflate the seat count (an
    // all-bot room used to read 12/32 with a small "0" footnote). The
    // red-full test still counts bodies: a 32/32 bot room refuses joins.
    const full=r.players>=r.maxPlayers;
@@ -104,11 +104,11 @@ async function tick(){
    return '<tr>'+
     '<td><span class="rname">'+esc(r.name)+'</span></td>'+
     '<td><span class="mode'+(r.mode?'':' empty-mode')+'">'+esc(modeShort(r.mode||'arena'))+'</span></td>'+
-    '<td class="map">'+esc(r.map||'—')+'</td>'+
+    '<td class="map">'+esc(r.map||' - ')+'</td>'+
     '<td class="occ'+(full?' full':'')+'">'+r.humans+'/'+r.maxPlayers+
       (bots?` <span class="bots">(${bots})</span>`:'')+
       (r.spectators?`<small>${r.spectators} spec</small>`:'')+'</td></tr>';
-  }).join(''):'<tr><td colspan="4" class="empty">no live rooms — the first join mints one</td></tr>';
+  }).join(''):'<tr><td colspan="4" class="empty">no live rooms - the first join mints one</td></tr>';
   if(html!==lastRowsHtml){document.getElementById('rows').innerHTML=html;lastRowsHtml=html;}
   const seen=new Set();const humans=[];
   for(const r of sorted){for(const n of (r.names||[])){if(!n||!n.id||String(n.id).startsWith('BOT-')){continue;}if(seen.has(n.id)){continue;}seen.add(n.id);humans.push(esc(n.name||n.id));}}

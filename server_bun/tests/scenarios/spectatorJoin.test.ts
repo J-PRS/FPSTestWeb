@@ -3,7 +3,7 @@ import type { ServerMessage } from '../../../shared/protocol.ts';
 import { mkRoom, step, watch } from './harness.ts';
 
 describe('scenario: spectator join', () => {
-  it('a watcher gets the world but no body — no playerJoined, no localPlayerState', () => {
+  it('a watcher gets the world but no body - no playerJoined, no localPlayerState', () => {
     const room = mkRoom({
       mode: 'ctf', bots: 2,
       bases: { alpha: { x: -70, y: 60, z: 0 }, bravo: { x: 70, y: 60, z: 0 } },
@@ -24,7 +24,7 @@ describe('scenario: spectator join', () => {
     expect(gs!.team).toBeUndefined();
     expect(sent.some((m) => m.type === 'ballRoster')).toBe(true);
     expect(sent.some((m) => m.type === 'crawlRoster')).toBe(true);
-    // No player record exists for a spectator — nothing may announce one.
+    // No player record exists for a spectator - nothing may announce one.
     expect(w.count('playerJoined')).toBe(0);
     expect(room.players.getPlayer('SPEC')).toBeUndefined();
   });

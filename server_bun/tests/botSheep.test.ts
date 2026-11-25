@@ -1,7 +1,7 @@
 import { expect, it } from 'bun:test';
 import { SheepCore, type SheepSample } from '../../shared/botSheep.ts';
 
-// SheepCore runs on sim time only — step(dt) is the whole clock, so every
+// SheepCore runs on sim time only - step(dt) is the whole clock, so every
 // expectation below is exact arithmetic, no wall-clock tolerance.
 
 const parked: SheepSample = {
@@ -12,7 +12,7 @@ const tribesing: SheepSample = {
   ...parked, vel: { x: 40, y: 0, z: 0 }, jetting: true,
 };
 
-it('unproven bodies read a full meter — llama until proven', () => {
+it('unproven bodies read a full meter - llama until proven', () => {
   const c = new SheepCore();
   expect(c.of('ghost')).toBe(100);
 });
@@ -22,11 +22,11 @@ it('a parked body with no destination stays pinned at the cap', () => {
   c.step(1);
   const v = c.tick('a', parked);
   expect(v.meter).toBe(100);
-  expect(v.newlyMaxed).toBe(false); // starts at the cap — not a rise
+  expect(v.newlyMaxed).toBe(false); // starts at the cap - not a rise
   expect(v.crossedHigh).toBe(false);
 });
 
-it('real play drains at the rate cap — never more than 30/s', () => {
+it('real play drains at the rate cap - never more than 30/s', () => {
   const c = new SheepCore();
   c.step(1);
   // 40 m/s + jetting → tribesing; base = -min(12 + 40*0.6 + 15, 30) = -30
@@ -47,7 +47,7 @@ it('proven play buys ~20s of trickle-charge grace', () => {
   expect(v.meter).toBe(52); // excused → +2/s, not the parked +18/s
 });
 
-it('slamming to a deadstop bleeds once — the instant E drop signature', () => {
+it('slamming to a deadstop bleeds once - the instant E drop signature', () => {
   const c = new SheepCore();
   c.step(1);
   c.tick('a', tribesing); // mech 800 recorded
@@ -58,17 +58,17 @@ it('slamming to a deadstop bleeds once — the instant E drop signature', () => 
   expect(v.why.bleed).toBeCloseTo(8, 9);
 });
 
-it('uphill transit is not a bleed — only landing near a deadstop counts', () => {
+it('uphill transit is not a bleed - only landing near a deadstop counts', () => {
   const c = new SheepCore();
   c.step(1);
   c.tick('a', tribesing); // mech 800 recorded
   c.set('a', 50);
   c.step(1);
-  // 40→10 m/s climbing a slope: mech 800→50, still carrying speed —
+  // 40→10 m/s climbing a slope: mech 800→50, still carrying speed - 
   // a route's gravity bill, not the llama tell.
   const v = c.tick('a', { ...parked, vel: { x: 10, y: 0, z: 0 }, jetting: true, dt: 1 });
   expect(v.why.bleed).toBe(0);
-  // …then the same body actually deadstops on the next tick.
+  // ...then the same body actually deadstops on the next tick.
   const v2 = c.tick('a', { ...parked, jetting: true });
   expect(v2.why.bleed).toBeCloseTo(4, 9); // mech 50→0 → 50*0.08
 });
@@ -108,7 +108,7 @@ it('newlyMaxed fires once on the rise into the cap', () => {
 it('the coverage window debits a body claiming a dest it never reaches', () => {
   const c = new SheepCore();
   // First call opens the 5s window; five stationary seconds under a
-  // hasDest claim owe 20 — no dest claim, no debit.
+  // hasDest claim owe 20 - no dest claim, no debit.
   expect(c.coverageDebit('a', parked.pos, true, 0)).toBe(0);
   expect(c.coverageDebit('a', parked.pos, true, 5001)).toBe(20);
   // Window reset: real displacement clears the next period.
@@ -116,7 +116,7 @@ it('the coverage window debits a body claiming a dest it never reaches', () => {
   expect(c.coverageDebit('a', { x: 80, y: 0, z: 0 }, true, 10003)).toBe(0); // 80m covered
 });
 
-it('clear() is a fresh leash — every per-id cell resets', () => {
+it('clear() is a fresh leash - every per-id cell resets', () => {
   const c = new SheepCore();
   c.step(1);
   c.tick('a', tribesing);

@@ -1,4 +1,4 @@
-# Juggernaut "bld" — hand-modeled plate rig built in Blender, sourced
+# Juggernaut "bld" - hand-modeled plate rig built in Blender, sourced
 # from a .blend for progressive work. Rigid plates skinned 100% to one
 # bone (armor articulates, doesn't stretch); skeleton + all clips are
 # brute's, imported from class_brute.glb.
@@ -19,7 +19,7 @@ bpy.ops.wm.read_factory_settings(use_empty=True)
 bpy.ops.import_scene.gltf(filepath=SRC)
 
 arm = next(o for o in bpy.data.objects if o.type == 'ARMATURE')
-# strip brute meshes — armature + actions stay, so every clip exports
+# strip brute meshes - armature + actions stay, so every clip exports
 for o in [o for o in bpy.data.objects if o.type == 'MESH']:
     bpy.data.objects.remove(o, do_unlink=True)
 
@@ -27,7 +27,7 @@ ARMOR = bpy.data.materials.new('armor'); ARMOR.diffuse_color = (0.32, 0.35, 0.38
 DARK = bpy.data.materials.new('dark');   DARK.diffuse_color = (0.13, 0.14, 0.15, 1)
 ACCENT = bpy.data.materials.new('accent'); ACCENT.diffuse_color = (0.6, 0.15, 0.1, 1)
 
-# Authored frame is already Blender-frame (+X left, -Y front, +Z up) —
+# Authored frame is already Blender-frame (+X left, -Y front, +Z up) -
 # the same coords the .mjs builder feeds its toGltf step, so identity.
 def conv(p): return tuple(p)
 
@@ -66,7 +66,7 @@ def cyl(name, c, r, h, bone, mat, n=8, bevel=0.02):
     return plate(name, vs, fs, bone, mat, bevel)
 
 def dome(name, c, r, bone, mat, segs=8, rings=4, bevel=0.02, squash=(1,1,1), span=0.62):
-    # shell swept from pole down past the equator — span 0.5 = hemisphere,
+    # shell swept from pole down past the equator - span 0.5 = hemisphere,
     # 0.62 wraps below it so pauldrons read as bells, not caps.
     x, y, z = c
     vs, fs = [], []
@@ -86,7 +86,7 @@ def dome(name, c, r, bone, mat, segs=8, rings=4, bevel=0.02, squash=(1,1,1), spa
     return plate(name, vs, fs, bone, mat, bevel)
 
 def loft(name, rings_def, bone, mat, segs=8, bevel=0.02):
-    # rings_def: [(cy, cz, rx, ry)] bottom→top — lofted armor shell,
+    # rings_def: [(cy, cz, rx, ry)] bottom→top - lofted armor shell,
     # the thing a box can never do: chest taper, flared cuirass.
     vs, fs = [], []
     for ry_, cz, rx, ry in rings_def:
@@ -131,7 +131,7 @@ for s, sx in (('l', 1), ('r', -1)):
     slab(f'thumb_{s}', [sx*0.97, -0.07, 1.43], [0.04,0.05,0.06], 'hand_'+s, DARK, 0.02)
     slab(f'spike_{s}', [sx*0.44, 0.03, 1.85], [0.06,0.06,0.09], 'clavicle_'+s, ACCENT, 0.02)
 
-# torso: lofted cuirass — waist narrow, chest flares, a real breastplate
+# torso: lofted cuirass - waist narrow, chest flares, a real breastplate
 loft('pelvis', [([0, 0], 0.86, 0.32, 0.2), ([0, 0.02], 1.06, 0.3, 0.2)], 'pelvis', DARK, 8, 0.05)
 slab('belt', [0, -0.04, 1.0], [0.37,0.23,0.05], 'pelvis', ARMOR, 0.03)
 slab('cod', [0, -0.12, 0.86], [0.14,0.1,0.1], 'pelvis', ARMOR, 0.04)
@@ -143,14 +143,14 @@ loft('chest', [([0, -0.02], 1.34, 0.34, 0.26),
 slab('chestplate', [0, -0.32, 1.5], [0.3,0.06,0.12], 'spine_03', ARMOR, 0.03)
 slab('back_hi', [0, 0.27, 1.52], [0.4,0.1,0.16], 'spine_03', DARK, 0.07)
 slab('back_lo', [0, 0.22, 1.3], [0.34,0.1,0.13], 'spine_03', DARK, 0.06)
-# backpack landmark + jet canisters — cylinders where cylinders belong
+# backpack landmark + jet canisters - cylinders where cylinders belong
 slab('pack', [0, 0.34, 1.55], [0.22,0.1,0.2], 'spine_03', DARK, 0.05)
 cyl('jet_l', [-0.14, 0.38, 1.62], 0.06, 0.3, 'spine_03', DARK, 8, 0.02)
 cyl('jet_r', [0.14, 0.38, 1.62], 0.06, 0.3, 'spine_03', DARK, 8, 0.02)
 slab('vent_l', [-0.14, 0.4, 1.78], [0.05,0.04,0.06], 'spine_03', ACCENT, 0.01)
 slab('vent_r', [0.14, 0.4, 1.78], [0.05,0.04,0.06], 'spine_03', ACCENT, 0.01)
 
-# gorget + helm dome — pilot-scale, tucked between pauldrons
+# gorget + helm dome - pilot-scale, tucked between pauldrons
 cyl('gorget', [0, 0.01, 1.74], 0.24, 0.36, 'neck_01', DARK, 10, 0.04)
 dome('helm', [0, 0.02, 1.82], 0.21, 'head', ARMOR, 8, 4, 0.04, (1,1,1.1))
 slab('visor', [0, -0.19, 1.94], [0.18,0.04,0.035], 'head', DARK, 0.02)

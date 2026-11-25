@@ -66,7 +66,7 @@ def solve(assign):
 
 # cap classification: a cap face is flat in BOTH directions; a side face
 # has a strong gradient along some axis (the horizon). capScore = max
-# directional gradient — the two lowest faces are the caps.
+# directional gradient - the two lowest faces are the caps.
 def grads(n):
     px = imgs[n].tobytes(); S = imgs[n].size[0]
     rows=[sum(px[r*S*3+c] for c in range(S*3))/(S*3) for r in range(S)]

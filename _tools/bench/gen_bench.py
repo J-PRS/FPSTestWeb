@@ -199,7 +199,7 @@ def synth_par(N, seed, freq, detail, elong, tilt, warp, bowlR, bowlDepth, platea
 def priority_flood(h, N):
     f = h.copy()
     done = np.zeros(N * N, np.uint8)
-    # Two-array min-heap (height, idx) — the JS version packs h*1e7+i into
+    # Two-array min-heap (height, idx) - the JS version packs h*1e7+i into
     # one number which corrupts the index once a filled cell hits ≥1.0.
     CAP = N * N * 9
     heap_h = np.empty(CAP, np.float64)

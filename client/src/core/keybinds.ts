@@ -1,5 +1,5 @@
 /**
- * Rebindable key map — the single source of truth for gameplay binds.
+ * Rebindable key map - the single source of truth for gameplay binds.
  * Actions are semantic (what the key DOES), stored as KeyboardEvent.code
  * or 'Mouse0'..'Mouse4' for buttons. Persisted in settings as a compact
  * "action=code,action=code" string; unknown/missing actions fall back to
@@ -32,7 +32,7 @@ export const BIND_DEFS: BindDef[] = [
   { action: 'melee',   label: 'Melee',         def: 'KeyE' },
   { action: 'camera',  label: 'Third person',  def: 'KeyZ' },
   { action: 'skill',   label: 'Skill',         def: 'KeyQ' },
-  // VGS owns V (Tribes convention) — spectate lives on P.
+  // VGS owns V (Tribes convention) - spectate lives on P.
   { action: 'spectate', label: 'Spectator fly', def: 'KeyP' },
   { action: 'sidearm',     label: 'Sidearm (hold)',   def: 'KeyF' },
   { action: 'deploy',      label: 'Deploy pack item', def: 'KeyX' },
@@ -56,7 +56,7 @@ function parseSaved(raw: string): Partial<Record<BindAction, string>> {
   const out: Partial<Record<BindAction, string>> = {};
   for (const pair of raw.split(',')) {
     const [k, v] = pair.split('=');
-    // spectate=V predates VGS taking V — drop the stale save so it falls
+    // spectate=V predates VGS taking V - drop the stale save so it falls
     // through to the new default instead of colliding with the menu.
     if (k && v && k in DEFAULTS && !(k === 'spectate' && v === 'KeyV')) {out[k as BindAction] = v;}
   }
@@ -69,7 +69,7 @@ export function codeFor(action: BindAction): string {
   return binds[action];
 }
 
-/** Does this event code fire this action? Shift binds match either Shift —
+/** Does this event code fire this action? Shift binds match either Shift - 
  *  left/right pairs are one key to the player even though the browser
  *  reports two codes. */
 export function matchCode(action: BindAction, code: string): boolean {
@@ -91,7 +91,7 @@ function persist(): void {
 
 
 
-/** Rebind an action. If the code was bound elsewhere the actions swap —
+/** Rebind an action. If the code was bound elsewhere the actions swap - 
  *  players expect the stolen key to go back to the thing that lost it. */
 export function rebind(action: BindAction, code: string): void {
   const old = binds[action];
@@ -129,7 +129,7 @@ export function codeLabel(code: string): string {
 
 // ---- Rebind capture -------------------------------------------------------
 // One-shot "press any key" grab. Capture-phase + stopImmediatePropagation so
-// the grabbed key never reaches gameplay/menu listeners — Esc cancels.
+// the grabbed key never reaches gameplay/menu listeners - Esc cancels.
 
 let capturing = false;
 
@@ -162,7 +162,7 @@ export function captureNextInput(onDone: (code: string | null) => void): void {
 }
 
 /** Menu close path: a stranded capture would eat the next gameplay
- *  keypress — cancel it so the bind stays unchanged. */
+ *  keypress - cancel it so the bind stays unchanged. */
 export function cancelCapture(): void {
   cancelActive?.();
 }

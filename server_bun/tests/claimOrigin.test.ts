@@ -9,7 +9,7 @@ import { wallNow } from '../src/wallClock.ts';
 // Instant-attack origins are claim-driven: melee/LG/lance/repair send the
 // eye point the shot left from, and the server trusts it only inside
 // honest reach of the measured-uplink window (≤3m of a recorded body
-// sample). Beyond that the origin clamps to history — no transit
+// sample). Beyond that the origin clamps to history - no transit
 // heuristic estimates where the shooter "probably" was.
 
 function harness() {
@@ -34,7 +34,7 @@ describe('claim-driven instant origins', () => {
     combat.handleShotFired('p1', {
       type: 'shotFired', weaponType: WeaponType.Melee,
       dir: { x: 0, y: 0, z: 1 },
-      pos: { x: 1.5, y: 10, z: 0 }, // 1.5m off the body — honest muzzle
+      pos: { x: 1.5, y: 10, z: 0 }, // 1.5m off the body - honest muzzle
     });
     expect(events[0]?.pos).toEqual({ x: 1.5, y: 10, z: 0 });
   });
@@ -74,7 +74,7 @@ describe('claim-driven instant origins', () => {
       { t: (now - 50) as never, x: AT.x, y: AT.y, z: AT.z, vx: 0, vy: 0, vz: 0 },
     );
     // The cheat: claim the shot fired 1.6s ago, at the spot we already
-    // left — "peek, retreat, keep swinging from the exposed spot".
+    // left - "peek, retreat, keep swinging from the exposed spot".
     combat.handleShotFired('p1', {
       type: 'shotFired', weaponType: WeaponType.Melee,
       dir: { x: 0, y: 0, z: 1 },
@@ -84,7 +84,7 @@ describe('claim-driven instant origins', () => {
     // No transit deps → the bound is the join-grace floor (~400ms): the
     // 1.6s-old sample is outside the window, so the claimed 30m-away
     // spot can't anchor. The origin lands on the interpolated 400ms
-    // body point — meters of drift, not the teleported swing.
+    // body point - meters of drift, not the teleported swing.
     expect(events[0]?.pos?.x).toBeLessThan(6);
   });
 

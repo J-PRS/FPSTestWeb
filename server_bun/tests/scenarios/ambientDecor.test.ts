@@ -2,7 +2,7 @@ import { describe, it, expect } from 'bun:test';
 import { mkRoom, step } from './harness.ts';
 
 describe('scenario: ambient is decor only', () => {
-  it('ambient caps never create server creatures — interactivity goes through `creatures`', () => {
+  it('ambient caps never create server creatures - interactivity goes through `creatures`', () => {
     // JP's rule: anything interactive must be server-shared; ambient is
     // client-side dressing. Lock it so a spec can't smuggle living things
     // into the decor channel.

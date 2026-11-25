@@ -21,7 +21,7 @@ import { crc32, FRAME_SIZE, FRAME_SIZE_V7, PROJECTILE_EVENT_SIZE, TARGET_EVENT_S
 // with 1 <= formatVersion <= DEMO_FORMAT_VERSION. Each version bump that adds
 // header fields must be gated with `if (formatVersion >= N)` so older files
 // parse correctly. Frame and event structures are fixed-size and have never
-// changed between versions — if a future version changes them, add per-version
+// changed between versions - if a future version changes them, add per-version
 // size constants and a version-gated read path.
 //
 // Version history:
@@ -29,17 +29,17 @@ import { crc32, FRAME_SIZE, FRAME_SIZE_V7, PROJECTILE_EVENT_SIZE, TARGET_EVENT_S
 //   v2: added projectileLifetime (float32) at end of header
 //   v3: added room/mode/playerName strings at end of header, plus roster
 //       (player names) and remoteFrames sections after targetEvents
-//   v4: appended weaponType (u8) to each frame record — older files read
+//   v4: appended weaponType (u8) to each frame record - older files read
 //       at the 48-byte record size and default weaponType to 0
 //   v5: tagged trailer sections (embedded heightmap)
 //   v6: appended targetType (u8) to each projectileEvent record (older
 //       files read at 59 bytes, default 0 = ball lane) and appended
 //       tableHash (u32) at end of header
-//   trailer: SECTION_SNAP seek checkpoints — versionless by design (old
+//   trailer: SECTION_SNAP seek checkpoints - versionless by design (old
 //       readers skip the tag); files without it seek replay-from-0.
 // ---------------------------------------------------------------------------
 
-// Reader half of the demo codec — bounds-checked cursor + record readers
+// Reader half of the demo codec - bounds-checked cursor + record readers
 // + deserialize(). The writer lives in demoWriter.ts.
 // Little-endian cursor over an ArrayBuffer with bounds checking.
 class Reader {
@@ -232,7 +232,7 @@ function readTargetEvents(r: Reader): TargetEvent[] {
 function readRoster(r: Reader): DemoRosterEntry[] {
   r.ensure(2, 'roster count');
   const count = r.u16();
-  // u16 field max — roster entries also come from kill-marker adoption,
+  // u16 field max - roster entries also come from kill-marker adoption,
   // not just live remotes, so a long recording's join churn can exceed 256.
   if (count > 65_535) {throw new Error(`Invalid roster count: ${count} (max 65535)`);}
   const roster: DemoRosterEntry[] = Array.from({ length: count });
@@ -334,7 +334,7 @@ function readHmapSection(r: Reader, len: number): DemoHeightmap {
   }
   const data = r.bytes(dataLen);
   const hmap: DemoHeightmap = { gridN, heightScale, worldScale, srcHash, data: data.slice() };
-  // Corrections tail (v8+): finer-grid peak-preserving deltas — absent
+  // Corrections tail (v8+): finer-grid peak-preserving deltas - absent
   // in older sections, which end right after the grid data.
   const corrRemaining = len - (before - r.remaining);
   if (corrRemaining >= 6) {

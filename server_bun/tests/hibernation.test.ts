@@ -13,7 +13,7 @@ const fakeWs = () => ({
 // oxlint-disable-next-line no-explicit-any
 } as any);
 
-// An audience-less room must freeze — bots alone don't count as watchers,
+// An audience-less room must freeze - bots alone don't count as watchers,
 // and a bot-only 'default' would sim creatures/balls forever. A joining
 // human wakes it on the very next tick.
 describe('room hibernation', () => {

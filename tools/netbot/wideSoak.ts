@@ -1,9 +1,9 @@
-// Wide WAN soak — R rooms × B bots over real wss, join-paced under the
-// server's 20/min/IP flood guard (a 1013 close kills a bot for good —
+// Wide WAN soak - R rooms × B bots over real wss, join-paced under the
+// server's 20/min/IP flood guard (a 1013 close kills a bot for good - 
 // join pace is the whole trick). Usage:
 //   bun tools/netbot/wideSoak.ts --url wss://play.jprice.app:8443/ws \
 //       --rooms 10 --bots 24 --seconds 90 --pace 3400
-// NOTE (fleet, 2026-11-07): play.jprice.app/ws on :443 is the DIRECTOR —
+// NOTE (fleet, 2026-11-07): play.jprice.app/ws on :443 is the DIRECTOR - 
 // it 404s. Resolve a real worker first: GET
 // https://play.jprice.app/join?room=X → {url:"wss://host:8443/ws",...}.
 import { LatencyLink } from './latency.ts';
@@ -21,11 +21,11 @@ const PER = arg('--bots', 24, Number);
 const SECONDS = arg('--seconds', 90, Number);
 const PACE = arg('--pace', 3400, Number); // ms between connects, global
 // --join-parallel N: connect N bots concurrently per wave (join-burst
-// test — the launch-day herd shape; default 1 keeps the WAN-polite
+// test - the launch-day herd shape; default 1 keeps the WAN-polite
 // serial pace the flood guard expects).
 const JOIN_PAR = arg('--join-parallel', 1, Number);
 const ROOMBASE = arg('--roombase', 'stress', String);
-// Ops admin token — bypasses the 20/min/IP join flood guard on the
+// Ops admin token - bypasses the 20/min/IP join flood guard on the
 // server (SessionManager). Lets a single-box fleet burst instead of
 // pacing. --pace still spreads handshakes; 5-50ms is plenty with it.
 const KEY = arg('--key', process.env.FPS_ADMIN_TOKEN ?? '', String);
@@ -58,8 +58,8 @@ const joinMs: number[] = [];
 const joinOne = async (b: (typeof bots)[0]): Promise<void> => {
   const c0 = Date.now();
   try { await b.nc.connect(); joined++; b.bot.start(); }
-  catch { /* socket error — count at the end */ }
-  // Time-to-first-gameState is the user-facing "how fast am I in" — but
+  catch { /* socket error - count at the end */ }
+  // Time-to-first-gameState is the user-facing "how fast am I in" - but
   // waiting for it serializes the wave (a slow server turns every wave
   // into join latency × bots/parallel). Detach the poll: the join phase
   // runs at connect speed and we still keep the latency stat.
@@ -75,10 +75,10 @@ for (let w = 0; w < bots.length; w += JOIN_PAR) {
 }
 joinMs.sort((a, b) => a - b);
 const jq = (q: number): number => joinMs[Math.min(joinMs.length - 1, Math.floor(joinMs.length * q))]!;
-console.log(`join phase done: ${joined}/${bots.length} connected in ${((Date.now() - t0) / 1000).toFixed(0)}s — first-gameState p50=${jq(0.5)}ms p95=${jq(0.95)}ms max=${joinMs[joinMs.length - 1]}ms`);
+console.log(`join phase done: ${joined}/${bots.length} connected in ${((Date.now() - t0) / 1000).toFixed(0)}s - first-gameState p50=${jq(0.5)}ms p95=${jq(0.95)}ms max=${joinMs[joinMs.length - 1]}ms`);
 await new Promise((r) => setTimeout(r, SECONDS * 1000));
 
-// Snapshot BEFORE teardown — b.nc.close() is what sets nc.closed, so
+// Snapshot BEFORE teardown - b.nc.close() is what sets nc.closed, so
 // counting after it always reads 100% and kills the reclaim signal.
 const snap = bots.map((b) => ({ room: b.room, t: { ...b.nc.tel, rejects: new Map(b.nc.tel.rejects) }, closed: b.nc.closed, closeInfo: b.nc.closeInfo }));
 for (const b of bots) { b.bot.stop(); b.nc.close(); }

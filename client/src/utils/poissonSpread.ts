@@ -1,4 +1,4 @@
-// Poisson-disc sampling on the unit disc — even weapon-spread coverage
+// Poisson-disc sampling on the unit disc - even weapon-spread coverage
 // without the clumping uniform random cones produce (the "flak cannon
 // looks streaky" problem). Points are sampled once per count and cached;
 // callers rotate by a random angle per shot so the pattern isn't static.

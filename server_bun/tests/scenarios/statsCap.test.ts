@@ -2,7 +2,7 @@ import { describe, it, expect } from 'bun:test';
 import { weaponStats } from '../../src/weaponStats.ts';
 
 // Mode names (join/switchRoom word), 'w<weaponType>' sources, and
-// death-cell coords are all client-shaped — without cardinality caps each
+// death-cell coords are all client-shaped - without cardinality caps each
 // minted unbounded map keys in memory and in the jsonl rollup.
 describe('scenario: weaponStats cardinality caps', () => {
   it('mode keys cap at 64 across every per-mode table', () => {
@@ -16,7 +16,7 @@ describe('scenario: weaponStats cardinality caps', () => {
   });
 
   it('source keys fold into "other" past 64', () => {
-    // 'capmode_0' was admitted by the first test — a fresh mode name past
+    // 'capmode_0' was admitted by the first test - a fresh mode name past
     // the cap would be rejected by modeOk before the source fold matters.
     for (let i = 0; i < 80; i++) {
       weaponStats.recordTtk('capmode_0', `w${i}`, 100);

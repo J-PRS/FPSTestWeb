@@ -1,13 +1,13 @@
 /**
- * evoSkill.ts — skill-dial evolution pit. Unlike hhEvo (whole-team build
+ * evoSkill.ts - skill-dial evolution pit. Unlike hhEvo (whole-team build
  * scored on headhunt margin), each genome is a BotTierMods row applied
  * continuously (floats, not tier names) to a slice of one FFA room's
  * bots, and fitness reads what the user actually asked about:
  *
- *   HA%      — hits / shots, per genome (botShot + hit room events)
- *   energy   — mean energy-pool fill sampled once per sim-second, plus
+ *   HA% - hits / shots, per genome (botShot + hit room events)
+ *   energy - mean energy-pool fill sampled once per sim-second, plus
  *              dry-out transitions (energy reaches 0 while previously
- *              >0 — the "ran the tank empty" moments)
+ *              >0 - the "ran the tank empty" moments)
  *
  * Every bot in a dm match carries a genome; they frag each other, so a
  * genome's numbers are earned against dodging targets, not dummies.
@@ -17,7 +17,7 @@
  *   bun _tools/sweeps/evoSkill.ts                      # 6 genomes, 4 gens
  *   bun _tools/sweeps/evoSkill.ts --gens 8 --bots 16 --mins 4
  *
- * Appends JSONL per generation to _tools/sweeps/out/evoSkill.jsonl —
+ * Appends JSONL per generation to _tools/sweeps/out/evoSkill.jsonl -
  * each line carries every genome's full metric row, so "which dial
  * moved HA%" is answerable by diffing winners vs losers across gens.
  */
@@ -43,14 +43,14 @@ const MINS = Number(arg('mins', 3));
 const SEED = Number(arg('seed', 1));
 const ARENA = Number(arg('arena', 250));
 const WE = Number(arg('we', 0.5));        // energy weight in fitness
-// --pure <WeaponName>: every slot on every bot holds the same gun —
+// --pure <WeaponName>: every slot on every bot holds the same gun -
 // kills the weapon-mix confound in HA%. --map <name>: real terrain
-// (maps/<name>.bin+.json) instead of the flat harness field — the
+// (maps/<name>.bin+.json) instead of the flat harness field - the
 // energy axis only means anything with real skiing to fuel it.
 const PURE = arg('pure', '');
 const MAP = arg('map', '');
 // --inject aim=1.45,jit=0.5,temp=1.3,react=0.45: pin a named genome
-// into slot 0 — e.g. the impossible tier row — as a fixed ceiling probe.
+// into slot 0 - e.g. the impossible tier row - as a fixed ceiling probe.
 const INJECT = arg('inject', '');
 // --fit air|ha|mech: fitness numerator - air = ha+a share (default),
 // ha = the >5m bucket alone, mech = mean ½v²+g·h per unit mass
@@ -76,7 +76,7 @@ const CLAMP: Record<keyof Genome, [number, number]> = {
   aim: [0.4, 1.6], move: [0.5, 1.5], react: [0.3, 2.5], jitter: [0.3, 2.5], temper: [0.6, 1.5], thrift: [0, 0.95], airLove: [0, 1],
 };
 
-// Own mulberry32 — NEVER botRand: the room's seeded stream must draw
+// Own mulberry32 - NEVER botRand: the room's seeded stream must draw
 // the identical sequence with or without this driver running.
 function prng(seed: number): () => number {
   let a = seed >>> 0;
@@ -109,7 +109,7 @@ const mutate = (g: Genome): Genome => {
 interface Metrics { asw: Record<'ha' | 'a' | 's' | 'w' | 'st' | 'i', number>; kills: number; deaths: number; eSum: number; eN: number; dry: number; prevE: Map<string, number>; mechSum: number; mechN: number }
 const mkMetrics = (): Metrics => ({ asw: { ha: 0, a: 0, s: 0, w: 0, st: 0, i: 0 }, kills: 0, deaths: 0, eSum: 0, eN: 0, dry: 0, prevE: new Map(), mechSum: 0, mechN: 0 });
 const bucket = (alt: number, speed: number, skiing: boolean, onGround: boolean): keyof Metrics['asw'] => {
-  // onGround is the authority — sim pos rides ~1.5m above the surface
+  // onGround is the authority - sim pos rides ~1.5m above the surface
   // (eye/body offset), so a raw altitude check buckets standing bots
   // as airborne. Air splits ha/a on altitude; ground splits i/st/s/w.
   if (!onGround) {return alt > 5 ? 'ha' : 'a';}
@@ -124,13 +124,13 @@ const bucket = (alt: number, speed: number, skiing: boolean, onGround: boolean):
  *  the genome on the first pressure tick. */
 function applyGenome(s: BotSkill, g: Genome): void {
   s.baseMods = { aim: g.aim, move: g.move, react: g.react, jitter: g.jitter, temper: g.temper };
-  Object.assign(s.mods, s.baseMods); // mods is readonly — mutate contents
+  Object.assign(s.mods, s.baseMods); // mods is readonly - mutate contents
   for (const ax of ['snap', 'track', 'arcLead', 'arcJudge'] as const) {
     s.baseAxes[ax].moving *= g.aim; s.baseAxes[ax].still *= g.aim;
     s.axes[ax].moving *= g.aim; s.axes[ax].still *= g.aim;
   }
   s.baseMove *= g.move; s.movement *= g.move;
-  s.thrift = g.thrift; // personality draws — overwrite the roll outright
+  s.thrift = g.thrift; // personality draws - overwrite the roll outright
   s.airLove = g.airLove;
 }
 
@@ -171,7 +171,7 @@ function runEra(pop: Genome[], genSeed: number): Metrics[] {
     }
   });
 
-  // Chunked stepping: one sample per sim-second per bot — asw bucket
+  // Chunked stepping: one sample per sim-second per bot - asw bucket
   // (same rule as client aswBucket) plus energy fill/dry-outs.
   const ticks = Math.round(MINS * 60 / 0.05);
   const chunk = 20; // 1 sim-second
@@ -191,7 +191,7 @@ function runEra(pop: Genome[], genSeed: number): Metrics[] {
         const alt = pos.y - ground;
         m.asw[bucket(alt, speed, sim.input.skiHeld, st.onGround)] += 1;
         // Total mechanical energy per unit mass: ½v² + g·h. Altitude
-        // is stored kinetic energy — conserving E IS the altitude ask.
+        // is stored kinetic energy - conserving E IS the altitude ask.
         m.mechSum += 0.5 * (vel.x * vel.x + vel.y * vel.y + vel.z * vel.z) + -GRAVITY * Math.max(0, alt);
         m.mechN += 1;
       }
@@ -209,7 +209,7 @@ function runEra(pop: Genome[], genSeed: number): Metrics[] {
 }
 
 // Seed pool: the medium baseline plus spread mutants so gen-0 already
-// shows direction — a uniform pool takes 2 gens just to differentiate.
+// shows direction - a uniform pool takes 2 gens just to differentiate.
 const pool: Genome[] = INJECT ? [parseGenome(INJECT), BASE] : [BASE];
 while (pool.length < POP) {pool.push(mutate(BASE));}
 

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-simcellular.py — Cellular automata weathering for terrain.
+simcellular.py - Cellular automata weathering for terrain.
 
 Applies simple, iterative rules to a heightmap that produce organic detail:
   - Rule 1 (weathering): peaks erode (cells higher than their neighbors shed material)
@@ -85,22 +85,22 @@ for it in range(args.passes):
     neighbor_max = np.maximum(np.maximum(n_up, n_down), np.maximum(n_left, n_right))
     neighbor_min = np.minimum(np.minimum(n_up, n_down), np.minimum(n_left, n_right))
 
-    # Rule 1: Weathering — cells higher than their neighbors erode
+    # Rule 1: Weathering - cells higher than their neighbors erode
     # (peaks shed material)
     height_diff = h - neighbor_avg
     weathering = np.where(height_diff > 0, height_diff * args.weathering, 0)
 
-    # Rule 2: Deposition — cells lower than their neighbors accumulate
+    # Rule 2: Deposition - cells lower than their neighbors accumulate
     # (depressions fill)
     deposition = np.where(height_diff < 0, -height_diff * args.deposition, 0)
 
-    # Rule 3: Smoothing — steep cells blend toward neighbors
+    # Rule 3: Smoothing - steep cells blend toward neighbors
     gy, gx = np.gradient(h)
     slope = np.hypot(gx, gy) / texel
     excess = np.maximum(0, slope - tan_repose)
     smoothing = np.clip(excess * args.smoothing * 5, 0, 0.5)
 
-    # Rule 4: Ridge sharpening — cells that are local maxima (ridges) get
+    # Rule 4: Ridge sharpening - cells that are local maxima (ridges) get
     # slightly raised to create sharper ridge lines
     is_ridge = (h > neighbor_max - 0.1) & (h > neighbor_avg)
     ridge_boost = np.where(is_ridge, args.ridgeBoost, 0)

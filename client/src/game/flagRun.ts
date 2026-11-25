@@ -1,7 +1,7 @@
 /**
- * flagRun — solo flag circuit: a square ring of stands alternating
+ * flagRun - solo flag circuit: a square ring of stands alternating
  * alpha/bravo (opposing corners share a team), each stand home to one
- * flag. Grab any enemy flag, bank it at EITHER friendly stand — the
+ * flag. Grab any enemy flag, bank it at EITHER friendly stand - the
  * efficient route closes a circuit: grab → cap → next grab is one
  * corner over. Two caps = one lap; the feed keeps lap and best time.
  *
@@ -30,22 +30,22 @@ import { MoveSim, type MoveSurface } from '../../../shared/movement.js';
 const FLAG_BASE_GEO = new THREE.IcosahedronGeometry(0.4, 0);
 const _filmDir = new THREE.Vector3();
 const _filmUp = new THREE.Vector3(0, 9, 0);
-const RING_SIDE = 800;        // lap square edge — matches the lapMeasure circuit
+const RING_SIDE = 800;        // lap square edge - matches the lapMeasure circuit
 const LAP_CAPS = 2;           // grab-corner → cap-corner twice = one circuit
-// The flag spot is a piece of equipment — the socket the pole inserts
-// into — kept flush with the skiing line (no collider: a capper banks
+// The flag spot is a piece of equipment - the socket the pole inserts
+// into - kept flush with the skiing line (no collider: a capper banks
 // THROUGH the pad).
-const STAND_TOP = 0.46;   // socket mouth — the flag pole inserts here
+const STAND_TOP = 0.46;   // socket mouth - the flag pole inserts here
 const STAND_LIFT = 0.6;   // bot aim lift for the socket spot
 
-/** Flag socket — a piece of EQUIPMENT, not a platform: the weighted
+/** Flag socket - a piece of EQUIPMENT, not a platform: the weighted
  *  octagonal base you slam the pole back into. Low enough to ski
  *  through (no collider): a capper banks THROUGH the pad.
  *  Reads diegetic like T1/T2's: base skirt → socket collar → dark well
  *  the pole actually inserts into. */
 export function mkFlagPlate(teamGlow: number): THREE.Group {
   const g = new THREE.Group();
-  // Weighted base — a shield-sized socket foot (~1.2m across) that bolts
+  // Weighted base - a shield-sized socket foot (~1.2m across) that bolts
   // to whatever pad the map gives it; the platform is the MAP's job.
   const base = mkLoft([
     { z: 0.22, ring: profOct(0.9, 0.9, 0.15) },
@@ -53,7 +53,7 @@ export function mkFlagPlate(teamGlow: number): THREE.Group {
   ], deckMat);
   base.rotation.x = -Math.PI / 2;
   g.add(base);
-  // Socket collar — the raised ring the pole threads into.
+  // Socket collar - the raised ring the pole threads into.
   const collar = mkLoft([
     { z: 0.24, ring: profOct(0.62, 0.62, 0.15) },
     { z: 0, ring: profOct(0.78, 0.78, 0.15) },
@@ -61,7 +61,7 @@ export function mkFlagPlate(teamGlow: number): THREE.Group {
   collar.rotation.x = -Math.PI / 2;
   collar.position.y = 0.22;
   g.add(collar);
-  // Well — recessed dark hole inside the collar.
+  // Well - recessed dark hole inside the collar.
   const well = mkLoft([
     { z: 0.05, ring: profOct(0.42, 0.42, 0.1) },
     { z: 0, ring: profOct(0.36, 0.36, 0.1) },
@@ -69,7 +69,7 @@ export function mkFlagPlate(teamGlow: number): THREE.Group {
   well.rotation.x = -Math.PI / 2;
   well.position.y = 0.42;
   g.add(well);
-  // Team-glow rim on the base edge — whose socket this is, at a glance.
+  // Team-glow rim on the base edge - whose socket this is, at a glance.
   const glow = new THREE.MeshBasicMaterial({ color: teamGlow });
   glow.side = THREE.DoubleSide;
   const rim = mkAnnulus(profOct(1.08, 1.08, 0.15), profOct(0.94, 0.94, 0.15), 0.07, 0.18, glow);
@@ -96,10 +96,10 @@ interface CircuitFlag {
   home: THREE.Vector3;
   pos: THREE.Vector3;
   state: 'home' | 'carried' | 'dropped';
-  team: TeamId;              // whose flag this is — enemy of the carrier
+  team: TeamId;              // whose flag this is - enemy of the carrier
   carrier: string | null;
   dropT: number;
-  /** Loose-flag ballistic velocity — mirrors RoomFlags.vel: nonzero
+  /** Loose-flag ballistic velocity - mirrors RoomFlags.vel: nonzero
    *  means the flag is tumbling, not resting. */
   flyVel: THREE.Vector3;
   /** Whose toss is still airborne - same re-grab guard the server
@@ -128,9 +128,9 @@ export class FlagRunBridge {
   private lap = 0;
   private lapT = 0;
   private bestLap = Infinity;
-  private capT = 0;              // seconds since last cap — leg time
+  private capT = 0;              // seconds since last cap - leg time
   private playerPos: THREE.Vector3 | null = null;
-  // Match stats for the end banner — path meters / live seconds /
+  // Match stats for the end banner - path meters / live seconds /
   // energy samples taken while alive.
   private pathM = 0;
   private liveS = 0;
@@ -143,7 +143,7 @@ export class FlagRunBridge {
     const terrain = deps.lazyTerrain();
     const half = RING_SIDE / 2;
     // Corners run alpha, bravo, alpha, bravo around the ring so a cap
-    // is always one edge away from a grab — the lap emerges from
+    // is always one edge away from a grab - the lap emerges from
     // geography, not scripting.
     const raw = [
       { x: around.x - half, z: around.z - half }, { x: around.x + half, z: around.z - half },
@@ -165,11 +165,11 @@ export class FlagRunBridge {
       deps.lazyScene().add(stand, mesh);
       this.flags.push({ mesh, stand, home, pos: home.clone(), state: 'home', team, carrier: null, dropT: 0, flyVel: new THREE.Vector3(), airborneBy: null, throwFrom: null });
     });
-    w.onFeed(`FLAG RUN — grab an enemy flag, bank it at any ${TEAM_LABEL[w.playerTeam]} stand.`);
+    w.onFeed(`FLAG RUN - grab an enemy flag, bank it at any ${TEAM_LABEL[w.playerTeam]} stand.`);
     if (urlParams.has('tas')) {this.loadTasGhost();}
   }
 
-  /** Scene teardown — same leak class as CtfFlags: orphaned stand+flag
+  /** Scene teardown - same leak class as CtfFlags: orphaned stand+flag
    *  meshes keep rendering after the offline match retires. */
   dispose(): void {
     const scene = this.deps.lazyScene();
@@ -178,7 +178,7 @@ export class FlagRunBridge {
     if (this.tasGhost) { scene.remove(this.tasGhost); this.tasGhost = undefined; }
   }
 
-  /** TAS ghost — replays a searched optimal leg trajectory (the yellow
+  /** TAS ghost - replays a searched optimal leg trajectory (the yellow
    *  ribbon + flying marker) so the arc is watchable in-engine.
    *  ?tas=0->1 picks a leg; ?tas=1 plays the first found. */
   private tasPts: THREE.Vector3[] = [];
@@ -196,17 +196,17 @@ export class FlagRunBridge {
     const terrain = this.deps.lazyTerrain();
     const scene = this.deps.lazyScene();
     const data = await fetch('/assets/tas_paths.json').then((r): Promise<Record<string, { samples: { x: number; z: number; agl: number; j: number; yaw: number }[]; t: number; miss?: number }>> => r.json()).catch((): null => null);
-    if (!data) { this.w.onFeed('TAS ghost: no tas_paths.json — run .devin_tas.ts first.'); return; }
+    if (!data) { this.w.onFeed('TAS ghost: no tas_paths.json - run .devin_tas.ts first.'); return; }
     const want = urlParams.get('tas');
     const key = want && want.includes('->') ? want : Object.keys(data)[0]!;
     const leg = data[key];
-    if (!leg) { this.w.onFeed(`TAS ghost: no leg ${key} — have: ${Object.keys(data).join(' ')}`); return; }
+    if (!leg) { this.w.onFeed(`TAS ghost: no leg ${key} - have: ${Object.keys(data).join(' ')}`); return; }
     this.tasPts = leg.samples.map((s: { x: number; z: number; agl: number }): THREE.Vector3 =>
       new THREE.Vector3(s.x, terrain.getHeight(s.x, s.z) + s.agl, s.z));
     this.tasJet = leg.samples.map((s: { j: number }): boolean => s.j === 1);
     // Real-sim proof: replay the recorded input tape (yaw + jetHeld, ski
-    // held, forward) through a fresh MoveSim on the live terrain — the
-    // SAME physics class the player/bot entities run — and fly the
+    // held, forward) through a fresh MoveSim on the live terrain - the
+    // SAME physics class the player/bot entities run - and fly the
     // marker on the re-simulated positions, not the recorded ones.
     const simPts: THREE.Vector3[] = [];
     const surface: MoveSurface = {
@@ -231,7 +231,7 @@ export class FlagRunBridge {
         for (let k = 0; k < 9; k += 1) {sim.update(1 / 60);}
       }
     }
-    // The search scored "goal" at ring crossing (≤40m above the stand) —
+    // The search scored "goal" at ring crossing (≤40m above the stand) - 
     // keep coasting the sim until touchdown so the path visibly lands.
     sim.setInput({ forward: 1, right: 0, jumpPressed: false, jumpHeld: false, skiHeld: true, jetHeld: false });
     for (let k = 0; k < 240 && !sim.state.onGround; k += 1) {
@@ -248,7 +248,7 @@ export class FlagRunBridge {
       new THREE.LineBasicMaterial({ color: 0xFF_D8_4D, transparent: true, opacity: 0.7, depthWrite: false }));
     this.tasMat = new THREE.MeshBasicMaterial({ color: 0xFF_40_60 });
     const dot = new THREE.Mesh(new THREE.SphereGeometry(1.6, 10, 8), this.tasMat);
-    // Carried-flag prop — the leg is a grab→cap flight, so the marker
+    // Carried-flag prop - the leg is a grab→cap flight, so the marker
     // needs the enemy standard on its back or it reads as a stray spark.
     const start = this.tasPts[0]!;
     const src = this.flags.reduce((a, b): CircuitFlag => a.home.distanceToSquared(start) < b.home.distanceToSquared(start) ? a : b);
@@ -257,7 +257,7 @@ export class FlagRunBridge {
     prop.scale.setScalar(0.9);
     prop.position.set(0, -0.4, 0);
     dot.add(prop);
-    // Speed readout — a sprite that floats over the marker so the film
+    // Speed readout - a sprite that floats over the marker so the film
     // carries the live m/s through the arc.
     const cv = document.createElement('canvas');
     cv.width = 256; cv.height = 72;
@@ -274,14 +274,14 @@ export class FlagRunBridge {
     g.add(line, dot);
     this.tasGhost = g;
     scene.add(g);
-    this.w.onFeed(`TAS ghost: leg ${key} — ${leg.t.toFixed(1)}s optimal${leg.miss ? ` (miss ${leg.miss.toFixed(0)}m)` : ''}`);
+    this.w.onFeed(`TAS ghost: leg ${key} - ${leg.t.toFixed(1)}s optimal${leg.miss ? ` (miss ${leg.miss.toFixed(0)}m)` : ''}`);
   }
 
   private tickTasGhost(dt: number): void {
     if (this.tasPts.length === 0 || !this.tasGhost) {return;}
     this.tasT += dt;
     // 1s hold at each end: grab beat on the source stand, cap beat on the
-    // goal stand — the flight is sandwiched so the loop reads as a cap.
+    // goal stand - the flight is sandwiched so the loop reads as a cap.
     const HOLD = 1;
     const flight = this.tasPts.length * this.tasStep;
     const t = this.tasT % (flight + HOLD * 2);
@@ -294,12 +294,12 @@ export class FlagRunBridge {
     if (t < HOLD || atEnd) {dotColor = 0xFF_D8_4D;}
     else if (this.tasJet[i]) {dotColor = 0x40_FF_90;}
     (dot.material as THREE.MeshBasicMaterial).color.setHex(dotColor);
-    // The real source flag leaves its stand while the ghost carries it —
+    // The real source flag leaves its stand while the ghost carries it - 
     // otherwise the "grab" shows a copy flying and the original seated.
     if (this.tasSrc) {this.tasSrc.mesh.visible = t < HOLD || atEnd;}
     // Live speed label over the marker (sample-spacing / step duration).
     this.tasSpeedLabel(i, atEnd, t < HOLD);
-    // ?film=1 — chase cam: park the local player on the dot's tail so the
+    // ?film=1 - chase cam: park the local player on the dot's tail so the
     // ordinary camera pipeline frames the flight (recording aid only).
     if (urlParams.has('film')) {
       const p = this.deps.lazyPlayer();
@@ -335,7 +335,7 @@ export class FlagRunBridge {
     this.tasSpeedTex.needsUpdate = true;
   }
 
-  /** Spawn/respawn anchor — beside the nearest live enemy flag. */
+  /** Spawn/respawn anchor - beside the nearest live enemy flag. */
   spawnPoint(): THREE.Vector3 | null {
     const p = this.playerPos;
     if (!p) {return this.flags.find((f): boolean => f.team !== this.w.playerTeam)?.home ?? null;}
@@ -348,12 +348,12 @@ export class FlagRunBridge {
     return best;
   }
 
-  // Frame-ago toucher positions — same swept-tap convention as CtfBridge.
+  // Frame-ago toucher positions - same swept-tap convention as CtfBridge.
   private lastTouchPos = new Map<string, THREE.Vector3>();
-  // Last measured toucher speed (m/s) — grab/cap feed lines quote it.
+  // Last measured toucher speed (m/s) - grab/cap feed lines quote it.
   private lastTouchV = new Map<string, number>();
 
-  /** Jersey swap — same body keeps its touch-receipt continuity. */
+  /** Jersey swap - same body keeps its touch-receipt continuity. */
   rekey(oldId: string, newId: string): void {
     const p = this.lastTouchPos.get(oldId);
     this.lastTouchPos.delete(oldId);
@@ -406,7 +406,7 @@ this.eN += 1;
 
   /** One flag's tick: carried = ride the carrier + cap check, dropped =
    *  ballistic + return timer, home/dropped = swept-capsule touch.
-   *  Carried flags ride whatever body holds them — the local player OR
+   *  Carried flags ride whatever body holds them - the local player OR
    *  a bot capper (?bots=N on flagrun puts rostered cappers on the
    *  circuit so a spectator can watch a run). */
   private tickFlag(f: CircuitFlag, dt: number, touchers: [string, THREE.Vector3, THREE.Vector3][],
@@ -432,7 +432,7 @@ this.eN += 1;
           this.setBotCarry(f.carrier, false);
           f.state = 'dropped'; f.carrier = null;
           // Same tumble pop the server gives a dead carrier's flag
-          // (loose(): +3 up) — the ballistic tick owns it from here.
+          // (loose(): +3 up) - the ballistic tick owns it from here.
           f.flyVel.set(0, 3, 0);
           f.dropT = FLAG_RESET_S;
           this.w.onFeed(`${TEAM_LABEL[f.team]} flag dropped!`);
@@ -444,7 +444,7 @@ this.eN += 1;
         f.dropT -= dt;
         if (f.dropT <= 0) {this.sendHome(f, 'returned');}
       }
-      // home/dropped both accept touches — swept capsule like CtfFlags.
+      // home/dropped both accept touches - swept capsule like CtfFlags.
       for (const [id, tp, pp] of touchers) {
         if (id === f.airborneBy && !this.throwerMayGrab(f, tp)) {continue;} // thrower can't take back his own toss
         const tTeam = this.w.teamOf.get(id);
@@ -456,7 +456,7 @@ this.eN += 1;
         const dx = pp.x + (tp.x - pp.x) * t - f.pos.x;
         const dy = pp.y + (tp.y - pp.y) * t - f.pos.y;
         const dz = pp.z + (tp.z - pp.z) * t - f.pos.z;
-        // Server touch rule: |dy|<=6 vertical + planar radius — the deck
+        // Server touch rule: |dy|<=6 vertical + planar radius - the deck
         // puts the flag ~3m over your feet, a 3D sphere would miss.
         const pickupR = FLAG_PICKUP_R * (id === 'local' ? (player.mods.pickupRadius ?? 1) : 1)
           + flagTouchBonus(this.lastTouchV.get(id) ?? 0);
@@ -484,7 +484,7 @@ this.eN += 1;
       const lift = f.state === 'home' ? STAND_TOP : 0;
       f.pos.y += 3.4 + lift;
       hud.updateFlagIndicator(`fr:${f.home.x}:${f.home.z}`, f.pos, cam, f.team);
-      // Home flag: socket nests INSIDE the flag diamond — one complete
+      // Home flag: socket nests INSIDE the flag diamond - one complete
       // glyph, same as the wire path. Away: the bare socket marks the
       // empty stand at deck height.
       if (f.state === 'home') {
@@ -504,7 +504,7 @@ this.eN += 1;
     const e = this.eN > 0 ? this.eSum / this.eN : 0;
     const leg = this.bestCap === Infinity ? null : `, best leg ${this.bestCap.toFixed(1)}s`;
     const lap = this.bestLap === Infinity ? null : `, best lap ${this.bestLap.toFixed(1)}s`;
-    return ` — ${this.lap} laps, avg ${speed.toFixed(1)} / max ${this.maxV.toFixed(1)} m/s, avg E ${e.toFixed(0)}${leg ?? ''}${lap ?? ''}`;
+    return ` - ${this.lap} laps, avg ${speed.toFixed(1)} / max ${this.maxV.toFixed(1)} m/s, avg E ${e.toFixed(0)}${leg ?? ''}${lap ?? ''}`;
   }
 
   private friendlyHomes(team: TeamId): THREE.Vector3[] {
@@ -516,7 +516,7 @@ this.eN += 1;
     if (b) {b.carryingFlag = v;}
   }
 
-  /** Bot objective for flagrun — grab the nearest enemy flag, bank it at
+  /** Bot objective for flagrun - grab the nearest enemy flag, bank it at
    *  the nearest friendly stand. Same shape CtfBridge feeds brains. */
   objectiveInfoFor(bot: GameBot): { pos: THREE.Vector3; infiltrating: boolean;
     running?: boolean; thief?: { id: string; pos: THREE.Vector3; vel: THREE.Vector3 } } | null {
@@ -548,14 +548,14 @@ this.caps += 1;
     bank(this.w.scores, cTeam);
     this.w.onCapture(cTeam);
     const cv = (f.carrier ? this.lastTouchV.get(f.carrier) ?? 0 : 0).toFixed(0);
-    this.w.onFeed(`CAP ${this.caps % LAP_CAPS || LAP_CAPS}/${LAP_CAPS} — ${this.capT.toFixed(1)}s AT ${cv} m/s`);
+    this.w.onFeed(`CAP ${this.caps % LAP_CAPS || LAP_CAPS}/${LAP_CAPS} - ${this.capT.toFixed(1)}s AT ${cv} m/s`);
     if (this.capT < this.bestCap) {this.bestCap = this.capT;}
     sfx.flagCue('captured', true);
     this.burst(f.home, cTeam, 2.4);
     if (this.caps % LAP_CAPS === 0) {
 this.lap += 1;
       if (this.lapT < this.bestLap) {this.bestLap = this.lapT;}
-      this.w.onFeed(`LAP ${this.lap} — ${this.lapT.toFixed(1)}s  (best ${this.bestLap.toFixed(1)}s)`);
+      this.w.onFeed(`LAP ${this.lap} - ${this.lapT.toFixed(1)}s  (best ${this.bestLap.toFixed(1)}s)`);
       this.lapT = 0;
     }
     this.capT = 0;
@@ -595,7 +595,7 @@ this.lap += 1;
     }
   }
 
-  /** Local G-press flag toss — same claim the server resolves online
+  /** Local G-press flag toss - same claim the server resolves online
    *  (RoomFlags.throwFor): FULL carrier speed inherited plus a
    *  deliberate lob along aim. Same constants both ends so the offline
    *  arc reads identical to the wire replay. */

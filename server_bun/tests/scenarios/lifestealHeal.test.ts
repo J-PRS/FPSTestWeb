@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'bun:test';
 import { mkRoom, pin, twoPlayers } from './harness.ts';
 
-// Butcher — the event-shaped survivability perk: every hit still deals
+// Butcher - the event-shaped survivability perk: every hit still deals
 // its listed damage (hits-to-kill stays countable), and the payoff is a
 // full heal only when the killing edge is a MELEE frag.
 describe('scenario: lifesteal melee heal', () => {

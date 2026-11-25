@@ -1,4 +1,4 @@
-/* Chat relay probe — two bots join a room, one sends `chat`, the other
+/* Chat relay probe - two bots join a room, one sends `chat`, the other
  * must receive the `chat` broadcast back. Verifies the only wire path
  * never exercised live: validation → broadcast → delivery. */
 import { openSocket, type BotSocket } from './net.ts';

@@ -1,8 +1,8 @@
-# Demo seek checkpoints — decision record
+# Demo seek checkpoints - decision record
 
 ## Recorder question (from DEMO-OMNISCIENT-AUDIT P0)
 Server-side recording is the right end state (authoritative, complete,
-no client trust — the leaderboard's evidence tier needs it), but it is
+no client trust - the leaderboard's evidence tier needs it), but it is
 a separate project (serializer + per-room taps + storage/retention). It
 does NOT gate the seek index: checkpoints are recorder-agnostic (just
 timestamps) and work for today's client clips too. So: checkpoints now,
@@ -16,14 +16,14 @@ The clip-window synthesis in `client/src/demo/demoClip.ts`
 `recoverMissingSpawns`) already reconstructs alive-at-window-start from
 the raw edge stream. A checkpoint is therefore just a timestamp; seek
 replays the window [checkpoint, t] through the same synthesis. No new
-entity-state format, no recorder entity enumeration, no fidelity fork —
+entity-state format, no recorder entity enumeration, no fidelity fork - 
 one synthesis path serves clips AND seeks.
 
 ## Codec: SECTION_SNAP=3 trailer, no version bump
 Trailer sections are tag+len skipped by old readers, so checkpoints
 ride the existing extension point (`demoWriter.ts:55`). All parsers
 share `demoReader.deserializeDemo` (client, `_tools/verify.ts`,
-`server_bun/src/leaderboard.ts` via verifySolo) — one reader change
+`server_bun/src/leaderboard.ts` via verifySolo) - one reader change
 covers every consumer.
 
 ## Seek semantics

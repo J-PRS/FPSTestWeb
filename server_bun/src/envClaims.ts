@@ -8,7 +8,7 @@ import { healPool } from './healPool.ts';
 import { wallNow , wallMs} from './wallClock.ts';
 import { evictEldest } from './evictEldest.ts';
 
-// Structural slice, not the whole handler — the caller still passes
+// Structural slice, not the whole handler - the caller still passes
 // CombatHandler, but the type records exactly what env claims may touch.
 export interface EnvHost {
   playerManager: PlayerManager;
@@ -19,14 +19,14 @@ export interface EnvHost {
     opts: { label: string }): void;
   lastHeal: Map<string, number>;
   /** Per-attacker splash cadence: victim-reported blast credit rides
-   *  free otherwise — a cheat could claim 80dmg attributed to a nearby
+   *  free otherwise - a cheat could claim 80dmg attributed to a nearby
    *  player at wire-limit rate, feeding their kill/assist score. Blasts
    *  from one source can't legally land on the same victim faster than
    *  ~250ms apart (separate attackers keep separate clocks). */
   lastEnvCredit: Map<string, number>;
 }
 
-// First env claim per player lands on disk (warn → server.log) — the
+// First env claim per player lands on disk (warn → server.log) - the
 // INFO path is console-only, so without this edge marker a dead env
 // channel is indistinguishable from a quiet one in postmortem logs.
 const envSeen = new Set<string>();
@@ -37,7 +37,7 @@ const markEnvSeen = (id: string): boolean => {
   return true;
 };
 
-  // Client-reported environmental damage (crawler pounces, etc.) — self-only,
+  // Client-reported environmental damage (crawler pounces, etc.) - self-only,
   // clamped so it can never be aimed at another player or one-shot anyone.
 export function handleEnvironmentDamage(h: EnvHost, playerId: string, msg: Extract<ClientMessage, { type: 'environmentDamage' }>): ClaimVerdict {
     const player = h.playerManager.getPlayer(playerId);
@@ -51,22 +51,22 @@ export function handleEnvironmentDamage(h: EnvHost, playerId: string, msg: Extra
       logger.warn('First envDamage claim received', { playerId, amount: msg.amount, attacker: msg.attacker });
     }
     // Melee-from-afar check: creature contact damage needs a creature
-    // nearby. Past ~15m there's no legal pounce — flag it in the
+    // nearby. Past ~15m there's no legal pounce - flag it in the
     // heartbeat + warn (damage still applies: this is a self-report, and
     // a bugged client shouldn't be silently maimed).
     // Attacker-tagged claims come from host-simmed sources the server has
-    // no creature-range check for (team bots, deployables) — skip the
+    // no creature-range check for (team bots, deployables) - skip the
     // melee-from-afar warn and let a heavier cap cover bot melee (60).
     let attacker = typeof msg.attacker === 'string' && /^[\w: .-]{1,32}$/.test(msg.attacker)
       ? msg.attacker : undefined;
     // Forged-attribution check: a real player id is legal (victim-reported
     // splash credits the shooter), but only if that player is close
-    // enough to have authored the blast — naming someone across the map
+    // enough to have authored the blast - naming someone across the map
     // is a killfeed/scoreboard forge, not a bug report. 'bot:*' tags come
     // from the victim's own host sim, so they skip the range gate (the
     // server can't position-check a client-side attacker anyway).
     // 'bot:*' is host-simmed sources; 'bird:' is client-side ambient
-    // wildlife — the server has no position model for either, so both
+    // wildlife - the server has no position model for either, so both
     // skip the range gate (damage stays capped at the untagged 40/80).
     if (attacker && !attacker.startsWith('bot:') && !attacker.startsWith('bird:')) {
       const src = h.playerManager.getPlayer(attacker);
@@ -80,7 +80,7 @@ export function handleEnvironmentDamage(h: EnvHost, playerId: string, msg: Extra
     if (!attacker) {
       const range = h.deps.envRange?.(playerId);
       if (range !== undefined && range > 15) {
-        // Counter fires at >15m; the WARN waits for >30m — a pouncer at
+        // Counter fires at >15m; the WARN waits for >30m - a pouncer at
         // 30 m/s covers the 15m gap inside the claim's own transit +
         // batch delay, so near-misses are lag, not implausibility.
         h.hb('envdmg.far');
@@ -90,7 +90,7 @@ export function handleEnvironmentDamage(h: EnvHost, playerId: string, msg: Extra
       }
     }
     // Splash cadence: a cheat claiming rapid 80dmg blasts under one
-    // name feeds that player kill/assist credit — strip the tag past
+    // name feeds that player kill/assist credit - strip the tag past
     // ~250ms per source, keep the self-damage honest at the tagged cap.
     // Cluster/burst volleys that legitimately land inside the window
     // lose nothing but the scoreboard line.
@@ -112,10 +112,10 @@ export function handleEnvironmentDamage(h: EnvHost, playerId: string, msg: Extra
     return true;
   }
 
-  /** Free-form heal claims still need a cadence — without a credit gate
+  /** Free-form heal claims still need a cadence - without a credit gate
    *  (non-team rooms) a spammed claim is infinite regen. 1.5s matches the
    *  fastest honest gem-touch rhythm. */
-  // Client-claimed heal — self-only. Team-mode rooms require credit the
+  // Client-claimed heal - self-only. Team-mode rooms require credit the
   // server granted on a gem touch; elsewhere the claim stays free-form
   // (local nuggets in non-team rooms have no server backing). No
   // broadcast: health rides the next tickUpdate; forceSend makes sure
@@ -123,7 +123,7 @@ export function handleEnvironmentDamage(h: EnvHost, playerId: string, msg: Extra
 export function handleHeal(h: EnvHost, playerId: string, msg: Extract<ClientMessage, { type: 'heal' }>): ClaimVerdict {
     const player = h.playerManager.getPlayer(playerId);
     if (!player || player.isDead) {return 'gone';}
-    if (!Number.isFinite(msg.amount)) {return 'gone';} // see envDamage guard — NaN heals poison health state
+    if (!Number.isFinite(msg.amount)) {return 'gone';} // see envDamage guard - NaN heals poison health state
     const now = wallNow();
     if ((h.lastHeal.get(playerId) ?? 0) > now) {return 'cooldown';}
     const heal = Math.min(25, Math.max(1, Math.round(msg.amount * perkMods(player.perk).healBoost)));

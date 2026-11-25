@@ -1,6 +1,6 @@
-# Kokoro local TTS renders — wav per line per voice.
+# Kokoro local TTS renders - wav per line per voice.
 # Per-line alt overrides: 'ipa:<phonemes>' feeds is_phonemes=True, anything
-# else is respelled text. Skips existing files — delete to re-render.
+# else is respelled text. Skips existing files - delete to re-render.
 # Run: python gen_kokoro.py  (from _tools/vgs_gallery)
 import json, os, sys
 

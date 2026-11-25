@@ -1,5 +1,5 @@
 /**
- * mpcCost.ts — what the MPC drive option costs a room, and what the room
+ * mpcCost.ts - what the MPC drive option costs a room, and what the room
  * costs without it. The probe the fastSoak A/B could not make: it stubs
  * the live BotMpc in-tree (no product edit) so "the MPC owns the tick"
  * is proven instead of inferred from a mode difference.
@@ -60,7 +60,7 @@ function runArm(name: string, stub: boolean): Arm {
   room.spec.botFill = 0;
   (room as { endMatch: (w: string) => void }).endMatch = () => {};
   if (stub) {
-    // Same shape, never drives — the caller's `false` return sends the bot
+    // Same shape, never drives - the caller's `false` return sends the bot
     // through the normal pipeline, i.e. exactly the pre-MPC behavior.
     (room.bots as unknown as { mpc: { drive(id: string, t: unknown): boolean; release(id: string): void } }).mpc = {
       drive: () => false,
@@ -77,7 +77,7 @@ function runArm(name: string, stub: boolean): Arm {
   // Dense quality signal: grabs are too rare on a 1.5km map to compare
   // arms (0 vs 3 in 600 sim-s), but a capper's CLOSEST APPROACH to the
   // enemy flag happens every run and directly reflects the route the
-  // option flew — min over the arm, plus the mean capper speed.
+  // option flew - min over the arm, plus the mean capper speed.
   let near = Infinity, spdSum = 0, spdN = 0;
   const botsRef = room.bots as unknown as { roleOf(id: string): string | null };
   const drain = (): void => {
@@ -128,6 +128,6 @@ const mpc = arms[0]!, no = arms[1]!;
 if (mpc.replans > 0) {
   console.log(`\nMPC search owns ${(100 * mpc.searchMs / (mpc.wallS * 1000)).toFixed(0)}% of the mpc arm's wall time; removing it moves the warp ${ (mpc.simS / mpc.wallS).toFixed(0) }x -> ${ (no.simS / no.wallS).toFixed(0) }x`);
 } else {
-  console.log('\nMPC never armed in this arm (no runners) — compare against the mode that has them.');
+  console.log('\nMPC never armed in this arm (no runners) - compare against the mode that has them.');
 }
 process.exit(0);

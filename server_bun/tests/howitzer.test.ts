@@ -4,7 +4,7 @@ import {
 } from '../../shared/movement.ts';
 import { getWeaponStats, spendAmmo, ammoOf, WeaponType } from '../../shared/weapons.ts';
 
-// Howitzer sim contract — the deploy/ammo/recoil rules that make it a
+// Howitzer sim contract - the deploy/ammo/recoil rules that make it a
 // real weapon rather than a mortar skin. Each test drives the shared
 // sim code the client predicts and the server owns.
 
@@ -34,7 +34,7 @@ describe('howitzer', () => {
     expect(st.fireInterval).toBe(3);
   });
 
-  it('charges accrue during a burst — no per-shot regen freeze', () => {
+  it('charges accrue during a burst - no per-shot regen freeze', () => {
     const pool = new Map();
     // Fire at t=0 (drum 5->4), then read at t=0.5: ammoAlwaysRegen means
     // the charge clock kept running through the shot.

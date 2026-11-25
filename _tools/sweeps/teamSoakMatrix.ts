@@ -1,19 +1,19 @@
 /**
- * teamSoakMatrix.ts — every primary-vs-primary teamSoak, pooled across
+ * teamSoakMatrix.ts - every primary-vs-primary teamSoak, pooled across
  * cores, reports appended to _tools/sweeps/out/teamsoak_matrix.txt.
  *
  *   bun _tools/sweeps/teamSoakMatrix.ts [--wall 60] [--mins 10] [--jobs 8]
  *                                       [--map dunes --seat map --mix ...]
  *
- * Pool is the union of WILDCARD_SLOTS near/mid/far — the guns a bot can
+ * Pool is the union of WILDCARD_SLOTS near/mid/far - the guns a bot can
  * actually carry as a primary (belt throws, heals and spawned
  * submunitions are out). Unordered pairs; mirrors skipped under --mix
  * (an X-vs-X mix is symmetric by construction). Pairs already logged in
- * the output file are skipped — reruns resume where they left off.
+ * the output file are skipped - reruns resume where they left off.
  *
  * Parallel note: each run is its own Bun process and one core, so --jobs
  * up to the logical core count is near-linear. Saturation stretches
- * wall time per run, NOT sim time — --wall is still the truncation guard,
+ * wall time per run, NOT sim time - --wall is still the truncation guard,
  * and each block's `simS` header proves the sample completed.
  */
 import { spawn } from 'node:child_process';
@@ -42,7 +42,7 @@ const JOBS = Math.min(Number(arg('jobs', String(Math.max(1, cpus().length - 2)))
 const SOAK = resolve(import.meta.dir, 'teamSoak.ts');
 const MIX = has('mix');
 
-// Forward our own argv (minus knobs we encode or consume locally) —
+// Forward our own argv (minus knobs we encode or consume locally) - 
 // teamSoak picks out what it knows (--map/--seat/--ring/--berserk/...).
 const extra: string[] = [];
 for (let i = 2; i < process.argv.length; i += 1) {
@@ -72,7 +72,7 @@ for (let i = 0; i < WEAPONS.length; i += 1) {
 let done = 0, failed = 0;
 const total = queue.length;
 const t0 = Date.now();
-console.log(`teamSoakMatrix: ${total} pairs to run (${donePairs.size} resumed-skipped), ${JOBS} jobs${MIX ? ' — mix, mirrors skipped' : ''}`);
+console.log(`teamSoakMatrix: ${total} pairs to run (${donePairs.size} resumed-skipped), ${JOBS} jobs${MIX ? ' - mix, mirrors skipped' : ''}`);
 
 const worker = async (): Promise<void> => {
   for (;;) {

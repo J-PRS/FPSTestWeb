@@ -1,4 +1,4 @@
-// Launch an OFFLINE match on the phone — solo modes (?mode=X) need no
+// Launch an OFFLINE match on the phone - solo modes (?mode=X) need no
 // server, no reconnect veil, instant retries. Reveals the HUD.
 //   bun _tools/e2e/_phonego.ts [url]
 const url = process.argv[2] ?? 'http://localhost:5400/?mode=ctf&bots=8&nomobile=1';

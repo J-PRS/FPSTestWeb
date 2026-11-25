@@ -4,10 +4,10 @@ import * as path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 // Asset-manifest gate: every asset path the code names literally must exist
-// under client/public — a missing GLB should fail the suite, not surface in
+// under client/public - a missing GLB should fail the suite, not surface in
 // the browser console as a fetch 404 three layers from the cause.
-// Dynamic bakes (w${wt}_baked.glb etc.) are intentionally optional by design —
-// swapBaked falls back to procedural — so template paths only assert that the
+// Dynamic bakes (w${wt}_baked.glb etc.) are intentionally optional by design - 
+// swapBaked falls back to procedural - so template paths only assert that the
 // static directory prefix exists.
 const SRC = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const PUB = path.resolve(SRC, '..', 'public');
@@ -41,7 +41,7 @@ describe('asset manifest', (): void => {
     const rel = path.relative(SRC, file);
     for (const m of src.matchAll(LIT_RE)) {
       const [, p] = m;
-      if (p!.includes('${')) {continue;} // template literal — TPL_RE handles it
+      if (p!.includes('${')) {continue;} // template literal - TPL_RE handles it
       if (KNOWN_MISSING.has(p!)) {continue;}
       if (!fs.existsSync(path.join(PUB, p!))) {missing.push(`${rel} -> ${p}`);}
     }

@@ -1,4 +1,4 @@
-// maplab +rock verb visual check — apply rocks, orbit to top-down, shoot.
+// maplab +rock verb visual check - apply rocks, orbit to top-down, shoot.
 import { launchClient, closeClient } from './browser.js';
 
 const c = await launchClient('http://localhost:5400/maplab.html');

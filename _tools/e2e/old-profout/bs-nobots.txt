@@ -1,22 +1,22 @@
 [console.error] WebSocket connection to 'ws://localhost:5400/?token=IG8CBX0OYc31' failed: Error during WebSocket handshake: Unexpected response code: 400
 [http 503] http://127.0.0.1:8477/challenge
 [console.error] Failed to load resource: the server responded with a status of 503 (Service Unavailable)
-[console.warn] 2026-10-17T13:41:24.123+02:00  [WARN] [console.warn] THREE.WebGLRenderer: KHR_parallel_shader_compile extension not supported. 
+[console.warn] 2026-10-17T13:41:24.123+02:00  [WARN] [console.warn] THREE.WebGLRenderer: KHR_parallel_shader_compile extension not supported.
 [console.error] Failed to establish a connection to https://127.0.0.1:9920/: net::ERR_QUIC_PROTOCOL_ERROR.QUIC_TLS_CERTIFICATE_UNKNOWN (TLS handshake failure (ENCRYPTION_HANDSHAKE) 46: certificate unknown. SSLErrorStack:[..\..\third_party\boringssl\src\ssl\handshake.cc:320] error:1000007d:SSL routines:OPENSSL_internal:CERTIFICATE_VERIFY_FAILED).
-[console.warn] 2026-10-17T13:41:28.850+02:00 [PlayerModel] [WARN] Animation not found: Jump (variant mannequin) 
-[console.error] 2026-10-17T13:41:31.269+02:00  [ERROR] [console.error] [GLITCH:seg-div] {"m":20,"spanMs":950,"enr":0} 
-[console.error] 2026-10-17T13:41:31.270+02:00  [ERROR] [console.error] [GLITCH:seg-div] {"m":22,"spanMs":1050,"enr":0} 
-[console.error] 2026-10-17T13:41:31.270+02:00  [ERROR] [console.error] [GLITCH:seg-div] {"m":29,"spanMs":1200,"enr":0} 
-[console.error] 2026-10-17T13:41:31.583+02:00  [ERROR] [console.error] [GLITCH:render-blend] {"netId":11,"offM":29,"skewMs":-280} 
-[console.error] 2026-10-17T13:41:31.583+02:00  [ERROR] [console.error] [GLITCH:render-blend] {"netId":10,"offM":32,"skewMs":-281} 
-[console.error] 2026-10-17T13:41:31.583+02:00  [ERROR] [console.error] [GLITCH:ball-step] {"gapM":18,"acc":0} 
-[console.error] 2026-10-17T13:41:31.583+02:00  [ERROR] [console.error] [GLITCH:render-blend] {"netId":9,"offM":59,"skewMs":-281} 
-[console.error] 2026-10-17T13:41:31.584+02:00  [ERROR] [console.error] [GLITCH:ball-step] {"gapM":8,"acc":0} 
-init 8976ms, connected 9125ms — watching 25s
-[console.warn] 2026-10-17T13:41:40.715+02:00  [WARN] LOW FPS sustained — perf dump [object Object]
-[console.warn] 2026-10-17T13:41:40.716+02:00  [WARN] auto-quality: cpu level 1 (sustained low fps) 
-[console.warn] 2026-10-17T13:41:50.564+02:00  [WARN] LOW FPS sustained — perf dump [object Object]
-[console.warn] 2026-10-17T13:41:50.566+02:00  [WARN] auto-quality: gpu level 4 (sustained low fps) 
+[console.warn] 2026-10-17T13:41:28.850+02:00 [PlayerModel] [WARN] Animation not found: Jump (variant mannequin)
+[console.error] 2026-10-17T13:41:31.269+02:00  [ERROR] [console.error] [GLITCH:seg-div] {"m":20,"spanMs":950,"enr":0}
+[console.error] 2026-10-17T13:41:31.270+02:00  [ERROR] [console.error] [GLITCH:seg-div] {"m":22,"spanMs":1050,"enr":0}
+[console.error] 2026-10-17T13:41:31.270+02:00  [ERROR] [console.error] [GLITCH:seg-div] {"m":29,"spanMs":1200,"enr":0}
+[console.error] 2026-10-17T13:41:31.583+02:00  [ERROR] [console.error] [GLITCH:render-blend] {"netId":11,"offM":29,"skewMs":-280}
+[console.error] 2026-10-17T13:41:31.583+02:00  [ERROR] [console.error] [GLITCH:render-blend] {"netId":10,"offM":32,"skewMs":-281}
+[console.error] 2026-10-17T13:41:31.583+02:00  [ERROR] [console.error] [GLITCH:ball-step] {"gapM":18,"acc":0}
+[console.error] 2026-10-17T13:41:31.583+02:00  [ERROR] [console.error] [GLITCH:render-blend] {"netId":9,"offM":59,"skewMs":-281}
+[console.error] 2026-10-17T13:41:31.584+02:00  [ERROR] [console.error] [GLITCH:ball-step] {"gapM":8,"acc":0}
+init 8976ms, connected 9125ms - watching 25s
+[console.warn] 2026-10-17T13:41:40.715+02:00  [WARN] LOW FPS sustained - perf dump [object Object]
+[console.warn] 2026-10-17T13:41:40.716+02:00  [WARN] auto-quality: cpu level 1 (sustained low fps)
+[console.warn] 2026-10-17T13:41:50.564+02:00  [WARN] LOW FPS sustained - perf dump [object Object]
+[console.warn] 2026-10-17T13:41:50.566+02:00  [WARN] auto-quality: gpu level 4 (sustained low fps)
 {
  "programs": 25,
  "marks": [

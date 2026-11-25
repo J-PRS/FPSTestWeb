@@ -428,7 +428,7 @@ export class MoveSim {
   private jumpstartKick(): void {
     if (this.jumpstart <= 0) {return;}
     // LAUNCH means ground: an airborne ski-press was a free +8 m/s
-    // horizontal boost — an uncapped air-jump, not a perk.
+    // horizontal boost - an uncapped air-jump, not a perk.
     const s = this.state;
     if (!(s.onGround || this.groundedBuffered)) {return;}
     const hs = dhypot2(s.vel.x, s.vel.z);

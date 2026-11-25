@@ -4,11 +4,11 @@
 #         (or just run it from any shell: pwsh run-checks.ps1)
 #
 # Outputs:
-#   _reports/AUTO/eslint-report.txt                  — all eslint warnings/errors
-#   _reports/AUTO/eslint-cognitive-complexity.txt    — only sonarjs/cognitive-complexity
-#   _reports/AUTO/tsc-report.txt                     — TypeScript compiler diagnostics
-#   _reports/AUTO/knip-report.txt                    — dead code / unused exports
-#   _reports/AUTO/summary.txt                        — one-line pass/fail per check
+#   _reports/AUTO/eslint-report.txt - all eslint warnings/errors
+#   _reports/AUTO/eslint-cognitive-complexity.txt - only sonarjs/cognitive-complexity
+#   _reports/AUTO/tsc-report.txt - TypeScript compiler diagnostics
+#   _reports/AUTO/knip-report.txt - dead code / unused exports
+#   _reports/AUTO/summary.txt - one-line pass/fail per check
 
 $ErrorActionPreference = 'Continue'
 
@@ -28,7 +28,7 @@ $summaryLines = @()
 $startTime = Get-Date
 
 # ----------------------------------------------------------------------------
-# 1. ESLint — full report (typescript-eslint recommended + sonarjs)
+# 1. ESLint - full report (typescript-eslint recommended + sonarjs)
 # ----------------------------------------------------------------------------
 Write-Host "`n=== [1/4] ESLint (full) ===" -ForegroundColor Cyan
 $eslintFull = Join-Path $ReportDir 'eslint-report.txt'
@@ -44,7 +44,7 @@ $summaryLines += "ESLint (full):            exit=$eslintExit  lines=$eslintCount
 Write-Host "  -> $eslintFull ($eslintCount lines, exit $eslintExit)"
 
 # ----------------------------------------------------------------------------
-# 2. ESLint — cognitive-complexity only (separate file)
+# 2. ESLint - cognitive-complexity only (separate file)
 # ----------------------------------------------------------------------------
 Write-Host "`n=== [2/4] ESLint (cognitive-complexity only) ===" -ForegroundColor Cyan
 $eslintCog = Join-Path $ReportDir 'eslint-cognitive-complexity.txt'
@@ -73,7 +73,7 @@ $summaryLines += "ESLint (cognitive):      lines=$cogCount  -> $eslintCog"
 Write-Host "  -> $eslintCog ($cogCount lines)"
 
 # ----------------------------------------------------------------------------
-# 3. TypeScript compiler — client + server
+# 3. TypeScript compiler - client + server
 # ----------------------------------------------------------------------------
 Write-Host "`n=== [3/4] TypeScript (tsc --noEmit) ===" -ForegroundColor Cyan
 $tscReport = Join-Path $ReportDir 'tsc-report.txt'
@@ -115,7 +115,7 @@ $summaryLines += "TypeScript:              clientErrors=$hasClientErrors serverE
 Write-Host "  -> $tscReport ($tscCount lines, client errors: $hasClientErrors, server errors: $hasServerErrors)"
 
 # ----------------------------------------------------------------------------
-# 4. Knip — dead code / unused exports / unused dependencies
+# 4. Knip - dead code / unused exports / unused dependencies
 # ----------------------------------------------------------------------------
 Write-Host "`n=== [4/4] Knip (dead code) ===" -ForegroundColor Cyan
 $knipReport = Join-Path $ReportDir 'knip-report.txt'

@@ -1,20 +1,20 @@
-// Leaderboard — the pilot service riding the demo-verification stack.
+// Leaderboard - the pilot service riding the demo-verification stack.
 //
 // Submission = one .demo file. The gates, cheapest first:
-//   1. format     — deserializeDemo throws on anything malformed
-//   2. receipt    — an embedded matchToken whose HMAC verifies under
+//   1. format - deserializeDemo throws on anything malformed
+//   2. receipt - an embedded matchToken whose HMAC verifies under
 //                   ANABATIC_SIGN_KEY. This is THE gate: the server only
 //                   attests matches it witnessed end-to-end, so a
 //                   fabricated run can't mint a token at all.
-//   3. recompute  — stats come from the event stream, never a claim:
+//   3. recompute - stats come from the event stream, never a claim:
 //                   kills (Hit → ball lane), shots (Fired), spawns.
 //
-// Verdict rows append to logs/leaderboard.jsonl — the same append-only
+// Verdict rows append to logs/leaderboard.jsonl - the same append-only
 // journal pattern as matchJournal. Rejections are logged too (appeals
 // and tuning need the evidence), just not ranked.
 //
 // What this pilot does NOT verify: trajectory/event re-simulation lives
-// in _tools/verify.ts and needs the hmap+sim harness — the receipt gate
+// in _tools/verify.ts and needs the hmap+sim harness - the receipt gate
 // already covers "was this a real match", and a valid token means the
 // server itself recorded these outcomes. The deep replay is the audit
 // tier for disputed entries, not the submission path.
@@ -53,7 +53,7 @@ export interface SubmitResult {
   error?: string;
 }
 
-// Seen (matchId, player) pairs — resubmitting the same match can't
+// Seen (matchId, player) pairs - resubmitting the same match can't
 // double-post. Module-level: the jsonl is the source of truth on boot.
 const seen = new Set<string>();
 if (existsSync(BOARD)) {
@@ -62,11 +62,11 @@ if (existsSync(BOARD)) {
     try {
       const e = JSON.parse(line) as { ok?: boolean; matchId?: string; player?: string };
       if (e.ok && e.matchId) { seen.add(`${e.matchId}|${e.player}`); }
-    } catch { /* corrupt line — skip, the file is append-only */ }
+    } catch { /* corrupt line - skip, the file is append-only */ }
   }
 }
 
-// Challenge mint — one call = one seed the client must bind runSeed to.
+// Challenge mint - one call = one seed the client must bind runSeed to.
 // Short expiry: hoarded seeds would let a client precompute legal runs.
 const CHALLENGE_TTL_MS = 30 * 60_000;
 export async function mintChallenge(): Promise<Challenge | null> {
@@ -85,7 +85,7 @@ export async function submitDemo(buf: ArrayBuffer, challenge?: Challenge | null)
   }
   const tk = demo.matchToken;
   let attest: BoardEntry['attest'] = 'token';
-  if (!SIGN_SECRET) { return { ok: false, verdict: 'bad-token', error: 'server has no signing key — cannot attest' }; }
+  if (!SIGN_SECRET) { return { ok: false, verdict: 'bad-token', error: 'server has no signing key - cannot attest' }; }
   if (tk) {
     if (!(await verifyToken(tk, SIGN_SECRET))) { return { ok: false, verdict: 'bad-token' }; }
   } else {
@@ -121,7 +121,7 @@ export async function submitDemo(buf: ArrayBuffer, challenge?: Challenge | null)
   return { ok: true, verdict: 'ranked', entry };
 }
 
-// Solo path — no server witnessed the run, so the runSeed must bind
+// Solo path - no server witnessed the run, so the runSeed must bind
 // to a challenge this server minted: the client couldn't pick the
 // dice stream, which is what makes the spawn-dice gates meaningful.
 // Returns the failure SubmitResult, or null when the run verifies.
@@ -133,7 +133,7 @@ async function verifySoloSubmission(demo: ReturnType<typeof deserializeDemo>, ch
     return { ok: false, verdict: 'bad-token', error: 'runSeed does not match the minted challenge' };
   }
   if (!demo.header.runSeed) { return { ok: false, verdict: 'bad-token', error: 'unseeded demo' }; }
-  // The seed binding alone is cosmetic — replay the dice stream and
+  // The seed binding alone is cosmetic - replay the dice stream and
   // require the recorded events to land on it before ranking.
   const sv = verifySolo(demo);
   if (!sv.ok) {

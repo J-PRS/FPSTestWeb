@@ -6,7 +6,7 @@
 (globalThis as any).window.location ??= (globalThis as any).location;
 (globalThis as any).window.localStorage ??= { getItem: () => null, setItem: () => {}, removeItem: () => {} };
 (globalThis as any).localStorage ??= (globalThis as any).window.localStorage;
-// Wear-texture raster runs on a real canvas in the browser — here a stub
+// Wear-texture raster runs on a real canvas in the browser - here a stub
 // is enough: only geometry attributes are hashed, texture pixels aren't.
 (globalThis as any).document ??= {
   createElement: () => ({

@@ -1,26 +1,26 @@
 #!/usr/bin/env python3
-"""ter2bin — port Tribes 2 terrain + mission metadata into KRIBES map files.
+"""ter2bin - port Tribes 2 terrain + mission metadata into KRIBES map files.
 
 Reads a stock T2 install's .vl2 (zip) archives:
 
-  .ter — Torque TerrainFile v2: 1-byte version, then 256x256 uint16 LE
+  .ter - Torque TerrainFile v2: 1-byte version, then 256x256 uint16 LE
          heights in 11.5 fixed-point (meters = raw / 32), grid square 8m
          -> 2048m tile. Material/alpha maps trail the height block; we
          ignore them.
-  .mis — TorqueScript SimGroup tree. We lift Team1Flag/Team2Flag item
+  .mis - TorqueScript SimGroup tree. We lift Team1Flag/Team2Flag item
          positions (flag stands) and SpawnSphere positions (spawns).
 
 Outputs:
 
-  maps/<name>.bin  — our heightfield: u32 LE w,h header + u8 heights.
+  maps/<name>.bin - our heightfield: u32 LE w,h header + u8 heights.
                      Default normalizes relief to the full 0..255 byte
                      range (0..125m world height). --vscale N instead
                      maps T2 meters * N / 125 -> byte (clamped).
-  maps/<name>.json — spec wrapper: ctf, bases (flag stands), spawns.
+  maps/<name>.json - spec wrapper: ctf, bases (flag stands), spawns.
 
 Coordinates: T2 world is centered at origin, 2048m tile; ours wraps at
 TERRAIN_WORLD_SCALE = 1500m. x/z positions scale by 1500/2048. y is
-advisory — our spawn picker and RoomFlags snap to the live field.
+advisory - our spawn picker and RoomFlags snap to the live field.
 
 Usage:
   python _tools/ter2bin/ter2bin.py "D:/[Games]/Tribes2/GameData/base/missions.vl2" Katabatic
@@ -144,7 +144,7 @@ def main():
         "bases": {k: scale_xz(v) for k, v in meta["flags"].items()},
         "spawns": [scale_xz(s) for s in meta["spawns"]],
         "terrain": f"{name}.bin",
-        "_t2": f"ported from Tribes 2 '{args.map}' — relief {relief:.0f}m -> 125m",
+        "_t2": f"ported from Tribes 2 '{args.map}' - relief {relief:.0f}m -> 125m",
     }
     json_path = args.out / f"{name}.json"
     json_path.write_text(json.dumps(spec, indent=2) + "\n")

@@ -1,5 +1,5 @@
 /**
- * Wire-layer chaos suite — ConnectionManager's journal/reclaim/drown
+ * Wire-layer chaos suite - ConnectionManager's journal/reclaim/drown
  * contract exercised directly. These are the pieces a CS/OW-grade
  * netcode suite must pin: replay completeness on reconnect, addressing
  * across replay, journal eviction visibility, backpressure policy, and
@@ -23,7 +23,7 @@ const typeOf = (data: string | Uint8Array): string =>
 describe('netcode chaos: wire layer', () => {
   it('reclaim replays exactly the missed seqs, in order', () => {
     const cm = new ConnectionManager();
-    // Frames fly while nobody's connected — a dead socket's whole world.
+    // Frames fly while nobody's connected - a dead socket's whole world.
     for (let i = 0; i < 20; i++) {cm.broadcast({ type: 'chat', playerId: 'x', text: `m${i}` } as ServerMessage);}
     const ws = new FakeWs('a');
     cm.register('a', asWs(ws));
@@ -56,7 +56,7 @@ describe('netcode chaos: wire layer', () => {
 
 describe('netcode chaos: frame aliasing + journal replay', () => {
   it('queued tick frames do not alias across recipients (frameArena contract)', () => {
-    // Regression: encodeTickFrame once shared ONE arena — recipient A's
+    // Regression: encodeTickFrame once shared ONE arena - recipient A's
     // queued view was clobbered by recipient B's encode mid-collect, so
     // every conn's batch carried the last-encoded frame. Per-conn arenas
     // must keep each queued view intact until flush.
@@ -78,8 +78,8 @@ describe('netcode chaos: frame aliasing + journal replay', () => {
     expect(bFirst[0]).toBe(0xBB);
   });
 
-  it('queued evScratch frames survive a ring wrap — bytes must not morph mid-window', () => {
-    // The 128-slot evScratch ring recycles — a collect window queuing
+  it('queued evScratch frames survive a ring wrap - bytes must not morph mid-window', () => {
+    // The 128-slot evScratch ring recycles - a collect window queuing
     // >128 distinct event frames wraps and overwrites the queued views:
     // a queued playerHit would flush as whatever the 129th encode wrote
     // (the missing-damage class). push() must copy retained ring views.
@@ -87,7 +87,7 @@ describe('netcode chaos: frame aliasing + journal replay', () => {
     const ws = new FakeWs('a');
     cm.register('a', asWs(ws));
     cm.beginCollect();
-    // 200 distinct small frames through evScratch — wraps the ring.
+    // 200 distinct small frames through evScratch - wraps the ring.
     const originals: number[] = [];
     for (let i = 0; i < 200; i++) {
       const { u8 } = evScratch(8);
@@ -96,7 +96,7 @@ describe('netcode chaos: frame aliasing + journal replay', () => {
       originals.push(i & 0xFF);
     }
     cm.flushOutboxes();
-    // Every queued frame flushed in one batch — decode the subframes and
+    // Every queued frame flushed in one batch - decode the subframes and
     // verify each still carries its OWN tag byte, not a wrapped sibling's.
     const sent = ws.sentRaw[0] as Uint8Array;
     const seen: number[] = [];
@@ -106,10 +106,10 @@ describe('netcode chaos: frame aliasing + journal replay', () => {
   });
 
   it('journaled binary events replay verbatim, interleaved in seq order with JSON', () => {
-    // playerHit/playerKill ride broadcastBinaryReliable now — the damage
+    // playerHit/playerKill ride broadcastBinaryReliable now - the damage
     // stream a reclaim must replay. If binary frames skipped the journal
     // or reordered against JSON, a reconnecting client silently loses
-    // hits — the "missing damage" failure class.
+    // hits - the "missing damage" failure class.
     const cm = new ConnectionManager();
     const hit = new Uint8Array([0x13, 0xAA, 1, 2, 3]);      // WIRE_HIT kind byte
     const kill = new Uint8Array([0x19, 0xBB, 4, 5, 6]);
@@ -117,11 +117,11 @@ describe('netcode chaos: frame aliasing + journal replay', () => {
     cm.broadcastBinaryReliable(hit, true);                  // journaled
     for (let i = 0; i < 5; i++) {cm.broadcast({ type: 'chat', playerId: 'x', text: `k${i}` } as ServerMessage);}
     cm.broadcastBinaryReliable(kill, 'volatile');
-    cm.broadcastBinaryReliable(new Uint8Array([0x14, 0xCC])); // unjournaled — never replays
+    cm.broadcastBinaryReliable(new Uint8Array([0x14, 0xCC])); // unjournaled - never replays
 
     const ws = new FakeWs('a');
     cm.register('a', asWs(ws));
-    // Replay from seq 5 — should see the hit (6), k0..k4 (7-11), kill (12).
+    // Replay from seq 5 - should see the hit (6), k0..k4 (7-11), kill (12).
     const n = cm.replayTo('a', asWs(ws), 5);
     expect(n).toBe(7);
     expect(ws.sentRaw[0]).toBeInstanceOf(Uint8Array);
@@ -144,7 +144,7 @@ describe('netcode chaos: frame aliasing + journal replay', () => {
     expect(Array.from(ws.sentRaw[0] as Uint8Array)).toEqual([0x18, 1, 2, 3]);
   });
 
-  it('volatile cues replay while fresh — durable facts always replay', () => {
+  it('volatile cues replay while fresh - durable facts always replay', () => {
     const cm = new ConnectionManager();
     cm.broadcast({ type: 'playerShot', id: 'shot-1' } as ServerMessage); // volatile
     cm.broadcast({ type: 'chat', playerId: 'x', text: 'fact' } as ServerMessage); // durable
@@ -163,7 +163,7 @@ describe('netcode chaos: frame aliasing + journal replay', () => {
     const ws = new FakeWs('a');
     cm.register('a', asWs(ws));
     // Eviction fires in JOURNAL_EVICT_CHUNK-sized drops once the journal
-    // overshoots MAX+CHUNK — the first wrap sheds CHUNK+1, not a 1-by-1
+    // overshoots MAX+CHUNK - the first wrap sheds CHUNK+1, not a 1-by-1
     // drip. The counts below ride the constants so a re-tune re-derives
     // them instead of breaking.
     const MAX = ConnectionManager.JOURNAL_MAX, CHUNK = ConnectionManager.JOURNAL_EVICT_CHUNK;
@@ -172,7 +172,7 @@ describe('netcode chaos: frame aliasing + journal replay', () => {
     expect(wrapped).toBe(dropped);
     expect(cm.journalDropped).toBe(dropped);
 
-    // A reclaim asking for seq 0 missed frames that no longer exist —
+    // A reclaim asking for seq 0 missed frames that no longer exist - 
     // the gap must be COUNTED, not silently skipped.
     let gap = -1;
     cm.onReclaimGap = (_pid, missed) => { gap = missed; };
@@ -187,21 +187,21 @@ describe('netcode chaos: frame aliasing + journal replay', () => {
     const cm = new ConnectionManager();
     const ws = new FakeWs('a');
     cm.register('a', asWs(ws));
-    // Open the intro gate first — a fresh join holds ticks, not sheds.
+    // Open the intro gate first - a fresh join holds ticks, not sheds.
     cm.sendBinaryToPlayer('a', new Uint8Array(8));
     ws.buffered = 300 * 1024; // past MAX_TICK_BACKLOG
     expect(cm.sendBinaryToPlayer('a', new Uint8Array(8))).toBe('backlogged');
     expect(ws.sentRaw.length).toBe(1); // the gate-open frame only
-    // Reliable JSON still flows — it counts toward the drown drain.
+    // Reliable JSON still flows - it counts toward the drown drain.
     // (sentRaw=2: the gate-open tick frame + this chat frame.)
     cm.sendToPlayer('a', { type: 'chat', playerId: 'x', text: 'hi' } as ServerMessage);
     expect(ws.sentRaw.length).toBe(2);
   });
 
-  it('backlogged socket degrades to sparse keepalive — every 4th tick still rides', () => {
+  it('backlogged socket degrades to sparse keepalive - every 4th tick still rides', () => {
     // Degrade-never-cull: a congested-but-draining link must keep SOME
     // world state flowing (~5Hz) or its remotes freeze solid for the
-    // whole drown window — the bigSoak stall signature. The shed count
+    // whole drown window - the bigSoak stall signature. The shed count
     // stays honest: 3 of 4 still return 'backlogged'.
     const cm = new ConnectionManager();
     const ws = new FakeWs('a');
@@ -224,23 +224,23 @@ describe('netcode chaos: frame aliasing + journal replay', () => {
     ws.buffered = 5 * 1024 * 1024; // past DROWN_BYTES
     cm.register('a', asWs(ws));
 
-    // First sighting just starts the clock — the send still goes.
+    // First sighting just starts the clock - the send still goes.
     cm.sendToPlayer('a', { type: 'chat', playerId: 'x', text: '1' } as ServerMessage);
     expect(ws.sentRaw.length).toBe(1);
     expect(ws.data.slowSince).toBeTypeOf('number');
 
-    // Still inside SLOW_FOR_MS — sends are skipped but no close yet.
+    // Still inside SLOW_FOR_MS - sends are skipped but no close yet.
     cm.sendToPlayer('a', { type: 'chat', playerId: 'x', text: '2' } as ServerMessage);
     expect(ws.sentRaw.length).toBe(1);
 
-    // Age the mark past the window — next send closes it as drowned.
+    // Age the mark past the window - next send closes it as drowned.
     ws.data.slowSince = Date.now() - 6000;
     cm.sendToPlayer('a', { type: 'chat', playerId: 'x', text: '3' } as ServerMessage);
     expect(drowned).toBe('a');
     expect(ws.closed?.code).toBe(1011);
   });
 
-  it('binary lanes feed the drown clock — a stalled binary-only reader closes', () => {
+  it('binary lanes feed the drown clock - a stalled binary-only reader closes', () => {
     const cm = new ConnectionManager();
     let drowned = '';
     cm.onDrowned = (pid) => { drowned = pid; };
@@ -248,19 +248,19 @@ describe('netcode chaos: frame aliasing + journal replay', () => {
     ws.buffered = 5 * 1024 * 1024; // past DROWN_BYTES
     cm.register('a', asWs(ws));
 
-    // Reliable binary (ball segments) previously sent blind — no clock, no
+    // Reliable binary (ball segments) previously sent blind - no clock, no
     // skip. First sighting starts the clock and lets the frame through.
     cm.broadcastBinaryReliable(new Uint8Array(8));
     expect(ws.sentRaw.length).toBe(1);
     expect(ws.data.slowSince).toBeTypeOf('number');
 
     // Tick frames shed above the cap AND feed the same clock. The gate
-    // is still armed (outbox never drained) — held is honest too, so
+    // is still armed (outbox never drained) - held is honest too, so
     // accept either non-sent verdict as "shed at backlog".
     expect(cm.sendBinaryToPlayer('a', new Uint8Array(8))).not.toBe('sent');
     expect(ws.sentRaw.length).toBe(1);
 
-    // Aged mark — the next binary send closes the socket as drowned.
+    // Aged mark - the next binary send closes the socket as drowned.
     ws.data.slowSince = Date.now() - 6000;
     cm.broadcastBinaryReliable(new Uint8Array(8));
     expect(drowned).toBe('a');
@@ -268,7 +268,7 @@ describe('netcode chaos: frame aliasing + journal replay', () => {
     expect(ws.sentRaw.length).toBe(1);
   });
 
-  it('a draining socket clears its mark — transient spike is not a drown', () => {
+  it('a draining socket clears its mark - transient spike is not a drown', () => {
     const cm = new ConnectionManager();
     let drowned = '';
     cm.onDrowned = (pid) => { drowned = pid; };
@@ -277,7 +277,7 @@ describe('netcode chaos: frame aliasing + journal replay', () => {
     cm.register('a', asWs(ws));
     cm.sendToPlayer('a', { type: 'chat', playerId: 'x', text: '1' } as ServerMessage);
     expect(ws.data.slowSince).toBeTypeOf('number');
-    // Socket drains before the window closes — mark clears, no drown.
+    // Socket drains before the window closes - mark clears, no drown.
     ws.buffered = 1024;
     ws.data.slowSince = Date.now() - 6000; // even an aged mark clears on drain
     cm.sendToPlayer('a', { type: 'chat', playerId: 'x', text: '2' } as ServerMessage);

@@ -4,7 +4,7 @@ import { WeaponType } from '../../../shared/weapons.ts';
 import type { ClientMessage, ServerMessage } from '../../../shared/protocol.ts';
 
 describe('scenario: aoeShot validation', () => {
-  it('a blast claim naming no real projectile is refused — no splash, no damage', () => {
+  it('a blast claim naming no real projectile is refused - no splash, no damage', () => {
     const room = mkRoom({ bots: 2 }, 'tdm');
     const w = watch(room);
     const [a, b] = twoPlayers(room);
@@ -15,9 +15,9 @@ describe('scenario: aoeShot validation', () => {
     room.connections.sendToPlayer = (pid, m) => { if (pid === a.id) toA.push(m); else origSend(pid, m); };
     const hpBefore = room.players.getPlayer(b.id)!.health;
 
-    // A never fired — but claims a rocket detonated right at B's feet.
+    // A never fired - but claims a rocket detonated right at B's feet.
     // This authority sims every outcome, so the claim is refused at the
-    // gate — the stamp comes back as a refused ack, never a blast.
+    // gate - the stamp comes back as a refused ack, never a blast.
     const forged = {
       type: 'aoeShot',
       position: { x: 30, y: 31, z: 0 },

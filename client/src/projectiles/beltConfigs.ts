@@ -8,7 +8,7 @@ import { WEAPONS, AOE_VFX_SCALE } from '../../../shared/weapons.js';
 import type { ProjectileConfig } from './types.js';
 import { bodyMat } from '../entities/viewmodel/weaponKit.js';
 
-// Belt throws — the C-key item slot. Each is a fuse/contact explosive or a
+// Belt throws - the C-key item slot. Each is a fuse/contact explosive or a
 // kinetic dart; stats live in shared/weapons.ts keyed by weaponType.
 
 const SMOKE_TRAIL = [
@@ -31,17 +31,17 @@ export const CLUSTER_CONFIG: ProjectileConfig = beltBall(19, 0x3D_4A_2A, 0x99_FF
   cluster: { count: 5, spread: 1.2, fuse: 1.1 },
 });
 
-// Bomblet — spawned by the carrier's detonation, never fired. speed is
+// Bomblet - spawned by the carrier's detonation, never fired. speed is
 // ignored (velocity comes from the scatter math); fuse pops it.
 export const BOMBLET_CONFIG: ProjectileConfig = beltBall(22, 0x2A_2D_24, 0xCC_FF_66, {
   displayName: 'Bomblet',
   damageColor: '#aaff66',
   glowColor: 0xCC_FF_66,
   glowOpacity: 0.5,
-  needsServerTracking: false, // visual-only — damage is the server's cluster scatter
+  needsServerTracking: false, // visual-only - damage is the server's cluster scatter
 });
 
-// Javelin: a fast near-flat dart — no splash, precision throw. The whole
+// Javelin: a fast near-flat dart - no splash, precision throw. The whole
 // sell is SPEED: a fat bright streak behind a real spear, not a dust puff.
 export const JAVELIN_CONFIG: ProjectileConfig = Object.assign({}, beltBall(20, 0x8A_8F_96, 0xCC_DD_FF, { displayName: 'Javelin' }), {meshType: 'javelin',bodyMaterial: bodyMat,noExplosion: true,embeds: 10,pierce: true,damageColor: '#ccddff',trailOpacity: 0.5,trailParticlesPerUnit: 1.6,ribbonTrail: true,ribbonLanes: 3,ribbonWidth: 0.34,ribbonLife: 0.6,ribbonColor: 0x9D_B8_FF});
 
@@ -49,15 +49,15 @@ export const JAVELIN_CONFIG: ProjectileConfig = Object.assign({}, beltBall(20, 0
 // outsized shove. The movement tool.
 export const IMPACT_CONFIG: ProjectileConfig = beltBall(21, 0x2A_4A_4D, 0x44_FF_EE, {
   displayName: 'Impact Grenade',
-  vfx: 'bolt', // touch-pop — compact snap sells the movement tool
+  vfx: 'bolt', // touch-pop - compact snap sells the movement tool
   damageColor: '#66ffee',
   glowColor: 0x44_FF_EE,
 });
 
-// Hook: the rope dart — a dark ball on a continuous thrower→dart rod
+// Hook: the rope dart - a dark ball on a continuous thrower→dart rod
 // (Projectile.setRope draws it per frame). Contact is a reel, never a
 // blast: a body yanks the victim to you, dirt yanks you to it. A whiff is
-// a snapped line — no reel, no payload. Plain ball, not the javelin
+// a snapped line - no reel, no payload. Plain ball, not the javelin
 // mesh - the spear's silhouette read as a stray javelin on the igun
 // hook belt.
 export const HOOK_CONFIG: ProjectileConfig = Object.assign({}, beltBall(37, 0x16_15_13, 0xFF_CC_66, {
@@ -67,7 +67,7 @@ export const HOOK_CONFIG: ProjectileConfig = Object.assign({}, beltBall(37, 0x16
   bodyMaterial: bodyMat, // same iron as the viewmodel guns - shades + embeds consistently
   noExplosion: true,
   hook: true,
-  // No trail of its own — a dart WITH a rope is the read; smoke/ribbons
+  // No trail of its own - a dart WITH a rope is the read; smoke/ribbons
   // behind it sell "rocket", not "tethered line". ribbonTrail must be
   // an explicit false: the visual layer defaults ribbons ON.
   ribbonTrail: false,

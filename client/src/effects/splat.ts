@@ -7,13 +7,13 @@ const HOLD = 8;            // stains stay wet-bright for 8s, then dry out
 const GROW = 0.14;           // wet splash expands to full radius fast, not pop-in
 const DRY_T = 12;          // tint darkens over ~12s as the stain dries
 const PEAK_INTENSITY = 0.75; // capped under 1 so terrain reads through
-const DRY_MUL = 0.55;        // dried ichor — darker, desaturated cousin
+const DRY_MUL = 0.55;        // dried ichor - darker, desaturated cousin
 
 const _c = new THREE.Color();
 
 /**
  * Ichor splat decal: projected in the terrain fragment shader (see
- * splatStain in terrainShaders.ts) — this class only owns the lifetime:
+ * splatStain in terrainShaders.ts) - this class only owns the lifetime:
  * radius grows in like a wet splash, then the tint darkens as it dries.
  * Longer-lived than ScorchDecal: a stain dries slowly rather than
  * cooling off. opts.dx/dz/stretch smear the stain along a landing
@@ -52,7 +52,7 @@ export class SplatDecal {
     this.entry.intensity = this.age < HOLD
       ? this.peak
       : this.peak * (1 - (this.age - HOLD) / (LIFETIME - HOLD));
-    // Dry-out: fresh ichor is bright, dried ichor darkens — ease the
+    // Dry-out: fresh ichor is bright, dried ichor darkens - ease the
     // tint multiplier over the first DRY_T seconds of the stain's life.
     const dry = Math.max(0, Math.min(this.age / DRY_T, 1));
     const m = 1 - (1 - DRY_MUL) * dry;

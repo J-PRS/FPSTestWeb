@@ -23,8 +23,8 @@ const _e = new THREE.Euler();
 const _s = new THREE.Vector3();
 
 const PART_HULL = 0;
-const PART_TENT = 1;  // 5 per overlord — dangling tentacle skirt
-const PART_EYE = 2;   // 2 per overlord — dim orange workhorse eyes
+const PART_TENT = 1;  // 5 per overlord - dangling tentacle skirt
+const PART_EYE = 2;   // 2 per overlord - dim orange workhorse eyes
 const TENTS_PER = 5;
 const EYES_PER = 2;
 
@@ -32,21 +32,21 @@ let _hullGeo: THREE.IcosahedronGeometry | null = null;
 function hullGeo(): THREE.BufferGeometry {
   if (!_hullGeo) {
     _hullGeo = new THREE.IcosahedronGeometry(1, 1);
-    // Zerg proportions: wide fleshy sac, taller than a blimp, blunt nose —
+    // Zerg proportions: wide fleshy sac, taller than a blimp, blunt nose - 
     // reads as a floating creature, not an airship.
     _hullGeo.scale(1.35, 1, 1.2);
   }
   return _hullGeo;
 }
 const _tentGeo = ((): THREE.ConeGeometry => {
-  // Tapered tendril, tip pointing DOWN — hangs from the belly
+  // Tapered tendril, tip pointing DOWN - hangs from the belly
   const g = new THREE.ConeGeometry(0.16, 1.9, 5);
   g.rotateX(Math.PI);
   return g;
 })();
 const _eyeGeo = new THREE.PlaneGeometry(1, 1);
 
-// Tentacle roots around the belly — [x, y, z, phase]
+// Tentacle roots around the belly - [x, y, z, phase]
 const TENT_OFFSETS = [
   [0.55, -0.75, 0.35, 0],
   [-0.55, -0.75, 0.35, 1.4],
@@ -74,7 +74,7 @@ export function overlordParts(): SwarmPart[] {
 }
 
 /**
- * Overlord — the flying dredge. Slow gasbag that sows mines; a PRIORITY target
+ * Overlord - the flying dredge. Slow gasbag that sows mines; a PRIORITY target
  * you choose to shoot down. Renders into the shared overlord swarm.
  */
 export class Overlord implements Targetable, SwarmSlotOwner {
@@ -90,7 +90,7 @@ export class Overlord implements Targetable, SwarmSlotOwner {
   maxHealth: number;
   radius: number;
   dropInterval: number;
-  // Hull is a 7m-long fuselage — capsule along heading, not a sphere, so
+  // Hull is a 7m-long fuselage - capsule along heading, not a sphere, so
   // nose/tail shots count. Updated per-frame from yaw.
   readonly capsuleEnd = new THREE.Vector3(0, 0, 1.3);
   color = new THREE.Color(0x6E_44_60); // bruised zerg purple flesh
@@ -108,7 +108,7 @@ export class Overlord implements Targetable, SwarmSlotOwner {
   private flash = 0;
   private dropGlow = 0;
 
-  private dropTimer: number; // first mine comes quick — announce the payload
+  private dropTimer: number; // first mine comes quick - announce the payload
   private stunTimer = 0;
   private strafeDir = Math.random() < 0.5 ? 1 : -1;
 
@@ -119,7 +119,7 @@ export class Overlord implements Targetable, SwarmSlotOwner {
   constructor(scene: THREE.Scene, terrain: Terrain, pos: THREE.Vector3, uber = false) {
     this.id = nextTargetId();
     // Uber = "broodmother": a bigger, meaner sac that sows banelings twice
-    // as fast — and drops them in pairs (wired in entities).
+    // as fast - and drops them in pairs (wired in entities).
     this.uber = uber;
     this.maxHealth = uber ? OVERLORD_HEALTH * 2.5 : OVERLORD_HEALTH;
     this.health = this.maxHealth;
@@ -128,10 +128,10 @@ export class Overlord implements Targetable, SwarmSlotOwner {
     this.dropTimer = this.dropInterval * 0.5;
     if (uber) {
       this.color.set(0x7A_2A_4A); // swollen crimson sac
-      this.scale = 3.2; // bigger debris — and it pays out 3 nuggets
+      this.scale = 3.2; // bigger debris - and it pays out 3 nuggets
     }
     this.pos = pos.clone();
-    // Spawn at ground level — steerLoiter's targetY pull lifts it to
+    // Spawn at ground level - steerLoiter's targetY pull lifts it to
     // cruise altitude over the first seconds, so it erupts out of the
     // dirt like the rest of the roster instead of popping in midair.
     this.pos.y = terrain.getHeight(pos.x, pos.z) + 2;
@@ -147,7 +147,7 @@ export class Overlord implements Targetable, SwarmSlotOwner {
     if (this.dropGlow > 0) {this.dropGlow -= dt;}
     this.animT += dt;
 
-    // Steering: hold a wide loiter ring around the player — close enough that
+    // Steering: hold a wide loiter ring around the player - close enough that
     // mines land in their play space, far enough that orbiting it is a choice.
     _dir.subVectors(playerPos, this.pos);
     _dir.y = 0;
@@ -171,7 +171,7 @@ export class Overlord implements Targetable, SwarmSlotOwner {
     }
     const targetY = terrain.getHeight(this.pos.x, this.pos.z) + OVERLORD_ALTITUDE + Math.sin(this.animT * 0.9) * 1.2;
     this.vel.y += (targetY - this.pos.y) * 1.5 * dt;
-    this.vel.multiplyScalar(1 - Math.min(1, 1.8 * dt)); // heavy drag — ponderous
+    this.vel.multiplyScalar(1 - Math.min(1, 1.8 * dt)); // heavy drag - ponderous
     const spd = Math.hypot(this.vel.x, this.vel.z);
     if (spd > OVERLORD_SPEED) { this.vel.x *= OVERLORD_SPEED / spd; this.vel.z *= OVERLORD_SPEED / spd; }
     this.pos.addScaledVector(this.vel, dt);
@@ -188,7 +188,7 @@ export class Overlord implements Targetable, SwarmSlotOwner {
     }
   }
 
-  // Face the TARGET, not drift direction — it ring-strafes sideways, and
+  // Face the TARGET, not drift direction - it ring-strafes sideways, and
   // yawing to velocity put the eyes on its flanks. A gasbag looming at
   // you while sliding sideways is creepier anyway. Bank still follows
   // the turn so it doesn't look rail-mounted.
@@ -225,7 +225,7 @@ export class Overlord implements Targetable, SwarmSlotOwner {
     swarm.setMatrix(PART_HULL, slot, _root);
     swarm.setColor(PART_HULL, slot, cr, cg, cb);
 
-    // Tentacle skirt — each tendril dangles from the belly and sways on its
+    // Tentacle skirt - each tendril dangles from the belly and sways on its
     // own phase; sway widens with airspeed so a drifting overlord reads
     // "dragged through the air," not static decoration.
     const spd = Math.hypot(this.vel.x, this.vel.z);
@@ -244,7 +244,7 @@ export class Overlord implements Targetable, SwarmSlotOwner {
       swarm.setMatrix(PART_TENT, slot * TENTS_PER + i, _world);
     }
 
-    // Eyes on the face — low on the front of the sac, staring down at you
+    // Eyes on the face - low on the front of the sac, staring down at you
     for (let i = 0; i < EYES_PER; i += 1) {
       const side = i === 0 ? -1 : 1;
       _local.compose(_p.set(side * 0.3, -0.35, 1.15), _q.identity(), _s.setScalar(0.4));
@@ -264,7 +264,7 @@ export class Overlord implements Targetable, SwarmSlotOwner {
 
   applyKnockback(from: THREE.Vector3, force: number): void {
     _scratch.copy(this.pos).sub(from).normalize();
-    this.vel.addScaledVector(_scratch, force * 0.4); // heavy — blasts push it slowly
+    this.vel.addScaledVector(_scratch, force * 0.4); // heavy - blasts push it slowly
     this.stunTimer = OVERLORD_STUN;
   }
 

@@ -9,9 +9,9 @@ const LANCE = WeaponType.Shocklance;
 type Room = ReturnType<typeof mkRoom>;
 type Player = ReturnType<typeof twoPlayers>[number];
 
-/** One zap — aim at the capsule's axis midpoint. The server's honest
+/** One zap - aim at the capsule's axis midpoint. The server's honest
  *  ray leaves at pos.y (the networked eye point), so aim is authored
- *  from there — position.y - 0.9 targets the victim's chest. */
+ *  from there - position.y - 0.9 targets the victim's chest. */
 function zap(room: Room, shooter: Player, victim: Player): void {
   const eye = { x: shooter.position.x, y: shooter.position.y, z: shooter.position.z };
   const dir = {
@@ -39,7 +39,7 @@ describe('scenario: shocklance intent', () => {
     expect(w.count('playerHit')).toBeGreaterThan(0);
   });
 
-  it('a target beyond lance reach whiffs — no damage', () => {
+  it('a target beyond lance reach whiffs - no damage', () => {
     const room = mkRoom({ bots: 2 });
     const [a, b] = twoPlayers(room);
     pin(room, a.id, { x: 0, y: 31, z: 0 });
@@ -49,14 +49,14 @@ describe('scenario: shocklance intent', () => {
     expect(b.health).toBeGreaterThanOrEqual(hp);
   });
 
-  it('aiming away whiffs — no damage', () => {
+  it('aiming away whiffs - no damage', () => {
     const room = mkRoom({ bots: 2 });
     const [a, b] = twoPlayers(room);
     pin(room, a.id, { x: 0, y: 31, z: 0 });
     pin(room, b.id, { x: -10, y: 31, z: 0 });
     const hp = b.health;
     room.messages.handleMessage(a.id, {
-      type: 'shotFired', weaponType: LANCE, dir: { x: 1, y: 0, z: 0 }, // +x — victim sits at -x
+      type: 'shotFired', weaponType: LANCE, dir: { x: 1, y: 0, z: 0 }, // +x - victim sits at -x
     } as never);
     expect(b.health).toBeGreaterThanOrEqual(hp);
   });
@@ -68,7 +68,7 @@ describe('scenario: shocklance intent', () => {
     pin(room, b.id, { x: 10, y: 31, z: 0 });
     zap(room, a, b);
     const afterFirst = b.health;
-    zap(room, a, b); // instant second press — held/echoed
+    zap(room, a, b); // instant second press - held/echoed
     expect(b.health).toBe(afterFirst);
   });
 });

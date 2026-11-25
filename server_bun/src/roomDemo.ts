@@ -1,17 +1,17 @@
-/** roomDemo — the server's half of a unified demo capture. Taps
+/** roomDemo - the server's half of a unified demo capture. Taps
  *  connections.broadcast (the single point every wire message funnels
- *  through — producers use several aliases above it) and rides the
+ *  through - producers use several aliases above it) and rides the
  *  room's sims registry to sample moveSim shadows into remoteFrames. Emits the same v7 DemoFile
  *  the client recorder produces, so demoAudit and the playback path read
  *  it unchanged.
  *
- *  A server demo IS ground truth — no packet loss, no interp, no
+ *  A server demo IS ground truth - no packet loss, no interp, no
  *  prediction noise. Run a client's capture of the same match through
  *  demoAudit next to it and every delta is a dropped/corrupted wire fact.
  *
- *  `frames` (the first-person lane) stays empty — the server has no local
+ *  `frames` (the first-person lane) stays empty - the server has no local
  *  player; remoteFrames carry every body on the field at tick rate.
- *  Scope: broadcast truth only — per-socket echoes (yourHealth/claimAck)
+ *  Scope: broadcast truth only - per-socket echoes (yourHealth/claimAck)
  *  and binary tick/ball lanes ride other funnels; the demo records what
  *  every observer shares. */
 import type { Room } from './Room.ts';
@@ -32,7 +32,7 @@ import { join } from 'node:path';
 import { WIRE_HIT, WIRE_KILL, decodeHit, decodeKill } from '../../shared/wire.ts';
 
 export class RoomDemo {
-  /** Sim-seconds recorded — the clock the frames stamp. */
+  /** Sim-seconds recorded - the clock the frames stamp. */
   private t = 0;
   private nextFrame = 0;
   private readonly remoteFrames: RemoteFrame[] = [];
@@ -42,29 +42,29 @@ export class RoomDemo {
   private readonly rosterIdx = new Map<string, number>();
   private readonly projIds = new Map<string, number>();
   private nextProjId = 1;
-  /** Last sampled pos per seat — >TELEPORT_M between ticks stamps the
+  /** Last sampled pos per seat - >TELEPORT_M between ticks stamps the
    *  Teleport flag so audits don't call respawns wire corruption. */
   private lastPos = new Map<string, { x: number; y: number; z: number; t: number }>();
   /** Respawn distances are unbounded (cross-map base hops); 8m at 20Hz
-   *  is ~160m/s — the audit's own SPEED_CAP flight envelope. */
+   *  is ~160m/s - the audit's own SPEED_CAP flight envelope. */
   private static TELEPORT_M = 8;
-  /** Last flag state code per flag id — flagUpdate is a roster frame;
+  /** Last flag state code per flag id - flagUpdate is a roster frame;
    *  demos want edges. */
   private flagLast = new Map<number, number>();
   /** The gone verbs drop `kind`/`species` on the wire (deployGone,
-   *  pickupGone, crawlDie all carry id+pos only) — remember each
+   *  pickupGone, crawlDie all carry id+pos only) - remember each
    *  namespaced demo id's spawn-lane type or a Destroyed lands on the
    *  default lane and orphans against its own Spawned. */
   private kindTypes = new Map<number, number>();
   /** Same class for `pos`: the gone verbs carry no position on the wire,
-   *  so a Destroyed would stamp (0,0,0) — keep each id's spawn pos and
+   *  so a Destroyed would stamp (0,0,0) - keep each id's spawn pos and
    *  reuse it, matching what the client recorder resolves. */
   private posById = new Map<number, { x: number; y: number; z: number }>();
 
   constructor(private room: Room) {
     for (const id of room.players.getAllPlayers().keys()) {this.seat(id);}
     room.sims.push({ name: 'demo', tick: (dt): void => this.tick(dt) });
-    // Tap the CONNECTIONS funnel, not room.broadcast — producers route
+    // Tap the CONNECTIONS funnel, not room.broadcast - producers route
     // through several lambdas (MessageHandler, MessageHandler deps,
     // tickRecords) that call connections.broadcast directly; anything
     // higher misses them (the audit's orphan-Destroyeds caught exactly
@@ -75,7 +75,7 @@ export class RoomDemo {
       orig(msg, exclude);
     };
     // Binary funnel too: playerHit/playerKill ride WIRE_HIT/WIRE_KILL
-    // subframes via broadcastBinaryReliable whenever wireIds resolve —
+    // subframes via broadcastBinaryReliable whenever wireIds resolve - 
     // the JSON broadcast is only the unminted-id fallback, so a tap on
     // broadcast() alone misses nearly every damage edge in a real room.
     const origBin = room.connections.broadcastBinaryReliable.bind(room.connections);
@@ -85,7 +85,7 @@ export class RoomDemo {
     };
   }
 
-  /** wid → playerId — room.wireIds maps the other way; combat lanes are
+  /** wid → playerId - room.wireIds maps the other way; combat lanes are
    *  small enough that a scan per decoded frame costs nothing. */
   private pidOfWid(wid: number): string | undefined {
     for (const [pid, w] of this.room.wireIds) {if (w === wid) {return pid;}}
@@ -128,11 +128,11 @@ export class RoomDemo {
     });
   }
   private baselineDone = false;
-  /** Baseline spawns — initial-pool deployables/pickups/crawlers live via
+  /** Baseline spawns - initial-pool deployables/pickups/crawlers live via
    *  worldState (join replay), never emit broadcast edges; without
    *  synthetic Spawned entries every later Destroyed reads as a mid-clip
    *  orphan (the client's leading-edge baseline, same idea). Deferred to
-   *  the first tick — the recorder attaches mid-ctor, before the deploy/
+   *  the first tick - the recorder attaches mid-ctor, before the deploy/
    *  pickup sims exist. */
   private baseline(): void {
     this.baselineDone = true;
@@ -169,7 +169,7 @@ export class RoomDemo {
     }
   }
 
-  /** Wire clock is sim-seconds — deterministic, matches shared/ rules. */
+  /** Wire clock is sim-seconds - deterministic, matches shared/ rules. */
   private get now(): number { return this.t; }
 
   private seat(pid: string): number {
@@ -188,14 +188,14 @@ export class RoomDemo {
     return id;
   }
 
-  /** Per-tick player sample — the authoritative shadow states, at the
+  /** Per-tick player sample - the authoritative shadow states, at the
    *  sim's own cadence. Dead/ski flags mirror what clients render. */
   private tick(dt: number): void {
     this.t += dt;
     if (!this.baselineDone) {this.baseline();}
     if (this.t < this.nextFrame) {return;}
-    this.nextFrame = this.t + 0.05; // ~20Hz — the wire cadence, no denser
-    // Seat lazily — a joiner whose announce path skipped broadcast (test
+    this.nextFrame = this.t + 0.05; // ~20Hz - the wire cadence, no denser
+    // Seat lazily - a joiner whose announce path skipped broadcast (test
     // harnesses addPlayer directly) still lands on the roster here.
     for (const pid of this.room.players.getAllPlayers().keys()) {this.seat(pid);}
     for (const [pid, idx] of this.rosterIdx) {
@@ -206,11 +206,11 @@ export class RoomDemo {
     }
   }
 
-  // Recorded vel is REALIZED displacement — what the body did, which
+  // Recorded vel is REALIZED displacement - what the body did, which
   // is what clients see. The sim's internal vel is intent (a bot
   // pinned on a wall holds 44m/s while moving 2m/s); writing intent
   // would have playback show a parked body skating. Teleport frames
-  // keep sim vel — the resync's outgoing state is the truth there.
+  // keep sim vel - the resync's outgoing state is the truth there.
   private pushFrame(pid: string, idx: number, s: { pos: { x: number; y: number; z: number }; vel: { x: number; y: number; z: number }; yaw: number }, dead: boolean): void {
     const prev = this.lastPos.get(pid);
     const dtp = prev ? this.t - prev.t : 0;
@@ -230,7 +230,7 @@ export class RoomDemo {
     });
   }
 
-  /** One line in Room.broadcast — this sees every wire event verbatim. */
+  /** One line in Room.broadcast - this sees every wire event verbatim. */
   onBroadcast(msg: ServerMessage): void {
     const m = msg as Record<string, unknown>;
     const v = (p: unknown): { x: number; y: number; z: number } =>
@@ -265,7 +265,7 @@ export class RoomDemo {
         break;
       }
       case 'playerHit': {
-        // Every credited damage instance — the demodiff pairing lane
+        // Every credited damage instance - the demodiff pairing lane
         // (KILL-type, Hit event, victim+shooter rosterIdx like playerKill).
         const victimIdx = this.seat(m.targetId as string);
         const shooterIdx = m.shooterId ? this.seat(m.shooterId as string) : -1;
@@ -315,7 +315,7 @@ export class RoomDemo {
       }
       case 'ballSpawn': case 'ballDie': {
         const pos = v(m.position); const vel = v(m.velocity);
-        // ballDie's 'gone' decl carries id+pos+by — no variant. Remember
+        // ballDie's 'gone' decl carries id+pos+by - no variant. Remember
         // it at spawn or every death orphans against its own Spawned
         // (same lane-drift class as deployGone/pickupGone).
         const spawned = msg.type === 'ballSpawn';
@@ -392,11 +392,11 @@ export class RoomDemo {
   }
 
   /** Serialize the current capture to `dir` without tearing the room
-   *  down — the live-match flush (admin/demodump, periodic forensic
+   *  down - the live-match flush (admin/demodump, periodic forensic
    *  snapshots). Returns the written path. */
   flush(dir: string, tag = ''): string {
     // Bun/Windows: recursive mkdir with '..' segments throws EEXIST on an
-    // existing dir — that's the goal state anyway.
+    // existing dir - that's the goal state anyway.
     try { mkdirSync(dir, { recursive: true }); }
     catch (error) { if ((error as NodeJS.ErrnoException).code !== 'EEXIST') {throw error;} }
     const file = join(dir, `${this.room.name.replace(/[^A-Za-z0-9_-]/g, '_')}${tag}-${Date.now()}.demo`);
@@ -404,7 +404,7 @@ export class RoomDemo {
     return file;
   }
 
-  /** Assemble the DemoFile — same shape the client buildDemoFile emits. */
+  /** Assemble the DemoFile - same shape the client buildDemoFile emits. */
   buildFile(description = ''): DemoFile {
     return {
       header: this.demoHeader(description),

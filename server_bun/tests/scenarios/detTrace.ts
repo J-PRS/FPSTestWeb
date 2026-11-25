@@ -1,22 +1,22 @@
-// Per-sim determinism trace — the desync bisector. Instead of one room
+// Per-sim determinism trace - the desync bisector. Instead of one room
 // hash at tick end, canon() serializes each subsystem's *sim-relevant*
 // state into a stable byte stream (id-sorted, insertion-order-free) and
 // fnv1a-hashes it after EVERY sim tick in both lockstep rooms. A mismatch
 // names (tick, sim, subsystem) directly, and dump() then diffs the two
-// canonical trees field-by-field — the divergence names itself instead
+// canonical trees field-by-field - the divergence names itself instead
 // of a human bisecting by hand.
 //
 // Canonicalization rules (the lessons this encodes):
 //  - Iterate by sorted key, never Map insertion order or pointer order.
 //  - Skip wall-clock/cosmetic state: internalId, forceSendUntil, lastSeen,
-//    journals, hint timestamps — none influence future sim state.
-//  - Floats serialize via toPrecision(17) — bit-exact, round-trip safe.
+//    journals, hint timestamps - none influence future sim state.
+//  - Floats serialize via toPrecision(17) - bit-exact, round-trip safe.
 //  - Anything not serialized is a blind spot: keep the skip list narrow.
 import { botRng, botRngRelease, tauntRng } from '../../../shared/botRand.ts';
 import { simNowAdvance, simNowReset } from '../../src/simClock.ts';
 import type { Room } from '../../src/Room.ts';
 
-/** Fields that hold wall-clock or cosmetic state — never part of the
+/** Fields that hold wall-clock or cosmetic state - never part of the
  *  sim's causal chain, always skipped. Additions belong ONLY for fields
  *  provably non-causal (a wrong skip hides a real leak). */
 const SKIP = /^(internalId|forceSendUntil|lastSeen|correctionGraceUntil|lastImpulseAt|wallAge|lastStepAt|pendingRespawn|lastSeq|divergences|lastCorrection|seqStates|pending|jetWanted|lastInputSeq|resyncSeq|resyncAt|lastStatus|skillDrainPerSec|skillSuppressRegen|stageMs|stageBase|journal|connections|messages|metrics|log|listener|socket|stageProf|thinkProf|groundMemo|losMemo|routeMemo|spotMemo|prof|\w*Memo)$/;
@@ -92,7 +92,7 @@ export function diffTrees(x0: unknown, y0: unknown): string[] {
     if (tx === 'function' || ty === 'function') continue; // code isn't state
     if (tx !== ty) { out.push(`${path}: type ${tx} vs ${ty}`); continue; }
     if (tx !== 'object' && tx !== 'array' && tx !== 'map' && tx !== 'set') { out.push(`${path}: ${JSON.stringify(x)} vs ${JSON.stringify(y)}`); continue; }
-    // Guard on the PAIR identity — self-loops would recirculate forever,
+    // Guard on the PAIR identity - self-loops would recirculate forever,
     // and tagging live objects would itself leak into the sim.
     const pk = `${did(x as object)}|${did(y as object)}`;
     if (seen.has(pk)) continue;
@@ -122,7 +122,7 @@ export function diffTrees(x0: unknown, y0: unknown): string[] {
 export interface TraceHit { tick: number; sim: string; diffs: string[] }
 
 /** Lockstep two rooms sim-by-sim. On the first hash divergence inside a
- *  tick, dumps a field-level diff of the whole room state — the report
+ *  tick, dumps a field-level diff of the whole room state - the report
  *  answers WHERE before anyone has to guess. */
 const mkStream = (seed: number) => { let s = seed >>> 0 || 1; return () => { s = (s * 1664525 + 1013904223) >>> 0; return s / 0x100000000; }; };
 
@@ -137,7 +137,7 @@ function tickRoom(r: Room, dt: number, rng: () => number, trng: () => number, on
   }
 }
 
-/** Lockstep two rooms — two passes: a cheap per-TICK hash locates the
+/** Lockstep two rooms - two passes: a cheap per-TICK hash locates the
  *  first divergent tick; a per-SIM re-run to that tick names the
  *  subsystem. Deterministic streams make the replay bit-identical. */
 export function traceLockstep(a: Room, b: Room, ticks: number, dt = 0.05, rebuild?: () => [Room, Room]): TraceHit | null {
@@ -151,7 +151,7 @@ export function traceLockstep(a: Room, b: Room, ticks: number, dt = 0.05, rebuil
   if (bad < 0 || !rebuild)
     return bad < 0 ? null : { tick: bad, sim: '?', diffs: diffTrees(a, b).slice(0, 40) };
   // Bisect pass: rebuild, fast-forward to the bad tick, then step the
-  // sims one at a time until the hash first breaks — that sim did it.
+  // sims one at a time until the hash first breaks - that sim did it.
   simNowReset(1_700_000_000_000);
   const [a2, b2] = rebuild();
   const sa2 = mkStream(1340), sb2 = mkStream(1340), ta2 = mkStream(1344), tb2 = mkStream(1344);

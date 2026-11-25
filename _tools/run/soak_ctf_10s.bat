@@ -1,5 +1,5 @@
 @echo off
-rem 10s warp soak — a full 16-bot CTF room stepped flat-out for the wall
+rem 10s warp soak - a full 16-bot CTF room stepped flat-out for the wall
 rem budget (minutes of honest sim-time in seconds of wall-time).
 rem Quiet by default: only warn+ plus the KPI block print. Pass --verbose
 rem (or set FPS_SOAK_VERBOSE=1) for the full INFO stream.

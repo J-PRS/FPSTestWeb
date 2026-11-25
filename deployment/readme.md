@@ -36,7 +36,7 @@ Last updated: 2026-10-24.
 ## Deadlines
 
 - **WebTransport cert expires 2026-11-20** (renewed 2026-11-07). Renewal is
-  manual and needs a fleet restart (see `webtransport.md` — regenerate
+  manual and needs a fleet restart (see `webtransport.md` - regenerate
   cert+key *together*, a lone cert renewal KeyMismatches and WT silently
   stays off). Check `openssl x509 -in ~/kribes/certs/cert.pem -noout -enddate`
   on the box.

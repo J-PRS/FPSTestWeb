@@ -6,9 +6,9 @@ import { WEAPONS, AOE_VFX_SCALE } from '../../../shared/weapons.js';
 import type { ProjectileConfig } from './types.js';
 
 // MRV launcher: the mortar's counterpart. A mortar puts ONE big shell
-// on one spot; the MRV puts a burst of small shells over an AREA — a
+// on one spot; the MRV puts a burst of small shells over an AREA - a
 // bouncing carrier that airbursts at ~1s into a rain of contact bombs
-// (MRV = multiple rounds, one volley — NOT MIRV: the bomblets aren't
+// (MRV = multiple rounds, one volley - NOT MIRV: the bomblets aren't
 // independently targeted, they scatter off the same carrier).
 //
 // Same lob physics as the mortar (55 m/s, gravity, bounces until fuse)
@@ -17,7 +17,7 @@ import type { ProjectileConfig } from './types.js';
 const { 28: W } = WEAPONS;   // MRVLauncher (carrier)
 const { 29: WB } = WEAPONS;  // MRVBomblet (airburst child)
 
-// Bomblet visual — spawns only on carrier detonation, contact-pops on
+// Bomblet visual - spawns only on carrier detonation, contact-pops on
 // whatever it lands on. Untracked: damage is the server's cluster
 // scatter at the burst point; a client claim would bounce off
 // projectile resolution.
@@ -37,7 +37,7 @@ export const MRV_BOMBLET_CONFIG: ProjectileConfig = {
   forceMultiplier: KNOCKBACK_MULTIPLIER,
   aoeDamage: WB.aoeDamage,
   aoeRadius: WB.aoeRadius,
-  vfx: 'bolt', // compact snap — the punch is the count, not each blast
+  vfx: 'bolt', // compact snap - the punch is the count, not each blast
   damageColor: '#ff8833',
   trailColors: [
     new THREE.Color(1, 0.6, 0.25),
@@ -69,7 +69,7 @@ export const MRV_BOMBLET_CONFIG: ProjectileConfig = {
   needsServerTracking: false,
   maxLifetime: WB.maxLifetime,
   trailMeshType: 'sphere',
-  // Falling rain has to READ — a bare 0.15m ball at 30+ m/s is invisible.
+  // Falling rain has to READ - a bare 0.15m ball at 30+ m/s is invisible.
   ribbonTrail: true,
   ribbonWidth: 0.18,
   ribbonLife: 0.3,
@@ -128,14 +128,14 @@ export const MRV_CONFIG: ProjectileConfig = {
   bounceSfx: 'hg_clang',
   bounceRestitution: W.bounceRestitution,
   bounceFriction: W.bounceFriction,
-  // No fuse — bomblets are CONTACT bombs: they fall until they hit
+  // No fuse - bomblets are CONTACT bombs: they fall until they hit
   // something (terrain, wall, body), the carrier's own 10s safety TTL is
   // the only timer. A mid-air fuse pops the rain where nobody is.
-  // Full carrier-velocity inherit + uniform sphere scatter — bomblets
+  // Full carrier-velocity inherit + uniform sphere scatter - bomblets
   // ride the arc as a cloud, then rain down and contact-pop at different
   // times instead of flash-popping in unison.
   cluster: { count: 6, spread: 1, sphere: true },
-  // The carrier is a delivery truck, not a shell — contact pops would
+  // The carrier is a delivery truck, not a shell - contact pops would
   // make it a 55 m/s mortar with a bonus bomblet rain. Fuse or GTFO.
   passThroughTargets: W.fuseOnly,
   bomblet: MRV_BOMBLET_CONFIG,

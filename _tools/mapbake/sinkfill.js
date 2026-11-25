@@ -1,4 +1,4 @@
-// sinkfill.js — soften unnaturally deep NARROW pits in a heightfield .bin.
+// sinkfill.js - soften unnaturally deep NARROW pits in a heightfield .bin.
 // Detector: pit = blur(h, wideRadius) - h. A borehole's neighborhood is
 // mostly its rim, so the blur sits far above the well floor → large pit.
 // A wide canyon's blur includes its own floor → pit stays small. This also

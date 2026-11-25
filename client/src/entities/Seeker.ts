@@ -22,8 +22,8 @@ interface SeekerCtx { dt: number; distSq: number; playerPos: THREE.Vector3; play
 
 
 /**
- * Airborne sting enemy — the anti-"fly in a straight line" teacher.
- * Renders into the shared seeker swarm — owns no meshes.
+ * Airborne sting enemy - the anti-"fly in a straight line" teacher.
+ * Renders into the shared seeker swarm - owns no meshes.
  */
 export class Seeker implements Targetable, SwarmSlotOwner {
   readonly id: number;
@@ -44,7 +44,7 @@ export class Seeker implements Targetable, SwarmSlotOwner {
 
   swarmSlot = -1;
   shadowSlot = -1;
-  // Public flat fields — seekerVisual.ts's writeSeekerInstances reads them
+  // Public flat fields - seekerVisual.ts's writeSeekerInstances reads them
   // through the SeekerVisHost interface.
   hasSlots = false;
 
@@ -70,7 +70,7 @@ export class Seeker implements Targetable, SwarmSlotOwner {
 
   constructor(scene: THREE.Scene, terrain: Terrain, pos: THREE.Vector3, uber = false) {
     this.id = nextTargetId();
-    // Uber = "lancer": bigger, tankier, and it LEADS the dart — telegraph
+    // Uber = "lancer": bigger, tankier, and it LEADS the dart - telegraph
     // locks onto pos + vel × flight time, so holding a strafe line into
     // the dart gets you stung. Juke during the telegraph.
     this.uber = uber;
@@ -85,10 +85,10 @@ export class Seeker implements Targetable, SwarmSlotOwner {
     if (!this.hasSlots) {this.dead = true;}
   }
 
-  // State handlers live in a static table — each is a small (self, ctx)
+  // State handlers live in a static table - each is a small (self, ctx)
   // function, so no per-instance closures or switch boilerplate. Adding a
   // behavior is a table entry, not another case in a 100-line update.
-  // Reused scratch — update runs per frame per seeker, no allocation wanted
+  // Reused scratch - update runs per frame per seeker, no allocation wanted
   private static readonly _ctx: SeekerCtx = { dt: 0, distSq: 0, playerPos: null as never };
 
   private static readonly STATES: Record<SeekerState, (s: Seeker, c: SeekerCtx) => void> = {
@@ -122,7 +122,7 @@ export class Seeker implements Targetable, SwarmSlotOwner {
       s.vel.multiplyScalar(1 - 4 * c.dt);
       _dir.subVectors(c.playerPos, s.pos);
       if (s.uber && c.playerVel) {
-        // Predictive lock: aim where you'll BE when the dart lands —
+        // Predictive lock: aim where you'll BE when the dart lands - 
         // flight ≈ dist / dartSpeed, capped so orbiters don't overshoot
         const d = _dir.length() || 0.001;
         _dir.addScaledVector(c.playerVel, Math.min(0.6, d / SEEKER_DART_SPEED));
@@ -227,7 +227,7 @@ export class Seeker implements Targetable, SwarmSlotOwner {
 
   applyKnockback(from: THREE.Vector3, force: number): void {
     _scratch.copy(this.pos).sub(from).normalize();
-    this.vel.addScaledVector(_scratch, force * 1.5); // light body — blasts send it tumbling
+    this.vel.addScaledVector(_scratch, force * 1.5); // light body - blasts send it tumbling
     this.stunTimer = SEEKER_STUN;
     if (this.state === 'telegraph' || this.state === 'dart') {
       this.beginRecover(); // a blast interrupts the attack

@@ -174,7 +174,7 @@ CommandHistory<M> stores input history
 |--------|-----------|-------|
 | Linux / macOS / Windows | UDP | `naia-socket-native` |
 | Browser (wasm32) | WebRTC data channel | Enable `wbindgen` feature |
-| iOS / Android (native) | — | Not yet supported |
+| iOS / Android (native) | - | Not yet supported |
 | iOS / Android (WebView) | WebRTC data channel | Same build as browser |
 
 **Important:** Server always runs natively. Only client needs WebRTC for browser targets.

@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """
-simterrace.py — Stepped strata / terraced levels for sim-sculpted terrain.
+simterrace.py - Stepped strata / terraced levels for sim-sculpted terrain.
 
-Snaps heights to horizontal bands — mesa benches like Desiccator's strata.
+Snaps heights to horizontal bands - mesa benches like Desiccator's strata.
 The quantize blend is smoothstep over an edge fraction of each band, so
 the flats stay flat and the cliff bands rise over a few meters instead of
 one texel: ski can still climb some benches, mortars can't sit on a ramp.

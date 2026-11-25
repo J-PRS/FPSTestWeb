@@ -1,5 +1,5 @@
 /**
- * P2P transports — both quack like WebSocketConnection so NetworkManager
+ * P2P transports - both quack like WebSocketConnection so NetworkManager
  * can sit on top unchanged.
  *
  * LoopbackTransport: the HOST's own client → straight into P2PHost.
@@ -28,7 +28,7 @@ export class LoopbackTransport implements GameTransport {
 
   connect(): void {
     this.open = true;
-    // onConnect must fire after the constructor returns — the caller's
+    // onConnect must fire after the constructor returns - the caller's
     // NetworkManager isn't listening yet on the same tick.
     queueMicrotask((): void | undefined => this.config.onConnect?.());
   }
@@ -52,7 +52,7 @@ export class LoopbackTransport implements GameTransport {
 }
 
 /** Guest-side: frames ride the two RTCDataChannel lanes to the host's
- *  browser — binary on 'game' (unordered/bounded-retransmit), JSON on
+ *  browser - binary on 'game' (unordered/bounded-retransmit), JSON on
  *  'ctrl' (reliable+ordered), same split the dedicated RTC lanes use. */
 export class DataChannelTransport implements GameTransport {
   readonly tier = 'p2p' as const;
@@ -63,7 +63,7 @@ export class DataChannelTransport implements GameTransport {
     // ICE watchdog, same verdict the dedicated-RTC lane uses: SCTP teardown
     // doesn't reliably fire datachannel 'close', so a silently-dead
     // association would hang the session until the stall watchdog notices.
-    // 'disconnected' gets a grace window — it often recovers on its own.
+    // 'disconnected' gets a grace window - it often recovers on its own.
     pc?.addEventListener('iceconnectionstatechange', (): void => {
       const s = pc.iceConnectionState;
       logger.warn(`p2p ice: ${s}`);
@@ -90,7 +90,7 @@ export class DataChannelTransport implements GameTransport {
           this.config.onBinaryMessage?.(new Uint8Array(data));
         }
       });
-      // Connected only once both lanes report open — a half-up pair would
+      // Connected only once both lanes report open - a half-up pair would
       // blackhole whichever traffic class hasn't arrived yet.
       dc.addEventListener('open', (): void => {
         if (chans.game.readyState === 'open' && chans.ctrl.readyState === 'open' && !this.open) {
@@ -98,7 +98,7 @@ export class DataChannelTransport implements GameTransport {
           this.config.onConnect?.();
         }
       });
-      // A lane dying kills the session — a half-dead pair misroutes.
+      // A lane dying kills the session - a half-dead pair misroutes.
       dc.addEventListener('close', (): void => { this.open = false; this.config.onDisconnect?.(1000, 'peer closed'); });
     }
   }

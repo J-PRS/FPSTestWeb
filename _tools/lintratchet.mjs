@@ -1,18 +1,18 @@
 #!/usr/bin/env node
 // Diff-aware oxlint ratchet. A commit (or check.sh run) FAILS when the
-// diff touches code that already carries lint warnings — the boy-scout
+// diff touches code that already carries lint warnings - the boy-scout
 // rule enforced: you can't edit a warned function without cleaning it.
 //
 // Blame granularity:
 //   - function-scoped rules (complexity, max-params, max-depth,
-//     max-lines-per-function) blame the WHOLE enclosing function —
+//     max-lines-per-function) blame the WHOLE enclosing function - 
 //     any edit inside it requires fixing the warning.
 //   - every other rule blames the warned line itself, so new warnings
 //     on added lines always trip, and touching the exact warned line
 //     trips; editing around it doesn't.
 //   - eslint(max-lines) is skipped: file size is sizeWatch's job, and
 //     blaming a whole file would block every edit to it.
-//   - non-local rules (no-unused-vars etc.) blame the whole FILE —
+//   - non-local rules (no-unused-vars etc.) blame the whole FILE - 
 //     deleting the last use fires the warning on the untouched decl
 //     line, the eslint-plugin-diff rulesReportedOutsideChangedLines case.
 //
@@ -57,7 +57,7 @@ if (!SELFTEST) {
     ['client/node_modules/oxlint/bin/oxlint', '--format', 'json', ...files],
     { encoding: 'utf8', maxBuffer: 64 << 20 });
   try { report = JSON.parse(oxlint.stdout); } catch {
-    console.error('lintratchet: oxlint produced no JSON — skipping ratchet (lint itself still gates).');
+    console.error('lintratchet: oxlint produced no JSON - skipping ratchet (lint itself still gates).');
     process.exit(0);
   }
 }
@@ -169,7 +169,7 @@ const hits = collectHits(report, changedRanges);
 
 if (hits.length === 0) {process.exit(0);}
 
-console.error(`lintratchet: ${hits.length} warning(s) inside code your diff touches — fix them here:`);
+console.error(`lintratchet: ${hits.length} warning(s) inside code your diff touches - fix them here:`);
 const seen = new Set();
 for (const h of hits) {
   const key = `${h.f}:${h.code}:${h.line}`;

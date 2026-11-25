@@ -19,7 +19,7 @@ const _zeroM = new THREE.Matrix4().makeScale(0, 0, 0);
 
 
 export interface Shard {
-  /** Set only on the mesh path (real body parts / custom shardGeos —
+  /** Set only on the mesh path (real body parts / custom shardGeos - 
    *  unique geometries can't instance). Primitive shards are null here
    *  and live in this.insts instead. */
   mesh: THREE.Mesh | null;
@@ -30,7 +30,7 @@ export interface Shard {
   x: number; y: number; z: number;
   vx: number; vy: number; vz: number;
   rx: number; ry: number; rz: number;
-  /** Accumulated tumble angles + flatten/shrink factors — folded into
+  /** Accumulated tumble angles + flatten/shrink factors - folded into
    *  the instance matrix each step (mesh path mutates mesh directly). */
   ex: number; ey: number; ez: number;
   flatY: number;
@@ -45,13 +45,13 @@ export interface Shard {
   dead: boolean;
   trailTimer: number;
   smokeTimer: number;
-  /** Shared-batch dot trail — a slot per airborne shard; fxPuff-per-
+  /** Shared-batch dot trail - a slot per airborne shard; fxPuff-per-
    *  interval used to cost ONE quarks ParticleSystem per emission
-   *  (300 shards × 33Hz ≈ 10k live systems — the frame tank). */
+   *  (300 shards × 33Hz ≈ 10k live systems - the frame tank). */
   trail?: BallTrailDots;
   brush: boolean;
   goo: boolean;
-  /** Geometry borrowed from the dying body — never dispose it. */
+  /** Geometry borrowed from the dying body - never dispose it. */
   sharedGeo: boolean;
 }
 
@@ -62,7 +62,7 @@ export class Debris {
   private shards: Shard[] = [];
   scene: THREE.Scene;
   terrain: Terrain;
-  // Ghost shell — the body's own silhouette, burning out over ~0.15s.
+  // Ghost shell - the body's own silhouette, burning out over ~0.15s.
   // Masks the pop frame entirely: eye sees the ball flash-bright, expand,
   // and become the shard cloud.
   private ghost: THREE.Mesh | null = null;
@@ -86,7 +86,7 @@ export class Debris {
     this.ox = px; this.oy = py; this.oz = pz;
 
     // Kill events keep arriving at wire speed while the tab is hidden,
-    // but fxTick runs at ~1fps — spawned shards would stack into a sky
+    // but fxTick runs at ~1fps - spawned shards would stack into a sky
     // full of debris that only ages out after alt-tab. Explosions,
     // splats and scorches already self-abort on hidden; debris joins.
     if (typeof document !== 'undefined' && document.hidden) {
@@ -107,7 +107,7 @@ export class Debris {
   paintBudget = 0;
   smoke = false; // debrisStep reads this per shard step
 
-  /** A goo droplet's first touchdown — paint a stain where it landed.
+  /** A goo droplet's first touchdown - paint a stain where it landed.
    *  The damped horizontal velocity still points along travel, so the
    *  stain can smear the way the droplet was going. */
   paintShard(s: Shard): void {
@@ -144,7 +144,7 @@ this.paintBudget -= 1;
     }
   }
 
-  // Primitive shards ride one InstancedMesh per shape family — a 14-shard
+  // Primitive shards ride one InstancedMesh per shape family - a 14-shard
   // ball kill was 14 draw calls + 14 material writes; now it's ≤1 call.
   // Real body parts and caller-supplied shardGeos keep the mesh path
   // (unique geometries can't share a bucket).
@@ -154,18 +154,18 @@ this.paintBudget -= 1;
     new THREE.TetrahedronGeometry(1, 0),
     new THREE.DodecahedronGeometry(1, 0),
     new THREE.IcosahedronGeometry(1, 0),
-    new THREE.CylinderGeometry(1, 1, 1, 3),  // brush twig — tapered via x/z scale
-    new THREE.IcosahedronGeometry(1, 0),     // goo glob — faceted tissue chunk, not a marble
+    new THREE.CylinderGeometry(1, 1, 1, 3),  // brush twig - tapered via x/z scale
+    new THREE.IcosahedronGeometry(1, 0),     // goo glob - faceted tissue chunk, not a marble
   ];
   private static primMat = new THREE.MeshLambertMaterial();
   private instCap = 32;
-  // Kill bursts used to build+dispose up to 5 InstancedMesh per death —
+  // Kill bursts used to build+dispose up to 5 InstancedMesh per death - 
   // a 9-11ms spike under throttle. Buckets pool like shardPool above:
   // capacity persists, count/free reset between Debris instances.
   private static instPool: Map<number, THREE.InstancedMesh[]> = new Map();
   private static readonly INST_POOL_KEEP = 8;
 
-  /** Bucket capacity is fixed at InstancedMesh construction — a bucket
+  /** Bucket capacity is fixed at InstancedMesh construction - a bucket
    *  pooled by a 14-shard kill would silently drop slots 15+ for a
    *  20-shard one (out-of-bounds typed-array writes are no-ops), so
    *  pooled buckets that can't fit `cap` go back and a fresh one is
@@ -228,11 +228,11 @@ this.paintBudget -= 1;
     let sw = 0.25 + Math.random() * 0.55;
     let sh = 0.18 + Math.random() * 0.45;
     let sd = 0.2 + Math.random() * 0.5;
-    // Unit-primitive scale: brush twigs are thin rods, goo is droplets —
+    // Unit-primitive scale: brush twigs are thin rods, goo is droplets - 
     // same dims the old per-shard geometries baked in.
     const prim = this.instanced ? pickShardPrim(opts) : -1;
     if (prim === 3) {[sw, sh, sd] = [0.011, 0.2 + Math.random() * 0.35, 0.011];}
-    // Goo globs stay lumpy — unequal axes tumble as tissue chunks,
+    // Goo globs stay lumpy - unequal axes tumble as tissue chunks,
     // a sphere reads as a marble.
     else if (prim === 4) {[sw, sh, sd] = [0.04 + Math.random() * 0.09, 0.03 + Math.random() * 0.05, 0.04 + Math.random() * 0.09];}
 
@@ -306,7 +306,7 @@ this.paintBudget -= 1;
     if (alive === 0 && performance.now() - t0 <= deadlineMs) {this.dead = true;}
   }
 
-  /** Instanced shards have no Mesh — pos/tumble/scale fold into the
+  /** Instanced shards have no Mesh - pos/tumble/scale fold into the
    *  slot's matrix; color folds into instanceColor. Called every step. */
   writeShard(s: Shard): void {
     const b = this.insts[s.inst];
@@ -336,13 +336,13 @@ this.paintBudget -= 1;
   private greyShard(s: Shard): void { greyShard(this, s); }
   private shrinkLanded(s: Shard): boolean { return shrinkLanded(this, s); }
 
-  // Shared free-list — shard mesh+material outlive the Debris instance;
+  // Shared free-list - shard mesh+material outlive the Debris instance;
   // random geometries are still per-shard and disposed at release.
   // Storage keep-floor, not a usage cap: live shards never touch this.
   private static shardPool: { mesh: THREE.Mesh; mat: THREE.MeshLambertMaterial }[] = [];
   private static readonly SHARD_POOL_KEEP = 64;
 
-  /** Mesh+mat pooled — a kill used to allocate ~20 materials. The
+  /** Mesh+mat pooled - a kill used to allocate ~20 materials. The
    *  pooled mesh's old random geo was already disposed on release,
    *  so assigning here is safe. */
   private allocShardMesh(geo: THREE.BufferGeometry, cr: number, cg: number, cb: number) {
@@ -443,7 +443,7 @@ export class PlayerDebris extends Debris {
     // shellRadius lifts this from "box of chunks" to "the body bursts":
     // shards start ON the capsule silhouette and fly along their own
     // normals, impulseDir carries the shot through them, inheritVel keeps
-    // the dead skier's momentum — the same trio that sells ball deaths.
+    // the dead skier's momentum - the same trio that sells ball deaths.
     super(scene, terrain, pos, color, {
       count: opts?.count ?? PLAYER_CHUNK_COUNT,
       spreadX: 0.8 * pw, spreadY: Number(pw), spreadZ: 0.8 * pw, // larger/taller spread for players; `power` scales the blast

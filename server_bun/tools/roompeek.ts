@@ -1,8 +1,8 @@
 /**
- * roompeek — read-only room probe. Joins as a SPECTATOR (no body, no
+ * roompeek - read-only room probe. Joins as a SPECTATOR (no body, no
  * announce), collects gameState + roster events for a few seconds and
  * prints who/what is in the room: player ids, display names, teams,
- * scores, kills. Admin-grade view over a real client socket — no HTTP
+ * scores, kills. Admin-grade view over a real client socket - no HTTP
  * surface needed.
  *
  *   bun tools/roompeek.ts --url ws://localhost:8000/ws --room headhunt-1
@@ -40,7 +40,7 @@ function adoptRow(r: Record<string, unknown>): void {
 const ws = new WebSocket(URL_);
 const t0 = Date.now();
 const fail = (m: string): void => { console.error(`roompeek: ${m}`); process.exit(2); };
-setTimeout((): void => fail(`no gameState within ${Math.max(10, SECS * 2)}s — room '${ROOM}' missing or server down`), Math.max(10, SECS * 2) * 1000);
+setTimeout((): void => fail(`no gameState within ${Math.max(10, SECS * 2)}s - room '${ROOM}' missing or server down`), Math.max(10, SECS * 2) * 1000);
 
 ws.onopen = (): void => {
   ws.send(JSON.stringify({ type: 'join', playerId: `peek-${Math.random().toString(36).slice(2, 8)}`, room: ROOM, spectate: true }));

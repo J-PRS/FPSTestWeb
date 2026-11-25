@@ -4,7 +4,7 @@ import {
   cloakDrainPerSec, type MoveSurface, type MoveState, type BodyCapsule,
 } from '../../shared/movement.ts';
 
-// The shared movement sim — both ends integrate the SAME code at a fixed
+// The shared movement sim - both ends integrate the SAME code at a fixed
 // 60Hz, so client prediction and server authority produce identical
 // trajectories for identical input. hopjet/roomMoveSim pin the jump/jet
 // basics; this pins the rest of the contract: accumulator parity, the
@@ -41,7 +41,7 @@ describe('movement', () => {
     expect(a.state.vel).toEqual(b.state.vel);
   });
 
-  it('sub-step remainder carries — a 20ms call does one 60Hz step, not zero', () => {
+  it('sub-step remainder carries - a 20ms call does one 60Hz step, not zero', () => {
     const s = mk();
     s.setInput({ forward: 1 });
     const v0 = s.state.vel.z;
@@ -53,15 +53,15 @@ describe('movement', () => {
     expect(s.state.vel.z).toBeGreaterThanOrEqual(v1);
   });
 
-  it('a stalled frame caps catch-up at MAX_DT — no runaway integration', () => {
+  it('a stalled frame caps catch-up at MAX_DT - no runaway integration', () => {
     const s = mk({ pos: { x: 0, y: 100, z: 0 }, onGround: false });
-    s.update(10); // giant dt — sim should integrate only 0.25s of it
+    s.update(10); // giant dt - sim should integrate only 0.25s of it
     // 0.25s of gravity: v ~= -7 m/s (plus clamp), never hundreds.
     expect(s.state.vel.y).toBeLessThan(-5);
     expect(s.state.vel.y).toBeGreaterThan(-10);
   });
 
-  it('jet thrust is force, not accel — a heavy climbs slower on the same burn', () => {
+  it('jet thrust is force, not accel - a heavy climbs slower on the same burn', () => {
     const light = mk({ pos: { x: 0, y: 5, z: 0 }, onGround: false });
     const heavy = mk({ pos: { x: 0, y: 5, z: 0 }, onGround: false });
     heavy.mass = 2.5;
@@ -79,18 +79,18 @@ describe('movement', () => {
 
   it('grounded friction stops a walker below the stop threshold', () => {
     const s = mk();
-    s.state.vel.x = 0.5; // creeping — under stopThreshold
+    s.state.vel.x = 0.5; // creeping - under stopThreshold
     run(s, 0.2);
     expect(s.state.vel.x).toBe(0);
     expect(s.state.vel.z).toBe(0);
   });
 
-  it('a ski-held body above walk speed keeps momentum — no ground motor, no friction', () => {
+  it('a ski-held body above walk speed keeps momentum - no ground motor, no friction', () => {
     const s = mk({ vel: { x: 30, y: 0, z: 0 } });
     s.setInput({ skiHeld: true });
     run(s, 0.5);
     // Skiing is friction-toggle only on flat: gravity eats a bit of speed
-    // through slope redirect (none here — flat), so speed ~preserved.
+    // through slope redirect (none here - flat), so speed ~preserved.
     expect(Math.hypot(s.state.vel.x, s.state.vel.z)).toBeGreaterThan(28);
   });
 
@@ -113,7 +113,7 @@ describe('movement', () => {
     expect(Math.abs(s.state.pos.x)).toBeGreaterThan(0); // separated
   });
 
-  it('self capsule is skipped — a zero-distance self hit cannot push', () => {
+  it('self capsule is skipped - a zero-distance self hit cannot push', () => {
     const s = mk();
     s.selfId = 'me';
     s.bodies = [{ x: 0, y: 1.8, z: 0, h: 1.8, mass: 1, vx: 0, vz: 0, r: 0.6, id: 'me' }];
@@ -124,7 +124,7 @@ describe('movement', () => {
 
   it('a body above the capsule span does not collide', () => {
     const s = mk();
-    // Neighbor feet at y=1.8+h means it hovers over us — same x,z, no hit.
+    // Neighbor feet at y=1.8+h means it hovers over us - same x,z, no hit.
     s.bodies = [{ x: 0, y: 1.8 + 5, z: 0, h: 1.8, mass: 1, vx: 0, vz: 0, r: 0.6, id: 'fly' }];
     run(s, 0.1);
     expect(s.state.pos.x).toBe(0);
@@ -134,7 +134,7 @@ describe('movement', () => {
   it('autoHop: holding jump keeps hopping on every landing', () => {
     const s = mk();
     s.setInput({ jumpHeld: true });
-    // Held jump keeps state.onGround false by design (takeoff branch —
+    // Held jump keeps state.onGround false by design (takeoff branch - 
     // ground friction mustn't eat the hop), so count the impulses
     // themselves: vel.y kicking up past 2 m/s is a hop.
     let apexes = 0;
@@ -148,7 +148,7 @@ describe('movement', () => {
   });
 });
 
-describe('movement — water', () => {
+describe('movement - water', () => {
   // Flat floor at y=0, sea surface at 5 → a real water column to fall into.
   const intoWater = (level = 5): MoveSim => {
     const s = mk({ pos: { x: 0, y: 40, z: 0 }, onGround: false });
@@ -166,14 +166,14 @@ describe('movement — water', () => {
     expect(s.waterSubmersion).toBeGreaterThan(0.4);
   });
 
-  it('entering water absorbs the fall — no landing impact', () => {
+  it('entering water absorbs the fall - no landing impact', () => {
     const s = intoWater();
     let impact = 0;
     for (let t = 0; t < 4; t += 1 / 60) {s.update(1 / 60); impact = Math.max(impact, s.landingImpact);}
     expect(impact).toBe(0);
   });
 
-  it('a dry map runs none of it — the same drop lands hard', () => {
+  it('a dry map runs none of it - the same drop lands hard', () => {
     const s = mk({ pos: { x: 0, y: 40, z: 0 }, onGround: false });
     let impact = 0;
     for (let t = 0; t < 4; t += 1 / 60) {s.update(1 / 60); impact = Math.max(impact, s.landingImpact);}

@@ -13,12 +13,12 @@ base compounds on a heightmap. Layout per base (heading faces midfield):
  [tower pillar + crow's platform]  <- 24m watch perch w/ parapet
  [annex hut]               <- gen/inventory shack
 
-Collider reality: structureColliders is a YAW-ONLY OBB set — a 'ramp'
+Collider reality: structureColliders is a YAW-ONLY OBB set - a 'ramp'
 pitches its MESH but collides as an untilted box, so ramps are never
 usable slopes; emit grounded boxes/walls instead.
 
 Grounding: pos.y is the piece BASE, and the map is a rough heightfield,
-so every piece sits at the LOWEST ground under its footprint — burying
+so every piece sits at the LOWEST ground under its footprint - burying
 the high side always reads better than a floating edge. dy still stacks
 on top of that (roof slabs, parapets).
 
@@ -42,7 +42,7 @@ def ground(d, n, wx, wz):
     return d[(int(math.floor(v)) % n) * n + (int(math.floor(u)) % n)] / 255 * 125
 
 def footprint_min(d, n, wx, wz, sx, sz, rotY):
-    """Lowest ground under the piece's rotated AABB (center + corners) —
+    """Lowest ground under the piece's rotated AABB (center + corners) - 
     grounding at the piece center on a slope leaves the ends airborne."""
     c = math.cos(rotY or 0); s = math.sin(rotY or 0)
     g = ground(d, n, wx, wz)
@@ -51,7 +51,7 @@ def footprint_min(d, n, wx, wz, sx, sz, rotY):
     return g
 
 def yaw(dx, dz):
-    """rotY aligning local +Z with world dir (dx, dz) — the pitch axis the
+    """rotY aligning local +Z with world dir (dx, dz) - the pitch axis the
     ramp mesh and long-axis walls live on."""
     return math.atan2(dx, dz)
 
@@ -89,12 +89,12 @@ def compound(d, n, cx, cz, heading, team):
 
     # --- flag pedestal: plinth top lands on the flag home (~ground+1.4) ---
     out.append(piece(d, n, 'box', cx, cz, 8, 2.4, 8, team=team))
-    # step stones on the approach side — low hop-up, not a fake ramp
+    # step stones on the approach side - low hop-up, not a fake ramp
     sx_, sz_ = at(6.2, 0)
     out.append(piece(d, n, 'box', sx_, sz_, 4, 0.8, 4, team=team))
     sx_, sz_ = at(4.4, 0)
     out.append(piece(d, n, 'box', sx_, sz_, 4, 1.6, 4, team=team))
-    # flank panels beside the stand — long axis along the approach
+    # flank panels beside the stand - long axis along the approach
     for sgn in (-1, 1):
         wx, wz = at(3, sgn * 8)
         out.append(piece(d, n, 'wall', wx, wz, 1.0, 3.2, 10, rotY=fwd_yaw + sgn * 0.5, team=team))
@@ -103,7 +103,7 @@ def compound(d, n, cx, cz, heading, team):
     W, D, H, T = 26, 16, 7, 1.2   # width, depth, height, wall thickness
     DOOR = 5.0                    # front doorway gap
     bx, bz = at(-20, 0)           # shell center
-    # walls as endpoint-to-endpoint runs — each segment grounds itself
+    # walls as endpoint-to-endpoint runs - each segment grounds itself
     fwx, fwz = at(-20 + D / 2, 0)  # front wall line
     bwx, bwz = at(-20 - D / 2, 0)  # back wall line
     # front: two runs leaving the center door
@@ -114,12 +114,12 @@ def compound(d, n, cx, cz, heading, team):
     # back wall solid
     out += wall_run(d, n, bwx - rx * W / 2, bwz - rz * W / 2,
                     bwx + rx * W / 2, bwz + rz * W / 2, H, T, team)
-    # side walls — rear corner gaps are the second entrances
+    # side walls - rear corner gaps are the second entrances
     for sgn in (-1, 1):
         s0x, s0z = at(-20 - D / 2 + 6, sgn * W / 2)
         s1x, s1z = at(-20 + D / 2, sgn * W / 2)
         out += wall_run(d, n, s0x, s0z, s1x, s1z, H, T, team)
-    # roof slab + interior divider (gen room — two rooms per Tribes rule)
+    # roof slab + interior divider (gen room - two rooms per Tribes rule)
     out.append(piece(d, n, 'box', bx, bz, W + 1, 1.0, D + 1, team=team, dy=H))
     out.append(piece(d, n, 'wall', bx, bz, T, H, D - 8, rotY=fwd_yaw, team=team))
 
@@ -127,7 +127,7 @@ def compound(d, n, cx, cz, heading, team):
     tx, tz = at(-34, 12)
     out.append(piece(d, n, 'pillar', tx, tz, 4.0, 24, 4.0, team=team))
     out.append(piece(d, n, 'box', tx, tz, 11, 1.0, 11, team=team, dy=24))
-    # parapet ring — dy 25 puts the walls on TOP of the platform slab
+    # parapet ring - dy 25 puts the walls on TOP of the platform slab
     # (platform pos.y = footprint min - SINK + 24, slab top = min + 24.5),
     # not half-buried inside it; the platform is flat so single pieces do
     for sgn in (-1, 1):
@@ -151,7 +151,7 @@ def compound(d, n, cx, cz, heading, team):
     return out
 
 def midfield(d, n, ax, az, bx, bz):
-    """Cover scattered between the two bases — midfield obstacles."""
+    """Cover scattered between the two bases - midfield obstacles."""
     out = []
     mx, mz = (ax + bx) / 2, (az + bz) / 2
     rng = 9871
@@ -165,7 +165,7 @@ def midfield(d, n, ax, az, bx, bz):
     return out
 
 def spawn_pt(d, n, bx, bz, heading, fwd, rgt):
-    """Spawn spots in the base's LOCAL frame — world +X offsets land inside
+    """Spawn spots in the base's LOCAL frame - world +X offsets land inside
     walls whenever the heading isn't axis-aligned."""
     fx, fz = math.cos(heading), math.sin(heading)
     rx_, rz_ = -fz, fx
@@ -189,7 +189,7 @@ def build(name, binname, alpha, bravo, bots=8, fill=10):
             "alpha": {"x": ax, "y": round(ay, 1), "z": az},
             "bravo": {"x": bx, "y": round(by, 1), "z": bz},
         },
-        # Two spawns beside the plinth, out the flank — never inside a wall
+        # Two spawns beside the plinth, out the flank - never inside a wall
         "spawns": [
             spawn_pt(d, n, ax, az, head_a, -6, 10),
             spawn_pt(d, n, ax, az, head_a, -4, -10),

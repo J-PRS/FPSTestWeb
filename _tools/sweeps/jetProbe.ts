@@ -1,4 +1,4 @@
-// jetProbe.ts — which jet gates arm per bot-second in a dm era.
+// jetProbe.ts - which jet gates arm per bot-second in a dm era.
 // airLove=1 vs 0 comparison. bun _tools/sweeps/jetProbe.ts
 import { mkRoom, step } from '../../server_bun/tests/scenarios/harness.ts';
 import { hmParseBin, hmScaled } from '../../shared/heightfield.ts';

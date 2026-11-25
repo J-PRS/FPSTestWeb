@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-skisoak.py — Terrain skiability test: drop sliding balls and measure energy retention.
+skisoak.py - Terrain skiability test: drop sliding balls and measure energy retention.
 
 Simulates a skier sliding down the terrain (steepest descent) and measures:
   - run length: how far you can ski in one direction before stopping

@@ -1,7 +1,7 @@
-/* Page chrome — menu overlay, keybinds, loadout bar, cool-shots panel.
+/* Page chrome - menu overlay, keybinds, loadout bar, cool-shots panel.
    Imported once by main.ts. */
 
-/* Design tokens — every menu color/alpha/radius/motion reads from this
+/* Design tokens - every menu color/alpha/radius/motion reads from this
    block. Restyle = edit here; selectors below hold vars, not literals. */
 :root {
   /* accent + alpha ramps (hue once, opacity per use) */
@@ -11,7 +11,7 @@
   --ui-black-rgb: 0 0 0;
   --ui-dim-rgb: 140 170 195;
   --ui-faint-rgb: 160 190 215;
-  /* semantic hues — channels that appear at more than one alpha */
+  /* semantic hues - channels that appear at more than one alpha */
   --ui-ok-rgb: 111 207 143;
   --ui-warn-rgb: 255 184 107;
   --ui-danger-rgb: 255 90 90;
@@ -22,7 +22,7 @@
   --ui-ink-2: #cdd9e5;
   --ui-ink-dim-rgb: 157 178 196;
   --ui-ink-faint: #8fa2b3;
-  /* surfaces — dark glass, deepest → lightest */
+  /* surfaces - dark glass, deepest → lightest */
   --ui-bg-veil: #060a10;
   --ui-scrim: rgb(4 7 12 / 0.45);
   --ui-scrim-deep: rgb(4 7 12 / 0.55);
@@ -35,20 +35,20 @@
   --ui-bg-feed: rgb(8 14 24 / 0.6);
   --ui-bg-feed-meta: rgb(6 10 18 / 0.55);
   --ui-bg-feed-empty: rgb(6 10 18 / 0.35);
-  /* standard control chrome — every menu push-button + field row reads
+  /* standard control chrome - every menu push-button + field row reads
      these two; the tile skeleton rule below consumes them once */
   --ui-tile-bg: rgb(var(--ui-white-rgb) / 0.07);
   --ui-tile-line: rgb(var(--ui-white-rgb) / 0.14);
-  /* geometry — xs state squares, sm wells, tiles, lg windows */
+  /* geometry - xs state squares, sm wells, tiles, lg windows */
   --ui-r-xs: 2px;
   --ui-r-sm: 4px;
   --ui-r: 6px;
   --ui-r-lg: 8px;
-  /* motion — the standard color/border hover transition */
+  /* motion - the standard color/border hover transition */
   --ui-trans: background 0.12s, border-color 0.12s, color 0.12s;
 }
 
-    /* Rajdhani Bold — damage numbers / sci-fi numerals (15KB, local, SIL OFL) */
+    /* Rajdhani Bold - damage numbers / sci-fi numerals (15KB, local, SIL OFL) */
 @font-face {
   font-family: 'Rajdhani';
   font-style: normal;
@@ -57,7 +57,7 @@
   src: url('/fonts/rajdhani-bold.woff2') format('woff2');
 }
 * { margin: 0; padding: 0; box-sizing: border-box; }
-/* Global scrollbars — thin, borderless, near-invisible until hovered.
+/* Global scrollbars - thin, borderless, near-invisible until hovered.
  *  Native scrollbar is a heavy OS widget; it visually wrecks the dark
  *  chrome palette (seen: default 16px scrollbar on the lobby panel). */
 * { scrollbar-width: thin; scrollbar-color: rgb(var(--ui-dim-rgb) / 0.35) transparent; }
@@ -71,12 +71,12 @@
 body { background: #000; overflow: hidden; font-family: 'Segoe UI', 'Helvetica Neue', Arial, sans-serif; }
 /* html must clip too: abs-positioned canvases hang off the root, and a
    widened canvas pushed documentElement.scrollWidth past the device
-   viewport — mobile Chrome then auto-zooms out to fit, which grows
+   viewport - mobile Chrome then auto-zooms out to fit, which grows
    innerWidth, which grows the canvas: runaway 4× oversizing. */
 html { overflow: hidden; }
 canvas { display: block; }
 
-/* Tile skeleton — shared chrome for every menu push-button (.btn-row
+/* Tile skeleton - shared chrome for every menu push-button (.btn-row
    buttons, keybind chips, loadout tiles/chips, cool-shot toggles, lobby
  *  buttons). Family rules below carry only their deltas: padding, font
  *  metrics, color, layout. Restyle the button material here, once. */
@@ -113,7 +113,7 @@ canvas { display: block; }
   align-items: center; justify-content: center; gap: 10px;
   pointer-events: none;
 }
-/* Hide HUD while menu is open. Uses a body class — hud.show() sets an
+/* Hide HUD while menu is open. Uses a body class - hud.show() sets an
    inline display:block that would beat a plain selector, hence
    !important. Covers HUD siblings too (health bars, frag messages). */
 body.menu-open #hud,
@@ -134,7 +134,7 @@ body.menu-open #frag-msg { display: none !important; }
   0%, 100% { opacity: 0.65; }
   50% { opacity: 1; }
 }
-/* Session veil — covers the gap between connect and gameState on an F5
+/* Session veil - covers the gap between connect and gameState on an F5
    rejoin so the default spawn state never paints. world.ts arms it only
    when a stored session token says a restore may be coming. */
 #session-veil {
@@ -146,7 +146,7 @@ body.menu-open #frag-msg { display: none !important; }
   letter-spacing: 0.35em; text-transform: uppercase;
   pointer-events: none;
 }
-/* Label only mounts after ~1s on the veil (world.ts arms it lazily) —
+/* Label only mounts after ~1s on the veil (world.ts arms it lazily) - 
    a fast restore never earns a caption. */
 #session-veil span { animation: resumePulse 1.4s ease-in-out infinite; }
 #menu-side {
@@ -161,7 +161,7 @@ body.menu-open #frag-msg { display: none !important; }
 }
 #client-ver { position: fixed; bottom: 10px; right: 0; width: min(400px, 100vw);
   text-align: center; opacity: 0.4; font: 10px monospace; pointer-events: none; }
-/* Keybind rows — click a chip to capture the next input */
+/* Keybind rows - click a chip to capture the next input */
 .keys-row {
   display: flex; align-items: center; justify-content: space-between;
   padding: 4px 8px;
@@ -185,7 +185,7 @@ body.menu-open #frag-msg { display: none !important; }
   font-size: 0.6rem; font-weight: 600; letter-spacing: 0.14em;
 }
 .keys-reset:hover { background: rgb(var(--ui-danger-rgb) / 0.15); color: #ffb0b0; }
-/* Central keybinds popup — opened from the side menu's KEYBINDS button */
+/* Central keybinds popup - opened from the side menu's KEYBINDS button */
 #keys-modal {
   position: absolute; inset: 0;
   display: none; align-items: center; justify-content: center;
@@ -212,7 +212,7 @@ body.menu-open #frag-msg { display: none !important; }
 }
 #keys-modal .keys-close:hover { color: #fff; }
 .keys-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 4px 18px; }
-/* Fixed-key rows: read-only chips — dimmer, no hover, no cursor bait. */
+/* Fixed-key rows: read-only chips - dimmer, no hover, no cursor bait. */
 .keys-fixed .keys-row { opacity: 0.55; }
 .keys-chip.fixed { cursor: default; }
 .keys-chip.fixed:hover { background: var(--ui-tile-bg); border-color: var(--ui-tile-line); }
@@ -230,31 +230,31 @@ body.menu-open #frag-msg { display: none !important; }
   letter-spacing: 0.1em;
   text-transform: uppercase;
 }
-/* Shared tile hover — cs-toggle rides the same material. */
+/* Shared tile hover - cs-toggle rides the same material. */
 #overlay .btn-row button:hover,
 #cool-shot-toggles .cs-toggle:hover,
 #cs-vault-zip:hover,
 #cs-save-dir:hover { background: rgb(var(--ui-white-rgb) / 0.14); color: #fff; }
-/* Two toggles per row — short labels only (ON/OFF state pairs). */
+/* Two toggles per row - short labels only (ON/OFF state pairs). */
 #overlay .btn-row .btn-pair { display: flex; gap: 6px; }
-/* min-width:0 lets the flex children shrink below label width — without
+/* min-width:0 lets the flex children shrink below label width - without
    it a long label (WPOS) forces the row past the panel and it spills. */
 #overlay .btn-row .btn-pair button { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 #overlay .btn-row .btn-pair .field-row { flex: 1; min-width: 0; }
-/* #dev-tools wraps two btn-pair rows — as one flex child of .btn-row its
+/* #dev-tools wraps two btn-pair rows - as one flex child of .btn-row its
    inner rows stacked flush; re-column it with the same 6px gap. */
 #overlay .btn-row #dev-tools:not([hidden]) { display: flex; flex-direction: column; gap: 6px; }
-/* Tribes-style state box — no checkmark: a hollow square OFF, filled
+/* Tribes-style state box - no checkmark: a hollow square OFF, filled
    accent square ON, docked on the right of the toggle tile. */
 #overlay .btn-row button.tog { display: flex; align-items: center; justify-content: space-between; }
-/* Label span truncates with a fade (mask), never ellipsis — the ::after
+/* Label span truncates with a fade (mask), never ellipsis - the ::after
    state square is flex:none so it can't be pushed out by long labels. */
 #overlay .btn-row button.tog > span {
   flex: 1; min-width: 0; overflow: hidden; white-space: nowrap;
   -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 14px), transparent);
   mask-image: linear-gradient(to right, #000 calc(100% - 14px), transparent);
 }
-/* State squares shared by .tog and .cs-toggle — margin differs per tile. */
+/* State squares shared by .tog and .cs-toggle - margin differs per tile. */
 #overlay .btn-row button.tog::after,
 #cool-shot-toggles .cs-toggle::after {
   content: ''; width: 9px; height: 9px; flex: none;
@@ -291,7 +291,7 @@ body.menu-open #frag-msg { display: none !important; }
 #overlay .field-row .sens-pair #sens-cm { flex: 1; text-align: right; line-height: 1.15; font-variant-numeric: tabular-nums; color: rgb(var(--ui-ink-dim-rgb) / 0.7); }
 #overlay .field-row .sens-pair #sens-cm .sens-dpi { font-size: 0.58rem; color: rgb(var(--ui-ink-dim-rgb) / 0.6); letter-spacing: 0.05em; }
 #overlay .field-row .sens-unit { font-size: 0.58rem; color: rgb(var(--ui-ink-dim-rgb) / 0.6); letter-spacing: 0.05em; white-space: nowrap; line-height: 1.25; display: inline-block; text-align: left; }
-/* INVERT Y sits in the same btn-pair as the sens field-row — sens takes
+/* INVERT Y sits in the same btn-pair as the sens field-row - sens takes
    two thirds of the row, the toggle the remaining third. */
 #overlay .btn-pair:has(#invert-y-toggle) .field-row { flex: 2; }
 #overlay #invert-y-toggle { flex: 1; }
@@ -325,7 +325,7 @@ body.menu-open #frag-msg { display: none !important; }
   color: rgb(var(--ui-ink-dim-rgb)); letter-spacing: 0.05em;
 }
 /* Custom slider: accent-filled track + square thumb to match the .tog
-   state boxes — the stock accent-color widget leaves the level ambiguous. */
+   state boxes - the stock accent-color widget leaves the level ambiguous. */
 #overlay .field-row input[type="range"] {
   -webkit-appearance: none; appearance: none;
   width: 96px; height: 14px; padding: 0; margin: 0;
@@ -375,18 +375,18 @@ body.menu-open #frag-msg { display: none !important; }
   margin-bottom: 14px; font-weight: 700;
 }
 #cool-shots-panel .sub { font-size: 0.65rem; color: rgb(var(--ui-dim-rgb) / 0.6); margin-bottom: 12px; letter-spacing: 0.08em; }
-/* Loadout picker — bottom sheet inside the ESC overlay. Three labeled
-   groups: ARMOR tiles (whole pick visible), WEAPONS slots, KIT strip —
+/* Loadout picker - bottom sheet inside the ESC overlay. Three labeled
+   groups: ARMOR tiles (whole pick visible), WEAPONS slots, KIT strip - 
    a loadout read, not a form column. */
 #loadout-bar {
   position: absolute; left: 50%; bottom: 26px;
   transform: translateX(-50%);
-  /* One group per row — the old row-wrap flowed kit rows together and
+  /* One group per row - the old row-wrap flowed kit rows together and
      let the wrap point scatter them across the sheet. */
   display: flex; flex-direction: column;
   align-items: stretch;
   gap: 10px; padding: 12px 18px;
-  /* Fill the sheet edge-to-edge — same contract as the settings rows:
+  /* Fill the sheet edge-to-edge - same contract as the settings rows:
      every group/cell/chip stretches instead of shrink-wrapping text.
      fit-content + cap: kit-locked variants (instagib/igun hide most
      cells) collapse to just the live controls instead of a 900px bar
@@ -398,7 +398,7 @@ body.menu-open #frag-msg { display: none !important; }
   border-radius: var(--ui-r-lg);
   cursor: default;
 }
-/* The play hub is a centered window now — it covers the same screen
+/* The play hub is a centered window now - it covers the same screen
    region as the loadout sheet, so the sheet steps aside while it's up. */
 body.lobby-open #loadout-bar { display: none; }
 /* Lobby open: hide the paused-menu centre so the ghosted "CLICK TO RESUME"
@@ -409,13 +409,13 @@ body.lobby-open #overlay-center { display: none; }
   font-size: 0.74rem; letter-spacing: 0.2em; font-weight: 700;
   color: rgb(var(--ui-dim-rgb) / 0.6);
 }
-/* nowrap inside a group — a squeezed row wraps at the GROUP level
+/* nowrap inside a group - a squeezed row wraps at the GROUP level
    (whole row drops together), never orphans a lone slot mid-wrap. */
 #loadout-bar .lo-cells { display: flex; flex-wrap: nowrap; gap: 6px; align-items: flex-end; width: 100%; }
 #loadout-bar .lo-cells.lo-grid2 { display: grid; grid-template-columns: 1fr 1fr; }
 #loadout-bar .lo-cells.lo-grid3 { display: grid; grid-template-columns: 1fr 1fr 1fr; }
 /* kit-locked (instagib/gungame/igun): sidearm+pack cells hide but the
-   fixed tracks stay — collapse the phantom columns under the lock. */
+   fixed tracks stay - collapse the phantom columns under the lock. */
 #loadout-bar.lo-lock .lo-cells.lo-grid2 { grid-template-columns: 1fr; }
 #loadout-bar.lo-lock .lo-cells.lo-grid3 { grid-template-columns: 1fr 1fr; }
 #loadout-bar .lo-cell { display: flex; flex-direction: column; gap: 3px; align-items: stretch; flex: 1; min-width: 0; }
@@ -423,7 +423,7 @@ body.lobby-open #overlay-center { display: none; }
   font-size: 0.66rem; letter-spacing: 0.18em; font-weight: 600;
   color: rgb(var(--ui-dim-rgb) / 0.55); text-align: center;
 }
-/* Armor-class tiles — the whole pick visible at once; stat line is the
+/* Armor-class tiles - the whole pick visible at once; stat line is the
    speed/HP tradeoff that makes the decision concrete. */
 #loadout-bar .lo-tiles { display: flex; gap: 6px; width: 100%; }
 #loadout-bar .lo-tile {
@@ -439,7 +439,7 @@ body.lobby-open #overlay-center { display: none; }
   text-transform: uppercase;
 }
 #loadout-bar .lo-chip:hover { background: rgb(var(--ui-accent-rgb) / 0.15); color: #fff; }
-/* Selected tile/chip share one accent treatment (.sel ≡ .active) —
+/* Selected tile/chip share one accent treatment (.sel ≡ .active) - 
    stays after both :hover rules so selection wins the tie. */
 #loadout-bar .lo-tile.sel,
 #loadout-bar .lo-chip.active {
@@ -451,11 +451,11 @@ body.lobby-open #overlay-center { display: none; }
 }
 #loadout-bar .lo-chip.stub { opacity: 0.4; cursor: default; border-style: dashed; }
 #loadout-bar .lo-chip.stub:hover { background: rgb(var(--ui-white-rgb) / 0.06); color: var(--ui-ink-2); }
-/* Custom dropups — chip face + option list opening upward (the bar sits
+/* Custom dropups - chip face + option list opening upward (the bar sits
    at the bottom edge). No native select chrome, stays in-game UI. */
 #loadout-bar .lo-drop {
   position: relative;
-  /* Fill the cell — the canvas-measured options width stays on as
+  /* Fill the cell - the canvas-measured options width stays on as
      inline min-width, so a long option list still widens its column. */
   width: 100%;
   display: flex; justify-content: space-between; align-items: center;
@@ -485,7 +485,7 @@ body.lobby-open #overlay-center { display: none; }
    the lock class can't be raced by a rebuild ordering. */
 #loadout-bar.lo-lock .lo-drop { min-width: 0 !important; }
 #loadout-bar.lo-lock .lo-cell { flex: 0 0 auto; }
-/* Two-column dropup (perks) — the 10-option stack was taller than the
+/* Two-column dropup (perks) - the 10-option stack was taller than the
    menu. Grid, centered on the chip, fixed width so cols don't jitter. */
 #loadout-bar .lo-drop.open .lo-list.cols2 {
   display: grid; grid-template-columns: 1fr 1fr;
@@ -503,7 +503,7 @@ body.lobby-open #overlay-center { display: none; }
 }
 #loadout-bar .lo-opt:hover { background: rgb(var(--ui-accent-rgb) / 0.18); color: #fff; }
 #loadout-bar .lo-opt.sel { color: var(--ui-accent); }
-/* Equipped in a sibling slot — a whisper of the accent so one open list
+/* Equipped in a sibling slot - a whisper of the accent so one open list
    shows the whole kit; .sel still owns the bright line. */
 #loadout-bar .lo-opt.used { color: rgb(var(--ui-accent-rgb) / 0.45); }
 #loadout-bar .lo-opt.locked { opacity: 0.35; cursor: not-allowed; }
@@ -529,7 +529,7 @@ body.lobby-open #overlay-center { display: none; }
 .cool-shot-item:hover { background: rgb(var(--ui-accent-rgb) / 0.12); border-left-color: var(--ui-accent); }
 .cool-shot-item.recent { border-left-color: rgb(var(--ui-moss-rgb)); }
 .cool-shot-item.recent:hover { background: rgb(var(--ui-moss-rgb) / 0.12); border-left-color: rgb(var(--ui-ok-rgb)); }
-/* Matches the settings-page .tog convention: a normal button off —
+/* Matches the settings-page .tog convention: a normal button off - 
    hollow state square; accent-filled square on. No grayed look, off
    is as clickable as on. */
 #cool-shot-toggles { display: flex; gap: 6px; margin: 4px 0 8px; }
@@ -539,7 +539,7 @@ body.lobby-open #overlay-center { display: none; }
   font-size: 0.65rem; font-weight: 600;
   letter-spacing: 0.1em;
 }
-/* Accent-on treatment — shared by seg/state buttons (.active) and the
+/* Accent-on treatment - shared by seg/state buttons (.active) and the
    cool-shot toggles (.on). Lives down here so it wins the :hover tie
    for BOTH families (specificity is equal, source order decides). */
 #overlay .btn-row button.active,
@@ -560,7 +560,7 @@ body.lobby-open #overlay-center { display: none; }
 .cool-shot-item.local { flex-direction: column; align-items: stretch; gap: 1px; padding-top: 6px; padding-bottom: 5px; }
 .cool-shot-item.local .shot-head { display: flex; align-items: baseline; gap: 8px; }
 .cool-shot-item.local .shot-desc { font-size: 0.72rem; color: rgb(var(--ui-white-rgb) / 0.92); white-space: normal; word-break: break-word; }
-/* who is context, not the headline — dimmed and pinned right */
+/* who is context, not the headline - dimmed and pinned right */
 .cool-shot-item.local .shot-who { margin-left: auto; font-size: 0.68rem; color: rgb(var(--ui-dim-rgb) / 0.7); text-align: right; }
 .cool-shot-item.local .shot-head { display: flex; align-items: baseline; gap: 6px; }
 .cool-shot-item.local .rank { min-width: 2ch; }
@@ -574,14 +574,14 @@ body.lobby-open #overlay-center { display: none; }
 .cool-shot-item.local .shot-foot .time-ago { margin-left: auto; }
 .cool-shot-item.local .shot-kill { color: #ff4444; font-size: 0.8rem; margin-left: 2px; }
 .cool-shot-item.empty { color: rgb(var(--ui-dim-rgb) / 0.4); cursor: default; text-align: center; justify-content: center; }
-/* Vault footer — storage stats + export-all */
+/* Vault footer - storage stats + export-all */
 #cs-vault-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 14px; padding-top: 8px; border-top: 1px solid rgb(var(--ui-white-rgb) / 0.08); }
 #cs-vault-stats { font-size: 0.68rem; color: rgb(var(--ui-dim-rgb) / 0.7); }
 #cs-vault-zip { flex: none; padding: 4px 12px; font-size: 0.65rem; font-weight: 600; letter-spacing: 0.1em; }
 #cs-save-dir { flex: none; padding: 4px 12px; font-size: 0.65rem; font-weight: 600; letter-spacing: 0.1em; max-width: 160px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .cool-shot-item.empty:hover { background: rgb(var(--ui-white-rgb) / 0.04); border-left-color: rgb(var(--ui-white-rgb) / 0.1); }
 
-/* Right-click context menu on cool-shot items — same dark-glass palette
+/* Right-click context menu on cool-shot items - same dark-glass palette
    as the items themselves. */
 .cool-shot-menu {
   position: fixed; z-index: 1000;
@@ -601,7 +601,7 @@ body.lobby-open #overlay-center { display: none; }
 .section-label { font-size: 0.62rem; color: rgb(var(--ui-dim-rgb) / 0.6); letter-spacing: 0.2em; font-weight: 600; margin: 8px 0 0; }
 .section-label:first-of-type { margin-top: 0; }
 
-/* Lobby panel — floats bottom-right, mirrors the ESC overlay palette */
+/* Lobby panel - floats bottom-right, mirrors the ESC overlay palette */
 .lb-btn {
   font-size: 0.72rem; font-weight: 600;
   letter-spacing: 0.1em; text-transform: uppercase;
@@ -610,7 +610,7 @@ body.lobby-open #overlay-center { display: none; }
 .lb-btn:hover { background: rgb(var(--ui-accent-rgb) / 0.18); color: #fff; }
 .lb-btn:disabled { opacity: 0.5; cursor: default; }
 .lb-panel {
-  /* Centered hub window — the classic server-browser card floats over
+  /* Centered hub window - the classic server-browser card floats over
    *  the game view, not docked beside the settings column. */
   position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%);
   z-index: 60; width: min(760px, 90vw); height: min(640px, 82vh);
@@ -636,12 +636,12 @@ body.lobby-open #overlay-center { display: none; }
   background: rgb(var(--ui-black-rgb) / 0.35); border: 1px solid rgb(var(--ui-white-rgb) / 0.18);
   border-radius: var(--ui-r-sm); color: #fff; font-family: inherit;
   font-size: 0.72rem; padding: 5px 8px; outline: none; letter-spacing: 0.08em;
-  /* flex:1 inputs default to min-width:auto — the placeholder text wins
+  /* flex:1 inputs default to min-width:auto - the placeholder text wins
    *  and pushes trailing buttons (GO) out past the field edge. */
   min-width: 0;
 }
 .lb-input:focus { border-color: var(--ui-accent); }
-/* No spinners on numeric inputs, ever — they're fiddly at game-UI scale. */
+/* No spinners on numeric inputs, ever - they're fiddly at game-UI scale. */
 input[type=number]::-webkit-outer-spin-button,
 input[type=number]::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
 input[type=number] { -moz-appearance: textfield; appearance: textfield; }
@@ -666,7 +666,7 @@ input[type=number] { -moz-appearance: textfield; appearance: textfield; }
 .lb-room.full { opacity: 0.45; }
 .lb-room:disabled { cursor: default; }
 .lb-room .lb-name { font-weight: 600; color: #eef4fb; }
-/* Mode chip — the one categorical fact on the row gets a badge; the rest
+/* Mode chip - the one categorical fact on the row gets a badge; the rest
    of the meta stays dim tabular numbers so it scans as columns. */
 .lb-room .lb-mode {
   font-size: 0.56rem; font-weight: 700; letter-spacing: 0.1em;
@@ -675,7 +675,7 @@ input[type=number] { -moz-appearance: textfield; appearance: textfield; }
   padding: 2px 5px; margin-right: 6px; white-space: nowrap;
 }
 .lb-room .meta { color: rgb(var(--ui-faint-rgb) / 0.7); font-variant-numeric: tabular-nums; }
-/* Tab bar reads as one segmented control, not four identical buttons —
+/* Tab bar reads as one segmented control, not four identical buttons - 
    inactive segments are borderless text, active gets the fill. */
 .lb-tabs { display: flex; gap: 2px; margin-bottom: 12px;
   background: rgb(var(--ui-white-rgb) / 0.05); border: 1px solid rgb(var(--ui-white-rgb) / 0.1);
@@ -685,7 +685,7 @@ input[type=number] { -moz-appearance: textfield; appearance: textfield; }
 .lb-tabs .lb-btn:hover { background: rgb(var(--ui-accent-rgb) / 0.12); }
 .lb-tabs .lb-btn.active { opacity: 1; background: rgb(var(--ui-accent-rgb) / 0.28); color: #fff; box-shadow: 0 1px 4px rgb(var(--ui-black-rgb) / 0.4); }
 .lb-maplist .lb-btn.active { background: rgb(var(--ui-accent-rgb) / 0.18); color: #fff; border-color: var(--ui-accent); }
-/* More rows below the scroll cap — the scrollbar is hidden, so the
+/* More rows below the scroll cap - the scrollbar is hidden, so the
    bottom fade is the only "keep scrolling" affordance. */
 .lb-maplist.lb-more { -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 20px), transparent); mask-image: linear-gradient(to bottom, #000 calc(100% - 20px), transparent); }
 /* Room rows read as the servers.html column table: fav | SERVER | MODE |
@@ -716,7 +716,7 @@ input[type=number] { -moz-appearance: textfield; appearance: textfield; }
 /* ---- Clip feed (/clips) - TikTok-style fullscreen replay chrome ---- */
 #clipfeed { position: fixed; inset: 0; z-index: 90; pointer-events: none;
   font-family: monospace; color: #cfe3ff; }
-/* Drag pager: 2D snapshot of the outgoing clip's last frame — slides with
+/* Drag pager: 2D snapshot of the outgoing clip's last frame - slides with
    the finger while the live canvas underneath mounts the neighbor's frame 0. */
 #clipfeed-poster { position: fixed; inset: 0; z-index: 50; width: 100%; height: 100%;
   display: none; background: #000; }
@@ -752,7 +752,7 @@ input[type=number] { -moz-appearance: textfield; appearance: textfield; }
   letter-spacing: 0.1em; background: var(--ui-bg-feed-empty); }
 /* Mid-width dead zone: two 400px drawers + the up-to-900px loadout sheet
    can't coexist below ~1400px. The recordings feed is the expendable
-   panel — it hides first; the settings drawer shrinks at ~1100px. */
+   panel - it hides first; the settings drawer shrinks at ~1100px. */
 @media (min-width: 821px) and (max-width: 1400px) {
   #cool-shots-panel { display: none; }
 }
@@ -766,7 +766,7 @@ input[type=number] { -moz-appearance: textfield; appearance: textfield; }
   .feed-hint { display: none; }
 
   /* Menu on a phone: the absolute side drawers (280px + 400px) overlap
-     the whole viewport. Stack everything into one scroll column instead —
+     the whole viewport. Stack everything into one scroll column instead - 
      resume button first (flex order), then loadout, settings, shots. */
   #overlay { flex-direction: column; overflow-y: auto; }
   #overlay-center { position: relative; inset: auto; order: -1; min-height: 38vh; }

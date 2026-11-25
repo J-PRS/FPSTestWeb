@@ -1,4 +1,4 @@
-// Grab-speed distribution over seeds — one trajectory per seed is one
+// Grab-speed distribution over seeds - one trajectory per seed is one
 // RNG draw; the question is the grabV/cap-rate spread, not a lucky run.
 //   cd server_bun && bun ../_tools/sweeps/capdist.ts
 import { readFileSync } from 'node:fs';
@@ -6,7 +6,7 @@ import { resolve } from 'node:path';
 import { hmParseBin, hmHeight } from '../../shared/heightfield.ts';
 import { measureCap } from '../../server_bun/tests/scenarios/capMeasure.ts';
 
-// Same flat-stand picker capRun uses — spec bases on some maps sit too
+// Same flat-stand picker capRun uses - spec bases on some maps sit too
 // far apart to ever resolve inside the budget.
 const pickStands = (f: ReturnType<typeof hmParseBin>, scale: number, minSep: number) => {
   const flat = (x: number, z: number): number => {

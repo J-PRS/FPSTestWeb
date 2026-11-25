@@ -6,7 +6,7 @@ import { mkPistol, mkRevolver, mkRepair, mkBlaster } from './weaponsGeoSidearm.j
 import { mkBolt, mkDisc, mkChaingun, mkMortar, mkGrenadeLauncher, mkSticky, mkFlak, mkShotgun, mkCannon, mkRpg, mkMrv, mkBombard, mkGonne, mkBasilisk, mkRocketLauncher, mkHowitzer, mkFastDisc } from './weaponsGeoBallistic.js';
 import { darkMat } from './weaponKit.js';
 
-// Procedural weapon geometry — every viewmodel gun built from primitives.
+// Procedural weapon geometry - every viewmodel gun built from primitives.
 // Extracted from ViewModel's constructor; returns the built maps so the
 // class keeps no build-time locals. Energy weapons and sidearms live in
 // their own builder files; this file keeps the ballistic launchers and
@@ -50,7 +50,7 @@ export const MODEL_BUILDERS: [number, () => THREE.Group][] = [
 export function buildWeaponMeshes(parent: THREE.Group, muzzleZ: (wt: number) => number): WeaponMeshes {
   const weapons = new Map<number, THREE.Group>();
   const muzzleNodes = new Map<number, THREE.Object3D>();
-  // Chaingun needs its barrels group back; Implodisc reuses the Disc group —
+  // Chaingun needs its barrels group back; Implodisc reuses the Disc group -
   // neither can live in the plain builder table.
   const chain = mkChaingun();
   const models: [number, THREE.Group][] = MODEL_BUILDERS.map(([wt, mk]): [number, THREE.Group<THREE.Object3DEventMap>] => [wt, mk()]);
@@ -59,10 +59,10 @@ export function buildWeaponMeshes(parent: THREE.Group, muzzleZ: (wt: number) => 
     weapons.set(wt, g);
     parent.add(g);
     const mz = new THREE.Object3D();
-    // muzzleZ is GROUP-space (the flash parks on it raw) — divide out the
+    // muzzleZ is GROUP-space (the flash parks on it raw) - divide out the
     // model scale so the node lands on the same group-space z.
     mz.position.z = muzzleZ(wt) / g.scale.z;
-    // Chaingun fires from the TOP barrel — the cluster indexes a barrel
+    // Chaingun fires from the TOP barrel - the cluster indexes a barrel
     // to TDC each shot, so the flash rides the top of the cluster.
     if (wt === WeaponType.Chaingun) {mz.position.y = 0.088;}
     g.add(mz);
@@ -87,13 +87,13 @@ export interface HandFlash {
 // Fist flight path (group-local space): off-screen bottom-left → jab center
 export const FIST_OFF = new THREE.Vector3(-0.42, -0.34, -0.5);
 export const FIST_JAB = new THREE.Vector3(-0.02, -0.14, -0.62);
-// Rest pose — the punch env sweeps rotation.z through the chop and must
+// Rest pose - the punch env sweeps rotation.z through the chop and must
 // know where to land back.
 export const FIST_ROT = new THREE.Euler(0.15, 0.25, -0.1);
 
 // Warhammer swing path (viewmodel-group space). The HANDLE leads, the way
 // a sabre cut does: the hilt sweeps right→left across the frame and the
-// head is DRAGGED behind it (overlapping action — the base of the chain
+// head is DRAGGED behind it (overlapping action - the base of the chain
 // moves, the far end lags), then whips through last. That lag is what
 // makes a rigid prop read as a swing instead of a slide.
 //
@@ -116,10 +116,10 @@ export const HAMMER_ROT_CONTACT = new THREE.Euler(0.21, -0.18, -0.35);
 export const HAMMER_ROT_EXIT = new THREE.Euler(-0.25, 0.43, -0.55);
 
 export function buildHandAndFlash(parent: THREE.Group): HandFlash {
-// Muzzle flash — single billboard quad at the bore, additive, ~70ms.
+// Muzzle flash - single billboard quad at the bore, additive, ~70ms.
 // Random roll each shot keeps it from looking identical.
 const flashMat = new THREE.MeshBasicMaterial({
-  map: getMuzzleFlashTexture(), // starburst alpha — kills the square edge
+  map: getMuzzleFlashTexture(), // starburst alpha - kills the square edge
   color: 0xFF_C8_66,
   transparent: true,
   opacity: 0,
@@ -130,14 +130,14 @@ const flashMesh = new THREE.Mesh(new THREE.PlaneGeometry(0.22, 0.22), flashMat);
 flashMesh.position.set(0, 0, -0.42); // just past the bore
 flashMesh.visible = false;
 parent.add(flashMesh);
-// Second quad at 45° — crossed pair reads as a star-burst, not a square
+// Second quad at 45° - crossed pair reads as a star-burst, not a square
 const flashMesh2 = new THREE.Mesh(new THREE.PlaneGeometry(0.16, 0.16), flashMat);
 flashMesh2.position.set(0, 0, -0.42);
 flashMesh2.rotation.z = Math.PI / 4;
 flashMesh2.visible = false;
 parent.add(flashMesh2);
 
-// Off-hand fist for melee — chunky glove: palm block + knuckle row.
+// Off-hand fist for melee - chunky glove: palm block + knuckle row.
 // Parked off-screen bottom-left until punch() jabs it across the frame.
 const fistGroup = new THREE.Group();
 const gloveMat = new THREE.MeshLambertMaterial({ color: 0x3A_3D_42, emissive: 0x11_12_14 });
@@ -158,16 +158,16 @@ fistGroup.rotation.copy(FIST_ROT);
 fistGroup.visible = false;
 parent.add(fistGroup);
 
-// Warhammer — the melee swing prop. Sized for the SCREEN, not for a
+// Warhammer - the melee swing prop. Sized for the SCREEN, not for a
 // real workshop: at true scale (8cm head, 14mm haft) it read as a
 // stick flying around the view, so the head is chunky and the haft
-// short — the head leads the swing, the haft trails it. The group
+// short - the head leads the swing, the haft trails it. The group
 // origin is the GRIP: the swing env flies it through the staged
 // HAMMER_* poses and it owns the frame (the gun is holstered).
 const woodMat = new THREE.MeshLambertMaterial({ color: 0x5A_3C_24 });
 const steelMat = new THREE.MeshLambertMaterial({ color: 0xC8_D0_D8, emissive: 0x2A_2E_33 });
 const hammerGroup = new THREE.Group();
-// Haft — 62cm of oak, tapering toward the head. Long on purpose: the
+// Haft - 62cm of oak, tapering toward the head. Long on purpose: the
 // swing reads like a sabre cut, where the SHAFT is what sweeps across
 // the frame and the head is dragged along behind it. A stubby haft
 // makes the head the only thing the eye can follow, which is the
@@ -176,7 +176,7 @@ const haft = new THREE.Mesh(new THREE.CylinderGeometry(0.026, 0.034, 0.62, 8), w
 haft.rotation.x = Math.PI / 2;
 haft.position.z = -0.28;
 hammerGroup.add(haft);
-// Leather grip wrap — reads as the hand end of the haft.
+// Leather grip wrap - reads as the hand end of the haft.
 const wrap = new THREE.Mesh(new THREE.CylinderGeometry(0.037, 0.037, 0.12, 8), knuckleMat);
 wrap.rotation.x = Math.PI / 2;
 wrap.position.z = -0.03;
@@ -185,16 +185,16 @@ hammerGroup.add(wrap);
 const langet = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.035, 0.2), steelMat);
 langet.position.z = -0.5;
 hammerGroup.add(langet);
-// The head — the whole point of the prop. 26cm across, ~15% of the
+// The head - the whole point of the prop. 26cm across, ~15% of the
 // frame width at the contact.
 const head = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.2, 0.3), steelMat);
 head.position.z = -0.72;
 hammerGroup.add(head);
-// Striking face — darker, slightly proud of the head.
+// Striking face - darker, slightly proud of the head.
 const face = new THREE.Mesh(new THREE.BoxGeometry(0.275, 0.215, 0.04), darkMat);
 face.position.z = -0.885;
 hammerGroup.add(face);
-// Rear peen + top spike — the warhammer silhouette.
+// Rear peen + top spike - the warhammer silhouette.
 const peen = new THREE.Mesh(new THREE.BoxGeometry(0.15, 0.14, 0.12), darkMat);
 peen.position.z = -0.55;
 hammerGroup.add(peen);

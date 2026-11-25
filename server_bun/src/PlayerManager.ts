@@ -24,44 +24,44 @@ function nextInternalId(): string {
 
 export class PlayerManager {
   private players: Map<string, PlayerState> = new Map();
-  // Kept as a counter, not a scan — Room.empty asks every room every tick.
+  // Kept as a counter, not a scan - Room.empty asks every room every tick.
   private humans = 0;
-  /** Spawn anchors — map specs override, default is the config ring. */
+  /** Spawn anchors - map specs override, default is the config ring. */
   spawnPoints: SpawnPoint[] | null = null;
-  /** Team-owned spawn spheres from the map spec — when set, team members
+  /** Team-owned spawn spheres from the map spec - when set, team members
    *  spawn inside their own sphere volumes (T2 SpawnSphere semantics). */
   teamSpawns: { alpha?: SpawnPoint[]; bravo?: SpawnPoint[] } | null = null;
-  /** Spawn jitter source — Room wires its seeded rng so soaks/tests can
+  /** Spawn jitter source - Room wires its seeded rng so soaks/tests can
    *  reproduce a spawn layout. */
   spawnRng: () => number = Math.random;
 
-  /** Team home bases — when set, team members spawn near their own flag
+  /** Team home bases - when set, team members spawn near their own flag
    *  instead of the generic farthest-from-everyone ring. */
   teamBases: { alpha: Vec3; bravo: Vec3 } | null = null;
 
-  /** Match intermission (end→reset window): nobody takes damage — the
+  /** Match intermission (end→reset window): nobody takes damage - the
    *  game keeps running around the pinned scoreboard, Overwatch-style.
    *  MatchClock flips this through the MatchHost hook. */
   invulnerable = false;
 
-  /** Sink for energy burns the sim must mirror — shield soak in
+  /** Sink for energy burns the sim must mirror - shield soak in
    *  applyDamage burns the move shadow's modeled tank. Room wires it. */
   energyBurn?: (playerId: string, energy: number) => void;
 
-  /** Ground height at (x,z) — Room wires its live heightfield. Spawn
+  /** Ground height at (x,z) - Room wires its live heightfield. Spawn
    *  anchors are authored data: a point buried under the terrain lifts to
    *  the surface instead of spawning a player inside the ground. */
   groundAt?: (x: number, z: number) => number;
 
-  /** Room wires the bot roster here — posted roles get a strong pull
+  /** Room wires the bot roster here - posted roles get a strong pull
    *  toward the home sphere so they respawn at the stand they're meant
-   *  to hold. Must return undefined (not 0) for unaffiliated ids — the
+   *  to hold. Must return undefined (not 0) for unaffiliated ids - the
    *  picker's `homeBias ?? (teamPool ? 0 : 2)` fallback only engages on
    *  undefined, and humans rely on that own-base pull on maps that ship
    *  a flat `spawns` list (bastion: the flat-pool foe-clearance pick
    *  once dropped joins on the far base). */
   spawnHomeBias?: (playerId: string) => number | undefined;
-  /** A tasked member's job position — when set, spawn scoring pulls
+  /** A tasked member's job position - when set, spawn scoring pulls
    *  toward the task instead of the home sphere (a wave member who
    *  respawns at base just re-runs the lethal transit). */
   spawnObjective?: (playerId: string) => { pos: Vec3; w: number } | null;
@@ -79,7 +79,7 @@ export class PlayerManager {
 
   addPlayer(playerId: string, team?: TeamId, perk = 'none', armorClass = 'medium', isBot = false): PlayerState {
     const picked = this.spawnPicker.pick(playerId, team);
-    // NaN pick = invisible player server-wide (clients drop its rows) —
+    // NaN pick = invisible player server-wide (clients drop its rows) - 
     // a mid-map drop beats a spawn that broadcasts nothing.
     const spawn = Number.isFinite(picked.x + picked.y + picked.z)
       ? picked : { x: 0, y: 50, z: 0 };
@@ -143,12 +143,12 @@ export class PlayerManager {
       bloomSeq: 0,
     };
 
-    // Bots stamp p.isBot after this returns — the counter must key on
+    // Bots stamp p.isBot after this returns - the counter must key on
     // the join call's own answer, not the field's late arrival.
     const was = this.players.get(playerId);
     if (was) {
       // Re-seat (grace-expired reclaim, flap past the shield cap, fresh
-      // socket on a stale record): the old row's wallet rides along —
+      // socket on a stale record): the old row's wallet rides along - 
       // an F5 must never tax your tokens or your belt stock.
       player.heldTokens = was.heldTokens;
       player.beltCharges = was.beltCharges;
@@ -159,7 +159,7 @@ export class PlayerManager {
       player.kills = was.kills;
       player.deaths = was.deaths;
       player.streak = was.streak;
-      // Vitals too — a re-seat is not a respawn: keep the wounds (an F5
+      // Vitals too - a re-seat is not a respawn: keep the wounds (an F5
       // can't be a free heal), capped at the fresh record's pool.
       player.health = Math.min(was.health, maxHealth);
       player.armor = was.armor;
@@ -182,7 +182,7 @@ export class PlayerManager {
     return player;
   }
 
-  /** Drop the spawn shield — firing calls this; tests use it to reach
+  /** Drop the spawn shield - firing calls this; tests use it to reach
    *  the damage path without sleeping 2s. */
   breakShield(playerId: string): void {
     const p = this.players.get(playerId);
@@ -190,15 +190,15 @@ export class PlayerManager {
   }
 
   /** A client that never sends 'ready' can't hold its seat off-spawn
-   *  forever — the cap matches the veil's own 8s force-drop timer. */
+   *  forever - the cap matches the veil's own 8s force-drop timer. */
   static readonly READY_HOLD_MS = 10_000;
 
   /** Hold the seat's body out of the world until the client reports
    *  ready (session veil dropped). isDead=true makes every physical
-   *  funnel — applyDamage, projContact, blast shove, beams, turret
-   *  targeting — skip the body for free; awaitingReady itself gates
+   *  funnel - applyDamage, projContact, blast shove, beams, turret
+   *  targeting - skip the body for free; awaitingReady itself gates
    *  the visible channels (records, join announce, join rosters). A
-   *  second call keeps the ORIGINAL snapshot — a double-reclaim must
+   *  second call keeps the ORIGINAL snapshot - a double-reclaim must
    *  not fold the forced isDead into the saved state. */
   holdSpawn(playerId: string): void {
     const p = this.players.get(playerId);
@@ -213,7 +213,7 @@ export class PlayerManager {
    *  state and re-arm a spawn shield off the RELEASE (the client is
    *  only vulnerable from the moment it can actually see/act). Returns
    *  the saved entry so callers can re-arm respawn for dead seats;
-   *  undefined when the seat wasn't held — 'ready' is a no-op then. */
+   *  undefined when the seat wasn't held - 'ready' is a no-op then. */
   releaseSpawn(playerId: string): { dead: boolean } | undefined {
     const p = this.players.get(playerId);
     const ar = p?.awaitingReady;
@@ -229,7 +229,7 @@ export class PlayerManager {
     return this.players.get(playerId);
   }
 
-  /** Mid-match team swap — callers broadcast teamUpdate. */
+  /** Mid-match team swap - callers broadcast teamUpdate. */
   setTeam(playerId: string, team: TeamId): void {
     const p = this.players.get(playerId);
     if (p) {p.team = team;}
@@ -263,15 +263,15 @@ export class PlayerManager {
     return this.players.size;
   }
 
-  /** Humans only — server bots don't keep a match alive on their own. */
+  /** Humans only - server bots don't keep a match alive on their own. */
   getHumanCount(): number {
     return this.humans;
   }
 
-  /** Active humans — a human counted only if a position claim landed
+  /** Active humans - a human counted only if a position claim landed
    *  inside `windowMs`. Pings/clientStats keep `lastSeen` fresh forever,
    *  so an AFK hidden tab (claims dead, keepalives live) is a seat but
-   *  not a player — /rooms reports this as `active`. */
+   *  not a player - /rooms reports this as `active`. */
   getActiveHumanCount(windowMs: number, now = wallNow()): number {
     let n = 0;
     for (const p of this.players.values()) {
@@ -292,7 +292,7 @@ export class PlayerManager {
       status: player.status,
       held: player.heldTokens || undefined,
       team: player.team,
-      // Live udp volatile lane shows as '<tier>+udp' — transport stays
+      // Live udp volatile lane shows as '<tier>+udp' - transport stays
       // pure on the record (caps/tier-counts key on it), the composite
       // is emit-time only.
       transport: ConnectionManager.udpLive?.(player.id) ? `${player.transport ?? 'ws'}+udp` : player.transport,
@@ -305,13 +305,13 @@ export class PlayerManager {
   updatePosition(playerId: string, position: Vec3, rotation: Rotation, velocity: Vec3, seq?: number): void {
     const player = this.players.get(playerId);
     // Wire boundary: a non-finite claim would poison lastValid* and the
-    // broadcast for every observer — refuse it before it lands.
+    // broadcast for every observer - refuse it before it lands.
     if (!Number.isFinite(position.x + position.y + position.z + velocity.x + velocity.y + velocity.z + rotation.yaw + rotation.pitch)) {return;}
-    // A stale/reordered report must not regress position — all lanes are
+    // A stale/reordered report must not regress position - all lanes are
     // ordered now, but a replayed or duplicated packet would otherwise
     // teleport the player backward through plausible() checks.
     if (player && (seq === undefined || seq > player.lastSeq || player.lastSeq === 0)) {
-      // Mutate in place — this is the server's hottest ingest (a spread
+      // Mutate in place - this is the server's hottest ingest (a spread
       // per field per report was steady GC churn); field-wise writes
       // also keep any alias of player.position coherent.
       player.position.x = position.x; player.position.y = position.y; player.position.z = position.z;
@@ -351,14 +351,14 @@ export class PlayerManager {
     if (this.invulnerable || simNow() < target.protectedUntil) {
       return { killed: false, newHealth: target.health, newArmor: target.armor, endedStreak: 0 };
     }
-    // NaN damage would write NaN into health — health<=0 is never true
+    // NaN damage would write NaN into health - health<=0 is never true
     // on NaN, so the player becomes unkillable AND broadcasts NaN hp.
     inv('damage-finite', Number.isFinite(damage) && damage >= 0, { id: targetId, dmg: damage });
     if (!Number.isFinite(damage) || damage < 0) {
       return { killed: false, newHealth: target.health, newArmor: target.armor, endedStreak: 0 };
     }
     // Energy shield: while the flag is up the hit routes to the player's
-    // energy tank, not their health — the client drains dmg/10 energy and
+    // energy tank, not their health - the client drains dmg/10 energy and
     // drops the flag when the pool bottoms out (inputMove carries it).
     if (target.status & STATUS.SHIELD && !(simNow() < target.empUntil)) {
       this.energyBurn?.(targetId, damage / ENERGY.shieldDmgPerEnergy);
@@ -371,17 +371,17 @@ export class PlayerManager {
     target.health -= incoming;
     // The pool law: THIS hit must not overshoot the pool. Seeded pools
     // (scenario fixtures, superbot, claimed records) may legitimately
-    // sit over max already — only a path that PUSHES over is named.
+    // sit over max already - only a path that PUSHES over is named.
     inv('health-in-pool', target.health <= target.maxHealth + 0.01 || preHp > target.maxHealth + 0.01,
       { id: targetId, hp: Number(target.health.toFixed(1)), max: target.maxHealth, dmg: Number(incoming.toFixed(1)) });
     if (target.health <= 0) {
       target.health = 0;
       target.isDead = true;
       target.diedAt = wallNow();
-      target.status = 0; // death strips every channel — a cloaked/mending corpse is a lie
-      target.skiing = 0; target.jetting = 0; // held keys die too — the wire bit can't outlive the body
+      target.status = 0; // death strips every channel - a cloaked/mending corpse is a lie
+      target.skiing = 0; target.jetting = 0; // held keys die too - the wire bit can't outlive the body
 target.deaths += 1;
-      // Killstreak counts the current life — deaths++ without this let
+      // Killstreak counts the current life - deaths++ without this let
       // a dead player's wire streak keep climbing across lives. The
       // ended streak rides out on the result: applyDamage zeroes it
       // before the kill feed reads victim.streak for the callout.
@@ -391,7 +391,7 @@ target.deaths += 1;
       target.armor = 0;
       target.regenUntil = simMs(0);
       target.ddUntil = simMs(0); target.shieldUntil = simMs(0); target.empUntil = simMs(0);
-      // NOTE: `charge` survives the kill — applyHit pops the corpse's bank.
+      // NOTE: `charge` survives the kill - applyHit pops the corpse's bank.
       return { killed: true, newHealth: 0, newArmor: 0, endedStreak };
     }
 
@@ -402,11 +402,11 @@ target.deaths += 1;
   // order. Armor pool: absorbs armorAbsorb of the hit while it lasts,
   // overflow leaks to health (100hp/100armor taking 100 → 80hp/20armor).
   private computeIncoming(target: PlayerState, damage: number): number {
-    // Perk damage resist — the join-declared table owns the modifier,
+    // Perk damage resist - the join-declared table owns the modifier,
     // the server applies it so the number can't be client-inflated.
     let incoming = damage * (1 - effectiveResist(perkMods(target.perk), target.health, target.maxHealth));
-    // Hoard plating: flat −1 per `platingPer` held tokens PLUS, for the
-    // Plated perk, +1 per `hpPlating` current hp — heavies on a hoard
+    // Hoard plating: flat -1 per `platingPer` held tokens PLUS, for the
+    // Plated perk, +1 per `hpPlating` current hp - heavies on a hoard
     // shrug chip spam by design; the counter is burst. Per damage
     // INSTANCE. Min 1 keeps hits registering (feedback/killfeed live).
     const mods = perkMods(target.perk);
@@ -425,11 +425,11 @@ target.deaths += 1;
   respawnPlayer(playerId: string): { position: Vec3; rotation: Rotation; armorClass: string } | null {
     const player = this.players.get(playerId);
     // A held seat must not be revived by its own respawn timer (a dead
-    // reclaimer re-arms one on reconnect) — releaseSpawn restores the
+    // reclaimer re-arms one on reconnect) - releaseSpawn restores the
     // true dead state and the 'ready' handler re-arms the timer.
     if (!player || player.awaitingReady) {return null;}
 
-    // Banked classUpdate — the tier swap takes effect at the new life so
+    // Banked classUpdate - the tier swap takes effect at the new life so
     // the sim scale and HP pool change at a declared discontinuity, never
     // mid-life.
     if (player.pendingClass && player.pendingClass !== player.armorClass) {
@@ -439,7 +439,7 @@ target.deaths += 1;
     }
     player.pendingClass = undefined;
 
-    // Banked perkUpdate — same respawn rule: the perk's HP pool, regen,
+    // Banked perkUpdate - same respawn rule: the perk's HP pool, regen,
     // and jet economy re-derive here, never mid-life.
     if (player.pendingPerk && player.pendingPerk !== player.perk) {
       player.perk = player.pendingPerk;
@@ -447,12 +447,12 @@ target.deaths += 1;
     }
     player.pendingPerk = undefined;
 
-    // The refit formula is the only source of a health pool —
+    // The refit formula is the only source of a health pool - 
     // a missing class-bonus or double-add shows up here by name.
     invEq('health-pool-formula', player.maxHealth,
       CONFIG.playerMaxHealth + perkMods(player.perk).maxHealth + CLASS_STATS[player.armorClass as keyof typeof CLASS_STATS].maxHealth,
       0.01, { id: playerId, cls: player.armorClass, perk: player.perk });
-    // A correct formula can still yield a dead pool — a negative class
+    // A correct formula can still yield a dead pool - a negative class
     // bonus deep enough is a spawn-kill, not a class. invEq catches
     // drift from the formula; this catches a legal-but-absurd result.
     inv('pool-positive', player.maxHealth > 0, { id: playerId, max: player.maxHealth });
@@ -468,8 +468,8 @@ target.deaths += 1;
     player.velocity = { x: 0, y: 0, z: 0 };
     player.health = player.maxHealth;
     player.isDead = false;
-    player.status = 0; // a corpse carries no channels — toggles died with them
-    player.skiing = 0; player.jetting = 0; // respawn waits for a fresh inputMove — stale held bits would broadcast a ghost key until then
+    player.status = 0; // a corpse carries no channels - toggles died with them
+    player.skiing = 0; player.jetting = 0; // respawn waits for a fresh inputMove - stale held bits would broadcast a ghost key until then
     player.lastFireSim = simMs(-Infinity); // respawn is a fresh cloak, not the old one's reveal
     player.armor = 0;
     player.regenUntil = simMs(0);
@@ -485,7 +485,7 @@ target.deaths += 1;
     player.pendingRespawn = false;
     // lastSeq survives: the client's frame counter is monotone per
     // connection, and zeroing it re-opens the seq gate to stale
-    // pre-death frames (seq>0) — they'd regress position to the corpse
+    // pre-death frames (seq>0) - they'd regress position to the corpse
     // spot and re-arm held keys.
     player.lastValidPosition = Object.assign({}, spawn);
     player.lastValidVelocity = { x: 0, y: 0, z: 0 };
@@ -494,7 +494,7 @@ target.deaths += 1;
     player.lastPosCheckTime = wallMs(0);
     player.lastPosCheckPos = Object.assign({}, spawn);
     player.consecutiveRejects = 0;
-    // Rewind buffer: corpse-side samples must not survive the respawn —
+    // Rewind buffer: corpse-side samples must not survive the respawn - 
     // hit validation and muzzle checks would rewind to the death site.
     player.history.length = 0;
     player.history.push({ t: wallNow(), x: spawn.x, y: spawn.y, z: spawn.z, vx: 0, vy: 0, vz: 0 });
@@ -503,13 +503,13 @@ target.deaths += 1;
     return { position: Object.assign({}, player.position), rotation: Object.assign({}, player.rotation), armorClass: player.armorClass };
   }
 
-  /** Fresh match — wipe everyone's K/D so the journal records per-match
+  /** Fresh match - wipe everyone's K/D so the journal records per-match
    *  stats, not career totals. */
   resetStats(): void {
     for (const p of this.players.values()) { p.kills = 0; p.deaths = 0; p.streak = 0; }
   }
 
-  /** Total kills across the roster — `=== 1` exactly at a match's first kill
+  /** Total kills across the roster - `=== 1` exactly at a match's first kill
    *  (resetStats zeroes the table, so it can't lag a match boundary). */
   killTotal(): number {
     let n = 0;

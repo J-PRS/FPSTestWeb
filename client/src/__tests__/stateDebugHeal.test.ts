@@ -7,7 +7,7 @@ import type { SnapshotPlayer } from '../../../shared/protocol.js';
 
 // The snapshot-heal path inside wireStateDebug is the roster's last-line
 // recovery: hash mismatch → snapshot request → membership/health/liveness
-// heal from server truth. Unpinned until now — a regression here degrades
+// heal from server truth. Unpinned until now - a regression here degrades
 // to "warns forever" instead of converging.
 
 const log = { debug: (): void => { return; }, info: (): void => { return; }, warn: vi.fn(), error: (): void => { return; } };
@@ -38,7 +38,7 @@ function driveSnapshot(ctx: StateDebugContext, serverPlayers: SnapshotPlayer[]):
   let requested = false;
   const origSend = nm.sendSnapshotRequest.bind(nm);
   nm.sendSnapshotRequest = (): void => { requested = true; origSend(); };
-  // Deliberately-mismatched server hash — 'zz' can't equal a computed FNV.
+  // Deliberately-mismatched server hash - 'zz' can't equal a computed FNV.
   nm.onStateHash?.('zz', 1, serverPlayers.length + 1, Date.now());
   expect(requested).toBe(true);
   nm.onSnapshot?.(serverPlayers, Date.now());

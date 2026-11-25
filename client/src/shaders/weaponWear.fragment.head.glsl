@@ -1,4 +1,4 @@
-// Injected after `#include <common>` in the fragment shader — varyings
+// Injected after `#include <common>` in the fragment shader - varyings
 // plus the shared noise helpers (value noise + fbm) used by both the
 // grunge mottle and the wear/grime masks.
 varying vec3 vWpos;

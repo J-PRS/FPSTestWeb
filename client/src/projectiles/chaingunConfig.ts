@@ -15,11 +15,11 @@ export const CHAINGUN_CONFIG: ProjectileConfig = {
   forceMode: 'push',
   bodyRadius: WEAPONS[3].bodyRadius,
   hitMin: WEAPONS[3].hitMin,
-  hitMax: WEAPONS[3].hitMax, // tight proxy cap — slugs get a small wake, not the 8m shell drag
+  hitMax: WEAPONS[3].hitMax, // tight proxy cap - slugs get a small wake, not the 8m shell drag
   hitGrow: WEAPONS[3].hitGrow,
   maxLifetime: WEAPONS[3].maxLifetime,
   forceMultiplier: 0,
-  aoeDamage: 1.5, // unused (aoeRadius 0, noExplosion) — kept at 1/10 of rocket AOE for consistency
+  aoeDamage: 1.5, // unused (aoeRadius 0, noExplosion) - kept at 1/10 of rocket AOE for consistency
   aoeRadius: 0,
   damageColor: '#ffee88',
   trailColors: [
@@ -27,7 +27,7 @@ export const CHAINGUN_CONFIG: ProjectileConfig = {
     new THREE.Color(1, 0.8, 0.3),
     new THREE.Color(0.9, 0.5, 0.1),
   ],
-  // No particle trail — the bright bolt mesh IS the tracer. At 250 m/s this
+  // No particle trail - the bright bolt mesh IS the tracer. At 250 m/s this
   // config would otherwise spawn ~1000 individual Mesh+Material trail particles
   // per second (one draw call each, plus bloom pass), which tanks the framerate.
   trailParticlesPerUnit: 0,
@@ -44,7 +44,7 @@ export const CHAINGUN_CONFIG: ProjectileConfig = {
   trailRampIn: 0,
   meshColor: 0xFF_EE_88,
   meshType: 'rocket',
-  // Wake cone available but off for now — flip glowShell to render the
+  // Wake cone available but off for now - flip glowShell to render the
   // same hitbox-coupled collar disc/bolt wear.
   glowShell: false,
   glowShape: 'wakeCone',
@@ -52,7 +52,7 @@ export const CHAINGUN_CONFIG: ProjectileConfig = {
   glowOpacity: 0.6,
   glowScale: 0.8,
   meshRampIn: true,
-  // Same spawn trick as plasma — at 250 m/s a full-size bolt at the
+  // Same spawn trick as plasma - at 250 m/s a full-size bolt at the
   // muzzle covers the crosshair on frame one; grow 10% → full over 0.1s.
   meshRampInDuration: 0.1,
   meshStartScale: 0.1,
@@ -66,7 +66,7 @@ export const CHAINGUN_CONFIG: ProjectileConfig = {
   ribbonLanes: 1,
   ribbonWidth: 0.22,
   ribbonLife: 0.08,
-  // Streak grows in behind the slug — same 10%→full ramp as the bolt
+  // Streak grows in behind the slug - same 10%→full ramp as the bolt
   // mesh, applied to both width and trail length.
   ribbonRampIn: 0.2,
   ribbonColor: 0xFF_D8_50,

@@ -1,5 +1,5 @@
 /**
- * demodiffSelftest.ts — the oracle grades itself. Builds two minimal
+ * demodiffSelftest.ts - the oracle grades itself. Builds two minimal
  * synthetic demos (client clock + server clock offset by 10s, shared
  * moving seat so the fit can lock) and asserts demodiff's verdict:
  *
@@ -25,7 +25,7 @@ const hitEv = (t: number, victim = 0, dmg = 14, shooter = 2): TargetEvent => ({
   hasPeakPosition: true, peakPosX: shooter, peakPosY: 0, peakPosZ: 0,
 });
 const killEv = (t: number, srvTape: boolean): TargetEvent => ({
-  // Client writes kills StateChanged, server Destroyed — same edge.
+  // Client writes kills StateChanged, server Destroyed - same edge.
   eventType: srvTape ? TargetEventType.Destroyed : TargetEventType.StateChanged, timestamp: t,
   posX: 12, posY: 40, posZ: 12, velX: 0, velY: 0, velZ: 0,
   targetId: 0, targetType: TARGETTYPE_KILL, health: 7,
@@ -60,12 +60,12 @@ const run = (name: string, cli: DemoFile, srv: DemoFile, want: number): boolean 
 };
 
 let pass = true;
-// match — identical hit+kill on both tapes
+// match - identical hit+kill on both tapes
 pass &&= run('match', mk(0, [hitEv(5), killEv(8, false)]), mk(OFF, [hitEv(15), killEv(18, true)]), 0);
-// missing — server has an extra hit the client never saw
+// missing - server has an extra hit the client never saw
 pass &&= run('missing', mk(0, [hitEv(5)]), mk(OFF, [hitEv(15), hitEv(30, 0, 22)]), 1);
-// fabricated — client claims a hit the server never sent
+// fabricated - client claims a hit the server never sent
 pass &&= run('fabricated', mk(0, [hitEv(5), hitEv(20, 1, 9, 2)]), mk(OFF, [hitEv(15)]), 1);
-// tolerance — 0.4s skew inside EV_TOL pairs
+// tolerance - 0.4s skew inside EV_TOL pairs
 pass &&= run('tolerance', mk(0, [hitEv(5)]), mk(OFF, [hitEv(15.4)]), 0);
 process.exit(pass ? 0 : 1);

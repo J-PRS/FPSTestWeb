@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Headless mesh lint for class GLBs — the Node twin of client/src/gunlab
+// Headless mesh lint for class GLBs - the Node twin of client/src/gunlab
 // scans.ts (holeScan + volScan), so a model can be checked without opening
 // gunlab. Positions are dequantised through the mesh node first, then edges
 // are welded at 1mm across every mesh, the same way holeScan does.

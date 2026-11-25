@@ -204,11 +204,11 @@ ed('client/src/game/blastForce.ts',
         ? (enemyBlast ? 0 : aoeDamage * player.mods.selfDamage)
         : enemyBlast
           ? aoeDamageOf(aoeDamage, dpx, radius, scales)
-          // A feet-shot launch pays up to SELF_SPLASH_MAX — same rule
+          // A feet-shot launch pays up to SELF_SPLASH_MAX - same rule
           // the server charges bots, so the disc-jump is a real spend
           // for humans too. The perk still shaves it.
           : Math.min(aoeDamageOf(aoeDamage, dpx, radius, scales) + SELF_SPLASH_MAX * (1 - dpx / radius), SELF_SPLASH_MAX) * player.mods.selfDamage;`,
-`      // A feet-shot launch pays up to SELF_SPLASH_MAX — same rule
+`      // A feet-shot launch pays up to SELF_SPLASH_MAX - same rule
       // the server charges bots, so the disc-jump is a real spend
       // for humans too. The perk still shaves it.
       let selfDmg;
@@ -478,7 +478,7 @@ ed('client/src/ui/hud/scoreboard.ts',
   else if (label) {map = 'Default';}`);
 
 ed('client/src/ui/hud/scoreboard.ts',
-`r.ping === null ? '—' : typeof r.ping === 'string' ? r.ping : String(Math.round(r.ping))`,
+`r.ping === null ? ' - ' : typeof r.ping === 'string' ? r.ping : String(Math.round(r.ping))`,
 `scoreboardPing(r.ping)`);
 
 ed('client/src/ui/hud/scoreboard.ts',
@@ -486,7 +486,7 @@ ed('client/src/ui/hud/scoreboard.ts',
 `const FRAG_RANKED: ReadonlySet<string> = new Set(['dm', 'tdm', 'duel']);
 
 const scoreboardPing = (ping: number | string | null): string => {
-  if (ping == null) {return '—';}
+  if (ping == null) {return ' - ';}
   if (typeof ping === 'string') {return ping;}
   return String(Math.round(ping));
 };`);

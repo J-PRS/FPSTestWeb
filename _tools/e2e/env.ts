@@ -1,5 +1,5 @@
 /**
- * env.ts — spawn the dev stack for E2E specs: vite dev server + bun game
+ * env.ts - spawn the dev stack for E2E specs: vite dev server + bun game
  * server on dedicated ports, ready-waited, killed on exit.
  *
  * Specs call `stack = await upStack()` → `stack.clientUrl(room)` → down.
@@ -16,7 +16,7 @@ export interface Stack {
   serverPort: number;
   clientUrl(extra?: string): string;
   serverMetrics(): Promise<Record<string, unknown>>;
-  /** Spawned server's drained stdout (capped) — join/spec diagnostics. */
+  /** Spawned server's drained stdout (capped) - join/spec diagnostics. */
   serverLog(): string;
   down(): void;
 }
@@ -38,11 +38,11 @@ async function waitHttp(url: string, timeoutMs = 30000): Promise<void> {
   }
 }
 
-/** Other agents' listeners hold scattered ports — probe upward until one binds.
+/** Other agents' listeners hold scattered ports - probe upward until one binds.
  *  TCP health alone isn't enough: a stale process may still own the UDP port
  *  (WebTransport shares the port number), which leaves wt clients talking to
  *  the stale server. Reject a port whose log reports a failed WT bind. */
-/** WebTransport shares the TCP port number on UDP — a stale server that
+/** WebTransport shares the TCP port number on UDP - a stale server that
  *  owns UDP:<port> would hijack wt clients even though our TCP bind won.
  *  Probe the UDP side directly (the server's own WT bind verdict is too
  *  flaky on Windows to trust as the port gate). */
@@ -55,7 +55,7 @@ function udpFree(port: number): Promise<boolean> {
   });
 }
 
-/** TCP half of the free-port probe — same ghost-listener class as UDP: an
+/** TCP half of the free-port probe - same ghost-listener class as UDP: an
  *  orphaned vite/bun child outliving its killed wrapper would otherwise
  *  pass waitHttp while our strictPort spawn dies, then survive down() (not
  *  our child) and haunt every later stack on that port. */
@@ -67,7 +67,7 @@ function tcpFree(port: number): Promise<boolean> {
   });
 }
 
-/** Kill whatever LISTENs on `port` — catches the orphaned grandchildren
+/** Kill whatever LISTENs on `port` - catches the orphaned grandchildren
  *  (npx shims spawn real vite/bun children; killing the shim leaves the
  *  real process) that child-handle kill() always misses on Windows. */
 function killByPort(port: number): void {
@@ -80,7 +80,7 @@ function killByPort(port: number): void {
         try { process.kill(Number(m[2])); } catch { /* already gone */ }
       }
     }
-  } catch { /* netstat unavailable — child kill still ran */ }
+  } catch { /* netstat unavailable - child kill still ran */ }
 }
 
 async function spawnGameServer(procs: Subprocess[], from: number): Promise<number> {
@@ -91,7 +91,7 @@ async function spawnGameServer(procs: Subprocess[], from: number): Promise<numbe
     const prof = process.env.E2E_CPU_PROF ? ['--cpu-prof', '--cpu-prof-md', '--cpu-prof-dir', `${REPO}_tools/e2e/profout`] : [];
     const proc = spawn([process.execPath, ...prof, 'src/server.ts'], {
       cwd: `${REPO}server_bun`,
-      // Admin ops (dropsock/kick/demodump) need a token — default one so
+      // Admin ops (dropsock/kick/demodump) need a token - default one so
       // harnesses don't silently 403 when the runner forgot to export it.
       env: { ...process.env, FPS_PORT: String(port), FPS_ADMIN_TOKEN: process.env.FPS_ADMIN_TOKEN ?? 'testadmin' },
       stdout: 'pipe', stderr: 'pipe',
@@ -113,20 +113,20 @@ async function spawnGameServer(procs: Subprocess[], from: number): Promise<numbe
       }
     };
     void drain(proc.stdout as ReadableStream<Uint8Array>);
-    // logger.warn/error go to stderr — drain it or warns are invisible
+    // logger.warn/error go to stderr - drain it or warns are invisible
     // AND a full stderr pipe eventually stalls the child.
     void drain(proc.stderr as ReadableStream<Uint8Array>);
     try {
       await waitHttp(`http://localhost:${port}/health`, 4000);
-      // waitHttp answers on ANY listener — a stale server from an earlier
+      // waitHttp answers on ANY listener - a stale server from an earlier
       // run (killed npx wrapper orphans the real process on Windows) would
       // pass the check while our spawn dies on EADDRINUSE. If our child
-      // already exited, the port belongs to a ghost — move on.
+      // already exited, the port belongs to a ghost - move on.
       await sleep(300);
       if (proc.exitCode !== null) { continue; }
-      // WT's bind verdict lands a few seconds in — wait for either outcome
+      // WT's bind verdict lands a few seconds in - wait for either outcome
       // before trusting the port ('WebTransport listening' or a failure).
-      // 'disabled'/'unavailable' are intentional (no certs) — valid port;
+      // 'disabled'/'unavailable' are intentional (no certs) - valid port;
       // 'failed to start' is fine now that udpFree pre-checks the UDP side.
       const verdict = /WebTransport (listening|server failed to start|disabled|addon unavailable)|EADDRINUSE/;
       const t0 = Date.now();
@@ -147,7 +147,7 @@ export async function upStack(opts: { clientPort?: number; serverPort?: number }
     for (const p of procs) {
       try {
         // cpu-prof only flushes on a graceful exit, and Windows kill() is
-        // TerminateProcess (no SIGTERM reaches bun) — the server exposes
+        // TerminateProcess (no SIGTERM reaches bun) - the server exposes
         // /dev/shutdown for exactly this door; hit it and give the child
         // its flush window before falling back to a hard kill.
         if (process.env.E2E_CPU_PROF) {
@@ -157,7 +157,7 @@ export async function upStack(opts: { clientPort?: number; serverPort?: number }
         p.kill();
       } catch { /* already dead */ }
     }
-    // Orphan sweep: children killed above only reap their handle — npx/cmd
+    // Orphan sweep: children killed above only reap their handle - npx/cmd
     // grandchildren holding the listener survive and impersonate the next
     // stack's health check. Kill whatever owns our ports outright.
     if (opts.clientPort === undefined) {killByPort(clientPort);}
@@ -170,7 +170,7 @@ export async function upStack(opts: { clientPort?: number; serverPort?: number }
     if (opts.clientPort) return opts.clientPort;
     for (let port = 5399; port < 5459; port++) {
       // A ghost listener on this port would pass waitHttp while our
-      // strictPort spawn dies — skip busy ports outright.
+      // strictPort spawn dies - skip busy ports outright.
       if (!await tcpFree(port)) {continue;}
       // Windows: npx is a .cmd shim, uv_spawn needs the explicit filename.
       const p = spawn([process.platform === 'win32' ? 'npx.cmd' : 'npx', 'vite', '--port', String(port), '--strictPort'], {
@@ -181,7 +181,7 @@ export async function upStack(opts: { clientPort?: number; serverPort?: number }
       procs.push(p);
       try {
         await waitHttp(`http://localhost:${port}/`, 8000);
-        // Same ghost-listener guard as the game server — a stale vite
+        // Same ghost-listener guard as the game server - a stale vite
         // serves old code while our strictPort spawn has already died.
         await sleep(300);
         if (p.exitCode !== null) continue;
@@ -198,10 +198,10 @@ export async function upStack(opts: { clientPort?: number; serverPort?: number }
     serverPort,
     // 127.0.0.1 not localhost: Chrome resolves localhost→::1 first, and a
     // stale server bound on IPv6 loopback would silently win the ws while
-    // IPv4 probes hit the spawned server — a split-brain that hid real
+    // IPv4 probes hit the spawned server - a split-brain that hid real
     // bugs for hours.
     clientUrl: (extra = '') => `http://localhost:${clientPort}/?server=127.0.0.1:${serverPort}${extra}`,
-    // /metrics is ops-gated — the same token the stack default-armed.
+    // /metrics is ops-gated - the same token the stack default-armed.
     serverMetrics: async () => (await fetch(`http://localhost:${serverPort}/metrics`,
       { headers: { authorization: `Bearer ${process.env.FPS_ADMIN_TOKEN ?? 'testadmin'}` } })).json() as Promise<Record<string, unknown>>,
     serverLog: () => serverLogBufs.map(b => b.log).join('\n'),

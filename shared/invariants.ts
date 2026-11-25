@@ -1,14 +1,14 @@
 /**
- * shared/invariants — correctness-by-construction: the truths a system
+ * shared/invariants - correctness-by-construction: the truths a system
  * must always satisfy, stated ONCE at the boundary that can violate
  * them, so a regression fires a named violation instead of a symptom
  * hunt weeks later.
  *
  * Contract: `inv(name, holds, ctx?)`.
- *   - Test/deterministic harnesses (strictInvariants): throws — a broken
+ *   - Test/deterministic harnesses (strictInvariants): throws - a broken
  *     invariant fails the test that let it happen.
  *   - Production: counted once per name via the host sink (server
- *     healthBump / client glitch census) — a violated invariant must be
+ *     healthBump / client glitch census) - a violated invariant must be
  *     loud but never crash the match.
  *
  * Rules for adding one:
@@ -24,7 +24,7 @@ export type InvariantSink = (name: string, ctx?: Record<string, unknown>) => voi
 let sink: InvariantSink | null = null;
 let strict = false;
 const fired = new Set<string>();
-/** Per-name flood cap — a hot-path violation still gets counted every
+/** Per-name flood cap - a hot-path violation still gets counted every
  *  hit via the sink, but the dedup set stays small; the sink itself is
  *  rate-limited by the host (health counters aggregate anyway). */
 
@@ -50,7 +50,7 @@ export function inv(name: string, holds: boolean, ctx?: Record<string, unknown> 
 /** Measure-with-one-reference helper: the recurring bug class is two
  *  sides of a comparison disagreeing on the unit (sim eye vs class eye,
  *  field vs chord). Sites that compare against ground/eye must read the
- *  SAME accessor the mover used — this is that accessor's loud form. */
+ *  SAME accessor the mover used - this is that accessor's loud form. */
 export function invEq(name: string, a: number, b: number, eps: number, ctx?: Record<string, unknown> | (() => Record<string, unknown>)): boolean {
   return inv(name, Math.abs(a - b) <= eps, () => {
     const extra = typeof ctx === 'function' ? ctx() : ctx;

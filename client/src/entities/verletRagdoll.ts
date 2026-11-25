@@ -1,7 +1,7 @@
-// verletRagdoll — Jakobsen point/constraint ragdoll for our skinned rigs.
+// verletRagdoll - Jakobsen point/constraint ragdoll for our skinned rigs.
 // One point mass per major bone, distance sticks rebuild the skeleton,
 // the floor clamps to the rendered terrain. Write-back rotates each
-// mapped bone so the direction to its simulated parent matches — limb
+// mapped bone so the direction to its simulated parent matches - limb
 // positions come free through the parent chain. No physics dep.
 import * as THREE from 'three';
 import { GRAVITY } from '../core/config.js';
@@ -10,7 +10,7 @@ import type { Terrain } from '../world/terrain.js';
 const norm = (n: string): string => n.toLowerCase().replace(/[^a-z0-9]/g, '');
 
 type Slot = 'pelvis' | 'spine' | 'neck' | 'head' | 'uarm' | 'larm' | 'hand' | 'thigh' | 'shin' | 'foot';
-// Tested against the side-stripped name — normalized rig names append
+// Tested against the side-stripped name - normalized rig names append
 // l/r AFTER the slot word ('upperarml', 'thighl', 'calf_l'→'calfl').
 const SLOT_RE: [Slot, RegExp][] = [
   ['pelvis', /(pelvis|hips)$/],
@@ -46,20 +46,20 @@ export class VerletRagdoll {
   private readonly _q = new THREE.Quaternion();
   private readonly _q2 = new THREE.Quaternion();
   private readonly _m = new THREE.Matrix4();
-  /** Seconds below move threshold — caller hides the corpse when this rests. */
+  /** Seconds below move threshold - caller hides the corpse when this rests. */
   still = 0;
   /** Corpse removal: once settled, slide under the terrain and only then
-   *  hide — a pop reads worse than a slow sink. */
+   *  hide - a pop reads worse than a slow sink. */
   private sinking = false;
   private sinkT = 0;
   startSink(): void { this.sinking = true; }
-  /** Fully submerged — the caller's cue to actually hide the model. */
+  /** Fully submerged - the caller's cue to actually hide the model. */
   get gone(): boolean { return this.sinkT > 2.5; }
 
   /** bones = deduped skeleton bones; vel = corpse launch velocity (seeds momentum). */
   constructor(bones: THREE.Bone[], vel: THREE.Vector3, seedDt = 1 / 30) {
     const boneIdx = this.indexPoints(bones, vel, seedDt);
-    if (this.pts.length < 5) {this.pts.length = 0; return;} // unmapped rig — caller falls back
+    if (this.pts.length < 5) {this.pts.length = 0; return;} // unmapped rig - caller falls back
     this.buildLinks(boneIdx);
   }
 
@@ -71,7 +71,7 @@ export class VerletRagdoll {
     for (const b of bones) {
       const n = norm(b.name);
       // Mid-name side probe for rigs that prefix the letter before the
-      // limb word (Base_HumanLUpperArm) — both arms else collide on one key.
+      // limb word (Base_HumanLUpperArm) - both arms else collide on one key.
       const side = sideOf(n)
         || (/l(?=(upper|lower|fore|thigh|shin|calf|foot|hand))/.test(n) ? 'l' : '')
         || (/r(?=(upper|lower|fore|thigh|shin|calf|foot|hand))/.test(n) ? 'r' : '');
@@ -88,7 +88,7 @@ export class VerletRagdoll {
     return boneIdx;
   }
 
-  // Link pass: nearest mapped ancestor is the stick parent — the chain
+  // Link pass: nearest mapped ancestor is the stick parent - the chain
   // rebuilds itself, unmapped bones just ride their parent's transform.
   private buildLinks(boneIdx: Map<THREE.Bone, number>): void {
     for (const [b, idx] of boneIdx) {
@@ -114,7 +114,7 @@ export class VerletRagdoll {
   step(dt: number, terrain: Terrain | null): void {
     if (dt <= 0 || this.pts.length === 0) {return;}
     if (this.sinking) {
-      // Slow slide under the surface — no relax, no ground clamp (it
+      // Slow slide under the surface - no relax, no ground clamp (it
       // would fight the sink); prev tracks pos so nothing flips on exit.
       this.sinkT += dt;
       for (const p of this.pts) { p.pos.y -= 0.55 * dt; p.prev.y = p.pos.y; }
@@ -147,7 +147,7 @@ export class VerletRagdoll {
     this.still = moved / this.pts.length < 0.004 ? this.still + dt : 0;
   }
 
-  /** World quat of obj's parent — sim results win, unmapped ancestors chain off their local pose. */
+  /** World quat of obj's parent - sim results win, unmapped ancestors chain off their local pose. */
   private parentWorldQ(obj: THREE.Object3D): THREE.Quaternion {
     const p = obj.parent;
     if (!p) {return this._q2.identity();}
@@ -173,7 +173,7 @@ export class VerletRagdoll {
       this._wq.set(l.bone, wq);
       const pq = this.parentWorldQ(l.bone);
       l.bone.quaternion.copy(pq.invert()).multiply(wq);
-      if (l.rootInv) { // pelvis also translates — it anchors the whole body
+      if (l.rootInv) { // pelvis also translates - it anchors the whole body
         l.bone.position.copy(this.pts[l.idx]!.pos).applyMatrix4(l.rootInv);
       }
     }
@@ -181,9 +181,9 @@ export class VerletRagdoll {
   }
 }
 
-/** Loose-prop drop — the held gun detaches to world space and arcs free
+/** Loose-prop drop - the held gun detaches to world space and arcs free
  *  on a point-mass bounce, so a ragdolled corpse doesn't keep a glued
- *  weapon. The pivot wraps it at the bounding-box CENTER — spinning the
+ *  weapon. The pivot wraps it at the bounding-box CENTER - spinning the
  *  group origin (the grip) reads as orbiting, not tumbling.
  *  restore() puts it back in the hand on respawn. */
 export class GunDrop {
@@ -194,13 +194,13 @@ export class GunDrop {
   private readonly home: { parent: THREE.Object3D; pos: THREE.Vector3; quat: THREE.Quaternion; scale: THREE.Vector3 };
   constructor(private readonly obj: THREE.Object3D, sceneRoot: THREE.Object3D, vel: THREE.Vector3) {
     this.home = { parent: obj.parent!, pos: obj.position.clone(), quat: obj.quaternion.clone(), scale: obj.scale.clone() };
-    // attach() reads matrixWorld — both trees must be fresh or the gun
+    // attach() reads matrixWorld - both trees must be fresh or the gun
     // snaps to a stale spot (proxy reparents run between renders).
     obj.updateWorldMatrix(true, false);
     sceneRoot.updateWorldMatrix(true, true);
     const center = new THREE.Box3().setFromObject(obj).getCenter(new THREE.Vector3());
     sceneRoot.add(this.pivot);
-    // position is LOCAL — convert the world-space bbox center through the
+    // position is LOCAL - convert the world-space bbox center through the
     // parent or the pivot lands on an invisible offset and the gun orbits it.
     this.pivot.position.copy(sceneRoot.worldToLocal(center));
     this.pivot.attach(obj);
@@ -210,14 +210,14 @@ export class GunDrop {
   step(dt: number, terrain: Terrain | null): void {
     this.vel.y += GRAVITY * dt;
     const p = this.pivot;
-    // World-space sim — the pivot may sit under a transformed parent, so
+    // World-space sim - the pivot may sit under a transformed parent, so
     // local coords would double-apply that transform on the floor check.
     const w = p.getWorldPosition(this._v).addScaledVector(this.vel, dt);
     p.rotation.x += this.ang.x * dt; p.rotation.y += this.ang.y * dt; p.rotation.z += this.ang.z * dt;
     const gy = (terrain ? terrain.getRenderedHeight(w.x, w.z) : 0) + 0.15;
     if (w.y < gy) {w.y = gy; this.vel.y *= -0.25; this.vel.x *= 0.5; this.vel.z *= 0.5; this.ang.multiplyScalar(0.4);}
     p.position.copy(p.parent!.worldToLocal(w));
-    // Air drag on the spin — unclamped rad/s tumble reads chaotic.
+    // Air drag on the spin - unclamped rad/s tumble reads chaotic.
     this.ang.multiplyScalar(Math.max(0, 1 - dt));
   }
   restore(): void {

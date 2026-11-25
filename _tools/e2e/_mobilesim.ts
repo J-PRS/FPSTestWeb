@@ -1,6 +1,6 @@
 // Phone-class CPU profiling on PC: CDP CPU throttle (~5× slowdown ≈
 // mid-tier mobile core) + __perf phase table + rAF frame stats in a
-// SERVER match (real remotes, no offline-bot CPU — the honest client
+// SERVER match (real remotes, no offline-bot CPU - the honest client
 // load). Usage: bun _tools/e2e/_mobilesim.ts [rate] [secs]
 import { launchClient, closeClient } from './browser.ts';
 
@@ -12,7 +12,7 @@ try {
   const session = await client.page.createCDPSession();
   await session.send('Emulation.setCPUThrottlingRate', { rate: RATE });
   await client.page.waitForFunction('window.__test && window.__test.player', { timeout: 120000 });
-  // rAF frame recorder — survives throttling, real inter-frame deltas.
+  // rAF frame recorder - survives throttling, real inter-frame deltas.
   await client.page.evaluate(`(() => {
     window.__f = { n: 0, sum: 0, gaps: [], t0: 0 };
     let last = 0;

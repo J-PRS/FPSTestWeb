@@ -17,7 +17,7 @@ const botsOf = (room: Room) => [...room.players.getAllPlayers().values()].filter
 const at = (conq: RoomConquest, gx: number, gz: number) =>
   conq.nodes.find((n) => n.gx === gx && n.gz === gz)!;
 const seat = (room: Room, idx: number, team: TeamId, pos: { x: number; y: number; z: number }): void => {
-  // Every OTHER bot parks its brain first — live brains path to frontier
+  // Every OTHER bot parks its brain first - live brains path to frontier
   // nodes on their own (that's the mode working) and crash staged shots.
   for (const p of botsOf(room)) { room.bots.quiet.add(p.id); }
   const p = botsOf(room)[idx]!;
@@ -37,14 +37,14 @@ describe('conquest lattice', () => {
     expect(conq.nodes.filter((n) => n.owner === 'neutral').length).toBe(7);
   });
 
-  it('feeds node bases into eff() — sims and the wire echo see the kit specs', () => {
+  it('feeds node bases into eff() - sims and the wire echo see the kit specs', () => {
     const { room, conq } = mkConq(300);
     const kits = room.structs.eff().filter((s) => s.kind === 'kit');
     // 9 nodes → 9 kit hulls: 2 gendome cores + 7 katastand pedestals.
     expect(kits.length).toBe(conq.nodes.length);
     expect(kits.filter((s) => s.piece === 'gendome').length).toBe(2);
     expect(kits.filter((s) => s.piece === 'katastand').length).toBe(7);
-    // Specs alias the live node pos — a terrain re-snap flows through.
+    // Specs alias the live node pos - a terrain re-snap flows through.
     const node = conq.nodes.find((n) => !n.core)!;
     node.pos.y = 42;
     const spec = room.structs.eff().find((s) => s.kind === 'kit' && s.pos === node.pos)!;
@@ -70,13 +70,13 @@ describe('conquest lattice', () => {
     step(room, 210); // > BUILD_S at 20Hz
     expect(node.owner).toBe('alpha');
     expect(room.scores.alpha).toBe(2); // core + node
-    // The capture minted a spawn ring — node-linked respawns are live.
+    // The capture minted a spawn ring - node-linked respawns are live.
     expect(room.players.teamSpawns?.alpha?.length).toBe(2);
   });
 
-  it('unlinked nodes refuse the touch — you cannot skip the chain', () => {
+  it('unlinked nodes refuse the touch - you cannot skip the chain', () => {
     const { room, conq } = mkConq();
-    const far = at(conq, 0, 2); // neighbors (1,0)? no — (0,1)/(1,2): unlinked to both cores
+    const far = at(conq, 0, 2); // neighbors (1,0)? no - (0,1)/(1,2): unlinked to both cores
     seat(room, 0, 'alpha', far.pos);
     step(room, 220);
     expect(far.owner).toBe('neutral');
@@ -90,20 +90,20 @@ describe('conquest lattice', () => {
     at(conq, 1, 0).owner = 'alpha';
     seat(room, 0, 'bravo', at(conq, 1, 0).pos);
     step(room, 210); // > RAZE_S
-    // Fresh queries in the asserts — a held ref narrows .owner under
+    // Fresh queries in the asserts - a held ref narrows .owner under
     // control flow and the literal toBe types turn red.
     expect(at(conq, 1, 0).owner).toBe('neutral');
     expect(room.scores.alpha).toBe(1); // just the core again
   });
 
-  it('contested nodes freeze — defenders hold the raze clock', () => {
+  it('contested nodes freeze - defenders hold the raze clock', () => {
     const { room, conq } = mkConq();
     at(conq, 1, 1).owner = 'bravo';
     at(conq, 1, 0).owner = 'alpha';
     seat(room, 0, 'bravo', at(conq, 1, 0).pos);
     seat(room, 1, 'alpha', at(conq, 1, 0).pos);
     step(room, 220);
-    expect(at(conq, 1, 0).owner).toBe('alpha'); // defended — no raze
+    expect(at(conq, 1, 0).owner).toBe('alpha'); // defended - no raze
   });
 
   it('blast damage razes a linked enemy node; unlinked nodes are immune', () => {
@@ -112,7 +112,7 @@ describe('conquest lattice', () => {
     at(conq, 1, 0).owner = 'alpha';
     const bravo = botsOf(room)[0]!;
     bravo.team = 'bravo';
-    // One big blast — radius must cover the node from its own center.
+    // One big blast - radius must cover the node from its own center.
     room.events.emit({ type: 'blast', pos: at(conq, 1, 0).pos, damage: 4000, radius: 20, shooterId: bravo.id });
     expect(at(conq, 1, 0).owner).toBe('neutral');
     // Unlinked alpha node is blast-immune to bravo.
@@ -145,7 +145,7 @@ describe('conquest lattice', () => {
     expect(frontier).toContainEqual([goal.pos.x, goal.pos.z]);
   });
 
-  it('wire roster ships every node once — join replay is one message', () => {
+  it('wire roster ships every node once - join replay is one message', () => {
     const { room, conq } = mkConq();
     const w = watch(room);
     step(room, 1);
@@ -154,7 +154,7 @@ describe('conquest lattice', () => {
     expect((updates[0] as { nodes: unknown[] }).nodes.length).toBe(conq.nodes.length);
   });
 
-  it('coordinator masses a fireteam — the cap breaks the conga line', () => {
+  it('coordinator masses a fireteam - the cap breaks the conga line', () => {
     const { conq } = mkConq();
     // Four alpha brains asking from the same spot: the first
     // NODE_STAFF_MAX share the best frontier node; the next is
@@ -168,7 +168,7 @@ describe('conquest lattice', () => {
     expect(same(goals[0]!, goals[3]!)).toBe(false);
   });
 
-  it('assignment sticks inside the TTL — no per-think thrash', () => {
+  it('assignment sticks inside the TTL - no per-think thrash', () => {
     const { conq } = mkConq();
     const p = { id: 'sticky', team: 'alpha' as const, position: { x: 0, y: 0, z: 0 } };
     const a = conq.objectiveFor(p)!;

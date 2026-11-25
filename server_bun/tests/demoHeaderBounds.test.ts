@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { DemoStorage } from '../src/DemoStorage.ts';
 
 // parseDemoHeader reads length-prefixed fields from attacker-controlled
-// bytes — before bounds checks, a truncated body or lying length field
+// bytes - before bounds checks, a truncated body or lying length field
 // threw a bare RangeError (500), and a crafted Infinity lifetime sorted
 // itself to the top of the index forever.
 describe('DemoStorage header bounds', () => {

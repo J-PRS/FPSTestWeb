@@ -66,7 +66,7 @@ describe('CtfFlags', (): void => {
     r.positions.set('thief', thiefPos);
     r.touch.push(['thief', thiefPos, thiefPos]);
     r.flags.update(0.016); // grab
-    thiefPos.set(ALPHA_HOME, 0, 0); // run home — alpha flag sits home
+    thiefPos.set(ALPHA_HOME, 0, 0); // run home - alpha flag sits home
     r.flags.update(0.016);
     expect(r.scores.alpha).toBe(1);
     expect(r.onCapture).toHaveBeenCalledWith('alpha');
@@ -84,7 +84,7 @@ describe('CtfFlags', (): void => {
     r.touch.push(['thief', thiefPos, thiefPos], ['counterThief', counterPos, counterPos]);
     r.flags.update(0.016); // both grab
     thiefPos.set(ALPHA_HOME, 0, 0); // alpha base reached but alpha flag is carried
-    counterPos.set(BRAVO_HOME, 0, 0); // also at bravo base — standoff, first-come stays carried
+    counterPos.set(BRAVO_HOME, 0, 0); // also at bravo base - standoff, first-come stays carried
     r.touch.length = 0;
     r.flags.update(0.016);
     expect(r.scores.alpha + r.scores.bravo).toBe(0);
@@ -144,7 +144,7 @@ describe('CtfFlags', (): void => {
     bravo.forEach((b): Map<string, string> => r.teams.set(b.playerId, 'bravo'));
     r.flags.update(0.016); // one rebalance pass
     // At least one bot per team should have a role-driven objective that
-    // isn't plain offense — a capper exists ⇒ someone targets the enemy stand.
+    // isn't plain offense - a capper exists ⇒ someone targets the enemy stand.
     const objectives = alpha.map((b): number => r.flags.objectiveInfoFor(b)!.pos.x);
     expect(objectives).toContain(BRAVO_HOME);
   });

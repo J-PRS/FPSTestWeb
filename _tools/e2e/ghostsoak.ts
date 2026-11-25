@@ -1,13 +1,13 @@
 /**
- * ghostsoak.ts — WYSIWYG soak: rendered-body vs lag-comp ghost divergence.
+ * ghostsoak.ts - WYSIWYG soak: rendered-body vs lag-comp ghost divergence.
  *
  *   E2E_GPU=1 bun _tools/e2e/ghostsoak.ts [--secs 120] [--bots 12] [--map lagoon]
  *
  * One headless client joins a bot-populated CTF room on a REAL server.
  * ghostTrace samples remote bodies every 100ms while it plays:
- *   rw rendered↔wire — the interpolation lag you see
- *   wg wire↔ghost    — lag-comp projection distance
- *   rg rendered↔ghost — what you see vs what the server judges; the
+ *   rw rendered↔wire - the interpolation lag you see
+ *   wg wire↔ghost - lag-comp projection distance
+ *   rg rendered↔ghost - what you see vs what the server judges; the
  *        hit-feel number. rg>>0 = aiming at a body the server never tests.
  * Dumps p50/p95/max + the worst offenders + the server's ghost-hit lines.
  */
@@ -29,7 +29,7 @@ try {
   await client.waitFor(`t.world.remotePlayers.entities.size >= 1`, 30000);
   const remotes = await client.test<number>(`t.world.remotePlayers.entities.size`);
   const tier = await client.test<string>(`t.networkManager.getTransportTier() ?? 'unknown'`);
-  console.log(`room populated (${remotes} remotes, ${tier}) — soaking ${SECS}s wall`);
+  console.log(`room populated (${remotes} remotes, ${tier}) - soaking ${SECS}s wall`);
   if (NET === 'wt' && !tier.startsWith('wt')) {throw new Error(`WT requested but connected via ${tier}`);}
 
   await new Promise((r) => setTimeout(r, SECS * 1000));

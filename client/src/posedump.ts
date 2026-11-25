@@ -1,4 +1,4 @@
-// Pose screenshot page — one model, one clip, on a flat white background,
+// Pose screenshot page - one model, one clip, on a flat white background,
 
 // framed tight for review galleries. Never referenced by the game.
 
@@ -16,7 +16,7 @@ import { isDevHost } from './core/params.js';
 
 if (!isDevHost()) {
 
-  document.body.innerHTML = '<div style="color:#cde;font:14px monospace;padding:2em">dev tool — not available on this build.</div>';
+  document.body.innerHTML = '<div style="color:#cde;font:14px monospace;padding:2em">dev tool - not available on this build.</div>';
 
   throw new Error('posedump: dev-only surface');
 
@@ -90,7 +90,7 @@ const camera = new THREE.PerspectiveCamera(45, innerWidth / innerHeight, 0.01, 1
 
 
 
-// pmodel mode drives the real PlayerModel (retarget bake included) — the
+// pmodel mode drives the real PlayerModel (retarget bake included) - the
 
 // raw-clip path below can't show clips that only exist post-bake.
 
@@ -122,7 +122,7 @@ if (pvariant) {
 
   // dir=B|BL|L|FL|FR|R|BR feeds setLocomotionVector before the state
 
-  // resolves — exercises the KevDev directional clip table.
+  // resolves - exercises the KevDev directional clip table.
 
   const dir = q.get('dir');
 
@@ -142,7 +142,7 @@ if (pvariant) {
 
   }
 
-  // Optional locomotion direction for the KevDev 8-dir table —
+  // Optional locomotion direction for the KevDev 8-dir table - 
 
   // &dir=B|L|R|FL|FR|BL|BR makes walk/run pick the strafe/backpedal clip.
 
@@ -162,13 +162,13 @@ if (pvariant) {
 
     const anims = (pm as unknown as { animations: Map<string, unknown> }).animations;
 
-    // Retargeted frames can land outside the bind-pose bounds — same fix
+    // Retargeted frames can land outside the bind-pose bounds - same fix
 
     // the raw path applies below.
 
     model?.traverse((o): void => { if ((o as THREE.SkinnedMesh).isSkinnedMesh) {o.frustumCulled = false;} });
 
-    // Wait for the GLB AND the async retarget bake — natives fill the map
+    // Wait for the GLB AND the async retarget bake - natives fill the map
 
     // first, so a bare size check would race past the bake every time.
 
@@ -192,7 +192,7 @@ if (pvariant) {
 
     window.__pm = pm;
 
-    // ?gunArrow=1 — fat debug arrow on the gun's +Z barrel axis so shots
+    // ?gunArrow=1 - fat debug arrow on the gun's +Z barrel axis so shots
     // reveal which way the prop actually points.
     if (q.get('gunArrow')) {
       const g = (pm as unknown as { gunCtl: { group?: THREE.Group } }).gunCtl.group;
@@ -265,7 +265,7 @@ mkGltfLoader().load(url, (gltf): void => {
 
   model.scale.setScalar((mann || ual2 || knight ? 2 / size0.y : 0.5) * classScale);
 
-  model.rotation.y = Math.PI * 0.8; // 3/4 front — galleries read better than flat profile
+  model.rotation.y = Math.PI * 0.8; // 3/4 front - galleries read better than flat profile
 
   model.traverse((o): void => { if ((o as THREE.SkinnedMesh).isSkinnedMesh) {o.frustumCulled = false;} });
 
@@ -284,7 +284,7 @@ mkGltfLoader().load(url, (gltf): void => {
   // oxlint-disable-next-line consistent-function-scoping -- captures callback-local model/camera/renderer
   const finish = (): void => {
 
-    // Frame the posed model — bounds AFTER the pose is applied so death/jump
+    // Frame the posed model - bounds AFTER the pose is applied so death/jump
 
     // clips don't get cropped.
 
@@ -296,7 +296,7 @@ mkGltfLoader().load(url, (gltf): void => {
 
     const size = box.getSize(new THREE.Vector3()).length();
 
-    // Fit the bounding *diagonal* inside the 45° fov with margin — diagonal
+    // Fit the bounding *diagonal* inside the 45° fov with margin - diagonal
 
     // guarantees the widest clip arc stays in frame.
 
@@ -334,7 +334,7 @@ mkGltfLoader().load(url, (gltf): void => {
 
   };
 
-  // UAL2's mannequin ships bone-identical but clip-less — its clips live in
+  // UAL2's mannequin ships bone-identical but clip-less - its clips live in
 
   // robot-anims2.glb, same UE-style rig, so they bind natively.
 

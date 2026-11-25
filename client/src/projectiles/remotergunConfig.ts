@@ -7,7 +7,7 @@ import { WEAPONS, AOE_VFX_SCALE } from '../../../shared/weapons.js';
 
 import type { ProjectileConfig } from './types.js';
 
-// Remote railgun — a belt-thrown capacitor slug. It lobs like a weak
+// Remote railgun - a belt-thrown capacitor slug. It lobs like a weak
 // impact nade for ~0.4s, then discharges a railgun-class hitscan beam
 // along its velocity and detonates at whatever the beam touches. The
 // hang time is the tell: leading the throw IS aiming the rail.
@@ -17,7 +17,7 @@ export const REMOTE_RAILGUN_CONFIG: ProjectileConfig = {
   displayName: 'Remote Railgun',
   weaponType: 24,
   speed: W.speed,
-  inherit: W.inherit, // 0 — the rail fires down the slug's velocity line;
+  inherit: W.inherit, // 0 - the rail fires down the slug's velocity line;
                       // inherited aim would fire it somewhere unaimed
   gravity: W.gravity,
   explosionRadius: W.aoeRadius * AOE_VFX_SCALE,

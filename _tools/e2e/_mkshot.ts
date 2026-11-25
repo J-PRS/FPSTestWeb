@@ -1,4 +1,4 @@
-// _mkshot.ts — frame the nearest remote and screenshot marker-vs-model.
+// _mkshot.ts - frame the nearest remote and screenshot marker-vs-model.
 import { upStack } from './env.ts';
 import { launchClient, closeClient } from './browser.ts';
 

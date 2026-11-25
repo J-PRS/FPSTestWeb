@@ -11,7 +11,7 @@ import type { RabbitBridge } from './botRabbit.js';
 export interface MatchHost {
   scores: TeamScores;
   ffaScores: Map<string, number>;
-  /** CTF damage economy accumulator — remainder carries across lives. */
+  /** CTF damage economy accumulator - remainder carries across lives. */
   dmgPool: Map<string, number>;
   over: string | null;
   overAt: number;
@@ -36,7 +36,7 @@ export interface MatchHost {
   respawnBot(bot: GameBot): void;
   /** Jersey swap re-keys every id-keyed meter the host keeps. */
   rekeyBot(oldId: string, newId: string): void;
-  /** Headhunt held tokens — 'local' reads the player, bots their field. */
+  /** Headhunt held tokens - 'local' reads the player, bots their field. */
   heldOf(id: string): number;
   setHeld(id: string, n: number): void;
   /** Match-clock origin for timer-resolved modes (headhunt resolves on
@@ -45,9 +45,9 @@ export interface MatchHost {
 }
 
 export function winText(m: MatchHost, w: string): string {
-  if (!m.spec.ffa) {return `${TEAM_LABEL[w as TeamId]} WINS — ${m.scores.alpha}:${m.scores.bravo}`;}
+  if (!m.spec.ffa) {return `${TEAM_LABEL[w as TeamId]} WINS - ${m.scores.alpha}:${m.scores.bravo}`;}
   const name = w === 'local' ? 'YOU' : w.replace('bot:', '');
-  return `${name} WINS the ${m.spec.label.toLowerCase()} — ${m.ffaScores.get(w)} pts`;
+  return `${name} WINS the ${m.spec.label.toLowerCase()} - ${m.ffaScores.get(w)} pts`;
 }
 
 /** Timer-resolved modes: at the horn the leader wins; a tie keeps
@@ -74,7 +74,7 @@ export function pushScore(m: MatchHost): void {
   m.deps.lazyHud().setTeamScore?.(m.scores.alpha, m.scores.bravo);
 }
 
-/** Headhunt live score — recompute team totals from everyone's held
+/** Headhunt live score - recompute team totals from everyone's held
  *  tokens and push the board. Call after any held write. */
 export function syncHeld(m: MatchHost): void {
   let a = 0;
@@ -95,28 +95,28 @@ export function syncHeld(m: MatchHost): void {
 
 /** Match over → wipe scores, flags home. Rounds are seamless: live
  *  bots keep their ground (hp/meters refilled), only the dead come
- *  back through the spawn ring — teleporting a healthy squad reads
+ *  back through the spawn ring - teleporting a healthy squad reads
  *  as a glitch, not a new match. */
 export function resetMatch(m: MatchHost): void {
   m.over = null;
   m.scores.alpha = 0; m.scores.bravo = 0;
   m.matchStart = performance.now();
   for (const k of m.ffaScores.keys()) {m.ffaScores.set(k, 0);}
-  // Fresh match means fresh pockets — held tokens don't carry over.
+  // Fresh match means fresh pockets - held tokens don't carry over.
   for (const id of m.teamOf.keys()) {m.setHeld(id, 0);}
   for (const bot of m.bots) {
     bot.carryingFlag = false;
     if (bot.isDead) {m.respawnBot(bot);}
     else {
       bot.botHp = bot.botMaxHp;
-      // New match, unproven bots — the meter re-earns it.
+      // New match, unproven bots - the meter re-earns it.
       bot.sheep = 100;
       bot.sheepShown = 100;
     }
   }
   m.dmgPool.clear();
   cutDemoStream(); // offline match end cuts the demo stream like wire's onMatchStart
-  // The frag/death tallies ride kill-edge deltas with no snapshot echo —
+  // The frag/death tallies ride kill-edge deltas with no snapshot echo - 
   // same wipe the wire onMatchStart does or last match's columns linger.
   m.deps.world.killCounts.clear();
   m.deps.world.deathCounts.clear();
@@ -142,10 +142,10 @@ export function resetMatch(m: MatchHost): void {
   m.conquest?.reset?.();
   if (m.conquestWin !== undefined) {m.conquestWin = null;}
   pushScore(m);
-  m.hooks.remoteKillFeed(`${m.spec.label} — NEW MATCH`);
+  m.hooks.remoteKillFeed(`${m.spec.label} - NEW MATCH`);
 }
 
-/** CTF personal board — same ffaScores map the scoreboard reads, but the
+/** CTF personal board - same ffaScores map the scoreboard reads, but the
  *  payout is objective-shaped (flag-zone kills earn double). Personal
  *  points never end a match; only the team bank does. */
 export function awardPersonal(m: MatchHost, id: string, n: number): void {
@@ -153,7 +153,7 @@ export function awardPersonal(m: MatchHost, id: string, n: number): void {
   m.ffaScores.set(id, (m.ffaScores.get(id) ?? 0) + n);
 }
 
-/** CTF damage economy — mirrors RoomScore.onDamage: every 100 enemy
+/** CTF damage economy - mirrors RoomScore.onDamage: every 100 enemy
  *  damage pays CTF_PTS.dmg, remainder pools across lives. Called from
  *  the local hit funnels AFTER the friendly/rabbit gates so blocked
  *  damage can't bank. */
@@ -167,7 +167,7 @@ export function creditDamage(m: MatchHost, attackerId: string, victimId: string,
   if (pts > 0) {awardPersonal(m, attackerId, pts * CTF_PTS.dmg);}
 }
 
-/** DM kill credit — a player/bot frag vs a creature frag. */
+/** DM kill credit - a player/bot frag vs a creature frag. */
 export function creditKill(m: MatchHost, id: string, isCreature: boolean, victimPos?: { x: number; y: number; z: number }): void {
   // CTF personal PTS: a frag pays 1, doubled when the victim was in a
   // flag zone (defending your stand or clearing the enemy's).
@@ -184,14 +184,14 @@ export function creditKill(m: MatchHost, id: string, isCreature: boolean, victim
   m.deps.lazyHud().setTeamScore?.(me, lead);
 }
 
-/** A pickup was collected by 'local' or a bot id — tokens pocket into
+/** A pickup was collected by 'local' or a bot id - tokens pocket into
  *  held (the live score IS the sum), gems bank for the team. */
 export function collect(m: MatchHost, collectorId: string, kind?: string, val = 1): void {
   if (m.spec.ffa || m.over) {return;} // dm: nuggets heal, don't score
   const team = m.teamOf.get(collectorId) as TeamId | undefined;
   if (!team) {return;}
   if (kind === 'token') {
-    // Headhunt: no bank — the token goes in your pocket and your team's
+    // Headhunt: no bank - the token goes in your pocket and your team's
     // live score grows by your holding it.
     m.setHeld(collectorId, m.heldOf(collectorId) + val);
     awardPersonal(m, collectorId, val);
@@ -200,13 +200,13 @@ export function collect(m: MatchHost, collectorId: string, kind?: string, val = 
   }
   if (!m.spec.gems) {return;} // CTF gems heal but don't cap-score
   bank(m.scores, team);
-  // Banker credit — mirrors Room.onCollect's awardPersonal so the
+  // Banker credit - mirrors Room.onCollect's awardPersonal so the
   // offline board's PTS column carries nuggets hauled, same as wire.
   awardPersonal(m, collectorId, 1);
   pushScore(m);
 }
 
-/** The player's live team is world.localTeam — a connected room can
+/** The player's live team is world.localTeam - a connected room can
  *  re-seat you on bravo after the boot-time alpha. teamOf must follow
  *  or the bots' friend/foe reads the WRONG side of the scoreboard.
  *  And if the flip lands you on the 5-bot side, a bot crosses over:
@@ -215,7 +215,7 @@ export function syncLocalTeam(m: MatchHost): void {
   if (m.spec.ffa) {return;}
   let lt = m.deps.world.localTeam;
   if (lt !== 'alpha' && lt !== 'bravo') {
-    // A teamless/quiet wire (offline, or a mode-less room) has no say —
+    // A teamless/quiet wire (offline, or a mode-less room) has no say - 
     // the local squad owns the team frame. Re-assert it or every
     // friendly check (indicators, tint, scoreboard) reads all-red.
     const own = m.teamOf.get('local');
@@ -230,7 +230,7 @@ export function syncLocalTeam(m: MatchHost): void {
   while (m.bots.filter((b): boolean => b.team === lt).length > wantAllies) {
     const b = m.bots.find((x): boolean => x.team === lt);
     if (!b) {break;}
-    // Jersey swap — rename the id so the scoreboard's -A/-B suffix
+    // Jersey swap - rename the id so the scoreboard's -A/-B suffix
     // stays truthful, then re-key every roster that holds it.
     const oldId = b.playerId;
     const newId = oldId.replace(/-[AB]$/, `-${other === 'alpha' ? 'A' : 'B'}`);
@@ -238,14 +238,14 @@ export function syncLocalTeam(m: MatchHost): void {
       m.deps.world.remotePlayers.rename(oldId, newId);
       m.teamOf.delete(oldId);
       b.playerId = newId;
-      // Every id-keyed meter re-keys with the jersey — a stale entry is
+      // Every id-keyed meter re-keys with the jersey - a stale entry is
       // a leak AND the defector would re-think/re-meter from zero.
       m.rekeyBot(oldId, newId);
     }
     b.team = other;
     m.teamOf.set(b.playerId, other);
     b.setGizmoColor(TEAM_COLORS[other]);
-    // Defectors flip to the enemy side — recolor the debug hitbox too.
+    // Defectors flip to the enemy side - recolor the debug hitbox too.
     b.setColliderColor(other === lt ? 0x00_FF_00 : 0xFF_33_33);
     m.hooks.killFeed(other === 'alpha' ? 'ALPHA' : 'BRAVO', `${b.playerId.replace('bot:', '')} defects`, false, false,
       { shooter: other, target: m.teamOf.get(b.playerId) });

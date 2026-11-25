@@ -1,4 +1,4 @@
-// Verbose single cap trace on the capRun dunes/peaks setups — approach
+// Verbose single cap trace on the capRun dunes/peaks setups - approach
 // telemetry per 1s beat plus the pre-grab ring, so we can see where
 // grab speed dies. (capTrace.ts renders the route; this one is numbers.)
 //   cd server_bun && bun ../_tools/sweeps/capTraceVerbose.ts [map] [seed]

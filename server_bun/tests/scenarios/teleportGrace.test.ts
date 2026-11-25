@@ -15,7 +15,7 @@ describe('scenario: teleport report grace', () => {
     });
 
     // A report queued before the client warped still comes from the old
-    // neighborhood — 170m from the new anchor. Without the drain window
+    // neighborhood - 170m from the new anchor. Without the drain window
     // that reads as impossible speed and starts a reject streak.
     const straggler = { x: 2, y: 31, z: 1 };
     room.messages.handleMessage(a.id, {
@@ -27,7 +27,7 @@ describe('scenario: teleport report grace', () => {
     });
 
     expect(a.consecutiveRejects).toBe(0);
-    // Judge mode keeps the client's own report as truth — the straggler
+    // Judge mode keeps the client's own report as truth - the straggler
     // is accepted, not bounced.
     expect(a.position).toEqual(straggler);
   });

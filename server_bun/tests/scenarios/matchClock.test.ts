@@ -5,7 +5,7 @@ import { MODES } from '../../../shared/teams.ts';
 
 // Match lifecycle: clock arms on the first human, warns at 60s, horn ends
 // a lead instantly, a tie goes to overtime (next score wins), OT window
-// spent is a draw. All through a stub MatchHost — no Room needed.
+// spent is a draw. All through a stub MatchHost - no Room needed.
 
 function mkHost() {
   const sent: ServerMessage[] = [];
@@ -34,13 +34,13 @@ describe('match clock', () => {
     clock.tick(t0 + 600_000 + 1);         // horn past, alpha leads
     const end = sent.find((m) => m.type === 'matchEnd');
     expect(end && (end as { winner: string }).winner).toBe('alpha');
-    // The intermission holds the standings — no reset until it lapses.
+    // The intermission holds the standings - no reset until it lapses.
     expect(sent.some((m) => m.type === 'matchStart')).toBe(false);
     clock.tick(t0 + 600_000 + 10_002);
     expect(sent.some((m) => m.type === 'matchStart')).toBe(true);
   });
 
-  it('a tie at the horn goes to overtime — next score wins', () => {
+  it('a tie at the horn goes to overtime - next score wins', () => {
     const { host, sent } = mkHost();
     const clock = new MatchClock(host);
     clock.tick(t0);

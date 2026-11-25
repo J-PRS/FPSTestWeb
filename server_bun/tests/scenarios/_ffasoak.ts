@@ -73,11 +73,11 @@ function run(weapons: WeaponType[], seed: number): {
     (ctl as unknown as { arsenal: { pickWeapon(l: BotLoadout, dxz: number, d: number): number } })
       .arsenal.pickWeapon = (l: BotLoadout, dxz: number, d: number) => pickBotWeapon(l, dxz, d);
   }
-  // FFASOAK_PURE: the locked weapon does ALL the work — no melee knife
+  // FFASOAK_PURE: the locked weapon does ALL the work - no melee knife
   // picks, no belt lobs, no sidearm finishers muddying attribution.
   // Melee is pickBotWeapon's sub-3m override; belt throws are gated by
   // beltCharges, so a dry pool refuses every lob (and respawns restock
-  // it — the respawn loop zeroes it again). Side finishers are moot:
+  // it - the respawn loop zeroes it again). Side finishers are moot:
   // every slot already holds the test weapon.
   const PURE = Boolean(process.env.FFASOAK_PURE);
   if (PURE) {
@@ -93,7 +93,7 @@ function run(weapons: WeaponType[], seed: number): {
   const currentWeapon = new Map<string, WeaponType>();
   const lifeKillsBase = new Map<string, number>(); // p.kills at this life's start
   // Chaos draws come from the FULL pool (module `pool`), not the dealt
-  // deck — `weapons` here is the 10-bot slice, so drawing from it meant
+  // deck - `weapons` here is the 10-bot slice, so drawing from it meant
   // 9 of 19 weapons could never appear in a seed. Seeded LCG so a seed
   // number reproduces the draw sequence.
   let cs = (seed * 747_796_405 + 2_891_336_453) >>> 0 || 1;
@@ -119,7 +119,7 @@ function run(weapons: WeaponType[], seed: number): {
   const wOf = new Map(bots.map((b, i) => [b.id, weapons[i]!]));
 
   // Per-weapon tracking via applyHit hook (captures all damage with weapon attribution).
-  // Under chaos every weapon in the pool is a possible damage source —
+  // Under chaos every weapon in the pool is a possible damage source - 
   // keying on the dealt deck drops ~16 of 26 weapons' stats.
   const wStats: Map<number, { directHits: number; splashHits: number; directDmg: number; splashDmg: number; kills: number }> = new Map();
   for (const w of FFASOAK_CHAOS ? pool : weapons) { wStats.set(w, { directHits: 0, splashHits: 0, directDmg: 0, splashDmg: 0, kills: 0 }); }
@@ -127,17 +127,17 @@ function run(weapons: WeaponType[], seed: number): {
   const {hitLedger} = (room.messages.combat as unknown as { hitLedger: HitLedger });
   const origApplyHit = hitLedger.applyHit.bind(hitLedger);
 
-  // Chaos mode tracking — kills are source-attributed in wStats; this
+  // Chaos mode tracking - kills are source-attributed in wStats; this
   // only counts deaths-by-held-weapon (the exposure denominator).
   const chaosDeaths = new Map<number, number>();
   const countedDeaths = new Set<string>();
   for (const w of pool) { chaosDeaths.set(w, 0); }
   // Kill dedupe: a burst volley marks result.killed on EVERY pellet of
-  // the killing hit — one death = one counted kill per target per tick.
+  // the killing hit - one death = one counted kill per target per tick.
   const killTicks = new Set<string>();
   const selfKills = new Map<number, number>(); // weapon → owner-eating kills
   hitLedger.applyHit = (c, shooterId, targetId, damage, result, opts) => {
-    // Spawn-only submunitions bill to the parent weapon — a ClusterBomb's
+    // Spawn-only submunitions bill to the parent weapon - a ClusterBomb's
     // bomblets ARE the cluster bomb's damage, not a separate source.
     let src = opts.weapon;
     if (src === WeaponType.MRVBomblet) {src = WeaponType.MRVLauncher;}
@@ -149,7 +149,7 @@ function run(weapons: WeaponType[], seed: number): {
       else { stats.directHits++; stats.directDmg += damage; }
       if (result.killed && !killTicks.has(`${targetId}:${tickN}`)) {
         killTicks.add(`${targetId}:${tickN}`);
-        // A self-blast kill is the gun eating its owner — it already
+        // A self-blast kill is the gun eating its owner - it already
         // counts as a death-while-held, so crediting it as a kill too
         // would pay the weapon twice for one corpse. Tracked, not scored.
         if (shooterId === targetId) {selfKills.set(src, (selfKills.get(src) ?? 0) + 1);}
@@ -183,7 +183,7 @@ function run(weapons: WeaponType[], seed: number): {
       } else {deadSince.delete(p.id);}
     }
     // Chaos mode: kills credit the damage SOURCE (wStats, via the
-    // applyHit wrapper) — posthumous and leftover-projectile kills count
+    // applyHit wrapper) - posthumous and leftover-projectile kills count
     // for the gun that dealt them, not whatever the bot holds now.
     // Deaths credit the held weapon (exposure). K/D reads "what the gun
     // did vs lives spent holding it". Rotation stays death-only, gated
@@ -205,7 +205,7 @@ function run(weapons: WeaponType[], seed: number): {
           }
         }
         if (!p.isDead) {
-          // Base resets on the first alive tick after a death — setting it
+          // Base resets on the first alive tick after a death - setting it
           // every alive tick would keep it equal to p.kills forever.
           if (countedDeaths.delete(p.id)) {lifeKillsBase.set(p.id, p.kills);}
         }
@@ -223,7 +223,7 @@ function run(weapons: WeaponType[], seed: number): {
   // Restore original method
   hitLedger.applyHit = origApplyHit;
 
-  // Chaos: kills are source-attributed (wStats — deduped, credits the
+  // Chaos: kills are source-attributed (wStats - deduped, credits the
   // weapon that dealt the kill); deaths are held-weapon exposure
   // (chaosDeaths). wOf's dealt-card labels would be wrong either way.
   const rows = FFASOAK_CHAOS
@@ -236,7 +236,7 @@ function run(weapons: WeaponType[], seed: number): {
       .map((p) => ({ w: WeaponType[wOf.get(p.id)!]!, kills: p.kills, deaths: p.deaths }))
       .sort((a, b) => b.kills - a.kills);
 
-  // Chaos mode: per-weapon tally — kills by damage source, deaths held
+  // Chaos mode: per-weapon tally - kills by damage source, deaths held
   if (FFASOAK_CHAOS) {
     console.log('\n--- Chaos Mode: Per-Weapon Tally (kills by source, deaths held) ---');
     console.log('weapon           | kills | deaths | K/D | selfK');
@@ -268,7 +268,7 @@ if (argv[1] !== undefined && Number.isFinite(Number(argv[1]))) {
   CAP_S = Number(argv[1]);
   argv.splice(1, 1);
 }
-// Chaos draws from the whole wildcard arsenal — every weapon a bot can
+// Chaos draws from the whole wildcard arsenal - every weapon a bot can
 // roll in any slot (~28). Non-chaos mode keeps the curated 19 (the
 // belt/side entries skew a dealt-lockout ladder, but they ARE part of
 // the real kill mix chaos is measuring).

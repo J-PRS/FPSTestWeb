@@ -1,4 +1,4 @@
-// structlab — katastand + genhouse rendered in the gunlab inspect rig
+// structlab - katastand + genhouse rendered in the gunlab inspect rig
 // (fit camera, real lighting) so the surface patch is judgeable up close.
 import { upStack } from './env.ts';
 import { launchClient, closeClient } from './browser.ts';

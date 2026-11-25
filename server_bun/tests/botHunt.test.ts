@@ -66,7 +66,7 @@ describe('scanVisible', () => {
     expect(scanVisible(ctx, P, 100, 100).player?.id).toBe('p:figit');
     ctx.flagsHome = true; ctx.posted = 60;
     expect(scanVisible(ctx, P, 100, 100).player?.id).toBe('p:figit');
-    // …unless the defender is a sweatlord - comp-pub discipline extends
+    // ...unless the defender is a sweatlord - comp-pub discipline extends
     // the no-figit read to posted roles too.
     ctx.sweat = 0.9;
     expect(scanVisible(ctx, P, 100, 100).player?.id).toBe('p:def');

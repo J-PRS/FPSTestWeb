@@ -24,7 +24,7 @@ describe('scenario: shotFired cosmetic relay', () => {
     expect(toA.length).toBe(0); // shooter already rendered their own muzzle
     expect(toB.filter((m) => m.type === 'playerShot').length).toBe(1);
 
-    // Second notify inside the 50ms window is dropped — a flood of
+    // Second notify inside the 50ms window is dropped - a flood of
     // fire-relays can't spam the room.
     room.messages.handleMessage(a.id, { type: 'shotFired', weaponType: 12, dir: { x: 1, y: 0, z: 0 } });
     expect(toB.filter((m) => m.type === 'playerShot').length).toBe(1);

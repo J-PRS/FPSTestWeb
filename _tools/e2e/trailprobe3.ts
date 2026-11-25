@@ -1,5 +1,5 @@
 /**
- * trailprobe3.ts — red-dot follow-up: dump a live ribbon slot's vertex
+ * trailprobe3.ts - red-dot follow-up: dump a live ribbon slot's vertex
  * pairs (are both verts of a sample identical?) plus the RibbonTrail's
  * stored side vectors and fades that produced them.
  *   bun _tools/e2e/trailprobe3.ts

@@ -27,7 +27,7 @@ function findSpan(lines, flagLine, name) {
     }
   }
   if (s < 0) { return null; }
-  // end: balance (), {}, [] — statement ends when depth hits 0 on a line whose
+  // end: balance (), {}, [] - statement ends when depth hits 0 on a line whose
   // stripped tail ends with ';' or '}' (fn decl) after having opened
   let d = 0; let opened = false; let e = s;
   for (let i = s; i < lines.length; i++) {
@@ -77,7 +77,7 @@ for (const [f, list] of byFile) {
     if (seen.has(name)) {
       const nu = name + '2';
       block = block.replace(new RegExp(`\\b${name}\\b`, 'g'), nu);
-      // fix call sites of THIS function — they were inside the same enclosing scope;
+      // fix call sites of THIS function - they were inside the same enclosing scope;
       // simplest safe fix: rename all `name(` call sites in the file that followed the decl
       // (these inner helpers are file-local single-use)
       const callRe = new RegExp(`\\b${name}\\(`, 'g');

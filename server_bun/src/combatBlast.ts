@@ -269,7 +269,7 @@ export class BlastRunner {
 
   /** Rewind a victim to where it sat on the SHOOTER's screen. The
    *  + vel·lead) and rewind history rides the target's uplink, so the
-   *  terms cancel to shooterTransit + interpDelay − targetTransit:
+   *  terms cancel to shooterTransit + interpDelay - targetTransit:
    *  one-way hops only - a full-RTT term validates ~RTT/2 behind the
    *  ghost (hits landing on a model the shooter already left behind). */
   private rewindTarget(target: PlayerState, targetId: string, shooterId: string, ping: number, bot: boolean, lagMs: number, lagMap?: Record<string, number>, lagBound = 800): Vec3 {

@@ -3,7 +3,7 @@ import type { IPlayerDataProvider, IInputProvider } from './interfaces.js';
 import type { Player } from '../entities/Player.js';
 import { weaponDef } from '../weapons.js';
 
-/** Live getters feeding the demo recorder — main.ts just calls this once. */
+/** Live getters feeding the demo recorder - main.ts just calls this once. */
 export function playerProviders(player: Player): { playerData: IPlayerDataProvider; inputData: IInputProvider } {
   return {
     playerData: {

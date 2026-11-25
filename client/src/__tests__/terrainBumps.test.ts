@@ -52,7 +52,7 @@ describe('terrain sediment lips', (): void => {
       }
     }
     expect(maxNear).toBe(80);
-    // …while 'b' at (500,500) → texel ~21 still lifts.
+    // ...while 'b' at (500,500) → texel ~21 still lifts.
     let far = 0;
     const bx = Math.round((500 / 1500) * N);
     for (let dz = -4; dz <= 4; dz += 1) {

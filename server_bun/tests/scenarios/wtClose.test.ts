@@ -2,7 +2,7 @@ import { describe, it, expect } from 'bun:test';
 import { WtSocketAdapter } from '../../src/WtServer.ts';
 
 // Locally-initiated close() can't assume the session re-enters through
-// session.closed — without die() in close(), kicks and idle reaps never
+// session.closed - without die() in close(), kicks and idle reaps never
 // reach onClose and the player stays registered as a zombie forever.
 describe('scenario: WT socket teardown', () => {
   function mockSession() {
@@ -30,7 +30,7 @@ describe('scenario: WT socket teardown', () => {
     expect(closeCalls()).toBe(1);
     expect(closed).toBe(1);
     expect(adapter.readyState).toBe(3);
-    adapter.close(); // idempotent — die() guards on open
+    adapter.close(); // idempotent - die() guards on open
     expect(closed).toBe(1);
   });
 });

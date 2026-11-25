@@ -1,6 +1,6 @@
 /* oxlint-disable no-console */
 // Server-bot locomotion truth, no browser: a headless netbot joins a live
-// room asking for 15 server bots. Two drift measurements 8s apart —
+// room asking for 15 server bots. Two drift measurements 8s apart - 
 // roster (wire truth the client sees) vs /metrics botParked (sim truth
 // the server runs). Sim moves + wire still = wire/remoteVis bug;
 // sim parked = ServerBots/brain bug in live rooms.

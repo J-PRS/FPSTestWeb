@@ -16,7 +16,7 @@ try {
   })()`);
   console.log(info);
   await new Promise(r => setTimeout(r, 600));
-  // face it — yaw the player toward the remote
+  // face it - yaw the player toward the remote
   await client.page.evaluate(`(() => {
     const t = window.__test;
     let remote = null;

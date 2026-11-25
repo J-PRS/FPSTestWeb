@@ -4,7 +4,7 @@ import { simNow } from '../../src/simClock.ts';
 import { CONFIG } from '../../src/config.ts';
 
 // Die-and-spectate (the L bind): respawn{hold:true} kills through the
-// normal funnel but the corpse parks — the auto-respawn deadline lapses
+// normal funnel but the corpse parks - the auto-respawn deadline lapses
 // without reviving, and a plain dead-state respawn releases it instantly.
 describe('respawn hold', () => {
   const runTicks = (room: ReturnType<typeof mkRoom>, seconds: number) => {
@@ -25,7 +25,7 @@ describe('respawn hold', () => {
     expect(p.isDead).toBe(true);
 
     runTicks(room, CONFIG.respawnDelayMs / 1000 + 1);
-    expect(p.isDead).toBe(true); // held corpse — no auto revive
+    expect(p.isDead).toBe(true); // held corpse - no auto revive
 
     // Dead-state press = respawn now, releasing the hold.
     room.messages.combat.respawnRequest('p1');
@@ -42,7 +42,7 @@ describe('respawn hold', () => {
     room.messages.combat.respawnRequest('p3');
     expect(p.isDead).toBe(true);
 
-    // Click-spam mid-countdown — must not revive early.
+    // Click-spam mid-countdown - must not revive early.
     for (let i = 0; i < 3; i++) room.messages.combat.respawnRequest('p3');
     expect(p.isDead).toBe(true);
 

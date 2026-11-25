@@ -1,5 +1,5 @@
 /**
- * trailprobe4.ts — stack-trace the stop() call that kills live
+ * trailprobe4.ts - stack-trace the stop() call that kills live
  * projectile ribbons after exactly one sample.
  *   bun _tools/e2e/trailprobe4.ts
  */

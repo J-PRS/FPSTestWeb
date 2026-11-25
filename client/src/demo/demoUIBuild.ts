@@ -5,10 +5,10 @@ import type { DemoUI } from './DemoUI.js';
 // file-input controls, and the shared button style.
 
 export function initTimeline(u: DemoUI): void {
-// Timeline slider — wrapped in a relative container for marker overlay.
+// Timeline slider - wrapped in a relative container for marker overlay.
 // The native range thumb has a half-thumb inset on each side, so the marker
 // overlay must be inset to match (see THUMB_WIDTH / markerOverlay below).
-const THUMB_WIDTH = 14; // px — must match the thumb size in the injected CSS
+const THUMB_WIDTH = 14; // px - must match the thumb size in the injected CSS
 u.timeline = document.createElement('input');
 u.timeline.type = 'range';
 u.timeline.min = '0';
@@ -24,7 +24,7 @@ u.timeline.addEventListener('input', (): void => {
   const time = Number.parseFloat(u.timeline.value);
   u.callbacks?.onSeek(time);
 });
-// While the thumb is held, setTime must not write .value back — playback
+// While the thumb is held, setTime must not write .value back - playback
 // would keep resetting the slider under the cursor and the emitted seeks
 // chase stale positions (classic scrub fight).
 u.timeline.addEventListener('pointerdown', (): void => { u.timelineDragging = true; });
@@ -50,7 +50,7 @@ if (!document.querySelector('#demo-ui-slider-style')) {
   document.head.append(style);
 }
 
-// Marker overlay — inset by half the thumb width on each side so that
+// Marker overlay - inset by half the thumb width on each side so that
 // left: pct% aligns with the thumb's center position at the same value.
 u.markerOverlay = document.createElement('div');
 const halfThumb = THUMB_WIDTH / 2;
@@ -103,7 +103,7 @@ u.saveBtn.style.cssText = btnStyle('#2a5a2a');
 u.saveBtn.title = 'Save demo to file';
 u.saveBtn.addEventListener('click', (): void | undefined => u.callbacks?.onSave());
 
-// MP4 export button — records the render canvas live during playback
+// MP4 export button - records the render canvas live during playback
 u.videoBtn = document.createElement('button');
 u.videoBtn.textContent = 'MP4';
 u.videoBtn.style.cssText = btnStyle('#5a2a2a');

@@ -1,4 +1,4 @@
-// Sound bank internals — Web Audio one-shot plumbing shared by every
+// Sound bank internals - Web Audio one-shot plumbing shared by every
 // effect family: context guard, voice cap, envelopes, osc/noise/sample
 // synths, and the generic positional player `at`.
 import type * as THREE from 'three';
@@ -7,7 +7,7 @@ import { audio } from '../audio.js';
 export function ctx(): BaseAudioContext | null { return audio.context; }
 
 /** One-shot through a bus node; returns false when voice-capped.
- *  prio: 0 = world, 1 = self, 2 = UI/stinger — the pool steals the
+ *  prio: 0 = world, 1 = self, 2 = UI/stinger - the pool steals the
  *  oldest strictly-lower-priority voice on overflow. */
 export function play(node: AudioNode, dur: number, chain?: GainNode, prio = 0): boolean {
   const c = ctx();
@@ -15,7 +15,7 @@ export function play(node: AudioNode, dur: number, chain?: GainNode, prio = 0): 
   setTimeout((): void => {
     audio.releaseVoice(node);
     node.disconnect();
-    // Positional calls pass their worldInput node as `chain` — without
+    // Positional calls pass their worldInput node as `chain` - without
     // freeing it the lp/pan tail stays attached to the world bus forever
     // (connected nodes aren't collectable, so every shot would leak).
     if (chain) {audio.freeInput(chain);}
@@ -45,7 +45,7 @@ export function osc(type: OscillatorType, f0: number, f1: number, dur: number,
 }
 
 /** Play a decoded sample into dest. Returns false if the bank hasn't
- *  delivered it yet — caller falls back to the synth version. Rate is
+ *  delivered it yet - caller falls back to the synth version. Rate is
  *  jittered slightly per call so repeats never sound machine-gunned. */
 export function sample(name: string, dest: AudioNode, gain = 1, rate = 1,
     ...opts: [lpf?: number, cutAfter?: number, delay?: number]): boolean {
@@ -68,12 +68,12 @@ export function sample(name: string, dest: AudioNode, gain = 1, rate = 1,
   }
   const t0 = c.currentTime + delay;
   if (cutAfter) {
-    // Fade out instead of hard-stopping — a click at the cut is worse
+    // Fade out instead of hard-stopping - a click at the cut is worse
     // than the ring we are trying to avoid.
     g.gain.setValueAtTime(gain, t0 + cutAfter - 0.03);
     g.gain.exponentialRampToValueAtTime(0.0001, t0 + cutAfter);
   } else {
-    // Universal release ramp at the natural end — most .ogg tails don't
+    // Universal release ramp at the natural end - most .ogg tails don't
     // decay to exact zero, so an untapered stop() is an audible "pop"
     // (discontinuity click). 30ms covers stubborn tails; still short
     // enough to read as a natural release rather than a fade.
@@ -86,7 +86,7 @@ export function sample(name: string, dest: AudioNode, gain = 1, rate = 1,
   return true;
 }
 
-/** Stack samples into one voice — the classic game-audio trick: a weak
+/** Stack samples into one voice - the classic game-audio trick: a weak
  *  sound + a weak sound at different pitches reads as one big sound.
  *  Per-layer rate jitter, optional lowpass (keeps body, kills ring), and
  *  optional early cut so a long ringy tail doesn't outlive the transient. */
@@ -95,7 +95,7 @@ export function layer(dest: AudioNode,
     jitter = 0.1): boolean {
   let any = false;
   for (const [n, g, r, f, cut, delay] of parts) {
-    // Pitch+gain jitter per shot — identical stacked waveforms phase into a
+    // Pitch+gain jitter per shot - identical stacked waveforms phase into a
     // buzz at auto-fire rates; ±5% pitch breaks the loop, reads as machinery
     const jr = (r ?? 1) * (1 + (Math.random() - 0.5) * jitter);
     const jg = g * (1 + (Math.random() - 0.5) * jitter * 0.6);
@@ -123,7 +123,7 @@ export function noise(dur: number, peak: number, dest: AudioNode,
   src.start(); src.stop(c.currentTime + dur + 0.05);
 }
 
-/** Any sample through the world bus at a position — the generic positional
+/** Any sample through the world bus at a position - the generic positional
  *  player for bounce pings, debris hits, etc. */
 export function at(pos: THREE.Vector3, name: string, gain = 1, rate = 1, emitVel?: THREE.Vector3): void {
   const c = ctx();

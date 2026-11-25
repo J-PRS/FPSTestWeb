@@ -1,5 +1,5 @@
 /**
- * Reclaim-storm + live classchange probe — prod WAN.
+ * Reclaim-storm + live classchange probe - prod WAN.
  * 4x rapid drop/reclaim cycles: each must restore the seat, keep the
  * live class, and fire Lightning clean. Then a mid-match classUpdate
  * round-trip (light→heavy→light) verified via respawn health pools.
@@ -89,13 +89,13 @@ for (let i = 0; i < 4; i++) {
 }
 const live = await join('light', token); token = live.state.sessionToken ?? token;
 await ready(live);
-console.log('storm done — live classchange leg');
+console.log('storm done - live classchange leg');
 
 // --- Classchange round-trip: heavy (200hp) then light (75hp) ---
 for (const [cls, wantHp] of [['heavy', 200], ['light', 75]] as const) {
   live.sock.send(JSON.stringify({ type: 'classUpdate', armorClass: cls }));
   await sleep(400);
-  // Banked pick applies at NEXT respawn — self-kill until death lands.
+  // Banked pick applies at NEXT respawn - self-kill until death lands.
   let hp = 0;
   for (let a = 0; a < 4 && hp === 0; a++) {
     const dead = waitDeath(live, 6000);

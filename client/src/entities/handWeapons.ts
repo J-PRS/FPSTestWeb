@@ -4,7 +4,7 @@ import { WeaponType } from '../../../shared/weapons.js';
 import { MODEL_BUILDERS } from './viewmodel/weaponsGeo.js';
 import { mkChaingun } from './viewmodel/weaponsGeoBallistic.js';
 
-// Hand-prop weapon geometry — the remote/3P gun used to be one generic
+// Hand-prop weapon geometry - the remote/3P gun used to be one generic
 // box+cylinder silhouette for every weapon. The real per-weapon shapes
 // already exist (the first-person viewmodel builders), so we bake each
 // into ONE merged BufferGeometry at hand-prop proportions: 1 mesh + 1
@@ -12,11 +12,11 @@ import { mkChaingun } from './viewmodel/weaponsGeoBallistic.js';
 //
 // Viewmodel space: guns are authored barrel-forward along -Z at ~0.5m
 // scale. The hand prop convention is barrel +Z, ~1.05m long, grip end at
-// z≈-0.2 — the same footprint the old prop geo laid out, so the existing
+// z≈-0.2 - the same footprint the old prop geo laid out, so the existing
 // bone/socket transform math keeps working unchanged.
 
 // Types with no builder (belt throws, melee, beams) fall back to the
-// caller's generic prop. Implodisc reuses the Disc model — same launcher.
+// caller's generic prop. Implodisc reuses the Disc model - same launcher.
 const ALIASES = new Map<number, number>([
   [WeaponType.Implodisc, WeaponType.Disc],
   [WeaponType.BeltDisc, WeaponType.Disc],
@@ -27,7 +27,7 @@ builders.set(WeaponType.Chaingun, (): THREE.Group<THREE.Object3DEventMap> => mkC
 
 export interface HandWeaponModel {
   geo: THREE.BufferGeometry;
-  /** Per-part materials in group order — mergeGeometries(useGroups) numbers
+  /** Per-part materials in group order - mergeGeometries(useGroups) numbers
    *  each group by source-part index, so index i answers part i. */
   mats: THREE.Material[];
 }
@@ -50,15 +50,15 @@ export function handWeaponGeo(wt: number): HandWeaponModel | undefined {
   group.traverse((o): void => {
     const mesh = o as THREE.Mesh;
     if (!mesh.isMesh) {return;}
-    // Mixed indexed/non-indexed sources won't merge — flatten first.
+    // Mixed indexed/non-indexed sources won't merge - flatten first.
     const g = mesh.geometry.index ? mesh.geometry.toNonIndexed() : mesh.geometry.clone();
     g.applyMatrix4(mesh.matrixWorld);
     parts.push(g);
-    // Flattened multi-material parts can't keep their sub-ranges — take
+    // Flattened multi-material parts can't keep their sub-ranges - take
     // the head material; every authored part here is single-material.
     mats.push(Array.isArray(mesh.material) ? mesh.material[0]! : mesh.material);
   });
-  // useGroups keeps the per-part material split — without it the merged
+  // useGroups keeps the per-part material split - without it the merged
   // gun renders in one stock grey and the glow bits lose their emissive.
   const merged = mergeGeometries(parts, true);
   parts.forEach((p): void => p.dispose());

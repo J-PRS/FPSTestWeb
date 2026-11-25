@@ -1,5 +1,5 @@
 /**
- * SoloConquest — the offline conquest module. Same ConquestSim the
+ * SoloConquest - the offline conquest module. Same ConquestSim the
  * dedicated Room runs (shared/conquestSim.ts); the host seams answer
  * with local state: terrain heightfield, the TeamBots roster + the
  * local player, the same onNodeUpdate paint path the real wire uses,
@@ -7,7 +7,7 @@
  * mode, not just its scoreboard label.
  *
  * Scope vs the Room version: no influence telemetry. Node bases are
- * solid here too — the kit hulls feed the extraStructures seam so solo
+ * solid here too - the kit hulls feed the extraStructures seam so solo
  * collision matches what the wire echo builds online.
  */
 import * as THREE from 'three';
@@ -22,7 +22,7 @@ import type { NetworkManager } from '../networking/NetworkManager.js';
 import type { GameBot } from './bots/botBrain.js';
 import type { WorldState } from './worldState.js';
 
-/** The flat seam list the module reads — same lazy-getter pattern the
+/** The flat seam list the module reads - same lazy-getter pattern the
  *  rest of the game deps use. */
 export interface SoloConquestDeps {
   world: WorldState;
@@ -31,12 +31,12 @@ export interface SoloConquestDeps {
   lazyTerrain: () => Terrain;
   lazyNetworkManager: () => NetworkManager;
   lazyHud: () => { setTeamScore?(a: number, b: number): void };
-  /** Spawn rings the sim mints land here — spawnSpot consults them
+  /** Spawn rings the sim mints land here - spawnSpot consults them
    *  before the map spec (TeamBots.nodeSpawns). */
   setNodeSpawns: (rings: Record<TeamId, { x: number; y: number; z: number; r: number }[]>) => void;
   teamOfBot: (id: string) => string | undefined;
   bots: () => GameBot[];
-  /** Core death → win — lands in TeamBots.conquestWin, picked up by the
+  /** Core death → win - lands in TeamBots.conquestWin, picked up by the
    *  same over-check the other modes use. */
   setWinner: (team: TeamId) => void;
   /** teamScore writer for the offline board. */
@@ -67,13 +67,13 @@ export class SoloConquest {
           yield { id: b.playerId, team: b.team, position: b.position, isDead: b.isDead };
         }
       },
-      // 'local'/undefined shooters are the player — everything else is a
+      // 'local'/undefined shooters are the player - everything else is a
       // bot id resolved through the roster's team map.
       teamOf: (id): TeamId | undefined => {
         if (id === undefined || id === 'local') {return deps.world.localTeam as TeamId | undefined;}
         return deps.teamOfBot(id) as TeamId | undefined;
       },
-      // The wire handler is registered unconditionally at boot — feeding
+      // The wire handler is registered unconditionally at boot - feeding
       // it rows paints rings/beams/links/nodeMarkers/commandmap cells
       // exactly like the server's broadcast does.
       emitNodes: (rows): void => { deps.lazyNetworkManager().onNodeUpdate?.(rows as never); },
@@ -82,8 +82,8 @@ export class SoloConquest {
       endMatch: (team): void => deps.setWinner(team),
     }, span, n);
 
-    // Stand/dome meshes — the wire echo builds these online; solo builds
-    // the same kit pieces locally (no colliders — see header).
+    // Stand/dome meshes - the wire echo builds these online; solo builds
+    // the same kit pieces locally (no colliders - see header).
     for (const spec of this.sim.structures()) {
       const mk = KIT_BUILDERS[spec.piece ?? ''];
       if (!mk) {continue;}
@@ -106,22 +106,22 @@ export class SoloConquest {
         blocks: (): boolean => true,
         onBlocked: (p): void => { this.sim.applyBlast({ x: nd.pos.x, y: nd.pos.y, z: nd.pos.z }, p.config.aoeDamage ?? 15, 6, p.shooterId ?? undefined); } });
     }
-    // And the hulls — hosted clients collide with the echo's kit specs;
+    // And the hulls - hosted clients collide with the echo's kit specs;
     // solo feeds the same KIT_HULLS pieces through the extra seam.
     setExtraStructures(this.sim.structures());
-    // First paint — the dirty flush inside tick handles churn, but the
+    // First paint - the dirty flush inside tick handles churn, but the
     // lattice should exist before the first tick too.
     this.sim.flush();
   }
 
   tick(dt: number): void { this.sim.tick(dt); }
-  /** Match reset — botMatch's resetMatch funnel re-mints the lattice. */
+  /** Match reset - botMatch's resetMatch funnel re-mints the lattice. */
   reset(): void { this.sim.reset(); setExtraStructures(this.sim.structures()); }
   applyBlast(pos: THREE.Vector3, damage: number, radius: number, shooterId: string | undefined, scales?: readonly number[]): void {
     this.sim.applyBlast(pos, damage, radius, shooterId, scales);
   }
 
-  /** TeamBots objective seam — same shape the ctf/flagrun bridges hand
+  /** TeamBots objective seam - same shape the ctf/flagrun bridges hand
    *  the brain ctx (pos + infiltrating). Per-bot scratch vector: the
    *  ctx cache holds pos between thinks, so one shared scratch would
    *  have every bot staring at the last pick. */
@@ -135,7 +135,7 @@ export class SoloConquest {
     return { pos: v, infiltrating: o.infiltrating };
   }
 
-  /** Nearest owned node to revive on — the local player's mirror of the
+  /** Nearest owned node to revive on - the local player's mirror of the
    *  bots' node-linked spawns (cores are always owned, so this never
    *  starves while a core stands). */
   spawnSpot(team: TeamId, out: THREE.Vector3): THREE.Vector3 {

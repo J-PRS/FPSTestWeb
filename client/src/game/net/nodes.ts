@@ -41,7 +41,7 @@ const colorFor = (owner: NodeOwner): number => (owner === 'neutral' ? NEUTRAL_CO
 
 // The ring is a REAL terrain decal: Terrain.addFieldRing draws the
 // annulus into the terrain fragment shader itself, so it conforms to
-// the displaced surface exactly — no draped mesh to slice or float.
+// the displaced surface exactly - no draped mesh to slice or float.
 // The shader's band sits at r*0.9 with a faint interior fill.
 const NODE_RING_R = CONQUEST.TOUCH_R / 0.9;
 const CORE_RING_R = CONQUEST.TOUCH_R / 0.9 + 2;
@@ -49,7 +49,7 @@ const BEAM_GEO = new THREE.CylinderGeometry(1.1, 1.7, 1, 10, 1, true);
 const CORE_BEAM_GEO = new THREE.CylinderGeometry(1.9, 2.8, 1, 12, 1, true);
 const BEAM_H = 46;
 const CORE_BEAM_H = 70;
-// The shootable weak point — a glowing shard on the deck. Beams/ring say
+// The shootable weak point - a glowing shard on the deck. Beams/ring say
 // WHO owns it; the crystal says WHAT you damage.
 const CRYSTAL_GEO = new THREE.OctahedronGeometry(1, 0);
 
@@ -65,18 +65,18 @@ interface NodeVis {
   beam2Mat: THREE.MeshBasicMaterial;
   crystal: THREE.Mesh;
   crystalMat: THREE.MeshBasicMaterial;
-  /** RepairTarget adapter — vitals bar reads health live off it. */
+  /** RepairTarget adapter - vitals bar reads health live off it. */
   target: RepairTarget;
-  /** hp as of last apply — a drop is the damage edge that pops the bar. */
+  /** hp as of last apply - a drop is the damage edge that pops the bar. */
   lastHp: number;
   core: boolean;
-  /** Y the beam rises from — the kit base's top (katastand deck ~3.4,
+  /** Y the beam rises from - the kit base's top (katastand deck ~3.4,
    *  gendome cap ~7), so it doesn't sprout through the pedestal. */
   baseTop: number;
-  /** Contested/actionable read from the last roster — drives the
+  /** Contested/actionable read from the last roster - drives the
    *  crystal's spin rate (a live objective turns, a dead one idles). */
   hot: boolean;
-  /** Crystal hover baseline — bobbed per frame around this offset. */
+  /** Crystal hover baseline - bobbed per frame around this offset. */
   crystY: number;
 }
 
@@ -124,13 +124,13 @@ function buildVis(row: NodeRow, terrain: ReturnType<NodeLayerDeps['lazyTerrain']
 }
 
 /** One row roster → one lattice paint. The hosted path feeds wire
- *  rosters; the offline bridge feeds its own sim's snapshot — same
+ *  rosters; the offline bridge feeds its own sim's snapshot - same
  *  reconcile/links/markers/callouts either way. */
 export function createNodeLayer(deps: NodeLayerDeps): { applyRows(nodes: NodeRow[]): void; tick(dt: number, now: number): void } {
   const vis = new Map<number, NodeVis>();
   const prevOwner = new Map<number, NodeOwner>();
   const prevCoreHp = new Map<number, number>();
-  // One LineSegments for the whole territory web — rebuilt per update
+  // One LineSegments for the whole territory web - rebuilt per update
   // (≤40 edges), so link colors always match live ownership.
   const links = new THREE.LineSegments(
     new THREE.BufferGeometry(),
@@ -176,7 +176,7 @@ export function createNodeLayer(deps: NodeLayerDeps): { applyRows(nodes: NodeRow
       if (captured) {deps.fragMessages.show(mine ? 'NODE CAPTURED' : 'NODE LOST');}
     }
     prevOwner.set(r.id, r.owner);
-    // Core damage — the loudest callout in the mode.
+    // Core damage - the loudest callout in the mode.
     if (r.core) {
       const prevHp = prevCoreHp.get(r.id);
       if (prevHp !== undefined && r.hp < prevHp) {
@@ -195,7 +195,7 @@ export function createNodeLayer(deps: NodeLayerDeps): { applyRows(nodes: NodeRow
 
   /** The HUD-meaningful subset: cores always pin (yours = defend, theirs
    *  = the win condition), and whatever the local team can ACT on right
-   *  now — linked neutrals to build, linked enemy nodes to raze. Owned
+   *  now - linked neutrals to build, linked enemy nodes to raze. Owned
    *  non-frontier nodes stay unmarked (beams carry that read already). */
   const syncMarkers = (rows: NodeRow[]): void => {
     const marks = deps.world.nodeMarkers;
@@ -209,14 +209,14 @@ export function createNodeLayer(deps: NodeLayerDeps): { applyRows(nodes: NodeRow
       m.pos.set(r.pos.x, r.pos.y, r.pos.z);
       m.owner = r.owner;
       m.core = r.core;
-      // HOT = owned and enemy-actionable — the contested frontier. True
+      // HOT = owned and enemy-actionable - the contested frontier. True
       // for BOTH directions: my node they can raze (defend!) and their
       // node I can raze (attack!). These are the focus centers.
       const enemy = r.owner === 'alpha' ? 'bravo' : r.owner === 'bravo' ? 'alpha' : null;
       m.hot = enemy !== null && conquestActionable(rows, r, enemy, nDim);
       const canAct = me === 'alpha' || me === 'bravo' ? conquestActionable(rows, r, me, nDim) : false;
       m.show = r.core || m.hot || (canAct && r.owner !== me);
-      // Demo lane: the marker decision is already computed here — record
+      // Demo lane: the marker decision is already computed here - record
       // it verbatim so playback pins the same diamonds without topology.
       deps.lazyDemoManager?.()?.recordNodeUpdate({ id: r.id, pos: r.pos, owner: r.owner, core: r.core, hp: r.hp, buildBy: r.buildBy ?? null, show: m.show, hot: m.hot, gx: r.gx, gz: r.gz });
     }
@@ -227,7 +227,7 @@ export function createNodeLayer(deps: NodeLayerDeps): { applyRows(nodes: NodeRow
 
   const applyRows = (nodes: NodeRow[]): void => {
     if (!linksAdded) {deps.lazyScene().add(links); linksAdded = true;}
-    // Nodes the local team can act on right now — they get max ring
+    // Nodes the local team can act on right now - they get max ring
     // intensity ("the structure in this ring is your target").
     const me = deps.world.localTeam;
     const nDim = Math.round(Math.sqrt(nodes.length)) || 1;
@@ -257,7 +257,7 @@ export function createNodeLayer(deps: NodeLayerDeps): { applyRows(nodes: NodeRow
         // construction = the BUILDER's color brightening with progress;
         // owned = team color at full strength. The ring paints the
         // capture zone, so "what do I shoot" reads as the structure
-        // inside it — actionable-for-me nodes get max intensity to pull
+        // inside it - actionable-for-me nodes get max intensity to pull
         // the eye.
         const builder = (r.buildBy === 'alpha' || r.buildBy === 'bravo') ? r.buildBy : null;
         const color = colorFor((builder ?? r.owner) as NodeOwner);
@@ -282,7 +282,7 @@ export function createNodeLayer(deps: NodeLayerDeps): { applyRows(nodes: NodeRow
         const cs = (v.core ? 1.6 : 1) * (0.55 + 0.45 * hpF);
         v.crystal.scale.set(cs, cs * 1.9, cs);
         // Beam reads lattice state at a glance: neutral unbuilt = stub,
-        // building = growing toward full, owned/core = full height — and
+        // building = growing toward full, owned/core = full height - and
         // a WOUNDED node dims its pillar (opacity ∝ hp) so "it's almost
         // down" reads without a healthbar.
         const h = v.core ? CORE_BEAM_H : BEAM_H;
@@ -317,7 +317,7 @@ export function createNodeLayer(deps: NodeLayerDeps): { applyRows(nodes: NodeRow
     rebuildLinks(nodes);
     syncMarkers(nodes);
   };
-  /** Per-frame idle motion — the crystal spin/bob. Rosters only arrive
+  /** Per-frame idle motion - the crystal spin/bob. Rosters only arrive
    *  a few times a second; the affordance animates between them. */
   const tick = (dt: number, now: number): void => {
     for (const v of vis.values()) {

@@ -1,4 +1,4 @@
-// vortex check: preset-7 crag palette — ground in the hollows, high oblique,
+// vortex check: preset-7 crag palette - ground in the hollows, high oblique,
 // top-down for the moss/scree/slate layout.
 import { upStack } from './env.ts';
 import { launchClient, closeClient } from './browser.ts';

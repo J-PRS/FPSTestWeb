@@ -1,4 +1,4 @@
-// Belt-throw cadence — the fix for a stretched throw (satchel ≈ 1.9s) whose
+// Belt-throw cadence - the fix for a stretched throw (satchel ≈ 1.9s) whose
 // wind-up outlasts the 1s belt cadence: the ready-check must gate on the
 // throw lock too, or a second throw starts inside the first's wind-up.
 import { describe, expect, it } from 'vitest';

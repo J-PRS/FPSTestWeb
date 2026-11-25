@@ -19,7 +19,7 @@ describe('Room DM scoring', () => {
     const room = dmRoom(sent);
     room.players.addPlayer('shooter');
     room.players.addPlayer('victim');
-    room.players.breakShield('victim'); // fresh spawns are protected — tests drive instant damage
+    room.players.breakShield('victim'); // fresh spawns are protected - tests drive instant damage
     // Drive a kill through the shared combat funnel.
     const {combat} = (room.messages as unknown as { combat: { botAttack(s: string, t: string, w: number): void } });
     // High damage guarantees the kill regardless of weapon stats.
@@ -50,7 +50,7 @@ describe('Room DM scoring', () => {
     room.players.breakShield('b');
     const {combat} = (room.messages as unknown as { combat: { botAttack(s: string, t: string, w: number): void } });
     for (let i = 0; i < 20 && !room.players.getPlayer('b')!.isDead; i++) {combat.botAttack('a', 'b', 1);}
-    // CTF frags pay personal PTS via the ffaScore echo — the honor
+    // CTF frags pay personal PTS via the ffaScore echo - the honor
     // column, never a win condition and never a teamScore.
     const fs = sent.filter((m) => m.type === 'ffaScore');
     expect(fs.length).toBeGreaterThan(0);
@@ -85,7 +85,7 @@ describe('Room DM scoring', () => {
       room.players.addPlayer(vid);
       room.players.breakShield(vid);
       for (let j = 0; j < 20 && !room.players.getPlayer(vid)!.isDead; j++) {combat.botAttack('shooter', vid, 1);}
-      room.players.getPlayer(vid)!.isDead = false; // stand back up — respawn timer is async
+      room.players.getPlayer(vid)!.isDead = false; // stand back up - respawn timer is async
     }
     expect(sent.some((m) => m.type === 'ffaMatchEnd' && m.winner === 'shooter')).toBe(true);
     // Standings window: reset waits out the 10s intermission.

@@ -31,10 +31,10 @@ const kit = (over: { wanderlust?: number; heading?: { x: number; z: number }; ne
 
 afterEach(() => botRngRelease());
 
-describe('BotGoals.pick — priority ladder', () => {
+describe('BotGoals.pick - priority ladder', () => {
   const pos = { x: 0, y: 0, z: 0 };
 
-  it('revenge outranks everything — goal becomes the shooter', () => {
+  it('revenge outranks everything - goal becomes the shooter', () => {
     const { s, g } = kit();
     s.revengeT = 1;
     s.revengeFrom = { x: 7, y: 0, z: 7 };
@@ -46,7 +46,7 @@ describe('BotGoals.pick — priority ladder', () => {
     const { s, g } = kit();
     // Utility scoring, not a tier: at the SAME distance the objective's
     // heavier weight still wins the argmax. (A close gem legitimately
-    // beats a far flag now — that trade is the point of the scoring.)
+    // beats a far flag now - that trade is the point of the scoring.)
     g.pick(flat({ objective: { x: 40, y: 0, z: 40 }, pickup: { x: 40, y: 0, z: -40 } }), pos);
     expect(s.goal).toEqual({ x: 40, y: 0, z: 40 });
   });
@@ -82,7 +82,7 @@ describe('BotGoals.pick — priority ladder', () => {
   it('a 0-social loner holds the near-death rally threshold', () => {
     const { s, g } = kit({ social: 0 });
     s.wanderT = 50; s.wanderWp = { x: 60, y: 0, z: 60 };
-    // Same 28% HP — loner's rallyAt is ~0.09, so no fold: objective wins.
+    // Same 28% HP - loner's rallyAt is ~0.09, so no fold: objective wins.
     g.pick(flat({
       objective: { x: 40, y: 0, z: 40 },
       healthFrac: 0.28,
@@ -107,7 +107,7 @@ describe('BotGoals.pick — priority ladder', () => {
   });
 });
 
-describe('BotGoals.pick — ally drift', () => {
+describe('BotGoals.pick - ally drift', () => {
   const pos = { x: 0, y: 0, z: 0 };
   const farAlly = { x: 120, y: 0, z: 0 };
 
@@ -118,7 +118,7 @@ describe('BotGoals.pick — ally drift', () => {
     expect(s.goal).toEqual(farAlly);
   });
 
-  it('a confident bot ignores the same ally — solo roam wins', () => {
+  it('a confident bot ignores the same ally - solo roam wins', () => {
     const { s, g } = kit({ social: 1 });
     s.wanderT = 50; s.wanderWp = { x: -60, y: 0, z: -60 };
     // confidence 1 → drift weight ~0.05 vs wander's 0.35.
@@ -133,14 +133,14 @@ describe('BotGoals.pick — ally drift', () => {
     expect(s.goal).toEqual({ x: -60, y: 0, z: -60 });
   });
 
-  it('no pull while company is already close — no herding into a blob', () => {
+  it('no pull while company is already close - no herding into a blob', () => {
     const { s, g } = kit({ social: 1 });
     s.wanderT = 50; s.wanderWp = { x: -60, y: 0, z: -60 };
     g.pick(flat({ allies: [{ x: 30, y: 0, z: 0 }, farAlly], confidence: 0, healthFrac: 1 }), pos);
     expect(s.goal).toEqual({ x: -60, y: 0, z: -60 });
   });
 
-  it('no pull in objective modes — flag machinery owns cohesion there', () => {
+  it('no pull in objective modes - flag machinery owns cohesion there', () => {
     const { s, g } = kit({ social: 1 });
     s.wanderT = 50; s.wanderWp = { x: -60, y: 0, z: -60 };
     g.pick(flat({ objective: { x: 40, y: 0, z: 40 }, allies: [farAlly], confidence: 0, healthFrac: 1 }), pos);
@@ -148,7 +148,7 @@ describe('BotGoals.pick — ally drift', () => {
   });
 });
 
-describe('BotGoals.pick — opportunity heat', () => {
+describe('BotGoals.pick - opportunity heat', () => {
   const pos = { x: 0, y: 0, z: 0 };
 
   it('a hot cell outbids wander when nothing else pulls', () => {
@@ -166,7 +166,7 @@ describe('BotGoals.pick — opportunity heat', () => {
     expect(s.goal).toEqual({ x: -60, y: 0, z: -60 });
   });
 
-  it('a wave member holds the push — heat does not pull it off', () => {
+  it('a wave member holds the push - heat does not pull it off', () => {
     const { s, g } = kit();
     s.wanderT = 50; s.wanderWp = { x: -60, y: 0, z: -60 };
     g.pick(flat({ wave: true, imapHottest: () => ({ x: 90, z: 0, v: 0.9 }) }), pos);
@@ -189,7 +189,7 @@ describe('BotGoals wander', () => {
 
   it('downhill candidates win the roll', () => {
     const { s, g } = kit({ heading: { x: 1, z: 0 } });
-    // Ground drops toward +x — every roll in the cone is downhill-ish,
+    // Ground drops toward +x - every roll in the cone is downhill-ish,
     // and the pick should land on the lowest reachable one.
     const c = flat({ groundY: (x) => 100 - x });
     botRng(() => 0.5);
@@ -207,7 +207,7 @@ describe('BotGoals wander', () => {
   it('far from the crowd, wander rolls aim at its centroid', () => {
     const { s, g } = kit({ heading: { x: 1, z: 0 } });
     botRng(() => 0.5);
-    // Bot at (500,0), crowd centroided at origin — heading says +x but
+    // Bot at (500,0), crowd centroided at origin - heading says +x but
     // the pull says -x; the roll should land toward the crowd.
     g.pick(flat({ others: [{ x: 0, y: 0, z: 0 }, { x: 10, y: 0, z: 0 }, { x: -10, y: 0, z: 0 }] }), { x: 500, y: 0, z: 0 });
     expect(s.goal.x).toBeLessThan(500);
@@ -219,14 +219,14 @@ describe('BotGoals wander', () => {
     botRng(() => 0.5);
     g.pick(flat(), pos);
     const first = { ...s.goal };
-    // Second pick: still committed — no new roll while wanderT>0 and
+    // Second pick: still committed - no new roll while wanderT>0 and
     // waypoint is >3m away.
     g.pick(flat(), pos);
     expect(s.goal).toEqual(first);
   });
 });
 
-describe('BotGoals switching cost — committed lines, free minds', () => {
+describe('BotGoals switching cost - committed lines, free minds', () => {
   const pos = { x: 0, y: 0, z: 0 };
   const FAR = { x: 60, y: 0, z: 60 };     // ~85m of committed transit - wins the first argmax outright
   const NEAR = { x: 10, y: 0, z: 10 };    // a marginal detour - better raw score, worse reason

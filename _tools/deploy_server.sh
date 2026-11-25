@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Server deploy to the A1 — the /health 'build' stamp only tells the
+# Server deploy to the A1 - the /health 'build' stamp only tells the
 # truth if the tree that produced it was committed, so dirty server_bun/
 # or shared/ aborts the push. Usage: bash _tools/deploy_server.sh
 # Box identity lives in env (DEPLOYMENT/server.md): FPS_DEPLOY_HOST,
@@ -7,13 +7,13 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 KEY="${FPS_SSH_KEY:-$HOME/.ssh/oci_anabatic}"
-HOST="${FPS_DEPLOY_HOST:?set FPS_DEPLOY_HOST — see DEPLOYMENT/server.md}"
+HOST="${FPS_DEPLOY_HOST:?set FPS_DEPLOY_HOST - see DEPLOYMENT/server.md}"
 RDIR="${FPS_REMOTE_DIR:-kribes}"
 BUN="${FPS_BUN:-.bun/bin/bun}"
 
 dirty=$(git status --porcelain -- server_bun shared client/src/demo maps/rimrock.json maps/rimrock.bin maps/duel.json maps/headhunt.json maps/igunffa.json maps/igunffa_rimrock.json maps/escalade_test.json maps/escalade.bin maps/ballroom.json maps/deathball.bin)
 if [ -n "$dirty" ]; then
-  echo "deploy: uncommitted changes under server/shared — commit first:"
+  echo "deploy: uncommitted changes under server/shared - commit first:"
   echo "$dirty" | head -20
   exit 1
 fi

@@ -319,7 +319,7 @@ export class DemoManager implements demoIO.DemoIOHost {
     this.onPlaybackStart?.();
     this.player.pause();
 
-    this.ui.setStatus('rendering mp4…');
+    this.ui.setStatus('rendering mp4...');
     this.video.suspended = true;
     this.offlineRender = true;
     const renderFrame = this.renderNow;

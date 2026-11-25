@@ -2,25 +2,25 @@ import { launchClient, closeClient } from './browser.ts';
 import { upStack } from './env.ts';
 import { writeFileSync } from 'node:fs';
 
-// Ranked-solo e2e — the full pipeline on a REAL run, no fixtures:
+// Ranked-solo e2e - the full pipeline on a REAL run, no fixtures:
 //   boot fetches /challenge from the spawned server → runSeed binds to
 //   the minted seed → classic run records ~15s → demo submits through
 //   POST /leaderboard/submit → server verifies sig + runSeed binding +
 //   spawn-dice parity → ranked.
-// ?server= only repoints the endpoint host — classic mode never joins
+// ?server= only repoints the endpoint host - classic mode never joins
 // a room (earlyWire requires ?room=), so ball spawning stays client-side.
 const stack = await upStack();
 const server = `127.0.0.1:${stack.serverPort}`;
 const c = await launchClient(`http://localhost:5400/?mode=classic&bots=0&server=${server}`);
 await c.waitFor(`window.__test && window.__test.demoManager`, 30_000);
 
-// The challenge must bind before makeEntities — assert it did.
+// The challenge must bind before makeEntities - assert it did.
 const bind = await c.page.evaluate(`(async () => {
   const ds = await import('/src/demo/demoSeed.ts');
   return { chal: ds.getChallenge(), runSeed: ds.getRunSeed() };
 })()`);
 if (!bind.chal) {
-  console.log('FAIL — no challenge landed before entity boot');
+  console.log('FAIL - no challenge landed before entity boot');
   await closeClient(c); stack.down(); process.exit(1);
 }
 console.log(`challenge bound seed=0x${bind.chal.seed.toString(16)} runSeed=0x${bind.runSeed.toString(16)} match=${bind.chal.seed === bind.runSeed}`);

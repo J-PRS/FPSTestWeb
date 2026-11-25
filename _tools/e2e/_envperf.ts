@@ -1,6 +1,6 @@
 // envmap cost: same bastion vantage, RenderPass GPU with scene.environment
 // set vs cleared. The env is one extra texture fetch/pixel on standard
-// materials — measure whether it shows.
+// materials - measure whether it shows.
 import { upStack } from './env.ts';
 import { launchClient, closeClient } from './browser.ts';
 
@@ -18,7 +18,7 @@ try {
     p.syncMovement && p.syncMovement(); p.markTeleport && p.markTeleport(); })()`);
   await new Promise(r => setTimeout(r, 2500));
 
-  // rAF fps over ~3s — env adds one CubeUV fetch/pixel on standard mats.
+  // rAF fps over ~3s - env adds one CubeUV fetch/pixel on standard mats.
   const read = async (): Promise<number> =>
     c.page.evaluate('new Promise(function (res) { var n = 0; function t() { n++; n < 180 ? requestAnimationFrame(t) : res(n / 3); } requestAnimationFrame(t); })');
 

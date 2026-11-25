@@ -1,6 +1,6 @@
 {
-	// anabatic.gg — static client on Workers Static Assets (free, unmetered;
-	// asset hits never invoke Worker code — there is no `main` by design).
+	// anabatic.gg - static client on Workers Static Assets (free, unmetered;
+	// asset hits never invoke Worker code - there is no `main` by design).
 	"name": "anabatic",
 	"compatibility_date": "2026-11-16",
 	"workers_dev": true,

@@ -7,7 +7,7 @@ import { makeSimCrawler } from '../../shared/creatureCore.ts';
 import type { SimBall } from '../../shared/ballSim.ts';
 
 // Parity contract: whatever the client predicts on a blast (the gem
-// tumbles, the creature staggers) the authority must apply — or the next
+// tumbles, the creature staggers) the authority must apply - or the next
 // truth update snaps it back ("I knock it and it returns to og position").
 // These assert the shove reaches the SERVER-SIDE object, not just visuals.
 
@@ -23,7 +23,7 @@ function roomWithShooter(spec = FFA_SPEC) {
 }
 
 // Server-authority rooms reject aoeShot claims ('outcomes are
-// server-simmed') — a mine blast is the real blast entry point here and
+// server-simmed') - a mine blast is the real blast entry point here and
 // exercises the same emit→Room→knock funnel every server detonation uses.
 const blastAt = { x: 0, y: 10, z: 0 };
 const blast = (room: Room, knockback = 40) =>
@@ -74,7 +74,7 @@ describe('blast → loose-object parity', () => {
     room.ballSim.balls.set(43, fakeBall(43, 5, 10, 0));
     room.messages.serverBlast('p1', { ...blastAt }, WeaponType.Implodisc, null);
     const b = room.ballSim.balls.get(43)!;
-    // Ball sits +x from center — a pull must drive it BACK toward 0, never
+    // Ball sits +x from center - a pull must drive it BACK toward 0, never
     // fling it further out (the old sign-less knock pushed instead).
     expect(b.vx).toBeLessThan(-0.1);
   });

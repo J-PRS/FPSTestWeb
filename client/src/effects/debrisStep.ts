@@ -49,7 +49,7 @@ export function greyShard(d: Debris, s: Shard): void {
 
 
 
-// Smoke wake for player gibs — one pooled fxPuff wisp per shard on a
+// Smoke wake for player gibs - one pooled fxPuff wisp per shard on a
 // slow cadence, only while still moving fast enough to read as "flung".
 // Dark alpha puffs (not additive) shed against velocity so the trail
 // leans back along the flight path. fxPuff pressure-throttles itself,
@@ -74,9 +74,9 @@ export function emitSmoke(d: Debris, s: Shard, dt: number): void {
 
 
 
-  // Trail dots ride the shared BallTrailDots batch â€” a kill storm used to be a
+  // Trail dots ride the shared BallTrailDots batch  -  a kill storm used to be a
   // draw call per puff per shard per interval (the 5000+ draw-call spikes).
-  // Trail dots ride the shared BallTrailDots Points batch — one slot per
+  // Trail dots ride the shared BallTrailDots Points batch - one slot per
   // airborne shard, ~128 trails per draw call. The quarks puff this
   // replaced built a whole ParticleSystem per emission: a few hundred
   // airborne shards × 33Hz churned thousands of live systems (the 3338-
@@ -96,7 +96,7 @@ export function emitTrail(d: Debris, s: Shard, dt: number): void {
 
   // Returns false when the shard has fully shrunk away after landing
 export function stepShard(d: Debris, s: Shard, dt: number): boolean {
-    // Physics â€” brush shards flutter: light gravity, air drag, soft bounce
+    // Physics  -  brush shards flutter: light gravity, air drag, soft bounce
     s.vy += GRAVITY * (s.brush ? 0.3 : 1) * dt;
     if (s.brush) {
       const drag = 1 - 1.2 * dt;
@@ -111,7 +111,7 @@ export function stepShard(d: Debris, s: Shard, dt: number): boolean {
     if (s.y - s.radius <= gy) {
       s.y   = gy + s.radius;
       if (s.goo) {
-        // Splat â€” sticks where it lands, flattens, shrinks away fast
+        // Splat  -  sticks where it lands, flattens, shrinks away fast
         s.vy = 0; s.vx *= 0.1; s.vz *= 0.1;
         if (s.mesh) {s.mesh.scale.y = 0.25;} else {s.flatY = 0.25;}
         if (!s.landed) {d.paintShard(s);} // the droplet's ground kiss paints the stain
@@ -139,7 +139,7 @@ export function stepShard(d: Debris, s: Shard, dt: number): boolean {
     if (!s.landed) { emitTrail(d, s, dt); emitSmoke(d, s, dt); }
     else if (s.trail) {
       // Touchdown stops emission but the trail still owes its dots a
-      // fade-out — once drained, hand the shared slot back.
+      // fade-out - once drained, hand the shared slot back.
       s.trail.fade(dt);
       if (s.trail.size === 0) { s.trail.dispose(); s.trail = undefined; }
     }

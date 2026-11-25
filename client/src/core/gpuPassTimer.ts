@@ -2,13 +2,13 @@ import type * as THREE from 'three';
 import { Logger } from './Logger.ts';
 import { gpuTimerSuppressFrame } from './gpuTimer.ts';
 
-/** Per-pass GPU timing (?gpuperf) — EXT_disjoint_timer_query_webgl2
+/** Per-pass GPU timing (?gpuperf) - EXT_disjoint_timer_query_webgl2
  *  wrapped around each composer pass, so the report answers 'which
  *  pass costs what' in real GPU ms rather than JS submit time.
- *  Results land a few frames late (GPU async) — drain() polls
+ *  Results land a few frames late (GPU async) - drain() polls
  *  non-blockingly and folds finished queries into per-label stats.
  *  Chrome fuzzes these post-Spectre unless launched with
- *  --enable-webgl-developer-extensions — the harness passes it. */
+ *  --enable-webgl-developer-extensions - the harness passes it. */
 
 interface PassStats { n: number; sumMs: number; maxMs: number }
 interface PendingQuery { query: WebGLQuery; label: string }
@@ -48,7 +48,7 @@ export function gpuPassWrap<T extends unknown[]>(label: string, fn: (...args: T)
   };
 }
 
-/** Poll finished queries — call once per frame. A disjoint event
+/** Poll finished queries - call once per frame. A disjoint event
  *  (GPU reset) invalidates in-flight results; counted, not trusted. */
 export function gpuPassDrain(): void {
   if (!gl || !ext) {return;}
@@ -66,7 +66,7 @@ export function gpuPassDrain(): void {
   }
 }
 
-/** avg/max per pass, sorted desc — window.__gpuPass under ?gpuperf. */
+/** avg/max per pass, sorted desc - window.__gpuPass under ?gpuperf. */
 export function gpuPassReport(): { pass: string; avgMs: number; maxMs: number; n: number }[] {
   return [...stats.entries()]
     .map(([pass, s]) => ({ pass, avgMs: s.sumMs / s.n, maxMs: s.maxMs, n: s.n }))

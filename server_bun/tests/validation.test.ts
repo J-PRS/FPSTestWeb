@@ -3,7 +3,7 @@
  * validator (a missing one reads as "Unknown message type" and silently
  * kills the verb on the wire), and validators must preserve optional
  * fields the handlers consume (a stripped field silently degrades a
- * feature — e.g. chat.team dropping made team chat go global).
+ * feature - e.g. chat.team dropping made team chat go global).
  */
 import { describe, test, expect } from 'bun:test';
 import { validateMessage } from '../src/wire.ts';

@@ -1,11 +1,11 @@
 /**
- * weaponstatsPage — human-readable balance dashboard at /weaponstats.html.
+ * weaponstatsPage - human-readable balance dashboard at /weaponstats.html.
  * Self-contained HTML that fetches /weaponstats and renders the ledger:
  * per-mode weapon rows, duel TTK, kill speeds + air share, flag timers,
  * death heatmap cells, and the pickup funnel. No framework, no build.
  */
 export const WEAPONSTATS_PAGE = `<!doctype html><html><head><meta charset="utf-8">
-<title>weaponstats — KRIBES balance ledger</title><meta name="viewport" content="width=device-width">
+<title>weaponstats - KRIBES balance ledger</title><meta name="viewport" content="width=device-width">
 <style>
 body{background:#0b0e14;color:#dfe6f0;font:13px/1.45 system-ui,sans-serif;margin:0;padding:20px;max-width:1100px}
 h1{font-size:18px;margin:0 0 2px}
@@ -22,8 +22,8 @@ td.l,th.l{text-align:left}
 a{color:#8fd0ff}
 </style></head><body>
 <h1>Balance ledger</h1>
-<p class="mut">Live snapshot of <a href="/weaponstats">/weaponstats</a> — accumulated since last restart; also journaled to logs/weaponstats.jsonl. <span id="ts"></span></p>
-<div id="out">loading…</div>
+<p class="mut">Live snapshot of <a href="/weaponstats">/weaponstats</a> - accumulated since last restart; also journaled to logs/weaponstats.jsonl. <span id="ts"></span></p>
+<div id="out">loading...</div>
 <script>
 const fmt=(n,d=0)=>n.toLocaleString(undefined,{maximumFractionDigits:d});
 const esc=s=>String(s).replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]));
@@ -31,7 +31,7 @@ fetch('/weaponstats').then(r=>r.json()).then(d=>{
   document.getElementById('ts').textContent='fetched '+new Date().toLocaleTimeString();
   const out=document.getElementById('out'); out.innerHTML='';
   const modes=Object.keys(d.byMode||{});
-  if(!modes.length){out.innerHTML='<p class="mut">No combat recorded yet — play a match.</p>';return}
+  if(!modes.length){out.innerHTML='<p class="mut">No combat recorded yet - play a match.</p>';return}
   for(const mode of modes){
     const h=[];
     h.push('<h2>mode: '+esc(mode)+'</h2>');
@@ -56,12 +56,12 @@ fetch('/weaponstats').then(r=>r.json()).then(d=>{
     const sp=d.speeds?.[mode];
     if(sp){
       const total=Object.values(sp.victim).reduce((a,b)=>a+b,0);
-      h.push('<h3>kill-moment speed (m/s buckets) — '+fmt(100*sp.airShooter/total)+'% air shooters / '+fmt(100*sp.airVictim/total)+'% air victims</h3><div class="grid">');
+      h.push('<h3>kill-moment speed (m/s buckets) - '+fmt(100*sp.airShooter/total)+'% air shooters / '+fmt(100*sp.airVictim/total)+'% air victims</h3><div class="grid">');
       for(const side of ['shooter','victim']){
         const bins=Object.entries(sp[side]).sort((a,b)=>(+a[0]||0)-(+b[0]||0));
         const mx=Math.max(1,...bins.map(b=>b[1]));
         h.push('<table><tr><th class="l">'+side+'</th><th></th></tr>');
-        for(const [b,n] of bins) h.push('<tr><td class="l">'+esc(b)+'–'+(+b+5)+'</td><td><span class="bar" style="width:'+Math.round(80*n/mx)+'px"></span> '+n+'</td></tr>');
+        for(const [b,n] of bins) h.push('<tr><td class="l">'+esc(b)+' - '+(+b+5)+'</td><td><span class="bar" style="width:'+Math.round(80*n/mx)+'px"></span> '+n+'</td></tr>');
         h.push('</table>');
       }
       h.push('</div>');
@@ -78,7 +78,7 @@ fetch('/weaponstats').then(r=>r.json()).then(d=>{
     const fl=d.flags?.[mode];
     if(fl&&(fl.caps||fl.returns))
       h.push('<h3>flags</h3><table><tr><th>caps</th><th>avg hold s</th><th>returns</th><th>avg drop s</th></tr><tr><td>'+fl.caps+'</td><td>'+fmt(fl.caps?fl.holdMs/fl.caps/1000:0,1)+'</td><td>'+fl.returns+'</td><td>'+fmt(fl.returns?fl.dropMs/fl.returns/1000:0,1)+'</td></tr></table>');
-    // deployables — placements cross-read against 'X hit' damage rows
+    // deployables - placements cross-read against 'X hit' damage rows
     const dp=d.deploys?.[mode]||{};
     if(Object.keys(dp).length){
       const byMode=d.byMode[mode]||{};

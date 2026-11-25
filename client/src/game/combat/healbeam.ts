@@ -8,10 +8,10 @@ import { classCapsule } from '../../../../shared/botClasses.js';
 import type { CombatDeps } from '../combat.js';
 import type { FireEvent } from '../../entities/Player.js';
 
-// Heal beam — the medic's pocket beam. Same honest ray as the LG
+// Heal beam - the medic's pocket beam. Same honest ray as the LG
 // (lgTrace already marches terrain, clips solids, and capsule-tests
 // remote players): if the earliest contact is a teammate, the server
-// pays HEALBEAM_PER_TICK off the same shotFired intent — the claim
+// pays HEALBEAM_PER_TICK off the same shotFired intent - the claim
 // carries no amount and no target, so the client's beam, numbers, and
 // energy drain are all prediction the wire echo lands.
 //
@@ -43,7 +43,7 @@ export function createHealBeam(deps: CombatDeps) {
     }
   }
 
-  /** Earliest honest contact — returns the teammate hit, or null when
+  /** Earliest honest contact - returns the teammate hit, or null when
    *  the ray's first touch is anything else (enemy, creature, wall). */
   function traceHeal(cam: THREE.Camera): { hitId: string | null; hitT: number } {
     // Hysteresis (server mirrors in healBeamIntent): the latched
@@ -68,7 +68,7 @@ export function createHealBeam(deps: CombatDeps) {
 
   function heal(_e: FireEvent): void {
     const p = deps.lazyPlayer();
-    // Dry tank refuses the tick — the server gates on the same tank;
+    // Dry tank refuses the tick - the server gates on the same tank;
     // refusing here keeps the beam honest before the echo lands.
     if (p.energy < HEALBEAM_ENERGY) {return;}
     const cam = deps.lazyCamera();

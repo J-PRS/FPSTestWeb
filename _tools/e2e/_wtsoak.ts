@@ -1,4 +1,4 @@
-/** _wtsoak.ts — WT mid-life teardown repro (netcode gap item 9).
+/** _wtsoak.ts - WT mid-life teardown repro (netcode gap item 9).
  *
  *   E2E_HEADED=1 bun _tools/e2e/_wtsoak.ts [secs]
  *
@@ -22,10 +22,10 @@ const ROOM = 'wtsoak';
 const stack = await upStack({ serverPort: process.env.STACK_SERVER_PORT ? Number(process.env.STACK_SERVER_PORT) : undefined });
 const c = await launchClient(stack.clientUrl(`&room=${ROOM}&mode=ffa&net=wt`));
 
-// Real wire players in the same room — WAN-simulated WS netbots, so the
+// Real wire players in the same room - WAN-simulated WS netbots, so the
 // headed client's tick stream/claims contend like a public match.
 // BOT_URL env rides the bots through a real WAN (e.g. a trycloudflare
-// wss://) instead of loopback — real jitter beats LatencyLink for the
+// wss://) instead of loopback - real jitter beats LatencyLink for the
 // room's contention; the headed client still probes wt on loopback.
 const BOT_URL = process.env.BOT_URL ?? `ws://127.0.0.1:${stack.serverPort}/ws`;
 const WAN = BOT_URL.startsWith('wss://');
@@ -38,7 +38,7 @@ for (let i = 0; i < NBOTS; i++) {
     new LatencyLink({ pingMs: WAN ? 0 : 40 + i * 15, jitterMs: WAN ? 0 : 30, lossRate: WAN ? 0 : 0.005 }),
     { room: ROOM, mode: 'ffa', armorClass: botClassForLoadout(lo) });
   // BOT_SKIERS=N (default 1): the first N bots run straight-line ski
-  // legs — the smooth-motion probe. Straight-line movement is the case
+  // legs - the smooth-motion probe. Straight-line movement is the case
   // interpolation must nail; if ITS rendered path jerks, that's artifact.
   netbots.push({ nc, bot: new NetBot(nc, { loadout: lo, skier: i < SKIERS }) });
 }
@@ -69,7 +69,7 @@ try {
       for (const [id, rp] of (t.world?.remotePlayers ?? [])) {
         const p = rp.position;
         if (!p) {continue;}
-        // Model-vs-entity divergence: anim clips can displace the mesh —
+        // Model-vs-entity divergence: anim clips can displace the mesh -
         // that's visual chop netcode can't see, so track it too.
         const mp = rp.model?.model?.position ?? rp.model?.position;
         if (mp) {
@@ -79,7 +79,7 @@ try {
         }
         let s0 = j.steps.get(id);
         if (!s0) {s0 = { d: [], jerk: [], popCtx: [] }; j.steps.set(id, s0);}
-        // Buried counter: rendered feet under the DRAWN terrain — the
+        // Buried counter: rendered feet under the DRAWN terrain - the
         // "under terrain rubberbanding" complaint, counted per sample.
         const pr = j.prev.get(id);
         const wp = rp.wirePosition;
@@ -92,7 +92,7 @@ try {
             s0.buryMax = Math.max(s0.buryMax ?? 0, +bury.toFixed(1));
             // Split: wire ALSO under the drawn surface (genuine burial /
             // under-field dip) vs wire above while render is under
-            // (interp chord shortcut — a fixable renderer artifact).
+            // (interp chord shortcut - a fixable renderer artifact).
             if (wp) {
               const wb = rp.terrain.getRenderedHeight(wp.x, wp.z) - (wp.y - (rp.eyeOff ?? 0));
               if (wb > 0.5) {s0.buriedWire = (s0.buriedWire ?? 0) + 1;}
@@ -114,7 +114,7 @@ try {
             // True jerk = step the entity's own velocity can't explain.
             // Jet bursts legitimately reach 40m/s+; a pop is measured
             // distance minus what server velocity predicts over dt.
-            // During dead reckoning the sim velocity is truth — the last
+            // During dead reckoning the sim velocity is truth - the last
             // wire velocity is stale and would undercount real speed.
             const v = rp.isSimulating ? rp.velocity : (rp.serverVelocity ?? rp.velocity);
             const sv = rp.interpSimVel;
@@ -139,7 +139,7 @@ try {
     return true;
   })()`);
   const tier = await c.test<string>(`t.networkManager.transportTier ?? t.networkManager.ws?.tier`);
-  // WT_FIRE=1: the soak client fights — real-input fire loop aimed at
+  // WT_FIRE=1: the soak client fights - real-input fire loop aimed at
   // live remotes, cycling weapon classes. Without this the local
   // prediction→claim→echo path (trajDiv-self, damage echoes, self-shove)
   // stays unmeasured: an AFK client only audits remote replicas.
@@ -158,7 +158,7 @@ try {
         const wids = [1, 1, 2, 6, 3]; // disc-heavy + chaingun/plasma/mortar
         const wid = wids[Math.floor(Math.random() * wids.length)];
         const def = weaponDef(wid);
-        // The server enforces per-weapon cadence — onWeaponFire skips the
+        // The server enforces per-weapon cadence - onWeaponFire skips the
         // input cooldown, so the harness must pace itself or every reject
         // is self-inflicted noise.
         const now = performance.now();
@@ -173,10 +173,10 @@ try {
       }, 400);
       return true;
     })()`);
-    console.log('WT_FIRE armed — client firing at remotes');
+    console.log('WT_FIRE armed - client firing at remotes');
   }
-  console.log(`connected tier=${tier} — soaking ${SECS}s`);
-  if (tier !== 'wt') {console.log('WARN: not on wt — check server WT bind log');}
+  console.log(`connected tier=${tier} - soaking ${SECS}s`);
+  if (tier !== 'wt') {console.log('WARN: not on wt - check server WT bind log');}
   for (let t = 0; t < SECS; t += 5) {
     await new Promise((r) => setTimeout(r, 5000));
     const s = await c.test<Record<string, unknown>>(`({

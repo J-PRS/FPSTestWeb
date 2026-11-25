@@ -1,9 +1,9 @@
 /**
- * poolPolicy — the shared capacity-decay rule for the instanced pools
+ * poolPolicy - the shared capacity-decay rule for the instanced pools
  * (gibs, swarm slots, blob shadows). A burst spike grows the buffers;
  * once occupancy has held under a quarter for the idle window the pool
  * shrinks back toward its floor so peak memory isn't pinned forever.
- * Each pool owns the repack/resize mechanics — this is only the
+ * Each pool owns the repack/resize mechanics - this is only the
  * "when and to what" decision plus the idle clock.
  */
 
@@ -11,7 +11,7 @@
 export const IDLE_SHRINK_MS = 30_000;
 
 export class CapGovernor {
-  /** Last time occupancy reached a quarter of capacity — the clock that
+  /** Last time occupancy reached a quarter of capacity - the clock that
    *  keeps a steady-but-sparse pool from shrinking mid-stream. */
   private idleAt = 0;
 

@@ -1,4 +1,4 @@
-// _juggshot.ts — posedump screenshots of the juggernaut variant at
+// _juggshot.ts - posedump screenshots of the juggernaut variant at
 // several angles to eyeball mesh holes.
 import { launchClient, closeClient } from './browser.ts';
 import { mkdirSync } from 'node:fs';
@@ -9,7 +9,7 @@ try {
   const c = await launchClient(
     `http://localhost:5400/posedump.html?pmodel=${pmodel}&state=${process.env.STATE || 'idle'}&t=0.5`, {});
   await c.page.waitForFunction('window.__ready === true', { timeout: 180000 });
-  // __cam is exposed — orbit around the body for each angle.
+  // __cam is exposed - orbit around the body for each angle.
   const views: Record<string, [number, number, number, number]> = {
     front: [0, 1.4, 3.2, 1.3], back: [0, 1.4, -3.2, 1.3],
     left: [-3.0, 1.4, 0.4, 1.3], right: [3.0, 1.4, 0.4, 1.3],

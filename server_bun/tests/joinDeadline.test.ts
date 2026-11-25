@@ -16,7 +16,7 @@ function fakeWs() {
 
 interface Peek { tickLoop: { stop(): void } }
 
-// A socket that connects but never joins must not sit forever — the
+// A socket that connects but never joins must not sit forever - the
 // onOpen deadline closes it. CONFIG.joinTimeoutMs is the same knob the
 // prod path reads; the test just shrinks the window.
 describe('join deadline', () => {

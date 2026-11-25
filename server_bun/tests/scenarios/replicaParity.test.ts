@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'bun:test';
 import { mkRoom, firstPlayer, pin, replica, step } from './harness.ts';
 
-// Headless StateHash parity — the live client's DESYNC warn compares its
+// Headless StateHash parity - the live client's DESYNC warn compares its
 // replica against the server's broadcast hash; a browser was the only place
 // that check ran, so drift classes (stale health, dead rosters, liveness
 // edges) were only ever caught in production consoles. The replica eats the
@@ -18,14 +18,14 @@ describe('scenario: wire replica stays in parity with room truth', () => {
   it('a busy room streams every hashed field to parity', () => {
     const room = mkRoom({ mode: 'ctf', bots: 6,
       bases: { alpha: { x: -70, y: 60, z: 0 }, bravo: { x: 70, y: 60, z: 0 } } }, 'ctf');
-    // pin clears spawn protection — applyDamage respects protectedUntil
+    // pin clears spawn protection - applyDamage respects protectedUntil
     // and a shielded bot reads as a damage assert failing, not parity.
     for (const p of room.players.getAllPlayers().values()) {pin(room, p.id, p.position);}
     const r = replica(room);
     try {
       step(room, 20); // join records + wireIds land
       assertParity(r);
-      // Damage one bot — health is the 'echo' channel: the record must
+      // Damage one bot - health is the 'echo' channel: the record must
       // carry the new hp through or the replica hashes a stale bucket.
       const p = firstPlayer(room);
       const hpBefore = p.health;
@@ -33,7 +33,7 @@ describe('scenario: wire replica stays in parity with room truth', () => {
       expect(p.health).toBeLessThan(hpBefore);
       step(room, 4);
       assertParity(r);
-      // Kill + respawn — isDead is the 'edge' channel: a missed flip is
+      // Kill + respawn - isDead is the 'edge' channel: a missed flip is
       // the zombie-ghost class, exact-match in the hash.
       room.players.applyDamage(p.id, 500);
       step(room, 4);
@@ -41,7 +41,7 @@ describe('scenario: wire replica stays in parity with room truth', () => {
       p.isDead = false; p.health = p.maxHealth; // respawn
       step(room, 4);
       assertParity(r);
-      // Move — positions are the 'sim' channel at 1m granularity.
+      // Move - positions are the 'sim' channel at 1m granularity.
       pin(room, p.id, { x: p.position.x + 40, y: p.position.y, z: p.position.z });
       step(room, 4);
       // Stop-tier (ee824357) suppresses far+static seats' records and
@@ -51,7 +51,7 @@ describe('scenario: wire replica stays in parity with room truth', () => {
       // must wait out the heal window, not sample mid-suppression.
       step(room, 20);
       assertParity(r);
-      // Removal — playerLeft must evict, or the replica holds a ghost
+      // Removal - playerLeft must evict, or the replica holds a ghost
       // the server's hash doesn't count.
       room.removePlayerCompletely(p.id, 'test', () => {});
       step(room, 4);
@@ -62,12 +62,12 @@ describe('scenario: wire replica stays in parity with room truth', () => {
   });
 
   it('records keep flowing under suppression churn', () => {
-    // Suppressed records (sub-0.3m extrapolated drift) are legal — the
+    // Suppressed records (sub-0.3m extrapolated drift) are legal - the
     // replica keeps its last sample, which the 1m-rounded hash tolerates.
     const room = mkRoom({}, 'dm');
     room.players.addPlayer('p1', 'alpha', 'none', 'medium');
     room.players.addPlayer('p2', 'bravo', 'none', 'medium');
-    // Humans earn records only after their first position report —
+    // Humans earn records only after their first position report - 
     // production clients reach parity on unreported ids via the join
     // snapshot, a channel the replica doesn't model. Stamping the flag
     // is the honest way to say "these clients have moved".
@@ -81,7 +81,7 @@ describe('scenario: wire replica stays in parity with room truth', () => {
     try {
       step(room, 10);
       assertParity(r);
-      // Micro-jitter inside the suppression band, then a real move —
+      // Micro-jitter inside the suppression band, then a real move - 
       // parity must survive the suppressed gaps.
       const p = firstPlayer(room);
       for (let i = 0; i < 8; i++) {

@@ -1,16 +1,16 @@
-// Session/roster lifecycle conformance fuzz — the state-machine sibling
+// Session/roster lifecycle conformance fuzz - the state-machine sibling
 // of wireFuzz (egress convergence) and claimsFuzz (claim authority).
 //
 // A seeded op stream drives the REAL GameServer socket surface in-process:
 // joins, dup-joins (id theft + zombie evict), spectator seats, id-claim
 // evictions, closes (stale + live), grace-period reclaims with right and
 // forged tokens, kicks, room switches, and grace expiries. After every
-// op the five stores must agree — that's the class of bug where one
+// op the five stores must agree - that's the class of bug where one
 // store updates and four don't, resurrecting ghost seats.
 //
 // Invariants:
 //   * one seat per id: a playerId lives in at most ONE room's players
-//     OR one room's spectators — never both, never two rooms
+//     OR one room's spectators - never both, never two rooms
 //   * playerRoom/specRooms point at the room actually holding the id
 //   * connections.getConnection(id) is the LAST socket seated for it
 //   * registry.state: active ⇔ connected player, grace ⇔ disconnected
@@ -34,7 +34,7 @@ interface FakeSock {
 }
 const mkSock = (): FakeSock => ({
   data: {},
-  remoteAddress: '127.0.0.1', // loopback is join-throttle exempt — a fuzz IS a join storm
+  remoteAddress: '127.0.0.1', // loopback is join-throttle exempt - a fuzz IS a join storm
   readyState: 1,
   sent: [],
   closed: [],
@@ -70,7 +70,7 @@ describe.skipIf(!process.env.FPS_SOAK)('session lifecycle conformance fuzz', () 
       gs = new GameServer();
       const peek = gs as unknown as Peek;
       peek.tickLoop.stop();
-      peek.reconnectGraceMs = 15; // real setTimeout — tiny so expiry ops actually fire
+      peek.reconnectGraceMs = 15; // real setTimeout - tiny so expiry ops actually fire
 
       const violations: string[] = [];
       const ctx = () => `seed=${seed}`;
@@ -129,7 +129,7 @@ describe.skipIf(!process.env.FPS_SOAK)('session lifecycle conformance fuzz', () 
             } else {
               if (st !== 'grace') violations.push(`${ctx()}: disconnected player ${id} has state=${st} after ${opDesc}`);
             }
-            // The seated socket must own the current generation — a
+            // The seated socket must own the current generation - a
             // stale-gen socket still registered is how a dead socket's
             // close evicts a live session.
             if (conn && conn.data.gen !== undefined && conn.data.gen !== peek.registry.gen(id)) {
@@ -170,7 +170,7 @@ describe.skipIf(!process.env.FPS_SOAK)('session lifecycle conformance fuzz', () 
         let opDesc = 'noop';
 
         if (r < 0.30) {
-          // Join — fresh or reused id (dup-join / steal / zombie paths).
+          // Join - fresh or reused id (dup-join / steal / zombie paths).
           const sock = mkSock();
           gs!.onOpen(sock as never);
           const spec = rng() < 0.15;
@@ -181,28 +181,28 @@ describe.skipIf(!process.env.FPS_SOAK)('session lifecycle conformance fuzz', () 
           join(sock, id, roomName, { spectate: spec || undefined, token, resumeSeq: rng() < 0.4 ? Math.floor(rng() * 50) : undefined });
           opDesc = `join ${id}@${roomName}${spec ? ' spec' : ''}${token ? ' tok' : ''}`;
           await settle(id);
-          // Track whichever socket actually owns the seat post-join —
+          // Track whichever socket actually owns the seat post-join -
           // a rejected steal attempt leaves the incumbent registered.
           const seated = (peek.playerRoom.get(id) ?? peek.specRooms.get(id))?.connections.getConnection(id) as FakeSock | undefined;
           if (seated) sockets.set(id, seated);
           const st = peek.registry.state(id);
           if (st === 'active' || st === 'spectating') seatKind.set(id, st === 'active' ? 'player' : 'spec');
         } else if (r < 0.50) {
-          // Socket close — live or stale (stale = close an old socket after
+          // Socket close - live or stale (stale = close an old socket after
           // a reclaim already re-seated the id on a new one).
           const sock = sockets.get(id);
           if (sock) { gs!.onClose(sock as never); opDesc = `close ${id}`; }
           // A second close of the same socket exercises the dead-close path.
           if (sock && rng() < 0.2) { gs!.onClose(sock as never); opDesc += ' +stale-close'; }
         } else if (r < 0.60) {
-          // Kick — full teardown funnel.
+          // Kick - full teardown funnel.
           const sock = sockets.get(id);
           if (sock?.data.playerId && peek.roomOfPlayer(id)) {
             (gs as unknown as { kickPlayer(i: string): boolean }).kickPlayer(id);
             opDesc = `kick ${id}`;
           }
         } else if (r < 0.68) {
-          // Room switch on a live seat — crosses room ownership.
+          // Room switch on a live seat - crosses room ownership.
           const sock = sockets.get(id);
           if (sock && peek.roomOfPlayer(id)) {
             const target = rooms[Math.floor(rng() * rooms.length)]!;
@@ -228,7 +228,7 @@ describe.skipIf(!process.env.FPS_SOAK)('session lifecycle conformance fuzz', () 
             if (p) {
               p.lastSeen = wallMs(0);
               // The tick loop is stopped; this is the same funnel the
-              // real reaper calls (GameServer-level — it owns the
+              // real reaper calls (GameServer-level - it owns the
               // playerRoom index the room can't see).
               peek.removePlayerCompletely(room, id, 'idle');
               opDesc = `idle-reap ${id}`;
@@ -240,7 +240,7 @@ describe.skipIf(!process.env.FPS_SOAK)('session lifecycle conformance fuzz', () 
           opDesc = 'wait-grace';
         }
 
-        // Drain the command buffer manually — the tick loop is stopped.
+        // Drain the command buffer manually - the tick loop is stopped.
         for (const [, room] of peek.rooms) room.drainCommands();
         checkAll(opDesc);
       }
@@ -262,5 +262,5 @@ describe.skipIf(!process.env.FPS_SOAK)('session lifecycle conformance fuzz', () 
 
       expect(violations).toEqual([]);
     }
-  }, 60_000); // grace timers are real setTimeouts — the waits are honest
+  }, 60_000); // grace timers are real setTimeouts - the waits are honest
 });

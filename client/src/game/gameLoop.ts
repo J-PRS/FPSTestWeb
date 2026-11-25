@@ -159,8 +159,8 @@ export interface LoopState {
   lowFpsFrames: number;
   lowFpsAccum: number;
   lastFpsDump: number;
-  /** Dynamic quality levels - render cost (0=full … 5=cheapest) and CPU
-   *  cost (0=all ambient work … 2=stripped). Chosen per dump by whether
+  /** Dynamic quality levels - render cost (0=full ... 5=cheapest) and CPU
+   *  cost (0=all ambient work ... 2=stripped). Chosen per dump by whether
    *  JS phases or raster dominated the slow frames: a CPU-throttled box
    *  gains nothing from a smaller framebuffer. */
   gpuLevel: number;
@@ -735,7 +735,7 @@ function tickViewModelAndBars(deps: GameLoopDeps, st: LoopState, perf: ReturnTyp
 // toggled with ` (backquote). stats.js only renders one panel per
 // instance, so use one per metric; panels are 80px wide + 8px gap.
 function makeStatsPanels(): Stats[] {
-  // One row in the BR region stack (order 2, hud.css) — panels flow
+  // One row in the BR region stack (order 2, hud.css) - panels flow
   // left-to-right inside it; hidden/display toggles reflow the column.
   const row = document.createElement('div');
   row.id = 'stats-row';
@@ -773,7 +773,7 @@ function wireDebugKeys(deps: GameLoopDeps, perf: ReturnType<typeof createPerfHud
     installGeoNaNWatch(deps.sceneSetup.scene);
   }
   // __trailDump - merged census of every self-registered FX diag section
-  // (ribbons/vfx/inst/swarm…). Sections come from registerDiag() in the
+  // (ribbons/vfx/inst/swarm...). Sections come from registerDiag() in the
   // owning modules, so new censuses never touch this wiring.
   window.__trailDump = collectDiag;
   document.addEventListener('keydown', (e): void => {

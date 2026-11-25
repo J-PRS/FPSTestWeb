@@ -13,7 +13,7 @@ try {
     lab.state.map = 'wyrd';
     lab.refresh();
   });
-  // loadMap is async — poll until the map paint lands.
+  // loadMap is async - poll until the map paint lands.
   await client.page.waitForFunction(
     `(() => { const l = window.__maplab; return l && l.loaded === 'wyrd'; })()`,
     { timeout: 20000 }).catch(() => {});

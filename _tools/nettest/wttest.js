@@ -22,7 +22,7 @@ const CHROME = 'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe';
   });
   const page = await browser.newPage();
   page.on('console', (m) => console.log('page:', m.text()));
-  // WebTransport requires a secure context — localhost qualifies, so load
+  // WebTransport requires a secure context - localhost qualifies, so load
   // any page on the server origin before evaluating.
   await page.goto(`http://localhost:${HTTP_PORT}/health`);
 

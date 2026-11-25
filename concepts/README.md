@@ -1,7 +1,7 @@
-# Concepts — design philosophy (point-in-time)
+# Concepts - design philosophy (point-in-time)
 
 These are design-philosophy notes for Anabatic. Most are baseline 2026-09-27 and
-have not been re-verified against the current code — **treat specifics as
+have not been re-verified against the current code - **treat specifics as
 stale until checked**. The living, current references are:
 
 - `_docs/2026-10-15_CAPPER_STRIKE.md` (capper)

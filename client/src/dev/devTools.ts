@@ -1,4 +1,4 @@
-// Dev-only debug wiring — extracted from main.ts (the file is size-pinned;
+// Dev-only debug wiring - extracted from main.ts (the file is size-pinned;
 // this whole block only runs on dev hosts or ?debug anyway). Called once
 // at boot when allowed, again on the menu DEBUG toggle (fps:set).
 import type * as THREE from 'three';
@@ -64,7 +64,7 @@ export async function wireDebugTools(c: DevToolsCtx): Promise<void> {
   wired = true;
   const { wireStateDebug } = await import('../core/stateDebug.js');
   wireStateDebug(stateDebugCtx(c));
-  // Headless/probe hook — the puppeteer scripts in headless-test drive off
+  // Headless/probe hook - the puppeteer scripts in headless-test drive off
   // this (spawn PlayerModels, read player.pos, aim the camera).
   window.__test = {
     player: c.player, scene: c.scene, entities: c.entities, world: c.world,
@@ -81,9 +81,9 @@ export async function wireDebugTools(c: DevToolsCtx): Promise<void> {
   window.__playRec = async (src, speed): Promise<() => void> =>
     (await import('./recPlayer.js')).playRec(c.networkManager, src, speed);
   armTelemetry();
-  // ?autopilot — the shared BotBrain steers the local player through the
+  // ?autopilot - the shared BotBrain steers the local player through the
   // real input fields, so a soak window plays itself. Same inputs a
-  // human holds — prediction + wire intents are unchanged.
+  // human holds - prediction + wire intents are unchanged.
   if (urlParams.has('autopilot')) {
     const { startBotPilot } = await import('./botPilot.js');
     window.__botpilot = { stop: startBotPilot({ player: c.player, networkManager: c.networkManager, world: c.world, terrain: c.terrain, entities: c.entities }) };

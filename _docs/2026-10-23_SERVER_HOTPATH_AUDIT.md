@@ -1,9 +1,9 @@
-# Server hot-path footgun audit — 2026-10-23
+# Server hot-path footgun audit - 2026-10-23
 
 Follow-up to the perf arc (`b8e31e93` chord-lattice, `5c08fcb5` publish-fanout,
 `e6183494` rewind amortization, `28136805` Math.hypot → dhypot*, `4c442fca`
 reconcile squared-distance fast path). This is a *read* of `server_bun/src/`
-for remaining per-tick allocations and hot-loop antipatterns — not a profile
+for remaining per-tick allocations and hot-loop antipatterns - not a profile
 run. Ordering is by expected payoff per unit of risk, not by severity.
 
 **Status legend:** `[ ]` todo · `[~]` started, unlanded · `[x]` done
@@ -26,18 +26,18 @@ export function projStep(p, dt, gravity): Vec3 {
 ```
 
 The returned pre-step position feeds swept collision (`stepContact`,
-`catchRiders`) and is read-only in every consumer —
+`catchRiders`) and is read-only in every consumer -
 `server_bun/src/projContact.ts` only does `from.x/y/z` arithmetic.
 
 Same pattern repeats inside the projectile tick itself:
 
-- `server_bun/src/RoomProjectiles.ts:308` — `proj.stuck ? Object.assign({}, p.pos) : projStep(...)`
-- `server_bun/src/RoomProjectiles.ts:309` — `this.detonate(proj, Object.assign({}, p.pos))`
+- `server_bun/src/RoomProjectiles.ts:308` - `proj.stuck ? Object.assign({}, p.pos) : projStep(...)`
+- `server_bun/src/RoomProjectiles.ts:309` - `this.detonate(proj, Object.assign({}, p.pos))`
 
 **Fix:** give `projStep` an optional `into?: Vec3` scratch and reuse one object
 per `RoomProjectiles` instance; replace the two `Object.assign({}, p.pos)` sites
 with property writes into the same scratch. `Object.assign` also walks
-enumerable keys — a literal `{x,y,z}` write is cheaper even when allocating.
+enumerable keys - a literal `{x,y,z}` write is cheaper even when allocating.
 
 **Why it's safe:** the scratch is consumed synchronously (`catchRiders` then
 `stepContact`) before the next projectile in the loop calls `projStep`, so a
@@ -52,7 +52,7 @@ form by passing nothing.
 ## 2. 55 remaining 3-arg `Math.hypot` calls  `[~]`
 
 **Partial (f7e962bd):** projContact + CombatHandler + combatBlast swept
-(16 sites — the hot projectile/fire/blast paths). Remaining warm/cold
+(16 sites - the hot projectile/fire/blast paths). Remaining warm/cold
 clusters: `botArsenal.ts` ~15, `CreatureSim.ts` ~4, `Room.ts` ~4,
 `claimLedger`/`combatAoe`/`botBeam` 1 each.
 
@@ -61,7 +61,7 @@ beamSweep, RoomMoveSim) to `dhypot2`/`dhypot3`. Remaining clusters:
 
 | File | count | hot? |
 |---|---|---|
-| `botArsenal.ts` | ~15 | bot brain is 4 Hz staggered — warm, not hot |
+| `botArsenal.ts` | ~15 | bot brain is 4 Hz staggered - warm, not hot |
 | `combatBlast.ts` | ~5 | per AOE event |
 | `CombatHandler.ts` | ~5 | per shot/damage event |
 | `projContact.ts` | ~3 | per projectile contact test |
@@ -74,7 +74,7 @@ takes three scalars. `projContact.ts` and `CombatHandler.ts` are the ones that
 compound with projectile/fire volume.
 
 **Fix:** mechanical swap to `dhypot3` / `dhypot2` (already imported in several
-of these files from the earlier migration). No behaviour change — `dhypot3` is
+of these files from the earlier migration). No behaviour change - `dhypot3` is
 the same formula.
 
 **Risk:** very low.
@@ -93,7 +93,7 @@ comment confirms). This is the fallback/envelope path.
 field into a single object literal (`{...msg, ev: seq}` is still an allocation,
 but one instead of two-into-one). Better: check whether `seq` can be appended
 during the existing serialise step. **Verify with `/wire` meter before
-touching** — if JSON fallback traffic is negligible, leave it.
+touching** - if JSON fallback traffic is negligible, leave it.
 
 **Risk:** low, but measure first.
 
@@ -101,7 +101,7 @@ touching** — if JSON fallback traffic is negligible, leave it.
 
 ## 4. Spatial grid rebuilt per tick in `RoomMoveSim`  `[x]`
 
-**Landed (f7e962bd):** persistent `gridCells` + `bodyScratch` — cells
+**Landed (f7e962bd):** persistent `gridCells` + `bodyScratch` - cells
 length-reset each tick; the per-query sort is kept verbatim (contact
 order parity). bodySource iterable reuses the scratch too.
 
@@ -122,13 +122,13 @@ all fresh garbage every tick. It is correct and bounded, and the comment
 justifies the 4 m cell size and the sort (contact order parity with the flat
 scan). But it is O(bodies) allocations per tick.
 
-**Fix:** reuse a persistent grid — flat typed arrays (`Int32Array` cell heads +
+**Fix:** reuse a persistent grid - flat typed arrays (`Int32Array` cell heads +
 linked list, or `Map` cleared with generation stamps instead of `new Map`),
 and sort only the *indices within the 3×3 ring* (bounded, small) rather than
 allocating a fresh `idx` array. Keep the sort: it is load-bearing for contact
 resolution order.
 
-**Risk:** medium — order sensitivity is documented in the comment. Land with a
+**Risk:** medium - order sensitivity is documented in the comment. Land with a
 scenario test asserting contact-order parity before/after.
 
 ---
@@ -148,7 +148,7 @@ scenario test asserting contact-order parity before/after.
 | `TickLoop.ts:427` `stateHash` flag lane | hash lane (not every tick) | |
 
 The only one on a *repeating broadcast* is `RoomFlags.snapshot()`; the rest are
-join/snapshot or low-frequency. `Room.ts:1168` needs a look — if it runs per
+join/snapshot or low-frequency. `Room.ts:1168` needs a look - if it runs per
 tick it is the expensive one.
 
 **Fix:** hand-rolled `for (const v of map.values())` + preallocated array where
@@ -175,19 +175,19 @@ and appears three times.
 **Fix:** a `scaleAoe(base, power)` helper returning the three scaled fields plus
 a reference to `base` (or a small typed struct), so no full spread.
 
-**Risk:** low — but keep the exact multiplier formula; client prediction
+**Risk:** low - but keep the exact multiplier formula; client prediction
 mirrors it and any drift desyncs the blast envelope.
 
 ---
 
 ## Checked and clean
 
-- **`TickLoop.ts`** — no `JSON`, no unbounded spreads, no per-tick clone of
+- **`TickLoop.ts`** - no `JSON`, no unbounded spreads, no per-tick clone of
   the player roster beyond the intentional `getAllPlayers().values()` walk.
 - **No `.slice()`** inside server loops.
 - **`Math.random` / `Date.now`** confined to seeding (`roomFactory`,
   `leaderboard`, `PlayerManager.spawnRng`), IDs (`resultSigner.nextMatchId`,
-  `roomDemo` filenames), and journal/trace timestamps — the sim-determinism
+  `roomDemo` filenames), and journal/trace timestamps - the sim-determinism
   gate (`shared/` bans `Date.now`/`Math.random`/`new Date` in the pre-commit
   hook) looks intact. Spot check: `RoomProjectiles.ts:266` uses `Date.now()`
   for a *trace* `t`, not sim state.
@@ -198,14 +198,14 @@ mirrors it and any drift desyncs the blast envelope.
 
 ## Suggested order
 
-1. **#1 projStep scratch** — pure win, zero behaviour change.
-2. **#2 dhypot3 sweep** — mechanical, shrinks the args-array tax in
+1. **#1 projStep scratch** - pure win, zero behaviour change.
+2. **#2 dhypot3 sweep** - mechanical, shrinks the args-array tax in
    `projContact` / `CombatHandler`.
-3. **#4 grid reuse** — biggest remaining structural allocation, but needs the
+3. **#4 grid reuse** - biggest remaining structural allocation, but needs the
    contact-order parity test.
-4. **#5** — inspect `Room.ts:1168`; fix `RoomFlags.snapshot()` only if flag
+4. **#5** - inspect `Room.ts:1168`; fix `RoomFlags.snapshot()` only if flag
    updates measure hot.
-5. **#3 / #6** — tidiness; measure with `/wire` and the AOE path before touching.
+5. **#3 / #6** - tidiness; measure with `/wire` and the AOE path before touching.
 
 ## Measurement note
 
@@ -215,14 +215,14 @@ record the phase deltas here (append a "Measured" subsection per item).
 
 ## Measured
 
-- **#1/#2/#4 (f7e962bd)** — landed together with the evScratch ring
+- **#1/#2/#4 (f7e962bd)** - landed together with the evScratch ring
   (f0ee644a) and rewind sample pool (b4fff89c); isolating each is below
   run noise (~±3% between same-shape 96-socket runs). Combined arc on
   identical load: 36.9% cpuprof'd / ~30-32% plain, 0 drops, 0 held.
-- **#3** — done cheaply instead of measuring: `frame()` stamps `ev` in
+- **#3** - done cheaply instead of measuring: `frame()` stamps `ev` in
   place (callers pass fresh literals; the `Object.assign` clone was the
   whole cost). ~1-2K allocs/s removed.
-- **#5** — inspected: `Room.ts:1168` (`reshuffleBots`) is match-end only,
-  `RoomFlags.snapshot()` is edge-triggered — cold paths, left as-is.
-- **#6** — deferred: AOE-clone rate is ~blast-rate (~50/s), below the
+- **#5** - inspected: `Room.ts:1168` (`reshuffleBots`) is match-end only,
+  `RoomFlags.snapshot()` is edge-triggered - cold paths, left as-is.
+- **#6** - deferred: AOE-clone rate is ~blast-rate (~50/s), below the
   run noise floor.

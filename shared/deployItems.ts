@@ -156,7 +156,7 @@ export const DEPLOY_ITEMS: Record<DeployKind, DeployItemDef> = {
 const NOSOLID = new Set<DeployKind>(['drone', 'nugget', 'watersphere', 'tether', 'pad', 'loiter', 'spider']);
 export function deploySolid(kind: DeployKind): boolean { return !NOSOLID.has(kind); }
 
-// Watersphere dome drag on PROJECTILES — a shell wading through the
+// Watersphere dome drag on PROJECTILES - a shell wading through the
 // pocket loses speed on every axis, exponential and submersion-scaled like
 // the body rule in movement.ts but normalized to a shell's hull instead
 // of an eye height. Applies to EVERY projectile (environmental obstacle,

@@ -1,12 +1,12 @@
 /**
- * simreplay — the desync oracle's last mile. Replays a recorded
+ * simreplay - the desync oracle's last mile. Replays a recorded
  * FPS_JOURNAL=<file.ndjson> stream into a fresh RoomMoveSim and names the
  * first hash marker where the replay splits. Deterministic through the
  * journal = the sim held; a split tick + pid context localizes the leak.
  *
  *   bun _tools/simreplay.ts path/to/match.ndjson
  *
- * The journal header carries { map, seed } — the map resolves through the
+ * The journal header carries { map, seed } - the map resolves through the
  * same spec chain a room uses (MapCatalog → spec.terrain → maps/*.bin)
  * so a replay runs on the SAME heightfield bytes the match ran on.
  * Header-less journals replay on a flat 60m field (enough for smoke).
@@ -39,7 +39,7 @@ function resolveField(): Heightfield | null {
   const scale = spec?.heightScale ?? 1;
   const wscale = spec?.tileSize;
   const binPath = terrain ? join(MAPS, terrain) : join(REPO, 'server_bun', 'heightmap.bin');
-  if (!existsSync(binPath)) { console.warn(`no terrain for map '${header.map}' (${binPath}) — replaying on flat field`); return null; }
+  if (!existsSync(binPath)) { console.warn(`no terrain for map '${header.map}' (${binPath}) - replaying on flat field`); return null; }
   return BallSim.parseHeightmap(new Uint8Array(readFileSync(binPath)), scale, wscale);
 }
 
@@ -58,6 +58,6 @@ const lastT = events.at(-1)?.t ?? 0;
 if (split === -1) {
   console.log(`CLEAN: ${events.length} events, ${lastT} ticks, ${hashes} hash markers all match (map=${header.map ?? 'flat'}, seed=${header.seed ?? '-'})`);
 } else {
-  console.log(`SPLIT at tick ${split}: replayed hash diverged (map=${header.map ?? 'flat'}, seed=${header.seed ?? '-'}) — the desync is between marker ${split - 50} and ${split}`);
+  console.log(`SPLIT at tick ${split}: replayed hash diverged (map=${header.map ?? 'flat'}, seed=${header.seed ?? '-'}) - the desync is between marker ${split - 50} and ${split}`);
   process.exit(1);
 }

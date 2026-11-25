@@ -1,4 +1,4 @@
-// hillshade.js — render a heightfield .bin as a hillshaded relief PNG, so
+// hillshade.js - render a heightfield .bin as a hillshaded relief PNG, so
 // terrain SHAPE (bowls, ridges, runs) is judgeable at a glance.
 //   bun _tools/mapbake/hillshade.js <bin> [<out.png>]
 // Reads the sibling <name>.json for heightScale/tileSize. Output defaults to
@@ -79,7 +79,7 @@ for (let y = 0; y < h; y += 1) {
     // elevation ramp from the byte value directly
     const el = data[i] / 255;
     let c = ramp(el);
-    // Sea tint below the requested water level — a flat wash so the shelf
+    // Sea tint below the requested water level - a flat wash so the shelf
     // and deep floor still show their relief through it.
     if (Number.isFinite(waterM) && hC < waterM) {
       const deep = Math.min(1, (waterM - hC) / 12);

@@ -490,7 +490,7 @@ RibbonTrail.nanPushes += 1;
       const spatial = d >= BREAK_M;
       this.jumpcuts += spatial ? 1 : 0;
       // Driver-managed ribbons skip the warn: the driver's dt-scaled
-      // maxStep is the declared jump authority — a catch-up frame
+      // maxStep is the declared jump authority - a catch-up frame
       // (cell drain after jank) is legal travel to the driver but
       // exceeds this fixed BREAK_M, and the same class warned forever
       // without naming an owner. Unmanaged owners keep the canary.
@@ -597,7 +597,7 @@ RibbonTrail.nanPushes += 1;
     this.time += dt;
     // Two independent scales: ramp scales WIDTH only (a spawn-grow);
     // lod scales life+width (the distance cull). Sharing one field let
-    // the ramp collapse effLife to ~2% — every sample pushed during the
+    // the ramp collapse effLife to ~2% - every sample pushed during the
     // ramp faded black inside a frame and liveFrom skipped it forever,
     // leaving a dead leading segment that made the trail pop in mid-air.
     const ramp = this.rampDur > 0 ? Math.min(1, this.rampFrom + (1 - this.rampFrom) * (this.time / this.rampDur)) : 1;
@@ -638,12 +638,12 @@ RibbonTrail.nanPushes += 1;
   // px[head] is re-pinned to follow each frame, so follow-vs-head
   // stays ~0 while the head walks arbitrarily far from the previous
   // real sample, stretching one segment across the map.
-  // No weld: the strip draws ONLY committed worldpoints — a re-pinned
+  // No weld: the strip draws ONLY committed worldpoints - a re-pinned
   // head follows _rpos through renderOffset decays and paints blend-
   // direction chords (the "trail pointing the wrong way"). Pushes
   // commit every 0.5m of travel, so the tip lags at most ~half a
-  // meter of fresh history — invisible next to a moving body.
-  // True when a jump was cut — caller returns early.
+  // meter of fresh history - invisible next to a moving body.
+  // True when a jump was cut - caller returns early.
   private followGap(): boolean {
     const prev = this.count > 1 ? (this.head - 1 + MAX_SAMPLES) % MAX_SAMPLES : this.head;
     const jx = this.follow!.x + this._ox - this.px[prev]!;

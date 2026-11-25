@@ -22,14 +22,14 @@ const _e = new THREE.Euler();
 const _s = new THREE.Vector3();
 
 // Part indices into the grub swarm - order must match grubParts().
-const PART_SEG = 0;   // six instances per grub: slot*6+i — segments animate independently
-const PART_EYE = 1;   // two per grub — tiny dark eyes on the head capsule
-const PART_LEG = 2;   // six per grub — 3 pairs of thoracic stubs behind the head
+const PART_SEG = 0;   // six instances per grub: slot*6+i - segments animate independently
+const PART_EYE = 1;   // two per grub - tiny dark eyes on the head capsule
+const PART_LEG = 2;   // six per grub - 3 pairs of thoracic stubs behind the head
 const SEGS_PER = 6;
 const EYES_PER = 2;
 const LEGS_PER = 6;
 
-// One shared lobe — instanced 5× per grub. The scarab-larva silhouette
+// One shared lobe - instanced 5× per grub. The scarab-larva silhouette
 // (fat blunt rear, small dark head capsule) comes from per-instance scale
 // in writeInstances, not the geometry. Detail-1 icosphere: the lobes must
 // read ROUND and juicy, not faceted like the snake's diamond plates.
@@ -42,14 +42,14 @@ function segGeo(): THREE.BufferGeometry {
   return _segGeo;
 }
 const _eyeGeo = new THREE.PlaneGeometry(1, 1);
-// Thoracic leg stub — scarab grubs carry 3 pairs of short jointed legs
+// Thoracic leg stub - scarab grubs carry 3 pairs of short jointed legs
 // right behind the head capsule. A fat toe pointing down-forward is the
 // whole read at this scale.
 let _legGeo: THREE.ConeGeometry | null = null;
 function legGeo(): THREE.BufferGeometry {
   if (!_legGeo) {
     _legGeo = new THREE.ConeGeometry(0.09, 0.3, 5);
-    _legGeo.rotateX(Math.PI * 0.75); // apex down-forward — a stubby toe
+    _legGeo.rotateX(Math.PI * 0.75); // apex down-forward - a stubby toe
   }
   return _legGeo;
 }
@@ -58,10 +58,10 @@ let _bodyMat: THREE.MeshLambertMaterial | null = null;
 let _eyeMat: THREE.MeshBasicMaterial | null = null;
 let _legMat: THREE.MeshLambertMaterial | null = null;
 
-/** Swarm part table — registered once in swarms.initSwarms. */
+/** Swarm part table - registered once in swarms.initSwarms. */
 export function grubParts(): SwarmPart[] {
   if (!_bodyMat) {_bodyMat = new THREE.MeshLambertMaterial({
-    color: 0xFF_FF_FF, // smooth — a grub is soft tissue, facets read as rock
+    color: 0xFF_FF_FF, // smooth - a grub is soft tissue, facets read as rock
   });}
   if (!_eyeMat) {_eyeMat = new THREE.MeshBasicMaterial({
     map: getGlowTexture(), color: 0x33_22_11, transparent: true, blending: THREE.AdditiveBlending,
@@ -76,9 +76,9 @@ export function grubParts(): SwarmPart[] {
 }
 
 /**
- * Grub — the most mundane thing alive. A fat pale maggot that inches
+ * Grub - the most mundane thing alive. A fat pale maggot that inches
  * toward you and pops. Exists to be shot; the nuggets are the point.
- * Renders into the shared grub swarm — owns no meshes.
+ * Renders into the shared grub swarm - owns no meshes.
  */
 export class Grub implements Targetable, SwarmSlotOwner {
   readonly id: number;
@@ -91,8 +91,8 @@ export class Grub implements Targetable, SwarmSlotOwner {
   health: number;
   maxHealth: number;
   radius: number;
-  color = new THREE.Color(0xDE_D4_B4); // waxy cream — real white grubs are brighter than khaki
-  readonly debrisKind = 'goo' as const; // pops into pulp — deeply satisfying
+  color = new THREE.Color(0xDE_D4_B4); // waxy cream - real white grubs are brighter than khaki
+  readonly debrisKind = 'goo' as const; // pops into pulp - deeply satisfying
   readonly dieCue = 'splat' as const;
   readonly ichor = 0x7F_B4_E8; // pale blue grub juice
   scale: number;
@@ -107,18 +107,18 @@ export class Grub implements Targetable, SwarmSlotOwner {
   private biteCd = 0;
   private stunTimer = 0;
 
-  // Burrow-in state (set by spawn) — slides up out of the ground on emerge
+  // Burrow-in state (set by spawn) - slides up out of the ground on emerge
   emergeT = 0;
   emergeDepth = 0;
   emergeRestY = 0;
 
-  // Spine trail — flat [x,z,...] newest-first, same model as the snake:
+  // Spine trail - flat [x,z,...] newest-first, same model as the snake:
   // the head leads pos and the body physically follows the path, so a
   // turn bends through the segments instead of rotating the whole blob.
   trail: number[] = [];
 
   onBite?: (grub: Grub) => void;
-  // Uber = "bloatgrub": it doesn't die, it BIRTHES — pops into live grubs
+  // Uber = "bloatgrub": it doesn't die, it BIRTHES - pops into live grubs
   onDeath?: (t: Targetable) => void;
 
   get disposed(): boolean { return this.dead; }
@@ -129,8 +129,8 @@ export class Grub implements Targetable, SwarmSlotOwner {
     this.maxHealth = uber ? GRUB_HEALTH * 4 : GRUB_HEALTH;
     this.health = this.maxHealth;
     this.radius = uber ? GRUB_RADIUS * 2.2 : GRUB_RADIUS;
-    this.scale = uber ? 3 : 0.75; // scale 3 → 3 nuggets — the fat piñata pays out
-    if (uber) {this.color.set(0xD8_A8_60);} // bloated amber — reads pregnant
+    this.scale = uber ? 3 : 0.75; // scale 3 → 3 nuggets - the fat piñata pays out
+    if (uber) {this.color.set(0xD8_A8_60);} // bloated amber - reads pregnant
     this.pos = pos.clone();
     const sg = terrain.getHeight(pos.x, pos.z);
     if (Number.isFinite(sg)) {this.pos.y = sg + this.radius;}
@@ -159,7 +159,7 @@ export class Grub implements Targetable, SwarmSlotOwner {
     this.steer(dt, dx, dz, distSq);
     this.vel.y = 0;
     this.pos.addScaledVector(this.vel, dt);
-    // Glued to the dirt — a maggot doesn't hop
+    // Glued to the dirt - a maggot doesn't hop
     const tg = terrain.getHeight(this.pos.x, this.pos.z);
     if (Number.isFinite(tg)) {this.groundY = tg;}
     this.pos.y = this.groundY + this.radius;
@@ -175,7 +175,7 @@ export class Grub implements Targetable, SwarmSlotOwner {
       let dyaw = want - this.yaw;
       while (dyaw > Math.PI) {dyaw -= Math.PI * 2;}
       while (dyaw < -Math.PI) {dyaw += Math.PI * 2;}
-      this.yaw += dyaw * Math.min(1, 3 * dt); // sluggish turn — it oozes around
+      this.yaw += dyaw * Math.min(1, 3 * dt); // sluggish turn - it oozes around
     }
     this.pushTrail();
     this.writeInstances(terrain);
@@ -194,7 +194,7 @@ export class Grub implements Targetable, SwarmSlotOwner {
   }
 
   // Burrow emerge: rises out of the ground on an ease-out curve. True
-  // while emerging — caller skips the rest of update.
+  // while emerging - caller skips the rest of update.
   private tickEmerge(dt: number, terrain: Terrain): boolean {
     if (this.emergeT <= 0) {return false;}
     this.emergeT -= dt;
@@ -206,7 +206,7 @@ export class Grub implements Targetable, SwarmSlotOwner {
     return true;
   }
 
-  // Record the head's traveled path — flat [x,z,...], newest first.
+  // Record the head's traveled path - flat [x,z,...], newest first.
   // The head rides ~1.05r ahead of pos; segments sit at fixed arc-lengths
   // behind it, so the body traces the curve the head actually took.
   private static BODY_LEN = 2.1;   // radius units, tail→head
@@ -259,7 +259,7 @@ export class Grub implements Targetable, SwarmSlotOwner {
     out.z = bz + (pz / pl) * (d - acc);
   }
 
-  private groundY = 0; // terrain height at center — segment heights are deltas from this
+  private groundY = 0; // terrain height at center - segment heights are deltas from this
 
   private writeInstances(terrain: Terrain): void {
     if (!this.hasSlots) {return;}
@@ -268,12 +268,12 @@ export class Grub implements Targetable, SwarmSlotOwner {
     const slot = this.swarmSlot;
     const r = this.radius;
 
-    // Peristaltic crawl — a scarab grub doesn't slither, it TELESCOPES:
+    // Peristaltic crawl - a scarab grub doesn't slither, it TELESCOPES:
     // a radial squeeze + forward stretch travels rear→front, each lobe
     // narrowing while it slides ahead then swelling fat again. The body
     // shape itself comes from the trail: the head leads, each lobe sits
     // at a fixed arc-length behind it along the recorded path, and
-    // samples its own ground height — a turn physically curls the body.
+    // samples its own ground height - a turn physically curls the body.
     const spd = Math.hypot(this.vel.x, this.vel.z);
     const crawl = Math.min(1, spd / GRUB_SPEED); // wave freezes when still
     const fr = this.flash > 0 ? 4 : 1;
@@ -291,7 +291,7 @@ export class Grub implements Targetable, SwarmSlotOwner {
       const radial = 1 - 0.16 * sq * crawl;
       const telesc = 0.11 * Math.cos(phase) * crawl;
       const lift = Math.max(0, Math.sin(phase + 0.6)) * 0.1 * crawl;
-      // Slight lateral weave — a wet body wobbles, it doesn't snake
+      // Slight lateral weave - a wet body wobbles, it doesn't snake
       const lat = Math.sin(this.animT * 3.5 * crawl - i * 0.8) * 0.05 * crawl;
       // Spine position: arc-length behind the head along the trail.
       // Peristaltic offsets then apply in the segment's OWN tangent frame.
@@ -310,8 +310,8 @@ export class Grub implements Targetable, SwarmSlotOwner {
       const wr = PROFILE[i]! * radial; // world scale of the lobe
       segX[i] = wx; segZ[i] = wz;
       segR[i] = 0.6 * wr * r;
-      // Belly seat: lobe y-radius is 0.6·0.88·P·r ≈ 0.53·P·r — this
-      // offset puts the underside ~1–2cm into the dirt (contact, not
+      // Belly seat: lobe y-radius is 0.6·0.88·P·r ≈ 0.53·P·r - this
+      // offset puts the underside ~1 - 2cm into the dirt (contact, not
       // float): fatter lobes sit higher AND deeper at once.
       const ly = segGround + r * (0.2 + 0.26 * PROFILE[i]!) + r * (hump + lift + rearing);
       segY[i] = ly;
@@ -320,7 +320,7 @@ export class Grub implements Targetable, SwarmSlotOwner {
       _local.compose(_p.set(wx, ly, wz), _q, _s.setScalar(wr * r));
       swarm.setMatrix(PART_SEG, slot * SEGS_PER + i, _local);
       // Three-tone grub: ORANGE-brown chitin head capsule, pale juicy
-      // thorax/abdomen, and a dusky rear lobe — the translucent tail
+      // thorax/abdomen, and a dusky rear lobe - the translucent tail
       // showing gut contents that real white grubs wear.
       const headCap = t > 0.99 ? 0.62 : 1;
       const gutDark = t < 0.01 ? 0.68 : 1;
@@ -331,7 +331,7 @@ export class Grub implements Targetable, SwarmSlotOwner {
         this.color.b * fr * shad * (headCap < 1 ? 0.45 : 1));
     }
 
-    // Two dark bead eyes on the head capsule — ride the head lobe's own
+    // Two dark bead eyes on the head capsule - ride the head lobe's own
     // tangent frame so they stay put while the body bends.
     {
       const hx = segX[SEGS_PER - 1]!, hy = segY[SEGS_PER - 1]!, hz = segZ[SEGS_PER - 1]!;
@@ -356,7 +356,7 @@ export class Grub implements Targetable, SwarmSlotOwner {
     getShadows()?.set(this, this.pos, r * 1.2, 0.3);
   }
 
-  // Three pairs of stub legs under the thorax — interpolated along the
+  // Three pairs of stub legs under the thorax - interpolated along the
   // two lobes behind the head capsule so they ride the same wave the
   // body does. Base stays buried inside the lobe, the rolled cone tip
   // is the only part that clears the silhouette. Side = the spine's
@@ -394,7 +394,7 @@ export class Grub implements Targetable, SwarmSlotOwner {
     this.flash = 0.15;
     if (this.health <= 0) {
       this.dead = true;
-      this.onDeath?.(this); // bloatgrub births on pop — wired in entities
+      this.onDeath?.(this); // bloatgrub births on pop - wired in entities
       return true;
     }
     return false;
@@ -402,7 +402,7 @@ export class Grub implements Targetable, SwarmSlotOwner {
 
   applyKnockback(from: THREE.Vector3, force: number): void {
     _dir.copy(this.pos).sub(from).normalize();
-    this.vel.addScaledVector(_dir, force * 0.8); // squishy mass — slides, doesn't fly
+    this.vel.addScaledVector(_dir, force * 0.8); // squishy mass - slides, doesn't fly
     this.stunTimer = GRUB_STUN;
   }
 

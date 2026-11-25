@@ -6,7 +6,7 @@ import { MatchJournal } from '../../src/matchJournal.ts';
 // the status page leans on.
 
 describe('scenario: match journal', () => {
-  it('ring caps at 100 entries — oldest evict, newest last', () => {
+  it('ring caps at 100 entries - oldest evict, newest last', () => {
     const j = new MatchJournal();
     for (let i = 0; i < 130; i++) {
       j.recordEnd({ room: 'r', mode: 'ffa', winner: `w${i}`, scores: { a: i } });

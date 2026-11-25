@@ -9,7 +9,7 @@ const CTF_SPEC = resolveMapSpec({
 });
 
 function ctfRoom() {
-  return new Room('t', null, '', CTF_SPEC); // no field — spec y stands
+  return new Room('t', null, '', CTF_SPEC); // no field - spec y stands
 }
 
 function addAt(room: Room, id: string, team: 'alpha' | 'bravo', x: number, z = 0) {
@@ -20,7 +20,7 @@ function addAt(room: Room, id: string, team: 'alpha' | 'bravo', x: number, z = 0
 }
 
 describe('RoomFlags', () => {
-  it('exists for every flag mode — baseless maps auto-place both stands', () => {
+  it('exists for every flag mode - baseless maps auto-place both stands', () => {
     expect(ctfRoom().flags).not.toBeNull();
     expect(new Room('n', null, '', resolveMapSpec({ mode: 'nuggets' })).flags).toBeNull();
     const bare = new Room('m', null, '', resolveMapSpec({ mode: 'ctf' })).flags;
@@ -122,7 +122,7 @@ describe('RoomFlags', () => {
     const room = ctfRoom();
     const p = addAt(room, 'p1', 'alpha', 70, 0);
     room.tickFlags(0.05); // grab bravo's flag
-    // Face +x, level pitch — the toss must fly toward +x, not where a
+    // Face +x, level pitch - the toss must fly toward +x, not where a
     // hostile client might claim.
     p.rotation.yaw = Math.PI / 2; // forward = (sin yaw, ?, cos yaw) = +x
     p.rotation.pitch = 0;
@@ -132,34 +132,34 @@ describe('RoomFlags', () => {
     expect(f.carrier).toBeNull();
     expect(f.vel.x).toBeGreaterThan(15); // ~FLAG_THROW_SPEED along aim
     expect(Math.abs(f.vel.z)).toBeLessThan(1);
-    // Ballistic tick owns it from here — the arc lands away from the
+    // Ballistic tick owns it from here - the arc lands away from the
     // toss. The thrower stands still inside the ring the whole flight:
     // airborneBy keeps him from instantly re-catching his own throw.
     for (let t = 0; t < 1.5; t += 0.05) room.flags!.tick(0.05);
     expect(f.state).toBe('dropped');
-    // FLAG_THROW_SPEED bleeds off at FLAG_FRICTION — the toss is a
+    // FLAG_THROW_SPEED bleeds off at FLAG_FRICTION - the toss is a
     // hand-off arc (~4m), not a Hail Mary.
     expect(f.pos.x).toBeGreaterThan(73);
-    // Settled — the thrower may re-grab it like anyone else.
+    // Settled - the thrower may re-grab it like anyone else.
     p.position = { x: f.pos.x, y: f.pos.y, z: f.pos.z };
     room.flags!.tick(0.05);
     expect(f.state).toBe('carried');
     expect(f.carrier).toBe('p1');
   });
 
-  it('pitch aims the toss — looking up lobs, looking down dumps', () => {
+  it('pitch aims the toss - looking up lobs, looking down dumps', () => {
     const room = ctfRoom();
     const p = addAt(room, 'p1', 'alpha', 70, 0);
     room.tickFlags(0.05);
     p.rotation.yaw = 0; // +z
-    p.rotation.pitch = 0.8; // up — same convention as getAimDir (sin(pitch) = +y)
+    p.rotation.pitch = 0.8; // up - same convention as getAimDir (sin(pitch) = +y)
     room.flags!.throwFor('p1');
     const f = [...room.flags!.flags.values()].find((f) => f.team === 'bravo')!;
     expect(f.vel.y).toBeGreaterThan(10); // strong vertical component
     expect(f.vel.z).toBeGreaterThan(10);
   });
 
-  it('a non-carrier cannot throw — the claim is a no-op', () => {
+  it('a non-carrier cannot throw - the claim is a no-op', () => {
     const room = ctfRoom();
     const p1 = addAt(room, 'p1', 'alpha', 70, 0);
     addAt(room, 'p2', 'alpha', 0, 0);
@@ -184,7 +184,7 @@ describe('RoomFlags', () => {
   });
 
   it('reset also wipes the match-boundary event logs', () => {
-    // §2.89 — cap/grab/ret logs grew for the room's life; readers window
+    // §2.89 - cap/grab/ret logs grew for the room's life; readers window
     // by runStart so the wipe is the only bound. A future log added
     // without a reset hop fails here instead of growing silently.
     const room = ctfRoom();

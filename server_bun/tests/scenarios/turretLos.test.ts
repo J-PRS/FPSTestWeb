@@ -7,7 +7,7 @@ describe('scenario: turret respects walls', () => {
       mode: 'tdm', bots: 2,
       bases: { alpha: { x: -70, y: 60, z: 0 }, bravo: { x: 70, y: 60, z: 0 } },
       // Solid slab between the turret (x=1) and the enemy (x=20).
-      // pos.y is the box's BASE, not its center — base 25 + height 12
+      // pos.y is the box's BASE, not its center - base 25 + height 12
       // spans y 25..37 across the ~31.5 sightline.
       structures: [{ kind: 'wall', pos: { x: 10, y: 25, z: 0 }, size: { x: 1, y: 12, z: 12 } }],
     }, 'tdm');
@@ -23,7 +23,7 @@ describe('scenario: turret respects walls', () => {
       pin(room, bravo.id, { x: 20, y: 31, z: 0 });
       step(room, 1);
     }
-    // LOS is the invariant — other live bots still fight through the scrum
+    // LOS is the invariant - other live bots still fight through the scrum
     // (self-splash off their own deploys etc.) so health isn't asserted.
     expect(w.count('turretShot')).toBe(0);
   });

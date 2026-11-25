@@ -1,7 +1,7 @@
-// nativeperf — perf.ts-style sampling INSIDE the electrobun WebView2 window.
+// nativeperf - perf.ts-style sampling INSIDE the electrobun WebView2 window.
 // Points CLIENT_URL at a spawned e2e stack, exposes WebView2's CDP port via
 // WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS, attaches puppeteer, samples rAF
-// deltas + __perf phases + __gpuPass GPU ms — same metrics as perf.ts.
+// deltas + __perf phases + __gpuPass GPU ms - same metrics as perf.ts.
 //   bun _tools/e2e/_nativeperf.ts [map] [--secs 15] [--uncap]
 import puppeteer from 'puppeteer-core';
 import { upStack } from './env.ts';

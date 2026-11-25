@@ -49,5 +49,5 @@ async function pump(ws: any, pc: any) {
 }
 void pump(wsA, pcA); void pump(wsB, pcB);
 const ok = await Promise.race([done, new Promise<boolean>((r) => setTimeout(() => r(false), 15000))]);
-log(ok ? 'HOLE PUNCH OK — datachannel open' : 'PUNCH FAILED');
+log(ok ? 'HOLE PUNCH OK - datachannel open' : 'PUNCH FAILED');
 process.exit(ok ? 0 : 1);

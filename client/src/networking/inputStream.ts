@@ -8,13 +8,13 @@ type MoveRotation = { yaw: number; pitch: number };
 
 /** Change-only input stream for client-side prediction. Every transmitted
  *  input edge lands in a bounded journal so a server correction can rewind
- *  to the echoed state and replay seq > its last consumed inputSeq —
+ *  to the echoed state and replay seq > its last consumed inputSeq - 
  *  CFWK-style input replay so missed packets converge instead of
  *  re-diverging. */
 export class InputStream {
   private lastSentInput = '';
   private inputSeq = 0;
-  // Last transmitted input payload + rotation — an inputSync resend
+  // Last transmitted input payload + rotation - an inputSync resend
   // re-emits exactly this (the change-only stream's current edge).
   private lastInputState: MoveInput | null = null;
   private lastInputRotation: MoveRotation = { yaw: 0, pitch: 0 };
@@ -22,12 +22,12 @@ export class InputStream {
   private inputJournal: { seq: number; t: number; input: MoveInput }[] = [];
   private static readonly INPUT_JOURNAL_MAX = 128;
 
-  /** Held input state for the volatile position frame — the superseding
+  /** Held input state for the volatile position frame - the superseding
    *  datagram input path: every frame carries the current held state, so
    *  on unordered/lossy lanes a dropped packet costs nothing. */
   held(): MoveInput | null { return this.lastInputState; }
 
-  /** Current input sequence — rides inside the binary position frame so
+  /** Current input sequence - rides inside the binary position frame so
    *  the server can order input edges against position reports. */
   get seq(): number { return this.inputSeq; }
 
@@ -45,7 +45,7 @@ export class InputStream {
     this.inputSeq += 1;
     const seq = this.inputSeq;
     // In-packet redundancy: the previous edge rides along so a single
-    // lost packet heals instantly instead of via the watchdog RTT —
+    // lost packet heals instantly instead of via the watchdog RTT - 
     // the server's seq gates make the double-apply a no-op on both land.
     // ageMs stamps each edge with "fired N ms before send" - the server
     // slices its tick window by real edge times, so a press+release
@@ -60,7 +60,7 @@ export class InputStream {
   }
 
   /** Hard-tolerance answer: the server's consumed input watermark fell
-   *  behind ours across several reports — an edge died in flight. Re-emit
+   *  behind ours across several reports - an edge died in flight. Re-emit
    *  the current input with a fresh seq so the shadow converges. */
   resend(lastSeq: number, send: (m: ClientMessage) => void, connected: boolean): void {
     if (!this.lastInputState || !connected) {return;}
@@ -71,11 +71,11 @@ export class InputStream {
     send({ type: 'inputMove', seq, input: Object.assign({}, this.lastInputState), rotation: this.lastInputRotation });
   }
 
-  /** Journal entries with seq > `after` — what the server hadn't consumed
+  /** Journal entries with seq > `after` - what the server hadn't consumed
    *  when it issued a correction. Also prunes consumed entries.
    *  `gapMs` (the correction's round-trip window): the journal is
    *  change-only, so the input HELD since the last edge is nowhere in
-   *  it — without re-seeding it, a correction while holding steady keys
+   *  it - without re-seeding it, a correction while holding steady keys
    *  finds an empty journal and hard-snaps instead of replaying. The
    *  held input is re-entered at (now - gapMs) so it governs the gap. */
   inputsAfter(after: number, gapMs = 0): { t: number; input: MoveInput }[] {
@@ -95,7 +95,7 @@ export class InputStream {
   }
 
   /** Reconnect epoch boundary: the journaled seqs and the change-only
-   *  send state belong to the dead lane's room — kept, they'd replay
+   *  send state belong to the dead lane's room - kept, they'd replay
    *  wrong-room inputs into the next correction and suppress the first
    *  real inputMove edge. inputSeq stays monotonic (the new room orders
    *  on it; higher is valid, lower would drop). */

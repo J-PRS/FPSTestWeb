@@ -3,7 +3,7 @@ import { mkRoom, step, pin, freeze, watch, twoPlayers } from './harness.ts';
 import { WeaponType } from '../../../shared/weapons.ts';
 
 describe('scenario: ffa kill feeds the dm scoreboard', () => {
-  it('a dm kill bumps the shooter\'s ffaScore — teamScore never fires', () => {
+  it('a dm kill bumps the shooter\'s ffaScore - teamScore never fires', () => {
     const room = mkRoom({ mode: 'dm', bots: 2 }, 'dm');
     const w = watch(room);
     const [killer, target] = twoPlayers(room);

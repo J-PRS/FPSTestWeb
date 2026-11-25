@@ -1,10 +1,10 @@
-// genhills.js — a grassland DM heightfield with real erosion history.
+// genhills.js - a grassland DM heightfield with real erosion history.
 //
 // hills.bin was the crudest generator (3 fixed octaves, 0.38 gain, no
 // normalize) => a smooth low-relief plate: 59m relief, sd 9m, 18deg mean
 // slope, 0% steep, byte range 81/255. This rebuilds it with the same
 // periodic fBm/ridged base the good maps use PLUS a thermal (talus) pass
-// and a Beyer raindrop hydraulic pass — the two stages that make terrain
+// and a Beyer raindrop hydraulic pass - the two stages that make terrain
 // read as terrain instead of noise. Everything stays periodic so the
 // RepeatWrapping clipmap never seams.
 //
@@ -52,14 +52,14 @@ function noise(u, v, cells, oct) {
 }
 // Per-octave integer shear + per-axis cell counts: un-skewed octaves stack
 // their lattices axis-aligned, so ridge directions align into a visible
-// diamond grid. SHEAR[i]=(kx,kz) shifts u by kx*v and v by kz*u — integer
+// diamond grid. SHEAR[i]=(kx,kz) shifts u by kx*v and v by kz*u - integer
 // shears keep the wrap periodic (u+kv at v=1 shifts by an integer), unlike
 // rotation or fractional stretch which seam the clipmap tile. Per-axis
 // cell counts give drift-aligned anisotropy without breaking the wrap.
 const SHEAR = [[0, 0], [1, 0], [0, 2], [-2, 1], [3, -1]];
 const OCTX = [3, 7, 16, 37, 79], OCTZ = [5, 11, 23, 53, 89];
 // Amplitude tilts toward the big octaves: Tribes skiing wants long
-// unbroken descents and launchable lips — jagged fine detail is dead
+// unbroken descents and launchable lips - jagged fine detail is dead
 // speed. The belt path adds the ridged term for crests; the 79/89-cell
 // octaves stay tiny so they texture, not chatter, the runs.
 const AMP = [1, 0.62, 0.38, 0.20, 0.08];
@@ -69,7 +69,7 @@ function octUV(u, v, i) {
 }
 function noiseAn(u, v, i, seed) {
   const [pu, pv] = octUV(u, v, i);
-  // per-axis lattice: texels px=OCTX[i], pz=OCTZ[i] — still wraps at u=1
+  // per-axis lattice: texels px=OCTX[i], pz=OCTZ[i] - still wraps at u=1
   // because both counts are integers.
   const cx = OCTX[i], cz = OCTZ[i];
   const x = pu * cx, z = pv * cz;
@@ -98,10 +98,10 @@ for (let z = 0; z < N; z += 1) {
     const f = fbm(wu, wv), r = ridged(wu, wv);
     // Regional terrain classes, not amplitude scaling: the mask picks
     // between a smooth rolling plain (low fBm, damped high octaves) and
-    // a ridged mountain belt — real grasslands are plains NEXT TO hill
+    // a ridged mountain belt - real grasslands are plains NEXT TO hill
     // country, not the same bumps louder. Escalade's "floor+peaks" shape
     // without pinning a level.
-    // 3 cells per tile (period 1) — a 0.5 scale would shift 1.5 cells per
+    // 3 cells per tile (period 1) - a 0.5 scale would shift 1.5 cells per
     // wrap and seam the clipmap.
     const mask = noise(u + 3.1, v + 7.4, 3, 7);
     const belt = smoothstep01(mask, 0.35, 0.75);

@@ -4,7 +4,7 @@ import { WEAPONS, WeaponType } from '../../../shared/weapons.js';
 
 import type { ProjectileConfig } from './types.js';
 
-// Shocklance — a slot entry + stat/color lookup, never instantiated as a
+// Shocklance - a slot entry + stat/color lookup, never instantiated as a
 // Projectile. The zap is a one-shot hitscan in combat/shocklance.ts;
 // ballistic fields are inert but present so the type is satisfied.
 const S = WEAPONS[WeaponType.Shocklance];
@@ -25,7 +25,7 @@ export const SHOCKLANCE_CONFIG: ProjectileConfig = {
   aoeDamage: S.aoeDamage,
   aoeRadius: S.aoeRadius,
   vfx: 'arc',
-  damageColor: '#c080ff', // plasma violet — distinct from the LG's blue
+  damageColor: '#c080ff', // plasma violet - distinct from the LG's blue
   trailColors: [new THREE.Color(0.75, 0.5, 1)],
   trailParticlesPerUnit: 0,
   trailLifeMin: 0,
@@ -49,6 +49,6 @@ export const SHOCKLANCE_CONFIG: ProjectileConfig = {
   meshStartScale: 1,
   terrainOffset: 0,
   maxLifetime: 0.3,
-  needsServerTracking: false, // no projectile id — the intent resolves on the server ray
+  needsServerTracking: false, // no projectile id - the intent resolves on the server ray
   noExplosion: true,
 };

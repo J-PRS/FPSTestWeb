@@ -1,4 +1,4 @@
-/** _vmportrait.ts — aspect-aware viewmodel probe: boot a spawned stack,
+/** _vmportrait.ts - aspect-aware viewmodel probe: boot a spawned stack,
  * screenshot landscape, resize to phone portrait, screenshot again. The
  * gun must stay in frame at ~60% of half-width both ways. */
 import { launchClient, closeClient } from './browser.ts';

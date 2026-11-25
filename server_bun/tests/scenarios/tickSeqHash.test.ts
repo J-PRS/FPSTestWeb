@@ -32,7 +32,7 @@ describe('scenario: state hash tags, never consumes, tickSeq', () => {
 
     const hashes = sent.filter((m) => m.type === 'stateHash') as Extract<ServerMessage, { type: 'stateHash' }>[];
     expect(hashes.length).toBe(2);
-    // The old bug: each hash bumped tickSeq — the total would exceed the
+    // The old bug: each hash bumped tickSeq - the total would exceed the
     // frames sent by exactly the hash count.
     expect(room.tickSeq - seq0).toBe(frames);
     // Each hash tags the seq of the frame that already shipped.

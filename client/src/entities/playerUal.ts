@@ -19,16 +19,16 @@ interface UalSource {
 
 // Two-stage global cache: the GLB fetch/parse is shared, then the FIRST
 // live model to need clips pays the resample bake (retarget needs a
-// target skeleton — result is name-keyed data identical for every
+// target skeleton - result is name-keyed data identical for every
 // instance). Two stages because a bake bound to one disposed model must
 // not poison the cache for everyone else.
 let ualSource: Promise<UalSource[]> | null = null;
-// Baked clips are keyed per variant — a retarget's output tracks are
+// Baked clips are keyed per variant - a retarget's output tracks are
 // name-bound to the skeleton they were baked against, so robot clips
 // can't serve the mannequin's DEF-* bones.
 const bakedByVariant = new Map<string, Map<string, THREE.AnimationClip>>();
 
-/** Headless hook — _tools/animbake passes a disk-backed loader so the
+/** Headless hook - _tools/animbake passes a disk-backed loader so the
  *  same pipeline runs offline (default = GLTFLoader over fetch). */
 export interface UalBakeEnv {
   loadGltf?: (url: string) => Promise<{ scene: THREE.Object3D; animations: THREE.AnimationClip[] }>;
@@ -39,21 +39,21 @@ const SPECS: UalSpec[] = [
   // names. Each bakes with its own bone map; clips merge into one cache.
   // Robot-only: the mannequin ships its UAL set natively inside its GLB
   // and its UAL2 retarget bakes limb-axis artifacts (UE vs Rigify bone
-  // conventions) — variants filter keeps it off that path entirely.
+  // conventions) - variants filter keeps it off that path entirely.
   { id: 'ual1', url: '/assets/models/robot-anims.glb', boneMap: UAL_BONE_MAP, prefix: 'def', hip: 'defhips' },
   { id: 'ual2', url: '/assets/models/robot-anims2.glb', boneMap: UAL2_BONE_MAP, prefix: '', hip: 'pelvis', exclude: /^(armature|mannequin|root)$/i,
     mapByVariant: { polyart: POLYART_UAL2_BONE_MAP } },
-  // KevDev directional locomotion (8-dir walk/run, 5-dir sprint) — the
+  // KevDev directional locomotion (8-dir walk/run, 5-dir sprint) - the
   // strafe/backpedal clips neither UAL free tier ships. B-* rig; the
   // root/proxy/finger bones are collected but unmapped, so they cost a
   // traverse pass and nothing else.
   { id: 'kevdev', url: '/assets/models/kevdev-anims.glb', boneMap: KEVDEV_BONE_MAP, mannMap: MANNEQUIN_KEVDEV_BONE_MAP,
     prefix: 'b', hip: 'bhips', exclude: /^(broot|bspineproxy|bhandprop|bjaw|btoe)/i,
-    // Vexa's Base_Human* chain is semantically the kevdev skeleton — she
+    // Vexa's Base_Human* chain is semantically the kevdev skeleton - she
     // ships no locomotion of her own, so run/walk comes from this bake.
     // Cybersoldier's rig maps the same way (UE-style bone names).
     mapByVariant: { vexa: VEXA_KEVDEV_BONE_MAP, cybersoldier: CYBER_KEVDEV_BONE_MAP, polyart: POLYART_KEVDEV_BONE_MAP } },
-  // CyberSoldier ships zero clips of his own — kevdev covers locomotion
+  // CyberSoldier ships zero clips of his own - kevdev covers locomotion
   // only, so the mannequin's native UAL set (idle/jump/death/hit/shoot)
   // retargets onto his rig to fill every non-locomotion state. Cyber-only
   // spec: the mannequin already has these clips natively and other rigs
@@ -63,10 +63,10 @@ const SPECS: UalSpec[] = [
 ];
 
 // KevDev directional clips turn the hips toward travel (authored "run
-// that way" — measured: Left -100°, Right +87°, Back +168° on the hip's
+// that way" - measured: Left -100°, Right +87°, Back +168° on the hip's
 // world yaw). Unwinding ONLY the hips re-faces the whole torso at once:
 // the authored spine lean-twist and neck counter-turn are exactly the
-// strafe-lean flavor we want to keep — twisting spine001 by the same
+// strafe-lean flavor we want to keep - twisting spine001 by the same
 // delta was the earlier inverted-chest bug.
 const DIRCLIP_YAW: Record<string, number> = {
   Forward: 0, ForwardRight: Math.PI / 4, Right: Math.PI / 2,
@@ -83,7 +83,7 @@ const UNWIND_NODES = new Set(['defhips', 'hips', 'pelvis', 'bhips']);
 
 /** Undo the hip-level body-turn on a directional clip: premultiply hip
  *  quaternion keys by Ry(-sectorYaw) mapped into the hip's PARENT frame
- *  (keys are local — a raw world-axis premultiply hits the armature's
+ *  (keys are local - a raw world-axis premultiply hits the armature's
  *  rotated frame and lies the body flat). Runs once inside the bake;
  *  the clip cache is shared across model instances. */
 function unwindDirYaw(clip: THREE.AnimationClip, model: THREE.Object3D, target: THREE.SkinnedMesh): void {
@@ -100,7 +100,7 @@ function unwindDirYaw(clip: THREE.AnimationClip, model: THREE.Object3D, target: 
     if (!fixLocal) {
       const bone = target.skeleton.getBoneByName(node);
       if (!bone?.parent) {continue;}
-      // Model-relative parent quat — same convention as the torso
+      // Model-relative parent quat - same convention as the torso
       // rest-pose offsets (model.matrixWorld stripped so its π yaw
       // doesn't bake into the correction).
       _unwindParent.setFromRotationMatrix(
@@ -125,7 +125,7 @@ function loadSources(env?: UalBakeEnv): Promise<UalSource[]> {
         : await loadGlbOrMain(mkGltfLoader(), spec.url);
       const src = gltf.scene;
       src.updateMatrixWorld(true);
-      // No meshes in the trimmed GLBs — the joints arrive as plain
+      // No meshes in the trimmed GLBs - the joints arrive as plain
       // Object3Ds. retargetClip only needs .skeleton.bones to iterate.
       const srcBones: THREE.Object3D[] = [];
       src.traverse((o): void => {
@@ -144,14 +144,14 @@ function loadSources(env?: UalBakeEnv): Promise<UalSource[]> {
     }
     return sources;
   })().catch((error): Promise<UalSource[]> => {
-    logger.warn('UAL anims failed to load — native clips only', error);
+    logger.warn('UAL anims failed to load - native clips only', error);
     ualSource = null; // let a later model retry (e.g. transient 404)
     return Promise.reject(error);
   });
   return ualSource;
 }
 
-/** Bake one source pack's clips onto the target skeleton — names map, the
+/** Bake one source pack's clips onto the target skeleton - names map, the
  *  torso rest-pose correction, hip scale, then retargetClip per clip. */
 async function bakeSource(
   { spec, src, srcBones, srcByNorm, srcHip, clips }: UalSource,
@@ -164,22 +164,22 @@ async function bakeSource(
     ?? (variant === 'mannequin' ? (spec.mannMap ?? MANNEQUIN_UAL2_BONE_MAP) : spec.boneMap);
   const names: Record<string, string> = {};
   for (const b of target.skeleton.bones) {
-    // GLTFLoader dedupes repeated node names with a `_N` suffix —
+    // GLTFLoader dedupes repeated node names with a `_N` suffix - 
     // multi-skin GLBs like class_heavy list the same joints once per
     // skin, so every bone past the first skin arrives renamed.
     const want = boneMap[b.name] ?? boneMap[b.name.replace(/_\d+$/, '')];
-    // srcByNorm keys are normBone()'d — the lookup key needs the same
+    // srcByNorm keys are normBone()'d - the lookup key needs the same
     // normalization or map values with uppercase/underscores (the cyber
     // limb names like 'upper_armL') resolve nothing: prefix+want is raw.
     const hit = want && srcByNorm.get(normBone(spec.prefix + want));
     if (hit) {names[b.name] = hit.name;}
   }
 
-  // Rest-pose correction — the load-bearing trick for mixed rigs.
+  // Rest-pose correction - the load-bearing trick for mixed rigs.
   // retarget copies the SOURCE bone's world rotation onto the target bone
   // each frame, so any bind-pose difference (mannequin T-pose vs robot
   // rest, differing bone axis conventions) bakes a constant tilt into
-  // every clip — the 'Jump_Loop face-down' artifact.
+  // every clip - the 'Jump_Loop face-down' artifact.
   // localOffsets[b] = srcRest⁻¹ × tgtRest makes rest→rest and turns the
   // animation into a DELTA applied on the robot's own skeleton.
   const localOffsets: Record<string, THREE.Matrix4> = {};
@@ -188,7 +188,7 @@ async function bakeSource(
   const qt = new THREE.Quaternion();
   for (const [tName, sName] of Object.entries(names)) {
     // Limb bones share the Blender Y-along-bone convention, so the absolute
-    // world-rotation copy is already correct for them — an offset would
+    // world-rotation copy is already correct for them - an offset would
     // convert raises into tiny rest-relative deltas and flatten them. The
     // TORSO chain (hips/abdomen/torso/neck/head) is different: the
     // mannequin's spine rest pose leans differently than the chibi robot's,
@@ -203,7 +203,7 @@ async function bakeSource(
     const sb = srcBones.find((b): boolean => b.name === sName);
     if (!tb || !sb) {continue;}
     sb.getWorldQuaternion(qs).invert();
-    // Rest quat in SKELETON space — retarget runs with
+    // Rest quat in SKELETON space - retarget runs with
     // target.matrixWorld = identity, so the model group's own π yaw must
     // be stripped, else it gets baked into every frame twice.
     qt.setFromRotationMatrix(_m1.copy(model.matrixWorld).invert().multiply(tb.matrixWorld));
@@ -213,7 +213,7 @@ async function bakeSource(
   // Hip translation scale: retargetClip writes the source hip's WORLD
   // position (in model space) multiplied by this scalar, so the ratio
   // must be world-vs-world. Local-position lengths lie on rigs whose
-  // armature carries a different axis convention — the cybersoldier's
+  // armature carries a different axis convention - the cybersoldier's
   // hip sits ~25 units down a rotated frame, and a local ratio lifted
   // his body ~7m off his capsule.
   const tgtHip = target.skeleton.bones.find((b): boolean => names[b.name] === srcHip.name);
@@ -226,7 +226,7 @@ async function bakeSource(
     ? tgtHipWorld.length() / srcHipWorld.length() : 1;
 
   // retargetClip writes the hip's model-SPACE position through the
-  // parent's world matrix — on rigs whose armature carries its own
+  // parent's world matrix - on rigs whose armature carries its own
   // convention (cyber's bones sit ~100 units under their Armature node)
   // the baked track drags the whole body that far off the entity.
   // Re-emit it as a delta on the target's own bind hip instead:
@@ -238,7 +238,7 @@ async function bakeSource(
     ? tgtHipBind.length() / srcHipBind.length() : 1;
   const fixHip = (rt: THREE.AnimationClip, srcClip: THREE.AnimationClip): void => {
     if (!tgtHip || !tgtHipBind) {return;}
-    // Every skeleton copy's hip needs the same correction — fanned-out
+    // Every skeleton copy's hip needs the same correction - fanned-out
     // tracks arrive named for their own joint variant.
     const srcTr = srcClip.tracks.find((t): boolean => t.name === `${srcHip.name  }.position`);
     const interp = srcTr
@@ -247,7 +247,7 @@ async function bakeSource(
     const hipNorm = normBone(tgtHip.name);
     for (const hipTr of rt.tracks) {
       if (normBone(hipTr.name.slice(0, hipTr.name.indexOf('.'))) !== hipNorm || !hipTr.name.endsWith('.position')) {continue;}
-      if (!interp) { // no source hip motion — pin to bind
+      if (!interp) { // no source hip motion - pin to bind
         hipTr.times = hipTr.times.slice(0, 1);
         hipTr.values = new Float32Array([tgtHipBind.x, tgtHipBind.y, tgtHipBind.z]);
         continue;
@@ -309,13 +309,13 @@ async function bakeSource(
       names,
       hip: srcHip.name,
       scale,
-      fps: 30, // keep resampled tracks small — clips ship at 30 anyway
-      // Runtime-supported but missing from the .d.ts — per-target-bone
+      fps: 30, // keep resampled tracks small - clips ship at 30 anyway
+      // Runtime-supported but missing from the .d.ts - per-target-bone
       // offset matrices applied after the source world rotation.
       localOffsets,
     } as Parameters<typeof SkeletonUtils.retargetClip>[3]);
     // retargetClip emits '.bones[Name].prop' tracks that only bind via a
-    // skeleton on the mixer root — our mixer roots at the model group, so
+    // skeleton on the mixer root - our mixer roots at the model group, so
     // rewrite to plain 'Name.prop' like native GLTF tracks.
     for (const t of rt.tracks) {t.name = t.name.replace(/^\.bones\[(.+)\]\./, '$1.');}
     rt.name = `UAL_${  clip.name}`;
@@ -329,12 +329,12 @@ async function bakeSource(
 
 
 
-/** Bake the hip-fire grip into arm-chain tracks — the same bind×off
+/** Bake the hip-fire grip into arm-chain tracks - the same bind×off
  *  compose PoseControl used to run every frame post-mixer. Only rigs
  *  without a native anims table take it (same predicate as
  *  wantHoldPose); mannequin/robot limb names just don't resolve into
  *  the chains, so the predicate's second half is data-driven.
- *  Oneshot/death clips keep authored arm tracks — the runtime
+ *  Oneshot/death clips keep authored arm tracks - the runtime
  *  suppression rule (oneshotOwnsArms) hands them the arms either way.
  *  Skeleton is at authored rest when this runs (post-restoreRest), so
  *  bone.quaternion IS the bind local. Returns whether it baked. */
@@ -360,7 +360,7 @@ function bakeArmHold(baked: Map<string, THREE.AnimationClip>, target: THREE.Skin
   const _hold = new THREE.Quaternion();
   const _off = new THREE.Quaternion();
   for (const [name, clip] of baked) {
-    // Aim poses feed the masked aim layer — flattening them would pin the
+    // Aim poses feed the masked aim layer - flattening them would pin the
     // pitch blend to a single constant frame.
     if (ONESHOT_CLIPS.has(name) || name === 'UAL_Death01' || name.includes('Aim_')) {continue;}
     for (const tr of clip.tracks) {
@@ -379,7 +379,7 @@ function bakeArmHold(baked: Map<string, THREE.AnimationClip>, target: THREE.Skin
 
 
 
-/** Retargeted UAL clip table for this model's variant — baked once per
+/** Retargeted UAL clip table for this model's variant - baked once per
  *  variant, name-keyed 'UAL_*'. Resolves to the shared cache on repeat
  *  calls; rejects only if the source GLBs can't load/bake. */
 export async function bakeUALClips(model: THREE.Object3D, variant: string, env?: UalBakeEnv, amortize = false): Promise<Map<string, THREE.AnimationClip>> {
@@ -389,7 +389,7 @@ export async function bakeUALClips(model: THREE.Object3D, variant: string, env?:
 
   // Target: this model's skinned mesh + its full skeleton. Multi-skin
   // GLBs carry a duplicate skeleton per mesh (class_heavy's head/body/
-  // backpack/arm/leg) — GLTFLoader dedupes their joint names with `_N`
+  // backpack/arm/leg) - GLTFLoader dedupes their joint names with `_N`
   // suffixes. Retarget onto the UNSUFFIXED skeleton: baked track names
   // fan out to the sibling sets below, so every skin animates instead
   // of one mesh following clips while the rest hold bind pose.
@@ -405,7 +405,7 @@ export async function bakeUALClips(model: THREE.Object3D, variant: string, env?:
   if (!target) {throw new Error('no skinned mesh to retarget onto');}
   model.updateMatrixWorld(true);
 
-  // Snapshot the rest pose once — every bakeSource reads the hip's local
+  // Snapshot the rest pose once - every bakeSource reads the hip's local
   // transform as its bind reference and retargetClip leaves the skeleton
   // at its last evaluated frame, so a second source would bake off the
   // first's residue and drag the mesh ~100 units out of the body.
@@ -419,7 +419,7 @@ export async function bakeUALClips(model: THREE.Object3D, variant: string, env?:
 
   const t0 = performance.now();
   const baked = new Map<string, THREE.AnimationClip>();
-  // Which sources feed this rig lives on its manifest row — a new
+  // Which sources feed this rig lives on its manifest row - a new
   // variant never edits this list, only its RIG_MANIFEST entry.
   const want = new Set(RIG_MANIFEST[variant]?.sources ?? []);
   performance.mark(`load:bakeStart:${variant}`);
@@ -433,7 +433,7 @@ export async function bakeUALClips(model: THREE.Object3D, variant: string, env?:
   restoreRest();
 
   // Clip surgery rides inside the bake so offline-baked GLBs (_tools/
-  // animbake) ship byte-identical results — runtime retarget output and
+  // animbake) ship byte-identical results - runtime retarget output and
   // shipped clips must not diverge. Every variant's clips get the hip
   // XZ strip (entity owns world position); mannequin's layered clips
   // additionally yield their arm tracks to the aim layer.
@@ -451,7 +451,7 @@ export async function bakeUALClips(model: THREE.Object3D, variant: string, env?:
     }
   }
   if (bakeArmHold(baked, target, variant)) {
-    // Marks the pack so PlayerModel skips the runtime holdBones compose —
+    // Marks the pack so PlayerModel skips the runtime holdBones compose - 
     // pre-bake anims files simply lack the marker and keep the old path.
     baked.set('__holdbake1', new THREE.AnimationClip('__holdbake1', 0.01, []));
   }
@@ -461,7 +461,7 @@ export async function bakeUALClips(model: THREE.Object3D, variant: string, env?:
   return baked;
 }
 
-// Offline-baked clip packs the client prefers when present — ships the
+// Offline-baked clip packs the client prefers when present - ships the
 // whole retarget ahead of time so the async bake can't flash a T-pose
 // (and saves ~100-300ms of main-thread resample on load). Missing file
 // resolves null → runtime bake fallback keeps dev rigs working.
@@ -474,7 +474,7 @@ export function loadBakedUALClips(variant: string): Promise<Map<string, THREE.An
       .then((gltf): Map<string, THREE.AnimationClip> | null => {
         if (gltf.animations.length === 0) {return null;}
         const m = new Map(gltf.animations.map((c): [string, THREE.AnimationClip] => [c.name, c]));
-        // The marker clip is empty — meshopt repacks strip it on the way
+        // The marker clip is empty - meshopt repacks strip it on the way
         // to dist. The bake also stamps the flag on the armature root's
         // extras so packed packs still report holdBaked.
         if (!m.has('__holdbake1')) {

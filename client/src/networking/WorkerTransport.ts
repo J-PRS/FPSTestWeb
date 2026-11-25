@@ -1,10 +1,10 @@
 /* oxlint-disable unicorn/require-post-message-target-origin -- every postMessage here targets the dedicated Worker (no targetOrigin param exists) */
 /**
- * WorkerTransport — GameTransport facade that lives on the main thread
+ * WorkerTransport - GameTransport facade that lives on the main thread
  * while the real socket stack runs inside netWorker. Inbound events are
  * buffered and drained once per event-loop turn (setTimeout 0 chain), so
  * a stalled main thread coalesces the pile-up: superseded tick frames
- * never reach the game, only the newest does — the "200ms of snapshots
+ * never reach the game, only the newest does - the "200ms of snapshots
  * replayed as a rubberband storm" case collapses to one application.
  */
 
@@ -18,17 +18,17 @@ import { WIRE_TICK, WIRE_TICK_V1, WIRE_TICK_V3, WIRE_TICK_V4 } from '../../../sh
 
 const logger = new ChildLogger('NetW');
 
-/** Wire frame kinds that carry whole-world tick state — only the newest
+/** Wire frame kinds that carry whole-world tick state - only the newest
  *  is ever worth applying (see shared/wire.ts header layout). */
 const TICK_KINDS = new Set([WIRE_TICK, WIRE_TICK_V1, WIRE_TICK_V3, WIRE_TICK_V4]);
-const MAGIC = 0x54; // 'T' — shared/wire.ts frame magic
+const MAGIC = 0x54; // 'T' - shared/wire.ts frame magic
 
 type Ev =
   | { kind: 'up'; tier: string | undefined }
   | { kind: 'down'; code?: number; reason?: string }
   | { kind: 'err'; msg: string }
   | { kind: 'ev'; j?: ServerMessage; b?: Uint8Array; at: number }
-  // Batched worker→main posts — the worker packs every event ready at
+  // Batched worker→main posts - the worker packs every event ready at
   // turn end into one postMessage (post cost is per-call; measured
   // drainMsMax=41ms for 338 one-at-a-time posts). Items flatten into
   // the same pending queue; per-item `at` keeps lag honest.
@@ -38,11 +38,11 @@ type Ev =
   | { kind: 'ready' }
   | { kind: 'nlog'; level: NetLogLevel; name: string; msg: string; ctx?: unknown };
 
-/** Drop every queued tick frame but the newest — a stall backlog replays
+/** Drop every queued tick frame but the newest - a stall backlog replays
  *  history the server already superseded. Returns the filtered list,
  *  preserving order of everything else.
  *
- *  BUT: a tick frame isn't one position — it's every player's records
+ *  BUT: a tick frame isn't one position - it's every player's records
  *  for that tick. Dropping a frame starves the interp buffer of the
  *  intermediate snapshots it interpolates between, which reads as
  *  rubber-banding on a healthy link. Only coalesce when the backlog is
@@ -60,10 +60,10 @@ export function coalesceTickFrames(evs: Ev[], stalled: boolean): Ev[] {
       if (seq > maxSeq) { maxSeq = seq; lastTick = i; }
     }
   }
-  // Only coalesce a REAL stall — backlog measured against the drain's own
+  // Only coalesce a REAL stall - backlog measured against the drain's own
   // cadence, not a fixed depth. A busy-but-healthy burst (>3 frames from a
   // coalesced server batch) plays through; dropping it starves the interp
-  // buffer and reads as rubber-banding — the fixed ">3" guessed wrong.
+  // buffer and reads as rubber-banding - the fixed ">3" guessed wrong.
   if (!stalled || lastTick < 0 || tickCount <= 3) {return evs;}
   return evs.filter((e, i): boolean => {
     if (e.kind !== 'ev' || e.b === undefined || i === lastTick) {return true;}
@@ -72,7 +72,7 @@ export function coalesceTickFrames(evs: Ev[], stalled: boolean): Ev[] {
 }
 
 export class WorkerTransport implements GameTransport {
-  /** Worker owns the ping cadence — NetworkManager must not double-send. */
+  /** Worker owns the ping cadence - NetworkManager must not double-send. */
   readonly ownsPing = true;
   /** Clean wire RTT (worker's clock) + worker→main delivery lag. */
   readonly netProbe = { rttMs: 0, lagMs: 0, lagMsMax: 0, maxPending: 0, lastRxAt: 0, drainMsMax: 0 };
@@ -93,7 +93,7 @@ export class WorkerTransport implements GameTransport {
     this.worker.addEventListener('error', (e): void => {
       logger.error('net worker error', e.message);
       config.onError?.(new Error(e.message || 'net worker crashed'));
-      // A crashed worker is a dead lane — fire 'down' so the session
+      // A crashed worker is a dead lane - fire 'down' so the session
       // reprobes now instead of waiting the 4s silence watchdog. Queued
       // inbound events drain first or they'd replay into the post-down
       // roster/seq reset out of wire order.
@@ -124,7 +124,7 @@ export class WorkerTransport implements GameTransport {
     this.pending.length = 0;
     if (this.drainTimer) { clearTimeout(this.drainTimer); this.drainTimer = null; }
     this.worker.postMessage({ kind: 'disconnect' });
-    // Each NetworkManager.connect() spawns a fresh worker — give this one
+    // Each NetworkManager.connect() spawns a fresh worker - give this one
     // a beat to shut its lane down, then retire it or dead workers pile
     // up across stall-reconnects.
     const w = this.worker;
@@ -132,17 +132,17 @@ export class WorkerTransport implements GameTransport {
   }
 
   private enqueue(ev: Ev): void {
-    // Worker module-eval finished — splits boot cost from the dial in
+    // Worker module-eval finished - splits boot cost from the dial in
     // the TTS mark chain (ev goes straight through, never queued).
     if (ev.kind === 'ready') { performance.mark('load:netWorkerReady'); return; }
     if (ev.kind === 'evs') {
-      // Flatten the batch — each item runs the same stamp/push path as a
+      // Flatten the batch - each item runs the same stamp/push path as a
       // lone post; the queue then coalesces stale tick frames as usual.
       for (const item of ev.items) {this.enqueue({ kind: 'ev', j: item.j, b: item.b, at: item.at });}
       return;
     }
     if (ev.kind === 'nlog') {
-      // Transport logs run in the worker — relay into the real buffer so
+      // Transport logs run in the worker - relay into the real buffer so
       // Alt+Q still sees tier/reconnect lines.
       const l = new ChildLogger(ev.name);
       (l[ev.level] as (m: string, c?: unknown) => void).call(l, ev.msg, ev.ctx);
@@ -154,7 +154,7 @@ export class WorkerTransport implements GameTransport {
       return;
     }
     if (ev.kind === 'rtt') {
-      // Probe event — apply at the edge; queueing it to drain would just
+      // Probe event - apply at the edge; queueing it to drain would just
       // churn the batch as a no-op case every ping cycle.
       this.netProbe.rttMs = ev.rtt;
       this.config.onRtt?.(ev.rtt);
@@ -163,7 +163,7 @@ export class WorkerTransport implements GameTransport {
     if (ev.kind === 'ev') {
       this.netProbe.lagMs = Date.now() - ev.at;
       if (this.netProbe.lagMs > this.netProbe.lagMsMax) {this.netProbe.lagMsMax = this.netProbe.lagMs;}
-      // Liveness is a RECEIVE property — stamp it at the edge, not at
+      // Liveness is a RECEIVE property - stamp it at the edge, not at
       // drain time, or a render stall reads as a dead socket to the
       // silence watchdog and tears down a healthy session.
       this.netProbe.lastRxAt = Date.now();
@@ -171,7 +171,7 @@ export class WorkerTransport implements GameTransport {
     this.pending.push(ev);
     if (this.pending.length > this.netProbe.maxPending) {this.netProbe.maxPending = this.pending.length;}
     // Draining on the NEXT macrotask lets every already-queued message
-    // land in the same batch — free stall coalescing, ~0 added latency
+    // land in the same batch - free stall coalescing, ~0 added latency
     // when the loop is healthy.
     if (!this.drainTimer) {
       this.drainTimer = setTimeout((): void => { this.drainTimer = null; this.drain(); }, 0);
@@ -179,13 +179,13 @@ export class WorkerTransport implements GameTransport {
   }
 
   private drain(): void {
-    // coalesceTickFrames may return its input unchanged — swap the queue
+    // coalesceTickFrames may return its input unchanged - swap the queue
     // out by reference first or clearing pending would drain `evs` too.
     const {pending} = this;
     this.pending = [];
     // A stall is measured, not guessed: this drain ran >3x the observed
     // drain cadence late (main-thread hitch, GC, tab jank). Normal batched
-    // delivery lands at-cadence and keeps every frame — the fixed ">3
+    // delivery lands at-cadence and keeps every frame - the fixed ">3
     // backlog" guess dropped healthy bursts and read as rubber-banding.
     const drainAt = performance.now();
     const drainGap = this.lastDrainAt > 0 ? drainAt - this.lastDrainAt : 16;
@@ -195,7 +195,7 @@ export class WorkerTransport implements GameTransport {
     const evs = coalesceTickFrames(pending, stalled);
     this.coalesced += pending.length - evs.length;
     // Time-slice the dispatch: a reclaim replay delivers ~1024 events in
-    // one burst — one unbounded macrotask hitched the frame at exactly
+    // one burst - one unbounded macrotask hitched the frame at exactly
     // the rejoin moment. 8ms per turn, leftovers ride the next tick of
     // the same ordering.
     const drainStart = performance.now();
@@ -217,7 +217,7 @@ export class WorkerTransport implements GameTransport {
   }
 
   /** One queued worker event → transport callbacks. A throw in a handler
-   *  must not break the batch — log and keep dispatching in order. */
+   *  must not break the batch - log and keep dispatching in order. */
   private dispatchDrainEvent(ev: Ev): void {
     try {
       switch (ev.kind) {
@@ -239,7 +239,7 @@ export class WorkerTransport implements GameTransport {
   /** Alt+Q: how many stale tick frames the drain dropped this session. */
   get coalescedTicks(): number { return this.coalesced; }
 
-  /** rtt/lag read for the dump — null on non-worker transports. */
+  /** rtt/lag read for the dump - null on non-worker transports. */
   get probe(): { rttMs: number; lagMs: number; lagMsMax: number; maxPending: number; coalesced: number; lastRxAt: number; drainMsMax: number } {
     return { rttMs: this.netProbe.rttMs, lagMs: this.netProbe.lagMs, lagMsMax: this.netProbe.lagMsMax, maxPending: this.netProbe.maxPending, coalesced: this.coalesced, lastRxAt: this.netProbe.lastRxAt, drainMsMax: this.netProbe.drainMsMax };
   }

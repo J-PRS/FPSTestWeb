@@ -3,7 +3,7 @@
 URL: https://floodyberry.wordpress.com/2008/02/24/tribes-1-physics-part-two-movement/
 Published: 2008-02-24
 
-Covers jumping, jetting, and ground movement/friction — ~90% of the "Tribes" feeling.
+Covers jumping, jetting, and ground movement/friction - ~90% of the "Tribes" feeling.
 
 ## Player.Tick
 
@@ -31,7 +31,7 @@ Notes:
 
 - **Tribes lets you jump up to 256ms after your last ground contact**, allowing you to jump smoothly through little bumps where you technically leave the ground but don't appear to.
 - Tribes handles jetpack energy so that around 5% the jets cut off and recharge a little, causing stutter.
-- **Tribes applies gravity constantly** — it is not hacked off when resting on a surface.
+- **Tribes applies gravity constantly** - it is not hacked off when resting on a surface.
 - JETENERGY_CHARGE equals "8 + 3" with +3 being the energy pack recharge boost.
 
 ```
@@ -123,7 +123,7 @@ Vector3.ProjectOntoPlane( Vector3 normal ) {
 
 ## Player.Friction
 
-Multiplying GROUNDTRACTION by currentFriction is NOT the magical "Friction = 0" that supposedly causes skiing. currentFriction decays every tick when there hasn't been ground contact — that's what lets you jet and slide against walls/ceilings without being slowed by contact friction.
+Multiplying GROUNDTRACTION by currentFriction is NOT the magical "Friction = 0" that supposedly causes skiing. currentFriction decays every tick when there hasn't been ground contact - that's what lets you jet and slide against walls/ceilings without being slowed by contact friction.
 
 ```
 Player.Friction( Vector3 moveSpeed, float tickLen ) {

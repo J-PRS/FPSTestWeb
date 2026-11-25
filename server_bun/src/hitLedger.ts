@@ -2,7 +2,7 @@ import { weaponStats } from './weaponStats.ts';
 import { WeaponType } from '../../shared/weapons.ts';
 import { perkMods } from '../../shared/perks.ts';
 import { healPool } from './healPool.ts';
-// Debug probe: shooter-to-impact distance on self-kills — answers
+// Debug probe: shooter-to-impact distance on self-kills - answers
 // "do bots frag themselves with shots that pop at their own feet".
 import { logger } from './logger.ts';
 import { WORLD_MODEL, eventPayload } from '../../shared/worldModel.ts';
@@ -11,17 +11,17 @@ import type { CombatHandler, CombatDeps } from './CombatHandler.ts';
 import { simNow } from './simClock.ts';
 import { encodeKill } from '../../shared/wire.ts';
 export const selfKillImpactDist: number[] = [];
-/** Blast point of each self-frag — lets the soak autopsy classify what
+/** Blast point of each self-frag - lets the soak autopsy classify what
  *  the shell actually struck (lip, stray ball, teammate, open air). */
 export const selfKillImpactPos: { x: number; y: number; z: number }[] = [];
-/** Nearest ball / crawler distance at each self-frag — a pop <2m over
+/** Nearest ball / crawler distance at each self-frag - a pop <2m over
  *  ground is still a body intercept if a crawler is standing there. */
 export const selfKillPrey: { ball: number; crawler: number; foe: number }[] = [];
-/** Nearest-enemy range at the moment of self-frag — separates the
+/** Nearest-enemy range at the moment of self-frag - separates the
  *  "enemy on top of me" splash from the "shell clipped a lip" kind. */
 export const selfKillFoeDist: number[] = [];
 /** Traded self-frags: the same shooter killed an enemy within the same
- *  blast window — human sacrifice; the rest are pure waste. */
+ *  blast window - human sacrifice; the rest are pure waste. */
 export const selfKillTrades: { trades: number } = { trades: 0 };
 const recentKills: { t: number; shooterId: string }[] = [];
 const TRADE_MS = 300;
@@ -29,7 +29,7 @@ const TRADE_MS = 300;
 // self-frag scans (nearest-foe sweep, preyNear call, array upkeep).
 let hitProbes = false;
 export function enableHitProbes(): void { hitProbes = true; }
-// Debug probes below are module-global — a long-lived room pushes one
+// Debug probes below are module-global - a long-lived room pushes one
 // entry per self-frag forever. Same tail-cap shape as recentKills.
 const PROBE_CAP = 256;
 function probePush<T>(arr: T[], v: T): void {
@@ -37,20 +37,20 @@ function probePush<T>(arr: T[], v: T): void {
   if (arr.length > PROBE_CAP) {arr.splice(0, arr.length - PROBE_CAP);}
 }
 
-// Structural slice — the ledger may read hit telemetry deps and write
+// Structural slice - the ledger may read hit telemetry deps and write
 // through the broadcast/kill/respawn funnels, nothing else. Pick<> keeps
 // the fields synced with the handler they slice.
 export type LedgerHost = Pick<CombatHandler,
   'broadcast' | 'chargeBank' | 'playerManager' | 'killFeed' | 'respawner' | 'hb' | 'deps'
 > & { deps: Pick<CombatDeps, 'emit' | 'influence' | 'mode' | 'preyNear' | 'wireHit' | 'widOf' | 'wireCast'> };
 
-// The hit funnel tail — every damage path converges here so shot/AOE/
+// The hit funnel tail - every damage path converges here so shot/AOE/
 // environment can't drift: telemetry (weapon spread, death spot, TTK),
 // kill broadcast + spree callouts, corpse charge-pop, respawn timer.
 // duelStart bookkeeping lives here too since only noteHit maintains it.
 export class HitLedger {
   private duelStart = new Map<string, number>();
-  private hitSeq = 0; // per-room monotonic — reconnect replays carry stale seqs
+  private hitSeq = 0; // per-room monotonic - reconnect replays carry stale seqs
 
   applyHit(c: LedgerHost, shooterId: string, targetId: string, damage: number, result: { killed: boolean; newHealth: number; newArmor: number; endedStreak?: number }, opts: { label: string; extra?: Record<string, unknown>; weapon?: number; shotId?: string; air?: number; gd?: number }): void {
     // Corpse hits are pure noise: applyDamage already no-ops them
@@ -71,7 +71,7 @@ export class HitLedger {
     const src = opts.weapon === undefined ? opts.label : `w${opts.weapon}`;
     this.noteHit(c, shooterId, targetId, src, damage, result.killed, { dist: opts.extra?.dist as number | undefined, pos: opts.extra?.pos as { x: number; y: number; z: number } | undefined, shotId: opts.shotId });
     if (!result.killed) {
-      // Surviving victim pops min(banked, damage) of their LG charge —
+      // Surviving victim pops min(banked, damage) of their LG charge - 
       // one rule for every damage path so a splash or mine can't carry
       // less detonation than a body shot. Beams, self-hits and
       // 'environment' never pop (a beam's bank is still accumulating,
@@ -97,12 +97,12 @@ export class HitLedger {
     this.creditKill(c, shooterId, targetId, damage, opts, result.endedStreak);
   }
 
-  /** Telemetry + duel bookkeeping for one applied hit — weapon spread,
+  /** Telemetry + duel bookkeeping for one applied hit - weapon spread,
    *  death spot, kill speed, and first-hit→kill TTK per pairing. */
   private noteHit(c: LedgerHost, shooterId: string, targetId: string, src: string, damage: number, killed: boolean, impact: { dist?: number; pos?: { x: number; y: number; z: number }; shotId?: string } = {}): void {
     const { dist: impactDist, pos: impactPos } = impact;
     const modeTag = c.deps.mode ?? '';
-    // Band the hit by live shooter→victim gap — extra.dist is the
+    // Band the hit by live shooter→victim gap - extra.dist is the
     // optional impact hint; positions are always there and mean the same
     // thing recordShot bins (shooter→aim distance).
     const sp = c.playerManager.getPlayer(shooterId)?.position;
@@ -121,7 +121,7 @@ export class HitLedger {
     const victim = killVictim;
     if (victim) {
       weaponStats.recordDeath(modeTag, victim.position);
-      // Deaths are the loudest scent the map gets — the victim's team
+      // Deaths are the loudest scent the map gets - the victim's team
       // reads its own graveyard layer when picking where NOT to walk.
       c.deps.influence?.splat(victim.position, c.deps.influence.dangerLayer(victim.team ?? 'alpha'), 2);
       c.deps.influence?.splat(victim.position, 'opportunity', 0.8);
@@ -162,7 +162,7 @@ export class HitLedger {
   }
 
   // An entry is orphaned when its duel never finishes (shooter hits once
-  // and disengages). Prune by age, not a hard cap — live duels keep their
+  // and disengages). Prune by age, not a hard cap - live duels keep their
   // TTK anchor no matter how many pairs are tracked. Iteration order is
   // insertion order, which approximates age order.
   private pruneStaleDuels(): void {
@@ -174,9 +174,9 @@ export class HitLedger {
   }
 
   /** The kill tail: score credit, kill broadcast, spree callouts, and the
-   *  respawn timer — every damage path converges here. */
+   *  respawn timer - every damage path converges here. */
   private creditKill(c: LedgerHost, shooterId: string, targetId: string, damage: number, opts: { label: string; extra?: Record<string, unknown>; weapon?: number; air?: number }, endedStreak?: number): void {
-    // Self-frags are deaths, not kills — the kill feed already says so;
+    // Self-frags are deaths, not kills - the kill feed already says so;
     // kills++/killTotal must agree or suicides pad the scoreboard and
     // can even fake "first blood".
     if (shooterId !== 'environment' && shooterId !== targetId) {c.playerManager.addKill(shooterId);}
@@ -191,8 +191,8 @@ export class HitLedger {
   }
 
   /** Lifesteal: a melee frag pays the kill back as health (lance frags
-   *  pay half — the zap is easier than the punch but still a closing
-   *  weapon). Every hit still deals its listed damage — the
+   *  pay half - the zap is easier than the punch but still a closing
+   *  weapon). Every hit still deals its listed damage - the
    *  survivability only lands on the kill edge, so hits-to-kill stays
    *  countable. */
   private stealPaid(c: LedgerHost, shooterId: string, targetId: string, weapon?: number): boolean {
@@ -206,7 +206,7 @@ export class HitLedger {
     return true;
   }
 
-  /** Kill wire: binary lane when wireIds resolve — durable journal either
+  /** Kill wire: binary lane when wireIds resolve - durable journal either
    *  way (kills are the event history a reclaim replays). `at` snaps the
    *  adjudicated death position BEFORE respawn/teleport bookkeeping so
    *  every client anchors corpse↔loot presentation to the same point. */

@@ -1,7 +1,7 @@
 /* oxlint-disable unicorn/require-post-message-target-origin -- Worker postMessage has no targetOrigin param */
-// Worker-backed GLB load — one worker, request map by id, cache slot
+// Worker-backed GLB load - one worker, request map by id, cache slot
 // compatible with loadGltfCached (same Promise<GLTF> shape). Rebuild on
-// main wraps the transferred arrays — no decode cost here.
+// main wraps the transferred arrays - no decode cost here.
 import type { GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { rebuildGltf } from './glbSer.js';
 import { ChildLogger } from './core/Logger.js';
@@ -9,7 +9,7 @@ import { ChildLogger } from './core/Logger.js';
 const logger = new ChildLogger('GlbW');
 
 /** true when worker GLB loading is viable (Chrome/FF workers + vite's
- *  module-worker build). Tests/SSR have no Worker — callers fall back
+ *  module-worker build). Tests/SSR have no Worker - callers fall back
  *  to the main-thread loader. */
 export const glbWorkerOk = typeof Worker !== 'undefined' && typeof createImageBitmap !== 'undefined'
   && !new URLSearchParams(globalThis.location?.search ?? '').has('glbnw');
@@ -21,7 +21,7 @@ let worker: Worker | null = null;
 if (glbWorkerOk) {spawn();}
 
 function spawn(): void {
-  // Eager spawn at import — the worker's own module-fetch/boot hides
+  // Eager spawn at import - the worker's own module-fetch/boot hides
   // behind page load, so it's parse-ready by the first GLB call.
   worker = new Worker(new URL('./glbWorker.ts', import.meta.url), { type: 'module' });
   worker.addEventListener('message', (e: MessageEvent): void => {
@@ -38,14 +38,14 @@ function spawn(): void {
     try {
       p.res(rebuildGltf(m.data));
     } catch (error) {
-      // Serialize succeeded but the rebuild can't carry the payload —
+      // Serialize succeeded but the rebuild can't carry the payload - 
       // the caller's own loader still can: tag 'ser', never 'parse'.
       const err2 = (error instanceof Error ? error : new Error(String(error))) as Error & { code?: string };
       err2.code = 'ser';
       p.rej(err2);
     }
   });
-  // A dead worker must not park every in-flight load — cached or not,
+  // A dead worker must not park every in-flight load - cached or not,
   // a never-resolving GLTF promise hangs the caller's retry loop and
   // (on the boot path) the veil. Reject-all as 'ser' → callers retry on
   // the main loader; the next request respawns a live worker.

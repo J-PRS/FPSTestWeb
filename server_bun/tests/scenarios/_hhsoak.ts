@@ -1,9 +1,9 @@
-// Scratch: headhunt wire soak — a full multi-round bot lobby on the real
+// Scratch: headhunt wire soak - a full multi-round bot lobby on the real
 // Room/CombatHandler/Pickups path, no test harness short-circuits. Bots
 // hunt tokens (500m reach), farm creatures, kill each other, corpses
 // spill denomination coins, enemies scoop them. Each round prints the
 // pickup funnel (spawned/banked/decayed), the biggest hoard, lead swaps,
-// and the final live-held score — the mode's volatility made visible.
+// and the final live-held score - the mode's volatility made visible.
 //   bun tests/scenarios/_hhsoak.ts            # 3 rounds, 10 bots
 //   bun tests/scenarios/_hhsoak.ts 6          # 6 rounds
 //   HH_ROUND_S=90 HH_BOTS=14 bun ...          # shape knobs
@@ -16,7 +16,7 @@ import type { ServerMessage } from '../../../shared/protocol.ts';
 const ROUNDS = Number(process.argv[2]) || 3;
 const BOTS = Number(process.env.HH_BOTS) || 10;
 const ARENA = Number(process.env.HH_ARENA) || 250;
-// Rounds are compressed so the soak sees many full match lifecycles —
+// Rounds are compressed so the soak sees many full match lifecycles - 
 // production stays 900s.
 const ROUND_S = Number(process.env.HH_ROUND_S) || 180;
 (MODES as Record<string, { timeLimitS: number }>).headhunt!.timeLimitS = ROUND_S;
@@ -26,7 +26,7 @@ const room = mkRoom({
   arena: { x: 0, z: 0, radius: ARENA },
   balls: { base: 12, perPlayer: 0, max: 24 },
 }, 'headhunt', 7331);
-// The match clock only arms when a human sits in the room — a real
+// The match clock only arms when a human sits in the room - a real
 // lobby always has one. 'ref' is teamless: can't score, can't collect,
 // parked outside the arena so it only witnesses.
 room.players.addPlayer('ref');
@@ -115,7 +115,7 @@ while (rounds.length < ROUNDS && simS < CAP_S) {
   if (cur.winner !== '?') {
     cur.simS = simS;
     const k = kills() - killsBase;
-    killsBase = 0; // scoreboard wipes at matchStart — next round counts fresh
+    killsBase = 0; // scoreboard wipes at matchStart - next round counts fresh
     rounds.push(cur);
     const s = room.scores;
     const held = [...room.players.getAllPlayers().values()].filter((p) => p.heldTokens > 0).map((p) => `${p.id}=${p.heldTokens}`).join(' ');
@@ -126,7 +126,7 @@ while (rounds.length < ROUNDS && simS < CAP_S) {
 }
 
 // weaponStats is the authoritative economy funnel (spawn/bank/decay
-// per kind) — the broadcast tally above is the same story told on wire.
+// per kind) - the broadcast tally above is the same story told on wire.
 const funnel = weaponStats.snapshot().pickups?.headhunt ?? {};
 console.log('\npickup funnel (weaponStats, all rounds):');
 for (const [kind, r] of Object.entries(funnel)) {

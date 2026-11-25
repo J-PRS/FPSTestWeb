@@ -1,5 +1,5 @@
 /**
- * ballCollide — sphere-vs-structure contact for SimBall: yaw-OBB
+ * ballCollide - sphere-vs-structure contact for SimBall: yaw-OBB
  * colliders precomputed from StructureSpec plus the push-out/reflect
  * solver. Deterministic and RNG-free so predictors replay the identical
  * bounce; kept apart from ballSim's forces/state so each concern reads
@@ -11,19 +11,19 @@ import { KIT_HULLS } from './structKits.js';
 import type { SimBall } from './ballSim.js';
 
 /** Restitution for structure + body bounces. Lives here (not ballSim) so
- *  the collide helpers don't value-import the sim — one-directional dep. */
+ *  the collide helpers don't value-import the sim - one-directional dep. */
 export const BALL_BOUNCE = 1;             // elastic reflection
 
 /** Yaw-only oriented box for sphere-vs-structure contact. Precomputed from
- *  StructureSpec — pos is the piece's BASE center, so the box center sits
+ *  StructureSpec - pos is the piece's BASE center, so the box center sits
  *  at pos.y + size.y/2 (matches the client mesh). */
 export interface StructureCollider {
   cx: number; cy: number; cz: number;
   hx: number; hy: number; hz: number;
   cos: number; sin: number;
-  /** Hemisphere radius — when set the shape is a dome whose spring line
-   *  sits at the bounding box's bottom (cy−hy): surface y(x,z) =
-   *  base + sqrt(r² − d²). Box fields stay the bounding box so
+  /** Hemisphere radius - when set the shape is a dome whose spring line
+   *  sits at the bounding box's bottom (cy-hy): surface y(x,z) =
+   *  base + sqrt(r² - d²). Box fields stay the bounding box so
    *  broadphase/index/layout lint need no shape awareness. */
   dome?: number;
   /** Team-gated shield pane: bodies/segments from this team pass
@@ -35,7 +35,7 @@ export interface StructureCollider {
 }
 
 // Kit pieces collide as their authored hull set (local-space boxes,
-// folded by the piece's own rotY then the spec's) — the visual and
+// folded by the piece's own rotY then the spec's) - the visual and
 // the collision are the same table, so a builder tweak that forgets
 // to update KIT_HULLS is the only drift risk left. `scale` is the
 // piece's uniform world scale: hull centers AND extents multiply.
@@ -64,7 +64,7 @@ export function structureColliders(list: readonly StructureSpec[] | undefined): 
       continue;
     }
     if (s.kind === 'root') {
-      // Arch collides as its two feet — the span overhead stays open to
+      // Arch collides as its two feet - the span overhead stays open to
       // ski under; a single OBB would wall off the whole gap.
       for (const sgn of [-1, 1]) {
         const lx = sgn * s.size.x;
@@ -94,7 +94,7 @@ const obbPairDepth = (ca: StructureCollider, cb: StructureCollider, eps: number)
   const oy = Math.min(ca.cy + ca.hy, cb.cy + cb.hy) - Math.max(ca.cy - ca.hy, cb.cy - cb.hy);
   if (oy <= eps) {return null;}
   const dx = cb.cx - ca.cx, dz = cb.cz - ca.cz;
-  // Face axes of each box in world XZ: local x ↦ (cos,−sin), z ↦ (sin,cos).
+  // Face axes of each box in world XZ: local x ↦ (cos,-sin), z ↦ (sin,cos).
   const proj = (c: StructureCollider, ax: number, az: number): number =>
     c.hx * Math.abs(c.cos * ax - c.sin * az) + c.hz * Math.abs(c.sin * ax + c.cos * az);
   const axes = [
@@ -131,8 +131,8 @@ const worstPairFrac = (ci: readonly StructureCollider[], cj: readonly StructureC
 /** Authored-layout lint: which pairs of spec entries interpenetrate.
  *  Compares each entry's expanded collider set (kit hulls, not the
  *  placeholder size) as yaw-OBBs approximated by their XZ AABB + Y span.
- *  Per-entry self-overlap is ignored — compound folds pack tight by
- *  design — and a 'shield' pane inside its own gatehouse slot is the
+ *  Per-entry self-overlap is ignored - compound folds pack tight by
+ *  design - and a 'shield' pane inside its own gatehouse slot is the
  *  intended coincidence. `eps` is the skin depth that counts as
  *  touching, not intersecting. */
 export function findStructureOverlaps(list: readonly StructureSpec[] | undefined, eps = 0.3): { a: number; b: number; x: number; y: number; z: number }[] {
@@ -148,7 +148,7 @@ export function findStructureOverlaps(list: readonly StructureSpec[] | undefined
       // Butted joints are authored everywhere (wall T-junctions, hull
       // chains telescoping a few meters). The flag is *containment*:
       // the overlap swallowing a real fraction of the smaller box.
-      // XZ is true 2D OBB SAT (project on all four face axes) — an
+      // XZ is true 2D OBB SAT (project on all four face axes) - an
       // AABB approx inflates yawed pieces into phantom containment.
       const hit = worstPairFrac(perSpec[i]!, perSpec[j]!, eps);
       if (hit) {out.push(Object.assign({}, {a: i,b: j}, hit));}
@@ -157,13 +157,13 @@ export function findStructureOverlaps(list: readonly StructureSpec[] | undefined
   return out;
 }
 
-const _cn = { x: 0, y: 0, z: 0 }; // scratch — contact normal
+const _cn = { x: 0, y: 0, z: 0 }; // scratch - contact normal
 const _colCands: StructureCollider[] = [];
 
 /** Sphere vs yaw-OBB: push the ball out along the least-penetration axis
  *  and reflect velocity off the contact normal. Returns true on contact. */
 // Sphere vs hemisphere: contact normal runs from the dome's base
-// center to the ball — the buried half never matters, the plinth
+// center to the ball - the buried half never matters, the plinth
 // hull owns the volume below the spring line. Returns true on contact.
 function collideDome(b: SimBall, c: StructureCollider): boolean {
   const cy0 = c.cy - c.hy;
@@ -187,7 +187,7 @@ export function collideStructures(b: SimBall, colliders: readonly StructureColli
   if (index) { _colCands.length = 0; index.queryPoint(b.x, b.z, b.radius + 0.5, _colCands); cands = _colCands; }
   for (const c of cands) {
     const dx = b.x - c.cx, dy = b.y - c.cy, dz = b.z - c.cz;
-    // cheap broadphase — skip pieces nowhere near this ball
+    // cheap broadphase - skip pieces nowhere near this ball
     const rr = Math.max(c.hx, c.hz) + b.radius + 0.5;
     if (dx * dx + dz * dz > rr * rr) {continue;}
     if (c.dome) {
@@ -209,7 +209,7 @@ export function collideStructures(b: SimBall, colliders: readonly StructureColli
       d = Math.sqrt(d2);
       nx /= d; ny /= d; nz /= d;
     } else {
-      // center inside the box — exit along the axis of least depth
+      // center inside the box - exit along the axis of least depth
       const px = c.hx - Math.abs(lx), py = c.hy - Math.abs(dy), pz = c.hz - Math.abs(lz);
       nx = 0; ny = 0; nz = 0;
       if (px <= py && px <= pz) {nx = Math.sign(lx) || 1;}

@@ -14,7 +14,7 @@ import type { ServerMessage } from '../../../shared/protocol.js';
 import { vi } from 'vitest';
   const scene = new THREE.Scene();
 
-// replayWireMessage is the public wire-feed seam — same dispatch path a
+// replayWireMessage is the public wire-feed seam - same dispatch path a
 // live socket rides (JSON or binary both route through it).
 export interface NmWithDispatch {
   replayWireMessage(d: ServerMessage | Uint8Array): void;
@@ -44,7 +44,7 @@ export function makeDeps() {
       kitLocked: false,
     },
     heal: vi.fn((): void => { return; }), grantJetBoost: vi.fn((): void => { return; }), syncMovement(): void { return; }, markTeleport(): void { return; },
-    // Correction render-ease seam — a spy so tests can see the ease fired
+    // Correction render-ease seam - a spy so tests can see the ease fired
     // (and so a missing wiring throws instead of being swallowed).
     noteRenderSnap(jump: THREE.Vector3): void { calls.renderSnap.push(jump.length()); },
     movement: {
@@ -66,7 +66,7 @@ export function makeDeps() {
     lazyCamera: (): never => ({}) as never,
     fragMessages: { show: (m: string): number => calls.frag.push(m) } as never,
     explosionTracker: new ExplosionTracker(),
-    // dispatch() swallows handler throws into a warn — in tests a thrown
+    // dispatch() swallows handler throws into a warn - in tests a thrown
     // handler is always a bug (partial state applied), so fail loudly.
     logger: {
       debug(): void { return; }, info(): void { return; }, error(): void { return; },
@@ -87,7 +87,7 @@ export function makeDeps() {
         remoteRemove: (id: number): number => calls.deployables.push(`gone:${id}`),
         remoteTurretShot: (id: number): number => calls.deployables.push(`shot:${id}`),
         remoteMineBoom: (id: number): number => calls.deployables.push(`boom:${id}`),
-        // reconcileDeployables (gameState roster path) reads these — a
+        // reconcileDeployables (gameState roster path) reads these - a
         // stub without them throws mid-handler and half-applies state.
         remoteReplicas: (): Map<any, any> => new Map(),
         applyDeployHp: (): void => { return; },

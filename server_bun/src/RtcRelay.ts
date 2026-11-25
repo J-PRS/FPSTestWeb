@@ -4,18 +4,18 @@ import { logger } from './logger.ts';
 import { wallNow } from './wallClock.ts';
 
 /**
- * WebRTC signalling relay — the server's only role in P2P mode. Two peers
+ * WebRTC signalling relay - the server's only role in P2P mode. Two peers
  * share a room code (?room=X on the /ws upgrade); whatever either sends is
  * forwarded verbatim to the other (SDP offer/answer + ICE candidates).
  * Max 2 members per room: a third join gets a polite close.
  *
- * The relay ships opaque JSON envelopes — it never parses `data`, so the
+ * The relay ships opaque JSON envelopes - it never parses `data`, so the
  * signalling vocabulary can evolve client-side without a server bump.
  */
 export class RtcRelay {
   private static readonly MAX_ROOMS = 512;
   private rooms = new Map<string, Set<ServerWebSocket<WebSocketData>>>();
-  /** Rooms the host opened to strangers — listed until a second member
+  /** Rooms the host opened to strangers - listed until a second member
    *  lands or the host leaves. */
   private openRooms = new Map<string, number>(); // room → openedAt ms
 
@@ -32,7 +32,7 @@ export class RtcRelay {
     const room = ws.data.room ?? '';
     let members = this.rooms.get(room);
     if (!members) {
-      // Room codes are client-chosen — cap the table or a flood of
+      // Room codes are client-chosen - cap the table or a flood of
       // distinct names mints unbounded 2-slot rooms.
       if (this.rooms.size >= RtcRelay.MAX_ROOMS) {
         ws.close(1013, 'relay full');
@@ -59,10 +59,10 @@ export class RtcRelay {
     if (!members) {return;}
     for (const m of members) {
       if (m === ws || m.readyState !== 1) {continue;}
-      // A peer that stopped reading still queues every relayed message —
+      // A peer that stopped reading still queues every relayed message - 
       // its buffer grows unboundedly, so drop it rather than drown.
       if (typeof m.getBufferedAmount === 'function' && m.getBufferedAmount() > 4 * 1024 * 1024) {
-        logger.warn('RTC peer drowned — closing', { room: ws.data.room });
+        logger.warn('RTC peer drowned - closing', { room: ws.data.room });
         m.close(1011, 'peer not reading');
         continue;
       }
@@ -82,7 +82,7 @@ export class RtcRelay {
       this.rooms.delete(room);
       this.openRooms.delete(room);
     } else if (![...members].some((m): boolean | undefined => m.data.open)) {
-      // The OPEN member left — a lone guest isn't a joinable lobby.
+      // The OPEN member left - a lone guest isn't a joinable lobby.
       this.openRooms.delete(room);
     }
   }

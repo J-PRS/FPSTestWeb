@@ -1,4 +1,4 @@
-// demosimcheck — offline demo-replay validator (bun, no browser, no GPU).
+// demosimcheck - offline demo-replay validator (bun, no browser, no GPU).
 // demovalidate proves the bytes are well-formed; demoAudit proves the data
 // is self-consistent; this proves the replay itself tracks: recorded edge
 // events are checkpoints, the entity sims run free between them, and the
@@ -9,7 +9,7 @@
 //
 // Exit 0 = pass. Issue classes: divergence | kinematic | lifecycle | structural.
 
-// ---- DOM stubs — client modules touch browser globals at import time
+// ---- DOM stubs - client modules touch browser globals at import time
 // (mirrors client/src/__tests__/setup.ts; must precede client imports).
 if (typeof globalThis.localStorage === 'undefined') {
   const store = new Map<string, string>();
@@ -87,18 +87,18 @@ import { extname } from 'node:path';
 
 // ---- tolerances -----------------------------------------------------------
 const DT = 1 / 60;                  // fixed replay step
-const BALL_DIV_WARN = 1.5;          // m — per-checkpoint drift worth reporting
-const BALL_DIV_MEDIAN_FAIL = 40;    // m — median of per-ball max divergences
+const BALL_DIV_WARN = 1.5;          // m - per-checkpoint drift worth reporting
+const BALL_DIV_MEDIAN_FAIL = 40;    // m - median of per-ball max divergences
 const BALL_DIV_FRAC_FAIL = 0.6;     // fail if this fraction of balls exceed the median gate
-const BALL_DIV_SINGLE_FAIL = 400;   // m — beyond even a missed teleport leg
-const TELEPORT_JUMP = 40;           // m — recorded re-seat, snap don't measure
-const PROJ_DIV_WARN = 15;           // m — dropped Fired records (rate-limit) make
+const BALL_DIV_SINGLE_FAIL = 400;   // m - beyond even a missed teleport leg
+const TELEPORT_JUMP = 40;           // m - recorded re-seat, snap don't measure
+const PROJ_DIV_WARN = 15;           // m - dropped Fired records (rate-limit) make
                                     // ~10m terminal-miss baseline on honest clips
-const PROJ_DIV_FAIL = 40;           // m — a miss this big is a broken trajectory
-const REMOTE_SPEED_CAP = 160;       // m/s implied — beyond = wire corruption
-const LOCAL_SPEED_CAP = 200;        // m/s — camera body envelope
-const YAW_SPIN_DT = 0.05;           // s — |Δyaw|>π/2 inside this flags a spin
-const TIMESTAMP_OVERRUN = 1;        // s — lane data past duration is a write bug
+const PROJ_DIV_FAIL = 40;           // m - a miss this big is a broken trajectory
+const REMOTE_SPEED_CAP = 160;       // m/s implied - beyond = wire corruption
+const LOCAL_SPEED_CAP = 200;        // m/s - camera body envelope
+const YAW_SPIN_DT = 0.05;           // s - |Δyaw|>π/2 inside this flags a spin
+const TIMESTAMP_OVERRUN = 1;        // s - lane data past duration is a write bug
 const MAX_ISSUES = 25;
 
 type V3 = { x: number; y: number; z: number };
@@ -111,7 +111,7 @@ const bad = (cls: string, msg: string): void => {
   if (issues.length < MAX_ISSUES) {issues.push(`[${cls}] ${msg}`);}
 };
 
-// Dynamic imports — the stubs above must exist before client modules load.
+// Dynamic imports - the stubs above must exist before client modules load.
 const { deserializeDemo } = await import('../client/src/demo/demoReader.ts');
 const T = await import('../client/src/demo/types.ts');
 const { getProjectileConfig } = await import('../client/src/projectiles/index.ts');
@@ -124,7 +124,7 @@ type TargetEventT = import('../client/src/demo/types.ts').TargetEvent;
 
 // ---- ball lane -------------------------------------------------------------
 // Per-ball Quantum-checksum replay: each ball's recorded edges are replayed
-// in its own harness — sim runs free between checkpoints, diverges, and the
+// in its own harness - sim runs free between checkpoints, diverges, and the
 // next recorded edge measures what the pbTarget blend would hide.
 function checkBalls(demo: DemoFileT, tag: string, field: HeightfieldT | null): void {
   // Group the ball lane's events by id; Spawned order defines replay start.
@@ -144,12 +144,12 @@ function checkBalls(demo: DemoFileT, tag: string, field: HeightfieldT | null): v
   }
   if (orphans.size > 0) {
     say(`  ball lane orphans: ${orphans.size} ids with edges but no Spawned (clip-edge truncation is normal)`);
-    if (orphans.size > 10) {bad('lifecycle', `${tag} ${orphans.size} ball ids have edges with no Spawned — lifecycle flood`);}
+    if (orphans.size > 10) {bad('lifecycle', `${tag} ${orphans.size} ball ids have edges with no Spawned - lifecycle flood`);}
   }
   const stats: { id: number; maxDiv: number; firstDivT: number | null; teleports: number }[] = [];
   for (const [id, evs] of byBall) {
     const spawn = evs[0]!;
-    // SimBall, not Ball: predictor semantics (authoritative=false) — the
+    // SimBall, not Ball: predictor semantics (authoritative=false) - the
     // authority's stall/teleport RNG branches don't fire here; the recorded
     // edges already carry their outcomes. The recorded vel at a checkpoint
     // is the post-impulse state, so the sim rebuilds clean each re-seat.
@@ -172,7 +172,7 @@ function checkBalls(demo: DemoFileT, tag: string, field: HeightfieldT | null): v
         const e = evs[ei]!; ei += 1;
         const rec = { x: e.posX, y: e.posY, z: e.posZ };
         if (e.eventType === T.TargetEventType.Spawned) {
-          teleports += 1; last = rec; reseat(e); reseated = true; // id reuse — re-seat
+          teleports += 1; last = rec; reseat(e); reseated = true; // id reuse - re-seat
           continue;
         }
         const jump = dist(last, rec); last = rec;
@@ -202,7 +202,7 @@ function checkBalls(demo: DemoFileT, tag: string, field: HeightfieldT | null): v
     say(`    ball ${s.id}: maxDiv ${s.maxDiv.toFixed(2)}m first @${s.firstDivT?.toFixed(2)}s teleports=${s.teleports}`);
   }
   // Format blind spot: enrage/stall legs carry their target on the wire
-  // segment, not in the TargetEvent — a predictor replays them ballistically
+  // segment, not in the TargetEvent - a predictor replays them ballistically
   // and honest drift over a multi-second gap is tens of meters. Gates fire
   // on FLEET divergence, not one bad leg.
   const over = stats.filter((x) => x.maxDiv > BALL_DIV_MEDIAN_FAIL).length / stats.length;
@@ -210,7 +210,7 @@ function checkBalls(demo: DemoFileT, tag: string, field: HeightfieldT | null): v
     bad('divergence', `${tag} ball replay divergence: median ${median.toFixed(1)}m, ${(over * 100).toFixed(0)}% of balls >${BALL_DIV_MEDIAN_FAIL}m`);
   }
   for (const s of stats.filter((x) => x.maxDiv > BALL_DIV_SINGLE_FAIL).slice(0, 3)) {
-    bad('divergence', `${tag} ball ${s.id} maxDiv ${s.maxDiv.toFixed(1)}m > ${BALL_DIV_SINGLE_FAIL}m non-teleport — broken replay`);
+    bad('divergence', `${tag} ball ${s.id} maxDiv ${s.maxDiv.toFixed(1)}m > ${BALL_DIV_SINGLE_FAIL}m non-teleport - broken replay`);
   }
   void worst;
 }
@@ -220,7 +220,7 @@ interface ProjSim { pos: V3; vel: V3; dead: boolean }
 function checkProjectiles(demo: DemoFileT, tag: string): Promise<void> {
   // Ballistic replica of each Fired shell: spawn on recorded pos+vel,
   // integrate at fixed dt, diff at each recorded edge. The real Projectile
-  // class pulls scene/VFX deps — trajectory truth here is speed+gravity,
+  // class pulls scene/VFX deps - trajectory truth here is speed+gravity,
   // which is all an edge-vs-arc diff needs.
   const shells = new Map<number, { sim: ProjSim; firedT: number; gravity: boolean; maxDiv: number; terminalMiss: boolean; edges: number; remote: boolean }>();
   const orphans = new Set<number>();
@@ -228,7 +228,7 @@ function checkProjectiles(demo: DemoFileT, tag: string): Promise<void> {
     if (e.eventType === T.ProjectileEventType.Fired) {
       const cfg = getProjectileConfig(e.weaponType);
       // Pure-arc lanes only: beams have no trajectory; lodge/steer/pull
-      // shells don't fly a ballistic arc the replica can reproduce —
+      // shells don't fly a ballistic arc the replica can reproduce - 
       // their edges are wire truth, and judging them against a simple
       // arc only manufactures divergence findings.
       if (!cfg || cfg.speed <= 0
@@ -243,7 +243,7 @@ function checkProjectiles(demo: DemoFileT, tag: string): Promise<void> {
     const sh = shells.get(e.projectileId);
     if (!sh) {orphans.add(e.projectileId); continue;}
     // advance replica to edge time, tracking min distance to the recorded
-    // point — a terminal edge sits ON the arc, not at its extrapolated end,
+    // point - a terminal edge sits ON the arc, not at its extrapolated end,
     // so endpoint compare alone would flag every faithful shell.
     const dt = e.timestamp - sh.firedT;
     if (dt < 0) {continue;}
@@ -268,14 +268,14 @@ function checkProjectiles(demo: DemoFileT, tag: string): Promise<void> {
       sh.sim.pos = rec;
       sh.sim.vel = { x: e.velX, y: e.velY, z: e.velZ };
     } else {
-      // Hit/Destroyed — terminal edge
+      // Hit/Destroyed - terminal edge
       if (d > PROJ_DIV_WARN) {sh.terminalMiss = true;}
       sh.sim.dead = true;
     }
   }
   if (orphans.size > 0) {
     say(`  proj lane orphans: ${orphans.size} ids with edges but no Fired (rate-limited/clip-edge spawns)`);
-    if (orphans.size > 10) {bad('lifecycle', `${tag} ${orphans.size} projectiles have edges with no Fired — lifecycle flood`);}
+    if (orphans.size > 10) {bad('lifecycle', `${tag} ${orphans.size} projectiles have edges with no Fired - lifecycle flood`);}
   }
   const live = [...shells.values()].filter((s) => s.edges > 0);
   if (live.length === 0) {say('  proj lane: no tracked shells'); return;}
@@ -284,7 +284,7 @@ function checkProjectiles(demo: DemoFileT, tag: string): Promise<void> {
   const mean = maxes.reduce((a, b) => a + b, 0) / maxes.length;
   const missed = live.filter((s) => s.terminalMiss).length;
   say(`  proj lane: ${live.length} shells w/edges, maxDiv mean ${mean.toFixed(2)}m worst ${worst.toFixed(2)}m, ${missed} missed terminal`);
-  // Local shells fly OUR claim + reanchor path — divergence there is a
+  // Local shells fly OUR claim + reanchor path - divergence there is a
   // recording bug. Remote shells replay a claim-derived spawn vel the
   // server never confirmed; their arcs legitimately end off the wire's
   // detonation point (claim-vs-authority spawn state). Warn, don't fail.
@@ -293,7 +293,7 @@ function checkProjectiles(demo: DemoFileT, tag: string): Promise<void> {
     else {bad('divergence', `${tag} shell missed recorded terminal by ${s.maxDiv.toFixed(1)}m`);}
   }
   if (missed / live.length > 0.75) {
-    bad('divergence', `${tag} ${missed}/${live.length} shells missed their recorded terminal >${PROJ_DIV_WARN}m — lane-wide replay failure`);
+    bad('divergence', `${tag} ${missed}/${live.length} shells missed their recorded terminal >${PROJ_DIV_WARN}m - lane-wide replay failure`);
   }
 }
 
@@ -310,7 +310,7 @@ function checkRemotes(demo: DemoFileT, tag: string): void {
       continue;
     }
     if (f.timestamp > demo.header.duration + TIMESTAMP_OVERRUN) {
-      bad('structural', `${tag} remoteFrame t=${f.timestamp.toFixed(1)}s past duration ${demo.header.duration.toFixed(1)}s (idx ${f.rosterIdx}) — shifted lane`);
+      bad('structural', `${tag} remoteFrame t=${f.timestamp.toFixed(1)}s past duration ${demo.header.duration.toFixed(1)}s (idx ${f.rosterIdx}) - shifted lane`);
       continue;
     }
     const s = bySeat.get(f.rosterIdx) ?? { last: null as never, speeds: [], viol: 0 };
@@ -360,7 +360,7 @@ function checkCamera(demo: DemoFileT, tag: string): void {
           localJumps += 1;
           if (localJumps > 2) {bad('kinematic', `${tag} local implied speed ${v.toFixed(0)} m/s @${f.timestamp.toFixed(2)}s`);}
         }
-        // wrapped Δyaw — a ±π boundary hop is legit, continuous growth isn't
+        // wrapped Δyaw - a ±π boundary hop is legit, continuous growth isn't
         let dy = f.yaw - prev.yaw;
         while (dy > Math.PI) {dy -= 2 * Math.PI;}
         while (dy < -Math.PI) {dy += 2 * Math.PI;}
@@ -393,9 +393,9 @@ async function checkFile(path: string): Promise<void> {
     `targets: ${Object.entries(lanes).map(([k, v]) => `${k}=${v}`).join(' ')}, ` +
     `roster ${demo.roster.length}, ${demo.header.duration.toFixed(1)}s${demo.heightmap ? '' : ' (no hmap)'}`);
   for (const [lane, n] of Object.entries(lanes)) {
-    if (n === 0 && lane === 'ball') {say(`    note: zero ${lane} events — lane absent in this recording`);}
+    if (n === 0 && lane === 'ball') {say(`    note: zero ${lane} events - lane absent in this recording`);}
   }
-  // Embedded HMAP = the clip's real battlefield — bounce replays land on
+  // Embedded HMAP = the clip's real battlefield - bounce replays land on
   // the recorded terrain instead of a flat fallback's gravity-only arcs.
   const field = demo.heightmap ? hmapToField(demo.heightmap) : null;
   if (field) {say(`  terrain: embedded hmap ${field.size}^2 bound`);}
@@ -407,7 +407,7 @@ async function checkFile(path: string): Promise<void> {
   for (const [name, lane] of [['remoteFrames', span(demo.remoteFrames)], ['projectileEvents', span(demo.projectileEvents)]] as const) {
     if (!local || !lane) {continue;}
     if (lane[0] > local[1] + 3 || lane[1] < local[0] - 3 || Math.abs(lane[0] - local[0]) > 10) {
-      bad('structural', `${tag} ${name} span ${lane[0].toFixed(1)}..${lane[1].toFixed(1)}s vs local ${local[0].toFixed(1)}..${local[1].toFixed(1)}s — shifted lane epoch`);
+      bad('structural', `${tag} ${name} span ${lane[0].toFixed(1)}..${lane[1].toFixed(1)}s vs local ${local[0].toFixed(1)}..${local[1].toFixed(1)}s - shifted lane epoch`);
     }
   }
   checkCamera(demo, tag);
@@ -431,5 +431,5 @@ for (const path of inputs) {
 }
 for (const i of issues) {say(`  ${i}`);}
 if (issueCount > issues.length) {say(`  ... +${issueCount - issues.length} more`);}
-say(issueCount === 0 ? 'SIMCHECK PASS' : `SIMCHECK FAIL — ${issueCount} issues`);
+say(issueCount === 0 ? 'SIMCHECK PASS' : `SIMCHECK FAIL - ${issueCount} issues`);
 process.exit(issueCount === 0 ? 0 : 1);

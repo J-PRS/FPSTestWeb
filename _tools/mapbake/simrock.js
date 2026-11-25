@@ -1,4 +1,4 @@
-// simrock.js — Phase 1 of sim-sculpted terrain: ROCKFALL + MASS WASTING.
+// simrock.js - Phase 1 of sim-sculpted terrain: ROCKFALL + MASS WASTING.
 //   bun _tools/mapbake/simrock.js <in.bin> <out.bin> [opts]
 //
 // Simulates dropping rocks onto a terrain and letting them carve cirques with
@@ -6,7 +6,7 @@
 // slope steeper than the angle of repose. This is the "simulate, don't
 // sculpt" approach: the terrain emerges from physical processes, not sliders.
 //
-// The rock is a TOOL that disappears — only the impact scar + debris apron
+// The rock is a TOOL that disappears - only the impact scar + debris apron
 // remain in the heightmap. Each rock: falls from sky, walks steepest descent
 // until it settles, then carves a warped crater (lowered center + raised rim).
 // After all rocks: mass-wasting iterates until stable.

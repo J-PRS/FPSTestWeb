@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { rotateLogIfBig } from '../src/logRotate.ts';
 
-// Small roll threshold keeps the tests off the 32MB write path — what
+// Small roll threshold keeps the tests off the 32MB write path - what
 // matters is rotation + mtime-prune logic, not disk bandwidth.
 const ROLL = 64;
 const mk = () => mkdtempSync(join(tmpdir(), 'logrot-'));
@@ -19,7 +19,7 @@ describe('rotateLogIfBig', () => {
     const p = join(dir, 'server.log');
     writeSized(p, ROLL + 8);
     roll(p);
-    expect(existsSync(p)).toBe(false); // rolled away — appender re-creates
+    expect(existsSync(p)).toBe(false); // rolled away - appender re-creates
     const old = readdirSync(join(dir, 'OLD'));
     expect(old.length).toBe(1);
     expect(old[0]).toMatch(/^server_\d{4}_\d{2}_\d{2}-\d{2}_\d{2}_\d{2}\.log$/);
@@ -43,7 +43,7 @@ describe('rotateLogIfBig', () => {
     const dir = mk();
     const p = join(dir, 'x.log');
     const oldDir = join(dir, 'OLD');
-    // Roll 20 files; give the archive mtimes that fight the name order —
+    // Roll 20 files; give the archive mtimes that fight the name order - 
     // eviction must follow mtime so a skewed stamp can't hide a stale file.
     for (let i = 0; i < 20; i++) {
       writeSized(p, ROLL + 1);
@@ -54,7 +54,7 @@ describe('rotateLogIfBig', () => {
     for (const f of kept) {expect(statSync(f).isFile()).toBe(true);}
   });
 
-  test('a bad rotate never throws — appends must not be blocked', () => {
+  test('a bad rotate never throws - appends must not be blocked', () => {
     const dir = mk();
     const p = join(dir, 'server.log');
     writeSized(p, ROLL + 1);

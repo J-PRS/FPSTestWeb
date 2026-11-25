@@ -1,7 +1,7 @@
 import type { WebGLRenderer } from 'three';
 import { hudRegion } from '../ui/hud/regions.js';
 
-// Live perf readout — per-phase frame ms (EMA-smoothed) + renderer.info
+// Live perf readout - per-phase frame ms (EMA-smoothed) + renderer.info
 // (draw calls, tris, programs, geometries) + entity counts. Toggled with
 // the stats.js panels (backquote); updates at 4Hz so the text itself is
 // free. This is the "where is the frame going" answer before reaching for
@@ -10,7 +10,7 @@ export function createPerfHud() {
   const el = document.createElement('pre');
   el.id = 'perf-hud';
   el.style.cssText =
-    // Topmost slot in the BR region stack — the debug row order map in
+    // Topmost slot in the BR region stack - the debug row order map in
     // hud.css keeps it above the stats row, shot feed, census, and log.
     'display:none;' +
     // Height cap keeps the table from towering over the top-right rows
@@ -22,13 +22,13 @@ export function createPerfHud() {
 
   const phases = new Map<string, number>(); // EMA ms
   const cur = new Map<string, number>();    // raw ms, current frame
-  // Worst frame in the last ~5s keeps its OWN phase breakdown — the EMA
+  // Worst frame in the last ~5s keeps its OWN phase breakdown - the EMA
   // smooths a 25ms spike away long before anyone reaches Alt+Q.
   let worstMs = 0, worstAt = 0;
   let worstPhases = new Map<string, number>();
   let frameMs = 0, frameStart = 0, lastMark = 0, lastText = 0;
 
-  /** `renderer.info.autoReset` makes each render pass wipe the counters —
+  /** `renderer.info.autoReset` makes each render pass wipe the counters - 
    *  so the HUD/dump only ever saw the LAST pass (the composer quad).
    *  Take over the reset: manual at frame start, totals span all passes. */
   function begin(renderer?: WebGLRenderer): void {
@@ -40,7 +40,7 @@ export function createPerfHud() {
     frameStart = lastMark;
   }
 
-  /** Records ms since the previous mark under `name` — place marks at
+  /** Records ms since the previous mark under `name` - place marks at
    *  coarse boundaries (sim/fx/hud/render); no code wrapping needed. */
   function mark(name: string): void {
     const now = performance.now();
@@ -74,7 +74,7 @@ export function createPerfHud() {
   function setVisible(v: boolean): void { el.style.display = v ? 'block' : 'none'; }
   function isVisible(): boolean { return el.style.display !== 'none'; }
 
-  /** EMA ms per phase — watchdog dumps include this so a low-FPS log line
+  /** EMA ms per phase - watchdog dumps include this so a low-FPS log line
    *  says which subsystem was eating the frame. */
   function snapshot(): Record<string, number> {
     const o: Record<string, number> = {};

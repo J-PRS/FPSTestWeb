@@ -1,5 +1,5 @@
 /**
- * watershot.ts — teleport over open water on a wet map, fire an AOE blast
+ * watershot.ts - teleport over open water on a wet map, fire an AOE blast
  * at the waterline through the wire, screenshot mid-splash.
  *   bun _tools/e2e/watershot.ts [map]
  * Writes _tools/e2e/shots/water_*.png
@@ -23,7 +23,7 @@ try {
     const p = t.player;
     const h = t.terrain?.getHeight ? (x, z) => t.terrain.getHeight(x, z) : () => 60;
     // Scan outward for a spot where the terrain sits under water (level 12
-    // on lagoon) — blast there, camera hovers above looking at it.
+    // on lagoon) - blast there, camera hovers above looking at it.
     const LEVEL = 12;
     let bx = p.pos.x, bz = p.pos.z, found = false;
     for (let r = 20; r < 400 && !found; r += 20) {
@@ -59,7 +59,7 @@ try {
       const dx = ${blast.bx} - p.x, dy = 12.5 - p.y, dz = ${blast.bz} - p.z;
       const d = Math.hypot(dx, dy, dz);
       const s = 55;
-      // Dedicated rooms refuse raw aoeShot claims — fire a real shell
+      // Dedicated rooms refuse raw aoeShot claims - fire a real shell
       // (server-simmed) that arcs into the water and explodes there.
       window.__test.networkManager.send({ type: 'shot', targetId: null,
         weaponType: 0, position: { x: p.x, y: p.y, z: p.z },

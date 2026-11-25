@@ -1,9 +1,9 @@
 /**
- * ballNet — the server-driven replay half of Ball, pulled out so balls.ts
+ * ballNet - the server-driven replay half of Ball, pulled out so balls.ts
  * stays the visual/entity file. A netDriven ball replays shared/ballSim.ts
  * NON-authoritatively: `ballSegment` events snap pos/vel/target, and
  * between events these functions predict the same arc against the same
- * heightfield — bounce-for-bounce identical, so corrections are invisible
+ * heightfield - bounce-for-bounce identical, so corrections are invisible
  * unless latency spikes.
  *
  * The replay writes the ball through two bags: `NetBag` holds the replay
@@ -24,16 +24,16 @@ const BALL_GRAVITY = GRAVITY;
 const _tgt = { x: 0, y: 0, z: 0 };
 const _rpos = new THREE.Vector3();
 
-/** Replay cursors the segment pipeline owns — Ball keeps the bag and the
+/** Replay cursors the segment pipeline owns - Ball keeps the bag and the
  *  replay mutates it in place. */
 export interface NetBag {
   sim: SimBall | null;
-  /** Sim-time the ball's pos is evaluated at — server grid multiples of
+  /** Sim-time the ball's pos is evaluated at - server grid multiples of
    *  0.05. */
   simT: number;
-  /** Fixed-dt accumulator — prediction steps at server rate. */
+  /** Fixed-dt accumulator - prediction steps at server rate. */
   netAcc: number;
-  /** Last simNow estimate tickNet stepped against — the replay-vs-clock
+  /** Last simNow estimate tickNet stepped against - the replay-vs-clock
    *  skew the render-blend counter needs to name its cause. -1 = unset. */
   lastSimNow: number;
   /** Sim-time stamp the current leg started at; inert flight measures T
@@ -41,31 +41,31 @@ export interface NetBag {
    *  authority. -1 = unstamped (wall-time fallback). */
   legT0: number;
   netTargetId: string | null;
-  /** Last rendered pos — frame-to-frame step telemetry names whether a
+  /** Last rendered pos - frame-to-frame step telemetry names whether a
    *  ribbon jump came from sim-catch-up (netAcc sprint) or a seg snap. */
   px?: number; py?: number; pz?: number;
-  /** Last segment's committed enraged — the wire contract the state-hash
+  /** Last segment's committed enraged - the wire contract the state-hash
    *  lane compares. Live s.enraged can't serve: both integrators derive
    *  it from their own stale target view, so it churns on healthy links. */
   netEnraged: boolean;
-  /** The inert leg walked its arc into terrain and parked — divergence
+  /** The inert leg walked its arc into terrain and parked - divergence
    *  vs a still-flying authority is the park-vs-bounce guess, not desync. */
   parked: boolean;
-  /** Segments applied since the bag minted — 0/1 is the join/roster
+  /** Segments applied since the bag minted - 0/1 is the join/roster
    *  heal, so counters that measure predictor correctness only run on
    *  later corrections. */
   segsSeen?: number;
   /** Set when the last renderOffset fold has an explained cause:
    *  stamp-lag rewind in applySeg (cursor legitimately ahead of the
-   *  stamp — pd ≈ speed×lag) or a burst-drain catch-up in tickNet (gap
+   *  stamp - pd ≈ speed×lag) or a burst-drain catch-up in tickNet (gap
    *  inside the cells-stepped speed budget). render-blend reads it to
    *  skip the warn; every fold itself still applies. */
   foldExplained?: boolean;
-  /** Wall clock of the last applySeg — a fold this frame is that
+  /** Wall clock of the last applySeg - a fold this frame is that
    *  segment's own correction; a jump with no fresh authority is the
    *  anomaly ball-step exists for. */
   lastSegWallMs?: number;
-  /** Wall clock of the last predicted knockback/pull impulse — a segment
+  /** Wall clock of the last predicted knockback/pull impulse - a segment
    *  arriving inside this window measures predicted-shove-vs-server-shove
    *  disagreement (different impulse origin, by design), not replay drift.
    *  seg-div suppresses those so the counter only counts replay error. */
@@ -76,13 +76,13 @@ export function newNetBag(): NetBag {
   return { sim: null, simT: 0, netAcc: 0, lastSimNow: -1, legT0: -1, netTargetId: null, netEnraged: false, parked: false, segsSeen: 0 };
 }
 
-/** Live ball state the replay mutates — all shared refs, no copies. */
+/** Live ball state the replay mutates - all shared refs, no copies. */
 export interface NetHost {
   pos: THREE.Vector3;
   vel: THREE.Vector3;
   /** Render-only correction: segment snaps shift `pos` to truth instantly
    *  (gameplay stays exact), while this offset carries the visual error
-   *  and decays over ~0.2s — the ball slides instead of teleporting. */
+   *  and decays over ~0.2s - the ball slides instead of teleporting. */
   renderOffset: THREE.Vector3;
   emissive: THREE.Color;
   enraged: boolean;
@@ -91,7 +91,7 @@ export interface NetHost {
   dead: boolean;
 }
 
-/** Room-level wiring the replay needs — closures over Ball's statics. */
+/** Room-level wiring the replay needs - closures over Ball's statics. */
 export interface NetStatics {
   field(): Heightfield | null;
   simNow(): number | undefined;
@@ -100,16 +100,16 @@ export interface NetStatics {
 }
 
 /** Server-authoritative replay: EVERY leg steps the shared integrator on
- *  the server's 50ms grid — inert and enraged alike. The old inert path
+ *  the server's 50ms grid - inert and enraged alike. The old inert path
  *  solved the parabola analytically and ran its own structure/terrain
  *  contact march; two contact implementations meant two opinions about
  *  when a leg ends, which is where the fresh-leg heartbeat divergences
- *  lived. Now the client predicts the same bounce the server resolves —
+ *  lived. Now the client predicts the same bounce the server resolves - 
  *  the wire event confirms, it doesn't correct. host.pos renders the
  *  sub-cell remainder ballistically so flight stays smooth between the
  *  20Hz sim steps. */
-/** ?ballprof internals — balls.ts flips `on`; the 'balls' diag dumps it.
- *  A 48ms tickNet with O(1) stepBall means GC/JIT vs real loop work —
+/** ?ballprof internals - balls.ts flips `on`; the 'balls' diag dumps it.
+ *  A 48ms tickNet with O(1) stepBall means GC/JIT vs real loop work - 
  *  cells/stepMs/maxAt split the two apart. */
 export const netProf = { on: false, calls: 0, cells: 0, stepMs: 0, applyN: 0, applyMs: 0, max: 0, maxAt: '' };
 
@@ -177,12 +177,12 @@ export function tickNet(st: NetStatics, bag: NetBag, host: NetHost, dt: number):
   const simNow = st.simNow() ?? Infinity;
   bag.lastSimNow = simNow;
   // Stamps arrive batched once per drain: simNow jumps forward in bursts,
-  // and consuming the whole backlog in one frame leaps pos 6-20m — the
+  // and consuming the whole backlog in one frame leaps pos 6-20m - the
   // exact per-frame step the ribbon cut counts as follow-jump. Pay the
   // backlog down over a few frames instead; steady-state arrivals are
   // ~1 cell/frame so the backlog never grows, but bursts smooth out
   // below the ribbon's discontinuity budget.
-  // Fixed 2 while the bank isn't full — but a fixed cap under sustained
+  // Fixed 2 while the bank isn't full - but a fixed cap under sustained
   // low fps drains slower than real time, starving simT behind the
   // stamped clock so every segment lands as a 20-30m correction
   // (render-blend, chronic negative skew, seen live in headless <10fps).
@@ -190,16 +190,16 @@ export function tickNet(st: NetStatics, bag: NetBag, host: NetHost, dt: number):
   // starvation impossible, and a 250ms stall frame still pays down over
   // the next frames instead of leaping.
   // The committed target rides tp snapshots: enrage pull needs it, and an
-  // inert ball's stall-breaker launches at it — predicting it client-side
+  // inert ball's stall-breaker launches at it - predicting it client-side
   // mirrors the authority instead of waiting two seconds for the event.
   const tgt = s.tgtValid ? (_tgt.x = s.tx, _tgt.y = s.ty, _tgt.z = s.tz, _tgt) : null;
-  // Cells consumed this frame — the step gate below budgets ONE tick of
+  // Cells consumed this frame - the step gate below budgets ONE tick of
   // travel, but a burst drain legitimately moves speed×0.05 per cell, so
   // the budget scales by what was actually paid down.
   const cellsStepped = drainNetCells(st, bag, s, tgt, dt, simNow);
   // Sub-cell render: the sim rests on grid points; host.pos carries the
   // unconsumed fraction ballistically so motion doesn't quantize at 20Hz.
-  const rem = Math.min(bag.netAcc, 0.05); // sub-cell fraction only — a banked backlog must not extrapolate pos ahead of the cells still paying it down
+  const rem = Math.min(bag.netAcc, 0.05); // sub-cell fraction only - a banked backlog must not extrapolate pos ahead of the cells still paying it down
   _rpos.copy(host.pos).add(host.renderOffset); // rendered point before this rebuild
   host.pos.set(s.x + s.vx * rem, s.y + s.vy * rem + 0.5 * BALL_GRAVITY * rem * rem, s.z + s.vz * rem);
   if (bag.px !== undefined && bag.py !== undefined && bag.pz !== undefined) {
@@ -207,7 +207,7 @@ export function tickNet(st: NetStatics, bag: NetBag, host: NetHost, dt: number):
   }
   bag.px = host.pos.x; bag.py = host.pos.y; bag.pz = host.pos.z;
   host.vel.set(s.vx, s.vy + BALL_GRAVITY * rem, s.vz);
-  // Resting is a sim state now, not a prediction guess — parked marks a
+  // Resting is a sim state now, not a prediction guess - parked marks a
   // settled ball whose authority-side wake event may still be in flight.
   bag.parked = s.vx === 0 && s.vy === 0 && s.vz === 0;
   host.enraged = s.enraged;
@@ -226,30 +226,30 @@ export function tickNet(st: NetStatics, bag: NetBag, host: NetHost, dt: number):
   }
 }
 
-/** Wire-ordering guard — anchors only move forward. The stamp is compared
+/** Wire-ordering guard - anchors only move forward. The stamp is compared
  *  against the leg START (legT0), not the sim cursor: enraged replay
- *  steps bag.simT toward estSimNow, which leads the server clock — a
+ *  steps bag.simT toward estSimNow, which leads the server clock - a
  *  fresh segment stamped "now" arrives behind the stepped cursor and was
  *  being dropped as stale, leaving a dead leg extrapolating blind for a
  *  whole resync interval (the 20-120m rubberband storm, legAge≈1.2).
  *  A stamp newer than the anchor is always fresher truth; the cursor
  *  itself never rewinds (applySeg maxes it). */
 /** A stamp this far behind the leg anchor can't be an in-flight stale
- *  packet — it's a new timeline: the server restarted or the room
+ *  packet - it's a new timeline: the server restarted or the room
  *  re-minted and its sim clock rewound to ~0 while our bags still anchor
  *  to the old epoch. Accept those as fresh truth or every heal and
  *  segment drops forever (the persistent ball-lane desync a server
  *  bounce produced). */
 // In-epoch cross-lane reorder is bounded (~one drain, well under a
 // second). A stamp seconds older than the leg anchor can only be a
-// REWOUND sim timeline (room re-mint, ballSim restart) — a 17s rewind
+// REWOUND sim timeline (room re-mint, ballSim restart) - a 17s rewind
 // sat inside the old 30s window and every new-epoch segment dropped
 // "stale" forever: frozen replica, 700m rubberbands, regime desync.
 const TIMELINE_RESET_S = 2;
 
 export function isStaleSeg(bag: NetBag, t: number | undefined): boolean {
   // Strictly older only: stamps have 50ms granularity, so two segments in
-  // the same server tick (edge + heartbeat, hit + resync) share a stamp —
+  // the same server tick (edge + heartbeat, hit + resync) share a stamp - 
   // the second is fresher truth in wire order and MUST apply. Dropping it
   // replayed a dead leg for a whole interval (the 5-15m heartbeat warns).
   return t !== undefined && t < bag.legT0 && (bag.legT0 - t) <= TIMELINE_RESET_S;
@@ -257,7 +257,7 @@ export function isStaleSeg(bag: NetBag, t: number | undefined): boolean {
 
 // Carry the visible error into renderOffset: (old rendered pos) - (new
 // truth). Prediction-vs-truth divergence is dominated by server-clock
-// skew, not real desync — so every non-discontinuity correction blends
+// skew, not real desync - so every non-discontinuity correction blends
 // (a 10m slide over 0.2s on a moving arc reads as nothing). Only
 // teleport/spawn hard-snap: there continuity is impossible anyway.
 function blendSegCorrection(host: NetHost, s: SimBall, seg: NetSeg): void {
@@ -274,9 +274,9 @@ function blendSegCorrection(host: NetHost, s: SimBall, seg: NetSeg): void {
 
 
 
-/** Authoritative resync — a segment event lands mid-flight: snap the sim
+/** Authoritative resync - a segment event lands mid-flight: snap the sim
  *  (and the render) to server truth, then advance it by `lead` seconds
- *  (≈half RTT) because the event is already stale when it arrives —
+ *  (≈half RTT) because the event is already stale when it arrives - 
  *  without this every bounce visibly rewinds the ball before re-flying.
  *  The >20m trail-cut already handles teleport discontinuities. */
 /** seg-div probe: legT0 === -1 = never seeded (first-segment snap is the
@@ -306,7 +306,7 @@ function probeSegDivergence(bag: NetBag, s: NonNullable<NetBag['sim']>, seg: Net
 function applySegState(s: NonNullable<NetBag['sim']>, bag: NetBag, seg: NetSeg): void {
   s.x = seg.px; s.y = seg.py; s.z = seg.pz;
   s.vx = seg.vx; s.vy = seg.vy; s.vz = seg.vz;
-  s.gt = 0; // stamped arc — the cached terrain-probe schedule is stale
+  s.gt = 0; // stamped arc - the cached terrain-probe schedule is stale
   s.enraged = seg.enraged;
   s.enrageTimer = seg.timers?.et ?? 0;
   s.slowTimer = seg.timers?.slowT ?? 0;
@@ -322,10 +322,10 @@ export function applySeg(st: NetStatics, bag: NetBag, host: NetHost, seg: NetSeg
   const s = bag.sim;
   if (!s) {return;}
   const {simT} = seg;
-  if (isStaleSeg(bag, simT)) {return;} // older stamp — never rewind
-  // Divergence probe — every audited stepBall input is symmetric, yet
+  if (isStaleSeg(bag, simT)) {return;} // older stamp - never rewind
+  // Divergence probe - every audited stepBall input is symmetric, yet
   // segments still correct 20-39m. Measure the predictor's pre-snap
-  // distance from truth plus the replay span the stamp covers — the
+  // distance from truth plus the replay span the stamp covers - the
   // delta the wire can't hide.
   const pd = Math.hypot(s.x - seg.px, s.y - seg.py, s.z - seg.pz);
   // Stamp-lag classification: how far of pd is explained by the cursor
@@ -333,7 +333,7 @@ export function applySeg(st: NetStatics, bag: NetBag, host: NetHost, seg: NetSeg
   // vs real replay divergence. render-blend only warns on the latter.
   bag.foldExplained = simT !== undefined && bag.simT > simT
     && pd <= Math.hypot(s.vx, s.vy, s.vz) * (bag.simT - simT) * 1.5 + 3;
-  // hard segments (teleport/spawn) are deliberate discontinuities — a
+  // hard segments (teleport/spawn) are deliberate discontinuities - a
   // 100m+ snap is the feature, not predictor drift. Span gate: a stamp
   // covering seconds of stale anchor is a roster/join heal catching up
   // (367m @ 12s reads identically to drift but means nothing about the
@@ -345,18 +345,18 @@ export function applySeg(st: NetStatics, bag: NetBag, host: NetHost, seg: NetSeg
   applySegState(s, bag, seg);
   // Step the event's lead age NOW, not banked for later: banking it in
   // netAcc drained 2 cells/frame, so a ~0.5s-late stamp made the ball
-  // sprint 6x for ~5 frames — the per-heartbeat follow-jump stream.
+  // sprint 6x for ~5 frames - the per-heartbeat follow-jump stream.
   // Whole cells only: a partial-width step leaves the cursor off the
   // server's 0.05 grid and phase-shifts every later contact.
   const lead = Math.min(seg.lead ?? 0, 1);
   const cells = Math.floor(lead / 0.05);
   const field = st.field();
-  // The leg's flight clock anchors to the stamped sim time — update()
-  // measures T as estSimNow−legT0 so server-clock drift can't skew it.
+  // The leg's flight clock anchors to the stamped sim time - update()
+  // measures T as estSimNow-legT0 so server-clock drift can't skew it.
   bag.legT0 = simT ?? -1; // unstamped event → wall-time fallback
   // Sim cursor anchors to the stamped grid time. isStaleSeg only lets
   // stamps NEWER than legT0 through, so rewinding the cursor to the
-  // stamp is always a rewind to fresher truth — and it makes the step
+  // stamp is always a rewind to fresher truth - and it makes the step
   // gate replay the whole stamp→now gap on the new leg instead of just
   // the banked-lead cells.
   if (simT !== undefined) {bag.simT = simT;}
@@ -380,7 +380,7 @@ export function applySeg(st: NetStatics, bag: NetBag, host: NetHost, seg: NetSeg
 /** Predicted position at sim-time `t`: clone the live replay sim and step
  *  it on the same 0.05 grid tickNet uses (ballistic sub-cell remainder,
  *  same as the render path). The rubberband watch compares this against a
- *  fresh segment stamp — same anchor, same integrator, same endpoint — so
+ *  fresh segment stamp - same anchor, same integrator, same endpoint - so
  *  only real divergence (integrator/input mismatch) can produce error.
  *  Comparing host.pos to a stepped copy of the NEW anchor instead reads
  *  batch spacing as desync: a heartbeat arriving right behind a bounce
@@ -394,11 +394,11 @@ export function predictAt(st: NetStatics, bag: NetBag, t: number, out: THREE.Vec
   const tgt = s.tgtValid ? (_probeTgt.x = s.tx, _probeTgt.y = s.ty, _probeTgt.z = s.tz, _probeTgt) : null;
   const field = st.field();
   let cur = bag.simT;
-  // The probe answers "did the replay diverge?" — it must evaluate at the
+  // The probe answers "did the replay diverge?" - it must evaluate at the
   // STAMP's sim-time, not the clock estimate: capping at simNow compared
   // sim@est to truth@m.t and read the inter-batch spacing as desync
   // (~2.4s of travel = the 100-300m warn bursts). cur+8 still bounds the
-  // horizon — stale legs can't chase ∞.
+  // horizon - stale legs can't chase ∞.
   const end = Math.min(t, cur + 8);
   if (field) {
     while (cur + 0.05 <= end) {
@@ -411,7 +411,7 @@ export function predictAt(st: NetStatics, bag: NetBag, t: number, out: THREE.Vec
   return true;
 }
 
-// Segment event applied to a netDriven ball — server truth for the sim
+// Segment event applied to a netDriven ball - server truth for the sim
 // anchor plus the ride-along state (timers, aim snapshot, stamped clock).
 export interface NetSeg {
   px: number; py: number; pz: number;

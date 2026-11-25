@@ -1,5 +1,5 @@
 /**
- * Wire-cost probe — sims measure server CPU, but the bill that scales
+ * Wire-cost probe - sims measure server CPU, but the bill that scales
  * with players is egress bytes. This wraps the room's binary send so
  * fanout runs for real and counts the frames it would ship: total
  * bytes/tick (×20Hz = egress), per-client rate, and fanout CPU.
@@ -35,9 +35,9 @@ const bases = {
 };
 
 const room = mkRoom({ ...spec, mode: 'ctf', bots: 0, bases }, 'ctf', SEED, false, f);
-room.spec.botFill = 0; // same fix as capSoak — the soak owns the roster
+room.spec.botFill = 0; // same fix as capSoak - the soak owns the roster
 
-// Count bytes instead of shipping them — harness bots have no sockets,
+// Count bytes instead of shipping them - harness bots have no sockets,
 // so the real sender would drop every frame before its size mattered.
 let tickBytes = 0;
 let tickClients = 0;
@@ -50,7 +50,7 @@ room.connections.sendBinaryToPlayer = ((_id: string, data: Uint8Array) => {
 const metrics = { ticks: 0, recordsBuilt: 0, recordsSuppressed: 0, recordsIdleReaped: 0, recordsSent: 0, recordsTierSkipped: 0, bytesSent: 0, tickFramesDropped: 0, tickErrors: 0, windowStart: 0 };
 const fanout = new TickFanout(metrics, () => {});
 
-console.log(`map=${MAP} seed=${SEED} window=${SECS}s sim — bytes are egress per tick`);
+console.log(`map=${MAP} seed=${SEED} window=${SECS}s sim - bytes are egress per tick`);
 console.log('count  B/tick    KB/s/sock  MB/s total  recs/tick  fanoutMs');
 
 let prev = 0;

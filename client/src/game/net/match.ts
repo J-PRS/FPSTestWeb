@@ -1,4 +1,4 @@
-// Match lifecycle + score events — chat announcements plus the center
+// Match lifecycle + score events - chat announcements plus the center
 // banner + horn stinger on match boundaries.
 
 import type { NetCtx } from './ctx.js';
@@ -7,7 +7,7 @@ import { speakAnnounce } from '../../core/tts.js';
 import { MODES, type ModeId } from '../../../../shared/teams.js';
 import { cutDemoStream } from '../demoStream.js';
 
-/** Multi-kill names by chain — the booth reads these, not the feed's
+/** Multi-kill names by chain - the booth reads these, not the feed's
  *  lowercase 'double kill (2)'. Clip = the WARLORD pack sample; quad+
  *  rides 'annihilation' (the pack has no quad line). */
 const MULTI_BANNER: Record<number, string> = { 2: 'DOUBLE KILL', 3: 'TRIPLE KILL', 4: 'QUAD KILL' };
@@ -19,7 +19,7 @@ const multiClip = (n: number): string => {
 /** ann key → banner + WARLORD clip.
  *
  *  Canonical UT ladder (also the client's STREAK_NAMES and the
- *  server's SPREE_TIERS — all three must agree):
+ *  server's SPREE_TIERS - all three must agree):
  *    5 Killing Spree · 10 Rampage · 15 Dominating · 20 Unstoppable
  *    25 Godlike · 30 Wicked Sick (re-announces every +5 past 30)
  *
@@ -27,7 +27,7 @@ const multiClip = (n: number): string => {
  *    killing spree → TTS          (pack has no 'killing spree' line;
  *                                  'killshot' said the wrong word)
  *    wicked sick   → annihilation (no 'wicked sick'; also the quad+
- *                                  multi-kill clip — both are
+ *                                  multi-kill clip - both are
  *                                  lobby-destruction moments)
  *    godlike       → eradication
  *    multi 2/3/4+  → double / triple / annihilation (no 'quad kill'
@@ -47,7 +47,7 @@ export function wireMatchEvents(ctx: NetCtx): void {
   const { deps, networkManager, chat, nm } = ctx;
 
   // End-of-match standings: pin the scoreboard at the horn unless the
-  // player already had it open — auto-shown means auto-dismissed at the
+  // player already had it open - auto-shown means auto-dismissed at the
   // next matchStart, so a deliberate Tab is never hijacked.
   let sbAutoShown = false;
   const pinScoreboard = (): void => {
@@ -62,7 +62,7 @@ export function wireMatchEvents(ctx: NetCtx): void {
     deps.lazyHud().setScoreboardVisible(false);
   };
 
-  // Score-spam filter: teamScore broadcasts on EVERY scoring event — in
+  // Score-spam filter: teamScore broadcasts on EVERY scoring event - in
   // nuggets that's one line per gem banked, and the feed drowns. Announce
   // only lead changes, every 10-pt milestone, and the endgame stretch
   // (within 10 of the cap) where each point actually matters.
@@ -89,7 +89,7 @@ else if (scores.alpha > scores.bravo) {lead = 'alpha';}
       if (!scores || Object.values(scores).some((v): boolean => !Number.isFinite(v))) {return;}
       deps.world.ffaScores = new Map(Object.entries(scores));
       board = deps.world.ffaScores;
-    // Steady-state delta — merge one row; the full-board replace above
+    // Steady-state delta - merge one row; the full-board replace above
     // stays for legacy peers and the join snapshot.
     } else if (rm) {board.delete(deltaId);}
     else if (Number.isFinite(deltaScore)) {board.set(deltaId, deltaScore!);}
@@ -98,9 +98,9 @@ else if (scores.alpha > scores.bravo) {lead = 'alpha';}
     const me = nm().getLocalPlayerId();
     const mine = board.get(me) ?? 0;
     let lead = 0; for (const v of board.values()) {if (v > lead) {lead = v;}}
-    // Only announce when the lead changes hands or YOU score — a per-kill
+    // Only announce when the lead changes hands or YOU score - a per-kill
     // feed line for every bot frag would drown the chat. Team modes reuse
-    // the same channel for the personal PTS column — silent there, the
+    // the same channel for the personal PTS column - silent there, the
     // win is the team bank, not a personal race to winAt.
     if (MODES[deps.world.mode as ModeId]?.ffa && mine > 0) {
       chat.add(null, `you: ${mine} pts (leader ${lead}/${winAt})`);
@@ -110,8 +110,8 @@ else if (scores.alpha > scores.bravo) {lead = 'alpha';}
     const me = nm().getLocalPlayerId();
     const iWon = winner === me;
     chat.add(null, winner === 'draw'
-      ? 'DRAW — time\'s up, new match starting'
-      : `${winner} WINS the deathmatch — ${scores[winner]} pts — new match starting`);
+      ? 'DRAW - time\'s up, new match starting'
+      : `${winner} WINS the deathmatch - ${scores[winner]} pts - new match starting`);
     let endMsg;
     if (winner === 'draw') {endMsg = 'DRAW';}
     else {endMsg = iWon ? 'VICTORY' : `${winner} WINS`;}
@@ -123,8 +123,8 @@ else if (scores.alpha > scores.bravo) {lead = 'alpha';}
   networkManager.onMatchEnd = (winner, scores): void => {
     const iWon = winner === deps.world.localTeam;
     chat.add(null, winner === 'draw'
-      ? `DRAW ${scores.alpha}:${scores.bravo} — time's up, new match starting`
-      : `${winner.toUpperCase()} WINS ${scores.alpha}:${scores.bravo} — new match starting`);
+      ? `DRAW ${scores.alpha}:${scores.bravo} - time's up, new match starting`
+      : `${winner.toUpperCase()} WINS ${scores.alpha}:${scores.bravo} - new match starting`);
     let endMsg;
     if (winner === 'draw') {endMsg = 'DRAW';}
     else {endMsg = iWon ? 'VICTORY' : `${winner.toUpperCase()} WINS`;}
@@ -143,17 +143,17 @@ else if (scores.alpha > scores.bravo) {lead = 'alpha';}
     cutDemoStream(); // new match = new stream session - files group per game
     deps.lazyHud().setScoreboardCountdown?.(null);
     releaseScoreboard();
-    // endCleanup reset the flags to 'home' just before this broadcast —
+    // endCleanup reset the flags to 'home' just before this broadcast -
     // the next flagUpdate's →home transitions are a reset, not a play.
     deps.world.flagHomeHush = true;
-    // New match = new life record — a streak banked last round must not
+    // New match = new life record - a streak banked last round must not
     // roll over or the first frag of the round reads as a spree.
     deps.world.killStreak = 0;
-    // Fresh score feed too — a carried-over milestone would swallow the
+    // Fresh score feed too - a carried-over milestone would swallow the
     // new match's first lead line.
     lastLead = '';
     lastMilestone = -1;
-    // Server cleared its ffaScores in startNext — the delta path means no
+    // Server cleared its ffaScores in startNext - the delta path means no
     // full-board echo arrives to wipe ours, so clear it here or last
     // match's rows linger forever.
     deps.world.ffaScores.clear();
@@ -161,12 +161,12 @@ else if (scores.alpha > scores.bravo) {lead = 'alpha';}
     // with no snapshot echo, so last match's columns persist without it.
     deps.world.killCounts.clear();
     deps.world.deathCounts.clear();
-    chat.add(null, `match start — ${mode || 'arena'}`);
+    chat.add(null, `match start - ${mode || 'arena'}`);
     sfx.matchHorn('start');
   };
   networkManager.onMatchNotice = (text, meta): HTMLDivElement => {
     // Announced kills get the UT booth treatment: the clip plays for the
-    // whole room, but the center slab is only for YOUR chain — someone
+    // whole room, but the center slab is only for YOUR chain - someone
     // else's spree is a readout, not a banner in your face.
     const mine = meta?.actor === nm().getLocalPlayerId();
     if (mine && (meta?.multi ?? 0) >= 2) {

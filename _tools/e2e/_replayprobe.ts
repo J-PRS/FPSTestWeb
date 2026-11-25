@@ -1,5 +1,5 @@
 /* oxlint-disable no-console */
-// C4 replay probe — joins a bot room and samples, per remote: whether the
+// C4 replay probe - joins a bot room and samples, per remote: whether the
 // relayed-edge replay owns the body, edge seq progression, and drift of the
 // rendered body from the latest wire record. Proves the relay reaches a real
 // client and the sim tracks truth over a live window.
@@ -8,7 +8,7 @@ import { launchClient, closeClient } from './browser.ts';
 const SECS = Number(process.argv[process.argv.indexOf('--secs') + 1] || 20);
 const c = await launchClient(`http://localhost:5400/s/replayprobe?server=localhost:8000&mode=ctf&bots=8`);
 await c.waitFor(`window.__test && window.__test.networkManager && window.__test.networkManager.isConnected()`, 45000);
-console.log(`seated — sampling ${SECS}s`);
+console.log(`seated - sampling ${SECS}s`);
 
 const samples = await c.page.evaluate(`(async () => {
   const w = window.__test.world ?? window.__test;

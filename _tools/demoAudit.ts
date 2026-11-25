@@ -1,4 +1,4 @@
-// demoAudit — replay-independent truth check on a captured .demo file.
+// demoAudit - replay-independent truth check on a captured .demo file.
 // A demo IS the wire stream + committed edges as the client saw them, so a
 // netcode desync shows up here as internally inconsistent replay data (and
 // a capture-layer bug shows as malformed structure). One file, both layers.
@@ -6,14 +6,14 @@
 //   bun _tools/demoAudit.ts path/to/clip.demo
 //
 // Verdict classes, cheap to scan:
-//   structural — non-finite numbers, monotonicity breaks, roster OOB
-//   kinematic  — per-frame implied speed beyond the plausible envelope,
+//   structural - non-finite numbers, monotonicity breaks, roster OOB
+//   kinematic - per-frame implied speed beyond the plausible envelope,
 //                velocity-vs-displacement mismatch (replay divergence)
-//   lifecycle  — Hit/Destroyed refs with no Fired/Spawned (truncated edge
+//   lifecycle - Hit/Destroyed refs with no Fired/Spawned (truncated edge
 //                streams are normal at clip edges; mid-clip orphans are not)
-//   saturation — a coordinate pinned EXACTLY at a quantization bound while
+//   saturation - a coordinate pinned EXACTLY at a quantization bound while
 //                siblings move (the i16 1310.7 clamp signature; kept as a
-//               detector even post-i32 — any future bound shows the same way)
+//               detector even post-i32 - any future bound shows the same way)
 import { deserializeDemo } from '../client/src/demo/demoReader.ts';
 import {
   TargetEventType, ProjectileEventType, TARGETTYPE_CREATURE_BASE,
@@ -28,7 +28,7 @@ const demo = deserializeDemo(readFileSync(file).buffer);
 
 const issues: string[] = [];
 const bad = (cls: string, msg: string) => issues.push(`[${cls}] ${msg}`);
-// Warnings print inline but don't count toward the FAIL total — for
+// Warnings print inline but don't count toward the FAIL total - for
 // honest-data anomalies (interp catch-up) a fail would be a false flag.
 const warn = (cls: string, msg: string) => { console.log(`  [${cls}] warn: ${msg}`); };
 
@@ -69,7 +69,7 @@ for (const s of [
 // Plausible envelope: skiers+jets+knockback peak ~120 m/s; a wire-side
 // clamp or stale replica shows as impossible implied speed OR a frozen
 // axis while the rest of the body moves.
-const SPEED_CAP = 160; // generous — beyond this is a wire/replay fault, not gameplay
+const SPEED_CAP = 160; // generous - beyond this is a wire/replay fault, not gameplay
 const byIdx = new Map<number, typeof demo.remoteFrames>();
 for (const f of demo.remoteFrames) {
   let a = byIdx.get(f.rosterIdx); if (!a) { a = []; byIdx.set(f.rosterIdx, a); }
@@ -82,14 +82,14 @@ for (const [idx, fs] of byIdx) {
     const dt = b.timestamp - a.timestamp;
     if (dt <= 0) continue;
     // Teleport bit = the recorder stamped this frame as a re-seat
-    // (respawn/reclaim) — a jump IS the honest signal, skip the check.
+    // (respawn/reclaim) - a jump IS the honest signal, skip the check.
     if (b.flags & 4) continue; // RemoteFrameFlags.Teleport
     const d = Math.hypot(b.posX - a.posX, b.posY - a.posY, b.posZ - a.posZ);
     const v = d / dt;
     if (v > SPEED_CAP && ++speedViol <= 5) {
-      bad('kinematic', `roster ${idx} implied speed ${v.toFixed(0)}m/s @t=${b.timestamp.toFixed(1)} (Δ${d.toFixed(1)}m in ${dt.toFixed(2)}s — teleport or stale record)`);
+      bad('kinematic', `roster ${idx} implied speed ${v.toFixed(0)}m/s @t=${b.timestamp.toFixed(1)} (Δ${d.toFixed(1)}m in ${dt.toFixed(2)}s - teleport or stale record)`);
     }
-    // Frozen-axis probe: one coord constant ≥2s while total motion ≥5m —
+    // Frozen-axis probe: one coord constant ≥2s while total motion ≥5m - 
     // the i16 clamp's exact signature (x,y live, z parked at the bound).
     if (i >= 3) {
       const win = fs.slice(i - 3, i + 1);
@@ -100,7 +100,7 @@ for (const [idx, fs] of byIdx) {
         if (span(k) < 0.01 && total > 5 && windowT > 0.5) {
           const pinned = win[0]![k];
           // Pinned AT a quantization bound is the smoking gun; pinned at an
-          // ordinary value is just standing still on one axis — only count
+          // ordinary value is just standing still on one axis - only count
           // the bound hit.
           if (Math.abs(Math.abs(pinned) - 1310.72) < 0.5 || Math.abs(pinned) > 80000) {
             bad('saturation', `roster ${idx} ${k} pinned at ${pinned.toFixed(2)} for ${windowT.toFixed(1)}s while body moved ${total.toFixed(0)}m (wire bound signature)`);
@@ -114,7 +114,7 @@ for (const [idx, fs] of byIdx) {
 
 // ---- kinematic: recorded velocity vs its own displacement ---------------
 // RemoteFrames stamp the WIRE-claimed vel (what the server said the seat's
-// velocity was at snap time) next to the interp'd pos trail — the two can
+// velocity was at snap time) next to the interp'd pos trail - the two can
 // legitimately diverge at collision edges for ~1-2 samples (stale claim)
 // or during renderer catch-up (rubber-band). Sustained divergence is the
 // desync signal.
@@ -127,12 +127,12 @@ for (const [idx, fs] of byIdx) {
     if (dt <= 0.02) continue;
     const stated = Math.hypot(a.velX, a.velY, a.velZ);
     if (stated <= 30) {staleClaim = 0; continue;}
-    // Skip dead frames and the two frames around a teleport — teleports
+    // Skip dead frames and the two frames around a teleport - teleports
     // record sim vel deliberately, and a pos snap contaminates the delta.
     if ((a.flags | p.flags) & 5) {staleClaim = 0; continue;}
     const implied = Math.hypot(a.posX - p.posX, a.posY - p.posY, a.posZ - p.posZ) / dt;
     // implied > stated = renderer catch-up (interp rubber-band toward the
-    // wire target — the pos trail is honest, playback lerps it anyway).
+    // wire target - the pos trail is honest, playback lerps it anyway).
     // implied < stated = the wire claimed speed the trail never showed.
     // A stale claim survives ~1-2 samples after a landing/collision edge,
     // so only a SUSTAINED under-trail (3+ frames) is real desync.
@@ -159,9 +159,9 @@ for (const e of demo.projectileEvents) {
     const t0 = firedAt.get(e.projectileId);
     if (t0 !== undefined) {
       const life = e.timestamp - t0;
-      if (life < -0.01 || life > 30) { bad('lifecycle', `proj ${e.projectileId} lifetime ${life.toFixed(2)}s outside 0–30s`); }
+      if (life < -0.01 || life > 30) { bad('lifecycle', `proj ${e.projectileId} lifetime ${life.toFixed(2)}s outside 0 - 30s`); }
     }
-    // Missing Fired is expected for shells in flight at clip start — only
+    // Missing Fired is expected for shells in flight at clip start - only
     // flag orphans AFTER the first 1s of the clip.
     else if (e.timestamp > 1.0) {
       bad('lifecycle', `proj ${e.projectileId} ${e.eventType === 2 ? 'Hit' : 'Destroyed'} with no prior Fired mid-clip @t=${e.timestamp.toFixed(1)}`);
@@ -177,7 +177,7 @@ const targetTypeName = (t: number) =>
           : t === TARGETTYPE_FLAG ? 'flag'
             : t >= TARGETTYPE_PICKUP_BASE ? `pickup(${t - TARGETTYPE_PICKUP_BASE})` : `?(${t})`;
 // ---- kinematic: teleport-class displacement on continuous edges ---------
-// Bounce/StateChanged keyframes claim the body kept simulating — a >40m
+// Bounce/StateChanged keyframes claim the body kept simulating - a >40m
 // jump between them means a re-seat (respawn/id-reuse) was flattened into
 // a motion edge, which playback renders as a midair streak, not a pop.
 const byTarget = new Map<string, typeof demo.targetEvents>();
@@ -195,7 +195,7 @@ for (const [k, es] of byTarget) {
     if (a.eventType === TargetEventType.Destroyed) continue;
     const d = Math.hypot(b.posX - a.posX, b.posY - a.posY, b.posZ - a.posZ);
     if (d > 40 && ++teleportEdges <= 5) {
-      bad('kinematic', `target ${k} ${b.eventType === 1 ? 'Bounce' : 'StateChanged'} jumped ${d.toFixed(0)}m @t=${b.timestamp.toFixed(1)} (re-seat recorded as motion edge — plays back as a streak)`);
+      bad('kinematic', `target ${k} ${b.eventType === 1 ? 'Bounce' : 'StateChanged'} jumped ${d.toFixed(0)}m @t=${b.timestamp.toFixed(1)} (re-seat recorded as motion edge - plays back as a streak)`);
     }
   }
 }
@@ -207,7 +207,7 @@ for (const e of demo.targetEvents) {
     bad('structural', `target ${e.targetId} type ${targetTypeName(e.targetType)} non-finite @t=${e.timestamp.toFixed(1)}`);
   }
   if (e.health < 0 || e.health > 100000) { bad('structural', `target ${e.targetId} health ${e.health} out of sane range @t=${e.timestamp.toFixed(1)}`); }
-  // KILL-lane entries are markers (victimIdx + weapon), not bodies —
+  // KILL-lane entries are markers (victimIdx + weapon), not bodies - 
   // they never Spawn, so the orphan rule doesn't apply.
   if (e.targetType === TARGETTYPE_KILL) {continue;}
   const key = `${e.targetType}:${e.targetId}`;
@@ -218,7 +218,7 @@ for (const e of demo.targetEvents) {
 }
 
 // ---- world-bounds sanity -------------------------------------------------
-// Nothing interactive should read coordinates beyond the world's reach —
+// Nothing interactive should read coordinates beyond the world's reach - 
 // the i16 bug hid inside |x|<20000, so bound at the terrain scale, not the
 // old clamp value.
 const WORLD_EDGE = 25000;
@@ -234,11 +234,11 @@ console.log(`  fmt v${demo.header.formatVersion} dur=${demo.header.duration.toFi
 console.log(`  frames=${demo.frames.length} remotes=${demo.remoteFrames.length} projs=${demo.projectileEvents.length} targets=${demo.targetEvents.length} roster=${demo.roster.length}`);
 console.log(`  kinematic: speedViolations=${speedViol} velMismatch=${velMismatch} pinnedAxis=${stuckAxes} teleportEdges=${teleportEdges} targetOrphans=${midClipOrphans}`);
 if (issues.length === 0) {
-  console.log('AUDIT PASS — no structural/kinematic/lifecycle violations');
+  console.log('AUDIT PASS - no structural/kinematic/lifecycle violations');
   process.exit(0);
 }
 const uniq = [...new Set(issues)];
 for (const i of uniq.slice(0, 25)) { console.log(`  ${i}`); }
-if (uniq.length > 25) { console.log(`  … +${uniq.length - 25} more`); }
-console.log(`AUDIT FAIL — ${uniq.length} distinct issues`);
+if (uniq.length > 25) { console.log(`  ... +${uniq.length - 25} more`); }
+console.log(`AUDIT FAIL - ${uniq.length} distinct issues`);
 process.exit(1);

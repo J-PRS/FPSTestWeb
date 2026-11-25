@@ -1,8 +1,8 @@
-// mapAudit — structure placement health for a map spec.
+// mapAudit - structure placement health for a map spec.
 //   bun _tools/mapAudit.ts bastion
 //   bun _tools/mapAudit.ts bastion --scan genhouse 4 --near -500,-4 --range 60
 //     scans a grid for the flattest seat (min terrain spread) of that
-//     piece's footprint near a point — where to move a floating build.
+//     piece's footprint near a point - where to move a floating build.
 // Shares its numbers with mapsValid.test.ts's float gate: same hulls,
 // same seatKits, same "air under ground-contact hull" measure.
 

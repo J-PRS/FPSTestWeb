@@ -4,7 +4,7 @@ import { WEAPONS } from '../../../shared/weapons.js';
 
 import type { ProjectileConfig } from './types.js';
 
-// Pump pellet: fast straight slug with a short tracer — tighter cone than
+// Pump pellet: fast straight slug with a short tracer - tighter cone than
 // flak shards and ~3× the muzzle speed, so the burst lands as a pattern,
 // not a scatter.
 export const SHOTGUN_CONFIG: ProjectileConfig = {
@@ -29,7 +29,7 @@ export const SHOTGUN_CONFIG: ProjectileConfig = {
     new THREE.Color(1, 0.7, 0.3),
     new THREE.Color(0.8, 0.4, 0.1),
   ],
-  trailParticlesPerUnit: 0, // ribbon tracers only — 10 particles/shot is fine, 110/s is not
+  trailParticlesPerUnit: 0, // ribbon tracers only - 10 particles/shot is fine, 110/s is not
   trailLifeMin: 0,
   trailLifeMax: 0,
   trailSpread: 0,
@@ -52,7 +52,7 @@ export const SHOTGUN_CONFIG: ProjectileConfig = {
   maxLifetime: WEAPONS[13].maxLifetime,
   noExplosion: true,
   trailMeshType: 'sphere',
-  // Short warm tracer per pellet — the burst reads as a cone of streaks
+  // Short warm tracer per pellet - the burst reads as a cone of streaks
   ribbonTrail: true,
   ribbonLanes: 1,
   ribbonWidth: 0.16,

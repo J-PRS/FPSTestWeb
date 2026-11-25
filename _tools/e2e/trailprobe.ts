@@ -1,5 +1,5 @@
 /**
- * trailprobe.ts — fire shots through the real input path, then dump the
+ * trailprobe.ts - fire shots through the real input path, then dump the
  * live quarks/ribbon state so "invisible trail" bugs read as data.
  *   bun _tools/e2e/trailprobe.ts
  * Writes _tools/e2e/shots/trailprobe.png
@@ -17,14 +17,14 @@ try {
   await client.waitFor(`t.player && t.player.pos`, 30000);
   await sleep(2000);
 
-  // Fire through player.onWeaponFire — the same callback combat's trigger
+  // Fire through player.onWeaponFire - the same callback combat's trigger
   // invokes on the real input path.
   const fireResult = await client.page.evaluate(`(async () => {
     try {
       const t = window.__test;
       const { weaponDef } = await import('/src/weapons.ts');
       const p = t.player;
-      const dir = new p.pos.constructor(0.35, 0.9, 0).normalize(); // high lob — stays in frame longer
+      const dir = new p.pos.constructor(0.35, 0.9, 0).normalize(); // high lob - stays in frame longer
       const before = t.world.projectiles.length;
       for (let i = 0; i < 3; i++) {
         p.onWeaponFire(weaponDef(0), {

@@ -1,4 +1,4 @@
-// Long Animation Frames observer — Chrome 123+. Each LoAF carries
+// Long Animation Frames observer - Chrome 123+. Each LoAF carries
 // scripts[] with invoker attribution ('WebSocket.onmessage',
 // 'Window.requestAnimationFrame'), which finally answers "did the wire
 // stall the frame" instead of inferring it from coalescing spikes.
@@ -20,7 +20,7 @@ const stats = {
   frames: 0,
   blockingMs: 0,
   worstMs: 0,
-  // invoker → {n, ms} — which callback family owns the blocking time.
+  // invoker → {n, ms} - which callback family owns the blocking time.
   byInvoker: new Map<string, { n: number; ms: number }>(),
 };
 
@@ -43,7 +43,7 @@ export function armLoafDiag(): void {
         }
       }
     }).observe({ type: 'long-animation-frame', buffered: false });
-  } catch { /* observer construction raced a browser quirk — diag just stays zero */ }
+  } catch { /* observer construction raced a browser quirk - diag just stays zero */ }
 }
 
 registerDiag('loaf', (): { loaf: Record<string, unknown> } => ({
@@ -51,10 +51,10 @@ registerDiag('loaf', (): { loaf: Record<string, unknown> } => ({
     frames: stats.frames,
     blockingMs: Math.round(stats.blockingMs),
     worstMs: Math.round(stats.worstMs),
-    // Chrome-only perf.memory — heap growth beside LoAF reads answers
+    // Chrome-only perf.memory - heap growth beside LoAF reads answers
     // "GC pressure stall vs wire stall" without opening DevTools.
     heapMb: Math.round(((performance as unknown as { memory?: { usedJSHeapSize: number } }).memory?.usedJSHeapSize ?? 0) / 1_048_576),
-    // Top 4 blocking invokers — the dump answers "render vs wire" at a glance.
+    // Top 4 blocking invokers - the dump answers "render vs wire" at a glance.
     top: [...stats.byInvoker.entries()]
       .toSorted((a, b): number => b[1].ms - a[1].ms)
       .slice(0, 4)

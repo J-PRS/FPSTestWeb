@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import { mkRoom } from './scenarios/harness.ts';
 
-/** floodPause: a rate-limit trip pauses the socket's inbound dispatch —
+/** floodPause: a rate-limit trip pauses the socket's inbound dispatch - 
  *  zero parse/validate for the window (Bun 1.4 ws.pause/resume). */
 describe('floodPause', () => {
   const seat = (room: ReturnType<typeof mkRoom>, id: string): { ws: { pause: () => void; resume: () => void; readyState: number; data: object }; paused: number; resumed: number } => {

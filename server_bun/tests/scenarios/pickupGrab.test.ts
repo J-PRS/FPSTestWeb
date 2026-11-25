@@ -9,7 +9,7 @@ describe('scenario: gem pickup banks', () => {
     }, 'nuggets');
     const w = watch(room);
     const bot = firstPlayer(room);
-    // Ground level on the flat field sits at hmHeight ~31 — the dy gate is
+    // Ground level on the flat field sits at hmHeight ~31 - the dy gate is
     // ±6m so the spawn just needs to be near the bot's real feet.
     const pos = { x: 5, y: bot.position.y, z: 5 };
     room.pickups!.spawn(pos, 'gem');

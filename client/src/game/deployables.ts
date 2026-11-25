@@ -330,7 +330,7 @@ export class Deployables {
     sfx.dash();
   }
 
-  /** Pods fly, unfold, expire — sweep backwards so splices stay cheap. */
+  /** Pods fly, unfold, expire - sweep backwards so splices stay cheap. */
   private tickPods(dt: number): void {
     for (let i = this.pods.length - 1; i >= 0; i -= 1) {
       const pod = this.pods[i]!;

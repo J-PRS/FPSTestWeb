@@ -4,10 +4,10 @@ import { WIRE } from '../src/wire.ts';
 import type { ClientMessage } from '../../shared/protocol.ts';
 
 /**
- * Inbound consumer conformance — the mirror of wireProducers.test.ts.
+ * Inbound consumer conformance - the mirror of wireProducers.test.ts.
  * WIRE validators rebuild `data` field-by-field, so a field the CLIENT_
  * INTENTS contract declares but the validator forgets to pick up is
- * silently stripped before the handler ever sees it — the dead-`rttMs`
+ * silently stripped before the handler ever sees it - the dead-`rttMs`
  * class in reverse. This pins both directions of the contract:
  *  1. every ClientMessage type has an intents entry (or checkIntent is
  *     silently blind for that type), and
@@ -22,7 +22,7 @@ const ALL_CLIENT_TYPES = [
   'teleport', 'throwFlag', 'tickNack',
 ] as const satisfies readonly ClientMessage['type'][];
 
-// Enum-like fields reject a generic 'sentinel' string — pin valid values
+// Enum-like fields reject a generic 'sentinel' string - pin valid values
 // where the validator constrains the domain.
 const FIELD_SENTINEL: Record<string, unknown> = {
   armorClass: 'medium',
@@ -55,9 +55,9 @@ function sentinel(f: IntentFieldDecl): unknown {
 }
 
 describe('intent consumer conformance', () => {
-  it('every ClientMessage type declares its intent fields — no silent unchecked type', () => {
+  it('every ClientMessage type declares its intent fields - no silent unchecked type', () => {
     for (const t of ALL_CLIENT_TYPES) {
-      expect(CLIENT_INTENTS[t], `${t} has no CLIENT_INTENTS entry — checkIntent is blind for it`).toBeDefined();
+      expect(CLIENT_INTENTS[t], `${t} has no CLIENT_INTENTS entry - checkIntent is blind for it`).toBeDefined();
     }
     // Reverse: no intent declaration for a type that isn't on the wire.
     const known = new Set<string>(ALL_CLIENT_TYPES);
@@ -66,7 +66,7 @@ describe('intent consumer conformance', () => {
     }
   });
 
-  it('every declared field survives the validator — nothing is stripped between decode and handler', () => {
+  it('every declared field survives the validator - nothing is stripped between decode and handler', () => {
     const stripped: string[] = [];
     for (const t of ALL_CLIENT_TYPES) {
       const decls = CLIENT_INTENTS[t] ?? [];

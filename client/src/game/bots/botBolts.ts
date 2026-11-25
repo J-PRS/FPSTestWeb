@@ -51,13 +51,13 @@ function claimLocal(b: BoltHost, bot: GameBot, aim: THREE.Vector3, melee: boolea
 export function claimShot(b: BoltHost, bot: GameBot, targetId: string, claim: { aim: THREE.Vector3; melee: boolean; dmg: number; weapon?: number }): void {
   const { aim, melee, dmg, weapon } = claim;
     // Arm the shooter's model: recoil kick + muzzle flash, and the
-    // firing spine-lock that stops the stride roll waving the gun —
+    // firing spine-lock that stops the stride roll waving the gun - 
     // the claim path used to skip this, so local bots ran with a
     // permanently swaying torso even mid-firefight.
     bot.fire?.(weapon ?? (melee ? WeaponType.Melee : WeaponType.Disc));
     if (!melee) {
       spawnBolt(b, bot.position, aim);
-      // The claim path never made sound before — beam/bolt shots at a
+      // The claim path never made sound before - beam/bolt shots at a
       // remote wire target were visually a tracer and audibly nothing.
       sfx.shotAt(_shotMuzzle.set(bot.position.x, bot.position.y + 1.4, bot.position.z), weapon ?? 0, bot.vel);
     }

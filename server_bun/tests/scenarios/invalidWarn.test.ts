@@ -2,7 +2,7 @@ import { describe, expect, it } from 'bun:test';
 import { GameServer } from '../../src/GameServer.ts';
 import { logger } from '../../src/logger.ts';
 
-// Malformed frames before a seat have no playerId — they share the
+// Malformed frames before a seat have no playerId - they share the
 // 'prejoin' throttle key, so a flood of garbage sockets collapses to a
 // single warn instead of one line per socket.
 function fakeWs() {

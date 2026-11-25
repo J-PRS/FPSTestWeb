@@ -49,12 +49,12 @@ describe('RespawnManager lifecycle', () => {
     expect(fired.length).toBe(1);
   });
 
-  it('a second death while dead replaces the timer — never stacks', () => {
+  it('a second death while dead replaces the timer - never stacks', () => {
     const { players, fired, mgr } = mkManager();
     kill(players, 'p1');
     mgr.schedule('p1');
     simNowAdvance(1000);
-    mgr.schedule('p1'); // re-arm — the first timer is dead code now
+    mgr.schedule('p1'); // re-arm - the first timer is dead code now
     simNowAdvance(CONFIG.respawnDelayMs + 1);
     mgr.tick(simNow());
     expect(fired).toEqual(['p1']);
@@ -92,7 +92,7 @@ describe('RespawnManager lifecycle', () => {
     const { players, fired, mgr } = mkManager();
     kill(players, 'p1');
     mgr.schedule('p1');
-    mgr.respawnNow('p1'); // press during countdown — the timer is owed
+    mgr.respawnNow('p1'); // press during countdown - the timer is owed
     expect(fired.length).toBe(0);
     expect(players.get('p1')!.isDead).toBe(true);
     simNowAdvance(CONFIG.respawnDelayMs + 1);

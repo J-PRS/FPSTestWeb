@@ -3,8 +3,8 @@ import { WeaponType } from '../../../shared/weapons.ts';
 import { mkRoom, step, pin, freeze, watch } from './harness.ts';
 
 // damagereplay's exact staging: shooter feet (80,44.1,80), victim feet
-// (95,43.9,80) — disc spawned at eye height aimed at victim's eye.
-// The e2e fired this real volley and hit NOTHING — scenario repro.
+// (95,43.9,80) - disc spawned at eye height aimed at victim's eye.
+// The e2e fired this real volley and hit NOTHING - scenario repro.
 describe('scenario: disc at e2e staging', () => {
   it('a disc fired at a parked player 15m away lands', () => {
     const room = mkRoom({ bots: 2 });
@@ -14,7 +14,7 @@ describe('scenario: disc at e2e staging', () => {
     freeze(room, target!.id, { x: 95, y: 43.9, z: 80 });
     freeze(room, shooter!.id, { x: 80, y: 44.1, z: 80 });
     const hp = target!.health;
-    // Muzzle is the eye (Quake rule); dir aims at the capsule chest (eye − 0.9).
+    // Muzzle is the eye (Quake rule); dir aims at the capsule chest (eye - 0.9).
     const d = { x: 95 - 80, y: (43.9 - 0.9) - 44.1, z: 80 - 80 };
     const n = Math.hypot(d.x, d.y, d.z);
     const id = room.projectiles.spawn(shooter!.id, WeaponType.Disc,

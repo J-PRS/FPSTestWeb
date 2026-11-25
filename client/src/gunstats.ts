@@ -1,6 +1,6 @@
-// gunstats — the whole shared weapon table as a sortable page. Pure
+// gunstats - the whole shared weapon table as a sortable page. Pure
 // shared/ imports: WEAPONS (stat rows), WEAPON_FIRE_INTERVAL_S (cadence),
-// class-lock sets, and the WeaponType names — the same numbers the
+// class-lock sets, and the WeaponType names - the same numbers the
 // server sims with, so the page can never drift from gameplay truth.
 import { WEAPONS } from '../../shared/weaponRows.js';
 import { GRAVITY } from '../../shared/movement.js';
@@ -66,7 +66,7 @@ const COLS: Col[] = [
       return b ? `${b.directDamage}×${s.cluster.count}` : s.directDamage;
     }
     if (s.burst) {return `${s.directDamage}×${s.burst}`;}
-    // Cone-sweep weapons carry their damage on the aoe field — melee's
+    // Cone-sweep weapons carry their damage on the aoe field - melee's
     // 55 and slam's 35 would otherwise read as zero-damage entries.
     return s.directDamage || s.aoeDamage;
   },
@@ -93,7 +93,7 @@ const COLS: Col[] = [
     // hitMax at hitGrow m/s (spinfusor-style shells), not a fixed sphere.
     if (s.hitMax && s.hitMax > s.bodyRadius) {
       const t = s.hitGrow ? ((s.hitMax - (s.hitMin ?? s.bodyRadius)) / s.hitGrow).toFixed(1) : '?';
-      // No '->' in the title — a literal '>' inside an attribute escapes
+      // No '->' in the title - a literal '>' inside an attribute escapes
       // the HTML-strip regex in the 'c' clipboard copy and leaks markup.
       return `<span title="${s.hitMin ?? s.bodyRadius}m to ${s.hitMax}m in ${t}s">${s.bodyRadius}*</span>`;
     }
@@ -130,11 +130,11 @@ const COLS: Col[] = [
 ];
 
 // Derived, not hardcoded: slot weapons come straight from SLOT_DEFS (the
-// same table the menus read), belt items from shared BELT_THROW_WEAPONS —
+// same table the menus read), belt items from shared BELT_THROW_WEAPONS - 
 // a stale copied list once put Sprinkler & co in "other".
 const SLOT_WTS = new Set(SLOT_DEFS.map((d): number => d.weaponType));
 
-// Deployables aren't WeaponType rows — they live in DEPLOY_ITEMS — but
+// Deployables aren't WeaponType rows - they live in DEPLOY_ITEMS - but
 // their numbers fit the grid where a column has a real meaning: dmg is
 // per-shot/blast, 'tbs s' is their fireInterval, 'range' is the acquire
 // envelope, 'ttl' the plant's server lifetime. Columns with no honest

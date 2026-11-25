@@ -1,9 +1,9 @@
 /**
- * playerGibs — real body parts for the death shatter. Skinned verts only
+ * playerGibs - real body parts for the death shatter. Skinned verts only
  * exist in bind pose, so at load we group every triangle under its
  * dominant bone (arms/legs/head separate) and keep the ORIGINAL vertex
  * indices. On death each part is baked through SkinnedMesh.applyBoneTransform
- * — full weight blending at the seams, bindMatrix handled, mesh-node
+ * - full weight blending at the seams, bindMatrix handled, mesh-node
  * transforms handled. One index-grouping pass at load; ~30k skinned
  * vertex bakes per kill (a few ms, once).
  */
@@ -24,7 +24,7 @@ export function buildGibParts(model: THREE.Group): GibPart[] | null {
     if (!pos || !sIdx || !sWt) {return;}
     const {index} = geo;
     const triCount = Math.floor((index ? index.count : pos.count) / 3);
-    // A mesh whose skinIndex only ever references ONE bone is rigid —
+    // A mesh whose skinIndex only ever references ONE bone is rigid - 
     // class models are built as separate plates on single bones, so the
     // whole plate flies as one chunk (matrix bake, no per-vert loop).
     const bonesUsed = new Set<number>();
@@ -62,7 +62,7 @@ export function buildGibParts(model: THREE.Group): GibPart[] | null {
   return out.length > 0 ? out : null;
 }
 
-/** Posed body-part fragments at the corpse's current stance — recentered
+/** Posed body-part fragments at the corpse's current stance - recentered
  *  chunk geometries + their world centroids. */
 export function bakeDeathParts(model: THREE.Group, parts: GibPart[]): { geo: THREE.BufferGeometry; pos: THREE.Vector3 }[] {
   model.updateMatrixWorld(true);
@@ -96,7 +96,7 @@ export function bakeDeathParts(model: THREE.Group, parts: GibPart[]): { geo: THR
       v.applyMatrix4(p.mesh.matrixWorld);
       verts[i * 3] = v.x; verts[i * 3 + 1] = v.y; verts[i * 3 + 2] = v.z;
     }
-    // Raw tri-soup bake (no index) duplicates every shared corner —
+    // Raw tri-soup bake (no index) duplicates every shared corner - 
     // weld before normals so chunks aren't ~3× their real vert count.
     let g: THREE.BufferGeometry = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.BufferAttribute(verts, 3));

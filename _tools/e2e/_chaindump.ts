@@ -1,4 +1,4 @@
-// Name the remaining Mesh<Group<Group / Mesh<Group<Scene objects —
+// Name the remaining Mesh<Group<Group / Mesh<Group<Scene objects - 
 // dump chain + world pos + verts for Lambert meshes inside 2-deep Groups.
 import { launchClient, closeClient } from './browser.ts';
 const client = await launchClient('http://localhost:5400/?mode=ctf&map=bastion&bots=16');

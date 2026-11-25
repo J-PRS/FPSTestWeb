@@ -1,5 +1,5 @@
 // Manual GC-pressure probe: step a busy room, force GC, report heap
-// growth per tick. Not a test — run directly:
+// growth per tick. Not a test - run directly:
 //   bun --expose-gc tools/heapprobe.ts [bots] [ticks] [rooms]
 // With rooms>1 it also reports marginal retained cost per extra room.
 import { mkRoom, step } from '../tests/scenarios/harness.ts';

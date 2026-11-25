@@ -1,13 +1,13 @@
-// Weapon 1 — disc launcher (T1/T2/Ascend spinfusor DNA, not a copy): a
+// Weapon 1 - disc launcher (T1/T2/Ascend spinfusor DNA, not a copy): a
 // Quake-RL hex tube with a horizontal slit cut clean through its front
 // half. The flat chambered disc rides in the slit, cyan rim glowing
-// through the gap — the slit IS the "fires discs" read.
+// through the gap - the slit IS the "fires discs" read.
 const DISC_HEX_R = 0.13;
 const DISC_SLIT_HALF = 0.02;
 
 // Sutherland-Hodgman against one horizontal line: keeps the hexagon's
 // part above (side=1) or below (side=-1) the slit edge. This is the
-// "negative volume" — the slit is removed from the cross-section before
+// "negative volume" - the slit is removed from the cross-section before
 // extrusion, so its walls are real faceted geometry.
 function hexHalf(side: 1 | -1): THREE.Shape {
   const hex: THREE.Vector2[] = [];
@@ -41,7 +41,7 @@ const zFront = -0.3;
 const slitLen = 0.34;
 disc.add(extrudeAt(hexHalf(1), zFront, slitLen, bodyMat));
 disc.add(extrudeAt(hexHalf(-1), zFront, slitLen, bodyMat));
-// Solid hex breech behind the slit — same profile, no cut
+// Solid hex breech behind the slit - same profile, no cut
 const fullHex = new THREE.Shape();
 for (let k = 0; k <= 6; k++) {
   const a = (k * Math.PI) / 3;
@@ -49,7 +49,7 @@ for (let k = 0; k <= 6; k++) {
   if (k === 0) fullHex.moveTo(x, y); else fullHex.lineTo(x, y);
 }
 disc.add(extrudeAt(fullHex, zFront + slitLen, 0.18, bodyMat));
-// Dark collar ring where the slit ends — the visual stop of the throat
+// Dark collar ring where the slit ends - the visual stop of the throat
 disc.add(extrudeAt(fullHex, zFront + slitLen - 0.012, 0.024, darkMat)).scale.set(1.04, 1.04, 1);
 // Chambered disc lying flat in the slit, rim just short of the flank
 // tips, emissive rim so it reads through the gap from any side

@@ -1,12 +1,12 @@
 /**
- * Chat overlay — self-contained DOM module so it doesn't entangle the
+ * Chat overlay - self-contained DOM module so it doesn't entangle the
  * HUD/input stacks: own elements, own key routing.
  *
  * Key model: T opens global chat, Y opens team chat (Tribes/CS heritage),
  * Enter sends, Esc closes.
  * While the input is focused a capture-phase keydown eats everything so a
  * message typed mid-fight doesn't also ski/jump/fire. textContent-only
- * rendering — chat is the classic HTML-injection vector.
+ * rendering - chat is the classic HTML-injection vector.
  */
 
 import { vgsGate } from './vgs.ts';
@@ -18,18 +18,18 @@ import { hudRegion } from '../ui/hud/regions.js';
 
 export interface ChatDeps {
   send(text: string, team: boolean): void;
-  /** null when offline — feed still shows locally-echoed/system lines */
+  /** null when offline - feed still shows locally-echoed/system lines */
   isConnected(): boolean;
   localName(): string;
-  /** Display name for a speaker id — resolves the join-declared `name`
+  /** Display name for a speaker id - resolves the join-declared `name`
    *  for humans; absent (offline/bots) the raw id/bot name renders. */
   nameFor?(id: string): string;
-  /** id → its roster entry — /mute needs to resolve typed display
+  /** id → its roster entry - /mute needs to resolve typed display
    *  names back to the identity (names are cosmetic, ids are not). */
   idFor?(name: string): string | undefined;
 }
 
-/** Client-side mute — the speaker's lines never render/speak on THIS
+/** Client-side mute - the speaker's lines never render/speak on THIS
  *  client; everyone else still sees them (a server mute would be a
  *  moderation power beta doesn't need). Stored by playerId so a name
  *  change can't slip it. */
@@ -42,7 +42,7 @@ const saveMuted = (s: Set<string>): void => settings.set('fps-muted', JSON.strin
 const MAX_LINES = 8;
 const FADE_MS = 12_000;
 
-/** The one live feed — Chat is constructed once by netHandlers; other
+/** The one live feed - Chat is constructed once by netHandlers; other
  *  self-contained modules (offline bots) reach it without threading a
  *  deps chain through three layers. */
 export const chatSink: { add?: (from: string | null, text: string, team?: boolean, vgs?: string, muted?: boolean) => void } = {};
@@ -53,11 +53,11 @@ export class Chat {
   private input: HTMLInputElement;
   private deps: ChatDeps;
   private team = false;
-  /** Locally-echoed own lines awaiting (or skipping) their wire echo —
+  /** Locally-echoed own lines awaiting (or skipping) their wire echo - 
    *  keyed by team|vgs|text so the relayed copy dedupes instead of
    *  printing twice. The element rides along so a `muted` echo back
    *  (flood control) can gray the line in place. A line that never
-   *  echoes just stays shown — like Tribes, your words land the moment
+   *  echoes just stays shown - like Tribes, your words land the moment
    *  you say them. */
   private pendingSelf = new Map<string, { n: number; el: HTMLDivElement }>();
 
@@ -68,7 +68,7 @@ export class Chat {
     root.id = 'chat';
     // max-width is capped at 50vw-170px: the bottom-center vitals block is
     // 300px wide, so on narrow windows an uncapped feed would nick it.
-    // z 8: above the world render, below EVERY UI chrome — the menu
+    // z 8: above the world render, below EVERY UI chrome - the menu
     // overlay sits at 10, HUD panels at 40. Ambient text never paints
     // over menus or panels.
     root.style.cssText = 'font:13px/1.4 monospace;color:#fff;pointer-events:none;max-width:min(420px, calc(50vw - 170px));order:2;';
@@ -80,7 +80,7 @@ export class Chat {
     this.inputWrap.style.cssText = 'display:none;margin-top:4px;pointer-events:auto;';
     this.input = document.createElement('input');
     this.input.maxLength = 200;
-    this.input.placeholder = 'say…';
+    this.input.placeholder = 'say...';
     this.input.style.cssText = 'width:100%;background:rgba(0,0,0,.65);border:1px solid #444;color:#fff;font:inherit;padding:3px 6px;outline:none;';
     this.inputWrap.append(this.input);
     root.append(this.inputWrap);
@@ -124,7 +124,7 @@ export class Chat {
 
   private open(team: boolean): void {
     this.team = team;
-    this.input.placeholder = team ? 'team…' : 'say…';
+    this.input.placeholder = team ? 'team...' : 'say...';
     this.input.style.borderColor = team ? '#4a4' : '#444';
     this.inputWrap.style.display = 'block';
     this.input.value = '';
@@ -136,7 +136,7 @@ export class Chat {
     this.input.blur();
   }
 
-  /** /mute /unmute /muted — local commands, never reach the wire.
+  /** /mute /unmute /muted - local commands, never reach the wire.
    *  Returns true when the line was consumed. */
   private slash(line: string): boolean {
     const [cmd, ...rest] = line.split(/\s+/);
@@ -169,12 +169,12 @@ export class Chat {
   }
 
   /** A line in the feed. `from === null` renders as a system line.
-   *  `vgs` = the chord ("VGS") — printed as a prefix AND the speech
+   *  `vgs` = the chord ("VGS") - printed as a prefix AND the speech
    *  switch: VGS goes to the robot, typed lines to system TTS when the
    *  CHAT TTS toggle is on. Speech lives here (not in onChat) so every
-   *  path that lands in the feed — wire, host relay, offline echo, bot
-   *  taunts — speaks identically. */
-  /** The wire copy of a line we already printed locally — consume the
+   *  path that lands in the feed - wire, host relay, offline echo, bot
+   *  taunts - speaks identically. */
+  /** The wire copy of a line we already printed locally - consume the
    *  marker, print nothing. If the wire never delivered, the local
    *  echo is on screen anyway (like Tribes: your words always land). */
   private swallowSelfEcho(from: string, text: string, team: boolean, vgs?: string): HTMLDivElement | null {
@@ -185,22 +185,22 @@ export class Chat {
     return cur.el;
   }
 
-  /** Flood-controlled send: the words reached only the speaker — the
+  /** Flood-controlled send: the words reached only the speaker - the
    *  line reads gray+italic so a spammer sees what died on the wall. */
   private static grayMuted(el: HTMLDivElement): void {
     el.style.opacity = '0.45';
     el.style.fontStyle = 'italic';
-    el.title = 'muted — flood control';
+    el.title = 'muted - flood control';
   }
 
-  /** Channel voice for a rendered line — VGS always speaks through the
+  /** Channel voice for a rendered line - VGS always speaks through the
    *  robot (own VGS spoke at send time, so the echo is feed-only); typed
    *  chat reads through system TTS only while CHAT TTS is on. */
   private static speak(from: string, text: string, vgs: string | undefined, isSelf: boolean): void {
     if (vgs) {
       if (!isSelf) {speakVgs(feedNames(text), from);}
     } else if (chatTtsEnabled()) {
-      speakChat(feedNames(text), from); // own lines too — audible send confirmation
+      speakChat(feedNames(text), from); // own lines too - audible send confirmation
     }
   }
 
@@ -222,7 +222,7 @@ export class Chat {
     who.textContent = `${team ? '[T] ' : ''}${this.nameOf(from)}: `;
     const body = document.createElement('span');
     body.textContent = vgs ? `[${vgs}] ${feedNames(text)}` : feedNames(text);
-    // Whole line tinted for team — name-color alone was easy to miss
+    // Whole line tinted for team - name-color alone was easy to miss
     // mid-fight. A left tick marks the channel too.
     if (team) {
       body.style.color = '#9e9';
@@ -235,7 +235,7 @@ export class Chat {
 
   add(from: string | null, text: string, team = false, vgs?: string, muted = false): HTMLDivElement {
     if (from !== null && mutedIds().has(from)) {
-      // Swallowed silently — the muted speaker's words die at the wall.
+      // Swallowed silently - the muted speaker's words die at the wall.
       // Still consume a pending self-echo so the map can't leak.
       if (from === this.deps.localName()) {this.swallowSelfEcho(from, text, team, vgs);}
       return document.createElement('div');
@@ -253,10 +253,10 @@ export class Chat {
     }
     const line = this.buildLine(from, text, team, vgs);
     // A muted echo that missed its pending match (feed trimmed, relay
-    // path) still renders gray — never as a normal send.
+    // path) still renders gray - never as a normal send.
     if (muted && from !== null) {Chat.grayMuted(line);}
     this.feed.append(line);
-    // Trim by ELEMENT child: firstChild may be a non-element node — removing
+    // Trim by ELEMENT child: firstChild may be a non-element node - removing
     // it doesn't shrink `children`, and a null firstChild makes ?.remove()
     // no-op forever (infinite loop once >MAX_LINES lines land within FADE_MS).
     while (this.feed.children.length > MAX_LINES) {this.feed.children[0]?.remove();}

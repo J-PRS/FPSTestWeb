@@ -5,7 +5,7 @@ import type { GameServer } from './GameServer.ts';
 import { wallNow } from './wallClock.ts';
 import { WIRE_TICK, WIRE_TICK_V3, WIRE_TICK_V4 } from '../../shared/wire.ts';
 
-// QUIC datagrams have no fragmentation — frames past the path MTU are
+// QUIC datagrams have no fragmentation - frames past the path MTU are
 // dropped wholesale (measured: 1400B datagrams → 0% delivered on
 // loopback while 32B frames landed 100%; the old "47% loss" reading was
 // exactly this size cliff). Only volatile seq'd frames below the cap may
@@ -13,7 +13,7 @@ import { WIRE_TICK, WIRE_TICK_V3, WIRE_TICK_V4 } from '../../shared/wire.ts';
 export const WT_MAX_DATAGRAM = 1200;
 
 // @webtransport-bun/webtransport is a native (napi-rs/wtransport) module.
-// Loaded lazily like node-datachannel — if the native addon fails, WT is
+// Loaded lazily like node-datachannel - if the native addon fails, WT is
 // disabled and /ws keeps serving rather than killing the process.
 type WtDuplex = {
   readable: ReadableStream<Uint8Array>;
@@ -49,18 +49,18 @@ type WtModule = {
  * route mirrors the RTC adapter: seq'd WIRE_TICK frames small enough for
  * a datagram take the unreliable lane (a superseded tick must not stall
  * the reliable stream behind it), everything else is reliable.
- * Presents the ServerWebSocket shape GameServer uses —
+ * Presents the ServerWebSocket shape GameServer uses - 
  * send/close/readyState/data.
  */
 export class WtSocketAdapter {
   readonly data: WebSocketData = { playerId: '', connectedAt: wallNow() };
-  // The session knows its peer — a literal string put EVERY WT client in
+  // The session knows its peer - a literal string put EVERY WT client in
   // one per-IP join-throttle bucket (the same bug the RTC adapter had).
   readonly remoteAddress: string;
   private open = true;
   private writer: WritableStreamDefaultWriter<Uint8Array> | null = null;
   /** Stream-2 reliable-binary lane: length-prefixed u16 frames, no
-   *  base64/newline tax, and HoL-isolated from the JSON stream — a big
+   *  base64/newline tax, and HoL-isolated from the JSON stream - a big
    *  oversized tick frame can't stall an event behind it. Set when the
    *  client's second bidi stream arrives (caps.binLane handshake). */
   private binWriter: WritableStreamDefaultWriter<Uint8Array> | null = null;
@@ -73,10 +73,10 @@ export class WtSocketAdapter {
   ) {
     this.remoteAddress = session.peer?.ip ?? 'webtransport';
     // The client's first action after connect is creating THE reliable
-    // bidi stream — grab it and start pumping both lanes.
+    // bidi stream - grab it and start pumping both lanes.
     this.acceptReliable().catch((error): void => this.die(`reliable pump: ${error instanceof Error ? error.message : error}`));
     this.pumpDatagrams().catch((error): void => { logger.warn('wt dg lane ended', { e: String(error) }); }); // session death ends the iterator
-    // Every lane here rejects with E_SESSION_CLOSED when the peer drops —
+    // Every lane here rejects with E_SESSION_CLOSED when the peer drops - 
     // an unhandled rejection in the native addon's stream callbacks kills
     // the whole bun process, so each one is caught at its boundary.
     session.closed.then((info): void => {
@@ -128,7 +128,7 @@ export class WtSocketAdapter {
         carry = carry.subarray(2 + n);
       }
     }
-    // Bin lane ending while JSON lives degrades to base64 — don't die.
+    // Bin lane ending while JSON lives degrades to base64 - don't die.
     this.binWriter = null;
   }
 
@@ -142,7 +142,7 @@ export class WtSocketAdapter {
       const { done: readDone, value } = await rr.read();
       if (readDone) {break;}
       carry += this.decoder.decode(value, { stream: true });
-      // A peer that never sends '\n' grows this buffer forever — cap it.
+      // A peer that never sends '\n' grows this buffer forever - cap it.
       if (carry.length > 65_536) { this.close(1009, 'oversize frame'); return; }
       // oxlint-disable-next-line init-declarations -- assigned later
       let nl!: number;
@@ -152,13 +152,13 @@ export class WtSocketAdapter {
         if (line) {this.deliverLine(line);}
       }
     }
-    // Reliable stream ended while the session lives — the lane is dead,
+    // Reliable stream ended while the session lives - the lane is dead,
     // treat the socket as closed rather than leaving a zombie.
     this.die('reliable stream ended');
   }
 
   /** One newline-delimited frame. Binary frames arrive base64-wrapped
-   *  (see send) — decode before the game sees them so position claims
+   *  (see send) - decode before the game sees them so position claims
    *  keep their binary shape. */
   private deliverLine(line: string): void {
     if (line.length > 8 && line.charCodeAt(0) === 123 && line.charCodeAt(9) === 98) {
@@ -183,9 +183,9 @@ export class WtSocketAdapter {
   get readyState(): number { return this.open ? 1 : 3; }
 
   // desiredSize goes negative once the writable's internal queue is
-  // backlogged — report the negative magnitude as buffered bytes.
+  // backlogged - report the negative magnitude as buffered bytes.
   getBufferedAmount(): number {
-    // Both lanes' queues count toward the drown check — a client
+    // Both lanes' queues count toward the drown check - a client
     // backlogging on the bin lane alone would otherwise escape it.
     return Math.max(0, -(this.writer?.desiredSize ?? 0)) + Math.max(0, -(this.binWriter?.desiredSize ?? 0));
   }
@@ -195,18 +195,18 @@ export class WtSocketAdapter {
     // Volatile seq'd tick frames → stream-2 when it's up: reliable AND
     // HoL-isolated from the JSON lane. The datagram lane measured ~33%
     // seq loss on loopback (QUIC drops dgrams exceeding the congestion
-    // window — cc'd but never retransmitted), too lossy for the primary
+    // window - cc'd but never retransmitted), too lossy for the primary
     // state lane; datagrams remain only as the pre-binLane fallback.
     // Other binary (ballSeg etc.) must STAY on stream 1: its relative
     // order against JSON spawn/roster events is load-bearing (a segment
-    // beating its ballSpawn left stale regimes — the BALL DESYNC churn).
+    // beating its ballSpawn left stale regimes - the BALL DESYNC churn).
     const isTick = typeof msg !== 'string' && msg.length >= 2 && msg[0] === 0x54 &&
       (msg[1] === WIRE_TICK || msg[1] === WIRE_TICK_V3 || msg[1] === WIRE_TICK_V4);
     if (isTick && !this.binWriter && msg.byteLength <= WT_MAX_DATAGRAM) {
       this.session.sendDatagram(msg).catch((): void => { return; });
       return msg.byteLength;
     }
-    // Stream-2 (caps.binLane opt-in): oversized TICK frames only — raw
+    // Stream-2 (caps.binLane opt-in): oversized TICK frames only - raw
     // u16-framed, no base64 tax, and HoL-isolated so a 1300B tick can't
     // stall an event behind it. Tick frames were already unordered vs
     // events on the datagram lane, so the second stream changes nothing
@@ -216,22 +216,22 @@ export class WtSocketAdapter {
         (msg[1] === WIRE_TICK || msg[1] === WIRE_TICK_V3 || msg[1] === WIRE_TICK_V4) &&
         msg.byteLength <= 0xFF_FF) {
       // One concatenated write: a shared u16 scratch can be overwritten
-      // by the next frame before an earlier write() flushes — a torn
+      // by the next frame before an earlier write() flushes - a torn
       // length prefix wedges the peer's carry-parser forever (soak:
       // tick decode died permanently, 100% seq loss).
       const frame = new Uint8Array(2 + msg.byteLength);
       frame[0] = msg.byteLength & 0xFF; frame[1] = msg.byteLength >> 8;
       frame.set(msg, 2);
-      // A rejecting write = dead stream — drop the writer so the next
+      // A rejecting write = dead stream - drop the writer so the next
       // frame reroutes to the datagram/JSON fallback instead of silently
       // eating every tick (the 26s inbound-starvation the dual diff caught).
       this.binWriter.write(frame).catch((): void => { this.binWriter = null; });
       return msg.byteLength;
     }
     if (!this.writer) {return 0;}
-    // The reliable stream is newline-delimited TEXT — raw binary has no
+    // The reliable stream is newline-delimited TEXT - raw binary has no
     // '\n' and corrupts the framing (it glued onto the next JSON line and
-    // ate ballSpawn messages — creatures that existed but never spawned).
+    // ate ballSpawn messages - creatures that existed but never spawned).
     // Binary rides as base64 in a JSON envelope; the client unwraps it.
     const line = typeof msg === 'string' ? msg
       : `{"type":"bin","d":"${Buffer.from(msg).toString('base64')}"}`;
@@ -244,14 +244,14 @@ export class WtSocketAdapter {
     logger.warn('wt close() called', { code: _code, reason, by: new Error().stack?.split('\n').slice(1, 4).join(' | ') });
     try { this.session.close({ closeCode: 0, reason }); } catch { /* gone */ }
     // A locally-initiated close can't be assumed to re-enter through
-    // session.closed — without die() here, kicks/idle reaps never reach
+    // session.closed - without die() here, kicks/idle reaps never reach
     // onClose and the player stays registered as a zombie forever.
     this.die();
   }
 }
 
 /**
- * WebTransport game endpoint — a separate QUIC/HTTP3 UDP listener sharing
+ * WebTransport game endpoint - a separate QUIC/HTTP3 UDP listener sharing
  * GameServer via the socket adapter. Needs a TLS cert+key (QUIC has no
  * plaintext mode); a self-signed pair works for dev since browser clients
  * can pin `serverCertificateHashes`. Disabled when FPS_WT_PORT / cert env
@@ -272,7 +272,7 @@ export class WtServer {
       const m = await import('@webtransport-bun/webtransport');
       mod = m as unknown as WtModule;
     } catch (error) {
-      logger.warn('WebTransport addon unavailable — WT tier disabled', { error: (error as Error).message });
+      logger.warn('WebTransport addon unavailable - WT tier disabled', { error: (error as Error).message });
       return false;
     }
     try {
@@ -280,7 +280,7 @@ export class WtServer {
         port: opts.port,
         tls: { certPem: opts.certPem, keyPem: opts.keyPem, allowSelfSigned: true },
         // The addon's 5s backpressure / 60s idle defaults kill live game
-        // sessions with an empty-reason teardown — a slow-draining client
+        // sessions with an empty-reason teardown - a slow-draining client
         // (tab throttled, box contended) eats a QUIC-level close before
         // our own lane watchdogs can name the death and degrade cleanly.
         // Our app-level idle reap (120s) and liveness probes own those
@@ -289,18 +289,18 @@ export class WtServer {
         onSession: (session): void => this.onSession(session),
       });
       // The native addon throws E_SESSION_CLOSED inside its stream-start
-      // callbacks on peer drop — if any of those escape our adapter
+      // callbacks on peer drop - if any of those escape our adapter
       // catches they'd take down the whole process, so filter that one
       // known-benign code at the boundary. Anything else still crashes.
       if (!WtServer.sessionCloseGuardInstalled) {
         WtServer.sessionCloseGuardInstalled = true;
         process.on('unhandledRejection', (err): void => { if (!swallow(err)) {throw err;} });
         // The addon also throws E_SESSION_CLOSED synchronously inside
-        // stream-start callbacks — that lands as uncaughtException, not a
+        // stream-start callbacks - that lands as uncaughtException, not a
         // rejection, so the rejection-only guard used to miss it.
         process.on('uncaughtException', (err): void => {
           if (swallow(err)) { logger.warn('WT session died mid-stream (E_SESSION_CLOSED)', {}); return; }
-          // Preserve crash-on-unknown semantics — throwing from inside an
+          // Preserve crash-on-unknown semantics - throwing from inside an
           // uncaughtException handler just recurses, so exit directly.
           logger.error('Uncaught exception', { error: String(err), stack: (err as Error).stack });
           process.exit(1);
@@ -316,7 +316,7 @@ export class WtServer {
 
   private onSession(session: WtSession): void {
     const adapter = new WtSocketAdapter(session, this.game);
-    // Mirror onOpen semantics — the handshake still happens over the
+    // Mirror onOpen semantics - the handshake still happens over the
     // reliable lane as the first JSON message, same as /ws.
     this.game.onOpen(adapter as unknown as ServerWebSocket<WebSocketData>);
   }

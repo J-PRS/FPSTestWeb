@@ -1,5 +1,5 @@
 /**
- * weaponRank.ts — ladder the weapon_results.jsonl ledger that teamSoak
+ * weaponRank.ts - ladder the weapon_results.jsonl ledger that teamSoak
  * appends every pinned/mixed match to. Scoring is Bradley-Terry on the
  * WEAPON-attributed kills (not team score): each frag is a Bernoulli
  * trial "this weapon won the encounter", so a 2000-kill mirror carries

@@ -24,7 +24,7 @@ const MODE = process.env.MODE || 'ctf';
     if (/sky|albedo|mats|terrain|fail|error/i.test(t)) console.log('CON', t.slice(0, 160));
   });
   await page.goto(`http://localhost:5199/?room=${ROOM}&mode=${MODE}&server=${SERVER}${QS}`, { waitUntil: 'domcontentloaded' });
-  await page.waitForTimeout(45000); // swiftshader runs ~7x slow — give assets time
+  await page.waitForTimeout(45000); // swiftshader runs ~7x slow - give assets time
   const views = [
     ['n', 0, 0], ['e', 90, 0], ['s', 180, 0], ['w', 270, 0],
     ['up', 0, -80], ['down', 0, 80], ['horizon', 45, 15],

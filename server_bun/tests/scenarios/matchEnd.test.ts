@@ -11,10 +11,10 @@ describe('scenario: match end reset funnel', () => {
     const end = w.msgs.find((m) => m.type === 'matchEnd')!;
     expect((end as { winner?: string }).winner).toBe('alpha');
     expect((end as { scores?: { alpha: number } }).scores!.alpha).toBe(WIN_NUGGETS);
-    // The funnel must restart — a matchEnd with no matchStart strands
+    // The funnel must restart - a matchEnd with no matchStart strands
     // every client on a frozen board. The standings hold through the
     // 15s intermission, then the board resets.
-    // The match clock rides TickLoop, not room.sims — jump sim time
+    // The match clock rides TickLoop, not room.sims - jump sim time
     // past the intermission directly.
     room.checkMatchClock(simNow() + 15_001);
     expect(w.count('matchStart')).toBe(1);

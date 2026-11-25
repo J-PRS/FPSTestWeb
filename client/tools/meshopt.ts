@@ -1,6 +1,6 @@
-// Repack GLBs with EXT_meshopt_compression — decodes through three's
+// Repack GLBs with EXT_meshopt_compression - decodes through three's
 // MeshoptDecoder once wired on the loader. `bun meshopt.ts <dir|file...>`
-// rewrites each .glb in place (backup skipped — git is the restore path).
+// rewrites each .glb in place (backup skipped - git is the restore path).
 import { NodeIO } from '@gltf-transform/core';
 import { ALL_EXTENSIONS } from '@gltf-transform/extensions';
 import { meshopt, resample, prune } from '@gltf-transform/functions';

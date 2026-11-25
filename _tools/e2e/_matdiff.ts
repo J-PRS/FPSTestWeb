@@ -1,4 +1,4 @@
-// Dump each remote's skinned material props — are armor/dark/accent
+// Dump each remote's skinned material props - are armor/dark/accent
 // color-only variants (vertex-color mergeable) or real differences?
 import { launchClient, closeClient } from './browser.ts';
 const client = await launchClient('http://localhost:5400/?mode=headhunt&map=rimrock&bots=16');

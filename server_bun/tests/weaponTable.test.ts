@@ -7,14 +7,14 @@ import { WEAPON_FIRE_INTERVAL_S, getWeaponStats } from '../../shared/weapons.ts'
 const IDS = Object.keys(WEAPONS).map(Number);
 
 describe('WEAPONS table invariants', () => {
-  it('every enum member has a row — ids are dense, no gaps', () => {
+  it('every enum member has a row - ids are dense, no gaps', () => {
     const max = Math.max(...IDS);
     for (let id = 0; id <= max; id++) {
       expect(WEAPONS[id], `WeaponType.${WeaponType[id] ?? id} missing`).toBeDefined();
     }
   });
 
-  it('no impossible stats — damage/radius/hitbox are non-negative', () => {
+  it('no impossible stats - damage/radius/hitbox are non-negative', () => {
     for (const [id, w] of Object.entries(WEAPONS)) {
       const name = `${WeaponType[Number(id)] ?? id}`;
       expect(w.directDamage, name).toBeGreaterThanOrEqual(0);
@@ -29,8 +29,8 @@ describe('WEAPONS table invariants', () => {
     }
   });
 
-  it('aoeRadius > 0 iff the weapon can splash — damage/radius agree', () => {
-    // Effect-only detonations use the radius for a non-damage payload —
+  it('aoeRadius > 0 iff the weapon can splash - damage/radius agree', () => {
+    // Effect-only detonations use the radius for a non-damage payload -
     // EMP drains jet energy/strips shield via empAll, never aoeDamage.
     const EFFECT_ONLY = new Set<number>([WeaponType.EMP]);
     for (const [id, w] of Object.entries(WEAPONS)) {

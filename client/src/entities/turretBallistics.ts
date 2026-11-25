@@ -1,7 +1,7 @@
 /**
- * turretBallistics — the Turretter's throw/solve family: ballistic hop
+ * turretBallistics - the Turretter's throw/solve family: ballistic hop
  * (updateAir/launch), terrain seating (seat), and the lob solvers
- * (solveBolt/pathClear). Flat fields ride on the turret via BalHost —
+ * (solveBolt/pathClear). Flat fields ride on the turret via BalHost - 
  * the same state-bag pattern as the *Visual splits.
  */
 import * as THREE from 'three';
@@ -34,12 +34,12 @@ export interface BalHost {
 
 // Seat the base onto the terrain:
 //  1. Tilt to the ground normal (works on any slope)
-//  2. Sink the base bottom a shallow burrow under CENTER ground — no
+//  2. Sink the base bottom a shallow burrow under CENTER ground - no
 //     footprint chasing; the skirt owns the gap now, so the base never
 //     needs to dive for the lowest dirt (that was the squash bug).
-//  3. Drape the skirt: hem = terrain per-vertex, shoulder = base rim —
+//  3. Drape the skirt: hem = terrain per-vertex, shoulder = base rim - 
 //     ground contact is a geometric guarantee on any relief.
-// No yaw here — the turret head owns all aiming.
+// No yaw here - the turret head owns all aiming.
 export function seat(t: BalHost, terrain: Terrain): void {
   const n = terrain.getNormal(t.pos.x, t.pos.z);
   _v.set(0, 1, 0);
@@ -53,7 +53,7 @@ export function seat(t: BalHost, terrain: Terrain): void {
   t.meshYOffset = baseBottomWorldY - t.pos.y;
 
   // Weld the foot wall: rim ring tracks the tilted body, bottom ring is
-  // driven under the terrain at each column — no gap can form.
+  // driven under the terrain at each column - no gap can form.
   t.foot.conform(cx, cz, t.pos.y + t.meshYOffset, terrain, t.rootQuat);
   t.foot.mesh.visible = true;
 }
@@ -63,7 +63,7 @@ export function seat(t: BalHost, terrain: Terrain): void {
 export function updateAir(t: BalHost, dt: number, terrain: Terrain): void {
   t.vel.y += GRAVITY * dt;
   t.pos.addScaledVector(t.vel, dt);
-  // Tumble slightly in flight — reads as "thrown", not "flying"
+  // Tumble slightly in flight - reads as "thrown", not "flying"
   _q.setFromEuler(_e.set(dt * 2.2, 0, dt * 1.4));
   t.rootQuat.premultiply(_q);
 
@@ -78,12 +78,12 @@ export function updateAir(t: BalHost, dt: number, terrain: Terrain): void {
   }
 }
 
-// Perfect ballistic arc onto the player's predicted position — fixed
+// Perfect ballistic arc onto the player's predicted position - fixed
 // flight time, solve for the launch velocity. Inert from here on out.
 export function launch(t: BalHost, playerPos: THREE.Vector3, playerVel?: THREE.Vector3): void {
   _v.copy(playerPos);
   if (playerVel) {_v.addScaledVector(playerVel, TURRET_HOP_T * 0.7);} // lead, not lag
-  _v.y = 0; // land at terrain height — solve on XZ + terrain
+  _v.y = 0; // land at terrain height - solve on XZ + terrain
   const tx = _v.x, tz = _v.z;
   const ty = playerPos.y; // aim at the player's feet-ish
   const dt = TURRET_HOP_T;
@@ -92,9 +92,9 @@ export function launch(t: BalHost, playerPos: THREE.Vector3, playerVel?: THREE.V
   t.vel.set(dx / dt, (dy + 0.5 * Math.abs(GRAVITY) * dt * dt) / dt, dz / dt);
   t.planted = false;
   t.meshYOffset = 0; // in flight the mesh rides the body exactly
-  t.rootQuat.identity(); // reset tilt — tumble owns the rotation
+  t.rootQuat.identity(); // reset tilt - tumble owns the rotation
   t.foot.mesh.visible = false; // foundation stays behind
-  // Dome goes hot mid-air via writeInstances' instanceColor — "shoot me now"
+  // Dome goes hot mid-air via writeInstances' instanceColor - "shoot me now"
   t.onLaunch?.(t.pos);
 }
 
@@ -117,7 +117,7 @@ export function solveBolt(t: BalHost, playerPos: THREE.Vector3, playerVel?: THRE
   const dy = _v.y - muzzleY;
   const d = Math.hypot(dx, dz) || 0.001;
 
-  // tan θ = (v² ∓ √(v⁴ - g(g·d² + 2·dy·v²))) / (g·d) — take the low arc.
+  // tan θ = (v² ∓ √(v⁴ - g(g·d² + 2·dy·v²))) / (g·d) - take the low arc.
   const disc = v * v * v * v - g * (g * d * d + 2 * dy * v * v);
   if (disc < 0) {return null;} // out of range entirely
   const theta = Math.atan((v * v - Math.sqrt(disc)) / (g * d));
@@ -125,7 +125,7 @@ export function solveBolt(t: BalHost, playerPos: THREE.Vector3, playerVel?: THRE
   return new THREE.Vector3((dx / d) * v * cosT, v * sinT, (dz / d) * v * cosT);
 }
 
-// March the solved arc and check it clears terrain — 12 samples is plenty
+// March the solved arc and check it clears terrain - 12 samples is plenty
 // for a 1s flight. Cheap: no allocation, getHeight is a heightmap read.
 export function pathClear(t: BalHost, vel: THREE.Vector3): boolean {
   const muzzle = t.pos.y + 1;

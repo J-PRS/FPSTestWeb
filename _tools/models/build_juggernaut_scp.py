@@ -1,6 +1,6 @@
-# Juggernaut "scp" — one continuous sculpted body, old-school: tubes
+# Juggernaut "scp" - one continuous sculpted body, old-school: tubes
 # lofted along the real bone positions, vertices smoothly weighted
-# across joints (the thing the plate builders can't do — skin stretches
+# across joints (the thing the plate builders can't do - skin stretches
 # at knees/elbows/waist instead of shearing). Flat-shaded, low segs.
 #
 #   blender -b -P _tools/models/build_juggernaut_scp.py
@@ -18,7 +18,7 @@ OUT_BLEND = ROOT + '/_tools/models/juggernaut_scp.blend'
 bpy.ops.wm.read_factory_settings(use_empty=True)
 bpy.ops.import_scene.gltf(filepath=SRC)
 arm = next(o for o in bpy.data.objects if o.type == 'ARMATURE')
-# the GLB imports with Crouch_Idle active — renders/evaluation must see
+# the GLB imports with Crouch_Idle active - renders/evaluation must see
 # REST or the sculpt bakes posed and the turntable shows a crouch
 arm.data.pose_position = 'REST'
 if arm.animation_data: arm.animation_data.action = None
@@ -80,7 +80,7 @@ def tube(a, b, ra, rb, bone_a, bone_b=None, bulge=0.0, mat=None):
     fs.append(tuple(base + 2 * SEGS + si for si in range(SEGS)))
 
 def blob(c, rx, ry, rz, bone):
-    # lumpy ellipsoid — head, fists, boots
+    # lumpy ellipsoid - head, fists, boots
     rings, base = 4, []
     for ri in range(rings + 1):
         th = ri / rings * math.pi
@@ -116,20 +116,20 @@ for s in ('l', 'r'):
     fp = bone_pt(f'foot_{s}')
     blob((fp.x, fp.y, fp.z - 0.02), 0.11, 0.13, 0.09, f'foot_{s}')
 
-# torso chain: pelvis→spine_01→03→neck→head — blended across the chain
+# torso chain: pelvis→spine_01→03→neck→head - blended across the chain
 tube(bone_pt('pelvis'), bone_pt('spine_01'), 0.34, 0.3, 'pelvis', 'spine_01', bulge=0.02)
 tube(bone_pt('spine_01'), bone_pt('spine_03'), 0.28, 0.36, 'spine_01', 'spine_03', bulge=0.03)
 tube(bone_pt('spine_03'), bone_pt('neck_01'), 0.34, 0.2, 'spine_03', 'neck_01')
 tube(bone_pt('neck_01'), bone_pt('head'), 0.18, 0.14, 'neck_01', 'head')
 hp = bone_pt('head')
 blob((hp.x, hp.y, hp.z + 0.08), 0.16, 0.17, 0.16, 'head')
-# pauldron masses — clavicle x is only ~0.1 (near the spine), so key off
+# pauldron masses - clavicle x is only ~0.1 (near the spine), so key off
 # the UPPERARM joint and push well outboard; buried blobs read as crumbs.
 for s in ('l', 'r'):
     sx = 1 if s == 'l' else -1
     cp = bone_pt(f'clavicle_{s}')
     blob((sx * 0.38, cp.y - 0.02, cp.z + 0.12), 0.26, 0.26, 0.2, f'clavicle_{s}')
-# hip masses — flank the pelvis outboard so the waist reads continuous
+# hip masses - flank the pelvis outboard so the waist reads continuous
 for s in ('l', 'r'):
     sx = 1 if s == 'l' else -1
     tp = bone_pt(f'thigh_{s}')
@@ -146,7 +146,7 @@ for bone, wmap in vgroups.items():
         vg.add([vi], w, 'REPLACE')
 mod = ob.modifiers.new('arm', 'ARMATURE'); mod.object = arm
 ob.parent = arm
-# flat shading IS the old-school read — no smooth normals
+# flat shading IS the old-school read - no smooth normals
 for p in me.polygons: p.use_smooth = False
 
 bpy.ops.wm.save_as_mainfile(filepath=OUT_BLEND)

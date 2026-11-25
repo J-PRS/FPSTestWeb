@@ -1,5 +1,5 @@
 /**
- * duelsoak.ts — two-client WAN soak: real bodies claiming against each
+ * duelsoak.ts - two-client WAN soak: real bodies claiming against each
  * other over play.jprice.app. One client drives itself with ?autopilot
  * (real input fields, real claims); the other watches + also pilots.
  *
@@ -25,7 +25,7 @@ try {
   await new Promise((r) => setTimeout(r, 15000));
   const ra = await a.test<number>(`t.world.remotePlayers.entities.size`);
   const rb = await b.test<number>(`t.world.remotePlayers.entities.size`);
-  console.log(`A sees ${ra} remotes, B sees ${rb} — soaking ${SECS}s`);
+  console.log(`A sees ${ra} remotes, B sees ${rb} - soaking ${SECS}s`);
   await new Promise((r) => setTimeout(r, SECS * 1000));
   for (const [tag, c] of [['A', a], ['B', b]] as const) {
     const ghosts = await c.test<unknown>(`window.__trailDump ? window.__trailDump().ghosts : null`);

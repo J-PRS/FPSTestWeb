@@ -1,4 +1,4 @@
-// Server-owned CTF flags — dumb renderers: pole+banner meshes that just
+// Server-owned CTF flags - dumb renderers: pole+banner meshes that just
 // follow flagUpdate positions. All rules live in RoomFlags server-side.
 
 import * as THREE from 'three';
@@ -16,20 +16,20 @@ const _burstPos = new THREE.Vector3();
 export interface FlagVis { flag: THREE.Group; stand: THREE.Group }
 
 /** Stand anchor: the wire's home is authoritative; a 'home'-state pos is
- *  the same spot — the fallback covers a legacy snapshot. */
+ *  the same spot - the fallback covers a legacy snapshot. */
 function ensureHomeAnchor(marker: { home: THREE.Vector3; homeKnown: boolean }, f: { pos: { x: number; y: number; z: number }; home?: { x: number; y: number; z: number } }): void {
   if (f.home) {
     marker.home.set(f.home.x, f.home.y, f.home.z);
     marker.homeKnown = true;
   } else if (!marker.homeKnown) {
-    // No wire home ever arrives (or it raced past) — plant the stand at
+    // No wire home ever arrives (or it raced past) - plant the stand at
     // the flag's reported spot so the socket reads instead of hiding.
     marker.home.set(f.pos.x, f.pos.y, f.pos.z);
     marker.homeKnown = true;
   }
 }
 
-/** Stand + flag mesh pair. The STAND is just the gem socket — planted at
+/** Stand + flag mesh pair. The STAND is just the gem socket - planted at
  *  home forever, a bare socket is how you read "flag's out". The FLAG
  *  (pole + banner + finial) is the piece that gets ripped out, carried,
  *  dropped, and returned; home state reseats the pole in the socket so
@@ -43,15 +43,15 @@ function buildFlagVis(team: TeamId): FlagVis {
   base.position.y = FLAG_STAND_TOP + 0.07; // gem socket in the well
   stand.add(base);
   stand.visible = false; // until the wire's home plants it
-  // The real banner mesh — same origin-at-pole-base convention this
+  // The real banner mesh - same origin-at-pole-base convention this
   // file's seating math already uses; the old hand-rolled cone pennant
   // rendered alongside it as a second flag.
   return { flag: mkFlagMesh(team), stand };
 }
 
-/** Rabbit announcements — the flag is neutral, so no OUR/ENEMY split:
+/** Rabbit announcements - the flag is neutral, so no OUR/ENEMY split:
  *  what matters is WHO the rabbit is. First-blood spawn reads as a
- *  dropped-flag banner ("FLAG LOOSE — GRAB IT"). */
+ *  dropped-flag banner ("FLAG LOOSE - GRAB IT"). */
 function rabbitCallout(
   f: { state: string; carrier: string | null; pos: { x: number; y: number; z: number } },
   iAmCarrier: boolean, carrierName: string | null,
@@ -65,7 +65,7 @@ function rabbitCallout(
     burst(1.4);
     log(`${iAmCarrier ? 'You are' : `${carrierName ?? 'Someone'} is`} the rabbit`);
   } else if (f.state === 'dropped') {
-    frag.show('FLAG LOOSE — GRAB IT');
+    frag.show('FLAG LOOSE - GRAB IT');
     sfx.flagCue('dropped', false);
     burst(1);
     log('the rabbit flag is loose');
@@ -85,7 +85,7 @@ interface CalloutCtx {
 }
 
 /** Team-mode transitions: carried = grab, dropped = fumble, home =
- *  capture (carried→home) or return (dropped→home — the homing is a
+ *  capture (carried→home) or return (dropped→home - the homing is a
  *  closure because it owns the cap-spot ceremony). */
 function ctfCallout(
   f: { team: TeamId; state: string; carrier: string | null },
@@ -112,18 +112,18 @@ c.frag.show(flagMsg);
 export function wireFlags(ctx: NetCtx): void {
   const { deps, networkManager } = ctx;
 
-  // Carried flags get no position stream (server stopped broadcasting it) —
+  // Carried flags get no position stream (server stopped broadcasting it) - 
   // remotes.ts tickFlagMarkers pins the mesh to the carrier's rendered body
   // every frame instead, which is smoother than any wire rate anyway.
   const flagMeshes = new Map<string, FlagVis>();
-  // Teams already in 'dropped' on the previous update — the drop frame
+  // Teams already in 'dropped' on the previous update - the drop frame
   // itself snaps (mesh is at the corpse anyway); only continued-flight
   // updates ease toward the wire pos.
   const wasDropped = new Set<string>();
   const ensureFlagMesh = (team: TeamId): FlagVis => {
     let vis = flagMeshes.get(team);
     if (vis) {return vis;}
-    // No onBeforeRender hook here — three.js never invokes it on a bare
+    // No onBeforeRender hook here - three.js never invokes it on a bare
     // Group (only renderable objects reach the render list). The per-frame
     // carrier pin + flight lerp lives in remotes.ts tickFlagMarkers.
     vis = buildFlagVis(team);
@@ -131,11 +131,11 @@ export function wireFlags(ctx: NetCtx): void {
     flagMeshes.set(team, vis);
     return vis;
   };
-  // Center-screen callouts on flag transitions — the Tribes "FLAG TAKEN"
+  // Center-screen callouts on flag transitions - the Tribes "FLAG TAKEN"
   // beat. Previous state decides what happened: →carried = grab,
   // carried→home = capture, dropped→home = return/reset.
   const prevState = new Map<string, string>();
-  // Team-colored blast where the flag just changed hands — the grab pop,
+  // Team-colored blast where the flag just changed hands - the grab pop,
   // the drop puff, and the big capture detonation read instantly without
   // watching the killfeed.
   const burst = (f: { team: TeamId; pos: { x: number; y: number; z: number } }, scale: number): void =>
@@ -149,17 +149,17 @@ export function wireFlags(ctx: NetCtx): void {
     const prev = prevState.get(f.team);
     prevState.set(f.team, f.state);
     const rabbit = deps.world.mode === 'rabbit';
-    // Rabbit's flag enters play already 'dropped' — first blood spawns
-    // it — so its very first update IS the announce-worthy transition.
+    // Rabbit's flag enters play already 'dropped' - first blood spawns
+    // it - so its very first update IS the announce-worthy transition.
     if (prev === f.state || (prev === undefined && !(rabbit && f.state !== 'home'))) {return;}
-    // Match-reset →home transitions are endCleanup, not a play — the
+    // Match-reset →home transitions are endCleanup, not a play - the
     // server's flags.reset() fakes cap/return transitions otherwise.
     if (hush && f.state === 'home') {return;}
     const mine = f.team === deps.world.localTeam;
     const iAmCarrier = f.carrier === networkManager.getLocalPlayerId();
     const frag = deps.fragMessages;
     const log = (text: string): void => deps.lazyHud().logEvent(text, mine ? 'mine' : 'foe');
-    // The 'home' update that scores already cleared its carrier — the
+    // The 'home' update that scores already cleared its carrier - the
     // marker still holds the id, so name the actual scorer, not 'Someone'.
     const carrierName = (f.carrier ?? deps.world.flagMarkers.get(f.team)?.carrier ?? null)
       ?.replace('bot:', '') ?? null;
@@ -183,7 +183,7 @@ if (scored) {retMsg = mine ? 'THEY SCORED!' : 'CAPTURED!';}
 else {retMsg = mine ? 'FLAG RETURNED' : 'ENEMY FLAG RETURNED';}
 frag.show(retMsg);
     sfx.flagCue(scored ? 'captured' : 'returned', mine);
-    // The 'home' update's pos is the flag's OWN stand — for a capture the
+    // The 'home' update's pos is the flag's OWN stand - for a capture the
     // celebration belongs at the cap spot, i.e. the carrier's position at
     // cap time. marker.carrier still holds the id (it clears below).
     if (scored) {
@@ -192,15 +192,15 @@ frag.show(retMsg);
       burst(f, 1); // return puff back at the stand
     } else {
       burst(f, 1.4);
-      // wirePos still holds the dropped spot — callout runs before
-      // applyFlagUpdate overwrites it — so the streak can fly the
+      // wirePos still holds the dropped spot - callout runs before
+      // applyFlagUpdate overwrites it - so the streak can fly the
       // actual return path the flag just took.
       const from = deps.world.flagMarkers.get(f.team)?.wirePos ?? null;
       flagReturnFx(_burstPos.set(f.pos.x, f.pos.y, f.pos.z), f.team, from);
     }
     log(scored ? `${carrierName ?? 'Someone'} captured the ${f.team} flag` : `${f.team} flag returned`);
   };
-  /** Carrier's live rendered pos — the cap spot on a scored transition. */
+  /** Carrier's live rendered pos - the cap spot on a scored transition. */
   const carrierPos = (team: TeamId): THREE.Vector3 | null => {
     const id = deps.world.flagMarkers.get(team)?.carrier;
     if (!id) {return null;}
@@ -210,7 +210,7 @@ frag.show(retMsg);
   };
 
   networkManager.onFlagUpdate = (flags): void => {
-    // Post-matchStart broadcast carries the reset transitions — hush
+    // Post-matchStart broadcast carries the reset transitions - hush
     // exactly this update, then announce edges normally again.
     const hush = deps.world.flagHomeHush;
     deps.world.flagHomeHush = false;
@@ -243,9 +243,9 @@ frag.show(retMsg);
     vis.stand.position.copy(marker.home);
     marker.wirePos.set(f.pos.x, f.pos.y, f.pos.z);
     // The wire's home is ground level; the pole seats ON the platform
-    // deck — tickFlagMarkers lerps to wirePos, so lift the target.
+    // deck - tickFlagMarkers lerps to wirePos, so lift the target.
     if (f.state === 'home') {marker.wirePos.y += FLAG_STAND_TOP;}
-    // 'dropped' streams 20Hz while the flag flies — don't snap the mesh
+    // 'dropped' streams 20Hz while the flag flies - don't snap the mesh
     // mid-flight, tickFlagMarkers eases toward wirePos. The drop frame
     // itself and every other state snap as before.
     if (!(f.state === 'dropped' && wasDropped.has(f.team))) {
@@ -256,7 +256,7 @@ frag.show(retMsg);
     deps.lazyDemoManager?.()?.recordFlagUpdate(f.team, f.state, f.pos, f.carrier);
     marker.carrier = f.state === 'carried' ? f.carrier : null;
     deps.world.flagStates[f.team] = f.state;
-    // Per-frame HUD diamond + mesh drive read this — tickFlagMarkers
+    // Per-frame HUD diamond + mesh drive read this - tickFlagMarkers
     // runs every frame regardless of frustum, unlike a render hook.
     deps.world.flagMarkers.set(f.team, marker);
   };

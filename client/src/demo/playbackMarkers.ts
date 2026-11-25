@@ -1,14 +1,14 @@
-// Marker-lane playback — game-state edges that aren't bodies:
+// Marker-lane playback - game-state edges that aren't bodies:
 
-//   224 kill — a burst where the victim stood (the body itself already
+//   224 kill - a burst where the victim stood (the body itself already
 
 //       replays through remoteFrames),
 
-//   225 flag — pole + banner proxy; 'carried' rides the carrier's replayed
+//   225 flag - pole + banner proxy; 'carried' rides the carrier's replayed
 
 //       remote body via PlaybackWorld.remotePosAt,
 
-//   226+ pickup — kind-tinted gem; gone removes it.
+//   226+ pickup - kind-tinted gem; gone removes it.
 
 
 
@@ -30,7 +30,7 @@ const _carryOffset = new THREE.Vector3(0, 1, 0);
 
 const PICKUP_COLORS = [0xFF_CC_33, 0xDD_44_44, 0x44_DD_66, 0xFF_88_33, 0x44_CC_FF, 0xCC_44_FF]; // gem/tag/heal/armor/regen/dd
 
-const FLAG_COLORS = [0x55_AA_FF, 0xFF_88_55]; // alpha/beta — matches TEAM_COLORS
+const FLAG_COLORS = [0x55_AA_FF, 0xFF_88_55]; // alpha/beta - matches TEAM_COLORS
 
 
 
@@ -106,13 +106,13 @@ function flagTeamIdx(targetId: number): number {
 
 /** Kill marker: burst at the victim pos, optional death bark. */
 function markKill(world: PlaybackWorld, ev: TargetEvent, audible: boolean): void {
-  // Victim pos + a small red burst — the body gibs ride remoteFrames.
+  // Victim pos + a small red burst - the body gibs ride remoteFrames.
 
   const pos = new THREE.Vector3(ev.posX, ev.posY, ev.posZ);
 
   world.explosions.push(new Explosion(world.scene, pos, false, 0, world.terrain, 0.8, 0xDD_33_33));
 
-  // Live kills cue a death bark at the body — playback's version.
+  // Live kills cue a death bark at the body - playback's version.
 
   if (audible) {sfxUtil.at(pos, 'robot_die', 0.9);}
 
@@ -194,7 +194,7 @@ function markFlag(world: PlaybackWorld, ev: TargetEvent, audible: boolean): void
 
 /** Match marker: scoreboard/clock onto playback meta. */
 function markMatch(world: PlaybackWorld, ev: TargetEvent, _audible: boolean): void {
-  // Scoreboard/clock — world.teamScores/matchEndsAt drive the same
+  // Scoreboard/clock - world.teamScores/matchEndsAt drive the same
   // HUD lanes live wire updates do. Clock is remaining-ms at event
   // time projected onto the playback clock, so seeking mid-clip stays
   // honest rather than re-arming a wall-clock deadline.
@@ -205,7 +205,7 @@ function markMatch(world: PlaybackWorld, ev: TargetEvent, _audible: boolean): vo
 
 /** Node marker: packed state decoded into the mirror map. */
 function markNode(world: PlaybackWorld, ev: TargetEvent, _audible: boolean): void {
-  // Marker state arrives packed — decode straight into the mirror
+  // Marker state arrives packed - decode straight into the mirror
   // map; the HUD diamond tick reads world.nodeMarkers.
   if (ev.eventType === TargetEventType.Destroyed) {
     world.playbackNodes.delete(ev.targetId & 0xF_FF);
@@ -241,7 +241,7 @@ function markPickup(world: PlaybackWorld, ev: TargetEvent, audible: boolean): vo
 
     if (!p) {return;}
 
-    // Grabbed — gem/tag ping like a pickup, the rest chime like a
+    // Grabbed - gem/tag ping like a pickup, the rest chime like a
 
     // powerup, matching the live pickupGrab/powerup split.
 
@@ -278,7 +278,7 @@ export function applyPlaybackMarkerEvent(world: PlaybackWorld, ev: TargetEvent, 
 
 
 
-/** Seek path — flags/pickups spawn at their recorded state; kills and
+/** Seek path - flags/pickups spawn at their recorded state; kills and
 
  *  dead flags/pickups skip (they're transient edges). */
 
@@ -316,13 +316,13 @@ export function reconstructSeekMarker(world: PlaybackWorld, ev: TargetEvent, _se
 
   applyPlaybackMarkerEvent(world, ev);
 
-  // fastForward isn't needed — pickups don't move
+  // fastForward isn't needed - pickups don't move
 
 }
 
 
 
-/** Per-frame flag tick — re-pin a carried flag to its replayed carrier. */
+/** Per-frame flag tick - re-pin a carried flag to its replayed carrier. */
 
 export function updatePlaybackFlags(world: PlaybackWorld): void {
 

@@ -1,14 +1,14 @@
 /**
- * creatureCore — the shared deterministic-creature substrate: the hop
+ * creatureCore - the shared deterministic-creature substrate: the hop
  * pilot family (crawler/scarab) plus the primitives every family builds
- * on — per-creature seeded LCG, clipMotion wall sweeps, committed target
+ * on - per-creature seeded LCG, clipMotion wall sweeps, committed target
  * snapshots, and the wire edge vocabulary.
  *
- * Movement model: the crawler hops — ballistic between ground contacts.
+ * Movement model: the crawler hops - ballistic between ground contacts.
  * Between hops it touches the terrain, picks hop direction from its state
  * machine (wander / chase / windup→pounce), and launches. All RNG rides a
  * per-creature LCG carried IN the sim state (`rng`), so a predictor replays
- * the identical stream — the wire only carries STATE-EDGE events:
+ * the identical stream - the wire only carries STATE-EDGE events:
  *   retarget  (targetId + committed target snapshot, ~every 2s on authority)
  *   windup    (state edge → both sides schedule the same pounce)
  *   die       (server kill)
@@ -16,7 +16,7 @@
  * a drifting predictor self-corrects at the next retarget anyway because
  * wander divergence is bounded by hop speed × retarget period (~20m worst).
  *
- * `authoritative`: only the authority performs damage callbacks — the
+ * `authoritative`: only the authority performs damage callbacks - the
  * predictor runs motion/state purely for display.
  */
 
@@ -45,7 +45,7 @@ export const CRAWLER_SIM = {
 
 type SimTunables = { readonly [K in keyof typeof CRAWLER_SIM]: number };
 
-/** Hop-family species share the whole state machine — they differ only in
+/** Hop-family species share the whole state machine - they differ only in
  *  the numbers. The rows live in the unified SPECIES registry
  *  (species.ts); this derived view keeps the old import sites working. */
 export const MELEE_SPECIES: Record<string, SpeciesRow> = Object.fromEntries(
@@ -57,13 +57,13 @@ export type CrawlerState = 'wander' | 'chase' | 'windup';
 
 export interface SimCrawler {
   id: number;
-  family: 'hop';        // dispatch discriminant — SPECIES_FAMILY[c.family]
-  species: string;      // key into SPECIES — travels on the wire
+  family: 'hop';        // dispatch discriminant - SPECIES_FAMILY[c.family]
+  species: string;      // key into SPECIES - travels on the wire
   biteDamage: number;
   sp: SimTunables;      // resolved per-species constants
   x: number; y: number; z: number;
   vx: number; vy: number; vz: number;
-  yaw: number;          // last horizontal facing — display lerp target
+  yaw: number;          // last horizontal facing - display lerp target
   state: CrawlerState;
   hopTimer: number;     // rest countdown between hops (grounded only)
   windupTimer: number;
@@ -73,18 +73,18 @@ export interface SimCrawler {
   maxHealth: number;
   uber: boolean;
   dead: boolean;
-  rng: number;          // LCG state — part of the sim, travels on spawn
-  /** Committed target — player id + the position SNAPSHOT at retarget time.
+  rng: number;          // LCG state - part of the sim, travels on spawn
+  /** Committed target - player id + the position SNAPSHOT at retarget time.
    *  Both sims steer at the snapshot, never the live pos (see ballSim tx). */
   targetId: string | null;
   tx: number; ty: number; tz: number;
   tgtValid: boolean;
   /** Set by the authority when a pounce lands within POUNCE_HIT_D2 of the
-   *  committed target — CombatHandler reads + clears it to apply the bite. */
+   *  committed target - CombatHandler reads + clears it to apply the bite. */
   pendingBite: boolean;
 }
 
-/** Cheap deterministic RNG (Numerical Recipes LCG) — the point isn't
+/** Cheap deterministic RNG (Numerical Recipes LCG) - the point isn't
  *  quality, it's that every runtime produces the identical sequence. */
 export function crng(s: number): number {
   return (s * 1_664_525 + 1_013_904_223) >>> 0;
@@ -95,7 +95,7 @@ export function crand(c: { rng: number }): number {
 }
 
 /** Sweep the just-taken move leg against solid structures. On hit the
- *  creature stops at the wall face with no velocity — the next step then
+ *  creature stops at the wall face with no velocity - the next step then
  *  sees it as grounded/falling and picks a new leg. Deterministic on both
  *  ends because both run the same test on the same collider list. */
 export function clipMotion(
@@ -106,7 +106,7 @@ export function clipMotion(
   if (!cols?.length) {return false;}
   const hit = segSolidHit({ x: px, y: py, z: pz }, { x: c.x, y: c.y, z: c.z }, cols);
   if (!hit) {return false;}
-  // Park a whisker OUTSIDE the face — on-boundary parking leaves the next
+  // Park a whisker OUTSIDE the face - on-boundary parking leaves the next
   // leg starting inside the slab, where every step re-clips at t≈0 and
   // the creature floats pinned against the wall mid-air.
   const bt = Math.max(0, hit.t - 0.05);
@@ -136,7 +136,7 @@ export function makeSimCrawler(
 
 export type CrawlerEvent = 'windup' | 'pounce' | 'bite' | 'land' | 'stagger' | 'detonate' | 'charge' | 'fire' | 'blink';
 
-/** Commit a target snapshot — called by the authority every RETARGET_S
+/** Commit a target snapshot - called by the authority every RETARGET_S
  *  (broadcast as the `retarget` event) and by predictors when that event
  *  arrives, so both sides steer at the identical point. */
 export function commitTarget(
@@ -150,7 +150,7 @@ export function commitTarget(
 
 /** Hop clock → chase launch at the snapshot, or a wander hop. */
 function hopLaunch(c: SimCrawler, dt: number, target: SimVec | null, distSq: number): CrawlerEvent | null {
-  if (c.stunTimer > 0) {return null;} // staggered — no hops until it clears
+  if (c.stunTimer > 0) {return null;} // staggered - no hops until it clears
 
   c.hopTimer -= dt;
   if (c.hopTimer > 0) {return null;}
@@ -171,7 +171,7 @@ function hopLaunch(c: SimCrawler, dt: number, target: SimVec | null, distSq: num
     c.vy = c.sp.HOP_UP * 0.8;
     c.yaw = c.wanderYaw;
   }
-  return 'land'; // hop launch — clients use it for dust/anim edge
+  return 'land'; // hop launch - clients use it for dust/anim edge
 }
 
 
@@ -213,7 +213,7 @@ export function stepCrawler(
   c.vy += c.sp.GRAVITY * dt;
   c.x += c.vx * dt; c.y += c.vy * dt; c.z += c.vz * dt;
   clipMotion(c, px, py, pz, cols);
-  // Drawn-chord floor — see nuggets/flags: the smooth field sits under
+  // Drawn-chord floor - see nuggets/flags: the smooth field sits under
   // the rendered mesh in gullies, parking a crawler there reads buried.
   const gy = Math.max(hmHeight(field, c.x, c.z), hmChord(field, c.x, c.z));
   const airborne = c.y > gy + 0.05;
@@ -223,12 +223,12 @@ export function stepCrawler(
   // Touchdown: park exactly on the surface.
   c.y = gy; c.vx = 0; c.vy = 0; c.vz = 0;
 
-  // Windup is a timed edge, not a position event — but the pounce LAUNCH is
+  // Windup is a timed edge, not a position event - but the pounce LAUNCH is
   // the discontinuity, so it's the event the wire carries.
   if (c.state === 'windup') {return windupPounce(c, dt, target);}
 
   // A pounce that already landed beside the target = the bite. Both sides
-  // take the same early return — only the pendingBite flag is authority
+  // take the same early return - only the pendingBite flag is authority
   // bookkeeping (the predictor still needs 'bite' for the lunge anim). */
   if (target && c.tgtValid) {
     const dx = target.x - c.x, dz = target.z - c.z;
@@ -251,9 +251,9 @@ export function stepCrawler(
   return hopLaunch(c, dt, target, distSq);
 }
 
-/** Server-side hit application — knockback staggers the hop clock. */
+/** Server-side hit application - knockback staggers the hop clock. */
 export function applyCrawlerDamage(c: SimCrawler, damage: number): boolean {
-  // NaN damage fails `health <= 0` forever — an unkillable crawler.
+  // NaN damage fails `health <= 0` forever - an unkillable crawler.
   if (!Number.isFinite(damage)) { inv('creature-damage-finite', false, { damage }); return false; }
   c.health -= damage;
   c.stunTimer = Math.max(c.stunTimer, c.sp.STUN_S);

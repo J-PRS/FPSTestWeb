@@ -18,7 +18,7 @@ describe('scenario: multi-species room', () => {
     for (const s of ['crawler', 'scarab', 'snake', 'roller', 'totem']) {
       expect(species.has(s)).toBe(true);
     }
-    // A pinned target in a swarm this dense gets bitten — the swarm is
+    // A pinned target in a swarm this dense gets bitten - the swarm is
     // actually hunting, not orbiting dead code.
     expect(bot.health).toBeLessThan(bot.maxHealth);
   });

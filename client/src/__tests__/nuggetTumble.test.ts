@@ -9,7 +9,7 @@ import { hmChord, hmHeight } from '../../../shared/heightfield.js';
  *  shared/heightfield.ts, the whole contract reduces to: does the client's
  *  sampleHeight produce the same surface as shared hmChord on the same
  *  data? Any drift here is a rest-divergence class the snap can't hide. */
-describe('tumble floor contract — client sampleHeight === shared hmChord', (): void => {
+describe('tumble floor contract - client sampleHeight === shared hmChord', (): void => {
   it('identical surface on non-flat data', (): void => {
     const size = 8;
     const data = new Uint8Array(size * size);
@@ -26,13 +26,13 @@ describe('tumble floor contract — client sampleHeight === shared hmChord', ():
           if (d > worst) {worst = d; _wx = x; _wz = z;}
         }
       }
-      expect(worst).toBeLessThan(1e-9); // at ${wx},${wz} — float noise only, surfaces identical
+      expect(worst).toBeLessThan(1e-9); // at ${wx},${wz} - float noise only, surfaces identical
     } finally {
       restore();
     }
   });
 
-  it('hmHeight is hmChord — the server max() is one surface', (): void => {
+  it('hmHeight is hmChord - the server max() is one surface', (): void => {
     const size = 8;
     const data = new Uint8Array(size * size);
     for (let z = 0; z < size; z += 1) {

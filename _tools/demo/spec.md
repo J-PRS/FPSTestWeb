@@ -99,17 +99,17 @@ Sparse events marking target (ball) lifecycle and keyframe corrections.
 
 ## Keyframe vs Simulation Strategy
 
-### Player — Fully Keyframed
+### Player - Fully Keyframed
 
-The player's camera state (position, velocity, yaw, pitch, inputs) is recorded every tick. Playback sets these directly from frame data. No simulation is needed — the player camera is bit-exact on replay.
+The player's camera state (position, velocity, yaw, pitch, inputs) is recorded every tick. Playback sets these directly from frame data. No simulation is needed - the player camera is bit-exact on replay.
 
-### Projectiles — Keyframed at Lifecycle Events
+### Projectiles - Keyframed at Lifecycle Events
 
 Projectiles are simulated from `Fired` velocity using the same physics (gravity, terrain bounce). Keyframes at `Fired` and `Bounce` correct position and velocity, preventing drift from accumulating across bounces. `Hit` and `Destroyed` are terminal events that need no simulation after.
 
-**What we accept drift on:** Nothing significant — projectile bounces are exact keyframes, and between bounces the parabolic arc is deterministic (gravity is constant).
+**What we accept drift on:** Nothing significant - projectile bounces are exact keyframes, and between bounces the parabolic arc is deterministic (gravity is constant).
 
-### Targets (Balls) — Keyframed at Bounce + Peak
+### Targets (Balls) - Keyframed at Bounce + Peak
 
 Balls are the most numerous and least important visually. We use the sparsest keyframe strategy:
 
@@ -121,7 +121,7 @@ Balls are the most numerous and least important visually. We use the sparsest ke
 
 **What we accept drift on:** Between keyframes, balls simulate with the same gravity and terrain bounce physics. Small position errors accumulate from float precision differences and terrain normal sampling, but each bounce/peak keyframe snaps back to the correct trajectory. Since balls are background objects that the viewer isn't tracking precisely, sub-meter drift between keyframes is visually irrelevant.
 
-**Why not keyframe every frame:** Balls bounce every 1-3 seconds and peak once per arc. For a 12-second clip with 8 balls, this produces roughly 50-80 keyframe events (~2.5-4 KB). Per-frame recording would produce 8 × 720 = 5,760 events (~280 KB) — 70× larger for no visible benefit.
+**Why not keyframe every frame:** Balls bounce every 1-3 seconds and peak once per arc. For a 12-second clip with 8 balls, this produces roughly 50-80 keyframe events (~2.5-4 KB). Per-frame recording would produce 8 × 720 = 5,760 events (~280 KB) - 70× larger for no visible benefit.
 
 ## Clip Extraction
 
@@ -134,4 +134,4 @@ Cool shots are auto-detected when a projectile hits a target (ball or player) wi
 
 ## Server Storage
 
-Demos are uploaded to the server as binary blobs. The server maintains a `index.json` file with metadata (filename, projectileLifetime, timestamp, description, fileSize) sorted by lifetime descending. On startup, the server reconciles the index against the `demos/` directory — orphaned `.demo` files are parsed and added, stale index entries pointing to missing files are pruned. The server serves the top 10 demos by lifetime.
+Demos are uploaded to the server as binary blobs. The server maintains a `index.json` file with metadata (filename, projectileLifetime, timestamp, description, fileSize) sorted by lifetime descending. On startup, the server reconciles the index against the `demos/` directory - orphaned `.demo` files are parsed and added, stale index entries pointing to missing files are pruned. The server serves the top 10 demos by lifetime.

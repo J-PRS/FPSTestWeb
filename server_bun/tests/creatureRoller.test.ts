@@ -20,7 +20,7 @@ const mk = (x = 0, z = 0) => makeSimRoller(1, { x, y: 0, z }, false, 42);
 const stepTo = (c: ReturnType<typeof mk>, target: { x: number; y: number; z: number } | null, authoritative = false, cols?: StructureCollider[]) =>
   stepRoller(c, DT, FLAT, target, authoritative, cols);
 
-it('roller species come from the unified registry — roller exists, roll family filter holds', () => {
+it('roller species come from the unified registry - roller exists, roll family filter holds', () => {
   expect(ROLLER_SPECIES.roller).toBeDefined();
   for (const [name, row] of Object.entries(ROLLER_SPECIES)) {
     expect(SPECIES[name], name).toBe(row);
@@ -35,7 +35,7 @@ it('uber scales health 3.4x; seed 0 still leaves a live LCG state', () => {
   expect(zeroSeed.rng).toBe(1);
 });
 
-it('no target means no steer — a rolling boulder keeps its velocity', () => {
+it('no target means no steer - a rolling boulder keeps its velocity', () => {
   const c = mk();
   c.vx = 4; c.vz = 3;
   stepTo(c, null);
@@ -53,10 +53,10 @@ it('steer accelerates toward the committed snapshot, capped at TOPSPEED', () => 
   expect(c.vx).toBeGreaterThan(0); // moving +x toward target
 });
 
-it('out-of-aggro steering throttles to 20% accel — idle drift, not pursuit', () => {
+it('out-of-aggro steering throttles to 20% accel - idle drift, not pursuit', () => {
   const near = mk();
   const far = mk();
-  // same geometry, different distances — near inside AGGRO, far outside
+  // same geometry, different distances - near inside AGGRO, far outside
   for (let i = 0; i < 10; i++) {
     stepTo(near, { x: 50, y: 0, z: 0 });
     stepTo(far, { x: 150, y: 0, z: 0 });
@@ -64,7 +64,7 @@ it('out-of-aggro steering throttles to 20% accel — idle drift, not pursuit', (
   expect(near.vx).toBeGreaterThan(far.vx * 3); // 5x accel gap, minus cap
 });
 
-it('a stunned roller coasts — steer skipped while stunTimer runs', () => {
+it('a stunned roller coasts - steer skipped while stunTimer runs', () => {
   const c = mk();
   c.stunTimer = 1;
   c.vx = 2; c.vz = 0;
@@ -79,7 +79,7 @@ it('contact bites once, then the invuln window suppresses re-ticks', () => {
   expect(first).toBe('bite');
   expect(c.hitCd).toBe(ROLLER_SIM.BITE_CD);
   expect(c.pendingBite).toBe(true);
-  // still touching — no second edge while the window runs
+  // still touching - no second edge while the window runs
   const second = stepTo(c, target, true);
   expect(second).toBeNull();
   // predictor side never sets the damage flag
@@ -89,7 +89,7 @@ it('contact bites once, then the invuln window suppresses re-ticks', () => {
   expect(p.pendingBite).toBe(false);
 });
 
-it('the invuln window expires — contact bites again after BITE_CD', () => {
+it('the invuln window expires - contact bites again after BITE_CD', () => {
   const c = mk();
   const target = { x: 1, y: c.y, z: 0 };
   expect(stepTo(c, target, true)).toBe('bite');
@@ -102,7 +102,7 @@ it('the invuln window expires — contact bites again after BITE_CD', () => {
   expect(rebites).toBe(1); // exactly one re-arm once the window ran out
 });
 
-it('rides the surface — y tracks terrain + 1.6 every step', () => {
+it('rides the surface - y tracks terrain + 1.6 every step', () => {
   const c = mk();
   c.y = 50; // dropped from the sky
   stepTo(c, null);
@@ -117,14 +117,14 @@ it('clipMotion parks the roll on a wall face', () => {
   expect(c.x).toBeLessThan(4); // never through
 });
 
-it('lethal damage flags dead — the sim reports the kill edge', () => {
+it('lethal damage flags dead - the sim reports the kill edge', () => {
   const c = mk();
   const killed = applyRollerDamage(c, c.health + 1);
   expect(killed).toBe(true);
   expect(c.dead).toBe(true);
 });
 
-it('two rollers stepped identically stay bit-identical — replay holds', () => {
+it('two rollers stepped identically stay bit-identical - replay holds', () => {
   const a = mk(), b = mk();
   const target = { x: 40, y: 0, z: 10 };
   for (let i = 0; i < 300; i++) {

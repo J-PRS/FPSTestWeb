@@ -17,10 +17,10 @@ globs:
   never bypass it.
 - Committed snapshots are authoritative for sims: they steer at `tp`, not
   the live position. Anything the client can't predict must become a
-  committed event — a target pick, flee, special attack — not a stream.
+  committed event - a target pick, flee, special attack - not a stream.
 - Distance-tiered sends and staggered AI buckets are established patterns:
   near players get every edge, far players get periodic resync beats; AI
   decisions spread across BRAIN_BUCKETS phases so no single frame spikes.
 - Bandwidth lives in the event shape: discrete state changes only, a few
   bytes each, only when they happen. Flag positions while carried are not
-  streamed — clients pin them to the carrier's rendered position.
+  streamed - clients pin them to the carrier's rendered position.

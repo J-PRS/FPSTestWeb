@@ -5,7 +5,7 @@ import { BELT_MAX, BELT_REGEN_S } from '../../../shared/weapons.ts';
 
 // Ambient belt drip: a spent belt slowly refills at BELT_REGEN_S per
 // charge, no pickup needed, capped at BELT_MAX. Lives in tickRecords'
-// server-heals pass — needs the record fanout to tick (replica +
+// server-heals pass - needs the record fanout to tick (replica +
 // hasReceivedPosition, same seam the hoard-drip test uses).
 
 describe('scenario: ambient belt regen', () => {

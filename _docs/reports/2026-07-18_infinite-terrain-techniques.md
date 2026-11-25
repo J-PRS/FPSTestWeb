@@ -1,4 +1,4 @@
-# Infinite Terrain Techniques — Research Report
+# Infinite Terrain Techniques - Research Report
 
 **Date:** 2026-07-18
 **Context:** Evaluating modern infinite/repeating terrain techniques for the FPSWebTest WebGL client.
@@ -9,11 +9,11 @@
 
 The existing terrain system in `client/src/world/terrain.ts` uses:
 
-- **Wrapping heightmap** — A single 2048×2048 heightmap image is tiled infinitely using modular arithmetic on world coordinates. The heightmap repeats every `TERRAIN_WORLD_SCALE` (1500) units in both X and Z.
-- **3×3 tile grid** — Nine mesh tiles (each 500×500 units, 100×100 subdivisions) are centered on the player. Total visible area: 1500×1500 units.
-- **Full rebuild on tile crossing** — When the player crosses a tile boundary, all 9 tiles are disposed and rebuilt.
-- **CPU-bound height sampling** — Every vertex height and normal is computed in JavaScript via `sampleHeight()` / `sampleNormal()`.
-- **Procedural fragment shader texturing** — All surface detail (FBM noise, Worley cells, triplanar mapping, erosion) is generated in GLSL from world-space coordinates. No texture files needed for texturing.
+- **Wrapping heightmap** - A single 2048×2048 heightmap image is tiled infinitely using modular arithmetic on world coordinates. The heightmap repeats every `TERRAIN_WORLD_SCALE` (1500) units in both X and Z.
+- **3×3 tile grid** - Nine mesh tiles (each 500×500 units, 100×100 subdivisions) are centered on the player. Total visible area: 1500×1500 units.
+- **Full rebuild on tile crossing** - When the player crosses a tile boundary, all 9 tiles are disposed and rebuilt.
+- **CPU-bound height sampling** - Every vertex height and normal is computed in JavaScript via `sampleHeight()` / `sampleNormal()`.
+- **Procedural fragment shader texturing** - All surface detail (FBM noise, Worley cells, triplanar mapping, erosion) is generated in GLSL from world-space coordinates. No texture files needed for texturing.
 
 ### Limitations
 
@@ -35,7 +35,7 @@ The existing terrain system in `client/src/world/terrain.ts` uses:
 
 **How it works:**
 
-Terrain is cached as a set of **nested concentric regular grids** centered on the viewer. Each ring (level) covers a larger area than the one inside it, but has the same vertex count. This produces uniform screen-space triangle size — near triangles are small/dense, far triangles are large/sparse.
+Terrain is cached as a set of **nested concentric regular grids** centered on the viewer. Each ring (level) covers a larger area than the one inside it, but has the same vertex count. This produces uniform screen-space triangle size - near triangles are small/dense, far triangles are large/sparse.
 
 ```
 Level 0:  ┌─────────────────────────────────┐
@@ -52,15 +52,15 @@ Level 0:  ┌──────────────────────�
 
 **Key properties:**
 
-- **Toroidal addressing** — Each level's vertex buffer is a ring buffer in GPU memory. When the player moves, only the newly-exposed strip of vertices is updated. No full geometry rebuild.
-- **GPU-resident** — Elevation data stored as 2D textures (one per level). Vertex shader samples the texture to displace vertices. CPU does almost nothing.
-- **Geomorphing** — Transition zones near ring boundaries smoothly blend between LOD levels in the vertex shader, eliminating popping.
-- **Constant memory** — Fixed number of vertices regardless of world size. The GPU Gems 2 implementation renders a 20-billion-sample terrain at 90 FPS from 355 MB of memory.
-- **Detail synthesis** — Finer levels than the stored data can be synthesized with fractal noise displacement in the shader.
+- **Toroidal addressing** - Each level's vertex buffer is a ring buffer in GPU memory. When the player moves, only the newly-exposed strip of vertices is updated. No full geometry rebuild.
+- **GPU-resident** - Elevation data stored as 2D textures (one per level). Vertex shader samples the texture to displace vertices. CPU does almost nothing.
+- **Geomorphing** - Transition zones near ring boundaries smoothly blend between LOD levels in the vertex shader, eliminating popping.
+- **Constant memory** - Fixed number of vertices regardless of world size. The GPU Gems 2 implementation renders a 20-billion-sample terrain at 90 FPS from 355 MB of memory.
+- **Detail synthesis** - Finer levels than the stored data can be synthesized with fractal noise displacement in the shader.
 
 **Three.js implementation reference:** [tschie/geo-clipmap](https://github.com/tschie/geo-clipmap) uses instanced meshes with a shared plane geometry. The shader removes overlapping vertices and interpolates heights at LOD boundaries to fix seams.
 
-**Terrain3D (Godot) approach:** Mesh components are generated once at startup. At periodic intervals, they're recentered on the camera. The vertex shader reads heights from a heightmap texture. LOD is built into the mesh layout — lower detail levels automatically end up far away when components are recentered.
+**Terrain3D (Godot) approach:** Mesh components are generated once at startup. At periodic intervals, they're recentered on the camera. The vertex shader reads heights from a heightmap texture. LOD is built into the mesh layout - lower detail levels automatically end up far away when components are recentered.
 
 **Pros:**
 - Constant memory footprint
@@ -106,10 +106,10 @@ void main() {
 
 **Key properties:**
 
-- **One-time geometry creation** — A flat grid is created once. The shader displaces it every frame.
-- **Tile updates are free** — Moving to a new tile just updates a `uniform vec2 gridOrigin`. No geometry rebuild at all.
-- **CPU/GPU parity** — CPU still samples the same heightmap for collision/physics, but only for the player's current position (1 sample), not for every terrain vertex (10,000+ samples).
-- **Bilinear filtering** — GPU's hardware texture filtering handles interpolation for free. The current CPU bilinear interpolation code becomes unnecessary for rendering.
+- **One-time geometry creation** - A flat grid is created once. The shader displaces it every frame.
+- **Tile updates are free** - Moving to a new tile just updates a `uniform vec2 gridOrigin`. No geometry rebuild at all.
+- **CPU/GPU parity** - CPU still samples the same heightmap for collision/physics, but only for the player's current position (1 sample), not for every terrain vertex (10,000+ samples).
+- **Bilinear filtering** - GPU's hardware texture filtering handles interpolation for free. The current CPU bilinear interpolation code becomes unnecessary for rendering.
 
 **Pros:**
 - Eliminates the entire `buildTile` CPU loop
@@ -118,11 +118,11 @@ void main() {
 - Works with existing heightmap image (just upload as texture)
 
 **Cons:**
-- Requires WebGL2 (vertex texture fetch) — available in all modern browsers
+- Requires WebGL2 (vertex texture fetch) - available in all modern browsers
 - CPU still needs heightmap data for physics/collision sampling (but only 1 point, not 10,000)
 - Slightly more complex shader
 
-**Fit for FPSWebTest:** Very high. This is the quickest win — the heightmap is already loaded as an image, just needs to be uploaded as a `DataTexture`. The fragment shader already does procedural texturing on GPU; the vertex side should match.
+**Fit for FPSWebTest:** Very high. This is the quickest win - the heightmap is already loaded as an image, just needs to be uploaded as a `DataTexture`. The fragment shader already does procedural texturing on GPU; the vertex side should match.
 
 ---
 
@@ -134,10 +134,10 @@ void main() {
 
 Instead of a grid of tiles, the terrain is a **single fan-shaped mesh** centered on the player:
 
-- **Polar layout** — Vertices arranged in rings × sectors around the player
-- **Power-curve radius** — Near rings are close together (dense), far rings are far apart (sparse). This provides built-in LOD without explicit LOD levels.
-- **Constant angular density** — Every triangle subtends roughly the same screen angle regardless of distance
-- **One geometry, constant memory** — No chunks, no streaming, no seams, no popping
+- **Polar layout** - Vertices arranged in rings × sectors around the player
+- **Power-curve radius** - Near rings are close together (dense), far rings are far apart (sparse). This provides built-in LOD without explicit LOD levels.
+- **Constant angular density** - Every triangle subtends roughly the same screen angle regardless of distance
+- **One geometry, constant memory** - No chunks, no streaming, no seams, no popping
 
 ```
             ╱ ╲
@@ -153,11 +153,11 @@ Instead of a grid of tiles, the terrain is a **single fan-shaped mesh** centered
 
 **Key properties:**
 
-- **Pure math terrain** — Height is a function `h = f(x, z)` evaluated in the vertex shader. No heightmap texture needed.
-- **Periodic noise** — Uses `periodicPerlin(x, z, period)` to ensure seamless tiling. The period is chosen so tiling is invisible (period × scale ≫ fan radius).
-- **Float64 precision fix** — World origin is wrapped modulo period on the CPU in float64 (exact at any distance). The small wrapped value is passed to the GPU as a uniform. The vertex shader only adds the local fan offset (≤300m), which stays float32-clean.
-- **Per-pixel normals** — Analytical normals computed in the fragment shader (not per-vertex) to maintain lighting detail on distant slopes.
-- **CPU/GPU parity** — The exact same math function runs on GPU (rendering) and CPU (collisions). They never disagree.
+- **Pure math terrain** - Height is a function `h = f(x, z)` evaluated in the vertex shader. No heightmap texture needed.
+- **Periodic noise** - Uses `periodicPerlin(x, z, period)` to ensure seamless tiling. The period is chosen so tiling is invisible (period × scale ≫ fan radius).
+- **Float64 precision fix** - World origin is wrapped modulo period on the CPU in float64 (exact at any distance). The small wrapped value is passed to the GPU as a uniform. The vertex shader only adds the local fan offset (≤300m), which stays float32-clean.
+- **Per-pixel normals** - Analytical normals computed in the fragment shader (not per-vertex) to maintain lighting detail on distant slopes.
+- **CPU/GPU parity** - The exact same math function runs on GPU (rendering) and CPU (collisions). They never disagree.
 
 **Pros:**
 - Simplest implementation (one geometry, one shader)
@@ -167,7 +167,7 @@ Instead of a grid of tiles, the terrain is a **single fan-shaped mesh** centered
 - Works on phones (low vertex count)
 
 **Cons:**
-- Requires giving up authored heightmaps — terrain must be a math function
+- Requires giving up authored heightmaps - terrain must be a math function
 - No control over specific terrain features (can't place a mountain at a specific location)
 - Radial layout is unusual; may not suit all art styles
 - Limited to periodic noise (no simplex noise unless wrapped manually)
@@ -217,18 +217,18 @@ The world is divided into a quadtree of square chunks. Each chunk is subdivided 
 
 Terrain generation is moved entirely to the GPU using WebGPU compute shaders:
 
-- **Heightmap generation** — FBM, ridged multifractal, domain-warped noise computed in WGSL compute shaders
-- **Hydraulic erosion** — Stream power law erosion simulated on GPU in milliseconds
-- **Normal computation** — GPU compute pass generates normal maps from heightmaps
-- **Biome classification** — Compute shader assigns biomes based on height/slope/moisture
-- **Memory pooling** — Zero-allocation ring buffers for typed arrays, storage buffers, and GPU staging buffers to avoid GC pauses
-- **Predictive streaming** — Camera velocity vector used to pre-load chunks before they enter the frustum
+- **Heightmap generation** - FBM, ridged multifractal, domain-warped noise computed in WGSL compute shaders
+- **Hydraulic erosion** - Stream power law erosion simulated on GPU in milliseconds
+- **Normal computation** - GPU compute pass generates normal maps from heightmaps
+- **Biome classification** - Compute shader assigns biomes based on height/slope/moisture
+- **Memory pooling** - Zero-allocation ring buffers for typed arrays, storage buffers, and GPU staging buffers to avoid GC pauses
+- **Predictive streaming** - Camera velocity vector used to pre-load chunks before they enter the frustum
 
 **Advanced techniques:**
 
-- **Terrain Diffusion / InfiniteDiffusion** (SIGGRAPH 2026) — Replaces noise with diffusion models trained on real elevation data. Generates geologically realistic landforms from a seed. Works on unbounded domains.
-- **Volumetric terrain** — SDF volumes for caves, overhangs, arches. WebGPU marching cubes processes 256³ grid in real-time.
-- **Transvoxel** — LOD boundary handling for volumetric terrain.
+- **Terrain Diffusion / InfiniteDiffusion** (SIGGRAPH 2026) - Replaces noise with diffusion models trained on real elevation data. Generates geologically realistic landforms from a seed. Works on unbounded domains.
+- **Volumetric terrain** - SDF volumes for caves, overhangs, arches. WebGPU marching cubes processes 256³ grid in real-time.
+- **Transvoxel** - LOD boundary handling for volumetric terrain.
 
 **Pros:**
 - Maximum performance (GPU does everything)
@@ -237,7 +237,7 @@ Terrain generation is moved entirely to the GPU using WebGPU compute shaders:
 - Zero CPU overhead for terrain
 
 **Cons:**
-- Requires WebGPU (Chrome 121+, Edge 121+) — not universally available
+- Requires WebGPU (Chrome 121+, Edge 121+) - not universally available
 - Significantly more complex to implement
 - WebGL2 fallback needed for broader compatibility
 - Overkill for a heightfield-only terrain
@@ -267,7 +267,7 @@ Terrain generation is moved entirely to the GPU using WebGPU compute shaders:
 
 Upload the existing heightmap as a `DataTexture`. Create a flat grid geometry once. The vertex shader samples the texture to displace vertices. Moving to a new tile becomes a single uniform update instead of a 9-tile rebuild.
 
-**Why first:** Eliminates the frame spike on tile crossing. Eliminates the CPU bottleneck. Minimal change to existing architecture. The fragment shader already works on GPU — this just brings the vertex side up to par.
+**Why first:** Eliminates the frame spike on tile crossing. Eliminates the CPU bottleneck. Minimal change to existing architecture. The fragment shader already works on GPU - this just brings the vertex side up to par.
 
 ### Priority 2: Incremental Tile Updates (Quick Win)
 
@@ -284,15 +284,15 @@ This turns a 9-tile spike into a 3-tile update.
 
 **Effort:** Medium-High | **Impact:** High | **Risk:** Medium
 
-Replace the 3×3 tile grid with nested clipmap rings. Each ring has the same vertex count but covers a larger area. This provides LOD — near terrain is detailed, far terrain is coarse. Combined with GPU height sampling (Priority 1), updates are just texture region refills.
+Replace the 3×3 tile grid with nested clipmap rings. Each ring has the same vertex count but covers a larger area. This provides LOD - near terrain is detailed, far terrain is coarse. Combined with GPU height sampling (Priority 1), updates are just texture region refills.
 
-**Why third:** Requires the GPU height sampling foundation from Priority 1. More complex shader work (geomorphing, seam management). But provides the biggest visual/performance improvement — distant terrain looks better without increasing vertex count.
+**Why third:** Requires the GPU height sampling foundation from Priority 1. More complex shader work (geomorphing, seam management). But provides the biggest visual/performance improvement - distant terrain looks better without increasing vertex count.
 
 ### Priority 4: Larger Period / Multi-Octave Wrapping (Visual Polish)
 
 **Effort:** Low | **Impact:** Medium | **Risk:** Low
 
-Increase `TERRAIN_WORLD_SCALE` from 1500 to 6000 to push the repeat distance beyond the fog horizon. Alternatively, add a second wrapping noise layer with a different period (e.g. 4000 units) — two non-harmonic periods create a much longer effective repeat (LCM). The fragment shader's FBM could also displace vertices in the vertex shader for non-repeating fine detail.
+Increase `TERRAIN_WORLD_SCALE` from 1500 to 6000 to push the repeat distance beyond the fog horizon. Alternatively, add a second wrapping noise layer with a different period (e.g. 4000 units) - two non-harmonic periods create a much longer effective repeat (LCM). The fragment shader's FBM could also displace vertices in the vertex shader for non-repeating fine detail.
 
 ### Optional: Radial Fan (Alternative Architecture)
 
@@ -302,13 +302,13 @@ If the project ever moves away from authored heightmaps to fully procedural terr
 
 ## 5. References
 
-- [Geometry Clipmaps (Losasso & Hoppe 2004)](https://www.hhoppe.com/geomclipmap.pdf) — Original paper
-- [GPU Gems 2 Chapter 2](https://developer.nvidia.com/gpugems/gpugems2/part-i-geometric-complexity/chapter-2-terrain-rendering-using-gpu-based-geometry) — GPU implementation with vertex textures
-- [tschie/geo-clipmap](https://github.com/tschie/geo-clipmap) — Three.js geometry clipmap demo
-- [Terrain3D System Architecture](https://terrain3d.readthedocs.io/en/stable/docs/system_architecture.html) — Godot terrain plugin using clipmaps
-- [Eternal Ride (Three.js forum)](https://discourse.threejs.org/t/eternal-ride-infinite-terrain-in-three-js-with-no-lod-no-seams/91868) — Radial fan infinite terrain
-- [Cinevva: Landscape Generation for Browser Open Worlds](https://app.cinevva.com/guides/landscape-generation-browser.html) — Comprehensive guide covering CDLOD, streaming, WebGPU
-- [pgomur/ng-terrain-procedural](https://github.com/pgomur/ng-terrain-procedural) — WebGPU compute shader terrain with predictive streaming
-- [hlsvortex/HLS_WebGPUPlugins](https://github.com/hlsvortex/HLS_WebGPUPlugins) — Three.js r184 WebGPU terrain with quadtree LOD
-- [kenjinp/hello-terrain](https://github.com/kenjinp/hello-terrain) — Realtime web terrain engine with variable LOD
-- [CK42BB/procedural-landscapes-threejs](https://github.com/CK42BB/procedural-landscapes-threejs) — Three.js WebGPU terrain with WebGL2 fallback
+- [Geometry Clipmaps (Losasso & Hoppe 2004)](https://www.hhoppe.com/geomclipmap.pdf) - Original paper
+- [GPU Gems 2 Chapter 2](https://developer.nvidia.com/gpugems/gpugems2/part-i-geometric-complexity/chapter-2-terrain-rendering-using-gpu-based-geometry) - GPU implementation with vertex textures
+- [tschie/geo-clipmap](https://github.com/tschie/geo-clipmap) - Three.js geometry clipmap demo
+- [Terrain3D System Architecture](https://terrain3d.readthedocs.io/en/stable/docs/system_architecture.html) - Godot terrain plugin using clipmaps
+- [Eternal Ride (Three.js forum)](https://discourse.threejs.org/t/eternal-ride-infinite-terrain-in-three-js-with-no-lod-no-seams/91868) - Radial fan infinite terrain
+- [Cinevva: Landscape Generation for Browser Open Worlds](https://app.cinevva.com/guides/landscape-generation-browser.html) - Comprehensive guide covering CDLOD, streaming, WebGPU
+- [pgomur/ng-terrain-procedural](https://github.com/pgomur/ng-terrain-procedural) - WebGPU compute shader terrain with predictive streaming
+- [hlsvortex/HLS_WebGPUPlugins](https://github.com/hlsvortex/HLS_WebGPUPlugins) - Three.js r184 WebGPU terrain with quadtree LOD
+- [kenjinp/hello-terrain](https://github.com/kenjinp/hello-terrain) - Realtime web terrain engine with variable LOD
+- [CK42BB/procedural-landscapes-threejs](https://github.com/CK42BB/procedural-landscapes-threejs) - Three.js WebGPU terrain with WebGL2 fallback

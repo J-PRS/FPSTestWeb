@@ -1,5 +1,5 @@
 /**
- * _firstframe.ts — what does the player SEE from the moment the body exists?
+ * _firstframe.ts - what does the player SEE from the moment the body exists?
  *   bun _tools/e2e/_firstframe.ts [map]
  * Logs per-rAF: veil presence, player feet Y vs rendered ground under it,
  * and screenshots every ~150ms for the first ~4s. Writes shots/first_<n>.png.

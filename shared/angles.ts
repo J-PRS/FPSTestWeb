@@ -1,5 +1,5 @@
 /**
- * angles — shortest-arc yaw interpolation shared by the live remote
+ * angles - shortest-arc yaw interpolation shared by the live remote
  * interp and demo playback so both pick the same wrap convention.
  * A naive a+(b-a)*t swings the wrong way across ±π (a 10°→350° turn
  * reads as a full spin backwards).

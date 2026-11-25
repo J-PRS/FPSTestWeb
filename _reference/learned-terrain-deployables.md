@@ -16,25 +16,25 @@ what the codebase actually does, the traps hit, and the knobs that matter.
 
 ## 2. Generators (in `_tools/mapbake/`)
 
-- `genfield.js` — crudest: 3 fixed octaves of value noise + flats/craters,
+- `genfield.js` - crudest: 3 fixed octaves of value noise + flats/craters,
   gain 0.38, NO normalize. Produces smooth low-relief plates. hills.bin
   was almost certainly from this (range 81/255, sd 9 m, 18 deg mean).
-- `genmap.js` — fBm/ridged + domain warp + stamped features (bowls,
+- `genmap.js` - fBm/ridged + domain warp + stamped features (bowls,
   plateaus, sea, tilt, flats). Normalizes to full range. Periodic.
-- `genlagoon.js` — hand-authored archipelago (islands + shelf + deep).
-- `genhills.js` — erosion-based (thermal talus + Beyer raindrop hydraulic),
+- `genlagoon.js` - hand-authored archipelago (islands + shelf + deep).
+- `genhills.js` - erosion-based (thermal talus + Beyer raindrop hydraulic),
   periodic BCs. Takes hills from 59 m relief / sd 9 to 187 m / sd 30.
-- `genoasis.js` — sand dunes + scattered water pools (coast palette).
-- `gen.py` / `mapgen/` — T2 CTF compound generator (structures on a
+- `genoasis.js` - sand dunes + scattered water pools (coast palette).
+- `gen.py` / `mapgen/` - T2 CTF compound generator (structures on a
   heightmap), not terrain.
 
 ### The big trap (decisions.md)
 A custom field must MATCH THE T2 RELIEF PROFILE (~125 m relief, sd 20-30 m,
 mean slope 29-33 deg, energy 20-200 m). Two specifics:
-  (a) NORMALIZE to the full byte range — `height` in every palette is
+  (a) NORMALIZE to the full byte range - `height` in every palette is
       byte/255, so a field filling only 0..0.56 leaves every palette stuck
       in its low band.
-  (b) Features must be ADDITIVE and domain-warped — `mix(h, const, t)`
+  (b) Features must be ADDITIVE and domain-warped - `mix(h, const, t)`
       turns a "mesa" into a PIT when the constant sits below the local
       fBm mean, and unwarped radial ops stamp literal circles.
 
@@ -44,8 +44,8 @@ mean slope 29-33 deg, energy 20-200 m). Two specifics:
 - Preset 2 = grassland (olive grass; height-relative).
 - Preset 3 = snow (Whiteout).
 - Preset 4 = volcanic (Caldera).
-- Preset 5 = badlands (Hoodoo) — strata via `height * 12`.
-- Preset 6 = coast (Lagoon) — ABSOLUTE height bands: water <0.010, wet sand
+- Preset 5 = badlands (Hoodoo) - strata via `height * 12`.
+- Preset 6 = coast (Lagoon) - ABSOLUTE height bands: water <0.010, wet sand
   0.045-0.072, dry sand 0.072-0.100, grass 0.100-0.170, rock 0.24-0.31.
   The lagoon correction: the sea sink is invisible because the field doesn't
   fill low enough (only 0.02% below waterline). Fix = widen/deepen the sink
@@ -53,7 +53,7 @@ mean slope 29-33 deg, energy 20-200 m). Two specifics:
   Do NOT rescale the field down to 0..0.30 (shrinks relief).
 
 Presets 1-5 are height-relative (use the whole range). Preset 6 is the only
-absolute one — the trap.
+absolute one - the trap.
 
 ## 4. Terrain texture (hills fix)
 
@@ -71,16 +71,16 @@ grain multipliers 0.38/0.22.
 
 hills was the only procedural map with NO `atmosphere` and NO `weather`
 block, so it fell back to the engine default trio {dust:1, embers:1, ash:1}
-— literally embers glowing and ash falling on a green meadow. Every
+ - literally embers glowing and ash falling on a green meadow. Every
 good-looking map carries both. The fix: add `atmosphere` + `weather` + tuned
 `fog` (warm horizon band for aerial perspective). The user later rejected
-the amber/yellow version ("green into grey into blue" is preferred) — so
+the amber/yellow version ("green into grey into blue" is preferred) - so
 the final hills keeps cool fog colors and no warm atmosphere, with neutral
 ash motes instead of golden dust.
 
 Weather kinds: dust (golden motes), embers (orange sparks), ash (grey
 flecks), snow (white flakes). Absent weather = default trio. Dust's colors
-are hard-coded golden (85% warm, 15% pale blue) — a "dirty yellow" source.
+are hard-coded golden (85% warm, 15% pale blue) - a "dirty yellow" source.
 
 ## 6. Terrainrate.js (the "ball soak" report card)
 
@@ -113,7 +113,7 @@ Friendly fire: deployables should NOT take friendly (teammate) damage.
   and shooterId !== d.owner (self-splash stays legal, matching player rule).
   Base assets resolve team from `base:<team>` owner id.
 - Client `Deployables.blastRemotes`: skip if `i.team === localTeam && i.owner !== undefined`.
-- Players/bots: same rule via `CombatHandler.friendly()` — self-splash
+- Players/bots: same rule via `CombatHandler.friendly()` - self-splash
   legal, teammate blocked unless `FPS_FRIENDLY_FIRE=1`.
 
 ## 8. Maplab tooling

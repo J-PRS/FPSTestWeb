@@ -20,9 +20,9 @@ const _axis = new THREE.Vector3();
 const _dq = new THREE.Quaternion();
 
 /**
- * Roller — a big ball that just rolls toward the player. Terrain-following
+ * Roller - a big ball that just rolls toward the player. Terrain-following
  * homing boulder: steers on XZ, rides the heightmap, speeds up downhill.
- * Renders into the shared roller swarm — owns no meshes.
+ * Renders into the shared roller swarm - owns no meshes.
  */
 export class Roller implements Targetable, SwarmSlotOwner {
   readonly species: string = 'roller';
@@ -42,15 +42,15 @@ export class Roller implements Targetable, SwarmSlotOwner {
 
   swarmSlot = -1;
   shadowSlot = -1;
-  // Public flat fields — rollerVisual's RollerVisHost reads them.
+  // Public flat fields - rollerVisual's RollerVisHost reads them.
   hasSlots = false;
 
-  // Roll rotation is accumulated — instancing has no scene node to mutate
+  // Roll rotation is accumulated - instancing has no scene node to mutate
   rollQuat = new THREE.Quaternion();
   tint = 0.8 + Math.random() * 0.4; // per-roller rock shade variance
   flash = 0;
   private airborne = false;
-  // Burrow-in state (set by spawn) — slides up out of the ground on emerge
+  // Burrow-in state (set by spawn) - slides up out of the ground on emerge
   emergeT = 0;
   emergeDepth = 0;
   emergeRestY = 0;
@@ -58,7 +58,7 @@ export class Roller implements Targetable, SwarmSlotOwner {
   onHit?: (roller: Roller) => void;
   onLanded?: (pos: THREE.Vector3) => void;
 
-  /** netDriven = server-authoritative replay — same contract as Crawler. */
+  /** netDriven = server-authoritative replay - same contract as Crawler. */
   netDriven = false;
   netId = 0;
   sim: SimRoller | null = null;
@@ -80,7 +80,7 @@ export class Roller implements Targetable, SwarmSlotOwner {
   private updateNet(dt: number, terrain: Terrain): void {
     updateNetSim(this, dt, terrain, stepRoller);
     if (this.flash > 0) {this.flash -= dt;}
-    // Roll rotation is client dressing — the sim carries pos/vel only.
+    // Roll rotation is client dressing - the sim carries pos/vel only.
     const hSpeed = Math.hypot(this.vel.x, this.vel.z);
     if (hSpeed > 0.1) {
       _axis.set(this.vel.z, 0, -this.vel.x).normalize();
@@ -98,10 +98,10 @@ export class Roller implements Targetable, SwarmSlotOwner {
   constructor(_scene: THREE.Scene, terrain: Terrain, pos: THREE.Vector3, uber = false) {
     this.id = nextTargetId();
     // Uber = "avalanche": double the boulder, triple the tank, and mass
-    // enough that blasts cannot stop it — you dodge it or you die.
+    // enough that blasts cannot stop it - you dodge it or you die.
     this.uber = uber;
     this.radius = uber ? ROLLER_RADIUS * 2 : ROLLER_RADIUS;
-    if (uber) {this.color.set(0x4A_3A_52);} // dark basalt — reads heavy
+    if (uber) {this.color.set(0x4A_3A_52);} // dark basalt - reads heavy
     this.pos = pos.clone();
     this.pos.y = terrain.getHeight(pos.x, pos.z) + this.radius;
     this.vel = new THREE.Vector3();
@@ -126,7 +126,7 @@ export class Roller implements Targetable, SwarmSlotOwner {
     const gy = terrain.getHeight(this.pos.x, this.pos.z);
 
     if (this.emergeT > 0) {
-      // Burrow-in: rise out of the dirt, ease-out — no rolling until surfaced
+      // Burrow-in: rise out of the dirt, ease-out - no rolling until surfaced
       this.emergeT -= dt;
       const k = 1 - Math.max(0, this.emergeT) / EMERGE_DUR;
       this.pos.y = gy + this.radius - this.emergeDepth * (1 - k * k);
@@ -151,7 +151,7 @@ export class Roller implements Targetable, SwarmSlotOwner {
     this.writeInstances();
   }
 
-  /** Punt arc: gravity + integrate; the shared sim rides the surface —
+  /** Punt arc: gravity + integrate; the shared sim rides the surface - 
    *  punts stay an entity override that hands position back on landing. */
   private tickAirborne(dt: number, gy: number, s: SimRoller | null): void {
     this.vel.y += GRAVITY * dt;
@@ -178,14 +178,14 @@ export class Roller implements Targetable, SwarmSlotOwner {
   }
 
   applyKnockback(from: THREE.Vector3, force: number): void {
-    if (!Number.isFinite(from.x + from.y + from.z + force)) {return;}    if (this.uber) {return;} // avalanche — unstoppable mass, that's the whole point
+    if (!Number.isFinite(from.x + from.y + from.z + force)) {return;}    if (this.uber) {return;} // avalanche - unstoppable mass, that's the whole point
     _dir.copy(this.pos).sub(from).normalize();
     const s = this.sim;
     if (s) {
       s.vx += _dir.x * force * 0.8; s.vz += _dir.z * force * 0.8;
       this.vel.x += _dir.x * force * 0.8; this.vel.z += _dir.z * force * 0.8;
     } else {
-      this.vel.addScaledVector(_dir, force * 0.8); // heavy — blasts shove, not launch
+      this.vel.addScaledVector(_dir, force * 0.8); // heavy - blasts shove, not launch
     }
     this.vel.y += _dir.y * force * 0.8;
     if (this.vel.y > 3) {this.airborne = true;}    // ...unless it's a big one

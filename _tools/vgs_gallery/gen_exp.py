@@ -1,5 +1,5 @@
 # Pronunciation experiments: each variant dir becomes a gallery column.
-# Only renders problem chords — delete a dir and rerun to try more.
+# Only renders problem chords - delete a dir and rerun to try more.
 import json, os, sys
 
 ROOT = os.path.dirname(os.path.abspath(__file__))

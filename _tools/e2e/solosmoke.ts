@@ -1,5 +1,5 @@
 /**
- * solosmoke.ts — offline-bot smoke: boots a ?solo match and verifies the
+ * solosmoke.ts - offline-bot smoke: boots a ?solo match and verifies the
  * ctx-filled brains actually behave (move, chase, fight, score) and the
  * console stays free of exceptions from the new ctx paths.
  *
@@ -22,7 +22,7 @@ try {
   await client.waitFor(`t.teamBots && t.teamBots.bots.length > 0`, 45000);
   const p0 = await client.test<string>(`JSON.stringify(t.teamBots.bots.map(b=>[b.position.x|0,b.position.z|0]))`);
   const hp0 = await client.test<number>(`t.teamBots.bots.filter(b=>b.botHp>0).length`);
-  console.log(`solo populated (${hp0} bots alive) — watching ${SECS}s`);
+  console.log(`solo populated (${hp0} bots alive) - watching ${SECS}s`);
 
   for (let i = 0; i < Math.ceil(SECS / 15); i += 1) {
     await new Promise((r) => setTimeout(r, 15000));

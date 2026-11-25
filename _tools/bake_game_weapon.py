@@ -95,7 +95,7 @@ bs.inputs['Metallic'].default_value=0.85; bs.inputs['Roughness'].default_value=0
 nt2.links.new(tx.outputs['Color'],bs.inputs['Base Color']); nt2.links.new(bs.outputs[0],out2.inputs['Surface'])
 gen.data.materials.clear(); gen.data.materials.append(mat2)
 
-# OG gets a plain gunmetal principled (flat — what it looks like untextured)
+# OG gets a plain gunmetal principled (flat - what it looks like untextured)
 ogmat = bpy.data.materials.new("ogflat"); ogmat.use_nodes=True
 pb = ogmat.node_tree.nodes.get('Principled BSDF')
 pb.inputs['Base Color'].default_value=(0.235,0.204,0.188,1)

@@ -12,7 +12,7 @@ decisions.
 
 - Deploy path exists: `FPS_PUBLIC_BETA=1`, `_clean_deploy.bat`,
   `Dockerfile`, `_docs/2026-10-07_DEPLOY_BETA.md`.
-- Hosting decided: Hetzner CX43 EU (~€10/mo) — see
+- Hosting decided: Hetzner CX43 EU (~€10/mo) - see
   `_docs/2026-10-01_HOSTING_COSTS.md`. Vertical scaling first; room
   sharding past ~2-3k CCU.
 - Dev surfaces gated: `isDevHost()` + `FPS_PUBLIC_BETA`.
@@ -26,36 +26,36 @@ decisions.
 
 ## Run
 
-1. **Pre-flight audit** — all green before any DNS moves:
+1. **Pre-flight audit** - all green before any DNS moves:
    verify loop + `bun _tools/e2e/all.ts` + latency soak.
-2. **Provision** — Hetzner CX43 EU; Docker build + run with env:
+2. **Provision** - Hetzner CX43 EU; Docker build + run with env:
    `FPS_PUBLIC_BETA=1`, `FPS_ADMIN_TOKEN`, `FPS_ALLOWED_ORIGINS`,
    `FPS_ICE_SERVERS` (if TURN used).
-3. **Edge** — domain on Cloudflare: site proxied (TLS+DDoS), game socket
+3. **Edge** - domain on Cloudflare: site proxied (TLS+DDoS), game socket
    on a DNS-only subdomain (CF proxy can't carry UDP/WebTransport).
-4. **TURN** — Cloudflare Realtime TURN (decided 2026-10-01): free
+4. **TURN** - Cloudflare Realtime TURN (decided 2026-10-01): free
    1,000 GB/mo, anycast, zero daemons; mint key id/token via the Calls
    API → `FPS_ICE_SERVERS`. Fills the ~15-20% symmetric-NAT gap.
-5. **Soak** — real-socket smoke from outside the LAN; watch `/status`.
-6. **Go-live** — announce; monitor `/status` + error archive
+5. **Soak** - real-socket smoke from outside the LAN; watch `/status`.
+6. **Go-live** - announce; monitor `/status` + error archive
    (`logs/OLD/`) + `/client-log` intake.
 
-## Checkpoints (JP decisions — push right: everything else done first)
+## Checkpoints (JP decisions - push right: everything else done first)
 
 - **Domain**: buy ~$10/yr + Cloudflare account. Needed for WSS/TLS
   and `isDevHost()` https gate.
-- **Box**: order the CX43 (~€10/mo, hourly billing — can destroy/recreate).
-- **TURN**: DECIDED — Cloudflare Realtime free tier; still needs the
+- **Box**: order the CX43 (~€10/mo, hourly billing - can destroy/recreate).
+- **TURN**: DECIDED - Cloudflare Realtime free tier; still needs the
   key id/token minted once CF account exists.
-- **FPS_ADMIN_TOKEN** value — JP picks the secret.
-- **MAX_DEMOS / seat caps** — current defaults stand unless JP wants
+- **FPS_ADMIN_TOKEN** value - JP picks the secret.
+- **MAX_DEMOS / seat caps** - current defaults stand unless JP wants
   tighter at launch.
 - **Go/no-go** after pre-flight audit.
 
 ## Brief at the checkpoint
 
 One message: what's deployed where, what env is set, what the audit
-showed, and the exact decisions still open — never a raw dump.
+showed, and the exact decisions still open - never a raw dump.
 
 ## Future ideas (parked)
 

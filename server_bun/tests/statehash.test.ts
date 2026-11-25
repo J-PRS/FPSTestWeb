@@ -1,7 +1,7 @@
 import { describe, test, expect } from 'bun:test';
 import { computeStateHash } from '../../shared/stateHash.ts';
 
-// The desync check only works if server and client hash identically —
+// The desync check only works if server and client hash identically - 
 // this pins the algorithm itself so neither end can silently drift
 // (which is exactly what the old djb2/FNV split did: 0% match rate).
 describe('computeStateHash', () => {
@@ -23,13 +23,13 @@ describe('computeStateHash', () => {
   });
 
   test('echo-channel lag cannot trip the hash', () => {
-    // Health is server-owned and echoed at ~2Hz — the client's value is
+    // Health is server-owned and echoed at ~2Hz - the client's value is
     // always up to one interval stale while a heal channel runs. The
     // contract: lag inside a bucket is invisible, a dropped hit is not.
     const base: [string, { x: number; y: number; z: number; health: number; isDead: boolean }][] =
       [['p', { x: 0, y: 0, z: 0, health: 50, isDead: false }]];
     const h = computeStateHash(base);
-    // ±1hp of heal-echo lag — the same 4hp bucket as 50 (48..51).
+    // ±1hp of heal-echo lag - the same 4hp bucket as 50 (48..51).
     for (const lagged of [48, 49, 51]) {
       expect(computeStateHash([['p', { x: 0, y: 0, z: 0, health: lagged, isDead: false }]])).toBe(h);
     }
@@ -42,7 +42,7 @@ describe('computeStateHash', () => {
       [['p', { x: 0, y: 0, z: 0, health: 50, isDead: false }]];
     const h = computeStateHash(base);
     expect(computeStateHash([['p', { x: 1, y: 0, z: 0, health: 50, isDead: false }]])).not.toBe(h);
-    // Health is hashed in ~4hp buckets (heal channels lag the wire) —
+    // Health is hashed in ~4hp buckets (heal channels lag the wire) - 
     // 50->46 crosses a bucket boundary like a dropped hit does.
     expect(computeStateHash([['p', { x: 0, y: 0, z: 0, health: 45, isDead: false }]])).not.toBe(h);
     expect(computeStateHash([['p', { x: 0, y: 0, z: 0, health: 50, isDead: true }]])).not.toBe(h);
@@ -59,7 +59,7 @@ describe('room rng seeding', () => {
     const { Room } = await import('../src/Room.ts');
     const a = new Room('a', null, '', undefined, { moveAuthority: false, seed: 4242 });
     const b = new Room('b', null, '', undefined, { moveAuthority: false, seed: 4242 });
-    // Ctor-time consumers (spawn scatter) draw off the stream — compare
+    // Ctor-time consumers (spawn scatter) draw off the stream - compare
     // the two seeded rooms to each other so that consumption is aligned.
     expect(a.rngStream?.draws).toBe(b.rngStream?.draws);
     for (let i = 0; i < 50; i += 1) { expect(a.rng()).toBe(b.rng()); }

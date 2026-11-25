@@ -31,14 +31,14 @@ const _local = new THREE.Matrix4();
 const _world = new THREE.Matrix4();
 const _s = new THREE.Vector3();
 const _p = new THREE.Vector3();
-const FOOT_RIM = 1.28; // base cone bottom radius (1.3) minus a hair — tucks in
+const FOOT_RIM = 1.28; // base cone bottom radius (1.3) minus a hair - tucks in
 
 // Shared geometries
 let _baseGeo: THREE.BufferGeometry | null = null;
 function baseGeo(): THREE.BufferGeometry {
   if (!_baseGeo) {
     const hull = new THREE.CylinderGeometry(0.9, 1.3, 0.8, 8); // flared footing
-    // Anchor skirt: the bottom face extruded down and pinched — reads as a
+    // Anchor skirt: the bottom face extruded down and pinched - reads as a
     // dirt-stake when the turret's airborne; buried out of sight when planted.
     const skirt = new THREE.CylinderGeometry(1.3, 0.65, 0.3, 8);
     skirt.translate(0, -0.55, 0); // hangs off the hull's bottom face (y=-0.4)
@@ -48,7 +48,7 @@ function baseGeo(): THREE.BufferGeometry {
 }
 let _domeGeo: THREE.SphereGeometry | null = null;
 function domeGeo(): THREE.SphereGeometry {
-  // Full sphere, not a hemisphere cap — the ball IS the gimbal housing,
+  // Full sphere, not a hemisphere cap - the ball IS the gimbal housing,
   // so the barrel stays visibly socketed at any depression angle.
   if (!_domeGeo) {_domeGeo = new THREE.SphereGeometry(0.7, 10, 8);}
   return _domeGeo;
@@ -68,7 +68,7 @@ function eyeGeo(): THREE.PlaneGeometry {
   return _eyeGeo;
 }
 
-// Shared materials — per-turret variations ride on instanceColor instead.
+// Shared materials - per-turret variations ride on instanceColor instead.
 let _baseMat: THREE.MeshLambertMaterial | null = null;
 function baseMat(): THREE.MeshLambertMaterial {
   if (!_baseMat) { _baseMat = new THREE.MeshLambertMaterial({ color: 0xFF_FF_FF, emissive: 0x0A_0D_12 }); _baseMat.userData.__wearInt = 2.2; }
@@ -89,7 +89,7 @@ function eyeMat(): THREE.MeshBasicMaterial {
 }
 const PART_BASE = 0, PART_DOME = 1, PART_BARREL = 2, PART_EYE = 3;
 const DOME_R = 0x4A / 255, DOME_G = 0x5F / 255, DOME_B = 0x73 / 255;
-// Match the sentry's steel (0x4a5560) — the grunge shader modulates a few
+// Match the sentry's steel (0x4a5560) - the grunge shader modulates a few
 // percent of albedo, so the bake reads flat below ~30% luminance.
 const HULL_R = 0x4A / 255, HULL_G = 0x55 / 255, HULL_B = 0x60 / 255;
 
@@ -103,12 +103,12 @@ export function turretterParts(): SwarmPart[] {
 }
 
 /**
- * Turretter — the "launch itself at you" enemy. Two states:
- *  planted: stationary turret, lobs bolts at the player (armored — half damage)
+ * Turretter - the "launch itself at you" enemy. Two states:
+ *  planted: stationary turret, lobs bolts at the player (armored - half damage)
  *  air:     inert ballistic arc toward the player's predicted position;
- *           cannot steer, takes double damage — the airshot window.
+ *           cannot steer, takes double damage - the airshot window.
  * Re-launches only when the player is beyond TURRET_RELAUNCH and it has
- * sat planted for TURRET_MIN_DWELL — close-range never hops, so no ping-pong.
+ * sat planted for TURRET_MIN_DWELL - close-range never hops, so no ping-pong.
  */
 export class Turretter implements Targetable {
   readonly id: number;
@@ -122,29 +122,29 @@ export class Turretter implements Targetable {
   health: number;
   maxHealth: number;
   radius: number;
-  // Dome tops out ~1.8m above pos — capsule covers the turret head, not
+  // Dome tops out ~1.8m above pos - capsule covers the turret head, not
   // just the squashed sphere at the base (top-of-dome shots were whiffing).
   capsuleTop = 1.8;
   color = new THREE.Color(0x3A_4A_5A); // gunmetal
   scale = 1.2;
 
-  // Swarm-slot handles — the turret renders through instanced parts, not a
+  // Swarm-slot handles - the turret renders through instanced parts, not a
   // scene-graph Group. bolts stay real meshes (counts are tiny); the ember
   // trail is one slot in the shared dot batch.
   swarmSlot = -1;
   shadowSlot = -1;
 
-  scene: THREE.Scene; // public — turretBolts owns bolt meshes through it
-  terrain: Terrain;   // public — turretBallistics reads heights through it
+  scene: THREE.Scene; // public - turretBolts owns bolt meshes through it
+  terrain: Terrain;   // public - turretBallistics reads heights through it
   rootQuat = new THREE.Quaternion(); // terrain tilt when planted; tumble when airborne
   private headYaw = 0;                       // turretHead yaw (world aim → tilted local frame)
   private headPitch = 0;
-  // Live lobbed shells — public so combat can proximity-check them: a
+  // Live lobbed shells - public so combat can proximity-check them: a
   // player explosive clipping a bolt cooks it off mid-air (detonateBolt).
   readonly bolts: Bolt[] = [];
-  /** Bolt ribbons past their bolt — turretBolts fades+frees them. */
+  /** Bolt ribbons past their bolt - turretBolts fades+frees them. */
   readonly deadRibbons: RibbonTrail[] = [];
-  // Bolt ember trail — shared Points batch via turretBolts.ts (host-interface pattern).
+  // Bolt ember trail - shared Points batch via turretBolts.ts (host-interface pattern).
   readonly trailFx: BallTrailDots;
 
   planted = false;                // false = airborne ballistic
@@ -152,15 +152,15 @@ export class Turretter implements Targetable {
   private refire = TURRET_REFIRE;   // first shot is immediate-ish
   private flashTimer = 0;
   meshYOffset = 0;                  // visual sink below gameplay pos (set by seat)
-  foot!: TerrainFoot;               // rim→dirt wall, conformed in seat() — set unless swarm alloc fails
+  foot!: TerrainFoot;               // rim→dirt wall, conformed in seat() - set unless swarm alloc fails
 
   /** Landing shockwave FX hook */
   onLanded?: (pos: THREE.Vector3) => void;
-  /** Bolt hit the player — wire sendEnvironmentDamage in main. pos = impact. */
+  /** Bolt hit the player - wire sendEnvironmentDamage in main. pos = impact. */
   onBoltHit?: (t: Turretter, pos: THREE.Vector3) => void;
-  /** Bolt fizzled on terrain — dust/spark hook */
+  /** Bolt fizzled on terrain - dust/spark hook */
   onBoltLand?: (pos: THREE.Vector3) => void;
-  /** Launch moment — dust kick hook */
+  /** Launch moment - dust kick hook */
   onLaunch?: (pos: THREE.Vector3) => void;
 
   get disposed(): boolean { return this.dead; }
@@ -170,7 +170,7 @@ export class Turretter implements Targetable {
     this.terrain = terrain;
     this.id = nextTargetId();
     // Uber = "siege engine": double tank, bigger chassis, and a THREE-BOLT
-    // volley — a fanned spread that punishes a straight approach.
+    // volley - a fanned spread that punishes a straight approach.
     this.uber = uber;
     this.maxHealth = uber ? TURRET_HEALTH * 2 : TURRET_HEALTH;
     this.health = this.maxHealth;
@@ -187,7 +187,7 @@ export class Turretter implements Targetable {
 
     this.foot = new TerrainFoot(scene, FOOT_RIM);
 
-    balSeat(this, terrain); // spawned planted — sit on the slope immediately
+    balSeat(this, terrain); // spawned planted - sit on the slope immediately
     this.writeInstances();
   }
 
@@ -220,7 +220,7 @@ export class Turretter implements Targetable {
 
     // Head pivot at (0, 0.85, 0) in root space
     // Two-axis gimbal: YXZ = yaw the head first, then pitch about the
-    // YAWED local X — XYZ would pitch about the un-rotated axis so the
+    // YAWED local X - XYZ would pitch about the un-rotated axis so the
     // barrel's elevation skews sideways as the head turns.
     _q.setFromEuler(_e.set(this.headPitch, this.headYaw, 0, 'YXZ'));
     _local.compose(_v.set(0, 0.85, 0), _q, _s.setScalar(1));
@@ -239,7 +239,7 @@ export class Turretter implements Targetable {
     swarm.setMatrix(PART_EYE, slot, _world);
 
     // Muzzle = barrel tip: barrel local +z 1.275 (1.25 tube at 0.65 offset)
-    // on the breech pivot at y 0.2 — bolts must leave THROUGH the tube.
+    // on the breech pivot at y 0.2 - bolts must leave THROUGH the tube.
     _local.compose(_v.set(0, 0.2, 1.28), _q.identity(), _s.setScalar(1));
     _world.multiplyMatrices(_head, _local);
     this.muzzleWorld.setFromMatrixPosition(_world);
@@ -264,15 +264,15 @@ export class Turretter implements Targetable {
     const dz = playerPos.z - this.pos.z;
     const dist = (dx * dx + dz * dz) ** 0.5;
 
-    // Relaunch: far away AND past the dwell floor — the two conditions
+    // Relaunch: far away AND past the dwell floor - the two conditions
     // together are what prevent ping-pong.
     if (dist > TURRET_RELAUNCH && this.dwell >= TURRET_MIN_DWELL) {
       balLaunch(this, playerPos, playerVel);
       return;
     }
-    if (dist > TURRET_RANGE) {return;} // out of range — sit tight
+    if (dist > TURRET_RANGE) {return;} // out of range - sit tight
 
-    // Track the player — the head lives inside the slope-tilted base, so
+    // Track the player - the head lives inside the slope-tilted base, so
     // transform the world-space aim into the base's local frame first;
     // otherwise yaw/pitch are off by the tilt amount.
     _dir.set(dx, playerPos.y - this.pos.y, dz);
@@ -280,7 +280,7 @@ export class Turretter implements Targetable {
     _dir.applyQuaternion(_q2);
     this.headYaw = Math.atan2(_dir.x, _dir.z);
     const hd = Math.hypot(_dir.x, _dir.z);
-    // Pitch travel is asymmetric: a mortar arcs UP — full vertical, the
+    // Pitch travel is asymmetric: a mortar arcs UP - full vertical, the
     // ball housing sockets it at any angle. Down binds almost flat:
     // ~5° below horizontal the muzzle is already kissing the hull rim.
     this.headPitch = Math.max(-Math.PI / 2, Math.min(TURRET_DEPRESS, -Math.atan2(_dir.y, hd)));
@@ -290,25 +290,25 @@ export class Turretter implements Targetable {
       const sol = balSolve(this, playerPos, playerVel);
       // Blind zone = the SHOT's elevation, not the sightline: if the
       // solved launch would leave the tube below the mount's depression
-      // limit, no aim can fix it — hop to a far-side spot at proper
+      // limit, no aim can fix it - hop to a far-side spot at proper
       // engagement geometry instead of firing point-blank into the hull.
       const theta = sol ? Math.atan2(sol.y, Math.hypot(sol.x, sol.z)) : 0;
       if (sol && theta < -TURRET_DEPRESS) {
         if (this.dwell >= TURRET_MIN_DWELL) {
           _v.copy(this.pos).sub(playerPos);
           _v.y = 0;
-          if (_v.lengthSq() < 1e-4) {_v.set(1, 0, 0);} // dead overhead — pick a side
+          if (_v.lengthSq() < 1e-4) {_v.set(1, 0, 0);} // dead overhead - pick a side
           _v.normalize().multiplyScalar(TURRET_RELAUNCH * 0.5).add(playerPos);
           _v.y = this.pos.y; // launch() lands on terrain; this seeds the arc height
           balLaunch(this, _v);
           return;
         }
-        this.refire = 0.4; // pinned in the blind zone — strain, don't fire
+        this.refire = 0.4; // pinned in the blind zone - strain, don't fire
       } else if (sol && balPath(this, sol)) {
         this.refire = TURRET_REFIRE;
         this.fireBolt(sol);
         if (this.uber) {
-          // Siege volley: two flank shells fanned off the solve — same arc
+          // Siege volley: two flank shells fanned off the solve - same arc
           // energy, spread laterally so sidestepping one eats the other.
           _fan.copy(sol).applyAxisAngle(_UP, 0.28);
           this.fireBolt(_fan);
@@ -316,15 +316,15 @@ export class Turretter implements Targetable {
           this.fireBolt(_fan);
         }
       } else if (sol) {
-        // Terrain eats the arc — reposition instead of shelling a hillside.
+        // Terrain eats the arc - reposition instead of shelling a hillside.
         // Still gated by the dwell floor so a blocked turret doesn't hop-spam.
         if (this.dwell >= TURRET_MIN_DWELL) {
           balLaunch(this, playerPos, playerVel);
         } else {
-          this.refire = 0.4; // retry soon — LOS may open
+          this.refire = 0.4; // retry soon - LOS may open
         }
       } else {
-        this.refire = TURRET_REFIRE; // out of range — don't spam failed solves
+        this.refire = TURRET_REFIRE; // out of range - don't spam failed solves
       }
     }
   }
@@ -335,14 +335,14 @@ export class Turretter implements Targetable {
     spawnBolt(this, vel, this.muzzleWorld.lengthSq() > 0 ? this.muzzleWorld : undefined);
   }
 
-  /** Cooked mid-air by a player shell — same cleanup as a landed bolt, no callbacks. */
+  /** Cooked mid-air by a player shell - same cleanup as a landed bolt, no callbacks. */
   detonateBolt(i: number): void {
     detBolt(this, i);
   }
 
 
 
-  /** Planted = armored (half damage), airborne = vulnerable (triple — the
+  /** Planted = armored (half damage), airborne = vulnerable (triple - the
    *  airshot window is the skill check, make it pay). */
   takeDamage(damage: number): boolean {
     this.health -= damage * (this.planted ? 0.5 : 3);

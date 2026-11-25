@@ -380,7 +380,7 @@ export class RoomFactory {
     const base = specMode || mintMap || 'arena';
     // Room names list fleet-wide but mint worker-local - stride the
     // counter per worker so each names its own (-1/-4/-7 on w0,
-    // -2/-5/-8 on w1…) and the aggregated /rooms can't collide.
+    // -2/-5/-8 on w1...) and the aggregated /rooms can't collide.
     const wIdx = Number(process.env.FPS_WORKER_ID?.replace(/^w/, '') ?? 0) || 0;
     const wCnt = Math.max(1, Number(process.env.FPS_WORKERS ?? 1) || 1);
     let n = wIdx + 1;

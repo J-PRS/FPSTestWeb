@@ -16,11 +16,11 @@ import { bindNetSim, applyNetEdgeSim, updateNetSim, updateLocalSim, claimDamageM
 
 const _dir = new THREE.Vector3();
 
-// Part indices into the snake swarm — order must match snakeParts().
-const SEGS_PER = 22; // continuous tube — lobes must overlap, not bead
+// Part indices into the snake swarm - order must match snakeParts().
+const SEGS_PER = 22; // continuous tube - lobes must overlap, not bead
 const EYES_PER = 2;
 
-// One shared lobe — instanced SEGS_PER× per snake. Head mass and tail
+// One shared lobe - instanced SEGS_PER× per snake. Head mass and tail
 // taper come entirely from per-instance scale in writeInstances.
 let _segGeo: THREE.IcosahedronGeometry | null = null;
 function segGeo(): THREE.BufferGeometry {
@@ -35,10 +35,10 @@ const _eyeGeo = new THREE.PlaneGeometry(1, 1);
 let _bodyMat: THREE.MeshLambertMaterial | null = null;
 let _eyeMat: THREE.MeshBasicMaterial | null = null;
 
-/** Swarm part table — registered once in swarms.initSwarms. */
+/** Swarm part table - registered once in swarms.initSwarms. */
 export function snakeParts(): SwarmPart[] {
   if (!_bodyMat) {_bodyMat = new THREE.MeshLambertMaterial({
-    color: 0xFF_FF_FF, // smooth — scales read in color bands, not facets
+    color: 0xFF_FF_FF, // smooth - scales read in color bands, not facets
   });}
   if (!_eyeMat) {_eyeMat = new THREE.MeshBasicMaterial({
     map: getGlowTexture(), color: 0x22_22_06, transparent: true, blending: THREE.AdditiveBlending,
@@ -51,10 +51,10 @@ export function snakeParts(): SwarmPart[] {
 }
 
 /**
- * Snake — a sand viper. Weaves toward you in a real S-curve, coils back
+ * Snake - a sand viper. Weaves toward you in a real S-curve, coils back
  * for a beat, then lunges. The strike is the whole personality: you get a
- * readable wind-up and then it's on you fast — juking the lunge IS the
- * counterplay. Renders into the shared snake swarm — owns no meshes.
+ * readable wind-up and then it's on you fast - juking the lunge IS the
+ * counterplay. Renders into the shared snake swarm - owns no meshes.
  */
 export class Snake implements Targetable, SwarmSlotOwner {
   readonly species: string = 'snake';
@@ -68,10 +68,10 @@ export class Snake implements Targetable, SwarmSlotOwner {
   health: number;
   maxHealth: number;
   radius: number;
-  color = new THREE.Color(0x6D_7A_3A); // dusty olive — desert viper
+  color = new THREE.Color(0x6D_7A_3A); // dusty olive - desert viper
   readonly debrisKind = 'goo' as const;
   readonly dieCue = 'splat' as const;
-  readonly ichor = 0xD8_A0_4A; // amber — desert viper blood
+  readonly ichor = 0xD8_A0_4A; // amber - desert viper blood
   scale: number;
 
   swarmSlot = -1;
@@ -79,22 +79,22 @@ export class Snake implements Targetable, SwarmSlotOwner {
   hasSlots = false;
 
   animT = Math.random() * 10;
-  yaw = 0; // net replay writes this — drives the segment wave orientation
+  yaw = 0; // net replay writes this - drives the segment wave orientation
   flash = 0;
 
-  // Strike pose flags — mirrors of sim state for the renderer (coil/lunge
+  // Strike pose flags - mirrors of sim state for the renderer (coil/lunge
   // pose), not timers: the sim owns the countdowns.
   windup = 0;
   lunge = 0;
 
-  // Burrow-in state (set by spawn) — slides up out of the ground on emerge
+  // Burrow-in state (set by spawn) - slides up out of the ground on emerge
   emergeT = 0;
   emergeDepth = 0;
   emergeRestY = 0;
 
   onStrike?: (snake: Snake) => void;
 
-  /** netDriven = server-authoritative replay — same contract as Crawler. */
+  /** netDriven = server-authoritative replay - same contract as Crawler. */
   netDriven = false;
   netId = 0;
   sim: SimSlither | null = null;
@@ -116,12 +116,12 @@ export class Snake implements Targetable, SwarmSlotOwner {
   private updateNet(dt: number, terrain: Terrain): void {
     const s = this.sim;
     if (!s) {return;}
-    // Mirror the sim's strike states into the render-pose fields FIRST —
+    // Mirror the sim's strike states into the render-pose fields FIRST - 
     // updateNetSlither's writeInstances reads them for the S-wave/coil.
     this.windup = s.state === 'windup' ? 1 : 0;
     this.lunge = s.state === 'lunge' ? 1 : 0;
-    this.animT += dt; // wave phase — free-running like the sim's
-    // True ground under the anchor — during a leap pos.y is airborne and
+    this.animT += dt; // wave phase - free-running like the sim's
+    // True ground under the anchor - during a leap pos.y is airborne and
     // the pose needs real terrain to measure the clearance.
     this.groundY = terrain.getHeight(this.pos.x, this.pos.z);
     if (this.flash > 0) {this.flash -= dt;}
@@ -180,9 +180,9 @@ export class Snake implements Targetable, SwarmSlotOwner {
     return true;
   }
 
-  groundY = 0; // terrain height at center — segment heights are deltas
+  groundY = 0; // terrain height at center - segment heights are deltas
 
-  // Head breadcrumbs — flat [x,z,...] newest-first. The spine is laid
+  // Head breadcrumbs - flat [x,z,...] newest-first. The spine is laid
   // along this path, so the body follows where the head actually went.
   trail: number[] = [];
 

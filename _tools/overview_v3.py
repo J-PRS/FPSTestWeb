@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """
-Project Overview — size + line counts per area.
+Project Overview - size + line counts per area.
 For each root (client/src, server_bun/src, shared) prints a per-filetype
-table (files, KB, lines) plus a total. Every filetype found is listed —
+table (files, KB, lines) plus a total. Every filetype found is listed - 
 nothing is filtered.
 """
 

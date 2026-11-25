@@ -6,7 +6,7 @@ import { GLTFLoader } from '../client/node_modules/three/examples/jsm/loaders/GL
 import { MeshoptDecoder } from '../client/node_modules/three/examples/jsm/libs/meshopt_decoder.module.js';
 import { readFileSync } from 'node:fs';
 
-// Node shims for GLTFLoader's browser-only texture path — we only need
+// Node shims for GLTFLoader's browser-only texture path - we only need
 // scene graph + clips, textures just need to not throw.
 globalThis.self = globalThis;
 globalThis.createImageBitmap = async () => ({ width: 1, height: 1, close() {} });
@@ -38,7 +38,7 @@ for (const f of files) {
     }
     const hit = best ?? any;
     if (!hit) { console.log(`  ${clip.name}: NO QUAT TRACK`); continue; }
-    // frame 0 AND max-yaw deviation across the clip — a slide pose can
+    // frame 0 AND max-yaw deviation across the clip - a slide pose can
     // start straight and twist mid-anim.
     const v = hit.tr.values;
     let y0 = null, yMin = Infinity, yMax = -Infinity;

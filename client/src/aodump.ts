@@ -1,6 +1,6 @@
-// AO/edge-wear tuning page — /aodump.html?w=<WeaponType>
+// AO/edge-wear tuning page - /aodump.html?w=<WeaponType>
 // Uniform-driven grunge+wear shader with live sliders, channel-isolation
-// views, and rebake controls. Never loaded by the game — tuning tool only.
+// views, and rebake controls. Never loaded by the game - tuning tool only.
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { ViewModel } from './entities/ViewModel.js';
@@ -9,14 +9,14 @@ import { WeaponType } from '../../shared/weapons.js';
 import { isDevHost } from './core/params.js';
 
 if (!isDevHost()) {
-  document.body.innerHTML = '<div style="color:#cde;font:14px monospace;padding:2em">dev tool — not available on this build.</div>';
+  document.body.innerHTML = '<div style="color:#cde;font:14px monospace;padding:2em">dev tool - not available on this build.</div>';
   throw new Error('aodump: dev-only surface');
 }
 
 const q = new URLSearchParams(window.location.search);
 let currentW = Number.parseInt(q.get('w') ?? '0');
 
-// ---- scene rig — same lights/exposure as vmdump -------------------------
+// ---- scene rig - same lights/exposure as vmdump -------------------------
 const renderer = new THREE.WebGLRenderer({ antialias: true });
 renderer.setSize(innerWidth, innerHeight);
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -35,7 +35,7 @@ scene.add(new THREE.HemisphereLight(0x55_99_CC, 0x66_44_22, 0.5));
 const sun = new THREE.DirectionalLight(0xFF_E8_AA, 3.2);
 sun.position.set(2, 4, 1);
 scene.add(sun);
-// Fill from camera side so edges read — game viewmodels are lit mostly by sun+hemi.
+// Fill from camera side so edges read - game viewmodels are lit mostly by sun+hemi.
 const fill = new THREE.DirectionalLight(0x88_99_BB, 0.8);
 fill.position.set(-1.5, 1, 2);
 scene.add(fill);
@@ -45,7 +45,7 @@ scene.add(vm.group);
 
 // ---- tunable uniforms ----------------------------------------------------
 // Every slider writes into this shared table; materials read them as
-// uniforms so tweaks apply the same frame — no recompile.
+// uniforms so tweaks apply the same frame - no recompile.
 const U = {
   uGrungeAmp:  { value: 0.14 },
   uGrungeFreq: { value: 35 },
@@ -114,7 +114,7 @@ function enhance(mat: THREE.Material): void {
           float g = wfbm(npos * uGrungeFreq);
           diffuseColor.rgb *= 1.0 - uGrungeAmp * 0.5 + uGrungeAmp * g;
 
-          // Barycentric edge line — crisp pixel-width line on sharp edges.
+          // Barycentric edge line - crisp pixel-width line on sharp edges.
           vec3 ew = vBary + (1.0 - vAedge) * 4.0;
           float eDist = min(ew.x, min(ew.y, ew.z));
           float ePx = fwidth(vBary.x) + fwidth(vBary.y) + fwidth(vBary.z);
@@ -152,7 +152,7 @@ function enhance(mat: THREE.Material): void {
         }`);
   };
   // Re-patching an already-compiled material (async baked-GLB swap) needs a
-  // real needsUpdate — setting it inside onBeforeCompile is a no-op.
+  // real needsUpdate - setting it inside onBeforeCompile is a no-op.
   mat.needsUpdate = true;
   mat.customProgramCacheKey = (): string => 'aodump'; // single program per material type
   console.log('[aodump] patched', mat.type, 'name=', mat.name || '(anon)');
@@ -282,7 +282,7 @@ addEventListener('resize', (): void => {
   renderer.setSize(innerWidth, innerHeight);
 });
 
-// The baked-GLB swap is async — meshes arrive AFTER applyTo first ran, so
+// The baked-GLB swap is async - meshes arrive AFTER applyTo first ran, so
 // keep re-running it until every lit material carries the tunable patch
 // (the __tuned guard makes it a no-op for already-patched materials).
 setInterval((): void => { for (const [, g] of vm.weapons) {applyTo(g);} }, 400);

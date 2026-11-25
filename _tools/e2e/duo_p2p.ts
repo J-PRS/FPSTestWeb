@@ -1,5 +1,5 @@
 /**
- * duo_p2p.ts — friend-play E2E: two real clients over the WebRTC p2p tier.
+ * duo_p2p.ts - friend-play E2E: two real clients over the WebRTC p2p tier.
  *
  *   bun _tools/e2e/duo_p2p.ts
  *
@@ -39,7 +39,7 @@ try {
     nm.onRemoteTeleport = (id, p, v) => { window.__tpSeen++; orig?.(id, p, v); };
   })()`);
 
-  // Move the host's own player — the REAL warp path: set pos →
+  // Move the host's own player - the REAL warp path: set pos →
   // syncMovement (keep the sim from reverting) → markTeleport; the next
   // position report emits the 'teleport' verb. Bare sendTeleport only
   // declares a warp without moving the player.
@@ -82,7 +82,7 @@ try {
   check(await heard('host', 'hello from guest'), `host receives guest chat (log: ${JSON.stringify(await host.test(`window.__chatLog`))})`);
 
   // One-world check: the guest must live in the HOST's map, not its own
-  // saved one — gameState carries the host's terrain, and a mismatch
+  // saved one - gameState carries the host's terrain, and a mismatch
   // means two clients simming different ground. Sample a spread of
   // world points and require identical heights on both ends.
   const samples = [[0, 0], [500, 500], [-300, 120], [777, -222]];

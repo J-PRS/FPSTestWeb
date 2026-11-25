@@ -1,4 +1,4 @@
-// Boot-phase triage v2 — is the loop running, is there a gesture gate,
+// Boot-phase triage v2 - is the loop running, is there a gesture gate,
 // what's __test saying. Minimal evals, no fancy serialization.
 import { chromium } from 'playwright-core';
 
@@ -24,7 +24,7 @@ const s = await page.evaluate(`(() => {
   });
 })()`);
 console.log(s);
-// Watch rAF for 3s — is the loop alive?
+// Watch rAF for 3s - is the loop alive?
 const alive = await page.evaluate(`(async () => { const w = window; w.__ph = { frames: [] }; await new Promise(r => { let n = 0; const tick = () => { w.__ph.frames.push(1); if (++n > 30) return r(); requestAnimationFrame(tick); }; requestAnimationFrame(tick); setTimeout(r, 3000); }); return w.__ph.frames.length; })()`);
 console.log('raf ticks in ≤3s:', alive);
 await browser.close();

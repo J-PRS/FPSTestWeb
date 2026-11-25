@@ -1,5 +1,5 @@
 /**
- * Convergence metrics as a regressible report — the same bridge runs as
+ * Convergence metrics as a regressible report - the same bridge runs as
  * predictionChaos, but emitting MEASURED numbers (correction rate,
  * time-to-converge, residual percentiles) instead of only bound asserts.
  * A silent netcode regression shows up here as a drifting number, which
@@ -47,7 +47,7 @@ const metrics = (r: BridgeResult, seconds: number): Metrics => ({
 const script = (tMs: number) => ({
   input: {
     forward: Math.sin(tMs / 1700) > 0 ? 1 : -1,
-    // Quantized like a human's key press — a continuous axis edges every
+    // Quantized like a human's key press - a continuous axis edges every
     // step, and dense edges self-heal losses by supersession before the
     // gap counter can ever trip (resendRatio would be stuck at 0 without
     // testing the heal path at all).
@@ -60,7 +60,7 @@ const script = (tMs: number) => ({
 
 const PROFILES: [string, BridgeProfile, number, number?][] = [
   ['clean', {}, 8],
-  // Seed pinned to one that drops input edges — a superseded mid-stream
+  // Seed pinned to one that drops input edges - a superseded mid-stream
   // loss is self-healing, so only a lost frontier edge ever triggers the
   // gap counter's re-emit; some seeds honestly see none.
   ['lossy-up', { up: { lossP: 0.15 } }, 8, 4],

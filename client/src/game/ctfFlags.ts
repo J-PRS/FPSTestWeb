@@ -12,17 +12,17 @@ import { FLAG_STAND_LIFT, type StructureSpec } from '../../../shared/mapSpec.js'
 import { KIT_HULLS, KIT_STAND_TOP } from '../../../shared/structKits.js';
 
 export interface Flag {
-  /** The movable piece — pole + banner + finial; rides carriers and drops. */
+  /** The movable piece - pole + banner + finial; rides carriers and drops. */
   mesh: THREE.Group;
-  /** The permanent piece — just the gem socket planted at home. A bare
+  /** The permanent piece - just the gem socket planted at home. A bare
    *  socket is the "flag's out" read; it never moves. */
   stand: THREE.Group;
   home: THREE.Vector3; pos: THREE.Vector3;
   state: 'home' | 'carried' | 'dropped'; carrier: string | null; dropT: number;
-  /** Carrier's measured velocity — the flag rides the body, so the
+  /** Carrier's measured velocity - the flag rides the body, so the
    *  banner's own displacement IS the thief's velocity for aim lead. */
   vel: THREE.Vector3;
-  /** Loose-flag ballistic velocity (RoomFlags.vel parity) — nonzero
+  /** Loose-flag ballistic velocity (RoomFlags.vel parity) - nonzero
    *  means the flag is tumbling, not resting. */
   flyVel: THREE.Vector3;
   /** Whose toss is still airborne - the thrower can't instantly
@@ -41,26 +41,26 @@ export interface FlagCtx {
   /** id → pos for 'local' and bot playerIds; null when dead. */
   carrierPos(id: string): THREE.Vector3 | null;
   teamOf(id: string): string | undefined;
-  /** Per-touch grab radius — the reach perk widens it (flag touch too). */
+  /** Per-touch grab radius - the reach perk widens it (flag touch too). */
   pickupRadiusOf(id: string): number;
-  /** Living toucher candidates: [id, pos, prevPos] triples — prevPos is
+  /** Living toucher candidates: [id, pos, prevPos] triples - prevPos is
    *  last frame's spot so a fast graze sweeps a capsule, not a sphere. */
   touchers(): [string, THREE.Vector3, THREE.Vector3][];
   bots: GameBot[];
   scores: TeamScores;
-  /** Capture landed — the referee pushes the HUD score. */
+  /** Capture landed - the referee pushes the HUD score. */
   onCapture(team: TeamId): void;
   onFeed(text: string): void;
-  /** Flag state edge for cues — same beats the network path plays. */
+  /** Flag state edge for cues - same beats the network path plays. */
   onFlagEvent?(kind: 'taken' | 'dropped' | 'returned' | 'captured', team: TeamId, at: THREE.Vector3, actor?: { id: string; team: string | undefined }): void;
-  /** Personal-score payout — mirrors the server's CTF_PTS awards so the
+  /** Personal-score payout - mirrors the server's CTF_PTS awards so the
    *  offline board's PTS column credits objective work too. */
   onPersonalPoints?(id: string, pts: number): void;
 }
 
 const FLAG_POLE_GEO = new THREE.CylinderGeometry(0.06, 0.08, 4, 6);
-const FLAG_POLE_MAT = wornMetalMat(0x4A_4E_55); // gunmetal — the standard is equipment, not plastic
-/** Banner cloth — hangs DOWN from the crossbar like a war standard
+const FLAG_POLE_MAT = wornMetalMat(0x4A_4E_55); // gunmetal - the standard is equipment, not plastic
+/** Banner cloth - hangs DOWN from the crossbar like a war standard
  *  (T:A flags are banners, not pennants): a vertical plane pre-rippled
  *  once at build, flat at the bar line, waving at the free bottom. */
 const FLAG_BANNER_GEO = ((): THREE.PlaneGeometry => {
@@ -83,19 +83,19 @@ const FLAG_POMMEL_GEO = new THREE.CylinderGeometry(0.02, 0.11, 0.5, 8);
 const FLAG_BASE_GEO = new THREE.IcosahedronGeometry(0.4, 0);
 const FLAG_FINIAL_GEO = new THREE.IcosahedronGeometry(0.14, 0);
 
-/** The movable piece — pole + banner + finial, group origin at the
+/** The movable piece - pole + banner + finial, group origin at the
  *  flag's logical pos (flagRun + ctfFlags share the same look). */
 export function mkFlagMesh(team: TeamId, color = TEAM_COLORS[team]): THREE.Group {
   const g = new THREE.Group();
   const pole = new THREE.Mesh(FLAG_POLE_GEO, FLAG_POLE_MAT);
   pole.position.y = 2;
-  // Crossbar the banner hangs from — a standard, not a pennant.
+  // Crossbar the banner hangs from - a standard, not a pennant.
   const bar = new THREE.Mesh(FLAG_BAR_GEO, FLAG_POLE_MAT);
   bar.rotation.z = Math.PI / 2;
   bar.position.y = 3.8;
   const bannerMat = new THREE.MeshBasicMaterial({ color });
   bannerMat.side = THREE.DoubleSide; // cloth reads from either face
-  // The cloth splits into two panels so the pole passes BETWEEN them —
+  // The cloth splits into two panels so the pole passes BETWEEN them - 
   // one banner read from either side, no clipping through the shaft.
   const bannerL = new THREE.Mesh(FLAG_BANNER_GEO, bannerMat);
   bannerL.position.set(0, 2.85, 0.11);
@@ -105,7 +105,7 @@ export function mkFlagMesh(team: TeamId, color = TEAM_COLORS[team]): THREE.Group
   const finial = new THREE.Mesh(FLAG_FINIAL_GEO,
     new THREE.MeshBasicMaterial({ color: new THREE.Color(color).multiplyScalar(1.4) }));
   finial.position.y = 4.15;
-  // Pommel — a tapered butt cap terminates the pole; reads as the
+  // Pommel - a tapered butt cap terminates the pole; reads as the
   // spear point the socket swallows when the flag seats.
   const pommel = new THREE.Mesh(FLAG_POMMEL_GEO, FLAG_POLE_MAT);
   pommel.rotation.x = Math.PI; // taper points DOWN
@@ -118,7 +118,7 @@ export function mkFlagMesh(team: TeamId, color = TEAM_COLORS[team]): THREE.Group
 }
 
 /** Room.flagStandTop's offline twin: a spec base rides the walkable
- *  surface under it — terrain or a stand-capable kit piece's deck
+ *  surface under it - terrain or a stand-capable kit piece's deck
  *  (KIT_STAND_TOP), whichever is higher. Without this an authored base
  *  y is honored verbatim and the flag homes INSIDE its own stand. */
 /** A kit piece's deck height where a base lands inside its hull
@@ -153,7 +153,7 @@ function standTopAt(base: { x: number; y: number; z: number }, structures: reado
 }
 
 /**
- * CTF flag entities — a pole + banner at each base, carried above a head,
+ * CTF flag entities - a pole + banner at each base, carried above a head,
  * dropped on death, returned on own-team touch. All mode rules live here;
  * TeamBots only bridges it to the roster/score.
  */
@@ -164,7 +164,7 @@ export class CtfFlags {
     bases?: { alpha?: { x: number; y: number; z: number }; bravo?: { x: number; y: number; z: number } },
     structures?: readonly StructureSpec[]) {
     // Authored spec bases win; else stands sit on the X axis around the
-    // player spawn — readable landmarks on a spec-less field.
+    // player spawn - readable landmarks on a spec-less field.
     const terrain = ctx.lazyTerrain();
     for (const team of ['alpha', 'bravo'] as TeamId[]) {
       const spec = bases?.[team];
@@ -173,7 +173,7 @@ export class CtfFlags {
         : new THREE.Vector3(around.x + sign * 70, 0, around.z);
       home.y = spec ? standTopAt(spec, structures, terrain) : terrain.getHeight(home.x, home.z);
       // Stand (bare gem socket) is planted once at home and never moves;
-      // the flag (pole + banner + finial) is the ripped-out piece —
+      // the flag (pole + banner + finial) is the ripped-out piece - 
       // home reseats the pole in the socket so the pair reads as one flag.
       const stand = mkFlagStand(TEAM_COLORS[team]);
       const base = new THREE.Mesh(FLAG_BASE_GEO,
@@ -193,7 +193,7 @@ export class CtfFlags {
     }
   }
 
-  /** Scene teardown — retireOfflineBots drops TeamBots wholesale, and a
+  /** Scene teardown - retireOfflineBots drops TeamBots wholesale, and a
    *  leaked stand+flag pair reads as a wire flag with no HUD marker. */
   dispose(): void {
     const scene = this.ctx.lazyScene();
@@ -201,7 +201,7 @@ export class CtfFlags {
     this.flags.clear();
   }
 
-  /** Flag + stand positions for the HUD markers — DOM overlay, reads
+  /** Flag + stand positions for the HUD markers - DOM overlay, reads
    *  every frame. `pos` is the flag (diamond); `home` is the stand
    *  (hollow socket). They coincide while the flag is home. */
   markers(): { team: TeamId; pos: THREE.Vector3; home: THREE.Vector3; state: Flag['state'] }[] {
@@ -210,14 +210,14 @@ export class CtfFlags {
     return out;
   }
 
-  // Offline roles — the same shared/flagGoals.ts table ServerBots uses,
+  // Offline roles - the same shared/flagGoals.ts table ServerBots uses,
   // minus technician (no deploy kit locally). Infiltrator IS supported:
   // the cloak intent rides GameBot.applyStatus like anywhere else.
   // Without roles every bot read the same objective and the whole squad
-  // ran the same flag route — nobody held the stand.
+  // ran the same flag route - nobody held the stand.
   private roles = new Map<string, BotRole>();
 
-  /** Jersey swap — a rekeyed capper keeps its slot; without this the
+  /** Jersey swap - a rekeyed capper keeps its slot; without this the
    *  next cycle reads it as unassigned and re-rolls a generic role. */
   rekey(oldId: string, newId: string): void {
     const r = this.roles.get(oldId);
@@ -227,7 +227,7 @@ export class CtfFlags {
   private roleT = 0;
   // Offline bots DO carry the cloak intent (GameBot.applyStatus →
   // STATUS.CLOAK → setCloakHidden), so the infiltrator lane is playable
-  // locally too — technician alone stays server-only (no deploy kit).
+  // locally too - technician alone stays server-only (no deploy kit).
   private static readonly SUPPORTED = new Set(['capper', 'ldefense', 'sniper', 'hof', 'infiltrator']);
 
   private rebalanceRoles(now: number): void {
@@ -245,7 +245,7 @@ export class CtfFlags {
     for (const ids of byTeam.values()) { this.assignTeamRoles(ids, WANT); }
   }
 
-  /** One team's roster pass — carriers are off the donor market, then
+  /** One team's roster pass - carriers are off the donor market, then
    *  specialists pull from the generic pool and the remainder splits
    *  offense/defense by parity. */
   private assignTeamRoles(ids: string[], WANT: typeof ROLE_PRIORITY): void {
@@ -262,7 +262,7 @@ export class CtfFlags {
       this.fillRole(ids, role, want, donors);
     }
     // Everyone not assigned a specialist slot is offense/defense by
-    // squad parity — the home side never empties completely.
+    // squad parity - the home side never empties completely.
     let d = 0;
     for (const id of free) {
       if (!this.roles.has(id)) { this.roles.set(id, (d += 1) % 2 === 1 ? 'offense' : 'defense'); }
@@ -270,7 +270,7 @@ export class CtfFlags {
   }
 
   /** Pull `want` donors into a specialist role; strict-tier roles also
-   *  re-fit the body — a hof in a medium body is a medium standing on a
+   *  re-fit the body - a hof in a medium body is a medium standing on a
    *  flag, and the sim+silhouette must agree (server roster's table). */
   private fillRole(ids: string[], role: BotRole, want: number, donors: string[]): void {
     let have = ids.filter((id): boolean => this.roles.get(id) === role).length;
@@ -279,20 +279,20 @@ export class CtfFlags {
       if (!donor) { break; }
       this.roles.set(donor, role);
       const strict = STRICT_CLASS[role];
-      // Rare misfit body on purpose — heavy capper / light HoF comedy.
+      // Rare misfit body on purpose - heavy capper / light HoF comedy.
       if (strict) { this.ctx.bots.find((b): boolean => b.playerId === donor)?.setBotClass(misfitClass(strict, Math.random)); }
       have += 1;
     }
   }
 
-  /** Where a flag-focused bot should run — the shared role table
+  /** Where a flag-focused bot should run - the shared role table
    *  (shared/flagGoals.ts) resolved against this room's flag state. */
   objectiveFor(bot: GameBot): THREE.Vector3 | null {
     const info = this.objectiveInfoFor(bot);
     return info ? info.pos : null;
   }
 
-  /** Objective + whether the bot is rushing the enemy stand — the
+  /** Objective + whether the bot is rushing the enemy stand - the
    *  infiltrating flag the server feeds its brains (cloak skill).
    *  When the role's pick IS the thief, the carrier rides along as a
    *  beacon-marked enemy so the brain engages him, not just the spot. */
@@ -313,7 +313,7 @@ export class CtfFlags {
       dropped: own.state === 'dropped' ? own.pos : null,
       enemyStand,
       escort: escortPos,
-      // Called E-grab — same deny ring the server raises.
+      // Called E-grab - same deny ring the server raises.
       deny: thief && enemy.state === 'home'
         && Math.hypot(thief.x - own.home.x, thief.z - own.home.z) < 150
         ? enemyStand : null,
@@ -321,20 +321,20 @@ export class CtfFlags {
       me: { x: bot.position.x, z: bot.position.z },
     };
     const pick = roleObjective(role, sit, bot.dutyLevel, roleSide(bot.playerId));
-    // Cloak intent is the infiltrator's alone — the drain is
+    // Cloak intent is the infiltrator's alone - the drain is
     // speed-scaled, so a sprinting capper would arrive tank-dry.
     const infiltrating = enemyStand !== null && pick === enemyStand && role === 'infiltrator';
     return {
       pos: new THREE.Vector3(pick.x, pick.y, pick.z), infiltrating,
       flagsHome: own.state === 'home' && enemy.state === 'home',
-      // The sniper's anchor is his perch (75m out, not the stand) — the
+      // The sniper's anchor is his perch (75m out, not the stand) - the
       // leash rides the goal, same as the server's posted radius.
       posted: role === 'sniper' ? 140 : undefined,
-      // The sweatlord's reset key — the manager turns this into an
+      // The sweatlord's reset key - the manager turns this into an
       // instant self-frag through the local damage funnel, not a
       // splash war of attrition.
       kout: wantKOut(role, sit),
-      // Only roles whose goal IS the thief get the beacon — a capper
+      // Only roles whose goal IS the thief get the beacon - a capper
       // escorting doesn't break off to chase.
       thief: CtfFlags.thiefBeacon(thief, pick, own),
     };
@@ -342,7 +342,7 @@ export class CtfFlags {
 
   // Live flag references for the objective read: own-flag thief, enemy
   // escort, and the grabbable enemy stand. The goal point aims at the
-  // stand's flag height, not the pedestal's base — the wire bots sense
+  // stand's flag height, not the pedestal's base - the wire bots sense
   // the same lift (serverSenses) so offline/P2P bots press the same
   // spot the networked ones do.
   private flagRefs(enemy: Flag, own: Flag): { thief: THREE.Vector3 | null; escortPos: THREE.Vector3 | null; enemyStand: THREE.Vector3 | null } {
@@ -354,7 +354,7 @@ export class CtfFlags {
     return { thief, escortPos, enemyStand };
   }
 
-  /** Closest hostile inside the home ring — the HoF's body-block
+  /** Closest hostile inside the home ring - the HoF's body-block
    *  anchor. touchers() includes the local player, so a human pressing
    *  the stand draws the lean too. */
   private standThreat(home: THREE.Vector3, myTeam: string): { x: number; y: number; z: number } | null {
@@ -372,7 +372,7 @@ export class CtfFlags {
       ? { id: own.carrier, pos: thief, vel: own.vel } : undefined;
   }
 
-  /** Local G-press flag toss — the same claim RoomFlags.throwFor
+  /** Local G-press flag toss - the same claim RoomFlags.throwFor
    *  resolves online: FULL carrier speed inherited, deliberate lob
    *  along aim. Same constants both ends so the offline arc reads
    *  identical to the wire replay. */
@@ -397,7 +397,7 @@ export class CtfFlags {
     }
   }
 
-  /** Loose-flag tumble — mirrors RoomFlags.tickBallistic (world
+  /** Loose-flag tumble - mirrors RoomFlags.tickBallistic (world
    *  gravity, 0.3 bounce, 4/s skid bleed, 0.6 settle). */
   private tickBallistic(f: Flag, dt: number): void {
     if (f.flyVel.x === 0 && f.flyVel.y === 0 && f.flyVel.z === 0) { return; }
@@ -432,7 +432,7 @@ export class CtfFlags {
     }
   }
 
-  /** Match reset — every flag home, nobody carrying. */
+  /** Match reset - every flag home, nobody carrying. */
   reset(): void {
     for (const f of this.flags.values()) {
       f.state = 'home'; f.carrier = null; f.pos.copy(f.home);
@@ -440,7 +440,7 @@ export class CtfFlags {
     }
   }
 
-  /** Pole seats ON the platform deck when home — pos stays the logical
+  /** Pole seats ON the platform deck when home - pos stays the logical
    *  stand anchor (HUD, grabs), the mesh rides the socket well. */
   private static seatFlag(f: Flag): void {
     f.mesh.position.copy(f.pos);
@@ -455,7 +455,7 @@ export class CtfFlags {
       else if (f.state === 'dropped') {
         this.tickBallistic(f, dt);
         f.dropT -= dt;
-        // Timeout walks itself home — the wire path announces this same
+        // Timeout walks itself home - the wire path announces this same
         // transition (dropped→home), so the cue/VFX must fire here too
         // or an offline return is a silent teleport.
         if (f.dropT <= 0) {
@@ -478,12 +478,12 @@ export class CtfFlags {
   }
 
   // Carried flag rides the carrier; scoring the cap requires the carrier's
-  // own flag home — the standoff rule that makes flag-defense matter.
+  // own flag home - the standoff rule that makes flag-defense matter.
   private tickCarried(team: TeamId, f: Flag): void {
     const { ctx } = this;
     const { carrier } = f;
     const cp = carrier ? ctx.carrierPos(carrier) : null;
-    // Carrier vanished without dying (bot prune/disconnect) — death
+    // Carrier vanished without dying (bot prune/disconnect) - death
     // drops funnel through dropCarried, this edge owns its own event.
     if (!cp || !carrier) {
       const vanished = carrier ?? '?';
@@ -510,7 +510,7 @@ export class CtfFlags {
     f.flyVel.set(0, 0, 0); f.airborneBy = null;
   }
 
-  /** Flag-zone test for the personal-score kill bonus — `pos` inside
+  /** Flag-zone test for the personal-score kill bonus - `pos` inside
    *  radius of EITHER stand (same rule the server applies). */
   nearStand(pos: { x: number; y: number; z: number }, r: number): boolean {
     for (const f of this.flags.values()) {

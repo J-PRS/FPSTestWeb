@@ -1,5 +1,5 @@
 import fs from 'fs';
-// node novoid.mjs <warn-file> [--apply] — remove `void ` operator on flagged lines;
+// node novoid.mjs <warn-file> [--apply] - remove `void ` operator on flagged lines;
 // `void 0`/`void(0)` -> `undefined` first.
 const apply = process.argv[3] === '--apply';
 const byFile = new Map();

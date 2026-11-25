@@ -22,7 +22,7 @@ describe('CircularBuffer', (): void => {
     const slot = b.slotForNext();
     const obj = b.rawAt(slot)!;
     obj.v = 3;
-    b.add(obj); // same object re-added — ring stores the write, not a copy
+    b.add(obj); // same object re-added - ring stores the write, not a copy
     expect(b.peekNewest()).toBe(obj);
     expect(b.peekOldest().v).toBe(2);
   });

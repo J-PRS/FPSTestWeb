@@ -93,13 +93,13 @@ export class CoolShotsPanel {`);
 // ---- posedump: finish -> module scope (before the loader call)
 const pd = 'client/src/posedump.ts';
 const finishBlock = `  const finish = (): void => {
-    // Frame the posed model — bounds AFTER the pose is applied so death/jump
+    // Frame the posed model - bounds AFTER the pose is applied so death/jump
     // clips don't get cropped.
     model.updateMatrixWorld(true);
     const box = new THREE.Box3().setFromObject(model);
     const c = box.getCenter(new THREE.Vector3());
     const size = box.getSize(new THREE.Vector3()).length();
-    // Fit the bounding *diagonal* inside the 45° fov with margin — diagonal
+    // Fit the bounding *diagonal* inside the 45° fov with margin - diagonal
     // guarantees the widest clip arc stays in frame.
     const d = (size / 2) / Math.tan(camera.fov * Math.PI / 360) * 1.12;
     camera.position.set(c.x + d * 0.55, c.y + size * 0.14, c.z + d);
@@ -113,13 +113,13 @@ const finishBlock = `  const finish = (): void => {
 ed(pd, finishBlock, '');
 ed(pd, `mkGltfLoader().load(url, (gltf): void => {`,
   `const finish = (): void => {
-  // Frame the posed model — bounds AFTER the pose is applied so death/jump
+  // Frame the posed model - bounds AFTER the pose is applied so death/jump
   // clips don't get cropped.
   model.updateMatrixWorld(true);
   const box = new THREE.Box3().setFromObject(model);
   const c = box.getCenter(new THREE.Vector3());
   const size = box.getSize(new THREE.Vector3()).length();
-  // Fit the bounding *diagonal* inside the 45° fov with margin — diagonal
+  // Fit the bounding *diagonal* inside the 45° fov with margin - diagonal
   // guarantees the widest clip arc stays in frame.
   const d = (size / 2) / Math.tan(camera.fov * Math.PI / 360) * 1.12;
   camera.position.set(c.x + d * 0.55, c.y + size * 0.14, c.z + d);

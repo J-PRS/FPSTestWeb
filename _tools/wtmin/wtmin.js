@@ -1,4 +1,4 @@
-// Minimal WT repro — same code for worker and main-thread control.
+// Minimal WT repro - same code for worker and main-thread control.
 // Query: ?w=0 no writes after join | ?mt=1 run on main thread (control).
 self.runWtMin = async function runWtMin(log) {
   const q = new URLSearchParams(self.location.search);

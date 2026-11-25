@@ -3,7 +3,7 @@ import { RoomArena } from '../../src/RoomArena.ts';
 import { mkRoom, pin } from './harness.ts';
 
 // The arena's outsideSince map is keyed by playerId but only iterated
-// over LIVE players — a leaver's entry used to sit there for the
+// over LIVE players - a leaver's entry used to sit there for the
 // room's life. The tick now prunes ids no longer on the roster.
 describe('scenario: arena bookkeeping cleanup', () => {
   it('a leaver outside the dome leaves no outsideSince residue', () => {

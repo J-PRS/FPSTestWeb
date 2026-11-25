@@ -8,7 +8,7 @@ import { PLAYER_RADIUS, CAPSULE_CENTER_Y, EYE_OFFSET } from '../core/config';
 import type { ProjectileConfig } from '../projectiles/types';
 import type { SweepObstacle } from '../projectiles/Projectile';
 
-// Flat ground at y=0 — the host is a plain object, no scene needed.
+// Flat ground at y=0 - the host is a plain object, no scene needed.
 const flatTerrain = { getHeight: (): number => 0 } as unknown as Terrain;
 
 function host(over: Partial<SweepHost> & { from?: [number, number, number]; to?: [number, number, number]; config?: Partial<ProjectileConfig> } = {}): SweepHost & { hits: { x: number; y: number; z: number; t: number; }[]; } {
@@ -63,11 +63,11 @@ describe('sweepPlayer', (): void => {
   });
 
   it('wake hit only fires after passing closest approach', (): void => {
-    // Expanding radius 2: sweep that grazes — distance never under core.
+    // Expanding radius 2: sweep that grazes - distance never under core.
     const from: [number, number, number] = [-5, CAPSULE_CENTER_Y, 1.5];
     const mid: [number, number, number] = [0.5, CAPSULE_CENTER_Y, 1.5]; // just past closest approach
     const to: [number, number, number] = [5, CAPSULE_CENTER_Y, 1.5];
-    // Frame 1: approaching — inside wake but still closing → no hit yet
+    // Frame 1: approaching - inside wake but still closing → no hit yet
     const h = host({ from, to: mid, hitRadius: 2 });
     expect(sweepPlayer(h, eye, 'p1')).toBe(false);
     // Frame 2: past closest point, distance growing → wake fires
@@ -117,7 +117,7 @@ describe('sweepBall ghost pos', (): void => {
 
   it('evaluates the ghost-rewound pos, not the live pos', (): void => {
     // Ball sits at (10,0,0) live but its ghost (150ms rewind of a 30m/s
-    // mover) is at (5.5,0,0) — a shell through x≈5.5 hits the ghost.
+    // mover) is at (5.5,0,0) - a shell through x≈5.5 hits the ghost.
     const b = ball(10, 0, 0);
     const h = host({ from: [4, 0, 0], to: [7, 0, 0] });
     expect(sweepBall(h, b)).toBe(false); // live pos is out of reach

@@ -72,7 +72,7 @@ const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${S}" height="${S}" 
 <polyline points="${path(carry, 2)}" fill="none" stroke="#fb923c" stroke-width="2.5" opacity="0.95"/>
 <circle cx="${px(bases.alpha.x)}" cy="${px(bases.alpha.z)}" r="6" fill="#60a5fa" stroke="#fff"/>
 <circle cx="${px(bases.bravo.x)}" cy="${px(bases.bravo.z)}" r="6" fill="#f87171" stroke="#fff"/>
-<text x="10" y="18" fill="#fff" font-size="13" font-family="monospace">${name} — cyan=approach, orange=carry (caps=${caps})</text>
+<text x="10" y="18" fill="#fff" font-size="13" font-family="monospace">${name} - cyan=approach, orange=carry (caps=${caps})</text>
 </svg>`;
 writeFileSync(resolve(import.meta.dir, `out/captrace_${name}.svg`), svg);
 console.log(`wrote _tools/sweeps/out/captrace_${name}.svg`);

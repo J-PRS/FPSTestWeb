@@ -7,11 +7,11 @@ import { PERK_ORDER } from '../../shared/perks.ts';
 import { BOT_NAMES } from '../../shared/botNames.ts';
 import type { Heightfield } from '../../shared/heightfield.ts';
 
-// A real field turns on the MoveSim path — bots then integrate through the
+// A real field turns on the MoveSim path - bots then integrate through the
 // same physics + energy economy as human shadows instead of direct writes.
 const flat: Heightfield = { size: 4, data: new Uint8Array(16).fill(60), stride: 1 };
 
-// ServerBots needs a Room for players/messages/assignTeam — a plain Room
+// ServerBots needs a Room for players/messages/assignTeam - a plain Room
 // (no field, no sockets) is enough: broadcasts just hit zero recipients.
 
 describe('ServerBots', () => {
@@ -99,7 +99,7 @@ describe('ServerBots', () => {
   it('skill intents drain the shadow tank like a human claim', () => {
     const room = new Room('t', flat, '', resolveMapSpec({ bots: 1, mode: 'dm' }));
     const p = room.players.getPlayer('BOT-VEKTOR-01')!;
-    p.health = 10; // hurt — the brain picks mend/shield, and the sim charges it
+    p.health = 10; // hurt - the brain picks mend/shield, and the sim charges it
     const full = room.moveSim.energyOf('BOT-VEKTOR-01')!;
     for (let i = 0; i < 40; i++) { room.bots.tick(0.05); room.moveSim.tick(0.05); }
     expect(room.moveSim.energyOf('BOT-VEKTOR-01')!).toBeLessThan(full);
@@ -123,12 +123,12 @@ describe('ServerBots', () => {
     const msgs: { type: string; weaponType?: number }[] = [];
     room.broadcast = (m: never) => { msgs.push(m); };
     const bot = room.players.getPlayer('BOT-VEKTOR-01')!;
-    bot.position = { x: -21, y: 0, z: 0 }; // 42m — inside sight, far band
+    bot.position = { x: -21, y: 0, z: 0 }; // 42m - inside sight, far band
     for (let i = 0; i < 80; i++) { room.bots.tick(0.05); room.moveSim.tick(0.05); }
-    // Guard against a vacuous run — the bot must have fired at all.
+    // Guard against a vacuous run - the bot must have fired at all.
     expect(msgs.some(m => m.type === 'projectileCreated' || m.type === 'playerShot')).toBe(true);
     for (const m of msgs.filter(mm => mm.type === 'projectileCreated')) {
-      // Anything that spawned must be a real ballistic weapon — hitscan
+      // Anything that spawned must be a real ballistic weapon - hitscan
       // (speed 0, e.g. near-band Chaingun) never reaches this broadcast.
       expect(getWeaponStats(m.weaponType!).speed).toBeGreaterThan(0);
     }
@@ -165,7 +165,7 @@ describe('ServerBots', () => {
     const defender = bots.find((b) => b.team === 'bravo')!;
     if (escort) {roles.set(escort.id, 'offense');} // deterministic role for the assert
 
-    // Alpha bot grabs bravo's flag — park it on the enemy stand.
+    // Alpha bot grabs bravo's flag - park it on the enemy stand.
     carrier.position = { x: 70, y: 0, z: 0 };
     room.tickFlags(0.05);
     expect(room.flags!.flags.get('bravo')!.carrier).toBe(carrier.id);
@@ -177,7 +177,7 @@ describe('ServerBots', () => {
     // Bravo bot intercepts the carrier's live position, not its own base.
     expect(flagGoal(defender)).toMatchObject({ x: 70, z: 0 });
 
-    // Carrier moves — the pursuit tracks the live position.
+    // Carrier moves - the pursuit tracks the live position.
     carrier.position = { x: 10, y: 0, z: 5 };
     expect(flagGoal(defender)).toMatchObject({ x: 10, z: 5 });
 

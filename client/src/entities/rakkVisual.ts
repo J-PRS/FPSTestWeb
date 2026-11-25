@@ -5,11 +5,11 @@ import type { SwarmPart } from './swarm.js';
 import { getGlowTexture } from '../effects/glowTexture.js';
 
 const PART_BODY = 0;
-const PART_CREST = 1;   // bony plate along the flat head — the bright accent
-const PART_WING_IN = 2; // 2 per rakk — arm segment (shoulder→wrist)
-const PART_WING_OUT = 3;// 2 per rakk — hand fan: ragged membrane + struts
-const PART_TAIL = 4;    // whip tail + talon hook — THE rakk signature
-const PART_EYE = 5;     // 2 per rakk — glow quads
+const PART_CREST = 1;   // bony plate along the flat head - the bright accent
+const PART_WING_IN = 2; // 2 per rakk - arm segment (shoulder→wrist)
+const PART_WING_OUT = 3;// 2 per rakk - hand fan: ragged membrane + struts
+const PART_TAIL = 4;    // whip tail + talon hook - THE rakk signature
+const PART_EYE = 5;     // 2 per rakk - glow quads
 const WINGS_PER = 2;
 const EYES_PER = 2;
 
@@ -23,13 +23,13 @@ const _e = new THREE.Euler();
 const _s = new THREE.Vector3();
 
 // Body = lean torso + flat wedge head + long pointed snout fused into ONE
-// part. A rakk reads as a coatl/pterosaur — small slender body, snaky —
+// part. A rakk reads as a coatl/pterosaur - small slender body, snaky - 
 // not a blob. The snout IS the face: flat fleshy head tapering to a point.
 let _bodyGeo: THREE.BufferGeometry | null = null;
 function bodyGeo(): THREE.BufferGeometry {
   if (!_bodyGeo) {
     const torso = new THREE.IcosahedronGeometry(1, 1);
-    torso.scale(0.42, 0.34, 1.15); // skinny barrel — rakks are lean
+    torso.scale(0.42, 0.34, 1.15); // skinny barrel - rakks are lean
     const head = new THREE.IcosahedronGeometry(0.42, 1);
     head.scale(0.66, 0.3, 0.9);  // flat, wide head plate
     head.translate(0, 0.14, 1);
@@ -37,19 +37,19 @@ function bodyGeo(): THREE.BufferGeometry {
     snout.rotateX(Math.PI / 2);
     snout.scale(1.6, 0.55, 1);   // flattened wedge, not a round beak
     snout.translate(0, 0.1, 1.55);
-    // Tail-base taper — the whip roots INTO this so there's no gap
+    // Tail-base taper - the whip roots INTO this so there's no gap
     // between torso rear and the tail part.
     const rump = new THREE.ConeGeometry(0.18, 0.8, 5);
     rump.rotateX(-Math.PI / 2);
     rump.translate(0, -0.02, -1.4);
-    // Icosahedra are non-indexed, cones are indexed — mergeGeometries
+    // Icosahedra are non-indexed, cones are indexed - mergeGeometries
     // refuses the mix (returned null → swarm mesh with no geometry).
     _bodyGeo = mergeGeometries([torso, head, snout.toNonIndexed(), rump.toNonIndexed()])!;
   }
   return _bodyGeo;
 }
 
-// Crest — bony plate ridge on the flat head, swept back. Brighter than
+// Crest - bony plate ridge on the flat head, swept back. Brighter than
 // the hide; it's the color flash that reads at distance.
 const _crestGeo = new THREE.ConeGeometry(0.16, 0.7, 4);
 {
@@ -58,7 +58,7 @@ const _crestGeo = new THREE.ConeGeometry(0.16, 0.7, 4);
   _crestGeo.translate(0, 0.32, 0.9);
 }
 
-// Wing inner segment — the arm: narrow, thick enough to catch light,
+// Wing inner segment - the arm: narrow, thick enough to catch light,
 // wide at the shoulder so it overlaps the torso (no floating wing gap),
 // tapering spanwise toward the wrist like a real arm bone.
 const _wingInGeo = new THREE.BoxGeometry(1.1, 0.06, 0.9);
@@ -74,26 +74,26 @@ const _wingInGeo = new THREE.BoxGeometry(1.1, 0.06, 0.9);
   _wingInGeo.translate(0.55, 0, 0); // pivot at the shoulder
 }
 
-// Wing outer — the hand fan: ragged membrane outline with finger struts
+// Wing outer - the hand fan: ragged membrane outline with finger struts
 // baked in. Rakks/coatl wings are long and pointed with torn trailing
-// edges — deeper scallops and a swept tip, less uniform than a bat's.
+// edges - deeper scallops and a swept tip, less uniform than a bat's.
 let _wingOutGeo: THREE.BufferGeometry | null = null;
 function wingOutGeo(): THREE.BufferGeometry {
   if (!_wingOutGeo) {
     const s = new THREE.Shape();
     // Shape XY: x = spanwise out, y = chord (+y = leading/front edge)
     s.moveTo(0, 0.45);                     // leading edge at the wrist
-    // Curved leading edge — a slight bow out to the tip reads organic;
+    // Curved leading edge - a slight bow out to the tip reads organic;
     // a straight edge reads like a plank.
     s.quadraticCurveTo(0.9, 0.62, 1.9, 0.3);
-    // Ragged trailing edge — deep tears between finger anchors
+    // Ragged trailing edge - deep tears between finger anchors
     s.quadraticCurveTo(1.7, -0.25, 1.25, -0.35);  // tear behind the tip
     s.quadraticCurveTo(0.95, -0.02, 0.6, -0.55);  // deep scallop finger 2
     s.quadraticCurveTo(0.38, -0.18, 0.12, -0.6);  // deep scallop finger 1
     s.lineTo(0, -0.55);                    // trailing edge meets the wrist
     s.closePath();
     const memb = new THREE.ShapeGeometry(s, 6);
-    // Finger struts — thin quads fanning from the wrist to each scallop
+    // Finger struts - thin quads fanning from the wrist to each scallop
     // point; merged in so they share the part's material and instance.
     const fingers: [number, number][] = [[1.9, 0.3], [1.25, -0.35], [0.6, -0.55]];
     const struts = fingers.map(([fx, fy]): THREE.BoxGeometry => {
@@ -110,7 +110,7 @@ function wingOutGeo(): THREE.BufferGeometry {
   return _wingOutGeo;
 }
 
-// Tail = long whip + hooked talon — how a rakk clings to rock and what it
+// Tail = long whip + hooked talon - how a rakk clings to rock and what it
 // lacerates you with on a pass. One part; the writer waves it.
 let _tailGeo: THREE.BufferGeometry | null = null;
 function tailGeo(): THREE.BufferGeometry {
@@ -135,10 +135,10 @@ let _eyeMat: THREE.MeshBasicMaterial | null = null;
 
 export function rakkParts(): SwarmPart[] {
   if (!_bodyMat) {_bodyMat = new THREE.MeshLambertMaterial({ color: 0xFF_FF_FF });}
-  // Membrane runs LIGHTER than the hide — a dark wing on dark sky reads as
+  // Membrane runs LIGHTER than the hide - a dark wing on dark sky reads as
   // a void. Warm leather catches rim light and separates from the body.
   if (!_wingMat) {_wingMat = new THREE.MeshLambertMaterial({ color: 0x8A_5A_58, side: THREE.DoubleSide });}
-  // Bone crest — fixed pale bone tone, deliberately not tinted by species
+  // Bone crest - fixed pale bone tone, deliberately not tinted by species
   // color so it stays a bright accent against the hide.
   if (!_crestMat) {_crestMat = new THREE.MeshLambertMaterial({ color: 0xD8_C9_A0, side: THREE.DoubleSide });}
   if (!_eyeMat) {_eyeMat = new THREE.MeshBasicMaterial({
@@ -155,7 +155,7 @@ export function rakkParts(): SwarmPart[] {
   ];
 }
 
-/** Flat fields the swarm write reads — Rakk keeps them public. */
+/** Flat fields the swarm write reads - Rakk keeps them public. */
 export interface RakkVisHost {
   hasSlots: boolean;
   swarmSlot: number;
@@ -170,7 +170,7 @@ export interface RakkVisHost {
   color: THREE.Color;
 }
 
-// Flap amplitude+rate by state — dive folds the wings, climb rows hard.
+// Flap amplitude+rate by state - dive folds the wings, climb rows hard.
 function wingbeat(r: RakkVisHost): number {
   const dive = r.state === 'dive';
   let flapAmp = r.state === 'climb' ? 1 : 0.55;
@@ -201,36 +201,36 @@ export function writeRakkInstances(r: RakkVisHost): void {
 
   const flap = wingbeat(r);
   // Two-joint wing: the arm rolls with the beat, the hand fan folds
-  // further — dive sweeps both back into a dart silhouette.
+  // further - dive sweeps both back into a dart silhouette.
   const fold = r.state === 'dive' ? 1 : 0;
   for (let i = 0; i < WINGS_PER; i += 1) {
     const side = i === 0 ? -1 : 1;
-    // Arm: rooted INSIDE the torso (wide root overlaps the hide — no gap),
+    // Arm: rooted INSIDE the torso (wide root overlaps the hide - no gap),
     // slight forward rake + roll with the flap, sweeps back on the dive
     _e.set(-0.1, side * (0.12 - fold * 0.55), side * (flap * 0.55 + fold * 0.35), 'YXZ');
     _q.setFromEuler(_e);
     // side-scaled local matrix mirrors the right-wing geometry for the
-    // left — negative-X scale flips winding but wingMat is DoubleSide.
+    // left - negative-X scale flips winding but wingMat is DoubleSide.
     _local.compose(_p.set(side * 0.16, 0.12, 0.25), _q, _s.set(side, 1, 1));
     _inner.multiplyMatrices(_root, _local);
     swarm.setMatrix(PART_WING_IN, slot * WINGS_PER + i, _inner);
     swarm.setColor(PART_WING_IN, slot * WINGS_PER + i, cr * 0.9 + 0.1, cg * 0.9 + 0.08, cb * 0.9 + 0.09);
 
     // Hand fan: hangs off the arm tip (local x=1.1), folds harder than
-    // the arm — the wrist break is what sells the wing mid-beat.
+    // the arm - the wrist break is what sells the wing mid-beat.
     // The arm's matrix already carries the -X mirror, so the fan euler
-    // is IDENTICAL both sides (no side terms) — flipping again would
+    // is IDENTICAL both sides (no side terms) - flipping again would
     // double-negate the wrist and flap the wings asymmetrically.
     _e.set(-0.15 - fold * 0.5, -(0.2 + fold * 0.4), flap * 0.9 + fold * 0.9, 'YXZ');
     _q.setFromEuler(_e);
-    // Offset in the (mirrored) arm frame — the fan inherits the flip.
+    // Offset in the (mirrored) arm frame - the fan inherits the flip.
     _local.compose(_p.set(1.1, 0, 0), _q, _s.set(1, 1, 1));
     _world.multiplyMatrices(_inner, _local);
     swarm.setMatrix(PART_WING_OUT, slot * WINGS_PER + i, _world);
     swarm.setColor(PART_WING_OUT, slot * WINGS_PER + i, cr * 0.85 + 0.15, cg * 0.85 + 0.12, cb * 0.85 + 0.13);
   }
 
-  // Whip tail — trails behind, lazy S-wave; on a dive it streams straight
+  // Whip tail - trails behind, lazy S-wave; on a dive it streams straight
   // so the talon reads as a stinger rather than a rudder.
   const sway = Math.sin(r.animT * 2.2) * (1 - fold) * 0.25;
   _e.set(-0.08 + Math.sin(r.animT * 2.2 + 0.9) * 0.15, sway, 0);
@@ -240,7 +240,7 @@ export function writeRakkInstances(r: RakkVisHost): void {
   swarm.setMatrix(PART_TAIL, slot, _world);
   swarm.setColor(PART_TAIL, slot, cr * 0.85, cg * 0.85, cb * 0.85);
 
-  // Eyes — small glow quads on either side of the flat head
+  // Eyes - small glow quads on either side of the flat head
   for (let i = 0; i < EYES_PER; i += 1) {
     const side = i === 0 ? -1 : 1;
     _e.set(0, side * 0.55, 0);

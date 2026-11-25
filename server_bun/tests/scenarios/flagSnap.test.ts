@@ -2,11 +2,11 @@ import { describe, it, expect } from 'bun:test';
 import { mkRoom } from './harness.ts';
 import type { Heightfield } from '../../../shared/heightfield.ts';
 
-// Flag homes snap to the walkable surface, not the authored spec y — and
+// Flag homes snap to the walkable surface, not the authored spec y - and
 // RE-snap when the real per-map terrain lands after construction (the
 // async attachTerrain path used to leave them stuck on the boot field).
 const H = (v: number): Heightfield => ({ size: 4, data: new Uint8Array(16).fill(v), stride: 1 });
-// u8 → meters: (v/255)*125 — 60 ≈ 29.4, 120 ≈ 58.8
+// u8 → meters: (v/255)*125 - 60 ≈ 29.4, 120 ≈ 58.8
 const Y60 = (60 / 255) * 125, Y120 = (120 / 255) * 125;
 
 const BASES = { alpha: { x: -70, y: 0, z: 0 }, bravo: { x: 70, y: 200, z: 0 } };
@@ -34,7 +34,7 @@ describe('scenario: flag stand snapping', () => {
     }
   });
 
-  it('carried/dropped flags keep their live pos — only the stand moves', () => {
+  it('carried/dropped flags keep their live pos - only the stand moves', () => {
     const room = mkRoom({ mode: 'ctf', bases: BASES }, 'ctf', 1337, false, H(60));
     const f = room.flags!.flags.get('alpha')!;
     f.state = 'dropped';
@@ -49,14 +49,14 @@ describe('scenario: flag stand snapping', () => {
     const room = mkRoom({
       mode: 'ctf',
       bases: BASES,
-      // Wide enough that the 60m de-shelf ring still reads deck — a pad
+      // Wide enough that the 60m de-shelf ring still reads deck - a pad
       // narrower than the ring is correctly walked OFF as unreachable.
       structures: [{ kind: 'box', pos: { x: -70, y: 20, z: 0 }, size: { x: 200, y: 40, z: 200 } }],
     }, 'ctf', 1337, false, H(0));
-    // Deck top = 20 + 40 = 60 (pos.y is the piece BASE), over terrain 0 —
+    // Deck top = 20 + 40 = 60 (pos.y is the piece BASE), over terrain 0 - 
     // the flag stands on the roof.
     expect(room.flags!.flags.get('alpha')!.home.y).toBeCloseTo(60, 1);
-    // Bravo base has no structure — de-shelf may slide it but it lands LOW.
+    // Bravo base has no structure - de-shelf may slide it but it lands LOW.
     expect(room.flags!.flags.get('bravo')!.home.y).toBeCloseTo(0, 1);
   });
 });

@@ -1,6 +1,6 @@
 // no-use-before-define pass 2: hoist top-level `const name = (arrow|fn)` decls
 // above their earliest textual use. Arrow/fn bodies evaluate at call time, so
-// the only TDZ risk is a use evaluated at module init — we skip moves whose
+// the only TDZ risk is a use evaluated at module init - we skip moves whose
 // earliest use sits inside another top-level const initializer evaluated at
 // load (conservative: allow, tsc + oxlint re-check catches problems).
 import fs from 'fs';

@@ -1,4 +1,4 @@
-// blitprobe — is the render canvas readable via 2d blit under headless?
+// blitprobe - is the render canvas readable via 2d blit under headless?
 import { launchClient, closeClient } from './browser.ts';
 import { upStack } from './env.ts';
 

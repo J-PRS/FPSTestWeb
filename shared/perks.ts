@@ -1,10 +1,10 @@
 /**
- * Perk table — passive loadout modifiers. One perk per player, chosen in
+ * Perk table - passive loadout modifiers. One perk per player, chosen in
  * the loadout UI and announced at join (`join.perk`) so the SERVER can
  * enforce the mechanics it owns: damage resist applies in applyDamage,
  * max health sets the heal/spawn cap, passive regen ticks in GameServer.
  *
- * All numbers are modifiers on the base values in client/core/config.ts —
+ * All numbers are modifiers on the base values in client/core/config.ts -
  * multipliers default to 1, additive fields to 0. A new perk is one row
  * here + its modifiers being read where they apply (they're looked up by
  * name, never scattered).
@@ -22,7 +22,7 @@ export interface PerkMods {
   /** Flat bonus to max health. */
   maxHealth: number;
   /** Fraction of max health restored on a MELEE kill (1 = heal to full).
-   *  Event-shaped survivability: hits-to-kill math never changes — the
+   *  Event-shaped survivability: hits-to-kill math never changes - the
    *  payoff only lands on a kill edge, not inside every hit. */
   meleeHeal: number;
   /** Passive health regen, hp per second. */
@@ -33,7 +33,7 @@ export interface PerkMods {
   energyRegen: number;
   /** Direct-hit damage multiplier (1.2 = +20% on hits that land dead-on). */
   directDamage: number;
-  /** Blast radius multiplier — NOT damage (0.6 = tighter boom). */
+  /** Blast radius multiplier - NOT damage (0.6 = tighter boom). */
   aoeRadius: number;
   /** Knockback impulse taken multiplier (0.6 = hard to push around). */
   knockbackTaken: number;
@@ -46,18 +46,18 @@ export interface PerkMods {
   /** Pickup + flag touch radius multiplier (1.25 = grab a quarter farther out). */
   pickupRadius: number;
   /** Fall-damage hp soaked per 1 energy burned (20 = a full tank eats
-   *  1200hp of landings — double the shield skill's 10:1 rate).
+   *  1200hp of landings - double the shield skill's 10:1 rate).
    *  Soak happens before the damage funnel: a covered landing never
    *  fires a hit at all. */
   fallSoak: number;
   /** m/s launch granted on the ski-press edge, only while below the
-   *  class walk cap (0 = no Jumpstart). A get-moving burst — at pace
+   *  class walk cap (0 = no Jumpstart). A get-moving burst - at pace
    *  it does nothing, so it can't be milked for speed. */
   jumpstart: number;
   /** Held-tokens-per-plating-point divisor (10 = base hoard plating).
-   *  Flat −1 per damage instance per point. */
+   *  Flat -1 per damage instance per point. */
   platingPer: number;
-  /** Plated: +1 plating per N current hp, floored — heavies on a hoard
+  /** Plated: +1 plating per N current hp, floored - heavies on a hoard
    *  become walking fortresses (150hp = +3 plating before tokens). 0=off. */
   hpPlating: number;
   /** Momentum: projectile launch speed cap (m/s) - excess converts to
@@ -79,7 +79,7 @@ export interface PerkMods {
 const ZERO: PerkMods = { jetDrain: 1, jetRegen: 1, damageResist: 0, maxHealth: 0, meleeHeal: 0, regen: 0, regenRamp: 0, energyRegen: 1, directDamage: 1, aoeRadius: 1, knockbackTaken: 1, healBoost: 1, selfDamage: 1, energyMax: 1, pickupRadius: 1, fallSoak: 0, jumpstart: 0, platingPer: 10, hpPlating: 0, projSpeedCap: 0, intelLinger: 1, singleChamber: 0, flyRamp: 0 };
 
 /** Regenerator wind-up: the ramp only accrues after this many unhurt
- *  seconds — sustained combat denies the perk entirely instead of
+ *  seconds - sustained combat denies the perk entirely instead of
  *  trickling between hits. Shared: server tick + client mirror. */
 export const REGEN_DELAY_S = 5;
 
@@ -134,7 +134,7 @@ export function perkMods(id: string | undefined | null): PerkMods {
   return p ? Object.assign({}, ZERO, p.mods) : Object.assign({}, ZERO);
 }
 
-/** Armored is an underdog plate — resist only counts below 20% max HP,
+/** Armored is an underdog plate - resist only counts below 20% max HP,
  *  so it saves a nearly-dead carrier instead of soaking every mid-fight hit. */
 export function effectiveResist(mods: PerkMods, health: number, maxHealth: number): number {
   return health < maxHealth * 0.2 ? mods.damageResist : 0;

@@ -1,4 +1,4 @@
-// Live-server heal-beam soak — real game server on a probed port,
+// Live-server heal-beam soak - real game server on a probed port,
 // a ctf room of bots fighting ~90 wall-seconds, then /metrics reads
 // the room health counters: did medics actually fire the beam?
 //   bun _tools/e2e/_healsoak.ts [bots] [wallSecs]

@@ -15,7 +15,7 @@ vi.mock('../entities/PlayerModel.js', (): { PlayerModel: () => { load: () => Pro
 globalThis.fetch = ((): Promise<Response> => new Promise<Response>((): void => { return; })) as unknown as typeof fetch;
 
 
-// Real dispose runs full aura/anim/model teardown — outside this invariant's
+// Real dispose runs full aura/anim/model teardown - outside this invariant's
 // scope and unavailable in jsdom; stub it.
 vi.spyOn(RemotePlayer.prototype, 'dispose').mockImplementation((): void => { return; });
 
@@ -38,7 +38,7 @@ const gs = (ids: string[]) => ({
   protocolVersion: PROTOCOL_VERSION, room: 'rfz',
 } as ServerMessage);
 
-describe('rosterFuzz — client roster conformance', (): void => {
+describe('rosterFuzz - client roster conformance', (): void => {
   // oxlint-disable-next-line init-declarations -- assigned later (callback/beforeEach)
   let h!: ReturnType<typeof makeDeps>;
   beforeEach((): void => { h = makeDeps(); });
@@ -85,7 +85,7 @@ describe('rosterFuzz — client roster conformance', (): void => {
         } else if (roll < 0.8) { // tick batch over random subset + a ghost
           const sub = ids().filter((): boolean => rnd() < 0.6);
           const rows = sub.map(tickRow);
-          // An isDead row mints the roster row but never the body —
+          // An isDead row mints the roster row but never the body - 
           // onPlayerUpdate waits for a respawn edge (players.ts).
           for (let i = 0; i < sub.length; i += 1) { if (!rows[i]!.isDead) {tickSeen.add(sub[i]!);} }
           const ghost = rnd() < 0.15 ? `ghost-${  Math.floor(rnd() * 4)}` : null;
@@ -104,9 +104,9 @@ describe('rosterFuzz — client roster conformance', (): void => {
           expect(h.nm.getPlayers().get(id)!.isDead, `respawn must revive ${tag}`).toBe(false);
           // oxlint-disable-next-line vitest/no-conditional-expect -- expect lives in the respawn roll branch of the fuzz switch
           expect(h.nm.getPlayers().get(id)!.health, `respawn must reset hp ${tag}`).toBe(100);
-        } else { // gameState replace — the room hop: membership resets wholesale
+        } else { // gameState replace - the room hop: membership resets wholesale
           const keep = freshId();
-          // An id carried into the new roster keeps its entity — the
+          // An id carried into the new roster keeps its entity - the
           // hop reseats it, it isn't recreated.
           const carried = tickSeen.has(keep);
           members.clear(); tickSeen.clear(); dead.clear();

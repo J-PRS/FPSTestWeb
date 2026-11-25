@@ -1,4 +1,4 @@
-// Exact draw attribution: wrap renderer.renderBufferDirect for one frame —
+// Exact draw attribution: wrap renderer.renderBufferDirect for one frame - 
 // every draw call lands there (scene pass, shadow pass, composer).
 // Per row: ancestor-chain name, object name, material type, color/shadow
 // split, draws, triangles.
@@ -16,7 +16,7 @@ try {
     r.renderBufferDirect = function (cam, scene, geo, mat, object) {
       const isDepth = mat && (mat.isMeshDepthMaterial || mat.isMeshDistanceMaterial || mat.type === 'ShadowMaterial');
       const pass = isDepth ? 'shadow' : 'color';
-      // name: named ancestor (remote model root, structure group…) else obj
+      // name: named ancestor (remote model root, structure group...) else obj
       let anc = object, name = object.name || '';
       while (anc.parent && anc.parent !== scene) { anc = anc.parent; if (!name && anc.name) { name = anc.name; } }
       if (!name) { name = (anc === object ? object : anc).type + ':' + (anc.name || object.name || object.type); }

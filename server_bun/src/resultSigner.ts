@@ -1,10 +1,10 @@
 /**
- * resultSigner.ts — per-room receipt minter. Subscribes to the room's
+ * resultSigner.ts - per-room receipt minter. Subscribes to the room's
  * event bus, accumulates a rolling eventHash over every bus event, and
  * mints a signed ResultToken at matchEnd. Reset happens inside mint so
  * the next match starts a fresh chain.
  *
- * The hash covers the WHOLE bus stream, not a curated subset — every
+ * The hash covers the WHOLE bus stream, not a curated subset - every
  * event the room fanned out is an outcome the demo must account for.
  * Sim-time stamps are quantized to 50ms so a verifier replaying at the
  * same grid re-derives byte-identical records.
@@ -14,7 +14,7 @@ import type { RoomEvent } from './roomEvents.ts';
 import { simNow } from './simClock.ts';
 
 /** Deterministic stringify: object keys sorted at every depth, functions
- *  dropped, floats quantized to 1e-3 (positions only need mm precision —
+ *  dropped, floats quantized to 1e-3 (positions only need mm precision - 
  *  coarser just invites float-format drift between writer and verifier). */
 function canon(v: unknown): string {
   if (v === null || typeof v !== 'object') {
@@ -51,7 +51,7 @@ export class ResultSigner {
   }
 
   /** Mint the signed receipt; resets the chain for the next match.
-   *  `endedAtMs` is the match's own end stamp — it lands inside the
+   *  `endedAtMs` is the match's own end stamp - it lands inside the
    *  signed bytes, so a mint whose stamp is never pinned is not
    *  byte-reproducible (two mints a millisecond apart sign differently).
    *  Production lets the room pass its own end time. */
@@ -77,7 +77,7 @@ export class ResultSigner {
   }
 }
 
-/** Env key — absent means unsigned dev tokens (shape-verifiable but not
+/** Env key - absent means unsigned dev tokens (shape-verifiable but not
  *  forgery-proof; the leaderboard rejects unsigned in prod).
  *  ANABATIC_SIGN_KEY is canonical; KRIBES_SIGN_KEY is the legacy alias
  *  from the pre-rename deploy - drop once ops migrates the var. */

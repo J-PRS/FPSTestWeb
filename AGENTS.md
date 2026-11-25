@@ -1,18 +1,18 @@
-# ANABATIC — Agent Guide
+# ANABATIC - Agent Guide
 
-> The game is **Anabatic** (anabatic.gg). "KRIBES" was the dev codename —
+> The game is **Anabatic** (anabatic.gg). "KRIBES" was the dev codename - 
 > dated `_docs/` entries and the `KRIBES_SIGN_KEY` env var still use it;
 > don't put the codename in new player-facing copy.
 
 Browser multiplayer FPS: **Tribes gameplay, Krunker performance and
-accessibility**. Skiing, jetpacks, spinfusor combat, base assets — in a
+accessibility**. Skiing, jetpacks, spinfusor combat, base assets - in a
 browser tab, fast enough for any laptop. Three.js client, Bun server
 (WS/WebTransport/RTC), shared deterministic sims.
 
 ## Commands
 
 ```bash
-cd server_bun && bun test                        # server tests — must stay green
+cd server_bun && bun test                        # server tests - must stay green
 cd server_bun && bun test tests/scenarios/       # gameplay scenario tests
 cd client && ./node_modules/.bin/tsc --noEmit    # client typecheck
 cd client && ./node_modules/.bin/vitest run      # client tests
@@ -22,16 +22,16 @@ bash _tools/check.sh --fastest                    # quick compile+lint probe (~3
 # client/, server_bun/, and shared/ roots. Each has its own index_root.txt.
 # When a rootcheck fails, investigate the new entry FIRST: scratch/log/
 # accident files move to ZZZ_ROOT/, _scratch/, or logs/. The matching
-# index_root.txt --update IS the right fix for genuinely new top-level things — but
+# index_root.txt --update IS the right fix for genuinely new top-level things - but
 # scratch-patterned names (.log, stray .txt, shell-quoting accidents) are
 # refused even when indexed, so archiving beats indexing there.
 # Windows clean stack: .\devup.bat = reap stale dev procs (_tools/reap.mjs)
 # + free :5400/:8000 + launch both. run_all.bat = same without the reaper.
 node _tools/procs.mjs            # list every repo-rooted process (zombie check)
-node _tools/procs.mjs --kill [regex]  # kill them (whole trees) — check.sh
+node _tools/procs.mjs --kill [regex]  # kill them (whole trees) - check.sh
 # already kills a previous check.sh run this way at startup; pre-commit
 # sweeps silently; _tools/sweep.bat + install-sweep.bat = 2h Scheduled Task.
-# Long/background commands always get a timeout — fire-and-forget is how
+# Long/background commands always get a timeout - fire-and-forget is how
 # the 278h hung processes got here.
 node _tools/health.mjs [--if-stale 24] [--fast]
 # repo health → _tools/health/latest.md (LL-readable, gitignored; sweep
@@ -42,32 +42,32 @@ node _tools/shotwebp.mjs [--days N]     # shrink old shot PNGs → 80% webp in
 # files <N days old). If a tool diffs a PNG, keep its name matching the
 # precision pattern (diff|alpha|heat|mask|height|normal|baseline|spec|depth)
 # or it will be compacted once it's a week old.
-# === GAME SERVER RESTARTS — READ BEFORE TOUCHING PROCESSES ===
+# === GAME SERVER RESTARTS - READ BEFORE TOUCHING PROCESSES ===
 # NEVER taskkill server_bun. dev-watch.ts supervises it: a dead child
 # respawns within ~5s anyway, so kills race the supervisor and waste a
 # cycle. To reload new code (incl. shared/, which --watch misses):
 #   curl http://127.0.0.1:8000/dev/shutdown
-# or just wait — file changes auto-restart after a 5s debounce.
+# or just wait - file changes auto-restart after a 5s debounce.
 # Graceful close frames + seat handoff; players ride through.
-# The supervised child has FPS_ADMIN_TOKEN=devdemo — ops routes
+# The supervised child has FPS_ADMIN_TOKEN=devdemo - ops routes
 # (/metrics /status /wire /admin/*) take ?key=devdemo.
-E2E_GPU=1 bun _tools/e2e/all.ts                  # headless E2E — ALWAYS run with real GPU
-# browser.ts GL backends: default SwiftShader is SLOW — GLB loads take
+E2E_GPU=1 bun _tools/e2e/all.ts                  # headless E2E - ALWAYS run with real GPU
+# browser.ts GL backends: default SwiftShader is SLOW - GLB loads take
 # 60-90s+, sim time crawls, and timing assertions flake. Never run
 # browser tests on software rendering when the GPU is available:
 # set E2E_GPU=1 for every e2e/soak/screenshot run (fast, still no
 # window, works on a locked PC). E2E_HEADED=1 = visible Chrome + GPU
 # (unlocked PCs only). Only fall back to SwiftShader when no GPU
-# exists at all. Also launchClient's waitFor() gates on window.__test —
+# exists at all. Also launchClient's waitFor() gates on window.__test - 
 # pages that don't set it (posedump.html) must poll window.__ready via
 # waitForFunction.
 bun _tools/e2e/perf.ts --compare _tools/e2e/baseline.json   # perf regression vs baseline
-bash _tools/check.sh                             # DEFINITION OF DONE — run before handing back
+bash _tools/check.sh                             # DEFINITION OF DONE - run before handing back
 bun _tools/profload.ts --bots 64 --secs 40       # server CPU under real-socket load: tracked
                                                 # children, port preflight, JSON report, no zombies.
                                                 # --cpuprof (graceful flush), --attach, --sweep
                                                 # (kill every stale netBot proc). NEVER hand-spawn
-                                                # netBot/server backgrounds — they outlive the
+                                                # netBot/server backgrounds - they outlive the
                                                 # measurement and contaminate the next one.
 bash _tools/review.sh                            # dump diff + verifier prompt for a fresh-context review agent
 # bun: export PATH="$HOME/.bun/bin:$PATH"   (Windows, Git Bash)
@@ -80,70 +80,70 @@ bash _tools/review.sh                            # dump diff + verifier prompt f
 the changed files, typechecks the client, runs related vitest tests, and
 runs `bun test` when `shared/` or `server_bun/` changed, and captures a
 headless screenshot when scene code (`world|effects|structures|
-projectiles|shaders|entities`) changed — READ that PNG, green tests do
+projectiles|shaders|entities`) changed - READ that PNG, green tests do
 not see the screen. The individual commands above are for debugging;
 check.sh is the gate. Before committing a big diff, run `review.sh` and
-hand its diff + prompt to a fresh-context verifier agent — the author
+hand its diff + prompt to a fresh-context verifier agent - the author
 never grades itself. A git
-`pre-commit` hook lint-fixes staged files — keep it fast, don't add the
+`pre-commit` hook lint-fixes staged files - keep it fast, don't add the
 suite to it.
 
 Ports: game client (Vite) **:5400**, game server (Bun) **:8000**.
-`:5173` is a different project's dev server — not the game.
+`:5173` is a different project's dev server - not the game.
 
 Port map:
 - `:5400` canonical Vite dev (HMR ws shares it); `:5500` `vite preview`
   (prod build).
 - `:8000` dev-watch's supervised `bun src/server.ts`; `:8001` = dev-watch's
-  own sidecar — `/state` seat handoff + `/restart` countdown the client
+  own sidecar - `/state` seat handoff + `/restart` countdown the client
   polls every 500ms (backs off after 8 refusals: spawned/prod servers have
   no watcher). WebTransport = `port+1443` (so :8000→9443).
 - `upStack()` (e2e) spawns its own stack: game server probes **8477→8536**
-  (UDP+TCP must both be free — WT shares the number; its +1 gets the
+  (UDP+TCP must both be free - WT shares the number; its +1 gets the
   /restart poll spam with nobody answering), vite probes **5399→5458**.
   `:5399` is the scan floor, not a service anyone runs.
 
 Ghost-port rules (fixed 2026-10-27, `_tools/e2e/env.ts`): spawned stacks
-must `tcpFree`/`udpFree` a port before adopting it — a health check
+must `tcpFree`/`udpFree` a port before adopting it - a health check
 answers on ANY listener, so an orphaned grandchild (npx/cmd wrappers
 survive killed runners on Windows) passes it while your strictPort spawn
-dies. `down()` kills by port via netstat, not just child handles — that's
+dies. `down()` kills by port via netstat, not just child handles - that's
 what reaps the grandchildren. If :5399/:8477 "works but serves stale
 code," a ghost owns it: `node _tools/procs.mjs --kill`.
 
 ## Deployment
 
-- The OCI VPS (`play.jprice.app`) is **game-server only** — Caddy proxies
-  API paths (`/ws`, `/health`, …) to :8000 and 404s everything else. The
+- The OCI VPS (`play.jprice.app`) is **game-server only** - Caddy proxies
+  API paths (`/ws`, `/health`, ...) to :8000 and 404s everything else. The
   static client bundle is NOT served from the box; `~/anabatic-client` is
   legacy. Today's public client is the local `:5500` preview tunneled out.
 - Direction: client moves to an **unmetered CDN** (free-tier OCI egress
   would be the bill; the box stays API/game traffic only). No CDN deploy
-  path is scripted yet — when building it, document it in `deployment/`.
-- UDP volatile lane: `FPS_UDP_PORT=9898` + NSG ingress — see
+  path is scripted yet - when building it, document it in `deployment/`.
+- UDP volatile lane: `FPS_UDP_PORT=9898` + NSG ingress - see
   `deployment/server.md`.
 - Transports (decided 2026-11-07): WT (QUIC datagrams) → WS fallback for
   dedicated play; the server is public so no ICE needed at all. **No
-  TURN, ever** — metered relay bandwidth would bankrupt the project.
+  TURN, ever** - metered relay bandwidth would bankrupt the project.
   `FPS_ICE_SERVERS` stays unset. P2P duels (`?p2p=`) use free Google
   STUN, best-effort only; symmetric-NAT pairs fail clean. In-game it's
-  presented as **LAN duel** (`lobbyPanel.ts`, `P2P_ENABLED` flag) — on a
+  presented as **LAN duel** (`lobbyPanel.ts`, `P2P_ENABLED` flag) - on a
   LAN it needs nothing; over WAN it's best-effort by design. Details:
   `_docs/2026-10-26_TRANSPORT_TIERS.md`.
 - **RTC/P2P lanes are PARKED** (2026-11-22): `/rtc`, `/rtcs`,
   `/rtcconfig`, `/rtc/lobbies` all 404 unless `FPS_RTC=1`. Prod clients
   never race rtc (dev-gated `?p2p`, `?net=rtc` is a test pin), so the
   lane was live surface with zero legit traffic. `RtcServer`/`RtcRelay`/
-  `client/src/networking/p2p/` stay in-tree for LAN-duel dev — set
+  `client/src/networking/p2p/` stay in-tree for LAN-duel dev - set
   `FPS_RTC=1` to restore the whole surface unchanged.
 
 ## Layout
 
-- `shared/` — sims + protocol (deterministic). `server_bun/src/` — authority.
-  `client/src/` — render, prediction, HUD. `maps/` — spec JSONs.
-  `_tools/` — soaks + headless capture. `ROADMAP.md` is the living
+- `shared/` - sims + protocol (deterministic). `server_bun/src/` - authority.
+  `client/src/` - render, prediction, HUD. `maps/` - spec JSONs.
+  `_tools/` - soaks + headless capture. `ROADMAP.md` is the living
   manifesto (read first). `changelog.txt` prepend `YYYY-MM-DD - <summary>`.
-  `_docs/INDEX.md` is the catalog of all 200+ docs — read it before
+  `_docs/INDEX.md` is the catalog of all 200+ docs - read it before
   hunting in `_docs/`. Full layer map: `ARCHITECTURE.md`.
 - Filename prefixes are the clusters (flat dirs by design):
   `bot*` bot brains · `Room*`/`room*` match sim · `combat*`/`envClaims`/
@@ -156,15 +156,15 @@ code," a ghost owns it: `node _tools/procs.mjs --kill`.
 
 - Server owns every interactive outcome; clients send claims/intents.
   Client-only interaction is decor or a bug.
-- Non-player objects never stream positions — broadcast state EDGES +
+- Non-player objects never stream positions - broadcast state EDGES +
   committed snapshot; both ends replay the same sim.
 - Cheap is a feature: events over streams, distance-tiered sends, staggered
   AI buckets, only provably-safe skips (no unfair misses).
-- `.agents/memory/` — read it, and append when you screw up or make a
+- `.agents/memory/` - read it, and append when you screw up or make a
   non-obvious call. `corrections.md` = "got this wrong → rule";
   `decisions.md` = "chose X over Y because Z". One line each, append-only.
 - Drive-wide file lookup: `C:\Users\JPrice\bin\es.exe <pattern>` (Everything
-  CLI — instant, indexed; use it instead of scanning drives for reference
+  CLI - instant, indexed; use it instead of scanning drives for reference
   installs or tools).
 - Tribes reference installs (real scripts, mine these for tuning values):
   T1 scripts `C:\Users\JPrice\Downloads\[Tribes 1]\Tribes 2015\base\scripts\`
@@ -178,7 +178,7 @@ code," a ghost owns it: `node _tools/procs.mjs --kill`.
   (Torque datablocks under `server\game\dataBlocks\weapons\`). In-repo
   writeups: `_reference\tribes-physics`, `_docs\reference\tribesxt`.
 - Comments say WHY, not WHAT. No secrets. No push. Commit per settled
-  topic only. Pre-commit refuses commits under 50 changed lines — batch
+  topic only. Pre-commit refuses commits under 50 changed lines - batch
   small fixes; a genuine one-liner uses `--no-verify` deliberately.
   Windows+Git Bash: `cmd //c "taskkill /F /PID <pid>"`.
 - Every report, doc, or changelog entry that cites a measurement,
@@ -186,10 +186,10 @@ code," a ghost owns it: `node _tools/procs.mjs --kill`.
   that produced it (e.g. `_tools/profload.ts --cpuprof`, `bun test
   tests/netbot/`). Numbers without provenance are not allowed.
 - Do NOT stash, revert, or delete work you did not create. Other agents
-  may be working in the same tree — their uncommitted changes are not
+  may be working in the same tree - their uncommitted changes are not
   yours to move. You may stash your own work when needed; stashing or
   reverting anyone else's requires explicit user permission. If unsure
   who owns a change, ask before touching it.
 - Scenario tests: one file per scenario under `tests/scenarios/` using
-  `harness.ts`. Sim-time ≠ wall-clock — `pin()` clears spawn protection,
+  `harness.ts`. Sim-time ≠ wall-clock - `pin()` clears spawn protection,
   drive sims via `step(dt)`.

@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { RemoteInterp, type InterpHost } from '../entities/remoteInterp.js';
 
 // Regression: WAN-jittered arrivals used to flip the remote into the
-// converge/sim machine on every extrapolation seam — remotes lived in
+// converge/sim machine on every extrapolation seam - remotes lived in
 // steering churn instead of settled interpolation (the visible wobble).
 const mkHost = () => {
   const h: InterpHost = {
@@ -51,12 +51,12 @@ describe('remoteInterp seam absorb', () => {
       prev.copy(h.position);
     }
     // Bursty arrivals on a 40m/s remote legitimately produce steering
-    // episodes — the regression guard is that each one FINISHES (sized
+    // episodes - the regression guard is that each one FINISHES (sized
     // budget) instead of the old flat-0.35s churn that re-armed forever,
     // and that the rendered path never steps beyond physical travel.
     expect(simFrames / frames).toBeLessThan(0.5);
     expect(maxStep).toBeLessThan(4);
-    // And the render stays close to wire truth (chase lag is bounded —
+    // And the render stays close to wire truth (chase lag is bounded -
     // a lost replica would drift hundreds of meters behind).
     expect(Math.abs(h.position.x - pos.x)).toBeLessThan(12);
   });

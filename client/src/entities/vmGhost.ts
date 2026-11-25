@@ -4,7 +4,7 @@ import type { ViewModel } from './ViewModel.js';
 
 const DEPTH_SHELL_MAT = new THREE.MeshBasicMaterial({ colorWrite: false });
 
-// First-person surface FX — cloak ghosting (whole-layer fade via
+// First-person surface FX - cloak ghosting (whole-layer fade via
 // depth-only silhouette shells, not per-surface alpha) and the
 // shield/mend hex-fresnel field crawling over the gun.
 
@@ -16,7 +16,7 @@ export function ghostifyMesh(v: ViewModel, mesh: THREE.Mesh): void {
     shell.position.copy(mesh.position);
     shell.quaternion.copy(mesh.quaternion);
     shell.scale.copy(mesh.scale);
-    // Animated weapon parts move their transforms AFTER shelling — the
+    // Animated weapon parts move their transforms AFTER shelling - the
     // copy above freezes the pose. Keep the source; updateShieldShells
     // re-syncs per frame (same trick as the shield clone pairs).
     shell.userData.src = mesh;
@@ -25,20 +25,20 @@ export function ghostifyMesh(v: ViewModel, mesh: THREE.Mesh): void {
 
 export function ghostify(v: ViewModel, m: THREE.Material): void {
     // Shared-palette materials (bodyMat/darkMat serve every weapon) may
-    // already be in the set — a second capture would store the faded
+    // already be in the set - a second capture would store the faded
     // 0.3 as the restore value and stick them translucent forever.
     if (v.ghostMats.some((g): boolean => g.m === m)) {return;}
     v.ghostMats.push({ m, opacity: m.opacity, transparent: m.transparent, depthWrite: m.depthWrite });
     m.opacity = Math.min(m.opacity, m.transparent ? 0.25 : 0.3);
     m.transparent = true;
-    m.depthWrite = false; // shells own the depth now — color pass only blends
-    // `transparent` is a shader define — post-compile flips are inert until
+    m.depthWrite = false; // shells own the depth now - color pass only blends
+    // `transparent` is a shader define - post-compile flips are inert until
     // the program rebuilds (three.js #23866).
     m.needsUpdate = true;
   }
 
 export function setGhost(v: ViewModel, on: boolean): void {
-    // Idempotent ON — resyncs/gamestate replays can re-fire onCloak(true)
+    // Idempotent ON - resyncs/gamestate replays can re-fire onCloak(true)
     // while already cloaked; re-running the sweep would ghost shells and
     // re-snapshot faded opacities.
     if (on && v.ghostMats.length > 0) {return;}
@@ -79,9 +79,9 @@ export function setGhost(v: ViewModel, on: boolean): void {
   }
 
 // Energy shield, first-person read: the same hex+fresnel field that wraps
-// the third-person bubble crawls over the gun's surface — the player who
+// the third-person bubble crawls over the gun's surface - the player who
 // raised it sees the charge on their own weapon. shellColor/shieldShells
-// state stays on ViewModel — the switch envelope re-wraps mid-dip.
+// state stays on ViewModel - the switch envelope re-wraps mid-dip.
 
 export function setShield(v: ViewModel, on: boolean, color = 0x66_CC_FF): void {
     if (!on) {
@@ -101,9 +101,9 @@ export function setShield(v: ViewModel, on: boolean, color = 0x66_CC_FF): void {
     shell.scale.setScalar(1.06);
     src.parent?.add(shell);
     // Animated weapons (chaingun barrel spin, etc.) transform the
-    // ORIGINAL's children — the clone is a frozen snapshot. Pair each
+    // ORIGINAL's children - the clone is a frozen snapshot. Pair each
     // shell node with its source once (traverse order is identical on a
-    // clone(true)); updateShieldShells then just copies transforms — no
+    // clone(true)); updateShieldShells then just copies transforms - no
     // per-frame traversal or allocation.
     const srcKids: THREE.Object3D[] = []; src.traverse((o): void => {srcKids.push(o);});
     const pairs: [THREE.Object3D, THREE.Object3D][] = [];

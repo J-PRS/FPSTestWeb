@@ -2,7 +2,7 @@ import { ENERGY, cloakDrainPerSec } from '../../../../shared/movement.js';
 import { MEND_HP_PER_SEC } from '../../../../shared/status.js';
 import type { SkillsCtx } from './skills.js';
 
-// Energy-channel toggles — cloak, shield, mend. Same economy shape:
+// Energy-channel toggles - cloak, shield, mend. Same economy shape:
 // a cheap ante plus a continuous drain; the channel drops when the tank
 // runs dry. PlayerSkills is the host (press/reset/updates delegate).
 const CLOAK_COST = ENERGY.cloakCost;
@@ -43,15 +43,15 @@ export class SkillChannels {
   updateCloak(dt: number): void {
     if (!this.cloaked) {return;}
     // Horizontal speed prices the upkeep: sitting still is nearly free,
-    // running full tilt burns ~10x — slower is sneakier.
+    // running full tilt burns ~10x - slower is sneakier.
     const speed = Math.hypot(this.ctx.vel.x, this.ctx.vel.z);
     this.ctx.drainEnergy(cloakDrainPerSec(speed) * dt);
-    if (this.ctx.energy() <= 0) {this.setCloak(false);} // tank dry — surface
+    if (this.ctx.energy() <= 0) {this.setCloak(false);} // tank dry - surface
   }
 
   // ---- Shield ----
   // Same economy as cloak; instead of hiding you it soaks damage into the
-  // energy pool. Shield hits don't bypass the tank — a dried-up bubble pops.
+  // energy pool. Shield hits don't bypass the tank - a dried-up bubble pops.
 
   toggleShield(): void {
     if (this.shielded) { this.setShield(false); return; }
@@ -72,13 +72,13 @@ export class SkillChannels {
   updateShield(dt: number): void {
     if (!this.shielded) {return;}
     this.ctx.drainEnergy(SHIELD_DRAIN * dt);
-    if (this.ctx.energy() <= 0) {this.setShield(false);} // tank dry — pop
+    if (this.ctx.energy() <= 0) {this.setShield(false);} // tank dry - pop
   }
 
   // ---- Medkit ----
   // Energy → health conversion channel. Health itself is server-owned
   // (server regens while the mend flag is up); the client owns the energy
-  // burn — dry tank = mend off. Deliberately a trickle: it patches you up
+  // burn - dry tank = mend off. Deliberately a trickle: it patches you up
   // between fights, it doesn't win them.
 
   toggleMend(): void {
@@ -96,7 +96,7 @@ export class SkillChannels {
   updateMend(dt: number): void {
     if (!this.mending) {return;}
     this.ctx.drainEnergy(MEND_DRAIN * dt);
-    if (this.ctx.energy() <= 0) { this.setMend(false); return; } // tank dry — channel ends
+    if (this.ctx.energy() <= 0) { this.setMend(false); return; } // tank dry - channel ends
     // Predict the server-side heal rate locally even when net echoes own
     // the truth: the yourHealth echo only runs at ~2Hz, so without a local
     // mirror the hashed health lags real hp by a whole echo window and

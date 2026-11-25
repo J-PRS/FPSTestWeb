@@ -1,7 +1,7 @@
 // Procedural heightfield → maps/<name>.bin (8-byte LE w,h + uint8 grid).
 // Usage: node genfield.js <out.bin> [--size=513] [--seed=7]
 //         [--flats=x,z,r[,x,z,r...]]   (world coords; pads flatten to mid)
-//         [--smooth]  gentler octave mix — 8/16/32 cells instead of
+//         [--smooth]  gentler octave mix - 8/16/32 cells instead of
 //                     8/24/64; kills the jaggedy ridge texture the
 //                     high-frequency layer adds on smooth fields
 //
@@ -22,7 +22,7 @@ if (!out) { console.error('usage: genfield.js <out.bin> [--size=513] [--seed=7] 
 const N = Number(opts.size ?? 513);
 const seed = Number(opts.seed ?? 7);
 const flats = (opts.flats ?? '').split(';').filter(Boolean).map(s => s.split(',').map(Number));
-// Craters: x,z,r,depth — depress the field so a structure roof over the
+// Craters: x,z,r,depth - depress the field so a structure roof over the
 // bowl reads as an underground room without cutting the heightmap.
 const craters = (opts.craters ?? '').split(';').filter(Boolean).map(s => s.split(',').map(Number));
 // Quicksand layout: --moat=r1,r2,depth digs an annular ravine around the
@@ -30,12 +30,12 @@ const craters = (opts.craters ?? '').split(';').filter(Boolean).map(s => s.split
 // ~15m of cliff so the lip isn't a razor).
 const moat = (opts.moat ?? '').split(',').map(Number);
 const mesa = (opts.mesa ?? '').split(',').map(Number); // hw[, lift]
-// --rimring=x,z,r,raise — lifts a ring wall around a bowl so the rim is
+// --rimring=x,z,r,raise - lifts a ring wall around a bowl so the rim is
 // uniformly tall regardless of where the noise landed.
 const rimring = (opts.rimring ?? '').split(',').map(Number);
 const smooth = 'smooth' in opts;
 const OCTAVES = smooth ? [[8, 0.55], [16, 0.30], [32, 0.15]] : [[8, 0.5], [24, 0.3], [64, 0.2]];
-const WORLD = 1500; // HM_WORLD_SCALE — one heightmap wraps the arena
+const WORLD = 1500; // HM_WORLD_SCALE - one heightmap wraps the arena
 
 // Deterministic lattice hash → [0,1)
 function lattice(ix, iz, oct) {
@@ -61,12 +61,12 @@ for (let z = 0; z < N; z++) {
     let h = 0;
     OCTAVES.forEach(([cells, amp], i) => { h += noise(u, v, cells, i) * amp; });
     const wx = (u - 0.5) * WORLD, wz = (v - 0.5) * WORLD;
-    // Toroidal distance helper — pads/craters near the seam wrap cleanly.
+    // Toroidal distance helper - pads/craters near the seam wrap cleanly.
     const tdist = (fx, fz) => Math.hypot(
       Math.min(Math.abs(wx - fx), WORLD - Math.abs(wx - fx)),
       Math.min(Math.abs(wz - fz), WORLD - Math.abs(wz - fz)),
     );
-    // Craters dig the bowl — depth is in the same normalized units h
+    // Craters dig the bowl - depth is in the same normalized units h
     // uses (≈45m at 1.0). Bucket profile: full depth across the inner
     // 2/3 (a flat floor a structure roof can span), easing to zero in
     // the outer third so the rim still wraps with the noise.
@@ -109,7 +109,7 @@ for (let z = 0; z < N; z++) {
     for (const [fx, fz, r] of flats) {
       flat = Math.max(flat, Math.min(1, Math.max(0, 1 - tdist(fx, fz) / (r * 2))));
     }
-    // Specs author bases/spawns at y≈0 absolute — pads hug the valley
+    // Specs author bases/spawns at y≈0 absolute - pads hug the valley
     // floor (~0-3m) and hills top out around 45m so geometry stays visible.
     h = h * (1 - flat) + 0.02 * flat;
     bytes[8 + z * N + x] = Math.round(Math.min(1, Math.max(0, h * 0.38)) * 255);

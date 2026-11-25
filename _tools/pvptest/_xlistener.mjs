@@ -1,6 +1,6 @@
 // Cross-listener fanout probe: two clients in the SAME room on the SAME
 // worker but DIFFERENT Bun.serve listeners (direct-TLS :8443 vs Caddy
-// plaintext /w0). uWS publish is per-server — pre-publishFns the TLS
+// plaintext /w0). uWS publish is per-server - pre-publishFns the TLS
 // socket's pubbed broadcasts went only to the plaintext server (or vice
 // versa). Chat from A must reach B across the listener boundary.
 // Usage: node _xlistener.mjs

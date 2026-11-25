@@ -1,5 +1,5 @@
 /**
- * demoClip — the clip-window collectors behind DemoRecorder.extractClip.
+ * demoClip - the clip-window collectors behind DemoRecorder.extractClip.
  * Each walks an append-ordered event list and rebuilds the entities that
  * were alive at clipStart as synthetic spawn events, so a clip plays
  * back correctly even when the real Spawned fired before the window
@@ -11,14 +11,14 @@ import {
 } from './types.js';
 
 // Remote frames inside the clip window, plus one synthetic frame at
-// clipStart per remote whose last sample predates the window — playback
+// clipStart per remote whose last sample predates the window - playback
 // shouldn't wait for the next 20Hz sample to place them.
 export function collectRemoteFrames(remoteFrames: RemoteFrame[], clipStart: number, clipEnd: number): RemoteFrame[] {
   return windowRemoteFrames(remoteFrames, clipStart, clipEnd, clipStart);
 }
 
 // Absolute-timestamp twin of collectRemoteFrames (renormBase null keeps
-// file time) — seek replays a tail window in place instead of minting a
+// file time) - seek replays a tail window in place instead of minting a
 // renormalized clip.
 export function windowRemoteFrames(remoteFrames: RemoteFrame[], fromT: number, toT: number, renormBase: number | null): RemoteFrame[] {
   const lastBefore = new Map<number, RemoteFrame>();
@@ -42,13 +42,13 @@ export function windowRemoteFrames(remoteFrames: RemoteFrame[], fromT: number, t
 // Projectile events in [clipStart, clipEnd], plus synthetic Fired events at
 // clipStart for projectiles that were in-flight when the clip began.
 export function collectProjectileEvents(projectileEvents: ProjectileEvent[], clipStart: number, clipEnd: number): ProjectileEvent[] {
-  // Absolute like always — the caller (extractClip) renormalizes the whole
+  // Absolute like always - the caller (extractClip) renormalizes the whole
   // window in one map; doing it here too would shift time twice.
   return windowProjectileEvents(projectileEvents, clipStart, clipEnd, null);
 }
 
 // Absolute-timestamp twin of collectProjectileEvents (renormBase null
-// keeps file time) — the seek tail window.
+// keeps file time) - the seek tail window.
 export function windowProjectileEvents(projectileEvents: ProjectileEvent[], fromT: number, toT: number, renormBase: number | null): ProjectileEvent[] {
   // For each projectileId, find the most recent event before fromT.
   // If it was Fired or Bounce (not Hit/Destroyed), inject a synthetic Fired at fromT.
@@ -60,7 +60,7 @@ export function windowProjectileEvents(projectileEvents: ProjectileEvent[], from
     } else if (e.eventType === ProjectileEventType.Fired) {
       aliveProjectiles.set(e.projectileId, e);
     } else {
-      // Bounce — update position/velocity
+      // Bounce - update position/velocity
       const existing = aliveProjectiles.get(e.projectileId);
       if (existing) {
         aliveProjectiles.set(e.projectileId, Object.assign({}, existing, {posX: e.posX,posY: e.posY,posZ: e.posZ,velX: e.velX,velY: e.velY,velZ: e.velZ}));
@@ -87,7 +87,7 @@ export function windowProjectileEvents(projectileEvents: ProjectileEvent[], from
 // For any targetId that appears inside the clip but has no Spawned event and
 // no alive snapshot, create a synthetic Spawned at clipStart from its first
 // event. This covers Spawned events that were pruned before extractClip ran.
-// Same (targetType, targetId) identity as findAliveTargets — a raw-id
+// Same (targetType, targetId) identity as findAliveTargets - a raw-id
 // check here would skip a needed synthetic spawn the moment an unrelated
 // lane reuses the id.
 
@@ -123,14 +123,14 @@ function recoverMissingSpawns(actualTgtEvents: TargetEvent[], aliveBalls: Map<nu
 // is shared by a wrap-around allocator, and after enough spawns a ball's
 // raw id WILL land inside the flag/pickup/creature namespaces. A single
 // raw-id table lets a flag edge overwrite a live ball's entry (or a ball's
-// Destroyed remove a live flag's) — the lanes are already separated by
+// Destroyed remove a live flag's) - the lanes are already separated by
 // targetType, so the key mirrors that split.
 export function findAliveTargets(targetEvents: TargetEvent[], clipStart: number): Map<number, TargetEvent> {
   const aliveBalls = new Map<number, TargetEvent>();
   for (const e of targetEvents) {
     if (e.timestamp >= clipStart) {break;}
     // Kill markers carry a victim ROSTER INDEX in targetId, not an entity
-    // id — they are point-in-time edges with no alive state, and letting
+    // id - they are point-in-time edges with no alive state, and letting
     // them into the alive table both synthesizes phantom spawns at
     // clipStart and clobbers a same-id ball's snapshot entry.
     if (e.targetType === TARGETTYPE_KILL) {continue;}
@@ -139,7 +139,7 @@ export function findAliveTargets(targetEvents: TargetEvent[], clipStart: number)
       aliveBalls.delete(k);
       continue;
     }
-    // Spawned/Bounce/StateChanged/Hit — update or create alive entry
+    // Spawned/Bounce/StateChanged/Hit - update or create alive entry
     const existing = aliveBalls.get(k);
     if (!existing) {
       aliveBalls.set(k, e);
@@ -159,13 +159,13 @@ export function findAliveTargets(targetEvents: TargetEvent[], clipStart: number)
 // clipStart for balls that were alive when the clip began (or whose Spawned
 // event was pruned before extractClip ran).
 export function collectTargetEvents(targetEvents: TargetEvent[], clipStart: number, clipEnd: number): TargetEvent[] {
-  // Absolute like always — the caller (extractClip) renormalizes the whole
+  // Absolute like always - the caller (extractClip) renormalizes the whole
   // window in one map; doing it here too would shift time twice.
   return windowTargetEvents(targetEvents, clipStart, clipEnd, null);
 }
 
 // Absolute-timestamp twin of collectTargetEvents (renormBase null keeps
-// file time) — the seek tail window.
+// file time) - the seek tail window.
 export function windowTargetEvents(targetEvents: TargetEvent[], fromT: number, toT: number, renormBase: number | null): TargetEvent[] {
   const aliveBalls = findAliveTargets(targetEvents, fromT);
 

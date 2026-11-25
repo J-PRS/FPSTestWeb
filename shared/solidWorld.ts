@@ -3,11 +3,11 @@ import { dhypot2, dhypot3 } from './dmath.ts';
 import { MOVEMENT_CONFIG, type MoveState as MS } from './movement.ts';
 import type { StructureSpec } from './mapSpec.ts';
 
-/** Uniform XZ grid over the static collider set — built once per map,
+/** Uniform XZ grid over the static collider set - built once per map,
  *  queried every move-sim tick, projectile sweep, and blast occlusion.
  *  Each box registers into every cell its padded XZ AABB covers; queries
  *  visit cells in the segment's footprint and stamp visited boxes so a
- *  box spanning several cells is tested once. Prunes only — every test
+ *  box spanning several cells is tested once. Prunes only - every test
  *  the linear scan would run still runs. */
 export class ColliderIndex {
   private readonly cell: number;
@@ -34,7 +34,7 @@ export class ColliderIndex {
     }
   }
 
-  /** Colliders whose XZ footprint a `pad`-expanded segment could touch —
+  /** Colliders whose XZ footprint a `pad`-expanded segment could touch - 
    *  deduplicated, appended to `out` (scratch-passed, no alloc). */
   querySegment(ax: number, az: number, bx: number, bz: number, pad: number, out: StructureCollider[]): void {
     this.queryId += 1;
@@ -58,7 +58,7 @@ export class ColliderIndex {
 }
 
 /**
- * Solid-structure layer — turns the renderer's cover boxes into real
+ * Solid-structure layer - turns the renderer's cover boxes into real
  * collision the move sim shares on both ends: top faces are walkable
  * floors (getHeight raises to them), side faces push the capsule out
  * laterally (walls block, below a small step-up allowance), and box
@@ -72,7 +72,7 @@ const SKIN = 0.02;      // push-out separation so contacts don't chatter
 
 const _segCands: StructureCollider[] = [];
 
-/** Swept segment vs the structure set — earliest entry point of a ray
+/** Swept segment vs the structure set - earliest entry point of a ray
  *  (shell path, LOS probe) into any yaw-OBB, or null. Slab test per
  *  collider in its local frame; returns the world-space hit point. */
 export function segSolidHit(
@@ -80,7 +80,7 @@ export function segSolidHit(
   to: { x: number; y: number; z: number },
   cols: readonly StructureCollider[],
   index?: ColliderIndex,
-  /** Shooter/body team — gate shields with a matching passTeam are
+  /** Shooter/body team - gate shields with a matching passTeam are
    *  air to this segment. Callers without team context omit it and
    *  shields stay solid (balls, creatures, neutral LOS). */
   passTeam?: string,
@@ -97,11 +97,11 @@ export function segSolidHit(
   for (const c of cands) {
     if (passTeam && c.passTeam === passTeam) {continue;}
     const ox = from.x - c.cx, oz = from.z - c.cz;
-    // Broadphase — skip boxes the segment can't approach.
+    // Broadphase - skip boxes the segment can't approach.
     const rr = Math.max(c.hx, c.hz) + dhypot2(dx, dz) + 1;
     if (ox * ox + oz * oz > rr * rr && (dx * ox + dz * oz) >= 0) {continue;}
     if (c.dome) {
-      // Ray vs hemisphere — quadratic around the base center; a root
+      // Ray vs hemisphere - quadratic around the base center; a root
       // only counts when the contact lands on the cap (above the
       // spring line), the plinth hull handles the volume below.
       const cy0 = c.cy - c.hy;
@@ -143,7 +143,7 @@ export function segSolidHit(
 export class SolidWorld {
   private readonly index: ColliderIndex;
   private readonly cands: StructureCollider[] = [];
-  /** Live dynamic colliders (planted deployables, base assets) — a
+  /** Live dynamic colliders (planted deployables, base assets) - a
    *  caller-owned array mutated in place as gear comes and goes, so no
    *  rebuild of the static index is ever needed. Scanned linearly; the
    *  deployable census is small enough that a grid buys nothing. */
@@ -156,7 +156,7 @@ export class SolidWorld {
     return new SolidWorld(structureColliders(list), dyn);
   }
 
-  /** Highest structure top face under (x,z) within the footprint —
+  /** Highest structure top face under (x,z) within the footprint - 
    *  -Infinity when no piece covers that point. `maxTop` caps which
    *  tops count as floor: a body clamping ground can only claim faces
    *  within step reach of its feet, or walking under a tall box would
@@ -170,7 +170,7 @@ export class SolidWorld {
       const dx = x - c.cx, dz = z - c.cz;
       if (Math.abs(dx) > c.hx + Math.abs(c.sin) * 2 + 1 && Math.abs(dz) > c.hz + Math.abs(c.cos) * 2 + 1) {continue;}
       if (c.dome) {
-        // Walkable cap — closed-form dome height at the point; walking
+        // Walkable cap - closed-form dome height at the point; walking
         // up the curve is the ground clamp reading this top each step.
         const d2 = dx * dx + dz * dz;
         if (d2 < c.dome * c.dome) {
@@ -186,7 +186,7 @@ export class SolidWorld {
       if (t > top && t <= maxTop) {top = t;}
     }
     if (this.dyn) {for (const c of this.dyn) {
-      // Axis-aligned only — deployable hulls never yaw.
+      // Axis-aligned only - deployable hulls never yaw.
       if (Math.abs(x - c.cx) > c.hx || Math.abs(z - c.cz) > c.hz) {continue;}
       const t = c.cy + c.hy;
       if (t > top && t <= maxTop) {top = t;}
@@ -195,9 +195,9 @@ export class SolidWorld {
   }
 
   /** Push a body capsule out of side faces horizontally and stop it
-   *  under ceilings. pos.y is the EYE point — feet sit `height` below it
+   *  under ceilings. pos.y is the EYE point - feet sit `height` below it
    *  (per armor class), matching MoveSim's convention. `impact.v`
-   *  accumulates the worst -v·n of every velocity kill — the caller's
+   *  accumulates the worst -v·n of every velocity kill - the caller's
    *  fall-damage meter (T1 charges wall slams, not just landings). */
   resolveBody(s: MS, height: number = MOVEMENT_CONFIG.playerHeight, impact?: { v: number }): void {
     const r = 0.45;
@@ -206,7 +206,7 @@ export class SolidWorld {
     cands.length = 0;
     this.index.queryPoint(s.pos.x, s.pos.z, r + 1, cands);
     for (const c of cands) {
-      // Gate shields pass their own team — the body walks the pane as
+      // Gate shields pass their own team - the body walks the pane as
       // air while every other team hits it like a wall.
       if (c.passTeam && c.passTeam === s.team) {continue;}
       this.resolveOne(s, c, r, feet, impact);
@@ -243,7 +243,7 @@ export class SolidWorld {
       return;
     }
     const top = c.cy + c.hy, bot = c.cy - c.hy;
-    if (feet >= top - STEP_UP) {return;}          // floor candidate — ground clamp owns it
+    if (feet >= top - STEP_UP) {return;}          // floor candidate - ground clamp owns it
     if (s.pos.y <= bot || feet >= top) {return;}   // entirely below or above
 
     const lx = dx * c.cos + dz * c.sin;
@@ -253,7 +253,7 @@ export class SolidWorld {
     if (px <= 0 || pz <= 0) {return;}              // outside the padded footprint
     // Underside contact only when the bottom face is the LEAST-penetrated
     // axis: a flyer rising into a beam's belly drops back out. A walker
-    // whose feet graze a hair below a grade-level box is a side contact —
+    // whose feet graze a hair below a grade-level box is a side contact - 
     // the old head-vs-top compare dropped him below the wall entirely,
     // and the next floor clamp teleported him onto its top.
     if (feet < bot && s.pos.y > bot && s.pos.y - bot < Math.min(px, pz)) {
@@ -265,7 +265,7 @@ export class SolidWorld {
   }
 
   /** Least-penetration horizontal push out of a face, plus the velocity
-   *  kill into it — sliding along walls stays free. */
+   *  kill into it - sliding along walls stays free. */
   // oxlint-disable-next-line max-params -- the collision solve wants the resolved local frame, not a re-derived options bag
   private pushOut(s: MS, c: StructureCollider, lx: number, lz: number, px: number, pz: number, impact?: { v: number }): void {
     // oxlint-disable-next-line init-declarations -- both branches assign
@@ -281,7 +281,7 @@ export class SolidWorld {
     }
     s.pos.x += pushX + Math.sign(pushX) * SKIN;
     s.pos.z += pushZ + Math.sign(pushZ) * SKIN;
-    // Kill velocity into the face — sliding along walls stays free.
+    // Kill velocity into the face - sliding along walls stays free.
     const nx = px < pz ? Math.sign(pushX) * c.cos : -Math.sign(pushZ) * c.sin;
     const nz = px < pz ? Math.sign(pushX) * c.sin : Math.sign(pushZ) * c.cos;
     const dot = s.vel.x * nx + s.vel.z * nz;
@@ -292,7 +292,7 @@ export class SolidWorld {
 /** Blast LOS check shared by the server's damage funnel and the client's
  *  blast prediction: is the straight line blast→target chest blocked by a
  *  structure? A blast point sitting INSIDE a collider (shell popped at a
- *  wall face) reports t≈0 — step past those contacts rather than calling
+ *  wall face) reports t≈0 - step past those contacts rather than calling
  *  every same-side target occluded. */
 export function blastOccluded(
   blastPos: { x: number; y: number; z: number },

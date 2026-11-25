@@ -10,12 +10,12 @@ describe('scenario: wildlife raze a deployable', () => {
     room.deployables.handleDeploy(bot.id, 'turret', { x: 41, y: 31, z: 0 });
     expect(w.count('deploySpawn')).toBe(1);
     for (let i = 0; i < 1200; i++) {
-      // freeze, not pin — a live brain culls all four crawlers before
+      // freeze, not pin - a live brain culls all four crawlers before
       // they ever reach the turret, and the deployable outlives its meal.
       freeze(room, bot.id, { x: 40, y: 31, z: 0 });
       step(room, 1);
     }
-    // 60hp turret vs crawler bites — either it's gone or well chewed.
+    // 60hp turret vs crawler bites - either it's gone or well chewed.
     expect(w.count('deployGone')).toBeGreaterThan(0);
   });
 });

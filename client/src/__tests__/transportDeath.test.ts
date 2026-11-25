@@ -2,7 +2,7 @@ import { describe, it, expect, vi } from 'vitest';
 import type { ConnectionConfig } from '../networking/WebSocketConnection.js';
 import { WebTransportGameTransport } from '../networking/tiersWebTransport.js';
 
-// Transport death contract — the 64KB-carry silent-death bug: a lane must
+// Transport death contract - the 64KB-carry silent-death bug: a lane must
 // NEVER go dead without first firing onDisconnect. If it does, the tier
 // manager never reprobes and sends black-hole forever.
 //
@@ -64,7 +64,7 @@ describe('WebTransport lane-death contract', (): void => {
     expect(t.connected()).toBe(false);
   });
 
-  it('a legit oversized frame no longer silently disconnects — it declares dead', async (): Promise<void> => {
+  it('a legit oversized frame no longer silently disconnects - it declares dead', async (): Promise<void> => {
     const { config, stream } = await connectWt();
     // The bug: a >64KB gameState line silently disconnected. Now: guard is
     // 4MB AND the overflow declares dead so the tier reprobes.
@@ -97,7 +97,7 @@ describe('WebTransport lane-death contract', (): void => {
     expect(config.onDisconnect).toHaveBeenCalledWith(1006, 'webtransport closed: Error quic reset');
   });
 
-  it('datagram lane ending degrades to reliable-only — the session lives', async (): Promise<void> => {
+  it('datagram lane ending degrades to reliable-only - the session lives', async (): Promise<void> => {
     const { config, t, dgrams } = await connectWt();
     dgrams.ctrl.close();
     await flush();
@@ -114,7 +114,7 @@ describe('WebTransport lane-death contract', (): void => {
     expect(config.onDisconnect).toHaveBeenCalledTimes(1);
   });
 
-  it('deliberate disconnect() stays silent — teardown must not impersonate a drop', async (): Promise<void> => {
+  it('deliberate disconnect() stays silent - teardown must not impersonate a drop', async (): Promise<void> => {
     const { t, config } = await connectWt();
     t.disconnect();
     await flush();

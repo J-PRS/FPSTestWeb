@@ -4,7 +4,7 @@ import { HeldCrown } from '../entities/heldCrown.js';
 import { decomposeTokens, tokenTier } from '../../../shared/pickups.js';
 import { EMIT_GAIN } from '../core/config.js';
 
-// Beam shafts take the lerp-only tier color (no EMIT_GAIN — that's what
+// Beam shafts take the lerp-only tier color (no EMIT_GAIN - that's what
 // kept them off the lightsaber look); the core/glow ride the boosted emit.
 const _emitHex = (tierColor: number): number =>
   new THREE.Color(tierColor).lerp(new THREE.Color(0xFF_FF_FF), 0.33).multiplyScalar(EMIT_GAIN).getHex();
@@ -13,7 +13,7 @@ const shaftHex = (tierColor: number): number =>
 
 // HeldCrown turns a held number into the orbiting denomination pile +
 // beam: coin count must match decomposeTokens, beam takes the TOP tier's
-// color, and rebuilds only happen on value change — the same set() called
+// color, and rebuilds only happen on value change - the same set() called
 // per frame must be a no-op.
 const coinCount = (c: HeldCrown): number => c.group.children.filter((o): boolean => o instanceof THREE.Group).length;
 // Coins are Groups; beams are Meshes riding the same group.
@@ -50,7 +50,7 @@ describe('HeldCrown', () => {
     expect(beamColors(c)).toEqual([shaftHex(tokenTier(27).color), shaftHex(tokenTier(3).color)]);
   });
 
-  it('two purples count as two purples — total value, not top tier', () => {
+  it('two purples count as two purples - total value, not top tier', () => {
     const scene = new THREE.Scene();
     const c = new HeldCrown(scene);
     c.set(54); // 27 + 27 → two purple coins, not one
@@ -92,7 +92,7 @@ describe('HeldCrown', () => {
     c.set(10);
     c.follow(new THREE.Vector3(5, 10, 7), 2.2);
     expect(c.group.position.y).toBeCloseTo(10 + 2.2 + 0.45);
-    expect(c.group.rotation.x).toBe(0); // scene-rooted — never inherits body pitch/roll
+    expect(c.group.rotation.x).toBe(0); // scene-rooted - never inherits body pitch/roll
     expect(c.group.rotation.z).toBe(0);
   });
 

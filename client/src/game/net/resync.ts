@@ -1,4 +1,4 @@
-// Alt-tab catch-up — a hidden tab throttles rAF to ~1fps while the wire
+// Alt-tab catch-up - a hidden tab throttles rAF to ~1fps while the wire
 // keeps delivering in real time, so the backgrounded interval piles up as
 // client-side prediction debt (CFWK corrections + stale shells/fx). The
 // fix is the player's proposal: don't rewind, refetch. On regain after a
@@ -7,7 +7,7 @@
 
 import type { NetCtx } from './ctx.js';
 
-// Below this the normal prediction paths already bridge the gap fine —
+// Below this the normal prediction paths already bridge the gap fine - 
 // resync is for real alt-tabs, not a quick task switch.
 const HIDDEN_RESYNC_MS = 3000;
 
@@ -20,14 +20,14 @@ export function msSinceRebase(): number {
   return lastRebaseAt === 0 ? Infinity : performance.now() - lastRebaseAt;
 }
 
-/** Volatile visuals can't be trusted after a backlog — shells the client
+/** Volatile visuals can't be trusted after a backlog - shells the client
  *  fast-forwarded blind and fx that spawned (and slow-mo decayed at 5%
  *  speed) while the tab was hidden. Kill them; authoritative state
  *  (gameState/rosters/resync reply) re-seeds truth. Local shells stay. */
 export function dropVolatileWorldFx(w: { projectiles: { isRemote: boolean; dispose(): void }[]; explosions: { dispose(): void }[]; implosions: { dead: boolean }[] }): number {
   lastRebaseAt = performance.now();
   let dropped = 0;
-  // Splice in place — the dump/debug ctx captured world.projectiles by
+  // Splice in place - the dump/debug ctx captured world.projectiles by
   // reference at wire-up; rebinding the array leaves every such holder
   // reading a frozen list forever (the "0 live" artifact after resync).
   for (let i = w.projectiles.length - 1; i >= 0; i -= 1) {
@@ -58,20 +58,20 @@ export function wireResync(ctx: NetCtx): void {
     if (hiddenMs < HIDDEN_RESYNC_MS) {return;}
     if (deps.world.playbackMode) {return;}
 
-    // Purge even while disconnected — the socket often dies during the
+    // Purge even while disconnected - the socket often dies during the
     // hidden stretch ("CONNECTION LOST" on return) and gating the purge
     // on isConnected() let the whole backlog survive into reconnect.
     const dropped = dropVolatileWorldFx(deps.world);
     if (!networkManager.isConnected()) {
-      deps.logger.warn(`[Resync] hidden ${(hiddenMs / 1000).toFixed(1)}s offline — dropped ${dropped} remote shells`);
+      deps.logger.warn(`[Resync] hidden ${(hiddenMs / 1000).toFixed(1)}s offline - dropped ${dropped} remote shells`);
       return;
     }
 
-    // A correction arriving now must hard-snap to the echoed state —
+    // A correction arriving now must hard-snap to the echoed state - 
     // replaying the journaled inputs of the whole hidden interval is the
     // visible "rewinding" storm.
     networkManager.dropInputJournal();
     networkManager.sendResync();
-    deps.logger.warn(`[Resync] hidden ${(hiddenMs / 1000).toFixed(1)}s — dropped ${dropped} remote shells, requested world-state replay`);
+    deps.logger.warn(`[Resync] hidden ${(hiddenMs / 1000).toFixed(1)}s - dropped ${dropped} remote shells, requested world-state replay`);
   });
 }

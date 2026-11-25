@@ -23,25 +23,25 @@ const _r = new THREE.Vector3();
 const _u = new THREE.Vector3();
 const _traceT = { t: 0 };
 
-// The strand table — each fires its own jagged path with its own palette:
+// The strand table - each fires its own jagged path with its own palette:
 // stacked violet/blue/gold is the overloaded-plasma read, and each beam
 // rolls its own jag so the three never run the same route.
 const STRANDS = [
-  // Main bolt — fat violet corona, gold-hot core, wild but still a spine.
+  // Main bolt - fat violet corona, gold-hot core, wild but still a spine.
   { girth: 2.2, jag: 1.5, tipR: 0, tipU: 0,
     tint: { glow: 0x7A_30_FF, core: 0xFF_E8_9A, chain: 0xB0_80_FF, hit: 0xFF_C0_40, sparkTop: 0x8F_60_FF } },
-  // Blue whip — thin, wildest jag, tip fans off the contact like a stray arc.
+  // Blue whip - thin, wildest jag, tip fans off the contact like a stray arc.
   { girth: 0.85, jag: 2.4, tipR: 0.4, tipU: 0.18,
     tint: { glow: 0x30_60_FF, core: 0xD8_EC_FF, chain: 0xB0_80_FF, hit: 0xAA_DD_FF, sparkTop: 0x80_C0_FF } },
-  // Gold arc — mid strand fanning low, the hot second hit.
+  // Gold arc - mid strand fanning low, the hot second hit.
   { girth: 1.25, jag: 1.9, tipR: -0.4, tipU: -0.12,
     tint: { glow: 0xB0_40_FF, core: 0xFF_D8_66, chain: 0xB0_80_FF, hit: 0xFF_C0_40, sparkTop: 0xFF_AA_33 } },
 ] as const;
-const LANCE_BURN = 0.34; // discharge crackles ~1/3s — the LG's 90ms tick-fade reads as a flick
+const LANCE_BURN = 0.34; // discharge crackles ~1/3s - the LG's 90ms tick-fade reads as a flick
 
-// Strand tips fan around the contact — the storm converges on the
+// Strand tips fan around the contact - the storm converges on the
 // hitpoint, not a laser-straight line. On an air miss the bolts
-// instead die RAGGED — each strand bleeds out at a different depth
+// instead die RAGGED - each strand bleeds out at a different depth
 // on the same tight line.
 function fireLanceStrands(strs: LightningBeam[], cam: THREE.Camera, landed: boolean, biting: boolean, hitT: number): void {
   cam.updateMatrixWorld();
@@ -64,7 +64,7 @@ export function createShocklance(deps: CombatDeps, hooks: LightningHooks): { lan
   let strands: LightningBeam[] | null = null;
 
   // Layered discharge at the contact: the beams' own glow+fountains,
-  // a jagged 'arc' blast for the big arcs, plus the spark puff —
+  // a jagged 'arc' blast for the big arcs, plus the spark puff -
   // stacked so the hitpoint reads as a small lightning storm.
   function hitBurst(): void {
     deps.lazyEffects().spawnImpact(_lgHit, _lgD);
@@ -78,7 +78,7 @@ export function createShocklance(deps: CombatDeps, hooks: LightningHooks): { lan
       lifeMin: 0.12, lifeMax: 0.4, sizeScale: 1.4,
       colA: [0.55, 0.35, 1], colB: [1, 0.85, 0.4], additive: true,
     });
-    // Zap-flavored connect: the lance's own burst sample pitched down —
+    // Zap-flavored connect: the lance's own burst sample pitched down -
     // the generic 'impact' thud read as a dull whack after the zap fire.
     sfx.at(_lgHit, 'UL_Short_burst_6', 0.5, 0.7);
     screenShake.add(0.22);
@@ -105,11 +105,11 @@ export function createShocklance(deps: CombatDeps, hooks: LightningHooks): { lan
     const landed = hitT < LANCE_RANGE;
     const biting = hitTarget !== null || hitPlayerId !== null;
 
-    player.lastFireAt = performance.now(); // decloak-on-fire — same rule as every shot
+    player.lastFireAt = performance.now(); // decloak-on-fire - same rule as every shot
     sfx.shoot(WeaponType.Shocklance);
 
-    // Beam start: the lance's OWN emitter node — the plasma ball between
-    // the tines — resolved through the same vmCam→NDC→world round-trip
+    // Beam start: the lance's OWN emitter node - the plasma ball between
+    // the tines - resolved through the same vmCam→NDC→world round-trip
     // the LG uses, so the bolt issues from the rendered tip pixel, sway
     // included. Third person anchors at the body prop's barrel instead.
     if (!(player.thirdPerson && player.muzzleWorld(_lanceMuzzle))
@@ -117,18 +117,18 @@ export function createShocklance(deps: CombatDeps, hooks: LightningHooks): { lan
       lgMuzzleAnchor(cam, _lanceMuzzle); // fixed-offset fallback until the node exists
     }
 
-    // Strand tips fan around the contact — the storm converges on the
+    // Strand tips fan around the contact - the storm converges on the
     // hitpoint, not a laser-straight line. On an air miss the bolts
-    // instead die RAGGED — each strand bleeds out at a different depth
-    // on the same tight line — and the farthest tip pops a small arc
+    // instead die RAGGED - each strand bleeds out at a different depth
+    // on the same tight line - and the farthest tip pops a small arc
     // burst: the charge dissipating into air, not stopping dead on an
     // invisible plane at 18m.
     fireLanceStrands(strs, cam, landed, biting, hitT);
-    deps.lazyViewModel()?.thrust(); // the jab — bolt rides the stab apex
+    deps.lazyViewModel()?.thrust(); // the jab - bolt rides the stab apex
     if (landed) {
       hitBurst();
     } else {
-      // Dissipation pop — the charge crackles out at the farthest reach.
+      // Dissipation pop - the charge crackles out at the farthest reach.
       deps.world.explosions.push(new Explosion(
         deps.lazyScene(), _tip, true, 0, deps.lazyTerrain(),
         2.4 / EXPLOSION_VFX_RADIUS, 0x90_50_FF, 'arc',
@@ -153,11 +153,11 @@ export function createShocklance(deps: CombatDeps, hooks: LightningHooks): { lan
       sfx.hitMarker(true);
     }
     // Remote players: the shotFired intent resolves on the server's
-    // beamSweep — the local hit marker still confirms the honest ray.
+    // beamSweep - the local hit marker still confirms the honest ray.
     if (hitPlayerId) {deps.lazyHud().showHitMarker();}
   }
 
-  // The storm burns ~0.34s (fadeTime) — tick alongside the LG's beam.
+  // The storm burns ~0.34s (fadeTime) - tick alongside the LG's beam.
   function tickBeam(dt: number): void {
     if (!strands) {return;}
     for (const b of strands) {b.update(dt);}

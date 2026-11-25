@@ -1,6 +1,6 @@
-# AO bake — produces w{N}_ao.png consumed as the baked mesh's `map`
+# AO bake - produces w{N}_ao.png consumed as the baked mesh's `map`
 # (albedo × AO composite, matching the old pipeline's LinearSRGB load).
-# Bakes onto the GLB's OWN unwrap — asserts UVs exist, never re-unwraps.
+# Bakes onto the GLB's OWN unwrap - asserts UVs exist, never re-unwraps.
 # Usage:
 #   blender -b --factory-startup -noaudio --python _tools/bake_ao.py -- <in.glb> <out.png> [size]
 import bpy, os, sys
@@ -20,7 +20,7 @@ bpy.context.view_layer.objects.active = meshes[0]
 if len(meshes) > 1:
     bpy.ops.object.join()
 gun = bpy.context.view_layer.objects.active
-assert gun.data.uv_layers, "GLB has no UV layer — unwrap upstream first"
+assert gun.data.uv_layers, "GLB has no UV layer - unwrap upstream first"
 
 mat = bpy.data.materials.new("aobake")
 mat.use_nodes = True
@@ -34,7 +34,7 @@ def node(t, x, y):
 out = node('ShaderNodeOutputMaterial', 600, 0)
 ao = node('ShaderNodeAmbientOcclusion', -200, 100)
 ao.inputs['Distance'].default_value = 0.5
-# Same floor the runtime bake uses — crevices go dark, never black.
+# Same floor the runtime bake uses - crevices go dark, never black.
 ramp = node('ShaderNodeValToRGB', 100, 100)
 ramp.color_ramp.elements[0].color = (0.25, 0.25, 0.25, 1)
 ramp.color_ramp.elements[1].color = (1, 1, 1, 1)

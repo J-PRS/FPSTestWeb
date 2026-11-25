@@ -3,7 +3,7 @@ from PIL import Image
 
 SRC_ROOT = os.path.join(os.path.dirname(__file__), '..', 'screenshots')
 OUT_DIR = os.path.dirname(os.path.abspath(__file__))
-# Class tabs come first — the loadout read is the point of this gallery.
+# Class tabs come first - the loadout read is the point of this gallery.
 # (tab id, src subdir, web subdir)
 TABS = [
     ('light',  'poses-light',  'poses-light'),
@@ -13,7 +13,7 @@ TABS = [
 ]
 # Legacy reference sets stay below the tabs, collapsed.
 LEGACY = [
-    ('poses-ual2', 'poses-ual2', 'UAL2 — ski, jet, slide'),
+    ('poses-ual2', 'poses-ual2', 'UAL2 - ski, jet, slide'),
     ('poses-man', 'poses-man', 'Mannequin (UAL)'),
 ]
 
@@ -80,7 +80,7 @@ details.old{{margin-top:20px}} details.old summary{{color:#7a8aa0;font-size:13px
 @media (max-width:520px){{#lb .nav{{display:none}}}}
 </style></head><body>
 <h1>KRIBES pose gallery</h1>
-<p style="color:#7a8aa0;margin-top:0">Tap a pose to zoom — swipe or arrows to move.</p>
+<p style="color:#7a8aa0;margin-top:0">Tap a pose to zoom - swipe or arrows to move.</p>
 <div class="tabs">{''.join(tab_buttons)}</div>
 {''.join(tab_panels)}
 {''.join(sections)}
@@ -90,7 +90,7 @@ let cards=[];
 const lb=document.getElementById('lb'),im=lb.querySelector('img'),cap=lb.querySelector('.cap');
 let i=0;
 function show(n){{i=(n+cards.length)%cards.length;const c=cards[i];im.src=c.dataset.full;cap.textContent=c.querySelector('span').textContent;}}
-// Tab switch rescopes the card list — swipe/arrows stay inside the class.
+// Tab switch rescopes the card list - swipe/arrows stay inside the class.
 document.querySelectorAll('.tab').forEach(b=>b.addEventListener('click',()=>{{
  document.querySelectorAll('.tab').forEach(x=>x.classList.toggle('on',x===b));
  document.querySelectorAll('.tpanel').forEach(p=>p.hidden=p.id!=='t-'+b.dataset.t);

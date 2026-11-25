@@ -1,9 +1,9 @@
 /**
- * creatureSpawn — CreatureSim's spawn + target-selection family, split
+ * creatureSpawn - CreatureSim's spawn + target-selection family, split
  * so CreatureSim stays about tick/edge cadence. Everything here answers
  * "who can creatures see" (alive + uncloaked players + deployable
  * gnawables), "who does a new creature pull toward", and "where does it
- * appear" — including the committed target snapshot that keeps server
+ * appear" - including the committed target snapshot that keeps server
  * and client replays on the same aim point.
  */
 import { type Heightfield, hmHeight, hmChord } from '../../shared/heightfield.ts';
@@ -35,11 +35,11 @@ export interface SpawnHost {
 }
 
 export function alivePlayers(h: SpawnHost, out: { id: string; pos: SimVec }[] = []): { id: string; pos: SimVec }[] {
-  // Caller-owned scratch (same rule as ballSpawn.alivePlayers) — reused
+  // Caller-owned scratch (same rule as ballSpawn.alivePlayers) - reused
   // per tick instead of churning a roster of {id,pos} objects.
   let n = 0;
   for (const [id, p] of h.players.getAllPlayers()) {
-    // Firing decloaks — a cloaked shooter is fodder for the reveal
+    // Firing decloaks - a cloaked shooter is fodder for the reveal
     // window, same rule the ball sim and bot senses apply.
     if (!p.isDead && (!(p.status & STATUS.CLOAK) || shootRevealed(p.lastFireSim, simNow()))) {
       const e = out[n] ?? (out[n] = { id: '', pos: { x: 0, y: 0, z: 0 } });
@@ -52,7 +52,7 @@ export function alivePlayers(h: SpawnHost, out: { id: string; pos: SimVec }[] = 
   return out;
 }
 
-/** Nearest alive, uncloaked target — the fodder rule. */
+/** Nearest alive, uncloaked target - the fodder rule. */
 export function nearestPlayer(c: SimBeing, alive: { id: string; pos: SimVec }[]): { id: string; pos: SimVec } | null {
   let best: { id: string; pos: SimVec } | null = null;
   let bestD = Infinity;
@@ -78,7 +78,7 @@ export function spawnCrawler(h: SpawnHost, near: SimVec, species: string): SimBe
   const c: SimBeing = fam.make(id, { x, y: gy, z }, uber, seed, species);
   c.y = gy + fam.lift(c);
   // Negative offset pushes this crawler's first retarget into its own
-  // bucket instead of the spawn tick — the spread survives every reset.
+  // bucket instead of the spawn tick - the spread survives every reset.
   h.brain.seedBuckets(c.id);
   c.targetId = nearestPlayer(c, alivePlayers(h))?.id ?? null;
   h.snapTarget(c);
@@ -92,7 +92,7 @@ export function spawnCrawler(h: SpawnHost, near: SimVec, species: string): SimBe
   return c;
 }
 
-/** Freeze the pounce/chase aim into the sim — same rationale as
+/** Freeze the pounce/chase aim into the sim - same rationale as
  *  BallSim.snapTarget: both sides steer at THIS snapshot, not the
  *  moving player. */
 export function snapTarget(h: SpawnHost, c: SimBeing): void {

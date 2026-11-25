@@ -1,12 +1,12 @@
 /**
- * Capper genome sweep — random-samples BOT_TUNING, scores each genome on
+ * Capper genome sweep - random-samples BOT_TUNING, scores each genome on
  * the real cap-run loop (grab time, carry time, transit speed, banked
  * mechanical energy), and writes a CSV + a best-config printout.
  *
  *   cd server_bun && bun ../_tools/sweeps/capperSweep.ts [--genomes 24] [--trials 2] [--seed 1] [--budget 120]
  *
  * 'spawn bunch of cappers with random attributes and see which get the
- * best capping times' — this is that, with a fitness column. Re-run with
+ * best capping times' - this is that, with a fitness column. Re-run with
  * --seed N for a different draw; winners get folded back into BOT_TUNING
  * defaults or drive a CMA-ES pass later.
  */
@@ -32,7 +32,7 @@ const MAPS = ['oasis', 'broadside_nef', 'escalade', 'raindance_nef', 'katabatic'
 });
 
 // Genome dims: [dotted BOT_TUNING path, min, max]. Bounds are sane ranges
-// around the defaults — the sweep may find the interesting corner.
+// around the defaults - the sweep may find the interesting corner.
 type Dim = [path: string, lo: number, hi: number];
 const DIMS: Dim[] = [
   ['moves.jetHoldBase', 0.1, 1.5],
@@ -91,7 +91,7 @@ function set(path: string, v: number): void {
   obj[last] = v;
 }
 
-// Deterministic RNG — a sweep must be replayable.
+// Deterministic RNG - a sweep must be replayable.
 function mulberry32(seed: number): () => number {
   let a = seed >>> 0;
   return () => {
@@ -114,17 +114,17 @@ const GENS = arg('gens', 0);   // >0 = evolution mode (no flat random phase)
 const POP = arg('pop', 4);     // children per generation
 const ELITES = Math.max(1, Math.floor(POP / 4));
 const USE_KAT = process.argv.includes('--kat'); // --kat restricts to katabatic only
-// --lap: checkpoint-circuit mode — the capper laps an 800m square chasing a
+// --lap: checkpoint-circuit mode - the capper laps an 800m square chasing a
 // teleporting flag on raindance at 1.0x and 1.5x vertical gain. Fitness is
 // lap pace: approach AND departure economy in one number.
 const LAP = process.argv.includes('--lap');
 const MAP_LIST = LAP ? MAPS.filter(m => m.name === 'raindance_nef') : (USE_KAT ? MAPS.filter(m => m.name === 'katabatic') : MAPS);
 const LAP_SCALES = [1.0, 1.5];
 
-/** Fitness: a cap is mandatory, then shorter is better — total latency
+/** Fitness: a cap is mandatory, then shorter is better - total latency
  *  is grab+transit; banked E is the tiebreak (fast AND efficient). */
 function fitness(s: RunStat): number {
-  if (!s.caps) return -s.grabT - 1e4; // never capped — distance-to-grab is the signal
+  if (!s.caps) return -s.grabT - 1e4; // never capped - distance-to-grab is the signal
   return s.caps * 1e4 + s.avgSpeed * 20 - (s.grabT + s.carryT) - s.avgE * 0.5;
 }
 
@@ -147,7 +147,7 @@ function evaluate(genes: number[], tag: string): void {
       if (LAP) {
         for (const hs of LAP_SCALES) {
           const st = measureLap(m.f, m as unknown as Record<string, unknown>, { simBudgetS: BUDGET, heightScale: hs, tag: `${tag}:${m.name}@${hs}` });
-          // One cap-chase circuit ~3.2km; lap pace is the honest number —
+          // One cap-chase circuit ~3.2km; lap pace is the honest number - 
           // banked E the tiebreak. No laps = the genome never corners.
           const fit = st.laps * 1e4 + st.avgSpeed * 40 - (st.avgLap || st.legTimes.reduce((a, b) => a + b, 0)) - st.avgE * 0.3;
           results.push({ genes: genes.slice(), stat: { grabT: st.legTimes[0] ?? 0, carryT: st.avgLap, pathM: st.avgSpeed * BUDGET, avgSpeed: st.avgSpeed, avgE: st.avgE, caps: st.laps }, fit });
@@ -182,7 +182,7 @@ evaluate(defaults.slice(), 'baseline');
 if (GENS > 0) {
   // (μ/μ,λ) evolution strategy: children drawn ~N(mean, sigma) around
   // the current best region; mean recenters on the top quartile each
-  // generation and sigma anneals — local refinement after the random
+  // generation and sigma anneals - local refinement after the random
   // phase maps the terrain. True CMA-ES adds covariance; this is the
   // cheap diagonal version.
   const mean = defaults.slice();

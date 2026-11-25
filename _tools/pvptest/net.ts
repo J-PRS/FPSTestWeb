@@ -1,5 +1,5 @@
 /**
- * Headless transport adapters — give _tools bots the same three netcode-v2
+ * Headless transport adapters - give _tools bots the same three netcode-v2
  * tiers the browser negotiates (wt → rtc → ws), behind one socket shape.
  * Lets the fleet load-test each tier and verify the scoreboard NET column.
  *
@@ -18,7 +18,7 @@ import { createRequire } from 'module';
 
 export type Tier = 'ws' | 'rtc' | 'wt';
 
-// Native deps live in server_bun/package.json — this tree has no root
+// Native deps live in server_bun/package.json - this tree has no root
 // node_modules, so resolve them from there rather than requiring a
 // duplicate install.
 const serverRequire = createRequire(require('path').resolve(import.meta.dir, '../../server_bun/package.json'));
@@ -62,7 +62,7 @@ function wsSocket(wsUrl: string): BotSocket {
 
 // ---------- RTC ----------
 async function rtcSocket(wsUrl: string): Promise<BotSocket> {
-  // Server's own dep — same native module the RtcServer loads lazily.
+  // Server's own dep - same native module the RtcServer loads lazily.
   const nd = serverRequire('node-datachannel');
   const signalUrl = wsUrl.replace(/\/ws$/, '/rtcs');
   let iceServers: { hostname: string; port: number; relayer?: boolean }[] = [];
@@ -70,7 +70,7 @@ async function rtcSocket(wsUrl: string): Promise<BotSocket> {
     const cfg = await (await fetch(`${httpBase(wsUrl)}/rtcconfig`)).json();
     if (Array.isArray(cfg?.iceServers)) {
       // /rtcconfig speaks RTCIceServer ({urls:'stun:host:port'}); libdatachannel
-      // wants {hostname,port} records — an untranslated object silently
+      // wants {hostname,port} records - an untranslated object silently
       // breaks pc creation before any signaling happens.
       for (const e of cfg.iceServers) {
         const urls = Array.isArray(e?.urls) ? e.urls : (e?.urls ? [e.urls] : []);
@@ -80,27 +80,27 @@ async function rtcSocket(wsUrl: string): Promise<BotSocket> {
         }
       }
     }
-  } catch { /* no config — host candidates only, fine on LAN */ }
+  } catch { /* no config - host candidates only, fine on LAN */ }
 
   const pc = new nd.PeerConnection('bot', { iceServers });
-  // Channels MUST exist before setLocalDescription — on a media-less PC the
+  // Channels MUST exist before setLocalDescription - on a media-less PC the
   // offer has no m-section and libdatachannel segfaults (verified).
   const game = pc.createDataChannel('game', { unordered: true, maxRetransmits: 0 });
-  const ctrl = pc.createDataChannel('ctrl'); // reliable+ordered — join, claims
+  const ctrl = pc.createDataChannel('ctrl'); // reliable+ordered - join, claims
 
   // Mirror the browser path: wait for ICE gathering to finish so the offer
   // carries all candidates, then answer over the signaling socket.
   await new Promise<void>((res, rej) => {
     const t = setTimeout(() => res(), 2000); // don't hang if gathering stalls
     pc.onGatheringStateChange((s: string) => { if (s === 'complete') { clearTimeout(t); res(); } });
-    // NB: no-arg — explicit 'offer'/'answer' segfaults libdatachannel on
+    // NB: no-arg - explicit 'offer'/'answer' segfaults libdatachannel on
     // Windows (same trap RtcServer hits with 'answer').
     pc.setLocalDescription();
   });
 
   const answer = await new Promise<{ sdp: string }>((res, rej) => {
     const sig = new WebSocket(signalUrl);
-    // Server-side ICE gathering (STUN) stretches the answer window — a
+    // Server-side ICE gathering (STUN) stretches the answer window - a
     // short timeout would probe-fail exactly when srflx matters most.
     const t = setTimeout(() => rej(new Error('rtc signal timeout')), 12000);
     sig.onmessage = (ev) => {
@@ -151,16 +151,16 @@ async function rtcSocket(wsUrl: string): Promise<BotSocket> {
 
 // ---------- WT ----------
 async function wtSocket(wsUrl: string): Promise<BotSocket> {
-  // ESM-only package — its exports map rejects require()/resolve(), so
+  // ESM-only package - its exports map rejects require()/resolve(), so
   // point the dynamic import straight at server_bun's installed file.
   const wtb = await import(new URL('../../server_bun/node_modules/@webtransport-bun/webtransport/dist/index.js', import.meta.url).href);
   const info = await (await fetch(`${httpBase(wsUrl)}/wthash`)).json();
   if (!info?.enabled || !info.port || !info.sha256) throw new Error('wt not enabled on server');
-  // 'localhost' can resolve to ::1 while the QUIC listener sits on IPv4 —
+  // 'localhost' can resolve to ::1 while the QUIC listener sits on IPv4 - 
   // normalize to the literal loopback (dev boxen are always IPv4 here).
   const host = new URL(httpBase(wsUrl)).hostname === 'localhost' ? '127.0.0.1' : new URL(httpBase(wsUrl)).hostname;
   // FIXME(upstream): napi client path panics in rustls CryptoProvider
-  // init on win32 without insecureSkipVerify — hash pinning is still
+  // init on win32 without insecureSkipVerify - hash pinning is still
   // passed, and the native side may honor it even with verify off.
   const session = await wtb.connect(`https://${host}:${info.port}`, {
     tls: { insecureSkipVerify: true },
@@ -196,7 +196,7 @@ async function wtSocket(wsUrl: string): Promise<BotSocket> {
   return sock;
 }
 
-/** Open a socket on the requested tier — resolves only once the session is
+/** Open a socket on the requested tier - resolves only once the session is
  *  live. Throws on failure: no silent fallback, the point is exercising
  *  THAT tier. */
 export async function openSocket(wsUrl: string, tier: Tier): Promise<BotSocket> {

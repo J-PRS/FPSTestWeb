@@ -7,7 +7,7 @@
 
 ## Executive Summary
 
-This report compares four systems programming languages—Go, Rust, Zig, and Nim—for building efficient server applications. Each language offers different trade-offs between performance, developer experience, ecosystem maturity, and production readiness.
+This report compares four systems programming languages - Go, Rust, Zig, and Nim - for building efficient server applications. Each language offers different trade-offs between performance, developer experience, ecosystem maturity, and production readiness.
 
 **Key Findings:**
 - **Go** and **Rust** are the clear leaders for production server workloads
@@ -31,9 +31,9 @@ This report compares four systems programming languages—Go, Rust, Zig, and Nim
 - Channels provide safe communication between goroutines
 
 **Developer Experience**
-- Fast compilation—large codebases compile in seconds
+- Fast compilation - large codebases compile in seconds
 - Single binary deployment with no runtime dependencies
-- Language simplicity—fits in your head, no hidden complexity
+- Language simplicity - fits in your head, no hidden complexity
 - Excellent standard library: `net/http`, `database/sql`, `encoding/json`
 
 **Performance**
@@ -102,7 +102,7 @@ This report compares four systems programming languages—Go, Rust, Zig, and Nim
 
 - **Ultimo:** O(1) routing (constant time regardless of route count), regression-guarded in CI
 - **RustAPI:** Three-tier execution paths (ultra fast/fast/full) for minimal overhead
-- **Tako:** Batteries included—middleware, auth, metrics, signals, queues, graceful shutdown
+- **Tako:** Batteries included - middleware, auth, metrics, signals, queues, graceful shutdown
 
 ### Best Use Cases
 
@@ -169,9 +169,9 @@ This report compares four systems programming languages—Go, Rust, Zig, and Nim
 
 ### Weaknesses
 
-- **Alpha/beta stage**—rapidly changing APIs
-- **Small ecosystem**—limited libraries and tooling
-- **Limited TLS support**—still in development
+- **Alpha/beta stage** - rapidly changing APIs
+- **Small ecosystem** - limited libraries and tooling
+- **Limited TLS support** - still in development
 - **Not production-ready** for most enterprise use cases
 - Smaller community compared to Go/Rust
 
@@ -216,9 +216,9 @@ This report compares four systems programming languages—Go, Rust, Zig, and Nim
 
 ### Weaknesses
 
-- **Smaller ecosystem**—fewer libraries than Go/Rust
-- **Less mature**—smaller community, fewer production deployments
-- **Limited enterprise adoption**—not as battle-tested
+- **Smaller ecosystem** - fewer libraries than Go/Rust
+- **Less mature** - smaller community, fewer production deployments
+- **Limited enterprise adoption** - not as battle-tested
 - Some libraries marked as experimental
 
 ---

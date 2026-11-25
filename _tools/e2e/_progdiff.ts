@@ -1,5 +1,5 @@
 /**
- * _progdiff.ts — which program variants get CREATED post-veil.
+ * _progdiff.ts - which program variants get CREATED post-veil.
  * Snapshots renderer.info.programs at veil drop, diffs 12s later,
  * prints name+first-use cost attribution for the prewarm inventory.
  *   E2E_GPU=1 bun _tools/e2e/_progdiff.ts [--secs 45]

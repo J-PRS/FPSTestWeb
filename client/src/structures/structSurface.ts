@@ -1,20 +1,20 @@
-// structSurface — procedural surface treatment for structure materials.
+// structSurface - procedural surface treatment for structure materials.
 // One onBeforeCompile patch, applied per material: cast-pour mottle,
 // world-space panel seams, downward grime streaks, ledge dust, and a
-// roughness wobble. No UVs — everything keys off world pos + normal,
+// roughness wobble. No UVs - everything keys off world pos + normal,
 // so it works on lofts, merged spec boxes, anything with a standard
 // or lambert material.
 //
 // Modular by construction: applyStructSurface(material, recipe) is
-// idempotent and chains — it calls the previous onBeforeCompile first
+// idempotent and chains - it calls the previous onBeforeCompile first
 // and re-emits `#include <normal_fragment_begin>` so terrainBlend's
 // patch (same marker) composes unchanged. Weapons and glow meshes
-// never touch this — it only binds the materials you pass it.
+// never touch this - it only binds the materials you pass it.
 
 import * as THREE from 'three';
 
 export interface SurfaceRecipe {
-  /** Panel seam cell size in meters — 0 disables. */
+  /** Panel seam cell size in meters - 0 disables. */
   panel?: number;
   /** Cast-pour mottle amplitude (0-0.4). */
   mottle?: number;
@@ -48,7 +48,7 @@ const HEAD = /* glsl */ `
   }
 `;
 
-/** Bind the recipe to a material — returns the same material so
+/** Bind the recipe to a material - returns the same material so
  *  `const m = applyStructSurface(new MeshStandardMaterial(...))` reads
  *  like a normal declaration. `un` restores the previous patch. */
 export function applyStructSurface<T extends THREE.Material>(m: T, r: SurfaceRecipe = {}): T {
@@ -60,16 +60,16 @@ export function applyStructSurface<T extends THREE.Material>(m: T, r: SurfaceRec
   const grime = r.grime ?? 0.35;
   const dust = r.dust ?? 0.4;
 
-  // Inject at normal_fragment_begin — roughnessFactor doesn't exist until
+  // Inject at normal_fragment_begin - roughnessFactor doesn't exist until
   // roughnessmap_fragment (which runs AFTER color_fragment), and Lambert
   // never declares it at all (gate). color_fragment was the wrong site:
   // every patched standard material compiled an undeclared-identifier
-  // variant — the 'program not valid' burst at boot.
+  // variant - the 'program not valid' burst at boot.
   const isStd = m instanceof THREE.MeshStandardMaterial;
 
   const BODY = /* glsl */ `
   {
-    // Dominant-axis projection — walls get wall grids, floors get tile grids.
+    // Dominant-axis projection - walls get wall grids, floors get tile grids.
     vec3 san = abs(vSsN);
     vec2 suv = san.y > max(san.x, san.z) ? vSsW.xz : (san.x > san.z ? vSsW.zy : vSsW.xy);
     float ssMot = ssFbm(suv * 0.62 + vSsW.y * 0.31);
@@ -77,7 +77,7 @@ export function applyStructSurface<T extends THREE.Material>(m: T, r: SurfaceRec
     ${isStd ? 'roughnessFactor = clamp(roughnessFactor + (ssMot - 0.5) * 0.16, 0.05, 1.0);' : ''}
     ${panel > 0 ? /* glsl */ `
     {
-      // Panel seams — noise-broken thin grooves; the jitter keeps the
+      // Panel seams - noise-broken thin grooves; the jitter keeps the
       // grid from reading as a ruler.
       vec2 cell = suv / ${panel.toFixed(2)};
       vec2 e = min(fract(cell), 1.0 - fract(cell));
@@ -87,7 +87,7 @@ export function applyStructSurface<T extends THREE.Material>(m: T, r: SurfaceRec
     }` : ''}
     ${grime > 0 ? /* glsl */ `
     {
-      // Rain grime — streaks stretched 4:1 down the vertical axis, on
+      // Rain grime - streaks stretched 4:1 down the vertical axis, on
       // wall-facing fragments only.
       float wall = 1.0 - abs(vSsN.y);
       float st = ssFbm(vec2(suv.x * 2.4 + suv.y * 0.3, vSsW.y * 0.26));
@@ -95,7 +95,7 @@ export function applyStructSurface<T extends THREE.Material>(m: T, r: SurfaceRec
     }` : ''}
     ${dust > 0 ? /* glsl */ `
     {
-      // Ledge dust — pale deposit on up-facing surfaces, blotched.
+      // Ledge dust - pale deposit on up-facing surfaces, blotched.
       float upf = clamp(vSsN.y, 0.0, 1.0);
       diffuseColor.rgb += vec3(0.82, 0.78, 0.68) * upf * smoothstep(0.5, 0.85, ssFbm(suv * 1.6)) * ${dust.toFixed(2)} * 0.10;
     }` : ''}
@@ -110,14 +110,14 @@ export function applyStructSurface<T extends THREE.Material>(m: T, r: SurfaceRec
     shader.fragmentShader = shader.fragmentShader
       .replace('void main() {', `${HEAD}\nvoid main() {`)
       // Re-emit the include inside the body so later patches (terrainBlend
-      // targets the same marker) compose — both bodies run in order.
+      // targets the same marker) compose - both bodies run in order.
       .replace('#include <normal_fragment_begin>', `#include <normal_fragment_begin>\n${BODY}`);
   };
   m.needsUpdate = true;
   return m;
 }
 
-/** Unbind — restores the onBeforeCompile captured before our patch. */
+/** Unbind - restores the onBeforeCompile captured before our patch. */
 export function unbindStructSurface(m: THREE.Material): void {
   const prev = patched.get(m);
   if (prev !== undefined || patched.has(m)) {

@@ -1,4 +1,4 @@
-// AudioEngine — the whole sound system, zero assets: every SFX is
+// AudioEngine - the whole sound system, zero assets: every SFX is
 // synthesized Web Audio (no downloads, instant start, fits the retro look).
 //
 // Architecture: master gain -> compressor -> destination; three buses
@@ -7,7 +7,7 @@
 // fast shooter, way cheaper than PannerNode HRTF convolutions).
 //
 // Loops (ski scrape, jetpack, wind) are persistent nodes the game loop
-// drives with setTargetAtTime — smoother than re-triggering.
+// drives with setTargetAtTime - smoother than re-triggering.
 import * as THREE from 'three';
 import { settings } from './settings.js';
 import { dopplerRate, worldInput, freeInput } from './audioRoute.js';
@@ -18,18 +18,18 @@ export interface LoopHandle {
   stop(): void;
 }
 
-/** A persistent loop routed through the positional channel — caller
+/** A persistent loop routed through the positional channel - caller
  *  re-aims distance/pan per frame with setPos (moving remote players). */
 export interface PositionalLoop extends LoopHandle {
   setPos(pos: THREE.Vector3, emitVel?: THREE.Vector3): void;
 }
 
-const MAX_VOICES = 24;          // cap concurrent one-shots — beyond this, drop
-// Gunfire carries for hundreds of meters — ref 8m made a 100m shot
-// −22dB, i.e. silent. 16m keeps close shots loud without killing far ones.
+const MAX_VOICES = 24;          // cap concurrent one-shots - beyond this, drop
+// Gunfire carries for hundreds of meters - ref 8m made a 100m shot
+// -22dB, i.e. silent. 16m keeps close shots loud without killing far ones.
 const WORLD_REF_DIST = 16;      // meters at which a positional sound is ~full
 const WORLD_MAX_DIST = 260;     // beyond this, don't spawn the node at all
-// Air absorption: high frequencies die exponentially with distance —
+// Air absorption: high frequencies die exponentially with distance - 
 // real gunshots past ~80m are all low thump, no crack. Exponential
 // (not the old linear 1/(1+d/60), which left 7.5kHz alive at 100m and
 // made every shot sound adjacent). 30m→~8.5k, 100m→~1.9k, 200m→~500Hz.
@@ -45,14 +45,14 @@ export class AudioEngine {
   private sfx!: GainNode;
   world!: GainNode;
   private ui!: GainNode;
-  /** Menu duck chain — sfx/world route through duckLp→duckGain→master;
+  /** Menu duck chain - sfx/world route through duckLp→duckGain→master;
    *  the ESC overlay dips gain + collapses the top end ("in the next
    *  room"), while ui/VGS bypass it so menu feedback stays crisp. */
   private duckLp!: BiquadFilterNode;
   private duckGain!: GainNode;
   /** Live one-shots, FMOD-channel style: on overflow the cap steals the
    *  oldest strictly-lower-priority voice instead of refusing the new
-   *  sound — a firefight's world chatter must never silence a flag
+   *  sound - a firefight's world chatter must never silence a flag
    *  stinger or kill confirm. Prio tiers: 0 = world/positional,
    *  1 = self (own weapon, hurt, land), 2 = UI/stinger. */
   private voiceTab: { prio: number; at: number; node: AudioNode; chain?: GainNode }[] = [];
@@ -63,7 +63,7 @@ export class AudioEngine {
   listenerRight = new THREE.Vector3(1, 0, 0);
   listenerVel = new THREE.Vector3();
   /** Scratch pitch bend set by worldInput for the voice about to be
-   *  built — lets every recipe rate pick up Doppler without threading a
+   *  built - lets every recipe rate pick up Doppler without threading a
    *  param through each layer. Reset to 1 once the voice is built. */
   emitterPitch = 1;
 
@@ -76,10 +76,10 @@ export class AudioEngine {
     this.loadSamples();
   }
 
-  /** Decoded sample lookup — null until loadSamples resolves it. */
+  /** Decoded sample lookup - null until loadSamples resolves it. */
   sample(name: string): AudioBuffer | null { return this.buffers.get(name) ?? null; }
 
-  /** Fetch + decode the /sfx/*.ogg bank once. Failures stay silent —
+  /** Fetch + decode the /sfx/*.ogg bank once. Failures stay silent - 
    *  the synth fallbacks in sfx.ts cover every slot a sample misses. */
   private loadSamples(): Promise<void> {
     const { ctx } = this;
@@ -97,19 +97,19 @@ export class AudioEngine {
       'robot_die', 'equip', 'reload', 'ski_scrape', 'thud_big', 'cryst_bang',
       'ricochet1', 'ricochet2', 'ricochet3', 'whistle',
       'hg_throw', 'hg_clang', 'hg_tick',
-      // Bolt launcher voice — original Audiogen filenames kept so the
+      // Bolt launcher voice - original Audiogen filenames kept so the
       // source batch is greppable. Extension-qualified entries fetch
       // verbatim; bare names fetch <name>.ogg. Bank key = file stem.
       'g_loud-powerful-ballista-crossbow-shot_2_5865d',
       'g_powerful-deep-scifi-weapon-shot-game-sound_1_2fa9a',
-      // WARLORD announcer pack (VoiceBosch, CC-BY-SA 4.0) — the booth
+      // WARLORD announcer pack (VoiceBosch, CC-BY-SA 4.0) - the booth
       // voice: multi-kills ('annihilation' covers quad+), spree tiers,
       // first blood, precision kills.
       'announce_double.ogg', 'announce_triple.ogg', 'announce_annihilation.ogg',
       'announce_rampage.ogg', 'announce_dominating.ogg', 'announce_unstoppable.ogg',
       'announce_firstblood.ogg', 'announce_precision.ogg', 'announce_eradication.ogg',
       'announce_killshot.ogg',
-      // Shocklance zap — Laser Construction Kit, "Short bursts" folder.
+      // Shocklance zap - Laser Construction Kit, "Short bursts" folder.
       // Original filename kept so the source batch stays greppable.
       'UL_Short_burst_118.ogg',
     ];
@@ -121,7 +121,7 @@ export class AudioEngine {
     )).then((): undefined => undefined);
   }
 
-  /** Offline-rendering hook for the WAV dump pipeline — attaches a
+  /** Offline-rendering hook for the WAV dump pipeline - attaches a
    *  pre-made OfflineAudioContext instead of creating a live one.
    *  Resolves once the sample bank is decoded so renders use real clips. */
   attachOffline(ctx: BaseAudioContext): Promise<void> {
@@ -144,7 +144,7 @@ export class AudioEngine {
     this.sfx = ctx.createGain(); this.sfx.connect(this.duckLp);
     this.world = ctx.createGain(); this.world.connect(this.duckLp);
     this.ui = ctx.createGain(); this.ui.connect(this.master);
-    // 2s of white noise — the raw material for most SFX.
+    // 2s of white noise - the raw material for most SFX.
     const len = ctx.sampleRate * 2;
     this.noiseBuf = ctx.createBuffer(1, len, ctx.sampleRate);
     const d = this.noiseBuf.getChannelData(0);
@@ -185,7 +185,7 @@ export class AudioEngine {
   get context(): BaseAudioContext | null { return this.ctx; }
   get sfxBus(): GainNode | null { return this.ctx ? this.sfx : null; }
   get uiBus(): GainNode | null { return this.ctx ? this.ui : null; }
-  /** Post-compressor mix — everything the listener hears. Recording taps
+  /** Post-compressor mix - everything the listener hears. Recording taps
    *  here so the clip sounds like the game did. */
   get mixNode(): AudioNode | null { return this.compNode; }
 
@@ -221,12 +221,12 @@ export class AudioEngine {
   freeInput(g: GainNode): void { freeInput(g); }
 
   /** Offline-dump hook: live code releases voices via timers, which would
-   *  starve a batch of back-to-back renders — the dump resets instead. */
+   *  starve a batch of back-to-back renders - the dump resets instead. */
   resetVoices(): void { this.voiceTab = []; }
 
   /** Admit a voice; on a full pool, evict the oldest strictly-lower-
    *  priority one (silenced, not just uncounted). A full pool of
-   *  same-or-higher prio is the only refusal — the stinger tier
+   *  same-or-higher prio is the only refusal - the stinger tier
    *  effectively can't starve. */
   takeVoice(prio: number, node: AudioNode, chain?: GainNode): boolean {
     if (this.voiceTab.length >= MAX_VOICES && !this.evictLowerPrio(prio)) {return false;}
@@ -258,7 +258,7 @@ export class AudioEngine {
   get noise(): AudioBuffer | null { return this.noiseBuf; }
 
   /**
-   * Continuous noise loop with a filter — the raw material for ski, jetpack,
+   * Continuous noise loop with a filter - the raw material for ski, jetpack,
    * wind. intensity 0 silences it; the node stays alive (cheap to idle).
    */
   noiseLoop(type: BiquadFilterType, freq: number): LoopHandle | null {
@@ -280,7 +280,7 @@ export class AudioEngine {
     };
   }
 
-  /** Sample buffer loop (real jetpack/ski recordings) — same handle shape. */
+  /** Sample buffer loop (real jetpack/ski recordings) - same handle shape. */
   sampleLoop(name: string, rate = 1): LoopHandle | null {
     const buf = this.buffers.get(name);
     if (!this.ctx || !buf) {return null;}
@@ -301,7 +301,7 @@ export class AudioEngine {
 
   /** Positional loop: source → intensity gain → distance gain → lowpass →
    *  pan → world bus. `set` drives intensity, `setPos` re-aims the spatial
-   *  chain per frame — same math as worldInput but updatable. */
+   *  chain per frame - same math as worldInput but updatable. */
   worldLoop(kind: 'noise' | 'osc' | 'sample', arg: BiquadFilterType | OscillatorType | string, opt?: number): PositionalLoop | null {
     if (!this.ctx) {return null;}
     const c = this.ctx;
@@ -361,7 +361,7 @@ export class AudioEngine {
     };
   }
 
-  /** Oscillator loop (jetpack hum etc.) — set() drives gain + pitch bend. */
+  /** Oscillator loop (jetpack hum etc.) - set() drives gain + pitch bend. */
   oscLoop(type: OscillatorType, freq: number): LoopHandle | null {
     if (!this.ctx) {return null;}
     const c = this.ctx;

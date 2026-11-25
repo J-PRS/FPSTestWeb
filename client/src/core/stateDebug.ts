@@ -58,11 +58,11 @@ export interface StateDebugContext {
 
   world?: { mode?: string; localTeam?: string; teamScores?: { alpha: number; bravo: number } | null; ffaScores?: Map<string, number>; matchEndsAt?: number | null; playbackMode?: boolean; flagStates?: Record<string, 'home' | 'carried' | 'dropped' | undefined>; flagMarkers?: Map<string, { carrier: string | null }>; netPickups?: Map<number, { kind: string }> };
 
-  /** Offline bot referee — bot roster/teams for the diagnostics dump. */
+  /** Offline bot referee - bot roster/teams for the diagnostics dump. */
 
   teamBots?: () => { bots: { playerId: string; team: string; isDead: boolean; position: { x: number; y: number; z: number }; botHp?: number }[]; teamOf: Map<string, string>; over: string | null; scores: { alpha: number; bravo: number }; ffaScores: Map<string, number> } | null;
 
-  /** First-person viewmodel for the vm row in the diagnostics dump —
+  /** First-person viewmodel for the vm row in the diagnostics dump -
    *  group+mesh visibility answers "where's my gun" in one line. */
 
   viewModel?: { group: { visible: boolean }; activeWeapon: number; weapons: Map<number, { visible: boolean }> };
@@ -73,9 +73,9 @@ export interface StateDebugContext {
 
   getCamera?: () => THREE.Camera | null;
 
-  /** Net-driven creature replicas (crawler/scarab/rakk/…) for the
+  /** Net-driven creature replicas (crawler/scarab/rakk/...) for the
 
-   *  §4.7 fidelity hash — sim carries species/state/targetId. */
+   *  §4.7 fidelity hash - sim carries species/state/targetId. */
 
   netCreatures?: () => Iterable<{ netId: number; dead: boolean; uber: boolean; sim: { species: string; state: string; targetId: string | null; tx: number; ty: number; tz: number; tgtValid: boolean } | null }>;
 
@@ -95,9 +95,9 @@ const SNAPSHOT_COOLDOWN_MS = 5000; // Don't request snapshots more often than ev
 
 // Per-channel audit tolerances (shared/stateHash.ts FIELD_CHANNELS):
 
-//   sim  — position is async-snapshot comparison, 50m = obvious parking
+//   sim - position is async-snapshot comparison, 50m = obvious parking
 
-//   echo — health lags by up to one ~2Hz echo interval during heals
+//   echo - health lags by up to one ~2Hz echo interval during heals
 
 const POSITION_TOLERANCE = 50;
 
@@ -109,7 +109,7 @@ let pendingServerSnapshot: ((players: SnapshotPlayer[], timestamp: number) => vo
 
 
 
-// Alt+Q dump + battle log moved to diagDump.ts — noteKill re-exported
+// Alt+Q dump + battle log moved to diagDump.ts - noteKill re-exported
 
 // here so the kill handlers' import site stays stable.
 
@@ -121,7 +121,7 @@ export { noteKill } from './diagDump.js';
 
  *  formatting stay per-kind (semantic payload); the compare → streak →
 
- *  report loop is shared so a fix lands on every lane at once — the
+ *  report loop is shared so a fix lands on every lane at once - the
 
  *  five hand-copied loops used to drift a fix into one lane and let it
 
@@ -131,7 +131,7 @@ interface ReplicaLane {
 
   streak: number;
 
-  /** id+field keys diffed on the previous check — perKey lanes only. */
+  /** id+field keys diffed on the previous check - perKey lanes only. */
 
   prevKeys: Set<string>;
 
@@ -153,11 +153,11 @@ function laneCheck(lane: ReplicaLane, logger: ChildLogger, a: {
 
   detail: string;
 
-  /** Diff keys from kindFieldDiffs — perKey lanes escalate on repeats. */
+  /** Diff keys from kindFieldDiffs - perKey lanes escalate on repeats. */
 
   diffKeys?: Set<string> | null;
 
-  /** Same-id+field persistence instead of streak — for lanes whose
+  /** Same-id+field persistence instead of streak - for lanes whose
 
    *  derived fields churn at integrator boundaries (balls). */
 
@@ -201,11 +201,11 @@ lane.streak += 1;
 
   if (persistent) {
 
-    logger.warn(`[StateHash] ${a.name} DESYNC tick=${a.tick} ${detail} (persistent ${persistDesc} — ${a.warnWhy})`);
+    logger.warn(`[StateHash] ${a.name} DESYNC tick=${a.tick} ${detail} (persistent ${persistDesc} - ${a.warnWhy})`);
 
   } else {
 
-    logger.debug(`[StateHash] ${a.name} mismatch tick=${a.tick} ${detail} (transient — ${a.transientWhy})`);
+    logger.debug(`[StateHash] ${a.name} mismatch tick=${a.tick} ${detail} (transient - ${a.transientWhy})`);
 
   }
 
@@ -217,7 +217,7 @@ lane.streak += 1;
 
 /** The per-lane shape a fidelity check declares (C4 pilot): local-map
 
- *  extraction stays per-kind — everything else (hash → mismatch-gated
+ *  extraction stays per-kind - everything else (hash → mismatch-gated
 
  *  field diff → detail → laneCheck) runs through this one driver, so a
 
@@ -275,7 +275,7 @@ function runHashLane(lane: ReplicaLane, logger: ChildLogger, tick: number, serve
 
   if (localHash !== serverHash && serverFields) {
 
-    // The hash alone can't say WHAT diverged — diff the server's per-id
+    // The hash alone can't say WHAT diverged - diff the server's per-id
 
     // fields so the warn names the entry: a server-only id is a missed
 
@@ -423,7 +423,7 @@ function buildHashablePlayerMap(ctx: StateDebugContext): Map<string, { x: number
 
     const entry = hashableEntry(ctx.remotePlayers.get(id), playerData);
 
-    // No data = don't hash a FABRICATED player — a phantom (0,0,0)/100hp
+    // No data = don't hash a FABRICATED player - a phantom (0,0,0)/100hp
 
     // entry used to hide a genuinely missing replica behind a "server
 
@@ -449,7 +449,7 @@ function buildHashablePlayerMap(ctx: StateDebugContext): Map<string, { x: number
 
 // Join race: a fresh remote's first record defaults health to 100 while
 
-// the server already hashes their real (regen/damage-mutated) value —
+// the server already hashes their real (regen/damage-mutated) value -
 
 // first-seen wall time; ids younger than the window aren't diffed.
 
@@ -527,7 +527,7 @@ function diffPlayerFields(
 
   if (Math.max(dx, dy, dz) > POSITION_TOLERANCE) {
 
-    // Print BOTH positions, not just the delta — a frozen delta means one
+    // Print BOTH positions, not just the delta - a frozen delta means one
 
     // end parked (spawn/teleport desync), and you can't tell which end is
 
@@ -543,7 +543,7 @@ function diffPlayerFields(
 
   // echo channel: a live heal window is stale-low by up to an echo
 
-  // interval (~2hp) when the snapshot lands — real desyncs are >=9hp.
+  // interval (~2hp) when the snapshot lands - real desyncs are >=9hp.
 
   if (Math.abs(cp.health - sp.health) > HEALTH_TOLERANCE) {
 
@@ -627,7 +627,7 @@ function diffServerSnapshot(
 
     // A just-joined remote diffs its default record against a mutated
 
-    // server state — the join race, not desync. Roster-level mismatches
+    // server state - the join race, not desync. Roster-level mismatches
 
     // (missing on one end) still count; those have no grace story.
 
@@ -645,7 +645,7 @@ function diffServerSnapshot(
 
 
 
-/** Health is an echo field under combat — a remote taking hits mutates
+/** Health is an echo field under combat - a remote taking hits mutates
 
  *  faster than the ~2Hz echo interval, so in-flight deltas read as
 
@@ -653,9 +653,9 @@ function diffServerSnapshot(
 
  *  dropped event never does (the diff pass adopts server hp, so a real
 
- *  loss keeps diverging next check). Persistence — same id divergent on
+ *  loss keeps diverging next check). Persistence - same id divergent on
 
- *  consecutive detailed checks — is the desync signal; a lone sighting
+ *  consecutive detailed checks - is the desync signal; a lone sighting
 
  *  is in-flight traffic, logged at debug. */
 
@@ -867,7 +867,7 @@ function exposeDebugWindowFunctions(ctx: StateDebugContext): void {
 
       // Health lives in NetworkManager's player map, not on the render
 
-      // replica — hashing a hardcoded 100 made every compareState report
+      // replica - hashing a hardcoded 100 made every compareState report
 
       // show remote health as fiction.
 
@@ -983,7 +983,7 @@ function exposeDebugWindowFunctions(ctx: StateDebugContext): void {
 
 // Call once after networkManager exists (post-init).
 
-/** Alt+Q header registration — runs on every host (the dump is the
+/** Alt+Q header registration - runs on every host (the dump is the
  *  bug-report surface, not a dev hook); wireStateDebug calls it too. */
 export function wireDiagHeader(ctx: StateDebugContext): void {
   Logger.setDiagnostics((verbose: boolean): string[] => diagLines(ctx, verbose));
@@ -1299,13 +1299,13 @@ function significantSnapshotDiffs(
 
   const { persistentIds: persistentPosIds } = noteDrift(posDriftStreak, posDriftIds);
 
-  // Transient health sightings stay out of the warn — a first-seen
+  // Transient health sightings stay out of the warn - a first-seen
 
   // [echo] diff is expected while combat is in flight. An [edge]
 
   // isDead sighting is usually the liveness heal itself firing (the
 
-  // same snapshot that flags it also flips it back) — only a flip
+  // same snapshot that flags it also flips it back) - only a flip
 
   // that persists across checks is real desync. Membership gaps are
 
@@ -1327,7 +1327,7 @@ function significantSnapshotDiffs(
 
     if (m) {return persistentMemberIds.has(m[1]!);}
 
-    // [sim] position diffs get the same streak gate — a fast mover
+    // [sim] position diffs get the same streak gate - a fast mover
     // on a tier-delayed record legitimately exceeds 50m for one
     // check; only a delta that survives consecutive snapshots is
     // a stranded replica. The snapshot heal above still runs.
@@ -1353,7 +1353,7 @@ function healLocalFromSnapshot(sp: SnapshotPlayer, ctx: StateDebugContext, netwo
 
 
 
-  // The hash snapshot is a tick-interval stale — applying it
+  // The hash snapshot is a tick-interval stale - applying it
   // over an event-driven write (playerHit/yourHealth <1s ago)
   // resurrects the older hp, then the next echo 'drops' it
   // back and warns. Fresh events win for DOWNWARD patches; an
@@ -1364,13 +1364,13 @@ function healLocalFromSnapshot(sp: SnapshotPlayer, ctx: StateDebugContext, netwo
   if (!player.isDead && Number.isFinite(sp.health)
       && (sp.health > player.health + 0.5
           || (!hashHealthFresh && player.health - sp.health > 0.5))) {player.health = sp.health;}
-  // Position is correction-owned — corrections answer position
+  // Position is correction-owned - corrections answer position
   // claims, but a hidden/idle client sends none (still-throttle
   // floor is 4Hz; >10s silent means the channel is dead and no
   // correction can ever fire). A >30m delta with dead sends is
   // unhealable any other way: snap like a late respawn edge.
   // lastSentPos is the hashed value (player.pos mirrors it per
-  // tick) — reading it here diffs the same coordinate the
+  // tick) - reading it here diffs the same coordinate the
   // mismatch was raised on.
   const sentPos = ctx.getLastSentPos();
   if (Number.isFinite(sp.position.x + sp.position.y + sp.position.z)) {
@@ -1389,7 +1389,7 @@ function healLocalFromSnapshot(sp: SnapshotPlayer, ctx: StateDebugContext, netwo
 /** Remote-roster snapshot heal: mint missing members, converge health
  *  and liveness flags that lost their events. */
 function healRemoteFromSnapshot(sp: SnapshotPlayer, cp: { health: number; isDead: boolean } | undefined, ctx: StateDebugContext, networkManager: NetworkManager): void {
-  // Missing-member heal — a join edge lost before we ever saw the
+  // Missing-member heal - a join edge lost before we ever saw the
 
   // player leaves them hashing "server but not client" forever:
 
@@ -1415,7 +1415,7 @@ function healRemoteFromSnapshot(sp: SnapshotPlayer, cp: { health: number; isDead
 
   if (cp && Number.isFinite(sp.health) && Math.abs(cp.health - sp.health) > 0.5) {networkManager.healRemoteHealth(sp.id, sp.health);}
 
-  // Liveness heal — kill/respawn events muted by a resync gap or
+  // Liveness heal - kill/respawn events muted by a resync gap or
 
   // dropped elsewhere leave isDead divergent forever (health heals
 
@@ -1462,7 +1462,7 @@ function healSnapshotDivergence(
 
   // (lost playerLeft) warns "client but not server" on every check
 
-  // forever. The snapshot is the membership authority — retire both
+  // forever. The snapshot is the membership authority - retire both
 
   // the record and the entity.
 
@@ -1514,7 +1514,7 @@ export function wireStateDebug(ctx: StateDebugContext): void {
 
   networkManager.onStateHash = (serverHash: string, tick: number, playerCount: number, _timestamp: number, replica?: Record<string, { hash: string; fields?: unknown[][] } | undefined>): void => {
 
-    // During demo playback the world shows the replay, not the live wire —
+    // During demo playback the world shows the replay, not the live wire -
 
     // every lane would compare server truth against the recorded past and
 
@@ -1526,7 +1526,7 @@ hashCheckCount += 1;
 
     // A persistent lane desync earns a world-state replay, not just a
 
-    // warn — snapshotRequest now re-streams flag/pickup/deploy/ball/
+    // warn - snapshotRequest now re-streams flag/pickup/deploy/ball/
 
     // crawler rosters server-side, so stuck lanes can converge back.
 
@@ -1550,7 +1550,7 @@ hashCheckCount += 1;
 
 
 
-    // shared/stateHash.ts owns the algorithm on both ends — an FNV over
+    // shared/stateHash.ts owns the algorithm on both ends - an FNV over
 
     // (id, rounded xyz, health, dead). The old client-side djb2 string
 
@@ -1608,7 +1608,7 @@ hashMismatchCount += 1;
 
       const { significantDiffs, transientCount, transientDeadCount } = significantSnapshotDiffs(diffs, healthDriftIds, deadDriftIds, memberDriftIds, posDriftIds);
 
-      // Heal on ANY diff, warned or not — a transient isDead flip filtered
+      // Heal on ANY diff, warned or not - a transient isDead flip filtered
 
       // out of the warn still needs this pass to converge, or it keeps
 
@@ -1626,7 +1626,7 @@ hashMismatchCount += 1;
 
             matchRate: `${((1 - hashMismatchCount / hashCheckCount) * 100).toFixed(1)}%`,
 
-            // The last few health events often name the culprit directly —
+            // The last few health events often name the culprit directly -
 
             // a kill with no respawn following, a hit that never landed.
 
@@ -1654,7 +1654,7 @@ hashMismatchCount += 1;
 
 
 
-  // Alt+Q/export header — live game state for bug reports. Keyed toward
+  // Alt+Q/export header - live game state for bug reports. Keyed toward
 
   // "why didn't X happen" questions: death/respawn state, connection health,
 

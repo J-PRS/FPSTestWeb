@@ -1,5 +1,5 @@
 /**
- * Sim-lab scenario registry — each entry drives a slice of the shared
+ * Sim-lab scenario registry - each entry drives a slice of the shared
  * deterministic sims (shared/ballSim, projSim, movement) inside the lab's
  * own scene. Scenarios own their meshes: create() adds them, dispose()
  * removes them. Nothing here touches the game world, so a buggy or
@@ -44,11 +44,11 @@ export interface LabScenario {
   create(scene: THREE.Scene): LabInstance;
 }
 
-// Flat field at y=0 — shared lab terrain so every sim runs the same
+// Flat field at y=0 - shared lab terrain so every sim runs the same
 // ground code the server does, just on a plane instead of the map.
 const FLAT = LAB_FLAT_FIELD;
 
-/** Seeded LCG — scenarios pass it as StepWorld.rand so every run replays
+/** Seeded LCG - scenarios pass it as StepWorld.rand so every run replays
  *  identically (teleport rolls included). */
 function lcg(seed: number): () => number {
   let s = seed >>> 0;
@@ -84,7 +84,7 @@ function labOf(entities: SimEntity[], world: LabWorld, extra?: Partial<LabInstan
 }
 
 /* ------------------------------------------------------------------ */
-/* Ball court — free bounce around an arena, one enraged hunter.       */
+/* Ball court - free bounce around an arena, one enraged hunter.       */
 /* ------------------------------------------------------------------ */
 
 function ballCourt(scene: THREE.Scene): LabInstance {
@@ -136,7 +136,7 @@ function ballCourt(scene: THREE.Scene): LabInstance {
 }
 
 /* ------------------------------------------------------------------ */
-/* Mortar volley — arcing shells between two pads, terrain impacts.    */
+/* Mortar volley - arcing shells between two pads, terrain impacts.    */
 /* ------------------------------------------------------------------ */
 
 function mortarVolley(scene: THREE.Scene): LabInstance {
@@ -211,7 +211,7 @@ fired += 1;
 }
 
 /* ------------------------------------------------------------------ */
-/* Duel — two fighters drift and trade flat shots; segPointDist hits.  */
+/* Duel - two fighters drift and trade flat shots; segPointDist hits.  */
 /* ------------------------------------------------------------------ */
 
 const DUEL_SPEED = 120;
@@ -258,7 +258,7 @@ shots += 1;
   return {
     tick(dt): void {
       for (const f of [a, b]) {
-        // Drift on a slow wander circle — keeps the duel visually alive
+        // Drift on a slow wander circle - keeps the duel visually alive
         // without needing the full BotBrain wiring for a lab viewer.
         f.wanderA += dt * (0.25 + rand() * 0.1);
         const cx = Math.cos(f.wanderA) * 18;
@@ -288,7 +288,7 @@ hits += 1;
           if (foe.hp <= 0) {
 deaths += 1;
             foe.hp = DUEL_HP;
-            // Respawn across the arena — the fight continues forever.
+            // Respawn across the arena - the fight continues forever.
             foe.pos.set((rand() - 0.5) * 40, 1.6, (rand() - 0.5) * 40);
           }
           continue;
@@ -322,7 +322,7 @@ deaths += 1;
 }
 
 /* ------------------------------------------------------------------ */
-/* Crawler pack — real creatureSim: wander/chase/windup/pounce on a    */
+/* Crawler pack - real creatureSim: wander/chase/windup/pounce on a    */
 /* committed prey point. Shows the same stepCrawler the server runs.   */
 /* ------------------------------------------------------------------ */
 
@@ -369,7 +369,7 @@ function crawlerPack(scene: THREE.Scene): LabInstance {
 }
 
 /* ------------------------------------------------------------------ */
-/* Flyer ring — real creatureFlyer: rakks/gnats orbit the prey anchor,  */
+/* Flyer ring - real creatureFlyer: rakks/gnats orbit the prey anchor,  */
 /* telegraph, dive, climb. Same stepFlyer the server runs.             */
 /* ------------------------------------------------------------------ */
 
@@ -416,7 +416,7 @@ function flyerRing(scene: THREE.Scene): LabInstance {
 }
 
 /* ------------------------------------------------------------------ */
-/* Species pack — every ground family hunting one prey point at once:   */
+/* Species pack - every ground family hunting one prey point at once:   */
 /* crawlers + scarabs, a roller, snakes. Same committed-target contract. */
 /* ------------------------------------------------------------------ */
 
@@ -460,7 +460,7 @@ function speciesPack(scene: THREE.Scene): LabInstance {
 }
 
 /* ------------------------------------------------------------------ */
-/* Totem field — real creatureTotem: aim → charge (locked line shows)   */
+/* Totem field - real creatureTotem: aim → charge (locked line shows)   */
 /* → fire → blink relocate. The beam drawn is the sim's committed lock. */
 /* ------------------------------------------------------------------ */
 
@@ -504,7 +504,7 @@ function totemField(scene: THREE.Scene): LabInstance {
 }
 
 /* ------------------------------------------------------------------ */
-/* Baneling rush — real creatureBaneling: fuse-lit charge at the prey,  */
+/* Baneling rush - real creatureBaneling: fuse-lit charge at the prey,  */
 /* pop events counted as they go off.                                   */
 /* ------------------------------------------------------------------ */
 
@@ -550,7 +550,7 @@ function banelingRush(scene: THREE.Scene): LabInstance {
 }
 
 /* ------------------------------------------------------------------ */
-/* Ski run — real MoveSim on a steep heightfield hill, scripted input:  */
+/* Ski run - real MoveSim on a steep heightfield hill, scripted input:  */
 /* hold forward + ski on descents, jet bursts on climbs.               */
 /* ------------------------------------------------------------------ */
 
@@ -571,7 +571,7 @@ function makeHill(): Heightfield {
 }
 
 const HILL = makeHill();
-// World coords of the hill top — hmHeight wraps at 1500m, so cell (32,32)
+// World coords of the hill top - hmHeight wraps at 1500m, so cell (32,32)
 // sits at wx = (32.5/64)*1500 ≈ 762.
 const HILL_X = (32.5 / 64) * 1500;
 const HILL_Z = (32.5 / 64) * 1500;
@@ -590,7 +590,7 @@ function skiRun(scene: THREE.Scene): LabInstance {
   } satisfies MoverOpts, world);
   const {sim} = mover;
 
-  // Terrain ghost — a low-res wireframe of the lab-heightfield so the
+  // Terrain ghost - a low-res wireframe of the lab-heightfield so the
   // slope the sim reads is actually visible.
   const SEG = 24, EXT = 130;
   const gpos = new Float32Array(SEG * SEG * 6 * 3);
@@ -620,7 +620,7 @@ function skiRun(scene: THREE.Scene): LabInstance {
   const _n = { x: 0, y: 1, z: 0 };
   mover.drive =( dt): void => {
     const s = sim.state;
-    // Steer toward the local downhill — same read a skier's eyes do:
+    // Steer toward the local downhill - same read a skier's eyes do:
     // probe the normal; downhill is -grad ≈ (nx,0,nz) of the surface normal.
     surface.getNormal(s.pos.x, s.pos.z, _n);
     const downX = _n.x, downZ = _n.z;
@@ -637,7 +637,7 @@ function skiRun(scene: THREE.Scene): LabInstance {
       right: 0,
     });
     if (sim.input.jetHeld) {jets += dt;}
-    // Respawn at the top once the run flattens out — the lab loops forever.
+    // Respawn at the top once the run flattens out - the lab loops forever.
     if (s.pos.y < 3 && speed < 4) {
       sim.setState({
         pos: { x: HILL_X, y: startY + 2, z: HILL_Z },
@@ -660,9 +660,9 @@ runs += 1;
 }
 
 /* ------------------------------------------------------------------ */
-/* Bot duel — REAL BotBrain minds on real MoveSim bodies. Each agent   */
+/* Bot duel - REAL BotBrain minds on real MoveSim bodies. Each agent   */
 /* thinks with the full sense stack (hunt/steer/escape/dodge/fire) and */
-/* locomotes through the same physics a player does — nothing staged.  */
+/* locomotes through the same physics a player does - nothing staged.  */
 /* The shared mind-body rig lives in botAgents.ts.                     */
 /* ------------------------------------------------------------------ */
 
@@ -680,7 +680,7 @@ function botDuel(scene: THREE.Scene, loA: BotLoadout, loB: BotLoadout): LabInsta
     const s = f.sim.state;
     const d = Math.hypot(aim.x - s.pos.x, aim.y - s.pos.y, aim.z - s.pos.z) || 1;
     const { st, wt } = pickAtRange(f, d);
-    if (st.speed <= 0) {return;} // hitscan pick — no shell to fly in the lab
+    if (st.speed <= 0) {return;} // hitscan pick - no shell to fly in the lab
     const sh = spawnShell({
       weaponType: wt,
       pos: { x: s.pos.x, y: s.pos.y, z: s.pos.z },
@@ -722,7 +722,7 @@ fires += 1;
       now,
       energy: a.energy,
       healthFrac: a.hp / BOT_HP,
-      // Inbound shells feed the dodge sense — same channel the game host fills.
+      // Inbound shells feed the dodge sense - same channel the game host fills.
       threats: shells.filter((b): boolean => b.from !== a).map(b => b.sim.pos),
       weaponSpeed:( d): number => pickAtRange(a, d).st.speed,
       weaponGravity:( d): boolean => pickAtRange(a, d).st.gravity,
@@ -786,12 +786,12 @@ fires += 1;
 }
 
 /* ------------------------------------------------------------------ */
-/* Weapon gym — every projectile weapon firing its real ballistics     */
+/* Weapon gym - every projectile weapon firing its real ballistics     */
 /* downrange in parallel lanes. Same stats the server loads: speed,    */
 /* gravity flag, fuse. Watch mortar lob, disc stay flat, cannon skip.  */
 /* ------------------------------------------------------------------ */
 
-// Hitscan / non-projectile types — nothing to arc downrange.
+// Hitscan / non-projectile types - nothing to arc downrange.
 const GYM_EXCLUDE = new Set<number>([
   WeaponType.Melee, WeaponType.Slam, WeaponType.Lightning, WeaponType.Railgun,
   WeaponType.Repair, WeaponType.RemoteRailgun, WeaponType.ClusterBomblet,
@@ -801,7 +801,7 @@ const GYM_EXCLUDE = new Set<number>([
 ]);
 
 // Low-arc ballistic solve: elevation that lands a shell of speed v on
-// the target after g drop — flat-fired gravity lanes fell short of the
+// the target after g drop - flat-fired gravity lanes fell short of the
 // wall before this. Falls back to 45° when v can't reach the range.
 function ballisticVel(from: { x: number; y: number; z: number }, to: { x: number; y: number; z: number }, v: number, g: number): { x: number; y: number; z: number; } {
   const dx = to.x - from.x, dz = to.z - from.z;
@@ -819,10 +819,10 @@ function weaponGym(scene: THREE.Scene): LabInstance {
   const lanes = Object.keys(WeaponType)
     .filter((k): boolean => Number.isNaN(Number(k)))
     .map(name => ({ name, wt: WeaponType[name as keyof typeof WeaponType] as number, st: getWeaponStats(WeaponType[name as keyof typeof WeaponType]) }))
-    // No projectile config = no visual identity to showcase — beam,
+    // No projectile config = no visual identity to showcase - beam,
     // hitscan, and belt types all land in GYM_EXCLUDE first anyway.
     .filter(l => !GYM_EXCLUDE.has(l.wt) && l.st.speed > 0 && getProjectileConfig(l.wt))
-    // Same gun twice would only prove the table — dedupe by ballistics.
+    // Same gun twice would only prove the table - dedupe by ballistics.
     .filter((l, i, arr): boolean => arr.findIndex((o): boolean => o.st.speed === l.st.speed && o.st.gravity === l.st.gravity) === i);
 
   const W = lanes.length, PITCH = 10;
@@ -857,7 +857,7 @@ function weaponGym(scene: THREE.Scene): LabInstance {
       gravity: l.st.gravity ? GRAVITY : 0,
       maxAge: l.st.maxLifetime ?? 30,
       walls: [{ axis: 'z', at: 54 }],
-      // Blast scaled to the weapon's real aoe radius — a mortar's boom
+      // Blast scaled to the weapon's real aoe radius - a mortar's boom
       // reads wide next to a disc's pop without any hardcoded sizes.
       blastScale: l.st.aoeRadius > 0 ? l.st.aoeRadius / 6 : 0.6,
       onDone: (): void => {l.done += 1; },

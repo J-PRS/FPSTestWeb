@@ -1,20 +1,20 @@
 /**
- * Heightfield — the pure-CPU half of terrain.ts, shared verbatim by client
+ * Heightfield - the pure-CPU half of terrain.ts, shared verbatim by client
  * and server so ball flight resolves identical heights on both ends.
  *
  * Data: R channel of the heightmap, dumped per map as maps/<name>.bin
- * (u32 size + raw bytes). ONE source of truth — the client fetches the
+ * (u32 size + raw bytes). ONE source of truth - the client fetches the
  * same .bin the server reads (maps/ mirrored under /assets/heightmaps),
  * so both ends sample identical bytes. stride=4 tolerates a legacy
  * RGBA ImageData field; everything live is stride=1.
  * Bilinear sampling matches the GPU texture path exactly (texel-center
- * offset, see terrain.ts for the derivation) — a server ball and a client
+ * offset, see terrain.ts for the derivation) - a server ball and a client
  * replay must land on the same vertex or bounces diverge.
  */
 
 import { dhypot2 } from './dmath.ts';
 
-export const HM_WORLD_SCALE = 1500; // meters per heightmap wrap — MUST match client config TERRAIN_WORLD_SCALE
+export const HM_WORLD_SCALE = 1500; // meters per heightmap wrap - MUST match client config TERRAIN_WORLD_SCALE
 export const HM_HEIGHT_SCALE = 125; // MUST match TERRAIN_HEIGHT_SCALE
 export const HM_DIVISOR = 255;      // MUST match TERRAIN_HEIGHTMAP_DIVISOR
 const CPU_STEP = 5;                 // normal finite-diff step (finest clipmap spacing)
@@ -25,17 +25,17 @@ export interface Heightfield {
    *  raw R-channel dump (server heightmap.bin). */
   data: Uint8Array | Uint8ClampedArray;
   stride: number;
-  /** Per-map vertical gain — multiplies HM_HEIGHT_SCALE (spec.heightScale).
+  /** Per-map vertical gain - multiplies HM_HEIGHT_SCALE (spec.heightScale).
    *  Lives on the field, not the spec, so every sim sampling it gets the
    *  identical world height without threading the spec through. */
   heightScale?: number;
-  /** Per-map tile span in meters (spec.tileSize) — how much world one
+  /** Per-map tile span in meters (spec.tileSize) - how much world one
    *  heightmap wrap covers. T2 ports run their native 2048m tiles; maps
    *  without it default to HM_WORLD_SCALE. */
   worldScale?: number;
 }
 
-/** The RAW bilinear field read — internal. Ground truth for physics is
+/** The RAW bilinear field read - internal. Ground truth for physics is
  *  the chord below; callers that need the continuous field are rare and
  *  should say so explicitly. */
 function hmField(f: Heightfield, wx: number, wz: number): number {
@@ -60,9 +60,9 @@ function hmField(f: Heightfield, wx: number, wz: number): number {
 }
 
 /** Chord corner cache: the 4 taps of every chord read are STATIC field
- *  values at fixed lattice points — hoisting them out of the hot loop
+ *  values at fixed lattice points - hoisting them out of the hot loop
  *  drops ~4 modulo+floor bilinear taps per call down to 4 array reads.
- *  (ws/5)² f64s per field ≈ 720KB at the 1500m default — f64 is
+ *  (ws/5)² f64s per field ≈ 720KB at the 1500m default - f64 is
  *  load-bearing: f32 corners drift heights ~4µm, which deterministic
  *  sims amplify into visible route differences over minutes. */
 const chordTaps = new WeakMap<Heightfield, { span: number; cache: Float64Array } | null>();
@@ -72,7 +72,7 @@ function chordCache(f: Heightfield): { span: number; cache: Float64Array } | nul
   if (e === undefined) {
     const ws = f.worldScale ?? HM_WORLD_SCALE;
     // The chord lattice only tiles the wrap when ws is a multiple of the
-    // step — a 2048m map drifts 2m per wrap, so it must keep live taps.
+    // step - a 2048m map drifts 2m per wrap, so it must keep live taps.
     const span = ws / CPU_STEP;
     if (Number.isInteger(span)) {
       const cache = new Float64Array(span * span);
@@ -113,12 +113,12 @@ export function hmChord(f: Heightfield, wx: number, wz: number): number {
 
 
 
-/** Ground height = the RENDERED surface — the client's level-0 clipmap
+/** Ground height = the RENDERED surface - the client's level-0 clipmap
  *  draws each 5m quad as two flat triangles split on the (x0+s,z0)↔
  *  (x0,z0+s) diagonal, and its lattice is world-anchored (the clipmap
  *  origin snaps to spacing multiples), so this chord is a fixed,
  *  deterministic surface that IS what every client renders inside the
- *  fine LOD ring. Physics samples this — not the smooth field — so feet,
+ *  fine LOD ring. Physics samples this - not the smooth field - so feet,
  *  shots, and spawns land exactly on the drawn mesh. It also quantizes
  *  away sub-texel terracing in 8-bit heightmaps. The old bilinear field
  *  survives as hmField for chord corner taps. */
@@ -126,7 +126,7 @@ export function hmHeight(f: Heightfield, wx: number, wz: number): number {
   return hmChord(f, wx, wz);
 }
 
-/** Cheap field identity for desync forensics — not a hash, just enough
+/** Cheap field identity for desync forensics - not a hash, just enough
  *  bits to tell "client is simming a different heightfield than the
  *  server" apart from integrator drift in one log line. */
 export function hmFingerprint(f: Heightfield): string {
@@ -142,7 +142,7 @@ export function hmFingerprint(f: Heightfield): string {
   return `${N}:${(acc >>> 0).toString(16)}:${f.heightScale ?? 1}:${f.worldScale ?? HM_WORLD_SCALE}`;
 }
 
-/** Decode a maps/<name>.bin dump — u32 width, u32 height (square),
+/** Decode a maps/<name>.bin dump - u32 width, u32 height (square),
  *  raw R-channel bytes. The one parser for server, netbots, and tools. */
 export function hmParseBin(buf: Uint8Array, heightScale = 1, worldScale?: number): Heightfield {
   const view = new DataView(buf.buffer, buf.byteOffset, buf.byteLength);
@@ -154,7 +154,7 @@ export function hmParseBin(buf: Uint8Array, heightScale = 1, worldScale?: number
   return { size: w, data: buf.subarray(8), stride: 1, heightScale, worldScale };
 }
 
-/** Same bytes, different gain — a spec that scales the DEFAULT field must
+/** Same bytes, different gain - a spec that scales the DEFAULT field must
  *  not mutate the shared object (other rooms read it unscaled). */
 export function hmScaled(f: Heightfield, heightScale: number, worldScale?: number): Heightfield {
   const ws = worldScale ?? HM_WORLD_SCALE;
@@ -179,7 +179,7 @@ export function hmNormal(f: Heightfield, wx: number, wz: number, out: { x: numbe
 
 
 
-/** Plain terrain-only move surface — the server wraps this shape with
+/** Plain terrain-only move surface - the server wraps this shape with
  *  structure solids (FieldSurface); bots and tools use it bare. */
 export function hmSurface(f: Heightfield): { getHeight(x: number, z: number): number; getNormal(x: number, z: number, out: { x: number; y: number; z: number }): { x: number; y: number; z: number } } {
   return {
@@ -200,7 +200,7 @@ export function hmSettleWalkable(f: Heightfield, pos: { x: number; y: number; z:
     if (slope < 0.8) {break;} // walkable grade
     const d = slope || 1;
     pos.x -= (sx / d) * 6; pos.z -= (sz / d) * 6;
-    // Rest height is the drawn chord — the flat triangles dip under the
+    // Rest height is the drawn chord - the flat triangles dip under the
     // bilinear field on convex ground, so a field rest reads midair.
     pos.y = Math.max(hmHeight(f, pos.x, pos.z), hmChord(f, pos.x, pos.z)) + lift;
     if (Math.abs(h0 - pos.y) < 0.5 && i > 4) {break;} // settled on a shelf

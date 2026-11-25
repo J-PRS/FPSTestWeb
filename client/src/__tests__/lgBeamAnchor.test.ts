@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import * as THREE from 'three';
 import { lgMuzzleAnchor } from '../game/lgAnchor.js';
 
-// The beam must start at the gun EVERY frame — i.e. its world position,
+// The beam must start at the gun EVERY frame - i.e. its world position,
 // expressed in camera space, must be the same constant offset regardless
 // of how fast or which way the player is moving. If the anchor were ever
 // derived from a stale transform, strafing would drag it off the gun.
@@ -38,7 +38,7 @@ describe('LG beam anchor under strafing', (): void => {
     const cam = new THREE.PerspectiveCamera(90, 16 / 9, 0.1, 1000);
     const pos = new THREE.Vector3(0, 50, 0);
     const dt = 1 / 60;
-    // Player moves along camera-right while keeping aim forward — the
+    // Player moves along camera-right while keeping aim forward - the
     // exact scenario that was detaching the bolt.
     for (let f = 0; f < 120; f += 1) {
       driveCamera(cam, pos, 0, 0);
@@ -78,7 +78,7 @@ describe('LG beam anchor under strafing', (): void => {
     const pos = new THREE.Vector3(0, 50, 0);
     driveCamera(cam, pos, 0.7, 0.1);
     lgMuzzleAnchor(cam, _anchor);
-    // Must be ahead of the eye and right-of/below the optical axis —
+    // Must be ahead of the eye and right-of/below the optical axis - 
     // if it ever collapses to eye position, the bolt spawns at your face.
     const dist = _anchor.distanceTo(cam.position);
     expect(dist).toBeGreaterThan(0.5);

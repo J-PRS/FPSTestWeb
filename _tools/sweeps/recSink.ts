@@ -1,8 +1,8 @@
 /**
- * recSink — record a harness room's live wire stream into a .rec file so
+ * recSink - record a harness room's live wire stream into a .rec file so
  * a sim-time run (gauntlet, soak) replays in the real client as gameplay.
  * A fake spectator socket gets the FULL tick record set every tick plus
- * every reliable JSON/binary broadcast — the same stream record.ts
+ * every reliable JSON/binary broadcast - the same stream record.ts
  * captures off a live socket.
  *
  * Line format matches _tools/pvptest/record.ts: <ms>\t<kind>\t<payload>.
@@ -14,7 +14,7 @@ import type { WebSocketData } from '../../server_bun/src/types.ts';
 import { TickFanout } from '../../server_bun/src/tickRecords.ts';
 
 export interface RecSink {
-  /** Build + fanout this tick's records — call once per step() inside the
+  /** Build + fanout this tick's records - call once per step() inside the
    *  run loop (harness step() drives room.sims only; TickLoop owns the
    *  record path in production, so the sink pumps it here). */
   tick(): void;
@@ -43,7 +43,7 @@ export function attachRec(room: Room, outPath: string, nowMs: () => number): Rec
   room.spectators.add(ID);
 
   // Join-time truth a live client would get in gameState: the sims'
-  // worldState rosters (balls, creatures) — without them the replay only
+  // worldState rosters (balls, creatures) - without them the replay only
   // sees creatures that spawn after record start.
   for (const s of room.sims) {
     for (const m of s.worldState?.() ?? []) line('json', JSON.stringify(m));

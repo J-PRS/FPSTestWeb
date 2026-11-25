@@ -1,17 +1,17 @@
 /**
- * TerrainFlow — leg-scale routing for bots. The local ray-fan roller
+ * TerrainFlow - leg-scale routing for bots. The local ray-fan roller
  * sees ~60-130m; on a 600m transit the leg is a chain of myopic hops
  * where a saddle 200m off the beeline never enters the fan (sweep
  * evidence: capper grab times swung 23→137s purely on line genes).
  *
  * This is the classic flow field: ONE Dijkstra flood per goal, spread
  * over a coarse heightfield grid, shared by every bot. CTF has ~two
- * real destinations (the stands), so a whole match costs ~2 floods —
- * each ~10k cells, a few ms — and every bot then reads its route for
+ * real destinations (the stands), so a whole match costs ~2 floods - 
+ * each ~10k cells, a few ms - and every bot then reads its route for
  * free. Reversed expansion from the goal means stored "uphill" is the
  * climb a traveller actually pays toward the goal.
  *
- * Still live terrain data — the grid is sampled from the same height
+ * Still live terrain data - the grid is sampled from the same height
  * function the sim uses, not a baked nav asset. Climbing prices rise;
  * sheer faces are routed around but never forbidden (jets can cross
  * them when nothing else reaches).
@@ -55,9 +55,9 @@ export class TerrainFlow {
     return j * this.n + i;
   }
 
-  /** Dijkstra flood from a goal cell — parent[] points downhill along
+  /** Dijkstra flood from a goal cell - parent[] points downhill along
    *  the cheapest-cost route, so walking parents from any start cell
-   *  yields the path to the goal. Cached per (goal cell × team) — gate
+   *  yields the path to the goal. Cached per (goal cell × team) - gate
    *  shields are air to their own team, so each side floods its own
    *  base differently. */
   private fieldFor(goal: number, team?: string): { parent: Int32Array; dist: Float32Array } {
@@ -71,7 +71,7 @@ else if (team === 'bravo') {ti = 1;}
     const parent = new Int32Array(n2).fill(-1);
     const dist = new Float64Array(n2).fill(Infinity);
     dist[goal] = 0;
-    // Binary heap of cell indices ordered by dist — no library needed
+    // Binary heap of cell indices ordered by dist - no library needed
     // for 10k nodes; a push-down/pop-up two-function heap.
     const heap: number[] = [goal];
     const less = (a: number, b: number): boolean => dist[a]! < dist[b]!;
@@ -120,16 +120,16 @@ else if (team === 'bravo') {ti = 1;}
           if (rise > 0) {k += rise * T.graph.climbTax;}
           else {
             // Sustained-descent credit only: a dive earns speed only
-            // when the route keeps falling toward the goal — a lone
+            // when the route keeps falling toward the goal - a lone
             // dip into a bowl gets priced as a trap, not a discount,
             // because the exit climb is where the "earned" speed dies
             // (capper air-steer lessons: descent-chasing into craters
             // is how routes strand). Fall-through past the next cell
             // is the human "land ON the downslope" read at leg scale.
-            // Descending INTO the goal is sustained by definition — the
+            // Descending INTO the goal is sustained by definition - the
             // last dive onto the stand is the grab, not a trap. Elsewhere
             // a dive pays only when the fall keeps compounding ~3 cells
-            // deep (a ski run worth chaining), not a lone dip — that's
+            // deep (a ski run worth chaining), not a lone dip - that's
             // the "land ON the downslope" read at route scale.
             let keepsFalling = u === goal;
             if (!keepsFalling) {
@@ -149,7 +149,7 @@ falling += 1;
           if (slope > T.graph.wallSlope) {k += (slope - T.graph.wallSlope) * T.graph.wallTax;}
           if (this.solidIndex) {
             // Does the traveller's leg actually cross a structure? The
-            // probe runs at chest height over the higher endpoint — a
+            // probe runs at chest height over the higher endpoint - a
             // wall slab registers, a door gap doesn't. Shields with a
             // matching passTeam are air to this flood.
             const y = Math.max(this.h[u]!, this.h[v]!) + 1.2;
@@ -170,7 +170,7 @@ falling += 1;
     this.fields.set(key, { parent, dist: Float32Array.from(dist) });
     if (this.fields.size > T.graph.fieldCache) {
       // Goals are stable (stands); bound the cache so a wander-bot's
-      // random cells can't grow it without limit — evict oldest.
+      // random cells can't grow it without limit - evict oldest.
       const oldest = this.fields.keys().next().value!;
       this.fields.delete(oldest);
     }
@@ -183,7 +183,7 @@ falling += 1;
    *  grid's). The steerer stays authoritative under ~9m. */
   route(fx: number, fz: number, tx: number, tz: number, ahead: number, danger?: (x: number, z: number) => number, team?: string): BotVec | null {
     // Bucket the goal to a coarse cell: a flood is n² work, and live
-    // targets (a carrier at 30m/s) cross a 15m cell every half second —
+    // targets (a carrier at 30m/s) cross a 15m cell every half second - 
     // without bucketing every think re-floods the whole grid and churns
     // the cache into a storm. The waypoint only needs the flow's
     // direction; the exact goal still lands the final leg below, and a
@@ -197,7 +197,7 @@ falling += 1;
     let c = c0;
     let walked = 0, prev = c, turnAcc = 0;
     // Cells the chain actually walked, so a goal inside the horizon can
-    // still emit the path's middle instead of the goal itself — a beeline
+    // still emit the path's middle instead of the goal itself - a beeline
     // to a cell the flood reached through a doorway just grinds the wall
     // the door was threaded around (bastion genhouse: the goal cell is
     // inside the vault, the door is 15m off-axis).
@@ -228,7 +228,7 @@ falling += 1;
       walked += Math.hypot(dx, dz) * this.cell;
       // Bend brake: a 100m lookahead around a hairpin ends off-axis and
       // the traveller cuts straight across the peak it was routing
-      // around. Stop the walk at sharp cumulative turns — the waypoint
+      // around. Stop the walk at sharp cumulative turns - the waypoint
       // lands on the bend, the traveller follows the curve instead of
       // tunneling the mountain. Universal: measured off the flood's own
       // chain, no map knowledge.
@@ -249,14 +249,14 @@ falling += 1;
     if (walked >= ahead) {target = c;}
     else if (c === goal && chain.length > 1 && this.solidIndex
       // Goal inside the horizon AND a wall on the beeline: emit the
-      // chain's midpoint — on a bent path it's the doorway/funnel the
+      // chain's midpoint - on a bent path it's the doorway/funnel the
       // flood actually used. A clear line still gets the raw goal.
       && segSolidHit(
         { x: fx, y: this.h[c0]! + 1.2, z: fz },
         { x: tx, y: this.h[c0]! + 1.2, z: tz },
         this.solids!, this.solidIndex, team)) {
       // len 2 wants the cell before the goal (index 0 is the penultimate
-      // hop); longer chains emit their middle — the doorway the flood
+      // hop); longer chains emit their middle - the doorway the flood
       // threaded, not a beeline at the wall face.
       target = chain[chain.length > 2 ? chain.length >> 1 : chain.length - 2]!;
     } else {target = c === goal ? goal : prev;}
@@ -265,7 +265,7 @@ falling += 1;
     return { x: tx2, y: this.h[target]!, z: tz2 };
   }
 
-  /** The point on the flood route `backM` meters BEFORE the goal — the
+  /** The point on the flood route `backM` meters BEFORE the goal - the
    *  flow-sourced stand entry: the saddle the cheapest path funnels
    *  through instead of a myopic ring candidate. Null when unrouted. */
   routeNearGoal(fx: number, fz: number, tx: number, tz: number, backM: number, team?: string): BotVec | null {

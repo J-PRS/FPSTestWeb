@@ -16,14 +16,14 @@ interface Peek { tickLoop: { stop(): void } }
 
 // The unseated-join cap is per source IP. A flat 8 locks out school/cafe
 // NATs at a join spike; proven egress (IPs that completed joins) earns
-// headroom up to 64. Drive seats through onOpen + a post-join message —
+// headroom up to 64. Drive seats through onOpen + a post-join message - 
 // the ping early-return in onJsonText is what actually calls leavePending.
 describe('unseated-join cap', () => {
   it('proven egress earns pending headroom; fresh IPs keep the flood cap', () => {
     const gs = new GameServer();
     const peek = gs as unknown as Peek;
     try {
-      // Fill the flat cap from a fresh IP — the 9th unseated socket 429s.
+      // Fill the flat cap from a fresh IP - the 9th unseated socket 429s.
       const seats = Array.from({ length: 8 }, () => fakeWs('nat'));
       for (const ws of seats) { gs.onOpen(ws as never); }
       expect(gs.unseatAllow('nat')).toBe(false);

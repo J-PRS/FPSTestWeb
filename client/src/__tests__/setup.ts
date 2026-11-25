@@ -47,13 +47,13 @@ if (typeof globalThis.document === 'undefined') {
     getElementById: (): null => null,
     querySelector: (): null => null,
     querySelectorAll: (): never[] => [],
-    // Test seam — every element the stub makes, so tests can find module-
+    // Test seam - every element the stub makes, so tests can find module-
     // cached nodes (shotFeed's stack) that never reach document.body.
     _all: [] as unknown[],
     createElement: (): Record<string, unknown> & { children: unknown[]; } => {
       const el: Record<string, unknown> & { children: unknown[] } = {
         style: {},
-        // Canvas 2d is drawn into, never read back — a bare ctx suffices
+        // Canvas 2d is drawn into, never read back - a bare ctx suffices
         // for procedural-texture builders under the node environment.
         getContext: () => ({
           createImageData: (w: number, h: number): { width: number; height: number; data: Uint8ClampedArray<ArrayBuffer>; } => ({ width: w, height: h, data: new Uint8ClampedArray(w * h * 4) }),
@@ -94,7 +94,7 @@ if (typeof globalThis.document === 'undefined') {
 }
 // Element classes for `instanceof` guards (key routers skip typing targets).
 if (typeof globalThis.HTMLInputElement === 'undefined') {
-  // oxlint-disable-next-line no-extraneous-class — instanceof needs a ctor, not a value
+  // oxlint-disable-next-line no-extraneous-class - instanceof needs a ctor, not a value
   class HtmlStub {}
   (globalThis as Record<string, unknown>).HTMLInputElement = HtmlStub;
   (globalThis as Record<string, unknown>).HTMLTextAreaElement = HtmlStub;

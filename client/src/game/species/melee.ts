@@ -23,7 +23,7 @@ import { Roller } from '../../entities/Roller.js';
 import type { SpeciesCtx } from './context.js';
 import { capFor } from './ambientCaps.js';
 
-// Ground hunters — the melee family. Crawler/scarab/grub/snake all wire the
+// Ground hunters - the melee family. Crawler/scarab/grub/snake all wire the
 // same funnel: spawn ring → burrow entrance → bite callback → hurtPlayer.
 export function createMeleeSpecies({ deps, kit, targets }: SpeciesCtx) {
   const { scene } = deps;
@@ -43,7 +43,7 @@ export function createMeleeSpecies({ deps, kit, targets }: SpeciesCtx) {
     c.onLanded = (p): void => { deps.lazyEffects().spawnJumpDust(p); sfx.enemyCue(p, 'skitter'); };
     c.onPounceHit = (cr): boolean => bite(cr, 10, CRAWLER_POUNCE_DAMAGE, 'devoured by a crawler', { text: 'devoured by the matriarch' }, 3);
     c.onBrood = (cr): void => {
-      // Matriarch births a scarab — cap-checked, positioned just off her hip
+      // Matriarch births a scarab - cap-checked, positioned just off her hip
       if (atCap(scarabs, capFor('scarab'))) {return;}
       const s = new Scarab(scene, deps.lazyTerrain(), cr.pos.clone().add(new THREE.Vector3(
         (simRand() - 0.5) * 3, 0, (simRand() - 0.5) * 3)));
@@ -53,25 +53,25 @@ export function createMeleeSpecies({ deps, kit, targets }: SpeciesCtx) {
       targets.push(s);
       deps.lazyEffects().spawnJumpDust(cr.pos);
     };
-    if (!pos) {burrow(c);} // event/demo spawns pass an explicit pos — those appear, not burrow
+    if (!pos) {burrow(c);} // event/demo spawns pass an explicit pos - those appear, not burrow
     crawlers.push(c);
     targets.push(c);
   }
 
   const crawlerSpecies: Species<Crawler> = {
-    // Negative t = first-spawn delay — the run breathes in before pressure
+    // Negative t = first-spawn delay - the run breathes in before pressure
     list: crawlers, interval: CRAWLER_SPAWN_INTERVAL, t: -18,
     spawn: spawnCrawler,
     tick: (c, dt): void => { c.update(dt, deps.lazyTerrain(), aggroFor(c, c.pos, dt, PROFILES.hunter)); kickDust(c, dt); },
   };
   function updateCrawlers(dt: number): void { updateSpecies(crawlerSpecies, dt); }
 
-  // ---- Scarabs (pack fodder — mow them down in clumps) ----
+  // ---- Scarabs (pack fodder - mow them down in clumps) ----
   function spawnScarab(pos?: THREE.Vector3, uber?: boolean): void {
     if (!pos && atCap(scarabs, capFor('scarab'))) {return;}
     const u = uber ?? (!pos && rollUber());
     // One spawn attempt = a whole pack, clustered on the same burrow spot.
-    // An uber roll drops ONE dreadbeetle instead — a pack of those is a raid boss.
+    // An uber roll drops ONE dreadbeetle instead - a pack of those is a raid boss.
     const base = pos ?? ringPos(SCARAB_SPAWN_MIN, SCARAB_SPAWN_MAX);
     const n = u || pos ? 1 : SCARAB_PACK_MIN + Math.floor(simRand() * (SCARAB_PACK_MAX - SCARAB_PACK_MIN + 1));
     for (let k = 0; k < n; k += 1) {
@@ -87,25 +87,25 @@ export function createMeleeSpecies({ deps, kit, targets }: SpeciesCtx) {
   }
 
   const scarabSpecies: Species<Scarab> = {
-    list: scarabs, interval: SCARAB_SPAWN_INTERVAL, t: -8, // fodder arrives early — it's the tutorial swarm
+    list: scarabs, interval: SCARAB_SPAWN_INTERVAL, t: -8, // fodder arrives early - it's the tutorial swarm
     spawn: spawnScarab,
     tick: (s, dt): void => { s.update(dt, deps.lazyTerrain(), aggroFor(s, s.pos, dt, PROFILES.hunter)); kickDust(s, dt); },
   };
   function updateScarabs(dt: number): void { updateSpecies(scarabSpecies, dt); }
 
-  // ---- Grubs (walking piñatas — slow, fat, poppable) ----
+  // ---- Grubs (walking piñatas - slow, fat, poppable) ----
   function spawnGrub(pos?: THREE.Vector3, uber?: boolean): void {
     if (!pos && atCap(grubs, capFor('grub'))) {return;}
     const u = uber ?? (!pos && rollUber());
     const g = new Grub(scene, deps.lazyTerrain(), pos ?? ringPos(GRUB_SPAWN_MIN, GRUB_SPAWN_MAX), u);
     g.onBite = (gr): boolean => bite(gr, GRUB_BITE_FORCE, GRUB_BITE_DAMAGE, 'gummed to death by a grub', { text: 'crushed by a bloatgrub' }, GRUB_BITE_DIST + 1);
     if (u) {g.onDeath = (mother): void => {
-      // Bloatgrub births on pop: three live grubs spill out of the corpse —
+      // Bloatgrub births on pop: three live grubs spill out of the corpse - 
       // cap-checked so a bloatgrub chain can't flood the field.
       for (let k = 0; k < 3 && !atCap(grubs, capFor('grub')); k += 1) {
         const child = new Grub(scene, deps.lazyTerrain(), mother.pos.clone().add(new THREE.Vector3(
           (simRand() - 0.5) * 2, 0, (simRand() - 0.5) * 2)));
-        child.onBite = g.onBite; // same wiring — children are normal grubs
+        child.onBite = g.onBite; // same wiring - children are normal grubs
         grubs.push(child);
         targets.push(child);
       }
@@ -123,7 +123,7 @@ export function createMeleeSpecies({ deps, kit, targets }: SpeciesCtx) {
   };
   function updateGrubs(dt: number): void { updateSpecies(grubSpecies, dt); }
 
-  // ---- Snakes (sand vipers — weave in, coil, lunge) ----
+  // ---- Snakes (sand vipers - weave in, coil, lunge) ----
   function spawnSnake(pos?: THREE.Vector3, uber?: boolean): void {
     if (!pos && atCap(snakes, capFor('snake'))) {return;}
     const u = uber ?? (!pos && rollUber());
@@ -141,7 +141,7 @@ export function createMeleeSpecies({ deps, kit, targets }: SpeciesCtx) {
   };
   function updateSnakes(dt: number): void { updateSpecies(snakeSpecies, dt); }
 
-  // ---- Rollers (big homing boulders — the hitbox is the threat) ----
+  // ---- Rollers (big homing boulders - the hitbox is the threat) ----
   function spawnRoller(uber?: boolean): void {
     if (atCap(rollers, capFor('roller'))) {return;}
     const u = uber ?? rollUber();

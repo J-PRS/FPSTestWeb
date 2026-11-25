@@ -7,9 +7,9 @@ import { WeaponType } from '../../../shared/weapons.ts';
 
 // Chaser-vs-capper weapon trials: a light pull-disc capper runs the
 // peaks route while one ldefense chaser pursues with ONE weapon forced
-// into every fire slot. Per weapon we score the honest chase metrics —
+// into every fire slot. Per weapon we score the honest chase metrics -
 // shots, hits, min gap, whether the carrier dies or caps, and the
-// transit time — so the pursuit kit is chosen by data, not vibes.
+// transit time - so the pursuit kit is chosen by data, not vibes.
 const field = hmParseBin(new Uint8Array(readFileSync(`${import.meta.dir}/../../../maps/peaks.bin`)));
 const baseAt = (x: number, z: number) => ({ x, y: hmHeight(field, x, z), z });
 const BASES = { alpha: baseAt(-150, 0), bravo: baseAt(150, 0) };
@@ -50,7 +50,7 @@ function chase(trialWeapon: WeaponType, name: string): Trial {
   ctl.roster.refitClass(capper.id);
   ctl.roster.roles.set(capper.id, 'capper');
   // Chaser: trial weapon in every fire slot so the pick can't dodge it;
-  // belt stays a propel tool — pursuit still needs the speed.
+  // belt stays a propel tool - pursuit still needs the speed.
   const lo = BOT_LOADOUTS[0]!;
   ctl.loadouts.set(chaser.id, { ...lo, near: trialWeapon, mid: trialWeapon, far: trialWeapon });
   ctl.roster.refitClass(chaser.id);
@@ -75,7 +75,7 @@ function chase(trialWeapon: WeaponType, name: string): Trial {
       if (bravoFlag.state === 'home') {t.capT = simT;}
     }
     if (capper.isDead && bravoFlag.carrier !== capper.id) {t.killT = simT;}
-    // Late events land after the flag check — read the wire each tick.
+    // Late events land after the flag check - read the wire each tick.
     for (const m of w.msgs.splice(0)) {
       const mm = m as unknown as Record<string, unknown>;
       if (mm.type === 'playerShot' && mm.id === chaser.id) {t.shots++;}
@@ -90,7 +90,7 @@ function chase(trialWeapon: WeaponType, name: string): Trial {
 }
 
 describe('scenario: chaser weapon trials', () => {
-  it('one chaser vs one escaping capper — rank the pursuit weapons', () => {
+  it('one chaser vs one escaping capper - rank the pursuit weapons', () => {
     const rows: Trial[] = [];
     for (const tr of TRIALS) {rows.push(chase(tr.weapon, tr.name));}
     console.log('  chase trials (peaks 300m, light capper vs one ldefense):');
@@ -102,7 +102,7 @@ describe('scenario: chaser weapon trials', () => {
         `${(r.killT ? r.killT.toFixed(1) : '-').padStart(6)} ${(r.capT ? r.capT.toFixed(1) : '-').padStart(6)}`,
       );
     }
-    // The duel has to resolve one way or the other — a chase where the
+    // The duel has to resolve one way or the other - a chase where the
     // capper neither dies nor caps means the pursuit goal never engaged.
     expect(rows.some((r) => r.killT > 0 || r.capT > 0)).toBe(true);
   }, 300_000);

@@ -5,25 +5,25 @@ import { tickUnfold, unfoldDone, healDeploy, damageDeploy } from './deployBody.j
 import type { Terrain } from '../world/terrain.js';
 import { DEPLOY_ITEMS } from '../../../shared/deployItems.js';
 
-// Player-deployable sentry — the T2 base-economy seed. A tripod dome that
+// Player-deployable sentry - the T2 base-economy seed. A tripod dome that
 // hitscan-snaps to the nearest hostile (creature or enemy bot) inside its
 // envelope. Real meshes, not swarm instances: counts are capped at a
 // handful per player, so instancing buys nothing.
 //
-// It is deliberately NOT in entities.targets — your own rockets shouldn't
+// It is deliberately NOT in entities.targets - your own rockets shouldn't
 // detonate your own turret. Creatures break it through the speciesKit
 // gnaw funnel (they commit to it like any candidate and chew it down).
 
 const RANGE = DEPLOY_ITEMS.turret.range!;           // acquire envelope
 const FIRE_INTERVAL = DEPLOY_ITEMS.turret.fireInterval!; // mini-rockets: heavier shots, longer beat
-const TURN_RATE = 2.6;      // rad/s traverse — a real slew, not a snap
+const TURN_RATE = 2.6;      // rad/s traverse - a real slew, not a snap
 const AIM_TOL = 0.18;       // must be on-target within this to fire
-const MUZZLE = new THREE.Vector3(0, 0.08, 1.25); // local to head pivot — tube mouth
+const MUZZLE = new THREE.Vector3(0, 0.08, 1.25); // local to head pivot - tube mouth
 
 const _v = new THREE.Vector3();
 const _aim = new THREE.Vector3();
 
-// Shared across all sentries — a handful of turrets doesn't justify
+// Shared across all sentries - a handful of turrets doesn't justify
 // per-instance materials/geometries; geometries die with the module.
 const _metal = new THREE.MeshLambertMaterial({ color: 0x4A_55_60, emissive: 0x14_18_1C });
 _metal.userData.__wearInt = 2.2;
@@ -33,7 +33,7 @@ const _glow = new THREE.MeshBasicMaterial({ color: 0xFF_AA_55 });
 const _geoBase = new THREE.CylinderGeometry(0.75, 1.1, 0.6, 8);
 const _geoMast = new THREE.CylinderGeometry(0.24, 0.32, 1.15, 6);
 const _geoDome = new THREE.SphereGeometry(0.55, 10, 8);
-// Rocket pod: a housing block with two fat launch tubes — the silhouette
+// Rocket pod: a housing block with two fat launch tubes - the silhouette
 // reads "missile sentry", not "pin gun".
 const _geoPod = new THREE.BoxGeometry(0.72, 0.46, 0.95);
 const _geoTube = new THREE.CylinderGeometry(0.2, 0.24, 1.35, 8);
@@ -67,9 +67,9 @@ function makeInstanced(geo: THREE.BufferGeometry, mat: THREE.Material, count: nu
   const m = new THREE.InstancedMesh(geo, mat, count);
   m.count = count;
   m.frustumCulled = false; // turrets span the map
-  // Lambert instanced depth uses the standard program — the GL failure
+  // Lambert instanced depth uses the standard program - the GL failure
   // that killed instanced shadows was custom-material-specific (swarm.ts).
-  // Basic glow parts (the eye) stay off — they'd cast opaque blobs.
+  // Basic glow parts (the eye) stay off - they'd cast opaque blobs.
   m.castShadow = !(mat instanceof THREE.MeshBasicMaterial);
   for (let i = 0; i < count; i += 1) {m.setMatrixAt(i, _zero);}
   scene.add(m);
@@ -94,28 +94,28 @@ function poolFor(scene: THREE.Scene): Pool {
 
 export class DeployTurret {
   readonly id: number;
-  /** Species-candidate id — what a creature's threat table commits to. */
+  /** Species-candidate id - what a creature's threat table commits to. */
   readonly candId: string;
   readonly pos = new THREE.Vector3();
-  readonly vel = new THREE.Vector3(); // bolted down — gnaw knockback no-ops
+  readonly vel = new THREE.Vector3(); // bolted down - gnaw knockback no-ops
   readonly radius = 0.9;
   dead = false;
   health = 60;
   maxHealth = 60;
-  // Repair-tool overheal — armor soaks hits before health does.
+  // Repair-tool overheal - armor soaks hits before health does.
   armor = 0;
 
   readonly group = new THREE.Group();
   private head = new THREE.Group();
   private slot = -1;         // instanced-pool index; -1 = overflow (invisible)
-  private tubeKick = [0, 0];   // per-tube recoil spring — alternate tubes per shot
+  private tubeKick = [0, 0];   // per-tube recoil spring - alternate tubes per shot
   private nextTube = 0;
   private flash: THREE.Sprite;
   private flashT = 0;
   private fireCd = 0.6 + Math.random() * 0.4; // stagger multi-turret volleys
   private idleSpin = Math.random() * Math.PI * 2;
   // Unfold beat: the thrown pod carries a folded sentry that assembles
-  // mid-air — group scales up with a back-ease overshoot, mast rises.
+  // mid-air - group scales up with a back-ease overshoot, mast rises.
   // Firing is gated until it finishes.
   unfoldT = 0;
 
@@ -176,7 +176,7 @@ export class DeployTurret {
 
   /**
    * Returns a shot {muzzle, target} when the fire cycle lands on a live
-   * enemy in range — the caller owns the rocket body, steering, and the
+   * enemy in range - the caller owns the rocket body, steering, and the
    * blast. The target entry is handed back so the rocket can home on it.
    */
   update(dt: number, enemies: { pos: THREE.Vector3; vel: THREE.Vector3; alive: boolean }[]):
@@ -186,7 +186,7 @@ export class DeployTurret {
     this.flashT -= dt;
     this.flash.material.opacity = Math.max(0, this.flashT / 0.09);
     this.flash.visible = this.flashT > 0; // opacity-0 sprites still cost a draw call
-    // Barrel recoil: each fired tube slides back AND shortens — the tail
+    // Barrel recoil: each fired tube slides back AND shortens - the tail
     // must stay inside the pod housing (a knock-back that pokes through
     // the rear face reads as a bug, not a cannon). z-slide gives the
     // shove; y-scale (barrel axis, mesh rotated to +Z) hides the tail.
@@ -211,7 +211,7 @@ export class DeployTurret {
       if (d2 < bestD2) { bestD2 = d2; best = e; }
     }
 
-    // Rate-limited traverse — see slewTo for the rule. Only fires when
+    // Rate-limited traverse - see slewTo for the rule. Only fires when
     // the head is actually on target: a fast jinker earns real dodge time.
     const aimed = best ? this.slewTo(best.pos, dt) : (this.scan(dt), false);
 
@@ -220,7 +220,7 @@ export class DeployTurret {
     // head traverses. The cooldown keeps ticking so it's ready on target.
     if (!best || !aimed || this.fireCd > 0) {return null;}
 
-    // LOS gate — a rocket is a straight-ish missile, not a mortar: when
+    // LOS gate - a rocket is a straight-ish missile, not a mortar: when
     // the muzzle→target line runs into a hill, firing just detonates on
     // dirt. Hold fire and re-check soon; the head keeps tracking.
     if (this.blockedTo(best.pos)) { this.fireCd = 0.25; return null; }
@@ -231,16 +231,16 @@ export class DeployTurret {
     this.nextTube ^= 1; // volleys alternate tubes
 
     // Launch point: the tube mouth in world space. MUZZLE is local to the
-    // head pivot — go through its world matrix so the +1.4 mast height and
+    // head pivot - go through its world matrix so the +1.4 mast height and
     // the group's terrain tilt are both in the transform. (The old path
-    // rotated the offset but added `pos` at ground height — rockets
+    // rotated the offset but added `pos` at ground height - rockets
     // spawned at the tripod's feet and ate the terrain check instantly.)
     this.head.updateWorldMatrix(true, false);
     const muzzle = _v.copy(MUZZLE).applyMatrix4(this.head.matrixWorld).clone();
     return { muzzle, target: best };
   }
 
-  /** Slew the head toward `pos` at TURN_RATE — a snapped sentry reads as
+  /** Slew the head toward `pos` at TURN_RATE - a snapped sentry reads as
    *  a debug helper and gives the target no dodge window. Returns true
    *  when the head is within AIM_TOL of the bearing (fire gate). */
   private slewTo(pos: THREE.Vector3, dt: number): boolean {
@@ -258,8 +258,8 @@ export class DeployTurret {
   }
 
   /** Muzzle→target line-of-sight: march the straight segment, comparing
-   *  terrain height to the line. 8 samples is enough — ridges blocking
-   *  a sentry stand meters tall, not sub-meter lips. Slight −0.15 bias
+   *  terrain height to the line. 8 samples is enough - ridges blocking
+   *  a sentry stand meters tall, not sub-meter lips. Slight -0.15 bias
    *  so grass-blade bumps don't blind a legit shot. */
   private blockedTo(target: THREE.Vector3): boolean {
     this.head.updateWorldMatrix(true, false);
@@ -282,7 +282,7 @@ export class DeployTurret {
   }
 
   /** Advance the unfold anim. The throw pod drives this while airborne so
-   *  the sentry lands already deployed — not springing up post-touchdown. */
+   *  the sentry lands already deployed - not springing up post-touchdown. */
   tickUnfold(dt: number): void {
     tickUnfold(this, dt);
     this.head.position.y = 0.7 + this.unfoldT * 0.8; // mast rises out of the base
@@ -316,7 +316,7 @@ export class DeployTurret {
       _pool.free.push(this.slot);
       this.slot = -1;
     }
-    // Shared materials/geometries intentionally not disposed — module-owned.
+    // Shared materials/geometries intentionally not disposed - module-owned.
     this.flash.material.dispose(); // per-instance SpriteMaterial
   }
 }

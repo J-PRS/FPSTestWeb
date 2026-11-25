@@ -1,4 +1,4 @@
-// Deployable playback lane — targetType >= TARGETTYPE_DEPLOY_BASE replays
+// Deployable playback lane - targetType >= TARGETTYPE_DEPLOY_BASE replays
 // as static kind-tinted proxies. Deployables don't move, so the proxy is
 // a box that only changes state (down = dimmed, gone = disposed + boom
 // for mines); shots are already handled as projectile Fired events.
@@ -10,7 +10,7 @@ import * as sfxExplosions from '../core/sfx/explosions.js';
 import type { PlaybackWorld } from './playbackReconstruction.js';
 import { fastForward } from './playbackFF.js';
 
-// kindIdx (DEMO_DEPLOY_KINDS order) -> proxy look. Persisted in files —
+// kindIdx (DEMO_DEPLOY_KINDS order) -> proxy look. Persisted in files - 
 // append-only. t = half-extent of the proxy box.
 const KIND_SPECS: Record<number, { color: number; w: number; h: number }> = {
   0: { color: 0x55_5F_77, w: 0.85, h: 1.5 },  // turret
@@ -43,7 +43,7 @@ export class PlaybackDeployable {
       geoByKind.set(kindIdx, geo);
     }
     this.baseColor = new THREE.Color(spec.color);
-    // Down/up dims the material — per-instance so one downed turret
+    // Down/up dims the material - per-instance so one downed turret
     // doesn't flicker every turret in the clip.
     this.mat = new THREE.MeshLambertMaterial({ color: spec.color });
     this.mesh = new THREE.Mesh(geo, this.mat);
@@ -54,7 +54,7 @@ export class PlaybackDeployable {
   }
 
   hp = 100;
-  /** Hit events carry hp — 0 is the down state, >0 back up. The delta vs
+  /** Hit events carry hp - 0 is the down state, >0 back up. The delta vs
    *  the last seen hp IS the damage number (no separate field recorded). */
   setHp(hp: number): number {
     const delta = this.hp - hp;
@@ -74,7 +74,7 @@ function kindIdxOf(ev: TargetEvent): number {
 }
 
 function boomIfBlast(world: PlaybackWorld, d: PlaybackDeployable, seekTime: number, evTime: number, audible = false): void {
-  // Mines and sentry guns pop on destruction — the VFX radius is cosmetic.
+  // Mines and sentry guns pop on destruction - the VFX radius is cosmetic.
   if (d.kindIdx !== 1 && d.kindIdx !== 9) {return;}
   const exp = new Explosion(world.scene, d.pos, false, 0, world.terrain, 1);
   world.explosions.push(exp);

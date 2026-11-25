@@ -1,11 +1,11 @@
 /**
- * browser.ts — headless Chrome launcher for E2E specs.
+ * browser.ts - headless Chrome launcher for E2E specs.
  *
  * Works on a LOCKED desktop: puppeteer-core drives the system Chrome
  * --headless=new with SwiftShader WebGL. No X session, no focus.
  *
  * Exposes the game's dev `__test` hook (main.ts wires it when
- * import.meta.env.DEV — i.e. always under `npm run dev`).
+ * import.meta.env.DEV - i.e. always under `npm run dev`).
  */
 import { createRequire } from 'node:module';
 import { existsSync } from 'node:fs';
@@ -25,7 +25,7 @@ const CHROME = process.env.CHROME_PATH
   ].find((p) => existsSync(p))
   ?? 'C:/Program Files/Google/Chrome/Application/chrome.exe';
 
-/** Pointer-lock stub — headless Chrome has none; the game gates input on
+/** Pointer-lock stub - headless Chrome has none; the game gates input on
  *  document.pointerLockElement === canvas, so the stub must return the
  *  element requestPointerLock was called on (see headless-game-testing). */
 const POINTER_LOCK_STUB = `
@@ -43,21 +43,21 @@ const POINTER_LOCK_STUB = `
 
 export interface Client {
   page: Page;
-  /** Read `window.__test` (subset) — undefined until main.ts init lands it. */
+  /** Read `window.__test` (subset) - undefined until main.ts init lands it. */
   test<T = Record<string, unknown>>(expr: string): Promise<T>;
   /** Poll a __test expression until it returns truthy (default 20s). */
   waitFor(expr: string, timeoutMs?: number): Promise<unknown>;
 }
 
 export interface LaunchOpts {
-  /** JS evaluated before any page script — seed localStorage here (settings
+  /** JS evaluated before any page script - seed localStorage here (settings
    *  are read once at boot; a post-load write is too late). Specs that
    *  need deterministic quality use it to pin `fps-autoq` off. */
   preload?: string;
 }
 
 export async function launchClient(clientUrl: string, opts: LaunchOpts = {}): Promise<Client> {
-  // E2E_HEADED=1 runs visible Chrome (unlocked PCs only — headed needs a
+  // E2E_HEADED=1 runs visible Chrome (unlocked PCs only - headed needs a
   // desktop session). Real GPU + real frame pacing, so game-time matches
   // wall time and the soak numbers are production-true.
   const headed = Boolean(process.env.E2E_HEADED);
@@ -76,12 +76,12 @@ export async function launchClient(clientUrl: string, opts: LaunchOpts = {}): Pr
       ? [
           `--use-angle=${process.env.E2E_ANGLE ?? 'default'}`,
           '--mute-audio', '--no-sandbox', '--start-maximized',
-          // Headed Chrome background-throttles rAF/timers — the game
+          // Headed Chrome background-throttles rAF/timers - the game
           // boots off rAF, so an occluded window can stall the whole
           // join path before the first frame.
           '--disable-background-timer-throttling', '--disable-renderer-backgrounding',
           '--disable-backgrounding-occluded-windows',
-          // Fresh-profile Chrome WPAD-probes on the first connection —
+          // Fresh-profile Chrome WPAD-probes on the first connection - 
           // loopback ws handshakes sat in CONNECTING for ~50s through it.
           '--no-proxy-server',
           // Fresh-profile first-run work (default-browser prompt, safety
@@ -90,23 +90,23 @@ export async function launchClient(clientUrl: string, opts: LaunchOpts = {}): Pr
           // Chrome's local-network-access gate (LNA/PNA successor):
           // page on localhost:PORT opening ws/fetch to 127.0.0.1:PORT
           // sat ~40s pending a permission check that never surfaces in
-          // automation — the model load and connect released together.
+          // automation - the model load and connect released together.
           '--disable-features=LocalNetworkAccessChecks,PrivateNetworkAccessSendHeaders,BlockInsecurePrivateNetworkRequests',
-          // Every launch stalls ALL page fetch/ws ~30-45s on this box —
+          // Every launch stalls ALL page fetch/ws ~30-45s on this box - 
           // background pings (variations seed, safe-browsing, component
           // updater) to unreachable Google endpoints gate the socket
           // scheduler until they time out.
           '--disable-background-networking', '--disable-component-update',
           '--safebrowsing-disable-auto-update', '--disable-sync',
-          // E2E_UNCAP: vsync/frame-rate limit off — rAF runs as fast as
+          // E2E_UNCAP: vsync/frame-rate limit off - rAF runs as fast as
           // the machine can push. Headroom probing, not production:
           // fps numbers become uncapped real rates.
           ...(process.env.E2E_UNCAP ? ['--disable-gpu-vsync', '--disable-frame-rate-limit'] : []),
           '--metrics-recording-only', '--disable-breakpad',
-          // Lifts the post-Spectre fuzzing on WebGL2 timer queries —
+          // Lifts the post-Spectre fuzzing on WebGL2 timer queries - 
           // ?gpuperf pass profiling reads exact GPU ms, not ~1ms steps.
           '--enable-webgl-developer-extensions',
-          // E2E_JSFLAGS='--trace-gc --trace-gc-verbose' — V8 flags for
+          // E2E_JSFLAGS='--trace-gc --trace-gc-verbose' - V8 flags for
           // hitch forensics (a 100ms call with O(1) math is GC or deopt).
           ...(process.env.E2E_JSFLAGS ? [`--js-flags=${process.env.E2E_JSFLAGS}`, '--enable-logging=stderr'] : []),
         ]
@@ -119,7 +119,7 @@ export async function launchClient(clientUrl: string, opts: LaunchOpts = {}): Pr
   await page.evaluateOnNewDocument(POINTER_LOCK_STUB);
   if (opts.preload) {await page.evaluateOnNewDocument(opts.preload);}
   // Vite's HMR client rejects with "WebSocket closed without opened" when
-  // the page loads faster than the dev-server socket — dev-server noise,
+  // the page loads faster than the dev-server socket - dev-server noise,
   // not game code. Keep real page errors loud.
   page.on('pageerror', (e) => {
     const m = e instanceof Error ? e.message : String(e);

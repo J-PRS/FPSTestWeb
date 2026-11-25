@@ -1,9 +1,9 @@
 /**
- * BotSenses — the read-only perception helpers TeamBots hands its bots:
+ * BotSenses - the read-only perception helpers TeamBots hands its bots:
  * who's hostile to whom (enemyBotsFor*), what the bot can hear
  * (recentNoises), what's flying at it (incomingNear), and whether a
- * specific foe is actually visible (foeSeen — LOS + range, the sheep
- * meter's evidence line). No mutation, no ticks — pure reads over
+ * specific foe is actually visible (foeSeen - LOS + range, the sheep
+ * meter's evidence line). No mutation, no ticks - pure reads over
  * world/team state, mirrored against ServerBots' senses so offline and
  * wire bots see with the same eyes.
  */
@@ -26,9 +26,9 @@ export interface SenseHost {
   world(): { remotePlayers: Map<string, { pos: THREE.Vector3; vel: THREE.Vector3; isDead: boolean; isCloakHidden: boolean; ghostT: number; armorClass?: string; botHp?: number; botMaxHp?: number }>;
              explosions: { pos: THREE.Vector3; age: number }[];
              projectiles: { pos: THREE.Vector3; vel: THREE.Vector3 }[] };
-  /** Active mode id — farming modes extend the creature sense range. */
+  /** Active mode id - farming modes extend the creature sense range. */
   mode(): string;
-  /** Shootable-world roster — creature enemies come from this, the same
+  /** Shootable-world roster - creature enemies come from this, the same
    *  unfiltered bodies channel the server parties feed. */
   readonly targets: Targetable[];
 }
@@ -36,17 +36,17 @@ export interface SenseHost {
 export type FoeEntry = { id: string; pos: THREE.Vector3; alive: boolean };
 export type EnemyEntry = { id: string; pos: THREE.Vector3; vel: THREE.Vector3; alive: boolean; aimY?: number; hpFrac?: number; held?: number };
 export type BotEntry = { playerId: string; pos: THREE.Vector3; vel: THREE.Vector3; alive: boolean;
-  /** The bot's shared-move controller — the watersphere/tether scans need
+  /** The bot's shared-move controller - the watersphere/tether scans need
    *  it to stamp the drag on real bot bodies (pos alone can't slow them). */
   move?: {
     setWaterDome(d?: { x: number; y: number; z: number; r: number }): void;
     setTether(t?: { x: number; y: number; z: number; r: number }): void;
     readonly tetherSlowNow: number;
   };
-  /** Jet-energy access — breaking a tether zaps the tank. */
+  /** Jet-energy access - breaking a tether zaps the tank. */
   drain?: (n: number) => void };
 
-// Scratch BrainCtx for losClear — fields it doesn't read stay unset.
+// Scratch BrainCtx for losClear - fields it doesn't read stay unset.
 const _losCtx: BrainCtx = { pos: { x: 0, y: 0, z: 0 }, enemies: [], groundY: (): number => 0, now: 0 };
 const _enemies: EnemyEntry[] = [];
 // Pooled plain-vec + entry scratches: the lists below are consumed
@@ -69,7 +69,7 @@ _botUsed += 1;
 
 export class BotSenses {
   constructor(private host: SenseHost) {}
-  // Pooled foe list — deployable scans call this per item per tick and
+  // Pooled foe list - deployable scans call this per item per tick and
   // every consumer (foesFor, rocket fan, some()) reads it synchronously
   // before the next call, so the same entries can be rewritten.
   private readonly _foePool: BotEntry[] = [];
@@ -92,7 +92,7 @@ export class BotSenses {
     return this._foeOut;
   }
 
-  /** Players hostile to a GIVEN team — a bot-owned turret/mine scans
+  /** Players hostile to a GIVEN team - a bot-owned turret/mine scans
    *  these: enemy bots AND the local player when they're on the other
    *  side. FFA makes everyone a foe of everyone. */
   enemyBotsForTeam(team: string): BotEntry[] {
@@ -113,7 +113,7 @@ export class BotSenses {
     return this._foeOut;
   }
 
-  /** Blasts inside the noise ring's TTL — mirrors Room.noisesNear
+  /** Blasts inside the noise ring's TTL - mirrors Room.noisesNear
    *  (50m radius). Gunshots stay unheard, same as the server. */
   recentNoises(pos: THREE.Vector3): { x: number; y: number; z: number }[] {
     const out: { x: number; y: number; z: number }[] = [];
@@ -126,13 +126,13 @@ export class BotSenses {
         out.push(v);
       }
     }
-    // _vecUsed is NOT rewound here — incomingNear runs right after and
+    // _vecUsed is NOT rewound here - incomingNear runs right after and
     // must land in fresh slots, else it overwrites these entries while
     // ctx.sounds still references them.
     return out;
   }
 
-  /** Shells inside 12m closing on the bot — mirrors RoomProjectiles
+  /** Shells inside 12m closing on the bot - mirrors RoomProjectiles
    *  .incomingNear: a round flying away is no threat at any distance. */
   incomingNear(pos: THREE.Vector3): { x: number; y: number; z: number }[] {
     const out: { x: number; y: number; z: number }[] = [];
@@ -169,17 +169,17 @@ export class BotSenses {
       if (id === bot.playerId) {continue;}
       const team = this.host.teamOf.get(id);
       if (team === bot.team) {continue;}
-      // A held cloak removes the bot from enemy senses — same rule the
+      // A held cloak removes the bot from enemy senses - same rule the
       // local player's cloak enjoys in this list. A shimmer reveal
       // (ghostT from his own shot) unmasks him for its remainder.
       const e = nextBot() as EnemyEntry & { playerId?: string };
       e.id = id; e.pos = rp.pos; e.vel = rp.vel; e.alive = !rp.isDead && (!rp.isCloakHidden || rp.ghostT > 0);
       e.aimY = classCapsule(rp.armorClass).centerOff;
-      // Wounded readout — the brain's burst-orbit pick prices the hp
+      // Wounded readout - the brain's burst-orbit pick prices the hp
       // left on the target; wire remotes carry no tank and stay
       // undefined (server marks them the same way).
       e.hpFrac = rp.botHp === undefined ? undefined : rp.botHp / (rp.botMaxHp ?? 1);
-      // Bounty read — offline remotes are GameBots carrying their pile.
+      // Bounty read - offline remotes are GameBots carrying their pile.
       e.held = (rp as GameBot).heldTokens || undefined;
       _enemies.push(e);
     }
@@ -187,7 +187,7 @@ export class BotSenses {
     return _enemies;
   }
 
-  /** Every live scored creature enters — the server parties feed the
+  /** Every live scored creature enters - the server parties feed the
    *  whole bodies roster unfiltered, so a far beast competes with a
    *  near one for the same pick instead of nearest-only winning by
    *  list position. Scoreless decor stays out (server's roster is
@@ -202,11 +202,11 @@ export class BotSenses {
   }
 
   // Sheep-meter cache: the ignore watchdog doesn't need per-frame LOS
-  // truth — ~200ms staleness is invisible to a 3s recency window, and
+  // truth - ~200ms staleness is invisible to a 3s recency window, and
   // foeSeen was one raycast per foe per bot per frame.
   private foeSeenCache = new Map<string, { t: number; v: boolean }>();
 
-  /** Jersey swap — carry the 200ms 'recently seen' window so a defector
+  /** Jersey swap - carry the 200ms 'recently seen' window so a defector
    *  doesn't instantly re-see (or re-miss) foes under the new id. */
   rekey(oldId: string, newId: string): void {
     const v = this.foeSeenCache.get(oldId);
@@ -215,7 +215,7 @@ export class BotSenses {
   }
 
   /** Any living PLAYER foe in brawl range with a clear eye line?
-   *  Creatures don't count — walking past wildlife isn't fear. Mirrors
+   *  Creatures don't count - walking past wildlife isn't fear. Mirrors
    *  ServerBots.markFoeNear: the same visible-enemy evidence the server
    *  meter charges on. */
   foeSeen(bot: GameBot, foes: FoeEntry[], terrain: Terrain): boolean {
@@ -226,8 +226,8 @@ export class BotSenses {
     const fx = Math.sin(bot.rotation.yaw), fz = Math.cos(bot.rotation.yaw);
     for (const e of foes) {
       if (!e.alive || e.id.startsWith('creature:')) {continue;}
-      if (e.pos.distanceTo(bot.position) >= BRAWL_RANGE) {continue;} // brawl range — server mirror
-      // The wire senses only count a foe inside the ~113° view cone —
+      if (e.pos.distanceTo(bot.position) >= BRAWL_RANGE) {continue;} // brawl range - server mirror
+      // The wire senses only count a foe inside the ~113° view cone - 
       // charging a bot for "ignoring" an enemy behind it was the drift.
       const dx = e.pos.x - bot.position.x, dz = e.pos.z - bot.position.z;
       const gd = Math.hypot(dx, dz) || 1;

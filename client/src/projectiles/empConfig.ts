@@ -2,7 +2,7 @@ import * as THREE from 'three';
 
 import { makeProjectileConfig } from './makeConfig.js';
 
-// EMP grenade: timer-based fuse bomb — 0 damage, drains all jet energy
+// EMP grenade: timer-based fuse bomb - 0 damage, drains all jet energy
 // and strips shield in the blast radius. Cool cyan/electric VFX.
 export const EMP_CONFIG = makeProjectileConfig(39, {
   name: 'emp',

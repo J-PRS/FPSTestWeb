@@ -1,4 +1,4 @@
-/* Sim lab — fullscreen three-pane view opened from the ESC menu.
+/* Sim lab - fullscreen three-pane view opened from the ESC menu.
    Everything lives under #lab so styles can't leak into game chrome. */
 #lab {
   position: fixed;

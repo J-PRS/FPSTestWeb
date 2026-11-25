@@ -9,7 +9,7 @@ export function isFiniteNumber(n: unknown): n is number {
   return typeof n === 'number' && Number.isFinite(n);
 }
 
-// Room/map/mode name grammar — shared by the join handshake and switchRoom.
+// Room/map/mode name grammar - shared by the join handshake and switchRoom.
 export const word = (v: unknown): string | undefined =>
   typeof v === 'string' && /^[\w-]{1,32}$/.test(v) ? v : undefined;
 
@@ -48,7 +48,7 @@ export function validatePlayerId(id: unknown): ValidationResult<string> {
   return { success: true, data: id };
 }
 
-// Movement body shared by position + teleport — velocity feeds other
+// Movement body shared by position + teleport - velocity feeds other
 // clients' dead reckoning, so a finite-but-absurd magnitude is poisoned.
 export function validateBody(obj: Record<string, unknown>): ValidationResult<{ position: Vec3; rotation: Rotation; velocity: Vec3 }> {
   const pos = validateVec3(obj.position);
@@ -61,7 +61,7 @@ export function validateBody(obj: Record<string, unknown>): ValidationResult<{ p
   if (v.x * v.x + v.y * v.y + v.z * v.z > 1000 * 1000) {
     return { success: false, error: 'velocity magnitude out of range' };
   }
-  // Position is judge-mode truth — an unbounded coordinate becomes
+  // Position is judge-mode truth - an unbounded coordinate becomes
   // broadcast state and poisons lag-comp history, not just a reject.
   const p = pos.data;
   if (p.x * p.x + p.y * p.y + p.z * p.z > 8192 * 8192) {
@@ -70,27 +70,27 @@ export function validateBody(obj: Record<string, unknown>): ValidationResult<{ p
   return { success: true, data: { position: pos.data, rotation: rot.data, velocity: vel.data } };
 }
 
-// Optional vec — absent is fine, present-but-bad is not.
+// Optional vec - absent is fine, present-but-bad is not.
 type OptVec = { ok: true; data?: Vec3 } | { ok: false; error: string };
-/** Client shot nonce — bounded opaque token, never a path/keys source. */
+/** Client shot nonce - bounded opaque token, never a path/keys source. */
 export function optShotId(v: unknown): string | undefined {
   return typeof v === 'string' && v.length > 0 && v.length <= 40 ? v : undefined;
 }
 
-/** Wire projectile id — a ledger/record key, so it must be bounded: a 1MB
- *  frame's id would otherwise sit in capped-but-fat maps. Rejects outright —
+/** Wire projectile id - a ledger/record key, so it must be bounded: a 1MB
+ *  frame's id would otherwise sit in capped-but-fat maps. Rejects outright - 
  *  an oversized id is never a live projectile. */
 export function optProjId(v: unknown): { ok: boolean; v?: string } {
   if (typeof v !== 'string' || v.length === 0 || v.length > 64) {return { ok: false };}
   return { ok: true, v };
 }
 export function optProjIdOpt(v: unknown): { ok: boolean; v?: string } {
-  // null is legal on shot claims — "the shooter's most recent spawn of
+  // null is legal on shot claims - "the shooter's most recent spawn of
   // that weapon" (real clients send it when a miss never minted an id).
   return v === undefined || v === null ? { ok: true } : optProjId(v);
 }
 
-/** Claim verdict cursor — the seq the client wants a claimAck for. */
+/** Claim verdict cursor - the seq the client wants a claimAck for. */
 export function optClaimSeq(v: unknown): number | undefined {
   return typeof v === 'number' && Number.isInteger(v) && v >= 0 && v <= 0xFF_FF_FF_FF ? v : undefined;
 }

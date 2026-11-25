@@ -64,7 +64,7 @@ During playback, `r.isRemote = true` and `Projectile.update` is called without t
 - Correct: extend `ProjectileEvent` to record `directHit` and `hitAccuracy` (or `minHitDist`) and bump the demo format version.
 
 ### 3. `DemoRecorder.extractClip` synthetic `Spawned` health edge case
-**Location**: `client/src/demo/DemoRecorder.ts` lines 359–428.
+**Location**: `client/src/demo/DemoRecorder.ts` lines 359 - 428.
 
 `additionalSpawned` uses the first in-clip event's `targetType` and `health`. If the first in-clip event is a `Hit` (recorded after `takeDamage`), the synthetic `Spawned` will carry post-damage `health`. `onPlaybackEvent` currently ignores `ev.health` for `Spawned` events, so this does not affect playback, but it is inconsistent.
 

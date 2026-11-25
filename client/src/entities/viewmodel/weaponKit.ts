@@ -11,7 +11,7 @@ export const boreMat = new THREE.MeshBasicMaterial({ color: 0x00_00_00 });
 export const shellMat = new THREE.MeshLambertMaterial({ color: 0xA8_24_1A, emissive: 0x2A_06_04 });
 export const brassMat = new THREE.MeshLambertMaterial({ color: 0xB0_8A_3A, emissive: 0x24_1A_08 });
 
-// hseg: vertex AO bakes per-vertex — a 1-segment cylinder only has two
+// hseg: vertex AO bakes per-vertex - a 1-segment cylinder only has two
 // vert rings, so one occluded rim shades the WHOLE length black. Long
 // tubes need a few height segments for the bake to resolve locally.
 export const mkTube = (r1: number, r2: number, len: number, z: number, mat: THREE.Material, hseg = 1): THREE.Mesh => {
@@ -26,7 +26,7 @@ export const mkBore = (r: number, z: number): THREE.Mesh => {
   return m;
 };
 
-// Thin rod along Z with caller-chosen radial segments — hex pipes, struts,
+// Thin rod along Z with caller-chosen radial segments - hex pipes, struts,
 // rail pins. mkTube's hardcoded 8 segs is for bore walls; detail rods want
 // fewer. Caller owns the x/y seat (radial repeats, under-slung runs).
 export const mkRod = (r: number, len: number, mat: THREE.Material, seg = 6): THREE.Mesh => {
@@ -35,7 +35,7 @@ export const mkRod = (r: number, len: number, mat: THREE.Material, seg = 6): THR
   return m;
 };
 
-/** Ring of N copies around the Z axis — ribs, pipes, vents. `mk` gets the
+/** Ring of N copies around the Z axis - ribs, pipes, vents. `mk` gets the
  *  angle so callers can build per-index parts; the returned mesh is
  *  pre-seated at (cos a × r, sin a × r, z). Angle offset defaults to
  *  facet centers on the 8-seg tube walls. */
@@ -52,18 +52,18 @@ export const radialRepeat = <T extends THREE.Mesh>(n: number, r: number, z: numb
 
 // --- Loft kit -------------------------------------------------------------
 // Build hard-surface parts by skinning 2D ring profiles along Z instead of
-// hand-placing primitives. Every section must carry the same point count —
+// hand-placing primitives. Every section must carry the same point count - 
 // the profile helpers all take a seg count for that reason.
 
 export type Ring2 = [number, number][];
-/** A section is a ring or a point — points collapse the skin to a
+/** A section is a ring or a point - points collapse the skin to a
  *  triangle fan, i.e. dome/taper terminations without a hand-made cap. */
 export interface LoftSection { z: number; ring?: Ring2; point?: [number, number]; dx?: number; dy?: number }
 
-/** Same profile, scaled — the CAD "offset" move. Use for tapers/steps
+/** Same profile, scaled - the CAD "offset" move. Use for tapers/steps
  *  instead of re-authoring the ring. */
 export const scaleRing = (r: Ring2, s: number): Ring2 => r.map(([x, y]): [number, number] => [x * s, y * s] as [number, number]);
-/** Twist a ring around its center — rotated sections make rifled/spiral
+/** Twist a ring around its center - rotated sections make rifled/spiral
  *  forms and let you clock hex flats wherever they read best. */
 export const rotRing = (r: Ring2, rad: number): Ring2 => {
   const c = Math.cos(rad), s = Math.sin(rad);
@@ -80,7 +80,7 @@ export const profCircle = (r: number, seg = 16): Ring2 => {
   return pts;
 };
 
-/** Superellipse ring — n=2 ellipse, n>=6 is a chamfered rectangle (flat
+/** Superellipse ring - n=2 ellipse, n>=6 is a chamfered rectangle (flat
  *  45° corner facets, no rounded fillet). This is the clean-chamfer answer
  *  RoundedBoxGeometry couldn't give us. */
 export const profSuper = (w: number, h: number, n = 6, seg = 32): Ring2 => {
@@ -94,12 +94,12 @@ export const profSuper = (w: number, h: number, n = 6, seg = 32): Ring2 => {
   return pts;
 };
 
-/** Chamfered-rectangle ring — an 8-point octagon with true planar 45°
+/** Chamfered-rectangle ring - an 8-point octagon with true planar 45°
  *  corner facets (mkSoftBox's silhouette as a loft profile). Sharper
- *  than profSuper at any n — the hard-surface house style. */
+ *  than profSuper at any n - the hard-surface house style. */
 export const profOct = (w: number, h: number, r: number): Ring2 => {
   const hw = w / 2, hh = h / 2;
-  // CCW winding to match profCircle/profSuper — normals face outward.
+  // CCW winding to match profCircle/profSuper - normals face outward.
   return [
     [ hw - r, -hh], [ hw, -hh + r], // bottom-right chamfer
     [ hw,  hh - r], [ hw - r,  hh], // top-right
@@ -108,9 +108,9 @@ export const profOct = (w: number, h: number, r: number): Ring2 => {
   ];
 };
 
-/** Build-time lint for ring profiles — catches the silent bug class we
+/** Build-time lint for ring profiles - catches the silent bug class we
  *  kept hitting in the lab: clockwise rings render inside-out (watertight
- *  but inverted — hole scans can't see it), mismatched section counts
+ *  but inverted - hole scans can't see it), mismatched section counts
  *  silently skin garbage, duplicate points make degenerate faces.
  *  Cheap enough to run on every build; warns, never throws. */
 export const validateRing = (r: Ring2, tag = 'ring'): void => {
@@ -120,7 +120,7 @@ export const validateRing = (r: Ring2, tag = 'ring'): void => {
     area += x0 * y1 - x1 * y0;
     if (Math.hypot(x1 - x0, y1 - y0) < 1e-6) {Logger.warn(`[weaponKit] ${tag}: duplicate/degenerate point at ${i}`);}
   }
-  if (area < 0) {Logger.warn(`[weaponKit] ${tag}: ring wound clockwise — normals will face INWARD`);}
+  if (area < 0) {Logger.warn(`[weaponKit] ${tag}: ring wound clockwise - normals will face INWARD`);}
   if (r.length < 3) {Logger.warn(`[weaponKit] ${tag}: ring has ${r.length} points`);}
 };
 export const resampleRing = (r: Ring2, n: number): Ring2 => {
@@ -147,7 +147,7 @@ const validateLoft = (sections: LoftSection[]): void => {
   for (const s of sections) {
     if (!s.ring) {continue;}
     if (n < 0) {n = s.ring.length;}
-    else if (s.ring.length !== n) {Logger.warn(`[weaponKit] loft: section count mismatch ${s.ring.length} vs ${n} — resampleRing first`);}
+    else if (s.ring.length !== n) {Logger.warn(`[weaponKit] loft: section count mismatch ${s.ring.length} vs ${n} - resampleRing first`);}
     validateRing(s.ring, 'loft section');
   }
 };
@@ -164,7 +164,7 @@ export const mkLoft = (sections: LoftSection[], mat: THREE.Material, cap = true,
     const p = s.ring![j % seg]!;
     return [p[0] + (s.dx ?? 0), p[1] + (s.dy ?? 0), s.z];
   };
-  // uv quad params ride in one tuple — lint caps params at 6.
+  // uv quad params ride in one tuple - lint caps params at 6.
   const quad = (a: number[], b: number[], c: number[], d: number[], uvr: [number, number, number, number]): void => {
     const [u0, u1, v0, v1] = uvr;
     pos.push(...a, ...b, ...c, ...a, ...c, ...d);
@@ -199,12 +199,12 @@ export const mkLoft = (sections: LoftSection[], mat: THREE.Material, cap = true,
       }
     };
     capEnd(sections[0]!, true);        // +Z end faces forward
-    capEnd(sections[sections.length - 1]!, false); // −Z end faces back
+    capEnd(sections[sections.length - 1]!, false); // -Z end faces back
   }
   let geo: THREE.BufferGeometry = new THREE.BufferGeometry();
   geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
   geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
-  // smooth welds coincident verts before normal pass — turned parts
+  // smooth welds coincident verts before normal pass - turned parts
   // (tubes, sleeves, bells) want averaged normals, not per-face facets.
   // AO bakes per-vertex either way; welding just fixes shading.
   if (smooth) {geo = mergeVertices(geo);}
@@ -212,7 +212,7 @@ export const mkLoft = (sections: LoftSection[], mat: THREE.Material, cap = true,
   return new THREE.Mesh(geo, mat);
 };
 
-/** Morph between two ring profiles — circle→octagon transitions in ONE
+/** Morph between two ring profiles - circle→octagon transitions in ONE
  *  loft (round barrel flowing into a square receiver) instead of a
  *  butt-joint. Rings need equal point counts; resampleRing fixes that.
  *  t=0 returns a, t=1 returns b. */
@@ -224,10 +224,10 @@ export const morphRing = (a: Ring2, b: Ring2, t: number): Ring2 => {
   });
 };
 
-/** Profile-keyframe loft — list ring sections with DIFFERENT profiles or
+/** Profile-keyframe loft - list ring sections with DIFFERENT profiles or
  *  counts and get back a mkLoft-ready section list with the transitions
  *  interpolated. `subdiv` morph slices are inserted between each key pair
- *  (point sections pass through untouched — morph only ring→ring spans).
+ *  (point sections pass through untouched - morph only ring→ring spans).
  *  Barrel→receiver in one call: morphLoft([{z:0, ring:profOct(...)},
  *  {z:-0.1, ring:profCircle(...)}]) → mkLoft(...). */
 export const morphLoft = (keys: LoftSection[], subdiv = 4): LoftSection[] => {
@@ -246,7 +246,7 @@ export const morphLoft = (keys: LoftSection[], subdiv = 4): LoftSection[] => {
   return out;
 };
 
-/** Revolve (lathe) — rotate a 2D [radius, z] profile around Z. Barrels,
+/** Revolve (lathe) - rotate a 2D [radius, z] profile around Z. Barrels,
  *  muzzle bells, dial knobs, optic lenses: any turned part. Winding is
  *  fixed for profiles ordered toward +Z (rear→nose in our convention:
  *  z increasing along the list). seg = radial resolution. Open-ended
@@ -259,7 +259,7 @@ export const mkRevolve = (profile: [number, number][], mat: THREE.Material, seg 
     for (let j = 0; j < seg; j += 1) {
       const a0 = (j / seg) * Math.PI * 2, a1 = ((j + 1) / seg) * Math.PI * 2;
       const c0 = Math.cos(a0), s0 = Math.sin(a0), c1 = Math.cos(a1), s1 = Math.sin(a1);
-      if (r0 === 0) { // point cap at this end — fan, no quad
+      if (r0 === 0) { // point cap at this end - fan, no quad
         pos.push(0, 0, z0, r1 * c1, r1 * s1, z1, r1 * c0, r1 * s0, z1);
         uv.push(0, z0, 0, z1, 1, z1);
       } else if (r1 === 0) {
@@ -275,14 +275,14 @@ export const mkRevolve = (profile: [number, number][], mat: THREE.Material, seg 
   let geo: THREE.BufferGeometry = new THREE.BufferGeometry();
   geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
   geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
-  // smooth welds the seam — barrels/knobs want averaged normals, not
+  // smooth welds the seam - barrels/knobs want averaged normals, not
   // per-face facets (mid-poly rule: chamfers hard, turned parts soft).
   if (smooth) {geo = mergeVertices(geo);}
   geo.computeVertexNormals();
   return new THREE.Mesh(geo, mat);
 };
 
-/** Gear/star ring — `teeth` flat-tipped splines alternating root↔tip
+/** Gear/star ring - `teeth` flat-tipped splines alternating root↔tip
  *  radius. Drop into mkLoft for knurled dials, spline shafts, finned
  *  heat sinks. Duty controls how fat the tooth flat is (0..0.5). */
 export const profGear = (teeth: number, rRoot: number, rTip: number, duty = 0.3): Ring2 => {
@@ -300,15 +300,15 @@ export const profGear = (teeth: number, rRoot: number, rTip: number, duty = 0.3)
   return pts;
 };
 
-/** Cut a rectangular notch into edge `edge` of a ring — the machined-
+/** Cut a rectangular notch into edge `edge` of a ring - the machined-
  *  groove move. Because the notch lives in the PROFILE, lofted bodies
  *  get real grooves that follow tapers for free; no decals, no booleans.
  *  edge indexes ring[i]→ring[i+1]; t0..t1 position the notch along it;
  *  depth pushes the notch floor toward the ring center. `spans` are
- *  [t0,t1] pairs along the edge — all applied at once since each notch
+ *  [t0,t1] pairs along the edge - all applied at once since each notch
  *  grows the ring (apply edges in DESCENDING index order). `slope` insets
- *  the groove floor toward each span's middle — sloped walls catch light
- *  so the groove READS (0 = vertical walls, which render flat — per the
+ *  the groove floor toward each span's middle - sloped walls catch light
+ *  so the groove READS (0 = vertical walls, which render flat - per the
  *  id Quake4 art guidance, pure 90° indents carry no shading gradient). */
 export const notchRing = (r: Ring2, edge: number, spans: [number, number][], depth: number, slope = 0): Ring2 => {
   const m = r.length;
@@ -327,12 +327,12 @@ export const notchRing = (r: Ring2, edge: number, spans: [number, number][], dep
   return out;
 };
 
-/** Re-sample a ring to n points by arc length — keeps the polygon's
+/** Re-sample a ring to n points by arc length - keeps the polygon's
  *  SHAPE (extra points land on the flats), just changes the count so
  *  mkAnnulus's inner/outer rings can mismatch in segment count. */
 
 
-/** Annulus — a ring extrusion with a TRUE through-hole (mkLoft can't
+/** Annulus - a ring extrusion with a TRUE through-hole (mkLoft can't
  *  express one: its caps always close). Skins the outer wall, inner wall,
  *  and both flat ring faces. Both rings need the same point count; the
  *  hole takes `inner`'s shape, so a hex ring can carry a round bore.
@@ -357,7 +357,7 @@ export const mkAnnulus = (outer: Ring2, inner: Ring2, zBack: number, zFront: num
     quadW(oPt(j, zBack), oPt(j, zFront), oPt(j + 1, zFront), oPt(j + 1, zBack), [u0, u1, zBack, zFront]); // outer wall (outward)
     quadW(iPt(j, zBack), iPt(j + 1, zBack), iPt(j + 1, zFront), iPt(j, zFront), [u0, u1, zBack, zFront]); // inner wall (faces the hole)
     quadW(oPt(j, zBack), oPt(j + 1, zBack), iPt(j + 1, zBack), iPt(j, zBack), [u0, u1, 0, 1]);           // back face (+Z)
-    quadW(oPt(j, zFront), iPt(j, zFront), iPt(j + 1, zFront), oPt(j + 1, zFront), [u0, u1, 0, 1]);        // front face (−Z)
+    quadW(oPt(j, zFront), iPt(j, zFront), iPt(j + 1, zFront), oPt(j + 1, zFront), [u0, u1, 0, 1]);        // front face (-Z)
   }
   const geo = new THREE.BufferGeometry();
   geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
@@ -366,11 +366,11 @@ export const mkAnnulus = (outer: Ring2, inner: Ring2, zBack: number, zFront: num
   return new THREE.Mesh(geo, mat);
 };
 
-/** Swept tube along a 3D polyline — cables, hoses, feed chutes, handguard
+/** Swept tube along a 3D polyline - cables, hoses, feed chutes, handguard
  *  rails: everything we've been faking with rotated boxes. Uses parallel-
  *  transport frames so the profile doesn't twist along the run. Radii may
- *  vary per point ([x,y,z,r] — r optional, defaults to `radius`). */
-/** Parallel-transport frames along a polyline — tangent (central
+ *  vary per point ([x,y,z,r] - r optional, defaults to `radius`). */
+/** Parallel-transport frames along a polyline - tangent (central
  *  differences) plus a swept normal/binormal per point, so a swept
  *  profile doesn't twist along the run. */
 const sweepFrames = (pts: [number, number, number, number?][]): { N: THREE.Vector3[]; B: THREE.Vector3[] } => {
@@ -426,9 +426,9 @@ export const tubePath = (pts: [number, number, number, number?][], radius: numbe
   return new THREE.Mesh(geo, mat);
 };
 
-// Chamfered box — a rectangle with chamfered corners, extruded with a
+// Chamfered box - a rectangle with chamfered corners, extruded with a
 // flat bevel on the caps. All 12 edges get a planar 45° face and the
-// corners close as clean triangles — no pinched corner vertex like
+// corners close as clean triangles - no pinched corner vertex like
 // RoundedBoxGeometry's seg-1 hack.
 export const mkSoftBox = (w: number, h: number, d: number, mat: THREE.Material, r = 0.004): THREE.Mesh => {
   const hw = w / 2, hh = h / 2;
@@ -439,7 +439,7 @@ export const mkSoftBox = (w: number, h: number, d: number, mat: THREE.Material, 
   s.lineTo(-hw + r, hh); s.lineTo(-hw, hh - r);
   s.lineTo(-hw, -hh + r); s.closePath();
   const depth = Math.max(d - 2 * r, 0.001);
-  // steps>1 subdivides the side walls — vertex AO bakes per-vertex, and a
+  // steps>1 subdivides the side walls - vertex AO bakes per-vertex, and a
   // steps:1 slab only samples its corners so the whole part bakes black.
   const steps = Math.max(1, Math.ceil(depth / 0.02));
   const geo = new THREE.ExtrudeGeometry(s, { depth, steps, bevelEnabled: true, bevelThickness: r, bevelSize: r, bevelSegments: 1 });

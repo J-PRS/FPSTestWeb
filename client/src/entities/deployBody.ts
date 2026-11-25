@@ -1,4 +1,4 @@
-// Shared deployable vitality + unfold ease — one copy of the armor-soak
+// Shared deployable vitality + unfold ease - one copy of the armor-soak
 // and easeOutBack rules every placed deployable re-typed per class.
 // Per-entity hooks (mast rise, pillar reveal, placed flag) stay in the
 // delegating method bodies.

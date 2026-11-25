@@ -1,5 +1,5 @@
 /**
- * _followsoak.ts — ballroom v2 probe: real Chrome solo client on
+ * _followsoak.ts - ballroom v2 probe: real Chrome solo client on
  * ?mode=classic&map=ballroom (rimrock + follow-leash balls).
  *
  * Asserts:

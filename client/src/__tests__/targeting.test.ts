@@ -7,7 +7,7 @@ const cand = (id: string, x: number, alive = true): TargetCandidate =>
   ({ id, pos: new THREE.Vector3(x, 0, 0), vel: new THREE.Vector3(), alive });
 
 const self = new THREE.Vector3();
-// eval ticks jitter on Math.random — pump enough sim time to guarantee one.
+// eval ticks jitter on Math.random - pump enough sim time to guarantee one.
 const evalNow = (t: ThreatTable, cands: TargetCandidate[]): TargetCandidate | null => {
   let out: TargetCandidate | null = null;
   for (let i = 0; i < 20 && !out; i += 1) {out = t.update(0.5, self, cands, PROFILES.hunter);}
@@ -33,7 +33,7 @@ describe('ThreatTable', (): void => {
     const a = cand('a', 10), b = cand('b', 12);
     // Commit to a first.
     expect(evalNow(t, [a, b])).toBe(a);
-    // Swap distances: b is now marginally closer — incumbent should hold.
+    // Swap distances: b is now marginally closer - incumbent should hold.
     a.pos.x = 12; b.pos.x = 10;
     expect(evalNow(t, [a, b])).toBe(a);
     // Distance NEVER flips a hunter: sticky (1.35) > max wDist (1.0), so the
@@ -42,7 +42,7 @@ describe('ThreatTable', (): void => {
     expect(evalNow(t, [a, b])).toBe(a);
     // Pinned current tuning: for hunter, challenger max (wDist+wDmg = 1.5)
     // < incumbent min (wDist+sticky = 2.35) at equal distance, so damage
-    // aggro can NEVER flip the commit — only death/leash/forget can.
+    // aggro can NEVER flip the commit - only death/leash/forget can.
     // (flyer is the one profile where 1.0+0.8 > 1.4 barely can.)
     a.pos.x = 10; b.pos.x = 10;
     t.reportDamage('b', 500);
@@ -69,7 +69,7 @@ describe('ThreatTable', (): void => {
     expect(t.stalking).toBe(true);
   });
 
-  it('lastSeen snapshots only on eval ticks — pursuit chases where you were', (): void => {
+  it('lastSeen snapshots only on eval ticks - pursuit chases where you were', (): void => {
     const t = new ThreatTable();
     const a = cand('a', 10);
     evalNow(t, [a]);
@@ -89,7 +89,7 @@ describe('ThreatTable', (): void => {
     expect(evalNow(t, [])).toBeNull();
   });
 
-  it('threat decays — old damage stops mattering', (): void => {
+  it('threat decays - old damage stops mattering', (): void => {
     const t = new ThreatTable();
     t.reportDamage('a', 100);
     const a = cand('a', 60), near = cand('near', 10);

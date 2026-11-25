@@ -51,7 +51,7 @@ describe('coalesceTickFrames', (): void => {
 });
 
 describe('unstalled drain', (): void => {
-  it('keeps every tick frame — only a real stall coalesces', (): void => {
+  it('keeps every tick frame - only a real stall coalesces', (): void => {
     const evs = [b(tickFrame(10)), j('playerHit'), b(tickFrame(12)), b(tickFrame(11)), j('chat')];
     expect(coalesceTickFrames(evs, false)).toHaveLength(5);
   });

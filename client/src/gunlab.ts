@@ -16,11 +16,11 @@ import { ARCHIVE_BUILDERS } from './entities/viewmodel/weaponsGeoArchive.js';
 import { bakeVertexAO, enhanceWeaponMaterial } from './effects/vertexAO.js';
 import { metalMat } from './entities/procMetal.js';
 import { WeaponType } from '../../shared/weaponTable.js';
-import { CREATURES, PICKUPS, ITEMS, CLASSES, STRUCTURES, previewLive, initPreviews } from './gunlab/previews.js';
+import { CREATURES, PICKUPS, ITEMS, CLASSES, STRUCTURES, PROJECTILES, previewLive, initPreviews } from './gunlab/previews.js';
 import type { AnimationState } from './entities/playerClips.js';
 import { zScan, holeScan, gapScan, volScan } from './gunlab/scans.js';
 
-const CAT_TABLES = { classes: CLASSES, creatures: CREATURES, items: ITEMS, pickups: PICKUPS, structures: STRUCTURES } as const;
+const CAT_TABLES = { classes: CLASSES, creatures: CREATURES, items: ITEMS, pickups: PICKUPS, structures: STRUCTURES, projectiles: PROJECTILES } as const;
 
 // Player-facing lab: served on prod too - the ESC-menu button opens it
 // on any host, so there is no isDevHost gate on the entry.
@@ -288,7 +288,7 @@ function paintRail(): void {
   rail.innerHTML = '';
   // Category picker - weapons today, creatures/pickups/etc as they get
   // previewable builds. The select repaints the rail below it.
-  const cats: [id: string, label: string][] = [['weapons', 'weapons'], ['classes', 'classes'], ['creatures', 'creatures'], ['items', 'items'], ['pickups', 'pickups'], ['structures', 'structures']];
+  const cats: [id: string, label: string][] = [['weapons', 'weapons'], ['classes', 'classes'], ['creatures', 'creatures'], ['items', 'items'], ['pickups', 'pickups'], ['structures', 'structures'], ['projectiles', 'projectiles']];
   const catSel = document.createElement('select');
   catSel.className = 'catsel';
   for (const [id, label] of cats) {
@@ -602,7 +602,7 @@ function rebuild(): void {
   for (let i = 0; i < 60; i += 1) {vm.update(1 / 60, 0, 0, zeroVel, camera);}
   // A creature/pickup/archive pick died with the old group - respawn it.
   if (state.pick) {
-    const hit = [...ARCHIVE_BUILDERS, ...CREATURES, ...PICKUPS, ...CLASSES, ...STRUCTURES, ...ITEMS].find(([l]): boolean => l === state.pick);
+    const hit = [...ARCHIVE_BUILDERS, ...CREATURES, ...PICKUPS, ...CLASSES, ...STRUCTURES, ...ITEMS, ...PROJECTILES].find(([l]): boolean => l === state.pick);
     if (hit) {selectArchive(hit[0], hit[1] as () => THREE.Group);}
   }
   if (wasInspect) {setInspect(true);}
@@ -730,7 +730,7 @@ async function unionToggle(): Promise<void> {
 }
 
 // --- shell: the fake union ---
-// Subtract every other part from each part (part_i − union(rest)) - the
+// Subtract every other part from each part (part_i - union(rest)) - the
 // intersection curves become REAL verts, so the bake's merged occluder
 // reads like the union shell while every part keeps its own material
 // and geometry identity. Toggle restores the authored buffers - no
@@ -1352,7 +1352,7 @@ function pickPiece(cx: number, cy: number): void {
     .find((h): boolean => { for (let o: THREE.Object3D | null = h.object; o && o !== root.parent; o = o.parent) {if (!o.visible) {return false;}} return true; });
   if (!hit) {return;}
   // Path label: ancestor chain up to the weapon group, e.g.
-  // "Chaingun › barrels[2] CylinderGeometry @(0.09, 0, -0.55)".
+  // "Chaingun ' barrels[2] CylinderGeometry @(0.09, 0, -0.55)".
   const segs: string[] = [];
   let o: THREE.Object3D | null = hit.object;
   while (o && o !== vm.group && o !== scene) {
@@ -1368,7 +1368,7 @@ function pickPiece(cx: number, cy: number): void {
   // the second tuple is relative to the weapon's own center.
   const rel = hit.point.clone().sub(hit.object.getWorldPosition(new THREE.Vector3()));
   // Part fingerprint: world-space bbox center + size - "the 0.05-wide box
-  // at (…)" survives child-index reshuffles and names the piece for real.
+  // at (...)" survives child-index reshuffles and names the piece for real.
   const mesh = hit.object as THREE.Mesh;
   let fp = '';
   if (mesh.isMesh) {
@@ -1377,7 +1377,7 @@ function pickPiece(cx: number, cy: number): void {
     const c = wb.getCenter(new THREE.Vector3()), s = wb.getSize(new THREE.Vector3());
     fp = ` box(${s.x.toFixed(3)}×${s.y.toFixed(3)}×${s.z.toFixed(3)} @ ${c.x.toFixed(3)},${c.y.toFixed(3)},${c.z.toFixed(3)})`;
   }
-  const label = `${WeaponType[state.wt] ?? state.wt} › ${segs.join(' › ')} hit(${hit.point.x.toFixed(3)}, ${hit.point.y.toFixed(3)}, ${hit.point.z.toFixed(3)}) rel(${rel.x.toFixed(3)}, ${rel.y.toFixed(3)}, ${rel.z.toFixed(3)})${fp}`;
+  const label = `${WeaponType[state.wt] ?? state.wt} > ${segs.join(' > ')} hit(${hit.point.x.toFixed(3)}, ${hit.point.y.toFixed(3)}, ${hit.point.z.toFixed(3)}) rel(${rel.x.toFixed(3)}, ${rel.y.toFixed(3)}, ${rel.z.toFixed(3)})${fp}`;
   navigator.clipboard?.writeText(label);
   flashStatus(`copied: ${label}`);
   // Flash the picked mesh - the piece materials are SHARED across the
@@ -1419,7 +1419,7 @@ const savedCam = state.cam ? [...state.cam] : null;
 const savedTgt = state.tgt ? [...state.tgt] : null;
 // Restore the parked non-weapon pick (archive/creature/pickup).
 if (state.pick) {
-  const tables = [...ARCHIVE_BUILDERS, ...CREATURES, ...PICKUPS, ...CLASSES, ...STRUCTURES, ...ITEMS];
+  const tables = [...ARCHIVE_BUILDERS, ...CREATURES, ...PICKUPS, ...CLASSES, ...STRUCTURES, ...ITEMS, ...PROJECTILES];
   const hit = tables.find(([l]): boolean => l === state.pick);
   if (hit) {selectArchive(hit[0], hit[1] as () => THREE.Group);}
   else {state.pick = undefined;}

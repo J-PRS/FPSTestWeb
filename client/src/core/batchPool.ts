@@ -1,7 +1,7 @@
 // Overflow-batch contract, shared by every batched FX pool (ribbon
 // trails, ball dots, terrain rings, explosion sparks, shell instancing):
 // acquire takes from any batch with room and spawns a sibling when all
-// are full — peak demand IS the right size; retire removes an emptied
+// are full - peak demand IS the right size; retire removes an emptied
 // overflow batch so capacity contracts back to batch[0] (the floor).
 // Callers own the slot logic; this owns the list/bookkeeping only.
 export type BatchMap<K, T> = Map<K, T[]>;

@@ -1,8 +1,8 @@
-# CCU resource breakdown — single-process soak
+# CCU resource breakdown - single-process soak
 
 Measured with `_tools/profload.ts` on one Bun server process (WS tier, no
 WebTransport/RTC) on the dev box (24 logical cores). All runs 40 s
-measurement after 45–60 s settle, `FPS_GLOBAL_MAX_PLAYERS` raised as needed.
+measurement after 45 - 60 s settle, `FPS_GLOBAL_MAX_PLAYERS` raised as needed.
 
 ## Ladder (single process)
 
@@ -15,7 +15,7 @@ measurement after 45–60 s settle, `FPS_GLOBAL_MAX_PLAYERS` raised as needed.
 | 512 | 16 | 77.0 | 2.01 | 14 | 0 | 0 | 332 |
 | 1024 | 32 | 123.2 | 2.71 | 10 | 0 | 0 | 831 |
 
-## Full resource breakdown — 1024 players
+## Full resource breakdown - 1024 players
 
 | Resource | Value |
 |---|---|

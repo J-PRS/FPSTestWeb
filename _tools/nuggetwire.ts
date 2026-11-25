@@ -12,7 +12,7 @@ let binCount = 0;
 const log = (s: string): void => { console.log(`[${(performance.now() / 1000).toFixed(1)}s] ${s}`); };
 
 ws.onmessage = (e): void => {
-  if (typeof e.data !== 'string') { binCount++; return; } // binary lane — count, decode elsewhere
+  if (typeof e.data !== 'string') { binCount++; return; } // binary lane - count, decode elsewhere
   const m = JSON.parse(e.data as string);
   if (m.type === 'gameState') {
     if (m.localPlayerState?.position) { me = m.localPlayerState.position; }
@@ -39,7 +39,7 @@ ws.onopen = (): void => {
   setTimeout(() => {
     if (!me) { log('no position yet'); process.exit(2); }
     // Deploy nugget 4m ahead.
-    // At the player's feet — MAX_PLANT_DIST is 3D and spawn y is ~60.
+    // At the player's feet - MAX_PLANT_DIST is 3D and spawn y is ~60.
     ws.send(JSON.stringify({ type: 'deploy', kind: 'nugget', position: { x: me.x + 4, y: me.y - 1, z: me.z }, claimSeq: ++seq }));
     log('deploy nugget sent');
   }, 800);
@@ -58,7 +58,7 @@ ws.onopen = (): void => {
     console.log(`gems spawned: ${gems.length}  gone: ${gone.length}  binFrames: ${binCount}`);
     console.log(`wallet msg: ${JSON.stringify(walletMsg)}`);
     const ok = gems.length >= 1 && gone.length >= 1;
-    console.log(ok ? 'PASS — nugget landed, persisted, and collected' : 'FAIL — gem vanished or never collected');
+    console.log(ok ? 'PASS - nugget landed, persisted, and collected' : 'FAIL - gem vanished or never collected');
     process.exit(ok ? 0 : 1);
   }, 6000);
 };

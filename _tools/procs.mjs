@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// _tools/procs.mjs — every process rooted in this repo, listed or killed.
+// _tools/procs.mjs - every process rooted in this repo, listed or killed.
 //
 //   node _tools/procs.mjs                 # list repo processes (zombie check)
 //   node _tools/procs.mjs --kill          # tree-kill ALL matched, no questions
@@ -69,7 +69,7 @@ for (let pid = process.ppid; pid && byPid.has(pid) && !protected_.has(pid);) {
 }
 
 // The live dev stack never dies: whatever owns :5400 (vite client) and
-// :8000 (game server) is protected — plus its ancestors and descendants.
+// :8000 (game server) is protected - plus its ancestors and descendants.
 const DEV_PORTS = [5400, 8000];
 function listenerPids() {
   const pids = new Set();
@@ -83,7 +83,7 @@ function listenerPids() {
         if (m && DEV_PORTS.includes(+m[1])) {pids.add(+m[2]);}
       } else if (l.trim()) {pids.add(+l.trim());}
     }
-  } catch { /* no listeners / no lsof — nothing protected */ }
+  } catch { /* no listeners / no lsof - nothing protected */ }
   return pids;
 }
 for (const pid of listenerPids()) {
@@ -115,7 +115,7 @@ while (grew) {
   }
 }
 const victims = [...tree.values()].sort((a, b) => a.pid - b.pid);
-// Matched-but-protected (dev stack, own chain) — shown as kept so the
+// Matched-but-protected (dev stack, own chain) - shown as kept so the
 // census still reads complete.
 const kept = all.filter((p) => protected_.has(p.pid) && rootRe.test(p.cmd) && p.pid !== process.pid);
 
@@ -128,7 +128,7 @@ if (victims.length === 0) {
   process.exit(0);
 }
 if (!KILL) {
-  console.log(`[procs] ${victims.length} killable (${kept.length} kept — dev stack / caller chain). --kill to terminate.`);
+  console.log(`[procs] ${victims.length} killable (${kept.length} kept - dev stack / caller chain). --kill to terminate.`);
   process.exit(0);
 }
 let killed = 0;

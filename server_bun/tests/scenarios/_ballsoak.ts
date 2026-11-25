@@ -1,13 +1,13 @@
-// Scratch: sustained-firefight benchmark — ONE bot vs a continuously
+// Scratch: sustained-firefight benchmark - ONE bot vs a continuously
 // respawning ball swarm. Three milestone timers per weapon × seed:
-//   kills  — sim-seconds to 100 ball kills   (finishing power)
-//   dmg    — sim-seconds to 10k applied damage (raw throughput)
-//   score  — sim-seconds to 10k style score  (midair formula estimate:
+//   kills - sim-seconds to 100 ball kills   (finishing power)
+//   dmg - sim-seconds to 10k applied damage (raw throughput)
+//   score - sim-seconds to 10k style score  (midair formula estimate:
 //            per kill, dist × acc × est.airtime; airtime ≈ dist/muzzle
-//            speed, acc fixed at 8 — server can't measure center-miss)
+//            speed, acc fixed at 8 - server can't measure center-miss)
 // The economy is real: ball kills route through ballSim.onKilled →
 // RoomScore (gem drops in 'nuggets'), so the score path exercises the
-// same funnels as play. endMatch is suppressed — the metric is the
+// same funnels as play. endMatch is suppressed - the metric is the
 // timer, not the horn.
 //   bun tests/scenarios/_ballsoak.ts            # default matrix
 //   bun tests/scenarios/_ballsoak.ts 4 Chaingun Disc  # subset
@@ -23,9 +23,9 @@ const TARGET_KILLS = 100;
 const TARGET_DMG = 10_000;
 const TARGET_SCORE = 10_000;
 let CAP_S = 3600; // sim-seconds before a weapon is declared unable; argv[2] overrides
-const BALLS = 40;   // live target density — balls spawn near the bot anyway
+const BALLS = 40;   // live target density - balls spawn near the bot anyway
 let BEASTS: 'balls' | 'creatures' = 'balls'; // argv 'creatures' flips the swarm
-// Creature pack: the same light wildlife maps field — crawlers are the
+// Creature pack: the same light wildlife maps field - crawlers are the
 // fodder analogue (70hp hop-family), snakes/rakks are faster, totems the
 // heavy. Continuous respawn to cap keeps target density live.
 const POPS: Record<string, number> = { crawler: 20, snake: 8, rakk: 8, totem: 4 };
@@ -37,11 +37,11 @@ const botOf = (room: Room): PlayerState => {
 };
 
 function run(weapon: WeaponType, seed: number): { kills: number; dmg: number; score: number; shots: number; huntUp: number; tK: number; tD: number; tS: number; simS: number; wallS: number } {
-  // 'nuggets' is the only mode where brains FARM the swarm — huntCreatures
+  // 'nuggets' is the only mode where brains FARM the swarm - huntCreatures
   // widens ball engagement from 30m self-defense to 65m hunting, which is
   // exactly the "shoot the resource bag" loop being benchmarked. 'dm'
   // leaves the bot ignoring a target-rich field for phantom players.
-  // 'impossible' tier: the benchmark prices weapons, not potato aim —
+  // 'impossible' tier: the benchmark prices weapons, not potato aim - 
   // medium-skill shots scatter ~3× wider and starve the metric.
   const room = mkRoom({
     mode: 'nuggets', bots: 1, botSkill: 'impossible',
@@ -65,14 +65,14 @@ function run(weapon: WeaponType, seed: number): { kills: number; dmg: number; sc
     if (by !== bot.id) return;
     kills++;
     const d = Math.hypot(pos.x - bot.position.x, pos.y - bot.position.y, pos.z - bot.position.z);
-    // speed:0 weapons are hitscan beams — airtime is ~0, so the midair
+    // speed:0 weapons are hitscan beams - airtime is ~0, so the midair
     // term degenerates to accuracy×distance (d/0 would be Infinity).
     score += Math.round(8 * d * (speed > 0 ? d / speed : 1));
   };
   if (BEASTS === 'balls') {
     const origKilled = room.ballSim.onKilled;
     room.ballSim.onKilled = (by, pos, variant) => { origKilled?.(by, pos, variant); credit(by, pos); };
-    // Wrap at the BallCombat funnel, not BallSim.handleHit — splash paths
+    // Wrap at the BallCombat funnel, not BallSim.handleHit - splash paths
     // (preySplash → splashDamage) call combat.handleHit internally and
     // would otherwise escape the damage counter.
     const combat = (room.ballSim as unknown as {
@@ -109,7 +109,7 @@ function run(weapon: WeaponType, seed: number): { kills: number; dmg: number; sc
   const maxTicks = (CAP_S / 0.05) | 0;
   for (let i = 0; i < maxTicks && (tK < 0 || tD < 0 || tS < 0); i++) {
     // God-mode: the swarm grinds the bot to 0hp in ~1h and the harness
-    // never respawns it. Survival isn't the metric — sustained fire is.
+    // never respawns it. Survival isn't the metric - sustained fire is.
     bot.health = bot.maxHealth;
     bot.isDead = false;
     step(room, 1);

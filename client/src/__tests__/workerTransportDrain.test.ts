@@ -9,7 +9,7 @@ const tick = (seq: number): Uint8Array<ArrayBuffer> => {
 };
 
 
-// WorkerTransport drain regression — coalesceTickFrames returns its input
+// WorkerTransport drain regression - coalesceTickFrames returns its input
 // array unchanged when nothing coalesces, so clearing `pending` in place
 // emptied the dispatch list too: EVERY event (incl. 'up') was swallowed and
 // the client never sent join. drain() must swap the queue out by reference.
@@ -61,7 +61,7 @@ afterEach((): void => {
 const flushDrain = () => vi.advanceTimersByTime(1);
 
 describe('WorkerTransport drain', (): void => {
-  it('dispatches an "up" event — onConnect fires (the queue-aliasing regression)', async (): Promise<void> => {
+  it('dispatches an "up" event - onConnect fires (the queue-aliasing regression)', async (): Promise<void> => {
     const config = makeConfig();
     const t = new WorkerTransport(config);
     t.connect();
@@ -83,7 +83,7 @@ describe('WorkerTransport drain', (): void => {
 
 
   it('still dispatches when ticks coalesce (the filtered-array path)', async (): Promise<void> => {
-    // Coalescing needs a REAL stall — drain gap > max(100, ema*3) — and
+    // Coalescing needs a REAL stall - drain gap > max(100, ema*3) - and
     // >3 queued ticks. Fake timers don't fake performance.now here, so
     // the stall is produced honestly: queue the batch, busy-block the
     // main thread past the gap, then let the armed drain run.
@@ -127,7 +127,7 @@ describe('WorkerTransport drain', (): void => {
     await new Promise((r): number => setTimeout(r, 0) as unknown as number);
     const first = (config.onMessage as ReturnType<typeof vi.fn>).mock.calls.length;
     expect(first).toBeGreaterThanOrEqual(64);
-    expect(first).toBeLessThan(130);          // budget tripped — not one giant task
+    expect(first).toBeLessThan(130);          // budget tripped - not one giant task
     for (let i = 0; i < 10 && (config.onMessage as ReturnType<typeof vi.fn>).mock.calls.length < 130; i += 1) {
       await new Promise((r): number => setTimeout(r, 0) as unknown as number);
     }

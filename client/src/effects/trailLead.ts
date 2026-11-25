@@ -1,4 +1,4 @@
-// Projectile trail emission lead — see _reference/projectile-trail-lead.md.
+// Projectile trail emission lead - see _reference/projectile-trail-lead.md.
 //
 // quarks deposits every distance-emission particle AT the emitter's current
 // matrixWorld (ParticleSystem.emit → spawn), and the trail driver ticks the
@@ -10,8 +10,8 @@
 // render frame (vfxRuntime simParity), so between deposits the newest clump
 // sits a frame behind a mesh that keeps moving. Leading by HALF an
 // inter-deposit interval centres that error at ±½ frame instead of always
-// trailing (lead 0) or — as the old fixed ×2 did, measured from the
-// renderOffset-inflated drawn position — always overshooting by up to two
+// trailing (lead 0) or - as the old fixed ×2 did, measured from the
+// renderOffset-inflated drawn position - always overshooting by up to two
 // frames, which is what put a puff in front of fast shells.
 //
 // The lead is measured from SIM truth (travelPos), never the drawn

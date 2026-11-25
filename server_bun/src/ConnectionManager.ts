@@ -541,7 +541,7 @@ export class ConnectionManager {
   /** Per-conn shed phase -- counts backlogged ticks so every SHED_KEEPALIVE-th
    *  still rides through (sparse keepalive); reset on unregister. */
   private shedPhase = new Map<string, number>();
-  /** Conns currently over the tick backlog — set in sparseOrShed,
+  /** Conns currently over the tick backlog - set in sparseOrShed,
    *  cleared on the first clean sample. The fanout drops these seats
    *  to a halved record cap: half the encode work and egress land on
    *  exactly the links that can't keep up. */

@@ -30,12 +30,12 @@ describe('RemoteSet', (): void => {
     expect(set.size).toBe(0);
   });
 
-  it('active gates on the isLive hook — the bot exemption lives there', (): void => {
+  it('active gates on the isLive hook - the bot exemption lives there', (): void => {
     const { set } = mkSet();
     const ent = mkEnt('p1');
     expect(set.active('p1', ent, { ping: 30 })).toBe(true);
     expect(set.active('p1', ent, { ping: undefined })).toBe(false);
-    // Server bots never ping — isLive exempts them.
+    // Server bots never ping - isLive exempts them.
     expect(set.active('BOT-0', mkEnt('BOT-0'), undefined)).toBe(true);
   });
 
@@ -44,7 +44,7 @@ describe('RemoteSet', (): void => {
     const ent = mkEnt('p1');
     ent.lastUpdateTime = Date.now() - 61_000;
     expect(set.active('p1', ent, { ping: 10 })).toBe(false);
-    // Not yet instantiated is always active — the record creates it.
+    // Not yet instantiated is always active - the record creates it.
     expect(set.active('p2', undefined, { ping: 10 })).toBe(true);
   });
 

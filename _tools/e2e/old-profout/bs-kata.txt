@@ -6,14 +6,14 @@
 [console.warn] [.WebGL-0x20d40017e800] GL_INVALID_OPERATION: glDrawElements: Mismatch between texture format and sampler type (signed/unsigned/float/shadow).
 [console.warn] [.WebGL-0x20d40017e800] GL_INVALID_OPERATION: glDrawElements: Mismatch between texture format and sampler type (signed/unsigned/float/shadow).
 [console.warn] [.WebGL-0x20d40017e800] GL_INVALID_OPERATION: glDrawElements: Mismatch between texture format and sampler type (signed/unsigned/float/shadow).
-[console.warn] 2026-10-17T13:52:47.217+02:00 [PlayerModel] [WARN] Animation not found: Jump (variant mannequin) 
-[console.warn] 2026-10-17T13:52:48.539+02:00  [WARN] LOW FPS sustained — perf dump [object Object]
-[console.warn] 2026-10-17T13:52:48.540+02:00  [WARN] auto-quality: cpu level 1 (sustained low fps) 
-[console.error] 2026-10-17T13:52:49.021+02:00  [ERROR] [console.error] [GLITCH:seg-div] {"m":22,"spanMs":700,"enr":0} 
-init 32556ms, connected 32635ms — watching 25s
-[console.error] 2026-10-17T13:52:49.940+02:00  [ERROR] [console.error] [GLITCH:render-blend] {"netId":4,"offM":25,"skewMs":-1} 
-[console.error] 2026-10-17T13:52:59.521+02:00  [ERROR] [console.error] [GLITCH:remote-buried] {"id":"BOT-SLATE-02","depth":1.4,"lift":2.5,"fieldD":0.8} 
-[console.error] 2026-10-17T13:53:08.054+02:00  [ERROR] [console.error] [GLITCH:remote-buried] {"id":"BOT-SLATE-02","depth":2.6,"lift":2.5,"fieldD":-0.7} 
+[console.warn] 2026-10-17T13:52:47.217+02:00 [PlayerModel] [WARN] Animation not found: Jump (variant mannequin)
+[console.warn] 2026-10-17T13:52:48.539+02:00  [WARN] LOW FPS sustained - perf dump [object Object]
+[console.warn] 2026-10-17T13:52:48.540+02:00  [WARN] auto-quality: cpu level 1 (sustained low fps)
+[console.error] 2026-10-17T13:52:49.021+02:00  [ERROR] [console.error] [GLITCH:seg-div] {"m":22,"spanMs":700,"enr":0}
+init 32556ms, connected 32635ms - watching 25s
+[console.error] 2026-10-17T13:52:49.940+02:00  [ERROR] [console.error] [GLITCH:render-blend] {"netId":4,"offM":25,"skewMs":-1}
+[console.error] 2026-10-17T13:52:59.521+02:00  [ERROR] [console.error] [GLITCH:remote-buried] {"id":"BOT-SLATE-02","depth":1.4,"lift":2.5,"fieldD":0.8}
+[console.error] 2026-10-17T13:53:08.054+02:00  [ERROR] [console.error] [GLITCH:remote-buried] {"id":"BOT-SLATE-02","depth":2.6,"lift":2.5,"fieldD":-0.7}
 {
  "programs": 49,
  "progList": [

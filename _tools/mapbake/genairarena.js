@@ -1,28 +1,28 @@
-// genairarena.js — the Air Arena map: a terrainless, two-level arena frame
+// genairarena.js - the Air Arena map: a terrainless, two-level arena frame
 // floating in the sky.
 //
 //   bun _tools/mapbake/genairarena.js
 //
 // Writes maps/airarena.json. The heightfield is genmap.js --raw (a flat
-// plain far below the decks) — see the header for the vertical contract.
+// plain far below the decks) - see the header for the vertical contract.
 //
 // Layout, from the Tribes: Ascend reference the map is modelled on: a
 // square frame of walkway panels, a second deck inset above it, and a
-// catwalk bridge across the middle. Nothing is terrain — every surface
+// catwalk bridge across the middle. Nothing is terrain - every surface
 // is a structure, and the map's `killY` is what ends a fall.
 //
-// Built from the game's OWN structKit pieces — landing pads for the
+// Built from the game's OWN structKit pieces - landing pads for the
 // decking, towers and pillars for the piers, wall runs for the parapets,
 // kata stands for the flag daises, gen houses for the generator rooms.
 // Each piece carries its own hull, so the visual and the collision are
 // the same thing (no separate collision boxes to drift).
 //
 // Vertical contract (metres):
-//   y=0      the terrain plain (flat, ~2m of relief) — never seen
+//   y=0      the terrain plain (flat, ~2m of relief) - never seen
 //   y=5      the kill zone (killY): the real floor. Falling off the decks is a long drop, not an instant death
 //   y=110    the lower deck's walking surface
 //   y=140    the upper deck's walking surface (30m of air between them)
-// The upper deck is jetpack-only — the bridge is the way across.
+// The upper deck is jetpack-only - the bridge is the way across.
 import { writeFileSync } from 'node:fs';
 
 const C = {
@@ -40,12 +40,12 @@ const C = {
 
 const structures = [];
 
-/** A structKit piece — the server expands its hulls from the shared
+/** A structKit piece - the server expands its hulls from the shared
  * table, so the visual and the collision are the same piece. */
 const kit = (piece, x, y, z, rotY = 0, scale = 1) =>
   structures.push({ kind: 'kit', piece, pos: { x, y, z }, size: { x: 1, y: 1, z: 1 }, rotY, scale });
 
-/** One deck panel — a landing pad, its hull scaled to the cell. */
+/** One deck panel - a landing pad, its hull scaled to the cell. */
 const pad = (cx, cz, top) => kit('arenapanel', cx * C.cell, top - C.padThick, cz * C.cell, 0, 1);
 
 /** The cells of a ring, in cell coordinates. */
@@ -70,7 +70,7 @@ for (const [i, j] of ring(C.upHalf, C.upVoid)) {pad(i, j, C.upper);}
 for (const i of [-1, 0, 1]) {pad(i, 0, C.upper);}
 
 // ── parapets: wall runs along the lower frame's inner edge ─────────
-// A wall run is 20.4m long — two of them per side, meeting end to end.
+// A wall run is 20.4m long - two of them per side, meeting end to end.
 const half = C.lowHalf * C.cell;
 const inner = (C.lowHalf - 1) * C.cell + C.cell / 2;
 for (const [x, z, rotY] of [
@@ -113,7 +113,7 @@ const spec = {
   botFill: 8,
   balls: { base: 6, perPlayer: 2, max: 16 },
   terrain: 'airarena.bin',
-  // The kill zone — the void under the frame. The terrain plain sits far
+  // The kill zone - the void under the frame. The terrain plain sits far
   // below it, so the fall ends in air, not on dirt.
   killY: C.killY,
   // No water: the space under the arena is empty haze. The terrain plain
@@ -148,4 +148,4 @@ const spec = {
 };
 
 writeFileSync('maps/airarena.json', JSON.stringify(spec, null, 2) + '\n');
-console.log(`maps/airarena.json — ${structures.length} kit pieces, killY ${C.killY}, decks at ${C.lower}/${C.upper}`);
+console.log(`maps/airarena.json - ${structures.length} kit pieces, killY ${C.killY}, decks at ${C.lower}/${C.upper}`);

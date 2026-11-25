@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 
 import {
-  
+
   KNOCKBACK_MULTIPLIER, PULL_MULTIPLIER,
 } from '../core/config.js';
 import { WEAPONS, AOE_VFX_SCALE, WeaponType } from '../../../shared/weapons.js';
@@ -54,7 +54,7 @@ export const DISC_CONFIG: ProjectileConfig = {
   // Additive + alphaMap: the map's filament streaks eat most of the
   // fill, so opacity runs hotter than the sphere needed to read.
   glowOpacity: 0.9,
-  // Vapor-cone collar instead of the proxy bubble — apex at the disc,
+  // Vapor-cone collar instead of the proxy bubble - apex at the disc,
   // energy skirt flaring back along the flight line. The collar radius
   // IS the live wake hitbox (projectileVisuals couples them); this only
   // sizes the skirt's trailing length, never the reach.
@@ -72,9 +72,9 @@ export const DISC_CONFIG: ProjectileConfig = {
   ribbonColor: 0x00_66_FF,
 };
 
-// Belt disc (C) — the implosion variant. Same flight/damage, opposite force:
+// Belt disc (C) - the implosion variant. Same flight/damage, opposite force:
 // sucks targets toward the blast instead of scattering them.
 export const BELT_DISC_CONFIG: ProjectileConfig = Object.assign({}, DISC_CONFIG, {name: 'beltDisc',displayName: 'Implodisc',weaponType: WeaponType.Implodisc,force: WEAPONS[WeaponType.Implodisc].knockbackForce,forceMode: 'pull',forceMultiplier: PULL_MULTIPLIER,aoeDamage: WEAPONS[WeaponType.Implodisc].aoeDamage,aoeRadius: WEAPONS[WeaponType.Implodisc].aoeRadius});
 
-// BeltDisc — the plain push belt disc: same flight, knocks back.
+// BeltDisc - the plain push belt disc: same flight, knocks back.
 export const BELT_DISC_PUSH_CONFIG: ProjectileConfig = Object.assign({}, DISC_CONFIG, {name: 'beltDiscPush',displayName: 'Belt Disc',weaponType: WeaponType.BeltDisc,force: WEAPONS[WeaponType.BeltDisc].knockbackForce,forceMode: 'push',aoeDamage: WEAPONS[WeaponType.BeltDisc].aoeDamage,aoeRadius: WEAPONS[WeaponType.BeltDisc].aoeRadius});

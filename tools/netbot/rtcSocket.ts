@@ -1,4 +1,4 @@
-// Client-side WebRTC socket for netbot — same node-datachannel stack the
+// Client-side WebRTC socket for netbot - same node-datachannel stack the
 // server's /rtcs tier uses, but as the offerer. Produces the same 'game' +
 // 'ctrl' datachannel pair the browser creates (RtcSocketAdapter expects
 // both labels; everything real rides ctrl).
@@ -6,7 +6,7 @@
 // Signaling rides a plain WebSocket to /rtcs: we gather candidates
 // non-trickle (the server answers the same way), send {type:'offer',sdp},
 // setRemote the {type:'answer'} back. ICE cannot cross cloudflared (it's
-// HTTP/TCP only — the datachannel is direct UDP), so this transport is
+// HTTP/TCP only - the datachannel is direct UDP), so this transport is
 // loopback/LAN coverage only.
 //
 // The PeerConnection class is INJECTED, not imported: 'node-datachannel'
@@ -34,7 +34,7 @@ export interface NdModule {
   PeerConnection: new (name: string, cfg: { iceServers: { hostname: string; port: number; relayer?: boolean }[] }) => NdPeerConnection;
 }
 
-/** The slice of the WebSocket surface NetClient actually uses — a real
+/** The slice of the WebSocket surface NetClient actually uses - a real
  *  WebSocket satisfies it unchanged. */
 export interface BotSocket {
   send(data: string): unknown;
@@ -65,10 +65,10 @@ export class RtcGameSocket implements BotSocket {
     }, timeoutMs);
 
     // Gather non-trickle: the offer carries all candidates, matching the
-    // server's answer-side gather — no trickle messages on either end.
+    // server's answer-side gather - no trickle messages on either end.
     // REGISTERED BEFORE createDataChannel: libdatachannel (0.33.x under
     // Bun) never invokes a gather callback installed after a datachannel
-    // exists — verified empirically, the callback simply never fires.
+    // exists - verified empirically, the callback simply never fires.
     const gathering = new Promise<void>((res) => {
       pc.onGatheringStateChange((s) => { if (s === 'complete') {res();} });
     });
@@ -76,7 +76,7 @@ export class RtcGameSocket implements BotSocket {
     const ctrl = pc.createDataChannel('ctrl');
     const sock = new RtcGameSocket(pc, game, ctrl);
 
-    // No-arg form — the server uses it for answers and libdatachannel
+    // No-arg form - the server uses it for answers and libdatachannel
     // picks the type from signaling state (offer, since we haven't
     // received a remote description).
     pc.setLocalDescription();
@@ -84,7 +84,7 @@ export class RtcGameSocket implements BotSocket {
     const offer = pc.localDescription();
     if (!offer) { clearTimeout(timer); throw new Error('rtc: no local description'); }
 
-    // One offer in, one answer out, then the signal socket is disposable —
+    // One offer in, one answer out, then the signal socket is disposable - 
     // same shape the browser uses.
     const signal = new WebSocket(sigUrl);
     const answer = await Promise.race([new Promise<{ sdp: string }>((res, rej) => {
@@ -108,14 +108,14 @@ export class RtcGameSocket implements BotSocket {
         sock.onmessage?.({ data });
       });
       dc.onClosed(() => {
-        // The server counts the seat live while EITHER lane is open — only
+        // The server counts the seat live while EITHER lane is open - only
         // declare dead when both are gone.
         if (!game.isOpen() && !ctrl.isOpen()) {sock.onclose?.({ code: 1000, reason: 'rtc lanes closed' });}
       });
     };
     wire(game);
     wire(ctrl);
-    // The channels still have to OPEN — returning early would let the
+    // The channels still have to OPEN - returning early would let the
     // caller arm its handshake against a socket that can never connect.
     await Promise.race([new Promise<void>((res) => {
       const orig = sock.onopen;

@@ -2,10 +2,10 @@ import { describe, it, expect } from 'bun:test';
 import { WeaponType } from '../../../shared/weapons.ts';
 import { mkRoom, step, pin, freeze, watch } from './harness.ts';
 
-// Direct-body hits bloom the blast radius 1.5× (Bolt/Disc contract —
+// Direct-body hits bloom the blast radius 1.5× (Bolt/Disc contract - 
 // shared/weapons.ts, replicas predict it). Pre-fix the server applied
-// the flat radius: every entity in the 1.0–1.5× annulus (nuggets,
-// splash victims) took a client-predicted shove the server never paid —
+// the flat radius: every entity in the 1.0 - 1.5× annulus (nuggets,
+// splash victims) took a client-predicted shove the server never paid - 
 // the nugrest/kb-echo snap class.
 describe('scenario: direct-hit blast bloom', () => {
   it('a disc body hit pays the 1.5x envelope to annulus victims + pickups', () => {
@@ -15,7 +15,7 @@ describe('scenario: direct-hit blast bloom', () => {
     const [shooter, target, annulus] = bots;
     freeze(room, target!.id, { x: 95, y: 43.9, z: 80 });
     freeze(room, shooter!.id, { x: 80, y: 44.1, z: 80 });
-    // 12m past the direct-hit victim — inside the bloomed 15m envelope,
+    // 12m past the direct-hit victim - inside the bloomed 15m envelope,
     // outside the flat 10m one. The pickup witness sits in the same band.
     freeze(room, annulus!.id, { x: 95, y: 43.9, z: 92 });
     room.pickups!.spawn({ x: 95, y: 43.9, z: 92 }, 'gem');
@@ -34,7 +34,7 @@ describe('scenario: direct-hit blast bloom', () => {
       pin(room, annulus!.id, { x: 95, y: 43.9, z: 92 });
       step(room, 1);
     }
-    // Direct hit confirmed — the bloom only owes the annulus entities.
+    // Direct hit confirmed - the bloom only owes the annulus entities.
     expect(target!.health).toBeLessThan(target!.maxHealth);
     expect(annulus!.health).toBeLessThan(annulusHp); // bloomed splash reached
     expect(Math.hypot(gem.vel.x, gem.vel.z)).toBeGreaterThan(gemVel0); // bloomed knock shoved it

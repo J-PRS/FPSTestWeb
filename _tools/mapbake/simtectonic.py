@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-simtectonic.py — Tectonic uplift + fault lines for sim-sculpted terrain.
+simtectonic.py - Tectonic uplift + fault lines for sim-sculpted terrain.
 
 Simulates tectonic plate collisions to create mountain ranges and valleys.
 Creates the large-scale landform structure that erosion then sculpts:

@@ -1,5 +1,5 @@
 import fs from 'fs';
-// node mathsqrt.mjs <warn-file> [--apply] — Math.sqrt(arg) -> (arg) ** 0.5
+// node mathsqrt.mjs <warn-file> [--apply] - Math.sqrt(arg) -> (arg) ** 0.5
 const apply = process.argv[3] === '--apply';
 const files = [...new Set(
   fs.readFileSync(process.argv[2], 'utf8').trim().split(/\r?\n/)

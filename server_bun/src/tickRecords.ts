@@ -198,7 +198,7 @@ export class TickFanout {
     { playerId: '', position: { x: 0, y: 0, z: 0 }, rotation: { yaw: 0, pitch: 0 }, velocity: { x: 0, y: 0, z: 0 }, health: 0, isDead: false, ping: undefined, ski: 0, jet: 0, status: 0, sheep: 0 };
 
   private static readonly IDLE_KICK_MS = CONFIG.idleKickMs; // silent >60s → remove
-  /** Claim silence past this is broadcast as declared-stale — long enough
+  /** Claim silence past this is broadcast as declared-stale - long enough
    *  to swallow loss/reorder gaps, short enough to matter before the
    *  idle/afk reapers. */
   private static readonly STALE_MS = 5000;
@@ -280,10 +280,10 @@ export class TickFanout {
    *  early-out cutoff must reach (cutoff x ~2.5, not x5). */
   private static readonly CONE_HALF = Math.PI / 4;
   private static readonly CONE_BOOST = 0.16;
-  /** Mutual-engagement multiplier — far stronger than the cone boost:
+  /** Mutual-engagement multiplier - far stronger than the cone boost:
    *  the record that's literally shooting you must win the cap. */
   private static readonly ENGAGE_BOOST = 0.02;
-  /** Strained-conn cap — a link shedding tick frames gets half the
+  /** Strained-conn cap - a link shedding tick frames gets half the
    *  record budget so encode+egress drop on exactly the links that
    *  can't keep up. */
   private static readonly STRAIN_RECORDS = 16;
@@ -348,7 +348,7 @@ export class TickFanout {
     // inputMove) so they must be OR-ed on here, not read off p.status.
     // The toggle bits ARE claim truth: a legit client drops CLOAK/
     // SHIELD/MEND the tick its tank empties, so a claim holding one
-    // past the shadow's modeled dry point is a forged channel — mask
+    // past the shadow's modeled dry point is a forged channel - mask
     // it off the wire copy (the record keeps the claim for refill).
     // Computed before suppression so a transition breaks the window.
     const tankDry = (room.moveSim.energyOf(playerId) ?? 1) <= 0;
@@ -359,7 +359,7 @@ export class TickFanout {
       | (lgChargeAt(p.charge, p.chargeT, simT / 1000) > 0 ? STATUS.CHARGED : 0);
     // Wire-invisible cloak: the masked claim's CLOAK bit outside the
     // shoot-reveal window (lastFireSim is sim-ms domain, like simT)
-    // means the record itself must not reach non-teammates — a hide
+    // means the record itself must not reach non-teammates - a hide
     // done only client-side still ships the position on the wire.
     const hidden = (claimed & STATUS.CLOAK) !== 0 && simT - p.lastFireSim >= SHOOT_REVEAL_S * 1000;
     if (lastSent && !forceSend && recordSuppressed(p, lastSent, now, sheep, wireStatus)) {
@@ -516,7 +516,7 @@ this.metrics.recordsSuppressed += 1;
     // -- checking hasReceivedPosition before this left unreported ghosts
     // sitting in the roster forever.
     if (this.reapIdle(room, playerId, p, silenceMs)) {return true;}
-    // Claim silence (pings don't count) flips the declared stale bit once —
+    // Claim silence (pings don't count) flips the declared stale bit once - 
     // remotes ghost the body while the server keeps owning liveness. Edge
     // fires on transition only; the roster field covers joiners.
     const stale = !p.isBot && p.lastClaimAt !== undefined && now - p.lastClaimAt > TickFanout.STALE_MS;
@@ -558,7 +558,7 @@ this.metrics.recordsIdleReaped += 1;
     const hb = heldBuffRates(p.heldTokens, simT - p.lastDamageAt);
     heal += hb.hp / CONFIG.tickRate;
     if (hb.armor > 0) {p.armor = Math.min(POWERUP.maxArmor, p.armor + hb.armor / CONFIG.tickRate);}
-    // Ambient drip (BELT_REGEN_S per charge) stacks with the hoard rate —
+    // Ambient drip (BELT_REGEN_S per charge) stacks with the hoard rate - 
     // both feed the same fractional accrual.
     if (!p.isDead && p.beltCharges < BELT_MAX) {
       p.beltAcc += (hb.belt + 1 / BELT_REGEN_S) / CONFIG.tickRate;
@@ -714,10 +714,10 @@ this.metrics.recordsIdleReaped += 1;
     const pending = room.admitPending.size > 0 ? room.admitPending.get(recipientId) : undefined;
     c.pending = pending;
     if (pending) {this.drainAdmits(room, recipientId, pending);}
-    // Who's actively shooting this recipient — refreshed per fanout
+    // Who's actively shooting this recipient - refreshed per fanout
     // so a new attacker wins the cap the same tick it engages.
     c.engaged = room.engagementOf(recipientId);
-    // Strained conns get a halved cap — a link already shedding frames
+    // Strained conns get a halved cap - a link already shedding frames
     // pays half the encode work and egress, so it sheds even less.
     c.recCap = room.connections.isStrained(recipientId) ? TickFanout.STRAIN_RECORDS : TickFanout.MAX_RECORDS;
     this.scratchOthers.length = 0;
@@ -1017,7 +1017,7 @@ else if (dSq < 360_000) {tier = 3;} // 150m / 400m / 600m
    *  its distance -- a 500m target in your sights outranks
    *  bystanders (the 500m-engagement rule; cull least-relevant,
    *  not farthest). Mutual engagement: a player shooting at me
-   *  outranks every bystander — the shooter-first cap contract.
+   *  outranks every bystander - the shooter-first cap contract.
    *  Score drops to ~2% of distance so only another engaged
    *  record competes. */
   private recordScore(c: RcpCtx, r: TickRecord, dSq: number, dx: number, dz: number): number {

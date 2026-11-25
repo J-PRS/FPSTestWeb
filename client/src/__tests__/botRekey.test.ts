@@ -9,7 +9,7 @@ import { FlagRunBridge, type FlagRunDeps, type FlagRunWiring } from '../game/fla
 import { RoomNoticer } from '../../../shared/roomNoticer.js';
 import { makeScores } from '../../../shared/teams.js';
 
-// Bots.rekeyBot fans a jersey swap out to every id-keyed meter — these
+// Bots.rekeyBot fans a jersey swap out to every id-keyed meter - these
 // pins lock each hop so a map added without a rekey fails loudly instead
 // of leaking a dead-id receipt (the §2.88 bug class).
 

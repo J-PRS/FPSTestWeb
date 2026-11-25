@@ -68,10 +68,10 @@ const BOLT_SPEED = 60; // m/s - the melee swing's visual bolt
 
 export type BotBody = { id: string; position: Vec3; velocity: Vec3; armorClass: string; rotation: { yaw: number; pitch?: number } };
 
-/** The body's look dir from its wire rotation — same convention the
+/** The body's look dir from its wire rotation - same convention the
  *  drive writes (yaw=atan2(x,z), pitch positive looks DOWN). A bot's
  *  shots launch along this: the model always faces where it shoots
- *  (Quake's rule — the crosshair IS the view, not a hidden aim var). */
+ *  (Quake's rule - the crosshair IS the view, not a hidden aim var). */
 function normalize3(x: number, y: number, z: number): Vec3 {
   const l = Math.hypot(x, y, z) || 1;
   return { x: x / l, y: y / l, z: z / l };
@@ -82,7 +82,7 @@ function faceDir(p: BotBody): Vec3 {
   return { x: Math.sin(p.rotation.yaw) * cp, y: -Math.sin(p.rotation.pitch ?? 0), z: Math.cos(p.rotation.yaw) * cp };
 }
 /** cos(20°): a trigger pull waits until the body's facing is inside
- *  this cone of the wanted dir — acquisition is a visible wind-up, not
+ *  this cone of the wanted dir - acquisition is a visible wind-up, not
  *  a silent snap. The trigger stays live across the miss. */
 const SETTLE_COS = Math.cos(0.35);
 function settled(p: BotBody, dir: Vec3): boolean {
@@ -289,7 +289,7 @@ s[kind] += 1; this.propels.set(id, s);
     const { targetId, aim } = tr;
     const muzzleB = { x: p.position.x, y: p.position.y + 1.4, z: p.position.z };
     const wantB = normalize3(aim.x - muzzleB.x, aim.y - muzzleB.y, aim.z - muzzleB.z);
-    // Still turning? The pull waits — a shot that leaves before the body
+    // Still turning? The pull waits - a shot that leaves before the body
     // has swung on target is a silent aimbot (the model never looked).
     if (!settled(p, wantB)) {return;}
     const fdir = faceDir(p);

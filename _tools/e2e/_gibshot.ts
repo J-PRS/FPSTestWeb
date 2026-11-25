@@ -1,4 +1,4 @@
-// _gibshot.ts — headless shot of the gunlab 'classes' lineup mid-pulverize.
+// _gibshot.ts - headless shot of the gunlab 'classes' lineup mid-pulverize.
 import { createRequire } from 'node:module';
 import { existsSync } from 'node:fs';
 import { resolve } from 'node:path';
@@ -36,7 +36,7 @@ try {
     const btn = [...document.querySelectorAll<HTMLElement>('#rail button')].find((b) => b.textContent?.trim() === 'classes');
     btn?.click();
   });
-  // model loads + clip settle on SwiftShader — GLBs take 60-90s+
+  // model loads + clip settle on SwiftShader - GLBs take 60-90s+
   await new Promise((r) => setTimeout(r, 90000));
   await page.screenshot({ path: resolve(import.meta.dir, '../../screenshots/gib_pre.png') });
   await page.evaluate(() => {

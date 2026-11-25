@@ -41,7 +41,7 @@ Tick( Move move, float ticklen ) {
 }
 ```
 
-There is nothing special in Tribes 1 physics — skiing is **not** achieved by "Friction = 0" — the only feature an engine needs is the ability to properly detect collisions. There are a lot of nuances required to achieve a simulation that doesn't feel subtly wrong, but none are of the earth-shatteringly unique variety.
+There is nothing special in Tribes 1 physics - skiing is **not** achieved by "Friction = 0" - the only feature an engine needs is the ability to properly detect collisions. There are a lot of nuances required to achieve a simulation that doesn't feel subtly wrong, but none are of the earth-shatteringly unique variety.
 
 ## Structures
 
@@ -58,7 +58,7 @@ Physics {
     float CRAWLTOSTOP = 0.1
     float MINSPEED = 0.75
     float FRICTIONDECAY = 0.6
-    int MAXJUMPTICKS = 256   // ms — jump window after last ground contact
+    int MAXJUMPTICKS = 256   // ms - jump window after last ground contact
 }
 
 LightArmor : Armor {

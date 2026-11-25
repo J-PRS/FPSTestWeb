@@ -3,7 +3,7 @@ import {type ServerMessage, PROTOCOL_VERSION} from '../../../shared/protocol.js'
 
 import { makeDeps, feed, feedBin } from './netHarness.js';
 vi.mock('../core/sfx.js', () => ({ at: (): void => { return; }, shotAt: (): void => { return; }, init: (): void => { return; }, hitMarker: (): void => { return; }, playerHurt: (): void => { return; }, shieldHit: (): void => { return; }, killConfirm: (): void => { return; }, flagCue: (): void => { return; }, matchHorn: (): void => { return; } }));
-// RemotePlayer's GLTF model fetch can't run headless — visual shell only.
+// RemotePlayer's GLTF model fetch can't run headless - visual shell only.
 vi.mock('../entities/PlayerModel.js', (): { PlayerModel: () => { load: () => Promise<void>; }; } => ({
   PlayerModel: function (): { load: () => Promise<void>; } {
     return new Proxy({ load: (): Promise<void> => Promise.resolve() }, {
@@ -14,19 +14,19 @@ vi.mock('../entities/PlayerModel.js', (): { PlayerModel: () => { load: () => Pro
 globalThis.fetch = ((): Promise<Response> => new Promise<Response>((): void => { return; })) as unknown as typeof fetch;
 
 
-// Malformed-payload contract: one bad message must be absorbed — warn +
-// continue — never thrown into the connection's onError path where it
+// Malformed-payload contract: one bad message must be absorbed - warn +
+// continue - never thrown into the connection's onError path where it
 // could cost a reconnect.
-describe('net dispatch — malformed payloads', (): void => {
+describe('net dispatch - malformed payloads', (): void => {
   // oxlint-disable-next-line init-declarations -- assigned later (callback/beforeEach)
   let h!: ReturnType<typeof makeDeps>;
   beforeEach((): void => { h = makeDeps(); });
 
   it('absorbs a handler throwing on a missing field, keeps dispatching', (): void => {
     // playerJoined without position/rotation hits a handler that
-    // dereferences them — the guard must absorb it.
+    // dereferences them - the guard must absorb it.
     expect((): void => feed(h.nm, { type: 'playerJoined', playerId: 'p1' } as unknown as ServerMessage)).not.toThrow();
-    // A valid message right after still processes — the bad packet
+    // A valid message right after still processes - the bad packet
     // didn't poison the dispatcher.
     feed(h.nm, { type: 'gameState', players: [], protocolVersion: PROTOCOL_VERSION, room: 'r' } as ServerMessage);
     feed(h.nm, { type: 'playerJoined', playerId: 'p2', position: { x: 0, y: 0, z: 0 }, rotation: { yaw: 0, pitch: 0 } } as ServerMessage);

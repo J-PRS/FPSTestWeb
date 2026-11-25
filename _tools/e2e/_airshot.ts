@@ -1,4 +1,4 @@
-// airarena check: arena panel grid in daylight — kit pieces on the
+// airarena check: arena panel grid in daylight - kit pieces on the
 // patched standard mats. Panels at (-48, -48..36).
 import { upStack } from './env.ts';
 import { launchClient, closeClient } from './browser.ts';
@@ -16,7 +16,7 @@ try {
       p.pos.set(${x}, h + ${up}, ${z}); p.vel.set(0,0,0);
       p.yaw = ${yaw}; p.pitch = ${pitch};
       p.syncMovement && p.syncMovement(); p.markTeleport && p.markTeleport(); })()`;
-  // On the panel grid looking along it — close-range surface detail.
+  // On the panel grid looking along it - close-range surface detail.
   await c.page.evaluate(tp(-48, 20, 5, Math.PI, -0.25));
   await new Promise(r => setTimeout(r, 2000));
   await c.page.screenshot({ path: '_tools/e2e/shots/struct_panels.png' });

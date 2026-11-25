@@ -576,7 +576,7 @@ n += 1; sum += d; sumAbs += Math.abs(d);
       const o = i * 4;
       this.fieldRingArr[o] = s.x;
       this.fieldRingArr[o + 1] = s.z;
-      // Sign on r selects the shader mode: + flat annulus, − dome contour.
+      // Sign on r selects the shader mode: + flat annulus, - dome contour.
       this.fieldRingArr[o + 2] = s.domeY === undefined ? s.r : -s.r;
       this.fieldRingArr[o + 3] = s.intensity;
       this.fieldYArr[i] = s.domeY ?? 0;
@@ -780,7 +780,7 @@ n += 1; sum += d; sumAbs += Math.abs(d);
   }
 
   private fogDirOn = false;
-  // vec4 fogRamp[6] uploads all 6 slots — the array must always carry six
+  // vec4 fogRamp[6] uploads all 6 slots - the array must always carry six
   // Vector4s or three's flatten() hits undefined.toArray. Slots past
   // fogRampN are never sampled.
   private fogRampVecs: THREE.Vector4[] = [0, 1, 2, 3, 4, 5].map((): THREE.Vector4 => new THREE.Vector4());
@@ -793,7 +793,7 @@ n += 1; sum += d; sumAbs += Math.abs(d);
 
   private mistAnimOn = true;
 
-  // Authored fog pockets (spec.fog.volumes) — centers resolved against the
+  // Authored fog pockets (spec.fog.volumes) - centers resolved against the
   // heightfield so authors only give x/z/r/d; y defaults to a dome sitting
   // on the terrain. Arrays are padded to the shader's declared size (4).
   private readonly fogVolCVecs = Array.from({ length: 4 }, (): THREE.Vector4 => new THREE.Vector4());
@@ -811,7 +811,7 @@ n += 1; sum += d; sumAbs += Math.abs(d);
         c.set(v.x, ground, v.z, v.r);
         this.fogVolDArr[i] = v.d;
       } else {
-        c.set(0, -1e9, 0, 0); // parked underground — ray-sphere misses
+        c.set(0, -1e9, 0, 0); // parked underground - ray-sphere misses
         this.fogVolDArr[i] = 0;
       }
     }
@@ -826,7 +826,7 @@ n += 1; sum += d; sumAbs += Math.abs(d);
     for (const level of this.levels) {level.material.uniforms.mistAnim.value = eff ? 1 : 0;}
   }
 
-  // spec.fog.ramp stops: {t, color} sorted by t, max 6 — shared array is
+  // spec.fog.ramp stops: {t, color} sorted by t, max 6 - shared array is
   // fine across levels (uniforms upload per material, never mutated in place).
   setFogRamp(stops: { t: number; color: THREE.Color }[] | null): void {
     const n = Math.min(stops?.length ?? 0, 6);

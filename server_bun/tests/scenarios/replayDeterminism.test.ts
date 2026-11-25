@@ -1,4 +1,4 @@
-// Lockstep desync canary — the netcode gold standard: two identical rooms
+// Lockstep desync canary - the netcode gold standard: two identical rooms
 // built from the same seed, stepped tick-for-tick, must produce identical
 // state hashes every tick. ANY hidden nondeterminism (a Math.random leak,
 // a wall-clock read, iteration-order dependence, float drift via wall-time
@@ -16,7 +16,7 @@ import type { Heightfield } from '../../../shared/heightfield.ts';
 
 function hashOf(room: Room): string {
   // Players ride computeStateHash's quantizer; everything else is plain
-  // scalar sim objects — a sorted JSON dump folds balls/crawlers/flags
+  // scalar sim objects - a sorted JSON dump folds balls/crawlers/flags
   // (incl. per-entity rng state) into the same per-tick fingerprint.
   const players = computeStateHash([...room.players.getAllPlayers()].map(([id, p]) => [id, {
     x: p.position.x, y: p.position.y, z: p.position.z,
@@ -85,7 +85,7 @@ test('replay determinism > wildlife-heavy room stays deterministic', () => {
 
 test('replay determinism > a different stream diverges (sanity: the check actually fires)', () => {
   // Brain/room-construction draws are all spawn-hash seeded now, so two
-  // differently-seeded rooms on the same layout stay identical by design —
+  // differently-seeded rooms on the same layout stay identical by design - 
   // divergence must come from the tick stream itself. Feed room B a
   // different stream; any behavioral draw at all must split the hashes.
   simNowReset();

@@ -10,7 +10,7 @@ describe('scenario: flag capture scores', () => {
     const w = watch(room);
     expect(room.flags).not.toBeNull();
     const carrier = [...room.players.getAllPlayers().values()].find((p) => p.team === 'alpha')!;
-    // Grab bravo's flag — snap to the flag's real pos (the dy gate is ±6m,
+    // Grab bravo's flag - snap to the flag's real pos (the dy gate is ±6m,
     // so guessing base height can fall outside it on non-flat maps).
     const bravoFlag = room.flags!.flags.get('bravo')!;
     carrier.position = { ...bravoFlag.pos };

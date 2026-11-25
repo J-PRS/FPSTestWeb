@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { BASE_SPEED, EXTRA_SPEED } from '../core/config.js';
 
-// Shard spawn family — geometry pick (real body part, fragment geo, or
+// Shard spawn family - geometry pick (real body part, fragment geo, or
 // a primitive by kind) + the three launch modes (posed part pops off
 // along its own offset, shell-sampled burst rides the impact normal,
 // plain cone). Debris.spawnShard calls both.
@@ -13,26 +13,26 @@ export interface DebrisOptions {
   /** Shatter-from-shell: shard origins sit on this radius so frame 0's
    *  silhouette is the original body, not a box of chunks. */
   shellRadius?: number;
-  /** Projectile direction — shards bias along it so force reads as
+  /** Projectile direction - shards bias along it so force reads as
    *  traveling THROUGH the body. */
   impulseDir?: THREE.Vector3;
-  /** The dead body's velocity — debris inherits momentum. */
+  /** The dead body's velocity - debris inherits momentum. */
   inheritVel?: THREE.Vector3;
   /** 'brush' = thin sticks that flutter; 'goo' = organic splat blobs that
    *  hit the ground and STICK. */
   kind?: 'rock' | 'brush' | 'goo';
-  /** Real fragments of the dying body (tumbleweed twigs) — shards use
+  /** Real fragments of the dying body (tumbleweed twigs) - shards use
    *  these geometries so the burst is made of the thing that died. */
   shardGeos?: THREE.BufferGeometry[];
-  /** Posed body parts — one shard per part, spawned AT its world
+  /** Posed body parts - one shard per part, spawned AT its world
    *  centroid (pos is absolute, px/py/pz only seed the outward burst
    *  direction). Owned geometries: disposed when the shard dies. */
   parts?: { geo: THREE.BufferGeometry; pos: THREE.Vector3 }[];
-  /** Goo shards that land fire this once — the splat-on-touch model:
+  /** Goo shards that land fire this once - the splat-on-touch model:
    *  the spray is only a promise, the stain lives where a droplet
    *  actually hits dirt. */
   onDropletLand?: (x: number, z: number, dropletR: number, dx: number, dz: number) => void;
-  /** Max droplets per burst that paint (the rest just splat visually) —
+  /** Max droplets per burst that paint (the rest just splat visually) - 
    *  bounds decal churn under chaingun-rate hits. */
   paintBudget?: number;
   /** Airborne shards shed a dark smoke wisp on a slow cadence (player
@@ -42,12 +42,12 @@ export interface DebrisOptions {
 
 export type DebrisPart = NonNullable<DebrisOptions['parts']>[number];
 
-// Smoke cadence — slower than the sparkle trail: puffs live ~0.6s so
+// Smoke cadence - slower than the sparkle trail: puffs live ~0.6s so
 // ~7Hz per shard still keeps a continuous wake. Lives here (leaf
 // module) because debris.ts and debrisStep.ts both need it.
 export const SMOKE_INTERVAL = 0.08;
 
-/** Primitive family index for the instanced path — same shapes as the
+/** Primitive family index for the instanced path - same shapes as the
  *  random branch below, but as a bucket id so shards can share one
  *  InstancedMesh per family (14-20 shards per kill were 14-20 draws). */
 export function pickShardPrim(opts: DebrisOptions): number {
@@ -65,11 +65,11 @@ export function pickShardGeo(part: DebrisPart | undefined, opts: DebrisOptions, 
     return opts.shardGeos[Math.floor(Math.random() * opts.shardGeos.length)]!;
   }
   if (opts.kind === 'brush') {
-    // Splintered twig — thin tapered stick, random length
+    // Splintered twig - thin tapered stick, random length
     return new THREE.CylinderGeometry(0.008, 0.014, 0.2 + Math.random() * 0.35, 3);
   }
   if (opts.kind === 'goo') {
-    // Lumpy glob — squashed icosahedron reads as tissue, not a marble
+    // Lumpy glob - squashed icosahedron reads as tissue, not a marble
     const g = new THREE.IcosahedronGeometry(0.05 + Math.random() * 0.08, 0);
     g.scale(1, 0.5 + Math.random() * 0.4, 0.8 + Math.random() * 0.4);
     return g;
@@ -88,7 +88,7 @@ function partLaunch(part: DebrisPart, opts: DebrisOptions, px: number, py: numbe
   { o: THREE.Vector3; vel: THREE.Vector3 } {
   // Body part: spawn at its own centroid, fly outward from the
   // burst center along the part's offset (a head pops UP off the
-  // neck, an arm goes sideways — dismemberment, not shrapnel).
+  // neck, an arm goes sideways - dismemberment, not shrapnel).
   const o = new THREE.Vector3(part.pos.x - px, part.pos.y - py, part.pos.z - pz);
   const l = Math.hypot(o.x, o.y, o.z);
   const dx = l > 0.01 ? o.x / l : Math.random() * 2 - 1;
@@ -104,8 +104,8 @@ function partLaunch(part: DebrisPart, opts: DebrisOptions, px: number, py: numbe
 function shellLaunch(opts: DebrisOptions):
   { o: THREE.Vector3; vel: THREE.Vector3 } {
   // Surface-sampled: random unit direction, shard sits ON the shell
-  // (0.55–0.95R so pieces overlap — no gaps in the first frame) and
-  // flies along that normal — the body bursts outward, not just apart.
+  // (0.55 - 0.95R so pieces overlap - no gaps in the first frame) and
+  // flies along that normal - the body bursts outward, not just apart.
   const dx = Math.random() * 2 - 1;
   const dy = Math.random() * 2 - 1;
   const dz = Math.random() * 2 - 1;
@@ -114,7 +114,7 @@ function shellLaunch(opts: DebrisOptions):
   const r = opts.shellRadius! * (0.55 + Math.random() * 0.4);
   const o = new THREE.Vector3(ndx * r, ndy * r, ndz * r);
   // Speed gradient: shards on the far side (aligned with the shot)
-  // fly fastest — the burst wave travels THROUGH the body.
+  // fly fastest - the burst wave travels THROUGH the body.
   let spd = BASE_SPEED + Math.random() * EXTRA_SPEED;
   if (opts.impulseDir) {
     const align = ndx * opts.impulseDir.x + ndy * opts.impulseDir.y + ndz * opts.impulseDir.z;

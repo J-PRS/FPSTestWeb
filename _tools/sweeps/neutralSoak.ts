@@ -1,5 +1,5 @@
 /**
- * Neutral-field capper soak — runs measureCap on the default generated
+ * Neutral-field capper soak - runs measureCap on the default generated
  * heightfield (server_bun/heightmap.bin, 1500m wrap) with bases placed
  * on a diagonal, both diagonals x both directions = 4 combos. A field
  * with no authored terrain tricks isolates the route logic itself: any
@@ -16,12 +16,12 @@ const arg = (name: string, dflt: number): number => {
   const i = process.argv.indexOf('--' + name);
   return i >= 0 ? Number(process.argv[i + 1]) : dflt;
 };
-const SPREAD = arg('spread', 566);   // half the diagonal leg — 566 => ~800m apart
+const SPREAD = arg('spread', 566);   // half the diagonal leg - 566 => ~800m apart
 const BUDGET = arg('budget', 160);
-const HSCALE = arg('hscale', 1);     // vertical gain multiplier — 1.5 = noticeably hillier
-const SEEDS = arg('seeds', 1);       // trajectories per combo — one seed is ONE path, not a distribution
+const HSCALE = arg('hscale', 1);     // vertical gain multiplier - 1.5 = noticeably hillier
+const SEEDS = arg('seeds', 1);       // trajectories per combo - one seed is ONE path, not a distribution
 const SEED0 = arg('seed0', 9001);
-const BARE = process.argv.includes('--bare'); // no dais platform — flag on bare dirt
+const BARE = process.argv.includes('--bare'); // no dais platform - flag on bare dirt
 
 const f = hmParseBin(new Uint8Array(readFileSync(resolve(import.meta.dir, '../../server_bun/heightmap.bin'))), HSCALE);
 const at = (x: number, z: number) => ({ x, y: hmHeight(f, x, z), z });

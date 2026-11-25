@@ -7,7 +7,7 @@ import { WEAPONS, AOE_VFX_SCALE, WeaponType } from '../../../shared/weapons.js';
 
 import type { ProjectileConfig } from './types.js';
 
-// Belt armor grenade — a thrown charge that plates the blast zone instead
+// Belt armor grenade - a thrown charge that plates the blast zone instead
 // of just breaking it. Visual language borrows the repair beam's green:
 // the shell glows weld-arc green and the pop reads as plating, not fire.
 export const ARMORNADE_CONFIG: ProjectileConfig = {
@@ -47,7 +47,7 @@ export const ARMORNADE_CONFIG: ProjectileConfig = {
   trailScaleMin: 0.5,
   trailScaleMax: 1.4,
   trailRampIn: 0.05,
-  meshColor: 0x2A_3D_34, // dark shell — the glow reads as the charge inside
+  meshColor: 0x2A_3D_34, // dark shell - the glow reads as the charge inside
   meshType: 'ball',
   glowShell: true,
   glowColor: 0x33_FF_88,

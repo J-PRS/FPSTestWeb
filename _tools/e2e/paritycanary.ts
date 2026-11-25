@@ -1,5 +1,5 @@
 /**
- * paritycanary.ts — broad glitch census soak (local stack or prod).
+ * paritycanary.ts - broad glitch census soak (local stack or prod).
  *
  *   bun _tools/e2e/paritycanary.ts [--secs 90] [--bots 8] [--map dm]
  *   bun _tools/e2e/paritycanary.ts --prod [--secs 90] [--room headhunt-1]

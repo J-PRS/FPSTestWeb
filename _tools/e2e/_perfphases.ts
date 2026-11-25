@@ -1,4 +1,4 @@
-// Phase table under throttle on the live room — where the frame sits now.
+// Phase table under throttle on the live room - where the frame sits now.
 import { launchClient, closeClient } from './browser.ts';
 const throttle = Number(process.argv[2] ?? 5);
 const client = await launchClient('http://localhost:5400/quickjoin?server=127.0.0.1:8000&mode=ctf&bots=16');

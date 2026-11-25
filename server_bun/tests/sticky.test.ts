@@ -3,7 +3,7 @@ import { WEAPONS, WeaponType } from '../../shared/weapons.ts';
 
 // Sticky launcher (wid 14 / WeaponType 18): 3s fuse at 0.8s cadence ⇒ the
 // design's ~3-live-bombs window only holds if fuse/rate stay aligned, and
-// the chain blast needs a real aoeRadius — pin the contract.
+// the chain blast needs a real aoeRadius - pin the contract.
 describe('sticky launcher stats', () => {
   const s = WEAPONS[WeaponType.Sticky]!;
 

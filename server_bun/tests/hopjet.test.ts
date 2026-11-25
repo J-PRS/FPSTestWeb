@@ -4,14 +4,14 @@ import { BotMoves } from '../../shared/botMoves.ts';
 import type { Heightfield } from '../../shared/heightfield.ts';
 
 /**
- * Hop→jet timing sweep — JP's question: does a jump + jet tap beat a
+ * Hop→jet timing sweep - JP's question: does a jump + jet tap beat a
  * held flat burn, and where in the hop arc does the tap land best?
  *
  * Method: one shadow on a dead-flat field, scripted key-level inputs.
  * Every landing arms a jump (autohop chain); the jet tap fires for a
  * fixed window starting `delay` seconds after takeoff. Compared against
  * three controls: ski only, held jet burn, hop chain without jet.
- * Measured: distance/speed over a fixed window and energy per meter —
+ * Measured: distance/speed over a fixed window and energy per meter - 
  * the trick only pays if it's faster per tank point, not just faster.
  */
 
@@ -25,13 +25,13 @@ function run(opts: { hop: boolean; jetMode: 'none' | 'held' | 'tap'; tapDelay?: 
   const m = new RoomMoveSim(flat);
   m.track('p', { x: 0, y: 2, z: 0 }, 0);
   const e0 = m.energyOf('p') ?? 0;
-  let airT = Infinity; // time since last takeoff — the tap's clock
+  let airT = Infinity; // time since last takeoff - the tap's clock
   let wasGround = true;
   const z0 = 0;
   const steps = Math.round(RUN_S / DT);
   for (let i = 0; i < steps; i++) {
     const st = m.simState('p')!;
-    const ground = st.pos.y <= 2.05; // eye offset on flat — contact band
+    const ground = st.pos.y <= 2.05; // eye offset on flat - contact band
     if (wasGround && !ground) {airT = 0;} // takeoff edge
     if (!ground) {airT += DT;}
     wasGround = ground;
@@ -55,7 +55,7 @@ function run(opts: { hop: boolean; jetMode: 'none' | 'held' | 'tap'; tapDelay?: 
 
 interface MovesResult { speed: number; enSpent: number; tailTicks: number }
 
-/** The same flat transit driven through the real BotMoves path — a
+/** The same flat transit driven through the real BotMoves path - a
  *  route-committed runner with moveSkill either above or below the
  *  tail-tap gate. Confirms the sweep's winner actually rides the
  *  brain's inputs, not just scripted keys. */
@@ -111,7 +111,7 @@ describe('hop→jet timing', () => {
     expect(skilled.tailTicks).toBeGreaterThan(0);
     expect(plain.tailTicks).toBe(0);
     // Post-cruise-burn (182bd8e9) the PLAIN runner transits at ~42m/s too
-    // — the grounded cruise fires for any runner, so the tap no longer
+    // - the grounded cruise fires for any runner, so the tap no longer
     // doubles pace: the floor moved up under it. The remaining contract
     // is the tap still fires on skilled transit and holds parity at the
     // shared ceiling (its real value: airborne acceleration the grounded

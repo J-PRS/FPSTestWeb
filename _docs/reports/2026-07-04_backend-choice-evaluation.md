@@ -1,7 +1,7 @@
 # Backend Choice Evaluation for Browser FPS
 
 **Date:** 2025-07-04  
-**Project:** FPSWebTest — Browser-based multiplayer FPS (Tribes-inspired)  
+**Project:** FPSWebTest - Browser-based multiplayer FPS (Tribes-inspired)  
 **Scope:** Evaluate server backend technologies for performance and development speed, disregarding existing code
 
 ---
@@ -22,8 +22,8 @@ For a browser-based FPS with 30Hz tick rate, client-side prediction, and 16-64 p
 
 The project currently has **two server backends**:
 
-1. **Node.js + uWebSockets.js** (`server/src/`) — Full Tribes2 networking stack with bit-packing, ghosting, events, server-authoritative mode, position validation, rate limiting. 64 phases of development. **Currently switched off** (`NETWORK_BACKEND = 'fastapi'`).
-2. **FastAPI/Python** (`server_fastapi/src/`) — Minimal JSON WebSocket relay. No validation, no rate limiting, no binary protocol. 307 lines in a single `main.py`.
+1. **Node.js + uWebSockets.js** (`server/src/`) - Full Tribes2 networking stack with bit-packing, ghosting, events, server-authoritative mode, position validation, rate limiting. 64 phases of development. **Currently switched off** (`NETWORK_BACKEND = 'fastapi'`).
+2. **FastAPI/Python** (`server_fastapi/src/`) - Minimal JSON WebSocket relay. No validation, no rate limiting, no binary protocol. 307 lines in a single `main.py`.
 
 The client uses an adapter pattern (`NetworkAdapterFactory.ts`) supporting `'tribes2'` and `'fastapi'` backends. The active config is `'fastapi'`.
 
@@ -87,7 +87,7 @@ function createNetworking(): INetworkAdapter {
 | Cold start | ~20ms |
 
 **Pros:**
-- Same language as client (TypeScript) — share types, physics constants, movement logic
+- Same language as client (TypeScript) - share types, physics constants, movement logic
 - Built on uWebSockets (same C++ core as current Node.js server)
 - Zero-config setup: `Bun.serve()` handles HTTP + WebSocket in one call
 - Built-in pub/sub topics for room broadcasting (no manual Set.forEach)
@@ -121,7 +121,7 @@ function createNetworking(): INetworkAdapter {
 - Same language as client (TypeScript)
 - Most mature WebSocket ecosystem
 - uWebSockets.js is the fastest WebSocket server in benchmarks (C++ core, 10x Socket.IO)
-- Existing project already uses this stack — zero migration cost
+- Existing project already uses this stack - zero migration cost
 - SharedArrayBuffer + Atomics for zero-copy ring buffers
 - Piscina worker pool for CPU-heavy validation
 
@@ -159,7 +159,7 @@ function createNetworking(): INetworkAdapter {
 - **Protobuf/MessagePack**: First-class binary serialization support.
 
 **Cons:**
-- **No code sharing with client**: Must rewrite physics/movement in Go. Movement logic is ~400 lines — manageable but a real cost.
+- **No code sharing with client**: Must rewrite physics/movement in Go. Movement logic is ~400 lines - manageable but a real cost.
 - **Slower dev iteration**: 3-8 second recompile. `air` helps but not comparable to TS HMR.
 - **WebSocket ecosystem less mature than Node**: gorilla is archived (community-maintained at coder/websocket). nbio is excellent but niche.
 - **JSON is slow**: `encoding/json` is notoriously slow. Must use `sonic`, `ffjson`, or binary protocols.
@@ -270,7 +270,7 @@ server.Handle("/game/{id}", func(c *wt.Context) {
 
 ### 7. Nakama (Go backend)
 
-**Stack:** Heroic Labs Nakama — open-source game server with Go/Lua/JS runtime
+**Stack:** Heroic Labs Nakama - open-source game server with Go/Lua/JS runtime
 
 **Pros:**
 - Built-in auth, matchmaking, leaderboards, chat, in-app purchases
@@ -314,11 +314,11 @@ server.Handle("/game/{id}", func(c *wt.Context) {
 |---|---|---|---|---|
 | Rust + tokio-tungstenite | 327,225 | 12ms | 0.9 GB | 13,137 |
 | Go + nbio | 469,875 | 18ms | 1.2 GB | 8,412 |
-| Bun native WS | 293,217 | — | — | 8,500 |
+| Bun native WS | 293,217 | - | - | 8,500 |
 | Node + uWebSockets.js | 75,385 | 32ms | 2.8 GB | 7,795 |
-| Go + gorilla/websocket | 44,000+ | — | — | 4,042 |
-| Node + ws | 56,705 | 41ms | 2.8 GB | — |
-| Python + FastAPI | ~5-10k | high | high | — |
+| Go + gorilla/websocket | 44,000+ | - | - | 4,042 |
+| Node + ws | 56,705 | 41ms | 2.8 GB | - |
+| Python + FastAPI | ~5-10k | high | high | - |
 
 ### WebTransport Advantage (from NSDI 2025 paper)
 
@@ -433,7 +433,7 @@ Fallback: WebSocket adapter for browsers without WebTransport
 
 ## Conclusion
 
-The **protocol choice matters more than the language choice** for an FPS. WebTransport's unreliable datagrams eliminate head-of-line blocking for position updates — a 23-35% latency improvement that directly affects gameplay feel.
+The **protocol choice matters more than the language choice** for an FPS. WebTransport's unreliable datagrams eliminate head-of-line blocking for position updates - a 23-35% latency improvement that directly affects gameplay feel.
 
 If starting fresh with no constraints:
 - **Go + WebTransport** is the technically correct choice

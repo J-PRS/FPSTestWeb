@@ -12,7 +12,7 @@ const dist = join(root, 'dist');
 const baselinePath = join(root, 'dist-manifest.json');
 
 if (!existsSync(dist)) {
-  console.error('dist-manifest: client/dist missing — run the client build first');
+  console.error('dist-manifest: client/dist missing - run the client build first');
   process.exit(2);
 }
 
@@ -29,16 +29,16 @@ const current = { count: Object.keys(files).length, bytes: Object.values(files).
 
 if (process.argv.includes('--update')) {
   writeFileSync(baselinePath, `${JSON.stringify(current, null, 2)}\n`);
-  console.log(`dist-manifest: baseline written — ${current.count} files, ${current.bytes} bytes`);
+  console.log(`dist-manifest: baseline written - ${current.count} files, ${current.bytes} bytes`);
   process.exit(0);
 }
 
 if (!existsSync(baselinePath)) {
-  console.error('dist-manifest: no client/dist-manifest.json — run with --update and commit it');
+  console.error('dist-manifest: no client/dist-manifest.json - run with --update and commit it');
   process.exit(2);
 }
 const base = JSON.parse(readFileSync(baselinePath, 'utf8'));
-// Content-hashed vite names (foo-BaGOKOLn.js) churn on every code edit —
+// Content-hashed vite names (foo-BaGOKOLn.js) churn on every code edit -
 // compare adds/removes on the un-hashed stem so a rebuild counts as a
 // resize, not a phantom add+remove.
 const stem = (f) => f.replace(/-[A-Za-z0-9_-]{7,}(?=\.)/, '');
@@ -48,11 +48,11 @@ const added = Object.keys(files).filter((f, i) => !baseStems.includes(curStems[i
 const removed = Object.keys(base.files).filter((f, i) => !curStems.includes(baseStems[i]));
 const resized = Object.keys(files).filter((f, i) => !added.includes(f) && baseStems.includes(curStems[i]) && files[f] !== base.files[f]);
 if (added.length + removed.length + resized.length === 0) {
-  console.log(`dist-manifest: unchanged — ${current.count} files, ${current.bytes} bytes`);
+  console.log(`dist-manifest: unchanged - ${current.count} files, ${current.bytes} bytes`);
   process.exit(0);
 }
 // Size noise below SIZE_TOLERANCE of the bundle total is hashed-code churn
-// (every source edit re-bundles game.js a few hundred bytes either way) —
+// (every source edit re-bundles game.js a few hundred bytes either way) -
 // file adds/removes always trip the guard, size only trips it in bulk.
 const SIZE_TOLERANCE = 0.02;
 const delta = current.bytes - base.bytes;
@@ -66,4 +66,4 @@ if (added.length + removed.length > 0 || !resizedWithinTolerance) {
   console.error('If this is intended, run: node _tools/dist-manifest.mjs --update and commit client/dist-manifest.json');
   process.exit(1);
 }
-console.log(`dist-manifest: size drift within ${SIZE_TOLERANCE * 100}% tolerance — ${delta >= 0 ? '+' : ''}${delta} bytes across ${resized.length} file(s)`);
+console.log(`dist-manifest: size drift within ${SIZE_TOLERANCE * 100}% tolerance - ${delta >= 0 ? '+' : ''}${delta} bytes across ${resized.length} file(s)`);

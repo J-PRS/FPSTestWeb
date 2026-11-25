@@ -1,5 +1,5 @@
 /**
- * mapshot.ts — join a named map room, teleport to a vantage point, shoot.
+ * mapshot.ts - join a named map room, teleport to a vantage point, shoot.
  *   bun _tools/e2e/mapshot.ts <map> [x z] [yaw pitch]
  * Defaults frame escalade's alpha base. Writes _tools/e2e/shots/map_<n>.png
  */
@@ -17,7 +17,7 @@ const stack = await upStack();
 const url = stack.clientUrl(`&room=${map}&bots=0&net=ws`);
 console.log('stack server', stack.serverPort, 'client', stack.clientPort, url);
 
-// Direct wire probe — what does the spawned server actually echo?
+// Direct wire probe - what does the spawned server actually echo?
 let probeWs: WebSocket | null = null;
 await new Promise<void>((res) => {
   const ws = new WebSocket(`ws://localhost:${stack.serverPort}/ws`);
@@ -29,7 +29,7 @@ await new Promise<void>((res) => {
       const d = JSON.parse(String(e.data));
       if (d.type === 'gameState') {
         console.log('probe map keys:', Object.keys(d.map ?? {}), 'interiors:', d.map?.interiors?.length);
-        clearTimeout(t); res(); // stays CONNECTED — holds the room alive
+        clearTimeout(t); res(); // stays CONNECTED - holds the room alive
       }
     } catch { /* binary tick frames */ }
   };
@@ -76,7 +76,7 @@ try {
     };
   })()`);
   console.log('diag', JSON.stringify(diag, null, 1).slice(0, 4000));
-  // Probe the SAME room again — did the spec mutate after browser join?
+  // Probe the SAME room again - did the spec mutate after browser join?
   await new Promise<void>((res) => {
     const ws = new WebSocket(`ws://localhost:${stack.serverPort}/ws`);
     const t = setTimeout(() => res(), 5000);
@@ -117,7 +117,7 @@ try {
   await client.page.evaluate(`(() => {
     window.__test.scene.background = window.__savedBg ?? window.__test.scene.background;
   })()`);
-  // Yaw sweep — locate which cube face carries the wedge.
+  // Yaw sweep - locate which cube face carries the wedge.
   for (let i = 0; i < 4; i++) {
     await client.page.evaluate(`(() => {
       const p = window.__test.player;

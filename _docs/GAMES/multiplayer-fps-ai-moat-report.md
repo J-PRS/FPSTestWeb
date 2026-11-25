@@ -316,7 +316,7 @@ This moat creates a strategic opportunity: multiplayer FPS games may be one of t
 
 ## Conclusion
 
-Multiplayer FPS games represent a genuine opportunity in the AI era because their technical complexity creates a sustainable moat against AI-generated competition. The barriers to entry—real-time networking, server infrastructure, game physics, anti-cheat, and performance optimization—are difficult for AI to replicate.
+Multiplayer FPS games represent a genuine opportunity in the AI era because their technical complexity creates a sustainable moat against AI-generated competition. The barriers to entry - real-time networking, server infrastructure, game physics, anti-cheat, and performance optimization - are difficult for AI to replicate.
 
 However, this moat doesn't guarantee success. The primary challenges remain game design, player acquisition, and retention. The technical barrier protects against AI saturation, but not against market competition or player indifference.
 

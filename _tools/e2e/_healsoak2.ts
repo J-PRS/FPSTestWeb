@@ -1,4 +1,4 @@
-// Live heal-beam soak — real server + ctf room of spec bots, un-hibernated
+// Live heal-beam soak - real server + ctf room of spec bots, un-hibernated
 // by wideSoak netbot seats (real sockets = human audience). Polls the room's
 // cumulative health counters for heal.beam usage.
 //   bun _tools/e2e/_healsoak2.ts [wallSecs]
@@ -10,7 +10,7 @@ let soak: ReturnType<typeof Bun.spawn> | null = null;
 try {
   const join = await fetch(`http://localhost:${stack.serverPort}/join?mode=ctf&bots=16`).then(r => r.json());
   console.log('room:', JSON.stringify(join));
-  // Two netbot humans into the same room — hibernation lifts, bots fight.
+  // Two netbot humans into the same room - hibernation lifts, bots fight.
   soak = Bun.spawn([process.execPath, '../tools/netbot/wideSoak.ts',
     '--rooms', '1', '--bots', '2', '--seconds', String(secs + 60),
     '--pace', '50', '--join-parallel', '2',

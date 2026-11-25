@@ -1,4 +1,4 @@
-// _classlineup.ts — headless shot of the gunlab 'classes' lineup.
+// _classlineup.ts - headless shot of the gunlab 'classes' lineup.
 import { createRequire } from 'node:module';
 import { existsSync } from 'node:fs';
 import { resolve } from 'node:path';
@@ -36,10 +36,10 @@ try {
     const btn = [...document.querySelectorAll<HTMLElement>('#rail button')].find((b) => b.textContent?.trim() === 'classes');
     btn?.click();
   });
-  // model loads + clip settle on SwiftShader — give it room
+  // model loads + clip settle on SwiftShader - give it room
   await new Promise((r) => setTimeout(r, 15000));
   await page.evaluate(() => {
-    // Bodies stand at x -1.9 / 0 / 2.4, labels to ~3.2m — frame center
+    // Bodies stand at x -1.9 / 0 / 2.4, labels to ~3.2m - frame center
     // ~x 0.3, pull back far enough that the full trio + labels fit a
     // 55° fov (half-width needed ≈ 3.4m → dist ≈ 6.6 + margin).
     const gl = (window as any).__gl;

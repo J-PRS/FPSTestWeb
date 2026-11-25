@@ -13,7 +13,7 @@ describe('projStep', () => {
     expect(p.age).toBeCloseTo(0.1, 5);
   });
 
-  test('is deterministic — same inputs same outputs', () => {
+  test('is deterministic - same inputs same outputs', () => {
     const a = { pos: { x: 1, y: 2, z: 3 }, vel: { x: 4, y: 5, z: 6 }, age: 0 };
     const b = { pos: { x: 1, y: 2, z: 3 }, vel: { x: 4, y: 5, z: 6 }, age: 0 };
     for (let i = 0; i < 10; i++) { projStep(a, 0.05, -9.8); projStep(b, 0.05, -9.8); }

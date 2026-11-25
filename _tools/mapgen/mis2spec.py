@@ -5,7 +5,7 @@ Parses a real T2 mission file and emits the pieces our MapSpec understands:
   - InteriorInstance  -> `interiors` (file basename, pos, T2 axis-angle rot, scale)
   - StaticShape/Turret with a datablock -> `_assets` (generator, inventory
     station, flag stand, turret, sensor...) with its team from the enclosing
-    SimGroup(Team1|Team2) — placement hints for the base-asset system.
+    SimGroup(Team1|Team2) - placement hints for the base-asset system.
   - SpawnSphere inside team groups -> `teamSpawns`; ungrouped -> `spawns`
   - Item dataBlock="Flag" -> `bases` (flag stand = base anchor)
   - MissionArea -> `arena`
@@ -171,7 +171,7 @@ def main():
             ent = {'file': fn.replace('\\', '/').split('/')[-1], 'pos': wpos(pos)}
             if any(abs(r) > 1e-6 for r in rot[:3]) or abs(rot[3]) > 1e-6:
                 ent['rot'] = [round(r, 5) for r in rot]
-            ent['scale'] = wscale(scale)  # always — carries the port squash
+            ent['scale'] = wscale(scale)  # always - carries the port squash
             interiors.append(ent)
         elif cls in ('StaticShape', 'Turret', 'Item') and f.get('dataBlock'):
             db = f['dataBlock']

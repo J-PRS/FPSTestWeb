@@ -32,7 +32,7 @@ export function emitFrameAndEvents(p: DemoPlayer, time: number): void {
 
 
 
-// Playback internals — loop-wrap handling, seek reconstruction, event
+// Playback internals - loop-wrap handling, seek reconstruction, event
 // window collection and frame interpolation. DemoPlayer is the host;
 // these take it flat (same pattern as the other *Host splits).
 
@@ -91,7 +91,7 @@ export function handleRewindWrap(p: DemoPlayer): void {
     } else {
       p.currentTime = 0;
       p.playing = false;
-      // Same settlement as the forward-end path — without it the manager's
+      // Same settlement as the forward-end path - without it the manager's
       // mode stays 'playing' against a dead player and Space can't resume.
       p.callbacks.onPlaybackEnd?.();
       p.callbacks.onTimeUpdate?.(p.currentTime, p.duration);
@@ -116,7 +116,7 @@ export function findEventIndex(events: { timestamp: number }[], time: number): n
 
   // Clear all in-flight objects and return the events that rebuild the
   // full state at `time` (seek/reverse playback). With checkpoints the
-  // window starts at the nearest mark ≤ time — alive-at-mark entities
+  // window starts at the nearest mark ≤ time - alive-at-mark entities
   // re-enter as synthetic baselines (same synthesis as clip extraction),
   // so the tail replay is O(checkpoint interval), not O(file).
 export function reconstructToTime(p: DemoPlayer, time: number): { newProjEvents: ProjectileEvent[]; newTargetEvents: TargetEvent[]; projCount: number; tgtCount: number } {
@@ -205,7 +205,7 @@ export function getInterpolatedState(p: DemoPlayer): PlaybackState {
       inputFlags: t < 0.5 ? f0.inputFlags : f1.inputFlags,
       jetpackFlags: t < 0.5 ? f0.jetpackFlags : f1.jetpackFlags,
       jetpackFuel: lerp(f0.jetpackFuel, f1.jetpackFuel, t),
-      // Held weapon is discrete like the flags — snap at midpoint, not lerp.
+      // Held weapon is discrete like the flags - snap at midpoint, not lerp.
       weaponType: t < 0.5 ? f0.weaponType : f1.weaponType,
       health: lerp(f0.health ?? 0, f1.health ?? 0, t),
       armor: lerp(f0.armor ?? 0, f1.armor ?? 0, t),

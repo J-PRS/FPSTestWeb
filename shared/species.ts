@@ -1,5 +1,5 @@
 /**
- * SPECIES — the one creature registry. A species is a DATA ROW, not a
+ * SPECIES - the one creature registry. A species is a DATA ROW, not a
  * class (Type Object pattern): the wire carries the species name and
  * both ends resolve the same row. `family` picks which movement sim
  * owns it; the per-species fields scale or override that family's
@@ -7,7 +7,7 @@
  *
  * Adding a creature to an existing family = one row here (+ a parts
  * entry in the client's SWARM_SPECS for the render side). A new FAMILY
- * is one sim module + one SPECIES_FAMILY entry in creatureSim.ts —
+ * is one sim module + one SPECIES_FAMILY entry in creatureSim.ts - 
  * spawn/step/damage sites never get another if-chain.
  */
 
@@ -41,7 +41,7 @@ export const SPECIES: Record<string, SpeciesRow> = {
   totem:   { family: 'totem',               health: 200, bite: 15 },
 };
 
-/** Wire species name → owning family. Unknown names ride 'hop' — the
+/** Wire species name → owning family. Unknown names ride 'hop' - the
  *  same fallback makeSimCrawler always used. */
 export function speciesFamily(species: string): SpeciesFamily {
   return SPECIES[species]?.family ?? 'hop';

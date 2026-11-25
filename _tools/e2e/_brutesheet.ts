@@ -1,4 +1,4 @@
-// _brutesheet.ts — anim contact sheet: every state at 3 phases, one
+// _brutesheet.ts - anim contact sheet: every state at 3 phases, one
 // browser session. Individual PNGs land in shots/sheet/<state>-<i>.png
 // and a labelled composite grid in shots/brute-sheet.png.
 import { launchClient, closeClient } from './browser.ts';

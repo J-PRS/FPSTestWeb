@@ -1,14 +1,14 @@
 /**
- * netLink — transport negotiation for wire-level test bots.
+ * netLink - transport negotiation for wire-level test bots.
  *
  * Mirrors the browser client's tier order: RTC datachannel first
  * (unreliable lane kills head-of-line stutter), WS as the floor.
- * WebTransport has no client stack in Bun — skipped like a Firefox
+ * WebTransport has no client stack in Bun - skipped like a Firefox
  * client. node-datachannel is the same native lib the server answers
- * offers with — lazy-loaded so --net ws runs don't need it at all.
+ * offers with - lazy-loaded so --net ws runs don't need it at all.
  */
 
-/** Minimal socket shape — WebSocket and the RTC adapter both satisfy it. */
+/** Minimal socket shape - WebSocket and the RTC adapter both satisfy it. */
 export interface Link {
   send(data: string | Uint8Array): void;
   close(): void;
@@ -33,7 +33,7 @@ type NdcDc = {
 
 /** Best-effort RTC connect: offer over the /rtcs signal socket, data over
  *  'ctrl' like every send on the server adapter. Returns null on any
- *  failure so the caller falls to WS. `wsUrl` is the /ws endpoint — the
+ *  failure so the caller falls to WS. `wsUrl` is the /ws endpoint - the
  *  signal socket and /rtcconfig are derived from it. */
 export async function connectRtc(
   wsUrl: string,

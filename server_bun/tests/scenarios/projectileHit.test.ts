@@ -9,14 +9,14 @@ describe('scenario: direct projectile', () => {
     const w = watch(room);
     const bots = [...room.players.getAllPlayers().values()].filter((p) => p.isBot);
     const [shooter, target] = bots;
-    // freeze, not pin: live FFA brains now see each other — an unfrozen
+    // freeze, not pin: live FFA brains now see each other - an unfrozen
     // shooter fires its own weapon (and pops SHIELD) before the staged
     // bolt lands, so the playerHit the watch catches isn't the scripted
     // one. Quiet brains leave spawn→fly→hit as the only projectile path.
     freeze(room, target!.id, { x: 20, y: 32, z: 0 });
     freeze(room, shooter!.id, { x: 0, y: 32, z: 0 });
     const hp = target!.health;
-    // Fire straight at the target — the sim owns flight and the capsule
+    // Fire straight at the target - the sim owns flight and the capsule
     // sweep; this exercises the spawn → fly → hit → damage funnel without
     // waiting on brain targeting.
     const id = room.projectiles.spawn(shooter!.id, WeaponType.PlasmaGun,
@@ -31,9 +31,9 @@ describe('scenario: direct projectile', () => {
     expect(target!.health).toBeLessThan(hp);
   });
 
-  it('the authoritative shell spawns at pos.y — the eye/crosshair, no muzzle bump', () => {
+  it('the authoritative shell spawns at pos.y - the eye/crosshair, no muzzle bump', () => {
     // PIN: pos.y IS the networked eye point (Quake-style crosshair spawn).
-    // A "+1.6 muzzle offset" here births the shell 1.6m ABOVE the reticle —
+    // A "+1.6 muzzle offset" here births the shell 1.6m ABOVE the reticle - 
     // replicas and authority diverge at spawn (the traj-outlier class) and
     // point-blank shots arc over shoulder-high targets. Do not re-add it.
     const room = mkRoom({ bots: 2 });
@@ -55,7 +55,7 @@ describe('scenario: direct projectile', () => {
     const w = watch(room);
     const bots = [...room.players.getAllPlayers().values()].filter((p) => p.isBot);
     const [shooter, target] = bots;
-    // Keep the wall-clock shield UP — a hit inside the window must not
+    // Keep the wall-clock shield UP - a hit inside the window must not
     // touch health (spawn campers shouldn't get free frags).
     target!.protectedUntil = simMs(Date.now() + 60_000);
     pin(room, shooter!.id, { x: 0, y: 32, z: 0 });

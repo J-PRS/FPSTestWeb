@@ -144,7 +144,7 @@ function infoPing(room: Room): Partial<RoomInfo> {
       room.sendToPlayer(pid, { type: 'srvPing', rtt });
     },
     uplinkNote: (pid, fireAt): void => {
-      // (arrival − declared instant) is this claim's uplink transit  -
+      // (arrival - declared instant) is this claim's uplink transit  -
       // bounded so a wildly off clock (or forged stamp) degrades to the
       // ping/pong channel instead of poisoning the EMA.
       const uplink = wallNow() - fireAt;

@@ -1,10 +1,10 @@
 // Progressive bone LOD for far remotes: distal bones are every bone NOT
 // on an ancestor chain of a key bone (aim chain, grip, steady dampers,
-// IK feet). Their subtrees — fingers, toes, rig end-markers, twist
-// helpers — carry ~60% of the traversal nobody reads past ~60m, so
+// IK feet). Their subtrees - fingers, toes, rig end-markers, twist
+// helpers - carry ~60% of the traversal nobody reads past ~60m, so
 // freezing them (matrixAutoUpdate off) cuts that work while the core
 // pose still animates. Engine rule applied: never freeze a bone an
-// essential bone hangs under — ancestors of key bones stay live by
+// essential bone hangs under - ancestors of key bones stay live by
 // construction.
 //
 // Frozen clips also shed their distal-bone TRACKS so the mixer skips
@@ -13,7 +13,7 @@
 import * as THREE from 'three';
 import { normBone } from './playerClips.js';
 
-// Primary-motion bones are never expendable — the ancestor-of-keys rule
+// Primary-motion bones are never expendable - the ancestor-of-keys rule
 // alone lets whole legs/arms lock mid-stride on rigs with no hand/foot
 // key bones (polyart froze at bind pose → T-posed statue at distance).
 const LIMB_BONES =
@@ -33,7 +33,7 @@ export class PlayerDistal {
   }
 
   /** Offscreen remotes skip the mixer entirely, so their bones are
-   *  static — freezing matrixAutoUpdate drops the whole rig out of
+   *  static - freezing matrixAutoUpdate drops the whole rig out of
    *  updateMatrixWorld (~40 of ~700 bone nodes walked per frame). */
   setBonesFrozen(frozen: boolean): void {
     for (const b of this.bones) {
@@ -42,13 +42,13 @@ export class PlayerDistal {
     }
   }
 
-  /** The action playAnimation should run — the track-filtered variant
+  /** The action playAnimation should run - the track-filtered variant
    *  while frozen, the base otherwise. */
   action(base: THREE.AnimationAction, mixer: THREE.AnimationMixer): THREE.AnimationAction {
     return this.frozen ? this.farAction(base, mixer) : base;
   }
 
-  /** Called after the model's bone census — keys are the aim chain,
+  /** Called after the model's bone census - keys are the aim chain,
    *  grip and steady bones the pose controller says must stay live. */
   compute(keys: (THREE.Object3D | undefined)[], model: THREE.Object3D | null): void {
     const essential = new Set<THREE.Object3D>();
@@ -81,7 +81,7 @@ export class PlayerDistal {
     return a;
   }
 
-  /** Toggle the freeze. Returns the action that should become current —
+  /** Toggle the freeze. Returns the action that should become current - 
    *  the caller swaps currentAction to it (same phase, the core pose
    *  doesn't pop; distal bones simply hold or resume where they were). */
   setFrozen(frozen: boolean, current: { action: THREE.AnimationAction | null }, mixer: THREE.AnimationMixer): THREE.AnimationAction | null {

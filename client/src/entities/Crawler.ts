@@ -21,7 +21,7 @@ const _dir = new THREE.Vector3();
 /**
  * Ground-hugging target: hops along the terrain in short ballistic arcs,
  * wanders until the player is close, then chases and pounces.
- * Renders into the shared crawler swarm — owns no meshes.
+ * Renders into the shared crawler swarm - owns no meshes.
  */
 export class Crawler implements Targetable, SwarmSlotOwner {
   readonly species: string = 'crawler';
@@ -43,18 +43,18 @@ export class Crawler implements Targetable, SwarmSlotOwner {
 
   swarmSlot = -1;
   shadowSlot = -1;
-  // Public flat fields — crawlerVisual.ts's writeCrawlerInstances reads them
+  // Public flat fields - crawlerVisual.ts's writeCrawlerInstances reads them
   // through the CrawlerVisHost interface.
   hasSlots = false;
   animT = Math.random() * 10;
   yaw = 0; // net replay writes this from the sim
   squash = 1; // 1 = normal, <1 crouched (windup telegraph)
-  glow = 0;   // emissive heat 0..1 — instanceColor >1 fakes the ramp
+  glow = 0;   // emissive heat 0..1 - instanceColor >1 fakes the ramp
   flash = 0;  // damage white-flash decay
 
   state: 'wander' | 'chase' | 'windup' = 'wander';
-  airborne = true; // mirrors sim flight — hop arcs land on their own clock
-  // Burrow-in state (set by spawn) — slides up out of the ground on emerge
+  airborne = true; // mirrors sim flight - hop arcs land on their own clock
+  // Burrow-in state (set by spawn) - slides up out of the ground on emerge
   emergeT = 0;
   emergeDepth = 0;
   emergeRestY = 0;
@@ -73,11 +73,11 @@ export class Crawler implements Targetable, SwarmSlotOwner {
   bindNet(b: NetBindArgs): void {
     this.netDriven = true;
     this.netId = b.id;
-    this.id = 0x50_00_00_00 + b.id; // net namespace — can't collide with local targetIds
+    this.id = 0x50_00_00_00 + b.id; // net namespace - can't collide with local targetIds
     bindNetSim(this, makeSimCrawler, b);
   }
 
-  /** A wire edge — apply the committed state the authority stepped into. */
+  /** A wire edge - apply the committed state the authority stepped into. */
   applyNetEdge(m: { position: { x: number; y: number; z: number }; velocity: { x: number; y: number; z: number }; kind: string; targetId: string | null; tp?: { x: number; y: number; z: number } | null }): void {
     applyNetEdgeSim(this, m);
     if (this.sim) {this.state = this.sim.state;}
@@ -85,10 +85,10 @@ export class Crawler implements Targetable, SwarmSlotOwner {
 
   onPounceHit?: (crawler: Crawler) => void;
   onLanded?: (pos: THREE.Vector3) => void;
-  // Uber = matriarch: births a scarab every few seconds while she lives —
+  // Uber = matriarch: births a scarab every few seconds while she lives - 
   // killing her fast IS the counterplay to an infinite brood.
   onBrood?: (crawler: Crawler) => void;
-  private broodTimer = 4; // first birth comes quick — announces she's a spawner
+  private broodTimer = 4; // first birth comes quick - announces she's a spawner
 
   get disposed(): boolean { return this.dead; }
 
@@ -97,19 +97,19 @@ export class Crawler implements Targetable, SwarmSlotOwner {
     this.uber = uber;
     this.radius = uber ? CRAWLER_RADIUS * 2.2 : CRAWLER_RADIUS;
     this.scale = uber ? 1.3 : 0.5;
-    if (uber) {this.color.set(0x5A_1A_3A);} // brood-purple — the queen reads different
+    if (uber) {this.color.set(0x5A_1A_3A);} // brood-purple - the queen reads different
     this.pos = pos.clone();
     const sg = terrain.getHeight(pos.x, pos.z);
     if (Number.isFinite(sg)) {this.pos.y = sg + this.radius;}
     this.vel = new THREE.Vector3();
-    // Local authority: the same shared sim the wire replays — health and
+    // Local authority: the same shared sim the wire replays - health and
     // AI clocks live there, never a second copy. bindNet overwrites it
     // when a server creature owns the id instead.
     this.sim = makeSimCrawler(this.id, { x: this.pos.x, y: this.pos.y, z: this.pos.z }, uber, this.id, 'crawler');
     this.health = this.sim.health;
     this.maxHealth = this.sim.maxHealth;
     this.hasSlots = allocSlots('crawler', this);
-    if (!this.hasSlots) {this.dead = true;} // swarm full — refuse to exist
+    if (!this.hasSlots) {this.dead = true;} // swarm full - refuse to exist
   }
 
   update(dt: number, terrain: Terrain, playerPos: THREE.Vector3): void {
@@ -122,7 +122,7 @@ export class Crawler implements Targetable, SwarmSlotOwner {
     const s = this.sim;
 
     if (this.emergeT > 0) {
-      // Burrow-in: rise out of the dirt, ease-out — AI stays asleep until surfaced
+      // Burrow-in: rise out of the dirt, ease-out - AI stays asleep until surfaced
       this.emergeT -= dt;
       const k = 1 - Math.max(0, this.emergeT) / EMERGE_DUR;
       const eg = terrain.getHeight(this.pos.x, this.pos.z);
@@ -134,7 +134,7 @@ export class Crawler implements Targetable, SwarmSlotOwner {
     }
 
     if (s) {
-      // Live aim each frame — offline has no link to lag behind. The
+      // Live aim each frame - offline has no link to lag behind. The
       // wire model commits on retarget edges; the local sim commits on
       // every step, the strict-superset cadence.
       commitTarget(s, 'local', playerPos);
@@ -155,7 +155,7 @@ export class Crawler implements Targetable, SwarmSlotOwner {
     }
 
     // Matriarch brood: a scarab crawls out every few seconds while she's
-    // alive and on the ground — airtime (knockback) pauses the womb.
+    // alive and on the ground - airtime (knockback) pauses the womb.
     if (this.uber && !this.airborne) {
       this.broodTimer -= dt;
       if (this.broodTimer <= 0) {
@@ -172,7 +172,7 @@ export class Crawler implements Targetable, SwarmSlotOwner {
     writeCrawlerInstances(this, terrain);
   }
 
-  /** netDriven leg — the shared replay writes pos/vel/yaw/health; the
+  /** netDriven leg - the shared replay writes pos/vel/yaw/health; the
    *  crawler-only telegraphs (windup squash/glow) sit on top. */
   private updateNet(dt: number, terrain: Terrain): void {
     const s = this.sim!;

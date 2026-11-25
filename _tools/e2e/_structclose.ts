@@ -1,4 +1,4 @@
-// structSurface close-up verification — right against the katastand
+// structSurface close-up verification - right against the katastand
 // wall face on bastion (lit side), plus an oblique for seams/grime.
 import { upStack } from './env.ts';
 import { launchClient, closeClient } from './browser.ts';
@@ -16,10 +16,10 @@ try {
       p.pos.set(${x}, h + ${up}, ${z}); p.vel.set(0,0,0);
       p.yaw = ${yaw}; p.pitch = ${pitch};
       p.syncMovement && p.syncMovement(); p.markTeleport && p.markTeleport(); })()`;
-  // Katastand at (-500,60) scale2 — body ~13m wide. Face-on at ~7m:
+  // Katastand at (-500,60) scale2 - body ~13m wide. Face-on at ~7m:
   // stand at z=67 looking north (-z... yaw PI faced -z toward z=60? No:
   // yaw PI faces -z; the stand is at z=60 north of z=67? lower z IS north
-  // in this frame — face -z).
+  // in this frame - face -z).
   await c.page.evaluate(tp(-500, 67, 3, Math.PI, 0.0));
   await new Promise(r => setTimeout(r, 2000));
   await c.page.screenshot({ path: '_tools/e2e/shots/struct_wall.png' });

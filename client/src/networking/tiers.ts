@@ -1,5 +1,5 @@
 /**
- * Netcode v2 tier connect — tries transports best-first and hands back a
+ * Netcode v2 tier connect - tries transports best-first and hands back a
  * GameTransport. Order (see _docs/2026-09-26_netcode-v2.md):
  *
  *   WebTransport (QUIC datagrams) → WebRTC datachannel → WebSocket
@@ -19,14 +19,14 @@ const MISS_CACHE_MS = 30_000;
 
 const logger = netLogger('NetTiers');
 
-/** Tier pin — the net worker can't read ?net off window.location, so the
+/** Tier pin - the net worker can't read ?net off window.location, so the
  *  caller (WorkerTransport init / page code) passes it down. */
 export interface TierOpts { net?: string }
 
 /** Best-tier selection: ?net=wt|rtc|ws pins a single tier; otherwise WT and
  *  RTC probe in parallel and the better of whatever succeeded wins. WS is
  *  always the floor. */
-/** A config whose callbacks stay muted until `arm()` — lets a probe lose
+/** A config whose callbacks stay muted until `arm()` - lets a probe lose
  *  the tier race and tear down silently instead of impersonating a drop
  *  of the winning session. */
 function muteable(config: ConnectionConfig): { config: ConnectionConfig; arm(): void } {
@@ -45,15 +45,15 @@ function muteable(config: ConnectionConfig): { config: ConnectionConfig; arm(): 
 }
 
 async function tryWebRTC(config: ConnectionConfig): Promise<GameTransport | null> {
-  // RTC can't run in the net worker — Chrome only exposes
+  // RTC can't run in the net worker - Chrome only exposes
   // RTCPeerConnection on Window. Browsers always land on ws/wt; the rtc
   // path is for non-worker contexts (netbots, tests, future main-thread
-  // transports). Not an error — just not a real candidate here.
-  if (typeof RTCPeerConnection === 'undefined') { logger.info('rtc tier skipped — no RTCPeerConnection in this context'); return null; }
+  // transports). Not an error - just not a real candidate here.
+  if (typeof RTCPeerConnection === 'undefined') { logger.info('rtc tier skipped - no RTCPeerConnection in this context'); return null; }
   let pc: RTCPeerConnection | undefined = undefined;
   let signalRef: WebSocket | undefined = undefined;
   try {
-    // ICE servers come from the server itself (/rtcconfig) — STUN/TURN is a
+    // ICE servers come from the server itself (/rtcconfig) - STUN/TURN is a
     // deployment property, not a client constant; LAN/dev needs neither.
     const httpBase = config.url.replace(/^wss?:/, `http${  config.url.startsWith('wss') ? 's' : ''  }:`).replace(/\/ws$/, '');
     const iceServers = await fetch(`${httpBase}/rtcconfig`, { signal: AbortSignal.timeout(4000) })
@@ -62,16 +62,16 @@ async function tryWebRTC(config: ConnectionConfig): Promise<GameTransport | null
       .catch((): never[] => []);
     pc = new RTCPeerConnection({ iceServers });
     const conn = pc;
-    // Lane split: 'game' is unordered with bounded retransmits — it carries
+    // Lane split: 'game' is unordered with bounded retransmits - it carries
     // only seq-stamped volatile frames (position up, tickUpdate down) that
     // the receiver stale-drops anyway, so a lost/superseded packet must not
     // stall the SCTP association. maxRetransmits:2 covers jitter spikes
     // without ever head-of-line blocking behind a superseded seq.
     const dc = conn.createDataChannel('game', { ordered: false, maxRetransmits: 2 });
-    const ctrl = conn.createDataChannel('ctrl'); // reliable+ordered — join, claims, events, ball segments
-    // Signal over the dedicated /rtcs socket — one offer in, one answer out.
+    const ctrl = conn.createDataChannel('ctrl'); // reliable+ordered - join, claims, events, ball segments
+    // Signal over the dedicated /rtcs socket - one offer in, one answer out.
     // The offer is sent only after ICE gathering completes so candidates
-    // are embedded in the SDP (non-trickle — the server doesn't accept
+    // are embedded in the SDP (non-trickle - the server doesn't accept
     // trickle candidates; on LAN/host scenarios that's sufficient).
     const signal = new WebSocket(config.url.replace(/\/ws$/, '/rtcs'));
     signalRef = signal;
@@ -88,7 +88,7 @@ async function tryWebRTC(config: ConnectionConfig): Promise<GameTransport | null
     }
     const sdp = conn.localDescription?.sdp ?? offer.sdp;
     const answer = await new Promise<RTCSessionDescriptionInit>((res, rej): void => {
-      // Server gathers its own ICE (STUN) before answering — that window
+      // Server gathers its own ICE (STUN) before answering - that window
       // is seconds, so a LAN-era 3s timeout would always fall back to ws
       // for internet peers. 10s covers a slow srflx gather.
       const timer = setTimeout((): void => rej(new Error('rtc signal timeout')), 10_000);
@@ -99,7 +99,7 @@ async function tryWebRTC(config: ConnectionConfig): Promise<GameTransport | null
         } catch { /* not ours */ }
       });
       signal.addEventListener('error', (): void => rej(new Error('rtc signal error')));
-      // The signal ws can already be OPEN here — it connected while we
+      // The signal ws can already be OPEN here - it connected while we
       // were awaiting createOffer+ICE gather, so 'open' never refires and
       // the probe would sit out its 3s timeout. Send immediately when so.
       if (signal.readyState === WebSocket.OPEN) {
@@ -110,13 +110,13 @@ async function tryWebRTC(config: ConnectionConfig): Promise<GameTransport | null
     });
     await conn.setRemoteDescription(answer);
     signal.close();
-    // ICE diagnostics/watchdog live on the transport — it can declare the
+    // ICE diagnostics/watchdog live on the transport - it can declare the
     // session dead directly instead of hoping channel 'close' events fire.
     // oxlint-disable-next-line no-use-before-define -- class declared below; only instantiated at call time
     return new ServerRtcTransport(dc, config, conn, ctrl);
   } catch (error) {
     logger.warn('rtc probe failed', { err: error instanceof Error ? error.message : String(error) });
-    // Failed probe — the ICE/DTLS machinery keeps running without this.
+    // Failed probe - the ICE/DTLS machinery keeps running without this.
     try { pc?.close(); } catch { /* gone */ }
     // The signal ws leaks otherwise: closing while CONNECTING trips
     // Chrome's "closed before established" pageerror, so let it finish
@@ -133,7 +133,7 @@ async function tryWebRTC(config: ConnectionConfig): Promise<GameTransport | null
 
 
 /** ?net=ws|wt|rtc pins a single tier for testing. The raced probes were
- *  the session layer's bug source once — muteable/gen/flap-breaker/miss-
+ *  the session layer's bug source once - muteable/gen/flap-breaker/miss-
  *  cache now hold that fault line, so the ladder is the default again. */
 async function pinnedTier(want: string | null | undefined, config: ConnectionConfig): Promise<GameTransport> {
   if (want === 'wt') {return (await tryWebTransport(config)) ?? new WebSocketConnection(config);}
@@ -149,11 +149,11 @@ export async function connectGameTransport(config: ConnectionConfig, opts?: Tier
   if (want !== 'auto') {return pinnedTier(want, config);}
   const now = Date.now();
   const probeWt = now >= missUntil.wt;
-  // RTC is out of the auto ladder — the deploy offers WS+WT, and without
+  // RTC is out of the auto ladder - the deploy offers WS+WT, and without
   // server-side ICE the probe's 2.5s gather + PeerConnection never wins
   // anyway (?net=rtc still works for tests/netbots over netLink).
   const wtC = muteable(config);
-  // Hard cap — a dead/slow WT (non-QUIC origin, filterbox) must not
+  // Hard cap - a dead/slow WT (non-QUIC origin, filterbox) must not
   // starve the ws floor. A late-resolving probe is orphaned with a muted
   // config: dispose it or it sits as a zombie lane holding a seat.
   let capExpired = false;
@@ -167,7 +167,7 @@ export async function connectGameTransport(config: ConnectionConfig, opts?: Tier
       ])
     : null;
   capExpired = true;
-  // Only an actual probe refreshes the miss window — a skipped probe must
+  // Only an actual probe refreshes the miss window - a skipped probe must
   // not extend the cache or the tier never gets retried.
   if (probeWt && !wt) {missUntil.wt = Date.now() + MISS_CACHE_MS;}
   if (wt) { wtC.arm(); logger.info('tier: WebTransport'); return wt; }
@@ -175,22 +175,22 @@ export async function connectGameTransport(config: ConnectionConfig, opts?: Tier
   return new WebSocketConnection(config);
 }
 
-// Negative tier cache — a failed WT probe leaves the QUIC session pending
+// Negative tier cache - a failed WT probe leaves the QUIC session pending
 // in Chrome (cap: 64 per profile). Retrying every reconnect tick exhausts
 // QUIC cap ("Too many pending WebTransport sessions") and the transport starts
 const missUntil = { wt: 0, rtc: 0 };
 // Per-tier bench streak: a repeated flap doubles the bench (cap 4 min),
-// a proven-healthy session halves it via rewardTier — a flat 30s both
+// a proven-healthy session halves it via rewardTier - a flat 30s both
 // under-deters a flapping tier and over-punishes a spurious one.
 const benchStreak = { wt: 0, rtc: 0 };
 
-/** Called when a tier carries live traffic past its warmup — decays the
+/** Called when a tier carries live traffic past its warmup - decays the
  *  bench streak so one spurious flap doesn't lock a good lane out. */
 export function rewardTier(tier: 'wt' | 'rtc'): void {
   benchStreak[tier] = Math.max(0, benchStreak[tier] - 1);
 }
 
-/** Session-level bench — the flap breaker only sees onDisconnect, but a
+/** Session-level bench - the flap breaker only sees onDisconnect, but a
  *  lane can die WITHOUT it: the zombie WT sessions the soak hits die
  *  server-side (E_SESSION_CLOSED on the reliable pump) while the client's
  *  session object still reports open, so the disconnect path never runs.
@@ -215,22 +215,22 @@ export function unbenchTiers(): void {
 }
 
 /**
- * WebRTC tier — client side. Opens a signaling WebSocket to the server's
+ * WebRTC tier - client side. Opens a signaling WebSocket to the server's
  * rtc endpoint, exchanges SDP/ICE, then runs two lanes: 'game' (unordered,
- * bounded retransmit — volatile seq'd binary) and 'ctrl' (reliable+ordered —
+ * bounded retransmit - volatile seq'd binary) and 'ctrl' (reliable+ordered -
  * JSON, ball segments). Without a server-side peer (node-datachannel) the
  * offer never answers and we fall through.
  */
 class ServerRtcTransport implements GameTransport {
   readonly tier = 'rtc' as const;
   private open = false;
-  // `pc` is kept so a losing probe can be fully torn down — closing only
+  // `pc` is kept so a losing probe can be fully torn down - closing only
   // the datachannel leaves the ICE/DTLS machinery running server-side.
   constructor(
     private dc: RTCDataChannel,
     private config: ConnectionConfig,
     private pc?: RTCPeerConnection,
-    // Reliable control channel for JSON + ball segments — 'game' is
+    // Reliable control channel for JSON + ball segments - 'game' is
     // unordered/bounded-loss so anything that must arrive rides ctrl.
     private ctrl?: RTCDataChannel,
   ) {
@@ -243,7 +243,7 @@ class ServerRtcTransport implements GameTransport {
       }
     });
     dc.addEventListener('open', (): void => { this.open = true; config.onConnect?.(); });
-    // Two lanes share one SCTP association — the server counts the seat
+    // Two lanes share one SCTP association - the server counts the seat
     // live while EITHER is open (RtcSocketAdapter.readyState), so a
     // single-lane close must not flap the whole session. Only declare
     // disconnect when nothing is left to talk on.
@@ -251,7 +251,7 @@ class ServerRtcTransport implements GameTransport {
     ctrl?.addEventListener('close', (): void => this.checkDead('ctrl'));
     // ICE watchdog lives here (was in tryWebRTC): it calls declareDead
     // directly, so a dead association reconnects even if the datachannel
-    // 'close' events never dispatch — 'disconnected' is a grace state
+    // 'close' events never dispatch - 'disconnected' is a grace state
     // that often recovers; 'failed'/'closed' are terminal.
     pc?.addEventListener('iceconnectionstatechange', (): void => {
       logger.warn(`rtc ice: ${pc.iceConnectionState}`);
@@ -267,7 +267,7 @@ class ServerRtcTransport implements GameTransport {
     });
     ctrl?.addEventListener('message', (ev): void => {
       const {data} = ev;
-      // Binary CAN arrive here — the server pushes ball segments down the
+      // Binary CAN arrive here - the server pushes ball segments down the
       // reliable lane, which is this channel on RTC. Dropping them was a
       // silent desync source.
       if (data instanceof ArrayBuffer) { config.onBinaryMessage?.(new Uint8Array(data)); return; }
@@ -284,7 +284,7 @@ class ServerRtcTransport implements GameTransport {
   }
   send(data: string | Uint8Array): boolean {
     if (!this.open) {return false;}
-    // Last-ditch detector: if neither lane is open the pipe is dead —
+    // Last-ditch detector: if neither lane is open the pipe is dead -
     // declare it so a silent SCTP teardown still triggers the reconnect,
     // even if neither 'close' nor an ICE transition ever fired.
     if (this.dc.readyState !== 'open' && this.ctrl?.readyState !== 'open') {
@@ -293,7 +293,7 @@ class ServerRtcTransport implements GameTransport {
     }
     // Lane route: strings (JSON claims/events) → reliable ctrl; binary
     // (seq'd position frames) → lossy game. Whichever lane is asked for
-    // falls back to the other when closed — a lane that isn't up yet
+    // falls back to the other when closed - a lane that isn't up yet
     // must not blackhole traffic.
     const binary = typeof data !== 'string';
     const lane = binary ? this.dc : this.ctrl;
@@ -307,7 +307,7 @@ class ServerRtcTransport implements GameTransport {
     return true;
   }
   private dead = false;
-  /** The single disconnect declaration — lane-close events AND the ICE
+  /** The single disconnect declaration - lane-close events AND the ICE
    *  watchdog both land here so either detection path reconnects. */
   private declareDead(reason: string): void {
     if (this.dead) {return;}
@@ -316,13 +316,13 @@ class ServerRtcTransport implements GameTransport {
     this.config.onDisconnect?.(1000, reason);
   }
   private checkDead(lane: 'game' | 'ctrl'): void {
-    // A lane 'close' event can precede its readyState flip — check both.
+    // A lane 'close' event can precede its readyState flip - check both.
     const gameOpen = this.dc.readyState === 'open';
     const ctrlOpen = this.ctrl?.readyState === 'open';
     if (gameOpen || ctrlOpen) {return;}
     this.declareDead(`rtc closed (${lane} last)`);
   }
-  /** ICE verdict is the authority — SCTP teardown doesn't reliably fire
+  /** ICE verdict is the authority - SCTP teardown doesn't reliably fire
    *  datachannel 'close', which left dead lanes reporting half-open and
    *  the reconnect probe never armed. */
   private killLanes(reason: string): void {
@@ -345,7 +345,7 @@ class ServerRtcTransport implements GameTransport {
  * GameTransport that runs the tier probe on connect() and delegates to the
  * winner. NetworkManager's factory hook is synchronous, so the probe is
  * lazy: sends made before resolution queue briefly (the winner flushes
- * them right after its own connect — same guarantee WebSocketConnection
+ * them right after its own connect - same guarantee WebSocketConnection
  * already gives for pre-open sends).
  */
 export class TieredTransport implements GameTransport {
@@ -356,7 +356,7 @@ export class TieredTransport implements GameTransport {
   private attempts = 0;
   private reconnectTimer: ReturnType<typeof setTimeout> | null = null;
   private connectedAt = 0;
-  /** Connect-attempt epoch — losing-tier probes and stale reconnect timers
+  /** Connect-attempt epoch - losing-tier probes and stale reconnect timers
    *  fire callbacks too; only the CURRENT generation may re-arm a probe or
    *  claim the inner slot, or a loser's teardown orphans a live session
    *  (the connect storm: parallel sockets → "Player ID already connected"
@@ -373,7 +373,7 @@ export class TieredTransport implements GameTransport {
     this.gen += 1;
     const {gen} = this;
     this.closed = false;
-    // Sends queued during a superseded attempt belong to that generation —
+    // Sends queued during a superseded attempt belong to that generation -
     // flushing them into the new probe could replay a stale join.
     this.pending.length = 0;
     // Per-generation connect marker - 0 until THIS attempt's onConnect.
@@ -382,32 +382,32 @@ export class TieredTransport implements GameTransport {
     this.connectedAt = 0;
     if (this.reconnectTimer) { clearTimeout(this.reconnectTimer); this.reconnectTimer = null; }
     // A previous inner can still be alive here (its teardown raced the
-    // new attempt) — orphaning its socket is exactly the session leak
+    // new attempt) - orphaning its socket is exactly the session leak
     // that floods the server with parallel joins.
     if (this.inner) { const old = this.inner; this.inner = null; old.disconnect(); }
     // Re-probe on each (re)connect: the previous best tier may be gone.
-    // Inner transports see wrapped callbacks — a drop re-arms the probe
+    // Inner transports see wrapped callbacks - a drop re-arms the probe
     // here, mirroring WebSocketConnection's own reconnect loop so a WT/RTC
     // session survives a blip instead of dying on first packet loss.
     // A server session reject (stale token, id claimed) is an application
-    // answer, not a transport fault — the tier stays eligible.
+    // answer, not a transport fault - the tier stays eligible.
     let rejected = false;
     const innerConfig: ConnectionConfig = Object.assign({}, this.config, {onDisconnect: (code?: number, reason?: string): void => {
-        // Stale generation — a losing probe's teardown or a superseded
+        // Stale generation - a losing probe's teardown or a superseded
         // attempt's timer. Forward nothing, schedule nothing.
         if (gen !== this.gen) {return;}
         this.config.onDisconnect?.(code, reason);
         if (this.closed) {return;}
         // Flap breaker: a tier that dies seconds after connecting is worse
-        // than not having it — mark the miss so the re-probe skips it and
+        // than not having it - mark the miss so the re-probe skips it and
         // the session lands on WS instead of connect/disconnect looping.
         const flapTier = this.inner?.tier;
         if ((flapTier === 'rtc' || flapTier === 'wt') && !rejected &&
             (this.connectedAt === 0 || Date.now() - this.connectedAt < 10_000)) {
           missUntil[flapTier] = Date.now() + MISS_CACHE_MS;
-          logger.warn(`${flapTier} session flapped — tier benched for 30s`, { code, reason });
+          logger.warn(`${flapTier} session flapped - tier benched for 30s`, { code, reason });
         }
-        // WebSocketConnection runs its own reconnect loop — reprobing here
+        // WebSocketConnection runs its own reconnect loop - reprobing here
         // would double-schedule connections.
         if (this.inner instanceof WebSocketConnection) {return;}
         if (this.attempts < (this.config.maxReconnectAttempts ?? Infinity)) {
@@ -427,7 +427,7 @@ this.attempts += 1;
       this.inner = t;
       t.connect(url);
       for (const d of this.pending) {
-        // The join queued before the probe picked a lane — it advertises
+        // The join queued before the probe picked a lane - it advertises
         // 'transport' but couldn't know it; stamp the negotiated tier here.
         t.send(typeof d === 'string' && d.startsWith('{"type":"join"')
           ? ((): string => { try { const j = JSON.parse(d) as { transport?: string }; j.transport = t.tier; return JSON.stringify(j); } catch { return d; } })()
@@ -442,11 +442,11 @@ this.attempts += 1;
 
   send(data: string | Uint8Array): boolean {
     if (this.inner) {return this.inner.send(data);}
-    // Binary frames are volatile state — keep only the freshest while the
+    // Binary frames are volatile state - keep only the freshest while the
     // probe resolves, same rule WebSocketConnection applies during downtime.
     // Keepalives are volatile too: a ping queued during a multi-second wt
     // probe flushes BEFORE the join the server demands first (the rejected-
-    // handshake flap storm — every retry died on 'pre-join ping').
+    // handshake flap storm - every retry died on 'pre-join ping').
     if (typeof data === 'string' &&
         (data.startsWith('{"type":"ping"') || data.startsWith('{"type":"pong"') || data.startsWith('{"type":"clientStats"') || data.startsWith('{"type":"tickNack"'))) {
       return true;

@@ -31,11 +31,11 @@ describe('scenario: ping/snapshot', () => {
     let now = 0;
     setWallNow((): number => now);
     try {
-      // Honest: stamps track arrival 1:1 across two full windows — no strike.
+      // Honest: stamps track arrival 1:1 across two full windows - no strike.
       for (let i = 0; i <= 20; i += 1) { now = i * 2000; room.messages.handleMessage(p.id, { type: 'ping', timestamp: now }); }
       expect(room.health.get('clockDrift')).toBeUndefined();
       expect(p.clockProbe!.strikes).toBe(0);
-      // Dilated: stamps advance 1.3x faster than real time — speedhack read.
+      // Dilated: stamps advance 1.3x faster than real time - speedhack read.
       let stamp = 50_000;
       for (let i = 1; i <= 11; i += 1) { now = 40_000 + i * 2000; stamp += 2600; room.messages.handleMessage(p.id, { type: 'ping', timestamp: stamp }); }
       expect(room.health.get('clockDrift')).toBeGreaterThanOrEqual(1);
@@ -58,13 +58,13 @@ describe('scenario: ping/snapshot', () => {
     const them = snap!.players.find((pl) => pl.id === b.id)!;
     expect(me.kills).toBe(3);
     expect(them.health).toBe(42);
-    // World rosters ride along — the desync monitor heals object lanes
+    // World rosters ride along - the desync monitor heals object lanes
     // here too, not just players.
     expect(toA.some((m) => m.type === 'ballRoster')).toBe(true);
     expect(toB.length).toBe(0); // reply goes to the requester, never the room
   });
 
-  it('snapshotRequest heals object lanes — flags/pickups/deploys replay like a fresh join', () => {
+  it('snapshotRequest heals object lanes - flags/pickups/deploys replay like a fresh join', () => {
     // A mid-game client that desynced its non-player state had no path
     // back (only players healed): the stateHash monitor warned forever.
     // The resync now replays the same world rosters a joiner gets.
@@ -84,7 +84,7 @@ describe('scenario: ping/snapshot', () => {
     expect(toA.some((m) => m.type === 'deploySpawn')).toBe(true);
   });
 
-  it('resync replays the join payload — gameState + local state, requester only', () => {
+  it('resync replays the join payload - gameState + local state, requester only', () => {
     const room = mkRoom({ bots: 2 });
     const [a, b] = twoPlayers(room);
     const toA = wsSpy(room, a.id);

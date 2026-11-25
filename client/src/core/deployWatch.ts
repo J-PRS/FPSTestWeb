@@ -20,16 +20,16 @@ async function checkVersion(): Promise<'new' | 'same' | 'unknown'> {
   } catch { return 'unknown'; }
 }
 
-/** Admission check — run before dialing a join/reconnect. A new deploy
+/** Admission check - run before dialing a join/reconnect. A new deploy
  *  mid-session reloads AT the connect boundary (the client hasn't been
- *  admitted yet, so it's a free migration point — the match continues
+ *  admitted yet, so it's a free migration point - the match continues
  *  server-side either way). */
 export async function checkDeployNow(): Promise<void> {
   if (isLocal) {return;}
   if (await checkVersion() === 'new') {window.location.reload();}
 }
 
-// Boot fetch — even on localhost the Alt+Q dump prints whatever stamp
+// Boot fetch - even on localhost the Alt+Q dump prints whatever stamp
 // the server served this build as; 'unknown' stays '?'.
 void checkVersion();
 export function deployStamp(): string { return baseline ?? '?'; }
@@ -38,7 +38,7 @@ export function watchDeployVersion(opts: { whenIdle?: () => boolean; graceMs?: n
   if (isLocal) {return;}
   const poll = async (): Promise<void> => {
     if (await checkVersion() === 'new') {
-      // New build — reload at the next natural break (intermission:
+      // New build - reload at the next natural break (intermission:
       // match over, next not started), not mid-match. No idle
       // predicate or grace expired → reload now.
       const grace = opts.graceMs ?? 90_000;

@@ -1,11 +1,11 @@
 /**
- * Lab bot-agent machinery — a REAL BotBrain mind riding a REAL MoveSim
+ * Lab bot-agent machinery - a REAL BotBrain mind riding a REAL MoveSim
  * body, shared by every scenario that pits thinking bots against each
  * other (botDuel matchups, flagScrim). Locomotion slews yaw toward the
  * brain's dest and feeds jump/ski/jet through the same input contract a
  * player fills; energy is an honest tank so the brain's skill reads mean
  * something. Extracted from scenarios.ts when flagScrim needed the same
- * rig — keep the duel and the scrim on one mind-body stack.
+ * rig - keep the duel and the scrim on one mind-body stack.
  */
 import * as THREE from 'three';
 import { hmHeight } from '../../../shared/heightfield.js';
@@ -22,7 +22,7 @@ export const BOT_SURFACE: MoveSurface = {
 export const BOT_HP = 100;
 export const BOT_ENERGY_MAX = 100;
 
-/** Client's locomote() slew — turn toward dest at a wrist-speed rate. */
+/** Client's locomote() slew - turn toward dest at a wrist-speed rate. */
 function slewYaw(cur: number, want: number, k: number): number {
   let d = want - cur;
   while (d > Math.PI) { d -= Math.PI * 2; }
@@ -88,13 +88,13 @@ export function locomoteAgent(a: BotAgent, dt: number): void {
     jetHeld: jet,
   });
   a.sim.update(dt);
-  // Honest tank: jets burn, regen fills — the brain's skills read this.
+  // Honest tank: jets burn, regen fills - the brain's skills read this.
   a.energy = Math.min(BOT_ENERGY_MAX, Math.max(0, a.energy + (jet ? -30 : 20) * dt));
 }
 
 export const botSpeed = (a: BotAgent): string => Math.hypot(a.sim.state.vel.x, a.sim.state.vel.y, a.sim.state.vel.z).toFixed(1);
 
-/** Weapon the brain would bring to this range — same pick the game host
+/** Weapon the brain would bring to this range - same pick the game host
  *  runs at botBrain.ts think(). Speed 0 (hitscan) means no shell. */
 export function pickAtRange(a: BotAgent, d: number): { wt: number; st: ReturnType<typeof getWeaponStats> } {
   const wt = pickBotWeapon(a.lo, d, d);

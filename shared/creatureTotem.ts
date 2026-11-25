@@ -1,16 +1,16 @@
 /**
- * creatureTotem — the sniper obelisk, the only family that hurts you
+ * creatureTotem - the sniper obelisk, the only family that hurts you
  * without touching you. It doesn't move, it BLINKS: peak-seeks to terrain
  * high ground, charges a telegraphed aim-beam at the committed target
  * snapshot, then fires a hitscan rail down the locked line. Everything is
- * a committed edge — lockPoint, lockDir and lockDist are all derived from
+ * a committed edge - lockPoint, lockDir and lockDist are all derived from
  * committed state (target snapshot + own position + static terrain), so
  * predictors replay the same telegraph and the same beam with zero
  * divergence.
  *
- * Edge vocab: 'windup' isn't reused for the charge — a NEW 'charge' edge
+ * Edge vocab: 'windup' isn't reused for the charge - a NEW 'charge' edge
  * carries the lock commit (tp = locked point). 'fire' is the discharge
- * (authority resolves the hit against LIVE player positions — sidestep
+ * (authority resolves the hit against LIVE player positions - sidestep
  * after the lock shows and the beam whiffs, exactly like the client
  * model). 'blink' telegraphs the relocation before the position snaps.
  */
@@ -24,20 +24,20 @@ import { SPECIES, speciesFamily, type SpeciesRow } from './species.js';
 import { dir3 } from './botVec.js';
 
 export const TOTEM_SIM = {
-  RANGE: 105,          // engage envelope — inside readable fog distance
+  RANGE: 105,          // engage envelope - inside readable fog distance
   MIN_RANGE: 22,       // player closer than this → blink away
   REFIRE: 2.6,           // seconds between shots
-  CHARGE: 0.65,          // aim-beam telegraph — dodgeable, not free
+  CHARGE: 0.65,          // aim-beam telegraph - dodgeable, not free
   RELOCATE_SHOTS: 3,     // shots fired before seeking a new perch
   PEAK_RADIUS: 45,     // blink ring-search radius for high ground
   PEAK_MIN_GAIN: 3,    // min height gain to count as a better perch
   BLINK_OUT_S: 0.25,     // shrink-out telegraph
   BLINK_IN_S: 1.1,       // arrival shimmer before the body exists
-  BLINK_CD_MIN: 2,     // random 2–5s between blinks — no chain escapes
+  BLINK_CD_MIN: 2,     // random 2 - 5s between blinks - no chain escapes
   BLINK_CD_VAR: 3,
   EYE_HEIGHT: 3.9,       // beam origin per unit body radius (× c.radius)
   HIT_R2: 1.7,           // beam catch radius² vs a player on the line
-  STAGGER_S: 2.1,        // damage pins the obelisk — it can't blink
+  STAGGER_S: 2.1,        // damage pins the obelisk - it can't blink
 } as const;
 
 // Uber mirrors the client's crowned elder: slower, fatter, predictive.
@@ -55,7 +55,7 @@ export type TotemState = 'aim' | 'charge' | 'blinkOut' | 'blinkIn';
 
 type TotemTunables = { readonly [K in keyof typeof TOTEM_SIM]: number };
 
-/** The stationary family still shares the melee wire/sim fields — only
+/** The stationary family still shares the melee wire/sim fields - only
  *  `state`, the tunables and the lock/blink payload differ. hopTimer is
  *  the per-state clock (charge timer / blink phase timer); windupTimer
  *  is the refire countdown; stunTimer doubles as the stagger pin. */
@@ -66,14 +66,14 @@ export interface SimTotem extends Omit<SimCrawler, 'state' | 'sp' | 'family'> {
   shotsFired: number;
   blinkCd: number;
   hitR2: number;
-  /** Body scale — the beam eye rides at EYE_HEIGHT·radius (the client
+  /** Body scale - the beam eye rides at EYE_HEIGHT·radius (the client
    *  renders it there), so ubers muzzle higher than the base obelisk. */
   radius: number;
-  /** Locked beam — committed at charge start, both sides replay the same
+  /** Locked beam - committed at charge start, both sides replay the same
    *  line. lockDist = terrain-clipped beam length. */
   lockDirX: number; lockDirY: number; lockDirZ: number;
   lockDist: number;
-  /** Blink destination — committed at blink decision, snapped on exit. */
+  /** Blink destination - committed at blink decision, snapped on exit. */
   blinkX: number; blinkY: number; blinkZ: number;
 }
 
@@ -97,12 +97,12 @@ export function makeSimTotem(
     targetId: null, tx: 0, ty: 0, tz: 0, tgtValid: false, pendingBite: false,
     shotsFired: 0, blinkCd: 0,
     hitR2: uber ? TOTEM_UBER.HIT_R2 : TOTEM_SIM.HIT_R2,
-    radius: uber ? 1.8 : 1, // UBER_TOTEM_RADIUS / TOTEM_RADIUS — config twins
+    radius: uber ? 1.8 : 1, // UBER_TOTEM_RADIUS / TOTEM_RADIUS - config twins
     lockDirX: 0, lockDirY: 0, lockDirZ: 0, lockDist: 0,
     blinkX: x, blinkY: y, blinkZ: z };
 }
 
-/** Terrain + structure LOS along the eye→target line — same 10-sample
+/** Terrain + structure LOS along the eye→target line - same 10-sample
  *  march the client Totem uses (flat bolts, terrain grazing matters),
  *  plus a yaw-OBB sweep so a wall inside the compound blocks the lock. */
 function totemLineClear(
@@ -126,7 +126,7 @@ function totemLineClear(
 }
 
 /** Solve the committed beam: direction eye→lockPoint, length clipped by
- *  terrain at 1m resolution. Deterministic — both sides get the same
+ *  terrain at 1m resolution. Deterministic - both sides get the same
  *  line, which is what makes 'fire' a pure display edge. */
 export function totemSolveBeam(
   c: SimTotem, field: Heightfield,
@@ -142,7 +142,7 @@ export function totemSolveBeam(
     const bx = ex + dx * t, by = ey + dy * t, bz = ez + dz * t;
     if (by < hmHeight(field, bx, bz)) { c.lockDist = t; break; }
   }
-  // Structures clip the same line — a beam stopping at a face can't
+  // Structures clip the same line - a beam stopping at a face can't
   // resolve a victim behind it either way, authority or predictor.
   if (cols?.length) {
     const hit = segSolidHit(
@@ -155,7 +155,7 @@ export function totemSolveBeam(
 }
 
 /** Does a point lie inside the fired beam's catch envelope? The authority
- *  runs this vs each player's LIVE position at the fire tick — dodging
+ *  runs this vs each player's LIVE position at the fire tick - dodging
  *  after the lock committed is the whole counterplay. */
 export function totemBeamHit(c: SimTotem, px: number, py: number, pz: number): boolean {
   const ex = c.x, ey = c.y + c.sp.EYE_HEIGHT * c.radius, ez = c.z;
@@ -169,7 +169,7 @@ export function totemBeamHit(c: SimTotem, px: number, py: number, pz: number): b
 }
 
 /** Peak-seek: sample a terrain ring, pick the highest point that keeps
- *  firing range to the committed target. Seeded LCG — the predictor
+ *  firing range to the committed target. Seeded LCG - the predictor
  *  picks the identical perch. */
 function totemPickBlink(c: SimTotem, field: Heightfield, tx: number, tz: number): void {
   let bestH = -Infinity;
@@ -186,7 +186,7 @@ function totemPickBlink(c: SimTotem, field: Heightfield, tx: number, tz: number)
   }
   const here = hmHeight(field, c.x, c.z);
   if (!found || bestH < here + c.sp.PEAK_MIN_GAIN) {
-    // No worthwhile perch — flank the target instead.
+    // No worthwhile perch - flank the target instead.
     const a = crand(c) * Math.PI * 2;
     const r = 30 + crand(c) * 20;
     c.blinkX = tx + dcos(a) * r;
@@ -216,7 +216,7 @@ function stepTotemAim(
   target: SimVec | null, dist: number, cols?: readonly StructureCollider[],
 ): CrawlerEvent | null {
   c.windupTimer -= dt; // refire clock
-  // Relocation checks — stagger (damage pin) and cooldown gate them.
+  // Relocation checks - stagger (damage pin) and cooldown gate them.
   if (target && c.stunTimer <= 0 && c.blinkCd <= 0 &&
       (dist < c.sp.MIN_RANGE ||
        c.shotsFired >= c.sp.RELOCATE_SHOTS ||
@@ -227,7 +227,7 @@ function stepTotemAim(
     return 'blink';
   }
   if (target && c.windupTimer <= 0 && dist < c.sp.RANGE) {
-    // Lock the line at the COMMITTED snapshot — the beam can't track,
+    // Lock the line at the COMMITTED snapshot - the beam can't track,
     // and both sides replay the identical lock.
     c.state = 'charge';
     c.hopTimer = c.sp.CHARGE;
@@ -254,7 +254,7 @@ export function stepTotem(
     : Infinity;
   const dist = Math.sqrt(distSq);
 
-  // Per-state steppers return the edge to emit, or null to stay in state —
+  // Per-state steppers return the edge to emit, or null to stay in state - 
   // the event kinds are the wire.
   switch (c.state) {
     case 'aim': { return stepTotemAim(c, dt, field, target, dist, cols);
@@ -278,7 +278,7 @@ export function stepTotem(
         c.windupTimer = c.sp.REFIRE;
         c.shotsFired = 0;
         c.blinkCd = c.sp.BLINK_CD_MIN + crand(c) * c.sp.BLINK_CD_VAR;
-        return 'land'; // arrival resync — shimmer ends
+        return 'land'; // arrival resync - shimmer ends
       }
       return null;
     }
@@ -287,7 +287,7 @@ export function stepTotem(
   return null;
 }
 
-/** Beam-vs-player resolution at the 'fire' edge — the authority sweeps
+/** Beam-vs-player resolution at the 'fire' edge - the authority sweeps
  *  live player positions along the committed line. */
 export function totemFireTargets(c: SimTotem, players: { id: string; pos: SimVec }[]): string[] {
   const hits: string[] = [];
@@ -298,7 +298,7 @@ export function totemFireTargets(c: SimTotem, players: { id: string; pos: SimVec
 }
 
 export function applyTotemDamage(c: SimTotem, damage: number): boolean {
-  // Intangible mid-blink — matches the client's untargetable phases.
+  // Intangible mid-blink - matches the client's untargetable phases.
   if (c.state === 'blinkOut' || c.state === 'blinkIn') {return false;}
   c.health -= damage;
   c.stunTimer = Math.max(c.stunTimer, TOTEM_SIM.STAGGER_S); // pinned

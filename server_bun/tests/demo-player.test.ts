@@ -281,7 +281,7 @@ describe('DemoPlayer', () => {
     player.update(2.5); // past end
     expect(player.isPlaying).toBe(true);
     expect(endCalled).toBe(false);
-    // Loop resets to 0 (excess time not carried over — pre-existing behavior)
+    // Loop resets to 0 (excess time not carried over - pre-existing behavior)
     expect(player.currentTimeValue).toBe(0);
   });
 

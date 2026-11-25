@@ -3,7 +3,7 @@ import { mkRoom, step, freeze } from './harness.ts';
 
 // Buzzard = the ambient kettle promoted to a real creature: map
 // `creatures` pops mint it through the shared fly-family sim, and a hit
-// lands a 6s grudge — the buzzard turns on its SHOOTER, not the nearest
+// lands a 6s grudge - the buzzard turns on its SHOOTER, not the nearest
 // bystander (creatureBrain.noteHit). This pins both halves.
 describe('scenario: buzzard', () => {
   it('pops spawn and a shot buzzard holds a grudge on the shooter', () => {
@@ -19,7 +19,7 @@ describe('scenario: buzzard', () => {
 
     const c = buzz[0]!;
     const before = c.targetId;
-    // Shooter is whichever bot is FARTHER from the bird's likely spawn —
+    // Shooter is whichever bot is FARTHER from the bird's likely spawn - 
     // the grudge must override nearest-player selection either way.
     const shooter = bots[1]!;
     room.creatureSim.handleHit(shooter.id, c.id, 10);

@@ -6,7 +6,7 @@ import { mkRoom, step } from './harness.ts';
 
 // Mode coverage gate: every (map, mode) pair a map advertises must build
 // a room whose modeSpec resolves and whose objective wiring matches the
-// spec — a mode name in modes[] with no MODES/rules entry is exactly the
+// spec - a mode name in modes[] with no MODES/rules entry is exactly the
 // "rabbit doesn't work" class of bug this file exists to catch.
 
 interface RawMap { name?: string; mode?: string; modes?: string[] }
@@ -27,14 +27,14 @@ describe('every advertised (map, mode) pair is a real mode', () => {
       const room = mkRoom({ ...spec, mode }, mode);
       expect(room.modeSpec?.label).toBeTruthy();
       if (room.modeSpec!.flags) {
-        // Flag modes must actually have flag state — rabbit = one
+        // Flag modes must actually have flag state - rabbit = one
         // neutral flag, CTF = two. Not just a modes[] string.
         expect(room.flags).not.toBeNull();
         expect(room.flags!.flags.size).toBe(mode === 'rabbit' ? 1 : 2);
       }
       step(room, 10); // ticks must not throw
       // 20s: room construction on the heavy fields (terrain flow,
-      // structure index, bot populate) runs 5-12s on a loaded box —
+      // structure index, bot populate) runs 5-12s on a loaded box - 
       // the assert is mode coverage, not build speed.
     }, 20_000);
   }

@@ -54,7 +54,7 @@ describe('BotWatchdog', (): void => {
     const { wd, log } = mkWd();
     const p = new THREE.Vector3();
     const b = mkBot('b1', p);
-    // Pace back and forth 3m — plenty of per-sample motion, no net travel.
+    // Pace back and forth 3m - plenty of per-sample motion, no net travel.
     for (let s = 0; s < 17; s += 1) {
       p.x = s % 2 ? 3 : 0;
       wd.step(1, [b]);
@@ -106,7 +106,7 @@ describe('BotWatchdog', (): void => {
   it('whole-squad freeze needs two consecutive all-stuck windows', (): void => {
     const { wd, log } = mkWd();
     const bots = [mkBot('a', new THREE.Vector3()), mkBot('b', new THREE.Vector3(10, 0, 0))];
-    stepN(wd, bots, 17); // first all-stuck window — individual warns only
+    stepN(wd, bots, 17); // first all-stuck window - individual warns only
     expect(log.warn).toHaveBeenCalledTimes(2);
     stepN(wd, bots, 13); // second consecutive all-stuck → squad alarm
     expect(log.warn).toHaveBeenCalledWith(expect.stringContaining('pinned'));

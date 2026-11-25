@@ -18,15 +18,15 @@ const _s = new THREE.Vector3();
 
 const PART_DOME = 0;
 
-// Mine body — one merged geo so the swarm still pays one draw call:
+// Mine body - one merged geo so the swarm still pays one draw call:
 // octagonal charge plate with caps, fuse nubs, and grip-prongs mirrored
-// top and bottom — a thrown pack can land on either face and still read
+// top and bottom - a thrown pack can land on either face and still read
 // as planted. Silhouette does "dangerous object" before the blink.
 const _domeGeo = ((): THREE.BufferGeometry<THREE.NormalBufferAttributes, THREE.BufferGeometryEventMap> => {
   const plate = new THREE.CylinderGeometry(0.95, 0.95, 0.28, 8);
   const parts: THREE.BufferGeometry[] = [plate];
   for (const s of [1, -1]) {
-    // Rotate pieces into the lower face — a -1 scale would flip winding
+    // Rotate pieces into the lower face - a -1 scale would flip winding
     // and bake the bottom half with inward normals.
     const cap = new THREE.SphereGeometry(0.5, 10, 6, 0, Math.PI * 2, 0, Math.PI * 0.5);
     cap.scale(1, 0.62, 1);
@@ -40,10 +40,10 @@ const _domeGeo = ((): THREE.BufferGeometry<THREE.NormalBufferAttributes, THREE.B
     for (let i = 0; i < 3; i += 1) {
       const a = ((i + (s > 0 ? 0 : 0.5)) / 3) * Math.PI * 2; // staggered lower prongs
       const leg = new THREE.BoxGeometry(0.1, 0.7, 0.1);
-      leg.rotateZ(0.62); // splay outward…
+      leg.rotateZ(0.62); // splay outward...
       leg.rotateY(-a);
       leg.translate(Math.cos(a) * 0.62, 0.05, Math.sin(a) * 0.62);
-      if (s < 0) {leg.rotateX(Math.PI);} // …then flip the whole prong
+      if (s < 0) {leg.rotateX(Math.PI);} // ...then flip the whole prong
       parts.push(leg);
     }
   }
@@ -60,22 +60,22 @@ export function mineParts(): SwarmPart[] {
 
 /**
  * Proximity mine planted by Overlords. Blink quickens as the player closes in.
- * Shootable — a killed mine detonates. Renders into the shared mine swarm.
+ * Shootable - a killed mine detonates. Renders into the shared mine swarm.
  */
 export class Mine implements Targetable, SwarmSlotOwner {
   readonly id: number;
   readonly variant = 0;
 
   readonly uber: boolean;
-  /** Blast envelope — entities reads this so a doombloom detonates bigger. */
+  /** Blast envelope - entities reads this so a doombloom detonates bigger. */
   readonly blastRadius: number;
 
   pos: THREE.Vector3;
-  vel = new THREE.Vector3(); // mines don't move — knockback would be weird
+  vel = new THREE.Vector3(); // mines don't move - knockback would be weird
   dead = false;
   health = 1;
   maxHealth = 1;
-  // Repair-tool armor lets a planted field survive stray chip damage —
+  // Repair-tool armor lets a planted field survive stray chip damage - 
   // soak ticks down before the shell itself gets touched.
   armor = 0;
   radius: number;
@@ -83,17 +83,17 @@ export class Mine implements Targetable, SwarmSlotOwner {
   scale = 0.2;
 
   swarmSlot = -1;
-  shadowSlot = -1; // mines hug the ground — the dome is its own grounding cue
+  shadowSlot = -1; // mines hug the ground - the dome is its own grounding cue
   private hasSlots = false;
 
   private age = 0;
-  // Burrow-in state (set by spawn) — the dome slides up out of the ground
+  // Burrow-in state (set by spawn) - the dome slides up out of the ground
   emergeT = 0;
   emergeDepth = 0;
   emergeRestY = 0;
   private blinkPhase = Math.random() * Math.PI * 2;
   private glowPulse = 0;
-  // Slope tilt — mines don't move, so the ground-normal alignment is a
+  // Slope tilt - mines don't move, so the ground-normal alignment is a
   // one-time compute in the constructor; a dome planted on a hillside
   // hugs the slope instead of floating on the downhill edge.
   private tilt = new THREE.Quaternion();
@@ -102,14 +102,14 @@ export class Mine implements Targetable, SwarmSlotOwner {
 
   get disposed(): boolean { return this.dead; }
 
-  /** Self-destruct age — overlord fields thin at MINE_LIFE, but a
+  /** Self-destruct age - overlord fields thin at MINE_LIFE, but a
    *  server-tracked deploy must live its wire ttl (a client popping at
    *  45s left the server's 120s mine exploding invisibly). */
   private readonly life: number;
 
   constructor(scene: THREE.Scene, terrain: Terrain, pos: THREE.Vector3, uber = false, life = MINE_LIFE) {
     this.id = nextTargetId();
-    // Uber = "doombloom": a bigger pod with a bigger payload — twice the
+    // Uber = "doombloom": a bigger pod with a bigger payload - twice the
     // blast envelope, and it triggers from further out.
     this.uber = uber;
     this.life = life;
@@ -146,7 +146,7 @@ export class Mine implements Targetable, SwarmSlotOwner {
     if (this.armed && dist < trig) { this.detonate(); return; }
     if (this.age > this.life) { this.detonate(); return; }
 
-    // Blink rate accelerates as the player approaches — the audible-beep
+    // Blink rate accelerates as the player approaches - the audible-beep
     // equivalent in pure visuals. Unarmed mines blink slow and dim.
     const urgency = 1 - Math.min(1, dist / (trig * 4));
     const rate = this.armed ? 3 + urgency * 10 : 1.5;
@@ -162,13 +162,13 @@ export class Mine implements Targetable, SwarmSlotOwner {
 
     _root.compose(this.pos, this.tilt, _s.setScalar(r));
     swarm.setMatrix(PART_DOME, slot, _root);
-    // instanceColor carries the emissive blink — the shell heats
+    // instanceColor carries the emissive blink - the shell heats
     // orange-hot, so the warning IS the body, not a floating light.
     swarm.setColor(PART_DOME, slot,
       this.color.r + bright, this.color.g + bright * 0.25, this.color.b);
   }
 
-  /** Re-seat on terrain after a ballistic landing (thrown pack mines) —
+  /** Re-seat on terrain after a ballistic landing (thrown pack mines) - 
    *  re-aligns the dome to the slope under its new resting spot. */
   seatOn(terrain: Terrain): void {
     this.pos.y = terrain.getRenderedHeight(this.pos.x, this.pos.z) + this.radius * 0.3;
@@ -186,7 +186,7 @@ export class Mine implements Targetable, SwarmSlotOwner {
   }
 
   takeDamage(): boolean {
-    // Any damage detonates — clearing a field by shooting it is the counterplay.
+    // Any damage detonates - clearing a field by shooting it is the counterplay.
     // Repair armor soaks the first hits, so an armored mine eats a few shots.
     if (this.armor > 0) { this.armor -= 1; return false; }
     this.detonate();

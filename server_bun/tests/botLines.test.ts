@@ -40,7 +40,7 @@ it('flat ground mid-range picks a waypoint inside the fan, biased toward the goa
   expect(wp.x).toBeGreaterThan(0); // goal side of the bot
 });
 
-it('the commit window holds the rolled line — identical wp while lineT runs', () => {
+it('the commit window holds the rolled line - identical wp while lineT runs', () => {
   const l = new BotLines();
   const wp1 = l.plan(0.05, ctx(), pos, dest);
   for (let i = 0; i < 10; i++) {
@@ -55,7 +55,7 @@ it('goal drift inside the cone keeps the committed line', () => {
   expect(l.plan(0.05, ctx(), pos, slid)).toBe(wp);
 });
 
-it('a ray fanned into a sheer drop is vetoed — all-sheer terrain rolls empty and returns the goal', () => {
+it('a ray fanned into a sheer drop is vetoed - all-sheer terrain rolls empty and returns the goal', () => {
   // cliff on every heading: 20m wall ring around the bot dropping -20 beyond
   const cliff = (x: number, z: number) => (Math.hypot(x, z) < 12 ? 0 : -25);
   const l = new BotLines();
@@ -63,7 +63,7 @@ it('a ray fanned into a sheer drop is vetoed — all-sheer terrain rolls empty a
   expect(wp).toEqual(dest); // empty roll: walk at the goal, latch the result
 });
 
-it('downhill pockets beat flats — the drop wins over straightness', () => {
+it('downhill pockets beat flats - the drop wins over straightness', () => {
   // a dip dead ahead of the goal direction
   const dip = (x: number, z: number) => (x > 20 && x < 55 && Math.abs(z) < 20 ? -12 : 0);
   const l = new BotLines();
@@ -109,7 +109,7 @@ it('long legs consult the flow field before rolling', () => {
   expect(wp).toEqual(routed);
 });
 
-it('short legs skip the flow field — the fan owns them', () => {
+it('short legs skip the flow field - the fan owns them', () => {
   const l = new BotLines();
   let called = 0;
   const c = ctx({ route: () => { called++; return null; } });
@@ -124,7 +124,7 @@ it('the orbit latch tries remembered passes first, then beelines', () => {
   // Bank a pass: |Δy|>12 with gd < lastGd+60 files terrain the bot earned
   l.plan(0.05, c, { x: 10, y: -20, z: 0 }, dest); // lastY=-Inf → files (10,-20,0)
   l.plan(0.05, c, { x: 10, y: 0, z: 0 }, dest);   // files (10,0,0); note these
-  // setup calls already tick the stagnation meter — the latch arms early
+  // setup calls already tick the stagnation meter - the latch arms early
   const still = { x: 0, y: 0, z: 0 };
   const seen: { x: number; y: number; z: number }[] = [];
   for (let i = 0; i < 6; i++) {
@@ -133,14 +133,14 @@ it('the orbit latch tries remembered passes first, then beelines', () => {
   // While the latch first arms, a goal-side remembered pass wins
   const passPick = seen.find(w => Math.hypot(w.x - 10, w.z) < 1);
   expect(passPick).toBeDefined();
-  // After two escape picks without release, terrain scoring is abandoned —
+  // After two escape picks without release, terrain scoring is abandoned - 
   // the beeline leg lands at reach = min(40, gd) straight at the goal
   const last = seen[seen.length - 1]!;
   expect(last.x).toBeCloseTo(40, 3);
   expect(last.z).toBeCloseTo(0, 6);
 });
 
-it('two planners stepped identically stay identical — replay holds', () => {
+it('two planners stepped identically stay identical - replay holds', () => {
   const a = new BotLines(), b = new BotLines();
   const ground = (x: number, z: number) => Math.sin(x * 0.01) * 15 + Math.cos(z * 0.02) * 8;
   const c = ctx({ groundY: ground, runner: true });

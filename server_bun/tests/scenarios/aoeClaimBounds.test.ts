@@ -1,4 +1,4 @@
-// Pins the claimed-airtime bounds in checkFlightLegality — the field was
+// Pins the claimed-airtime bounds in checkFlightLegality - the field was
 // isFiniteNumber-only on the wire, and an out-of-window value warps
 // spawnAt bookkeeping or smuggles an impossible flight past the verdict.
 import { describe, expect, it } from 'bun:test';

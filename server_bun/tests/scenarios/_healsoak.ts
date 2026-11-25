@@ -1,7 +1,7 @@
-// Heal-beam soak — a tdm room of bots stepping ~10 sim-minutes.
+// Heal-beam soak - a tdm room of bots stepping ~10 sim-minutes.
 // Reports whether medics actually fire the beam: heal.beam hb ticks,
 // tank-refusals, pace-drops, medic role coverage, and healed-hp
-// totals (ticks × HEALBEAM_PER_TICK, no misses — the beam is hitscan).
+// totals (ticks × HEALBEAM_PER_TICK, no misses - the beam is hitscan).
 //   bun tests/scenarios/_healsoak.ts [bots] [simSecs]
 import { mkRoom, step } from './harness.ts';
 import { WeaponType, HEALBEAM_PER_TICK, HEALBEAM_ENERGY } from '../../../shared/weapons.ts';
@@ -16,7 +16,7 @@ const ctl = room.bots as unknown as {
   roster: { roles: Map<string, string>; roleInfo: Map<string, string> };
 };
 
-// Who carries the beam/nade — coverage BEFORE stepping so a zero-count
+// Who carries the beam/nade - coverage BEFORE stepping so a zero-count
 // soak reports 'nobody drew it' rather than 'they chose not to fire'.
 const HB = WeaponType.HealBeam;
 let carriers = 0;
@@ -26,7 +26,7 @@ for (const [id, lo] of ctl.loadouts) {
 }
 const roles = [...ctl.roster.roles.entries()].filter(([, r]) => r === 'medic');
 const teamed = [...room.players.getAllPlayers().values()].filter((p) => p.team).length;
-console.log(`soak: ${bots} bots ${mode} — ${carriers} beam kits, ${roles.length} medic roles, ${teamed} teamed players`);
+console.log(`soak: ${bots} bots ${mode} - ${carriers} beam kits, ${roles.length} medic roles, ${teamed} teamed players`);
 
 const t0 = Date.now();
 const ticks = Math.round(simS / 0.05);
@@ -37,7 +37,7 @@ for (let done = 0; done < ticks; done += 2400) {
     const s = (done + 2400) * 0.05;
     console.log(`  t=${s}s  heal.beam=${room.health.get('heal.beam') ?? 0}  tankDry=${room.health.get('drop.tankDry') ?? 0}  pace=${room.health.get('drop.healPace') ?? 0}`);
     // Diagnose: for each beam carrier, count hurt allies in latch range
-    // — answers "never fires" as 'no patients' vs 'patients exist, still silent'.
+    // - answers "never fires" as 'no patients' vs 'patients exist, still silent'.
     for (const [id, lo] of ctl.loadouts) {
       const has = lo.near === HB || lo.mid === HB || lo.far === HB || lo.side === HB;
       if (!has) {continue;}
@@ -52,7 +52,7 @@ for (let done = 0; done < ticks; done += 2400) {
         nearest = Math.min(nearest, d);
         if (d <= 30.8) {patients += 1;}
       }
-      console.log(`    ${id}@${p.team} hurt allies=${hurtTotal} inReach=${patients} nearest=${nearest === 1e9 ? '—' : nearest.toFixed(0)}m energy=${room.moveSim.energyOf(id)?.toFixed(0)}`);
+      console.log(`    ${id}@${p.team} hurt allies=${hurtTotal} inReach=${patients} nearest=${nearest === 1e9 ? ' - ' : nearest.toFixed(0)}m energy=${room.moveSim.energyOf(id)?.toFixed(0)}`);
     }
     const medics = [...ctl.roster.roleInfo.entries()].filter(([, r]) => r === 'medic');
     console.log(`    medic roles now: ${medics.length}`);
@@ -65,7 +65,7 @@ const pace = room.health.get('drop.healPace') ?? 0;
 console.log(`\nDONE ${simS}s sim in ${((Date.now() - t0) / 1000).toFixed(1)}s wall`);
 console.log(`heal.beam ticks: ${ticksBeam}  (~${ticksBeam * HEALBEAM_PER_TICK} hp restored, ~${ticksBeam * HEALBEAM_ENERGY} energy spent)`);
 console.log(`drop.tankDry: ${dry}   drop.healPace: ${pace}`);
-// Non-heal sanity — the room actually fought, so hurt allies existed.
+// Non-heal sanity - the room actually fought, so hurt allies existed.
 for (const [k, v] of [...room.health.entries()].sort((a, b) => b[1] - a[1]).slice(0, 18)) {
   console.log(`  ${k}: ${v}`);
 }

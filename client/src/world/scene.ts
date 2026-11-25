@@ -64,7 +64,7 @@ export function createScene(): SceneSetup {
     fogColor: new THREE.Color(FOG_COLOR),
   });
 
-  // Fake god-ray glare sprite — off by default (blob glare read wrong);
+  // Fake god-ray glare sprite - off by default (blob glare read wrong);
   // ?shafts=on brings it back. SunShafts itself stays in the codebase.
   const sunShafts = urlParams.get('shafts') === 'on' ? new SunShafts(scene) : null;
 
@@ -85,7 +85,7 @@ export function createScene(): SceneSetup {
   const ambient = new THREE.AmbientLight(AMBIENT_COLOR, AMBIENT_INTENSITY);
   scene.add(ambient);
 
-  // Shadow pass is the heaviest per-frame cost on weak GPUs — the whole
+  // Shadow pass is the heaviest per-frame cost on weak GPUs - the whole
   // scene rasterizes a second time into the map. Cheap-path opt-out:
   // ?shadows=off or the fps-shadows setting. Casting stays on in code so
   // renderer.shadowMap.enabled can still gate the raster.
@@ -98,7 +98,7 @@ export function createScene(): SceneSetup {
   sun.shadow.camera.right = SHADOW_CAMERA_SIZE;
   sun.shadow.camera.top = SHADOW_CAMERA_SIZE;
   sun.shadow.camera.bottom = -SHADOW_CAMERA_SIZE;
-  // Texel size is ~0.4m at the player-follow frustum — the bias has to
+  // Texel size is ~0.4m at the player-follow frustum - the bias has to
   // cover at least that, or slopes self-shadow into contour-band acne.
   sun.shadow.bias = -0.0002;
   sun.shadow.normalBias = 0.6;
@@ -123,7 +123,7 @@ export function createScene(): SceneSetup {
     volumetricClouds?.setSunDirection(atmosphericSky.getSunDirection());
   }
 
-  /** Camera-dependent mood pass — the shader knows where the sun is. */
+  /** Camera-dependent mood pass - the shader knows where the sun is. */
   const _fwd = new THREE.Vector3();
   const _right = new THREE.Vector3();
   const _up = new THREE.Vector3();
@@ -131,7 +131,7 @@ export function createScene(): SceneSetup {
   function updateCamera(camera: THREE.Camera): void {
     sunShafts?.update(camera, atmosphericSky.getSunPosition());
     // Shadow frustum follows the viewer: a map-wide 2.4km ortho box only
-    // has ~1.2m/texel — every slope acnes — and stops covering off-center
+    // has ~1.2m/texel - every slope acnes - and stops covering off-center
     // play entirely. Snap must happen in LIGHT space on texel
     // boundaries: world-axis snapping still slides the texel grid under
     // the sun's projection, which repaints shadow acne across slopes as

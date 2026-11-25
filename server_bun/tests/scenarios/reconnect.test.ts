@@ -4,14 +4,14 @@ import { SessionRegistry } from '../../src/sessionRegistry.ts';
 import { mkRoom } from './harness.ts';
 
 // Reconnect (F5) flow: a dropped socket starts a grace period instead of
-// killing the session; a rejoin with the right token reclaims the slot —
+// killing the session; a rejoin with the right token reclaims the slot -
 // same health, same position, respawn re-armed. Wrong token or a claimed
 // id is rejected. Covers the gap the soak notes flagged.
 
 function fakeWs() {
   return {
     remoteAddress: '10.0.0.1',
-    readyState: 1, // OPEN — ConnectionManager's send guard requires it
+    readyState: 1, // OPEN - ConnectionManager's send guard requires it
     data: {} as { playerId?: string },
     closed: [] as { code: number; reason: string }[],
     sent: [] as unknown[],
@@ -52,12 +52,12 @@ const dropToGrace = (reg: SessionRegistry, id: string, ms = 60_000) => reg.disco
 const join = (mgr: SessionManager, ws: FakeWs, playerId: string, token?: string, resumeSeq?: number) =>
   mgr.handle(ws as never, { type: 'join', playerId, room: 't', token, resumeSeq });
 
-// Identity rejects send sessionRejected THEN close on a flush delay —
+// Identity rejects send sessionRejected THEN close on a flush delay -
 // asserting closed[] must wait out that deferral.
 const flush = () => new Promise((r) => setTimeout(r, 40));
 
 describe('grace reconnect', () => {
-  it('reclaims the slot with the session token — state preserved', () => {
+  it('reclaims the slot with the session token - state preserved', () => {
     const room = mkRoom({}, 'tdm');
     const { mgr, playerRoom, registry } = mkSessions(room);
     const ws1 = fakeWs();
@@ -75,7 +75,7 @@ describe('grace reconnect', () => {
     expect(room.players.getPlayer('p1')!.health).toBe(42); // state kept
     expect(room.players.getPlayer('p1')!.position.x).toBe(7);
     // Reclaim re-seats the existing playerRoom mapping rather than
-    // re-registering — the entry stays, the room is unchanged.
+    // re-registering - the entry stays, the room is unchanged.
     expect(playerRoom.get('p1')).toBe(room);
   });
 
@@ -103,7 +103,7 @@ describe('grace reconnect', () => {
 
   it('a valid token evicts a zombie socket still holding the seat', () => {
     // RTC flap path: the old datachannel's close can lag or be lost while
-    // the client has already reconnected — rejecting that join as
+    // the client has already reconnected - rejecting that join as
     // 'already connected' loops the client forever. The session token
     // proves ownership, so the stale socket is closed and re-seated.
     const room = mkRoom({}, 'tdm');
@@ -140,7 +140,7 @@ describe('grace reconnect', () => {
     expect((replayed[0] as { message?: string }).message).toBe('missed me?');
   });
 
-  it('stateHash never replays — a stale hash reads as phantom desync', () => {
+  it('stateHash never replays - a stale hash reads as phantom desync', () => {
     // The probe self-repeats every 2s, so a journaled copy only ever
     // delivers a seconds-old hash against a replica that kept moving.
     const room = mkRoom({}, 'tdm');
@@ -164,14 +164,14 @@ describe('grace reconnect', () => {
     join(mgr, ws1, 'p1');
     const ws2 = fakeWs();
     join(mgr, ws2, 'p1', room.sessionTokens.get('p1')); // re-seat bumps gen
-    // The reclaim itself is what closed ws1 — its gen no longer matches.
+    // The reclaim itself is what closed ws1 - its gen no longer matches.
     expect(ws1.closed[0]?.reason).toBe('replaced by reconnect');
     expect(room.connections.getConnection('p1') as unknown).toBe(ws2);
   });
 
-  it('a different-room join needs the seat token — bare id cannot grief-kick', async () => {
+  it('a different-room join needs the seat token - bare id cannot grief-kick', async () => {
     // The different-room early-out used to removePlayerCompletely BEFORE
-    // any auth ran — one crafted join retired any live/grace seat on any
+    // any auth ran - one crafted join retired any live/grace seat on any
     // room. The seat token is the same id-keyed HMAC the client stores.
     const room = mkRoom({}, 'tdm');
     const removed: string[] = [];
@@ -188,7 +188,7 @@ describe('grace reconnect', () => {
     expect(removed).toEqual([]);
     expect(room.players.getPlayer('p1')).not.toBeUndefined();
 
-    // The real owner CAN move rooms — the seat retires legitimately.
+    // The real owner CAN move rooms - the seat retires legitimately.
     const owner = fakeWs();
     mgr.handle(owner as never, { type: 'join', playerId: 'p1', room: 'other', token: room.sessionTokens.get('p1') });
     expect(removed).toEqual(['p1']);

@@ -1,4 +1,4 @@
-// Demo writer→reader round-trip: the format is our fossil record — a
+// Demo writer→reader round-trip: the format is our fossil record - a
 // silent field-layout break makes every clip unreadable. float32 fields
 // compare by closeness (they're quantized on write by design).
 import { describe, it, expect } from 'vitest';
@@ -90,7 +90,7 @@ describe('demo round-trip', (): void => {
     expect(f.mouseDeltaY).toBe(-7);
     expect(f.jetpackFlags).toBe(1);
     expect(f.jetpackFuel).toBeCloseTo(0.65, 3);
-    // v4: the whole point of the bump — weapon survives the trip.
+    // v4: the whole point of the bump - weapon survives the trip.
     expect(f.weaponType).toBe(7);
 
     const pe = out.projectileEvents[0]!;

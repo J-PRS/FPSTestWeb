@@ -1,4 +1,4 @@
-# Weapon wear baker — emits all three maps per model in one headless run:
+# Weapon wear baker - emits all three maps per model in one headless run:
 #   <name>_grime.png     full material output (broad dirt/grime response)
 #   <name>_edge.png      Difference -> ColorRamp branch (thick edge bands)
 #   <name>_edge_thin.png texture-baker curvature wear mask (thin lines)

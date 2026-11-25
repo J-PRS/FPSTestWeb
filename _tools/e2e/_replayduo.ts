@@ -1,5 +1,5 @@
 /* oxlint-disable no-console */
-// C4 replay duo — two real clients. A emits real inputMove edges on the wire
+// C4 replay duo - two real clients. A emits real inputMove edges on the wire
 // (alternating forward on/off so the change-only stream produces edges); B
 // samples A's remote: does the relayed-edge replay own the body, do seqs
 // progress, and does the rendered body track wire truth.
@@ -65,7 +65,7 @@ try {
   ok(simming > 0, `replay owns the body (${simming}/${rs.length} samples simulating)`);
   ok(Math.max(...drifts, 0) < 10, `drift bounded (max ${Math.max(...drifts, 0)}m)`);
 
-  // --- Phase 2: distance gate — teleport A ~500m from B; the relay is
+  // --- Phase 2: distance gate - teleport A ~500m from B; the relay is
   // gated ~400m XZ so edges stop arriving and replay must hand the body
   // back to interp/DR rather than free-running forever.
   await a.page.evaluate(`(() => {
@@ -88,7 +88,7 @@ try {
     return out;
   })()`);
   // The gate kills EDGE relay; records may still arrive and refresh the
-  // freshness gate (that's the held-input design) — so the observable is
+  // freshness gate (that's the held-input design) - so the observable is
   // seq stall + record snaps bounding drift, not freshness.
   const fseqs = (far as { seq: number; drift: number }[]).map(r => r.seq).filter(s => s > 0);
   const fdrift = (far as { drift: number }[]).map(r => r.drift).filter(d => d >= 0);

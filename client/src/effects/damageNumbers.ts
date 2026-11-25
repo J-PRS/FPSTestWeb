@@ -1,15 +1,15 @@
 import * as THREE from 'three';
 import { markProbe } from '../core/fxDiag.js';
 
-// Damage numbers — ONE batched billboard mesh for every number on screen.
+// Damage numbers - ONE batched billboard mesh for every number on screen.
 // The old design was a CanvasTexture redraw + GPU upload + sprite draw call
 // PER HIT; here digits come from a pre-baked glyph atlas and every number
-// lives in a shared dynamic BufferGeometry — zero uploads, one draw call.
+// lives in a shared dynamic BufferGeometry - zero uploads, one draw call.
 //
 // Vertex layout per glyph quad: position (billboarded on CPU each frame),
-// uv (fixed at spawn), color+alpha (RGBA — alpha carries the per-number fade).
+// uv (fixed at spawn), color+alpha (RGBA - alpha carries the per-number fade).
 
-// Warm the Rajdhani face early — the atlas bakes whatever's loaded at
+// Warm the Rajdhani face early - the atlas bakes whatever's loaded at
 // build time, so without this the first batch stamps in the fallback font.
 document.fonts?.load('700 56px Rajdhani');
 
@@ -31,7 +31,7 @@ interface LiveNumber {
   dmgScale: number;
   r: number; g: number; b: number;
   glyphCount: number;
-  glyphUv: Float32Array;          // MAX_GLYPHS*4 — u0,v0,u1,v1 per glyph
+  glyphUv: Float32Array;          // MAX_GLYPHS*4 - u0,v0,u1,v1 per glyph
   dead: boolean;
 }
 
@@ -44,7 +44,7 @@ function buildAtlas(): THREE.CanvasTexture {
   canvas.width = CELL_W * GLYPHS.length;
   canvas.height = ATLAS_H;
   const ctx = canvas.getContext('2d')!;
-  // Rajdhani Bold — condensed squared sci-fi digits, the shooter FCT font.
+  // Rajdhani Bold - condensed squared sci-fi digits, the shooter FCT font.
   ctx.font = `700 56px "Rajdhani", "Segoe UI", system-ui, sans-serif`;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
@@ -136,7 +136,7 @@ export class DamageNumberManager {
     let distScale = 1;
     if (camera) {
       const dist = camera.position.distanceTo(pos);
-      // sqrt distance scaling — constant-screen-size makes far numbers
+      // sqrt distance scaling - constant-screen-size makes far numbers
       // comically huge; 1.0 at the ~15m reference range.
       distScale = Math.max(0.45, Math.min(3, Math.sqrt(dist / 15)));
     }
@@ -145,7 +145,7 @@ export class DamageNumberManager {
       age: 0, distScale: 1, dmgScale: 1, r: 1, g: 1, b: 1,
       glyphCount: 0, glyphUv: new Float32Array(MAX_GLYPHS * 4), dead: false,
     };
-    // Every hit gets its own number — no merging; a summed pop can show
+    // Every hit gets its own number - no merging; a summed pop can show
     // a value no shot deals.
     const text = Math.round(damage).toString().slice(0, MAX_GLYPHS);
     n.glyphCount = text.length;
@@ -166,7 +166,7 @@ export class DamageNumberManager {
   }
 
   update(dt: number, camera: THREE.Camera): void {
-    // Camera basis for the CPU billboard — one quat read per frame.
+    // Camera basis for the CPU billboard - one quat read per frame.
     camera.matrixWorld.extractBasis(_right, _up, _fwd);
     let quad = 0;
 
@@ -178,13 +178,13 @@ export class DamageNumberManager {
         this.numbers.splice(i, 1);
         continue;
       }
-      // Ballistic drift — up fast, gravity eases it to a hover
+      // Ballistic drift - up fast, gravity eases it to a hover
       n.vel.y -= 5.5 * dt;
       if (n.vel.y < 0) {n.vel.y *= 0.9;}
       n.pos.addScaledVector(n.vel, dt);
       quad = this.writeQuads(n, n.age / DURATION, quad);
     }
-    // Only the written quad span needs uploading — idle frames skip
+    // Only the written quad span needs uploading - idle frames skip
     // the buffer transfer entirely (was a full-array upload every frame).
     if (quad > 0) {
       this.posAttr.addUpdateRange(0, quad * 4 * 3);
@@ -197,7 +197,7 @@ export class DamageNumberManager {
     this.geo.setDrawRange(0, quad * 6);
   }
 
-  /** Stamp one number's glyph quads at the next free slot — returns the
+  /** Stamp one number's glyph quads at the next free slot - returns the
    *  updated quad cursor. */
   private writeQuads(n: LiveNumber, t: number, quad: number): number {
     const posA = this.posAttr.array as Float32Array;

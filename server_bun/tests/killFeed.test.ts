@@ -24,10 +24,10 @@ const rig = (opts: { roster?: PlayerState[]; killTotal?: number; delay?: number 
 
 const notices = (sent: ServerMessage[]) => sent.filter((m) => m.type === 'matchNotice');
 
-// sharedNow's unseeded default is epoch-0 — without a clock the 20s
+// sharedNow's unseeded default is epoch-0 - without a clock the 20s
 // cooldown reads as permanent and every taunt stays silent.
 setTauntClock(() => 1_700_000_000_000);
-// Taunts roll on tauntRand (their own stream — see botRand.ts); pin it
+// Taunts roll on tauntRand (their own stream - see botRand.ts); pin it
 // silent so announce() can't leak a chat into the notice assertions.
 tauntRng(() => 1);
 
@@ -61,7 +61,7 @@ describe('KillFeed.announce', () => {
     expect(roster.get('B')!.streak).toBe(0);
   });
 
-  it('self-splash reads as suicide — no streak credit', () => {
+  it('self-splash reads as suicide - no streak credit', () => {
     const { feed, sent, roster } = rig({ roster: [player('A')] });
     feed.announce('A', 'A');
     expect(notices(sent).map((n) => n.text)).toEqual(['A fragged themselves']);
@@ -75,7 +75,7 @@ describe('KillFeed.announce', () => {
     feed.announce('A', 'D', undefined, undefined, undefined, undefined, 4000);
     expect(notices(sent).map((n) => n.text)).toContain('A double kill (2)');
     expect(notices(sent).map((n) => n.text)).toContain('A triple kill (3)');
-    expect(roster.get('A')!.streak).toBe(3); // multi is a notice — streak still counts per life
+    expect(roster.get('A')!.streak).toBe(3); // multi is a notice - streak still counts per life
   });
 
   it('the multi chain resets outside the window', () => {
@@ -86,7 +86,7 @@ describe('KillFeed.announce', () => {
   });
 
   it('a nearby teammate comments on a brag kill', () => {
-    tauntRng(() => 0); // every roll lands — chatter, spectate pick, kind gate
+    tauntRng(() => 0); // every roll lands - chatter, spectate pick, kind gate
     const near = { x: 0, y: 0, z: 0 };
     const { feed, sent } = rig({
       roster: [
@@ -116,14 +116,14 @@ describe('KillFeed.announce', () => {
     expect(sent.filter((m) => m.type === 'chat' && m.playerId === 'BOT-ally').length).toBe(0);
   });
 
-  it('environment kills stay silent — no credit, no notice', () => {
+  it('environment kills stay silent - no credit, no notice', () => {
     const { feed, sent } = rig({ roster: [player('A'), player('B')] });
     feed.announce('environment', 'B');
     expect(notices(sent).length).toBe(0);
   });
 
   it('bot kills speak on the chat wire, dead speakers do not', () => {
-    tauntRng(() => 0); // under SPEAK_CHANCE — the bot always finds words
+    tauntRng(() => 0); // under SPEAK_CHANCE - the bot always finds words
     const { feed, sent, roster } = rig({ roster: [player('BOT-1'), player('B')] });
     feed.announce('BOT-1', 'B');
     const chats = sent.filter((m) => m.type === 'chat');
@@ -141,7 +141,7 @@ describe('KillFeed.announce', () => {
     const { feed, sent } = rig({ roster: [player('BOT-1'), player('B')], delay: 99_999 });
     feed.announce('BOT-1', 'B');
     feed.dispose();
-    // pending cleared — nothing fires later (can't observe a cleared
+    // pending cleared - nothing fires later (can't observe a cleared
     // timer; the invariant is dispose() doesn't throw and pending empties)
     expect(() => feed.dispose()).not.toThrow();
     expect(sent.every((m) => m.type !== 'chat')).toBe(true);

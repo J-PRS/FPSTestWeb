@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { markProbe } from '../core/fxDiag.js';
 
-/** Debug wireframe sphere — shows the TRUE gameplay blast radius at the
+/** Debug wireframe sphere - shows the TRUE gameplay blast radius at the
  *  detonation point (vs the Explosion dome, which is only 80% of it).
  *  Spawned from processProjectileExplosion when ?debug is set. */
 export class AoeGizmo {

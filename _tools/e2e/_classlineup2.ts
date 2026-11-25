@@ -1,4 +1,4 @@
-// _classlineup2.ts — same lineup shot but against the RUNNING dev server
+// _classlineup2.ts - same lineup shot but against the RUNNING dev server
 // on :5400 (not a spawned vite) + optional ?glbnw=1 to A/B the worker path.
 import { createRequire } from 'node:module';
 import { existsSync } from 'node:fs';

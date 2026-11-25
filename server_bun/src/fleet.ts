@@ -1,17 +1,17 @@
 /**
- * fleet.ts — matchmaker + worker-fleet supervisor. The deployment plane
+ * fleet.ts - matchmaker + worker-fleet supervisor. The deployment plane
  * for spreading rooms across processes: each worker is a plain
  * server.ts instance on its own port; this process owns the public port
- * and answers "which worker hosts room X" — clients connect straight to
+ * and answers "which worker hosts room X" - clients connect straight to
  * the worker, so nothing relays frames in the hot path.
  *
  *   bun src/fleet.ts            # matchmaker on FPS_PORT, workers on +1..+N
  *   FPS_FLEET_WORKERS=4         # default: cpuCount-1, clamped 1..16
  *
  * Routes:
- *   GET  /join?room=X       → { url, http, room, worker } — claim-by-name,
+ *   GET  /join?room=X       → { url, http, room, worker } - claim-by-name,
  *                             least-CCU placement; omit room for any seat.
- *   GET  /join?mode=&map=   → { room, mode } — quick-join, same shape the
+ *   GET  /join?mode=&map=   → { room, mode } - quick-join, same shape the
  *                             workers answer standalone: emptiest matching
  *                             room across the FLEET, else a minted name.
  *   GET  /rooms         → aggregated lobby rows across live workers.
@@ -30,7 +30,7 @@ import { logger } from './logger.ts';
 import { wallNow } from './wallClock.ts';
 import { readFileSync } from 'node:fs';
 
-// Manifest version — same source the workers read (server_bun/package.json).
+// Manifest version - same source the workers read (server_bun/package.json).
 function readVersion(): string {
   try {
     const pkg = JSON.parse(readFileSync(join(import.meta.dir, '..', 'package.json'), 'utf8')) as { version?: string };
@@ -55,14 +55,14 @@ interface LobbyRow {
   names?: { id: string; name?: string }[];
 }
 
-// Lobby rows the last heartbeat carried per worker — the directory only
+// Lobby rows the last heartbeat carried per worker - the directory only
 // tracks names/ccu; /rooms and quick-join serve the richer rows verbatim.
 const lobbyRows = new Map<string, LobbyRow[]>();
 
-// /join per-IP throttle — same flood concern as the workers' own join
+// /join per-IP throttle - same flood concern as the workers' own join
 // route: a GET spammer could mint unlimited pending claims / room names.
 const joinIps = new Map<string, { count: number; start: number }>();
-const JOIN_IP_LIMIT = 30; // every client load calls this once — looser than the workers' minting 5/min
+const JOIN_IP_LIMIT = 30; // every client load calls this once - looser than the workers' minting 5/min
 const JOIN_IP_WINDOW_MS = 60_000;
 /** Least-full reported room across live workers - the no-mint fallback
  *  seat when a joiner names nothing and minting is off (FPS_CLIENT_ROOMS=0). */
@@ -108,8 +108,8 @@ function spawnWorker(id: string, port: number): void {
   const proc = Bun.spawn([process.execPath, join('src', 'server.ts')], {
     cwd: join(import.meta.dir, '..'),
     env: Object.assign({}, process.env, {FPS_PORT: String(port), FPS_WORKER_ID: id, FPS_FLEET_REPORT: `http://127.0.0.1:${BASE}/fleet/report`, FPS_WORKERS: String(WORKERS),
-      // One UDP lane can't be shared by N workers on one box — each gets
-      // its own port (9898→w0, 9899→w1, …) or the lane stays off.
+      // One UDP lane can't be shared by N workers on one box - each gets
+      // its own port (9898→w0, 9899→w1, ...) or the lane stays off.
       ...(process.env.FPS_UDP_PORT ? {FPS_UDP_PORT: String(Number(process.env.FPS_UDP_PORT) + (port - BASE - 1))} : {}),
       // Public WT is single-port: the box firewall forwards 443→BASE+1443,
       // and a QUIC session can't cross workers - only w0 can serve it.
@@ -123,14 +123,14 @@ function spawnWorker(id: string, port: number): void {
   children.set(id, { id, port, proc });
   const spawnedAt = wallNow();
   logger.info(`[fleet] worker ${id} spawned on :${port} (pid ${proc.pid})`);
-  // Surviving a beat interval counts as healthy — crash-looping children
+  // Surviving a beat interval counts as healthy - crash-looping children
   // back off exponentially (cap 60s) instead of respawn-storming.
   proc.exited.then((code): void => {
     const lived = wallNow() - spawnedAt;
     const streak = (crashStreak.get(id) ?? 0);
     crashStreak.set(id, lived > FleetDirectory.BEAT_STALE_MS ? 0 : streak + 1);
     const delay = Math.min(60_000, 1000 << Math.min(streak, 6));
-    logger.warn(`[fleet] worker ${id} exited (${code}) — respawning in ${delay}ms`);
+    logger.warn(`[fleet] worker ${id} exited (${code}) - respawning in ${delay}ms`);
     // The next beat gap flips it down in the directory; respawn quickly
     // so rooms it held re-open for placement rather than dangling.
     setTimeout((): void => spawnWorker(id, port), delay);
@@ -152,7 +152,7 @@ const JSON_HEADERS = { 'Content-Type': 'application/json' };
 const json = (data: unknown, init?: ResponseInit): Response =>
   corsResponse(JSON.stringify(data), Object.assign({}, init, {headers: JSON_HEADERS}));
 
-/** The scheme the client spoke to us — behind TLS the ws upgrade wants
+/** The scheme the client spoke to us - behind TLS the ws upgrade wants
  *  wss; behind the vite/cloudflare proxy the request arrives https. */
 function clientSchemes(req: Request): { ws: string; http: string } {
   const secure = req.url.startsWith('https:')
@@ -207,7 +207,7 @@ Bun.serve({
       // Quick-join shape (the worker's /join answers this standalone):
       // pick the emptiest matching room fleet-wide, else mint a name.
       // humans=1 (the client's /quickjoin) flips the pick to the busiest
-      // room with humans in it — a live match, not the emptiest seat.
+      // room with humans in it - a live match, not the emptiest seat.
       const preferHumans = url.searchParams.get('humans') === '1';
       if (url.searchParams.has('mode') || url.searchParams.has('map') || preferHumans) {
         const mode = url.searchParams.get('mode') ?? '';
@@ -236,7 +236,7 @@ Bun.serve({
         if (!room && !CONFIG.clientRooms) {room = leastFullRoom()?.name;}
         if (!room && !CONFIG.clientRooms) {return json({ room: undefined, mode });}
         if (!room) {
-          // Mint fleet-wide-unique — a name that exists on ANY worker or
+          // Mint fleet-wide-unique - a name that exists on ANY worker or
           // sits in a pending claim would silently land joiners there.
           const base = map || mode || 'arena';
           const names = dir.roomNames();
@@ -274,7 +274,7 @@ Bun.serve({
         return json({ url: `wss://${host}:${w.tlsPort}/ws`, http: `https://${host}:${w.tlsPort}`, room, worker: w.id });
       }
       // FPS_FLEET_PATH=1: workers sit behind an edge path route (/w0/ws →
-      // :8001) — the public host only exposes 443. Default keeps
+      // :8001) - the public host only exposes 443. Default keeps
       // host:port for LAN/direct deployment.
       if (process.env.FPS_FLEET_PATH) {
         return json({ url: `${s.ws}://${host}/${w.id}/ws`, http: `${s.http}://${host}/${w.id}`, room, worker: w.id });
@@ -282,7 +282,7 @@ Bun.serve({
       return json({ url: `${s.ws}://${host}:${w.port}/ws`, http: `${s.http}://${host}:${w.port}`, room, worker: w.id });
     }
 
-    // /health aggregates what a single server.ts would report — the deploy
+    // /health aggregates what a single server.ts would report - the deploy
     // script and server browser expect this shape on the public port.
     if (url.pathname === '/health' && req.method === 'GET') {
       dir.sweep(now);

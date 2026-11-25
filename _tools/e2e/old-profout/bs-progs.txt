@@ -6,23 +6,23 @@
 [console.warn] [.WebGL-0x5664010cd000] GL_INVALID_OPERATION: glDrawElements: Mismatch between texture format and sampler type (signed/unsigned/float/shadow).
 [console.warn] [.WebGL-0x5664010cd000] GL_INVALID_OPERATION: glDrawElements: Mismatch between texture format and sampler type (signed/unsigned/float/shadow).
 [console.warn] [.WebGL-0x5664010cd000] GL_INVALID_OPERATION: glDrawElements: Mismatch between texture format and sampler type (signed/unsigned/float/shadow).
-[console.warn] 2026-10-17T13:48:28.579+02:00 [PlayerModel] [WARN] Animation not found: Jump (variant mannequin) 
-[console.error] 2026-10-17T13:48:30.285+02:00  [ERROR] [console.error] [GLITCH:seg-div] {"m":25,"spanMs":1050,"enr":0} 
-[console.error] 2026-10-17T13:48:30.602+02:00  [ERROR] [console.error] [GLITCH:seg-div] {"m":21,"spanMs":700,"enr":0} 
-[console.error] 2026-10-17T13:48:30.706+02:00  [ERROR] [console.error] [GLITCH:seg-div] {"m":20,"spanMs":900,"enr":0} 
-init 32569ms, connected 33385ms — watching 30s
-[console.error] 2026-10-17T13:48:33.096+02:00  [ERROR] [console.error] [GLITCH:render-blend] {"netId":17,"offM":21,"skewMs":-2} 
-[console.error] 2026-10-17T13:48:33.097+02:00  [ERROR] [console.error] [GLITCH:render-blend] {"netId":10,"offM":23,"skewMs":-2} 
-[console.error] 2026-10-17T13:48:33.097+02:00  [ERROR] [console.error] [GLITCH:render-blend] {"netId":4,"offM":20,"skewMs":-2} 
-[console.error] 2026-10-17T13:48:35.574+02:00  [ERROR] [console.error] [GLITCH:remote-buried] {"id":"BOT-DUNE-04","depth":25.2,"lift":2.5,"fieldD":27.7} 
-[console.error] 2026-10-17T13:48:37.596+02:00  [ERROR] [console.error] [GLITCH:parity-nugrest] {"dM":3.8} 
-[console.error] 2026-10-17T13:48:37.596+02:00  [ERROR] [console.error] [GLITCH:parity-nugrest] {"dM":0.5} 
-[console.error] 2026-10-17T13:48:37.707+02:00  [ERROR] [console.error] [GLITCH:remote-buried] {"id":"BOT-SLATE-02","depth":0.9,"lift":2.5,"fieldD":3.4} 
-[console.error] 2026-10-17T13:48:37.707+02:00  [ERROR] [console.error] [GLITCH:remote-buried] {"id":"BOT-DUNE-04","depth":10.2,"lift":2.5,"fieldD":12.7} 
-[console.error] 2026-10-17T13:48:39.753+02:00  [ERROR] [console.error] [GLITCH:parity-kb-unpredicted] {"x":-170,"y":27,"z":7,"force":17.4,"pull":false} 
-[console.error] 2026-10-17T13:48:40.959+02:00  [ERROR] [console.error] [GLITCH:parity-kb-echo] {"x":-170,"y":27,"z":7,"by":"BOT-DUNE-04","f":28,"ageMs":1200} 
-[console.error] 2026-10-17T13:48:43.589+02:00  [ERROR] [console.error] [GLITCH:parity-nugrest] {"dM":1.2} 
-[console.error] 2026-10-17T13:48:52.008+02:00  [ERROR] [console.error] [GLITCH:parity-kb-echo] {"x":-137,"y":21,"z":20,"by":"BOT-DUNE-04","f":28,"ageMs":11050} 
+[console.warn] 2026-10-17T13:48:28.579+02:00 [PlayerModel] [WARN] Animation not found: Jump (variant mannequin)
+[console.error] 2026-10-17T13:48:30.285+02:00  [ERROR] [console.error] [GLITCH:seg-div] {"m":25,"spanMs":1050,"enr":0}
+[console.error] 2026-10-17T13:48:30.602+02:00  [ERROR] [console.error] [GLITCH:seg-div] {"m":21,"spanMs":700,"enr":0}
+[console.error] 2026-10-17T13:48:30.706+02:00  [ERROR] [console.error] [GLITCH:seg-div] {"m":20,"spanMs":900,"enr":0}
+init 32569ms, connected 33385ms - watching 30s
+[console.error] 2026-10-17T13:48:33.096+02:00  [ERROR] [console.error] [GLITCH:render-blend] {"netId":17,"offM":21,"skewMs":-2}
+[console.error] 2026-10-17T13:48:33.097+02:00  [ERROR] [console.error] [GLITCH:render-blend] {"netId":10,"offM":23,"skewMs":-2}
+[console.error] 2026-10-17T13:48:33.097+02:00  [ERROR] [console.error] [GLITCH:render-blend] {"netId":4,"offM":20,"skewMs":-2}
+[console.error] 2026-10-17T13:48:35.574+02:00  [ERROR] [console.error] [GLITCH:remote-buried] {"id":"BOT-DUNE-04","depth":25.2,"lift":2.5,"fieldD":27.7}
+[console.error] 2026-10-17T13:48:37.596+02:00  [ERROR] [console.error] [GLITCH:parity-nugrest] {"dM":3.8}
+[console.error] 2026-10-17T13:48:37.596+02:00  [ERROR] [console.error] [GLITCH:parity-nugrest] {"dM":0.5}
+[console.error] 2026-10-17T13:48:37.707+02:00  [ERROR] [console.error] [GLITCH:remote-buried] {"id":"BOT-SLATE-02","depth":0.9,"lift":2.5,"fieldD":3.4}
+[console.error] 2026-10-17T13:48:37.707+02:00  [ERROR] [console.error] [GLITCH:remote-buried] {"id":"BOT-DUNE-04","depth":10.2,"lift":2.5,"fieldD":12.7}
+[console.error] 2026-10-17T13:48:39.753+02:00  [ERROR] [console.error] [GLITCH:parity-kb-unpredicted] {"x":-170,"y":27,"z":7,"force":17.4,"pull":false}
+[console.error] 2026-10-17T13:48:40.959+02:00  [ERROR] [console.error] [GLITCH:parity-kb-echo] {"x":-170,"y":27,"z":7,"by":"BOT-DUNE-04","f":28,"ageMs":1200}
+[console.error] 2026-10-17T13:48:43.589+02:00  [ERROR] [console.error] [GLITCH:parity-nugrest] {"dM":1.2}
+[console.error] 2026-10-17T13:48:52.008+02:00  [ERROR] [console.error] [GLITCH:parity-kb-echo] {"x":-137,"y":21,"z":20,"by":"BOT-DUNE-04","f":28,"ageMs":11050}
 {
  "programs": 52,
  "progList": [

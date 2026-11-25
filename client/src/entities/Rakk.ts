@@ -17,9 +17,9 @@ const _dir = new THREE.Vector3();
 const _scratch = new THREE.Vector3();
 
 /**
- * Rakk — the cliff-racer. Orbits overhead, folds into a telegraphed dive,
+ * Rakk - the cliff-racer. Orbits overhead, folds into a telegraphed dive,
  * slow climb after = the shoot-it window. One diver at a time via the
- * flock attack token. Renders into the shared rakk swarm — owns no meshes.
+ * flock attack token. Renders into the shared rakk swarm - owns no meshes.
  */
 export class Rakk implements Targetable, SwarmSlotOwner {
   readonly species: string = 'rakk';
@@ -35,12 +35,12 @@ export class Rakk implements Targetable, SwarmSlotOwner {
   radius: number;
   color = new THREE.Color(0x54_41_3F); // dusky brown-purple fur
   readonly debrisKind = 'brush' as const; // feathers flutter, not rock
-  readonly ichor = 0xD8_84_3C; // warm orange — still PG, still blood-adjacent
+  readonly ichor = 0xD8_84_3C; // warm orange - still PG, still blood-adjacent
   scale = 0.8;
 
   swarmSlot = -1;
   shadowSlot = -1;
-  // Public flat fields — rakkVisual.ts's writeRakkInstances reads them
+  // Public flat fields - rakkVisual.ts's writeRakkInstances reads them
   // through the RakkVisHost interface.
   hasSlots = false;
 
@@ -50,7 +50,7 @@ export class Rakk implements Targetable, SwarmSlotOwner {
   roll = 0;
   flash = 0;
 
-  state: 'orbit' | 'dive' | 'climb' = 'orbit'; // public — pose mirror of sim state (windup reads as dive)
+  state: 'orbit' | 'dive' | 'climb' = 'orbit'; // public - pose mirror of sim state (windup reads as dive)
 
   onClawHit?: (rakk: Rakk) => void;
   onDive?: (rakk: Rakk) => void;
@@ -78,7 +78,7 @@ else if (b.state === 'orbit') {this.state = 'orbit';}
     applyNetEdgeSim(this, m);
     if (!this.sim) {return;}
     const s = this.sim.state;
-    // The fold telegraph isn't a Rakk display state — folded wings read
+    // The fold telegraph isn't a Rakk display state - folded wings read
     // as 'dive' either way, so windup maps onto it.
     this.state = s === 'windup' ? 'dive' : s;
     if (m.kind === 'pounce') {this.onDive?.(this);}
@@ -88,7 +88,7 @@ else if (b.state === 'orbit') {this.state = 'orbit';}
     updateNetSim(this, dt, terrain, stepFlyer);
     if (this.flash > 0) {this.flash -= dt;}
     this.animT += dt;
-    // Pitch/roll dressing the replay can't supply — bank into the vel.
+    // Pitch/roll dressing the replay can't supply - bank into the vel.
     this.pitch = THREE.MathUtils.clamp(-this.vel.y * 0.05, -0.7, 0.5);
     this.roll = 0;
   }
@@ -97,7 +97,7 @@ else if (b.state === 'orbit') {this.state = 'orbit';}
 
   constructor(scene: THREE.Scene, terrain: Terrain, pos: THREE.Vector3, uber = false) {
     this.id = nextTargetId();
-    // Uber = "elder": a wingspan you can't miss — and its claw hit TALONS
+    // Uber = "elder": a wingspan you can't miss - and its claw hit TALONS
     // you upward instead of just shredding (wired in entities).
     this.uber = uber;
     this.radius = uber ? RAKK_RADIUS * 1.9 : RAKK_RADIUS;
@@ -138,7 +138,7 @@ else if (b.state === 'orbit') {this.state = 'orbit';}
   }
 
   // Banked flight read: yaw eases to velocity, roll counters it, pitch
-  // rides vertical speed — the sell that it's flying, not sliding.
+  // rides vertical speed - the sell that it's flying, not sliding.
   private faceVelocity(dt: number): void {
     if (this.vel.lengthSq() <= 1) {return;}
     const targetYaw = Math.atan2(this.vel.x, this.vel.z);

@@ -1,5 +1,5 @@
 /**
- * trailgap.ts — measure the drawn gap between a live shell body and its
+ * trailgap.ts - measure the drawn gap between a live shell body and its
  * ribbon tip, per frame, plus a side-on screenshot mid-flight.
  *   bun _tools/debug/trailgap.ts
  * Fails (exit 1) if the mean tip gap exceeds the weld budget.
@@ -35,7 +35,7 @@ try {
       if (!q) break;
       frames += 1;
       spd = q.vel.length();
-      // Side-on tracking cam — the gap reads perpendicular, unforeshortened.
+      // Side-on tracking cam - the gap reads perpendicular, unforeshortened.
       p.pos.set(q.pos.x + 25, q.pos.y + 2, q.pos.z + 12);
       const d = q.pos.clone().sub(p.pos);
       p.yaw = Math.atan2(-d.x, -d.z);
@@ -50,7 +50,7 @@ try {
         const base = r0.slot * 288 + (r0.count - 1) * 6;
         const hx = batch.pos[base], hy = batch.pos[base + 1], hz = batch.pos[base + 2];
         // Unwritten verts sit at zeroed colors (release() zeroes the slot
-        // and claim hands out zeroed memory) — undrawn, so no visual gap.
+        // and claim hands out zeroed memory) - undrawn, so no visual gap.
         const lit = batch.col[base] + batch.col[base + 1] + batch.col[base + 2];
         const g = lit > 0 ? Math.hypot(body.x - hx, body.y - hy, body.z - hz) : 0;
         gaps.push(g);
@@ -70,7 +70,7 @@ try {
   console.log(JSON.stringify(info, null, 1));
   await client.page.screenshot({ path: join(OUT, 'trailgap.png') });
   console.log('wrote shots/trailgap.png');
-  // Weld budget: one frame of travel at bolt speed would read ~0.9m here —
+  // Weld budget: one frame of travel at bolt speed would read ~0.9m here - 
   // the re-pin should hold the tip an order of magnitude under that.
   if (!(info.n >= 10 && info.mean >= 0 && info.mean < 0.6 && info.max < 1.2)) {
     console.log('TRAILGAP: FAIL');

@@ -1,4 +1,4 @@
-// spotBoard — the squad's shared eyes. Per enemy: the last team that had
+// spotBoard - the squad's shared eyes. Per enemy: the last team that had
 // real sight on it, where, and when. A Tribes sightline is ~300m, not the
 // 45m duel band: a bot reports whatever its target scan LOS-verified for
 // the whole squad, and the report decays in a few seconds.
@@ -13,7 +13,7 @@ export class SpotBoard {
 
   constructor(private players: PlayerManager) {}
 
-  /** Feed one bot's verified sightings — the scanVisible passers it
+  /** Feed one bot's verified sightings - the scanVisible passers it
    *  collected this scan cycle (reusing the hunt's own LOS work; a
    *  second march per enemy per think was the build stage's whole cost).
    *  Cloaking burns your callout: the shimmer's whole point is every eye

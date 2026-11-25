@@ -1,4 +1,4 @@
-// __perf() + __renderScan() — live phase budget + staged render breakdown.
+// __perf() + __renderScan() - live phase budget + staged render breakdown.
 import { launchClient, closeClient } from './browser.ts';
 const client = await launchClient('http://localhost:5400/?mode=headhunt&map=rimrock&bots=16');
 try {

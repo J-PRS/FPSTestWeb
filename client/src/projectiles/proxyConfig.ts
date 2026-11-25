@@ -8,7 +8,7 @@ import { WEAPONS, AOE_VFX_SCALE } from '../../../shared/weapons.js';
 import type { ProjectileConfig } from './types.js';
 
 // Proxy grenade: a 1-second belt throw whose trigger bubble inflates to
-// 4m over its whole fuse — the wake IS the weapon. Visually it's a small
+// 4m over its whole fuse - the wake IS the weapon. Visually it's a small
 // pulsing sensor ball; the threat read is the expanding glow, not size.
 const { 32: W } = WEAPONS; // WeaponType.ProxyGrenade
 export const PROXY_CONFIG: ProjectileConfig = {
@@ -29,7 +29,7 @@ export const PROXY_CONFIG: ProjectileConfig = {
   aoeDamage: W.aoeDamage,
   aoeRadius: W.aoeRadius,
   damageColor: '#ffcc44',
-  // Sensor ping trail — faint amber dots, sparse so the throw line reads
+  // Sensor ping trail - faint amber dots, sparse so the throw line reads
   // without smearing the 1s arc.
   trailColors: [
     new THREE.Color(1, 0.8, 0.3),
@@ -49,11 +49,11 @@ export const PROXY_CONFIG: ProjectileConfig = {
   trailScaleMin: 0.6,
   trailScaleMax: 1.3,
   trailRampIn: 0.02,
-  meshColor: 0x55_4A_33, // drab shell — the hot amber glow does the talking
+  meshColor: 0x55_4A_33, // drab shell - the hot amber glow does the talking
   meshType: 'ball',
   glowShell: true,
   glowColor: 0xFF_BB_33,
-  glowOpacity: 0.65, // hotter than a fuse nade — it's a sensor armed to pop
+  glowOpacity: 0.65, // hotter than a fuse nade - it's a sensor armed to pop
   glowScale: 0.8,
   meshRampIn: true,
   meshRampInDuration: 0.04,

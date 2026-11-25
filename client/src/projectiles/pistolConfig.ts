@@ -4,7 +4,7 @@ import { WEAPONS } from '../../../shared/weapons.js';
 
 import type { ProjectileConfig } from './types.js';
 
-// Hold-out pistol: a fast flat slug that reads as a tracer — the mesh IS
+// Hold-out pistol: a fast flat slug that reads as a tracer - the mesh IS
 // the visual (same trick as chaingun, no particle trail).
 export const PISTOL_CONFIG: ProjectileConfig = {
   name: 'pistol',

@@ -1,8 +1,8 @@
 /**
- * Reconnect probe — exercises the grace-token reclaim path over a real
+ * Reconnect probe - exercises the grace-token reclaim path over a real
  * socket: join, capture sessionToken, drop the socket, rejoin with the
  * token, and verify the same identity comes back with a fresh gameState
- * (roster, balls, pickups reconciled — the desync class we closed).
+ * (roster, balls, pickups reconciled - the desync class we closed).
  * Also asserts a WRONG token is rejected.
  *
  * Usage: bun _tools/pvptest/reconnect.ts ws://127.0.0.1:PORT/ws

@@ -17,7 +17,7 @@ const at = (x: number, z: number) => ({ x, y: hmHeight(f, x, z), z });
 const bases = { alpha: at(spec.bases.alpha.x, spec.bases.alpha.z), bravo: at(spec.bases.bravo.x, spec.bases.bravo.z) };
 
 const room = mkRoom({ ...spec, mode: 'ctf', bots: BOTS, botFill: BOTS, bases }, 'ctf', SEED, false, f);
-const WATCH = arg('watch', '');   // tail id, e.g. S-08 — prints pos+dest every 2s
+const WATCH = arg('watch', '');   // tail id, e.g. S-08 - prints pos+dest every 2s
 const dt = 0.05;
 let watchId = '';
 for (let i = 0; i < MINS * 60 * 20; i++) {

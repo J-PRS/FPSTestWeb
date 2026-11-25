@@ -6,7 +6,7 @@ describe('scenario: environmentDamage claims', () => {
     const room = mkRoom({ bots: 1 });
     const p = firstPlayer(room);
     const w = watch(room);
-    pin(room, p.id, { x: 0, y: 31, z: 0 }); // clear spawn protection — it legitimately absorbs hits
+    pin(room, p.id, { x: 0, y: 31, z: 0 }); // clear spawn protection - it legitimately absorbs hits
     p.health = 100;
 
     room.messages.handleMessage(p.id, { type: 'environmentDamage', amount: 900 });
@@ -15,7 +15,7 @@ describe('scenario: environmentDamage claims', () => {
     expect(w.count('playerHit')).toBe(1);
   });
 
-  it('dead reporters get nothing — no damage bookkeeping on a corpse', () => {
+  it('dead reporters get nothing - no damage bookkeeping on a corpse', () => {
     const room = mkRoom({ bots: 1 });
     const p = firstPlayer(room);
     const w = watch(room);

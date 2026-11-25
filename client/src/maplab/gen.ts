@@ -648,13 +648,13 @@ export function lakePass(h: Float32Array, N: number, minFill = 0.006): void {
 
 /** Pitfill - lake's masked cousin: fills only NARROW sealed pits
  *  (boreholes sims leave behind), leaving wide canyons and draining
- *  channels alone. Mask = local blur sits >thresh above the cell —
+ *  channels alone. Mask = local blur sits >thresh above the cell -
  *  a borehole's neighborhood is mostly its rim so blur is high; a
  *  canyon floor's blur includes itself so it stays small. */
 export function pitPass(h: Float32Array, N: number, thresh = 0.06, R = 10): void {
   const f = priorityFlood(h, N);
   const src = h.slice();
-  // Summed-area table: the local-mean mask was O(N²·R²) — ~1s at 513².
+  // Summed-area table: the local-mean mask was O(N²·R²) - ~1s at 513².
   // SAT turns each cell's box mean into 4 lookups regardless of R.
   const sat = new Float64Array((N + 1) * (N + 1));
   for (let z = 0; z < N; z += 1) {
@@ -666,7 +666,7 @@ export function pitPass(h: Float32Array, N: number, thresh = 0.06, R = 10): void
   }
   for (let z = 0; z < N; z += 1) {
     for (let x = 0; x < N; x += 1) {
-      // Clamped box — edge cells get a smaller window, which only blurs
+      // Clamped box - edge cells get a smaller window, which only blurs
       // the mask boundary, not the flood result.
       const x0 = Math.max(0, x - R), x1 = Math.min(N - 1, x + R);
       const z0 = Math.max(0, z - R), z1 = Math.min(N - 1, z + R);
@@ -696,13 +696,13 @@ export function sandPass(h: Float32Array, N: number, dose = 0.02, repose = 0.06,
   }
 }
 
-// Flow toward the steepest sub-repose neighbor — same avalanche
+// Flow toward the steepest sub-repose neighbor - same avalanche
 // rule scree uses, just fed by a sky-dose instead of a cliff.
 // Returns the amount moved this cell.
 function sandCell(src: Float32Array, N: number, z: number, x: number, repose: number): number {
   const i = z * N + x;
   const c = src[i]!;
-  // Wrapped neighbor indices first — values and targets share one table.
+  // Wrapped neighbor indices first - values and targets share one table.
   const nbs = [z * N + (x + 1) % N, z * N + (x - 1 + N) % N,
     ((z + 1) % N) * N + x, ((z - 1 + N) % N) * N + x];
   let k = -1, lo = c;

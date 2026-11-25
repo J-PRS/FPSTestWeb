@@ -1,4 +1,4 @@
-/** Bare worker round-trip probe — does a module Worker even run headed? */
+/** Bare worker round-trip probe - does a module Worker even run headed? */
 import { launchClient, closeClient } from './browser.ts';
 import { upStack } from './env.ts';
 

@@ -1,17 +1,17 @@
 #!/usr/bin/env node
 /**
- * Import-boundary ratchet — client/src must not import server_bun.
+ * Import-boundary ratchet - client/src must not import server_bun.
  *
  * The adjudication layer (PlayerManager, MessageHandler, claim
  * validation, Room* sims) is the moat; a client that imports it ships
  * the working authority to every visitor. The P2P path proved the leak
- * class is real — this gate keeps it from returning silently.
+ * class is real - this gate keeps it from returning silently.
  *
  * Allowlist:
- *   - p2p/host.ts — statically gated behind P2P_ENABLED; its imports are
+ *   - p2p/host.ts - statically gated behind P2P_ENABLED; its imports are
  *     tree-shaken out of prod builds, so the boundary holds where it
  *     matters (the shipped bundle, not the source).
- *   - test files — vitest imports run under the test runner, never in a
+ *   - test files - vitest imports run under the test runner, never in a
  *     shipped bundle.
  *
  *   node utils/_moatcheck.mjs
@@ -35,7 +35,7 @@ const walk = (dir) => {
     const rel = relative(CLIENT, p).replace(/\\/g, '/');
     if (ALLOW.has(rel) || TEST.test(rel)) { continue; }
     const src = readFileSync(p, 'utf8');
-    // Match any import specifier that reaches server_bun — static,
+    // Match any import specifier that reaches server_bun - static,
     // dynamic, or type-only (a leaked type import today is a leaked
     // module tomorrow).
     for (const m of src.matchAll(/(?:from|import)\s*\(?\s*['"]([^'"]*server_bun[^'"]*)['"]/g)) {
@@ -51,4 +51,4 @@ if (hits.length) {
   console.error('[moatcheck] adjudication stays server-side; share code via shared/ or gate it like P2P_ENABLED.');
   process.exit(1);
 }
-console.log('[moatcheck] clean — no ungated client->server_bun imports');
+console.log('[moatcheck] clean - no ungated client->server_bun imports');

@@ -1,12 +1,12 @@
 // Differential conformance fuzzer for the v4 wire lifecycle.
 //
-// The bug class this kills isn't "this join/leave case" — it's EVERY
+// The bug class this kills isn't "this join/leave case" - it's EVERY
 // ordering of joins, leaves, wireId churn, loss, reorder, roster delay
 // and silence against the real encode→decode pair. A seeded op stream
 // drives the room through random state while queue-transports sit
 // between fanout and replicas; after every flush, and in a clean window
 // at the end, each replica's decoded view must equal room truth within
-// wire quantization. Any violation names a bug — the same failure would
+// wire quantization. Any violation names a bug - the same failure would
 // have caught baseline-less deltas, stale-frame pollution, synced
 // fulls, slot-basis reuse and wireId aliasing in one run instead of one
 // bug at a time.
@@ -20,7 +20,7 @@ import { wallNow, wallMs } from '../../src/wallClock.ts';
 import type { PlayerState } from '../../src/types.ts';
 
 /** Swarm config: each seed also randomizes WHICH fault classes run and
- *  at what rate — Groce et al. (ISSTA'12) showed randomized feature
+ *  at what rate - Groce et al. (ISSTA'12) showed randomized feature
  *  subsets find ~42% more distinct bugs per run than everything-on
  *  (fault classes suppress each other's bugs). Everything derives from
  *  the seed, so a failure still replays byte-for-byte. */
@@ -41,7 +41,7 @@ function swarmFor(seed: number): Swarm {
 
 describe('wire conformance fuzz', () => {
   it('replicas converge to room truth under seeded chaos', () => {
-    // Seeds ≥2 run the same op engine with different streams — a fixed
+    // Seeds ≥2 run the same op engine with different streams - a fixed
     // corpus, not a nightly RNG: a failure replays byte-for-byte.
     const SEEDS = [11, 23, 37, 53, 71, 89, 101, 127];
     for (const seed of SEEDS) {
@@ -53,7 +53,7 @@ describe('wire conformance fuzz', () => {
       const teardown = mountFuzzFanout(room, reps, lanes);
 
       let joined = 0;
-      // A silenced socket writes nothing to truth — production mutations
+      // A silenced socket writes nothing to truth - production mutations
       // all come from its own inputs. Mutating it while gated on the 2s
       // heartbeat window is a combination production can't produce.
       const silenced = new Set<string>();
@@ -101,7 +101,7 @@ describe('wire conformance fuzz', () => {
               else if (f === 4) {p.isDead = !p.isDead;}
               else if (f === 5) {p.status = Math.floor(rng() * 16);}
               else { p.skiing = rng() < 0.5 ? 1 : 0; p.jetting = rng() < 0.5 ? 1 : 0; }
-              // Death strips channels/held keys at the kill edge — the
+              // Death strips channels/held keys at the kill edge - the
               // raw flip must model that or corpse-no-channels fires on
               // a state no wire path can produce.
               if (p.isDead) { p.status = 0; p.skiing = 0; p.jetting = 0; }
@@ -109,7 +109,7 @@ describe('wire conformance fuzz', () => {
           }
         } else if (roll < 0.72 && swarm.silence) {
           // Silence: push a player past the 5s heartbeat gate AND age
-          // their lastSent — the fuzz runs in wall-milliseconds, so the
+          // their lastSent - the fuzz runs in wall-milliseconds, so the
           // 2s heartbeat window would never lapse on its own and the
           // player would (legally) stay silent forever. A silenced
           // socket that speaks again resumes normal records.
@@ -129,23 +129,23 @@ describe('wire conformance fuzz', () => {
             }
           }
         } else if (roll < 0.82 && swarm.lossBursts) {
-          // Loss burst: drop the next 1-4 frames on a random replica —
+          // Loss burst: drop the next 1-4 frames on a random replica - 
           // the masked-delta staleness class.
           const lane = lanes[Math.floor(rng() * lanes.length)]!;
           for (let k = 0; k <= Math.floor(rng() * 4) && lane.frames.length > 0; k++) {lane.frames.shift();}
         } else if (roll < 0.9 && swarm.introStamps) {
           // Fresh-spec stamp: a replica re-enters its per-recipient intro
-          // window — exercises rec.full under chaos without a reconnect.
+          // window - exercises rec.full under chaos without a reconnect.
           const rep = reps[Math.floor(rng() * reps.length)]!;
           room.markIntro(rep.id);
         } else if (swarm.reorders) {
-          // Deep reorder: reverse a replica's queued frames — the
+          // Deep reorder: reverse a replica's queued frames - the
           // out-of-order baseline class.
           const lane = lanes[Math.floor(rng() * lanes.length)]!;
           lane.frames.reverse();
         }
         step(room, 1);
-        // Each op drains a random subset of lanes — delivery lag is part
+        // Each op drains a random subset of lanes - delivery lag is part
         // of the model (a replica behind by N frames is a live client
         // on a bad link).
         for (const [i, rep] of reps.entries()) {if (rng() < 0.7) {fuzzDrain(rep, lanes[i]!, rng);}}
@@ -155,7 +155,7 @@ describe('wire conformance fuzz', () => {
       // staggered full record (15-tick window) to land on every replica.
       // The fuzz runs in wall-milliseconds, so the 250ms suppression
       // heartbeat (production's heal path for a lost state-change record)
-      // never lapses on its own — age lastSent per tick to simulate it.
+      // never lapses on its own - age lastSent per tick to simulate it.
       for (let t = 0; t < 20; t++) {
         for (const ls of room.lastSentPositions.values()) {ls.t -= 400;}
         step(room, 1);

@@ -7,7 +7,7 @@ import { wallNow } from '../../src/wallClock.ts';
 import type { ServerMessage } from '../../../shared/protocol.ts';
 
 // Interest-tier hysteresis: a target orbiting a tier boundary must hold
-// its send cadence, not flip update rate tick-to-tick — the receiver's
+// its send cadence, not flip update rate tick-to-tick - the receiver's
 // arrival-interval EMA oscillates instead of settling. Stepping OUT to a
 // slower tier requires 15% past the boundary; stepping IN is instant.
 describe('scenario: interest tier hysteresis', () => {
@@ -43,7 +43,7 @@ describe('scenario: interest tier hysteresis', () => {
 
     const players = room.players.getAllPlayers();
     const tickOnce = (bx: number): void => {
-      // A small z wobble keeps B out of the suppression window — a perfectly
+      // A small z wobble keeps B out of the suppression window - a perfectly
       // still target emits nothing and reads as "skipped" for the wrong reason.
       b.position.x = bx;
       b.position.z = (room.tickSeq % 2) * 2;
@@ -59,16 +59,16 @@ describe('scenario: interest tier hysteresis', () => {
       tickOnce(i % 2 === 0 ? 160 : 140);
       expect(aSeesB).toBe(true);
     }
-    // A real departure (200m > 172.5m) steps out — odd ticks then skip B.
+    // A real departure (200m > 172.5m) steps out - odd ticks then skip B.
     // Past the intro window first: tickSeq-introSeq<20 forces every
     // record full (bypassing tier skips) so a joiner heals masked
-    // deltas fast — that grace is doing its job, not flapping.
+    // deltas fast - that grace is doing its job, not flapping.
     room.introSeq = room.tickSeq - 25;
     tickOnce(200);
     let skipped = 0;
     for (let i = 0; i < 12; i += 1) { tickOnce(200); if (!aSeesB) {skipped += 1;} }
     expect(skipped).toBeGreaterThanOrEqual(3);
-    // Closing again applies instantly — first tick back at 140m carries B.
+    // Closing again applies instantly - first tick back at 140m carries B.
     tickOnce(140);
     expect(aSeesB).toBe(true);
 
@@ -82,7 +82,7 @@ describe('scenario: interest tier hysteresis', () => {
     seat(room, b.id);
     pin(room, a.id, { x: 0, y: 31, z: 0 });
     pin(room, b.id, { x: 700, y: 31, z: 0 }); // tier 8 for the room
-    // The joiner — seated via introPlayers, not the room-wide introSeq.
+    // The joiner - seated via introPlayers, not the room-wide introSeq.
     const c = room.players.addPlayer('JOINER', 'alpha', 'none', 'medium');
     seat(room, c.id);
     pin(room, c.id, { x: 0, y: 31, z: 0 });
@@ -115,7 +115,7 @@ describe('scenario: interest tier hysteresis', () => {
     };
 
     const players = room.players.getAllPlayers();
-    // Head of the window (INTRO_CADENCE_TICKS): every tick — the decode
+    // Head of the window (INTRO_CADENCE_TICKS): every tick - the decode
     // baseline must punch through loss fast.
     for (let i = 0; i < 5; i += 1) {
       b.position.z = (i % 2) * 2; // keep B out of the suppression window
@@ -124,7 +124,7 @@ describe('scenario: interest tier hysteresis', () => {
     }
     expect(cSaw).toBe(5);
     // Tail of the window: the joiner drops to the same tier-8 cadence
-    // as everyone else (~2 of 11 ticks) — a stacked join burst no
+    // as everyone else (~2 of 11 ticks) - a stacked join burst no
     // longer pays full cadence for a whole second per seat.
     const cTail0 = cSaw;
     for (let i = 0; i < 11; i += 1) {
@@ -141,7 +141,7 @@ describe('scenario: interest tier hysteresis', () => {
   });
 
   it('intro gate: a joiner with a swollen outbox holds ticks (not shed); drained once, the normal cap applies', () => {
-    // Fresh seat — gameState + rosters still draining. Tick frames queued
+    // Fresh seat - gameState + rosters still draining. Tick frames queued
     // behind that burst arrive stale or shed at the cap, so the gate
     // reports 'held' instead of 'backlogged' (loss telemetry stays clean).
     const cm = new ConnectionManager();
@@ -162,7 +162,7 @@ describe('scenario: interest tier hysteresis', () => {
     // A mid-session spike past the real cap is a shed, not a hold.
     buffered = 300 * 1024;
     expect(cm.sendBinaryToPlayer('P', frame)).toBe('backlogged');
-    // Re-seat (reclaim) re-arms the gate — the rejoin burst is the same shape.
+    // Re-seat (reclaim) re-arms the gate - the rejoin burst is the same shape.
     cm.register('P', {
       readyState: 1,
       send: () => { sent += 1; return 1; },

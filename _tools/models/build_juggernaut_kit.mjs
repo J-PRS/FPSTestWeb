@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Juggernaut from analytic primitives. Each primitive (frustum, ellipsoid,
-// rounded box) is tessellated as its OWN flat-shaded plate — armor plates
+// rounded box) is tessellated as its OWN flat-shaded plate - armor plates
 // don't melt into each other. An earlier SDF smooth-union version welded
 // the legs into a skirt and sawtoothed every material seam; plates rigidly
 // follow their bone, which is also how armor actually articulates.
@@ -25,7 +25,7 @@ const cone = (a, b, r1, r2, bone, mat) => P.push({ t: 'cone', a, b, r1, r2, bone
 const box = (c, h, r, bone, mat) => P.push({ t: 'box', c, h, r, bone, mat });
 const ell = (c, r, bone, mat) => P.push({ t: 'ell', c, r, bone, mat });
 
-// KIT: Phantom-Brigade-style subassemblies — each body slot is a
+// KIT: Phantom-Brigade-style subassemblies - each body slot is a
 // part function emitting a designed assembly (shell + rim + fittings),
 // not a scatter of loose primitives. Swap a part = swap the function.
 const boot = (s, sx) => {
@@ -46,7 +46,7 @@ const thighAssy = (s, sx) => {
   box([sx * 0.27, -0.04, 0.78], [0.07, 0.1, 0.16], 0.03, 'thigh_' + s, ARMOR);
 };
 const pauldron = (s, sx) => {
-  // shell + under-rim + top plate + bolt stud — a designed assembly
+  // shell + under-rim + top plate + bolt stud - a designed assembly
   ell([sx * 0.44, 0.01, 1.58], [0.27, 0.28, 0.22], 'clavicle_' + s, ARMOR);
   cone([sx * 0.34, 0.0, 1.48], [sx * 0.52, 0.02, 1.44], 0.24, 0.26, 'clavicle_' + s, DARK);
   box([sx * 0.42, 0.02, 1.78], [0.18, 0.18, 0.07], 0.04, 'clavicle_' + s, ARMOR);
@@ -99,7 +99,7 @@ const unit = (a) => { const l = Math.hypot(...a) || 1; return a.map(v => v / l);
 const add3 = (a, b) => [a[0] + b[0], a[1] + b[1], a[2] + b[2]];
 const mul3 = (a, s) => [a[0] * s, a[1] * s, a[2] * s];
 
-// Triangle soup per material — each entry {p:[x,y,z], n:[x,y,z], bone, mat}
+// Triangle soup per material - each entry {p:[x,y,z], n:[x,y,z], bone, mat}
 // positions/normals in Blender frame; converted at GLB write.
 const groups = [[], [], []];
 const TAU = Math.PI * 2;
@@ -131,14 +131,14 @@ function meshCone(a, b, r1, r2, bone, mat, N = 10) {
     tri(ra[i], ra[j], rb[j], bone, mat);
     tri(ra[i], rb[j], rb[i], bone, mat);
   }
-  // caps — fan around centre, skipped when the end tapers to a point
+  // caps - fan around centre, skipped when the end tapers to a point
   if (r1 > 0.01) {for (let i = 0; i < N; i++) {tri(a, ra[(i + 1) % N], ra[i], bone, mat);}}
   if (r2 > 0.01) {for (let i = 0; i < N; i++) {tri(b, rb[i], rb[(i + 1) % N], bone, mat);}}
 }
 
 // Corner-chamfered box: faces stay flat but every corner is truncated
 // into a triangle, so plates stop reading as literal cubes. `ch` is the
-// chamfer depth — larger on the carapace, small on sabatons.
+// chamfer depth - larger on the carapace, small on sabatons.
 function meshBox(c, h, ch, bone, mat) {
   const [cx, cy, cz] = c, [hx, hy, hz] = h;
   const k = Math.min(ch, Math.min(hx, hy, hz) * 0.9);
@@ -252,7 +252,7 @@ function accessor(typed, componentType, type, count, extra = {}) {
   return gltf.accessors.length - 1;
 }
 
-// Rigid plates interpenetrate at joints — looking into an overlap shows
+// Rigid plates interpenetrate at joints - looking into an overlap shows
 // a plate's BACK face, which single-sided culling drops. DoubleSide.
 for (const m of gltf.materials ?? []) {m.doubleSided = true;}
 

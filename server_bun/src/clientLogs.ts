@@ -1,5 +1,5 @@
 /**
- * clientLogs — client log shipping + log rotation. POST /client-log
+ * clientLogs - client log shipping + log rotation. POST /client-log
  * appends to logs/client.log and fans WARN/ERROR lines out to
  * client_warning.log / client_error.log. rotateLogs() runs at boot so
  * each file always reflects the build that produced it.
@@ -51,7 +51,7 @@ function archiveOldLogs(): void {
 
 export { rotateLogIfBig } from './logRotate.ts';
 
-/** Per-IP append throttle — bodies cap at 512KB each, but nothing else
+/** Per-IP append throttle - bodies cap at 512KB each, but nothing else
  *  stopped one caller from filling logs/ at line speed. 20 posts/min is
  *  generous for a browser that ships a handful of warns per session. */
 const postIps = new Map<string, { count: number; start: number }>();
@@ -67,7 +67,7 @@ function postThrottleAllow(ip: string): boolean {
 export async function clientLogRoute(req: Request, cors: (body: BodyInit | null, init?: ResponseInit) => Response, ip = '', dir = LOGS_DIR): Promise<Response> {
   try {
     if (!postThrottleAllow(ip)) {return cors('Too many posts', { status: 429 });}
-    // Declared size first — a lied/missing header still hits the real
+    // Declared size first - a lied/missing header still hits the real
     // cap below, but an honest giant never buffers into memory.
     const contentLength = Number(req.headers.get('content-length') ?? 0);
     if (contentLength > 512 * 1024) {
@@ -78,7 +78,7 @@ export async function clientLogRoute(req: Request, cors: (body: BodyInit | null,
       return cors('Too large', { status: 413 });
     }
     mkdirSync(dir, { recursive: true });
-    // Boot-time rotate leaves a long-lived server with one forever log —
+    // Boot-time rotate leaves a long-lived server with one forever log - 
     // roll it mid-run too. statSync per post is fine: posts are IP-throttled.
     const logPath = join(dir, 'client.log');
     rotateLogIfBig(logPath);

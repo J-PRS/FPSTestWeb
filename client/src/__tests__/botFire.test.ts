@@ -1,5 +1,5 @@
 /* oxlint-disable vitest/no-conditional-in-test -- table/fuzz harness: branchy drives and ?? fallbacks ARE the test logic */
-// Bot fire integrity — "bots are legal players" means their trigger
+// Bot fire integrity - "bots are legal players" means their trigger
 // pull must spawn REAL projectiles in the same pipeline as the player's
 // shells. These tests prove the actual gun leaves the barrel: pellet
 // counts, muzzle speed, gravity, shooter attribution, and that the
@@ -91,7 +91,7 @@ describe('bot real-weapon fire', (): void => {
     }
   });
 
-  it('shell speed and gravity match the weapon table — no invented ballistics', (): void => {
+  it('shell speed and gravity match the weapon table - no invented ballistics', (): void => {
     // Force a known weapon: loadout primary at close-mid band.
     const c = ctx();
     const bot = fakeBot(0);
@@ -123,13 +123,13 @@ describe('bot real-weapon fire', (): void => {
     expect(fired, 'a pellet loadout exists and fanned').toBe(true);
   });
 
-  it('melee range never spawns a shell — it resolves as a legal melee swing', (): void => {
+  it('melee range never spawns a shell - it resolves as a legal melee swing', (): void => {
     const c = ctx();
     c.fire.resolveShot(fakeBot(0), 'e1', aimAt(1, 0, 0));
     expect(c.projectiles.length).toBe(0);
   });
 
-  it('connected rooms never spawn local shells — the claim path owns attribution', (): void => {
+  it('connected rooms never spawn local shells - the claim path owns attribution', (): void => {
     const c = ctx(true); // online
     c.fire.resolveShot(fakeBot(0), 'e1', aimAt(30, 1.6, 0));
     expect(c.projectiles.length).toBe(0);
@@ -137,7 +137,7 @@ describe('bot real-weapon fire', (): void => {
 
   it('kill claims carry the real weapon id through to the kill feed', (): void => {
     const c = ctx();
-    // claimShot gates on `instanceof GameBot` — borrow its prototype.
+    // claimShot gates on `instanceof GameBot` - borrow its prototype.
     const victim = Object.setPrototypeOf({
       pos: new THREE.Vector3(1, 0, 0),
       isDead: false,
@@ -162,6 +162,6 @@ describe('bot real-weapon fire', (): void => {
     const [p] = c.projectiles;
     expect(p).toBeInstanceOf(Projectile);
     expect(getWeaponStats(bot.loadout!.belt).speed).toBeGreaterThan(0);
-    expect(p!.vel.y).toBeGreaterThan(0); // ballistic arc — pitched up
+    expect(p!.vel.y).toBeGreaterThan(0); // ballistic arc - pitched up
   });
 });

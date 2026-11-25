@@ -6,10 +6,10 @@ import type { ServerMessage } from '../../../shared/protocol.ts';
 // The simmed-intent flood gate (CombatHandler.simmedFireTimes): a rolling
 // 1s window admits 20 intents; a macro firing past it rejects instead of
 // spawning shells. This stands between "paused-tab input bunch" and a
-// real fire-rate macro — the claim path's cadence law, rebuilt on the
+// real fire-rate macro - the claim path's cadence law, rebuilt on the
 // only evidence left: arrival rate at the intent endpoint.
 
-const GUN = 3; // Chaingun — simmed, open to every class
+const GUN = 3; // Chaingun - simmed, open to every class
 
 function spyRejects(room: ReturnType<typeof mkRoom>, pid: string): ServerMessage[] {
   const out: ServerMessage[] = [];
@@ -45,7 +45,7 @@ describe('scenario: intent flood gate', () => {
     const rejects = spyRejects(room, a.id);
     // Two gates: the flat 20/s flood bound AND the per-weapon cadence law
     // (CombatHandler.fireWindows: ceil(1000/(interval*850))+2). Chaingun's
-    // 0.09s interval caps at 15 admits — derive it, don't magic-number it.
+    // 0.09s interval caps at 15 admits - derive it, don't magic-number it.
     const interval = WEAPON_FIRE_INTERVAL_S[WeaponType.Chaingun]!;
     const cadenceAdmits = Math.ceil(1000 / (interval * 850)) + 2 - 1;
     const expected = Math.min(20, cadenceAdmits);

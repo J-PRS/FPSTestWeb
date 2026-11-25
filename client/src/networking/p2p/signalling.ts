@@ -1,7 +1,7 @@
 /**
  * WebRTC handshake over the server's /rtc relay. The relay shuttles opaque
  * envelopes between the two members of a room; the first member hosts.
- * Returns an open RTCDataChannel ('game') — after this, the server is out
+ * Returns an open RTCDataChannel ('game') - after this, the server is out
  * of the loop entirely.
  */
 
@@ -17,7 +17,7 @@ interface SignalMsg { t: string; sdp?: string; ice?: RTCIceCandidateInit; host?:
 
 /** The two lanes, same split the dedicated-RTC path uses (tiers.ts):
  *  'game' unordered/bounded-retransmit carries volatile seq'd binary
- *  (position frames, tick frames — a retransmitted stale tick is worse
+ *  (position frames, tick frames - a retransmitted stale tick is worse
  *  than a dropped one); 'ctrl' reliable+ordered carries JSON. A single
  *  ordered channel head-of-line blocks every position update behind a
  *  lost packet's retransmit. */
@@ -38,7 +38,7 @@ export function connectP2P(opts: { signalUrl: string; timeoutMs?: number }): Pro
       const p = new RTCPeerConnection(RTC_CONFIG);
       p.addEventListener('icecandidate', (e): void => { if (e.candidate) {send({ t: 'ice', ice: e.candidate.toJSON() });} });
       p.addEventListener('connectionstatechange', (): void => {
-        if (p.connectionState === 'failed') {fail(new Error('ICE failed — NAT unroutable'));}
+        if (p.connectionState === 'failed') {fail(new Error('ICE failed - NAT unroutable'));}
       });
       return p;
     };
@@ -60,14 +60,14 @@ export function connectP2P(opts: { signalUrl: string; timeoutMs?: number }): Pro
         switch (msg.t) {
           case 'role': {
             isHost = Boolean(msg.host);
-            // The host must outwait the guest — a 15s handshake timeout here
+            // The host must outwait the guest - a 15s handshake timeout here
             // killed the room's signalling socket for anyone arriving late.
             // Guests keep the deadline: their join either works fast or not.
             if (isHost) {clearTimeout(timeout);}
             break;
           }
           case 'peer': {
-            // Second member arrived — host makes the offer
+            // Second member arrived - host makes the offer
             pc = newPc();
             armChannel(pc.createDataChannel('game', { ordered: false, maxRetransmits: 2 }));
             armChannel(pc.createDataChannel('ctrl')); // reliable+ordered
@@ -94,7 +94,7 @@ export function connectP2P(opts: { signalUrl: string; timeoutMs?: number }): Pro
             break;
           }
           case 'peer-left': {
-            // Host waits for the next guest — the first join attempt may be
+            // Host waits for the next guest - the first join attempt may be
             // the friend retrying after a failed hole punch.
             if (isHost) { try { pc?.close(); } catch { /* gone */ } pc = null; break; }
             fail(new Error('peer left during handshake'));
@@ -109,7 +109,7 @@ export function connectP2P(opts: { signalUrl: string; timeoutMs?: number }): Pro
     };
 
     ws.addEventListener('message', async (ev): Promise<void> => {
-      // A malformed signal frame must not kill the handshake — an exception
+      // A malformed signal frame must not kill the handshake - an exception
       // inside this async listener surfaces as an unhandled rejection and
       // silently aborts ICE relay.
       // oxlint-disable-next-line init-declarations -- assigned later

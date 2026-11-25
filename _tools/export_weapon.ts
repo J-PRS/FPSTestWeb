@@ -26,7 +26,7 @@ await page.waitForFunction('window.__ready === true', { timeout: 120_000 });
 const glbs = await page.evaluate('window.__glb') as Record<string, string>;
 const b64 = glbs[wt];
 if (!b64) {
-  console.error(`no GLB for weapon type ${wt} — got keys: ${Object.keys(glbs).join(',')}`);
+  console.error(`no GLB for weapon type ${wt} - got keys: ${Object.keys(glbs).join(',')}`);
   await browser.close();
   process.exit(1);
 }

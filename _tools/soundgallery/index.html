@@ -51,7 +51,7 @@
   .bg2{background:none;border:1px solid var(--line);color:var(--dim);border-radius:8px;font:inherit;padding:6px 12px;cursor:pointer}
   #now{position:absolute;right:16px;bottom:2px;color:var(--dim);font-size:10px;pointer-events:none;max-width:40%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   @media (max-width:700px){td.lh{min-width:60px;max-width:140px}.text{display:none}input[type=search]{width:100px}}
-  /* fat-finger guard: queue buttons are too easy to tap by accident on touch —
+  /* fat-finger guard: queue buttons are too easy to tap by accident on touch - 
      hide them; play-all/queue stays a desktop workflow */
   @media (pointer:coarse){button[data-a=q]{display:none}.cell button{height:26px}}
 </style></head><body>
@@ -61,7 +61,7 @@
     <button data-tab="vgs" class="on">VGS</button>
     <button data-tab="announcer">ANNOUNCER</button>
   </div>
-  <input type="search" id="q" placeholder="filter…">
+  <input type="search" id="q" placeholder="filter...">
   <div id="chips"></div>
   <span id="now"></span>
 </header>

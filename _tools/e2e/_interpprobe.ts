@@ -2,7 +2,7 @@ import { launchClient, closeClient } from './browser.ts';
 
 const c = await launchClient(`http://localhost:5400/s/dualtest4?server=localhost:8000&mode=ctf&bots=8`);
 await c.waitFor(`window.__test && window.__test.networkManager && window.__test.networkManager.isConnected()`, 45000);
-console.log('seated — polling sim/converge internals');
+console.log('seated - polling sim/converge internals');
 const dump = async (): Promise<void> => {
   const s = await c.page.evaluate(`(() => {
     const now = Date.now();

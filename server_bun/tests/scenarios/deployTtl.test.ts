@@ -9,7 +9,7 @@ describe('scenario: deployable lifetimes', () => {
     freeze(room, bot.id, { x: 0, y: 31, z: 0 });
     room.deployables.handleDeploy(bot.id, 'turret', { x: 10, y: 31, z: 0 });
     expect(w.count('deploySpawn')).toBe(1);
-    step(room, 3580); // 179s — still standing
+    step(room, 3580); // 179s - still standing
     expect(room.deployables.snapshot().length).toBe(1);
     step(room, 30); // past 180s
     expect(room.deployables.snapshot().length).toBe(0);

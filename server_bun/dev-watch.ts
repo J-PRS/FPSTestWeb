@@ -1,7 +1,7 @@
 // oxlint-disable no-console,no-void -- CLI script: console is the output
 // channel, void marks intentional fire-and-forget promises.
 /**
- * Dev runner: `bun dev-watch.ts` — bun's own --watch only follows imports
+ * Dev runner: `bun dev-watch.ts` - bun's own --watch only follows imports
  * under its entry dir, so shared/ changes never restart the server even
  * though they're protocol-critical. This wrapper spawns the server and
  * restarts the child when any file under ../shared (or ./src) changes.
@@ -14,7 +14,7 @@ import { watch } from 'fs';
 import { execFileSync } from 'node:child_process';
 
 const DIRS = ['src', '../shared'];
-const DEBOUNCE_MS = 5000; // was 150, then 1000, then 30000 — 5s batches a quick edit burst into one restart while staying snappy for dev iteration
+const DEBOUNCE_MS = 5000; // was 150, then 1000, then 30000 - 5s batches a quick edit burst into one restart while staying snappy for dev iteration
 
 const say = (s: string): void => { // oxlint-disable-next-line no-console
   console.log(`[35m${s}[0m`);
@@ -29,11 +29,11 @@ const STATE_PORT = PORT + 1;
 const STATE_URL = `http://127.0.0.1:${STATE_PORT}/state`;
 
 // In-memory seat carryover: the child PUTs its player seats on graceful
-// shutdown and GETs them back on boot — restarts keep players where they
+// shutdown and GETs them back on boot - restarts keep players where they
 // were with no disk writes. The blob dies with the watcher, which is
 // also exactly when you want a clean slate.
 let savedState: unknown = null;
-// Armed restart deadline — the client polls /restart so its dev HUD can
+// Armed restart deadline - the client polls /restart so its dev HUD can
 // count down "server restart in Ns" during debounce+drain instead of the
 // socket dying as a surprise. 0 = nothing pending.
 let restartAt = 0;
@@ -60,7 +60,7 @@ try {
   });
   say(`[dev-watch] seat handoff on :${STATE_PORT} (in-memory)`);
 } catch {
-  say(`[dev-watch] seat handoff unavailable — :${STATE_PORT} busy, restarts re-spawn at base`);
+  say(`[dev-watch] seat handoff unavailable - :${STATE_PORT} busy, restarts re-spawn at base`);
 }
 
 let bootAt = 0;
@@ -90,19 +90,19 @@ function boot(): void {
   });
   // Crash or /dev/shutdown outside a restart(): dev means "server is up",
   // so a dead child respawns. restart() itself serializes its own boot.
-  // A child that dies in <3s never bound (EADDRINUSE) — two in a row means
+  // A child that dies in <3s never bound (EADDRINUSE) - two in a row means
   // the port is squatted, not a crash: name the squatter and ask, don't
   // spin a respawn loop spewing the same bind error forever.
   void child.exited.then(() => {
     if (restarting || child!.exitCode === null) {return;}
-    // 9 = child burned the full bind-retry budget against a live squatter —
+    // 9 = child burned the full bind-retry budget against a live squatter -
     // crash-respawning it just re-runs the same 20s failure loop forever.
     if (child!.exitCode === 9) { void portConflict(); return; }
     if (Date.now() - bootAt < 3000) {
       bindFails += 1;
-      if (bindFails >= 2) { void portConflict(); return; } // don't respawn — wait for portConflict to resolve
+      if (bindFails >= 2) { void portConflict(); return; } // don't respawn - wait for portConflict to resolve
     } else {bindFails = 0;}
-    say(`[dev-watch] server exited (code ${child!.exitCode}) — respawning`);
+    say(`[dev-watch] server exited (code ${child!.exitCode}) - respawning`);
     boot();
     return undefined;
   });
@@ -124,7 +124,7 @@ function portOwner(): { pid: number; name: string } | null {
         } catch { return { pid, name: `pid ${pid}` }; }
       }
     }
-  } catch { /* netstat missing — report nothing rather than guess */ }
+  } catch { /* netstat missing - report nothing rather than guess */ }
   return null;
 }
 
@@ -163,29 +163,29 @@ async function portConflict(): Promise<void> {
   try {
     let owner = portOwner();
     if (!owner) {
-      say(`[dev-watch] :${PORT} busy but no LISTENING owner — waiting 2s for release...`);
+      say(`[dev-watch] :${PORT} busy but no LISTENING owner - waiting 2s for release...`);
       await new Promise((r) => setTimeout(r, 2000));
       owner = portOwner();
       if (!owner) {
-        say(`[dev-watch] :${PORT} still busy (TIME_WAIT?) — save a file or rerun to retry`);
+        say(`[dev-watch] :${PORT} still busy (TIME_WAIT?) - save a file or rerun to retry`);
         bindFails = 0;
         return;
       }
     }
-    say(`[dev-watch] :${PORT} is held by ${owner.name} (pid ${owner.pid}) — the server can't bind.`);
+    say(`[dev-watch] :${PORT} is held by ${owner.name} (pid ${owner.pid}) - the server can't bind.`);
     if (await ask(`[dev-watch] kill ${owner.name}? [y/N] `) === 'y' && await killOwner(owner)) {
-      say(`[dev-watch] ${owner.name} killed — waiting for port release...`);
+      say(`[dev-watch] ${owner.name} killed - waiting for port release...`);
       await new Promise((r) => setTimeout(r, 2000));
       bindFails = 0;
       boot();
     } else {
       bindFails = 0;
-      say('[dev-watch] leaving it alone — rechecking every 30s in case it drains');
-      // Headless runs can't answer the prompt (stdin EOF = no) — poll the
+      say('[dev-watch] leaving it alone - rechecking every 30s in case it drains');
+      // Headless runs can't answer the prompt (stdin EOF = no) - poll the
       // port so a squatter that eventually exits still hands the seat back.
       const poll = setInterval(() => {
-        if (child?.exitCode === null) {clearInterval(poll); return;} // a child already bound — stop watching
-        if (portOwner() === null) {clearInterval(poll); say('[dev-watch] :8000 freed — booting'); boot();}
+        if (child?.exitCode === null) {clearInterval(poll); return;} // a child already bound - stop watching
+        if (portOwner() === null) {clearInterval(poll); say('[dev-watch] :8000 freed - booting'); boot();}
       }, 30_000);
       poll.unref?.();
     }
@@ -195,7 +195,7 @@ async function portConflict(): Promise<void> {
 }
 
 // Graceful stop before the hard kill: on Windows kill() is TerminateProcess
-// — no SIGTERM — so the child's close frames ('server restarting' → the
+// - no SIGTERM - so the child's close frames ('server restarting' → the
 // client banner) never leave without this door. 1s drain budget, then kill.
 async function drain(): Promise<void> {
   try {
@@ -204,13 +204,13 @@ async function drain(): Promise<void> {
       new Promise((r) => setTimeout(r, 1000)),
     ]);
     if (child) {await Promise.race([child.exited, new Promise((r) => setTimeout(r, 800))]);}
-  } catch { /* server not answering — kill() is the fallback anyway */ }
+  } catch { /* server not answering - kill() is the fallback anyway */ }
 }
 
 async function restart(): Promise<void> {
   if (restarting) { pending = true; return; }
   restarting = true;
-  say('[dev-watch] restart — shared/ or src/ changed');
+  say('[dev-watch] restart - shared/ or src/ changed');
   await drain();
   if (child && child.exitCode === null) {child.kill();}
   await child?.exited;
@@ -231,4 +231,4 @@ for (const dir of DIRS) {
 }
 
 boot();
-say(`[dev-watch] watching ${DIRS.join(', ')} — editing shared/ restarts the server`);
+say(`[dev-watch] watching ${DIRS.join(', ')} - editing shared/ restarts the server`);

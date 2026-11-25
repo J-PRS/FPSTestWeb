@@ -265,7 +265,7 @@ describe('DemoSerializer round-trip', () => {
 });
 
 describe('demoHmap helpers', () => {
-  // 16² gradient field: height rises eastward — easy to check by hand.
+  // 16² gradient field: height rises eastward - easy to check by hand.
   function makeField(): Heightfield {
     const data = new Uint8Array(16 * 16);
     for (let z = 0; z < 16; z++) for (let x = 0; x < 16; x++) {data[z * 16 + x] = x * 16;}
@@ -279,7 +279,7 @@ describe('demoHmap helpers', () => {
     expect(hm.srcHash).toBe(hmapFingerprint(field));
     const coarse = hmapToField(hm);
     // Interior sample on a gradient rising ~15m per output cell: the
-    // honest bound is ~half a cell span — the fallback preserves shape,
+    // honest bound is ~half a cell span - the fallback preserves shape,
     // not survey data.
     const x = 400, z = 700;
     expect(Math.abs(hmHeight(coarse, x, z) - hmHeight(field, x, z))).toBeLessThan(10);

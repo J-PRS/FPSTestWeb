@@ -5,7 +5,7 @@ import { RIG_MANIFEST } from './playerClips.js';
 import type { PlayerModelVariant } from './PlayerModel.js';
 
 // SkeletonUtils.clone runs ~10-30ms synchronously the first time a rig
-// variant is copied — a remote joining mid-match pays it on that frame
+// variant is copied - a remote joining mid-match pays it on that frame
 // (the w:player worst-spike in the perf flame). The pool pre-clones each
 // armor-class rig during boot warmup; joins grab a clone off the shelf,
 // and the shelf refills on a macrotask.

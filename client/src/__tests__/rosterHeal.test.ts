@@ -17,7 +17,7 @@ describe('roster heal primitives', (): void => {
     const e = nm.getPlayers().get('p1')!;
     expect(e.health).toBe(80);
     expect(e.position).toEqual(pt(1, 2, 3));
-    // Vec fields clone out of shared defaults — a second member must not
+    // Vec fields clone out of shared defaults - a second member must not
     // inherit p1's numbers through an aliased literal.
     nm.upsertRemotePlayer('p2', { health: 50 });
     // Fresh members default to y=500 sky-spawn until a position record lands.
@@ -26,7 +26,7 @@ describe('roster heal primitives', (): void => {
 
   it('never mints the local player, and partial patches preserve fields', (): void => {
     const nm = mk();
-    // localPlayerId is unset until connect — a patch must still reject ''.
+    // localPlayerId is unset until connect - a patch must still reject ''.
     nm.upsertRemotePlayer('', { health: 1 });
     expect(nm.getPlayers().size).toBe(0);
     nm.upsertRemotePlayer('p1', { health: 80, isDead: false });

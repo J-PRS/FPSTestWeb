@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 """
-simsand.py — Phase 3 of sim-sculpted terrain: GRANULAR FLOW (SAND).
+simsand.py - Phase 3 of sim-sculpted terrain: GRANULAR FLOW (SAND).
 
 Simulates pouring sand onto a terrain. Sand flows downhill where the slope
 exceeds the angle of repose (~30deg), settling in bowls and creating scree
-aprons at cliff bases. Unlike water (which erodes), sand DEPOSITS — it
+aprons at cliff bases. Unlike water (which erodes), sand DEPOSITS - it
 fills depressions and smooths steep faces.
 
 Reads a .bin (8-byte LE w,h + uint8 grid), writes a .bin. Reads sibling

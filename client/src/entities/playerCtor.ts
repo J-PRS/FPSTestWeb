@@ -5,7 +5,7 @@ import type { Player } from './Player.js';
 import type { SkillsCtx } from './player/skills.js';
 import type { PlayerInputHandlers } from './player/input.js';
 
-// Constructor wire-up — the two ctx objects the Player ctor hands
+// Constructor wire-up - the two ctx objects the Player ctor hands
 // PlayerSkills/PlayerInput. Pulled out so the ctor reads as field
 // declarations, not a page of closures.
 
@@ -72,7 +72,7 @@ export function buildInputCtx(p: Player): PlayerInputHandlers {
     toggleCamera: (): void => {
       p.thirdPerson = !p.thirdPerson;
       p.model?.setVisible(p.thirdPerson && !p.isDead);
-      // Own bubble exists for spectators/remote eyes only — FP is the
+      // Own bubble exists for spectators/remote eyes only - FP is the
       // gun shell + vignette, so it flips with the camera toggle.
       p.status.syncBubbleVisibility();
     },

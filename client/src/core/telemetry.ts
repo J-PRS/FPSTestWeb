@@ -1,12 +1,12 @@
 import { registerDiag } from './fxDiag.js';
 
-// Deep telemetry — the flight recorder. The counter canaries say THAT a
+// Deep telemetry - the flight recorder. The counter canaries say THAT a
 // class fired; the journal says WHAT the wire carried when it did. Heavy
 // for a shipped build (rings alloc + per-message work), so it only arms
-// on ?telemetry=deep — every call site is a one-line no-op otherwise.
+// on ?telemetry=deep - every call site is a one-line no-op otherwise.
 //
 // Consumers: window.__telemetry.dump() (MCP/headless pulls a JSON blob),
-// Alt+Q's collectDiag section (ring tails only — a paste shows the last
+// Alt+Q's collectDiag section (ring tails only - a paste shows the last
 // corrections/drifts, not the whole 4000-entry buffer).
 export const telemetry = {
   enabled: false,
@@ -42,7 +42,7 @@ export function recHit(shooter: string, target: string, dmg: number, predicted: 
   push(telemetry.hits, { t: performance.now(), shooter, target, dmg, predicted });
 }
 
-/** Per-type census over the last `spanMs` of the inbound ring — wire
+/** Per-type census over the last `spanMs` of the inbound ring - wire
  *  traffic shape per second without dumping the whole journal. */
 export function wireRates(spanMs: number): Record<string, number> {
   const cut = performance.now() - spanMs;
@@ -59,7 +59,7 @@ export function telemetryDump(): Record<string, unknown> {
   };
 }
 
-/** ?telemetry=deep arms the recorder + installs window.__telemetry —
+/** ?telemetry=deep arms the recorder + installs window.__telemetry - 
  *  kept out of main.ts (size-pinned): call sites gate on
  *  telemetry.enabled directly. */
 export function armTelemetry(): void {
@@ -68,7 +68,7 @@ export function armTelemetry(): void {
   window.__telemetry = { enabled: telemetry.enabled, dump: telemetryDump };
 }
 
-// Alt+Q / __trailDump tail — rings bounded in the section, the full
+// Alt+Q / __trailDump tail - rings bounded in the section, the full
 // journal is __telemetry.dump() only.
 registerDiag('telemetry', () => telemetry.enabled ? {
   telemetry: {

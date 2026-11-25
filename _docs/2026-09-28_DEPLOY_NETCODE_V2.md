@@ -1,4 +1,4 @@
-# Netcode v2 — deployment guide
+# Netcode v2 - deployment guide
 
 How to run the three-tier transport stack (WebTransport → WebRTC → WebSocket)
 in production.
@@ -20,29 +20,29 @@ FPS_WT_PORT=9443              # QUIC listener (omit to disable WT)
 FPS_WT_CERT=certs/server.crt  # TLS cert for QUIC (required for WT)
 FPS_WT_KEY=certs/server.key
 FPS_ICE_SERVERS=stun:stun.l.google.com:19302,turn:turn.example.com:3478?username=u&credential=p
-FPS_SECRET=<random>           # HMAC key for playerId claims — set it!
+FPS_SECRET=<random>           # HMAC key for playerId claims - set it!
 FPS_ADMIN_TOKEN=<random>      # admin API
 FPS_SERVER_NAME=KRIBES-1
 FPS_SERVER_REGION=us-east
 ```
 
 `FPS_ICE_SERVERS` is a comma-separated list served at `/rtcconfig` and fed
-straight into `RTCPeerConnection` — accepts `stun:`/`turn:`/`turns:` URLs with
+straight into `RTCPeerConnection` - accepts `stun:`/`turn:`/`turns:` URLs with
 optional `?username=&credential=` suffixes.
 
 ## Certificates
 
 - **WT (browser, real internet):** QUIC requires a publicly-trusted cert.
-  `serverCertificateHashes` pinning only works for certs ≤14 days — fine for
+  `serverCertificateHashes` pinning only works for certs ≤14 days - fine for
   dev (`certs/dev.crt`), not production. Point a subdomain at the server, get
   Let's Encrypt via Caddy/certbot, set `FPS_WT_CERT`/`FPS_WT_KEY` to the
   real pair.
-- **RTC:** no cert needed — DTLS is internal, ICE handles auth.
+- **RTC:** no cert needed - DTLS is internal, ICE handles auth.
 - **WS/HTTP:** TLS is NOT required for ws:// on a real deployment (browsers
   allow ws over http), but if you serve the page over HTTPS you must use
-  `wss://` — put Caddy/nginx in front terminating TLS → proxy to `FPS_PORT`.
+  `wss://` - put Caddy/nginx in front terminating TLS → proxy to `FPS_PORT`.
 
-## TURN (coturn) — only for hostile NATs (~10-20% of players)
+## TURN (coturn) - only for hostile NATs (~10-20% of players)
 
 ```bash
 apt install coturn
@@ -62,15 +62,15 @@ lt-cred-mech
 
 Then `FPS_ICE_SERVERS=stun:stun.l.google.com:19302,turn:<your-ip>:3478?username=kribes&credential=<password>`.
 
-TURN relays ALL game traffic for relayed peers — budget ~60-100 kbps per
+TURN relays ALL game traffic for relayed peers - budget ~60-100 kbps per
 relayed player. Watch `/metrics` `tiers{}` to see how many RTC peers land.
 
 ## Health & observability
 
-- `GET /health` — liveness
-- `GET /metrics` — uptime, players, rooms, joins/leaves, `tiers{ws,wt,rtc,other}`,
-  `tickLagMs{avg,max}` — alert on tickLagMs p95 > 20.
-- `GET /rooms`, `GET /serverinfo` — lobby/server browser data.
+- `GET /health` - liveness
+- `GET /metrics` - uptime, players, rooms, joins/leaves, `tiers{ws,wt,rtc,other}`,
+  `tickLagMs{avg,max}` - alert on tickLagMs p95 > 20.
+- `GET /rooms`, `GET /serverinfo` - lobby/server browser data.
 
 ## Failure behavior
 

@@ -1,5 +1,5 @@
 /**
- * Shared projectile ballistics — the minimal swept-segment core both the
+ * Shared projectile ballistics - the minimal swept-segment core both the
  * server sim and any offline/test harness run. The client renderer keeps
  * its own THREE-bound Projectile with meshes and trails; this file is the
  * physics truth: where the shell IS, not how it looks.
@@ -18,7 +18,7 @@ export interface SimProjectile {
 }
 
 /** Integrate one step: gravity on vel.y, then pos += vel*dt.
- *  Returns the start-of-step position for swept checks — `into` reuses
+ *  Returns the start-of-step position for swept checks - `into` reuses
  *  a caller scratch (consumed synchronously, never retained). */
 export function projStep(p: SimProjectile, dt: number, gravity: number, into?: Vec3): Vec3 {
   const from = into ?? { x: 0, y: 0, z: 0 };
@@ -73,7 +73,7 @@ export function segCapsuleDist(a: Vec3, b: Vec3, cx: number, cy0: number, cy1: n
   return (px * px + py * py + pz * pz) ** 0.5;
 }
 
-/** Closest-approach parameter of segment [a,b] to point c — WHERE along
+/** Closest-approach parameter of segment [a,b] to point c - WHERE along
  *  the beam the near-miss happens. segPointDist says how close; this says
  *  when, which is what a ray discharge needs to order competing hits. */
 export function segPointT(a: Vec3, b: Vec3, c: Vec3): number {
@@ -116,7 +116,7 @@ export function segFieldHit(a: Vec3, b: Vec3, field: Heightfield): Vec3 | null {
 
 const _bN: Vec3 = { x: 0, y: 1, z: 0 };
 /** Terrain bounce for fuse bombs (grenade): reflect the shell on the
- *  heightfield normal and keep it live — the fuse is the only trigger.
+ *  heightfield normal and keep it live - the fuse is the only trigger.
  *  Hard impacts reflect with restitution; weak grazes (<2 m/s into the
  *  ground) just bleed the normal component and slide, matching the
  *  client's slide-vs-pop rule so the replica arc stays honest. */

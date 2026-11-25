@@ -1,4 +1,4 @@
-// terrainrate.js — a multi-axis terrain REPORT CARD for heightfields.
+// terrainrate.js - a multi-axis terrain REPORT CARD for heightfields.
 //
 // Deliberately NOT a single score. A heightfield is good or bad only
 // relative to a purpose, and one number hides the trade. This rates the
@@ -6,7 +6,7 @@
 //
 //   RELIEF  how much vertical exists, and how it is distributed (hypsometry)
 //   GRADE   slope distribution in movement-meaningful bands
-//   SCALE   how much grade survives at large scale (coarse/fine ratio) —
+//   SCALE   how much grade survives at large scale (coarse/fine ratio) - 
 //           the axis that separates big rolling hills from a bumpy plate
 //   SHAPE   convex/concave balance (launch vs catch), sub-ski chatter,
 //           and closed bowls (pits) that swallow a run
@@ -29,16 +29,16 @@ const DEG = 180 / Math.PI;
 const BANDS = [[0, 5, 'flat'], [5, 20, 'cruise'], [20, 35, 'steep'], [35, 50, 'hard'], [50, 999, 'cliff']];
 const SCALE_WORLD = [4, 8, 16, 32, 64, 128, 256]; // fixed world block sizes (resolution-independent)
 const FINE_M = 8;         // "fine grade" reference scale
-const CHATTER_M = 30;     // meters — above this, bumps stop reading as skiable grade
-const SMOOTH_M = 30;      // meters — the "hillshape" the fall-line follows
-const COARSE_M = 64;      // meters — the large-scale end of the coarse/fine ratio
+const CHATTER_M = 30;     // meters - above this, bumps stop reading as skiable grade
+const SMOOTH_M = 30;      // meters - the "hillshape" the fall-line follows
+const COARSE_M = 64;      // meters - the large-scale end of the coarse/fine ratio
 const TPI_LOCAL_M = 50;   // TPI local window
 const TPI_REGION_M = 150; // TPI regional window
 const FALL_MIN_DEG = 6;   // a fall line needs at least this much grade to be worth it
 const FALL_STEP_CAP = 4000;
 
 // The reference population is every map spec whose terrain lives under
-// maps/t2/ — the T2 ports ARE the "what good looks like" standard. With
+// maps/t2/ - the T2 ports ARE the "what good looks like" standard. With
 // --ref each input is located inside that population per axis, so a value
 // reads as a percentile, not an absolute verdict. Higher/lower is not
 // good/bad by itself; the axis says WHY a field sits where it does.
@@ -154,7 +154,7 @@ function rate(argPath, forced) {
   const pctile = (arr, p) => arr[Math.min(arr.length - 1, Math.floor(arr.length * p))];
   const meanSlope = slope.reduce((a, v) => a + v, 0) / (N * N);
 
-  // SCALE — grade at fixed WORLD block sizes so maps of different texel
+  // SCALE - grade at fixed WORLD block sizes so maps of different texel
   // resolution compare fairly. coarse/fine = grade@64m / grade@8m: high means
   // big coherent hills carry the grade, low means it lives in fine bumps.
   const scale = [];
@@ -163,7 +163,7 @@ function rate(argPath, forced) {
   const fineEntry = near(FINE_M), coarseEntry = near(COARSE_M);
   const gradeRatio = fineEntry[1] > 1e-6 ? coarseEntry[1] / fineEntry[1] : 0;
 
-  // SHAPE — chatter above the ski scale, and ridge/valley structure (TPI).
+  // SHAPE - chatter above the ski scale, and ridge/valley structure (TPI).
   const Rc = Math.max(1, Math.round(SMOOTH_M / texel));
   const sm = boxBlur(H, N, Rc);
   let rs = 0, rq = 0;
@@ -183,7 +183,7 @@ function rate(argPath, forced) {
   }
   const N8 = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]];
 
-  // LINE — monotone fall line from sampled drops: how much drop a descent can
+  // LINE - monotone fall line from sampled drops: how much drop a descent can
   // hold before the hillshape flattens (strictly descending on the 30m surface).
   const rng = mulberry32(12345);
   const SAMP = Math.min(16000, N * N);
@@ -205,7 +205,7 @@ function rate(argPath, forced) {
   }
   fallDrop.sort((a, b) => a - b); fallLen.sort((a, b) => a - b);
 
-  // channelisation — D8 accumulation share held by the top 1% of cells.
+  // channelisation - D8 accumulation share held by the top 1% of cells.
   let channelTopShare = -1;
   if (N <= 1300) {
     const recv = new Int32Array(N * N).fill(-1);
@@ -225,7 +225,7 @@ function rate(argPath, forced) {
   }
 
   // BALL SOAK - drop N balls, ski for 10s, report speed percentiles.
-  // Two passes: dead ball (gravity only) and "jetted" — a dumb thrust model
+  // Two passes: dead ball (gravity only) and "jetted" - a dumb thrust model
   // using the real jet numbers (shared/movement.ts: up 35, dir 10 capped at
   // 50 m/s, 15/s drain, 8/s charge, 0.5s lockout). Thrust fires while
   // airborne, while moving uphill, or below 8 m/s; the dead-vs-jet delta is
@@ -243,7 +243,7 @@ function rate(argPath, forced) {
       let y = H[z * N + x] + 0.7;
       let vx = 0, vy = 0, vz = 0, grounded = true;
       let energy = 100, lockout = 0, ballPeak = 0, dist = 0;
-      // Wish heading — a player thrusts where they aim, not along velocity,
+      // Wish heading - a player thrusts where they aim, not along velocity,
       // or a ball at rest could never start moving.
       const wa = (k * 2.399963) % (Math.PI * 2), wx0 = Math.cos(wa), wz0 = Math.sin(wa);
       for (let s = 0; s < SOAK_STEPS; s += 1) {
@@ -257,8 +257,8 @@ function rate(argPath, forced) {
         const wantAir = !grounded && (vy < 0 || y - gh < 8); // jet to crest/catch a fall, not to orbit
         const thrusting = jetted && energy > 0 && lockout <= 0 && (wantAir || (grounded && (uphill || sp0 < 8)));
         // Force/mass like the sim (medium 1.15): 30.4 up, 8.7 along velocity,
-        // and a held jet LIFTS off the ground — same no-dead-zone rule the
-        // sim uses — so uphill thrust launches instead of just pushing.
+        // and a held jet LIFTS off the ground - same no-dead-zone rule the
+        // sim uses - so uphill thrust launches instead of just pushing.
         if (thrusting) {
           vy += 30 * SOAK_DT;
           if (grounded && vy > 0) { grounded = false; y += 0.01; }
@@ -284,7 +284,7 @@ function rate(argPath, forced) {
         }
         const sp = Math.hypot(vx, vz);
         if (sp > 80) { vx = vx / sp * 80; vz = vz / sp * 80; }
-        dist += sp * SOAK_DT; // vx/vz are world m/s — path length in meters
+        dist += sp * SOAK_DT; // vx/vz are world m/s - path length in meters
         const xm = (x * texel + vx * SOAK_DT + 1500) % 1500;
         const zm = (z * texel + vz * SOAK_DT + 1500) % 1500;
         x = xm / texel; z = zm / texel;
@@ -295,7 +295,7 @@ function rate(argPath, forced) {
           if (s === step - 1) {
             sarr.push(Math.hypot(vx, vy, vz));
             darr.push(dist);
-            // Toroidal displacement — how far from the drop, not how far traveled.
+            // Toroidal displacement - how far from the drop, not how far traveled.
             const dx = x * texel - x0, dz = z * texel - z0;
             const wdx = dx - Math.round(dx / tile) * tile, wdz = dz - Math.round(dz / tile) * tile;
             parr.push(Math.hypot(wdx, wdz));
@@ -319,7 +319,7 @@ function rate(argPath, forced) {
   for (let i = 0; i < N * N; i += 1) { if (slope[i] < 38) { walk += 1; } if (slope[i] < 3) { flat += 1; } }
   const km2 = (tile * tile) / 1e6;
 
-  // SIGHT — viewshed line-of-sight: from ~2000 points cast 16 rays and march
+  // SIGHT - viewshed line-of-sight: from ~2000 points cast 16 rays and march
   // the horizon angle; a ray's reach is the farthest ground whose elevation
   // angle clears everything nearer (eye/target +2m). Split crest vs basin so
   // "defender sees far, attacker hides" reads as a number, not a vibe.
@@ -351,7 +351,7 @@ function rate(argPath, forced) {
   }
   const losP = (arr, q) => arr.length ? arr[Math.min(arr.length - 1, Math.floor(arr.length * q))] : NaN;
 
-  // TRAP — depression fill (priority-flood): pour water in through the
+  // TRAP - depression fill (priority-flood): pour water in through the
   // global minimum; cells whose fill level exceeds their height sit inside
   // a closed basin, and depth = how deep. A ball that stalls in one can
   // only leave by jetting, so "trapped" = deeper than a jet climb (~18m).
@@ -478,7 +478,7 @@ for (const r of out) {
       if (!p) { continue; }
       const val = f(dispVal(label, p.value), m.dp) + m.unit;
       const refMed = f(dispVal(label, m.med), m.dp) + m.unit;
-      const refIqr = `${f(dispVal(label, m.q1), m.dp)}–${f(dispVal(label, m.q3), m.dp)}${m.unit}`;
+      const refIqr = `${f(dispVal(label, m.q1), m.dp)} - ${f(dispVal(label, m.q3), m.dp)}${m.unit}`;
       const bar = '█'.repeat(Math.max(0, Math.round(p.pctl * 10))).padEnd(10, '·');
       console.log(`  ${m.axis.padEnd(6)} ${label.padEnd(13)} ${val.padStart(7)}  P${String(Math.round(p.pctl * 100)).padStart(2, '0')} ${bar} ${pctlWord(p.pctl).padEnd(5)}  ref med ${refMed} (IQR ${refIqr})`);
     }
