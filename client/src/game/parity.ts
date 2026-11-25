@@ -387,8 +387,34 @@ function expireEcho(e: DmgEcho, now: number): boolean {
   }
   const { fate, count } = nearestFate(e);
   parityMiss('dmg-echo', echoMissDetail(e, fate, count));
+  noteDmgEchoMiss();
   if (e.shotId) {noteExpiredShot(e.shotId, now);}
   return true;
+}
+
+// Registration-rot banner: a few dmg-echo misses inside a short window
+// means the server is refusing damage the screen painted - silent until
+// now unless the player knew to paste Alt+Q. Self-contained DOM corner
+// flag (no HUD plumbing): fires once per window, auto-clears when the
+// misses stop. 3+ misses in 30s trips it; 60s clean resets it.
+const dmgMissTimes: number[] = [];
+let dmgBanner: HTMLDivElement | null = null;
+let dmgBannerAt = 0;
+function noteDmgEchoMiss(): void {
+  if (typeof document === 'undefined') {return;}
+  const now = performance.now();
+  dmgMissTimes.push(now);
+  while (dmgMissTimes.length > 0 && now - dmgMissTimes[0]! > 30_000) {dmgMissTimes.shift();}
+  if (dmgMissTimes.length < 3 || now - dmgBannerAt < 60_000) {return;}
+  dmgBannerAt = now;
+  if (!dmgBanner) {
+    dmgBanner = document.createElement('div');
+    dmgBanner.style.cssText = 'position:fixed;bottom:12px;right:12px;z-index:9999;padding:6px 10px;background:rgba(120,20,20,.85);color:#fff;font:12px monospace;border-radius:4px;pointer-events:none';
+    dmgBanner.textContent = 'hit registration degraded - Alt+Q paste reports it';
+    document.body.appendChild(dmgBanner);
+  }
+  dmgBanner.style.display = '';
+  setTimeout(() => { if (dmgBanner) {dmgBanner.style.display = 'none';} }, 20_000);
 }
 
 /** Dump section - the census line leads, recent misses follow
