@@ -525,7 +525,7 @@ export class RoomProjectiles {
       // sweep still sees the full-speed segment, next tick flies slower.
       // The client applies the identical pass in stepFrame.
       if (!proj.stuck) {waterDomeDrag(p.pos, p.vel, this.domes, dt);}
-      if (p.age - (proj.stuck?.atAge ?? 0) >= proj.ttl || p.pos.y < FLOOR_Y) { from.x = p.pos.x; from.y = p.pos.y; from.z = p.pos.z; this.detonate(proj, from); continue; }
+      if (proj.cooked || p.age - (proj.stuck?.atAge ?? 0) >= proj.ttl || p.pos.y < FLOOR_Y) { from.x = p.pos.x; from.y = p.pos.y; from.z = p.pos.z; this.detonate(proj, from); continue; }
       if (proj.stuck) {continue;} // frozen - only the fuse ends it now
 
       // Ray-burst discharge (remote railgun): crossing rayDelay turns the
@@ -744,10 +744,9 @@ export class RoomProjectiles {
       if (sib.weaponType !== WeaponType.Sticky) {continue;}
       const dx = sib.p.pos.x - at.x, dy = sib.p.pos.y - at.y, dz = sib.p.pos.z - at.z;
       if (dx * dx + dy * dy + dz * dz <= r2) {
-        // ttl past the ATTACH epoch, not raw age - expiry measures
-        // age - stuck.atAge, so a bare ttl bump leaves a stuck sibling
-        // uncooked (fuse moved to attach; the cook must follow it).
-        sib.p.age = Math.max(sib.p.age, sib.ttl + (sib.stuck?.atAge ?? 0));
+        // A cook flag, never an age jump: jumping p.age to the fuse
+        // stamps the destroy edge with a synthetic epoch seconds ahead
+        // of every replica's honest clock (the wt18 traj-epoch class).
         sib.cooked = true;
       }
     }
