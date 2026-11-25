@@ -8,7 +8,7 @@
  */
 import { parse as parseToml } from 'smol-toml';
 import { timingSafeEqual, createHash } from 'node:crypto';
-import { openSync, fstatSync, readSync, closeSync, existsSync, readdirSync, statSync } from 'node:fs';
+import { openSync, fstatSync, readSync, closeSync, existsSync, readdirSync, statSync, readFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import { CONFIG } from './config.ts';
 import { LOGS_DIR } from './clientLogs.ts';
@@ -237,10 +237,21 @@ export function adminRoute(ctx: HttpCtx, req: Request, url: URL): Response | Pro
   // counters + the server warn tail - the server half of a client diag
   // paste, so a bug report carries both worlds without journalctl access.
   if (url.pathname === '/admin/diag' && req.method === 'GET') {
+    // Warn/error tail rides inside the bundle: refuses and rejects are
+    // the evidence half of a bug report - one call now carries them.
+    let logTail: string[] = [];
+    try {
+      const p = join(LOGS_DIR, 'server.log');
+      if (existsSync(p)) {
+        const lines = readFileSync(p, 'utf-8').trim().split(String.fromCharCode(10));
+        logTail = lines.slice(-150);
+      }
+    } catch { /* best-effort - counters still ship */ }
     return json({
       at: new Date().toISOString(),
       metrics: ctx.gameServer.getMetrics(),
       health: ctx.gameServer.roomHealth(),
+      logTail,
     });
   }
 

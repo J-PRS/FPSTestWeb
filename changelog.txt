@@ -1,3 +1,4 @@
+2026-11-25 - /admin/diag now embeds the server warn/error tail (last 150 lines) - one call carries refuses, rejects, and counters together
 2026-11-25 - /admin/diag: one-shot server diagnostics bundle (metrics + per-room health counters) - pairs with the client paste so bug reports carry both worlds without journalctl
 2026-11-25 - birth-divergence observability: server body-refuse logs the shell birth record (origin/vel/ownerVel-inherit/lag + shotId), client dump gains bind-splice (how far the echo re-seated the prediction + velocity mismatch decomposition) - one paste now diffs client birth vs server birth
 2026-11-25 - javelin model: lance bulk - head cone 0.28r and socket collar 0.3r (was 0.1/0.13, now ball-shell thick), shaft taper 0.18 fore
