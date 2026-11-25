@@ -84,13 +84,23 @@ export function updateCamera(v: PlayerVisuals, camera: THREE.PerspectiveCamera, 
   // by the live ASW bucket (same classifier the scoreboard accrues with).
   // Rides getRenderedHeight too: the mesh chord sits above the heightfield
   // on slopes, and a heightfield-only pin dug the ring into the visuals.
-export function updateFeetMarker(v: PlayerVisuals, terrain: Terrain, pos: THREE.Vector3, feetY = pos.y, speed = 0, skiing = false): void {
+// Ring conform shares the blob's throttle clock: the two decals conform
+// in the same frames, so their 200+ terrain queries batch inside one
+// frame out of three instead of smearing across all of them.
+let feetConformAcc = 1;
+export function updateFeetMarker(v: PlayerVisuals, terrain: Terrain, pos: THREE.Vector3, feetY = pos.y, speed = 0, skiing = false, dt = 1 / 60): void {
     const groundY = Math.max(terrain.getHeight(pos.x, pos.z), terrain.getRenderedHeight(pos.x, pos.z));
     v.groundGizmo.position.set(pos.x, groundY + 0.05, pos.z);
+    feetConformAcc += dt;
+    if (feetConformAcc < 0.05) {return;}
+    feetConformAcc = 0;
     // Conform the ring's verts to the rendered chord - a flat disc
     // (or even a normal-tilted one) digs into curved terrain across its
     // span. Standard terrain-decal trick: each vertex reads its own
-    // height, so the decal can't clip at any angle. 98 verts ~ free.
+    // height, so the decal can't clip at any angle. NOT free at 98 verts
+    // x 2 height functions x 60fps - the "98 verts ~ free" comment was
+    // measured wrong in the steady-state CPU profile; throttled to 20Hz,
+    // invisible on terrain that doesn't move.
     const attr = (v.groundGizmo.geometry as THREE.BufferGeometry).getAttribute('position') as THREE.BufferAttribute;
     for (let i = 0; i < attr.count; i += 1) {
       const wx = pos.x + attr.getX(i), wz = pos.z + attr.getZ(i);

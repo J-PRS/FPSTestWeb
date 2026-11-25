@@ -116,20 +116,34 @@ export class PlayerVisuals {
 
   private shadowPosAttr: THREE.BufferAttribute | null = null;
 
-  updateShadowBlob(terrain: Terrain, pos: THREE.Vector3): void {
+  // Vertex conform throttling: 121 grid verts × 2 height functions ×
+  // every player × every frame was the dominant heightfield query volume
+  // in the steady-state CPU profile (60%+ of sampleHeightmap time). The
+  // blob center still tracks every frame below; only the terrain conform
+  // lags ~50ms at 20Hz - invisible on a soft round shadow.
+  private blobConformAcc = 1;
+  updateShadowBlob(terrain: Terrain, pos: THREE.Vector3, dt = 1 / 60): void {
     const groundY = terrain.getHeight(pos.x, pos.z);
-    // Conform the grid to the terrain - local (x,y) → world (x,-y), local
-    // z → world up, so each vertex samples its own ground height.
-    const attr = this.shadowPosAttr
-      ?? (this.shadowPosAttr = this.shadowBlob.geometry.getAttribute('position') as THREE.BufferAttribute);
-    for (let i = 0; i < attr.count; i += 1) {
-      const wx = pos.x + attr.getX(i), wz = pos.z - attr.getY(i);
-      // Clear the rendered chord too, not just the heightfield: the 5m
-      // mesh bridges mid-cell gullies, and depthTest clips a blob that
-      // dips under the chord even though it hugs the true heightmap.
-      attr.setZ(i, Math.max(terrain.getHeight(wx, wz), terrain.getRenderedHeight(wx, wz)) + 0.12);
+    this.blobConformAcc += dt;
+    // Invisible blobs don't conform at all: past ~8m of air the opacity
+    // below hits zero, yet the grid kept sampling 121 verts × 2 height
+    // functions - in a skiing game that is most of the time.
+    const airNow = pos.y - groundY;
+    if (this.blobConformAcc >= 0.05 && airNow < 7) {
+      this.blobConformAcc = 0;
+      // Conform the grid to the terrain - local (x,y) → world (x,-y), local
+      // z → world up, so each vertex samples its own ground height.
+      const attr = this.shadowPosAttr
+        ?? (this.shadowPosAttr = this.shadowBlob.geometry.getAttribute('position') as THREE.BufferAttribute);
+      for (let i = 0; i < attr.count; i += 1) {
+        const wx = pos.x + attr.getX(i), wz = pos.z - attr.getY(i);
+        // Clear the rendered chord too, not just the heightfield: the 5m
+        // mesh bridges mid-cell gullies, and depthTest clips a blob that
+        // dips under the chord even though it hugs the true heightmap.
+        attr.setZ(i, Math.max(terrain.getHeight(wx, wz), terrain.getRenderedHeight(wx, wz)) + 0.12);
+      }
+      attr.needsUpdate = true;
     }
-    attr.needsUpdate = true;
     this.shadowBlob.position.set(pos.x, 0, pos.z);
     // Fade shadow smoothly when in air
     const airHeight = pos.y - groundY;
