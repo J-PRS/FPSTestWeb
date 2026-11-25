@@ -16,6 +16,7 @@ import type { GroundMist } from '../effects/groundMist.js';
 import type { AmbientBirds } from '../effects/birds.js';
 import { screenShake } from '../effects/screenShake.js';
 import { Explosion } from '../effects/explosion.js';
+import { Projectile } from '../projectiles/Projectile.js';
 import { updateVfx } from '../effects/vfx.js';
 import { collectDiag } from '../core/fxDiag.js';
 import { telemetry, recDrift } from '../core/telemetry.js';
@@ -1092,7 +1093,7 @@ export function createGameLoop(deps: GameLoopDeps): { start(): void; whenStable(
     // Boot warmup counter runs even while veiled - the veil block counts
     // its own renders separately; here we meter real frames.
     const gpuInfo = deps.rendererSetup.renderer.info;
-    st.bootWarmup.tick(rawElapsed, { programs: gpuInfo.programs?.length ?? 0, textures: gpuInfo.memory.textures, geometries: gpuInfo.memory.geometries });
+    st.bootWarmup.tick(rawElapsed, { programs: gpuInfo.programs?.length ?? 0, textures: gpuInfo.memory.textures, geometries: gpuInfo.memory.geometries, progs: st.bootWarmup.observing ? (gpuInfo.programs as { cacheKey?: string }[] | undefined) : undefined });
     if (isSessionVeiled()) {
       if (isSessionVeilReady() && !st.terrainCompiled) {
         st.terrainCompiled = true;

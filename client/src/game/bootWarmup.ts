@@ -22,6 +22,17 @@ const logger = new ChildLogger('BootWarmup');
  *  between two sync blocks isn't stability. */
 export const pendingHeavy = { n: 0 };
 
+/** cacheKey's first token is the shaderID (MeshStandardMaterial etc),
+ *  its last the material's customProgramCacheKey - quarks/ribbon/trail
+ *  families all set one, so the pair names the compiling family. */
+function progLabel(cacheKey: string | undefined): string {
+  if (!cacheKey) {return '?';}
+  const first = cacheKey.slice(0, cacheKey.indexOf(','));
+  const last = cacheKey.slice(cacheKey.lastIndexOf(',') + 1);
+  const tail = last.length < 40 ? last : last.slice(0, 37) + '~';
+  return `${first}:${tail}`;
+}
+
 export class BootWarmup {
   private window: number[] = [];
   private elapsed = 0;
@@ -33,11 +44,17 @@ export class BootWarmup {
   private observeS = 0;
   private worst = 0;
   private p50Samples: number[] = [];
-  private hitches: { dt: number; at: number; gpu?: { programs: number; textures: number; geometries: number } }[] = [];
+  private hitches: { dt: number; at: number; gpu?: { programs: number; textures: number; geometries: number }; newProgs?: string[] }[] = [];
+  private seenProgs = new Set<object>();
 
   get released(): boolean { return this.ready; }
 
-  tick(frameSeconds: number, gpu?: { programs: number; textures: number; geometries: number }): void {
+  /** True while the post-veil observation window runs - the only span
+   *  where per-hitch program attribution matters, so callers can skip
+   *  the names-array allocation outside it. */
+  get observing(): boolean { return this.ready && this.observeS < OBSERVE_SECONDS; }
+
+  tick(frameSeconds: number, gpu?: { programs: number; textures: number; geometries: number; progs?: { cacheKey?: string }[] }): void {
     if (this.ready) {
       const dt = Number.isFinite(frameSeconds) && frameSeconds > 0 ? frameSeconds : 0;
       if (dt <= 0 || this.observeS >= OBSERVE_SECONDS) {return;}
@@ -48,7 +65,18 @@ export class BootWarmup {
       // across the hitchy window names the stall - first-use shader
       // compile vs texture upload vs geometry processing. Without the
       // delta every 300ms frame reads as anonymous "render was slow".
-      if (dt > HITCH_FRAME_SECONDS) {this.hitches.push({ dt, at: this.observeS, gpu });}
+      // Program NAMES attribute it exactly: which shaders compiled for
+      // the first time inside this hitchy frame.
+      // Identity is the program OBJECT, not the shader name: dozens of
+      // define-variants share one shaderName, so name-keying blinded the
+      // attribution entirely (first variant marked the whole family seen).
+      let newProgs: string[] | undefined;
+      if (gpu?.progs) {
+        const fresh: string[] = [];
+        for (const pr of gpu.progs) {if (!this.seenProgs.has(pr)) {this.seenProgs.add(pr); fresh.push(progLabel(pr.cacheKey));}}
+        if (fresh.length > 0) {newProgs = fresh;}
+      }
+      if (dt > HITCH_FRAME_SECONDS) {this.hitches.push({ dt, at: this.observeS, gpu, newProgs });}
       if (this.observeS >= OBSERVE_SECONDS) {this.report();}
       return;
     }
@@ -88,7 +116,7 @@ export class BootWarmup {
     const sorted = [...this.p50Samples].toSorted((a, b) => a - b);
     const p = (q: number): number => (sorted[Math.min(sorted.length - 1, Math.floor(sorted.length * q))] ?? 0) * 1000;
     const top = this.hitches.toSorted((a, b) => b.dt - a.dt).slice(0, 5)
-      .map((h) => `${(h.dt * 1000).toFixed(0)}ms@${h.at.toFixed(1)}s${h.gpu ? ` p${h.gpu.programs}/t${h.gpu.textures}/g${h.gpu.geometries}` : ''}`).join(' ');
+      .map((h) => `${(h.dt * 1000).toFixed(0)}ms@${h.at.toFixed(1)}s${h.gpu ? ` p${h.gpu.programs}/t${h.gpu.textures}/g${h.gpu.geometries}` : ''}${h.newProgs?.length ? ` +${h.newProgs.length}prog[${h.newProgs.slice(0, 4).join(',')}]` : ''}`).join(' ');
     const n = this.hitches.length;
     const line = `post-veil ${OBSERVE_SECONDS}s pacing: p50=${p(0.5).toFixed(1)}ms p95=${p(0.95).toFixed(1)}ms worst=${(this.worst * 1000).toFixed(1)}ms hitches=${n}${n > 0 ? ` top=${top}` : ''}`;
     if (n === 0) {logger.info(line);} else {logger.warn(line);}
