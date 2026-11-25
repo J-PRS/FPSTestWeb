@@ -15,7 +15,8 @@ const ROOM = 'pilotprobe';
 
 const glitches = new Map<string, number>();
 const glitchLines: string[] = [];
-const url = `http://localhost:5400/?server=play.jprice.app&room=${ROOM}&map=${MAP}&mode=${MODE}&autopilot=1`;
+const SERVER = process.env.PILOT_SERVER ?? 'play.jprice.app';
+const url = `http://localhost:5400/?server=${SERVER}&room=${ROOM}&map=${MAP}&mode=${MODE}&autopilot=1`;
 console.log(`pilot -> ${url}`);
 const c: Client = await launchClient(url);
 c.page.on('console', async (m) => {
