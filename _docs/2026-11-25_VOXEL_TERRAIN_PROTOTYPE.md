@@ -35,6 +35,22 @@ in-game fidelity. 4m cells, whole 1500m map.
 - black specks visible in early shots are NOT mesh artifacts — they appear in
   the heightfield view too (resting ski-ball beams + scree texture)
 
+
+## Update: procedural generation live (commit `059d35e9`)
+
+Hand-placed demo features replaced with researched procedural generation,
+seed-driven (regen via the existing seed dice):
+- density modulation: fbm3 banded at surface (amp 2.4m, 42m scale) — overhang
+  shelves + rock banding, slopes stay skiable
+- isosurface-intersection caves (CAVE_K 1/38m, threshold 0.10) — surface-faded
+  so mouths open sparsely, no swiss cheese
+- one parametric arch across deepest central valley; ≤3 hoodoo caprock pillars
+  in low ground; no floaters
+- verified (`_scratch/voxgen.ts`): 572ms sdf + 319ms mesh, 529k tris at 4m;
+  hoodoo/arch/terrain shots verified — pillars read genuinely alien-but-real
+- tuning iteration logged: first pass too pockmarked (MOD_AMP 4.2/26m scale/
+  CAVE_T 0.16) — halved amplitude, widened scale, thinned tubes
+
 ## Meshing algorithm decisions (JP asked, answered)
 
 | Algorithm | Verdict for us |
