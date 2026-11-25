@@ -18,16 +18,16 @@ import {
 // server. A silent table drift is a silent desync, so the derivations
 // are pinned, not just the constants.
 describe('weapons', () => {
-  test('scaledDirectDamage ramps +50% per 0.5s on airtime-scaled weapons', () => {
+  test('scaledDirectDamage ramps +20% per 0.1s on airtime-scaled weapons', () => {
     const base = WEAPONS[WeaponType.BoltLauncher]!.directDamage;
-    expect(scaledDirectDamage(WeaponType.BoltLauncher, 0.5)).toBe(base * 1.5);
-    expect(scaledDirectDamage(WeaponType.BoltLauncher, 2.0)).toBe(base * 3);
+    expect(scaledDirectDamage(WeaponType.BoltLauncher, 0.5)).toBe(base * 2);
+    expect(scaledDirectDamage(WeaponType.BoltLauncher, 1.0)).toBe(base * 3);
   });
 
   test('airtime ramp caps at AIRTIME_DMG_CAP', () => {
     const base = WEAPONS[WeaponType.Disc]!.directDamage;
     expect(scaledDirectDamage(WeaponType.Disc, 99)).toBe(base * AIRTIME_DMG_CAP);
-    expect(scaledDirectDamage(WeaponType.Disc, 2.0)).toBe(base * 3);
+    expect(scaledDirectDamage(WeaponType.Disc, 1.5)).toBe(base * AIRTIME_DMG_CAP);
   });
 
   test('non-scaled weapons ignore airtime entirely', () => {

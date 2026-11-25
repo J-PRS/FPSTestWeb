@@ -45,8 +45,8 @@ export function directHitAoeBonus(weaponType: number): number {
 }
 
 /** Skillshot ramp: the flagship launchers (and their belt cousins)
- *  pay direct damage × min(CAP, 1 + airtime) — +50% per 0.5s of flight,
- *  so a 1.5s lead is 2.5× and the 4× cap lands at 2.0s. Applies to the
+ *  pay direct damage × min(CAP, 1 + 2·airtime) — +20% per 0.1s of flight,
+ *  so a 0.5s lead is 2× and the 4× cap lands at 1.5s. Applies to the
  *  DIRECT line only: wakes and splash stay flat, otherwise near-misses
  *  would pay like hits. airtime is server-validated on the claim, so the
  *  same formula on both ends can't drift. */
@@ -58,7 +58,7 @@ export function scaledDirectDamage(weaponType: number, airtime?: number): number
   if (!AIRTIME_SCALED.has(weaponType) || airtime === undefined || airtime <= 0) {
     return w.directDamage;
   }
-  return w.directDamage * Math.min(AIRTIME_DMG_CAP, 1 + airtime);
+  return w.directDamage * Math.min(AIRTIME_DMG_CAP, 1 + airtime * 2);
 }
 
 export { WeaponType, idSeed, jitteredTtl, RIDE_CATCH_R } from './weaponTable.js';

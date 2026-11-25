@@ -1,3 +1,4 @@
+2026-11-25 - airtime skillshot ramp doubled: direct dmg = base x min(4, 1 + 2*airtime) was 1 + airtime - 0.5s lead pays 2x (was 1.5x), 4x cap at 1.5s (was 2s); bolt/disc/implo/belt/fastdisc only, splash flat
 2026-11-25 - projectile trail fixes: trailDelay now defaults to 0.1s for ALL weapons (only sprinkler had it - every other shell emitted at the muzzle in your face), lod effLife floored at 0.5x (200m+ trails died in one frame on hit), dead-host death-snap no longer jump-clears the whole visible trail
 2026-11-25 - segFieldHit bisect-refines the terrain crossing: blast centers/stuck shells land ON the surface instead of up to 0.4m underground (shared both sides, parity unaffected; 1733/1733 bun tests green)
 2026-11-25 - tech-debt doc: segFieldHit already-unified correction + bisect-exactness candidate; dash cleanup blocked on user-facing copy rule not effort
