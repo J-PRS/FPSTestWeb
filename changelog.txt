@@ -1,3 +1,4 @@
+2026-11-25 - maplab: voxel terrain view (visual-only prototype) - naive surface nets over the same baked heightfield as SDF + carved terrain-hugging cave tunnel, rock arch, floating islands; 4m cells, ~0.8s rebuild; rail toggle. mesher unit-tested (sphere/plane/winding), screenshots verified
 2026-11-25 - ops: documented the per-worker /metrics path + bandwidth-null-means-hibernation in deployment/known-issues.md
 2026-11-25 - debt: corrected the two-bot-armies audit item - one shared BotBrain already drives both; real residual is execution-layer tuning literals
 2026-11-25 - net: unbound bounce keyframes counted in Alt+Q (kf=seen/unbound on the shell-traj line) - silent-drop noise is now measurable

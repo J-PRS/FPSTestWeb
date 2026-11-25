@@ -8,12 +8,13 @@ import { hmParseBin, hmHeight, hmNormal, hmSurface, HM_HEIGHT_SCALE } from '../.
 import { MoveSim } from '../../shared/movement.js';
 import { terrainFrag, SCORCH_N, SPLAT_N, FIELD_N } from './world/terrainShaders.js';
 import { hillshadeImage } from './world/hillshade.js';
+import { meshSurfaceNets, buildDemoGrid } from './maplab/voxels.js';
 import { synthField, erode, talusPass, streamPower, drainage, faultPass, glacierPass, smoothPass, flatsPass, rockPass, playaPass, dunesPass, terracePass, cliffPass, fanPass, floodPass, sinkPass, sharpenPass, foldPass, platesPass, canyonPass, snowPass, lakePass, pitPass, sandPass, slumpPass, ruggedPass, contrastPass, stretchPass, breachPass, scramblePass, DEFAULTS, type GenParams, type Drainage } from './maplab/gen.js';
 
 // Player-facing lab: served on prod too - no isDevHost gate on the entry.
 
-const state: GenParams & { heightScale: number; preset: number; showRaw: boolean; wire: boolean; wireSolid: boolean; slopeOverlay: boolean; flowOverlay: boolean; dropHeight: number; ballTerm: number; map: string; verbs: string[] } =
-  Object.assign({}, DEFAULTS, { heightScale: 1, preset: 1, showRaw: false, wire: false, wireSolid: false, slopeOverlay: true, flowOverlay: true, dropHeight: 0, ballTerm: 100, map: '', verbs: [] });
+const state: GenParams & { heightScale: number; preset: number; showRaw: boolean; wire: boolean; wireSolid: boolean; slopeOverlay: boolean; flowOverlay: boolean; dropHeight: number; ballTerm: number; map: string; verbs: string[]; voxel: boolean } =
+  Object.assign({}, DEFAULTS, { heightScale: 1, preset: 1, showRaw: false, wire: false, wireSolid: false, slopeOverlay: true, flowOverlay: true, dropHeight: 0, ballTerm: 100, map: '', verbs: [], voxel: false });
 try { Object.assign(state, JSON.parse(localStorage.getItem('maplab') ?? '{}')); } catch { /* fresh */ }
 const save = (): void => { localStorage.setItem('maplab', JSON.stringify(state)); };
 
@@ -553,6 +554,7 @@ function paintField(ms: number, sw?: (name: string) => void): void {
   mat.uniforms.hscale.value = HM_HEIGHT_SCALE * activeHeightScale;
   clearBalls(); sw?.('clearBalls'); // field changed - old balls roll on stale terrain
   paintMesh(sw);
+  paintVoxels(sw);
   paintHeightmap(); sw?.('hillshade');
   paintStats(ms); sw?.('stats');
 }
@@ -571,6 +573,35 @@ function paintMesh(sw?: (name: string) => void): void {
   sw?.('mesh displace');
   geo.computeVertexNormals();
   sw?.('computeNormals');
+}
+
+// Voxel view: the SAME baked field re-expressed as an SDF, plus topology a
+// heightfield can't represent (cave carved through the tallest hill, arch
+// over the deepest central valley, floaters). VISUAL-ONLY prototype - balls,
+// the ski sim and drop-in play still read the heightfield, so inside the
+// cave you're a ghost. 8m cells keep the full-map rebuild at a few seconds.
+const voxelMesh: THREE.Mesh<THREE.BufferGeometry, THREE.Material> = new THREE.Mesh(new THREE.BufferGeometry(), mat);
+voxelMesh.visible = false;
+scene.add(voxelMesh);
+function paintVoxels(sw?: (name: string) => void): void {
+  if (!state.voxel) {
+    voxelMesh.visible = false; terrain.visible = true; wireOccl.visible = state.wireSolid;
+    return;
+  }
+  const sdfT0 = performance.now();
+  const grid = buildDemoGrid({ field, ws: WS, cell: 4, cave: true, arch: true, floaters: true });
+  sw?.(`voxel sdf ${(performance.now() - sdfT0).toFixed(0)}ms`);
+  const lab = { camera, orbit, features: grid.features, sdfMs: 0, meshMs: 0, verts: 0, tris: 0, sdfT: 0, h: (x: number, z: number): number => hmHeight(field, x, z) };
+  (window as unknown as { __lab?: unknown }).__lab = lab;
+  const m = meshSurfaceNets(grid);
+  sw?.(`voxel mesh ${m.verts}v/${m.tris}t/${m.ms.toFixed(0)}ms`);
+  const labH = (window as unknown as { __lab?: { meshMs: number; verts: number; tris: number } }).__lab;
+  if (labH) { labH.meshMs = m.ms; labH.verts = m.verts; labH.tris = m.tris; (labH as { sdfMs?: number }).sdfMs = performance.now() - sdfT0; }
+  const g = voxelMesh.geometry;
+  g.setAttribute('position', new THREE.BufferAttribute(m.positions, 3));
+  g.setAttribute('normal', new THREE.BufferAttribute(m.normals, 3));
+  g.setIndex(new THREE.BufferAttribute(m.indices, 1));
+  voxelMesh.visible = true; terrain.visible = false; wireOccl.visible = false;
 }
 
 // Hillshade relief - same picture hillshade.cjs emits for shipped maps,
@@ -917,6 +948,14 @@ function stepMap(dir: number): void {
   state.map = next!.name; save(); refresh(); paintRail();
 }
 
+// kept out of paintRail: the rail builder is already at the lint caps
+function voxelBtn(mk: (label: string, fn: () => void, active?: boolean) => HTMLButtonElement): HTMLButtonElement {
+  return mk('voxel', (): void => {
+    state.voxel = !state.voxel; save(); paintRail(); paintVoxels();
+    if (state.voxel) { flash('voxel view - visual only, physics still heightfield'); }
+  }, state.voxel);
+}
+
 function paintRail(): void {
   rail.innerHTML = '';
   rail2.innerHTML = '';
@@ -1021,6 +1060,7 @@ function paintRail(): void {
     mk('flow map', (): void => {
       state.flowOverlay = !state.flowOverlay; save(); paintRail(); refresh();
     }, state.flowOverlay),
+    voxelBtn(mk),
   );
   rail2.append(row1);
   const row2 = document.createElement('div'); row2.className = 'btnrow';
