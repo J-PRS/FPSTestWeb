@@ -91,3 +91,19 @@ these are the same folder. Pick one casing before committing.
 3. `cd client && ./node_modules/.bin/vitest run`
 4. `bash _tools/check.sh` (the repo's definition-of-done gate)
 5. Review the diff and the file list above.
+
+## Ops metrics path (2026-11-25) — `/metrics` is per-worker, not fleet
+
+The fleet master (`:8000`) serves `/health` + `/rooms` only — `/metrics`
+there 404s with `{"error":"not found"}` (fleet.ts:311), which reads as a
+broken route but is correct routing. Worker metrics live on the worker
+ports directly: `localhost:8001..800N/metrics?key=$FPS_ADMIN_TOKEN` on
+the box (loopback-only gate — the key alone doesn't suffice from outside,
+which is the intended hardening).
+
+Reading the loss/shed numbers: `bandwidth.tickFramesDroppedPerSec` +
+`tickFramesHeldPerSec` inside each worker's snapshot. **`bandwidth` is
+`null` when every room hibernates** (zero humans AND zero spectators —
+the tick loop skips, so there is literally nothing to measure); it is
+not a broken counter. Correlate client-reported loss with shed only on
+snapshots where `humans > 0`.
