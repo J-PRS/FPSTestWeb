@@ -2,8 +2,11 @@ import * as THREE from 'three';
 import { BotBrain } from '../../../shared/botBrain.js';
 import { STATUS } from '../../../shared/status.js';
 import { CLASS_STATS } from '../../../shared/botClasses.js';
+import { PERKS } from '../../../shared/perks.js';
+import { PACK_KINDS } from '../../../shared/deployables.js';
 import { codeFor } from '../core/keybinds.js';
-import type { Player } from '../entities/Player.js';
+import { Player, BELT_ITEMS, SKILL_ORDER } from '../entities/Player.js';
+import { SLOT_COUNT, weaponDef } from '../weapons.js';
 import type { NetworkManager } from '../networking/NetworkManager.js';
 import type { WorldState } from '../game/worldState.js';
 import type { Terrain } from '../world/terrain.js';
@@ -31,6 +34,40 @@ function slew(cur: number, want: number, maxDelta: number): number {
   return cur + Math.max(-maxDelta, Math.min(maxDelta, d));
 }
 
+const COVER_CLASSES = ['light', 'medium', 'heavy'] as const;
+const PERK_KEYS = Object.keys(PERKS);
+
+/** Content coverage: each death banks the next class and rebuilds the
+ *  pending kit from a rotating cursor over every weapon that class may
+ *  legally fire (sidearms excluded - they ride their own hold-out), so a
+ *  long soak sweeps the whole arsenal through the parity probes instead
+ *  of hammering whatever the spawn kit happened to carry. Belt, pack,
+ *  perk and skill rotate on the same clock - one death, one step each. */
+function rotateCoverage(player: Player, nm: NetworkManager, rot: number): void {
+  const cls = COVER_CLASSES[rot % COVER_CLASSES.length]!;
+  nm.sendClassUpdate(cls);
+  player.armory.setArmorClass(cls);
+  const legal: number[] = [];
+  for (let wid = 0; wid < SLOT_COUNT; wid += 1) {
+    const def = weaponDef(wid);
+    if (!def || def.sidearm || Player.lockedForClass(cls, wid)) {continue;}
+    legal.push(wid);
+  }
+  if (legal.length > 0) {
+    const slots = Player.LOADOUT_SLOTS;
+    const cursor = (rot * slots) % legal.length;
+    for (let i = 0; i < slots; i += 1) {
+      player.armory.setLoadoutSlot(i, legal[(cursor + i) % legal.length]!);
+    }
+  }
+  player.setBeltItem(BELT_ITEMS[rot % BELT_ITEMS.length]!);
+  player.setPackItem(PACK_KINDS[rot % PACK_KINDS.length]!);
+  const perk = PERK_KEYS[rot % PERK_KEYS.length]!;
+  player.setPerk(perk as never);
+  nm.sendPerkUpdate(perk);
+  player.setSkill(SKILL_ORDER[rot % SKILL_ORDER.length]!);
+}
+
 export function startBotPilot(deps: PilotDeps): () => void {
   const { player, networkManager: nm, world, terrain } = deps;
   const brain = new BotBrain({ x: player.pos.x, y: player.pos.y, z: player.pos.z });
@@ -44,6 +81,8 @@ export function startBotPilot(deps: PilotDeps): () => void {
   let firing = false;
   let releaseUntil = 0; // semi-auto pulse - needsRelease demands a mouse-up gap
   let cycleNextAt = performance.now() + 8000 + Math.random() * 6000;
+  let coverRot = 0;
+  let coverArmed = true;
 
   const think = (): void => {
     const p = player;
@@ -134,12 +173,21 @@ export function startBotPilot(deps: PilotDeps): () => void {
     // the InputHandler owns every field we write, so hands entirely off.
     // Unlock hands the keys back and the brain picks up where it left.
     if (document.pointerLockElement) {return;}
-    // Dead: hands off - the server respawn timer owns the return.
+    // Dead: hands off - the server respawn timer owns the return. The
+    // deathbed is where the coverage rotation banks: class/kit/gear picks
+    // all install at the next respawn, so one death = one step through
+    // the arsenal.
     if (p.isDead || !nm.isConnected()) {
       p.input.keys[fwdKey] = false; p.input.keys[skiKey] = false;
       p.input.jumpHeld = false; p.input.jetPending = false; p.input.mouseHeld = false;
+      if (p.isDead && coverArmed) {
+        coverArmed = false;
+        coverRot += 1;
+        rotateCoverage(p, nm, coverRot);
+      }
       return;
     }
+    coverArmed = true;
 
     thinkAcc += dt;
     if (thinkAcc >= 0.1) {
