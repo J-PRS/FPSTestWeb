@@ -589,7 +589,7 @@ function paintVoxels(sw?: (name: string) => void): void {
     return;
   }
   const sdfT0 = performance.now();
-  const grid = buildDemoGrid({ field, ws: WS, cell: 4, cave: true, arch: true, floaters: true });
+  const grid = buildDemoGrid({ field, ws: WS, cell: 4, seed: state.seed, caves: true, overhangs: true, pillars: true, arch: true });
   sw?.(`voxel sdf ${(performance.now() - sdfT0).toFixed(0)}ms`);
   const lab = { camera, orbit, features: grid.features, sdfMs: 0, meshMs: 0, verts: 0, tris: 0, sdfT: 0, h: (x: number, z: number): number => hmHeight(field, x, z) };
   (window as unknown as { __lab?: unknown }).__lab = lab;
