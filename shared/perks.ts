@@ -86,10 +86,10 @@ export const REGEN_DELAY_S = 5;
 export const PERKS: Record<PerkId, { name: string; blurb: string; mods: Partial<PerkMods> }> = {
   none:        { name: 'No Perk',     blurb: '', mods: {} },
   featherjets: { name: 'Featherjets', blurb: 'Jets burn 20% less', mods: { jetDrain: 0.8 } },
-  plated:      { name: 'Plated',      blurb: '+1 plating per 50 current health - fat carriers shrug chip hits', mods: { hpPlating: 50 } },
+  plated:      { name: 'Plated',      blurb: '+1 plating per 50 current health; fat carriers shrug chip hits', mods: { hpPlating: 50 } },
   armored:     { name: 'Armored',     blurb: 'Take 40% less damage below 20% health', mods: { damageResist: 0.4 } },
   lifesteal:   { name: 'Lifesteal',   blurb: 'Melee kills heal to full, lance kills half', mods: { meleeHeal: 1 } },
-  regenerator: { name: 'Regenerator', blurb: 'Regenerate up to 4 hp/s - kicks in after 5s unhurt, then ramps', mods: { regenRamp: 0.4 } },
+  regenerator: { name: 'Regenerator', blurb: 'Regenerate up to 4 hp/s after 5s unhurt; ramps in from there', mods: { regenRamp: 0.4 } },
   overcharge:  { name: 'Overcharge',  blurb: 'Energy recharges 50% faster', mods: { energyRegen: 1.5 } },
   sharpshooter:{ name: 'Sharpshooter',blurb: '+20% direct hits, -40% blast radius', mods: { directDamage: 1.2, aoeRadius: 0.6 } },
   bombardier:  { name: 'Bombardier',  blurb: '+40% blast radius, -25% direct hits', mods: { directDamage: 0.75, aoeRadius: 1.4 } },
