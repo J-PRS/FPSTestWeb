@@ -372,6 +372,7 @@ function reanchorToEcho(deps: NetDeps, nm: NetCtx['nm'], lp: Projectile, a: Crea
   // re-seated the shell. Reported into the parity dump as bind-splice.
   const preVx = lp.vel.x, preVy = lp.vel.y, preVz = lp.vel.z;
   lp.reanchorTo(position, velocity,
+    srvAge ?? 0,
     exactAge ?? Math.max(0, lp.age - (nm().serverPingMs ?? nm().getPing()) / 2000));
   noteBindSplice(lp.renderOffset.length(),
     Math.hypot(lp.vel.x - preVx, lp.vel.y - preVy, lp.vel.z - preVz),
@@ -630,8 +631,14 @@ function handleProjectileCreated(deps: NetDeps, nm: NetCtx['nm'], remoteProjecti
   wireRemoteIdentity(deps, nm, remoteProjectile, cfg, a);
   const lead = arrivalLead(nm, remoteProjectile, srvAge, srvT);
   if (lead < 0) {return;}
-  if (rp) {muzzleSplice(remoteProjectile, rp, origin, lead);}
-  if (lead > 0) {remoteProjectile.advanceBy(lead);}
+  // The echo state is already valid at srvAge (post-fast-forward epoch),
+  // so the replica seeds that age and advances only the echo's own
+  // transit - advancing the full lead would fly the birth window twice.
+  const stateAge = srvAge ?? 0;
+  remoteProjectile.age = stateAge;
+  const delta = Math.max(0, lead - stateAge);
+  if (rp) {muzzleSplice(remoteProjectile, rp, origin, delta);}
+  if (delta > 0) {remoteProjectile.advanceBy(delta);}
   deps.world.projectiles.push(remoteProjectile);
   remoteProjectiles.set(projectileId, remoteProjectile);
   wireRemoteTail(deps, remoteProjectiles, remoteProjectile, origin, a);

@@ -554,15 +554,20 @@ export class Projectile {
    *  Take the authority's spawn state projected forward by this shell's
    *  own age - spawn clocks agree within a transit - and fold the
    *  positional splice into renderOffset so the mesh doesn't pop. */
-  reanchorTo(pos: { x: number; y: number; z: number }, vel: { x: number; y: number; z: number }, srvAge: number): void {
+  /** Echo state is valid AT stateAge (the post-fast-forward epoch the
+   *  server stamped) - the replica projects only the delta to its own
+   *  age, never the full age, or the fast-forward window double-counts
+   *  (and with it every bounce the swept ff resolved inside it). */
+  reanchorTo(pos: { x: number; y: number; z: number }, vel: { x: number; y: number; z: number }, stateAge: number, targetAge: number): void {
+    const delta = Math.max(0, targetAge - stateAge);
     Projectile._reanchorOld.copy(this.rendered);
-    this.pos.set(pos.x, pos.y, pos.z).addScaledVector(Projectile._reanchorV.set(vel.x, vel.y, vel.z), srvAge);
-    if (this.config.gravity) {this.pos.y += 0.5 * GRAVITY * srvAge * srvAge;}
+    this.pos.set(pos.x, pos.y, pos.z).addScaledVector(Projectile._reanchorV.set(vel.x, vel.y, vel.z), delta);
+    if (this.config.gravity) {this.pos.y += 0.5 * GRAVITY * delta * delta;}
     this.prevPos.copy(this.pos);
     this.vel.copy(Projectile._reanchorV);
     // Clock sync: the splice trusts the authority's spawn state verbatim -
     // the age rides with it or the two timelines diverge ~transit every bind.
-    this.age = srvAge;
+    this.age = targetAge;
     this.computeRendered();
     this.renderOffset.add(Projectile._reanchorOld).sub(this.rendered);
     this.computeRendered();

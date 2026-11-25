@@ -339,9 +339,20 @@ export class RoomProjectiles {
       // never outlived its birth transit is pure wire noise.
       return null;
     }
+    // Echo the POST-fast-forward state, not the launch state: the swept
+    // ff resolves terrain bounces inside the window, and a launch-state
+    // echo makes every replica replay a ballistic arc that never bounced
+    // (the flak dv~120m/s divergence class - shards skipping off dirt in
+    // their birth transit). The age stamp (lagS) names the epoch this
+    // state is valid at; receivers project the delta, not the full age.
+    // shortcut: a shell STUCK inside the window still echoes as a flying
+    // state - the planted/gone edge corrects it a transit later; carrying
+    // the stuck flag through the create edge is the upgrade if it shows.
+    const echoPos: Vec3 = { x: rec.p.pos.x, y: rec.p.pos.y, z: rec.p.pos.z };
+    const echoVel: Vec3 = { x: rec.p.vel.x, y: rec.p.vel.y, z: rec.p.vel.z };
     // shotId/pellet are the intent's nonce - the shooter's predicted
     // shell binds its server identity off this echo (linkOwnProjectile).
-    this.edgeSpawn(id, ownerId, origin, launchVel, weaponType, shotId, pellet, lagS, variant);
+    this.edgeSpawn(id, ownerId, echoPos, echoVel, weaponType, shotId, pellet, lagS, variant);
     return id;
   }
 
