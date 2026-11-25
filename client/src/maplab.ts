@@ -9,6 +9,7 @@ import { MoveSim } from '../../shared/movement.js';
 import { terrainFrag, SCORCH_N, SPLAT_N, FIELD_N } from './world/terrainShaders.js';
 import { hillshadeImage } from './world/hillshade.js';
 import { meshSurfaceNets, buildDemoGrid } from './maplab/voxels.js';
+import { VoxelMoveSurface } from './maplab/voxsim.js';
 import { synthField, erode, talusPass, streamPower, drainage, faultPass, glacierPass, smoothPass, flatsPass, rockPass, playaPass, dunesPass, terracePass, cliffPass, fanPass, floodPass, sinkPass, sharpenPass, foldPass, platesPass, canyonPass, snowPass, lakePass, pitPass, sandPass, slumpPass, ruggedPass, contrastPass, stretchPass, breachPass, scramblePass, DEFAULTS, type GenParams, type Drainage } from './maplab/gen.js';
 
 // Player-facing lab: served on prod too - no isDevHost gate on the entry.
@@ -226,8 +227,12 @@ renderer.domElement.addEventListener('click', (): void => {
 });
 function enterPlay(): void {
   const x = 0, z = 0;
-  player = new MoveSim(hmSurface(field), {
-    pos: { x, y: hmHeight(field, x, z) + 2, z },
+  // voxel view on + grid built: the sim collides with the SDF world - caves
+  // are real, walls push out. off: the plain heightfield, exactly as before.
+  const surf = state.voxel && voxelGrid ? (new VoxelMoveSurface(voxelGrid) as never) : hmSurface(field);
+  const spawnH = state.voxel && voxelGrid ? new VoxelMoveSurface(voxelGrid).getHeight(x, z) : hmHeight(field, x, z);
+  player = new MoveSim(surf, {
+    pos: { x, y: spawnH + 2, z },
     vel: { x: 0, y: 0, z: 0 }, yaw: lookYaw, pitch: lookPitch, onGround: true,
   });
   player.setInput({ skiHeld: true });
@@ -580,6 +585,7 @@ function paintMesh(sw?: (name: string) => void): void {
 // over the deepest central valley, floaters). VISUAL-ONLY prototype - balls,
 // the ski sim and drop-in play still read the heightfield, so inside the
 // cave you're a ghost. 8m cells keep the full-map rebuild at a few seconds.
+let voxelGrid: ReturnType<typeof buildDemoGrid> | null = null;
 const voxelMesh: THREE.Mesh<THREE.BufferGeometry, THREE.Material> = new THREE.Mesh(new THREE.BufferGeometry(), mat);
 voxelMesh.visible = false;
 scene.add(voxelMesh);
@@ -591,7 +597,8 @@ function paintVoxels(sw?: (name: string) => void): void {
   const sdfT0 = performance.now();
   const grid = buildDemoGrid({ field, ws: WS, cell: 4, seed: state.seed, caves: true, overhangs: true, pillars: true, arch: true });
   sw?.(`voxel sdf ${(performance.now() - sdfT0).toFixed(0)}ms`);
-  const lab = { camera, orbit, features: grid.features, sdfMs: 0, meshMs: 0, verts: 0, tris: 0, sdfT: 0, h: (x: number, z: number): number => hmHeight(field, x, z) };
+  voxelGrid = grid;
+  const lab = { camera, orbit, features: grid.features, sdfMs: 0, meshMs: 0, verts: 0, tris: 0, sdfT: 0, h: (x: number, z: number): number => hmHeight(field, x, z), voxsurf: new VoxelMoveSurface(grid) };
   (window as unknown as { __lab?: unknown }).__lab = lab;
   const m = meshSurfaceNets(grid);
   sw?.(`voxel mesh ${m.verts}v/${m.tris}t/${m.ms.toFixed(0)}ms`);
