@@ -231,6 +231,17 @@ export class Room {
         ? Math.max(this.healthTotal.get(k) ?? 0, v)
         : (this.healthTotal.get(k) ?? 0) + v);
     }
+    // Watchdog: counters only help if someone reads them - synthesize one
+    // warn when a damage-registration key spikes, so journald/logTail
+    // surfaces the rot without anyone watching rates. frameStale is a
+    // phantom-arc spawn, so even one is a red flag.
+    const h = this.health;
+    const stale = h.get('shot.frameStale') ?? 0;
+    let refuse = h.get('shot.bodyRefuse') ?? 0;
+    for (const [k, v] of h) {if (k.startsWith('aoeRefuse.')) {refuse += v;}}
+    if (this.players.getHumanCount() > 0 && (stale > 0 || refuse >= 3)) {
+      logger.warn(`health watchdog ${this.name}: frameStale=${stale} refuses=${refuse} in 15s window - hit registration degrading, capture /admin/diag`);
+    }
     this.health.clear();
   }
 
