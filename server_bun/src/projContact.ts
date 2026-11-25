@@ -38,7 +38,7 @@ interface Sweep {
  *  - targetTransit (one-way hops; a full-RTT term lands ~RTT/2 behind
  *  the ghost). Creature sims keep no history - their sweeps take the
  *  shooter-side window as a backMs velocity extrapolation. */
-function ghostBack(r: ContactHost, owner: { ping: number; isBot?: boolean; clientStats?: { renderLagMs?: number; renderLag?: Record<string, number>; at?: number } } | null | undefined, ownerId: string, targetId: string): number {
+function ghostBack(r: ContactHost, owner: { ping: number; isBot?: boolean; clientStats?: { renderLagMs?: number; renderLag?: Record<string, number>; at?: number } } | null | undefined, ownerId: string, targetId: string, birthLagMs?: number): number {
   // Bots read live positions - no render pipeline, no ghost to chase.
   if (owner?.isBot) {return 0;}
   const targetTransit = r.room.moveSim?.transitOf?.(targetId) ?? 0;
@@ -47,7 +47,11 @@ function ghostBack(r: ContactHost, owner: { ping: number; isBot?: boolean; clien
   // so this is the literal rendered ghost: hit what you see, hit. The
   // claim is bounded by the path the server actually measures.
   const bound = renderLagBoundOf(r.room.moveSim?.transitOf?.bind(r.room.moveSim), r.room.moveSim?.transitVarOf?.bind(r.room.moveSim), ownerId);
-  return Math.max(0, shooterTransitMs(r.room.moveSim?.transitOf?.bind(r.room.moveSim), ownerId, owner?.ping ?? 0) + renderLagOfTarget(owner, targetId, bound) - targetTransit);
+  // The shell's own birth window when it exists: per-claim uplink beats
+  // the smoothed EMA - jitter otherwise lands the ghost off-epoch by the
+  // same variance the shell birth already absorbed exactly.
+  const shooterUp = birthLagMs ?? shooterTransitMs(r.room.moveSim?.transitOf?.bind(r.room.moveSim), ownerId, owner?.ping ?? 0);
+  return Math.max(0, shooterUp + renderLagOfTarget(owner, targetId, bound) - targetTransit);
 }
 
 /** The body sweep tests distance to the capsule's axis MIDPOINT, so the
@@ -132,8 +136,8 @@ function bodySweep(cx: Sweep): boolean {
    *  gate: the drawn spot must sit within drift slack of the rewind
    *  window (or live pos), so a forged claim can't score bodies the
    *  wire never visited. */
-  function ghostSpot(r: ContactHost, owner: OwnerInfo, ownerId: string, pid: string, target: PlayerState, speed: number): { x: number; y: number; z: number; drawn: boolean; back: number; rep?: { dR: number; dL: number; slack: number } } {
-    const back = ghostBack(r, owner, ownerId, pid);
+  function ghostSpot(r: ContactHost, owner: OwnerInfo, ownerId: string, pid: string, target: PlayerState, speed: number, birthLagMs?: number): { x: number; y: number; z: number; drawn: boolean; back: number; rep?: { dR: number; dL: number; slack: number } } {
+    const back = ghostBack(r, owner, ownerId, pid, birthLagMs);
     const tp = rewindPos(target, back, r.field);
     const g = owner?.aimGhosts?.get(pid);
     if (g !== undefined && wallNow() - g.at < 300) {
@@ -174,7 +178,7 @@ function bodySweep(cx: Sweep): boolean {
   function bodyTry(cx: Sweep, pid: string, target: PlayerState, speed: number): boolean {
     const {r, proj, stats, from, reach, owner} = cx;
     const {p} = proj;
-    const gs = ghostSpot(r, owner, proj.ownerId, pid, target, speed);
+    const gs = ghostSpot(r, owner, proj.ownerId, pid, target, speed, proj.birthLagMs);
     const {back, drawn: ghostDrawn} = gs;
     const gx = gs.x, gy = gs.y, gz = gs.z;
     const cap = classCapsule(target.armorClass);
@@ -229,7 +233,7 @@ export function ghostLateTry(r: ContactHost, proj: LiveProj, victimId: string, v
     if (bodyArm !== undefined && p.age < bodyArm) {return false;}
     const owner = r.room.players.getPlayer(proj.ownerId);
     const speed = dhypot3(victim.velocity.x, victim.velocity.y, victim.velocity.z);
-    const back = ghostBack(r, owner, proj.ownerId, victimId);
+    const back = ghostBack(r, owner, proj.ownerId, victimId, proj.birthLagMs);
     const tp = rewindPos(victim, back, r.field);
     const slack = 6 + speed * (back + 250) / 1000;
     const dR = dhypot3(pt.x - tp.x, pt.y - tp.y, pt.z - tp.z);
@@ -476,7 +480,7 @@ export function dischargeRay(r: ContactHost, proj: LiveProj, range: number): voi
       beam: { end: Vec3; reach: number; midX: number; midY: number; midZ: number; margin: number },
       owner: OwnerInfo, pid: string, target: PlayerState): number | null {
     const {p} = proj;
-    const gs = ghostSpot(r, owner, proj.ownerId, pid, target, dhypot3(target.velocity.x, target.velocity.y, target.velocity.z));
+    const gs = ghostSpot(r, owner, proj.ownerId, pid, target, dhypot3(target.velocity.x, target.velocity.y, target.velocity.z), proj.birthLagMs);
     const center = { x: gs.x, y: gs.y + classCapsule(target.armorClass).centerOff, z: gs.z };
     const dx = center.x - beam.midX, dy = center.y - beam.midY, dz = center.z - beam.midZ;
     if (dx * dx + dy * dy + dz * dz > beam.margin * beam.margin) {return null;}

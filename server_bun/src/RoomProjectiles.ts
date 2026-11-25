@@ -67,6 +67,11 @@ export interface LiveProj {
   cooked?: boolean;
   /** Terrain hits taken - maxBounces ends the shell on the Nth. */
   bounces?: number;
+  /** This shell's own measured uplink window at birth (the ff window,
+   *  bias-stripped, per-claim) - victim rewind uses it instead of the
+   *  smoothed transit EMA so jitter doesn't skew the ghost epoch the
+   *  same way it once skewed shell births. */
+  birthLagMs?: number;
   /** Exact sim age at the swept contact - the gone edge otherwise stamps
    *  post-step `p.age`, so the wire contact sits up to a tick of flight
    *  (~speed x dt) behind where same-age replicas project. Set by the
@@ -333,6 +338,7 @@ export class RoomProjectiles {
     this.projs.set(id, rec);
     // Age accrues through the same projStep the tick uses, so the record
     // lands exactly on lagS - the echo's stamped age stays honest.
+    if (lagS > 0) {rec.birthLagMs = lagS * 1000;}
     if (lagS > 0 && !this.fastForwardShell(rec, lagS, g)) {
       // Died inside the window (terrain/player contact) - detonate()
       // already emitted the gone edge; a create echo for a shell that
