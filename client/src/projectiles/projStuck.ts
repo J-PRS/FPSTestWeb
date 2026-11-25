@@ -12,7 +12,7 @@ import type { Targetable } from '../entities/balls.js';
 
 const _velDir = new THREE.Vector3();
 const _FORWARD = new THREE.Vector3(0, 0, 1);
-const EMBED_DEPTH = 0.4;
+export const EMBED_DEPTH = 0.4;
 const EMBED_SHRINK_TIME = 0.25;
 // Reclaim anim: white-hot flash on the instance (color can only burn
 // brighter), then the ghost carries the transparency fade - instanced

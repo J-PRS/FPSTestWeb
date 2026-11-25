@@ -13,6 +13,7 @@ import * as THREE from 'three';
 import { Projectile } from '../../projectiles/Projectile.js';
 
 import { BOLT_CONFIG, BOMBLET_CONFIG, DISC_CONFIG, computeAccuracy, shotScore } from '../../projectiles/index.js';
+import { EMBED_DEPTH } from '../../projectiles/projStuck.js';
 
 import { Explosion } from '../../effects/explosion.js';
 
@@ -63,6 +64,8 @@ function chamberedMult(deps: CombatDeps, p: Projectile): number {
 }
 
 const _splatPos = new THREE.Vector3();
+const _embedDir = new THREE.Vector3();
+const _embedPt = new THREE.Vector3();
 const _claimTarget = new THREE.Vector3();
 let _kbWirePos: THREE.Vector3 | undefined;
 
@@ -641,7 +644,27 @@ export function spawnImpactEffect(c: CombatCtx, p: Projectile): void {
 
     // use the bisected hitPoint; ball/player hits use pos).
 
-    const hitPos = p.hitPointValid ? p.hitPoint : p.pos;
+    let hitPos = p.hitPointValid ? p.hitPoint : p.pos;
+
+    // An embedding shell plants EMBED_DEPTH past the tip's first touch, so
+    // the hole it visibly enters is where the shaft crosses the surface -
+    // back along the flight line. Bisect the shaft axis for the exact
+    // crossing so the mark sits under the planted mesh, not at the graze.
+    if (p.config.embeds !== undefined && p.worldContact && p.hitPointValid
+        && p.vel.lengthSq() > 0.01) {
+      const terr = deps.lazyTerrain();
+      _embedDir.copy(p.vel).normalize();
+      const above = (s: number): boolean => {
+        _embedPt.copy(p.hitPoint).addScaledVector(_embedDir, EMBED_DEPTH - s);
+        return _embedPt.y > terr.getHeight(_embedPt.x, _embedPt.z);
+      };
+      let lo = 0, hi = EMBED_DEPTH;
+      while (!above(hi) && hi < 4) {hi *= 2;}
+      if (above(hi)) {
+        for (let k = 0; k < 8; k += 1) {const mid = (lo + hi) / 2; if (above(mid)) {hi = mid;} else {lo = mid;}}
+        above(hi); hitPos = _embedPt;
+      }
+    }
 
     kineticHitFx(c.deps, p, hitPos);
 

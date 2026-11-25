@@ -43,7 +43,10 @@ export const BOMBLET_CONFIG: ProjectileConfig = beltBall(22, 0x2A_2D_24, 0xCC_FF
 
 // Javelin: a fast near-flat dart - no splash, precision throw. The whole
 // sell is SPEED: a fat bright streak behind a real spear, not a dust puff.
-export const JAVELIN_CONFIG: ProjectileConfig = Object.assign({}, beltBall(20, 0x8A_8F_96, 0xCC_DD_FF, { displayName: 'Javelin' }), {meshType: 'javelin',bodyMaterial: bodyMat,noExplosion: true,embeds: 10,pierce: true,damageColor: '#ccddff',trailOpacity: 0.5,trailParticlesPerUnit: 1.6,ribbonTrail: true,ribbonLanes: 3,ribbonWidth: 0.34,ribbonLife: 0.6,ribbonColor: 0x9D_B8_FF});
+// Own iron, not shared bodyMat - the gun grey reads bright in flight,
+// the spear wants near-black steel.
+const javelinMat = new THREE.MeshLambertMaterial({ color: 0x03_03_04 });
+export const JAVELIN_CONFIG: ProjectileConfig = Object.assign({}, beltBall(20, 0x8A_8F_96, 0xCC_DD_FF, { displayName: 'Javelin' }), {meshType: 'javelin',bodyMaterial: javelinMat,noExplosion: true,embeds: 10,pierce: true,damageColor: '#ccddff',trailOpacity: 0.5,trailParticlesPerUnit: 1.6,ribbonTrail: true,ribbonLanes: 3,ribbonWidth: 0.34,ribbonLife: 0.6,ribbonColor: 0x9D_B8_FF});
 
 // Impact grenade: bright cyan shell, flat long arc, pops on touch,
 // outsized shove. The movement tool.
