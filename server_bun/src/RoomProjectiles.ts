@@ -122,7 +122,7 @@ function timeToCeiling(y0: number, vy: number, g: number, ceiling: number): numb
     if (vy >= 0) {return Infinity;}                    // flat/rising forever
     return (target / vy);                            // vy<0: linear descent
   }
-  // ½g·t² + vy·t + (y0−ceiling) = 0 → smaller root is first descent to it.
+  // ½g·t² + vy·t + (y0-ceiling) = 0 → smaller root is first descent to it.
   const a = 0.5 * g, c = y0 - ceiling;
   const disc = vy * vy - 4 * a * c;
   if (disc < 0) {return Infinity;}                     // apex never reaches it
@@ -306,6 +306,7 @@ export class RoomProjectiles {
     // Schedule the first age at which this arc could reach the terrain
     // ceiling; spawned inside it → sweep every tick as before.
     const terrainAt = this.field ? timeToCeiling(origin.y, vel.y, g, this.fieldMax + stats.bodyRadius) : 0;
+    if (this.room.health) {this.room.health.set('shot.spawned', (this.room.health.get('shot.spawned') ?? 0) + 1);}
     this.projs.set(id, {
       id, ownerId, weaponType, stats, p: { pos: Object.assign({}, origin), vel, age: lagS }, terrainAt,
       birth: { o: [origin.x, origin.y, origin.z], v: [vel.x, vel.y, vel.z],
@@ -384,7 +385,7 @@ export class RoomProjectiles {
   }
 
   /** Planted spear corpses (stats.plants): the terrain/wall contact
-   *  killed the shell but left a reclaimable body — owner walks over it
+   *  killed the shell but left a reclaimable body - owner walks over it
    *  to reclaim the belt charge it cost. ttl counts down in sim time. */
   private readonly planted = new Map<string, { pos: Vec3; dir: Vec3; ownerId: string; weaponType: number; ttl: number }>();
 
@@ -490,7 +491,7 @@ export class RoomProjectiles {
   }
 
   /** Late drawn-ghost report: a fresh aim spot naming `victimId` just
-   *  arrived — retroactively test the reporter's live shells whose
+   *  arrived - retroactively test the reporter's live shells whose
    *  recent flight may have already swept past the body (close-range
    *  pops beat the ~20Hz report + uplink transit to the read window). */
   ghostLateSweep(shooterId: string, victimId: string, pt: Vec3): void {
@@ -748,7 +749,7 @@ export class RoomProjectiles {
       if (d > radius) {continue;}
       const closing = proj.p.vel.x * dx + proj.p.vel.y * dy + proj.p.vel.z * dz;
       // Parked bomb: a bounced/fused AOE shell sitting in range is still a
-      // live threat — closing=0 must not make it invisible to the dodge
+      // live threat - closing=0 must not make it invisible to the dodge
       // sense (howitzer shell at your feet).
       const parked = proj.stats.aoeRadius > 0
         && proj.p.vel.x * proj.p.vel.x + proj.p.vel.y * proj.p.vel.y + proj.p.vel.z * proj.p.vel.z < 4;

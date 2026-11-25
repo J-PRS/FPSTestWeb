@@ -520,10 +520,10 @@ w.n += 1;
       // apply the same lead to the derived eye or the server's arc
       // starts a meter behind the shell the client painted. No dir =
       // eye it is - a derived eye still beats the gated claim.
-      const eye = !dir ? frame.at : ((): Vec3 => {
+      const eye = dir ? ((): Vec3 => {
         const l = dhypot3(dir.x, dir.y, dir.z) || 1;
         return { x: frame.at.x + (dir.x / l) * MUZZLE_LEAD, y: frame.at.y + (dir.y / l) * MUZZLE_LEAD, z: frame.at.z + (dir.z / l) * MUZZLE_LEAD };
-      })();
+      })() : frame.at;
       // The shadow trails client truth by transit + report cadence +
       // tick quantization - more than the EMA sees (bigSoak: 1.5-8m
       // residual after transit-shifted rewind). A claim inside the
@@ -559,7 +559,8 @@ w.n += 1;
     // for a shot already credited must silent-drop like an alive dup -
     // rejecting it screams "predicted damage never applied" over damage
     // that was in fact applied (2026-11-14 dead-shot replay report).
-    if (this.shotDup(playerId, msg.shotId, now)) {return null;}
+    this.hb('shot.intent');
+    if (this.shotDup(playerId, msg.shotId, now)) {this.hb('drop.dup'); return null;}
     // A dead-shooter claim is a client dead-gate breach - counted on the
     // handler ledger (inv stays out: handler-level tests legitimately
     // exercise this path, the breach signal is the reject verdict).
@@ -574,7 +575,7 @@ w.n += 1;
       return null;
     }
     if (player.isDead) {
-      const diedAt = player.diedAt;
+      const {diedAt} = player;
       const preDeath = diedAt !== undefined
         && typeof msg.fireAt === 'number' && msg.fireAt <= diedAt
         && now - diedAt < 2000;
