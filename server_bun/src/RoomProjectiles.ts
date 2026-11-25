@@ -587,6 +587,11 @@ export class RoomProjectiles {
     }
     proj.p.pos.x = at.x; proj.p.pos.y = at.y; proj.p.pos.z = at.z;
     proj.p.vel.x = 0; proj.p.vel.y = 0; proj.p.vel.z = 0;
+    // The stick contact is terminal, not the death - without clearing
+    // the stamp, the fuse-death edge ages the shell at its stick moment
+    // (~0.1-0.3s) instead of its pop (~attach+3s) and every replica
+    // reads a garbage epoch: the wt18 traj-epoch class.
+    proj.contactAge = undefined;
   }
 
   /** Combo catch - a same-owner airborne belt sticky inside the swept
@@ -739,7 +744,10 @@ export class RoomProjectiles {
       if (sib.weaponType !== WeaponType.Sticky) {continue;}
       const dx = sib.p.pos.x - at.x, dy = sib.p.pos.y - at.y, dz = sib.p.pos.z - at.z;
       if (dx * dx + dy * dy + dz * dz <= r2) {
-        sib.p.age = Math.max(sib.p.age, sib.ttl);
+        // ttl past the ATTACH epoch, not raw age - expiry measures
+        // age - stuck.atAge, so a bare ttl bump leaves a stuck sibling
+        // uncooked (fuse moved to attach; the cook must follow it).
+        sib.p.age = Math.max(sib.p.age, sib.ttl + (sib.stuck?.atAge ?? 0));
         sib.cooked = true;
       }
     }
