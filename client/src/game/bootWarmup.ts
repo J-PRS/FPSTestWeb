@@ -33,18 +33,22 @@ export class BootWarmup {
   private observeS = 0;
   private worst = 0;
   private p50Samples: number[] = [];
-  private hitches: { dt: number; at: number }[] = [];
+  private hitches: { dt: number; at: number; gpu?: { programs: number; textures: number; geometries: number } }[] = [];
 
   get released(): boolean { return this.ready; }
 
-  tick(frameSeconds: number): void {
+  tick(frameSeconds: number, gpu?: { programs: number; textures: number; geometries: number }): void {
     if (this.ready) {
       const dt = Number.isFinite(frameSeconds) && frameSeconds > 0 ? frameSeconds : 0;
       if (dt <= 0 || this.observeS >= OBSERVE_SECONDS) {return;}
       this.observeS += dt;
       this.worst = Math.max(this.worst, dt);
       this.p50Samples.push(dt);
-      if (dt > HITCH_FRAME_SECONDS) {this.hitches.push({ dt, at: this.observeS });}
+      // GPU counters per hitch: a jump in programs/textures/geometries
+      // across the hitchy window names the stall - first-use shader
+      // compile vs texture upload vs geometry processing. Without the
+      // delta every 300ms frame reads as anonymous "render was slow".
+      if (dt > HITCH_FRAME_SECONDS) {this.hitches.push({ dt, at: this.observeS, gpu });}
       if (this.observeS >= OBSERVE_SECONDS) {this.report();}
       return;
     }
@@ -84,7 +88,7 @@ export class BootWarmup {
     const sorted = [...this.p50Samples].toSorted((a, b) => a - b);
     const p = (q: number): number => (sorted[Math.min(sorted.length - 1, Math.floor(sorted.length * q))] ?? 0) * 1000;
     const top = this.hitches.toSorted((a, b) => b.dt - a.dt).slice(0, 5)
-      .map((h) => `${(h.dt * 1000).toFixed(0)}ms@${h.at.toFixed(1)}s`).join(' ');
+      .map((h) => `${(h.dt * 1000).toFixed(0)}ms@${h.at.toFixed(1)}s${h.gpu ? ` p${h.gpu.programs}/t${h.gpu.textures}/g${h.gpu.geometries}` : ''}`).join(' ');
     const n = this.hitches.length;
     const line = `post-veil ${OBSERVE_SECONDS}s pacing: p50=${p(0.5).toFixed(1)}ms p95=${p(0.95).toFixed(1)}ms worst=${(this.worst * 1000).toFixed(1)}ms hitches=${n}${n > 0 ? ` top=${top}` : ''}`;
     if (n === 0) {logger.info(line);} else {logger.warn(line);}

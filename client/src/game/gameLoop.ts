@@ -1091,7 +1091,8 @@ export function createGameLoop(deps: GameLoopDeps): { start(): void; whenStable(
     // landed AND ~45 stable frames ran (180-frame cap = safety valve).
     // Boot warmup counter runs even while veiled - the veil block counts
     // its own renders separately; here we meter real frames.
-    st.bootWarmup.tick(rawElapsed);
+    const gpuInfo = deps.rendererSetup.renderer.info;
+    st.bootWarmup.tick(rawElapsed, { programs: gpuInfo.programs?.length ?? 0, textures: gpuInfo.memory.textures, geometries: gpuInfo.memory.geometries });
     if (isSessionVeiled()) {
       if (isSessionVeilReady() && !st.terrainCompiled) {
         st.terrainCompiled = true;
