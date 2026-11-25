@@ -160,3 +160,13 @@ plus the ever-growing server-only wrapper surface. The "merge the armies"
 framing should be retired; the correct item is an execution-layer
 constants sweep. Provenance: grep census of botTuning/BotBrain imports
 across server_bun/src + client/src, 2026-11-25.
+Sweep verdict same day: the residual is SMALL. botArsenal already imports
+BOT_TUNING; botDrive carries no tuning literals (pure arithmetic); the
+only hardcoded execution constants are botMobility's SHEEP_* weights +
+unstick ladder cadence, which are server-execution-local (anti-passivity
+meter + wedge recovery) with no client-side counterpart to drift against.
+Item 4 effectively CLOSES as a debt class: one shared brain, one shared
+tuning table, execution layers legitimately environment-specific. What
+remains open from the original audit: transport matrix (JP decision),
+leaderboard sign-or-delete (JP decision), Room-split batch landing
+(other session's dirty tree - not ours to commit).
