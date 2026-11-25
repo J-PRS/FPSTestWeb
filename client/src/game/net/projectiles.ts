@@ -690,8 +690,13 @@ export function wireProjectiles(ctx: NetCtx): void {
     // prediction - its registry binding is the whole point of the
     // keyframe. Wire is law even where the local input was exact:
     // bounce chaos amplifies any spawn rounding the same way.
+    parityProbes.keyframesSeen = (parityProbes.keyframesSeen ?? 0) + 1;
     const rp = remoteProjectiles.get(projectileId) ?? deps.world.projectileRegistry?.byId.get(projectileId);
-    if (!rp) {return;}
+    // A keyframe for a shell already gone (or never replicated here -
+    // distant remote shells cull) has nothing to correct; it is noise,
+    // but COUNTED noise - a rising share means the destroy/replicate
+    // ordering is leaking, not that keyframes misapply.
+    if (!rp) {parityProbes.keyframeUnbound = (parityProbes.keyframeUnbound ?? 0) + 1; return;}
     if (!Number.isFinite(position.x + position.y + position.z + velocity.x + velocity.y + velocity.z)) {return;}
     const serverNow = nm().serverNowMs?.();
     const elapsed = age !== undefined && t !== undefined && serverNow !== undefined
