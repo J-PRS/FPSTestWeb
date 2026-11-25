@@ -62,6 +62,8 @@ The project produces a lot of documentation. This file is the map.
 | `_docs/2026-10-26_DESKTOP_ENGINE_STACK.md` | **Pure-desktop engine stack reference** — thin custom verdict: what already ports (MoveSim, shared sims, netcode, instancing), renderer picks (bgfx/wgpu/sokol), Jolt/Rapier physics floor, the "still reasonable" boundary that flips it to Unreal |
 | `_docs/2026-10-27_PER_FRAME_INPUT.md` | **Per-frame input streaming for anti-cheat** — bandwidth math (+90% volatile up, still trivial), real costs (server CPU ×7 on hot path, variable cadence), bounded AC value; verdict: journal-on-demand audit beats always-on |
 | `_docs/2026-10-25_PROJECTILE_PREDICTION_NETCODE.md` | Projectile prediction research + implementation — fake+real shell model, claim-carried spawn state (pos/dir/vel/fireAt), velocity-scaled reanchor blend, MaxPredictionPing gap |
+| `_docs/2026-11-25_VOXEL_MECHANICS_PLAN.md` | **Voxel mechanics integration plan + worth-it verdict** — movement already abstracts ground via GroundSampler/maxTop; static voxels need zero netcode (deterministic SDF); 2-3 weeks full cost; Phase-0 ski probe is the cheap fork |
+
 | `_docs/2026-11-25_VOXEL_TERRAIN_PROTOTYPE.md` | **Voxel terrain maplab prototype — live, visual-only** — surface-nets mesher + heightfield-as-SDF + carved cave/arch/floaters; verified 0.8s full-map rebuild; generation research: isosurface-intersection caves + noise-modulated density are the deterministic-fit techniques |
 
 | `_docs/2026-11-25_BOUNCE_KEYFRAME_SYNC.md` | **Bounce keyframe sync — implemented + verified** — JP's keyframe-at-bounce architecture kills the 27-127m blast-divergence class (live: shell-traj p95 3.1m); first-bounce snaps 3-6m remain (bit-exact spawn sync parked) |
