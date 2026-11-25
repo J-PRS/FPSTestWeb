@@ -265,10 +265,15 @@ export function createBlastForce(deps: CombatDeps, hooks: BlastForceHooks): {
       if (now > kbStampDeadline(stamps[i]!, horizon)) {
         if (!stamps[i]!.self) {
           const s = stamps[i]!;
+          const wa = s.wireAt;
+          // Echo arrived AND agrees - confirmed, not a miss. The consume
+          // path lives in the replica explode, so a wire-pop shell
+          // (pop: 'wire') never spends its stamp and every confirmed
+          // shove expired as a false kb-echo with offM ~0.
+          if (wa && Math.hypot(s.x - wa.x, s.y - wa.y, s.z - wa.z) < 6) {stamps.splice(i, 1); continue;}
           // Refused verdict - undo the predicted impulse before the next
           // eval reads the drifted body.
           if (s.iv && player.vel) {player.vel.x -= s.iv.x; player.vel.y -= s.iv.y; player.vel.z -= s.iv.z;}
-          const wa = s.wireAt;
           const kind = s.pid && !wa ? 'kb-pop-div' : 'kb-echo';
           parityMiss(kind, Object.assign({ x: Math.round(s.x), y: Math.round(s.y), z: Math.round(s.z), by: s.by, f: s.f, ageMs: Math.round(now - s.t) },
             s.pop ? { pop: s.pop } : {},
