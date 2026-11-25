@@ -33,6 +33,8 @@ export class RoomPickups {
    *  between two 20Hz frames at speed; same swept-capsule rule flags use,
    *  or fast grabs tunnel straight through the nugget. */
   private prevPos = new Map<string, Vec3>();
+  /** Per-pickup rate limiter for the near-miss probe warn. */
+  private nearmissWarnAt = new Map<number, number>();
   /** Set by the room - banks the point or applies the powerup. */
   onCollect: ((playerId: string, kind: PickupKind, val: number) => void) | null = null;
 
@@ -240,9 +242,27 @@ export class RoomPickups {
         const cx = s.ax + s.abx * t, cy = s.ay + s.aby * t, cz = s.az + s.abz * t;
         // Planar grab - a jump shouldn't put a nugget out of reach,
         // but a jetpack flyover isn't a pickup.
-        if (Math.abs(cy - p.pos.y) > 6) {continue;}
-        const dx = cx - p.pos.x, dz = cz - p.pos.z;
-        if (dx * dx + dz * dz > reach * reach) {continue;}
+        const yGap = Math.abs(cy - p.pos.y);
+        const dxp = cx - p.pos.x, dzp = cz - p.pos.z;
+        const planar2 = dxp * dxp + dzp * dzp;
+        // Near-miss probe: a human within 2x reach who does NOT collect is
+        // the "gizmos I can't pick up" report - count the cause and log
+        // the geometry sparsely, or the failure is invisible server-side
+        // (client-visual vs server-truth divergence reads exactly like
+        // this: the sweep never fires because the truth sits elsewhere).
+        if (!pl.isBot && planar2 < reach * reach * 4 && (yGap > 6 || planar2 > reach * reach)) {
+          this.room.healthBump(yGap > 6 ? 'pickup.nearmissY' : 'pickup.nearmissPlanar');
+          const lastW = this.nearmissWarnAt.get(p.id) ?? 0;
+          if (grabNowS - lastW > 20) {
+            this.nearmissWarnAt.set(p.id, grabNowS);
+            logger.warn('pickup near-miss', { room: this.room.name, id: p.id, kind: p.kind, by: pl.id,
+              planar: Number(Math.sqrt(planar2).toFixed(2)), yGap: Number(yGap.toFixed(2)), reach: Number(reach.toFixed(2)),
+              pAt: [Number(p.pos.x.toFixed(1)), Number(p.pos.y.toFixed(1)), Number(p.pos.z.toFixed(1))],
+              plAt: [Number(pl.position.x.toFixed(1)), Number(pl.position.y.toFixed(1)), Number(pl.position.z.toFixed(1))] });
+          }
+        }
+        if (yGap > 6) {continue;}
+        if (planar2 > reach * reach) {continue;}
         this.remove(p.id, pl.id);
         weaponStats.recordPickup(this.room.mode, p.kind, 'banked');
         // Score touches are the money line - log them so a soak can prove
