@@ -25,6 +25,8 @@ import { waterDomeDrag, type WaterDome } from '../../../shared/deployItems.js';
 import { ballGhostPos } from './sweep.js';
 import { ProjStuck } from './projStuck.js';
 import { getShadows } from '../entities/swarms.js';
+const BEAM_WT = new Set([12, 26, 30, 38]); // Lightning/Repair/HealBeam/Shocklance - intent beams, not shells
+
 const _rayDir = new THREE.Vector3();
 // Rope dart: shared geo/mat + scratch - one taut rod per live dart, so a
 // per-dart allocation would be churn for a 5-vert cylinder.
@@ -649,7 +651,11 @@ export class Projectile {
     // Fuseless shells (missing maxLifetime - the BOLT_CONFIG fallback on an
     // unknown weaponType is exactly this) fly to the 10s backstop; flag
     // them early so an immortal replica names itself instead of streaking.
-    if (!ttl && !this.overdueFlagged && this.age > 4) {
+    // Beam-intent weapons (repair/healbeam/lightning/shocklance) carry no
+    // fuse by design - their replicas are long-lived beam visuals, not
+    // stray shells; counting them drowns the real fuseless class in noise.
+    const beamish = this.config.weaponType !== undefined && BEAM_WT.has(this.config.weaponType);
+    if (!ttl && !beamish && !this.overdueFlagged && this.age > 4) {
       this.overdueFlagged = true;
       glitch('proj-fuseless', { cfg: this.config.name, age: Number(this.age.toFixed(2)), remote: this.isRemote, wt: this.config.weaponType });
     }
