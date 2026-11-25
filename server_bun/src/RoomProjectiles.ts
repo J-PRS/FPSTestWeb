@@ -75,6 +75,11 @@ export interface LiveProj {
   /** Owner's team at spawn - team-filtered solids (shield gates) let the
    *  shell through when it matches. undefined = teamless/owner gone. */
   ownerTeam?: string;
+  /** Birth record for divergence forensics: what the server actually
+   *  launched - claim origin, composed velocity (dir x speed + ownerVel x
+   *  inherit), the ownerVel used, and the lag fast-forward. Logged on
+   *  body-refuse so a pasted dump diffs client birth vs server birth. */
+  birth?: { o: number[]; v: number[]; owv: number[]; lag: number };
   /** Trigger-pull identity: the intent's shotId when claimed, this
    *  shell's own id when not (bots carry no nonce). All pellets of one
    *  fan share it - the ledger dedupes per-pull connects on it. */
@@ -303,6 +308,8 @@ export class RoomProjectiles {
     const terrainAt = this.field ? timeToCeiling(origin.y, vel.y, g, this.fieldMax + stats.bodyRadius) : 0;
     this.projs.set(id, {
       id, ownerId, weaponType, stats, p: { pos: Object.assign({}, origin), vel, age: lagS }, terrainAt,
+      birth: { o: [origin.x, origin.y, origin.z], v: [vel.x, vel.y, vel.z],
+        owv: [ownerVel.x, ownerVel.y, ownerVel.z], lag: lagS },
       pull: shotId ?? id,
       ownerTeam: owner.team,
       // ttl scales by the same cut ratio - capped shells keep range.

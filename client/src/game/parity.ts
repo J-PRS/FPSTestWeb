@@ -166,7 +166,24 @@ export function noteVictimRespawn(victim: string): void { victimDiedAt.delete(vi
 export const parityProbes: {
   fatesSeen: number; echoesStamped: number; echoesConfirmed: number;
   destroysSeen: number; deadOnArrival: number; trajUnbound?: number; trajBounced?: number; trajSelf?: number; trajHit?: number; echoesVoided?: number; keyframesSeen?: number; keyframeUnbound?: number; msgSeen: Record<string, number>;
+  /** Bind-time birth divergence: how far the authority's echo re-seated
+   *  the predicted shell (spliceM) and the velocity mismatch it adopted
+   *  (dvM). THE decomposition probe for birth-vs-drift divergence. */
+  bindSplices?: number; bindSpliceSum?: number; bindSpliceMax?: number;
 } = { fatesSeen: 0, echoesStamped: 0, echoesConfirmed: 0, destroysSeen: 0, deadOnArrival: 0, msgSeen: {} };
+
+const recentBinds: { splice: number; dv: number; wt?: number; shot?: string }[] = [];
+/** reanchorToEcho reports each owned-shell bind: how far the server's
+ *  birth record moved the prediction. splice ~0 + dv ~0 = births agree
+ *  (divergence is post-bind physics/measurement); big splice/dv = the
+ *  birth inputs themselves differ (origin/aim/inherit). */
+export function noteBindSplice(splice: number, dv: number, wt?: number, shot?: string): void {
+  parityProbes.bindSplices = (parityProbes.bindSplices ?? 0) + 1;
+  parityProbes.bindSpliceSum = (parityProbes.bindSpliceSum ?? 0) + splice;
+  parityProbes.bindSpliceMax = Math.max(parityProbes.bindSpliceMax ?? 0, splice);
+  recentBinds.push({ splice: Number(splice.toFixed(1)), dv: Number(dv.toFixed(1)), wt, shot });
+  if (recentBinds.length > 5) {recentBinds.shift();}
+}
 
 // My shells' replica-vs-fate distances - offM as a population, not just
 // the misses' detail. A replica standing N meters from the server's
@@ -389,6 +406,10 @@ export function parityLines(): string[] {
   // window is silent until this line exists).
   if (parityProbes.echoesStamped > 0) {
     lines.push(`  echoes: stamped=${parityProbes.echoesStamped} confirmed=${parityProbes.echoesConfirmed} voided=${parityProbes.echoesVoided ?? 0} pending=${dmgEchoes.length}`);
+  }
+  if ((parityProbes.bindSplices ?? 0) > 0) {
+    const avg = ((parityProbes.bindSpliceSum ?? 0) / (parityProbes.bindSplices ?? 1)).toFixed(1);
+    lines.push(`  bind-splice: n=${parityProbes.bindSplices} avg=${avg}m max=${(parityProbes.bindSpliceMax ?? 0).toFixed(1)}m recent=${recentBinds.map(b => `${b.splice}/${b.dv}m${b.wt !== undefined ? ` w${b.wt}` : ''}`).join(' ')}`);
   }
   const td = trajDivStats();
   if (td.n > 0 || parityProbes.trajUnbound) {

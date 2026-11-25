@@ -160,9 +160,13 @@ function bodySweep(cx: Sweep): boolean {
     if ((refuseAt.get(key) ?? 0) > now - 5000) {return;}
     refuseAt.set(key, now);
     r.room.health?.set('shot.bodyRefuse', (r.room.health?.get('shot.bodyRefuse') ?? 0) + 1);
+    const b = proj.birth;
+    const r1 = (n: number): number => Number(n.toFixed(1));
     logger.warn('body refuse: painted contact rejected', { shooter: proj.ownerId, victim: pid,
       drawn: gs.drawn ? 1 : 0, dR: Number(gs.rep.dR.toFixed(1)), dL: Number(gs.rep.dL.toFixed(1)),
-      slack: Number(gs.rep.slack.toFixed(1)), pd: Number(pd.toFixed(1)), reach: Number(reach.toFixed(2)), wt: proj.weaponType });
+      slack: Number(gs.rep.slack.toFixed(1)), pd: Number(pd.toFixed(1)), reach: Number(reach.toFixed(2)), wt: proj.weaponType,
+      shot: proj.pull, age: Number(proj.p.age.toFixed(2)),
+      ...(b ? { bo: b.o.map(r1), bv: b.v.map(r1), owv: b.owv.map(r1), lag: Number(b.lag.toFixed(3)) } : {}) });
   }
 
   /** One candidate body: rewind/ghost the capsule, test the segment,

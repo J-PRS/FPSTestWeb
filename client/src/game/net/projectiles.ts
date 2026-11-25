@@ -12,7 +12,7 @@ import { GRAVITY } from '../../../../shared/movement.js';
 import { Explosion } from '../../effects/explosion.js';
 import { swingSwipe } from '../../effects/swingTrails.js';
 import { MELEE_RANGE, EXPLOSION_VFX_RADIUS, LG_RANGE, LG_BOUNCE_RANGE } from '../../core/config.js';
-import { noteShellFate, noteTrajDiv, parityProbes, parityMiss, projWireAt } from '../parity.js';
+import { noteBindSplice, noteShellFate, noteTrajDiv, parityProbes, parityMiss, projWireAt } from '../parity.js';
 import { histAt } from '../combat/fire.js';
 import { kineticHitFx } from '../combat/impact.js';
 import type { NetCtx } from './ctx.js';
@@ -358,8 +358,16 @@ function reanchorToEcho(deps: NetDeps, nm: NetCtx['nm'], lp: Projectile, a: Crea
   const exactAge = srvAge !== undefined && srvT !== undefined && serverNow !== undefined
     ? srvAge + Math.max(0, (serverNow - srvT) / 1000)
     : srvAge;
+  // Birth-divergence probe: pre-reanchor vel vs echo vel is the velocity
+  // mismatch the authority adopted (aim x speed + inherit composition);
+  // the post-reanchor renderOffset length is how far the server birth
+  // re-seated the shell. Reported into the parity dump as bind-splice.
+  const preVx = lp.vel.x, preVy = lp.vel.y, preVz = lp.vel.z;
   lp.reanchorTo(position, velocity,
     exactAge ?? Math.max(0, lp.age - (nm().serverPingMs ?? nm().getPing()) / 2000));
+  noteBindSplice(lp.renderOffset.length(),
+    Math.hypot(lp.vel.x - preVx, lp.vel.y - preVy, lp.vel.z - preVz),
+    lp.config.weaponType, lp.shotId || undefined);
   // Demo: the authority just corrected this arc mid-flight - a Bounce
   // edge is the format's "re-seat on recorded state" checkpoint, so
   // validators/replay diff against the corrected arc, not the claim's.
