@@ -873,12 +873,18 @@ win.violations += 1;
     const ndir = this.bloomAim(playerId, msg, base);
     this.noteSpawnWarp(playerId, msg, aim, base, ndir);
     const ownerVel = ownerVelOf(player, msg.vel, aim.vel, (k): void => this.hb(k));
-    // Back-date the shell's age by the MEASURED uplink transit - the
-    // EMA fed by pongs + bounded claim samples, not this claim's stamp
-    // (a stale/forged fireAt only re-anchors the ORIGIN above; it may
-    // not buy seconds of shell age). Without a measurement the honest
-    // age is arrival-time - transitOf returns 0 in join grace.
-    const lagS = (this.deps.transitOf?.(playerId) ?? 0) / 1000;
+    // Arc continuity: the fast-forward window must be the SAME window
+    // the birth frame was rewound by - this claim's own measured uplink
+    // age, bias-stripped. The transit EMA is a smoothed average of OTHER
+    // claims: jitter skews it ±a frame either way, and every ms of
+    // rewind/ff mismatch parks the server shell that many ms of flight
+    // ahead/behind the painted arc PERMANENTLY (slow pellets: meters of
+    // victim motion by the time the arc arrives). Per-claim is also the
+    // honest anti-forgery posture - the window is exactly what this
+    // claim measured, bounded by uplinkMsOf, shrunken only by the
+    // server-measured clock bias.
+    const lagMs = Math.max(this.uplinkMsOf(playerId, msg) - (this.deps.uplinkBiasOf?.(playerId) ?? 0), 0);
+    const lagS = lagMs / 1000;
     const spawn = this.loadedSpawn(player, msg);
     const id = fireProjectile(playerId, spawn.wt,
       { x: aim.at.x, y: aim.at.y, z: aim.at.z },
