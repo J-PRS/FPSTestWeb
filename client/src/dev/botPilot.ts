@@ -43,23 +43,33 @@ const PERK_KEYS = Object.keys(PERKS);
  *  long soak sweeps the whole arsenal through the parity probes instead
  *  of hammering whatever the spawn kit happened to carry. Belt, pack,
  *  perk and skill rotate on the same clock - one death, one step each. */
+function legalWeapons(cls: string): number[] {
+  const legal: number[] = [];
+  for (let wid = 0; wid < SLOT_COUNT; wid += 1) {
+    const def = weaponDef(wid);
+    if (!def || def.sidearm || Player.lockedForClass(cls as never, wid)) {continue;}
+    legal.push(wid);
+  }
+  return legal;
+}
+
+/** Kit rewrite against the class being kitted - a rotating cursor over
+ *  every legal weapon, LOADOUT_SLOTS at a time. */
+function rotateKit(player: Player, cls: string, rot: number): void {
+  const legal = legalWeapons(cls);
+  if (legal.length === 0) {return;}
+  const slots = Player.LOADOUT_SLOTS;
+  const cursor = (rot * slots) % legal.length;
+  for (let i = 0; i < slots; i += 1) {
+    player.armory.setLoadoutSlot(i, legal[(cursor + i) % legal.length]!);
+  }
+}
+
 function rotateCoverage(player: Player, nm: NetworkManager, rot: number): void {
   const cls = COVER_CLASSES[rot % COVER_CLASSES.length]!;
   nm.sendClassUpdate(cls);
   player.armory.setArmorClass(cls);
-  const legal: number[] = [];
-  for (let wid = 0; wid < SLOT_COUNT; wid += 1) {
-    const def = weaponDef(wid);
-    if (!def || def.sidearm || Player.lockedForClass(cls, wid)) {continue;}
-    legal.push(wid);
-  }
-  if (legal.length > 0) {
-    const slots = Player.LOADOUT_SLOTS;
-    const cursor = (rot * slots) % legal.length;
-    for (let i = 0; i < slots; i += 1) {
-      player.armory.setLoadoutSlot(i, legal[(cursor + i) % legal.length]!);
-    }
-  }
+  rotateKit(player, cls, rot);
   player.setBeltItem(BELT_ITEMS[rot % BELT_ITEMS.length]!);
   player.setPackItem(PACK_KINDS[rot % PACK_KINDS.length]!);
   const perk = PERK_KEYS[rot % PERK_KEYS.length]!;
@@ -83,6 +93,8 @@ export function startBotPilot(deps: PilotDeps): () => void {
   let cycleNextAt = performance.now() + 8000 + Math.random() * 6000;
   let coverRot = 0;
   let coverArmed = true;
+  let kitRot = 0;
+  let kitNextAt = performance.now() + 20000;
 
   const think = (): void => {
     const p = player;
@@ -120,6 +132,16 @@ export function startBotPilot(deps: PilotDeps): () => void {
     if (!firing && performance.now() >= cycleNextAt) {
       cycleNextAt = performance.now() + 8000 + Math.random() * 6000;
       p.armory.cycleWeapon(1);
+    }
+    // Kit rotation on the wall clock, not just the deathbed: the brain
+    // survives too well for per-death rotation alone to sweep anything.
+    // Editing the LIVE kit mid-life is the same move the menu allows -
+    // the slots swap at the next draw, no respawn needed. Only while no
+    // class swap is banked (edits would land in the pending kit instead).
+    if (performance.now() >= kitNextAt && !p.armory.pendingLoadout) {
+      kitNextAt = performance.now() + 30000 + Math.random() * 15000;
+      kitRot += 1;
+      rotateKit(p, p.appliedClass, kitRot);
     }
     if (out.fire) {
       aimPoint.set(out.fire.aim.x, out.fire.aim.y, out.fire.aim.z);
