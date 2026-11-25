@@ -55,12 +55,11 @@ total += 1;
   if (kind === 'nugrest' && (detail.dM as number) <= 7) {glitch(`parity-${kind}`, detail, true); return;}
   // glitch() rate-limits the console line (3/kind then 1-in-100) - a parity
   // miss is rare and exactly what the complaint feed exists for, so emit a
-  // WARN of our own whenever the limiter swallowed the GLITCH line.
+  // WARN of our own whenever the limiter swallowed the GLITCH line. When
+  // the line DID emit it already carries the full payload - echoing it
+  // here double-printed every census entry.
   const payload = JSON.stringify(detail);
-  if (glitch(`parity-${kind}`, detail)) {
-    // Also log full JSON for the bot pilot soak capture
-    logger.error(`[GLITCH:parity-${kind}] ${payload}`);
-  } else {
+  if (!glitch(`parity-${kind}`, detail)) {
     logger.warn(`[GLITCH:parity-${kind}] ${payload}`);
   }
 }
