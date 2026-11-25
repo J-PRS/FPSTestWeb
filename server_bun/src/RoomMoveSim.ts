@@ -878,16 +878,18 @@ sh.gapStreak += 1;
   }
 
   /** Server-measured RTT (ping/pong echo) - the unforgeable channel.
-   *  A delayed pong inflates only this EMA, and min() in syncTransit
-   *  means it can never RAISE the effective estimate. */
+   *  Feeds ONLY the pong reference EMA: RTT/2 carries the tick-drain
+   *  queue wait (~half a tick mean at 20Hz), which is NOT shell latency
+   *  the way a claim's arrival-fireAt is - blending it into the aging
+   *  estimate over-aged every shell by a constant ~10ms+ regardless of
+   *  the true link (the localhost along-arc residual). Per-claim uplink
+   *  samples own serverTransitEma. */
   feedTransit(playerId: string, rttMs: number): void {
     const sh = this.shadows.get(playerId);
     if (!sh || !(rttMs > 0)) {return;}
     const tr = Math.min(rttMs / 2, TRANSIT_EMA_CAP_MS);
     sh.transitVar = sh.transitVar * 0.9 + Math.abs(tr - sh.transitEma) * 0.1;
-    sh.serverTransitEma = sh.serverTransitEma === 0 ? tr : sh.serverTransitEma * 0.9 + tr * 0.1;
     sh.pongTransitEma = sh.pongTransitEma === 0 ? tr : sh.pongTransitEma * 0.9 + tr * 0.1;
-    this.syncTransit(sh);
   }
 
   /** Claim-declared uplink sample: `arrival - fireAt` is THIS claim's
