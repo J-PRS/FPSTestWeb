@@ -1,3 +1,4 @@
+2026-11-25 - fix(loot): hover-gem - the tumble settle check fired whenever all axes read <0.5 m/s with no ground gate, and a 50ms step landing near a bounce apex (vy crossing 0 while xz already bled out) froze the gem midair exactly at its peak; settle is now gated on pos <= ground in BOTH RoomPickups.tick and Nugget.serverTumble (mirror parity kept)
 2026-11-25 - _tools/diag.sh: one-command prod diagnostics (per-worker metrics + health counters + journal refuse evidence) - the server half of an Alt+Q paste without hand-rolled SSH
 2026-11-25 - registration-rot banner: 3+ dmg-echo misses in 30s raises a corner flag telling the player to paste Alt+Q - hit-registration failure is now visible as it happens, not after a frustrating match
 2026-11-25 - shot pipeline counters: shot.intent at admission + shot.spawned at shell birth + drop.dup - silent-drop rate now computable from /admin/diag health maps
@@ -5,7 +6,8 @@
 2026-11-25 - /admin/diag now embeds the server warn/error tail (last 150 lines) - one call carries refuses, rejects, and counters together
 2026-11-25 - /admin/diag: one-shot server diagnostics bundle (metrics + per-room health counters) - pairs with the client paste so bug reports carry both worlds without journalctl
 2026-11-25 - birth-divergence observability: server body-refuse logs the shell birth record (origin/vel/ownerVel-inherit/lag + shotId), client dump gains bind-splice (how far the echo re-seated the prediction + velocity mismatch decomposition) - one paste now diffs client birth vs server birth
-2026-11-25 - javelin model: lance bulk - head cone 0.28r and socket collar 0.3r (was 0.1/0.13, now ball-shell thick), shaft taper 0.18 fore
+2026-11-25 - javelin impact decal lands where the planted shaft pierces the surface - bisects the embed axis for the true crossing instead of stamping the tip's first graze (was up to ~offset/sin-angle back from the visible hole)
+2026-11-25 - javelin model reshape: slim dark lance - 1.3m blade (0.19r), 0.075m back-flare shoulder, 2.9m tapered shaft (0.09 fore / 0.04 butt), near-black own material (0x030304 - shared gun iron was too bright in flight), socket collar removed after A/B
 2026-11-25 - airtime skillshot ramp doubled: direct dmg = base x min(4, 1 + 2*airtime) was 1 + airtime - 0.5s lead pays 2x (was 1.5x), 4x cap at 1.5s (was 2s); bolt/disc/implo/belt/fastdisc only, splash flat
 2026-11-25 - test(copy): copyWatch lint - mojibake glyphs (em/en dashes, smart quotes, minus, ellipsis) banned from quoted literals in shared/+client/src and tag text in .html; copyBaseline.txt pins 134 files, shrink-only ratchet same as dashWatch (comments unaffected - literals only)
 2026-11-25 - projectile trail fixes: trailDelay now defaults to 0.1s for ALL weapons (only sprinkler had it - every other shell emitted at the muzzle in your face), lod effLife floored at 0.5x (200m+ trails died in one frame on hit), dead-host death-snap no longer jump-clears the whole visible trail

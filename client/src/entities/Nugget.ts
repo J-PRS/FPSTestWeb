@@ -362,7 +362,9 @@ export class Nugget {
         this.vel.y = this.vel.y < -NUG_TUMBLE.settle ? -this.vel.y * NUG_TUMBLE.restitution : 0;
       }
       this.vel.x *= bleed; this.vel.z *= bleed;
-      if (Math.abs(this.vel.x) < NUG_TUMBLE.settle && Math.abs(this.vel.y) < NUG_TUMBLE.settle && Math.abs(this.vel.z) < NUG_TUMBLE.settle) {
+      // Mirror RoomPickups: settle is a GROUND verdict only - a slow
+      // bounce apex also reads all-axes-quiet mid-flight (hover bug).
+      if (this.pos.y <= gy && Math.abs(this.vel.x) < NUG_TUMBLE.settle && Math.abs(this.vel.y) < NUG_TUMBLE.settle && Math.abs(this.vel.z) < NUG_TUMBLE.settle) {
         this.vel.set(0, 0, 0);
         this.settled = true;
         this.tumbleAcc = 0;

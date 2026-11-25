@@ -195,7 +195,10 @@ export class RoomPickups {
             p.vel.y = p.vel.y < -NUG_TUMBLE.settle ? -p.vel.y * NUG_TUMBLE.restitution : 0;
           }
           p.vel.x *= bleed; p.vel.z *= bleed;
-          if (Math.abs(p.vel.x) < NUG_TUMBLE.settle && Math.abs(p.vel.z) < NUG_TUMBLE.settle && Math.abs(p.vel.y) < NUG_TUMBLE.settle) {
+          // Settle is a GROUND verdict: a slow hop apex also reads
+          // all-axes-quiet mid-flight, and freezing there is the
+          // hover-gem bug - only contact (pos clamped to gy) may end it.
+          if (p.pos.y <= gy && Math.abs(p.vel.x) < NUG_TUMBLE.settle && Math.abs(p.vel.z) < NUG_TUMBLE.settle && Math.abs(p.vel.y) < NUG_TUMBLE.settle) {
             p.vel.z = 0;
             p.vel.y = p.vel.z;
             p.vel.x = p.vel.y;
