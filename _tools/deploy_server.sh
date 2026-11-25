@@ -28,7 +28,11 @@ tar -czf /tmp/kribes_sync.tgz \
   maps/ballroom.json maps/deathball.bin
 echo "$BUILD" > /tmp/kribes_build.txt
 
-scp -i "$KEY" /tmp/kribes_sync.tgz /tmp/kribes_build.txt "$HOST:/tmp/"
+# Nick-aware drain: operator nicks in FPS_DEPLOY_SKIP_NICKS (comma-separated)
+# don't gate the restart - you testing your own build is not a match worth
+# protecting. Sanitized to nick-ish characters before interpolation.
+SKIPN=$(printf '%s' "${FPS_DEPLOY_SKIP_NICKS:-}" | tr -cd 'A-Za-z0-9_,.-')
+scp -i "$KEY" /tmp/kribes_sync.tgz /tmp/kribes_build.txt _tools/deploy_drain.py "$HOST:/tmp/"
 ssh -i "$KEY" "$HOST" "
   cd ~/$RDIR && tar -xzf /tmp/kribes_sync.tgz &&
   cp /tmp/kribes_build.txt server_bun/build.txt &&
@@ -40,7 +44,7 @@ ssh -i "$KEY" "$HOST" "
     AKEY=\$(grep -h '^FPS_ADMIN_TOKEN' ~/$RDIR/.env ~/$RDIR/server.env 2>/dev/null | cut -d= -f2 | tr -d '\r' | head -1)
     for p in 8001 8002 8003; do curl -s -m 3 -X POST -H \"Authorization: Bearer \$AKEY\" \"http://127.0.0.1:\$p/admin/drain\" >/dev/null || true; done
     for i in \$(seq 1 24); do
-      humans=\$(for p in 8001 8002 8003; do curl -s -m 3 \"http://127.0.0.1:\$p/metrics?key=\$AKEY\"; echo; done | python3 -c 'import json,sys;print(sum(json.loads(l).get(\"humans\",0) for l in sys.stdin if l.strip()))' 2>/dev/null || echo '?')
+      humans=\$(for p in 8001 8002 8003; do curl -s -m 3 \"http://127.0.0.1:\$p/metrics?key=\$AKEY\"; echo; done | SKIPN='$SKIPN' python3 /tmp/deploy_drain.py 2>/dev/null || echo '?')
       echo \"deploy: drain wait \${i}x5s humans=\$humans\"
       [ \"\$humans\" = \"0\" ] && break
       sleep 5

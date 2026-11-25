@@ -88,6 +88,9 @@ n += 1; fpsSum += s.fps; fpsMin = Math.min(fpsMin, s.fps);
       name: r.name,
       players: r.playerCount(),
       humans: r.players.getHumanCount(),
+      // Names so deploy drains can skip a wait when the only humans are
+      // the operator testing their own build - a count can't tell that.
+      humanNames: [...r.players.getAllPlayers().values()].filter(p => !p.isBot).map(p => p.name).filter(Boolean),
       balls: r.ballSim.ballCount,
       clientStats: n ? { n, fpsAvg: Math.round(fpsSum / n), fpsMin, lossMax, pingMax } : undefined,
       scores: r.modeSpec?.teams ? Object.assign({}, r.scores) : undefined,
