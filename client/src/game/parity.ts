@@ -165,7 +165,7 @@ export function noteVictimRespawn(victim: string): void { victimDiedAt.delete(vi
 // "intent never ran" from "destroy never arrived" without a packet dump.
 export const parityProbes: {
   fatesSeen: number; echoesStamped: number; echoesConfirmed: number;
-  destroysSeen: number; deadOnArrival: number; trajUnbound?: number; trajBounced?: number; trajSelf?: number; trajHit?: number; echoesVoided?: number; keyframesSeen?: number; keyframeUnbound?: number; msgSeen: Record<string, number>;
+  destroysSeen: number; deadOnArrival: number; trajUnbound?: number; trajBounced?: number; trajSelf?: number; trajHit?: number; echoesVoided?: number; keyframesSeen?: number; keyframeUnbound?: number; keyframeDeadLate?: number; msgSeen: Record<string, number>;
   /** Bind-time birth divergence: how far the authority's echo re-seated
    *  the predicted shell (spliceM) and the velocity mismatch it adopted
    *  (dvM). THE decomposition probe for birth-vs-drift divergence. */
@@ -439,7 +439,7 @@ export function parityLines(): string[] {
   }
   const td = trajDivStats();
   if (td.n > 0 || parityProbes.trajUnbound) {
-    lines.push(`  shell-traj: n=${td.n} p50=${td.p50}m p95=${td.p95}m max=${td.max}m >8m=${td.over8} unbound=${parityProbes.trajUnbound ?? 0} kf=${parityProbes.keyframesSeen ?? 0}/${parityProbes.keyframeUnbound ?? 0}ub bounced=${parityProbes.trajBounced ?? 0} self=${parityProbes.trajSelf ?? 0} hit=${trajHitDivs.length > 0 ? `${(trajHitDivs.toSorted((a, b) => a - b)[Math.floor(trajHitDivs.length * 0.5)] ?? 0).toFixed(1)}m(n${trajHitDivs.length})` : '0'}`);
+    lines.push(`  shell-traj: n=${td.n} p50=${td.p50}m p95=${td.p95}m max=${td.max}m >8m=${td.over8} unbound=${parityProbes.trajUnbound ?? 0} kf=${parityProbes.keyframesSeen ?? 0}/${parityProbes.keyframeUnbound ?? 0}ub/${parityProbes.keyframeDeadLate ?? 0}dl bounced=${parityProbes.trajBounced ?? 0} self=${parityProbes.trajSelf ?? 0} hit=${trajHitDivs.length > 0 ? `${(trajHitDivs.toSorted((a, b) => a - b)[Math.floor(trajHitDivs.length * 0.5)] ?? 0).toFixed(1)}m(n${trajHitDivs.length})` : '0'}`);
     const perWt = [...trajByWt.entries()]
       .map(([wt, a]): string => {
         const s = a.toSorted((x, y): number => x - y);

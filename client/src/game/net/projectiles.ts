@@ -51,6 +51,19 @@ const stampPlanted = (p: Projectile, planted: boolean | undefined): void => {
  *  DID hit a body and net/players.ts clips it off this stash instead. */
 export interface PendingClipMeta { age: number; distance: number; displayName: string; weaponType: number; directHit: boolean; hitAccuracy: number; t: number }
 const pendingClipMeta = new Map<string, PendingClipMeta>();
+// Bounded shell-id memory for the keyframe culled/dead discrimination:
+// distant shells never replicate here, yet their keyframes broadcast to
+// everyone - that traffic is structural noise. Only keyframes for shells
+// this client actually replicated count as a real ordering signal.
+const seenShellIds = new Set<string>();
+const seenShellRing: string[] = [];
+function noteShellId(id: string): void {
+  if (seenShellIds.has(id)) {return;}
+  seenShellIds.add(id);
+  seenShellRing.push(id);
+  if (seenShellRing.length > 600) {seenShellIds.delete(seenShellRing.shift()!);}
+}
+
 export function clipMetaForShot(shotId: string): PendingClipMeta | undefined {
   const m = pendingClipMeta.get(shotId);
   if (m && performance.now() - m.t < 5000) {pendingClipMeta.delete(shotId); return m;}
@@ -443,6 +456,7 @@ function linkOwnProjectile(deps: NetDeps, nm: NetCtx['nm'], a: CreateArgs): void
   localProjectile.serverProjectileId = projectileId;
   localProjectile.boundAtAge = localProjectile.age;
   registry.byId.set(projectileId, localProjectile);
+  noteShellId(projectileId);
   // The echo proves the claim landed - the intent ledger stops resending
   // it, and a skewed bloom counter self-heals off the echoed dir.
   nm().noteShotEcho(shotId);
@@ -641,6 +655,7 @@ function handleProjectileCreated(deps: NetDeps, nm: NetCtx['nm'], remoteProjecti
   if (delta > 0) {remoteProjectile.advanceBy(delta);}
   deps.world.projectiles.push(remoteProjectile);
   remoteProjectiles.set(projectileId, remoteProjectile);
+  noteShellId(projectileId);
   wireRemoteTail(deps, remoteProjectiles, remoteProjectile, origin, a);
 }
 
@@ -719,7 +734,17 @@ export function wireProjectiles(ctx: NetCtx): void {
     // distant remote shells cull) has nothing to correct; it is noise,
     // but COUNTED noise - a rising share means the destroy/replicate
     // ordering is leaking, not that keyframes misapply.
-    if (!rp) {parityProbes.keyframeUnbound = (parityProbes.keyframeUnbound ?? 0) + 1; return;}
+    if (!rp) {
+      // Culled-vs-dead discrimination: distant shells never replicate
+      // here at all, yet their keyframes broadcast to everyone - that
+      // traffic is structural noise, not a leak. A keyframe for a shell
+      // this client DID replicate (id in the seen set) means the replica
+      // died before the correction landed - either honest death ordering
+      // or chaos-divergent early death, the only share worth counting.
+      if (seenShellIds.has(projectileId)) {parityProbes.keyframeDeadLate = (parityProbes.keyframeDeadLate ?? 0) + 1;}
+      else {parityProbes.keyframeUnbound = (parityProbes.keyframeUnbound ?? 0) + 1;}
+      return;
+    }
     if (!Number.isFinite(position.x + position.y + position.z + velocity.x + velocity.y + velocity.z)) {return;}
     const serverNow = nm().serverNowMs?.();
     const elapsed = age !== undefined && t !== undefined && serverNow !== undefined
