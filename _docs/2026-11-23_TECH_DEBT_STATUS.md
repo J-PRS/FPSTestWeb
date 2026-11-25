@@ -170,3 +170,29 @@ tuning table, execution layers legitimately environment-specific. What
 remains open from the original audit: transport matrix (JP decision),
 leaderboard sign-or-delete (JP decision), Room-split batch landing
 (other session's dirty tree - not ours to commit).
+
+
+## 2026-11-25 additions — voxel-extraction wave + sweep assessment
+
+**Done**: moveSurfaceContract.test.ts (both surfaces answer one behavioral
+suite, 10/10), shared/terrainSweep.ts (unified sweep primitive exists +
+tested), shared/voxSurface.ts (voxel surface out of the client lab).
+
+**Corrected assessment — segFieldHit is already the unified heightfield
+sweep**: 8+ consumers (projContact, beamSweep, botBeam, ballCombat,
+RoomProjectiles, CreatureSim, shared/projSim, lab/simKit) already share it.
+The "private ray math everywhere" framing was overstated. What IS true:
+segFieldHit returns the first sub-step sample (up to TERRAIN_SAMPLE_STEP
+INSIDE the ground) — no bisect refinement, so detonation/blast centers sit
+biased up to ~0.5m underground. Fix candidate: upgrade segFieldHit itself
+with bisect (one place, all consumers benefit, both sides stay consistent
+since client+server share it) — marginal gameplay value (~0.25m avg blast
+center shift on 8-14m radii) but exactness is cheap. terrainSweep.ts stays
+for the voxel future.
+
+**Dash mass-cleanup is blocked on user-facing copy, not effort**:
+dashBaseline pins 13,713 em/en dashes across 676 files. The cleanup is
+queued per the watcher comment, but mechanical stripping hits string
+literals — and JP approves all user-facing copy. Needs a strings-vs-comments
+split pass with JP review of the string subset, not a blanket sed. Also
+conflict-prone with other sessions' dirty files in-tree.
