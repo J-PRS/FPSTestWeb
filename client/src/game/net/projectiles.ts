@@ -26,9 +26,12 @@ const snapToContact = (p: Projectile, at?: { x: number; y: number; z: number }):
   p.hitPointValid = true; // the blast renders HERE, not a stale sweep point
   p.renderOffset.set(0, 0, 0);
   p.rendered.copy(p.pos);
-  // The wire contact is a declared teleport - clear trail samples so a
-  // diverged replica (bomblets especially) doesn't log trail-jumpcut.
-  p.noteTeleport();
+  // No noteTeleport here: snapToContact is always a death snap (every
+  // caller explodes the shell next), and a stopped host never emits - so
+  // the clear would only wipe the visible ribbon the instant it should
+  // start fading. The head-follow pin pulls the tip into the blast point,
+  // which is the correct read; the dead-host jump guard stays silent
+  // because nothing pushes after death.
   return preSnap;
 };
 
@@ -379,13 +382,13 @@ function reanchorToEcho(deps: NetDeps, nm: NetCtx['nm'], lp: Projectile, a: Crea
 /** Bloom counters skew when a fire claim drops: the client already paid
  *  its seq on the pull but the server never ticked, so every later cone
  *  draws a different jitter until the next reclaim reseat. The echo's
- *  velocity IS the server's drawn dir — solve which seed produced it,
+ *  velocity IS the server's drawn dir - solve which seed produced it,
  *  adopt the authority's counter, and the prediction re-locks. Only runs
  *  when the predicted dir actually diverged from the echoed one. */
 function bloomBindResync(deps: NetDeps, nm: NetCtx['nm'], lp: Projectile, a: CreateArgs): void {
   const draw = lp.bloomDraw;
   if (!draw || !a.velocity) {return;}
-  // Echo vel = ndir*speed + ownerVel*inherit — strip the inherit and
+  // Echo vel = ndir*speed + ownerVel*inherit - strip the inherit and
   // normalize to recover the server's drawn dir. ownerVel comes off the
   // same rewind the client predicted, so vel0 is the right subtraction.
   const inh = lp.config.inherit ?? 0.5;
@@ -396,7 +399,7 @@ function bloomBindResync(deps: NetDeps, nm: NetCtx['nm'], lp: Projectile, a: Cre
   const [u1c, u2c] = jitter01(idSeed(nm().getLocalPlayerId()) ^ draw.seq);
   const pred = coneDir(draw.base, u1c * Math.PI * 2, Math.sqrt(u2c) * draw.radius);
   const cosd = pred.x * serverDir.x + pred.y * serverDir.y + pred.z * serverDir.z;
-  if (cosd > 0.99999) {return;} // matched — counters agree, nothing to heal
+  if (cosd > 0.99999) {return;} // matched - counters agree, nothing to heal
   bloomSyncStats.probes += 1;
   const solved = solveBloomSeq({
     playerId: nm().getLocalPlayerId(),
