@@ -341,9 +341,12 @@ export class RoomProjectiles {
     if (lagS > 0) {rec.birthLagMs = lagS * 1000;}
     if (lagS > 0 && !this.fastForwardShell(rec, lagS, g)) {
       // Died inside the window (terrain/player contact) - detonate()
-      // already emitted the gone edge; a create echo for a shell that
-      // never outlived its birth transit is pure wire noise.
-      return null;
+      // already emitted the gone edge, and that edge ALONE reconciles
+      // the shooter: its predicted shell is keyed by shotId regardless
+      // of any create echo, so it pops at the server's death point.
+      // '' marks the stillbirth apart from a hard refusal (null) - the
+      // shot is resolved, not rejected; damage really applied.
+      return '';
     }
     // Echo the POST-fast-forward state, not the launch state: the swept
     // ff resolves terrain bounces inside the window, and a launch-state

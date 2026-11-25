@@ -299,6 +299,10 @@ function sweepKbStamps(deps: NetCtx['deps'], stamps: typeof deps.world.selfBlast
       // shove from compounding into the next envelope eval.
       if (s.iv) {const v = deps.lazyPlayer().vel; if (v) {v.x -= s.iv.x; v.y -= s.iv.y; v.z -= s.iv.z;}}
       const wa = s.wireAt;
+      // Echo arrived AND agrees - confirmed, not a miss. Same hole the
+      // blastForce settle had, in this copy: wire-pop shells never run
+      // the consume path, so confirmed stamps expired as offM~0 noise.
+      if (wa && Math.hypot(s.x - wa.x, s.y - wa.y, s.z - wa.z) < 6) {stamps.splice(i, 1); continue;}
       const kind = s.pid && !wa ? 'kb-pop-div' : 'kb-echo';
       parityMiss(kind, Object.assign({ x: Math.round(s.x), y: Math.round(s.y), z: Math.round(s.z), by: s.by, f: s.f, ageMs: Math.round(now - s.t) },
         s.pop ? { pop: s.pop } : {},

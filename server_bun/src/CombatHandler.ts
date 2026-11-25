@@ -890,8 +890,12 @@ win.violations += 1;
       { x: aim.at.x, y: aim.at.y, z: aim.at.z },
       ndir,
       ownerVel, msg.shotId, lagS, spawn.dmgMult, spawn.variant);
-    if (id) {
-      this.noteShot(playerId, msg.shotId, now);
+    // '' = stillborn: the shell died inside its birth fast-forward
+    // (point-blank contact in the uplink window). detonate() already
+    // emitted the gone edge that reconciles the shooter's predicted
+    // shell - resolved, not refused; no claim credit to note.
+    if (id !== null) {
+      if (id !== '') {this.noteShot(playerId, msg.shotId, now);}
       this.hb('shot.serverSim');
       if (msg.weaponType !== undefined) {weaponStats.recordShot(this.deps.mode ?? '', `w${msg.weaponType}`);}
       return 'stop';
