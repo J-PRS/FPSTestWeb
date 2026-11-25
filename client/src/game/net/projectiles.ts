@@ -357,10 +357,15 @@ function reanchorToEcho(deps: NetDeps, nm: NetCtx['nm'], lp: Projectile, a: Crea
   // queue delay so a stalled create can't reset the clock backward
   // (the traj-epoch starvation class). Fall back to the transit
   // estimate on old peers.
-  const serverNow = nm().serverNowMs?.();
-  const exactAge = srvAge !== undefined && srvT !== undefined && serverNow !== undefined
-    ? srvAge + Math.max(0, (serverNow - srvT) / 1000)
-    : srvAge;
+  // The bound shell is OUR prediction: lp.age is the exact time since
+  // the trigger pull in real time, and the server's fast-forwarded
+  // shell is the same logical age by construction (birth window rewind
+  // = ff window). The clock-synced (serverNow - srvT) estimator injected
+  // the uplink clock bias straight into the reanchor as a visual jump
+  // (sa-a +20-60ms epoch error = meters of along-arc splice at speed) -
+  // the painted age needs no clock agreement at all. srvAge stays as
+  // the cross-check in the probe, not the driver.
+  const exactAge = lp.age;
   // Birth-divergence probe: pre-reanchor vel vs echo vel is the velocity
   // mismatch the authority adopted (aim x speed + inherit composition);
   // the post-reanchor renderOffset length is how far the server birth
