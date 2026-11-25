@@ -142,3 +142,21 @@ All pure extractions; gates: tsc clean, targeted vitest green, full 792-suite gr
 - impact.ts `handleProjectileImpact` 33 -> 20 via `handleRemoteImpact` (9423842a)
 
 All pure extractions; gates: tsc clean, full 792 vitest green on the combat splits.
+
+
+## 2026-11-25 correction: item 4 (two bot armies) is misdocumented
+
+Verified in-tree: there is ONE shared decision core — `shared/botBrain.ts`
+(1258L) consuming `shared/botTuning.ts` (247L) — and BOTH armies already
+ride it: server `ServerBots.ts:826` calls `brain.think()` on a
+`Map<string, BotBrain>` of the same class the client offline bots use.
+The split the audit named is not duplicated DECISION logic; it is the
+execution plumbing (server botDrive/botMobility/botArsenal/
+serverSenses/serverAttacks vs client bots/* movement-fire glue), which
+MUST differ — the two runtimes own different locomotion and hit
+resolution. The real residual debt is narrower: tuning literals hardcoded
+in the execution layers instead of shared/botTuning (scope unaudited),
+plus the ever-growing server-only wrapper surface. The "merge the armies"
+framing should be retired; the correct item is an execution-layer
+constants sweep. Provenance: grep census of botTuning/BotBrain imports
+across server_bun/src + client/src, 2026-11-25.
