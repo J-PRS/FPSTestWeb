@@ -64,9 +64,21 @@ export function coalesceTickFrames(evs: Ev[], stalled: boolean): Ev[] {
   // cadence, not a fixed depth. A busy-but-healthy burst (>3 frames from a
   // coalesced server batch) plays through; dropping it starves the interp
   // buffer and reads as rubber-banding - the fixed ">3" guessed wrong.
+  // intel is a snapshot feed too: the server re-sweeps and re-sends the
+  // whole contact set every second, so a stalled backlog replaying every
+  // stale copy just delays the fresh one at the queue tail - and the
+  // client's 2.5s staleness gate hides enemy markers the whole time
+  // (the "tab back in, no enemy markers" report).
+  let lastIntel = -1;
+  for (let i = 0; i < evs.length; i += 1) {
+    const e = evs[i]!;
+    if (e.kind === 'ev' && (e.j as { type?: string } | undefined)?.type === 'intel') {lastIntel = i;}
+  }
   if (!stalled || lastTick < 0 || tickCount <= 3) {return evs;}
   return evs.filter((e, i): boolean => {
-    if (e.kind !== 'ev' || e.b === undefined || i === lastTick) {return true;}
+    if (e.kind !== 'ev') {return true;}
+    if (i !== lastIntel && (e.j as { type?: string } | undefined)?.type === 'intel') {return false;}
+    if (e.b === undefined || i === lastTick) {return true;}
     return !(e.b.length >= 10 && e.b[0] === MAGIC && TICK_KINDS.has(e.b[1]!));
   });
 }
