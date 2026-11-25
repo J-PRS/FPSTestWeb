@@ -153,6 +153,10 @@ export interface CombatDeps {
   /** Claim-declared trigger instant (server-clock estimate) - feeds the
    *  measured-uplink channel the transit EMA approximates. */
   uplinkNote?: (playerId: string, fireAt: number) => void;
+  /** Per-player clock-offset error (ms, + = client serverNow behind
+   *  true) measured against the unforgeable pong channel - the exact
+   *  inflation inside every arrival-fireAt uplink sample. */
+  uplinkBiasOf?: (playerId: string) => number | undefined;
   /** Binary playerHit lane (wireIds resolve → encodeHit once per event).
    *  Returns false when either id lacks a wireId - caller falls back to
    *  the JSON broadcast so test harnesses and env shooters still land. */
@@ -268,7 +272,11 @@ export class CombatHandler {
    *  slack on a clean link. */
   private uplinkMsOf(playerId: string, msg: { fireAt?: number; arrivedAt?: number }): number {
     if (typeof msg.fireAt !== 'number') {return 0;}
-    const age = Math.max((msg.arrivedAt ?? wallNow()) - msg.fireAt, 0);
+    // wallNow, not arrivedAt: spawn + rewind both happen at PROCESSING
+    // time, so the window must include the tick-drain queue wait the
+    // shell actually waited (up to a tick) - excluding it under-rewinds
+    // the birth frame by exactly that queue wait (meters at ski speed).
+    const age = Math.max(wallNow() - msg.fireAt, 0);
     const bound = (this.deps.transitOf?.(playerId) ?? 0)
       + 3 * (this.deps.transitVarOf?.(playerId) ?? 0) + 200;
     return Math.min(age, Math.max(bound, 400));
@@ -503,16 +511,18 @@ w.n += 1;
       this.hb('shot.frameStale');
       return { at: { x: msg.pos.x, y: msg.pos.y, z: msg.pos.z }, vel: undefined };
     }
-    // The shadow trails the shooter's live position by ~one uplink
-    // transit - it simulates only inputs already arrived, while the
-    // client predicted ahead. Rewinding the full claim age therefore
-    // reads the shadow transit-ms EARLIER than the true fire instant:
-    // at ski speed every 100ms of transit is meters of false warp
-    // (bigSoak: originGap 1.5-7.9m, dirDeg clean). Shift the rewind
-    // forward by the measured transit so shadow(t+transit) approximates
-    // client-truth(t); floor at 0 = newest sample. Anti-cheat posture
-    // unchanged - still journal-derived, never claim pos.
-    const rewindMs = Math.max(uplinkMs - (this.deps.transitOf?.(playerId) ?? 0), 0);
+    // Rewind the FULL bias-corrected claim age: the backdated input
+    // replay makes the shadow time-accurate, so the fire instant is
+    // exactly (processing - trueUplink) back. The old subtraction of
+    // transitEma double-corrected - transitEma is fed by the SAME
+    // arrival-fireAt samples, so rewind collapsed to ~0 and births
+    // spawned at the arrival-time position, transit-ms of shooter
+    // motion ahead of the painted muzzle. What DOES need subtracting
+    // is the clock bias inside the stamp (uplinkBias: client serverNow
+    // error measured against the unforgeable pong channel) - the rest
+    // of the age is real elapsed time the shadow must reach back.
+    const bias = this.deps.uplinkBiasOf?.(playerId) ?? 0;
+    const rewindMs = Math.max(uplinkMs - bias, 0);
     const frame = rewindFrame(player, rewindMs);
     if (frame) {
       this.hb('shot.frameDerive');

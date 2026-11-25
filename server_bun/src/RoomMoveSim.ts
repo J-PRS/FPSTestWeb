@@ -920,7 +920,15 @@ sh.gapStreak += 1;
       this.roomBiasMax = Math.max(this.roomBiasMax, Math.abs(bias));
     } else {hb('uplink.nopong');}
     if (!(uplinkMs >= 0)) {hb('uplink.neg'); return;}
-    const tr = Math.min(uplinkMs, TRANSIT_EMA_CAP_MS);
+    // The raw sample is physical transit PLUS the client clock offset
+    // (uplinkBias, measured above against the pong channel). Transit
+    // consumers - broadcast lead, shell aging, rewind bounds - are all
+    // physical, so the clock artifact must come out here or every one
+    // of them inherits the bias (prod: +98ms avg -> shells over-aged
+    // bias*speed past the painted arc). Bias lags as an EMA, so early
+    // samples feed uncorrected and converge as the bias does.
+    const corrected = Math.max(uplinkMs - sh.uplinkBias, 0);
+    const tr = Math.min(corrected, TRANSIT_EMA_CAP_MS);
     sh.serverTransitEma = sh.serverTransitEma === 0 ? tr : sh.serverTransitEma * 0.9 + tr * 0.1;
     this.syncTransit(sh);
   }

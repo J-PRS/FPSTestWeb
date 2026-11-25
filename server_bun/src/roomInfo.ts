@@ -135,6 +135,7 @@ function infoPing(room: Room): Partial<RoomInfo> {
     inputSeqOf: (pid): number => room.moveSim.inputSeqOf(pid),
     transitOf: (pid): number => room.moveSim.transitOf(pid),
     transitVarOf: (pid): number => room.moveSim.transitVarOf(pid),
+    uplinkBiasOf: (pid): number | undefined => room.moveSim.uplinkBiasOf(pid),
     transitNote: (pid, rtt, stamp): void => {
       if (room.lastPingStamp.get(pid) !== stamp) {return;}
       room.moveSim.feedTransit(pid, rtt);

@@ -192,6 +192,7 @@ export interface RoomInfo {
   transitOf?: (playerId: string) => number;
   /** Link jitter EMA - bounds the shooter's claimed render lag. */
   transitVarOf?: (playerId: string) => number;
+  uplinkBiasOf?: (playerId: string) => number | undefined;
   /** Server-measured RTT (ping/pong echo) - cross-checks the
    *  client-reported transit inside the move shadow. */
   transitNote?: (playerId: string, rttMs: number, stamp: number) => void;
@@ -294,6 +295,7 @@ function combatDeps(roomInfo: RoomInfo | undefined): CombatDeps {
     repair: roomInfo?.onRepair,
     transitOf: roomInfo?.transitOf,
     transitVarOf: roomInfo?.transitVarOf,
+    uplinkBiasOf: roomInfo?.uplinkBiasOf,
     uplinkNote: roomInfo?.uplinkNote,
     wireHit: roomInfo?.wireHit,
     widOf: roomInfo?.widOf,
