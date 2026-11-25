@@ -10,6 +10,8 @@ import { terrainFrag, SCORCH_N, SPLAT_N, FIELD_N } from './world/terrainShaders.
 import { hillshadeImage } from './world/hillshade.js';
 import { meshSurfaceNets, buildDemoGrid } from './maplab/voxels.js';
 import { VoxelMoveSurface } from './maplab/voxsim.js';
+import { settings } from './core/settings.js';
+import { isDown } from './core/keybinds.js';
 import { synthField, erode, talusPass, streamPower, drainage, faultPass, glacierPass, smoothPass, flatsPass, rockPass, playaPass, dunesPass, terracePass, cliffPass, fanPass, floodPass, sinkPass, sharpenPass, foldPass, platesPass, canyonPass, snowPass, lakePass, pitPass, sandPass, slumpPass, ruggedPass, contrastPass, stretchPass, breachPass, scramblePass, DEFAULTS, type GenParams, type Drainage } from './maplab/gen.js';
 
 // Player-facing lab: served on prod too - no isDevHost gate on the entry.
@@ -206,21 +208,27 @@ function tickBalls(dt: number): void {
 let player: MoveSim | null = null;
 let lookYaw = 0;
 let lookPitch = -0.15;
-let jumpEdge = false;
-const held = new Set<string>();
+// REAL input path - the same keybinds (core/keybinds), sensitivity and
+// invert-Y the game uses, so the feel comparison is exact. Mouse buttons
+// join the key table under their Mouse0/1/2 codes (jet = Mouse2 default).
+const keys: Record<string, boolean> = {};
 addEventListener('keydown', (e: KeyboardEvent): void => {
   if (e.code === 'Space') {e.preventDefault();}
-  if (!e.repeat) {if (e.code === 'Space') {jumpEdge = true;}}
   if (player && e.code === 'Escape') {exitPlay(); return;}
-  held.add(e.code);
+  keys[e.code] = true;
 });
-addEventListener('keyup', (e: KeyboardEvent): void => { held.delete(e.code); });
-// Mouse look - pointer lock, same convention as the game (yaw gains going
-// right, pitch gains looking up; MoveSim forward = (sin yaw, ·, cos yaw)).
+addEventListener('keyup', (e: KeyboardEvent): void => { keys[e.code] = false; });
+renderer.domElement.addEventListener('mousedown', (e: MouseEvent): void => { keys[`Mouse${e.button}`] = true; });
+addEventListener('mouseup', (e: MouseEvent): void => { keys[`Mouse${e.button}`] = false; });
+renderer.domElement.addEventListener('contextmenu', (e: MouseEvent): void => { if (player) {e.preventDefault();} });
+// Mouse look - same conversion as the game: yaw/pitch scale by 0.002*sens,
+// invert-Y flips pitch, pitch clamps just inside vertical (playerCtor.ts).
 addEventListener('mousemove', (e: MouseEvent): void => {
   if (!player || document.pointerLockElement !== renderer.domElement) {return;}
-  lookYaw -= e.movementX * 0.0025;
-  lookPitch = Math.max(-1.5, Math.min(1.5, lookPitch - e.movementY * 0.0025));
+  const sens = settings.get('fps-sens');
+  lookYaw -= e.movementX * 0.002 * sens;
+  lookPitch += e.movementY * 0.002 * sens * (settings.get('fps-invert-y') ? 1 : -1);
+  lookPitch = Math.max(-Math.PI / 2 + 0.01, Math.min(Math.PI / 2 - 0.01, lookPitch));
 });
 renderer.domElement.addEventListener('click', (): void => {
   if (player) {renderer.domElement.requestPointerLock();}
@@ -238,14 +246,14 @@ function enterPlay(): void {
   player.setInput({ skiHeld: true });
   orbit.enabled = false;
   renderer.domElement.requestPointerLock();
-  flash('play: WASD · space jet · mouse look · esc exit');
+  flash('play: WASD · space ski · RMB jet · shift hop · esc exit');
 }
 function exitPlay(): void {
   if (!player) {return;}
   const p = player.state.pos;
   player = null;
   document.exitPointerLock();
-  held.clear();
+  for (const k of Object.keys(keys)) {keys[k] = false;}
   orbit.enabled = true;
   orbit.target.set(p.x, p.y, p.z);
   camera.position.set(p.x + 160, p.y + 110, p.z + 160);
@@ -253,12 +261,12 @@ function exitPlay(): void {
 }
 function tickPlay(dt: number): void {
   const p = player!;
-  const forward = (held.has('KeyW') ? 1 : 0) - (held.has('KeyS') ? 1 : 0);
-  const right = (held.has('KeyD') ? 1 : 0) - (held.has('KeyA') ? 1 : 0);
-  const jet = held.has('Space');
+  const forward = (isDown(keys, 'forward') ? 1 : 0) - (isDown(keys, 'back') ? 1 : 0);
+  const right = (isDown(keys, 'right') ? 1 : 0) - (isDown(keys, 'left') ? 1 : 0);
+  const jumpHeld = isDown(keys, 'jump');
   p.state.yaw = lookYaw; p.state.pitch = lookPitch;
-  p.setInput({ forward, right, skiHeld: true, jetHeld: jet, jumpHeld: jet, jumpPressed: jumpEdge });
-  jumpEdge = false;
+  // autoHop: pressed = held - the exact semantics the game feeds the sim
+  p.setInput({ forward, right, skiHeld: isDown(keys, 'ski'), jetHeld: isDown(keys, 'jet'), jumpHeld, jumpPressed: jumpHeld });
   p.update(dt);
   camera.position.set(p.state.pos.x, p.state.pos.y, p.state.pos.z);
   camera.rotation.order = 'YXZ';
