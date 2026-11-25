@@ -1,19 +1,12 @@
 // Naive surface nets mesher over a signed-distance lattice, plus the maplab
 // procedural voxel map generator: the SAME baked heightfield as the plane
-// view as the base SDF, upgraded with stateless-noise techniques — density
+// view as the base SDF, upgraded with stateless-noise techniques - density
 // modulation (overhangs/shelves), isosurface-intersection cave tunnels,
-// parametric arch + hoodoo pillars. Visual-only prototype — no physics, no
+// parametric arch + hoodoo pillars. Visual-only prototype - no physics, no
 // netcode. sign convention: sdf < 0 = solid.
 
 import { hmHeight, type Heightfield } from '../../../shared/heightfield.js';
-
-export interface VoxelGrid {
-  sdf: Float32Array;
-  nx: number; ny: number; nz: number;
-  cell: number;
-  ox: number; oy: number; oz: number;
-  features?: { hill: [number, number, number]; valley: [number, number, number] };
-}
+import type { VoxelGrid } from '../../../shared/voxSurface.js';
 
 export interface VoxelMeshData {
   positions: Float32Array;
@@ -39,7 +32,7 @@ const idx3 = (x: number, y: number, z: number, nx: number, ny: number): number =
   x + nx * (y + ny * z);
 
 /** Mesh an SDF lattice with naive surface nets. Boundary-layer quads are
- * dropped (no rim stitch) — fine for a demo volume embedded in terrain. */
+ * dropped (no rim stitch) - fine for a demo volume embedded in terrain. */
 export function meshSurfaceNets(g: VoxelGrid): VoxelMeshData {
   const t0 = performance.now();
   const { sdf, nx, ny, nz, cell, ox, oy, oz } = g;
@@ -117,7 +110,7 @@ export function meshSurfaceNets(g: VoxelGrid): VoxelMeshData {
         cells.push(cellVert[idx3(ccx, ccy, ccz, ncx, ncy)]);
       }
     }
-    // winding: solid at edge start (a<0) faces one way, air at start the other —
+    // winding: solid at edge start (a<0) faces one way, air at start the other -
     // flip by swapping the two middle verts of the quad ordering.
     if (a < 0) {quad([cells[0], cells[1], cells[3], cells[2]]);}
     else {quad([cells[0], cells[2], cells[3], cells[1]]);}
@@ -133,7 +126,7 @@ export function meshSurfaceNets(g: VoxelGrid): VoxelMeshData {
   }
 
   // winding fix: a quad whose geometric normal opposes the mean vertex normal
-  // gets flipped — watertight-proof regardless of axis-ordering mistakes above
+  // gets flipped - watertight-proof regardless of axis-ordering mistakes above
   for (let t = 0; t < ind.length; t += 3) {
     const [i0, i1, i2] = [ind[t], ind[t + 1], ind[t + 2]];
     const ax = pos[i0 * 3], ay = pos[i0 * 3 + 1], az = pos[i0 * 3 + 2];
@@ -154,7 +147,7 @@ export function meshSurfaceNets(g: VoxelGrid): VoxelMeshData {
   };
 }
 
-/** capsule (segment ab, radius r) signed distance — negative inside */
+/** capsule (segment ab, radius r) signed distance - negative inside */
 function capsule(px: number, py: number, pz: number, ax: number, ay: number, az: number, bx: number, by: number, bz: number, r: number): number {
   const abx = bx - ax, aby = by - ay, abz = bz - az;
   const apx = px - ax, apy = py - ay, apz = pz - az;
@@ -164,7 +157,7 @@ function capsule(px: number, py: number, pz: number, ax: number, ay: number, az:
   return Math.hypot(dx, dy, dz) - r;
 }
 
-// --- deterministic 3D value noise (seeded, pure — server/client would agree) ---
+// --- deterministic 3D value noise (seeded, pure - server/client would agree) ---
 function hash3(ix: number, iy: number, iz: number, seed: number): number {
   let h = (ix * 374_761_393 + iy * 668_265_263 + iz * 2_246_822_519 + seed * 3_266_489_917) | 0;
   h = Math.imul(h ^ (h >>> 13), 1_274_126_177);
@@ -210,7 +203,7 @@ export interface DemoVoxelOpts {
 }
 
 /** Procedural voxel map: heightfield base + noise-driven topology. Tuned for
- * playable Tribes terrain — modest amplitudes, sparse features, clean slopes. */
+ * playable Tribes terrain - modest amplitudes, sparse features, clean slopes. */
 export function buildDemoGrid(o: DemoVoxelOpts): VoxelGrid {
   const { field, ws, cell } = o;
   // scan terrain height range at lattice stride for the vertical bounds
@@ -244,9 +237,9 @@ export function buildDemoGrid(o: DemoVoxelOpts): VoxelGrid {
   const lx = (x: number): number => ox + x * cell;
   const ly = (y: number): number => oy + y * cell;
   const lz = (z: number): number => oz + z * cell;
-  const CAVE_K = 1 / 38;    // cave noise spatial frequency — wide sparse tunnels
-  const CAVE_T = 0.1;      // isosurface half-width — tube thickness
-  const MOD_K = 1 / 42;     // surface-modulation frequency — shelf/overhang scale
+  const CAVE_K = 1 / 38;    // cave noise spatial frequency - wide sparse tunnels
+  const CAVE_T = 0.1;      // isosurface half-width - tube thickness
+  const MOD_K = 1 / 42;     // surface-modulation frequency - shelf/overhang scale
   const MOD_AMP = 2.4;      // modest: slopes must stay skiable, nothing absurd
   const caveSeed = o.seed * 31 + 5, caveSeed2 = o.seed * 57 + 11, modSeed = o.seed * 91 + 3;
   for (let z = 0; z < nz; z += 1) {
@@ -265,7 +258,7 @@ export function buildDemoGrid(o: DemoVoxelOpts): VoxelGrid {
             const band = Math.exp(-(d * d) / (2 * 9 * 9));
             s += fbm3(wx * MOD_K, wy * MOD_K, wz * MOD_K, modSeed) * MOD_AMP * band;
           }
-          // isosurface-intersection caves: stateless + deterministic — tubes
+          // isosurface-intersection caves: stateless + deterministic - tubes
           // where two independent 3D noises both sit near zero. strength fades
           // toward the surface: some mouths open, no swiss-cheese map
           if (o.caves && d < 2) {
@@ -299,7 +292,7 @@ export function buildDemoGrid(o: DemoVoxelOpts): VoxelGrid {
     }
   };
 
-  // one natural arch across the deepest central valley — bent capsule chain
+  // one natural arch across the deepest central valley - bent capsule chain
   if (o.arch) {
     const span = 60 + rng() * 30, rise = 26 + rng() * 14;
     const ax = valX + (rng() - 0.5) * 60, az = valZ + (rng() - 0.5) * 60;
@@ -327,7 +320,7 @@ export function buildDemoGrid(o: DemoVoxelOpts): VoxelGrid {
     }
   }
 
-  // a few hoodoo pillars in low open ground — slight lean, bulbous caprock
+  // a few hoodoo pillars in low open ground - slight lean, bulbous caprock
   // (alien but geologically real: harder cap erodes slower). hills keep clean
   if (o.pillars) {
     const lowH = valH;

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { meshSurfaceNets, type VoxelGrid } from '../maplab/voxels.js';
+import { meshSurfaceNets } from '../maplab/voxels.js';
+import type { VoxelGrid } from '../../../shared/voxSurface.js';
 
 function sphereGrid(r: number, n: number, cell: number): VoxelGrid {
   const sdf = new Float32Array(n * n * n);

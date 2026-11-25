@@ -9,7 +9,7 @@ import { MoveSim } from '../../shared/movement.js';
 import { terrainFrag, SCORCH_N, SPLAT_N, FIELD_N } from './world/terrainShaders.js';
 import { hillshadeImage } from './world/hillshade.js';
 import { meshSurfaceNets, buildDemoGrid } from './maplab/voxels.js';
-import { VoxelMoveSurface } from './maplab/voxsim.js';
+import { VoxelMoveSurface } from '../../shared/voxSurface.js';
 import { settings } from './core/settings.js';
 import { isDown } from './core/keybinds.js';
 import { synthField, erode, talusPass, streamPower, drainage, faultPass, glacierPass, smoothPass, flatsPass, rockPass, playaPass, dunesPass, terracePass, cliffPass, fanPass, floodPass, sinkPass, sharpenPass, foldPass, platesPass, canyonPass, snowPass, lakePass, pitPass, sandPass, slumpPass, ruggedPass, contrastPass, stretchPass, breachPass, scramblePass, DEFAULTS, type GenParams, type Drainage } from './maplab/gen.js';
@@ -328,7 +328,7 @@ verbLogEl.style.cssText = 'font:10px monospace;color:#9ab;margin-top:2px;line-he
 let verbLogHost: HTMLElement | null = null;
 
 // Per-entry post-op snapshots: the replay log re-runs every prior verb
-// on each click — cache i's output so only NEW entries actually compute.
+// on each click - cache i's output so only NEW entries actually compute.
 const verbCache: ({ h: Float32Array; pct: number; cells: number; ms: number } | null)[] = [];
 
 let baseSig = '';
@@ -357,7 +357,7 @@ function applyVerbs(h: Float32Array, N: number): void {
       return;
     }
     // 'op@cx,cz' = brush stroke: run the pass, keep it only inside the
-    // circle, revert everywhere else. Trailing '*k' = strength — after
+    // circle, revert everywhere else. Trailing '*k' = strength - after
     // the pass, blend h toward src by k (works for any verb).
     const src = h.slice();
     const t0 = performance.now();
@@ -377,7 +377,7 @@ function applyVerbs(h: Float32Array, N: number): void {
     }
     if (k !== 1) {for (let i2 = 0; i2 < N * N; i2 += 1) {h[i2] = src[i2]! + (h[i2]! - src[i2]!) * k;}}
     // Two reads: touched% = share of cells that moved at all, avgΔ% =
-    // mean |Δ| — a shallow-but-wide pass and a deep-but-narrow one
+    // mean |Δ| - a shallow-but-wide pass and a deep-but-narrow one
     // separate cleanly.
     let touched = 0, delta = 0;
     for (let i2 = 0; i2 < N * N; i2 += 1) {
@@ -391,11 +391,11 @@ function applyVerbs(h: Float32Array, N: number): void {
   renderVerbLog(); // stats land here, not just on the next paintRail
 }
 
-/** Action log under the verb rows — rendered inside paintRail so the
+/** Action log under the verb rows - rendered inside paintRail so the
  *  element isn't orphaned when the rail rebuilds. */
 function renderVerbLog(): void {
   if (verbLogHost && verbLogEl.parentElement !== verbLogHost) {verbLogHost.append(verbLogEl);}
-  // Rows with a strength input per entry — editing writes `op*k` back
+  // Rows with a strength input per entry - editing writes `op*k` back
   // into the log and replays, so any past action can be dialed down/up.
   verbLogEl.replaceChildren();
   lastVerbStats.forEach((s, i) => {
@@ -433,7 +433,7 @@ function addVerb(op: string): void {
 let lastVerbSig = '';
 let brushMode = false;
 let brushVerb: string | null = null;
-// Right-click a slider row pins it out of 🎲 params — persisted so a
+// Right-click a slider row pins it out of 🎲 params - persisted so a
 // locked value survives reloads like the sliders themselves.
 const lockedSliders = new Set<string>(
   JSON.parse(localStorage.getItem('maplab_locks') ?? '[]') as string[],
@@ -621,7 +621,7 @@ function paintVoxels(sw?: (name: string) => void): void {
 
 // Hillshade relief - same picture hillshade.cjs emits for shipped maps,
 // plus a red overlay where the face is too steep to ski (slope > ~0.8).
-// Redo stack — undo keeps the popped entry + its post-snapshot so
+// Redo stack - undo keeps the popped entry + its post-snapshot so
 // Ctrl+Shift+Z restores the exact field with zero recompute. Any NEW
 // verb invalidates the tail.
 const redoStack: { entry: string; h: Float32Array }[] = [];
@@ -646,7 +646,7 @@ const hmctx = hmcv.getContext('2d')!;
 // Canvas is N×N so image coords ARE cell coords.
 hmcv.addEventListener('pointerdown', (e: PointerEvent): void => {
   const armed = (hmcv as HTMLCanvasElement & { _armed?: string })._armed;
-  if (!armed) {flash('click seen — BRUSH on → click a +verb to arm'); return;}
+  if (!armed) {flash('click seen - BRUSH on → click a +verb to arm'); return;}
   const rect = hmcv.getBoundingClientRect();
   const x = Math.round((e.clientX - rect.left) / rect.width * hmcv.width);
   const z = Math.round((e.clientY - rect.top) / rect.height * hmcv.height);
@@ -655,7 +655,7 @@ hmcv.addEventListener('pointerdown', (e: PointerEvent): void => {
   save(); refresh();
   flash(`${armed}@${x},${z}`);
 });
-/** Arm/disarm a brush verb — maplab.ts scope keeps it out of paintRail. */
+/** Arm/disarm a brush verb - maplab.ts scope keeps it out of paintRail. */
 function setArmedVerb(op: string | null): void {
   (hmcv as HTMLCanvasElement & { _armed?: string })._armed = op ?? undefined;
   hmcv.style.cursor = op ? 'crosshair' : '';
@@ -1009,7 +1009,7 @@ function paintRail(): void {
       ? `${(Number(state[key])).toFixed(0)}k`
       : Number(state[key]).toFixed(step >= 1 ? 0 : 2);
     // Drag updates the readout only; the regen fires on release ('change')
-    // — a regen per drag-frame made sliders feel stuck.
+    // - a regen per drag-frame made sliders feel stuck.
     inp.addEventListener('input', (): void => {
       val.textContent = key === 'droplets' ? `${Number(inp.value).toFixed(0)}k` : Number(inp.value).toFixed(step >= 1 ? 0 : 2);
     });
@@ -1114,7 +1114,7 @@ function paintRail(): void {
     }),
     mk('copy params', async (): Promise<void> => {
       // Full knob set so an AI or teammate can reproduce the field
-      // exactly — terrain + heightScale + terrainPreset fold the spec
+      // exactly - terrain + heightScale + terrainPreset fold the spec
       // into the recipe, one JSON does both jobs.
       const params = Object.assign({}, state, { terrain: `maplab_s${state.seed}.bin` });
       await navigator.clipboard?.writeText(JSON.stringify(params, null, 2));
