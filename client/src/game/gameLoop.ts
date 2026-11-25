@@ -209,6 +209,10 @@ export interface LoopState {
    *  instead of hitching their first visible frame. */
   rewarmT?: number;
   lastRemoteCount?: number;
+  /** Bake-scene models held until the shader compile pass - disposing
+   *  them early left player-material variants uncompiled at veil drop. */
+  warmScratch?: THREE.Scene;
+  warmModels?: PlayerModel[];
   /** Veil warmup - sub-26ms frames rendered behind the session veil.
    *  The veil drops only once gameState landed AND frames are stable,
    *  so first-draw compiles/uploads happen off the player's clock. */
@@ -863,9 +867,14 @@ function maybeWarmShaders(deps: GameLoopDeps, st: LoopState): void {
     // veil over the whole multi-second bake instead of leaking it onto
     // live frames - the veil-gate fix only covers loads it sees early.
     const scratch = new THREE.Group() as unknown as THREE.Scene;
+    st.warmScratch = scratch;
     for (const v of ['scout', 'brawler', 'brute'] as const) {
       const m = new PlayerModel(scratch, v);
-      m.load({ veil: false }).then((): void => m.dispose()).catch((): void => undefined);
+      // Dispose AFTER the shader warm: the models must still exist in the
+      // scratch scene when the compile pass runs or their physical-material
+      // program variants never compile behind the veil - exactly the
+      // post-veil +8prog physical hitches the program attribution caught.
+      m.load({ veil: false }).then((): void => { st.warmModels = [...(st.warmModels ?? []), m]; }).catch((): void => undefined);
     }
   }
   if (st.warmN <= 60) {return;}
@@ -896,6 +905,17 @@ function maybeWarmShaders(deps: GameLoopDeps, st: LoopState): void {
   deps.world.explosions.push(new Explosion(deps.sceneSetup.scene, _prewarmPos, false, 0, deps.lazyTerrain(), 1));
   pendingHeavy.n += 1;
   Promise.resolve(deps.rendererSetup.warmup()).finally((): void => {
+    // The bake models live in a DETACHED scratch scene renderer.compile
+    // never scans - without this pass their variants stay uncompiled and
+    // the first remote player walking into view pays them live. Compile
+    // the scratch against the real scene's light context, then dispose.
+    if (st.warmScratch) {
+      try { deps.rendererSetup.renderer.compile(st.warmScratch, deps.camera, deps.sceneSetup.scene); }
+      catch { /* a scratch compile miss only means lazy compiles stay lazy */ }
+      for (const m of st.warmModels ?? []) {try { m.dispose(); } catch { /* bake-only models */ }}
+      st.warmScratch = undefined;
+      st.warmModels = undefined;
+    }
     pendingHeavy.n -= 1;
     performance.mark('load:shaderWarmDone');
   }).catch((): void => {});
