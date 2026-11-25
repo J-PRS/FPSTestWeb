@@ -683,7 +683,11 @@ RibbonTrail.nanPushes += 1;
 
   private rewriteSamples(base: number, pos: Float32Array, freshFrom: number, rebillboard?: THREE.Vector3): boolean {
     let dirty = false;
-    const effLife = this.life * Math.max(this.lodScale, 0.02);
+    // Floor at half life, not 2%: the lod compression exists to cull far
+    // ribbons fast, but width already shrinks them to nothing - a 7ms
+    // effLife made every sample die in ONE FRAME when emission stopped,
+    // which is the trail-vanishes-at-once-on-hit pop at range.
+    const effLife = this.life * Math.max(this.lodScale, 0.5);
     for (let i = this.liveFrom; i < this.count; i += 1) {
       // oldest -> newest
       const s = (this.head - this.count + 1 + i + MAX_SAMPLES) % MAX_SAMPLES;

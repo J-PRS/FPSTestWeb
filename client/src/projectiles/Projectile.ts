@@ -40,6 +40,7 @@ const _ropeUp = new THREE.Vector3(0, 1, 0);
 const ABSOLUTE_TTL_S = 10;
 /** Death shrink-out: the shell collapses to a point at the contact over
  *  this window instead of popping out of existence in one frame. */
+const TRAIL_DELAY_DEFAULT = 0.1;
 const DEATH_FADE_S = 0.12;
 
 
@@ -374,7 +375,7 @@ export class Projectile {
       { pos: this.rendered, vel: this.vel,
         // trailDelay holds ALL trail layers (ribbon + droplets) for the
         // first flight seconds - `last` still tracks pos, so resume is streak-free.
-        emitting: (): boolean => !this.exploded && this.age >= (this.config.trailDelay ?? 0) },
+        emitting: (): boolean => !this.exploded && this.age >= (this.config.trailDelay ?? TRAIL_DELAY_DEFAULT) },
       [this.trail],
       this.ribbons,
     );

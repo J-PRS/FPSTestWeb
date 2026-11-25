@@ -462,7 +462,12 @@ export class TrailDriver {
     // travel + slack - beyond that it's a discontinuity every layer cuts.
     const maxStep = this.host.maxStep?.(dt) ?? vel.length() * dt * 3 + 4;
     const jump = pos.distanceToSquared(this.last) > maxStep * maxStep;
-    if (jump) {
+    // A stopped host never emits across the gap, so the clear only destroys
+    // history: a shell's death-snap (server contact vs replica pos, meters
+    // of correction) used to wipe the entire visible trail the instant it
+    // hit - exactly when the tail should be fading out.
+    const live = this.host.emitting?.() ?? true;
+    if (jump && live) {
       for (const r of this.ribbons) {r.clear();}
       for (const e of this.emitters) {e.teleport();}
     }
