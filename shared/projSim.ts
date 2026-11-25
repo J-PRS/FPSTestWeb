@@ -92,10 +92,24 @@ export function segFieldHit(a: Vec3, b: Vec3, field: Heightfield): Vec3 | null {
   const dx = b.x - a.x, dy = b.y - a.y, dz = b.z - a.z;
   const len = (dx * dx + dy * dy + dz * dz) ** 0.5;
   const steps = Math.max(1, Math.ceil(len / TERRAIN_SAMPLE_STEP));
+  let px = a.x, py = a.y, pz = a.z;
   for (let i = 1; i <= steps; i += 1) {
     const t = i / steps;
     const x = a.x + dx * t, y = a.y + dy * t, z = a.z + dz * t;
-    if (y <= hmHeight(field, x, z)) {return { x, y, z };}
+    if (y <= hmHeight(field, x, z)) {
+      // bisect-refine the crossing: the raw sample sits up to STEP inside the
+      // ground, biasing every blast center/stuck shell downward. both ends run
+      // this same refinement so parity is unaffected - the contact just lands
+      // ON the surface instead of under it.
+      let lo = 0, hi = 1; // interpolation between prev sample and this one
+      for (let k = 0; k < 8; k += 1) {
+        const mid = (lo + hi) / 2;
+        const mx = px + (x - px) * mid, my = py + (y - py) * mid, mz = pz + (z - pz) * mid;
+        if (my <= hmHeight(field, mx, mz)) {hi = mid;} else {lo = mid;}
+      }
+      return { x: px + (x - px) * hi, y: py + (y - py) * hi, z: pz + (z - pz) * hi };
+    }
+    px = x; py = y; pz = z;
   }
   return null;
 }
