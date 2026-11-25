@@ -62,7 +62,7 @@ export interface LiveProj {
    *  shell instead of popping it. `playerId` + `off` ride the body it
    *  glued to; undefined = frozen at its landing point. The fuse is
    *  the only trigger left. */
-  stuck?: { playerId?: string; off: Vec3 };
+  stuck?: { playerId?: string; off: Vec3; atAge?: number };
   /** Debug: whether this sticky was cooked by a sibling detonation. */
   cooked?: boolean;
   /** Terrain hits taken - maxBounces ends the shell on the Nth. */
@@ -525,7 +525,7 @@ export class RoomProjectiles {
       // sweep still sees the full-speed segment, next tick flies slower.
       // The client applies the identical pass in stepFrame.
       if (!proj.stuck) {waterDomeDrag(p.pos, p.vel, this.domes, dt);}
-      if (p.age >= proj.ttl || p.pos.y < FLOOR_Y) { from.x = p.pos.x; from.y = p.pos.y; from.z = p.pos.z; this.detonate(proj, from); continue; }
+      if (p.age - (proj.stuck?.atAge ?? 0) >= proj.ttl || p.pos.y < FLOOR_Y) { from.x = p.pos.x; from.y = p.pos.y; from.z = p.pos.z; this.detonate(proj, from); continue; }
       if (proj.stuck) {continue;} // frozen - only the fuse ends it now
 
       // Ray-burst discharge (remote railgun): crossing rayDelay turns the
@@ -574,11 +574,16 @@ export class RoomProjectiles {
   /** Glue a contact-frozen bomb at `at` - on a player it rides them
    *  (`off` in body space), anywhere else it sits until the fuse. */
   attach(proj: LiveProj, at: Vec3, playerId?: string): void {
+    // The fuse clock starts at ATTACH, not birth - a lobbed bomb midair
+    // is inert by design (same contract the client replica reads), so
+    // expiry measures age past this stamp, not raw age. Without it the
+    // server cooked every sticky off early by its flight time - the
+    // wt18 epoch-divergence class: replicas outliving server shells.
     if (playerId) {
       const t = this.room.players.getPlayer(playerId);
-      proj.stuck = { playerId, off: t ? { x: at.x - t.position.x, y: at.y - t.position.y, z: at.z - t.position.z } : { x: 0, y: 0, z: 0 } };
+      proj.stuck = { playerId, atAge: proj.p.age, off: t ? { x: at.x - t.position.x, y: at.y - t.position.y, z: at.z - t.position.z } : { x: 0, y: 0, z: 0 } };
     } else {
-      proj.stuck = { off: { x: 0, y: 0, z: 0 } };
+      proj.stuck = { atAge: proj.p.age, off: { x: 0, y: 0, z: 0 } };
     }
     proj.p.pos.x = at.x; proj.p.pos.y = at.y; proj.p.pos.z = at.z;
     proj.p.vel.x = 0; proj.p.vel.y = 0; proj.p.vel.z = 0;
