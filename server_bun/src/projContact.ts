@@ -33,16 +33,16 @@ interface Sweep {
 }
 
 /** Rewind a body to where it sat on the shell-owner's screen: ghost =
- *  sim(t − shooterTransit − renderDelay + vel·lead), and rewind history
- *  rides the target's uplink — so back = shooterTransit + renderDelay
- *  − targetTransit (one-way hops; a full-RTT term lands ~RTT/2 behind
- *  the ghost). Creature sims keep no history — their sweeps take the
+ *  sim(t - shooterTransit - renderDelay + vel·lead), and rewind history
+ *  rides the target's uplink - so back = shooterTransit + renderDelay
+ *  - targetTransit (one-way hops; a full-RTT term lands ~RTT/2 behind
+ *  the ghost). Creature sims keep no history - their sweeps take the
  *  shooter-side window as a backMs velocity extrapolation. */
 function ghostBack(r: ContactHost, owner: { ping: number; isBot?: boolean; clientStats?: { renderLagMs?: number; renderLag?: Record<string, number>; at?: number } } | null | undefined, ownerId: string, targetId: string): number {
-  // Bots read live positions — no render pipeline, no ghost to chase.
+  // Bots read live positions - no render pipeline, no ghost to chase.
   if (owner?.isBot) {return 0;}
   const targetTransit = r.room.moveSim?.transitOf?.(targetId) ?? 0;
-  // Full rewind to the shooter's reported view epoch — the client now
+  // Full rewind to the shooter's reported view epoch - the client now
   // reports its ACTUAL sample staleness (viewLag, extrapolation-aware),
   // so this is the literal rendered ghost: hit what you see, hit. The
   // claim is bounded by the path the server actually measures.
@@ -62,16 +62,16 @@ function capsuleReach(t: { armorClass: string }, reach: number): number {
   return reach + cap.half + cap.radius;
 }
 
-/** Creature sweep — server shells connect with the swarm the same way a
+/** Creature sweep - server shells connect with the swarm the same way a
  *  client's creatureHit claim does: earliest ball contact along the leg. */
 function creatureSweep(r: ContactHost, proj: LiveProj, stats: ReturnType<typeof getWeaponStats>, from: Vec3, reach: number, owner: { ping: number; isBot?: boolean; clientStats?: { renderLagMs?: number; renderLag?: Record<string, number>; at?: number } } | null | undefined): boolean {
     const {p} = proj;
-    // Creature sims run server-side — no uplink in their history and
+    // Creature sims run server-side - no uplink in their history and
     // no broadcast lead, so their ghost sits exactly shooterTransit +
     // renderDelay back.
     const backMs = owner?.isBot ? 0 : shooterTransitMs(r.room.moveSim?.transitOf?.bind(r.room.moveSim), proj.ownerId, owner?.ping ?? 0) + renderLagOf(owner, renderLagBoundOf(r.room.moveSim?.transitOf?.bind(r.room.moveSim), r.room.moveSim?.transitVarOf?.bind(r.room.moveSim), proj.ownerId));
     const bc = r.room.ballSim?.sweepHit(from, p.pos, reach, backMs);
-    // Species pops contest the same lane — earliest of ball/crawler
+    // Species pops contest the same lane - earliest of ball/crawler
     // contact eats the shell, so a crawler body-blocks a shot meant
     // for a ball behind it (and vice versa).
     const cc = r.room.creatureSim?.sweepHit(from, p.pos, reach, backMs);
@@ -100,7 +100,7 @@ function creatureSweep(r: ContactHost, proj: LiveProj, stats: ReturnType<typeof 
 
 
 
-/** Player sweep — a cheap midpoint-sphere reject (server |vel|·dt bound
+/** Player sweep - a cheap midpoint-sphere reject (server |vel|·dt bound
  *  plus teleport slack) skips anyone who cannot displace into reach this
  *  tick before the per-candidate segment solve runs. */
 function bodySweep(cx: Sweep): boolean {
@@ -115,7 +115,7 @@ function bodySweep(cx: Sweep): boolean {
       // keep the block (everyone is hittable there).
       if (!CONFIG.friendlyFire && proj.ownerTeam !== undefined && target.team === proj.ownerTeam) {continue;}
       const speed = dhypot3(target.velocity.x, target.velocity.y, target.velocity.z);
-      // The reject only needs a bound on backMs — the rewind ceiling —
+      // The reject only needs a bound on backMs - the rewind ceiling - 
       // so ghostBack's transit/renderLag lookups wait for survivors.
       const margin = capsuleReach(target, reach) + halfLen + (speed + 25) * dt + speed * REWIND_MS / 1000;
       const center = capsuleCenter(target);
@@ -200,11 +200,11 @@ function bodySweep(cx: Sweep): boolean {
       return false;
     }
     // Ghost-forensics: how far behind live truth the credited ghost
-    // sat — a large delta is the "hit landed where nobody stood" feel.
+    // sat - a large delta is the "hit landed where nobody stood" feel.
     const gd = dhypot3(gx - target.position.x, gy - target.position.y, gz - target.position.z);
     if (gd > 1.5) {logger.info('ghost hit', { shooter: proj.ownerId, victim: pid, deltaM: Number(gd.toFixed(1)), backMs: back, drawn: ghostDrawn ? 1 : 0, wt: proj.weaponType });}
     if (ghostDrawn) {r.room.health?.set('ghostDrawn', (r.room.health?.get('ghostDrawn') ?? 0) + 1);}
-    // Wake contact counts as a hit but earns no airtime ramp — the
+    // Wake contact counts as a hit but earns no airtime ramp - the
     // skillshot bonus is body-contact only, like the claim path.
     if (stats.stick) { r.attach(proj, Object.assign({}, p.pos), pid); return true; }
     r.detonate(proj, Object.assign({}, p.pos), pid, undefined, pd <= classCapsule(target.armorClass).radius + stats.bodyRadius);
@@ -271,24 +271,24 @@ export function stepContact(r: ContactHost, proj: LiveProj, stats: ReturnType<ty
     // Server shells pop on first contact; the client's own bounce arc
     // diverges cosmetically, never in damage outcome.
     if (r.field && p.age >= proj.terrainAt && terrainContact(r, proj, stats, from, dt)) {return true;}
-    // Wall sweep before the player check — a shell that clips a face
+    // Wall sweep before the player check - a shell that clips a face
     // detonates there instead of phasing through to someone inside.
     // Deployable hulls contest the same lane: earliest contact wins, so
     // a generator body-blocks a shot meant for the vault wall behind it.
     if (hardContact(r, proj, stats, from, dt)) {return true;}
     // Fuse-only carriers (MRV, ClusterBomb) BOUNCE off bodies instead of
     // phasing: a thunk keeps cooking and pops wherever it lands. Contact
-    // pops would make the timed airburst a strictly-better mortar — so
+    // pops would make the timed airburst a strictly-better mortar - so
     // the body reflects the shell, once per body. Terrain, walls, and
     // domes above already stopped it; no damage sweep at all.
     if (stats.fuseOnly) {fuseBounce(r, proj, stats, from); return false;}
     // Arming fuse (T2 mortar): bodies phase through until the shell is
-    // armed — terrain, walls, and domes above already stopped it. GL
+    // armed - terrain, walls, and domes above already stopped it. GL
     // overrides with bodyArmTime=0: its shells bounce off dirt yet pop
     // on a body at any age. Client gates the same sweeps on bodiesLive.
     const bodyArm = stats.bodyArmTime ?? stats.armTime;
     if (bodyArm !== undefined && p.age < bodyArm) {return false;}
-    // Player sweep — same legal radius the hit-claim validator allows:
+    // Player sweep - same legal radius the hit-claim validator allows:
     // the target's class radius (in capsuleReach) + the larger of
     // body/wake radius at this airtime.
     const reach = Math.max(stats.bodyRadius, hitRadiusAt(proj.weaponType, p.age));
@@ -302,21 +302,21 @@ export function stepContact(r: ContactHost, proj: LiveProj, stats: ReturnType<ty
     const {p} = proj;
     const hit = segFieldHit(from, p.pos, r.field!);
     if (!hit) {
-      // Still flying below the ceiling — sweep every tick from here on.
+      // Still flying below the ceiling - sweep every tick from here on.
       proj.terrainAt = 0;
       return false;
     }
-    // Fuse bombs (grenade) bounce off dirt — the fuse is the only
+    // Fuse bombs (grenade) bounce off dirt - the fuse is the only
     // trigger, so contact reflects the shell and stays live.
     if (stats.terrainBounce && (stats.armTime === undefined || p.age < stats.armTime)) {
       // Same contract the client's canBounce reads: an armed shell
-      // pops on dirt — only the pre-arm arc skips off the surface.
+      // pops on dirt - only the pre-arm arc skips off the surface.
       proj.bounces = (proj.bounces ?? 0) + 1;
       if (stats.maxBounces !== undefined && proj.bounces > stats.maxBounces) {
         r.detonate(proj, hit); return true;
       }
       // Lodge: first dirt contact plants the shell via the glue-bomb
-      // stuck path — only the clamped fuse ends it now.
+      // stuck path - only the clamped fuse ends it now.
       if (stats.lodgeBounce !== undefined && proj.bounces === 1) {
         r.attach(proj, hit);
         proj.ttl = Math.min(proj.ttl, p.age + stats.lodgeBounce);
@@ -332,13 +332,13 @@ export function stepContact(r: ContactHost, proj: LiveProj, stats: ReturnType<ty
         p.vel.y *= stats.firstBounceVelScale;
         p.vel.z *= stats.firstBounceVelScale;
       }
-      // Dirt contact starts a short cook-off when the weapon says so —
+      // Dirt contact starts a short cook-off when the weapon says so - 
       // min-clamp keeps the first bounce's deadline on later skips.
       if (stats.fuseAfterBounce !== undefined) {proj.ttl = Math.min(proj.ttl, p.age + stats.fuseAfterBounce);}
       // Keyframe the post-bounce state: replicas reseat here instead of
       // amplifying spawn noise across the rest of the ricochet chain.
       r.bounceKeyframe(proj, contactAge);
-      proj.terrainAt = 0; // still hugging the ground — keep sweeping
+      proj.terrainAt = 0; // still hugging the ground - keep sweeping
       return false;
     }
     // contactAge: the wire age is post-step p.age; the swept contact
@@ -362,7 +362,7 @@ export function stepContact(r: ContactHost, proj: LiveProj, stats: ReturnType<ty
     return shieldContact(r, proj, stats, from, dt);
   }
 
-  /** Shield sweep — an enemy dome eats the shell at the field's edge,
+  /** Shield sweep - an enemy dome eats the shell at the field's edge,
    *  before any body inside can be reached. Walls already won if they
    *  hit earlier in the frame (sequential order like everything else). */
   function shieldContact(r: ContactHost, proj: LiveProj, stats: ReturnType<typeof getWeaponStats>, from: Vec3, dt: number): boolean {
@@ -427,7 +427,7 @@ export function dischargeRay(r: ContactHost, proj: LiveProj, range: number): voi
       end,
       reach,
       midX: (p.pos.x + end.x) / 2, midY: (p.pos.y + end.y) / 2, midZ: (p.pos.z + end.z) / 2,
-      // +0.6: the reject is off the capsule MIDPOINT — a heavy's cylinder
+      // +0.6: the reject is off the capsule MIDPOINT - a heavy's cylinder
       // half-height (0.55) would let head/foot hits fall outside the bound.
       margin: reach + range / 2 + 0.6,
     };
@@ -441,7 +441,7 @@ export function dischargeRay(r: ContactHost, proj: LiveProj, range: number): voi
       y: p.pos.y + (end.y - p.pos.y) * bestT,
       z: p.pos.z + (end.z - p.pos.z) * bestT,
     };
-    // Ray reach is bodyRadius-only — any hitId here is a true body hit.
+    // Ray reach is bodyRadius-only - any hitId here is a true body hit.
     r.detonate(proj, at, hitId, undefined, true);
   }
 
@@ -463,7 +463,7 @@ export function dischargeRay(r: ContactHost, proj: LiveProj, range: number): voi
       const dh = segSolidHit(p.pos, end, dcols, undefined, proj.ownerTeam);
       if (dh) {bestT = Math.min(bestT, segPointT(p.pos, end, dh));}
     }
-    // A dome eats the discharged beam too — same rule as flight contact.
+    // A dome eats the discharged beam too - same rule as flight contact.
     const sht = r.room.deployables?.shieldBlock(p.pos, end, proj.ownerId) ?? null;
     if (sht !== null) {bestT = Math.min(bestT, sht);}
     return bestT;

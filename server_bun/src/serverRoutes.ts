@@ -48,12 +48,12 @@ const CORS_HEADERS: Record<string, string> = {
 // Ops surfaces (tick-lag meters, client tails, weapon telemetry) give a
 // stranger a live "when is the server weakest" readout - when the admin
 // token exists they require it; dev (token unset) stays open.
-// ?key= rides URLs — access logs, caches, Referer all see it. Remote
+// ?key= rides URLs - access logs, caches, Referer all see it. Remote
 // callers must send Authorization: Bearer; the query fallback stays for
 // loopback curl convenience only.
 const LOOPBACK = new Set(['127.0.0.1', '::1', '::ffff:127.0.0.1']);
 /** Effective client IP: behind the local reverse proxy (Caddy on the
- *  same box) every peer is 127.0.0.1 — trust the LAST X-Forwarded-For
+ *  same box) every peer is 127.0.0.1 - trust the LAST X-Forwarded-For
  *  hop then (the proxy appends the real client IP; a client-supplied
  *  XFF is followed by Caddy's append, so .pop() can't be spoofed into
  *  loopback). Direct loopback hits keep `ip`. */
@@ -61,7 +61,7 @@ function clientIp(req: Request | undefined, peerIp?: string): string | undefined
   const xff = peerIp && LOOPBACK.has(peerIp) ? req?.headers.get('x-forwarded-for') : undefined;
   return xff ? xff.split(',').pop()!.trim() : peerIp;
 }
-// Constant-time compare — sha256 both sides first so a length mismatch
+// Constant-time compare - sha256 both sides first so a length mismatch
 // can't trip timingSafeEqual's equal-length requirement.
 function tokEq(given: string | null | undefined): boolean {
   if (!given || !CONFIG.adminToken) {return false;}
@@ -89,7 +89,7 @@ let _ice: unknown[] | null = null;
 function iceServers(): unknown[] {
   if (_ice === null) {
     try { _ice = CONFIG.iceServersJson ? JSON.parse(CONFIG.iceServersJson) : []; }
-    catch { logger.warn('FPS_ICE_SERVERS is not valid JSON — RTC tier will run without STUN/TURN'); _ice = []; }
+    catch { logger.warn('FPS_ICE_SERVERS is not valid JSON - RTC tier will run without STUN/TURN'); _ice = []; }
     if (!Array.isArray(_ice)) {_ice = [];}
   }
   return _ice;
@@ -101,12 +101,12 @@ function wtInfo(ctx: HttpCtx): { enabled: true; port: number; sha256: string } |
   return { enabled: true, port: CONFIG.wtAdvertisePort, sha256 };
 }
 
-/** /join per-IP throttle — the WS handshake has one (SessionManager),
+/** /join per-IP throttle - the WS handshake has one (SessionManager),
  *  but a GET flood here never reaches a handshake: each request can
  *  build a fresh Room + bot populate (empties dispose per tick, so the
  *  churn repeats every request). Mirrors the 5/min handshake budget. */
 const joinIps = new Map<string, { count: number; start: number }>();
-// 20/min — same household/NAT reasoning as SessionManager.JOIN_LIMIT:
+// 20/min - same household/NAT reasoning as SessionManager.JOIN_LIMIT:
 // a LAN party shares one public IP; 5/min rejected their first burst.
 const JOIN_IP_LIMIT = 20;
 const JOIN_IP_WINDOW_MS = 60_000;
@@ -128,7 +128,7 @@ function joinArgs(url: URL, hasMap: (m: string) => boolean): JoinArgs | Response
   if (!/^[a-z0-9_-]{0,16}$/.test(mode) || !/^[a-z0-9_-]{0,32}$/.test(map)) {
     return corsResponse('Bad mode/map', { status: 400 });
   }
-  // A map that doesn't resolve must not spin up a room — bogus names
+  // A map that doesn't resolve must not spin up a room - bogus names
   // otherwise each built (and a tick later tore down) a full Room.
   if (map && !hasMap(map)) {
     return corsResponse('Unknown map', { status: 400 });
@@ -144,23 +144,23 @@ function joinArgs(url: URL, hasMap: (m: string) => boolean): JoinArgs | Response
   };
 }
 
-// Plain GET endpoints — a new JSON route is one table entry. Handlers
-// get (url, req) — req is only needed by /join for the client IP.
+// Plain GET endpoints - a new JSON route is one table entry. Handlers
+// get (url, req) - req is only needed by /join for the client IP.
 export function makeRoutes(ctx: HttpCtx): Record<string, (url: URL, req?: Request) => Response | Promise<Response>> {
   return {
     '/': (): Response => json(ctx.gameServer.getHealthStatus()),
     '/health': (): Response => json(ctx.gameServer.getHealthStatus()),
-    // Bare round-trip target — no state, so the browser's timing is the ping.
+    // Bare round-trip target - no state, so the browser's timing is the ping.
     '/ping': (): Response => json({ pong: true }),
-    // Ops metrics — uptime, players, balls, tick-lag stats. Ops-gated.
+    // Ops metrics - uptime, players, balls, tick-lag stats. Ops-gated.
     '/metrics': (url, req): Response => opsAllowed(req, url, req && ctx.requestIP?.(req)?.address) ? json(ctx.gameServer.getMetrics()) : opsClosed(),
-    // Cumulative wire bytes per connection + total — diff two reads for
+    // Cumulative wire bytes per connection + total - diff two reads for
     // a rate. Ops-gated like metrics.
     '/wire': (url, req): Response => opsAllowed(req, url, req && ctx.requestIP?.(req)?.address) ? json(wireMeterSnapshot((pid) => ctx.gameServer.playerName(pid))) : opsClosed(),
-    // Server-browser card — identity + occupancy for master lists / LAN.
+    // Server-browser card - identity + occupancy for master lists / LAN.
     '/serverinfo': (): Response => json(ctx.gameServer.getServerInfo()),
-    // Lobby browse — live matches with occupancy. The admin key adds
-    // the id→name roster (ops lookup "who's in there" — public callers
+    // Lobby browse - live matches with occupancy. The admin key adds
+    // the id→name roster (ops lookup "who's in there" - public callers
     // get counts only; names are cosmetic, not secret, but listing them
     // for anonymous internet traffic is a stalk-by-lobby surface).
     '/rooms': (url, req): Response => json(ctx.gameServer.listRooms(opsAllowed(req, url, req && ctx.requestIP?.(req)?.address))),
@@ -168,19 +168,19 @@ export function makeRoutes(ctx: HttpCtx): Record<string, (url: URL, req?: Reques
     '/matches': (): Response => json(ctx.gameServer.listMatches()),
     // Lifetime per-player aggregates off the match journal.
     '/stats': async (): Promise<Response> => json(await ctx.gameServer.getStats()),
-    // Balance telemetry — per-mode damage/hits/kills by weapon source,
+    // Balance telemetry - per-mode damage/hits/kills by weapon source,
     // bot-authored share split out (also journaled to weaponstats.jsonl).
     '/weaponstats': (url, req): Response => opsAllowed(req, url, req && ctx.requestIP?.(req)?.address) ? json(weaponStats.snapshot()) : opsClosed(),
-    // Readable dashboard over the same ledger — tables, bars, funnel pcts.
+    // Readable dashboard over the same ledger - tables, bars, funnel pcts.
     '/weaponstats.html': (url, req): Response => opsAllowed(req, url, req && ctx.requestIP?.(req)?.address)
       ? corsResponse(WEAPONSTATS_PAGE, { headers: { 'Content-Type': 'text/html; charset=utf-8' } })
       : opsClosed(),
-    // Live ops dashboard over /metrics + /health — degraded banner,
+    // Live ops dashboard over /metrics + /health - degraded banner,
     // per-phase tick bars, per-room bot CPU + client tails.
     '/status': (url, req): Response => opsAllowed(req, url, req && ctx.requestIP?.(req)?.address)
       ? corsResponse(STATUS_PAGE, { headers: { 'Content-Type': 'text/html; charset=utf-8' } })
       : opsClosed(),
-    // Map list for the menu's match setup — name + mode + default bots.
+    // Map list for the menu's match setup - name + mode + default bots.
     '/maps': (): Response => json(ctx.gameServer.listMaps()),
     // Quick-join: /join?mode=ctf&map=raindance&bots=6 → emptiest live
     // match fitting the request (or a fresh room built from that spec).
@@ -189,19 +189,19 @@ export function makeRoutes(ctx: HttpCtx): Record<string, (url: URL, req?: Reques
       if (ip && !joinThrottleAllow(ip)) {return corsResponse('Too many joins', { status: 429 });}
       const args = joinArgs(url, (m): boolean => ctx.gameServer.hasMap(m));
       if (args instanceof Response) {return args;}
-      // Sim gates ride the mint — a bare roomFor'd room ignores the
+      // Sim gates ride the mint - a bare roomFor'd room ignores the
       // flags the follow-up join carries (creation-time only).
       const room = ctx.gameServer.quickRoom(args.mode, args.map, args.bots, roomModsOf(args), args.preferHumans, CONFIG.clientRooms);
       if (!room) {return corsResponse('Server full', { status: 503 });}
       return json({ room: room.name, mode: room.mode });
     },
     // WebTransport discovery: browser clients pin self-signed certs via
-    // serverCertificateHashes — this is the DER SHA-256 of FPS_WT_CERT.
+    // serverCertificateHashes - this is the DER SHA-256 of FPS_WT_CERT.
     '/wthash': (): Response => json(wtInfo(ctx) ?? { enabled: false, why: ctx.wtDisabledWhy?.() ?? undefined }),
     // WebRTC tier: STUN/TURN servers come from the deployment, not the
-    // client build — parsed once at boot from FPS_ICE_SERVERS.
+    // client build - parsed once at boot from FPS_ICE_SERVERS.
     '/rtcconfig': (): Response => json({ iceServers: iceServers() }),
-    // Open P2P lobbies — hosts that marked their room public, still waiting
+    // Open P2P lobbies - hosts that marked their room public, still waiting
     // on a guest. Quick-join picks the first (longest waiting).
     '/rtc/lobbies': (): Response => json(ctx.rtcRelay.lobbies()),
     '/demos': async (): Promise<Response> => {
@@ -212,7 +212,7 @@ export function makeRoutes(ctx: HttpCtx): Record<string, (url: URL, req?: Reques
   };
 }
 
-// Admin API — bearer-token guarded (FPS_ADMIN_TOKEN). Unset = closed.
+// Admin API - bearer-token guarded (FPS_ADMIN_TOKEN). Unset = closed.
 //   POST /admin/reload?room=X   re-read maps/X.json into the live room
 //   POST /admin/kick?player=X   boot a player
 //   POST /admin/dropsock?player=X  kill the socket, keep the seat (reclaim test)
@@ -262,7 +262,7 @@ export function adminRoute(ctx: HttpCtx, req: Request, url: URL): Response | Pro
       const r = ctx.gameServer.reloadRoom(url.searchParams.get('room') ?? '');
       return json({ ok: r === 'ok', result: r }, { status: r === 'ok' ? 200 : 404 });
     },
-    // Drain-deploys: mark the server draining — SessionManager refuses
+    // Drain-deploys: mark the server draining - SessionManager refuses
     // new joins, /health flips to 'draining', the deploy checker exits
     // the process once the last human leaves. Reclaims still land.
     '/admin/drain': (): Response => {
@@ -273,7 +273,7 @@ export function adminRoute(ctx: HttpCtx, req: Request, url: URL): Response | Pro
       const ok = ctx.gameServer.kickPlayer(url.searchParams.get('player') ?? '');
       return json({ ok }, { status: ok ? 200 : 404 });
     },
-    // Socket drop WITHOUT seat removal — kicks the wire, keeps the
+    // Socket drop WITHOUT seat removal - kicks the wire, keeps the
     // player record so grace/reclaim replay runs. The real-socket
     // reconnect test needs this; kick would delete the seat.
     '/admin/dropsock': (): Response => {
@@ -288,14 +288,14 @@ export function adminRoute(ctx: HttpCtx, req: Request, url: URL): Response | Pro
       const r = ctx.gameServer.forceEndMatch(url.searchParams.get('room') ?? '');
       return json({ ok: r === 'ok', result: r }, { status: r === 'ok' ? 200 : 404 });
     },
-    // Live authoritative capture — the server's own demo of a room,
+    // Live authoritative capture - the server's own demo of a room,
     // flushed mid-match without teardown. Needs FPS_DEMO at boot.
     '/admin/demodump': (): Response => {
       const r = ctx.gameServer.dumpDemo(url.searchParams.get('room') ?? '');
       return json(typeof r === 'string' ? { ok: false, result: r } : Object.assign({ ok: true }, r),
         { status: r === 'ok' || typeof r === 'object' ? 200 : 404 });
     },
-    // Leak forensics — JSC-format heapsnapshot, opens in Safari Web
+    // Leak forensics - JSC-format heapsnapshot, opens in Safari Web
     // Inspector's comparison view (two dumps ~30min apart → retained-type
     // deltas name the leaking Map). Trigger Bun.gc() first so the diff
     // counts live objects only.
@@ -312,7 +312,7 @@ export function adminRoute(ctx: HttpCtx, req: Request, url: URL): Response | Pro
   return ADMIN_ACTIONS[url.pathname]?.() ?? corsResponse('Unknown admin route', { status: 404 });
 }
 
-// Remote log forensics — client_warn/error.log tails without an ssh hop.
+// Remote log forensics - client_warn/error.log tails without an ssh hop.
 // Basename-only allowlist keeps the read inside logs/ (+OLD/ archives);
 // the tail reads the last 1MB so a 32MB pre-roll file never loads whole.
 const LOG_TAIL_MAX_LINES = 2000;
@@ -351,7 +351,7 @@ function logTail(url: URL): Response {
 
 // Demo endpoints: POST /demos/upload, GET /demos/:filename.
 //
-// Upload is the server's only unauthenticated write path — anyone can
+// Upload is the server's only unauthenticated write path - anyone can
 // POST 16MB. The storage cap bounds the disk (~100 clips), but an
 // unthrottled poster still churns 16MB writes + index churn forever.
 // Per-IP budget mirrors the client-log rate: generous for real play,
@@ -360,7 +360,7 @@ const demoIps = new Map<string, { count: number; start: number }>();
 const DEMO_IP_LIMIT = 12;
 const DEMO_IP_WINDOW_MS = 60_000;
 
-// Leaderboard — submit rides the same IP budget as demo uploads (it's
+// Leaderboard - submit rides the same IP budget as demo uploads (it's
 // the same body size class); the gates live in leaderboard.ts.
 export async function leaderboardRoute(ctx: HttpCtx, req: Request, url: URL): Promise<Response> {
   const lb = await import('./leaderboard.ts');
@@ -369,7 +369,7 @@ export async function leaderboardRoute(ctx: HttpCtx, req: Request, url: URL): Pr
   }
   if (url.pathname === '/challenge' && req.method === 'GET') {
     const c = await lb.mintChallenge();
-    // 200 either way — a 503 paints a red console line on every visitor's
+    // 200 either way - a 503 paints a red console line on every visitor's
     // boot even though keyless signing is a valid prod state.
     return json(c ?? { disabled: true, reason: 'ANABATIC_SIGN_KEY unset' });
   }
@@ -433,7 +433,7 @@ async function demoUploadPost(ctx: HttpCtx, req: Request): Promise<Response> {
     return json({ success: false, error: 'Too many uploads' }, { status: 429 });
   }
   try {
-    // Reject oversized uploads before buffering the body — clips are
+    // Reject oversized uploads before buffering the body - clips are
     // ~seconds of binary frames, 16MB is a generous ceiling
     const contentLength = Number(req.headers.get('content-length') ?? 0);
     if (contentLength > 16 * 1024 * 1024) {
@@ -453,7 +453,7 @@ async function demoUploadPost(ctx: HttpCtx, req: Request): Promise<Response> {
     const msg = (error as Error).message;
     logger.warn('Demo upload failed', { error: msg });
     // Malformed input is the uploader's fault (400); a storage fault is
-    // ours (500) — and its internals don't belong in the response.
+    // ours (500) - and its internals don't belong in the response.
     const bad = msg.startsWith('Malformed demo');
     return json({ success: false, error: bad ? msg : 'Upload failed' }, { status: bad ? 400 : 500 });
   }
@@ -522,23 +522,23 @@ export async function clipRoute(ctx: HttpCtx, url: URL): Promise<Response> {
   return corsResponse(html, { headers: { 'Content-Type': 'text/html; charset=utf-8' } });
 }
 
-// Heightfield distribution — gameState names maps/<file>.bin; clients fetch
+// Heightfield distribution - gameState names maps/<file>.bin; clients fetch
 // the same bytes the room's sims consume so terrain matches bit-for-bit.
 export async function mapBinRoute(url: URL): Promise<Response> {
   const file = url.pathname.slice('/maps/'.length);
-  // T2 ports carry rights-restricted assets — a public-beta deploy never
+  // T2 ports carry rights-restricted assets - a public-beta deploy never
   // serves them, even when the catalog flag leaked a name through.
   if (CONFIG.publicBeta && (file.startsWith('t2/') || file.startsWith('t1/'))) {
     return corsResponse('Not found', { status: 404 });
   }
   // maps/-relative asset path: word-char segments, ≤3 dirs deep, bin/
-  // image/model/json payload — t2/<map>/sky/px.png needs the third level.
+  // image/model/json payload - t2/<map>/sky/px.png needs the third level.
   if (!/^(?:[\w-]{1,64}\/){0,3}[\w-]{1,64}\.(?:bin|png|jpe?g|webp|glb|json)$/.test(file)) {
     return corsResponse('Not found', { status: 404 });
   }
   const f = Bun.file(`${import.meta.dir}/../../maps/${file}`);
   if (!(await f.exists())) {
-    // TOML-authored spec requested as .json — solo boot, thumbs and
+    // TOML-authored spec requested as .json - solo boot, thumbs and
     // maplab only speak JSON; translate on the fly so the toml stays
     // the single source of truth.
     if (file.endsWith('.json')) {
@@ -556,7 +556,7 @@ export async function mapBinRoute(url: URL): Promise<Response> {
   else if (file.endsWith('.glb')) {ct = 'model/gltf-binary';}
   else if (file.match(/\.jpe?g$/)) {ct = 'image/jpeg';}
   else if (file.endsWith('.json')) {ct = 'application/json';}
-  // Rejoins and room hops re-request the same terrain — a 1h cache turns
+  // Rejoins and room hops re-request the same terrain - a 1h cache turns
   // those into local hits. Bounded, not immutable: map bins do get edited,
   // and a stale heightfield is a real divergence, not a cosmetic miss.
   return corsResponse(f, { headers: { 'Content-Type': ct, 'Cache-Control': 'public, max-age=3600' } });
