@@ -79,16 +79,17 @@ describe('perk: chambered - one shell in the air, direct hits ramp to 2x', () =>
   });
 
   it('a shell landing at ~1s age pays ~2x direct damage vs the same hit without the perk', () => {
-    // Spawned 4m short with lagS=0.95: the first swept tick crosses the
-    // capsule dead-center (bodyDirect) at ~1s age = the full ramp. A
-    // long spawn wakes up early and detonates on the wake sphere.
+    // lagS=0.95 fast-forwards the shell 0.95s x 80m/s = 76m along the arc
+    // at spawn - so spawning at the shooter lands it 4m short of the
+    // victim: the first swept tick crosses the capsule dead-center
+    // (bodyDirect) at ~1s age = the full ramp.
     const hits = (perk: string): number => {
       const room = mkRoom({ bots: 0 });
       const shooter = stand(room, 'shooter', 0, perk);
       const victim = stand(room, 'victim', 80);
       victim.health = 10_000; // uncapped reading - a 2x ramp would gib a stock bar
       const hp = victim.health;
-      discAt(room, shooter.id, 76, 0.95);
+      discAt(room, shooter.id, 0, 0.95);
       for (let i = 0; i < 10 && projsLive(room) > 0; i++) {room.projectiles.tick(0.05);}
       return hp - victim.health;
     };

@@ -20,7 +20,7 @@
  * crossing stats.rayDelay discharges a hitscan beam along the velocity
  * line (dischargeRay) so remote railgun blasts land where the beam hit.
  */
-import { projStep, type SimProjectile } from '../../shared/projSim.ts';
+import { projStep, projFastForward, type SimProjectile } from '../../shared/projSim.ts';
 import { ColliderIndex } from '../../shared/solidWorld.ts';
 import { structureColliders, type StructureCollider } from '../../shared/ballSim.ts';
 import type { StructureSpec } from '../../shared/mapSpec.ts';
@@ -303,13 +303,25 @@ export class RoomProjectiles {
       z: dir.z * effSpeed + ownerVel.z * inh,
     };
     const g = stats.gravity ? GRAVITY : 0;
+    // The lag fast-forward must move the shell, not just stamp its age:
+    // aging without advancing left the server shell trailing every
+    // replica by lag x speed along the flight line - permanently. That
+    // was the damage-registration disease: painted contacts validated
+    // against a shell meters behind (along-arc divergence scaling
+    // exactly with uplink transit).
+    const birthPos: Vec3 = Object.assign({}, origin);
+    // Launch vel is the echo/birth-record truth - receivers project the
+    // arc forward through age themselves, so a post-ff gravity-bent vel
+    // would double-count the curvature.
+    const launchVel: Vec3 = { x: vel.x, y: vel.y, z: vel.z };
+    projFastForward(birthPos, vel, g, lagS);
     // Schedule the first age at which this arc could reach the terrain
     // ceiling; spawned inside it → sweep every tick as before.
-    const terrainAt = this.field ? timeToCeiling(origin.y, vel.y, g, this.fieldMax + stats.bodyRadius) : 0;
+    const terrainAt = this.field ? timeToCeiling(birthPos.y, vel.y, g, this.fieldMax + stats.bodyRadius) : 0;
     if (this.room.health) {this.room.health.set('shot.spawned', (this.room.health.get('shot.spawned') ?? 0) + 1);}
     this.projs.set(id, {
-      id, ownerId, weaponType, stats, p: { pos: Object.assign({}, origin), vel, age: lagS }, terrainAt,
-      birth: { o: [origin.x, origin.y, origin.z], v: [vel.x, vel.y, vel.z],
+      id, ownerId, weaponType, stats, p: { pos: birthPos, vel, age: lagS }, terrainAt,
+      birth: { o: [origin.x, origin.y, origin.z], v: [launchVel.x, launchVel.y, launchVel.z],
         owv: [ownerVel.x, ownerVel.y, ownerVel.z], lag: lagS },
       pull: shotId ?? id,
       ownerTeam: owner.team,
@@ -319,7 +331,7 @@ export class RoomProjectiles {
     });
     // shotId/pellet are the intent's nonce - the shooter's predicted
     // shell binds its server identity off this echo (linkOwnProjectile).
-    this.edgeSpawn(id, ownerId, origin, vel, weaponType, shotId, pellet, lagS, variant);
+    this.edgeSpawn(id, ownerId, origin, launchVel, weaponType, shotId, pellet, lagS, variant);
     return id;
   }
 

@@ -17,6 +17,26 @@ export interface SimProjectile {
   age: number;
 }
 
+/** Fast-forward a fresh spawn through its lag window: same Euler
+ *  integration as projStep, no collision sweep. Aging without advancing
+ *  left server shells trailing replicas by lag x speed along the flight
+ *  line permanently - the damage-registration disease. shortcut: no
+ *  swept collision inside the window - the shooter's replica already
+ *  painted that segment; upgrade to swept ff if a point-blank wall ever
+ *  surfaces as a swallowed shell. Age is NOT stamped here - callers own
+ *  the age field (spawn passes it into the shell record verbatim). */
+export function projFastForward(pos: Vec3, vel: Vec3, gravity: number, lagS: number): void {
+  if (!(lagS > 0)) {return;}
+  const steps = Math.max(1, Math.ceil(lagS / 0.005));
+  const dt = lagS / steps;
+  for (let i = 0; i < steps; i += 1) {
+    vel.y += gravity * dt;
+    pos.x += vel.x * dt;
+    pos.y += vel.y * dt;
+    pos.z += vel.z * dt;
+  }
+}
+
 /** Integrate one step: gravity on vel.y, then pos += vel*dt.
  *  Returns the start-of-step position for swept checks - `into` reuses
  *  a caller scratch (consumed synchronously, never retained). */
