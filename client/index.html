@@ -23,7 +23,7 @@
        overlap it with game.js download+eval. NO crossorigin: the plain
        same-origin fetch() runs same-origin credentials, which an
        anonymous-cors preload never matches. -->
-  <link rel="preload" as="fetch" href="/assets/heightmaps/heightmap.bin">
+  <link rel="preload" as="fetch" crossorigin href="/assets/heightmaps/heightmap.bin">
   <link rel="stylesheet" href="/src/ui/chrome.css" />
   <link rel="stylesheet" href="/src/ui/hud/hud.css" />
   <link rel="stylesheet" href="/src/lab/lab.css" />
