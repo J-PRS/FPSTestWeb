@@ -540,7 +540,17 @@ function wirePlayerCombat(ctx: NetCtx): void {
     if (deps.world.playbackMode) {return;}
     const player = deps.lazyPlayer();
     const t = performance.now() / 1000;
-    for (const [wt, n] of rows) {player.ammoPool.set(wt, { ammo: n, t, shotAt: -Infinity });}
+    for (const [wt, n] of rows) {
+      // Preserve shotAt: the correction reset it to -Infinity, which
+      // deleted the post-shot regen cooldown - the client then regened
+      // DURING sustained fire while the server correctly waited out the
+      // interval, diverged ahead, and predicted shots the server called
+      // dry (the ammo-dry reject loop - each yourAmmo correction made it
+      // worse). Resetting the amount is the point of the correction;
+      // the cooldown clock is the client's own honest record.
+      const prev = player.ammoPool.get(wt);
+      player.ammoPool.set(wt, { ammo: n, t, shotAt: prev?.shotAt ?? -Infinity });
+    }
   };
 
   // Gun-game rung edge - the ladder owns the band; mirror the server's
