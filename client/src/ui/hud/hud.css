@@ -799,6 +799,10 @@ html.boot-holding #gl { filter: blur(18px); }
   position: fixed; inset: 0; pointer-events: none; z-index: 6;
   opacity: 1;
   transition: opacity 0.45s ease-out;
+  /* Solid cover while the world assembles behind it - the blur alone
+   * still showed sky-only frames, terrain pop-in and the spawn snap.
+   * Matches the html boot background so the cover reads as one piece. */
+  background: #000;
 }
 #boot-veil.releasing {
   opacity: 0;
