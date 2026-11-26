@@ -1,9 +1,11 @@
 @echo off
 setlocal
-set "APP=%~dp0build\dev-win-x64\hello-world-dev\bin\launcher.exe"
+rem Prefer the clean dist copy; fall back to the raw build tree.
+set "APP=%~dp0dist\bin\launcher.exe"
+if not exist "%APP%" set "APP=%~dp0build\dev-win-x64\hello-world-dev\bin\launcher.exe"
 
 if not exist "%APP%" (
-  echo Native dev build not found. Run _build.bat first.
+  echo Native build not found. Run _build.bat first.
   exit /b 1
 )
 
