@@ -47,6 +47,16 @@ try {
         players: nm.getPlayers ? nm.getPlayers().size : -1,
         hp: t.player ? Math.round(t.player.health) : -1,
         pos: t.player ? [Math.round(t.player.pos.x), Math.round(t.player.pos.y), Math.round(t.player.pos.z)] : null,
+        frame: window.__perf ? Math.round((window.__perf().frame ?? 0) * 10) / 10 : -1,
+        heap: performance.memory ? Math.round(performance.memory.usedJSHeapSize / 1048576) : -1,
+        geo: window.__renderer ? window.__renderer.info.memory.geometries : -1,
+        tex: window.__renderer ? window.__renderer.info.memory.textures : -1,
+        progs: window.__renderer ? window.__renderer.info.programs.length : -1,
+        proj: t.world && t.world.projectiles ? t.world.projectiles.length : -1,
+        explo: t.world && t.world.explosions ? t.world.explosions.length : -1,
+        debris: t.world && t.world.debrisList ? t.world.debrisList.length : -1,
+        scorch: t.world && t.world.scorches ? t.world.scorches.length : -1,
+        scene3: t.scene ? t.scene.children.length : -1,
       };
     })()`).catch(() => null);
     if (s) {lastSample = JSON.stringify(s);}
@@ -57,6 +67,8 @@ try {
   // Bloom sync counters - the echo-heal instrument, human-free.
   const bloom = await c.page.evaluate(`window.__bloomSync ? JSON.stringify(window.__bloomSync) : 'none'`).catch(() => 'err');
   console.log(`=== bloomSync: ${String(bloom)}`);
+  const census = await c.page.evaluate(`window.__geoCensus ? JSON.stringify(window.__geoCensus()) : 'none'`).catch(() => 'err');
+  console.log(`=== geoCensus: ${String(census)}`);
   console.log('=== parity dump ===');
   for (const l of dump as string[]) {console.log(l);}
 } finally {

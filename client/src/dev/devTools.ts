@@ -91,4 +91,30 @@ export async function wireDebugTools(c: DevToolsCtx): Promise<void> {
   // Pilot extraction: the full parity probe report (bind-splice, traj
   // divergence, echo census) without a human pasting Alt+Q.
   window.__parityDump = async (): Promise<string[]> => (await import('../game/parity.js')).parityLines();
+
+  // Geometry leak census: every geometry ctor runs setAttribute('position')
+  // with this.type already stamped, so wrapping the prototype pair nets a
+  // per-type created-minus-disposed count - the leak fingerprint without
+  // heap snapshots. window.__geoCensus() = live count per geometry type.
+  const geoCreated = new Map<string, number>();
+  const geoDisposed = new Map<string, number>();
+  const THREE = await import('three');
+  const geoSeen = new WeakSet<THREE.BufferGeometry>();
+  const origSetAttr = THREE.BufferGeometry.prototype.setAttribute;
+  THREE.BufferGeometry.prototype.setAttribute = function (this: THREE.BufferGeometry, name: string, attr: never) {
+    // First position-set per INSTANCE only - dynamic buffer resizes re-fire
+    // setAttribute on the same geometry and would phantom-inflate the census.
+    if (name === 'position' && !geoSeen.has(this)) {geoSeen.add(this); geoCreated.set(this.type, (geoCreated.get(this.type) ?? 0) + 1);}
+    return origSetAttr.call(this, name, attr as never);
+  } as typeof origSetAttr;
+  const origDisposeGeo = THREE.BufferGeometry.prototype.dispose;
+  THREE.BufferGeometry.prototype.dispose = function (this: THREE.BufferGeometry) {
+    geoDisposed.set(this.type, (geoDisposed.get(this.type) ?? 0) + 1);
+    return origDisposeGeo.call(this);
+  };
+  (window as unknown as { __geoCensus: () => Record<string, number> }).__geoCensus = (): Record<string, number> => {
+    const out: Record<string, number> = {};
+    for (const [t, n] of geoCreated) {out[t] = n - (geoDisposed.get(t) ?? 0);}
+    return out;
+  };
 }
