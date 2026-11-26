@@ -16,6 +16,15 @@ import { urlParams } from '../core/params.js';
 // app once squatted the default.
 const SHIM_PORTS = [8787, 8788, 8789, 8790, 8791];
 const TOKEN_BYTES = 16;
+
+// The shell stamps ?shim on the boot URL; room navigation drops it, so the
+// capture must happen at import time - before any navigation can run.
+if (urlParams.get('shim') !== null) {
+  try { sessionStorage.setItem('fps-shim', urlParams.get('shim')!); } catch { /* storage denied */ }
+}
+const shimStamp = (): string | null => {
+  try { return sessionStorage.getItem('fps-shim'); } catch { return null; }
+};
 // oxlint-disable-next-line no-console -- UdpLane debug channel
 const log = (msg: string): void => { console.info(`[UdpLane] ${msg}`); };
 
@@ -33,15 +42,11 @@ export class UdpLane {
     // A loopback dial in a plain browser pops Chrome's local-network
     // permission for every joiner - only the native shell's stamped
     // ?shim=<port> (or bare ?shim to scan the range) earns the probe.
-    // The shell stamps ?shim on the boot URL, but room navigation rebuilds
-    // the query string and drops it (verified live 2026-11-26: /pub/room
-    // carried only autopilot). Persist first sight - the stamp is per-tab
-    // anyway and a fresh boot rewrites it.
-    const param = urlParams.get('shim');
-    if (param !== null) {try { sessionStorage.setItem('fps-shim', param); } catch { /* storage denied */ }}
-    const stamp = param ?? ((): string | null => { try { return sessionStorage.getItem('fps-shim'); } catch { return null; } })();
-    if (stamp === null) {return;}
-    const portParam = Number(stamp);
+    // The stamp is captured at module init (below) - by the time adopt()
+    // runs the room navigation has already rebuilt the query string
+    // without it (verified live 2026-11-26).
+    if (shimStamp() === null) {return;}
+    const portParam = Number(shimStamp());
     const ports = portParam > 0 ? [portParam] : SHIM_PORTS;
     const token = new Uint8Array(TOKEN_BYTES);
     for (let i = 0; i < TOKEN_BYTES; i += 1) {token[i] = Number.parseInt(bind.token.slice(i * 2, i * 2 + 2), 16);}
