@@ -481,9 +481,14 @@ function bloomBindResync(deps: NetDeps, nm: NetCtx['nm'], lp: Projectile, a: Cre
   });
   if (!solved) { bloomSyncStats.misses += 1; return; }
   bloomSyncStats.resyncs += 1;
-  const pl = deps.lazyPlayer();
-  pl.bloomSeq = solved.seq + 1;
-  pl.bloom = solved.bloom;
+  // Adoption removed (2026-11-26, soak-measured 17-19/20 false heals):
+  // drops only ever put the server counter BEHIND the client, so the
+  // write could only rewind - and wt reorder jitter means in-flight
+  // shots constantly rewound it mid-burst: visible bloom reset + pull
+  // to center per shot, worse than the skew it meant to fix. A skewed
+  // counter costs nothing visible - same cone, different random draw,
+  // server owns the outcome either way. Probes stay as observability.
+  void deps;
 }
 
 /** Bind a server id echo to the local shell that spawned it - the spawn
