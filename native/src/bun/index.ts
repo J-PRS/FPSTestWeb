@@ -36,10 +36,31 @@ let ws: { send(d: string | ArrayBuffer | Uint8Array): void } | null = null;
 
 let relayPort = RELAY_BASE;
 let listening = false;
+// A relay orphaned by a previous shell (killing launcher.exe leaves the
+// bun child) squats the scan range - after enough launches every port is
+// busy and the stamp silently dies. A squatter that answers the relay
+// probe IS a working relay (same target lane), so adopt it instead of
+// treating the port as lost.
+const probeRelay = async (p: number): Promise<boolean> => {
+  try {
+    const r = await fetch(`http://127.0.0.1:${p}/`, { signal: AbortSignal.timeout(400) });
+    return (await r.text()).includes("udp relay");
+  } catch { return false; }
+};
 for (let p = RELAY_BASE; p <= RELAY_BASE + 4; p += 1) {
+  if (await probeRelay(p)) {
+    relayPort = p;
+    listening = true;
+    console.log(`udp relay: reusing existing instance on ${p}`);
+    break;
+  }
   try {
     Bun.serve({
       port: p,
+      // Loopback only - 0.0.0.0 would let anyone on the LAN drive datagrams
+      // through the relay or forge inbound frames.
+      hostname: "127.0.0.1",
+
       fetch(req, server) {
         if (server.upgrade(req)) { return; }
         return new Response(`udp relay - ws://127.0.0.1:${p}/udp`);

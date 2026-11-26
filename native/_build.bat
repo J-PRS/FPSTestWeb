@@ -2,14 +2,17 @@
 setlocal
 pushd "%~dp0"
 
-where hutch >nul 2>nul
-if errorlevel 1 (
-  echo Hutch CLI is not on PATH. Install/enable Hutch, then run this again.
+rem hutch is installed per-user, not on PATH; `hutch run build` produces the
+rem stable INSTALLER tree (self-extracting stub - dist must never ship that),
+rem while `hutch electrobun build` produces the portable dev layout dist needs.
+set "HUTCH=%USERPROFILE%\.hutchin\hutch.exe"
+if not exist "%HUTCH%" (
+  echo Hutch CLI not found at %HUTCH%.
   popd
   exit /b 1
 )
 
-call hutch run build
+call "%HUTCH%" electrobun build
 set "RESULT=%ERRORLEVEL%"
 if errorlevel 1 (
   popd
