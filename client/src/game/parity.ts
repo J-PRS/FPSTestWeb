@@ -384,6 +384,21 @@ function expireEcho(e: DmgEcho, now: number): boolean {
     parityProbes.echoesVoided = (parityProbes.echoesVoided ?? 0) + 1;
     return true;
   }
+  // Victim-displacement void: the paint requires capsule contact at
+  // paint time, so a victim whose wire pos sits meters off the painted
+  // point was somewhere else server-side - the server miss is interp
+  // lag, not registration failure. vWire leads the render position by
+  // the interp buffer; at ski speed (~40-50m/s) that gap runs 4-10m
+  // (soak-measured aimOff 5.4-9.7 on confirmed-legit misses). Past
+  // capsule reach the verdict can't prove anything: void, don't count -
+  // these were tripping the registration-degraded banner on pure noise.
+  if (e.at && e.vWire) {
+    const aimOff = Math.hypot(e.at.x - e.vWire.x, e.at.y - e.vWire.y, e.at.z - e.vWire.z);
+    if (aimOff > 4) {
+      parityProbes.echoesVoided = (parityProbes.echoesVoided ?? 0) + 1;
+      return true;
+    }
+  }
   const { fate, count } = nearestFate(e);
   parityMiss('dmg-echo', echoMissDetail(e, fate, count));
   noteDmgEchoMiss();
