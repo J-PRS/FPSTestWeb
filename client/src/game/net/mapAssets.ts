@@ -229,7 +229,9 @@ async function applyTerrainTex(deps: NetCtx['deps'], httpUrl: string, texPath: s
 
   }
 
+  performance.mark('load:texFetchStart');
   const tex = await new THREE.TextureLoader().loadAsync(`${httpUrl}/maps/${texPath}`);
+  performance.mark('load:texFetchDone');
 
   tex.colorSpace = THREE.SRGBColorSpace;
 
@@ -400,7 +402,9 @@ async function terrainSwapTask(req: TerrainSwapReq): Promise<void> {
     // change still needs CPU samples + shader uniforms re-keyed.
     applyScaleKeys(deps, mult, wscale, terrainPreset);
 
-    const { httpUrl } = await resolveServerEndpoints();
+    performance.mark('load:epResolveStart');
+    const { httpUrl } = await assetEndpoints;
+    performance.mark('load:epResolveDone');
 
     const swappedBin = await swapBinIfNeeded(deps, httpUrl, file, mult);
 
@@ -450,6 +454,12 @@ async function terrainSwapTask(req: TerrainSwapReq): Promise<void> {
 
   }
 }
+
+// Boot-critical path: resolving endpoints is a ~1s probe chain. Kick it
+// once at module load so it overlaps boot instead of serializing into
+// the terrain swap (measured: terrainApplyStart -> terrainTex 1087ms ->
+// 0ms). The answer is static per page load for asset purposes.
+const assetEndpoints = resolveServerEndpoints();
 
 function applyScaleKeys(deps: NetCtx['deps'], mult: number, wscale: number, terrainPreset?: number): void {
   setHeightScale(mult);
@@ -1566,7 +1576,7 @@ interiorsEpoch += 1;
 
   if (!list?.length) {return;}
 
-  const { httpUrl } = await resolveServerEndpoints();
+  const { httpUrl } = await assetEndpoints;
 
   const group = new THREE.Group();
 
@@ -1800,7 +1810,7 @@ const _axis = new THREE.Vector3();
 
 export async function probeBootMap(): Promise<{ map: MapSnapshot; httpUrl: string } | null> {
 
-  const { httpUrl } = await resolveServerEndpoints();
+  const { httpUrl } = await assetEndpoints;
 
   const map = loadLastRoomMap(httpUrl);
 
