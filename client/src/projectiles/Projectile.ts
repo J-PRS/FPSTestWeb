@@ -865,7 +865,7 @@ export class Projectile {
   /** Rope dart: caller passes the thrower's CURRENT chest pos each frame
    *  (local player for own darts, replica pos for remote throws). The
    *  line is drawn taut - slack in flight would read as a disconnect. */
-  setRope(from: THREE.Vector3): void {
+  setRope(from: THREE.Vector3, camPos?: THREE.Vector3): void {
     if (!this.ropeMesh) {
       this.ropeMesh = new THREE.Mesh(_ropeGeo, _ropeMat);
       this.scene.add(this.ropeMesh);
@@ -895,9 +895,22 @@ export class Projectile {
     if (len < 0.01) { this.ropeMesh.visible = false; return; }
     this.ropeMesh.visible = true;
     _ropeV.divideScalar(len);
-    this.ropeMesh.position.copy(a).addScaledVector(_ropeV, len * 0.5);
+    // The own-rope start sits ~0.7m under the eye - inside that radius the
+    // cylinder's near end is centimeters off the camera and its clipped
+    // cross-section fills the screen as a black wedge down the axis.
+    // Trim the visual start forward; ropeLen tautness math above keeps
+    // the untrimmed endpoints.
+    let startOff = 0;
+    if (camPos && camPos.distanceTo(a) < 1.5) {
+      // Fixed trim, not a distance solve: the rope points away from the
+      // eye in the wedge case, so walking the start down the line is what
+      // actually clears the near zone. 1.5m of a 20m+ rope is invisible.
+      startOff = Math.min(len * 0.5, 1.5);
+    }
+    const visLen = len - startOff;
+    this.ropeMesh.position.copy(a).addScaledVector(_ropeV, startOff + visLen * 0.5);
     this.ropeMesh.quaternion.setFromUnitVectors(_ropeUp, _ropeV);
-    this.ropeMesh.scale.set(1, len, 1);
+    this.ropeMesh.scale.set(1, visLen, 1);
   }
 
   hideRope(): void { if (this.ropeMesh) {this.ropeMesh.visible = false;} }

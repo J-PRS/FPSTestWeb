@@ -252,7 +252,7 @@ function tickHookRope(deps: CombatCtx['deps'], p: Projectile, remotePositions: M
       : remotePositions.get(p.hitPlayerId);
     if (vpos) {p.ropeTo.copy(vpos);}
   }
-  _ropeAnchor.copy(from); _ropeAnchor.y -= 0.7; p.setRope(_ropeAnchor);
+  _ropeAnchor.copy(from); _ropeAnchor.y -= 0.7; p.setRope(_ropeAnchor, deps.lazyCamera().position);
 }
 
 function catchRiders(list: Projectile[]): void {
