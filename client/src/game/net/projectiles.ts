@@ -75,9 +75,18 @@ function noteShellId(id: string): void {
  *  shortcut: a victim who leaves mid-fuse strands the ride at the last
  *  vector - the gone edge corrects at pop; upgrading means subscribing
  *  to roster leaves. */
-const pendingWireSticks = new Map<string, { playerId: string | null; off: { x: number; y: number; z: number } | null }>();
-function applyWireStick(deps: NetDeps, p: Projectile, playerId: string | null, off: { x: number; y: number; z: number } | null): void {
-  if (!playerId || !off || p.dead) {return;}
+const pendingWireSticks = new Map<string, { playerId: string | null; off: { x: number; y: number; z: number } | null; position: { x: number; y: number; z: number } | null }>();
+function applyWireStick(deps: NetDeps, p: Projectile, playerId: string | null, off: { x: number; y: number; z: number } | null, position: { x: number; y: number; z: number } | null): void {
+  if (p.dead) {return;}
+  // Terrain lodge (no victim): stick static at the wire position -
+  // wire-driven replicas never self-bounce, so without this a lodged
+  // shell's replica flies on ballistically until the fuse pop.
+  if (!playerId) {
+    if (!position) {return;}
+    p.glue.stickAt(new THREE.Vector3(position.x, position.y, position.z));
+    return;
+  }
+  if (!off) {return;}
   const positions = new Map<string, THREE.Vector3>();
   let anchor: THREE.Vector3 | undefined;
   if (playerId === deps.lazyNetworkManager()?.getLocalPlayerId?.()) {
@@ -648,7 +657,7 @@ function handleProjectileCreated(deps: NetDeps, nm: NetCtx['nm'], remoteProjecti
   const cfg = (weaponType === undefined ? undefined : getProjectileConfig(weaponType)) ?? BOLT_CONFIG;
   const remoteProjectile = new Projectile(deps.lazyScene(), origin, dir, new THREE.Vector3(0, 0, 0), cfg);
   // Wire-driven bounce pilot (GL): replicas replay keyframes, never self-bounce.
-  if (cfg.weaponType === 5) {remoteProjectile.wireDriven = true;}
+  if (cfg.bounces === true) {remoteProjectile.wireDriven = true;}
   if (variant !== undefined) {remoteProjectile.applyVariant(variant);}
   remoteProjectile.vel.copy(vel); // override with exact server velocity
   // Underground spawn: a wire origin already below the heightmap can
@@ -689,7 +698,7 @@ function handleProjectileCreated(deps: NetDeps, nm: NetCtx['nm'], remoteProjecti
   // A stick inside the birth lag-window edges BEFORE this spawn - the
   // stash applies it now instead of dropping the correction.
   const pend = pendingWireSticks.get(projectileId);
-  if (pend) {pendingWireSticks.delete(projectileId); applyWireStick(deps, remoteProjectile, pend.playerId, pend.off);}
+  if (pend) {pendingWireSticks.delete(projectileId); applyWireStick(deps, remoteProjectile, pend.playerId, pend.off, pend.position);}
 }
 
 /** Bounce-keyframe reseat, pure: snap pos/vel to the authority's
@@ -805,11 +814,11 @@ export function wireProjectiles(ctx: NetCtx): void {
 
   // Glue correction - see applyWireStick. Edges that beat the spawn
   // (in-window sticks) stash and drain at creation instead of dropping.
-  networkManager.onProjStick = (projectileId, playerId, off): void => {
+  networkManager.onProjStick = (projectileId, playerId, off, position): void => {
     const reg = deps.world.projectileRegistry;
     const rp = remoteProjectiles.get(projectileId) ?? reg.byId.get(projectileId);
-    if (!rp) {pendingWireSticks.set(projectileId, { playerId, off }); return;}
-    applyWireStick(deps, rp, playerId, off);
+    if (!rp) {pendingWireSticks.set(projectileId, { playerId, off, position }); return;}
+    applyWireStick(deps, rp, playerId, off, position);
   };
 
   // Server-paid spear reclaim: the owner's planted corpse near the edge

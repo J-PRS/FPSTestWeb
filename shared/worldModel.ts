@@ -390,6 +390,7 @@ export const WORLD_MODEL: Record<string, WorldKindDecl> = {
       projStick: [
         { name: 'playerId', wire: 'str', channel: 'edge', absent: null },
         { name: 'off', wire: 'vec3', channel: 'edge', absent: null },
+        { name: 'position', wire: 'vec3', channel: 'edge', absent: null },
       ],
     },
   },

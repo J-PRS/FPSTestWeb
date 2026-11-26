@@ -598,15 +598,16 @@ export class RoomProjectiles {
     // Victim-riding sticks must reach the wire: the ride is terminal and
     // the victim keeps moving, so a replica that missed the contact (or
     // glued at its own stale-capsule point) diverges without bound until
-    // the fuse pop - the wt18 90m+ traj-outlier class. shortcut: terrain
-    // sticks stay silent (static contact, bounded error); carrying the
-    // stick inside the spawn edge for in-window glues is the upgrade if
-    // the pending-stash on the client ever shows in the census.
-    if (playerId) {
-      this.room.broadcast(eventPayload(WORLD_MODEL.projectile!, 'projStick', 'projectileId', proj.id, {
-        playerId, off: proj.stuck!.off,
-      }) as ServerMessage);
-    }
+    // the fuse pop - the wt18 90m+ traj-outlier class. Terrain lodges ride
+    // the same edge with position instead: wire-driven replicas never
+    // self-bounce, so without it a lodged cannonball's replica flies on
+    // ballistically until the fuse pop. carrying the stick inside the
+    // spawn edge for in-window glues is the upgrade if the pending-stash
+    // on the client ever shows in the census.
+    this.room.broadcast(eventPayload(WORLD_MODEL.projectile!, 'projStick', 'projectileId', proj.id, {
+      playerId: playerId ?? null, off: proj.stuck!.off,
+      position: { x: at.x, y: at.y, z: at.z },
+    }) as ServerMessage);
   }
 
   /** Combo catch - a same-owner airborne belt sticky inside the swept

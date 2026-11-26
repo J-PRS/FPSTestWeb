@@ -114,7 +114,7 @@ export class NetworkManager {
   public onProjectileBounced: ((projectileId: string, position: { x: number; y: number; z: number }, velocity: { x: number; y: number; z: number }, age?: number, t?: number) => void) | null = null;
   /** Belt-sticky combo - rider server id glued dead-center onto host id. */
   public onProjRide: ((riderId: string, hostId: string) => void) | null = null;
-  public onProjStick: ((projectileId: string, playerId: string | null, off: { x: number; y: number; z: number } | null) => void) | null = null;
+  public onProjStick: ((projectileId: string, playerId: string | null, off: { x: number; y: number; z: number } | null, position: { x: number; y: number; z: number } | null) => void) | null = null;
   public onSpearCollect: ((ownerId: string, position: { x: number; y: number; z: number }) => void) | null = null;
   public onPlayerJoined: ((playerId: string, position: { x: number; y: number; z: number }, rotation: { yaw: number; pitch: number }) => void) | null = null;
   public onPlayerLeft: ((playerId: string) => void) | null = null;
