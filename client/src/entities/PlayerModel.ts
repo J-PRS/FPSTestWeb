@@ -1309,7 +1309,11 @@ export class PlayerModel {
           // merged atlas) don't follow the skeleton - applyBoneTransform
           // lands them at the mesh origin and reads as a phantom -200m sink.
           if (weights && weights.getX(i) + weights.getY(i) + weights.getZ(i) + weights.getW(i) < 0.01) {continue;}
-          sm.applyBoneTransform(i, this._bbMin);
+          // applyBoneTransform reads the target as the BIND position -
+          // without loading vertex i first it skins the previous iteration's
+          // leftover vector and the whole sink/rise readout is garbage
+          // (the -46m brawler Jump_2 phantom in the glitch census).
+          sm.applyBoneTransform(i, this._bbMin.fromBufferAttribute(pos, i));
           if (this._bbMin.y < minY) {minY = this._bbMin.y;}
         }
         if (Number.isFinite(minY)) {
