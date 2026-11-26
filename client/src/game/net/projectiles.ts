@@ -817,7 +817,13 @@ export function wireProjectiles(ctx: NetCtx): void {
   networkManager.onProjStick = (projectileId, playerId, off, position): void => {
     const reg = deps.world.projectileRegistry;
     const rp = remoteProjectiles.get(projectileId) ?? reg.byId.get(projectileId);
-    if (!rp) {pendingWireSticks.set(projectileId, { playerId, off, position }); return;}
+    if (!rp) {
+      // Culled distant shells broadcast their sticks globally too - their
+      // spawn never arrives here, so the stash would leak one entry per
+      // distant lodge. Bound it; a full stash just drops the correction.
+      if (pendingWireSticks.size < 64) {pendingWireSticks.set(projectileId, { playerId, off, position });}
+      return;
+    }
     applyWireStick(deps, rp, playerId, off, position);
   };
 

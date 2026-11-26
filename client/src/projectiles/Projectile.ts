@@ -409,8 +409,10 @@ export class Projectile {
   // Swept collision math lives in sweep.ts (SweepHost) - the checks are
   // free functions so they're testable without a scene-bound projectile.
 
+  private _terrainRef: Terrain | null = null;
   update(dt: number, terrain: Terrain, balls?: Targetable[], remotePlayers?: Map<string, THREE.Vector3>, obstacles?: SweepObstacle[], playerClasses?: Map<string, string>): void {
     if (this.dead) {return;}
+    this._terrainRef = terrain;
 
     // Converge the splice at ≤10% of flight speed: lateral correction
     // beyond that visibly bends the path (~6° deflection is perceptible);
@@ -768,6 +770,13 @@ export class Projectile {
 
   updateMesh(): void {
     Projectile._renderPos.copy(this.rendered);
+    // Wire-driven shells ignore terrain in the SIM but must not visually
+    // dive under it during the keyframe transit - clamp the render pos to
+    // skim the surface. Sim state is untouched: the reseat snap stays exact.
+    if (this.wireDriven && this._terrainRef) {
+      const groundY = this._terrainRef.getHeight(Projectile._renderPos.x, Projectile._renderPos.z) + 0.15;
+      if (Projectile._renderPos.y < groundY) {Projectile._renderPos.y = groundY;}
+    }
     updateProjectileMesh(this.mesh, this.glowMesh, Projectile._renderPos, this.vel,
       this.config, this.age, this.hitRadius,
       { x: this.tumbleX, y: this.tumbleY, z: this.tumbleZ }, this.lastDt, this.fuseAge());
