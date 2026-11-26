@@ -11,7 +11,7 @@ import { launchClient, closeClient, type Client } from './browser.ts';
 const SECS = Number(process.argv[2] ?? 150);
 const MAP = process.argv[3] ?? 'rimrock';
 const MODE = process.argv[4] ?? 'headhunt';
-const ROOM = 'pilotprobe';
+const ROOM = process.env.PILOT_ROOM ?? 'pilotprobe';
 
 const glitches = new Map<string, number>();
 const glitchLines: string[] = [];
@@ -54,6 +54,9 @@ try {
   }
   // Full parity probe extraction - the Alt+Q evidence without a human.
   const dump = await c.page.evaluate(`window.__parityDump ? window.__parityDump() : []`).catch(() => [] as string[]);
+  // Bloom sync counters - the echo-heal instrument, human-free.
+  const bloom = await c.page.evaluate(`window.__bloomSync ? JSON.stringify(window.__bloomSync) : 'none'`).catch(() => 'err');
+  console.log(`=== bloomSync: ${String(bloom)}`);
   console.log('=== parity dump ===');
   for (const l of dump as string[]) {console.log(l);}
 } finally {
