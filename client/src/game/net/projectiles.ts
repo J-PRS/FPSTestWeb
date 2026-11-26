@@ -451,6 +451,7 @@ function reanchorToEcho(deps: NetDeps, nm: NetCtx['nm'], lp: Projectile, a: Crea
  *  velocity IS the server's drawn dir - solve which seed produced it,
  *  adopt the authority's counter, and the prediction re-locks. Only runs
  *  when the predicted dir actually diverged from the echoed one. */
+let bloomSkewDelta = 0;
 function bloomBindResync(deps: NetDeps, nm: NetCtx['nm'], lp: Projectile, a: CreateArgs): void {
   const draw = lp.bloomDraw;
   if (!draw || !a.velocity) {return;}
@@ -481,6 +482,13 @@ function bloomBindResync(deps: NetDeps, nm: NetCtx['nm'], lp: Projectile, a: Cre
   });
   if (!solved) { bloomSyncStats.misses += 1; return; }
   bloomSyncStats.resyncs += 1;
+  // Skew-drift tracking: with adoption removed, one drop/reorder skews
+  // the counter permanently, so raw mismatch count is red forever after
+  // the first event - useless as a health signal. The meaningful metric
+  // is whether the skew CHANGES: a stable delta is one benign reorder
+  // long past; a drifting one means drops/reorders are actively firing.
+  const delta = solved.seq - draw.seq;
+  if (delta !== bloomSkewDelta) { bloomSyncStats.drift += 1; bloomSkewDelta = delta; }
   // Adoption removed (2026-11-26, soak-measured 17-19/20 false heals):
   // drops only ever put the server counter BEHIND the client, so the
   // write could only rewind - and wt reorder jitter means in-flight
