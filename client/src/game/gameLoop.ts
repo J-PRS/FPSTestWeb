@@ -409,6 +409,12 @@ bodyN += 1;
           // shove stops displacing the body into the next blast's eval.
           if (s.iv) {const v = deps.lazyPlayer().vel; if (v) {v.x -= s.iv.x; v.y -= s.iv.y; v.z -= s.iv.z;}}
           const wa = s.wireAt;
+          // Echo arrived AND agrees - confirmed, not a miss. Third copy
+          // of this sweep (blastForce + net/players carry the check):
+          // whoever settles first owns the verdict, so a hole in ANY
+          // copy leaks false kb-echo noise for wire-pop shells.
+          // shortcut: the triplicated sweep wants one shared owner.
+          if (wa && Math.hypot(s.x - wa.x, s.y - wa.y, s.z - wa.z) < 6) {kbStamps.splice(i, 1); continue;}
           const kind = s.pid && !wa ? 'kb-pop-div' : 'kb-echo';
           parityMiss(kind, Object.assign({ x: Math.round(s.x), y: Math.round(s.y), z: Math.round(s.z), by: s.by, f: s.f, ageMs: Math.round(now - s.t) },
             s.pop ? { pop: s.pop } : {},
