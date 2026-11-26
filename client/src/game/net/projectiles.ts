@@ -647,6 +647,8 @@ function handleProjectileCreated(deps: NetDeps, nm: NetCtx['nm'], remoteProjecti
   if (cosmeticShot(deps, ownerId, weaponType, origin, dir)) {return;}
   const cfg = (weaponType === undefined ? undefined : getProjectileConfig(weaponType)) ?? BOLT_CONFIG;
   const remoteProjectile = new Projectile(deps.lazyScene(), origin, dir, new THREE.Vector3(0, 0, 0), cfg);
+  // Wire-driven bounce pilot (GL): replicas replay keyframes, never self-bounce.
+  if (cfg.weaponType === 5) {remoteProjectile.wireDriven = true;}
   if (variant !== undefined) {remoteProjectile.applyVariant(variant);}
   remoteProjectile.vel.copy(vel); // override with exact server velocity
   // Underground spawn: a wire origin already below the heightmap can

@@ -92,6 +92,14 @@ still *decides* rather than predicts.
   client-decided outcomes (a latency argument prediction can't cover),
   C5's universal claim is falsified - that kind stays a declared
   exception in the table, and the table still wins.
+- **PILOT LANDED 2026-11-26**: wire-driven bouncy replicas, GL (wt5)
+  first slice - replicas in authority rooms skip terrain contact
+  resolution entirely; server bounce keyframes own every reflection.
+  Measured: wt5 traj divergence 3.0m -> 1.4m (= predicted terminal
+  overshoot, transient), zero >8m outliers, no new census classes.
+  Gated per-weapon (`p.wireDriven`); offline + other weapons unchanged.
+  Upgrade path: extend to wt14 cannon/mortar/flak terrain lanes, then
+  surface-clamp the render mesh to hide the keyframe-transit clip.
 
 ### C1 - Kill the combat claim layer (server-simmed projectiles)
 - **Status**: LANDED 2026-10-01 (was the entry slice of C5) - 'shot' wire

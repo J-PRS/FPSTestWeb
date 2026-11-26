@@ -200,6 +200,14 @@ export class Projectile {
   // Sticky: froze to a surface - physics off, fuse still burning. The
   // blast is what hurts people, not the glue point.
   stuck = false;
+  /** Wire-driven bounce pilot (C5 slice): the server owns every bounce
+   *  outcome, so this shell ignores terrain contact entirely - free
+   *  flight is bit-exact both ends, and each server bounce keyframe
+   *  reseats the arc. Never self-bounce: a near-grazing reflection the
+   *  client decides differently is terminal chaos, while a transit of
+   *  terrain clip before the keyframe lands is transient. Set per-weapon
+   *  at creation in authority rooms only (offline keeps self-bounce). */
+  wireDriven = false;
   /** Belt-sticky combo: this bomb was caught mid-flight by a same-owner
    *  shell and rides it dead-center (Painkiller: grenade on the stake).
    *  Physics + collision off; pos/vel shadow the host; when the host

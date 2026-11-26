@@ -80,7 +80,11 @@ export class ProjCollide {
     // complaint). Compute the terrain contact t, then let bodies win only
     // when their contact is earlier (sweep tMax gate).
     let terrHit = false;
-    if (sweepTerrain(h, terrain)) {
+    // Wire-driven shells skip terrain resolution entirely: the server's
+    // bounce keyframes ARE the terrain contact, and a client-decided
+    // reflection is the chaos this pilot removes. Solids stay client-side
+    // for the pilot - wall clips read worse than dirt clips.
+    if (!(h as { wireDriven?: boolean }).wireDriven && sweepTerrain(h, terrain)) {
       terrHit = true;
       const len = h.pos.distanceTo(h.prevPos) || 1e-6;
       h.tMax = Math.max(0, Math.min(1, h.hitPoint.distanceTo(h.prevPos) / len));

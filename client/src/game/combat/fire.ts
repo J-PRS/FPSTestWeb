@@ -138,6 +138,9 @@ function spawnProjectile(deps: CombatDeps, config: ProjectileConfig, e: FireArgs
   const { spawnDir, cfg2, bonus } = launchKinematics(deps, config, e);
   fadeChambered(deps, config.weaponType);
   const p = new Projectile(deps.lazyScene(), _spawnOrigin, spawnDir, e.playerVel, cfg2);
+  // Wire-driven bounce pilot: GL shells in authority rooms replay server
+  // keyframes instead of self-deciding reflections (see Projectile).
+  if (config.weaponType === 5 && deps.lazyNetworkManager()?.authoritySims()) {p.wireDriven = true;}
   p.directBonus = bonus;
   deps.world.projectiles.push(p);
   p.shooterTeam = deps.world.localTeam ?? null;
