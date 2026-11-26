@@ -465,7 +465,14 @@ function bloomBindResync(deps: NetDeps, nm: NetCtx['nm'], lp: Projectile, a: Cre
   const [u1c, u2c] = jitter01(idSeed(nm().getLocalPlayerId()) ^ draw.seq);
   const pred = coneDir(draw.base, u1c * Math.PI * 2, Math.sqrt(u2c) * draw.radius);
   const cosd = pred.x * serverDir.x + pred.y * serverDir.y + pred.z * serverDir.z;
-  if (cosd > 0.99999) {return;} // matched - counters agree, nothing to heal
+  // Agreement band, not exactness: stripping inherit leaves residue from
+  // vel0 rewind/quantization error (~0.23deg at chain-slug speed, worse
+  // slower) - the old 0.99999 (0.26deg) threshold sat inside that noise,
+  // so every echo false-positive healed: the counter churned per shot,
+  // bloom visibly reset, bullets pulled center as server values got
+  // adopted. 0.9998 (1.15deg) clears noise with margin; wrong-seed draws
+  // at bloom radii still land far outside it.
+  if (cosd > 0.9998) {return;}
   bloomSyncStats.probes += 1;
   const solved = solveBloomSeq({
     playerId: nm().getLocalPlayerId(),

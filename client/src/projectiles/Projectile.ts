@@ -392,8 +392,13 @@ export class Projectile {
     // Owner context on the shared ribbon warn - a jumpcut otherwise
     // names only the config tag, not WHICH shell/host teleported.
     for (const r of this.ribbons) {
-      if (r instanceof RibbonTrail) {
-        r.jumpHint = () => ({ pid: this.demoProjectileId || this.shotId || '?',
+      // RailSpiral wraps its ribbon - the hint must land on the inner
+      // RibbonTrail or coil jumpcuts stay anonymous (the 170m ping-pong
+      // repro only named the tag, never the shell).
+      const rb = r instanceof RibbonTrail ? r
+        : r instanceof RailSpiral ? r.ribbon : null;
+      if (rb) {
+        rb.jumpHint = () => ({ pid: this.demoProjectileId || this.shotId || '?',
           age: Number(this.age.toFixed(2)), rem: this.isRemote ? 1 : 0,
           pos: `${Math.round(this.pos.x)},${Math.round(this.pos.y)},${Math.round(this.pos.z)}` });
       }
