@@ -33,8 +33,15 @@ export class UdpLane {
     // A loopback dial in a plain browser pops Chrome's local-network
     // permission for every joiner - only the native shell's stamped
     // ?shim=<port> (or bare ?shim to scan the range) earns the probe.
-    if (!urlParams.has('shim')) {return;}
-    const portParam = Number(urlParams.get('shim'));
+    // The shell stamps ?shim on the boot URL, but room navigation rebuilds
+    // the query string and drops it (verified live 2026-11-26: /pub/room
+    // carried only autopilot). Persist first sight - the stamp is per-tab
+    // anyway and a fresh boot rewrites it.
+    const param = urlParams.get('shim');
+    if (param !== null) {try { sessionStorage.setItem('fps-shim', param); } catch { /* storage denied */ }}
+    const stamp = param ?? ((): string | null => { try { return sessionStorage.getItem('fps-shim'); } catch { return null; } })();
+    if (stamp === null) {return;}
+    const portParam = Number(stamp);
     const ports = portParam > 0 ? [portParam] : SHIM_PORTS;
     const token = new Uint8Array(TOKEN_BYTES);
     for (let i = 0; i < TOKEN_BYTES; i += 1) {token[i] = Number.parseInt(bind.token.slice(i * 2, i * 2 + 2), 16);}
