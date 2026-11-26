@@ -27,6 +27,8 @@ export interface BloomSolve {
 
 /** Match statistics - surfaced on the Alt+Q dump via parity. */
 export const bloomSyncStats = { probes: 0, resyncs: 0, misses: 0 };
+// diagDump reads it off window - avoids a core->game import cycle.
+(window as unknown as { __bloomSync?: typeof bloomSyncStats }).__bloomSync = bloomSyncStats;
 
 interface V3 { x: number; y: number; z: number }
 

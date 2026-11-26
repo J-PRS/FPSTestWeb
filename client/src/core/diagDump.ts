@@ -215,6 +215,12 @@ export function diagLines(ctx: StateDebugContext, verbose = false): string[] {
     `local: dead=${p.isDead} hp=${p.health} pos=${fmt(p.pos)} vel=${fmt(p.vel)} yaw=${p.yaw.toFixed(2)} pitch=${p.pitch.toFixed(2)} onGround=${p.onGround}`,
     `lastSentPos: ${fmt(ctx.getLastSentPos())}`,
   ];
+  // Bloom sync counters - only when they moved: resyncs firing per-shot
+  // on a healthy client means the echo-heal loop itself is suspect.
+  const bs = (window as unknown as { __bloomSync?: { probes: number; resyncs: number; misses: number } }).__bloomSync;
+  if (bs && (bs.probes > 0 || bs.resyncs > 0 || bs.misses > 0)) {
+    lines.push(`bloomSync: probes=${bs.probes} resyncs=${bs.resyncs} misses=${bs.misses}`);
+  }
   // Viewmodel row - "where's my gun": group hidden = the gameLoop gate
   // (dead/3p/spectate/orbit), mesh hidden = the switch envelope never
   // armed a weapon (the igun rung-0 same-slot case).
