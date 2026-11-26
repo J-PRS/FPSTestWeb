@@ -412,9 +412,20 @@ function reanchorToEcho(deps: NetDeps, nm: NetCtx['nm'], lp: Projectile, a: Crea
   // = ff window). The clock-synced (serverNow - srvT) estimator injected
   // the uplink clock bias straight into the reanchor as a visual jump
   // (sa-a +20-60ms epoch error = meters of along-arc splice at speed) -
-  // the painted age needs no clock agreement at all. srvAge stays as
-  // the cross-check in the probe, not the driver.
-  const exactAge = lp.age;
+  // the painted age needs no clock agreement at all while it agrees.
+  // But when the server's measured uplink overshoots on one claim
+  // (clock-bias residual), the server shell is genuinely OLDER than
+  // the prediction: the position snap absorbs the gap while lp.age
+  // never resyncs, and the skew persists to destroy (traj-epoch, sa
+  // 1.1 vs age 0.3). Beyond estimator noise the wire is law - adopt
+  // the authority's clock so fuse timing and the destroy-time probe
+  // agree with the server, error and all. Inside the noise band the
+  // smooth prediction clock stays the driver.
+  const serverNow = nm().serverNowMs?.();
+  const echoAge = srvAge !== undefined && srvT !== undefined && serverNow !== undefined
+    ? srvAge + Math.max(0, (serverNow - srvT) / 1000)
+    : undefined;
+  const exactAge = echoAge !== undefined && Math.abs(echoAge - lp.age) > 0.3 ? echoAge : lp.age;
   // Birth-divergence probe: pre-reanchor vel vs echo vel is the velocity
   // mismatch the authority adopted (aim x speed + inherit composition);
   // the post-reanchor renderOffset length is how far the server birth
