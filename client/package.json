@@ -13,7 +13,8 @@
     "audit:dup": "cd .. && npx -y jscpd@4 client/src server_bun/src shared --min-lines 20 --min-tokens 60 --reporters console",
     "audit:types": "type-coverage --detail",
     "audit:bundle": "npm run build && node ../_tools/bundleSize.cjs",
-    "audit:mutate": "cd .. && client/node_modules/.bin/stryker run client/stryker.config.mjs"
+    "audit:mutate": "cd .. && client/node_modules/.bin/stryker run client/stryker.config.mjs",
+    "prebuild": "node -e \"require('fs').writeFileSync('public/version.txt',String(Math.floor(Date.now()/1000)))\""
   },
   "dependencies": {
     "@three.ez/instanced-mesh": "^0.3.16",

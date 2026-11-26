@@ -5,7 +5,11 @@
 // intermission between matches) so a deploy doesn't yank a live
 // match; graceMs bounds the wait. Skipped on localhost (dev rebuilds
 // shouldn't yank the page).
-const isLocal = /^(localhost|127\.|192\.168\.|10\.)/.test(window.location.hostname);
+// Skip only the vite dev server - HMR owns reloads there. The preview
+// build on localhost/LAN IS a production bundle (JP plays through it):
+// skipping local hostnames left the exact player most exposed to a stale
+// bundle permanently unreloaded (2026-11-26: 20h-stale prod client).
+const isLocal = import.meta.env.DEV === true;
 let baseline: string | null = null;
 
 /** Fetch /version.txt; 'new' when the stamp changed, 'same' when it
