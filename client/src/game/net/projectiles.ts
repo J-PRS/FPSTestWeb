@@ -489,6 +489,10 @@ function bloomBindResync(deps: NetDeps, nm: NetCtx['nm'], lp: Projectile, a: Cre
   // long past; a drifting one means drops/reorders are actively firing.
   const delta = solved.seq - draw.seq;
   if (delta !== bloomSkewDelta) { bloomSyncStats.drift += 1; bloomSkewDelta = delta; }
+  // Net skew = the persistent offset: reorder is transient (delta flips
+  // per shell, net zero) while dropped/rejected claims accumulate - a
+  // netSkew climbing with drift means real shots never fired server-side.
+  bloomSyncStats.netSkew = delta;
   // Adoption removed (2026-11-26, soak-measured 17-19/20 false heals):
   // drops only ever put the server counter BEHIND the client, so the
   // write could only rewind - and wt reorder jitter means in-flight
