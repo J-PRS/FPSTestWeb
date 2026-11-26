@@ -70,7 +70,7 @@ total += 1;
 // "my hit landed but did no damage". Stamp each predicted remote hit;
 // a playerHit/kill naming the same victim confirms it, ~RTT of silence
 // counts it as a ghost hit.
-type DmgEcho = { victim: string; dmg: number; wt?: number; shotId?: string | null; at?: { x: number; y: number; z: number }; vWire?: { x: number; y: number; z: number }; t: number };
+type DmgEcho = { victim: string; dmg: number; wt?: number; shotId?: string | null; at?: { x: number; y: number; z: number }; vWire?: { x: number; y: number; z: number }; vSpd?: number; t: number };
 const dmgEchoes: DmgEcho[] = [];
 // Wire hit/kill that landed BEFORE its prediction stamp - the server
 // shell outran the local replica, so handlePlayerHit found no pending
@@ -91,7 +91,7 @@ const PRECONFIRM_MS = 3000;
 // contact; last-write-wins read a sibling pellet ~70m away as divergence.
 const shellFates = new Map<string, { ats: { x: number; y: number; z: number }[]; t: number }>();
 
-export function expectDamageEcho(victim: string, dmg: number, wt?: number, shotId?: string | null, at?: { x: number; y: number; z: number }, vWire?: { x: number; y: number; z: number }): void {
+export function expectDamageEcho(victim: string, dmg: number, wt?: number, shotId?: string | null, at?: { x: number; y: number; z: number }, vWire?: { x: number; y: number; z: number }, vSpd?: number): void {
   parityProbes.echoesStamped += 1;
   // Its wire confirm already landed (ordering inversion) - satisfied
   // before the stamp exists.
@@ -116,7 +116,7 @@ export function expectDamageEcho(victim: string, dmg: number, wt?: number, shotI
     prev.t = performance.now(); // verdict window rides the last stamp
   } else {
     parityStamp('dmg-echo');
-    dmgEchoes.push({ victim, dmg, wt, shotId, at, vWire, t: performance.now() });
+    dmgEchoes.push({ victim, dmg, wt, shotId, at, vWire, vSpd, t: performance.now() });
     if (dmgEchoes.length > 32) {dmgEchoes.shift();}
   }
 }
@@ -394,7 +394,15 @@ function expireEcho(e: DmgEcho, now: number): boolean {
   // these were tripping the registration-degraded banner on pure noise.
   if (e.at && e.vWire) {
     const aimOff = Math.hypot(e.at.x - e.vWire.x, e.at.y - e.vWire.y, e.at.z - e.vWire.z);
-    if (aimOff > 4) {
+    // Speed-aware, not a fixed gate: lag displacement scales with victim
+    // velocity (~vSpd * 150-250ms interp+uplink), so a 4m cap both
+    // over-voids standing victims and under-voids skiers (the 3.5m disc
+    // entry was a 20m/s victim - inside its noise band, outside the cap).
+    // Below capsule reach (1.5m) the victim was truly there: judge it.
+    // Above the speed-explainable band is suspicious in its own right
+    // (stale roster, wrong victim) - count it, don't void.
+    const band = (e.vSpd ?? 0) * 0.35 + 2;
+    if (aimOff > 1.5 && aimOff < band) {
       parityProbes.echoesVoided = (parityProbes.echoesVoided ?? 0) + 1;
       return true;
     }

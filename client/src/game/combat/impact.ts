@@ -373,7 +373,8 @@ function creditPredicted(c: CombatCtx, p: Projectile, playerId: string, targetPl
   // P2P/claim rooms already ledger the outcome through claimSeq instead.
   if (deps.lazyNetworkManager()?.authoritySims()) {
     expectDamageEcho(playerId, directDamage, p.config.weaponType, p.pullShotId ?? p.shotId, { x: p.pos.x, y: p.pos.y, z: p.pos.z },
-      targetPlayer ? { x: targetPlayer.wirePosition.x, y: targetPlayer.wirePosition.y, z: targetPlayer.wirePosition.z } : undefined);
+      targetPlayer ? { x: targetPlayer.wirePosition.x, y: targetPlayer.wirePosition.y, z: targetPlayer.wirePosition.z } : undefined,
+      targetPlayer?.velocity.length());
   }
   hitFeedback(c, p, playerId, targetPlayer, hitPos);
 }
