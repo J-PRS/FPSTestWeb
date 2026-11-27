@@ -96,51 +96,58 @@ function scanInstances(anyO: { count?: number; instanceMatrix?: { array: ArrayLi
   }
 }
 
+/** Probe one object's geometry for span violations - null means the
+ *  object kind legitimately spans the world (terrain/sky/sprites). */
+function probeGeometry(o: THREE.Object3D, geo: THREE.BufferGeometry, arr: ArrayLike<number>): SpanProbe | null {
+  o.updateWorldMatrix(true, false);
+  const m = o.matrixWorld.elements;
+  const mX = (v: number): number => m[0] * arr[v * 3] + m[4] * arr[v * 3 + 1] + m[8] * arr[v * 3 + 2] + m[12];
+  const mY = (v: number): number => m[1] * arr[v * 3] + m[5] * arr[v * 3 + 1] + m[9] * arr[v * 3 + 2] + m[13];
+  const mZ = (v: number): number => m[2] * arr[v * 3] + m[6] * arr[v * 3 + 1] + m[10] * arr[v * 3 + 2] + m[14];
+  const p: SpanProbe = { maxEdge: 0, nan: 0, at: [0, 0, 0] };
+  const check = (a: number, b: number): void => {
+    const dx = mX(a) - mX(b), dy = mY(a) - mY(b), dz = mZ(a) - mZ(b);
+    const e = dx * dx + dy * dy + dz * dz;
+    if (!Number.isFinite(e)) {p.nan += 1; return; }
+    if (e > p.maxEdge) { p.maxEdge = e; p.at = [Math.trunc(mX(a)), Math.trunc(mY(a)), Math.trunc(mZ(a))]; }
+  };
+
+  const anyO = o as unknown as { isLine?: boolean; isLineSegments?: boolean; isInstancedMesh?: boolean; count?: number; instanceMatrix?: { array: ArrayLike<number> } };
+  if (anyO.isLine || anyO.isLineSegments) {
+    scanLines(geo, arr, check);
+  } else if (o.userData?.probe?.kind === 'trailBatch') {
+    scanTrailSlots(geo, arr, check);
+  } else if ((anyO as { isSkinnedMesh?: boolean }).isSkinnedMesh) {
+    if (!scanSkeleton(o, p)) {return null;}
+  } else if (anyO.isInstancedMesh && anyO.instanceMatrix && anyO.count != null) {
+    scanInstances(anyO, p);
+  } else {
+    return null; // terrain/sky/sprites legitimately span the world
+  }
+  return p;
+}
+
+function scanObject(o: THREE.Object3D, out: VisAuditResult): void {
+  const geo = (o as THREE.Mesh).geometry as THREE.BufferGeometry | undefined;
+  const pos = geo?.attributes?.position;
+  const arr = pos?.array as ArrayLike<number> | undefined;
+  if (!geo || !arr || arr.length === 0) {return;}
+  const p = probeGeometry(o, geo, arr);
+  if (!p) {return;}
+  out.scanned += 1;
+
+  const { maxEdge, nan, at } = p;
+  if ((maxEdge > LIM2 || nan) && out.offenders.length < MAX_OFFENDERS) {
+    out.offenders.push({
+      tag: tagOf(o), type: o.type, edge: Number(Math.sqrt(maxEdge).toFixed(0)),
+      at, verts: arr.length / 3, nan, visible: o.visible,
+    });
+  }
+}
+
 export function auditScene(scene: THREE.Scene): VisAuditResult {
   const out: VisAuditResult = { scanned: 0, offenders: [], limit: SEG_LIMIT };
-
-  scene.traverse((o): void => {
-    const geo = (o as THREE.Mesh).geometry as THREE.BufferGeometry | undefined;
-    const pos = geo?.attributes?.position;
-    const arr = pos?.array as ArrayLike<number> | undefined;
-    if (!geo || !arr || arr.length === 0) {return;}
-    o.updateWorldMatrix(true, false);
-    const m = o.matrixWorld.elements;
-    const mX = (v: number): number => m[0] * arr[v * 3] + m[4] * arr[v * 3 + 1] + m[8] * arr[v * 3 + 2] + m[12];
-    const mY = (v: number): number => m[1] * arr[v * 3] + m[5] * arr[v * 3 + 1] + m[9] * arr[v * 3 + 2] + m[13];
-    const mZ = (v: number): number => m[2] * arr[v * 3] + m[6] * arr[v * 3 + 1] + m[10] * arr[v * 3 + 2] + m[14];
-    const p: SpanProbe = { maxEdge: 0, nan: 0, at: [0, 0, 0] };
-    const check = (a: number, b: number): void => {
-      const dx = mX(a) - mX(b), dy = mY(a) - mY(b), dz = mZ(a) - mZ(b);
-      const e = dx * dx + dy * dy + dz * dz;
-      if (!Number.isFinite(e)) {p.nan += 1; return; }
-      if (e > p.maxEdge) { p.maxEdge = e; p.at = [Math.trunc(mX(a)), Math.trunc(mY(a)), Math.trunc(mZ(a))]; }
-    };
-
-    const anyO = o as unknown as { isLine?: boolean; isLineSegments?: boolean; isInstancedMesh?: boolean; count?: number; instanceMatrix?: { array: ArrayLike<number> } };
-    let scanned = true;
-    if (anyO.isLine || anyO.isLineSegments) {
-      scanLines(geo, arr, check);
-    } else if (o.userData?.probe?.kind === 'trailBatch') {
-      scanTrailSlots(geo, arr, check);
-    } else if ((anyO as { isSkinnedMesh?: boolean }).isSkinnedMesh) {
-      scanned = scanSkeleton(o, p);
-    } else if (anyO.isInstancedMesh && anyO.instanceMatrix && anyO.count != null) {
-      scanInstances(anyO, p);
-    } else {
-      return; // terrain/sky/sprites legitimately span the world
-    }
-    if (!scanned) {return;}
-    out.scanned += 1;
-
-    const { maxEdge, nan, at } = p;
-    if ((maxEdge > LIM2 || nan) && out.offenders.length < MAX_OFFENDERS) {
-      out.offenders.push({
-        tag: tagOf(o), type: o.type, edge: Number(Math.sqrt(maxEdge).toFixed(0)),
-        at, verts: arr.length / 3, nan, visible: o.visible,
-      });
-    }
-  });
+  scene.traverse((o): void => { scanObject(o, out); });
   return out;
 }
 
