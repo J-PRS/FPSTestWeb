@@ -88,10 +88,10 @@ export function updateCamera(v: PlayerVisuals, camera: THREE.PerspectiveCamera, 
 // in the same frames, so their 200+ terrain queries batch inside one
 // frame out of three instead of smearing across all of them.
 let feetConformAcc = 1;
-export function updateFeetMarker(v: PlayerVisuals, terrain: Terrain, pos: THREE.Vector3, feetY = pos.y, speed = 0, skiing = false, dt = 1 / 60): void {
+export function updateFeetMarker(v: PlayerVisuals, terrain: Terrain, pos: THREE.Vector3, feetY = pos.y, speed = 0, skiing = false): void {
     const groundY = Math.max(terrain.getHeight(pos.x, pos.z), terrain.getRenderedHeight(pos.x, pos.z));
     v.groundGizmo.position.set(pos.x, groundY + 0.05, pos.z);
-    feetConformAcc += dt;
+    feetConformAcc += 1 / 60; // no caller overrides dt - the 20Hz throttle is frame-clock approximate anyway
     if (feetConformAcc < 0.05) {return;}
     feetConformAcc = 0;
     // Conform the ring's verts to the rendered chord - a flat disc
