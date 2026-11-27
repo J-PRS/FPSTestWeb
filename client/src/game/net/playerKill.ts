@@ -124,7 +124,11 @@ export function gibBurst(deps: GibBodyDeps, remotePlayer: RemotePlayer, team: Te
       // Black bodies gib near-black too - team color on scatter fights the
       // body/fresnel signal convention (colored = alive marker, not debris).
       ATLAS_BLACK ? _gibBlack : new THREE.Color(team ? TEAM_COLORS[team] : 0x88_99_AA),
-      { impulseDir, inheritVel: remotePlayer.vel, parts, shardGeos: parts?.map((p) => p.geo), count: fullGib ? undefined : 6, smoke: fullGib },
+      // Never pass the baked part geos as shardGeos too: shardGeos flags
+      // every shard 'shared geometry, never dispose' - correct for borrowed
+      // model geometry, but deathParts() bakes FRESH geometry per kill, so
+      // the flag leaked ~6-20 geometries per death (the 1GB/20min soak climb).
+      { impulseDir, inheritVel: remotePlayer.vel, parts, count: fullGib ? undefined : 6, smoke: fullGib },
     ));
   } catch (error) { deps.logger.warn('PlayerDebris spawn failed', { err: String(error) }); }
 }
