@@ -95,11 +95,8 @@ export function meshSurfaceNets(g: VoxelGrid): VoxelMeshData {
     const [a, b, c, d] = cells;
     ind.push(a, b, c, a, c, d);
   };
-  const emit = (x: number, y: number, z: number, axis: 0 | 1 | 2): void => {
-    const a = sdf[idx3(x, y, z, nx, ny)];
-    const b = sdf[idx3(x + (axis === 0 ? 1 : 0), y + (axis === 1 ? 1 : 0), z + (axis === 2 ? 1 : 0), nx, ny)];
-    if ((a < 0) === (b < 0)) {return;}
-    // the 4 cells around the edge: offsets in the plane perpendicular to the axis
+  // the 4 cells around the edge: offsets in the plane perpendicular to the axis
+  const gatherCells = (x: number, y: number, z: number, axis: 0 | 1 | 2): number[] | null => {
     const cells: number[] = [];
     for (let u = -1; u <= 0; u += 1) {
       for (let v = -1; v <= 0; v += 1) {
@@ -107,10 +104,18 @@ export function meshSurfaceNets(g: VoxelGrid): VoxelMeshData {
         if (axis === 0) {ccy += u; ccz += v;}
         else if (axis === 1) {ccx += u; ccz += v;}
         else {ccx += v; ccy += u;}
-        if (ccx < 0 || ccy < 0 || ccz < 0 || ccx >= ncx || ccy >= ncy || ccz >= ncz) {return;} // boundary: drop
+        if (ccx < 0 || ccy < 0 || ccz < 0 || ccx >= ncx || ccy >= ncy || ccz >= ncz) {return null;} // boundary: drop
         cells.push(cellVert[idx3(ccx, ccy, ccz, ncx, ncy)]);
       }
     }
+    return cells;
+  };
+  const emit = (x: number, y: number, z: number, axis: 0 | 1 | 2): void => {
+    const a = sdf[idx3(x, y, z, nx, ny)];
+    const b = sdf[idx3(x + (axis === 0 ? 1 : 0), y + (axis === 1 ? 1 : 0), z + (axis === 2 ? 1 : 0), nx, ny)];
+    if ((a < 0) === (b < 0)) {return;}
+    const cells = gatherCells(x, y, z, axis);
+    if (!cells) {return;} // boundary: drop
     // winding: solid at edge start (a<0) faces one way, air at start the other -
     // flip by swapping the two middle verts of the quad ordering.
     if (a < 0) {quad([cells[0], cells[1], cells[3], cells[2]]);}
