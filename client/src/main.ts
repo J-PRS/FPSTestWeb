@@ -514,6 +514,46 @@ function makeEntities(): ReturnType<typeof createEntities> {
 
 
 
+/** Bot roster: explicit ?bots wins, then the map's own count, then the
+ *  mode's classic spread. Non-flagrun modes split N across both sides
+ *  (the player occupies one alpha slot already). */
+function botRosterCounts(mode: string, ffa: boolean, want: number | undefined): { alpha: number; bravo: number } {
+  if (mode === 'flagrun') {return { alpha: want ?? 0, bravo: 0 };}
+  if (want === undefined) {return ffa ? { alpha: 5, bravo: 4 } : { alpha: 4, bravo: 5 };}
+  return { alpha: Math.floor(want / 2), bravo: Math.ceil(want / 2) };
+}
+
+/** Conquest - the same ConquestSim the Room hosts, driven by local
+ *  state. Bots were seated at authored spawns before the lattice knew
+ *  its rings, so reseat them at their cores (Room's initial seating). */
+function seatSoloConquest(mode: string, mapSpec?: MapSpec): void {
+  if (mode !== 'conquest') {return;}
+  soloConquest = new SoloConquest({
+    world, scene,
+    lazyPlayer: (): Player => player,
+    lazyTerrain: (): Terrain => terrain,
+    lazyNetworkManager: (): NetworkManager => networkManager,
+    lazyHud: (): { setTeamScore?(a: number, b: number): void } => hud,
+    setNodeSpawns: (rings): void => { if (teamBots) {teamBots.nodeSpawns = rings;} },
+    teamOfBot: (id): string | undefined => teamBots?.teamOf.get(id),
+    bots: (): GameBot[] => teamBots?.bots ?? [],
+    setWinner: (t): void => { if (teamBots) {teamBots.conquestWin = t;} },
+    setTeamScores: (a, b): void => {
+      if (teamBots) {teamBots.scores.alpha = a; teamBots.scores.bravo = b;}
+      world.teamScores = { alpha: a, bravo: b };
+    },
+  }, mapSpec?.conquest?.span ?? mapSpec?.tileSize ?? HM_WORLD_SCALE, mapSpec?.conquest?.n);
+  teamBots!.conquest = soloConquest;
+  world.soloConquest = soloConquest;
+  teamBots!.reseatAll();
+  const p = soloConquest.spawnSpot('alpha', _conqSpawn);
+  player.resetLifeState();
+  player.pos.set(p.x, terrain.getHeight(p.x, p.z) + 2, p.z);
+  noteLocalSnap();
+  player.syncMovement();
+  player.markTeleport();
+}
+
 // ?mode=<mode> offline-vs-bots roster - no server, so the TeamBots
 // sim drives both teams and world.localTeam marks the player's side
 // (normally roomInfo.team, which never arrives offline).
@@ -521,14 +561,8 @@ function setupOfflineMode(mode: string, mapSpec?: MapSpec): void {
   const spec = MODES[mode as keyof typeof MODES];
   if (!spec) {return;}
   if (!spec.ffa) {world.localTeam = 'alpha';}
-  // Bot roster: explicit ?bots wins, then the map's own count, then the
-  // mode's classic spread. Non-flagrun modes split N across both sides
-  // (the player occupies one alpha slot already).
   const want = urlParams.soloBots ?? mapSpec?.bots ?? mapSpec?.botFill;
-  let counts;
-  if (mode === 'flagrun') {counts = { alpha: want ?? 0, bravo: 0 };}
-  else if (want === undefined) {counts = spec.ffa ? { alpha: 5, bravo: 4 } : { alpha: 4, bravo: 5 };}
-  else {counts = { alpha: Math.floor(want / 2), bravo: Math.ceil(want / 2) };}
+  const counts = botRosterCounts(mode, spec.ffa === true, want);
   teamBots = new TeamBots(
     {
       lazyPlayer: (): Player => player,
@@ -607,32 +641,7 @@ function setupOfflineMode(mode: string, mapSpec?: MapSpec): void {
   // Conquest - the same ConquestSim the Room hosts, driven by local
   // state. Bots were seated at authored spawns before the lattice knew
   // its rings, so reseat them at their cores (Room's initial seating).
-  if (mode === 'conquest') {
-    soloConquest = new SoloConquest({
-      world, scene,
-      lazyPlayer: (): Player => player,
-      lazyTerrain: (): Terrain => terrain,
-      lazyNetworkManager: (): NetworkManager => networkManager,
-      lazyHud: (): { setTeamScore?(a: number, b: number): void } => hud,
-      setNodeSpawns: (rings): void => { if (teamBots) {teamBots.nodeSpawns = rings;} },
-      teamOfBot: (id): string | undefined => teamBots?.teamOf.get(id),
-      bots: (): GameBot[] => teamBots?.bots ?? [],
-      setWinner: (t): void => { if (teamBots) {teamBots.conquestWin = t;} },
-      setTeamScores: (a, b): void => {
-        if (teamBots) {teamBots.scores.alpha = a; teamBots.scores.bravo = b;}
-        world.teamScores = { alpha: a, bravo: b };
-      },
-    }, mapSpec?.conquest?.span ?? mapSpec?.tileSize ?? HM_WORLD_SCALE, mapSpec?.conquest?.n);
-    teamBots.conquest = soloConquest;
-    world.soloConquest = soloConquest;
-    teamBots.reseatAll();
-    const p = soloConquest.spawnSpot('alpha', _conqSpawn);
-    player.resetLifeState();
-    player.pos.set(p.x, terrain.getHeight(p.x, p.z) + 2, p.z);
-    noteLocalSnap();
-    player.syncMovement();
-    player.markTeleport();
-  }
+  seatSoloConquest(mode, mapSpec);
 }
 
 
@@ -953,6 +962,27 @@ async function normalizeBootUrl(): Promise<boolean> {
   return publicPoolBoot;
 }
 
+/** Fresh-join terrain prime: ?room=X learns its map from the public
+ *  /rooms lobby list - the heightfield fetch then rides the dial
+ *  instead of serializing inside the veil (the ~2.7s
+ *  gameState→terrainSwapped gap). Spec JSON first: the resolved spec
+ *  carries terrainPreset + heightScale so the primed field is exactly
+ *  right AND the boot program compiles the real palette
+ *  (bootPrimedPreset seeds setPreset before the tick-60 warmup).
+ *  Bin-only fallback keeps the old behavior when the spec route misses. */
+async function primeRoomTerrain(): Promise<boolean> {
+  try {
+    const { httpUrl } = await serverEndpoints;
+    const rooms = await (await fetch(`${httpUrl}/rooms`)).json() as { name: string; map?: string }[];
+    const mine = rooms.find((r): boolean => r.name === urlParams.room);
+    if (!mine?.map) {return false;}
+    const hit = await loadSoloSpec(mine.map);
+    return hit
+      ? await bootPrimeTerrain(httpUrl, hit.map)
+      : await bootPrimeTerrain(httpUrl, { terrain: `${mine.map}.bin` });
+  } catch { return false; }
+}
+
 /** Boot terrain priming - the first resident field is the one the player
  *  lands on, so every lane races the dial instead of serializing inside
  *  the veil. Order: solo ?map= spec > saved-room probe > /rooms-list map
@@ -977,25 +1007,8 @@ async function primeBootTerrain(onlineBoot: boolean): Promise<{ httpUrl: string;
   // /rooms lobby list - the heightfield fetch then rides the dial
   // instead of serializing inside the veil (the ~2.7s
   // gameState→terrainSwapped gap).
-  let roomPrimed = false;
-  if (!soloPrimed && !bootSaved && onlineBoot && urlParams.room) {
-    try {
-      const { httpUrl } = await serverEndpoints;
-      const rooms = await (await fetch(`${httpUrl}/rooms`)).json() as { name: string; map?: string }[];
-      const mine = rooms.find((r): boolean => r.name === urlParams.room);
-      // Spec JSON first: the resolved spec carries terrainPreset +
-      // heightScale so the primed field is exactly right AND the boot
-      // program compiles the real palette (bootPrimedPreset seeds
-      // setPreset before the tick-60 warmup). Bin-only fallback keeps
-      // the old behavior when the spec route misses.
-      if (mine?.map) {
-        const hit = await loadSoloSpec(mine.map);
-        roomPrimed = hit
-          ? await bootPrimeTerrain(httpUrl, hit.map)
-          : await bootPrimeTerrain(httpUrl, { terrain: `${mine.map}.bin` });
-      }
-    } catch { roomPrimed = false; }
-  }
+  const roomPrimed = !soloPrimed && !bootSaved && onlineBoot && urlParams.room
+    ? await primeRoomTerrain() : false;
   if (!soloPrimed && !roomPrimed && (!bootSaved || !(await bootPrimeTerrain(bootSaved.httpUrl, bootSaved.map)))) {
     await loadHeightfieldBin('/assets/heightmaps/heightmap.bin');
   }
