@@ -9,12 +9,16 @@ import { glitch } from './core/fxDiag.js';
 
 import {
   CAMERA_FOV, CAMERA_NEAR, CAMERA_FAR,
-  FOG_COLOR, setBallEnrage,
+  FOG_COLOR,
 } from './core/config.js';
 
 import { Logger, ChildLogger } from './core/Logger.js';
 import { settings } from './core/settings.js';
 import { urlParams, isDevHost } from './core/params.js';
+import { pinServerEntry } from './core/pinServer.js';
+import { applySoloKits, seedOfflineBalls } from './core/bootSolo.js';
+import { botRosterCounts, seatSoloConquest } from './core/bootConquest.js';
+import { resolveClassicMode, paintVersionFooter } from './core/bootClassic.js';
 import { feedMode } from './feed/feedMode.js';
 import { simRngSeed, lcg32,simRand } from '../../shared/simRand.js';
 import { spawnRngSeed } from '../../shared/spawnDice.js';
@@ -43,7 +47,7 @@ import { AmbientWeather } from './effects/ambientWeather.js';
 import { GroundMist } from './effects/groundMist.js';
 import { AmbientBirds } from './effects/birds.js';
 
-import { resolveServerEndpoints, fleetWorkerUrl, NAMED_SERVERS } from './networking/endpoints.js';
+import { resolveServerEndpoints, fleetWorkerUrl } from './networking/endpoints.js';
 import { NetworkManager } from './networking/NetworkManager.js';
 import { connectServer } from './networking/connectServer.js';
 import { CoolShotsPanel } from './ui/CoolShotsPanel.js';
@@ -65,14 +69,11 @@ import { startDemoStream, flushDemoStreamOnUnload, postDemoSave } from './game/d
 import { createWorldState } from './game/worldState.js';
 import { createCombat } from './game/combat.js';
 import { TeamBots } from './game/bots/index.js';
-import type { GameBot } from './game/bots/botBrain.js';
-import { SoloConquest } from './game/soloConquest.js';
-import { HM_WORLD_SCALE } from '../../shared/heightfield.js';
+import type { SoloConquest } from './game/soloConquest.js';
 import { MODES , type ModeId, TEAM_COLORS } from '../../shared/teams.js';
 import { firstTerrain, probeBootMap, bootPrimeTerrain, bootPrimedPreset, bootApplySavedMap, armSessionVeil, type MapSnapshot } from './game/net/world.js';
 import { resolveMapSpec, parseMapSpecJson, type MapSpec } from '../../shared/mapSpec.js';
 import { seatKits } from '../../shared/structKits.js';
-import { structureColliders } from '../../shared/ballCollide.js';
 import { setTeamGridDown } from './game/structureSpecs.js';
 import { pingServer } from './game/net/lastRoom.js';
 import type { NetCtx } from './game/net/ctx.js';
@@ -516,43 +517,6 @@ function makeEntities(): ReturnType<typeof createEntities> {
 /** Bot roster: explicit ?bots wins, then the map's own count, then the
  *  mode's classic spread. Non-flagrun modes split N across both sides
  *  (the player occupies one alpha slot already). */
-function botRosterCounts(mode: string, ffa: boolean, want: number | undefined): { alpha: number; bravo: number } {
-  if (mode === 'flagrun') {return { alpha: want ?? 0, bravo: 0 };}
-  if (want === undefined) {return ffa ? { alpha: 5, bravo: 4 } : { alpha: 4, bravo: 5 };}
-  return { alpha: Math.floor(want / 2), bravo: Math.ceil(want / 2) };
-}
-
-/** Conquest - the same ConquestSim the Room hosts, driven by local
- *  state. Bots were seated at authored spawns before the lattice knew
- *  its rings, so reseat them at their cores (Room's initial seating). */
-function seatSoloConquest(mode: string, mapSpec?: MapSpec): void {
-  if (mode !== 'conquest') {return;}
-  soloConquest = new SoloConquest({
-    world, scene,
-    lazyPlayer: (): Player => player,
-    lazyTerrain: (): Terrain => terrain,
-    lazyNetworkManager: (): NetworkManager => networkManager,
-    lazyHud: (): { setTeamScore?(a: number, b: number): void } => hud,
-    setNodeSpawns: (rings): void => { if (teamBots) {teamBots.nodeSpawns = rings;} },
-    teamOfBot: (id): string | undefined => teamBots?.teamOf.get(id),
-    bots: (): GameBot[] => teamBots?.bots ?? [],
-    setWinner: (t): void => { if (teamBots) {teamBots.conquestWin = t;} },
-    setTeamScores: (a, b): void => {
-      if (teamBots) {teamBots.scores.alpha = a; teamBots.scores.bravo = b;}
-      world.teamScores = { alpha: a, bravo: b };
-    },
-  }, mapSpec?.conquest?.span ?? mapSpec?.tileSize ?? HM_WORLD_SCALE, mapSpec?.conquest?.n);
-  teamBots!.conquest = soloConquest;
-  world.soloConquest = soloConquest;
-  teamBots!.reseatAll();
-  const p = soloConquest.spawnSpot('alpha', _conqSpawn);
-  player.resetLifeState();
-  player.pos.set(p.x, terrain.getHeight(p.x, p.z) + 2, p.z);
-  noteLocalSnap();
-  player.syncMovement();
-  player.markTeleport();
-}
-
 // ?mode=<mode> offline-vs-bots roster - no server, so the TeamBots
 // sim drives both teams and world.localTeam marks the player's side
 // (normally roomInfo.team, which never arrives offline).
@@ -640,143 +604,13 @@ function setupOfflineMode(mode: string, mapSpec?: MapSpec): void {
   // Conquest - the same ConquestSim the Room hosts, driven by local
   // state. Bots were seated at authored spawns before the lattice knew
   // its rings, so reseat them at their cores (Room's initial seating).
-  seatSoloConquest(mode, mapSpec);
+  seatSoloConquest({ world, scene, player, terrain, networkManager, hud, teamBots: () => teamBots, noteLocalSnap, setSoloConquest: (c): void => { soloConquest = c; }, conqSpawn: _conqSpawn }, mode, mapSpec);
 }
 
 
 
 /** URL host or '' - a bare host:port parses as scheme:path, so callers
  *  trying both forms just get the empty-string miss here. */
-function hostOf(v: string): string {
-  try { return new URL(v).host; } catch { return ''; }
-}
-
-/** Pin the resolved server into the address bar so a refresh lands on
- *  the same host: named servers get the pretty /<alias>/<room> path,
- *  anything else ?server=. Pin the ENTRY host, not the seat - on a fleet,
- *  wsUrl is the assigned worker, so alias-matching it misses NAMED_SERVERS
- *  and stamps ?server=wss://host:8443 into the bar (ugly, and pins share
- *  recipients to one worker, bypassing matchmaking). lobbyUrl is the
- *  matchmaker a fresh joiner must enter through. Local/same-origin hosts
- *  stay unpinned - the page derives endpoints from window.location, and
- *  a share link must never hardcode ws://127.0.0.1. */
-function pinServerEntry(pinBase: string, serverUrl: string): void {
-  const u = new URL(pinBase);
-  const local = /^(localhost|127\.|192\.168\.|10\.|172\.(1[6-9]|2\d|3[01])\.|\[?::1)/.test(u.hostname)
-    || u.host === window.location.host;
-  // A ?server= that already names the entry host is redundant - it only
-  // ever needed the param to SAY it. Those get the alias path too (and
-  // drop the param), which self-heals stamped worker URLs from before
-  // this ran against the entry host.
-  const serverParam = urlParams.get('server');
-  const serverParamHost = hostOf(serverParam ?? '');
-  const serverUrlHost = hostOf(serverUrl);
-  const redundantParam = Boolean(serverParam) && (serverParamHost === u.host || serverParamHost === serverUrlHost || serverParamHost === window.location.host);
-  if (local || (urlParams.has('server') && !redundantParam) || urlParams.serverPath) {return;}
-  writePinEntry(u, serverParam, redundantParam);
-}
-
-/** Stamp the entry pin: named servers get the pretty /<alias>/<room>
- *  path, anything else ?server=. A ws:// pin on an https: page is always
- *  poison - the later re-resolves (mapAssets/lobby/world) downgrade
- *  httpUrl to http:// and every API fetch dies as mixed content. LAN
- *  pins are for http: pages; there the fallback just stays unpinned. */
-function writePinEntry(u: URL, serverParam: string | null, redundantParam: boolean): void {
-  const alias = Object.entries(NAMED_SERVERS).find(([, v]): boolean => hostOf(v) === u.host)?.[0];
-  const q = new URLSearchParams(window.location.search);
-  if (redundantParam) {q.delete('server');}
-  const tail = q.size > 0 ? `?${q}` : '';
-  if (alias && window.location.pathname.startsWith('/s/')) {
-    history.replaceState(null, '', `/${alias}${window.location.pathname.slice(2)}${tail}`);
-    return;
-  }
-  if (alias) {return;}
-  if (!serverParam && !(window.location.protocol === 'https:' && u.protocol === 'ws:')) {q.set('server', `${u.protocol}//${u.host}`);}
-  history.replaceState(null, '', `${window.location.pathname}${q.size > 0 ? `?${q}` : ''}`);
-}
-
-/** Offline deploys: generators/sentries are server-seeded in rooms;
- *  offline they spawn as remote items with the same visuals +
- *  repair/weld paths. Deploy pos.y rides the lowest structure top above
- *  authored Y within 12m - Room.deployFloor's rule, so the generator
- *  lands on the vault deck. */
-function spawnSpecDeploys(s: MapSpec): void {
-  const cols = structureColliders(s.structures);
-  let depId = 9000;
-  for (const d of s.deploys ?? []) {
-    let floor = Infinity;
-    for (const c of cols) {
-      const lx = (d.pos.x - c.cx) * c.cos + (d.pos.z - c.cz) * c.sin;
-      const lz = -(d.pos.x - c.cx) * c.sin + (d.pos.z - c.cz) * c.cos;
-      if (Math.abs(lx) > c.hx || Math.abs(lz) > c.hz) {continue;}
-      const t = c.cy + c.hy;
-      if (t > d.pos.y && t < floor && t <= d.pos.y + 12) {floor = t;}
-    }
-    const y = floor === Infinity ? Math.max(d.pos.y, terrain.getHeight(d.pos.x, d.pos.z)) : floor;
-    entities.deployables.remoteSpawn(((depId += 1) - 1), {
-      owner: d.team ? `base:${d.team}` : 'base',
-      kind: d.kind as DeployKind,
-      pos: Object.assign({}, d.pos, {y}),
-      team: d.team,
-    });
-  }
-}
-
-/** Offline apply of a spec map's player-facing bits: authored spawn
- *  anchor, map/mode labels, and deploys (generators/sentries are
- *  server-seeded in rooms; offline they spawn as remote items with the
- *  same visuals + repair/weld paths). Deploy pos.y rides the lowest
- *  structure top above authored Y within 12m - Room.deployFloor's rule,
- *  so the generator lands on the vault deck. */
-function applySoloSpec(s: MapSpec, mode: string | undefined, bootMapName: string | null): void {
-  const anchor = s.teamSpawns?.alpha?.[0] ?? s.spawns?.[0] ?? s.bases?.alpha;
-  if (anchor) {
-    player.resetLifeState();
-    player.pos.set(anchor.x, Math.max(anchor.y, terrain.getHeight(anchor.x, anchor.z) + 2), anchor.z);
-    player.yaw = Math.atan2(-anchor.x, -anchor.z);
-    noteLocalSnap();
-    player.syncMovement();
-    player.markTeleport();
-  }
-  if (s.name) {world.mapName = s.name;}
-  else {world.mapName = bootMapName ?? undefined;}
-  world.mode = mode ?? s.mode;
-  spawnSpecDeploys(s);
-}
-
-/** Offline kit application: the local armory takes the same kit lock a
- *  room's gameState would enforce (world.instagib was set at boot), and
- *  spec maps spawn at an authored anchor (team spawn > generic spawn >
- *  own base) - origin on a T2 port can be kilometers from play. */
-function applySoloKits(soloMode: boolean, mode: string | undefined): void {
-  if (!soloMode) {return;}
-  if (world.instagib) {player.armory.applyInstagib();}
-  if (world.gungame) {player.armory.applyGunGame(world.igun === true);}
-  if (soloSpec) {applySoloSpec(soloSpec.spec, mode, bootMap);}
-}
-
-/** Initial balls - offline only. In a room the wire owns the ball
- *  population; boot-time locals were duplicate spam on the default map.
- *  A spec that declares a ball base (ballroom: 28) owns the opening
- *  density - the gallery needs to feel packed on spawn, not 1/sec.
- *  A spec ball zone (ballroom's room) confines every ambient spawn to
- *  the bounded circle - plain maps leave the 100-400m ring alone. */
-function seedOfflineBalls(): void {
-  if (networkManager.isConnected()) {return;}
-  entities.setBallZone(soloSpec?.spec.balls?.zone ?? null);
-  entities.setBallCap(soloSpec?.spec.balls?.max ?? null); // spec ceiling beats the flat BALL_MAX for small rooms
-  for (let i = 0; i < (soloSpec?.spec.balls?.base ?? 4); i += 1) {entities.spawnBall();} // OG startingSpawnCount
-}
-
-/** The probed saved map was already primed as boot terrain - apply its
- *  structures/arena/interiors/sky now that the net ctx exists. Solo's
- *  own spec takes the same path so a SOLO-picked map is identical -
- *  including seatKits, which the server normally runs before broadcast:
- *  without it every piece stands at authored y and dirt pokes through
- *  decks (bastion terrain varies ~15m under a genhouse footprint).
- *  Classic skips the saved-map apply - plain balls run the default
- *  terrain, but a classic boot WITH a solo spec (ballroom) still needs
- *  its structures/atmo applied, so the spec passes the gate. */
 function applyBootMap(netCtx: NetCtx, savedMap: MapSnapshot | null, classicMode: boolean, soloMode: boolean): void {
   if (!classicMode && soloMode && soloSpec && soloSpec.spec.killY === undefined) {
     seatKits(soloSpec.spec.structures, (x, z): number => terrain.getHeight(x, z));
@@ -848,8 +682,9 @@ async function connectPhase(netCtx: NetCtx, savedMap: MapSnapshot | null, classi
   // mid-compile-hitch (the online path gates on the session veil).
   if (!networkManager.isConnected()) {await gameLoop.whenStable();}
   if (classicMode || soloMode) {player.unfreezeInput(); viewModel.draw();}
-  applySoloKits(soloMode, mode);
-  seedOfflineBalls();
+  const soloBootDeps = { world, player, terrain, entities, networkManager, soloSpec, bootMap };
+  applySoloKits(soloBootDeps, soloMode, mode);
+  seedOfflineBalls(soloBootDeps);
 
   // Auto-start demo recording so cool shots are captured seamlessly -
   // the clip feed never records (it only replays).
@@ -1101,11 +936,6 @@ function anchorAtSpecSpawn(): void {
   player.markTeleport();
 }
 
-function paintVersionFooter(v: string): void {
-  const el = document.getElementById('client-ver'); if (!el) {return;}
-  const [hash, stamp] = v.trim().split(/\s+/);
-  el.textContent = `v${pkg.version} · ${hash ?? 'dev'}${stamp ? ` · ${stamp}` : ''}`;
-}
 
 /** Bot roster waits on the first terrain decision - a room's map spec
  *  arrives a few seconds after connect, and bots seeded on the boot
@@ -1123,13 +953,6 @@ function armBotRoster(mode: string | undefined): void {
     .then(async (): Promise<void> => { await gameLoop?.whenStable(); if (!teamBots && !networkManager.isConnected() && mode && !urlParams.room && !urlParams.p2p) {setupOfflineMode(mode, soloSpec?.spec);} return; }).catch((): void => undefined);
 }
 
-/** ?mode=classic - the original solo ruleset: bouncy balls only, lost
- *  balls teleport back instead of raging (enrage was layered on later). */
-function resolveClassicMode(mode: string | undefined): boolean {
-  if (mode !== 'classic' || urlParams.room || urlParams.p2p) {return false;}
-  setBallEnrage(false);
-  return true;
-}
 
 async function init(): Promise<void> {
   profiler.markTime('initStart');
@@ -1144,7 +967,7 @@ async function init(): Promise<void> {
   // stamp; build.txt is WHICH bundle this is.
   fetch('/build.txt', { cache: 'no-cache' })
     .then((r) => r.ok ? r.text() : '')
-    .then((v): void => paintVersionFooter(v))
+    .then((v): void => paintVersionFooter(v, pkg.version))
     .catch((): void => { /* no build.txt on a bare dev serve - fine */ });
   watchDeployVersion({ whenIdle: (): boolean =>
     world.matchEndsAt !== null && world.matchEndsAt <= Date.now() });
