@@ -539,6 +539,9 @@ describe('player wire codec - loss recovery', (): void => {
     expect(after.updates[0]!.position.x).toBeCloseTo(4);
   });
 
+});
+
+describe('player wire codec - sparse tier', (): void => {
   it('sparse far-tier record strips vel/rot - retained values survive, vitals still flow', (): void => {
     const r = new WireIdRoster();
     r.feed({ type: 'wireIds', add: { 7: 'player_seven' } });

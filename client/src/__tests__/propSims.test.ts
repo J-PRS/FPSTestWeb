@@ -143,6 +143,9 @@ describe('shared sim properties - impulse + cost', (): void => {
     ));
   });
 
+});
+
+describe('shared sim properties - gunGame deal', (): void => {
   it('gunGameRoll always deals a weapon the rung allows - the deal can never softlock', (): void => {
     fc.assert(fc.property(
       fc.integer({ min: 0, max: 20 }), fc.boolean(), fc.float({ min: 0, max: 1, noNaN: true, noDefaultInfinity: true }),
