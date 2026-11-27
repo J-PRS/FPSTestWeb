@@ -13,27 +13,12 @@ import { Explosion } from '../../effects/explosion.js';
 import { swingSwipe } from '../../effects/swingTrails.js';
 import { MELEE_RANGE, EXPLOSION_VFX_RADIUS, LG_RANGE, LG_BOUNCE_RANGE } from '../../core/config.js';
 import { noteBindSplice, noteShellFate, noteTrajDiv, parityProbes, parityMiss, projWireAt } from '../parity.js';
+import { snapToContact, localTrajProbe } from './trajProbe.js';
 import { histAt } from '../combat/fire.js';
 import { kineticHitFx } from '../combat/impact.js';
 import type { NetCtx } from './ctx.js';
 import type { NetDeps } from '../netHandlers.js';
-const snapToContact = (p: Projectile, at?: { x: number; y: number; z: number }): number => {
-  if (!at || !Number.isFinite(at.x + at.y + at.z)) {return -1;}
-  const preSnap = Math.hypot(p.pos.x - at.x, p.pos.y - at.y, p.pos.z - at.z);
-  p.pos.set(at.x, at.y, at.z);
-  p.prevPos.copy(p.pos);
-  p.hitPoint.copy(p.pos);
-  p.hitPointValid = true; // the blast renders HERE, not a stale sweep point
-  p.renderOffset.set(0, 0, 0);
-  p.rendered.copy(p.pos);
-  // No noteTeleport here: snapToContact is always a death snap (every
-  // caller explodes the shell next), and a stopped host never emits - so
-  // the clear would only wipe the visible ribbon the instant it should
-  // start fading. The head-follow pin pulls the tip into the blast point,
-  // which is the correct read; the dead-host jump guard stays silent
-  // because nothing pushes after death.
-  return preSnap;
-};
+
 
 /** The `planted` gone flag IS the authority's world contact - the
  *  replica's own sweep just hasn't reached it yet (gone lands ~a
@@ -235,46 +220,6 @@ function ghostBodyBlast(deps: NetDeps, p: Projectile, position: Pos3): void {
   // blastFx records every other blast here - without it the wire
   // knockback echo finds no blast and warns + paints a phantom boom.
   deps.explosionTracker.addExplosion(at, p.force, p.shooterId ?? deps.lazyNetworkManager().getLocalPlayerId());
-}
-
-/** Same-epoch replica-vs-fate divergence for an owned shell, or -1 when
- *  there's nothing honest to measure (no blast point / epoch mismatch
- *  already counted as its own class). */
-function localTrajProbe(nm: NetCtx['nm'], lp: Projectile, position: Pos3 | undefined, srvAge: number | undefined): { d: number; al: number; lat: number } | -1 {
-  if (!position || !Number.isFinite(position.x + position.y + position.z)) {
-    const d = snapToContact(lp, position);
-    return d >= 0 ? { d, al: -1, lat: -1 } : -1;
-  }
-  if (lp.exploded) {
-    // Age froze at the local death, so epoch math is structurally
-    // meaningless here (long-lived shells misclassified as traj-epoch).
-    // The honest measurement: how far apart the two death points are -
-    // small when the sims agreed, large when the client painted a blast
-    // the server never simmed.
-    return { d: Math.hypot(lp.pos.x - position.x, lp.pos.y - position.y, lp.pos.z - position.z), al: -1, lat: -1 };
-  }
-  const epoch = srvAge === undefined ? -(nm().serverPingMs ?? nm().getPing()) / 2000
-    : srvAge - lp.age;
-  // Epochs too far apart are an epoch-mismatch class (bounces/fuse-jitter
-  // make projection meaningless), counted separately so it can't
-  // masquerade as arc divergence.
-  if (Math.abs(epoch) > 0.75) {
-    parityMiss('traj-epoch', { wt: lp.config.weaponType, self: lp.exploded ? 1 : 0,
-      age: Number(lp.age.toFixed(2)), sa: srvAge === undefined ? '?' : Number(srvAge.toFixed(2)),
-      bind: Number(lp.boundAtAge.toFixed(2)), mir: lp.mirrored ? 1 : 0 });
-    return -1;
-  }
-  const { vel } = lp;
-  const dx = lp.pos.x + vel.x * epoch - position.x;
-  const dy = lp.pos.y + vel.y * epoch + (lp.config.gravity ? 0.5 * GRAVITY * epoch * epoch : 0) - position.y;
-  const dz = lp.pos.z + vel.z * epoch - position.z;
-  // Split the residual: along-arc component says the contact's clock is
-  // still off; lateral says the replica's arc itself bent differently
-  // (cone draw, gravity, drag). vl=0 guard keeps the split from NaNing.
-  const vl = Math.hypot(vel.x, vel.y, vel.z) || 1;
-  const al = Math.abs((dx * vel.x + dy * vel.y + dz * vel.z) / vl);
-  const d = Math.hypot(dx, dy, dz);
-  return { d, al, lat: Math.sqrt(Math.max(0, d * d - al * al)) };
 }
 
 /** The owned-shell half of a destroy: registry lookup on id-or-shotId,
