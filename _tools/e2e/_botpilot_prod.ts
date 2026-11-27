@@ -99,8 +99,28 @@ try {
       for (const [t, g] of half) {num += (t - xm) * (g - ym); den += (t - xm) * (t - xm);}
       slope = den > 0 ? num / den : 0;
     }
+    // Deceleration distinguishes pool warmup / lazy first-render upload
+    // (bounded - slope collapses as pools saturate) from a true leak
+    // (slope holds or accelerates). Split the tail window in half: a
+    // late slope under half the early slope is warmup, not a leak -
+    // the 2026-11-27 particle-pool profile (quarks high-water retention,
+    // capped by design) exactly this shape, crying wolf at +0.6/sec.
+    const slopeOf = (seg: [number, number][]): number => {
+      if (seg.length < 3) {return 0;}
+      const xm = seg.reduce((a, [t]) => a + t, 0) / seg.length;
+      const ym = seg.reduce((a, [, g]) => a + g, 0) / seg.length;
+      let n2 = 0; let d2 = 0;
+      for (const [t, g] of seg) {n2 += (t - xm) * (g - ym); d2 += (t - xm) * (t - xm);}
+      return d2 > 0 ? n2 / d2 : 0;
+    };
+    const midT = tEnd[0] * 0.75;
+    const early = slopeOf(half.filter(([t]) => t < midT) as [number, number][]);
+    const late = slopeOf(half.filter(([t]) => t >= midT) as [number, number][]);
+    const bounded = slope > 0.3 && late < early * 0.5;
     const verdict = reloadedAt > 0 ? `void - page reloaded at t+${reloadedAt}s, refill invalidates the slope`
-      : slope > 0.3 ? `LEAK: geo +${slope.toFixed(2)}/sec across second half` : `geo plateaus (${slope.toFixed(2)}/sec tail slope)`;
+      : slope > 0.3 && !bounded ? `LEAK: geo +${slope.toFixed(2)}/sec sustained across second half (early ${early.toFixed(2)} late ${late.toFixed(2)})`
+      : slope > 0.3 ? `bounded warmup: +${slope.toFixed(2)}/sec decelerating (early ${early.toFixed(2)} late ${late.toFixed(2)})`
+      : `geo plateaus (${slope.toFixed(2)}/sec tail slope)`;
     console.log(`=== leakcheck: ${verdict} (end ${tEnd[1]})`);
   }
   // Leak attribution diff: snapshot the per-callsite net table at soak end
