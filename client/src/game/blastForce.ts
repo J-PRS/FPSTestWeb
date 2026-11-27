@@ -509,7 +509,7 @@ export function createBlastForce(deps: CombatDeps, hooks: BlastForceHooks): {
     scales: ReturnType<typeof getWeaponStats>['aoeScales'] | undefined): void {
     const wStats = a.weaponType === undefined ? undefined : getWeaponStats(a.weaponType);
     const direct = wStats ? (wStats.directDamage || wStats.aoeDamage) : aoeDamage;
-    deps.lazyDeployables?.()?.blastRemotes(a.pos, direct, aoeDamage, radius, scales, a.weaponType, a.shooterId);
+    deps.lazyDeployables?.()?.blastRemotes(a.pos, direct, aoeDamage, radius, { scales, weapon: a.weaponType, shooterId: a.shooterId });
     deps.world.soloConquest?.applyBlast(a.pos, aoeDamage, radius, a.shooterId, scales);
   }
 

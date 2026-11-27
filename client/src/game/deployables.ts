@@ -221,6 +221,14 @@ export interface DeployDeps extends GameContext {
   camera: THREE.Camera;
 }
 
+/** Friendly fire: a teammate's deployable never takes splash from our
+ *  blast, and the owner's own blast exempts their own gear (null
+ *  shooter = the local player's plants, all owner-undefined). */
+function blastExempt(i: Item, shooterId: string | null | undefined, localTeam: string | undefined): boolean {
+  if ((shooterId ?? null) === (i.owner ?? null)) {return true;}
+  return i.team !== undefined && localTeam !== undefined && i.team === localTeam && i.owner !== undefined;
+}
+
 export class Deployables {
   private items: Item[] = [];
   private pods: Pod[] = [];
@@ -794,33 +802,31 @@ export class Deployables {
    *  owns item hp and this is dead code; solo the same funnel damages the
    *  map's base assets. Direct inside bodyR pays `damage`, outside pays
    *  the `splash` falloff; sticky pays 2x like the server. */
-  blastRemotes(pos: THREE.Vector3, damage: number, splash: number, radius: number, scales?: readonly number[], weapon?: number, shooterId?: string | null): void {
+  blastRemotes(pos: THREE.Vector3, damage: number, splash: number, radius: number, opts?: { scales?: readonly number[]; weapon?: number; shooterId?: string | null }): void {
     if (this.deps.lazyNetworkManager().isConnected()) {return;}
-    const mult = weapon === WeaponType.Sticky ? 2 : 1;
+    const mult = opts?.weapon === WeaponType.Sticky ? 2 : 1;
     const aoe = splash || damage;
+    const { localTeam } = this.deps.world;
     // Both lists - `items` holds locally-adopted plants (mine and the
     // bots'); the server's applyBlast sweeps its whole roster. Own gear
     // never eats own splash - shooter null/undefined is the local player,
-    // whose items carry owner === undefined.
-    for (const i of [...this.items, ...this.remotes.values()]) {
-      if (i.dead || i.downed) {continue;}
+    // whose items carry owner === undefined. blastItem is a closure so
+    // the blast constants capture once - this path is per-explosion,
+    // offline-only, never per-frame.
+    const blastItem = (i: Item): void => {
+      if (i.dead || i.downed) {return;}
       const dist = i.pos.distanceTo(pos);
-      if (dist > radius) {continue;}
-      // Friendly fire: a teammate's deployable never takes splash from our
-      // blast, and the owner's own blast exempts their own gear (null
-      // shooter = the local player's plants, all owner-undefined).
-      if ((shooterId ?? null) === (i.owner ?? null)) {continue;}
-      const { localTeam } = this.deps.world;
-      if (i.team !== undefined && localTeam !== undefined && i.team === localTeam && i.owner !== undefined) {continue;}
+      if (dist > radius) {return;}
+      if (blastExempt(i, opts?.shooterId, localTeam)) {return;}
       const dmg = (dist <= DEPLOY_ITEMS[i.kind].bodyR
         ? damage
-        : Math.max(aoeDamage(aoe, dist, radius, scales), Math.round(aoe * 0.5))) * mult;
-      if (dmg > 0) {
-        i.hurt(dmg);
-        this.deps.damageNumbers?.spawn(i.pos, Math.round(dmg), '#ffb066', this.deps.camera);
-        this.deps.showItemBar?.(i, i.team !== undefined && i.team === this.deps.world.localTeam);
-      }
-    }
+        : Math.max(aoeDamage(aoe, dist, radius, opts?.scales), Math.round(aoe * 0.5))) * mult;
+      if (dmg <= 0) {return;}
+      i.hurt(dmg);
+      this.deps.damageNumbers?.spawn(i.pos, Math.round(dmg), '#ffb066', this.deps.camera);
+      this.deps.showItemBar?.(i, i.team !== undefined && i.team === this.deps.world.localTeam);
+    };
+    for (const i of [...this.items, ...this.remotes.values()]) {blastItem(i);}
   }
 
   /** Nearest hostile emplacement an attacker could shell - mirrors the
@@ -882,27 +888,35 @@ export class Deployables {
     this.remotes.update(dt);
     this.rockets.update(dt);
     this.updateBeaconAim();
-    // Solid-hull sync: a census signature catches every add/remove/death;
-    // items never move once planted (drones are excluded by deploySolid).
+    this.syncColliders();
+  }
+
+  /** Solid-hull + watersphere sync: a census signature catches every
+   *  add/remove/death; items never move once planted (drones are
+   *  excluded by deploySolid). Same live array feeds the shell sweep -
+   *  a planted generator stops a disc on contact instead of letting it
+   *  phase through to the wall. Watersphere domes hand off by reference
+   *  to Projectile.waterDomes (same pattern as dynColliders): EVERY
+   *  shell wades them - environmental obstacle, no team check, matching
+   *  the server. */
+  private syncColliders(): void {
     let live = 0;
     for (const i of this.items) {if (!i.dead) {live += 1;}}
     const sig = this.items.length * 97 + live * 13 + this.remotes.size * 7;
     if (sig !== this.solidSig) { this.solidSig = sig; this.refreshSolidCols(); }
     const mv = this.deps.lazyPlayer()?.movement as unknown as { setDynamicCols(c: readonly StructureCollider[]): void } | undefined;
     if (mv && mv !== this.solidMv) { mv.setDynamicCols(this.solidCols); this.solidMv = mv; }
-    // Same live array for the shell sweep - a planted generator stops a
-    // disc on contact instead of letting it phase through to the wall.
     if (Projectile.dynColliders !== this.solidCols) {Projectile.dynColliders = this.solidCols;}
-    // Watersphere domes → projectile drag (Projectile.waterDomes, the
-    // same by-reference hand-off as dynColliders). EVERY shell wades
-    // them - environmental obstacle, no team check, matching the server.
+    this.collectWaterDomes();
+    Projectile.waterDomes = this.domeScratch;
+  }
+
+  private collectWaterDomes(): void {
     this.domeScratch.length = 0;
     const wr = DEPLOY_ITEMS.watersphere.waterRadius ?? 0;
-    if (wr > 0) {
-      for (const i of this.items) {if (!i.dead && i.kind === 'watersphere') {this.domeScratch.push({ x: i.pos.x, y: i.pos.y, z: i.pos.z, r: wr });}}
-      for (const i of this.remotes.values()) {if (!i.dead && i.kind === 'watersphere') {this.domeScratch.push({ x: i.pos.x, y: i.pos.y, z: i.pos.z, r: wr });}}
-    }
-    Projectile.waterDomes = this.domeScratch;
+    if (wr <= 0) {return;}
+    for (const i of this.items) {if (!i.dead && i.kind === 'watersphere') {this.domeScratch.push({ x: i.pos.x, y: i.pos.y, z: i.pos.z, r: wr });}}
+    for (const i of this.remotes.values()) {if (!i.dead && i.kind === 'watersphere') {this.domeScratch.push({ x: i.pos.x, y: i.pos.y, z: i.pos.z, r: wr });}}
   }
 
   private readonly domeScratch: WaterDome[] = [];
@@ -1066,6 +1080,13 @@ export class Deployables {
    *  a tether ring, bleed their outward run, zap their jet tank on the
    *  break-free (slow accumulated while held × tetherZap). */
   private readonly snareBots = new Map<string, { mv: NonNullable<Foe['move']>; drain: NonNullable<Foe['drain']>; hold: number }>();
+  private applySnare(f: Foe, t: Item, def: (typeof DEPLOY_ITEMS)['tether']): void {
+    const s = this.snareBots.get(f.playerId!)
+      ?? this.snareBots.set(f.playerId!, { mv: f.move!, drain: f.drain ?? ((): void => {}), hold: 0 }).get(f.playerId!)!;
+    s.mv.setTether({ x: t.pos.x, y: t.pos.y, z: t.pos.z, r: def.tetherRadius! });
+    s.hold = Math.max(s.hold, s.mv.tetherSlowNow);
+  }
+
   private tickBotSnares(): void {
     const foes = this.deps.botFoes;
     if (!foes) {
@@ -1082,12 +1103,15 @@ export class Deployables {
         const dx = f.pos.x - t.pos.x, dz = f.pos.z - t.pos.z;
         if (dx * dx + dz * dz >= def.tetherRadius! * def.tetherRadius!) {continue;}
         inside.add(f.playerId);
-        const s = this.snareBots.get(f.playerId)
-          ?? this.snareBots.set(f.playerId, { mv: f.move, drain: f.drain ?? ((): void => {}), hold: 0 }).get(f.playerId)!;
-        s.mv.setTether({ x: t.pos.x, y: t.pos.y, z: t.pos.z, r: def.tetherRadius! });
-        s.hold = Math.max(s.hold, s.mv.tetherSlowNow);
+        this.applySnare(f, t, def);
       }
     }
+    this.releaseSnares(inside, def);
+  }
+
+  /** Break-free reaper: a bot no longer inside any ring drops the snare
+   *  and eats the jet zap scaled by how long the tether held it. */
+  private releaseSnares(inside: Set<string>, def: (typeof DEPLOY_ITEMS)['tether']): void {
     for (const [id, s] of this.snareBots) {
       if (inside.has(id)) {continue;}
       s.mv.setTether(undefined);
