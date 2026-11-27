@@ -438,6 +438,26 @@ function scrubDemo(demo: DemoFile) {
 
 // File-level differential audit: replay the real clip through real playback,
 // then every spawned entity must have moved (or died) - never froze midair.
+// Replay the clip's event streams through the real playback path at 30hz,
+// invoking the capture hooks BEFORE each apply so tests can snapshot birth
+// state. Assertions read the rig's world afterwards.
+function replayClipEvents(demo: ReturnType<typeof deserializeDemo>, rig: ReturnType<typeof makePlaybackRig>,
+  capture?: { onTargets?: (tgt: TargetEvent[], t: number) => void; onProj?: (proj: ProjectileEvent[], t: number) => void }): void {
+  let pi = 0, ti = 0;
+  const dt = 1 / 30;
+  for (let t = 0; t < demo.header.duration; t += dt) {
+    const proj: ProjectileEvent[] = [];
+    while (pi < demo.projectileEvents.length && demo.projectileEvents[pi]!.timestamp <= t) {proj.push(demo.projectileEvents[pi]!);pi += 1;}
+    const tgt: TargetEvent[] = [];
+    while (ti < demo.targetEvents.length && demo.targetEvents[ti]!.timestamp <= t) {tgt.push(demo.targetEvents[ti]!);ti += 1;}
+    capture?.onTargets?.(tgt, t);
+    capture?.onProj?.(proj, t);
+    applyPlaybackEvents(rig.world, { projectiles: proj, targets: tgt });
+    rig.life.updateBallsPlayback(dt);
+    rig.life.updatePlaybackProjectiles(dt);
+  }
+}
+
 describe.skipIf(!existsSync(CLIP))('recorded clip audit', (): void => {
   // oxlint-disable-next-line init-declarations -- assigned later (callback/beforeEach)
   let demo!: ReturnType<typeof deserializeDemo>;
@@ -445,32 +465,22 @@ describe.skipIf(!existsSync(CLIP))('recorded clip audit', (): void => {
 
   it('every spawned ball animates or rests on ground - none hover midair', (): void => {
     const rig = makePlaybackRig();
-    const {world} = rig;
     const birthPos = new Map<number, THREE.Vector3>();
-    const spawnT = new Map<number, number>();
-    let pi = 0, ti = 0;
-    const dt = 1 / 30;
-    for (let t = 0; t < demo.header.duration; t += dt) {
-      const proj: ProjectileEvent[] = [];
-      while (pi < demo.projectileEvents.length && demo.projectileEvents[pi]!.timestamp <= t) {proj.push(demo.projectileEvents[pi]!);pi += 1;}
-      const tgt: TargetEvent[] = [];
-      while (ti < demo.targetEvents.length && demo.targetEvents[ti]!.timestamp <= t) {tgt.push(demo.targetEvents[ti]!);ti += 1;}
+    replayClipEvents(demo, rig, {
       // snapshot birth state before apply
-      for (const e of tgt) {
-        if (e.eventType === TargetEventType.Spawned && e.targetType < 32) {
-          birthPos.set(e.targetId, new THREE.Vector3(e.posX, e.posY, e.posZ));
-          spawnT.set(e.targetId, t);
+      onTargets: (tgt): void => {
+        for (const e of tgt) {
+          if (e.eventType === TargetEventType.Spawned && e.targetType < 32) {
+            birthPos.set(e.targetId, new THREE.Vector3(e.posX, e.posY, e.posZ));
+          }
         }
-      }
-      applyPlaybackEvents(world, { projectiles: proj, targets: tgt });
-      rig.life.updateBallsPlayback(dt);
-      rig.life.updatePlaybackProjectiles(dt);
-    }
+      },
+    });
     // After the full clip, each spawned ball either moved, died, or rests
     // within 1.5m of ground - the frozen-midair signature is none of those.
     const violations: string[] = [];
     for (const [id, born] of birthPos) {
-      const ball = world.playbackBallById.get(id);
+      const ball = rig.world.playbackBallById.get(id);
       if (!ball || ball.dead || ball.disposed) {continue;}
       const moved = ball.pos.distanceTo(born) > 0.5;
       const resting = Math.abs(ball.pos.y - flatTerrain.getHeight(0, 0)) < ball.radius + 1.5
@@ -485,27 +495,19 @@ describe.skipIf(!existsSync(CLIP))('recorded clip audit', (): void => {
 
   it('every fired projectile moved or terminated', (): void => {
     const rig = makePlaybackRig();
-    const { world } = rig;
     const origins = new Map<number, THREE.Vector3>();
-    let pi = 0, ti = 0;
-    const dt = 1 / 30;
-    for (let t = 0; t < demo.header.duration; t += dt) {
-      const proj: ProjectileEvent[] = [];
-      while (pi < demo.projectileEvents.length && demo.projectileEvents[pi]!.timestamp <= t) {proj.push(demo.projectileEvents[pi]!);pi += 1;}
-      const tgt: TargetEvent[] = [];
-      while (ti < demo.targetEvents.length && demo.targetEvents[ti]!.timestamp <= t) {tgt.push(demo.targetEvents[ti]!);ti += 1;}
-      for (const e of proj) {
-        if (e.eventType === ProjectileEventType.Fired) {
-          origins.set(e.projectileId, new THREE.Vector3(e.posX, e.posY, e.posZ));
+    replayClipEvents(demo, rig, {
+      onProj: (proj): void => {
+        for (const e of proj) {
+          if (e.eventType === ProjectileEventType.Fired) {
+            origins.set(e.projectileId, new THREE.Vector3(e.posX, e.posY, e.posZ));
+          }
         }
-      }
-      applyPlaybackEvents(world, { projectiles: proj, targets: tgt });
-      rig.life.updateBallsPlayback(dt);
-      rig.life.updatePlaybackProjectiles(dt);
-    }
+      },
+    });
     const stuck: number[] = [];
     for (const [id, o] of origins) {
-      const r = world.playbackProjectileById.get(id);
+      const r = rig.world.playbackProjectileById.get(id);
       if (!r) {continue;} // terminated - fine
       if (r.pos.distanceTo(o) < 0.5) {stuck.push(id);}
     }
@@ -528,6 +530,13 @@ describe.skipIf(!existsSync(CLIP))('recorded clip audit', (): void => {
     ).length);
   });
 
+});
+
+describe.skipIf(!existsSync(CLIP))('recorded clip audit - kill fidelity', (): void => {
+  // oxlint-disable-next-line init-declarations -- assigned later (callback/beforeEach)
+  let demo!: ReturnType<typeof deserializeDemo>;
+  beforeAll((): void => { demo = deserializeDemo(readFileSync(CLIP).buffer); });
+
   it('killed balls die at the recorded kill spot - mesh+trail, not a phantom', (): void => {
     const rig = makePlaybackRig();
     const { world } = rig;
@@ -543,33 +552,26 @@ describe.skipIf(!existsSync(CLIP))('recorded clip audit', (): void => {
       size: hm.gridN, data: hm.data, stride: 1,
       heightScale: hm.heightScale, worldScale: hm.worldScale,
     };
-    let pi = 0, ti = 0;
-    const dt = 1 / 30;
     const kills: { id: number; evPos: THREE.Vector3; ballPos: THREE.Vector3 | null; hadMesh: boolean; dist: number }[] = [];
     try {
-      for (let t = 0; t < demo.header.duration; t += dt) {
-        const proj: ProjectileEvent[] = [];
-        while (pi < demo.projectileEvents.length && demo.projectileEvents[pi]!.timestamp <= t) {proj.push(demo.projectileEvents[pi]!);pi += 1;}
-        const tgt: TargetEvent[] = [];
-        while (ti < demo.targetEvents.length && demo.targetEvents[ti]!.timestamp <= t) {tgt.push(demo.targetEvents[ti]!);ti += 1;}
+      replayClipEvents(demo, rig, {
         // Snapshot pre-event ball state for kills in this batch.
-        for (const e of tgt) {
-          if (e.targetType < 32 && (e.eventType === TargetEventType.Destroyed
-            || (e.eventType === TargetEventType.Hit && e.health <= 0))) {
-            const b = world.playbackBallById.get(e.targetId);
-            kills.push({
-              id: e.targetId,
-              evPos: new THREE.Vector3(e.posX, e.posY, e.posZ),
-              ballPos: b ? b.pos.clone() : null,
-              hadMesh: b ? (b.swarmSlot >= 0 && !b.meshRemoved) : false,
-              dist: b ? b.pos.distanceTo(new THREE.Vector3(e.posX, e.posY, e.posZ)) : -1,
-            });
+        onTargets: (tgt): void => {
+          for (const e of tgt) {
+            if (e.targetType < 32 && (e.eventType === TargetEventType.Destroyed
+              || (e.eventType === TargetEventType.Hit && e.health <= 0))) {
+              const b = world.playbackBallById.get(e.targetId);
+              kills.push({
+                id: e.targetId,
+                evPos: new THREE.Vector3(e.posX, e.posY, e.posZ),
+                ballPos: b ? b.pos.clone() : null,
+                hadMesh: b ? (b.swarmSlot >= 0 && !b.meshRemoved) : false,
+                dist: b ? b.pos.distanceTo(new THREE.Vector3(e.posX, e.posY, e.posZ)) : -1,
+              });
+            }
           }
-        }
-        applyPlaybackEvents(world, { projectiles: proj, targets: tgt });
-        rig.life.updateBallsPlayback(dt);
-        rig.life.updatePlaybackProjectiles(dt);
-      }
+        },
+      });
     } finally {
       (Ball as unknown as { field: Heightfield | null }).field = prevField;
     }
