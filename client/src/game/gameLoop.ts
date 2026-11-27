@@ -849,39 +849,45 @@ function gateInteriorCasters(deps: GameLoopDeps, st: LoopState, camera: THREE.Ca
 // lands after join) get the same pass debounced - a profile of a live
 // fight showed per-program onFirstUse validation burning ~10% of the
 // frame while new materials trickled in.
+function rewarmTick(deps: GameLoopDeps, st: LoopState): void {
+  const rewarm = st.rewarmT ?? 0;
+  if (rewarm > 0) {
+    st.rewarmT = rewarm - 1;
+    if (st.rewarmT === 0) {
+      // compileAsync's serial link+introspection is a live-frame block
+      // - count it so the veil never drops into a mid-warm hitch.
+      pendingHeavy.n += 1;
+      Promise.resolve(deps.rendererSetup.warmup()).finally((): void => { pendingHeavy.n -= 1; }).catch((): void => {});
+    }
+  }
+  const count = deps.world.remotePlayers.size;
+  if (count !== (st.lastRemoteCount ?? 0)) {st.lastRemoteCount = count; st.rewarmT = 90;}
+}
+
+function kickModelWarm(st: LoopState): void {
+  // Full-model warm: detached PlayerModels per class variant fill the
+  // retarget/atlas/AO caches the clone shelf doesn't touch. Kick at
+  // first tick (not after shader-warm ~18s) so pendingHeavy holds the
+  // veil over the whole multi-second bake instead of leaking it onto
+  // live frames - the veil-gate fix only covers loads it sees early.
+  const scratch = new THREE.Group() as unknown as THREE.Scene;
+  st.warmScratch = scratch;
+  for (const v of ['scout', 'brawler', 'brute'] as const) {
+    const m = new PlayerModel(scratch, v);
+    // Dispose AFTER the shader warm: the models must still exist in the
+    // scratch scene when the compile pass runs or their physical-material
+    // program variants never compile behind the veil - exactly the
+    // post-veil +8prog physical hitches the program attribution caught.
+    m.load({ veil: false }).then((): void => { st.warmModels = [...(st.warmModels ?? []), m]; }).catch((): void => undefined);
+  }
+}
+
 function maybeWarmShaders(deps: GameLoopDeps, st: LoopState): void {
   if (st.warmed) {
-    const rewarm = st.rewarmT ?? 0;
-    if (rewarm > 0) {
-      st.rewarmT = rewarm - 1;
-      if (st.rewarmT === 0) {
-        // compileAsync's serial link+introspection is a live-frame block
-        // - count it so the veil never drops into a mid-warm hitch.
-        pendingHeavy.n += 1;
-        Promise.resolve(deps.rendererSetup.warmup()).finally((): void => { pendingHeavy.n -= 1; }).catch((): void => {});
-      }
-    }
-    const count = deps.world.remotePlayers.size;
-    if (count !== (st.lastRemoteCount ?? 0)) {st.lastRemoteCount = count; st.rewarmT = 90;}
+    rewarmTick(deps, st);
     return;
   }
-  if ((st.warmN += 1) === 1) {
-    // Full-model warm: detached PlayerModels per class variant fill the
-    // retarget/atlas/AO caches the clone shelf doesn't touch. Kick at
-    // first tick (not after shader-warm ~18s) so pendingHeavy holds the
-    // veil over the whole multi-second bake instead of leaking it onto
-    // live frames - the veil-gate fix only covers loads it sees early.
-    const scratch = new THREE.Group() as unknown as THREE.Scene;
-    st.warmScratch = scratch;
-    for (const v of ['scout', 'brawler', 'brute'] as const) {
-      const m = new PlayerModel(scratch, v);
-      // Dispose AFTER the shader warm: the models must still exist in the
-      // scratch scene when the compile pass runs or their physical-material
-      // program variants never compile behind the veil - exactly the
-      // post-veil +8prog physical hitches the program attribution caught.
-      m.load({ veil: false }).then((): void => { st.warmModels = [...(st.warmModels ?? []), m]; }).catch((): void => undefined);
-    }
-  }
+  if ((st.warmN += 1) === 1) {kickModelWarm(st);}
   if (st.warmN <= 60) {return;}
   // Fire on drain, not tick count: heavy loads (rig parses, model bakes)
   // hold pendingHeavy nonzero, and their materials are exactly what the
