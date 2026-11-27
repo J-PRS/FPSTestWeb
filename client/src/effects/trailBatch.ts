@@ -417,42 +417,48 @@ export function topChains(n = 10): { slot: number; tag: string; lenM: number }[]
  *  jump >SMEAR_GAP_M is painting a chord between unrelated points -
  *  whatever path wrote it, black the slot and count it. Diagnostics
  *  surface the count; the smear can't outlive a frame. */
+/** Scan one slot's rails for a world-gap between consecutive live verts.
+ *  Per-rail gaps - a stale second rail twists the strip into a chord a
+ *  single-rail scan can't see. Rail-midpoint endpoints: a sparse-chain
+ *  smear shows two nearby buffer slots far apart in world; a stale-vert
+ *  chord shows the same with a dark index run between them. */
+function scanSlotSmear(b: TrailBatch, base: number): { gapSq: number; prevI: number; hitI: number; ec: number[] } | null {
+  let px0 = 0, py0 = 0, pz0 = 0, px1 = 0, py1 = 0, pz1 = 0, hasPrev = false;
+  let hitI = -1;
+  for (let i = 0; i < VERTS; i += 2) {
+    const c = base + i * 3;
+    if (b.col[c] === 0 && b.col[c + 1] === 0 && b.col[c + 2] === 0) {continue;}
+    const x0 = b.pos[c], y0 = b.pos[c + 1], z0 = b.pos[c + 2];
+    const x1 = b.pos[c + 3], y1 = b.pos[c + 4], z1 = b.pos[c + 5];
+    if (hasPrev) {
+      const dx0 = x0 - px0, dy0 = y0 - py0, dz0 = z0 - pz0;
+      const dx1 = x1 - px1, dy1 = y1 - py1, dz1 = z1 - pz1;
+      const g0 = dx0 * dx0 + dy0 * dy0 + dz0 * dz0;
+      const g1 = dx1 * dx1 + dy1 * dy1 + dz1 * dz1;
+      if (g0 > SMEAR_GAP_M * SMEAR_GAP_M || g1 > SMEAR_GAP_M * SMEAR_GAP_M) {
+        return {
+          gapSq: Math.max(g0, g1), prevI: hitI, hitI: i,
+          ec: [
+            Math.round(((px0 + px1) / 2) * 10) / 10, Math.round(((py0 + py1) / 2) * 10) / 10, Math.round(((pz0 + pz1) / 2) * 10) / 10,
+            Math.round(((x0 + x1) / 2) * 10) / 10, Math.round(((y0 + y1) / 2) * 10) / 10, Math.round(((z0 + z1) / 2) * 10) / 10,
+          ],
+        };
+      }
+    }
+    px0 = x0; py0 = y0; pz0 = z0;
+    px1 = x1; py1 = y1; pz1 = z1; hasPrev = true; hitI = i;
+  }
+  return null;
+}
+
 export function sweepSmear(): void {
   for (const b of allBatches()) {
     let dirty = false;
     for (const s of b.used) {
       const base = s * RIBBON_FLOATS_PER_SLOT;
-      let smeared = false, gapSq = 0;
-      // Per-rail gaps - a stale second rail twists the strip into a
-      // chord a single-rail scan can't see.
-      let px0 = 0, py0 = 0, pz0 = 0, px1 = 0, py1 = 0, pz1 = 0, hasPrev = false;
-      let prevI = -1, hitI = -1, ec: number[] = [];
-      for (let i = 0; i < VERTS; i += 2) {
-        const c = base + i * 3;
-        if (b.col[c] === 0 && b.col[c + 1] === 0 && b.col[c + 2] === 0) {continue;}
-        const x0 = b.pos[c], y0 = b.pos[c + 1], z0 = b.pos[c + 2];
-        const x1 = b.pos[c + 3], y1 = b.pos[c + 4], z1 = b.pos[c + 5];
-        if (hasPrev) {
-          const dx0 = x0 - px0, dy0 = y0 - py0, dz0 = z0 - pz0;
-          const dx1 = x1 - px1, dy1 = y1 - py1, dz1 = z1 - pz1;
-          const g0 = dx0 * dx0 + dy0 * dy0 + dz0 * dz0;
-          const g1 = dx1 * dx1 + dy1 * dy1 + dz1 * dz1;
-          if (g0 > SMEAR_GAP_M * SMEAR_GAP_M || g1 > SMEAR_GAP_M * SMEAR_GAP_M) {
-            smeared = true; gapSq = Math.max(g0, g1); prevI = hitI; hitI = i;
-            // Rail-midpoint endpoints: a sparse-chain smear shows two
-            // nearby buffer slots far apart in world; a stale-vert chord
-            // shows the same with a dark index run between them.
-            ec = [
-              Math.round(((px0 + px1) / 2) * 10) / 10, Math.round(((py0 + py1) / 2) * 10) / 10, Math.round(((pz0 + pz1) / 2) * 10) / 10,
-              Math.round(((x0 + x1) / 2) * 10) / 10, Math.round(((y0 + y1) / 2) * 10) / 10, Math.round(((z0 + z1) / 2) * 10) / 10,
-            ];
-            break;
-          }
-        }
-        px0 = x0; py0 = y0; pz0 = z0;
-        px1 = x1; py1 = y1; pz1 = z1; hasPrev = true; hitI = i;
-      }
-      if (!smeared) {continue;}
+      const scan = scanSlotSmear(b, base);
+      if (!scan) {continue;}
+      const { gapSq, prevI, hitI, ec } = scan;
       const owner = b.owners.get(s);
       // Forensics BEFORE clear() - it resets the ring the dump reads.
       const fore = (owner as { smearForensics?: () => Record<string, unknown> } | undefined)?.smearForensics?.();
