@@ -74,16 +74,19 @@ function blastFx(c: CombatCtx, a: ExplosionArgs): void {
     sfx.implosionAt(pos, directHit);
     screenShake.blast(pos, vfx * 0.5, deps.lazyPlayer().pos);
   }
-  // Scorch only when the blast is near the ground - a midair hit would
-  // otherwise paint a phantom mark on terrain far below. Water doesn't
-  // scorch: splash blasts skip the decal entirely.
-  if (vfxKind !== 'splash' && pos.y - deps.lazyTerrain().getHeight(pos.x, pos.z) <= vfx) {
-    if (deps.world.scorches.length >= SCORCH_MAX) {
-      deps.world.scorches.shift()!.dispose();
-    }
-    deps.world.scorches.push(new ScorchDecal(deps.lazyScene(), deps.lazyTerrain(), pos, vfx * 0.6));
-  }
+  scorchMark(deps, pos, vfx, vfxKind);
   if (aoeDebug()) {deps.world.aoeGizmos.push(new AoeGizmo(deps.lazyScene(), pos, radius));}
+}
+
+/** Scorch only when the blast is near the ground - a midair hit would
+ *  otherwise paint a phantom mark on terrain far below. Water doesn't
+ *  scorch: splash blasts skip the decal entirely. */
+function scorchMark(deps: CombatCtx['deps'], pos: THREE.Vector3, vfx: number, vfxKind: string | undefined): void {
+  if (vfxKind === 'splash' || pos.y - deps.lazyTerrain().getHeight(pos.x, pos.z) > vfx) {return;}
+  if (deps.world.scorches.length >= SCORCH_MAX) {
+    deps.world.scorches.shift()!.dispose();
+  }
+  deps.world.scorches.push(new ScorchDecal(deps.lazyScene(), deps.lazyTerrain(), pos, vfx * 0.6));
 }
 
 export function processProjectileExplosion(c: CombatCtx, a: ExplosionArgs): void {
@@ -255,19 +258,45 @@ function tickHookRope(deps: CombatCtx['deps'], p: Projectile, remotePositions: M
   _ropeAnchor.copy(from); _ropeAnchor.y -= 0.7; p.setRope(_ropeAnchor, deps.lazyCamera().position);
 }
 
+function findRideHost(q: Projectile, list: Projectile[], r2: number): void {
+  for (const h of list) {
+    if (h === q || h.exploded || h.dead || h.stuck || h.config.rides || h.shooterId !== q.shooterId
+      || !canHostRide(h.config.weaponType, getWeaponStats(h.config.weaponType)!)) {continue;}
+    if (distSqToSegment(q.pos, h.prevPos, h.pos) <= r2) { q.host = h; return; }
+  }
+}
+
 function catchRiders(list: Projectile[]): void {
   const r2 = RIDE_CATCH_R * RIDE_CATCH_R;
   for (const q of list) {
     if (!q.config.rides || q.host || q.exploded || q.stuck || q.dead) {continue;}
-    for (const h of list) {
-      if (h === q || h.exploded || h.dead || h.stuck || h.config.rides || h.shooterId !== q.shooterId
-        || !canHostRide(h.config.weaponType, getWeaponStats(h.config.weaponType)!)) {continue;}
-      if (distSqToSegment(q.pos, h.prevPos, h.pos) <= r2) { q.host = h; break; }
-    }
+    findRideHost(q, list, r2);
   }
 }
 
 
+
+function primePlayerGhosts(deps: CombatCtx['deps'], remotePlayerPositions: Map<string, THREE.Vector3>, remotePlayerClasses: Map<string, string>, myTransitMs: number): number {
+  let maxRenderDelayMs = 0;
+  deps.world.remotePlayers.forEach((rp, playerId): void => {
+    if (rp.isDead) {return;}
+    remotePlayerPositions.set(playerId,
+      rp.ghostPosition?.(_projVecs.get(playerId) ?? _projVecs.set(playerId, new THREE.Vector3()).get(playerId)!, myTransitMs) ?? rp.position);
+    if (rp.armorClass) {remotePlayerClasses.set(playerId, rp.armorClass);}
+    if (rp.renderDelayMs > maxRenderDelayMs) {maxRenderDelayMs = rp.renderDelayMs;}
+  });
+  return maxRenderDelayMs;
+}
+
+function primeCreatureGhosts(deps: CombatCtx['deps'], creatureLag: number): void {
+  for (const k of ballGhostPos.keys()) {if (!deps.targets.includes(k) || k.dead) {ballGhostPos.delete(k);}}
+  if (creatureLag <= 0) {ballGhostPos.clear(); return;}
+  for (const ball of deps.targets) {
+    if (!ball.netDriven || ball.dead) {continue;}
+    (ballGhostPos.get(ball) ?? ballGhostPos.set(ball, new THREE.Vector3()).get(ball)!)
+      .copy(ball.pos).addScaledVector(ball.vel, -creatureLag);
+  }
+}
 
 /** Per-frame sweep epochs, filled into the module maps in place.
  *  Player ghosts: the server adjudicates against the victim's wire-fresh
@@ -281,24 +310,9 @@ function catchRiders(list: Projectile[]): void {
  *  Net-driven targets only: offline balls are local sims. */
 function primeGhostEpochs(deps: CombatCtx['deps'], remotePlayerPositions: Map<string, THREE.Vector3>, remotePlayerClasses: Map<string, string>): void {
   const nmPing = deps.lazyNetworkManager?.()?.serverPingMs ?? deps.lazyNetworkManager?.()?.getPing?.() ?? 0;
-  const myTransitMs = nmPing / 2;
-  let maxRenderDelayMs = 0;
-  deps.world.remotePlayers.forEach((rp, playerId): void => {
-    if (rp.isDead) {return;}
-    remotePlayerPositions.set(playerId,
-      rp.ghostPosition?.(_projVecs.get(playerId) ?? _projVecs.set(playerId, new THREE.Vector3()).get(playerId)!, myTransitMs) ?? rp.position);
-    if (rp.armorClass) {remotePlayerClasses.set(playerId, rp.armorClass);}
-    if (rp.renderDelayMs > maxRenderDelayMs) {maxRenderDelayMs = rp.renderDelayMs;}
-  });
+  const maxRenderDelayMs = primePlayerGhosts(deps, remotePlayerPositions, remotePlayerClasses, nmPing / 2);
   const creatureLag = Math.min(0.5, (deps.lazyNetworkManager?.()?.getPing?.() ?? 0) / 2000 + maxRenderDelayMs / 1000);
-  for (const k of ballGhostPos.keys()) {if (!deps.targets.includes(k) || k.dead) {ballGhostPos.delete(k);}}
-  if (creatureLag > 0) {
-    for (const ball of deps.targets) {
-      if (!ball.netDriven || ball.dead) {continue;}
-      (ballGhostPos.get(ball) ?? ballGhostPos.set(ball, new THREE.Vector3()).get(ball)!)
-        .copy(ball.pos).addScaledVector(ball.vel, -creatureLag);
-    }
-  } else {ballGhostPos.clear();}
+  primeCreatureGhosts(deps, creatureLag);
 }
 
 /** Spear reclaim (plants): walking over your own planted corpse scoops
@@ -370,37 +384,43 @@ export function updateProjectiles(c: CombatCtx, dt: number, rawDt = dt): void {
     // starvation class). The local BODY stays on the clamped dt - only
     // shells mirror a server-side clock.
     p.update(rawDt, deps.lazyTerrain(), deps.targets, remotePlayerPositions, obstacles, remotePlayerClasses);
-
-    // Pierce queue: bodies the skewer paid mid-flight - same handlers
-    // the explode path runs, drained while the shell is still live.
-    if (p.pierceQueue.length > 0) {
-      for (const q of p.pierceQueue) {
-        if (q.ball) {handleBallHit(c, p, q.ball);}
-        else if (q.playerId) {handlePlayerHit(c, p, q.playerId);}
-      }
-      p.pierceQueue.length = 0;
-    }
-
-    // Spear reclaim (plants): walking over your own planted corpse
-    // scoops it. Offline the client is the authority - it pays the local
-    // belt and scoops bot spears too (bots track no charge; the harvest
-    // is their whole reclaim). Online the spearCollect edge pays - the
-    // local harvest is just the no-latency shrink.
-    if (p.glue.embedded) {trySpearHarvest(deps, p);}
-
-    if (p.config.hook) {tickHookRope(deps, p, remotePlayerPositions);}
-
-    collectBoltIntercept(c, p);
-
-    if (p.exploded && !p.explosionProcessed) {
-      p.explosionProcessed = true;
-      handleProjectileImpact(c, p);
-      if (p.config.sticks) {chainStickies(c, p);}
-    }
-
-    if (p.dead) {retireProjectile(deps, p, i);}
+    tickShellLifecycle(c, p, i, remotePlayerPositions);
   }
   catchRiders(deps.world.projectiles);
+}
+
+/** Everything after the physics step for one shell: pierce payments,
+ *  harvest/rope/intercept edges, explosion processing, retirement. */
+function tickShellLifecycle(c: CombatCtx, p: Projectile, i: number, remotePlayerPositions: Map<string, THREE.Vector3>): void {
+  const {deps} = c;
+  // Pierce queue: bodies the skewer paid mid-flight - same handlers
+  // the explode path runs, drained while the shell is still live.
+  if (p.pierceQueue.length > 0) {
+    for (const q of p.pierceQueue) {
+      if (q.ball) {handleBallHit(c, p, q.ball);}
+      else if (q.playerId) {handlePlayerHit(c, p, q.playerId);}
+    }
+    p.pierceQueue.length = 0;
+  }
+
+  // Spear reclaim (plants): walking over your own planted corpse
+  // scoops it. Offline the client is the authority - it pays the local
+  // belt and scoops bot spears too (bots track no charge; the harvest
+  // is their whole reclaim). Online the spearCollect edge pays - the
+  // local harvest is just the no-latency shrink.
+  if (p.glue.embedded) {trySpearHarvest(deps, p);}
+
+  if (p.config.hook) {tickHookRope(deps, p, remotePlayerPositions);}
+
+  collectBoltIntercept(c, p);
+
+  if (p.exploded && !p.explosionProcessed) {
+    p.explosionProcessed = true;
+    handleProjectileImpact(c, p);
+    if (p.config.sticks) {chainStickies(c, p);}
+  }
+
+  if (p.dead) {retireProjectile(deps, p, i);}
 }
 
 // Belt-sticky combo: an airborne belt sticky inside a same-owner shell's
