@@ -245,6 +245,14 @@ function localTrajProbe(nm: NetCtx['nm'], lp: Projectile, position: Pos3 | undef
     const d = snapToContact(lp, position);
     return d >= 0 ? { d, al: -1, lat: -1 } : -1;
   }
+  if (lp.exploded) {
+    // Age froze at the local death, so epoch math is structurally
+    // meaningless here (long-lived shells misclassified as traj-epoch).
+    // The honest measurement: how far apart the two death points are -
+    // small when the sims agreed, large when the client painted a blast
+    // the server never simmed.
+    return { d: Math.hypot(lp.pos.x - position.x, lp.pos.y - position.y, lp.pos.z - position.z), al: -1, lat: -1 };
+  }
   const epoch = srvAge === undefined ? -(nm().serverPingMs ?? nm().getPing()) / 2000
     : srvAge - lp.age;
   // Epochs too far apart are an epoch-mismatch class (bounces/fuse-jitter
