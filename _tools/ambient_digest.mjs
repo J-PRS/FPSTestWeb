@@ -48,5 +48,6 @@ const losses = [...log.matchAll(/"loss":([\d.]+)/g)].map((m) => Number(m[1])).fi
 const lossMed = losses.length > 0 ? losses[Math.floor(losses.length / 2)] : '?';
 const bad = leak || (glitches['parity-dmg-echo'] ?? 0) > 2 || (glitches['parity-kb-echo'] ?? 0) > 1 || netSkew > 5
   || (typeof lossMed === 'number' && lossMed > 5)
-  || (glitches['dbgwire-jump'] ?? 0) > 0;
+  || (glitches['dbgwire-jump'] ?? 0) > 0
+  || (gd && parseFloat(gd[2]) > 1.5);
 console.log(`${new Date().toISOString()}${mapTag} ${bad ? 'REGRESSION' : 'ok'} glitches=${total} [${cls}] slope=${slope}/sec adopts=${adopts} netSkew=${netSkew} misses=${misses} tier=${tier} loss=${lossMed}%${gdStr}`);
