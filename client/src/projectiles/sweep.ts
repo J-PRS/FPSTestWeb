@@ -141,6 +141,25 @@ export const ballGhostPos = new Map<Targetable, THREE.Vector3>();
 // `pos` overrides the evaluated position when set: netDriven targets are
 // swept at the server's ghost-rewound epoch (server creatureSweep rewinds
 // by shooterTransit + renderLag), not the replay-live pos the render uses.
+// Hit classification for one sweep step: a direct body overlap connects
+// immediately; the wake only triggers once the shell passes center and
+// distance grows again (the expanding-wake graze). Tracks the closest
+// wake approach per ball so the center-pass is detectable.
+function stepHitKind(p: SweepHost, ball: Targetable, d2: number, d: number, passedCenter: boolean): 'direct' | 'wake' | null {
+  const tr = ball.hitRadius ?? ball.radius;
+  const coreSq = (tr + p.config.bodyRadius) ** 2; // direct hit = body overlaps target
+  const wakeSq = (tr + p.hitRadius) ** 2; // expanding wake
+  if (d2 <= coreSq) {return 'direct';}
+  if (d2 > wakeSq) {return null;}
+  const prevMin = p.wakeBallDistances.get(ball) ?? Infinity;
+  if (d < prevMin) {
+    p.wakeBallDistances.set(ball, d);
+    return null;
+  }
+  if (d > prevMin && passedCenter) {return 'wake';}
+  return null;
+}
+
 export function sweepBall(p: SweepHost, ball: Targetable, pos?: THREE.Vector3): boolean {
   const STEP = 0.1; // smaller step for precise core hit detection
   const bpos = pos ?? ball.pos;
@@ -154,8 +173,6 @@ export function sweepBall(p: SweepHost, ball: Targetable, pos?: THREE.Vector3): 
   const dz = p.pos.z - p.prevPos.z;
   const dist = (dx * dx + dy * dy + dz * dz) ** 0.5;
   const steps = Math.max(1, Math.ceil(dist / STEP));
-  const coreThresh = tr + p.config.bodyRadius; // direct hit = body overlaps target
-  const wakeThresh = tr + p.hitRadius; // expanding wake
   let minDist = Infinity;
   let prevD2 = Infinity;
 
@@ -172,28 +189,13 @@ export function sweepBall(p: SweepHost, ball: Targetable, pos?: THREE.Vector3): 
     // Passed center when distance increases from the previous step
     const passedCenter = i > 0 && d2 > prevD2;
 
-    // Direct hit - immediate
-    if (d2 <= coreThresh * coreThresh) {
+    const kind = stepHitKind(p, ball, d2, d, passedCenter);
+    if (kind !== null) {
       if (t > (p.tMax ?? 1)) {return false;}
       p.minHitDist = minDist;
-      p.directHit = true;
+      p.directHit = kind === 'direct';
       p.hitAt(sx, sy, sz, t);
       return true;
-    }
-
-    // Wake hit - track distance, only trigger when passed center and moving away
-    if (d2 <= wakeThresh * wakeThresh) {
-      const prevMin = p.wakeBallDistances.get(ball) ?? Infinity;
-      if (d < prevMin) {
-        p.wakeBallDistances.set(ball, d);
-      } else if (d > prevMin && passedCenter) {
-        // Only trigger wake hit if we've passed the center (distance increasing after minimum)
-        if (t > (p.tMax ?? 1)) {return false;}
-        p.minHitDist = minDist;
-        p.directHit = false;
-        p.hitAt(sx, sy, sz, t);
-        return true;
-      }
     }
 
     prevD2 = d2;
