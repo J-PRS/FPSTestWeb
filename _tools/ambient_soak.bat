@@ -17,3 +17,7 @@ REM Perf regression vs the GPU-era baseline (rebased 2026-11-27) - the
 REM PERF summary line plus any REGRESSION verdicts join the watch log.
 bun _tools\e2e\perf.ts --compare _tools\e2e\baseline.json > _scratch\ambient_perf_last.log 2>&1
 findstr /C:"REGRESSION" /C:"PERF bots" _scratch\ambient_perf_last.log >> _scratch\ambient_watch.log 2>&1
+REM API surface probe - the 2026-11-27 lesson: /leaderboard et al 404'd
+REM in prod for an unknown stretch (fleet matchmaker never forwarded
+REM them) and nothing noticed because nothing watched. One line per run.
+node _tools\ambient_routes.mjs >> _scratch\ambient_watch.log 2>&1
