@@ -58,8 +58,11 @@ Provenance: `git log --oneline` + `grep`/`wc -l` census on this tree,
    lp.age). Residual: hb counters (`shot.frameDerive/frameThin/
    frameStale`) need a prod window before the fallback claimOrigin path
    can be judged thin enough to shrink.
-4. **`wtmin.html` + remaining stray dist files** — still shipped with a
-   noindex band-aid instead of a build exclusion. Trivial; item 8 tail.
+4. ~~**`wtmin.html` + remaining stray dist files**~~ — VERIFIED CLOSED
+   2026-11-27: `ls client/dist` ships only `index.html` + `servers.html`;
+   `wtmin.html` does not exist anywhere in the tree; the 200s on
+   `/wtmin.html`/`/gunlab.html` in prod are the SPA fallback serving
+   index.html for unknown paths, not stray artifacts. Phantom item.
 5. **Leaderboard signing dead weight** — `resultSigner.ts` 86L +
    `leaderboard.ts` 167L, `KRIBES_SIGN_KEY` never set on prod.
    Sign-or-delete decision.
