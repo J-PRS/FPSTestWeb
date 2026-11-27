@@ -81,6 +81,15 @@ try {
     // to high-water mark in the first minutes (legit), a leak is what
     // keeps climbing AFTER that. Regression-fit the tail half.
     const tEnd = geoSeries[geoSeries.length - 1]!;
+    // HMR/page reloads reset the renderer count to near zero, and the
+    // pool refill afterward impersonates leak growth no matter where the
+    // window starts (the 2026-11-27 phantom: edit mid-soak, 306->97
+    // discontinuity, +0.71/sec verdict on pure refill). There is no
+    // honest slope in a reloaded soak - void the verdict, don't guess.
+    let reloadedAt = 0;
+    for (let i = 1; i < geoSeries.length; i += 1) {
+      if (geoSeries[i]![1] < geoSeries[i - 1]![1] * 0.6) {reloadedAt = geoSeries[i]![0];}
+    }
     const half = geoSeries.filter(([t]) => t >= tEnd[0] / 2);
     let slope = 0;
     if (half.length > 4) {
@@ -90,7 +99,8 @@ try {
       for (const [t, g] of half) {num += (t - xm) * (g - ym); den += (t - xm) * (t - xm);}
       slope = den > 0 ? num / den : 0;
     }
-    const verdict = slope > 0.3 ? `LEAK: geo +${slope.toFixed(2)}/sec across second half` : `geo plateaus (${slope.toFixed(2)}/sec tail slope)`;
+    const verdict = reloadedAt > 0 ? `void - page reloaded at t+${reloadedAt}s, refill invalidates the slope`
+      : slope > 0.3 ? `LEAK: geo +${slope.toFixed(2)}/sec across second half` : `geo plateaus (${slope.toFixed(2)}/sec tail slope)`;
     console.log(`=== leakcheck: ${verdict} (end ${tEnd[1]})`);
   }
   // Leak attribution diff: snapshot the per-callsite net table at soak end
