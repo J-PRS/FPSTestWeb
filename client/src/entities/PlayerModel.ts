@@ -1287,6 +1287,78 @@ export class PlayerModel {
   // variant + clip + state so the Alt+Q glitch census names the
   // animation that did it.
   private stretchAt = Math.random() * 0.5;
+  /** Posed-vertex floor for one skinned mesh, in world Y. Measures VERTEX
+   *  bounds, not bones - rigs park utility bones (weapon/headgear anchors)
+   *  meters off the body at bind pose; verts are what markers register
+   *  against. Strided 1-in-4 bake: the full computeBoundingBox walks every
+   *  vert through applyBoneTransform (~7% of a throttled profile at this
+   *  cadence x fleet) - a canary doesn't need exact bounds. */
+  private scanMeshFloor(sm: THREE.SkinnedMesh): number {
+    const pos = sm.geometry.getAttribute('position');
+    const weights = sm.geometry.getAttribute('skinWeight');
+    let minY = Infinity;
+    for (let i = 0; i < pos.count; i += 4) {
+      // Unweighted verts (folded accessories, zero-weight pads in the
+      // merged atlas) don't follow the skeleton - applyBoneTransform
+      // lands them at the mesh origin and reads as a phantom -200m sink.
+      if (weights && weights.getX(i) + weights.getY(i) + weights.getZ(i) + weights.getW(i) < 0.01) {continue;}
+      // applyBoneTransform reads the target as the BIND position -
+      // without loading vertex i first it skins the previous iteration's
+      // leftover vector and the whole sink/rise readout is garbage
+      // (the -46m brawler Jump_2 phantom in the glitch census).
+      sm.applyBoneTransform(i, this._bbMin.fromBufferAttribute(pos, i));
+      if (this._bbMin.y < minY) {minY = this._bbMin.y;}
+    }
+    if (!Number.isFinite(minY)) {return Infinity;}
+    return this._bbMin.set(0, minY, 0).applyMatrix4(sm.matrixWorld).y;
+  }
+
+  /** Per-skeleton max bone-pair spread, not pooled: duplicate-armature
+   *  rigs (polyart ships 5) park their unused skeletons at bind pose far
+   *  from the driven one - cross-skeleton distance reads as stretch
+   *  without a single vert moving. */
+  private static meshBoneSpread(sm: THREE.SkinnedMesh): { max: number; i: number; j: number } {
+    const {bones} = sm.skeleton;
+    let max = 0, mi = -1, mj = -1;
+    for (let i = 0; i < bones.length; i += 1) {
+      const a = bones[i].matrixWorld.elements;
+      for (let j = i + 1; j < bones.length; j += 1) {
+        const b = bones[j].matrixWorld.elements;
+        const dx = a[12] - b[12], dy = a[13] - b[13], dz = a[14] - b[14];
+        const d = dx * dx + dy * dy + dz * dz;
+        if (d > max) { max = d; mi = i; mj = j; }
+      }
+    }
+    return { max, i: mi, j: mj };
+  }
+
+  /** Sink/rise canary - HUD markers aim at the logical capsule (feet +
+   *  head room), so a clip that drags the skeleton off the collider
+   *  reads as "marker at his feet" (mesh floated up) or "marker over
+   *  nothing" (mesh sank). Bones sit inside the mesh surface, so flag
+   *  only past a margin animation bob can't reach (~0.6m). */
+  private sinkCanary(minBoneY: number, minMesh: THREE.SkinnedMesh | undefined): void {
+    // World-space compare - previews nest models under transformed
+    // proxies, so the parent-local position.y isn't the world's feet.
+    const feetY = this._bbMin.set(0, -this.feetOffsetY, 0).applyMatrix4(this.model!.matrixWorld).y;
+    const off = minBoneY - feetY;
+    // Oneshot clips ARE designed displacement - Hit_Chest rocks the rig
+    // ~0.8m back, Death slides the corpse, Pistol_Shoot's draw drops the
+    // scout ~1.6m. That motion is the clip, not a float bug - gate on
+    // clip membership, not state (a 'shoot' state's clip is a oneshot).
+    // Crossfades get the same pass: the outgoing clip still holds weight
+    // while the incoming name is already current (death->idle sweeps the
+    // corpse pose under the feet for a few frames = phantom -1m sink).
+    // |off| >= 50 isn't drift - it's the pre-bake/unit-scale artifact (raw
+    // source-units clip before canonicalization lands). That class is the
+    // hip-cap's job; the canary hunts the 0.6-3m "marker at his feet" drift.
+    if (!this.anim.transitioning && !ONESHOT_CLIPS.has(this.anim.currentClipName ?? '') && Math.abs(off) > 0.6 && Math.abs(off) < 50) {
+      glitch('model-offset', { variant: this.variant, clip: this.anim.currentClipName ?? '?',
+        state: this.anim.currentState, rise: Math.round(off * 10) / 10,
+        mesh: minMesh?.name || minMesh?.uuid.slice(0, 8) || '?' });
+    }
+  }
+
   private auditStretch(dt: number): void {
     this.stretchAt -= dt;
     if (this.stretchAt > 0) {return;}
@@ -1298,76 +1370,17 @@ export class PlayerModel {
     let minBoneY = Infinity;
     let minMesh: THREE.SkinnedMesh | undefined;
     for (const sm of this.skinnedMeshes) {
-      // Per-skeleton spread, not pooled: duplicate-armature rigs (polyart
-      // ships 5) park their unused skeletons at bind pose far from the
-      // driven one - cross-skeleton distance reads as stretch without a
-      // single vert moving.
-      // Sink/rise measures the POSED VERTEX bounds, not bones - rigs
-      // park utility bones (weapon/headgear anchors) meters off the body
-      // at bind pose; verts are what markers have to register against.
-      // Strided 1-in-4 bake: the full computeBoundingBox walks every vert
-      // through applyBoneTransform (~7% of a throttled profile at this
-      // cadence × fleet) - a canary doesn't need exact bounds.
-      {
-        const pos = sm.geometry.getAttribute('position');
-        const weights = sm.geometry.getAttribute('skinWeight');
-        let minY = Infinity;
-        for (let i = 0; i < pos.count; i += 4) {
-          // Unweighted verts (folded accessories, zero-weight pads in the
-          // merged atlas) don't follow the skeleton - applyBoneTransform
-          // lands them at the mesh origin and reads as a phantom -200m sink.
-          if (weights && weights.getX(i) + weights.getY(i) + weights.getZ(i) + weights.getW(i) < 0.01) {continue;}
-          // applyBoneTransform reads the target as the BIND position -
-          // without loading vertex i first it skins the previous iteration's
-          // leftover vector and the whole sink/rise readout is garbage
-          // (the -46m brawler Jump_2 phantom in the glitch census).
-          sm.applyBoneTransform(i, this._bbMin.fromBufferAttribute(pos, i));
-          if (this._bbMin.y < minY) {minY = this._bbMin.y;}
-        }
-        if (Number.isFinite(minY)) {
-          this._bbMin.set(0, minY, 0).applyMatrix4(sm.matrixWorld);
-          if (this._bbMin.y < minBoneY) {minBoneY = this._bbMin.y; minMesh = sm;}
-        }
-      }
-      const {bones} = sm.skeleton;
-      let meshMax = 0, mi = -1, mj = -1;
-      for (let i = 0; i < bones.length; i += 1) {
-        const a = bones[i].matrixWorld.elements;
-        for (let j = i + 1; j < bones.length; j += 1) {
-          const b = bones[j].matrixWorld.elements;
-          const dx = a[12] - b[12], dy = a[13] - b[13], dz = a[14] - b[14];
-          const d = dx * dx + dy * dy + dz * dz;
-          if (d > meshMax) { meshMax = d; mi = i; mj = j; }
-        }
-      }
-      if (meshMax > maxSq) { maxSq = meshMax; bi = mi; bj = mj; maxMesh = sm; }
+      const floorY = this.scanMeshFloor(sm);
+      if (floorY < minBoneY) {minBoneY = floorY; minMesh = sm;}
+      const spread = PlayerModel.meshBoneSpread(sm);
+      if (spread.max > maxSq) { maxSq = spread.max; bi = spread.i; bj = spread.j; maxMesh = sm; }
     }
     // Sink/rise canary - HUD markers aim at the logical capsule (feet +
     // head room), so a clip that drags the skeleton off the collider
     // reads as "marker at his feet" (mesh floated up) or "marker over
     // nothing" (mesh sank). Bones sit inside the mesh surface, so flag
     // only past a margin animation bob can't reach (~0.6m).
-    if (this.model.parent) {
-      // World-space compare - previews nest models under transformed
-      // proxies, so the parent-local position.y isn't the world's feet.
-      const feetY = this._bbMin.set(0, -this.feetOffsetY, 0).applyMatrix4(this.model.matrixWorld).y;
-      const off = minBoneY - feetY;
-      // Oneshot clips ARE designed displacement - Hit_Chest rocks the rig
-      // ~0.8m back, Death slides the corpse, Pistol_Shoot's draw drops the
-      // scout ~1.6m. That motion is the clip, not a float bug - gate on
-      // clip membership, not state (a 'shoot' state's clip is a oneshot).
-      // Crossfades get the same pass: the outgoing clip still holds weight
-      // while the incoming name is already current (death→idle sweeps the
-      // corpse pose under the feet for a few frames = phantom -1m sink).
-      // |off| ≥ 50 isn't drift - it's the pre-bake/unit-scale artifact (raw
-      // source-units clip before canonicalization lands). That class is the
-      // hip-cap's job; the canary hunts the 0.6-3m "marker at his feet" drift.
-      if (!this.anim.transitioning && !ONESHOT_CLIPS.has(this.anim.currentClipName ?? '') && Math.abs(off) > 0.6 && Math.abs(off) < 50) {
-        glitch('model-offset', { variant: this.variant, clip: this.anim.currentClipName ?? '?',
-          state: this.anim.currentState, rise: Math.round(off * 10) / 10,
-          mesh: minMesh?.name || minMesh?.uuid.slice(0, 8) || '?' });
-      }
-    }
+    if (this.model.parent) {this.sinkCanary(minBoneY, minMesh);}
     if (maxSq > 64) {
       const bn = maxMesh && bi >= 0 ? `${maxMesh.skeleton.bones[bi]?.name}↔${maxMesh.skeleton.bones[bj]?.name}` : '?';
       glitch('model-stretch', {
