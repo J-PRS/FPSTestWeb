@@ -336,12 +336,10 @@ lastFoldCount += 1;
   // never sees the one log line that explains a black-screen boot. Resolve the
   // endpoint the same way connectServer does (?server= → tunnel wss/https,
   // else same-host:8000) and beacon the queue immediately.
-  function flushBootCrash(): void {
-    if (shipUrl || shipQueue.length === 0) {return;}
+  function bootCrashUrl(): string {
     const qp = new URLSearchParams(window.location.search);
     let host = qp.get('server')?.trim() ?? '';
-    // oxlint-disable-next-line init-declarations -- assigned later
-    let url!: string;
+    let url: string;
     if (host && (/^(localhost|127\.|192\.168\.|10\.|172\.(1[6-9]|2\d|3[01])\.|\[?::1)/.test(host) || host.includes(':'))) {
       url = `http://${host.replace(/^https?:\/\//, '')}/client-log`;
     } else {
@@ -354,6 +352,12 @@ lastFoldCount += 1;
     if (window.location.protocol === 'https:' && url.startsWith('http:')) {
       url = `${window.location.origin}/client-log`;
     }
+    return url;
+  }
+
+  function flushBootCrash(): void {
+    if (shipUrl || shipQueue.length === 0) {return;}
+    const url = bootCrashUrl();
     const body = `${shipQueue.splice(0, shipQueue.length).join('\n')  }\n`;
     try {
       if (navigator.sendBeacon) {navigator.sendBeacon(url, body);}
