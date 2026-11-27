@@ -198,13 +198,8 @@ function acquireRemoteLoops(id: string, cls: string): RemoteLoops | null {
   return l;
 }
 
-export function remoteMoveAudio(id: string, pos: THREE.Vector3, speed: number, jetting: boolean, skiing: boolean, vel?: THREE.Vector3, cls = 'medium'): void {
-  if (!audio.ready) {return;}
-  let l = remoteLoops.get(id) ?? ((jetting || skiing) ? acquireRemoteLoops(id, cls) : null);
-  // Respawned into a new tier - the pack pitch follows the chassis.
-  if (l && l.cls !== cls) { remoteMoveAudioGone(id); l = (jetting || skiing) ? acquireRemoteLoops(id, cls) : null; }
-  if (!l) {return;}
-  // Late-arriving samples: swap the synth stand-ins like the local loops.
+// Late-arriving samples: swap the synth stand-ins like the local loops.
+function swapLateSamples(l: RemoteLoops): void {
   if (l.jetSynth && audio.sample('jet_loop')) {
     const jet = audio.worldLoop('sample', 'jet_loop', JET_RATE[l.cls] ?? 1);
     if (jet) { l.jetSynth = false; l.jet?.stop(); l.jet = jet; }
@@ -213,6 +208,22 @@ export function remoteMoveAudio(id: string, pos: THREE.Vector3, speed: number, j
     const ski = audio.worldLoop('sample', 'ski_scrape', 1.3);
     if (ski) { l.skiSynth = false; l.ski?.stop(); l.ski = ski; }
   }
+}
+
+// Acquire-or-null the loop set, re-acquiring across a tier change -
+// respawned into a new tier the pack pitch follows the chassis.
+function remoteLoopsFor(id: string, jetting: boolean, skiing: boolean, cls: string): RemoteLoops | null {
+  let l = remoteLoops.get(id) ?? ((jetting || skiing) ? acquireRemoteLoops(id, cls) : null);
+  if (l && l.cls !== cls) { remoteMoveAudioGone(id); l = (jetting || skiing) ? acquireRemoteLoops(id, cls) : null; }
+  return l;
+}
+
+export function remoteMoveAudio(id: string, pos: THREE.Vector3, jetting: boolean, skiing: boolean, vel: THREE.Vector3, cls = 'medium'): void {
+  const speed = vel.length();
+  if (!audio.ready) {return;}
+  const l = remoteLoopsFor(id, jetting, skiing, cls);
+  if (!l) {return;}
+  swapLateSamples(l);
   l.busy = jetting || skiing;
   l.jet?.setPos(pos, vel); l.jet?.set(jetting ? 0.45 : 0);
   l.ski?.setPos(pos, vel); l.ski?.set(skiing ? Math.min(0.24, 0.035 + speed / 50 * 0.2) : 0);

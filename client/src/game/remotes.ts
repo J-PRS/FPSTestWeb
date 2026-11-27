@@ -167,7 +167,7 @@ function tickRemoteCosmetics(deps: RemotesDeps, playerId: string, remotePlayer: 
   const jetting = isJetting(remotePlayer, playerState.isDead);
   emitLocomotionFx(deps.lazyEffects(), remotePlayer.position, v, grounded, ski, jetting);
   const skiing = isCarvingSki(v, grounded, ski);
-  sfxWorld.remoteMoveAudio(playerId, remotePlayer.position, v.length(), jetting, skiing, v, remotePlayer.armorClass);
+  sfxWorld.remoteMoveAudio(playerId, remotePlayer.position, jetting, skiing, v, remotePlayer.armorClass);
   markIndicator(deps, hud, playerId, remotePlayer, playerState);
 }
 

@@ -155,6 +155,45 @@ export interface QuarksTrailHost {
  *  separation, and the column reads as a smooth spiral instead of
  *  static. Subclasses CircleEmitter so the ramp-in radius writes still
  *  apply. */
+// diag-field helpers - each null-gates internally so the diag literal
+// stays a flat table instead of a ternary nest.
+function psEmitEnded(ps: unknown): boolean | null {
+  return (ps as { emitEnded?: boolean } | undefined)?.emitEnded ?? null;
+}
+function psTravel(ps: { emissionState?: unknown } | null | undefined): number {
+  return Number((((ps?.emissionState ?? undefined) as { travelDistance?: number } | undefined)?.travelDistance ?? -1).toFixed(2));
+}
+function psEmitterRootType(ps: { emitter: THREE.Object3D } | null | undefined): string | null {
+  if (!ps) {return null;}
+  let o: THREE.Object3D = ps.emitter;
+  while (o.parent) {o = o.parent;}
+  return o.type;
+}
+function psEmitterScale(ps: { emitter: THREE.Object3D } | null | undefined): number | null {
+  return ps ? Number(ps.emitter.scale.x.toFixed(3)) : null;
+}
+function psInPool(ps: unknown, key: string): boolean | null {
+  if (!ps) {return null;}
+  return [...(pools.get(key) ?? [])].some((e): boolean => e.ps === ps);
+}
+function psEmitterWorldPos(ps: { emitter: THREE.Object3D } | null | undefined): string {
+  if (!ps) {return '-';}
+  const e = ps.emitter.matrixWorld.elements;
+  return `${e[12]!.toFixed(1)},${e[13]!.toFixed(1)},${e[14]!.toFixed(1)}`;
+}
+function psDepositGap(ps: { emissionState?: unknown; emitter: THREE.Object3D } | null | undefined): number | null {
+  if (!ps) {return null;}
+  const pwp = (ps.emissionState as { previousWorldPos?: THREE.Vector3 }).previousWorldPos;
+  if (!pwp) {return -1;}
+  const e = ps.emitter.matrixWorld.elements;
+  return Number(Math.hypot(e[12]! - pwp.x, e[13]! - pwp.y, e[14]! - pwp.z).toFixed(1));
+}
+function psFirstParticlePos(ps: { particleNum: number } | null | undefined): string {
+  if (!ps || ps.particleNum <= 0) {return '-';}
+  const p = (ps as unknown as { particles: { position: THREE.Vector3 }[] }).particles[0]!;
+  return `${p.position.x.toFixed(1)},${p.position.y.toFixed(1)},${p.position.z.toFixed(1)}`;
+}
+
 class SpiralEmitter extends CircleEmitter {
   private idx = 0;
   override initialize(p: Particle, _es: EmissionState): void {
@@ -295,42 +334,27 @@ export class QuarksTrail {
       // emit-over-distance ever deposits, emVis/emRoot catch an emitter
       // culled out of getVisibleSystems (frozen matrixWorld) or detached
       // from the scene root (update() self-disposes on !Scene).
-      ended: (ps as unknown as { emitEnded?: boolean } | undefined)?.emitEnded ?? null,
+      ended: psEmitEnded(ps),
       loop: ps?.looping ?? null,
       emT: ps ? Number(ps.time.toFixed(2)) : null,
-      travel: Number(((ps?.emissionState as { travelDistance?: number } | undefined)?.travelDistance ?? -1).toFixed(2)),
+      travel: psTravel(ps),
       emVis: ps?.emitter.visible ?? null,
-      emRoot: ps ? ((): string => {
-        let o: THREE.Object3D = ps.emitter;
-        while (o.parent) {o = o.parent;}
-        return o.type;
-      })() : null,
-      emScale: ps ? Number(ps.emitter.scale.x.toFixed(3)) : null,
+      emRoot: psEmitterRootType(ps),
+      emScale: psEmitterScale(ps),
       // Double-checkout detector: a trail ps that also sits in a pool means
       // two owners share one system - emit bookkeeping is then torn between
       // them (the classic "sometimes no trail" split-brain).
-      inPool: ps ? [...(pools.get(this.key) ?? [])].some((e): boolean => e.ps === ps) : null,
+      inPool: psInPool(ps, this.key),
       // Emitter WORLD position vs the first live particle's spawn point -
       // particles drifting far from the emitter mean the distance deposit
       // landed at a stale matrixWorld (parked-teleport burst elsewhere),
       // not at the muzzle.
-      emW: ps ? ((): string => {
-        const e = ps.emitter.matrixWorld.elements;
-        return `${e[12]!.toFixed(1)},${e[13]!.toFixed(1)},${e[14]!.toFixed(1)}`;
-      })() : '-',
+      emW: psEmitterWorldPos(ps),
       // Deposit gap: previousWorldPos→emitter distance = the segment the
       // NEXT emit() paints as one chord. Anything over a frame of travel
       // is a smear waiting to deposit - the number that names the fucker.
-      depGap: ps ? ((): number => {
-        const pwp = (ps.emissionState as { previousWorldPos?: THREE.Vector3 }).previousWorldPos;
-        if (!pwp) {return -1;}
-        const e = ps.emitter.matrixWorld.elements;
-        return Number(Math.hypot(e[12]! - pwp.x, e[13]! - pwp.y, e[14]! - pwp.z).toFixed(1));
-      })() : null,
-      p0: ps && ps.particleNum > 0 ? ((): string => {
-        const p = (ps as unknown as { particles: { position: THREE.Vector3 }[] }).particles[0]!;
-        return `${p.position.x.toFixed(1)},${p.position.y.toFixed(1)},${p.position.z.toFixed(1)}`;
-      })() : '-',
+      depGap: psDepositGap(ps),
+      p0: psFirstParticlePos(ps),
     };
   }
 
@@ -344,31 +368,67 @@ export class QuarksTrail {
     resyncEmission(this.ps, this.ps.emitter);
   }
 
+  // Starve-reaped while parked (owner stalled >4s without disposing):
+  // re-attach so this emit actually lands - an orphan's detach is
+  // self-healing here, not a permanent "no trail" state.
+  private ensureAttached(): void {
+    if (!this.ps || vfxBatcher()!.systemToBatchIndex.has(this.ps)) {return;}
+    this.ps.paused = false;
+    attachSystem(this.ps);
+    resyncEmission(this.ps, this.ps.emitter);
+    activeTrailPs.add(this.ps);
+  }
+
+  // trailLifeRampDuration: droplets emitted early in flight die young, so
+  // the tail grows as the bolt travels - startLife is per-pool but this
+  // owner rewrites it every emit, which is also what resets a checkout's
+  // previously-scaled a/b back toward full config values.
+  private rampLife(config: { trailLifeRampDuration?: number; trailLifeStartScale?: number; trailLifeMin: number; trailLifeMax: number }): void {
+    const ramp = config.trailLifeRampDuration;
+    if (!ramp || !(this.ps!.startLife instanceof IntervalValue)) {return;}
+    const s = config.trailLifeStartScale ?? 0.25;
+    const k = s + (1 - s) * Math.min(this.host.age() / ramp, 1);
+    this.ps!.startLife.a = config.trailLifeMin * k;
+    this.ps!.startLife.b = config.trailLifeMax * k;
+  }
+
+  // Measure against what emit() actually deposits from -
+  // previousWorldPos, not the emitter's last position write. Returns the
+  // anchor triple plus whether pos has jumped beyond the budget.
+  private measureJump(em: THREE.Object3D, pos: THREE.Vector3, jump: number): [number, number, number, boolean] {
+    const pwp = (this.ps!.emissionState as { previousWorldPos?: THREE.Vector3 }).previousWorldPos;
+    const ax = pwp?.x ?? em.position.x, ay = pwp?.y ?? em.position.y, az = pwp?.z ?? em.position.z;
+    const jx = pos.x - ax, jy = pos.y - ay, jz = pos.z - az;
+    return [ax, ay, az, jx * jx + jy * jy + jz * jz > jump * jump];
+  }
+
+  // emit() deposits previousWorldPos→matrixWorld - judge THAT span, not
+  // pos alone: a dt-scaled fallback lead can park the emitter far ahead
+  // on a hitch frame while pos never jumped (hidden-tab resume dumps
+  // vel*dt*2 as kilometers of lead), and emit() then paints the whole
+  // gap as one sky streak. On overshoot re-seat at pos, no lead.
+  private cutJumpDeposit(em: THREE.Object3D, pos: THREE.Vector3, env: { ax: number; ay: number; az: number; jump: number; jumped: boolean }): void {
+    const { ax, ay, az, jump, jumped } = env;
+    em.updateMatrixWorld(true);
+    const lx = em.position.x - ax, ly = em.position.y - ay, lz = em.position.z - az;
+    if (!jumped && lx * lx + ly * ly + lz * lz <= jump * jump) {return;}
+    trailStats.emitCuts += 1;
+    em.position.copy(pos);
+    em.updateMatrixWorld(true);
+    resyncEmission(this.ps!, em);
+  }
+
   // Move + aim the emitter; quarks emits floor(dist*ppu) particles itself.
   emitSegment(dt = 0): void {
     if (!this.ps) {return;}
-    // Starve-reaped while parked (owner stalled >4s without disposing):
-    // re-attach so this emit actually lands - an orphan's detach is
-    // self-healing here, not a permanent "no trail" state.
-    if (!vfxBatcher()!.systemToBatchIndex.has(this.ps)) {
-      this.ps.paused = false;
-      attachSystem(this.ps);
-      resyncEmission(this.ps, this.ps.emitter);
-      activeTrailPs.add(this.ps);
-    }
+    this.ensureAttached();
 this.segCount += 1;
     const { pos, vel, config } = this.host;
     // trailLifeRampDuration: droplets emitted early in flight die young,
     // so the tail grows as the bolt travels - startLife is per-pool but
     // this owner rewrites it every emit, which is also what resets a
     // checkout's previously-scaled a/b back toward full config values.
-    const ramp = config.trailLifeRampDuration;
-    if (ramp && this.ps.startLife instanceof IntervalValue) {
-      const s = config.trailLifeStartScale ?? 0.25;
-      const k = s + (1 - s) * Math.min(this.host.age() / ramp, 1);
-      this.ps.startLife.a = config.trailLifeMin * k;
-      this.ps.startLife.b = config.trailLifeMax * k;
-    }
+    this.rampLife(config);
     // Emit-time jump cut - the deposit is the segment the emitter
     // traveled, so ANY discontinuity (teleport, resync sweep, correction
     // glide) has to be refused HERE, inside emit, not left to every
@@ -377,29 +437,18 @@ this.segCount += 1;
     // sim ticks, so legit motion never reaches it; the old quarter-second
     // budget let 30-80m jumps cash as one sky-crossing dotted line.
     const em = this.ps.emitter;
-    // trailDelay: same anchored-no-deposit hold as the kill switch, for
-    // the first N seconds of flight - resume lands at the live anchor.
-    if (this.host.age() < (config.trailDelay ?? 0)) {
-      em.position.copy(pos);
-      resyncEmission(this.ps, em);
-      return;
-    }
-    // Particle-trails kill switch: keep the emitter anchored + resynced
-    // (a parked emitter accumulates deposit distance and paints a streak
-    // the frame emission resumes) but deposit nothing while off.
-    if (!settings.get('fps-ptrails')) {
+    // trailDelay hold + the particle-trails kill switch share one shape:
+    // keep the emitter anchored + resynced (a parked emitter accumulates
+    // deposit distance and paints a streak when emission resumes) but
+    // deposit nothing while either gate is closed.
+    if (this.host.age() < (config.trailDelay ?? 0) || !settings.get('fps-ptrails')) {
       em.position.copy(pos);
       resyncEmission(this.ps, em);
       return;
     }
     const spd = vel.length();
     const jump = spd * 0.08 + 3;
-    // Measure against what emit() actually deposits from -
-    // previousWorldPos, not the emitter's last position write.
-    const pwp = (this.ps.emissionState as { previousWorldPos?: THREE.Vector3 }).previousWorldPos;
-    const ax = pwp?.x ?? em.position.x, ay = pwp?.y ?? em.position.y, az = pwp?.z ?? em.position.z;
-    const jx = pos.x - ax, jy = pos.y - ay, jz = pos.z - az;
-    const jumped = jx * jx + jy * jy + jz * jz > jump * jump;
+    const [ax, ay, az, jumped] = this.measureJump(em, pos, jump);
     // Real per-frame travel, measured from SIM truth (travelPos) - a host
     // that draws `pos + renderOffset` (remote correction blends, latency
     // advance) moves the drawn anchor by more than the shell truly travels,
@@ -421,19 +470,7 @@ this.segCount += 1;
       const [lx, ly, lz] = trailEmitLead(mdx, mdy, mdz, spd, dt);
       em.position.x += lx; em.position.y += ly; em.position.z += lz;
     }
-    // emit() deposits previousWorldPos→matrixWorld - judge THAT span, not
-    // pos alone: a dt-scaled fallback lead can park the emitter far ahead
-    // on a hitch frame while pos never jumped (hidden-tab resume dumps
-    // vel*dt*2 ≈ kilometers of lead), and emit() then paints the whole
-    // gap as one sky streak. On overshoot re-seat at pos, no lead.
-    em.updateMatrixWorld(true);
-    const lx = em.position.x - ax, ly = em.position.y - ay, lz = em.position.z - az;
-    if (jumped || lx * lx + ly * ly + lz * lz > jump * jump) {
-trailStats.emitCuts += 1;
-      em.position.copy(pos);
-      em.updateMatrixWorld(true);
-      resyncEmission(this.ps, em);
-    }
+    this.cutJumpDeposit(em, pos, { ax, ay, az, jump, jumped });
     if (vel.lengthSq() > 1e-4) {
       this.ps.emitter.quaternion.setFromUnitVectors(
         _forward, _tDir.copy(vel).normalize());

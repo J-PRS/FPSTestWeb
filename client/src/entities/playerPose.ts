@@ -255,80 +255,103 @@ export class PoseControl {
   /** Reveal that a shot went out - ramps the spine lock. */
   fire(): void { this.armedT = 0.45; }
 
+  // Remove last frame's pitch BEFORE the mixer writes. The mixer skips
+  // bones whose track value didn't change, so without this the multiply
+  // would accumulate on a stale pitched value and the bone spins.
+  private unwindPriorPitch(): void {
+    if (!this.poseApplied) {return;}
+    for (const ab of this.aimBones) {
+      ab.bone.quaternion.multiply(_pitchQuat.copy(ab.last).invert());
+    }
+    for (const hb of this.holdBones) {
+      hb.bone.quaternion.multiply(_pitchQuat.copy(hb.last).invert());
+    }
+  }
+
+  // Full-body oneshots own the arms while weighted in. Everything else
+  // keeps the hold: cyber's retargeted clips pose the arm chain wrong on
+  // their own (mannequin axis bake lands splayed), so the fixed hip-fire
+  // grip IS the correction - blend only so oneshot transitions don't pop.
+  // holdW also decays after holdOn drops so the pose releases cleanly.
+  private applyHoldPose(dt: number, holdOn: boolean, oneshot: boolean): void {
+    if (!holdOn && this.holdW <= 0) {return;}
+    this.holdW += (holdOn && !oneshot ? 6 : -6) * dt;
+    this.holdW = Math.min(1, Math.max(0, this.holdW));
+    if (this.holdW <= 0) {return;}
+    for (const hb of this.holdBones) {
+      // Slerp toward BIND pose first - composing the fixed raise on top
+      // of the animated track means the arm flails with every clip frame.
+      hb.bone.quaternion.slerp(hb.bind, this.holdW);
+      hb.last.identity().slerp(hb.off, this.holdW);
+      hb.bone.quaternion.multiply(hb.last).normalize();
+    }
+  }
+
+  // Post-mixer so the cache captures the fully layered pose (aim layer
+  // included), and the restore lands on top of whatever the loco clip
+  // left in the masked bones.
+  private pinLocoTorsoBones(loco: boolean): void {
+    if (this.locoW <= 0 && loco) {return;}
+    for (const lb of this.locoBones) {
+      if (!lb.cached) { lb.last.copy(lb.bone.quaternion); lb.cached = true; continue; }
+      if (this.locoW > 0) { lb.bone.quaternion.slerp(lb.last, this.locoW); }
+      else { lb.last.copy(lb.bone.quaternion); }
+    }
+  }
+
   update(dt: number, mixer: THREE.AnimationMixer | null,
-       currentAction: THREE.AnimationAction | null,
-       currentClipName: string | null, playingUAL: boolean,
+       anim: { currentAction: THREE.AnimationAction | null; currentClipName: string | null; playingUAL: boolean },
        root?: THREE.Object3D, state?: string): void {
+    const { currentAction, currentClipName, playingUAL } = anim;
     // Remove last frame's pitch BEFORE the mixer writes. The mixer skips
     // bones whose track value didn't change, so without this the multiply
     // would accumulate on a stale pitched value and the bone spins.
-    if (this.poseApplied) {
-      for (const ab of this.aimBones) {
-        ab.bone.quaternion.multiply(_pitchQuat.copy(ab.last).invert());
-      }
-      for (const hb of this.holdBones) {
-        hb.bone.quaternion.multiply(_pitchQuat.copy(hb.last).invert());
-      }
-    }
+    this.unwindPriorPitch();
     // Masked aim layer - weights must land BEFORE mixer.update samples the
     // pose. Suppressed while a full-body oneshot (shoot/hit/death) owns the
     // arms so it doesn't fight the reaction pose.
     let oneshot = oneshotOwnsArms(currentAction, currentClipName);
     if (oneshot && this.holdShoots && currentClipName != null && /Fire|Shoot|Shot/.test(currentClipName)) {oneshot = false;}
     this.aimPitchSm += (this.aimPitch - this.aimPitchSm) * Math.min(dt * 12, 1);
-    let procPitch = this.aimPitchSm;
-    if (this.aimNeutral) {
-      const t = Math.max(-1, Math.min(1, this.aimPitchSm / PoseControl.AIM_CLIP_RAD));
-      const w = oneshot ? 0 : 1;
-      this.aimNeutral.setEffectiveWeight((1 - Math.abs(t)) * w);
-      this.aimUp?.setEffectiveWeight(Math.max(0, t) * w);
-      this.aimDown?.setEffectiveWeight(Math.max(0, -t) * w);
-      // The clips cover ±AIM_CLIP_RAD; procedural pitch tops up the rest.
-      procPitch = this.aimPitchSm - t * PoseControl.AIM_CLIP_RAD;
-    }
+    const procPitch = this.blendAimClips(oneshot);
     if (mixer) {
       mixer.update(dt);
     }
     this.applySpineLock(dt);
     const holdOn = (this.wantHoldPose || (this.holdIdle && state === 'idle')) && !this.holdBaked;
-    if (holdOn || this.holdW > 0) {
-      // Full-body oneshots own the arms while weighted in. Everything
-      // else keeps the hold: cyber's retargeted clips pose the arm chain
-      // wrong on their own (mannequin axis bake lands splayed), so the
-      // fixed hip-fire grip IS the correction - blend only so oneshot
-      // transitions don't pop. holdW also decays after holdOn drops
-      // (idle-gated rigs leaving idle) so the pose releases cleanly.
-      this.holdW += (holdOn && !oneshot ? 6 : -6) * dt;
-      this.holdW = Math.min(1, Math.max(0, this.holdW));
-      if (this.holdW > 0) {for (const hb of this.holdBones) {
-        // Slerp toward BIND pose first - composing the fixed raise on top
-        // of the animated track means the arm flails with every clip
-        // frame (the retargeted tracks are garbage on this rig anyway).
-        hb.bone.quaternion.slerp(hb.bind, this.holdW);
-        hb.last.identity().slerp(hb.off, this.holdW);
-        hb.bone.quaternion.multiply(hb.last).normalize();
-      }}
-    }
+    this.applyHoldPose(dt, holdOn, oneshot);
     // Ground-loco torso pin - post-mixer so the cache captures the fully
     // layered pose (aim layer included), and the restore lands on top of
     // whatever the loco clip left in the masked bones. Runs before the
     // procedural pitch pass so aim still applies on top either way.
     const loco = this.lockLocoTorso && (state === 'walk' || state === 'run');
     this.locoW = Math.min(1, Math.max(0, this.locoW + (loco ? 6 : -6) * dt));
-    if (this.locoW > 0 || !loco) {
-      for (const lb of this.locoBones) {
-        if (!lb.cached) { lb.last.copy(lb.bone.quaternion); lb.cached = true; continue; }
-        if (this.locoW > 0) { lb.bone.quaternion.slerp(lb.last, this.locoW); }
-        else { lb.last.copy(lb.bone.quaternion); }
-      }
-    }
-    if (procPitch) {for (const ab of this.aimBones) {
+    this.pinLocoTorsoBones(loco);
+    if (procPitch) {this.applyProceduralPitch(procPitch, root);}
+    this.poseApplied = Boolean(procPitch) || this.holdW > 0;
+    this.snapFeetToShins(playingUAL);
+  }
+
+  // Masked aim-layer weights. The clips cover +/-AIM_CLIP_RAD; the
+  // procedural pitch tops up the rest - returned for the bone pass.
+  private blendAimClips(oneshot: boolean): number {
+    if (!this.aimNeutral) {return this.aimPitchSm;}
+    const t = Math.max(-1, Math.min(1, this.aimPitchSm / PoseControl.AIM_CLIP_RAD));
+    const w = oneshot ? 0 : 1;
+    this.aimNeutral.setEffectiveWeight((1 - Math.abs(t)) * w);
+    this.aimUp?.setEffectiveWeight(Math.max(0, t) * w);
+    this.aimDown?.setEffectiveWeight(Math.max(0, -t) * w);
+    return this.aimPitchSm - t * PoseControl.AIM_CLIP_RAD;
+  }
+
+  // Pitch around the model's world-space right axis - bone local X is a
+  // yaw axis on some rigs (polyart), where a naive local-X multiply turned
+  // aim pitch into a left/right gun sweep. normalize(): a non-unit quat
+  // scales the bone's whole subtree (|q|^2 in matrixWorld) - once it
+  // starts it runs away exponentially.
+  private applyProceduralPitch(procPitch: number, root?: THREE.Object3D): void {
+    for (const ab of this.aimBones) {
       if (root) {
-        // Pitch around the model's world-space right axis - bone local X
-        // is a yaw axis on some rigs (polyart), where a naive local-X
-        // multiply turned aim pitch into a left/right gun sweep. `last`
-        // stores the local-frame equivalent so the pre-mixer un-pitch
-        // restores exactly.
         ab.bone.getWorldQuaternion(_boneWorld);
         _pitchQuat.setFromAxisAngle(_right.set(1, 0, 0).applyQuaternion(root.getWorldQuaternion(_rootWorld)), -procPitch * ab.factor);
         ab.last.copy(_boneWorld).invert().multiply(_pitchQuat).multiply(_boneWorld);
@@ -336,14 +359,8 @@ export class PoseControl {
         // Negative X tilts up for positive pitch (looking up)
         ab.last.setFromAxisAngle(X_AXIS, -procPitch * ab.factor);
       }
-      // normalize(): a non-unit quat here scales the bone's whole
-      // subtree (|q|² in matrixWorld) - once it starts it runs away
-      // exponentially and the model-stretch canary catches fingers
-      // flung to 1e10m on extreme aim pitch.
       ab.bone.quaternion.multiply(ab.last).normalize();
-    }}
-    this.poseApplied = Boolean(procPitch) || this.holdW > 0;
-    this.snapFeetToShins(playingUAL);
+    }
   }
 
   // Spine lock while firing: slerp the torso chain back to bind pose.

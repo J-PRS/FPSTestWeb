@@ -551,57 +551,108 @@ export class VideoRecorder {
     return new EncodedPacket(data, c.type, tsUs / 1e6, dur / 1e6);
   }
 
+  // Letterboxed blit into the fixed-size stage canvas.
+  private blitStage(src: HTMLCanvasElement): void {
+    if (!this.staged || !this.stageCtx) {return;}
+    const b0 = performance.now();
+    const scale = Math.min(STAGE_W / src.width, STAGE_H / src.height);
+    const w = src.width * scale, h = src.height * scale;
+    const dx = (STAGE_W - w) / 2, dy = (STAGE_H - h) / 2;
+    this.stageCtx.fillStyle = '#000';
+    this.stageCtx.fillRect(0, 0, STAGE_W, STAGE_H);
+    this.stageCtx.drawImage(src, 0, 0, src.width, src.height, dx, dy, w, h);
+    this.statBlitSum += performance.now() - b0;
+    this.statBlitN += 1;
+  }
+
+  // Frames arrive at the DISPLAY rate and must stamp at wall time, not
+  // counter*fps: 144Hz squeezes into 60fps timing (slow-mo clip), sub-60
+  // stretches it. Wall stamps keep the mp4 true-speed at any render rate.
+  private encodeFrame(src: HTMLCanvasElement): void {
+    const enc = this.enc!;
+    // The error callback closes the codec but keeps this.enc set -
+    // encode on a closed codec throws InvalidStateError.
+    if (enc.state !== 'configured') {return;}
+    // Backpressure: a stalled encoder drops frames rather than queueing
+    // unbounded VideoFrames (each holds a full GPU readback).
+    if (enc.encodeQueueSize > 30) {return;}
+    const now = performance.now();
+    if (now - this.lastFrameAt < this.frameDur / 1000 * 0.9) {return;}
+    this.lastFrameAt = now;
+    const ts = Math.round(now * 1000 + (this.tsShift ?? 0)); // µs, same epoch as track frames
+    const p0 = performance.now();
+    const frame = new VideoFrame(this.staged ? this.stage! : src, { timestamp: ts, duration: Math.round(this.frameDur) });
+    const opts: VideoEncoderEncodeOptions & Record<string, unknown> = { keyFrame: now - this.lastKeyAt >= 2000 };
+    // Fixed-QP ≈ visually lossless: bitrate config is ignored, QP 22 is
+    // the game-footage sweet spot (20 for near-transparent).
+    if (this.qpMode) {opts[this.qpKey] = { quantizer: 22 };}
+    enc.encode(frame, opts);
+    if (now - this.lastKeyAt >= 2000) {this.lastKeyAt = now;}
+    frame.close();
+    this.frames += 1;
+    const pumpMs = performance.now() - p0;
+    const q = enc.encodeQueueSize;
+    if (q > this.statQMax) {this.statQMax = q;}
+    if (pumpMs > this.statPumpMax) {this.statPumpMax = pumpMs;}
+    this.statPumpSum += pumpMs;this.statPumpN += 1;
+    if (now - this.statLastAt >= 5000) {
+      this.statLastAt = now;
+      logger.info(`rec stats qMax=${this.statQMax} pump=${pumpMs.toFixed(2)}ms pumpAvg=${(this.statPumpSum / Math.max(1, this.statPumpN)).toFixed(2)}ms blitAvg=${(this.statBlitSum / Math.max(1, this.statBlitN)).toFixed(2)}ms`);
+    }
+  }
+
   pump(): void {
     if (!this.canvas || this.suspended) {return;}
     const src = this.canvas;
-    if (this.staged && this.stageCtx) {
-      const b0 = performance.now();
-      const scale = Math.min(STAGE_W / src.width, STAGE_H / src.height);
-      const w = src.width * scale, h = src.height * scale;
-      const dx = (STAGE_W - w) / 2, dy = (STAGE_H - h) / 2;
-      this.stageCtx.fillStyle = '#000';
-      this.stageCtx.fillRect(0, 0, STAGE_W, STAGE_H);
-      this.stageCtx.drawImage(src, 0, 0, src.width, src.height, dx, dy, w, h);
-      this.statBlitSum += performance.now() - b0;
-      this.statBlitN += 1;
-    }
+    this.blitStage(src);
     // Pull-mode capture: emit exactly one track frame per blit/paint.
     (this.vTrack as unknown as { requestFrame?: () => void } | null)?.requestFrame?.();
-    if (this.enc && !this.trackCap) {
-      // The error callback closes the codec but keeps this.enc set -
-      // encode on a closed codec throws InvalidStateError.
-      if (this.enc.state !== 'configured') {return;}
-      // Backpressure: a stalled encoder drops frames rather than queueing
-      // unbounded VideoFrames (each holds a full GPU readback).
-      if (this.enc.encodeQueueSize > 30) {return;}
-      // Frames arrive at the DISPLAY rate and must stamp at wall time,
-      // not counter*fps: 144Hz squeezes into 60fps timing (slow-mo clip),
-      // sub-60 stretches it (fast-forward). Wall stamps keep the mp4
-      // true-speed at any render rate; the cap just bounds encode work.
-      const now = performance.now();
-      if (now - this.lastFrameAt < this.frameDur / 1000 * 0.9) {return;}
-      this.lastFrameAt = now;
-      const ts = Math.round(now * 1000 + (this.tsShift ?? 0)); // µs, same epoch as track frames
-      const p0 = performance.now();
-      const frame = new VideoFrame(this.staged ? this.stage! : src, { timestamp: ts, duration: Math.round(this.frameDur) });
-      const opts: VideoEncoderEncodeOptions & Record<string, unknown> = { keyFrame: now - this.lastKeyAt >= 2000 };
-      // Fixed-QP ≈ visually lossless: bitrate config is ignored, QP 22 is
-      // the game-footage sweet spot (20 for near-transparent).
-      if (this.qpMode) {opts[this.qpKey] = { quantizer: 22 };}
-      this.enc.encode(frame, opts);
-      if (now - this.lastKeyAt >= 2000) {this.lastKeyAt = now;}
-      frame.close();
-this.frames += 1;
-      const pumpMs = performance.now() - p0;
-      const q = this.enc.encodeQueueSize;
-      if (q > this.statQMax) {this.statQMax = q;}
-      if (pumpMs > this.statPumpMax) {this.statPumpMax = pumpMs;}
-      this.statPumpSum += pumpMs;this.statPumpN += 1;
-      if (now - this.statLastAt >= 5000) {
-        this.statLastAt = now;
-        logger.info(`rec stats qMax=${this.statQMax} pump=${pumpMs.toFixed(2)}ms pumpAvg=${(this.statPumpSum / Math.max(1, this.statPumpN)).toFixed(2)}ms blitAvg=${(this.statBlitSum / Math.max(1, this.statBlitN)).toFixed(2)}ms`);
-      }
+    if (this.enc && !this.trackCap) {this.encodeFrame(src);}
+  }
+
+  // Ring scan: start lands on the previous keyframe (up to GOP preroll),
+  // the end is frame-accurate.
+  private locateWindow(startMs: number, endMs: number): [number, number] {
+    let keyIdx = -1, endIdx = -1;
+    for (let i = 0; i < this.ring.length; i += 1) {
+      const r = this.ring[i]!;
+      if (r.c.type === 'key' && r.ts <= startMs) {keyIdx = i;}
+      if (r.ts <= endMs) {endIdx = i;} else {break;}
     }
+    return [keyIdx, endIdx];
+  }
+
+  // Retimestamp relative to the leading keyframe so the clip starts at 0.
+  // The muxer only learns decoderConfig from a meta that carries it - the
+  // stored meta may lack one, so fall back to the last config seen.
+  private async muxVideoRange(vs: EncodedVideoPacketSource, keyIdx: number, endIdx: number, base: number): Promise<[number, number]> {
+    let added = 0, failed = 0;
+    for (let i = keyIdx; i <= endIdx; i += 1) {
+      const r = this.ring[i]!;
+      let meta;
+      if (i === keyIdx) {
+        meta = r.m;
+        if (!meta?.decoderConfig && this.decConf) {meta = { decoderConfig: this.decConf };}
+      }
+      try { await vs.add(this.chunkPacket(r.c, Math.round((r.ts - base) * 1000)), meta); added += 1; }
+      catch (error) { failed += 1; if (failed === 1) {logger.warn('cutWindow add:', error);} }
+    }
+    return [added, failed];
+  }
+
+  private async muxAudioRange(as: EncodedAudioPacketSource, base: number, endTs: number): Promise<void> {
+    let firstAudio = true;
+    for (const r of this.aring) {
+      if (r.ts < base || r.ts > endTs) {continue;}
+      let meta;
+      if (firstAudio) {
+        meta = r.m;
+        if (!meta?.decoderConfig && this.aDecConf) {meta = { decoderConfig: this.aDecConf };}
+      }
+      await as.add(this.chunkPacket(r.c, Math.round((r.ts - base) * 1000)), meta);
+      firstAudio = false;
+    }
+    as.close();
   }
 
   /** Cut [startMs, endMs] (performance.now() wall clock) out of the rolling
@@ -611,12 +662,7 @@ this.frames += 1;
    *  keyframe - up to GOP (2s) of preroll; the end is frame-accurate. */
   async cutWindow(startMs: number, endMs: number): Promise<Blob | null> {
     if (!this.enc || this.ring.length === 0) {return null;}
-    let keyIdx = -1, endIdx = -1;
-    for (let i = 0; i < this.ring.length; i += 1) {
-      const r = this.ring[i]!;
-      if (r.c.type === 'key' && r.ts <= startMs) {keyIdx = i;}
-      if (r.ts <= endMs) {endIdx = i;} else {break;}
-    }
+    const [keyIdx, endIdx] = this.locateWindow(startMs, endMs);
     if (keyIdx < 0 || endIdx < keyIdx) {
       this.lastCut = { keyIdx, endIdx, added: 0, failed: 0, bytes: 0, why: keyIdx < 0 ? 'no keyframe before start' : 'end before key' };
       return null;
@@ -632,34 +678,8 @@ this.frames += 1;
     }
     await out.start();
     const base = this.ring[keyIdx]!.ts;
-    let added = 0, failed = 0;
-    for (let i = keyIdx; i <= endIdx; i += 1) {
-      const r = this.ring[i]!;
-      // Retimestamp relative to the leading keyframe so the clip starts at 0.
-      // The muxer only learns decoderConfig from a meta that carries it -
-      // the stored meta may lack one, so fall back to the last config seen.
-      let meta;
-      if (i === keyIdx) {
-        meta = r.m;
-        if (!meta?.decoderConfig && this.decConf) {meta = { decoderConfig: this.decConf };}
-      }
-      try { await vs.add(this.chunkPacket(r.c, Math.round((r.ts - base) * 1000)), meta); added += 1; }
-      catch (error) { failed += 1; if (failed === 1) {logger.warn('cutWindow add:', error);} }
-    }
-    if (as) {
-      let firstAudio = true;
-      for (const r of this.aring) {
-        if (r.ts < base || r.ts > this.ring[endIdx]!.ts) {continue;}
-        let meta;
-        if (firstAudio) {
-          meta = r.m;
-          if (!meta?.decoderConfig && this.aDecConf) {meta = { decoderConfig: this.aDecConf };}
-        }
-        await as.add(this.chunkPacket(r.c, Math.round((r.ts - base) * 1000)), meta);
-        firstAudio = false;
-      }
-      as.close();
-    }
+    const [added, failed] = await this.muxVideoRange(vs, keyIdx, endIdx, base);
+    if (as) {await this.muxAudioRange(as, base, this.ring[endIdx]!.ts);}
     vs.close();
     await out.finalize();
     this.lastCut = { keyIdx, endIdx, added, failed, bytes: target.buffer?.byteLength ?? 0, why: failed > 0 ? 'add threw' : '' };

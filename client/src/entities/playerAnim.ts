@@ -34,6 +34,67 @@ export interface PlayerAnimHost {
 /** Mixer + clip table + the anim state machine. PlayerModel owns the
  *  mesh lifecycle; this owns everything that picks, fades, and corrects
  *  AnimationActions on it. */
+// Every hip-skeleton copy carries the same yaw - retarget fan-out ships
+// one track per skin joint, so the fix lands on all of them or the meshes
+// rotate away from each other.
+function rewindHipTracks(model: THREE.Object3D, clip: THREE.AnimationClip, hipNode: THREE.Object3D, delta: number, q: THREE.Quaternion): void {
+  const hipBase = hipNode.name.replace(/_\d+$/, '');
+  for (const tr of clip.tracks) {
+    if (!tr.name.endsWith('.quaternion')) {continue;}
+    const node = model.getObjectByName(tr.name.slice(0, -'.quaternion'.length));
+    if (!node?.parent || node.name.replace(/_\d+$/, '') !== hipBase) {continue;}
+    const parentQ = new THREE.Quaternion().setFromRotationMatrix(
+      new THREE.Matrix4().copy(model.matrixWorld).invert().multiply(node.parent.matrixWorld));
+    const fix = parentQ.clone().invert()
+      .multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), -delta))
+      .multiply(parentQ);
+    const v = tr.values;
+    for (let i = 0; i < v.length; i += 4) {
+      q.set(v[i], v[i + 1], v[i + 2], v[i + 3]).premultiply(fix);
+      v[i] = q.x; v[i + 1] = q.y; v[i + 2] = q.z; v[i + 3] = q.w;
+    }
+  }
+}
+
+// clipYawFix is an explicit unwind: rigs whose whole retarget set shares
+// the wrong convention can't derive a target from local-track yaw, so
+// every hip track just gets premultiplied by the fix, no measure. Returns
+// null when the clip needs no correction.
+function clipYawDelta(measured: number | null, canonical: number, fixRad: number): number | null {
+  let delta = fixRad === 0 ? (measured ?? 0) - canonical : -fixRad;
+  if (fixRad === 0 && measured === null) {return null;}
+  while (delta > Math.PI) {delta -= 2 * Math.PI;}
+  while (delta < -Math.PI) {delta += 2 * Math.PI;}
+  if (Math.abs(delta) < 0.5) {return null;}
+  return delta;
+}
+
+// Death: play once, clamp the corpse. Oneshots clamp the tail too - a
+// finished unclamped action gets deactivated by the mixer, and a
+// deactivated binding restores the bone's ORIGINAL transform (the
+// bind-pose flash). Jump: Tribes-style fall cycle - ping-pong at ~1/3
+// speed reads as flailing through air and needs no separate fall anim.
+function configureLoop(action: THREE.AnimationAction, name: string): void {
+  if (name === 'Death' || name === 'UAL_Death01' || CLASS_BODY_DEATH_CLIPS.has(name)) {
+    action.setLoop(THREE.LoopOnce, 1);
+    action.clampWhenFinished = true;
+    return;
+  }
+  if (ONESHOT_CLIPS.has(name)) {
+    action.setLoop(THREE.LoopOnce, 1);
+    action.clampWhenFinished = true;
+    return;
+  }
+  if (name === 'Jump') {
+    action.setLoop(THREE.LoopPingPong, Infinity);
+    action.timeScale = 0.35;
+    action.clampWhenFinished = false;
+    return;
+  }
+  action.setLoop(THREE.LoopRepeat, Infinity);
+  action.clampWhenFinished = false;
+}
+
 export class PlayerAnim {
   mixer: THREE.AnimationMixer | null = null;
   readonly animations: Map<string, THREE.AnimationAction> = new Map();
@@ -227,10 +288,6 @@ else if (t.name.endsWith('.scale')) {cap = 1e3;}
       return natives ?? collect((): true => true);
     })();
     if (canonical === null) {return;}
-    // clipYawFix is an explicit unwind: rigs whose whole retarget set
-    // shares the wrong convention (100%-bake rigs) can't derive a target
-    // from local-track yaw - the armature parent carries its own offset -
-    // so every hip track just gets premultiplied by the fix, no measure.
     const fixRad = RIG_MANIFEST[this.host.variant]?.clipYawFix ?? 0;
     const fixed: string[] = [];
     for (const [, a] of this.animations) {
@@ -238,30 +295,9 @@ else if (t.name.endsWith('.scale')) {cap = 1e3;}
       const hit = hipTrackOf(clip);
       if (!hit?.node.parent) {continue;}
       const measured = worldYawOf(hit.tr, hit.node);
-      let delta = fixRad === 0 ? (measured ?? 0) - canonical : -fixRad;
-      if (fixRad === 0 && measured === null) {continue;}
-      while (delta > Math.PI) {delta -= 2 * Math.PI;}
-      while (delta < -Math.PI) {delta += 2 * Math.PI;}
-      if (Math.abs(delta) < 0.5) {continue;}
-      // Every hip-skeleton copy carries the same yaw - retarget fan-out
-      // ships one track per skin joint, so the fix lands on all of them
-      // or the meshes rotate away from each other.
-      const hipBase = hit.node.name.replace(/_\d+$/, '');
-      for (const tr of clip.tracks) {
-        if (!tr.name.endsWith('.quaternion')) {continue;}
-        const node = model.getObjectByName(tr.name.slice(0, -'.quaternion'.length));
-        if (!node?.parent || node.name.replace(/_\d+$/, '') !== hipBase) {continue;}
-        const parentQ = new THREE.Quaternion().setFromRotationMatrix(
-          new THREE.Matrix4().copy(model.matrixWorld).invert().multiply(node.parent.matrixWorld));
-        const fix = parentQ.clone().invert()
-          .multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), -delta))
-          .multiply(parentQ);
-        const v = tr.values;
-        for (let i = 0; i < v.length; i += 4) {
-          q.set(v[i], v[i + 1], v[i + 2], v[i + 3]).premultiply(fix);
-          v[i] = q.x; v[i + 1] = q.y; v[i + 2] = q.z; v[i + 3] = q.w;
-        }
-      }
+      const delta = clipYawDelta(measured, canonical, fixRad);
+      if (delta === null) {continue;}
+      rewindHipTracks(model, clip, hit.node, delta, q);
       fixed.push(clip.name);
     }
     if (fixed.length > 0) {logger.debug(`Hip-yaw outliers corrected: ${fixed.join(', ')}`);}
@@ -273,30 +309,32 @@ else if (t.name.endsWith('.scale')) {cap = 1e3;}
     return d;
   }
 
+  // An EMPTY table is the pre-bake window - zero-native-clip variants
+  // (cybersoldier) resolve every state to a miss until the retarget
+  // lands; warning there is noise. A miss inside a populated set is the
+  // real defect the warn exists for. Returning with no action running
+  // holds the model at bind pose for the whole window - any real clip
+  // beats bind pose, so park on the idle loop while the requested one
+  // is absent.
+  private handleMissingClip(name: string): void {
+    if (this.animations.size > 0) {
+      const missKey = `${this.host.variant}:${name}`;
+      if (!warnedAnimMisses.has(missKey)) {
+        warnedAnimMisses.add(missKey);
+        logger.warn(`Animation not found: ${name} (variant ${this.host.variant})`);
+      }
+    }
+    if (!this.currentAction?.isRunning()) {
+      const hold = this.animations.has('UAL_Idle_Loop') ? 'UAL_Idle_Loop' : this.animations.keys().next().value;
+      if (hold) {this.playAnimation(hold);}
+    }
+  }
+
   playAnimation(name: string, startPhase = 0): void {
     if (!this._loaded) { this._queuedAnim = name; return; }
     const base = this.animations.get(name);
     if (!base) {
-      // An EMPTY table is the pre-bake window - zero-native-clip variants
-      // (cybersoldier) resolve every state to a miss until the retarget
-      // lands; warning there is noise. A miss inside a populated set is
-      // the real defect the warn exists for.
-      if (this.animations.size > 0) {
-        const missKey = `${this.host.variant}:${name}`;
-        if (!warnedAnimMisses.has(missKey)) {
-          warnedAnimMisses.add(missKey);
-          logger.warn(`Animation not found: ${name} (variant ${this.host.variant})`);
-        }
-      }
-      // Zero-native-clip variants (cybersoldier) resolve every state to a
-      // missing fallback until the async retarget bake lands - returning
-      // with no action running holds the model at bind pose for the whole
-      // window. Any real clip beats bind pose, so park on the idle loop
-      // (or the first available clip) while the requested one is absent.
-      if (!this.currentAction?.isRunning()) {
-        const hold = this.animations.has('UAL_Idle_Loop') ? 'UAL_Idle_Loop' : this.animations.keys().next().value;
-        if (hold) {return this.playAnimation(hold);}
-      }
+      this.handleMissingClip(name);
       return;
     }
     const action = this.host.distal.action(base, this.mixer!);
@@ -339,25 +377,7 @@ else if (t.name.endsWith('.scale')) {cap = 1e3;}
     // restarts the clip every cycle (bunny-hop midair); a frozen clamp
     // reads as a statue. The slow reversed tuck↔extend cycle reads as
     // flailing/swimming through air and needs no separate fall anim.
-    if (name === 'Death' || name === 'UAL_Death01' || CLASS_BODY_DEATH_CLIPS.has(name)) {
-      action.setLoop(THREE.LoopOnce, 1);
-      action.clampWhenFinished = true;
-    } else if (ONESHOT_CLIPS.has(name)) {
-      action.setLoop(THREE.LoopOnce, 1);
-      // A finished unclamped action gets deactivated by the mixer, and a
-      // deactivated binding restores the bone's ORIGINAL transform - the
-      // literal bind-pose flash when the sole covering action ends before
-      // the next state takes over. Clamp every oneshot's tail; the state
-      // machine time-reverts these anyway, so the freeze is invisible.
-      action.clampWhenFinished = true;
-    } else if (name === 'Jump') {
-      action.setLoop(THREE.LoopPingPong, Infinity);
-      action.timeScale = 0.35;
-      action.clampWhenFinished = false;
-    } else {
-      action.setLoop(THREE.LoopRepeat, Infinity);
-      action.clampWhenFinished = false;
-    }
+    configureLoop(action, name);
 
     action.play();
     this.currentAction = action;
@@ -512,7 +532,7 @@ else if (t.name.endsWith('.scale')) {cap = 1e3;}
       this.forceAnimationState(this.currentState);
       if (this.currentAction) {this.currentAction.time = frac * this.currentAction.getClip().duration;}
     }
-    this.host.pose.update(dt, this.mixer, this.currentAction, this.currentClipName, this.playingUAL, this.host.model ?? undefined, this.currentState);
+    this.host.pose.update(dt, this.mixer, { currentAction: this.currentAction, currentClipName: this.currentClipName, playingUAL: this.playingUAL }, this.host.model ?? undefined, this.currentState);
   }
 
   dispose(): void {

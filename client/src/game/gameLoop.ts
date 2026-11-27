@@ -659,7 +659,7 @@ function hudTick(deps: GameLoopDeps, st: LoopState, budget: ReturnType<typeof cr
   // visibly choppy next to the 60fps world, and the redraw is ~30 arcs.
   deps.ambientBirds.positions(_birdPosBuf);
   fillMapBlips(deps, networkManager);
-  hud.updateMinimap(entities.targets, entities.nuggets, player.pos, player.yaw, _birdPosBuf, _mapBlips, deps.world.nodeMarkers.values());
+  hud.updateMinimap(entities.targets, entities.nuggets, player.pos, player.yaw, { birds: _birdPosBuf, players: _mapBlips, nodes: deps.world.nodeMarkers.values() });
   if (hud.commandMapOpen) {hud.updateCommandMap(player.pos, player.yaw, _mapBlips, deps.world.flagMarkers, deps.world.nodeMarkers, deps.world.spawnPools);}
 
   tickViewModelAndBars(deps, st, perf, f);

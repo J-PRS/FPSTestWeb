@@ -513,7 +513,7 @@ function remotePlaybackState(d: DemoLifecycleCtx, s: InterpolatedRemote, dt: num
   // audio normally fires - replay the same positional loop decision.
   // No wireJet bit in the recording, so the powered-climb heuristic
   // stands in for it; the ski bit IS recorded.
-  sfxWorld.remoteMoveAudio(`pb:${s.rosterIdx}`, rp.position, rp.vel.length(),
+  sfxWorld.remoteMoveAudio(`pb:${s.rosterIdx}`, rp.position,
     !dead && s.velY > 4.5, !dead && (s.flags & RemoteFrameFlags.Ski) !== 0,
     rp.vel, rp.armorClass ?? 'medium');
 }
