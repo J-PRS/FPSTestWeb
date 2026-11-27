@@ -294,6 +294,22 @@ function spawnSplitChildren(t: Targetable): void {
 
 
 
+function maybeSpawnAmbientBall(netMode: boolean): void {
+  if (netMode || (balls.length > 0 && ballTimer < nextBallSpawn)) {return;}
+  ballTimer = 0;
+  nextBallSpawn = spawnRand() * 10;
+  spawnBall();
+}
+
+/** Classic: docile balls leash straight to the player - aggroFor would
+ *  degrade to a wander waypoint near the BALL once its fodder leash drops
+ *  the target, and the >200m drift check would never fire again. */
+function ballTargetFor(b: Ball, dt: number): THREE.Vector3 {
+  if (b.netDriven) {return f.netTargetPosFor(b);}
+  if (f.classicMode) {return deps.lazyPlayer().pos;}
+  return f.aggroFor(b, b.pos, dt, PROFILES.fodder);
+}
+
 function updateBalls(dt: number): void {
 
   const dm = deps.lazyDemoManager();
@@ -319,15 +335,7 @@ function updateBalls(dt: number): void {
 
   ballTimer += dt;
 
-  if (!netMode && (balls.length === 0 || ballTimer >= nextBallSpawn)) {
-
-    ballTimer = 0;
-
-    nextBallSpawn = spawnRand() * 10;
-
-    spawnBall();
-
-  }
+  maybeSpawnAmbientBall(netMode);
 
 
 
@@ -343,21 +351,9 @@ function updateBalls(dt: number): void {
 
     if (netMode && !b.netDriven && !b.dead) {b.netKill();} // cull pre-connect locals
 
-    // Classic: docile balls leash straight to the player - aggroFor would
-
-    // degrade to a wander waypoint near the BALL once its fodder leash drops
-
-    // the target, and the >200m drift check would never fire again.
-
-    let ballTarget;
-
     const t0 = prof ? performance.now() : 0;
 
-    if (b.netDriven) {ballTarget = f.netTargetPosFor(b);}
-
-    else if (f.classicMode) {ballTarget = deps.lazyPlayer().pos;}
-
-    else {ballTarget = f.aggroFor(b, b.pos, dt, PROFILES.fodder);}
+    const ballTarget = ballTargetFor(b, dt);
 
     const t1 = prof ? performance.now() : 0;
     b.update(dt, deps.lazyTerrain(), ballTarget);
