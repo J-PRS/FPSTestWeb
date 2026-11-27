@@ -233,7 +233,7 @@ function updateBeamVisual(deps: CombatDeps, lg: LgState): void {
   } else {
     lg.beam.clearChain();
   }
-  lg.beam.fire(_lgMuzzle, lg.beamTo, cam.position, hitT < LG_RANGE, hitTarget !== null || hitPlayerId !== null, bend);
+  lg.beam.fire(_lgMuzzle, lg.beamTo, cam.position, (hitT < LG_RANGE ? 1 : 0) | (hitTarget !== null || hitPlayerId !== null ? 2 : 0), bend);
 }
 
 // Beam fades ~80ms after the last tick - driven from updateProjectiles.
@@ -367,7 +367,7 @@ export function createLightning(deps: CombatDeps, hooks: LightningHooks) {
 
     // Same anchor as the per-frame refresh - one function, no drift.
     lgAnchorLive(deps, cam, _lgMuzzle);
-    lg.beam.fire(_lgMuzzle, _lgHit, _lgO, hitT < LG_RANGE, hitTarget !== null || hitPlayerId !== null, bend);
+    lg.beam.fire(_lgMuzzle, _lgHit, _lgO, (hitT < LG_RANGE ? 1 : 0) | (hitTarget !== null || hitPlayerId !== null ? 2 : 0), bend);
 
     deps.lazyViewModel()?.kick(0.22); // per-tick hum - stacks into a buzz
     // Contact sparks only when the bolt actually lands on something - 

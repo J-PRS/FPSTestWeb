@@ -106,7 +106,7 @@ export function createHealBeam(deps: CombatDeps) {
     // the echo snaps the tank back up every miss.
     if (hit.hitId) {p.energy = Math.max(0, p.energy - HEALBEAM_ENERGY);}
     muzzle(cam);
-    st.beam.fire(_muzzle, st.beamTo, cam.position, hit.hitId !== null, hit.hitId !== null, null, hit.hitId ? st.bend : null);
+    st.beam.fire(_muzzle, st.beamTo, cam.position, hit.hitId !== null ? 3 : 0, null, hit.hitId ? st.bend : null);
   }
 
   function updateBeamVisual(): void {
@@ -132,7 +132,7 @@ export function createHealBeam(deps: CombatDeps) {
       const d = cam.getWorldDirection(new THREE.Vector3());
       st.beamTo.copy(o).addScaledVector(d, hit.hitT);
     }
-    st.beam.fire(_muzzle, st.beamTo, cam.position, hit.hitId !== null, hit.hitId !== null, null, hit.hitId ? st.bend : null);
+    st.beam.fire(_muzzle, st.beamTo, cam.position, hit.hitId !== null ? 3 : 0, null, hit.hitId ? st.bend : null);
   }
 
   function tickBeam(dt: number): void {

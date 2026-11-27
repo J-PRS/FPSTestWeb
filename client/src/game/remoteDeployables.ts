@@ -565,7 +565,7 @@ export class RemoteDeployables {
     }
     w.last = performance.now();
     this._weldFrom.copy(rp.position);
-    w.beam.fire(this._weldFrom, item.pos, this.deps.lazyPlayer().pos, true, true);
+    w.beam.fire(this._weldFrom, item.pos, this.deps.lazyPlayer().pos, 3);
   }
 
   remove(id: number): void {

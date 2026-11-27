@@ -55,7 +55,7 @@ function fireLanceStrands(strs: LightningBeam[], cam: THREE.Camera, landed: bool
       _tip.copy(_lanceMuzzle).addScaledVector(cam.getWorldDirection(_lgD), hitT * (0.62 + i * 0.16))
         .addScaledVector(_r, s.tipR * 0.6).addScaledVector(_u, s.tipU * 0.6);
     }
-    strs[i]!.fire(_lanceMuzzle, _tip, cam.position, landed, biting, null);
+    strs[i]!.fire(_lanceMuzzle, _tip, cam.position, (landed ? 1 : 0) | (biting ? 2 : 0), null);
   }
 }
 

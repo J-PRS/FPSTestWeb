@@ -88,7 +88,7 @@ export function createRepair(deps: CombatDeps) {
       deps.lazyHealthBarSystem().showRepair(hit.item);
     }
     muzzle(cam);
-    st.beam.fire(_muzzle, st.beamTo, cam.position, hit.item !== null, hit.item !== null);
+    st.beam.fire(_muzzle, st.beamTo, cam.position, hit.item !== null ? 3 : 0);
   }
 
   // Per-frame beam refresh - re-trace so the tip tracks the item (a
@@ -100,7 +100,7 @@ export function createRepair(deps: CombatDeps) {
     const hit = repairTrace(deps, cam);
     if (hit.item) {st.beamTo.set(hit.item.pos.x, hit.item.pos.y + 0.7, hit.item.pos.z);}
     else {st.beamTo.copy(_o).addScaledVector(_d, hit.hitT);}
-    st.beam.fire(_muzzle, st.beamTo, cam.position, hit.item !== null, hit.item !== null);
+    st.beam.fire(_muzzle, st.beamTo, cam.position, hit.item !== null ? 3 : 0);
   }
 
   // Beam fades ~90ms after the last tick - driven from updateProjectiles.

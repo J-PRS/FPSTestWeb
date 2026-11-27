@@ -96,7 +96,12 @@ export class LightningBeam {
    *  billboarding, hasContact = the tip actually landed on something -
    *  the glow sprite + spark fountain are CONTACT VFX and must not float
    *  at the end of a max-range air shot. */
-  fire(from: THREE.Vector3, to: THREE.Vector3, camPos: THREE.Vector3, hasContact = true, damaging = false, bend?: THREE.Vector3 | null, curve?: THREE.Vector3 | null): void {
+  fire(from: THREE.Vector3, to: THREE.Vector3, camPos: THREE.Vector3, flags = 1, bend?: THREE.Vector3 | null, curve?: THREE.Vector3 | null): void {
+    // flags bit 0 = hasContact (tip landed - glow/sparks are CONTACT vfx),
+    // bit 1 = damaging (re-arms the contact latch). Bitmask, not a flags
+    // object: fire runs every frame while held - zero allocation.
+    const hasContact = (flags & 1) !== 0;
+    const damaging = (flags & 2) !== 0;
     this.from.copy(from);
     this.to.copy(to);
     this.camPos.copy(camPos);
