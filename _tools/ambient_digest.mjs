@@ -33,4 +33,5 @@ const gdStr = gd ? ` gdN=${gd[1]} mean=${gd[2]} max=${gd[3]}` : '';
 // IS. Skew above ~5 means adoption stopped correcting.
 const bad = leak || (glitches['parity-dmg-echo'] ?? 0) > 2 || (glitches['parity-kb-echo'] ?? 0) > 1 || netSkew > 5;
 const cls = Object.entries(glitches).map(([k, v]) => `${k.replace('parity-', '')}:${v}`).join(' ') || 'clean';
-console.log(`${new Date().toISOString()} ${bad ? 'REGRESSION' : 'ok'} glitches=${total} [${cls}] slope=${slope}/sec adopts=${adopts} netSkew=${netSkew} misses=${misses}${gdStr}`);
+const mapTag = process.argv[3] ? ` map=${process.argv[3]}` : '';
+console.log(`${new Date().toISOString()}${mapTag} ${bad ? 'REGRESSION' : 'ok'} glitches=${total} [${cls}] slope=${slope}/sec adopts=${adopts} netSkew=${netSkew} misses=${misses}${gdStr}`);
