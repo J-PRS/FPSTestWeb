@@ -97,6 +97,42 @@ interface BotHooks {
 // Small accessor so update() reads deps once per frame.
 function deps0(m: TeamBots): BotsDeps { return m.deps; }
 
+/** Same roster the dedicated server fields - loadout picks the weapon
+ *  by engagement range instead of one generic bolt, and the kit picks
+ *  the body (botClassForLoadout) so the class gate never arms an
+ *  offline bot with contraband guns. Same perk roll the server roster
+ *  makes - kit fields weapons, perk table fields the person; class
+ *  derives after the roll. Instagib rooms field the same forced kit
+ *  the server roster does: railgun everywhere, hook belt, light frame,
+ *  no alternates to adapt into. Gun game: rung 0 weapon in every slot,
+ *  hook belt, no perk force - skill/perk stay live picks like the
+ *  server roster. */
+function rollKit(deps: BotsDeps, kitIdx: number, wildcard: boolean, insta: boolean | undefined, gg: boolean | undefined): { lo: BotLoadout; cls: ArmorClass } {
+  const base = wildcard ? rollWildcard(botRand) : BOT_LOADOUTS[kitIdx]!;
+  let lo: BotLoadout;
+  if (insta) {
+    lo = { perk: 'jumpstart', near: WeaponType.Railgun, mid: WeaponType.Railgun, far: WeaponType.Railgun, belt: WeaponType.Hook, side: WeaponType.Railgun };
+  } else if (gg) {
+    lo = { perk: rollBotPerk(base, botRand), near: gunGameWeapon(0, deps.world.igun === true), mid: gunGameWeapon(0, deps.world.igun === true), far: gunGameWeapon(0, deps.world.igun === true), side: gunGameWeapon(0, deps.world.igun === true), belt: WeaponType.Hook };
+  } else {
+    lo = Object.assign({}, base, {perk: rollBotPerk(base, botRand)});
+  }
+  let cls: ArmorClass;
+  if (insta) {cls = 'light';}
+  else if (deps.world.igun === true) {cls = igunChassis(gunGameWeapon(0, true));}
+  else {cls = botClassForLoadout(lo);}
+  return { lo, cls };
+}
+
+/** Q-skill: same per-class pool the server roster rolls - lights favor
+ *  mobility teleports, heavies the dive/endurance. */
+function rollSkill(insta: boolean | undefined, cls: ArmorClass): NonNullable<GameBot['skillId']> {
+  if (insta) {return 'blink';}
+  if (cls === 'light') {return botRand() < 0.6 ? 'blink' : 'dash';}
+  if (cls === 'heavy') {return botRand() < 0.5 ? 'slam' : 'medkit';}
+  return (['dash', 'bounce', 'warp', 'shield'] as const)[Math.floor(botRand() * 4)]!;
+}
+
 
 
 export class TeamBots {
@@ -135,6 +171,14 @@ export class TeamBots {
   // botSheep.ts - rates mirror the server meter.
   sheep = new SheepMeter({ warn: (m): void => this.deps.logger.warn(m) });
 
+  /** Same roster the dedicated server fields - loadout picks the weapon
+   *  by engagement range instead of one generic bolt, and the kit picks
+   *  the body (botClassForLoadout) so the class gate never arms an
+   *  offline bot with contraband guns. Same perk roll the server roster
+   *  makes - kit fields weapons, perk table fields the person; class
+   *  derives after the roll. Instagib rooms field the same forced kit
+   *  the server roster does: railgun everywhere, hook belt, light frame,
+   *  no alternates to adapt into. */
   constructor(
     readonly deps: BotsDeps,
     readonly hooks: BotHooks,
@@ -187,35 +231,12 @@ export class TeamBots {
         // never arms an offline bot with contraband guns.
         const kitIdx = (ni - 1) % BOT_LOADOUTS.length;
         const wildcard = botRand() < 0.125;
-        const base = wildcard ? rollWildcard(botRand) : BOT_LOADOUTS[kitIdx]!;
-        // Same perk roll the server roster makes - kit fields weapons,
-        // perk table fields the person; class derives after the roll.
-        // Instagib rooms field the same forced kit the server roster does:
-        // railgun everywhere, hook belt, light frame, no alternates to adapt into.
         const insta = deps.world.instagib;
         const gg = deps.world.gungame;
-        let lo: BotLoadout;
-        if (insta) {
-          lo = { perk: 'jumpstart', near: WeaponType.Railgun, mid: WeaponType.Railgun, far: WeaponType.Railgun, belt: WeaponType.Hook, side: WeaponType.Railgun };
-        } else if (gg) {
-          // Gun game: rung 0 weapon in every slot, hook belt, no perk
-          // force - skill/perk stay live picks like the server roster.
-          lo = { perk: rollBotPerk(base, botRand), near: gunGameWeapon(0, deps.world.igun === true), mid: gunGameWeapon(0, deps.world.igun === true), far: gunGameWeapon(0, deps.world.igun === true), side: gunGameWeapon(0, deps.world.igun === true), belt: WeaponType.Hook };
-        } else {
-          lo = Object.assign({}, base, {perk: rollBotPerk(base, botRand)});
-        }
-        let cls: ArmorClass;
-        if (insta) {cls = 'light';}
-        else if (deps.world.igun === true) {cls = igunChassis(gunGameWeapon(0, true));}
-        else {cls = botClassForLoadout(lo);}
+        const { lo, cls } = rollKit(deps, kitIdx, wildcard, insta, gg);
         const bot = new GameBot(scene, name, team === 'alpha' ? 'alpha' : 'bravo', spawn, terrain, cls);
         bot.setLoadout(lo);
-        // Q-skill: same per-class pool the server roster rolls - lights
-        // favor mobility teleports, heavies the dive/endurance.
-        if (insta) {bot.skillId = 'blink';}
-        else if (cls === 'light') {bot.skillId = botRand() < 0.6 ? 'blink' : 'dash';}
-        else if (cls === 'heavy') {bot.skillId = botRand() < 0.5 ? 'slam' : 'medkit';}
-        else {bot.skillId = (['dash', 'bounce', 'warp', 'shield'] as const)[Math.floor(botRand() * 4)]!;}
+        bot.skillId = rollSkill(insta, cls);
         if (insta || gg) {bot.loadoutAlts = {};}
         else {bot.loadoutAlts = wildcard ? WILDCARD_SLOTS : BOT_ALT_SLOTS[kitIdx];}
         // The spawn pick is skill-weighted, not flat - the brain's own
@@ -313,24 +334,7 @@ export class TeamBots {
     for (const b of this.bots) {if (!b.isDead) {others.push(b.position);}}
     others.push(player.pos);
     const bodies = this.bodyScratch;
-    // Pooled per index - length is only trimmed at the end, so entries
-    // survive between frames and reuse kills ~3 allocs/bot/frame (the
-    // literal plus classCapsule's fresh object per call).
-    let bn = 0;
-    for (const b of this.bots) {
-      if (b.isDead) {continue;}
-      const cap = classCapsule(b.armorClass);
-      const e = bodies[bn] ?? (bodies[bn] = {} as BodyCapsule);
-      e.id = b.playerId; e.x = b.position.x; e.y = b.position.y; e.z = b.position.z;
-      e.h = cap.eye; e.mass = classMass(b.armorClass); e.r = cap.radius; e.vx = b.vel.x; e.vz = b.vel.z;
-bn += 1;
-    }
-    const pst = CLASS_STATS[player.appliedClass];
-    const le = bodies[bn] ?? (bodies[bn] = {} as BodyCapsule);
-    le.id = 'local'; le.x = player.pos.x; le.y = player.pos.y; le.z = player.pos.z;
-    le.h = pst.eyeHeight; le.mass = pst.mass; le.r = pst.radius; le.vx = player.vel.x; le.vz = player.vel.z;
-bn += 1;
-    bodies.length = bn;
+    this.fillCapsules(player, bodies);
     this.tickBots(dt, others, bodies);
     this.ctf?.update(dt);
     this.rabbit?.update(dt, this.collectors(), (id): THREE.Vector3 | null => this.posOf(id), (id): void => this.holdPoint(id));
@@ -339,31 +343,57 @@ bn += 1;
     this.wd.step(dt, this.bots);
     syncLocalTeam(this);
     if (this.mode === 'headhunt') {this.headhuntBadges(); this.headhuntDrip(dt);}
+    this.tickMatchEnd();
+  }
+
+  /** Pooled per index - length is only trimmed at the end, so entries
+   *  survive between frames and reuse kills ~3 allocs/bot/frame (the
+   *  literal plus classCapsule's fresh object per call). */
+  private fillCapsules(player: ReturnType<BotsDeps['lazyPlayer']>, bodies: BodyCapsule[]): void {
+    let bn = 0;
+    for (const b of this.bots) {
+      if (b.isDead) {continue;}
+      const cap = classCapsule(b.armorClass);
+      const e = bodies[bn] ?? (bodies[bn] = {} as BodyCapsule);
+      e.id = b.playerId; e.x = b.position.x; e.y = b.position.y; e.z = b.position.z;
+      e.h = cap.eye; e.mass = classMass(b.armorClass); e.r = cap.radius; e.vx = b.vel.x; e.vz = b.vel.z;
+      bn += 1;
+    }
+    const pst = CLASS_STATS[player.appliedClass];
+    const le = bodies[bn] ?? (bodies[bn] = {} as BodyCapsule);
+    le.id = 'local'; le.x = player.pos.x; le.y = player.pos.y; le.z = player.pos.z;
+    le.h = pst.eyeHeight; le.mass = pst.mass; le.r = pst.radius; le.vx = player.vel.x; le.vz = player.vel.z;
+    bn += 1;
+    bodies.length = bn;
+  }
+
+  /** Win/over machinery: detect the winner once, pin the standings
+   *  window (unless the player already had it open - auto-shown means
+   *  auto-dismissed only), reset the match after the 10s board. */
+  private tickMatchEnd(): void {
     if (!this.over) {
       const w = this.conquestWin ?? clockWin(this) ?? checkWin(this);
-      if (w) {
-        this.over = w;
-        this.hooks.remoteKillFeed(winText(this, w) + (this.flagrun?.statsLine() ?? ''));
-        sfx.pickup();
-        // Standings window - pin the board unless the player already
-        // had it open, so auto-shown means auto-dismissed only.
-        const hud = this.deps.lazyHud();
-        hud.setScoreboardCountdown?.(10);
-        if (!hud.scoreboardVisible) {
-          hud.setScoreboardVisible?.(true);
-          this.sbAutoShown = true;
-        }
-        this.notice('gg', 'match');
-        this.overAt = performance.now();
+      if (!w) {return;}
+      this.over = w;
+      this.hooks.remoteKillFeed(winText(this, w) + (this.flagrun?.statsLine() ?? ''));
+      sfx.pickup();
+      const hud = this.deps.lazyHud();
+      hud.setScoreboardCountdown?.(10);
+      if (!hud.scoreboardVisible) {
+        hud.setScoreboardVisible?.(true);
+        this.sbAutoShown = true;
       }
-    } else if (performance.now() - this.overAt > 10_000) {
-      this.deps.lazyHud().setScoreboardCountdown?.(null);
-      if (this.sbAutoShown) {
-        this.sbAutoShown = false;
-        this.deps.lazyHud().setScoreboardVisible?.(false);
-      }
-      resetMatch(this);
+      this.notice('gg', 'match');
+      this.overAt = performance.now();
+      return;
     }
+    if (performance.now() - this.overAt <= 10_000) {return;}
+    this.deps.lazyHud().setScoreboardCountdown?.(null);
+    if (this.sbAutoShown) {
+      this.sbAutoShown = false;
+      this.deps.lazyHud().setScoreboardVisible?.(false);
+    }
+    resetMatch(this);
   }
 
   overAt = 0; // public - botMatch writes it via the host interface
@@ -587,12 +617,19 @@ bn += 1;
     { pos: THREE.Vector3; infiltrating?: boolean; running?: boolean; flagsHome?: boolean; posted?: number; kout?: boolean;
       thief?: { id: string; pos: THREE.Vector3; vel: THREE.Vector3 } | null } | null): void {
     const rabbitGoal = this.rabbit?.goalFor(bot.playerId, (id): THREE.Vector3 | null => this.posOf(id)) ?? null;
+    this.seedObjectiveCtx(ctx, info, rabbitGoal);
+    ctx.flagPos = this.flagPosFor(bot, info);
+  }
+
+  /** Direct objective channels - the nullish defaults mirror the wire
+   *  senses' absent-info baseline. Rabbit hunters get the server's
+   *  runner commitment - the flag outranks combat/hunt senses. Without
+   *  this they only crash it inside 40m, which read as "bots don't care
+   *  about the flag". */
+  private seedObjectiveCtx(ctx: Parameters<GameBot['think']>[1], info: Parameters<TeamBots['applyObjective']>[2], rabbitGoal: THREE.Vector3 | null): void {
     ctx.objective = info?.pos ?? rabbitGoal;
     ctx.infiltrating = info?.infiltrating ?? false;
     ctx.running = info?.running ?? rabbitGoal !== null;
-    // Rabbit hunters get the server's runner commitment - the flag
-    // outranks combat/hunt senses. Without this they only crash it
-    // inside 40m, which read as "bots don't care about the flag".
     ctx.runner = rabbitGoal !== null;
     ctx.wave = false;
     ctx.marshal = false;
@@ -600,12 +637,15 @@ bn += 1;
     ctx.thief = info?.thief ? { id: info.thief.id, pos: info.thief.pos, vel: info.thief.vel, alive: true } : null;
     ctx.flagsHome = info?.flagsHome ?? false;
     ctx.kout = info?.kout ?? false;
-    let flagTeam: string | null = null;
-    if (this.ctf && bot.team) {
-      flagTeam = bot.team;
-      if (!info?.running && info?.infiltrating) {flagTeam = bot.team === 'alpha' ? 'bravo' : 'alpha';}
-    }
-    ctx.flagPos = flagTeam ? this.ctf!.flagPos(flagTeam, false) ?? null : null;
+  }
+
+  /** Which flag the brain should read: own team's stand normally, the
+   *  enemy's when infiltrating without the runner commitment. */
+  private flagPosFor(bot: GameBot, info: Parameters<TeamBots['applyObjective']>[2]) {
+    if (!this.ctf || !bot.team) {return null;}
+    let flagTeam: string = bot.team;
+    if (!info?.running && info?.infiltrating) {flagTeam = bot.team === 'alpha' ? 'bravo' : 'alpha';}
+    return this.ctf.flagPos(flagTeam, false) ?? null;
   }
 
   /** Sense fields that don't depend on the objective info - wildlife,
@@ -732,16 +772,10 @@ bn += 1;
 
   /** Lobby scan behind heroOf: strongest enemy K/D + pos + the top
    *  kill count (the FFA leader mark the kill-gap measures). */
-  private menaceScan(bot: GameBot, teams: boolean, other: string): { menace: number; pos?: { x: number; y: number; z: number }; topKills: number; foeTeamKills: number; myTeamKills: number; hp?: number } {
+  private scanBotMenace(bot: GameBot, teams: boolean, other: string, kdOf: (id: string) => number): { menace: number; pos?: { x: number; y: number; z: number }; topKills: number; foeTeamKills: number; myTeamKills: number; hp?: number } {
     const w = this.deps.world;
-    const kdOf = (id: string): number => Math.tanh(((w.killCounts.get(id) ?? 0) - (w.deathCounts.get(id) ?? 0)) / 4);
     let menace = 0, pos: { x: number; y: number; z: number } | undefined;
     let topKills = 0, foeTeamKills = 0, myTeamKills = 0, hp: number | undefined;
-    const player = this.deps.lazyPlayer();
-    if (!player.isDead && (teams ? this.playerTeam === other : true)) {
-      menace = Math.max(0, kdOf('local')); ({ pos } = player); hp = player.health;
-      topKills = w.killCounts.get('local') ?? 0;
-    } else if (teams && this.playerTeam === bot.team) {myTeamKills += w.killCounts.get('local') ?? 0;}
     for (const b of this.bots) {
       if (b === bot || b.isDead) {continue;}
       if (teams && b.team !== other) {myTeamKills += w.killCounts.get(b.playerId) ?? 0; continue;}
@@ -751,6 +785,21 @@ bn += 1;
       if (m > menace) {menace = m; pos = b.position; hp = b.botHp;}
     }
     return { menace, pos, topKills, foeTeamKills, myTeamKills, hp };
+  }
+
+  private menaceScan(bot: GameBot, teams: boolean, other: string): { menace: number; pos?: { x: number; y: number; z: number }; topKills: number; foeTeamKills: number; myTeamKills: number; hp?: number } {
+    const w = this.deps.world;
+    const kdOf = (id: string): number => Math.tanh(((w.killCounts.get(id) ?? 0) - (w.deathCounts.get(id) ?? 0)) / 4);
+    const scan = this.scanBotMenace(bot, teams, other, kdOf);
+    const player = this.deps.lazyPlayer();
+    if (!player.isDead && (teams ? this.playerTeam === other : true)) {
+      // Player wins ties: the original seeded pos/hp from the player
+      // unconditionally and bots only overrode on strictly-greater menace.
+      const pm = Math.max(0, kdOf('local'));
+      if (pm >= scan.menace) { scan.menace = pm; scan.pos = player.pos; scan.hp = player.health; }
+      scan.topKills = Math.max(scan.topKills, w.killCounts.get('local') ?? 0);
+    } else if (teams && this.playerTeam === bot.team) {scan.myTeamKills += w.killCounts.get('local') ?? 0;}
+    return scan;
   }
 
   /** Rally channel = live teammates (incl. the local player). Team
@@ -777,6 +826,31 @@ bn += 1;
   /** Bot spawn point - spec teamSpawns/spawns when a map authored them
    *  (with a jitter so a stack doesn't overlap), else the legacy ±50m
    *  ring around the player. FFA pseudo-teams fall through to 'spawns'. */
+  /** Enemy clearance - the shared pool means alpha and bravo can draw
+   *  the same anchor, which is a spawn-kill, not a spawn. Same rule the
+   *  server's spawnPicker scores on: random among anchors with a
+   *  live-foe buffer; if every draw is camped, take the safest instead
+   *  of feeding a camper. */
+  private pickSpawnAnchor(pool: readonly { x: number; y: number; z: number }[], team: string): { x: number; y: number; z: number } {
+    const foes: { x: number; z: number }[] = [];
+    const lp = this.deps.lazyPlayer();
+    if (!lp.isDead && this.teamOf.get('local') !== team) {foes.push(lp.pos);}
+    for (const ob of this.bots) {
+      if (ob.isDead) {continue;}
+      if (team !== 'ffa' && ob.team === team) {continue;}
+      foes.push(ob.position);
+    }
+    const clear = (p: { x: number; z: number }): number => {
+      let m = Infinity;
+      for (const f of foes) {const d = Math.hypot(p.x - f.x, p.z - f.z); if (d < m) {m = d;}}
+      return m === Infinity ? 1e9 : m;
+    };
+    let p = pool[Math.floor(simRand() * pool.length)]!;
+    for (let i = 0; i < 4 && clear(p) < 40; i += 1) {p = pool[Math.floor(simRand() * pool.length)]!;}
+    if (clear(p) < 40) {for (const q of pool) {if (clear(q) > clear(p)) {p = q;}}}
+    return p;
+  }
+
   spawnSpot(team: string): THREE.Vector3 {
     const terrain = this.deps.lazyTerrain();
     const rings = this.nodeSpawns?.[team as TeamId];
@@ -795,27 +869,7 @@ bn += 1;
       return Number.isFinite(g) ? g : 0;
     };
     if (pool?.length) {
-      // Enemy clearance - the shared pool means alpha and bravo can
-      // draw the same anchor, which is a spawn-kill, not a spawn. Same
-      // rule the server's spawnPicker scores on: random among anchors
-      // with a live-foe buffer; if every draw is camped, take the
-      // safest instead of feeding a camper.
-      const foes: { x: number; z: number }[] = [];
-      const lp = this.deps.lazyPlayer();
-      if (!lp.isDead && this.teamOf.get('local') !== team) {foes.push(lp.pos);}
-      for (const ob of this.bots) {
-        if (ob.isDead) {continue;}
-        if (team !== 'ffa' && ob.team === team) {continue;}
-        foes.push(ob.position);
-      }
-      const clear = (p: { x: number; z: number }): number => {
-        let m = Infinity;
-        for (const f of foes) {const d = Math.hypot(p.x - f.x, p.z - f.z); if (d < m) {m = d;}}
-        return m === Infinity ? 1e9 : m;
-      };
-      let p = pool[Math.floor(simRand() * pool.length)]!;
-      for (let i = 0; i < 4 && clear(p) < 40; i += 1) {p = pool[Math.floor(simRand() * pool.length)]!;}
-      if (clear(p) < 40) {for (const q of pool) {if (clear(q) > clear(p)) {p = q;}}}
+      const p = this.pickSpawnAnchor(pool, team);
       const jx = (simRand() - 0.5) * 8, jz = (simRand() - 0.5) * 8;
       return new THREE.Vector3(p.x + jx, Math.max(p.y, floorAt(p.x + jx, p.z + jz) + EYE), p.z + jz);
     }
