@@ -77,12 +77,21 @@ try {
   // Standing leak regression: geo count must plateau once pools warm.
   // Linear growth past the first minute is the 2026-11-27 fingerprint.
   if (geoSeries.length > 6) {
-    const base = geoSeries.filter(([t]) => t <= 60);
-    const b0 = base.length > 0 ? base[base.length - 1]![1] : geoSeries[0]![1];
+    // Slope across the second half, not endpoint-vs-baseline: pools fill
+    // to high-water mark in the first minutes (legit), a leak is what
+    // keeps climbing AFTER that. Regression-fit the tail half.
     const tEnd = geoSeries[geoSeries.length - 1]!;
-    const growth = (tEnd[1] - b0) / Math.max(1, tEnd[0] - 60);
-    const verdict = growth > 0.5 ? `LEAK: geo +${growth.toFixed(1)}/sec after warmup` : `geo stable (${growth.toFixed(2)}/sec)`;
-    console.log(`=== leakcheck: ${verdict} (${b0} -> ${tEnd[1]})`);
+    const half = geoSeries.filter(([t]) => t >= tEnd[0] / 2);
+    let slope = 0;
+    if (half.length > 4) {
+      const xm = half.reduce((a, [t]) => a + t, 0) / half.length;
+      const ym = half.reduce((a, [, g]) => a + g, 0) / half.length;
+      let num = 0; let den = 0;
+      for (const [t, g] of half) {num += (t - xm) * (g - ym); den += (t - xm) * (t - xm);}
+      slope = den > 0 ? num / den : 0;
+    }
+    const verdict = slope > 0.3 ? `LEAK: geo +${slope.toFixed(2)}/sec across second half` : `geo plateaus (${slope.toFixed(2)}/sec tail slope)`;
+    console.log(`=== leakcheck: ${verdict} (end ${tEnd[1]})`);
   }
   // Leak attribution diff: snapshot the per-callsite net table at soak end
   // minus the t+60 baseline - one-time constructors cancel out, only
