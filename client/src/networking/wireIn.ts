@@ -563,12 +563,12 @@ dropCensus.total += 1;
     },
   };
 
-  private handleGameState(data: Extract<ServerMessage, { type: 'gameState' }>): void {
-    performance.mark('load:gameStateArrived');
-    // A new gameState means a new room instance - both seq spaces
-    // restart at 1 (hitSeq and tickSeq are per-room), so the prior
-    // room's high watermarks must not gate it. A room hop without
-    // reconnect would otherwise freeze every remote for the session.
+  /** Room-epoch reset: a new gameState means a new room instance - both
+   *  seq spaces restart at 1 (hitSeq/tickSeq are per-room), so the prior
+   *  room's high watermarks must not gate it. A room hop without reconnect
+   *  would otherwise freeze every remote for the session. False = protocol
+   *  mismatch, the caller aborts the rest of the handshake. */
+  private resetRoomEpoch(data: Extract<ServerMessage, { type: 'gameState' }>): boolean {
     this.lastHitSeq = 0;
     this.lastTickSeq = -1;
     this.pendingMissed.clear();
@@ -577,7 +577,7 @@ dropCensus.total += 1;
     serverStamp.version = data.serverVersion ?? '?';
     serverStamp.build = data.serverBuild ?? 'dev';
     const serverProto = data.protocolVersion ?? 0;
-    if (!this.checkProtocol(serverProto)) {return;}
+    if (!this.checkProtocol(serverProto)) {return false;}
     try { sessionStorage.removeItem('fps-proto-reload'); } catch { /* no budget to reset */ } // clean connect - reset the budget
     // pv did its one job (bust the CDN's stale bundle on the mismatch
     // reload) - drop it from the bar so /s/ links stay clean.
@@ -604,6 +604,16 @@ dropCensus.total += 1;
     logger.warn(`gameState wids=${data.wireIds === undefined ? 'ABSENT' : Object.keys(data.wireIds).length} room=${String(data.room)}`);
     this.drainPendingWidEvents();
     this.h.remoteReset(data.players);
+    return true;
+  }
+
+  private handleGameState(data: Extract<ServerMessage, { type: 'gameState' }>): void {
+    performance.mark('load:gameStateArrived');
+    // A new gameState means a new room instance - both seq spaces
+    // restart at 1 (hitSeq and tickSeq are per-room), so the prior
+    // room's high watermarks must not gate it. A room hop without
+    // reconnect would otherwise freeze every remote for the session.
+    if (!this.resetRoomEpoch(data)) {return;}
     // Seat is (re)established - replay fire intents a dead lane may have
     // lost. Server dedupes by shotId, so a shot that DID land is a no-op.
     this.h.replayFireIntents(data.room, data.udp, data.localPlayerState?.isDead === true);
