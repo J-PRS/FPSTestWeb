@@ -51,7 +51,7 @@ import { AoeGizmo } from '../../effects/aoeGizmo.js';
 
 import { urlParams } from '../../core/params.js';
 
-import { processProjectileExplosion, type CombatCtx, type CombatDeps } from '../combat.js';
+import type { CombatCtx, CombatDeps } from './types.js';
 
 import type { Targetable } from '../../entities/balls.js';
 import type { RemotePlayer } from '../../entities/RemotePlayer.js';
@@ -775,7 +775,7 @@ export function spawnImpactEffect(c: CombatCtx, p: Projectile): void {
 
   const { claimLegal, sendAOE } = resolveBlastClaim(c, p, blastPos, weaponType, networkManager);
 
-  processProjectileExplosion(c, {
+  c.processExplosion({
 
     pos: blastPos,
 
