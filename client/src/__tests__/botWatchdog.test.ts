@@ -83,7 +83,7 @@ describe('BotWatchdog', (): void => {
     expect(b.velocity.y).toBeCloseTo(6, 1);
     b.velocity.set(0, 0, 0);
     stepN(wd, [b], 13); // window 3 closes: teleport toward lastDest
-    const dist = Math.hypot(p.x - 0, p.z - 0);
+    const dist = Math.hypot(Number(p.x), Number(p.z));
     expect(dist).toBeGreaterThan(9); // stepped ~14m toward (100,100)
     expect(p.y).toBeCloseTo(5.5, 1); // ground snap + 0.5 via injected groundAt
   });

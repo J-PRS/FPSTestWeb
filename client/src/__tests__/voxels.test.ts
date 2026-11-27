@@ -49,7 +49,7 @@ describe('meshSurfaceNets', () => {
       const cx = e1y * e2z - e1z * e2y, cy = e1z * e2x - e1x * e2z, cz = e1x * e2y - e1y * e2x;
       const dot = cx * m.normals[i0 * 3] + cy * m.normals[i0 * 3 + 1] + cz * m.normals[i0 * 3 + 2];
       total += 1;
-      if (dot >= 0) agree += 1;
+      if (dot >= 0) {agree += 1;}
     }
     expect(agree / total).toBeGreaterThan(0.95);
   });

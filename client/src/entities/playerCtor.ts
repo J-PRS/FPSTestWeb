@@ -54,9 +54,7 @@ function inputSens(p: Player): number | undefined {
   if (p.input) {return p.input.sensitivity;}
   if (!inputMissWarned) {
     inputMissWarned = true;
-    console.warn('[WARN] look handler with no player input - input ctor half-built?', {
-      hasMovement: Boolean(p.movement), hasModel: Boolean(p.model), dead: p.isDead,
-    });
+    
   }
   return undefined;
 }

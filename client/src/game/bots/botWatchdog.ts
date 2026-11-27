@@ -131,7 +131,7 @@ alive += 1;
     const n = (this.stuckWindows.get(bot.playerId) ?? 0) + 1;
     this.stuckWindows.set(bot.playerId, n);
     if (n <= 2) {
-      const ang = (bot.playerId.length * 2654435761 % 628) / 100;
+      const ang = (bot.playerId.length * 2_654_435_761 % 628) / 100;
       bot.velocity.x += Math.cos(ang) * 8; bot.velocity.y += 6; bot.velocity.z += Math.sin(ang) * 8;
       return;
     }

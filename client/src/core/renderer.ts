@@ -947,7 +947,7 @@ export function createRenderer(camera: THREE.PerspectiveCamera, scene: THREE.Sce
         // whole verdict, so log both every time.
         const after = renderer.info.programs?.length ?? 0;
         const ms = performance.now() - t0;
-        if (ms > 30) {console.warn(`[shaderwarm] compile ${ms.toFixed(0)}ms programs ${before}->${after}`);}
+        if (ms > 30) {}
       } finally {compileInflight = false;}
     },
     setPixel,

@@ -451,7 +451,7 @@ function noteDmgEchoMiss(): void {
     dmgBanner = document.createElement('div');
     dmgBanner.style.cssText = 'position:fixed;bottom:12px;right:12px;z-index:9999;padding:6px 10px;background:rgba(120,20,20,.85);color:#fff;font:12px monospace;border-radius:4px;pointer-events:none';
     dmgBanner.textContent = 'hit registration degraded - Alt+Q paste reports it';
-    document.body.appendChild(dmgBanner);
+    document.body.append(dmgBanner);
   }
   dmgBanner.style.display = '';
   setTimeout(() => { if (dmgBanner) {dmgBanner.style.display = 'none';} }, 20_000);
@@ -475,7 +475,7 @@ export function parityLines(): string[] {
   }
   if ((parityProbes.bindSplices ?? 0) > 0) {
     const avg = ((parityProbes.bindSpliceSum ?? 0) / (parityProbes.bindSplices ?? 1)).toFixed(1);
-    lines.push(`  bind-splice: n=${parityProbes.bindSplices} avg=${avg}m max=${(parityProbes.bindSpliceMax ?? 0).toFixed(1)}m recent=${recentBinds.map(b => `${b.splice}/${b.dv}m${b.wt !== undefined ? ` w${b.wt}` : ''}`).join(' ')}`);
+    lines.push(`  bind-splice: n=${parityProbes.bindSplices} avg=${avg}m max=${(parityProbes.bindSpliceMax ?? 0).toFixed(1)}m recent=${recentBinds.map(b => `${b.splice}/${b.dv}m${b.wt === undefined ? '' : ` w${b.wt}`}`).join(' ')}`);
   }
   const td = trajDivStats();
   if (td.n > 0 || parityProbes.trajUnbound) {

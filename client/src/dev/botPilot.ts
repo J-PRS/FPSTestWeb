@@ -94,7 +94,7 @@ export function startBotPilot(deps: PilotDeps): () => void {
   let coverRot = 0;
   let coverArmed = true;
   let kitRot = 0;
-  let kitNextAt = performance.now() + 20000;
+  let kitNextAt = performance.now() + 20_000;
 
   const think = (): void => {
     const p = player;
@@ -139,7 +139,7 @@ export function startBotPilot(deps: PilotDeps): () => void {
     // the slots swap at the next draw, no respawn needed. Only while no
     // class swap is banked (edits would land in the pending kit instead).
     if (performance.now() >= kitNextAt && !p.armory.pendingLoadout) {
-      kitNextAt = performance.now() + 30000 + Math.random() * 15000;
+      kitNextAt = performance.now() + 30_000 + Math.random() * 15_000;
       kitRot += 1;
       rotateKit(p, p.appliedClass, kitRot);
     }

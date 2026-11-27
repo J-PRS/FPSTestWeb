@@ -155,6 +155,6 @@ export async function wireDebugTools(c: DevToolsCtx): Promise<void> {
     const net = new Map<string, number>();
     for (const [k, n] of geoSigs) {net.set(k, n);}
     for (const [k, n] of geoNet) {net.set(k, (net.get(k) ?? 0) + n);}
-    return Object.fromEntries([...net.entries()].filter(([, n]): boolean => n > 4).sort((a, b): number => b[1] - a[1]).slice(0, 20));
+    return Object.fromEntries([...net.entries()].filter(([, n]): boolean => n > 4).toSorted((a, b): number => b[1] - a[1]).slice(0, 20));
   };
 }

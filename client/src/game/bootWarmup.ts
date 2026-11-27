@@ -29,7 +29,7 @@ function progLabel(cacheKey: string | undefined): string {
   if (!cacheKey) {return '?';}
   const first = cacheKey.slice(0, cacheKey.indexOf(','));
   const last = cacheKey.slice(cacheKey.lastIndexOf(',') + 1);
-  const tail = last.length < 40 ? last : last.slice(0, 37) + '~';
+  const tail = last.length < 40 ? last : `${last.slice(0, 37)  }~`;
   return `${first}:${tail}`;
 }
 

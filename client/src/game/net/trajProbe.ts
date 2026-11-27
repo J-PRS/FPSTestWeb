@@ -1,6 +1,6 @@
 /** Owned-shell death measurement: contact snap + replica-vs-fate
  *  divergence probe. Extracted from projectiles.ts (size ceiling). */
-import { Projectile } from '../../projectiles/Projectile.js';
+import type { Projectile } from '../../projectiles/Projectile.js';
 import { GRAVITY } from '../../../../shared/movement.js';
 import { parityMiss } from '../parity.js';
 import type { NetCtx } from './ctx.js';
