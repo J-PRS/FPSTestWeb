@@ -77,7 +77,8 @@ function prefetchAtlas(variant: string): Promise<THREE.BufferGeometry | null> {
     // One merged bake: players_atlas.glb carries every variant's mesh
     // named by variant - shared accessor pool + one fetch, and a single
     // compression stream across similar vertex data (the gzip win).
-    p = loadGlbOrMain(mkGltfLoader(), '/assets/models/players_atlas.glb').then(async (g): Promise<THREE.BufferGeometry | null> => {
+    p = (async (): Promise<THREE.BufferGeometry | null> => {
+      const g = await loadGlbOrMain(mkGltfLoader(), '/assets/models/players_atlas.glb');
       const geo = g.scene.getObjectByName(variant) as THREE.Mesh | undefined;
       if (!geo?.geometry) {return null;}
       const bg = geo.geometry;
@@ -126,7 +127,7 @@ function prefetchAtlas(variant: string): Promise<THREE.BufferGeometry | null> {
       _atlasGeoCache.set(variant, bg);
       performance.mark(`load:atlasBaked:${variant}`);
       return bg;
-    }).catch((): null => null);
+    })().catch((): null => null);
     _atlasPrefetch.set(variant, p);
   }
   return p;
@@ -266,6 +267,14 @@ export class PlayerModel {
   // the inverse material swap so they don't read identical.
   readonly mannRev: boolean;
 
+  /** Every instance waits on the shared per-URL bake - not just the one
+   *  that started it - or clones made mid-bake stay matte. */
+  private rearmAfterBake(url: string): void {
+    gunmetalBake.get(url)!.then((): void => {
+      if (!this._disposed) {this.model?.traverse((o): void => { if ((o as THREE.Mesh).isMesh) {this.mats.rearm(o as THREE.Mesh);}});}
+    }).catch((): void => {});
+  }
+
   constructor(scene: THREE.Scene, variant?: PlayerModelVariant, mannRev = false) {
     this.scene = scene;
     this.variant = variant ?? (urlParams.get('model') === 'mannequin' ? 'mannequin' : 'robot');
@@ -375,13 +384,7 @@ export class PlayerModel {
           }) }, mann, knight);
           performance.mark(`load:modelSetupDone:${this.variant}`);
           resolve();
-          if (gunmetal) {
-            // Every instance waits on the shared per-URL bake - not just the
-            // one that started it - or clones made mid-bake stay matte.
-            gunmetalBake.get(url)!.then((): void => {
-              if (!this._disposed) {this.model?.traverse((o): void => { if ((o as THREE.Mesh).isMesh) {this.mats.rearm(o as THREE.Mesh);}});}
-            }).catch((): void => {});
-          }
+          if (gunmetal) {this.rearmAfterBake(url);}
         return; },
         (error): void => {
           // A dev-server restart (or any transient fetch failure) must not
