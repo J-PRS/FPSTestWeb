@@ -98,7 +98,10 @@ export async function wireDebugTools(c: DevToolsCtx): Promise<void> {
   // per-type created-minus-disposed count - the leak fingerprint without
   // heap snapshots. window.__geoCensus() = live count per geometry type.
   const geoCreated = new Map<string, number>();
-  const geoStacks = new Map<string, string[]>();
+  // Signature-counted creation attribution: every geometry creation pays
+  // one stack format (~microseconds vs the vertex-array alloc it shadows)
+  // so the leak names its owner by COUNT, not by lucky sampling.
+  const geoSigs = new Map<string, number>();
   const geoDisposed = new Map<string, number>();
   const THREE = await import('three');
   const geoSeen = new WeakSet<THREE.BufferGeometry>();
@@ -111,12 +114,13 @@ export async function wireDebugTools(c: DevToolsCtx): Promise<void> {
       // Every 97th instance, not the first N - boot-time creators
       // (terrain, viewmodel) would otherwise fill the sample before the
       // leak's hot period even starts.
-      const n = geoCreated.get(this.type) ?? 0;
-      const arr = geoStacks.get(this.type) ?? [];
-      if (arr.length < 14 && n % 97 === 0) {
-        arr.push((new Error().stack ?? '').split(String.fromCharCode(10)).slice(2, 6).join(' | ').slice(0, 300));
-        geoStacks.set(this.type, arr);
-      }
+      const sig = (new Error().stack ?? '').split(String.fromCharCode(10))
+        .slice(2, 5)
+        .map((f): string => f.replace(/https?:\/\/[^/]+/, '').replace(/\?t=\d+/, '').trim())
+        .join(' | ')
+        .slice(0, 220);
+      const key = `${this.type} @ ${sig}`;
+      geoSigs.set(key, (geoSigs.get(key) ?? 0) + 1);
     }
     return origSetAttr.call(this, name, attr as never);
   } as typeof origSetAttr;
@@ -130,5 +134,6 @@ export async function wireDebugTools(c: DevToolsCtx): Promise<void> {
     for (const [t, n] of geoCreated) {out[t] = n - (geoDisposed.get(t) ?? 0);}
     return out;
   };
-  (window as unknown as { __geoStacks: () => unknown }).__geoStacks = (): unknown => Object.fromEntries(geoStacks);
+  (window as unknown as { __geoStacks: () => unknown }).__geoStacks = (): unknown =>
+    Object.fromEntries([...geoSigs.entries()].sort((a, b): number => b[1] - a[1]).slice(0, 25));
 }
