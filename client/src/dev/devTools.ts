@@ -102,6 +102,8 @@ export async function wireDebugTools(c: DevToolsCtx): Promise<void> {
   // one stack format (~microseconds vs the vertex-array alloc it shadows)
   // so the leak names its owner by COUNT, not by lucky sampling.
   const geoSigs = new Map<string, number>();
+  const geoNet = new Map<string, number>();
+  const geoSigOf = new WeakMap<THREE.BufferGeometry, string>();
   const geoDisposed = new Map<string, number>();
   const THREE = await import('three');
   const geoSeen = new WeakSet<THREE.BufferGeometry>();
@@ -121,12 +123,15 @@ export async function wireDebugTools(c: DevToolsCtx): Promise<void> {
         .slice(0, 220);
       const key = `${this.type} @ ${sig}`;
       geoSigs.set(key, (geoSigs.get(key) ?? 0) + 1);
+      geoSigOf.set(this, key);
     }
     return origSetAttr.call(this, name, attr as never);
   } as typeof origSetAttr;
   const origDisposeGeo = THREE.BufferGeometry.prototype.dispose;
   THREE.BufferGeometry.prototype.dispose = function (this: THREE.BufferGeometry) {
     geoDisposed.set(this.type, (geoDisposed.get(this.type) ?? 0) + 1);
+    const k = geoSigOf.get(this);
+    if (k) {geoNet.set(k, (geoNet.get(k) ?? 0) - 1);}
     return origDisposeGeo.call(this);
   };
   (window as unknown as { __geoCensus: () => Record<string, number> }).__geoCensus = (): Record<string, number> => {
@@ -134,6 +139,11 @@ export async function wireDebugTools(c: DevToolsCtx): Promise<void> {
     for (const [t, n] of geoCreated) {out[t] = n - (geoDisposed.get(t) ?? 0);}
     return out;
   };
-  (window as unknown as { __geoStacks: () => unknown }).__geoStacks = (): unknown =>
-    Object.fromEntries([...geoSigs.entries()].sort((a, b): number => b[1] - a[1]).slice(0, 25));
+  (window as unknown as { __geoStacks: () => unknown }).__geoStacks = (): unknown => {
+    // net per signature = creations - disposes. Positive and climbing = leak owner.
+    const net = new Map<string, number>();
+    for (const [k, n] of geoSigs) {net.set(k, n);}
+    for (const [k, n] of geoNet) {net.set(k, (net.get(k) ?? 0) + n);}
+    return Object.fromEntries([...net.entries()].filter(([, n]): boolean => n > 4).sort((a, b): number => b[1] - a[1]).slice(0, 20));
+  };
 }
