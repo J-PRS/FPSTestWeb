@@ -44,6 +44,9 @@ describe('rosterFuzz - client roster conformance', (): void => {
   beforeEach((): void => { h = makeDeps(); });
 
   for (const seed of [11, 22, 33, 44, 55]) {
+    // Fuzz harness: the chaos loop is a flat op-dispatch by nature; splitting
+    // it into helpers would scatter the op sequence the test exists to show.
+    // oxlint-disable-next-line complexity
     it(`seed ${seed}: membership tracks model through chaos`, (): void => {
       const rnd = lcg(seed);
       const opsSeen = new Set<string>();

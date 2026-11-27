@@ -218,6 +218,9 @@ export class PlayerVisuals {
    *  procedural recoil + muzzle flash under the always-on aim layer - 
    *  the Pistol_Shoot clip only flickers the arms off-aim, so it never
    *  owns the state. */
+  // Grouping the primitives into an options object allocates every frame
+  // (hot pick), and a shared scratch object reads worse than the list.
+  // oxlint-disable-next-line max-params
   private pickAnimState(model: PlayerModel, airborne: boolean, jetting: boolean, shootT: number, speed: number, skiing?: boolean, throwT = 0): AnimationState {
     // A belt/deploy swing outranks EVERYTHING - airborne most of all:
     // in-flight tosses are the common case, and jet/jump + the aim layer
