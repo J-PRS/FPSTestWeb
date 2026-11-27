@@ -53,6 +53,7 @@ try {
       return {
         conn: nm.isConnected(),
         ping: nm.getPing?.() ?? nm.ping ?? -1,
+        loss: nm.getPacketLoss ? Math.round(nm.getPacketLoss() * 10) / 10 : -1,
         players: nm.getPlayers ? nm.getPlayers().size : -1,
         hp: t.player ? Math.round(t.player.health) : -1,
         pos: t.player ? [Math.round(t.player.pos.x), Math.round(t.player.pos.y), Math.round(t.player.pos.z)] : null,
