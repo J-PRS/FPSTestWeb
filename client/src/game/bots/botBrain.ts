@@ -718,20 +718,11 @@ export class GameBot extends RemotePlayer {
 
    *  into the shared MoveSim, keep an honest energy tank on the jets. */
 
-  private locomote(dt: number, _ctx: { terrain: Terrain }, dest: { x: number; y: number; z: number }, move: { ski?: boolean; jet?: boolean; jump?: boolean } | undefined): void {
-
-    const pos = this.position;
-
-    const md = Math.hypot(dest.x - pos.x, dest.z - pos.z);
-
-    // Wrist-speed turn - same slew the server host applies, so an
-
-    // offline bot carves its view around instead of fly-flicking.
-
-    // A bot's yaw is its crosshair (like a human's): while a shot is
-    // live it faces the TARGET, not the destination - a body strafing
-    // sideways while its shots land on you reads as a silent aimbot.
-    // Same rule the server driveMove applies off arsenal.aimPoint.
+  // A bot's yaw is its crosshair (like a human's): while a shot is
+  // live it faces the TARGET, not the destination - a body strafing
+  // sideways while its shots land on you reads as a silent aimbot.
+  // Same rule the server driveMove applies off arsenal.aimPoint.
+  private aimLook(pos: { x: number; y: number; z: number }, dest: { x: number; y: number; z: number }): { look: { x: number; y: number; z: number } | null; wantYaw: number; wantPitch: number } {
     const aimFresh = performance.now() - this.lastAimAt < 1500;
     // Between volleys the trigger is dead but the hunt is live - a
     // duelist keeps their crosshair on the enemy between pulls, so the
@@ -742,24 +733,27 @@ export class GameBot extends RemotePlayer {
     const wantYaw = look
       ? Math.atan2(look.x - pos.x, look.z - pos.z)
       : Math.atan2(dest.x - pos.x, dest.z - pos.z);
-
-    // Head tracks the last aim point like the server drive does - wire
-
-    // pitch is negated (positive looks down), and a disengaged bot eases
-
-    // back to level at the same 5 rad/s slew as the wrist turn.
-
     // Pitched at the MUZZLE (+1.4 over eye) like the server drive -
-
     // shots launch along this dir, so an eye-height solve lofts every
-
-    // shell over the capsule top.
-
+    // shell over the capsule top. Wire pitch is negated (positive looks
+    // down); a disengaged bot eases back to level at the slew rate.
     const wantPitch = look
-
       ? -Math.atan2(look.y - (pos.y + 1.4), Math.hypot(look.x - pos.x, look.z - pos.z))
-
       : 0;
+    return { look, wantYaw, wantPitch };
+  }
+
+  private locomote(dt: number, _ctx: { terrain: Terrain }, dest: { x: number; y: number; z: number }, move: { ski?: boolean; jet?: boolean; jump?: boolean } | undefined): void {
+
+    const pos = this.position;
+
+    const md = Math.hypot(dest.x - pos.x, dest.z - pos.z);
+
+    // Wrist-speed turn - same slew the server host applies, so an
+
+    // offline bot carves its view around instead of fly-flicking.
+
+    const { look, wantYaw, wantPitch } = this.aimLook(pos, dest);
 
     // Human-shaped turn: spring flick + overshoot + settling noise,
 
