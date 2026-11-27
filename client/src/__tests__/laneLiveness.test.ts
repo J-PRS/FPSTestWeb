@@ -59,7 +59,11 @@ describe('lane liveness - inputSync is not proof of life', (): void => {
     // counted gap when the skipped frame arrives a ms late.
     vi.setSystemTime(1000);
     feed(h.nm, { type: 'gameState', players: [], protocolVersion: PROTOCOL_VERSION, room: 'r' } as ServerMessage);
-    const loss = (): number => (h.nm as unknown as { getPacketLoss(): number }).getPacketLoss();
+    // Read the raw gap tracker, not getPacketLoss: the display readout
+    // suppresses the connect-warmup window (boot compile-load reads as
+    // artifactual loss since 2026-11-27) and this test's mocked timeline
+    // lives entirely inside it. Tracker semantics are the subject here.
+    const loss = (): number => (h.nm as unknown as { telemetry: { packetLoss(n: number): number } }).telemetry.packetLoss(Date.now());
     feedBin(h.nm, encodeTickFrame(0, 1, 0, []));
     vi.setSystemTime(1100);
     feedBin(h.nm, encodeTickFrame(0, 3, 0, [])); // seq 2 skipped → counted as missed
