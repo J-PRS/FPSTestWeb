@@ -112,8 +112,6 @@ describe('MoveSim deterministic replay', (): void => {
     // Energy is host-owned (not on MoveSim) - position/velocity sanity
     // and the ground-contact invariant are the sim's own laws.
     // Body can never rest below the terrain surface.
-    if (sim.state.onGround) {
-      expect(pos.y).toBeGreaterThanOrEqual(surf.getHeight(pos.x, pos.z) - 0.5);
-    }
+    expect(!sim.state.onGround || pos.y >= surf.getHeight(pos.x, pos.z) - 0.5).toBe(true);
   });
 });

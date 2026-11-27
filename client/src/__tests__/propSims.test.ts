@@ -48,7 +48,7 @@ describe('shared sim properties', (): void => {
         expect(d).toBeGreaterThanOrEqual(2);
         expect(d).toBeLessThanOrEqual(4);
         expect(lgTickDamage(n + 1)).toBeLessThanOrEqual(d);
-        if (n >= 10) {expect(d).toBe(2);}
+        expect(n < 10 || d === 2).toBe(true);
       },
     ));
   });
@@ -62,7 +62,7 @@ describe('shared sim properties', (): void => {
         expect(gunGameAllows(rung, WeaponType.Hook, igun)).toBe(true);
         // A different ladder's weapon at a far rung must be refused.
         const other = gunGameWeapon(rung + 1, igun);
-        if (other !== w) {expect(gunGameAllows(rung, other, igun)).toBe(false);}
+        expect(other === w || !gunGameAllows(rung, other, igun)).toBe(true);
       },
     ));
   });
@@ -78,7 +78,7 @@ describe('shared sim properties', (): void => {
         expect(r).toBeGreaterThanOrEqual(0);
         expect(r).toBeLessThanOrEqual(resist);
         expect(r === resist || r === 0).toBe(true);
-        if (health >= maxHealth * 0.2) {expect(r).toBe(0);}
+        expect(health < maxHealth * 0.2 || r === 0).toBe(true);
       },
     ));
   });
@@ -104,9 +104,9 @@ describe('shared sim properties', (): void => {
         const c = lgChargeAt(acc, chargeT, now);
         expect(c).toBeGreaterThanOrEqual(0);
         expect(c).toBeLessThanOrEqual(acc);
-        if (elapsed > 0) {expect(c).toBeLessThanOrEqual(lgChargeAt(acc, chargeT, chargeT));}
+        expect(elapsed <= 0 || c <= lgChargeAt(acc, chargeT, chargeT)).toBe(true);
         // Long enough past the stamp, the bank is empty.
-        if (elapsed > acc + 10) {expect(c).toBe(0);}
+        expect(elapsed <= acc + 10 || c === 0).toBe(true);
       },
     ));
   });
@@ -220,9 +220,7 @@ describe('shared sim properties', (): void => {
         const base = roomDirectDamage(wn, false, undefined, false);
         expect(roomDirectDamage(wn, false, undefined, true)).toBeCloseTo(base * IGUN_DIRECT_MULT, 5);
         // instagib is a Railgun-only override - every other weapon is untouched.
-        if (wn !== WeaponType.Railgun) {
-          expect(roomDirectDamage(wn, true)).toBe(base);
-        }
+        expect(wn === WeaponType.Railgun || roomDirectDamage(wn, true) === base).toBe(true);
       },
     ));
   });
@@ -235,7 +233,7 @@ describe('shared sim properties', (): void => {
         // Whatever the cell seeds to, spending past empty must fail.
         for (let i = 0; i < 50; i += 1) {spendAmmo(pool, w, now + i * 0.1);}
         const cell = pool.get(w);
-        if (cell) {expect(cell.ammo).toBeGreaterThanOrEqual(0);}
+        expect(!cell || cell.ammo >= 0).toBe(true);
       },
     ));
   });
