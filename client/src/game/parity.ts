@@ -91,7 +91,9 @@ const PRECONFIRM_MS = 3000;
 // contact; last-write-wins read a sibling pellet ~70m away as divergence.
 const shellFates = new Map<string, { ats: { x: number; y: number; z: number }[]; t: number }>();
 
-export function expectDamageEcho(victim: string, dmg: number, wt?: number, shotId?: string | null, at?: { x: number; y: number; z: number }, vWire?: { x: number; y: number; z: number }, vSpd?: number): void {
+export function expectDamageEcho(victim: string, dmg: number, o: { wt?: number; shotId?: string | null;
+  at?: { x: number; y: number; z: number }; vWire?: { x: number; y: number; z: number }; vSpd?: number } = {}): void {
+  const { wt, shotId, at, vWire, vSpd } = o;
   parityProbes.echoesStamped += 1;
   // Its wire confirm already landed (ordering inversion) - satisfied
   // before the stamp exists.
@@ -373,30 +375,18 @@ function noteExpiredShot(shotId: string, now: number): void {
 
 /** Expired echo verdict. false = drop with no complaint (unjudgeable
  *  classes); true = splice after the miss was counted. */
-function expireEcho(e: DmgEcho, now: number): boolean {
-  // Bodyless + carrier-spawned weapons (MRVBomblet, melee, beams)
-  // have no shotId-bound shell fate - the client intent is never
-  // reborn server-side, so a 'none' verdict can't distinguish a lost
-  // intent from "no fate contract exists". Skip those: noise was
-  // drowning the real verdicts (wt:29 srvAt:none in every soak).
-  if (e.wt !== undefined && !serverSimmed(e.wt)) {return true;}
-  // Spawned munitions (MRV bomblets, cluster children) carry no shotId -
-  // no shell fate exists to bind, so srvAt:none is structural, not a
-  // verdict. Unjudgeable, same class as the serverSimmed void. Scoped to
-  // the bomblet types: melee/beams also lack shotIds but their victim+wt
-  // echo is a real contract - a genuine refusal must still count there.
-  if (!e.shotId && (e.wt === 22 || e.wt === 29)) {
-    parityProbes.echoesVoided = (parityProbes.echoesVoided ?? 0) + 1;
-    return true;
-  }
-  // Victim died inside the stamp→verdict window - the server skips
-  // dead targets before any refuse/confirm path can run, so this
-  // echo can never prove a miss: unjudgeable, not a complaint.
-  const died = victimDiedAt.get(e.victim);
-  if (died !== undefined && died >= e.t - 500) {
-    parityProbes.echoesVoided = (parityProbes.echoesVoided ?? 0) + 1;
-    return true;
-  }
+/** Unjudgeable echo classes - verdicts that can't distinguish a lost
+ *  intent from "no fate contract exists" or interp noise. true = drop
+ *  with no complaint; these were drowning real verdicts in noise. */
+/** Victim-displacement void: the paint requires capsule contact at
+ *  paint time, so a victim whose wire pos sits meters off the painted
+ *  point was somewhere else server-side - the server miss is interp
+ *  lag, not registration failure. vWire leads the render position by
+ *  the interp buffer; at ski speed (~40-50m/s) that gap runs 4-10m
+ *  (soak-measured aimOff 5.4-9.7 on confirmed-legit misses). Past
+ *  capsule reach the verdict can't prove anything: void, don't count -
+ *  these were tripping the registration-degraded banner on pure noise. */
+function displacementVoid(e: DmgEcho): boolean {
   // Victim-displacement void: the paint requires capsule contact at
   // paint time, so a victim whose wire pos sits meters off the painted
   // point was somewhere else server-side - the server miss is interp
@@ -425,6 +415,39 @@ function expireEcho(e: DmgEcho, now: number): boolean {
       return true;
     }
   }
+  return false;
+}
+
+function unjudgeableEcho(e: DmgEcho): boolean {
+  // Bodyless + carrier-spawned weapons (MRVBomblet, melee, beams)
+  // have no shotId-bound shell fate - the client intent is never
+  // reborn server-side, so a 'none' verdict can't distinguish a lost
+  // intent from "no fate contract exists". Skip those: noise was
+  // drowning the real verdicts (wt:29 srvAt:none in every soak).
+  if (e.wt !== undefined && !serverSimmed(e.wt)) {return true;}
+  // Spawned munitions (MRV bomblets, cluster children) carry no shotId -
+  // no shell fate exists to bind, so srvAt:none is structural, not a
+  // verdict. Unjudgeable, same class as the serverSimmed void. Scoped to
+  // the bomblet types: melee/beams also lack shotIds but their victim+wt
+  // echo is a real contract - a genuine refusal must still count there.
+  if (!e.shotId && (e.wt === 22 || e.wt === 29)) {
+    parityProbes.echoesVoided = (parityProbes.echoesVoided ?? 0) + 1;
+    return true;
+  }
+  // Victim died inside the stamp→verdict window - the server skips
+  // dead targets before any refuse/confirm path can run, so this
+  // echo can never prove a miss: unjudgeable, not a complaint.
+  const died = victimDiedAt.get(e.victim);
+  if (died !== undefined && died >= e.t - 500) {
+    parityProbes.echoesVoided = (parityProbes.echoesVoided ?? 0) + 1;
+    return true;
+  }
+  if (displacementVoid(e)) {return true;}
+  return false;
+}
+
+function expireEcho(e: DmgEcho, now: number): boolean {
+  if (unjudgeableEcho(e)) {return true;}
   const { fate, count } = nearestFate(e);
   parityMiss('dmg-echo', echoMissDetail(e, fate, count));
   noteDmgEchoMiss();
@@ -457,6 +480,30 @@ function noteDmgEchoMiss(): void {
   setTimeout(() => { if (dmgBanner) {dmgBanner.style.display = 'none';} }, 20_000);
 }
 
+/** Shell-trajectory dump lines - divergence census, per-weapon medians,
+ *  and the last samples verbatim (epoch columns split "server shell died
+ *  a tick early" (sa ~ age - transit) from a spawn-epoch gap). */
+function trajLines(): string[] {
+  const out: string[] = [];
+  const td = trajDivStats();
+  if (td.n > 0 || parityProbes.trajUnbound) {
+    out.push(`  shell-traj: n=${td.n} p50=${td.p50}m p95=${td.p95}m max=${td.max}m >8m=${td.over8} unbound=${parityProbes.trajUnbound ?? 0} kf=${parityProbes.keyframesSeen ?? 0}/${parityProbes.keyframeUnbound ?? 0}ub/${parityProbes.keyframeDeadLate ?? 0}dl bounced=${parityProbes.trajBounced ?? 0} self=${parityProbes.trajSelf ?? 0} hit=${trajHitDivs.length > 0 ? `${(trajHitDivs.toSorted((a, b) => a - b)[Math.floor(trajHitDivs.length * 0.5)] ?? 0).toFixed(1)}m(n${trajHitDivs.length})` : '0'}`);
+    const perWt = [...trajByWt.entries()]
+      .map(([wt, a]): string => {
+        const s = a.toSorted((x, y): number => x - y);
+        return `wt${wt}:${(s[Math.floor(s.length * 0.5)] ?? 0).toFixed(1)}m(n${a.length})`;
+      }).join(' ');
+    if (perWt) {out.push(`  shell-traj-bywt: ${perWt}`);}
+    // Last samples verbatim - epoch columns split "server shell died a
+    // tick early" (sa ~ age - transit) from a spawn-epoch gap.
+    const rec = trajRecent().slice(-6)
+      .map((r): string => `${r.d}m w${r.wt} a${r.age}/sa${r.sa} b${r.bind}${r.al === undefined ? '' : ` al${r.al}/lt${r.lat}`}${r.self ? ' SELF' : ''}${r.mir ? ' MIR' : ''}`)
+      .join(' | ');
+    if (rec) {out.push(`  shell-traj-recent: ${rec}`);}
+  }
+  return out;
+}
+
 /** Dump section - the census line leads, recent misses follow
  *  newest-first so a paste shows WHICH predictions died. */
 export function parityLines(): string[] {
@@ -477,22 +524,7 @@ export function parityLines(): string[] {
     const avg = ((parityProbes.bindSpliceSum ?? 0) / (parityProbes.bindSplices ?? 1)).toFixed(1);
     lines.push(`  bind-splice: n=${parityProbes.bindSplices} avg=${avg}m max=${(parityProbes.bindSpliceMax ?? 0).toFixed(1)}m recent=${recentBinds.map(b => `${b.splice}/${b.dv}m${b.wt === undefined ? '' : ` w${b.wt}`}`).join(' ')}`);
   }
-  const td = trajDivStats();
-  if (td.n > 0 || parityProbes.trajUnbound) {
-    lines.push(`  shell-traj: n=${td.n} p50=${td.p50}m p95=${td.p95}m max=${td.max}m >8m=${td.over8} unbound=${parityProbes.trajUnbound ?? 0} kf=${parityProbes.keyframesSeen ?? 0}/${parityProbes.keyframeUnbound ?? 0}ub/${parityProbes.keyframeDeadLate ?? 0}dl bounced=${parityProbes.trajBounced ?? 0} self=${parityProbes.trajSelf ?? 0} hit=${trajHitDivs.length > 0 ? `${(trajHitDivs.toSorted((a, b) => a - b)[Math.floor(trajHitDivs.length * 0.5)] ?? 0).toFixed(1)}m(n${trajHitDivs.length})` : '0'}`);
-    const perWt = [...trajByWt.entries()]
-      .map(([wt, a]): string => {
-        const s = a.toSorted((x, y): number => x - y);
-        return `wt${wt}:${(s[Math.floor(s.length * 0.5)] ?? 0).toFixed(1)}m(n${a.length})`;
-      }).join(' ');
-    if (perWt) {lines.push(`  shell-traj-bywt: ${perWt}`);}
-    // Last samples verbatim - epoch columns split "server shell died a
-    // tick early" (sa ~ age - transit) from a spawn-epoch gap.
-    const rec = trajRecent().slice(-6)
-      .map((r): string => `${r.d}m w${r.wt} a${r.age}/sa${r.sa} b${r.bind}${r.al === undefined ? '' : ` al${r.al}/lt${r.lat}`}${r.self ? ' SELF' : ''}${r.mir ? ' MIR' : ''}`)
-      .join(' | ');
-    if (rec) {lines.push(`  shell-traj-recent: ${rec}`);}
-  }
+  lines.push(...trajLines());
   for (const r of rows.slice(-8).toReversed()) {
     lines.push(`  parity-${r.kind}: ${r.detail}`);
   }

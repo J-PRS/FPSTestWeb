@@ -372,9 +372,9 @@ function creditPredicted(c: CombatCtx, p: Projectile, playerId: string, targetPl
   // (no playerHit echo within ~RTT) counts as a ghost hit in the dump.
   // P2P/claim rooms already ledger the outcome through claimSeq instead.
   if (deps.lazyNetworkManager()?.authoritySims()) {
-    expectDamageEcho(playerId, directDamage, p.config.weaponType, p.pullShotId ?? p.shotId, { x: p.pos.x, y: p.pos.y, z: p.pos.z },
-      targetPlayer ? { x: targetPlayer.wirePosition.x, y: targetPlayer.wirePosition.y, z: targetPlayer.wirePosition.z } : undefined,
-      targetPlayer?.vel.length());
+    expectDamageEcho(playerId, directDamage, { wt: p.config.weaponType, shotId: p.pullShotId ?? p.shotId, at: { x: p.pos.x, y: p.pos.y, z: p.pos.z },
+      vWire: targetPlayer ? { x: targetPlayer.wirePosition.x, y: targetPlayer.wirePosition.y, z: targetPlayer.wirePosition.z } : undefined,
+      vSpd: targetPlayer?.vel.length() });
   }
   hitFeedback(c, p, playerId, targetPlayer, hitPos);
 }

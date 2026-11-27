@@ -207,8 +207,8 @@ export function createBlastForce(deps: CombatDeps, hooks: BlastForceHooks): {
     // The server skips friendly damage in team rooms, so a stamped
     // teammate would be a false ghost - only stamp plausible victims.
     if (!a.shooterId && !friendly && aoeDmg >= 1 && deps.lazyNetworkManager()?.authoritySims?.()) {
-      expectDamageEcho(playerId, aoeDmg, weaponType, a.shotId, { x: pos.x, y: pos.y, z: pos.z },
-        { x: vpos.x, y: vpos.y, z: vpos.z }, deps.world.remotePlayers.get(playerId)?.vel.length());
+      expectDamageEcho(playerId, aoeDmg, { wt: weaponType, shotId: a.shotId, at: { x: pos.x, y: pos.y, z: pos.z },
+        vWire: { x: vpos.x, y: vpos.y, z: vpos.z }, vSpd: deps.world.remotePlayers.get(playerId)?.vel.length() });
     }
   }
 

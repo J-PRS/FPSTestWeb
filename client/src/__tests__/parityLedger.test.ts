@@ -55,10 +55,10 @@ describe('damage echo ledger', (): void => {
   it('merges same victim+wt+shotId stamps, splits different ones', (): void => {
     const v = vid();
     const before = parityProbes.echoesStamped;
-    expectDamageEcho(v, 25, 1, 'sh1');
-    expectDamageEcho(v, 25, 1, 'sh1'); // same -> merge
-    expectDamageEcho(v, 25, 1, 'sh2'); // new shot -> split
-    expectDamageEcho(v, 25, 3);        // new wt -> split
+    expectDamageEcho(v, 25, { wt: 1, shotId: 'sh1' });
+    expectDamageEcho(v, 25, { wt: 1, shotId: 'sh1' }); // same -> merge
+    expectDamageEcho(v, 25, { wt: 1, shotId: 'sh2' }); // new shot -> split
+    expectDamageEcho(v, 25, { wt: 3 });        // new wt -> split
     expect(parityProbes.echoesStamped - before).toBe(4);
     confirmDamageEcho(v, 'sh1');
     confirmDamageEcho(v, 'sh2');
@@ -68,8 +68,8 @@ describe('damage echo ledger', (): void => {
 
   it('shot-aware confirm prefers the matching stamp among same-victim echoes', (): void => {
     const v = vid();
-    expectDamageEcho(v, 10, 1, 'AAA');
-    expectDamageEcho(v, 40, 1, 'BBB');
+    expectDamageEcho(v, 10, { wt: 1, shotId: 'AAA' });
+    expectDamageEcho(v, 40, { wt: 1, shotId: 'BBB' });
     const before = parityProbes.echoesConfirmed;
     confirmDamageEcho(v, 'BBB');
     expect(parityProbes.echoesConfirmed - before).toBe(1);
@@ -84,13 +84,13 @@ describe('damage echo ledger', (): void => {
     // Painted hit stamped under shot A whiffs; the wire then credits a
     // hit from shot B. Before the strict fallback, B's confirm retired
     // A's pending echo and the whiff never reached the dump.
-    expectDamageEcho(v, 25, 1, 'shotA');
+    expectDamageEcho(v, 25, { wt: 1, shotId: 'shotA' });
     const confirmedBefore = parityProbes.echoesConfirmed;
     confirmDamageEcho(v, 'shotB');
     expect(parityProbes.echoesConfirmed - confirmedBefore).toBe(0);
     expect(hasPendingEcho(v)).toBe(true); // expires as a miss instead
     // B's confirm may still settle an unlabeled stamp on the victim.
-    expectDamageEcho(v, 10, 1);
+    expectDamageEcho(v, 10, { wt: 1 });
     confirmDamageEcho(v, 'shotB');
     sweepDamageEchoes(performance.now() + 15_000, 0);
     expect(hasPendingEcho(v)).toBe(false);
@@ -98,7 +98,7 @@ describe('damage echo ledger', (): void => {
 
   it('a shotId-bound echo cannot expire before the shell TTL horizon', (): void => {
     const v = vid();
-    expectDamageEcho(v, 50, 1, 'ttl1');
+    expectDamageEcho(v, 50, { wt: 1, shotId: 'ttl1' });
     const now = performance.now();
     // wt:1 maxLifetime=12s -> deadline = stamp + 900 + min(12000,9000):
     // sweeping at +5s must NOT expire it (the fate legitimately lands later).
@@ -112,7 +112,7 @@ describe('damage echo ledger', (): void => {
   it('a victim who died around the stamp voids the verdict', (): void => {
     const v = vid();
     const voidsBefore = parityProbes.echoesVoided ?? 0;
-    expectDamageEcho(v, 30, 1, 'dead1');
+    expectDamageEcho(v, 30, { wt: 1, shotId: 'dead1' });
     noteVictimDeath(v); // server skips dead targets - echo can never confirm
     sweepDamageEchoes(performance.now() + 15_000, 0);
     expect(parityProbes.echoesVoided).toBe(voidsBefore + 1);
@@ -123,7 +123,7 @@ describe('damage echo ledger', (): void => {
     const v = vid();
     noteVictimDeath(v);
     noteVictimRespawn(v);
-    expectDamageEcho(v, 30, 1, 'revive1');
+    expectDamageEcho(v, 30, { wt: 1, shotId: 'revive1' });
     const voidsBefore = parityProbes.echoesVoided ?? 0;
     sweepDamageEchoes(performance.now() + 15_000, 0);
     expect(parityProbes.echoesVoided).toBe(voidsBefore); // missed, not voided
@@ -132,14 +132,14 @@ describe('damage echo ledger', (): void => {
 
   it('a non-server-simmed weapon echo expires silently', (): void => {
     const v = vid();
-    expectDamageEcho(v, 25, 29); // wt:29 has no WEAPONS row -> never simmed
+    expectDamageEcho(v, 25, { wt: 29 }); // wt:29 has no WEAPONS row -> never simmed
     sweepDamageEchoes(performance.now() + 15_000, 0);
     expect(hasPendingEcho(v)).toBe(false);
   });
 
   it('fates arriving after an expired shot count as fate-late, not a fresh verdict', (): void => {
     const v = vid();
-    expectDamageEcho(v, 30, 1, 'late1');
+    expectDamageEcho(v, 30, { wt: 1, shotId: 'late1' });
     sweepDamageEchoes(performance.now() + 15_000, 0);
     noteShellFate('late1', { x: 1, y: 2, z: 3 }); // lands in expiredShots
     expect(parityProbes.fatesSeen).toBeGreaterThan(0);
@@ -148,7 +148,7 @@ describe('damage echo ledger', (): void => {
   it('a fan pull reports the fate nearest the predicted contact, not the last destroy', (): void => {
     const v = vid();
     const shot = `fan-${vid()}`;
-    expectDamageEcho(v, 9, 6, shot, { x: 0, y: 0, z: 0 });
+    expectDamageEcho(v, 9, { wt: 6, shotId: shot, at: { x: 0, y: 0, z: 0 } });
     noteShellFate(shot, { x: 100, y: 0, z: 0 }); // sibling pellet, far away
     noteShellFate(shot, { x: 2, y: 0, z: 0 });   // the pellet that mattered
     sweepDamageEchoes(performance.now() + 15_000, 0);
@@ -164,7 +164,7 @@ describe('damage echo ledger', (): void => {
     // Server shell outran the replica: the playerHit arrives while no
     // echo is pending, then the painted contact stamps a beat later.
     confirmDamageEcho(v, 'pre1');
-    expectDamageEcho(v, 13, 46, 'pre1');
+    expectDamageEcho(v, 13, { wt: 46, shotId: 'pre1' });
     expect(parityProbes.echoesConfirmed - confirmedBefore).toBe(1);
     expect(hasPendingEcho(v)).toBe(false);
     sweepDamageEchoes(performance.now() + 15_000, 0); // nothing left to expire
@@ -174,7 +174,7 @@ describe('damage echo ledger', (): void => {
     const v = vid();
     confirmDamageEcho(v, 'stale1');
     voidPendingEchoes(); // reclaim - the pre-confirm died with the old socket
-    expectDamageEcho(v, 13, 46, 'stale1');
+    expectDamageEcho(v, 13, { wt: 46, shotId: 'stale1' });
     expect(hasPendingEcho(v)).toBe(true); // stamp stands, expiry decides
     sweepDamageEchoes(performance.now() + 15_000, 0); // leave nothing pending
   });
@@ -182,7 +182,7 @@ describe('damage echo ledger', (): void => {
   it('a session reset voids pending echoes instead of reporting dead-wire misses', (): void => {
     const v = vid();
     const voidsBefore = parityProbes.echoesVoided ?? 0;
-    expectDamageEcho(v, 25, 1, 'reconnect1');
+    expectDamageEcho(v, 25, { wt: 1, shotId: 'reconnect1' });
     voidPendingEchoes(); // reclaim: the confirming playerHit died with the old socket
     expect(parityProbes.echoesVoided).toBe(voidsBefore + 1);
     expect(hasPendingEcho(v)).toBe(false);
