@@ -308,6 +308,23 @@ Bun.serve({
       return json({ workers: dir.status() });
     }
 
+    // Catch-all worker forward: Caddy proxies the whole API surface to
+    // the public port, but the matchmaker only owns the fleet routes
+    // above - everything else (/leaderboard, /challenge, /demos, /stats,
+    // /status, /metrics, /weaponstats, /ping...) 404'd here since the
+    // fleet fronted the box. The leaderboard breakage was user-visible:
+    // every cool-shot upload died silently. Forwarding can only fix,
+    // never regress - the current outcome for these paths is 404
+    // anyway. XFF rides through verbatim, and workers already read it
+    // when the peer is loopback, so per-IP rate limits keep seeing the
+    // real client. Upgrade requests (/ws) can't proxy through fetch -
+    // those stay 404, as before.
+    if (req.headers.get('upgrade') == null) {
+      const w = [...dir.workers.values()].find((x): boolean => x.up);
+      if (!w) {return json({ error: 'no workers up' }, { status: 503 });}
+      return fetch(`http://127.0.0.1:${w.port}${url.pathname}${url.search}`, req);
+    }
+
     return json({ error: 'not found' }, { status: 404 });
   },
 });
