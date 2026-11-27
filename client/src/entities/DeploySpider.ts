@@ -83,44 +83,48 @@ export class DeploySpider {
     const pulse = this.armed ? Math.sin(this.animT * 6) * 0.5 + 0.5 : 0;
     this.glow.material.opacity = 0.25 + pulse * 0.55;
 
-    let hunting = false;
-    if (foes && this.armed) {
-      const tr = def.triggerDist!;
-      let best = tr * tr, fp: THREE.Vector3 | null = null;
-      for (const f of foes) {
-        if (!f.alive) {continue;}
-        // GROUNDED only - a flying body never trips it. Cheap read:
-        // feet within ~3m of the surface the spider crawls on.
-        const fg = this.terrain.getHeight(f.pos.x, f.pos.z);
-        if (Number.isFinite(fg) && f.pos.y - fg > 3) {continue;}
-        const dx = f.pos.x - this.pos.x, dy = f.pos.y - this.pos.y, dz = f.pos.z - this.pos.z;
-        const d2 = dx * dx + dy * dy + dz * dz;
-        if (d2 < best) { best = d2; fp = f.pos; }
-      }
-      if (fp) {
-        hunting = true;
-        const dx = fp.x - this.pos.x, dz = fp.z - this.pos.z;
-        const dist = Math.hypot(dx, dz);
-        if (dist > 1e-4) {
-          const step = Math.min(def.launchSpeed! * dt, dist);
-          this.pos.x += dx / dist * step;
-          this.pos.z += dz / dist * step;
-          this.group.rotation.y = Math.atan2(dx, dz); // face the chase
-        }
-        const dy = fp.y - this.pos.y;
-        if (dist < 1.8 && Math.abs(dy) < 2.5) {
-          this.detonated = true;
-          return true; // caller paints the blast + spends the item
-        }
-      }
+    const hunting = foes !== undefined && this.armed && this.hunt(dt, foes, def);
+    if (this.detonated) {return true;} // caller paints the blast + spends the item
+    this.scuttle(hunting);
+    this.group.position.copy(this.pos);
+    return false;
+  }
+
+  /** Chase the nearest grounded foe inside the trigger ring; true while
+   *  hunting. Sets detonated on contact - the caller reads the blast.
+   *  GROUNDED only - a flying body never trips it. Cheap read: feet
+   *  within ~3m of the surface the spider crawls on. */
+  private hunt(dt: number, foes: { pos: THREE.Vector3; alive: boolean }[], def: typeof DEPLOY_ITEMS.spider): boolean {
+    const tr = def.triggerDist!;
+    let best = tr * tr, fp: THREE.Vector3 | null = null;
+    for (const f of foes) {
+      if (!f.alive) {continue;}
+      const fg = this.terrain.getHeight(f.pos.x, f.pos.z);
+      if (Number.isFinite(fg) && f.pos.y - fg > 3) {continue;}
+      const dx = f.pos.x - this.pos.x, dy = f.pos.y - this.pos.y, dz = f.pos.z - this.pos.z;
+      const d2 = dx * dx + dy * dy + dz * dz;
+      if (d2 < best) { best = d2; fp = f.pos; }
     }
-    // Scuttle gait: legs jitter in a gallop while hunting, idle sway off.
+    if (!fp) {return false;}
+    const dx = fp.x - this.pos.x, dz = fp.z - this.pos.z;
+    const dist = Math.hypot(dx, dz);
+    if (dist > 1e-4) {
+      const step = Math.min(def.launchSpeed! * dt, dist);
+      this.pos.x += dx / dist * step;
+      this.pos.z += dz / dist * step;
+      this.group.rotation.y = Math.atan2(dx, dz); // face the chase
+    }
+    const dy = fp.y - this.pos.y;
+    if (dist < 1.8 && Math.abs(dy) < 2.5) {this.detonated = true;}
+    return true;
+  }
+
+  /** Scuttle gait: legs jitter in a gallop while hunting, idle sway off. */
+  private scuttle(hunting: boolean): void {
     const gait = hunting ? this.animT * 26 : this.animT * 2;
     for (let i = 0; i < this.legs.length; i += 1) {
       this.legs[i]!.position.y = 0.22 + Math.abs(Math.sin(gait + i * Math.PI / 2)) * (hunting ? 0.09 : 0.02);
     }
-    this.group.position.copy(this.pos);
-    return false;
   }
 
   tickUnfold(dt: number): void {
