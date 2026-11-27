@@ -13,3 +13,7 @@ set LOG=_scratch\ambient_soak_last.log
 for /f "tokens=1,2" %%A in ('node _tools\ambient_pick.mjs') do (set "MAP=%%A" & set "MODE=%%B")
 bun _tools\e2e\_botpilot_prod.ts 360 %MAP% %MODE% > "%LOG%" 2>&1
 node _tools\ambient_digest.mjs "%LOG%" %MAP% >> _scratch\ambient_watch.log 2>&1
+REM Perf regression vs the GPU-era baseline (rebased 2026-11-27) - the
+REM PERF summary line plus any REGRESSION verdicts join the watch log.
+bun _tools\e2e\perf.ts --compare _tools\e2e\baseline.json > _scratch\ambient_perf_last.log 2>&1
+findstr /C:"REGRESSION" /C:"PERF bots" _scratch\ambient_perf_last.log >> _scratch\ambient_watch.log 2>&1
