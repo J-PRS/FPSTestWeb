@@ -116,9 +116,13 @@ export async function wireDebugTools(c: DevToolsCtx): Promise<void> {
       // Every 97th instance, not the first N - boot-time creators
       // (terrain, viewmodel) would otherwise fill the sample before the
       // leak's hot period even starts.
+      // Skip library-internal frames: clones/merges inside three.js leave the
+      // first app frame several deep, and a pure-lib signature is anonymous.
       const sig = (new Error().stack ?? '').split(String.fromCharCode(10))
-        .slice(2, 5)
+        .slice(2)
         .map((f): string => f.replace(/https?:\/\/[^/]+/, '').replace(/\?t=\d+/, '').trim())
+        .filter((f): boolean => !f.includes('/deps/three'))
+        .slice(0, 3)
         .join(' | ')
         .slice(0, 220);
       const key = `${this.type} @ ${sig}`;
