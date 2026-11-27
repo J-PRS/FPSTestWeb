@@ -226,6 +226,12 @@ export function diagLines(ctx: StateDebugContext, verbose = false): string[] {
   if (bs && (bs.probes > 0 || bs.resyncs > 0 || bs.misses > 0)) {
     lines.push(`bloomSync: probes=${bs.probes} resyncs=${bs.resyncs} misses=${bs.misses}`);
   }
+  // Ghost-delta tail (server stamps rewind-ghost gaps >1.5m only) - the
+  // victim-rewind squeeze decision needs this distribution, not vibes.
+  const gd = (window as unknown as { __gdStats?: { n: number; sum: number; max: number; over2: number; over4: number } }).__gdStats;
+  if (gd && gd.n > 0) {
+    lines.push(`ghostGd: n=${gd.n} mean=${(gd.sum / gd.n).toFixed(1)}m max=${gd.max}m >2m=${gd.over2} >4m=${gd.over4}`);
+  }
   // Viewmodel row - "where's my gun": group hidden = the gameLoop gate
   // (dead/3p/spectate/orbit), mesh hidden = the switch envelope never
   // armed a weapon (the igun rung-0 same-slot case).

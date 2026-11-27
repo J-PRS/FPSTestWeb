@@ -30,6 +30,9 @@ import { rejectCensus, dedupCensus, dropCensus } from './claimLedger.js';
 import { urlParams } from '../core/params.js';
 
 const logger = new ChildLogger('Wire');
+/** Ghost-delta tail stats - see handlePlayerHit. window-exposed for diagDump. */
+const gdStats = { n: 0, sum: 0, max: 0, over2: 0, over4: 0 };
+(window as unknown as { __gdStats?: typeof gdStats }).__gdStats = gdStats;
 
 /** Last gameState's server stamp - Alt+Q prints it next to deploy:. */
 export const serverStamp = { version: '?', build: '?', url: '?' };
@@ -748,6 +751,15 @@ dropCensus.total += 1;
     // feel, named on the shooter's HUD via the complaint feed.
     if (data.gd != null && data.shooterId === this.h.getLocalPlayerId()) {
       logger.warn(`ghost hit on ${data.targetId} - credited ${data.gd}m behind the live body`, { gd: data.gd });
+    }
+    // gd distribution feeds the victim-rewind squeeze decision: server
+    // only stamps >1.5m so this is the TAIL, not the population - but
+    // tail shape is exactly what a rewind-tightening cost call needs.
+    if (data.gd != null) {
+      const st = gdStats;
+      st.n += 1; st.sum += data.gd;
+      if (data.gd > st.max) {st.max = data.gd;}
+      if (data.gd > 4) {st.over4 += 1;} else if (data.gd > 2) {st.over2 += 1;}
     }
     // Telemetry audit: did a prediction stamp precede this wire hit?
     // The confirm below consumes it, so the pending state must be read
