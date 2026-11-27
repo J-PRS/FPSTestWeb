@@ -249,3 +249,13 @@ Honest closeout: everything mechanical is done. The remaining items are
 hours-per-warning on battle-tested code for lint credit alone; the
 ratchet already guards all netcode, combat, game loop, interpolation,
 and the boot pipeline.
+
+### post-midnight: gunlab ratchet-locked (d4c280be + d6c530c8)
+
+gunlab.ts is fully clean: the mesh-surgery cluster (union preview /
+shell carve / metal A-B + Manifold WASM machinery) moved to
+gunlab/gunlabMani.ts and the anim-rail cluster (anim-state buttons,
+weapon/team/mark/side pickers) to gunlab/gunlabAnimRail.ts - both
+self-contained seams with cluster-local state, deps threaded via
+ManiDeps/AnimRailDeps. gunlab/** joined the no-console override (lab
+tooling). Census 13.
