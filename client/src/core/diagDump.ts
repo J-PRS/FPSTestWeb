@@ -222,17 +222,18 @@ function pushRosterRows(lines: string[], ctx: StateDebugContext, wire: Map<strin
   }
 }
 
-export function diagLines(ctx: StateDebugContext, verbose = false): string[] {
-  const nm = ctx.networkManager;
-  const p = ctx.getPlayer();
-  const wire = nm.getPlayers();
-  const lines: string[] = [
-    `localId: ${nm.getLocalPlayerId()}`,
-    `connected: ${nm.isConnected()} tier: ${nm.getTransportTier() ?? '-'} ping: ${nm.getPing()}ms srvPing: ${nm.serverPingMs == null ? '?' : `${Math.round(nm.serverPingMs)}ms`}${nm.srvAsymN > 0 ? ` asym: ${Math.round(nm.srvAsymMs)}ms(n=${nm.srvAsymN})` : ''} loss: ${nm.getPacketLoss()}% jitter: ${nm.getJitter()}ms${nm.netProbe ? ` lag: ${Math.round(nm.netProbe.lagMs)}ms coal: ${nm.netProbe.coalesced}${nm.netProbe.drainMsMax ? ` drainMax: ${Math.round(nm.netProbe.drainMsMax)}ms` : ''}` : ''}`,
-    `net: up ${(nm.bandwidth().up / 1024).toFixed(1)}KB/s down ${(nm.bandwidth().down / 1024).toFixed(1)}KB/s${nm.handlerThrows ? ` throws:${nm.handlerThrows}` : ''}${heapLine()}`,
-    `local: dead=${p.isDead} hp=${p.health} pos=${fmt(p.pos)} vel=${fmt(p.vel)} yaw=${p.yaw.toFixed(2)} pitch=${p.pitch.toFixed(2)} onGround=${p.onGround}`,
-    `lastSentPos: ${fmt(ctx.getLastSentPos())}`,
-  ];
+type DiagNm = StateDebugContext['networkManager'];
+
+function connLine(nm: DiagNm): string {
+  const srvPing = nm.serverPingMs == null ? '?' : `${Math.round(nm.serverPingMs)}ms`;
+  const asym = nm.srvAsymN > 0 ? ` asym: ${Math.round(nm.srvAsymMs)}ms(n=${nm.srvAsymN})` : '';
+  const np = nm.netProbe;
+  const drain = np?.drainMsMax ? ` drainMax: ${Math.round(np.drainMsMax)}ms` : '';
+  const probe = np ? ` lag: ${Math.round(np.lagMs)}ms coal: ${np.coalesced}${drain}` : '';
+  return `connected: ${nm.isConnected()} tier: ${nm.getTransportTier() ?? '-'} ping: ${nm.getPing()}ms srvPing: ${srvPing}${asym} loss: ${nm.getPacketLoss()}% jitter: ${nm.getJitter()}ms${probe}`;
+}
+
+function pushClientStats(lines: string[], ctx: StateDebugContext): void {
   // Bloom sync counters - only when they moved: resyncs firing per-shot
   // on a healthy client means the echo-heal loop itself is suspect.
   const bs = (window as unknown as { __bloomSync?: { probes: number; resyncs: number; misses: number } }).__bloomSync;
@@ -258,30 +259,9 @@ export function diagLines(ctx: StateDebugContext, verbose = false): string[] {
   // overlay's numbers. Chord undercut reads as a positive mean bias.
   const td = terrainDivLine();
   if (td) {lines.push(td);}
-  pushWorld(lines, ctx.world);
-  if (verbose) {pushRender(lines);}
-  pushPerf(lines);
-  pushAimProbe(lines, ctx);
-  // Netcode census - corrections/claim verdicts answer "why did it
-  // rubberband / why didn't that hit land" before the row dumps.
-  lines.push(...netProbeLines());
-  // Prediction-parity ledger - misses where wire truth disagreed with a
-  // local prediction (blast echoes, pickup rests, unprompted shoves).
-  lines.push(...parityLines());
-  // Intel feed liveness - markers/healthbars die when contacts expire;
-  // age>2.5s starves them, age<1s with contacts=0 means the server
-  // stamped nothing (LOS/sweep side, not the wire).
-  const idiag = intelDiag();
-  lines.push(`intel: age=${idiag.ageMs < 0 ? 'never' : `${(idiag.ageMs / 1000).toFixed(1)}s`} contacts=${idiag.contacts}`);
-  lines.push(`remotes: ${ctx.remotePlayers.size} rendered / ${wire.size} known`);
-  pushRosterRows(lines, ctx, wire);
-  if (verbose) {pushBots(lines, ctx);}
-  lines.push(
-    `projectiles: ${ctx.projectiles.length} live`,
-    `uptime: ${(performance.now() / 1000).toFixed(0)}s`,
-    `deploy: ${deployStamp()} · server v${serverStamp.version}${serverStamp.build === '?' ? '' : ` (${serverStamp.build})`} · ${serverStamp.url}`,
-    staleLine(),
-  );
+}
+
+function pushVerboseTail(lines: string[], ctx: StateDebugContext, verbose: boolean): void {
   // Verbose census - trail/ball/proj/shell row dumps, pool inventories,
   // GPU-slot audits. Actionable when hunting a specific render bug, pure
   // noise for a netcode paste - Ctrl+Alt+Q brings them back.
@@ -306,6 +286,45 @@ export function diagLines(ctx: StateDebugContext, verbose = false): string[] {
   // game/remotes.ts; absent until the first remote accrues a bucket.
   const ad = (window as { __aswDump?: () => string[] }).__aswDump?.();
   if (ad?.length) {lines.push('asw (HA/A/S/W/ST/I % of life):', ...ad);}
+}
+
+export function diagLines(ctx: StateDebugContext, verbose = false): string[] {
+  const nm = ctx.networkManager;
+  const p = ctx.getPlayer();
+  const wire = nm.getPlayers();
+  const lines: string[] = [
+    `localId: ${nm.getLocalPlayerId()}`,
+    connLine(nm),
+    `net: up ${(nm.bandwidth().up / 1024).toFixed(1)}KB/s down ${(nm.bandwidth().down / 1024).toFixed(1)}KB/s${nm.handlerThrows ? ` throws:${nm.handlerThrows}` : ''}${heapLine()}`,
+    `local: dead=${p.isDead} hp=${p.health} pos=${fmt(p.pos)} vel=${fmt(p.vel)} yaw=${p.yaw.toFixed(2)} pitch=${p.pitch.toFixed(2)} onGround=${p.onGround}`,
+    `lastSentPos: ${fmt(ctx.getLastSentPos())}`,
+  ];
+  pushClientStats(lines, ctx);
+  pushWorld(lines, ctx.world);
+  if (verbose) {pushRender(lines);}
+  pushPerf(lines);
+  pushAimProbe(lines, ctx);
+  // Netcode census - corrections/claim verdicts answer "why did it
+  // rubberband / why didn't that hit land" before the row dumps.
+  lines.push(...netProbeLines());
+  // Prediction-parity ledger - misses where wire truth disagreed with a
+  // local prediction (blast echoes, pickup rests, unprompted shoves).
+  lines.push(...parityLines());
+  // Intel feed liveness - markers/healthbars die when contacts expire;
+  // age>2.5s starves them, age<1s with contacts=0 means the server
+  // stamped nothing (LOS/sweep side, not the wire).
+  const idiag = intelDiag();
+  lines.push(`intel: age=${idiag.ageMs < 0 ? 'never' : `${(idiag.ageMs / 1000).toFixed(1)}s`} contacts=${idiag.contacts}`);
+  lines.push(`remotes: ${ctx.remotePlayers.size} rendered / ${wire.size} known`);
+  pushRosterRows(lines, ctx, wire);
+  if (verbose) {pushBots(lines, ctx);}
+  lines.push(
+    `projectiles: ${ctx.projectiles.length} live`,
+    `uptime: ${(performance.now() / 1000).toFixed(0)}s`,
+    `deploy: ${deployStamp()} · server v${serverStamp.version}${serverStamp.build === '?' ? '' : ` (${serverStamp.build})`} · ${serverStamp.url}`,
+    staleLine(),
+  );
+  pushVerboseTail(lines, ctx, verbose);
   return dedupe(lines);
 }
 
