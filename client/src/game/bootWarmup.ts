@@ -54,30 +54,33 @@ export class BootWarmup {
    *  the names-array allocation outside it. */
   get observing(): boolean { return this.ready && this.observeS < OBSERVE_SECONDS; }
 
+  /** Post-release observation: rolling pacing budget + per-hitch GPU
+   *  counters. A jump in programs/textures/geometries across the hitchy
+   *  window names the stall - first-use shader compile vs texture upload
+   *  vs geometry processing. Without the delta every 300ms frame reads
+   *  as anonymous "render was slow". Program NAMES attribute it exactly.
+   *  Identity is the program OBJECT, not the shader name: dozens of
+   *  define-variants share one shaderName, so name-keying blinded the
+   *  attribution entirely (first variant marked the whole family seen). */
+  private observe(frameSeconds: number, gpu?: { programs: number; textures: number; geometries: number; progs?: { cacheKey?: string }[] }): void {
+    const dt = Number.isFinite(frameSeconds) && frameSeconds > 0 ? frameSeconds : 0;
+    if (dt <= 0 || this.observeS >= OBSERVE_SECONDS) {return;}
+    this.observeS += dt;
+    this.worst = Math.max(this.worst, dt);
+    this.p50Samples.push(dt);
+    let newProgs: string[] | undefined;
+    if (gpu?.progs) {
+      const fresh: string[] = [];
+      for (const pr of gpu.progs) {if (!this.seenProgs.has(pr)) {this.seenProgs.add(pr); fresh.push(progLabel(pr.cacheKey));}}
+      if (fresh.length > 0) {newProgs = fresh;}
+    }
+    if (dt > HITCH_FRAME_SECONDS) {this.hitches.push({ dt, at: this.observeS, gpu, newProgs });}
+    if (this.observeS >= OBSERVE_SECONDS) {this.report();}
+  }
+
   tick(frameSeconds: number, gpu?: { programs: number; textures: number; geometries: number; progs?: { cacheKey?: string }[] }): void {
     if (this.ready) {
-      const dt = Number.isFinite(frameSeconds) && frameSeconds > 0 ? frameSeconds : 0;
-      if (dt <= 0 || this.observeS >= OBSERVE_SECONDS) {return;}
-      this.observeS += dt;
-      this.worst = Math.max(this.worst, dt);
-      this.p50Samples.push(dt);
-      // GPU counters per hitch: a jump in programs/textures/geometries
-      // across the hitchy window names the stall - first-use shader
-      // compile vs texture upload vs geometry processing. Without the
-      // delta every 300ms frame reads as anonymous "render was slow".
-      // Program NAMES attribute it exactly: which shaders compiled for
-      // the first time inside this hitchy frame.
-      // Identity is the program OBJECT, not the shader name: dozens of
-      // define-variants share one shaderName, so name-keying blinded the
-      // attribution entirely (first variant marked the whole family seen).
-      let newProgs: string[] | undefined;
-      if (gpu?.progs) {
-        const fresh: string[] = [];
-        for (const pr of gpu.progs) {if (!this.seenProgs.has(pr)) {this.seenProgs.add(pr); fresh.push(progLabel(pr.cacheKey));}}
-        if (fresh.length > 0) {newProgs = fresh;}
-      }
-      if (dt > HITCH_FRAME_SECONDS) {this.hitches.push({ dt, at: this.observeS, gpu, newProgs });}
-      if (this.observeS >= OBSERVE_SECONDS) {this.report();}
+      this.observe(frameSeconds, gpu);
       return;
     }
     const dt = Number.isFinite(frameSeconds) && frameSeconds > 0 ? frameSeconds : 0;
