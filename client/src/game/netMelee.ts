@@ -78,36 +78,25 @@ export function seedReplicaState(
 ): void {
   s.state = label;
   const sp = (s.sp ?? {}) as { WINDUP_S?: number; DIVE_T_MAX?: number; CHARGE?: number; BLINK_OUT_S?: number; BLINK_IN_S?: number };
-  switch (label) {
-    case 'windup': {
-      if (s.windupTimer !== undefined && sp.WINDUP_S !== undefined) {s.windupTimer = sp.WINDUP_S;}
-      break;
-    }
+  const spKeys: Record<string, [keyof typeof s, keyof typeof sp]> = {
+    windup: ['windupTimer', 'WINDUP_S'],
+    dive: ['diveTimer', 'DIVE_T_MAX'],
+    charge: ['hopTimer', 'CHARGE'],
+    blinkOut: ['hopTimer', 'BLINK_OUT_S'],
+    blinkIn: ['hopTimer', 'BLINK_IN_S'],
+  };
+  if (label === 'lunge') {
     // Server commits hopTimer = planned impact + 0.4; a mid-flight seed
     // just needs to not be dead-on-arrival, the ground contact ends it.
-    case 'lunge': {
-      if (s.hopTimer !== undefined && s.hopTimer <= 0) {s.hopTimer = 0.6;}
-      break;
-    }
-    case 'dive': {
-      if (s.diveTimer !== undefined && sp.DIVE_T_MAX !== undefined) {s.diveTimer = sp.DIVE_T_MAX;}
-      break;
-    }
-    // Totem hopTimer is the per-state clock (charge / both blink phases).
-    case 'charge': {
-      if (s.hopTimer !== undefined && sp.CHARGE !== undefined) {s.hopTimer = sp.CHARGE;}
-      break;
-    }
-    case 'blinkOut': {
-      if (s.hopTimer !== undefined && sp.BLINK_OUT_S !== undefined) {s.hopTimer = sp.BLINK_OUT_S;}
-      break;
-    }
-    case 'blinkIn': {
-      if (s.hopTimer !== undefined && sp.BLINK_IN_S !== undefined) {s.hopTimer = sp.BLINK_IN_S;}
-      break;
-    }
-      default: { break; }
-}
+    if (s.hopTimer !== undefined && s.hopTimer <= 0) {s.hopTimer = 0.6;}
+    return;
+  }
+  // Totem hopTimer is the per-state clock (charge / both blink phases).
+  const row = spKeys[label];
+  if (!row) {return;}
+  const [field, key] = row;
+  const dur = sp[key];
+  if (s[field] !== undefined && dur !== undefined) {(s[field] as number) = dur;}
 }
 
 
