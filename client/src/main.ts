@@ -676,25 +676,12 @@ function pinServerEntry(pinBase: string, serverUrl: string): void {
   }
 }
 
-/** Offline apply of a spec map's player-facing bits: authored spawn
- *  anchor, map/mode labels, and deploys (generators/sentries are
- *  server-seeded in rooms; offline they spawn as remote items with the
- *  same visuals + repair/weld paths). Deploy pos.y rides the lowest
- *  structure top above authored Y within 12m - Room.deployFloor's rule,
- *  so the generator lands on the vault deck. */
-function applySoloSpec(s: MapSpec, mode: string | undefined, bootMapName: string | null): void {
-  const anchor = s.teamSpawns?.alpha?.[0] ?? s.spawns?.[0] ?? s.bases?.alpha;
-  if (anchor) {
-    player.resetLifeState();
-    player.pos.set(anchor.x, Math.max(anchor.y, terrain.getHeight(anchor.x, anchor.z) + 2), anchor.z);
-    player.yaw = Math.atan2(-anchor.x, -anchor.z);
-    noteLocalSnap();
-    player.syncMovement();
-    player.markTeleport();
-  }
-  if (s.name) {world.mapName = s.name;}
-  else {world.mapName = bootMapName ?? undefined;}
-  world.mode = mode ?? s.mode;
+/** Offline deploys: generators/sentries are server-seeded in rooms;
+ *  offline they spawn as remote items with the same visuals +
+ *  repair/weld paths. Deploy pos.y rides the lowest structure top above
+ *  authored Y within 12m - Room.deployFloor's rule, so the generator
+ *  lands on the vault deck. */
+function spawnSpecDeploys(s: MapSpec): void {
   const cols = structureColliders(s.structures);
   let depId = 9000;
   for (const d of s.deploys ?? []) {
@@ -714,6 +701,28 @@ function applySoloSpec(s: MapSpec, mode: string | undefined, bootMapName: string
       team: d.team,
     });
   }
+}
+
+/** Offline apply of a spec map's player-facing bits: authored spawn
+ *  anchor, map/mode labels, and deploys (generators/sentries are
+ *  server-seeded in rooms; offline they spawn as remote items with the
+ *  same visuals + repair/weld paths). Deploy pos.y rides the lowest
+ *  structure top above authored Y within 12m - Room.deployFloor's rule,
+ *  so the generator lands on the vault deck. */
+function applySoloSpec(s: MapSpec, mode: string | undefined, bootMapName: string | null): void {
+  const anchor = s.teamSpawns?.alpha?.[0] ?? s.spawns?.[0] ?? s.bases?.alpha;
+  if (anchor) {
+    player.resetLifeState();
+    player.pos.set(anchor.x, Math.max(anchor.y, terrain.getHeight(anchor.x, anchor.z) + 2), anchor.z);
+    player.yaw = Math.atan2(-anchor.x, -anchor.z);
+    noteLocalSnap();
+    player.syncMovement();
+    player.markTeleport();
+  }
+  if (s.name) {world.mapName = s.name;}
+  else {world.mapName = bootMapName ?? undefined;}
+  world.mode = mode ?? s.mode;
+  spawnSpecDeploys(s);
 }
 
 /** Connect to server (non-blocking for offline mode). Classic is a solo
@@ -885,6 +894,39 @@ async function loadSoloSpec(name: string): Promise<{ spec: MapSpec; map: MapSnap
  *  resolveServerEndpoints() re-resolve and die as mixed content on the
  *  funnel. publicPoolBoot, not the current path: quickplay already
  *  rewrote it to /s/. */
+/** Same-origin saved host: pinning repeats what the page already
+ *  derives - skip it so /s/ links stay clean. 'host:port' parses as
+ *  scheme:path with empty host - require a real host before accepting
+ *  either form. */
+function pinSavedServer(publicPoolBoot: boolean): void {
+  if (!publicPoolBoot && !urlParams.get('server') && settings.get('fps-server').trim()) {
+    // Same-origin saved host: pinning repeats what the page already
+    // derives - skip it so /s/ links stay clean.
+    const saved = settings.get('fps-server').trim();
+    const savedHost = ((): string => {
+      // 'host:port' parses as scheme:path with empty host - require a
+      // real host before accepting either form.
+      for (const v of [saved, `wss://${saved}`]) { try { const h = new URL(v).host; if (h) {return h;} } catch { /* next form */ } }
+      return '';
+    })();
+    if (savedHost !== window.location.host) {
+      const q = new URLSearchParams(window.location.search);
+      q.set('server', settings.get('fps-server').trim());
+      history.replaceState(null, '', `${window.location.pathname}?${q}`);
+    }
+  }
+}
+
+/** Bare '/' ONLY - a public-pool path whose matchmaker call didn't land
+ *  must NOT resume a stale last-room (that hijack is exactly 'quickplay
+ *  puts me in arena-1'). */
+function resumeLastRoom(): void {
+  if (window.location.pathname === '/' && !urlParams.room && !urlParams.p2p && !urlParams.solo && settings.get('fps-last-room')) {
+    const resume = settings.get('fps-last-room');
+    history.replaceState(null, '', `/s/${encodeURIComponent(resume)}${window.location.search}`);
+  }
+}
+
 async function normalizeBootUrl(): Promise<boolean> {
   const publicPoolBoot = /^\/(quickplay|quickjoin)\b/.test(window.location.pathname);
   if (publicPoolBoot) {
@@ -903,29 +945,11 @@ async function normalizeBootUrl(): Promise<boolean> {
       }
     } catch { /* offline or matchmaker down - menu boot owns it */ }
   }
-  if (!publicPoolBoot && !urlParams.get('server') && settings.get('fps-server').trim()) {
-    // Same-origin saved host: pinning repeats what the page already
-    // derives - skip it so /s/ links stay clean.
-    const saved = settings.get('fps-server').trim();
-    const savedHost = ((): string => {
-      // 'host:port' parses as scheme:path with empty host - require a
-      // real host before accepting either form.
-      for (const v of [saved, `wss://${saved}`]) { try { const h = new URL(v).host; if (h) {return h;} } catch { /* next form */ } }
-      return '';
-    })();
-    if (savedHost !== window.location.host) {
-      const q = new URLSearchParams(window.location.search);
-      q.set('server', settings.get('fps-server').trim());
-      history.replaceState(null, '', `${window.location.pathname}?${q}`);
-    }
-  }
+  pinSavedServer(publicPoolBoot);
   // Bare '/' ONLY - a public-pool path whose matchmaker call didn't land
   // must NOT resume a stale last-room (that hijack is exactly 'quickplay
   // puts me in arena-1').
-  if (window.location.pathname === '/' && !urlParams.room && !urlParams.p2p && !urlParams.solo && settings.get('fps-last-room')) {
-    const resume = settings.get('fps-last-room');
-    history.replaceState(null, '', `/s/${encodeURIComponent(resume)}${window.location.search}`);
-  }
+  resumeLastRoom();
   return publicPoolBoot;
 }
 
