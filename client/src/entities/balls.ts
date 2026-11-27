@@ -158,6 +158,16 @@ export interface Targetable {
   onDeath?: (t: Targetable) => void;
 }
 
+// Variant stat table - scale/health fixed per class, color null for the
+// base variant (its pick is ambient/wire, resolved at construction).
+// v3 = elite violet splitter: death spawns two children.
+function ballVariantBase(variant: 0 | 1 | 2 | 3): { scale: number; health: number; color: THREE.Color | null } {
+  if (variant === 3) {return { scale: 2.4, health: 350, color: new THREE.Color(0.45, 0.2, 0.85) };}
+  if (variant === 2) {return { scale: 3, health: 200, color: new THREE.Color(1, 0.25, 0.25) };}
+  if (variant === 1) {return { scale: 2, health: 125, color: new THREE.Color(0.25, 0.85, 0.25) };}
+  return { scale: 1, health: 75, color: null };
+}
+
 export class Ball {
   // Live-ball registry - feeds the Alt+Q trail census (ribbon/dot gate
   // state per ball, no plumbing through entities.ts needed).
@@ -171,8 +181,10 @@ export class Ball {
   /** Elite split hook - wired by entities.ts for variant 3. */
   onDeath?: (t: Targetable) => void;
 
-  pos: THREE.Vector3;
-  vel: THREE.Vector3;
+  // Assigned in the constructor's net-spawn block or initAmbient - TS
+  // can't see through the helper call, but both spawn paths land them.
+  pos!: THREE.Vector3;
+  vel!: THREE.Vector3;
   dead = false;
   health: number;
   maxHealth: number;
@@ -319,25 +331,15 @@ export class Ball {
     // spawns consume nothing (wire is truth).
     const spawn = netSpawn ? null : drawBallSpawn(spawnRand, variant, BALL_COLORS.length);
 
-    if (variant === 3) {
-      // Elite - big violet splitter; death spawns two children
-      this.scale = 2.4; this.health = 350;
-      this.color = new THREE.Color(0.45, 0.2, 0.85);
-    } else if (variant === 2) {
-      this.scale = 3; this.health = 200;
-      this.color = new THREE.Color(1, 0.25, 0.25);
-    } else if (variant === 1) {
-      this.scale = 2; this.health = 125;
-      this.color = new THREE.Color(0.25, 0.85, 0.25);
-    } else {
-      this.scale = 1; this.health = 75;
-      // Ambient pick only for an offline spawn - a net-driven ball's color
-      // is the wire's colorIdx (set below); drawing here would be an
-      // ambient draw in a replicated entity's construction (§5 inv 3).
-      this.color = netSpawn
-        ? BALL_COLORS[netSpawn.colorIdx % BALL_COLORS.length]!.clone()
-        : BALL_COLORS[spawn!.colorIdx % BALL_COLORS.length]!.clone();
-    }
+    const base = ballVariantBase(variant);
+    this.scale = base.scale;
+    this.health = base.health;
+    // Variant 0's color is an ambient pick for offline spawns - a net-driven
+    // ball's color is the wire's colorIdx; drawing here would be an ambient
+    // draw in a replicated entity's construction (§5 inv 3).
+    this.color = base.color ?? (netSpawn
+      ? BALL_COLORS[netSpawn.colorIdx % BALL_COLORS.length]!.clone()
+      : BALL_COLORS[spawn!.colorIdx % BALL_COLORS.length]!.clone());
     this.maxHealth = this.health;
     this.radius = BALL_BASE_RADIUS * this.scale;
 
@@ -361,37 +363,44 @@ export class Ball {
         { x: netSpawn.x, y: netSpawn.y, z: netSpawn.z },
         { x: netSpawn.vx, y: netSpawn.vy, z: netSpawn.vz });
     } else {
-      // OG RadialSpawner parity: a point on the 100-400m ring around the
-      // player, dropped ~5m over the surface, tossed UP at 32-64 m/s with
-      // a two-die triangular horizontal scatter (peak 0, tail ±32), the
-      // whole impulse scaled by 1/scale so big variants launch slower.
-      const cx = center?.x ?? 0, cz = center?.z ?? 0;
-      let rx = cx + spawn!.offX, rz = cz + spawn!.offZ;
-      // A spec ball zone (ballroom) rescales the same dice offsets into
-      // the bounded circle - deterministic, and the room walls do the rest.
-      // A follow zone anchors on the player (mobile ballroom): spawns ring
-      // the player, not a fixed point, so the field travels with you.
-      if (confine) {rx = (confine.follow ? cx : confine.x) + spawn!.offX * (confine.r / 400); rz = (confine.follow ? cz : confine.z) + spawn!.offZ * (confine.r / 400);}
-      // Confined rooms (ballroom podium decks above terrain) spawn off the
-      // zone anchor, not the ground - else balls materialize under a raised
-      // floor. Falls back to terrain when the zone sits at grade.
-      const gy = confine ? Math.max(confine.y, terrain.getHeight(rx, rz)) : terrain.getHeight(rx, rz);
-      this.zone = confine;
-      this.pos = new THREE.Vector3(rx, (Number.isFinite(gy) ? gy : 0) + this.radius + 5, rz);
-
-      this.vel = new THREE.Vector3(spawn!.vel.x, spawn!.vel.y, spawn!.vel.z);
-      // Local authority: the same shared sim the wire replays - bounce,
-      // enrage pull, stall breaker, leash teleport all live there; this
-      // ball's update() only adds dressing to the events it returns.
-      this.netS.sim = makeSimBall(this.id, variant, spawn!.colorIdx,
-        { x: this.pos.x, y: this.pos.y, z: this.pos.z },
-        { x: this.vel.x, y: this.vel.y, z: this.vel.z });
-      this.netS.sim.health = this.health;
+      this.initAmbient(spawn!, variant, center, confine, terrain);
     }
 
     if (!allocSlots('ball', this)) { this.dead = true; this._disposed = true; }
     writeBallInstance(this);
     Ball.live.add(this);
+  }
+
+  // OG RadialSpawner parity: a point on the 100-400m ring around the
+  // player, dropped ~5m over the surface, tossed UP at 32-64 m/s with
+  // a two-die triangular horizontal scatter (peak 0, tail ±32), the
+  // whole impulse scaled by 1/scale so big variants launch slower.
+  private initAmbient(spawn: NonNullable<ReturnType<typeof drawBallSpawn>>, variant: 0 | 1 | 2 | 3,
+    center: THREE.Vector3 | undefined,
+    confine: { x: number; y: number; z: number; r: number; leash: number; follow?: boolean } | undefined,
+    terrain: Terrain): void {
+    const cx = center?.x ?? 0, cz = center?.z ?? 0;
+    let rx = cx + spawn.offX, rz = cz + spawn.offZ;
+    // A spec ball zone (ballroom) rescales the same dice offsets into
+    // the bounded circle - deterministic, and the room walls do the rest.
+    // A follow zone anchors on the player (mobile ballroom): spawns ring
+    // the player, not a fixed point, so the field travels with you.
+    if (confine) {rx = (confine.follow ? cx : confine.x) + spawn.offX * (confine.r / 400); rz = (confine.follow ? cz : confine.z) + spawn.offZ * (confine.r / 400);}
+    // Confined rooms (ballroom podium decks above terrain) spawn off the
+    // zone anchor, not the ground - else balls materialize under a raised
+    // floor. Falls back to terrain when the zone sits at grade.
+    const gy = confine ? Math.max(confine.y, terrain.getHeight(rx, rz)) : terrain.getHeight(rx, rz);
+    this.zone = confine;
+    this.pos = new THREE.Vector3(rx, (Number.isFinite(gy) ? gy : 0) + this.radius + 5, rz);
+
+    this.vel = new THREE.Vector3(spawn.vel.x, spawn.vel.y, spawn.vel.z);
+    // Local authority: the same shared sim the wire replays - bounce,
+    // enrage pull, stall breaker, leash teleport all live there; this
+    // ball's update() only adds dressing to the events it returns.
+    this.netS.sim = makeSimBall(this.id, variant, spawn.colorIdx,
+      { x: this.pos.x, y: this.pos.y, z: this.pos.z },
+      { x: this.vel.x, y: this.vel.y, z: this.vel.z });
+    this.netS.sim.health = this.health;
   }
 
   /** KEEP-IN-SYNC: updateProf below duplicates this body with per-phase
