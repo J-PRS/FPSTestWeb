@@ -319,7 +319,7 @@ function wireNetworkLocal(): void {
       scene, terrain,
       { x: player.pos.x, y: player.pos.y - 0.6, z: player.pos.z },
       ATLAS_BLACK ? new THREE.Color(0x11_11_11) : new THREE.Color(world.localTeam ? TEAM_COLORS[world.localTeam] : 0x88_99_AA),
-      { inheritVel: player.vel, parts, shardGeos: parts?.map((p) => p.geo) },
+      { inheritVel: player.vel, parts },
     ));
   };
   networkManager.localAuthority = {
