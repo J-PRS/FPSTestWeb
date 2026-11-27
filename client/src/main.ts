@@ -745,6 +745,66 @@ function applySoloSpec(s: MapSpec, mode: string | undefined, bootMapName: string
   spawnSpecDeploys(s);
 }
 
+/** Offline kit application: the local armory takes the same kit lock a
+ *  room's gameState would enforce (world.instagib was set at boot), and
+ *  spec maps spawn at an authored anchor (team spawn > generic spawn >
+ *  own base) - origin on a T2 port can be kilometers from play. */
+function applySoloKits(soloMode: boolean, mode: string | undefined): void {
+  if (!soloMode) {return;}
+  if (world.instagib) {player.armory.applyInstagib();}
+  if (world.gungame) {player.armory.applyGunGame(world.igun === true);}
+  if (soloSpec) {applySoloSpec(soloSpec.spec, mode, bootMap);}
+}
+
+/** Initial balls - offline only. In a room the wire owns the ball
+ *  population; boot-time locals were duplicate spam on the default map.
+ *  A spec that declares a ball base (ballroom: 28) owns the opening
+ *  density - the gallery needs to feel packed on spawn, not 1/sec.
+ *  A spec ball zone (ballroom's room) confines every ambient spawn to
+ *  the bounded circle - plain maps leave the 100-400m ring alone. */
+function seedOfflineBalls(): void {
+  if (networkManager.isConnected()) {return;}
+  entities.setBallZone(soloSpec?.spec.balls?.zone ?? null);
+  entities.setBallCap(soloSpec?.spec.balls?.max ?? null); // spec ceiling beats the flat BALL_MAX for small rooms
+  for (let i = 0; i < (soloSpec?.spec.balls?.base ?? 4); i += 1) {entities.spawnBall();} // OG startingSpawnCount
+}
+
+/** The probed saved map was already primed as boot terrain - apply its
+ *  structures/arena/interiors/sky now that the net ctx exists. Solo's
+ *  own spec takes the same path so a SOLO-picked map is identical -
+ *  including seatKits, which the server normally runs before broadcast:
+ *  without it every piece stands at authored y and dirt pokes through
+ *  decks (bastion terrain varies ~15m under a genhouse footprint).
+ *  Classic skips the saved-map apply - plain balls run the default
+ *  terrain, but a classic boot WITH a solo spec (ballroom) still needs
+ *  its structures/atmo applied, so the spec passes the gate. */
+function applyBootMap(netCtx: NetCtx, savedMap: MapSnapshot | null, classicMode: boolean, soloMode: boolean): void {
+  if (!classicMode && soloMode && soloSpec && soloSpec.spec.killY === undefined) {
+    seatKits(soloSpec.spec.structures, (x, z): number => terrain.getHeight(x, z));
+  }
+  if (!classicMode || soloSpec) {bootApplySavedMap(netCtx, soloMode ? (soloSpec?.map ?? null) : savedMap);}
+}
+
+/** Veil-arm + socket connect for a boot that didn't pre-flight a room
+ *  socket. Only a LIVE host earns the restore veil: F5 with a stored
+ *  session token may hand back our old body, but a dead server means
+ *  the offline world owns the first frames outright - a "restoring"
+ *  curtain over a connect that can never land is the wrong order. */
+async function armAndConnect(serverUrl: string, classicMode: boolean, soloMode: boolean, savedMap: MapSnapshot | null): Promise<void> {
+  if (!classicMode && !soloMode && settings.get('fps-session-token')) {
+    if (await pingServer((await serverEndpoints).httpUrl)) {armSessionVeil('RECONNECTING', (): void => networkManager.sendReady());}
+    profiler.markTime('veilProbed');
+  }
+  const ep = await serverEndpoints;
+  await connectServer({
+    serverUrl, classicMode: classicMode || soloMode, networkManager, logger, fragMessages, profiler,
+    bootMap: soloSpec?.spec ?? soloSpec?.map ?? savedMap,
+    // Fleet reconnects re-ask the matchmaker for a live worker - retrying
+    // the dead worker's direct URL forever would never land anywhere.
+    resolveUrl: ep.fleet && ep.lobbyUrl ? (): Promise<string | null> => fleetWorkerUrl(ep.lobbyUrl!) : undefined,
+  });
+}
+
 /** Connect to server (non-blocking for offline mode). Classic is a solo
  *  ruleset - connecting would hand ball ownership to the server sim,
  *  which enrages and spawns the full roster behind your back.
@@ -762,19 +822,7 @@ async function connectPhase(netCtx: NetCtx, savedMap: MapSnapshot | null, classi
   // mode-means-online rule silently dropped solo players into the
   // server's default room.
   const soloMode = !urlParams.room && !urlParams.p2p;
-  // The probed saved map was already primed as boot terrain - apply its
-  // structures/arena/interiors/sky now that the net ctx exists. Solo's
-  // own spec takes the same path so a SOLO-picked map is identical -
-  // including seatKits, which the server normally runs before broadcast:
-  // without it every piece stands at authored y and dirt pokes through
-  // decks (bastion terrain varies ~15m under a genhouse footprint).
-  if (!classicMode && soloMode && soloSpec && soloSpec.spec.killY === undefined) {
-    seatKits(soloSpec.spec.structures, (x, z): number => terrain.getHeight(x, z));
-  }
-  // Classic skips the saved-map apply - plain balls run the default
-  // terrain. A classic boot WITH a solo spec (ballroom) still needs its
-  // structures/atmo applied, so let the spec through the gate.
-  if (!classicMode || soloSpec) {bootApplySavedMap(netCtx, soloMode ? (soloSpec?.map ?? null) : savedMap);}
+  applyBootMap(netCtx, savedMap, classicMode, soloMode);
   profiler.markTime('savedMapApplied');
   const serverUrl = (await serverEndpoints).wsUrl;
   logger.info(`[diag] serverUrl=${serverUrl} classic=${classicMode || soloMode}`);
@@ -792,18 +840,7 @@ async function connectPhase(netCtx: NetCtx, savedMap: MapSnapshot | null, classi
   if (earlyConnP) {
     await earlyConnP;
   } else {
-    if (!classicMode && !soloMode && settings.get('fps-session-token')) {
-      if (await pingServer((await serverEndpoints).httpUrl)) {armSessionVeil('RECONNECTING', (): void => networkManager.sendReady());}
-      profiler.markTime('veilProbed');
-    }
-    const ep = await serverEndpoints;
-    await connectServer({
-      serverUrl, classicMode: classicMode || soloMode, networkManager, logger, fragMessages, profiler,
-      bootMap: soloSpec?.spec ?? soloSpec?.map ?? savedMap,
-      // Fleet reconnects re-ask the matchmaker for a live worker - retrying
-      // the dead worker's direct URL forever would never land anywhere.
-      resolveUrl: ep.fleet && ep.lobbyUrl ? (): Promise<string | null> => fleetWorkerUrl(ep.lobbyUrl!) : undefined,
-    });
+    await armAndConnect(serverUrl, classicMode, soloMode, savedMap);
   }
   player.serverOwnsHealth = (): boolean => networkManager.isConnected();
 
@@ -812,29 +849,8 @@ async function connectPhase(netCtx: NetCtx, savedMap: MapSnapshot | null, classi
   // mid-compile-hitch (the online path gates on the session veil).
   if (!networkManager.isConnected()) {await gameLoop.whenStable();}
   if (classicMode || soloMode) {player.unfreezeInput(); viewModel.draw();}
-  // Offline instagib: the local armory takes the same kit lock a room's
-  // gameState would enforce (world.instagib was set at boot - see above).
-  if (soloMode && world.instagib) {
-    player.armory.applyInstagib();
-  }
-  if (soloMode && world.gungame) {
-    player.armory.applyGunGame(world.igun === true);
-  }
-  // Spec maps spawn you at an authored anchor (team spawn > generic
-  // spawn > own base) - origin on a T2 port can be kilometers from play.
-  if (soloMode && soloSpec) {applySoloSpec(soloSpec.spec, mode, bootMap);}
-
-  // Initial balls - offline only. In a room the wire owns the ball
-  // population; boot-time locals were duplicate spam on the default map.
-  // A spec that declares a ball base (ballroom: 28) owns the opening
-  // density - the gallery needs to feel packed on spawn, not 1/sec.
-  if (!networkManager.isConnected()) {
-    // A spec ball zone (ballroom's room) confines every ambient spawn to
-    // the bounded circle - plain maps leave the 100-400m ring alone.
-    entities.setBallZone(soloSpec?.spec.balls?.zone ?? null);
-    entities.setBallCap(soloSpec?.spec.balls?.max ?? null); // spec ceiling beats the flat BALL_MAX for small rooms
-    for (let i = 0; i < (soloSpec?.spec.balls?.base ?? 4); i += 1) {entities.spawnBall();} // OG startingSpawnCount
-  }
+  applySoloKits(soloMode, mode);
+  seedOfflineBalls();
 
   // Auto-start demo recording so cool shots are captured seamlessly -
   // the clip feed never records (it only replays).
