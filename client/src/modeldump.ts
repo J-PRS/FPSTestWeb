@@ -52,6 +52,33 @@ await unwrapper.loadLibrary(
 );
 unwrapper.chartOptions = { ...unwrapper.chartOptions, normalSeamWeight: 4 };
 unwrapper.packOptions = { ...unwrapper.packOptions, resolution: 1024, padding: 8, texelsPerUnit: 0 };
+/** Walk every uv-triangle's pixels once - both bake passes (AO and
+ *  grime/aedge/tint) share the same barycentric scan; the fill callback
+ *  writes one pixel from the corner weights. */
+function rasterizeTris(idx: THREE.BufferAttribute, uv: THREE.BufferAttribute, SIZE: number,
+  tri: { a: THREE.Vector2; b: THREE.Vector2; c: THREE.Vector2 },
+  fill: (v: number[], w: number[], p: number) => void): void {
+  for (let t = 0; t < idx.count / 3; t += 1) {
+    const v = [idx.getX(t * 3), idx.getX(t * 3 + 1), idx.getX(t * 3 + 2)];
+    tri.a.set(uv.getX(v[0]!) * SIZE, uv.getY(v[0]!) * SIZE);
+    tri.b.set(uv.getX(v[1]!) * SIZE, uv.getY(v[1]!) * SIZE);
+    tri.c.set(uv.getX(v[2]!) * SIZE, uv.getY(v[2]!) * SIZE);
+    const x0 = Math.floor(Math.min(tri.a.x, tri.b.x, tri.c.x)), x1 = Math.ceil(Math.max(tri.a.x, tri.b.x, tri.c.x));
+    const y0 = Math.floor(Math.min(tri.a.y, tri.b.y, tri.c.y)), y1 = Math.ceil(Math.max(tri.a.y, tri.b.y, tri.c.y));
+    const d = (tri.b.y - tri.c.y) * (tri.a.x - tri.c.x) + (tri.c.x - tri.b.x) * (tri.a.y - tri.c.y);
+    if (Math.abs(d) < 1e-9) {continue;}
+    for (let y = Math.max(0, y0); y <= Math.min(SIZE - 1, y1); y += 1) {
+      for (let x = Math.max(0, x0); x <= Math.min(SIZE - 1, x1); x += 1) {
+        const w0 = ((tri.b.y - tri.c.y) * (x - tri.c.x) + (tri.c.x - tri.b.x) * (y - tri.c.y)) / d;
+        const w1 = ((tri.c.y - tri.a.y) * (x - tri.c.x) + (tri.a.x - tri.c.x) * (y - tri.c.y)) / d;
+        const w2 = 1 - w0 - w1;
+        if (w0 < 0 || w1 < 0 || w2 < 0) {continue;}
+        fill(v, [w0, w1, w2], (y * SIZE + x) * 4);
+      }
+    }
+  }
+}
+
 const aoOut: Record<string, string> = {};
 
 // ?atlasdump=1 marks this page as the bake source - PlayerModel skips
@@ -105,30 +132,13 @@ for (const variant of variants) {
     const img = new ImageData(SIZE, SIZE);
     const tri = { a: new THREE.Vector2(), b: new THREE.Vector2(), c: new THREE.Vector2() };
     const ca = new THREE.Color(), cb = new THREE.Color(), cc = new THREE.Color();
-    for (let t = 0; t < idx.count / 3; t += 1) {
-      const v = [idx.getX(t * 3), idx.getX(t * 3 + 1), idx.getX(t * 3 + 2)];
-      tri.a.set(uv.getX(v[0]!) * SIZE, uv.getY(v[0]!) * SIZE);
-      tri.b.set(uv.getX(v[1]!) * SIZE, uv.getY(v[1]!) * SIZE);
-      tri.c.set(uv.getX(v[2]!) * SIZE, uv.getY(v[2]!) * SIZE);
+    rasterizeTris(idx, uv, SIZE, tri, (v, w, p): void => {
       ca.fromBufferAttribute(col, v[0]!); cb.fromBufferAttribute(col, v[1]!); cc.fromBufferAttribute(col, v[2]!);
-      const x0 = Math.floor(Math.min(tri.a.x, tri.b.x, tri.c.x)), x1 = Math.ceil(Math.max(tri.a.x, tri.b.x, tri.c.x));
-      const y0 = Math.floor(Math.min(tri.a.y, tri.b.y, tri.c.y)), y1 = Math.ceil(Math.max(tri.a.y, tri.b.y, tri.c.y));
-      const d = (tri.b.y - tri.c.y) * (tri.a.x - tri.c.x) + (tri.c.x - tri.b.x) * (tri.a.y - tri.c.y);
-      if (Math.abs(d) < 1e-9) {continue;}
-      for (let y = Math.max(0, y0); y <= Math.min(SIZE - 1, y1); y += 1) {
-        for (let x = Math.max(0, x0); x <= Math.min(SIZE - 1, x1); x += 1) {
-          const w0 = ((tri.b.y - tri.c.y) * (x - tri.c.x) + (tri.c.x - tri.b.x) * (y - tri.c.y)) / d;
-          const w1 = ((tri.c.y - tri.a.y) * (x - tri.c.x) + (tri.a.x - tri.c.x) * (y - tri.c.y)) / d;
-          const w2 = 1 - w0 - w1;
-          if (w0 < 0 || w1 < 0 || w2 < 0) {continue;}
-          const p = (y * SIZE + x) * 4;
-          img.data[p] = Math.min(255, Math.round((ca.r * w0 + cb.r * w1 + cc.r * w2) * 255));
-          img.data[p + 1] = Math.min(255, Math.round((ca.g * w0 + cb.g * w1 + cc.g * w2) * 255));
-          img.data[p + 2] = Math.min(255, Math.round((ca.b * w0 + cb.b * w1 + cc.b * w2) * 255));
-          img.data[p + 3] = wear ? Math.min(255, Math.round((wear.getX(v[0]!) * w0 + wear.getX(v[1]!) * w1 + wear.getX(v[2]!) * w2) * 255)) : 255;
-        }
-      }
-    }
+      img.data[p] = Math.min(255, Math.round((ca.r * w[0]! + cb.r * w[1]! + cc.r * w[2]!) * 255));
+      img.data[p + 1] = Math.min(255, Math.round((ca.g * w[0]! + cb.g * w[1]! + cc.g * w[2]!) * 255));
+      img.data[p + 2] = Math.min(255, Math.round((ca.b * w[0]! + cb.b * w[1]! + cc.b * w[2]!) * 255));
+      img.data[p + 3] = wear ? Math.min(255, Math.round((wear.getX(v[0]!) * w[0]! + wear.getX(v[1]!) * w[1]! + wear.getX(v[2]!) * w[2]!) * 255)) : 255;
+    });
     const cnv = document.createElement('canvas');
     cnv.width = SIZE;
     cnv.height = SIZE;
@@ -137,29 +147,12 @@ for (const variant of variants) {
     // _fx pass: grime / aedge / tint channels over the same uv tris.
     const tint = (welded.userData.tintMask ?? merged.userData.tintMask) as Float32Array | undefined;
     const fx = new ImageData(SIZE, SIZE);
-    for (let t = 0; t < idx.count / 3; t += 1) {
-      const v = [idx.getX(t * 3), idx.getX(t * 3 + 1), idx.getX(t * 3 + 2)];
-      tri.a.set(uv.getX(v[0]!) * SIZE, uv.getY(v[0]!) * SIZE);
-      tri.b.set(uv.getX(v[1]!) * SIZE, uv.getY(v[1]!) * SIZE);
-      tri.c.set(uv.getX(v[2]!) * SIZE, uv.getY(v[2]!) * SIZE);
-      const x0 = Math.floor(Math.min(tri.a.x, tri.b.x, tri.c.x)), x1 = Math.ceil(Math.max(tri.a.x, tri.b.x, tri.c.x));
-      const y0 = Math.floor(Math.min(tri.a.y, tri.b.y, tri.c.y)), y1 = Math.ceil(Math.max(tri.a.y, tri.b.y, tri.c.y));
-      const d = (tri.b.y - tri.c.y) * (tri.a.x - tri.c.x) + (tri.c.x - tri.b.x) * (tri.a.y - tri.c.y);
-      if (Math.abs(d) < 1e-9) {continue;}
-      for (let y = Math.max(0, y0); y <= Math.min(SIZE - 1, y1); y += 1) {
-        for (let x = Math.max(0, x0); x <= Math.min(SIZE - 1, x1); x += 1) {
-          const w0 = ((tri.b.y - tri.c.y) * (x - tri.c.x) + (tri.c.x - tri.b.x) * (y - tri.c.y)) / d;
-          const w1 = ((tri.c.y - tri.a.y) * (x - tri.c.x) + (tri.a.x - tri.c.x) * (y - tri.c.y)) / d;
-          const w2 = 1 - w0 - w1;
-          if (w0 < 0 || w1 < 0 || w2 < 0) {continue;}
-          const p = (y * SIZE + x) * 4;
-          fx.data[p] = grime ? Math.round((grime.getX(v[0]!) * w0 + grime.getX(v[1]!) * w1 + grime.getX(v[2]!) * w2) * 255) : 0;
-          fx.data[p + 1] = aedge ? Math.min(255, Math.round((aedge.getX(v[0]!) * w0 + aedge.getX(v[1]!) * w1 + aedge.getX(v[2]!) * w2) * 255)) : 0;
-          fx.data[p + 2] = tint ? Math.round((tint[v[0]!] * w0 + tint[v[1]!] * w1 + tint[v[2]!] * w2) * 255) : 0;
-          fx.data[p + 3] = 255;
-        }
-      }
-    }
+    rasterizeTris(idx, uv, SIZE, tri, (v, w, p): void => {
+      fx.data[p] = grime ? Math.round((grime.getX(v[0]!) * w[0]! + grime.getX(v[1]!) * w[1]! + grime.getX(v[2]!) * w[2]!) * 255) : 0;
+      fx.data[p + 1] = aedge ? Math.min(255, Math.round((aedge.getX(v[0]!) * w[0]! + aedge.getX(v[1]!) * w[1]! + aedge.getX(v[2]!) * w[2]!) * 255)) : 0;
+      fx.data[p + 2] = tint ? Math.round((tint[v[0]!] * w[0]! + tint[v[1]!] * w[1]! + tint[v[2]!] * w[2]!) * 255) : 0;
+      fx.data[p + 3] = 255;
+    });
     const cnv2 = document.createElement('canvas');
     cnv2.width = SIZE;
     cnv2.height = SIZE;
