@@ -322,6 +322,56 @@ function resolveBoneAnchor(rm: THREE.Mesh, ctx: RigidFoldCtx): number | null {
   return null;
 }
 
+/** Mirror flip: indexed geos swap index order; non-indexed swap vertex
+ *  order across every attribute. */
+function mirrorFlip(g: THREE.BufferGeometry): void {
+  if (g.getIndex()) {flipWinding(g); return;}
+  for (const a of Object.values(g.attributes) as THREE.BufferAttribute[]) {
+    for (let i = 0; i < a.count; i += 3) {
+      for (let c = 0; c < a.itemSize; c += 1) {
+        const t = a.getComponent(i + 1, c);
+        a.setComponent(i + 1, c, a.getComponent(i + 2, c));
+        a.setComponent(i + 2, c, t);
+      }
+    }
+  }
+}
+
+/** Same wear bake the weapons get - run pre-stash so the cached clone
+ *  carries baked attrs and a second player of this variant pays zero
+ *  bake (was re-baking per model = seconds each). The darkening pulls
+ *  back toward authored color - full-strength AO paints joints/
+ *  underlaps as void-black blotches on an organic body; the floor
+ *  keeps crevice shading without glitch-read. */
+function bakeBodyAO(merged: THREE.BufferGeometry, mat: THREE.Material, auth: Float32Array): void {
+  const bakeWrap = new THREE.Group();
+  bakeWrap.add(new THREE.Mesh(merged, mat));
+  bakeVertexAO(bakeWrap, { grime: false, wearBoost: 0.2, edgeAngle: 28 });
+  const col = merged.getAttribute('color') as THREE.BufferAttribute | undefined;
+  if (!col) {return;}
+  for (let i = 0; i < col.count * 3; i += 1) {
+    col.array[i] = Math.max(auth[i]! * 0.55, auth[i]! * 0.6 + col.array[i]! * 0.4);
+  }
+  col.needsUpdate = true;
+}
+
+/** Rebuild authColor/tintMask across the merge for setTeamTint. */
+function rebuildTintAttrs(merged: THREE.BufferGeometry, geosSrc: THREE.BufferGeometry[]): { auth: Float32Array; mask: Float32Array } {
+  const nv = merged.getAttribute('position').count;
+  const auth = new Float32Array(nv * 3);
+  const mask = new Float32Array(nv);
+  let vo = 0;
+  for (const src of geosSrc) {
+    const a = src.userData.authColor as Float32Array | undefined;
+    const mk = src.userData.tintMask as Float32Array | undefined;
+    const n = src.getAttribute('position').count;
+    if (a) {auth.set(a, vo * 3);}
+    if (mk) {mask.set(mk, vo);}
+    vo += n;
+  }
+  return { auth, mask };
+}
+
 function flipWinding(g: THREE.BufferGeometry): void {
   const idx = g.getIndex();
   if (!idx) {return;}
@@ -1003,25 +1053,7 @@ export class PlayerModel {
       g.applyMatrix4(T.copy(Ainv).multiply(sm.matrixWorld));
       // Mirrored parts (negative determinant) keep inward normals after
       // applyMatrix4 - the winding flips, not the vectors. Flip tris.
-      if (T.determinant() < 0) {
-        const idx = g.getIndex();
-        if (idx) {
-          for (let i = 0; i < idx.count; i += 3) {
-            const b = idx.getX(i + 1);
-            idx.setX(i + 1, idx.getX(i + 2)); idx.setX(i + 2, b);
-          }
-        } else {
-          for (const a of Object.values(g.attributes) as THREE.BufferAttribute[]) {
-            for (let i = 0; i < a.count; i += 3) {
-              for (let c = 0; c < a.itemSize; c += 1) {
-                const t = a.getComponent(i + 1, c);
-                a.setComponent(i + 1, c, a.getComponent(i + 2, c));
-                a.setComponent(i + 2, c, t);
-              }
-            }
-          }
-        }
-      }
+      if (T.determinant() < 0) {mirrorFlip(g);}
       geos.push(g);
       geosSrc.push(sm.geometry);
     }
@@ -1030,38 +1062,13 @@ export class PlayerModel {
     geos.forEach((g): void => g.dispose()); // merge copies - the inputs are dead weight
     if (!merged) {return undefined;}
     // Rebuild authColor/tintMask across the merge for setTeamTint.
-    const nv = merged.getAttribute('position').count;
-    const auth = new Float32Array(nv * 3);
-    const mask = new Float32Array(nv);
-    let vo = 0;
-    for (const src of geosSrc) {
-      const a = src.userData.authColor as Float32Array | undefined;
-      const mk = src.userData.tintMask as Float32Array | undefined;
-      const n = src.getAttribute('position').count;
-      if (a) {auth.set(a, vo * 3);}
-      if (mk) {mask.set(mk, vo);}
-      vo += n;
-    }
+    const {auth, mask} = rebuildTintAttrs(merged, geosSrc);
     merged.userData.authColor = auth;
     merged.userData.tintMask = mask;
     // Same wear bake the weapons get - run it HERE, pre-stash, so the
     // cached clone carries baked attrs and a second player of this
     // variant pays zero bake (was re-baking per model = seconds each).
-    if (!ATLAS_BLACK) {
-      const bakeWrap = new THREE.Group();
-      bakeWrap.add(new THREE.Mesh(merged, parts[0]!.material));
-      bakeVertexAO(bakeWrap, { grime: false, wearBoost: 0.2, edgeAngle: 28 });
-      // Pull the bake's darkening back toward authored color - full-
-      // strength AO paints joints/underlaps as void-black blotches on
-      // an organic body; floor keeps crevice shading without glitch-read.
-      const col = merged.getAttribute('color') as THREE.BufferAttribute | undefined;
-      if (col) {
-        for (let i = 0; i < col.count * 3; i += 1) {
-          col.array[i] = Math.max(auth[i]! * 0.55, auth[i]! * 0.6 + col.array[i]! * 0.4);
-        }
-        col.needsUpdate = true;
-      }
-    }
+    if (!ATLAS_BLACK) {bakeBodyAO(merged, parts[0]!.material as THREE.Material, auth);}
     const stashed = merged.clone();
     stashed.userData.authColor = auth; // clone()'s userData copy mangles Float32Arrays
     stashed.userData.tintMask = mask;
