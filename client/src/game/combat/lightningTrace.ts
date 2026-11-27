@@ -50,22 +50,25 @@ export function pickChain(deps: CombatDeps, from: THREE.Vector3, exclude: (typeo
   return best;
 }
 
-function tracePlayerHit(deps: CombatDeps, hitT: number, traceT: { t: number }, o: THREE.Vector3, d: THREE.Vector3, includeTeammates: boolean, snapPad = HEALBEAM_SNAP, coneCos2 = HEALBEAM_ATTACH_COS2): string | null {
+// Teammates pass through, same as the server's beamSweep default
+// (includeTeammates=false): the authority never judges them, so latching
+// the visual bolt on a friendly was a lie - the beam detached-looking
+// attach point was a hit the server would never pay. Teamless/FFA remotes
+// stay hittable. HealBeam is the exception: its paid contact IS a
+// teammate, so it passes includeTeammates - enemies still register (they
+// body-block the patient and the server pays nothing for that either).
+function beamSkipsTeam(includeTeammates: boolean, team: string | undefined, localTeam: string | undefined): boolean {
+  return !includeTeammates && team !== undefined && team === localTeam;
+}
+
+function tracePlayerHit(deps: CombatDeps, hitT: number, traceT: { t: number }, o: THREE.Vector3, d: THREE.Vector3, opts: Required<LgOpts>): string | null {
   traceT.t = hitT;
   let hitId: string | null = null;
-  // Teammates pass through, same as the server's beamSweep default
-  // (includeTeammates=false): the authority never judges them, so latching
-  // the visual bolt on a friendly was a lie - the beam detached-looking
-  // attach point was a hit the server would never pay. Wire team resolves
-  // the same way fillMapBlips does; teamless/FFA remotes stay hittable.
-  // HealBeam is the exception: its paid contact IS a teammate, so it
-  // passes includeTeammates - enemies still register (they body-block
-  // the patient and the server pays nothing for that contact either).
   const wirePlayers = deps.lazyNetworkManager?.().getPlayers?.();
   for (const [pid, rp] of deps.world.remotePlayers) {
     if (rp.isDead) {continue;}
     const team = (rp as { team?: string }).team ?? wirePlayers?.get(pid)?.team;
-    if (!includeTeammates && team !== undefined && team === deps.world.localTeam) {continue;}
+    if (beamSkipsTeam(opts.includeTeammates, team, deps.world.localTeam)) {continue;}
     // Ray vs the class capsule (shared/botClasses - the same shape the
     // server validates) at the GHOST epoch - the server judges the victim
     // ~0.7·renderDelay behind live; the rendered body is ~150ms stale
@@ -73,8 +76,8 @@ function tracePlayerHit(deps: CombatDeps, hitT: number, traceT: { t: number }, o
     // Heal intents test the RENDERED body, not the ghost: the lagged
     // epoch trails a fast teammate by meters, so aiming at what you see
     // missed what it tested - the beam felt less sticky than a thin ray.
-    const eye = includeTeammates ? rp.position : (rp.ghostPosition?.(_lgGhost, _lgTransit) ?? rp.position);
-    const entry = rayCapsuleEntry(eye, traceT.t, rp.armorClass, o, d, includeTeammates, snapPad, coneCos2);
+    const eye = opts.includeTeammates ? rp.position : (rp.ghostPosition?.(_lgGhost, _lgTransit) ?? rp.position);
+    const entry = rayCapsuleEntry(eye, traceT.t, rp.armorClass, o, d, opts);
     if (entry !== null) { traceT.t = entry; hitId = pid; }
   }
   return hitId;
@@ -142,7 +145,7 @@ function finishTrace(deps: CombatDeps, traceT: { t: number }, world: { hitT: num
   // point (exact aim), never magnetized to the center
   const hitTarget = traceTargetHit(deps, hitT, traceT, _lgO, _lgD);
   hitT = traceT.t;
-  const hitPlayerId = tracePlayerHit(deps, hitT, traceT, _lgO, _lgD, o.includeTeammates, o.snapPad, o.coneCos2);
+  const hitPlayerId = tracePlayerHit(deps, hitT, traceT, _lgO, _lgD, o);
   hitT = traceT.t;
 
   _lgHit.copy(_lgO).addScaledVector(_lgD, hitT);
@@ -262,18 +265,18 @@ function sphereEntry(hitT: number, r: number, proj: number): number | null {
  *  segment, then back off the surface by sqrt(r²-d²) - the standard
  *  capsule-beam solve (exact for horizontal rays, ≤cm error for steep
  *  ones vs a true cylindrical cast). */
-function rayCapsuleEntry(eyePos: THREE.Vector3, hitT: number, cls: string | undefined, o: THREE.Vector3, d: THREE.Vector3, includeTeammates: boolean, snapPad = HEALBEAM_SNAP, coneCos2 = HEALBEAM_ATTACH_COS2): number | null {
+function rayCapsuleEntry(eyePos: THREE.Vector3, hitT: number, cls: string | undefined, o: THREE.Vector3, d: THREE.Vector3, opts: Required<LgOpts>): number | null {
   const cap = classCapsule(cls);
   // Heal intents magnetize (snapPad, same pad the server applies);
   // damage beams stay thin at +0.2.
-  const capPad = cap.radius + (includeTeammates ? snapPad : 0.2);
+  const capPad = cap.radius + (opts.includeTeammates ? opts.snapPad : 0.2);
   // Angular gate: the flat pad is ~4° at range but ~37°+ point-blank -
   // without a cone it attached to patients you weren't facing. Server
   // beamSweep gates identically (~30° acquire, ~45° latched hold).
-  if (includeTeammates) {
+  if (opts.includeTeammates) {
     const cx = eyePos.x - o.x, cy = eyePos.y + cap.centerOff - o.y, cz = eyePos.z - o.z;
     const fwd = cx * d.x + cy * d.y + cz * d.z;
-    if (fwd <= 0 || fwd * fwd < coneCos2 * (cx * cx + cy * cy + cz * cz)) {return null;}
+    if (fwd <= 0 || fwd * fwd < opts.coneCos2 * (cx * cx + cy * cy + cz * cz)) {return null;}
   }
   const yLo = eyePos.y - cap.eye + cap.radius;
   const axisH = (cap.height - 2 * cap.radius); // yLo .. yLo+axisH
