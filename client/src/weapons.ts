@@ -51,8 +51,16 @@ export interface WeaponDef {
 
 const CONFIG_BY_TYPE = new Map<number, ProjectileConfig>(WEAPON_CONFIGS.map((c): [number, ProjectileConfig] => [c.weaponType, c]));
 
+type BloomDef = { base: number; rate: number; exp: number; decay: number; max: number };
+
+function bloomOf(stats: ReturnType<typeof getWeaponStats>, fallback: BloomDef | undefined): BloomDef | undefined {
+  return (stats.bloomMax ?? stats.spreadBase) === undefined ? fallback
+    : { base: stats.spreadBase ?? 0, rate: stats.bloomRate ?? 0, exp: stats.bloomExp ?? 1,
+        decay: stats.bloomDecay ?? 0, max: stats.bloomMax ?? stats.spreadBase ?? 0 };
+}
+
 function def(weaponType: WeaponType, rate: number | undefined,
-             kick: number, opts: { auto?: boolean; pellets?: { count: number; spread: number }; bloom?: { base: number; rate: number; exp: number; decay: number; max: number }; sidearm?: boolean } = {}): WeaponDef {
+             kick: number, opts: { auto?: boolean; pellets?: { count: number; spread: number }; bloom?: BloomDef; sidearm?: boolean } = {}): WeaponDef {
   // Registry miss falls back to the bolt config rather than taking down
   //  firing - same rule weaponDef() applies to a corrupt wid.
   const config = CONFIG_BY_TYPE.get(weaponType) ?? CONFIG_BY_TYPE.get(WeaponType.BoltLauncher)!;
@@ -70,9 +78,7 @@ function def(weaponType: WeaponType, rate: number | undefined,
     kind,
     auto: opts.auto ?? false,
     pellets: opts.pellets,
-    bloom: (stats.bloomMax ?? stats.spreadBase) === undefined ? opts.bloom
-      : { base: stats.spreadBase ?? 0, rate: stats.bloomRate ?? 0, exp: stats.bloomExp ?? 1,
-          decay: stats.bloomDecay ?? 0, max: stats.bloomMax ?? stats.spreadBase ?? 0 },
+    bloom: bloomOf(stats, opts.bloom),
     sidearm: opts.sidearm ?? (stats.sidearm === true || undefined),
   };
 }
