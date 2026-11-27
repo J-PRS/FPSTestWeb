@@ -68,6 +68,7 @@ const _e = new THREE.Euler();
 const _q = new THREE.Quaternion();
 const _s = new THREE.Vector3();
 const _beamPos = new THREE.Vector3();
+const _glowC = { r: 0, g: 0, b: 0 };
 let _beamPool: PartPool | null = null;
 let _glowBatch: GlowBatch | null = null;
 /** Same trick as the beam pool - a Sprite + SpriteMaterial per gem was
@@ -478,10 +479,10 @@ export class Nugget {
   private writeGlow(y: number, alpha: number): void {
     if (this.glowSlot < 0) {return;}
     const c = this.emitColor;
-    glowBatch(this.scene).write(this.glowSlot,
-      this.renderPos.x, y, this.renderPos.z,
-      2.2 * this.sizeMul * this.visScale, alpha,
-      c.r * EMIT_GAIN, c.g * EMIT_GAIN, c.b * EMIT_GAIN);
+    // Scratch reuse - glow writes run per nugget per frame, no literals.
+    _beamPos.set(this.renderPos.x, y, this.renderPos.z);
+    _glowC.r = c.r * EMIT_GAIN; _glowC.g = c.g * EMIT_GAIN; _glowC.b = c.b * EMIT_GAIN;
+    glowBatch(this.scene).write(this.glowSlot, _beamPos, 2.2 * this.sizeMul * this.visScale, alpha, _glowC);
   }
 
   private writeBeam(baseY: number): void {

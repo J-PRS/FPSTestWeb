@@ -75,11 +75,11 @@ export class GlowBatch {
 
   take(): number { return this.free.pop() ?? -1; }
 
-  write(slot: number, x: number, y: number, z: number, size: number, alpha: number, r: number, g: number, b: number): void {
+  write(slot: number, pos: { x: number; y: number; z: number }, size: number, alpha: number, rgb: { r: number; g: number; b: number }): void {
     if (slot < 0) {return;}
-    this.centers[slot * 3] = x; this.centers[slot * 3 + 1] = y; this.centers[slot * 3 + 2] = z;
+    this.centers[slot * 3] = pos.x; this.centers[slot * 3 + 1] = pos.y; this.centers[slot * 3 + 2] = pos.z;
     this.sizes[slot] = size; this.alphas[slot] = alpha;
-    this.colors[slot * 3] = r; this.colors[slot * 3 + 1] = g; this.colors[slot * 3 + 2] = b;
+    this.colors[slot * 3] = rgb.r; this.colors[slot * 3 + 1] = rgb.g; this.colors[slot * 3 + 2] = rgb.b;
     (this.geo.getAttribute('aCenter') as THREE.InstancedBufferAttribute).needsUpdate = true;
     (this.geo.getAttribute('aSize') as THREE.InstancedBufferAttribute).needsUpdate = true;
     (this.geo.getAttribute('aAlpha') as THREE.InstancedBufferAttribute).needsUpdate = true;
