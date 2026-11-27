@@ -236,7 +236,9 @@ export class P2PHost {
       send: (data): void => {
         const want = typeof data === 'string' ? chans.ctrl : chans.game;
         const alt = typeof data === 'string' ? chans.game : chans.ctrl;
-        const dc = want.readyState === 'open' ? want : alt.readyState === 'open' ? alt : null;
+        let dc: RTCDataChannel | null = null;
+        if (want.readyState === 'open') {dc = want;}
+        else if (alt.readyState === 'open') {dc = alt;}
         if (!dc) {return;}
         if (typeof data === 'string') {dc.send(data);}
         else {dc.send(new Uint8Array(data));}

@@ -17,6 +17,11 @@ import type { FieldRing } from '../../world/terrain.js';
 import type { RepairTarget } from '../../ui/HealthBarSystem.js';
 
 export type NodeOwner = 'alpha' | 'bravo' | 'neutral';
+const enemyOf = (owner: NodeOwner): 'alpha' | 'bravo' | null => {
+  if (owner === 'alpha') {return 'bravo';}
+  if (owner === 'bravo') {return 'alpha';}
+  return null;
+};
 export interface NodeRow {
   id: number; gx: number; gz: number;
   pos: { x: number; y: number; z: number };
@@ -212,7 +217,7 @@ export function createNodeLayer(deps: NodeLayerDeps): { applyRows(nodes: NodeRow
       // HOT = owned and enemy-actionable - the contested frontier. True
       // for BOTH directions: my node they can raze (defend!) and their
       // node I can raze (attack!). These are the focus centers.
-      const enemy = r.owner === 'alpha' ? 'bravo' : r.owner === 'bravo' ? 'alpha' : null;
+      const enemy = enemyOf(r.owner);
       m.hot = enemy !== null && conquestActionable(rows, r, enemy, nDim);
       const canAct = me === 'alpha' || me === 'bravo' ? conquestActionable(rows, r, me, nDim) : false;
       m.show = r.core || m.hot || (canAct && r.owner !== me);
@@ -236,7 +241,7 @@ export function createNodeLayer(deps: NodeLayerDeps): { applyRows(nodes: NodeRow
     if (me === 'alpha' || me === 'bravo') {
       for (const r of nodes) {
         if (r.owner !== me && r.buildBy !== me && conquestActionable(nodes, r, me, nDim)) {actionable.add(r.id);}
-        const enemy = r.owner === 'alpha' ? 'bravo' : r.owner === 'bravo' ? 'alpha' : null;
+        const enemy = enemyOf(r.owner);
         if (enemy && conquestActionable(nodes, r, enemy, nDim)) {hot.add(r.id);}
       }
     }
@@ -263,9 +268,13 @@ export function createNodeLayer(deps: NodeLayerDeps): { applyRows(nodes: NodeRow
         const color = colorFor((builder ?? r.owner) as NodeOwner);
         _col.setHex(color);
         v.tint[0] = _col.r; v.tint[1] = _col.g; v.tint[2] = _col.b;
-        v.ring.intensity = r.owner === 'neutral'
-          ? (r.build > 0 ? 0.35 + r.build * 0.5 : 0.3)
-          : (actionable.has(r.id) || hot.has(r.id) ? 1 : (r.core ? 0.8 : 0.6));
+        if (r.owner === 'neutral') {
+          v.ring.intensity = r.build > 0 ? 0.35 + r.build * 0.5 : 0.3;
+        } else if (actionable.has(r.id) || hot.has(r.id)) {
+          v.ring.intensity = 1;
+        } else {
+          v.ring.intensity = r.core ? 0.8 : 0.6;
+        }
         v.beamMat.color.setHex(color);
         v.crystalMat.color.setHex(color);
         // hp drop edge → floating vitals bar on the crystal, exactly the
@@ -289,9 +298,11 @@ export function createNodeLayer(deps: NodeLayerDeps): { applyRows(nodes: NodeRow
         const frac = r.owner === 'neutral' ? Math.max(0.08, r.build) : 1;
         v.beam.scale.y = h * frac;
         v.beam.position.y = v.baseTop + (h * frac) / 2;
-        v.beamMat.opacity = r.owner === 'neutral'
-          ? (r.core ? 0.42 : 0.3)
-          : 0.12 + 0.38 * Math.max(0, Math.min(1, r.hp / r.maxHp));
+        if (r.owner === 'neutral') {
+          v.beamMat.opacity = r.core ? 0.42 : 0.3;
+        } else {
+          v.beamMat.opacity = 0.12 + 0.38 * Math.max(0, Math.min(1, r.hp / r.maxHp));
+        }
         // Frontier double-beam: the inner 40% core only shows on nodes
         // the chain can reach, so "your next objective" reads instantly.
         v.beam2.visible = actionable.has(r.id);

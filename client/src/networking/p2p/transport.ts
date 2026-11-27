@@ -114,7 +114,9 @@ export class DataChannelTransport implements GameTransport {
   private lane(data: string | Uint8Array): RTCDataChannel | null {
     const want = typeof data === 'string' ? this.chans.ctrl : this.chans.game;
     const alt = typeof data === 'string' ? this.chans.game : this.chans.ctrl;
-    return want.readyState === 'open' ? want : alt.readyState === 'open' ? alt : null;
+    if (want.readyState === 'open') {return want;}
+    if (alt.readyState === 'open') {return alt;}
+    return null;
   }
 
   send(data: string | Uint8Array): boolean {

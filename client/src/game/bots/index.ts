@@ -194,23 +194,30 @@ export class TeamBots {
         // railgun everywhere, hook belt, light frame, no alternates to adapt into.
         const insta = deps.world.instagib;
         const gg = deps.world.gungame;
-        const lo: BotLoadout = insta
-          ? { perk: 'jumpstart', near: WeaponType.Railgun, mid: WeaponType.Railgun, far: WeaponType.Railgun, belt: WeaponType.Hook, side: WeaponType.Railgun }
-          : gg
-            // Gun game: rung 0 weapon in every slot, hook belt, no perk
-            // force - skill/perk stay live picks like the server roster.
-            ? { perk: rollBotPerk(base, botRand), near: gunGameWeapon(0, deps.world.igun === true), mid: gunGameWeapon(0, deps.world.igun === true), far: gunGameWeapon(0, deps.world.igun === true), side: gunGameWeapon(0, deps.world.igun === true), belt: WeaponType.Hook }
-            : Object.assign({}, base, {perk: rollBotPerk(base, botRand)});
-        const cls = insta ? 'light' : (deps.world.igun === true ? igunChassis(gunGameWeapon(0, true)) : botClassForLoadout(lo));
+        let lo: BotLoadout;
+        if (insta) {
+          lo = { perk: 'jumpstart', near: WeaponType.Railgun, mid: WeaponType.Railgun, far: WeaponType.Railgun, belt: WeaponType.Hook, side: WeaponType.Railgun };
+        } else if (gg) {
+          // Gun game: rung 0 weapon in every slot, hook belt, no perk
+          // force - skill/perk stay live picks like the server roster.
+          lo = { perk: rollBotPerk(base, botRand), near: gunGameWeapon(0, deps.world.igun === true), mid: gunGameWeapon(0, deps.world.igun === true), far: gunGameWeapon(0, deps.world.igun === true), side: gunGameWeapon(0, deps.world.igun === true), belt: WeaponType.Hook };
+        } else {
+          lo = Object.assign({}, base, {perk: rollBotPerk(base, botRand)});
+        }
+        let cls: ArmorClass;
+        if (insta) {cls = 'light';}
+        else if (deps.world.igun === true) {cls = igunChassis(gunGameWeapon(0, true));}
+        else {cls = botClassForLoadout(lo);}
         const bot = new GameBot(scene, name, team === 'alpha' ? 'alpha' : 'bravo', spawn, terrain, cls);
         bot.setLoadout(lo);
         // Q-skill: same per-class pool the server roster rolls - lights
         // favor mobility teleports, heavies the dive/endurance.
-        bot.skillId = insta ? 'blink'
-          : cls === 'light' ? (botRand() < 0.6 ? 'blink' : 'dash')
-          : cls === 'heavy' ? (botRand() < 0.5 ? 'slam' : 'medkit')
-          : (['dash', 'bounce', 'warp', 'shield'] as const)[Math.floor(botRand() * 4)]!;
-        bot.loadoutAlts = (insta || gg) ? {} : (wildcard ? WILDCARD_SLOTS : BOT_ALT_SLOTS[kitIdx]);
+        if (insta) {bot.skillId = 'blink';}
+        else if (cls === 'light') {bot.skillId = botRand() < 0.6 ? 'blink' : 'dash';}
+        else if (cls === 'heavy') {bot.skillId = botRand() < 0.5 ? 'slam' : 'medkit';}
+        else {bot.skillId = (['dash', 'bounce', 'warp', 'shield'] as const)[Math.floor(botRand() * 4)]!;}
+        if (insta || gg) {bot.loadoutAlts = {};}
+        else {bot.loadoutAlts = wildcard ? WILDCARD_SLOTS : BOT_ALT_SLOTS[kitIdx];}
         // The spawn pick is skill-weighted, not flat - the brain's own
         // matrix rerolls every open slot toward what it hits with.
         if (!insta && !gg) {bot.adaptLoadout();}
@@ -593,9 +600,11 @@ bn += 1;
     ctx.thief = info?.thief ? { id: info.thief.id, pos: info.thief.pos, vel: info.thief.vel, alive: true } : null;
     ctx.flagsHome = info?.flagsHome ?? false;
     ctx.kout = info?.kout ?? false;
-    const flagTeam = this.ctf && bot.team
-      ? (info?.running ? bot.team : info?.infiltrating ? (bot.team === 'alpha' ? 'bravo' : 'alpha') : bot.team)
-      : null;
+    let flagTeam: string | null = null;
+    if (this.ctf && bot.team) {
+      flagTeam = bot.team;
+      if (!info?.running && info?.infiltrating) {flagTeam = bot.team === 'alpha' ? 'bravo' : 'alpha';}
+    }
     ctx.flagPos = flagTeam ? this.ctf!.flagPos(flagTeam, false) ?? null : null;
   }
 

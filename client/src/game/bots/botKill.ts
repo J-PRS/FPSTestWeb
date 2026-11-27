@@ -159,7 +159,9 @@ export function botKilledF(b: TeamBots, killerId: string, bot: GameBot, weapon?:
     gunGameOnKill(b.deps.world, bot.playerId, killerId, applyGunRung.bind(null, b));
     // Lifesteal - the server's creditKill rule mirrored for local
     // authority: a melee frag refills the killer's pool, a lance frag half.
-    const stealFrac = weapon === WeaponType.Melee ? 1 : weapon === WeaponType.Shocklance ? 0.5 : 0;
+    let stealFrac = 0;
+    if (weapon === WeaponType.Melee) {stealFrac = 1;}
+    else if (weapon === WeaponType.Shocklance) {stealFrac = 0.5;}
     if (stealFrac > 0) {
       if (killerId === 'local') {
         const p = b.deps.lazyPlayer();

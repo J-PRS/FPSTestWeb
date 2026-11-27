@@ -156,7 +156,9 @@ function readRecordCount(r: Reader, what: string, recordSize: number, max: numbe
 function readFrames(r: Reader, version: number): DemoFrame[] {
   // v4 appended weaponType; v8 appended health+armor. Older files read at
   // their own record size.
-  const recSize = version >= 8 ? FRAME_SIZE : version >= 4 ? FRAME_SIZE_V7 : FRAME_SIZE_V7 - 1;
+  let recSize = FRAME_SIZE_V7 - 1;
+  if (version >= 8) {recSize = FRAME_SIZE;}
+  else if (version >= 4) {recSize = FRAME_SIZE_V7;}
   const count = readRecordCount(r, 'frame', recSize, 720_000);
   const frames: DemoFrame[] = Array.from({ length: count });
   for (let i = 0; i < count; i += 1) {

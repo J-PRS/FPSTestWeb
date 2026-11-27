@@ -18,10 +18,16 @@ const setLoc = (opts: { hostname: string; host?: string; protocol?: string; path
   invalidateUrlParams();
 };
 
+const reqUrl = (input: RequestInfo | URL): string => {
+  if (typeof input === 'string') {return input;}
+  if (input instanceof URL) {return input.href;}
+  return input.url;
+};
+
 /** fetch stub keyed on URL substring; unmatched URLs fail like dead routes. */
 const stubFetch = (table: Record<string, unknown>): void => {
   vi.stubGlobal('fetch', async (input: RequestInfo | URL): Promise<Response> => {
-    const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
+    const url = reqUrl(input);
     for (const [k, body] of Object.entries(table)) {
       if (url.includes(k)) {return new Response(JSON.stringify(body), { status: 200 });}
     }
@@ -43,7 +49,7 @@ describe('resolveServerEndpoints', (): void => {
     setLoc({ hostname: 'jp-oooff.tailaba354.ts.net', host: 'jp-oooff.tailaba354.ts.net:10000', protocol: 'https:', pathname: '/quickplay' });
     const calls: string[] = [];
     vi.stubGlobal('fetch', async (input: RequestInfo | URL): Promise<Response> => {
-      const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
+      const url = reqUrl(input);
       calls.push(url);
       if (url.includes('/server.json')) {return new Response(JSON.stringify({ server: 'https://play.jprice.app' }), { status: 200 });}
       if (url.includes('/join')) {return new Response(JSON.stringify({ url: 'wss://play.jprice.app:8443/ws', http: 'https://play.jprice.app:8443' }), { status: 200 });}
@@ -71,7 +77,7 @@ describe('resolveServerEndpoints', (): void => {
   it('funnel page whose origin IS a game (funnel -> local :8000): same-origin stays', async (): Promise<void> => {
     setLoc({ hostname: 'jp-oooff.tailaba354.ts.net', host: 'jp-oooff.tailaba354.ts.net:10000', protocol: 'https:', pathname: '/quickplay' });
     vi.stubGlobal('fetch', async (input: RequestInfo | URL): Promise<Response> => {
-      const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
+      const url = reqUrl(input);
       if (url.includes('/wthash')) {
         return new Response(JSON.stringify({ enabled: false }), { status: 200, headers: { 'content-type': 'application/json' } });
       }

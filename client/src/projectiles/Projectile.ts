@@ -395,8 +395,9 @@ export class Projectile {
       // RailSpiral wraps its ribbon - the hint must land on the inner
       // RibbonTrail or coil jumpcuts stay anonymous (the 170m ping-pong
       // repro only named the tag, never the shell).
-      const rb = r instanceof RibbonTrail ? r
-        : r instanceof RailSpiral ? r.ribbon : null;
+      let rb: RibbonTrail | null = null;
+      if (r instanceof RibbonTrail) {rb = r;}
+      else if (r instanceof RailSpiral) {rb = r.ribbon;}
       if (rb) {
         rb.jumpHint = () => ({ pid: this.demoProjectileId || this.shotId || '?',
           age: Number(this.age.toFixed(2)), rem: this.isRemote ? 1 : 0,

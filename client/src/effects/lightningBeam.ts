@@ -243,8 +243,9 @@ export class LightningBeam {
     // pointAt after them - a dead ctrl bends the arc back at the muzzle.
     const ctrl = this.curve;
     const useCurve = this.hasCurve && ctrl.distanceToSquared(this.from) > 0.002;
-    const len = useCurve ? this.from.distanceTo(ctrl) + ctrl.distanceTo(this.to)
-      : useBend ? this.bend.distanceTo(this.from) + legB.length() : _dir.length();
+    let len = _dir.length();
+    if (useCurve) {len = this.from.distanceTo(ctrl) + ctrl.distanceTo(this.to);}
+    else if (useBend) {len = this.bend.distanceTo(this.from) + legB.length();}
     if (useBend) {bendT = this.bend.distanceTo(this.from) / len;}
     // Degenerate (point-blank) beam: any basis works, just don't NaN
     if (len < 0.05) { _side.set(1, 0, 0); _up.set(0, 1, 0); }

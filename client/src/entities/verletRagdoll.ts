@@ -24,9 +24,13 @@ const SLOT_RE: [Slot, RegExp][] = [
   ['foot', /foot\d*$/],
   ['spine', /(spine\d*|abdomen|torso\d*|chest|ribcage)$/],
 ];
-const sideOf = (n: string): string =>
-  /left|l$/.test(n) ? 'l' : /right|r$/.test(n) ? 'r'
-    : /^l(?!ower)/.test(n) ? 'l' : /^r(?!ight)/.test(n) ? 'r' : '';
+const sideOf = (n: string): string => {
+  if (/left|l$/.test(n)) {return 'l';}
+  if (/right|r$/.test(n)) {return 'r';}
+  if (/^l(?!ower)/.test(n)) {return 'l';}
+  if (/^r(?!ight)/.test(n)) {return 'r';}
+  return '';
+};
 const SIDE_STRIP = /(left|right|l|r)$/;
 const depthOf = (b: THREE.Object3D): number => { let d = 0, o: THREE.Object3D | null = b; while (o.parent) { d += 1; o = o.parent; } return d; };
 

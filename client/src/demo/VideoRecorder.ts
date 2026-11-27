@@ -132,9 +132,12 @@ export class VideoRecorder {
 
   /** Alt+Q row - everything needed to answer "did F9 do anything". */
   get diag(): Record<string, unknown> {
+    let path = 'off';
+    if (this.enc) {path = `webcodecs-${this.trackCap ? 'track' : 'pump'}-${this.vmux}`;}
+    else if (this.recorder) {path = 'mediarec';}
     return {
       on: this.isRecording,
-      path: this.enc ? `webcodecs-${this.trackCap ? 'track' : 'pump'}-${this.vmux}` : this.recorder ? 'mediarec' : 'off',
+      path,
       ...(this.enc ? { frames: this.frames, paints: this.statBlitN, ring: this.ring.length, qMax: this.statQMax } : {}),
       ...(this.aenc ? { audio: this.aCodec } : {}),
       ...(this.encFailed ? { encFailed: true } : {}),

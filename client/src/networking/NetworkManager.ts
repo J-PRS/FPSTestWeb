@@ -618,10 +618,17 @@ export class NetworkManager {
       // persisted a skill/perk pick - settings.get can't tell unset from
       // default ('dash'/'jumpstart' always answer truthy), so has() is
       // the explicit-pick test. An explicit fps-skill/fps-perk still wins.
-      perk: urlParams.instagib || readJoinSpec().instagib ? (settings.has('fps-perk') ? this.joinPerk?.() : undefined) : this.joinPerk?.(),
+      perk: this.joinPick('fps-perk', this.joinPerk?.()),
       armorClass: this.joinClass?.(),
-      skill: urlParams.instagib || readJoinSpec().instagib ? (settings.has('fps-skill') ? this.joinSkill?.() : undefined) : this.joinSkill?.(),
+      skill: this.joinPick('fps-skill', this.joinSkill?.()),
     };
+  }
+
+  /** Instagib join rule: unpicked skill/perk stays undefined so the
+   *  server's seat() rolls the default; an explicit settings pick wins. */
+  private joinPick<T>(key: Parameters<typeof settings.has>[0], pick: T): T | undefined {
+    if (!(urlParams.instagib || readJoinSpec().instagib)) {return pick;}
+    return settings.has(key) ? pick : undefined;
   }
 
   /** Outbound JSON event - typed against the shared protocol union. */

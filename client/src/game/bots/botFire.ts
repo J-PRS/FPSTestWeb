@@ -147,10 +147,13 @@ export class BotFire {
     insta: boolean, gg: boolean, dx: number, dz: number, dist: number): { wt: number; melee: boolean } | null {
     const tVel = this.targetVel(bot.huntTargetId);
     const airborne = Math.abs(tVel?.y ?? 0) > 4;
-    const picked0 = insta ? WeaponType.Railgun
-      : gg ? gunGameWeapon(gunRungOf(w, bot.playerId), w.igun === true)
-      : pickBotWeaponSafe(lo, Math.hypot(dx, dz), dist, bot.botHp,
+    let picked0: number;
+    if (insta) {picked0 = WeaponType.Railgun;}
+    else if (gg) {picked0 = gunGameWeapon(gunRungOf(w, bot.playerId), w.igun === true);}
+    else {
+      picked0 = pickBotWeaponSafe(lo, Math.hypot(dx, dz), dist, bot.botHp,
         bot.skill ? (t): number => aimSkillFor(bot.skill, t, 0) * pHitFactor(t, dist, airborne) : undefined, bot.skill?.courage);
+    }
     // Deploy artillery only draws feet-down - same fallback the server's
     // arsenal picks: airborne body + groundedOnly pick = next legal slot,
     // not a dry pull that never fires.

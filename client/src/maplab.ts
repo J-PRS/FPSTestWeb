@@ -785,7 +785,9 @@ function paintStats(genMs: number): void {
   const steepPct = steep / n * 100;
   // Shipped bands (terrainstats.js, 10 fields): rollers ≈ sd 19-35,
   // steep ≤7%; dramatic ≈ sd 30-47, steep ≥18%. Anything else is mixed.
-  const style = steepPct >= 18 ? 'dramatic' : (steepPct <= 8 && sd <= 38 ? 'roller' : 'mixed');
+  let style = 'mixed';
+  if (steepPct >= 18) {style = 'dramatic';}
+  else if (steepPct <= 8 && sd <= 38) {style = 'roller';}
   statusEl.innerHTML =
     `${state.map ? `map ${state.map} · ${field.size}²` : `seed ${state.seed} · ${field.size}²`} · ${genMs.toFixed(0)}ms
 ` +
@@ -957,9 +959,9 @@ function stepMap(dir: number): void {
   const vis = visMaps();
   if (vis.length === 0) {return;}
   const idx = vis.findIndex((m): boolean => m.name === state.map);
-  const next = idx === -1
-    ? (dir > 0 ? vis[0] : vis[vis.length - 1])
-    : vis[(idx + dir + vis.length) % vis.length];
+  let next;
+  if (idx === -1) {next = dir > 0 ? vis[0] : vis[vis.length - 1];}
+  else {next = vis[(idx + dir + vis.length) % vis.length];}
   state.map = next!.name; save(); refresh(); paintRail();
 }
 

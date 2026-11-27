@@ -1022,7 +1022,9 @@ function handleRemoteImpact(c: CombatCtx, p: Projectile): void {
     // where the authority judged it or the shove registers against a
     // phantom center (the kb-echo miss class).
     const wireAt = p.serverProjectileId ? projWireAt.get(p.serverProjectileId)?.at : undefined;
-    const blastPos = wireAt ? (_kbWirePos ??= new THREE.Vector3()).set(wireAt.x, wireAt.y, wireAt.z) : (p.hitPointValid ? p.hitPoint : p.pos);
+    let blastPos: THREE.Vector3;
+    if (wireAt) {blastPos = (_kbWirePos ??= new THREE.Vector3()).set(wireAt.x, wireAt.y, wireAt.z);}
+    else {blastPos = p.hitPointValid ? p.hitPoint : p.pos;}
     const bloom = p.directHit ? directHitAoeBonus(p.config.weaponType) : 1;
     // Remote hook whiffs yank nobody - the generic pull is for real
     // blasts; the rope's reel only exists on a wire grapple.

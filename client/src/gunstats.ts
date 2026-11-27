@@ -25,8 +25,12 @@ interface Col {
   val?: (wt: number, s: WeaponStats) => number;
 }
 
-const classOf = (wt: number): string =>
-  LIGHT_ONLY_WEAPONS.has(wt) ? 'L' : MEDIUM_ONLY_WEAPONS.has(wt) ? 'M' : HEAVY_ONLY_WEAPONS.has(wt) ? 'H' : '';
+const classOf = (wt: number): string => {
+  if (LIGHT_ONLY_WEAPONS.has(wt)) {return 'L';}
+  if (MEDIUM_ONLY_WEAPONS.has(wt)) {return 'M';}
+  if (HEAVY_ONLY_WEAPONS.has(wt)) {return 'H';}
+  return '';
+};
 const clsTag = (wt: number): string => {
   const c = classOf(wt);
   return c ? `<span class="cls${c}">${c}</span>` : '';
@@ -213,8 +217,11 @@ function render(): void {
     heat.set(c.key, heatFor(c, visible));
   }
   const out = document.querySelector('#out')!;
-  const head = cols.map((c): string =>
-    `<th class="${c.cls ?? ''}${c.key === sortKey ? ' sorted' : ''}" data-k="${c.key}">${c.label}${c.key === sortKey ? (sortDir > 0 ? ' ▲' : ' ▼') : ''}</th>`).join('');
+  const head = cols.map((c): string => {
+    let arrow = '';
+    if (c.key === sortKey) {arrow = sortDir > 0 ? ' ▲' : ' ▼';}
+    return `<th class="${c.cls ?? ''}${c.key === sortKey ? ' sorted' : ''}" data-k="${c.key}">${c.label}${arrow}</th>`;
+  }).join('');
   const body = [...visible].toSorted(cmp).map(([wt, s]): string =>
     `<tr${s.sidearm ? ' class="side"' : ''}>${cols.map((c): string => {
       const v = c.get(wt, s);

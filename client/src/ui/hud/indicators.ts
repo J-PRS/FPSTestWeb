@@ -185,7 +185,9 @@ export class PlayerIndicators {
       // Team-locked color: the health-gradient read as "which side is
       // that?" mid-fight - ally green / enemy red carries no HP info
       // but never lies about allegiance. (sheep debug keeps its band.)
-      badge.style.color = sheepMode ? band(sheep!, true) : friendly ? '#7ddf7d' : '#ff6b6b';
+      let badgeCol = friendly ? '#7ddf7d' : '#ff6b6b';
+      if (sheepMode) {badgeCol = band(sheep!, true);}
+      badge.style.color = badgeCol;
     } else if (badge) {
       badge.remove();
     }

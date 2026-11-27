@@ -822,11 +822,15 @@ export class PlayerModel {
     const cached = _atlasGeoCache.get(this.variant)!;
     merged.userData.authColor = cached.userData.authColor;
     merged.userData.tintMask = cached.userData.tintMask;
-    const mm = new THREE.SkinnedMesh(merged, ATLAS_BLACK
-      ? (ATLAS_BLACK_LIT
+    let mmMat: THREE.Material;
+    if (ATLAS_BLACK) {
+      mmMat = ATLAS_BLACK_LIT
         ? new THREE.MeshStandardMaterial({ color: 0x33_33_33, roughness: 1, metalness: 0, name: 'atlas-black' })
-        : new THREE.MeshBasicMaterial({ color: 0x00_00_00, name: 'atlas-black' }))
-      : (parts[0]!.material as THREE.Material).clone());
+        : new THREE.MeshBasicMaterial({ color: 0x00_00_00, name: 'atlas-black' });
+    } else {
+      mmMat = (parts[0]!.material as THREE.Material).clone();
+    }
+    const mm = new THREE.SkinnedMesh(merged, mmMat);
     if (ATLAS_BLACK) {this.mats.extraRim.push(mm.material as THREE.Material);} // rim/fresnel patch reach
     if (ATLAS_BLACK && mm.material instanceof THREE.MeshStandardMaterial) {this.mats.adopt(mm.material);} // damageFlash reach
     mm.name = 'atlas-body';

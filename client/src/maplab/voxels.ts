@@ -103,9 +103,10 @@ export function meshSurfaceNets(g: VoxelGrid): VoxelMeshData {
     const cells: number[] = [];
     for (let u = -1; u <= 0; u += 1) {
       for (let v = -1; v <= 0; v += 1) {
-        const ccx = x + (axis === 1 ? u : axis === 2 ? v : 0);
-        const ccy = y + (axis === 0 ? u : axis === 2 ? u : 0);
-        const ccz = z + (axis === 0 ? v : axis === 1 ? v : 0);
+        let ccx = x; let ccy = y; let ccz = z;
+        if (axis === 0) {ccy += u; ccz += v;}
+        else if (axis === 1) {ccx += u; ccz += v;}
+        else {ccx += v; ccy += u;}
         if (ccx < 0 || ccy < 0 || ccz < 0 || ccx >= ncx || ccy >= ncy || ccz >= ncz) {return;} // boundary: drop
         cells.push(cellVert[idx3(ccx, ccy, ccz, ncx, ncy)]);
       }

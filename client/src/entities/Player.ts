@@ -389,7 +389,9 @@ export class Player {
     const aliveIdx = ts.map((t, i): number => (t.alive ? i : -1)).filter((i): boolean => i >= 0);
     if (aliveIdx.length === 0) { this.deadSpectateIdx = -1; return; }
     const pos = aliveIdx.indexOf(this.deadSpectateIdx); // -1 = ghost free-fly
-    const posNext = pos === -1 ? (dir > 0 ? 0 : aliveIdx.length - 1) : pos + dir;
+    let posNext: number;
+    if (pos === -1) {posNext = dir > 0 ? 0 : aliveIdx.length - 1;}
+    else {posNext = pos + dir;}
     const next = posNext < 0 || posNext >= aliveIdx.length ? -1 : (aliveIdx[posNext] ?? -1);
     if (this.deadSpectateIdx < 0 && next >= 0) { this.orbit.yaw = this.yaw; this.orbit.pitch = 0.25; }
     this.deadSpectateIdx = next;
