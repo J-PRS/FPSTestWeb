@@ -38,6 +38,8 @@ try {
   const t0 = Date.now();
   let lastSample = '';
   const geoSeries: [number, number][] = [];
+  const baseStacks: Record<string, number> = {};
+  let baseCaptured = false;
   while ((Date.now() - t0) / 1000 < SECS) {
     await new Promise((r): void => { setTimeout(r, 5000); });
     const s = await c.test<Record<string, unknown>>(`(() => {
@@ -64,6 +66,11 @@ try {
       lastSample = JSON.stringify(s);
       const g = (s as { geo?: number }).geo ?? -1;
       if (g >= 0) {geoSeries.push([(Date.now() - t0) / 1000, g]);}
+      if (!baseCaptured && (Date.now() - t0) / 1000 >= 60) {
+        baseCaptured = true;
+        const bs = await c.page.evaluate(`window.__geoStacks ? JSON.stringify(window.__geoStacks()) : '{}'`).catch(() => '{}');
+        try { Object.assign(baseStacks, JSON.parse(String(bs))); } catch { /* keep empty */ }
+      }
     }
     console.log(`t+${Math.round((Date.now() - t0) / 1000)}s ${lastSample}`);
   }
@@ -77,6 +84,21 @@ try {
     const verdict = growth > 0.5 ? `LEAK: geo +${growth.toFixed(1)}/sec after warmup` : `geo stable (${growth.toFixed(2)}/sec)`;
     console.log(`=== leakcheck: ${verdict} (${b0} -> ${tEnd[1]})`);
   }
+  // Leak attribution diff: snapshot the per-callsite net table at soak end
+  // minus the t+60 baseline - one-time constructors cancel out, only
+  // genuine growth survives.
+  const endStacks = await c.page.evaluate(`window.__geoStacks ? JSON.stringify(window.__geoStacks()) : '{}'`).catch(() => '{}');
+  try {
+    const endT = JSON.parse(String(endStacks)) as Record<string, number>;
+    const diff: Record<string, number> = {};
+    for (const [k, n] of Object.entries(endT)) {
+      const d = n - (baseStacks[k] ?? 0);
+      if (d > 4) {diff[k] = d;}
+    }
+    const top = Object.entries(diff).sort((a, b): number => b[1] - a[1]).slice(0, 10);
+    console.log('=== geoLeakDiff (net growth after t+60)');
+    for (const [k, n] of top) {console.log(`${n} ${k.slice(0, 200)}`);}
+  } catch { console.log('=== geoLeakDiff: parse fail'); }
   // Full parity probe extraction - the Alt+Q evidence without a human.
   const dump = await c.page.evaluate(`window.__parityDump ? window.__parityDump() : []`).catch(() => [] as string[]);
   // Bloom sync counters - the echo-heal instrument, human-free.
