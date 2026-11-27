@@ -259,3 +259,24 @@ weapon/team/mark/side pickers) to gunlab/gunlabAnimRail.ts - both
 self-contained seams with cluster-local state, deps threaded via
 ManiDeps/AnimRailDeps. gunlab/** joined the no-console override (lab
 tooling). Census 13.
+
+### combat import-cycle map (for the architectural fix)
+
+Four warnings, one cycle shape: `combat.ts` imports
+`hitTargetLocal/onTargetDestroyed` from combat/impact.js and
+`processProjectileExplosion/slam/updateProjectiles` from
+combat/projectiles.js. `impact.ts` imports `processProjectileExplosion`
+(a VALUE) plus the CombatCtx/CombatDeps types back from `../combat.js`.
+`projectiles.ts` imports `handleProjectileImpact/handlePlayerHit/
+handleBallHit` from `./impact.js`. So the funnel is genuinely mutually
+recursive: impact -> explosion processing -> impact handling.
+
+Fix sketch: extract CombatCtx/CombatDeps (and any other shared types)
+into a leaf `combat/types.js` both sides import type-only; break the
+value cycle by injecting one direction through the ctx object they
+already share (e.g. projectiles never imports impact directly - the
+impact handlers ride the deps/ctx combat.ts builds). Merging impact+
+projectiles into one module is the fallback but recreates a 1000-line
+file. Needs a fresh window: verify which exact symbols cross each edge
+first (grep each import), convert type imports to `import type` where
+the cycle is type-only (oxlint may drop those edges for free).
