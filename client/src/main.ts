@@ -646,6 +646,12 @@ function setupOfflineMode(mode: string, mapSpec?: MapSpec): void {
 
 
 
+/** URL host or '' - a bare host:port parses as scheme:path, so callers
+ *  trying both forms just get the empty-string miss here. */
+function hostOf(v: string): string {
+  try { return new URL(v).host; } catch { return ''; }
+}
+
 /** Pin the resolved server into the address bar so a refresh lands on
  *  the same host: named servers get the pretty /<alias>/<room> path,
  *  anything else ?server=. Pin the ENTRY host, not the seat - on a fleet,
@@ -664,25 +670,30 @@ function pinServerEntry(pinBase: string, serverUrl: string): void {
   // drop the param), which self-heals stamped worker URLs from before
   // this ran against the entry host.
   const serverParam = urlParams.get('server');
-  const serverParamHost = ((): string => { try { return new URL(serverParam ?? '').host; } catch { return ''; } })();
-  const serverUrlHost = ((): string => { try { return new URL(serverUrl).host; } catch { return ''; } })();
+  const serverParamHost = hostOf(serverParam ?? '');
+  const serverUrlHost = hostOf(serverUrl);
   const redundantParam = Boolean(serverParam) && (serverParamHost === u.host || serverParamHost === serverUrlHost || serverParamHost === window.location.host);
   if (local || (urlParams.has('server') && !redundantParam) || urlParams.serverPath) {return;}
-  const alias = Object.entries(NAMED_SERVERS).find(([, v]): boolean => {
-    try { return new URL(v).host === u.host; } catch { return false; }
-  })?.[0];
+  writePinEntry(u, serverParam, redundantParam);
+}
+
+/** Stamp the entry pin: named servers get the pretty /<alias>/<room>
+ *  path, anything else ?server=. A ws:// pin on an https: page is always
+ *  poison - the later re-resolves (mapAssets/lobby/world) downgrade
+ *  httpUrl to http:// and every API fetch dies as mixed content. LAN
+ *  pins are for http: pages; there the fallback just stays unpinned. */
+function writePinEntry(u: URL, serverParam: string | null, redundantParam: boolean): void {
+  const alias = Object.entries(NAMED_SERVERS).find(([, v]): boolean => hostOf(v) === u.host)?.[0];
   const q = new URLSearchParams(window.location.search);
   if (redundantParam) {q.delete('server');}
+  const tail = q.size > 0 ? `?${q}` : '';
   if (alias && window.location.pathname.startsWith('/s/')) {
-    history.replaceState(null, '', `/${alias}${window.location.pathname.slice(2)}${q.size > 0 ? `?${q}` : ''}`);
-  } else if (!alias) {
-    // A ws:// pin on an https: page is always poison - the later
-    // re-resolves (mapAssets/lobby/world) downgrade httpUrl to http://
-    // and every API fetch dies as mixed content. LAN pins are for http:
-    // pages; here the fallback just stays unpinned.
-    if (!serverParam && !(window.location.protocol === 'https:' && u.protocol === 'ws:')) {q.set('server', `${u.protocol}//${u.host}`);}
-    history.replaceState(null, '', `${window.location.pathname}${q.size > 0 ? `?${q}` : ''}`);
+    history.replaceState(null, '', `/${alias}${window.location.pathname.slice(2)}${tail}`);
+    return;
   }
+  if (alias) {return;}
+  if (!serverParam && !(window.location.protocol === 'https:' && u.protocol === 'ws:')) {q.set('server', `${u.protocol}//${u.host}`);}
+  history.replaceState(null, '', `${window.location.pathname}${q.size > 0 ? `?${q}` : ''}`);
 }
 
 /** Offline deploys: generators/sentries are server-seeded in rooms;
@@ -1327,28 +1338,40 @@ function makeDemoLifecycle(): ReturnType<typeof createDemoLifecycle> {
 // NOT skippable" gate the server applies in respawnNow.
 let respawnLapsed = false;
 
-/** Offline revive - the mirror of the server's respawnPlayer path. */
+/** Flagrun ring spot, else conquest owned-territory spot. */
+function flagOrConquestSpot(): { x: number; z: number } | undefined {
+  const conqSpot = (world.localTeam === 'alpha' || world.localTeam === 'bravo')
+    ? soloConquest?.spawnSpot(world.localTeam, _conqSpawn) : undefined;
+  return teamBots?.flagrun?.spawnPoint() ?? conqSpot;
+}
+
+/** Spec authored anchor: team spawn > generic spawn > own base - same
+ *  priority as the solo boot spawn. */
+function specReviveAnchor(): { x: number; y: number; z: number } | undefined {
+  return soloSpec?.spec.teamSpawns?.alpha?.[0] ?? soloSpec?.spec.spawns?.[0] ?? soloSpec?.spec.bases?.alpha;
+}
+
+function seatReviveSpawn(): void {
+  const spot = flagOrConquestSpot();
+  const specAnchor = specReviveAnchor();
+  if (spot) {
+    player.pos.set(spot.x + 3, terrain.getHeight(spot.x + 3, spot.z + 3) + 2, spot.z + 3);
+    return;
+  }
+  if (specAnchor) {
+    player.pos.set(specAnchor.x, Math.max(specAnchor.y, terrain.getHeight(specAnchor.x, specAnchor.z) + 2), specAnchor.z);
+    return;
+  }
+  const a = Math.random() * Math.PI * 2;
+  player.pos.set(Math.cos(a) * 40, terrain.getHeight(Math.cos(a) * 40, Math.sin(a) * 40) + 2, Math.sin(a) * 40);
+}
+
 function reviveLocal(): void {
   // Predicted-death un-brick can revive us before the killLocal timer
   // fires - a teleport on a living player is worse than a missed revive.
   if (!player.isDead) {return;}
   player.resetLifeState();
-  // Conquest respawns on owned territory - the node-linked rule the
-  // server's teamSpawns mint applies here too (cores always count).
-  const conqSpot = (world.localTeam === 'alpha' || world.localTeam === 'bravo')
-    ? soloConquest?.spawnSpot(world.localTeam, _conqSpawn) : undefined;
-  const spot = teamBots?.flagrun?.spawnPoint() ?? conqSpot;
-  // Spec maps respawn at authored anchors (team spawn > generic spawn >
-  // own base) - same priority as the solo boot spawn.
-  const specAnchor = soloSpec?.spec.teamSpawns?.alpha?.[0] ?? soloSpec?.spec.spawns?.[0] ?? soloSpec?.spec.bases?.alpha;
-  if (spot) {
-    player.pos.set(spot.x + 3, terrain.getHeight(spot.x + 3, spot.z + 3) + 2, spot.z + 3);
-  } else if (specAnchor) {
-    player.pos.set(specAnchor.x, Math.max(specAnchor.y, terrain.getHeight(specAnchor.x, specAnchor.z) + 2), specAnchor.z);
-  } else {
-    const a = Math.random() * Math.PI * 2;
-    player.pos.set(Math.cos(a) * 40, terrain.getHeight(Math.cos(a) * 40, Math.sin(a) * 40) + 2, Math.sin(a) * 40);
-  }
+  seatReviveSpawn();
   noteLocalSnap();
   player.syncMovement();
   player.markTeleport();
