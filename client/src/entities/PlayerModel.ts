@@ -273,6 +273,73 @@ function pinSheetTextures(mat: THREE.MeshLambertMaterial, merged: THREE.BufferGe
   merged.userData.__keepUv = true;
 }
 
+interface RigidFoldCtx {
+  boneSet: Set<THREE.Object3D>;
+  boneByName: Map<string, { bone: THREE.Bone; idx: number }>;
+  boneIndex: Map<THREE.Object3D, number>;
+  animated: Set<string>;
+  buckets: Map<string, { mat: THREE.Material; geos: THREE.BufferGeometry[] }>;
+  consumed: THREE.Mesh[];
+  T: THREE.Matrix4;
+  Ainv: THREE.Matrix4;
+  skeleton: THREE.Skeleton;
+  model: THREE.Object3D;
+}
+
+/** Fold one rigid mesh into its material bucket. Bone-ancestor rule:
+ *  nearest ancestor that IS a skeleton bone OR shares its name; any
+ *  ANIMATED node strictly between the mesh and the bone blocks the
+ *  fold - its transform isn't constant. Anchor-space bake, same
+ *  convention as the atlas merge - skinIndex=B makes the output
+ *  B_now x B_bind^-1 x meshWorld x v = the rigid node's exact world
+ *  path. */
+function foldOneRigid(rm: THREE.Mesh, ctx: RigidFoldCtx): void {
+  if (!rm.isMesh || (rm as THREE.SkinnedMesh).isSkinnedMesh || ctx.consumed.includes(rm)) {return;}
+  if (Array.isArray(rm.material)) {return;}
+  if ((rm.material as THREE.Material).userData.atlasMat === true) {return;} // atlas part handled by the skinned merge
+  const boneIdx = resolveBoneAnchor(rm, ctx);
+  if (boneIdx === null) {return;}
+  const key = `${rm.material.uuid}|${Object.keys(rm.geometry.attributes).toSorted().join(',')}|${rm.geometry.index ? 'i' : 'n'}`;
+  const b = ctx.buckets.get(key) ?? { mat: rm.material, geos: [] };
+  const g = denormGeo(rm.geometry.clone());
+  g.applyMatrix4(ctx.T.copy(ctx.Ainv).multiply(rm.matrixWorld));
+  if (ctx.T.determinant() < 0) {flipWinding(g);} // mirrored rigid part - flip winding like the atlas merge
+  stampSkin(g, boneIdx);
+  b.geos.push(g);
+  ctx.buckets.set(key, b);
+  ctx.consumed.push(rm);
+}
+
+/** Bone-ancestor rule: nearest ancestor that IS a skeleton bone OR
+ *  shares its name; any ANIMATED node strictly between the mesh and
+ *  the bone blocks the fold - its transform isn't constant. */
+function resolveBoneAnchor(rm: THREE.Mesh, ctx: RigidFoldCtx): number | null {
+  for (let p: THREE.Object3D | null = rm.parent; p && p !== ctx.model; p = p.parent) {
+    if (ctx.boneSet.has(p)) {return ctx.boneIndex.get(p)!;}
+    if (ctx.boneByName.has(p.name)) {return ctx.boneByName.get(p.name)!.idx;}
+    if (ctx.animated.has(p.name)) {return null;}
+  }
+  return null;
+}
+
+function flipWinding(g: THREE.BufferGeometry): void {
+  const idx = g.getIndex();
+  if (!idx) {return;}
+  for (let i = 0; i < idx.count; i += 3) {
+    const tmp = idx.getX(i + 1);
+    idx.setX(i + 1, idx.getX(i + 2)); idx.setX(i + 2, tmp);
+  }
+}
+
+function stampSkin(g: THREE.BufferGeometry, boneIdx: number): void {
+  const nv = g.getAttribute('position').count;
+  const skinIdx = new Uint16Array(nv * 4);
+  const skinW = new Float32Array(nv * 4);
+  for (let i = 0; i < nv; i += 1) {skinIdx[i * 4] = boneIdx; skinW[i * 4] = 1;}
+  g.setAttribute('skinIndex', new THREE.BufferAttribute(skinIdx, 4));
+  g.setAttribute('skinWeight', new THREE.BufferAttribute(skinW, 4));
+}
+
 /** One bucket's merged mesh - null on attribute mismatch (the whole
  *  model stays split; the caller aborts before any part leaves the
  *  scene). baseGeo stash must be the merged BASE geo - if lod1 was
@@ -1026,51 +1093,8 @@ export class PlayerModel {
     const consumed: THREE.Mesh[] = [];
     const buckets = new Map<string, { mat: THREE.Material; geos: THREE.BufferGeometry[] }>();
     const T = new THREE.Matrix4();
-    this.model.traverse((o): void => {
-      const rm = o as THREE.Mesh;
-      if (!rm.isMesh || (rm as THREE.SkinnedMesh).isSkinnedMesh || consumed.includes(rm)) {return;}
-      if (Array.isArray(rm.material)) {return;}
-      if ((rm.material as THREE.Material).userData.atlasMat === true) {return;} // atlas part handled above
-      // Resolve the bone ancestor: nearest ancestor that IS a skeleton
-      // bone OR shares its name. Any ANIMATED node strictly between the
-      // mesh and the bone blocks the fold - its transform isn't constant.
-      let boneEntry: { bone: THREE.Bone; idx: number } | null = null;
-      let blocked = false;
-      for (let p: THREE.Object3D | null = rm.parent; p && p !== this.model; p = p.parent) {
-        if (boneSet.has(p) || boneByName.has(p.name)) {
-          const idx = boneSet.has(p) ? boneIndex.get(p)! : boneByName.get(p.name)!.idx;
-          boneEntry = { bone: skeleton.bones[idx]!, idx };
-          break;
-        }
-        if (animated.has(p.name)) {blocked = true; break;}
-      }
-      if (!boneEntry || blocked) {return;}
-      const key = `${rm.material.uuid}|${Object.keys(rm.geometry.attributes).toSorted().join(',')}|${rm.geometry.index ? 'i' : 'n'}`;
-      const b = buckets.get(key) ?? { mat: rm.material, geos: [] };
-      const g = denormGeo(rm.geometry.clone());
-      // Anchor-space bake, same convention as the atlas merge above -
-      // the skeleton does the motion: skinIndex=B makes the output
-      // B_now×B_bind⁻¹×meshWorld×v = the rigid node's exact world path.
-      g.applyMatrix4(T.copy(Ainv).multiply(rm.matrixWorld));
-      if (T.determinant() < 0) { // mirrored rigid part - flip winding like the atlas merge
-        const idx = g.getIndex();
-        if (idx) {
-          for (let i = 0; i < idx.count; i += 3) {
-            const tmp = idx.getX(i + 1);
-            idx.setX(i + 1, idx.getX(i + 2)); idx.setX(i + 2, tmp);
-          }
-        }
-      }
-      const nv = g.getAttribute('position').count;
-      const skinIdx = new Uint16Array(nv * 4);
-      const skinW = new Float32Array(nv * 4);
-      for (let i = 0; i < nv; i += 1) {skinIdx[i * 4] = boneEntry.idx; skinW[i * 4] = 1;}
-      g.setAttribute('skinIndex', new THREE.BufferAttribute(skinIdx, 4));
-      g.setAttribute('skinWeight', new THREE.BufferAttribute(skinW, 4));
-      b.geos.push(g);
-      buckets.set(key, b);
-      consumed.push(rm);
-    });
+    const foldCtx = { boneSet, boneByName, boneIndex, animated, buckets, consumed, T, Ainv, skeleton, model: this.model };
+    this.model.traverse((o): void => { foldOneRigid(o as THREE.Mesh, foldCtx); });
     const out: THREE.SkinnedMesh[] = [];
     for (const { mat, geos } of buckets.values()) {
       const merged = mergeGeometries(geos, false);
