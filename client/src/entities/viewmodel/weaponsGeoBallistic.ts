@@ -19,6 +19,80 @@ const linerMat = new THREE.MeshBasicMaterial({ color: 0x2E_32_36 });
 // bolt glowing inside the channel. Twin mechanical arms sweep forward
 // off a hex hub, cam wheels at the tips, string drawn back to the bolt
 // tail. Under-slung bolt drum feeds the channel - the "auto" read.
+const ARM_Z = -0.24;
+const ARM_SWEEP = 1.9, ARM_LEN = 0.45;
+
+function boltArms(bow: THREE.Group): void {
+// Bow arms - one group per side, pivoted at the hub so firing can flex
+// them. A crossbow reads T, not Y: ~100° cant puts the limb tips level
+// with the breech (slightly back-swept like the T:A prod). Cam wheel
+// at the tip carries the string.
+for (const side of [-1, 1]) {
+  const arm = new THREE.Group();
+  arm.name = side < 0 ? 'armL' : 'armR';
+  // Sweep sign: -side angles the -z limb AWAY from the body axis
+  // (rotation.y maps -z -> (-sin,-cos)); +side pointed each arm
+  // inward across the receiver while the string legs were computed
+  // for outward-swept tips - the limbs crossed the gun's own body.
+  arm.userData.baseRot = -side * ARM_SWEEP;
+  arm.rotation.y = -side * ARM_SWEEP;
+  arm.position.set(side * 0.07, 0, ARM_Z);
+  // Limb - leaf-spring plates, not bars: thin vertically, wide
+  // laterally, bowed TOWARD the bolt path mid-span (recurve bows the
+  // belly forward, not the spine). Tip knob carries the cam wheel.
+  const limb = mkLoft([
+    { z: 0, ring: profOct(0.075, 0.018, 0.008) },
+    { z: -0.2, ring: profOct(0.06, 0.014, 0.006), dx: -side * 0.03 },
+    { z: -0.38, ring: profOct(0.048, 0.013, 0.006) },
+    { z: -ARM_LEN, ring: profOct(0.055, 0.024, 0.008) },
+  ], bodyMat);
+  arm.add(limb);
+  // Tension cable riding the limb's OUTER face, hub → cam - a guard
+  // rail with a mid joint at the limb's recurve kink (z=-0.20 bows
+  // -side*0.03), not a straight bar floating off the bent plate.
+  arm.add(tubePath([
+    [0, 0.02, 0, 0.008],
+    [-side * 0.03, 0.02, -0.2, 0.008],
+    [0, 0.02, -ARM_LEN - 0.02, 0.008],
+  ], 0.008, darkMat, 4));
+  // Cam wheel at the tip - the compound-bow read, oversized like T:A's.
+  // Flat (horizontal) wheels: the string wraps their edge in-plane.
+  const cam = new THREE.Mesh(new THREE.CylinderGeometry(0.065, 0.065, 0.032, 10), darkMat);
+  cam.position.set(0, 0, -ARM_LEN - 0.02);
+  arm.add(cam);
+  const camRing = new THREE.Mesh(new THREE.TorusGeometry(0.065, 0.01, 6, 12), brassMat);
+  camRing.rotation.x = Math.PI / 2;
+  camRing.position.set(0, 0, -ARM_LEN - 0.02);
+  arm.add(camRing);
+  const camHub = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, 0.045, 8), brassMat);
+  camHub.position.set(0, 0, -ARM_LEN - 0.02);
+  arm.add(camHub);
+  // Cable anchor bolt on the cam's outer face - the guard rail must
+  // read as fastened to the wheel it tensions, not a floating line.
+  const anchorNut = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.016, 0.012, 6), brassMat);
+  anchorNut.position.set(0, 0.021, -ARM_LEN - 0.02);
+  arm.add(anchorNut);
+  bow.add(arm);
+}
+}
+
+function boltStockGrip(bow: THREE.Group): void {
+// Skeletal stock + grip - the crossbow's gun reads
+const stockL = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.03, 0.2), bodyMat);
+stockL.position.set(0, 0.02, 0.36);
+bow.add(stockL);
+const stockB = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.09, 0.05), bodyMat);
+stockB.position.set(0, -0.02, 0.44);
+bow.add(stockB);
+const grip = new THREE.Mesh(new THREE.BoxGeometry(0.045, 0.11, 0.05), bodyMat);
+grip.position.set(0, -0.14, 0.08);
+grip.rotation.x = 0.3;
+bow.add(grip);
+const guard = new THREE.Mesh(new THREE.BoxGeometry(0.016, 0.016, 0.08), darkMat);
+guard.position.set(0, -0.11, 0.02);
+bow.add(guard);
+}
+
 export function mkBolt(): THREE.Group {
 const bow = new THREE.Group();
 // Lower receiver - tapered skeletal body, fat at the breech, narrow at
@@ -70,7 +144,6 @@ bow.add(scope);
 // ARM_Z pushes the whole bow ahead of the rail nose: at ~100° cant the
 // crossbar sits level with the eye plane and vanishes edge-on; forward
 // placement gives it silhouette separation from the receiver.
-const ARM_Z = -0.24;
 // Rail continuing the receiver out to the hub - the arms were pushed
 // forward for first-person readability, leaving the boss to hover.
 const neckRail = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.11, 0.3), bodyMat);
@@ -80,58 +153,7 @@ const hub = new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.075, 0.15, 6), da
 hub.rotation.z = Math.PI / 2;
 hub.position.set(0, 0, ARM_Z);
 bow.add(hub);
-// Bow arms - one group per side, pivoted at the hub so firing can flex
-// them. A crossbow reads T, not Y: ~100° cant puts the limb tips level
-// with the breech (slightly back-swept like the T:A prod). Cam wheel
-// at the tip carries the string.
-const ARM_SWEEP = 1.9, ARM_LEN = 0.45;
-for (const side of [-1, 1]) {
-  const arm = new THREE.Group();
-  arm.name = side < 0 ? 'armL' : 'armR';
-  // Sweep sign: -side angles the -z limb AWAY from the body axis
-  // (rotation.y maps -z -> (-sin,-cos)); +side pointed each arm
-  // inward across the receiver while the string legs were computed
-  // for outward-swept tips - the limbs crossed the gun's own body.
-  arm.userData.baseRot = -side * ARM_SWEEP;
-  arm.rotation.y = -side * ARM_SWEEP;
-  arm.position.set(side * 0.07, 0, ARM_Z);
-  // Limb - leaf-spring plates, not bars: thin vertically, wide
-  // laterally, bowed TOWARD the bolt path mid-span (recurve bows the
-  // belly forward, not the spine). Tip knob carries the cam wheel.
-  const limb = mkLoft([
-    { z: 0, ring: profOct(0.075, 0.018, 0.008) },
-    { z: -0.2, ring: profOct(0.06, 0.014, 0.006), dx: -side * 0.03 },
-    { z: -0.38, ring: profOct(0.048, 0.013, 0.006) },
-    { z: -ARM_LEN, ring: profOct(0.055, 0.024, 0.008) },
-  ], bodyMat);
-  arm.add(limb);
-  // Tension cable riding the limb's OUTER face, hub → cam - a guard
-  // rail with a mid joint at the limb's recurve kink (z=-0.20 bows
-  // -side*0.03), not a straight bar floating off the bent plate.
-  arm.add(tubePath([
-    [0, 0.02, 0, 0.008],
-    [-side * 0.03, 0.02, -0.2, 0.008],
-    [0, 0.02, -ARM_LEN - 0.02, 0.008],
-  ], 0.008, darkMat, 4));
-  // Cam wheel at the tip - the compound-bow read, oversized like T:A's.
-  // Flat (horizontal) wheels: the string wraps their edge in-plane.
-  const cam = new THREE.Mesh(new THREE.CylinderGeometry(0.065, 0.065, 0.032, 10), darkMat);
-  cam.position.set(0, 0, -ARM_LEN - 0.02);
-  arm.add(cam);
-  const camRing = new THREE.Mesh(new THREE.TorusGeometry(0.065, 0.01, 6, 12), brassMat);
-  camRing.rotation.x = Math.PI / 2;
-  camRing.position.set(0, 0, -ARM_LEN - 0.02);
-  arm.add(camRing);
-  const camHub = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, 0.045, 8), brassMat);
-  camHub.position.set(0, 0, -ARM_LEN - 0.02);
-  arm.add(camHub);
-  // Cable anchor bolt on the cam's outer face - the guard rail must
-  // read as fastened to the wheel it tensions, not a floating line.
-  const anchorNut = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.016, 0.012, 6), brassMat);
-  anchorNut.position.set(0, 0.021, -ARM_LEN - 0.02);
-  arm.add(anchorNut);
-  bow.add(arm);
-}
+boltArms(bow);
 // String - DYNAMIC legs, not a baked tubePath: the arms rotate on fire
 // so a static string detaches from the cams. Two thin cylinders get
 // re-stretched cam→latch every frame by ViewModel.tickBow. The knot at
@@ -217,20 +239,7 @@ drumHub.rotation.z = Math.PI / 2;
 drumG.add(drumHub);
 drumG.position.set(0, -0.1, -0.02);
 bow.add(drumG);
-// Skeletal stock + grip - the crossbow's gun reads
-const stockL = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.03, 0.2), bodyMat);
-stockL.position.set(0, 0.02, 0.36);
-bow.add(stockL);
-const stockB = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.09, 0.05), bodyMat);
-stockB.position.set(0, -0.02, 0.44);
-bow.add(stockB);
-const grip = new THREE.Mesh(new THREE.BoxGeometry(0.045, 0.11, 0.05), bodyMat);
-grip.position.set(0, -0.14, 0.08);
-grip.rotation.x = 0.3;
-bow.add(grip);
-const guard = new THREE.Mesh(new THREE.BoxGeometry(0.016, 0.016, 0.08), darkMat);
-guard.position.set(0, -0.11, 0.02);
-bow.add(guard);
+boltStockGrip(bow);
 bow.visible = false;
 return bow;
 }
