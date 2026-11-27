@@ -458,9 +458,12 @@ export class BlastRunner {
   private ghostDelta(ctx: BlastCtx, targetId: string, target: PlayerState, tpos: Vec3): number | undefined {
     if (targetId === ctx.shooterId) {return undefined;}
     const g = Math.hypot(tpos.x - target.position.x, tpos.y - target.position.y, tpos.z - target.position.z);
-    if (g <= 1.5) {return undefined;}
     const gd = Number(g.toFixed(1));
-    logger.info('ghost hit', { shooter: ctx.shooterId, victim: targetId, deltaM: gd, wt: ctx.weapon });
+    // Stamp ALWAYS (2026-11-27): the victim-rewind squeeze decision needs
+    // the full distribution, not the >1.5m tail - wire cost is a smallint
+    // on a rare message. The complaint feeds (this log, the client warn)
+    // keep the 1.5m gate so their meaning doesn't change.
+    if (g > 1.5) {logger.info('ghost hit', { shooter: ctx.shooterId, victim: targetId, deltaM: gd, wt: ctx.weapon });}
     return gd;
   }
 

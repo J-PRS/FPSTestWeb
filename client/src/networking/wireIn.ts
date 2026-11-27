@@ -749,7 +749,7 @@ dropCensus.total += 1;
     // Ghost-delta surface: the server credited this hit on a rewind ghost
     // >1.5m off the victim's live truth - the "hit where nobody stood"
     // feel, named on the shooter's HUD via the complaint feed.
-    if (data.gd != null && data.shooterId === this.h.getLocalPlayerId()) {
+    if (data.gd != null && data.gd > 1.5 && data.shooterId === this.h.getLocalPlayerId()) {
       logger.warn(`ghost hit on ${data.targetId} - credited ${data.gd}m behind the live body`, { gd: data.gd });
     }
     // gd distribution feeds the victim-rewind squeeze decision: server
