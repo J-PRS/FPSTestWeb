@@ -139,25 +139,36 @@ export class RabbitBridge {
       }
       return;
     }
-    // Dropped: the flag tumbles loose (RoomFlags.tickBallistic parity - 
-    // world gravity, 0.3 bounce, 4/s skid bleed, settles below 0.6 m/s).
-    if (this.flyVel.x || this.flyVel.y || this.flyVel.z) {
-      this.flyVel.y += GRAVITY * dt;
-      this.pos.addScaledVector(this.flyVel, dt);
-      const gy = this.d.lazyTerrain().getHeight(this.pos.x, this.pos.z);
-      if (Number.isFinite(gy) && this.pos.y <= gy) {
-        this.pos.y = gy;
-        this.flyVel.y = this.flyVel.y < -2 ? -this.flyVel.y * 0.3 : 0;
-        const bleed = Math.max(0, 1 - 4 * dt);
-        this.flyVel.x *= bleed;
-        this.flyVel.z *= bleed;
-      }
-      if (this.flyVel.lengthSq() < 0.36 && this.pos.y <= gy + 0.05) {
-        this.flyVel.set(0, 0, 0);
-        // Guard survives settle - see the airborneBy field.
-      }
-      this.group.position.copy(this.pos);
+    this.tumbleLoose(dt);
+    this.tryPickup(candidates);
+  }
+
+  /** Dropped: the flag tumbles loose (RoomFlags.tickBallistic parity -
+   *  world gravity, 0.3 bounce, 4/s skid bleed, settles below 0.6 m/s). */
+  private tumbleLoose(dt: number): void {
+    if (!this.flyVel.x && !this.flyVel.y && !this.flyVel.z) {return;}
+    this.flyVel.y += GRAVITY * dt;
+    this.pos.addScaledVector(this.flyVel, dt);
+    const gy = this.d.lazyTerrain().getHeight(this.pos.x, this.pos.z);
+    if (Number.isFinite(gy) && this.pos.y <= gy) {
+      this.pos.y = gy;
+      this.flyVel.y = this.flyVel.y < -2 ? -this.flyVel.y * 0.3 : 0;
+      const bleed = Math.max(0, 1 - 4 * dt);
+      this.flyVel.x *= bleed;
+      this.flyVel.z *= bleed;
     }
+    if (this.flyVel.lengthSq() < 0.36 && this.pos.y <= gy + 0.05) {
+      this.flyVel.set(0, 0, 0);
+      // Guard survives settle - see the airborneBy field.
+    }
+    this.group.position.copy(this.pos);
+  }
+
+  /** Touch ring scan - first live candidate inside FLAG_PICKUP_R takes
+   *  the flag; the thrower's own re-grab guard still applies. */
+  private tryPickup(
+    candidates: { id: string; pos: THREE.Vector3; alive: boolean; pickupScale: number }[],
+  ): void {
     for (const c of candidates) {
       if (!c.alive || (c.id === this.airborneBy && !this.throwerMayGrab(c.pos))) {continue;}
       const r = FLAG_PICKUP_R * c.pickupScale;
