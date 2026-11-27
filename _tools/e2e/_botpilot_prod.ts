@@ -37,6 +37,7 @@ try {
   console.log(`pilot armed - soaking ${SECS}s on prod ${ROOM}`);
   const t0 = Date.now();
   let lastSample = '';
+  const geoSeries: [number, number][] = [];
   while ((Date.now() - t0) / 1000 < SECS) {
     await new Promise((r): void => { setTimeout(r, 5000); });
     const s = await c.test<Record<string, unknown>>(`(() => {
@@ -59,8 +60,22 @@ try {
         scene3: t.scene ? t.scene.children.length : -1,
       };
     })()`).catch(() => null);
-    if (s) {lastSample = JSON.stringify(s);}
+    if (s) {
+      lastSample = JSON.stringify(s);
+      const g = (s as { geo?: number }).geo ?? -1;
+      if (g >= 0) {geoSeries.push([(Date.now() - t0) / 1000, g]);}
+    }
     console.log(`t+${Math.round((Date.now() - t0) / 1000)}s ${lastSample}`);
+  }
+  // Standing leak regression: geo count must plateau once pools warm.
+  // Linear growth past the first minute is the 2026-11-27 fingerprint.
+  if (geoSeries.length > 6) {
+    const base = geoSeries.filter(([t]) => t <= 60);
+    const b0 = base.length > 0 ? base[base.length - 1]![1] : geoSeries[0]![1];
+    const tEnd = geoSeries[geoSeries.length - 1]!;
+    const growth = (tEnd[1] - b0) / Math.max(1, tEnd[0] - 60);
+    const verdict = growth > 0.5 ? `LEAK: geo +${growth.toFixed(1)}/sec after warmup` : `geo stable (${growth.toFixed(2)}/sec)`;
+    console.log(`=== leakcheck: ${verdict} (${b0} -> ${tEnd[1]})`);
   }
   // Full parity probe extraction - the Alt+Q evidence without a human.
   const dump = await c.page.evaluate(`window.__parityDump ? window.__parityDump() : []`).catch(() => [] as string[]);

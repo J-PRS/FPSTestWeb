@@ -113,7 +113,7 @@ export async function wireDebugTools(c: DevToolsCtx): Promise<void> {
       // leak's hot period even starts.
       const n = geoCreated.get(this.type) ?? 0;
       const arr = geoStacks.get(this.type) ?? [];
-      if (arr.length < 14 && this.type === 'BufferGeometry' && n % 97 === 0) {
+      if (arr.length < 14 && n % 97 === 0) {
         arr.push((new Error().stack ?? '').split(String.fromCharCode(10)).slice(2, 6).join(' | ').slice(0, 300));
         geoStacks.set(this.type, arr);
       }

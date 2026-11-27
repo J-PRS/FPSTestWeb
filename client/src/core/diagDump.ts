@@ -136,7 +136,12 @@ function pushPerf(lines: string[]): void {
       phasePairs.push(...Object.entries(v as Record<string, number>).map(([f, n]): string => `${k}.${f}=${n}`));
     }
   }
-  lines.push(`perf: frame=${rest['frame']}ms gpu=${gpu?.toFixed(1) ?? '?'}ms draws=${draws} tris=${trisK}k`);
+  // geo/tex are the renderer's live GPU-object counts - a line that
+  // climbs linearly across a session is a leak fingerprint (the 2026-11-27
+  // gib bake leak ran +4.5/sec unnoticed for weeks until a long soak).
+  const info = (window as unknown as { __renderer?: { info?: { memory?: { geometries?: number; textures?: number } } } }).__renderer?.info?.memory;
+  const memBit = info ? ` geo=${info.geometries ?? '?'} tex=${info.textures ?? '?'}` : '';
+  lines.push(`perf: frame=${rest['frame']}ms gpu=${gpu?.toFixed(1) ?? '?'}ms draws=${draws} tris=${trisK}k${memBit}`);
   lines.push(`  ${phasePairs.join(' ')}`);
   const maxPairs = Object.entries(rest).filter(([k]): boolean => k.startsWith('max:'));
   if (maxPairs.length > 0) {
