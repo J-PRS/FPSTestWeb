@@ -127,25 +127,7 @@ export class CoolShotManager {
     const shotTime = actualHitTime - projectileLifetime;
 
     // Merge into a pending clip whose wait period hasn't elapsed yet
-    for (const pending of this.pendingClips) {
-      if (actualHitTime < pending.extractAt) {
-        pending.clipEnd = actualHitTime + bufferAfter;
-        pending.extractAt = actualHitTime + bufferAfter;
-        pending.chainCount = (pending.chainCount ?? 1) + 1;
-        pending.bestLifetime = Math.max(pending.bestLifetime ?? pending.projectileLifetime, projectileLifetime);
-        // Meta follows the best hit - the tile credits the shot that earned it
-        if (projectileLifetime >= pending.bestLifetime) {
-          pending.weapon = meta?.weapon;
-          pending.distance = meta?.distance;
-          pending.score = meta?.score;
-        }
-        const totalDur = pending.clipEnd - pending.clipStart;
-        pending.description = `Combo x${pending.chainCount} (best ${pending.bestLifetime.toFixed(2)}s air, ${totalDur.toFixed(1)}s clip)`;
-        pending.feed?.extend(bufferAfter);
-        logger.debug(`[CoolShot] Chain x${pending.chainCount}! Extending clip to ${totalDur.toFixed(1)}s - extracting in ${bufferAfter}s...`);
-        return;
-      }
-    }
+    if (this.mergeIntoPending(actualHitTime, projectileLifetime, bufferAfter, meta)) {return;}
 
     const clipStart = shotTime - bufferBefore;
     const clipEnd = actualHitTime + bufferAfter;
@@ -168,6 +150,31 @@ export class CoolShotManager {
       score: meta?.score,
     });
     logger.debug(`[CoolShot] Clip scheduled: ${desc} - extracting in ${bufferAfter}s...`);
+  }
+
+  /** Chain-merge: a hit landing inside a pending clip's wait extends it
+   *  instead of opening a new one. Meta follows the best hit - the tile
+   *  credits the shot that earned it. True when merged. */
+  private mergeIntoPending(actualHitTime: number, projectileLifetime: number, bufferAfter: number,
+    meta?: { weapon?: string; distance?: number; score?: number }): boolean {
+    for (const pending of this.pendingClips) {
+      if (actualHitTime >= pending.extractAt) {continue;}
+      pending.clipEnd = actualHitTime + bufferAfter;
+      pending.extractAt = actualHitTime + bufferAfter;
+      pending.chainCount = (pending.chainCount ?? 1) + 1;
+      pending.bestLifetime = Math.max(pending.bestLifetime ?? pending.projectileLifetime, projectileLifetime);
+      if (projectileLifetime >= pending.bestLifetime) {
+        pending.weapon = meta?.weapon;
+        pending.distance = meta?.distance;
+        pending.score = meta?.score;
+      }
+      const totalDur = pending.clipEnd - pending.clipStart;
+      pending.description = `Combo x${pending.chainCount} (best ${pending.bestLifetime.toFixed(2)}s air, ${totalDur.toFixed(1)}s clip)`;
+      pending.feed?.extend(bufferAfter);
+      logger.debug(`[CoolShot] Chain x${pending.chainCount}! Extending clip to ${totalDur.toFixed(1)}s - extracting in ${bufferAfter}s...`);
+      return true;
+    }
+    return false;
   }
 
   // Called every frame while recording
