@@ -55,6 +55,70 @@ function timeAgo(ts: number): string {
   return `${Math.floor(hrs / 24)}d ago`;
 }
 
+/** Poster/canvas pane elements the feed gestures slide around. */
+interface PaneEls {
+  poster: HTMLCanvasElement;
+  pctx: CanvasRenderingContext2D;
+  canvas: HTMLCanvasElement;
+}
+
+function paintPlaceholder(panes: PaneEls, e: CoolShotEntry): void {
+  panes.poster.width = panes.canvas.width;
+  panes.poster.height = panes.canvas.height;
+  const w = panes.poster.width, h = panes.poster.height;
+  panes.pctx.fillStyle = '#0a0e12';
+  panes.pctx.fillRect(0, 0, w, h);
+  panes.pctx.textAlign = 'center';
+  panes.pctx.fillStyle = 'rgba(255,255,255,0.85)';
+  panes.pctx.font = `${Math.round(h * 0.045)}px monospace`;
+  panes.pctx.fillText(e.description || 'Best shot', w / 2, h / 2 - h * 0.03, w * 0.9);
+  const bits: string[] = [];
+  if (e.weapon) {bits.push(e.weapon);}
+  if (e.distance) {bits.push(`${Math.round(e.distance)}m`);}
+  bits.push(`${e.projectileLifetime.toFixed(2)}s air`);
+  panes.pctx.fillStyle = 'rgba(120,200,255,0.8)';
+  panes.pctx.font = `${Math.round(h * 0.032)}px monospace`;
+  panes.pctx.fillText(bits.join('  ·  '), w / 2, h / 2 + h * 0.03, w * 0.9);
+  panes.poster.style.display = 'block';
+  panes.poster.style.transition = 'none';
+  panes.canvas.style.transition = 'none';
+}
+
+// The game canvas is centered via inline transform (left/top 50% +
+// translate(-50%,-50%)) - every transform write here MUST keep that
+// prefix or the canvas collapses to a bottom-right quadrant on narrow
+// windows (the 16:9 overscan is wider than a portrait viewport).
+const CENTER = 'translate(-50%, -50%)';
+const centered = (y: number): string => `${CENTER} translateY(${y}px)`;
+
+// off = finger travel toward the neighbor (+ up/next, - down/prev).
+function trackPanes(panes: PaneEls, off: number, dir: 1 | -1): void {
+  panes.canvas.style.transform = centered(-off);
+  panes.poster.style.transform = `translateY(${dir * window.innerHeight - off}px)`;
+}
+
+function hidePoster(panes: PaneEls): void {
+  panes.poster.style.display = 'none';
+  panes.poster.style.transform = '';
+  panes.poster.style.transition = '';
+  panes.canvas.style.transform = CENTER;
+  panes.canvas.style.transition = '';
+}
+
+// Spring/landing: both panes ease to their resting offsets together.
+function slidePanes(panes: PaneEls, dir: 1 | -1, commit: boolean, ms: number): Promise<void> {
+  return new Promise((resolve): void => {
+    const vh = window.innerHeight;
+    const ease = `transform ${ms}ms ease-out`;
+    panes.poster.style.transition = ease;
+    panes.canvas.style.transition = ease;
+    panes.canvas.style.transform = centered(commit ? -dir * vh : 0);
+    panes.poster.style.transform = `translateY(${commit ? 0 : dir * vh}px)`;
+    setTimeout(resolve, ms);
+  });
+}
+
+
 export async function startClipFeed(d: FeedDeps): Promise<void> {
   const dm = d.demoManager;
   d.hud.hide();
@@ -124,66 +188,11 @@ export async function startClipFeed(d: FeedDeps): Promise<void> {
   poster.id = 'clipfeed-poster';
   document.body.append(poster);
   const pctx = poster.getContext('2d')!;
+  const panes: PaneEls = { poster, pctx, canvas: d.canvas };
 
   // Placeholder card for the incoming pane - a real frame would require
   // swapping the world mid-drag, which is exactly the mount hitch the
   // deferred-mirror design avoids. Meta reads like the feed's own card.
-  function paintPlaceholder(e: CoolShotEntry): void {
-    poster.width = d.canvas.width;
-    poster.height = d.canvas.height;
-    const w = poster.width, h = poster.height;
-    pctx.fillStyle = '#0a0e12';
-    pctx.fillRect(0, 0, w, h);
-    pctx.textAlign = 'center';
-    pctx.fillStyle = 'rgba(255,255,255,0.85)';
-    pctx.font = `${Math.round(h * 0.045)}px monospace`;
-    pctx.fillText(e.description || 'Best shot', w / 2, h / 2 - h * 0.03, w * 0.9);
-    const bits: string[] = [];
-    if (e.weapon) {bits.push(e.weapon);}
-    if (e.distance) {bits.push(`${Math.round(e.distance)}m`);}
-    bits.push(`${e.projectileLifetime.toFixed(2)}s air`);
-    pctx.fillStyle = 'rgba(120,200,255,0.8)';
-    pctx.font = `${Math.round(h * 0.032)}px monospace`;
-    pctx.fillText(bits.join('  ·  '), w / 2, h / 2 + h * 0.03, w * 0.9);
-    poster.style.display = 'block';
-    poster.style.transition = 'none';
-    d.canvas.style.transition = 'none';
-  }
-
-  // The game canvas is centered via inline transform (left/top 50% +
-  // translate(-50%,-50%)) - every transform write here MUST keep that
-  // prefix or the canvas collapses to a bottom-right quadrant on narrow
-  // windows (the 16:9 overscan is wider than a portrait viewport).
-  const CENTER = 'translate(-50%, -50%)';
-  const centered = (y: number): string => `${CENTER} translateY(${y}px)`;
-
-  // off = finger travel toward the neighbor (+ up/next, - down/prev).
-  function trackPanes(off: number, dir: 1 | -1): void {
-    d.canvas.style.transform = centered(-off);
-    poster.style.transform = `translateY(${dir * window.innerHeight - off}px)`;
-  }
-
-  function hidePoster(): void {
-    poster.style.display = 'none';
-    poster.style.transform = '';
-    poster.style.transition = '';
-    d.canvas.style.transform = CENTER;
-    d.canvas.style.transition = '';
-  }
-
-  // Spring/landing: both panes ease to their resting offsets together.
-  function slidePanes(dir: 1 | -1, commit: boolean, ms: number): Promise<void> {
-    return new Promise((resolve): void => {
-      const vh = window.innerHeight;
-      const ease = `transform ${ms}ms ease-out`;
-      poster.style.transition = ease;
-      d.canvas.style.transition = ease;
-      d.canvas.style.transform = centered(commit ? -dir * vh : 0);
-      poster.style.transform = `translateY(${commit ? 0 : dir * vh}px)`;
-      setTimeout(resolve, ms);
-    });
-  }
-
   const wrapIdx = (i: number): number => ((i % entries.length) + entries.length) % entries.length;
   // Never rejects: IDB/read failures and corrupt blobs all degrade to a
   // plain miss - a throw inside a pager transition would strand
@@ -259,14 +268,14 @@ clipGen += 1;
   // Shared commit tail: slide the playing clip out, swap the canvas to
   // the new clip behind the covering poster, then reveal.
   async function commitAdvance(dir: 1 | -1, ni: number, ready: Promise<DemoFile | null>): Promise<void> {
-    await slidePanes(dir, true, SLIDE_MS);
+    await slidePanes(panes, dir, true, SLIDE_MS);
     // Canvas lands at 0 behind the placeholder poster - invisible swap.
     d.canvas.style.transition = 'none';
     d.canvas.style.transform = CENTER;
     const data = await ready;
     play(ni, data);
     // Let one real frame render beneath the placeholder before reveal.
-    requestAnimationFrame((): void => hidePoster());
+    requestAnimationFrame((): void => hidePoster(panes));
   }
 
   async function go(dir: 1 | -1): Promise<void> {
@@ -281,7 +290,7 @@ clipGen += 1;
     advancing = dir;
     const ni = wrapIdx(index + dir);
     const e = entries[ni]!;
-    paintPlaceholder(e);
+    paintPlaceholder(panes, e);
     poster.style.transform = `translateY(${dir * window.innerHeight}px)`;
     d.canvas.style.transform = centered(0);
     await commitAdvance(dir, ni, resolveClip(e));
@@ -393,13 +402,13 @@ clipGen += 1;
       drag.mounted = true;
       drag.dir = dy >= 0 ? 1 : -1;
       drag.ni = wrapIdx(index + drag.dir);
-      paintPlaceholder(entries[drag.ni]!);
+      paintPlaceholder(panes, entries[drag.ni]!);
       drag.ready = resolveClip(entries[drag.ni]!);
-      trackPanes(Math.max(-window.innerHeight, Math.min(window.innerHeight, dy)), drag.dir);
+      trackPanes(panes, Math.max(-window.innerHeight, Math.min(window.innerHeight, dy)), drag.dir);
     }
     if (drag.mounted) {
       const off = Math.max(-window.innerHeight, Math.min(window.innerHeight, dy));
-      trackPanes(off, drag.dir);
+      trackPanes(panes, off, drag.dir);
     }
   }, { passive: true });
   window.addEventListener('touchend', (ev): void => {
@@ -428,8 +437,8 @@ clipGen += 1;
       // Spring back - the outgoing clip never paused, so the restore is
       // pure CSS: both panes ease home and the poster drops.
       (async (): Promise<void> => {
-        await slidePanes(d0.dir, false, SLIDE_MS);
-        hidePoster();
+        await slidePanes(panes, d0.dir, false, SLIDE_MS);
+        hidePoster(panes);
       })().catch((): void => { /* nav is best-effort - see go() */ });
     }
   }, { passive: true });
