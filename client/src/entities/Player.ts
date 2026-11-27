@@ -597,6 +597,32 @@ export class Player {
   }
 
   update(dt: number): void {
+    if (this.observeGates(dt)) {return;}
+    this.tickTimers(dt);
+
+    if (this.skills.updateBlink(dt)) {return;}
+
+    const input = this.readMoveInput();
+    this.stepMovement(dt, input);
+    const isJetting = this.tickEnergy(dt);
+
+    // Snap ease: the offset decays exponentially (~100ms to sub-mm); the
+    // camera + own body read renderPos, the sim/reports read pos.
+    this.snapEaseDelta.multiplyScalar(Math.exp(-dt / 0.045));
+    if (this.snapEaseDelta.lengthSq() < 1e-4) { this.snapEaseDelta.set(0, 0, 0); }
+    this.renderPos.copy(this.pos).add(this.snapEaseDelta);
+
+    this.updateVisualsAndFx(dt, input, isJetting);
+
+  }
+
+  /** Death/spectate/observing/frozen gates - returns true when update()
+   *  should early-exit (the observer cam or the frozen demo camera own
+   *  the frame). Extracted from update() for the complexity cap. */
+  /** Corpse/spectate edge bookkeeping - clears stale channels, fires the
+   *  armed orbit, retires stale suicide arms. Extracted from observeGates
+   *  for the complexity cap. */
+  private deathBookkeeping(): void {
     // Dying while spectating: death owns the cam now  -  drop the flag so
     // respawn doesn't leave the player stuck flying
     // Corpse holds no channels - server reset status=0, so a stale client
@@ -621,6 +647,9 @@ export class Player {
         this.spectateOnDeath = false;
       }
     }
+  }
+  private observeGates(dt: number): boolean {
+    this.deathBookkeeping();
     const observing = this.isDead || this.status.spectating;
     if (observing && !this.wasObserving) {
       // Keys held at the moment of death would read as held forever -
@@ -635,7 +664,7 @@ export class Player {
     if (observing) {
       if (!this.isDead) { this.deadSpectateIdx = -1; }
       this.updateObservingCam(dt);
-      return;
+      return true;
     }
     this.deadSpectateIdx = -1; // alive again - a fresh death re-opens the cycle
     this.spectateAnchor = undefined;
@@ -643,23 +672,29 @@ export class Player {
     if (this.input.frozen) {
       // still update camera for demo playback
       this.visuals.updateFrozenCamera(this.camera, this.terrain, this.pos, this.yaw, this.pitch);
-      return;
+      return true;
     }
 
-    this.tickTimers(dt);
-
-    if (this.skills.updateBlink(dt)) {return;}
-
-    const input = this.readMoveInput();
-    this.stepMovement(dt, input);
-    const isJetting = this.tickEnergy(dt);
-
-    // Snap ease: the offset decays exponentially (~100ms to sub-mm); the
-    // camera + own body read renderPos, the sim/reports read pos.
-    this.snapEaseDelta.multiplyScalar(Math.exp(-dt / 0.045));
-    if (this.snapEaseDelta.lengthSq() < 1e-4) { this.snapEaseDelta.set(0, 0, 0); }
-    this.renderPos.copy(this.pos).add(this.snapEaseDelta);
-
+    return false;
+  }
+  /** Camera/orbit/crown/markers/weapon-fire/anim - the post-physics
+   *  visual tail of update(). Extracted for the complexity cap. */
+  /** Own hoard crown - visible only in third person/orbit, but so can
+   *  anyone nearby; same scene-rooted follow as remotes. Extracted from
+   *  updateVisualsAndFx for the complexity cap. */
+  private updateCrown(dt: number, orbiting: boolean): void {
+    // Your own hoard crown - you can only see it in third person/orbit,
+    // but so can anyone nearby; same scene-rooted follow as remotes.
+    if (this.heldTokens > 0 && !this.isDead && (this.thirdPerson || orbiting)) {
+      if (!this.crown) { this.crown = new HeldCrown(this.scene); this.crown.setBeams(false); } // own hoard: coins yes, screen-eating shafts no
+      this.crown.set(this.heldTokens);
+      this._crownFeet.copy(this.renderPos);
+      this._crownFeet.y -= CLASS_STATS[this.appliedClass].eyeHeight; // renderPos is eye-space
+      this.crown.follow(this._crownFeet, classCapsule(this.appliedClass).height);
+      this.crown.update(dt);
+    } else if (this.crown) {this.crown.set(0);}
+  }
+  private updateVisualsAndFx(dt: number, input: ReturnType<Player['readMoveInput']>, isJetting: boolean): void {
     // ---- All visual/event spawns below use the final post-physics position ----
 
     const orbiting = this.input.midHeld;
@@ -678,16 +713,7 @@ export class Player {
     // around your own camera in first person is noise, not information.
     const dbg = Boolean(urlParams.debug);
     this.model?.setVisible((this.thirdPerson || orbiting) && !this.isDead);
-    // Your own hoard crown - you can only see it in third person/orbit,
-    // but so can anyone nearby; same scene-rooted follow as remotes.
-    if (this.heldTokens > 0 && !this.isDead && (this.thirdPerson || orbiting)) {
-      if (!this.crown) { this.crown = new HeldCrown(this.scene); this.crown.setBeams(false); } // own hoard: coins yes, screen-eating shafts no
-      this.crown.set(this.heldTokens);
-      this._crownFeet.copy(this.renderPos);
-      this._crownFeet.y -= CLASS_STATS[this.appliedClass].eyeHeight; // renderPos is eye-space
-      this.crown.follow(this._crownFeet, classCapsule(this.appliedClass).height);
-      this.crown.update(dt);
-    } else if (this.crown) {this.crown.set(0);}
+    this.updateCrown(dt, orbiting);
     this.model?.setWireframe(dbg);
     this.model?.setColliderVisible(true);
     this.visuals.updateFeetMarker(this.terrain, this.renderPos,
@@ -695,9 +721,7 @@ export class Player {
     this.fireWeapons();
     this.emitFx.moveEvents(isJetting, input.skiHeld, input.jumpHeld, dt);
     this.visuals.updateShadowBlob(this.terrain, this.renderPos);
-    this.jumpAnimTimer = this.visuals.updateModelAnim(this.model, this.renderPos, this.yaw, this.pitch, this.jumpAnimTimer, this.getSpeed(), dt, this.onGround, isJetting, this.vel, input.skiHeld, this.shootAnimTimer, this.thirdPerson, CLASS_STATS[this.appliedClass].eyeHeight, this.throwLockT);
-  }
-
+    this.jumpAnimTimer = this.visuals.updateModelAnim(this.model, this.renderPos, this.yaw, this.pitch, this.jumpAnimTimer, this.getSpeed(), dt, this.onGround, isJetting, this.vel, input.skiHeld, this.shootAnimTimer, this.thirdPerson, CLASS_STATS[this.appliedClass].eyeHeight, this.throwLockT);  }
   private tickTimers(dt: number): void {
     this.fireTimer = Math.max(0, this.fireTimer - dt);
     this.shootAnimTimer = Math.max(0, this.shootAnimTimer - dt);
