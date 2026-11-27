@@ -31,6 +31,48 @@ const EDGES: readonly (readonly [number, number])[] = [
 const idx3 = (x: number, y: number, z: number, nx: number, ny: number): number =>
   x + nx * (y + ny * z);
 
+/** One cell's crossing mean in cell units, or null when the cell is
+ *  uniformly solid/air (no surface). */
+function cellCrossing(g: VoxelGrid, cx: number, cy: number, cz: number, cvals: Float32Array): [number, number, number] | null {
+  const { sdf, nx, ny } = g;
+  let mask = 0;
+  for (let c = 0; c < 8; c += 1) {
+    const v = sdf[idx3(cx + CORNERS[c][0], cy + CORNERS[c][1], cz + CORNERS[c][2], nx, ny)];
+    cvals[c] = v;
+    if (v < 0) {mask |= 1 << c;}
+  }
+  if (mask === 0 || mask === 255) {return null;}
+  let px = 0, py = 0, pz = 0, n = 0;
+  for (const [a, b] of EDGES) {
+    const va = cvals[a], vb = cvals[b];
+    if ((va < 0) === (vb < 0)) {continue;}
+    const t = va / (va - vb);
+    px += CORNERS[a][0] + (CORNERS[b][0] - CORNERS[a][0]) * t;
+    py += CORNERS[a][1] + (CORNERS[b][1] - CORNERS[a][1]) * t;
+    pz += CORNERS[a][2] + (CORNERS[b][2] - CORNERS[a][2]) * t;
+    n += 1;
+  }
+  return [px / n, py / n, pz / n];
+}
+
+/** Pass 1: one vertex per sign-changing cell, at the mean of the cell's
+ *  edge crossings. */
+function netVertices(g: VoxelGrid, cellVert: Int32Array, pos: number[]): void {
+  const { nx, ny, nz, cell, ox, oy, oz } = g;
+  const ncx = nx - 1, ncy = ny - 1, ncz = nz - 1;
+  const cvals = new Float32Array(8);
+  for (let cz = 0; cz < ncz; cz += 1) {
+    for (let cy = 0; cy < ncy; cy += 1) {
+      for (let cx = 0; cx < ncx; cx += 1) {
+        const cmean = cellCrossing(g, cx, cy, cz, cvals);
+        if (!cmean) {continue;}
+        pos.push(ox + (cx + cmean[0]) * cell, oy + (cy + cmean[1]) * cell, oz + (cz + cmean[2]) * cell);
+        cellVert[idx3(cx, cy, cz, ncx, ncy)] = pos.length / 3 - 1;
+      }
+    }
+  }
+}
+
 /** Mesh an SDF lattice with naive surface nets. Boundary-layer quads are
  * dropped (no rim stitch) - fine for a demo volume embedded in terrain. */
 export function meshSurfaceNets(g: VoxelGrid): VoxelMeshData {
@@ -39,34 +81,9 @@ export function meshSurfaceNets(g: VoxelGrid): VoxelMeshData {
   const ncx = nx - 1, ncy = ny - 1, ncz = nz - 1;
   const cellVert = new Int32Array(ncx * ncy * ncz).fill(-1);
   const pos: number[] = [];
-  const cvals = new Float32Array(8);
 
   // pass 1: one vertex per sign-changing cell, at the mean of edge crossings
-  for (let cz = 0; cz < ncz; cz += 1) {
-    for (let cy = 0; cy < ncy; cy += 1) {
-      for (let cx = 0; cx < ncx; cx += 1) {
-        let mask = 0;
-        for (let c = 0; c < 8; c += 1) {
-          const v = sdf[idx3(cx + CORNERS[c][0], cy + CORNERS[c][1], cz + CORNERS[c][2], nx, ny)];
-          cvals[c] = v;
-          if (v < 0) {mask |= 1 << c;}
-        }
-        if (mask === 0 || mask === 255) {continue;}
-        let px = 0, py = 0, pz = 0, n = 0;
-        for (const [a, b] of EDGES) {
-          const va = cvals[a], vb = cvals[b];
-          if ((va < 0) === (vb < 0)) {continue;}
-          const t = va / (va - vb);
-          px += CORNERS[a][0] + (CORNERS[b][0] - CORNERS[a][0]) * t;
-          py += CORNERS[a][1] + (CORNERS[b][1] - CORNERS[a][1]) * t;
-          pz += CORNERS[a][2] + (CORNERS[b][2] - CORNERS[a][2]) * t;
-          n += 1;
-        }
-        pos.push(ox + (cx + px / n) * cell, oy + (cy + py / n) * cell, oz + (cz + pz / n) * cell);
-        cellVert[idx3(cx, cy, cz, ncx, ncy)] = pos.length / 3 - 1;
-      }
-    }
-  }
+  netVertices(g, cellVert, pos);
 
   // normals: central-difference gradient of the lattice at the nearest sample
   const grad = (x: number, y: number, z: number, out: [number, number, number]): void => {
@@ -154,7 +171,10 @@ export function meshSurfaceNets(g: VoxelGrid): VoxelMeshData {
 }
 
 /** capsule (segment ab, radius r) signed distance - negative inside */
-function capsule(px: number, py: number, pz: number, ax: number, ay: number, az: number, bx: number, by: number, bz: number, r: number): number {
+function capsule(p: readonly [number, number, number], a: readonly [number, number, number], b: readonly [number, number, number], r: number): number {
+  const [px, py, pz] = p;
+  const [ax, ay, az] = a;
+  const [bx, by, bz] = b;
   const abx = bx - ax, aby = by - ay, abz = bz - az;
   const apx = px - ax, apy = py - ay, apz = pz - az;
   const len2 = abx * abx + aby * aby + abz * abz || 1e-9;
@@ -208,11 +228,12 @@ export interface DemoVoxelOpts {
   arch: boolean;
 }
 
-/** Procedural voxel map: heightfield base + noise-driven topology. Tuned for
- * playable Tribes terrain - modest amplitudes, sparse features, clean slopes. */
-export function buildDemoGrid(o: DemoVoxelOpts): VoxelGrid {
-  const { field, ws, cell } = o;
-  // scan terrain height range at lattice stride for the vertical bounds
+const CAVE_K = 1 / 38;    // cave noise spatial frequency - wide sparse tunnels
+const CAVE_T = 0.1;      // isosurface half-width - tube thickness
+const MOD_K = 1 / 42;     // surface-modulation frequency - shelf/overhang scale
+const MOD_AMP = 2.4;      // modest: slopes must stay skiable, nothing absurd
+
+function scanHeightRange(field: Heightfield, ws: number): [number, number] {
   let hMin = Infinity, hMax = -Infinity;
   for (let z = -ws / 2; z <= ws / 2; z += 16) {
     for (let x = -ws / 2; x <= ws / 2; x += 16) {
@@ -221,6 +242,53 @@ export function buildDemoGrid(o: DemoVoxelOpts): VoxelGrid {
       if (h > hMax) {hMax = h;}
     }
   }
+  return [hMin, hMax];
+}
+
+function scanValley(field: Heightfield, ws: number): [number, number, number] {
+  let valX = 0, valZ = 0, valH = Infinity;
+  for (let z = -ws / 4; z <= ws / 4; z += 24) {
+    for (let x = -ws / 4; x <= ws / 4; x += 24) {
+      const h = hmHeight(field, x, z);
+      const d = Math.hypot(x, z);
+      if (d < 300 && h < valH) { valH = h; valX = x; valZ = z; }
+    }
+  }
+  return [valX, valZ, valH];
+}
+
+/** One lattice sample's density: base heightfield distance, plus density
+ *  modulation (rock banding + occasional overhangs, fading with distance
+ *  from the surface so slopes stay clean and skiable) and isosurface-
+ *  intersection caves (stateless + deterministic - tubes where two
+ *  independent 3D noises both sit near zero; strength fades toward the
+ *  surface: some mouths open, no swiss-cheese map). */
+function sampleDensity(wx: number, wy: number, wz: number, d: number, env: { o: DemoVoxelOpts; caveSeed: number; caveSeed2: number; modSeed: number }): number {
+  const { o, caveSeed, caveSeed2, modSeed } = env;
+  let s = d;
+  if (Math.abs(d) >= 14) {return s;}
+  if (o.overhangs) {
+    const band = Math.exp(-(d * d) / (2 * 9 * 9));
+    s += fbm3(wx * MOD_K, wy * MOD_K, wz * MOD_K, modSeed) * MOD_AMP * band;
+  }
+  if (!o.caves || d >= 2) {return s;}
+  const na = noise3(wx * CAVE_K, wy * CAVE_K, wz * CAVE_K, caveSeed);
+  const nb = noise3(wx * CAVE_K, wy * CAVE_K, wz * CAVE_K, caveSeed2);
+  const q = Math.max(Math.abs(na), Math.abs(nb)) / CAVE_T;
+  if (q >= 1) {return s;}
+  const depth = Math.max(0, -d);
+  const mask = 0.18 + 0.82 * Math.min(1, depth / 18);
+  const carve = (1 - q) * 9 * mask;
+  if (carve > s) {return carve;} // air wins
+  return s;
+}
+
+/** Procedural voxel map: heightfield base + noise-driven topology. Tuned for
+ * playable Tribes terrain - modest amplitudes, sparse features, clean slopes. */
+export function buildDemoGrid(o: DemoVoxelOpts): VoxelGrid {
+  const { field, ws, cell } = o;
+  // scan terrain height range at lattice stride for the vertical bounds
+  const [hMin, hMax] = scanHeightRange(field, ws);
   const headroom = 70; // arches/pillars live above the highest terrain
   const oy = hMin - 12;
   const ny = Math.ceil((hMax + headroom - oy) / cell) + 1;
@@ -231,23 +299,12 @@ export function buildDemoGrid(o: DemoVoxelOpts): VoxelGrid {
 
   // valley scan: arch placement + pillar height cap reference
   const rng = mulberry32(o.seed * 1013 + 7);
-  let valX = 0, valZ = 0, valH = Infinity;
-  for (let z = -ws / 4; z <= ws / 4; z += 24) {
-    for (let x = -ws / 4; x <= ws / 4; x += 24) {
-      const h = hmHeight(field, x, z);
-      const d = Math.hypot(x, z);
-      if (d < 300 && h < valH) { valH = h; valX = x; valZ = z; }
-    }
-  }
+  const [valX, valZ, valH] = scanValley(field, ws);
 
   const lx = (x: number): number => ox + x * cell;
   const ly = (y: number): number => oy + y * cell;
   const lz = (z: number): number => oz + z * cell;
-  const CAVE_K = 1 / 38;    // cave noise spatial frequency - wide sparse tunnels
-  const CAVE_T = 0.1;      // isosurface half-width - tube thickness
-  const MOD_K = 1 / 42;     // surface-modulation frequency - shelf/overhang scale
-  const MOD_AMP = 2.4;      // modest: slopes must stay skiable, nothing absurd
-  const caveSeed = o.seed * 31 + 5, caveSeed2 = o.seed * 57 + 11, modSeed = o.seed * 91 + 3;
+  const denEnv = { o, caveSeed: o.seed * 31 + 5, caveSeed2: o.seed * 57 + 11, modSeed: o.seed * 91 + 3 };
   for (let z = 0; z < nz; z += 1) {
     const wz = lz(z);
     for (let y = 0; y < ny; y += 1) {
@@ -256,36 +313,15 @@ export function buildDemoGrid(o: DemoVoxelOpts): VoxelGrid {
         const wx = lx(x);
         const h = hmHeight(field, wx, wz);
         const d = wy - h; // negative below surface = solid
-        let s = d;
-        if (Math.abs(d) < 14) {
-          // density modulation: rock banding + occasional overhangs, fading
-          // with distance from the surface so slopes stay clean and skiable
-          if (o.overhangs) {
-            const band = Math.exp(-(d * d) / (2 * 9 * 9));
-            s += fbm3(wx * MOD_K, wy * MOD_K, wz * MOD_K, modSeed) * MOD_AMP * band;
-          }
-          // isosurface-intersection caves: stateless + deterministic - tubes
-          // where two independent 3D noises both sit near zero. strength fades
-          // toward the surface: some mouths open, no swiss-cheese map
-          if (o.caves && d < 2) {
-            const na = noise3(wx * CAVE_K, wy * CAVE_K, wz * CAVE_K, caveSeed);
-            const nb = noise3(wx * CAVE_K, wy * CAVE_K, wz * CAVE_K, caveSeed2);
-            const q = Math.max(Math.abs(na), Math.abs(nb)) / CAVE_T;
-            if (q < 1) {
-              const depth = Math.max(0, -d);
-              const mask = 0.18 + 0.82 * Math.min(1, depth / 18);
-              const carve = (1 - q) * 9 * mask;
-              if (carve > s) {s = carve;} // air wins
-            }
-          }
-        }
-        sdf[idx3(x, y, z, nx, ny)] = s;
+        sdf[idx3(x, y, z, nx, ny)] = sampleDensity(wx, wy, wz, d, denEnv);
       }
     }
   }
 
   // bbox-restricted pass for placed features (arch + pillars)
-  const eachInBox = (x0: number, y0: number, z0: number, x1: number, y1: number, z1: number, fn: (wx: number, wy: number, wz: number, i: number) => void): void => {
+  const eachInBox = (lo: readonly [number, number, number], hi: readonly [number, number, number], fn: (wx: number, wy: number, wz: number, i: number) => void): void => {
+    const [x0, y0, z0] = lo;
+    const [x1, y1, z1] = hi;
     const ix0 = Math.max(0, Math.floor((x0 - ox) / cell)), ix1 = Math.min(nx - 1, Math.ceil((x1 - ox) / cell));
     const iy0 = Math.max(0, Math.floor((y0 - oy) / cell)), iy1 = Math.min(ny - 1, Math.ceil((y1 - oy) / cell));
     const iz0 = Math.max(0, Math.floor((z0 - oz) / cell)), iz1 = Math.min(nz - 1, Math.ceil((z1 - oz) / cell));
@@ -318,9 +354,9 @@ export function buildDemoGrid(o: DemoVoxelOpts): VoxelGrid {
     for (let i = 0; i + 1 < pts.length; i += 1) {
       const [ax2, ay2, az2] = pts[i], [bx, by, bz] = pts[i + 1];
       const p = rArch + cell;
-      eachInBox(Math.min(ax2, bx) - p, Math.min(ay2, by) - p, Math.min(az2, bz) - p, Math.max(ax2, bx) + p, Math.max(ay2, by) + p, Math.max(az2, bz) + p,
+      eachInBox([Math.min(ax2, bx) - p, Math.min(ay2, by) - p, Math.min(az2, bz) - p], [Math.max(ax2, bx) + p, Math.max(ay2, by) + p, Math.max(az2, bz) + p],
         (wx, wy, wz, ii): void => {
-          const c = capsule(wx, wy, wz, ax2, ay2, az2, bx, by, bz, rArch);
+          const c = capsule([wx, wy, wz], [ax2, ay2, az2], [bx, by, bz], rArch);
           if (c < sdf[ii]) {sdf[ii] = c;} // union: solid wins
         });
     }
@@ -349,9 +385,9 @@ export function buildDemoGrid(o: DemoVoxelOpts): VoxelGrid {
         const r = rShaft * (1 + (t > 0.75 ? (t - 0.75) * 2.2 : 0)); // caprock bulb
         const [ax2, ay2, az2] = pts[i], [bx, by, bz] = pts[i + 1];
         const p = r + cell;
-        eachInBox(Math.min(ax2, bx) - p, Math.min(ay2, by) - p, Math.min(az2, bz) - p, Math.max(ax2, bx) + p, Math.max(ay2, by) + p, Math.max(az2, bz) + p,
+        eachInBox([Math.min(ax2, bx) - p, Math.min(ay2, by) - p, Math.min(az2, bz) - p], [Math.max(ax2, bx) + p, Math.max(ay2, by) + p, Math.max(az2, bz) + p],
           (wx, wy, wz, ii): void => {
-            const c = capsule(wx, wy, wz, ax2, ay2, az2, bx, by, bz, r);
+            const c = capsule([wx, wy, wz], [ax2, ay2, az2], [bx, by, bz], r);
             if (c < sdf[ii]) {sdf[ii] = c;}
           });
       }
