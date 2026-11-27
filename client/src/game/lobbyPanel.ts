@@ -547,6 +547,116 @@ async function resolveHostRoom(h: LobbyPanelHost, named: string, flags: HostRule
   return (await h.deps.quickJoin(mode, { map: map || undefined, bots, noCreatures: flags.noCreatures, noBalls: flags.noBalls, instagib: flags.insta, gungame: flags.gg, igun: flags.ig })).room;
 }
 
+type ModButton = { btn: HTMLButtonElement; key: 'fps-instagib' | 'fps-gungame' | 'fps-igun' };
+
+function famToggles(h: LobbyPanelHost, famBtns: { b: HTMLButtonElement; kind: 't2' | 'q3' | 'custom' }[]): HTMLDivElement {
+
+  const row = document.createElement('div');
+
+  row.className = 'lb-quick';
+
+  row.style.marginBottom = '2px';
+
+  for (const [kind, text] of [['t2', 'T2'], ['q3', 'Q3'], ['custom', 'CUSTOM']] as const) {
+
+    const b = btn(text);
+
+    b.classList.toggle('active', h.mapFamOn(kind));
+
+    b.addEventListener('click', (): void => {
+
+      h.toggleMapFam(kind);
+
+      for (const f of famBtns) {f.b.classList.toggle('active', h.mapFamOn(f.kind));}
+
+    });
+
+    famBtns.push({ b, kind });
+
+    row.append(b);
+
+  }
+
+  return row;
+
+}
+
+function gateToggles(row: HTMLDivElement): void {
+
+  for (const [key, label_, tip] of [
+
+    ['fps-nocreatures', 'CREATURES', 'spawn melee species (crawlers etc.)'],
+
+    ['fps-noballs', 'BALLS', 'spawn the ball sim'],
+
+  ] as const) {
+
+    const b = btn(label_);
+
+    b.title = tip;
+
+    b.classList.toggle('active', settings.get(key) !== 1);
+
+    b.addEventListener('click', (): void => {
+
+      const off = settings.get(key) !== 1;
+
+      settings.set(key, off ? 1 : 0);
+
+      b.classList.toggle('active', !off);
+
+    });
+
+    row.append(b);
+
+  }
+
+}
+
+function syncModButtons(modButtons: ModButton[]): void {
+  for (const m of modButtons) {m.btn.classList.toggle('active', settings.get(m.key) === 1);}
+}
+
+function instaToggle(row: HTMLDivElement, modButtons: ModButton[]): void {
+  const instaBtn = btn('INSTAGIB');
+  instaBtn.title = 'instagib rules: everyone light, railgun + hook only, 200dmg rail hits';
+  instaBtn.addEventListener('click', (): void => {
+    const on = settings.get('fps-instagib') !== 1;
+    settings.set('fps-instagib', on ? 1 : 0);
+    // Instagib and the gun-game ladder are mutually exclusive room
+    // modifiers - the server drops gungame when instagib rides, so
+    // don't leave a phantom toggle armed.
+    if (on) {settings.set('fps-gungame', 0); settings.set('fps-igun', 0);}
+    syncModButtons(modButtons);
+  });
+  modButtons.push({ btn: instaBtn, key: 'fps-instagib' });
+  syncModButtons(modButtons);
+  row.append(instaBtn);
+}
+
+function gunToggle(row: HTMLDivElement, modButtons: ModButton[]): void {
+  const ggBtn = btn('GUNGAME');
+  ggBtn.title = 'gun game: shared weapon ladder - kills advance, deaths reset';
+  ggBtn.addEventListener('click', (): void => {
+    const on = settings.get('fps-gungame') !== 1;
+    settings.set('fps-gungame', on ? 1 : 0);
+    if (on) {settings.set('fps-instagib', 0);}
+    else {settings.set('fps-igun', 0);}
+    syncModButtons(modButtons);
+  });
+  const igBtn = btn('IGUN');
+  igBtn.title = 'igun: gun game with ~200 effective damage on every weapon';
+  igBtn.addEventListener('click', (): void => {
+    const on = settings.get('fps-igun') !== 1;
+    settings.set('fps-igun', on ? 1 : 0);
+    if (on) {settings.set('fps-gungame', 1); settings.set('fps-instagib', 0);}
+    syncModButtons(modButtons);
+  });
+  modButtons.push({ btn: ggBtn, key: 'fps-gungame' }, { btn: igBtn, key: 'fps-igun' });
+  syncModButtons(modButtons);
+  row.append(ggBtn, igBtn);
+}
+
 export function buildLobbyPanel(h: LobbyPanelHost): LobbyPanelEls {
 
 
@@ -752,39 +862,9 @@ export function buildLobbyPanel(h: LobbyPanelHost): LobbyPanelEls {
 
     const famBtns: { b: HTMLButtonElement; kind: 't2' | 'q3' | 'custom' }[] = [];
 
-    const famToggles = (): HTMLDivElement => {
 
-      const row = document.createElement('div');
 
-      row.className = 'lb-quick';
-
-      row.style.marginBottom = '2px';
-
-      for (const [kind, text] of [['t2', 'T2'], ['q3', 'Q3'], ['custom', 'CUSTOM']] as const) {
-
-        const b = btn(text);
-
-        b.classList.toggle('active', h.mapFamOn(kind));
-
-        b.addEventListener('click', (): void => {
-
-          h.toggleMapFam(kind);
-
-          for (const f of famBtns) {f.b.classList.toggle('active', h.mapFamOn(f.kind));}
-
-        });
-
-        famBtns.push({ b, kind });
-
-        row.append(b);
-
-      }
-
-      return row;
-
-    };
-
-    const famRow = famToggles();
+    const famRow = famToggles(h, famBtns);
 
     // PRIVATE rides the same toggle row - an unlisted room is off /rooms
 
@@ -816,37 +896,7 @@ export function buildLobbyPanel(h: LobbyPanelHost): LobbyPanelEls {
 
     // OFFLINE's solo boot URL (gateToggles writes the same settings keys).
 
-    const gateToggles = (row: HTMLDivElement): void => {
 
-      for (const [key, label_, tip] of [
-
-        ['fps-nocreatures', 'CREATURES', 'spawn melee species (crawlers etc.)'],
-
-        ['fps-noballs', 'BALLS', 'spawn the ball sim'],
-
-      ] as const) {
-
-        const b = btn(label_);
-
-        b.title = tip;
-
-        b.classList.toggle('active', settings.get(key) !== 1);
-
-        b.addEventListener('click', (): void => {
-
-          const off = settings.get(key) !== 1;
-
-          settings.set(key, off ? 1 : 0);
-
-          b.classList.toggle('active', !off);
-
-        });
-
-        row.append(b);
-
-      }
-
-    };
 
     gateToggles(famRow);
 
@@ -857,56 +907,17 @@ export function buildLobbyPanel(h: LobbyPanelHost): LobbyPanelEls {
     // Every modifier toggle registers {button, settings key} here so the
     // HOST and OFFLINE pages' duplicate buttons re-sync from one source
     // of truth after any exclusivity change.
-    const modButtons: { btn: HTMLButtonElement; key: 'fps-instagib' | 'fps-gungame' | 'fps-igun' }[] = [];
-    const syncModButtons = (): void => {
-      for (const m of modButtons) {m.btn.classList.toggle('active', settings.get(m.key) === 1);}
-    };
-    const instaToggle = (row: HTMLDivElement): void => {
-      const instaBtn = btn('INSTAGIB');
-      instaBtn.title = 'instagib rules: everyone light, railgun + hook only, 200dmg rail hits';
-      instaBtn.addEventListener('click', (): void => {
-        const on = settings.get('fps-instagib') !== 1;
-        settings.set('fps-instagib', on ? 1 : 0);
-        // Instagib and the gun-game ladder are mutually exclusive room
-        // modifiers - the server drops gungame when instagib rides, so
-        // don't leave a phantom toggle armed.
-        if (on) {settings.set('fps-gungame', 0); settings.set('fps-igun', 0);}
-        syncModButtons();
-      });
-      modButtons.push({ btn: instaBtn, key: 'fps-instagib' });
-      syncModButtons();
-      row.append(instaBtn);
-    };
-    instaToggle(famRow);
+    const modButtons: ModButton[] = [];
+
+    instaToggle(famRow, modButtons);
 
     // GUN GAME / IGUNGAME - room modifiers like instagib: the shared
     // weapon ladder owns every gun (kills climb, deaths reset). IGUN
     // is the same ladder paying ~200 effective damage per hit; it
     // implies GUNGAME so the ladder rules always ride along. OFFLINE's
     // solo boot honors the same fps-* settings (see connectPhase).
-    const gunToggle = (row: HTMLDivElement): void => {
-      const ggBtn = btn('GUNGAME');
-      ggBtn.title = 'gun game: shared weapon ladder - kills advance, deaths reset';
-      ggBtn.addEventListener('click', (): void => {
-        const on = settings.get('fps-gungame') !== 1;
-        settings.set('fps-gungame', on ? 1 : 0);
-        if (on) {settings.set('fps-instagib', 0);}
-        else {settings.set('fps-igun', 0);}
-        syncModButtons();
-      });
-      const igBtn = btn('IGUN');
-      igBtn.title = 'igun: gun game with ~200 effective damage on every weapon';
-      igBtn.addEventListener('click', (): void => {
-        const on = settings.get('fps-igun') !== 1;
-        settings.set('fps-igun', on ? 1 : 0);
-        if (on) {settings.set('fps-gungame', 1); settings.set('fps-instagib', 0);}
-        syncModButtons();
-      });
-      modButtons.push({ btn: ggBtn, key: 'fps-gungame' }, { btn: igBtn, key: 'fps-igun' });
-      syncModButtons();
-      row.append(ggBtn, igBtn);
-    };
-    gunToggle(famRow);
+
+    gunToggle(famRow, modButtons);
 
     const { select: mapSelect, thumb: mapThumb, live: mapLive } = mapPicker(h);
     keepSelect(mapSelect, 'fps-host-map');
@@ -1226,13 +1237,13 @@ export function buildLobbyPanel(h: LobbyPanelHost): LobbyPanelEls {
     // Solo modes ride a second row - bot-mode picks stay a team-mode ramp.
     const soloModeBtns = modeToggleRow(soloModeSel, new Set(['', 'flagrun', 'classic']));
 
-    const soloFamRow = famToggles();
+    const soloFamRow = famToggles(h, famBtns);
 
     gateToggles(soloFamRow);
 
-    instaToggle(soloFamRow);
+    instaToggle(soloFamRow, modButtons);
 
-    gunToggle(soloFamRow);
+    gunToggle(soloFamRow, modButtons);
 
     const { select: soloMapSel, thumb: soloThumb, live: soloLive } = mapPicker(h);
     keepSelect(soloMapSel, 'fps-solo-map');
