@@ -111,7 +111,7 @@ function isRemoteActive(deps: RemotesDeps, playerId: string, players: Map<string
 // stays on screen wearing the ghost shimmer, so only enemies vanish.
 // Standalone so demo playback drives the same lanes - the live caller
 // passes world/hud from RemotesDeps, playback from its own lifecycle.
-export function applyStatusVisuals(localTeam: string | undefined, hud: HUD, removeBar: ((id: string) => void) | null, playerId: string, remotePlayer: RemotePlayer, status: number, theirTeam: string | undefined): boolean {
+export function applyStatusVisuals(localTeam: string | undefined, vis: { hud: HUD; removeBar: ((id: string) => void) | null }, playerId: string, remotePlayer: RemotePlayer, status: number, theirTeam: string | undefined): boolean {
   // Corpses hold no channels - the corpse window's row still streams the
   // pre-death bits until respawn clears them server-side, and a cloaked
   // corpse would render nothing at all.
@@ -129,8 +129,8 @@ export function applyStatusVisuals(localTeam: string | undefined, hud: HUD, remo
   // Fire-reveal: his own shot left the shimmer window open - the marker
   // and bar stay up like any visible enemy until ghostT closes it.
   if (remotePlayer.ghostT > 0) {return true;}
-  hud.removePlayerIndicator(playerId);
-  removeBar?.(playerId);
+  vis.hud.removePlayerIndicator(playerId);
+  vis.removeBar?.(playerId);
   return false;
 }
 
@@ -357,7 +357,7 @@ function tickRemotePlayer(deps: RemotesDeps, lastTintOf: Map<string, string>,
   // A decloak-revealed enemy (ghostT live from his own shot) reads like
   // any visible foe: HUD marker, team tint, ski dust - the cloak only
   // blanks him once the shimmer window closes.
-  if (!applyStatusVisuals(deps.world.localTeam, deps.lazyHud(), (id): void => { deps.lazyHealthBarSystem().removeBar(id); }, playerId, remotePlayer, playerState.status ?? 0, playerState.team) && remotePlayer.ghostT <= 0) {return;}
+  if (!applyStatusVisuals(deps.world.localTeam, { hud: deps.lazyHud(), removeBar: (id): void => { deps.lazyHealthBarSystem().removeBar(id); } }, playerId, remotePlayer, playerState.status ?? 0, playerState.team) && remotePlayer.ghostT <= 0) {return;}
   applyTeamTint(deps.world.localTeam, lastTintOf, playerId, remotePlayer, playerState.team);
   tickRemoteCosmetics(deps, playerId, remotePlayer, playerState);
 }
@@ -408,6 +408,34 @@ function tickNodeMarkers(deps: RemotesDeps, hud: HUD, cam: THREE.PerspectiveCame
     // standoff range, clear of the pillar glow up close.
     _nodeAnchor.set(m.pos.x, m.pos.y + (m.core ? 12 : 7), m.pos.z);
     hud.updateFlagIndicator(`node:${id}`, _nodeAnchor, cam, m.owner === 'neutral' ? 'neutral' : m.owner, m.core ? 'stand' : 'flag');
+  }
+}
+
+// Local bots ('bot:', 'dummy') aren't in the network roster, so the
+// wire-player tick never touches them - same red marker as real remotes.
+function tickLocalBots(deps: RemotesDeps, players: Map<string, WirePlayerState>, hud: HUD, cam: THREE.PerspectiveCamera, dt: number): void {
+  for (const [id, rp] of deps.world.remotePlayers) {
+    if (players.has(id)) {continue;}
+    const gb = rp as { grounded?: boolean; wireSki?: boolean };
+    if (rp.isDead) {
+      hud.removePlayerIndicator(id);
+    } else {
+      // Local bots aren't network remotes - they used to jet silently and
+      // leave NO ski dust at all. Same shared pass, so a bot's trail reads
+      // exactly like a human's.
+      emitLocomotionFx(deps.lazyEffects(), rp.position, rp.vel, gb.grounded ?? true, Boolean(gb.wireSki), isJetting(rp, false));
+      // GameBot carries `team` ('alpha'/'bravo', own id in FFA) - plain
+      // RemotePlayers have none and stay enemy red.
+      const friendly = (rp as { team?: string }).team === deps.world.localTeam
+        && (rp as { team?: string }).team !== undefined;
+      _markPos.copy(rp.position); _markPos.y += rp.renderLift;
+      const held = (rp as { heldTokens?: number }).heldTokens ?? 0;
+      rp.setHeld(held);
+      hud.updatePlayerIndicator(id, _markPos, cam, { friendly, sheep: (rp as { sheepShown?: number; sheep?: number }).sheepShown ?? (rp as { sheep?: number }).sheep, bot: isBotId(id), cls: rp.armorClass, hp: (rp as { botHp?: number }).botHp, held });
+      markerLive.add(id);
+    }
+    aswAccrue(id, rp.isDead, aswAltFor(id, rp.position.x, rp.position.z, rp.feetY, deps.lazyTerrain(), dt), gb.wireSki ?? false, dt, rp.vel.length());
+    locoNote(id, rp.isDead, rp.position.x, rp.position.z);
   }
 }
 
@@ -810,31 +838,7 @@ export function createRemotes(deps: RemotesDeps): RemotesApi {
     const hud = deps.lazyHud();
     const cam = deps.lazyCamera();
     tickOnScreen(deps, cam);
-    // Local bots ('bot:', 'dummy') aren't in the network roster, so the
-    // forEach above never touches them - same red marker as real remotes.
-    for (const [id, rp] of deps.world.remotePlayers) {
-      if (players.has(id)) {continue;}
-      const gb = rp as { grounded?: boolean; wireSki?: boolean };
-      if (rp.isDead) {
-        hud.removePlayerIndicator(id);
-      } else {
-        // Local bots aren't network remotes - they used to jet silently and
-        // leave NO ski dust at all. Same shared pass, so a bot's trail reads
-        // exactly like a human's.
-        emitLocomotionFx(deps.lazyEffects(), rp.position, rp.vel, gb.grounded ?? true, Boolean(gb.wireSki), isJetting(rp, false));
-        // GameBot carries `team` ('alpha'/'bravo', own id in FFA) - plain
-        // RemotePlayers have none and stay enemy red.
-        const friendly = (rp as { team?: string }).team === deps.world.localTeam
-          && (rp as { team?: string }).team !== undefined;
-        _markPos.copy(rp.position); _markPos.y += rp.renderLift;
-        const held = (rp as { heldTokens?: number }).heldTokens ?? 0;
-        rp.setHeld(held);
-        hud.updatePlayerIndicator(id, _markPos, cam, { friendly, sheep: (rp as { sheepShown?: number; sheep?: number }).sheepShown ?? (rp as { sheep?: number }).sheep, bot: isBotId(id), cls: rp.armorClass, hp: (rp as { botHp?: number }).botHp, held });
-        markerLive.add(id);
-      }
-      aswAccrue(id, rp.isDead, aswAltFor(id, rp.position.x, rp.position.z, rp.feetY, deps.lazyTerrain(), dt), gb.wireSki ?? false, dt, rp.vel.length());
-      locoNote(id, rp.isDead, rp.position.x, rp.position.z);
-    }
+    tickLocalBots(deps, players, hud, cam, dt);
     tickFlagMarkers(deps, localPlayerId, player.pos, hud, cam);
     tickNodeMarkers(deps, hud, cam);
     cleanupRemotePlayers(deps, players);

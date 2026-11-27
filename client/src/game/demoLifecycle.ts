@@ -478,7 +478,7 @@ function remotePlaybackHud(d: DemoLifecycleCtx, s: InterpolatedRemote, rp: Remot
   if (s.cls && rp.armorClass !== CLS_NAME[s.cls]) {rp.setClass(CLS_NAME[s.cls]);}
   // Same cosmetic lanes the live tick drives: status auras/cloak,
   // team tint, held-token crown, roster-declared weapon.
-  const visible = applyStatusVisuals(d.world.localTeam, hud, null, indId, rp, s.status ?? 0, teamName);
+  const visible = applyStatusVisuals(d.world.localTeam, { hud, removeBar: null }, indId, rp, s.status ?? 0, teamName);
   applyTeamTint(d.world.localTeam, pbTintOf, indId, rp, teamName);
   rp.setHeld(s.held ?? 0);
   syncPlaybackWeapon(s, rp);
