@@ -20,6 +20,15 @@ export function tickRemote(h: Projectile, terrain: Terrain, remotePlayers?: Map<
     return popOnBody(h, terrain, remotePlayers, playerClasses);
   }
 
+// Contact-fused shells (plasma/bolt/disc - no armTime, no bounce, no
+// stick, no embed) die on terrain on remote clients too: the server's
+// destroy edge is a loss-prone hint, and without this sweep a lost
+// edge leaves the replica streaking 800m+ through the ground until
+// ABSOLUTE_TTL_S pops it.
+function contactFused(h: Projectile): boolean {
+  return !h.canBounce && !h.config.sticks && h.config.armTime === undefined && h.config.embeds === undefined;
+}
+
 /** Every terrain-contact gate: bounce budget, armed fuse, contact-fused,
  *  stick, embed. Returns true when the shell exploded this frame. */
 function hitTerrain(h: Projectile, terrain: Terrain): boolean {
@@ -33,13 +42,7 @@ function hitTerrain(h: Projectile, terrain: Terrain): boolean {
       h.explode(); // armed mortar shell touching terrain on a remote client
       return true;
     }
-    // Contact-fused shells (plasma/bolt/disc - no armTime, no bounce, no
-    // stick, no embed) die on terrain on remote clients too: the server's
-    // destroy edge is a loss-prone hint, and without this sweep a lost
-    // edge leaves the replica streaking 800m+ through the ground until
-    // ABSOLUTE_TTL_S pops it.
-    if (!h.canBounce && !h.config.sticks && h.config.armTime === undefined
-        && h.config.embeds === undefined && sweepTerrain(h, terrain)) {
+    if (contactFused(h) && sweepTerrain(h, terrain)) {
       h.popClass = 'terrain';
       h.explode();
       return true;
