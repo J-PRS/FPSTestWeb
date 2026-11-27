@@ -122,14 +122,7 @@ export class Crawler implements Targetable, SwarmSlotOwner {
     const s = this.sim;
 
     if (this.emergeT > 0) {
-      // Burrow-in: rise out of the dirt, ease-out - AI stays asleep until surfaced
-      this.emergeT -= dt;
-      const k = 1 - Math.max(0, this.emergeT) / EMERGE_DUR;
-      const eg = terrain.getHeight(this.pos.x, this.pos.z);
-      if (Number.isFinite(eg)) {this.pos.y = eg + this.radius - this.emergeDepth * (1 - k * k);}
-      if (s) {s.x = this.pos.x; s.y = this.pos.y; s.z = this.pos.z;}
-      this.animT += dt;
-      this.writeInstances(terrain);
+      this.emerge(dt, terrain);
       return;
     }
 
@@ -143,29 +136,49 @@ export class Crawler implements Targetable, SwarmSlotOwner {
       this.state = s.state;
       if (wasAir && !this.airborne) {this.onLanded?.(this.pos);}
       if (ev === 'bite') {this.onPounceHit?.(this);}
-      if (s.state === 'windup') {
-        const t = 1 - s.windupTimer / CRAWLER_WINDUP;
-        this.squash = 1 - Math.max(0, t) * 0.4;
-        this.glow = Math.max(0, t) * 0.6;
-      } else {
-        this.squash = 1;
-        if (this.glow > 0) {this.glow -= dt * 2.5;}
-      }
+      this.telegraph(dt, s);
       if (s.dead) {this.dead = true; return;}
     }
 
-    // Matriarch brood: a scarab crawls out every few seconds while she's
-    // alive and on the ground - airtime (knockback) pauses the womb.
-    if (this.uber && !this.airborne) {
-      this.broodTimer -= dt;
-      if (this.broodTimer <= 0) {
-        this.broodTimer = 6 + Math.random() * 2;
-        this.onBrood?.(this);
-      }
-    }
+    this.tickBrood(dt);
 
     this.animT += dt;
     this.writeInstances(terrain);
+  }
+
+  /** Burrow-in: rise out of the dirt, ease-out - AI stays asleep until surfaced. */
+  private emerge(dt: number, terrain: Terrain): void {
+    this.emergeT -= dt;
+    const k = 1 - Math.max(0, this.emergeT) / EMERGE_DUR;
+    const eg = terrain.getHeight(this.pos.x, this.pos.z);
+    if (Number.isFinite(eg)) {this.pos.y = eg + this.radius - this.emergeDepth * (1 - k * k);}
+    const s = this.sim;
+    if (s) {s.x = this.pos.x; s.y = this.pos.y; s.z = this.pos.z;}
+    this.animT += dt;
+    this.writeInstances(terrain);
+  }
+
+  /** Windup squash/glow telegraph - shared by the offline and netDriven legs. */
+  private telegraph(dt: number, s: NonNullable<Crawler['sim']>): void {
+    if (s.state === 'windup') {
+      const t = 1 - s.windupTimer / CRAWLER_WINDUP;
+      this.squash = 1 - Math.max(0, t) * 0.4;
+      this.glow = Math.max(0, t) * 0.6;
+    } else {
+      this.squash = 1;
+      if (this.glow > 0) {this.glow -= dt * 2.5;}
+    }
+  }
+
+  /** Matriarch brood: a scarab crawls out every few seconds while she's
+   *  alive and on the ground - airtime (knockback) pauses the womb. */
+  private tickBrood(dt: number): void {
+    if (!this.uber || this.airborne) {return;}
+    this.broodTimer -= dt;
+    if (this.broodTimer <= 0) {
+      this.broodTimer = 6 + Math.random() * 2;
+      this.onBrood?.(this);
+    }
   }
 
   writeInstances(terrain: Terrain): void {
@@ -178,14 +191,7 @@ export class Crawler implements Targetable, SwarmSlotOwner {
     const s = this.sim!;
     updateNetSim(this, dt, terrain, stepCrawler, { grounded: true });
     this.state = s.state;
-    if (s.state === 'windup') {
-      const t = 1 - s.windupTimer / CRAWLER_WINDUP;
-      this.squash = 1 - Math.max(0, t) * 0.4;
-      this.glow = Math.max(0, t) * 0.6;
-    } else {
-      this.squash = 1;
-      if (this.glow > 0) {this.glow -= dt * 2.5;}
-    }
+    this.telegraph(dt, s);
     if (this.flash > 0) {this.flash -= dt;}
     this.animT += dt;
     this.writeInstances(terrain);
