@@ -177,13 +177,21 @@ export function createBlastForce(deps: CombatDeps, hooks: BlastForceHooks): {
     // rp.applyPredictedKnockback(pos, impulse, forceMode === 'pull', vpos)
     // once predicted-vs-wire parity is validated live.
     if (playerId === directHitTargetId) {return;}
+    splashRemoteFeedback(playerId, rp, a, scales, dist, vpos);
+  }
+
+  /** Feedback + echo stamp for a connected remote splash. Friendly splash
+   *  deals nothing in team rooms (the server's rule) - the number/
+   *  predicted dip must not lie ahead of it, so that check precedes ALL
+   *  feedback, not just the echo stamp it used to gate. */
+  function splashRemoteFeedback(playerId: string, rp: RemotePlayer, a: BlastArgs,
+    scales: ReturnType<typeof getWeaponStats>['aoeScales'] | undefined,
+    dist: number, vpos: THREE.Vector3): void {
+    const { pos, radius, aoeDamage, shooterId, weaponType } = a;
     // Hitmarker is personal feedback - a bot's blast (shooterId set)
     // clipping a remote isn't my frag to celebrate.
     if (!a.shooterId) {deps.lazyHud().showHitMarker();}
     const aoeDmg = aoeDamageOf(aoeDamage, dist, radius, scales);
-    // Friendly splash deals nothing in team rooms (the server's rule) -
-    // the number/predicted dip must not lie ahead of it, so this check
-    // precedes ALL feedback, not just the echo stamp it used to gate.
     const victimTeam = deps.lazyNetworkManager()?.getPlayers?.().get(playerId)?.team;
     const friendly = victimTeam !== undefined && victimTeam === deps.world.localTeam;
     // Splash on a player/bot shows a number too - direct hits had one
@@ -366,6 +374,23 @@ export function createBlastForce(deps: CombatDeps, hooks: BlastForceHooks): {
     // refusal (a 1.4s inbound gap delays every echo past a flat 700ms).
     const horizon = kbEchoHorizon(kbNm?.serverPingMs ?? kbNm?.getPing?.() ?? 0, kbNm?.msSinceLiveRx?.() ?? 0);
     if (consumeKbEcho(pos, impulse, horizon, now)) {return true;}
+    applyShoveStamped(player, pos, impulse, forceMode, shooterId, { meta, kbNm, horizon, now, margin });
+    return true;
+  }
+
+  /** Apply the impulse, stamp the prediction, settle older stamps. The
+   *  server echoes this same shove back as a `knockback` message ~RTT
+   *  later; net/players.ts consumes the stamp so the blast can't land
+   *  twice. The wire force is the APPLIED impulse (falloff + perk + cap),
+   *  not the raw blast force - stamping the raw value mismatched every
+   *  non-point-blank echo, which both stranded the stamp (kb-echo) and
+   *  let the echo double-shove. */
+  function applyShoveStamped(player: ReturnType<CombatDeps['lazyPlayer']>, pos: THREE.Vector3,
+    impulse: number, forceMode: 'push' | 'pull', shooterId: string | undefined,
+    ctx: { meta?: { pid?: string; wt?: number; pop?: string; untracked?: boolean };
+      kbNm: ReturnType<NonNullable<CombatDeps['lazyNetworkManager']>> | undefined;
+      horizon: number; now: number; margin: number }): void {
+    const { meta, kbNm, horizon, now, margin } = ctx;
     // Record the applied delta - a refused verdict (stamp expiry with no
     // echo) reverses exactly this, so a phantom shove can't displace the
     // body and poison every later envelope eval.
@@ -375,12 +400,6 @@ export function createBlastForce(deps: CombatDeps, hooks: BlastForceHooks): {
     else {player.applyPull(pos, impulse);}
     const pv1 = player.vel ?? pv0;
     const iv = { x: pv1.x - vx, y: pv1.y - vy, z: pv1.z - vz };
-    // Stamp the prediction - the server echoes this same shove back as a
-    // `knockback` message ~RTT later; net/players.ts consumes the stamp
-    // so the blast can't land twice. The wire force is the APPLIED
-    // impulse (falloff + perk + cap), not the raw blast force - stamping
-    // the raw value mismatched every non-point-blank echo, which both
-    // stranded the stamp (kb-echo) and let the echo double-shove.
     const stamps = deps.world.selfBlastStamps;
     // self: my own blast - the server deliberately skips shove() for
     // humans on their own blast (combatBlast splashTargets: shoveOnly
@@ -390,7 +409,7 @@ export function createBlastForce(deps: CombatDeps, hooks: BlastForceHooks): {
     // Offline has no echo lane either - a bot-shooter blast stamped as
     // 'remote' can never be confirmed, so treat it self/silent or the
     // expiry reports a phantom kb-echo.
-        // Untracked remote children (cluster bomblets): the server's scatter is
+    // Untracked remote children (cluster bomblets): the server's scatter is
     // room.rng, not this replica's flight - a predicted shove's echo can't be
     // audited to a blast the authority never placed here. Still stamp for
     // center+time dedup, but expire silent like a self-shove.
@@ -406,7 +425,56 @@ export function createBlastForce(deps: CombatDeps, hooks: BlastForceHooks): {
     // self-shove as a parity miss at expiry; same reason `self` is set.
     if (kbNm?.isConnected?.() ?? false) {parityStamp('kb-echo');}
     settleShoveStamps(stamps, player, now, horizon);
-    return true;
+  }
+
+  /** Self-AOE damage: a tiny fraction of what an enemy would take at the
+   *  same distance - rocket jumps should be viable, not lethal. Faint
+   *  vignette only, no hurt sound (JP: the grunt is too much for this).
+   *  A bot-authored blast (shooterId set) is ENEMY fire, not a rocket
+   *  jump - it deals full falloff damage and reports the bot as attacker.
+   *  A direct hit already claimed its damage through the impact path
+   *  (botHit → hurtLocal → envDamage). Remote targets dedupe on
+   *  directHitTargetId; the local branch didn't - a direct hit claimed
+   *  direct + splash (double damage, double rate-limit spend).
+   *  A self direct hit can't go through sendShot - 'local' resolves
+   *  to nothing server-side, so zeroing this meant shooting your feet
+   *  cost nothing. My own shell pays the direct amount scaled by
+   *  selfDamage through the env claim below (the splash pass is
+   *  skipped so it can't double-pay). An ENEMY shell that direct-hit
+   *  me is server-paid already - stay silent. */
+  function applySelfSplash(a: BlastArgs, player: ReturnType<CombatDeps['lazyPlayer']>, dpx: number,
+    scales: ReturnType<typeof getWeaponStats>['aoeScales'] | undefined): void {
+    const { pos, radius, aoeDamage } = a;
+    const selfHit = a.directHitTargetId === 'local';
+    const enemyBlast = a.shooterId && a.shooterId !== 'local';
+    // A feet-shot launch pays up to SELF_SPLASH_MAX - same rule
+    // the server charges bots, so the disc-jump is a real spend
+    // for humans too. The perk still shaves it.
+    let selfDmg;
+    if (selfHit) {selfDmg = enemyBlast ? 0 : aoeDamage * player.mods.selfDamage;}
+    else if (enemyBlast) {selfDmg = aoeDamageOf(aoeDamage, dpx, radius, scales);}
+    else {selfDmg = Math.min(aoeDamageOf(aoeDamage, dpx, radius, scales) + SELF_SPLASH_MAX * (1 - dpx / radius), SELF_SPLASH_MAX) * player.mods.selfDamage;}
+    if (selfDmg < 1 || player.isDead) {return;}
+    // Shield soaks self-splash too - the server holds health steady so
+    // the only thing to report is the energy burn + its flash.
+    if (player.isShielded) {
+      player.absorbShieldDamage(selfDmg);
+      deps.lazyHud().showShieldDamage(null, selfDmg);
+      sfx.shieldHit();
+      return;
+    }
+    player.lastDamageSource = enemyBlast
+      ? `${a.shooterId!.replace('bot:', '')} blast`
+      : 'cooked by your own blast'; // suicide reads as suicide, not "a crawler"
+    // Own blast: server applies the self-splash now - claiming it
+    // too would double-charge. Keep the local flash; yourHealth
+    // echo corrects the bar. Enemy blasts: the same is true on
+    // authoritySims() rooms - splashOne already applyDamage'd us -
+    // so the claim only rides P2P (a host has no blast sweep).
+    if (enemyBlast && deps.lazyNetworkManager?.()?.authoritySims?.() !== true) {
+      deps.lazyNetworkManager?.()?.sendEnvironmentDamage(selfDmg, a.shooterId ?? undefined);
+    }
+    deps.lazyHud().showDamage(pos, selfDmg);
   }
 
   // Apply push/pull force to local player, balls, and remote players
@@ -423,68 +491,26 @@ export function createBlastForce(deps: CombatDeps, hooks: BlastForceHooks): {
     const dpx = player.pos.distanceTo(pos);
     if (predictLocalShove(pos, radius, force, forceMode, a.shooterId,
       { untracked: a.shooterId !== undefined && a.shooterId !== 'local' && a.shotId == null })) {
-      // Self-AOE damage: a tiny fraction of what an enemy would take at the
-      // same distance - rocket jumps should be viable, not lethal. Faint
-      // vignette only, no hurt sound (JP: the grunt is too much for this).
-      // A bot-authored blast (shooterId set) is ENEMY fire, not a rocket
-      // jump - it deals full falloff damage and reports the bot as attacker.
-      // A direct hit already claimed its damage through the impact path
-      // (botHit → hurtLocal → envDamage). Remote targets dedupe on
-      // directHitTargetId; the local branch didn't - a direct hit claimed
-      // direct + splash (double damage, double rate-limit spend).
-      // A self direct hit can't go through sendShot - 'local' resolves
-      // to nothing server-side, so zeroing this meant shooting your feet
-      // cost nothing. My own shell pays the direct amount scaled by
-      // selfDamage through the env claim below (the splash pass is
-      // skipped so it can't double-pay). An ENEMY shell that direct-hit
-      // me is server-paid already - stay silent.
-      const selfHit = a.directHitTargetId === 'local';
-      const enemyBlast = a.shooterId && a.shooterId !== 'local';
-      // A feet-shot launch pays up to SELF_SPLASH_MAX - same rule
-      // the server charges bots, so the disc-jump is a real spend
-      // for humans too. The perk still shaves it.
-      let selfDmg;
-      if (selfHit) {selfDmg = enemyBlast ? 0 : aoeDamage * player.mods.selfDamage;}
-      else if (enemyBlast) {selfDmg = aoeDamageOf(aoeDamage, dpx, radius, scales);}
-      else {selfDmg = Math.min(aoeDamageOf(aoeDamage, dpx, radius, scales) + SELF_SPLASH_MAX * (1 - dpx / radius), SELF_SPLASH_MAX) * player.mods.selfDamage;}
-      if (selfDmg >= 1 && !player.isDead) {
-        // Shield soaks self-splash too - the server holds health steady so
-        // the only thing to report is the energy burn + its flash.
-        if (player.isShielded) {
-          player.absorbShieldDamage(selfDmg);
-          deps.lazyHud().showShieldDamage(null, selfDmg);
-          sfx.shieldHit();
-        } else {
-          player.lastDamageSource = enemyBlast
-            ? `${a.shooterId!.replace('bot:', '')} blast`
-            : 'cooked by your own blast'; // suicide reads as suicide, not "a crawler"
-          // Own blast: server applies the self-splash now - claiming it
-          // too would double-charge. Keep the local flash; yourHealth
-          // echo corrects the bar. Enemy blasts: the same is true on
-          // authoritySims() rooms - splashOne already applyDamage'd us -
-          // so the claim only rides P2P (a host has no blast sweep).
-          if (enemyBlast && deps.lazyNetworkManager?.()?.authoritySims?.() !== true) {
-            deps.lazyNetworkManager?.()?.sendEnvironmentDamage(selfDmg, a.shooterId ?? undefined);
-          }
-          deps.lazyHud().showDamage(a.pos, selfDmg);
-        }
-      }
+      applySelfSplash(a, player, dpx, scales);
     }
     const kbForce = force * KNOCKBACK_SCALE;
     applyForceToBalls(Object.assign({}, a, {force: kbForce}), applyTo);
     applyForceToNuggets(pos, radius, kbForce, forceMode);
     applyForceToRemotes(a);
-    // Deployables in the envelope - the offline mirror of the server's
-    // applyBlast sweep (connected, remote hurt is a no-op so the call is
-    // cheap prediction-side noise; blastRemotes early-outs anyway).
-    {
-      const wStats = a.weaponType === undefined ? undefined : getWeaponStats(a.weaponType);
-      const direct = wStats ? (wStats.directDamage || wStats.aoeDamage) : aoeDamage;
-      deps.lazyDeployables?.()?.blastRemotes(pos, direct, aoeDamage, radius, scales, a.weaponType, a.shooterId);
-    }
-    // Solo conquest nodes eat the same blast stream the Room's lattice
-    // listens to - presence-raze's ranged sibling, link-gated inside.
-    deps.world.soloConquest?.applyBlast(pos, aoeDamage, radius, a.shooterId, scales);
+    splashStructures(a, radius, aoeDamage, scales);
+  }
+
+  /** Deployables in the envelope - the offline mirror of the server's
+   *  applyBlast sweep (connected, remote hurt is a no-op so the call is
+   *  cheap prediction-side noise; blastRemotes early-outs anyway). Solo
+   *  conquest nodes eat the same blast stream the Room's lattice listens
+   *  to - presence-raze's ranged sibling, link-gated inside. */
+  function splashStructures(a: BlastArgs, radius: number, aoeDamage: number,
+    scales: ReturnType<typeof getWeaponStats>['aoeScales'] | undefined): void {
+    const wStats = a.weaponType === undefined ? undefined : getWeaponStats(a.weaponType);
+    const direct = wStats ? (wStats.directDamage || wStats.aoeDamage) : aoeDamage;
+    deps.lazyDeployables?.()?.blastRemotes(a.pos, direct, aoeDamage, radius, scales, a.weaponType, a.shooterId);
+    deps.world.soloConquest?.applyBlast(a.pos, aoeDamage, radius, a.shooterId, scales);
   }
 
   /** Blast knock on the replayed prey sims (balls + nuggets) for REMOTE-
