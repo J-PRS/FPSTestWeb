@@ -215,3 +215,37 @@ Remaining 15, all judgment/heavy - no mechanical wins left:
 - rosterFuzz complexity 18 - fuzz op-dispatch is branch-dense by nature; oxlint counts
   closure branches toward the parent so only module-level ctx-passing handlers would
   clear it, and that is a readability regression for a test. Verdict: accept.
+
+## 2026-11-27 late-night addendum - main.ts ratchet-locked (f37fc6d5)
+
+The burn closed at **census 14** (from 562 at session start, ~75 files
+ratchet-locked). main.ts is now fully clean: the solo-boot cluster moved
+to `core/bootSolo.ts` + `bootSoloDeps.ts` (applySoloKits/seedOfflineBalls/
+applySoloSpec, deps threaded explicitly), offline roster+conquest seating
+to `core/bootConquest.ts` (botRosterCounts pure; seatSoloConquest via
+SoloConquestDeps with a teamBots lazy + setSoloConquest setter since
+main's spawn anchor reads the module-level soloConquest at respawn),
+classic-mode + version footer to `core/bootClassic.ts`, pin helpers to
+`core/pinServer.ts`. Suite 803/803 green at the commit.
+
+### Final 14, all heavy or judgment-gated
+
+- `createRenderer` 217 lines - interleaved mutable closure state
+  (pscale/pmode/resScale/aaMode mutated by callbacks throughout);
+  extraction needs state-object restructuring, not moves. Multi-hour.
+- `maplab.ts` ~1419 lines (file-length x2 + paintRail 236) - lab tooling,
+  module split like terrainFrag is the pattern.
+- `gunlab.ts` ~1580 lines - needs ~580 out; the mkLineup/previews cluster
+  is the natural seam but previews.ts is already split, remainder is
+  the interactive lab itself.
+- `lobbyPanel` buildLobbyPanel 344 - per-tab page extraction, toggle
+  cluster shares mutable state across HOST/OFFLINE pages.
+- `clipFeed` 321-line function - feed assembly, judgment restructure.
+- combat import cycles x3 - architectural, needs cycle map first.
+- PlayerVisuals 7-params + rosterFuzz complexity - recommended
+  accept-and-document (hot-path allocation / fuzz dispatch by nature).
+
+Honest closeout: everything mechanical is done. The remaining items are
+hours-per-warning on battle-tested code for lint credit alone; the
+ratchet already guards all netcode, combat, game loop, interpolation,
+and the boot pipeline.
