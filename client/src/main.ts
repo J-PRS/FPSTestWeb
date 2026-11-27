@@ -1043,6 +1043,95 @@ async function primeBootTerrain(onlineBoot: boolean): Promise<{ httpUrl: string;
   return bootSaved;
 }
 
+/** Network kickoff: veil probe + early room socket + veil arm. Cold QUIC
+ *  first-dial costs ~2.5-3.2s and only a COMPLETED handshake unlocks
+ *  resumption - a boot-time warm dial finishes after the real probe
+ *  already started, so the cap raise (4.5s) is the actual fix; a racing
+ *  warm dial was measured to just contend. The veil covers EVERY online
+ *  boot, not just token restores - a fresh join renders frames from the
+ *  unspawned player position during connect->gameState->spawnAssign, and
+ *  that gap reads as a flash under the terrain. Drop path is identical
+ *  (gameState + terrain + stable frames; 8s escape on connect failure). */
+function kickoffNetwork(onlineBoot: boolean): void {
+  // Classic is a solo ruleset - its connect veto only holds offline.
+  // A persisted fps-mode=classic must not survive an explicit /s/ join.
+  const classicBlocksWire = urlParams.mode === 'classic' && !urlParams.room && !urlParams.p2p;
+  if (onlineBoot && !classicBlocksWire && settings.get('fps-session-token')) {
+    serverEndpoints
+      .then((ep): Promise<boolean> => pingServer(ep.httpUrl))
+      .then((live): void => { if (live) {armSessionVeil('RECONNECTING', (): void => networkManager.sendReady()); profiler.markTime('veilProbed');} return; })
+      .catch((): void => { /* dead-host probe - the offline world owns first frames */ });
+  }
+  earlyConnP = Boolean(urlParams.room) && !urlParams.p2p && !classicBlocksWire
+    ? serverEndpoints.then(async (ep): Promise<void> => {
+        profiler.markTime('networkConnectStart');
+        try {
+          await networkManager.connect(ep.wsUrl, undefined, ep.fleet && ep.lobbyUrl ? (): Promise<string | null> => fleetWorkerUrl(ep.lobbyUrl!) : undefined);
+          profiler.markTime('networkConnected');
+          logger.info(`Connected to server at ${ep.wsUrl}`);
+        } catch (error) { logger.error('Failed to connect to server', error); }
+      return; })
+    : null;
+  if (onlineBoot && urlParams.mode !== 'classic') {
+    // The server holds the body off-spawn until 'ready' - the veil-drop
+    // callback IS the release (stable frames or the 8s force timer).
+    armSessionVeil(settings.get('fps-session-token') ? 'RECONNECTING' : 'JOINING', (): void => networkManager.sendReady());
+  }
+}
+
+/** Warm the class-body GLB into the HTTP cache - the loader's fetch at
+ *  playerCtor then hits cache instead of a cold fetch starting ~1.5s
+ *  into init. Saved class pick wins, else the medium default. Remotes
+ *  may differ but share the manifest's small set. */
+function warmBootModel(): void {
+  const bootClass = settings.get('fps-class') || 'medium';
+  const bootUrl = RIG_MANIFEST[(CLASS_BODY_VARIANT[bootClass] ?? 'vexa') as PlayerModelVariant]?.url;
+  if (bootUrl) {void fetch(bootUrl).catch((): void => undefined);}
+}
+
+/** Solo spec anchor up front - the camera renders warmup frames from the
+ *  real spawn point instead of the origin, so connectPhase's post-stable
+ *  placement is a same-spot reassert, not a visible jump. */
+function anchorAtSpecSpawn(): void {
+  const a0 = soloSpec!.spec.teamSpawns?.alpha?.[0] ?? soloSpec!.spec.spawns?.[0] ?? soloSpec!.spec.bases?.alpha;
+  if (!a0) {return;}
+  player.resetLifeState();
+  player.pos.set(a0.x, Math.max(a0.y, terrain.getHeight(a0.x, a0.z) + 2), a0.z);
+  noteLocalSnap();
+  player.syncMovement();
+  player.markTeleport();
+}
+
+function paintVersionFooter(v: string): void {
+  const el = document.getElementById('client-ver'); if (!el) {return;}
+  const [hash, stamp] = v.trim().split(/\s+/);
+  el.textContent = `v${pkg.version} · ${hash ?? 'dev'}${stamp ? ` · ${stamp}` : ''}`;
+}
+
+/** Bot roster waits on the first terrain decision - a room's map spec
+ *  arrives a few seconds after connect, and bots seeded on the boot
+ *  heightmap first would spawn then re-seat in the same breath. Offline
+ *  (no gameState ever) falls back to the boot field after 8s. The
+ *  kick-off itself holds until frames stabilize - spawning a full bot
+ *  match mid-compile-hitch seeds bad sim from frame one. */
+function armBotRoster(mode: string | undefined): void {
+  world.onTerrainApplied = (): void | undefined => teamBots?.reseatAll();
+  Promise.race([firstTerrain, new Promise((r): NodeJS.Timeout => setTimeout(r, 8000))])
+    // A ?room/?p2p link must NEVER spawn the local roster - isConnected()
+    // is transiently false through every transport reprobe, and a stall
+    // coinciding with this gate would seed offline bots into a live
+    // online room that no gameState ever retires again.
+    .then(async (): Promise<void> => { await gameLoop?.whenStable(); if (!teamBots && !networkManager.isConnected() && mode && !urlParams.room && !urlParams.p2p) {setupOfflineMode(mode, soloSpec?.spec);} return; }).catch((): void => undefined);
+}
+
+/** ?mode=classic - the original solo ruleset: bouncy balls only, lost
+ *  balls teleport back instead of raging (enrage was layered on later). */
+function resolveClassicMode(mode: string | undefined): boolean {
+  if (mode !== 'classic' || urlParams.room || urlParams.p2p) {return false;}
+  setBallEnrage(false);
+  return true;
+}
+
 async function init(): Promise<void> {
   profiler.markTime('initStart');
   // Invariant violations land in the glitch census - a named truth
@@ -1056,11 +1145,7 @@ async function init(): Promise<void> {
   // stamp; build.txt is WHICH bundle this is.
   fetch('/build.txt', { cache: 'no-cache' })
     .then((r) => r.ok ? r.text() : '')
-    .then((v) => {
-      const el = document.getElementById('client-ver'); if (!el) {return;}
-      const [hash, stamp] = v.trim().split(/\s+/);
-      el.textContent = `v${pkg.version} · ${hash ?? 'dev'}${stamp ? ` · ${stamp}` : ''}`;
-    })
+    .then((v): void => paintVersionFooter(v))
     .catch((): void => { /* no build.txt on a bare dev serve - fine */ });
   watchDeployVersion({ whenIdle: (): boolean =>
     world.matchEndsAt !== null && world.matchEndsAt <= Date.now() });
@@ -1090,47 +1175,8 @@ async function init(): Promise<void> {
   // connectServer path - they need machinery that isn't built yet.
   // Classic is a solo ruleset - its connect veto only holds offline.
   // A persisted fps-mode=classic must not survive an explicit /s/ join.
-  const classicBlocksWire = urlParams.mode === 'classic' && !urlParams.room && !urlParams.p2p;
-  const earlyWire = Boolean(urlParams.room) && !urlParams.p2p && !classicBlocksWire;
-  // Cold QUIC first-dial costs ~2.5-3.2s and only a COMPLETED handshake
-  // unlocks resumption - a boot-time warm dial finishes after the real
-  // probe already started, so the cap raise (4.5s) is the actual fix.
-  // A racing warm dial was measured to just contend.
-  if (onlineBoot && !classicBlocksWire && settings.get('fps-session-token')) {
-    serverEndpoints
-      .then((ep): Promise<boolean> => pingServer(ep.httpUrl))
-      .then((live): void => { if (live) {armSessionVeil('RECONNECTING', (): void => networkManager.sendReady()); profiler.markTime('veilProbed');} return; })
-      .catch((): void => { /* dead-host probe - the offline world owns first frames */ });
-  }
-  earlyConnP = earlyWire
-    ? serverEndpoints.then(async (ep): Promise<void> => {
-        profiler.markTime('networkConnectStart');
-        try {
-          await networkManager.connect(ep.wsUrl, undefined, ep.fleet && ep.lobbyUrl ? (): Promise<string | null> => fleetWorkerUrl(ep.lobbyUrl!) : undefined);
-          profiler.markTime('networkConnected');
-          logger.info(`Connected to server at ${ep.wsUrl}`);
-        } catch (error) { logger.error('Failed to connect to server', error); }
-      return; })
-    : null;
-  // The veil covers EVERY online boot, not just token restores - a
-  // fresh join renders frames from the unspawned player position during
-  // connect→gameState→spawnAssign, and that gap reads as a flash under
-  // the terrain. Drop path is identical (gameState + terrain + stable
-  // frames; 8s escape on connect failure).
-  if (onlineBoot && urlParams.mode !== 'classic') {
-    // The server holds the body off-spawn until 'ready' - the veil-drop
-    // callback IS the release (stable frames or the 8s force timer).
-    armSessionVeil(settings.get('fps-session-token') ? 'RECONNECTING' : 'JOINING', (): void => networkManager.sendReady());
-  }
-  // Warm the class-body GLB into the HTTP cache - the loader's fetch at
-  // playerCtor then hits cache instead of a cold fetch starting ~1.5s
-  // into init. Saved class pick wins, else the medium default. Remotes
-  // may differ but share the manifest's small set.
-  {
-    const bootClass = settings.get('fps-class') || 'medium';
-    const bootUrl = RIG_MANIFEST[(CLASS_BODY_VARIANT[bootClass] ?? 'vexa') as PlayerModelVariant]?.url;
-    if (bootUrl) {void fetch(bootUrl).catch((): void => undefined);}
-  }
+  kickoffNetwork(onlineBoot);
+  warmBootModel();
   const bootSaved = await primeBootTerrain(onlineBoot);
 
   terrain = new Terrain(scene, sun.position.clone().normalize());
@@ -1159,16 +1205,7 @@ async function init(): Promise<void> {
   // Solo spec anchor up front - the camera renders warmup frames from the
   // real spawn point instead of the origin, so connectPhase's post-stable
   // placement is a same-spot reassert, not a visible jump.
-  if (!onlineBoot && soloSpec) {
-    const a0 = soloSpec.spec.teamSpawns?.alpha?.[0] ?? soloSpec.spec.spawns?.[0] ?? soloSpec.spec.bases?.alpha;
-    if (a0) {
-      player.resetLifeState();
-      player.pos.set(a0.x, Math.max(a0.y, terrain.getHeight(a0.x, a0.z) + 2), a0.z);
-      noteLocalSnap();
-      player.syncMovement();
-      player.markTeleport();
-    }
-  }
+  if (!onlineBoot && soloSpec) {anchorAtSpecSpawn();}
   // The GLB is a ~0.4-0.6s fetch+parse the first-person camera never
   // draws - kicking it at construction overlaps it with the rest of
   // init and the connect handshake instead of serializing it before
@@ -1200,25 +1237,12 @@ async function init(): Promise<void> {
   // world.remotePlayers so creatures hunt them and projectiles hit them
   // like real players.
   const mode = bootMode ?? undefined;
-  // ?mode=classic - the original solo ruleset: bouncy balls only, lost balls
-  // teleport back instead of raging (enrage was layered on top later)
-  const classicMode = mode === 'classic' && !urlParams.room && !urlParams.p2p;
-  if (classicMode) {setBallEnrage(false);}
+  const classicMode = resolveClassicMode(mode);
   // Bot roster waits on the first terrain decision - a room's map spec
   // arrives a few seconds after connect, and bots seeded on the boot
   // heightmap first would spawn → re-seat in the same breath. Offline
   // (no gameState ever) falls back to the boot field after 8s.
-  if (mode || soloSpec) {
-    world.onTerrainApplied = (): void | undefined => teamBots?.reseatAll();
-    Promise.race([firstTerrain, new Promise((r): NodeJS.Timeout => setTimeout(r, 8000))])
-      // Hold the roster kick-off until frames stabilize - spawning a full
-      // bot match mid-compile-hitch seeds bad sim from frame one.
-      // A ?room/?p2p link must NEVER spawn the local roster - isConnected()
-      // is transiently false through every transport reprobe, and a stall
-      // coinciding with this gate would seed offline bots into a live
-      // online room that no gameState ever retires again.
-      .then(async (): Promise<void> => { await gameLoop?.whenStable(); if (!teamBots && !networkManager.isConnected() && mode && !urlParams.room && !urlParams.p2p) {setupOfflineMode(mode, soloSpec?.spec);} return; }).catch((): void => undefined);
-  }
+  if (mode || soloSpec) {armBotRoster(mode);}
 
   // ?yaw/?pitch/?dummy headless-screenshot hooks - see game/debugHooks.ts.
   // Dev hosts only: on a public deploy these are a scriptable aim/spawn
@@ -1233,12 +1257,7 @@ async function init(): Promise<void> {
 
   await initDemo();
 
-  hud = new HUD();
-  // Team-score strip only in team modes - dm painted a permanent
-  // ALPHA 0 : 0 BRAVO badge over free-for-all play.
-  if (mode === 'nuggets' || mode === 'ctf' || mode === 'flagrun' || mode === 'conquest') {hud.setTeamScore(0, 0);}
-  healthBarSystem = new HealthBarSystem(camera);
-  damageNumberManager = new DamageNumberManager(scene);
+  buildHud(mode);
   profiler.markTime('hudCreated');
 
   // Remote player lifecycle: per-frame ticks, pruning, scoreboard
@@ -1296,20 +1315,32 @@ async function init(): Promise<void> {
   // after it (the terrain-swap machinery already runs mid-game).
   gameLoop = makeGameLoop();
   profiler.markTime('initComplete');
-  // Offline boots hold the player out of play during warmup - input
-  // frozen from first frame until whenStable() releases him in
-  // connectPhase (online paths gate on the session veil instead).
-  if (classicMode || (!urlParams.room && !urlParams.p2p)) {player.freezeInput(); setBootVeil(true);}
-  else {setBootVeil(false);}
-  gameLoop.start();
-  // Offline clip renderer drives real render passes off the rAF cadence.
-  if (demoManager) {demoManager.renderNow = (dt: number): void => gameLoop.renderFrame(dt);}
-
+  startFrameLoop(classicMode);
   const connP = connectPhase(netCtx, bootSaved?.map ?? null, classicMode, mode);
 
   profiler.printSummary();
 
   await connP;
+}
+
+/** Team-score strip only in team modes - dm painted a permanent
+ *  ALPHA 0 : 0 BRAVO badge over free-for-all play. */
+function buildHud(mode: string | undefined): void {
+  hud = new HUD();
+  if (mode === 'nuggets' || mode === 'ctf' || mode === 'flagrun' || mode === 'conquest') {hud.setTeamScore(0, 0);}
+  healthBarSystem = new HealthBarSystem(camera);
+  damageNumberManager = new DamageNumberManager(scene);
+}
+
+/** Offline boots hold the player out of play during warmup - input
+ *  frozen from first frame until whenStable() releases him in
+ *  connectPhase (online paths gate on the session veil instead). The
+ *  offline clip renderer drives real render passes off the rAF cadence. */
+function startFrameLoop(classicMode: boolean): void {
+  if (classicMode || (!urlParams.room && !urlParams.p2p)) {player.freezeInput(); setBootVeil(true);}
+  else {setBootVeil(false);}
+  gameLoop.start();
+  if (demoManager) {demoManager.renderNow = (dt: number): void => gameLoop.renderFrame(dt);}
 }
 
 function makeDemoLifecycle(): ReturnType<typeof createDemoLifecycle> {
