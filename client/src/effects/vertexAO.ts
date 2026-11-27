@@ -740,6 +740,30 @@ function bakeMesh(mesh: THREE.Mesh, occluder: THREE.Mesh, rayDist: number, grime
  * vertex AO (vColor) adds wear on exposed surfaces - creases stay dark while
  * plate tops get scuffed-brighter streaks. The baked-Blender look, faked.
  */
+const WEAR_FRAG_COMMON = `#include <common>
+uniform sampler2D uWearMap;
+uniform sampler2D uGrimeMap;
+uniform float uWearInt;
+uniform float uObjScale;
+varying vec2 vUvW;
+varying vec3 vWpos;
+varying float vWear;
+varying float vGrime;
+varying float vAw;
+varying vec3 vBary;
+varying vec3 vAedge;
+varying vec3 vAlt;
+float whash(vec3 p) { return fract(sin(dot(p, vec3(127.1, 311.7, 74.7))) * 43758.5453); }
+float wnoise(vec3 p) {
+  vec3 i = floor(p), f = fract(p);
+  f = f * f * (3.0 - 2.0 * f);
+  return mix(
+    mix(mix(whash(i), whash(i + vec3(1,0,0)), f.x), mix(whash(i + vec3(0,1,0)), whash(i + vec3(1,1,0)), f.x), f.y),
+    mix(mix(whash(i + vec3(0,0,1)), whash(i + vec3(1,0,1)), f.x), mix(whash(i + vec3(0,1,1)), whash(i + vec3(1,1,1)), f.x), f.y),
+    f.z);
+}
+float wfbm(vec3 p) { return 0.5 * wnoise(p) + 0.25 * wnoise(p * 2.17) + 0.125 * wnoise(p * 4.31); }`;
+
 export function enhanceWeaponMaterial(mat: THREE.Material): void {
   if (mat.userData.__grunge) {return;}
   mat.userData.__grunge = true;
@@ -771,29 +795,7 @@ attribute vec3 aalt; varying vec3 vAlt;`)
 vWpos = position; vWear = wear; vBary = abary; vAedge = aedge; vAlt = aalt; vGrime = grime; vAw = awear;
 vUvW = uv;`);
     sh.fragmentShader = sh.fragmentShader
-      .replace('#include <common>', `#include <common>
-uniform sampler2D uWearMap;
-uniform sampler2D uGrimeMap;
-uniform float uWearInt;
-uniform float uObjScale;
-varying vec2 vUvW;
-varying vec3 vWpos;
-varying float vWear;
-varying float vGrime;
-varying float vAw;
-varying vec3 vBary;
-varying vec3 vAedge;
-varying vec3 vAlt;
-float whash(vec3 p) { return fract(sin(dot(p, vec3(127.1, 311.7, 74.7))) * 43758.5453); }
-float wnoise(vec3 p) {
-  vec3 i = floor(p), f = fract(p);
-  f = f * f * (3.0 - 2.0 * f);
-  return mix(
-    mix(mix(whash(i), whash(i + vec3(1,0,0)), f.x), mix(whash(i + vec3(0,1,0)), whash(i + vec3(1,1,0)), f.x), f.y),
-    mix(mix(whash(i + vec3(0,0,1)), whash(i + vec3(1,0,1)), f.x), mix(whash(i + vec3(0,1,1)), whash(i + vec3(1,1,1)), f.x), f.y),
-    f.z);
-}
-float wfbm(vec3 p) { return 0.5 * wnoise(p) + 0.25 * wnoise(p * 2.17) + 0.125 * wnoise(p * 4.31); }`)
+      .replace('#include <common>', WEAR_FRAG_COMMON)
       .replace('#include <color_fragment>', `#include <color_fragment>
 {
   vec3 wp = vWpos * uObjScale; // world-scale position for all world-unit constants
