@@ -635,50 +635,100 @@ export function spawnClusterBomblets(c: CombatCtx, p: Projectile): void {
 
 
 
+/** Kinetic (noExplosion) impact: bullet impact at the exact sweep
+ *  intersection point (terrain hits use the bisected hitPoint; ball/
+ *  player hits use pos). Bullet hole on terrain hits only - enemy/
+ *  player hits already get damage numbers, bars, and spark feedback; a
+ *  crumbled shell leaves shards, not a decal. */
+function kineticImpact(c: CombatCtx, p: Projectile): void {
+  const {deps} = c;
+  let hitPos = p.hitPointValid ? p.hitPoint : p.pos;
+
+  // An embedding shell plants EMBED_DEPTH past the tip's first touch, so
+  // the hole it visibly enters is where the shaft crosses the surface -
+  // back along the flight line. Bisect the shaft axis for the exact
+  // crossing so the mark sits under the planted mesh, not at the graze.
+  if (p.config.embeds !== undefined && p.worldContact && p.hitPointValid
+      && p.vel.lengthSq() > 0.01) {
+    const terr = deps.lazyTerrain();
+    _embedDir.copy(p.vel).normalize();
+    const above = (s: number): boolean => {
+      _embedPt.copy(p.hitPoint).addScaledVector(_embedDir, EMBED_DEPTH - s);
+      return _embedPt.y > terr.getHeight(_embedPt.x, _embedPt.z);
+    };
+    let lo = 0, hi = EMBED_DEPTH;
+    while (!above(hi) && hi < 4) {hi *= 2;}
+    if (above(hi)) {
+      for (let k = 0; k < 8; k += 1) {const mid = (lo + hi) / 2; if (above(mid)) {hi = mid;} else {lo = mid;}}
+      above(hi); hitPos = _embedPt;
+    }
+  }
+
+  kineticHitFx(c.deps, p, hitPos);
+
+  if (!p.hitBall && !p.hitPlayerId && !p.config.crumbles) {deps.lazyEffects().spawnBulletMark(hitPos);}
+}
+
+/** Blast claim resolution: whether this shell may claim at all, the
+ *  client-side pre-flight verdict, and the sendAOE closure (or a no-op
+ *  for unclaimable/server-simmed shells).
+ *  Untracked client-local children (cluster bomblets) skip the claim -
+ *  their damage is the server's WeaponStats.cluster scatter, so a claim
+ *  would just bounce off projectile resolution. Unarmed sticky failsafe
+ *  pops (never attached - fuseAge -1) claim no blast: the shell was
+ *  inert, so this explosion is cosmetic only.
+ *  Server-simmed weapons predict the blast (FX/knockback/numbers stay
+ *  local) but never send the claim - the authority's shell arrives at
+ *  the same contact and declares it via broadcasts. */
+function resolveBlastClaim(c: CombatCtx, p: Projectile, blastPos: THREE.Vector3, weaponType: number, networkManager: ReturnType<CombatCtx['deps']['lazyNetworkManager']>): {
+  claimLegal: boolean | undefined;
+  sendAOE: (pos: { x: number; y: number; z: number }, targetId: string | null) => void;
+} {
+  const airtime = p.hitAge > 0 ? p.hitAge : p.age;
+
+  const claimable = !(p.config.sticks && p.fuseAge() < 0)
+    && p.config.needsServerTracking !== false
+    && (p.serverProjectileId !== null || p.shotId !== null);
+
+  // Claim dead on arrival = the server WILL reject - suppressing the
+  // claim alone isn't enough: the blast's predicted damage on remote
+  // players (numbers, bars, knockback) would be ghost feedback for a
+  // blast the authority never applies.
+  const claimLegal = claimable ? aoeVerdict(c, p, blastPos, airtime).ok : undefined;
+
+  if (claimable && claimLegal === false) {
+    // Client verdict says the server will reject - but pre-judging and
+    // staying silent is how "hit him, no damage" happens: the blast FX
+    // played while the authority never heard of it. Send the claim
+    // anyway - the server's own judge is the only verdict that counts,
+    // and a real reject echoes back for prediction cleanup. Predicted
+    // damage still stays off (applyExplosionForce gate below), so a
+    // rejection leaves no ghost numbers.
+    c.deps.logger.info(`[Shot] aoe claim pre-flight fail - sending anyway, server decides: ${p.config.displayName} air=${airtime.toFixed(2)}s`);
+  }
+
+  const sendAOE = !claimable || (serverSimmed(weaponType) && networkManager.authorityShells())
+    ? (): void => { return; }
+    : (pos: { x: number; y: number; z: number }, targetId: string | null): void =>
+    networkManager.sendAOEShot({
+      position: pos, weaponType, excludeTargetId: targetId,
+      // hitAge is 0 when the projectile detonated without a swept hit
+      // (terrain, fuse) - 0 isn't nullish, so `??` never fell back and
+      // claims went out with airtime=0 → reach check rejected them all.
+      projectileId: p.serverProjectileId ?? null, airtime,
+      directHit: p.directHit || undefined, shotId: p.shotId ?? undefined,
+    });
+
+  return { claimLegal, sendAOE };
+}
+
 export function spawnImpactEffect(c: CombatCtx, p: Projectile): void {
 
   const {deps} = c;
 
   if (p.config.noExplosion) {
-
-    // Bullet impact at the exact sweep intersection point (terrain hits
-
-    // use the bisected hitPoint; ball/player hits use pos).
-
-    let hitPos = p.hitPointValid ? p.hitPoint : p.pos;
-
-    // An embedding shell plants EMBED_DEPTH past the tip's first touch, so
-    // the hole it visibly enters is where the shaft crosses the surface -
-    // back along the flight line. Bisect the shaft axis for the exact
-    // crossing so the mark sits under the planted mesh, not at the graze.
-    if (p.config.embeds !== undefined && p.worldContact && p.hitPointValid
-        && p.vel.lengthSq() > 0.01) {
-      const terr = deps.lazyTerrain();
-      _embedDir.copy(p.vel).normalize();
-      const above = (s: number): boolean => {
-        _embedPt.copy(p.hitPoint).addScaledVector(_embedDir, EMBED_DEPTH - s);
-        return _embedPt.y > terr.getHeight(_embedPt.x, _embedPt.z);
-      };
-      let lo = 0, hi = EMBED_DEPTH;
-      while (!above(hi) && hi < 4) {hi *= 2;}
-      if (above(hi)) {
-        for (let k = 0; k < 8; k += 1) {const mid = (lo + hi) / 2; if (above(mid)) {hi = mid;} else {lo = mid;}}
-        above(hi); hitPos = _embedPt;
-      }
-    }
-
-    kineticHitFx(c.deps, p, hitPos);
-
-    // Bullet hole on terrain hits only - enemy/player hits already get
-
-    // damage numbers, bars, and spark feedback; a crumbled shell leaves
-
-    // shards, not a decal.
-
-    if (!p.hitBall && !p.hitPlayerId && !p.config.crumbles) {deps.lazyEffects().spawnBulletMark(hitPos);}
-
+    kineticImpact(c, p);
     return;
-
   }
 
   // Crumble weapons (bombard) present a shard burst, not a blast dome -
@@ -723,64 +773,7 @@ export function spawnImpactEffect(c: CombatCtx, p: Projectile): void {
     ));
   }
 
-  const airtime = p.hitAge > 0 ? p.hitAge : p.age;
-
-  const claimable = !(p.config.sticks && p.fuseAge() < 0)
-
-    && p.config.needsServerTracking !== false
-
-    && (p.serverProjectileId !== null || p.shotId !== null);
-
-  // Claim dead on arrival = the server WILL reject - suppressing the
-
-  // claim alone isn't enough: the blast's predicted damage on remote
-
-  // players (numbers, bars, knockback) would be ghost feedback for a
-
-  // blast the authority never applies.
-
-  const claimLegal = claimable ? aoeVerdict(c, p, blastPos, airtime).ok : undefined;
-
-  if (claimable && claimLegal === false) {
-
-    // Client verdict says the server will reject - but pre-judging and
-    // staying silent is how "hit him, no damage" happens: the blast FX
-    // played while the authority never heard of it. Send the claim
-    // anyway - the server's own judge is the only verdict that counts,
-    // and a real reject echoes back for prediction cleanup. Predicted
-    // damage still stays off (applyExplosionForce gate below), so a
-    // rejection leaves no ghost numbers.
-    deps.logger.info(`[Shot] aoe claim pre-flight fail - sending anyway, server decides: ${p.config.displayName} air=${airtime.toFixed(2)}s`);
-
-  }
-
-  // Server-simmed weapons predict the blast (FX/knockback/numbers stay
-
-  // local) but never send the claim - the authority's shell arrives at
-
-  // the same contact and declares it via broadcasts.
-
-  const sendAOE = !claimable || (serverSimmed(weaponType) && networkManager.authorityShells())
-
-    ? (): void => { return; }
-
-    : (pos: { x: number; y: number; z: number }, targetId: string | null): void =>
-
-    networkManager.sendAOEShot({
-
-      position: pos, weaponType, excludeTargetId: targetId,
-
-      // hitAge is 0 when the projectile detonated without a swept hit
-
-      // (terrain, fuse) - 0 isn't nullish, so `??` never fell back and
-
-      // claims went out with airtime=0 → reach check rejected them all.
-
-      projectileId: p.serverProjectileId ?? null, airtime,
-
-      directHit: p.directHit || undefined, shotId: p.shotId ?? undefined,
-
-    });
+  const { claimLegal, sendAOE } = resolveBlastClaim(c, p, blastPos, weaponType, networkManager);
 
   processProjectileExplosion(c, {
 
@@ -936,8 +929,6 @@ function hookConnect(c: CombatCtx, p: Projectile): void {
 
 export function handleProjectileImpact(c: CombatCtx, p: Projectile): void {
 
-  const {deps} = c;
-
   // Remote shells are server-authoritative: render the effect locally,
 
   // but never report AOE/destroy/hits - that's the shooter's client's job.
@@ -948,24 +939,7 @@ export function handleProjectileImpact(c: CombatCtx, p: Projectile): void {
 
 
 
-  // Premature-detonation split (Reitich's bPredictFX): a contact on a
-  // remote BODY is the only mispredictable pop - the victim moved in the
-  // transit gap and the wire blast lands where the server actually saw
-  // the blast (offM 55-90m in dumps). Painting our ghost blast would lie twice;
-  // the wire 'gone' still owns the true detonation. The CLAIM still
-  // fires below - the server adjudicates the hit from real aim data.
-  // Terrain hits are provably identical both sides - predict them fully.
-  const ghostBodyPop = p.hitPlayerId !== null && p.hitPlayerId !== 'local' &&
-    (p.serverProjectileId !== null || (p.shotId !== null && deps.lazyNetworkManager()?.isConnected() === true));
-  if (ghostBodyPop) {
-    p.ghostBodyPop = true;
-    // The full dome still waits for the wire's real detonation point -
-    // but a predicted body contact paints its small kinetic tell NOW or
-    // a server-whiffed hit reads as "damage number, world silent". On a
-    // confirm the dome lands ~RTT later and reads as the same blast.
-    kineticHitFx(deps, p, p.hitPointValid ? p.hitPoint : p.pos);
-  }
-  else {spawnImpactEffect(c, p);} // flag it - the wire 'gone' owes us the real blast
+  presentImpactFx(c, p);
 
   recordProjectileHit(c, p);
 
@@ -981,24 +955,47 @@ export function handleProjectileImpact(c: CombatCtx, p: Projectile): void {
 
 
 
-  // Destroy LAST - this tombstones the server-tracked id. WS is ordered,
+  sendDestroyLast(c, p);
 
-  // so sending it ahead of the aoeShot/shot claims above used to make
+}
 
-  // every blast arrive at a projectile the server no longer knew
 
-  // ("blast with no known projectile" - splash silently never applied).
 
-  // Server-simmed shells never claim: the authority's own sim owns the
-
-  // lifecycle and its projectileDestroyed echo does the tombstoning.
-
-  if ((p.serverProjectileId || p.shotId) && !(serverSimmed(p.config.weaponType) && deps.lazyNetworkManager().authorityShells())) {
-
-    deps.lazyNetworkManager().sendProjectileDestroy(p.serverProjectileId ?? '', p.shotId ?? undefined);
-
+/** Premature-detonation split (Reitich's bPredictFX): a contact on a
+ *  remote BODY is the only mispredictable pop - the victim moved in the
+ *  transit gap and the wire blast lands where the server actually saw
+ *  the blast (offM 55-90m in dumps). Painting our ghost blast would lie twice;
+ *  the wire 'gone' still owns the true detonation. The CLAIM still
+ *  fires below - the server adjudicates the hit from real aim data.
+ *  Terrain hits are provably identical both sides - predict them fully. */
+function presentImpactFx(c: CombatCtx, p: Projectile): void {
+  const {deps} = c;
+  const ghostBodyPop = p.hitPlayerId !== null && p.hitPlayerId !== 'local' &&
+    (p.serverProjectileId !== null || (p.shotId !== null && deps.lazyNetworkManager()?.isConnected() === true));
+  if (ghostBodyPop) {
+    p.ghostBodyPop = true;
+    // The full dome still waits for the wire's real detonation point -
+    // but a predicted body contact paints its small kinetic tell NOW or
+    // a server-whiffed hit reads as "damage number, world silent". On a
+    // confirm the dome lands ~RTT later and reads as the same blast.
+    kineticHitFx(deps, p, p.hitPointValid ? p.hitPoint : p.pos);
   }
+  else {spawnImpactEffect(c, p);} // flag it - the wire 'gone' owes us the real blast
+}
 
+
+
+/** Destroy LAST - this tombstones the server-tracked id. WS is ordered,
+ *  so sending it ahead of the aoeShot/shot claims above used to make
+ *  every blast arrive at a projectile the server no longer knew
+ *  ("blast with no known projectile" - splash silently never applied).
+ *  Server-simmed shells never claim: the authority's own sim owns the
+ *  lifecycle and its projectileDestroyed echo does the tombstoning. */
+function sendDestroyLast(c: CombatCtx, p: Projectile): void {
+  const {deps} = c;
+  if ((p.serverProjectileId || p.shotId) && !(serverSimmed(p.config.weaponType) && deps.lazyNetworkManager().authorityShells())) {
+    deps.lazyNetworkManager().sendProjectileDestroy(p.serverProjectileId ?? '', p.shotId ?? undefined);
+  }
 }
 
 
@@ -1150,6 +1147,27 @@ export function logHitScore(c: CombatCtx, p: Projectile, target: 'ball' | 'playe
 
 // silently delete the entity with no payout.
 
+/** Loot drop on creature death. Connected, the server's RoomPickups
+ *  drop is the backed loot - a local nugget here collects into a heal
+ *  claim the server never minted credit for (nocredit reject →
+ *  predicted health desyncs). authoritySims - not isConnected: a P2P
+ *  host has no RoomPickups, so the loot economy falls back to local
+ *  nuggets there too. Headhunt hunts tokens - creature drops feed the
+ *  hold economy the same way gems feed the bank economy in nuggets
+ *  (server parity). */
+function dropLoot(c: CombatCtx, ball: Targetable): void {
+  const {deps} = c;
+  if (ball.lootless || deps.lazyNetworkManager().authoritySims()) {return;}
+  const token = deps.world.mode === 'headhunt';
+  const tier = token ? tokenTier(1) : null;
+  for (let n = 0; n < Math.round(ball.scale); n += 1) {
+    const ng = new Nugget(deps.lazyScene(), ball.pos, ball.vel.clone().multiplyScalar(0.5),
+      tier?.color ?? PICKUP_ACCENT.gem, token ? pickupParts('token') : null, tier?.scale ?? 1);
+    if (token) {ng.kind = 'token';}
+    deps.nuggets.push(ng);
+  }
+}
+
 export function onTargetDestroyed(c: CombatCtx, ball: Targetable, impulse?: THREE.Vector3, weaponType?: number, shooterId?: string): void {
 
   const {deps} = c;
@@ -1188,34 +1206,7 @@ export function onTargetDestroyed(c: CombatCtx, ball: Targetable, impulse?: THRE
 
   }
 
-  // Connected, the server's RoomPickups drop is the backed loot - a
-
-  // local nugget here collects into a heal claim the server never
-
-  // minted credit for (nocredit reject → predicted health desyncs).
-
-  // authoritySims - not isConnected: a P2P host has no RoomPickups, so
-
-  // the loot economy falls back to local nuggets there too.
-
-  if (!ball.lootless && !deps.lazyNetworkManager().authoritySims()) {
-
-    // Headhunt hunts tokens - creature drops feed the hold economy the
-    // same way gems feed the bank economy in nuggets (server parity).
-    const token = deps.world.mode === 'headhunt';
-    const tier = token ? tokenTier(1) : null;
-
-    for (let n = 0; n < Math.round(ball.scale); n += 1) {
-
-      const ng = new Nugget(deps.lazyScene(), ball.pos, ball.vel.clone().multiplyScalar(0.5),
-        tier?.color ?? PICKUP_ACCENT.gem, token ? pickupParts('token') : null, tier?.scale ?? 1);
-      if (token) {ng.kind = 'token';}
-
-      deps.nuggets.push(ng);
-
-    }
-
-  }
+  dropLoot(c, ball);
 
   ball.onDeath?.(ball); // elite split - entities.ts spawns the children
 
