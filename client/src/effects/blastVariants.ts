@@ -50,7 +50,9 @@ export class BlastVariants {
   /** Dispatch to a weapon-class recipe; false means "fall through to the
    *  shared powder blast". */
   spawn(vfx: string | undefined, pos: THREE.Vector3, mult: number,
-      directHit: boolean, timeScale: number, terrain?: Terrain, staticRing = false): boolean {
+      directHit: boolean, timeScale: number, opts?: { terrain?: Terrain; staticRing?: boolean }): boolean {
+    const terrain = opts?.terrain;
+    const staticRing = opts?.staticRing ?? false;
     if (vfx === 'splash') {
       // Watery variant (sprinkler) - droplets + mist, no sparks/spikes/
       // shock dome: a hose splashes, it doesn't detonate.

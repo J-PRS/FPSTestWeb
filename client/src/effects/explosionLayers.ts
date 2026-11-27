@@ -62,8 +62,10 @@ export class ExplosionLayers implements VariantHost {
   /** Lay the whole blast recipe - variant dispatch first, shared powder
    *  blast as the fallback. Caller finalizes the spark batch after. */
   spawn(vfx: string | undefined, pos: THREE.Vector3, mult: number,
-        directHit: boolean, timeScale: number, terrain?: Terrain, staticRing = false): void {
-    if (!this.variants.spawn(vfx, pos, mult, directHit, timeScale, terrain, staticRing)) {
+        directHit: boolean, timeScale: number, opts?: { terrain?: Terrain; staticRing?: boolean }): void {
+    const terrain = opts?.terrain;
+    const staticRing = opts?.staticRing ?? false;
+    if (!this.variants.spawn(vfx, pos, mult, directHit, timeScale, opts)) {
       this.spawnFlash(pos, mult);
       this.spawnSpikes(pos, mult);
       this.spawnBaseLayers(pos, mult, directHit, vfx === 'concussion');

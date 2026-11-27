@@ -47,7 +47,7 @@ export class Explosion {
 
     this.sparks = new ExplosionSparks(scene);
     this.layers = new ExplosionLayers(scene, this.sparks, this.tint, this.hasTint);
-    this.layers.spawn(vfx, pos, mult, directHit, timeScale, terrain, opts[4]);
+    this.layers.spawn(vfx, pos, mult, directHit, timeScale, { terrain, staticRing: opts[4] });
     this.sparks.finalize();
   }
 
