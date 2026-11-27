@@ -172,13 +172,40 @@ export function rankRows(mode: string | undefined, rows: SbRow[]): SbRow[] {
 
 // strings; interpolating them raw is a stored-XSS hole in waiting.
 
+// Loco windows 1/2/5/10/15s - same asw palette, no label.
+const LOCO_HUES = ['s', 'a', 'w', 'st', 'i'];
+
+// Slash-separated colored spans sharing the asw palette - the locomotion
+// split and the loco-window chain read the same way at a glance.
+function spanChain(values: (string | number)[], hues: readonly string[]): HTMLTableCellElement {
+  const td = document.createElement('td');
+  values.forEach((v, i): void => {
+    if (i > 0) {td.append(document.createTextNode('/'));}
+    const span = document.createElement('span');
+    span.className = `asw-${hues[i] ?? 's'}`;
+    span.textContent = String(v);
+    td.append(span);
+  });
+  return td;
+}
+
+function dashCell(): HTMLTableCellElement {
+  const td = document.createElement('td');
+  td.textContent = '-';
+  return td;
+}
+
+function sbCells(r: SbRow): string[] {
+  return [String(r.frags), String(r.deaths), r.score === null ? '-' : String(r.score), r.net ?? '-', scoreboardPing(r.ping), r.sheep == null ? '-' : `${Math.round(r.sheep)}%`, r.alive == null ? '-' : `${r.alive}s`];
+}
+
 function sbRowEl(r: SbRow, num = ''): HTMLTableRowElement {
 
   const tr = document.createElement('tr');
 
   tr.className = `${r.self ? 'self' : ''}${r.dead ? ' dead' : ''}${r.team ? ` sb-${r.team}` : ''}`;
 
-  const cells = [String(r.frags), String(r.deaths), r.score === null ? '-' : String(r.score), r.net ?? '-', scoreboardPing(r.ping), r.sheep == null ? '-' : `${Math.round(r.sheep)}%`, r.alive == null ? '-' : `${r.alive}s`];
+  const cells = sbCells(r);
 
   const numTd = document.createElement('td');
 
@@ -221,31 +248,10 @@ function sbRowEl(r: SbRow, num = ''): HTMLTableRowElement {
 
   // Locomotion split - one colored segment per bucket so the column reads
   // at a glance (colors live in hud.css .asw-*).
-  const aswTd = document.createElement('td');
-  if (r.asw) {
-    ASW_KEYS.forEach((k, i): void => {
-      if (i > 0) {aswTd.append(document.createTextNode('/'));}
-      const span = document.createElement('span');
-      span.className = `asw-${k}`;
-      span.textContent = String(r.asw![k]);
-      aswTd.append(span);
-    });
-  } else {aswTd.textContent = '-';}
-  tr.append(aswTd);
+  tr.append(r.asw ? spanChain(ASW_KEYS.map((k) => r.asw![k]), ASW_KEYS) : dashCell());
   // Loco windows 1/2/5/10/15s - same asw palette, no label (the
   // displacement story reads across the window chain, not one number).
-  const locoTd = document.createElement('td');
-  if (r.loco && r.loco.length > 0) {
-    const LOCO_HUES = ['s', 'a', 'w', 'st', 'i'];
-    r.loco.forEach((v, i): void => {
-      if (i > 0) {locoTd.append(document.createTextNode('/'));}
-      const span = document.createElement('span');
-      span.className = `asw-${LOCO_HUES[i] ?? 's'}`;
-      span.textContent = v;
-      locoTd.append(span);
-    });
-  } else {locoTd.textContent = '-';}
-  tr.append(locoTd);
+  tr.append(r.loco && r.loco.length > 0 ? spanChain(r.loco, LOCO_HUES) : dashCell());
 
   return tr;
 
