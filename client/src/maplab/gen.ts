@@ -325,6 +325,22 @@ export function streamPower(h: Float32Array, N: number, p: GenParams): void {
   }
 }
 
+/** One cell of the talus slide: find the steepest downhill neighbor and
+ *  shed half the excess slope onto it. */
+function talusCell(h: Float32Array, src: Float32Array, x: number, z: number, N: number, angle: number): void {
+  const i = z * N + x;
+  let worst = 0, wn = -1;
+  for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+    const ni = (((z + dz) % N + N) % N) * N + (((x + dx) % N + N) % N);
+    const d = src[i]! - src[ni]!;
+    if (d > worst) { worst = d; wn = ni; }
+  }
+  if (worst > angle && wn >= 0) {
+    const move = (worst - angle) * 0.5;
+    h[i] = h[i]! - move; h[wn] = h[wn]! + move;
+  }
+}
+
 /** Thermal talus pass - material on slopes steeper than the angle slides
  *  to the downhill neighbor. Builds the repose aprons under cliffs. */
 export function talusPass(h: Float32Array, N: number, p: GenParams): void {
@@ -332,17 +348,7 @@ export function talusPass(h: Float32Array, N: number, p: GenParams): void {
     const src = h.slice();
     for (let z = 0; z < N; z += 1) {
       for (let x = 0; x < N; x += 1) {
-        const i = z * N + x;
-        let worst = 0, wn = -1;
-        for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
-          const ni = (((z + dz) % N + N) % N) * N + (((x + dx) % N + N) % N);
-          const d = src[i]! - src[ni]!;
-          if (d > worst) { worst = d; wn = ni; }
-        }
-        if (worst > p.talusAngle && wn >= 0) {
-          const move = (worst - p.talusAngle) * 0.5;
-          h[i] = h[i]! - move; h[wn] = h[wn]! + move;
-        }
+        talusCell(h, src, x, z, N, p.talusAngle);
       }
     }
   }
@@ -368,6 +374,19 @@ export function faultPass(h: Float32Array, N: number, p: GenParams): void {
   }
 }
 
+/** Lowest height in the wrapped wxw window around (x,z) - the polish
+ *  target a glacial trough pulls toward. */
+function windowLow(src: Float32Array, x: number, z: number, w: number, N: number): number {
+  let lo = Infinity;
+  for (let dz = -w; dz <= w; dz += 1) {
+    for (let dx = -w; dx <= w; dx += 1) {
+      const v = src[(((z + dz) % N + N) % N) * N + (((x + dx) % N + N) % N)]!;
+      if (v < lo) { lo = v; }
+    }
+  }
+  return lo;
+}
+
 /** Glacial-lite U-troughs - the cheap-but-true version: the D8 spine's
  *  high-accumulation cells get polished toward the lowest local height
  *  over a width that grows with flow - wide flat floored channels
@@ -384,13 +403,7 @@ export function glacierPass(h: Float32Array, N: number, p: GenParams): void {
       const t = (acc[i]! / accMax) ** 0.3;
       if (t < 0.08) { continue; }
       const w = Math.round(2 + t * 7); // trunk channels polish widest
-      let lo = Infinity;
-      for (let dz = -w; dz <= w; dz += 1) {
-        for (let dx = -w; dx <= w; dx += 1) {
-          const v = src[(((z + dz) % N + N) % N) * N + (((x + dx) % N + N) % N)]!;
-          if (v < lo) { lo = v; }
-        }
-      }
+      const lo = windowLow(src, x, z, w, N);
       h[i] = src[i]! + (lo - src[i]!) * p.glacier * t;
     }
   }
@@ -761,17 +774,29 @@ export function stretchPass(h: Float32Array, N: number): void {
   for (let i = 0; i < N * N; i += 1) { h[i] = (h[i]! - mn) * inv; }
 }
 
-/** Breach - Flow Restructure-lite: every closed basin gets ONE outlet.
- *  priorityFlood marks the pits; each connected basin's lowest rim
- *  cell is cut to just below its spill level, then a short channel is
- *  carved downhill so the breach reads as a canyon gap, not a notch. */
-export function breachPass(h: Float32Array, N: number, minFill = 0.01, margin = 0.008): void {
-  const f = priorityFlood(h, N);
-  const pit = new Uint8Array(N * N);
-  for (let i = 0; i < N * N; i += 1) { if (f[i]! - h[i]! > minFill) { pit[i] = 1; } }
+/** Carve a short downhill channel outward from the breach - each step
+ *  dips just below the previous cell so water actually flows out. */
+function carveBreachChannel(h: Float32Array, r: number, N: number, margin: number): void {
+  let x = r % N, z = Math.trunc(r / N);
+  let prevH = h[r]!;
+  for (let s = 0; s < Math.round(N / 6); s += 1) {
+    let bn = -1, best = 0;
+    for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]]) {
+      const ni = (((z + dz) % N + N) % N) * N + (((x + dx) % N + N) % N);
+      const d = h[z * N + x]! - h[ni]!;
+      if (d > best) { best = d; bn = ni; }
+    }
+    if (bn < 0) { break; }
+    h[bn] = Math.min(h[bn]!, prevH - margin);
+    prevH = h[bn]!;
+    x = bn % N; z = Math.trunc(bn / N);
+  }
+}
+
+/** Connected-component labeling of the pit mask (4-conn flood). */
+function labelPitComponents(pit: Uint8Array, N: number): { comp: Int32Array; nComp: number } {
   const comp = new Int32Array(N * N).fill(-1);
   let nComp = 0;
-  // Label pit components (4-conn, non-toroidal - edge basins still label fine).
   for (let s = 0; s < N * N; s += 1) {
     if (!pit[s] || comp[s] >= 0) { continue; }
     const stack = [s]; comp[s] = nComp;
@@ -785,7 +810,12 @@ export function breachPass(h: Float32Array, N: number, minFill = 0.01, margin = 
     }
     nComp += 1;
   }
-  // Lowest rim cell per basin + the spill level it dams.
+  return { comp, nComp };
+}
+
+/** Lowest rim cell per basin (8-conn scan outside the component) plus
+ *  the spill level the basin dams. */
+function findBasinRims(h: Float32Array, f: Float32Array, comp: Int32Array, nComp: number, N: number): { rim: Int32Array; spill: Float64Array } {
   const rim = new Int32Array(nComp).fill(-1);
   const rimH = new Float64Array(nComp).fill(Infinity);
   const spill = new Float64Array(nComp);
@@ -799,26 +829,26 @@ export function breachPass(h: Float32Array, N: number, minFill = 0.01, margin = 
       if (comp[ni] !== c && h[ni]! < rimH[c]!) { rimH[c] = h[ni]!; rim[c] = ni; }
     }
   }
+  return { rim, spill };
+}
+
+/** Breach - Flow Restructure-lite: every closed basin gets ONE outlet.
+ *  priorityFlood marks the pits; each connected basin's lowest rim
+ *  cell is cut to just below its spill level, then a short channel is
+ *  carved downhill so the breach reads as a canyon gap, not a notch. */
+export function breachPass(h: Float32Array, N: number, minFill = 0.01, margin = 0.008): void {
+  const f = priorityFlood(h, N);
+  const pit = new Uint8Array(N * N);
+  for (let i = 0; i < N * N; i += 1) { if (f[i]! - h[i]! > minFill) { pit[i] = 1; } }
+  // Label pit components (4-conn, non-toroidal - edge basins still label fine).
+  const { comp, nComp } = labelPitComponents(pit, N);
+  // Lowest rim cell per basin + the spill level it dams.
+  const { rim, spill } = findBasinRims(h, f, comp, nComp, N);
   for (let c = 0; c < nComp; c += 1) {
     const r = rim[c];
     if (r < 0) { continue; }
     h[r] = Math.min(h[r]!, spill[c]! - margin); // cut the saddle
-    // Carve a short downhill channel outward from the breach - each
-    // step dips just below the previous cell so water actually flows out.
-    let x = r % N, z = Math.trunc(r / N);
-    let prevH = h[r]!;
-    for (let s = 0; s < Math.round(N / 6); s += 1) {
-      let bn = -1, best = 0;
-      for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]]) {
-        const ni = (((z + dz) % N + N) % N) * N + (((x + dx) % N + N) % N);
-        const d = h[z * N + x]! - h[ni]!;
-        if (d > best) { best = d; bn = ni; }
-      }
-      if (bn < 0) { break; }
-      h[bn] = Math.min(h[bn]!, prevH - margin);
-      prevH = h[bn]!;
-      x = bn % N; z = Math.trunc(bn / N);
-    }
+    carveBreachChannel(h, r, N, margin);
   }
 }
 
@@ -941,40 +971,36 @@ export function rockPass(h: Float32Array, N: number, o: { rocks?: number; radius
  *  above `keep` cycles/tile. Squinted, the map reads the same kind of
  *  terrain - same vitals - but the geometry's fingerprint shuffles.
  *  Fields are tile-periodic, so the FFT needs no window. */
-export function scramblePass(h: Float32Array, N: number, keep = 6, seed = 7): void {
-  const M = N - (N & 1); // even working size - 512 on the stock 513 grid
-  const re = new Float64Array(M * M);
-  const im = new Float64Array(M * M);
-  for (let z = 0; z < M; z += 1) {
-    for (let x = 0; x < M; x += 1) { re[z * M + x] = h[z * N + x]!; }
+/** In-place iterative radix-2 FFT along one line of the field
+ *  (off/stride addressing so rows and columns share the walk). */
+function fftLine(re: Float64Array, im: Float64Array, M: number, off: number, stride: number, inv: boolean): void {
+  for (let i = 0, j = 0; i < M; i += 1) {
+    if (j > i) {
+      const a = off + i * stride, b = off + j * stride;
+      const tr = re[a]!; re[a] = re[b]!; re[b] = tr;
+      const ti = im[a]!; im[a] = im[b]!; im[b] = ti;
+    }
+    for (let m = M >> 1; (j ^= m) < m; m >>= 1) { /* bit-reverse walk */ }
   }
-  const fftLine = (off: number, stride: number, inv: boolean): void => {
-    for (let i = 0, j = 0; i < M; i += 1) {
-      if (j > i) {
-        const a = off + i * stride, b = off + j * stride;
-        const tr = re[a]!; re[a] = re[b]!; re[b] = tr;
-        const ti = im[a]!; im[a] = im[b]!; im[b] = ti;
-      }
-      for (let m = M >> 1; (j ^= m) < m; m >>= 1) { /* bit-reverse walk */ }
-    }
-    for (let len = 2; len <= M; len <<= 1) {
-      const ang = (inv ? 2 : -2) * Math.PI / len;
-      const wr = Math.cos(ang), wi = Math.sin(ang);
-      for (let i = 0; i < M; i += len) {
-        let cwr = 1, cwi = 0;
-        for (let k = 0; k < len / 2; k += 1) {
-          const iu = off + (i + k) * stride, iv = off + (i + k + len / 2) * stride;
-          const tr = re[iv]! * cwr - im[iv]! * cwi, ti = re[iv]! * cwi + im[iv]! * cwr;
-          re[iv] = re[iu]! - tr; im[iv] = im[iu]! - ti;
-          re[iu] = re[iu]! + tr; im[iu] = im[iu]! + ti;
-          const t = cwr * wr - cwi * wi; cwi = cwr * wi + cwi * wr; cwr = t;
-        }
+  for (let len = 2; len <= M; len <<= 1) {
+    const ang = (inv ? 2 : -2) * Math.PI / len;
+    const wr = Math.cos(ang), wi = Math.sin(ang);
+    for (let i = 0; i < M; i += len) {
+      let cwr = 1, cwi = 0;
+      for (let k = 0; k < len / 2; k += 1) {
+        const iu = off + (i + k) * stride, iv = off + (i + k + len / 2) * stride;
+        const tr = re[iv]! * cwr - im[iv]! * cwi, ti = re[iv]! * cwi + im[iv]! * cwr;
+        re[iv] = re[iu]! - tr; im[iv] = im[iu]! - ti;
+        re[iu] = re[iu]! + tr; im[iu] = im[iu]! + ti;
+        const t = cwr * wr - cwi * wi; cwi = cwr * wi + cwi * wr; cwr = t;
       }
     }
-  };
-  for (let z = 0; z < M; z += 1) { fftLine(z * M, 1, false); }
-  for (let x = 0; x < M; x += 1) { fftLine(x, M, false); }
+  }
+}
 
+/** Randomize the phase of every frequency above `keep` while magnitudes
+ *  survive - conjugate pairs stay mirrored so the inverse stays real. */
+function scramblePhases(re: Float64Array, im: Float64Array, M: number, keep: number, seed: number): void {
   const rand = mulberry(seed * 9_814_223);
   const idx = (u: number, v: number): number => ((v + M) % M) * M + ((u + M) % M);
   for (let v = 0; v < M; v += 1) {
@@ -990,9 +1016,11 @@ export function scramblePass(h: Float32Array, N: number, keep = 6, seed = 7): vo
       re[i2] = re[i1]!; im[i2] = -im[i1]!;
     }
   }
+}
 
-  for (let z = 0; z < M; z += 1) { fftLine(z * M, 1, true); }
-  for (let x = 0; x < M; x += 1) { fftLine(x, M, true); }
+/** Renormalize the inverse-transformed field into 0..1 and write it
+ *  back into the height array. */
+function writeBackNormalized(h: Float32Array, re: Float64Array, M: number, N: number): void {
   const inv = 1 / (M * M);
   let mn = Infinity, mx = -Infinity;
   for (let i = 0; i < M * M; i += 1) {
@@ -1004,6 +1032,23 @@ export function scramblePass(h: Float32Array, N: number, keep = 6, seed = 7): vo
   for (let z = 0; z < M; z += 1) {
     for (let x = 0; x < M; x += 1) { h[z * N + x] = (re[z * M + x]! * inv - mn) / span; }
   }
+}
+
+export function scramblePass(h: Float32Array, N: number, keep = 6, seed = 7): void {
+  const M = N - (N & 1); // even working size - 512 on the stock 513 grid
+  const re = new Float64Array(M * M);
+  const im = new Float64Array(M * M);
+  for (let z = 0; z < M; z += 1) {
+    for (let x = 0; x < M; x += 1) { re[z * M + x] = h[z * N + x]!; }
+  }
+  for (let z = 0; z < M; z += 1) { fftLine(re, im, M, z * M, 1, false); }
+  for (let x = 0; x < M; x += 1) { fftLine(re, im, M, x, M, false); }
+
+  scramblePhases(re, im, M, keep, seed);
+
+  for (let z = 0; z < M; z += 1) { fftLine(re, im, M, z * M, 1, true); }
+  for (let x = 0; x < M; x += 1) { fftLine(re, im, M, x, M, true); }
+  writeBackNormalized(h, re, M, N);
   // Restore the periodic seam on odd N - wrap row/col mirrors index 0.
   if (N !== M) {
     for (let x = 0; x < N; x += 1) { h[(N - 1) * N + x] = h[x]!; }

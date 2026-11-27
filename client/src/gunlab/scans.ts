@@ -34,6 +34,85 @@ function zOverlap2d(a: THREE.Vector2[], b: THREE.Vector2[]): boolean {
   return true;
 }
 
+interface ZScanAcc { pairs: number; at: number[][]; flagVerts: number[]; who: string[] }
+
+/** Clip x's projected tri by y's half-planes - the INTERSECTION is the
+ *  fighting patch; painting whole tris flags innocent surface. */
+function clipByHalfPlanes(xa: THREE.Vector2[], ya: THREE.Vector2[]): THREE.Vector2[] {
+  let poly = xa;
+  const cx = (ya[0]!.x + ya[1]!.x + ya[2]!.x) / 3, cy = (ya[0]!.y + ya[1]!.y + ya[2]!.y) / 3;
+  for (let e = 0; e < 3 && poly.length > 0; e += 1) {
+    const p = ya[e]!, q = ya[(e + 1) % 3]!;
+    const nx = -(q.y - p.y), ny = q.x - p.x; // edge normal
+    const sign = Math.sign(nx * (cx - p.x) + ny * (cy - p.y)) || 1; // inside = centroid side
+    const inside = (v: THREE.Vector2): boolean => sign * (nx * (v.x - p.x) + ny * (v.y - p.y)) >= -1e-9;
+    const out: THREE.Vector2[] = [];
+    for (let k = 0; k < poly.length; k += 1) {
+      const s = poly[k]!, t = poly[(k + 1) % poly.length]!;
+      if (inside(s)) {out.push(s);}
+      const sin = inside(s), tin = inside(t);
+      if (sin !== tin) {
+        const ds = sign * (nx * (s.x - p.x) + ny * (s.y - p.y));
+        const dt = sign * (nx * (t.x - p.x) + ny * (t.y - p.y));
+        const f = ds / (ds - dt);
+        out.push(new THREE.Vector2(s.x + (t.x - s.x) * f, s.y + (t.y - s.y) * f));
+      }
+    }
+    poly = out;
+  }
+  return poly;
+}
+
+/** Fan-triangulate the (convex) clip polygon back onto x's 3D plane via
+ *  barycentrics of the projected triangle - axis-drop projection is affine. */
+function flagPatch(xa: THREE.Vector2[], xp: THREE.Vector3[], poly: THREE.Vector2[], flagVerts: number[]): void {
+  const [p0, p1, p2] = xa, [q0, q1, q2] = xp;
+  const den = (p1!.y - p2!.y) * (p0!.x - p2!.x) + (p2!.x - p1!.x) * (p0!.y - p2!.y);
+  const lift = (v: THREE.Vector2): number[] => {
+    const w0 = ((p1!.y - p2!.y) * (v.x - p2!.x) + (p2!.x - p1!.x) * (v.y - p2!.y)) / den;
+    const w1 = ((p2!.y - p0!.y) * (v.x - p2!.x) + (p0!.x - p2!.x) * (v.y - p2!.y)) / den;
+    const w2 = 1 - w0 - w1;
+    return [q0!.x * w0 + q1!.x * w1 + q2!.x * w2,
+      q0!.y * w0 + q1!.y * w1 + q2!.y * w2,
+      q0!.z * w0 + q1!.z * w1 + q2!.z * w2];
+  };
+  for (let k = 1; k + 1 < poly.length; k += 1) {
+    flagVerts.push(...lift(poly[0]!), ...lift(poly[k]!), ...lift(poly[k + 1]!));
+  }
+}
+
+/** One triangle pair of the z-fight scan: coplanarity early-outs, then
+ *  project/clip/flag. Cross-mesh only - same-mesh coplanarity is authored
+ *  tessellation (extrude caps, fan splits), not a fight between two
+ *  surfaces. Same-FACING coplanar only: opposite-facing pairs are flush
+ *  butt joints hidden inside the model - they can't win pixels. */
+function scanPair(x: ZTri, y: ZTri, names: string[], acc: ZScanAcc): void {
+  if (x.m === y.m) {return;}
+  if (x.n.dot(y.n) < 0.9999) {return;}
+  if (Math.abs(x.d - y.d) > 5e-4) {return;}
+  // Project to the plane's dominant 2D axes for the SAT overlap.
+  const an = new THREE.Vector3(Math.abs(x.n.x), Math.abs(x.n.y), Math.abs(x.n.z));
+  let drop = 2;
+  if (an.x > an.y && an.x > an.z) {drop = 0;}
+  else if (an.y > an.z) {drop = 1;}
+  const proj = (v: THREE.Vector3): THREE.Vector2 => {
+    if (drop === 0) {return new THREE.Vector2(v.y, v.z);}
+    if (drop === 1) {return new THREE.Vector2(v.x, v.z);}
+    return new THREE.Vector2(v.x, v.y);
+  };
+  const xa = x.p.map(proj), ya = y.p.map(proj);
+  if (!zOverlap2d(xa, ya)) {return;}
+  const poly = clipByHalfPlanes(xa, ya);
+  if (poly.length < 3) {return;}
+  acc.pairs += 1;
+  flagPatch(xa, x.p, poly, acc.flagVerts);
+  if (acc.at.length < 6) {
+    const c = x.p[0].clone().add(x.p[1]).add(x.p[2]).multiplyScalar(1 / 3);
+    acc.at.push(c.toArray().map((v): number => Number(v.toFixed(3))));
+    acc.who.push(`${names[x.m]}~${names[y.m]}`);
+  }
+}
+
 /** Returns { pairs, at[], flagVerts } - flagVerts is the flat xyz list of
  *  every flagged triangle, for the magenta paint pass. */
 export function zScan(root: THREE.Object3D): { pairs: number; at: number[][]; flagVerts: number[]; who: string[] } {
@@ -60,79 +139,15 @@ meshId += 1;
       tris.push({ n, d: n.dot(A), p: [A.clone(), B.clone(), C.clone()], m: meshId });
     }
   });
-  let pairs = 0;
-  const at: number[][] = [], flagVerts: number[] = [], who: string[] = [];
+  const acc = { pairs: 0, at: [] as number[][], flagVerts: [] as number[], who: [] as string[] };
+  const { at, flagVerts, who } = acc;
   for (let i = 0; i < tris.length; i += 1) {
     for (let j = i + 1; j < tris.length; j += 1) {
       const x = tris[i]!, y = tris[j]!;
-      // Cross-mesh only - same-mesh coplanarity is authored tessellation
-      // (extrude caps, fan splits), not a fight between two surfaces.
-      if (x.m === y.m) {continue;}
-      // Same-FACING coplanar only: opposite-facing pairs are flush butt
-      // joints hidden inside the model - they can't win pixels.
-      if (x.n.dot(y.n) < 0.9999) {continue;}
-      if (Math.abs(x.d - y.d) > 5e-4) {continue;}
-      // Project to the plane's dominant 2D axes for the SAT overlap.
-      const an = new THREE.Vector3(Math.abs(x.n.x), Math.abs(x.n.y), Math.abs(x.n.z));
-      let drop = 2;
-if (an.x > an.y && an.x > an.z) {drop = 0;}
-else if (an.y > an.z) {drop = 1;}
-      const proj = (v: THREE.Vector3): THREE.Vector2 => {
-        if (drop === 0) {return new THREE.Vector2(v.y, v.z);}
-        if (drop === 1) {return new THREE.Vector2(v.x, v.z);}
-        return new THREE.Vector2(v.x, v.y);
-      };
-      const xa = x.p.map(proj), ya = y.p.map(proj);
-      if (!zOverlap2d(xa, ya)) {continue;}
-      // Clip x's projected tri by y's half-planes - the INTERSECTION is
-      // the fighting patch; painting whole tris flags innocent surface.
-      let poly = xa;
-      const cx = (ya[0]!.x + ya[1]!.x + ya[2]!.x) / 3, cy = (ya[0]!.y + ya[1]!.y + ya[2]!.y) / 3;
-      for (let e = 0; e < 3 && poly.length > 0; e += 1) {
-        const p = ya[e]!, q = ya[(e + 1) % 3]!;
-        const nx = -(q.y - p.y), ny = q.x - p.x; // edge normal
-        const sign = Math.sign(nx * (cx - p.x) + ny * (cy - p.y)) || 1; // inside = centroid side
-        const inside = (v: THREE.Vector2): boolean => sign * (nx * (v.x - p.x) + ny * (v.y - p.y)) >= -1e-9;
-        const out: THREE.Vector2[] = [];
-        for (let k = 0; k < poly.length; k += 1) {
-          const s = poly[k]!, t = poly[(k + 1) % poly.length]!;
-          if (inside(s)) {out.push(s);}
-          const sin = inside(s), tin = inside(t);
-          if (sin !== tin) {
-            const ds = sign * (nx * (s.x - p.x) + ny * (s.y - p.y));
-            const dt = sign * (nx * (t.x - p.x) + ny * (t.y - p.y));
-            const f = ds / (ds - dt);
-            out.push(new THREE.Vector2(s.x + (t.x - s.x) * f, s.y + (t.y - s.y) * f));
-          }
-        }
-        poly = out;
-      }
-      if (poly.length < 3) {continue;}
-pairs += 1;
-      // Lift each clipped 2D point back to x's 3D plane via barycentrics
-      // of the projected triangle - axis-drop projection is affine.
-      const [p0, p1, p2] = xa, [q0, q1, q2] = x.p;
-      const den = (p1.y - p2.y) * (p0.x - p2.x) + (p2.x - p1.x) * (p0.y - p2.y);
-      const lift = (v: THREE.Vector2): number[] => {
-        const w0 = ((p1.y - p2.y) * (v.x - p2.x) + (p2.x - p1.x) * (v.y - p2.y)) / den;
-        const w1 = ((p2.y - p0.y) * (v.x - p2.x) + (p0.x - p2.x) * (v.y - p2.y)) / den;
-        const w2 = 1 - w0 - w1;
-        return [q0.x * w0 + q1.x * w1 + q2.x * w2,
-          q0.y * w0 + q1.y * w1 + q2.y * w2,
-          q0.z * w0 + q1.z * w1 + q2.z * w2];
-      };
-      // Fan-triangulate the (convex) clip polygon into the flat vert list.
-      for (let k = 1; k + 1 < poly.length; k += 1) {
-        flagVerts.push(...lift(poly[0]!), ...lift(poly[k]!), ...lift(poly[k + 1]!));
-      }
-      if (at.length < 6) {
-        const c = x.p[0].clone().add(x.p[1]).add(x.p[2]).multiplyScalar(1 / 3);
-        at.push(c.toArray().map((v): number => Number(v.toFixed(3))));
-        who.push(`${names[x.m]}~${names[y.m]}`);
-      }
+      scanPair(x, y, names, acc);
     }
   }
-  return { pairs, at, flagVerts, who };
+  return { pairs: acc.pairs, at, flagVerts, who };
 }
 
 // Same 1mm weld tolerance as the edge bake.
