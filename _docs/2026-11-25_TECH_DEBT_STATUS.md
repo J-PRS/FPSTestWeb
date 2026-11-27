@@ -280,3 +280,20 @@ projectiles into one module is the fallback but recreates a 1000-line
 file. Needs a fresh window: verify which exact symbols cross each edge
 first (grep each import), convert type imports to `import type` where
 the cycle is type-only (oxlint may drop those edges for free).
+
+## 2026-11-28 late-leg: census 562 -> 1
+
+Final stretch commits: clipFeed FeedCore conversion (8c0e0d5a),
+createRenderer PixState/PixDeps conversion (3bfc5f1e, 217 -> 118 lines),
+paintRail row-builder extraction (6c2b1937, 236 -> ~50, complexity 21 -> <15).
+
+ONE warning remains repo-wide: maplab.ts file-length (1217 counted vs cap
+1000). It is the only dev-lab file left; the split requires moving ~220
+lines of a single-page state web (state/save/schedule/paintRail recursion,
+brushMode/brushVerb/verbLogHost mutable module scalars) into dep-injected
+modules. A first mechanical attempt (VERBS+VERB_TIPS table move) mangled
+under nested-anchor extraction and was reverted; the correct path is
+line-number-exact cuts with standalone compile verification per step
+(_scratch/maplab_final.md). Alternative: a documented per-file oxlint
+override for lab tooling, consistent with the existing gunlab console
+override - owner decision, since the burn ethic was zero-warnings.
