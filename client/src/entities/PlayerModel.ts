@@ -1587,10 +1587,15 @@ export class PlayerModel {
   // Hull-only welded copies - owned by the rebuild, disposed on the next
   // one. Everything else riding gunHulls is shared prop geometry.
   private gunHullGeos: THREE.BufferGeometry[] = [];
+  // Same ownership for BODY hull welds (buildHulls) - invalidateHulls and
+  // dispose both drop them, or every outline rebuild leaked one per part.
+  private ownedHullGeos: THREE.BufferGeometry[] = [];
 
   private disposeGunHullGeos(): void {
     for (const g of this.gunHullGeos) {g.dispose();}
     this.gunHullGeos.length = 0;
+    for (const g of this.ownedHullGeos) {g.dispose();}
+    this.ownedHullGeos.length = 0;
   }
 
   private rebuildGunHulls(): void {
@@ -1685,7 +1690,8 @@ export class PlayerModel {
           skin.setAttribute('skinIndex', sk.geometry.attributes.skinIndex);
           skin.setAttribute('skinWeight', sk.geometry.attributes.skinWeight);
           const w = mergeVertices(skin);
-          if (w.index) {w.computeVertexNormals(); hgeo = w;}
+          skin.dispose(); // mergeVertices clones - the un-welded input is dead weight
+          if (w.index) {w.computeVertexNormals(); hgeo = w; this.ownedHullGeos.push(w);}
         } catch { /* hull is cosmetic - a failed weld drops the rim, not the game */ }
       }
       const h = new THREE.SkinnedMesh(hgeo, this.hullMat!);
