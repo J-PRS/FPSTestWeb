@@ -8,7 +8,7 @@ import { launchClient, closeClient } from './browser.ts';
 const WARM = Number(process.argv[2] ?? 60);
 const SAMPLE = Number(process.argv[3] ?? 120);
 const SERVER = process.env.PILOT_SERVER ?? 'play.jprice.app';
-const url = `http://localhost:5400/?server=${SERVER}&room=pilotprobe&map=broadside&mode=ctf&autopilot=1`;
+const url = `http://localhost:5400/?server=${SERVER}&room=pilotprobe&map=${process.argv[4] ?? 'broadside'}&mode=ctf&autopilot=1`;
 console.log(`heapprof -> warm ${WARM}s then sample ${SAMPLE}s`);
 const c = await launchClient(url);
 try {
