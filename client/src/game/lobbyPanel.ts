@@ -519,6 +519,34 @@ function mapListBox(sel: HTMLSelectElement): HTMLDivElement {
 
 
 
+interface HostRuleFlags {
+  priv: boolean;
+  noCreatures: boolean;
+  noBalls: boolean;
+  insta: boolean;
+  gg: boolean;
+  ig: boolean;
+}
+
+function hostRuleFlags(): HostRuleFlags {
+  return {
+    priv: settings.get('fps-unlisted') === 1,
+    noCreatures: settings.get('fps-nocreatures') === 1,
+    noBalls: settings.get('fps-noballs') === 1,
+    insta: settings.get('fps-instagib') === 1,
+    gg: settings.get('fps-gungame') === 1,
+    ig: settings.get('fps-igun') === 1,
+  };
+}
+
+// A named PRIVATE room is always self-hosted - quickJoin would land in
+// someone's public match instead of creating ours.
+async function resolveHostRoom(h: LobbyPanelHost, named: string, flags: HostRuleFlags, mode: string, map: string, bots: number | undefined): Promise<string> {
+  if (named) {return named;}
+  if (flags.priv) {return `room-${Math.random().toString(36).slice(2, 8)}`;}
+  return (await h.deps.quickJoin(mode, { map: map || undefined, bots, noCreatures: flags.noCreatures, noBalls: flags.noBalls, instagib: flags.insta, gungame: flags.gg, igun: flags.ig })).room;
+}
+
 export function buildLobbyPanel(h: LobbyPanelHost): LobbyPanelEls {
 
 
@@ -928,25 +956,11 @@ export function buildLobbyPanel(h: LobbyPanelHost): LobbyPanelEls {
 
         const named = nameInput.value.trim();
 
-        const priv = settings.get('fps-unlisted') === 1;
+        const flags = hostRuleFlags();
 
-        const noCreatures = settings.get('fps-nocreatures') === 1;
+        const room = await resolveHostRoom(h, named, flags, mode, map, bots);
 
-        const noBalls = settings.get('fps-noballs') === 1;
-
-        const insta = settings.get('fps-instagib') === 1;
-
-        const gg = settings.get('fps-gungame') === 1;
-
-        const ig = settings.get('fps-igun') === 1;
-
-        // A named PRIVATE room is always self-hosted - quickJoin would
-
-        // land in someone's public match instead of creating ours.
-
-        const room = named || (priv ? `room-${Math.random().toString(36).slice(2, 8)}` : (await h.deps.quickJoin(mode, { map: map || undefined, bots, noCreatures, noBalls, instagib: insta, gungame: gg, igun: ig })).room);
-
-        h.join(room, { map: map || undefined, bots, mode: mode || undefined, unlisted: priv || undefined, noCreatures: noCreatures || undefined, noBalls: noBalls || undefined, instagib: insta || undefined, gungame: gg || undefined, igun: ig || undefined });
+        h.join(room, { map: map || undefined, bots, mode: mode || undefined, unlisted: flags.priv || undefined, noCreatures: flags.noCreatures || undefined, noBalls: flags.noBalls || undefined, instagib: flags.insta || undefined, gungame: flags.gg || undefined, igun: flags.ig || undefined });
 
       } catch { hostBtn.disabled = false; }
 
