@@ -657,6 +657,104 @@ function gunToggle(row: HTMLDivElement, modButtons: ModButton[]): void {
   row.append(ggBtn, igBtn);
 }
 
+/** OFFLINE page - HOST's pickers with no server. A solo match IS a
+ *  hosted match minus the socket, so the page reads identically on
+ *  purpose. Extracted from buildLobbyPanel for the max-lines cap. */
+function buildOfflinePage(tabs: Map<string, HTMLDivElement>, h: LobbyPanelHost, famBtns: { b: HTMLButtonElement; kind: 't2' | 'q3' | 'custom' }[], modButtons: ModButton[]): void {
+// ---- OFFLINE page: HOST's pickers, no server ---------------------
+
+// Same mode/map/bots row layout - a solo match IS a hosted match
+
+// minus the socket, so the page reads identically on purpose.
+
+const soloPage = tabs.get('OFFLINE')!;
+
+const soloLbl = label('OFFLINE MATCH');
+
+const soloModeRow = field('MODE');
+
+const soloModeSel = document.createElement('select');
+
+soloModeSel.className = 'lb-input';
+
+soloModeSel.style.display = 'none';
+
+keepSelect(soloModeSel, 'fps-mode');
+soloModeRow.append(soloModeSel);
+
+// Solo modes ride a second row - bot-mode picks stay a team-mode ramp.
+const soloModeBtns = modeToggleRow(soloModeSel, new Set(['', 'flagrun', 'classic']));
+
+const soloFamRow = famToggles(h, famBtns);
+
+gateToggles(soloFamRow);
+
+instaToggle(soloFamRow, modButtons);
+
+gunToggle(soloFamRow, modButtons);
+
+const { select: soloMapSel, thumb: soloThumb, live: soloLive } = mapPicker(h);
+keepSelect(soloMapSel, 'fps-solo-map');
+
+// Hidden store - the scrollable list beside the preview is the UI.
+
+soloMapSel.style.display = 'none';
+
+const soloBotsRow = field('BOTS');
+
+const soloBotsIn = document.createElement('input');
+
+soloBotsIn.type = 'number';
+
+soloBotsIn.min = '0'; soloBotsIn.max = '24';
+
+soloBotsIn.placeholder = 'map default';
+
+soloBotsIn.className = 'lb-input';
+
+soloBotsIn.style.cssText = 'width:110px;text-align:right;';
+
+keepNumber(soloBotsIn, 'fps-solo-bots');
+soloBotsIn.addEventListener('keydown', (e): void => e.stopPropagation());
+
+soloBotsRow.append(soloBotsIn);
+
+const soloBtn = btn('PLAY');
+
+soloBtn.style.cssText = 'width:100%;margin-top:6px;border-color:rgb(var(--ui-accent-rgb) / 0.4);';
+
+soloBtn.addEventListener('click', (): void => {
+
+  const bots = soloBotsIn.value === '' ? undefined : Math.max(0, Math.min(24, Number(soloBotsIn.value) || 0));
+
+  playOffline(soloModeSel.value, soloMapSel.value, bots);
+
+});
+
+h.bindSoloSelects(soloModeSel, soloMapSel);
+
+// Two-column pick: scrollable map list left, preview + knobs right -
+
+// the old one-column layout let the 4:3 thumb push BOTS off-screen.
+
+const soloBody = document.createElement('div');
+
+soloBody.style.cssText = 'display:flex;gap:8px;align-items:flex-start;';
+
+const soloRight = document.createElement('div');
+
+soloRight.style.cssText = 'flex:1;min-width:0;';
+
+soloThumb.style.marginTop = '0';
+
+soloRight.append(soloThumb, soloLive, soloBotsRow, soloBtn);
+
+soloBody.append(mapListBox(soloMapSel), soloRight);
+
+soloPage.append(soloLbl, soloModeRow, soloModeBtns, soloFamRow, soloBody);
+
+}
+
 export function buildLobbyPanel(h: LobbyPanelHost): LobbyPanelEls {
 
 
@@ -1213,98 +1311,7 @@ export function buildLobbyPanel(h: LobbyPanelHost): LobbyPanelEls {
 
     tabs.get('HOST')!.append(hostLbl, nameRow, modeRow, modeBtns, famRow, hostBody);
 
-    // ---- OFFLINE page: HOST's pickers, no server ---------------------
-
-    // Same mode/map/bots row layout - a solo match IS a hosted match
-
-    // minus the socket, so the page reads identically on purpose.
-
-    const soloPage = tabs.get('OFFLINE')!;
-
-    const soloLbl = label('OFFLINE MATCH');
-
-    const soloModeRow = field('MODE');
-
-    const soloModeSel = document.createElement('select');
-
-    soloModeSel.className = 'lb-input';
-
-    soloModeSel.style.display = 'none';
-
-    keepSelect(soloModeSel, 'fps-mode');
-    soloModeRow.append(soloModeSel);
-
-    // Solo modes ride a second row - bot-mode picks stay a team-mode ramp.
-    const soloModeBtns = modeToggleRow(soloModeSel, new Set(['', 'flagrun', 'classic']));
-
-    const soloFamRow = famToggles(h, famBtns);
-
-    gateToggles(soloFamRow);
-
-    instaToggle(soloFamRow, modButtons);
-
-    gunToggle(soloFamRow, modButtons);
-
-    const { select: soloMapSel, thumb: soloThumb, live: soloLive } = mapPicker(h);
-    keepSelect(soloMapSel, 'fps-solo-map');
-
-    // Hidden store - the scrollable list beside the preview is the UI.
-
-    soloMapSel.style.display = 'none';
-
-    const soloBotsRow = field('BOTS');
-
-    const soloBotsIn = document.createElement('input');
-
-    soloBotsIn.type = 'number';
-
-    soloBotsIn.min = '0'; soloBotsIn.max = '24';
-
-    soloBotsIn.placeholder = 'map default';
-
-    soloBotsIn.className = 'lb-input';
-
-    soloBotsIn.style.cssText = 'width:110px;text-align:right;';
-
-    keepNumber(soloBotsIn, 'fps-solo-bots');
-    soloBotsIn.addEventListener('keydown', (e): void => e.stopPropagation());
-
-    soloBotsRow.append(soloBotsIn);
-
-    const soloBtn = btn('PLAY');
-
-    soloBtn.style.cssText = 'width:100%;margin-top:6px;border-color:rgb(var(--ui-accent-rgb) / 0.4);';
-
-    soloBtn.addEventListener('click', (): void => {
-
-      const bots = soloBotsIn.value === '' ? undefined : Math.max(0, Math.min(24, Number(soloBotsIn.value) || 0));
-
-      playOffline(soloModeSel.value, soloMapSel.value, bots);
-
-    });
-
-    h.bindSoloSelects(soloModeSel, soloMapSel);
-
-    // Two-column pick: scrollable map list left, preview + knobs right -
-
-    // the old one-column layout let the 4:3 thumb push BOTS off-screen.
-
-    const soloBody = document.createElement('div');
-
-    soloBody.style.cssText = 'display:flex;gap:8px;align-items:flex-start;';
-
-    const soloRight = document.createElement('div');
-
-    soloRight.style.cssText = 'flex:1;min-width:0;';
-
-    soloThumb.style.marginTop = '0';
-
-    soloRight.append(soloThumb, soloLive, soloBotsRow, soloBtn);
-
-    soloBody.append(mapListBox(soloMapSel), soloRight);
-
-    soloPage.append(soloLbl, soloModeRow, soloModeBtns, soloFamRow, soloBody);
-
+    buildOfflinePage(tabs, h, famBtns, modButtons);
     if (tabs.has('LAN')) {tabs.get('LAN')!.append(p2pRow, p2pBtns, lobLbl, lobRows);}
 
 
