@@ -100,7 +100,13 @@ export function bakeDeathParts(model: THREE.Group, parts: GibPart[]): { geo: THR
     // weld before normals so chunks aren't ~3× their real vert count.
     let g: THREE.BufferGeometry = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.BufferAttribute(verts, 3));
-    g = mergeVertices(g);
+    const welded = mergeVertices(g);
+    // mergeVertices returns a NEW geometry - the un-welded input is
+    // orphaned here and was never disposed: one raw BufferGeometry
+    // leaked per body part per kill, ~10/sec in a busy match (the
+    // long-soak heap climb, 158MB -> 1GB in 20min).
+    g.dispose();
+    g = welded;
     g.computeVertexNormals();
     g.computeBoundingSphere();
     const c = g.boundingSphere!.center.clone();
