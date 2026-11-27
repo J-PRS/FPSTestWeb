@@ -137,3 +137,41 @@ Verified mechanics:
   The silent-exit itself is debt worth its own look.
 
 Full suite after the leg: 803/803 green. Client census 205 -> ~193.
+
+## 2026-11-27 night addendum - the burn endgame (census 562 -> 43)
+
+~55 files ratchet-locked across the day, including the razor's razor:
+blastForce (kb-echo ledger + splash prediction chain) module-hoisted with
+deps/hooks threaded verbatim. combat cluster, gameLoop frame pipeline,
+NetworkManager/lobby chain, parity ledger, projCollide arbitration,
+main.ts boot bosses (connectPhase 47, init 46), PlayerModel complexity
+cluster (15 -> 4), bots/index, deployables, impact (spawnImpactEffect 36),
+remotes.ts whole-file, voxels, netCrawlers, vfx, VideoRecorder, sfx/world,
+botKill/botFire, scans/gen/heightmap/minimap, sweep, CoolShotsPanel,
+remoteFelt/demoPlaybackAudit tests, gunlab complexity trio.
+
+New lessons (ledgered in corrections.md):
+- exec heredoc scripts over ~8KB silently truncate - write python scripts
+  with the write tool into _scratch/ then run them.
+- Brace-matching extractors must scan paren-depth to the body brace -
+  TS signatures carry type literals with braces (blasthoist mangled
+  blastForce; restored from git, replayed, fixed the matcher).
+- Redundant-param elimination beats object-bundling in hot paths
+  (remoteMoveAudio speed, splashRemoteFeedback dist - both derivable).
+- Regex call-site conversion is the recurring hazard class - one test
+  lost its 5th arg; grep callers after every scripted conversion.
+
+What remains (43 warnings) - all heavy or judgment items:
+- lobbyPanel buildLobbyPanel 344 lines: per-tab page builder extraction,
+  user-facing assembly, ~1h careful work.
+- File-length bosses x4 needing module splits (playerModelMerge pattern):
+  gunlab.ts 1242, maplab.ts 1208, main.ts 1117, terrainShaders 1012.
+- gunlab/previews mkLineup 204 + ballmats 205 + complexity 18: lab
+  tooling monster closures.
+- maplab paintRail 236 lines + complexity 21.
+- promise-no-nesting x5 (PlayerModel x2, main x3): async load pipeline
+  restructuring, marginal value for the risk.
+- combat.ts import no-cycle x2: architectural, needs the cycle mapped.
+- oxlint max-lines-per-function counts closure bodies toward the
+  enclosing function - inner-function extraction INFLATES it; module-
+  level hoisting with explicit state params is the working pattern.
