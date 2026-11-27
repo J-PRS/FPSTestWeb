@@ -117,6 +117,7 @@ export async function submitDemo(buf: ArrayBuffer, challenge?: Challenge | null)
   };
   seen.add(key);
   appendFileSync(BOARD, `${JSON.stringify(entry)}\n`);
+  boardDirty = true; // declared below - hoisted let, append always runs after module init
   logger.info('Leaderboard ranked', { player, kills, matchId });
   return { ok: true, verdict: 'ranked', entry };
 }
@@ -145,23 +146,34 @@ async function verifySoloSubmission(demo: ReturnType<typeof deserializeDemo>, ch
 }
 
 // Board: best entry per player per mode, kills desc then accuracy desc.
-export function board(mode?: string): BoardEntry[] {
-  if (!existsSync(BOARD)) { return []; }
-  const best = new Map<string, BoardEntry>();
-  for (const line of readFileSync(BOARD, 'utf8').split('\n')) {
-    if (!line.trim()) { continue; }
-    try {
-      const e = JSON.parse(line) as BoardEntry;
-      if (!e.ok) { continue; }
-      if (mode && e.mode !== mode) { continue; }
-      const cur = best.get(`${e.mode}|${e.player}`);
-      const acc = (x: BoardEntry): number => (x.shots > 0 ? x.kills / x.shots : 0);
-      if (!cur || e.kills > cur.kills || (e.kills === cur.kills && acc(e) > acc(cur))) {
-        best.set(`${e.mode}|${e.player}`, e);
-      }
-    } catch { /* skip corrupt lines */ }
+// The jsonl is append-only and every write funnels through submitDemo,
+// so the parsed best-map is coherent until the next append - re-reading
+// the whole file per request was 1.5% of load-test CPU and grows with
+// history (cpuprof 2026-11-27).
+let boardDirty = true;
+const bestCache = new Map<string, BoardEntry>();
+function rebuildBest(): void {
+  bestCache.clear();
+  if (existsSync(BOARD)) {
+    for (const line of readFileSync(BOARD, 'utf8').split('\n')) {
+      if (!line.trim()) { continue; }
+      try {
+        const e = JSON.parse(line) as BoardEntry;
+        if (!e.ok) { continue; }
+        const cur = bestCache.get(`${e.mode}|${e.player}`);
+        const acc = (x: BoardEntry): number => (x.shots > 0 ? x.kills / x.shots : 0);
+        if (!cur || e.kills > cur.kills || (e.kills === cur.kills && acc(e) > acc(cur))) {
+          bestCache.set(`${e.mode}|${e.player}`, e);
+        }
+      } catch { /* skip corrupt lines */ }
+    }
   }
-  return [...best.values()]
+  boardDirty = false;
+}
+export function board(mode?: string): BoardEntry[] {
+  if (boardDirty) { rebuildBest(); }
+  return [...bestCache.values()]
+    .filter((e) => !mode || e.mode === mode)
     .toSorted((a, b) => b.kills - a.kills || b.shots - a.shots)
     .slice(0, 50);
 }
