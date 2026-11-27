@@ -361,15 +361,22 @@ export class DemoRecorder implements IProjectileEventRecorder, ITargetEventRecor
     return false;
   }
 
+  private static framePosVelSame(last: DemoFrame, p: IPlayerDataProvider): boolean {
+    return last.posX === p.posX && last.posY === p.posY && last.posZ === p.posZ &&
+      last.velX === p.velX && last.velY === p.velY && last.velZ === p.velZ &&
+      last.yaw === p.yaw && last.pitch === p.pitch;
+  }
+
+  private static frameInputSame(last: DemoFrame, i: IInputProvider): boolean {
+    return last.inputFlags === i.inputFlags &&
+      last.mouseDeltaX === i.mouseDeltaX && last.mouseDeltaY === i.mouseDeltaY &&
+      last.jetpackFlags === i.jetpackFlags && last.jetpackFuel === i.jetpackFuel;
+  }
+
   /** Bit-exact change test for the local dead-reckon skip - any field
    *  that differs (including under future physics like drag) forces a write. */
   private static frameIdentical(last: DemoFrame, p: IPlayerDataProvider, i: IInputProvider): boolean {
-    return last.posX === p.posX && last.posY === p.posY && last.posZ === p.posZ &&
-      last.velX === p.velX && last.velY === p.velY && last.velZ === p.velZ &&
-      last.yaw === p.yaw && last.pitch === p.pitch &&
-      last.inputFlags === i.inputFlags &&
-      last.mouseDeltaX === i.mouseDeltaX && last.mouseDeltaY === i.mouseDeltaY &&
-      last.jetpackFlags === i.jetpackFlags && last.jetpackFuel === i.jetpackFuel &&
+    return DemoRecorder.framePosVelSame(last, p) && DemoRecorder.frameInputSame(last, i) &&
       last.weaponType === p.weaponType &&
       last.health === p.health && last.armor === p.armor;
   }
