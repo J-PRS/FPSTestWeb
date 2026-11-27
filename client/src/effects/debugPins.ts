@@ -97,16 +97,7 @@ export function dropDebugPin(owner: object, p: { x: number; y: number; z: number
   liveOwners.add(owner);
   const step = Math.hypot(dx, dy, dz);
   const acc = (distAcc.get(owner) ?? 0) + step;
-  // Angle since last pin: compare this step's direction with the
-  // previous step's and accumulate the turn.
-  const ld = lastDir.get(owner);
-  let ang = angAcc.get(owner) ?? 0;
-  if (step > 1e-4 && ld) {
-    const dot = (dx * ld.x + dy * ld.y + dz * ld.z) / (step * Math.hypot(ld.x, ld.y, ld.z));
-    ang += Math.acos(Math.min(1, Math.max(-1, dot)));
-  }
-  if (step > 1e-4) {lastDir.set(owner, { x: dx, y: dy, z: dz });}
-  angAcc.set(owner, ang);
+  const ang = turnAngle(owner, dx, dy, dz, step);
   if (acc < spacingM && ang < ANG_MAX) {distAcc.set(owner, acc); return;}
   // Angle trigger ignores overshoot-carry (a bend isn't distance);
   // distance trigger keeps the remainder so spacing stays exact.
@@ -117,25 +108,43 @@ export function dropDebugPin(owner: object, p: { x: number; y: number; z: number
   const pin = { x: p.x, y: p.y, z: p.z, t: now, ev };
   pins.push(pin);
   const prev = lastPin.get(owner);
-  if (prev) {
-    if (conns.length >= MAX_PINS) {conns.shift();}
-    const conn: Conn = { x1: prev.x, y1: prev.y, z1: prev.z, x2: pin.x, y2: pin.y, z2: pin.z, t: now };
-    conns.push(conn);
-    let chain = connChains.get(owner);
-    if (!chain) {chain = []; connChains.set(owner, chain);}
-    chain.push(conn);
-    if (chain.length > 64) {chain.shift();}
-    chainOwners.add(owner);
-    wposDiag.conns += 1;
-    const d = Math.hypot(pin.x - prev.x, pin.y - prev.y, pin.z - prev.z);
-    const bad = connIsBad(owner, prev, pin, d);
-    if (bad) {
-      conn.bad = true;
-      wposDiag.bad += 1;
-      if (d > wposDiag.worst) {wposDiag.worst = Math.round(d);}
-    }
-  }
+  if (prev) {linkConn(owner, prev, pin, now);}
   lastPin.set(owner, pin);
+}
+
+/** Angle since last pin: compare this step's direction with the
+ *  previous step's and accumulate the turn. Returns the running total. */
+function turnAngle(owner: object, dx: number, dy: number, dz: number, step: number): number {
+  const ld = lastDir.get(owner);
+  let ang = angAcc.get(owner) ?? 0;
+  if (step > 1e-4 && ld) {
+    const dot = (dx * ld.x + dy * ld.y + dz * ld.z) / (step * Math.hypot(ld.x, ld.y, ld.z));
+    ang += Math.acos(Math.min(1, Math.max(-1, dot)));
+  }
+  if (step > 1e-4) {lastDir.set(owner, { x: dx, y: dy, z: dz });}
+  angAcc.set(owner, ang);
+  return ang;
+}
+
+/** Record the connector from the previous pin: ring slot, per-owner
+ *  chain, discontinuity classification + diag counters. */
+function linkConn(owner: object, prev: Pin, pin: Pin, now: number): void {
+  if (conns.length >= MAX_PINS) {conns.shift();}
+  const conn: Conn = { x1: prev.x, y1: prev.y, z1: prev.z, x2: pin.x, y2: pin.y, z2: pin.z, t: now };
+  conns.push(conn);
+  let chain = connChains.get(owner);
+  if (!chain) {chain = []; connChains.set(owner, chain);}
+  chain.push(conn);
+  if (chain.length > 64) {chain.shift();}
+  chainOwners.add(owner);
+  wposDiag.conns += 1;
+  const d = Math.hypot(pin.x - prev.x, pin.y - prev.y, pin.z - prev.z);
+  const bad = connIsBad(owner, prev, pin, d);
+  if (bad) {
+    conn.bad = true;
+    wposDiag.bad += 1;
+    if (d > wposDiag.worst) {wposDiag.worst = Math.round(d);}
+  }
 }
 
 /** conn.bad = this segment renders NOTHING (no line, no quad) - it's a
