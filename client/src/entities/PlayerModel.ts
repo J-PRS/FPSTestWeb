@@ -226,6 +226,60 @@ export type { AnimationState } from './playerClips.js';
 
 export type PlayerModelVariant = 'robot' | 'mannequin' | 'knight' | 'scifisoldier' | 'cybersoldier' | 'vexa' | 'polyart' | 'brute' | 'juggernaut' | 'juggernaut_og' | 'juggernaut_brick' | 'juggernaut_wedge' | 'juggernaut_bld' | 'juggernaut_kit' | 'juggernaut_scp' | 'juggernaut_shell' | 'light_scp' | 'light_plate' | 'light_brick' | 'light_shell' | 'dreadnought' | 'brawler' | 'scout';
 
+/** Merge scope: deepest common ancestor chain of the atlas parts plus
+ *  the consumed set. A part whose chain contains an ANIMATED node
+ *  strictly between it and the anchor stays split - its transform
+ *  isn't constant. Which parts merge is per-instance state (blocked
+ *  parents), but the merged OUTPUT is identical per variant. */
+function resolveMergeScope(animations: THREE.AnimationClip[], parts: THREE.SkinnedMesh[]): { anchor: THREE.Object3D; consumed: Set<THREE.SkinnedMesh> } | null {
+  const animated = new Set<string>();
+  for (const clip of animations) {
+    for (const t of clip.tracks) {animated.add(t.name.split('.')[0]!);}
+  }
+  // Deepest common ancestor - first part's chain, intersected in order.
+  let anchor: THREE.Object3D | null = null;
+  const chains = parts.map((sm): THREE.Object3D[] => {
+    const c: THREE.Object3D[] = [];
+    for (let p: THREE.Object3D | null = sm.parent; p; p = p.parent) {c.unshift(p);}
+    return c;
+  });
+  const first = chains[0]!;
+  for (let i = 0; i < first.length; i += 1) {
+    if (chains.every((c): boolean => c[i] === first[i])) {anchor = first[i]!;} else {break;}
+  }
+  if (!anchor) {return null;}
+  const consumed = new Set<THREE.SkinnedMesh>();
+  for (const sm of parts) {
+    let blocked = false;
+    for (let p: THREE.Object3D | null = sm.parent; p && p !== anchor; p = p.parent) {
+      if (animated.has(p.name)) {blocked = true; break;}
+    }
+    if (!blocked) {consumed.add(sm);}
+  }
+  return { anchor, consumed };
+}
+
+/** Texture-sheet path: the bake shipped {v}.webp (ao-albedo+wear) and
+ *  {v}_fx.webp (grime/edge/tint) on the geometry's userData - pin them
+ *  where enhanceWeaponMaterial's hooks already look. Absent = vertex
+ *  attrs carry everything, nothing changes. */
+function pinSheetTextures(mat: THREE.MeshLambertMaterial, merged: THREE.BufferGeometry): void {
+  const aoT = merged.userData.__aoTex as THREE.Texture | null | undefined;
+  const fxT = merged.userData.__fxTex as THREE.Texture | null | undefined;
+  if (!aoT) {return;}
+  mat.map = aoT; // AO-modulated albedo replaces the vertex color
+  mat.userData.__wearTex = aoT; // wear lives in .a
+  mat.userData.__grimeTex = fxT ?? null; // grime R + edge G + tint B
+  merged.userData.__keepUv = true;
+}
+
+function pickAtlasMaterial(parts: THREE.SkinnedMesh[]): THREE.Material {
+  if (!ATLAS_BLACK) {return (parts[0]!.material as THREE.Material).clone();}
+  return ATLAS_BLACK_LIT
+    ? new THREE.MeshStandardMaterial({ color: 0x33_33_33, roughness: 1, metalness: 0, name: 'atlas-black' })
+    : new THREE.MeshBasicMaterial({ color: 0x00_00_00, name: 'atlas-black' });
+}
+
 function logModelBox(size: THREE.Vector3, min: THREE.Vector3, max: THREE.Vector3): void {
   logger.debug(`Model bounding box: size=(${size.x.toFixed(2)},${size.y.toFixed(2)},${size.z.toFixed(2)}) min=(${min.x.toFixed(2)},${min.y.toFixed(2)},${min.z.toFixed(2)}) max=(${max.x.toFixed(2)},${max.y.toFixed(2)},${max.z.toFixed(2)})`);
 }
@@ -775,39 +829,13 @@ export class PlayerModel {
     // ?noatlas - debug bypass: keep per-part skinned draws to isolate
     // merge regressions (invisible-bodies class) without a revert.
     if (parts.length < 2 || !this.model || globalThis.location?.search.includes('noatlas')) {return;}
-    const animated = new Set<string>();
-    for (const clip of animations) {
-      for (const t of clip.tracks) {animated.add(t.name.split('.')[0]!);}
-    }
     this.model.updateMatrixWorld(true);
-    // Deepest common ancestor - first part's chain, intersected in order.
-    let anchor: THREE.Object3D | null = null;
-    {
-      const chains = parts.map((sm): THREE.Object3D[] => {
-        const c: THREE.Object3D[] = [];
-        for (let p: THREE.Object3D | null = sm.parent; p; p = p.parent) {c.unshift(p);}
-        return c;
-      });
-      const first = chains[0]!;
-      for (let i = 0; i < first.length; i += 1) {
-        if (chains.every((c): boolean => c[i] === first[i])) {anchor = first[i]!;} else {break;}
-      }
-    }
-    if (!anchor) {return;}
+    const scope = resolveMergeScope(animations, parts);
+    if (!scope) {return;}
+    const {anchor, consumed} = scope;
     const A = anchor.matrixWorld.clone();
     const Ainv = A.clone().invert();
-    const consumed = new Set<THREE.SkinnedMesh>();
     const T = new THREE.Matrix4();
-    // Which parts merge is per-instance state (blocked parents), but the
-    // merged OUTPUT is identical per variant - the cache key just needs
-    // the same bake inputs, and the consumed set is computed either way.
-    for (const sm of parts) {
-      let blocked = false;
-      for (let p: THREE.Object3D | null = sm.parent; p && p !== anchor; p = p.parent) {
-        if (animated.has(p.name)) {blocked = true; break;}
-      }
-      if (!blocked) {consumed.add(sm);}
-    }
     let merged = _atlasGeoCache.get(this.variant)?.clone();
     if (merged) {this.ownedBodyGeos.push(merged);} // the clone is ours; the cache original is not
     if (!merged) {
@@ -817,14 +845,7 @@ export class PlayerModel {
     const cached = _atlasGeoCache.get(this.variant)!;
     merged.userData.authColor = cached.userData.authColor;
     merged.userData.tintMask = cached.userData.tintMask;
-    let mmMat: THREE.Material;
-    if (ATLAS_BLACK) {
-      mmMat = ATLAS_BLACK_LIT
-        ? new THREE.MeshStandardMaterial({ color: 0x33_33_33, roughness: 1, metalness: 0, name: 'atlas-black' })
-        : new THREE.MeshBasicMaterial({ color: 0x00_00_00, name: 'atlas-black' });
-    } else {
-      mmMat = (parts[0]!.material as THREE.Material).clone();
-    }
+    const mmMat = pickAtlasMaterial(parts);
     const mm = new THREE.SkinnedMesh(merged, mmMat);
     if (ATLAS_BLACK) {this.mats.extraRim.push(mm.material as THREE.Material);} // rim/fresnel patch reach
     if (ATLAS_BLACK && mm.material instanceof THREE.MeshStandardMaterial) {this.mats.adopt(mm.material);} // damageFlash reach
@@ -845,15 +866,7 @@ export class PlayerModel {
     // {v}_fx.webp (grime/edge/tint) on the geometry's userData - pin them
     // where enhanceWeaponMaterial's hooks already look. Absent = vertex
     // attrs carry everything, nothing changes.
-    const mat = mm.material as THREE.MeshLambertMaterial;
-    const aoT = merged.userData.__aoTex as THREE.Texture | null | undefined;
-    const fxT = merged.userData.__fxTex as THREE.Texture | null | undefined;
-    if (aoT) {
-      mat.map = aoT; // AO-modulated albedo replaces the vertex color
-      mat.userData.__wearTex = aoT; // wear lives in .a
-      mat.userData.__grimeTex = fxT ?? null; // grime R + edge G + tint B
-      merged.userData.__keepUv = true;
-    }
+    pinSheetTextures(mm.material as THREE.MeshLambertMaterial, merged);
     // Wear bake already ran inside the geo-cache build - the cached
     // clone carries it; per-model cost is just the material hook.
     // ATLAS_BLACK skips it too - its fbm wear/grime is the granite speckle.
