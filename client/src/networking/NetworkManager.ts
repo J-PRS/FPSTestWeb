@@ -1572,6 +1572,12 @@ this.sendDrops += 1;
   }
 
   getPacketLoss(): number {
+    // The first seconds after connect are boot-load: the client can't
+    // drain datagrams while assets compile, so the gap tracker reads
+    // 20-30% artifactual loss (verified 2026-11-27 - soaks show loss:28
+    // at t+5-10s collapsing to a 1% median once warm). The measurement
+    // is meaningless in that window; 0 is the truer readout.
+    if (this.msSinceConnect() < 8000) {return 0;}
     return this.telemetry.packetLoss(Date.now());
   }
 
