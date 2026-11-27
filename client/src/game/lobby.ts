@@ -12,6 +12,12 @@ import { buildLobbyPanel , type LobbyPanelEls } from './lobbyPanel.js';
 import { urlParams, writeJoinSpec } from '../core/params.js';
 import { settings } from '../core/settings.js';
 import { Logger } from '../core/Logger.js';
+import type { SwitchRoomOpts } from '../networking/NetworkManager.js';
+
+/** Room-creation hints shared by join/quickJoin/switchRoom - one object
+ *  shape instead of two different positional orderings (quickJoin's
+ *  unlisted-less order vs join's was a caller trap). */
+export type JoinHints = Omit<SwitchRoomOpts, 'room'>;
 
 const modesOf = (m: { modes: string[]; mode?: string }): string[] => {
   if (m.modes.length > 0) {return m.modes;}
@@ -70,11 +76,11 @@ export interface LobbyDeps {
   listMaps(): Promise<MapRow[]>;
   /** GET /join?mode&map&bots - server picks the emptiest live match
    *  fitting the request (or spins a fresh room from the map spec). */
-  quickJoin(mode: string, map?: string, bots?: number, noCreatures?: boolean, noBalls?: boolean, instagib?: boolean, gungame?: boolean, igun?: boolean): Promise<{ room: string }>;
+  quickJoin(mode: string, hints?: JoinHints): Promise<{ room: string }>;
   /** In-place room hop over the live socket - false when there's no
    *  connection (caller reloads instead). map/bots/mode are creation
    *  hints for a room that doesn't exist yet. */
-  switchRoom?(name: string, map?: string, bots?: number, mode?: string, unlisted?: boolean, noCreatures?: boolean, noBalls?: boolean, instagib?: boolean, gungame?: boolean, igun?: boolean): boolean;
+  switchRoom?(o: SwitchRoomOpts): boolean;
   /** /maps/thumbs/<name>.png - pre-rendered vantage shot for the MAP
    *  picker preview. Absent → no preview panel. */
   mapThumbUrl?(name: string): string;
@@ -440,7 +446,8 @@ export class Lobby {
     if (bots > 0) {meta.append(mk(`(${bots})`, 'lb-bots'));}
   }
 
-  join(name: string, map?: string, bots?: number, mode?: string, unlisted?: boolean, noCreatures?: boolean, noBalls?: boolean, instagib?: boolean, gungame?: boolean, igun?: boolean): void {
+  join(name: string, hints: JoinHints = {}): void {
+    const { map, bots, mode, unlisted, noCreatures, noBalls, instagib, gungame, igun } = hints;
     // Already there - a reload would boot us into the same seat anyway.
     // Offline solo has no room, so 'default' is a real join target.
     if (name === this.currentRoom() && this.online()) {return;}
@@ -464,7 +471,7 @@ export class Lobby {
     for (const k of ['room', 'p2p', 'lobby', 'map', 'bots', 'mode', 'unlisted', 'solo', 'nocreatures', 'noballs', 'instagib', 'gungame', 'igun']) {q.delete(k);}
     const href = `/s/${encodeURIComponent(name)}${q.size > 0 ? `?${q}` : ''}`;
     // Live socket: hop in place - the gameState rebuild does the rest.
-    if (this.deps.switchRoom?.(name, map, bots, mode, unlisted, noCreatures, noBalls, instagib, gungame, igun)) {
+    if (this.deps.switchRoom?.({ room: name, map, bots, mode, unlisted, noCreatures, noBalls, instagib, gungame, igun })) {
       history.replaceState(null, '', href);
       return;
     }

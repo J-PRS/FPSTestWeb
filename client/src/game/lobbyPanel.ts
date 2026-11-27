@@ -4,7 +4,7 @@ import { urlParams, isDevHost, P2P_ENABLED } from '../core/params.js';
 
 import { liveMapThumb } from './liveMapThumb.js';
 
-import type { LobbyDeps } from './lobby.js';
+import type { LobbyDeps, JoinHints } from './lobby.js';
 
     const hostBtn = btn('PLAY');
 
@@ -30,7 +30,7 @@ export interface LobbyPanelHost {
 
   toggleMapFam(kind: 't2' | 'q3' | 'custom'): void;
 
-  join(name: string, map?: string, bots?: number, mode?: string, unlisted?: boolean, noCreatures?: boolean, noBalls?: boolean, instagib?: boolean, gungame?: boolean, igun?: boolean): void;
+  join(name: string, hints?: JoinHints): void;
 
   /** SOLO page's pickers - Lobby refills them from the same map list as
 
@@ -944,9 +944,9 @@ export function buildLobbyPanel(h: LobbyPanelHost): LobbyPanelEls {
 
         // land in someone's public match instead of creating ours.
 
-        const room = named || (priv ? `room-${Math.random().toString(36).slice(2, 8)}` : (await h.deps.quickJoin(mode, map || undefined, bots, noCreatures, noBalls, insta, gg, ig)).room);
+        const room = named || (priv ? `room-${Math.random().toString(36).slice(2, 8)}` : (await h.deps.quickJoin(mode, { map: map || undefined, bots, noCreatures, noBalls, instagib: insta, gungame: gg, igun: ig })).room);
 
-        h.join(room, map || undefined, bots, mode || undefined, priv || undefined, noCreatures || undefined, noBalls || undefined, insta || undefined, gg || undefined, ig || undefined);
+        h.join(room, { map: map || undefined, bots, mode: mode || undefined, unlisted: priv || undefined, noCreatures: noCreatures || undefined, noBalls: noBalls || undefined, instagib: insta || undefined, gungame: gg || undefined, igun: ig || undefined });
 
       } catch { hostBtn.disabled = false; }
 
@@ -1014,7 +1014,7 @@ export function buildLobbyPanel(h: LobbyPanelHost): LobbyPanelEls {
 
       const bots = botsInput.value === '' ? undefined : Math.max(0, Math.min(24, Number(botsInput.value) || 0));
 
-      h.join(v, map, bots, mode);
+      h.join(v, { map, bots, mode });
 
     };
 

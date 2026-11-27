@@ -78,6 +78,41 @@ export interface RemotePlayerState {
  * Network manager - owns the transport (WebSocketConnection) directly.
  * One transport, one protocol layer; the binary codec lives in shared/wire.ts.
  */
+/** Creation hints for the join handshake: explicit url param wins,
+ *  then the persisted join-spec - NOT fps-mode, which is the solo
+ *  tab's pick and mustn't leak into room mints (lobby ANY bug). */
+function joinCreationHints(): { room?: string; mode?: string; map?: string; bots?: number;
+  unlisted?: boolean; noCreatures?: boolean; noBalls?: boolean;
+  instagib?: boolean; gungame?: boolean; igun?: boolean } {
+  return {
+    room: urlParams.room ?? undefined,
+    mode: urlParams.get('mode') ?? readJoinSpec().mode,
+    map: urlParams.map ?? readJoinSpec().map,
+    bots: urlParams.bots ?? readJoinSpec().bots,
+    unlisted: urlParams.unlisted || undefined,
+    noCreatures: urlParams.noCreatures || undefined,
+    noBalls: urlParams.noBalls || undefined,
+    instagib: urlParams.instagib || readJoinSpec().instagib || undefined,
+    gungame: urlParams.gungame || readJoinSpec().gungame || undefined,
+    igun: urlParams.igun || readJoinSpec().igun || undefined,
+  };
+}
+
+/** Room-hop options - the wire switchRoom fields, object-shaped so the
+ *  lobby chain reads as named picks instead of ten positional holes. */
+export interface SwitchRoomOpts {
+  room: string;
+  map?: string;
+  bots?: number;
+  mode?: string;
+  unlisted?: boolean;
+  noCreatures?: boolean;
+  noBalls?: boolean;
+  instagib?: boolean;
+  gungame?: boolean;
+  igun?: boolean;
+}
+
 export class NetworkManager {
   private ws: GameTransport | null = null;
   private localPlayerId: string;
@@ -99,11 +134,13 @@ export class NetworkManager {
   joinSkill: (() => string) | null = null;
   /** REMOTE players only - local player is never stored here */
   private players: Map<string, RemotePlayerState> = new Map();
+  // oxlint-disable-next-line max-params -- wire-event signature, mandated by the hit payload
   public onPlayerHit: ((shooterId: string, targetId: string, damage: number, health: number, armor?: number, predicted?: boolean, shotId?: string) => void) | null = null;
   public onPlayerKill: ((shooterId: string, targetId: string, k: { weapon?: number; air?: number; steal?: boolean; at?: { x: number; y: number; z: number } }) => void) | null = null;
   public onPlayerRespawn: ((playerId: string, position: { x: number; y: number; z: number }, rotation: { yaw: number; pitch: number }, armorClass?: string) => void) | null = null;
   public onPlayerJump: ((playerId: string, position: { x: number; y: number; z: number }) => void) | null = null;
   public onPlayerJetpack: ((playerId: string, position: { x: number; y: number; z: number }) => void) | null = null;
+  // oxlint-disable-next-line max-params -- wire-event signature, mandated by the spawn payload
   public onProjectileCreated: ((projectileId: string, ownerId: string, position: { x: number; y: number; z: number }, velocity: { x: number; y: number; z: number }, weaponType?: number, shotId?: string, pellet?: number, age?: number, t?: number, variant?: number, bloomSeq?: number) => void) | null = null;
   /** Server refused a claim - `health` is the authoritative resync value
    *  (rejected predicted self-splash leaves client health divergent). */
@@ -601,19 +638,7 @@ export class NetworkManager {
       // We own a session veil - hold the body off-spawn until the
       // veil-drop sends 'ready' (or the 8s force timer).
       spawnHold: true,
-      room: urlParams.room ?? undefined,
-      // Creation hints: explicit ?mode wins, then the persisted
-      // join-spec - NOT fps-mode, which is the solo tab's pick
-      // and mustn't leak into room mints (lobby ANY bug).
-      mode: urlParams.get('mode') ?? readJoinSpec().mode,
-      map: urlParams.map ?? readJoinSpec().map,
-      bots: urlParams.bots ?? readJoinSpec().bots,
-      unlisted: urlParams.unlisted || undefined,
-      noCreatures: urlParams.noCreatures || undefined,
-      noBalls: urlParams.noBalls || undefined,
-      instagib: urlParams.instagib || readJoinSpec().instagib || undefined,
-      gungame: urlParams.gungame || readJoinSpec().gungame || undefined,
-      igun: urlParams.igun || readJoinSpec().igun || undefined,
+      ...joinCreationHints(),
       // Instagib defaults ride the server's seat() when the joiner never
       // persisted a skill/perk pick - settings.get can't tell unset from
       // default ('dash'/'jumpstart' always answer truthy), so has() is
@@ -1501,9 +1526,9 @@ this.sendDrops += 1;
    *  with a fresh gameState, which the normal (re)connect path rebuilds
    *  from. Returns false when there's no live socket (caller falls back
    *  to a reload join). */
-  switchRoom(room: string, map?: string, bots?: number, mode?: string, unlisted?: boolean, noCreatures?: boolean, noBalls?: boolean, instagib?: boolean, gungame?: boolean, igun?: boolean): boolean {
+  switchRoom(o: SwitchRoomOpts): boolean {
     if (!this.isConnected()) {return false;}
-    this.send({ type: 'switchRoom', room, map, bots, mode, unlisted: unlisted || undefined, noCreatures: noCreatures || undefined, noBalls: noBalls || undefined, instagib: instagib || undefined, gungame: gungame || undefined, igun: igun || undefined });
+    this.send({ type: 'switchRoom', room: o.room, map: o.map, bots: o.bots, mode: o.mode, unlisted: o.unlisted || undefined, noCreatures: o.noCreatures || undefined, noBalls: o.noBalls || undefined, instagib: o.instagib || undefined, gungame: o.gungame || undefined, igun: o.igun || undefined });
     return true;
   }
 
