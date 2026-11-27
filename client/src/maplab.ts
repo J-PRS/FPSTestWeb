@@ -12,7 +12,9 @@ import { meshSurfaceNets, buildDemoGrid } from './maplab/voxels.js';
 import { VoxelMoveSurface } from '../../shared/voxSurface.js';
 import { settings } from './core/settings.js';
 import { isDown } from './core/keybinds.js';
-import { makeVerbs, VERB_TIPS } from './maplab/verbs.js';
+import { VERB_TIPS, createVerbRuntime } from './maplab/verbs.js';
+import { SLIDERS } from './maplab/labTables.js';
+import { PROF, lastRun, swStart } from './maplab/prof.js';
 import { synthField, erode, talusPass, streamPower, drainage, faultPass, glacierPass, smoothPass, flatsPass, DEFAULTS, type GenParams, type Drainage } from './maplab/gen.js';
 
 // Player-facing lab: served on prod too - no isDevHost gate on the entry.
@@ -289,114 +291,7 @@ let loadedMap = '';
 // The bake-chain sims (simrock/simwater/simsand) as buttons - the log
 // persists in state, so sliders keep working and verbs layer on top.
 // Each verb's seed derives from its log position, so replay is exact.
-const VERBS = makeVerbs(state);
-const lastVerbStats: { entry: string; pct: number; cells: number; ms: number }[] = [];
-const verbLogEl = document.createElement('div');
-verbLogEl.style.cssText = 'font:10px monospace;color:#9ab;margin-top:2px;line-height:1.35;white-space:pre-wrap;overflow:hidden;';
-let verbLogHost: HTMLElement | null = null;
-
-// Per-entry post-op snapshots: the replay log re-runs every prior verb
-// on each click - cache i's output so only NEW entries actually compute.
-const verbCache: ({ h: Float32Array; pct: number; cells: number; ms: number } | null)[] = [];
-
-let baseSig = '';
-function applyVerbs(h: Float32Array, N: number): void {
-  lastVerbStats.length = 0;
-  // Snapshots belong to a base field - params/seed/map change makes them
-  // stale (this was why 🎲 params looked dead until F5). Checksum the
-  // field itself so any base difference invalidates, cheaply.
-  let sig = 0;
-  for (let i2 = 0; i2 < N * N; i2 += 997) {sig += h[i2]! * (i2 % 31 + 1);}
-  const sigStr = `${state.map}:${sig.toFixed(3)}`;
-  if (sigStr !== baseSig) { baseSig = sigStr; verbCache.length = 0; redoStack.length = 0; }
-  if (verbCache.length > state.verbs.length) {verbCache.length = state.verbs.length;} // undo/clear truncates
-  // start = first missing snapshot, NOT length - a mid-log hole (disabled
-  // or edited entry) means everything past it recomputes, never crashes.
-  let start = 0;
-  while (start < state.verbs.length && verbCache[start]) {start += 1;}
-  if (start > 0) {h.set(verbCache[start - 1]!.h);}
-  state.verbs.forEach((entry, i) => {
-    if (i < start) {const c = verbCache[i]!; lastVerbStats.push({ entry, pct: c.pct, cells: c.cells, ms: c.ms }); return;}
-    // Disabled entries MUST still snapshot - a hole at i leaves the tail
-    // cache entry valid and its stale field (op included) restores whole.
-    if (entry.startsWith('!')) {
-      lastVerbStats.push({ entry, pct: 0, cells: 0, ms: 0 });
-      verbCache[i] = { h: h.slice(), pct: 0, cells: 0, ms: 0 };
-      return;
-    }
-    // 'op@cx,cz' = brush stroke: run the pass, keep it only inside the
-    // circle, revert everywhere else. Trailing '*k' = strength - after
-    // the pass, blend h toward src by k (works for any verb).
-    const src = h.slice();
-    const t0 = performance.now();
-    const m = entry.match(/^(\w+)(?:@(\d+),(\d+))?(?:\*([\d.]+))?$/);
-    if (!m) {return;}
-    const k = m[4] === undefined ? 1 : Number(m[4]);
-    if (k === 0) {lastVerbStats.push({ entry, pct: 0, cells: 0, ms: 0 }); verbCache[i] = { h: h.slice(), pct: 0, cells: 0, ms: 0 }; return;} // *0 = no-op, don't pay for the pass
-    VERBS[m[1]!]?.(h, N, i);
-    if (m[2] !== undefined) {
-      const cx = Number(m[2]), cz = Number(m[3]), r = 40;
-      for (let z = 0; z < N; z += 1) {
-        for (let x = 0; x < N; x += 1) {
-          const dx = x - cx, dz = z - cz;
-          if (dx * dx + dz * dz > r * r) { h[z * N + x] = src[z * N + x]!; }
-        }
-      }
-    }
-    if (k !== 1) {for (let i2 = 0; i2 < N * N; i2 += 1) {h[i2] = src[i2]! + (h[i2]! - src[i2]!) * k;}}
-    // Two reads: touched% = share of cells that moved at all, avgΔ% =
-    // mean |Δ| - a shallow-but-wide pass and a deep-but-narrow one
-    // separate cleanly.
-    let touched = 0, delta = 0;
-    for (let i2 = 0; i2 < N * N; i2 += 1) {
-      const d = Math.abs(h[i2]! - src[i2]!);
-      if (d > 0) {touched += 1; delta += d;}
-    }
-    const st = { entry, cells: touched / (N * N) * 100, avg: delta / (N * N) * 100 };
-    lastVerbStats.push({ entry: st.entry, pct: st.avg, cells: st.cells, ms: performance.now() - t0 });
-    verbCache[i] = { h: h.slice(), pct: st.avg, cells: st.cells, ms: performance.now() - t0 };
-  });
-  renderVerbLog(); // stats land here, not just on the next paintRail
-}
-
-/** Action log under the verb rows - rendered inside paintRail so the
- *  element isn't orphaned when the rail rebuilds. */
-function renderVerbLog(): void {
-  if (verbLogHost && verbLogEl.parentElement !== verbLogHost) {verbLogHost.append(verbLogEl);}
-  // Rows with a strength input per entry - editing writes `op*k` back
-  // into the log and replays, so any past action can be dialed down/up.
-  verbLogEl.replaceChildren();
-  lastVerbStats.forEach((s, i) => {
-    const row = document.createElement('div');
-    const off = s.entry.startsWith('!');
-    const k = s.entry.match(/\*([\d.]+)$/);
-    const span = document.createElement('span');
-    const shown = s.entry.replace(/^!/, '').replace(/\*[\d.]+$/, '');
-    span.textContent = `${String(i + 1).padStart(2)} ${shown.padEnd(11)} ${String(s.cells.toFixed(0)).padStart(3)}% Δ${s.pct.toFixed(2).padStart(5)}% ${s.ms.toFixed(0).padStart(4)}ms`;
-    span.style.cssText = `cursor:pointer;${off ? 'opacity:.35;text-decoration:line-through;' : ''}`;
-    span.title = 'click to disable/enable';
-    span.addEventListener('click', (): void => {
-      state.verbs[i] = off ? s.entry.slice(1) : `!${s.entry}`;
-      verbCache.length = i; // entry edit - snapshots i..end are stale
-      save(); schedule(); paintRail();
-    });
-    const inp = document.createElement('input');
-    inp.type = 'number'; inp.min = '0'; inp.max = '2'; inp.step = '0.05';
-    inp.value = k ? k[1]! : '1';
-    inp.style.cssText = 'width:38px;margin-left:4px;background:#14202e;color:#9cf;border:1px solid #2a3a4a;font:inherit;padding:0 2px;';
-    inp.addEventListener('change', (): void => {
-      const base = s.entry.replace(/\*[\d.]+$/, '');
-      state.verbs[i] = inp.value === '1' ? base : `${base}*${inp.value}`;
-      verbCache.length = i; // same-length edit - snapshots i..end are stale
-      save(); schedule();
-    });
-    row.append(span, inp);
-    verbLogEl.append(row);
-  });
-}
-function addVerb(op: string): void {
-  state.verbs.push(op); redoStack.length = 0; save(); schedule();
-}
+const rt = createVerbRuntime({ state, save, schedule, paintRail });
 
 let lastVerbSig = '';
 let brushMode = false;
@@ -408,27 +303,6 @@ const lockedSliders = new Set<string>(
 );
 const saveLocks = (): void => { localStorage.setItem('maplab_locks', JSON.stringify([...lockedSliders])); };
 
-// --- perf ring: each refresh/loadMap run records per-stage ms so Alt+Q
-// can dump "where the regen moment went" (last 12 runs, shareable). ---
-interface ProfRun { tag: string; total: number; stages: [string, number][] }
-const PROF: ProfRun[] = [];
-let lastRun: ProfRun | null = null;
-/** Returns a stage-marker: each call stamps elapsed-since-last under `name`.
- *  Call sw('END') to close the run into the ring. */
-function swStart(tag: string): (name: string) => void {
-  const run: ProfRun = { tag, total: 0, stages: [] };
-  let last = performance.now();
-  return (name: string): void => {
-    const now = performance.now();
-    run.stages.push([name, now - last]);
-    last = now;
-    if (name === 'END') {
-      run.total = run.stages.reduce((a, [, ms]): number => a + ms, 0);
-      PROF.push(run); if (PROF.length > 12) { PROF.shift(); }
-      lastRun = run;
-    }
-  };
-}
 // Shader compiles are async to refresh() - they land on the next render.
 // Flag set alongside every mat.needsUpdate; the render loop measures the
 // stall and appends it to the run that caused it.
@@ -471,7 +345,7 @@ function refresh(): void {
     if (state.talus > 0) { talusPass(h, state.size, state); sw('talus'); }
   }
   flatsPass(h, state.size, state); sw('flats');          // base pads level last - not erosion
-  applyVerbs(h, state.size); sw('verbs');                // one-shot ops replayed on top
+  rt.applyVerbs(h, state.size); sw('verbs');                // one-shot ops replayed on top
   // Flow map for the overlay - computed on the DISPLAYED field so the
   // channels you see are the ones the surface actually drains.
   drain = state.flowOverlay ? drainage(h, state.size) : null; sw('drainage');
@@ -511,7 +385,7 @@ async function loadMap(name: string): Promise<void> {
       const N = new DataView(buf.buffer, buf.byteOffset).getUint32(0, true);
       const h = new Float32Array(N * N);
       for (let i = 0; i < N * N; i += 1) { h[i] = buf[8 + i]! / 255; }
-      applyVerbs(h, N);
+      rt.applyVerbs(h, N);
       for (let i = 0; i < N * N; i += 1) { buf[8 + i] = Math.round(Math.min(1, Math.max(0, h[i]!)) * 255); }
       sw('verbs');
     }
@@ -589,25 +463,6 @@ function paintVoxels(sw?: (name: string) => void): void {
 
 // Hillshade relief - same picture hillshade.cjs emits for shipped maps,
 // plus a red overlay where the face is too steep to ski (slope > ~0.8).
-// Redo stack - undo keeps the popped entry + its post-snapshot so
-// Ctrl+Shift+Z restores the exact field with zero recompute. Any NEW
-// verb invalidates the tail.
-const redoStack: { entry: string; h: Float32Array }[] = [];
-addEventListener('keydown', (e: KeyboardEvent): void => {
-  if (e.ctrlKey && e.code === 'KeyZ' && state.verbs.length > 0) {
-    e.preventDefault();
-    if (e.shiftKey) {
-      const r = redoStack.pop();
-      if (r) {state.verbs.push(r.entry); verbCache[state.verbs.length - 1] = { h: r.h, pct: 0, cells: 0, ms: 0 };}
-    } else {
-      const entry = state.verbs.pop()!;
-      const snap = verbCache[state.verbs.length]?.h;
-      if (snap) {redoStack.push({ entry, h: snap });}
-      verbCache.length = state.verbs.length;
-    }
-    save(); schedule(); paintRail();
-  }
-});
 const hmcv = document.querySelector<HTMLCanvasElement>('#hmview')!;
 const hmctx = hmcv.getContext('2d')!;
 // Brush strokes land here: armed verb + click → 'op@x,z' in the log.
@@ -619,7 +474,7 @@ hmcv.addEventListener('pointerdown', (e: PointerEvent): void => {
   const x = Math.round((e.clientX - rect.left) / rect.width * hmcv.width);
   const z = Math.round((e.clientY - rect.top) / rect.height * hmcv.height);
   state.verbs.push(`${armed}@${x},${z}`);
-  redoStack.length = 0;
+  rt.clearRedo();
   save(); refresh();
   flash(`${armed}@${x},${z}`);
 });
@@ -790,42 +645,6 @@ document.addEventListener('mouseover', (e): void => {
 document.addEventListener('mouseout', (e): void => {
   if ((e.target as HTMLElement).closest?.('[data-tip]')) { tipEl.style.opacity = '0'; }
 });
-type SliderDef = [key: keyof GenParams | 'heightScale', label: string, min: number, max: number, step: number, group?: string];
-const SLIDERS: SliderDef[] = [
-  ['size', 'grid size', 65, 513, 64],
-  ['seed', 'seed', 0, 9999, 1],
-  ['freq', 'base freq', 0.4, 3, 0.05],
-  ['detail', 'detail', 0, 2, 0.05],
-  ['warp', 'warp', 0, 2, 0.05],
-  ['curl', 'curl warp', 0, 1, 0.05],
-  ['ridge', 'ridged', 0, 1, 0.05],
-  ['elong', 'elongate', 1, 8, 0.25],
-  ['smoothIters', 'creep', 0, 40, 2],
-  ['fault', 'fault', -0.4, 0.4, 0.02, 'shape'],
-  ['faultAngle', 'fault angle', 0, 180, 5],
-  ['tilt', 'tilt', -1, 1, 0.05],
-  ['bowlR', 'bowl r', 0, 600, 10],
-  ['bowlDepth', 'bowl depth', 0, 1, 0.05],
-  ['plateauR', 'mesa r', 0, 600, 10],
-  ['plateauLift', 'mesa lift', 0, 1, 0.05],
-  ['seaR', 'sea r', 0, 750, 10],
-  ['seaDepth', 'sea depth', 0, 1, 0.05],
-  ['flats', 'base pads', 0, 6, 1],
-  ['padR', 'pad radius', 10, 80, 5],
-  ['stream', 'stream power', 0, 2, 0.05, 'erosion'],
-  ['streamIters', 'stream iters', 0, 10, 1],
-  ['droplets', 'droplets k', 0, 400, 5],
-  ['inertia', 'inertia', 0, 1, 0.05],
-  ['erodeRate', 'erode rate', 0, 1, 0.05],
-  ['depositRate', 'deposit', 0, 1, 0.05],
-  ['capacity', 'capacity', 0, 10, 0.25],
-  ['evap', 'evaporation', 0, 0.1, 0.005],
-  ['glacier', 'glacier', 0, 1, 0.05],
-  ['talus', 'talus iters', 0, 60, 2],
-  ['talusAngle', 'talus angle', 0.005, 0.1, 0.005],
-  ['vscale', 'u8 gain', 0.2, 1, 0.05, 'output'],
-  ['heightScale', 'heightScale', 0.5, 12, 0.1],
-];
 
 let regenT: ReturnType<typeof setTimeout> | undefined;
 function schedule(): void {
@@ -1094,7 +913,7 @@ syncMode(); // paintRail rebuilds the buttons every click - re-apply the
 const verbBtn = (op: string): HTMLButtonElement => {
   const b = mkBtn(`+${op}`, (): void => {
     if (brushMode) { brushVerb = op; syncMode(); paintRail(); return; }
-    addVerb(op); paintRail();
+    rt.addVerb(op); paintRail();
   });
   b.dataset.tip = VERB_TIPS[op]!;
   return b;
@@ -1131,8 +950,8 @@ for (const op of ['undo', 'clear']) {
 rail2.append(row5);
 // Verb log sits UNDER all the rows - inside the group header every new
 // line shoved the buttons down.
-verbLogHost = rail2;
-renderVerbLog();
+rt.setVerbLogHost(rail2);
+rt.renderVerbLog();
 }
 
 function paintRail(): void {
@@ -1367,8 +1186,8 @@ renderer.setAnimationLoop((): void => {
     const ct = performance.now();
     renderer.render(scene, camera);
     const cms = performance.now() - ct;
-    lastRun?.stages.push(['render+compile', cms]);
-    if (lastRun) {lastRun.total += cms;}
+    lastRun.current?.stages.push(['render+compile', cms]);
+    if (lastRun.current) {lastRun.current.total += cms;}
   } else {
     renderer.render(scene, camera);
   }
