@@ -591,6 +591,31 @@ function makeRender(renderer: THREE.WebGLRenderer, scene: THREE.Scene,
   };
 }
 
+/** Late-compiled lit materials (tracers, elites, remote models pooled
+ *  mid-match) bind directionalShadowMap to unit 0 and error per draw for
+ *  the session. Re-swept every ~2s against the same seen-set: materials
+ *  already healed cost a Set lookup, only new compiles rebind. Heals even
+ *  with shadows OFF - needsUpdate recompiles against the shadowless light
+ *  set, dropping the dead binding outright. */
+function healLitShadows(scene: THREE.Scene, litShadowSeen: Set<THREE.Material>): void {
+scene.traverse((o): void => {
+  const m = (o as THREE.Mesh).material as THREE.Material | THREE.Material[] | undefined;
+  if (!m) {return;}
+  const list = Array.isArray(m) ? m : [m];
+  for (const mm of list) {
+    if (litShadowSeen.has(mm)) {continue;}
+    litShadowSeen.add(mm);
+    if ((mm as THREE.ShaderMaterial).isShaderMaterial ||
+        (mm as THREE.MeshLambertMaterial).isMeshLambertMaterial ||
+        (mm as THREE.MeshPhongMaterial).isMeshPhongMaterial ||
+        (mm as THREE.MeshStandardMaterial).isMeshStandardMaterial ||
+        (mm as THREE.MeshToonMaterial).isMeshToonMaterial) {
+      mm.needsUpdate = true;
+    }
+  }
+});
+}
+
 export function createRenderer(camera: THREE.PerspectiveCamera, scene: THREE.Scene): RendererSetup {
   seedPotatoDefaults();
   const modes = resolveModes();
@@ -739,22 +764,7 @@ export function createRenderer(camera: THREE.PerspectiveCamera, scene: THREE.Sce
         // and needsUpdate recompiles it against the now-shadowless
         // light set - dropping the dead binding outright.
         if (shadowTick > 4 && (litShadowTick += 1) % 120 === 1) {
-          scene.traverse((o): void => {
-            const m = (o as THREE.Mesh).material as THREE.Material | THREE.Material[] | undefined;
-            if (!m) {return;}
-            const list = Array.isArray(m) ? m : [m];
-            for (const mm of list) {
-              if (litShadowSeen.has(mm)) {continue;}
-              litShadowSeen.add(mm);
-              if ((mm as THREE.ShaderMaterial).isShaderMaterial ||
-                  (mm as THREE.MeshLambertMaterial).isMeshLambertMaterial ||
-                  (mm as THREE.MeshPhongMaterial).isMeshPhongMaterial ||
-                  (mm as THREE.MeshStandardMaterial).isMeshStandardMaterial ||
-                  (mm as THREE.MeshToonMaterial).isMeshToonMaterial) {
-                mm.needsUpdate = true;
-              }
-            }
-          });
+          healLitShadows(scene, litShadowSeen);
         }
       } });
 
