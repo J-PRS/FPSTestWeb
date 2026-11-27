@@ -340,6 +340,9 @@ function handleProjectileDestroyed(deps: NetDeps, nm: NetCtx['nm'], remoteProjec
   localDestroyed(deps, nm, a);
 }
 
+// Freshest draw.seq a bloom echo has corrected from - see monotone
+// adoption note below. Module scope is fine: one local player per client.
+let lastBloomEchoDraw = -1;
 interface CreateArgs { projectileId: string; ownerId: string; position: Pos3; velocity: Pos3; weaponType?: number; shotId?: string; pellet?: number; srvAge?: number; srvT?: number; variant?: number; bloomSeq?: number }
 
 let remoteProjectilesFloodWarned = 0;
@@ -458,7 +461,15 @@ function bloomBindResync(deps: NetDeps, nm: NetCtx['nm'], lp: Projectile, a: Cre
   // a long-digested count.
   if (a.bloomSeq !== undefined) {
     const pl = deps.lazyPlayer();
-    if (pl && draw.seq >= pl.bloomSeq - 10) {
+    // Monotone adoption: claim reorders permute the server's spawn order
+    // itself, so echoes arrive out-of-draw-order exactly when corrections
+    // matter. A stale echo's stamp predates the reorder and regressing
+    // the counter to it re-skews what the newer echo just fixed - only
+    // the freshest echo may correct. draw.seq is client pull numbering,
+    // apples-to-apples across echoes regardless of adoptions.
+    const fresh = draw.seq > lastBloomEchoDraw;
+    if (pl && fresh && draw.seq >= pl.bloomSeq - 10) {
+      lastBloomEchoDraw = draw.seq;
       const corrected = a.bloomSeq + (pl.bloomSeq - draw.seq - 1);
       // Truthful skew metric: the stamp is authoritative, the solver is
       // noise at small bloom radii (garbage deltas like +45 were solver
