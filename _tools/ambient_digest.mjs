@@ -1,0 +1,31 @@
+// _tools/ambient_digest.mjs <soaklog> - one-line digest of a botpilot
+// soak for the ambient watch log. Counts glitch lines by class, pulls
+// the leakcheck slope and bloomSync counters, flags REGRESSION when any
+// class exceeds its noise floor so the log line itself screams.
+import { readFileSync } from 'node:fs';
+
+const log = readFileSync(process.argv[2], 'utf8');
+// Dedupe: each glitch prints as console.error AND in the census listing -
+// key on the payload so one event counts once.
+const glitches = {};
+const seen = new Set();
+for (const m of log.matchAll(/GLITCH:(parity-[a-z-]+)\] (\{[^\n]*)/g)) {
+  const key = m[1] + m[2].slice(0, 120);
+  if (seen.has(key)) {continue;}
+  seen.add(key);
+  glitches[m[1]] = (glitches[m[1]] ?? 0) + 1;
+}
+const total = Object.values(glitches).reduce((a, b) => a + b, 0);
+const slope = /leakcheck: geo plateaus \(([\d.]+)\/sec/.exec(log)?.[1]
+  ?? /leakcheck: LEAK.*?([\d.]+)\/sec/.exec(log)?.[1] ?? '?';
+const leak = /leakcheck: LEAK/.test(log);
+const bloom = /bloomSync: (\{[^}]*\})/.exec(log)?.[1] ?? '{}';
+const adopts = /"adopts":(\d+)/.exec(bloom)?.[1] ?? '0';
+const netSkew = Math.abs(Number(/"netSkew":(-?\d+)/.exec(bloom)?.[1] ?? 0));
+const misses = /parity: misses=(\d+)/.exec(log)?.[1] ?? '?';
+// Noise floor: traj-epoch is a documented structural class (cooked
+// shells) - not a regression by itself. dmg-echo or kb-echo recurring
+// IS. Skew above ~5 means adoption stopped correcting.
+const bad = leak || (glitches['parity-dmg-echo'] ?? 0) > 2 || (glitches['parity-kb-echo'] ?? 0) > 1 || netSkew > 5;
+const cls = Object.entries(glitches).map(([k, v]) => `${k.replace('parity-', '')}:${v}`).join(' ') || 'clean';
+console.log(`${new Date().toISOString()} ${bad ? 'REGRESSION' : 'ok'} glitches=${total} [${cls}] slope=${slope}/sec adopts=${adopts} netSkew=${netSkew} misses=${misses}`);
