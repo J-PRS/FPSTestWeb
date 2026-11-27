@@ -106,6 +106,212 @@ function applyAndMeasureShove(player: { vel: { x: number; y: number; z: number }
   return { x: pv1.x - vx, y: pv1.y - vy, z: pv1.z - vz };
 }
 
+function blastBallDamage(deps: CombatDeps, hooks: BlastForceHooks, ball: Targetable & Forceable, db: number, a: BlastArgs, scales: ReturnType<typeof getWeaponStats>['aoeScales']): void {
+  const { radius, aoeDamage, weaponType } = a;
+  const dmg = aoeDamageOf(aoeDamage, db, radius, scales);
+  if (dmg < 1) {return;}
+  // Numbers are MY-hit feedback - a bot blast salting a creature
+  // shouldn't stamp them under my crosshair (same gate as remotes).
+  if (!a.shooterId) {deps.lazyDamageNumbers().spawn(ball.pos, dmg, splashColor(weaponType), deps.lazyCamera());}
+  deps.reportTargetDamage?.(ball, dmg);
+  // Every connected blast is server-paid: weapon shells detonate in
+  // the authority's sim and deployable pops (mines) detonate in
+  // tickMine + preySplash - a claim on top would double-pay.
+  const splashServerPaid = weaponType !== undefined || deps.lazyNetworkManager?.()?.authoritySims?.() === true;
+  if (ball.takeDamage(dmg, { serverPaid: splashServerPaid })) { hooks.onTargetDestroyed(ball, ball.vel, weaponType, a.shooterId); return; }
+  if (!ball.hideHealthBar) {deps.lazyHealthBarSystem().spawnBall(ball, dmg, ball.health);}
+  const dm = deps.lazyDemoManager();
+  if (dm?.isRecording) {
+    dm.recordTargetHit(targetDemoId(ball), { x: ball.pos.x, y: ball.pos.y, z: ball.pos.z }, { x: ball.vel.x, y: ball.vel.y, z: ball.vel.z }, ball.variant, ball.health);
+  }
+}
+
+function splashRemoteFeedback(deps: CombatDeps, playerId: string, rp: RemotePlayer, a: BlastArgs,
+  scales: ReturnType<typeof getWeaponStats>['aoeScales'] | undefined,
+  vpos: THREE.Vector3): void {
+  const { pos, radius, aoeDamage, shooterId, weaponType } = a;
+  const dist = vpos.distanceTo(pos);
+  // Hitmarker is personal feedback - a bot's blast (shooterId set)
+  // clipping a remote isn't my frag to celebrate.
+  if (!a.shooterId) {deps.lazyHud().showHitMarker();}
+  const aoeDmg = aoeDamageOf(aoeDamage, dist, radius, scales);
+  const victimTeam = deps.lazyNetworkManager()?.getPlayers?.().get(playerId)?.team;
+  const friendly = victimTeam !== undefined && victimTeam === deps.world.localTeam;
+  // Splash on a player/bot shows a number too - direct hits had one
+  // (impact.ts) but blast feedback stopped at the hitmarker, so the
+  // common "rocket at their feet" read as dealing nothing.
+  if (!a.shooterId && !friendly && aoeDmg >= 1) {
+    deps.lazyDamageNumbers().spawn(rp.position, aoeDmg, splashColor(weaponType), deps.lazyCamera());
+  }
+  if (deps.botHit?.(playerId, aoeDmg, pos, shooterId, a.weaponType, a.air)) {return;} // local authority resolved it
+  if (!friendly) {deps.lazyHealthBarSystem().predictDamage(playerId, aoeDmg);}
+  stampSplashEcho(deps, playerId, a, aoeDmg, friendly, vpos);
+}
+
+function stampSplashEcho(deps: CombatDeps, playerId: string, a: BlastArgs, aoeDmg: number, friendly: boolean, vpos: THREE.Vector3): void {
+  if (a.shooterId || friendly || aoeDmg < 1 || !deps.lazyNetworkManager()?.authoritySims?.()) {return;}
+  const { pos, weaponType } = a;
+  expectDamageEcho(playerId, aoeDmg, { wt: weaponType, shotId: a.shotId, at: { x: pos.x, y: pos.y, z: pos.z },
+    vWire: { x: vpos.x, y: vpos.y, z: vpos.z }, vSpd: deps.world.remotePlayers.get(playerId)?.vel.length() });
+}
+
+function splashRemote(deps: CombatDeps, playerId: string, rp: RemotePlayer, a: BlastArgs, scales: ReturnType<typeof getWeaponStats>['aoeScales']): void {
+  const { pos, radius, force, directHitTargetId, shooterId } = a;
+  if (rp.isDead) {return;}
+  _ghost ??= rp.position.clone();
+  // The authority's rewind is shallower by the victim's own transit:
+  // epoch = view + (victimPing - shooterPing)/2 - pass the shooter's
+  // transit so a fat-pipe victim is judged where the server sees them.
+  const nmPing = deps.lazyNetworkManager()?.serverPingMs ?? deps.lazyNetworkManager()?.getPing?.() ?? 0;
+  const vpos = rp.ghostPosition?.(_ghost, shooterTransitMs(deps, shooterId, nmPing)) ?? rp.position;
+  // Match server damage exactly: 1 - dist/radius inside radius, 0 outside -
+  // knockback uses the same envelope (aoeImpulseT1), so nothing predicts
+  // damage or shove the server never applies.
+  const impulse = Math.min(aoeImpulseT1At(force, pos, vpos, radius, rp.armorClass) * KNOCKBACK_SCALE, BLAST_IMPULSE_MAX);
+  if (impulse <= 0) {return;}
+  if (occluded(pos, vpos)) {return;}
+  // Remote knockback prediction disabled: a wrong guess slung the
+  // body to a position the wire never produced (sling-then-warp).
+  // Wire position updates carry the real shove ~1 tick out; damage
+  // prediction below is unaffected. Re-enable via
+  // rp.applyPredictedKnockback(pos, impulse, forceMode === 'pull', vpos)
+  // once predicted-vs-wire parity is validated live.
+  if (playerId === directHitTargetId) {return;}
+  splashRemoteFeedback(deps, playerId, rp, a, scales, vpos);
+}
+
+function shooterTransitMs(deps: CombatDeps, shooterId: string | undefined, nmPing: number): number {
+  if (shooterId === undefined || shooterId === 'local') {return nmPing / 2;}
+  return (deps.world.remotePlayers.get(shooterId)?.wirePingMs ?? nmPing) / 2;
+}
+
+function applyForceToNuggets(deps: CombatDeps, 
+  pos: THREE.Vector3,
+  radius: number,
+  force: number,
+  forceMode: 'push' | 'pull'
+): void {
+  // Predict what the server applies (RoomPickups.knock): the shared
+  // aoeImpulse falloff × 0.4 - NOT a.forceMultiplier: the server's
+  // pickup knock ignores it, so a 0.4 push multiplier under-threw
+  // every gem 2.5x and serverRest snapped it forward (nugrest spam).
+  for (const n of deps.nuggets) {
+    if (n.dead || n.collected) {continue;}
+    const d = n.pos.distanceTo(pos);
+    if (d >= radius) {continue;}
+    const f = aoeImpulse(force, d, radius) * 0.4;
+    if (forceMode === 'push') {n.applyKnockback(pos, f);}
+    else {n.applyPull(pos, f);}
+  }
+}
+
+function applyForceToBalls(deps: CombatDeps, hooks: BlastForceHooks, 
+  a: BlastArgs,
+  applyTo: (t: Forceable, f: number) => void,
+  los = true,
+): void {
+  const { pos, radius, weaponType } = a;
+  const scales = weaponType === undefined ? undefined : getWeaponStats(weaponType).aoeScales;
+  for (const ball of deps.targets) {
+    if (ball.dead) {continue;}
+    // Net-driven creatures sit at the server's rewound epoch too -
+    // creatureSweep rewinds transit+renderLag (ballGhostPos is filled
+    // per tick in the combat pass). Live pos is the replay, not the
+    // judgment.
+    const bpos = ballGhostPos.get(ball) ?? ball.pos;
+    const db = bpos.distanceTo(pos);
+    const br = ball.hitRadius ?? ball.radius;
+    // One envelope for every blast effect - the creature's own body
+    // radius still counts (a surface graze is contact, like players).
+    const threshold = radius + br;
+    // The server's prey knock ignores occlusion - a flat distance
+    // envelope - so los:false mirrors authority for knock prediction.
+    // Boundary matches the server's `d > envelope` skip: a graze at
+    // exactly radius+body still eats the shove there.
+    if (db > threshold || (los && occluded(pos, bpos))) {continue;}
+    applyTo(ball, a.force * a.forceMultiplier);
+    blastBallDamage(deps, hooks, ball, db, a, scales);
+  }
+}
+
+function shadowEvalPos(deps: CombatDeps, player: ReturnType<CombatDeps['lazyPlayer']>, shooterId: string | undefined, nmPing: number): THREE.Vector3 {
+  const shooterRp = shooterId ? deps.world.remotePlayers.get(shooterId) : undefined;
+  const shooterLagMs = shooterRp?.rewindLocalMs(nmPing) ?? 0;
+  const lagSec = shooterId !== undefined && isBotId(shooterId) ? nmPing / 2000
+    : Math.min(0.35, Math.max(0, shooterLagMs > 0 ? shooterLagMs / 1000 : nmPing / 2000 + 0.075));
+  return lagSec > 0 && player.vel ? (_rewound ??= player.pos.clone()).copy(player.pos).addScaledVector(player.vel, -lagSec) : player.pos;
+}
+
+function consumeKbEcho(deps: CombatDeps, pos: THREE.Vector3, impulse: number, horizon: number, now: number): boolean {
+  const rkb = deps.world.recentKb;
+  const dupCands: number[] = [];
+  for (let k = 0; k < rkb.length; k += 1) {
+    const s = rkb[k]!;
+    if (now - s.t < horizon && Math.hypot(s.x - pos.x, s.y - pos.y, s.z - pos.z) < 18) {dupCands.push(k);}
+  }
+  const dup = dupCands.length === 0 ? -1
+    : dupCands.reduce((a, b): number => Math.abs((rkb[a]!.f ?? impulse) - impulse) <= Math.abs((rkb[b]!.f ?? impulse) - impulse) ? a : b);
+  if (dup === -1) {return false;}
+  rkb.splice(dup, 1);
+  return true;
+}
+
+function settleShoveStamps(deps: CombatDeps, stamps: CombatDeps['world']['selfBlastStamps'], player: ReturnType<CombatDeps['lazyPlayer']>, now: number, horizon: number): void {
+  for (let i = stamps.length - 1; i >= 0; i -= 1) {
+    if (now > kbStampDeadline(stamps[i]!, horizon)) {
+      if (!stamps[i]!.self) {
+        const s = stamps[i]!;
+        const wa = s.wireAt;
+        // Echo arrived AND agrees - confirmed, not a miss. The consume
+        // path lives in the replica explode, so a wire-pop shell
+        // (pop: 'wire') never spends its stamp and every confirmed
+        // shove expired as a false kb-echo with offM ~0.
+        if (wa && Math.hypot(s.x - wa.x, s.y - wa.y, s.z - wa.z) < 6) {stamps.splice(i, 1); continue;}
+        // Refused verdict - undo the predicted impulse before the next
+        // eval reads the drifted body.
+        if (s.iv && player.vel) {player.vel.x -= s.iv.x; player.vel.y -= s.iv.y; player.vel.z -= s.iv.z;}
+        const kind = s.pid && !wa ? 'kb-pop-div' : 'kb-echo';
+        parityMiss(kind, Object.assign({ x: Math.round(s.x), y: Math.round(s.y), z: Math.round(s.z), by: s.by, f: s.f, ageMs: Math.round(now - s.t) },
+          s.pop ? { pop: s.pop } : {},
+          s.m === undefined ? {} : { m: s.m },
+          s.wt === undefined ? {} : { wt: s.wt },
+          wa ? { wa: `${wa.x.toFixed(0)},${wa.y.toFixed(0)},${wa.z.toFixed(0)}`, offM: Number(Math.hypot(s.x - wa.x, s.y - wa.y, s.z - wa.z).toFixed(1)) } : {}));
+      }
+      stamps.splice(i, 1);
+    }
+  }
+  if (stamps.length > 8) {stamps.shift();}
+}
+
+function applySelfSplash(deps: CombatDeps, a: BlastArgs, player: ReturnType<CombatDeps['lazyPlayer']>, dpx: number,
+  scales: ReturnType<typeof getWeaponStats>['aoeScales'] | undefined): void {
+  const { pos } = a;
+  const selfHit = a.directHitTargetId === 'local';
+  const enemyBlast = a.shooterId && a.shooterId !== 'local';
+  const selfDmg = selfSplashDmg(a, dpx, scales, player.mods.selfDamage, selfHit, enemyBlast);
+  if (selfDmg < 1 || player.isDead) {return;}
+  // Shield soaks self-splash too - the server holds health steady so
+  // the only thing to report is the energy burn + its flash.
+  if (player.isShielded) {
+    player.absorbShieldDamage(selfDmg);
+    deps.lazyHud().showShieldDamage(null, selfDmg);
+    sfx.shieldHit();
+    return;
+  }
+  player.lastDamageSource = enemyBlast
+    ? `${a.shooterId!.replace('bot:', '')} blast`
+    : 'cooked by your own blast'; // suicide reads as suicide, not "a crawler"
+  // Own blast: server applies the self-splash now - claiming it
+  // too would double-charge. Keep the local flash; yourHealth
+  // echo corrects the bar. Enemy blasts: the same is true on
+  // authoritySims() rooms - splashOne already applyDamage'd us -
+  // so the claim only rides P2P (a host has no blast sweep).
+  if (enemyBlast && deps.lazyNetworkManager?.()?.authoritySims?.() !== true) {
+    deps.lazyNetworkManager?.()?.sendEnvironmentDamage(selfDmg, a.shooterId ?? undefined);
+  }
+  deps.lazyHud().showDamage(pos, selfDmg);
+}
+
 export function createBlastForce(deps: CombatDeps, hooks: BlastForceHooks): {
   applyExplosionForce: (a: BlastArgs) => void;
   applyForceToRemotes: (a: BlastArgs) => void;
@@ -115,77 +321,12 @@ export function createBlastForce(deps: CombatDeps, hooks: BlastForceHooks): {
 
   // Nuggets are light pickups - blast throws them at a boosted force so
   // explosions visibly scatter loot instead of it hovering through the blast
-  function applyForceToNuggets(
-    pos: THREE.Vector3,
-    radius: number,
-    force: number,
-    forceMode: 'push' | 'pull'
-  ): void {
-    // Predict what the server applies (RoomPickups.knock): the shared
-    // aoeImpulse falloff × 0.4 - NOT a.forceMultiplier: the server's
-    // pickup knock ignores it, so a 0.4 push multiplier under-threw
-    // every gem 2.5x and serverRest snapped it forward (nugrest spam).
-    for (const n of deps.nuggets) {
-      if (n.dead || n.collected) {continue;}
-      const d = n.pos.distanceTo(pos);
-      if (d >= radius) {continue;}
-      const f = aoeImpulse(force, d, radius) * 0.4;
-      if (forceMode === 'push') {n.applyKnockback(pos, f);}
-      else {n.applyPull(pos, f);}
-    }
-  }
 
-  function applyForceToBalls(
-    a: BlastArgs,
-    applyTo: (t: Forceable, f: number) => void,
-    los = true,
-  ): void {
-    const { pos, radius, weaponType } = a;
-    const scales = weaponType === undefined ? undefined : getWeaponStats(weaponType).aoeScales;
-    for (const ball of deps.targets) {
-      if (ball.dead) {continue;}
-      // Net-driven creatures sit at the server's rewound epoch too -
-      // creatureSweep rewinds transit+renderLag (ballGhostPos is filled
-      // per tick in the combat pass). Live pos is the replay, not the
-      // judgment.
-      const bpos = ballGhostPos.get(ball) ?? ball.pos;
-      const db = bpos.distanceTo(pos);
-      const br = ball.hitRadius ?? ball.radius;
-      // One envelope for every blast effect - the creature's own body
-      // radius still counts (a surface graze is contact, like players).
-      const threshold = radius + br;
-      // The server's prey knock ignores occlusion - a flat distance
-      // envelope - so los:false mirrors authority for knock prediction.
-      // Boundary matches the server's `d > envelope` skip: a graze at
-      // exactly radius+body still eats the shove there.
-      if (db > threshold || (los && occluded(pos, bpos))) {continue;}
-      applyTo(ball, a.force * a.forceMultiplier);
-      blastBallDamage(ball, db, a, scales);
-    }
-  }
 
   // Splash actually hurts enemies - falloff-scaled like players, with
   // the same damage number + health bar feedback as direct hits
   // (without it, splash damage was invisible and read as "no damage").
-  function blastBallDamage(ball: Targetable & Forceable, db: number, a: BlastArgs, scales: ReturnType<typeof getWeaponStats>['aoeScales']): void {
-    const { radius, aoeDamage, weaponType } = a;
-    const dmg = aoeDamageOf(aoeDamage, db, radius, scales);
-    if (dmg < 1) {return;}
-    // Numbers are MY-hit feedback - a bot blast salting a creature
-    // shouldn't stamp them under my crosshair (same gate as remotes).
-    if (!a.shooterId) {deps.lazyDamageNumbers().spawn(ball.pos, dmg, splashColor(weaponType), deps.lazyCamera());}
-    deps.reportTargetDamage?.(ball, dmg);
-    // Every connected blast is server-paid: weapon shells detonate in
-    // the authority's sim and deployable pops (mines) detonate in
-    // tickMine + preySplash - a claim on top would double-pay.
-    const splashServerPaid = weaponType !== undefined || deps.lazyNetworkManager?.()?.authoritySims?.() === true;
-    if (ball.takeDamage(dmg, { serverPaid: splashServerPaid })) { hooks.onTargetDestroyed(ball, ball.vel, weaponType, a.shooterId); return; }
-    if (!ball.hideHealthBar) {deps.lazyHealthBarSystem().spawnBall(ball, dmg, ball.health);}
-    const dm = deps.lazyDemoManager();
-    if (dm?.isRecording) {
-      dm.recordTargetHit(targetDemoId(ball), { x: ball.pos.x, y: ball.pos.y, z: ball.pos.z }, { x: ball.vel.x, y: ball.vel.y, z: ball.vel.z }, ball.variant, ball.health);
-    }
-  }
+
 
   // Remote players: damage preview + predicted knockback. Prediction mirrors
   // the server's impulse math (T1 surface-distance ramp) and only bridges the
@@ -195,81 +336,30 @@ export function createBlastForce(deps: CombatDeps, hooks: BlastForceHooks): {
   // The authority's rewind is shallower by the victim's own transit:
   // epoch = view + (victimPing - shooterPing)/2 - pass the shooter's
   // transit so a fat-pipe victim is judged where the server sees them.
-  function shooterTransitMs(shooterId: string | undefined, nmPing: number): number {
-    if (shooterId === undefined || shooterId === 'local') {return nmPing / 2;}
-    return (deps.world.remotePlayers.get(shooterId)?.wirePingMs ?? nmPing) / 2;
-  }
+
 
   /** Predicted splash for one remote: envelope + occlusion at the GHOST
    *  epoch (the server judges wirePosition rewound ~0.7·renderDelay, not
    *  the ~150ms interp-stale rendered body - live-vs-ghost eval was the
    *  orphan/dmg-echo driver), then feedback, numbers, echo stamp. */
-  function splashRemote(playerId: string, rp: RemotePlayer, a: BlastArgs, scales: ReturnType<typeof getWeaponStats>['aoeScales']): void {
-    const { pos, radius, force, directHitTargetId, shooterId } = a;
-    if (rp.isDead) {return;}
-    _ghost ??= rp.position.clone();
-    // The authority's rewind is shallower by the victim's own transit:
-    // epoch = view + (victimPing - shooterPing)/2 - pass the shooter's
-    // transit so a fat-pipe victim is judged where the server sees them.
-    const nmPing = deps.lazyNetworkManager()?.serverPingMs ?? deps.lazyNetworkManager()?.getPing?.() ?? 0;
-    const vpos = rp.ghostPosition?.(_ghost, shooterTransitMs(shooterId, nmPing)) ?? rp.position;
-    // Match server damage exactly: 1 - dist/radius inside radius, 0 outside -
-    // knockback uses the same envelope (aoeImpulseT1), so nothing predicts
-    // damage or shove the server never applies.
-    const dist = vpos.distanceTo(pos);
-    const impulse = Math.min(aoeImpulseT1At(force, pos, vpos, radius, rp.armorClass) * KNOCKBACK_SCALE, BLAST_IMPULSE_MAX);
-    if (impulse <= 0) {return;}
-    if (occluded(pos, vpos)) {return;}
-    // Remote knockback prediction disabled: a wrong guess slung the
-    // body to a position the wire never produced (sling-then-warp).
-    // Wire position updates carry the real shove ~1 tick out; damage
-    // prediction below is unaffected. Re-enable via
-    // rp.applyPredictedKnockback(pos, impulse, forceMode === 'pull', vpos)
-    // once predicted-vs-wire parity is validated live.
-    if (playerId === directHitTargetId) {return;}
-    splashRemoteFeedback(playerId, rp, a, scales, dist, vpos);
-  }
+
 
   /** Feedback + echo stamp for a connected remote splash. Friendly splash
    *  deals nothing in team rooms (the server's rule) - the number/
    *  predicted dip must not lie ahead of it, so that check precedes ALL
    *  feedback, not just the echo stamp it used to gate. */
-  function splashRemoteFeedback(playerId: string, rp: RemotePlayer, a: BlastArgs,
-    scales: ReturnType<typeof getWeaponStats>['aoeScales'] | undefined,
-    dist: number, vpos: THREE.Vector3): void {
-    const { pos, radius, aoeDamage, shooterId, weaponType } = a;
-    // Hitmarker is personal feedback - a bot's blast (shooterId set)
-    // clipping a remote isn't my frag to celebrate.
-    if (!a.shooterId) {deps.lazyHud().showHitMarker();}
-    const aoeDmg = aoeDamageOf(aoeDamage, dist, radius, scales);
-    const victimTeam = deps.lazyNetworkManager()?.getPlayers?.().get(playerId)?.team;
-    const friendly = victimTeam !== undefined && victimTeam === deps.world.localTeam;
-    // Splash on a player/bot shows a number too - direct hits had one
-    // (impact.ts) but blast feedback stopped at the hitmarker, so the
-    // common "rocket at their feet" read as dealing nothing.
-    if (!a.shooterId && !friendly && aoeDmg >= 1) {
-      deps.lazyDamageNumbers().spawn(rp.position, aoeDmg, splashColor(weaponType), deps.lazyCamera());
-    }
-    if (deps.botHit?.(playerId, aoeDmg, pos, shooterId, a.weaponType, a.air)) {return;} // local authority resolved it
-    if (!friendly) {deps.lazyHealthBarSystem().predictDamage(playerId, aoeDmg);}
-    stampSplashEcho(playerId, a, aoeDmg, friendly, vpos);
-  }
+
 
   // My blast predicted splash the server may whiff - stamp it like the
   // direct-hit path does or a silent splash miss reads as clean damage.
   // The server skips friendly damage in team rooms, so a stamped
   // teammate would be a false ghost - only stamp plausible victims.
-  function stampSplashEcho(playerId: string, a: BlastArgs, aoeDmg: number, friendly: boolean, vpos: THREE.Vector3): void {
-    if (a.shooterId || friendly || aoeDmg < 1 || !deps.lazyNetworkManager()?.authoritySims?.()) {return;}
-    const { pos, weaponType } = a;
-    expectDamageEcho(playerId, aoeDmg, { wt: weaponType, shotId: a.shotId, at: { x: pos.x, y: pos.y, z: pos.z },
-      vWire: { x: vpos.x, y: vpos.y, z: vpos.z }, vSpd: deps.world.remotePlayers.get(playerId)?.vel.length() });
-  }
+
 
   function applyForceToRemotes(a: BlastArgs): void {
     const scales = a.weaponType === undefined ? undefined : getWeaponStats(a.weaponType).aoeScales;
     for (const [playerId, rp] of deps.world.remotePlayers) {
-      splashRemote(playerId, rp, a, scales);
+      splashRemote(deps, playerId, rp, a, scales);
     }
   }
 
@@ -285,13 +375,7 @@ export function createBlastForce(deps: CombatDeps, hooks: BlastForceHooks): {
    *  human-shooter model mispredicts rim blasts by ~vel*80ms (BOT rows).
    *  +75ms on the transit fallback covers the input interval + tick
    *  quantization the shadow sits behind even at LAN ping. */
-  function shadowEvalPos(player: ReturnType<CombatDeps['lazyPlayer']>, shooterId: string | undefined, nmPing: number): THREE.Vector3 {
-    const shooterRp = shooterId ? deps.world.remotePlayers.get(shooterId) : undefined;
-    const shooterLagMs = shooterRp?.rewindLocalMs(nmPing) ?? 0;
-    const lagSec = shooterId !== undefined && isBotId(shooterId) ? nmPing / 2000
-      : Math.min(0.35, Math.max(0, shooterLagMs > 0 ? shooterLagMs / 1000 : nmPing / 2000 + 0.075));
-    return lagSec > 0 && player.vel ? (_rewound ??= player.pos.clone()).copy(player.pos).addScaledVector(player.vel, -lagSec) : player.pos;
-  }
+
 
   /** Reverse dedup: a wire `knockback` echo can beat its blast's replica
    *  explode (handlers run on arrival, the predicted shove waits for the
@@ -302,19 +386,7 @@ export function createBlastForce(deps: CombatDeps, hooks: BlastForceHooks): {
    *  falloff-impulse match: replica centers diverge from the server's
    *  detonation by trajDiv's p95 (~25m tail), and recentKb carries the
    *  wire's APPLIED impulse, not the raw blast force. */
-  function consumeKbEcho(pos: THREE.Vector3, impulse: number, horizon: number, now: number): boolean {
-    const rkb = deps.world.recentKb;
-    const dupCands: number[] = [];
-    for (let k = 0; k < rkb.length; k += 1) {
-      const s = rkb[k]!;
-      if (now - s.t < horizon && Math.hypot(s.x - pos.x, s.y - pos.y, s.z - pos.z) < 18) {dupCands.push(k);}
-    }
-    const dup = dupCands.length === 0 ? -1
-      : dupCands.reduce((a, b): number => Math.abs((rkb[a]!.f ?? impulse) - impulse) <= Math.abs((rkb[b]!.f ?? impulse) - impulse) ? a : b);
-    if (dup === -1) {return false;}
-    rkb.splice(dup, 1);
-    return true;
-  }
+
 
   /** Settle older stamps: a predicted shove the server never echoed back
    *  (~700ms past the consume window) was rejected server-side - loud
@@ -322,32 +394,7 @@ export function createBlastForce(deps: CombatDeps, hooks: BlastForceHooks): {
    *  so a phantom shove can't displace the body and poison later evals.
    *  pid without wireAt = the replica popped where the server shell
    *  never detonated (replica lifecycle, not a refusal) - 'kb-pop-div'. */
-  function settleShoveStamps(stamps: CombatDeps['world']['selfBlastStamps'], player: ReturnType<CombatDeps['lazyPlayer']>, now: number, horizon: number): void {
-    for (let i = stamps.length - 1; i >= 0; i -= 1) {
-      if (now > kbStampDeadline(stamps[i]!, horizon)) {
-        if (!stamps[i]!.self) {
-          const s = stamps[i]!;
-          const wa = s.wireAt;
-          // Echo arrived AND agrees - confirmed, not a miss. The consume
-          // path lives in the replica explode, so a wire-pop shell
-          // (pop: 'wire') never spends its stamp and every confirmed
-          // shove expired as a false kb-echo with offM ~0.
-          if (wa && Math.hypot(s.x - wa.x, s.y - wa.y, s.z - wa.z) < 6) {stamps.splice(i, 1); continue;}
-          // Refused verdict - undo the predicted impulse before the next
-          // eval reads the drifted body.
-          if (s.iv && player.vel) {player.vel.x -= s.iv.x; player.vel.y -= s.iv.y; player.vel.z -= s.iv.z;}
-          const kind = s.pid && !wa ? 'kb-pop-div' : 'kb-echo';
-          parityMiss(kind, Object.assign({ x: Math.round(s.x), y: Math.round(s.y), z: Math.round(s.z), by: s.by, f: s.f, ageMs: Math.round(now - s.t) },
-            s.pop ? { pop: s.pop } : {},
-            s.m === undefined ? {} : { m: s.m },
-            s.wt === undefined ? {} : { wt: s.wt },
-            wa ? { wa: `${wa.x.toFixed(0)},${wa.y.toFixed(0)},${wa.z.toFixed(0)}`, offM: Number(Math.hypot(s.x - wa.x, s.y - wa.y, s.z - wa.z).toFixed(1)) } : {}));
-        }
-        stamps.splice(i, 1);
-      }
-    }
-    if (stamps.length > 8) {stamps.shift();}
-  }
+
 
   /** Predicted shove for the LOCAL body - shared by authored blasts
    *  (applyExplosionForce) and remote-blast replicas (impact.ts). Returns
@@ -381,7 +428,7 @@ export function createBlastForce(deps: CombatDeps, hooks: BlastForceHooks): {
     // shooter's viewLag alone undershoots the ghost by (shooterPing -
     // myPing)/2 - a fat-pipe shooter's server judges me ~90ms deeper
     // than their rendered epoch, the f:30 pop:wire refuse class.
-    const evalPos = shadowEvalPos(player, shooterId, nmPingMs());
+    const evalPos = shadowEvalPos(deps, player, shooterId, nmPingMs());
     const dpx = evalPos.distanceTo(pos);
     const margin = radius - (dpx - t1Minbox(player.appliedClass));
     if (blastAbstains(shooterId, player, margin, pos, evalPos)) {return false;}
@@ -399,7 +446,7 @@ export function createBlastForce(deps: CombatDeps, hooks: BlastForceHooks): {
     // Horizon extends while the wire starves - a stalled echo isn't a
     // refusal (a 1.4s inbound gap delays every echo past a flat 700ms).
     const horizon = echoHorizon(kbNm);
-    if (consumeKbEcho(pos, impulse, horizon, now)) {return true;}
+    if (consumeKbEcho(deps, pos, impulse, horizon, now)) {return true;}
     applyShoveStamped(player, pos, impulse, forceMode, shooterId, { meta, kbNm, horizon, now, margin });
     return true;
   }
@@ -481,7 +528,7 @@ export function createBlastForce(deps: CombatDeps, hooks: BlastForceHooks): {
     // Offline has no echo lane - stamping 'kb-echo' just reports the
     // self-shove as a parity miss at expiry; same reason `self` is set.
     if (kbNm?.isConnected?.() ?? false) {parityStamp('kb-echo');}
-    settleShoveStamps(stamps, player, now, horizon);
+    settleShoveStamps(deps, stamps, player, now, horizon);
   }
 
   /** Self-AOE damage: a tiny fraction of what an enemy would take at the
@@ -499,34 +546,7 @@ export function createBlastForce(deps: CombatDeps, hooks: BlastForceHooks): {
    *  selfDamage through the env claim below (the splash pass is
    *  skipped so it can't double-pay). An ENEMY shell that direct-hit
    *  me is server-paid already - stay silent. */
-  function applySelfSplash(a: BlastArgs, player: ReturnType<CombatDeps['lazyPlayer']>, dpx: number,
-    scales: ReturnType<typeof getWeaponStats>['aoeScales'] | undefined): void {
-    const { pos } = a;
-    const selfHit = a.directHitTargetId === 'local';
-    const enemyBlast = a.shooterId && a.shooterId !== 'local';
-    const selfDmg = selfSplashDmg(a, dpx, scales, player.mods.selfDamage, selfHit, enemyBlast);
-    if (selfDmg < 1 || player.isDead) {return;}
-    // Shield soaks self-splash too - the server holds health steady so
-    // the only thing to report is the energy burn + its flash.
-    if (player.isShielded) {
-      player.absorbShieldDamage(selfDmg);
-      deps.lazyHud().showShieldDamage(null, selfDmg);
-      sfx.shieldHit();
-      return;
-    }
-    player.lastDamageSource = enemyBlast
-      ? `${a.shooterId!.replace('bot:', '')} blast`
-      : 'cooked by your own blast'; // suicide reads as suicide, not "a crawler"
-    // Own blast: server applies the self-splash now - claiming it
-    // too would double-charge. Keep the local flash; yourHealth
-    // echo corrects the bar. Enemy blasts: the same is true on
-    // authoritySims() rooms - splashOne already applyDamage'd us -
-    // so the claim only rides P2P (a host has no blast sweep).
-    if (enemyBlast && deps.lazyNetworkManager?.()?.authoritySims?.() !== true) {
-      deps.lazyNetworkManager?.()?.sendEnvironmentDamage(selfDmg, a.shooterId ?? undefined);
-    }
-    deps.lazyHud().showDamage(pos, selfDmg);
-  }
+
 
   // Apply push/pull force to local player, balls, and remote players
   function applyExplosionForce(a: BlastArgs): void {
@@ -542,11 +562,11 @@ export function createBlastForce(deps: CombatDeps, hooks: BlastForceHooks): {
     const dpx = player.pos.distanceTo(pos);
     if (predictLocalShove(pos, radius, force, forceMode, a.shooterId,
       { untracked: a.shooterId !== undefined && a.shooterId !== 'local' && a.shotId == null })) {
-      applySelfSplash(a, player, dpx, scales);
+      applySelfSplash(deps, a, player, dpx, scales);
     }
     const kbForce = force * KNOCKBACK_SCALE;
-    applyForceToBalls(Object.assign({}, a, {force: kbForce}), applyTo);
-    applyForceToNuggets(pos, radius, kbForce, forceMode);
+    applyForceToBalls(deps, hooks, Object.assign({}, a, {force: kbForce}), applyTo);
+    applyForceToNuggets(deps, pos, radius, kbForce, forceMode);
     applyForceToRemotes(a);
     splashStructures(a, radius, aoeDamage, scales);
   }
@@ -581,14 +601,14 @@ export function createBlastForce(deps: CombatDeps, hooks: BlastForceHooks): {
     // to rubberband hardest.
     const applyTo = (t: Forceable, f: number): void =>
       forceMode === 'push' ? t.applyKnockback(pos, f) : t.applyPull(pos, f);
-    applyForceToBalls({ pos, radius, force: kbForce, forceMode, forceMultiplier: 1, aoeDamage: 0, directHitTargetId: null }, applyTo, false);
+    applyForceToBalls(deps, hooks, { pos, radius, force: kbForce, forceMode, forceMultiplier: 1, aoeDamage: 0, directHitTargetId: null }, applyTo, false);
     // Nuggets only on a wire-true center: a remote replica pops at its
     // painted contact, which can sit tens of meters off the authority's
     // detonation (offM≤84m in dumps) - a phantom-center knock rests the
     // gem where the server never moved it, a silent desync the rest edge
     // then snaps as nugrest. The server's own pickup-knock re-anchor
     // (pos+vel edge → relaunch) converges the tumble one transit later.
-    if (wireTrue) {applyForceToNuggets(pos, radius, kbForce, forceMode);}
+    if (wireTrue) {applyForceToNuggets(deps, pos, radius, kbForce, forceMode);}
   }
 
   return { applyExplosionForce, applyForceToRemotes, predictLocalShove, applyForceToPrey };
