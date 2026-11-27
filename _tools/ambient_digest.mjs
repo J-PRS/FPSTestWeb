@@ -18,7 +18,8 @@ for (const m of log.matchAll(/GLITCH:(parity-[a-z-]+)\] (\{[^\n]*)/g)) {
 const total = Object.values(glitches).reduce((a, b) => a + b, 0);
 const voided = /leakcheck: void/.test(log);
 const slope = voided ? 'void' : /leakcheck: geo plateaus \(([-+]?[\d.]+)\/sec/.exec(log)?.[1]
-  ?? /leakcheck: LEAK.*?([-+]?[\d.]+)\/sec/.exec(log)?.[1] ?? '?';
+  ?? /leakcheck: LEAK.*?([-+]?[\d.]+)\/sec/.exec(log)?.[1]
+  ?? /leakcheck: bounded warmup: ([-+]?[\d.]+)\/sec/.exec(log)?.[1] ?? '?';
 const leak = /leakcheck: LEAK/.test(log);
 const bloom = /bloomSync: (\{[^}]*\})/.exec(log)?.[1] ?? '{}';
 const adopts = /"adopts":(\d+)/.exec(bloom)?.[1] ?? '0';
