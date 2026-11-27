@@ -42,21 +42,15 @@ export function fxJobResetMax(): void { fxJobMax.clear(); }
  *  and come back slowly. */
 const EXPENSIVE_RESTORE_MS = 180_000;
 
-function autoScale(deps: GameLoopDeps, st: LoopState, dir: number, now: number): void {
-  // The SETTINGS toggle is the master switch - an opted-out user keeps
-  // their manual pixel/shadow picks no matter how low the fps sits.
-  if (!settings.get('fps-autoq')) {return;}
-  if (st.cpuBound) {return autoScaleCpu(deps, st, dir);}
-  const { rendererSetup } = deps;
-  const base = baselinePixel();
-  const target = gpuLevelTarget(st, dir, base);
-  if (!target) {return;}
-  const { next, baselineLevel } = target;
-  // Shadows shed with the pixel tier under pressure and restore on
-  // recovery, but only while the USER's fps-shadows pick stays on -
-  // setShadows must not overwrite it or a degrade would persist
-  // shadow-off forever (and the old floor clause then trapped the
-  // ladder at level 1, so it never came back).
+
+type ExpensiveOff = { shadows: boolean; clouds: boolean; lod: boolean; post: boolean };
+
+/** Expensive-feature shed/restore ladder. Shadows shed with the pixel tier
+ *  under pressure and restore on recovery, but only while the USER's
+ *  fps-shadows pick stays on - setShadows must not overwrite it or a degrade
+ *  would persist shadow-off forever (and the old floor clause then trapped
+ *  the ladder at level 1, so it never came back). */
+function computeExpensiveOff(st: LoopState, next: number, baselineLevel: number, now: number): ExpensiveOff {
   const wantShadows = settings.get('fps-shadows') &&
     (next === 0 || (baselineLevel > 0 && next === baselineLevel));
   const wantOff = {
@@ -77,6 +71,20 @@ function autoScale(deps: GameLoopDeps, st: LoopState, dir: number, now: number):
   const off = blocked ? cur : wantOff;
   if (blocked) {for (const k of ['shadows', 'clouds', 'lod', 'post'] as const) {off[k] = off[k] || wantOff[k];}}
   if (shedding) {st.expAt = now;}
+  return off;
+}
+
+function autoScale(deps: GameLoopDeps, st: LoopState, dir: number, now: number): void {
+  // The SETTINGS toggle is the master switch - an opted-out user keeps
+  // their manual pixel/shadow picks no matter how low the fps sits.
+  if (!settings.get('fps-autoq')) {return;}
+  if (st.cpuBound) {return autoScaleCpu(deps, st, dir);}
+  const { rendererSetup } = deps;
+  const base = baselinePixel();
+  const target = gpuLevelTarget(st, dir, base);
+  if (!target) {return;}
+  const { next, baselineLevel } = target;
+  const off = computeExpensiveOff(st, next, baselineLevel, now);
   st.expOff = off;
   if (rendererSetup.renderer.shadowMap.enabled === off.shadows) {setShadows(deps, !off.shadows);}
   applyResTier(deps, st, next, base, baselineLevel);
