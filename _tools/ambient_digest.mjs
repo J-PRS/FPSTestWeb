@@ -36,4 +36,5 @@ const gdStr = gd ? ` gdN=${gd[1]} mean=${gd[2]} max=${gd[3]}` : '';
 const bad = leak || (glitches['parity-dmg-echo'] ?? 0) > 2 || (glitches['parity-kb-echo'] ?? 0) > 1 || netSkew > 5;
 const cls = Object.entries(glitches).map(([k, v]) => `${k.replace('parity-', '')}:${v}`).join(' ') || 'clean';
 const mapTag = process.argv[3] ? ` map=${process.argv[3]}` : '';
-console.log(`${new Date().toISOString()}${mapTag} ${bad ? 'REGRESSION' : 'ok'} glitches=${total} [${cls}] slope=${slope}/sec adopts=${adopts} netSkew=${netSkew} misses=${misses}${gdStr}`);
+const tier = /=== tier: (\w+)/.exec(log)?.[1] ?? '?';
+console.log(`${new Date().toISOString()}${mapTag} ${bad ? 'REGRESSION' : 'ok'} glitches=${total} [${cls}] slope=${slope}/sec adopts=${adopts} netSkew=${netSkew} misses=${misses} tier=${tier}${gdStr}`);

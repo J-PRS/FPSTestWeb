@@ -19,8 +19,14 @@ const SERVER = process.env.PILOT_SERVER ?? 'play.jprice.app';
 const url = `http://localhost:5400/?server=${SERVER}&room=${ROOM}&map=${MAP}&mode=${MODE}&autopilot=1`;
 console.log(`pilot -> ${url}`);
 const c: Client = await launchClient(url);
+let tier = '?';
 c.page.on('console', async (m) => {
   const t = m.text();
+  // Which lane the soak actually rode - WT and WS are different network
+  // code, and a soak that silently falls back to WS tells nothing about
+  // the lane prod players use.
+  const tm = /tier: (WebTransport|WebSocket)/.exec(t);
+  if (tm) {tier = tm[1]!;}
   if (t.includes('[GLITCH:')) {
     const tag = /GLITCH:([a-z-]+)/.exec(t)?.[1] ?? '?';
     glitches.set(tag, (glitches.get(tag) ?? 0) + 1);
@@ -155,6 +161,15 @@ try {
   // Bloom sync counters - the echo-heal instrument, human-free.
   const bloom = await c.page.evaluate(`window.__bloomSync ? JSON.stringify(window.__bloomSync) : 'none'`).catch(() => 'err');
   console.log(`=== bloomSync: ${String(bloom)}`);
+  // Console capture misses the tier line (connect fires before the tap
+  // attaches) - read the live connection object instead. `ws` is TS-
+  // private but plain JS at runtime; the soak is intimate by design.
+  if (tier === '?') {
+    // c.test binds `t` - bare page.evaluate doesn't (the harness global
+    // isn't a window property).
+    tier = await c.test<string>(`t.networkManager?.ws?.tier ?? '?'`).catch(() => '?') as string;
+  }
+  console.log(`=== tier: ${tier}`);
   const census = await c.page.evaluate(`window.__geoCensus ? JSON.stringify(window.__geoCensus()) : 'none'`).catch(() => 'err');
   console.log(`=== geoCensus: ${String(census)}`);
   const gstacks = await c.page.evaluate(`window.__geoStacks ? JSON.stringify(window.__geoStacks()) : 'none'`).catch(() => 'err');
