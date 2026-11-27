@@ -17,6 +17,7 @@
  */
 
 import { PlayerManager } from '../../../../server_bun/src/PlayerManager.js';
+import type { PlayerState } from '../../../../server_bun/src/types.js';
 import { MessageHandler, type RoomInfo } from '../../../../server_bun/src/MessageHandler.js';
 import { RateLimiter } from '../../../../server_bun/src/RateLimiter.js';
 import { validateMessage } from '../../../../server_bun/src/wire.js';
@@ -398,6 +399,27 @@ export class P2PHost {
     try { link.send(JSON.stringify(msg)); } catch { /* dead pipe */ }
   }
 
+  /** Server-owned heal channels + charge bank echoes - the dedicated fanout
+   *  ticks these inside buildRecords; the host must too or a guest's
+   *  medkit/regen never repairs their authoritative hp. */
+  private echoVitals(pid: string, p: PlayerState, simT: number, now: number): void {
+  const heal = healPerTick(p, simT);
+  if (heal > 0) {
+    healPool(p, heal);
+    if (now - p.healthEchoAt >= 500 || p.health >= p.maxHealth) {
+      p.healthEchoAt = wallMs(now);
+      this.sendJSON(pid, { type: 'yourHealth', health: p.health });
+    }
+  }
+  const acc = lgChargeAt(p.charge, p.chargeT, simT / 1000);
+  const live = acc > 0.5;
+  if ((live || p.chargeEchoed > 0) && (!live || now - p.chargeEchoAt >= 500)) {
+    p.chargeEchoAt = wallMs(now);
+    p.chargeEchoed = live ? acc : 0;
+    this.sendJSON(pid, { type: 'yourCharge', charge: p.chargeEchoed });
+  }
+  }
+
   private tick(): void {
     // Terrain loads after connect - attach the first non-null field once
     // (attachField rescans the whole map, so this isn't a per-tick call).
@@ -431,21 +453,7 @@ export class P2PHost {
     const simT = simNow();
     const now = Date.now();
     for (const [pid, p] of this.playerManager.getAllPlayers()) {
-      const heal = healPerTick(p, simT);
-      if (heal > 0) {
-        healPool(p, heal);
-        if (now - p.healthEchoAt >= 500 || p.health >= p.maxHealth) {
-          p.healthEchoAt = wallMs(now);
-          this.sendJSON(pid, { type: 'yourHealth', health: p.health });
-        }
-      }
-      const acc = lgChargeAt(p.charge, p.chargeT, simT / 1000);
-      const live = acc > 0.5;
-      if ((live || p.chargeEchoed > 0) && (!live || now - p.chargeEchoAt >= 500)) {
-        p.chargeEchoAt = wallMs(now);
-        p.chargeEchoed = live ? acc : 0;
-        this.sendJSON(pid, { type: 'yourCharge', charge: p.chargeEchoed });
-      }
+      this.echoVitals(pid, p, simT, now);
     }
     if (this.byPlayer.size < 2) {return;}
     const players = this.playerManager.getAllPlayers();
