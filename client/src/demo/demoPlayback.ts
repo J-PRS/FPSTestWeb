@@ -155,27 +155,31 @@ const zeroState = (): PlaybackState => ({
     weaponType: 0, health: 0, armor: 0,
   });
 
+// POV-less files (server captures write frames:[]): ride the most-
+// sampled remote as an approximate their-eyes camera instead of
+// parking at world origin. Falls back to the header's recorded
+// start pose when there are no remotes either.
+function povLessState(p: DemoPlayer): PlaybackState {
+    let best: RemoteFrame[] | null = null;
+    for (const frames of p.remotesByIdx.values()) {
+      if (best === null || frames.length > best.length) {best = frames;}
+    }
+    const anchor = best && best.length > 0
+      ? best[Math.max(0, findEventIndex(best, p.currentTime) - 1)]!
+      : null;
+    if (anchor) {
+      return Object.assign(zeroState(), { posX: anchor.posX, posY: anchor.posY, posZ: anchor.posZ, velX: anchor.velX, velY: anchor.velY, velZ: anchor.velZ, yaw: anchor.yaw, pitch: anchor.pitch });
+    }
+    const h = p.demoData!.header;
+    return Object.assign(zeroState(), { posX: h.startPosX, posY: h.startPosY, posZ: h.startPosZ, yaw: h.startYaw, pitch: h.startPitch, velX: h.startVelX, velY: h.startVelY, velZ: h.startVelZ });
+  }
+
 export function getInterpolatedState(p: DemoPlayer): PlaybackState {
     if (!p.demoData) {
       return zeroState();
     }
     if (p.demoData.frames.length === 0) {
-      // POV-less files (server captures write frames:[]): ride the most-
-      // sampled remote as an approximate their-eyes camera instead of
-      // parking at world origin. Falls back to the header's recorded
-      // start pose when there are no remotes either.
-      let best: RemoteFrame[] | null = null;
-      for (const frames of p.remotesByIdx.values()) {
-        if (best === null || frames.length > best.length) {best = frames;}
-      }
-      const anchor = best && best.length > 0
-        ? best[Math.max(0, findEventIndex(best, p.currentTime) - 1)]!
-        : null;
-      if (anchor) {
-        return Object.assign(zeroState(), { posX: anchor.posX, posY: anchor.posY, posZ: anchor.posZ, velX: anchor.velX, velY: anchor.velY, velZ: anchor.velZ, yaw: anchor.yaw, pitch: anchor.pitch });
-      }
-      const h = p.demoData.header;
-      return Object.assign(zeroState(), { posX: h.startPosX, posY: h.startPosY, posZ: h.startPosZ, yaw: h.startYaw, pitch: h.startPitch, velX: h.startVelX, velY: h.startVelY, velZ: h.startVelZ });
+      return povLessState(p);
     }
 
     const {frames} = p.demoData;
