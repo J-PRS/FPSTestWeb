@@ -44,6 +44,10 @@ const CRUISE = R * W; // ~44 m/s
 interface Packet { emitT: number; arriveT: number; s: ReturnType<typeof truth>; }
 const q0 = (errs: number[], p: number): string => errs[Math.min(errs.length - 1, Math.floor(errs.length * p))]!.toFixed(2);
 
+function snapNote(rec: Record<string, unknown>, sv: THREE.Vector3 | undefined, f: number, now: number, jump: number): string {
+  return `f=${f} now=${now.toFixed(0)} jump=${jump.toFixed(2)} sim=${String(rec._simulating)} cvg=${(rec.convergeTimer as number).toFixed(2)} fresh=${String(rec.net && (rec.net as { freshSeed: boolean }).freshSeed)} sv=${sv ? sv.length().toFixed(1) : '?'}`;
+}
+
 function runLink(opts: { transit: number; jitter: number; loss: number; secs: number; silentFrom?: number; silentTo?: number; seed?: number; tickMs?: number }): { p50: number; p95: number; p99: number; max: number; snaps: number; snapMax: number; snapNotes: string[]; } {
   let rng = opts.seed ?? 12_345;
   const rand = (): number => (rng = (rng * 1_103_515_245 + 12_345) & 0x7F_FF_FF_FF) / 0x7F_FF_FF_FF;
@@ -99,7 +103,7 @@ function runLink(opts: { transit: number; jitter: number; loss: number; secs: nu
       snaps.push(jump);
       const rec = interp as unknown as Record<string, unknown>;
       const sv = rec.simulatedVelocity as THREE.Vector3 | undefined;
-      snapNotes.push(`f=${f} now=${now.toFixed(0)} jump=${jump.toFixed(2)} sim=${String(rec._simulating)} cvg=${(rec.convergeTimer as number).toFixed(2)} fresh=${String(rec.net && (rec.net as { freshSeed: boolean }).freshSeed)} sv=${sv ? sv.length().toFixed(1) : '?'}`);
+      snapNotes.push(snapNote(rec, sv, f, now, jump));
     }
     prev.copy(h.position);
   }
@@ -209,6 +213,11 @@ describe('felt-state canary (rendered remote vs truth)', (): void => {
     // not interpolate back toward the corpse's path.
     expect(h.position.distanceTo(spawn)).toBeLessThan(0.5);
   });
+});
+
+describe('felt-state canary - dead reckoning through wire gaps', (): void => {
+  beforeEach((): void => { vi.useFakeTimers(); vi.setSystemTime(0); });
+  afterEach((): void => { vi.useRealTimers(); });
 
   it('held jet bit keeps a DR remote climbing through a silence gap - no mid-air drop tell', (): void => {
     const h = new Host();
