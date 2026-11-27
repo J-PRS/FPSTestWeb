@@ -358,6 +358,117 @@ function tickEntities(deps: GameLoopDeps, perf: ReturnType<typeof createPerfHud>
 }
 
 
+/** kb-echo stamp expiry is time-owned, not event-owned: blastForce and
+ *  the knockback handler only sweep inside their own events, so a
+ *  rejected predicted shove sat unexpired until the next blast - and
+ *  misreported its rejection age (up to ~20s) when it finally landed.
+ *  Starvation-tolerant: an inbound silence delays every echo - a stamp
+ *  younger than horizon+silence can't have been refused yet (the same
+ *  horizon the knockback handler + blastForce sweeps share). Third copy
+ *  of this sweep (blastForce + net/players carry the check): whoever
+ *  settles first owns the verdict, so a hole in ANY copy leaks false
+ *  kb-echo noise for wire-pop shells.
+ *  shortcut: the triplicated sweep wants one shared owner. */
+function sweepKbStamps(deps: GameLoopDeps): void {
+  const kbStamps = deps.world.selfBlastStamps;
+  if (kbStamps.length === 0) {return;}
+  // Death voids pending stamps - the respawn teleports the body, so any
+  // verdict arriving now was judged at the corpse's ghost, not ours.
+  if (deps.lazyPlayer().isDead) {kbStamps.length = 0;}
+  const now = performance.now();
+  const kbnm = deps.lazyNetworkManager();
+  const kbHorizon = kbEchoHorizon(kbnm.serverPingMs ?? kbnm.getPing(), kbnm.msSinceLiveRx());
+  for (let i = kbStamps.length - 1; i >= 0; i -= 1) {
+    const s = kbStamps[i]!;
+    if (now <= kbStampDeadline(s, kbHorizon)) {continue;}
+    // Self-authored stamps are confirmation-free by design (server
+    // skips the self-shove echo for humans) - silent expiry.
+    if (!s.self) {refuseKbStamp(deps, s, now);}
+    kbStamps.splice(i, 1);
+  }
+}
+
+/** Refused verdict - reverse the predicted impulse so a phantom shove
+ *  stops displacing the body into the next blast's eval, then report
+ *  unless the echo arrived AND agrees (confirmed, not a miss). */
+function refuseKbStamp(deps: GameLoopDeps, s: GameLoopDeps['world']['selfBlastStamps'][number], now: number): void {
+  if (s.iv) {const v = deps.lazyPlayer().vel; if (v) {v.x -= s.iv.x; v.y -= s.iv.y; v.z -= s.iv.z;}}
+  const wa = s.wireAt;
+  if (wa && Math.hypot(s.x - wa.x, s.y - wa.y, s.z - wa.z) < 6) {return;}
+  const kind = s.pid && !wa ? 'kb-pop-div' : 'kb-echo';
+  parityMiss(kind, Object.assign({ x: Math.round(s.x), y: Math.round(s.y), z: Math.round(s.z), by: s.by, f: s.f, ageMs: Math.round(now - s.t) },
+    s.pop ? { pop: s.pop } : {},
+    s.m === undefined ? {} : { m: s.m },
+    s.wt === undefined ? {} : { wt: s.wt },
+    wa ? { wa: `${wa.x.toFixed(0)},${wa.y.toFixed(0)},${wa.z.toFixed(0)}`, offM: Number(Math.hypot(s.x - wa.x, s.y - wa.y, s.z - wa.z).toFixed(1)) } : {}));
+}
+
+/** Player-vs-player contact: remotes + lobby bots all live in this set -
+ *  corpses don't block. Interpolated positions are a half-RTT stale but
+ *  the push only has to agree with the shadow's, not be perfect.
+ *  Reused pool - fresh 7-field structs per remote per frame were
+ *  steady GC churn alongside the blip fill below. */
+function fillContactBodies(deps: GameLoopDeps): void {
+  let bodyN = 0;
+  for (const rp of deps.world.remotePlayers.values()) {
+    if (rp.isDead) {continue;}
+    let b = _contactBodies[bodyN];
+    if (!b) { b = { x: 0, y: 0, z: 0, h: 0, mass: 0, r: 0, vx: 0, vz: 0 }; _contactBodies.push(b); }
+    const caps = classCapsule(rp.armorClass);
+    b.x = rp.pos.x; b.y = rp.pos.y; b.z = rp.pos.z;
+    b.h = caps.eye; b.mass = classMass(rp.armorClass); b.r = caps.radius;
+    b.vx = rp.vel.x; b.vz = rp.vel.z;
+    bodyN += 1;
+  }
+  _contactBodies.length = bodyN;
+}
+
+/** Late-bound once: the ops uplink reads the perf EMA (JS frame cost +
+ *  real present rate) but perf doesn't exist until the loop starts.
+ *  Per-victim render delay map - rewinding every victim by the MAX
+ *  delay validates ~500ms behind a fast ghost the shooter is actually
+ *  tracking at ~100ms: the classic "numbers, no damage". renderLagMs
+ *  stays as the fallback for old wires/creatures. */
+function bindStatsSource(deps: GameLoopDeps, perf: ReturnType<typeof createPerfHud>, networkManager: ReturnType<GameLoopDeps['lazyNetworkManager']>): void {
+  if (networkManager.statsSource) {return;}
+  networkManager.statsSource = (): { fps: number; jsMs: number; renderLagMs: number; renderLag: Record<string, number>; starve: number; starveMs: number; } => {
+    const s = perf.snapshot();
+    let renderLagMs = 0, starve = 0, starveMs = 0;
+    const renderLag: Record<string, number> = {};
+    deps.world.remotePlayers.forEach((rp, id): void => {
+      // viewLag (actual sample staleness incl. extrapolation), not
+      // the delay setting - the server rewinds to THIS epoch.
+      renderLag[id] = rp.viewLagMs;
+      if (rp.viewLagMs > renderLagMs) {renderLagMs = rp.viewLagMs;}
+      starve += rp.interpUnderruns;
+      starveMs += rp.interpExtCapMs;
+    });
+    return { fps: s.frame > 0 ? Math.round(1000 / s.frame) : 0, jsMs: s.frame, renderLagMs, renderLag, starve, starveMs };
+  };
+}
+
+/** Deep-telemetry drift census (~4Hz): rendered pos vs the remote's
+ *  wire-projected truth - the replica-fidelity population netsoak's
+ *  DESYNC line only samples per hash tick. */
+function censusDrift(deps: GameLoopDeps): void {
+  if (!telemetry.enabled || Date.now() - lastDriftMs <= 250) {return;}
+  lastDriftMs = Date.now();
+  deps.world.remotePlayers.forEach((rp, id): void => {
+    if (rp.isDead || rp.lastUpdateTime <= 0) {return;}
+    const age = Math.min((Date.now() - rp.lastUpdateTime) / 1000, 1);
+    _driftVec.copy(rp.wirePosition).addScaledVector(rp.vel, age);
+    recDrift(id, _driftVec.distanceTo(rp.position), age * 1000);
+  });
+}
+
+/** ?dummy debug remote - pin it in front of the camera and tick it. */
+function tickDummy(deps: GameLoopDeps, dt: number): void {
+  const dummyTick = deps.getDummyTick();
+  if (!dummyTick) {return;}
+  dummyTick(dt);
+  deps.world.remotePlayers.get('dummy')?.tick(dt);
+}
+
 function simTick(deps: GameLoopDeps, perf: ReturnType<typeof createPerfHud>, f: TickFrame, terrain: Terrain): boolean {
   const {bootReleased} = f;
   const { dt, player, demoManager, networkManager } = f;
@@ -365,66 +476,9 @@ function simTick(deps: GameLoopDeps, perf: ReturnType<typeof createPerfHud>, f: 
   // at 5% speed and bots keep slowly fighting - a real pause matches user
   // intent. Online rooms must keep simulating: the server doesn't stop.
   if (document.hidden && !networkManager.isConnected()) {return false;}
-  // Player-vs-player contact: remotes + lobby bots all live in this set -
-  // corpses don't block. Interpolated positions are a half-RTT stale but
-  // the push only has to agree with the shadow's, not be perfect.
-  let bodyN = 0;
-  for (const rp of deps.world.remotePlayers.values()) {
-    if (rp.isDead) {continue;}
-    // Reused pool - fresh 7-field structs per remote per frame were
-    // steady GC churn alongside the blip fill below.
-    let b = _contactBodies[bodyN];
-    if (!b) { b = { x: 0, y: 0, z: 0, h: 0, mass: 0, r: 0, vx: 0, vz: 0 }; _contactBodies.push(b); }
-    const caps = classCapsule(rp.armorClass);
-    b.x = rp.pos.x; b.y = rp.pos.y; b.z = rp.pos.z;
-    b.h = caps.eye; b.mass = classMass(rp.armorClass); b.r = caps.radius;
-    b.vx = rp.vel.x; b.vz = rp.vel.z;
-bodyN += 1;
-  }
-  _contactBodies.length = bodyN;
+  fillContactBodies(deps);
   player.movement.bodies = _contactBodies;
-  // kb-echo stamp expiry is time-owned, not event-owned: blastForce and
-  // the knockback handler only sweep inside their own events, so a
-  // rejected predicted shove sat unexpired until the next blast - and
-  // misreported its rejection age (up to ~20s) when it finally landed.
-  const kbStamps = deps.world.selfBlastStamps;
-  if (kbStamps.length > 0) {
-    // Death voids pending stamps - the respawn teleports the body, so any
-    // verdict arriving now was judged at the corpse's ghost, not ours.
-    if (deps.lazyPlayer().isDead) {kbStamps.length = 0;}
-    const now = performance.now();
-    // Starvation-tolerant: an inbound silence delays every echo - a stamp
-    // younger than horizon+silence can't have been refused yet (the same
-    // horizon the knockback handler + blastForce sweeps share).
-    const kbnm = deps.lazyNetworkManager();
-    const kbHorizon = kbEchoHorizon(kbnm.serverPingMs ?? kbnm.getPing(), kbnm.msSinceLiveRx());
-    for (let i = kbStamps.length - 1; i >= 0; i -= 1) {
-      const s = kbStamps[i]!;
-      if (now > kbStampDeadline(s, kbHorizon)) {
-        // Self-authored stamps are confirmation-free by design (server
-        // skips the self-shove echo for humans) - silent expiry.
-        if (!s.self) {
-          // Refused verdict - reverse the predicted impulse so a phantom
-          // shove stops displacing the body into the next blast's eval.
-          if (s.iv) {const v = deps.lazyPlayer().vel; if (v) {v.x -= s.iv.x; v.y -= s.iv.y; v.z -= s.iv.z;}}
-          const wa = s.wireAt;
-          // Echo arrived AND agrees - confirmed, not a miss. Third copy
-          // of this sweep (blastForce + net/players carry the check):
-          // whoever settles first owns the verdict, so a hole in ANY
-          // copy leaks false kb-echo noise for wire-pop shells.
-          // shortcut: the triplicated sweep wants one shared owner.
-          if (wa && Math.hypot(s.x - wa.x, s.y - wa.y, s.z - wa.z) < 6) {kbStamps.splice(i, 1); continue;}
-          const kind = s.pid && !wa ? 'kb-pop-div' : 'kb-echo';
-          parityMiss(kind, Object.assign({ x: Math.round(s.x), y: Math.round(s.y), z: Math.round(s.z), by: s.by, f: s.f, ageMs: Math.round(now - s.t) },
-            s.pop ? { pop: s.pop } : {},
-            s.m === undefined ? {} : { m: s.m },
-            s.wt === undefined ? {} : { wt: s.wt },
-            wa ? { wa: `${wa.x.toFixed(0)},${wa.y.toFixed(0)},${wa.z.toFixed(0)}`, offM: Number(Math.hypot(s.x - wa.x, s.y - wa.y, s.z - wa.z).toFixed(1)) } : {}));
-        }
-        kbStamps.splice(i, 1);
-      }
-    }
-  }
+  sweepKbStamps(deps);
   // Gate shields read team off the sim state - keep it synced to the
   // wire team (rebalances/teamUpdate can flip it mid-match).
   player.movement.getState().team = deps.world.localTeam;
@@ -1061,6 +1115,128 @@ function tickVeil(deps: GameLoopDeps, st: LoopState, rawElapsed: number, draw: (
   return isSessionVeilReady() && placed && !deps.lazyPlayer().isDead;
 }
 
+/** Veiled = waiting on gameState - don't sim or take input, but DO
+ *  render: shader/pipeline warmup needs real draws or it fires on
+ *  the player's first interactive frame. Going live under the veil:
+ *  input stays frozen (a stray click shouldn't fire while a
+ *  RECONNECTING screen is up) until the drop. The 8s force-drop timer
+ *  can clear the veil outside our drop - release any input freeze we
+ *  own either way. Returns false when the frame must stop here. */
+function tickVeilState(deps: GameLoopDeps, st: LoopState, rawElapsed: number, draw: (dt: number) => void): boolean {
+  if (isSessionVeiled()) {
+    if (isSessionVeilReady() && !st.terrainCompiled) {
+      st.terrainCompiled = true;
+      performance.mark('load:terrainWarmupStart');
+      deps.rendererSetup.warmup();
+      performance.mark('load:terrainWarmupDone');
+      draw(0.016);
+    }
+    if (!st.veilLive) {
+      st.veilLive = tickVeil(deps, st, rawElapsed, draw);
+      if (!st.veilLive) {return false;}
+      if (!deps.lazyPlayer().inputFrozen) {deps.lazyPlayer().freezeInput(); st.veilFroze = true;}
+      st.veilStable = 0; st.veilLiveFrames = 0;
+    }
+    return true;
+  }
+  if (st.veilFroze) {deps.lazyPlayer().unfreezeInput(); st.veilFroze = false;}
+  st.veilLive = false;
+  return true;
+}
+
+/** Live-under-veil: the whole loop ran behind the overlay this frame -
+ *  count stability on the REAL workload and drop only once frames
+ *  hold <26ms. The old gate measured veiled-render-only frames (no
+ *  simTick/fxTick), so the veil lifted exactly as the expensive loop
+ *  began - that was the ~3s still frame. 480-frame cap ≈ 8s safety. */
+function tickVeilDrop(deps: GameLoopDeps, st: LoopState, rawElapsed: number): void {
+  if (!isSessionVeiled()) {return;}
+  st.veilLiveFrames += 1;
+  if (rawElapsed < 0.026) {st.veilStable += 1;} else {st.veilStable = 0;}
+  if (st.veilStable < 15 && st.veilLiveFrames < 480) {return;}
+  st.veilStable = 0; st.veilLiveFrames = 0; st.veilLive = false;
+  dropSessionVeil();
+  if (st.veilFroze) {deps.lazyPlayer().unfreezeInput(); st.veilFroze = false;}
+  if (urlParams.has('aimdbg')) {aimDebugAfterVeil(deps);}
+}
+
+function renderFrame(deps: GameLoopDeps, st: LoopState, dt: number): void {
+  const { camera, rendererSetup, sceneSetup } = deps;
+  // One vm-draw path for all three render chains. A stale lit program can
+  // survive a lights/shadow-state change (setShadows only flags materials
+  // mounted at flip time - an async bake swap or late mount lands after);
+  // the program then asks for shadowIntensity the lights state lacks and
+  // the upload throws every frame. Recompile-once heals it permanently.
+  let vmCrashed = false;
+  const drawViewmodel = (): void => {
+    const vm = deps.lazyViewModel(), vmc = deps.vmCamera();
+    if (!vm.group.visible) {return;}
+    vmc.aspect = camera.aspect;
+    vmc.updateProjectionMatrix();
+    vmc.quaternion.copy(camera.quaternion);
+    const prev = rendererSetup.renderer.autoClear;
+    rendererSetup.renderer.autoClear = false;
+    rendererSetup.renderer.clearDepth();
+    try {
+      rendererSetup.renderer.render(deps.vmScene(), vmc);
+    } catch (error) {
+      if (vmCrashed) {throw error;}
+      vmCrashed = true;
+      deps.vmScene().traverse((o): void => {
+        const m = (o as THREE.Mesh).material;
+        if (m) {(Array.isArray(m) ? m : [m]).forEach((x): void => { x.needsUpdate = true; });}
+      });
+      Logger.warn('[vm] viewmodel render crashed - flagged materials for recompile', error);
+      rendererSetup.renderer.render(deps.vmScene(), vmc);
+    }
+    rendererSetup.renderer.autoClear = prev;
+  };
+  // FLOYD overlay hook - idempotent; the VM draw runs inside fsRender so
+  // the gun lands in the readPixels buffer and gets dithered too.
+  rendererSetup.setOverlayPass(drawViewmodel);
+  const {renderer} = rendererSetup;
+
+  gateInteriorCasters(deps, st, camera);
+  maybeWarmShaders(deps, st);
+
+  // Shadow-map throttle under the auto-quality ladder: a full-scene
+  // re-raster every frame is the heaviest single GPU cost. At ladder ≥2
+  // the map only re-renders every 2nd frame (≥4 every 3rd) - casters move
+  // fast enough for a frame or two of lag to be invisible.
+  const shadow = renderer.shadowMap;
+  if (shadow.enabled) {
+    const period = st.gpuLevel >= 4 ? 3 : 2;
+    shadow.autoUpdate = false;
+    if ((st.shadowAcc += 1) >= period) { st.shadowAcc = 0; shadow.needsUpdate = true; }
+  } else {
+    shadow.autoUpdate = true;
+    st.shadowAcc = 0;
+  }
+
+  gpuBegin(renderer);
+  if (rendererSetup.needsComposer()) {
+    rendererSetup.render(dt); // FLOYD: overlay pass (the VM draw below) runs inside
+  } else {
+    renderer.render(sceneSetup.scene, camera);
+  }
+
+  // Viewmodel pass - clear depth only, draw gun on top with its own FOV.
+  // Only needed on the direct-render path: FLOYD injects the same draw
+  // into fsRender pre-readback, and composer modes (xBR/dithered/bloom)
+  // now draw it inside the frame buffer via VmRenderPass - skipping
+  // here keeps the gun inside the pixel/dither pipeline, not pasted
+  // full-res over a chunky frame.
+  if (!rendererSetup.isFloyd() && !rendererSetup.needsComposer()) {drawViewmodel();}
+  gpuEnd();
+
+  // Staged video export: captureStream reads a blank GL buffer unless
+  // preserveDrawingBuffer is on - the blit must ride this same rAF.
+  deps.lazyDemoManager()?.video.pump();
+
+  // Damage numbers update after post-processing (bypass bloom/contrast for visibility)
+  deps.damageNumberManager().update(dt, deps.camera);
+}
+
 export function createGameLoop(deps: GameLoopDeps): { start(): void; whenStable(): Promise<void>; renderFrame(dt: number): void; } {
   let lastTime = 0;
   let renderElapsed = 0;
@@ -1124,29 +1300,7 @@ export function createGameLoop(deps: GameLoopDeps): { start(): void; whenStable(
     // its own renders separately; here we meter real frames.
     const gpuInfo = deps.rendererSetup.renderer.info;
     st.bootWarmup.tick(rawElapsed, { programs: gpuInfo.programs?.length ?? 0, textures: gpuInfo.memory.textures, geometries: gpuInfo.memory.geometries, progs: st.bootWarmup.observing ? (gpuInfo.programs as { cacheKey?: string }[] | undefined) : undefined });
-    if (isSessionVeiled()) {
-      if (isSessionVeilReady() && !st.terrainCompiled) {
-        st.terrainCompiled = true;
-        performance.mark('load:terrainWarmupStart');
-        deps.rendererSetup.warmup();
-        performance.mark('load:terrainWarmupDone');
-        renderFrame(0.016);
-      }
-      if (!st.veilLive) {
-        st.veilLive = tickVeil(deps, st, rawElapsed, renderFrame);
-        if (!st.veilLive) {return;}
-        // Going live under the veil: input stays frozen (a stray click
-        // shouldn't fire while a RECONNECTING screen is up) until the
-        // drop. veilStable counts REAL frames now.
-        if (!deps.lazyPlayer().inputFrozen) {deps.lazyPlayer().freezeInput(); st.veilFroze = true;}
-        st.veilStable = 0; st.veilLiveFrames = 0;
-      }
-    } else {
-      // The 8s force-drop timer can clear the veil outside our drop -
-      // release any input freeze we own either way.
-      if (st.veilFroze) {deps.lazyPlayer().unfreezeInput(); st.veilFroze = false;}
-      st.veilLive = false;
-    }
+    if (!tickVeilState(deps, st, rawElapsed, (d): void => renderFrame(deps, st, d))) {return;}
     perf.begin(deps.rendererSetup.renderer);
 
     // Hidden tabs get ~1 rAF/sec - dt clamps to 0.05 so game logic runs in
@@ -1161,50 +1315,15 @@ export function createGameLoop(deps: GameLoopDeps): { start(): void; whenStable(
     const demoManager = deps.lazyDemoManager();
 
     const frame: TickFrame = { dt, rawDt: Number.isFinite(rawElapsed) ? Math.min(Math.max(rawElapsed, 0), 2) : dt, player, networkManager, demoManager, bootReleased: st.bootWarmup.released };
-    // Late-bound once: the ops uplink reads the perf EMA (JS frame cost +
-    // real present rate) but perf doesn't exist until the loop starts.
-    if (!networkManager.statsSource) {
-      networkManager.statsSource = (): { fps: number; jsMs: number; renderLagMs: number; renderLag: Record<string, number>; starve: number; starveMs: number; } => {
-        const s = perf.snapshot();
-        // Per-victim render delay map - rewinding every victim by the
-        // MAX delay validates ~500ms behind a fast ghost the shooter is
-        // actually tracking at ~100ms: the classic "numbers, no damage".
-        // renderLagMs stays as the fallback for old wires/creatures.
-        let renderLagMs = 0, starve = 0, starveMs = 0;
-        const renderLag: Record<string, number> = {};
-        deps.world.remotePlayers.forEach((rp, id): void => {
-          // viewLag (actual sample staleness incl. extrapolation), not
-          // the delay setting - the server rewinds to THIS epoch.
-          renderLag[id] = rp.viewLagMs;
-          if (rp.viewLagMs > renderLagMs) {renderLagMs = rp.viewLagMs;}
-          starve += rp.interpUnderruns;
-          starveMs += rp.interpExtCapMs;
-        });
-        return { fps: s.frame > 0 ? Math.round(1000 / s.frame) : 0, jsMs: s.frame, renderLagMs, renderLag, starve, starveMs };
-      };
-    }
+    bindStatsSource(deps, perf, networkManager);
     const demoPaused = simTick(deps, perf, frame, terrain);
     if (!demoPaused) {fxTick(deps, st, budget, fxDt);}
     perf.mark('fx');
     deps.remotes().updateScoreboard();
 
-    // Deep-telemetry drift census (~4Hz): rendered pos vs the remote's
-    // wire-projected truth - the replica-fidelity population netsoak's
-    // DESYNC line only samples per hash tick.
-    if (telemetry.enabled && Date.now() - lastDriftMs > 250) {
-      lastDriftMs = Date.now();
-      deps.world.remotePlayers.forEach((rp, id): void => {
-        if (rp.isDead || rp.lastUpdateTime <= 0) {return;}
-        const age = Math.min((Date.now() - rp.lastUpdateTime) / 1000, 1);
-        _driftVec.copy(rp.wirePosition).addScaledVector(rp.vel, age);
-        recDrift(id, _driftVec.distanceTo(rp.position), age * 1000);
-      });
-    }
+    censusDrift(deps);
 
-    // ?dummy debug remote - pin it in front of the camera and tick it
-    const dummy = deps.world.remotePlayers.get('dummy');
-    const dummyTick = deps.getDummyTick();
-    if (dummyTick) { dummyTick(dt); if (dummy) {dummy.tick(dt);} }
+    tickDummy(deps, dt);
 
     hudTick(deps, st, budget, perf, frame, fxDt);
     perf.mark('hud');
@@ -1218,7 +1337,7 @@ export function createGameLoop(deps: GameLoopDeps): { start(): void; whenStable(
       if ((statsPanels[0]!.dom as HTMLElement).style.display !== 'none')
         {for (const s of statsPanels) {s.update();}}
       renderElapsed = 0;
-      renderFrame(fxDt); // damage numbers ride fxDt - same hidden-tab decay fix
+      renderFrame(deps, st, fxDt); // damage numbers ride fxDt - same hidden-tab decay fix
     }
     perf.mark('render');
     perf.end(deps.rendererSetup.renderer, (): string => {
@@ -1226,98 +1345,7 @@ export function createGameLoop(deps: GameLoopDeps): { start(): void; whenStable(
       return `tgt ${deps.entities.targets.length} rem ${deps.world.remotePlayers.size}\n` +
         `net ↑${fmtBps(bw.up)} ↓${fmtBps(bw.down)}`;
     });
-    // Live-under-veil: the whole loop ran behind the overlay this frame -
-    // count stability on the REAL workload and drop only once frames
-    // hold <26ms. The old gate measured veiled-render-only frames (no
-    // simTick/fxTick), so the veil lifted exactly as the expensive loop
-    // began - that was the ~3s still frame. 480-frame cap ≈ 8s safety.
-    if (isSessionVeiled()) {
-      st.veilLiveFrames += 1;
-      if (rawElapsed < 0.026) {st.veilStable += 1;} else {st.veilStable = 0;}
-      if (st.veilStable >= 15 || st.veilLiveFrames >= 480) {
-        st.veilStable = 0; st.veilLiveFrames = 0; st.veilLive = false;
-        dropSessionVeil();
-        if (st.veilFroze) {deps.lazyPlayer().unfreezeInput(); st.veilFroze = false;}
-        if (urlParams.has('aimdbg')) {aimDebugAfterVeil(deps);}
-      }
-    }
-  }
-
-  function renderFrame(dt: number): void {
-    const { camera, rendererSetup, sceneSetup } = deps;
-    // One vm-draw path for all three render chains. A stale lit program can
-    // survive a lights/shadow-state change (setShadows only flags materials
-    // mounted at flip time - an async bake swap or late mount lands after);
-    // the program then asks for shadowIntensity the lights state lacks and
-    // the upload throws every frame. Recompile-once heals it permanently.
-    let vmCrashed = false;
-    const drawViewmodel = (): void => {
-      const vm = deps.lazyViewModel(), vmc = deps.vmCamera();
-      if (!vm.group.visible) {return;}
-      vmc.aspect = camera.aspect;
-      vmc.updateProjectionMatrix();
-      vmc.quaternion.copy(camera.quaternion);
-      const prev = rendererSetup.renderer.autoClear;
-      rendererSetup.renderer.autoClear = false;
-      rendererSetup.renderer.clearDepth();
-      try {
-        rendererSetup.renderer.render(deps.vmScene(), vmc);
-      } catch (error) {
-        if (vmCrashed) {throw error;}
-        vmCrashed = true;
-        deps.vmScene().traverse((o): void => {
-          const m = (o as THREE.Mesh).material;
-          if (m) {(Array.isArray(m) ? m : [m]).forEach((x): void => { x.needsUpdate = true; });}
-        });
-        Logger.warn('[vm] viewmodel render crashed - flagged materials for recompile', error);
-        rendererSetup.renderer.render(deps.vmScene(), vmc);
-      }
-      rendererSetup.renderer.autoClear = prev;
-    };
-    // FLOYD overlay hook - idempotent; the VM draw runs inside fsRender so
-    // the gun lands in the readPixels buffer and gets dithered too.
-    rendererSetup.setOverlayPass(drawViewmodel);
-    const {renderer} = rendererSetup;
-
-    gateInteriorCasters(deps, st, camera);
-    maybeWarmShaders(deps, st);
-
-    // Shadow-map throttle under the auto-quality ladder: a full-scene
-    // re-raster every frame is the heaviest single GPU cost. At ladder ≥2
-    // the map only re-renders every 2nd frame (≥4 every 3rd) - casters move
-    // fast enough for a frame or two of lag to be invisible.
-    const shadow = renderer.shadowMap;
-    if (shadow.enabled) {
-      const period = st.gpuLevel >= 4 ? 3 : 2;
-      shadow.autoUpdate = false;
-      if ((st.shadowAcc += 1) >= period) { st.shadowAcc = 0; shadow.needsUpdate = true; }
-    } else {
-      shadow.autoUpdate = true;
-      st.shadowAcc = 0;
-    }
-
-    gpuBegin(renderer);
-    if (rendererSetup.needsComposer()) {
-      rendererSetup.render(dt); // FLOYD: overlay pass (the VM draw below) runs inside
-    } else {
-      renderer.render(sceneSetup.scene, camera);
-    }
-
-    // Viewmodel pass - clear depth only, draw gun on top with its own FOV.
-    // Only needed on the direct-render path: FLOYD injects the same draw
-    // into fsRender pre-readback, and composer modes (xBR/dithered/bloom)
-    // now draw it inside the frame buffer via VmRenderPass - skipping
-    // here keeps the gun inside the pixel/dither pipeline, not pasted
-    // full-res over a chunky frame.
-    if (!rendererSetup.isFloyd() && !rendererSetup.needsComposer()) {drawViewmodel();}
-    gpuEnd();
-
-    // Staged video export: captureStream reads a blank GL buffer unless
-    // preserveDrawingBuffer is on - the blit must ride this same rAF.
-    deps.lazyDemoManager()?.video.pump();
-
-    // Damage numbers update after post-processing (bypass bloom/contrast for visibility)
-    deps.damageNumberManager().update(dt, deps.camera);
+    tickVeilDrop(deps, st, rawElapsed);
   }
 
   return {
@@ -1339,6 +1367,6 @@ export function createGameLoop(deps: GameLoopDeps): { start(): void; whenStable(
     },
     /** One synchronous render pass, callable off the rAF cadence - the
      *  offline clip renderer drives it per output frame. */
-    renderFrame,
+    renderFrame: (dt: number): void => renderFrame(deps, st, dt),
   };
 }
