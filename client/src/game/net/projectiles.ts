@@ -445,10 +445,13 @@ function bloomBindResync(deps: NetDeps, nm: NetCtx['nm'], lp: Projectile, a: Cre
   // long past; a drifting one means drops/reorders are actively firing.
   const delta = solved.seq - draw.seq;
   if (delta !== bloomSkewDelta) { bloomSyncStats.drift += 1; bloomSkewDelta = delta; }
-  // Net skew = the persistent offset: reorder is transient (delta flips
-  // per shell, net zero) while dropped/rejected claims accumulate - a
-  // netSkew climbing with drift means real shots never fired server-side.
-  bloomSyncStats.netSkew = delta;
+  // netSkew is NOT the solver delta - the solver is noise at small bloom
+  // radii (a garbage +59 read in the 2026-11-27 30min soak whose glitch
+  // census was simultaneously zero; a true 59-shot divergence would paint
+  // ghost hits everywhere). The only truthful read is the echo-stamp
+  // math below - when the adoption guard skips a stale echo, netSkew
+  // keeps its last measured value rather than absorbing solver garbage.
+  // delta still feeds drift, which is diagnostic-only.
   // Echo-stamped adoption (2026-11-27): the spawn echo now carries the
   // server's post-tick counter, so no seed-solving guesswork is needed.
   // corrected = serverStamp + pulls-since-this-shot: when aligned the
