@@ -163,32 +163,42 @@ export class Baneling implements Targetable, SwarmSlotOwner {
     if (s) {s.age += dt;} // fuse clock ticks even during the airborne leg
 
     if (this.airborne) {
-      // The shared sim has no ballistic leg - the belly drop and blast
-      // punts stay an entity override; the sim is reseated on landing.
-      const gy = terrain.getHeight(this.pos.x, this.pos.z);
-      this.vel.y += GRAVITY * dt;
-      this.pos.addScaledVector(this.vel, dt);
-      if (Number.isFinite(gy) && this.pos.y - this.radius <= gy) {
-        this.pos.y = gy + this.radius;
-        this.airborne = false;
-        this.vel.x *= 0.4; this.vel.z *= 0.4;
-        this.vel.y = 0;
-        this.onLanded?.(this.pos);
-        if (s) {
-          s.x = this.pos.x; s.y = this.pos.y; s.z = this.pos.z;
-          s.vx = this.vel.x; s.vz = this.vel.z;
-        }
-      }
+      this.stepAirborne(dt, terrain);
     } else if (s) {
       const ev = updateLocalSim(this, dt, terrain, stepBaneling, playerPos);
       if (ev === 'detonate' || s.dead) {this.detonate(); return;}
     }
 
-    const dist = this.pos.distanceTo(playerPos);
+    this.dressVisual(dt, this.pos.distanceTo(playerPos));
 
-    // Sac swells and glows harder the closer it gets - the tell you shoot
+    if (!this.hasSlots) {return;}
+    this.writeInstances(terrain);
+  }
+
+  /** The shared sim has no ballistic leg - the belly drop and blast
+   *  punts stay an entity override; the sim is reseated on landing. */
+  private stepAirborne(dt: number, terrain: Terrain): void {
+    const gy = terrain.getHeight(this.pos.x, this.pos.z);
+    this.vel.y += GRAVITY * dt;
+    this.pos.addScaledVector(this.vel, dt);
+    if (!(Number.isFinite(gy) && this.pos.y - this.radius <= gy)) {return;}
+    this.pos.y = gy + this.radius;
+    this.airborne = false;
+    this.vel.x *= 0.4; this.vel.z *= 0.4;
+    this.vel.y = 0;
+    this.onLanded?.(this.pos);
+    const s = this.sim;
+    if (s) {
+      s.x = this.pos.x; s.y = this.pos.y; s.z = this.pos.z;
+      s.vx = this.vel.x; s.vz = this.vel.z;
+    }
+  }
+
+  /** Sac swells and glows harder the closer it gets - the tell you
+   *  shoot - plus the travel roll. */
+  private dressVisual(dt: number, dist: number): void {
     const urgency = 1 - Math.min(1, dist / (BANELING_FUSE_DIST * 6));
-    const p = (Math.sin((s?.age ?? 0) * 10) + 1) / 2;
+    const p = (Math.sin((this.sim?.age ?? 0) * 10) + 1) / 2;
     this.glowPulse = 0.4 + p * (0.3 + urgency * 0.5) + urgency * 0.3;
 
     const hSpeed = Math.hypot(this.vel.x, this.vel.z);
@@ -197,9 +207,6 @@ export class Baneling implements Targetable, SwarmSlotOwner {
       _dq.setFromAxisAngle(_axis, (hSpeed * dt) / this.radius);
       this.rollQuat.premultiply(_dq);
     }
-
-    if (!this.hasSlots) {return;}
-    this.writeInstances(terrain);
   }
 
   /** Instance + shadow writes - extracted so the netDriven replay path
