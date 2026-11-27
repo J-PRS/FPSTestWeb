@@ -1162,13 +1162,24 @@ export interface WireProjSpawn {
    *  show - e.g. a chambered spear's charged trail. Trailing byte so
    *  old readers round-trip clean (fizzle set the precedent). */
   variant?: number;
+  /** Owner's bloom counter AFTER this shot's tick - the authority's
+   *  truth the client re-locks to when its predicted count skewed
+   *  (dropped/expired claims). Trailing uint32, same trailing-extension
+   *  contract as variant: old readers stop before it, new readers on
+   *  old servers see undefined. Meaningless for non-owners. */
+  bloomSeq?: number;
 }
 
 export function encodeProjSpawn(s: WireProjSpawn): Uint8Array {
   const sid = s.shotId === undefined ? null : ENC.encode(s.shotId);
   // variant without a shotId still needs the sid-length byte (0) or the
   // trailing variant reads as a 1-char nonce - keep the layout aligned.
-  const len = 46 + (sid || s.variant !== undefined ? 1 + (sid?.length ?? 0) : 0) + (s.variant === undefined ? 0 : 1);
+  // Trailing slots are positional: bloomSeq sits after the variant byte,
+  // variant after the sid-length byte - a present later field forces its
+  // earlier slots to exist (zeroed) or the frame misaligns.
+  const needSidLen = sid || s.variant !== undefined || s.bloomSeq !== undefined;
+  const needVariant = s.variant !== undefined || s.bloomSeq !== undefined;
+  const len = 46 + (needSidLen ? 1 + (sid?.length ?? 0) : 0) + (needVariant ? 1 : 0) + (s.bloomSeq === undefined ? 0 : 4);
   const { u8, dv } = evScratch(len);
   const b = u8.byteOffset;
   let o = 0;
@@ -1182,8 +1193,14 @@ export function encodeProjSpawn(s: WireProjSpawn): Uint8Array {
   dv.setFloat32(b + o, s.position.x, true); dv.setFloat32(b + o + 4, s.position.y, true); dv.setFloat32(b + o + 8, s.position.z, true); o += 12;
   dv.setFloat32(b + o, s.velocity.x, true); dv.setFloat32(b + o + 4, s.velocity.y, true); dv.setFloat32(b + o + 8, s.velocity.z, true); o += 12;
   if (sid) { u8[o++] = sid.length; u8.set(sid, o); o += sid.length; }
-  else if (s.variant !== undefined) {u8[o++] = 0;}
-  if (s.variant !== undefined) {u8[o] = s.variant & 0xFF;}
+  else if (needSidLen) {u8[o++] = 0;}
+  if (s.variant !== undefined) {u8[o++] = s.variant & 0xFF;}
+  else if (needVariant) {u8[o++] = 0;}
+  if (s.bloomSeq !== undefined) {
+    // bloomSeq without a shotId/variant still needs their layout slots
+    // or the trailing uint32 misaligns - same alignment rule as variant.
+    dv.setUint32(b + o, s.bloomSeq >>> 0, true);
+  }
   return u8.subarray(0, len);
 }
 
@@ -1206,10 +1223,12 @@ export function decodeProjSpawn(u8: Uint8Array): WireProjSpawn | null {
     shotId = DEC.decode(u8.subarray(o, o + n)); o += n;
   }
   const variant = o < u8.length ? d.getUint8(o) : undefined;
+  if (variant !== undefined) {o += 1;}
+  const bloomSeq = o + 4 <= u8.length ? d.getUint32(o, true) : undefined;
   if (!Number.isFinite(age + t) ||
       !Number.isFinite(position.x + position.y + position.z) ||
       !Number.isFinite(velocity.x + velocity.y + velocity.z)) {return null;}
-  return { projId, ownerWireId, weaponType, pellet: pelletB === 0xFF ? undefined : pelletB, age, t, position, velocity, shotId, variant };
+  return { projId, ownerWireId, weaponType, pellet: pelletB === 0xFF ? undefined : pelletB, age, t, position, velocity, shotId, variant, bloomSeq };
 }
 
 export interface WireProjGone {

@@ -395,11 +395,18 @@ export class RoomProjectiles {
     const bin = this.room.connections;
     const ownerWireId = this.room.wireIds?.get(ownerId);
     if (bin && ownerWireId !== undefined) {
+      // Stamp the owner's post-tick bloom counter on claimed shots only:
+      // the owner's client re-locks its predicted counter off this echo
+      // (dropped/expired claims skew it permanently otherwise - the 35m
+      // chaingun ghost-hit class). Bot/unclaimed shells have no client
+      // prediction to correct, so they skip the 6 bytes.
+      const bs = shotId !== undefined ? this.room.players.getPlayer(ownerId)?.bloomSeq : undefined;
       bin.broadcastBinaryReliable(encodeProjSpawn({
         projId: Number(id.slice(3)), ownerWireId, weaponType, pellet,
         age: lagS, t: Date.now(),
         position: Object.assign({}, origin), velocity: vel, shotId,
         variant: variant || undefined,
+        bloomSeq: bs,
       }));
       return;
     }

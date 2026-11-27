@@ -387,7 +387,7 @@ function handleProjectileDestroyed(deps: NetDeps, nm: NetCtx['nm'], remoteProjec
   localDestroyed(deps, nm, a);
 }
 
-interface CreateArgs { projectileId: string; ownerId: string; position: Pos3; velocity: Pos3; weaponType?: number; shotId?: string; pellet?: number; srvAge?: number; srvT?: number; variant?: number }
+interface CreateArgs { projectileId: string; ownerId: string; position: Pos3; velocity: Pos3; weaponType?: number; shotId?: string; pellet?: number; srvAge?: number; srvT?: number; variant?: number; bloomSeq?: number }
 
 let remoteProjectilesFloodWarned = 0;
 
@@ -493,13 +493,26 @@ function bloomBindResync(deps: NetDeps, nm: NetCtx['nm'], lp: Projectile, a: Cre
   // per shell, net zero) while dropped/rejected claims accumulate - a
   // netSkew climbing with drift means real shots never fired server-side.
   bloomSyncStats.netSkew = delta;
-  // Adoption removed (2026-11-26, soak-measured 17-19/20 false heals):
-  // drops only ever put the server counter BEHIND the client, so the
-  // write could only rewind - and wt reorder jitter means in-flight
-  // shots constantly rewound it mid-burst: visible bloom reset + pull
-  // to center per shot, worse than the skew it meant to fix. A skewed
-  // counter costs nothing visible - same cone, different random draw,
-  // server owns the outcome either way. Probes stay as observability.
+  // Echo-stamped adoption (2026-11-27): the spawn echo now carries the
+  // server's post-tick counter, so no seed-solving guesswork is needed.
+  // corrected = serverStamp + pulls-since-this-shot: when aligned the
+  // math is identity (no-op); when skewed it re-locks future shots to
+  // the authority's count. The "skew costs nothing" assumption died to
+  // the census: a 35m chaingun ghost hit (srvAt divergence on a perfect
+  // paint) IS the cost - the server simulates a different shot than the
+  // one the player sees. Reorder guard: only adopt off echoes for shots
+  // near the counter's head - a stale reordered echo would rewind off
+  // a long-digested count.
+  if (a.bloomSeq !== undefined) {
+    const pl = deps.lazyPlayer();
+    if (pl && draw.seq >= pl.bloomSeq - 10) {
+      const corrected = a.bloomSeq + (pl.bloomSeq - draw.seq - 1);
+      if (corrected !== pl.bloomSeq && corrected > 0) {
+        bloomSyncStats.adopts = (bloomSyncStats.adopts ?? 0) + 1;
+        pl.bloomSeq = corrected;
+      }
+    }
+  }
   void deps;
 }
 
@@ -756,8 +769,8 @@ export function wireProjectiles(ctx: NetCtx): void {
   // Wire create - handler domain lives at module scope; remoteProjectiles
   // is the per-wire replica map both halves share.
   // oxlint-disable-next-line max-params - signature mandated by NetworkManager
-  networkManager.onProjectileCreated = (projectileId: string, ownerId: string, position: { x: number; y: number; z: number }, velocity: { x: number; y: number; z: number }, weaponType?: number, shotId?: string, pellet?: number, srvAge?: number, srvT?: number, variant?: number): void => {
-    handleProjectileCreated(deps, nm, remoteProjectiles, { projectileId, ownerId, position, velocity, weaponType, shotId, pellet, srvAge, srvT, variant });
+  networkManager.onProjectileCreated = (projectileId: string, ownerId: string, position: { x: number; y: number; z: number }, velocity: { x: number; y: number; z: number }, weaponType?: number, shotId?: string, pellet?: number, srvAge?: number, srvT?: number, variant?: number, bloomSeq?: number): void => {
+    handleProjectileCreated(deps, nm, remoteProjectiles, { projectileId, ownerId, position, velocity, weaponType, shotId, pellet, srvAge, srvT, variant, bloomSeq });
   };
 
   // Hitscan fire relay - observers get muzzle audio at the shooter's
