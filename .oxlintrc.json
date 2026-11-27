@@ -154,6 +154,7 @@
         "client/src/core/Logger.ts",
         "client/src/aodump.ts",
         "client/src/gunlab.ts",
+        "client/src/gunlab/**",
         "client/src/sfxdump.ts",
         "client/src/utils/profiling.ts",
         "client/src/effects/vertexAO.ts",
