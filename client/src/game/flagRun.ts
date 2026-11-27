@@ -417,26 +417,7 @@ this.eN += 1;
       id === 'local' ? player.isDead : this.w.bots.find((b): boolean => b.playerId === id)?.isDead ?? true;
     {
       if (f.state === 'carried') {
-        const cPos = f.carrier ? posOf(f.carrier) : null;
-        if (cPos && !deadOf(f.carrier!)) {
-          f.pos.copy(cPos); f.pos.y += 1.2;
-          f.mesh.position.copy(f.pos);
-          // Cap: any friendly stand within FLAG_HOME_R banks it.
-          const cTeam = this.w.teamOf.get(f.carrier!) as TeamId | undefined;
-          for (const home of this.friendlyHomes(cTeam ?? this.w.playerTeam)) {
-            if (f.pos.distanceTo(home) >= FLAG_HOME_R + STAND_TOP) {continue;}
-            this.cap(f);
-            break;
-          }
-        } else {
-          this.setBotCarry(f.carrier, false);
-          f.state = 'dropped'; f.carrier = null;
-          // Same tumble pop the server gives a dead carrier's flag
-          // (loose(): +3 up) - the ballistic tick owns it from here.
-          f.flyVel.set(0, 3, 0);
-          f.dropT = FLAG_RESET_S;
-          this.w.onFeed(`${TEAM_LABEL[f.team]} flag dropped!`);
-        }
+        this.tickCarried(f, posOf, deadOf);
         return;
       }
       if (f.state === 'dropped') {
@@ -444,35 +425,66 @@ this.eN += 1;
         f.dropT -= dt;
         if (f.dropT <= 0) {this.sendHome(f, 'returned');}
       }
-      // home/dropped both accept touches - swept capsule like CtfFlags.
-      for (const [id, tp, pp] of touchers) {
-        if (id === f.airborneBy && !this.throwerMayGrab(f, tp)) {continue;} // thrower can't take back his own toss
-        const tTeam = this.w.teamOf.get(id);
-        if (f.state === 'dropped' && tTeam === f.team) { this.sendHome(f, 'returned'); break; }
-        if (tTeam === f.team) {continue;}
-        const segLen2 = pp.distanceToSquared(tp);
-        const t = segLen2 > 0 ? Math.min(1, Math.max(0,
-          ((f.pos.x - pp.x) * (tp.x - pp.x) + (f.pos.y - pp.y) * (tp.y - pp.y) + (f.pos.z - pp.z) * (tp.z - pp.z)) / segLen2)) : 0;
-        const dx = pp.x + (tp.x - pp.x) * t - f.pos.x;
-        const dy = pp.y + (tp.y - pp.y) * t - f.pos.y;
-        const dz = pp.z + (tp.z - pp.z) * t - f.pos.z;
-        // Server touch rule: |dy|<=6 vertical + planar radius - the deck
-        // puts the flag ~3m over your feet, a 3D sphere would miss.
-        const pickupR = FLAG_PICKUP_R * (id === 'local' ? (player.mods.pickupRadius ?? 1) : 1)
-          + flagTouchBonus(this.lastTouchV.get(id) ?? 0);
-        if (Math.abs(dy) > 6 || dx * dx + dz * dz > pickupR * pickupR) {continue;}
-        f.state = 'carried'; f.carrier = id;
-        f.airborneBy = null; f.flyVel.set(0, 0, 0);
-        this.setBotCarry(id, true);
-        this.burst(f.pos, f.team, 1.4);
-        sfx.flagCue('taken', false);
-        const gv = (this.lastTouchV.get(id) ?? 0).toFixed(0);
-        this.w.onFeed(id === 'local' ? `YOU took the ${TEAM_LABEL[f.team]} flag AT ${gv} m/s!`
-          : `${id.replace('bot:', '')} took the ${TEAM_LABEL[f.team]} flag AT ${gv} m/s!`);
-        break;
-      }
+      this.scanTouches(f, touchers, player);
       f.mesh.position.copy(f.pos);
       if (f.state === 'home') {f.mesh.position.y += STAND_TOP;}
+    }
+  }
+
+  /** Carried leg: follow the carrier, cap inside a friendly stand ring,
+   *  or drop loose when the carrier is gone/dead - the tumble pop the
+   *  server gives a dead carrier's flag (loose(): +3 up). */
+  private tickCarried(f: CircuitFlag,
+    posOf: (id: string) => THREE.Vector3 | null,
+    deadOf: (id: string) => boolean): void {
+    const cPos = f.carrier ? posOf(f.carrier) : null;
+    if (cPos && !deadOf(f.carrier!)) {
+      f.pos.copy(cPos); f.pos.y += 1.2;
+      f.mesh.position.copy(f.pos);
+      // Cap: any friendly stand within FLAG_HOME_R banks it.
+      const cTeam = this.w.teamOf.get(f.carrier!) as TeamId | undefined;
+      for (const home of this.friendlyHomes(cTeam ?? this.w.playerTeam)) {
+        if (f.pos.distanceTo(home) >= FLAG_HOME_R + STAND_TOP) {continue;}
+        this.cap(f);
+        break;
+      }
+      return;
+    }
+    this.setBotCarry(f.carrier, false);
+    f.state = 'dropped'; f.carrier = null;
+    f.flyVel.set(0, 3, 0);
+    f.dropT = FLAG_RESET_S;
+    this.w.onFeed(`${TEAM_LABEL[f.team]} flag dropped!`);
+  }
+
+  /** home/dropped both accept touches - swept capsule like CtfFlags.
+   *  Server touch rule: |dy|<=6 vertical + planar radius - the deck puts
+   *  the flag ~3m over your feet, a 3D sphere would miss. */
+  private scanTouches(f: CircuitFlag, touchers: [string, THREE.Vector3, THREE.Vector3][],
+    player: ReturnType<FlagRunDeps['lazyPlayer']>): void {
+    for (const [id, tp, pp] of touchers) {
+      if (id === f.airborneBy && !this.throwerMayGrab(f, tp)) {continue;} // thrower can't take back his own toss
+      const tTeam = this.w.teamOf.get(id);
+      if (f.state === 'dropped' && tTeam === f.team) { this.sendHome(f, 'returned'); break; }
+      if (tTeam === f.team) {continue;}
+      const segLen2 = pp.distanceToSquared(tp);
+      const t = segLen2 > 0 ? Math.min(1, Math.max(0,
+        ((f.pos.x - pp.x) * (tp.x - pp.x) + (f.pos.y - pp.y) * (tp.y - pp.y) + (f.pos.z - pp.z) * (tp.z - pp.z)) / segLen2)) : 0;
+      const dx = pp.x + (tp.x - pp.x) * t - f.pos.x;
+      const dy = pp.y + (tp.y - pp.y) * t - f.pos.y;
+      const dz = pp.z + (tp.z - pp.z) * t - f.pos.z;
+      const pickupR = FLAG_PICKUP_R * (id === 'local' ? (player.mods.pickupRadius ?? 1) : 1)
+        + flagTouchBonus(this.lastTouchV.get(id) ?? 0);
+      if (Math.abs(dy) > 6 || dx * dx + dz * dz > pickupR * pickupR) {continue;}
+      f.state = 'carried'; f.carrier = id;
+      f.airborneBy = null; f.flyVel.set(0, 0, 0);
+      this.setBotCarry(id, true);
+      this.burst(f.pos, f.team, 1.4);
+      sfx.flagCue('taken', false);
+      const gv = (this.lastTouchV.get(id) ?? 0).toFixed(0);
+      this.w.onFeed(id === 'local' ? `YOU took the ${TEAM_LABEL[f.team]} flag AT ${gv} m/s!`
+        : `${id.replace('bot:', '')} took the ${TEAM_LABEL[f.team]} flag AT ${gv} m/s!`);
+      break;
     }
   }
 
