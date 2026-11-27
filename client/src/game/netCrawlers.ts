@@ -60,6 +60,47 @@ export const WIRE_SPECIES: Record<string, { Klass: typeof Crawler | typeof Scara
   buzzard:  { Klass: Buzzard,  ctxKey: 'buzzards',  state: 'orbit'   },
 };
 
+// Wire-law gates: non-finite vectors drop with a warn; WAN reorder
+// drops a stale snap that would overwrite fresher truth.
+function evtGate(deps: EntitiesDeps, lastEvtT: Map<number, number>, m: { id: number; kind: string; position: { x: number; y: number; z: number }; velocity: { x: number; y: number; z: number }; tp?: { x: number; y: number; z: number } | null; t?: number }): boolean {
+  if (!finite(m.position) || !finite(m.velocity) || (m.tp && !finite(m.tp))) {deps.logger.warn(`crawl #${m.id} ${m.kind} dropped: non-finite vector`); return false;}
+  if (m.t !== undefined && m.t < (lastEvtT.get(m.id) ?? -Infinity)) {return false;}
+  if (m.t !== undefined) {lastEvtT.set(m.id, m.t);}
+  return true;
+}
+
+// Live LCG rides every edge (roster contract, now on evts too): a
+// missed edge that consumed a crand draw would offset the replica's
+// whole cooldown stream permanently - re-sync on arrival instead.
+function resyncSeed(c: NetBeing, m: { seed?: number }): void {
+  if (c.sim && m.seed !== undefined && Number.isFinite(m.seed)) {
+    (c.sim as { rng: number }).rng = m.seed;
+  }
+}
+
+// Server retargetDue() spends the whole tick on the re-aim - the
+// creature takes no step that tick. `sk` is the cumulative count of
+// those skips since spawn, so even a far client that missed edges
+// catches every skipped quantum on the next edge it sees; per-edge
+// guessing would under-correct it by FAR_SKIP-1 (section 2.38/2.39 desync).
+function applySkipCredit(appliedSkips: Map<number, number>, c: NetBeing, m: { id: number; kind: string; sk?: number }): void {
+  if (m.sk !== undefined && Number.isFinite(m.sk)) {
+    c.netAcc -= SIM_TICK_DT * (m.sk - (appliedSkips.get(m.id) ?? 0));
+    appliedSkips.set(m.id, m.sk);
+  } else if (m.sk === undefined && m.kind === 'retarget') {
+    c.netAcc -= SIM_TICK_DT; // pre-sk server: one skip per retarget edge seen
+  }
+}
+
+// The pop is an fx edge only - the server's blast funnel already
+// dealt the damage; crawlDie sweeps the entity right behind it.
+function detonateFx(deps: EntitiesDeps, m: { position: { x: number; y: number; z: number } }, c: Baneling): void {
+  const pos = new THREE.Vector3(m.position.x, m.position.y, m.position.z);
+  deps.world.explosions.push(new Explosion(deps.scene, pos, false, 0, deps.lazyTerrain(), c.blastRadius / EXPLOSION_VFX_RADIUS, 0x77_FF_44));
+  sfx.explosionAt(pos, true);
+  screenShake.blast(pos, c.uber ? 3.5 : 2, deps.camera.position);
+}
+
 export function createNetCrawlers(deps: EntitiesDeps, ctx: NetCrawlersCtx) {
   const { targets } = ctx; // species lists resolve through ctx[ctxKey] in SPECIES below
   const netCrawlerById = new Map<number, NetBeing>();
@@ -115,40 +156,20 @@ export function createNetCrawlers(deps: EntitiesDeps, ctx: NetCrawlersCtx) {
     deps.lazyDemoManager()?.recordCreatureSpawned(m.id, m.species ?? speciesOf(c), m.position);
   }
 
+
+
+
+
   function netCrawlEvt(m: { id: number; kind: 'retarget' | 'windup' | 'pounce' | 'bite' | 'detonate' | 'charge' | 'fire' | 'blink'; position: { x: number; y: number; z: number }; velocity: { x: number; y: number; z: number }; targetId: string | null; tp?: { x: number; y: number; z: number } | null; t?: number; sk?: number; seed?: number }): void {
     const c = netCrawlerById.get(m.id);
     if (!c) {return;} // event raced ahead of spawn - roster/spawn covers it
-    if (!finite(m.position) || !finite(m.velocity) || (m.tp && !finite(m.tp))) {deps.logger.warn(`crawl #${m.id} ${m.kind} dropped: non-finite vector`); return;}
-    if (m.t !== undefined && m.t < (lastEvtT.get(m.id) ?? -Infinity)) {return;} // WAN reorder - stale snap would overwrite fresher truth
-    if (m.t !== undefined) {lastEvtT.set(m.id, m.t);}
+    if (!evtGate(deps, lastEvtT, m)) {return;}
     if (m.kind === 'windup' && c.sim && !(c instanceof Totem)) {seedReplicaState(c.sim, 'windup');}
-    // Server retargetDue() spends the whole tick on the re-aim - the
-    // creature takes no step that tick. `sk` is the cumulative count of
-    // those skips since spawn, so even a far client that missed edges
-    // catches every skipped quantum on the next edge it sees; per-edge
-    // guessing would under-correct it by FAR_SKIP-1 (§2.38/§2.39 desync).
-    if (m.sk !== undefined && Number.isFinite(m.sk)) {
-      c.netAcc -= SIM_TICK_DT * (m.sk - (appliedSkips.get(m.id) ?? 0));
-      appliedSkips.set(m.id, m.sk);
-    } else if (m.sk === undefined && m.kind === 'retarget') {
-      c.netAcc -= SIM_TICK_DT; // pre-sk server: one skip per retarget edge seen
-    }
+    applySkipCredit(appliedSkips, c, m);
     c.applyNetEdge(Object.assign({}, m, {kind: m.kind}));
-    // Live LCG rides every edge (roster contract, now on evts too): a
-    // missed edge that consumed a crand draw would offset the replica's
-    // whole cooldown stream permanently - re-sync on arrival instead.
-    if (c.sim && m.seed !== undefined && Number.isFinite(m.seed)) {
-      (c.sim as { rng: number }).rng = m.seed;
-    }
+    resyncSeed(c, m);
     deps.lazyDemoManager()?.recordCreatureEdge(m.id, m.position, m.velocity);
-    if (m.kind === 'detonate' && c instanceof Baneling) {
-      // The pop is an fx edge only - the server's blast funnel already
-      // dealt the damage; crawlDie sweeps the entity right behind it.
-      const pos = new THREE.Vector3(m.position.x, m.position.y, m.position.z);
-      deps.world.explosions.push(new Explosion(deps.scene, pos, false, 0, deps.lazyTerrain(), c.blastRadius / EXPLOSION_VFX_RADIUS, 0x77_FF_44));
-      sfx.explosionAt(pos, true);
-      screenShake.blast(pos, c.uber ? 3.5 : 2, deps.camera.position);
-    }
+    if (m.kind === 'detonate' && c instanceof Baneling) {detonateFx(deps, m, c);}
   }
 
   function netCrawlDie(m: { id: number; position: { x: number; y: number; z: number }; by?: string | null }): void {
@@ -161,6 +182,40 @@ export function createNetCrawlers(deps: EntitiesDeps, ctx: NetCrawlersCtx) {
     deps.lazyDemoManager()?.recordCreatureDie(m.id, m.position);
     c.dead = true; // updateSpecies' disposed check sweeps it out
     deps.lazyEffects()?.spawnJumpDust?.(new THREE.Vector3(m.position.x, m.position.y, m.position.z));
+  }
+
+  // Species+uber are constructor-fixed: a wrong replica (id recycled,
+  // corrupt spawn edge) can never patch its way to truth - the roster is
+  // authoritative, so kill it and respawn the server's row instead of
+  // desyncing forever.
+  function respawnMismatch(c: NetBeing, r: { id: number; position: { x: number; y: number; z: number }; seed: number; uber: boolean; species?: string; targetId: string | null; tp?: { x: number; y: number; z: number } | null; state: string; sk?: number }): void {
+    netCrawlerById.delete(r.id);
+    appliedSkips.delete(r.id);
+    lastEvtT.delete(r.id);
+    c.dead = true; // updateSpecies' disposed check sweeps it out
+    netCrawlSpawn({ id: r.id, position: r.position, seed: r.seed, uber: r.uber, species: r.species, targetId: r.targetId, tp: r.tp, state: r.state });
+    if (r.sk !== undefined && Number.isFinite(r.sk)) {appliedSkips.set(r.id, r.sk);}
+  }
+
+  // Roster-row sim sync. State label: a replica that missed a
+  // windup/pounce/blink edge replays a different state machine and strands
+  // on it permanently - the row IS the committed label. `seed` is the
+  // server's LIVE LCG state, not the spawn seed - a missed edge that
+  // consumed a crand draw offsets the replica's whole stream permanently.
+  // Flyer orbit phase/dir steer the anchor every tick yet never ride an
+  // edge - without them a stun pause offsets the orbit by up to 2*ORBIT_R.
+  function syncReplicaSim(c: NetBeing, r: { state: string; seed: number; ph?: number; od?: number }): void {
+    if (r.state && c.sim && c.sim.state !== r.state) {
+      seedReplicaState(c.sim, r.state);
+    }
+    if (c.sim && Number.isFinite(r.seed)) {
+      (c.sim as { rng: number }).rng = r.seed;
+    }
+    if (c.sim && r.ph !== undefined && Number.isFinite(r.ph)) {
+      const fly = c.sim as { orbitPhase?: number; orbitDir?: number };
+      if (fly.orbitPhase !== undefined) {fly.orbitPhase = r.ph;}
+      if (r.od !== undefined && fly.orbitDir !== undefined) {fly.orbitDir = r.od as 1 | -1;}
+    }
   }
 
   function netCrawlRoster(m: { crawlers: { id: number; position: { x: number; y: number; z: number }; velocity: { x: number; y: number; z: number }; uber: boolean; seed: number; species?: string; state: string; targetId: string | null; tp?: { x: number; y: number; z: number } | null; t?: number; sk?: number; ph?: number; od?: number }[] }): void {
@@ -180,12 +235,7 @@ export function createNetCrawlers(deps: EntitiesDeps, ctx: NetCrawlersCtx) {
         // - the roster is authoritative, so kill it and respawn the
         // server's row instead of desyncing forever.
         if ((r.species && r.species !== speciesOf(c)) || r.uber !== c.uber) {
-          netCrawlerById.delete(r.id);
-          appliedSkips.delete(r.id);
-          lastEvtT.delete(r.id);
-          c.dead = true; // updateSpecies' disposed check sweeps it out
-          netCrawlSpawn({ id: r.id, position: r.position, seed: r.seed, uber: r.uber, species: r.species, targetId: r.targetId, tp: r.tp, state: r.state });
-          if (r.sk !== undefined && Number.isFinite(r.sk)) {appliedSkips.set(r.id, r.sk);}
+          respawnMismatch(c, r);
           return;
         }
         // sk heals the skip budget edges would have incremented - a
@@ -203,30 +253,9 @@ export function createNetCrawlers(deps: EntitiesDeps, ctx: NetCrawlersCtx) {
         } else {
           deps.logger.warn(`crawler #${r.id} roster edge dropped: non-finite vector`);
         }
-        // A retarget edge carries no state label - a replica that missed a
-        // windup/pounce/blink edge replays a different state machine and
-        // strands on it permanently (the soak's persistent state desyncs).
-        // The roster row IS the committed label; seeding it lets the next
-        // tick resume from truth. Transitory timers (windupTimer et al.)
-        // expire quickly either way - a wrong-state tick heals on the next
-        // edge, a wrong label never does.
-        if (r.state && c.sim && c.sim.state !== r.state) {
-          seedReplicaState(c.sim, r.state);
-        }
-        // The row's `seed` is the server's LIVE LCG state, not the spawn
-        // seed - a missed edge that consumed a crand draw offsets the
-        // replica's whole stream permanently (every later cooldown diverges).
-        if (c.sim && Number.isFinite(r.seed)) {
-          (c.sim as { rng: number }).rng = r.seed;
-        }
-        // Flyer orbit phase/dir steer the anchor every tick yet never ride
-        // an edge - without them a stun pause or missed edge offsets the
-        // replica's orbit by up to 2*ORBIT_R forever.
-        if (c.sim && r.ph !== undefined && Number.isFinite(r.ph)) {
-          const fly = c.sim as { orbitPhase?: number; orbitDir?: number };
-          if (fly.orbitPhase !== undefined) {fly.orbitPhase = r.ph;}
-          if (r.od !== undefined && fly.orbitDir !== undefined) {fly.orbitDir = r.od as 1 | -1;}
-        }
+        // A retarget edge carries no state label - the roster row IS the
+        // committed one; seeding it lets the next tick resume from truth.
+        syncReplicaSim(c, r);
         deps.lazyDemoManager()?.recordCreatureRoster(r.id, r.species ?? speciesOf(c), r.position, r.velocity);
       },
       // Server-truth cull: a crawler we hold that's not on the roster died
