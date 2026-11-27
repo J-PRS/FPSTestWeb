@@ -53,6 +53,19 @@ export function cutDemoStream(): void {
 }
 
 /** F5/tab-close: last slice goes keepalive - small by construction. */
+/** keepalive-POST the rolling recording to /demos/upload before the tab
+ *  dies - same pile the cool-shot clips land in. Lives here (not main.ts)
+ *  so the fetch chain doesn't nest inside the boot .then callback. */
+export function postDemoSave(dm: DemoManager): void {
+  const file = dm.recorder.buildDemoFile('f5-save');
+  void fetch(`${dm.coolShotMgr.serverUrl}/demos/upload`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/octet-stream' },
+    body: DemoSerializer.serialize(file),
+    keepalive: true,
+  }).catch((): void => undefined);
+}
+
 export function flushDemoStreamOnUnload(): void {
   if (mgr && mgr.mode === 'recording') {postSlice(mgr.recorder.elapsedTime, true);}
 }

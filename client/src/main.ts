@@ -61,8 +61,7 @@ import { gunGameRoll } from '../../shared/gunGame.js';
 
 import { applyDebugHooks } from './game/debugHooks.js';
 import { shipMatchResult } from './game/matchResults.js';
-import { startDemoStream, flushDemoStreamOnUnload } from './game/demoStream.js';
-import { DemoSerializer } from './demo/DemoSerializer.js';
+import { startDemoStream, flushDemoStreamOnUnload, postDemoSave } from './game/demoStream.js';
 import { createWorldState } from './game/worldState.js';
 import { createCombat } from './game/combat.js';
 import { TeamBots } from './game/bots/index.js';
@@ -1648,14 +1647,17 @@ init().then(async (): Promise<void> => {
   // entirely (window.__test lives there - e2e always runs npm run dev);
   // VITE_FPS_DEVTOOLS=1 opts a prod build back in.
   const devtoolsOn = import.meta.env.DEV || import.meta.env.VITE_FPS_DEVTOOLS === '1';
-  const wireDebugTools = (): Promise<void> => import('./dev/devTools.js').then(m =>
+  const wireDebugTools = async (): Promise<void> => {
+    const m = await import('./dev/devTools.js');
     m.wireDebugTools({ networkManager, player, world, entities, terrain, viewModel, demoManager,
-      rendererSetup, demoLifecycle, scene, remotes, teamBots, logger, hud }));
+      rendererSetup, demoLifecycle, scene, remotes, teamBots, logger, hud });
+  };
   // Alt+Q diagnostics header rides EVERY host - the dump is the public
   // bug-report surface (deploy/vm/local lines); only window.__test and
   // friends below stay dev-gated. Lazy import keeps stateDebug out of
   // the boot path on hosts that never open the dump.
-  await import('./core/stateDebug.js').then(m => m.wireDiagHeader({
+  const stateDebug = await import('./core/stateDebug.js');
+  stateDebug.wireDiagHeader({
     networkManager,
     getPlayer: (): Player => player,
     remotePlayers: world.remotePlayers,
@@ -1672,7 +1674,7 @@ init().then(async (): Promise<void> => {
     ],
     netDeployables: () => entities.deployables.netEntries(),
     logger,
-  }));
+  });
   // Debug wiring (window.__test, __playRec, stateDebug) - dev hosts only.
   if (devtoolsOn && isDevHost() && (import.meta.env.DEV || urlParams.debug)) {await wireDebugTools();}
   // In-game log mirror - subscribes to Logger once so every later line
@@ -1698,15 +1700,7 @@ init().then(async (): Promise<void> => {
     flushDemoStreamOnUnload();
     try {
       const mgr = demoManager;
-      if (mgr && mgr.mode === 'recording' && mgr.coolShotMgr.serverUrl) {
-        const file = mgr.recorder.buildDemoFile('f5-save');
-        void fetch(`${mgr.coolShotMgr.serverUrl}/demos/upload`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/octet-stream' },
-          body: DemoSerializer.serialize(file),
-          keepalive: true,
-        }).catch((): void => undefined);
-      }
+      if (mgr && mgr.mode === 'recording' && mgr.coolShotMgr.serverUrl) {postDemoSave(mgr);}
     } catch { /* unload telemetry - never block the refresh */ }
   });
   window.addEventListener('fps:set', (e): void => {
