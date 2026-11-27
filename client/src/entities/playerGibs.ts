@@ -12,11 +12,7 @@ import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 
 export interface GibPart { mesh: THREE.SkinnedMesh; indices: number[]; rigid?: number }
 
-export function buildGibParts(model: THREE.Group): GibPart[] | null {
-  const out: GibPart[] = [];
-  model.traverse((o): void => {
-    const sk = o as THREE.SkinnedMesh;
-    if (!sk.isSkinnedMesh) {return;}
+function classifyMesh(sk: THREE.SkinnedMesh, out: GibPart[]): void {
     const geo = sk.geometry;
     const sIdx = geo.getAttribute('skinIndex');
     const sWt = geo.getAttribute('skinWeight');
@@ -37,27 +33,42 @@ export function buildGibParts(model: THREE.Group): GibPart[] | null {
       out.push({ mesh: sk, indices: [], rigid: [...bonesUsed][0] });
       return;
     }
-    const domBone = (v: number): number => {
-      let bi = 0, bw = -1;
-      for (let k = 0; k < 4; k += 1) {
-        const w = sWt.getComponent(v, k);
-        if (w > bw) { bw = w; bi = sIdx.getComponent(v, k); }
-      }
-      return bi;
-    };
-    const buckets = new Map<number, number[]>();
-    for (let t = 0; t < triCount; t += 1) {
-      const a = index ? index.getX(t * 3) : t * 3;
-      const b = index ? index.getX(t * 3 + 1) : t * 3 + 1;
-      const c = index ? index.getX(t * 3 + 2) : t * 3 + 2;
-      const bone = domBone(a);
-      const arr = buckets.get(bone) ?? buckets.set(bone, []).get(bone)!;
-      arr.push(a, b, c);
+    bucketTrisByBone(sk, index, triCount, sIdx, sWt, out);
+}
+
+type BoneAttr = { count: number; getComponent(v: number, k: number): number };
+
+function bucketTrisByBone(sk: THREE.SkinnedMesh, index: THREE.BufferAttribute | null, triCount: number,
+  sIdx: BoneAttr, sWt: BoneAttr, out: GibPart[]): void {
+  const domBone = (v: number): number => {
+    let bi = 0, bw = -1;
+    for (let k = 0; k < 4; k += 1) {
+      const w = sWt.getComponent(v, k);
+      if (w > bw) { bw = w; bi = sIdx.getComponent(v, k); }
     }
-    for (const [bi, indices] of buckets) {
-      if (!sk.skeleton.bones[bi] || indices.length < 9) {continue;} // a triangle or two isn't a part
-      out.push({ mesh: sk, indices });
-    }
+    return bi;
+  };
+  const buckets = new Map<number, number[]>();
+  for (let t = 0; t < triCount; t += 1) {
+    const a = index ? index.getX(t * 3) : t * 3;
+    const b = index ? index.getX(t * 3 + 1) : t * 3 + 1;
+    const c = index ? index.getX(t * 3 + 2) : t * 3 + 2;
+    const bone = domBone(a);
+    const arr = buckets.get(bone) ?? buckets.set(bone, []).get(bone)!;
+    arr.push(a, b, c);
+  }
+  for (const [bi, indices] of buckets) {
+    if (!sk.skeleton.bones[bi] || indices.length < 9) {continue;} // a triangle or two isn't a part
+    out.push({ mesh: sk, indices });
+  }
+}
+
+export function buildGibParts(model: THREE.Group): GibPart[] | null {
+  const out: GibPart[] = [];
+  model.traverse((o): void => {
+    const sk = o as THREE.SkinnedMesh;
+    if (!sk.isSkinnedMesh) {return;}
+    classifyMesh(sk, out);
   });
   return out.length > 0 ? out : null;
 }
