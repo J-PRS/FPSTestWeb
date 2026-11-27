@@ -69,33 +69,12 @@ function releaseSwirl(s: Swirl): void {
   else {swirlPool.push(s);}
 }
 
-export class Implosion {
-  dead = false;
-  private scene!: THREE.Scene;
-  private elapsed = 0;
-  private ox!: number; private oy!: number; private oz!: number;
-  private shockwaves: Shock[] = [];
-  private rings: TerrainRing[] = [];
-  private core: Core | null = null;
-  private arcs: Arc[] = [];
-  private hole: Hole | null = null;
-  private swirls: Swirl[] = [];
-  private snapped = false;
-  private timeScale = 1;
-
-  constructor(scene: THREE.Scene, pos: THREE.Vector3, age = 0, terrain?: Terrain) {
-    // See Explosion - hidden-tab spawns die at birth.
-    if (typeof document !== 'undefined' && document.hidden) { this.dead = true; return; }
-    this.scene = scene;
-    this.ox = pos.x; this.oy = pos.y; this.oz = pos.z;
-
-    // Scale factor based on projectile flight time: 50% at 0s, 100% at 1s (linear, clamped)
-    const timeScale = Math.min(0.5 + age * 0.5, 1);
-
-    // Layers 1-3: glow rings converging inward - one batched burst each
-    // (the old path spawned 170 individually-drawn sprites/meshes per
-    // implosion). Swirl ≈ 0.8·avgSpeed reproduces the spiral term.
-    implodeBurst(pos, { // outer ring - bright cyan, fast, biggest shell
+/** Layers 1-3 + debris + streaks: glow rings converging inward - one
+ *  batched burst each (the old path spawned 170 individually-drawn
+ *  sprites/meshes per implosion). Swirl ~ 0.8*avgSpeed reproduces the
+ *  spiral term. */
+function spawnInrushLayers(pos: THREE.Vector3, timeScale: number): void {
+  implodeBurst(pos, { // outer ring - bright cyan, fast, biggest shell
       count: 80 * timeScale, rMin: 4, rMax: 7, spdMin: 25, spdMax: 40, swirl: 26,
       lifeMin: 0.25, lifeMax: 0.4, sizeMin: 3, sizeMax: 4.2,
       c1: [0.8, 1, 1], c2: [0, 0.5, 1], opacity: 0.9, stagger: 0.08,
@@ -121,7 +100,32 @@ export class Implosion {
       c1: [0.75, 1, 1], c2: [0.1, 0.55, 1], opacity: 0.95, stagger: 0.06,
       stretched: true, stretchLen: 7,
     }, true);
+}
 
+export class Implosion {
+  dead = false;
+  private scene!: THREE.Scene;
+  private elapsed = 0;
+  private ox!: number; private oy!: number; private oz!: number;
+  private shockwaves: Shock[] = [];
+  private rings: TerrainRing[] = [];
+  private core: Core | null = null;
+  private arcs: Arc[] = [];
+  private hole: Hole | null = null;
+  private swirls: Swirl[] = [];
+  private snapped = false;
+  private timeScale = 1;
+
+  constructor(scene: THREE.Scene, pos: THREE.Vector3, age = 0, terrain?: Terrain) {
+    // See Explosion - hidden-tab spawns die at birth.
+    if (typeof document !== 'undefined' && document.hidden) { this.dead = true; return; }
+    this.scene = scene;
+    this.ox = pos.x; this.oy = pos.y; this.oz = pos.z;
+
+    // Scale factor based on projectile flight time: 50% at 0s, 100% at 1s (linear, clamped)
+    const timeScale = Math.min(0.5 + age * 0.5, 1);
+
+    spawnInrushLayers(pos, timeScale);
     // Event horizon: a dark orb at the center while the inrush runs -
     // the "nothing escapes" read every real implosion has. Snaps out at
     // SNAP_T into the collapse flash.
