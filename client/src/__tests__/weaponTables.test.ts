@@ -61,6 +61,9 @@ describe('weapon registry', (): void => {
     }
   });
 
+});
+
+describe('weapon registry - per-weapon stats', (): void => {
   it('bombard is heavy-only, server-simmed, and tops the direct-damage table', (): void => {
     const w = WEAPONS[WeaponType.Bombard];
     expect(w).toBeDefined();

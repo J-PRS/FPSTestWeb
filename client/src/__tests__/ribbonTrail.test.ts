@@ -86,6 +86,9 @@ describe('RibbonTrail pooling + slots', (): void => {
     r.dispose();
   });
 
+});
+
+describe('RibbonTrail discontinuity + ownership', (): void => {
   it('a position discontinuity cuts the strip instead of drawing a chord', (): void => {
     const r = RibbonTrail.acquire(scene, { color: 0xFF_00_00 });
     r.push(pos(0), vel());
