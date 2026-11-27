@@ -4,7 +4,7 @@
 // in a client lab. sign convention: sdf < 0 = solid.
 
 import type { MoveSurface, MoveState, Vec3Like } from './movement.ts';
-import { dhypot2, dhypot3 } from './dmath.ts';
+import { dhypot3 } from './dmath.ts';
 
 export interface VoxelGrid {
   sdf: Float32Array;

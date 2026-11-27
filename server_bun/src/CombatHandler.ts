@@ -37,6 +37,9 @@ import { perkMods, chamberedEligible } from '../../shared/perks.ts';
  *  blasts and relays anchor there). Chain ids ride a second contact
  *  when the fork arcs to another creature. */
 export interface BeamContact {
+  /** Rewind-ghost gap (rewind pos vs live victim) - same semantics as the
+   *  blast path's gd, so the rewind-squeeze evidence covers beams too. */
+  gd?: number;
   playerId?: string;
   ballId?: number;
   crawlerId?: number;
@@ -1149,7 +1152,7 @@ win.violations += 1;
    *  whoever it landed on. */
   serverHit(
     ownerId: string, targetId: string, damage: number, label: string,
-    opts: { hb?: string; weapon?: number; shotId?: string; air?: number } = {},
+    opts: { hb?: string; weapon?: number; shotId?: string; air?: number; gd?: number } = {},
   ): void {
     const target = this.playerManager.getPlayer(targetId);
     if (!target || target.isDead) { this.hb('drop.deadTarget'); return; }
@@ -1159,7 +1162,7 @@ win.violations += 1;
     const dmg = damage * (owner ? this.ddMult(owner) : 1);
     const result = this.playerManager.applyDamage(targetId, dmg);
     target.forceSendUntil = wallMs(wallNow() + FORCE_SEND_MS);
-    this.applyHit(ownerId, targetId, dmg, result, { label, weapon: opts.weapon, shotId: opts.shotId, air: opts.air });
+    this.applyHit(ownerId, targetId, dmg, result, { label, weapon: opts.weapon, shotId: opts.shotId, air: opts.air, gd: opts.gd });
   }
 
   /** Beam tick payout - the contact is already the honest earliest, so
@@ -1182,7 +1185,7 @@ win.violations += 1;
       if (victim && !victim.isDead && !this.friendly(playerId, c.playerId)) {
         this.chargeBank.bank(victim, this.chargeBank.withheldFor(n) * scale);
       }
-      this.serverHit(playerId, c.playerId, dmg, 'Lightning', { hb: 'beam.lg', weapon: WeaponType.Lightning });
+      this.serverHit(playerId, c.playerId, dmg, 'Lightning', { hb: 'beam.lg', weapon: WeaponType.Lightning, gd: c.gd });
       return;
     }
     const s = c.dmgScale ?? 1;
@@ -1269,7 +1272,7 @@ win.violations += 1;
     return shooter.ddUntil > simNow() ? POWERUP.ddMult : 1;
   }
 
-  applyHit(shooterId: string, targetId: string, damage: number, result: { killed: boolean; newHealth: number; newArmor: number; endedStreak?: number }, opts: { label: string; extra?: Record<string, unknown>; weapon?: number; shotId?: string; air?: number }): void {
+  applyHit(shooterId: string, targetId: string, damage: number, result: { killed: boolean; newHealth: number; newArmor: number; endedStreak?: number }, opts: { label: string; extra?: Record<string, unknown>; weapon?: number; shotId?: string; air?: number; gd?: number }): void {
     this.hitLedger.applyHit(this, shooterId, targetId, damage, result, opts);
   }
 

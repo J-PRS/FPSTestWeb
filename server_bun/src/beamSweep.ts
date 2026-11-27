@@ -119,6 +119,7 @@ export function beamSweepRay(world: BeamSweepWorld, shooterId: string, muzzle: V
   // straight leg and the terrain-bounce leg.
   const sweepEnts = (a: Vec3, b: Vec3, limitT: number, beamDir: Vec3): BeamContact | null => {
     let tMin = limitT;
+  let winGd: number | undefined;
     let playerId: string | undefined;
     for (const [pid, t] of world.players.getAllPlayers()) {
       if (pid === shooterId || t.isDead) {continue;}
@@ -150,7 +151,7 @@ export function beamSweepRay(world: BeamSweepWorld, shooterId: string, muzzle: V
         if (fwd <= 0 || fwd * fwd < coneCos2 * (fx * fx + fy * fy + fz * fz)) {continue;}
       }
       const tt = segPointT(a, b, c);
-      if (tt <= tMin) { tMin = tt; playerId = pid; }
+      if (tt <= tMin) { tMin = tt; playerId = pid; winGd = Math.hypot(tp.x - t.position.x, tp.y - t.position.y, tp.z - t.position.z); }
     }
     // Creature sims run server-side - no uplink staleness in their
     // history and no broadcast lead, so the ghost sits exactly
@@ -166,7 +167,7 @@ export function beamSweepRay(world: BeamSweepWorld, shooterId: string, muzzle: V
       return Object.assign({}, {crawlerId: cc.id, contact: p}, beamChain(world, p, beamDir, undefined, cc.id));
     }
     if (playerId !== undefined) {
-      return { playerId, contact: { x: a.x + (b.x - a.x) * tMin, y: a.y + (b.y - a.y) * tMin, z: a.z + (b.z - a.z) * tMin } };
+      return { playerId, contact: { x: a.x + (b.x - a.x) * tMin, y: a.y + (b.y - a.y) * tMin, z: a.z + (b.z - a.z) * tMin }, gd: winGd === undefined ? undefined : Number(winGd.toFixed(1)) };
     }
     return null;
   };

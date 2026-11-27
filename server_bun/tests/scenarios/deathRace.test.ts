@@ -28,7 +28,7 @@ describe('shooter death race', () => {
     const { room, w, shooter } = setup();
     const fireAt = wallNow();
     // Die AFTER the pull - the claim arrives post-death like the live race.
-    room.players.applyDamage(shooter.id, 99999, 'environment');
+    room.players.applyDamage(shooter.id, 99999);
     expect(shooter.isDead).toBe(true);
     room.messages.handleMessage(shooter.id, {
       type: 'shotFired', weaponType: WeaponType.Disc, dir: { x: 1, y: 0, z: 0 }, shotId: 'race-in', fireAt,
@@ -39,7 +39,7 @@ describe('shooter death race', () => {
 
   it('a pull stamped after the death write is still rejected', () => {
     const { room, w, shooter, direct } = setup();
-    room.players.applyDamage(shooter.id, 99999, 'environment');
+    room.players.applyDamage(shooter.id, 99999);
     const fireAt = wallNow() + 50; // post-death pull - the breach the reject exists for
     room.messages.handleMessage(shooter.id, {
       type: 'shotFired', weaponType: WeaponType.Disc, dir: { x: 1, y: 0, z: 0 }, shotId: 'race-out', fireAt,
@@ -49,8 +49,8 @@ describe('shooter death race', () => {
   });
 
   it('a missing fireAt on a dead shooter stays rejected', () => {
-    const { room, w, shooter, direct } = setup();
-    room.players.applyDamage(shooter.id, 99999, 'environment');
+    const { room, shooter, direct } = setup();
+    room.players.applyDamage(shooter.id, 99999);
     room.messages.handleMessage(shooter.id, {
       type: 'shotFired', weaponType: WeaponType.Disc, dir: { x: 1, y: 0, z: 0 }, shotId: 'race-none',
     } as never);
