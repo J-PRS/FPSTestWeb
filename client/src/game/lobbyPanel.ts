@@ -755,6 +755,392 @@ soloPage.append(soloLbl, soloModeRow, soloModeBtns, soloFamRow, soloBody);
 
 }
 
+/** JOIN-page extras - quick-join-by-mode (hidden), the named-room
+ *  create/join row, and the direct-server connection row. Extracted
+ *  from buildJoinHostPages for the max-lines cap. */
+function buildJoinExtras(h: LobbyPanelHost, mapSelect: HTMLSelectElement, modeSelect: HTMLSelectElement, botsInput: HTMLInputElement): {
+  quickLbl: HTMLDivElement;
+  quick: HTMLDivElement;
+  newWrap: HTMLDivElement;
+  connLbl: HTMLDivElement;
+  srvRow: HTMLDivElement;
+} {
+const quickLbl = label('QUICK JOIN');
+// Hidden, not deleted: quick-join-by-mode is dead weight while we
+// host a few always-on named rooms - resurface when rooms multiply.
+quickLbl.style.display = 'none';
+
+const quick = document.createElement('div');
+quick.style.display = 'none';
+
+quick.className = 'lb-quick';
+
+for (const mode of ['ctf', 'tdm', 'dm', 'nuggets']) {
+
+  const b = btn(mode.toUpperCase());
+
+  b.addEventListener('click', async (): Promise<void> => {
+
+    b.disabled = true;
+
+    try { h.join((await h.deps.quickJoin(mode)).room); }
+
+    catch { b.disabled = false; }
+
+  });
+
+  quick.append(b);
+
+}
+
+
+
+const newWrap = document.createElement('div');
+
+newWrap.className = 'lb-newrow';
+
+const input = document.createElement('input');
+
+input.maxLength = 32;
+
+input.placeholder = 'new room name';
+
+input.className = 'lb-input';
+
+input.style.flex = '1';
+
+// Named-room joins honor the HOST MATCH pickers - a fresh room spins up
+
+// from the selected spec + bot count instead of always landing bare.
+
+const named = (): void => {
+
+  const v = input.value.trim();
+
+  if (!v) {return;}
+
+  const map = mapSelect.value || undefined;
+
+  const mode = modeSelect.value || mapSelect.selectedOptions[0]?.dataset.mode || undefined;
+
+  const bots = botsInput.value === '' ? undefined : Math.max(0, Math.min(24, Number(botsInput.value) || 0));
+
+  h.join(v, { map, bots, mode });
+
+};
+
+input.addEventListener('keydown', (e): void => {
+
+  e.stopPropagation();
+
+  if (e.key === 'Enter') {named();}
+
+});
+
+const create = btn('JOIN');
+
+create.addEventListener('click', named);
+
+newWrap.append(input, create);
+
+
+
+// Server + P2P - the URL params ?server=/?p2p= still work for links,
+
+// but these fields make them reachable without editing the URL.
+
+const connLbl = label('CONNECTION');
+
+const srvRow = field('SERVER');
+
+const srvIn = document.createElement('input');
+
+srvIn.placeholder = 'host (blank = local)';
+
+srvIn.value = settings.get('fps-server');
+
+srvIn.className = 'lb-input';
+
+srvIn.style.cssText = 'flex:1;min-width:0;';
+
+srvIn.addEventListener('keydown', (e): void => e.stopPropagation());
+
+const srvBtn = btn('GO');
+
+srvBtn.addEventListener('click', (): void => { settings.set('fps-server', srvIn.value.trim()); window.location.reload(); });
+
+srvRow.append(srvIn, srvBtn);
+
+// The field above is the *saved* pick - this stamp names what the
+// resolver actually dialed, so "blank = local" can't hide whether
+// the list/joins below are the dev box or the public pool.
+if (h.deps.serverLabel) {
+
+  const stamp = document.createElement('span');
+
+  stamp.textContent = `→ ${h.deps.serverLabel}`;
+
+  stamp.title = 'backend this page resolved - room list and joins come from it';
+
+  stamp.style.cssText = 'opacity:.55;font-size:10px;white-space:nowrap;';
+
+  srvRow.append(stamp);
+
+}
+
+
+
+// Player name lives in the menu-side PROFILE row (#name-input) -
+
+// an identity field, not a connection parameter.
+// Kept mounted-but-hidden (not deleted): direct-server and
+
+// name-join are real features we may resurface.
+  return { quickLbl, quick, newWrap, connLbl, srvRow };
+}
+
+/** JOIN + HOST pages - the server browser and the match-setup form.
+ *  Extracted from buildLobbyPanel for the max-lines cap; the surface
+ *  pieces (rows/selects/inputs + the shared toggle arrays the OFFLINE
+ *  page re-syncs through) return to the caller. */
+function buildJoinHostPages(tabs: Map<string, HTMLDivElement>, h: LobbyPanelHost): {
+  rows: HTMLDivElement;
+  mapSelect: HTMLSelectElement;
+  modeSelect: HTMLSelectElement;
+  botsInput: HTMLInputElement;
+  famBtns: { b: HTMLButtonElement; kind: 't2' | 'q3' | 'custom' }[];
+  modButtons: ModButton[];
+  joinPage: HTMLDivElement;
+} {
+// ---- JOIN page: server browser ------------------------------------
+
+const joinPage = tabs.get('JOIN')!;
+
+const headRow = document.createElement('div');
+
+headRow.style.cssText = 'display:flex;align-items:center;gap:6px;';
+
+const head = label('MATCHES');
+
+head.style.cssText = 'margin-top:0;flex:1;';
+
+headRow.append(head);
+
+const rows = document.createElement('div');
+
+rows.className = 'lb-rows';
+
+
+
+// Match setup - mode (ruleset) and map (geometry) are separate picks:
+
+// MODE filters which maps are offered, MAP picks the arena. Bot count
+
+// can override the spec default.
+
+const hostLbl = label('NEW MATCH');
+
+const nameRow = field('NAME');
+
+const nameInput = document.createElement('input');
+
+nameInput.maxLength = 32;
+
+nameInput.placeholder = 'auto';
+
+nameInput.className = 'lb-input';
+
+nameInput.style.cssText = 'flex:1;min-width:0;';
+
+keepText(nameInput, 'fps-host-name');
+nameInput.addEventListener('keydown', (e): void => {
+
+  e.stopPropagation();
+
+  if (e.key === 'Enter') {hostBtn.click();}
+
+});
+
+nameRow.append(nameInput);
+
+const modeRow = field('MODE');
+
+const modeSelect = document.createElement('select');
+
+modeSelect.className = 'lb-input';
+
+// Hidden store - the toggle row beside it is the actual UI; the
+
+// select keeps serving fillMapSelect/handler reads.
+
+modeSelect.style.display = 'none';
+
+keepSelect(modeSelect, 'fps-host-mode');
+modeSelect.addEventListener('change', (): void => h.fillMapSelect());
+
+modeRow.append(modeSelect);
+
+// Toggle row is a page-level block under the MODE field - inside the
+
+// flex field it shares the row and wraps at half width.
+
+const modeBtns = modeToggleRow(modeSelect);
+
+// Map-family toggles - T2 ports, Quake ports, our own arenas. All on
+
+// list; each can be dropped to shrink the picker. HOST and OFFLINE
+
+// each get a row; clicks resync every button so the tabs can't drift.
+
+const famBtns: { b: HTMLButtonElement; kind: 't2' | 'q3' | 'custom' }[] = [];
+
+
+
+const famRow = famToggles(h, famBtns);
+
+// PRIVATE rides the same toggle row - an unlisted room is off /rooms
+
+// and quick-join; friends get in by CREATE / JOIN BY NAME only.
+
+const privBtn = btn('PRIVATE');
+
+privBtn.classList.toggle('active', settings.get('fps-unlisted') === 1);
+
+privBtn.title = 'unlisted - not on the public room list';
+
+privBtn.addEventListener('click', (): void => {
+
+  const on = settings.get('fps-unlisted') !== 1;
+
+  settings.set('fps-unlisted', on ? 1 : 0);
+
+  privBtn.classList.toggle('active', on);
+
+});
+
+famRow.append(privBtn);
+
+// Sim gates - the host can mint a room without creatures (melee
+
+// species) and/or the ball sim. ON is the default; OFF rides the
+
+// join as noCreatures/noBalls like `unlisted`. Same toggles serve
+
+// OFFLINE's solo boot URL (gateToggles writes the same settings keys).
+
+
+
+gateToggles(famRow);
+
+// INSTAGIB - room modifier, not a gate: layers onto whatever mode is
+// picked (instagib duel, instagib headhunt). ON rides the join like
+// `unlisted`; skill + perk picks still apply. OFFLINE's solo boot
+// honors the same fps-instagib setting (see connectPhase).
+// Every modifier toggle registers {button, settings key} here so the
+// HOST and OFFLINE pages' duplicate buttons re-sync from one source
+// of truth after any exclusivity change.
+const modButtons: ModButton[] = [];
+
+instaToggle(famRow, modButtons);
+
+// GUN GAME / IGUNGAME - room modifiers like instagib: the shared
+// weapon ladder owns every gun (kills climb, deaths reset). IGUN
+// is the same ladder paying ~200 effective damage per hit; it
+// implies GUNGAME so the ladder rules always ride along. OFFLINE's
+// solo boot honors the same fps-* settings (see connectPhase).
+
+gunToggle(famRow, modButtons);
+
+const { select: mapSelect, thumb: mapThumb, live: mapLive } = mapPicker(h);
+keepSelect(mapSelect, 'fps-host-map');
+
+// Hidden store - the scrollable list beside the preview is the UI.
+
+mapSelect.style.display = 'none';
+
+const botsRow = field('BOTS');
+
+const botsInput = document.createElement('input');
+
+botsInput.type = 'number';
+
+botsInput.min = '0'; botsInput.max = '24';
+
+botsInput.placeholder = 'map default';
+
+botsInput.className = 'lb-input';
+
+botsInput.style.cssText = 'width:110px;text-align:right;';
+
+keepNumber(botsInput, 'fps-host-bots');
+botsInput.addEventListener('keydown', (e): void => e.stopPropagation());
+
+botsRow.append(botsInput);
+
+hostBtn.style.cssText = 'width:100%;margin-top:6px;border-color:rgb(var(--ui-accent-rgb) / 0.4);';
+
+hostBtn.addEventListener('click', async (): Promise<void> => {
+
+  hostBtn.disabled = true;
+
+  try {
+
+    const map = mapSelect.value;
+
+    // ANY = let the map's own spec decide the ruleset.
+
+    const mode = modeSelect.value || mapSelect.selectedOptions[0]?.dataset.mode || '';
+
+    const bots = botsInput.value === '' ? undefined : Math.max(0, Math.min(24, Number(botsInput.value) || 0));
+
+    // A typed name skips quickJoin - host names their own room. The
+
+    // MODE pick still applies or a named host silently drops it.
+
+    const named = nameInput.value.trim();
+
+    const flags = hostRuleFlags();
+
+    const room = await resolveHostRoom(h, named, flags, mode, map, bots);
+
+    h.join(room, { map: map || undefined, bots, mode: mode || undefined, unlisted: flags.priv || undefined, noCreatures: flags.noCreatures || undefined, noBalls: flags.noBalls || undefined, instagib: flags.insta || undefined, gungame: flags.gg || undefined, igun: flags.ig || undefined });
+
+  } catch { hostBtn.disabled = false; }
+
+});
+
+
+
+const { quickLbl, quick, newWrap, connLbl, srvRow } = buildJoinExtras(h, mapSelect, modeSelect, botsInput);
+const joinExtra = document.createElement('div');
+
+joinExtra.style.display = 'none';
+
+joinExtra.append(connLbl, srvRow, label('CREATE / JOIN BY NAME'), newWrap);
+
+joinPage.append(headRow, rows, quickLbl, quick, joinExtra);
+
+// Same split as SOLO: scrollable map list left, preview + knobs right.
+
+const hostBody = document.createElement('div');
+
+hostBody.style.cssText = 'display:flex;gap:8px;align-items:flex-start;';
+
+const hostRight = document.createElement('div');
+
+hostRight.style.cssText = 'flex:1;min-width:0;';
+
+mapThumb.style.marginTop = '0';
+
+hostRight.append(mapThumb, mapLive, botsRow, hostBtn);
+
+hostBody.append(mapListBox(mapSelect), hostRight);
+
+tabs.get('HOST')!.append(hostLbl, nameRow, modeRow, modeBtns, famRow, hostBody);
+
+  return { rows, mapSelect, modeSelect, botsInput, famBtns, modButtons, joinPage };
+}
+
 export function buildLobbyPanel(h: LobbyPanelHost): LobbyPanelEls {
 
 
@@ -878,336 +1264,7 @@ export function buildLobbyPanel(h: LobbyPanelHost): LobbyPanelEls {
 
 
 
-    // ---- JOIN page: server browser ------------------------------------
-
-    const joinPage = tabs.get('JOIN')!;
-
-    const headRow = document.createElement('div');
-
-    headRow.style.cssText = 'display:flex;align-items:center;gap:6px;';
-
-    const head = label('MATCHES');
-
-    head.style.cssText = 'margin-top:0;flex:1;';
-
-    headRow.append(head);
-
-    const rows = document.createElement('div');
-
-    rows.className = 'lb-rows';
-
-
-
-    // Match setup - mode (ruleset) and map (geometry) are separate picks:
-
-    // MODE filters which maps are offered, MAP picks the arena. Bot count
-
-    // can override the spec default.
-
-    const hostLbl = label('NEW MATCH');
-
-    const nameRow = field('NAME');
-
-    const nameInput = document.createElement('input');
-
-    nameInput.maxLength = 32;
-
-    nameInput.placeholder = 'auto';
-
-    nameInput.className = 'lb-input';
-
-    nameInput.style.cssText = 'flex:1;min-width:0;';
-
-    keepText(nameInput, 'fps-host-name');
-    nameInput.addEventListener('keydown', (e): void => {
-
-      e.stopPropagation();
-
-      if (e.key === 'Enter') {hostBtn.click();}
-
-    });
-
-    nameRow.append(nameInput);
-
-    const modeRow = field('MODE');
-
-    const modeSelect = document.createElement('select');
-
-    modeSelect.className = 'lb-input';
-
-    // Hidden store - the toggle row beside it is the actual UI; the
-
-    // select keeps serving fillMapSelect/handler reads.
-
-    modeSelect.style.display = 'none';
-
-    keepSelect(modeSelect, 'fps-host-mode');
-    modeSelect.addEventListener('change', (): void => h.fillMapSelect());
-
-    modeRow.append(modeSelect);
-
-    // Toggle row is a page-level block under the MODE field - inside the
-
-    // flex field it shares the row and wraps at half width.
-
-    const modeBtns = modeToggleRow(modeSelect);
-
-    // Map-family toggles - T2 ports, Quake ports, our own arenas. All on
-
-    // list; each can be dropped to shrink the picker. HOST and OFFLINE
-
-    // each get a row; clicks resync every button so the tabs can't drift.
-
-    const famBtns: { b: HTMLButtonElement; kind: 't2' | 'q3' | 'custom' }[] = [];
-
-
-
-    const famRow = famToggles(h, famBtns);
-
-    // PRIVATE rides the same toggle row - an unlisted room is off /rooms
-
-    // and quick-join; friends get in by CREATE / JOIN BY NAME only.
-
-    const privBtn = btn('PRIVATE');
-
-    privBtn.classList.toggle('active', settings.get('fps-unlisted') === 1);
-
-    privBtn.title = 'unlisted - not on the public room list';
-
-    privBtn.addEventListener('click', (): void => {
-
-      const on = settings.get('fps-unlisted') !== 1;
-
-      settings.set('fps-unlisted', on ? 1 : 0);
-
-      privBtn.classList.toggle('active', on);
-
-    });
-
-    famRow.append(privBtn);
-
-    // Sim gates - the host can mint a room without creatures (melee
-
-    // species) and/or the ball sim. ON is the default; OFF rides the
-
-    // join as noCreatures/noBalls like `unlisted`. Same toggles serve
-
-    // OFFLINE's solo boot URL (gateToggles writes the same settings keys).
-
-
-
-    gateToggles(famRow);
-
-    // INSTAGIB - room modifier, not a gate: layers onto whatever mode is
-    // picked (instagib duel, instagib headhunt). ON rides the join like
-    // `unlisted`; skill + perk picks still apply. OFFLINE's solo boot
-    // honors the same fps-instagib setting (see connectPhase).
-    // Every modifier toggle registers {button, settings key} here so the
-    // HOST and OFFLINE pages' duplicate buttons re-sync from one source
-    // of truth after any exclusivity change.
-    const modButtons: ModButton[] = [];
-
-    instaToggle(famRow, modButtons);
-
-    // GUN GAME / IGUNGAME - room modifiers like instagib: the shared
-    // weapon ladder owns every gun (kills climb, deaths reset). IGUN
-    // is the same ladder paying ~200 effective damage per hit; it
-    // implies GUNGAME so the ladder rules always ride along. OFFLINE's
-    // solo boot honors the same fps-* settings (see connectPhase).
-
-    gunToggle(famRow, modButtons);
-
-    const { select: mapSelect, thumb: mapThumb, live: mapLive } = mapPicker(h);
-    keepSelect(mapSelect, 'fps-host-map');
-
-    // Hidden store - the scrollable list beside the preview is the UI.
-
-    mapSelect.style.display = 'none';
-
-    const botsRow = field('BOTS');
-
-    const botsInput = document.createElement('input');
-
-    botsInput.type = 'number';
-
-    botsInput.min = '0'; botsInput.max = '24';
-
-    botsInput.placeholder = 'map default';
-
-    botsInput.className = 'lb-input';
-
-    botsInput.style.cssText = 'width:110px;text-align:right;';
-
-    keepNumber(botsInput, 'fps-host-bots');
-    botsInput.addEventListener('keydown', (e): void => e.stopPropagation());
-
-    botsRow.append(botsInput);
-
-    hostBtn.style.cssText = 'width:100%;margin-top:6px;border-color:rgb(var(--ui-accent-rgb) / 0.4);';
-
-    hostBtn.addEventListener('click', async (): Promise<void> => {
-
-      hostBtn.disabled = true;
-
-      try {
-
-        const map = mapSelect.value;
-
-        // ANY = let the map's own spec decide the ruleset.
-
-        const mode = modeSelect.value || mapSelect.selectedOptions[0]?.dataset.mode || '';
-
-        const bots = botsInput.value === '' ? undefined : Math.max(0, Math.min(24, Number(botsInput.value) || 0));
-
-        // A typed name skips quickJoin - host names their own room. The
-
-        // MODE pick still applies or a named host silently drops it.
-
-        const named = nameInput.value.trim();
-
-        const flags = hostRuleFlags();
-
-        const room = await resolveHostRoom(h, named, flags, mode, map, bots);
-
-        h.join(room, { map: map || undefined, bots, mode: mode || undefined, unlisted: flags.priv || undefined, noCreatures: flags.noCreatures || undefined, noBalls: flags.noBalls || undefined, instagib: flags.insta || undefined, gungame: flags.gg || undefined, igun: flags.ig || undefined });
-
-      } catch { hostBtn.disabled = false; }
-
-    });
-
-
-
-    const quickLbl = label('QUICK JOIN');
-    // Hidden, not deleted: quick-join-by-mode is dead weight while we
-    // host a few always-on named rooms - resurface when rooms multiply.
-    quickLbl.style.display = 'none';
-
-    const quick = document.createElement('div');
-    quick.style.display = 'none';
-
-    quick.className = 'lb-quick';
-
-    for (const mode of ['ctf', 'tdm', 'dm', 'nuggets']) {
-
-      const b = btn(mode.toUpperCase());
-
-      b.addEventListener('click', async (): Promise<void> => {
-
-        b.disabled = true;
-
-        try { h.join((await h.deps.quickJoin(mode)).room); }
-
-        catch { b.disabled = false; }
-
-      });
-
-      quick.append(b);
-
-    }
-
-
-
-    const newWrap = document.createElement('div');
-
-    newWrap.className = 'lb-newrow';
-
-    const input = document.createElement('input');
-
-    input.maxLength = 32;
-
-    input.placeholder = 'new room name';
-
-    input.className = 'lb-input';
-
-    input.style.flex = '1';
-
-    // Named-room joins honor the HOST MATCH pickers - a fresh room spins up
-
-    // from the selected spec + bot count instead of always landing bare.
-
-    const named = (): void => {
-
-      const v = input.value.trim();
-
-      if (!v) {return;}
-
-      const map = mapSelect.value || undefined;
-
-      const mode = modeSelect.value || mapSelect.selectedOptions[0]?.dataset.mode || undefined;
-
-      const bots = botsInput.value === '' ? undefined : Math.max(0, Math.min(24, Number(botsInput.value) || 0));
-
-      h.join(v, { map, bots, mode });
-
-    };
-
-    input.addEventListener('keydown', (e): void => {
-
-      e.stopPropagation();
-
-      if (e.key === 'Enter') {named();}
-
-    });
-
-    const create = btn('JOIN');
-
-    create.addEventListener('click', named);
-
-    newWrap.append(input, create);
-
-
-
-    // Server + P2P - the URL params ?server=/?p2p= still work for links,
-
-    // but these fields make them reachable without editing the URL.
-
-    const connLbl = label('CONNECTION');
-
-    const srvRow = field('SERVER');
-
-    const srvIn = document.createElement('input');
-
-    srvIn.placeholder = 'host (blank = local)';
-
-    srvIn.value = settings.get('fps-server');
-
-    srvIn.className = 'lb-input';
-
-    srvIn.style.cssText = 'flex:1;min-width:0;';
-
-    srvIn.addEventListener('keydown', (e): void => e.stopPropagation());
-
-    const srvBtn = btn('GO');
-
-    srvBtn.addEventListener('click', (): void => { settings.set('fps-server', srvIn.value.trim()); window.location.reload(); });
-
-    srvRow.append(srvIn, srvBtn);
-
-    // The field above is the *saved* pick - this stamp names what the
-    // resolver actually dialed, so "blank = local" can't hide whether
-    // the list/joins below are the dev box or the public pool.
-    if (h.deps.serverLabel) {
-
-      const stamp = document.createElement('span');
-
-      stamp.textContent = `→ ${h.deps.serverLabel}`;
-
-      stamp.title = 'backend this page resolved - room list and joins come from it';
-
-      stamp.style.cssText = 'opacity:.55;font-size:10px;white-space:nowrap;';
-
-      srvRow.append(stamp);
-
-    }
-
-
-
-    // Player name lives in the menu-side PROFILE row (#name-input) -
-
-    // an identity field, not a connection parameter.
-
-
-
+    const { rows, mapSelect, modeSelect, botsInput, famBtns, modButtons, joinPage } = buildJoinHostPages(tabs, h);
     const p2pRow = field('LAN DUEL');
 
     const p2pIn = document.createElement('input');
@@ -1281,35 +1338,6 @@ export function buildLobbyPanel(h: LobbyPanelHost): LobbyPanelEls {
 
     // Advanced paths shelved for now - JOIN is browser + quick-join only.
 
-    // Kept mounted-but-hidden (not deleted): direct-server and
-
-    // name-join are real features we may resurface.
-
-    const joinExtra = document.createElement('div');
-
-    joinExtra.style.display = 'none';
-
-    joinExtra.append(connLbl, srvRow, label('CREATE / JOIN BY NAME'), newWrap);
-
-    joinPage.append(headRow, rows, quickLbl, quick, joinExtra);
-
-    // Same split as SOLO: scrollable map list left, preview + knobs right.
-
-    const hostBody = document.createElement('div');
-
-    hostBody.style.cssText = 'display:flex;gap:8px;align-items:flex-start;';
-
-    const hostRight = document.createElement('div');
-
-    hostRight.style.cssText = 'flex:1;min-width:0;';
-
-    mapThumb.style.marginTop = '0';
-
-    hostRight.append(mapThumb, mapLive, botsRow, hostBtn);
-
-    hostBody.append(mapListBox(mapSelect), hostRight);
-
-    tabs.get('HOST')!.append(hostLbl, nameRow, modeRow, modeBtns, famRow, hostBody);
 
     buildOfflinePage(tabs, h, famBtns, modButtons);
     if (tabs.has('LAN')) {tabs.get('LAN')!.append(p2pRow, p2pBtns, lobLbl, lobRows);}
