@@ -380,6 +380,15 @@ function expireEcho(e: DmgEcho, now: number): boolean {
   // intent from "no fate contract exists". Skip those: noise was
   // drowning the real verdicts (wt:29 srvAt:none in every soak).
   if (e.wt !== undefined && !serverSimmed(e.wt)) {return true;}
+  // Spawned munitions (MRV bomblets, cluster children) carry no shotId -
+  // no shell fate exists to bind, so srvAt:none is structural, not a
+  // verdict. Unjudgeable, same class as the serverSimmed void. Scoped to
+  // the bomblet types: melee/beams also lack shotIds but their victim+wt
+  // echo is a real contract - a genuine refusal must still count there.
+  if (!e.shotId && (e.wt === 22 || e.wt === 29)) {
+    parityProbes.echoesVoided = (parityProbes.echoesVoided ?? 0) + 1;
+    return true;
+  }
   // Victim died inside the stamp→verdict window - the server skips
   // dead targets before any refuse/confirm path can run, so this
   // echo can never prove a miss: unjudgeable, not a complaint.
