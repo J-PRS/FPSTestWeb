@@ -284,6 +284,32 @@ function updateStats(): void {
 }
 
 // --- rail UI ---
+function paintCatTable(catTable: NonNullable<(typeof CAT_TABLES)[keyof typeof CAT_TABLES]>): void {
+  for (const [label, build] of catTable) {
+    const b = document.createElement('button');
+    b.textContent = label;
+    if (archiveLabel === label && archiveGroup) {b.classList.add('active');}
+    b.addEventListener('click', (): void => selectArchive(label, build));
+    rail.append(b);
+  }
+}
+
+// Archive shelf - retired builders, for A/B against the live versions.
+function paintArchiveShelf(): void {
+  if (ARCHIVE_BUILDERS.length === 0) {return;}
+  const sep = document.createElement('div');
+  sep.className = 'tools';
+  sep.innerHTML = '<span style="opacity:.5;padding:2px 4px">archive</span>';
+  rail.append(sep);
+  for (const [label, mkArc] of ARCHIVE_BUILDERS) {
+    const b = document.createElement('button');
+    b.textContent = `† ${label}`;
+    if (archiveLabel === label && archiveGroup) {b.classList.add('active');}
+    b.addEventListener('click', (): void => selectArchive(label, mkArc));
+    rail.append(b);
+  }
+}
+
 function paintRail(): void {
   rail.innerHTML = '';
   // Category picker - weapons today, creatures/pickups/etc as they get
@@ -302,13 +328,7 @@ function paintRail(): void {
   rail.append(catSel);
   const catTable = CAT_TABLES[state.cat as keyof typeof CAT_TABLES] ?? null;
   if (catTable) {
-    for (const [label, build] of catTable) {
-      const b = document.createElement('button');
-      b.textContent = label;
-      if (archiveLabel === label && archiveGroup) {b.classList.add('active');}
-      b.addEventListener('click', (): void => selectArchive(label, build));
-      rail.append(b);
-    }
+    paintCatTable(catTable);
     paintTools();
     return;
   }
@@ -322,20 +342,7 @@ function paintRail(): void {
     b.addEventListener('click', (): void => select(wt));
     rail.append(b);
   }
-  // Archive shelf - retired builders, for A/B against the live versions.
-  if (ARCHIVE_BUILDERS.length > 0) {
-    const sep = document.createElement('div');
-    sep.className = 'tools';
-    sep.innerHTML = '<span style="opacity:.5;padding:2px 4px">archive</span>';
-    rail.append(sep);
-    for (const [label, mkArc] of ARCHIVE_BUILDERS) {
-      const b = document.createElement('button');
-      b.textContent = `† ${label}`;
-      if (archiveLabel === label && archiveGroup) {b.classList.add('active');}
-      b.addEventListener('click', (): void => selectArchive(label, mkArc));
-      rail.append(b);
-    }
-  }
+  paintArchiveShelf();
   paintTools();
 }
 
@@ -1342,17 +1349,9 @@ scene.add(pickDot);
 let pickDotTimer: ReturnType<typeof setTimeout> | undefined = undefined;
 let downX = 0, downY = 0;
 addEventListener('mousedown', (e: MouseEvent): void => { downX = e.clientX; downY = e.clientY; });
-function pickPiece(cx: number, cy: number): void {
-  const root: THREE.Object3D = state.inspect && inspectAnchor ? inspectAnchor : vm.group;
-  pickNDC.set((cx / innerWidth) * 2 - 1, -(cy / innerHeight) * 2 + 1);
-  raycaster.setFromCamera(pickNDC, camera);
-  // Raycaster doesn't honor visible=false - skip hits inside a hidden
-  // subtree (the non-active weapons parked invisible in vm.group).
-  const hit = raycaster.intersectObject(root, true)
-    .find((h): boolean => { for (let o: THREE.Object3D | null = h.object; o && o !== root.parent; o = o.parent) {if (!o.visible) {return false;}} return true; });
-  if (!hit) {return;}
-  // Path label: ancestor chain up to the weapon group, e.g.
-  // "Chaingun ' barrels[2] CylinderGeometry @(0.09, 0, -0.55)".
+// Path label: ancestor chain up to the weapon group, e.g.
+// "Chaingun ' barrels[2] CylinderGeometry @(0.09, 0, -0.55)".
+function copyPickLabel(hit: THREE.Intersection): void {
   const segs: string[] = [];
   let o: THREE.Object3D | null = hit.object;
   while (o && o !== vm.group && o !== scene) {
@@ -1380,10 +1379,13 @@ function pickPiece(cx: number, cy: number): void {
   const label = `${WeaponType[state.wt] ?? state.wt} > ${segs.join(' > ')} hit(${hit.point.x.toFixed(3)}, ${hit.point.y.toFixed(3)}, ${hit.point.z.toFixed(3)}) rel(${rel.x.toFixed(3)}, ${rel.y.toFixed(3)}, ${rel.z.toFixed(3)})${fp}`;
   navigator.clipboard?.writeText(label);
   flashStatus(`copied: ${label}`);
-  // Flash the picked mesh - the piece materials are SHARED across the
-  // gun, so flash by swapping this mesh's material, not by mutating one.
-  // A re-click during the window must not capture the flash mat as the
-  // "original" - that would restore TO flash, i.e. permanent highlight.
+}
+
+// Flash the picked mesh - the piece materials are SHARED across the
+// gun, so flash by swapping this mesh's material, not by mutating one.
+// A re-click during the window must not capture the flash mat as the
+// "original" - that would restore TO flash, i.e. permanent highlight.
+function flashPickedMesh(mesh: THREE.Mesh): void {
   if (!mesh.isMesh) {return;}
   if (mesh.userData.flashTimer) {clearTimeout(mesh.userData.flashTimer as number);}
   if (mesh.material !== pickFlashMat) {mesh.userData.origMat = mesh.material;}
@@ -1392,6 +1394,19 @@ function pickPiece(cx: number, cy: number): void {
     mesh.material = mesh.userData.origMat;
     mesh.userData.flashTimer = 0;
   }, 280);
+}
+
+function pickPiece(cx: number, cy: number): void {
+  const root: THREE.Object3D = state.inspect && inspectAnchor ? inspectAnchor : vm.group;
+  pickNDC.set((cx / innerWidth) * 2 - 1, -(cy / innerHeight) * 2 + 1);
+  raycaster.setFromCamera(pickNDC, camera);
+  // Raycaster doesn't honor visible=false - skip hits inside a hidden
+  // subtree (the non-active weapons parked invisible in vm.group).
+  const hit = raycaster.intersectObject(root, true)
+    .find((h): boolean => { for (let o: THREE.Object3D | null = h.object; o && o !== root.parent; o = o.parent) {if (!o.visible) {return false;}} return true; });
+  if (!hit) {return;}
+  copyPickLabel(hit);
+  flashPickedMesh(hit.object as THREE.Mesh);
   pickDot.position.copy(hit.point);
   pickDot.visible = true;
   clearTimeout(pickDotTimer);
@@ -1491,48 +1506,60 @@ renderer.setAnimationLoop((): void => {
 // preview by FIXED dt steps (mixer/species/uTime all ride previewLive)
 // then stop it - the pose freezes at a reproducible sim time regardless
 // of wall-clock frame pacing. Optional anim-state sets first (lineups).
+type InspectAnims = { set?(s: string): void; cur?(): string | undefined; bind?(): void } | undefined;
+
+function freezeAnimState(animState: string | undefined): void {
+  const a = inspectAnchor?.userData.anims as InspectAnims;
+  if (animState === 'bind' || !animState || !a?.set) {return;}
+  // set() no-ops when the state already matches - models then keep
+  // their load-timing-determined pose phase and shots flake. Force
+  // a different state first so the target restarts at action t=0.
+  if (a.cur?.() === animState) {a.set('hit');}
+  a.set(animState);
+}
+
+function freezeBindPose(animState: string | undefined): void {
+  const a = inspectAnchor?.userData.anims as InspectAnims;
+  if (animState !== 'bind' || !a?.bind) {return;}
+  // Authored T-pose - the only fully wall-clock-free pose a lineup
+  // has (mixer crossfade phase still lands run-to-run otherwise).
+  // Must run AFTER the ticks stop: m.update() would crossfade the
+  // rig straight back to its current anim state.
+  a.bind();
+}
+
+function snapFrozenPose(): void {
+  // Orbit damping settles over frames AFTER the fit - a shot taken
+  // mid-settle lands on a slightly different camera pose every run
+  // (whole-frame sub-pixel shift = uniform PSNR loss). Snap-frozen.
+  orbit.enableDamping = false;
+  orbit.update();
+  // vm pose rides wall-clock envelopes (kick spring, dips) - poseDelta
+  // is the measured offset from REST_POS, so subtracting it snaps the
+  // weapon + its inspect anchor to the canonical rest pose exactly.
+  (vm as unknown as { kickAmount?: number; kickVel?: number }).kickAmount = 0;
+  (vm as unknown as { kickVel?: number }).kickVel = 0;
+  vm.group.position.sub(vm.poseDeltaPos);
+  vm.group.rotation.x -= vm.poseDeltaRotX;
+  vm.group.rotation.z -= vm.poseDeltaRotZ;
+  if (inspectAnchor) {
+    const ip = inspectAnchor.userData.inspectPos as THREE.Vector3 | undefined;
+    if (ip) {inspectAnchor.position.copy(ip);}
+    inspectAnchor.rotation.set(0, 0, 0);
+  }
+}
+
 (window as any).__lab = {
   hasAnims: (): boolean => Boolean(inspectAnchor?.userData.anims),
   freeze: (animState?: string, steps = 90): void => {
-    const a = inspectAnchor?.userData.anims as
-      { set?(s: string): void; cur?(): string | undefined; bind?(): void } | undefined;
-    if (animState !== 'bind' && animState && a?.set) {
-      // set() no-ops when the state already matches - models then keep
-      // their load-timing-determined pose phase and shots flake. Force
-      // a different state first so the target restarts at action t=0.
-      if (a.cur?.() === animState) {a.set('hit');}
-      a.set(animState);
-    }
+    freezeAnimState(animState);
     const t = previewLive.tick;
     if (t) {
       for (let i = 0; i < steps; i += 1) {t(1 / 60);}
       previewLive.tick = null;
     }
-    if (animState === 'bind' && a?.bind) {
-      // Authored T-pose - the only fully wall-clock-free pose a lineup
-      // has (mixer crossfade phase still lands run-to-run otherwise).
-      // Must run AFTER the ticks stop: m.update() would crossfade the
-      // rig straight back to its current anim state.
-      a.bind();
-    }
-    // Orbit damping settles over frames AFTER the fit - a shot taken
-    // mid-settle lands on a slightly different camera pose every run
-    // (whole-frame sub-pixel shift = uniform PSNR loss). Snap-frozen.
-    orbit.enableDamping = false;
-    orbit.update();
-    // vm pose rides wall-clock envelopes (kick spring, dips) - poseDelta
-    // is the measured offset from REST_POS, so subtracting it snaps the
-    // weapon + its inspect anchor to the canonical rest pose exactly.
-    (vm as unknown as { kickAmount?: number; kickVel?: number }).kickAmount = 0;
-    (vm as unknown as { kickVel?: number }).kickVel = 0;
-    vm.group.position.sub(vm.poseDeltaPos);
-    vm.group.rotation.x -= vm.poseDeltaRotX;
-    vm.group.rotation.z -= vm.poseDeltaRotZ;
-    if (inspectAnchor) {
-      const ip = inspectAnchor.userData.inspectPos as THREE.Vector3 | undefined;
-      if (ip) {inspectAnchor.position.copy(ip);}
-      inspectAnchor.rotation.set(0, 0, 0);
-    }
+    freezeBindPose(animState);
+    snapFrozenPose();
     labFrozen = true;
   },
 };
