@@ -89,25 +89,7 @@ export class ProjCollide {
       const len = h.pos.distanceTo(h.prevPos) || 1e-6;
       h.tMax = Math.max(0, Math.min(1, h.hitPoint.distanceTo(h.prevPos) / len));
     } else {h.tMax = 1;}
-    // Map structures next - walls stop shells like terrain does; without
-    // this a mortar splashes the generator room straight through the roof.
-    const solids = h.solids();
-    const dyn = h.dynSolids();
-    if (solids.length > 0 || dyn.length > 0) {
-      const sh = solids.length > 0 ? segSolidHit(h.prevPos, h.pos, solids, h.solidIdx() ?? undefined, h.shooterTeam ?? undefined) : null;
-      const dh = dyn.length > 0 ? segSolidHit(h.prevPos, h.pos, dyn, undefined, h.shooterTeam ?? undefined) : null;
-      const hit = dh && (!sh || dh.t < sh.t) ? dh : sh;
-      if (hit && hit.t <= (h.tMax ?? 1)) {
-        h.hitAt(hit.x, hit.y, hit.z, hit.t);
-        h.worldContact = true;
-        if (h.config.sticks) {
-          h.stickAt(h.hitPoint);
-          return true;
-        }
-        h.explode();
-        return true;
-      }
-    }
+    if (this.resolveSolids()) {return true;}
     // Obstacles (turret bolts) before targets: an interception is the
     // earliest contact worth reporting - the blast usually takes the
     // enemy anyway, and the cookoff is the interesting outcome.
@@ -123,6 +105,28 @@ export class ProjCollide {
     if (!h.bodiesLive) {return this.checkObstacles(obstacles) || (terrHit && this.applyTerrain(terrain));}
     if (this.checkObstacles(obstacles) || this.checkBalls(balls, ballSweepPos) || this.checkPlayers(remotePlayers, playerClasses, terrain)) {return true;}
     return terrHit && this.applyTerrain(terrain);
+  }
+
+  /** Map structures - walls stop shells like terrain does; without
+   *  this a mortar splashes the generator room straight through the
+   *  roof. Static and dynamic solids race by segment t. */
+  private resolveSolids(): boolean {
+    const {h} = this;
+    const solids = h.solids();
+    const dyn = h.dynSolids();
+    if (solids.length === 0 && dyn.length === 0) {return false;}
+    const sh = solids.length > 0 ? segSolidHit(h.prevPos, h.pos, solids, h.solidIdx() ?? undefined, h.shooterTeam ?? undefined) : null;
+    const dh = dyn.length > 0 ? segSolidHit(h.prevPos, h.pos, dyn, undefined, h.shooterTeam ?? undefined) : null;
+    const hit = dh && (!sh || dh.t < sh.t) ? dh : sh;
+    if (!hit || hit.t > (h.tMax ?? 1)) {return false;}
+    h.hitAt(hit.x, hit.y, hit.z, hit.t);
+    h.worldContact = true;
+    if (h.config.sticks) {
+      h.stickAt(h.hitPoint);
+      return true;
+    }
+    h.explode();
+    return true;
   }
 
   private applyTerrain(terrain: Terrain): boolean {
@@ -202,19 +206,7 @@ export class ProjCollide {
     // Grazing/resting contact: armed shells detonate; unarmed (mortar
     // pre-arm) shells bleed off the normal component and slide until the
     // fuse arms them - the T2 mortar bounces off dirt before it can pop.
-    if (vn >= -2) {
-      if (h.armed) {return false;}
-      h.vel.addScaledVector(_tNormal, -vn);
-      if (h.config.firstBounceVelScale !== undefined && h.bouncesTaken === 1) {
-        h.vel.multiplyScalar(h.config.firstBounceVelScale);
-      }
-      h.pos.y = terrain.getHeight(h.pos.x, h.pos.z) + depenetrate;
-      h.prevPos.copy(h.pos);
-      if (h.config.bounceSfx) {sfx.at(h.pos, h.config.bounceSfx, 0.5, 1.4, h.vel);}
-      if (h.config.fuseAfterBounce !== undefined) {h.clampFuse(h.config.fuseAfterBounce);}
-      h.onDemoBounce?.(h.pos, h.vel, _tNormal);
-      return true;
-    }
+    if (vn >= -2) {return this.grazeSlide(terrain, vn, depenetrate);}
     h.vel.addScaledVector(_tNormal, -(1 + (h.config.bounceRestitution ?? 0.5)) * vn);
     if (h.config.firstBounceVelScale !== undefined && h.bouncesTaken === 1) {
       h.vel.multiplyScalar(h.config.firstBounceVelScale);
@@ -230,6 +222,25 @@ export class ProjCollide {
       const gain = Math.min(1, -vn / 40);
       sfx.at(h.pos, `ricochet${1 + Math.floor(Math.random() * 3)}`, gain, 1, h.vel);
     }
+    if (h.config.fuseAfterBounce !== undefined) {h.clampFuse(h.config.fuseAfterBounce);}
+    h.onDemoBounce?.(h.pos, h.vel, _tNormal);
+    return true;
+  }
+
+  /** Grazing/resting contact: armed shells detonate (false - treat as
+   *  impact); unarmed (mortar pre-arm) shells bleed off the normal
+   *  component and slide until the fuse arms them - the T2 mortar
+   *  bounces off dirt before it can pop. */
+  private grazeSlide(terrain: Terrain, vn: number, depenetrate: number): boolean {
+    const {h} = this;
+    if (h.armed) {return false;}
+    h.vel.addScaledVector(_tNormal, -vn);
+    if (h.config.firstBounceVelScale !== undefined && h.bouncesTaken === 1) {
+      h.vel.multiplyScalar(h.config.firstBounceVelScale);
+    }
+    h.pos.y = terrain.getHeight(h.pos.x, h.pos.z) + depenetrate;
+    h.prevPos.copy(h.pos);
+    if (h.config.bounceSfx) {sfx.at(h.pos, h.config.bounceSfx, 0.5, 1.4, h.vel);}
     if (h.config.fuseAfterBounce !== undefined) {h.clampFuse(h.config.fuseAfterBounce);}
     h.onDemoBounce?.(h.pos, h.vel, _tNormal);
     return true;
@@ -266,24 +277,7 @@ export class ProjCollide {
 
   private checkPlayers(remotePlayers?: Map<string, THREE.Vector3>, playerClasses?: Map<string, string>, terrain?: Terrain): boolean {
     const {h} = this;
-    if (h.sweepLocal) {
-      const lp = h.sweepLocal();
-      if (lp && sweepPlayer(h, lp, 'local', h.localClass?.(), terrain)) {
-        this.recordHit(h.minHitDist - classCapsule(h.localClass?.()).radius);
-        if (h.config.pierce) {
-          // Pay the local body once, keep flying.
-          if (!h.pierced.has('local')) {h.pierced.add('local'); h.pierceQueue.push({ playerId: 'local' });}
-        } else {
-          h.hitPlayerId = 'local';
-          if (h.config.sticks) {
-            h.stickAt(h.hitPoint, undefined, 'local', remotePlayers);
-            return true;
-          }
-          h.explode();
-          return true;
-        }
-      }
-    }
+    if (this.checkLocalPlayer(remotePlayers, terrain)) {return true;}
     if (!remotePlayers) {return false;}
     for (const [playerId, playerPos] of remotePlayers) {
       if (sweepPlayer(h, playerPos, playerId, playerClasses?.get(playerId), terrain)) {
@@ -313,6 +307,28 @@ export class ProjCollide {
       }
     }
     return false;
+  }
+
+  /** Sweep the local body - prediction feels the hit even when the
+   *  server is the one counting it. Pierce pays once and flies on. */
+  private checkLocalPlayer(remotePlayers?: Map<string, THREE.Vector3>, terrain?: Terrain): boolean {
+    const {h} = this;
+    if (!h.sweepLocal) {return false;}
+    const lp = h.sweepLocal();
+    if (!lp || !sweepPlayer(h, lp, 'local', h.localClass?.(), terrain)) {return false;}
+    this.recordHit(h.minHitDist - classCapsule(h.localClass?.()).radius);
+    if (h.config.pierce) {
+      // Pay the local body once, keep flying.
+      if (!h.pierced.has('local')) {h.pierced.add('local'); h.pierceQueue.push({ playerId: 'local' });}
+      return false;
+    }
+    h.hitPlayerId = 'local';
+    if (h.config.sticks) {
+      h.stickAt(h.hitPoint, undefined, 'local', remotePlayers);
+      return true;
+    }
+    h.explode();
+    return true;
   }
 
   private recordHit(minDist: number): void {
