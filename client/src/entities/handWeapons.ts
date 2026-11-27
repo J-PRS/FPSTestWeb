@@ -54,6 +54,11 @@ export function handWeaponGeo(wt: number): HandWeaponModel | undefined {
     const g = mesh.geometry.index ? mesh.geometry.toNonIndexed() : mesh.geometry.clone();
     g.applyMatrix4(mesh.matrixWorld);
     parts.push(g);
+    // The copy rides into the merge; the builder's ORIGINAL part geometry
+    // orphans otherwise - one leaked part-set per first-baked weapon type
+    // (the geoLeakDiff mkTube/mkSprinkler signatures). Dispose is a no-op
+    // on an already-disposed shared instance, so radial repeats are safe.
+    mesh.geometry.dispose();
     // Flattened multi-material parts can't keep their sub-ranges - take
     // the head material; every authored part here is single-material.
     mats.push(Array.isArray(mesh.material) ? mesh.material[0]! : mesh.material);
