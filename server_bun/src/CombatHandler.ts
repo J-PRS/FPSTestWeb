@@ -1205,7 +1205,7 @@ win.violations += 1;
     const stats = getWeaponStats(WeaponType.Shocklance);
     const dmg = stats.directDamage * perkMods(player.perk).directDamage * (c.dmgScale ?? 1);
     if (c.playerId) {
-      this.serverHit(playerId, c.playerId, dmg, 'Shocklance', { hb: 'beam.lance', weapon: WeaponType.Shocklance });
+      this.serverHit(playerId, c.playerId, dmg, 'Shocklance', { hb: 'beam.lance', weapon: WeaponType.Shocklance, gd: c.gd });
       return;
     }
     if (c.ballId !== undefined) {this.deps.ballHit?.(playerId, c.ballId, dmg);}
