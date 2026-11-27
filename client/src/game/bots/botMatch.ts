@@ -93,6 +93,21 @@ export function syncHeld(m: MatchHost): void {
 
 
 
+function resetGunGameLadders(m: MatchHost): void {
+  const igun = m.deps.world.igun === true;
+  m.deps.world.gunRungs?.set('local', 0);
+  m.deps.lazyPlayer?.().armory.setGunGameRung(0, gunGameRoll(0, igun, simRand()));
+  for (const kb of m.bots) {
+    const wt = gunGameRoll(0, igun, simRand());
+    m.deps.world.gunRungs?.set(kb.playerId, 0);
+    if (kb.loadout) {
+      kb.loadout.near = wt; kb.loadout.mid = wt; kb.loadout.far = wt; kb.loadout.side = wt;
+      kb.loadout.belt = WeaponType.Hook;
+      if (igun) {kb.setBotClass(igunChassis(wt));}
+    }
+  }
+}
+
 /** Match over → wipe scores, flags home. Rounds are seamless: live
  *  bots keep their ground (hp/meters refilled), only the dead come
  *  back through the spawn ring - teleporting a healthy squad reads
@@ -122,20 +137,7 @@ export function resetMatch(m: MatchHost): void {
   m.deps.world.deathCounts.clear();
   // Gun-game: fresh match means fresh ladders - rung 0 + a re-rolled
   // member for every seat, same deal gunGameReset pushes on the wire.
-  if (m.deps.world.gungame) {
-    const igun = m.deps.world.igun === true;
-    m.deps.world.gunRungs?.set('local', 0);
-    m.deps.lazyPlayer?.().armory.setGunGameRung(0, gunGameRoll(0, igun, simRand()));
-    for (const kb of m.bots) {
-      const wt = gunGameRoll(0, igun, simRand());
-      m.deps.world.gunRungs?.set(kb.playerId, 0);
-      if (kb.loadout) {
-        kb.loadout.near = wt; kb.loadout.mid = wt; kb.loadout.far = wt; kb.loadout.side = wt;
-        kb.loadout.belt = WeaponType.Hook;
-        if (igun) {kb.setBotClass(igunChassis(wt));}
-      }
-    }
-  }
+  if (m.deps.world.gungame) {resetGunGameLadders(m);}
   m.ctf?.reset();
   m.rabbit?.reset();
   m.flagrun?.reset();
