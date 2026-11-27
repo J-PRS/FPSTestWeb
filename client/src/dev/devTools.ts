@@ -104,6 +104,12 @@ export async function wireDebugTools(c: DevToolsCtx): Promise<void> {
   const geoSigs = new Map<string, number>();
   const geoNet = new Map<string, number>();
   const geoSigOf = new WeakMap<THREE.BufferGeometry, string>();
+  // Type-at-birth: subclass constructors overwrite this.type AFTER super()
+  // runs, so a birth-read during super()s position-set sees the BASE name
+  // ('PolyhedronGeometry') while dispose reads the final one - the census
+  // phantom-counted every icosahedron as birth-Polyhedron/death-Icosahedron
+  // (+101 phantom net over one soak). Disposal must key on the birth type.
+  const geoTypeOf = new WeakMap<THREE.BufferGeometry, string>();
   const geoDisposed = new Map<string, number>();
   const THREE = await import('three');
   const geoSeen = new WeakSet<THREE.BufferGeometry>();
@@ -112,7 +118,7 @@ export async function wireDebugTools(c: DevToolsCtx): Promise<void> {
     // First position-set per INSTANCE only - dynamic buffer resizes re-fire
     // setAttribute on the same geometry and would phantom-inflate the census.
     if (name === 'position' && !geoSeen.has(this)) {
-      geoSeen.add(this); geoCreated.set(this.type, (geoCreated.get(this.type) ?? 0) + 1);
+      geoSeen.add(this); geoTypeOf.set(this, this.type); geoCreated.set(this.type, (geoCreated.get(this.type) ?? 0) + 1);
       // Every 97th instance, not the first N - boot-time creators
       // (terrain, viewmodel) would otherwise fill the sample before the
       // leak's hot period even starts.
@@ -133,7 +139,8 @@ export async function wireDebugTools(c: DevToolsCtx): Promise<void> {
   } as typeof origSetAttr;
   const origDisposeGeo = THREE.BufferGeometry.prototype.dispose;
   THREE.BufferGeometry.prototype.dispose = function (this: THREE.BufferGeometry) {
-    geoDisposed.set(this.type, (geoDisposed.get(this.type) ?? 0) + 1);
+    const dt = geoTypeOf.get(this) ?? this.type;
+    geoDisposed.set(dt, (geoDisposed.get(dt) ?? 0) + 1);
     const k = geoSigOf.get(this);
     if (k) {geoNet.set(k, (geoNet.get(k) ?? 0) - 1);}
     return origDisposeGeo.call(this);
