@@ -507,6 +507,11 @@ function bloomBindResync(deps: NetDeps, nm: NetCtx['nm'], lp: Projectile, a: Cre
     const pl = deps.lazyPlayer();
     if (pl && draw.seq >= pl.bloomSeq - 10) {
       const corrected = a.bloomSeq + (pl.bloomSeq - draw.seq - 1);
+      // Truthful skew metric: the stamp is authoritative, the solver is
+      // noise at small bloom radii (garbage deltas like +45 were solver
+      // artifacts, not real skew). netSkew now reads the actual offset
+      // the adoption corrects - post-fix it should hug zero.
+      bloomSyncStats.netSkew = corrected - pl.bloomSeq;
       if (corrected !== pl.bloomSeq && corrected > 0) {
         bloomSyncStats.adopts = (bloomSyncStats.adopts ?? 0) + 1;
         pl.bloomSeq = corrected;

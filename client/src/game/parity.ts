@@ -414,7 +414,12 @@ function expireEcho(e: DmgEcho, now: number): boolean {
     // Below capsule reach (1.5m) the victim was truly there: judge it.
     // Above the speed-explainable band is suspicious in its own right
     // (stale roster, wrong victim) - count it, don't void.
-    const band = (e.vSpd ?? 0) * 0.35 + 2;
+    // Splash weapons widen the band by their blast radius: a bolt landing
+    // inside its own aoeRadius of the victim is a legit splash hit, not a
+    // registration question (the wt23 plasma entries: aimOff 2.7 at 2.5m
+    // splash on a stationary victim false-counted).
+    const splash = e.wt === undefined ? 0 : (WEAPONS[e.wt]?.aoeRadius ?? 0);
+    const band = (e.vSpd ?? 0) * 0.35 + 2 + splash;
     if (aimOff > 1.5 && aimOff < band) {
       parityProbes.echoesVoided = (parityProbes.echoesVoided ?? 0) + 1;
       return true;
