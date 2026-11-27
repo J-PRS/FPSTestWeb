@@ -10,6 +10,6 @@ cd /d "%~dp0.."
 set "PATH=%USERPROFILE%\.bun\bin;%PATH%"
 set E2E_GPU=1
 set LOG=_scratch\ambient_soak_last.log
-for /f %%M in ('node -e "const m=['broadside','buttes','caldera','rimrock','bastion'];console.log(m[Math.floor(Date.now()/86400000)%m.length])"') do set MAP=%%M
-bun _tools\e2e\_botpilot_prod.ts 360 %MAP% ctf > "%LOG%" 2>&1
+for /f "tokens=1,2" %%A in ('node -e "const m=[['broadside','ctf'],['buttes','ctf'],['caldera','ctf'],['rimrock','headhunt'],['bastion','ctf']];console.log(m[Math.floor(Date.now()/86400000)%m.length].join(' '))"') do (set MAP=%%A & set MODE=%%B)
+bun _tools\e2e\_botpilot_prod.ts 360 %MAP% %MODE% > "%LOG%" 2>&1
 node _tools\ambient_digest.mjs "%LOG%" %MAP% >> _scratch\ambient_watch.log 2>&1
