@@ -131,6 +131,129 @@ function buildVis(row: NodeRow, terrain: ReturnType<NodeLayerDeps['lazyTerrain']
 /** One row roster → one lattice paint. The hosted path feeds wire
  *  rosters; the offline bridge feeds its own sim's snapshot - same
  *  reconcile/links/markers/callouts either way. */
+/** Rebuild the territory-web line buffer (<=40 edges per update), so
+ *  link colors always match live ownership. */
+function rebuildLinks(links: THREE.LineSegments, rows: NodeRow[]): void {
+  const n = Math.round(Math.sqrt(rows.length)) || 1;
+  const byCell = new Map(rows.map((r) => [`${r.gx},${r.gz}`, r]));
+  const pos: number[] = [];
+  const col: number[] = [];
+  const c = new THREE.Color();
+  for (const r of rows) {
+    if (r.owner === 'neutral') {continue;}
+    for (const nb of conquestN4(r.gx, r.gz, n)) {
+      const other = byCell.get(`${nb.gx},${nb.gz}`);
+      // Canonical order so each edge emits once.
+      if (!other || other.owner !== r.owner || nb.gx * n + nb.gz < r.gx * n + r.gz) {continue;}
+      c.setHex(TEAM_COLORS[r.owner as TeamId]);
+      pos.push(r.pos.x, r.pos.y + 2.5, r.pos.z, other.pos.x, other.pos.y + 2.5, other.pos.z);
+      col.push(c.r, c.g, c.b, c.r, c.g, c.b);
+    }
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  links.geometry.dispose();
+  links.geometry = geo;
+}
+
+/** Diegetic presentation: three readable states (neutral dim / builder
+ *  color brightening with progress / owned full strength), hp-edge
+ *  vitals, crystal cracks, beam lattice state, frontier double-beam,
+ *  out-of-frontier ghosting - "what do I shoot" reads without a word
+ *  of text. */
+function paintNode(v: NodeVis, r: NodeRow, env: { deps: NodeLayerDeps; actionable: Set<number>; hot: Set<number>; me: string | undefined }): void {
+  const { deps, actionable, hot, me } = env;
+  const builder = (r.buildBy === 'alpha' || r.buildBy === 'bravo') ? r.buildBy : null;
+  const color = colorFor((builder ?? r.owner) as NodeOwner);
+  _col.setHex(color);
+  v.tint[0] = _col.r; v.tint[1] = _col.g; v.tint[2] = _col.b;
+  if (r.owner === 'neutral') {
+    v.ring.intensity = r.build > 0 ? 0.35 + r.build * 0.5 : 0.3;
+  } else if (actionable.has(r.id) || hot.has(r.id)) {
+    v.ring.intensity = 1;
+  } else {
+    v.ring.intensity = r.core ? 0.8 : 0.6;
+  }
+  v.beamMat.color.setHex(color);
+  v.crystalMat.color.setHex(color);
+  // hp drop edge → floating vitals bar on the crystal, exactly the
+  // feedback a shooter expects from "I hit the target". Ally color
+  // when the node fights for my team.
+  if (r.hp < v.lastHp) {
+    deps.lazyHealthBarSystem().showDamage(v.target, (builder ?? r.owner) === me);
+  }
+  v.lastHp = r.hp;
+  v.target.v.health = r.hp;
+  v.target.v.maxHealth = r.maxHp;
+  // Crystal cracks: shrinks and goes brittle as hp drains.
+  const hpF = Math.max(0, Math.min(1, r.hp / r.maxHp));
+  const cs = (v.core ? 1.6 : 1) * (0.55 + 0.45 * hpF);
+  v.crystal.scale.set(cs, cs * 1.9, cs);
+  paintBeam(v, r, color, actionable.has(r.id));
+  // Out-of-frontier enemy crystals ghost: damage-intangible reads
+  // as translucent - only the gem dims, the stand stays solid.
+  const ghost = r.owner !== me && r.buildBy !== me && !actionable.has(r.id);
+  v.crystalMat.transparent = ghost;
+  v.crystalMat.opacity = ghost ? 0.5 : 1;
+}
+
+/** Beam reads lattice state at a glance: neutral unbuilt = stub,
+ *  building = growing toward full, owned/core = full height - and
+ *  a WOUNDED node dims its pillar (opacity ∝ hp) so "it's almost
+ *  down" reads without a healthbar. Frontier double-beam: the inner
+ *  40% core only shows on nodes the chain can reach, so "your next
+ *  objective" reads instantly. */
+function paintBeam(v: NodeVis, r: NodeRow, color: number, frontier: boolean): void {
+  const h = v.core ? CORE_BEAM_H : BEAM_H;
+  const frac = r.owner === 'neutral' ? Math.max(0.08, r.build) : 1;
+  v.beam.scale.y = h * frac;
+  v.beam.position.y = v.baseTop + (h * frac) / 2;
+  if (r.owner === 'neutral') {
+    v.beamMat.opacity = r.core ? 0.42 : 0.3;
+  } else {
+    v.beamMat.opacity = 0.12 + 0.38 * Math.max(0, Math.min(1, r.hp / r.maxHp));
+  }
+  v.beam2.visible = frontier;
+  v.beam2.scale.y = h * frac;
+  v.beam2.position.y = v.baseTop + (h * frac) / 2;
+  v.beam2Mat.color.setHex(color);
+}
+
+/** Core damage - the loudest callout in the mode. Core death gets the
+ *  mega bloom - a razed node just flips neutral, a dead core is the
+ *  match ending and should LOOK like it. */
+function coreCallouts(deps: NodeLayerDeps, prevCoreHp: Map<number, number>, r: NodeRow): void {
+  const prevHp = prevCoreHp.get(r.id);
+  if (prevHp !== undefined && r.hp < prevHp) {
+    deps.fragMessages.show(r.owner === deps.world.localTeam ? 'OUR CORE UNDER ATTACK!' : 'ENEMY CORE UNDER ATTACK!');
+  }
+  if (prevHp !== undefined && prevHp > 0 && r.hp <= 0) {
+    const pos = new THREE.Vector3(r.pos.x, r.pos.y, r.pos.z);
+    deps.world.explosions.push(new Explosion(deps.lazyScene(), pos, true, 0, undefined, 3, undefined, 'shellburst'));
+    explosionAt(pos, true);
+  }
+  prevCoreHp.set(r.id, r.hp);
+}
+
+/** Ownership-edge + core-damage callouts. Cores never flip (they die),
+ *  so team transitions here are always neutral<->team. */
+function callouts(deps: NodeLayerDeps, prevOwner: Map<number, NodeOwner>, prevCoreHp: Map<number, number>, r: NodeRow): void {
+  // Ownership edge → callout. Cores never flip (they die), so team
+  // transitions here are always neutral↔team.
+  const prev = prevOwner.get(r.id);
+  if (prev !== undefined && prev !== r.owner) {
+    const mine = r.owner === deps.world.localTeam || prev === deps.world.localTeam;
+    const captured = r.owner !== 'neutral';
+    deps.lazyHud().logEvent(
+      captured ? `Node ${mine ? 'captured' : 'lost'} (${r.gx},${r.gz})` : `Node razed (${r.gx},${r.gz})`,
+      mine ? 'mine' : 'foe');
+    if (captured) {deps.fragMessages.show(mine ? 'NODE CAPTURED' : 'NODE LOST');}
+  }
+  prevOwner.set(r.id, r.owner);
+  if (r.core) {coreCallouts(deps, prevCoreHp, r);}
+}
+
 export function createNodeLayer(deps: NodeLayerDeps): { applyRows(nodes: NodeRow[]): void; tick(dt: number, now: number): void } {
   const vis = new Map<number, NodeVis>();
   const prevOwner = new Map<number, NodeOwner>();
@@ -144,59 +267,7 @@ export function createNodeLayer(deps: NodeLayerDeps): { applyRows(nodes: NodeRow
   links.frustumCulled = false;
   let linksAdded = false;
 
-  const rebuildLinks = (rows: NodeRow[]): void => {
-    const n = Math.round(Math.sqrt(rows.length)) || 1;
-    const byCell = new Map(rows.map((r) => [`${r.gx},${r.gz}`, r]));
-    const pos: number[] = [];
-    const col: number[] = [];
-    const c = new THREE.Color();
-    for (const r of rows) {
-      if (r.owner === 'neutral') {continue;}
-      for (const nb of conquestN4(r.gx, r.gz, n)) {
-        const other = byCell.get(`${nb.gx},${nb.gz}`);
-        // Canonical order so each edge emits once.
-        if (!other || other.owner !== r.owner || nb.gx * n + nb.gz < r.gx * n + r.gz) {continue;}
-        c.setHex(TEAM_COLORS[r.owner as TeamId]);
-        pos.push(r.pos.x, r.pos.y + 2.5, r.pos.z, other.pos.x, other.pos.y + 2.5, other.pos.z);
-        col.push(c.r, c.g, c.b, c.r, c.g, c.b);
-      }
-    }
-    const geo = new THREE.BufferGeometry();
-    geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-    geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
-    links.geometry.dispose();
-    links.geometry = geo;
-  };
 
-  const callouts = (r: NodeRow): void => {
-    // Ownership edge → callout. Cores never flip (they die), so team
-    // transitions here are always neutral↔team.
-    const prev = prevOwner.get(r.id);
-    if (prev !== undefined && prev !== r.owner) {
-      const mine = r.owner === deps.world.localTeam || prev === deps.world.localTeam;
-      const captured = r.owner !== 'neutral';
-      deps.lazyHud().logEvent(
-        captured ? `Node ${mine ? 'captured' : 'lost'} (${r.gx},${r.gz})` : `Node razed (${r.gx},${r.gz})`,
-        mine ? 'mine' : 'foe');
-      if (captured) {deps.fragMessages.show(mine ? 'NODE CAPTURED' : 'NODE LOST');}
-    }
-    prevOwner.set(r.id, r.owner);
-    // Core damage - the loudest callout in the mode.
-    if (r.core) {
-      const prevHp = prevCoreHp.get(r.id);
-      if (prevHp !== undefined && r.hp < prevHp) {
-        deps.fragMessages.show(r.owner === deps.world.localTeam ? 'OUR CORE UNDER ATTACK!' : 'ENEMY CORE UNDER ATTACK!');
-      }
-      // Core death gets the mega bloom - a razed node just flips neutral,
-      // a dead core is the match ending and should LOOK like it.
-      if (prevHp !== undefined && prevHp > 0 && r.hp <= 0) {
-        const pos = new THREE.Vector3(r.pos.x, r.pos.y, r.pos.z);
-        deps.world.explosions.push(new Explosion(deps.lazyScene(), pos, true, 0, undefined, 3, undefined, 'shellburst'));
-        explosionAt(pos, true);
-      }
-      prevCoreHp.set(r.id, r.hp);
-    }
-  };
 
   /** The HUD-meaningful subset: cores always pin (yours = defend, theirs
    *  = the win condition), and whatever the local team can ACT on right
@@ -245,6 +316,7 @@ export function createNodeLayer(deps: NodeLayerDeps): { applyRows(nodes: NodeRow
         if (enemy && conquestActionable(nodes, r, enemy, nDim)) {hot.add(r.id);}
       }
     }
+    const paintEnv = { deps, actionable, hot, me };
     reconcileReplicas(vis, nodes, {
       rowId: (r): number => r.id,
       ensure: (r): NodeVis => {
@@ -254,7 +326,7 @@ export function createNodeLayer(deps: NodeLayerDeps): { applyRows(nodes: NodeRow
         return v;
       },
       apply: (v, r): void => {
-        callouts(r);
+        callouts(deps, prevOwner, prevCoreHp, r);
         // Diegetic read: a node someone can act on RIGHT NOW spins its
         // crystal faster - motion pulls the eye without a word of text.
         v.hot = actionable.has(r.id) || hot.has(r.id);
@@ -264,56 +336,7 @@ export function createNodeLayer(deps: NodeLayerDeps): { applyRows(nodes: NodeRow
         // capture zone, so "what do I shoot" reads as the structure
         // inside it - actionable-for-me nodes get max intensity to pull
         // the eye.
-        const builder = (r.buildBy === 'alpha' || r.buildBy === 'bravo') ? r.buildBy : null;
-        const color = colorFor((builder ?? r.owner) as NodeOwner);
-        _col.setHex(color);
-        v.tint[0] = _col.r; v.tint[1] = _col.g; v.tint[2] = _col.b;
-        if (r.owner === 'neutral') {
-          v.ring.intensity = r.build > 0 ? 0.35 + r.build * 0.5 : 0.3;
-        } else if (actionable.has(r.id) || hot.has(r.id)) {
-          v.ring.intensity = 1;
-        } else {
-          v.ring.intensity = r.core ? 0.8 : 0.6;
-        }
-        v.beamMat.color.setHex(color);
-        v.crystalMat.color.setHex(color);
-        // hp drop edge → floating vitals bar on the crystal, exactly the
-        // feedback a shooter expects from "I hit the target". Ally color
-        // when the node fights for my team.
-        if (r.hp < v.lastHp) {
-          deps.lazyHealthBarSystem().showDamage(v.target, (builder ?? r.owner) === me);
-        }
-        v.lastHp = r.hp;
-        v.target.v.health = r.hp;
-        v.target.v.maxHealth = r.maxHp;
-        // Crystal cracks: shrinks and goes brittle as hp drains.
-        const hpF = Math.max(0, Math.min(1, r.hp / r.maxHp));
-        const cs = (v.core ? 1.6 : 1) * (0.55 + 0.45 * hpF);
-        v.crystal.scale.set(cs, cs * 1.9, cs);
-        // Beam reads lattice state at a glance: neutral unbuilt = stub,
-        // building = growing toward full, owned/core = full height - and
-        // a WOUNDED node dims its pillar (opacity ∝ hp) so "it's almost
-        // down" reads without a healthbar.
-        const h = v.core ? CORE_BEAM_H : BEAM_H;
-        const frac = r.owner === 'neutral' ? Math.max(0.08, r.build) : 1;
-        v.beam.scale.y = h * frac;
-        v.beam.position.y = v.baseTop + (h * frac) / 2;
-        if (r.owner === 'neutral') {
-          v.beamMat.opacity = r.core ? 0.42 : 0.3;
-        } else {
-          v.beamMat.opacity = 0.12 + 0.38 * Math.max(0, Math.min(1, r.hp / r.maxHp));
-        }
-        // Frontier double-beam: the inner 40% core only shows on nodes
-        // the chain can reach, so "your next objective" reads instantly.
-        v.beam2.visible = actionable.has(r.id);
-        v.beam2.scale.y = h * frac;
-        v.beam2.position.y = v.baseTop + (h * frac) / 2;
-        v.beam2Mat.color.setHex(color);
-        // Out-of-frontier enemy crystals ghost: damage-intangible reads
-        // as translucent - only the gem dims, the stand stays solid.
-        const ghost = r.owner !== me && r.buildBy !== me && !actionable.has(r.id);
-        v.crystalMat.transparent = ghost;
-        v.crystalMat.opacity = ghost ? 0.5 : 1;
+        paintNode(v, r, paintEnv);
       },
       reap: (v, id): void => {
         deps.lazyScene().remove(v.g);
@@ -325,7 +348,7 @@ export function createNodeLayer(deps: NodeLayerDeps): { applyRows(nodes: NodeRow
         prevCoreHp.delete(id);
       },
     });
-    rebuildLinks(nodes);
+    rebuildLinks(links, nodes);
     syncMarkers(nodes);
   };
   /** Per-frame idle motion - the crystal spin/bob. Rosters only arrive
