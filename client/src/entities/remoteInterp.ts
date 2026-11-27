@@ -200,13 +200,23 @@ export class RemoteInterp {
           targetPosition.y - this.lastServerPosition.y,
           targetPosition.z - this.lastServerPosition.z)
       : 0;
-    const teleported = jumpDist > Math.max(8, jumpSpanSec * 90 + 4);
+    // Blast-consistent motion is not a teleport: knockback impulses
+    // (cap 30m/s, and they stack) ride on top of skiing speed, so a
+    // victim legitimately covers well past the flat 90m/s assumption in
+    // one tick - the 2026-11-27 soak population (8-30m jumps at spanMs
+    // 50) was blast victims reading as false positives. The plausible
+    // envelope is velocity-explained travel plus one fresh impulse plus
+    // slack; only jumps beyond it are undeclared reseats. spd rides the
+    // payload so the census can audit the discriminator itself.
+    const spd = serverVelocity ? Math.hypot(serverVelocity.x, serverVelocity.y, serverVelocity.z) : 0;
+    const teleported = jumpDist > Math.max(8, spd * jumpSpanSec + 30 * jumpSpanSec + 4);
     if (teleported) {
       // oxlint-disable-next-line no-console -- GLITCH probe feed
       console.error(`[GLITCH:dbgwire-jump] ${JSON.stringify({
         id: this.h.playerId,
         dM: Number(jumpDist.toFixed(1)),
         spanMs: Math.round(jumpSpanSec * 1000),
+        spd: Number(spd.toFixed(1)),
       })}`);
       this.net.clear();
       this._simulating = false;
