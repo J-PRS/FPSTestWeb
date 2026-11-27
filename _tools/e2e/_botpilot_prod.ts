@@ -69,6 +69,10 @@ try {
   console.log(`=== bloomSync: ${String(bloom)}`);
   const census = await c.page.evaluate(`window.__geoCensus ? JSON.stringify(window.__geoCensus()) : 'none'`).catch(() => 'err');
   console.log(`=== geoCensus: ${String(census)}`);
+  const gstacks = await c.page.evaluate(`window.__geoStacks ? JSON.stringify(window.__geoStacks()) : 'none'`).catch(() => 'err');
+  console.log(`=== geoStacks: ${String(gstacks).slice(0, 2400)}`);
+  const vp = await c.page.evaluate(`window.__vfxPools ? JSON.stringify(await window.__vfxPools()) : 'none'`).catch(() => 'err');
+  console.log(`=== vfxPools: ${String(vp).slice(0, 900)}`);
   console.log('=== parity dump ===');
   for (const l of dump as string[]) {console.log(l);}
 } finally {

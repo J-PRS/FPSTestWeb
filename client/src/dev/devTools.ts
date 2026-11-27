@@ -91,12 +91,14 @@ export async function wireDebugTools(c: DevToolsCtx): Promise<void> {
   // Pilot extraction: the full parity probe report (bind-splice, traj
   // divergence, echo census) without a human pasting Alt+Q.
   window.__parityDump = async (): Promise<string[]> => (await import('../game/parity.js')).parityLines();
+  (window as unknown as { __vfxPools: () => Promise<unknown> }).__vfxPools = async (): Promise<unknown> => (await import('../effects/vfx.js')).poolDump();
 
   // Geometry leak census: every geometry ctor runs setAttribute('position')
   // with this.type already stamped, so wrapping the prototype pair nets a
   // per-type created-minus-disposed count - the leak fingerprint without
   // heap snapshots. window.__geoCensus() = live count per geometry type.
   const geoCreated = new Map<string, number>();
+  const geoStacks = new Map<string, string[]>();
   const geoDisposed = new Map<string, number>();
   const THREE = await import('three');
   const geoSeen = new WeakSet<THREE.BufferGeometry>();
@@ -104,7 +106,18 @@ export async function wireDebugTools(c: DevToolsCtx): Promise<void> {
   THREE.BufferGeometry.prototype.setAttribute = function (this: THREE.BufferGeometry, name: string, attr: never) {
     // First position-set per INSTANCE only - dynamic buffer resizes re-fire
     // setAttribute on the same geometry and would phantom-inflate the census.
-    if (name === 'position' && !geoSeen.has(this)) {geoSeen.add(this); geoCreated.set(this.type, (geoCreated.get(this.type) ?? 0) + 1);}
+    if (name === 'position' && !geoSeen.has(this)) {
+      geoSeen.add(this); geoCreated.set(this.type, (geoCreated.get(this.type) ?? 0) + 1);
+      // Every 97th instance, not the first N - boot-time creators
+      // (terrain, viewmodel) would otherwise fill the sample before the
+      // leak's hot period even starts.
+      const n = geoCreated.get(this.type) ?? 0;
+      const arr = geoStacks.get(this.type) ?? [];
+      if (arr.length < 14 && this.type === 'BufferGeometry' && n % 97 === 0) {
+        arr.push((new Error().stack ?? '').split(String.fromCharCode(10)).slice(2, 6).join(' | ').slice(0, 300));
+        geoStacks.set(this.type, arr);
+      }
+    }
     return origSetAttr.call(this, name, attr as never);
   } as typeof origSetAttr;
   const origDisposeGeo = THREE.BufferGeometry.prototype.dispose;
@@ -117,4 +130,5 @@ export async function wireDebugTools(c: DevToolsCtx): Promise<void> {
     for (const [t, n] of geoCreated) {out[t] = n - (geoDisposed.get(t) ?? 0);}
     return out;
   };
+  (window as unknown as { __geoStacks: () => unknown }).__geoStacks = (): unknown => Object.fromEntries(geoStacks);
 }
