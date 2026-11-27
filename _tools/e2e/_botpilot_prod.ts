@@ -178,7 +178,7 @@ try {
   const gd = await c.page.evaluate(`window.__gdStats ? JSON.stringify(window.__gdStats) : 'none'`).catch(() => 'err');
   try {
     const g = JSON.parse(String(gd)) as { n: number; sum: number; max: number; over2: number; over4: number };
-    if (g.n > 0) {console.log(`ghostGd: n=${g.n} mean=${(g.sum / g.n).toFixed(1)}m max=${g.max}m >2m=${g.over2} >4m=${g.over4}`);}
+    if (g.n > 0) {console.log(`ghostGd: n=${g.n} mean=${(g.sum / g.n).toFixed(1)}m max=${Number(g.max.toFixed(1))}m >2m=${g.over2} >4m=${g.over4}`);}
   } catch { /* shape drift - the raw line below still carries evidence */ }
   const census = await c.page.evaluate(`window.__geoCensus ? JSON.stringify(window.__geoCensus()) : 'none'`).catch(() => 'err');
   console.log(`=== geoCensus: ${String(census)}`);
