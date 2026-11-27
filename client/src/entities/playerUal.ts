@@ -151,20 +151,16 @@ function loadSources(env?: UalBakeEnv): Promise<UalSource[]> {
   return ualSource;
 }
 
-/** Bake one source pack's clips onto the target skeleton - names map, the
- *  torso rest-pose correction, hip scale, then retargetClip per clip. */
-async function bakeSource(
-  { spec, src, srcBones, srcByNorm, srcHip, clips }: UalSource,
-  target: THREE.SkinnedMesh, model: THREE.Object3D, variant: string, amortize: boolean,
-): Promise<Map<string, THREE.AnimationClip>> {
-  // names: target bone name → source bone name. The mannequin maps its
-  // DEF-* bones onto the UE-style UAL2 rig instead of the robot's
-  // Rigify-side table.
+/** names: target bone name → source bone name. The mannequin maps its
+ *  DEF-* bones onto the UE-style UAL2 rig instead of the robot's
+ *  Rigify-side table. */
+function resolveBoneNames(spec: UalSpec, target: THREE.SkinnedMesh, variant: string,
+  srcByNorm: Map<string, THREE.Object3D>): Record<string, string> {
   const boneMap = spec.mapByVariant?.[variant]
     ?? (variant === 'mannequin' ? (spec.mannMap ?? MANNEQUIN_UAL2_BONE_MAP) : spec.boneMap);
   const names: Record<string, string> = {};
   for (const b of target.skeleton.bones) {
-    // GLTFLoader dedupes repeated node names with a `_N` suffix - 
+    // GLTFLoader dedupes repeated node names with a `_N` suffix -
     // multi-skin GLBs like class_heavy list the same joints once per
     // skin, so every bone past the first skin arrives renamed.
     const want = boneMap[b.name] ?? boneMap[b.name.replace(/_\d+$/, '')];
@@ -174,14 +170,18 @@ async function bakeSource(
     const hit = want && srcByNorm.get(normBone(spec.prefix + want));
     if (hit) {names[b.name] = hit.name;}
   }
+  return names;
+}
 
-  // Rest-pose correction - the load-bearing trick for mixed rigs.
-  // retarget copies the SOURCE bone's world rotation onto the target bone
-  // each frame, so any bind-pose difference (mannequin T-pose vs robot
-  // rest, differing bone axis conventions) bakes a constant tilt into
-  // every clip - the 'Jump_Loop face-down' artifact.
-  // localOffsets[b] = srcRest⁻¹ × tgtRest makes rest→rest and turns the
-  // animation into a DELTA applied on the robot's own skeleton.
+/** Rest-pose correction - the load-bearing trick for mixed rigs.
+ *  retarget copies the SOURCE bone's world rotation onto the target bone
+ *  each frame, so any bind-pose difference (mannequin T-pose vs robot
+ *  rest, differing bone axis conventions) bakes a constant tilt into
+ *  every clip - the 'Jump_Loop face-down' artifact.
+ *  localOffsets[b] = srcRest⁻¹ × tgtRest makes rest→rest and turns the
+ *  animation into a DELTA applied on the robot's own skeleton. */
+function bakeTorsoOffsets(names: Record<string, string>, target: THREE.SkinnedMesh,
+  srcBones: THREE.Object3D[], model: THREE.Object3D, variant: string): Record<string, THREE.Matrix4> {
   const localOffsets: Record<string, THREE.Matrix4> = {};
   const _m1 = new THREE.Matrix4();
   const qs = new THREE.Quaternion();
@@ -209,6 +209,18 @@ async function bakeSource(
     qt.setFromRotationMatrix(_m1.copy(model.matrixWorld).invert().multiply(tb.matrixWorld));
     localOffsets[tName] = new THREE.Matrix4().makeRotationFromQuaternion(qs.clone().multiply(qt));
   }
+  return localOffsets;
+}
+
+/** Bake one source pack's clips onto the target skeleton - names map, the
+ *  torso rest-pose correction, hip scale, then retargetClip per clip. */
+async function bakeSource(
+  { spec, src, srcBones, srcByNorm, srcHip, clips }: UalSource,
+  target: THREE.SkinnedMesh, model: THREE.Object3D, variant: string, amortize: boolean,
+): Promise<Map<string, THREE.AnimationClip>> {
+  const names = resolveBoneNames(spec, target, variant, srcByNorm);
+  const localOffsets = bakeTorsoOffsets(names, target, srcBones, model, variant);
+  const _m1 = new THREE.Matrix4();
 
   // Hip translation scale: retargetClip writes the source hip's WORLD
   // position (in model space) multiplied by this scalar, so the ratio
