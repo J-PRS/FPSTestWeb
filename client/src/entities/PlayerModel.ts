@@ -1584,9 +1584,19 @@ export class PlayerModel {
   private readonly hulls: THREE.SkinnedMesh[] = [];
   private readonly gunHulls: THREE.Mesh[] = [];
 
+  // Hull-only welded copies - owned by the rebuild, disposed on the next
+  // one. Everything else riding gunHulls is shared prop geometry.
+  private gunHullGeos: THREE.BufferGeometry[] = [];
+
+  private disposeGunHullGeos(): void {
+    for (const g of this.gunHullGeos) {g.dispose();}
+    this.gunHullGeos.length = 0;
+  }
+
   private rebuildGunHulls(): void {
     for (const h of this.gunHulls) {h.parent?.remove(h);}
     this.gunHulls.length = 0;
+    this.disposeGunHullGeos();
     if (!this.hullMat || this.hulls.length === 0) {return;}
     const g = this.gunCtl.group;
     if (!g) {return;}
@@ -1610,8 +1620,10 @@ export class PlayerModel {
       if (!m.geometry.index) {
         const posOnly = new THREE.BufferGeometry();
         posOnly.setAttribute('position', m.geometry.attributes.position);
-        hgeo = mergeVertices(posOnly);
-        hgeo.computeVertexNormals();
+        const welded = mergeVertices(posOnly);
+        posOnly.dispose(); // mergeVertices clones - the soup input is dead weight
+        hgeo = welded;
+        this.gunHullGeos.push(hgeo);
       }
       const h = new THREE.Mesh(hgeo, this.hullMat);
       h.position.copy(m.position); h.quaternion.copy(m.quaternion); h.scale.copy(m.scale);
@@ -1632,6 +1644,7 @@ export class PlayerModel {
     for (const h of this.gunHulls) {h.removeFromParent();}
     this.hulls.length = 0;
     this.gunHulls.length = 0;
+    this.disposeGunHullGeos();
   }
 
   /** Enemy outline - hex shows a normal-extruded silhouette drawn
@@ -1765,6 +1778,7 @@ gl_Position.xy += normalize(hullN.xy + vec2(1e-6)) * uHullPx * sqrt(max(gl_Posit
       this.gibParts = null; // just (mesh, indices) - nothing GPU-owned here
       this.mats.dispose();
     }
+    this.disposeGunHullGeos();
     this.collider.dispose();
   }
 }
