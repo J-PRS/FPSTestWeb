@@ -431,6 +431,9 @@ describe('v4 delta-masked records', (): void => {
     expect(rec.length).toBe(30);
   });
 
+});
+
+describe('player wire codec - loss recovery', (): void => {
   it('a single lost frame self-heals - the K-deep basis resends the field', (): void => {
     const r = new WireIdRoster();
     r.feed({ type: 'wireIds', add: { 7: 'player_seven' } });

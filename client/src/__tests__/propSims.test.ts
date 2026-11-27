@@ -83,6 +83,9 @@ describe('shared sim properties', (): void => {
     ));
   });
 
+});
+
+describe('shared sim properties - impulse + cost', (): void => {
   it('aoeImpulseAt is non-increasing in distance and never negative', (): void => {
     fc.assert(fc.property(
       wt, fc.float({ min: 0, max: 200, noNaN: true }), fc.float({ min: 0, max: 200, noNaN: true }),
