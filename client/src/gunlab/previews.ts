@@ -598,6 +598,182 @@ function mkTextSprite(text: string, y: number): THREE.Sprite {
 /** One lineup entry: body variant, world x, floating label text+height,
  *  capsule tier (collider wire) and scale tier. */
 type LineupEntry = [variant: PlayerModelVariant, x: number, label: string, labelY: number, capsule: ArmorClass, matRev: boolean, scale?: number, yaw?: number];
+interface LineupDebris { d: PlayerDebris; t: number; s: number }
+interface LineupFlash { m: THREE.Mesh; l: THREE.PointLight; t: number; s: number; j?: boolean }
+interface LineupDecal { m: THREE.Mesh; t: number; s: number; life: number; grow: number }
+
+function tickLineupDebris(debris: LineupDebris[], dt: number, elapsed: number): void {
+  for (let i = debris.length - 1; i >= 0; i -= 1) {
+    const e = debris[i]!;
+    e.d.update(dt * e.s);
+    if (elapsed - e.t > 8 / e.s) {e.d.dispose(); debris.splice(i, 1);}
+  }
+}
+
+function tickLineupFlashes(flashes: LineupFlash[], elapsed: number): void {
+  for (let i = flashes.length - 1; i >= 0; i -= 1) {
+    const f = flashes[i]!;
+    const k = (elapsed - f.t) / (0.35 / f.s);
+    if (k >= 1) {
+      LAB_SCENE.remove(f.m, f.l);
+      f.m.geometry.dispose(); (f.m.material as THREE.Material).dispose();
+      flashes.splice(i, 1);
+    } else {
+      f.m.scale.setScalar(1 + k * 5);
+      const o = 0.9 * (1 - k);
+      // Juicy strobes alternate bright/dim - the flicker IS the effect.
+      (f.m.material as THREE.MeshBasicMaterial).opacity = f.j ? o * (Math.floor(k * 6) % 2 === 0 ? 1 : 0.15) : o;
+      f.l.intensity = 60 * (1 - k);
+    }
+  }
+}
+
+function tickLineupDecals(decals: LineupDecal[], elapsed: number): void {
+  for (let i = decals.length - 1; i >= 0; i -= 1) {
+    const d = decals[i]!;
+    const k = (elapsed - d.t) / (d.life / d.s);
+    if (k >= 1) {
+      LAB_SCENE.remove(d.m);
+      d.m.geometry.dispose(); (d.m.material as THREE.Material).dispose();
+      decals.splice(i, 1);
+    } else {
+      d.m.scale.setScalar(1 + k * d.grow);
+      (d.m.material as THREE.MeshBasicMaterial).opacity = (d.life < 1 ? 0.7 : 0.55) * (1 - k);
+    }
+  }
+}
+
+// Barrel-direction arrow (posedump's ?gunArrow=1, always on in the
+// lineup) - mounted guns have drifted 180° before without it.
+// Parented to the model root, NOT the gun group: the mount can
+// hold the cached gun template, so meshes added there leak into
+// every PlayerModel that shares it afterwards (arrows in-game).
+function mountGunArrow(pm: PlayerModel): void {
+  const g = (pm as unknown as { gunCtl: { group?: THREE.Group } }).gunCtl.group;
+  const root = pm.object3D;
+  if (!g || !root) {return;}
+  const am = new THREE.MeshBasicMaterial({ color: 0xFF_22_22 });
+  const arrow = new THREE.Group();
+  arrow.add(new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 0.9).rotateX(Math.PI / 2).translate(0, 0, 0.95), am));
+  arrow.add(new THREE.Mesh(new THREE.ConeGeometry(0.1, 0.28).rotateX(Math.PI / 2).translate(0, 0, 1.55), am));
+  root.add(arrow);
+  g.updateWorldMatrix(true, false);
+  root.updateWorldMatrix(true, false);
+  arrow.applyMatrix4(root.matrixWorld.clone().invert().multiply(g.matrixWorld));
+}
+
+// Invisible bounds for inspect's Box3 fit - the GLB resolves async,
+// so without a synchronous volume the fit lands on the label sprite
+// and parks the camera inside the body. Wide box for lineups, a
+// body-sized column for solos.
+function lineupBounds(entries: LineupEntry[], boundsX: number, boundsW: number): THREE.Mesh {
+  const spanH = Math.max(...entries.map((e): number => e[3])) + 0.6;
+  const bounds = new THREE.Mesh(
+    new THREE.BoxGeometry(boundsW > 0 ? boundsW : 2.6, spanH, boundsW > 0 ? 1.4 : 2.6),
+    new THREE.MeshBasicMaterial());
+  bounds.visible = false;
+  bounds.position.set(boundsW > 0 ? boundsX : 0, spanH / 2, 0);
+  return bounds;
+}
+
+interface GibFx {
+  debris: LineupDebris[];
+  flashes: LineupFlash[];
+  downAt: Map<PlayerModel, { t: number; s: number }>;
+  decals?: LineupDecal[];
+  pending?: { at: number; fn: () => void }[];
+}
+
+// Juicy gib - staged: flash WHILE the body is still up (~90ms of
+// anticipation), then the model hides as wave 1 of its real chunks
+// flies, wave 2 lands ~50ms later. The flash is the cover for the
+// body->pieces swap; the stagger reads as tearing, not teleport.
+function spawnJuicyGibFx(m: PlayerModel, fx: GibFx, elapsed: number, speed: number): void {
+  const w = (m as unknown as { model?: THREE.Group }).model
+    ?.getWorldPosition(new THREE.Vector3()) ?? new THREE.Vector3();
+  const c = LAB_SCENE.worldToLocal(w.clone());
+  const cx = c.x, cy = c.y + 1, cz = c.z;
+  // Strobing flash - the Nuclear Throne black/white flicker; a
+  // steady glow doesn't cover the swap half as hard.
+  const flash = new THREE.Mesh(
+    new THREE.IcosahedronGeometry(0.4, 1),
+    new THREE.MeshBasicMaterial({ color: 0xFF_CC_66, transparent: true, opacity: 0.9, blending: THREE.AdditiveBlending, depthWrite: false }));
+  flash.position.set(cx, cy, cz);
+  const light = new THREE.PointLight(0xFF_AA_44, 60, 12);
+  light.position.set(cx, cy + 0.5, cz);
+  LAB_SCENE.add(flash, light);
+  fx.flashes.push({ m: flash, l: light, t: elapsed, s: speed, j: true });
+  // Anticipation = flash + strobes only; squash read as weird
+  // on a skinned body (the rig fights scale edits mid-anim).
+  // Dust ring - communicates the burst's direction; dies fast.
+  const ring = new THREE.Mesh(
+    new THREE.RingGeometry(0.3, 1, 24),
+    new THREE.MeshBasicMaterial({ color: 0xBB_AA_88, transparent: true, opacity: 0.7, side: THREE.DoubleSide, depthWrite: false }));
+  ring.rotation.x = -Math.PI / 2; ring.position.set(cx, 0.06, cz);
+  LAB_SCENE.add(ring);
+  fx.decals!.push({ m: ring, t: elapsed, s: speed, life: 0.4, grow: 6 });
+  // Scorch mark - the kill earns a spot on the ground for ~5s.
+  const scorch = new THREE.Mesh(
+    new THREE.CircleGeometry(0.9, 20),
+    new THREE.MeshBasicMaterial({ color: 0x11_11_11, transparent: true, opacity: 0.55, depthWrite: false }));
+  scorch.rotation.x = -Math.PI / 2; scorch.position.set(cx, 0.04, cz);
+  LAB_SCENE.add(scorch);
+  fx.decals!.push({ m: scorch, t: elapsed, s: speed, life: 5, grow: 0.4 });
+  let parts: { geo: THREE.BufferGeometry; pos: THREE.Vector3 }[] | undefined;
+  try { parts = m.deathParts() ?? undefined; } catch { /* generic chunks */ }
+  if (parts) {for (const p of parts) {LAB_SCENE.worldToLocal(p.pos);}}
+  const half = parts ? Math.ceil(parts.length / 2) : 0;
+  const mkDebris = (chunk?: { geo: THREE.BufferGeometry; pos: THREE.Vector3 }[], count?: number): void => {
+    fx.debris.push({ d: new PlayerDebris(LAB_SCENE, LAB_TERRAIN,
+      { x: cx, y: cy, z: cz }, new THREE.Color(0x55_AA_FF),
+      { parts: chunk, count, power: 0.45, impulseDir: new THREE.Vector3(0, 1, -0.3).normalize().multiplyScalar(0.15) }), t: elapsed, s: speed });
+  };
+  fx.downAt.set(m, { t: elapsed, s: speed }); // respawn clock rides along
+  fx.pending!.push({ at: elapsed + 0.09 / speed, fn: (): void => {
+    m.setVisible(false); mkDebris(parts?.slice(0, half));
+  } });
+  fx.pending!.push({ at: elapsed + 0.14 / speed, fn: (): void => {
+    mkDebris(parts?.slice(half), parts ? undefined : 8);
+  } });
+}
+
+// The real kill effect - posed body parts + debris burst + impulse,
+// same path gibVictim takes on the wire.
+function spawnGibFx(m: PlayerModel, fx: GibFx, elapsed: number, speed: number): void {
+  let parts: { geo: THREE.BufferGeometry; pos: THREE.Vector3 }[] | undefined;
+  try { parts = m.deathParts() ?? undefined; } catch { /* generic chunks */ }
+  // Shards parent under creatureLayer (re-parented into the
+  // active proxy for inspect) while part.pos bakes are world -
+  // convert BOTH into layer space or the layer's transform
+  // double-applies and the burst lands offset from the body.
+  const w = (m as unknown as { model?: THREE.Group }).model
+    ?.getWorldPosition(new THREE.Vector3()) ?? new THREE.Vector3();
+  const c = LAB_SCENE.worldToLocal(w.clone());
+  const cx = c.x, cy = c.y + 1, cz = c.z;
+  if (parts) {
+    for (const p of parts) {LAB_SCENE.worldToLocal(p.pos);}
+  }
+  // Blast from below + ahead like a disc landing at the feet -
+  // the upward geyser is what reads "pulverized", a flat push
+  // just scatters gravel. Team-vivid color sells "that was a
+  // body", neutral grey reads as concrete rubble.
+  fx.debris.push({ d: new PlayerDebris(LAB_SCENE, LAB_TERRAIN,
+    { x: cx, y: cy, z: cz }, new THREE.Color(0x55_AA_FF),
+    { parts, impulseDir: new THREE.Vector3(0, 1, -0.3).normalize().multiplyScalar(0.15) }), t: elapsed, s: speed });
+  // Cheap stand-in for the game's explosion flash - expanding
+  // additive shell + light, dies in ~0.35s.
+  const flash = new THREE.Mesh(
+    new THREE.IcosahedronGeometry(0.4, 1),
+    new THREE.MeshBasicMaterial({ color: 0xFF_CC_66, transparent: true, opacity: 0.9, blending: THREE.AdditiveBlending, depthWrite: false }));
+  flash.position.set(cx, cy, cz);
+  const light = new THREE.PointLight(0xFF_AA_44, 60, 12);
+  light.position.set(cx, cy + 0.5, cz);
+  LAB_SCENE.add(flash, light);
+  fx.flashes.push({ m: flash, l: light, t: elapsed, s: speed });
+  m.setVisible(false);
+  fx.downAt.set(m, { t: elapsed, s: speed });
+}
+
 function mkLineup(entries: LineupEntry[], boundsX = 0, boundsW = 0, focusX = 0): () => THREE.Group {
   return (): THREE.Group<THREE.Object3DEventMap> => {
     const proxy = new THREE.Group();
@@ -644,23 +820,7 @@ function mkLineup(entries: LineupEntry[], boundsX = 0, boundsW = 0, focusX = 0):
         // 0 = the rig's authored forward; legacy GLBs face -Z while the
         // inspect camera sits at +Z, so those entries pass yaw:Math.PI.
         pm.setRotation(yaw ?? 0, 0);
-        // Barrel-direction arrow (posedump's ?gunArrow=1, always on in the
-        // lineup) - mounted guns have drifted 180° before without it.
-        // Parented to the model root, NOT the gun group: the mount can
-        // hold the cached gun template, so meshes added there leak into
-        // every PlayerModel that shares it afterwards (arrows in-game).
-        const g = (pm as unknown as { gunCtl: { group?: THREE.Group } }).gunCtl.group;
-        const root = pm.object3D;
-        if (g && root) {
-          const am = new THREE.MeshBasicMaterial({ color: 0xFF_22_22 });
-          const arrow = new THREE.Group();
-          arrow.add(new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 0.9).rotateX(Math.PI / 2).translate(0, 0, 0.95), am));
-          arrow.add(new THREE.Mesh(new THREE.ConeGeometry(0.1, 0.28).rotateX(Math.PI / 2).translate(0, 0, 1.55), am));
-          root.add(arrow);
-          g.updateWorldMatrix(true, false);
-          root.updateWorldMatrix(true, false);
-          arrow.applyMatrix4(root.matrixWorld.clone().invert().multiply(g.matrixWorld));
-        }
+        mountGunArrow(pm);
         applyTeam(pm);
       return; }).catch((): void => undefined);
       models.push(pm);
@@ -669,17 +829,7 @@ function mkLineup(entries: LineupEntry[], boundsX = 0, boundsW = 0, focusX = 0):
       proxy.add(sprite);
     }
     proxy.add(creatureLayer); // PlayerModel.scene = LAB_SCENE = creatureLayer
-    // Invisible bounds for inspect's Box3 fit - the GLB resolves async,
-    // so without a synchronous volume the fit lands on the label sprite
-    // and parks the camera inside the body. Wide box for lineups, a
-    // body-sized column for solos.
-    const spanH = Math.max(...entries.map((e): number => e[3])) + 0.6;
-    const bounds = new THREE.Mesh(
-      new THREE.BoxGeometry(boundsW > 0 ? boundsW : 2.6, spanH, boundsW > 0 ? 1.4 : 2.6),
-      new THREE.MeshBasicMaterial());
-    bounds.visible = false;
-    bounds.position.set(boundsW > 0 ? boundsX : 0, spanH / 2, 0);
-    proxy.add(bounds);
+    proxy.add(lineupBounds(entries, boundsX, boundsW));
     proxy.userData.liveFocus = (): THREE.Vector3 => new THREE.Vector3(focusX, 1.4, 0);
     // Anim rail hook - gunlab's right panel drives all bodies in
     // lockstep so a state flaw (ski tuck, strafe stride) shows at once.
@@ -703,38 +853,7 @@ function mkLineup(entries: LineupEntry[], boundsX = 0, boundsW = 0, focusX = 0):
       // same path gibVictim takes on the wire.
       gib: (speed = 1): void => {
         for (const m of models) {
-          let parts: { geo: THREE.BufferGeometry; pos: THREE.Vector3 }[] | undefined;
-          try { parts = m.deathParts() ?? undefined; } catch { /* generic chunks */ }
-          // Shards parent under creatureLayer (re-parented into the
-          // active proxy for inspect) while part.pos bakes are world -
-          // convert BOTH into layer space or the layer's transform
-          // double-applies and the burst lands offset from the body.
-          const w = (m as unknown as { model?: THREE.Group }).model
-            ?.getWorldPosition(new THREE.Vector3()) ?? new THREE.Vector3();
-          const c = LAB_SCENE.worldToLocal(w.clone());
-          const cx = c.x, cy = c.y + 1, cz = c.z;
-          if (parts) {
-            for (const p of parts) {LAB_SCENE.worldToLocal(p.pos);}
-          }
-          // Blast from below + ahead like a disc landing at the feet -
-          // the upward geyser is what reads "pulverized", a flat push
-          // just scatters gravel. Team-vivid color sells "that was a
-          // body", neutral grey reads as concrete rubble.
-          debris.push({ d: new PlayerDebris(LAB_SCENE, LAB_TERRAIN,
-            { x: cx, y: cy, z: cz }, new THREE.Color(0x55_AA_FF),
-            { parts, impulseDir: new THREE.Vector3(0, 1, -0.3).normalize().multiplyScalar(0.15) }), t: elapsed, s: speed });
-          // Cheap stand-in for the game's explosion flash - expanding
-          // additive shell + light, dies in ~0.35s.
-          const flash = new THREE.Mesh(
-            new THREE.IcosahedronGeometry(0.4, 1),
-            new THREE.MeshBasicMaterial({ color: 0xFF_CC_66, transparent: true, opacity: 0.9, blending: THREE.AdditiveBlending, depthWrite: false }));
-          flash.position.set(cx, cy, cz);
-          const light = new THREE.PointLight(0xFF_AA_44, 60, 12);
-          light.position.set(cx, cy + 0.5, cz);
-          LAB_SCENE.add(flash, light);
-          flashes.push({ m: flash, l: light, t: elapsed, s: speed });
-          m.setVisible(false);
-          downAt.set(m, { t: elapsed, s: speed });
+          spawnGibFx(m, { debris, flashes, downAt }, elapsed, speed);
         }
       },
       // Juicy gib - staged: flash WHILE the body is still up (~90ms of
@@ -743,52 +862,7 @@ function mkLineup(entries: LineupEntry[], boundsX = 0, boundsW = 0, focusX = 0):
       // body→pieces swap; the stagger reads as tearing, not teleport.
       gibJuicy: (speed = 1): void => {
         for (const m of models) {
-          const w = (m as unknown as { model?: THREE.Group }).model
-            ?.getWorldPosition(new THREE.Vector3()) ?? new THREE.Vector3();
-          const c = LAB_SCENE.worldToLocal(w.clone());
-          const cx = c.x, cy = c.y + 1, cz = c.z;
-          // Strobing flash - the Nuclear Throne black/white flicker; a
-          // steady glow doesn't cover the swap half as hard.
-          const flash = new THREE.Mesh(
-            new THREE.IcosahedronGeometry(0.4, 1),
-            new THREE.MeshBasicMaterial({ color: 0xFF_CC_66, transparent: true, opacity: 0.9, blending: THREE.AdditiveBlending, depthWrite: false }));
-          flash.position.set(cx, cy, cz);
-          const light = new THREE.PointLight(0xFF_AA_44, 60, 12);
-          light.position.set(cx, cy + 0.5, cz);
-          LAB_SCENE.add(flash, light);
-          flashes.push({ m: flash, l: light, t: elapsed, s: speed, j: true });
-          // Anticipation = flash + strobes only; squash read as weird
-          // on a skinned body (the rig fights scale edits mid-anim).
-          // Dust ring - communicates the burst's direction; dies fast.
-          const ring = new THREE.Mesh(
-            new THREE.RingGeometry(0.3, 1, 24),
-            new THREE.MeshBasicMaterial({ color: 0xBB_AA_88, transparent: true, opacity: 0.7, side: THREE.DoubleSide, depthWrite: false }));
-          ring.rotation.x = -Math.PI / 2; ring.position.set(cx, 0.06, cz);
-          LAB_SCENE.add(ring);
-          decals.push({ m: ring, t: elapsed, s: speed, life: 0.4, grow: 6 });
-          // Scorch mark - the kill earns a spot on the ground for ~5s.
-          const scorch = new THREE.Mesh(
-            new THREE.CircleGeometry(0.9, 20),
-            new THREE.MeshBasicMaterial({ color: 0x11_11_11, transparent: true, opacity: 0.55, depthWrite: false }));
-          scorch.rotation.x = -Math.PI / 2; scorch.position.set(cx, 0.04, cz);
-          LAB_SCENE.add(scorch);
-          decals.push({ m: scorch, t: elapsed, s: speed, life: 5, grow: 0.4 });
-          let parts: { geo: THREE.BufferGeometry; pos: THREE.Vector3 }[] | undefined;
-          try { parts = m.deathParts() ?? undefined; } catch { /* generic chunks */ }
-          if (parts) {for (const p of parts) {LAB_SCENE.worldToLocal(p.pos);}}
-          const half = parts ? Math.ceil(parts.length / 2) : 0;
-          const mkDebris = (chunk?: { geo: THREE.BufferGeometry; pos: THREE.Vector3 }[], count?: number): void => {
-            debris.push({ d: new PlayerDebris(LAB_SCENE, LAB_TERRAIN,
-              { x: cx, y: cy, z: cz }, new THREE.Color(0x55_AA_FF),
-              { parts: chunk, count, power: 0.45, impulseDir: new THREE.Vector3(0, 1, -0.3).normalize().multiplyScalar(0.15) }), t: elapsed, s: speed });
-          };
-          downAt.set(m, { t: elapsed, s: speed }); // respawn clock rides along
-          pending.push({ at: elapsed + 0.09 / speed, fn: (): void => {
-            m.setVisible(false); mkDebris(parts?.slice(0, half));
-          } });
-          pending.push({ at: elapsed + 0.14 / speed, fn: (): void => {
-            mkDebris(parts?.slice(half), parts ? undefined : 8);
-          } });
+          spawnJuicyGibFx(m, { debris, flashes, downAt, decals, pending }, elapsed, speed);
         }
       },
       // Verlet ragdoll - same sim RemotePlayer.playDeath drives. The body
@@ -815,38 +889,9 @@ function mkLineup(entries: LineupEntry[], boundsX = 0, boundsW = 0, focusX = 0):
     previewLive.tick = (dt): void => {
       elapsed += dt;
       for (const m of models) {m.update(dt);}
-      for (let i = debris.length - 1; i >= 0; i -= 1) {
-        const e = debris[i]!;
-        e.d.update(dt * e.s);
-        if (elapsed - e.t > 8 / e.s) {e.d.dispose(); debris.splice(i, 1);}
-      }
-      for (let i = flashes.length - 1; i >= 0; i -= 1) {
-        const f = flashes[i]!;
-        const k = (elapsed - f.t) / (0.35 / f.s);
-        if (k >= 1) {
-          LAB_SCENE.remove(f.m, f.l);
-          f.m.geometry.dispose(); (f.m.material as THREE.Material).dispose();
-          flashes.splice(i, 1);
-        } else {
-          f.m.scale.setScalar(1 + k * 5);
-          const o = 0.9 * (1 - k);
-          // Juicy strobes alternate bright/dim - the flicker IS the effect.
-          (f.m.material as THREE.MeshBasicMaterial).opacity = f.j ? o * (Math.floor(k * 6) % 2 === 0 ? 1 : 0.15) : o;
-          f.l.intensity = 60 * (1 - k);
-        }
-      }
-      for (let i = decals.length - 1; i >= 0; i -= 1) {
-        const d = decals[i]!;
-        const k = (elapsed - d.t) / (d.life / d.s);
-        if (k >= 1) {
-          LAB_SCENE.remove(d.m);
-          d.m.geometry.dispose(); (d.m.material as THREE.Material).dispose();
-          decals.splice(i, 1);
-        } else {
-          d.m.scale.setScalar(1 + k * d.grow);
-          (d.m.material as THREE.MeshBasicMaterial).opacity = (d.life < 1 ? 0.7 : 0.55) * (1 - k);
-        }
-      }
+      tickLineupDebris(debris, dt, elapsed);
+      tickLineupFlashes(flashes, elapsed);
+      tickLineupDecals(decals, elapsed);
       for (let i = pending.length - 1; i >= 0; i -= 1) {
         if (elapsed >= pending[i]!.at) {pending[i]!.fn(); pending.splice(i, 1);}
       }
