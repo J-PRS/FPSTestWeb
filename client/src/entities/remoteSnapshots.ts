@@ -187,6 +187,56 @@ export class SnapshotBuffer {
     return true;
   }
 
+  // The render clock slews, it never steps: each push re-anchors
+  // desired by that packet's arrival jitter, so a raw copy warps the
+  // remote by jitter×speed EVERY arrival (2-3m pops at ski speed on a
+  // WAN). Clamp the chase to a fraction of frame time - a 50ms early/
+  // late packet absorbs over ~10 frames as an imperceptible speed
+  // change. Big rewinds still pin (a backward walk is worse than a
+  // freeze), and real teleports re-seat via clear(), never through
+  // sample.
+  private chaseRenderTime(now: number, desired: number): number {
+    if (this.lastRenderTime === -Infinity) {
+      this.lastSampleWall = now;
+      this.lastRenderTime = desired;
+      return desired;
+    }
+    const dtMs = Math.max(1, now - this.lastSampleWall);
+    const err = desired - this.lastRenderTime;
+    let renderTime: number;
+    if (err > 200) {
+      // Post-gap resync, not jitter: DR owns the body while the wire
+      // was silent, so the clock can just jump - slewing seconds at
+      // 1.35x leaves renderTime behind the buffer's retention and the
+      // sample pins to the oldest snapshot (a visible warp anyway).
+      renderTime = desired;
+    } else {
+      // Backward applies in full down to the rewind pin: a small
+      // rewind is the remote retracing its own path - slewing it
+      // leaves renderTime trailing desired and drifts the sample
+      // across pair boundaries, which pops harder than the rewind.
+      // The pin must EXPIRE: if desired keeps asking for a bigger
+      // rewind than 80ms for ~2 arrival intervals, the guess was
+      // wrong (a real server rewind) - holding renderTime forward
+      // then bricks the remote into permanent extrapolation. Truth
+      // beats smoothness; accept the rewind once it's persistent.
+      const fwd = Math.min(dtMs * 1.35, 100);
+      let back = err;
+      if (err < -SnapshotBuffer.MAX_RENDER_REWIND) {
+        if (this.rewindPinAt === 0) {this.rewindPinAt = now;}
+        back = now - this.rewindPinAt > this.arrivalInterval * 2
+          ? err // pin expired - real rewind, take it
+          : 0;  // pin: absorb the rewind as future forward growth
+      } else {
+        this.rewindPinAt = 0;
+      }
+      renderTime = this.lastRenderTime + Math.max(back, Math.min(fwd, err));
+    }
+    this.lastSampleWall = now;
+    this.lastRenderTime = renderTime;
+    return renderTime;
+  }
+
   /** Sample the render position/rotation for right now. */
   sample(outPos: THREE.Vector3, outRot: { yaw: number; pitch: number },
          fallbackPos: THREE.Vector3, fallbackYaw: number, fallbackPitch: number): void {
@@ -195,52 +245,7 @@ export class SnapshotBuffer {
     // elapsed - bounded extrapolation - instead of shifting the window.
     const now = Date.now();
     const desired = this.latestT + (now - this.latestArrive) - this.interpDelay;
-    // The render clock slews, it never steps: each push re-anchors
-    // desired by that packet's arrival jitter, so a raw copy warps the
-    // remote by jitter×speed EVERY arrival (2-3m pops at ski speed on a
-    // WAN). Clamp the chase to a fraction of frame time - a 50ms early/
-    // late packet absorbs over ~10 frames as an imperceptible speed
-    // change. Big rewinds still pin (a backward walk is worse than a
-    // freeze), and real teleports re-seat via clear(), never through
-    // sample.
-    // oxlint-disable-next-line init-declarations -- assigned later
-    let renderTime!: number;
-    if (this.lastRenderTime === -Infinity) {
-      renderTime = desired;
-    } else {
-      const dtMs = Math.max(1, now - this.lastSampleWall);
-      const err = desired - this.lastRenderTime;
-      if (err > 200) {
-        // Post-gap resync, not jitter: DR owns the body while the wire
-        // was silent, so the clock can just jump - slewing seconds at
-        // 1.35x leaves renderTime behind the buffer's retention and the
-        // sample pins to the oldest snapshot (a visible warp anyway).
-        renderTime = desired;
-      } else {
-        // Backward applies in full down to the rewind pin: a small
-        // rewind is the remote retracing its own path - slewing it
-        // leaves renderTime trailing desired and drifts the sample
-        // across pair boundaries, which pops harder than the rewind.
-        // The pin must EXPIRE: if desired keeps asking for a bigger
-        // rewind than 80ms for ~2 arrival intervals, the guess was
-        // wrong (a real server rewind) - holding renderTime forward
-        // then bricks the remote into permanent extrapolation. Truth
-        // beats smoothness; accept the rewind once it's persistent.
-        const fwd = Math.min(dtMs * 1.35, 100);
-        let back = err;
-        if (err < -SnapshotBuffer.MAX_RENDER_REWIND) {
-          if (this.rewindPinAt === 0) {this.rewindPinAt = now;}
-          back = now - this.rewindPinAt > this.arrivalInterval * 2
-            ? err // pin expired - real rewind, take it
-            : 0;  // pin: absorb the rewind as future forward growth
-        } else {
-          this.rewindPinAt = 0;
-        }
-        renderTime = this.lastRenderTime + Math.max(back, Math.min(fwd, err));
-      }
-    }
-    this.lastSampleWall = now;
-    this.lastRenderTime = renderTime;
+    const renderTime = this.chaseRenderTime(now, desired);
     const snaps = this.snapshots;
 
     if (snaps.length === 0) {
