@@ -673,6 +673,135 @@ function syncAALocks(pix: PixState): void {
   });
 }
 
+/** Stable refs the mode cluster needs - assembled once in createRenderer. */
+interface PixDeps {
+  composer: EffectComposer;
+  upscaleEffect: Effect;
+  xbrEffect: Effect;
+  upscalePass: EffectPass;
+  xbrPass: EffectPass;
+  settings: typeof settings;
+  syncRenderToScreen: () => void;
+  updateRendererSize: () => void;
+  overscanSize: () => { w: number; h: number };
+  setFxBufferHeight: (h: number) => void;
+  applyAA: (v: number) => void;
+  gradePass: Pass;
+  postproToggleBtn: HTMLElement;
+  bloomMergePass: EffectPass;
+  dirtEffect: Effect;
+  modes: { dirtOff: boolean };
+  bloomToggleBtn: HTMLElement;
+  marks: { pscale?: (v: number) => void; pmode?: (v: number) => void };
+}
+
+function setResScale(pix: PixState, pd: PixDeps, scale: number): void {
+  pix.resScale = Math.min(1, Math.max(0.25, scale));
+  pd.updateRendererSize();
+  applyBufferSizes(pix, pd);
+}
+function applyBufferSizes(pix: PixState, pd: PixDeps): void {
+  // Post buffers track render res: composer pixel modes render at
+  // 1/pscale; the plain path uses the fractional resScale.
+  const div = pix.pscale > 1 ? pix.pscale : 1 / pix.resScale;
+  const { w: ow, h: oh } = pd.overscanSize();
+  const w = Math.floor(ow / div), h = Math.floor(oh / div);
+  pd.setFxBufferHeight(h); // point-sprite shaders scale on BUFFER height, not CSS
+  pd.composer.setSize(w, h);
+  pd.upscaleEffect.uniforms.get('lowTexel')!.value.set(1 / w, 1 / h);
+  pd.xbrEffect.uniforms.get('lowTexel')!.value.set(1 / w, 1 / h);
+  pd.xbrEffect.uniforms.get('xbrScale')!.value = ow / w;
+  // xBR pass handles SMOOTH pixel mode (integer degrade) and the
+  // FILTER:XBR fractional tier - either case feeds it a low-res buffer.
+  pd.upscalePass.enabled = pix.pscale > 1 && pmodeEff(pix) === 2;
+  pd.xbrPass.enabled = (pix.pscale > 1 && pmodeEff(pix) === 1) ||
+    (pix.resScale < 1 && pix.pscale === 1 && pd.settings.get('fps-filter') === 2);
+  pd.syncRenderToScreen();
+  // composer.setSize() also resizes the canvas - restore whichever canvas
+  // sizing the active pixel mode wants.
+  pd.updateRendererSize();
+}
+function setPixel(pix: PixState, pd: PixDeps, scale: number, mode: number, persist = true): void {
+  pix.pscale = Math.min(8, Math.max(0.5, scale)); // 0.5 = 2× supersample (dev probe)
+  pix.pmode = Math.min(3, Math.max(0, mode));
+  if (persist) { pd.settings.set('fps-pscale', pix.pscale); pd.settings.set('fps-pmode', pix.pmode); }
+  pd.syncRenderToScreen();
+  // ATKINSON bypasses the pd.composer entirely - bloom/post have no
+  // pipeline to live in there, so opting into it drops them.
+  if (pmodeEff(pix) === 3) {
+    if (pix.postproEnabled) {setPostProcessingEnabled(pix, pd, false);}
+    if (pix.bloomEnabled) {setBloomEnabled(pix, pd, false);}
+  }
+  pd.updateRendererSize();
+  applyBufferSizes(pix, pd);
+  pd.marks.pscale?.(pix.pscale);
+  pd.marks.pmode?.(pix.pmode);
+  pd.applyAA(aaEff(pix)); // AA is re-evaluated - non-RAW pd.modes force it off
+  syncPmodeLocks(pix);
+  syncAALocks(pix);
+}
+function setPostProcessingEnabled(pix: PixState, pd: PixDeps, enabled: boolean, persist = true): void {
+  // Floyd mode has no pd.composer - enabling post there drops floyd rather
+  // than silently refusing (the toggle used to clamp back to OFF with
+  // no feedback and read as dead). Other pixel pd.modes share the chain.
+  if (enabled && pmodeEff(pix) === 3) {setPixel(pix, pd, pix.pscale, 0, false);} // compat drop, not a user pick
+  pix.postproEnabled = enabled;
+  if (persist) {pd.settings.set('fps-postpro', pix.postproEnabled);}
+  pd.gradePass.enabled = pix.postproEnabled;
+  pd.syncRenderToScreen();
+  pd.postproToggleBtn.classList.toggle('on', pix.postproEnabled);
+}
+function setBloomEnabled(pix: PixState, pd: PixDeps, enabled: boolean): void {
+  // Same story as post - only atkinson is exclusive.
+  if (enabled && pmodeEff(pix) === 3) {setPixel(pix, pd, pix.pscale, 0, false);}
+  pix.bloomEnabled = enabled;
+  pd.settings.set('fps-bloom', pix.bloomEnabled);
+  pd.bloomMergePass.enabled = pix.bloomEnabled;
+  pd.dirtEffect.uniforms.get('dirtIntensity')!.value = enabled && !pd.modes.dirtOff ? 3 : 0;
+  pd.syncRenderToScreen();
+  pd.bloomToggleBtn.classList.toggle('on', pix.bloomEnabled);
+}
+
+/** Mode-rows wiring: bloom/post toggles, pscale/pmode seg rows, AA row,
+ *  retro palette row, boot lock syncs. Extracted from createRenderer for
+ *  the max-lines cap; the pd button patch lives here because the buttons
+ *  are only read inside click callbacks, never during boot. */
+function wireModeRows(pix: PixState, pd: PixDeps, modes: Parameters<typeof wireToggleButtons>[0], applyRetro: (colors: number) => void): void {
+const { bloomToggleBtn, postproToggleBtn } = wireToggleButtons(modes,
+  (): void => setBloomEnabled(pix, pd, !pix.bloomEnabled),
+  (): void => setPostProcessingEnabled(pix, pd, !pix.postproEnabled));
+pd.bloomToggleBtn = bloomToggleBtn;
+pd.postproToggleBtn = postproToggleBtn;
+
+// applyBufferSizes (not just updateRendererSize): pixel/composer
+// pass enables are only re-evaluated on that path.
+// 0.5X (2× supersample - fill-rate profiling) is a dev-box control:
+// localhost exposes the button, tunneled/prod users never see it.
+if (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1' || window.location.hostname === '[::1]') {
+  document.getElementById('pscale-half')?.style.removeProperty('display');
+}
+pd.marks.pscale = wireSegRow('pscale-row', (): number => pix.pscale,
+  (v): void => setPixel(pix, pd, v, pix.pmode));
+pd.marks.pmode = wireSegRow('pmode-row', (): number => pix.pmode,
+  (v): void => setPixel(pix, pd, pix.pscale, v));
+syncPmodeLocks(pix); // boot: 1× scale starts with non-RAW locked
+// applyAA wrapper takes the picked v (wireAARow calls it before onChange
+// updates our pix.aaMode) - clamps to 0 whenever a non-RAW mode is live.
+wireAARow((v): void => pd.applyAA(pmodeEff(pix) === 1 && (v === 1 || v === 2) ? 0 : v), (v): void => { pix.aaMode = v; });
+syncAALocks(pix); // boot: non-RAW pixel mode starts with AA locked
+
+// COLORS row: palette-level presets, persisted like the AA pick.
+const RETRO_PRESETS = [0, 256, 64, 16, 8];
+pix.retroPick = settings.get('fps-retro');
+applyRetro(RETRO_PRESETS[pix.retroPick] ?? 0);
+wireSegRow('retro-row', (): number => pix.retroPick,
+  (v): void => {
+    pix.retroPick = v; settings.set('fps-retro', v);
+    applyRetro(RETRO_PRESETS[v] ?? 0);
+  });
+
+}
+
 export function createRenderer(camera: THREE.PerspectiveCamera, scene: THREE.Scene): RendererSetup {
   seedPotatoDefaults();
   const modes = resolveModes();
@@ -681,6 +810,7 @@ export function createRenderer(camera: THREE.PerspectiveCamera, scene: THREE.Sce
     postproEnabled: modes.postproEnabled, bloomEnabled: modes.bloomEnabled,
     aaMode: 0, resScale: 1, retroPick: 0,
   };
+  const marks: { pscale?: (v: number) => void; pmode?: (v: number) => void } = {};
   // MSAA hidden (see applyAA) - a stored 3/4 pick reports as SMAA.
   pix.aaMode = Math.min(settings.get('fps-aa'), 2);
 
@@ -767,28 +897,15 @@ export function createRenderer(camera: THREE.PerspectiveCamera, scene: THREE.Sce
 
   // composer.setSize() also resizes the canvas - set buffers first, then
   // restore whichever canvas sizing the pixel mode wants (it never shrinks).
-  function applyBufferSizes(): void {
-    // Post buffers track render res: composer pixel modes render at
-    // 1/pix.pscale; the plain path uses the fractional pix.resScale.
-    const div = pix.pscale > 1 ? pix.pscale : 1 / pix.resScale;
-    const { w: ow, h: oh } = overscanSize();
-    const w = Math.floor(ow / div), h = Math.floor(oh / div);
-    setFxBufferHeight(h); // point-sprite shaders scale on BUFFER height, not CSS
-    composer.setSize(w, h);
-    upscaleEffect.uniforms.get('lowTexel')!.value.set(1 / w, 1 / h);
-    xbrEffect.uniforms.get('lowTexel')!.value.set(1 / w, 1 / h);
-    xbrEffect.uniforms.get('xbrScale')!.value = ow / w;
-    // xBR pass handles SMOOTH pixel mode (integer degrade) and the
-    // FILTER:XBR fractional tier - either case feeds it a low-res buffer.
-    upscalePass.enabled = pix.pscale > 1 && pmodeEff(pix) === 2;
-    xbrPass.enabled = (pix.pscale > 1 && pmodeEff(pix) === 1) ||
-      (pix.resScale < 1 && pix.pscale === 1 && settings.get('fps-filter') === 2);
-    syncRenderToScreen();
-    // composer.setSize() also resizes the canvas - restore whichever canvas
-    // sizing the active pixel mode wants.
-    updateRendererSize();
-  }
-  applyBufferSizes();
+
+  // Toggle buttons patch in below after wireToggleButtons - they are
+  // only read inside click callbacks, never during boot.
+  const pd = {
+    composer, upscaleEffect, xbrEffect, upscalePass, xbrPass, settings,
+    syncRenderToScreen, updateRendererSize, overscanSize, setFxBufferHeight,
+    applyAA, gradePass, bloomMergePass, dirtEffect, modes, marks,
+  } as unknown as PixDeps;
+  applyBufferSizes(pix, pd);
 
   // Half-rate shadow updates: the pass re-rasterizes every caster each
   // frame (~46% of the frame measured); one frame of lag is invisible.
@@ -826,31 +943,12 @@ export function createRenderer(camera: THREE.PerspectiveCamera, scene: THREE.Sce
 
   // Seg-row markers - assigned by wireSegRow below; setPixel fires them
   // so auto-quality steps re-light the row too.
-  let markPscale: ((v: number) => void) | undefined = undefined;
-  let markPmode: ((v: number) => void) | undefined = undefined;
+
 
   // persist=false for auto-quality steps: the stored keys are the
   // user's chosen baseline; the ladder may degrade below it but never
   // rewrites it.
-  function setPixel(scale: number, mode: number, persist = true): void {
-    pix.pscale = Math.min(8, Math.max(0.5, scale)); // 0.5 = 2× supersample (dev probe)
-    pix.pmode = Math.min(3, Math.max(0, mode));
-    if (persist) { settings.set('fps-pscale', pix.pscale); settings.set('fps-pmode', pix.pmode); }
-    syncRenderToScreen();
-    // ATKINSON bypasses the composer entirely - bloom/post have no
-    // pipeline to live in there, so opting into it drops them.
-    if (pmodeEff(pix) === 3) {
-      if (pix.postproEnabled) {setPostProcessingEnabled(false);}
-      if (pix.bloomEnabled) {setBloomEnabled(false);}
-    }
-    updateRendererSize();
-    applyBufferSizes();
-    markPscale?.(pix.pscale);
-    markPmode?.(pix.pmode);
-    applyAA(aaEff(pix)); // AA is re-evaluated - non-RAW modes force it off
-    syncPmodeLocks(pix);
-    syncAALocks(pix);
-  }
+
 
   // At 1× the non-RAW buttons are dead options (no low-res buffer to
   // process) - gray them out; the stored pick survives for scale-up.
@@ -862,74 +960,22 @@ export function createRenderer(camera: THREE.PerspectiveCamera, scene: THREE.Sce
   // doesn't display as active.
 
 
-  function setResScale(scale: number): void {
-    pix.resScale = Math.min(1, Math.max(0.25, scale));
-    updateRendererSize();
-    applyBufferSizes();
-  }
+
 
   // persist=false for staging holds (boot veil): the stored key is the
   // user's pick - a temporary off must not overwrite it.
-  function setPostProcessingEnabled(enabled: boolean, persist = true): void {
-    // Floyd mode has no composer - enabling post there drops floyd rather
-    // than silently refusing (the toggle used to clamp back to OFF with
-    // no feedback and read as dead). Other pixel modes share the chain.
-    if (enabled && pmodeEff(pix) === 3) {setPixel(pix.pscale, 0, false);} // compat drop, not a user pick
-    pix.postproEnabled = enabled;
-    if (persist) {settings.set('fps-postpro', pix.postproEnabled);}
-    gradePass.enabled = pix.postproEnabled;
-    syncRenderToScreen();
-    postproToggleBtn.classList.toggle('on', pix.postproEnabled);
-  }
 
-  function setBloomEnabled(enabled: boolean): void {
-    // Same story as post - only atkinson is exclusive.
-    if (enabled && pmodeEff(pix) === 3) {setPixel(pix.pscale, 0, false);}
-    pix.bloomEnabled = enabled;
-    settings.set('fps-bloom', pix.bloomEnabled);
-    bloomMergePass.enabled = pix.bloomEnabled;
-    dirtEffect.uniforms.get('dirtIntensity')!.value = enabled && !modes.dirtOff ? 3 : 0;
-    syncRenderToScreen();
-    bloomToggleBtn.classList.toggle('on', pix.bloomEnabled);
-  }
+
+
 
   function resize(_width: number, _height: number): void {
-    applyBufferSizes();
+    applyBufferSizes(pix, pd);
   }
 
   // Setup window resize handler
-  window.addEventListener('resize', (): void => { camera.aspect = GAME_ASPECT; camera.updateProjectionMatrix(); applyBufferSizes(); });
+  window.addEventListener('resize', (): void => { camera.aspect = GAME_ASPECT; camera.updateProjectionMatrix(); applyBufferSizes(pix, pd); });
 
-  const { bloomToggleBtn, postproToggleBtn } = wireToggleButtons(modes,
-    (): void => setBloomEnabled(!pix.bloomEnabled),
-    (): void => setPostProcessingEnabled(!pix.postproEnabled));
-
-  // applyBufferSizes (not just updateRendererSize): pixel/composer
-  // pass enables are only re-evaluated on that path.
-  // 0.5X (2× supersample - fill-rate profiling) is a dev-box control:
-  // localhost exposes the button, tunneled/prod users never see it.
-  if (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1' || window.location.hostname === '[::1]') {
-    document.getElementById('pscale-half')?.style.removeProperty('display');
-  }
-  markPscale = wireSegRow('pscale-row', (): number => pix.pscale,
-    (v): void => setPixel(v, pix.pmode));
-  markPmode = wireSegRow('pmode-row', (): number => pix.pmode,
-    (v): void => setPixel(pix.pscale, v));
-  syncPmodeLocks(pix); // boot: 1× scale starts with non-RAW locked
-  // applyAA wrapper takes the picked v (wireAARow calls it before onChange
-  // updates our pix.aaMode) - clamps to 0 whenever a non-RAW mode is live.
-  wireAARow((v): void => applyAA(pmodeEff(pix) === 1 && (v === 1 || v === 2) ? 0 : v), (v): void => { pix.aaMode = v; });
-  syncAALocks(pix); // boot: non-RAW pixel mode starts with AA locked
-
-  // COLORS row: palette-level presets, persisted like the AA pick.
-  const RETRO_PRESETS = [0, 256, 64, 16, 8];
-  pix.retroPick = settings.get('fps-retro');
-  applyRetro(RETRO_PRESETS[pix.retroPick] ?? 0);
-  wireSegRow('retro-row', (): number => pix.retroPick,
-    (v): void => {
-      pix.retroPick = v; settings.set('fps-retro', v);
-      applyRetro(RETRO_PRESETS[v] ?? 0);
-    });
+  wireModeRows(pix, pd, modes, applyRetro);
 
   // Postpro is the master switch for the composer chain: the grade pass
   // IS the output transform - a live composer minus grade pumps raw
@@ -969,7 +1015,7 @@ export function createRenderer(camera: THREE.PerspectiveCamera, scene: THREE.Sce
     isFloyd: (): boolean => pmodeEff(pix) === 3,
     isPostProcessingEnabled: (): boolean => pix.postproEnabled,
     isBloomEnabled: (): boolean => pix.bloomEnabled,
-    setBloomEnabled,
+    setBloomEnabled: (enabled: boolean): void => setBloomEnabled(pix, pd, enabled),
     applyRetro,
     updateRendererSize,
     // compileAsync reentry guard - see warmup below.
@@ -990,9 +1036,9 @@ export function createRenderer(camera: THREE.PerspectiveCamera, scene: THREE.Sce
         renderer.compile(scene, camera);
       } finally {compileInflight = false;}
     },
-    setPixel,
-    setResScale,
-    setPostProcessingEnabled,
+    setPixel: (scale: number, mode: number, persist = true): void => setPixel(pix, pd, scale, mode, persist),
+    setResScale: (scale: number): void => setResScale(pix, pd, scale),
+    setPostProcessingEnabled: (enabled: boolean, persist = true): void => setPostProcessingEnabled(pix, pd, enabled, persist),
     resize,
   };
 }
