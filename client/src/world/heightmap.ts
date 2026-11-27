@@ -381,6 +381,31 @@ export function clearTerrainBumps(): void {
   hmVisual = null;
 }
 
+/** One texel of a base apron ring. Angular wobble - the ring radius
+ *  breathes by direction so the lip reads wind-drifted, not a stamped
+ *  circle. Apron profile: flat under the footprint (<0.35r), peak ~0.9r,
+ *  fade to zero at 2r - soil piled at the wall, not under it. */
+function stampApronTexel(v: Uint8ClampedArray, dx: number, dz: number, env: { gx: number; gz: number;
+  gr: number; seed: number; h: number; metersToByte: number; size: number }): void {
+  const { gx, gz, gr, seed, h, metersToByte, size } = env;
+  const d = Math.hypot(dx, dz);
+  const ang = Math.atan2(dz, dx);
+  const tw = d / (gr * (1 + 0.2 * Math.sin(3 * ang + seed) + 0.1 * Math.sin(7 * ang + seed * 1.7)));
+  let amp: number;
+  if (tw > 0.35 && tw <= 0.9) { const t = (tw - 0.35) / 0.55; amp = t * t * (3 - 2 * t); }
+  else if (tw > 0.9 && tw < 2) { const t = 1 - (tw - 0.9) / 1.1; amp = t * t * (3 - 2 * t); }
+  else {return;}
+  const lift = amp * h * metersToByte;
+  if (lift < 1) {return;}
+  const x = ((Math.round(gx + dx) % size) + size) % size;
+  const z = ((Math.round(gz + dz) % size) + size) % size;
+  const p = (z * size + x) * 4;
+  const nv = Math.min(255, v[p]! + lift);
+  v[p] = nv;
+  v[p + 1] = nv;
+  v[p + 2] = nv;
+}
+
 function rebuildVisual(): void {
   if (!TERRAIN_STRUCTURE_LIPS || urlParams.noLips || !hmData || !hmSize || bumpSources.size === 0) {hmVisual = null; return;}
   const v = new Uint8ClampedArray(hmData);
@@ -395,26 +420,7 @@ function rebuildVisual(): void {
       const reach = Math.ceil(gr * 2.1);
       for (let dz = -reach; dz <= reach; dz += 1) {
         for (let dx = -reach; dx <= reach; dx += 1) {
-          const d = Math.hypot(dx, dz);
-          // Angular wobble - the ring radius breathes by direction so the
-          // lip reads wind-drifted, not a stamped circle.
-          const ang = Math.atan2(dz, dx);
-          const tw = d / (gr * (1 + 0.2 * Math.sin(3 * ang + seed) + 0.1 * Math.sin(7 * ang + seed * 1.7)));
-          // Apron profile: flat under the footprint (<0.35r), peak ~0.9r,
-          // fade to zero at 2r - soil piled at the wall, not under it.
-          let amp: number;
-          if (tw > 0.35 && tw <= 0.9) { const t = (tw - 0.35) / 0.55; amp = t * t * (3 - 2 * t); }
-          else if (tw > 0.9 && tw < 2) { const t = 1 - (tw - 0.9) / 1.1; amp = t * t * (3 - 2 * t); }
-          else {continue;}
-          const lift = amp * b.h * metersToByte;
-          if (lift < 1) {continue;}
-          const x = ((Math.round(gx + dx) % hmSize) + hmSize) % hmSize;
-          const z = ((Math.round(gz + dz) % hmSize) + hmSize) % hmSize;
-          const p = (z * hmSize + x) * 4;
-          const nv = Math.min(255, v[p]! + lift);
-          v[p] = nv;
-          v[p + 1] = nv;
-          v[p + 2] = nv;
+          stampApronTexel(v, dx, dz, { gx, gz, gr, seed, h: b.h, metersToByte, size: hmSize });
         }
       }
     }

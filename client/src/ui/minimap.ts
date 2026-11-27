@@ -85,7 +85,9 @@ export class Minimap {
     }
   }
 
-  update(targets: Targetable[], nuggets: Nugget[], pos: THREE.Vector3, yaw: number, birds?: THREE.Vector3[], players?: Iterable<MinimapPlayer>, nodes?: Iterable<MinimapNode>): void {
+  update(targets: Targetable[], nuggets: Nugget[], pos: THREE.Vector3, yaw: number,
+    extra?: { birds?: THREE.Vector3[]; players?: Iterable<MinimapPlayer>; nodes?: Iterable<MinimapNode> }): void {
+    const birds = extra?.birds, players = extra?.players, nodes = extra?.nodes;
     if (this.mode === 2) {return;}
     const c = this.ctx;
     const mid = SIZE / 2;
@@ -122,9 +124,7 @@ export class Minimap {
   private drawNodes(nodes: Iterable<MinimapNode> | undefined, t: MapBasis): void {
     if (!nodes) {return;}
     const c = this.ctx, m = this._map;
-    // Lattice links first (under the cells): 4-neighbors on the grid.
-    // Cell pitch = min nonzero pair distance; same-owner gets a solid
-    // team line, mixed pairs get a middle-half gradient blend.
+    // Cell pitch = min nonzero pair distance - the lattice links ride it.
     const pts: { x: number; y: number; col: string; owner: string; core: boolean; hot: boolean }[] = [];
     for (const n of nodes) {
       this.toMap(n.pos.x - t.pos.x, n.pos.z - t.pos.z, t.sin, t.cos, t.k, t.mid);
@@ -138,25 +138,7 @@ export class Minimap {
         if (d > 0.5 && d < pitch) {pitch = d;}
       }
     }
-    if (pitch < Infinity) {
-      const near = pitch * 1.15;
-      c.lineWidth = 1.5;
-      for (let i = 0; i < pts.length; i += 1) {
-        for (let j = i + 1; j < pts.length; j += 1) {
-          const a = pts[i]!, b = pts[j]!;
-          const d = Math.hypot(a.x - b.x, a.y - b.y);
-          if (d > near) {continue;}
-          c.beginPath(); c.moveTo(a.x, a.y); c.lineTo(b.x, b.y);
-          if (a.owner === b.owner) {c.strokeStyle = a.col; c.globalAlpha = 0.55; c.stroke(); continue;}
-          const g = c.createLinearGradient(
-            a.x + (b.x - a.x) * 0.25, a.y + (b.y - a.y) * 0.25,
-            a.x + (b.x - a.x) * 0.75, a.y + (b.y - a.y) * 0.75);
-          g.addColorStop(0, a.col); g.addColorStop(1, b.col);
-          c.strokeStyle = g; c.globalAlpha = 0.55; c.stroke();
-        }
-      }
-      c.globalAlpha = 1;
-    }
+    if (pitch < Infinity) {this.paintLattice(pts, pitch);}
     for (const p of pts) {
       c.fillStyle = p.col;
       const s = p.core ? 3.4 : 2.4;
@@ -169,6 +151,29 @@ export class Minimap {
         c.stroke();
       }
     }
+  }
+
+  // Lattice links under the cells: 4-neighbors on the grid. Same-owner
+  // pairs get a solid team line, mixed pairs a middle-half gradient blend.
+  private paintLattice(pts: { x: number; y: number; col: string; owner: string }[], pitch: number): void {
+    const c = this.ctx;
+    const near = pitch * 1.15;
+    c.lineWidth = 1.5;
+    for (let i = 0; i < pts.length; i += 1) {
+      for (let j = i + 1; j < pts.length; j += 1) {
+        const a = pts[i]!, b = pts[j]!;
+        const d = Math.hypot(a.x - b.x, a.y - b.y);
+        if (d > near) {continue;}
+        c.beginPath(); c.moveTo(a.x, a.y); c.lineTo(b.x, b.y);
+        if (a.owner === b.owner) {c.strokeStyle = a.col; c.globalAlpha = 0.55; c.stroke(); continue;}
+        const g = c.createLinearGradient(
+          a.x + (b.x - a.x) * 0.25, a.y + (b.y - a.y) * 0.25,
+          a.x + (b.x - a.x) * 0.75, a.y + (b.y - a.y) * 0.75);
+        g.addColorStop(0, a.col); g.addColorStop(1, b.col);
+        c.strokeStyle = g; c.globalAlpha = 0.55; c.stroke();
+      }
+    }
+    c.globalAlpha = 1;
   }
 
   // Nuggets under enemies - pickups shouldn't hide threats.

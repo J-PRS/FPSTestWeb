@@ -434,7 +434,7 @@ export class HUD {
   }
 
   updateMinimap(targets: Targetable[], nuggets: Nugget[], pos: THREE.Vector3, yaw: number, birds?: THREE.Vector3[], players?: Iterable<MinimapPlayer>, nodes?: Iterable<MinimapNode>): void {
-    this.minimap.update(targets, nuggets, pos, yaw, birds, players, nodes);
+    this.minimap.update(targets, nuggets, pos, yaw, { birds, players, nodes });
   }
 
   toggleCommandMap(force?: boolean): void { this.cmdmap.toggle(force); }

@@ -212,7 +212,7 @@ export class HealthBarSystem {
     const cameraDir = _cameraDir;
     this.camera.getWorldDirection(cameraDir);
 
-    this.updatePlayerBars(dt, players, remotePlayers, cameraPos, cameraDir, localTeam, marked);
+    this.updatePlayerBars(dt, players, remotePlayers, { pos: cameraPos, dir: cameraDir }, localTeam, marked);
 
     // Update ball healthbars
     for (const [ball, bar] of this.ballBars) {
@@ -235,14 +235,15 @@ export class HealthBarSystem {
       r.bar.maxHealth = item.v.maxHealth;
       this.updateBar(r.bar, dt,
         _targetPos.set(item.pos.x, item.pos.y + 1.6, item.pos.z),
-        cameraPos, cameraDir, (): void => this.removeRepair(item));
+        { pos: cameraPos, dir: cameraDir }, (): void => this.removeRepair(item));
       const cap = item.v.maxHealth * REPAIR_ARMOR_MULT;
       r.armorEl.style.display = item.v.armor > 0.5 ? 'block' : 'none';
       r.armorEl.style.width = `${BAR_WIDTH * Math.min(1, item.v.armor / cap)}px`;
     }
   }
 
-  private updatePlayerBars(dt: number, players: Map<string, { position: { x: number; y: number; z: number }; isDead: boolean; health?: number; armor?: number; team?: string }>, remotePlayers: Map<string, { position: THREE.Vector3; isDead: boolean }> | undefined, cameraPos: THREE.Vector3, cameraDir: THREE.Vector3, localTeam?: string, marked?: ReadonlySet<string>): void {
+  private updatePlayerBars(dt: number, players: Map<string, { position: { x: number; y: number; z: number }; isDead: boolean; health?: number; armor?: number; team?: string }>, remotePlayers: Map<string, { position: THREE.Vector3; isDead: boolean }> | undefined, cam: { pos: THREE.Vector3; dir: THREE.Vector3 }, localTeam?: string, marked?: ReadonlySet<string>): void {
+    const cameraPos = cam.pos, cameraDir = cam.dir;
     const view = { dt, cameraPos, cameraDir, localTeam };
     for (const [playerId, bar] of this.bars) {
       this.syncPlayerBar(playerId, bar, players, remotePlayers, view, marked !== undefined && !marked.has(playerId));
@@ -277,7 +278,7 @@ export class HealthBarSystem {
     // Marker gate: when the HUD gives this remote no indicator the bar
     // stays hidden too - lifetime/flash still run, so the wounded
     // readout reappears mid-linger if the marker comes back.
-    this.updateBar(bar, dt, targetPos, cameraPos, cameraDir, (): void => this.removeBar(playerId), hide);
+    this.updateBar(bar, dt, targetPos, { pos: cameraPos, dir: cameraDir }, (): void => this.removeBar(playerId), hide);
   }
 
   // Sync health + armor from authoritative state.
@@ -294,7 +295,7 @@ export class HealthBarSystem {
       ball.pos.y + ball.radius + 0.5,
       ball.pos.z
     );
-    this.updateBar(bar, dt, targetPos, cameraPos, cameraDir, (): void => this.removeBallBar(ball));
+    this.updateBar(bar, dt, targetPos, { pos: cameraPos, dir: cameraDir }, (): void => this.removeBallBar(ball));
   }
 
   /** Class-aware pool - heavy reads against 200, not 100. */
@@ -414,11 +415,11 @@ export class HealthBarSystem {
     bar: HealthBar,
     dt: number,
     targetPos: THREE.Vector3,
-    cameraPos: THREE.Vector3,
-    cameraDir: THREE.Vector3,
+    cam: { pos: THREE.Vector3; dir: THREE.Vector3 },
     removeBar: () => void,
     hide = false
   ): void {
+    const cameraPos = cam.pos, cameraDir = cam.dir;
     bar.life -= dt;
     if (bar.life <= 0) {
       removeBar();
