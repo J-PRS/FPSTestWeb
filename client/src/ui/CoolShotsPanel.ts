@@ -140,6 +140,58 @@ export class CoolShotsPanel {
     return `${days}d ago`;
   }
 
+  // Extracted clips: two-line tile - the description IS the headline
+  // (weapon + air + victim), stats demote to the foot row.
+  private renderLocalShotTile(item: HTMLElement, shot: CoolShotEntry, rank: number): void {
+    item.classList.add('local');
+    const head = document.createElement('div');
+    head.className = 'shot-head';
+    item.append(head);
+    const hspan = (cls: string, text: string): void => {
+      const s = document.createElement('span');
+      s.className = cls; s.textContent = text;
+      head.append(s);
+    };
+    // Parse the extractor's killfeed-style line once:
+    //   "POV shooter [Weapon] victim · 123m KILL"  (victim/KILL optional)
+    // → chip + names in the head, aligned stats in the foot.
+    const m = shot.description.match(/^(\w+) (.*?) · (\d+)m( KILL)?$/) ?? shot.description.match(/^(\w+) (.*?)( KILL)?$/);
+    const pov = m?.[1] ?? '';
+    let desc = m?.[2] ?? shot.description;
+    const kill = m?.[4] === ' KILL';
+    const miss = !desc.replace(/^(?:\w+ )?[^[]*\[[^\]]*\] ?/, '').trim();
+    const distTxt = m?.[3];
+    hspan('rank', String(rank));
+    if (pov === 'REC' || pov === 'POV') {
+      hspan(`pov pov-${pov.toLowerCase()}`, pov);
+    } else { desc = `${pov} ${desc}`; }
+    // Weapon leads (the tile is about the shot); the who dims and
+    // right-aligns so killfeed noise doesn't crowd the headline.
+    const parts = desc.match(/^(.*?) \[([^\]]+)\] ?(.*)$/);
+    if (parts) {
+      hspan('shot-desc', `[${parts[2]}]`);
+      const who = `${parts[1]}${parts[3] ? ` → ${parts[3]}` : ''}`.trim();
+      if (who) {hspan('shot-who', who);}
+    } else { hspan('shot-desc', desc); }
+    if (kill) {hspan('shot-kill', '☠');}
+    this.renderShotFoot(item, shot, distTxt, miss);
+  }
+
+  private renderShotFoot(item: HTMLElement, shot: CoolShotEntry, distTxt: string | undefined, miss: boolean): void {
+    const foot = document.createElement('div');
+    foot.className = 'shot-foot';
+    item.append(foot);
+    const fspan = (cls: string, text: string): void => {
+      const s = document.createElement('span');
+      s.className = cls; s.textContent = text;
+      foot.append(s);
+    };
+    fspan('lifetime', `${shot.projectileLifetime.toFixed(2)}s`);
+    if (distTxt) {fspan('shot-dist', `${distTxt}m`);}
+    if (miss) {fspan('shot-miss', 'miss');}
+    fspan('time-ago', this.timeAgo(shot.timestamp));
+  }
+
   private renderShotItem(container: HTMLElement, shot: CoolShotEntry, rank: number, onPick?: (id: string) => void): void {
     const item = document.createElement('div');
     const isRecent = Date.now() - shot.timestamp < 60_000;
@@ -163,51 +215,7 @@ export class CoolShotsPanel {
       item.append(s);
     };
     if (onPick) {
-      // Extracted clips: two-line tile - the description IS the headline
-      // (weapon + air + victim), stats demote to the foot row.
-      item.classList.add('local');
-      const head = document.createElement('div');
-      head.className = 'shot-head';
-      item.append(head);
-      const hspan = (cls: string, text: string): void => {
-        const s = document.createElement('span');
-        s.className = cls; s.textContent = text;
-        head.append(s);
-      };
-      // Parse the extractor's killfeed-style line once:
-      //   "POV shooter [Weapon] victim · 123m KILL"  (victim/KILL optional)
-      // → chip + names in the head, aligned stats in the foot.
-      const m = shot.description.match(/^(\w+) (.*?) · (\d+)m( KILL)?$/) ?? shot.description.match(/^(\w+) (.*?)( KILL)?$/);
-      const pov = m?.[1] ?? '';
-      let desc = m?.[2] ?? shot.description;
-      const kill = m?.[4] === ' KILL';
-      const miss = !desc.replace(/^(?:\w+ )?[^[]*\[[^\]]*\] ?/, '').trim();
-      const distTxt = m?.[3];
-      hspan('rank', String(rank));
-      if (pov === 'REC' || pov === 'POV') {
-        hspan(`pov pov-${pov.toLowerCase()}`, pov);
-      } else { desc = `${pov} ${desc}`; }
-      // Weapon leads (the tile is about the shot); the who dims and
-      // right-aligns so killfeed noise doesn't crowd the headline.
-      const parts = desc.match(/^(.*?) \[([^\]]+)\] ?(.*)$/);
-      if (parts) {
-        hspan('shot-desc', `[${parts[2]}]`);
-        const who = `${parts[1]}${parts[3] ? ` → ${parts[3]}` : ''}`.trim();
-        if (who) {hspan('shot-who', who);}
-      } else { hspan('shot-desc', desc); }
-      if (kill) {hspan('shot-kill', '☠');}
-      const foot = document.createElement('div');
-      foot.className = 'shot-foot';
-      item.append(foot);
-      const fspan = (cls: string, text: string): void => {
-        const s = document.createElement('span');
-        s.className = cls; s.textContent = text;
-        foot.append(s);
-      };
-      fspan('lifetime', `${shot.projectileLifetime.toFixed(2)}s`);
-      if (distTxt) {fspan('shot-dist', `${distTxt}m`);}
-      if (miss) {fspan('shot-miss', 'miss');}
-      fspan('time-ago', this.timeAgo(shot.timestamp));
+      this.renderLocalShotTile(item, shot, rank);
     } else {
       span('rank', String(rank));
       // The shot score is the ranking stat - airtime alone undervalues
