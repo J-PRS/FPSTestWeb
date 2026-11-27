@@ -37,4 +37,9 @@ const bad = leak || (glitches['parity-dmg-echo'] ?? 0) > 2 || (glitches['parity-
 const cls = Object.entries(glitches).map(([k, v]) => `${k.replace('parity-', '')}:${v}`).join(' ') || 'clean';
 const mapTag = process.argv[3] ? ` map=${process.argv[3]}` : '';
 const tier = /=== tier: (\w+)/.exec(log)?.[1] ?? '?';
-console.log(`${new Date().toISOString()}${mapTag} ${bad ? 'REGRESSION' : 'ok'} glitches=${total} [${cls}] slope=${slope}/sec adopts=${adopts} netSkew=${netSkew} misses=${misses} tier=${tier}${gdStr}`);
+// Median sample loss - the wt path's real health. Baseline 2026-11-27:
+// ~1% on GPU-backed soaks; a slow/boot-transient client reads high
+// artifactually, so this is trend evidence, not a regression flag yet.
+const losses = [...log.matchAll(/"loss":([\d.]+)/g)].map((m) => Number(m[1])).filter((n) => n >= 0).sort((a, b) => a - b);
+const lossMed = losses.length > 0 ? losses[Math.floor(losses.length / 2)] : '?';
+console.log(`${new Date().toISOString()}${mapTag} ${bad ? 'REGRESSION' : 'ok'} glitches=${total} [${cls}] slope=${slope}/sec adopts=${adopts} netSkew=${netSkew} misses=${misses} tier=${tier} loss=${lossMed}%${gdStr}`);
