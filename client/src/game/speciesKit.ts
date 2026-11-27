@@ -121,6 +121,80 @@ class SpeciesKitImpl {
   // Identical at every onHit/onSting/onClaw/onBoltHit site. `deathText` is
   // the kill-feed attribution ("devoured by a crawler") recorded in case
   // this damage is the killing blow - the server only reports 'environment'.
+  /** Victim commitment gate - true when this client is NOT the bite target:
+   *  committed to a remote (their sim claims it), waypoint air-bite outside
+   *  frenzy, or opening whiff inside the engage grace. */
+  wrongVictim = (attacker: object): boolean => {
+    const brain = this.targetReg.for(attacker);
+    const t = brain.target;
+    // Committed to someone else - their sim claims it, not yours.
+    if (t && t.id !== 'local') {return true;}
+    // No commitment: a waypoint bite is biting air - UNLESS the creature
+    // is frenzied, where its thrash lunges at your last-known position
+    // are real contact and landing one is legit. This is what keeps
+    // point-blank cloak sniping dangerous.
+    if (!t && brain.frenzyT <= 0) {return true;}
+    // "Always miss the first time" - a creature that JUST committed to you
+    // whiffs its opening strike instead of arriving pre-warmed. Reads as a
+    // warning shot: you get a beat to react before contact damage starts.
+    if (brain.engagedT < this.ENGAGE_GRACE) {return true;}
+    return false;
+  };
+
+  reachWhiffed = (fromPos: THREE.Vector3, reach: number, deathText: string, attacker?: { vel?: THREE.Vector3 } & object): boolean => {
+  // Reach gate - melee callers pass their contact reach. A hit landing
+  // from beyond it is a phantom: triggers fire against the brain's
+  // lastSeen snapshot (refreshed on eval ticks, up to ~2.5s stale), so a
+  // fast-skating player takes damage where they WERE, not where they
+  // ARE. The creature still bites - it just bites your ghost. Whiff it:
+  // "oh shit I dodged that" moments are earned by being somewhere else.
+    const p = this.deps.lazyPlayer();
+    // netDriven attackers replay the authority's sim - the strike was
+    // already adjudicated server-side, so the reach gate can only ever
+    // false-positive on replica lag (the soak's ×33 scarab siege: a
+    // stationary replica 10-20m behind truth reads as a reach lie, and
+    // the whiff then DROPPED the damage claim entirely - server-valid
+    // hits landing as damage-from-nowhere echoes instead).
+    // netDriven flag, not .sim - locals run the same shared sim type
+    // (constructor seeds it), so .sim would mark every attacker wired.
+    const netDriven = attacker !== undefined && (attacker as { netDriven?: boolean }).netDriven === true;
+    const d = fromPos.distanceTo(p.pos);
+    if (d > reach && !netDriven) {
+      // Ski-speed whiffs are earned dodges, not bugs - the strike fired on
+      // a lastSeen snapshot and a fast mover is already gone. Only a whiff
+      // against a slow/stationary player means the reach math lied.
+      // A swarm besieging a stationary player whiffs EVERY bite, so the
+      // warn folds repeats per species into ×N - a siege reads as one
+      // line, not a scroll.
+      // Ski-speed whiffs are earned dodges, not bugs - the strike fired
+      // on a lastSeen snapshot and a fast mover is already gone. Same
+      // on the attacker side: a netDriven creature/ball replaying at
+      // ~40 m/s legitimately reads ~20m off the snapshot it bit on, so
+      // a fast attacker whiffing is replay staleness, not a reach lie.
+      // Sub-meter overshoot is replay jitter: the attacker's client-side
+      // replica trails its server truth by a tick or two, so a strike
+      // that was in reach server-side measures slightly out here. Warn
+      // only past an epsilon that jitter can't explain.
+      const moving = p.vel.lengthSq() > 30 * 30 || (attacker?.vel?.lengthSq() ?? 0) > 15 * 15 || d - reach < 2;
+      const now = performance.now();
+      const fold = this.whiffFold.get(deathText);
+      if (fold && now - fold.at < this.WHIFF_FOLD_MS) {
+fold.count += 1;
+      } else {
+        const suppressed = fold ? fold.count : 0;
+        this.whiffFold.set(deathText, { at: now, count: 0 });
+        const log = moving ? this.deps.logger.debug : this.deps.logger.warn;
+        log.call(this.deps.logger, `melee whiff beyond reach: ${deathText}${suppressed ? ` (×${suppressed + 1})` : ''}`, {
+          dist: Number(d.toFixed(2)), reach: Number(reach.toFixed(2)),
+          from: { x: Number(fromPos.x.toFixed(1)), y: Number(fromPos.y.toFixed(1)), z: Number(fromPos.z.toFixed(1)) },
+          player: { x: Number(p.pos.x.toFixed(1)), y: Number(p.pos.y.toFixed(1)), z: Number(p.pos.z.toFixed(1)) },
+        });
+      }
+      return true;
+    }
+    return false;
+  };
+
   hurtPlayer = (fromPos: THREE.Vector3, force: number, damage: number, deathText: string, reach?: number, attacker?: { vel?: THREE.Vector3 } & object): boolean  => {
     const p = this.deps.lazyPlayer();
     if (p.isDead) {return false;} // corpse shouldn't get knocked around or re-hurt
@@ -130,72 +204,8 @@ class SpeciesKitImpl {
     // creature is wandering a waypoint and bit empty air - not you.
     // (Was: every bite anywhere on the map drained the local player - the
     // 300m-away phantom hits in the logs.)
-    if (attacker) {
-      const brain = this.targetReg.for(attacker);
-      const t = brain.target;
-      // Committed to someone else - their sim claims it, not yours.
-      if (t && t.id !== 'local') {return false;}
-      // No commitment: a waypoint bite is biting air - UNLESS the creature
-      // is frenzied, where its thrash lunges at your last-known position
-      // are real contact and landing one is legit. This is what keeps
-      // point-blank cloak sniping dangerous.
-      if (!t && brain.frenzyT <= 0) {return false;}
-      // "Always miss the first time" - a creature that JUST committed to you
-      // whiffs its opening strike instead of arriving pre-warmed. Reads as a
-      // warning shot: you get a beat to react before contact damage starts.
-      if (brain.engagedT < this.ENGAGE_GRACE) {return false;}
-    }
-    // Reach gate - melee callers pass their contact reach. A hit landing
-    // from beyond it is a phantom: triggers fire against the brain's
-    // lastSeen snapshot (refreshed on eval ticks, up to ~2.5s stale), so a
-    // fast-skating player takes damage where they WERE, not where they
-    // ARE. The creature still bites - it just bites your ghost. Whiff it:
-    // "oh shit I dodged that" moments are earned by being somewhere else.
-    if (reach !== undefined) {
-      // netDriven attackers replay the authority's sim - the strike was
-      // already adjudicated server-side, so the reach gate can only ever
-      // false-positive on replica lag (the soak's ×33 scarab siege: a
-      // stationary replica 10-20m behind truth reads as a reach lie, and
-      // the whiff then DROPPED the damage claim entirely - server-valid
-      // hits landing as damage-from-nowhere echoes instead).
-      // netDriven flag, not .sim - locals run the same shared sim type
-      // (constructor seeds it), so .sim would mark every attacker wired.
-      const netDriven = attacker !== undefined && (attacker as { netDriven?: boolean }).netDriven === true;
-      const d = fromPos.distanceTo(p.pos);
-      if (d > reach && !netDriven) {
-        // Ski-speed whiffs are earned dodges, not bugs - the strike fired on
-        // a lastSeen snapshot and a fast mover is already gone. Only a whiff
-        // against a slow/stationary player means the reach math lied.
-        // A swarm besieging a stationary player whiffs EVERY bite, so the
-        // warn folds repeats per species into ×N - a siege reads as one
-        // line, not a scroll.
-        // Ski-speed whiffs are earned dodges, not bugs - the strike fired
-        // on a lastSeen snapshot and a fast mover is already gone. Same
-        // on the attacker side: a netDriven creature/ball replaying at
-        // ~40 m/s legitimately reads ~20m off the snapshot it bit on, so
-        // a fast attacker whiffing is replay staleness, not a reach lie.
-        // Sub-meter overshoot is replay jitter: the attacker's client-side
-        // replica trails its server truth by a tick or two, so a strike
-        // that was in reach server-side measures slightly out here. Warn
-        // only past an epsilon that jitter can't explain.
-        const moving = p.vel.lengthSq() > 30 * 30 || (attacker?.vel?.lengthSq() ?? 0) > 15 * 15 || d - reach < 2;
-        const now = performance.now();
-        const fold = this.whiffFold.get(deathText);
-        if (fold && now - fold.at < this.WHIFF_FOLD_MS) {
-fold.count += 1;
-        } else {
-          const suppressed = fold ? fold.count : 0;
-          this.whiffFold.set(deathText, { at: now, count: 0 });
-          const log = moving ? this.deps.logger.debug : this.deps.logger.warn;
-          log.call(this.deps.logger, `melee whiff beyond reach: ${deathText}${suppressed ? ` (×${suppressed + 1})` : ''}`, {
-            dist: Number(d.toFixed(2)), reach: Number(reach.toFixed(2)),
-            from: { x: Number(fromPos.x.toFixed(1)), y: Number(fromPos.y.toFixed(1)), z: Number(fromPos.z.toFixed(1)) },
-            player: { x: Number(p.pos.x.toFixed(1)), y: Number(p.pos.y.toFixed(1)), z: Number(p.pos.z.toFixed(1)) },
-          });
-        }
-        return false;
-      }
-    }
+    if (attacker && this.wrongVictim(attacker)) {return false;}
+    if (reach !== undefined && this.reachWhiffed(fromPos, reach, deathText, attacker)) {return false;}
     p.lastDamageSource = deathText;
     p.applyKnockback(fromPos, force * p.mods.knockbackTaken);
     this.deps.lazyNetworkManager()?.sendEnvironmentDamage(damage);
