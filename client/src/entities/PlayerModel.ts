@@ -273,6 +273,47 @@ function pinSheetTextures(mat: THREE.MeshLambertMaterial, merged: THREE.BufferGe
   merged.userData.__keepUv = true;
 }
 
+/** One bucket's merged mesh - null on attribute mismatch (the whole
+ *  model stays split; the caller aborts before any part leaves the
+ *  scene). baseGeo stash must be the merged BASE geo - if lod1 was
+ *  already applied, current geometry is the decimated one. */
+function planBucketMerge(grp: THREE.SkinnedMesh[]): THREE.SkinnedMesh | null {
+  const geo = mergeGeometries(grp.map((s): THREE.BufferGeometry => s.geometry), false);
+  if (!geo) {return null;}
+  const mm = new THREE.SkinnedMesh(geo, grp[0]!.material);
+  mm.name = `merged:${grp[0]!.name}+${grp.length - 1}`;
+  mm.bind(grp[0]!.skeleton, grp[0]!.bindMatrix.clone());
+  mm.castShadow = grp[0]!.castShadow;
+  mm.receiveShadow = grp[0]!.receiveShadow;
+  mm.frustumCulled = grp[0]!.frustumCulled;
+  if (grp.some((s): boolean => Boolean(s.userData.baseGeo))) {
+    const base = mergeGeometries(grp.map((s): THREE.BufferGeometry => (s.userData.baseGeo as THREE.BufferGeometry) ?? s.geometry), false);
+    if (base) {mm.userData.baseGeo = base;}
+  }
+  cheapSkinnedBounds(mm);
+  mm.userData.srcParent = grp[0]!.parent;
+  return mm;
+}
+
+/** Merge-bucket key for one part. Skeleton identity is part of the
+ *  bucket: a multi-skin GLB (class_heavy ships 5 meshes each with its
+ *  own skin) merged into one mesh can only bind ONE skeleton, so the
+ *  rest deform against foreign bones. Same-skeleton parts still merge
+ *  (the draw-call win); cross-skeleton parts stay split. Null = a
+ *  multi-material part, which leaves the whole model split. */
+function mergeKey(sm: THREE.SkinnedMesh): string | null {
+  const mats = Array.isArray(sm.material) ? sm.material : [sm.material];
+  if (mats.length !== 1) {return null;}
+  const m = mats[0]!;
+  return [
+    m.name, m.type,
+    sm.skeleton?.uuid ?? '',
+    sm.bindMatrix.elements.join(','),
+    sm.position.toArray().join(','), sm.quaternion.toArray().join(','), sm.scale.toArray().join(','),
+    sm.parent?.uuid ?? '',
+  ].join('|');
+}
+
 function pickAtlasMaterial(parts: THREE.SkinnedMesh[]): THREE.Material {
   if (!ATLAS_BLACK) {return (parts[0]!.material as THREE.Material).clone();}
   return ATLAS_BLACK_LIT
@@ -1053,21 +1094,8 @@ export class PlayerModel {
     if (parts.length < 2) {return;}
     const buckets = new Map<string, THREE.SkinnedMesh[]>();
     for (const sm of parts) {
-      const mats = Array.isArray(sm.material) ? sm.material : [sm.material];
-      if (mats.length !== 1) {return;} // multi-material part - leave the whole model split
-      const m = mats[0]!;
-      const key = [
-        m.name, m.type,
-        // Skeleton identity is part of the bucket: a multi-skin GLB
-        // (class_heavy ships 5 meshes each with its own skin) merged into
-        // one mesh can only bind ONE skeleton, so the rest deform against
-        // foreign bones. Same-skeleton parts still merge (the draw-call
-        // win); cross-skeleton parts stay split.
-        sm.skeleton?.uuid ?? '',
-        sm.bindMatrix.elements.join(','),
-        sm.position.toArray().join(','), sm.quaternion.toArray().join(','), sm.scale.toArray().join(','),
-        sm.parent?.uuid ?? '',
-      ].join('|');
+      const key = mergeKey(sm);
+      if (!key) {return;} // multi-material part - leave the whole model split
       let b = buckets.get(key);
       if (!b) {buckets.set(key, b = []);}
       b.push(sm);
@@ -1084,22 +1112,8 @@ export class PlayerModel {
         geoBuckets.push([parts.indexOf(grp[0]!)]);
         continue;
       }
-      const geo = mergeGeometries(grp.map((s): THREE.BufferGeometry => s.geometry), false);
-      if (!geo) {return;} // attribute mismatch - keep the whole model split
-      const mm = new THREE.SkinnedMesh(geo, grp[0]!.material);
-      mm.name = `merged:${grp[0]!.name}+${grp.length - 1}`;
-      mm.bind(grp[0]!.skeleton, grp[0]!.bindMatrix.clone());
-      mm.castShadow = grp[0]!.castShadow;
-      mm.receiveShadow = grp[0]!.receiveShadow;
-      mm.frustumCulled = grp[0]!.frustumCulled;
-      // baseGeo stash must be the merged BASE geo - if lod1 was already
-      // applied, current geometry is the decimated one.
-      if (grp.some((s): boolean => Boolean(s.userData.baseGeo))) {
-        const base = mergeGeometries(grp.map((s): THREE.BufferGeometry => (s.userData.baseGeo as THREE.BufferGeometry) ?? s.geometry), false);
-        if (base) {mm.userData.baseGeo = base;}
-      }
-      cheapSkinnedBounds(mm);
-      mm.userData.srcParent = grp[0]!.parent;
+      const mm = planBucketMerge(grp);
+      if (!mm) {return;} // attribute mismatch - keep the whole model split
       merged.push(mm);
       detach.push(...grp);
       geoBuckets.push(grp.map((s): number => parts.indexOf(s)));
