@@ -119,6 +119,41 @@ function slidePanes(panes: PaneEls, dir: 1 | -1, commit: boolean, ms: number): P
 }
 
 
+/** Initial queue: fetch, fresh-window filter, seeded-order shuffle,
+ *  deep-link seek. Extracted from startClipFeed for the max-lines cap. */
+async function loadInitialQueue(dm: FeedDeps['demoManager'], linkMode: { startAt?: string | null }): Promise<{ entries: CoolShotEntry[]; index: number }> {
+await dm.fetchCoolShotsFromServer();
+// Copy before shuffling - getCoolShots returns the manager's live
+// array and the panel's best-first order must survive feed playback.
+// Dev-time window: prefer clips from the last 24h - stale demos from
+// older builds break playback. Under 20 fresh ones, fall back to the
+// 20 most recent overall so the feed isn't empty.
+const all = [...dm.getCoolShots()].toSorted((a, b): number => b.timestamp - a.timestamp);
+const cutoff = Date.now() - 86_400_000;
+const fresh = all.filter((e): boolean => e.timestamp > cutoff);
+const entries = fresh.length >= 20 ? fresh : all.slice(0, 20);
+// Shuffle the queue - the index is lifetime-sorted, which makes every
+// feed session replay the same top-N run. Fresh clips shuffle among
+// themselves and come FIRST; stale fallback padding trails behind.
+const cutoffIdx = fresh.length >= 20 ? 20 : fresh.length;
+const shuffle = (a: CoolShotEntry[], lo: number, hi: number): void => {
+  for (let i = hi - 1; i > lo; i -= 1) {
+    const j = lo + Math.floor(Math.random() * (i - lo + 1));
+    [a[i], a[j]] = [a[j]!, a[i]!];
+  }
+};
+shuffle(entries, 0, cutoffIdx);
+shuffle(entries, cutoffIdx, entries.length);
+logger.info(`Clip feed: ${entries.length} clip(s)`);
+let index = 0;
+if (linkMode.startAt) {
+  const at = entries.findIndex((e): boolean => e.filename === linkMode.startAt || e.id === linkMode.startAt);
+  if (at === -1) {logger.warn(`Deep-link clip not on the server: ${linkMode.startAt}`);}
+  else {index = at;}
+}
+  return { entries, index };
+}
+
 export async function startClipFeed(d: FeedDeps): Promise<void> {
   const dm = d.demoManager;
   d.hud.hide();
@@ -453,33 +488,6 @@ clipGen += 1;
   };
   requestAnimationFrame(tick);
 
-  await dm.fetchCoolShotsFromServer();
-  // Copy before shuffling - getCoolShots returns the manager's live
-  // array and the panel's best-first order must survive feed playback.
-  // Dev-time window: prefer clips from the last 24h - stale demos from
-  // older builds break playback. Under 20 fresh ones, fall back to the
-  // 20 most recent overall so the feed isn't empty.
-  const all = [...dm.getCoolShots()].toSorted((a, b): number => b.timestamp - a.timestamp);
-  const cutoff = Date.now() - 86_400_000;
-  const fresh = all.filter((e): boolean => e.timestamp > cutoff);
-  entries = fresh.length >= 20 ? fresh : all.slice(0, 20);
-  // Shuffle the queue - the index is lifetime-sorted, which makes every
-  // feed session replay the same top-N run. Fresh clips shuffle among
-  // themselves and come FIRST; stale fallback padding trails behind.
-  const cutoffIdx = fresh.length >= 20 ? 20 : fresh.length;
-  const shuffle = (a: CoolShotEntry[], lo: number, hi: number): void => {
-    for (let i = hi - 1; i > lo; i -= 1) {
-      const j = lo + Math.floor(Math.random() * (i - lo + 1));
-      [a[i], a[j]] = [a[j]!, a[i]!];
-    }
-  };
-  shuffle(entries, 0, cutoffIdx);
-  shuffle(entries, cutoffIdx, entries.length);
-  logger.info(`Clip feed: ${entries.length} clip(s)`);
-  if (feedMode.startAt) {
-    const at = entries.findIndex((e): boolean => e.filename === feedMode.startAt || e.id === feedMode.startAt);
-    if (at === -1) {logger.warn(`Deep-link clip not on the server: ${feedMode.startAt}`);}
-    else {index = at;}
-  }
+  ({ entries, index } = await loadInitialQueue(dm, feedMode));
   play(index);
 }
