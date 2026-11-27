@@ -175,3 +175,18 @@ What remains (43 warnings) - all heavy or judgment items:
 - oxlint max-lines-per-function counts closure bodies toward the
   enclosing function - inner-function extraction INFLATES it; module-
   level hoisting with explicit state params is the working pattern.
+
+## 2026-11-28 late-night addendum - census 41 remaining, all judgment-class
+
+Locked since: previews.ts (216f61ae - mkLineup/gib extraction), gunlab/ballmats.ts
+module split (a9a606e2), lobbyPanel host extraction partial (c891186d).
+Remaining census (npx oxlint src | grep -c warning = 41):
+- main.ts x4: file-length 1117 + promise-no-nesting x3 (boot pipeline async restructure)
+- PlayerModel.ts x4: promise-no-nesting x2 pairs (atlas texture loads, gunmetalBake then-chain)
+- maplab.ts x3: file-length 1208 + paintRail complexity 21/236 lines (row-builder cluster
+  closes over module state - genuine restructuring)
+- gunlab.ts x1: file-length 1242 (needs module split, playerModelMerge pattern applies)
+- combat.ts x2: import no-cycle (architectural - map the cycle first)
+- singles: makeConfig, wireIn, p2p/host, endpoints, speciesKit, netMelee + long tail
+Pattern proven tonight: wholesale module split with re-export shim (terrainFrag,
+ballmats) clears file-length with zero caller changes.
