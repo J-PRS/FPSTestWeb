@@ -24,9 +24,13 @@ const bloom = /bloomSync: (\{[^}]*\})/.exec(log)?.[1] ?? '{}';
 const adopts = /"adopts":(\d+)/.exec(bloom)?.[1] ?? '0';
 const netSkew = Math.abs(Number(/"netSkew":(-?\d+)/.exec(bloom)?.[1] ?? 0));
 const misses = /parity: misses=(\d+)/.exec(log)?.[1] ?? '?';
+// Rewind-gap evidence: the Alt+Q dump carries ghostGd once hits flow -
+// mean/max tell the victim-rewind squeeze story over weeks of ambient runs.
+const gd = /ghostGd: n=(\d+) mean=([\d.]+)m max=([\d.]+)m/.exec(log);
+const gdStr = gd ? ` gdN=${gd[1]} mean=${gd[2]} max=${gd[3]}` : '';
 // Noise floor: traj-epoch is a documented structural class (cooked
 // shells) - not a regression by itself. dmg-echo or kb-echo recurring
 // IS. Skew above ~5 means adoption stopped correcting.
 const bad = leak || (glitches['parity-dmg-echo'] ?? 0) > 2 || (glitches['parity-kb-echo'] ?? 0) > 1 || netSkew > 5;
 const cls = Object.entries(glitches).map(([k, v]) => `${k.replace('parity-', '')}:${v}`).join(' ') || 'clean';
-console.log(`${new Date().toISOString()} ${bad ? 'REGRESSION' : 'ok'} glitches=${total} [${cls}] slope=${slope}/sec adopts=${adopts} netSkew=${netSkew} misses=${misses}`);
+console.log(`${new Date().toISOString()} ${bad ? 'REGRESSION' : 'ok'} glitches=${total} [${cls}] slope=${slope}/sec adopts=${adopts} netSkew=${netSkew} misses=${misses}${gdStr}`);
