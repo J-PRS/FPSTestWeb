@@ -57,6 +57,9 @@ describe('SnapshotBuffer', (): void => {
     expect(pos.x).toBeLessThan(60);
   });
 
+});
+
+describe('SnapshotBuffer - extrapolation bounds', (): void => {
   it('coasts past MAX_EXTRAPOLATE on the newest velocity, bounded at 2s', (): void => {
     const buf = new SnapshotBuffer();
     const now = Date.now();
