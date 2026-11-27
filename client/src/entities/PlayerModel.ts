@@ -226,6 +226,24 @@ export type { AnimationState } from './playerClips.js';
 
 export type PlayerModelVariant = 'robot' | 'mannequin' | 'knight' | 'scifisoldier' | 'cybersoldier' | 'vexa' | 'polyart' | 'brute' | 'juggernaut' | 'juggernaut_og' | 'juggernaut_brick' | 'juggernaut_wedge' | 'juggernaut_bld' | 'juggernaut_kit' | 'juggernaut_scp' | 'juggernaut_shell' | 'light_scp' | 'light_plate' | 'light_brick' | 'light_shell' | 'dreadnought' | 'brawler' | 'scout';
 
+function logModelBox(size: THREE.Vector3, min: THREE.Vector3, max: THREE.Vector3): void {
+  logger.debug(`Model bounding box: size=(${size.x.toFixed(2)},${size.y.toFixed(2)},${size.z.toFixed(2)}) min=(${min.x.toFixed(2)},${min.y.toFixed(2)},${min.z.toFixed(2)}) max=(${max.x.toFixed(2)},${max.y.toFixed(2)},${max.z.toFixed(2)})`);
+}
+
+// GLTFLoader sanitizes names ('Palm2.R' -> 'Palm2R'); the Quaternius
+// rigs put the grip in FistR.
+const GRIP_R_NORM = new Set(['defhandr', 'fistr', 'handr', 'handright', 'rigpistolright', 'rigarmright3', 'basehumanrpalm']);
+function isGripBoneR(raw: string, nb: string): boolean {
+  return raw === 'Palm2R' || GRIP_R_NORM.has(nb);
+}
+
+// Foregrip palm - palm-line mounts orient the barrel along
+// grip->foregrip, so both hands must resolve.
+const GRIP_L_NORM = new Set(['defhandl', 'fistl', 'handl', 'handleft', 'rigarmleft3', 'rigleftpistol', 'basehumanlpalm']);
+function isGripBoneL(raw: string, nb: string): boolean {
+  return raw === 'Palm2L' || GRIP_L_NORM.has(nb);
+}
+
 export class PlayerModel {
   private scene: THREE.Scene;
   model: THREE.Group | null = null; // public - ModelFx writes lean/pivot
@@ -507,7 +525,7 @@ export class PlayerModel {
     const size = box.getSize(new THREE.Vector3());
     const {min} = box;
     const {max} = box;
-    logger.debug(`Model bounding box: size=(${size.x.toFixed(2)},${size.y.toFixed(2)},${size.z.toFixed(2)}) min=(${min.x.toFixed(2)},${min.y.toFixed(2)},${min.z.toFixed(2)}) max=(${max.x.toFixed(2)},${max.y.toFixed(2)},${max.z.toFixed(2)})`);
+    logModelBox(size, min, max);
 
     // Enable shadow casting + grab aim/attachment bones
     this.model.traverse((child): void => this.prepareChild(child));
@@ -521,20 +539,7 @@ export class PlayerModel {
     performance.mark(`load:setup:skinned:${this.variant}`);
     this.mergeAtlasParts(gltf.animations);
     performance.mark(`load:setup:atlas:${this.variant}`);
-    if (ATLAS_BLACK) {
-      // Variants whose parts never got the atlasMat flag keep their
-      // authored textures post-merge - blacken every skinned mesh so
-      // the silhouette rule holds on ALL bodies, merged or not.
-      const black = ATLAS_BLACK_LIT
-        ? new THREE.MeshStandardMaterial({ color: 0x33_33_33, roughness: 1, metalness: 0, name: 'atlas-black' })
-        : new THREE.MeshBasicMaterial({ color: 0x00_00_00, name: 'atlas-black' });
-      this.mats.extraRim.push(black); // rim patch skips non-Standard mats - lit black rides extraRim
-      if (black instanceof THREE.MeshStandardMaterial) {this.mats.adopt(black);} // damageFlash reach
-      for (const sm of this.skinnedMeshes) {
-        if ((sm.material as THREE.Material).userData.atlasMat !== true && sm.name !== 'atlas-body') {sm.material = black;}
-      }
-      black.userData.atlasMat = true;
-    }
+    if (ATLAS_BLACK) {this.blackenAtlas();}
     this.computeDistalBones();
     // Model may finish loading while a far-LOD swap is already armed -
     // the freshly captured skinnedMeshes need the swap applied now.
@@ -548,15 +553,7 @@ export class PlayerModel {
     // Scale factor 0.5 matches width, but model is taller (2.4 vs 2.0)
     // RobotExpressive.glb origin is at feet (y=0), not center
     const classBody = CLASS_BODY_SPEC[this.variant];
-    const rig = RIG_MANIFEST[this.variant];
-    const scale = rig?.fitH === undefined ? (rig?.fixedScale ?? 0.5) : rig.fitH / size.y; // class bodies fit their capsule eye height - the body IS the class silhouette
-    this.model.scale.setScalar(scale);
-    this.model.rotation.y = rig?.yaw ?? Math.PI; // Face forward
-    this.modelScale = scale;
-    // Some rigs don't author their origin at the feet - setPosition
-    // re-lands the mesh's lowest point on the logical feet each frame.
-    this.feetOffsetY = -min.y * this.modelScale;
-    this.model.position.y = this.feetOffsetY;
+    this.fitModelScale(size, min);
 
     // Procedural gun: bone-mounted on rigs whose bones match the
     // rendered body (mannequin/robot), socket-mounted on class bodies
@@ -584,16 +581,7 @@ export class PlayerModel {
 
     logger.debug('Loaded animations:', Array.from(this.anim.animations.keys()));
 
-    // Rest-pose snapshot - local TRS per bone while nothing has driven
-    // them yet. skeleton.pose() can't be trusted on rewritten skins
-    // (its boneInverses live in the donor's bind frame); this restores
-    // the authored T-pose in local space, frame-agnostic.
-    this._restPose = new Map();
-    this.model.traverse((c): void => {
-      if ((c as THREE.Bone).isBone) {
-        this._restPose!.set(c as THREE.Bone, { p: c.position.clone(), q: c.quaternion.clone(), s: c.scale.clone() });
-      }
-    });
+    this.snapshotRestPose();
 
     this.anim.markLoaded();
 
@@ -610,18 +598,25 @@ export class PlayerModel {
     // mannequin's state set AND the kevdev directionals; vexa bakes
     // kevdev locomotion under her native states.
     if ((RIG_MANIFEST[this.variant]?.sources.length ?? 0) > 0) {this.anim.retargetUAL();}
+    this.finishLoad();
+  }
 
-    this.scene.add(this.model);
-    if (this._detached) {this.scene.remove(this.model);}
+  private finishLoad(): void {
+    this.scene.add(this.model!);
+    if (this._detached) {this.scene.remove(this.model!);}
     logger.debug('MODEL ADDED to scene', { children: this.scene.children.length });
 
     // Collider gizmo (wireframe capsule for hitbox visualization) -
     // playerCollider.ts builds it against the FULL visual scale so
     // setScale() can't inflate the wire past the real sim capsule.
-    this.collider.attach(this.model, this.modelScale * this._visScale, this.feetOffsetY);
+    this.collider.attach(this.model!, this.modelScale * this._visScale, this.feetOffsetY);
 
-    // Team marks requested before the GLB landed (offline bots) - now
-    // that hulls/rim have meshes to ride, replay them once.
+    this.replayTeamMarks();
+  }
+
+  /** Team marks requested before the GLB landed (offline bots) - now
+   *  that hulls/rim have meshes to ride, replay them once. */
+  private replayTeamMarks(): void {
     if (this.pendingOutline !== undefined) {const h = this.pendingOutline; this.pendingOutline = undefined; this.setOutline(h);}
     if (this.pendingRim !== undefined) {const r = this.pendingRim; this.pendingRim = undefined; this.setRim(r);}
   }
@@ -1166,27 +1161,55 @@ export class PlayerModel {
       }
     }
 
+  /** Variants whose parts never got the atlasMat flag keep their authored
+   *  textures post-merge - blacken every skinned mesh so the silhouette
+   *  rule holds on ALL bodies, merged or not. */
+  private blackenAtlas(): void {
+    const black = ATLAS_BLACK_LIT
+      ? new THREE.MeshStandardMaterial({ color: 0x33_33_33, roughness: 1, metalness: 0, name: 'atlas-black' })
+      : new THREE.MeshBasicMaterial({ color: 0x00_00_00, name: 'atlas-black' });
+    this.mats.extraRim.push(black); // rim patch skips non-Standard mats - lit black rides extraRim
+    if (black instanceof THREE.MeshStandardMaterial) {this.mats.adopt(black);} // damageFlash reach
+    for (const sm of this.skinnedMeshes) {
+      if ((sm.material as THREE.Material).userData.atlasMat !== true && sm.name !== 'atlas-body') {sm.material = black;}
+    }
+    black.userData.atlasMat = true;
+  }
+
+  /** Class bodies fit their capsule eye height - the body IS the class
+   *  silhouette. Some rigs don't author their origin at the feet -
+   *  setPosition re-lands the mesh's lowest point on the logical feet
+   *  each frame. */
+  private fitModelScale(size: THREE.Vector3, min: THREE.Vector3): void {
+    const rig = RIG_MANIFEST[this.variant];
+    const scale = rig?.fitH === undefined ? (rig?.fixedScale ?? 0.5) : rig.fitH / size.y;
+    this.model!.scale.setScalar(scale);
+    this.model!.rotation.y = rig?.yaw ?? Math.PI; // Face forward
+    this.modelScale = scale;
+    this.feetOffsetY = -min.y * this.modelScale;
+    this.model!.position.y = this.feetOffsetY;
+  }
+
+  /** Rest-pose snapshot - local TRS per bone while nothing has driven
+   *  them yet. skeleton.pose() can't be trusted on rewritten skins
+   *  (its boneInverses live in the donor's bind frame); this restores
+   *  the authored T-pose in local space, frame-agnostic. */
+  private snapshotRestPose(): void {
+    this._restPose = new Map();
+    this.model!.traverse((c): void => {
+      if ((c as THREE.Bone).isBone) {
+        this._restPose!.set(c as THREE.Bone, { p: c.position.clone(), q: c.quaternion.clone(), s: c.scale.clone() });
+      }
+    });
+  }
+
   // Name-based since the model also has same-named plain nodes; only real
   // Bones qualify. Mannequin bones are DEF-* (normBone-stripped compare).
   private captureBone(child: THREE.Object3D): void {
     this.distal.captureBone(child as THREE.Bone);
     const nb = normBone(child.name);
-    // GLTFLoader sanitizes names ('Palm2.R' -> 'Palm2R'); the
-    // Quaternius rigs put the grip in FistR.
-    if ((child.name === 'Palm2R' || nb === 'defhandr' || nb === 'fistr'
-      || nb === 'handr' || nb === 'handright'
-      || nb === 'rigpistolright' || nb === 'rigarmright3'
-      || nb === 'basehumanrpalm') && !this.handBone) {
-      this.handBone = child as THREE.Bone;
-    }
-    // Foregrip palm - palm-line mounts orient the barrel along
-    // grip→foregrip, so both hands must resolve.
-    if ((child.name === 'Palm2L' || nb === 'defhandl' || nb === 'fistl'
-      || nb === 'handl' || nb === 'handleft'
-      || nb === 'rigarmleft3' || nb === 'rigleftpistol'
-      || nb === 'basehumanlpalm') && !this.handBoneL) {
-      this.handBoneL = child as THREE.Bone;
-    }
+    if (!this.handBone && isGripBoneR(child.name, nb)) {this.handBone = child as THREE.Bone;}
+    if (!this.handBoneL && isGripBoneL(child.name, nb)) {this.handBoneL = child as THREE.Bone;}
     const mbn = RIG_MANIFEST[this.variant]?.mount?.bone;
     if (mbn && nb === mbn) {this.mountBone = child as THREE.Bone;}
     this.pose.captureBone(child, nb);
