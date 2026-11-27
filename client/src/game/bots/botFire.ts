@@ -108,7 +108,7 @@ export class BotFire {
     const cp = Math.cos(bot.rotation.pitch);
     const fx = Math.sin(bot.rotation.yaw) * cp, fy = -Math.sin(bot.rotation.pitch), fz = Math.cos(bot.rotation.yaw) * cp;
     if ((fx * dx + fy * dy + fz * dz) / dist < SETTLE_COS) {return;}
-    const pick = this.pickShotWeapon(bot, lo, w, insta, gg, dx, dz, dist);
+    const pick = this.pickShotWeapon(bot, { lo, w, insta, gg, dx, dz, dist });
     if (!pick) {return;}
     const { wt, melee } = pick;
     if (!this.canFire(bot, melee ? WeaponType.Melee : (wt as WeaponType))) {return;}
@@ -118,15 +118,7 @@ export class BotFire {
     if (!melee) {bot.model?.setWeapon(wt);}
     const cfg = melee ? undefined : getProjectileConfig(wt);
 
-    // The claim path exists ONLY for wire-remote targets: a locally
-    // spawned shell landing on a remote player would misattribute to
-    // the local player (server bots own that case). In P2P-host mode
-    // every other target - bots, creatures, 'local' - is a local entity
-    // the host is authoritative for, so they get REAL shells there too.
-    const wireRemote = this.host.online()
-      && targetId !== 'local'
-      && !(this.host.world().remotePlayers.get(targetId) instanceof GameBot);
-    if (melee || !cfg || cfg.speed <= 0 || wireRemote) {
+    if (!cfg || this.shouldClaim(targetId, melee, cfg)) {
       this.claimShot(bot, targetId, aim, melee, melee ? MELEE_DAMAGE : BOT_DMG, wt);
       return;
     }
@@ -137,23 +129,40 @@ export class BotFire {
     this.spawnShells(bot, wt, cfg, fx, fy, fz);
   }
 
+  /** The claim path exists ONLY for wire-remote targets: a locally
+   *  spawned shell landing on a remote player would misattribute to
+   *  the local player (server bots own that case). In P2P-host mode
+   *  every other target - bots, creatures, 'local' - is a local entity
+   *  the host is authoritative for, so they get REAL shells there too. */
+  private shouldClaim(targetId: string, melee: boolean, cfg: NonNullable<ReturnType<typeof getProjectileConfig>>): boolean {
+    if (melee || cfg.speed <= 0) {return true;}
+    return this.host.online()
+      && targetId !== 'local'
+      && !(this.host.world().remotePlayers.get(targetId) instanceof GameBot);
+  }
+
+  /** Mode pins first: instagib rails, gungame ladder, else the priced pick. */
+  private initialPick(bot: GameBot, ctx: { lo: NonNullable<GameBot['loadout']>; w: ReturnType<FireHost['world']>;
+    insta: boolean; gg: boolean; dx: number; dz: number; dist: number }, airborne: boolean): number {
+    const { lo, w, insta, gg, dx, dz, dist } = ctx;
+    if (insta) {return WeaponType.Railgun;}
+    if (gg) {return gunGameWeapon(gunRungOf(w, bot.playerId), w.igun === true);}
+    return pickBotWeaponSafe(lo, Math.hypot(dx, dz), dist, bot.botHp,
+      bot.skill ? (t): number => aimSkillFor(bot.skill, t, 0) * pHitFactor(t, dist, airborne) : undefined, bot.skill?.courage);
+  }
+
   /** Which gun the bot actually fires: instagib pins the railgun, gun
    *  game hands the ladder's rung (same gate the server admits, not the
    *  drifted loadout), else the physics-priced pick - airborne hunt
    *  targets price flat guns up via pHitFactor like the server arsenal.
    *  Grounded-only deploys and the class-can-fire gate fall back to the
    *  next legal slot, never a dry pull. Returns null when no legal gun. */
-  private pickShotWeapon(bot: GameBot, lo: NonNullable<GameBot['loadout']>, w: ReturnType<FireHost['world']>,
-    insta: boolean, gg: boolean, dx: number, dz: number, dist: number): { wt: number; melee: boolean } | null {
+  private pickShotWeapon(bot: GameBot, ctx: { lo: NonNullable<GameBot['loadout']>; w: ReturnType<FireHost['world']>;
+    insta: boolean; gg: boolean; dx: number; dz: number; dist: number }): { wt: number; melee: boolean } | null {
+    const { lo, insta, gg, dist } = ctx;
     const tVel = this.targetVel(bot.huntTargetId);
     const airborne = Math.abs(tVel?.y ?? 0) > 4;
-    let picked0: number;
-    if (insta) {picked0 = WeaponType.Railgun;}
-    else if (gg) {picked0 = gunGameWeapon(gunRungOf(w, bot.playerId), w.igun === true);}
-    else {
-      picked0 = pickBotWeaponSafe(lo, Math.hypot(dx, dz), dist, bot.botHp,
-        bot.skill ? (t): number => aimSkillFor(bot.skill, t, 0) * pHitFactor(t, dist, airborne) : undefined, bot.skill?.courage);
-    }
+    const picked0 = this.initialPick(bot, ctx, airborne);
     // Deploy artillery only draws feet-down - same fallback the server's
     // arsenal picks: airborne body + groundedOnly pick = next legal slot,
     // not a dry pull that never fires.

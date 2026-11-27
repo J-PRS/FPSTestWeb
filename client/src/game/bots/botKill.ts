@@ -124,17 +124,7 @@ export function hurtLocal(b: TeamBots, dmg: number, fromPos: THREE.Vector3, atta
     b.hooks.localPlayerKilled(attackerId.replace('bot:', ''));
   }
 
-export function botKilledF(b: TeamBots, killerId: string, bot: GameBot, weapon?: number, air?: number): void {
-    // Full-gib for every kill for now - the model hides as its baked
-    // chunk geos fly; respawn restores on the next life.
-    const t = bot.team;
-    // Kill-zone memory - the brain remembers where this life ended so
-    // the next one routes around it (server feeds the same mark).
-    bot.markDeath(bot.position, performance.now());
-    bot.hide();
-    // Past ~120m real body parts read as generic shards anyway - take
-    // the instanced path (mesh-path gibs are ~20 materials + matrix
-    // writes each, the pdebris spike under throttle).
+function spawnGibDebris(b: TeamBots, bot: GameBot, t: string): void {
     const cam = b.deps.lazyCamera().position;
     const gdx = bot.position.x - cam.x, gdy = bot.position.y + 1 - cam.y, gdz = bot.position.z - cam.z;
     let parts: { geo: THREE.BufferGeometry; pos: THREE.Vector3 }[] | undefined = undefined;
@@ -148,6 +138,43 @@ export function botKilledF(b: TeamBots, killerId: string, bot: GameBot, weapon?:
       ATLAS_BLACK ? _gibBlack : new THREE.Color(t === 'alpha' || t === 'bravo' ? TEAM_COLORS[t] : 0xCC_66_FF),
       { inheritVel: bot.vel, parts },
     ));
+  }
+
+
+function applyKillLifesteal(b: TeamBots, killerId: string, weapon?: number): void {
+    let stealFrac = 0;
+    if (weapon === WeaponType.Melee) {stealFrac = 1;}
+    else if (weapon === WeaponType.Shocklance) {stealFrac = 0.5;}
+    if (stealFrac <= 0) {return;}
+    if (killerId === 'local') {
+      const p = b.deps.lazyPlayer();
+      if (p.mods.meleeHeal > 0) {
+        p.health = Math.min(p.maxHealth, p.health + p.maxHealth * p.mods.meleeHeal * stealFrac);
+        _stealPos.copy(p.pos); _stealPos.y -= 0.4; lifestealBurst(_stealPos);
+      }
+      return;
+    }
+    const kb = b.bots.find((x): boolean => x.playerId === killerId);
+    const mh = kb?.perkMods.meleeHeal ?? 0;
+    if (kb && mh > 0) {
+      kb.heal(kb.botMaxHp * mh * stealFrac);
+      _stealPos.copy(kb.position); _stealPos.y -= 0.4; lifestealBurst(_stealPos);
+    }
+  }
+
+
+export function botKilledF(b: TeamBots, killerId: string, bot: GameBot, weapon?: number, air?: number): void {
+    // Full-gib for every kill for now - the model hides as its baked
+    // chunk geos fly; respawn restores on the next life.
+    const t = bot.team;
+    // Kill-zone memory - the brain remembers where this life ended so
+    // the next one routes around it (server feeds the same mark).
+    bot.markDeath(bot.position, performance.now());
+    bot.hide();
+    // Past ~120m real body parts read as generic shards anyway - take
+    // the instanced path (mesh-path gibs are ~20 materials + matrix
+    // writes each, the pdebris spike under throttle).
+    spawnGibDebris(b, bot, t);
     // Kills drop loot - headhunt scatters the carrier's held tokens
     // (+1 corpse bounty) in denomination coins; other team modes drop 3
     // nuggets so a death feeds the economy, not just pain.
@@ -159,25 +186,7 @@ export function botKilledF(b: TeamBots, killerId: string, bot: GameBot, weapon?:
     gunGameOnKill(b.deps.world, bot.playerId, killerId, applyGunRung.bind(null, b));
     // Lifesteal - the server's creditKill rule mirrored for local
     // authority: a melee frag refills the killer's pool, a lance frag half.
-    let stealFrac = 0;
-    if (weapon === WeaponType.Melee) {stealFrac = 1;}
-    else if (weapon === WeaponType.Shocklance) {stealFrac = 0.5;}
-    if (stealFrac > 0) {
-      if (killerId === 'local') {
-        const p = b.deps.lazyPlayer();
-        if (p.mods.meleeHeal > 0) {
-          p.health = Math.min(p.maxHealth, p.health + p.maxHealth * p.mods.meleeHeal * stealFrac);
-          _stealPos.copy(p.pos); _stealPos.y -= 0.4; lifestealBurst(_stealPos);
-        }
-      } else {
-        const kb = b.bots.find((x): boolean => x.playerId === killerId);
-        const mh = kb?.perkMods.meleeHeal ?? 0;
-        if (kb && mh > 0) {
-          kb.heal(kb.botMaxHp * mh * stealFrac);
-          _stealPos.copy(kb.position); _stealPos.y -= 0.4; lifestealBurst(_stealPos);
-        }
-      }
-    }
+    applyKillLifesteal(b, killerId, weapon);
     b.ctf?.dropCarried(bot.playerId, bot.position);
     // Rabbit: every corpse is a flag event - first kill spawns it, a
     // rabbit's death drops it loose. Local deaths ride localDied().
@@ -245,6 +254,18 @@ export function botSayDrain(): void {
 
 /** Feed row + taunts + the local-player frag banner - all the "tell the
  *  humans a kill happened" work of botKilledF. */
+function killerHype(killerId: string, vn: string, skill: boolean): void {
+    if (killerId === 'local') {return;}
+    if (skill) {
+      const c = chatter('air', killerId, vn);
+      botSay(killerId, c?.text ?? null, c?.vgs);
+      return;
+    }
+    const kt = killTaunt(killerId, vn);
+    botSay(killerId, kt?.text ?? null, kt?.vgs);
+  }
+
+
 function killChatter(b: TeamBots, killerId: string, bot: GameBot, weapon?: number, air?: number): void {
     // kn = killer's display name (the {t} of death/props lines),
     // vn = victim's (the {v} of kill lines) - passing kn to killTaunt
@@ -261,15 +282,7 @@ function killChatter(b: TeamBots, killerId: string, bot: GameBot, weapon?: numbe
     // skillKill, mirrored) - the killer may hype it, the victim may
     // give props, and a quiet killer can close the beat with thanks.
     const skill = (air ?? 0) >= 0.5 && weapon != null && (getWeaponStats(weapon)?.aoeRadius ?? 0) > 0;
-    if (killerId !== 'local') {
-      if (skill) {
-        const c = chatter('air', killerId, vn);
-        botSay(killerId, c?.text ?? null, c?.vgs);
-      } else {
-        const kt = killTaunt(killerId, vn);
-        botSay(killerId, kt?.text ?? null, kt?.vgs);
-      }
-    }
+    killerHype(killerId, vn, skill);
     const dStreak = (b.deathStreak.get(bot.playerId) ?? 0) + 1;
     b.deathStreak.set(bot.playerId, dStreak);
     victimChatter(bot, killerId, kn, vn, dStreak, skill);
@@ -284,6 +297,27 @@ function killChatter(b: TeamBots, killerId: string, bot: GameBot, weapon?: numbe
 /** The dead bot's side of a frag: bully/tilt overrides, else the
  *  props-or-deathTaunt roll, plus the killer's thanks beat. Mirrors the
  *  server's victimLine order. */
+function propsOrDeath(bot: GameBot, killerId: string, kn: string, vn: string, skill: boolean): void {
+    // Same qualification roll as the server's hardShot: air-lobs earn
+    // props more often, routine deaths mostly stay quiet.
+    const qual = skill || Math.abs(bot.vel.y) > 10;
+    const c = qual && tauntRand() < (skill ? 0.7 : 0.45)
+      ? chatter('props', bot.playerId, kn) : null;
+    if (!c) {
+      const dt = deathTaunt(bot.playerId, kn);
+      botSay(bot.playerId, dt?.text ?? null, dt?.vgs);
+      return;
+    }
+    botSay(bot.playerId, c.text, c.vgs, c.team);
+    if (killerId !== 'local' && tauntRand() < 0.5) {
+      setTimeout((): void => { // the thanks beat - only lands if the killer didn't gloat
+        const t = chatter('thanks', killerId, vn);
+        botSay(killerId, t?.text ?? null, t?.vgs, t?.team);
+      }, 2500 + tauntRand() * 2000);
+    }
+  }
+
+
 function victimChatter(bot: GameBot, killerId: string, kn: string, vn: string, dStreak: number, skill: boolean): void {
     if (bulliedBy(bot.playerId, killerId)) {
       const c = chatter('bully', bot.playerId, kn);
@@ -292,23 +326,7 @@ function victimChatter(bot: GameBot, killerId: string, kn: string, vn: string, d
       const c = chatter('tilt', bot.playerId, kn); // three unanswered deaths - server's victimLine order
       botSay(bot.playerId, c?.text ?? null, c?.vgs, c?.team);
     } else {
-      // Same qualification roll as the server's hardShot: air-lobs earn
-      // props more often, routine deaths mostly stay quiet.
-      const qual = skill || Math.abs(bot.vel.y) > 10;
-      const c = qual && tauntRand() < (skill ? 0.7 : 0.45)
-        ? chatter('props', bot.playerId, kn) : null;
-      if (c) {
-        botSay(bot.playerId, c.text, c.vgs, c.team);
-        if (killerId !== 'local' && tauntRand() < 0.5) {
-          setTimeout((): void => { // the thanks beat - only lands if the killer didn't gloat
-            const t = chatter('thanks', killerId, vn);
-            botSay(killerId, t?.text ?? null, t?.vgs, t?.team);
-          }, 2500 + tauntRand() * 2000);
-        }
-      } else {
-        const dt = deathTaunt(bot.playerId, kn);
-        botSay(bot.playerId, dt?.text ?? null, dt?.vgs);
-      }
+      propsOrDeath(bot, killerId, kn, vn, skill);
     }
   }
 
