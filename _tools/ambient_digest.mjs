@@ -9,7 +9,9 @@ const log = readFileSync(process.argv[2], 'utf8');
 // key on the payload so one event counts once.
 const glitches = {};
 const seen = new Set();
-for (const m of log.matchAll(/GLITCH:(parity-[a-z-]+)\] (\{[^\n]*)/g)) {
+// All glitch classes, not just parity-* - dbgwire-jump was invisible
+// here until 2026-11-27, which is exactly the class that must scream.
+for (const m of log.matchAll(/GLITCH:([a-z0-9-]+)\] (\{[^\n]*)/g)) {
   const key = m[1] + m[2].slice(0, 120);
   if (seen.has(key)) {continue;}
   seen.add(key);
@@ -30,6 +32,8 @@ const misses = /parity: misses=(\d+)/.exec(log)?.[1] ?? '?';
 // mean/max tell the victim-rewind squeeze story over weeks of ambient runs.
 const gd = /ghostGd: n=(\d+) mean=([\d.]+)m max=([\d.]+)m/.exec(log);
 const gdStr = gd ? ` gdN=${gd[1]} mean=${gd[2]} max=${gd[3]}` : '';
+// dbgwire-jump is gated velocity-aware since 2026-11-27 - any firing is
+// a true undeclared reseat, so a single one flags.
 // Noise floor: traj-epoch is a documented structural class (cooked
 // shells) - not a regression by itself. dmg-echo or kb-echo recurring
 // IS. Skew above ~5 means adoption stopped correcting.
@@ -43,5 +47,6 @@ const tier = /=== tier: (\w+)/.exec(log)?.[1] ?? '?';
 const losses = [...log.matchAll(/"loss":([\d.]+)/g)].map((m) => Number(m[1])).filter((n) => n >= 0).sort((a, b) => a - b);
 const lossMed = losses.length > 0 ? losses[Math.floor(losses.length / 2)] : '?';
 const bad = leak || (glitches['parity-dmg-echo'] ?? 0) > 2 || (glitches['parity-kb-echo'] ?? 0) > 1 || netSkew > 5
-  || (typeof lossMed === 'number' && lossMed > 5);
+  || (typeof lossMed === 'number' && lossMed > 5)
+  || (glitches['dbgwire-jump'] ?? 0) > 0;
 console.log(`${new Date().toISOString()}${mapTag} ${bad ? 'REGRESSION' : 'ok'} glitches=${total} [${cls}] slope=${slope}/sec adopts=${adopts} netSkew=${netSkew} misses=${misses} tier=${tier} loss=${lossMed}%${gdStr}`);
