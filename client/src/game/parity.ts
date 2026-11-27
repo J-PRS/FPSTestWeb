@@ -350,6 +350,10 @@ function echoMissDetail(e: DmgEcho, fate: { x: number; y: number; z: number } | 
   if (e.vWire && e.at) {
     detail.vWire = `${e.vWire.x.toFixed(0)},${e.vWire.y.toFixed(0)},${e.vWire.z.toFixed(0)}`;
     detail.aimOff = Number(Math.hypot(e.at.x - e.vWire.x, e.at.y - e.vWire.y, e.at.z - e.vWire.z).toFixed(1));
+    // Victim speed at stamp time decides whether aimOff is interp-lag
+    // noise or genuine - without it in the payload every entry needs
+    // a guessing round-trip. band = vSpd*0.35+2 mirrors expireEcho.
+    detail.vSpd = Number((e.vSpd ?? -1).toFixed(1));
   }
   // Trajectory divergence: the server's detonate point vs the
   // predicted contact - if the shell itself flew differently, the

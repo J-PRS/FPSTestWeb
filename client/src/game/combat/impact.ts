@@ -374,7 +374,7 @@ function creditPredicted(c: CombatCtx, p: Projectile, playerId: string, targetPl
   if (deps.lazyNetworkManager()?.authoritySims()) {
     expectDamageEcho(playerId, directDamage, p.config.weaponType, p.pullShotId ?? p.shotId, { x: p.pos.x, y: p.pos.y, z: p.pos.z },
       targetPlayer ? { x: targetPlayer.wirePosition.x, y: targetPlayer.wirePosition.y, z: targetPlayer.wirePosition.z } : undefined,
-      targetPlayer?.velocity.length());
+      targetPlayer?.vel.length());
   }
   hitFeedback(c, p, playerId, targetPlayer, hitPos);
 }

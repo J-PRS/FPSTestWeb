@@ -200,7 +200,7 @@ export function createBlastForce(deps: CombatDeps, hooks: BlastForceHooks): {
     // teammate would be a false ghost - only stamp plausible victims.
     if (!a.shooterId && !friendly && aoeDmg >= 1 && deps.lazyNetworkManager()?.authoritySims?.()) {
       expectDamageEcho(playerId, aoeDmg, weaponType, a.shotId, { x: pos.x, y: pos.y, z: pos.z },
-        { x: vpos.x, y: vpos.y, z: vpos.z }, deps.world.remotePlayers.get(playerId)?.velocity.length());
+        { x: vpos.x, y: vpos.y, z: vpos.z }, deps.world.remotePlayers.get(playerId)?.vel.length());
     }
   }
 
