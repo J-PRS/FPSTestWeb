@@ -966,11 +966,238 @@ function stepMap(dir: number): void {
 }
 
 // kept out of paintRail: the rail builder is already at the lint caps
-function voxelBtn(mk: (label: string, fn: () => void, active?: boolean) => HTMLButtonElement): HTMLButtonElement {
-  return mk('voxel', (): void => {
+function voxelBtn(): HTMLButtonElement {
+  return mkBtn('voxel', (): void => {
     state.voxel = !state.voxel; save(); paintRail(); paintVoxels();
     if (state.voxel) { flash('voxel view - visual only, physics still heightfield'); }
   }, state.voxel);
+}
+
+/** One labelled range slider row: drag updates the readout only, the
+ *  regen fires on release; right-click locks the value against dice rolls. */
+function sliderRow(key: keyof typeof state, label: string, min: number, max: number, step: number): HTMLDivElement {
+  const row = document.createElement('div');
+  row.className = 'row';
+  const lab = document.createElement('label');
+  lab.textContent = label;
+  const inp = document.createElement('input');
+  inp.type = 'range'; inp.min = String(min); inp.max = String(max); inp.step = String(step);
+  inp.value = String(state[key]);
+  const val = document.createElement('span');
+  val.textContent = key === 'droplets'
+    ? `${(Number(state[key])).toFixed(0)}k`
+    : Number(state[key]).toFixed(step >= 1 ? 0 : 2);
+  // Drag updates the readout only; the regen fires on release ('change')
+  // - a regen per drag-frame made sliders feel stuck.
+  inp.addEventListener('input', (): void => {
+    val.textContent = key === 'droplets' ? `${Number(inp.value).toFixed(0)}k` : Number(inp.value).toFixed(step >= 1 ? 0 : 2);
+  });
+  inp.addEventListener('change', (): void => {
+    (state as unknown as Record<string, unknown>)[key] = Number(inp.value);
+    save(); schedule();
+  });
+  row.addEventListener('contextmenu', (e: MouseEvent): void => {
+    e.preventDefault();
+    if (lockedSliders.has(key)) {lockedSliders.delete(key);} else {lockedSliders.add(key);}
+    saveLocks();
+    lab.style.color = lockedSliders.has(key) ? '#5af' : '';
+  });
+  if (lockedSliders.has(key)) {lab.style.color = '#5af';}
+  row.append(lab, inp, val);
+  return row;
+}
+
+/** Small active-aware button factory shared by the action rows. */
+function mkBtn(label: string, fn: () => void, active = false): HTMLButtonElement {
+  const b = document.createElement('button');
+  b.textContent = label;
+  if (active) {b.classList.add('active');}
+  b.addEventListener('click', fn);
+  return b;
+}
+
+/** The two action-button rows under the rail: view toggles + dice/export
+ *  actions. Extracted from paintRail for the function caps; uses module
+ *  state directly like every other row builder in this lab. */
+function appendActionRows(): void {
+const row1 = document.createElement('div'); row1.className = 'btnrow';
+row1.append(
+  playButton(),
+  mkBtn(state.showRaw ? 'A/B: raw' : 'A/B: eroded', (): void => {
+    state.showRaw = !state.showRaw; save(); paintRail(); refresh();
+  }, state.showRaw),
+  mkBtn('wireframe', (): void => {
+    state.wire = !state.wire; applyWire(); save(); paintRail();
+  }, state.wire),
+  mkBtn('wire solid', (): void => {
+    state.wireSolid = !state.wireSolid; applyWire(); save(); paintRail();
+  }, state.wireSolid),
+  mkBtn('slope tint', (): void => {
+    state.slopeOverlay = !state.slopeOverlay; save(); paintRail(); paintHeightmap();
+  }, state.slopeOverlay),
+  mkBtn('clay', function (this: HTMLButtonElement): void {
+    clayOn = !clayOn;
+    terrain.material = clayOn ? clayMat : mat;
+    this.classList.toggle('active', clayOn);
+  }),
+  mkBtn('flow map', (): void => {
+    state.flowOverlay = !state.flowOverlay; save(); paintRail(); refresh();
+  }, state.flowOverlay),
+  voxelBtn(),
+);
+rail2.append(row1);
+const row2 = document.createElement('div'); row2.className = 'btnrow';
+row2.append(
+  mkBtn('🎲 seed', (): void => {
+    state.seed = Math.floor(Math.random() * 9999); save(); paintRail(); refresh();
+  }),
+  mkBtn('🎲 params', (): void => {
+    // Every knob re-rolled within its own slider range (grid size + seed
+    // excluded - size is a heavy regen, seed has its own dice).
+    for (const [key, , min, max, step] of SLIDERS) {
+      if (key === 'size' || key === 'seed' || lockedSliders.has(key)) {continue;}
+      (state as unknown as Record<string, unknown>)[key] = min + Math.round((Math.random() * (max - min)) / step) * step;
+    }
+    state.preset = Math.floor(Math.random() * 10); // PRESETS 0-9
+    mat.defines.TERRAIN_PRESET = state.preset;
+    mat.needsUpdate = true; compileWatch = true;
+    state.noiseType = Math.floor(Math.random() * 4); // fBm/billow/swiss/jordan
+    state.tiltAxis = Math.random() < 0.5 ? 'x' : 'z';
+    state.map = '';
+    save(); paintRail(); refresh();
+  }),
+  mkBtn('⬇ .bin', (): void => {
+    const blob = new Blob([bakedBytes.slice().buffer as ArrayBuffer], { type: 'application/octet-stream' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = `maplab_s${state.seed}.bin`;
+    a.click();
+    URL.revokeObjectURL(a.href);
+    flash('bin downloaded');
+  }),
+  mkBtn('copy spec', async (): Promise<void> => {
+    const spec = { terrain: `maplab_s${state.seed}.bin`, heightScale: state.heightScale, terrainPreset: state.preset };
+    await navigator.clipboard?.writeText(JSON.stringify(spec, null, 2));
+    flash('spec → clipboard');
+  }),
+  mkBtn('copy params', async (): Promise<void> => {
+    // Full knob set so an AI or teammate can reproduce the field
+    // exactly - terrain + heightScale + terrainPreset fold the spec
+    // into the recipe, one JSON does both jobs.
+    const params = Object.assign({}, state, { terrain: `maplab_s${state.seed}.bin` });
+    await navigator.clipboard?.writeText(JSON.stringify(params, null, 2));
+    flash('params -> clipboard');
+  }),
+  mkBtn('⛸ balls', function (this: HTMLButtonElement): void {
+    if (balls.length > 0) { clearBalls(); this.classList.remove('active'); }
+    else { dropBalls(); this.classList.add('active'); }
+  }),
+);
+rail2.append(row2);
+}
+
+/** Verb section: GLOBAL/BRUSH mode row, the verb button rows with tooltips,
+ *  and the replay-log group header. Extracted from paintRail for the
+ *  function caps; uses module state directly like the other row builders. */
+function appendVerbSection(): void {
+// Verbs - one-shot sims applied cumulatively; the log replays on every
+// refresh, on synth fields AND loaded maps (the shipped .bin is safe -
+// the mutation only lives in the preview buffer).
+const verbGrp = document.createElement('div'); verbGrp.className = 'group';
+verbGrp.textContent = `verbs${state.verbs.length > 0 ? ` (${state.verbs.join(', ')})` : ''}`;
+rail2.append(verbGrp);
+// GLOBAL = verb applies to the whole field on click (classic). BRUSH =
+// the verb button ARMS, then clicks on the heightmap paint it in a
+// circle (logged as op@x,z so replay keeps the stroke).
+const modeRow = document.createElement('div'); modeRow.className = 'btnrow';
+const gb = mkBtn('GLOBAL', (): void => { brushMode = false; brushVerb = null; paintRail(); });
+const bb = mkBtn('BRUSH', (): void => { brushMode = true; paintRail(); });
+const syncMode = (): void => {
+  gb.classList.toggle('active', !brushMode);
+  bb.classList.toggle('active', brushMode);
+  bb.textContent = brushVerb ? `BRUSH: ${brushVerb}` : 'BRUSH';
+  setArmedVerb(brushMode ? brushVerb : null);
+};
+gb.addEventListener('click', syncMode); bb.addEventListener('click', syncMode);
+modeRow.append(gb, bb); rail2.append(modeRow);
+syncMode(); // paintRail rebuilds the buttons every click - re-apply the
+            // armed/active classes on the fresh elements or the toggle
+            // visually resets.
+const VERB_TIPS: Record<string, string> = {
+  rock: '12 seeded impact craters - oblique lobate rims, rough floors',
+  scree: 'talus slide ×12 - debris creeps to repose under cliffs',
+  streams: 'stream-power ×2 - carve coherent river valleys on the drainage net',
+  erode: '50k droplet hydraulic erosion - gullies and sediment fans',
+  smooth: 'diffusion ×4 - softens ridges, kills the noise carpet',
+  glacier: 'polish U-troughs along the high-flow drainage spine',
+  playa: 'fill shallow basins to spill level - flat lakebeds where water ponds',
+  dunes: 'aeolian drift - sand creeps downwind, ridges pile on the lee',
+  terrace: 'quantize heights into jittered steps - farmland/badlands benches',
+  meteor: '16 seeded impacts, big ones first - ancient pitted surface',
+  cliff: 'steepen what is already steep - carved escarpments, flats untouched',
+  fan: 'alluvial fans - sediment cones at slope breaks / valley mouths',
+  flood: 'clamp everything below water level - flat seabed + coastline',
+  sink: 'karst dissolve - seeded rimless sinkholes',
+  sharpen: 'unsharp mask on crests - restores eroded ridgelines',
+  fold: 'parallel bent ridges along an axis - folded strata',
+  plates: 'voronoi plates with per-plate offsets - tectonic steps',
+  canyon: 'noise-steered wandering channel - meandering river canyon',
+  snow: 'deposit on high + gentle - cornices on ridges, bare cliffs',
+  lake: 'fill closed basins to spill - real lakes, playa complement',
+  pitfill: 'fill NARROW sealed pits only - borehole cleanup, canyons kept',
+  sand: 'uniform grain rain settling to repose - bowls bank up, crests stay thin',
+  slump: 'collapse steep cells - hillside lobes, flats untouched',
+  rugged: 'amplify mid-frequency bumps - rocky texture, same shape',
+  uplift: 'gamma-raise the field - mids and highs get taller',
+  contrast: 'sigmoid around the median - canyonize: lows drop, highs lift',
+  stretch: 'renormalize to full 0-1 - restores export range after verbs',
+  breach: 'cut one outlet channel per closed basin - flow restructure',
+  scramble: 'phase-scramble the spectrum - same vitals, shuffled identity (A/B: toggle in verb log)',
+  undo: 'pop the last verb off the replay log',
+  clear: 'empty the verb log - back to the raw pipeline',
+};
+const verbBtn = (op: string): HTMLButtonElement => {
+  const b = mkBtn(`+${op}`, (): void => {
+    if (brushMode) { brushVerb = op; syncMode(); paintRail(); return; }
+    addVerb(op); paintRail();
+  });
+  b.dataset.tip = VERB_TIPS[op]!;
+  return b;
+};
+const row3 = document.createElement('div'); row3.className = 'btnrow';
+for (const op of ['rock', 'meteor', 'sink', 'terrace']) { row3.append(verbBtn(op)); }
+rail2.append(row3);
+const row4 = document.createElement('div'); row4.className = 'btnrow';
+for (const op of ['streams', 'erode', 'glacier', 'scree']) { row4.append(verbBtn(op)); }
+rail2.append(row4);
+const row4b = document.createElement('div'); row4b.className = 'btnrow';
+for (const op of ['dunes', 'fan', 'cliff', 'sharpen', 'sand']) { row4b.append(verbBtn(op)); }
+rail2.append(row4b);
+const row4c = document.createElement('div'); row4c.className = 'btnrow';
+for (const op of ['playa', 'flood', 'smooth']) { row4c.append(verbBtn(op)); }
+rail2.append(row4c);
+const row4d = document.createElement('div'); row4d.className = 'btnrow';
+for (const op of ['fold', 'plates', 'uplift', 'rugged']) { row4d.append(verbBtn(op)); }
+rail2.append(row4d);
+const row4e = document.createElement('div'); row4e.className = 'btnrow';
+for (const op of ['canyon', 'snow', 'lake', 'pitfill', 'slump']) { row4e.append(verbBtn(op)); }
+rail2.append(row4e);
+const row4f = document.createElement('div'); row4f.className = 'btnrow';
+for (const op of ['contrast', 'stretch', 'breach', 'scramble']) { row4f.append(verbBtn(op)); }
+rail2.append(row4f);
+const row5 = document.createElement('div'); row5.className = 'btnrow';
+for (const op of ['undo', 'clear']) {
+  const b = mkBtn(op, op === 'undo'
+    ? () => { state.verbs.pop(); save(); schedule(); paintRail(); }
+    : () => { state.verbs.length = 0; save(); schedule(); paintRail(); });
+  b.dataset.tip = VERB_TIPS[op]!;
+  row5.append(b);
+}
+rail2.append(row5);
+// Verb log sits UNDER all the rows - inside the group header every new
+// line shoved the buttons down.
+verbLogHost = rail2;
+renderVerbLog();
 }
 
 function paintRail(): void {
@@ -999,35 +1226,7 @@ function paintRail(): void {
       d.className = 'group'; d.textContent = g;
       rail.append(d);
     }
-    const row = document.createElement('div');
-    row.className = 'row';
-    const lab = document.createElement('label');
-    lab.textContent = label;
-    const inp = document.createElement('input');
-    inp.type = 'range'; inp.min = String(min); inp.max = String(max); inp.step = String(step);
-    inp.value = String(state[key]);
-    const val = document.createElement('span');
-    val.textContent = key === 'droplets'
-      ? `${(Number(state[key])).toFixed(0)}k`
-      : Number(state[key]).toFixed(step >= 1 ? 0 : 2);
-    // Drag updates the readout only; the regen fires on release ('change')
-    // - a regen per drag-frame made sliders feel stuck.
-    inp.addEventListener('input', (): void => {
-      val.textContent = key === 'droplets' ? `${Number(inp.value).toFixed(0)}k` : Number(inp.value).toFixed(step >= 1 ? 0 : 2);
-    });
-    inp.addEventListener('change', (): void => {
-      (state as unknown as Record<string, unknown>)[key] = Number(inp.value);
-      save(); schedule();
-    });
-    row.addEventListener('contextmenu', (e: MouseEvent): void => {
-      e.preventDefault();
-      if (lockedSliders.has(key)) {lockedSliders.delete(key);} else {lockedSliders.add(key);}
-      saveLocks();
-      lab.style.color = lockedSliders.has(key) ? '#5af' : '';
-    });
-    if (lockedSliders.has(key)) {lab.style.color = '#5af';}
-    row.append(lab, inp, val);
-    rail.append(row);
+    rail.append(sliderRow(key, label, min, max, step));
   }
   rail.append(presetRow());
   rail.append(styleRow());
@@ -1047,185 +1246,8 @@ function paintRail(): void {
   const btns = document.createElement('div');
   btns.className = 'group'; btns.textContent = 'view + export';
   rail2.append(btns);
-  const row1 = document.createElement('div'); row1.className = 'btnrow';
-  const mk = (label: string, fn: () => void, active = false): HTMLButtonElement => {
-    const b = document.createElement('button');
-    b.textContent = label;
-    if (active) {b.classList.add('active');}
-    b.addEventListener('click', fn);
-    return b;
-  };
-  row1.append(
-    playButton(),
-    mk(state.showRaw ? 'A/B: raw' : 'A/B: eroded', (): void => {
-      state.showRaw = !state.showRaw; save(); paintRail(); refresh();
-    }, state.showRaw),
-    mk('wireframe', (): void => {
-      state.wire = !state.wire; applyWire(); save(); paintRail();
-    }, state.wire),
-    mk('wire solid', (): void => {
-      state.wireSolid = !state.wireSolid; applyWire(); save(); paintRail();
-    }, state.wireSolid),
-    mk('slope tint', (): void => {
-      state.slopeOverlay = !state.slopeOverlay; save(); paintRail(); paintHeightmap();
-    }, state.slopeOverlay),
-    mk('clay', function (this: HTMLButtonElement): void {
-      clayOn = !clayOn;
-      terrain.material = clayOn ? clayMat : mat;
-      this.classList.toggle('active', clayOn);
-    }),
-    mk('flow map', (): void => {
-      state.flowOverlay = !state.flowOverlay; save(); paintRail(); refresh();
-    }, state.flowOverlay),
-    voxelBtn(mk),
-  );
-  rail2.append(row1);
-  const row2 = document.createElement('div'); row2.className = 'btnrow';
-  row2.append(
-    mk('🎲 seed', (): void => {
-      state.seed = Math.floor(Math.random() * 9999); save(); paintRail(); refresh();
-    }),
-    mk('🎲 params', (): void => {
-      // Every knob re-rolled within its own slider range (grid size + seed
-      // excluded - size is a heavy regen, seed has its own dice).
-      for (const [key, , min, max, step] of SLIDERS) {
-        if (key === 'size' || key === 'seed' || lockedSliders.has(key)) {continue;}
-        (state as unknown as Record<string, unknown>)[key] = min + Math.round((Math.random() * (max - min)) / step) * step;
-      }
-      state.preset = Math.floor(Math.random() * 10); // PRESETS 0-9
-      mat.defines.TERRAIN_PRESET = state.preset;
-      mat.needsUpdate = true; compileWatch = true;
-      state.noiseType = Math.floor(Math.random() * 4); // fBm/billow/swiss/jordan
-      state.tiltAxis = Math.random() < 0.5 ? 'x' : 'z';
-      state.map = '';
-      save(); paintRail(); refresh();
-    }),
-    mk('⬇ .bin', (): void => {
-      const blob = new Blob([bakedBytes.slice().buffer as ArrayBuffer], { type: 'application/octet-stream' });
-      const a = document.createElement('a');
-      a.href = URL.createObjectURL(blob);
-      a.download = `maplab_s${state.seed}.bin`;
-      a.click();
-      URL.revokeObjectURL(a.href);
-      flash('bin downloaded');
-    }),
-    mk('copy spec', async (): Promise<void> => {
-      const spec = { terrain: `maplab_s${state.seed}.bin`, heightScale: state.heightScale, terrainPreset: state.preset };
-      await navigator.clipboard?.writeText(JSON.stringify(spec, null, 2));
-      flash('spec → clipboard');
-    }),
-    mk('copy params', async (): Promise<void> => {
-      // Full knob set so an AI or teammate can reproduce the field
-      // exactly - terrain + heightScale + terrainPreset fold the spec
-      // into the recipe, one JSON does both jobs.
-      const params = Object.assign({}, state, { terrain: `maplab_s${state.seed}.bin` });
-      await navigator.clipboard?.writeText(JSON.stringify(params, null, 2));
-      flash('params -> clipboard');
-    }),
-    mk('⛸ balls', function (this: HTMLButtonElement): void {
-      if (balls.length > 0) { clearBalls(); this.classList.remove('active'); }
-      else { dropBalls(); this.classList.add('active'); }
-    }),
-  );
-  rail2.append(row2);
-  // Verbs - one-shot sims applied cumulatively; the log replays on every
-  // refresh, on synth fields AND loaded maps (the shipped .bin is safe -
-  // the mutation only lives in the preview buffer).
-  const verbGrp = document.createElement('div'); verbGrp.className = 'group';
-  verbGrp.textContent = `verbs${state.verbs.length > 0 ? ` (${state.verbs.join(', ')})` : ''}`;
-  rail2.append(verbGrp);
-  // GLOBAL = verb applies to the whole field on click (classic). BRUSH =
-  // the verb button ARMS, then clicks on the heightmap paint it in a
-  // circle (logged as op@x,z so replay keeps the stroke).
-  const modeRow = document.createElement('div'); modeRow.className = 'btnrow';
-  const gb = mk('GLOBAL', (): void => { brushMode = false; brushVerb = null; paintRail(); });
-  const bb = mk('BRUSH', (): void => { brushMode = true; paintRail(); });
-  const syncMode = (): void => {
-    gb.classList.toggle('active', !brushMode);
-    bb.classList.toggle('active', brushMode);
-    bb.textContent = brushVerb ? `BRUSH: ${brushVerb}` : 'BRUSH';
-    setArmedVerb(brushMode ? brushVerb : null);
-  };
-  gb.addEventListener('click', syncMode); bb.addEventListener('click', syncMode);
-  modeRow.append(gb, bb); rail2.append(modeRow);
-  syncMode(); // paintRail rebuilds the buttons every click - re-apply the
-              // armed/active classes on the fresh elements or the toggle
-              // visually resets.
-  const VERB_TIPS: Record<string, string> = {
-    rock: '12 seeded impact craters - oblique lobate rims, rough floors',
-    scree: 'talus slide ×12 - debris creeps to repose under cliffs',
-    streams: 'stream-power ×2 - carve coherent river valleys on the drainage net',
-    erode: '50k droplet hydraulic erosion - gullies and sediment fans',
-    smooth: 'diffusion ×4 - softens ridges, kills the noise carpet',
-    glacier: 'polish U-troughs along the high-flow drainage spine',
-    playa: 'fill shallow basins to spill level - flat lakebeds where water ponds',
-    dunes: 'aeolian drift - sand creeps downwind, ridges pile on the lee',
-    terrace: 'quantize heights into jittered steps - farmland/badlands benches',
-    meteor: '16 seeded impacts, big ones first - ancient pitted surface',
-    cliff: 'steepen what is already steep - carved escarpments, flats untouched',
-    fan: 'alluvial fans - sediment cones at slope breaks / valley mouths',
-    flood: 'clamp everything below water level - flat seabed + coastline',
-    sink: 'karst dissolve - seeded rimless sinkholes',
-    sharpen: 'unsharp mask on crests - restores eroded ridgelines',
-    fold: 'parallel bent ridges along an axis - folded strata',
-    plates: 'voronoi plates with per-plate offsets - tectonic steps',
-    canyon: 'noise-steered wandering channel - meandering river canyon',
-    snow: 'deposit on high + gentle - cornices on ridges, bare cliffs',
-    lake: 'fill closed basins to spill - real lakes, playa complement',
-    pitfill: 'fill NARROW sealed pits only - borehole cleanup, canyons kept',
-    sand: 'uniform grain rain settling to repose - bowls bank up, crests stay thin',
-    slump: 'collapse steep cells - hillside lobes, flats untouched',
-    rugged: 'amplify mid-frequency bumps - rocky texture, same shape',
-    uplift: 'gamma-raise the field - mids and highs get taller',
-    contrast: 'sigmoid around the median - canyonize: lows drop, highs lift',
-    stretch: 'renormalize to full 0-1 - restores export range after verbs',
-    breach: 'cut one outlet channel per closed basin - flow restructure',
-    scramble: 'phase-scramble the spectrum - same vitals, shuffled identity (A/B: toggle in verb log)',
-    undo: 'pop the last verb off the replay log',
-    clear: 'empty the verb log - back to the raw pipeline',
-  };
-  const verbBtn = (op: string): HTMLButtonElement => {
-    const b = mk(`+${op}`, (): void => {
-      if (brushMode) { brushVerb = op; syncMode(); paintRail(); return; }
-      addVerb(op); paintRail();
-    });
-    b.dataset.tip = VERB_TIPS[op]!;
-    return b;
-  };
-  const row3 = document.createElement('div'); row3.className = 'btnrow';
-  for (const op of ['rock', 'meteor', 'sink', 'terrace']) { row3.append(verbBtn(op)); }
-  rail2.append(row3);
-  const row4 = document.createElement('div'); row4.className = 'btnrow';
-  for (const op of ['streams', 'erode', 'glacier', 'scree']) { row4.append(verbBtn(op)); }
-  rail2.append(row4);
-  const row4b = document.createElement('div'); row4b.className = 'btnrow';
-  for (const op of ['dunes', 'fan', 'cliff', 'sharpen', 'sand']) { row4b.append(verbBtn(op)); }
-  rail2.append(row4b);
-  const row4c = document.createElement('div'); row4c.className = 'btnrow';
-  for (const op of ['playa', 'flood', 'smooth']) { row4c.append(verbBtn(op)); }
-  rail2.append(row4c);
-  const row4d = document.createElement('div'); row4d.className = 'btnrow';
-  for (const op of ['fold', 'plates', 'uplift', 'rugged']) { row4d.append(verbBtn(op)); }
-  rail2.append(row4d);
-  const row4e = document.createElement('div'); row4e.className = 'btnrow';
-  for (const op of ['canyon', 'snow', 'lake', 'pitfill', 'slump']) { row4e.append(verbBtn(op)); }
-  rail2.append(row4e);
-  const row4f = document.createElement('div'); row4f.className = 'btnrow';
-  for (const op of ['contrast', 'stretch', 'breach', 'scramble']) { row4f.append(verbBtn(op)); }
-  rail2.append(row4f);
-  const row5 = document.createElement('div'); row5.className = 'btnrow';
-  for (const op of ['undo', 'clear']) {
-    const b = mk(op, op === 'undo'
-      ? () => { state.verbs.pop(); save(); schedule(); paintRail(); }
-      : () => { state.verbs.length = 0; save(); schedule(); paintRail(); });
-    b.dataset.tip = VERB_TIPS[op]!;
-    row5.append(b);
-  }
-  rail2.append(row5);
-  // Verb log sits UNDER all the rows - inside the group header every new
-  // line shoved the buttons down.
-  verbLogHost = rail2;
-  renderVerbLog();
+  appendActionRows();
+  appendVerbSection();
   const note = document.createElement('div');
   note.style.cssText = 'opacity:.45;margin-top:8px;line-height:1.5';
   note.textContent = 'droplets>0 erodes live · A/B flips raw↔eroded · .bin = maps/<name>.bin format · same lattice as genmap.js';
