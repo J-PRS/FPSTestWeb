@@ -226,9 +226,9 @@ export function diagLines(ctx: StateDebugContext, verbose = false): string[] {
   if (bs && (bs.probes > 0 || bs.resyncs > 0 || bs.misses > 0)) {
     lines.push(`bloomSync: probes=${bs.probes} resyncs=${bs.resyncs} misses=${bs.misses}`);
   }
-  // Ghost-delta distribution (server stamps every blast hit since
-  // 2026-11-27; direct-hit paths don't carry gd yet) - the victim-rewind
-  // squeeze decision needs this distribution, not vibes.
+  // Ghost-delta distribution (server stamps every blast+beam hit since
+  // 2026-11-27) - the victim-rewind squeeze decision needs this
+  // distribution, not vibes.
   const gd = (window as unknown as { __gdStats?: { n: number; sum: number; max: number; over2: number; over4: number } }).__gdStats;
   if (gd && gd.n > 0) {
     lines.push(`ghostGd: n=${gd.n} mean=${(gd.sum / gd.n).toFixed(1)}m max=${gd.max}m >2m=${gd.over2} >4m=${gd.over4}`);

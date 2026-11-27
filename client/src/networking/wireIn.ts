@@ -750,11 +750,11 @@ dropCensus.total += 1;
     // >1.5m off the victim's live truth - the "hit where nobody stood"
     // feel, named on the shooter's HUD via the complaint feed.
     if (data.gd != null && data.gd > 1.5 && data.shooterId === this.h.getLocalPlayerId()) {
-      logger.warn(`ghost hit on ${data.targetId} - credited ${data.gd}m behind the live body`, { gd: data.gd });
+      logger.warn(`ghost hit on ${data.targetId} - credited ${data.gd}m behind the live body`);
     }
-    // gd distribution feeds the victim-rewind squeeze decision: server
-    // only stamps >1.5m so this is the TAIL, not the population - but
-    // tail shape is exactly what a rewind-tightening cost call needs.
+    // gd distribution feeds the victim-rewind squeeze decision: the
+    // server stamps every blast+beam hit since 2026-11-27, so this is
+    // the full population shape, not just the complaint tail.
     if (data.gd != null) {
       const st = gdStats;
       st.n += 1; st.sum += data.gd;
