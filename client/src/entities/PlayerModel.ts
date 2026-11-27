@@ -814,6 +814,7 @@ export class PlayerModel {
       if (!blocked) {consumed.add(sm);}
     }
     let merged = _atlasGeoCache.get(this.variant)?.clone();
+    if (merged) {this.ownedBodyGeos.push(merged);} // the clone is ours; the cache original is not
     if (!merged) {
       merged = this.bakeAtlasGeometry(parts, consumed, Ainv);
       if (!merged) {return;}
@@ -906,6 +907,7 @@ export class PlayerModel {
     }
     if (geos.length < 2) {return undefined;}
     const merged = mergeGeometries(geos, false) ?? undefined;
+    geos.forEach((g): void => g.dispose()); // merge copies - the inputs are dead weight
     if (!merged) {return undefined;}
     // Rebuild authColor/tintMask across the merge for setTeamTint.
     const nv = merged.getAttribute('position').count;
@@ -1019,7 +1021,9 @@ export class PlayerModel {
     const out: THREE.SkinnedMesh[] = [];
     for (const { mat, geos } of buckets.values()) {
       const merged = mergeGeometries(geos, false);
+      geos.forEach((g): void => g.dispose()); // cloned bake inputs - dead post-merge
       if (!merged) {continue;}
+      this.ownedBodyGeos.push(merged);
       const rm = new THREE.SkinnedMesh(merged, mat);
       rm.name = 'rigid-parts';
       rm.castShadow = true;
@@ -1591,6 +1595,10 @@ export class PlayerModel {
   // dispose both drop them, or every outline rebuild leaked one per part.
   private ownedHullGeos: THREE.BufferGeometry[] = [];
 
+  // Instance-owned merged body geos (atlas clone, rigid-fold outputs) -
+  // the GLB parts themselves are SkeletonUtils-shared across instances and
+  // must never be disposed here; only what THIS instance baked/cloned.
+  private ownedBodyGeos: THREE.BufferGeometry[] = [];
   private disposeGunHullGeos(): void {
     for (const g of this.gunHullGeos) {g.dispose();}
     this.gunHullGeos.length = 0;
@@ -1785,6 +1793,8 @@ gl_Position.xy += normalize(hullN.xy + vec2(1e-6)) * uHullPx * sqrt(max(gl_Posit
       this.mats.dispose();
     }
     this.disposeGunHullGeos();
+    for (const g of this.ownedBodyGeos) {g.dispose();}
+    this.ownedBodyGeos = [];
     this.collider.dispose();
   }
 }
