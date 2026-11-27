@@ -64,6 +64,10 @@ function pushWorld(lines: string[], w: StateDebugContext['world']): void {
 
 
 
+function pushTopRows<T>(lines: string[], label: string, rows: T[], rowFmt: (r: T) => string): void {
+  if (rows.length > 0) {lines.push(`  ${label}: ${rows.map(rowFmt).join(' ')}`);}
+}
+
 // Trail census - dead-trail bugs need attached/particles/slot per live
 // trail, not just the projectile count.
 function pushTrailCensus(lines: string[], ctx: StateDebugContext): void {
@@ -73,16 +77,12 @@ function pushTrailCensus(lines: string[], ctx: StateDebugContext): void {
   if (td.pools) {lines.push(`pools: ${JSON.stringify(td.pools)}`);}
   pushCapped(lines, 'trail', td.trails, 24, TRAIL_ROW_DEF);
   lines.push(`ribbons: ${td.ribbons?.length ?? 0} live ${JSON.stringify(td.ribbonBatch ?? null)}`);
-  const gaps = longestGaps();
-  if (gaps.length > 0) {lines.push(`  topGaps: ${gaps.map((g): string => `${g.gapM.toFixed(1)}m@${g.tag}#${g.slot}`).join(' ')}`);}
-  const spans = topSpans();
-  if (spans.length > 0) {lines.push(`  topSpans: ${spans.map((g): string => `${g.gapM.toFixed(1)}m@${g.tag}#${g.slot}`).join(' ')}`);}
-  const deps = depGaps();
-  if (deps.length > 0) {lines.push(`  topDep: ${deps.map((g): string => `${g.gapM.toFixed(1)}m@${g.name}`).join(' ')}`);}
+  pushTopRows(lines, 'topGaps', longestGaps(), (g): string => `${g.gapM.toFixed(1)}m@${g.tag}#${g.slot}`);
+  pushTopRows(lines, 'topSpans', topSpans(), (g): string => `${g.gapM.toFixed(1)}m@${g.tag}#${g.slot}`);
+  pushTopRows(lines, 'topDep', depGaps(), (g): string => `${g.gapM.toFixed(1)}m@${g.name}`);
   // Total lit chain per slot - the "line of legal segments" a per-segment
   // scan can't see. A stale tail reads as a world-long chain.
-  const chains = topChains(5);
-  if (chains.length > 0) {lines.push(`  topChain: ${chains.map((c): string => `${c.lenM.toFixed(0)}m@${c.tag}#${c.slot}`).join(' ')}`);}
+  pushTopRows(lines, 'topChain', topChains(5), (c): string => `${c.lenM.toFixed(0)}m@${c.tag}#${c.slot}`);
   // Position-tagged rows - a frozen streak on screen maps to a slot by its
   // head/mid coords; sorted by fullness so the longest streaks lead.
   const rs = (td.ribbons ?? []).toSorted((a, b): number => ((b.count as number) ?? 0) - ((a.count as number) ?? 0)).slice(0, 16);
@@ -195,17 +195,30 @@ function pushProjectiles(lines: string[], ctx: StateDebugContext): void {
  *  terrD = wire feet vs the drawn surface - negative past ~-0.5m means
  *  the wire holds the body under the visible ground (the render lift
  *  in remoteAnim covers the rest). */
+type RosterRp = NonNullable<ReturnType<StateDebugContext['remotePlayers']['get']>>;
+
+function wireRowTail(rp: RosterRp | undefined, renderD: number, terrD: number): string {
+  if (!rp) {return ' NOT-RENDERED';}
+  const terr = Number.isFinite(terrD) ? `${terrD.toFixed(1)}m` : '?';
+  const dead = rp.isDead ? ` scale=${rp.scale.toFixed(2)}${rp.staleHidden ? ' STALE' : ''}${rp.frustumHidden ? ' FRUSTUM' : ''}` : '';
+  return ` renderΔ=${renderD.toFixed(1)}m at=${fmt(rp.position)} terrΔ=${terr} sim=${rp.isSimulating}${dead}`;
+}
+
+function localRowTail(rp: RosterRp): string {
+  return rp.isDead ? ` scale=${rp.scale.toFixed(2)}${rp.staleHidden ? ' STALE' : ''}` : '';
+}
+
 function pushRosterRows(lines: string[], ctx: StateDebugContext, wire: Map<string, RemotePlayerState>): void {
   for (const [id, ps] of wire) {
     const rp = ctx.remotePlayers.get(id);
     const renderD = rp ? Math.hypot(rp.position.x - ps.position.x, rp.position.y - ps.position.y, rp.position.z - ps.position.z) : -1;
     const terrD = rp?.terrain ? (ps.position.y - rp.eyeOff) - rp.terrain.getRenderedHeight(ps.position.x, ps.position.z) : Number.NaN;
-    lines.push(`  wire ${id.slice(0, 20)} team=${ps.team ?? '-'} dead=${ps.isDead} hp=${ps.health} ping=${ps.ping ?? '?'} pos=${fmt(ps.position)}${rp ? ` renderΔ=${renderD.toFixed(1)}m at=${fmt(rp.position)} terrΔ=${Number.isFinite(terrD) ? `${terrD.toFixed(1)}m` : '?'} sim=${rp.isSimulating}${rp.isDead ? ` scale=${rp.scale.toFixed(2)}${rp.staleHidden ? ' STALE' : ''}${rp.frustumHidden ? ' FRUSTUM' : ''}` : ''}` : ' NOT-RENDERED'}`);
+    lines.push(`  wire ${id.slice(0, 20)} team=${ps.team ?? '-'} dead=${ps.isDead} hp=${ps.health} ping=${ps.ping ?? '?'} pos=${fmt(ps.position)}${wireRowTail(rp, renderD, terrD)}`);
   }
   for (const [id, rp] of ctx.remotePlayers) {
     if (wire.has(id)) {continue;}
     const {team} = (rp as { team?: string });
-    lines.push(`  local ${id.slice(0, 20)} team=${team ?? '-'} dead=${rp.isDead} pos=${fmt(rp.position)}${rp.isDead ? ` scale=${rp.scale.toFixed(2)}${rp.staleHidden ? ' STALE' : ''}` : ''}`);
+    lines.push(`  local ${id.slice(0, 20)} team=${team ?? '-'} dead=${rp.isDead} pos=${fmt(rp.position)}${localRowTail(rp)}`);
   }
 }
 
