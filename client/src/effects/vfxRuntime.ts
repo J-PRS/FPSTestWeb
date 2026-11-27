@@ -466,8 +466,8 @@ export class TrailDriver {
     // history: a shell's death-snap (server contact vs replica pos, meters
     // of correction) used to wipe the entire visible trail the instant it
     // hit - exactly when the tail should be fading out.
-    const live = this.host.emitting?.() ?? true;
-    if (jump && live) {
+    const emitting = this.host.emitting?.() ?? true;
+    if (jump && emitting) {
       for (const r of this.ribbons) {r.clear();}
       for (const e of this.emitters) {e.teleport();}
     }

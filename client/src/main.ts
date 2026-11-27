@@ -1011,9 +1011,9 @@ async function init(): Promise<void> {
   // moment instead of being rejected mid-protocol by a drifted wire.
   networkManager.onPreConnect = checkDeployNow;
   networkManager.armWireQueue();
-  // Captured BEFORE the quickplay block rewrites the path to /s/<room> -
-  // the mirror below must still know this boot came through the pool.
-  const publicPoolBoot = await normalizeBootUrl();
+  // Runs BEFORE the quickplay block rewrites the path to /s/<room> - the
+  // call is the quickplay redirect itself, not a probe.
+  await normalizeBootUrl();
   const onlineBoot = Boolean(urlParams.room) || Boolean(urlParams.p2p);
   if (urlParams.room) {
     settings.set('fps-last-room', urlParams.room);
