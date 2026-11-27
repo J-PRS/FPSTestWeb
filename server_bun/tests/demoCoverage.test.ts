@@ -41,6 +41,11 @@ const RECORDED: Record<string, string> = {
 // fails below until it lands in one of these maps.
 const EXEMPT: Record<string, string> = {
   gameState: 'join snapshot - roster adoption covers its actors',
+  // Mid-flight position correction (sticky riding a victim). The
+  // projectileEvents schema is Fired/Bounce/Hit/Destroyed - there is no
+  // correction lane, so a victim-riding sticky replays divergent until the
+  // schema grows one. Deliberate gap, not silence.
+  projStick: 'demo schema has no correction lane - sticky replay divergence accepted',
   // Conquest lattice - no demo lane yet (mode pilot); flagged exempt so a
   // future lane removal can't silently orphan the type.
   nodeUpdate: 'conquest pilot - demo lane lands with the mode, not before',
