@@ -117,9 +117,21 @@ try {
     const early = slopeOf(half.filter(([t]) => t < midT) as [number, number][]);
     const late = slopeOf(half.filter(([t]) => t >= midT) as [number, number][]);
     const bounded = slope > 0.3 && late < early * 0.5;
+    // End-count convergence is the direct evidence; slope shape is not.
+    // Verified-clean soaks across 5 modes / 5 maps end at 381-435 while
+    // the catastrophic 2026-11-27 leaks ended 700-1200+ - the tail slope
+    // can't tell late-arriving working set (weapon first-use caches,
+    // variant first-loads, lazy first-render uploads) from leakage, and
+    // wolf-cried twice on acceleration that was cache arrival (flagrun
+    // 2026-11-27: +0.43/sec "sustained", end 381, census all cache/live).
+    // 550 leaves headroom for bigger working sets while catching even a
+    // moderate true leak inside one soak.
+    const endCount = tEnd[1];
+    const inBand = endCount <= 550;
     const verdict = reloadedAt > 0 ? `void - page reloaded at t+${reloadedAt}s, refill invalidates the slope`
-      : slope > 0.3 && !bounded ? `LEAK: geo +${slope.toFixed(2)}/sec sustained across second half (early ${early.toFixed(2)} late ${late.toFixed(2)})`
-      : slope > 0.3 ? `bounded warmup: +${slope.toFixed(2)}/sec decelerating (early ${early.toFixed(2)} late ${late.toFixed(2)})`
+      : inBand ? `bounded working set (end ${endCount} in band; tail slope ${slope.toFixed(2)}/sec, early ${early.toFixed(2)} late ${late.toFixed(2)})`
+      : slope > 0.3 && !bounded ? `LEAK: geo +${slope.toFixed(2)}/sec sustained across second half, end ${endCount} over band (early ${early.toFixed(2)} late ${late.toFixed(2)})`
+      : slope > 0.3 ? `bounded warmup: +${slope.toFixed(2)}/sec decelerating but end ${endCount} over band - watch (early ${early.toFixed(2)} late ${late.toFixed(2)})`
       : `geo plateaus (${slope.toFixed(2)}/sec tail slope)`;
     console.log(`=== leakcheck: ${verdict} (end ${tEnd[1]})`);
   }
