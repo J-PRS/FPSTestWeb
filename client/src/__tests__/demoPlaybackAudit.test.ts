@@ -378,6 +378,26 @@ describe('playback audit - corpse lifecycle', (): void => {
   });
 });
 
+interface ScrubTrace {
+  ballBirths: Map<number, THREE.Vector3>;
+  creatureBirths: Map<number, THREE.Vector3>;
+  deploySpawns: Set<number>;
+  flagEvents: number;
+  pickupSpawns: Set<number>;
+}
+
+function noteTargetEvent(trace: ScrubTrace, e: TargetEvent): void {
+  if (e.targetType === TARGETTYPE_FLAG) {trace.flagEvents += 1;}
+  if (e.eventType !== TargetEventType.Spawned) {return;}
+  if (e.targetType < 32) {trace.ballBirths.set(e.targetId, new THREE.Vector3(e.posX, e.posY, e.posZ));}
+  else if (e.targetType >= TARGETTYPE_CREATURE_BASE && e.targetType < TARGETTYPE_DEPLOY_BASE) {
+    trace.creatureBirths.set(e.targetId, new THREE.Vector3(e.posX, e.posY, e.posZ));
+  } else if (e.targetType >= TARGETTYPE_DEPLOY_BASE && e.targetType < TARGETTYPE_KILL) {
+    trace.deploySpawns.add(e.targetId);
+  }
+  if (e.targetType >= TARGETTYPE_PICKUP_BASE) {trace.pickupSpawns.add(e.targetId);}
+}
+
 /** Replays a demo's full event stream through the real lifecycle in one
  *  pass, collecting per-lane traces each assertion reads back. Mirrors the
  *  timeline playback (30fps steps) so what the test sees is what a render
@@ -402,23 +422,7 @@ function scrubDemo(demo: DemoFile) {
     while (pi < demo.projectileEvents.length && demo.projectileEvents[pi]!.timestamp <= t) {proj.push(demo.projectileEvents[pi]!);pi += 1;}
     const tgt: TargetEvent[] = [];
     while (ti < demo.targetEvents.length && demo.targetEvents[ti]!.timestamp <= t) {tgt.push(demo.targetEvents[ti]!);ti += 1;}
-    for (const e of tgt) {
-      if (e.eventType === TargetEventType.Spawned && e.targetType < 32) {
-        trace.ballBirths.set(e.targetId, new THREE.Vector3(e.posX, e.posY, e.posZ));
-      }
-      if (e.eventType === TargetEventType.Spawned
-          && e.targetType >= TARGETTYPE_CREATURE_BASE && e.targetType < TARGETTYPE_DEPLOY_BASE) {
-        trace.creatureBirths.set(e.targetId, new THREE.Vector3(e.posX, e.posY, e.posZ));
-      }
-      if (e.eventType === TargetEventType.Spawned
-          && e.targetType >= TARGETTYPE_DEPLOY_BASE && e.targetType < TARGETTYPE_KILL) {
-        trace.deploySpawns.add(e.targetId);
-      }
-      if (e.targetType === TARGETTYPE_FLAG) {trace.flagEvents += 1;}
-      if (e.eventType === TargetEventType.Spawned && e.targetType >= TARGETTYPE_PICKUP_BASE) {
-        trace.pickupSpawns.add(e.targetId);
-      }
-    }
+    for (const e of tgt) {noteTargetEvent(trace, e);}
     for (const e of proj) {
       if (e.eventType === ProjectileEventType.Fired) {
         trace.projOrigins.set(e.projectileId, new THREE.Vector3(e.posX, e.posY, e.posZ));

@@ -939,6 +939,21 @@ function fpsCapAllows(st: LoopState, rawElapsed: number): boolean {
   return true;
 }
 
+const chainVisible = (o: THREE.Object3D): boolean => {
+  for (let p: THREE.Object3D | null = o; p; p = p.parent) {if (!p.visible) {return false;}}
+  return true;
+};
+const chainLabel = (o: THREE.Object3D): string => {
+  let chain = '';
+  let depth = 0;
+  for (let p: THREE.Object3D | null = o; p && depth < 4; p = p.parent) {chain += `${p.type}${p.name ? `(${p.name})` : ''}<`; depth += 1;}
+  return chain;
+};
+const matLabel = (o: THREE.Object3D): string => {
+  const m = (o as THREE.Mesh).material as THREE.Material | undefined;
+  return `mat=${m?.type ?? '?'} col=${(m as THREE.MeshBasicMaterial)?.color?.getHexString?.() ?? '?'}`;
+};
+
 function aimDebugAfterVeil(deps: GameLoopDeps): void {
   const ray = new THREE.Raycaster();
   let n = 0;
@@ -948,25 +963,13 @@ function aimDebugAfterVeil(deps: GameLoopDeps): void {
     const vmRay = new THREE.Raycaster();
     vmRay.setFromCamera(new THREE.Vector2(0, 0), deps.vmCamera());
     const vmHits = vmRay.intersectObjects(vmScene.children, true)
-      .filter((h): boolean => {
-        for (let p: THREE.Object3D | null = h.object; p; p = p.parent) {if (!p.visible) {return false;}}
-        return true;
-      })
+      .filter((h): boolean => chainVisible(h.object))
       .slice(0, 4)
       .map((h): string => `vm ${h.distance.toFixed(2)}m ${h.object.type}${h.object.name ? `(${h.object.name})` : ''}`);
     const hits = ray.intersectObjects(deps.sceneSetup.scene.children, true)
-      .filter((h): boolean => {
-        for (let p: THREE.Object3D | null = h.object; p; p = p.parent) {if (!p.visible) {return false;}}
-        return true;
-      })
+      .filter((h): boolean => chainVisible(h.object))
       .slice(0, 4)
-      .map((h): string => {
-        let chain = '';
-        let depth = 0;
-        for (let p: THREE.Object3D | null = h.object; p && depth < 4; p = p.parent) {chain += `${p.type}${p.name ? `(${p.name})` : ''}<`; depth += 1;}
-        const m = (h.object as THREE.Mesh).material as THREE.Material | undefined;
-        return `${h.distance.toFixed(1)}m ${chain} mat=${m?.type ?? '?'} col=${(m as THREE.MeshBasicMaterial)?.color?.getHexString?.() ?? '?'}`;
-      });
+      .map((h): string => `${h.distance.toFixed(1)}m ${chainLabel(h.object)} ${matLabel(h.object)}`);
     // Some blobs slip the ray (frustumCulled clones, skinned bounds,
     // non-mesh drawables) - census any visible object whose bounding
     // sphere contains the camera, plus whatever DOM sits at dead center.
@@ -976,17 +979,13 @@ function aimDebugAfterVeil(deps: GameLoopDeps): void {
     deps.sceneSetup.scene.traverse((o): void => {
       const g = (o as THREE.Mesh).geometry as THREE.BufferGeometry | undefined;
       if (!g) {return;}
-      for (let p: THREE.Object3D | null = o; p; p = p.parent) {if (!p.visible) {return;}}
+      if (!chainVisible(o)) {return;}
       if (!g.boundingSphere) {g.computeBoundingSphere();}
       const s = g.boundingSphere;
       if (!s) {return;}
       bs.copy(s).applyMatrix4(o.matrixWorld);
       if (bs.distanceToPoint(cam) <= 0) {
-        let chain = '';
-        let d = 0;
-        for (let p: THREE.Object3D | null = o; p && d < 4; p = p.parent) {chain += `${p.type}${p.name ? `(${p.name})` : ''}<`; d += 1;}
-        const m = (o as THREE.Mesh).material as THREE.Material | undefined;
-        containing.push(`${chain} r=${bs.radius.toFixed(1)} mat=${m?.type ?? '?'} col=${(m as THREE.MeshBasicMaterial)?.color?.getHexString?.() ?? '?'}`);
+        containing.push(`${chainLabel(o)} r=${bs.radius.toFixed(1)} ${matLabel(o)}`);
       }
     });
     const dom = document.elementsFromPoint(innerWidth / 2, innerHeight / 2)
