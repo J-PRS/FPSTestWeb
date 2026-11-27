@@ -82,48 +82,58 @@ describe('stateDebug heal-loop conformance fuzz', (): void => {
         if (batch) {nm.onSnapshot?.(batch, Date.now());}
       };
 
+      // Server joins a new player.
+      const opJoin = (): void => {
+        const id = `srv-${Math.floor(rnd() * 1e6)}`;
+        server.set(id, { id, x: rnd() * 100, y: rnd() * 50, z: rnd() * 100, health: Math.floor(rnd() * 101), isDead: rnd() < 0.1 });
+      };
+      // Server drops a player - lost playerLeft.
+      const opDrop = (ids: string[]): void => {
+        server.delete(ids[Math.floor(rnd() * ids.length)]!);
+      };
+      // Server mutates: combat drift / liveness flip.
+      const opMutate = (ids: string[]): void => {
+        const p = server.get(ids[Math.floor(rnd() * ids.length)]!)!;
+        p.health = Math.floor(rnd() * 101);
+        if (rnd() < 0.3) {p.isDead = !p.isDead;}
+        p.x += rnd() * 10 - 5; p.z += rnd() * 10 - 5;
+      };
+      // Client-side divergence lands with no edge: partial roster,
+      // stale health, ghost member.
+      const opDiverge = (ids: string[]): void => {
+        const act = rnd();
+        const clientIds = [...nm.getPlayers().keys()].filter((id): boolean => id !== nm.getLocalPlayerId());
+        if (act < 0.35 && ids.length > 0) {
+          const miss = ids[Math.floor(rnd() * ids.length)]!;
+          nm.getPlayers().delete(miss); // join edge never arrived
+        } else if (act < 0.7 && clientIds.length > 0) {
+          const cid = clientIds[Math.floor(rnd() * clientIds.length)]!;
+          const cp = nm.getPlayers().get(cid)!;
+          cp.health = Math.max(0, cp.health - Math.floor(rnd() * 40) - 5);
+        } else {
+          const ghost = `ghost-${Math.floor(rnd() * 1e6)}`;
+          nm.upsertRemotePlayer(ghost, { position: { x: 1, y: 1, z: 1 }, health: 50, isDead: false });
+          remotePlayers.set(ghost, {} as RemotePlayer);
+        }
+      };
+      const opCheck = (): void => {
+        fireCheck();
+        if (rnd() < 0.25) {replyQueue.length = 0;} // reply lost on the wire
+        if (rnd() < 0.9) {deliver();}
+        else if (replyQueue.length > 1) { // reorder: later reply lands first
+          const last = replyQueue.pop()!;
+          nm.onSnapshot?.(last, Date.now());
+        }
+      };
+
       for (let op = 0; op < 150; op += 1) {
         const roll = rnd();
         const ids = [...server.keys()];
-        if (roll < 0.3 || ids.length === 0) {
-          // Server joins a new player.
-          const id = `srv-${Math.floor(rnd() * 1e6)}`;
-          server.set(id, { id, x: rnd() * 100, y: rnd() * 50, z: rnd() * 100, health: Math.floor(rnd() * 101), isDead: rnd() < 0.1 });
-        } else if (roll < 0.5) {
-          // Server drops a player - lost playerLeft.
-          server.delete(ids[Math.floor(rnd() * ids.length)]!);
-        } else if (roll < 0.7) {
-          // Server mutates: combat drift / liveness flip.
-          const p = server.get(ids[Math.floor(rnd() * ids.length)]!)!;
-          p.health = Math.floor(rnd() * 101);
-          if (rnd() < 0.3) {p.isDead = !p.isDead;}
-          p.x += rnd() * 10 - 5; p.z += rnd() * 10 - 5;
-        } else if (roll < 0.85) {
-          // Client-side divergence lands with no edge: partial roster,
-          // stale health, ghost member.
-          const act = rnd();
-          const clientIds = [...nm.getPlayers().keys()].filter((id): boolean => id !== nm.getLocalPlayerId());
-          if (act < 0.35 && ids.length > 0) {
-            const miss = ids[Math.floor(rnd() * ids.length)]!;
-            nm.getPlayers().delete(miss); // join edge never arrived
-          } else if (act < 0.7 && clientIds.length > 0) {
-            const cid = clientIds[Math.floor(rnd() * clientIds.length)]!;
-            const cp = nm.getPlayers().get(cid)!;
-            cp.health = Math.max(0, cp.health - Math.floor(rnd() * 40) - 5);
-          } else {
-            const ghost = `ghost-${Math.floor(rnd() * 1e6)}`;
-            nm.upsertRemotePlayer(ghost, { position: { x: 1, y: 1, z: 1 }, health: 50, isDead: false });
-            remotePlayers.set(ghost, {} as RemotePlayer);
-          }
-        } else if (roll < 0.95) {
-          fireCheck();
-          if (rnd() < 0.25) {replyQueue.length = 0;} // reply lost on the wire
-          if (rnd() < 0.9) {deliver();}
-          else if (replyQueue.length > 1) { // reorder: later reply lands first
-            const last = replyQueue.pop()!;
-            nm.onSnapshot?.(last, Date.now());
-          }
-        }
+        if (roll < 0.3 || ids.length === 0) {opJoin();}
+        else if (roll < 0.5) {opDrop(ids);}
+        else if (roll < 0.7) {opMutate(ids);}
+        else if (roll < 0.85) {opDiverge(ids);}
+        else if (roll < 0.95) {opCheck();}
         // Cooldown breathing - the 5s gate is part of the loop under test.
         vi.advanceTimersByTime(Math.floor(rnd() * 6000));
       }
