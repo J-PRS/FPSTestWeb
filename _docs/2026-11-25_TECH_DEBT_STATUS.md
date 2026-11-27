@@ -190,3 +190,28 @@ Remaining census (npx oxlint src | grep -c warning = 41):
 - singles: makeConfig, wireIn, p2p/host, endpoints, speciesKit, netMelee + long tail
 Pattern proven tonight: wholesale module split with re-export shim (terrainFrag,
 ballmats) clears file-length with zero caller changes.
+
+## 2026-11-28 midnight addendum - census 15, the structural floor
+
+Burned since the late-night addendum: endpoints pickHost, vertexAO GLSL hoist,
+netMelee table-driven seedReplicaState, weaponsGeoBallistic mkBolt split,
+implosion spawnInrushLayers, speciesKit victim/reach gates, loopPerf
+computeExpensiveOff, makeConfig defaults-spread collapse (a genuine
+simplification - the ?? chain was redundant with the trailing ...rest),
+wireIn resetRoomEpoch, p2p/host echoVitals, pvCam dt drop (never passed),
+PlayerModel promise-nesting x4 (async IIFE + rearmAfterBake), main.ts
+promise-nesting x3 (postDemoSave moved to demoStream), test describe-splits
+x5. Suite 803/803 green throughout.
+
+Remaining 15, all judgment/heavy - no mechanical wins left:
+- import cycles x3 (combat.ts x2, impact/projectiles) - architectural, map the cycle first
+- Player.update complexity 38 - the per-frame boss, hot-path constraint applies
+- createRenderer 217 lines - deeply stateful closures, genuine restructuring
+- lobbyPanel buildLobbyPanel 344 - per-tab pages share the toggle-cluster mutable state
+- clipFeed startClipFeed 321 - feed logic restructure
+- file-length x3: main 1111, gunlab 1242 (needs ~600 lines out), maplab 1208 + paintRail 236/21
+- PlayerVisuals pickAnimState 7 params - hot path, object grouping allocates per frame;
+  bitflags would be a style regression. Verdict: accept as a documented exception.
+- rosterFuzz complexity 18 - fuzz op-dispatch is branch-dense by nature; oxlint counts
+  closure branches toward the parent so only module-level ctx-passing handlers would
+  clear it, and that is a readability regression for a test. Verdict: accept.
