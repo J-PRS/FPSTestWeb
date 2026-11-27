@@ -352,35 +352,40 @@ let remoteProjectilesFloodWarned = 0;
  *  over a flat flyer's fuse (the traj-outlier class). The echo's
  *  pos/vel IS the server's spawn state; project it forward by the
  *  server shell's age (~replica age minus claim transit). */
-function reanchorToEcho(deps: NetDeps, nm: NetCtx['nm'], lp: Projectile, a: CreateArgs): void {
-  const { position, velocity, srvAge, srvT } = a;
-  if (!position || !velocity
-      || !Number.isFinite(position.x + position.y + position.z + velocity.x + velocity.y + velocity.z)) {return;}
-  // Exact server age on the echo beats the ping estimate - the wire
-  // now carries it; + (serverNow - srvT) measures the echo's own
-  // queue delay so a stalled create can't reset the clock backward
-  // (the traj-epoch starvation class). Fall back to the transit
-  // estimate on old peers.
-  // The bound shell is OUR prediction: lp.age is the exact time since
-  // the trigger pull in real time, and the server's fast-forwarded
-  // shell is the same logical age by construction (birth window rewind
-  // = ff window). The clock-synced (serverNow - srvT) estimator injected
-  // the uplink clock bias straight into the reanchor as a visual jump
-  // (sa-a +20-60ms epoch error = meters of along-arc splice at speed) -
-  // the painted age needs no clock agreement at all while it agrees.
-  // But when the server's measured uplink overshoots on one claim
-  // (clock-bias residual), the server shell is genuinely OLDER than
-  // the prediction: the position snap absorbs the gap while lp.age
-  // never resyncs, and the skew persists to destroy (traj-epoch, sa
-  // 1.1 vs age 0.3). Beyond estimator noise the wire is law - adopt
-  // the authority's clock so fuse timing and the destroy-time probe
-  // agree with the server, error and all. Inside the noise band the
-  // smooth prediction clock stays the driver.
+/** Exact server age on the echo beats the ping estimate - the wire
+ *  now carries it; + (serverNow - srvT) measures the echo's own
+ *  queue delay so a stalled create can't reset the clock backward
+ *  (the traj-epoch starvation class). Fall back to the transit
+ *  estimate on old peers.
+ *  The bound shell is OUR prediction: lp.age is the exact time since
+ *  the trigger pull in real time, and the server's fast-forwarded
+ *  shell is the same logical age by construction (birth window rewind
+ *  = ff window). The clock-synced (serverNow - srvT) estimator injected
+ *  the uplink clock bias straight into the reanchor as a visual jump
+ *  (sa-a +20-60ms epoch error = meters of along-arc splice at speed) -
+ *  the painted age needs no clock agreement at all while it agrees.
+ *  But when the server's measured uplink overshoots on one claim
+ *  (clock-bias residual), the server shell is genuinely OLDER than
+ *  the prediction: the position snap absorbs the gap while lp.age
+ *  never resyncs, and the skew persists to destroy (traj-epoch, sa
+ *  1.1 vs age 0.3). Beyond estimator noise the wire is law - adopt
+ *  the authority's clock so fuse timing and the destroy-time probe
+ *  agree with the server, error and all. Inside the noise band the
+ *  smooth prediction clock stays the driver. */
+function echoExactAge(nm: NetCtx['nm'], lp: Projectile, srvAge: number | undefined, srvT: number | undefined): number {
   const serverNow = nm().serverNowMs?.();
   const echoAge = srvAge !== undefined && srvT !== undefined && serverNow !== undefined
     ? srvAge + Math.max(0, (serverNow - srvT) / 1000)
     : undefined;
-  const exactAge = echoAge !== undefined && Math.abs(echoAge - lp.age) > 0.3 ? echoAge : lp.age;
+  return echoAge !== undefined && Math.abs(echoAge - lp.age) > 0.3 ? echoAge : lp.age;
+}
+
+function reanchorToEcho(deps: NetDeps, nm: NetCtx['nm'], lp: Projectile, a: CreateArgs): void {
+  const { position, velocity, srvAge, srvT } = a;
+  if (!position || !velocity
+      || !Number.isFinite(position.x + position.y + position.z + velocity.x + velocity.y + velocity.z)) {return;}
+  // Age resolution lives in echoExactAge - the wire-age essay is there.
+  const exactAge = echoExactAge(nm, lp, srvAge, srvT);
   // Birth-divergence probe: pre-reanchor vel vs echo vel is the velocity
   // mismatch the authority adopted (aim x speed + inherit composition);
   // the post-reanchor renderOffset length is how far the server birth
@@ -666,6 +671,17 @@ function createdEarlyOut(deps: NetDeps, nm: NetCtx['nm'], remoteProjectiles: Map
 /** Wire create for a remote shell: spawn gates, cosmetic-class early
  *  out, replica construction (underground lift, sweep/class hooks,
  *  epoch splice), then the death/demo/audio tail. */
+/** Underground spawn: a wire origin already below the heightmap can
+ *  never "cross" terrain in the replica sweep - it tunnels forever.
+ *  Seat it one radius above the surface (same lift bounceOffField
+ *  gives after a real bounce) so the arc resumes above ground. */
+function seatAboveTerrain(deps: NetDeps, cfg: Projectile['config'], origin: THREE.Vector3, remoteProjectile: Projectile): void {
+  const terr = deps.lazyTerrain();
+  if (!terr) {return;}
+  const floor = terr.getHeight(origin.x, origin.z) + (cfg.bodyRadius ?? 0.2) + 0.05;
+  if (origin.y < floor) {origin.y = floor; remoteProjectile.pos.y = floor;}
+}
+
 function handleProjectileCreated(deps: NetDeps, nm: NetCtx['nm'], remoteProjectiles: Map<string, Projectile>, a: CreateArgs): void {
   const { projectileId, ownerId, position, velocity, weaponType, srvAge, srvT, variant } = a;
   if (createdEarlyOut(deps, nm, remoteProjectiles, a)) {return;}
@@ -679,15 +695,7 @@ function handleProjectileCreated(deps: NetDeps, nm: NetCtx['nm'], remoteProjecti
   if (cfg.bounces === true) {remoteProjectile.wireDriven = true;}
   if (variant !== undefined) {remoteProjectile.applyVariant(variant);}
   remoteProjectile.vel.copy(vel); // override with exact server velocity
-  // Underground spawn: a wire origin already below the heightmap can
-  // never "cross" terrain in the replica sweep - it tunnels forever.
-  // Seat it one radius above the surface (same lift bounceOffField
-  // gives after a real bounce) so the arc resumes above ground.
-  const terr = deps.lazyTerrain();
-  if (terr) {
-    const floor = terr.getHeight(origin.x, origin.z) + (cfg.bodyRadius ?? 0.2) + 0.05;
-    if (origin.y < floor) {origin.y = floor; remoteProjectile.pos.y = floor;}
-  }
+  seatAboveTerrain(deps, cfg, origin, remoteProjectile);
   remoteProjectile.isRemote = true;
   // Cosmetic body-pop needs the local body too - same lazy reads the
   // own-shell path uses (null while dead = no sweep target).
