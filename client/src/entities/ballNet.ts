@@ -226,6 +226,43 @@ export function tickNet(st: NetStatics, bag: NetBag, host: NetHost, dt: number):
   }
 }
 
+/** Divergence probe - every audited stepBall input is symmetric, yet
+ *  segments still correct 20-39m. Measures the predictor's pre-snap
+ *  distance from truth plus the replay span the stamp covers - the
+ *  delta the wire can't hide. */
+function measureSegDivergence(bag: NetBag, s: NonNullable<NetBag['sim']>, seg: NetSeg, simT: number | undefined): void {
+  const pd = Math.hypot(s.x - seg.px, s.y - seg.py, s.z - seg.pz);
+  // Stamp-lag classification: how far of pd is explained by the cursor
+  // having stepped past the stamp (flight at stamp speed over the gap),
+  // vs real replay divergence. render-blend only warns on the latter.
+  bag.foldExplained = simT !== undefined && bag.simT > simT
+    && pd <= Math.hypot(s.vx, s.vy, s.vz) * (bag.simT - simT) * 1.5 + 3;
+  // hard segments (teleport/spawn) are deliberate discontinuities - a
+  // 100m+ snap is the feature, not predictor drift. Span gate: a stamp
+  // covering seconds of stale anchor is a roster/join heal catching up
+  // (367m @ 12s reads identically to drift but means nothing about the
+  // predictor); real divergence shows on heartbeat-scale spans.
+  const spanMs = simT !== undefined && bag.simT < simT ? (simT - bag.simT) * 1000 : -1;
+  bag.segsSeen = (bag.segsSeen ?? 0) + 1;
+  bag.lastSegWallMs = performance.now();
+  probeSegDivergence(bag, s, seg, pd, spanMs);
+}
+
+/** Replay the event's banked lead on the 0.05 grid. Whole cells only: a
+ *  partial-width step leaves the cursor off the server's 0.05 grid and
+ *  phase-shifts every later contact. The remainder banks in netAcc. */
+function replayLeadCells(st: NetStatics, bag: NetBag, s: NonNullable<NetBag['sim']>,
+  field: ReturnType<NetStatics['field']>, lead: number, cells: number): void {
+  if (field && cells > 0) {
+    const tgt = s.tgtValid ? (_tgt.x = s.tx, _tgt.y = s.ty, _tgt.z = s.tz, _tgt) : null;
+    for (let i = 0; i < cells; i += 1) {
+      bag.simT += 0.05;
+      stepBall(s, 0.05, field, tgt, false, { colliders: st.colliders(), colliderIndex: st.colliderIndex() ?? undefined });
+    }
+  }
+  bag.netAcc = field && cells > 0 ? lead - cells * 0.05 : Math.min(lead, 0.5);
+}
+
 /** Wire-ordering guard - anchors only move forward. The stamp is compared
  *  against the leg START (legT0), not the sim cursor: enraged replay
  *  steps bag.simT toward estSimNow, which leads the server clock - a
@@ -323,25 +360,7 @@ export function applySeg(st: NetStatics, bag: NetBag, host: NetHost, seg: NetSeg
   if (!s) {return;}
   const {simT} = seg;
   if (isStaleSeg(bag, simT)) {return;} // older stamp - never rewind
-  // Divergence probe - every audited stepBall input is symmetric, yet
-  // segments still correct 20-39m. Measure the predictor's pre-snap
-  // distance from truth plus the replay span the stamp covers - the
-  // delta the wire can't hide.
-  const pd = Math.hypot(s.x - seg.px, s.y - seg.py, s.z - seg.pz);
-  // Stamp-lag classification: how far of pd is explained by the cursor
-  // having stepped past the stamp (flight at stamp speed over the gap),
-  // vs real replay divergence. render-blend only warns on the latter.
-  bag.foldExplained = simT !== undefined && bag.simT > simT
-    && pd <= Math.hypot(s.vx, s.vy, s.vz) * (bag.simT - simT) * 1.5 + 3;
-  // hard segments (teleport/spawn) are deliberate discontinuities - a
-  // 100m+ snap is the feature, not predictor drift. Span gate: a stamp
-  // covering seconds of stale anchor is a roster/join heal catching up
-  // (367m @ 12s reads identically to drift but means nothing about the
-  // predictor); real divergence shows on heartbeat-scale spans.
-  const spanMs = simT !== undefined && bag.simT < simT ? (simT - bag.simT) * 1000 : -1;
-  bag.segsSeen = (bag.segsSeen ?? 0) + 1;
-  bag.lastSegWallMs = performance.now();
-  probeSegDivergence(bag, s, seg, pd, spanMs);
+  measureSegDivergence(bag, s, seg, simT);
   applySegState(s, bag, seg);
   // Step the event's lead age NOW, not banked for later: banking it in
   // netAcc drained 2 cells/frame, so a ~0.5s-late stamp made the ball
@@ -360,14 +379,7 @@ export function applySeg(st: NetStatics, bag: NetBag, host: NetHost, seg: NetSeg
   // gate replay the whole stamp→now gap on the new leg instead of just
   // the banked-lead cells.
   if (simT !== undefined) {bag.simT = simT;}
-  if (field && cells > 0) {
-    const tgt = s.tgtValid ? (_tgt.x = s.tx, _tgt.y = s.ty, _tgt.z = s.tz, _tgt) : null;
-    for (let i = 0; i < cells; i += 1) {
-      bag.simT += 0.05;
-      stepBall(s, 0.05, field, tgt, false, { colliders: st.colliders(), colliderIndex: st.colliderIndex() ?? undefined });
-    }
-  }
-  bag.netAcc = field && cells > 0 ? lead - cells * 0.05 : Math.min(lead, 0.5);
+  replayLeadCells(st, bag, s, field, lead, cells);
   bag.parked = false;
   blendSegCorrection(host, s, seg);
   // Re-anchor the step tracker to post-snap truth or the next tickNet
