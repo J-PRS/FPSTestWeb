@@ -120,19 +120,44 @@ export interface RigidFoldCtx {
  *  path. */
 export function foldOneRigid(rm: THREE.Mesh, ctx: RigidFoldCtx): void {
   if (!rm.isMesh || (rm as THREE.SkinnedMesh).isSkinnedMesh || ctx.consumed.includes(rm)) {return;}
-  if (Array.isArray(rm.material)) {return;}
-  if ((rm.material as THREE.Material).userData.atlasMat === true) {return;} // atlas part handled by the skinned merge
+  const rmMats = Array.isArray(rm.material) ? rm.material : [rm.material];
+  if (!Array.isArray(rm.material) && (rm.material as THREE.Material).userData.atlasMat === true) {return;} // atlas part handled by the skinned merge
   const boneIdx = resolveBoneAnchor(rm, ctx);
   if (boneIdx === null) {return;}
-  const key = `${rm.material.uuid}|${Object.keys(rm.geometry.attributes).toSorted().join(',')}|${rm.geometry.index ? 'i' : 'n'}`;
-  const b = ctx.buckets.get(key) ?? { mat: rm.material, geos: [] };
-  const g = denormGeo(rm.geometry.clone());
+  // Multi-material parts split per material first - bot variants ship
+  // 20-40-slot rigs whose every slot was a draw call when the array
+  // material skipped the fold entirely. Pieces bucket by their own
+  // single material like any single-material rigid.
+  const pieces = rmMats.length === 1
+    ? [{ materialIndex: 0, geometry: rm.geometry }]
+    : (splitGeometryByMaterial(rm.geometry, rmMats) ?? []);
+  let folded = false;
+  for (const piece of pieces) {
+    const mat = rmMats[piece.materialIndex];
+    if (!mat || (mat.userData.atlasMat === true)) {continue;}
+    foldRigidPiece(mat, piece.geometry, rm, boneIdx, ctx);
+    folded = true;
+  }
+  if (folded) {ctx.consumed.push(rm);}
+}
+
+/** Bake one single-material rigid piece into its material bucket -
+ *  anchor-space transform, winding flip on mirrors, skin stamp. */
+function foldRigidPiece(
+  mat: THREE.Material,
+  pieceGeo: THREE.BufferGeometry,
+  rm: THREE.Mesh,
+  boneIdx: number,
+  ctx: RigidFoldCtx,
+): void {
+  const key = `${mat.uuid}|${Object.keys(pieceGeo.attributes).toSorted().join(',')}|${pieceGeo.index ? 'i' : 'n'}`;
+  const b = ctx.buckets.get(key) ?? { mat, geos: [] };
+  const g = denormGeo(pieceGeo.clone());
   g.applyMatrix4(ctx.T.copy(ctx.Ainv).multiply(rm.matrixWorld));
   if (ctx.T.determinant() < 0) {flipWinding(g);} // mirrored rigid part - flip winding like the atlas merge
   stampSkin(g, boneIdx);
   b.geos.push(g);
   ctx.buckets.set(key, b);
-  ctx.consumed.push(rm);
 }
 
 /** Bone-ancestor rule: nearest ancestor that IS a skeleton bone OR
@@ -353,6 +378,78 @@ export function vertexizeGeo(g: THREE.BufferGeometry, m: THREE.MeshStandardMater
   g.userData.tintMask = mask;
 }
 
+/** Indexed split pieces share the source attribute arrays and rebuild
+ *  only the index from the material's spans. */
+function buildIndexedSub(
+  geo0: THREE.BufferGeometry,
+  idxSrc: NonNullable<THREE.BufferAttribute['array']>,
+  spans: { start: number; count: number }[],
+): THREE.BufferGeometry {
+  const sub = new THREE.BufferGeometry();
+  for (const [name, attr] of Object.entries(geo0.attributes)) {sub.setAttribute(name, attr as THREE.BufferAttribute);}
+  const IndexCtor = idxSrc.constructor as new (arr: number[]) => NonNullable<typeof idxSrc>;
+  const indices: number[] = [];
+  for (const span of spans) {
+    for (let k = 0; k < span.count; k += 1) {indices.push(idxSrc[span.start + k]!);}
+  }
+  sub.setIndex(new THREE.BufferAttribute(new IndexCtor(indices), 1));
+  return sub;
+}
+
+/** Copy non-indexed vertex spans of every attribute into compacted
+ *  arrays on dst - component-wise reads survive interleaved sources. */
+function copyAttributeSpans(
+  srcGeo: THREE.BufferGeometry,
+  dst: THREE.BufferGeometry,
+  spans: { start: number; count: number }[],
+  total: number,
+): void {
+  for (const [name, attr0] of Object.entries(srcGeo.attributes)) {
+    const attr = attr0 as THREE.BufferAttribute;
+    const size = attr.itemSize;
+    const ArrType = (attr.array ? attr.array.constructor : Float32Array) as new (n: number) => Float32Array;
+    const arr = new ArrType(total * size);
+    let o = 0;
+    for (const span of spans) {
+      for (let v = 0; v < span.count; v += 1) {
+        const vi = span.start + v;
+        arr[o] = attr.getX(vi); o += 1;
+        if (size > 1) {arr[o] = attr.getY(vi); o += 1;}
+        if (size > 2) {arr[o] = attr.getZ(vi); o += 1;}
+        if (size > 3) {arr[o] = attr.getW(vi); o += 1;}
+      }
+    }
+    dst.setAttribute(name, new THREE.BufferAttribute(arr, size, attr.normalized));
+  }
+}
+
+/** Concatenate already-compacted piece geometries' attributes in piece
+ *  order - the reassembly half of consolidation. */
+function concatPieceAttributes(
+  pieces: { geometry: THREE.BufferGeometry }[],
+  dst: THREE.BufferGeometry,
+  attrNames: string[],
+  total: number,
+): void {
+  for (const name of attrNames) {
+    const first = pieces[0]!.geometry.getAttribute(name) as THREE.BufferAttribute;
+    const size = first.itemSize;
+    const ArrType = (first.array ? first.array.constructor : Float32Array) as new (n: number) => Float32Array;
+    const arr = new ArrType(total * size);
+    let o = 0;
+    for (const piece of pieces) {
+      const pa = piece.geometry.getAttribute(name) as THREE.BufferAttribute;
+      for (let v = 0; v < pa.count; v += 1) {
+        arr[o] = pa.getX(v); o += 1;
+        if (size > 1) {arr[o] = pa.getY(v); o += 1;}
+        if (size > 2) {arr[o] = pa.getZ(v); o += 1;}
+        if (size > 3) {arr[o] = pa.getW(v); o += 1;}
+      }
+    }
+    dst.setAttribute(name, new THREE.BufferAttribute(arr, size, first.normalized));
+  }
+}
+
 /** Split one multi-material geometry into per-material-index geometries
  *  by compacting each group's vertex spans. Every attribute rides along
  *  (position/normal/uv/skinIndex/skinWeight) keeping its source array
@@ -363,11 +460,12 @@ export function vertexizeGeo(g: THREE.BufferGeometry, m: THREE.MeshStandardMater
 export function splitGeometryByMaterial(
   geo0: THREE.BufferGeometry,
   mats: THREE.Material[],
+  remap?: number[],
 ): { materialIndex: number; geometry: THREE.BufferGeometry }[] | null {
   if (geo0.groups.length === 0) {return null;}
   const splits = new Map<number, { start: number; count: number }[]>();
   for (const g of geo0.groups) {
-    const mi = g.materialIndex ?? 0;
+    const mi = remap ? (remap[g.materialIndex ?? 0] ?? 0) : (g.materialIndex ?? 0);
     if (!mats[mi]) {continue;}
     const arr = splits.get(mi) ?? [];
     arr.push({ start: g.start, count: g.count });
@@ -379,35 +477,134 @@ export function splitGeometryByMaterial(
   for (const [mi, spans] of splits) {
     const sub = new THREE.BufferGeometry();
     if (idxSrc) {
-      for (const [name, attr] of Object.entries(geo0.attributes)) {sub.setAttribute(name, attr as THREE.BufferAttribute);}
-      const IndexCtor = idxSrc.constructor as new (arr: number[]) => NonNullable<typeof idxSrc>;
-      const indices: number[] = [];
-      for (const span of spans) {
-        for (let k = 0; k < span.count; k += 1) {indices.push(idxSrc[span.start + k]!);}
-      }
-      sub.setIndex(new THREE.BufferAttribute(new IndexCtor(indices), 1));
+      out.push({ materialIndex: mi, geometry: buildIndexedSub(geo0, idxSrc, spans) });
+      continue;
     } else {
       let total = 0;
       for (const sp of spans) {total += sp.count;}
-      for (const [name, attr0] of Object.entries(geo0.attributes)) {
-        const attr = attr0 as THREE.BufferAttribute;
-        const size = attr.itemSize;
-        const ArrType = (attr.array ? attr.array.constructor : Float32Array) as new (n: number) => Float32Array;
-        const arr = new ArrType(total * size);
-        let o = 0;
-        for (const span of spans) {
-          for (let v = 0; v < span.count; v += 1) {
-            const vi = span.start + v;
-            arr[o] = attr.getX(vi); o += 1;
-            if (size > 1) {arr[o] = attr.getY(vi); o += 1;}
-            if (size > 2) {arr[o] = attr.getZ(vi); o += 1;}
-            if (size > 3) {arr[o] = attr.getW(vi); o += 1;}
-          }
-        }
-        sub.setAttribute(name, new THREE.BufferAttribute(arr, size, attr.normalized));
-      }
+      copyAttributeSpans(geo0, sub, spans, total);
     }
     out.push({ materialIndex: mi, geometry: sub });
   }
   return out;
+}
+
+/** Consolidate one multi-material geometry's groups by material: vertex
+ *  spans reorder so each DISTINCT material index holds one contiguous
+ *  group, and the material array dedupes to match. A 24-slot hull part
+ *  with 4 real materials drops from 24 draw calls to 4 without touching
+ *  the scene graph, skeleton binding, or bone anchors - pure geometry
+ *  rewrite, valid for skinned and rigid parts alike. Returns null when
+ *  there is nothing to consolidate. Input geometry is untouched. */
+/** Material signature for consolidation - two slots that render
+ *  identically (flat-color bots repeat the same handful of Lambert
+ *  params across dozens of exporter-sharded slots) merge into one. */
+function consolidateMatKey(m: THREE.Material): string {
+  const std = m as THREE.MeshStandardMaterial;
+  return [
+    m.type,
+    std.color ? std.color.getHexString() : '-',
+    std.emissive ? std.emissive.getHexString() : '-',
+    std.map ? std.map.uuid : '-',
+    String(std.roughness ?? ''), String(std.metalness ?? ''),
+    String(m.side), m.transparent ? 't' : 'o', String(m.opacity),
+  ].join('|');
+}
+
+export function consolidateGeometryByMaterial(
+  geo0: THREE.BufferGeometry,
+  mats: THREE.Material[],
+): { geometry: THREE.BufferGeometry; materials: THREE.Material[] } | null {
+  const canonMats: THREE.Material[] = [];
+  const canonIdx = new Map<string, number>();
+  const remap = mats.map((m): number => {
+    const key = consolidateMatKey(m);
+    const hit = canonIdx.get(key);
+    if (hit !== undefined) {return hit;}
+    canonIdx.set(key, canonMats.length);
+    canonMats.push(m);
+    return canonMats.length - 1;
+  });
+  const pieces = splitGeometryByMaterial(geo0, canonMats, remap);
+  if (!pieces || pieces.length >= mats.length) {return null;}
+  // Reassemble the pieces in material order into one geometry with one
+  // group per piece. Non-indexed path: compacted arrays concatenate
+  // directly; indexed keeps the share-attributes + rebuilt-index shape.
+  const out = new THREE.BufferGeometry();
+  const outMats: THREE.Material[] = [];
+  const groups: { start: number; count: number; materialIndex: number }[] = [];
+  const idxSrc = geo0.index ? geo0.index.array : null;
+  if (idxSrc) {
+    for (const [name, attr] of Object.entries(geo0.attributes)) {out.setAttribute(name, attr as THREE.BufferAttribute);}
+    const IndexCtor = idxSrc.constructor as new (arr: number[]) => NonNullable<typeof idxSrc>;
+    const indices: number[] = [];
+    for (const piece of pieces) {
+      const src = piece.geometry.index!;
+      const start = indices.length;
+      for (let k = 0; k < src.count; k += 1) {indices.push(src.array[k]!);}
+      groups.push({ start, count: src.count, materialIndex: outMats.length });
+      outMats.push(canonMats[piece.materialIndex]!);
+    }
+    out.setIndex(new THREE.BufferAttribute(new IndexCtor(indices), 1));
+  } else {
+    let total = 0;
+    for (const piece of pieces) {total += piece.geometry.attributes.position!.count;}
+    concatPieceAttributes(pieces, out, Object.keys(geo0.attributes), total);
+    let start = 0;
+    for (const piece of pieces) {
+      const {count} = piece.geometry.attributes.position!;
+      groups.push({ start, count, materialIndex: outMats.length });
+      outMats.push(canonMats[piece.materialIndex]!);
+      start += count;
+    }
+  }
+  out.groups = groups;
+  return { geometry: out, materials: outMats };
+}
+
+/** In-place consolidation of one multi-material mesh - see
+ *  consolidateGeometryByMaterial. Single-material outcomes collapse the
+ *  array to one material so downstream merge logic can bucket it. */
+export function consolidateMultiMaterialMesh(m: THREE.Mesh): void {
+  if (!m.isMesh || !Array.isArray(m.material)) {return;}
+  const con = consolidateGeometryByMaterial(m.geometry, m.material);
+  if (!con) {return;}
+  m.geometry = con.geometry;
+  m.material = con.materials.length === 1 ? con.materials[0]! : con.materials;
+  if ((m as THREE.SkinnedMesh).isSkinnedMesh) {cheapSkinnedBounds(m as THREE.SkinnedMesh);}
+}
+
+/** Expand multi-material skinned parts into single-material siblings so
+ *  mergeKey can bucket them - returns the expanded array, or null when
+ *  nothing needed expanding. Pieces share skeleton/bind/transform;
+ *  baseGeo-carrying parts keep the whole-mesh path since their LOD remap
+ *  is keyed on the unsplit geometry. */
+export function expandMultiMaterialSkinnedParts(parts: THREE.SkinnedMesh[]): THREE.SkinnedMesh[] | null {
+  const out: THREE.SkinnedMesh[] = [];
+  let changed = false;
+  for (const sm of parts) {
+    const mats = Array.isArray(sm.material) ? sm.material : null;
+    if (!mats || sm.userData.baseGeo) {out.push(sm); continue;}
+    const pieces = splitGeometryByMaterial(sm.geometry, mats);
+    if (!pieces || pieces.length < 2) {out.push(sm); continue;}
+    for (const piece of pieces) {
+      const mat = mats[piece.materialIndex];
+      if (!mat) {continue;}
+      const sub = new THREE.SkinnedMesh(piece.geometry, mat);
+      sub.name = `${sm.name}:mat${piece.materialIndex}`;
+      sub.bind(sm.skeleton, sm.bindMatrix.clone());
+      sub.castShadow = sm.castShadow;
+      sub.receiveShadow = sm.receiveShadow;
+      sub.frustumCulled = sm.frustumCulled;
+      sub.position.copy(sm.position);
+      sub.quaternion.copy(sm.quaternion);
+      sub.scale.copy(sm.scale);
+      cheapSkinnedBounds(sub);
+      sm.parent?.add(sub);
+      out.push(sub);
+    }
+    sm.removeFromParent();
+    changed = true;
+  }
+  return changed ? out : null;
 }

@@ -24,7 +24,7 @@ import { PlayerModelLod, smoothShade } from './playerModelLod.js';
 import { PlayerMats, patchRimMat } from './playerMats.js';
 import { PoseControl } from './playerPose.js';
 import { bakeVertexAO, enhanceWeaponMaterial } from '../effects/vertexAO.js';
-import { denormGeo, cheapSkinnedBounds, resolveMergeScope, foldOneRigid, mirrorFlip, bakeBodyAO, tintGeo, rebuildTintAttrs, planBucketMerge, mergeKey, pickAtlasMaterial, pinSheetTextures, isGripBoneR, isGripBoneL, logModelBox, makeAtlasMat, vertexizeGeo, ATLAS_BLACK, ATLAS_BLACK_LIT } from './playerModelMerge.js';
+import { denormGeo, cheapSkinnedBounds, resolveMergeScope, foldOneRigid, mirrorFlip, bakeBodyAO, tintGeo, rebuildTintAttrs, planBucketMerge, mergeKey, pickAtlasMaterial, pinSheetTextures, consolidateMultiMaterialMesh, expandMultiMaterialSkinnedParts, isGripBoneR, isGripBoneL, logModelBox, makeAtlasMat, vertexizeGeo, ATLAS_BLACK, ATLAS_BLACK_LIT } from './playerModelMerge.js';
 import { WeaponType } from '../../../shared/weapons.js';
 export { ATLAS_BLACK } from './playerModelMerge.js';
 const logger = new ChildLogger('PlayerModel');
@@ -443,6 +443,7 @@ export class PlayerModel {
     // Enable shadow casting + grab aim/attachment bones
     this.model.traverse((child): void => this.prepareChild(child));
     performance.mark(`load:setup:prep:${this.variant}`);
+    this.consolidateMultiMaterialParts();
     this.shareDrivenSkeleton(gltf.animations);
     this.unifySkeletons();
     performance.mark(`load:setup:skeleton:${this.variant}`);
@@ -821,7 +822,20 @@ export class PlayerModel {
     return out;
   }
 
+  private consolidateMultiMaterialParts(): void {
+    if (!this.model) {return;}
+    this.model.traverse((o): void => { consolidateMultiMaterialMesh(o as THREE.Mesh); });
+  }
+
+  private expandMultiMaterialSkinned(): void {
+    const expanded = expandMultiMaterialSkinnedParts(this.skinnedMeshes);
+    if (!expanded) {return;}
+    this.skinnedMeshes.length = 0;
+    this.skinnedMeshes.push(...expanded);
+  }
+
   private mergeSkinnedParts(): void {
+    this.expandMultiMaterialSkinned();
     const parts = this.skinnedMeshes;
     if (parts.length < 2) {return;}
     const buckets = new Map<string, THREE.SkinnedMesh[]>();

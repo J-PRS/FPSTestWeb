@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { consolidateGeometryByMaterial } from './playerModelMerge.js';
 import { WeaponType } from '../../../shared/weapons.js';
 import { MODEL_BUILDERS } from './viewmodel/weaponsGeo.js';
 import { mkChaingun } from './viewmodel/weaponsGeoBallistic.js';
@@ -81,7 +82,13 @@ export function handWeaponGeo(wt: number): HandWeaponModel | undefined {
   const box = merged.boundingBox!;
   merged.translate(-(box.min.x + box.max.x) / 2, -(box.min.y + box.max.y) / 2, -box.min.z - 0.2);
   merged.computeBoundingSphere();
-  const out = { geo: merged, mats };
+  // Parts repeat the shared palette (bodyMat/darkMat/glow) across dozens
+  // of exporter-sharded groups - 19 slots with ~4 distinct materials was
+  // 19 draw calls per visible remote, doubled by the shadow pass.
+  // Consolidation reorders groups so each distinct material holds one
+  // contiguous run; the weapon drops to its real material count.
+  const con = consolidateGeometryByMaterial(merged, mats);
+  const out = con ? { geo: con.geometry, mats: con.materials } : { geo: merged, mats };
   cache.set(id, out);
   return out;
 }
