@@ -26,8 +26,10 @@ const PICKUP_TTL_S = 60; // dropped loot decays - no infinite accumulation
 const MAX_PICKUPS = 64;  // cap so a ball-farm can't flood the room
 const NUG_FRICTION = NUG_TUMBLE.friction;
 
+type PickupEnt = { id: number; pos: Vec3; ttl: number; kind: PickupKind; val: number; vel: Vec3; armT: number; tacc: number; lockTeam?: string; lockUntil?: number };
+
 export class RoomPickups {
-  private pickups = new Map<number, { id: number; pos: Vec3; ttl: number; kind: PickupKind; val: number; vel: Vec3; armT: number; tacc: number; lockTeam?: string; lockUntil?: number }>();
+  private pickups = new Map<number, PickupEnt>();
   private nextId = 1;
   /** Last-tick positions for the sweep - a capper crosses the grab ring
    *  between two 20Hz frames at speed; same swept-capsule rule flags use,
@@ -136,41 +138,9 @@ export class RoomPickups {
     this.room.broadcast(verbPayload(WORLD_MODEL.pickup!, 'gone', 'id', id, { by }) as ServerMessage);
   }
 
-  tick(dt: number): void {
-    if (this.pickups.size === 0) {
-      // Stale sweep anchors would span idle time - a fresh nugget must
-      // start each segment from the current frame, not an hour-old spot.
-      if (this.prevPos.size > 0) {this.prevPos.clear();}
-      return;
-    }
-    const players = this.room.players.getAllPlayers(); // live map - re-iterated, no roster copy per tick
-    // 10Hz grab pass: prevPos snapshots only on grab ticks, so the swept
-    // segment still covers the full elapsed window - the skipped tick
-    // costs ≤50ms on the pickup edge, not a missed grab. Halves the
-    // pickups×players pair cost (a cpuprofile line under nugget load).
-    const grabNow = (this.room.tickSeq & 1) === 0;
-    // Per-tick swept-segment table - each player's path + reach factor is
-    // pickup-independent; the inner loop was recomputing both once per
-    // (pickup × player) pair.
-    const segs: { pl: PlayerState; ax: number; ay: number; az: number; abx: number; aby: number; abz: number; len2: number; mx: number; my: number; mz: number; half: number; radMul: number }[] = [];
-    const grabNowS = grabNow ? simNow() / 1000 : 0;
-    if (grabNow) {
-    for (const pl of players.values()) {
-      if (pl.isDead) {continue;}
-      const a = this.prevPos.get(pl.id) ?? pl.position;
-      const b = pl.position;
-      const abx = b.x - a.x, aby = b.y - a.y, abz = b.z - a.z;
-      const half = Math.hypot(abx, aby, abz) / 2;
-      segs.push({ pl, ax: a.x, ay: a.y, az: a.z, abx, aby, abz,
-        len2: abx * abx + aby * aby + abz * abz,
-        mx: a.x + abx / 2, my: a.y + aby / 2, mz: a.z + abz / 2,
-        half, radMul: perkMods(pl.perk).pickupRadius });
-    }
-    }
-    for (const p of this.pickups.values()) {
-      // Headhunt tokens ARE the score - decaying them starves the win
-      // condition. Loot (gems/powerups) keeps the 60s decay.
-      if (p.kind !== 'token') {p.ttl -= dt;}
+  /** Tumble integration + settle detection - extracted from tick: the
+   *  fixed-50ms-cell physics mirror (Nugget.serverTumble rides the same grid). */
+  private stepTumble(p: PickupEnt, dt: number): void {
       if (p.vel.x !== 0 || p.vel.z !== 0 || p.vel.y !== 0) {
         // Fixed 50ms cells - the client mirror (Nugget.serverTumble)
         // steps the same grid, so friction bleed composes identically.
@@ -216,6 +186,44 @@ export class RoomPickups {
           }
         }
       }
+  }
+
+  tick(dt: number): void {
+    if (this.pickups.size === 0) {
+      // Stale sweep anchors would span idle time - a fresh nugget must
+      // start each segment from the current frame, not an hour-old spot.
+      if (this.prevPos.size > 0) {this.prevPos.clear();}
+      return;
+    }
+    const players = this.room.players.getAllPlayers(); // live map - re-iterated, no roster copy per tick
+    // 10Hz grab pass: prevPos snapshots only on grab ticks, so the swept
+    // segment still covers the full elapsed window - the skipped tick
+    // costs ≤50ms on the pickup edge, not a missed grab. Halves the
+    // pickups×players pair cost (a cpuprofile line under nugget load).
+    const grabNow = (this.room.tickSeq & 1) === 0;
+    // Per-tick swept-segment table - each player's path + reach factor is
+    // pickup-independent; the inner loop was recomputing both once per
+    // (pickup × player) pair.
+    const segs: { pl: PlayerState; ax: number; ay: number; az: number; abx: number; aby: number; abz: number; len2: number; mx: number; my: number; mz: number; half: number; radMul: number }[] = [];
+    const grabNowS = grabNow ? simNow() / 1000 : 0;
+    if (grabNow) {
+    for (const pl of players.values()) {
+      if (pl.isDead) {continue;}
+      const a = this.prevPos.get(pl.id) ?? pl.position;
+      const b = pl.position;
+      const abx = b.x - a.x, aby = b.y - a.y, abz = b.z - a.z;
+      const half = Math.hypot(abx, aby, abz) / 2;
+      segs.push({ pl, ax: a.x, ay: a.y, az: a.z, abx, aby, abz,
+        len2: abx * abx + aby * aby + abz * abz,
+        mx: a.x + abx / 2, my: a.y + aby / 2, mz: a.z + abz / 2,
+        half, radMul: perkMods(pl.perk).pickupRadius });
+    }
+    }
+    for (const p of this.pickups.values()) {
+      // Headhunt tokens ARE the score - decaying them starves the win
+      // condition. Loot (gems/powerups) keeps the 60s decay.
+      if (p.kind !== 'token') {p.ttl -= dt;}
+      this.stepTumble(p, dt);
       if (p.ttl <= 0) {
         this.remove(p.id, null);
         weaponStats.recordPickup(this.room.mode, p.kind, 'decayed');
