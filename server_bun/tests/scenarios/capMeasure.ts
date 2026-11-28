@@ -108,7 +108,14 @@ export function measureCap(
   // stays bounded, but a pathological think loop inside step() is not.
   // Sweeps bail at ~3x the expected wall time instead of hanging.
   const t0 = Date.now();
-  const wallBudget = simBudgetS * 800;
+  // Adaptive wall watchdog: the fixed simBudgetS*800 budget assumed
+  // <=40ms/tick, so a loaded machine (parallel bun-test files, probes)
+  // truncated the sim before the capper finished - caps=0 failures that
+  // reproduce across ALL commits, pure environment noise. Calibrate on
+  // the first 100 ticks: budget = 3x extrapolated cost, floor 30s. Still
+  // catches a pathological think loop (total time blows past 3x) but is
+  // immune to machine speed.
+  let wallBudget = simBudgetS * 800;
   let carrying = false;
   let lastAliveT = 0;
   let lastPos: PlayerState['position'] | null = null;
@@ -142,6 +149,10 @@ export function measureCap(
   for (let i = 0; i < simBudgetS * 20 && stat.caps === 0; i++) {
     if (Date.now() - t0 > wallBudget) {break;}
     step(room, 1, dt);
+    if (i === 100) {
+      const perTick = (Date.now() - t0) / 100;
+      wallBudget = Math.max(30000, simBudgetS * 20 * perTick * 3);
+    }
     simT += dt;
     const bravoFlag = room.flags!.flags.get('bravo')!;
     if (capper.isDead) {
