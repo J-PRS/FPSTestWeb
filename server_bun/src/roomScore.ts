@@ -121,6 +121,52 @@ export class RoomScore {
 
   /** Kill hook from the damage funnel: flag drop in every mode, frag
    *  points in FFA rooms. 'environment' shooters score nothing. */
+
+  /** Corpse loot - offline drops 3 nuggets on every team-mode death
+   *  ("kills feed the economy"); the wire must match or hosted rooms
+   *  starve on maps without creature pops. Runs before the shooter
+   *  checks: environment/self kills leave loot too, same as offline.
+   *  tdm keeps its single kill-confirm tag; other team modes scatter
+   *  gems (belt income + heal - they only bank points where
+   *  modeSpec.gems says so). */
+  private scatterCorpseLoot(corpse: PlayerState): void {
+    if (!this.h.modeSpec?.teams) {return;}
+
+    if (this.h.mode === 'tdm') {
+      // Kill-confirmed: ANY team grabs the tag for the point - 
+      // deny by touching it first.
+      this.h.pickups?.spawn(corpse.position, 'tag', { vel: { x: corpse.velocity.x * 0.5, y: corpse.velocity.y * 0.5, z: corpse.velocity.z * 0.5 } });
+      this.h.influence.splat(corpse.position, 'opportunity', 0.5);
+    } else if (this.h.mode === 'headhunt') {
+      // Every held token comes back out plus one corpse bounty - 
+      // base-3 coins, so a 10-hoard scatters 9+1+1 (blue + two
+      // whites), not eleven singles. Killing a hoarder swings the
+      // live scoreboard in one burst - the mode's whole point.
+      const coins = decomposeTokens(corpse.heldTokens + 1);
+      this.setHeld(corpse, 0);
+      // FPS_HH_REGRAB_LOCK_S (experiment): the victim's own team can't
+      // regrab its scatter for N sim-seconds - breaks the
+      // die-at-home-recycle loop the hhEvo ladder exposed. 0 = off.
+      const lockS = Number(process.env.FPS_HH_REGRAB_LOCK_S ?? 0);
+      for (const val of coins) {
+        this.h.pickups?.spawn({
+          x: corpse.position.x + (this.h.rng() - 0.5) * 3,
+          y: corpse.position.y,
+          z: corpse.position.z + (this.h.rng() - 0.5) * 3,
+        }, 'token', { val, lockTeam: lockS > 0 ? corpse.team : undefined, lockS, vel: { x: corpse.velocity.x * 0.5, y: corpse.velocity.y * 0.5, z: corpse.velocity.z * 0.5 } });
+      }
+      this.h.influence.splat(corpse.position, 'opportunity', 0.5);
+    } else {
+      for (let i = 0; i < 3; i += 1) {
+        this.h.pickups?.spawn({
+          x: corpse.position.x + (this.h.rng() - 0.5) * 3,
+          y: corpse.position.y,
+          z: corpse.position.z + (this.h.rng() - 0.5) * 3,
+        }, 'gem', { vel: { x: corpse.velocity.x * 0.5, y: corpse.velocity.y * 0.5, z: corpse.velocity.z * 0.5 } });
+      }
+    }
+  }
+
   onKill(targetId: string, shooterId: string): void {
     this.h.flagCarrierDied(targetId);
     this.h.deployables.clearOwner(targetId);
@@ -135,41 +181,7 @@ export class RoomScore {
     // tdm keeps its single kill-confirm tag; other team modes scatter
     // gems (belt income + heal - they only bank points where
     // modeSpec.gems says so).
-    if (spec?.teams && corpse) {
-      if (this.h.mode === 'tdm') {
-        // Kill-confirmed: ANY team grabs the tag for the point - 
-        // deny by touching it first.
-        this.h.pickups?.spawn(corpse.position, 'tag', { vel: { x: corpse.velocity.x * 0.5, y: corpse.velocity.y * 0.5, z: corpse.velocity.z * 0.5 } });
-        this.h.influence.splat(corpse.position, 'opportunity', 0.5);
-      } else if (this.h.mode === 'headhunt') {
-        // Every held token comes back out plus one corpse bounty - 
-        // base-3 coins, so a 10-hoard scatters 9+1+1 (blue + two
-        // whites), not eleven singles. Killing a hoarder swings the
-        // live scoreboard in one burst - the mode's whole point.
-        const coins = decomposeTokens(corpse.heldTokens + 1);
-        this.setHeld(corpse, 0);
-        // FPS_HH_REGRAB_LOCK_S (experiment): the victim's own team can't
-        // regrab its scatter for N sim-seconds - breaks the
-        // die-at-home-recycle loop the hhEvo ladder exposed. 0 = off.
-        const lockS = Number(process.env.FPS_HH_REGRAB_LOCK_S ?? 0);
-        for (const val of coins) {
-          this.h.pickups?.spawn({
-            x: corpse.position.x + (this.h.rng() - 0.5) * 3,
-            y: corpse.position.y,
-            z: corpse.position.z + (this.h.rng() - 0.5) * 3,
-          }, 'token', { val, lockTeam: lockS > 0 ? corpse.team : undefined, lockS, vel: { x: corpse.velocity.x * 0.5, y: corpse.velocity.y * 0.5, z: corpse.velocity.z * 0.5 } });
-        }
-        this.h.influence.splat(corpse.position, 'opportunity', 0.5);
-      } else {
-        for (let i = 0; i < 3; i += 1) {
-          this.h.pickups?.spawn({
-            x: corpse.position.x + (this.h.rng() - 0.5) * 3,
-            y: corpse.position.y,
-            z: corpse.position.z + (this.h.rng() - 0.5) * 3,
-          }, 'gem', { vel: { x: corpse.velocity.x * 0.5, y: corpse.velocity.y * 0.5, z: corpse.velocity.z * 0.5 } });
-        }
-      }
-    }
+    if (corpse) {this.scatterCorpseLoot(corpse);}
     const shooter = this.h.players.getPlayer(shooterId);
     if (!spec || !shooter) {return;}
     // Self-splash is a death, not a frag - kills/deaths still record,
