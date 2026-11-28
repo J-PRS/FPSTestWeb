@@ -387,12 +387,11 @@ math), creatureSim (barrel-facade waiver - deliberate), conquestSim,
 worldModel, ballSpawn, botDrive. Commits: 55554674, e3dbefb3, 274fccea,
 9c6ae25e.
 
-IN FLIGHT (uncommitted, zero lint, tsc clean):
-- shared/ballSim.ts: zoneLeash + stallBreak extracted from stepBall.
-  bt16/vt5 suites covering it NOW - commit when green.
-- shared/botSheep.ts: driftBase + maxedEdge + atPostOrProven methods +
-  parked/isTribesing module fns extracted from tick. NOT yet suite-covered
-  - rides the suite AFTER ballSim's commit.
+DONE since: ballSim committed 53b6d485, botSheep committed 918606b9.
+IN FLIGHT (uncommitted, zero lint, both tsc clean):
+- shared/botLoadouts.ts: flatBandPick + firstSafeWeapon + slotSkipped
+  extracted from pickBotWeapon. bt18 suite covering it NOW - commit when
+  green (needs vitest too, shared file).
 
 Remaining singles: serverAttacks botAttack 39, botLoadouts pickBotWeapon 31,
 movement applyMovement 31, botTaunts file-length 1377 (data tables interleaved

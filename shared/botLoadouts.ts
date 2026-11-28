@@ -225,6 +225,41 @@ export function adaptLoadout(lo: BotLoadout, alts: Partial<Record<LoadoutSlot, W
   return out;
 }
 
+/** No-skill fast path: hard band walls, hold-out only when the near slot
+ *  can't pay (no near gun, or an arm-gated shell that can't arm this
+ *  close) - a real gun outperforms the pistol. */
+function flatBandPick(lo: BotLoadout, dist: number): number {
+  let slotPick = lo.mid;
+  if (dist < BOT_SIDEARM_M && (lo.near === lo.side || (getWeaponStats(lo.near).armTime ?? 0) > 0)) {slotPick = lo.side;}
+  else if (dist < BOT_NEAR_M) {slotPick = lo.near;}
+  else if (dist > BOT_FAR_M) {slotPick = lo.far;}
+  return beltOut(slotPick, lo.mid);
+}
+
+/** First combat-usable non-explosive - the `nonAoeOnly` fallback when
+ *  every band score is 0, so the gate can't hand back a launcher it
+ *  was asked to holster. */
+function firstSafeWeapon(lo: BotLoadout): number {
+  for (const slot of ['side', 'near', 'mid', 'far'] as const) {
+    const w = lo[slot];
+    if (w !== WeaponType.HealBeam && w !== WeaponType.Repair && getWeaponStats(w).aoeRadius <= 0) {return w;}
+  }
+  return lo.mid;
+}
+
+/** Skip gates for one slot: healing is aimed at allies/deployables, not
+ *  drawn for a fight; nonAoeOnly holsters every blast; arming-fuse
+ *  shells in the deep dead zone sail meters past the splash ring (flat
+ *  flight under ~60% of the arm window - a mortar at 43m phases through,
+ *  thuds off, and pops 20m downrange; at standoff the second hop still
+ *  catches). */
+function slotSkipped(w: number, dist: number, nonAoeOnly: boolean): boolean {
+  if (w === WeaponType.HealBeam || w === WeaponType.Repair) {return true;}
+  const stW = getWeaponStats(w);
+  if (stW.aoeRadius > 0 && nonAoeOnly) {return true;}
+  return Boolean(stW.armTime) && stW.speed > 0 && dist / stW.speed < (stW.armTime ?? 0) * 0.6;
+}
+
 /** Range-band weapon select - shared by player and creature targets so
  *  the visible tracer reads as the kit the bot would really draw.
  *  `skill` (from the bot's matrix) lets competence bias the draw: a
@@ -235,16 +270,7 @@ export function pickBotWeapon(lo: BotLoadout, distXZ: number, dist: number, skil
   if (distXZ < BOT_MELEE_M) {return WeaponType.Melee;}
   // Heal slots never feed a combat draw - the med kit fires its beam at
   // ALLIES through the support path; picking it at an enemy is a dry pull.
-  if (!skill) {
-    let slotPick = lo.mid;
-    // Hold-out is situational: draw it at knife range only when the
-    // near slot can't pay (no near gun, or an arm-gated shell that
-    // can't arm this close) - a real gun outperforms the pistol.
-    if (dist < BOT_SIDEARM_M && (lo.near === lo.side || (getWeaponStats(lo.near).armTime ?? 0) > 0)) {slotPick = lo.side;}
-    else if (dist < BOT_NEAR_M) {slotPick = lo.near;}
-    else if (dist > BOT_FAR_M) {slotPick = lo.far;}
-    return beltOut(slotPick, lo.mid);
-  }
+  if (!skill) {return flatBandPick(lo, dist);}
   // Triangular band fit: a slot scores 1 dead-center of its range,
   // decaying to 0 one band away - then multiplied by how good the bot
   // is with that gun. Utility (right range) and skill (right weapon)
@@ -276,26 +302,15 @@ export function pickBotWeapon(lo: BotLoadout, distXZ: number, dist: number, skil
   // First combat-usable non-explosive - the `nonAoeOnly` fallback when
   // every band score is 0, so the gate can't hand back a launcher it
   // was asked to holster.
-  let safeW = lo.mid;
+  const safeW = firstSafeWeapon(lo);
   for (const slot of ['side', 'near', 'mid', 'far'] as const) {
     const w = lo[slot];
-    if (w !== WeaponType.HealBeam && w !== WeaponType.Repair && getWeaponStats(w).aoeRadius <= 0) { safeW = w; break; }
-  }
-  for (const slot of ['side', 'near', 'mid', 'far'] as const) {
-    const w = lo[slot];
-    if (w === WeaponType.HealBeam || w === WeaponType.Repair) {continue;} // healing is aimed at allies/deployables, not drawn for a fight
+    if (slotSkipped(w, dist, nonAoeOnly)) {continue;}
     // Self-splash pricing: an enemy already inside this weapon's blast
     // means the shell costs the shooter too - the cautious draw the
     // sidearm, the bold keep the launcher (a mutual splash is still a
     // play). Dist-scaled so the rule fades in as the foe closes.
     const aoe = getWeaponStats(w).aoeRadius;
-    if (aoe > 0 && nonAoeOnly) {continue;}
-    // Arming-fuse shells in the deep dead zone: flat flight under ~60%
-    // of the arm window means even a bounce-armed pop sails meters past
-    // the splash ring - a mortar at 43m phases through, thuds off, and
-    // pops 20m downrange. At standoff the second hop still catches.
-    const stW = getWeaponStats(w);
-    if (stW.armTime && stW.speed > 0 && dist / stW.speed < stW.armTime * 0.6) {continue;}
     // Floor, not a rule: band fit decays to 0 one band out, which made a
     // bot NEVER draw its best gun off-band - chaingun was un-drawable at
     // 40m despite still converting there (force-matrix band data). 0.08
