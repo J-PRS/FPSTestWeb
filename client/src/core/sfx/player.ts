@@ -269,9 +269,10 @@ export function flagCue(kind: 'taken' | 'dropped' | 'returned' | 'captured', min
     noise(0.28, 0.08, g, 'bandpass', 1400, 4200, 1.6);
     if (mine) { note(392, 0.03, 0.1, 0.15); note(523, 0.11, 0.12, 0.16); note(784, 0.21, 0.26, 0.18); }
     else { note(330, 0.03, 0.1, 0.13); note(415, 0.11, 0.12, 0.14); note(660, 0.21, 0.22, 0.15); }
-  } else { // captured
-    if (mine) { note(210, 0, 0.35, 0.3, 'sine'); note(140, 0.12, 0.4, 0.28, 'sine'); } // they scored - heavy toll
-    else { for (const [f, dt] of [[523, 0], [659, 0.08], [784, 0.16], [1047, 0.26]] as const) {note(f, dt, 0.2, 0.16);} }
+  } else if (mine) { // captured, ours - heavy toll
+    note(210, 0, 0.35, 0.3, 'sine'); note(140, 0.12, 0.4, 0.28, 'sine');
+  } else {
+    for (const [f, dt] of [[523, 0], [659, 0.08], [784, 0.16], [1047, 0.26]] as const) {note(f, dt, 0.2, 0.16);}
   }
 }
 

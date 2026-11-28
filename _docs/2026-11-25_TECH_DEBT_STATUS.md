@@ -478,3 +478,30 @@ weaponStats (4), RoomProjectiles (6), CombatHandler (3), roomSwitch/
 moveJudge/combatBlast/botSteer/structKits/mapSpec/botLines (2-3 each),
 botMpc drive 43, deployTicks+RoomDeployables import cycles, RtcServer
 PARKED. All multi-extraction bosses, no mechanical wins anywhere.
+
+## 2026-11-28 finale - the burn is complete
+
+Final state: **zero oxlint warnings repo-wide** under both configs,
+except one PARKED item (RtcServer prefer-destructuring - RTC/P2P lanes
+are parked per the 2026-11-22 transport decision).
+
+The server burn (278 warnings at open) closed in one long day:
+mechanical classes first (plusplus, destructuring, ternaries, waivers
+for codec-cursor and IEEE-exact math idioms), then the boss tail -
+fleet fetch (complexity 90, the matchmaker), botMoves hints (160, the
+worst single function), wire decodeTickFrame (54, byte-exact codec),
+botGraph fieldFor/route, movement applyMovement (split into three
+modules), solidWorld collision solve, botRoster rebalanceTeam (58),
+botHunt pickFire (65), roomDemo onBroadcast (54), botSteer (42/40),
+botLines plan (87), botDisposition pickDest (88 - the last boss),
+ServerBots tick (77) + firePhase (53) + healAlly (37) + supportNade.
+
+Total arc: client 562 -> 0, server+shared 278 -> 0, one parked.
+Every file ratchet-locked by the pre-commit hook from here.
+
+Extraction lessons ledgered in .agents/memory/corrections.md: the
+splice-order rule (splice before insert), the endmark rule (never
+span method boundaries), the gate-drop rule (when an if becomes a
+callsite the gate moves with it - caught twice in pickDest), and the
+eyeball rule (read every moved method end-to-end before validating).
+
