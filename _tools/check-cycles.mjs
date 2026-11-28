@@ -28,8 +28,11 @@ let failed = false;
 for (const t of targets) {
   const r = spawnSync('npx', ['-y', 'madge', ...t.args], { cwd: t.cwd, encoding: 'utf8', shell: true, timeout: 300000 });
   const out = (r.stdout || '') + (r.stderr || '');
+  // Zero cycles prints "No circular dependency found!" - no digits, so
+  // the Found-N regex alone parses the CLEAN state as a failure and the
+  // ratchet goes permanently red exactly when the graph is healthiest.
   const m = out.match(/Found\s+(\d+)\s+circular/i);
-  const count = m ? Number(m[1]) : null;
+  const count = m ? Number(m[1]) : (/No circular dependency found/i.test(out) ? 0 : null);
   const base = baseline[t.name];
   console.log(`[cycles] ${t.name}: ${count ?? '?'} (baseline ${base})`);
   if (count === null) { console.error(`[cycles] ${t.name}: could not parse madge output`); failed = true; continue; }
