@@ -1,3 +1,4 @@
+2026-11-28: scenario-test timeout fix - server_bun/bunfig.toml raises bun test per-test timeout 5s->30s; sim-heavy scenario suites were failing under machine load as timeouts misread as behavioral failures. Verified 584 pass 0 fail full scenario suite.
 2026-11-28  wrapAngleDelta degenerate spin - slow-burn session degradation killed
 wrapAngleDelta used iterative while-loops; face() integrates yaw without
 wrapping, so after minutes of play yaw deltas reached hundreds of radians

@@ -1,2 +1,6 @@
 [test]
 preload = ["./tests/preload.ts"]
+# Sim-heavy scenario tests legitimately exceed the 5s default when the
+# machine is loaded (2400-tick MPC rooms run ~1.4s idle); without this the
+# suite reads machine contention as behavioral failure.
+timeout = 30000
