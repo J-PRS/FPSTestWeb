@@ -236,163 +236,186 @@ export class RoomDemo {
     const v = (p: unknown): { x: number; y: number; z: number } =>
       (p ?? { x: 0, y: 0, z: 0 }) as { x: number; y: number; z: number };
     switch (msg.type) {
-      case 'playerJoined': { this.seat(m.playerId as string); break; }
-      case 'projectileCreated': {
-        const pos = v(m.position); const vel = v(m.velocity);
-        this.projectileEvents.push({
-          eventType: ProjectileEventType.Fired, timestamp: this.now,
-          posX: pos.x, posY: pos.y, posZ: pos.z,
-          velX: vel.x, velY: vel.y, velZ: vel.z,
-          projectileId: this.projId(m.projectileId as string),
-          weaponType: (m.weaponType as number) ?? 0,
-          surfaceNormalX: 0, surfaceNormalY: 0, surfaceNormalZ: 0,
-          targetId: 0, targetType: HIT_TARGET_NONE,
-          hasPeakPosition: false, peakPosX: 0, peakPosY: 0, peakPosZ: 0,
-        });
-        break;
-      }
-      case 'projectileDestroyed': {
-        const pos = v(m.position);
-        this.projectileEvents.push({
-          eventType: ProjectileEventType.Destroyed, timestamp: this.now,
-          posX: pos.x, posY: pos.y, posZ: pos.z,
-          velX: 0, velY: 0, velZ: 0,
-          projectileId: this.projId(m.projectileId as string),
-          weaponType: 0, surfaceNormalX: 0, surfaceNormalY: 0, surfaceNormalZ: 0,
-          targetId: 0, targetType: HIT_TARGET_NONE,
-          hasPeakPosition: false, peakPosX: 0, peakPosY: 0, peakPosZ: 0,
-        });
-        break;
-      }
-      case 'playerHit': {
-        // Every credited damage instance - the demodiff pairing lane
-        // (KILL-type, Hit event, victim+shooter rosterIdx like playerKill).
-        const victimIdx = this.seat(m.targetId as string);
-        const shooterIdx = m.shooterId ? this.seat(m.shooterId as string) : -1;
-        const s = this.room.moveSim.simState(m.targetId as string);
-        const pos = s?.pos ?? { x: 0, y: 0, z: 0 };
-        this.targetEvents.push({
-          eventType: TargetEventType.Hit, timestamp: this.now,
-          posX: pos.x, posY: pos.y, posZ: pos.z,
-          velX: 0, velY: 0, velZ: 0,
-          targetId: victimIdx, targetType: TARGETTYPE_KILL,
-          health: (m.damage as number) ?? 0,
-          hasPeakPosition: true, peakPosX: shooterIdx + 1, peakPosY: 0, peakPosZ: 0,
-        });
-        break;
-      }
-      case 'playerKill': {
-        const victimIdx = this.seat(m.targetId as string);
-        const shooterIdx = m.shooterId ? this.seat(m.shooterId as string) : -1;
-        const s = this.room.moveSim.simState(m.targetId as string);
-        const pos = s?.pos ?? { x: 0, y: 0, z: 0 };
-        this.targetEvents.push({
-          eventType: TargetEventType.Destroyed, timestamp: this.now,
-          posX: pos.x, posY: pos.y, posZ: pos.z,
-          velX: 0, velY: 0, velZ: 0,
-          targetId: victimIdx, targetType: TARGETTYPE_KILL,
-          health: (m.weapon as number) ?? 0,
-          hasPeakPosition: true, peakPosX: shooterIdx + 1, peakPosY: 0, peakPosZ: 0,
-        });
-        break;
-      }
-      case 'flagUpdate': {
-        for (const f of msg.flags) {
-          const id = flagDemoId(f.team === 'alpha' ? 0 : 1);
-          let code = 2;
-          if (f.state === 'home') {code = 0;}
-          else if (f.state === 'carried') {code = 1;}
-          if (this.flagLast.get(id) === code) {continue;}
-          this.flagLast.set(id, code);
-          this.targetEvents.push({
-            eventType: TargetEventType.StateChanged, timestamp: this.now,
-            posX: f.pos.x, posY: f.pos.y, posZ: f.pos.z,
-            velX: 0, velY: 0, velZ: 0,
-            targetId: id, targetType: TARGETTYPE_FLAG, health: code,
-            hasPeakPosition: true,
-            peakPosX: f.carrier ? this.seat(f.carrier) + 1 : 0, peakPosY: 0, peakPosZ: 0,
-          });
-        }
-        break;
-      }
-      case 'ballSpawn': case 'ballDie': {
-        const pos = v(m.position); const vel = v(m.velocity);
-        // ballDie's 'gone' decl carries id+pos+by - no variant. Remember
-        // it at spawn or every death orphans against its own Spawned
-        // (same lane-drift class as deployGone/pickupGone).
-        const spawned = msg.type === 'ballSpawn';
-        const id = m.id as number;
-        const type = spawned ? ((m.variant as number) ?? 0) : (this.kindTypes.get(id) ?? 0);
-        if (spawned) {this.kindTypes.set(id, type);}
-        this.targetEvents.push({
-          eventType: spawned ? TargetEventType.Spawned : TargetEventType.Destroyed,
-          timestamp: this.now, posX: pos.x, posY: pos.y, posZ: pos.z,
-          velX: vel.x, velY: vel.y, velZ: vel.z,
-          targetId: id, targetType: type,
-          health: 0, hasPeakPosition: false, peakPosX: 0, peakPosY: 0, peakPosZ: 0,
-        });
-        break;
-      }
-      case 'crawlSpawn': case 'crawlDie': {
-        const pos = v(m.position);
-        const id = creatureDemoId(m.id as number);
-        const spawned = msg.type === 'crawlSpawn';
-        const type = spawned
-          ? TARGETTYPE_CREATURE_BASE + demoSpeciesIndex((m.species as string) ?? 'crawler')
-          : this.kindTypes.get(id) ?? TARGETTYPE_CREATURE_BASE;
-        if (spawned) {this.kindTypes.set(id, type);}
-        this.targetEvents.push({
-          eventType: spawned ? TargetEventType.Spawned : TargetEventType.Destroyed,
-          timestamp: this.now, posX: pos.x, posY: pos.y, posZ: pos.z,
-          velX: 0, velY: 0, velZ: 0,
-          targetId: id, targetType: type,
-          health: 0, hasPeakPosition: false, peakPosX: 0, peakPosY: 0, peakPosZ: 0,
-        });
-        break;
-      }
-      case 'deploySpawn': case 'deployGone': {
-        const id0 = m.id as number;
-        const pos = (msg.type === 'deploySpawn')
-          ? (this.posById.set(id0, v(m.pos)), v(m.pos))
-          : (this.posById.get(id0) ?? v(m.pos));
-        const id = deployDemoId(id0);
-        const spawned = msg.type === 'deploySpawn';
-        const type = spawned
-          ? TARGETTYPE_DEPLOY_BASE + demoDeployKindIndex((m.kind as string) ?? 'turret')
-          : this.kindTypes.get(id) ?? TARGETTYPE_DEPLOY_BASE;
-        if (spawned) {this.kindTypes.set(id, type);}
-        this.targetEvents.push({
-          eventType: spawned ? TargetEventType.Spawned : TargetEventType.Destroyed,
-          timestamp: this.now, posX: pos.x, posY: pos.y, posZ: pos.z,
-          velX: 0, velY: 0, velZ: 0,
-          targetId: id, targetType: type,
-          health: 0, hasPeakPosition: false, peakPosX: 0, peakPosY: 0, peakPosZ: 0,
-        });
-        break;
-      }
-      case 'pickupSpawn': case 'pickupGone': {
-        const id0 = m.id as number;
-        const pos = (msg.type === 'pickupSpawn')
-          ? (this.posById.set(id0, v(m.pos)), v(m.pos))
-          : (this.posById.get(id0) ?? v(m.pos));
-        const id = pickupDemoId(id0);
-        const spawned = msg.type === 'pickupSpawn';
-        const type = spawned
-          ? TARGETTYPE_PICKUP_BASE + demoPickupKindIndex((m.kind as string) ?? 'gem')
-          : this.kindTypes.get(id) ?? TARGETTYPE_PICKUP_BASE;
-        if (spawned) {this.kindTypes.set(id, type);}
-        this.targetEvents.push({
-          eventType: spawned ? TargetEventType.Spawned : TargetEventType.Destroyed,
-          timestamp: this.now, posX: pos.x, posY: pos.y, posZ: pos.z,
-          velX: 0, velY: 0, velZ: 0,
-          targetId: id, targetType: type,
-          health: 0, hasPeakPosition: false, peakPosX: 0, peakPosY: 0, peakPosZ: 0,
-        });
-        break;
-      }
+      case 'playerJoined': { this.recPlayerJoined(m); break; }
+      case 'projectileCreated': { this.recProjectileCreated(m, v); break; }
+      case 'projectileDestroyed': { this.recProjectileDestroyed(m, v); break; }
+      case 'playerHit': { this.recPlayerHit(m); break; }
+      case 'playerKill': { this.recPlayerKill(m); break; }
+      case 'flagUpdate': { this.recFlagUpdate(msg); break; }
+      case 'ballSpawn': case 'ballDie': { this.recBall(m, v, msg); break; }
+      case 'crawlSpawn': case 'crawlDie': { this.recCrawl(m, v, msg); break; }
+      case 'deploySpawn': case 'deployGone': { this.recDeploy(m, v, msg); break; }
+      case 'pickupSpawn': case 'pickupGone': { this.recPickup(m, v, msg); break; }
       default: { break; }
     }
   }
+
+  private recPlayerJoined(m: Record<string, unknown>): void {
+    this.seat(m.playerId as string);
+  }
+
+  private recProjectileCreated(m: Record<string, unknown>, v: (p: unknown) => { x: number; y: number; z: number }): void {
+
+    const pos = v(m.position); const vel = v(m.velocity);
+    this.projectileEvents.push({
+      eventType: ProjectileEventType.Fired, timestamp: this.now,
+      posX: pos.x, posY: pos.y, posZ: pos.z,
+      velX: vel.x, velY: vel.y, velZ: vel.z,
+      projectileId: this.projId(m.projectileId as string),
+      weaponType: (m.weaponType as number) ?? 0,
+      surfaceNormalX: 0, surfaceNormalY: 0, surfaceNormalZ: 0,
+      targetId: 0, targetType: HIT_TARGET_NONE,
+      hasPeakPosition: false, peakPosX: 0, peakPosY: 0, peakPosZ: 0,
+    });
+  }
+
+  private recProjectileDestroyed(m: Record<string, unknown>, v: (p: unknown) => { x: number; y: number; z: number }): void {
+
+    const pos = v(m.position);
+    this.projectileEvents.push({
+      eventType: ProjectileEventType.Destroyed, timestamp: this.now,
+      posX: pos.x, posY: pos.y, posZ: pos.z,
+      velX: 0, velY: 0, velZ: 0,
+      projectileId: this.projId(m.projectileId as string),
+      weaponType: 0, surfaceNormalX: 0, surfaceNormalY: 0, surfaceNormalZ: 0,
+      targetId: 0, targetType: HIT_TARGET_NONE,
+      hasPeakPosition: false, peakPosX: 0, peakPosY: 0, peakPosZ: 0,
+    });
+  }
+
+  private recPlayerHit(m: Record<string, unknown>): void {
+
+    // Every credited damage instance - the demodiff pairing lane
+    // (KILL-type, Hit event, victim+shooter rosterIdx like playerKill).
+    const victimIdx = this.seat(m.targetId as string);
+    const shooterIdx = m.shooterId ? this.seat(m.shooterId as string) : -1;
+    const s = this.room.moveSim.simState(m.targetId as string);
+    const pos = s?.pos ?? { x: 0, y: 0, z: 0 };
+    this.targetEvents.push({
+      eventType: TargetEventType.Hit, timestamp: this.now,
+      posX: pos.x, posY: pos.y, posZ: pos.z,
+      velX: 0, velY: 0, velZ: 0,
+      targetId: victimIdx, targetType: TARGETTYPE_KILL,
+      health: (m.damage as number) ?? 0,
+      hasPeakPosition: true, peakPosX: shooterIdx + 1, peakPosY: 0, peakPosZ: 0,
+    });
+  }
+
+  private recPlayerKill(m: Record<string, unknown>): void {
+
+    const victimIdx = this.seat(m.targetId as string);
+    const shooterIdx = m.shooterId ? this.seat(m.shooterId as string) : -1;
+    const s = this.room.moveSim.simState(m.targetId as string);
+    const pos = s?.pos ?? { x: 0, y: 0, z: 0 };
+    this.targetEvents.push({
+      eventType: TargetEventType.Destroyed, timestamp: this.now,
+      posX: pos.x, posY: pos.y, posZ: pos.z,
+      velX: 0, velY: 0, velZ: 0,
+      targetId: victimIdx, targetType: TARGETTYPE_KILL,
+      health: (m.weapon as number) ?? 0,
+      hasPeakPosition: true, peakPosX: shooterIdx + 1, peakPosY: 0, peakPosZ: 0,
+    });
+  }
+
+  private recFlagUpdate(msg: Extract<ServerMessage, { type: 'flagUpdate' }>): void {
+
+    for (const f of msg.flags) {
+      const id = flagDemoId(f.team === 'alpha' ? 0 : 1);
+      let code = 2;
+      if (f.state === 'home') {code = 0;}
+      else if (f.state === 'carried') {code = 1;}
+      if (this.flagLast.get(id) === code) {continue;}
+      this.flagLast.set(id, code);
+      this.targetEvents.push({
+        eventType: TargetEventType.StateChanged, timestamp: this.now,
+        posX: f.pos.x, posY: f.pos.y, posZ: f.pos.z,
+        velX: 0, velY: 0, velZ: 0,
+        targetId: id, targetType: TARGETTYPE_FLAG, health: code,
+        hasPeakPosition: true,
+        peakPosX: f.carrier ? this.seat(f.carrier) + 1 : 0, peakPosY: 0, peakPosZ: 0,
+      });
+    }
+  }
+
+  private recBall(m: Record<string, unknown>, v: (p: unknown) => { x: number; y: number; z: number }, msg: ServerMessage): void {
+
+    const pos = v(m.position); const vel = v(m.velocity);
+    // ballDie's 'gone' decl carries id+pos+by - no variant. Remember
+    // it at spawn or every death orphans against its own Spawned
+    // (same lane-drift class as deployGone/pickupGone).
+    const spawned = msg.type === 'ballSpawn';
+    const id = m.id as number;
+    const type = spawned ? ((m.variant as number) ?? 0) : (this.kindTypes.get(id) ?? 0);
+    if (spawned) {this.kindTypes.set(id, type);}
+    this.targetEvents.push({
+      eventType: spawned ? TargetEventType.Spawned : TargetEventType.Destroyed,
+      timestamp: this.now, posX: pos.x, posY: pos.y, posZ: pos.z,
+      velX: vel.x, velY: vel.y, velZ: vel.z,
+      targetId: id, targetType: type,
+      health: 0, hasPeakPosition: false, peakPosX: 0, peakPosY: 0, peakPosZ: 0,
+    });
+  }
+
+  private recCrawl(m: Record<string, unknown>, v: (p: unknown) => { x: number; y: number; z: number }, msg: ServerMessage): void {
+
+    const pos = v(m.position);
+    const id = creatureDemoId(m.id as number);
+    const spawned = msg.type === 'crawlSpawn';
+    const type = spawned
+      ? TARGETTYPE_CREATURE_BASE + demoSpeciesIndex((m.species as string) ?? 'crawler')
+      : this.kindTypes.get(id) ?? TARGETTYPE_CREATURE_BASE;
+    if (spawned) {this.kindTypes.set(id, type);}
+    this.targetEvents.push({
+      eventType: spawned ? TargetEventType.Spawned : TargetEventType.Destroyed,
+      timestamp: this.now, posX: pos.x, posY: pos.y, posZ: pos.z,
+      velX: 0, velY: 0, velZ: 0,
+      targetId: id, targetType: type,
+      health: 0, hasPeakPosition: false, peakPosX: 0, peakPosY: 0, peakPosZ: 0,
+    });
+  }
+
+  private recDeploy(m: Record<string, unknown>, v: (p: unknown) => { x: number; y: number; z: number }, msg: ServerMessage): void {
+
+    const id0 = m.id as number;
+    const pos = (msg.type === 'deploySpawn')
+      ? (this.posById.set(id0, v(m.pos)), v(m.pos))
+      : (this.posById.get(id0) ?? v(m.pos));
+    const id = deployDemoId(id0);
+    const spawned = msg.type === 'deploySpawn';
+    const type = spawned
+      ? TARGETTYPE_DEPLOY_BASE + demoDeployKindIndex((m.kind as string) ?? 'turret')
+      : this.kindTypes.get(id) ?? TARGETTYPE_DEPLOY_BASE;
+    if (spawned) {this.kindTypes.set(id, type);}
+    this.targetEvents.push({
+      eventType: spawned ? TargetEventType.Spawned : TargetEventType.Destroyed,
+      timestamp: this.now, posX: pos.x, posY: pos.y, posZ: pos.z,
+      velX: 0, velY: 0, velZ: 0,
+      targetId: id, targetType: type,
+      health: 0, hasPeakPosition: false, peakPosX: 0, peakPosY: 0, peakPosZ: 0,
+    });
+  }
+
+  private recPickup(m: Record<string, unknown>, v: (p: unknown) => { x: number; y: number; z: number }, msg: ServerMessage): void {
+
+    const id0 = m.id as number;
+    const pos = (msg.type === 'pickupSpawn')
+      ? (this.posById.set(id0, v(m.pos)), v(m.pos))
+      : (this.posById.get(id0) ?? v(m.pos));
+    const id = pickupDemoId(id0);
+    const spawned = msg.type === 'pickupSpawn';
+    const type = spawned
+      ? TARGETTYPE_PICKUP_BASE + demoPickupKindIndex((m.kind as string) ?? 'gem')
+      : this.kindTypes.get(id) ?? TARGETTYPE_PICKUP_BASE;
+    if (spawned) {this.kindTypes.set(id, type);}
+    this.targetEvents.push({
+      eventType: spawned ? TargetEventType.Spawned : TargetEventType.Destroyed,
+      timestamp: this.now, posX: pos.x, posY: pos.y, posZ: pos.z,
+      velX: 0, velY: 0, velZ: 0,
+      targetId: id, targetType: type,
+      health: 0, hasPeakPosition: false, peakPosX: 0, peakPosY: 0, peakPosZ: 0,
+    });
+  }
+
 
   /** Serialize the current capture to `dir` without tearing the room
    *  down - the live-match flush (admin/demodump, periodic forensic
