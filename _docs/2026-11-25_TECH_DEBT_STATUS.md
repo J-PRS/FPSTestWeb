@@ -713,3 +713,13 @@ were anonymous; need census cross-referencing (mesh uuids -> scene
 hierarchy) to identify the source system. Start from _drawcensus.ts output
 in _scratch/census5.log. Also open: capper energy marginality (product
 call, not a bug), defenders-fire test same marginality class.
+
+## scatter-batching target DEBUNKED
+The census "41 instanced anon meshes" are o.isInstancedMesh objects - and
+the only InstancedMesh creators in client code are EFFECTS systems
+(birds/debris/gibs/glowBatch/projectileVisuals/groundMist), which are
+batched by design already. There is no scatter-props batching win - the
+target was a misread of the census labels. The remaining combat draw
+calls (139-192) are legitimately distributed: terrain chunks, players,
+vfx. Low-end floor is irreducible without engine-level work (geometry
+merging of terrain chunks is the only theoretical lever left).
