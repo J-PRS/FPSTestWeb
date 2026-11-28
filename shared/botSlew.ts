@@ -52,6 +52,9 @@ export class BotSlew {
     return n + (-n * 6 * dt + sigma * g * Math.sqrt(dt));
   }
 
+  // Scalar params are deliberate: runs per-axis per-frame, object packing
+  // would allocate in the aim hot path.
+  // oxlint-disable-next-line max-params
   private axis(dt: number, cur: number, err: number, v: number, om: number, z: number, pursuit: number): [number, number] {
     let vel = v;
     if (Math.abs(err) < DEAD_RAD && Math.abs(vel) < 0.5) {

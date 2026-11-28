@@ -43,22 +43,44 @@ export interface GoalState {
   goalScore: number;
 }
 
+export type BotGoalsDeps = {
+  s: () => GoalState;
+  wanderlust: () => number;
+  headingVec: () => { x: number; z: number };
+  nearDeath: (p: { x: number; z: number }) => boolean;
+  duty?: () => number;
+  social?: () => number;
+  greed?: () => number;
+  /** Seeded per-bot angle - escort/vulture goals ring the carrier
+   *  here instead of stacking his exact spot (see the offer below). */
+  escortA?: () => number;
+  /** Hero resolve - a pressured bot's curiosity sharpens into
+   *  predation: heardGoal's investigate roll climbs toward certain. */
+  resolve?: () => number;
+};
+
 export class BotGoals {
-  constructor(
-    private s: () => GoalState,
-    private wanderlust: () => number,
-    private headingVec: () => { x: number; z: number },
-    private nearDeath: (p: { x: number; z: number }) => boolean,
-    private duty: () => number = (): number => 1,
-    private social: () => number = (): number => 0.5,
-    private greed: () => number = (): number => 0.5,
-    /** Seeded per-bot angle - escort/vulture goals ring the carrier
-     *  here instead of stacking his exact spot (see the offer below). */
-    private escortA: () => number = (): number => 0,
-    /** Hero resolve - a pressured bot's curiosity sharpens into
-     *  predation: heardGoal's investigate roll climbs toward certain. */
-    private resolve: () => number = (): number => 0,
-  ) {}
+  private readonly s: () => GoalState;
+  private readonly wanderlust: () => number;
+  private readonly headingVec: () => { x: number; z: number };
+  private readonly nearDeath: (p: { x: number; z: number }) => boolean;
+  private readonly duty: () => number;
+  private readonly social: () => number;
+  private readonly greed: () => number;
+  private readonly escortA: () => number;
+  private readonly resolve: () => number;
+
+  constructor(deps: BotGoalsDeps) {
+    this.s = deps.s;
+    this.wanderlust = deps.wanderlust;
+    this.headingVec = deps.headingVec;
+    this.nearDeath = deps.nearDeath;
+    this.duty = deps.duty ?? ((): number => 1);
+    this.social = deps.social ?? ((): number => 0.5);
+    this.greed = deps.greed ?? ((): number => 0.5);
+    this.escortA = deps.escortA ?? ((): number => 0);
+    this.resolve = deps.resolve ?? ((): number => 0);
+  }
 
   /** The bot's nerve - where on the solo↔social dial it sits right now.
    *  High social + low confidence (losing, dying) pushes toward company;

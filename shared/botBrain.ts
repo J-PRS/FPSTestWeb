@@ -442,17 +442,17 @@ export class BotBrain {
     lastWanderMode: 0,
     goalAge: 0, goalScore: 0,
   };
-  private readonly goals = new BotGoals(
-    (): GoalState => this.goalS,
-    (): number => this.wanderlust,
-    (): { x: number; z: number; } => this.steerer.headingVec(),
-    (p): boolean => this.nearDeath(p),
-    (): number => this.duty,
-    (): number => this.social,
-    (): number => this.greed,
-    (): number => this.orbitA,
-    (): number => this.h.skill?.resolve ?? 0,
-  );
+  private readonly goals = new BotGoals({
+    s: (): GoalState => this.goalS,
+    wanderlust: (): number => this.wanderlust,
+    headingVec: (): { x: number; z: number; } => this.steerer.headingVec(),
+    nearDeath: (p): boolean => this.nearDeath(p),
+    duty: (): number => this.duty,
+    social: (): number => this.social,
+    greed: (): number => this.greed,
+    escortA: (): number => this.orbitA,
+    resolve: (): number => this.h.skill?.resolve ?? 0,
+  });
   // Ski/jet/jump hint intents live in botMoves.ts - host closures read
   // the escape burst latch and the live hunt target.
   private readonly moves = new BotMoves({

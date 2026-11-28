@@ -18,14 +18,14 @@ const kit = (over: { wanderlust?: number; heading?: { x: number; z: number }; ne
     revengeT: 0, revengeFrom: { x: 0, y: 0, z: 0 },
     wanderT: 0, wanderWp: { x: 0, y: 0, z: 0 }, perchT: 0, lastWanderMode: 0, goalAge: 0, goalScore: 0,
   };
-  const g = new BotGoals(
-    () => s,
-    () => over.wanderlust ?? 1,
-    () => over.heading ?? { x: 1, z: 0 },
-    over.nearDeath ?? (() => false),
-    () => 1,
-    () => over.social ?? 0.5,
-  );
+  const g = new BotGoals({
+    s: () => s,
+    wanderlust: () => over.wanderlust ?? 1,
+    headingVec: () => over.heading ?? { x: 1, z: 0 },
+    nearDeath: over.nearDeath ?? (() => false),
+    duty: () => 1,
+    social: () => over.social ?? 0.5,
+  });
   return { s, g };
 };
 

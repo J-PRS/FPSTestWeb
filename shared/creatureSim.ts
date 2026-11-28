@@ -5,7 +5,12 @@
  * creatureRoller, creatureSlither, creatureBaneling, creatureTotem).
  * Consumers keep importing from here so the wire/sim vocabulary stays
  * one import site.
+ *
+ * The barrel is deliberate (see above): every family ships in every
+ * match anyway, so the load-count cost the rule guards against is
+ * never actually paid.
  */
+/* oxlint-disable no-barrel-file */
 
 import type { Heightfield } from './heightfield.js';
 import type { SimVec, StructureCollider } from './ballSim.js';

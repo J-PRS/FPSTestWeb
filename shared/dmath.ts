@@ -195,6 +195,9 @@ export function hermiteBounded(
 
 /** Squared distance between segments AB and CD (Ericson 5.1.9). The
  *  spear-reclaim sweep needs capsule-vs-shaft contact, not point-vs-tip. */
+// Scalar params are deliberate: this is hot deterministic collision math
+// where vector objects would allocate per call.
+// oxlint-disable-next-line max-params
 export function segSegDistSq(ax: number, ay: number, az: number, bx: number, by: number, bz: number,
     cx: number, cy: number, cz: number, dx: number, dy: number, dz: number): number {
   const d1x = bx - ax, d1y = by - ay, d1z = bz - az;
