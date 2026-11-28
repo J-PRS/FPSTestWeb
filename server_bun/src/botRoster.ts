@@ -234,6 +234,115 @@ export class BotRoster {
   /** One team's role fill: walk ROLE_PRIORITY (capper@3 ... infiltrator@7)
    *  so a 3-stack gets capper+LD and specialists only show once the
    *  lanes they free up are actually covered. */
+  /** Kit-weighted donor pick: the best-fit donor takes the slot
+   *  (CLASS_FITNESS argmax, id tiebreak) - a pull, not a gate, so
+   *  a squad of mediums still fills its capper slot. */
+  private pickDonor(donors: string[], want: BotRole): string | null {
+    let donor: string | null = null;
+    let bestFit = -Infinity;
+    for (const id of donors) {
+      const f = CLASS_FITNESS[this.room.players.getPlayer(id)?.armorClass ?? '']?.[want] ?? 1;
+      if (f > bestFit || (f === bestFit && donor !== null && id < donor)) { bestFit = f; donor = id; }
+    }
+    return donor;
+  }
+
+  /** Per-role kit/perk tailoring applied to a fresh donor. Instagib
+   *  skips every mutation - kit/class/perk edits would break the
+   *  light+railgun contract the modifier owns. */
+  /** Capper kit: spinfusor jump engine + blast belt + featherjets.
+   *  Energy economy IS the capper's weapon - burst/survival perks
+   *  lose to sustained jet on a 500m route. */
+  private tailorCapper(donor: string, donorP: ReturnType<typeof this.room.players.getPlayer>): void {
+    // A capper who PREFERS pull rides the implosion disc - the
+    // forward launch needs no heel-shot turnaround. Push-style
+    // cappers keep their drawn belt and blast off their heels;
+    // lobbies want both kinds of runner.
+      const lo = this.loadouts.get(donor);
+      // The spinfusor is the capper's one-tool-fits-all: instant
+      // contact detonation is the jump engine and the knockback
+      // sweeps the stand on the fly-through (Tribes canon). A donor
+      // kit without it blasts off the Arsenal's hidden-Disc
+      // fallback - legal, but it means the runner's real inventory
+      // doesn't show the gun he's actually using.
+      if (lo) {
+        const far = getWeaponStats(lo.far)?.aoeRadius > 0 && getWeaponStats(lo.far)?.forceMode !== 'pull' ? lo.far : WeaponType.Disc;
+        const mid = getWeaponStats(lo.mid)?.aoeRadius > 0 ? lo.mid : WeaponType.GrenadeLauncher;
+        this.loadouts.set(donor, Object.assign({}, lo, {far,mid}));
+      }
+      if (lo && this.brains.get(donor)?.skill.beltPull && getWeaponStats(lo.belt)?.forceMode !== 'pull') {
+        this.loadouts.set(donor, Object.assign({}, lo, {belt: WeaponType.Implodisc}));
+      }
+      // Energy economy IS the capper's weapon - a 500m route's
+      // sustained jet burns matter far more than any burst or
+      // survival perk, so the slot pins featherjets. The shadow
+      // baked its perk mods at track time: setPerk re-applies.
+      // (lightfoot/regenerator REVERTED: losing the 0.7 drain +
+      // 1.5x regen stranded more climbs than the extra blast
+      // budget bought speed - kata/peaks went 0 caps.)
+      if (donorP) {
+        donorP.perk = 'featherjets';
+        this.room.moveSim.setPerk(donor, 'featherjets');
+      }
+  }
+
+  /** Chaser (LD) kit: catching 30-45 m/s carriers needs lead-able
+   *  guns - beam over spray for the jink-tracking model, railgun
+   *  over mortars. Personality over uniformity: only the
+   *  anti-pursuit slots swap. */
+  private tailorLd(donor: string): void {
+    // The chaser (LD) lives or dies on catching 30-45 m/s carriers -
+    // a mortar or rocket rack can't lead that, and a shotgun can't
+    // reach it. Swap only the anti-pursuit slots, keep the rest of
+    // the drawn kit (personality over uniformity).
+      const lo = this.loadouts.get(donor);
+      if (lo) {
+        const slowFar = new Set([WeaponType.Mortar, WeaponType.MissileLauncher, WeaponType.PlasmaCannon]);
+        const closeNear = new Set([WeaponType.Shotgun, WeaponType.Flak, WeaponType.HealBeam]);
+        const far = slowFar.has(lo.far) ? WeaponType.Railgun : lo.far;
+        // Beam over spray: tracking a jinking carrier favors the
+        // lightning gun's hold-on-target model; chaingun when the
+        // kit doesn't field beam mechanics anyway.
+        const near = closeNear.has(lo.near) ? WeaponType.Lightning : lo.near;
+        if (far !== lo.far || near !== lo.near) {this.loadouts.set(donor, Object.assign({}, lo, {far,near}));}
+      }
+  }
+
+  /** Medic is the DEDICATED kit - a fighter carrying a heal nade is
+   *  a hybrid, the medic carries the whole archetype. */
+  private tailorMedic(donor: string): void {
+    // The medic role is the DEDICATED kit - a fighter carrying a
+    // heal nade is a hybrid, the medic carries the whole archetype.
+      const lo = this.loadouts.get(donor);
+      if (lo) {this.loadouts.set(donor, Object.assign({}, lo, {near: WeaponType.HealBeam,belt: WeaponType.HealGrenade}));}
+  }
+
+  /** The sniper IS the railgun - a mortar/rack kit on the perch
+   *  can't do the one job the role exists for. */
+  private tailorSniper(donor: string): void {
+    // The sniper IS the railgun - a mortar/rack kit on the perch
+    // can't do the one job the role exists for.
+    const lo = this.loadouts.get(donor);
+    if (lo && lo.far !== WeaponType.Railgun) {this.loadouts.set(donor, Object.assign({}, lo, {far: WeaponType.Railgun}));}
+  }
+
+  private tailorKit(donor: string, want: BotRole, instaKit: boolean, donorP: ReturnType<typeof this.room.players.getPlayer>): void {
+    // Technician is the only role that promises the deploy kit -
+    // pin its builder trait instead of trusting the spawn roll.
+    // HoF gets the same nudge: mines+shields ARE the job. (The
+    // deploy itself stays stochastic - a guideline, not a script.)
+    if (want === 'technician' || want === 'hof') {this.brains.get(donor)?.setBuilder(true);}
+    // A HoF that blasts off the flag on every nearby shell is a
+    // HoF that isn't ON the flag - juggernaut is the perk a human
+    // anchor would pick, and it's what makes "planted" physically
+    // true instead of a goal the sim keeps vetoing.
+    if (want === 'hof' && donorP && !instaKit) {donorP.perk = 'juggernaut';}
+    if (!instaKit && want === 'capper') {this.tailorCapper(donor, donorP);}
+    if (!instaKit && want === 'medic') {this.tailorMedic(donor);}
+    if (!instaKit && want === 'ldefense') {this.tailorLd(donor);}
+    if (!instaKit && want === 'sniper') {this.tailorSniper(donor);}
+  }
+
   private rebalanceTeam(ids: string[]): void {
     // Never reassign a carrier - the flagGoal carrier check owns them.
     const free = ids.filter((id): boolean => {
@@ -256,12 +365,7 @@ export class BotRoster {
         // Kit-weighted pick: the best-fit donor takes the slot
         // (CLASS_FITNESS argmax, id tiebreak) - a pull, not a gate, so
         // a squad of mediums still fills its capper slot.
-        let donor: string | null = null;
-        let bestFit = -Infinity;
-        for (const id of donors) {
-          const f = CLASS_FITNESS[this.room.players.getPlayer(id)?.armorClass ?? '']?.[want] ?? 1;
-          if (f > bestFit || (f === bestFit && donor !== null && id < donor)) { bestFit = f; donor = id; }
-        }
+        const donor = this.pickDonor(donors, want);
         if (!donor) {break;}
         donors.splice(donors.indexOf(donor), 1);
         this.roles.set(donor, want);
@@ -288,77 +392,7 @@ export class BotRoster {
             this.loadouts.set(donor, Object.assign({}, lo, { near: legal(lo.near, WeaponType.Chaingun),mid: legal(lo.mid, WeaponType.Disc),far: legal(lo.far, WeaponType.BoltLauncher),side: legal(lo.side, WeaponType.Pistol)}));
           }
         }
-        // Technician is the only role that promises the deploy kit -
-        // pin its builder trait instead of trusting the spawn roll.
-        // HoF gets the same nudge: mines+shields ARE the job. (The
-        // deploy itself stays stochastic - a guideline, not a script.)
-        if (want === 'technician' || want === 'hof') {this.brains.get(donor)?.setBuilder(true);}
-        // A HoF that blasts off the flag on every nearby shell is a
-        // HoF that isn't ON the flag - juggernaut is the perk a human
-        // anchor would pick, and it's what makes "planted" physically
-        // true instead of a goal the sim keeps vetoing.
-        if (want === 'hof' && donorP && !instaKit) {donorP.perk = 'juggernaut';}
-        // A capper who PREFERS pull rides the implosion disc - the
-        // forward launch needs no heel-shot turnaround. Push-style
-        // cappers keep their drawn belt and blast off their heels;
-        // lobbies want both kinds of runner.
-        if (!instaKit && want === 'capper') {
-          const lo = this.loadouts.get(donor);
-          // The spinfusor is the capper's one-tool-fits-all: instant
-          // contact detonation is the jump engine and the knockback
-          // sweeps the stand on the fly-through (Tribes canon). A donor
-          // kit without it blasts off the Arsenal's hidden-Disc
-          // fallback - legal, but it means the runner's real inventory
-          // doesn't show the gun he's actually using.
-          if (lo) {
-            const far = getWeaponStats(lo.far)?.aoeRadius > 0 && getWeaponStats(lo.far)?.forceMode !== 'pull' ? lo.far : WeaponType.Disc;
-            const mid = getWeaponStats(lo.mid)?.aoeRadius > 0 ? lo.mid : WeaponType.GrenadeLauncher;
-            this.loadouts.set(donor, Object.assign({}, lo, {far,mid}));
-          }
-          if (lo && this.brains.get(donor)?.skill.beltPull && getWeaponStats(lo.belt)?.forceMode !== 'pull') {
-            this.loadouts.set(donor, Object.assign({}, lo, {belt: WeaponType.Implodisc}));
-          }
-          // Energy economy IS the capper's weapon - a 500m route's
-          // sustained jet burns matter far more than any burst or
-          // survival perk, so the slot pins featherjets. The shadow
-          // baked its perk mods at track time: setPerk re-applies.
-          // (lightfoot/regenerator REVERTED: losing the 0.7 drain +
-          // 1.5x regen stranded more climbs than the extra blast
-          // budget bought speed - kata/peaks went 0 caps.)
-          if (donorP) {
-            donorP.perk = 'featherjets';
-            this.room.moveSim.setPerk(donor, 'featherjets');
-          }
-        }
-        // The medic role is the DEDICATED kit - a fighter carrying a
-        // heal nade is a hybrid, the medic carries the whole archetype.
-        if (!instaKit && want === 'medic') {
-          const lo = this.loadouts.get(donor);
-          if (lo) {this.loadouts.set(donor, Object.assign({}, lo, {near: WeaponType.HealBeam,belt: WeaponType.HealGrenade}));}
-        }
-        // The chaser (LD) lives or dies on catching 30-45 m/s carriers -
-        // a mortar or rocket rack can't lead that, and a shotgun can't
-        // reach it. Swap only the anti-pursuit slots, keep the rest of
-        // the drawn kit (personality over uniformity).
-        if (!instaKit && want === 'ldefense') {
-          const lo = this.loadouts.get(donor);
-          if (lo) {
-            const slowFar = new Set([WeaponType.Mortar, WeaponType.MissileLauncher, WeaponType.PlasmaCannon]);
-            const closeNear = new Set([WeaponType.Shotgun, WeaponType.Flak, WeaponType.HealBeam]);
-            const far = slowFar.has(lo.far) ? WeaponType.Railgun : lo.far;
-            // Beam over spray: tracking a jinking carrier favors the
-            // lightning gun's hold-on-target model; chaingun when the
-            // kit doesn't field beam mechanics anyway.
-            const near = closeNear.has(lo.near) ? WeaponType.Lightning : lo.near;
-            if (far !== lo.far || near !== lo.near) {this.loadouts.set(donor, Object.assign({}, lo, {far,near}));}
-          }
-        }
-        // The sniper IS the railgun - a mortar/rack kit on the perch
-        // can't do the one job the role exists for.
-        if (!instaKit && want === 'sniper') {
-          const lo = this.loadouts.get(donor);
-          if (lo && lo.far !== WeaponType.Railgun) {this.loadouts.set(donor, Object.assign({}, lo, {far: WeaponType.Railgun}));}
-        }
+        this.tailorKit(donor, want, instaKit, donorP);
         // Role kit edits (LD's beam, capper's disc) can change the body's
         // legal tier - an LD donor grafted Lightning must run light or
         // the class gate makes its own guns contraband. Strict roles
