@@ -695,3 +695,21 @@ not duration - e.g. bail only if N seconds pass without a tick
 completing, or raise the multiplier. Production bots unaffected (live
 matches + e2e ctf scenarios green). NOTE: bisect worktree has a stashed
 "bisect-wip-preserved" botMoves.ts modification from an old session.
+
+## 2026-11-28 EOD state - CPU floor reached, next: scatter batching
+VERIFIED WINS LIVE ON PROD (client e0ffd90d + server 89798260):
+- wrapAngleDelta constant-time: 17.5% CPU -> off the top-60 board entirely.
+  Was a session-age degradation (yaw accumulates unbounded in face()).
+- glitch canary cadence 2s: applyBoneTransform 4.8% -> 1.5% steady.
+- weapon multi-material consolidation: slots 19-30 -> 3-4 per weapon.
+CPU PROFILE NOW FLAT: biggest game item sampleHeightmap 3.1% (death-by-cuts,
+no silver bullet), rest three.js internals. Low-end floor is now draw-call
+submission + irreducible sim. 4x-throttle fps: 10 -> 14.3 pre-wrap-fix;
+re-measurement with all fixes outstanding (run _lowend.ts).
+NEXT TARGET: scatter-prop batching - census showed ~41 anonymous instanced
+meshes as separate draw calls (combat frame 139-192 calls total). NOTE:
+they don't grep as "scatter"/InstancedMesh in world/ - the census names
+were anonymous; need census cross-referencing (mesh uuids -> scene
+hierarchy) to identify the source system. Start from _drawcensus.ts output
+in _scratch/census5.log. Also open: capper energy marginality (product
+call, not a bug), defenders-fire test same marginality class.
