@@ -378,3 +378,25 @@ blastLooseParity:48/84, headhunt:17/55/64 (+ any others - grep
 "\.spawn(" in server_bun/tests). headhunt:55 passes positional (0, 9)
 = armS 0, val 9. Then delete this note + commit: RoomPickups fully
 ratchet-locked.
+
+## 2026-11-28 late leg - server burn deep endgame
+
+Census 278 -> ~133. Ratchet-locked this leg: roomScore, botWeaponHooks,
+botGoals (deps object), botSlew/dmath (max-params waivers - hot scalar
+math), creatureSim (barrel-facade waiver - deliberate), conquestSim,
+worldModel, ballSpawn, botDrive. Commits: 55554674, e3dbefb3, 274fccea,
+9c6ae25e.
+
+IN FLIGHT (uncommitted, zero lint, tsc clean):
+- shared/ballSim.ts: zoneLeash + stallBreak extracted from stepBall.
+  bt16/vt5 suites covering it NOW - commit when green.
+- shared/botSheep.ts: driftBase + maxedEdge + atPostOrProven methods +
+  parked/isTribesing module fns extracted from tick. NOT yet suite-covered
+  - rides the suite AFTER ballSim's commit.
+
+Remaining singles: serverAttacks botAttack 39, botLoadouts pickBotWeapon 31,
+movement applyMovement 31, botTaunts file-length 1377 (data tables interleaved
+with logic - real split), RtcServer (PARKED lane - skip), deployTicks (import
+cycle - architectural, skip). Then the multi-warning files: SessionManager,
+botMpc, botRoster, projContact, roomDemo, server, wire (encodeTickPlayerV4 27
+etc).

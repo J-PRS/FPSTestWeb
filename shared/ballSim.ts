@@ -276,6 +276,38 @@ function enragePull(b: SimBall, dt: number, field: Heightfield, target: SimVec |
 
 
 
+/** Spec confinement leash (ballroom): checked every step, before the
+ *  pursuit machinery - a ball that tunnels a seam snaps back inside
+ *  instead of drifting to the 300m player-drift leash. `follow` zones
+ *  anchor on the pursuit target (the player) instead of a fixed point,
+ *  and only bite once the ball touches terrain - an airborne ball
+ *  riding a long arc is still in play, a grounded straggler comes home.
+ *  undefined = no leash bite; null = predictor side of a bite. */
+function zoneLeash(b: SimBall, field: Heightfield, target: SimVec | null, authoritative: boolean, world?: StepWorld): SegmentKind | null | undefined {
+  const zone = world?.zone;
+  if (!zone || (zone.follow && !target)) {return undefined;}
+  const zx = zone.follow ? target!.x : zone.x;
+  const zz = zone.follow ? target!.z : zone.z;
+  const zdx = b.x - zx, zdz = b.z - zz;
+  const inLeash = zdx * zdx + zdz * zdz <= zone.leash * zone.leash;
+  const airborneFollow = zone.follow && b.y > hmHeight(field, b.x, b.z) + b.radius + 0.75;
+  if (inLeash || airborneFollow) {return undefined;}
+  _zoneT.x = zx; _zoneT.y = b.y; _zoneT.z = zz;
+  return authoritative ? teleportNearTarget(b, field, _zoneT, world?.rand ?? botRand, zone.r * 0.7, zone.follow ? -Infinity : zone.y) : null;
+}
+
+/** Stall breaker - RNG-free, so predictors run it too and land the same
+ *  spring the server commits to. Fires BEFORE the bounce check so a ball
+ *  resting on the ground (the common stall) launches immediately. */
+function stallBreak(b: SimBall, dt: number, target: SimVec | null): boolean {
+  const sp = dhypot3(b.vx, b.vy, b.vz);
+  b.slowTimer = sp < BALL_MIN_SPEED ? b.slowTimer + dt : 0;
+  if (b.slowTimer < BALL_STALL_TIME || !target) {return false;}
+  b.slowTimer = 0;
+  launchAt(b, target, Math.SQRT1_2);
+  return true;
+}
+
 export function stepBall(
   b: SimBall,
   dt: number,
@@ -289,37 +321,13 @@ export function stepBall(
   b.y += b.vy * dt;
   b.z += b.vz * dt;
 
-  // Spec confinement leash (ballroom): checked every step, before the
-  // pursuit machinery - a ball that tunnels a seam snaps back inside
-  // instead of drifting to the 300m player-drift leash. `follow` zones
-  // anchor on the pursuit target (the player) instead of a fixed point,
-  // and only bite once the ball touches terrain - an airborne ball
-  // riding a long arc is still in play, a grounded straggler comes home.
-  const zone = world?.zone;
-  if (zone && (!zone.follow || target)) {
-    const zx = zone.follow ? target!.x : zone.x;
-    const zz = zone.follow ? target!.z : zone.z;
-    const zdx = b.x - zx, zdz = b.z - zz;
-    if (zdx * zdx + zdz * zdz > zone.leash * zone.leash
-      && (!zone.follow || b.y <= hmHeight(field, b.x, b.z) + b.radius + 0.75)) {
-      _zoneT.x = zx; _zoneT.y = b.y; _zoneT.z = zz;
-      return authoritative ? teleportNearTarget(b, field, _zoneT, world?.rand ?? botRand, zone.r * 0.7, zone.follow ? -Infinity : zone.y) : null;
-    }
-  }
+  const leash = zoneLeash(b, field, target, authoritative, world);
+  if (leash !== undefined) {return leash;}
 
   const enrage = enragePull(b, dt, field, target, authoritative, world?.rand);
   if (enrage !== undefined) {return enrage;}
 
-  // Stall breaker - RNG-free, so predictors run it too and land the same
-  // spring the server commits to. Fires BEFORE the bounce check so a ball
-  // resting on the ground (the common stall) launches immediately.
-  const sp = dhypot3(b.vx, b.vy, b.vz);
-  b.slowTimer = sp < BALL_MIN_SPEED ? b.slowTimer + dt : 0;
-  if (b.slowTimer >= BALL_STALL_TIME && target) {
-    b.slowTimer = 0;
-    launchAt(b, target, Math.SQRT1_2);
-    return 'stall';
-  }
+  if (stallBreak(b, dt, target)) {return 'stall';}
 
   // Structures before terrain - a ball inside a wall would otherwise
   // terrain-resolve first and stay embedded.
