@@ -11,108 +11,18 @@
 // Cross-engine replay: native trig/hypot differ by ULPs between JSC
 // (server) and V8 (client); dmath keeps prediction == shadow bitwise.
 import { dcos, dhypot2, dhypot3, dsin } from './dmath.ts';
+import { airControl, domeDrag, tetherDrag } from './movementForces.ts';
 
-export const MOVEMENT_CONFIG = {
-  // Walk cap at speedScale 1 - T2's medium (12 m/s). Class scales hit
-  // T2's spread: light ≈15, medium 12, heavy ≈7.
-  maxVelocityGround: 12,
-  groundAccelerate: 800,
-  // T1 traction: GROUNDFORCE/MASS × GROUNDTRACTION = (9·40/9) × 3 = 120 -
-  // the bounded accel that converges grounded velocity toward the walk
-  // wish. It's the force skiing exists to dodge.
-  groundTractionAccel: 120,
-  maxPassiveAirvel: 10,
-  airControl: 0.2,
-  terminalVelocity: 100,
-  jumpSpeed: 9.8,
-  autoHop: true,
-  // Generous grounding - Tribes walkers stay glued: any terrain is
-  // walkable at any angle, and a lip/crest under this height never
-  // reads airborne (the air-control steal + walk→jump anim flicker a
-  // strict gate produced). A real launch - explosion loft, jet burn,
-  // jump takeoff - clears the snap via the vel gate.
-  groundSnapDistance: 0.6,
-  // Walkers glue downhill harder than movers: a descent can drop past
-  // the 0.6m band in one step, and without a deeper reach the body
-  // goes ballistic over terrain a Tribes walker just walks down
-  // (Torque findContact probes BELOW the feet - this is that probe).
-  // Only reachable below stickSpeed, so movers can't vacuum to dirt.
-  walkGlueDistance: 1.4,
-  groundLaunchVel: 3,
-  // T1 parity: contact lingers 256ms (MAXJUMPTICKS=8 @ 32ms) after the
-  // surface is lost - gentle crest hops stay grounded, real launches don't.
-  groundGraceT: 0.256,
-  // Skiing: friction toggle only - no artificial accel/boost/lift, but a
-  // skier counts as grounded a little higher off the surface.
-  skiTargetDistance: 0.5,
-  playerHeight: 1.8,
-  // Structure ledges within this of the feet claim as floors (stairs);
-  // anything taller is a wall. The body's floor query caps at
-  // feet + stepUp so an overhead deck can't teleport it up.
-  stepUp: 0.55,
-  // Jetpack thrust. The kinematics live in the sim; the energy economy
-  // is modelled by the server shadow (RoomMoveSim) so a client can't
-  // claim more jet than the tank allows - numbers mirror the client's
-  // skills.ts economy.
-  jetForceUp: 35,
-  jetForceDir: 10,
-  // Horizontal-speed ceiling for jet thrust's velocity-aligned share:
-  // past it only the perpendicular (steering) share applies - jets
-  // steer and lift but can't pump forward speed forever. Ports the
-  // maxForwardAccelSpeed rule from the Unity RB_Controller jetpack.
-  jetMaxFwdAccel: 50,
-  // T1 collision damage (floodyberry part 3): every contact kill with
-  // -v·n past minSpeed pays (impact - minSpeed) * scale of the health
-  // bar. Damage is a FRACTION - callers multiply by maxHealth. The
-  // normal-component read is what makes downslope landings free at any
-  // speed (skiing exists because v·n ≈ 0, not because of a speed cap).
-  fallDamageMinSpeed: 25,
-  fallDamageScale: 0.005,
-  // Below this share of max hp the landing is absorbed entirely - a
-  // grazed knee shouldn't chip the bar (dust + shake still fire).
-  fallDamageAbsorbFrac: 0.1,
-  // Player-vs-player contact: capsule half-width and the elastic share
-  // of the bump - a juggernaut eating a capper keeps most of its line,
-  // the light one takes the shove (Tribes bodyblock, not a brick wall).
-  playerRadius: 0.6,
-  bodyRestitution: 0.55,
-  // Gameplay water (a map `water` block - see MoveSim.waterLevel). A body
-  // whose feet are below the surface is a buoyant volume: linear drag
-  // bleeds every axis (deterministic - no exp), buoyancy cancels gravity
-  // at a partial submergence so a swimmer floats with the eye at the
-  // surface, a sink clamp keeps a diver off the floor, and a water landing
-  // waives fall damage. All scaled by submersion; a map with no water
-  // level runs none of it, so every dry map is bit-identical.
-  waterDrag: 3.2,        // per-second linear damping at full submergence
-  waterBuoy: 46,         // upward accel at full submergence (> |GRAVITY|)
-  waterSinkSpeed: 5,     // terminal sink (m/s) - no free dive to the bed
-  waterSwimAccel: 260,   // horizontal wish push while submerged (m/s²)
-  waterSwimSpeed: 6,     // horizontal speed cap in water (m/s)
-  // Water dome (the watersphere pack): a POCKET of sea dropped on the
-  // ground. Same drag law as the sea, but no buoyancy (it is a puddle,
-  // not a sea - nothing floats up out of it) and no fall-damage waiver.
-  // The cap is the slow: a body wading through tops out at the cap
-  // instead of its class speed, so a skier blasting past loses the run.
-  waterDomeDrag: 6.5,    // per-second linear damping at full submersion (all axes)
-  waterDomeSpeed: 5,     // horizontal speed cap inside the dome (m/s)
-  // Tether snare (the tether pack): outward speed bled per second by how
-  // fast you're going - a full stop under tetherStopSpeed, 20% at
-  // tetherMidSpeed, nothing at tetherFreeSpeed. Fast skiers blow through.
-  tetherStopSpeed: 20,
-  tetherMidSpeed: 60,
-  tetherMidSlow: 0.2,
-  tetherFreeSpeed: 80 } as const;
+// The config table, tether curve, and core types live in movementCore.ts
+// (the leaf both movement.ts and movementForces.ts import) - re-exported
+// here so existing import sites stay put.
+import { MOVEMENT_CONFIG, tetherSlow, type Vec3Like, type MoveState } from './movementCore.ts';
+export { MOVEMENT_CONFIG, tetherSlow };
+export type { Vec3Like, MoveState };
 
-/** Fraction of horizontal speed a tether bleeds per second at speed v
- *  (1 = full stop). Piecewise linear through the three MOVEMENT_CONFIG
- *  anchors; zero at and above tetherFreeSpeed. */
-export function tetherSlow(v: number): number {
-  const c = MOVEMENT_CONFIG;
-  if (v <= c.tetherStopSpeed) {return 1;}
-  if (v <= c.tetherMidSpeed) {return 1 - (1 - c.tetherMidSlow) * (v - c.tetherStopSpeed) / (c.tetherMidSpeed - c.tetherStopSpeed);}
-  if (v >= c.tetherFreeSpeed) {return 0;}
-  return c.tetherMidSlow * (c.tetherFreeSpeed - v) / (c.tetherFreeSpeed - c.tetherMidSpeed);
-}
+
+
+
 
 /** Jet/skill energy economy - the authoritative copy for the server
  *  shadow; client skills.ts holds the same numbers for local HUD. */
@@ -141,19 +51,7 @@ export function cloakDrainPerSec(speed: number): number {
   return ENERGY.cloakDrainMin + (ENERGY.cloakDrainMax - ENERGY.cloakDrainMin) * t;
 }
 
-export interface Vec3Like { x: number; y: number; z: number }
 
-export interface MoveState {
-  pos: Vec3Like;
-  vel: Vec3Like;
-  yaw: number;
-  pitch: number;
-  onGround: boolean;
-  /** Team id when the host knows it - lets team-gated colliders (gate
-   *  shields) pass allies while blocking enemies. Absent = unaffiliated,
-   *  shields treat the body as hostile. */
-  team?: string;
-}
 
 export interface MoveInput {
   forward: number; // -1..1
@@ -552,17 +450,7 @@ export class MoveSim {
     if (s.onGround && !this.wishJump && !this.input.jetHeld && !(this.input.skiHeld && hSpeed > MOVEMENT_CONFIG.maxVelocityGround * this.speedScale)) {
       this.applyGround(dt, dir);
     }
-    if (!s.onGround) {
-      // Magnitude-preserving air control (Tribes-style lateral shift).
-      const shift = { x: dir.x * MOVEMENT_CONFIG.airControl, y: 0, z: dir.z * MOVEMENT_CONFIG.airControl };
-      const startY = s.vel.y;
-      s.vel.y = 0;
-      const startMag = Math.max(dhypot2(s.vel.x, s.vel.z), MOVEMENT_CONFIG.maxPassiveAirvel);
-      s.vel.x += shift.x; s.vel.z += shift.z;
-      const mag = dhypot2(s.vel.x, s.vel.z);
-      if (mag > startMag && mag > 0) { s.vel.x *= startMag / mag; s.vel.z *= startMag / mag; }
-      s.vel.y = startY;
-    }
+    if (!s.onGround) {airControl(s, dir);}
     // Gravity applies always - grounded contact kills the into-slope
     // component every tick and only the tangential slide survives
     // (T1 model: no grounded/airborne gravity distinction). The fall
@@ -578,31 +466,7 @@ export class MoveSim {
     // free dive to the bed, and a horizontal swim force + cap keeps water
     // playable. Past half-submerged the terrain glue is cleared - buoyancy,
     // not the floor, holds the body. No level → none of this runs.
-    if (this.waterLevel === undefined) {
-      this.waterSubmersion = 0;
-    } else {
-      const depth = this.waterLevel - (s.pos.y - this.eyeHeight);
-      if (depth > 0) {
-        const sub = Math.min(depth / this.eyeHeight, 1);
-        this.waterSubmersion = sub;
-        s.vel.y += MOVEMENT_CONFIG.waterBuoy * sub * dt;
-        const k = Math.max(0, 1 - MOVEMENT_CONFIG.waterDrag * sub * dt);
-        s.vel.x *= k; s.vel.y *= k; s.vel.z *= k;
-        if (sub > 0.15) {
-          const acc = MOVEMENT_CONFIG.waterSwimAccel * sub * dt;
-          s.vel.x += dir.x * acc; s.vel.z += dir.z * acc;
-          const hs = dhypot2(s.vel.x, s.vel.z);
-          if (hs > MOVEMENT_CONFIG.waterSwimSpeed) {
-            const f = MOVEMENT_CONFIG.waterSwimSpeed / hs;
-            s.vel.x *= f; s.vel.z *= f;
-          }
-        }
-        if (s.vel.y < -MOVEMENT_CONFIG.waterSinkSpeed) {s.vel.y = -MOVEMENT_CONFIG.waterSinkSpeed;}
-        if (sub > 0.5) { s.onGround = false; this.bandDist = Infinity; }
-      } else {
-        this.waterSubmersion = 0;
-      }
-    }
+    this.applyWaterForces(dt, dir);
     // Water dome (the watersphere pack) - a pocket of sea standing on the
     // ground. The dome's top is a hemisphere over its centre, so the
     // water surface at horizontal distance d is y + sqrt(r²-d²): a body
@@ -612,47 +476,13 @@ export class MoveSim {
     // fall-damage waiver (a puddle is not a safe landing). The cap is
     // what slows a skier: inside the dome a body tops out at the cap
     // instead of its class speed.
-    if (this.waterDome !== undefined) {
-      const dm = this.waterDome;
-      const ddx = s.pos.x - dm.x, ddz = s.pos.z - dm.z;
-      const d2 = ddx * ddx + ddz * ddz;
-      if (d2 < dm.r * dm.r) {
-        const surf = dm.y + Math.sqrt(dm.r * dm.r - d2);
-        const depth = surf - (s.pos.y - this.eyeHeight);
-        if (depth > 0) {
-          const sub = Math.min(depth / this.eyeHeight, 1);
-          const k = Math.max(0, 1 - MOVEMENT_CONFIG.waterDomeDrag * sub * dt);
-          s.vel.x *= k; s.vel.y *= k; s.vel.z *= k;
-          const hs = dhypot2(s.vel.x, s.vel.z);
-          const cap = MOVEMENT_CONFIG.waterDomeSpeed * sub;
-          if (hs > cap && hs > 0) {
-            const f = cap / hs;
-            s.vel.x *= f; s.vel.z *= f;
-          }
-        }
-      }
-    }
+    domeDrag(s, this.eyeHeight, this.waterDome, dt);
     // Tether snare: only the OUTWARD radial component inside the ring is
     // bled - walking in and strafing along the ring are free, the drag
     // lands when you try to leave. Full stop bleeds the whole radial push
     // so a crawl can't creep past the rim on drag rounding.
-    if (this.tether !== undefined) {
-      const tt = this.tether;
-      const tdx = s.pos.x - tt.x, tdz = s.pos.z - tt.z;
-      const rr = tdx * tdx + tdz * tdz;
-      const hs = dhypot2(s.vel.x, s.vel.z);
-      const rad = tdx * s.vel.x + tdz * s.vel.z;
-      if (rr < tt.r * tt.r && rr > 0 && rad > 0) {
-        const f = tetherSlow(hs);
-        this.tetherSlowNow = Math.max(this.tetherSlowNow, f);
-        // vRad = vel·r̂ - the outward share, cut by the slow fraction.
-        // Tangential motion is untouched: you circle the snare freely.
-        const inv = 1 / Math.sqrt(rr);
-        const vRad = rad * inv;
-        const bleed = f >= 1 ? vRad : vRad * f * dt;
-        s.vel.x -= tdx * inv * bleed; s.vel.z -= tdz * inv * bleed;
-      }
-    }
+    const tSlow = tetherDrag(s, this.tether, dt);
+    if (tSlow >= 0) {this.tetherSlowNow = Math.max(this.tetherSlowNow, tSlow);}
     // T1 ground glue: while grounded AT CONTACT distance, cancel
     // gravity's into-surface share BEFORE integrating - the Torque
     // order (normal force kills acc·n each tick) keeps velocity
@@ -666,13 +496,7 @@ export class MoveSim {
     // Contact = ~0.1m, not groundSnapDistance - at exactly the band's
     // inner edge the body parked in contact-without-touch and still
     // floated (0.6m up).
-    if (s.onGround && this.bandDist <= 0.1) {
-      const n = this.surface.getNormal(s.pos.x, s.pos.z, _n);
-      const vdn = s.vel.x * n.x + s.vel.y * n.y + s.vel.z * n.z;
-      if (vdn < 0) {
-        s.vel.x -= n.x * vdn; s.vel.y -= n.y * vdn; s.vel.z -= n.z * vdn;
-      }
-    }
+    this.cancelSlopeGravity();
 
     s.pos.x += s.vel.x * dt;
     s.pos.y += s.vel.y * dt;
@@ -680,6 +504,68 @@ export class MoveSim {
 
     this.collideTerrain();
     this.collideBodies();
+  }
+
+
+  /** Gameplay water: below the surface the body is buoyant. Depth is how
+   *  far the FEET sit under; submersion (0..1) scales every force. Drag
+   *  runs on all three axes so a fast entry bleeds off, buoyancy cancels
+   *  gravity near sub~0.6 (eye at the surface), the sink clamp stops a
+   *  free dive to the bed, and a horizontal swim force + cap keeps water
+   *  playable. Past half-submerged the terrain glue is cleared - buoyancy,
+   *  not the floor, holds the body. No level -> none of this runs. */
+  private applyWaterForces(dt: number, dir: { x: number; z: number }): void {
+    const s = this.state;
+    if (this.waterLevel === undefined) {
+      this.waterSubmersion = 0;
+      return;
+    }
+    const depth = this.waterLevel - (s.pos.y - this.eyeHeight);
+    if (depth <= 0) {
+      this.waterSubmersion = 0;
+      return;
+    }
+    const sub = Math.min(depth / this.eyeHeight, 1);
+    this.waterSubmersion = sub;
+    s.vel.y += MOVEMENT_CONFIG.waterBuoy * sub * dt;
+    const k = Math.max(0, 1 - MOVEMENT_CONFIG.waterDrag * sub * dt);
+    s.vel.x *= k; s.vel.y *= k; s.vel.z *= k;
+    if (sub > 0.15) {
+      const acc = MOVEMENT_CONFIG.waterSwimAccel * sub * dt;
+      s.vel.x += dir.x * acc; s.vel.z += dir.z * acc;
+      const hs = dhypot2(s.vel.x, s.vel.z);
+      if (hs > MOVEMENT_CONFIG.waterSwimSpeed) {
+        const f = MOVEMENT_CONFIG.waterSwimSpeed / hs;
+        s.vel.x *= f; s.vel.z *= f;
+      }
+    }
+    if (s.vel.y < -MOVEMENT_CONFIG.waterSinkSpeed) {s.vel.y = -MOVEMENT_CONFIG.waterSinkSpeed;}
+    if (sub > 0.5) { s.onGround = false; this.bandDist = Infinity; }
+  }
+
+
+
+  /** T1 ground glue: while grounded AT CONTACT distance, cancel
+   *  gravity's into-surface share BEFORE integrating - the Torque
+   *  order (normal force kills acc*n each tick) keeps velocity
+   *  slope-parallel, so a walker follows the face downhill instead of
+   *  leaving a one-step gap the snap band has to chase. Without this,
+   *  walking down any real slope detached into a ballistic hop every
+   *  few steps. The cancel must NOT fire in the outer glue band: a
+   *  body falling into the band gets grounded (T1 contact distance)
+   *  while still above the floor - canceling gravity there freezes it
+   *  mid-air at band edge forever (drop-on-stand tests float ~1.8m up).
+   *  Contact = ~0.1m, not groundSnapDistance - at exactly the band's
+   *  inner edge the body parked in contact-without-touch and still
+   *  floated (0.6m up). */
+  private cancelSlopeGravity(): void {
+    const s = this.state;
+    if (!s.onGround || this.bandDist > 0.1) {return;}
+    const n = this.surface.getNormal(s.pos.x, s.pos.z, _n);
+    const vdn = s.vel.x * n.x + s.vel.y * n.y + s.vel.z * n.z;
+    if (vdn < 0) {
+      s.vel.x -= n.x * vdn; s.vel.y -= n.y * vdn; s.vel.z -= n.z * vdn;
+    }
   }
 
   private collideBodies(): void {

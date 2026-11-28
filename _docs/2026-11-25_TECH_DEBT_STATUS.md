@@ -388,10 +388,19 @@ worldModel, ballSpawn, botDrive. Commits: 55554674, e3dbefb3, 274fccea,
 9c6ae25e.
 
 DONE since: ballSim committed 53b6d485, botSheep committed 918606b9.
+DONE since: botLoadouts committed f3f3167b. Census ~130.
 IN FLIGHT (uncommitted, zero lint, both tsc clean):
-- shared/botLoadouts.ts: flatBandPick + firstSafeWeapon + slotSkipped
-  extracted from pickBotWeapon. bt18 suite covering it NOW - commit when
-  green (needs vitest too, shared file).
+- shared/movement.ts + NEW movementCore.ts + NEW movementForces.ts:
+  applyMovement split (five force methods), then the sizeWatch ceiling
+  (900) forced a real module split - airControl/domeDrag/tetherDrag as
+  free functions in movementForces.ts; MOVEMENT_CONFIG/tetherSlow/
+  Vec3Like/MoveState in leaf movementCore.ts (combat/types.ts pattern,
+  re-exported from movement.ts so import sites are untouched).
+  movement.ts now 771 lines, zero lint, both tsc clean. bt20+vt9
+  covering NOW - commit when green. NOTE: bt19's 1 fail was ONLY the
+  sizeWatch ceiling (pre-split 935 lines), not behavioral. Next after:
+  serverAttacks botAttack 39 (last single), botTaunts file-length, then
+  multi-warning files.
 
 Remaining singles: serverAttacks botAttack 39, botLoadouts pickBotWeapon 31,
 movement applyMovement 31, botTaunts file-length 1377 (data tables interleaved

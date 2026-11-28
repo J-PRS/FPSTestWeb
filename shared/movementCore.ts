@@ -1,0 +1,120 @@
+/** Leaf module for the movement sim's shared constants and types -
+ *  movement.ts (the sim) and movementForces.ts (the force helpers) both
+ *  import from here, keeping the dependency graph acyclic. */
+
+export const MOVEMENT_CONFIG = {
+  // Walk cap at speedScale 1 - T2's medium (12 m/s). Class scales hit
+  // T2's spread: light ≈15, medium 12, heavy ≈7.
+  maxVelocityGround: 12,
+  groundAccelerate: 800,
+  // T1 traction: GROUNDFORCE/MASS × GROUNDTRACTION = (9·40/9) × 3 = 120 -
+  // the bounded accel that converges grounded velocity toward the walk
+  // wish. It's the force skiing exists to dodge.
+  groundTractionAccel: 120,
+  maxPassiveAirvel: 10,
+  airControl: 0.2,
+  terminalVelocity: 100,
+  jumpSpeed: 9.8,
+  autoHop: true,
+  // Generous grounding - Tribes walkers stay glued: any terrain is
+  // walkable at any angle, and a lip/crest under this height never
+  // reads airborne (the air-control steal + walk→jump anim flicker a
+  // strict gate produced). A real launch - explosion loft, jet burn,
+  // jump takeoff - clears the snap via the vel gate.
+  groundSnapDistance: 0.6,
+  // Walkers glue downhill harder than movers: a descent can drop past
+  // the 0.6m band in one step, and without a deeper reach the body
+  // goes ballistic over terrain a Tribes walker just walks down
+  // (Torque findContact probes BELOW the feet - this is that probe).
+  // Only reachable below stickSpeed, so movers can't vacuum to dirt.
+  walkGlueDistance: 1.4,
+  groundLaunchVel: 3,
+  // T1 parity: contact lingers 256ms (MAXJUMPTICKS=8 @ 32ms) after the
+  // surface is lost - gentle crest hops stay grounded, real launches don't.
+  groundGraceT: 0.256,
+  // Skiing: friction toggle only - no artificial accel/boost/lift, but a
+  // skier counts as grounded a little higher off the surface.
+  skiTargetDistance: 0.5,
+  playerHeight: 1.8,
+  // Structure ledges within this of the feet claim as floors (stairs);
+  // anything taller is a wall. The body's floor query caps at
+  // feet + stepUp so an overhead deck can't teleport it up.
+  stepUp: 0.55,
+  // Jetpack thrust. The kinematics live in the sim; the energy economy
+  // is modelled by the server shadow (RoomMoveSim) so a client can't
+  // claim more jet than the tank allows - numbers mirror the client's
+  // skills.ts economy.
+  jetForceUp: 35,
+  jetForceDir: 10,
+  // Horizontal-speed ceiling for jet thrust's velocity-aligned share:
+  // past it only the perpendicular (steering) share applies - jets
+  // steer and lift but can't pump forward speed forever. Ports the
+  // maxForwardAccelSpeed rule from the Unity RB_Controller jetpack.
+  jetMaxFwdAccel: 50,
+  // T1 collision damage (floodyberry part 3): every contact kill with
+  // -v·n past minSpeed pays (impact - minSpeed) * scale of the health
+  // bar. Damage is a FRACTION - callers multiply by maxHealth. The
+  // normal-component read is what makes downslope landings free at any
+  // speed (skiing exists because v·n ≈ 0, not because of a speed cap).
+  fallDamageMinSpeed: 25,
+  fallDamageScale: 0.005,
+  // Below this share of max hp the landing is absorbed entirely - a
+  // grazed knee shouldn't chip the bar (dust + shake still fire).
+  fallDamageAbsorbFrac: 0.1,
+  // Player-vs-player contact: capsule half-width and the elastic share
+  // of the bump - a juggernaut eating a capper keeps most of its line,
+  // the light one takes the shove (Tribes bodyblock, not a brick wall).
+  playerRadius: 0.6,
+  bodyRestitution: 0.55,
+  // Gameplay water (a map `water` block - see MoveSim.waterLevel). A body
+  // whose feet are below the surface is a buoyant volume: linear drag
+  // bleeds every axis (deterministic - no exp), buoyancy cancels gravity
+  // at a partial submergence so a swimmer floats with the eye at the
+  // surface, a sink clamp keeps a diver off the floor, and a water landing
+  // waives fall damage. All scaled by submersion; a map with no water
+  // level runs none of it, so every dry map is bit-identical.
+  waterDrag: 3.2,        // per-second linear damping at full submergence
+  waterBuoy: 46,         // upward accel at full submergence (> |GRAVITY|)
+  waterSinkSpeed: 5,     // terminal sink (m/s) - no free dive to the bed
+  waterSwimAccel: 260,   // horizontal wish push while submerged (m/s²)
+  waterSwimSpeed: 6,     // horizontal speed cap in water (m/s)
+  // Water dome (the watersphere pack): a POCKET of sea dropped on the
+  // ground. Same drag law as the sea, but no buoyancy (it is a puddle,
+  // not a sea - nothing floats up out of it) and no fall-damage waiver.
+  // The cap is the slow: a body wading through tops out at the cap
+  // instead of its class speed, so a skier blasting past loses the run.
+  waterDomeDrag: 6.5,    // per-second linear damping at full submersion (all axes)
+  waterDomeSpeed: 5,     // horizontal speed cap inside the dome (m/s)
+  // Tether snare (the tether pack): outward speed bled per second by how
+  // fast you're going - a full stop under tetherStopSpeed, 20% at
+  // tetherMidSpeed, nothing at tetherFreeSpeed. Fast skiers blow through.
+  tetherStopSpeed: 20,
+  tetherMidSpeed: 60,
+  tetherMidSlow: 0.2,
+  tetherFreeSpeed: 80 } as const;
+
+/** Fraction of horizontal speed a tether bleeds per second at speed v
+ *  (1 = full stop). Piecewise linear through the three MOVEMENT_CONFIG
+ *  anchors; zero at and above tetherFreeSpeed. */
+export function tetherSlow(v: number): number {
+  const c = MOVEMENT_CONFIG;
+  if (v <= c.tetherStopSpeed) {return 1;}
+  if (v <= c.tetherMidSpeed) {return 1 - (1 - c.tetherMidSlow) * (v - c.tetherStopSpeed) / (c.tetherMidSpeed - c.tetherStopSpeed);}
+  if (v >= c.tetherFreeSpeed) {return 0;}
+  return c.tetherMidSlow * (c.tetherFreeSpeed - v) / (c.tetherFreeSpeed - c.tetherMidSpeed);
+}
+
+
+export interface Vec3Like { x: number; y: number; z: number }
+
+export interface MoveState {
+  pos: Vec3Like;
+  vel: Vec3Like;
+  yaw: number;
+  pitch: number;
+  onGround: boolean;
+  /** Team id when the host knows it - lets team-gated colliders (gate
+   *  shields) pass allies while blocking enemies. Absent = unaffiliated,
+   *  shields treat the body as hostile. */
+  team?: string;
+}
