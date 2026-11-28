@@ -88,4 +88,4 @@ export function createPerfHud() {
   return { mark, begin, end, setVisible, isVisible, snapshot };
 }
 
-export type PerfHud = ReturnType<typeof createPerfHud>;
+type PerfHud = ReturnType<typeof createPerfHud>;

@@ -11,7 +11,7 @@ import { wallNow } from './wallClock.ts';
 
 const RESULTS_DIR = join(LOGS_DIR, 'results');
 
-export interface PlayerResult {
+interface PlayerResult {
   id: string; name?: string; team?: string; bot?: boolean;
   armorClass?: string; weapon?: number; gunRung?: number;
   perk?: string;

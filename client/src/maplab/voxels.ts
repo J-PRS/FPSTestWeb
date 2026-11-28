@@ -217,7 +217,7 @@ function mulberry32(seed: number): () => number {
   };
 }
 
-export interface DemoVoxelOpts {
+interface DemoVoxelOpts {
   field: Heightfield;
   ws: number;
   cell: number;

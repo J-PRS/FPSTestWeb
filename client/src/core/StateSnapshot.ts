@@ -11,7 +11,7 @@ export interface EntityState {
   rotation?: { yaw: number; pitch: number };
 }
 
-export interface ProjectileSnapshotEntry {
+interface ProjectileSnapshotEntry {
   id: string;
   ownerId: string;
   position: { x: number; y: number; z: number };

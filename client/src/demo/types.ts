@@ -543,19 +543,6 @@ export interface DemoFile {
 
 
 
-export interface DemoClip {
-
-  startTime: number;
-
-  endTime: number;
-
-  startFrameIndex: number;
-
-  endFrameIndex: number;
-
-  description: string;
-
-}
 
 
 

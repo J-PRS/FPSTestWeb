@@ -23,7 +23,7 @@ const MIN_AREA_PX = 4;
 // chrome wherever the camera points; they're scene content, not layout.
 const EXEMPT = 'canvas, #crosshair, #dmg-dir, #altq-toast, .player-indicator';
 
-export interface OverlapHit { a: string; b: string; px: number }
+interface OverlapHit { a: string; b: string; px: number }
 
 function name(el: Element): string {
   if (el.id) {return `#${el.id}`;}

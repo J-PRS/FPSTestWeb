@@ -22,7 +22,7 @@ import {
   FLAK_SHARDS, FLAK_SPREAD, SG_PELLETS, SG_SPREAD,
 } from './core/config.js';
 
-export type WeaponKind = 'projectile' | 'fan' | 'beam';
+type WeaponKind = 'projectile' | 'fan' | 'beam';
 
 export interface WeaponDef {
   /** Wire id - shared/weapons.ts enum; what the server validates against. */

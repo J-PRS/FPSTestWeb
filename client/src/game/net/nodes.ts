@@ -16,13 +16,13 @@ import { explosionAt } from '../../core/sfx/explosions.js';
 import type { FieldRing } from '../../world/terrain.js';
 import type { RepairTarget } from '../../ui/HealthBarSystem.js';
 
-export type NodeOwner = 'alpha' | 'bravo' | 'neutral';
+type NodeOwner = 'alpha' | 'bravo' | 'neutral';
 const enemyOf = (owner: NodeOwner): 'alpha' | 'bravo' | null => {
   if (owner === 'alpha') {return 'bravo';}
   if (owner === 'bravo') {return 'alpha';}
   return null;
 };
-export interface NodeRow {
+interface NodeRow {
   id: number; gx: number; gz: number;
   pos: { x: number; y: number; z: number };
   owner: NodeOwner; hp: number; maxHp: number; build: number; buildBy?: string | null; core: boolean;
@@ -31,7 +31,7 @@ export interface NodeRow {
 /** What a node layer needs - NetCtx['deps'] satisfies this structurally;
  *  the offline bridge passes the same slots, so hosted and solo paint
  *  identically. */
-export interface NodeLayerDeps {
+interface NodeLayerDeps {
   lazyScene(): THREE.Scene;
   lazyTerrain(): { getHeight(x: number, z: number): number; addFieldRing(x: number, z: number, r: number, tint: readonly [number, number, number]): FieldRing; removeFieldRing(h: FieldRing): void };
   world: { localTeam?: string; nodeMarkers: Map<number, { pos: THREE.Vector3; owner: NodeOwner; core: boolean; gx: number; gz: number; show: boolean; hot: boolean }>; nodeLayer?: { tick(dt: number, now: number): void } | null; explosions: Explosion[] };

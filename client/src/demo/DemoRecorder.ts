@@ -593,14 +593,14 @@ export class DemoRecorder implements IProjectileEventRecorder, ITargetEventRecor
 
 }
 
-export interface IProjectileEventRecorder {
+interface IProjectileEventRecorder {
   recordFired(position: Vec3, velocity: Vec3, weaponType: number, shooterId?: string): number;
   recordBounce(projectileId: number, position: Vec3, velocity: Vec3, surfaceNormal: Vec3): void;
   recordHit(projectileId: number, position: Vec3, targetId: number, weaponType: number, targetType: number): void;
   recordDestroyed(projectileId: number, position: Vec3): void;
 }
 
-export interface ITargetEventRecorder {
+interface ITargetEventRecorder {
   recordTargetSpawned(targetId: number, position: Vec3, velocity: Vec3, targetType: number): void;
   recordTargetBounce(targetId: number, position: Vec3, velocity: Vec3, targetType: number): void;
   recordTargetPeak(targetId: number, position: Vec3, velocity: Vec3, targetType: number): void;

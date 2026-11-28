@@ -13,7 +13,7 @@ import { flagReturnFx } from '../flagFx.js';
 
 const _burstPos = new THREE.Vector3();
 
-export interface FlagVis { flag: THREE.Group; stand: THREE.Group }
+interface FlagVis { flag: THREE.Group; stand: THREE.Group }
 
 /** Stand anchor: the wire's home is authoritative; a 'home'-state pos is
  *  the same spot - the fallback covers a legacy snapshot. */

@@ -25,7 +25,7 @@ import { WORLD_MODEL, rosterRow } from '../../shared/worldModel.ts';
 
 // 'unspawned' is server-internal - rabbit's flag doesn't exist until
 // first blood, and it never reaches the wire (snapshot filters it).
-export type FlagState = 'unspawned' | 'home' | 'carried' | 'dropped';
+type FlagState = 'unspawned' | 'home' | 'carried' | 'dropped';
 
 export interface RoomFlag {
   team: TeamId;        // the flag's owning team (whose base it defends)

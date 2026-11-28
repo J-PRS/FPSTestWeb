@@ -11,7 +11,7 @@ const MPC_STEP_S = 0.15;
 const TICKS = 9;
 const DYAWS = [-0.1, -0.05, -0.02, 0, 0.02, 0.05, 0.1];
 
-export interface MpcEcon { drain: number; regen: number; emax: number; elock: number }
+interface MpcEcon { drain: number; regen: number; emax: number; elock: number }
 export interface MpcPlan { act: { yaw: number; jet: boolean }[]; exp: { x: number; z: number; y: number }[]; hit: boolean }
 export interface MpcJob {
   snap: SimSnapshot;

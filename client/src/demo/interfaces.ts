@@ -21,14 +21,14 @@ export interface IInputProvider {
   jetpackFuel: number;
 }
 
-export interface IProjectileEventSource {
+interface IProjectileEventSource {
   recordFired(position: Vec3, velocity: Vec3, weaponType: number): number;
   recordBounce(projectileId: number, position: Vec3, velocity: Vec3, surfaceNormal: Vec3): void;
   recordHit(projectileId: number, position: Vec3, targetId: number, weaponType: number, targetType: number): void;
   recordDestroyed(projectileId: number, position: Vec3): void;
 }
 
-export interface ITargetEventSource {
+interface ITargetEventSource {
   recordSpawned(targetId: number, position: Vec3, velocity: Vec3, targetType: number): void;
   recordBounce(targetId: number, position: Vec3, velocity: Vec3): void;
   recordHit(targetId: number, position: Vec3, health: number): void;

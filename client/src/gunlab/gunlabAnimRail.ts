@@ -22,7 +22,7 @@ const DIR_BTNS: [label: string, v: [number, number]][] = [
   ['L', [0, -1]], ['·', [0, 0]], ['R', [0, 1]],
   ['BL', [-0.7, -0.7]], ['B', [-1, 0]], ['BR', [-0.7, 0.7]],
 ];
-export interface AnimHook { set: (s: AnimationState) => void; dir?: (f: number, s: number) => void; weapon?: (wt: number) => void; team?: (t: string) => void; mark?: (t: string) => void; side?: (t: string) => void; gib?: (speed?: number) => void; gibJuicy?: (speed?: number) => void; ragdoll?: (speed?: number) => void; bind?: () => void }
+interface AnimHook { set: (s: AnimationState) => void; dir?: (f: number, s: number) => void; weapon?: (wt: number) => void; team?: (t: string) => void; mark?: (t: string) => void; side?: (t: string) => void; gib?: (speed?: number) => void; gibJuicy?: (speed?: number) => void; ragdoll?: (speed?: number) => void; bind?: () => void }
 let animSel: AnimationState | '' = '';
 let bindHeld = false;
 

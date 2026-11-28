@@ -239,7 +239,7 @@ export function ramp(w = 5, len = 12, rise = 2.5): THREE.Group {
 }
 
 /** Minimal ground interface - Terrain and the lab stub both satisfy it. */
-export interface GroundLike {
+interface GroundLike {
   getHeight(x: number, z: number): number;
   getNormal(x: number, z: number): THREE.Vector3;
 }

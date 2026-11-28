@@ -16,7 +16,7 @@ const LIM2 = SEG_LIMIT * SEG_LIMIT;
 const SLOT_VERTS = 96;
 const MAX_OFFENDERS = 20;
 
-export interface VisOffender {
+interface VisOffender {
   tag: string;
   type: string;
   edge: number;
@@ -26,7 +26,7 @@ export interface VisOffender {
   visible: boolean;
 }
 
-export interface VisAuditResult {
+interface VisAuditResult {
   scanned: number;
   offenders: VisOffender[];
   limit: number;
