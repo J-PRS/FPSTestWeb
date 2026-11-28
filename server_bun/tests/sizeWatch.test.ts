@@ -130,6 +130,11 @@ const GRANDFATHERED: Record<string, number> = {
   // helpers hoisted verbatim - the authority projectile sim legitimately
   // aggregates shell lifecycle). Pinned at current size; +15% alarms.
   'server_bun/src/RoomProjectiles.ts': 940,
+  // Same 2026-11-28 extraction batch: pickFire decomposed into
+  // fireGates/computeAimErr/resetCadence/selfSplashHold/solveAimY/
+  // muzzleProbe - signature+doc overhead on the hunt brain's fire
+  // pipeline. Pinned at current size; +15% alarms.
+  'shared/botHunt.ts': 920,
 };
 
 function* walk(dir: string): Generator<string> {

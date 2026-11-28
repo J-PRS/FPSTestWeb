@@ -601,33 +601,82 @@ export function preyUnreachable(ctx: BrainCtx, pos: BotVec, prey: BotVec): boole
 }
 
 /** Volley pick: burst cadence + sloppy ballistic lead at lastSeen. */
-export function pickFire(st: HuntState, dt: number, ctx: BrainCtx, pos: BotVec, now: number, mood: { hero: boolean; fearing: boolean }): BrainOut['fire'] {
-  const { hero, fearing } = mood;
-  // LOS memory: past STALE_MS the shot isn't blind amnesia - a human
-  // keeps suppressing where the runner was heading. Fire stays legal on
-  // the extrapolated ghost until the pursuit window itself expires,
-  // with aim decaying by how long the eye line has been broken.
-  const staleMs = now - st.lastSeenAt;
-  const memS = Math.max(0, (staleMs - STALE_MS) / 1000);
-  if (!st.hunt || staleMs > PURSUE_MS) {return undefined;}
-  const acq = st.acquiredAt.get(st.hunt.id);
-  // Hero resolve cuts the reaction clock: at full resolve the acquired
-  // target is live in half the ticks - escalation at the READ site, not
-  // the baked field (the hunt-state rolls are construction-time).
-  if (acq !== undefined && st.huntTick - acq < st.reactTicks / (1 + st.skill.resolve * 1.5)) {return undefined;}
-  const d = dist3(pos, memS > 0 ? st.hunt.pos : st.lastSeen);
-  // Reach gate: a beam at 100m is a guaranteed whiff the ledger counts
-  // - humans close instead of hosing air (FFA: LG acc 6.6% was mostly
-  // shots past its 60m ray). Suppression-at-memory still fires.
-  const reach = ctx.weaponRange?.(d);
-  if (memS <= 0 && reach !== undefined && d > reach) { st.fireT = 0.5; return undefined; }
-  st.fireT -= dt;
-  if (st.fireT > 0) {return undefined;}
-  // The trigger finger follows the gun: a chaingun streams long bursts,
-  // a mortar picks its moments - same cadence rules the client enforces.
-  const interval = ctx.fireInterval?.(d) ?? 0.45;
-  if (st.burstLeft <= 0) {st.burstLeft = Math.max(2, Math.min(12, Math.round(3 / interval)));}
-st.burstLeft -= 1;
+/** Aim-error pipeline: suppression noise scaled by lead distance,
+ *  beam-vs-snap tracking, the skill matrix, track convergence, the
+ *  shooter's own motion across the line, and the flinch spike. Pure
+ *  scalar refinement - every multiplier is commutative, so the stage
+ *  order reads but does not bind. Returns the error budget plus the
+ *  flight model the intercept solve downstream reuses. */
+function computeAimErr(st: HuntState, ctx: BrainCtx, pos: BotVec, env: { d: number; memS: number; acq: number | undefined; now: number; hero: boolean; fearing: boolean }): { err: number; flight: number; fuse: number | undefined; ws: number | undefined } {
+  const { d, memS, acq, now, hero, fearing } = env;
+  void memS;
+    // Suppressive fire is deliberately sloppy - noise, not hits. Hero
+    // aim just stops being sloppy.
+    const ws = ctx.weaponSpeed?.(d);
+    // Hitscan (speed 0 - the lightning beam) has zero flight: no lead,
+    // no flight-time error. Leading a beam is pure miss - soak showed
+    // 2.5% FFA accuracy where Quake pros hold ~35% and Tribes-speed
+    // tracking should run higher. The 60m/s fallback only exists for
+    // hosts that can't report which gun is drawn.
+    // Fuse-carriers (MRV) detonate at their clock, not on the body - the
+    // waypoint IS the fuse pop, so lead and loft solve for where both the
+    // shell and the target are at fuse time, not the crossing. A plain
+    // intercept aim sends the carrier 40m past a close target and the
+    // rain lands on empty ground.
+    const fuse = ctx.weaponFuse?.(d);
+    const flight = ws === 0 ? 0 : (fuse ?? d / (ws && ws > 0 ? ws : 60));
+    // Scatter grows with how far ahead the bot must predict - the lead
+    // distance itself (target speed × shell flight), not speed alone:
+    // a 30m/s skier crosses 54m during a disc's 1.8s flight, and human
+    // lead error scales as a fraction of that (soak: disc splash grazes
+    // counted 48% "accurate" at 120-200m - every transit lane was a
+    // kill envelope because AoE covered the whole miss budget).
+    const leadDist = Math.hypot(st.lastSeenVel.x, st.lastSeenVel.y, st.lastSeenVel.z) * flight;
+    let err = 0.5 + leadDist * 0.28 + d * 0.015 + flight * 0.4;
+    // A held beam is a tracking task, not a snap: the error is a slow
+    // drift off the target, not a fresh scatter per pull - half the
+    // snap-aim budget (19% FFA acc at full scatter vs ~35% pro norms).
+    if (ws === 0) {err *= 0.5;}
+    let errScale = 1;
+    if (hero) {errScale = 0.3;}
+    else if (fearing) {errScale = 1.8;}
+    err *= errScale;
+    err *= st.jitter / (1 + st.skill.resolve * 1.2); // resolve = steady hand
+    // The skill matrix: hosts that know which weapon will actually fire
+    // report it via aimSkill - a snap phenom threads rails, a mortar
+    // artist plants the stand, a potato sprays and prays.
+    const vSpd = Math.hypot(st.lastSeenVel.x, st.lastSeenVel.y, st.lastSeenVel.z);
+    const aimK = ctx.aimSkill?.(d, vSpd) ?? 1;
+    err /= aimK;
+    // TRACK CONVERGENCE - the lever that was missing. A human's error on a
+    // target isn't per-shot scatter: it collapses the longer they stay
+    // on him, because tracking is a solved problem, not a fresh guess.
+    // Better trackers (higher axis) converge faster AND further - caps
+    // at 3x off the per-shot budget so sustained aim never goes noiseless.
+    const onTarget = st.huntTick - (acq ?? st.huntTick);
+    err /= Math.min(3, 1 + onTarget * 0.04 * aimK);
+    // The shooter's own motion: projectile velocity inheritance makes
+    // shots ACROSS your line of travel the hardest (the impact point
+    // drags sideways with you), while firing along your velocity is
+    // actually easier - the shell inherits the speed and the lead
+    // shrinks. Movement-phenom bots handle their own speed better.
+    if (ctx.vel) {
+      const ax = st.lastSeen.x - pos.x, az = st.lastSeen.z - pos.z;
+      const ad = dirXZ(ax, az);
+      const perp = Math.abs(ctx.vel.x * ad.z - ctx.vel.z * ad.x);
+      const along = ctx.vel.x * ad.x + ctx.vel.z * ad.z;
+      err *= 1 + (perp * 0.05) / Math.max(0.6, st.skill.movement) - Math.max(0, along) * 0.01;
+    }
+    // Getting shot throws the aim off - decaying spike, not a toggle.
+    const hitAgo = now - st.lastHitAt;
+    if (hitAgo < 800) {err *= 1 + (1 - hitAgo / 800) * 0.9;}
+  return { err, flight, fuse, ws };
+}
+
+/** Trigger cadence: the finger follows the gun - chaingun streams,
+ *  mortar picks moments. Hero resolve steadies the temper, fear
+ *  tightens it. */
+function resetCadence(st: HuntState, interval: number, hero: boolean, fearing: boolean): void {
   let temperScale = 1;
   if (hero) {temperScale = 0.65;}
   else if (fearing) {temperScale = 0.9;}
@@ -635,109 +684,101 @@ st.burstLeft -= 1;
     ? Math.max(interval, 0.25) + botRand() * 0.15
     : 0.8 + botRand() * 0.5) / (st.temper * (1 + st.skill.resolve * 0.9))
     * temperScale;
-  // Suppressive fire is deliberately sloppy - noise, not hits. Hero
-  // aim just stops being sloppy.
-  const ws = ctx.weaponSpeed?.(d);
-  // Hitscan (speed 0 - the lightning beam) has zero flight: no lead,
-  // no flight-time error. Leading a beam is pure miss - soak showed
-  // 2.5% FFA accuracy where Quake pros hold ~35% and Tribes-speed
-  // tracking should run higher. The 60m/s fallback only exists for
-  // hosts that can't report which gun is drawn.
-  // Fuse-carriers (MRV) detonate at their clock, not on the body - the
-  // waypoint IS the fuse pop, so lead and loft solve for where both the
-  // shell and the target are at fuse time, not the crossing. A plain
-  // intercept aim sends the carrier 40m past a close target and the
-  // rain lands on empty ground.
-  const fuse = ctx.weaponFuse?.(d);
-  const flight = ws === 0 ? 0 : (fuse ?? d / (ws && ws > 0 ? ws : 60));
-  // Scatter grows with how far ahead the bot must predict - the lead
-  // distance itself (target speed × shell flight), not speed alone:
-  // a 30m/s skier crosses 54m during a disc's 1.8s flight, and human
-  // lead error scales as a fraction of that (soak: disc splash grazes
-  // counted 48% "accurate" at 120-200m - every transit lane was a
-  // kill envelope because AoE covered the whole miss budget).
-  const leadDist = Math.hypot(st.lastSeenVel.x, st.lastSeenVel.y, st.lastSeenVel.z) * flight;
-  let err = 0.5 + leadDist * 0.28 + d * 0.015 + flight * 0.4;
-  // A held beam is a tracking task, not a snap: the error is a slow
-  // drift off the target, not a fresh scatter per pull - half the
-  // snap-aim budget (19% FFA acc at full scatter vs ~35% pro norms).
-  if (ws === 0) {err *= 0.5;}
-  let errScale = 1;
-  if (hero) {errScale = 0.3;}
-  else if (fearing) {errScale = 1.8;}
-  err *= errScale;
-  err *= st.jitter / (1 + st.skill.resolve * 1.2); // resolve = steady hand
-  // The skill matrix: hosts that know which weapon will actually fire
-  // report it via aimSkill - a snap phenom threads rails, a mortar
-  // artist plants the stand, a potato sprays and prays.
-  const vSpd = Math.hypot(st.lastSeenVel.x, st.lastSeenVel.y, st.lastSeenVel.z);
-  const aimK = ctx.aimSkill?.(d, vSpd) ?? 1;
-  err /= aimK;
-  // TRACK CONVERGENCE - the lever that was missing. A human's error on a
-  // target isn't per-shot scatter: it collapses the longer they stay
-  // on him, because tracking is a solved problem, not a fresh guess.
-  // Better trackers (higher axis) converge faster AND further - caps
-  // at 3x off the per-shot budget so sustained aim never goes noiseless.
-  const onTarget = st.huntTick - (acq ?? st.huntTick);
-  err /= Math.min(3, 1 + onTarget * 0.04 * aimK);
-  // The shooter's own motion: projectile velocity inheritance makes
-  // shots ACROSS your line of travel the hardest (the impact point
-  // drags sideways with you), while firing along your velocity is
-  // actually easier - the shell inherits the speed and the lead
-  // shrinks. Movement-phenom bots handle their own speed better.
-  if (ctx.vel) {
-    const ax = st.lastSeen.x - pos.x, az = st.lastSeen.z - pos.z;
-    const ad = dirXZ(ax, az);
-    const perp = Math.abs(ctx.vel.x * ad.z - ctx.vel.z * ad.x);
-    const along = ctx.vel.x * ad.x + ctx.vel.z * ad.z;
-    err *= 1 + (perp * 0.05) / Math.max(0.6, st.skill.movement) - Math.max(0, along) * 0.01;
-  }
-  // Getting shot throws the aim off - decaying spike, not a toggle.
-  const hitAgo = now - st.lastHitAt;
-  if (hitAgo < 800) {err *= 1 + (1 - hitAgo / 800) * 0.9;}
-  // Humans under- and over-lead differently - per-bot skew on the
-  // intercept so tracers don't all converge on the same math.
-  const leadFlight = flight * st.leadSkew;
-  // Memory shots aim at the drifting ghost (pickHunt keeps it walking
-  // the lead model), not the frozen sighting point - and the error
-  // budget grows with every second the target stays unseen.
-  const aimPos = memS > 0 ? st.hunt.pos : st.lastSeen;
-  err *= 1 + memS;
-  // Ballistic intercept: the target keeps falling while the shell
-  // travels - a skier mid-air arcs down, and a flat lead overshoots
-  // high. Clamp at terrain so a grounded runner isn't predicted
-  // under the map.
-  // Lead off the opponent model, not the live velocity - a jinking
-  // target's instant vel is already gone by the time the shell flies;
-  // the lagged estimate is what a human's prediction actually tracks.
-  const px = aimPos.x + st.leadVel.x * leadFlight;
-  const pz = aimPos.z + st.leadVel.z * leadFlight;
-  // Self-splash read: when the predicted blast lands closer to the
-  // shooter than the target, the shot costs more than it earns - a
-  // human holds that disc. Courage draws the exception: heroic bots
-  // sometimes take the mutual-splash shot anyway.
+}
+
+/** Fire gates: LOS-memory window, reaction clock, reach, cadence
+ *  timer. Returns the sighting context when a shot is legal, null
+ *  when any gate holds the trigger. */
+function fireGates(st: HuntState, ctx: BrainCtx, pos: BotVec, now: number, dt: number): { memS: number; acq: number | undefined; d: number; hunt: NonNullable<HuntState['hunt']> } | null {
+  const staleMs = now - st.lastSeenAt;
+  const memS = Math.max(0, (staleMs - STALE_MS) / 1000);
+  if (!st.hunt || staleMs > PURSUE_MS) {return null;}
+  const acq = st.acquiredAt.get(st.hunt.id);
+  // Hero resolve cuts the reaction clock: at full resolve the acquired
+  // target is live in half the ticks - escalation at the READ site, not
+  // the baked field (the hunt-state rolls are construction-time).
+  if (acq !== undefined && st.huntTick - acq < st.reactTicks / (1 + st.skill.resolve * 1.5)) {return null;}
+  const d = dist3(pos, memS > 0 ? st.hunt.pos : st.lastSeen);
+  // Reach gate: a beam at 100m is a guaranteed whiff the ledger counts
+  // - humans close instead of hosing air (FFA: LG acc 6.6% was mostly
+  // shots past its 60m ray). Suppression-at-memory still fires.
+  const reach = ctx.weaponRange?.(d);
+  if (memS <= 0 && reach !== undefined && d > reach) { st.fireT = 0.5; return null; }
+  st.fireT -= dt;
+  if (st.fireT > 0) {return null;}
+  return { memS, acq, d, hunt: st.hunt };
+}
+
+/** Self-splash read: a blast landing nearer me than him costs more
+ *  than it earns - humans hold that disc, courage draws the exception.
+ *  The lethal version: dying to take him down is a play, dying while
+ *  he grazes is a waste. true = hold fire. */
+function selfSplashHold(st: HuntState, ctx: BrainCtx, pos: BotVec, lead: { x: number; z: number }, aimPos: BotVec, d: number): boolean {
   const aoe = ctx.weaponAoe?.(d);
-  if (aoe && aoe.r > 0) {
-    const selfD = Math.hypot(px - pos.x, pz - pos.z);
-    const foeD = Math.hypot(px - aimPos.x, pz - aimPos.z);
-    // A blast landing nearer me than him costs more than it earns -
-    // humans hold that disc. Courage draws the exception: heroic bots
-    // sometimes take the mutual-splash shot anyway.
-    if (selfD < aoe.r * 0.9 && selfD < foeD * 0.9 && botRand() > st.skill.courage) {
-      st.fireT = 0.3;
-      return undefined;
-    }
-    // The lethal read: a shot that would kill ME only earns when the
-    // enemy is nearer its center - dying to take him down is a play,
-    // dying while he grazes is a waste. Self-damage follows the same
-    // falloff the server applies (full in the core, fading to the rim).
-    const selfDmg = selfD < 3 ? aoe.dmg : aoe.dmg * Math.max(0, 1 - (selfD - 3) / Math.max(1, aoe.r - 3));
-    const lethal = selfDmg >= (ctx.healthFrac ?? 1) * 120 * 0.8;
-    if (lethal && selfD < aoe.r && foeD > selfD * 0.8 && botRand() > st.skill.courage) {
-      st.fireT = 0.3;
-      return undefined;
-    }
+  if (!aoe || aoe.r <= 0) {return false;}
+  const px = lead.x, pz = lead.z;
+  const selfD = Math.hypot(px - pos.x, pz - pos.z);
+  const foeD = Math.hypot(px - aimPos.x, pz - aimPos.z);
+  if (selfD < aoe.r * 0.9 && selfD < foeD * 0.9 && botRand() > st.skill.courage) {
+    st.fireT = 0.3;
+    return true;
   }
+  // Self-damage follows the same falloff the server applies (full in
+  // the core, fading to the rim).
+  const selfDmg = selfD < 3 ? aoe.dmg : aoe.dmg * Math.max(0, 1 - (selfD - 3) / Math.max(1, aoe.r - 3));
+  const lethal = selfDmg >= (ctx.healthFrac ?? 1) * 120 * 0.8;
+  if (lethal && selfD < aoe.r && foeD > selfD * 0.8 && botRand() > st.skill.courage) {
+    st.fireT = 0.3;
+    return true;
+  }
+  return false;
+}
+
+/** Muzzle-clearance probe: LOS proves the EYE line, but the shell
+ *  leaves from +1.4m and launches lower - a lip right in front eats
+ *  it ~3-5m out (the soak ledger's foe@120m impact@4m). Probe the
+ *  unlifted segment at ~1m steps, solids included. */
+function muzzleProbe(ctx: BrainCtx, pos: BotVec, aim: BotVec, d: number): boolean {
+  const muzzle = { x: pos.x, y: pos.y + 1.4, z: pos.z };
+  // Reach = splash radius + a stride's margin, not a constant: a lip
+  // that pops the shell outside its own blast can't self-frag, and a
+  // mortar-class splash reaches ~18m back (surviving pops read @17m).
+  const aoeR = ctx.weaponAoe?.(d)?.r ?? 10;
+  const splashReach = Math.min(d, aoeR + 6);
+  const nearAim = {
+    x: pos.x + ((aim.x - pos.x) / d) * splashReach,
+    y: pos.y + ((aim.y - pos.y) / d) * splashReach,
+    z: pos.z + ((aim.z - pos.z) / d) * splashReach,
+  };
+  // Raw march of the shell's own segment - the shared LOS sense lifts
+  // its endpoints to eye height and declines to look inside 4m, which
+  // is exactly the band the lip pops live in (impact@6m, foe@98m: a
+  // sub-eye-height lip the lifted ray sailed over and the shell ate).
+  // The shell flies the unlifted segment, so probe the unlifted
+  // segment at ~1m steps, solids included - a wall eats it too.
+  let blocked = false;
+  const steps = Math.max(2, Math.ceil(splashReach));
+  for (let i = 1; i <= steps; i += 1) {
+    const t = i / steps;
+    // A lip is terrain ABOVE the ray: descending toward a foe's feet
+    // skims the deck near the aim point and that is the shell doing
+    // its job, not a block (flat-ground feet shots read "blocked" at
+    // any graze tolerance and refused every volley).
+    if (ctx.groundY(muzzle.x + (nearAim.x - muzzle.x) * t,
+                    muzzle.z + (nearAim.z - muzzle.z) * t)
+        >= muzzle.y + (nearAim.y - muzzle.y) * t + 0.3) { blocked = true; break; }
+  }
+  if (!blocked && ctx.solids?.length &&
+      segSolidHit(muzzle, nearAim, ctx.solids, ctx.solidIndex ?? undefined, ctx.team)) {blocked = true;}
+  return blocked;
+}
+
+/** Aim height solve: center-mass off the eye point, terrain-clamped
+ *  so a grounded runner isn't predicted under the map; gravity-bent
+ *  shells aim the drop back, fuse-carriers loft a fixed-time arc so
+ *  the carrier's xz at the pop is over the led target. */
+function solveAimY(st: HuntState, ctx: BrainCtx, pos: BotVec, aimPos: BotVec, env: { px: number; pz: number; d: number; leadFlight: number; flight: number; fuse: number | undefined; ws: number | undefined }): number {
+  const { px, pz, d, leadFlight, flight, fuse, ws } = env;
   // `pos` is the eye point - the capsule's axis midpoint sits `aimY`
   // below it, so center-mass aim means the bolt crosses the fattest
   // legal radius even before its wake proxy grows.
@@ -764,6 +805,50 @@ st.burstLeft -= 1;
     const vy = vh < w ? Math.sqrt(w * w - vh * vh) : 0;
     ay = pos.y + vy * fuse;
   }
+  return ay;
+}
+
+export function pickFire(st: HuntState, dt: number, ctx: BrainCtx, pos: BotVec, now: number, mood: { hero: boolean; fearing: boolean }): BrainOut['fire'] {
+  const { hero, fearing } = mood;
+  // LOS memory: past STALE_MS the shot isn't blind amnesia - a human
+  // keeps suppressing where the runner was heading. Fire stays legal on
+  // the extrapolated ghost until the pursuit window itself expires,
+  // with aim decaying by how long the eye line has been broken.
+  const gate = fireGates(st, ctx, pos, now, dt);
+  if (!gate) {return undefined;}
+  const { memS, acq, d, hunt } = gate;
+  // The trigger finger follows the gun: a chaingun streams long bursts,
+  // a mortar picks its moments - same cadence rules the client enforces.
+  const interval = ctx.fireInterval?.(d) ?? 0.45;
+  if (st.burstLeft <= 0) {st.burstLeft = Math.max(2, Math.min(12, Math.round(3 / interval)));}
+st.burstLeft -= 1;
+  resetCadence(st, interval, hero, fearing);
+  const ae = computeAimErr(st, ctx, pos, { d, memS, acq, now, hero, fearing });
+  const { err: errRaw, flight, fuse, ws } = ae;
+  let err = errRaw;
+  // Humans under- and over-lead differently - per-bot skew on the
+  // intercept so tracers don't all converge on the same math.
+  const leadFlight = flight * st.leadSkew;
+  // Memory shots aim at the drifting ghost (pickHunt keeps it walking
+  // the lead model), not the frozen sighting point - and the error
+  // budget grows with every second the target stays unseen.
+  const aimPos = memS > 0 ? hunt.pos : st.lastSeen;
+  err *= 1 + memS;
+  // Ballistic intercept: the target keeps falling while the shell
+  // travels - a skier mid-air arcs down, and a flat lead overshoots
+  // high. Clamp at terrain so a grounded runner isn't predicted
+  // under the map.
+  // Lead off the opponent model, not the live velocity - a jinking
+  // target's instant vel is already gone by the time the shell flies;
+  // the lagged estimate is what a human's prediction actually tracks.
+  const px = aimPos.x + st.leadVel.x * leadFlight;
+  const pz = aimPos.z + st.leadVel.z * leadFlight;
+  // Self-splash read: when the predicted blast lands closer to the
+  // shooter than the target, the shot costs more than it earns - a
+  // human holds that disc. Courage draws the exception: heroic bots
+  // sometimes take the mutual-splash shot anyway.
+  if (selfSplashHold(st, ctx, pos, { x: px, z: pz }, aimPos, d)) {return undefined;}
+  const ay = solveAimY(st, ctx, pos, aimPos, { px, pz, d, leadFlight, flight, fuse, ws });
   const aim = {
     x: px + (botRand() - 0.5) * err,
     y: ay + (botRand() - 0.5) * err * 0.5,
@@ -777,43 +862,12 @@ st.burstLeft -= 1;
   // and ballistic arcs clear lips a straight full-length ray would
   // flag, so probing the whole ray strangled fire volume for nothing.
   if (ctx.weaponSpeed?.(d) && !sharedEnv.noMuzzle) {
-    const muzzle = { x: pos.x, y: pos.y + 1.4, z: pos.z };
-    // Reach = splash radius + a stride's margin, not a constant: a lip
-    // that pops the shell outside its own blast can't self-frag, and a
-    // mortar-class splash reaches ~18m back (surviving pops read @17m).
-    const aoeR = ctx.weaponAoe?.(d)?.r ?? 10;
-    const splashReach = Math.min(d, aoeR + 6);
-    const nearAim = {
-      x: pos.x + ((aim.x - pos.x) / d) * splashReach,
-      y: pos.y + ((aim.y - pos.y) / d) * splashReach,
-      z: pos.z + ((aim.z - pos.z) / d) * splashReach,
-    };
-    // Raw march of the shell's own segment - the shared LOS sense lifts
-    // its endpoints to eye height and declines to look inside 4m, which
-    // is exactly the band the lip pops live in (impact@6m, foe@98m: a
-    // sub-eye-height lip the lifted ray sailed over and the shell ate).
-    // The shell flies the unlifted segment, so probe the unlifted
-    // segment at ~1m steps, solids included - a wall eats it too.
-    let blocked = false;
-    const steps = Math.max(2, Math.ceil(splashReach));
-    for (let i = 1; i <= steps; i += 1) {
-      const t = i / steps;
-      // A lip is terrain ABOVE the ray: descending toward a foe's feet
-      // skims the deck near the aim point and that is the shell doing
-      // its job, not a block (flat-ground feet shots read "blocked" at
-      // any graze tolerance and refused every volley).
-      if (ctx.groundY(muzzle.x + (nearAim.x - muzzle.x) * t,
-                      muzzle.z + (nearAim.z - muzzle.z) * t)
-          >= muzzle.y + (nearAim.y - muzzle.y) * t + 0.3) { blocked = true; break; }
-    }
-    if (!blocked && ctx.solids?.length &&
-        segSolidHit(muzzle, nearAim, ctx.solids, ctx.solidIndex ?? undefined, ctx.team)) {blocked = true;}
-    if (blocked) {
+    if (muzzleProbe(ctx, pos, aim, d)) {
       st.fireT = 0.3;
       return undefined;
     }
   }
-  return { targetId: st.hunt.id, aim };
+  return { targetId: hunt.id, aim };
 }
 
 /** Score one candidate position for the combat picker: LOS to the hunt
