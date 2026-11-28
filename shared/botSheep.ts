@@ -57,6 +57,19 @@ export interface SheepVerdict {
   why: SheepWhy;
 }
 
+/** Tribesing = holding/converting real E. Bare airborne doesn't
+ *  qualify - a low-speed hop is pedestrian motion that left the
+ *  ground; jetting and repair beams are the work itself. */
+function isTribesing(s: SheepSample, bonusSpeed: number): boolean {
+  return bonusSpeed > 20 || Boolean(s.jetting) || Boolean(s.repair) || Boolean(s.busy);
+}
+
+/** A parked body - speed² under 4 (2 m/s). Only counts for the
+ *  cowardice tell: a skiing one is playing Tribes even while it holds fire. */
+function parked(s: SheepSample): boolean {
+  return s.vel.x * s.vel.x + s.vel.y * s.vel.y + s.vel.z * s.vel.z < 4;
+}
+
 export class SheepCore {
   private meter = new Map<string, number>();
   private cov = new Map<string, { start: number; dist: number; lx: number; ly: number; lz: number }>();
@@ -115,40 +128,20 @@ export class SheepCore {
 
   tick(id: string, s: SheepSample): SheepVerdict {
     const { mech, bonusSpeed } = this.energy(id, s);
-    // Tribesing = holding/converting real E. Bare airborne doesn't
-    // qualify - a low-speed hop is pedestrian motion that left the
-    // ground; jetting and repair beams are the work itself.
-    const tribesing = bonusSpeed > 20 || Boolean(s.jetting) || Boolean(s.repair) || Boolean(s.busy);
+    const tribesing = isTribesing(s, bonusSpeed);
     if (tribesing) {this.provenUntil.set(id, this.simMs + 20_000);}
-    const proven = this.simMs < (this.provenUntil.get(id) ?? 0);
     const prev = this.meter.get(id) ?? 100;
     const why = this.ledger(id);
-    // Holding the post is work, not sheep: a HoF parked ON its stand
-    // dest looks identical to a llama from speed alone. "Arrived" gets
-    // the trickle - it still maxes if the bot sleeps on a stale point.
-    const atPost = s.hasDest && s.dest !== undefined &&
-      Math.hypot(s.pos.x - s.dest.x, s.pos.z - s.dest.z) < 14;
-    const excused = atPost || proven;
+    const excused = this.atPostOrProven(id, s);
 
     let meter = prev;
-    // Rate-capped drain: a high-E burst (60m/s plummet) used to zero a
-    // full meter in a second, reading as a reset. Faster play still
-    // drains faster - just never in a single step.
-    let drain = 18;
-    if (excused) {drain = 2;}
-    else if (s.hasDest) {drain = 9;}
-    const base = s.dt * (tribesing
-      ? -Math.min(12 + bonusSpeed * 0.6 + (s.jetting ? 15 : 0), 30)
-      : drain);
-    if (base > 0) {why.idle += base;}
-    meter += base;
+    meter += this.driftBase(s, tribesing, excused, bonusSpeed, why);
 
     // Fastest cowardice tell: a visible live enemy and a sustained
     // refusal to fire. Only counts a PARKED body - a skiing one is
     // playing Tribes even while it holds fire.
     const refusing = s.refusingFire ?? this.notShooting(id);
-    const parked = s.vel.x * s.vel.x + s.vel.y * s.vel.y + s.vel.z * s.vel.z < 4;
-    if (!tribesing && s.foe && refusing && parked) {
+    if (!tribesing && s.foe && refusing && parked(s)) {
       const ig = s.dt * 40;
       why.ignore += ig;
       meter += ig;
@@ -171,12 +164,42 @@ export class SheepCore {
     const crossedHigh = prev < 60 && meter >= 60;
     const clamped = Math.max(0, Math.min(100, meter));
     this.meter.set(id, clamped);
-    // Warn only on the RISE into the cap - bodies start at 100 (llama
-    // until proven), so a fresh spawn at the cap isn't a maxed event.
+    const newlyMaxed = this.maxedEdge(id, clamped, prev);
+    return { meter: clamped, newlyMaxed, crossedHigh, why };
+  }
+
+  /** Holding the post is work, not sheep: a HoF parked ON its stand
+   *  dest looks identical to a llama from speed alone. "Arrived" gets
+   *  the trickle - it still maxes if the bot sleeps on a stale point.
+   *  Proven play excuses the meter for 20s after the fact. */
+  private atPostOrProven(id: string, s: SheepSample): boolean {
+    const atPost = s.hasDest && s.dest !== undefined &&
+      Math.hypot(s.pos.x - s.dest.x, s.pos.z - s.dest.z) < 14;
+    return atPost || this.simMs < (this.provenUntil.get(id) ?? 0);
+  }
+
+  /** Rate-capped drain: a high-E burst (60m/s plummet) used to zero a
+   *  full meter in a second, reading as a reset. Faster play still
+   *  drains faster - just never in a single step. Tribesing play refills
+   *  instead (negative drain). */
+  private driftBase(s: SheepSample, tribesing: boolean, excused: boolean, bonusSpeed: number, why: SheepWhy): number {
+    let drain = 18;
+    if (excused) {drain = 2;}
+    else if (s.hasDest) {drain = 9;}
+    const base = s.dt * (tribesing
+      ? -Math.min(12 + bonusSpeed * 0.6 + (s.jetting ? 15 : 0), 30)
+      : drain);
+    if (base > 0) {why.idle += base;}
+    return base;
+  }
+
+  /** Warn only on the RISE into the cap - bodies start at 100 (llama
+   *  until proven), so a fresh spawn at the cap isn't a maxed event. */
+  private maxedEdge(id: string, clamped: number, prev: number): boolean {
     const newlyMaxed = clamped >= 100 && prev < 100 && !this.maxed.has(id);
     if (clamped >= 100 && prev < 100) {this.maxed.add(id);}
     else if (clamped < 100) {this.maxed.delete(id);}
-    return { meter: clamped, newlyMaxed, crossedHigh, why };
+    return newlyMaxed;
   }
 
   /** Total mechanical energy (kinetic + potential) is the Tribes
