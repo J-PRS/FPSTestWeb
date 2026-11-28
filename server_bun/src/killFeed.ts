@@ -85,6 +85,16 @@ export class KillFeed {
     }
   }
 
+  /** Rapid-fire chain ledger: consecutive frags inside MULTI_WINDOW_MS
+   *  count up the Quake multi-kill axis. */
+  private noteMulti(shooterId: string, now: number): number {
+    const prev = this.lastFrag.get(shooterId);
+    const multi = prev && now - prev.t < MULTI_WINDOW_MS ? prev.n + 1 : 1;
+    this.lastFrag.set(shooterId, { t: now, n: multi });
+    if (this.lastFrag.size > 256) {evictEldest(this.lastFrag);}
+    return multi;
+  }
+
   /** Self-splash reads as a death, not a frag - no streak credit, no
    *  taunt, just the suicide notice. */
   private selfFrag(targetId: string, label: string | undefined): void {
@@ -137,10 +147,7 @@ shooter.streak += 1;
     // Rapid-fire chain - the Quake multi-kill axis, orthogonal to the
     // per-life spree streak. Only the notice is new; 'air'/'streakend'
     // keep owning the shooter's own line.
-    const prev = this.lastFrag.get(shooterId);
-    const multi = prev && now - prev.t < MULTI_WINDOW_MS ? prev.n + 1 : 1;
-    this.lastFrag.set(shooterId, { t: now, n: multi });
-    if (this.lastFrag.size > 256) {evictEldest(this.lastFrag);}
+    const multi = this.noteMulti(shooterId, now);
 
     this.notices(shooterId, targetId, shooter.streak, ended, multi);
 

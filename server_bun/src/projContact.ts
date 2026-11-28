@@ -136,7 +136,8 @@ function bodySweep(cx: Sweep): boolean {
    *  gate: the drawn spot must sit within drift slack of the rewind
    *  window (or live pos), so a forged claim can't score bodies the
    *  wire never visited. */
-  function ghostSpot(r: ContactHost, owner: OwnerInfo, ownerId: string, pid: string, target: PlayerState, speed: number, birthLagMs?: number): { x: number; y: number; z: number; drawn: boolean; back: number; rep?: { dR: number; dL: number; slack: number } } {
+  function ghostSpot(r: ContactHost, owner: OwnerInfo, victim: { ownerId: string; pid: string; target: PlayerState; speed: number; birthLagMs?: number }): { x: number; y: number; z: number; drawn: boolean; back: number; rep?: { dR: number; dL: number; slack: number } } {
+    const { ownerId, pid, target, speed, birthLagMs } = victim;
     const back = ghostBack(r, owner, ownerId, pid, birthLagMs);
     const tp = rewindPos(target, back, r.field);
     const g = owner?.aimGhosts?.get(pid);
@@ -178,7 +179,7 @@ function bodySweep(cx: Sweep): boolean {
   function bodyTry(cx: Sweep, pid: string, target: PlayerState, speed: number): boolean {
     const {r, proj, stats, from, reach, owner} = cx;
     const {p} = proj;
-    const gs = ghostSpot(r, owner, proj.ownerId, pid, target, speed, proj.birthLagMs);
+    const gs = ghostSpot(r, owner, { ownerId: proj.ownerId, pid, target, speed, birthLagMs: proj.birthLagMs });
     const {back, drawn: ghostDrawn} = gs;
     const gx = gs.x, gy = gs.y, gz = gs.z;
     const cap = classCapsule(target.armorClass);
@@ -480,7 +481,7 @@ export function dischargeRay(r: ContactHost, proj: LiveProj, range: number): voi
       beam: { end: Vec3; reach: number; midX: number; midY: number; midZ: number; margin: number },
       owner: OwnerInfo, pid: string, target: PlayerState): number | null {
     const {p} = proj;
-    const gs = ghostSpot(r, owner, proj.ownerId, pid, target, dhypot3(target.velocity.x, target.velocity.y, target.velocity.z), proj.birthLagMs);
+    const gs = ghostSpot(r, owner, { ownerId: proj.ownerId, pid, target, speed: dhypot3(target.velocity.x, target.velocity.y, target.velocity.z), birthLagMs: proj.birthLagMs });
     const center = { x: gs.x, y: gs.y + classCapsule(target.armorClass).centerOff, z: gs.z };
     const dx = center.x - beam.midX, dy = center.y - beam.midY, dz = center.z - beam.midZ;
     if (dx * dx + dy * dy + dz * dz > beam.margin * beam.margin) {return null;}

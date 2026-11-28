@@ -490,7 +490,7 @@ export class Room {
     // ('flag'): a client-claimed origin is untrusted, so it must not punt
     // loose pickups - 'pickup' emits only come from server-owned blast
     // paths (shells, mines).
-    blast: (e): void => this.deployables.applyBlast(e.pos, e.damage, e.radius, e.shooterId, e.scales, e.weapon, e.splash),
+    blast: (e): void => this.deployables.applyBlast(e.pos, e.damage, e.radius, e.shooterId, { scales: e.scales, weapon: e.weapon, splash: e.splash }),
     knock: (e): void => {
       if (e.kind === 'prey') { this.ballSim.knock(e.pos, e.radius, e.force, e.pull); this.creatureSim.knock(e.pos, e.radius, e.force, e.pull); }
       else {(e.kind === 'pickup' ? this.pickups : this.flags)?.knock(e.pos, e.radius, e.force, e.pull);}

@@ -55,7 +55,7 @@ describe('scenario: deployables take real damage', () => {
   it('Sticky pays its 2x breaching mult on base assets', () => {
     const room = mkRoom(GEN_SPEC, 'ctf');
     const gen = items(room, 'generator')[0]!;
-    room.deployables.applyBlast(gen.pos, 50, 10, 'raider', undefined, WeaponType.Sticky);
+    room.deployables.applyBlast(gen.pos, 50, 10, 'raider', { weapon: WeaponType.Sticky });
     // Contact hit inside bodyR → 50 direct × 2 = 100 paid.
     expect(gen.hp).toBeLessThanOrEqual(400 - 100 + 1);
     expect(gen.hp).toBeGreaterThan(400 - 150); // sanity: not triple-pay

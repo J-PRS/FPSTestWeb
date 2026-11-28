@@ -119,6 +119,26 @@ export const STATION_RANGE = DEPLOY_ITEMS.station.range!;
 export const STATION_HP_RATE = DEPLOY_ITEMS.station.healRate!;
 export const STATION_HEAL_CD = DEPLOY_ITEMS.station.fireInterval!;
 
+/** Blast damage one deployable eats: contact hit (center inside the
+ *  item's body radius - a sticky glued ON the turret) pays the direct
+ *  line, no falloff. Outside it, splash does its normal aoe scale -
+ *  except static gear can't dodge, so a bolt inside the envelope does at
+ *  least half its base splash: clearing a stand costs a few well-placed
+ *  lobs instead of a dozen grazed edges. */
+function deployBlastDmg(d: Deployed, damage: number, aoe: number, dist: number, radius: number, scales: readonly number[] | undefined): number {
+  const direct = dist <= DEPLOY_ITEMS[d.kind].bodyR;
+  return direct ? damage : Math.max(aoeDamage(aoe, dist, radius, scales), Math.round(aoe * 0.5));
+}
+
+/** Plant-to-live delay per kind: most read their table armS; turret
+ *  unfolds with an rng jitter, mine/station use their own constants. */
+function armDelayFor(k: DeployKind, rng: () => number): number {
+  if (k === 'turret') {return TURRET_UNFOLD_S + rng() * 0.4;}
+  if (k === 'mine') {return MINE_ARM_S;}
+  if (k === 'station') {return STATION_HEAL_CD;}
+  return DEPLOY_ITEMS[k].armS ?? 0;
+}
+
 /** First t∈[0,1] where the segment enters the sphere - quadratic solve,
  *  null on a miss. A segment already inside returns 0 (blocked at once). */
 function segSphereEnter(from: Vec3, to: Vec3, c: Vec3, r: number): number | null {
@@ -161,6 +181,21 @@ export class RoomDeployables {
   /** Client claims a plant. Validates kind, per-player cap, and that the
    *  drop point is near the planter - the deploy anim throws the pod a few
    *  meters, not across the map. */
+  /** Nugget: no planted item - the claim mints a grabbable gem where the
+   *  pod lands. Net sink of one charge (costs 2, pays 1 back), and the
+   *  grab is first-come - a fast enemy can steal the thrower's change.
+   *  Thrown pod: the claim now carries the lob velocity at release -
+   *  the pickup sim owns the flight and settles to truth itself.
+   *  The old landing-claim path (no vel) still mints in place. The
+   *  lob is claim-supplied: clamp to a real throw (~17 lob + 0.6x
+   *  player speed, ~65 worst) so a forged vel can't arc a gem into
+   *  orbit - over-bound claims mint at rest rather than refuse, the
+   *  thrower spent the charges either way. */
+  private mintNugget(pos: Vec3, p2: Vec3, vel: Vec3 | undefined): void {
+    const lob = vel && Math.hypot(vel.x, vel.y, vel.z) <= 80 ? vel : undefined;
+    this.room.pickups?.spawn(lob ? Object.assign({}, pos) : Object.assign({}, p2), 'gem', { armS: NUGGET_ARM_S, vel: lob });
+  }
+
   handleDeploy(playerId: string, kind: string, pos: Vec3, vel?: Vec3): ClaimVerdict {
     const player = this.room.players.getPlayer(playerId);
     if (!player || player.isDead) {return 'gone';}
@@ -186,18 +221,7 @@ export class RoomDeployables {
     // Nugget: no planted item - the claim mints a grabbable gem where the
     // pod lands. Net sink of one charge (costs 2, pays 1 back), and the
     // grab is first-come - a fast enemy can steal the thrower's change.
-    if (k === 'nugget') {
-      // Thrown pod: the claim now carries the lob velocity at release -
-      // the pickup sim owns the flight and settles to truth itself.
-      // The old landing-claim path (no vel) still mints in place. The
-      // lob is claim-supplied: clamp to a real throw (~17 lob + 0.6x
-      // player speed, ~65 worst) so a forged vel can't arc a gem into
-      // orbit - over-bound claims mint at rest rather than refuse, the
-      // thrower spent the charges either way.
-      const lob = vel && Math.hypot(vel.x, vel.y, vel.z) <= 80 ? vel : undefined;
-      this.room.pickups?.spawn(lob ? Object.assign({}, pos) : Object.assign({}, p2), 'gem', { armS: NUGGET_ARM_S, vel: lob });
-      return true;
-    }
+    if (k === 'nugget') {this.mintNugget(pos, p2, vel); return true;}
     const owned = [...this.items.values()].filter((d): boolean => d.owner === playerId && d.kind === k);
     // At cap: recycle the oldest rather than refuse - Tribes remote-arms
     // behavior, keeps the feel without an unbounded pile.
@@ -206,17 +230,7 @@ export class RoomDeployables {
       this.remove(owned[0]!.id);
     }
     const id = ((this.nextId += 1) - 1);
-    let armDelay = 0;
-    if (k === 'turret') {armDelay = TURRET_UNFOLD_S + this.room.rng() * 0.4;}
-    else if (k === 'mortar') {armDelay = DEPLOY_ITEMS.mortar.armS!;}
-    else if (k === 'cgturret') {armDelay = DEPLOY_ITEMS.cgturret.armS!;}
-    else if (k === 'mine') {armDelay = MINE_ARM_S;}
-    else if (k === 'station') {armDelay = STATION_HEAL_CD;}
-    else if (k === 'pad') {armDelay = DEPLOY_ITEMS.pad.armS!;}
-    else if (k === 'loiter') {armDelay = DEPLOY_ITEMS.loiter.armS!;}
-    else if (k === 'spider') {armDelay = DEPLOY_ITEMS.spider.armS!;}
-    else if (k === 'jammer') {armDelay = DEPLOY_ITEMS.jammer.armS!;}
-    else if (k === 'motion') {armDelay = DEPLOY_ITEMS.motion.armS!;}
+    const armDelay = armDelayFor(k, this.room.rng);
     // Team stamps at plant time - the spawn edge carries this value, so
     // the hash lane must too (a live owner-team lookup desyncs the moment
     // the planter switches sides). Gear fights for its planting team.
@@ -575,7 +589,8 @@ export class RoomDeployables {
   /** AOE blast sweep - every deployable inside the radius eats scaled
    *  splash (same falloff curve as players). Own gear is exempt: your
    *  own blast can't raze your own stand. */
-  applyBlast(center: Vec3, damage: number, radius: number, shooterId: string, scales?: readonly number[], weapon?: number, splash?: number): void {
+  applyBlast(center: Vec3, damage: number, radius: number, shooterId: string, opts: { scales?: readonly number[]; weapon?: number; splash?: number } = {}): void {
+    const { scales, weapon, splash } = opts;
     if (this.items.size === 0) {return;}
     // Sticky launcher is the breaching tool - 2x to structures/base
     // assets gives the otherwise-purposeless gun a siege job.
@@ -601,11 +616,7 @@ export class RoomDeployables {
       // Contact hit - the blast center landed inside the item's body
       // radius (a sticky glued ON the turret): pays the direct line, no
       // falloff. Outside it, splash does its normal aoe scale.
-      const direct = dist <= DEPLOY_ITEMS[d.kind].bodyR;
-      // Static gear can't dodge - a bolt landing inside the envelope does
-      // at least half its base splash, so clearing a stand costs a few
-      // well-placed lobs instead of a dozen grazed edges.
-      const dmg = (direct ? damage : Math.max(aoeDamage(aoe, dist, radius, scales), Math.round(aoe * 0.5))) * mult;
+      const dmg = deployBlastDmg(d, damage, aoe, dist, radius, scales) * mult;
       if (!Number.isFinite(dmg) || dmg <= 0) {continue;}
       logger.debug('Deploy hit', { kind: d.kind, dist: Number(dist.toFixed(1)), dmg, hp: d.hp, by: shooterId });
       this.hurt(d, dmg, shooterId);
@@ -623,22 +634,32 @@ export class RoomDeployables {
   /** The tether holding this player, if any - read by bot combat so a
    *  caught bot can blast its way out instead of waiting out the drag. */
   snareOf(pid: string): Deployed | undefined { return this.snaredBy.get(pid); }
-  private tickTethers(): void {
-    const def = DEPLOY_ITEMS.tether;
+  /** Drop tether bookkeeping for players who left the room. */
+  private pruneGoneTethers(): void {
     for (const pid of this.held.keys()) {if (!this.room.players.getPlayer(pid)) {this.held.delete(pid);}}
     for (const pid of this.snaredBy.keys()) {if (!this.room.players.getPlayer(pid)) {this.snaredBy.delete(pid);}}
+  }
+
+  /** The hostile tether ring a body stands in, if any: enemy-only,
+   *  owner-immune, first hit wins. */
+  private snareAt(pid: string, at: Vec3, team: string | undefined): Deployed | undefined {
+    const def = DEPLOY_ITEMS.tether;
+    for (const t of this.items.values()) {
+      if (t.kind !== 'tether' || pid === t.owner) {continue;}
+      const dTeam = this.teamOf(t);
+      if (dTeam !== undefined && team === dTeam) {continue;}
+      const dx = at.x - t.pos.x, dz = at.z - t.pos.z;
+      if (dx * dx + dz * dz < def.tetherRadius! * def.tetherRadius!) {return t;}
+    }
+    return undefined;
+  }
+
+  private tickTethers(): void {
+    const def = DEPLOY_ITEMS.tether;
+    this.pruneGoneTethers();
     for (const [pid, p] of this.room.players.getAllPlayers()) {
-      let snare: Deployed | undefined;
       const at = this.room.moveSim.simPos(pid);
-      if (!p.isDead && at) {
-        for (const t of this.items.values()) {
-          if (t.kind !== 'tether' || pid === t.owner) {continue;}
-          const dTeam = this.teamOf(t);
-          if (dTeam !== undefined && p.team === dTeam) {continue;}
-          const dx = at.x - t.pos.x, dz = at.z - t.pos.z;
-          if (dx * dx + dz * dz < def.tetherRadius! * def.tetherRadius!) {snare = t; break;}
-        }
-      }
+      const snare = !p.isDead && at ? this.snareAt(pid, at, p.team) : undefined;
       if (snare) {this.snaredBy.set(pid, snare);} else {this.snaredBy.delete(pid);}
       // Read the slow the last step applied BEFORE the snare check: the step
       // that carries a body out of the ring is the one that bled it.

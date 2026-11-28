@@ -52,8 +52,9 @@ export class BotMpc {
     process.on('exit', () => {
       if (BotMpc.n) {
         const w = BotMpc.why;
-        // oxlint-disable-next-line no-console -- process-exit stats dump: console
-        // is synchronous to stdout; an async logger can lose the flush on exit.
+        // process-exit stats dump: console is synchronous to stdout;
+        // an async logger can lose the flush on exit.
+        // oxlint-disable-next-line no-console
         console.log(`[mpcSearch] solves=${BotMpc.n} wallMs=${BotMpc.ms.toFixed(0)} avg=${(BotMpc.ms / BotMpc.n).toFixed(1)} avgPlanActs=${(BotMpc.acts / BotMpc.n).toFixed(1)} why=miss${w.miss}/exh${w.exhausted}/div${w.diverged}/retgt${w.retargeted}`);
       }
     });
