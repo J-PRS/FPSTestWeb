@@ -804,6 +804,7 @@ export class BotBrain {
         if (hunting || fearing) {return press();}
         break;
       }
+      default: break; // unknown skill ids fall through unpressed
     }
     return undefined;
   }

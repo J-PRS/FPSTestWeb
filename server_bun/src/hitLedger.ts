@@ -87,25 +87,7 @@ export class HitLedger {
     const src = opts.weapon === undefined ? opts.label : `w${opts.weapon}`;
     this.noteHit(c, shooterId, targetId, { src, damage, killed: result.killed, dist: opts.extra?.dist as number | undefined, pos: opts.extra?.pos as { x: number; y: number; z: number } | undefined, shotId: opts.shotId });
     if (!result.killed) {
-      // Surviving victim pops min(banked, damage) of their LG charge - 
-      // one rule for every damage path so a splash or mine can't carry
-      // less detonation than a body shot. Beams, self-hits and
-      // 'environment' never pop (a beam's bank is still accumulating,
-      // and the bank's owner attacks things, not victimless forces).
-      if (opts.weapon !== WeaponType.Lightning && shooterId !== targetId && shooterId !== 'environment') {
-        const v = c.playerManager.getPlayer(targetId);
-        if (v) {
-          const acc = c.chargeBank.of(v);
-          if (acc > 0) {c.chargeBank.discharge(shooterId, v, Math.min(acc, damage));}
-        }
-      }
-      if (logger.enabled('debug')) {logger.debug(opts.label, Object.assign({}, {shooter: shooterId,target: targetId,damage,targetHealth: result.newHealth}, opts.extra));}
-      const hitMsg = { shooterId, targetId, damage, health: result.newHealth, armor: result.newArmor, seq: (this.hitSeq += 1), shotId: opts.shotId, gd: opts.gd };
-      // Binary lane when wireIds resolve (players, 'environment' → wid 0);
-      // JSON broadcast stays the fallback for harnesses and unminted ids.
-      if (c.deps.wireHit?.(hitMsg) !== true) {
-        c.broadcast(eventPayload(WORLD_MODEL.player!, 'playerHit', 'targetId', targetId, hitMsg) as ServerMessage);
-      }
+      this.noteSurvivor(c, shooterId, targetId, damage, result, opts);
       return;
     }
     const corpse = c.playerManager.getPlayer(targetId);
@@ -113,10 +95,31 @@ export class HitLedger {
     this.creditKill(c, shooterId, targetId, damage, opts, result.endedStreak);
   }
 
+  /** Survivor tail: banked-charge pop on the victim, debug telemetry,
+   *  and the playerHit wire edge. Beams, self-hits and 'environment'
+   *  never pop (a beam's bank is still accumulating, and the bank's
+   *  owner attacks things, not victimless forces). */
+  private noteSurvivor(c: LedgerHost, shooterId: string, targetId: string, damage: number, result: { newHealth: number; newArmor: number }, opts: { label: string; extra?: Record<string, unknown>; weapon?: number; shotId?: string; gd?: number }): void {
+    if (opts.weapon !== WeaponType.Lightning && shooterId !== targetId && shooterId !== 'environment') {
+      const v = c.playerManager.getPlayer(targetId);
+      if (v) {
+        const acc = c.chargeBank.of(v);
+        if (acc > 0) {c.chargeBank.discharge(shooterId, v, Math.min(acc, damage));}
+      }
+    }
+    if (logger.enabled('debug')) {logger.debug(opts.label, Object.assign({}, {shooter: shooterId,target: targetId,damage,targetHealth: result.newHealth}, opts.extra));}
+    const hitMsg = { shooterId, targetId, damage, health: result.newHealth, armor: result.newArmor, seq: (this.hitSeq += 1), shotId: opts.shotId, gd: opts.gd };
+    // Binary lane when wireIds resolve (players, 'environment' → wid 0);
+    // JSON broadcast stays the fallback for harnesses and unminted ids.
+    if (c.deps.wireHit?.(hitMsg) !== true) {
+      c.broadcast(eventPayload(WORLD_MODEL.player!, 'playerHit', 'targetId', targetId, hitMsg) as ServerMessage);
+    }
+  }
+
   /** Telemetry + duel bookkeeping for one applied hit - weapon spread,
    *  death spot, kill speed, and first-hit→kill TTK per pairing. */
   private noteHit(c: LedgerHost, shooterId: string, targetId: string, hit: { src: string; damage: number; killed: boolean; dist?: number; pos?: { x: number; y: number; z: number }; shotId?: string }): void {
-    const { src, damage, killed, dist: impactDist, pos: impactPos } = hit;
+    const { src, damage, killed, dist: impactDist } = hit;
     const modeTag = c.deps.mode ?? '';
     // Band the hit by live shooter→victim gap - extra.dist is the
     // optional impact hint; positions are always there and mean the same
@@ -128,19 +131,25 @@ export class HitLedger {
     weaponStats.record(modeTag, src, damage, killed, shooterId.startsWith('BOT-'), gap, hit.shotId, killed ? `${targetId}|${killVictim?.deaths ?? 0}` : undefined, targetId);
     const duelKey = `${shooterId}|${targetId}`;
     if (!killed) {this.noteNonLethal(c, targetId, duelKey); return;}
-    const victim = killVictim;
+    this.noteLethal(c, shooterId, targetId, hit, duelKey, modeTag);
+  }
+
+  /** Lethal tail: death-spot telemetry, graveyard scent, self-frag
+   *  probes, kill speed, and the duel first-hit→kill clock. */
+  private noteLethal(c: LedgerHost, shooterId: string, targetId: string, hit: { src: string; dist?: number; pos?: { x: number; y: number; z: number } }, duelKey: string, modeTag: string): void {
+    const victim = c.playerManager.getPlayer(targetId);
     if (victim) {
       weaponStats.recordDeath(modeTag, victim.position);
       graveyardScent(c, victim);
     }
-    if (hitProbes && shooterId === targetId) {this.selfKillProbes(c, shooterId, impactDist, impactPos);}
+    if (hitProbes && shooterId === targetId) {this.selfKillProbes(c, shooterId, hit.dist, hit.pos);}
     if (hitProbes) {noteTrade(shooterId);}
     weaponStats.recordKillSpeed(modeTag,
       c.playerManager.getPlayer(shooterId)?.velocity ?? null,
       victim?.velocity ?? null);
     // Duel engagement: first-hit→kill time per shooter+victim pair.
     const started = this.duelStart.get(duelKey);
-    if (started !== undefined) {weaponStats.recordTtk(modeTag, src, simNow() - started);}
+    if (started !== undefined) {weaponStats.recordTtk(modeTag, hit.src, simNow() - started);}
     this.duelStart.delete(duelKey);
   }
 

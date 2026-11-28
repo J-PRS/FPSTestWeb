@@ -28,37 +28,37 @@ function slabVoxels(): VoxelGrid {
 
 describe('sweepHeightfield', () => {
   it('straight down hits at the surface', () => {
-    const hit = sweepHeightfield(FLAT, 10, 50, 10, 10, -10, 10);
+    const hit = sweepHeightfield(FLAT, { x: 10, y: 50, z: 10 }, { x: 10, y: -10, z: 10 });
     expect(hit).not.toBeNull();
     expect(hit!.y).toBeCloseTo(0, 1);
   });
   it('horizontal above the surface misses', () => {
-    expect(sweepHeightfield(FLAT, 0, 30, 0, 60, 30, 60)).toBeNull();
+    expect(sweepHeightfield(FLAT, { x: 0, y: 30, z: 0 }, { x: 60, y: 30, z: 60 })).toBeNull();
   });
   it('deterministic - repeated sweeps are bit-identical', () => {
-    const a = sweepHeightfield(FLAT, 3.3, 40, 7.7, 33.3, -20, 44.1);
-    const b = sweepHeightfield(FLAT, 3.3, 40, 7.7, 33.3, -20, 44.1);
+    const a = sweepHeightfield(FLAT, { x: 3.3, y: 40, z: 7.7 }, { x: 33.3, y: -20, z: 44.1 });
+    const b = sweepHeightfield(FLAT, { x: 3.3, y: 40, z: 7.7 }, { x: 33.3, y: -20, z: 44.1 });
     expect(JSON.stringify(a)).toBe(JSON.stringify(b));
   });
 });
 
 describe('sweepVoxels', () => {
   it('straight down hits the floor at wy=20', () => {
-    const hit = sweepVoxels(slabVoxels(), 8, 40, 8, 8, 0, 8);
+    const hit = sweepVoxels(slabVoxels(), { x: 8, y: 40, z: 8 }, { x: 8, y: 0, z: 8 });
     expect(hit).not.toBeNull();
     expect(hit!.y).toBeCloseTo(20, 0);
   });
   it('horizontal into the wall hits its face near x=20', () => {
-    const hit = sweepVoxels(slabVoxels(), 8, 26, 8, 40, 26, 8);
+    const hit = sweepVoxels(slabVoxels(), { x: 8, y: 26, z: 8 }, { x: 40, y: 26, z: 8 });
     expect(hit).not.toBeNull();
     expect(hit!.x).toBeGreaterThan(18);
     expect(hit!.x).toBeLessThan(21);
   });
   it('open air horizontal misses', () => {
-    expect(sweepVoxels(slabVoxels(), 4, 40, 4, 16, 40, 16)).toBeNull();
+    expect(sweepVoxels(slabVoxels(), { x: 4, y: 40, z: 4 }, { x: 16, y: 40, z: 16 })).toBeNull();
   });
   it('embedded start reports t=0', () => {
-    const hit = sweepVoxels(slabVoxels(), 8, 10, 8, 8, 40, 8);
+    const hit = sweepVoxels(slabVoxels(), { x: 8, y: 10, z: 8 }, { x: 8, y: 40, z: 8 });
     expect(hit).not.toBeNull();
     expect(hit!.t).toBe(0);
   });

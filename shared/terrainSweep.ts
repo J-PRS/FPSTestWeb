@@ -18,7 +18,9 @@ export interface SweepHit {
 /** Segment vs heightfield - fixed-step march with bisect refinement. Hits
  *  where the line crosses below the surface. `step` trades cost/accuracy;
  *  0.5m matches the finest terrain features a shell cares about. */
-export function sweepHeightfield(f: Heightfield, ax: number, ay: number, az: number, bx: number, by: number, bz: number, step = 0.5): SweepHit | null {
+export function sweepHeightfield(f: Heightfield, a: { x: number; y: number; z: number }, b: { x: number; y: number; z: number }, step = 0.5): SweepHit | null {
+  const { x: ax, y: ay, z: az } = a;
+  const { x: bx, y: by, z: bz } = b;
   const dx = bx - ax, dy = by - ay, dz = bz - az;
   const len = dhypot3(dx, dy, dz);
   if (len < 1e-9) {return null;}
@@ -47,7 +49,9 @@ export function sweepHeightfield(f: Heightfield, ax: number, ay: number, az: num
 /** Segment vs voxel SDF - sphere tracing with a conservative step scale
  *  (the noise-modulated sdf is not a perfect distance field; 0.5 scaling
  *  keeps steps inside the safe region), bisect-refined on contact. */
-export function sweepVoxels(g: VoxelGrid, ax: number, ay: number, az: number, bx: number, by: number, bz: number): SweepHit | null {
+export function sweepVoxels(g: VoxelGrid, a: { x: number; y: number; z: number }, b: { x: number; y: number; z: number }): SweepHit | null {
+  const { x: ax, y: ay, z: az } = a;
+  const { x: bx, y: by, z: bz } = b;
   const dx = bx - ax, dy = by - ay, dz = bz - az;
   const len = dhypot3(dx, dy, dz);
   if (len < 1e-9) {return null;}
