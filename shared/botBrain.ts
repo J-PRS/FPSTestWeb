@@ -770,6 +770,7 @@ export class BotBrain {
    *  gap-closer on a chase, slam is a dive on a fight you're landing
    *  on, blink/warp are the get-there/escape teleports, bounce is a
    *  hop. Channel skills (cloak/shield/medkit) live in statusIntent. */
+  // oxlint-disable-next-line complexity -- flat per-skill dispatch: each case is one use-condition over the same hunt/hurt reads, and splitting the table into helpers scatters a single decision across the file
   private pickSkill(dt: number, pos: BotVec, ctx: BrainCtx, fearing: boolean): string | undefined {
     this.skillT -= dt;
     const id = ctx.skill;
@@ -804,7 +805,7 @@ export class BotBrain {
         if (hunting || fearing) {return press();}
         break;
       }
-      default: break; // unknown skill ids fall through unpressed
+      default: { break; } // unknown skill ids fall through unpressed
     }
     return undefined;
   }
@@ -1219,31 +1220,7 @@ export class BotBrain {
       this.escapeS.escapeJetT = Math.max(this.escapeS.escapeJetT, 3);
 this.goalClimbs += 1;
     } else {
-      let breach = wallTop === null ? null : breachAlongWall(ctx, pos, this.goalS.goal);
-      // The face probe only scans ±60m - a fortress wall's real
-      // opening can sit farther along. The structure-aware flood
-      // already threads it; take the next hop as the waypoint rather
-      // than forfeiting to a re-approach loop - but only a hop the
-      // bot can actually walk to: a cell center sitting behind wall
-      // geometry re-arms the same pin it was meant to break.
-      // Only on a real wall: with nothing on the goal line the flood
-      // still emits hops (terrain deflects it), and chasing them
-      // overrides a moving skier's route every stall window - the
-      // peaks capper orbited flood hops 600m+ out for 80s.
-      if (!breach && wallTop !== null && ctx.route && this.goalS.goal) {
-        const hop = ctx.route(pos.x, pos.z, this.goalS.goal.x, this.goalS.goal.z, 90);
-        if (hop && !segSolidHit(
-          { x: pos.x, y: pos.y + 1, z: pos.z },
-          { x: hop.x, y: pos.y + 1, z: hop.z },
-          ctx.solids ?? [], ctx.solidIndex ?? undefined, ctx.team)) {breach = hop;}
-      }
-      // A waypoint farther from the goal than the bot is backwards - the
-      // breach exists to find the gap in the wall BETWEEN pos and goal,
-      // and an off-path "gap" just marches the stall away from the goal
-      // and re-arms forever (peaks capper orbited phantom waypoints
-      // 600m out for 80s+, flag untouched).
-      if (breach && this.goalS.goal
-        && dist3(breach, this.goalS.goal) >= dist3(pos, this.goalS.goal)) {breach = null;}
+      const breach = this.findBreach(ctx, pos, wallTop);
       if (breach) {
         this.breachGoal = breach;
         this.breachUntil = now + 25_000;
@@ -1253,6 +1230,38 @@ this.goalClimbs += 1;
       }
       this.goalClimbs = 0;
     }
+  }
+
+  /** Scan for a walkable gap in the wall between the bot and its goal -
+   *  the face probe first, then the structure-aware flood's next hop
+   *  when the opening sits farther along than ±60m. */
+  private findBreach(ctx: BrainCtx, pos: BotVec, wallTop: number | null): BotVec | null {
+    let breach = wallTop === null ? null : breachAlongWall(ctx, pos, this.goalS.goal);
+    // The face probe only scans ±60m - a fortress wall's real
+    // opening can sit farther along. The structure-aware flood
+    // already threads it; take the next hop as the waypoint rather
+    // than forfeiting to a re-approach loop - but only a hop the
+    // bot can actually walk to: a cell center sitting behind wall
+    // geometry re-arms the same pin it was meant to break.
+    // Only on a real wall: with nothing on the goal line the flood
+    // still emits hops (terrain deflects it), and chasing them
+    // overrides a moving skier's route every stall window - the
+    // peaks capper orbited flood hops 600m+ out for 80s.
+    if (!breach && wallTop !== null && ctx.route && this.goalS.goal) {
+      const hop = ctx.route(pos.x, pos.z, this.goalS.goal.x, this.goalS.goal.z, 90);
+      if (hop && !segSolidHit(
+        { x: pos.x, y: pos.y + 1, z: pos.z },
+        { x: hop.x, y: pos.y + 1, z: hop.z },
+        ctx.solids ?? [], ctx.solidIndex ?? undefined, ctx.team)) {breach = hop;}
+    }
+    // A waypoint farther from the goal than the bot is backwards - the
+    // breach exists to find the gap in the wall BETWEEN pos and goal,
+    // and an off-path "gap" just marches the stall away from the goal
+    // and re-arms forever (peaks capper orbited phantom waypoints
+    // 600m out for 80s+, flag untouched).
+    if (breach && this.goalS.goal
+      && dist3(breach, this.goalS.goal) >= dist3(pos, this.goalS.goal)) {breach = null;}
+    return breach;
   }
 }
 

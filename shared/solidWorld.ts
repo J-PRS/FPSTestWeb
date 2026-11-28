@@ -72,6 +72,49 @@ const SKIN = 0.02;      // push-out separation so contacts don't chatter
 
 const _segCands: StructureCollider[] = [];
 
+/** Ray vs hemisphere - quadratic around the base center; a root only
+ *  counts when the contact lands on the cap (above the spring line),
+ *  the plinth hull handles the volume below. Returns bestT unchanged
+ *  when the dome doesn't win. */
+function segDomeT(c: StructureCollider, from: { x: number; y: number; z: number }, dx: number, dy: number, dz: number, bestT: number): number {
+  const cy0 = c.cy - c.hy;
+  const sx = from.x - c.cx, sy = from.y - cy0, sz = from.z - c.cz;
+  const a = dx * dx + dy * dy + dz * dz;
+  const bq = sx * dx + sy * dy + sz * dz;
+  const dr = c.dome ?? 0;
+  const cq = sx * sx + sy * sy + sz * sz - dr * dr;
+  const disc = bq * bq - a * cq;
+  if (a < 1e-9 || disc < 0) {return bestT;}
+  let t = (-bq - Math.sqrt(disc)) / a;
+  if (t < 0) {t = cq < 0 ? 0 : Infinity;} // start inside → contact at start
+  if (t > 1 || t >= bestT) {return bestT;}
+  if (from.y + dy * t < cy0 - 0.01) {return bestT;}             // below the cap
+  return t;
+}
+
+/** Slab test vs one yaw-OBB in its local frame - earliest entry
+ *  fraction, or bestT unchanged when the box doesn't win. */
+function segBoxT(c: StructureCollider, from: { x: number; y: number; z: number }, dx: number, dy: number, dz: number, bestT: number): number {
+  const ox = from.x - c.cx, oz = from.z - c.cz;
+  // Local frame: rotate origin + direction into the box's yaw space.
+  const lx = ox * c.cos + oz * c.sin;
+  const lz = -ox * c.sin + oz * c.cos;
+  const ldx = dx * c.cos + dz * c.sin;
+  const ldz = -dx * c.sin + dz * c.cos;
+  // Slab test on all three axes.
+  let tmin = 0, tmax = 1;
+  let ok = true;
+  for (const [o, d, h] of [[lx, ldx, c.hx], [from.y - c.cy, dy, c.hy], [lz, ldz, c.hz]] as const) {
+    if (Math.abs(d) < 1e-9) { if (Math.abs(o) > h) { ok = false; break; } continue; }
+    let t0 = (-h - o) / d, t1 = (h - o) / d;
+    if (t0 > t1) { const t = t0; t0 = t1; t1 = t; }
+    tmin = Math.max(tmin, t0); tmax = Math.min(tmax, t1);
+    if (tmin > tmax) { ok = false; break; }
+  }
+  if (!ok || tmin >= bestT) {return bestT;}
+  return tmin;
+}
+
 /** Swept segment vs the structure set - earliest entry point of a ray
  *  (shell path, LOS probe) into any yaw-OBB, or null. Slab test per
  *  collider in its local frame; returns the world-space hit point. */
@@ -101,43 +144,56 @@ export function segSolidHit(
     const rr = Math.max(c.hx, c.hz) + dhypot2(dx, dz) + 1;
     if (ox * ox + oz * oz > rr * rr && (dx * ox + dz * oz) >= 0) {continue;}
     if (c.dome) {
-      // Ray vs hemisphere - quadratic around the base center; a root
-      // only counts when the contact lands on the cap (above the
-      // spring line), the plinth hull handles the volume below.
-      const cy0 = c.cy - c.hy;
-      const sx = from.x - c.cx, sy = from.y - cy0, sz = from.z - c.cz;
-      const a = dx * dx + dy * dy + dz * dz;
-      const bq = sx * dx + sy * dy + sz * dz;
-      const cq = sx * sx + sy * sy + sz * sz - c.dome * c.dome;
-      const disc = bq * bq - a * cq;
-      if (a < 1e-9 || disc < 0) {continue;}
-      let t = (-bq - Math.sqrt(disc)) / a;
-      if (t < 0) {t = cq < 0 ? 0 : Infinity;} // start inside → contact at start
-      if (t > 1 || t >= bestT) {continue;}
-      if (from.y + dy * t < cy0 - 0.01) {continue;}             // below the cap
-      bestT = t;
+      bestT = segDomeT(c, from, dx, dy, dz, bestT);
       continue;
     }
-    // Local frame: rotate origin + direction into the box's yaw space.
-    const lx = ox * c.cos + oz * c.sin;
-    const lz = -ox * c.sin + oz * c.cos;
-    const ldx = dx * c.cos + dz * c.sin;
-    const ldz = -dx * c.sin + dz * c.cos;
-    // Slab test on all three axes.
-    let tmin = 0, tmax = 1;
-    let ok = true;
-    for (const [o, d, h] of [[lx, ldx, c.hx], [from.y - c.cy, dy, c.hy], [lz, ldz, c.hz]] as const) {
-      if (Math.abs(d) < 1e-9) { if (Math.abs(o) > h) { ok = false; break; } continue; }
-      let t0 = (-h - o) / d, t1 = (h - o) / d;
-      if (t0 > t1) { const t = t0; t0 = t1; t1 = t; }
-      tmin = Math.max(tmin, t0); tmax = Math.min(tmax, t1);
-      if (tmin > tmax) { ok = false; break; }
-    }
-    if (!ok || tmin >= bestT) {continue;}
-    bestT = tmin;
+    bestT = segBoxT(c, from, dx, dy, dz, bestT);
   }
   if (bestT === Infinity) {return null;}
   return { x: from.x + dx * bestT, y: from.y + dy * bestT, z: from.z + dz * bestT, t: bestT };
+}
+
+/** Highest walkable top one collider offers at (x, z) - the dome reads
+ *  its closed-form cap height (walking up the curve is the ground clamp
+ *  reading this each step), boxes their flat top, both gated by maxTop. */
+function pieceTop(c: StructureCollider, x: number, z: number, top: number, maxTop: number): number {
+  const dx = x - c.cx, dz = z - c.cz;
+  if (Math.abs(dx) > c.hx + Math.abs(c.sin) * 2 + 1 && Math.abs(dz) > c.hz + Math.abs(c.cos) * 2 + 1) {return top;}
+  if (c.dome) {
+    const d2 = dx * dx + dz * dz;
+    if (d2 < c.dome * c.dome) {
+      const t = (c.cy - c.hy) + Math.sqrt(c.dome * c.dome - d2);
+      if (t > top && t <= maxTop) {return t;}
+    }
+    return top;
+  }
+  const lx = dx * c.cos + dz * c.sin;
+  const lz = -dx * c.sin + dz * c.cos;
+  if (lx < -c.hx || lx > c.hx || lz < -c.hz || lz > c.hz) {return top;}
+  const t = c.cy + c.hy;
+  if (t > top && t <= maxTop) {return t;}
+  return top;
+}
+
+/** Dome body resolution - solid fill under the cap: anything with feet
+ *  below the local surface is inside the dome → shove radially to the
+ *  rim. Feet at the surface mean the ground clamp owns the contact
+ *  (walking the curve), same contract as box tops. */
+function domeShove(s: MS, c: StructureCollider, r: number, feet: number, impact?: { v: number }): void {
+  const dx = s.pos.x - c.cx, dz = s.pos.z - c.cz;
+  const dr = c.dome ?? 0;
+  const base = c.cy - c.hy;
+  const d2 = dx * dx + dz * dz;
+  const surf = d2 < dr * dr ? base + Math.sqrt(dr * dr - d2) : base;
+  if (feet >= surf - STEP_UP || s.pos.y <= base - 0.01) {return;}
+  const d = Math.sqrt(d2) || 1e-6;
+  const push = dr + r - d;
+  if (push <= 0) {return;}
+  const nx = dx / d, nz = dz / d;
+  s.pos.x += nx * (push + SKIN);
+  s.pos.z += nz * (push + SKIN);
+  const dot = s.vel.x * nx + s.vel.z * nz;
+  if (dot < 0) { if (impact) {impact.v = Math.max(impact.v, -dot);} s.vel.x -= nx * dot; s.vel.z -= nz * dot; }
 }
 
 export class SolidWorld {
@@ -167,23 +223,7 @@ export class SolidWorld {
     this.index.queryPoint(x, z, 2, cands);
     let top = -Infinity;
     for (const c of cands) {
-      const dx = x - c.cx, dz = z - c.cz;
-      if (Math.abs(dx) > c.hx + Math.abs(c.sin) * 2 + 1 && Math.abs(dz) > c.hz + Math.abs(c.cos) * 2 + 1) {continue;}
-      if (c.dome) {
-        // Walkable cap - closed-form dome height at the point; walking
-        // up the curve is the ground clamp reading this top each step.
-        const d2 = dx * dx + dz * dz;
-        if (d2 < c.dome * c.dome) {
-          const t = (c.cy - c.hy) + Math.sqrt(c.dome * c.dome - d2);
-          if (t > top && t <= maxTop) {top = t;}
-        }
-        continue;
-      }
-      const lx = dx * c.cos + dz * c.sin;
-      const lz = -dx * c.sin + dz * c.cos;
-      if (lx < -c.hx || lx > c.hx || lz < -c.hz || lz > c.hz) {continue;}
-      const t = c.cy + c.hy;
-      if (t > top && t <= maxTop) {top = t;}
+      top = pieceTop(c, x, z, top, maxTop);
     }
     if (this.dyn) {for (const c of this.dyn) {
       // Axis-aligned only - deployable hulls never yaw.
@@ -223,25 +263,7 @@ export class SolidWorld {
     const dx = s.pos.x - c.cx, dz = s.pos.z - c.cz;
     const rr = Math.max(c.hx, c.hz) + r + 1;
     if (dx * dx + dz * dz > rr * rr) {return;}
-    if (c.dome) {
-      // Solid fill under the cap: anything with feet below the local
-      // surface is inside the dome → shove radially to the rim. Feet at
-      // the surface mean the ground clamp owns the contact (walking the
-      // curve), same contract as box tops.
-      const base = c.cy - c.hy;
-      const d2 = dx * dx + dz * dz;
-      const surf = d2 < c.dome * c.dome ? base + Math.sqrt(c.dome * c.dome - d2) : base;
-      if (feet >= surf - STEP_UP || s.pos.y <= base - 0.01) {return;}
-      const d = Math.sqrt(d2) || 1e-6;
-      const push = c.dome + r - d;
-      if (push <= 0) {return;}
-      const nx = dx / d, nz = dz / d;
-      s.pos.x += nx * (push + SKIN);
-      s.pos.z += nz * (push + SKIN);
-      const dot = s.vel.x * nx + s.vel.z * nz;
-      if (dot < 0) { if (impact) {impact.v = Math.max(impact.v, -dot);} s.vel.x -= nx * dot; s.vel.z -= nz * dot; }
-      return;
-    }
+    if (c.dome) {domeShove(s, c, r, feet, impact); return;}
     const top = c.cy + c.hy, bot = c.cy - c.hy;
     if (feet >= top - STEP_UP) {return;}          // floor candidate - ground clamp owns it
     if (s.pos.y <= bot || feet >= top) {return;}   // entirely below or above
