@@ -22,7 +22,7 @@
  * plan; when it lands, the plan adopts if the target hasn't moved. No
  * worker → synchronous fallback (harnesses/tests, worker-less hosts).
  */
-import type { MoveSurface } from '../../shared/movement.ts';
+import type { MoveSim, MoveSurface } from '../../shared/movement.ts';
 import type { Heightfield } from '../../shared/heightfield.ts';
 import type { RoomMoveSim } from './RoomMoveSim.ts';
 import type { BotVec } from '../../shared/botVec.ts';
@@ -40,6 +40,26 @@ const TRANSIT_SCALE = 0.3;
 interface Econ { drain: number; regen: number; emax: number; elock: number }
 interface Run { plan: MpcPlan; i: number; tgt: BotVec; deepDone: boolean }
 interface Pending { seq: number; tgt: BotVec; deep: boolean }
+
+/** Squared XZ distance to the nearest track SEGMENT from index `from`
+ *  (points sit ~15-20m apart at ski speed - nearest-point alone would
+ *  read ~9m off for an on-line runner and false-trigger the solve).
+ *  Infinity when no segment is in range, matching the unscanned read. */
+function trackDist2(pts: readonly { x: number; z: number }[], sx: number, sz: number, from: number): number {
+  let track = Infinity;
+  for (let i = from; i < pts.length - 1; i += 1) {
+    const a = pts[i]!, b = pts[i + 1]!;
+    const abx = b.x - a.x, abz = b.z - a.z;
+    const len2 = abx * abx + abz * abz || 1;
+    let t = ((sx - a.x) * abx + (sz - a.z) * abz) / len2;
+    if (t < 0) {t = 0;}
+    else if (t > 1) {t = 1;}
+    const dx = sx - (a.x + abx * t), dz = sz - (a.z + abz * t);
+    const d = dx * dx + dz * dz;
+    if (d < track) {track = d;}
+  }
+  return track;
+}
 
 export class BotMpc {
   /** Perf counters - total solve wall (worker-reported) + solve count. */
@@ -147,7 +167,6 @@ export class BotMpc {
     if (!sim || !econ || !this.field) {return false;}
     const sh = sim.state;
     let run = this.runs.get(id);
-    const ec: Econ = { drain: 15 * econ.jetDrain, regen: 8 * econ.jetRegen * econ.energyRegen, emax: 60 * econ.energyMax, elock: 6 };
     const stepI = (r: { i: number }) => Math.floor(r.i / 3);
     // Plans run to exhaustion - divergence (not a timer) is what kills
     // a stale one: the live shadow sits ~14m+ off the expected track
@@ -159,102 +178,103 @@ export class BotMpc {
     // correctly. Off-LINE means the world disagreed - re-solve. (The
     // old point check re-solved every combat knock: ~30% of solves.)
     const pts = run ? run.plan.exp : null;
-    let track = Infinity;
-    if (run && run.i >= 3 && pts && pts.length > 1) {
-      // XZ distance to the nearest track SEGMENT (points sit ~15-20m
-      // apart at ski speed - nearest-point alone would read ~9m off
-      // for an on-line runner and false-trigger the solve).
-      const from = Math.max(0, stepI(run) - 2);
-      for (let i = from; i < pts.length - 1; i += 1) {
-        const a = pts[i]!, b = pts[i + 1]!;
-        const abx = b.x - a.x, abz = b.z - a.z;
-        const len2 = abx * abx + abz * abz || 1;
-        let t = ((sh.pos.x - a.x) * abx + (sh.pos.z - a.z) * abz) / len2;
-        if (t < 0) {t = 0;}
-        else if (t > 1) {t = 1;}
-        const dx = sh.pos.x - (a.x + abx * t), dz = sh.pos.z - (a.z + abz * t);
-        const d = dx * dx + dz * dz;
-        if (d < track) {track = d;}
-      }
-    }
-    const diverged = run && run.i >= 3 && track > DIVERGE_M * DIVERGE_M;
-    const retargeted = run && Math.hypot(run.tgt.x - tgt.x, run.tgt.z - tgt.z) > 30;
-    const need = !run || stepI(run) >= run.plan.act.length || Boolean(diverged) || Boolean(retargeted);
+    const track = run && run.i >= 3 && pts && pts.length > 1
+      ? trackDist2(pts, sh.pos.x, sh.pos.z, Math.max(0, stepI(run) - 2))
+      : Infinity;
+    const why = solveNeed(run, track, tgt);
     const pend = this.pending.get(id);
-    // Non-yielding host detector: pending jobs that never resolve mean
-    // the event loop isn't pumping - switch this driver to sync solves
-    // rather than leave cappers on the reactive stack forever.
-    if (pend && this.worker) {
-      this.stalledTicks += 1;
-      if (this.stalledTicks > BotMpc.STALL_TICKS) {
-        this.worker.terminate();
-        this.worker = null;
-        this.pending.clear(); this.bySeq.clear();
-      }
-    }
+    this.reapStalled(pend);
 
-    if (need) {
-      if (!run) {BotMpc.why.miss += 1;}
-      else if (stepI(run) >= run.plan.act.length) {BotMpc.why.exhausted += 1;}
-      else if (diverged) {BotMpc.why.diverged += 1;}
-      else {BotMpc.why.retargeted += 1;}
-      // One deep solve when the run-in window opens - the dive plan it
-      // finds is held, not re-rolled every second.
-      const inside = Math.hypot(tgt.x - sh.pos.x, tgt.z - sh.pos.z) < DEEP_M;
-      const deep = inside && !(run?.deepDone ?? pend?.deep ?? false);
-      // Skip if an in-flight solve already targets ~here.
-      const pendCovers = pend && Math.hypot(pend.tgt.x - tgt.x, pend.tgt.z - tgt.z) <= 30;
-      if (!pendCovers) {
-        const job: MpcJob = {
-          snap: sim.snapshot(),
-          mass: sim.mass, eyeHeight: sim.eyeHeight, bodyRadius: sim.bodyRadius,
-          speedScale: sim.speedScale,
-          waterLevel: sim.waterLevel,
-          e0: econ.energy, ec, tgt: { x: tgt.x, y: tgt.y, z: tgt.z },
-          beamW: this.beam(deep ? DEEP_BEAM : TRANSIT_BEAM, deep),
-          horizon: deep ? DEEP_HORIZON : TRANSIT_HORIZON,
-          deep,
-        };
-        this.seq += 1;
-        const { seq } = this;
-        const wk = this.ensureWorker();
-        if (wk) {
-          this.pending.set(id, { seq, tgt: job.tgt, deep });
-          this.bySeq.set(seq, { id, tgt: job.tgt, deep });
-          wk.postMessage({ kind: 'job', seq, id, job });
-        } else {
-          // No worker support - synchronous fallback. Same function the
-          // worker runs; costs the tick, keeps harnesses honest.
-          const t0 = performance.now();
-          const plan = runSearch((sim as unknown as { surface: MoveSurface }).surface, this.field, job);
-          const ms = performance.now() - t0;
-          BotMpc.ms += ms; BotMpc.n += 1; BotMpc.acts += plan.act.length;
-          run = run ?? { plan, i: 0, tgt: job.tgt, deepDone: false };
-          run.plan = plan; run.i = 0; run.tgt = job.tgt;
-          run.deepDone = run.deepDone || deep;
-          this.runs.set(id, run);
-        }
-      }
-      // Ensure a run record exists so plan adoption finds it later - 
-      // deepDone flips only when a deep plan actually LANDS (onPlan).
-      if (!run) {
-        run = { plan: { act: [], exp: [], hit: false }, i: 0, tgt: { x: tgt.x, y: tgt.y, z: tgt.z }, deepDone: false };
-        this.runs.set(id, run);
-      }
+    if (why) {
+      BotMpc.why[why] += 1;
+      run = this.solve(id, tgt, sim, econ, run, pend);
     }
     const a = run?.plan.act[stepI(run!)];
     if (!a) {return false;}
     run!.i += 1;
+    this.applyAct(id, modelYaw, a.yaw, a.jet);
+    return true;
+  }
+
+  /** Non-yielding host detector: pending jobs that never resolve mean
+   *  the event loop isn't pumping - switch this driver to sync solves
+   *  rather than leave cappers on the reactive stack forever. */
+  private reapStalled(pend: Pending | undefined): void {
+    if (!pend || !this.worker) {return;}
+    this.stalledTicks += 1;
+    if (this.stalledTicks > BotMpc.STALL_TICKS) {
+      this.worker.terminate();
+      this.worker = null;
+      this.pending.clear(); this.bySeq.clear();
+    }
+  }
+
+  /** Post or run the solve a needy run wants, worker-first with the
+   *  sync fallback - then guarantee a run record exists so plan
+   *  adoption finds it later (deepDone flips only when a deep plan
+   *  actually LANDS, onPlan). One deep solve when the run-in window
+   *  opens - the dive plan it finds is held, not re-rolled every
+   *  second. Skipped when an in-flight solve already targets ~here. */
+  private solve(id: string, tgt: BotVec, sim: MoveSim, econ: { energy: number; jetDrain: number; jetRegen: number; energyRegen: number; energyMax: number }, run: Run | undefined, pend: Pending | undefined): Run {
+    const sh = sim.state;
+    const inside = Math.hypot(tgt.x - sh.pos.x, tgt.z - sh.pos.z) < DEEP_M;
+    const deep = inside && !(run?.deepDone ?? pend?.deep ?? false);
+    const pendCovers = pend && Math.hypot(pend.tgt.x - tgt.x, pend.tgt.z - tgt.z) <= 30;
+    let r = run;
+    if (!pendCovers) {
+      const ec: Econ = { drain: 15 * econ.jetDrain, regen: 8 * econ.jetRegen * econ.energyRegen, emax: 60 * econ.energyMax, elock: 6 };
+      const job: MpcJob = {
+        snap: sim.snapshot(),
+        mass: sim.mass, eyeHeight: sim.eyeHeight, bodyRadius: sim.bodyRadius,
+        speedScale: sim.speedScale,
+        waterLevel: sim.waterLevel,
+        e0: econ.energy, ec, tgt: { x: tgt.x, y: tgt.y, z: tgt.z },
+        beamW: this.beam(deep ? DEEP_BEAM : TRANSIT_BEAM, deep),
+        horizon: deep ? DEEP_HORIZON : TRANSIT_HORIZON,
+        deep,
+      };
+      this.seq += 1;
+      const { seq } = this;
+      const wk = this.ensureWorker();
+      if (wk) {
+        this.pending.set(id, { seq, tgt: job.tgt, deep });
+        this.bySeq.set(seq, { id, tgt: job.tgt, deep });
+        wk.postMessage({ kind: 'job', seq, id, job });
+      } else {
+        r = this.syncSolve(id, sim, job, r, deep);
+      }
+    }
+    if (!r) {
+      r = { plan: { act: [], exp: [], hit: false }, i: 0, tgt: { x: tgt.x, y: tgt.y, z: tgt.z }, deepDone: false };
+      this.runs.set(id, r);
+    }
+    return r;
+  }
+
+  /** No worker support - synchronous fallback. Same function the
+   *  worker runs; costs the tick, keeps harnesses honest. */
+  private syncSolve(id: string, sim: MoveSim, job: MpcJob, run: Run | undefined, deep: boolean): Run {
+    const t0 = performance.now();
+    const plan = runSearch((sim as unknown as { surface: MoveSurface }).surface, this.field!, job); // drive gates !this.field before any solve path
+    const ms = performance.now() - t0;
+    BotMpc.ms += ms; BotMpc.n += 1; BotMpc.acts += plan.act.length;
+    const r = run ?? { plan, i: 0, tgt: job.tgt, deepDone: false };
+    r.plan = plan; r.i = 0; r.tgt = job.tgt;
+    r.deepDone = r.deepDone || deep;
+    this.runs.set(id, r);
+    return r;
+  }
+
+  /** The plan's travel yaw decomposed onto the model's facing -
+   *  quantized to the 8 legal key chords (the edge wire is int8; an
+   *  analog value would replay differently than the shadow ran). */
+  private applyAct(id: string, modelYaw: number, yaw: number, jet: boolean): void {
     this.moveSim.faceYaw(id, modelYaw);
-    // The plan's travel yaw decomposed onto the model's facing -
-    // quantized to the 8 legal key chords (the edge wire is int8; an
-    // analog value would replay differently than the shadow ran).
     const fx = Math.sin(modelYaw), fz = Math.cos(modelYaw);
-    const nx = Math.sin(a.yaw), nz = Math.cos(a.yaw);
+    const nx = Math.sin(yaw), nz = Math.cos(yaw);
     const fwd = Math.round(nx * fx + nz * fz);
     const rgt = Math.round(nx * -fz + nz * fx);
-    this.moveSim.setInput(id, { forward: fwd, right: rgt, jumpPressed: false, jumpHeld: false, skiHeld: true, jetHeld: a.jet });
-    return true;
+    this.moveSim.setInput(id, { forward: fwd, right: rgt, jumpPressed: false, jumpHeld: false, skiHeld: true, jetHeld: jet });
   }
 
   /** Option end - a bot that stops running (carries, dies, retargets)
@@ -264,4 +284,16 @@ export class BotMpc {
     const p = this.pending.get(id);
     if (p) {this.pending.delete(id); this.bySeq.delete(p.seq);}
   }
+}
+
+/** Why a run needs a solve, first match wins - the counter split says
+ *  where the cost goes (an exhausted plan is the design working;
+ *  divergence churn is a knock-sensitivity problem). null = the plan
+ *  is still good. */
+function solveNeed(run: Run | undefined, track: number, tgt: BotVec): 'miss' | 'exhausted' | 'diverged' | 'retargeted' | null {
+  if (!run) {return 'miss';}
+  if (Math.floor(run.i / 3) >= run.plan.act.length) {return 'exhausted';}
+  if (run.i >= 3 && track > DIVERGE_M * DIVERGE_M) {return 'diverged';}
+  if (Math.hypot(run.tgt.x - tgt.x, run.tgt.z - tgt.z) > 30) {return 'retargeted';}
+  return null;
 }
