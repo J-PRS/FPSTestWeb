@@ -18,7 +18,13 @@ import { upStack } from './env.ts';
 import { launchClient, closeClient } from './browser.ts';
 
 const BUDGET_MS = Number(process.env.MAPSWITCH_BUDGET_MS ?? 6000);
-const STALL_MS = Number(process.env.MAPSWITCH_STALL_MS ?? 2500);
+// Measured noise floor: passing runs show maxGap 950-2400ms even standalone
+// (shader-compile stalls are inherent to the terrain swap itself), and
+// in-suite load pushes normal hops to ~2900. A wedged tab never applies
+// terrain at all - the hop timeout already catches that case - so this
+// watchdog exists only for multi-second freezes inside otherwise-fast hops.
+// 4000 sits clear of noise, still far under a wedge.
+const STALL_MS = Number(process.env.MAPSWITCH_STALL_MS ?? 4000);
 // Distinct terrain bins, so every hop forces a real field swap.
 const CHAIN = process.argv.slice(2).length
   ? process.argv.slice(2)
