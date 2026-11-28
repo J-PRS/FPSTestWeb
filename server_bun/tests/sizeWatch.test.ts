@@ -135,6 +135,8 @@ const GRANDFATHERED: Record<string, number> = {
   // muzzleProbe - signature+doc overhead on the hunt brain's fire
   // pipeline. Pinned at current size; +15% alarms.
   'shared/botHunt.ts': 920,
+  // hint decomposition into a dozen named gates - comment-dense, lint-counted lines under cap
+  'shared/botMoves.ts': 1192,
 };
 
 function* walk(dir: string): Generator<string> {

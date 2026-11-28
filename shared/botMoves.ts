@@ -207,11 +207,11 @@ export class BotMoves {
     // ~8m steer step so gd is always small and a radius on it brakes
     // mid-route. The base ring covers the ~10-14m orbit an overshooting
     // anchor falls into; v²/60 adds the slide distance to the pole.
-    const od = ctx.objective ? Math.hypot(ctx.objective.x - pos.x, ctx.objective.z - pos.z) : gd;
+    const od = this.objDist(ctx, pos, gd);
     const nx = dx / gd, nz = dz / gd;
     const g0 = ctx.groundY(pos.x, pos.z);
     const rise = probeRise(ctx, pos, nx, nz, g0);
-    const speed = ctx.vel ? Math.hypot(ctx.vel.x, ctx.vel.z) : 0;
+    const speed = spd0;
     const airborne = pos.y - g0 > 2;
     // Tactical ski-release (Tribes energy management): a carrier going
     // fast toward a steep rise releases ski briefly (friction tap) to
@@ -219,16 +219,13 @@ export class BotMoves {
     // into the face and losing more. Decel is a last resort, not a
     // general strategy - only arms when speed is high AND the grade is
     // steep, and only for ~0.15s before re-engaging ski.
-    if (ctx.running && !airborne && rise > T.moves.skiVetoRise && speed > 25) {
-      this.skiReleaseT = Math.max(this.skiReleaseT, 0.15);
-    }
-    this.skiReleaseT = Math.max(0, this.skiReleaseT - dt);
+    this.armSkiRelease(ctx, dt, rise, speed, airborne);
     // Altitude above the objective - hops and burns are cut while a
     // runner is overhead inside its glide window, because every one
     // balloons it past the touch ring (flagprobe: capper orbited dy
     // 8-21, planar 10-46, never touched).
     const dyAbove = ctx.objective ? pos.y - ctx.objective.y : -Infinity;
-    const hopRing = Math.max(T.moves.runnerHopGd, dyAbove > 6 ? dyAbove * T.lines.diveGlideK : 0);
+    const hopRing = this.hopRingFor(dyAbove);
     // Capper grab-orbit brake: the flag touch ring is ~2.2m and a runner
     // arriving at 25+ m/s can't turn inside it - soaks show whole seconds
     // spent lapping the pole at 4-9m radius (katabatic). Track real od
@@ -254,17 +251,14 @@ export class BotMoves {
     // long way up (peaks carry: parked 30m under home burning 40E into
     // a 33m face, en 40→5, slide, repeat).
     const belowFlag = dyAbove < -6 && dyAbove > -25;
-    const watchGd = ctx.running && belowFlag ? T.moves.grabWatchGd * 3 : T.moves.grabWatchGd;
-    const goBrake = this.grabOrbit(dt, ctx, pos, spd0, rise, { od, dyAbove, watchGd, belowFlag });
+    const goBrake = this.grabOrbit(dt, ctx, pos, spd0, rise, { od, dyAbove, watchGd: this.orbitWatchGd(ctx, belowFlag), belowFlag });
     if (goBrake) {return goBrake;}
     // Only brake when the step actually heads at the pole - a mortar
     // sidestep is perpendicular and must keep its legs. Two rings:
     // fast arrivals brake wide to kill the overshoot-orbit; already
     // slow ones brake tight so the creep lands ON the pole - a single
     // wide ring parked him at 5-13m and flag% never passed the ring.
-    const toward = ctx.objective && ((dest.x - pos.x) * (ctx.objective.x - pos.x) + (dest.z - pos.z) * (ctx.objective.z - pos.z)) > 0;
-    const ring = spd0 > T.moves.parkSpeedSplit ? Math.min((ctx.posted ?? 0) + 1, T.moves.parkRingFast) : Math.min((ctx.posted ?? 0) + 1, T.moves.parkRingSlow);
-    if (ctx.posted && !ctx.running && spd0 > 1.5 && toward && od < ring + (spd0 * spd0) / 60) {
+    if (this.postedBrake(ctx, pos, dest, od, spd0)) {
       return { ski: false, jet: false, jump: false, park: true };
     }
     // Jet when the way ahead climbs faster than running covers - or the
@@ -283,55 +277,36 @@ export class BotMoves {
     // Wave members skipping the breath tried and reverted: same-seed
     // soak 9g/2c->8g/1c with hold collapsing - a perched member banks a
     // full tank and arrives strong; a burning one arrives dry and dies.
-    if (!ctx.posted && !ctx.runner && ctx.energy !== undefined && !airborne && rise > T.moves.breathRise) {
-      if (this.breath) {this.breath = ctx.energy < T.moves.breathHold;}
-      else {this.breath = ctx.energy < T.moves.breathArm;}
-      if (this.breath) { this.jetHold = 0; this.jetOut = false; return { ski: false, jet: false, jump: false, park: true }; }
-    } else {this.breath = false;}
+    const perch = this.breathPerch(ctx, rise, airborne);
+    if (perch) {return perch;}
     // Jet respects the tank - below the reserve the bot saves energy for
     // skills rather than hovering dry at the wall. A runner's airborne
     // tap burns deeper: speed on a flat transit IS his skill reserve -
     // arrive fast and dry beats arrive slow and tanked.
-    const odTap = ctx.objective ? Math.hypot(ctx.objective.x - pos.x, ctx.objective.z - pos.z) : Infinity;
+    const odTap = this.objDist(ctx, pos, Infinity);
     const strikeTap = ctx.runner === true && odTap < T.moves.strikeGd;
-    let tapFloor = T.moves.tankedMin;
-    if (this.jetWhy === 'tap' || this.jetWhy === 'tail') {
-      tapFloor = strikeTap ? T.moves.strikeTapMin : T.moves.tapEnergyMin;
-    }
+    let tapFloor = this.tapFloorFor(strikeTap);
     // Sputter-lock veto: a runner orbiting BELOW an elevated flag on a
     // dry tank burns each regen trickle the moment it clears the lockout
     // - 8E sputters that never mount the face (peaks: 120s lapping the
     // stand at en 2-17). Inside the ring and below the pole the floor
     // jumps to a real mount budget, so the tank refills to one
     // committed climb instead of spending forever on fizzle-burns.
-    if (ctx.runner === true && dyAbove < -6 && odTap < T.moves.destHighNear * 1.5) {
-      tapFloor = Math.max(tapFloor, T.moves.breathHold);
-    }
+    tapFloor = this.sputterFloor(ctx, tapFloor, dyAbove, odTap);
     // REVERTED: pressured carriers banking shieldReserve - same-seed
     // soak caps flat (13) but med hold fell 8.1->5.0s: slowing under
     // pursuit lets the chaser close sooner; speed IS the carrier's
     // defense, the banked shield rarely got to fire.
     const tanked = ctx.energy === undefined || ctx.energy > tapFloor;
     const mount = this.stepMount(ctx, { rise, speed, airborne, dyAbove, odTap, tanked,
-      mountCommit: (ctx.runner === true || ctx.running === true) && dyAbove < -6 && odTap < T.moves.destHighNear * 1.5 && (ctx.energy ?? -1) >= T.moves.breathHold });
+      mountCommit: this.mountCommitFor(ctx, dyAbove, odTap) });
     if (mount) {return mount;}
     this.glideLatch(dt, ctx);
     // Tribes energy play: ski DOWNHILL for free speed, JET UPHILL so the
     // face doesn't eat momentum. A modest rise ahead while moving gets a
     // short tap - the mission gates above only arm on real climbs, this
     // covers the constant small-hill hopping humans never stop doing.
-    if (!airborne && !ctx.posted && !ctx.runner && rise > 1.5 && rise < 8 && speed > 12 && this.glideTapT <= 0 && this.glideT <= 0
-        && (ctx.energy === undefined || ctx.energy > T.moves.climbTapMinE)) {
-      this.glideTapT = 2.5;
-      this.jetHold = Math.max(this.jetHold, 0.35);
-      this.jetWhy = 'climb-tap';
-    }
-    // Re-arm while the reason holds (a long climb = one long burn),
-    // plus a minimum pulse so a gate flicker can't chop the burn.
-    // glideT banks the post-burn rest; prey/block/runIn still arm.
-    if (this.wantJet(ctx, pos, dest, { rise, speed, gd, airborne }) && tanked && (this.glideT <= 0 || this.jetWhy === 'prey' || this.jetWhy === 'block' || this.jetWhy === 'runIn')) {
-      this.jetHold = Math.max(this.jetHold, T.moves.jetHoldBase + botRand() * T.moves.jetHoldRand);
-    }
+    this.armBurns(ctx, pos, dest, { rise, speed, gd, airborne, tanked });
     this.reconTick(dt, ctx, pos, { g0, rise, airborne, tanked, speed });
     // Cruise (skill.airLove): the Tribes hangtime buy - a free roamer
     // ascending or on a shallow descent (vy > -4) burns to stay up:
@@ -340,18 +315,7 @@ export class BotMoves {
     // it back to the slope. Steep descents never burn - gravity is
     // already paying, the dive/pump logic owns that leg.
     const al = ctx.airLove ?? 0;
-    if (al > 0 && airborne && !ctx.posted && ctx.runner !== true && ctx.wave !== true && ctx.running !== true
-        && (ctx.vel?.y ?? 0) > -4 && speed > T.moves.reconMinSpeed * (ctx.speedScale ?? 1)
-        // Reserve discipline: cruise only arms off a healthy tank - a
-        // bot that re-burns each regen trickle lives dry, and dry +
-        // airborne is a target, not a dodger (evo: airLove carriers
-        // halved eFill and died MORE). Burn a window, glide, refill.
-        && (ctx.energy === undefined || ctx.energy > T.moves.climbTapMinE)
-        && pos.y - g0 < T.moves.reconAglMax * (1 + al * 2)) {
-      this.jetHold = Math.max(this.jetHold, T.moves.reconBurn * al);
-      this.cruiseHoldT = Math.max(this.cruiseHoldT, T.moves.reconBurn * al);
-      this.jetWhy = 'cruise';
-    }
+    this.armCruise(ctx, pos, { airborne, speed, g0, al });
     this.reconHoldT = Math.max(0, this.reconHoldT - dt); this.apexHoldT = Math.max(0, this.apexHoldT - dt);
     this.cruiseHoldT = Math.max(0, this.cruiseHoldT - dt);
     // The dive: a destination at or below the bot wants gravity, not
@@ -369,73 +333,7 @@ export class BotMoves {
     // every route "downhill" and diveRun vetoes all jetting forever -
     // bots could never climb, only the escape burst fired (soak: bots
     // orbiting under a 50m plateau rim). The objective carries truth.
-    const tgtY = Math.max(dest.y, ctx.objective?.y ?? -Infinity);
-    const drop = pos.y - tgtY;
-    const runway = T.moves.runwayBase + Math.max(0, drop) * T.moves.runwayDropK + speed * T.moves.runwaySpeedK;
-    // A level stand isn't a dive - gravity buys nothing across the flat
-    // apron, which is exactly where soaks show pushes bleeding to
-    // ~10-14m/s and dying in the ring. A runner keeps the burn on a
-    // flat approach: thrust is the only accelerator left out there.
-    // A tasked wave member is on the same clock - the flood's transit
-    // IS the approach, and flat-map median speed was pinned at ~14m/s
-    // (katabatic: d~480m near0% every soak) because members hop-chained
-    // but never burned flat like the runner.
-    const flatRun = (ctx.runner === true || ctx.wave === true) && drop < T.moves.flatRunDrop;
-    // Dive only pays when altitude converts to speed: a falling route
-    // (terrain ahead drops) or real overhead clearance. Over a flat
-    // apron it was vetoing every burn while the bot hop-crawled at
-    // 10-20m/s - the stand being 20m below isn't a dive, it's just
-    // headroom (surreal plateau walk).
-    const agl = pos.y - g0;
-    const canDive = rise < -T.moves.boostRise || agl > T.moves.diveAglMin;
-    const diveRun = gd < runway && tgtY < pos.y + T.moves.diveArriveMargin && canDive && this.jetWhy !== 'prey' && this.jetWhy !== 'block' && !flatRun;
-    // A recon burn survives the dive read: it IS altitude bought on
-    // purpose, and the skim-down that follows is the ski leg. Vetoing
-    // it here meant roamers (usually descending - that's why they ski)
-    // cancelled every climb before it started.
-    if (diveRun && this.reconHoldT <= 0 && this.apexHoldT <= 0 && this.cruiseHoldT <= 0) {this.jetHold = 0;}
-    // Tail-of-hop tap - the timing the standalone sweep measured: jetting
-    // only the DESCENDING arc of each hop holds ~43m/s at ~1/10 the energy
-    // per meter of a held burn (66m/s): every thrust tick lands as forward
-    // speed with no ground friction, and the up-jet stretches the hop so
-    // the next descent arrives sooner. JP's timing trick - gated on
-    // moveSkill so skilled bots ride the hop while low-skill ones pay the
-    // flat burn. Deliberately bypasses jetHold: a 0.7s min-pulse would
-    // hold the burn through the landing it was meant to stop at.
-    const vy = ctx.vel?.y ?? 0;
-    const skilledHop = ctx.moveSkill === undefined || ctx.moveSkill >= T.moves.tailTapSkill;
-    const enTap = ctx.energy === undefined || ctx.energy > (strikeTap ? T.moves.strikeTapMin : T.moves.tapEnergyMin);
-    // `!travelDescent`: a tail tap over a falling surface buys airtime
-    // the slope would have pumped - same veto the momentum hop gets.
-    const tail = (ctx.runner === true || ctx.wave === true) && skilledHop && airborne && vy < 0 &&
-      odTap > T.moves.boostGdMin && (ctx.objective?.y ?? dest.y) - pos.y < T.moves.runInRise &&
-      speed < T.moves.tailTapSpeed && rise <= T.moves.boostRise && agl <= T.moves.ceilingAgl && enTap &&
-      !this.travelDescent(ctx, pos, speed);
-    if (tail) {this.jetWhy = 'tail';}
-    // The hold latch and the escape ladder both bleed past the wantJet
-    // veto: a burn armed outside the glide window keeps thrusting through
-    // the touch ring (~20-30m of carry at approach speed), and the orbit
-    // trap's own escape jets balloon the runner right back up - the trap
-    // feeds the altitude that keeps it armed (flagprobe: capper sustained
-    // dy 8-20, orbits forever). Same window, same cut for both.
-    const fod = ctx.flagPos ? Math.hypot(pos.x - ctx.flagPos.x, pos.z - ctx.flagPos.z) : od;
-    const inGlide = ctx.runner && dyAbove > 6 && fod < Math.max(T.moves.grabOrbitGd * 1.5, dyAbove * T.lines.diveGlideK);
-    // Carrier landing commit: the home-stand touch is a ±6m vertical
-    // window, and a carrier arriving overhead-high has no mechanism that
-    // sheds altitude - the orbit brake is carrier-exempt (it once parked
-    // him on the doorstep) and inGlide arms too late (dy*4 ≈ 130m) for a
-    // 40m/s approach. Soak: carrier climbed to y=272 off escape/hop
-    // burns, then blew 30m OVER a y=60 flag for 100+s. Overhead +
-    // closing = every jet tick is a flyby - cut the burn early and let
-    // the fall land him on the deck.
-    const landDive = ctx.running === true && ctx.objective !== null && ctx.objective !== undefined
-      && dyAbove > 8 && od < Math.max(140, dyAbove * T.lines.diveGlideK * 1.5);
-    if (inGlide || landDive) {this.jetHold = 0;}
-    // Escape burns bypass jetHold and never set jetWhy - name them or
-    // duty telemetry reads a third of all thrust as reasonless ('-').
-    const escJet = this.host.escapeJetT() > 0 && !inGlide;
-    if (escJet && this.jetHold <= 0) {this.jetWhy = 'escape';}
-    const jet = (!diveRun || this.reconHoldT > 0 || this.apexHoldT > 0 || this.cruiseHoldT > 0) && !landDive && (((this.jetHold > 0 || escJet) && tanked) || (tail && !inGlide));
+    const jet = this.resolveThrust(ctx, pos, dest, { gd, speed, rise, g0, od, dyAbove, odTap, strikeTap, tanked, airborne });
     this.jetOut = jet;
     return {
       // Tribes default: ski is held whenever the bot has somewhere to
@@ -451,7 +349,7 @@ export class BotMoves {
       // ridge it can't jet over slides back down and re-climbs forever
       // (soak: capper Sisyphus-orbit cycling y45→81→45 for a match).
       // Humans let go of ski on a steep grade and walk-hop-jet it.
-      ski: !ctx.posted && !(rise > T.moves.skiVetoRise && speed < T.moves.skiVetoSpeed && !airborne) && !(ctx.running && this.skiReleaseT > 0),
+      ski: this.wantSki(ctx, rise, speed, airborne),
       jet,
       // Uphill + near-stationary = hop it; autohop chains the rest.
       // The momentum hop is the second case: held space while skiing
@@ -487,25 +385,303 @@ export class BotMoves {
       // feet blast needs <6m of dirt to pop. Grounded ski is frictionless
       // too, so gluing the runner costs no speed and opens the 2.2s
       // heel-blast cadence (the flat-stand path to ~40m/s entry speed).
-      jump: (uphill && speed < T.moves.jumpUphillSpeed && !airborne)
-        // Jump-first launch: any burn that arms on the deck pops the
-        // jump edge first - the hop's free vy is what the jets then
-        // multiply (jet-from-standing burns the same tank for half the
-        // apex). Humans never burn without the launch.
-        || (jet && !airborne)
-        || (!ctx.posted && !airborne && speed > T.moves.hopSpeed * (ctx.speedScale ?? 1) && rise > -T.moves.hopDescRise && !this.arcThreadsFlag(ctx, pos, speed, od) && !(ctx.runner === true && od < T.moves.strikeGd && Math.abs(rise) < T.moves.stepRise)
-          // Cruise chain (airLove): the relaunch. Pumpable descents veto
-          // the hop for a speed-maxing bot - but an air-loving roamer's
-          // hop isn't bought speed, it's the next climb's launch ramp.
-          // Landing = immediately going back up.
-          && ((al > 0 && ctx.runner !== true && ctx.wave !== true && ctx.running !== true) || !this.travelDescent(ctx, pos, speed))
-          // Runners below cruise speed stay glued on near-flat ground:
-          // ski contact is frictionless so a flat hop buys nothing, and
-          // it pops the bot airborne where no grounded cruise burn can
-          // fire - the hop chain itself is what pinned transit ~25m/s.
-          && !((ctx.runner === true || ctx.wave === true) && speed < T.moves.cruiseSpeed && Math.abs(rise) < T.moves.hopRiseLo)
-          && (od > T.moves.hopGdFar ? rise <= T.moves.hopRiseFar : od > hopRing)),
+      jump: this.wantJump(ctx, pos, { uphill, speed, airborne, jet, rise, od, hopRing, al }),
     };
+  }
+
+  /** Small-hill climb tap: a modest rise ahead while moving gets a
+   *  short tap - humans never stop hill-hopping. */
+  private climbTapGate(ctx: BrainCtx, rise: number, speed: number, airborne: boolean): boolean {
+    return !airborne && !ctx.posted && !ctx.runner && rise > 1.5 && rise < 8 && speed > 12 && this.glideTapT <= 0 && this.glideT <= 0
+        && (ctx.energy === undefined || ctx.energy > T.moves.climbTapMinE);
+  }
+
+  /** Re-arm while the reason holds (a long climb = one long burn) -
+   *  glideT banks the post-burn rest; prey/block/runIn still arm. */
+  private rearmOk(): boolean {
+    return this.glideT <= 0 || this.jetWhy === 'prey' || this.jetWhy === 'block' || this.jetWhy === 'runIn';
+  }
+
+  /** Final thrust resolution: dive/landing cuts veto the burn unless
+   *  a hold latch owns it; escape burns bypass jetHold; tail taps
+   *  bypass both but die inside the glide window. */
+  private resolveJet(diveRun: boolean, landDive: boolean, inGlide: boolean, escJet: boolean, tanked: boolean, tail: boolean): boolean {
+    return (!diveRun || this.burnLatched()) && !landDive && (((this.jetHold > 0 || escJet) && tanked) || (tail && !inGlide));
+  }
+
+  /** Ski is the Tribes default - vetoed for posted anchors, steep
+   *  climbs a bot can't jet (frictionless ski = Sisyphus slide), and
+   *  the carrier's tactical friction tap. */
+  private wantSki(ctx: BrainCtx, rise: number, speed: number, airborne: boolean): boolean {
+    return !ctx.posted && !(rise > T.moves.skiVetoRise && speed < T.moves.skiVetoSpeed && !airborne) && !(ctx.running && this.skiReleaseT > 0);
+  }
+
+  /** Sputter-lock veto: a runner orbiting BELOW an elevated flag on
+   *  a dry tank burns each regen trickle - inside the ring the floor
+   *  jumps to a real mount budget so the tank refills to one
+   *  committed climb instead of spending forever on fizzle-burns. */
+  private sputterFloor(ctx: BrainCtx, tapFloor: number, dyAbove: number, odTap: number): number {
+    if (ctx.runner === true && dyAbove < -6 && odTap < T.moves.destHighNear * 1.5) {
+      return Math.max(tapFloor, T.moves.breathHold);
+    }
+    return tapFloor;
+  }
+
+  /** Tactical ski-release: a fast carrier facing a steep rise bleeds
+   *  a little speed with a friction tap instead of slamming the face. */
+  private armSkiRelease(ctx: BrainCtx, dt: number, rise: number, speed: number, airborne: boolean): void {
+    if (ctx.running && !airborne && rise > T.moves.skiVetoRise && speed > 25) {
+      this.skiReleaseT = Math.max(this.skiReleaseT, 0.15);
+    }
+    this.skiReleaseT = Math.max(0, this.skiReleaseT - dt);
+  }
+
+  /** Mount-commit: a runner/carrier below an elevated flag whose tank
+   *  holds a real burn stops orbiting at speed and burns the face now. */
+  private mountCommitFor(ctx: BrainCtx, dyAbove: number, odTap: number): boolean {
+    return (ctx.runner === true || ctx.running === true) && dyAbove < -6 && odTap < T.moves.destHighNear * 1.5 && (ctx.energy ?? -1) >= T.moves.breathHold;
+  }
+
+  /** A purpose-bought altitude burn is still latched on - recon, apex
+   *  or cruise holds survive the dive read. */
+  private burnLatched(): boolean {
+    return this.reconHoldT > 0 || this.apexHoldT > 0 || this.cruiseHoldT > 0;
+  }
+
+  /** Lap-watch radius: a carrier stuck below an elevated home stand
+   *  orbits wider than a grab orbit, so the ring widens for him. */
+  private orbitWatchGd(ctx: BrainCtx, belowFlag: boolean): number {
+    return ctx.running && belowFlag ? T.moves.grabWatchGd * 3 : T.moves.grabWatchGd;
+  }
+
+  /** Hop ring: overhead inside the glide window every hop balloons
+   *  the runner past the touch ring, so the ring scales with dy. */
+  private hopRingFor(dyAbove: number): number {
+    return Math.max(T.moves.runnerHopGd, dyAbove > 6 ? dyAbove * T.lines.diveGlideK : 0);
+  }
+
+  /** Cruise burn arming plus its hold bookkeeping. */
+  private armCruise(ctx: BrainCtx, pos: BotVec, s: { airborne: boolean; speed: number; g0: number; al: number }): void {
+    if (this.cruiseGate(ctx, pos, s)) {
+      this.jetHold = Math.max(this.jetHold, T.moves.reconBurn * s.al);
+      this.cruiseHoldT = Math.max(this.cruiseHoldT, T.moves.reconBurn * s.al);
+      this.jetWhy = 'cruise';
+    }
+  }
+
+  /** The whole thrust tail: dive read, tail-of-hop tap, the glide and
+   *  landing altitude cuts, escape-burn naming, and the final jet
+   *  resolution. Order matters - the cuts zero jetHold BEFORE the
+   *  resolution reads it. */
+  private resolveThrust(ctx: BrainCtx, pos: BotVec, dest: BotVec, s: { gd: number; speed: number; rise: number; g0: number; od: number; dyAbove: number; odTap: number; strikeTap: boolean; tanked: boolean; airborne: boolean }): boolean {
+    const { gd, speed, rise, g0, od, dyAbove, odTap, strikeTap, tanked, airborne } = s;
+    const tgtY = Math.max(dest.y, ctx.objective?.y ?? -Infinity);
+    // A level stand isn't a dive - gravity buys nothing across the flat
+    // apron, which is exactly where soaks show pushes bleeding to
+    // ~10-14m/s and dying in the ring. A runner keeps the burn on a
+    // flat approach: thrust is the only accelerator left out there.
+    // A tasked wave member is on the same clock - the flood's transit
+    // IS the approach, and flat-map median speed was pinned at ~14m/s
+    // (katabatic: d~480m near0% every soak) because members hop-chained
+    // but never burned flat like the runner.
+
+    // Dive only pays when altitude converts to speed: a falling route
+    // (terrain ahead drops) or real overhead clearance. Over a flat
+    // apron it was vetoing every burn while the bot hop-crawled at
+    // 10-20m/s - the stand being 20m below isn't a dive, it's just
+    // headroom (surreal plateau walk).
+    const agl = pos.y - g0;
+    const diveRun = this.diveRead(ctx, pos, gd, tgtY, { speed, rise, agl });
+    // A recon burn survives the dive read: it IS altitude bought on
+    // purpose, and the skim-down that follows is the ski leg. Vetoing
+    // it here meant roamers (usually descending - that's why they ski)
+    // cancelled every climb before it started.
+    if (diveRun && !this.burnLatched()) {this.jetHold = 0;}
+    // Tail-of-hop tap - the timing the standalone sweep measured: jetting
+    // only the DESCENDING arc of each hop holds ~43m/s at ~1/10 the energy
+    // per meter of a held burn (66m/s): every thrust tick lands as forward
+    // speed with no ground friction, and the up-jet stretches the hop so
+    // the next descent arrives sooner. JP's timing trick - gated on
+    // moveSkill so skilled bots ride the hop while low-skill ones pay the
+    // flat burn. Deliberately bypasses jetHold: a 0.7s min-pulse would
+    // hold the burn through the landing it was meant to stop at.
+    const tail = this.tailTap(ctx, pos, dest, { airborne, odTap, speed, rise, agl, strikeTap });
+    if (tail) {this.jetWhy = 'tail';}
+    // The hold latch and the escape ladder both bleed past the wantJet
+    // veto: a burn armed outside the glide window keeps thrusting through
+    // the touch ring (~20-30m of carry at approach speed), and the orbit
+    // trap's own escape jets balloon the runner right back up - the trap
+    // feeds the altitude that keeps it armed (flagprobe: capper sustained
+    // dy 8-20, orbits forever). Same window, same cut for both.
+    const inGlide = this.runnerInGlide(ctx, pos, od, dyAbove);
+    // Carrier landing commit: the home-stand touch is a ±6m vertical
+    // window, and a carrier arriving overhead-high has no mechanism that
+    // sheds altitude - the orbit brake is carrier-exempt (it once parked
+    // him on the doorstep) and inGlide arms too late (dy*4 ≈ 130m) for a
+    // 40m/s approach. Soak: carrier climbed to y=272 off escape/hop
+    // burns, then blew 30m OVER a y=60 flag for 100+s. Overhead +
+    // closing = every jet tick is a flyby - cut the burn early and let
+    // the fall land him on the deck.
+    const landDive = this.carrierLandDive(ctx, od, dyAbove);
+    if (inGlide || landDive) {this.jetHold = 0;}
+    // Escape burns bypass jetHold and never set jetWhy - name them or
+    // duty telemetry reads a third of all thrust as reasonless ('-').
+    const escJet = this.host.escapeJetT() > 0 && !inGlide;
+    if (escJet && this.jetHold <= 0) {this.jetWhy = 'escape';}
+    return this.resolveJet(diveRun, landDive, inGlide, escJet, tanked, tail);
+  }
+
+  /** The tail tap's positional window: far enough out to matter, not
+   *  climbing into the objective, slow enough to need it, inside the
+   *  ceiling, and not over a pumpable descent. */
+  private tailWindowOk(ctx: BrainCtx, pos: BotVec, dest: BotVec, s: { odTap: number; speed: number; rise: number; agl: number }): boolean {
+    return s.odTap > T.moves.boostGdMin && (ctx.objective?.y ?? dest.y) - pos.y < T.moves.runInRise &&
+      s.speed < T.moves.tailTapSpeed && s.rise <= T.moves.boostRise && s.agl <= T.moves.ceilingAgl &&
+      !this.travelDescent(ctx, pos, s.speed);
+  }
+
+  /** Burn arming: the small-hill climb tap plus the wantJet re-arm -
+   *  a minimum pulse so a gate flicker can't chop the burn. */
+  private armBurns(ctx: BrainCtx, pos: BotVec, dest: BotVec, s: { rise: number; speed: number; gd: number; airborne: boolean; tanked: boolean }): void {
+    if (this.climbTapGate(ctx, s.rise, s.speed, s.airborne)) {
+      this.glideTapT = 2.5;
+      this.jetHold = Math.max(this.jetHold, 0.35);
+      this.jetWhy = 'climb-tap';
+    }
+    // Re-arm while the reason holds (a long climb = one long burn),
+    // plus a minimum pulse so a gate flicker can't chop the burn.
+    // glideT banks the post-burn rest; prey/block/runIn still arm.
+    if (this.wantJet(ctx, pos, dest, { rise: s.rise, speed: s.speed, gd: s.gd, airborne: s.airborne }) && s.tanked && this.rearmOk()) {
+      this.jetHold = Math.max(this.jetHold, T.moves.jetHoldBase + botRand() * T.moves.jetHoldRand);
+    }
+  }
+
+  /** Planar distance to the objective, or the fallback when there
+   *  isn't one (gd mid-route, Infinity for tap logic). */
+  private objDist(ctx: BrainCtx, pos: BotVec, fallback: number): number {
+    return ctx.objective ? Math.hypot(ctx.objective.x - pos.x, ctx.objective.z - pos.z) : fallback;
+  }
+
+  /** Posted-anchor parking brake: brake wide for fast arrivals,
+   *  tight for slow ones, only when the step heads at the pole - a
+   *  mortar sidestep is perpendicular and keeps its legs. */
+  private postedBrake(ctx: BrainCtx, pos: BotVec, dest: BotVec, od: number, spd0: number): boolean {
+    const toward = ctx.objective && ((dest.x - pos.x) * (ctx.objective.x - pos.x) + (dest.z - pos.z) * (ctx.objective.z - pos.z)) > 0;
+    const ring = spd0 > T.moves.parkSpeedSplit ? Math.min((ctx.posted ?? 0) + 1, T.moves.parkRingFast) : Math.min((ctx.posted ?? 0) + 1, T.moves.parkRingSlow);
+    return Boolean(ctx.posted) && !ctx.running && spd0 > 1.5 && Boolean(toward) && od < ring + (spd0 * spd0) / 60;
+  }
+
+  /** Tap floor by burn reason: strike taps burn deeper, everything
+   *  else holds the skill reserve. */
+  private tapFloorFor(strikeTap: boolean): number {
+    let tapFloor = T.moves.tankedMin;
+    if (this.jetWhy === 'tap' || this.jetWhy === 'tail') {
+      tapFloor = strikeTap ? T.moves.strikeTapMin : T.moves.tapEnergyMin;
+    }
+    return tapFloor;
+  }
+
+  /** The hop decision: uphill stall-hops, jump-first launches for
+   *  any armed burn, and the momentum hop chain - minus the descent,
+   *  arc-threading, strike-glue and cruise-speed vetoes. */
+  private wantJump(ctx: BrainCtx, pos: BotVec, s: { uphill: boolean; speed: number; airborne: boolean; jet: boolean; rise: number; od: number; hopRing: number; al: number }): boolean {
+    return (s.uphill && s.speed < T.moves.jumpUphillSpeed && !s.airborne)
+      // Jump-first launch: any burn that arms on the deck pops the
+      // jump edge first - the hop's free vy is what the jets then
+      // multiply (jet-from-standing burns the same tank for half the
+      // apex). Humans never burn without the launch.
+      || (s.jet && !s.airborne)
+      || this.momentumHop(ctx, pos, s);
+  }
+
+  /** The momentum hop chain: held space while skiing keeps the run
+   *  airborne and frictionless - vetoes for pumpable descents, arcs
+   *  that already thread the flag, the strike-glue window, and the
+   *  sub-cruise flat-hop trap. */
+  private momentumHop(ctx: BrainCtx, pos: BotVec, s: { speed: number; airborne: boolean; rise: number; od: number; hopRing: number; al: number }): boolean {
+    return !ctx.posted && !s.airborne && s.speed > T.moves.hopSpeed * (ctx.speedScale ?? 1) && s.rise > -T.moves.hopDescRise && !this.arcThreadsFlag(ctx, pos, s.speed, s.od) && !(ctx.runner === true && s.od < T.moves.strikeGd && Math.abs(s.rise) < T.moves.stepRise)
+      && this.hopTailOk(ctx, pos, s);
+  }
+
+  /** The hop chain's tail gates: descent-pump veto (unless the bot
+   *  is an air-loving roamer relaunching), the sub-cruise flat-hop
+   *  trap, and the range-dependent rise/ring ceiling. */
+  private hopTailOk(ctx: BrainCtx, pos: BotVec, s: { speed: number; rise: number; od: number; hopRing: number; al: number }): boolean {
+    // Cruise chain (airLove): the relaunch. Pumpable descents veto
+    // the hop for a speed-maxing bot - but an air-loving roamer's
+    // hop isn't bought speed, it's the next climb's launch ramp.
+    // Landing = immediately going back up.
+    return ((s.al > 0 && ctx.runner !== true && ctx.wave !== true && ctx.running !== true) || !this.travelDescent(ctx, pos, s.speed))
+      // Runners below cruise speed stay glued on near-flat ground:
+      // ski contact is frictionless so a flat hop buys nothing, and
+      // it pops the bot airborne where no grounded cruise burn can
+      // fire - the hop chain itself is what pinned transit ~25m/s.
+      && !((ctx.runner === true || ctx.wave === true) && s.speed < T.moves.cruiseSpeed && Math.abs(s.rise) < T.moves.hopRiseLo)
+      && (s.od > T.moves.hopGdFar ? s.rise <= T.moves.hopRiseFar : s.od > s.hopRing);
+  }
+
+  /** The dive read: gravity pays when the route drops and there's
+   *  runway to convert - flat aprons and prey/block burns veto it. */
+  private diveRead(ctx: BrainCtx, pos: BotVec, gd: number, tgtY: number, s: { speed: number; rise: number; agl: number }): boolean {
+    const drop = pos.y - tgtY;
+    const runway = T.moves.runwayBase + Math.max(0, drop) * T.moves.runwayDropK + s.speed * T.moves.runwaySpeedK;
+    // A level stand isn't a dive - and a runner/wave member on the flat
+    // keeps the burn: thrust is the only accelerator left out there.
+    const flatRun = (ctx.runner === true || ctx.wave === true) && drop < T.moves.flatRunDrop;
+    const canDive = s.rise < -T.moves.boostRise || s.agl > T.moves.diveAglMin;
+    return gd < runway && tgtY < pos.y + T.moves.diveArriveMargin && canDive && this.jetWhy !== 'prey' && this.jetWhy !== 'block' && !flatRun;
+  }
+
+  /** Catch breath mid-face: tank dry on a steep uphill parks the bot
+   *  (friction fights the slide) until the tank refills - each cycle
+   *  banks net altitude. Returns the park move while perched. */
+  private breathPerch(ctx: BrainCtx, rise: number, airborne: boolean): BrainOut['move'] | null {
+    if (!ctx.posted && !ctx.runner && ctx.energy !== undefined && !airborne && rise > T.moves.breathRise) {
+      if (this.breath) {this.breath = ctx.energy < T.moves.breathHold;}
+      else {this.breath = ctx.energy < T.moves.breathArm;}
+      if (this.breath) { this.jetHold = 0; this.jetOut = false; return { ski: false, jet: false, jump: false, park: true }; }
+    } else {this.breath = false;}
+    return null;
+  }
+
+  /** Runner glide window: overhead inside the dive ring - every jet
+   *  tick here balloons the touch into another orbit lap. */
+  private runnerInGlide(ctx: BrainCtx, pos: BotVec, od: number, dyAbove: number): boolean {
+    const fod = ctx.flagPos ? Math.hypot(pos.x - ctx.flagPos.x, pos.z - ctx.flagPos.z) : od;
+    return (ctx.runner ?? false) && dyAbove > 6 && fod < Math.max(T.moves.grabOrbitGd * 1.5, dyAbove * T.lines.diveGlideK);
+  }
+
+  /** Carrier landing commit: overhead-high and closing on home - cut
+   *  the burn early and let the fall land him on the deck. */
+  private carrierLandDive(ctx: BrainCtx, od: number, dyAbove: number): boolean {
+    return ctx.running === true && ctx.objective !== null && ctx.objective !== undefined
+      && dyAbove > 8 && od < Math.max(140, dyAbove * T.lines.diveGlideK * 1.5);
+  }
+
+  /** Cruise gate (skill.airLove): the Tribes hangtime buy - a free
+   *  roamer ascending or on a shallow descent burns to stay up. */
+  private cruiseGate(ctx: BrainCtx, pos: BotVec, s: { airborne: boolean; speed: number; g0: number; al: number }): boolean {
+    // Reserve discipline: cruise only arms off a healthy tank - a
+    // bot that re-burns each regen trickle lives dry, and dry +
+    // airborne is a target, not a dodger (evo: airLove carriers
+    // halved eFill and died MORE). Burn a window, glide, refill.
+    return s.al > 0 && s.airborne && !ctx.posted && ctx.runner !== true && ctx.wave !== true && ctx.running !== true
+        && (ctx.vel?.y ?? 0) > -4 && s.speed > T.moves.reconMinSpeed * (ctx.speedScale ?? 1)
+        && (ctx.energy === undefined || ctx.energy > T.moves.climbTapMinE)
+        && pos.y - s.g0 < T.moves.reconAglMax * (1 + s.al * 2);
+  }
+
+  /** Tail-of-hop tap gate: jetting only the DESCENDING arc of each
+   *  hop - every thrust tick lands as forward speed with no ground
+   *  friction. JP's timing trick, gated on moveSkill. */
+  private tailTap(ctx: BrainCtx, pos: BotVec, dest: BotVec, s: { airborne: boolean; odTap: number; speed: number; rise: number; agl: number; strikeTap: boolean }): boolean {
+    const skilledHop = ctx.moveSkill === undefined || ctx.moveSkill >= T.moves.tailTapSkill;
+    const vy = ctx.vel?.y ?? 0;
+    const enTap = ctx.energy === undefined || ctx.energy > (s.strikeTap ? T.moves.strikeTapMin : T.moves.tapEnergyMin);
+    // `!travelDescent`: a tail tap over a falling surface buys airtime
+    // the slope would have pumped - same veto the momentum hop gets.
+    return (ctx.runner === true || ctx.wave === true) && skilledHop && s.airborne && vy < 0 &&
+      enTap && this.tailWindowOk(ctx, pos, dest, s);
   }
 
   /** Step mount: a face below climbRise (dais skirt 2.2m, deck lip
