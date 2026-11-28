@@ -93,7 +93,10 @@ async function spawnGameServer(procs: Subprocess[], from: number): Promise<numbe
       cwd: `${REPO}server_bun`,
       // Admin ops (dropsock/kick/demodump) need a token - default one so
       // harnesses don't silently 403 when the runner forgot to export it.
-      env: { ...process.env, FPS_PORT: String(port), FPS_ADMIN_TOKEN: process.env.FPS_ADMIN_TOKEN ?? 'testadmin' },
+      env: { ...process.env, FPS_PORT: String(port), FPS_ADMIN_TOKEN: process.env.FPS_ADMIN_TOKEN ?? 'testadmin',
+        // The RTC/P2P lanes are parked on prod (2026-11-22) but kept in-tree
+        // for LAN-duel dev - the e2e specs that exercise them need the lane on.
+        FPS_RTC: process.env.FPS_RTC ?? '1' },
       stdout: 'pipe', stderr: 'pipe',
     });
     procs.push(proc);
