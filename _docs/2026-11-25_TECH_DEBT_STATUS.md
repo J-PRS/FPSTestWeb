@@ -681,3 +681,17 @@ production. Options: (a) widen stride 1-in-4 to 1-in-8, (b) lower cadence
 0.5s to 2s, (c) gate behind a diagnostics flag for prod. Each is a small diff
 with real low-end payoff; canary value is highest during development, and its
 documented bug classes are already fixed. JP decision: observability vs CPU.
+
+## 2026-11-28 capRun scenario failures - ROOT CAUSE: wall-clock truncation
+capRun/defenders failures (caps=0) reproduce on current HEAD, 0b76d144,
+AND a week-old commit (2374e163) - NOT a recent regression. Root cause in
+capMeasure.ts: the sim loop breaks on a WALL-CLOCK budget
+(wallBudget = simBudgetS*800ms) - ticks must complete in <=40ms each or
+the sim truncates before the capper finishes. Under parallel bun-test
+load or a busy machine, tick cost exceeds the budget. Test is
+environment-dependent by design flaw, masked on idle machines.
+FIX SKETCH: wall watchdog should measure PROGRESS (sim ticks advancing)
+not duration - e.g. bail only if N seconds pass without a tick
+completing, or raise the multiplier. Production bots unaffected (live
+matches + e2e ctf scenarios green). NOTE: bisect worktree has a stashed
+"bisect-wip-preserved" botMoves.ts modification from an old session.
