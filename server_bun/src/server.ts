@@ -306,16 +306,16 @@ const serve = (): ReturnType<typeof Bun.serve<WebSocketData>> =>
 // out - graceful close + seat handoff routinely outlast the old 4-try
 // budget, and dying there respawn-looped a live server ~once a minute.
 let server: ReturnType<typeof serve> | null = null;
-const tryServe = (attempt: number): Promise<ReturnType<typeof serve>> =>
-  Promise.resolve()
-    .then((): ReturnType<typeof serve> => serve())
-    .catch((error: unknown): Promise<ReturnType<typeof serve>> => {
-      const busy = (error as { code?: string }).code === 'EADDRINUSE' || /in use|EADDRINUSE/i.test(String(error));
-      if (!busy || attempt >= 12) {throw error;}
-      return reclaimStaleBun(CONFIG.port).then((ok): Promise<ReturnType<typeof serve>> =>
-        ok ? tryServe(attempt + 1)
-          : Bun.sleep(800).then((): Promise<ReturnType<typeof serve>> => tryServe(attempt + 1)));
-    });
+const tryServe = async (attempt: number): Promise<ReturnType<typeof serve>> => {
+  try {
+    return serve();
+  } catch (error) {
+    const busy = (error as { code?: string }).code === 'EADDRINUSE' || /in use|EADDRINUSE/i.test(String(error));
+    if (!busy || attempt >= 12) {throw error;}
+    if (!(await reclaimStaleBun(CONFIG.port))) {await Bun.sleep(800);}
+    return tryServe(attempt + 1);
+  }
+};
 tryServe(0)
   .then((s): null => { server = s; gameServer.setBunServer(s); return null; })
   .catch((error): never => {

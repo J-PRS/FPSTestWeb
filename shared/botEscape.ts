@@ -111,6 +111,57 @@ function pickDetour(s: EscapeState, ctx: BrainCtx, pos: BotVec, dist: number): B
  *  blocked (structure, cliff, another bot). Sidestep perpendicular to
  *  the goal for a beat; random side per incident keeps herds from
  *  detouring in lockstep. */
+/** Treadmill window: net coverage over ~4s. The fast pinned check
+ *  measures per-window displacement - a 1.8m lip-grind oscillation
+ *  satisfies it every window while the bot goes nowhere; the mobility
+ *  watchdog counts the same stall by 2m anchor and was the only voice
+ *  reporting it. */
+function pinWindow(s: EscapeState, ctx: BrainCtx, pos: BotVec, arrived: boolean): void {
+  if (s.pinT < 4) {return;}
+  s.pinT = 0;
+  const net = Math.hypot(pos.x - s.pinX, pos.z - s.pinZ);
+  s.pinX = pos.x;
+  s.pinZ = pos.z;
+  if (net < 2 && !arrived) {
+    s.stuckStreak += 1;
+    s.pinStreak += 1;
+    if (s.detourT <= 0) {
+      s.detour = pickDetour(s, ctx, pos, 14);
+      s.detourT = 1.2;
+    }
+    // Pinned through a detour = every sideways probe is a face.
+    if (s.stuckStreak >= 2) {s.escapeJetT = Math.max(s.escapeJetT, 1.1);}
+  } else {
+    s.pinStreak = 0;
+  }
+}
+
+/** Slow window: goal-distance gain over ~4s. Circling in place covers
+ *  real distance while closing nothing - this catches the orbit the
+ *  fast window can't (seen in soaks: steerer tangent orbits). Same
+ *  posted exemption as the pinned check: an anchor holding inside its
+ *  leash isn't circling a wall, and the escape burst this streak arms
+ *  is exactly how a posted hof kept getting flung 60-100m off post. */
+function orbitWindow(s: EscapeState, ctx: BrainCtx, pos: BotVec, arrived: boolean): void {
+  if (s.goalWinT < 4) {return;}
+  s.goalWinT = 0;
+  const gd = Math.hypot(s.goal.x - pos.x, s.goal.z - pos.z);
+  if (s.progressGoalD > 20 && s.progressGoalD - gd < 4 && !arrived) {
+    s.orbitStreak += 1;
+    // A 1.1s burst buys ~10m of climb - a wall that eats it and stays
+    // up is met every 4s with the same sip, which top-dresses the
+    // treadmill instead of cresting it (soak: capper cycling y45-81-45
+    // on a ~50m face all match). Consecutive failures escalate the burn
+    // so the bot commits real fuel to a real climb.
+    s.escapeJetT = Math.max(s.escapeJetT, Math.min(1.1 + s.orbitStreak * 0.7, 3));
+    if (s.detourT <= 0) {
+      s.detour = pickDetour(s, ctx, pos, 20);
+      s.detourT = 2;
+    }
+  }
+  s.progressGoalD = gd;
+}
+
 export function stuckBreak(s: EscapeState, dt: number, ctx: BrainCtx, pos: BotVec, dest: BotVec): BotVec {
   s.progressT += dt;
   s.goalWinT += dt;
@@ -127,49 +178,11 @@ export function stuckBreak(s: EscapeState, dt: number, ctx: BrainCtx, pos: BotVe
   // satisfies it every window while the bot goes nowhere; the mobility
   // watchdog counts the same stall by 2m anchor and was the only voice
   // reporting it.
-  if (s.pinT >= 4) {
-    s.pinT = 0;
-    const net = Math.hypot(pos.x - s.pinX, pos.z - s.pinZ);
-    s.pinX = pos.x;
-    s.pinZ = pos.z;
-    if (net < 2 && !arrived) {
-s.stuckStreak += 1;
-s.pinStreak += 1;
-      if (s.detourT <= 0) {
-        s.detour = pickDetour(s, ctx, pos, 14);
-        s.detourT = 1.2;
-      }
-      // Pinned through a detour = every sideways probe is a face.
-      if (s.stuckStreak >= 2) {s.escapeJetT = Math.max(s.escapeJetT, 1.1);}
-    } else {
-      s.pinStreak = 0;
-    }
-  }
+  pinWindow(s, ctx, pos, arrived);
   // Slow window: goal-distance gain over ~4s. Circling in place covers
   // real distance while closing nothing - this catches the orbit the
   // fast window below can't (seen in soaks: steerer tangent orbits).
-  if (s.goalWinT >= 4) {
-    s.goalWinT = 0;
-    const gd = Math.hypot(s.goal.x - pos.x, s.goal.z - pos.z);
-    // Same posted exemption as the pinned check below: an anchor
-    // holding inside its leash isn't circling a wall, and the escape
-    // burst this streak arms is exactly how a posted hof kept getting
-    // flung 60-100m off post (hof-away probe: dest ~82m during home).
-    if (s.progressGoalD > 20 && s.progressGoalD - gd < 4 && !arrived) {
-s.orbitStreak += 1;
-      // A 1.1s burst buys ~10m of climb - a wall that eats it and stays
-      // up is met every 4s with the same sip, which top-dresses the
-      // treadmill instead of cresting it (soak: capper cycling y45→81
-      // →45 on a ~50m face all match). Consecutive failures escalate
-      // the burn so the bot commits real fuel to a real climb.
-      s.escapeJetT = Math.max(s.escapeJetT, Math.min(1.1 + s.orbitStreak * 0.7, 3));
-      if (s.detourT <= 0) {
-        s.detour = pickDetour(s, ctx, pos, 20);
-        s.detourT = 2;
-      }
-    }
-    s.progressGoalD = gd;
-  }
+  orbitWindow(s, ctx, pos, arrived);
   if (s.progressT < 1.5) {return s.detourT > 0 && s.detour ? s.detour : dest;}
   // On the step = arrived or a deliberate hold - stillness on post is
   // a hold, not a trap; counting it fires detour+jet escapes that fling
@@ -202,13 +215,35 @@ s.stuckStreak += 1;
  *  current momentum wins (dodging backward through your own velocity
  *  reads as a stumble, not a juke). Hero sharpens both senses: it sees
  *  the shell sooner and hops farther. */
-export function dodge(ctx: BrainCtx, pos: BotVec, dest: BotVec, hero: boolean, skill = 1): BotVec {
-  // Anticipation, not reaction: a shell closing inside the horizon
-  // reads as already arrived - better movers dodge the LAUNCH, worse
-  // ones the impact. horizon scales with the movement dial; threats
-  // without velocity (server path sends positions only) fall back to
-  // the plain distance gate.
-  const horizon = 0.25 + skill * 0.6;
+/** Perpendicular hop away from the threat, picking the side that keeps
+ *  the bot's momentum rather than reversing it. */
+function sidestep(pos: BotVec, nearest: BotVec, ctx: BrainCtx, dodgeStep: number): { dx: number; dz: number } {
+  const tx = pos.x - nearest.x, tz = pos.z - nearest.z;
+  const tl = Math.hypot(tx, tz) || 1;
+  const vx = ctx.vel?.x ?? 0, vz = ctx.vel?.z ?? 0;
+  const side = (vx * -tz + vz * tx) * tl >= 0 ? 1 : -1; // keep momentum
+  return { dx: pos.x + (-tz / tl) * side * dodgeStep, dz: pos.z + (tx / tl) * side * dodgeStep };
+}
+
+/** The dodge hop clamped inside a posted anchor's leash - over the
+ *  radius the step projects back onto the ring instead. */
+function leashClamp(ctx: BrainCtx, pos: BotVec, dx: number, dz: number): BotVec {
+  if (ctx.posted && ctx.objective) {
+    const ox = dx - ctx.objective.x, oz = dz - ctx.objective.z;
+    const od = Math.hypot(ox, oz);
+    if (od > ctx.posted) {
+      const k = ctx.posted / od;
+      return { x: ctx.objective.x + ox * k, y: pos.y, z: ctx.objective.z + oz * k };
+    }
+  }
+  return { x: dx, y: pos.y, z: dz };
+}
+
+/** Anticipation scan: a shell closing inside the horizon reads as
+ *  already arrived - better movers dodge the LAUNCH, worse ones the
+ *  impact. Threats without velocity (server path sends positions only)
+ *  fall back to the plain distance gate. */
+function nearestThreat(ctx: BrainCtx, pos: BotVec, hero: boolean, horizon: number): BotVec | null {
   let nearest: BotVec | null = null;
   let nearestD = hero ? DODGE_RANGE * 1.7 : DODGE_RANGE;
   for (const t of ctx.threats ?? []) {
@@ -221,6 +256,17 @@ export function dodge(ctx: BrainCtx, pos: BotVec, dest: BotVec, hero: boolean, s
     }
     if (effD < nearestD) { nearestD = effD; nearest = t; }
   }
+  return nearest;
+}
+
+export function dodge(ctx: BrainCtx, pos: BotVec, dest: BotVec, hero: boolean, skill = 1): BotVec {
+  // Anticipation, not reaction: a shell closing inside the horizon
+  // reads as already arrived - better movers dodge the LAUNCH, worse
+  // ones the impact. horizon scales with the movement dial; threats
+  // without velocity (server path sends positions only) fall back to
+  // the plain distance gate.
+  const horizon = 0.25 + skill * 0.6;
+  const nearest = nearestThreat(ctx, pos, hero, horizon);
   if (!nearest) {return dest;}
   // A runner on final approach doesn't juke - ANY dest tilt bleeds
   // arrival speed and arrival speed is what survives the shelling
@@ -232,23 +278,10 @@ export function dodge(ctx: BrainCtx, pos: BotVec, dest: BotVec, hero: boolean, s
   // the cover, and a 9m sidestep under steady bombardment parks him in
   // the 3-15m ring instead of back on the pole between shells.
   const dodgeStep = (hero ? DODGE_STEP * 1.4 : DODGE_STEP) * (ctx.posted ? 0.5 : 1);
-  const tx = pos.x - nearest.x, tz = pos.z - nearest.z;
-  const tl = Math.hypot(tx, tz) || 1; // |t| is reused as a scalar below
-  const vx = ctx.vel?.x ?? 0, vz = ctx.vel?.z ?? 0;
-  const side = (vx * -tz + vz * tx) * tl >= 0 ? 1 : -1; // keep momentum
-  const dx = pos.x + (-tz / tl) * side * dodgeStep;
-  const dz = pos.z + (tx / tl) * side * dodgeStep;
+  const { dx, dz } = sidestep(pos, nearest, ctx, dodgeStep);
   // The hop still can't leave the leash - repeated shell dodges on a
   // posted anchor ratchet him off the pole one 4m step at a time.
-  if (ctx.posted && ctx.objective) {
-    const ox = dx - ctx.objective.x, oz = dz - ctx.objective.z;
-    const od = Math.hypot(ox, oz);
-    if (od > ctx.posted) {
-      const k = ctx.posted / od;
-      return { x: ctx.objective.x + ox * k, y: pos.y, z: ctx.objective.z + oz * k };
-    }
-  }
-  return { x: dx, y: pos.y, z: dz };
+  return leashClamp(ctx, pos, dx, dz);
 }
 
 /** Tallest collider top covering (x,z), or null when open ground. */

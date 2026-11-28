@@ -68,12 +68,39 @@ function capsuleReach(t: { armorClass: string }, reach: number): number {
 
 /** Creature sweep - server shells connect with the swarm the same way a
  *  client's creatureHit claim does: earliest ball contact along the leg. */
+/** Creature sims run server-side - no uplink in their history and no
+ *  broadcast lead, so their ghost sits exactly shooterTransit +
+ *  renderDelay back. Bots shoot server-side: no rewind at all. */
+function creatureBackMs(r: ContactHost, proj: LiveProj, owner: { ping: number; isBot?: boolean; clientStats?: { renderLagMs?: number; renderLag?: Record<string, number>; at?: number } } | null | undefined): number {
+  if (owner?.isBot) {return 0;}
+  const ms = r.room.moveSim;
+  return shooterTransitMs(ms?.transitOf?.bind(ms), proj.ownerId, owner?.ping ?? 0)
+    + renderLagOf(owner, renderLagBoundOf(ms?.transitOf?.bind(ms), ms?.transitVarOf?.bind(ms), proj.ownerId));
+}
+
+/** Pierce payment: first pass through a creature body pays it and the
+ *  shell keeps flying - a paid body can't be re-paid next tick while
+ *  the shell still sits inside its reach. */
+function piercePayCreature(r: ContactHost, proj: LiveProj, best: { id: number }, bc: { id: number } | null | undefined, cc: { id: number } | null | undefined): void {
+  if (proj.pierced?.has(best.id)) {return;}
+  (proj.pierced ??= new Set()).add(best.id);
+  r.piercePay(proj, undefined, best === bc ? best.id : undefined, best === cc ? best.id : undefined);
+}
+
+/** Contact hit test at the sweep point: balls compare against their
+ *  live radius, crawlers the flat body+1 envelope. */
+function creatureBodyDirect(r: ContactHost, best: { id: number; d: number }, bc: { id: number; d: number } | null | undefined, stats: ReturnType<typeof getWeaponStats>): boolean {
+  if (best !== bc) {return best.d <= stats.bodyRadius + 1;}
+  const ball = r.room.ballSim?.ballAt(bc!.id);
+  return ball !== undefined && ball !== null && bc!.d <= ball.radius + stats.bodyRadius;
+}
+
 function creatureSweep(r: ContactHost, proj: LiveProj, stats: ReturnType<typeof getWeaponStats>, from: Vec3, reach: number, owner: { ping: number; isBot?: boolean; clientStats?: { renderLagMs?: number; renderLag?: Record<string, number>; at?: number } } | null | undefined): boolean {
     const {p} = proj;
     // Creature sims run server-side - no uplink in their history and
     // no broadcast lead, so their ghost sits exactly shooterTransit +
     // renderDelay back.
-    const backMs = owner?.isBot ? 0 : shooterTransitMs(r.room.moveSim?.transitOf?.bind(r.room.moveSim), proj.ownerId, owner?.ping ?? 0) + renderLagOf(owner, renderLagBoundOf(r.room.moveSim?.transitOf?.bind(r.room.moveSim), r.room.moveSim?.transitVarOf?.bind(r.room.moveSim), proj.ownerId));
+    const backMs = creatureBackMs(r, proj, owner);
     const bc = r.room.ballSim?.sweepHit(from, p.pos, reach, backMs);
     // Species pops contest the same lane - earliest of ball/crawler
     // contact eats the shell, so a crawler body-blocks a shot meant
@@ -83,20 +110,13 @@ function creatureSweep(r: ContactHost, proj: LiveProj, stats: ReturnType<typeof 
     if (!best) {return false;}
     // Pierce: pay the creature and keep flying - a paid body can't be
     // re-paid next tick while the shell still sits inside its reach.
-    if (stats.pierce) {
-      if (proj.pierced?.has(best.id)) {return false;}
-      (proj.pierced ??= new Set()).add(best.id);
-      r.piercePay(proj, undefined, best === bc ? best.id : undefined, best === cc ? best.id : undefined);
-      return false;
-    }
+    if (stats.pierce) {piercePayCreature(r, proj, best, bc, cc); return false;}
     const at: Vec3 = {
       x: from.x + (p.pos.x - from.x) * best.t,
       y: from.y + (p.pos.y - from.y) * best.t,
       z: from.z + (p.pos.z - from.z) * best.t,
     };
-    const bodyDirect = best === bc
-      ? ((): boolean => { const ball = r.room.ballSim?.ballAt(bc!.id); return ball !== undefined && ball !== null && bc!.d <= ball.radius + stats.bodyRadius; })()
-      : best.d <= stats.bodyRadius + 1;
+    const bodyDirect = creatureBodyDirect(r, best, bc, stats);
     if (stats.stick) { r.attach(proj, at); return true; }
     r.detonate(proj, at, null, best === bc ? best.id : undefined, bodyDirect, best === cc ? best.id : undefined);
     return true;

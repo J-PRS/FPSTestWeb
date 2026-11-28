@@ -55,6 +55,54 @@ interface JoinSpec {
 /** Join handshake + persistent identity. Handles four join shapes:
  *  session reclaim (grace-period reconnect), spectate, normal join, and
  *  every rejection path (throttle, caps, claimed ids, bad tokens). */
+/** First joiner defined this room's sim gates AND its mode/bot roster -
+ *  a hosted 'ctf 8 bots' request landing in a pre-existing room silently
+ *  drops into someone else's match; the diff string names every
+ *  overridden setting ('' = identical, nothing overridden). */
+/** Seat loadout: instagib forces light/jumpstart; a declared perk rides
+ *  in unless it's the insta-forbidden 'none'; armor is the client's
+ *  declared class except where igun/insta override it. */
+function joinLoadout(room: { mods: { igun?: unknown } }, handshake: Record<string, unknown>, insta: boolean): { perk: string; armor: string } {
+  const { perk: joinPerk } = handshake;
+  let perk = insta ? 'jumpstart' : 'none';
+  if (isPerkId(joinPerk) && (!insta || joinPerk !== 'none')) {perk = joinPerk;}
+  let armor = 'medium';
+  if (insta) {armor = 'light';}
+  else if (room.mods.igun !== true && typeof handshake.armorClass === 'string') {armor = handshake.armorClass;}
+  return { perk, armor };
+}
+
+/** The join-time player prefs: name, declared skill (insta falls back
+ *  to blink), opt-in spawn hold, and the transport tier the client
+ *  arrived on. */
+function applyJoinPrefs(joinedPlayer: { name?: string; skill?: string; spawnHold?: boolean; transport?: string }, handshake: Record<string, unknown>, insta: boolean, name?: string): void {
+  joinedPlayer.name = name;
+  if (typeof handshake.skill === 'string' && handshake.skill.length <= 16) {joinedPlayer.skill = handshake.skill;}
+  else if (insta) {joinedPlayer.skill = 'blink';}
+  joinedPlayer.spawnHold = handshake.spawnHold === true;
+  if (handshake.transport === 'wt' || handshake.transport === 'rtc' || handshake.transport === 'ws') {
+    joinedPlayer.transport = handshake.transport;
+  }
+}
+
+type ModFlags = { noBalls?: unknown; noCreatures?: unknown; instagib?: unknown; gungame?: unknown; igun?: unknown };
+function settingDiffs(room: { mode: string; mods: ModFlags; bots: { count: number } }, roomMode: string | undefined, joinBots: number | undefined, mods: ModFlags): string {
+  const modeDiff = roomMode && room.mode !== roomMode ? `mode '${room.mode}'` : '';
+  const botDiff = joinBots !== undefined && room.bots.count !== joinBots ? `${room.bots.count} bots` : '';
+  const wantGG = mods.gungame === true, wantIG = mods.igun === true;
+  const rm = room.mods;
+  const rows = [
+    modeDiff,
+    botDiff,
+    (rm.noBalls === true) === (mods.noBalls === true) ? '' : `balls ${rm.noBalls === true ? 'OFF' : 'ON'}`,
+    (rm.noCreatures === true) === (mods.noCreatures === true) ? '' : `critters ${rm.noCreatures === true ? 'OFF' : 'ON'}`,
+    (rm.instagib === true) === (mods.instagib === true) ? '' : `instagib ${rm.instagib === true ? 'ON' : 'OFF'}`,
+    (rm.gungame === true) === wantGG ? '' : `gungame ${rm.gungame === true ? 'ON' : 'OFF'}`,
+    (rm.igun === true) === wantIG ? '' : `igun ${rm.igun === true ? 'ON' : 'OFF'}`,
+  ].filter(Boolean);
+  return rows.join(', ');
+}
+
 export class SessionManager {
 
   // Persistent identity: playerId → HMAC(playerId, secret). A claimed id
@@ -327,22 +375,8 @@ export class SessionManager {
       // (after seat(): the socket needs its connection registration first)
       // a hosted 'ctf 8 bots' request landing in a pre-existing room would
       // otherwise silently drop into someone else's match.
-      const modeDiff = roomMode && room.mode !== roomMode ? `mode '${room.mode}'` : '';
-      const botDiff = joinBots !== undefined && room.bots.count !== joinBots ? `${room.bots.count} bots` : '';
-      const wantGG = mods.gungame === true, wantIG = mods.igun === true;
-      const rm = room.mods;
-      if ((rm.noBalls === true) !== (mods.noBalls === true) || (rm.noCreatures === true) !== (mods.noCreatures === true)
-          || (rm.instagib === true) !== (mods.instagib === true)
-          || (rm.gungame === true) !== wantGG || (rm.igun === true) !== wantIG || modeDiff || botDiff) {
-        const diffs = [
-          modeDiff,
-          botDiff,
-          (rm.noBalls === true) === (mods.noBalls === true) ? '' : `balls ${rm.noBalls === true ? 'OFF' : 'ON'}`,
-          (rm.noCreatures === true) === (mods.noCreatures === true) ? '' : `critters ${rm.noCreatures === true ? 'OFF' : 'ON'}`,
-          (rm.instagib === true) === (mods.instagib === true) ? '' : `instagib ${rm.instagib === true ? 'ON' : 'OFF'}`,
-          (rm.gungame === true) === wantGG ? '' : `gungame ${rm.gungame === true ? 'ON' : 'OFF'}`,
-          (rm.igun === true) === wantIG ? '' : `igun ${rm.igun === true ? 'ON' : 'OFF'}`,
-        ].filter(Boolean).join(', ');
+      const diffs = settingDiffs(room, roomMode, joinBots, mods);
+      if (diffs) {
         room.sendToPlayer(playerId, { type: 'serverWarn', text: `room '${room.name}' already existed  -  your settings overridden (${diffs})` });
       }
     };
@@ -553,12 +587,7 @@ this.d.ops.joins += 1;
     // an undeclared skill falls back to blink - picks still flow through
     // perkUpdate/skill claims like any other room.
     const insta = room.mods.instagib === true;
-    const { perk: joinPerk } = handshake;
-    let perk = insta ? 'jumpstart' : 'none';
-    if (isPerkId(joinPerk) && (!insta || joinPerk !== 'none')) {perk = joinPerk;}
-    let armor = 'medium';
-    if (insta) {armor = 'light';}
-    else if (room.mods.igun !== true && typeof handshake.armorClass === 'string') {armor = handshake.armorClass;}
+    const { perk, armor } = joinLoadout(room, handshake, insta);
     const joinedPlayer = room.players.addPlayer(playerId, room.nextHumanTeam(), perk, armor);
     // The seat replaces a bot's ONLY when the join grew the big side  - 
     // a human landing on the short side already balanced the room, and
@@ -572,13 +601,7 @@ this.d.ops.joins += 1;
     // Joins are a drift source too  -  a retiring bot or a counted seat can
     // still leave a lopsided room; bots absorb the swap, humans stay put.
     room.balanceTeams();
-    joinedPlayer.name = name;
-    if (typeof handshake.skill === 'string' && handshake.skill.length <= 16) {joinedPlayer.skill = handshake.skill;}
-    else if (insta) {joinedPlayer.skill = 'blink';}
-    joinedPlayer.spawnHold = handshake.spawnHold === true;
-    if (handshake.transport === 'wt' || handshake.transport === 'rtc' || handshake.transport === 'ws') {
-      joinedPlayer.transport = handshake.transport;
-    }
+    applyJoinPrefs(joinedPlayer, handshake, insta, name);
     ws.data.gen = this.d.registry.seat(playerId, false, 'join');
     this.d.playerRoom.set(playerId, room);
     room.connections.register(playerId, ws);
