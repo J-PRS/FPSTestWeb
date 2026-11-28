@@ -2,10 +2,12 @@
 // real phases. CDP Profiler.start → stop, then self-time attribution
 // per (function,url,line). No phase guesses - actual hot functions.
 import { launchClient, closeClient } from './browser.ts';
+import { upStack } from './env.ts';
 const secs = Number(process.argv[2] ?? 15);
 const throttle = Number(process.argv[3] ?? 5);
-const url = (process.argv[4] && process.argv[4] !== '-') ? process.argv[4] : 'http://localhost:5400/quickjoin?server=127.0.0.1:8000&mode=ctf&bots=16';
 const settle = Number(process.argv[5] ?? 20);
+const stack = await upStack();
+const url = (process.argv[4] && process.argv[4] !== '-') ? process.argv[4] : stack.clientUrl('&mode=ctf&bots=16&autopilot=1');
 const client = await launchClient(url);
 try {
   await client.page.waitForFunction('window.__test && window.__test.player', { timeout: 120000 });

@@ -618,3 +618,18 @@ profile naming the hot leaf; _cpuprof.ts probe failing EXIT=1 with
 net::ERR_HTTP_RESPONSE_CODE_FAILURE navigation error (unfixed - check whether
 probe's local server expectation drifted). Weapon consolidation SHIPPED:
 3901f0ef, deployed anabatic.gg 5e0cc785, suite 12/12.
+
+## 2026-11-28 CPU profile captured (5x throttle, bots=16, cpuprof4.log)
+Fixed _cpuprof.ts: now boots via upStack() (was pointing at dead localhost).
+Top game-side hot leaves (of 21.8s total):
+- applyBoneTransform 4.8% (three.js skinned bone matrices - player models)
+- sampleHeightmap+hmSample 4.6% combined (heightmap.ts bilinear sampler,
+  ~20 ops each, no cache BY DESIGN - comment says "callers' sweep budgets
+  are the lever"). Callers spread: terrain.ts x9, terrainCdlod x4,
+  commandmap x3, PlayerVisuals x1. Hot caller not yet isolated - next step:
+  count calls/frame per caller or check terrainCdlod clipmap update frequency.
+- three.js program mgmt ~5% combined (getParameters/setProgram/getProgram)
+  - material state re-evaluation, consistent with draw-call overhead.
+- multiplyMatrices+compose+updateMatrixWorld ~4.5% - scene graph churn.
+(program) 17.2% is idle+GC. NEXT: (a) isolate height-sample hot caller,
+(b) evaluate bone-update frequency reduction for distant/offscreen remotes.
