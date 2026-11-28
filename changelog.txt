@@ -1,3 +1,4 @@
+2026-11-28: capper verdict corrected - all 3 capRun scenarios PASS with fixed harness on quiet machine (caps=1 all maps, carry 27-34m/s). The marginality was harness noise all along. capMeasure bleed forensics extended with ski/vy state.
 2026-11-28: scenario-test timeout fix - server_bun/bunfig.toml raises bun test per-test timeout 5s->30s; sim-heavy scenario suites were failing under machine load as timeouts misread as behavioral failures. Verified 584 pass 0 fail full scenario suite.
 2026-11-28  wrapAngleDelta degenerate spin - slow-burn session degradation killed
 wrapAngleDelta used iterative while-loops; face() integrates yaw without
