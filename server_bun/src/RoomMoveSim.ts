@@ -704,7 +704,7 @@ sh.gapStreak += 1;
       }
       sh.gapStreak = 0;
     }
-    return this.judge.reconcile(sh, playerId, pos, yaw, vel, reportInputSeq, rttMs);
+    return this.judge.reconcile(sh, playerId, pos, yaw, { vel, reportInputSeq, rttMs });
   }
 
   /** Aim/heading update for entities that never send position reports

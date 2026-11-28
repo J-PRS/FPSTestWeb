@@ -239,6 +239,96 @@ const RTT_TOL_CAP_MS = 300;
  *  Clamping keeps both anchored to plausible motion. */
 const REPORT_VEL_CAP = 200;
 
+/** Reported velocity adoption - client truth for the shadow's momentum
+ *  (the report stream owns vel; the sim integrates it forward). */
+function adoptVel(s: MoveState, velClamped: Vec3Like | undefined): void {
+  if (!velClamped) {return;}
+  s.vel.x = velClamped.x; s.vel.y = velClamped.y; s.vel.z = velClamped.z;
+}
+
+/** Report-to-report step, tracked on every judged report: a step-function
+ *  teleport reads as teleport even while the shadow sits elsewhere -
+ *  drift and forge look identical as report-vs-shadow distance; only
+ *  the report stream itself separates them. */
+function trackRepJump(sh: Shadow, pos: Vec3Like): number {
+  const jump = sh.lastRepPos ? dhypot3(pos.x - sh.lastRepPos.x, pos.y - sh.lastRepPos.y, pos.z - sh.lastRepPos.z) : 0;
+  sh.lastRepPos = { x: pos.x, y: pos.y, z: pos.z };
+  return jump;
+}
+
+/** Parked-defer bookkeeping: a deferred report banks a streak tick and
+ *  ends judging here (true); any fresh input seq clears the streak. */
+function noteDefer(sh: Shadow, phase: string, reportInputSeq: number | undefined): boolean {
+  if (phase === 'parked-defer') {
+    sh.deferStreak += 1;
+    return true;
+  }
+  if (reportInputSeq === undefined || reportInputSeq <= sh.lastInputSeq) {
+    sh.deferStreak = 0;
+  }
+  return false;
+}
+
+/** Clamp the claimed velocity before it touches the shadow or the
+ *  tolerance math (REPORT_VEL_CAP - past it the report is a forge the
+ *  upstream plausible() gate already owns). */
+function clampReportVel(vel: Vec3Like | undefined): Vec3Like | undefined {
+  if (!vel) {return vel;}
+  const m = dhypot3(vel.x, vel.y, vel.z);
+  if (m <= REPORT_VEL_CAP) {return vel;}
+  const k = REPORT_VEL_CAP / m;
+  return { x: vel.x * k, y: vel.y * k, z: vel.z * k };
+}
+
+/** Report-to-report cadence EMA + variance - the simRate proxy for
+ *  throttled clients and the tolerance math both read these. */
+function noteReportCadence(sh: Shadow, reportNow: number): void {
+  if (sh.lastReportAt <= 0) {return;}
+  const dt = reportNow - sh.lastReportAt;
+  if (dt <= 0 || dt >= 5000) {return;}
+  if (sh.reportEma > 0) {sh.reportVar = sh.reportVar * 0.9 + Math.abs(dt - sh.reportEma) * 0.1;}
+  sh.reportEma = sh.reportEma === 0 ? dt : sh.reportEma * 0.8 + dt * 0.2;
+}
+
+/** First-report seed: snap the sim to the client's actual landing spot.
+ *  The guess-run during the mute built momentum the client never had -
+ *  adopt the reported velocity too or the leftover vel carries the
+ *  shadow ~10m ahead for one divergence blip. */
+function applySeed(sh: Shadow, s: MoveState, pos: Vec3Like, velClamped: Vec3Like | undefined): void {
+  sh.seeded = true;
+  s.pos = { x: pos.x, y: pos.y, z: pos.z };
+  if (velClamped) {s.vel = { x: velClamped.x, y: velClamped.y, z: velClamped.z };}
+  s.onGround = true;
+  sh.seqStates.clear(); // pre-seed journal anchors the discarded guess
+  sh.lastRepPos = { x: pos.x, y: pos.y, z: pos.z };
+}
+
+/** Self-admitted step credit: the report-to-report jump is motion the
+ *  CLIENT itself claims, so at a rate the wire already treats as
+ *  adoptable (<= REPORT_VEL_CAP) it explains up to that much of the
+ *  report-vs-shadow offset. Time-capped like the gap credit so it can't
+ *  become a pause-then-hop licence; a forged jump arrives past the rate
+ *  cap, earns nothing, and still banks. */
+function repStepCreditOf(repJump: number, repDtMs: number, speed3d: number): number {
+  const repRate = repDtMs > 0 ? repJump / (repDtMs / 1000) : Infinity;
+  if (repRate > REPORT_VEL_CAP) {return 0;}
+  return Math.min(repJump, speed3d * Math.min(repDtMs / 1000, GAP_SEVERE_CREDIT_S));
+}
+
+/** Starved-input credit: an open gap banks nothing (the producing input
+ *  may still be in flight), and a just-closed streak's catch-up report
+ *  is the one the free-run deficit explains, so the credit outlives the
+ *  close (GAP_CLOSED_GRACE_MS). */
+function gapCreditOf(sh: Shadow, reportNow: number, speed3d: number): number {
+  if (sh.gapStreak > 0) {
+    return speed3d * Math.min((reportNow - sh.gapAt) / 1000, GAP_SEVERE_CREDIT_S);
+  }
+  if (reportNow - sh.gapClosedAt < GAP_CLOSED_GRACE_MS) {
+    return speed3d * Math.min(sh.gapRunMs / 1000, GAP_SEVERE_CREDIT_S);
+  }
+  return 0;
+}
+
 export class MoveJudge {
   constructor(private host: JudgeHost) {}
 
@@ -289,26 +379,72 @@ export class MoveJudge {
   /** Compare a client position report against the shadow sim. Returns the
    *  sim's own state when the report is past the divergence tolerance -
    *  the caller turns it into a client correction (witness → judge). */
-  reconcile(sh: Shadow, playerId: string, pos: Vec3Like, yaw: number, vel?: Vec3Like, reportInputSeq?: number, rttMs?: number): (MoveState & { inputSeq: number }) | null {
+  /** Judge mode: the client report is truth (no corrections flow), so a
+   *  shadow left standing on a stale position measures the SAME offset
+   *  on every report - one systematic blip snowballs into teleport-scale
+   *  strikes on honest play. Reseat when the report's own step is
+   *  sub-severe - the client's motion stayed continuous and only the
+   *  shadow is lost. A step-function report never reseats: that split
+   *  IS the teleport evidence. Past the severe bar only the impulse
+   *  window reseats - a shove the wire event never carried is
+   *  server-caused split, not client evidence. Authority mode keeps
+   *  sim truth - the correction is what reconverges that side. */
+  private maybeReseat(sh: Shadow, s: MoveState, pos: Vec3Like, repJump: number, dist: number, severeM: number): void {
+    const postImpulse = sh.lastImpulseAt > 0 && wallNow() - sh.lastImpulseAt < 2000;
+    if (this.host.authoritative() || repJump > severeM || (dist > severeM && !postImpulse)) {return;}
+    s.pos = { x: pos.x, y: pos.y, z: pos.z };
+    s.onGround = true;
+    // Anchors captured pre-reseat replay over the discarded trajectory
+    // and read every next report as phantom divergence.
+    sh.seqStates.clear();
+  }
+
+  /** The correction truth: sim position led by the stability-scaled
+   *  transit so the snap lands where the client actually is (a nudge,
+   *  not a teleport). The sim keeps its own position - resyncing onto
+   *  the rejected report would ping-pong corrections forever; convergence
+   *  comes from the client snapping. A clean link gets the full one-way
+   *  transit; a jittery one falls back toward the conservative half. */
+  private buildCorrection(sh: Shadow, s: MoveState, yaw: number): MoveState & { inputSeq: number } {
+    const transit = Math.min(Math.max(sh.transitEma, 0), TRANSIT_EMA_CAP_MS);
+    const jit = Math.max(
+      transit > 0 ? sh.transitVar / transit : 0,
+      sh.reportEma > 0 ? sh.reportVar / sh.reportEma : 0,
+    );
+    const stability = transit > 0 ? Math.max(0.5, 1 - 2 * jit) : 0.5;
+    const lead = transit * stability / 1000;
+    return {
+      pos: { x: s.pos.x + s.vel.x * lead, y: s.pos.y + s.vel.y * lead, z: s.pos.z + s.vel.z * lead },
+      vel: { x: s.vel.x, y: s.vel.y, z: s.vel.z },
+      yaw, pitch: s.pitch, onGround: s.onGround,
+      // Which client input event the sim consumed last - the correction
+      // anchor so the client replays only what the server never saw.
+      inputSeq: sh.lastInputSeq,
+    };
+  }
+
+  /** The divergence bar: base tolerance scaled by speed, plus the
+   *  throttled-client sim deficit (a client under ~4fps sims slower than
+   *  wall time - MAX_DT caps catch-up at 0.25s/frame - so its honest
+   *  state trails the full-rate shadow by speedx(1-rate) every second)
+   *  plus the transit staleness band (the report is ~RTT/2 stale when
+   *  judged; only the TRANSIT share is credited - upstream jitter past
+   *  the mean still diverges honestly). */
+  private toleranceOf(sh: Shadow, speed: number, speed3d: number, rttMs: number | undefined): number {
+    const simRate = sh.reportEma > 0 ? Math.min(1, 250 / sh.reportEma) : 1;
+    const lagTol = speed3d * (1 - simRate) * (this.host.correctMs() / 1000 + 0.25);
+    const transitTol = speed3d * Math.min(Math.max(rttMs ?? 0, 0), RTT_TOL_CAP_MS) / 2000;
+    return this.host.divergenceM() * (1 + speed / SPEED_TOL_REF) + lagTol + transitTol;
+  }
+
+  reconcile(sh: Shadow, playerId: string, pos: Vec3Like, yaw: number, opts: { vel?: Vec3Like; reportInputSeq?: number; rttMs?: number } = {}): (MoveState & { inputSeq: number }) | null {
+    const { vel, reportInputSeq, rttMs } = opts;
     const s = sh.sim.state;
     const reportNow = wallNow();
     // Clamp the claimed velocity before it touches the shadow or the
     // tolerance math (see REPORT_VEL_CAP).
-    let velClamped = vel;
-    if (vel) {
-      const m = dhypot3(vel.x, vel.y, vel.z);
-      if (m > REPORT_VEL_CAP) {
-        const k = REPORT_VEL_CAP / m;
-        velClamped = { x: vel.x * k, y: vel.y * k, z: vel.z * k };
-      }
-    }
-    if (sh.lastReportAt > 0) {
-      const dt = reportNow - sh.lastReportAt;
-      if (dt > 0 && dt < 5000) {
-        if (sh.reportEma > 0) {sh.reportVar = sh.reportVar * 0.9 + Math.abs(dt - sh.reportEma) * 0.1;}
-        sh.reportEma = sh.reportEma === 0 ? dt : sh.reportEma * 0.8 + dt * 0.2;
-      }
-    }
+    const velClamped = clampReportVel(vel);
+    noteReportCadence(sh, reportNow);
     // Report-to-report interval BEFORE the stamp moves - the rate test
     // below needs the real elapsed time between two client snapshots.
     const repDtMs = sh.lastReportAt > 0 ? reportNow - sh.lastReportAt : 0;
@@ -317,29 +453,17 @@ export class MoveJudge {
     const phase = this.gatePhase(sh, reportInputSeq);
     if (phase === 'grace') {return null;}
     if (phase === 'seed') {
-      sh.seeded = true;
-      s.pos = { x: pos.x, y: pos.y, z: pos.z };
-      // The guess-run during the mute built momentum the client never
-      // had - adopt the reported velocity too or the leftover vel
-      // carries the shadow ~10m ahead for one divergence blip.
-      if (velClamped) {s.vel = { x: velClamped.x, y: velClamped.y, z: velClamped.z };}
-      s.onGround = true;
-      sh.seqStates.clear(); // pre-seed journal anchors the discarded guess
-      sh.lastRepPos = { x: pos.x, y: pos.y, z: pos.z };
+      applySeed(sh, s, pos, velClamped);
       return null;
     }
     if (phase === 'stale-epoch') {return null;}
-    if (velClamped) { s.vel.x = velClamped.x; s.vel.y = velClamped.y; s.vel.z = velClamped.z; }
+    adoptVel(s, velClamped);
     // Report-to-report step - tracked on every judged report so a
     // step-function teleport reads as teleport even while the shadow
     // sits elsewhere (drift and forge look identical as report-vs-
     // shadow distance; only the report stream itself separates them).
-    const repJump = sh.lastRepPos ? dhypot3(pos.x - sh.lastRepPos.x, pos.y - sh.lastRepPos.y, pos.z - sh.lastRepPos.z) : 0;
-    sh.lastRepPos = { x: pos.x, y: pos.y, z: pos.z };
-    if (phase === 'parked-defer') { (sh.deferStreak += 1); return null; }
-    if (reportInputSeq === undefined || reportInputSeq <= sh.lastInputSeq) {
-      sh.deferStreak = 0;
-    }
+    const repJump = trackRepJump(sh, pos);
+    if (noteDefer(sh, phase, reportInputSeq)) {return null;}
     const gapYoung = phase === 'gap-young';
     const dx0 = pos.x - s.pos.x, dy0 = pos.y - s.pos.y, dz0 = pos.z - s.pos.z;
     const distSq = dx0 * dx0 + dy0 * dy0 + dz0 * dz0;
@@ -358,17 +482,7 @@ export class MoveJudge {
     // frame, so simRate ≈ fps × 0.25. Forgive up to that accumulated
     // deficit over the correction window; a teleport is still far past.
     const speed3d = dhypot3(s.vel.x, s.vel.y, s.vel.z);
-    const simRate = sh.reportEma > 0 ? Math.min(1, 250 / sh.reportEma) : 1;
-    const lagTol = speed3d * (1 - simRate) * (this.host.correctMs() / 1000 + 0.25);
-    // The report is ~RTT/2 stale when judged - the shadow integrated to
-    // now while the snapshot left the client an uplink ago, so even a
-    // perfect prediction reads speed×transit off. On a sustained-ping
-    // link that systematic band sits over the tight authority tolerance
-    // and every report past it re-fires a correction - the rubberband
-    // loop. Only the TRANSIT share is credited: upstream jitter past the
-    // mean still diverges honestly.
-    const transitTol = speed3d * Math.min(Math.max(rttMs ?? 0, 0), RTT_TOL_CAP_MS) / 2000;
-    const tol = this.host.divergenceM() * (1 + speed / SPEED_TOL_REF) + lagTol + transitTol;
+    const tol = this.toleranceOf(sh, speed, speed3d, rttMs);
     if (dist <= tol) {return null;}
     // Divergent against the live shadow - but the journal replay may
     // still line it up at the report's own epoch (the compare is the
@@ -379,8 +493,8 @@ export class MoveJudge {
       const cmp = this.anchoredCompare(sh, s, reportInputSeq, pos);
       const d = dhypot3(pos.x - cmp.pos.x, pos.y - cmp.pos.y, pos.z - cmp.pos.z);
       if (d < dist) {dist = d;}
-      if (dist <= tol) {return null;}
     }
+    if (dist <= tol) {return null;}
 
     // Young-gap reports get corrected like any over-tolerance drift but
     // bank nothing - the producing input may still be in flight, and a
@@ -388,15 +502,7 @@ export class MoveJudge {
     // can't defend against. An OPEN gap past the defer window keeps
     // banking divergences but the severe bar scales by the starved-input
     // deficit (see GAP_SEVERE_CREDIT_S).
-    let gapCredit = 0;
-    if (sh.gapStreak > 0) {
-      gapCredit = speed3d * Math.min((reportNow - sh.gapAt) / 1000, GAP_SEVERE_CREDIT_S);
-    } else if (reportNow - sh.gapClosedAt < GAP_CLOSED_GRACE_MS) {
-      // Just-closed streak: the catch-up report is the one the free-run
-      // deficit explains, so the credit outlives the close (see
-      // GAP_CLOSED_GRACE_MS).
-      gapCredit = speed3d * Math.min(sh.gapRunMs / 1000, GAP_SEVERE_CREDIT_S);
-    }
+    const gapCredit = gapCreditOf(sh, reportNow, speed3d);
     // Self-admitted step: the gap between this report and the last is
     // motion the CLIENT itself claims. At a rate the wire already treats
     // as adoptable (≤ REPORT_VEL_CAP) it also *explains* up to that much
@@ -410,16 +516,13 @@ export class MoveJudge {
     // produce, earns nothing, and (being past the bar) still blocks the
     // reseat. This subsumes the stall case even when the gap machinery is
     // still pulsing open/closed.
-    const repRate = repDtMs > 0 ? repJump / (repDtMs / 1000) : Infinity;
-    const repStepCredit = repRate <= REPORT_VEL_CAP
-      ? Math.min(repJump, speed3d * Math.min(repDtMs / 1000, GAP_SEVERE_CREDIT_S))
-      : 0;
+    const repStepCredit = repStepCreditOf(repJump, repDtMs, speed3d);
     const severeM = SEVERE_M + Math.max(gapCredit, repStepCredit);
     if (!gapYoung) {
-      this.noteDivergence(sh, playerId, pos, reportInputSeq, dist, tol, severeM, {
+      this.noteDivergence(sh, playerId, pos, { reportInputSeq, dist, tol, severeM, credit: {
         gapC: Math.round(gapCredit), repC: Math.round(repStepCredit),
         repJump: Math.round(repJump), repDt: Math.round(repDtMs),
-      });
+      } });
     }
     // Judge mode: the client report is truth (no corrections flow), so a
     // shadow left standing on a stale position measures the SAME offset
@@ -435,51 +538,15 @@ export class MoveJudge {
     // inside the impulse window - a shove the wire event never carried
     // is server-caused split, not client evidence. Authority mode keeps
     // sim truth - the correction below is what reconverges that side.
-    const postImpulse = sh.lastImpulseAt > 0 && wallNow() - sh.lastImpulseAt < 2000;
-    if (!this.host.authoritative() && repJump <= severeM && (dist <= severeM || postImpulse)) {
-      s.pos = { x: pos.x, y: pos.y, z: pos.z };
-      s.onGround = true;
-      // Anchors captured pre-reseat replay over the discarded trajectory
-      // and read every next report as phantom divergence.
-      sh.seqStates.clear();
-    }
+    this.maybeReseat(sh, s, pos, repJump, dist, severeM);
     // Snap budget scales with speed: at cruise (~50m/s) a 5m offset is
     // 0.1s of travel - invisible; at standstill even 1.5m reads. The
-    // snap ships only past the floor (feel over accuracy); divergences
-    // still bank at tol - anti-cheat doesn't get the slack - and the
-    // budget is bounded so drift can't grow past it.
-    const snapTol = Math.max(tol, Math.max(1.5, speed3d * 0.1));
-    if (dist <= snapTol) {return null;}
+    // snap ships only past the floor; divergences still bank at tol.
+    if (dist <= Math.max(tol, Math.max(1.5, speed3d * 0.1))) {return null;}
     const now = wallNow();
     if (now - sh.lastCorrection < this.host.correctMs()) {return null;}
     sh.lastCorrection = now;
-    // The sim keeps its own position - resyncing onto the rejected report
-    // would make the correction we just sent diverge from the next report
-    // and ping-pong forever. Convergence comes from the client snapping.
-    // The shadow trails the client by its uplink transit - snapping the
-    // client to the raw sim pos bounces it back by that whole gap. The
-    // same velocity-linear lead as the broadcast puts the correction
-    // where the client actually is, so the snap is a nudge not a teleport.
-    // Stability-scaled lead: a clean link gets the full one-way transit
-    // (the snap lands where the client will be at consumption); a
-    // jittery one falls back toward the conservative half - past the
-    // jitter, the EMA overshoots as often as it undershoots.
-    const transit = Math.min(Math.max(sh.transitEma, 0), TRANSIT_EMA_CAP_MS);
-    const jit = Math.max(
-      transit > 0 ? sh.transitVar / transit : 0,
-      sh.reportEma > 0 ? sh.reportVar / sh.reportEma : 0,
-    );
-    const stability = transit > 0 ? Math.max(0.5, 1 - 2 * jit) : 0.5;
-    const lead = transit * stability / 1000;
-    const truth: MoveState & { inputSeq: number } = {
-      pos: { x: s.pos.x + s.vel.x * lead, y: s.pos.y + s.vel.y * lead, z: s.pos.z + s.vel.z * lead },
-      vel: { x: s.vel.x, y: s.vel.y, z: s.vel.z },
-      yaw, pitch: s.pitch, onGround: s.onGround,
-      // Which client input event the sim consumed last - the correction
-      // anchor so the client replays only what the server never saw.
-      inputSeq: sh.lastInputSeq,
-    };
-    return truth;
+    return this.buildCorrection(sh, s, yaw);
   }
 
   /** Divergence bookkeeping - counter for future kicks, health metrics,
@@ -487,8 +554,9 @@ export class MoveJudge {
    *  contact-timing gap (the next correction converges it), so WARN only
    *  on repeats or blow-throughs; count=1 marginal clips are the known
    *  noise floor and stay INFO for later review. */
-  private noteDivergence(sh: Shadow, playerId: string, pos: Vec3Like, reportInputSeq: number | undefined, dist: number, tol: number, severeM: number, credit?: Record<string, number>): void {
-sh.divergences += 1;
+  private noteDivergence(sh: Shadow, playerId: string, pos: Vec3Like, v: { reportInputSeq?: number; dist: number; tol: number; severeM: number; credit?: Record<string, number> }): void {
+    const { reportInputSeq, dist, tol, severeM, credit } = v;
+    sh.divergences += 1;
     // Health buckets mirror the log gate: impulse-window skew is the
     // journal-blind transient the severe counter already excuses, and
     // sub-1.5x-tolerance clips are the crest-lip noise floor - both get

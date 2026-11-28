@@ -156,6 +156,40 @@ export function newHuntState(spawn: BotVec, spec: BotSkillSpec = 'medium'): Hunt
 /** Nearest visible enemy of each class - no wallhack: only acquire
  *  what the eye line can actually see; an occluded enemy clears the
  *  hunt entirely so breaking LOS shakes pursuit like a human's. */
+/** Attention-cone membership: a body inside 25m is a reflex, not a
+ *  read; past that the eye line tunnels ~60 deg half-angle on the
+ *  hunt's bearing. */
+function coneVisible(fx: number, fz: number, pos: BotVec, e: BotEnemy, d: number): boolean {
+  if (d <= 25) {return true;}
+  const ex = (e.pos.x - pos.x) / (d || 1), ez = (e.pos.z - pos.z) / (d || 1);
+  return ex * fx + ez * fz >= 0.5;
+}
+
+/** Hoard beacon as a chance, not a gate: richer carriers are likelier
+ *  to get noticed through walls (the crown/HUD-marker fiction), ~5%
+ *  per token per think - a 20-gizmo vault can't hide, a 5-token pocket
+ *  slips behind a ridge most of the time. */
+function noticed(ctx: BrainCtx, pos: BotVec, e: BotEnemy): boolean {
+  return losClear(ctx, pos, e.pos) || botRand() < (e.held ?? 0) * 0.05;
+}
+
+/** Bounty pricing of a contact's effective distance: each held token
+ *  shrinks it 3% (floored at 10%) - a 15-gizmo carrier at 50m contests
+ *  a weakling at 28m, so the leader pulls hunts instead of being a
+ *  second-class contact. No-figit (both flags home) makes enemy offense
+ *  ignorable, but route roles still pressing the stand price a
+ *  mid-field passerby 3x farther - exemptions: the man at brawl range
+ *  is a reflex, and hostiles shadowing the objective ARE the
+ *  stand-clearing work. */
+function priceTarget(ctx: BrainCtx, e: BotEnemy, d: number): number {
+  let effD = d * Math.max(0.1, 1 - (e.held ?? 0) * 0.03);
+  if (ctx.flagsHome && ctx.objective && (!ctx.posted || (ctx.sweat ?? 0) > 0) && d > 25) {
+    const dx = e.pos.x - ctx.objective.x, dz = e.pos.z - ctx.objective.z;
+    if (dx * dx + dz * dz > 90 * 90) {effD *= 3;}
+  }
+  return effD;
+}
+
 export function scanVisible(ctx: BrainCtx, pos: BotVec, range: number, beastRange: number, seenAll?: BotEnemy[], focus?: BotVec): { player: BotEnemy | null; beast: BotEnemy | null; playerD: number; beastD: number } {
   // Attention cone: while committed to a live hunt the eye line is
   // tunnel vision - ~60° half-angle on the target's bearing. A flanker
@@ -172,10 +206,7 @@ export function scanVisible(ctx: BrainCtx, pos: BotVec, range: number, beastRang
   for (const e of ctx.enemies) {
     if (!e.alive) {continue;}
     const d = dist3(pos, e.pos);
-    if (focus && d > 25) {
-      const ex = (e.pos.x - pos.x) / (d || 1), ez = (e.pos.z - pos.z) / (d || 1);
-      if (ex * fx + ez * fz < 0.5) {continue;} // outside the cone
-    }
+    if (focus && !coneVisible(fx, fz, pos, e, d)) {continue;} // outside the cone
     // Cheapest gate first: an out-of-range enemy never earns the LOS
     // march - it was paying a ~dist/6-probe walk for a guaranteed discard.
     if (d >= (e.id.startsWith('b:') ? beastRange : range)) {continue;}
@@ -183,28 +214,12 @@ export function scanVisible(ctx: BrainCtx, pos: BotVec, range: number, beastRang
     // to get noticed through walls (the crown/HUD-marker fiction), ~5%
     // per token per think - a 20-gizmo vault can't hide, a 5-token
     // pocket slips behind a ridge most of the time.
-    if (!losClear(ctx, pos, e.pos) && botRand() >= (e.held ?? 0) * 0.05) {continue;}
+    if (!noticed(ctx, pos, e)) {continue;}
     seenAll?.push(e);
     if (e.id.startsWith('b:')) {
       if (d < beastD) { beastD = d; beast = e; }
     } else {
-      // Bounty read: a hoarder's effective range shrinks 0.8%/token,
-      // floored at 10% - a 100-token vault reads 8x closer from 200m
-      // without letting value override the brawl at the muzzle.
-      // Bounty pricing: each held token shrinks effective distance 3% -
-      // a 15-gizmo carrier at 50m contests a weakling at 28m, so the
-      // leader pulls hunts instead of being a second-class contact.
-      let effD = d * Math.max(0.1, 1 - (e.held ?? 0) * 0.03);
-      // No-figit (PUG guide: both flags home → enemy offense is
-      // ignorable). Route roles still pressing the stand price a
-      // mid-field passerby 3x farther - the spot is worth more than
-      // the duel. Two exemptions keep it honest: the man at brawl
-      // range is a reflex, and hostiles shadowing the objective ARE
-      // the stand-clearing work.
-      if (ctx.flagsHome && ctx.objective && (!ctx.posted || (ctx.sweat ?? 0) > 0) && d > 25) {
-        const dx = e.pos.x - ctx.objective.x, dz = e.pos.z - ctx.objective.z;
-        if (dx * dx + dz * dz > 90 * 90) {effD *= 3;}
-      }
+      const effD = priceTarget(ctx, e, d);
       if (effD < playerD) { playerD = effD; player = e; }
     }
   }
@@ -301,6 +316,18 @@ function carrierObjective(st: HuntState, ctx: BrainCtx, now: number): BotVec | n
 /** Fight-position replan or goal fallback. A fearing bot skips
  *  position-keeping: the dest pick breaks contact instead of
  *  holding an orbit. */
+/** The engage ring: fuse carriers fight at carry range, not the duel
+ *  ring - MRV's ~120m airburst is unreachable inside orbitFar, so the
+ *  ring inherits the weapon's preferred distance. Runners and wave
+ *  members cap it at 45m: a capper that orbits every midfield contact
+ *  dies at ~130m out without ever arriving; suppression travels WITH
+ *  the flood, not instead of it. */
+function orbitRange(st: HuntState, ctx: BrainCtx, pos: BotVec, best: BotEnemy | null): number {
+  const prefer = ctx.preferredRange?.(dist3(pos, best?.pos ?? pos), best?.hpFrac);
+  if (ctx.runner || ctx.wave) {return Math.min(Math.max(st.orbitFar, prefer ?? 0), 45);}
+  return Math.max(st.orbitFar, prefer ?? 0);
+}
+
 function planFight(st: HuntState, ctx: BrainCtx, pos: BotVec, best: BotEnemy | null, fearing: boolean, pickGoal: (ctx: BrainCtx, pos: BotVec) => void): void {
   const prevFight = st.fightPos;
   st.fightPos = null;
@@ -318,10 +345,7 @@ function planFight(st: HuntState, ctx: BrainCtx, pos: BotVec, best: BotEnemy | n
   // ~120m airburst is unreachable inside orbitFar, so the engage ring
   // inherits the weapon's preferred distance (falls back to orbitFar
   // for every gun whose preferred band is close).
-  const prefer = ctx.preferredRange?.(dist3(pos, best?.pos ?? pos), best?.hpFrac);
-  const orbit = (ctx.runner || ctx.wave)
-    ? Math.min(Math.max(st.orbitFar, prefer ?? 0), 45)
-    : Math.max(st.orbitFar, prefer ?? 0);
+  const orbit = orbitRange(st, ctx, pos, best);
   if (best && !fearing && dist3(pos, best.pos) <= orbit) {
     if (prevFight && st.fightHold > 0 &&
         ctx.groundY(prevFight.x, prevFight.z) - ctx.groundY(pos.x, pos.z) <= 4) {
@@ -337,6 +361,113 @@ function planFight(st: HuntState, ctx: BrainCtx, pos: BotVec, best: BotEnemy | n
 
 
 
+/** Armament reach widens acquisition for siege weapons - a mortar heavy
+ *  engages at ~95m where a chaingun medium still holds the duel band.
+ *  A Tribes eye line reaches across a midfield: bots acquire contacts
+ *  far past their duel band and close to it. Commitment stays in
+ *  pickDest - seeing isn't chasing. */
+function acquisitionRange(ctx: BrainCtx, hero: boolean): { range: number; beastRange: number } {
+  const base = Math.max(BOT_FIRE_RANGE, ctx.engageRange ?? 0);
+  return {
+    range: Math.max(hero ? base * 1.4 : base, SIGHT_M),
+    beastRange: ctx.huntCreatures ? CREATURE_FIRE_RANGE : CREATURE_DEFENSE_M,
+  };
+}
+
+/** Committed hunts collapse the awareness cone onto the quarry's
+ *  bearing - engaged bots get flanked like humans do. */
+function huntFocus(st: HuntState, pos: BotVec): BotVec | undefined {
+  return st.hunt?.alive && dist3(pos, st.hunt.pos) < 60 ? st.hunt.pos : undefined;
+}
+
+/** Squad spot-report: a teammate's callout - commit to the nearest
+ *  fresh spot in reach, the same "beacon without LOS" the thief already
+ *  gets. Eye-line contacts and the thief beacon outrank it either way. */
+function spotFallback(ctx: BrainCtx, pos: BotVec, best: BotEnemy | null, thief: BotEnemy | null): BotEnemy | null {
+  if (best || thief) {return null;}
+  return nearestSpot(ctx, pos);
+}
+
+/** Nothing in the eye line but the last contact still fresh: chase its
+ *  last-seen spot for a few seconds - the ghost carries lastSeen, not
+ *  the live pos, so it stays as legal as a human's memory. Dead targets
+ *  never ghost (their corpse stops moving but the chase shouldn't
+ *  follow it to the respawn). Blacklisted prey never ghost either -
+ *  the escape kit beat the pursuit fair. */
+function ghostTarget(st: HuntState, ctx: BrainCtx, pos: BotVec, now: number, next: BotEnemy | null): BotEnemy | null {
+  if (next || !st.hunt?.alive) {return null;}
+  if ((st.unreachUntil.get(st.hunt.id) ?? 0) > now) {return null;}
+  if (now - st.lastSeenAt >= PURSUE_MS || dist3(pos, st.lastSeen) >= PURSUE_M) {return null;}
+  return Object.assign({}, st.hunt, {pos: ghostPos(st, ctx, now),vel: Object.assign({}, st.leadVel)});
+}
+
+/** Feet-vs-eyes split: when there's no authored objective (flag mode's
+ *  own lane), the headhunt hoard becomes the feet's objective so the
+ *  gun can track a nearby threat while the walk stays on the carrier. */
+function feetCtx(st: HuntState, ctx: BrainCtx, ectx: BrainCtx, now: number): BrainCtx {
+  const objPos = ctx.objective ? null : carrierObjective(st, ectx, now);
+  return objPos ? Object.assign({}, ctx, {objective: objPos}) : ctx;
+}
+
+/** Blacklist filter: prey that defeated the escape kit is invisible to
+ *  acquisition for its window - chasing it again is the wall-grind loop
+ *  the map exists to break. Dread sits next to it: a nemesis is equally
+ *  invisible to *acquisition* - not to defense. Two exemptions keep it
+ *  honest: brawl range (nobody ignores the man in their face) and hero
+ *  (the desperate last stand doesn't pick its opponent). */
+function filterPrey(st: HuntState, ctx: BrainCtx, pos: BotVec, now: number, hero: boolean): BrainCtx {
+  const BRAWL_M = 25;
+  if (st.unreachUntil.size === 0 && st.foeScore.size === 0) {return ctx;}
+  const enemies = ctx.enemies.filter((e): boolean => (st.unreachUntil.get(e.id) ?? 0) <= now
+    && (hero || dreadOf(st, e.id) < 2 || dist3(pos, e.pos) < BRAWL_M));
+  if (st.unreachUntil.size > 6) {
+    for (const [id, until] of st.unreachUntil) {if (until <= now) {st.unreachUntil.delete(id);}}
+  }
+  return Object.assign({}, ctx, {enemies});
+}
+
+/** Most-wounded scan: only contacts under 60% hp count, each must be
+ *  meaningfully worse than the running pick (10% gap) - the hysteresis
+ *  keeps the scan stable tick to tick. */
+function mostWounded(seenAll: BotEnemy[], player: BotEnemy | null): BotEnemy | null {
+  let bestHurt = player;
+  for (const e of seenAll) {
+    if (!e.alive) {continue;}
+    const hp = e.hpFrac ?? 1;
+    const bHp = bestHurt?.hpFrac ?? 1;
+    if (hp < 0.6 && hp < bHp - 0.1) {bestHurt = e;}
+  }
+  return bestHurt;
+}
+
+/** FINISHER bias - humans finish the wounded: a bleeding contact
+ *  outranks a healthy one a step closer. Stickiness keeps the pick:
+ *  the current hunt only yields to a target meaningfully MORE wounded
+ *  (25% hp gap), so the bot doesn't flicker mid-duel. */
+function pickFinisher(st: HuntState, seenAll: BotEnemy[], player: BotEnemy | null): BotEnemy | null {
+  if (seenAll.length <= 1) {return player;}
+  const cur = st.hunt?.alive ? seenAll.find((e): boolean => e.id === st.hunt!.id) : undefined;
+  const curHp = cur?.hpFrac ?? 1;
+  const bestHurt = mostWounded(seenAll, player);
+  if (bestHurt && (!cur || (bestHurt.hpFrac ?? 1) < curHp - 0.25)) {return bestHurt;}
+  return player;
+}
+
+/** Eye-line contact memory refresh + opponent-model update - the
+ *  tracker's running estimate drifts toward the newest read, never
+ *  snaps to it. */
+function noteSeen(st: HuntState, seen: BotEnemy, now: number): void {
+  st.lastSeen = Object.assign({}, seen.pos);
+  st.lastSeenVel = Object.assign({}, seen.vel);
+  st.lastSeenAt = now;
+  st.lastAimY = seen.aimY ?? CENTER_AIM_Y;
+  const blend = st.leadId === seen.id ? 0.2 : 0.55;
+  st.leadId = seen.id;
+  st.leadVel.x += (seen.vel.x - st.leadVel.x) * blend;
+  st.leadVel.y += (seen.vel.y - st.leadVel.y) * blend;
+  st.leadVel.z += (seen.vel.z - st.leadVel.z) * blend;
+}
+
 export function pickHunt(st: HuntState, ctx: BrainCtx, pos: BotVec, now: number, mood: { hero: boolean; fearing: boolean }, pickGoal: (ctx: BrainCtx, pos: BotVec) => void): void {
   const { hero, fearing } = mood;
   // Armament reach widens acquisition for siege weapons - a mortar heavy
@@ -345,48 +476,25 @@ export function pickHunt(st: HuntState, ctx: BrainCtx, pos: BotVec, now: number,
   // far past their duel band and close to it, like a human spotting a
   // skier two hills out. Commitment stays in pickDest - seeing isn't
   // chasing.
-  const base = Math.max(BOT_FIRE_RANGE, ctx.engageRange ?? 0);
-  const range = Math.max(hero ? base * 1.4 : base, SIGHT_M);
-  const beastRange = ctx.huntCreatures ? CREATURE_FIRE_RANGE : CREATURE_DEFENSE_M;
+  const { range, beastRange } = acquisitionRange(ctx, hero);
   // Blacklist filter: prey that defeated the escape kit is invisible to
   // acquisition for its window - chasing it again is the wall-grind
   // loop this map exists to break. Dread sits next to it: a nemesis is
   // equally invisible to *acquisition* - not to defense. Two exemptions
   // keep it honest: brawl range (nobody ignores the man in their face)
   // and hero (the desperate last stand doesn't pick its opponent).
-  const BRAWL_M = 25;
-  let ectx = ctx;
-  if (st.unreachUntil.size > 0 || st.foeScore.size > 0) {
-    const enemies = ctx.enemies.filter((e): boolean => (st.unreachUntil.get(e.id) ?? 0) <= now
-      && (hero || dreadOf(st, e.id) < 2 || dist3(pos, e.pos) < BRAWL_M));
-    if (st.unreachUntil.size > 6) {
-      for (const [id, until] of st.unreachUntil) {if (until <= now) {st.unreachUntil.delete(id);}}
-    }
-    ectx = Object.assign({}, ctx, {enemies});
-  }
+  const ectx = filterPrey(st, ctx, pos, now, hero);
   const seenAll: BotEnemy[] = [];
   // Committed hunts collapse the awareness cone onto the quarry's
   // bearing - engaged bots get flanked like humans do.
-  const focus = st.hunt?.alive && dist3(pos, st.hunt.pos) < 60 ? st.hunt.pos : undefined;
+  const focus = huntFocus(st, pos);
   const { player, beast: bestBeast, playerD: bestD, beastD: bestBeastD } = scanVisible(ectx, pos, range, beastRange, seenAll, focus);
   st.seenEnemies = seenAll;
   // FINISHER bias - humans finish the wounded: a bleeding contact
   // outranks a healthy one a step closer. Stickiness keeps the pick:
   // the current hunt only yields to a target meaningfully MORE wounded
   // (25% hp gap), so the bot doesn't flicker mid-duel.
-  let finisher = player;
-  if (seenAll.length > 1) {
-    const cur = st.hunt?.alive ? seenAll.find((e): boolean => e.id === st.hunt!.id) : undefined;
-    const curHp = cur?.hpFrac ?? 1;
-    let bestHurt = player;
-    for (const e of seenAll) {
-      if (!e.alive) {continue;}
-      const hp = e.hpFrac ?? 1;
-      const bHp = bestHurt?.hpFrac ?? 1;
-      if (hp < 0.6 && hp < bHp - 0.1) {bestHurt = e;}
-    }
-    if (bestHurt && (!cur || (bestHurt.hpFrac ?? 1) < curHp - 0.25)) {finisher = bestHurt;}
-  }
+  const finisher = pickFinisher(st, seenAll, player);
   // In economy rooms, only an actual nearby player threat outranks
   // the harvest - otherwise the bot keeps farming past a firefight
   // across the map like a human focused on the score. In any mode a
@@ -396,22 +504,18 @@ export function pickHunt(st: HuntState, ctx: BrainCtx, pos: BotVec, now: number,
   // legally trackable without LOS, but a bot only commits when it's
   // close enough to matter - farther out the objective goal still
   // walks it toward the carrier without it firing blind.
+  // The flag thief is the fallback hunt: a beacon-marked carrier is
+  // legally trackable without LOS, but a bot only commits when it's
+  // close enough to matter - farther out the objective goal still
+  // walks it toward the carrier without it firing blind.
   const thief = best ? null : thiefBeacon(ctx, pos);
-  // Squad spot-report: a teammate's callout - commit to the nearest
-  // fresh spot in reach, the same "beacon without LOS" the thief
-  // already gets. Eye-line contacts outrank it either way.
-  const spotted = best || thief ? null : nearestSpot(ctx, pos);
-  const next = best ?? thief ?? spotted;
+  const next = best ?? thief ?? spotFallback(ctx, pos, best, thief);
   // Nothing in the eye line but the last contact is still fresh: chase
   // its last-seen spot for a few seconds - the ghost carries lastSeen,
   // not the live pos, so it stays as legal as a human's memory. Dead
   // targets never ghost (their corpse stops moving but the chase
   // shouldn't follow it to the respawn).
-  const ghost = !next && st.hunt?.alive
-    && (st.unreachUntil.get(st.hunt.id) ?? 0) <= now
-    && now - st.lastSeenAt < PURSUE_MS && dist3(pos, st.lastSeen) < PURSUE_M
-    ? Object.assign({}, st.hunt, {pos: ghostPos(st, ctx, now),vel: Object.assign({}, st.leadVel)})
-    : null;
+  const ghost = ghostTarget(st, ctx, pos, now, next);
   st.hunt = next ?? ghost;
 
 st.huntTick += 1;
@@ -427,24 +531,11 @@ st.huntTick += 1;
   // lastSeenAt forever and the bot hoses a frozen point through cover
   // (soak: posted defenders firing one hillside spot "for no reason").
   const seen = best ?? thief;
-  if (seen) {
-    st.lastSeen = Object.assign({}, seen.pos);
-    st.lastSeenVel = Object.assign({}, seen.vel);
-    st.lastSeenAt = now;
-    st.lastAimY = seen.aimY ?? CENTER_AIM_Y;
-    // Opponent-model update - the tracker's running estimate drifts
-    // toward the newest read,never snaps to it.
-    const blend = st.leadId === seen.id ? 0.2 : 0.55;
-    st.leadId = seen.id;
-    st.leadVel.x += (seen.vel.x - st.leadVel.x) * blend;
-    st.leadVel.y += (seen.vel.y - st.leadVel.y) * blend;
-    st.leadVel.z += (seen.vel.z - st.leadVel.z) * blend;
-  }
+  if (seen) {noteSeen(st, seen, now);}
   // Feet-vs-eyes split: when there's no authored objective (flag mode's
   // own lane), the headhunt hoard becomes the feet's objective so the
   // gun can track a nearby threat while the walk stays on the carrier.
-  const objPos = ctx.objective ? null : carrierObjective(st, ectx, now);
-  const gctx = objPos ? Object.assign({}, ctx, {objective: objPos}) : ctx;
+  const gctx = feetCtx(st, ctx, ectx, now);
   planFight(st, gctx, pos, best, fearing, pickGoal);
 }
 

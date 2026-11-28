@@ -31,6 +31,30 @@ export interface SwitchHost {
   registry: { begin(playerId: string, room: string): void; seat(playerId: string, spectator: boolean, reason: string): number; roomOf(playerId: string): string | undefined; retarget(playerId: string, room: string): boolean };
 }
 
+/** The kit a hop carries with the player - a seat transfer is not a
+ *  loadout reset. */
+interface SwitchKit {
+  perk: string;
+  armorClass: string;
+  transport?: TransportKind;
+  name?: string;
+  pending?: Pick<PlayerState, 'pendingClass' | 'pendingPerk'>;
+}
+
+/** A host hopping into a pre-existing room with different sim toggles
+ *  must hear the override - the request doesn't reshape a live room. */
+function warnModsMismatch(to: Room, playerId: string, req: RoomMods): void {
+  const wantNoBalls = req.noBalls === true, wantNoCreatures = req.noCreatures === true, wantInsta = req.instagib === true;
+  const toMods = to.mods;
+  if ((toMods.noBalls === true) === wantNoBalls && (toMods.noCreatures === true) === wantNoCreatures && (toMods.instagib === true) === wantInsta) {return;}
+  const diffs = [
+    wantNoBalls === (toMods.noBalls === true) ? '' : `balls ${toMods.noBalls === true ? 'OFF' : 'ON'}`,
+    wantNoCreatures === (toMods.noCreatures === true) ? '' : `critters ${toMods.noCreatures === true ? 'OFF' : 'ON'}`,
+    wantInsta === (toMods.instagib === true) ? '' : `instagib ${toMods.instagib === true ? 'ON' : 'OFF'}`,
+  ].filter(Boolean).join(', ');
+  to.sendToPlayer(playerId, { type: 'serverWarn', text: `room '${to.name}' already existed - your settings overridden (${diffs})` });
+}
+
 export class RoomSwitcher {
   // Switch-spam guard: reseating a session tears down/rebuilds a player
   // record plus two broadcasts - cheap per hop, but a 20Hz spammer would
@@ -49,19 +73,14 @@ export class RoomSwitcher {
     // target when its field lands.
     // Mint gate mirrors the join path: untrusted traffic may hop into an
     // existing room, never conjure one (roomFor mints missing names).
-    const mayMint = CONFIG.clientRooms || ws.data.trusted === true;
     if (!this.host.roomOfPlayer(playerId)) {
-      const msg = raw as { room?: string; map?: string; mode?: string; bots?: number } & RoomMods;
-      if (!mayMint && !this.host.hasRoom(word(msg.room) ?? 'default')) {return;}
-      const to = this.host.roomFor(word(msg.room) ?? 'default', word(msg.mode) ?? '', word(msg.map) ?? '',
-        typeof msg.bots === 'number' && Number.isFinite(msg.bots) ? Math.max(0, Math.min(24, Math.floor(msg.bots))) : undefined,
-        roomModsOf(msg));
-      if (!to || this.roomFull(to)) {return;}
-      this.seatOnReady(to, ws, playerId, 'none', 'medium', undefined, undefined);
-      logger.info('Pre-seat hop retargeted', { playerId, to: to.name });
+      this.preSeatHop(ws, playerId, raw);
       return;
     }
 
+    // Mint gate mirrors the join path: untrusted traffic may hop into an
+    // existing room, never conjure one (roomFor mints missing names).
+    const mayMint = CONFIG.clientRooms || ws.data.trusted === true;
     const target = this.switchTarget(playerId, mayMint, raw as { room?: string; map?: string; mode?: string; bots?: number } & RoomMods);
     if (!target) {return;}
     const { from, to, prev } = target;
@@ -72,27 +91,38 @@ export class RoomSwitcher {
     from.messages.onPlayerDisconnected(playerId);
     this.host.removePlayerCompletely(from, playerId, 'roomSwitch');
 
-    this.seatOnReady(to, ws, playerId, prev?.perk ?? 'none', prev?.armorClass ?? 'medium', prev?.transport, prev?.name,
-      // Banked respawn edits ride the hop - a hop is a seat transfer, not
-      // a respawn, so a queued class/perk swap must survive it or the
-      // client's declared next-life loadout silently vanishes. Applied
-      // INSIDE the deferred seat: a terrain-loading room has no player
-      // record until fire() runs, so patching it here dropped the kit.
-      prev ? { pendingClass: prev.pendingClass, pendingPerk: prev.pendingPerk } as const : undefined);
+    // Banked respawn edits ride the hop - a hop is a seat transfer, not
+    // a respawn, so a queued class/perk swap must survive it or the
+    // client's declared next-life loadout silently vanishes. Applied
+    // INSIDE the deferred seat: a terrain-loading room has no player
+    // record until fire() runs, so patching it here dropped the kit.
+    this.seatOnReady(to, ws, playerId, {
+      perk: prev?.perk ?? 'none', armorClass: prev?.armorClass ?? 'medium',
+      transport: prev?.transport, name: prev?.name,
+      pending: prev ? { pendingClass: prev.pendingClass, pendingPerk: prev.pendingPerk } as const : undefined,
+    });
     // Same gate check the join path sends - a host hopping into a
     // pre-existing room with different sim toggles must hear it.
-    const req = roomModsOf(raw as RoomMods);
-    const wantNoBalls = req.noBalls === true, wantNoCreatures = req.noCreatures === true, wantInsta = req.instagib === true;
-    const toMods = to.mods;
-    if ((toMods.noBalls === true) !== wantNoBalls || (toMods.noCreatures === true) !== wantNoCreatures || (toMods.instagib === true) !== wantInsta) {
-      const diffs = [
-        wantNoBalls === (toMods.noBalls === true) ? '' : `balls ${toMods.noBalls === true ? 'OFF' : 'ON'}`,
-        wantNoCreatures === (toMods.noCreatures === true) ? '' : `critters ${toMods.noCreatures === true ? 'OFF' : 'ON'}`,
-        wantInsta === (toMods.instagib === true) ? '' : `instagib ${toMods.instagib === true ? 'ON' : 'OFF'}`,
-      ].filter(Boolean).join(', ');
-      to.sendToPlayer(playerId, { type: 'serverWarn', text: `room '${to.name}' already existed - your settings overridden (${diffs})` });
-    }
+    warnModsMismatch(to, playerId, roomModsOf(raw as RoomMods));
     logger.info('Player switched rooms', { playerId, from: from.name, to: to.name });
+  }
+
+  /** Hop FROM a still-connecting seat (first join deferred on
+   *  terrainReady): no roster entry to tear down - re-point the session
+   *  so the stale deferred seat dies on the roomOf check, then seat the
+   *  target when its field lands. Mint gate mirrors the join path:
+   *  untrusted traffic may hop into an existing room, never conjure one
+   *  (roomFor mints missing names). */
+  private preSeatHop(ws: ServerWebSocket<WebSocketData>, playerId: string, raw: unknown): void {
+    const mayMint = CONFIG.clientRooms || ws.data.trusted === true;
+    const msg = raw as { room?: string; map?: string; mode?: string; bots?: number } & RoomMods;
+    if (!mayMint && !this.host.hasRoom(word(msg.room) ?? 'default')) {return;}
+    const to = this.host.roomFor(word(msg.room) ?? 'default', word(msg.mode) ?? '', word(msg.map) ?? '',
+      typeof msg.bots === 'number' && Number.isFinite(msg.bots) ? Math.max(0, Math.min(24, Math.floor(msg.bots))) : undefined,
+      roomModsOf(msg));
+    if (!to || this.roomFull(to)) {return;}
+    this.seatOnReady(to, ws, playerId, { perk: 'none', armorClass: 'medium' });
+    logger.info('Pre-seat hop retargeted', { playerId, to: to.name });
   }
 
   /** Everything that can deny a hop before teardown - null means the
@@ -136,7 +166,8 @@ export class RoomSwitcher {
 
   /** The join tail a room hop shares with SessionManager's accept path - 
    *  token, roster entry, socket registration, handshake replay. */
-  private seatPlayer(room: Room, ws: ServerWebSocket<WebSocketData>, playerId: string, perk: string, armorClass: string, transport?: TransportKind, name?: string, pending?: Pick<PlayerState, 'pendingClass' | 'pendingPerk'>): void {
+  private seatPlayer(room: Room, ws: ServerWebSocket<WebSocketData>, playerId: string, kit: SwitchKit): void {
+    const { perk, armorClass, transport, name, pending } = kit;
     const sessionToken = this.host.sessions.tokenFor(playerId);
     room.sessionTokens.set(playerId, sessionToken);
     // Instagib rooms seat light-only - the hop carries the kit but the
@@ -178,11 +209,11 @@ export class RoomSwitcher {
    *  (same gate as SessionManager's join deferral). Intent is set first:
    *  a second hop mid-wait, or a stale deferred join in another room,
    *  dies on the roomOf check instead of winning a registration race. */
-  private seatOnReady(room: Room, ws: ServerWebSocket<WebSocketData>, playerId: string, perk: string, armorClass: string, transport?: TransportKind, name?: string, pending?: Pick<PlayerState, 'pendingClass' | 'pendingPerk'>): void {
+  private seatOnReady(room: Room, ws: ServerWebSocket<WebSocketData>, playerId: string, kit: SwitchKit): void {
     if (!this.host.registry.retarget(playerId, room.name)) {
       this.host.registry.begin(playerId, room.name);
     }
-    const fire = (): void => this.seatPlayer(room, ws, playerId, perk, armorClass, transport, name, pending);
+    const fire = (): void => this.seatPlayer(room, ws, playerId, kit);
     if (room.terrainReady) {
       void room.terrainReady.then((): void => {
         if (ws.readyState === 1 && this.host.registry.roomOf(playerId) === room.name) {fire();}
