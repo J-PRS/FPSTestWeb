@@ -667,3 +667,17 @@ skipped frames, restore on tick frames).
 OPTION B (bone-count diet): strip cosmetic bones (fingers/face) at load for
 combat LOD - asset pipeline work, permanent win.
 VERIFY with _cpuprof.ts before/after - same probe shape (20s 5x bots=16).
+
+## CORRECTION on bone-chain diagnosis: applyBoneTransform is the glitch canary
+applyBoneTransform 4.8% is NOT three.js skeleton.update - it is
+SkinnedMesh.applyBoneTransform CPU vertex skinning called by the GAME's own
+sink/rise/stretch canary (PlayerModel.ts scanMeshFloor ~line 1092). The cost
+is already documented in-code: "~7% of a throttled profile at this cadence x
+fleet" - strided 1-in-4 verts every 0.5s per model. Culled meshes do NOT pay
+skeleton.update (frame-gated in the render path, three.module.js:4745) - so
+the true skeleton cost is only for visible remotes and smaller than estimated.
+ACTIONABLE: the canary is diagnostic instrumentation running always-on in
+production. Options: (a) widen stride 1-in-4 to 1-in-8, (b) lower cadence
+0.5s to 2s, (c) gate behind a diagnostics flag for prod. Each is a small diff
+with real low-end payoff; canary value is highest during development, and its
+documented bug classes are already fixed. JP decision: observability vs CPU.
