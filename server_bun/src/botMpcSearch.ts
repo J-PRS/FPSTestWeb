@@ -7,7 +7,7 @@ import { MoveSim, MOVEMENT_CONFIG, type MoveSurface, type SimSnapshot, type Move
 import { hmHeight, type Heightfield } from '../../shared/heightfield.ts';
 import type { BotVec } from '../../shared/botVec.ts';
 
-export const MPC_STEP_S = 0.15;
+const MPC_STEP_S = 0.15;
 const TICKS = 9;
 const DYAWS = [-0.1, -0.05, -0.02, 0, 0.02, 0.05, 0.1];
 

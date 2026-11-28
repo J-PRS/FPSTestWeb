@@ -16,7 +16,7 @@ export const REWIND_MS = 1700;
  *  honest lag - a jittery 300ms link can legitimately render ~1s stale
  *  and those shots must still register WYSIWYG. Keep
  *  REWIND_MS ≥ clampPing(400) + this + margin. */
-export const RENDER_LAG_BOUND_MAX = 1200;
+const RENDER_LAG_BOUND_MAX = 1200;
 
 /** Client remote-render delay: SnapshotBuffer holds ~BASE(100) +
  *  arrival interval (~50 at 20Hz) + jitter headroom (~50) behind the

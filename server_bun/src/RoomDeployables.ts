@@ -102,7 +102,7 @@ const HP = DEPLOY_HP;
 // Combat envelopes derive from DEPLOY_ITEMS - one fact table for both
 // ends; the old per-side copies drifted (mine life 45 vs ttl 120 meant
 // clients hid a mine the server still exploded for 75s).
-export const SHIELD_RADIUS = DEPLOY_ITEMS.shield.shieldRadius!;
+const SHIELD_RADIUS = DEPLOY_ITEMS.shield.shieldRadius!;
 
 /** Blast damage one deployable eats: contact hit (center inside the
  *  item's body radius - a sticky glued ON the turret) pays the direct

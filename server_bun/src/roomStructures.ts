@@ -13,7 +13,7 @@ import { existsSync, readFileSync } from 'node:fs';
  *  bots pathed through them, projectiles flew through, bots bled charge
  *  grinding a wall they couldn't see (raindance_nef 2731 pts). */
 const HULLBOX_CACHE = new Map<string, StructureSpec[] | null>();
-export function hullBoxes(mapSrc: string): StructureSpec[] {
+function hullBoxes(mapSrc: string): StructureSpec[] {
   if (!HULLBOX_CACHE.has(mapSrc)) {
     let boxes: StructureSpec[] | null = null;
     try {

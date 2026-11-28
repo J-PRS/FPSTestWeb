@@ -80,7 +80,7 @@ function dist3(a: { x: number; y: number; z: number }, b: { x: number; y: number
 // window, not only at the rewound instant. Nearest point on the
 // target's recorded path in [now-backMs-extraMs, now] bounds the error
 // by the target's own measured motion instead of a flat slack.
-export function rewindNearest(target: PlayerState, backMs: number, extraMs: number, pt: Vec3): Vec3 {
+function rewindNearest(target: PlayerState, backMs: number, extraMs: number, pt: Vec3): Vec3 {
   const floor = wallNow() - backMs - extraMs;
   let best = rewindPos(target, backMs);
   let bestD = dist3(best, pt);
