@@ -1,6 +1,7 @@
 // Per-weapon stat rows - the data half of weaponTable.ts. Split out so the
 // enum, types and helpers stay under the file-size ceiling. Shared sims,
 // bots and HUDs all read these rows.
+import { WEAPONS_B } from './weaponRowsB.ts';
 import { WeaponType, type WeaponStats } from './weaponTable.ts';
 
 /** Explosion VFX dome = aoeRadius × this - damage always reaches a bit past
@@ -766,5 +767,4 @@ export const WEAPONS: Record<number, WeaponStats> = {
     rayRange: 160,
   },
 };
-import { WEAPONS_B } from './weaponRowsB.ts';
 Object.assign(WEAPONS, WEAPONS_B);

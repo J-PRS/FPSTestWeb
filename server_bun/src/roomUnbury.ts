@@ -92,7 +92,7 @@ export class RoomUnbury {
     // report re-asserts truth, and a server-declared teleport of a
     // human body would fight the claim stream.
     if (lift > 6 && p.isBot) {
-      logger.debug('[unburyprobe] lift=' + lift.toFixed(1) + ' id=' + p.id);
+      logger.debug(`[unburyprobe] lift=${lift.toFixed(1)} id=${p.id}`);
       room.broadcast(eventPayload(WORLD_MODEL.player!, 'teleport', 'playerId', p.id, { position: { x: p.position.x, y: p.position.y, z: p.position.z }, velocity: { x: p.velocity.x, y: p.velocity.y, z: p.velocity.z } }) as never);
     }
   }

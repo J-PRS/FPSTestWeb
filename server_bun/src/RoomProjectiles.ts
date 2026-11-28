@@ -400,7 +400,7 @@ export class RoomProjectiles {
       // (dropped/expired claims skew it permanently otherwise - the 35m
       // chaingun ghost-hit class). Bot/unclaimed shells have no client
       // prediction to correct, so they skip the 6 bytes.
-      const bs = shotId !== undefined ? this.room.players.getPlayer(ownerId)?.bloomSeq : undefined;
+      const bs = shotId === undefined ? undefined : this.room.players.getPlayer(ownerId)?.bloomSeq;
       bin.broadcastBinaryReliable(encodeProjSpawn({
         projId: Number(id.slice(3)), ownerWireId, weaponType, pellet,
         age: lagS, t: Date.now(),

@@ -1,3 +1,4 @@
+import { dcos, dsin } from './dmath.ts';
 // structKits.ts - collision hull tables for the structKit pieces in
 // client/src/structures/. Pure data so BOTH ends can use it: the server
 // expands `kind:'kit'` spec entries into yaw-OBBs, the client renders
@@ -5,7 +6,6 @@
 // ground). Keep in step with the builders - each piece's hull table is
 // the contract between its authored spec and its rendered mesh.
 export interface Vec3like { x: number; y: number; z: number }
-import { dcos, dsin } from './dmath.ts';
 
 export interface KitHull {
   pos: Vec3like; size: Vec3like; rotY?: number;

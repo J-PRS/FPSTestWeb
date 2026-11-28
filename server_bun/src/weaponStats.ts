@@ -183,7 +183,9 @@ r.hitsRaw += 1;
     }
     if (dist !== undefined && Number.isFinite(dist)) {
       const b = distBand(dist);
-      const bd = (r.band ??= {})[b] ??= { h: 0, d: 0, k: 0 };
+      const bands = (r.band ??= {});
+      bands[b] ??= { h: 0, d: 0, k: 0 };
+      const bd = bands[b]!;
       bd.h += 1; bd.d += damage; if (countedKill) {bd.k += 1;}
     }
     if (botShooter) {
