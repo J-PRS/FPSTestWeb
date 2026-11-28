@@ -1557,7 +1557,7 @@ excess -= 1;
             x: leaver.position.x + (this.rng() - 0.5) * 3,
             y: leaver.position.y,
             z: leaver.position.z + (this.rng() - 0.5) * 3,
-          }, 'token', 0, val);
+          }, 'token', { val });
         }
         leaver.heldTokens = 0;
       }

@@ -52,7 +52,7 @@ describe('Headhunt', () => {
   it('a high-value coin banks its full denomination on grab', () => {
     const room = new Room('h', null, '', HH_SPEC);
     const p = addAt(room, 'p1', 'alpha', 10, 0);
-    room.pickups!.spawn({ x: 10, y: 0, z: 0 }, 'token', 0, 9);
+    room.pickups!.spawn({ x: 10, y: 0, z: 0 }, 'token', { val: 9 });
     room.pickups!.tick(0.05);
     expect(p.heldTokens).toBe(9);
     expect(room.scores.alpha).toBe(9);

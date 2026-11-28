@@ -30,7 +30,7 @@ describe('producer-side wire conformance', () => {
   // Force one of each placeable so the deploy/pickup lanes have a live
   // producer to check - an empty roster pins nothing.
   room.deployables.seedBase([{ kind: 'sentry', pos: { x: 4, y: 0.5, z: 4 }, team: 'A' as never }]);
-  room.pickups?.spawn({ x: 1, y: 0.5, z: 1 } as never, 'gem', 0);
+  room.pickups?.spawn({ x: 1, y: 0.5, z: 1 } as never, 'gem');
   step(room, 5);
 
   const lanes: [WorldKindDecl, Iterable<{ id: number }>][] = [

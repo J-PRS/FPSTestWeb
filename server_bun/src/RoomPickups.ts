@@ -50,7 +50,8 @@ export class RoomPickups {
   /** lockTeam+lockS: the named team can't collect this drop for that
    *  many sim-seconds - headhunt's corpse-scatter rule experiment
    *  (FPS_HH_REGRAB_LOCK_S), breaks the die-at-home-regrab loop. */
-  spawn(pos: Vec3, kind: PickupKind = 'gem', armS = 0, val = 1, lockTeam?: string, lockS = 0, vel?: Vec3): void {
+  spawn(pos: Vec3, kind: PickupKind = 'gem', opts: { armS?: number; val?: number; lockTeam?: string; lockS?: number; vel?: Vec3 } = {}): void {
+    const { armS = 0, val = 1, lockTeam, lockS = 0, vel } = opts;
     if (this.pickups.size >= MAX_PICKUPS) {
       // A saturated pool refusing the objective's income is invisible
       // without this - "kills stopped dropping nuggets" vs "pool full"

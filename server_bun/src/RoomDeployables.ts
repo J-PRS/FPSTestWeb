@@ -195,7 +195,7 @@ export class RoomDeployables {
       // orbit - over-bound claims mint at rest rather than refuse, the
       // thrower spent the charges either way.
       const lob = vel && Math.hypot(vel.x, vel.y, vel.z) <= 80 ? vel : undefined;
-      this.room.pickups?.spawn(lob ? Object.assign({}, pos) : Object.assign({}, p2), 'gem', NUGGET_ARM_S, 1, undefined, 0, lob);
+      this.room.pickups?.spawn(lob ? Object.assign({}, pos) : Object.assign({}, p2), 'gem', { armS: NUGGET_ARM_S, vel: lob });
       return true;
     }
     const owned = [...this.items.values()].filter((d): boolean => d.owner === playerId && d.kind === k);

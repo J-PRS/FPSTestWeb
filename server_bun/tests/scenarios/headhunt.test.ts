@@ -43,7 +43,7 @@ describe('scenario: headhunt hold economy', () => {
     const room = mkHH();
     const p = room.players.addPlayer('P1', 'alpha');
     pin(room, 'P1', { x: 0, y: 31, z: 0 });
-    room.pickups!.spawn({ x: 0.5, y: 31, z: 0 }, 'token', 0, 9);
+    room.pickups!.spawn({ x: 0.5, y: 31, z: 0 }, 'token', { val: 9 });
     step(room, 2);
     expect(p.heldTokens).toBe(9);
     expect(room.scores.alpha).toBe(9);

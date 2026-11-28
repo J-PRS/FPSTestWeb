@@ -91,7 +91,7 @@ export class RoomScore {
       // Launch from the corpse with real velocity so the server's tumble
       // owns the arc - a ground-level zero-vel spawn made clients invent it.
       const launch = { x: dx * 2 + (this.h.rng() - 0.5) * 3, y: 4 + this.h.rng() * 2, z: dz * 2 + (this.h.rng() - 0.5) * 3 };
-      this.h.pickups?.spawn({ x: pos.x, y: pos.y + 0.5, z: pos.z }, this.h.mode === 'headhunt' ? 'token' : 'gem', 0, 1, undefined, 0, launch);
+      this.h.pickups?.spawn({ x: pos.x, y: pos.y + 0.5, z: pos.z }, this.h.mode === 'headhunt' ? 'token' : 'gem', { vel: launch });
       this.h.influence.splat({ x: gx2, y: gy2, z: gz2 }, 'opportunity', 0.5);
     }
   }
@@ -139,7 +139,7 @@ export class RoomScore {
       if (this.h.mode === 'tdm') {
         // Kill-confirmed: ANY team grabs the tag for the point - 
         // deny by touching it first.
-        this.h.pickups?.spawn(corpse.position, 'tag', 0, 1, undefined, 0, { x: corpse.velocity.x * 0.5, y: corpse.velocity.y * 0.5, z: corpse.velocity.z * 0.5 });
+        this.h.pickups?.spawn(corpse.position, 'tag', { vel: { x: corpse.velocity.x * 0.5, y: corpse.velocity.y * 0.5, z: corpse.velocity.z * 0.5 } });
         this.h.influence.splat(corpse.position, 'opportunity', 0.5);
       } else if (this.h.mode === 'headhunt') {
         // Every held token comes back out plus one corpse bounty - 
@@ -157,7 +157,7 @@ export class RoomScore {
             x: corpse.position.x + (this.h.rng() - 0.5) * 3,
             y: corpse.position.y,
             z: corpse.position.z + (this.h.rng() - 0.5) * 3,
-          }, 'token', 0, val, lockS > 0 ? corpse.team : undefined, lockS, { x: corpse.velocity.x * 0.5, y: corpse.velocity.y * 0.5, z: corpse.velocity.z * 0.5 });
+          }, 'token', { val, lockTeam: lockS > 0 ? corpse.team : undefined, lockS, vel: { x: corpse.velocity.x * 0.5, y: corpse.velocity.y * 0.5, z: corpse.velocity.z * 0.5 } });
         }
         this.h.influence.splat(corpse.position, 'opportunity', 0.5);
       } else {
@@ -166,7 +166,7 @@ export class RoomScore {
             x: corpse.position.x + (this.h.rng() - 0.5) * 3,
             y: corpse.position.y,
             z: corpse.position.z + (this.h.rng() - 0.5) * 3,
-          }, 'gem', 0, 1, undefined, 0, { x: corpse.velocity.x * 0.5, y: corpse.velocity.y * 0.5, z: corpse.velocity.z * 0.5 });
+          }, 'gem', { vel: { x: corpse.velocity.x * 0.5, y: corpse.velocity.y * 0.5, z: corpse.velocity.z * 0.5 } });
         }
       }
     }
