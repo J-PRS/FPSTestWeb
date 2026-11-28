@@ -13,7 +13,7 @@
  * botFire's rolled tracer only remains as the creature path and the
  * fallback when a spawn is refused.
  */
-import type { Vec3 } from './types.ts';
+import type { Vec3, PlayerState } from './types.ts';
 import type { Room } from './Room.ts';
 import { hmHeight, type Heightfield } from '../../shared/heightfield.ts';
 import { WORLD_MODEL, eventPayload } from '../../shared/worldModel.ts';
@@ -797,6 +797,252 @@ export class ServerBots {
     }
   }
 
+  /** Corpse watch: first sighting of a corpse becomes a death memory
+   *  so wander goals sour on kill zones. True while the bot is dead. */
+  private corpseWatch(id: string, brain: BotBrain, p: { isDead: boolean; position: Vec3 }, now: number): boolean {
+    if (!p.isDead) {return false;}
+    if (!this.deadSet.has(id)) {brain.markDeath(p.position, now);}
+    this.deadSet.add(id);
+    return true;
+  }
+
+  /** Respawn reseat: the fresh body's shadow re-integrates from the
+   *  spawn spot, the leash clears, and the kit rerolls toward skill. */
+  private respawnReseat(id: string, brain: BotBrain, p: { position: Vec3; rotation: { yaw: number } }): void {
+    this.deadSet.delete(id);
+    this.sheep.clear(id); // respawn is a fresh leash
+    this.foeNear.delete(id);
+    this.room.moveSim.resync(id, p.position, p.rotation.yaw, true);
+    // Kit drift: the fresh body rerolls each open slot toward the
+    // weapon its skill matrix favors.
+    this.roster.adaptOnRespawn(id, (w): number => aimSkillFor(brain.skill, w, 0));
+  }
+
+  /** One think cycle: goal sense, ctx build, MPC arm, brain.think,
+   *  chatter, fire/support phases - returns the fresh BrainOut, or
+   *  null when the brain self-frags (the corpse path owns the rest). */
+  private thinkBot(id: string, brain: BotBrain, p: PlayerState, dt: number, now: number): BrainOut | null {
+      const prof = this.stageProf;
+      let tm = performance.now();
+      // One roster pass feeds the whole think - flagGoal/build each
+      // re-scanned the player map per channel before sharing it.
+      const parties = this.sense.partiesOf(p);
+      const goal = this.sense.flagGoal(p, brain.dutyLevel, parties);
+      prof[0]! += performance.now() - tm; tm = performance.now();
+      // The sweatlord's reset key: an instant self-frag through the
+      // same funnel any suicide takes (applyDamage + killFeed's
+      // "fragged themselves"), not a splash war of attrition. The
+      // corpse path owns the rest of this life.
+      if (goal?.kout) {
+        this.room.messages.combat.serverHit(id, id, 1e9, 'K-out', { hb: 'bot.kout' });
+        return null;
+      }
+      const ctx = this.sense.build(id, p, goal, now, brain.skill, parties, brain.builder);
+      prof[1]! += performance.now() - tm; tm = performance.now();
+      // MPC arm: the committed flag-run is the option's job - both
+      // legs. Outbound capper targets the flag position; a carrier's
+      // objective is already his own stand, and the carry leg needs
+      // the same speed-out-of-danger the approach did (matchSim:
+      // every ~20 m/s carry died inside 10s at the stand ring).
+      if (ctx.runner && ctx.objective && this.field) {
+        const tgt = ctx.running ? ctx.objective : (ctx.flagPos ?? ctx.objective);
+        // MPC pays a beam search per retarget - a CARRIED flag moves
+        // faster than solves land (rabbit: 23% of solves were retarget
+        // churn, plans discarded on arrival). Arm only on static goals:
+        // stand routes, or a flag sitting dropped/unspawned.
+        const f = ctx.flagPos
+          ? [...(this.room.flags?.flags.values() ?? [])].find((fl) => Math.hypot(fl.pos.x - ctx.flagPos!.x, fl.pos.z - ctx.flagPos!.z) < 5)
+          : undefined;
+        if (f?.carrier) {this.mpcArm.delete(id); this.mpc.release(id); this.mpcProgress.delete(id);}
+        else {this.mpcArm.set(id, tgt);}
+      } else {
+        this.mpcArm.delete(id);
+        this.mpc.release(id);
+        this.mpcProgress.delete(id);
+      }
+      // Income in reach - a nugget the bot could realistically touch
+      // lowers the spend reserve (refill is basically planned).
+      const pk = ctx.pickup;
+      const nuggetNear = pk != null && Math.hypot(pk.x - p.position.x, pk.z - p.position.z) < 60;
+      const out = brain.think(dt * ServerBots.THINK_DIV, ctx);
+      prof[2]! += performance.now() - tm; tm = performance.now();
+      // Situation chatter edge - killFeed.say resolves the kind through
+      // the taunt pools + throttle, so a fresh contact/bored edge reads
+      // as a remark rather than spam.
+      this.sense.reportSpots(p, brain.h.seenEnemies, now);
+      if (out.say) {this.room.messages.killFeed.say(id, out.say.kind, out.say.target, out.say);}
+      this.sense.markFoeNear(id, ctx, p.position, p.rotation.yaw, now);
+      this.applyStatus(id, p, out, now);
+      const sh0 = this.room.moveSim.simState(id);
+      this.firePhase(id, p, out, { goal, now, sh: sh0, nuggetNear, ctx });
+      prof[3]! += performance.now() - tm; 
+      this.supportNade(id, p, brain, now, nuggetNear);
+      this.healAlly(id, p, brain, now);
+      this.lastOut.set(id, out);
+      return out;
+
+  }
+
+  /** Drive phase: MPC/greedy rollout ownership, driveMove fallback,
+   *  the stuck leash and rewind feed - the per-tick movement tail. */
+  /** Stale-park override: a bot parked 8s+ with no sensed foe isn't
+   *  "holding" anything - synthesize the roam target so the rollout
+   *  takes it back to speed. */
+  private staleParkOverride(id: string, out: BrainOut, now: number, foeCold: boolean): void {
+    if (out.move?.park && foeCold) {
+      const since = this.parkSince.get(id) ?? 0;
+      if (since === 0) {this.parkSince.set(id, now);}
+      else if (now - since > 8000) {out.move.park = false;}
+    } else {this.parkSince.delete(id);}
+  }
+
+  /** No-dest cruise synthesis: speed IS defense - a destless bot keeps
+   *  a target along its momentum (or facing) so the rollout holds
+   *  banked energy instead of bleeding to a stand. */
+  private cruiseTarget(p: PlayerState, out: BrainOut, sp: number): BrainOut['dest'] {
+    if (out.dest !== undefined || out.move?.park) {return out.dest;}
+    return sp > 8
+      ? { x: p.position.x + p.velocity.x * 4, y: p.position.y, z: p.position.z + p.velocity.z * 4 }
+      : { x: p.position.x + Math.sin(p.rotation.yaw) * 100, y: p.position.y, z: p.position.z + Math.cos(p.rotation.yaw) * 100 };
+  }
+
+  /** driveMove ownership plus the parked-blindness fix: a parked bot
+   *  faces its remembered hunt spot, not its arrival yaw - park means
+   *  "hold this ground", not "stop looking". */
+  private driveMoveLeg(id: string, brain: BotBrain, p: PlayerState, out: BrainOut, sh: MoveState, env: { dt: number; now: number }): void {
+    this.driveMove(id, p, out, sh, env.dt, env.now);
+    // A parked bot that keeps facing its arrival yaw is blind: foes
+    // outside the ~113° sense cone never reach foeNear, so it sits
+    // next to enemies without firing. Face the remembered hunt spot.
+    const {hunt} = brain.h;
+    if (out.move?.park && hunt) {
+      p.rotation.yaw = Math.atan2(hunt.pos.x - p.position.x, hunt.pos.z - p.position.z);
+    }
+  }
+
+  /** The per-tick tail: quarter-phase stuck probe, lastValid mirror,
+   *  seq bump, and the rewind feed (bots never send positions, so
+   *  nothing else fills their rewind buffer). */
+  private driveTail(id: string, brain: BotBrain, p: PlayerState, now: number): void {
+    // The stuck leash is 2.5-5s - sampling every 4 ticks keeps the
+    // alarm honest without paying a map probe per bot per tick.
+    if ((this.room.tickSeq & 3) === ((this.thinkPhase.get(id) ?? 0) & 3)) {this.checkStuck(id, p, brain, now);}
+    p.lastValidPosition = Object.assign({}, p.position);
+    p.lastValidVelocity = Object.assign({}, p.velocity);
+    p.lastSeq += 1; // tick stream keys staleness off seq
+    // Bots never send positions, so nothing else feeds their rewind
+    // buffer - without samples, hit validation rewinds to the stale
+    // spawn seed and legit shots at moving bots get rejected.
+    // history.t is wall domain (receive-time) - simNow() would drift
+    // the samples away from what rewinds compare against under warp.
+    pushRewindSample(p, wallNow());
+  }
+
+  /** Transit legs: mid-range rollout ownership - stale-park override,
+   *  no-dest cruise synthesis, the 40-150m greedy drive window. */
+  private transitLeg(id: string, p: PlayerState, out: BrainOut, sh: unknown, modelYaw: number, now: number): boolean {
+    if (!sh) {return false;}
+    // Mid-range transit legs only (40-150m, no foe, no park):
+    // close approach is combat's job (strafe/aim), far routing is
+    // driveMove's continuous steer - a 0.9s rollout can't see a
+    // 300m stand line and shouldn't try. Between those, the rollout
+    // banks altitude into speed like a real skier.
+    // No-dest cruise: speed IS defense - a destless bot keeps a
+    // synthesized target along its momentum so the rollout holds
+    // banked energy instead of bleeding to a stand. Park orders and
+    // foes still hand control back to driveMove.
+    const sp = Math.hypot(p.velocity.x, p.velocity.z);
+    // Stale-park override: a bot parked 8s+ with no sensed foe isn't
+    // "holding" anything - its park latch beats the default-state
+    // cruise and it reads dead-still forever. Synthesize the roam
+    // target so the rollout takes it back to speed.
+    const foeCold = (this.foeNear.get(id) ?? 0) <= now;
+    this.staleParkOverride(id, out, now, foeCold);
+    const cruise = this.cruiseTarget(p, out, sp);
+    const dd = cruise ? Math.hypot(cruise.x - p.position.x, cruise.z - p.position.z) : 0;
+    const transit = cruise !== undefined && !out.move?.park
+      && dd > 40 && dd < 150 && (this.foeNear.get(id) ?? 0) <= now;
+    if (transit && this.greedy.drive(id, cruise, modelYaw)) {return true;}
+    this.greedy.release(id);
+    return false;
+  }
+
+  /** MPC-owned mirror: the shadow's write is the bot's whole wire
+   *  truth - position commit, slew-faced aim, sheep metering, and the
+   *  stuck-run watchdog. */
+  private mpcMirror(id: string, p: PlayerState, out: BrainOut, sh: { pos: Vec3; vel: Vec3; onGround: boolean }, env: { mpcAim: Vec3 | null; modelYaw: number; dt: number; now: number }): void {
+    const { mpcAim, modelYaw, dt, now } = env;
+    // MPC owns inputs; the position commit still mirrors driveMove -
+    // the shadow's write is the bot's whole wire truth.
+    p.position.x = sh.pos.x; p.position.y = sh.pos.y; p.position.z = sh.pos.z;
+    p.velocity.x = sh.vel.x; p.velocity.y = sh.vel.y; p.velocity.z = sh.vel.z;
+    // Same rule as botDrive: a live trigger faces the target, not the
+    // heading - MPC runners strafe while shooting like everyone else.
+    // Driven through the same BotSlew as driveMove so committed legs
+    // ease/flick like every other bot instead of snapping.
+    const wantPitch = mpcAim
+      ? -Math.atan2(mpcAim.y - (p.position.y + 1.4), Math.hypot(mpcAim.x - p.position.x, mpcAim.z - p.position.z))
+      : 0;
+    const mf = this.slewFor(id)?.face(dt, p.rotation.yaw, modelYaw, p.rotation.pitch ?? 0, wantPitch, this.skillOf(id));
+    p.rotation.yaw = mf?.yaw ?? modelYaw;
+    if (mf) {p.rotation.pitch = mf.pitch;}
+    p.skiing = 1;
+    // Meter tick parity with driveMove: MPC bots skip driveMove, so
+    // without this they never tick and of() reads the unproven
+    // default (100) - every capper displaying max sheep forever.
+    this.sheep.check(id, p, {
+      out, airborne: !sh.onGround, hasDest: true,
+      foe: (this.foeNear.get(id) ?? 0) > now, dt,
+      height: Math.max(0, p.position.y - classCapsule(p.armorClass).eye - Math.max(
+        this.room.moveSim.structureTop(p.position.x, p.position.z),
+        this.field ? hmHeight(this.field, p.position.x, p.position.z) : p.position.y)),
+    }, now);
+    // Stuck-run watchdog: divergence only kills OFF-LINE runs - a bot
+    // pinned against a wall ON its track replays forward+ski into it
+    // forever (vmax=0, reads diverged=false). Net <3m over 5s of MPC
+    // ownership → release the arm; driveMove's unstuck path resumes.
+    const prog = this.mpcProgress.get(id);
+    if (!prog) {this.mpcProgress.set(id, { x: sh.pos.x, z: sh.pos.z, t: now });}
+    else if (now - prog.t > 5000) {
+      this.mpcProgress.delete(id);
+      if (Math.hypot(sh.pos.x - prog.x, sh.pos.z - prog.z) < 3) {
+        this.mpcArm.delete(id); this.mpc.release(id);
+      }
+    }
+
+  }
+
+  private driveBot(id: string, brain: BotBrain, p: PlayerState, out: BrainOut, dt: number, now: number): void {
+    const tm2 = performance.now();
+    const sh = this.room.moveSim.simState(id);
+    const mpcTgt = this.mpcArm.get(id);
+    // The yaw the wire will show (aim while a trigger lives, else the
+    // sim's travel yaw) - the drivers face the shadow to it and carry
+    // the plan's travel dir as strafe keys, so the shadow's world
+    // input matches the yaw the wire shows instead of walking the
+    // crosshair.
+    const mpcAim = this.arsenal.aimPoint(id);
+    const modelYaw = mpcAim
+      ? Math.atan2(mpcAim.x - p.position.x, mpcAim.z - p.position.z)
+      : (sh?.yaw ?? p.rotation.yaw);
+    let owned = false;
+    if (sh && mpcTgt && this.mpc.drive(id, mpcTgt, modelYaw)) {owned = true;}
+    else if (mpcTgt) {this.mpcArm.delete(id); this.mpc.release(id); this.mpcProgress.delete(id);}
+    // Transit legs: any bot with a destination and no park order gets
+    // the rollout - energy-banked movement is the default state, not a
+    // flag-mode luxury. driveMove keeps close-quarters/posted control.
+    if (!owned) {owned = this.transitLeg(id, p, out, sh, modelYaw, now);}
+    if (sh && !owned) {this.driveMoveLeg(id, brain, p, out, sh, { dt, now });}
+    else if (sh) {this.mpcMirror(id, p, out, sh, { mpcAim, modelYaw, dt, now });}
+    else if (this.legacyMove(id, p, out.dest, dt)) {return;}
+    this.stageProf[4]! += performance.now() - tm2;
+
+    // The stuck leash is 2.5-5s - sampling every 4 ticks keeps the
+    // alarm honest without paying a map probe per bot per tick.
+    this.driveTail(id, brain, p, now);
+
+  }
+
   tick(dt: number): void {
     this.roster.maintain(simNow());
     this.arsenal.step(dt); // sim-clock - the weapon-rate gate is sim-paced
@@ -818,13 +1064,7 @@ export class ServerBots {
     for (const [id, brain] of this.brains) {
       const p = this.room.players.getPlayer(id);
       if (!p) {continue;}
-      if (p.isDead) {
-        // First sighting of this corpse - the brain keeps the spot as a
-        // death memory so its wander goals sour on kill zones.
-        if (!this.deadSet.has(id)) {brain.markDeath(p.position, now);}
-        this.deadSet.add(id);
-        continue;
-      }
+      if (this.corpseWatch(id, brain, p, now)) {continue;}
       p.lastSeen = wallNow(); // wall domain - skipRecord/idle reaper
         // compare it against wallNow, so stamping simNow here makes a
         // frozen-clock harness read every bot as permanently silent.
@@ -835,16 +1075,7 @@ export class ServerBots {
       // Liveness upkeep like the heartbeat: must run before the quiet
       // skip or a silenced bot that dies and respawns keeps a stale
       // deadSet entry + corpse-spot shadow forever.
-      const wasDead = this.deadSet.has(id);
-      if (!p.isDead && wasDead) {
-        this.deadSet.delete(id);
-        this.sheep.clear(id); // respawn is a fresh leash
-        this.foeNear.delete(id);
-        this.room.moveSim.resync(id, p.position, p.rotation.yaw, true);
-        // Kit drift: the fresh body rerolls each open slot toward the
-        // weapon its skill matrix favors.
-        this.roster.adaptOnRespawn(id, (w): number => aimSkillFor(brain.skill, w, 0));
-      }
+      if (this.deadSet.has(id)) {this.respawnReseat(id, brain, p);}
 
       // Test-silenced: heartbeat and shadow upkeep still run - only the
       // think/fire/move pipeline is skipped.
@@ -861,182 +1092,11 @@ export class ServerBots {
       const phaseNow = this.thinkPhaseNow;
       let out = this.lastOut.get(id);
       if (phaseNow === (this.thinkPhase.get(id) ?? 0) || !out) {
-        const prof = this.stageProf;
-        let tm = performance.now();
-        // One roster pass feeds the whole think - flagGoal/build each
-        // re-scanned the player map per channel before sharing it.
-        const parties = this.sense.partiesOf(p);
-        const goal = this.sense.flagGoal(p, brain.dutyLevel, parties);
-        prof[0]! += performance.now() - tm; tm = performance.now();
-        // The sweatlord's reset key: an instant self-frag through the
-        // same funnel any suicide takes (applyDamage + killFeed's
-        // "fragged themselves"), not a splash war of attrition. The
-        // corpse path owns the rest of this life.
-        if (goal?.kout) {
-          this.room.messages.combat.serverHit(id, id, 1e9, 'K-out', { hb: 'bot.kout' });
-          continue;
-        }
-        const ctx = this.sense.build(id, p, goal, now, brain.skill, parties, brain.builder);
-        prof[1]! += performance.now() - tm; tm = performance.now();
-        // MPC arm: the committed flag-run is the option's job - both
-        // legs. Outbound capper targets the flag position; a carrier's
-        // objective is already his own stand, and the carry leg needs
-        // the same speed-out-of-danger the approach did (matchSim:
-        // every ~20 m/s carry died inside 10s at the stand ring).
-        if (ctx.runner && ctx.objective && this.field) {
-          const tgt = ctx.running ? ctx.objective : (ctx.flagPos ?? ctx.objective);
-          // MPC pays a beam search per retarget - a CARRIED flag moves
-          // faster than solves land (rabbit: 23% of solves were retarget
-          // churn, plans discarded on arrival). Arm only on static goals:
-          // stand routes, or a flag sitting dropped/unspawned.
-          const f = ctx.flagPos
-            ? [...(this.room.flags?.flags.values() ?? [])].find((fl) => Math.hypot(fl.pos.x - ctx.flagPos!.x, fl.pos.z - ctx.flagPos!.z) < 5)
-            : undefined;
-          if (f?.carrier) {this.mpcArm.delete(id); this.mpc.release(id); this.mpcProgress.delete(id);}
-          else {this.mpcArm.set(id, tgt);}
-        } else {
-          this.mpcArm.delete(id);
-          this.mpc.release(id);
-          this.mpcProgress.delete(id);
-        }
-        // Income in reach - a nugget the bot could realistically touch
-        // lowers the spend reserve (refill is basically planned).
-        const pk = ctx.pickup;
-        const nuggetNear = pk != null && Math.hypot(pk.x - p.position.x, pk.z - p.position.z) < 60;
-        out = brain.think(dt * ServerBots.THINK_DIV, ctx);
-        prof[2]! += performance.now() - tm; tm = performance.now();
-        // Situation chatter edge - killFeed.say resolves the kind through
-        // the taunt pools + throttle, so a fresh contact/bored edge reads
-        // as a remark rather than spam.
-        this.sense.reportSpots(p, brain.h.seenEnemies, now);
-        if (out.say) {this.room.messages.killFeed.say(id, out.say.kind, out.say.target, out.say);}
-        this.sense.markFoeNear(id, ctx, p.position, p.rotation.yaw, now);
-        this.applyStatus(id, p, out, now);
-        const sh0 = this.room.moveSim.simState(id);
-        this.firePhase(id, p, out, { goal, now, sh: sh0, nuggetNear, ctx });
-        prof[3]! += performance.now() - tm; 
-        this.supportNade(id, p, brain, now, nuggetNear);
-        this.healAlly(id, p, brain, now);
-        this.lastOut.set(id, out);
+        const thought = this.thinkBot(id, brain, p, dt, now);
+        if (!thought) {continue;}
+        out = thought;
       }
-      const tm2 = performance.now();
-      const sh = this.room.moveSim.simState(id);
-      const mpcTgt = this.mpcArm.get(id);
-      // The yaw the wire will show (aim while a trigger lives, else the
-      // sim's travel yaw) - the drivers face the shadow to it and carry
-      // the plan's travel dir as strafe keys, so the shadow's world
-      // input matches the yaw the wire shows instead of walking the
-      // crosshair.
-      const mpcAim = this.arsenal.aimPoint(id);
-      const modelYaw = mpcAim
-        ? Math.atan2(mpcAim.x - p.position.x, mpcAim.z - p.position.z)
-        : (sh?.yaw ?? p.rotation.yaw);
-      let owned = false;
-      if (sh && mpcTgt && this.mpc.drive(id, mpcTgt, modelYaw)) {owned = true;}
-      else if (mpcTgt) {this.mpcArm.delete(id); this.mpc.release(id); this.mpcProgress.delete(id);}
-      // Transit legs: any bot with a destination and no park order gets
-      // the rollout - energy-banked movement is the default state, not a
-      // flag-mode luxury. driveMove keeps close-quarters/posted control.
-      if (sh && !owned) {
-        // Mid-range transit legs only (40-150m, no foe, no park):
-        // close approach is combat's job (strafe/aim), far routing is
-        // driveMove's continuous steer - a 0.9s rollout can't see a
-        // 300m stand line and shouldn't try. Between those, the rollout
-        // banks altitude into speed like a real skier.
-        // No-dest cruise: speed IS defense - a destless bot keeps a
-        // synthesized target along its momentum so the rollout holds
-        // banked energy instead of bleeding to a stand. Park orders and
-        // foes still hand control back to driveMove.
-        const sp = Math.hypot(p.velocity.x, p.velocity.z);
-        // Stale-park override: a bot parked 8s+ with no sensed foe isn't
-        // "holding" anything - its park latch beats the default-state
-        // cruise and it reads dead-still forever. Synthesize the roam
-        // target so the rollout takes it back to speed.
-        const foeCold = (this.foeNear.get(id) ?? 0) <= now;
-        if (out.move?.park && foeCold) {
-          const since = this.parkSince.get(id) ?? 0;
-          if (since === 0) {this.parkSince.set(id, now);}
-          else if (now - since > 8000) {out.move.park = false;}
-        } else {this.parkSince.delete(id);}
-        let cruise = out.dest;
-        if (out.dest === undefined && !out.move?.park) {
-          cruise = sp > 8
-            ? { x: p.position.x + p.velocity.x * 4, y: p.position.y, z: p.position.z + p.velocity.z * 4 }
-            : { x: p.position.x + Math.sin(p.rotation.yaw) * 100, y: p.position.y, z: p.position.z + Math.cos(p.rotation.yaw) * 100 };
-        }
-        const dd = cruise ? Math.hypot(cruise.x - p.position.x, cruise.z - p.position.z) : 0;
-        const transit = cruise !== undefined && !out.move?.park
-          && dd > 40 && dd < 150 && (this.foeNear.get(id) ?? 0) <= now;
-        if (transit && this.greedy.drive(id, cruise, modelYaw)) {owned = true;}
-        else {this.greedy.release(id);}
-      }
-      if (sh && !owned) {
-        this.driveMove(id, p, out, sh, dt, now);
-        // A parked bot that keeps facing its arrival yaw is blind: foes
-        // outside the ~113° sense cone never reach foeNear, so it sits
-        // next to enemies without firing. Face the remembered hunt spot
-        // - park means "hold this ground", not "stop looking".
-        const {hunt} = brain.h;
-        if (out.move?.park && hunt) {
-          p.rotation.yaw = Math.atan2(hunt.pos.x - p.position.x, hunt.pos.z - p.position.z);
-        }
-      }
-      else if (sh) {
-        // MPC owns inputs; the position commit still mirrors driveMove -
-        // the shadow's write is the bot's whole wire truth.
-        p.position.x = sh.pos.x; p.position.y = sh.pos.y; p.position.z = sh.pos.z;
-        p.velocity.x = sh.vel.x; p.velocity.y = sh.vel.y; p.velocity.z = sh.vel.z;
-        // Same rule as botDrive: a live trigger faces the target, not the
-        // heading - MPC runners strafe while shooting like everyone else.
-        // Driven through the same BotSlew as driveMove so committed legs
-        // ease/flick like every other bot instead of snapping.
-        const wantPitch = mpcAim
-          ? -Math.atan2(mpcAim.y - (p.position.y + 1.4), Math.hypot(mpcAim.x - p.position.x, mpcAim.z - p.position.z))
-          : 0;
-        const mf = this.slewFor(id)?.face(dt, p.rotation.yaw, modelYaw, p.rotation.pitch ?? 0, wantPitch, this.skillOf(id));
-        p.rotation.yaw = mf?.yaw ?? modelYaw;
-        if (mf) {p.rotation.pitch = mf.pitch;}
-        p.skiing = 1;
-        // Meter tick parity with driveMove: MPC bots skip driveMove, so
-        // without this they never tick and of() reads the unproven
-        // default (100) - every capper displaying max sheep forever.
-        this.sheep.check(id, p, {
-          out, airborne: !sh.onGround, hasDest: true,
-          foe: (this.foeNear.get(id) ?? 0) > now, dt,
-          height: Math.max(0, p.position.y - classCapsule(p.armorClass).eye - Math.max(
-            this.room.moveSim.structureTop(p.position.x, p.position.z),
-            this.field ? hmHeight(this.field, p.position.x, p.position.z) : p.position.y)),
-        }, now);
-        // Stuck-run watchdog: divergence only kills OFF-LINE runs - a bot
-        // pinned against a wall ON its track replays forward+ski into it
-        // forever (vmax=0, reads diverged=false). Net <3m over 5s of MPC
-        // ownership → release the arm; driveMove's unstuck path resumes.
-        const prog = this.mpcProgress.get(id);
-        if (!prog) {this.mpcProgress.set(id, { x: sh.pos.x, z: sh.pos.z, t: now });}
-        else if (now - prog.t > 5000) {
-          this.mpcProgress.delete(id);
-          if (Math.hypot(sh.pos.x - prog.x, sh.pos.z - prog.z) < 3) {
-            this.mpcArm.delete(id); this.mpc.release(id);
-          }
-        }
-      }
-      else if (this.legacyMove(id, p, out.dest, dt)) {continue;}
-      this.stageProf[4]! += performance.now() - tm2;
-
-      // The stuck leash is 2.5-5s - sampling every 4 ticks keeps the
-      // alarm honest without paying a map probe per bot per tick.
-      if ((this.room.tickSeq & 3) === ((this.thinkPhase.get(id) ?? 0) & 3)) {this.checkStuck(id, p, brain, now);}
-
-      p.lastValidPosition = Object.assign({}, p.position);
-      p.lastValidVelocity = Object.assign({}, p.velocity);
-p.lastSeq += 1; // tick stream keys staleness off seq
-
-      // Bots never send positions, so nothing else feeds their rewind
-      // buffer - without samples, hit validation rewinds to the stale
-      // spawn seed and legit shots at moving bots get rejected.
-      // history.t is wall domain (receive-time) - simNow() would drift
-      // the samples away from what rewinds compare against under warp.
-      pushRewindSample(p, wallNow());
+      this.driveBot(id, brain, p, out, dt, now);
     }
     // The loop tail is the real number, not a guess: whole-loop wall
     // minus whatever the five stages already billed this tick.
