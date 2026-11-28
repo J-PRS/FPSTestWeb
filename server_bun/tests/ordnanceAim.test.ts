@@ -44,18 +44,18 @@ describe('ordnanceAimY - EV ordnance aim', () => {
 describe('weaponStats conn - pull-level connects', () => {
   it('pellets of one pull count once; separate pulls count each', () => {
     const w = weaponStats as unknown as { table: Record<string, Record<string, { conn: number; hits: number }>> };
-    weaponStats.record('test-conn', 'w-testfan', 10, false, true, 30, 'pull-1');
-    weaponStats.record('test-conn', 'w-testfan', 10, false, true, 30, 'pull-1');
-    weaponStats.record('test-conn', 'w-testfan', 10, false, true, 30, 'pull-1');
-    weaponStats.record('test-conn', 'w-testfan', 10, false, true, 30, 'pull-2');
+    weaponStats.record('test-conn', 'w-testfan', 10, false, true, { dist: 30, shotId: 'pull-1' });
+    weaponStats.record('test-conn', 'w-testfan', 10, false, true, { dist: 30, shotId: 'pull-1' });
+    weaponStats.record('test-conn', 'w-testfan', 10, false, true, { dist: 30, shotId: 'pull-1' });
+    weaponStats.record('test-conn', 'w-testfan', 10, false, true, { dist: 30, shotId: 'pull-2' });
     const r = w.table['test-conn']!['w-testfan']!;
     expect(r.hits).toBe(4);
     expect(r.conn).toBe(2);
   });
   it('hits without a pull identity count per-hit', () => {
     const w = weaponStats as unknown as { table: Record<string, Record<string, { conn: number; hits: number }>> };
-    weaponStats.record('test-conn2', 'w-testbeam', 5, false, true, 20);
-    weaponStats.record('test-conn2', 'w-testbeam', 5, false, true, 20);
+    weaponStats.record('test-conn2', 'w-testbeam', 5, false, true, { dist: 20 });
+    weaponStats.record('test-conn2', 'w-testbeam', 5, false, true, { dist: 20 });
     const r = w.table['test-conn2']!['w-testbeam']!;
     expect(r.hits).toBe(2);
     expect(r.conn).toBe(2);

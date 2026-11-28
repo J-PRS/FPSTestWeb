@@ -32,6 +32,7 @@ function fold(entries: readonly (readonly [KitHull[], number, number] | readonly
   }
   return out;
 }
+// oxlint-disable-next-line max-params -- hull-table constructor: the positional box(x,y,z,w,h,d) IS the data, an options bag would double every table entry's width for zero read gain
 const box = (x: number, y: number, z: number, w: number, h: number, d: number, rotY?: number): KitHull =>
   ({ pos: { x, y, z }, size: { x: w, y: h, z: d }, rotY });
 
@@ -223,6 +224,45 @@ export const KIT_STAND_TOP: Record<string, number> = {
  *  ends in the air (walls, gatehouses - wide and exactly the wrong
  *  pieces to float). Burying the uphill side is the designed look - 
  *  every kit's skirt expects a metre or two of dirt. */
+/** Enterables with their own deck (genhouse's slab tops at +1m) seat
+ *  HIGH instead: base on the max sample so the floor clears terrain
+ *  everywhere inside - walking into a building onto dirt is the bug.
+ *  Node structures too: their footing runs 12m under the base plane
+ *  precisely so the piece can seat PROUD. */
+const DECKED_PIECES = new Set(['genhouse', 'gendome', 'katastand']);
+
+/** A shield pane's footprint reach - its own half-extents, no hulls. */
+function paneReach(size: Vec3like | undefined): number {
+  return Math.max(size?.x ?? 0, size?.z ?? 0) / 2;
+}
+
+/** Farthest hull corner of a kit piece in world XZ, scale applied -
+ *  the reach a terrain probe must cover to seat the whole footprint. */
+function kitReach(piece: string, k: number): number {
+  let reach = 0;
+  for (const h of KIT_HULLS[piece] ?? []) {
+    reach = Math.max(reach,
+      (Math.abs(h.pos.x) + h.size.x / 2) * k,
+      (Math.abs(h.pos.z) + h.size.z / 2) * k);
+  }
+  return reach;
+}
+
+/** Terrain min/max over center + the four footprint extremes. Five
+ *  probes per piece is enough - terrain is a smooth heightfield, a
+ *  knife-edge between corners can't exceed the corner samples by much. */
+function probeRange(pos: Vec3like, cos: number, sin: number, reach: number, getHeight: (x: number, z: number) => number | undefined): { min: number; max: number } {
+  let min = Infinity, max = -Infinity;
+  for (const [ox, oz] of [[0, 0], [reach, 0], [-reach, 0], [0, reach], [0, -reach]] as const) {
+    const h = getHeight(pos.x + ox * cos + oz * sin,
+                        pos.z - ox * sin + oz * cos);
+    if (h === undefined) {continue;}
+    if (h < min) {min = h;}
+    if (h > max) {max = h;}
+  }
+  return { min, max };
+}
+
 export function seatKits(
   list: readonly { kind: string; pos: Vec3like; size?: Vec3like; piece?: string; rotY?: number; scale?: number }[] | undefined,
   getHeight: (x: number, z: number) => number | undefined,
@@ -237,17 +277,8 @@ export function seatKits(
     // the spec itself moves with the piece, so sample its yaw) or the
     // pane's own half-extents.
     const k = s.scale ?? 1;
-    let reach = 0;
-    if (s.kind === 'kit') {
-      for (const h of KIT_HULLS[s.piece ?? ''] ?? []) {
-        reach = Math.max(reach,
-          (Math.abs(h.pos.x) + h.size.x / 2) * k,
-          (Math.abs(h.pos.z) + h.size.z / 2) * k);
-      }
-      if (reach === 0) {continue;} // unknown piece - nothing to seat
-    } else {
-      reach = Math.max(s.size?.x ?? 0, s.size?.z ?? 0) / 2;
-    }
+    const reach = s.kind === 'kit' ? kitReach(s.piece ?? '', k) : paneReach(s.size);
+    if (s.kind === 'kit' && reach === 0) {continue;} // unknown piece - nothing to seat
     const cos = dcos(s.rotY ?? 0), sin = dsin(s.rotY ?? 0);
     // Enterables with their own deck (genhouse's slab tops at +1m) seat
     // HIGH instead: base on the max sample so the floor clears terrain
@@ -256,18 +287,8 @@ export function seatKits(
     // precisely so the piece can seat PROUD - uphill footing buries into
     // the slope while the dome crown/pedestal deck stays fully exposed.
     // Center/min seating reads as a half-sunk dome.
-    const floored = s.piece === 'genhouse' || s.piece === 'gendome' || s.piece === 'katastand';
-    let min = Infinity, max = -Infinity;
-    // Center + the four footprint extremes. Five probes per piece is
-    // enough - terrain is a smooth heightfield, a knife-edge between
-    // corners can't exceed the corner samples by much.
-    for (const [ox, oz] of [[0, 0], [reach, 0], [-reach, 0], [0, reach], [0, -reach]] as const) {
-      const h = getHeight(s.pos.x + ox * cos + oz * sin,
-                          s.pos.z - ox * sin + oz * cos);
-      if (h === undefined) {continue;}
-      if (h < min) {min = h;}
-      if (h > max) {max = h;}
-    }
+    const floored = DECKED_PIECES.has(s.piece ?? '');
+    const { min, max } = probeRange(s.pos, cos, sin, reach, getHeight);
     if (min !== Infinity) {s.pos.y = floored ? max : min;}
   }
 }

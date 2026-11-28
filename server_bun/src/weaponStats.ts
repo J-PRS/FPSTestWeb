@@ -104,6 +104,20 @@ const distBand = (dist: number): string => {
 
 const FLUSH_MS = 60_000;
 
+/** Distance-band accumulation for one hit - h/d/k per band so a gun's
+ *  conversion reads against where it's actually fired. */
+function noteBand(r: { band?: { [band: string]: { h: number; d: number; k: number } } }, dist: number | undefined, damage: number, countedKill: boolean): void {
+  if (dist === undefined || !Number.isFinite(dist)) {return;}
+  const b = distBand(dist);
+  if (r.band === undefined) {r.band = {};}
+  const bands = r.band;
+  bands[b] ??= { h: 0, d: 0, k: 0 };
+  const bd = bands[b]!;
+  bd.h += 1;
+  bd.d += damage;
+  if (countedKill) {bd.k += 1;}
+}
+
 export class WeaponStats {
   private table: RoomTable = {};
   private deaths: { [mode: string]: { [cell: string]: number } } = {};
@@ -141,9 +155,29 @@ export class WeaponStats {
     return (m[key] ??= { hits: 0, hitsRaw: 0, damage: 0, kills: 0, shots: 0, conn: 0, botDamage: 0, botKills: 0, dist: {} });
   }
 
+  /** Pull-connection dedupe: one conn per shotId, per-hit when the
+   *  path carries no pull identity. Caps the nonce ledger - a long
+   *  server run mints ids forever; dropping the oldest quarter keeps
+   *  dedupe where it matters. */
+  private noteConn(mode: string, source: string, shotId: string | undefined, r: { conn: number }): void {
+    if (shotId === undefined) {
+      r.conn += 1; // no pull identity - per-hit IS per-pull for this path
+      return;
+    }
+    const sk = `${mode}|${source}|${shotId}`;
+    if (this.seen.has(sk)) {return;}
+    this.seen.add(sk);
+    r.conn += 1;
+    if (this.seen.size > 16_384) {
+      let n = 0;
+      for (const k of this.seen) { this.seen.delete(k); if ((n += 1) > 4096) {break;} }
+    }
+  }
+
   /** Feed one credited hit. `source` is `w<weaponType>` or a label for
    *  non-weapon damage ('Turret hit', 'Mine hit', 'environment'). */
-  record(mode: string, source: string, damage: number, killed: boolean, botShooter: boolean, dist?: number, shotId?: string, killKey?: string, victimId?: string): void {
+  record(mode: string, source: string, damage: number, killed: boolean, botShooter: boolean, opts?: { dist?: number; shotId?: string; killKey?: string; victimId?: string }): void {
+    const { dist, shotId, killKey, victimId } = opts ?? {};
     if (damage <= 0 || !this.modeOk(mode)) {return;}
     const r = this.row(mode, source);
 r.hitsRaw += 1;
@@ -155,20 +189,7 @@ r.hitsRaw += 1;
       if (vk !== undefined) {this.seen.add(vk);}
       r.hits += 1;
     }
-    if (shotId === undefined) {
-      r.conn += 1; // no pull identity - per-hit IS per-pull for this path
-    } else {
-      const sk = `${mode}|${source}|${shotId}`;
-      if (!this.seen.has(sk)) {
-        this.seen.add(sk);r.conn += 1;
-        // Cap the nonce ledger - a long server run mints ids forever;
-        // dropping the oldest quarter keeps dedupe where it matters.
-        if (this.seen.size > 16_384) {
-          let n = 0;
-          for (const k of this.seen) { this.seen.delete(k); if ((n += 1) > 4096) {break;} }
-        }
-      }
-    }
+    this.noteConn(mode, source, shotId, r);
     r.damage += damage;
     // One death = one kill: every pellet of a lethal burst volley reports
     // killed, so kills dedupe on the victim's life key (targetId|deaths).
@@ -181,13 +202,7 @@ r.hitsRaw += 1;
         r.kills += 1;
       }
     }
-    if (dist !== undefined && Number.isFinite(dist)) {
-      const b = distBand(dist);
-      const bands = (r.band ??= {});
-      bands[b] ??= { h: 0, d: 0, k: 0 };
-      const bd = bands[b]!;
-      bd.h += 1; bd.d += damage; if (countedKill) {bd.k += 1;}
-    }
+    noteBand(r, dist, damage, countedKill);
     if (botShooter) {
       r.botDamage += damage;
       if (countedKill) {r.botKills += 1;}

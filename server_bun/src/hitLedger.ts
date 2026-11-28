@@ -128,7 +128,7 @@ export class HitLedger {
     const tp = c.playerManager.getPlayer(targetId)?.position;
     const gap = sp && tp ? Math.hypot(tp.x - sp.x, tp.z - sp.z) : impactDist;
     const killVictim = killed ? c.playerManager.getPlayer(targetId) : undefined;
-    weaponStats.record(modeTag, src, damage, killed, shooterId.startsWith('BOT-'), gap, hit.shotId, killed ? `${targetId}|${killVictim?.deaths ?? 0}` : undefined, targetId);
+    weaponStats.record(modeTag, src, damage, killed, shooterId.startsWith('BOT-'), { dist: gap, shotId: hit.shotId, killKey: killed ? `${targetId}|${killVictim?.deaths ?? 0}` : undefined, victimId: targetId });
     const duelKey = `${shooterId}|${targetId}`;
     if (!killed) {this.noteNonLethal(c, targetId, duelKey); return;}
     this.noteLethal(c, shooterId, targetId, hit, duelKey, modeTag);
