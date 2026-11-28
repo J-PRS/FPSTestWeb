@@ -48,7 +48,7 @@ const BALL_LAB_COLORS = [0xFF_9A_3A, 0x5A_D0_FF, 0x6F_E3_A5, 0xD9_8A_FF];
 
 export const LAB_FLAT_FIELD: Heightfield = { size: 8, data: new Uint8Array(8 * 8), stride: 1 };
 
-export const LAB_SURFACE: MoveSurface = {
+const LAB_SURFACE: MoveSurface = {
   getHeight: (x, z): number => hmHeight(LAB_FLAT_FIELD, x, z),
   getNormal: (_x, _z, out) => { out.x = 0; out.y = 1; out.z = 0; return out; },
 };

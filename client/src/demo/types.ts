@@ -119,7 +119,7 @@ export enum TargetEventType {
 
 export const TARGETTYPE_CREATURE_BASE = 64;
 
-export const CREATURE_ID_FLAG = 0x80_00;
+const CREATURE_ID_FLAG = 0x80_00;
 
 // Derived from shared/species.ts key order - the wire-stable species
 // index. Adding a species row updates both ends; reordering SPECIES
@@ -164,7 +164,7 @@ export function isCreatureTargetType(targetType: number): boolean {
 
 export const TARGETTYPE_DEPLOY_BASE = 128;
 
-export const DEPLOY_ID_FLAG = 0x40_00;
+const DEPLOY_ID_FLAG = 0x40_00;
 
 // Derived from DEPLOY_KINDS (deployItems.ts key order) - the
 // wire-stable kind index; do not reorder shipped DEPLOY_ITEMS rows.
@@ -219,14 +219,14 @@ export const TARGETTYPE_MATCH = 241;
 
 export const MATCH_DEMO_ID = 0xE8_00;
 
-export const NODE_DEMO_ID_BASE = 0xD0_00; // |nodeId - netId nibble space
+const NODE_DEMO_ID_BASE = 0xD0_00; // |nodeId - netId nibble space
 export function nodeDemoId(nodeId: number): number {
   return NODE_DEMO_ID_BASE | (nodeId & 0xF_FF);
 }
 
 export const FLAG_DEMO_ID_BASE = 0xC0_00; // |teamIdx - one flag per team
 
-export const PICKUP_ID_FLAG = 0xE0_00;
+const PICKUP_ID_FLAG = 0xE0_00;
 
 // Ordered to match shared/pickups.ts - keep stable, ids land in the file.
 

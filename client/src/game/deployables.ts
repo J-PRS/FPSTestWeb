@@ -64,7 +64,7 @@ const LASH_PAIRS = 8; // max simultaneously snared bodies painted
 const _lashGeo = new THREE.CylinderGeometry(0.1, 0.34, 1, 7);
 _lashGeo.translate(0, 0.5, 0);
 const _lashMat = new THREE.MeshLambertMaterial({ color: 0x14_0E_18 });
-export const DEPLOY_DEFS: { kind: DeployKind; label: string; max: number }[] =
+const DEPLOY_DEFS: { kind: DeployKind; label: string; max: number }[] =
   DEPLOY_KINDS.map((kind): { kind: DeployKind; label: string; max: number; } => ({ kind, label: DEPLOY_ITEMS[kind].label.toUpperCase(), max: DEPLOY_MAX[kind] }));
 
 // Sentry mini-rockets live in deployRockets.ts - a real flying body with

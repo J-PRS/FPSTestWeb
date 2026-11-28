@@ -26,8 +26,8 @@ export const trimMat  = applyStructSurface(
 export const deckMat  = applyStructSurface(
   new THREE.MeshStandardMaterial({ color: 0x6D_70_78, roughness: 0.85, metalness: 0.25 }),
   { panel: 2.2, mottle: 0.13, grime: 0.3, dust: 0.5 });
-export const glowCyan = new THREE.MeshBasicMaterial({ color: 0x59_F2_FF });
-export const glowAmber = new THREE.MeshBasicMaterial({ color: 0xFF_B0_40 });
+const glowCyan = new THREE.MeshBasicMaterial({ color: 0x59_F2_FF });
+const glowAmber = new THREE.MeshBasicMaterial({ color: 0xFF_B0_40 });
 export const darkMat  = applyStructSurface(
   new THREE.MeshStandardMaterial({ color: 0x14_15_18, roughness: 0.9,  metalness: 0.2  }),
   { panel: 0,   mottle: 0.05, grime: 0.15, dust: 0.2 });

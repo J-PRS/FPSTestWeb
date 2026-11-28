@@ -16,7 +16,7 @@ import type { CombatDeps } from '../combat.js';
 export const _lgO = new THREE.Vector3();   // eye position - the honest ray
 export const _lgD = new THREE.Vector3();
 export const _lgHit = new THREE.Vector3();
-export const _lgBend = new THREE.Vector3(); // terrain-bounce corner, when bounced
+const _lgBend = new THREE.Vector3(); // terrain-bounce corner, when bounced
 const _lgD2 = new THREE.Vector3(); // bounce-pick scratch
 const _lgGhost = new THREE.Vector3(); // ghost-epoch victim position
 let _lgTransit = 0; // shooter transit - refreshed per trace call

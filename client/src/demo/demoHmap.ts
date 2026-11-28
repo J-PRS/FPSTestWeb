@@ -15,7 +15,7 @@ import type { DemoHeightmap } from './types.js';
 // 96² is the sweet spot measured on the real map set: ~1-2m rms error on
 // normal maps, ~4m on the most mountainous one - the "spirit of the
 // shot", not survey data.
-export const HMAP_GRID = 96;
+const HMAP_GRID = 96;
 
 /** Identity hash of the SOURCE field's full-res bytes - a playback-side
  *  match check never rebuilds the downsample, it compares fingerprints. */
@@ -70,7 +70,7 @@ export function hmapToField(hm: DemoHeightmap): Heightfield {
   return { size: hm.corr.grid, data, stride: 1, heightScale: hm.heightScale, worldScale: hm.worldScale };
 }
 
-export const HMAP_CORR_GRID = 192; // decode lattice for corrections
+const HMAP_CORR_GRID = 192; // decode lattice for corrections
 
 /** Bilinear upsample a u8 grid - the base the delta list edits. */
 export function upsampleGrid(src: Uint8Array, srcN: number, dstN: number): Uint8Array {

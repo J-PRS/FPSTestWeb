@@ -10,7 +10,7 @@ import { BALL_VARIANT_HEALTH, BALL_VARIANT_SCALE } from '../../../shared/ballSim
 
 // Writer half of the demo codec - record encoders + serialize(). The
 // reader lives in demoReader.ts; record sizes are shared from here.
-export const crcTable = ((): Uint32Array<ArrayBuffer> => {
+const crcTable = ((): Uint32Array<ArrayBuffer> => {
   const table = new Uint32Array(256);
   for (let i = 0; i < 256; i += 1) {
     let crc = i;

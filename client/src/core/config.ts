@@ -70,7 +70,6 @@ export const PLASMA_RATE = 0.28; // ~3.5 rps
 // Plasma gun - Quake-style rapid bolts, cadence just under chaingun
 export const PLASMAGUN_RATE = 0.13; // ~7.7 rps
 export const SPRINKLER_RATE = 0.11; // ~9/s stream - saturation over precision
-export const SPRINKLER_SPREAD = 0.05; // per-shot cone jitter (dir-offset units, flak-scale)
 export const RAILGUN_RATE = 1.5; // Quake railgun cadence
 export const SHOTGUN_RATE = 0.7; // pump cadence - punchy per shot, not spam
 export const CANNON_RATE = 1.1; // must match WEAPON_FIRE_INTERVAL_S[Cannon] - server cadence law
@@ -121,15 +120,8 @@ export const CRAWLER_SPAWN_INTERVAL = 4; // Seconds between spawn attempts
 export const CRAWLER_SPAWN_MIN = 40; // Spawn ring: min distance from player
 export const CRAWLER_SPAWN_MAX = 90;
 export const CRAWLER_RADIUS = 0.9;
-export const CRAWLER_HEALTH = 70; // damage points - a rocket (50+15 splash) one-shots, chaingun needs ~14 slugs
-export const CRAWLER_AGGRO_DIST = 70; // Chases inside this range
-export const CRAWLER_POUNCE_DIST = 25; // Ground inside this range → windup → pounce
 export const CRAWLER_WINDUP = 0.35; // Crouch telegraph before pounce (s)
-export const CRAWLER_HOP_SPEED = 10; // Chase hop horizontal speed
-export const CRAWLER_HOP_UP = 5; // Hop vertical kick
-export const CRAWLER_POUNCE_SPEED = 30; // Pounce horizontal speed
 export const CRAWLER_POUNCE_DAMAGE = 25; // Server-authoritative self-damage on pounce hit
-export const CRAWLER_STUN = 0.5; // Blast knockback suppresses hopping this long
 
 // Scarabs - cannon fodder. Spawn in packs, skitter fast, weak nibble.
 // Everything about them is small except the count - they exist to be
@@ -140,10 +132,6 @@ export const SCARAB_SPAWN_MAX = 85;
 export const SCARAB_PACK_MIN = 4;         // spawn cluster size
 export const SCARAB_PACK_MAX = 7;
 export const SCARAB_RADIUS = 0.55;
-export const SCARAB_HEALTH = 20;          // one chaingun burst, a rocket takes the whole pack
-export const SCARAB_SPEED = 12;         // fast ground skitter - they close distance NOW
-export const SCARAB_ZIGZAG = 5;         // lateral weave amplitude (m/s) - hard to track
-export const SCARAB_AGGRO_DIST = 90;    // pack descends from far
 // Player-favor reach: every creature contact trigger uses the visual
 // distance × this. Enemy melee landing at exactly its apparent reach reads
 // as unfair; landing at 85% of it produces "oh I dodged that" moments -
@@ -155,7 +143,6 @@ export const SCARAB_BITE_DIST = 1.4;      // contact nibble reach
 export const SCARAB_BITE_DAMAGE = 4;      // chip damage - dangerous ONLY in a swarm
 export const SCARAB_BITE_FORCE = 3;
 export const SCARAB_BITE_CD = 0.7;
-export const SCARAB_STUN = 0.3;
 
 // Grubs - the most mundane thing alive: slow fat maggots that inch
 // toward you and pop. Walking piñatas - the nuggets are the point.
@@ -179,15 +166,7 @@ export const SNAKE_SPAWN_INTERVAL = 9;
 export const SNAKE_SPAWN_MIN = 30;
 export const SNAKE_SPAWN_MAX = 60;
 export const SNAKE_RADIUS = 0.85;
-export const SNAKE_HEALTH = 45;
 export const SNAKE_SPEED = 6.5;           // weaves in FAST
-export const SNAKE_AGGRO_DIST = 70;
-export const SNAKE_STRIKE_DIST = 5.5;     // coil trigger (3D)
-export const SNAKE_STRIKE_CD = 2.2;
-export const SNAKE_WINDUP = 0.45;         // telegraph - dodge window
-export const SNAKE_LUNGE_SPEED = 14;
-export const SNAKE_LEAP_GRAV = GRAVITY; // leap arc pays world gravity - derives, never copies
-export const SNAKE_LEAP_OVERSHOOT = 3.5;  // aim past the target - flies THROUGH
 export const SNAKE_BITE_DIST = 2.4;       // lunge contact (3D)
 export const SNAKE_BITE_DAMAGE = 14;
 export const SNAKE_BITE_FORCE = 9;
@@ -201,22 +180,11 @@ export const GNAT_SPAWN_MAX = 80;
 export const GNAT_CLOUD_MIN = 5;          // swarm size per spawn
 export const GNAT_CLOUD_MAX = 9;
 export const GNAT_RADIUS = 0.3;
-export const GNAT_HEALTH = 8;             // a single chaingun slug pops one
-export const GNAT_SPEED = 13;           // cruise speed around the cloud
-export const GNAT_DART_SPEED = 24;      // nip dart - quick in-and-out
-export const GNAT_ORBIT_R = 5;          // cloud radius around its center
 export const GNAT_ORBIT_ALT = 4;        // cloud hovers above the player
 export const GNAT_NIP_DIST = 1.3;         // nip contact range
 export const GNAT_NIP_DAMAGE = 3;         // mosquito-tier - insult, not injury
 export const GNAT_NIP_FORCE = 2;
-export const GNAT_NIP_CD = 2.2;           // per-gnat cooldown between darts
-export const GNAT_FLOCK_CD = 0.7;         // min spacing between ANY two darts
-export const GNAT_STUN = 0.3;
 
-// Turretter - plants as a turret, lobs itself at the player on a perfect
-// ballistic arc when they get far. Inert in flight: the hop IS the
-// shoot-it window.
-export const TURRET_MAX = 3;
 // Turretter creature params - NOT the sentry deployable (that range/damage
 // lives in shared/deployItems.ts as DEPLOY_ITEMS.turret.*).
 export const TURRET_SPAWN_INTERVAL = 12; // spawn attempts are slow - they're persistent threats
@@ -239,9 +207,6 @@ export const ROLLER_SPAWN_INTERVAL = 8;
 export const ROLLER_SPAWN_MIN = 50;
 export const ROLLER_SPAWN_MAX = 110;
 export const ROLLER_RADIUS = 1.6;        // decently big
-export const ROLLER_HEALTH = 200;
-export const ROLLER_ACCEL = 14;        // m/s² steering toward the player
-export const ROLLER_TOPSPEED = 26;     // downhill it can exceed via gravity
 export const ROLLER_HIT_DAMAGE = 18;
 export const ROLLER_HIT_FORCE = 22;      // shove on contact
 
@@ -310,14 +275,9 @@ export const MINE_LIFE = 45;          // seconds before it fizzle-pops
 
 // Banelings - rolling suicide bombs birthed by the Overlord (was: Overlord)
 export const BANELING_RADIUS = 0.7;      // small - an exploding sac, not a boulder
-export const BANELING_HEALTH = 15;       // pops to a couple of hits
-export const BANELING_ACCEL = 22;      // zippy homing
-export const BANELING_TOPSPEED = 20;
 export const BANELING_FUSE_DIST = 2.6;   // proximity fuse
-export const BANELING_BLAST_RADIUS = 5;
 export const BANELING_DAMAGE_MAX = 18;   // at zero distance
 export const BANELING_KNOCKBACK = 14;
-export const BANELING_LIFE = 25;       // self-detonates eventually
 
 // Totem - peak-seeking sniper obelisk. Blinks to local high ground, charges
 // a visible aim-beam, fires a fast flat bolt. Relocates when crowded,
@@ -326,15 +286,7 @@ export const TOTEM_SPAWN_INTERVAL = 18; // rare - a persistent ranged threat
 export const TOTEM_SPAWN_MIN = 50;
 export const TOTEM_SPAWN_MAX = 95;    // inside readable fog distance
 export const TOTEM_RADIUS = 1;
-export const TOTEM_HEALTH = 200;
-export const TOTEM_RANGE = 105;       // engages inside the fog line - sniping from beyond it reads as invisible cheating
-export const TOTEM_MIN_RANGE = 22;    // player closer than this → blink away
-export const TOTEM_REFIRE = 2.6;        // seconds between shots
 export const TOTEM_BOLT_DAMAGE = 15;
-export const TOTEM_CHARGE = 0.65;       // aim-beam telegraph - dodgeable, not free
-export const TOTEM_RELOCATE_HOPS = 3;   // shots fired before seeking a new perch
-export const TOTEM_PEAK_RADIUS = 45;  // how far it samples terrain for peaks
-export const TOTEM_PEAK_MIN_GAIN = 3; // min height gain to count as "better perch"
 export const TOTEM_MATERIALIZE = 0.7;   // post-blink vulnerable window
 
 // Uber totem - the elite sniper. Bigger, tankier, slower to fire, but it
@@ -347,11 +299,7 @@ export const UBER_TOTEM_MAX = 1;          // one at a time - it's a named threat
 // the base species, they just occasionally show up instead.
 export const UBER_CHANCE = 0.07;          // ~1 in 14 ambient spawns is an uber
 export const UBER_TOTEM_RADIUS = 1.8;     // nearly double the obelisk
-export const UBER_TOTEM_HEALTH = 500;
-export const UBER_TOTEM_REFIRE = 4.5;     // slow, deliberate, devastating
-export const UBER_TOTEM_CHARGE = 1;     // long telegraph - your juke window
 export const UBER_TOTEM_BOLT_DAMAGE = 30;
-export const UBER_TOTEM_HIT_RADIUS = 1.5; // beam catch envelope vs 1.7²≈1.3 normal
 export const UBER_TOTEM_BEAM_WIDTH = 1.2; // fat red telegraph - reads "death ray"
 
 // Rakk - the cliff-racer. Soars overhead in lazy circles, folds its wings,
@@ -361,19 +309,10 @@ export const RAKK_SPAWN_INTERVAL = 9;
 export const RAKK_SPAWN_MIN = 40;
 export const RAKK_SPAWN_MAX = 80;
 export const RAKK_RADIUS = 1.1;
-export const RAKK_HEALTH = 100;
 export const RAKK_ORBIT_ALT = 22;     // cruise height above terrain
-export const RAKK_ORBIT_R = 25;       // circling radius around the player
-export const RAKK_SPEED = 18;         // soar speed
-export const RAKK_ACCEL = 18;
-export const RAKK_DIVE_CD_MIN = 3;    // seconds between dive opportunities
-export const RAKK_DIVE_CD_MAX = 7;
-export const RAKK_DIVE_SPEED = 40;    // fold-and-scream speed
 export const RAKK_CLAW_DIST = 2.2;      // pass-through contact range
 export const RAKK_CLAW_DAMAGE = 12;
 export const RAKK_CLAW_FORCE = 10;      // shove on hit
-export const RAKK_CLIMB_T = 2.2;        // the slow vulnerable climb-out
-export const RAKK_STUN = 0.5;
 
 // Buzzard - server-owned species (shared/species.ts 'buzzard', family
 // 'fly'): the ambient kettle made a real hazard. Map `creatures` pops

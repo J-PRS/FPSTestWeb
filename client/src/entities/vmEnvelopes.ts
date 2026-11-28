@@ -27,7 +27,7 @@ export const SIDEARM_DRAW_TIME = SWITCH_LOWER_TIME + SWITCH_RAISE_TIME;
 const THRUST_IN = 0.1;   // reach extension
 const THRUST_HOLD = 0.07; // full extension - the zap lands here
 const THRUST_OUT = 0.26; // retract
-export const THRUST_TOTAL = THRUST_IN + THRUST_HOLD + THRUST_OUT;
+const THRUST_TOTAL = THRUST_IN + THRUST_HOLD + THRUST_OUT;
 
 // Warhammer swing. The HANDLE leads: the grip sweeps right→left across
 // the frame, the head DRAGS behind it (overlapping action - the base of

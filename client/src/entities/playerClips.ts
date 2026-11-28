@@ -40,7 +40,7 @@ export const ANIM_NAMES: Record<AnimationState, [ual: string, fallback: string]>
 // Quaternius Knight_Male (CC0) - real-proportioned heavy silhouette on
 // the same bone names as the robot. Native clips, no retarget; the Roll
 // tuck doubles as the ski pose.
-export const KNIGHT_ANIMS: Record<AnimationState, string> = {
+const KNIGHT_ANIMS: Record<AnimationState, string> = {
   'idle': 'Idle', 'walk': 'Walk', 'run': 'Run',
   'jump': 'Jump', 'death': 'Death', 'ski': 'Roll',
   'jet': 'Jump', 'hit': 'RecieveHit', 'shoot': 'Shoot_OneHanded',
@@ -466,7 +466,7 @@ export const ONESHOT_CLIPS = new Set(['No', 'Punch', 'UAL_Pistol_Shoot', 'UAL_Hi
 // mannequin itself uses for ski. Mannequin's own specials live here too
 // (armed idle, crouch-tuck ski) - overrides and specials were the same
 // concept on two code paths.
-export const VARIANT_CLIP_OVERRIDES: Record<string, Partial<Record<AnimationState, string | string[]>>> = {
+const VARIANT_CLIP_OVERRIDES: Record<string, Partial<Record<AnimationState, string | string[]>>> = {
   cybersoldier: {
     ski: 'UAL_Crouch_Fwd_Loop',
     // Same armed stance as the mannequin - his mannequin-source bake

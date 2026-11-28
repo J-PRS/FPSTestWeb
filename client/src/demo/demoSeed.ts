@@ -17,7 +17,6 @@ export function getRunSeed(): number { return runSeed; }
 // landed in time, else the run is unranked local mint. The challenge
 // JSON itself rides along for the submit step (?chal=).
 let challenge: Challenge | null = null;
-export const setChallenge = (c: Challenge | null): void => { challenge = c; };
 export const getChallenge = (): Challenge | null => challenge;
 
 export function fetchChallenge(httpUrl: string): Promise<void> {

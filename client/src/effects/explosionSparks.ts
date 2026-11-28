@@ -9,7 +9,7 @@ import { markProbe } from '../core/fxDiag.js';
 // explosion.ts; owns the spark data, the shared position/color buffers,
 // and the per-frame trail write.
 
-export const SPARK_TRAIL = 8; // max trail points per spark
+const SPARK_TRAIL = 8; // max trail points per spark
 // Trail polyline → segment pairs: SPARK_TRAIL points make TRAIL-1
 // segments = 14 verts = 42 floats per spark in the shared buffer.
 const SPARK_FLOATS = (SPARK_TRAIL - 1) * 2 * 3;
