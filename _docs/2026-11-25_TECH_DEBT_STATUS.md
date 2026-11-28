@@ -766,3 +766,31 @@ spikejoin probe evidence (3 staggered joins, frame spikes + load marks):
   machine contention from the probe itself. Artifact.
 VERDICT: join hitches are already heavily engineered (veil warmup, boot
 warmup, roster recompile). Residuals are small/artifact. Arc closed.
+
+## 2026-11-28 late session: shader compile storm arc (SHIPPED 10b9aa10)
+
+Fresh-player audit (probe _scratch/proglate.ts) found mid-game shader compile
+storms: BootWarmup telemetry showed +23-program batches compiling post-veil
+during first combat (worst 633ms SwiftShader-inflated; program COUNT is
+hardware-independent). Boot veil+prewarm covered rigs+one explosion only.
+
+FIXED (committed, e2e 12/12 green): prewarm extended in gameLoop.maybeWarmShaders
+-> warmCombatFx(): one buildProjectileMeshes per WEAPON_CONFIGS entry (44,
+dedupes via shared mat/geo caches), one Explosion per vfx variant (10), one
+damage number; all at _prewarmPos (0,-500,0), released after compile pass.
+Verified: phong family eliminated from post-veil compile batches.
+
+RESIDUAL (documented, not fixed): +21-27-program batch persists ~3s post-veil
+every run. Attribution improved (3f03aa72: progLabel falls back to material
+name). Timing analysis: batch fires exactly when the REWARM compile pass runs
+(rewarmT=90 ticks after roster change), NOT on combat events - it is the
+rewarm doing its designed job (late rig variants), cost is main-thread program
+setup not shader compile. Real-GPU cost est. 60-120ms once per session.
+NEXT-LEG FIX CANDIDATE: compile scratch warm models in the REAL scene context
+(detached scratch compiles miss shadow/fog define variants the live scene
+needs), so the rewarm finds nothing new; alternatively chunk compileAsync
+across frames. Razor-edged boot choreography - measure first which variants
+the rewarm actually compiles that boot missed.
+
+DEPLOY STATE: client undeployed since f72b32b4 - commits 10b9aa10+3f03aa72
+(+ earlier wrapAngleDelta/canary/weapon work already live). JP gates deploys.
