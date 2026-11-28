@@ -387,6 +387,22 @@ export function pickRepair(b: BotBrain, ctx: BrainCtx, pos: BotVec, fearing: boo
     return ctx.repair.key;
   }
 
+/** Mend window: hurt and unpressured - and while FLEEING: a retreat is
+ *  exactly when a Tribes player channels, so fearing counts as the
+ *  unpressured window even though the hunt is technically still live. */
+const wantsMend = (hurt: boolean, fighting: boolean, fearing: boolean, energy: number, has: boolean): boolean =>
+  hurt && (!fighting || fearing) && energy >= ENERGY.mendCost + 10 && has;
+
+/** Shield window: planted in a real fight while the tank can carry the
+ *  drain - the bubble eats the same tank jets burn AND zeroes recharge. */
+const wantsShield = (fighting: boolean, planted: boolean, energy: number, has: boolean): boolean =>
+  fighting && planted && energy >= ENERGY.shieldCost + 15 && has;
+
+/** Cloak window: infiltrating while unpressured (or fleeing - the pest
+ *  survives by breaking contact, not trading) with the tank to hold it. */
+const wantsCloak = (infiltrating: boolean, fighting: boolean, fearing: boolean, energy: number, has: boolean): boolean =>
+  infiltrating && (!fighting || fearing) && energy >= ENERGY.cloakCost + 15 && has;
+
   /** Toggle-skill intent - the STATUS bits a legal client claims. Mend
    *  wins when hurt and unpressured - and while FLEEING: a retreat is
    *  exactly when a Tribes player channels, so fearing counts as the
@@ -413,16 +429,16 @@ export function statusIntent(b: BotBrain, ctx: BrainCtx, fearing: boolean): numb
     // read so nothing regresses on un-declared seats.
     const has = (s: string): boolean => ctx.skill === undefined || ctx.skill === s;
     let status = 0;
-    if (hurt && (!fighting || fearing) && ctx.energy >= ENERGY.mendCost + 10 && has('medkit')) {status |= STATUS.MEND;}
-    // REVERTED: SHIELD for committed runners inside 200m of the objective - 
+    if (wantsMend(hurt, fighting, fearing, ctx.energy, has('medkit'))) {status |= STATUS.MEND;}
+    // REVERTED: SHIELD for committed runners inside 200m of the objective -
     // same-seed soak identical (5g/2c, eHp 44->42). The ring kill window is
     // crossfire volume, not a tank problem; shields already fire once the
     // hunt flags 'fighting' inside the ring anyway.
-    else if (fighting && planted && ctx.energy >= ENERGY.shieldCost + 15 && has('shield')) {status |= STATUS.SHIELD;}
+    else if (wantsShield(fighting, planted, ctx.energy, has('shield'))) {status |= STATUS.SHIELD;}
     // Infiltration cloak: pressing an enemy stand unseen beats shielding
     // through it. A WOUNDED infiltrator slips the veil back on while
     // retreating - the pest survives by breaking contact, not trading.
-    if (ctx.infiltrating && (!fighting || fearing) && ctx.energy >= ENERGY.cloakCost + 15 && has('cloak')) {status |= STATUS.CLOAK;}
+    if (wantsCloak(ctx.infiltrating === true, fighting, fearing, ctx.energy, has('cloak'))) {status |= STATUS.CLOAK;}
     return status;
   }
 

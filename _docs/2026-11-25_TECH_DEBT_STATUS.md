@@ -447,3 +447,34 @@ Value-per-hour note: these are all authority netcode + bot brain bosses,
 2-4h each at the careful extraction pace. The ratchet already guards the
 movement core, ball sim, weapon picks, attack funnel, pathing graph, and
 the fleet matchmaker.
+
+## 2026-11-28 late leg - census 110 -> ~78, six more files locked
+
+Locked this leg (all suite-green, pure extractions):
+- projContact/server.ts/botEscape/SessionManager (35a389ee) - server.ts
+  tryServe promise chain became plain async/await.
+- terrainSweep (81e8cd13) - sweep endpoints became a/b point objects.
+- hitLedger (81e8cd13) - noteSurvivor/noteLethal extraction; the hit
+  funnel reads as gates -> telemetry -> survivor-or-kill.
+- solidWorld (5f5e6ce1) - pieceTop/segDomeT/segBoxT/domeShove module
+  extraction. The collision-resolution core is hook-guarded.
+- botBrain (5f5e6ce1) - findBreach extraction; pickSkill documented
+  waiver (flat per-skill dispatch, same class as rosterFuzz).
+- botTaunts - hand-split DONE: 27 string tables moved to leaf
+  botTauntLines.ts, zero refs into logic (the earlier mechanical
+  corruption was a script artifact, not a coupling).
+- botDisposition statusIntent cleared - wantsMend/wantsShield/wantsCloak
+  module predicates. pickDest (88 complexity / 151 lines) remains -
+  the bot goal-selection megafunction, densest soak-tuned heuristic
+  chain in the shared sims, est. 1-2h careful decomposition.
+- botMoves partial committed 21702df4: probeRise/grabOrbit extracted;
+  the extraction SURFACED hints' true complexity (oxlint 160) that the
+  max-lines reporting had masked. hints needs decomposition into named
+  predicates - est. 2-3h, highest care (movement brain).
+
+Remaining shape unchanged: wire codec (9), botMpcSearch (9),
+ServerBots (5, tick 77 worst), MessageHandler (5), botHunt (4),
+weaponStats (4), RoomProjectiles (6), CombatHandler (3), roomSwitch/
+moveJudge/combatBlast/botSteer/structKits/mapSpec/botLines (2-3 each),
+botMpc drive 43, deployTicks+RoomDeployables import cycles, RtcServer
+PARKED. All multi-extraction bosses, no mechanical wins anywhere.
