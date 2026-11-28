@@ -130,9 +130,21 @@ export async function launchClient(clientUrl: string, opts: LaunchOpts = {}): Pr
   });
   page.on('console', (m) => {
     if (m.type() !== 'error' && m.type() !== 'warn') return;
-    const t = m.text();
-    if (t.includes('WebSocket closed without opened') || t.includes('THREE.WebGLRenderer: Context Lost')) return;
-    console.error(`[console.${m.type()}]`, t.slice(0, 600));
+    void (async (): Promise<void> => {
+      let t = m.text();
+      // Structured logs (perf dump et al) arrive as JSHandles - text()
+      // prints them '[object Object]'. Unpack when that's all we got.
+      if (t.includes('[object Object]')) {
+        try {
+          const parts = await Promise.all(m.args().map(async (a) => {
+            try { return JSON.stringify(await a.jsonValue()); } catch { return String(a); }
+          }));
+          t = parts.join(' ');
+        } catch { /* keep text */ }
+      }
+      if (t.includes('WebSocket closed without opened') || t.includes('THREE.WebGLRenderer: Context Lost')) return;
+      console.error(`[console.${m.type()}]`, t.slice(0, 1600));
+    })();
   });
   await page.goto(clientUrl, { waitUntil: 'domcontentloaded' });
   // Headed windows open behind whatever's on screen; an occluded page
