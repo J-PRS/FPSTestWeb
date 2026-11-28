@@ -1552,45 +1552,84 @@ function interiorBumps(list: InteriorSpec[]): TerrainBump[] {
 }
 
 /** Split a multi-material interior hull into per-canonical-material
- *  index ranges and push the pieces into the merge buckets, so a 20-slot
- *  hull costs its ~4 real materials' worth of draws instead of one per
- *  group. Pieces share the baked clone's attribute arrays - merging copies
- *  the data out, so the sharing never reaches the gpu. Returns false for
- *  geometry the split can't handle (non-indexed or ungrouped) so the
- *  caller keeps the mesh whole. */
+ *  pieces and push them into the merge buckets, so a 20-40-slot hull
+ *  costs its few real materials' worth of draws instead of one per
+ *  group. DIF interiors ship non-indexed: vertex spans copy out into
+ *  compacted arrays per material. Indexed geometry shares the baked
+ *  attributes and only rebuilds the index. Returns false for ungrouped
+ *  geometry so the caller keeps the mesh whole. */
 function splitMultiMaterial(
   mesh: THREE.Mesh,
   mats: THREE.Material[],
   buckets: Map<string, { mat: THREE.Material; geos: THREE.BufferGeometry[] }>,
 ): boolean {
   const geo0 = mesh.geometry;
-  if (!geo0.index || geo0.groups.length === 0) {return false;}
+  if (geo0.groups.length === 0) {return false;}
   const baked = geo0.clone().applyMatrix4(mesh.matrixWorld);
-  const idxSrc = baked.index!.array;
   const em = mesh.matrixWorld.elements;
   const mcell = `${Math.trunc(em[12]! / 2048)},${Math.trunc(em[14]! / 2048)}`;
   const attrLayout = Object.keys(geo0.attributes).toSorted().join(',');
-  const splits = new Map<string, { canon: { key: string; mat: THREE.Material }; indices: number[] }>();
+  const splits = new Map<string, { canon: { key: string; mat: THREE.Material }; spans: { start: number; count: number }[] }>();
   for (const g of geo0.groups) {
     const mat = mats[g.materialIndex ?? 0];
     if (!mat) {continue;}
     const canon = canonInteriorMat(mat);
-    const s = splits.get(canon.key) ?? { canon, indices: [] };
-    for (let k = 0; k < g.count; k += 1) {s.indices.push(idxSrc[g.start + k]!);}
+    const s = splits.get(canon.key) ?? { canon, spans: [] };
+    s.spans.push({ start: g.start, count: g.count });
     splits.set(canon.key, s);
   }
   if (splits.size === 0) {return false;}
-  const IndexCtor = idxSrc.constructor as new (arr: number[]) => typeof idxSrc;
-  for (const s of splits.values()) {
-    const sub = new THREE.BufferGeometry();
-    for (const [aname, attr] of Object.entries(baked.attributes)) {sub.setAttribute(aname, attr);}
-    sub.setIndex(new THREE.BufferAttribute(new IndexCtor(s.indices), 1));
-    const sig = `${s.canon.key}|${attrLayout}|i|${mcell}`;
-    const b = buckets.get(sig) ?? { mat: s.canon.mat, geos: [] };
+  const push = (sub: THREE.BufferGeometry, canon: { key: string; mat: THREE.Material }, ikey: string): void => {
+    const sig = `${canon.key}|${attrLayout}|${ikey}|${mcell}`;
+    const b = buckets.get(sig) ?? { mat: canon.mat, geos: [] };
     b.geos.push(sub);
     buckets.set(sig, b);
+  };
+  const idxSrc = baked.index ? baked.index.array : null;
+  for (const s of splits.values()) {
+    const sub = new THREE.BufferGeometry();
+    if (idxSrc) {
+      for (const [aname, attr] of Object.entries(baked.attributes)) {sub.setAttribute(aname, attr);}
+      const IndexCtor = idxSrc.constructor as new (arr: number[]) => NonNullable<typeof idxSrc>;
+      const indices: number[] = [];
+      for (const span of s.spans) {
+        for (let k = 0; k < span.count; k += 1) {indices.push(idxSrc[span.start + k]!);}
+      }
+      sub.setIndex(new THREE.BufferAttribute(new IndexCtor(indices), 1));
+    } else {
+      copyVertexSpans(baked, sub, s.spans);
+    }
+    push(sub, s.canon, idxSrc ? 'i' : 'n');
   }
   return true;
+}
+
+/** Copy non-indexed vertex spans into compacted per-attribute arrays on
+ *  `dst`. Component-wise reads survive interleaved attributes; output is
+ *  plain non-interleaved float data in the source array type. */
+function copyVertexSpans(
+  src: THREE.BufferGeometry,
+  dst: THREE.BufferGeometry,
+  spans: { start: number; count: number }[],
+): void {
+  let total = 0;
+  for (const sp of spans) {total += sp.count;}
+  for (const [name, attr] of Object.entries(src.attributes)) {
+    const size = attr.itemSize;
+    const ArrType = (attr.array ? attr.array.constructor : Float32Array) as new (n: number) => Float32Array;
+    const out = new ArrType(total * size);
+    let o = 0;
+    for (const span of spans) {
+      for (let v = 0; v < span.count; v += 1) {
+        const vi = span.start + v;
+        out[o] = attr.getX(vi); o += 1;
+        if (size > 1) {out[o] = attr.getY(vi); o += 1;}
+        if (size > 2) {out[o] = attr.getZ(vi); o += 1;}
+        if (size > 3) {out[o] = attr.getW(vi); o += 1;}
+      }
+    }
+    dst.setAttribute(name, new THREE.BufferAttribute(out, size, attr.normalized));
+  }
 }
 
 export async function applyInteriors(ctx: NetCtx, list: InteriorSpec[] | undefined): Promise<void> {
