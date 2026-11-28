@@ -272,7 +272,8 @@ export function jitter01(seed: number): [number, number] {
  *  one implementation so server spawn and prediction can't drift. */
 export function coneDir(dir: { x: number; y: number; z: number }, angle: number, radius: number): { x: number; y: number; z: number } {
   // right = dir × (0,1,0)
-  let rx = -dir.z, ry = 0, rz = dir.x;
+  let rx = -dir.z, rz = dir.x;
+  const ry = 0;
   const rl = dhypot3(rx, ry, rz);
   if (rl < 1e-8) { rx = 1; } else { rx /= rl; rz /= rl; }
   // up = right × dir (unit by construction)

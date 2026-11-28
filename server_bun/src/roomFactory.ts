@@ -87,35 +87,38 @@ export class RoomFactory {
     // spawn against groundAt()=0 (no field) - an authored anchor y under
     // the real surface. Joins wait out the load (ms) instead.
     room.terrainReady = target;
-    target.then((f): void => {
-      if (!f || this.host.rooms.get(roomName) !== room) {return;}
-      room.field = f;
-      room.ballSim.attachField(f);
-      room.moveSim.attachField(f, (pid) => room.players.getPlayer(pid)?.position);
-      room.projectiles.attachField(f);
-      // Creatures sweep the same field - without this their step()
-      // early-returns forever on spec.terrain rooms (the GameServer
-      // default-field fallback only covers rooms with no spec terrain).
-      room.creatureSim.attachField(f);
-      // Flag homes were snapped in the ctor against whatever field the
-      // host had then (often null) - re-snap now that the real one is in.
-      room.refreshFlagHomes();
-      // Join seats picked pre-field kept authored anchor y - buried.
-      // Lift them now; the alternative is every first-joiner paying a
-      // 40m+ correction snap on a terrain map.
-      room.unburySeats();
-      logger.info('Room terrain attached', { room: roomName, terrain: spec.terrain ?? 'default' });
-    return; }).catch((error): void => {
-      // Room stays up on the null field rather than crashing the boot -
-      // without this log a bad terrain file reads as invisible terrain.
-      logger.warn('Room terrain load failed - running without heightfield', { room: roomName, error });
-    }).finally((): void => {
-      // Deferred bot seats - populated here (still ahead of deferred
-      // human joins, which hook the same promise later) or on a failed
-      // load, where groundAt=0 reproduces the old authored-anchor seat.
-      room.populateDeferredBots();
-      if (room.terrainReady === target) {room.terrainReady = null;}
-    });
+    void (async (): Promise<void> => {
+      try {
+        const f = await target;
+        if (!f || this.host.rooms.get(roomName) !== room) {return;}
+        room.field = f;
+        room.ballSim.attachField(f);
+        room.moveSim.attachField(f, (pid) => room.players.getPlayer(pid)?.position);
+        room.projectiles.attachField(f);
+        // Creatures sweep the same field - without this their step()
+        // early-returns forever on spec.terrain rooms (the GameServer
+        // default-field fallback only covers rooms with no spec terrain).
+        room.creatureSim.attachField(f);
+        // Flag homes were snapped in the ctor against whatever field the
+        // host had then (often null) - re-snap now that the real one is in.
+        room.refreshFlagHomes();
+        // Join seats picked pre-field kept authored anchor y - buried.
+        // Lift them now; the alternative is every first-joiner paying a
+        // 40m+ correction snap on a terrain map.
+        room.unburySeats();
+        logger.info('Room terrain attached', { room: roomName, terrain: spec.terrain ?? 'default' });
+      } catch (error) {
+        // Room stays up on the null field rather than crashing the boot -
+        // without this log a bad terrain file reads as invisible terrain.
+        logger.warn('Room terrain load failed - running without heightfield', { room: roomName, error });
+      } finally {
+        // Deferred bot seats - populated here (still ahead of deferred
+        // human joins, which hook the same promise later) or on a failed
+        // load, where groundAt=0 reproduces the old authored-anchor seat.
+        room.populateDeferredBots();
+        if (room.terrainReady === target) {room.terrainReady = null;}
+      }
+    })();
   }
 
   /** Resolve-or-create a room. Joins may name any room; 'default' is the
