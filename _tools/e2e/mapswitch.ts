@@ -46,8 +46,8 @@ function hopExpr(room: string): string {
     // A hop that fires while the socket is mid-reconnect returns false and
     // never leaves the client - the whole wait then measures nothing. Retry
     // the send once after a beat instead of scoring a phantom timeout.
-    let sent = t.networkManager.switchRoom(${JSON.stringify(room)});
-    if (!sent) { await new Promise((r) => setTimeout(r, 2000)); sent = t.networkManager.switchRoom(${JSON.stringify(room)}); }
+    let sent = t.networkManager.switchRoom({ room: ${JSON.stringify(room)} });
+    if (!sent) { await new Promise((r) => setTimeout(r, 2000)); sent = t.networkManager.switchRoom({ room: ${JSON.stringify(room)} }); }
     let timedOut = false;
     await Promise.race([
       applied,

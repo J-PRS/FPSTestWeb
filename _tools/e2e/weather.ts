@@ -84,7 +84,7 @@ function hopExpr(room: string): string {
         res();
       };
     });
-    t.networkManager.switchRoom(${JSON.stringify(room)});
+    t.networkManager.switchRoom({ room: ${JSON.stringify(room)} });
     await Promise.race([applied, new Promise((r) => setTimeout(r, 15000))]);
     await new Promise((r) => setTimeout(r, 2500));
     const sky = t.scene.getObjectByName('__sky');
