@@ -33,6 +33,32 @@ import { wallNow } from './wallClock.ts';
 /** weaponType is a claim the cadence law and belt costs key off - an
  *  out-of-table index skips every per-weapon gate while getWeaponStats
  *  silently defaults to BoltLauncher. Unknown ids are malformed, period. */
+/** Held-input piggyback validation - optional on volatile frames,
+ *  dropped silently when malformed (a cheat mangling it must not kill
+ *  the position frame it rides). */
+function validInputField(raw: unknown): { forward: number; right: number; jump: number; ski: number; jet: number } | undefined {
+  if (typeof raw !== 'object' || raw === null) {return undefined;}
+  const i = raw as Record<string, unknown>;
+  if (isFiniteNumber(i.forward) && isFiniteNumber(i.right) && isFiniteNumber(i.jump) && isFiniteNumber(i.ski)) {
+    return { forward: i.forward, right: i.right, jump: i.jump, ski: i.ski, jet: isFiniteNumber(i.jet) ? i.jet : 0 };
+  }
+  return undefined;
+}
+
+/** Drawn-ghost report validation - {wid, xyz}; malformed drops just the
+ *  field, never the frame. The magnitude cap is the wire-honesty bound:
+ *  a ghost report past 8192m is a lie about the map, not a lag spike. */
+function validAimField(raw: unknown): { wid: number; x: number; y: number; z: number } | undefined {
+  if (typeof raw !== 'object' || raw === null) {return undefined;}
+  const a = raw as Record<string, unknown>;
+  if (isFiniteNumber(a.wid) && a.wid >= 0 && a.wid <= 0xFF_FF
+      && isFiniteNumber(a.x) && isFiniteNumber(a.y) && isFiniteNumber(a.z)
+      && (a.x * a.x + a.y * a.y + a.z * a.z) <= 8192 * 8192) {
+    return { wid: a.wid, x: a.x, y: a.y, z: a.z };
+  }
+  return undefined;
+}
+
 const optWeaponType = (v: unknown): { ok: boolean; v?: number } => {
   if (v === undefined) {return { ok: true };}
   if (Number.isInteger(v) && (v as number) in WEAPONS) {return { ok: true, v: v as number };}
@@ -126,25 +152,9 @@ export const WIRE: { [K in ClientMessage['type']]?: WireEntry<K> } = {
       const ping = isFiniteNumber(obj.ping) ? obj.ping : undefined;
       // Held input piggybacks on volatile frames - optional, validated
       // like inputMove's fields, dropped silently when malformed.
-      let input: { forward: number; right: number; jump: number; ski: number; jet: number } | undefined = undefined;
-      const rawInput = obj.input;
-      if (typeof rawInput === 'object' && rawInput !== null) {
-        const i = rawInput as Record<string, unknown>;
-        if (isFiniteNumber(i.forward) && isFiniteNumber(i.right) && isFiniteNumber(i.jump) && isFiniteNumber(i.ski)) {
-          input = { forward: i.forward, right: i.right, jump: i.jump, ski: i.ski, jet: isFiniteNumber(i.jet) ? i.jet : 0 };
-        }
-      }
+      const input = validInputField(obj.input);
       // Drawn-ghost report - {wid, xyz}; malformed drops just the field.
-      let aim: { wid: number; x: number; y: number; z: number } | undefined = undefined;
-      const rawAim = obj.aim;
-      if (typeof rawAim === 'object' && rawAim !== null) {
-        const a = rawAim as Record<string, unknown>;
-        if (isFiniteNumber(a.wid) && a.wid >= 0 && a.wid <= 0xFF_FF
-            && isFiniteNumber(a.x) && isFiniteNumber(a.y) && isFiniteNumber(a.z)
-            && (a.x * a.x + a.y * a.y + a.z * a.z) <= 8192 * 8192) {
-          aim = { wid: a.wid, x: a.x, y: a.y, z: a.z };
-        }
-      }
+      const aim = validAimField(obj.aim);
       return { success: true, data: Object.assign({}, body.data, {seq,inputSeq,ping}, (input ? { input } : {}), (aim ? { aim } : {}), {type: 'position' as const}) };
     },
     handle: (h, id, m): void => h.moves.handlePosition(id, m),
