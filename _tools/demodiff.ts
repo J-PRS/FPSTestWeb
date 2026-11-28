@@ -323,8 +323,12 @@ const pairLane = (cli: Ev[], srv: Ev[], label: string, gating: boolean): void =>
     // Gated = provably deliverable AND a damage edge. Three bounds:
     // (a) post-cliStart - the socket's registration instant is provably
     //     inside [connect, first frame], so earlier misses are ambiguous;
-    // (b) inside cliEnd - a server event past the client's last stamped
-    //     edge landed after the capture stopped, it can't be a drop;
+    // (b) comfortably inside cliEnd - a server event past the client's
+    //     last stamped edge landed after the capture stopped, it can't
+    //     be a drop. The margin runs the other way: the fitted clock
+    //     drifts ~1.7s across a loaded capture, so an event within 2s
+    //     of the tape end may already be post-capture in truth - as
+    //     undecidable as a boot event. Real mid-capture losses still gate;
     // (c) KILL-lane only - pickup/deploy resync edges carry their own
     //     legitimate asymmetries (own-shot exclusion, rest-spot rebroadcast)
     //     that are tape noise, while a dropped damage edge is the actual
@@ -333,7 +337,7 @@ const pairLane = (cli: Ev[], srv: Ev[], label: string, gating: boolean): void =>
     // join starvation makes early timestamps undecidable - an event the
     // pairing logic can't time-trust can't prove a drop either. Real
     // mid-capture losses still gate.
-    if (gating && s.t >= cliStart + REPLAY_S && s.t <= cliEnd + 1 && s.key.startsWith(`${TARGETTYPE_KILL}:`)) {evMissedGated += 1;}
+    if (gating && s.t >= cliStart + REPLAY_S && s.t <= cliEnd - 2 && s.key.startsWith(`${TARGETTYPE_KILL}:`)) {evMissedGated += 1;}
     if (evMissed <= 15) {console.log(`  [missed] ${label} ${s.key} @${s.t.toFixed(1)}`);}
   }
   for (const [key, pool] of cliPool) {

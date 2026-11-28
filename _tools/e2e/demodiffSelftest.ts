@@ -63,7 +63,11 @@ let pass = true;
 // match - identical hit+kill on both tapes
 pass &&= run('match', mk(0, [hitEv(5), killEv(8, false)]), mk(OFF, [hitEv(15), killEv(18, true)]), 0);
 // missing - server has an extra hit the client never saw
-pass &&= run('missing', mk(0, [hitEv(5)]), mk(OFF, [hitEv(15), hitEv(30, 0, 22)]), 1);
+// missing - server has an extra hit the client never saw. The extra sits
+// at server-t 25, comfortably inside the gate window (capture end ~30 in
+// server domain, minus the 2s drift margin) - boundary events are
+// undecidable by design and no longer prove drops.
+pass &&= run('missing', mk(0, [hitEv(5)]), mk(OFF, [hitEv(15), hitEv(25, 0, 22)]), 1);
 // fabricated - client claims a hit the server never sent
 pass &&= run('fabricated', mk(0, [hitEv(5), hitEv(20, 1, 9, 2)]), mk(OFF, [hitEv(15)]), 1);
 // tolerance - 0.4s skew inside EV_TOL pairs
