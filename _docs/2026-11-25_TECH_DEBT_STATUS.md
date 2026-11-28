@@ -560,3 +560,20 @@ overhead; measure before assuming merge pays.
 Decision items (JP, unchanged): transport deletion, C5 pilot,
 leaderboard key, git push, low-end direction (accept / commission
 draw-call project / rescope the target).
+
+## 2026-11-28 evening - draw-call hunt OPEN THREAD (read first)
+
+State: client deployed (anabatic.gg f72b32b4, safe no-op). The combat-
+frame multi-material meshes (19-46 material slots = that many draw calls
+each, doubled by shadow pass) are CONFIRMED: non-indexed, NON-SKINNED,
+Lambert+Basic flat materials, Group < Group:Scene chain (GLTF provenance).
+OPEN QUESTION: their loader. Evidence AGAINST interiors: zero castR-carrying
+merged interior meshes exist on broadside at all. Evidence FOR player-LOD
+models: count tracks bot count (bots6 -> 4+, bots10 -> 6), playerModelMerge
+produces non-skinned merged variants. Positions were static-ish across
+seconds but probes unreliable. NEXT STEP: probe positions of the same mesh
+over 3s - moving = player-attached, static = world prop. If player LOD:
+fix belongs in playerModelMerge/playerModelLod material consolidation,
+NOT mapAssets. splitMultiMaterial (84241caa) is correct-but-unproven for
+real interiors either way. Probes: _tools/e2e/_mmdeep.ts, _multimat.ts,
+_hullcheck.ts (hullcheck needs bots+autopilot, bots=0 hangs at JOINING).
