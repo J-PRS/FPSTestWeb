@@ -84,3 +84,6 @@ git filter-repo deletes worktree files stripped from HEAD - copy tracked paths o
 - the pre-commit zombie sweep can eat its own commit chain through win32/msys ppid-walk gaps; victim selection must be structural (dead-parent orphans), never chain-walk-dependent
 - draw-call verification must be structural (slot/mesh counts) not frame totals - census renderer.calls across runs is frustum/combat noise unless camera+seed are controlled
 - multi-material meshes that move with players but sit in shallow Group chains are baked hand weapons (handWeapons useGroups merge), not player models or interiors - check material color palettes before assuming the loader
+- iterative normalization loops (while-wrap) are degenerate-cost time bombs when inputs accumulate unbounded - check whether any caller's output re-enters as input before choosing the loop form; constant-time modulo wrap is exact-equivalent and immune
+- sim harnesses must never budget wall-clock duration for fixed-dt loops - machine load reads as behavioral failure; calibrate on measured tick cost or measure progress
+- wrapAngleDelta/lerpAngle is a wire contract shared by interp and demo playback: (-pi, pi], exactly +pi stays positive - angles.test.ts pins it; the modulo form preserves it
