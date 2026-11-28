@@ -277,7 +277,7 @@ export function pickDest(b: BotBrain, dt: number, ctx: BrainCtx, pos: BotVec, fe
       // one target must not queue single-file into the same chokepoint.
       // Pick the bearing around the target the fewest allies already
       // hold and approach down that line: deterministic flank fan.
-      if (d > CLOSE_PRESS_M && ctx.allies && ctx.allies.length) {
+      if (d > CLOSE_PRESS_M && ctx.allies && ctx.allies.length > 0) {
         const sectors = [0, 0, 0, 0, 0, 0, 0, 0];
         for (const a of ctx.allies) {
           const ba = Math.atan2(a.z - t.pos.z, a.x - t.pos.x);

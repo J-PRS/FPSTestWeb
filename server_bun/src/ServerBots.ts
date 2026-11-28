@@ -381,6 +381,7 @@ export class ServerBots {
         this.wireTeleport(id, tp);
         break;
       }
+      default: { break; }
     }
     logger.debug('Bot skill press', { id, skill });
   }

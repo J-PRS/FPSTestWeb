@@ -1,3 +1,7 @@
+/* oxlint-disable unicorn/require-post-message-target-origin, unicorn/prefer-add-event-listener --
+ * Same worker-channel reasoning as botMpcWorker.ts: postMessage here is
+ * the worker port, not window.postMessage; onmessage assignment is the
+ * web-worker idiom. */
 /**
  * botMpc - the committed-run option for a capper: receding-horizon
  * search over the REAL MoveSim (the same sim the shadow runs) producing
@@ -48,6 +52,8 @@ export class BotMpc {
     process.on('exit', () => {
       if (BotMpc.n) {
         const w = BotMpc.why;
+        // oxlint-disable-next-line no-console -- process-exit stats dump: console
+        // is synchronous to stdout; an async logger can lose the flush on exit.
         console.log(`[mpcSearch] solves=${BotMpc.n} wallMs=${BotMpc.ms.toFixed(0)} avg=${(BotMpc.ms / BotMpc.n).toFixed(1)} avgPlanActs=${(BotMpc.acts / BotMpc.n).toFixed(1)} why=miss${w.miss}/exh${w.exhausted}/div${w.diverged}/retgt${w.retargeted}`);
       }
     });

@@ -638,7 +638,7 @@ export class MessageHandler {
     // ride gameState; the rest admit a few per fanout tick via direct
     // playerJoined, their records gated until the admit lands.
     const mp = player.position;
-    const byDist = [...roster].sort((a, b): number =>
+    const byDist = roster.toSorted((a, b): number =>
       (a.position.x - mp.x) ** 2 + (a.position.z - mp.z) ** 2
       - ((b.position.x - mp.x) ** 2 + (b.position.z - mp.z) ** 2));
     const pending = new Set(byDist.slice(MessageHandler.JOIN_INLINE_SEATS).map((p): string => p.id));

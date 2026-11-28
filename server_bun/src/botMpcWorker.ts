@@ -1,3 +1,7 @@
+/* oxlint-disable unicorn/require-post-message-target-origin, unicorn/prefer-add-event-listener --
+ * Worker messaging, not window.postMessage: targetOrigin is meaningless
+ * (and harmful) on a worker channel, and onmessage assignment is the
+ * web-worker idiom bun implements. The unicorn rules are DOM-oriented. */
 /**
  * botMpcWorker - runs the MoveSim beam search off the room tick thread.
  * Init carries the field + structure specs once (surfaces rebuild here);

@@ -46,7 +46,7 @@ export function canonicalTokenBytes(t: Omit<ResultToken, 'sig'>): string {
   const players = t.players
     .map((p) => `${p.id}|${p.name ?? ''}|${p.team ?? ''}|${p.kills}|${p.deaths}|${p.score ?? ''}`)
     .join(';');
-  const scores = Object.keys(t.scores).sort().map((k) => `${k}:${t.scores[k]}`).join(',');
+  const scores = Object.keys(t.scores).toSorted().map((k) => `${k}:${t.scores[k]}`).join(',');
   return `kribes-result/1|${t.matchId}|${t.room}|${t.mode}|${t.mapId ?? ''}|${t.endedAtMs}|${t.winner}|${scores}|${players}|${t.eventHash}`;
 }
 

@@ -390,6 +390,7 @@ export class RoomDemo {
         });
         break;
       }
+      default: { break; }
     }
   }
 

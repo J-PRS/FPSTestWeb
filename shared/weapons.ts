@@ -131,6 +131,8 @@ export const HEALBEAM_DETACH = 4.5;       // hysteresis: a latched patient must 
 // it wasn't facing. The cone caps that - acquire inside 30°, a latched
 // patient holds out to 45°. Both ends read the same cos² thresholds.
 export const HEALBEAM_ATTACH_COS2 = 0.866 * 0.866;  // cos²30°
+// deliberate gameplay threshold, not the exact constant: 0.707^2 = 0.499849 != 0.5.
+// oxlint-disable-next-line oxc/approx-constant
 export const HEALBEAM_HOLD_COS2 = 0.707 * 0.707;    // cos²45°
 export const HEALNADE_HEAL = 60;          // flat heal on allies caught in the nade blast
 /** Shell variant ids on the projectileCreated edge (WireProjSpawn

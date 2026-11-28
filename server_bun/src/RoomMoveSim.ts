@@ -193,7 +193,7 @@ export class RoomMoveSim {
   attachStructures(list: readonly StructureSpec[] | undefined): void {
     const solids = (list ?? []).filter((s): boolean => !s.ballOnly);
     this.solidSpecs = solids;
-    this.solid = (solids.length || this.dyn?.length) ? new SolidWorld(structureColliders(solids), this.dyn) : null;
+    this.solid = (solids.length > 0 || (this.dyn?.length ?? 0) > 0) ? new SolidWorld(structureColliders(solids), this.dyn) : null;
     if (this.surface) {this.surface.solid = this.solid;}
     if (this.botSurface) {this.botSurface.solid = this.solid;}
 this.structEpoch += 1;
