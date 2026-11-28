@@ -544,21 +544,34 @@ w.n += 1;
       // own painted muzzle: spawning there is exact visual parity AND
       // still journal-bounded - outside the window the claim is a
       // teleport/stall and the derived frame takes the spawn whole.
-      if (msg.pos && finiteVec(msg.pos)) {
-        const speed = dhypot3(frame.vel.x, frame.vel.y, frame.vel.z);
-        const winMs = (this.deps.transitOf?.(playerId) ?? 0) + 2 * (this.deps.transitVarOf?.(playerId) ?? 0) + 150;
-        const bound = 1 + (speed * winMs) / 1000;
-        const gap = dhypot3(msg.pos.x - eye.x, msg.pos.y - eye.y, msg.pos.z - eye.z);
-        if (gap <= bound) {
-          this.hb('shot.frameClaimWin');
-          return { at: { x: msg.pos.x, y: msg.pos.y, z: msg.pos.z }, vel: frame.vel };
-        }
-        this.hb('shot.frameClaimOut');
-      }
+      const claimAt = this.claimWithinWindow(playerId, msg, eye, frame);
+      if (claimAt) {return { at: claimAt, vel: frame.vel };}
       return { at: eye, vel: frame.vel };
     }
     if (msg.pos !== undefined) {this.hb('shot.frameThin');}
     return { at: claimOrigin(player, uplinkMs, msg.pos), vel: undefined };
+  }
+
+  /** The shadow trails client truth by transit + report cadence +
+   *  tick quantization - more than the EMA sees (bigSoak: 1.5-8m
+   *  residual after transit-shifted rewind). A claim inside the
+   *  physics-plausible window of the derived frame is the shooter's
+   *  own painted muzzle: spawning there is exact visual parity AND
+   *  still journal-bounded - outside the window the claim is a
+   *  teleport/stall and the derived frame takes the spawn whole.
+   *  Null = outside the window (or no claim pos). */
+  private claimWithinWindow(playerId: string, msg: ShotMsg, eye: Vec3, frame: { at: Vec3; vel: Vec3 }): Vec3 | null {
+    if (!msg.pos || !finiteVec(msg.pos)) {return null;}
+    const speed = dhypot3(frame.vel.x, frame.vel.y, frame.vel.z);
+    const winMs = (this.deps.transitOf?.(playerId) ?? 0) + 2 * (this.deps.transitVarOf?.(playerId) ?? 0) + 150;
+    const bound = 1 + (speed * winMs) / 1000;
+    const gap = dhypot3(msg.pos.x - eye.x, msg.pos.y - eye.y, msg.pos.z - eye.z);
+    if (gap <= bound) {
+      this.hb('shot.frameClaimWin');
+      return { x: msg.pos.x, y: msg.pos.y, z: msg.pos.z };
+    }
+    this.hb('shot.frameClaimOut');
+    return null;
   }
 
   /** Admission gates, in order: dead shooter, uplink stamp, dir
@@ -855,6 +868,18 @@ win.violations += 1;
     return true;
   }
 
+  /** Launcher recoil (howitzer): authority applies the same kick the
+   *  client predicted - aimed up off dirt it's the shooter's own
+   *  fall damage. Rides the impulse event so the moveSim shadow AND
+   *  the sim journal see the delta, not just the wire position. */
+  private emitRecoil(playerId: string, weaponType: number | undefined, base: Vec3): void {
+    const recoil = weaponType === undefined ? 0 : (getWeaponStats(weaponType).recoilImpulse ?? 0);
+    if (recoil > 0) {
+      this.deps.emit?.({ type: 'impulse', playerId,
+        dv: { x: -base.x * recoil, y: -base.y * recoil, z: -base.z * recoil }, fallBoost: 3 });
+    }
+  }
+
   /** The simmed spawn path: cost gates then shell shaping + the
    *  authoritative fireProjectile call. 'stop' = spawned or hard-
    *  rejected (handler ends); 'relay' = spawn declined, fall through
@@ -868,11 +893,7 @@ win.violations += 1;
     // client predicted - aimed up off dirt it's the shooter's own
     // fall damage. Rides the impulse event so the moveSim shadow AND
     // the sim journal see the delta, not just the wire position.
-    const recoil = msg.weaponType === undefined ? 0 : (getWeaponStats(msg.weaponType).recoilImpulse ?? 0);
-    if (recoil > 0) {
-      this.deps.emit?.({ type: 'impulse', playerId,
-        dv: { x: -base.x * recoil, y: -base.y * recoil, z: -base.z * recoil }, fallBoost: 3 });
-    }
+    this.emitRecoil(playerId, msg.weaponType, base);
     const ndir = this.bloomAim(playerId, msg, base);
     this.noteSpawnWarp(playerId, msg, aim, base, ndir);
     const ownerVel = ownerVelOf(player, msg.vel, aim.vel, (k): void => this.hb(k));
@@ -1172,22 +1193,25 @@ win.violations += 1;
    *  the same corpse-burst players get. */
   private creatureCharge = new Map<string, { charge: number; t: number }>();
 
+  /** Lightning-gun tick on a player contact: ramp damage with the
+   *  charge-bank economy; igun pays the direct law on ticks too - the
+   *  beam economy is its own funnel, so the x10 lands here, not in
+   *  roomDirectDamage. */
+  private beamPayPlayer(playerId: string, player: PlayerState, c: BeamContact): void {
+    const n = this.chargeBank.step(playerId, c.playerId!);
+    const victim = this.playerManager.getPlayer(c.playerId!);
+    const scale = c.dmgScale ?? 1;
+    const dmg = lgTickDamage(n) * perkMods(player.perk).directDamage * scale
+      * (this.deps.mods?.().igun === true ? IGUN_DIRECT_MULT : 1);
+    if (victim && !victim.isDead && !this.friendly(playerId, c.playerId!)) {
+      this.chargeBank.bank(victim, this.chargeBank.withheldFor(n) * scale);
+    }
+    this.serverHit(playerId, c.playerId!, dmg, 'Lightning', { hb: 'beam.lg', weapon: WeaponType.Lightning, gd: c.gd });
+  }
+
   private beamPay(playerId: string, player: PlayerState, c: BeamContact | null): void {
     if (!c) {return;}
-    if (c.playerId) {
-      const n = this.chargeBank.step(playerId, c.playerId);
-      const victim = this.playerManager.getPlayer(c.playerId);
-      const scale = c.dmgScale ?? 1;
-      // igun pays the direct law on ticks too - the beam economy is its
-      // own funnel, so the x10 lands here, not in roomDirectDamage.
-      const dmg = lgTickDamage(n) * perkMods(player.perk).directDamage * scale
-        * (this.deps.mods?.().igun === true ? IGUN_DIRECT_MULT : 1);
-      if (victim && !victim.isDead && !this.friendly(playerId, c.playerId)) {
-        this.chargeBank.bank(victim, this.chargeBank.withheldFor(n) * scale);
-      }
-      this.serverHit(playerId, c.playerId, dmg, 'Lightning', { hb: 'beam.lg', weapon: WeaponType.Lightning, gd: c.gd });
-      return;
-    }
+    if (c.playerId) {this.beamPayPlayer(playerId, player, c); return;}
     const s = c.dmgScale ?? 1;
     if (c.ballId !== undefined) {this.creatureTick(playerId, 'ball', c.ballId, c.contact, s);}
     if (c.crawlerId !== undefined) {this.creatureTick(playerId, 'crawl', c.crawlerId, c.contact, s);}
