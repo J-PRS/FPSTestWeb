@@ -103,6 +103,63 @@ else if (team === 'bravo') {ti = 1;}
       }
       return top;
     };
+    // Price one leg v -> u: climb tax on the rise, sustained-descent
+    // credit only when the fall keeps compounding (a lone dip is priced
+    // as a trap - the exit climb is where the "earned" speed dies),
+    // wall tax past the ski-able slope, solid tax when the leg crosses
+    // a structure at chest height. Reads the partially-built parent[]
+    // mid-flood - evaluation order is load-bearing.
+    const legCost = (u: number, v: number, dx: number, dz: number): number => {
+      const ux = u % this.n, uz = Math.trunc(u / this.n);
+      const vx = v % this.n, vz = Math.trunc(v / this.n);
+      // Traveller moves v → u (flood runs goal-outward, so the
+      // climb paid is toward the goal, i.e. h[u] - h[v]).
+      const d = Math.hypot(dx, dz) * this.cell;
+      const rise = this.h[u]! - this.h[v]!;
+      let k = 1;
+      if (rise > 0) {k += rise * T.graph.climbTax;}
+      else {
+        // Sustained-descent credit only: a dive earns speed only
+        // when the route keeps falling toward the goal - a lone
+        // dip into a bowl gets priced as a trap, not a discount,
+        // because the exit climb is where the "earned" speed dies
+        // (capper air-steer lessons: descent-chasing into craters
+        // is how routes strand). Fall-through past the next cell
+        // is the human "land ON the downslope" read at leg scale.
+        // Descending INTO the goal is sustained by definition - the
+        // last dive onto the stand is the grab, not a trap. Elsewhere
+        // a dive pays only when the fall keeps compounding ~3 cells
+        // deep (a ski run worth chaining), not a lone dip - that's
+        // the "land ON the downslope" read at route scale.
+        let keepsFalling = u === goal;
+        if (!keepsFalling) {
+          let cur = u, falling = 0;
+          for (let s = 0; s < 3; s += 1) {
+            const pp = parent[cur]!;
+            if (pp === -1 || this.h[pp]! >= this.h[cur]!) {break;}
+            falling += 1;
+            cur = pp;
+          }
+          keepsFalling = falling >= 2;
+        }
+        if (keepsFalling) {k += rise * T.graph.diveCredit;}
+        else {k -= rise * T.graph.dipTax;}
+      }
+      const slope = rise / d;
+      if (slope > T.graph.wallSlope) {k += (slope - T.graph.wallSlope) * T.graph.wallTax;}
+      if (this.solidIndex) {
+        // Does the traveller's leg actually cross a structure? The
+        // probe runs at chest height over the higher endpoint - a
+        // wall slab registers, a door gap doesn't. Shields with a
+        // matching passTeam are air to this flood.
+        const y = Math.max(this.h[u]!, this.h[v]!) + 1.2;
+        if (segSolidHit(
+          { x: this.w(vx), y, z: this.w(vz) },
+          { x: this.w(ux), y, z: this.w(uz) },
+          this.solids!, this.solidIndex, team)) {k += T.graph.solidTax;}
+      }
+      return d * k;
+    };
     while (heap.length > 0) {
       const u = pop();
       const ux = u % this.n, uz = Math.trunc((u / this.n));
@@ -112,53 +169,7 @@ else if (team === 'bravo') {ti = 1;}
           const vx = ux + dx, vz = uz + dz;
           if (vx < 0 || vz < 0 || vx >= this.n || vz >= this.n) {continue;}
           const v = vz * this.n + vx;
-          // Traveller moves v → u (flood runs goal-outward, so the
-          // climb paid is toward the goal, i.e. h[u] - h[v]).
-          const d = Math.hypot(dx, dz) * this.cell;
-          const rise = this.h[u]! - this.h[v]!;
-          let k = 1;
-          if (rise > 0) {k += rise * T.graph.climbTax;}
-          else {
-            // Sustained-descent credit only: a dive earns speed only
-            // when the route keeps falling toward the goal - a lone
-            // dip into a bowl gets priced as a trap, not a discount,
-            // because the exit climb is where the "earned" speed dies
-            // (capper air-steer lessons: descent-chasing into craters
-            // is how routes strand). Fall-through past the next cell
-            // is the human "land ON the downslope" read at leg scale.
-            // Descending INTO the goal is sustained by definition - the
-            // last dive onto the stand is the grab, not a trap. Elsewhere
-            // a dive pays only when the fall keeps compounding ~3 cells
-            // deep (a ski run worth chaining), not a lone dip - that's
-            // the "land ON the downslope" read at route scale.
-            let keepsFalling = u === goal;
-            if (!keepsFalling) {
-              let cur = u, falling = 0;
-              for (let s = 0; s < 3; s += 1) {
-                const p = parent[cur]!;
-                if (p === -1 || this.h[p]! >= this.h[cur]!) {break;}
-falling += 1;
-                cur = p;
-              }
-              keepsFalling = falling >= 2;
-            }
-            if (keepsFalling) {k += rise * T.graph.diveCredit;}
-            else {k -= rise * T.graph.dipTax;}
-          }
-          const slope = rise / d;
-          if (slope > T.graph.wallSlope) {k += (slope - T.graph.wallSlope) * T.graph.wallTax;}
-          if (this.solidIndex) {
-            // Does the traveller's leg actually cross a structure? The
-            // probe runs at chest height over the higher endpoint - a
-            // wall slab registers, a door gap doesn't. Shields with a
-            // matching passTeam are air to this flood.
-            const y = Math.max(this.h[u]!, this.h[v]!) + 1.2;
-            if (segSolidHit(
-              { x: this.w(vx), y, z: this.w(vz) },
-              { x: this.w(ux), y, z: this.w(uz) },
-              this.solids!, this.solidIndex, team)) {k += T.graph.solidTax;}
-          }
-          const nd = dist[u]! + d * k;
+          const nd = dist[u]! + legCost(u, v, dx, dz);
           if (nd < dist[v]!) {
             dist[v] = nd;
             parent[v] = u;
@@ -177,17 +188,41 @@ falling += 1;
     return this.fields.get(key)!;
   }
 
+  /** Danger deflection: among strictly-descending neighbors pick the
+   *  least costly by dist + live danger. Descent-only keeps the walk
+   *  convergent (a danger-only gradient could orbit a hot blob
+   *  forever); the flood's parent stays the safe fallback. */
+  private dangerStep(field: { parent: Int32Array; dist: Float32Array }, c: number, fallback: number, danger: (x: number, z: number) => number): number {
+    const cx = c % this.n, cz = Math.trunc((c / this.n));
+    let best = Infinity;
+    let p = fallback;
+    for (let dz = -1; dz <= 1; dz += 1) {
+      for (let dx = -1; dx <= 1; dx += 1) {
+        if (!dx && !dz) {continue;}
+        const nx = cx + dx, nz = cz + dz;
+        if (nx < 0 || nz < 0 || nx >= this.n || nz >= this.n) {continue;}
+        const v = nz * this.n + nx;
+        if (field.dist[v]! >= field.dist[c]!) {continue;}
+        const score = field.dist[v]! + danger(this.w(nx), this.w(nz)) * this.cell * T.graph.dangerTax;
+        if (score < best) { best = score; p = v; }
+      }
+    }
+    return p;
+  }
+
   /** The next waypoint on the cheapest route `to`, about `ahead` meters
    *  along the flow from `from`. Null when the start cell can't reach
    *  the goal (only when the caller's height fn differs from the
    *  grid's). The steerer stays authoritative under ~9m. */
-  route(fx: number, fz: number, tx: number, tz: number, ahead: number, danger?: (x: number, z: number) => number, team?: string): BotVec | null {
+  route(fx: number, fz: number, tx: number, tz: number, ahead: number, opts?: { danger?: (x: number, z: number) => number; team?: string }): BotVec | null {
     // Bucket the goal to a coarse cell: a flood is n² work, and live
     // targets (a carrier at 30m/s) cross a 15m cell every half second - 
     // without bucketing every think re-floods the whole grid and churns
     // the cache into a storm. The waypoint only needs the flow's
     // direction; the exact goal still lands the final leg below, and a
     // ~90m-shifted flood goal shares the same mid-field basin anyway.
+    const danger = opts?.danger;
+    const team = opts?.team;
     const qb = this.cell * 12;
     const goal = this.cellOf(Math.round(tx / qb) * qb, Math.round(tz / qb) * qb);
     const field = this.fieldFor(goal, team);
@@ -202,27 +237,30 @@ falling += 1;
     // the door was threaded around (bastion genhouse: the goal cell is
     // inside the vault, the door is 15m off-axis).
     const chain: number[] = [];
+    // Which cell the waypoint lands on: the walk end past the horizon;
+    // the chain's midpoint when the goal sits inside the horizon behind
+    // a wall (the doorway/funnel the flood actually threaded - a beeline
+    // at the wall face just grinds); the raw goal or last cell otherwise.
+    const resolveTarget = (): number => {
+      if (walked >= ahead) {return c;}
+      if (c === goal && chain.length > 1 && this.solidIndex
+        && segSolidHit(
+          { x: fx, y: this.h[c0]! + 1.2, z: fz },
+          { x: tx, y: this.h[c0]! + 1.2, z: tz },
+          this.solids!, this.solidIndex, team)) {
+        // len 2 wants the cell before the goal (index 0 is the penultimate
+        // hop); longer chains emit their middle.
+        return chain[chain.length > 2 ? chain.length >> 1 : chain.length - 2]!;
+      }
+      return c === goal ? goal : prev;
+    };
     while (c !== goal) {
       // Danger deflection: among strictly-descending neighbors pick the
       // least costly by dist + live danger. Descent-only keeps the walk
       // convergent (a danger-only gradient could orbit a hot blob
       // forever); the flood's parent stays the safe fallback.
       let p = parent[c]!;
-      if (danger) {
-        const cx = c % this.n, cz = Math.trunc((c / this.n));
-        let best = Infinity;
-        for (let dz = -1; dz <= 1; dz += 1) {
-          for (let dx = -1; dx <= 1; dx += 1) {
-            if (!dx && !dz) {continue;}
-            const nx = cx + dx, nz = cz + dz;
-            if (nx < 0 || nz < 0 || nx >= this.n || nz >= this.n) {continue;}
-            const v = nz * this.n + nx;
-            if (field.dist[v]! >= field.dist[c]!) {continue;}
-            const score = field.dist[v]! + danger(this.w(nx), this.w(nz)) * this.cell * T.graph.dangerTax;
-            if (score < best) { best = score; p = v; }
-          }
-        }
-      }
+      if (danger) {p = this.dangerStep(field, c, p, danger);}
       if (p === -1) {return null;}
       const dx = (p % this.n) - (c % this.n), dz = (Math.trunc((p / this.n))) - (Math.trunc((c / this.n)));
       walked += Math.hypot(dx, dz) * this.cell;
@@ -244,22 +282,7 @@ falling += 1;
       chain.push(c);
       if (walked >= ahead) {break;}
     }
-    // oxlint-disable-next-line init-declarations -- assigned later
-    let target!: number;
-    if (walked >= ahead) {target = c;}
-    else if (c === goal && chain.length > 1 && this.solidIndex
-      // Goal inside the horizon AND a wall on the beeline: emit the
-      // chain's midpoint - on a bent path it's the doorway/funnel the
-      // flood actually used. A clear line still gets the raw goal.
-      && segSolidHit(
-        { x: fx, y: this.h[c0]! + 1.2, z: fz },
-        { x: tx, y: this.h[c0]! + 1.2, z: tz },
-        this.solids!, this.solidIndex, team)) {
-      // len 2 wants the cell before the goal (index 0 is the penultimate
-      // hop); longer chains emit their middle - the doorway the flood
-      // threaded, not a beeline at the wall face.
-      target = chain[chain.length > 2 ? chain.length >> 1 : chain.length - 2]!;
-    } else {target = c === goal ? goal : prev;}
+    const target = resolveTarget();
     const tx2 = target === goal ? tx : this.w(target % this.n);
     const tz2 = target === goal ? tz : this.w(Math.trunc((target / this.n)));
     return { x: tx2, y: this.h[target]!, z: tz2 };

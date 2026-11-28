@@ -124,7 +124,7 @@ export class BotRouting {
     const danger = (x: number, z: number): number =>
       this.room.influence.value({ x, y: 0, z }, this.room.influence.dangerLayer(p.team ?? 'alpha'));
     return (fx: number, fz: number, tx: number, tz: number, ahead: number): BotVec | null =>
-      flow.route(fx, fz, tx, tz, ahead, danger, p.team);
+      flow.route(fx, fz, tx, tz, ahead, { danger, team: p.team });
   }
 
   /** Neutron shell around home for a flag carrier waiting out a stolen
