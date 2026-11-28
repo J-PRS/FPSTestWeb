@@ -25,12 +25,15 @@ export const pendingHeavy = { n: 0 };
 /** cacheKey's first token is the shaderID (MeshStandardMaterial etc),
  *  its last the material's customProgramCacheKey - quarks/ribbon/trail
  *  families all set one, so the pair names the compiling family. */
-function progLabel(cacheKey: string | undefined): string {
+function progLabel(cacheKey: string | undefined, name?: string): string {
   if (!cacheKey) {return '?';}
   const first = cacheKey.slice(0, cacheKey.indexOf(','));
   const last = cacheKey.slice(cacheKey.lastIndexOf(',') + 1);
   const tail = last.length < 40 ? last : `${last.slice(0, 37)  }~`;
-  return `${first}:${tail}`;
+  // Anonymous keys (onBeforeCompile source or empty) attribute nothing -
+  // the program's material name is the only family signal they carry.
+  const anon = tail.startsWith('onBeforeCompile') || tail.length < 3;
+  return `${anon && name ? name : first}:${tail}`;
 }
 
 export class BootWarmup {
@@ -71,7 +74,7 @@ export class BootWarmup {
     let newProgs: string[] | undefined;
     if (gpu?.progs) {
       const fresh: string[] = [];
-      for (const pr of gpu.progs) {if (!this.seenProgs.has(pr)) {this.seenProgs.add(pr); fresh.push(progLabel(pr.cacheKey));}}
+      for (const pr of gpu.progs) {if (!this.seenProgs.has(pr)) {this.seenProgs.add(pr); fresh.push(progLabel(pr.cacheKey, (pr as { name?: string }).name));}}
       if (fresh.length > 0) {newProgs = fresh;}
     }
     if (dt > HITCH_FRAME_SECONDS) {this.hitches.push({ dt, at: this.observeS, gpu, newProgs });}
