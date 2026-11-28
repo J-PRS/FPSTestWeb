@@ -16,6 +16,8 @@ import type { GroundMist } from '../effects/groundMist.js';
 import type { AmbientBirds } from '../effects/birds.js';
 import { screenShake } from '../effects/screenShake.js';
 import { Explosion } from '../effects/explosion.js';
+import { WEAPON_CONFIGS } from '../projectiles/index.js';
+import { buildProjectileMeshes, releaseProjectileInstance, type ProjectileMeshes } from '../effects/projectileVisuals.js';
 import { updateVfx } from '../effects/vfx.js';
 import { collectDiag } from '../core/fxDiag.js';
 import { telemetry, recDrift } from '../core/telemetry.js';
@@ -212,6 +214,7 @@ export interface LoopState {
    *  them early left player-material variants uncompiled at veil drop. */
   warmScratch?: THREE.Scene;
   warmModels?: PlayerModel[];
+  warmProjs?: ProjectileMeshes[];
   /** Veil warmup - sub-26ms frames rendered behind the session veil.
    *  The veil drops only once gameState landed AND frames are stable,
    *  so first-draw compiles/uploads happen off the player's clock. */
@@ -936,6 +939,29 @@ function kickModelWarm(st: LoopState): void {
   }
 }
 
+/** Combat-fx prewarm: projectile shells, blast variants, damage numbers
+ *  all compile lazily on first use otherwise - the first firefight of a
+ *  session paid +23-program compile batches mid-frame (BootWarmup hitch
+ *  telemetry). Built 500m underground before the compile pass; projectile
+ *  instances release after it. */
+function warmCombatFx(deps: GameLoopDeps, st: LoopState): void {
+  st.warmProjs = [];
+  for (const cfg of WEAPON_CONFIGS) {
+    try { st.warmProjs.push(buildProjectileMeshes(deps.sceneSetup.scene, cfg, _prewarmPos)); }
+    catch { /* a config that can't cold-build stays lazy */ }
+  }
+  // Blast variants: each vfx type carries distinct materials - warming
+  // only the default blast left 9 families compiling on first combat.
+  for (const vfx of ['splash', 'punch', 'energy', 'kinetic', 'concussion', 'arc', 'bolt', 'flak', 'emp', 'shellburst'] as const) {
+    try { deps.world.explosions.push(new Explosion(deps.sceneSetup.scene, _prewarmPos, false, 0, deps.lazyTerrain(), 1, undefined, vfx)); }
+    catch { /* variant stays lazy */ }
+  }
+  // Damage numbers: the manager is lazy-init on first hit - spawn one
+  // underground so its ShaderMaterial compiles behind the veil.
+  try { deps.damageNumberManager().spawn(_prewarmPos, 1, '#ffffff', deps.camera); }
+  catch { /* stays lazy */ }
+}
+
 function maybeWarmShaders(deps: GameLoopDeps, st: LoopState): void {
   if (st.warmed) {
     rewarmTick(deps, st);
@@ -968,6 +994,12 @@ function maybeWarmShaders(deps: GameLoopDeps, st: LoopState): void {
   // first real fight compiles them lazily mid-frame (the post-veil
   // 400ms+ hitches bootmarks attributes to uniform introspection).
   deps.world.explosions.push(new Explosion(deps.sceneSetup.scene, _prewarmPos, false, 0, deps.lazyTerrain(), 1));
+  // Projectile visuals: phong/basic shell variants compile lazily on the
+  // FIRST shots of a fight otherwise - the post-veil hitch telemetry shows
+  // +23-program batches mid-combat. One underground build per weapon config
+  // fills the material/geo/pool caches before the compile pass; release
+  // after it. Cached materials dedupe across configs naturally.
+  warmCombatFx(deps, st);
   pendingHeavy.n += 1;
   Promise.resolve(deps.rendererSetup.warmup()).finally((): void => {
     // The bake models live in a DETACHED scratch scene renderer.compile
@@ -981,6 +1013,14 @@ function maybeWarmShaders(deps: GameLoopDeps, st: LoopState): void {
       st.warmScratch = undefined;
       st.warmModels = undefined;
     }
+    for (const v of st.warmProjs ?? []) {
+      try {
+        releaseProjectileInstance(v.mesh);
+        if (v.glowMesh) {releaseProjectileInstance(v.glowMesh);}
+        for (const r of v.ribbons) {r.dispose();}
+      } catch { /* prewarm-only objects */ }
+    }
+    st.warmProjs = undefined;
     pendingHeavy.n -= 1;
     performance.mark('load:shaderWarmDone');
   }).catch((): void => {});
