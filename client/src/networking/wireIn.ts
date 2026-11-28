@@ -537,7 +537,10 @@ rejectCensus.total += 1;
       if (data.targetId || data.shotId) {this.h.confirmClaimHit(data.targetId ?? '', data.shotId);}
       const wName = data.weaponType === undefined ? undefined : String(WeaponType[data.weaponType] ?? data.weaponType);
       netProbeClaim('reject', data.reason, wName, data.targetId, this.h.getPing());
-      logger.error(`shot rejected - predicted damage never applied: ${data.reason}${data.targetId ? ` →${data.targetId}` : ''}`, {
+      // 'shooter dead' is the death/respawn race - netcode working, same
+      // verdict class as the drop lane; genuine anomalies keep error.
+      const rejectAt = /shooter dead/.test(data.reason) ? 'warn' : 'error';
+      logger[rejectAt](`shot rejected - predicted damage never applied: ${data.reason}${data.targetId ? ` →${data.targetId}` : ''}`, {
         reason: data.reason,
         targetId: data.targetId,
         weapon: wName,
