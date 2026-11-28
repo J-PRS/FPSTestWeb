@@ -38,6 +38,8 @@ try {
   }
   const total = [...self.values()].reduce((s, r) => s + r.us, 0);
   const top = [...self.values()].sort((a, b) => b.us - a.us).slice(0, 60);
+  const { writeFileSync } = await import('node:fs');
+  writeFileSync('_scratch/cpuprof_raw.json', JSON.stringify(profile));
   console.log(JSON.stringify({
     total_ms: Math.round(total / 1000),
     throttle, secs,

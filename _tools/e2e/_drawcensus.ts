@@ -28,7 +28,9 @@ try {
       const chain = [];
       let p = o;
       while (p && chain.length < 4) { if (p.name) chain.push(p.name); p = p.parent; }
-      const key = (o.isInstancedMesh ? 'instanced ' : '') + (chain[0] || '(anon)') + ' < ' + (chain[1] ?? '') + ' :: ' + o.type;
+      const matArr = Array.isArray(o.material) ? o.material : [o.material];
+      const matKey = matArr.map((mm) => mm ? (mm.type + '/' + (mm.map ? 'tex' : 'flat') + '/' + (mm.transparent ? 't' : 'o')) : '?').join('+');
+      const key = (o.isInstancedMesh ? 'instanced ' : '') + (chain[0] || '(anon)') + ' < ' + (chain[1] ?? '') + ' :: ' + o.type + ' :: ' + matKey + ' :: geo' + (o.geometry ? o.geometry.uuid.slice(0, 6) : '?');
       const cur = buckets.get(key) ?? { n: 0, tris: 0 };
       cur.n += 1;
       const idx = o.geometry && o.geometry.index;
