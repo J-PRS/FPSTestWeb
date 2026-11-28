@@ -740,3 +740,12 @@ confirmed, cache the merged skinned geometry per variant+revision and
 clone per instance (skeleton bind is cheap - geometry surgery is the
 cost). Estimated win: eliminates join hitches entirely for repeat
 variants, meaningful on low-end where a 30ms hitch is a visible freeze.
+
+## spike continuation - key detail: stages already instrumented
+PlayerModel.load pipeline already performance.marks each stage:
+load:setup:prep/skeleton/vertexize/skinned/atlas/attach/clips per variant.
+CONFIRMATION SHORTCUT: no new instrumentation needed - read the browser
+performance timeline (performance.getEntriesByType('measure') or marks)
+in a probe with staggered bot joins; correlate worst spikes with the
+stage marks directly. Then implement per-variant cache of the
+post-merge geometry state for vertexize/skinned stages.
