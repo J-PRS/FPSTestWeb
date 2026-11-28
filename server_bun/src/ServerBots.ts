@@ -59,6 +59,8 @@ function kitHasBeam(lo: { near?: WeaponType; side?: WeaponType; mid?: WeaponType
   return lo.near === WeaponType.HealBeam || lo.side === WeaponType.HealBeam || lo.mid === WeaponType.HealBeam || lo.far === WeaponType.HealBeam;
 }
 
+interface GearScan { gear: Vec3 | null; highValue: boolean; ready: boolean }
+
 export class ServerBots {
   private brains = new Map<string, BotBrain>();
   private loadouts = new Map<string, BotLoadout>();
@@ -441,6 +443,85 @@ export class ServerBots {
   /** Everything the brain asked to shoot or plant this tick - primary
    *  trigger, belt throw, sentry-clearing lob on its slow cadence, and
    *  deploy claims re-validated through the human message path. */
+  /** Stand suppression: a committed runner with clear LOS takes a few
+   *  potshots at the stand while closing - humans pre-soften the ring
+   *  so the pass doesn't fly through untouched defenders. */
+  private suppressStand(id: string, p: { id: string; position: Vec3; velocity: Vec3; rotation: { yaw: number; pitch?: number }; armorClass: string; team?: string }, goal: { pos: BotVec }, now: number, ctx: BrainCtx): void {
+    if ((this.suppressT.get(id) ?? 0) > now) {return;}
+    const sd = Math.hypot(goal.pos.x - p.position.x, goal.pos.z - p.position.z);
+    const eye = { x: p.position.x, y: p.position.y + 1.4, z: p.position.z };
+    if (sd > 60 && sd < 280 && losClear(ctx, eye, goal.pos)) {
+      this.arsenal.firePoint(p, goal.pos);
+      this.suppressT.set(id, now + 2500);
+    }
+  }
+
+  /** The siege target scan, computed once per tick for both lobs:
+   *  a tether snare overrides everything, then hostile gear watching
+   *  the objective. highValue = the wrecking IS the bot's job. */
+  private gearScan(id: string, p: { id: string; position: Vec3; velocity: Vec3; rotation: { yaw: number; pitch?: number }; armorClass: string; team?: string }, goal: { pos: BotVec } | null, now: number): GearScan {
+    const saboteur = this.roster.roleInfo.get(id) === 'infiltrator';
+    // A named siege task is the job the same way sabotage is the
+    // infiltrator's role - the belt reserve can't starve it dry in a
+    // vault where no nugget economy exists.
+    const besieger = this.sense.taskGoalFor(id)?.kind === 'siege';
+    const highValue = saboteur || besieger;
+    const ready = (this.gearLobT.get(id) ?? 0) <= now;
+    const snare = ready ? this.room.deployables.snareOf(id) : undefined;
+    const gear = ready ? (snare?.pos ?? this.sense.hostileGear(p, goal?.pos ?? null, highValue)) : null;
+    return { gear, highValue, ready };
+  }
+
+  /** Sentry-clearing lob: hostile gear watching the objective gets a
+   *  grenade on its own slow cadence - a tether snare overrides every
+   *  other target: a caught bot blasts its way out. */
+  private gearLob(id: string, p: { id: string; position: Vec3; velocity: Vec3; rotation: { yaw: number; pitch?: number }; armorClass: string; team?: string }, scan: GearScan, now: number, nuggetNear: boolean): void {
+    const { gear, highValue } = scan;
+    // Wrecking gear IS the infiltrator's job - high value for it,
+    // opportunistic chip damage for everyone else.
+    if (gear && this.spendOk(id, BELT_THROW_COST, highValue, nuggetNear)) {
+      // Sabotage lobs risk their own splash - a vault gen at 11m sits
+      // inside the 13m envelope, so the clearance veto would refuse
+      // the only shot the siege exists to take.
+      this.arsenal.lobAt(p, gear, highValue);
+      // 3s keeps a siege going: ~1.5-2s grenade flight + reload beat.
+      // At 8s a turret effectively outlived the lobber's attention.
+      // A saboteur pushes harder - wrecking gear IS its objective.
+      this.gearLobT.set(id, now + (highValue ? 1800 : 3000));
+      logger.debug('Gear lob', { id, x: Number(gear.x.toFixed(1)), z: Number(gear.z.toFixed(1)) });
+    }
+  }
+
+  /** The shell target: a called push overrides; a bombardier perched
+   *  in range shells the enemy stand unless its flag is already out. */
+  private shellTarget(id: string, p: { team?: string }, scan: GearScan): { shell: Vec3; push: boolean; sieging: boolean } | null {
+    const { gear, ready } = scan;
+    const push = ready || !gear ? this.sense.pushTarget(p.team) : null;
+    const sieging = this.roster.roleInfo.get(id) === 'bombardier';
+    // The shell lands on the flag pad - the perch goal is the bot's
+    // own parking spot, not the target.
+    const enemy = p.team === 'alpha' ? 'bravo' : 'alpha';
+    const stand = p.team && this.room.flags
+      ? this.room.flags.flags.get(enemy)?.pos ?? null
+      : null;
+    const shell = push ?? (sieging && stand && this.room.flags?.flags.get(enemy)?.state !== 'carried' ? stand : null);
+    return shell ? { shell, push: push !== null, sieging } : null;
+  }
+
+  /** Stand siege: the bombardier's perch IS a shelling job - while it
+   *  holds the enemy stand in lob range it mortars/nades on cadence.
+   *  A called push temporarily makes EVERYONE near the stand join in. */
+  private shellLob(id: string, p: { id: string; position: Vec3; velocity: Vec3; rotation: { yaw: number; pitch?: number }; armorClass: string; team?: string }, scan: GearScan, now: number, nuggetNear: boolean): void {
+    const { gear } = scan;
+    const t = this.shellTarget(id, p, scan);
+    if (t && !gear && Math.hypot(t.shell.x - p.position.x, t.shell.z - p.position.z) < 95
+        && this.spendOk(id, BELT_THROW_COST, t.sieging, nuggetNear)) {
+      this.arsenal.lobAt(p, t.shell);
+      this.gearLobT.set(id, now + (t.push ? 2500 : 4000));
+      logger.debug('Push lob', { id, x: Number(t.shell.x.toFixed(1)), z: Number(t.shell.z.toFixed(1)) });
+    }
+  }
+
   private firePhase(id: string, p: { id: string; position: Vec3; velocity: Vec3; rotation: { yaw: number; pitch?: number }; armorClass: string; team?: string }, out: BrainOut, s: { goal: { pos: BotVec; runner?: boolean; wave?: boolean } | null; now: number; sh: MoveState | null; nuggetNear: boolean; ctx: BrainCtx }): void {
     const { goal, now, sh, nuggetNear, ctx } = s;
     if (out.fire) {this.arsenal.fireAt(p, out.fire.targetId, out.fire.aim);}
@@ -462,14 +543,7 @@ export class ServerBots {
     // scatter doesn't hit posted defenders (soaks 11g/2c + 7g/1c vs
     // 14g/8c + 9g/2c - eHp rose, caps fell; suppression that doesn't
     // threaten costs the shooter more than the target).
-    else if (goal?.runner && (this.suppressT.get(id) ?? 0) <= now) {
-      const sd = Math.hypot(goal.pos.x - p.position.x, goal.pos.z - p.position.z);
-      const eye = { x: p.position.x, y: p.position.y + 1.4, z: p.position.z };
-      if (sd > 60 && sd < 280 && losClear(ctx, eye, goal.pos)) {
-        this.arsenal.firePoint(p, goal.pos);
-        this.suppressT.set(id, now + 2500);
-      }
-    }
+    else if (goal?.runner) {this.suppressStand(id, p, goal, now, ctx);}
     // The generic hunt lob is the definition of a low-value toss.
     if (out.belt && this.spendOk(id, BELT_THROW_COST, false, nuggetNear)) {this.arsenal.throwBelt(p);}
     if (out.skill) {this.applySkill(id, p, out);}
@@ -477,50 +551,9 @@ export class ServerBots {
     // points - the rope is gravity-free so the anchor lands where aimed.
     if (out.hook) {this.arsenal.lobAt(p, out.hook);}
     this.arsenal.tryPropel(id, p, out, goal, sh, now);
-    // Sentry-clearing lob: hostile gear watching the objective gets a
-    // grenade on its own slow cadence - the same legal path humans use
-    // to soften a stand, not a wallhack aim-assist.
-    const saboteur = this.roster.roleInfo.get(id) === 'infiltrator';
-    // A named siege task is the job the same way sabotage is the
-    // infiltrator's role - the belt reserve can't starve it dry in a
-    // vault where no nugget economy exists.
-    const besieger = this.sense.taskGoalFor(id)?.kind === 'siege';
-    const ready = (this.gearLobT.get(id) ?? 0) <= now;
-    // Snared by a tether - the knot holding the bot is THE target,
-    // regardless of objective: a caught bot blasts its way out.
-    const snare = ready ? this.room.deployables.snareOf(id) : undefined;
-    const gear = ready ? (snare?.pos ?? this.sense.hostileGear(p, goal?.pos ?? null, saboteur || besieger)) : null;
-    // Wrecking gear IS the infiltrator's job - high value for it,
-    // opportunistic chip damage for everyone else.
-    if (gear && this.spendOk(id, BELT_THROW_COST, saboteur || besieger, nuggetNear)) {
-      // Sabotage lobs risk their own splash - a vault gen at 11m sits
-      // inside the 13m envelope, so the clearance veto would refuse
-      // the only shot the siege exists to take.
-      this.arsenal.lobAt(p, gear, saboteur || besieger);
-      // 3s keeps a siege going: ~1.5-2s grenade flight + reload beat.
-      // At 8s a turret effectively outlived the lobber's attention.
-      // A saboteur pushes harder - wrecking gear IS its objective.
-      this.gearLobT.set(id, now + (saboteur || besieger ? 1800 : 3000));
-      logger.debug('Gear lob', { id, x: Number(gear.x.toFixed(1)), z: Number(gear.z.toFixed(1)) });
-    }
-    // Stand siege: the bombardier's perch IS a shelling job - while it
-    // holds the enemy stand in lob range it mortars/nades on cadence,
-    // softening defense continuously instead of waiting for the call.
-    // A called push temporarily makes EVERYONE near the stand join in.
-    const push = ready || !gear ? this.sense.pushTarget(p.team) : null;
-    const sieging = this.roster.roleInfo.get(id) === 'bombardier';
-    // The shell lands on the flag pad - the perch goal is the bot's
-    // own parking spot, not the target.
-    const stand = p.team && this.room.flags
-      ? this.room.flags.flags.get(p.team === 'alpha' ? 'bravo' : 'alpha')?.pos ?? null
-      : null;
-    const shell = push ?? (sieging && stand && this.room.flags?.flags.get(p.team === 'alpha' ? 'bravo' : 'alpha')?.state !== 'carried' ? stand : null);
-    if (shell && !gear && Math.hypot(shell.x - p.position.x, shell.z - p.position.z) < 95
-        && this.spendOk(id, BELT_THROW_COST, sieging, nuggetNear)) {
-      this.arsenal.lobAt(p, shell);
-      this.gearLobT.set(id, now + (push ? 2500 : 4000));
-      logger.debug('Push lob', { id, x: Number(shell.x.toFixed(1)), z: Number(shell.z.toFixed(1)) });
-    }
+    const scan = this.gearScan(id, p, goal, now);
+    this.gearLob(id, p, scan, now, nuggetNear);
+    this.shellLob(id, p, scan, now, nuggetNear);
     // Flag pass: the carrier's intent carries the receiver's pos - face
     // the target for the toss arc, then the same throwFor a human's
     // throwFlag claim reaches (arc inherits carrier speed either way).
@@ -684,6 +717,16 @@ export class ServerBots {
     }
   }
 
+  /** The full heal gate: no kit, duty slack, or a dry tank each
+   *  pocket the healing for this tick. */
+  private healBlocked(id: string, brain: BotBrain, medic: boolean, hasBeam: boolean, hasNade: boolean): boolean {
+    if (!hasBeam && !hasNade) {return true;}
+    if (!medic && dutySlack(brain)) {return true;}
+    // Keep a mobility reserve - a medic that drains dry on allies can't
+    // jet out of the counter-push. Dedicated medics push the tank lower.
+    return this.tankDry(id, medic);
+  }
+
   /** Mobility-reserve gate: dry tank = no healing, dedicated medics
    *  push lower than hybrids. */
   private tankDry(id: string, medic: boolean): boolean {
@@ -736,17 +779,12 @@ export class ServerBots {
    *  hybrids only when duty says so and the tank has a reserve. The
    *  beam's ammo IS jet energy, so pocket-healing spends mobility. */
   private healAlly(id: string, p: { id: string; team?: string; position: Vec3; velocity: Vec3; rotation: { yaw: number; pitch?: number }; armorClass: string }, brain: BotBrain, now: number): void {
-    if (!p.team) {return;}
     const lo = this.loadouts.get(id);
-    if (!lo) {return;}
+    if (!p.team || !lo) {return;}
     const hasBeam = kitHasBeam(lo);
     const hasNade = lo.belt === WeaponType.HealGrenade;
-    if (!hasBeam && !hasNade) {return;}
     const medic = this.roster.roleInfo.get(id) === 'medic';
-    if (!medic && dutySlack(brain)) {return;}
-    // Keep a mobility reserve - a medic that drains dry on allies can't
-    // jet out of the counter-push. Dedicated medics push the tank lower.
-    if (this.tankDry(id, medic)) {return;}
+    if (this.healBlocked(id, brain, medic, hasBeam, hasNade)) {return;}
     const { best, hurtCount } = this.scanPatients(id, p);
     this.room.healthBump(`healscan.${best ? 'patient' : 'none'}`);
     if (best && hasBeam && (this.healBeamT.get(id) ?? 0) <= now) {
