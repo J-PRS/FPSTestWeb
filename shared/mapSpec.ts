@@ -386,48 +386,66 @@ function parseDeploys(raw: unknown): DeploySpec[] | undefined {
 
 
 /** Validated structure list - bad entries dropped, sane clamps, cap 256. */
+/** Validate + clamp one structure entry, or null when it fails a guard -
+ *  a silently-coerced wall scale/size would desync render from collision,
+ *  so bogus values drop the entry rather than coerce. */
+/** Shape guards for one structure entry: kind is known, pos (and size for
+ *  non-kit kinds) are vectors, kit pieces name a real hull. Flat AND-chain -
+ *  each clause is one validation dimension. */
+function structShapeOk(s: unknown): boolean {
+  if (!s || typeof s !== 'object') {return false;}
+  const o = s as Record<string, unknown>;
+  const ok = o.kind === 'kit';
+  return typeof o.kind === 'string' &&
+    STRUCT_KINDS.has(o.kind) &&
+    isVec(o.pos) &&
+    // kit pieces carry their own dims - every other kind needs size
+    (ok || isVec(o.size)) &&
+    (!ok || (typeof o.piece === 'string' && (o.piece as string) in KIT_HULLS));
+}
+
+function parseStructEntry(s: unknown): StructureSpec | null {
+  if (!structShapeOk(s)) {return null;}
+  const ok = (s as Record<string, unknown>).kind === 'kit';
+  // Scale only exists for kit pieces; a bogus value drops the entry.
+  const sc = (s as Record<string, unknown>).scale;
+  // Sky-arena piers stretch past 4× for the long drops - the cap is a
+  // typo guard, not a proportion rule.
+  if (sc !== undefined && (!Number.isFinite(Number(sc)) || Number(sc) < 0.25 || Number(sc) > 8)) {return null;}
+  const o = s as Record<string, unknown>;
+  const sv = (o.size as Vec3like | undefined) ?? { x: 1, y: 1, z: 1 };
+  const pv = o.pos as Vec3like;
+  const size = {
+    x: Math.max(0.2, Math.min(120, sv.x)),
+    y: Math.max(0.2, Math.min(60, sv.y)),
+    z: Math.max(0.2, Math.min(120, sv.z)),
+  };
+  const pos = {
+    x: Math.max(-2000, Math.min(2000, pv.x)),
+    y: Math.max(-100, Math.min(300, pv.y)),
+    z: Math.max(-2000, Math.min(2000, pv.z)),
+  };
+  return {
+    kind: o.kind as StructureSpec['kind'],
+    piece: ok ? o.piece as string : undefined,
+    pos, size,
+    rotY: typeof o.rotY === 'number' && Number.isFinite(o.rotY) ? o.rotY : undefined,
+    scale: ok && sc !== undefined ? Number(sc) : undefined,
+    team: o.team === 'alpha' || o.team === 'bravo' ? o.team : undefined,
+    ballOnly: o.ballOnly === true ? true : undefined,
+  };
+}
+
+
+
 function parseStructures(raw: unknown): StructureSpec[] | undefined {
   if (!Array.isArray(raw)) {return undefined;}
   const out: StructureSpec[] = [];
   let dropped = 0;
   for (const s of raw) {
-    const ok = (s as Record<string, unknown>)?.kind === 'kit';
-    if (!s || typeof s !== 'object' ||
-        typeof (s as Record<string, unknown>).kind !== 'string' ||
-        !STRUCT_KINDS.has((s as Record<string, unknown>).kind as string) ||
-        !isVec((s as Record<string, unknown>).pos) ||
-        // kit pieces carry their own dims - every other kind needs size
-        (!ok && !isVec((s as Record<string, unknown>).size)) ||
-        (ok && (typeof (s as Record<string, unknown>).piece !== 'string' ||
-                !((s as Record<string, unknown>).piece as string in KIT_HULLS)))) {dropped += 1; continue; }
-    // Scale only exists for kit pieces; a bogus value drops the entry -
-    // a silently-coerced wall scale would desync render from collision.
-    const sc = (s as Record<string, unknown>).scale;
-    // Sky-arena piers stretch past 4× for the long drops - the cap is a
-    // typo guard, not a proportion rule.
-    if (sc !== undefined && (!Number.isFinite(Number(sc)) || Number(sc) < 0.25 || Number(sc) > 8)) {dropped += 1; continue; }
-    const o = s as Record<string, unknown>;
-    const sv = (o.size as Vec3like | undefined) ?? { x: 1, y: 1, z: 1 };
-    const pv = o.pos as Vec3like;
-    const size = {
-      x: Math.max(0.2, Math.min(120, sv.x)),
-      y: Math.max(0.2, Math.min(60, sv.y)),
-      z: Math.max(0.2, Math.min(120, sv.z)),
-    };
-    const pos = {
-      x: Math.max(-2000, Math.min(2000, pv.x)),
-      y: Math.max(-100, Math.min(300, pv.y)),
-      z: Math.max(-2000, Math.min(2000, pv.z)),
-    };
-    out.push({
-      kind: o.kind as StructureSpec['kind'],
-      piece: ok ? o.piece as string : undefined,
-      pos, size,
-      rotY: typeof o.rotY === 'number' && Number.isFinite(o.rotY) ? o.rotY : undefined,
-      scale: ok && sc !== undefined ? Number(sc) : undefined,
-      team: o.team === 'alpha' || o.team === 'bravo' ? o.team : undefined,
-      ballOnly: o.ballOnly === true ? true : undefined,
-    });
+    const entry = parseStructEntry(s);
+    if (!entry) {dropped += 1; continue; }
+    out.push(entry);
     // Cap is a sanity bound, not a budget: T2 interior hull batches run
     // in the hundreds (each .dif decomposes into dozens of convex boxes).
     if (out.length >= 2048) {break;}
@@ -592,6 +610,10 @@ function parseWeather(raw: unknown): WeatherSpec | undefined {
 }
 
 /** Atmosphere overrides - finite, clamped to ranges the shader stays sane in. */
+// Flat per-key clamp table: each line is one validated-clamped numeric over
+// the same raw object, and splitting the table into helpers scatters a single
+// shape across the file.
+// oxlint-disable-next-line complexity
 function parseAtmosphere(raw: unknown): AtmosphereSpec | undefined {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {return undefined;}
   const o = raw as Record<string, unknown>;
@@ -695,6 +717,10 @@ function parseBotSkill(raw: unknown): MapSpec['botSkill'] {
 
 
 
+// Flat per-key parse dispatch: the spec object IS a table of independent key
+// parsers, and the complexity count is the table's size, not nesting -
+// splitting it scatters one schema across helpers.
+// oxlint-disable-next-line complexity
 export function resolveMapSpec(raw: unknown): MapSpec {
   const src = (raw && typeof raw === 'object' ? raw : {}) as {
     mode?: unknown;

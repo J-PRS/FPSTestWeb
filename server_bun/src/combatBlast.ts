@@ -103,7 +103,7 @@ export class BlastRunner {
   }
 
   processAOE(playerId: string, position: Vec3, excludeTargetId: string | null | undefined, stats: WeaponStats, opts: { weapon?: number; trusted?: boolean; shotId?: string; bound?: boolean; air?: number } = {}): void {
-    const { weapon, trusted = false, shotId, bound = false, air } = opts;
+    const { weapon, trusted = false, bound = false } = opts;
     const player = this.h.playerManager.getPlayer(playerId);
     // Trusted server blasts still run from dead owners - a corpse's
     // in-flight ordnance and its charge-pop both outlive the kill.
@@ -119,14 +119,70 @@ export class BlastRunner {
     // lobs on ~1km maps (652m mortar splash on surreal).
     if (!trusted && !bound && !this.blastInReach(playerId, player, position, weapon)) {return;}
 
+    const ctx = this.buildCtx(playerId, player, position, stats, opts);
+
+    this.splashTargets(ctx, playerId, excludeTargetId);
+
+    this.emitFanout(playerId, player, position, stats, ctx);
+
+    this.applySpecials(playerId, position, ctx);
+  }
+
+  /** The blast's event fanout: deployables in the envelope eat the same
+   *  scaled splash (sentries aren't immortal - you clear a stand with
+   *  explosives; `damage` is the direct-hit pay, `splash` the aoe line)
+   *  and loose physical objects - flags, pickups, wildlife - get punted
+   *  through this one funnel. The client predicts each shove; the
+   *  server-side impulse is what makes it stick instead of snapping
+   *  back on the next truth update. */
+  private emitFanout(playerId: string, player: PlayerState, position: Vec3, stats: WeaponStats, ctx: BlastCtx): void {
+    // Deployables in the blast envelope eat the same scaled splash -
+    // sentries aren't immortal, you clear a stand with explosives.
+    // Two damage lines ride the event: `damage` is the direct-hit pay,
+    // `splash` the aoe line - deployables inside their contact radius
+    // take the first, everyone else the second's falloff.
+    this.h.deps.emit?.({
+      type: 'blast', pos: position, damage: ctx.baseDamage, radius: ctx.radius, shooterId: playerId, scales: ctx.scales, weapon: ctx.weapon,
+      splash: stats.aoeDamage * (this.igunOn() ? IGUN_AOE_MULT : 1) * this.h.ddMult(player),
+    });
+
+    // Loose physical objects - flags, pickups, wildlife - get punted by
+    // every blast (claimed or trusted) through this one funnel. The client
+    // predicts each shove; the server-side impulse is what makes it stick
+    // instead of snapping back on the next truth update.
+    this.h.deps.emit?.({ type: 'knock', pos: position, radius: ctx.radius, force: stats.knockbackForce, kind: 'flag', pull: ctx.pull });
+    this.h.deps.emit?.({ type: 'knock', pos: position, radius: ctx.radius, force: stats.knockbackForce, kind: 'pickup', pull: ctx.pull });
+    this.h.deps.emit?.({ type: 'knock', pos: position, radius: ctx.radius, force: stats.knockbackForce, kind: 'prey', pull: ctx.pull });
+  }
+
+  /** Payload specials: armor grenade plates EVERY player caught - friend
+   *  or foe (arming the enemy is the thrower's cost); heal burst pays
+   *  allies the strong heal (enemies got their sting through the normal
+   *  splash sweep); EMP drains jet energy and strips shield, timer-
+   *  detonated so it can't be spammed - the drain is the punishment. */
+  private applySpecials(playerId: string, position: Vec3, ctx: BlastCtx): void {
+    if (ctx.weapon === WeaponType.ArmorGrenade) {this.plateAll(playerId, position, ctx.radius, ctx);}
+    if (ctx.weapon === WeaponType.HealGrenade) {this.healAll(playerId, position, ctx.radius, ctx);}
+    if (ctx.weapon === WeaponType.EMP) {this.empAll(playerId, position, ctx.radius, ctx);}
+  }
+
+  /** igun ruleset flag - splash pays table aoeDamage x5 under it. */
+  private igunOn(): boolean {
+    return this.h.deps.mods?.().igun === true;
+  }
+
+  /** The blast adjudication context: lag-comp inputs, perk-modified
+   *  envelope, banded base damage. One build per blast - every sweep
+   *  (splash/plating/heals/emp) reads the same frozen numbers. */
+  private buildCtx(playerId: string, player: PlayerState, position: Vec3, stats: WeaponStats, opts: { weapon?: number; shotId?: string; air?: number }): BlastCtx {
     const pull = stats.forceMode === 'pull';
     // Perk modifies the blast envelope, not the damage numbers - a
     // Sharpshooter's rocket lands tighter, not weaker.
     const radius = stats.aoeRadius * perkMods(player.perk).aoeRadius;
-    // igun: splash pays table aoeDamage ×5 - ordnance splash stays a
-    // kill threat (Bombard's 140 → 700), rapid-gun pops stay chip.
-    const igun = this.h.deps.mods?.().igun === true;
-    const ctx: BlastCtx = {
+    // igun: splash pays table aoeDamage x5 - ordnance splash stays a
+    // kill threat (Bombard's 140 -> 700), rapid-gun pops stay chip.
+    const igun = this.igunOn();
+    return {
       shooterId: playerId, ping: player.ping, bot: Boolean(player.isBot), pos: position,
       lagMs: player.isBot ? 0 : renderLagOf(player, this.lagBoundOf(playerId)),
       lagMap: player.isBot ? undefined : player.clientStats?.renderLag,
@@ -137,38 +193,8 @@ export class BlastRunner {
       radius, baseDamage: (igun ? (stats.aoeDamage || stats.directDamage) * IGUN_AOE_MULT
         : (stats.directDamage || stats.aoeDamage)) * this.h.ddMult(player), scales: stats.aoeScales,
       impulse: stats.knockbackForce, pull,
-      label: pull ? 'disc AOE' : 'AOE', weapon, shotId, air,
+      label: pull ? 'disc AOE' : 'AOE', weapon: opts.weapon, shotId: opts.shotId, air: opts.air,
     };
-
-    this.splashTargets(ctx, playerId, excludeTargetId);
-
-    // Deployables in the blast envelope eat the same scaled splash -
-    // sentries aren't immortal, you clear a stand with explosives.
-    // Two damage lines ride the event: `damage` is the direct-hit pay,
-    // `splash` the aoe line - deployables inside their contact radius
-    // take the first, everyone else the second's falloff.
-    this.h.deps.emit?.({
-      type: 'blast', pos: position, damage: ctx.baseDamage, radius, shooterId: playerId, scales: ctx.scales, weapon,
-      splash: stats.aoeDamage * (igun ? IGUN_AOE_MULT : 1) * this.h.ddMult(player),
-    });
-
-    // Loose physical objects - flags, pickups, wildlife - get punted by
-    // every blast (claimed or trusted) through this one funnel. The client
-    // predicts each shove; the server-side impulse is what makes it stick
-    // instead of snapping back on the next truth update.
-    this.h.deps.emit?.({ type: 'knock', pos: position, radius, force: stats.knockbackForce, kind: 'flag', pull });
-    this.h.deps.emit?.({ type: 'knock', pos: position, radius, force: stats.knockbackForce, kind: 'pickup', pull });
-    this.h.deps.emit?.({ type: 'knock', pos: position, radius, force: stats.knockbackForce, kind: 'prey', pull });
-
-    // Armor grenade: the blast's payload is plating, not just damage.
-    if (weapon === WeaponType.ArmorGrenade) {this.plateAll(playerId, position, radius, ctx);}
-    // Heal burst - allies caught get the strong heal; enemies got their
-    // sting through the normal splash sweep above.
-    if (weapon === WeaponType.HealGrenade) {this.healAll(playerId, position, radius, ctx);}
-    // EMP burst - drains all jet energy and strips shield from every
-    // target caught. Timer detonation (not proxy/hit) so it can't be
-    // spammed; the energy drain is the punishment, not damage.
-    if (weapon === WeaponType.EMP) {this.empAll(playerId, position, radius, ctx);}
   }
 
   /** Cheat prevention: bound the blast to plausible projectile range -
@@ -211,7 +237,7 @@ export class BlastRunner {
   private plateAll(playerId: string, position: Vec3, radius: number, ctx: BlastCtx): void {
     for (const [targetId, target] of this.h.playerManager.getAllPlayers()) {
       if (target.isDead) {continue;}
-      const tpos = this.rewindTarget(target, targetId, ctx.shooterId, ctx.ping, ctx.bot, ctx.lagMs, ctx.lagMap, ctx.lagBound);
+      const tpos = this.rewindTarget(target, targetId, ctx);
       const d = dhypot3(tpos.x - position.x, tpos.y - position.y, tpos.z - position.z);
       if (d > radius) {continue;}
       if (this.h.solids.length > 0 && this.blastBlocked(position, tpos)) {continue;}
@@ -232,7 +258,7 @@ export class BlastRunner {
   private healAll(playerId: string, position: Vec3, radius: number, ctx: BlastCtx): void {
     for (const [targetId, target] of this.h.playerManager.getAllPlayers()) {
       if (target.isDead || (targetId !== playerId && !this.h.friendly(playerId, targetId))) {continue;}
-      const tpos = this.rewindTarget(target, targetId, ctx.shooterId, ctx.ping, ctx.bot, ctx.lagMs, ctx.lagMap, ctx.lagBound);
+      const tpos = this.rewindTarget(target, targetId, ctx);
       const d = dhypot3(tpos.x - position.x, tpos.y - position.y, tpos.z - position.z);
       if (d > radius) {continue;}
       if (this.h.solids.length > 0 && this.blastBlocked(position, tpos)) {continue;}
@@ -252,7 +278,7 @@ export class BlastRunner {
   private empAll(playerId: string, position: Vec3, radius: number, ctx: BlastCtx): void {
     for (const [targetId, target] of this.h.playerManager.getAllPlayers()) {
       if (target.isDead || targetId === playerId || this.h.friendly(playerId, targetId)) {continue;}
-      const tpos = this.rewindTarget(target, targetId, ctx.shooterId, ctx.ping, ctx.bot, ctx.lagMs, ctx.lagMap, ctx.lagBound);
+      const tpos = this.rewindTarget(target, targetId, ctx);
       const d = dhypot3(tpos.x - position.x, tpos.y - position.y, tpos.z - position.z);
       if (d > radius) {continue;}
       if (this.h.solids.length > 0 && this.blastBlocked(position, tpos)) {continue;}
@@ -272,16 +298,16 @@ export class BlastRunner {
    *  terms cancel to shooterTransit + interpDelay - targetTransit:
    *  one-way hops only - a full-RTT term validates ~RTT/2 behind the
    *  ghost (hits landing on a model the shooter already left behind). */
-  private rewindTarget(target: PlayerState, targetId: string, shooterId: string, ping: number, bot: boolean, lagMs: number, lagMap?: Record<string, number>, lagBound = 800): Vec3 {
-    const lag = lagMap?.[targetId] === undefined ? lagMs : Math.min(Math.max(lagMap[targetId]!, 0), lagBound);
+  private rewindTarget(target: PlayerState, targetId: string, ctx: BlastCtx): Vec3 {
+    const lag = ctx.lagMap?.[targetId] === undefined ? ctx.lagMs : Math.min(Math.max(ctx.lagMap[targetId]!, 0), ctx.lagBound);
     // Bots read live positions - a bot shooter has no render pipeline,
     // so there is no ghost to rewind toward.
-    if (bot) {return { x: target.position.x, y: target.position.y, z: target.position.z };}
+    if (ctx.bot) {return { x: target.position.x, y: target.position.y, z: target.position.z };}
     const targetTransit = this.h.deps.transitOf?.(targetId) ?? 0;
     // Full rewind to the shooter's reported view epoch - the client's
     // renderLag map now carries actual sample staleness (extrapolation-
     // aware), so this is the literal rendered ghost, not an estimate.
-    const back = shooterTransitMs(this.h.deps.transitOf, shooterId, ping) + lag - targetTransit;
+    const back = shooterTransitMs(this.h.deps.transitOf, ctx.shooterId, ctx.ping) + lag - targetTransit;
     return rewindPos(target, Math.max(0, back));
   }
 
@@ -290,7 +316,8 @@ export class BlastRunner {
    *  WHICH gate killed it. Logs when the blast could ever be audited:
    *  a human victim (kb-echo) or a human SHOOTER (dmg-echo - the victim
    *  is usually a bot, which is why victim-gating missed them). */
-  private refuse(gate: string, ctx: BlastCtx, targetId: string, dist: number, isBot?: boolean, tpos?: Vec3, live?: Vec3): void {
+  private refuse(gate: string, ctx: BlastCtx, targetId: string, dist: number, opts: { isBot?: boolean; tpos?: Vec3; live?: Vec3 } = {}): void {
+    const { isBot, tpos, live } = opts;
     if (isBot && ctx.bot) {return;} // bot-on-bot sweep noise - the parity-miss population is human-involved
     // 'env' far-misses are routine "the shell went off elsewhere" sweeps -
     // bot spam made thousands/min. Only envelope-edge disputes can be a
@@ -335,7 +362,7 @@ export class BlastRunner {
     // T1 impulse reaches to surface distance = radius (~minbox past the
     // center rim) - the early cut has to use the same envelope.
     if (!Number.isFinite(dist) || dist - t1Minbox(target.armorClass) > ctx.radius) {
-      this.refuse('env', ctx, targetId, dist, target.isBot, tpos, target.position);
+      this.refuse('env', ctx, targetId, dist, { isBot: target.isBot, tpos, live: target.position });
       return;
     }
     if (this.splashGated(ctx, targetId, target, tpos, dist)) {return;}
@@ -383,7 +410,7 @@ export class BlastRunner {
     if ((!shoveOnly || target.isBot) && !protectedTarget) {
       this.shove(targetId, target, offset, impulseMag, { pos: ctx.pos, pull: ctx.pull });
     } else if (protectedTarget && !target.isBot) {
-      this.refuse('shield', ctx, targetId, dist, target.isBot, tpos, target.position);
+      this.refuse('shield', ctx, targetId, dist, { isBot: target.isBot, tpos, live: target.position });
     }
     if (damage <= 0) {return;}
     if (shoveOnly && ctx.weapon === WeaponType.Melee) {return;}
@@ -416,7 +443,7 @@ export class BlastRunner {
   private splashPos(ctx: BlastCtx, targetId: string, target: PlayerState): Vec3 {
     let tpos = targetId === ctx.shooterId
       ? { x: target.position.x, y: target.position.y, z: target.position.z }
-      : this.rewindTarget(target, targetId, ctx.shooterId, ctx.ping, ctx.bot, ctx.lagMs, ctx.lagMap, ctx.lagBound);
+      : this.rewindTarget(target, targetId, ctx);
     if (targetId !== ctx.shooterId) {
       const g = this.h.playerManager.getPlayer(ctx.shooterId)?.aimGhosts?.get(targetId);
       if (g !== undefined && wallNow() - g.at < 300) {
@@ -438,14 +465,14 @@ export class BlastRunner {
     // sit INSIDE geometry (shell popped at the face), so a contact
     // at t≈0 is stepped past rather than counted.
     if (this.h.solids.length > 0 && this.blastBlocked(ctx.pos, tpos)) {
-      this.refuse('wall', ctx, targetId, dist, target.isBot, tpos, target.position);
+      this.refuse('wall', ctx, targetId, dist, { isBot: target.isBot, tpos, live: target.position });
       return true;
     }
     // Dome occlusion - the shell that popped AT the field edge splashes
     // into it anyway without this: a dome is a blast wall, not just a
     // projectile wall. Victims inside an enemy dome take nothing.
     if (this.h.deps.shieldBlocked?.(ctx.pos, tpos, ctx.shooterId)) {
-      this.refuse('dome', ctx, targetId, dist, target.isBot, tpos, target.position);
+      this.refuse('dome', ctx, targetId, dist, { isBot: target.isBot, tpos, live: target.position });
       return true;
     }
     return false;
