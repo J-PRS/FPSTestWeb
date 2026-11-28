@@ -76,6 +76,38 @@ export class SpawnPicker {
    *  Team pools get base proximity only through the player's homeBias - 
    *  authored forward spheres exist for runners, not for the HoF who
    *  would otherwise hike 400m back to the stand he never left. */
+  /** Objective pull weight, else the host's home bias, else the flat
+   *  default - team pools score pure clearance (0), free-for-all homes
+   *  toward base (2). */
+  private resolveBias(playerId: string, obj: { pos: Vec3; w: number } | null, teamPool: SpawnPoint[] | undefined): number {
+    return obj ? obj.w : (this.host.homeBias?.(playerId) ?? (teamPool ? 0 : 2));
+  }
+
+  /** Any living non-teammate on the field - teammates near a spawn are
+   *  safety, not a threat. */
+  private hasLivingFoe(playerId: string, team: TeamId | undefined): boolean {
+    return [...this.host.players().entries()].some(
+      ([id, p]): boolean => id !== playerId && !p.isDead && (!team || p.team !== team));
+  }
+
+  /** One point's spawn score: foe clearance, minus the objective/home
+   *  pull. A camped point can't ride the objective pull - attack goals sit
+   *  in enemy territory, and on maps with only base-adjacent spheres
+   *  (bastion's flat pool) the w-term otherwise materializes the respawner
+   *  inside the enemy's defended base. Unsafe points fall back to the home
+   *  pull, which already penalizes the transit. */
+  private scoreSpawn(spawn: SpawnPoint, playerId: string, team: TeamId | undefined, obj: { pos: Vec3; w: number } | null, bias: number, ownBase: Vec3 | undefined): number {
+    const minFoeDist = this.foeClearance(spawn, playerId, team);
+    const objOk = Boolean(obj) && minFoeDist > SpawnPicker.CAMPED_R;
+    let pullPos;
+    if (objOk) {pullPos = obj!.pos;}
+    else if (obj || bias > 0) {pullPos = ownBase;}
+    const pullW = objOk ? obj!.w : bias;
+    return (pullPos
+      ? minFoeDist - pullW * Math.hypot(spawn.x - pullPos.x, spawn.z - pullPos.z)
+      : minFoeDist) * (spawn.w ?? 1) / 100;
+  }
+
   private bestSpawn(points: SpawnPoint[], playerId: string, team: TeamId | undefined, teamPool: SpawnPoint[] | undefined): SpawnPoint {
     // No living enemies at all: every point is equally safe, and scoring
     // degenerates to 0-everything → always points[0] - a respawn spot a
@@ -84,11 +116,9 @@ export class SpawnPicker {
     // baseDist breaks the tie there too - but a flat pick is fairer
     // than the first authored sphere for everyone else).
     const obj = this.host.objective?.(playerId) ?? null;
-    const bias = obj ? obj.w : (this.host.homeBias?.(playerId) ?? (teamPool ? 0 : 2));
+    const bias = this.resolveBias(playerId, obj, teamPool);
     if (!obj && bias === 0) {
-      const anyFoe = [...this.host.players().entries()].some(
-        ([id, p]): boolean => id !== playerId && !p.isDead && (!team || p.team !== team));
-      if (!anyFoe) {return Object.assign({}, points[Math.floor(this.host.rng() * points.length)]!);}
+      if (!this.hasLivingFoe(playerId, team)) {return Object.assign({}, points[Math.floor(this.host.rng() * points.length)]!);}
     }
     // Home pull target for points that can't ride the objective pull.
     const ownBase = bias > 0 && (team === 'alpha' || team === 'bravo')
@@ -96,20 +126,7 @@ export class SpawnPicker {
     let best: SpawnPoint = Object.assign({}, points[0]!);
     let bestScore = -Infinity;
     for (const spawn of points) {
-      const minFoeDist = this.foeClearance(spawn, playerId, team);
-      // A camped point can't ride the objective pull - attack goals sit
-      // in enemy territory, and on maps with only base-adjacent spheres
-      // (bastion's flat pool) the w-term otherwise materializes the
-      // respawner inside the enemy's defended base. Unsafe points fall
-      // back to the home pull, which already penalizes the transit.
-      const objOk = Boolean(obj) && minFoeDist > SpawnPicker.CAMPED_R;
-      let pullPos;
-if (objOk) {pullPos = obj!.pos;}
-else if (obj || bias > 0) {pullPos = ownBase;}
-      const pullW = objOk ? obj!.w : bias;
-      const score = (pullPos
-        ? minFoeDist - pullW * Math.hypot(spawn.x - pullPos.x, spawn.z - pullPos.z)
-        : minFoeDist) * (spawn.w ?? 1) / 100;
+      const score = this.scoreSpawn(spawn, playerId, team, obj, bias, ownBase);
       if (score > bestScore) {
         bestScore = score;
         best = Object.assign({}, spawn);

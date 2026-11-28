@@ -1,4 +1,4 @@
-import type { ClientMessage, ClaimVerdict } from './types.ts';
+import type { ClientMessage, ClaimVerdict, PlayerState } from './types.ts';
 import type { PlayerManager } from './PlayerManager.ts';
 import type { CombatDeps } from './CombatHandler.ts';
 import { perkMods } from '../../shared/perks.ts';
@@ -39,6 +39,53 @@ const markEnvSeen = (id: string): boolean => {
 
   // Client-reported environmental damage (crawler pounces, etc.) - self-only,
   // clamped so it can never be aimed at another player or one-shot anyone.
+/** Attributing-attacker validation: forged-attribution range gate,
+ *  melee-from-afar implausibility probe, splash-credit cadence. Returns
+ *  the surviving attacker tag plus the creditable attacker (cadence-stripped).
+ *  'bot:*'/'bird:' tags skip the range gate - the server has no position
+ *  model for host-simmed or ambient-wildlife sources. */
+function validateAttacker(h: EnvHost, playerId: string, player: PlayerState, attacker: string | undefined): { attacker: string | undefined; creditAttacker: string | undefined } {
+  let att = attacker;
+  if (att && !att.startsWith('bot:') && !att.startsWith('bird:')) {
+    const src = h.playerManager.getPlayer(att);
+    const near = src && !src.isDead &&
+      Math.hypot(src.position.x - player.position.x, src.position.z - player.position.z) < 60;
+    if (!near) {
+      h.hb('envdmg.attackerFar');
+      att = undefined;
+    }
+  }
+  if (!att) {
+    const range = h.deps.envRange?.(playerId);
+    if (range !== undefined && range > 15) {
+      // Counter fires at >15m; the WARN waits for >30m - a pouncer at
+      // 30 m/s covers the 15m gap inside the claim's own transit +
+      // batch delay, so near-misses are lag, not implausibility.
+      h.hb('envdmg.far');
+      if (range > 30) {
+        logger.warn('Environment damage implausible: no creature near', { playerId, dist: Math.round(range) });
+      }
+    }
+  }
+  // Splash cadence: a cheat claiming rapid 80dmg blasts under one
+  // name feeds that player kill/assist credit - strip the tag past
+  // ~250ms per source, keep the self-damage honest at the tagged cap.
+  // Cluster/burst volleys that legitimately land inside the window
+  // lose nothing but the scoreboard line.
+  let creditAttacker = att;
+  if (att) {
+    const creditKey = `${att}>${playerId}`;
+    const lastCredit = h.lastEnvCredit.get(creditKey) ?? 0;
+    if (lastCredit > wallNow()) {
+      h.hb('envdmg.creditSpam');
+      creditAttacker = undefined;
+    } else {
+      h.lastEnvCredit.set(creditKey, wallNow() + 250);
+    }
+  }
+  return { attacker: att, creditAttacker };
+}
+
 export function handleEnvironmentDamage(h: EnvHost, playerId: string, msg: Extract<ClientMessage, { type: 'environmentDamage' }>): ClaimVerdict {
     const player = h.playerManager.getPlayer(playerId);
     if (!player || player.isDead) {return 'gone';}
@@ -68,43 +115,8 @@ export function handleEnvironmentDamage(h: EnvHost, playerId: string, msg: Extra
     // 'bot:*' is host-simmed sources; 'bird:' is client-side ambient
     // wildlife - the server has no position model for either, so both
     // skip the range gate (damage stays capped at the untagged 40/80).
-    if (attacker && !attacker.startsWith('bot:') && !attacker.startsWith('bird:')) {
-      const src = h.playerManager.getPlayer(attacker);
-      const near = src && !src.isDead &&
-        Math.hypot(src.position.x - player.position.x, src.position.z - player.position.z) < 60;
-      if (!near) {
-        h.hb('envdmg.attackerFar');
-        attacker = undefined;
-      }
-    }
-    if (!attacker) {
-      const range = h.deps.envRange?.(playerId);
-      if (range !== undefined && range > 15) {
-        // Counter fires at >15m; the WARN waits for >30m - a pouncer at
-        // 30 m/s covers the 15m gap inside the claim's own transit +
-        // batch delay, so near-misses are lag, not implausibility.
-        h.hb('envdmg.far');
-        if (range > 30) {
-          logger.warn('Environment damage implausible: no creature near', { playerId, dist: Math.round(range) });
-        }
-      }
-    }
-    // Splash cadence: a cheat claiming rapid 80dmg blasts under one
-    // name feeds that player kill/assist credit - strip the tag past
-    // ~250ms per source, keep the self-damage honest at the tagged cap.
-    // Cluster/burst volleys that legitimately land inside the window
-    // lose nothing but the scoreboard line.
-    let creditAttacker = attacker;
-    if (attacker) {
-      const creditKey = `${attacker}>${playerId}`;
-      const lastCredit = h.lastEnvCredit.get(creditKey) ?? 0;
-      if (lastCredit > wallNow()) {
-        h.hb('envdmg.creditSpam');
-        creditAttacker = undefined;
-      } else {
-        h.lastEnvCredit.set(creditKey, wallNow() + 250);
-      }
-    }
+    const { attacker: validAttacker, creditAttacker } = validateAttacker(h, playerId, player, attacker);
+    attacker = validAttacker;
     const damage = Math.min(attacker ? 80 : 40, Math.max(1, Math.round(msg.amount)));
     const result = h.playerManager.applyDamage(playerId, damage);
     player.forceSendUntil = wallMs(wallNow() + FORCE_SEND_MS);
