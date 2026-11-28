@@ -5,7 +5,7 @@ import { MAX_DELTA_TIME } from '../core/config.js';
 import { urlParams, isDevHost } from '../core/params.js';
 import type { DemoManager } from '../demo/index.js';
 import type { Player } from '../entities/Player.js';
-import { updateGibs, getShadows } from '../entities/swarms.js';
+import { updateGibs, getShadows, warmGibPools } from '../entities/swarms.js';
 import { updateSwings } from '../effects/swingTrails.js';
 import type { ViewModel } from '../entities/ViewModel.js';
 import type { DamageNumberManager } from '../effects/damageNumbers.js';
@@ -960,6 +960,7 @@ function warmCombatFx(deps: GameLoopDeps, st: LoopState): void {
   // underground so its ShaderMaterial compiles behind the veil.
   try { deps.damageNumberManager().spawn(_prewarmPos, 1, '#ffffff', deps.camera); }
   catch { /* stays lazy */ }
+  warmGibPools();
 }
 
 function maybeWarmShaders(deps: GameLoopDeps, st: LoopState): void {

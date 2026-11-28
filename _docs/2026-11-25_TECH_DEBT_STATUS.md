@@ -815,3 +815,18 @@ Next session: prewarm gib/debris/sprite one-instance-each behind the veil.
 
 Committed this session: 10b9aa10 combat shader prewarm, 3f03aa72 attribution.
 e2e 12/12 green post-prewarm. DEPLOY + GIT PUSH still JP-gated.
+
+## 2026-11-28 gib-pool prewarm (partial win, committed)
+
+warmGibPools() in swarms.ts forces gib pools for species ALREADY in play at
+boot (respects the lazy memory-economy design - never-spawned species stay
+lazy). GPU-probe verified: phong fully eliminated from post-veil compiles,
+lambert down to a single residual batch.
+
+REMAINING batch (+26 at ~2.1s post-veil, worst 483ms): numeric-ID
+ShaderMaterials (33/36 etc) + basic-material variants, arriving when remote
+player models+bots join - NOT combat events. Suspect: weapon visuals or
+rig-adjacent effects whose define-variants differ from the scratch-warmed
+ones (shadow/fog/instancing context). Next probe iteration should diff
+exactly which objects carry the numeric-ID materials - the progLabel name
+fallback is in place, use it.

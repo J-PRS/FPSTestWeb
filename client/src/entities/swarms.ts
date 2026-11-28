@@ -102,6 +102,15 @@ function getGibPool(species: string): GibPool | null {
   return pool;
 }
 
+/** Prewarm: force gib pools for every species ALREADY in play (a swarm
+ *  exists). Pools build their instanced meshes at construction, so the
+ *  boot compile pass covers their materials instead of the first kill
+ *  compiling lambert variants mid-frame. Species never spawned stay
+ *  lazy - the memory economy the lazy design protects is untouched. */
+export function warmGibPools(): void {
+  for (const species of swarms.keys()) {getGibPool(species);}
+}
+
 /**
  * Shatter a swarm-rendered body: every part instance becomes a gib at its
  * exact current world transform (pixel-identical handoff - no pop), then
