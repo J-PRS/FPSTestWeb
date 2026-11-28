@@ -31,33 +31,77 @@ export function crawlerAttack(h: AttackHost, targetId: string, damage: number, s
     h.serverHit('environment', targetId, damage, label, { hb: 'crawlbite' });
   }
 
+/** Direct-shell damage: slugger bonus re-derived, not sent (cap + row
+ *  speed decide it identically on both ends); the chambered fly ramp
+ *  pays the pull's patience on the direct line only. Instagib/igun is
+ *  the flat 200 slug - airtime ramp, perk multipliers and the slugger
+ *  speed bonus all sit out (the ladder's difficulty is handling, not
+ *  damage). */
+function shellDamage(weaponType: number, airtime: number | undefined, stats: ReturnType<typeof getWeaponStats>, sm: ReturnType<typeof perkMods>, mods: { instagib?: unknown; igun?: unknown }): number {
+  const slug = sm.projSpeedCap > 0 && stats.speed > sm.projSpeedCap ? Math.min(1.5, stats.speed / sm.projSpeedCap) : 1;
+  const fly = flyRampMult(sm, airtime, stats.fireInterval ?? 0.5, stats.burst);
+  if (mods.igun === true || (mods.instagib === true && weaponType === WeaponType.Railgun)) {return INSTAGIB_RAILGUN_DAMAGE;}
+  return (scaledDirectDamage(weaponType, airtime) || stats.aoeDamage) * sm.directDamage * slug * fly;
+}
+
+/** Modifier backstops: instagib whitelist and the gungame ladder cover
+ *  the body-less intents (knife-range punch, beam ticks, hold-out
+ *  sidearms) - bot melee/kit drift can't land damage the modifier
+ *  doesn't allow (spawn() already refused the body). */
+function modGatePasses(h: AttackHost, shooterId: string, weaponType: number, mods: { instagib?: unknown; gungame?: unknown; igun?: unknown }): boolean {
+  if (mods.instagib === true && !isInstagibWeapon(weaponType)) {return false;}
+  if (mods.gungame === true && !gunGameAllows(h.deps.gunRungOf?.(shooterId) ?? 0, weaponType, mods.igun === true)) {return false;}
+  if (mods.gungame === true) {h.deps.gunGameHeld?.(shooterId, weaponType);}
+  return true;
+}
+
+/** Heal beam: same tick/cadence path as the damage beam, but the
+ *  payload is HP on a friend and the ammo is the shooter's own jet
+ *  tank - pocket-healing a push costs the bot its climb out.
+ *  Returns true when the attack was handled (heal or refusal). */
+function botHealBeam(h: AttackHost, shooter: { position: { x: number; y: number; z: number } }, shooterId: string, targetId: string): boolean {
+  const target = h.playerManager.getPlayer(targetId);
+  if (!target || target.isDead || !h.friendly(shooterId, targetId)) {return true;}
+  const dist = Math.hypot(target.position.x - shooter.position.x, target.position.y - shooter.position.y, target.position.z - shooter.position.z);
+  if (dist > HEALBEAM_RANGE) {return true;}
+  const tank = h.deps;
+  if (tank.energyOf && (tank.energyOf(shooterId) ?? 0) < HEALBEAM_ENERGY) {return true;}
+  tank.drainEnergy?.(shooterId, HEALBEAM_ENERGY);
+  healPool(target, HEALBEAM_PER_TICK);
+  target.forceSendUntil = wallMs(wallNow() + 900);
+  h.hb('heal.beam');
+  return true;
+}
+
+/** Reach is judged at CONTACT time, not aim time: the swing may be
+ *  aimed at a lastSeen memory point while the live target skis away
+ *  - a 4.5m punch landing at 100m was real (melee probe: 60-137m
+ *  hits). Same contract fireAtBall's bug punch already honors. */
+function meleeInReach(h: AttackHost, shooter: { position: { x: number; y: number; z: number } }, targetId: string, radius: number): boolean {
+  const target = h.playerManager.getPlayer(targetId);
+  if (!target || target.isDead) {return false;}
+  const d = Math.hypot(target.position.x - shooter.position.x, target.position.y - shooter.position.y, target.position.z - shooter.position.z);
+  return d <= radius + 2.4; // swing radius + capsule
+}
+
+/** Bot beams ramp down like human ones - the beam-rider loadout pays
+ *  the same hold-decay a client's beam does. Banked charge pays the
+ *  victim's next shield when the bolt lands on an enemy. */
+function beamDamage(h: AttackHost, shooterId: string, targetId: string, perk: string): number {
+  const n = h.chargeBank.step(shooterId, targetId);
+  const victim = h.playerManager.getPlayer(targetId);
+  if (victim && !victim.isDead && !h.friendly(shooterId, targetId)) {h.chargeBank.bank(victim, h.chargeBank.withheldFor(n));}
+  return lgTickDamage(n) * perkMods(perk).directDamage;
+}
+
 export function botAttack(h: AttackHost, shooterId: string, targetId: string, weaponType: number, airtime?: number, shotId?: string): void {
 
     const shooter = h.playerManager.getPlayer(shooterId);
     if (!shooter || shooter.isDead) {return;}
     const mods = h.deps.mods?.() ?? {};
-    // Instagib whitelist - bot melee/kit drift can't land damage the
-    // modifier doesn't allow (spawn() already refused the body; this
-    // covers the body-less intents like the knife-range punch).
-    if (mods.instagib === true && !isInstagibWeapon(weaponType)) {return;}
-    // Gungame ladder - same backstop for the rung weapon (covers the
-    // body-less intents: melee punch, beam ticks, hold-out sidearms).
-    if (mods.gungame === true && !gunGameAllows(h.deps.gunRungOf?.(shooterId) ?? 0, weaponType, mods.igun === true)) {return;}
-    if (mods.gungame === true) {h.deps.gunGameHeld?.(shooterId, weaponType);}
-    // Heal beam: same tick/cadence path as the damage beam, but the
-    // payload is HP on a friend and the ammo is the shooter's own jet
-    // tank - pocket-healing a push costs the bot its climb out.
+    if (!modGatePasses(h, shooterId, weaponType, mods)) {return;}
     if (weaponType === WeaponType.HealBeam) {
-      const target = h.playerManager.getPlayer(targetId);
-      if (!target || target.isDead || !h.friendly(shooterId, targetId)) {return;}
-      const dist = Math.hypot(target.position.x - shooter.position.x, target.position.y - shooter.position.y, target.position.z - shooter.position.z);
-      if (dist > HEALBEAM_RANGE) {return;}
-      const tank = h.deps;
-      if (tank.energyOf && (tank.energyOf(shooterId) ?? 0) < HEALBEAM_ENERGY) {return;}
-      tank.drainEnergy?.(shooterId, HEALBEAM_ENERGY);
-      healPool(target, HEALBEAM_PER_TICK);
-      target.forceSendUntil = wallMs(wallNow() + 900);
-      h.hb('heal.beam');
+      botHealBeam(h, shooter, shooterId, targetId);
       return;
     }
     shooter.protectedUntil = simMs(0); // firing breaks your own spawn shield
@@ -65,36 +109,10 @@ export function botAttack(h: AttackHost, shooterId: string, targetId: string, we
     // - falling back to it keeps bot punches non-zero. airtime feeds the
     // skillshot ramp for sim shells (melee/beam callers pass none).
     const stats = getWeaponStats(weaponType);
-    // Reach is judged at CONTACT time, not aim time: the swing may be
-    // aimed at a lastSeen memory point while the live target skis away
-    // - a 4.5m punch landing at 100m was real (melee probe: 60-137m
-    // hits). Same contract fireAtBall's bug punch already honors.
-    if (weaponType === WeaponType.Melee) {
-      const target = h.playerManager.getPlayer(targetId);
-      if (!target || target.isDead) {return;}
-      const d = Math.hypot(target.position.x - shooter.position.x, target.position.y - shooter.position.y, target.position.z - shooter.position.z);
-      if (d > (stats?.aoeRadius ?? 3.2) + 2.4) {return;} // swing radius + capsule
-    }
-    // Slugger bonus re-derived, not sent: cap + row speed decide it
-    // identically on both ends (spawn clamps, hit pays back).
+    if (weaponType === WeaponType.Melee && !meleeInReach(h, shooter, targetId, stats?.aoeRadius ?? 3.2)) {return;}
     const sm = perkMods(shooter.perk);
-    const slug = sm.projSpeedCap > 0 && stats.speed > sm.projSpeedCap ? Math.min(1.5, stats.speed / sm.projSpeedCap) : 1;
-    // Chambered fly ramp: airtime is the shell's real age - the pull's
-    // patience pays up to flyRamp on the direct line only.
-    const fly = flyRampMult(sm, airtime, stats.fireInterval ?? 0.5, stats.burst);
-    let damage = (scaledDirectDamage(weaponType, airtime) || stats.aoeDamage) * sm.directDamage * slug * fly;
-    // Instagib/igun: the flat 200 slug - airtime ramp, perk multipliers
-    // and the slugger speed bonus all sit out. igun pays it on EVERY
-    // weapon (the ladder's difficulty is handling, not damage).
-    if (mods.igun === true || (mods.instagib === true && weaponType === WeaponType.Railgun)) {damage = INSTAGIB_RAILGUN_DAMAGE;}
-    // Bot beams ramp down like human ones - the beam-rider loadout pays
-    // the same hold-decay a client's beam does.
-    if (weaponType === WeaponType.Lightning) {
-      const n = h.chargeBank.step(shooterId, targetId);
-      damage = lgTickDamage(n) * perkMods(shooter.perk).directDamage;
-      const victim = h.playerManager.getPlayer(targetId);
-      if (victim && !victim.isDead && !h.friendly(shooterId, targetId)) {h.chargeBank.bank(victim, h.chargeBank.withheldFor(n));}
-    }
+    let damage = shellDamage(weaponType, airtime, stats, sm, mods);
+    if (weaponType === WeaponType.Lightning) {damage = beamDamage(h, shooterId, targetId, shooter.perk);}
     h.serverHit(shooterId, targetId, damage, 'Bot hit', { weapon: weaponType, shotId, air: airtime });
   }
 
