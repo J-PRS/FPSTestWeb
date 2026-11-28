@@ -533,3 +533,30 @@ profload 139 CCU/core). Deployed build 1d3b4e1c live, healthy.
 
 Open decision items (JP): redeploy with version.ts/p2p fix, transport
 deletion, C5 pilot, leaderboard key, git push authorization.
+
+## 2026-11-28 afternoon leg - deploys + low-end evidence chain
+
+Deployed BOTH halves: server dc4647eb on play.jprice.app (drain waited
+~20min for a human, clean) and the client to anabatic.gg via wrangler
+(first client deploy of the session arc - the server deploy path does
+NOT ship the client; they are independent).
+
+Low-end verdict (evidence, _tools/e2e/_lowend.ts): 4x CDP cpu throttle
+= 10fps the auto-quality ladder cannot rescue. Ladder engages correctly
+(cpu 1->2, res halves to 533x300, vfx systems 353->133) but fps stays
+flat: the floor is render SUBMISSION, not sheddable work. Halving
+resolution did not cut render-phase ms => cost is per-draw-call CPU,
+not fragment work. render phase dominates frames at every ladder rung.
+
+Draw-call census (_tools/e2e/_drawcensus.ts, combat frame): 177 calls /
+89 visible objects - the shadow pass roughly doubles effective cost.
+Composition: 41 instanced scatter props + 25 anon terrain-ish meshes
+are the batching ground; vfx already merged to 3 calls, trails batched,
+player models already atlased. No smoking-gun waste; the project is
+incremental merging (scatter/terrain) + shadow-pass cost, est. multi-
+session. Per-call cost measured high (~35-60us) - suspect state-change
+overhead; measure before assuming merge pays.
+
+Decision items (JP, unchanged): transport deletion, C5 pilot,
+leaderboard key, git push, low-end direction (accept / commission
+draw-call project / rescope the target).
