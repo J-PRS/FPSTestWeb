@@ -70,9 +70,9 @@ describe('KillFeed.announce', () => {
 
   it('rapid frags chain into multi-kill notices', () => {
     const { feed, sent, roster } = rig({ roster: [player('A'), player('B'), player('C'), player('D')] });
-    feed.announce('A', 'B', undefined, undefined, undefined, undefined, 1000);
-    feed.announce('A', 'C', undefined, undefined, undefined, undefined, 3000);
-    feed.announce('A', 'D', undefined, undefined, undefined, undefined, 4000);
+    feed.announce('A', 'B', { now: 1000 });
+    feed.announce('A', 'C', { now: 3000 });
+    feed.announce('A', 'D', { now: 4000 });
     expect(notices(sent).map((n) => n.text)).toContain('A double kill (2)');
     expect(notices(sent).map((n) => n.text)).toContain('A triple kill (3)');
     expect(roster.get('A')!.streak).toBe(3); // multi is a notice - streak still counts per life
@@ -80,8 +80,8 @@ describe('KillFeed.announce', () => {
 
   it('the multi chain resets outside the window', () => {
     const { feed, sent } = rig({ roster: [player('A'), player('B'), player('C')] });
-    feed.announce('A', 'B', undefined, undefined, undefined, undefined, 1000);
-    feed.announce('A', 'C', undefined, undefined, undefined, undefined, 1000 + 6001);
+    feed.announce('A', 'B', { now: 1000 });
+    feed.announce('A', 'C', { now: 1000 + 6001 });
     expect(notices(sent).some((n) => /kill \d/.test(n.text ?? ''))).toBe(false);
   });
 
@@ -97,7 +97,7 @@ describe('KillFeed.announce', () => {
       ],
     });
     // air>=0.5 + explosive shell = the Tribes skill kill
-    feed.announce('A', 'B', WeaponType.Disc, undefined, 1, undefined, 1000);
+    feed.announce('A', 'B', { weapon: WeaponType.Disc, air: 1, now: 1000 });
     const cheers = sent.filter((m) => m.type === 'chat' && m.playerId === 'BOT-ally');
     expect(cheers.length).toBe(1);
     expect(sent.filter((m) => m.type === 'chat' && m.playerId === 'BOT-far').length).toBe(0);

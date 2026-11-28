@@ -85,7 +85,34 @@ export class KillFeed {
     }
   }
 
-  announce(shooterId: string, targetId: string, weapon?: number, label?: string, air?: number, endedStreak?: number, now = 0): void {
+  /** Self-splash reads as a death, not a frag - no streak credit, no
+   *  taunt, just the suicide notice. */
+  private selfFrag(targetId: string, label: string | undefined): void {
+    const name = this.displayName(targetId);
+    this.broadcast({ type: 'matchNotice', text: label === 'Respawn' ? `${name} respawned` : `${name} fragged themselves` });
+    this.witness(targetId);
+  }
+
+  /** Bots mouth off on the real chat wire - same 'chat' shape players
+   *  send, so it lands in the feed indistinguishable from a human line.
+   *  The specific edge (revenge, ending a streak) outranks a generic
+   *  kill line - it reads as noticing, not noise. */
+  private botTaunt(shooterId: string, targetId: string, weapon: number | undefined, air: number | undefined, revenge: boolean, ended: number): void {
+    this.deathStreak.delete(shooterId);
+    const targetName = this.displayName(targetId);
+    if (revenge) {this.say(shooterId, 'revenge', targetName);}
+    else if (weapon === WeaponType.Melee) {this.say(shooterId, 'fist', targetName);}
+    else if (ended >= 3) {this.say(shooterId, 'streakend', targetName);}
+    else if (this.skillKill(weapon, air)) {this.say(shooterId, 'air', targetName);}
+    else {
+      const t = killTaunt(shooterId, targetName);
+      this.botSay(shooterId, t?.text ?? null, true, t?.vgs);
+    }
+  }
+
+  announce(shooterId: string, targetId: string, opts: { weapon?: number; label?: string; air?: number; endedStreak?: number; now?: number } = {}): void {
+    const { weapon, label, air, endedStreak } = opts;
+    const now = opts.now ?? 0;
     const victim = this.playerManager.getPlayer(targetId);
     // endedStreak is the streak captured at the kill - applyDamage has
     // already zeroed victim.streak by the time we run.
@@ -96,12 +123,7 @@ export class KillFeed {
     if (shooterId === 'environment') { this.witness(targetId); return; }
     // Self-splash reads as a death, not a frag - no streak credit, no
     // taunt, just the suicide notice.
-    if (shooterId === targetId) {
-      const name = this.displayName(targetId);
-      this.broadcast({ type: 'matchNotice', text: label === 'Respawn' ? `${name} respawned` : `${name} fragged themselves` });
-      this.witness(targetId);
-      return;
-    }
+    if (shooterId === targetId) {this.selfFrag(targetId, label); return;}
 
     const shooter = this.playerManager.getPlayer(shooterId);
     if (!shooter) {return;}
@@ -126,19 +148,8 @@ shooter.streak += 1;
     // send, so it lands in the feed indistinguishable from a human line.
     // The specific edge (revenge, ending a streak) outranks a generic
     // kill line - it reads as noticing, not noise.
-    if (shooterId.startsWith('BOT-')) {
-      this.deathStreak.delete(shooterId);
-      const targetName = this.displayName(targetId);
-      if (revenge) {this.say(shooterId, 'revenge', targetName);}
-      else if (weapon === WeaponType.Melee) {this.say(shooterId, 'fist', targetName);}
-      else if (ended >= 3) {this.say(shooterId, 'streakend', targetName);}
-      else if (this.skillKill(weapon, air)) {this.say(shooterId, 'air', targetName);}
-      else {
-        const t = killTaunt(shooterId, targetName);
-        this.botSay(shooterId, t?.text ?? null, true, t?.vgs);
-      }
-    }
-    this.spectate(shooter, shooterId, targetId, weapon, air, shooter.streak, ended, multi);
+    if (shooterId.startsWith('BOT-')) {this.botTaunt(shooterId, targetId, weapon, air, revenge, ended);}
+    this.spectate(shooter, shooterId, targetId, { weapon, air, streak: shooter.streak, ended, multi });
   }
 
   /** A noteworthy frag got an audience: same-team bots near the kill
@@ -146,25 +157,32 @@ shooter.streak += 1;
    *  victim's), their side groans rarely. Only fires on the brag kills - 
    *  skill shots, streak-enders, spree tiers - routine frags stay quiet
    *  so the beat reads as noticing, not a commentary track. */
-  private spectate(shooter: { team?: string }, shooterId: string, targetId: string, weapon: number | undefined, air: number | undefined, streak: number, ended: number, multi: number): void {
-    const skill = this.skillKill(weapon, air);
-    if (!skill && ended < 3 && streak < 3 && multi < 2) {return;}
+  private spectate(shooter: { team?: string }, shooterId: string, targetId: string, f: { weapon: number | undefined; air: number | undefined; streak: number; ended: number; multi: number }): void {
+    const skill = this.skillKill(f.weapon, f.air);
+    if (!skill && f.ended < 3 && f.streak < 3 && f.multi < 2) {return;}
     const victim = this.playerManager.getPlayer(targetId);
     if (!victim?.position) {return;}
-    const NEAR = 80;
-    const allies: string[] = [], foes: string[] = [];
-    for (const [id, p] of this.playerManager.getAllPlayers()) {
-      if (!id.startsWith('BOT-') || id === shooterId || id === targetId || p.isDead || !p.position) {continue;}
-      const dx = p.position.x - victim.position.x, dz = p.position.z - victim.position.z;
-      if (dx * dx + dz * dz > NEAR * NEAR) {continue;}
-      (p.team === shooter.team ? allies : foes).push(id);
-    }
+    const { allies, foes } = this.audienceNear(shooter, victim.position, shooterId, targetId);
     const pick = (ids: string[]): string => ids[Math.trunc(tauntRand() * ids.length)]!;
     if (allies.length > 0 && tauntRand() < 0.45) {
       this.say(pick(allies), skill ? 'props' : 'cheer', shooterId);
       return;
     }
     if (foes.length > 0 && tauntRand() < 0.25) {this.say(pick(foes), 'groan', shooterId);}
+  }
+
+  /** Bots near the kill, split by the shooter's side - the audience
+   *  pool for the props/groan beat. */
+  private audienceNear(shooter: { team?: string }, at: { x: number; z: number }, shooterId: string, targetId: string): { allies: string[]; foes: string[] } {
+    const NEAR = 80;
+    const allies: string[] = [], foes: string[] = [];
+    for (const [id, p] of this.playerManager.getAllPlayers()) {
+      if (!id.startsWith('BOT-') || id === shooterId || id === targetId || p.isDead || !p.position) {continue;}
+      const dx = p.position.x - at.x, dz = p.position.z - at.z;
+      if (dx * dx + dz * dz > NEAR * NEAR) {continue;}
+      (p.team === shooter.team ? allies : foes).push(id);
+    }
+    return { allies, foes };
   }
 
   /** The dead bot's half of announce: dying is +1 on the tilt counter

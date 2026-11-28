@@ -32,6 +32,22 @@ export function enableHitProbes(): void { hitProbes = true; }
 // Debug probes below are module-global - a long-lived room pushes one
 // entry per self-frag forever. Same tail-cap shape as recentKills.
 const PROBE_CAP = 256;
+/** Trade accounting runs both directions of the batch: a self-frag
+ *  after a same-window enemy kill, or the enemy kill landing first. */
+function noteTrade(shooterId: string): void {
+  const now0 = simNow();
+  if (recentKills.some((k): boolean => k.shooterId === shooterId && now0 - k.t <= TRADE_MS)) {selfKillTrades.trades += 1;}
+  recentKills.push({ t: now0, shooterId });
+  if (recentKills.length > 256) {recentKills.splice(0, recentKills.length - 256);}
+}
+
+/** Deaths are the loudest scent the map gets - the victim's team reads
+ *  its own graveyard layer when picking where NOT to walk. */
+function graveyardScent(c: LedgerHost, victim: { position: { x: number; y: number; z: number }; team?: string }): void {
+  c.deps.influence?.splat(victim.position, c.deps.influence.dangerLayer(victim.team ?? 'alpha'), 2);
+  c.deps.influence?.splat(victim.position, 'opportunity', 0.8);
+}
+
 function probePush<T>(arr: T[], v: T): void {
   arr.push(v);
   if (arr.length > PROBE_CAP) {arr.splice(0, arr.length - PROBE_CAP);}
@@ -69,7 +85,7 @@ export class HitLedger {
     if (result.killed) {c.hb('kill');}
     c.deps.emit?.({ type: 'hit', targetId, shooterId, damage });
     const src = opts.weapon === undefined ? opts.label : `w${opts.weapon}`;
-    this.noteHit(c, shooterId, targetId, src, damage, result.killed, { dist: opts.extra?.dist as number | undefined, pos: opts.extra?.pos as { x: number; y: number; z: number } | undefined, shotId: opts.shotId });
+    this.noteHit(c, shooterId, targetId, { src, damage, killed: result.killed, dist: opts.extra?.dist as number | undefined, pos: opts.extra?.pos as { x: number; y: number; z: number } | undefined, shotId: opts.shotId });
     if (!result.killed) {
       // Surviving victim pops min(banked, damage) of their LG charge - 
       // one rule for every damage path so a splash or mine can't carry
@@ -99,8 +115,8 @@ export class HitLedger {
 
   /** Telemetry + duel bookkeeping for one applied hit - weapon spread,
    *  death spot, kill speed, and first-hit→kill TTK per pairing. */
-  private noteHit(c: LedgerHost, shooterId: string, targetId: string, src: string, damage: number, killed: boolean, impact: { dist?: number; pos?: { x: number; y: number; z: number }; shotId?: string } = {}): void {
-    const { dist: impactDist, pos: impactPos } = impact;
+  private noteHit(c: LedgerHost, shooterId: string, targetId: string, hit: { src: string; damage: number; killed: boolean; dist?: number; pos?: { x: number; y: number; z: number }; shotId?: string }): void {
+    const { src, damage, killed, dist: impactDist, pos: impactPos } = hit;
     const modeTag = c.deps.mode ?? '';
     // Band the hit by live shooter→victim gap - extra.dist is the
     // optional impact hint; positions are always there and mean the same
@@ -109,49 +125,16 @@ export class HitLedger {
     const tp = c.playerManager.getPlayer(targetId)?.position;
     const gap = sp && tp ? Math.hypot(tp.x - sp.x, tp.z - sp.z) : impactDist;
     const killVictim = killed ? c.playerManager.getPlayer(targetId) : undefined;
-    weaponStats.record(modeTag, src, damage, killed, shooterId.startsWith('BOT-'), gap, impact.shotId, killed ? `${targetId}|${killVictim?.deaths ?? 0}` : undefined, targetId);
+    weaponStats.record(modeTag, src, damage, killed, shooterId.startsWith('BOT-'), gap, hit.shotId, killed ? `${targetId}|${killVictim?.deaths ?? 0}` : undefined, targetId);
     const duelKey = `${shooterId}|${targetId}`;
-    if (!killed) {
-      this.duelStart.set(duelKey, this.duelStart.get(duelKey) ?? simNow());
-      if (this.duelStart.size > 512) {this.pruneStaleDuels();}
-      const v = c.playerManager.getPlayer(targetId);
-      if (v) {c.deps.influence?.splat(v.position, c.deps.influence.dangerLayer(v.team ?? 'alpha'), 0.3);}
-      return;
-    }
+    if (!killed) {this.noteNonLethal(c, targetId, duelKey); return;}
     const victim = killVictim;
     if (victim) {
       weaponStats.recordDeath(modeTag, victim.position);
-      // Deaths are the loudest scent the map gets - the victim's team
-      // reads its own graveyard layer when picking where NOT to walk.
-      c.deps.influence?.splat(victim.position, c.deps.influence.dangerLayer(victim.team ?? 'alpha'), 2);
-      c.deps.influence?.splat(victim.position, 'opportunity', 0.8);
+      graveyardScent(c, victim);
     }
-    if (hitProbes && shooterId === targetId && impactDist !== undefined) {probePush(selfKillImpactDist, impactDist);}
-    if (hitProbes && shooterId === targetId && impactPos) {
-      probePush(selfKillImpactPos, { x: impactPos.x, y: impactPos.y, z: impactPos.z });
-      const near = c.deps.preyNear?.(impactPos, shooterId);
-      if (near) {probePush(selfKillPrey, near);}
-    }
-    if (hitProbes && shooterId === targetId) {
-      const me2 = c.playerManager.getPlayer(shooterId);
-      if (me2) {
-        let foeD = Infinity;
-        for (const o of c.playerManager.getAllPlayers().values()) {
-          if (o.team === me2.team || o.isDead) {continue;}
-          const d = Math.hypot(o.position.x - me2.position.x, o.position.z - me2.position.z);
-          if (d < foeD) {foeD = d;}
-        }
-        probePush(selfKillFoeDist, foeD);
-      }
-    }
-    // Trade accounting runs both directions of the batch: a self-frag
-    // after a same-window enemy kill, or the enemy kill landing first.
-    if (hitProbes) {
-      const now0 = simNow();
-      if (recentKills.some((k): boolean => k.shooterId === shooterId && now0 - k.t <= TRADE_MS)) {selfKillTrades.trades += 1;}
-      recentKills.push({ t: now0, shooterId });
-      if (recentKills.length > 256) {recentKills.splice(0, recentKills.length - 256);}
-    }
+    if (hitProbes && shooterId === targetId) {this.selfKillProbes(c, shooterId, impactDist, impactPos);}
+    if (hitProbes) {noteTrade(shooterId);}
     weaponStats.recordKillSpeed(modeTag,
       c.playerManager.getPlayer(shooterId)?.velocity ?? null,
       victim?.velocity ?? null);
@@ -159,6 +142,37 @@ export class HitLedger {
     const started = this.duelStart.get(duelKey);
     if (started !== undefined) {weaponStats.recordTtk(modeTag, src, simNow() - started);}
     this.duelStart.delete(duelKey);
+  }
+
+  /** The non-lethal tail: anchor the duel clock for the pair and bruise
+   *  the victim's ground on the danger layer. */
+  private noteNonLethal(c: LedgerHost, targetId: string, duelKey: string): void {
+    this.duelStart.set(duelKey, this.duelStart.get(duelKey) ?? simNow());
+    if (this.duelStart.size > 512) {this.pruneStaleDuels();}
+    const v = c.playerManager.getPlayer(targetId);
+    if (v) {c.deps.influence?.splat(v.position, c.deps.influence.dangerLayer(v.team ?? 'alpha'), 0.3);}
+  }
+
+  /** Self-kill diagnostics: impact distance/pos, nearest prey at the
+   *  impact point, and the shooter-to-foe gap - probe-only, no game
+   *  state touched. */
+  private selfKillProbes(c: LedgerHost, shooterId: string, impactDist: number | undefined, impactPos: { x: number; y: number; z: number } | undefined): void {
+    if (impactDist !== undefined) {probePush(selfKillImpactDist, impactDist);}
+    if (impactPos) {
+      probePush(selfKillImpactPos, { x: impactPos.x, y: impactPos.y, z: impactPos.z });
+      const near = c.deps.preyNear?.(impactPos, shooterId);
+      if (near) {probePush(selfKillPrey, near);}
+    }
+    const me2 = c.playerManager.getPlayer(shooterId);
+    if (me2) {
+      let foeD = Infinity;
+      for (const o of c.playerManager.getAllPlayers().values()) {
+        if (o.team === me2.team || o.isDead) {continue;}
+        const d = Math.hypot(o.position.x - me2.position.x, o.position.z - me2.position.z);
+        if (d < foeD) {foeD = d;}
+      }
+      probePush(selfKillFoeDist, foeD);
+    }
   }
 
   // An entry is orphaned when its duel never finishes (shooter hits once
@@ -185,7 +199,7 @@ export class HitLedger {
     const shooterStreak = shooterId === 'environment' ? undefined
       : (c.playerManager.getPlayer(shooterId)?.streak ?? 0) + 1;
     this.sendKill(c, shooterId, targetId, opts, shooterStreak, steal);
-    c.killFeed.announce(shooterId, targetId, opts.weapon, opts.label, opts.air, endedStreak, simNow());
+    c.killFeed.announce(shooterId, targetId, { weapon: opts.weapon, label: opts.label, air: opts.air, endedStreak, now: simNow() });
     c.deps.emit?.({ type: 'kill', targetId, shooterId, weapon: opts.weapon });
     c.respawner.schedule(targetId);
   }
