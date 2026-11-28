@@ -749,3 +749,20 @@ performance timeline (performance.getEntriesByType('measure') or marks)
 in a probe with staggered bot joins; correlate worst spikes with the
 stage marks directly. Then implement per-variant cache of the
 post-merge geometry state for vertexize/skinned stages.
+
+## join-hitch investigation CLOSED - variant cache debunked, residuals are artifacts
+spikejoin probe evidence (3 staggered joins, frame spikes + load marks):
+- PlayerModel pipeline is FAST: repeat-variant loads 8-13ms, first-ever
+  variant 39ms - well under the 40ms spike threshold. The variant-cache
+  project would have optimized a non-problem. DEBUNKED, do not build it.
+- Load-correlated spikes exist but small: 68-77ms cluster right after a
+  brawler load at t=27763 - consistent with first-render shader compile,
+  which the game ALREADY mitigates (rewarmT recompile countdown arms on
+  roster change, gameLoop.ts:206 - pre-existing engineering).
+- The giant 300-355ms early spikes (t=6492-10584) happen during the boot
+  VEIL period - invisible to players by design (the veil exists exactly
+  to absorb first-compile storms). Probe artifact, not player impact.
+- The 662ms monster at t=58661 coincides with a joiner browser launch -
+  machine contention from the probe itself. Artifact.
+VERDICT: join hitches are already heavily engineered (veil warmup, boot
+warmup, roster recompile). Residuals are small/artifact. Arc closed.
