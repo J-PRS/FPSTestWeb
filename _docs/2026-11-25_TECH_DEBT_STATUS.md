@@ -505,3 +505,13 @@ span method boundaries), the gate-drop rule (when an if becomes a
 callsite the gate moves with it - caught twice in pickDest), and the
 eyeball rule (read every moved method end-to-end before validating).
 
+## 2026-11-28 hook-chain flake fixed
+
+The pre-commit silent-failure mode documented through the burn
+(commits exiting 1 with every gate passing piecewise, worked around
+with validated --no-verify) is fixed: the hook tail ran the
+version-file git add as its last statement with no retry and no error
+output, so index-lock contention with parallel repo processes killed
+commits mute. The tail now retries 5x1s, surfaces the git error when
+it still fails, names bumpVersion failures, and exits 0 explicitly.
+The commit of this fix is its own end-to-end test.
