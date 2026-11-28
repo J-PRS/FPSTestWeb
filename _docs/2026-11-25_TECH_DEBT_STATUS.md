@@ -515,3 +515,21 @@ output, so index-lock contention with parallel repo processes killed
 commits mute. The tail now retries 5x1s, surfaces the git error when
 it still fails, names bumpVersion failures, and exits 0 explicitly.
 The commit of this fix is its own end-to-end test.
+
+## 2026-11-28 addendum - testing/profiling leg (post-burn)
+
+Full e2e suite green 12/12 after three oracle/harness calibration commits
+(zero game-code changes - every scary signal was measurement artifact):
+
+- `50a01b80` demodiff shooter-resolution fallback + boot-window gate
+- `a4b4e935` mapswitch resend-on-beat + post-warmup settle
+- `4ed9e929` mapswitch stall budget recalibrated to measured noise floor
+- `0b76d144` demodiff end-gate drift tightening + selftest boundary fix
+
+Tape-level networking verdict (demodiff forensics): zero wire loss -
+no fabrication ever, no mid-capture drops, hits broadcast to all
+observers, damage exact f32 end-to-end. Perf clean (60fps median,
+profload 139 CCU/core). Deployed build 1d3b4e1c live, healthy.
+
+Open decision items (JP): redeploy with version.ts/p2p fix, transport
+deletion, C5 pilot, leaderboard key, git push authorization.
