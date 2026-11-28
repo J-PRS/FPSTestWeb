@@ -80,12 +80,76 @@ function beamChain(world: BeamSweepWorld, contact: Vec3, dir: Vec3, excludeBall:
 
 
 
-export function beamSweepRay(world: BeamSweepWorld, shooterId: string, muzzle: Vec3, dir: Vec3, range: number, includeTeammates = false, snapPad = HEALBEAM_SNAP, coneCos2 = HEALBEAM_ATTACH_COS2): BeamContact | null {
-  const end = { x: muzzle.x + dir.x * range, y: muzzle.y + dir.y * range, z: muzzle.z + dir.z * range };
-  const at = (t: number): Vec3 => ({ x: muzzle.x + (end.x - muzzle.x) * t, y: muzzle.y + (end.y - muzzle.y) * t, z: muzzle.z + (end.z - muzzle.z) * t });
+/** The shooter-side lag bundle for one cast - built once, shared by
+ *  the straight leg and the bounce leg. Bots see server truth (zeroes
+ *  upstream of this). */
+interface LagCtx {
+  shooterId: string;
+  shooter: ReturnType<PlayerManager['getPlayer']>;
+  shooterTransit: number;
+  shooterBound: number;
+  creatureBack: number;
+}
+
+/** Teammates aren't cover - friendly damage is refused anyway, so a
+ *  body-block just eats the ray (and its chain) for nothing. Heal
+ *  intents pass includeTeammates because the teammate IS the target. */
+function teammateCover(shooter: ReturnType<PlayerManager['getPlayer']>, t: { team?: string; armorClass?: string }, includeTeammates: boolean): boolean {
+  return !includeTeammates && !CONFIG.friendlyFire && shooter?.team !== undefined && t.team === shooter.team;
+}
+
+/** Lock-on angular gate: the flat pad is ~4 deg at range but ~37 deg+
+ *  point-blank, so without a cone the beam attaches to patients the
+ *  shooter isn't even facing (closest approach = the segment start).
+ *  Acquire inside ~30 deg, a latched patient holds out to ~45. */
+function outsideCone(c: Vec3, a: Vec3, beamDir: Vec3, coneCos2: number): boolean {
+  const fx = c.x - a.x, fy = c.y - a.y, fz = c.z - a.z;
+  const fwd = fx * beamDir.x + fy * beamDir.y + fz * beamDir.z;
+  return fwd <= 0 || fwd * fwd < coneCos2 * (fx * fx + fy * fy + fz * fz);
+}
+
+/** Nearest player capsule along the leg, ghost-rewound to the shooter's
+ *  rendered epoch. Teammates aren't cover - friendly damage is refused
+ *  anyway, so a body-block just eats the ray (and its chain) for
+ *  nothing; heal intents pass includeTeammates because the teammate IS
+ *  the target there. Capsule test, not midpoint sphere: a beam over the
+ *  helmet or under the feet is a visual miss and must not register. */
+function sweepPlayers(world: BeamSweepWorld, lag: LagCtx, shape: { includeTeammates: boolean; snapPad: number; coneCos2: number }, leg: { a: Vec3; b: Vec3; limitT: number; beamDir: Vec3 }): { playerId?: string; tMin: number; gd?: number } {
+  const { a, b, beamDir } = leg;
+  let tMin = leg.limitT;
+  let winGd: number | undefined;
+  let playerId: string | undefined;
+  for (const [pid, t] of world.players.getAllPlayers()) {
+    if (pid === lag.shooterId || t.isDead) {continue;}
+    if (teammateCover(lag.shooter, t, shape.includeTeammates)) {continue;}
+    const cap = classCapsule(t.armorClass);
+    const targetTransit = world.transitOf?.(pid) ?? 0;
+    // Full rewind to the shooter's reported view epoch (viewLag is
+    // extrapolation-aware client-side) - the literal rendered ghost.
+    const back = Math.max(0, lag.shooterTransit + renderLagOfTarget(lag.shooter, pid, lag.shooterBound) - targetTransit);
+    const tp = rewindPos(t, back, world.field);
+    const c = { x: tp.x, y: tp.y + cap.centerOff, z: tp.z };
+    // Heal intents magnetize: the snap pad widens the capsule so a
+    // near-miss on a patient still connects (client pads identically;
+    // a latched beam sweeps with the wider detach pad).
+    const capPad = cap.radius + (shape.includeTeammates ? shape.snapPad : 0.2);
+    if (segCapsuleDist(a, b, c.x, c.y - cap.half, c.y + cap.half, c.z) > capPad) {continue;}
+    // Angular gate: the flat pad is ~4 deg at range but ~37 deg+ point-
+    // blank, so without a cone it attaches to patients the shooter isn't
+    // even facing. Lock-on language: acquire inside ~30 deg, a latched
+    // patient holds out to ~45.
+    if (shape.includeTeammates && outsideCone(c, a, beamDir, shape.coneCos2)) {continue;}
+    const tt = segPointT(a, b, c);
+    if (tt <= tMin) { tMin = tt; playerId = pid; winGd = Math.hypot(tp.x - t.position.x, tp.y - t.position.y, tp.z - t.position.z); }
+  }
+  return { playerId, tMin, gd: winGd };
+}
+
+/** Static stopper sweep: terrain first - a FIELD stop can bounce the
+ *  bolt once; a wall or hull never can. bestT is the nearest stopper
+ *  of any kind, fieldT the terrain's own t (1 when no field hit). */
+function worldStops(world: BeamSweepWorld, muzzle: Vec3, end: Vec3, shooterId: string): { bestT: number; fieldT: number } {
   let bestT = 1;
-  // Terrain kept apart - a FIELD stop can bounce the bolt once; a wall
-  // or hull never can.
   let fieldT = 1;
   if (world.field) {
     const th = segFieldHit(muzzle, end, world.field);
@@ -99,69 +163,104 @@ export function beamSweepRay(world: BeamSweepWorld, shooterId: string, muzzle: V
     const dh = segSolidHit(muzzle, end, world.dynSolids, undefined, world.players.getPlayer(shooterId)?.team);
     if (dh) {bestT = Math.min(bestT, segPointT(muzzle, end, dh));}
   }
+  return { bestT, fieldT };
+}
+
+/** Ghost-truth lag-comp bundle: the shooter's beam was aimed at the
+ *  rendered ghost - sim(t - shooterTransit - renderDelay + vel lead) -
+ *  and the rewind history itself rides the target's uplink, so the
+ *  honest back is shooterTransit + renderDelay - targetTransit.
+ *  One-way hops only: a full-RTT term rewinds ~RTT/2 behind the ghost
+ *  and registers hits on a model the shooter already watched leave the
+ *  spot. Bots see server truth - no render pipeline, no ghost. The
+ *  server-observed bound caps the claimed staleness: the claim can
+ *  hint high on a clean link, it can't earn the rewind. */
+function shooterLagCtx(world: BeamSweepWorld, shooterId: string): LagCtx {
+  const shooter = world.players.getPlayer(shooterId);
+  const shooterPing = shooter?.isBot ? 0 : (shooter?.ping ?? 0);
+  const shooterBound = renderLagBoundOf(world.transitOf, world.transitVarOf, shooterId);
+  const shooterLag = shooter?.isBot ? 0 : renderLagOf(shooter, shooterBound);
+  const shooterTransit = shooter?.isBot ? 0 : shooterTransitMs(world.transitOf, shooterId, shooterPing);
+  return { shooterId, shooter, shooterTransit, shooterBound, creatureBack: shooterTransit + shooterLag };
+}
+
+/** Player scan for the bounce pick: capsule-AXIS distance, so a
+ *  standing enemy counts even when the contact is at their feet.
+ *  Ghost-rewound like the straight leg. */
+function bouncePlayers(world: BeamSweepWorld, lag: LagCtx, bp: Vec3): { pick: BeamContact | null; bestD2: number } {
+  let bestD2 = LG_BOUNCE_RANGE * LG_BOUNCE_RANGE;
+  let pick: BeamContact | null = null;
+  for (const [pid, t] of world.players.getAllPlayers()) {
+    if (pid === lag.shooterId || t.isDead) {continue;}
+    if (teammateCover(lag.shooter, t, false)) {continue;}
+    const cap = classCapsule(t.armorClass);
+    const targetTransit = world.transitOf?.(pid) ?? 0;
+    const back = Math.max(0, lag.shooterTransit + renderLagOfTarget(lag.shooter, pid, lag.shooterBound) - targetTransit);
+    const tp = rewindPos(t, back, world.field);
+    const c = { x: tp.x, y: tp.y + cap.centerOff, z: tp.z };
+    const dy = Math.max(-cap.half, Math.min(cap.half, bp.y - c.y));
+    const ay = c.y + dy;
+    const dx = bp.x - c.x, dz = bp.z - c.z, dyy = bp.y - ay;
+    const d2 = dx * dx + dyy * dyy + dz * dz - cap.radius * cap.radius;
+    if (d2 <= bestD2) { bestD2 = d2; pick = { playerId: pid, contact: c }; }
+  }
+  return { pick, bestD2 };
+}
+
+/** Terrain bounce: the bolt grounds, then arcs to the nearest enemy
+ *  within LG_BOUNCE_RANGE of the contact - any angle, half damage.
+ *  Player scan reads capsule-AXIS distance (a standing enemy counts
+ *  even when the contact is at their feet); creatures share the pool,
+ *  nearest wins. */
+function bounceLeg(world: BeamSweepWorld, lag: LagCtx, bp: Vec3): BeamContact {
+  let { bestD2, pick } = bouncePlayers(world, lag, bp);
+  const consider = (kind: 'ball' | 'crawl', id: number, x: number, y: number, z: number): void => {
+    const dx = bp.x - x, dy2 = bp.y - y, dz = bp.z - z;
+    const d2 = dx * dx + dy2 * dy2 + dz * dz;
+    if (d2 <= bestD2) {
+      bestD2 = d2;
+      pick = kind === 'ball' ? { ballId: id, contact: { x, y, z } } : { crawlerId: id, contact: { x, y, z } };
+    }
+  };
+  for (const b of world.ballSim?.balls.values() ?? []) {if (!b.dead) {consider('ball', b.id, b.x, b.y, b.z);}}
+  for (const c of world.creatureSim?.crawlers.values() ?? []) {if (!c.dead) {consider('crawl', c.id, c.x, c.y, c.z);}}
+  if (!pick) {return { contact: bp };}
+  pick.dmgScale = lgBounceDmgScale(Math.sqrt(Math.max(0, bestD2)));
+  const cd = { x: pick.contact.x - bp.x, y: pick.contact.y - bp.y, z: pick.contact.z - bp.z };
+  const cl = dhypot3(cd.x, cd.y, cd.z) || 1;
+  const cdN = { x: cd.x / cl, y: cd.y / cl, z: cd.z / cl };
+  return Object.assign(pick, beamChain(world, pick.contact, cdN, pick.ballId, pick.crawlerId));
+}
+
+export function beamSweepRay(world: BeamSweepWorld, shooterId: string, muzzle: Vec3, dir: Vec3, range: number, beam: { includeTeammates?: boolean; snapPad?: number; coneCos2?: number } = {}): BeamContact | null {
+  const includeTeammates = beam.includeTeammates ?? false;
+  const snapPad = beam.snapPad ?? HEALBEAM_SNAP;
+  const coneCos2 = beam.coneCos2 ?? HEALBEAM_ATTACH_COS2;
+  const end = { x: muzzle.x + dir.x * range, y: muzzle.y + dir.y * range, z: muzzle.z + dir.z * range };
+  const at = (t: number): Vec3 => ({ x: muzzle.x + (end.x - muzzle.x) * t, y: muzzle.y + (end.y - muzzle.y) * t, z: muzzle.z + (end.z - muzzle.z) * t });
+  const { bestT, fieldT } = worldStops(world, muzzle, end, shooterId);
   // Ghost-truth lag-comp: the shooter's beam was aimed at the rendered
   // ghost - sim(t - shooterTransit - renderDelay + vel·lead) - and the
   // rewind history itself rides the target's uplink, so the honest back
   // is shooterTransit + renderDelay - targetTransit. One-way hops only:
   // a full-RTT term rewinds ~RTT/2 behind the ghost and registers hits
   // on a model the shooter already watched leave the spot.
-  const shooter = world.players.getPlayer(shooterId);
-  // Bots see server truth - no render pipeline, no ghost to chase.
-  const shooterPing = shooter?.isBot ? 0 : (shooter?.ping ?? 0);
-  // Server-observed cap on the shooter's claimed staleness - the claim
-  // can hint high on a clean link, it can't earn the rewind.
-  const shooterBound = renderLagBoundOf(world.transitOf, world.transitVarOf, shooterId);
-  const shooterLag = shooter?.isBot ? 0 : renderLagOf(shooter, shooterBound);
-  const shooterTransit = shooter?.isBot ? 0 : shooterTransitMs(world.transitOf, shooterId, shooterPing);
-  const creatureBack = shooterTransit + shooterLag;
+  const lag = shooterLagCtx(world, shooterId);
 
+  const shape = { includeTeammates, snapPad, coneCos2 };
   // First entity along segment a→b, capped at limitT - shared by the
   // straight leg and the terrain-bounce leg.
   const sweepEnts = (a: Vec3, b: Vec3, limitT: number, beamDir: Vec3): BeamContact | null => {
-    let tMin = limitT;
-  let winGd: number | undefined;
-    let playerId: string | undefined;
-    for (const [pid, t] of world.players.getAllPlayers()) {
-      if (pid === shooterId || t.isDead) {continue;}
-      // Teammates aren't cover - friendly damage is refused anyway, so a
-      // body-block just eats the ray (and its chain) for nothing. Heal
-      // intents pass includeTeammates: the teammate IS the target there.
-      if (!includeTeammates && !CONFIG.friendlyFire && shooter?.team !== undefined && t.team === shooter.team) {continue;}
-      const cap = classCapsule(t.armorClass);
-      const targetTransit = world.transitOf?.(pid) ?? 0;
-      // Full rewind to the shooter's reported view epoch (viewLag is
-      // extrapolation-aware client-side) - the literal rendered ghost.
-      const back = Math.max(0, shooterTransit + renderLagOfTarget(shooter, pid, shooterBound) - targetTransit);
-      const tp = rewindPos(t, back, world.field);
-      const c = { x: tp.x, y: tp.y + cap.centerOff, z: tp.z };
-      // Capsule test, not midpoint sphere - a beam over the helmet or
-      // under the feet is a visual miss, so it must not register.
-      // Heal intents magnetize: the snap pad widens the capsule so a
-      // near-miss on a patient still connects (client pads identically;
-      // a latched beam sweeps with the wider detach pad).
-      const capPad = cap.radius + (includeTeammates ? snapPad : 0.2);
-      if (segCapsuleDist(a, b, c.x, c.y - cap.half, c.y + cap.half, c.z) > capPad) {continue;}
-      // Angular gate: the flat pad is ~4° at range but ~37°+ point-blank,
-      // so without a cone it attaches to patients the shooter isn't even
-      // facing (closest approach = the segment start). Lock-on language:
-      // acquire inside ~30°, a latched patient holds out to ~45°.
-      if (includeTeammates) {
-        const fx = c.x - a.x, fy = c.y - a.y, fz = c.z - a.z;
-        const fwd = fx * beamDir.x + fy * beamDir.y + fz * beamDir.z;
-        if (fwd <= 0 || fwd * fwd < coneCos2 * (fx * fx + fy * fy + fz * fz)) {continue;}
-      }
-      const tt = segPointT(a, b, c);
-      if (tt <= tMin) { tMin = tt; playerId = pid; winGd = Math.hypot(tp.x - t.position.x, tp.y - t.position.y, tp.z - t.position.z); }
-    }
+    const { tMin, gd: winGd, playerId } = sweepPlayers(world, lag, shape, { a, b, limitT, beamDir });
     // Creature sims run server-side - no uplink staleness in their
     // history and no broadcast lead, so the ghost sits exactly
     // shooterTransit + renderDelay back.
-    const bc = world.ballSim?.sweepHit(a, b, 0.2, creatureBack);
+    const bc = world.ballSim?.sweepHit(a, b, 0.2, lag.creatureBack);
     if (bc && bc.t <= tMin) {
       const p = { x: a.x + (b.x - a.x) * bc.t, y: a.y + (b.y - a.y) * bc.t, z: a.z + (b.z - a.z) * bc.t };
       return Object.assign({}, {ballId: bc.id, contact: p}, beamChain(world, p, beamDir, bc.id, undefined));
     }
-    const cc = world.creatureSim?.sweepHit(a, b, 0.2, creatureBack);
+    const cc = world.creatureSim?.sweepHit(a, b, 0.2, lag.creatureBack);
     if (cc && cc.t <= tMin) {
       const p = { x: a.x + (b.x - a.x) * cc.t, y: a.y + (b.y - a.y) * cc.t, z: a.z + (b.z - a.z) * cc.t };
       return Object.assign({}, {crawlerId: cc.id, contact: p}, beamChain(world, p, beamDir, undefined, cc.id));
@@ -179,44 +278,6 @@ export function beamSweepRay(world: BeamSweepWorld, shooterId: string, muzzle: V
   // within LG_BOUNCE_RANGE of the contact - any angle, half damage.
   // Only when the heightfield is the first stopper - walls and hulls
   // eat it as before.
-  if (fieldT < 1 && bestT === fieldT) {
-    const bp = at(fieldT);
-    let bestD2 = LG_BOUNCE_RANGE * LG_BOUNCE_RANGE;
-    let pick: BeamContact | null = null;
-    for (const [pid, t] of world.players.getAllPlayers()) {
-      if (pid === shooterId || t.isDead) {continue;}
-      if (!CONFIG.friendlyFire && shooter?.team !== undefined && t.team === shooter.team) {continue;}
-      const cap = classCapsule(t.armorClass);
-      const targetTransit = world.transitOf?.(pid) ?? 0;
-      const back = Math.max(0, shooterTransit + renderLagOfTarget(shooter, pid, shooterBound) - targetTransit);
-      const tp = rewindPos(t, back, world.field);
-      const c = { x: tp.x, y: tp.y + cap.centerOff, z: tp.z };
-      // Distance to the capsule AXIS - a standing enemy counts even
-      // when the contact is at their feet.
-      const dy = Math.max(-cap.half, Math.min(cap.half, bp.y - c.y));
-      const ay = c.y + dy;
-      const dx = bp.x - c.x, dz = bp.z - c.z, dyy = bp.y - ay;
-      const d2 = dx * dx + dyy * dyy + dz * dz - cap.radius * cap.radius;
-      if (d2 <= bestD2) { bestD2 = d2; pick = { playerId: pid, contact: c }; }
-    }
-    const consider = (kind: 'ball' | 'crawl', id: number, x: number, y: number, z: number): void => {
-      const dx = bp.x - x, dy2 = bp.y - y, dz = bp.z - z;
-      const d2 = dx * dx + dy2 * dy2 + dz * dz;
-      if (d2 <= bestD2) {
-        bestD2 = d2;
-        pick = kind === 'ball' ? { ballId: id, contact: { x, y, z } } : { crawlerId: id, contact: { x, y, z } };
-      }
-    };
-    for (const b of world.ballSim?.balls.values() ?? []) {if (!b.dead) {consider('ball', b.id, b.x, b.y, b.z);}}
-    for (const c of world.creatureSim?.crawlers.values() ?? []) {if (!c.dead) {consider('crawl', c.id, c.x, c.y, c.z);}}
-    if (pick) {
-      pick.dmgScale = lgBounceDmgScale(Math.sqrt(Math.max(0, bestD2)));
-      const cd = { x: pick.contact.x - bp.x, y: pick.contact.y - bp.y, z: pick.contact.z - bp.z };
-      const cl = dhypot3(cd.x, cd.y, cd.z) || 1;
-      const cdN = { x: cd.x / cl, y: cd.y / cl, z: cd.z / cl };
-      return Object.assign(pick, beamChain(world, pick.contact, cdN, pick.ballId, pick.crawlerId));
-    }
-    return { contact: bp };
-  }
+  if (fieldT < 1 && bestT === fieldT) {return bounceLeg(world, lag, at(fieldT));}
   return bestT < 1 ? { contact: at(bestT) } : null;
 }

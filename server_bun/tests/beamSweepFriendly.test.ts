@@ -29,7 +29,7 @@ describe('beamSweep friendly bodies', () => {
   });
 
   it('includeTeammates restores friendly contact (heal beam)', () => {
-    const c = beamSweepRay(world(), 'shooter', { x: 0, y: 10, z: 0 }, downZ, 30, true);
+    const c = beamSweepRay(world(), 'shooter', { x: 0, y: 10, z: 0 }, downZ, 30, { includeTeammates: true });
     expect(c?.playerId).toBe('mate');
   });
 });

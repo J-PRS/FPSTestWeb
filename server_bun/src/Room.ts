@@ -1146,7 +1146,7 @@ export class Room {
       ballSim: this.ballSim, creatureSim: this.creatureSim,
       transitOf: (pid): number => this.moveSim.transitOf(pid),
       transitVarOf: (pid): number => this.moveSim.transitVarOf(pid),
-    }, shooterId, muzzle, dir, range, includeTeammates, snapPad, coneCos2);
+    }, shooterId, muzzle, dir, range, { includeTeammates, snapPad, coneCos2 });
   }
 
   /** Any player death drops a carried flag  -  called from the damage
