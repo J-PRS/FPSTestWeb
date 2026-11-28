@@ -66,6 +66,58 @@ function commitMoveInput(h: DriveHost, id: string, p: { status: number }, out: B
 
 
 
+type DriveBody = { position: Vec3; velocity: Vec3; rotation: { yaw: number; pitch: number }; status: number; skiing: number; jetting: number; armorClass: string };
+
+/** Face the aim target (or the destination when no trigger is live).
+ *  A bot's yaw is its crosshair (like a human's): while a trigger is
+ *  live it faces the TARGET, not the destination  -  a body strafing
+ *  sideways while its shots land on you reads as a silent aimbot. */
+function faceAim(h: DriveHost, id: string, p: DriveBody, out: BrainOut, dt: number): void {
+  const dx = out.dest.x - p.position.x;
+  const dz = out.dest.z - p.position.z;
+  const dist = (dx * dx + dz * dz) ** 0.5;
+  const aim = h.arsenal.aimPoint(id);
+  if (!aim && dist < 0.5) {return;}
+  const wantYaw = aim
+    ? Math.atan2(aim.x - p.position.x, aim.z - p.position.z)
+    : Math.atan2(dx, dz);
+  // Wire pitch is negated  -  positive looks down  -  and a disengaged
+  // bot relaxes back to level. Pitched at the MUZZLE (+1.4 over eye),
+  // not the eye: shots launch along this dir, so a facing solved at
+  // eye height would loft every shell 1.4m over the capsule top.
+  const wantPitch = aim ? -Math.atan2(aim.y - (p.position.y + 1.4), Math.hypot(aim.x - p.position.x, aim.z - p.position.z)) : 0;
+  // Human-shaped turn - shared/botSlew spring + settling noise, the
+  // same drive the offline host uses (was a flat 5 rad/s slew).
+  const f = h.slewFor(id)?.face(dt, p.rotation.yaw, wantYaw, p.rotation.pitch, wantPitch, h.skillOf(id));
+  if (f) {
+    h.room.moveSim.faceYaw(id, f.yaw);
+    p.rotation.yaw = f.yaw;
+    p.rotation.pitch = f.pitch;
+  }
+}
+
+/** Travel intent in world space -> yaw-relative keys, quantized to the 8
+ *  legal WASD chords - the edge wire is int8 anyway, so the shadow, the
+ *  broadcast, and remote edge replay all run the identical keys a human
+ *  could hold. */
+function worldKeys(yaw: number, dx: number, dz: number, dist: number): [number, number] {
+  if (dist < 0.5) {return [0, 0];}
+  const fx = Math.sin(yaw), fz = Math.cos(yaw);
+  const nx = dx / dist, nz = dz / dist;
+  return [Math.round(nx * fx + nz * fz), Math.round(nx * -fz + nz * fx)];
+}
+
+/** Landing flare  -  the T1 damage floor means a 25+ m/s arrival costs
+ *  real health; a human feathers jets on the way down, and the reflex
+ *  lives below the brain (a splat is a reflex, not a decision). Gate is
+ *  world fall speed + ~0.8s to contact: slope-parallel descents carry
+ *  the same vel.y with v·n≈0 and burn a little tank for nothing  -
+ *  under-flare is cheap, a splat is not. */
+function needsLandingFlare(out: BrainOut, sh: MoveState, sheepHeight: number): boolean {
+  return Boolean(out.move) && !sh.onGround && sh.vel.y < -MOVEMENT_CONFIG.fallDamageMinSpeed
+    && sheepHeight < -sh.vel.y * 0.8;
+}
+
 /** Legal path: convert the brain's destination into human inputs
  *  (heading → yaw, walk = forward key) and let the sim integrate.
  *  Commit happens on the NEXT tick  -  sims[] order puts moveSim.tick
@@ -82,49 +134,15 @@ export function driveMove(h: DriveHost, id: string, p: { position: Vec3; velocit
   );
   const sheepHeight = Number.isFinite(sheepGround) ? Math.max(0, p.position.y - classCapsule(p.armorClass).eye - sheepGround) : 0;
   h.sheep.check(id, p, { out, airborne: !sh.onGround, hasDest: dist >= 0.5, foe: (h.foeNear.get(id) ?? 0) > now, dt, height: sheepHeight }, now);
-  const aim = h.arsenal.aimPoint(id);
-  if (aim || dist >= 0.5) {
-    // A bot's yaw is its crosshair (like a human's): while a trigger is
-    // live it faces the TARGET, not the destination  -  a body strafing
-    // sideways while its shots land on you reads as a silent aimbot.
-    const wantYaw = aim
-      ? Math.atan2(aim.x - p.position.x, aim.z - p.position.z)
-      : Math.atan2(dx, dz);
-    // Wire pitch is negated  -  positive looks down  -  and a disengaged
-    // bot relaxes back to level. Pitched at the MUZZLE (+1.4 over eye),
-    // not the eye: shots launch along this dir, so a facing solved at
-    // eye height would loft every shell 1.4m over the capsule top.
-    const wantPitch = aim ? -Math.atan2(aim.y - (p.position.y + 1.4), Math.hypot(aim.x - p.position.x, aim.z - p.position.z)) : 0;
-    // Human-shaped turn - shared/botSlew spring + settling noise, the
-    // same drive the offline host uses (was a flat 5 rad/s slew).
-    const f = h.slewFor(id)?.face(dt, p.rotation.yaw, wantYaw, p.rotation.pitch, wantPitch, h.skillOf(id));
-    if (f) {
-      h.room.moveSim.faceYaw(id, f.yaw);
-      p.rotation.yaw = f.yaw;
-      p.rotation.pitch = f.pitch;
-    }
-  }
-  // Landing flare  -  the T1 damage floor means a 25+ m/s arrival costs
-  // real health; a human feathers jets on the way down, and the reflex
-  // lives below the brain (a splat is a reflex, not a decision). Gate is
-  // world fall speed + ~0.8s to contact: slope-parallel descents carry
-  // the same vel.y with v·n≈0 and burn a little tank for nothing  -
-  // under-flare is cheap, a splat is not.
-  if (out.move && !sh.onGround && sh.vel.y < -MOVEMENT_CONFIG.fallDamageMinSpeed
-    && sheepHeight < -sh.vel.y * 0.8) { out.move.jet = true; }
+  faceAim(h, id, p, out, dt);
+  if (needsLandingFlare(out, sh, sheepHeight)) { out.move!.jet = true; }
   // Travel intent in world space → yaw-relative keys, so aiming and
   // moving decouple like a human's hands: a bot facing its target still
   // strafes/backpedals toward its destination instead of being dragged
   // onto the crosshair. Quantized to the 8 legal WASD chords - the edge
   // wire is int8 anyway, so the shadow, the broadcast, and remote edge
   // replay all run the identical keys a human could hold.
-  let fwdIn = 0, rgtIn = 0;
-  if (dist >= 0.5) {
-    const fx = Math.sin(p.rotation.yaw), fz = Math.cos(p.rotation.yaw);
-    const nx = dx / dist, nz = dz / dist;
-    fwdIn = Math.round(nx * fx + nz * fz);      // d·fwd
-    rgtIn = Math.round(nx * -fz + nz * fx);     // d·right, right = (-fwdZ, fwdX)
-  }
+  const [fwdIn, rgtIn] = worldKeys(p.rotation.yaw, dx, dz, dist);
   commitMoveInput(h, id, p, out, { forward: fwdIn, right: rgtIn }, now);
   // 'trying' needs reach, not intent: out.dest re-rolls each think and
   // can hover a meter off the position (steerer micro-orbit), which

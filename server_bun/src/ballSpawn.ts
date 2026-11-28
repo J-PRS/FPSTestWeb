@@ -89,51 +89,58 @@ export const DIVERGENCE_BUDGET_M = 8;
 export const ENRAGED_DIVERGENCE_BUDGET_M = 6;
 export const BRAIN_BUCKETS = 8;
 
-/** Create + broadcast a ball. near = spawn near a player (drip-feed);
- *  posOverride = splitter children at a corpse. */
-export function spawnBall(h: SpawnHost, variant: BallVariant, near?: SimVec, posOverride?: SimVec): SimBall {
-  const field = h.field!;
-  // oxlint-disable-next-line init-declarations -- both branches assign
-  let x!: number, z!: number;
+/** Where the ball appears - rng call order is load-bearing (deterministic
+ *  sim), so the picks below stay verbatim in their original sequence. */
+function pickSpawnPos(h: SpawnHost, near: SimVec | undefined, posOverride: SimVec | undefined): { x: number; z: number } {
   const zone = h.population?.zone;
   if (posOverride) {
-    ({x} = posOverride); ({z} = posOverride);
-  } else if (zone) {
+    return { x: posOverride.x, z: posOverride.z };
+  }
+  if (zone) {
     // Spec-confined room (ballroom): uniform pick inside the zone radius -
     // the invisible ball fences + the stepBall leash keep it there.
     const za = h.rng() * Math.PI * 2;
     const zd = h.rng() * zone.r;
-    x = zone.x + Math.cos(za) * zd;
-    z = zone.z + Math.sin(za) * zd;
-  } else {
-    const cx = near ? near.x : 0;
-    const cz = near ? near.z : 0;
-    // A map whose play space is STRUCTURES (the sky arenas) has its floor
-    // on the decks, not on the plain far below - a ball dropped 90m under
-    // the arena is a ball nobody can reach. Keep picking until the point
-    // sits over a deck (a map with no structures falls straight through
-    // to the plain, as before).
-    const deckAt = h.structureTopAt?.bind(h);
-    let found = false;
-    for (let tries = 0; tries < 8; tries += 1) {
-      const ang = h.rng() * Math.PI * 2;
-      const dist = 60 + h.rng() * 60;
-      x = cx + Math.cos(ang) * dist;
-      z = cz + Math.sin(ang) * dist;
-      if (!deckAt) {found = true; break;}
-      const deck = deckAt(x, z);
-      if (deck !== undefined && Number.isFinite(deck)) {found = true; break;}
-    }
-    // A 60-120m ring around a player is mostly VOID on the sky arenas (they
-    // are ~108m across), so all eight picks usually miss and x,z would keep
-    // the last rejected point - the ball would spawn over the abyss, fall
-    // through killY and be deleted again. Drop onto the player's own footing
-    // instead: it is a deck by definition, and reachable.
-    if (deckAt && !found && Number.isFinite(deckAt(cx, cz))) {
-      x = cx + (h.rng() - 0.5) * 4;
-      z = cz + (h.rng() - 0.5) * 4;
-    }
+    return { x: zone.x + Math.cos(za) * zd, z: zone.z + Math.sin(za) * zd };
   }
+  const cx = near ? near.x : 0;
+  const cz = near ? near.z : 0;
+  // A map whose play space is STRUCTURES (the sky arenas) has its floor
+  // on the decks, not on the plain far below - a ball dropped 90m under
+  // the arena is a ball nobody can reach. Keep picking until the point
+  // sits over a deck (a map with no structures falls straight through
+  // to the plain, as before).
+  const deckAt = h.structureTopAt?.bind(h);
+  let x = cx;
+  let z = cz;
+  let found = false;
+  for (let tries = 0; tries < 8; tries += 1) {
+    const ang = h.rng() * Math.PI * 2;
+    const dist = 60 + h.rng() * 60;
+    x = cx + Math.cos(ang) * dist;
+    z = cz + Math.sin(ang) * dist;
+    if (!deckAt) {found = true; break;}
+    const deck = deckAt(x, z);
+    if (deck !== undefined && Number.isFinite(deck)) {found = true; break;}
+  }
+  // A 60-120m ring around a player is mostly VOID on the sky arenas (they
+  // are ~108m across), so all eight picks usually miss and x,z would keep
+  // the last rejected point - the ball would spawn over the abyss, fall
+  // through killY and be deleted again. Drop onto the player's own footing
+  // instead: it is a deck by definition, and reachable.
+  if (deckAt && !found && Number.isFinite(deckAt(cx, cz))) {
+    x = cx + (h.rng() - 0.5) * 4;
+    z = cz + (h.rng() - 0.5) * 4;
+  }
+  return { x, z };
+}
+
+/** Create + broadcast a ball. near = spawn near a player (drip-feed);
+ *  posOverride = splitter children at a corpse. */
+export function spawnBall(h: SpawnHost, variant: BallVariant, near?: SimVec, posOverride?: SimVec): SimBall {
+  const field = h.field!;
+  const zone = h.population?.zone;
+  const { x, z } = pickSpawnPos(h, near, posOverride);
   const ground = hmHeight(field, x, z);
   // The floor is whichever surface is under the ball - the terrain plain or
   // the deck above it.
