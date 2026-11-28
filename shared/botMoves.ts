@@ -17,6 +17,27 @@ export interface MovesHost {
   huntPos(): BotVec | null;
 }
 
+/** Rise ahead over the next 6m. The mount sense must read the GOAL
+ *  LINE, not only the steerer's step: a pinned bot's rim orbit feeds
+ *  the memory trail and the step deflects tangent, so a step-only
+ *  probe never sees the lip - mount gates stay dark and the orbit
+ *  self-reinforces (soak: rim pins with jet=-/off while the stand
+ *  face was dead ahead). When the objective crosses a face, that's
+ *  the rise that matters. */
+function probeRise(ctx: BrainCtx, pos: BotVec, nx: number, nz: number, g0: number): number {
+  let rise = ctx.groundY(pos.x + nx * 6, pos.z + nz * 6) - g0;
+  if (ctx.objective) {
+    const odx = ctx.objective.x - pos.x, odz = ctx.objective.z - pos.z;
+    const olen = Math.hypot(odx, odz);
+    if (olen > 1) {
+      const probeD = Math.min(6, olen);
+      const riseGoal = ctx.groundY(pos.x + (odx / olen) * probeD, pos.z + (odz / olen) * probeD) - g0;
+      if (riseGoal > rise) {rise = riseGoal;}
+    }
+  }
+  return rise;
+}
+
 export class BotMoves {
   constructor(private host: MovesHost) {}
 
@@ -91,86 +112,13 @@ export class BotMoves {
   holdFor(): number { return this.jetHold; }
 
   // oxlint-disable-next-line complexity -- a decision table the sweep history tunes as one surface
-  hints(dt: number, ctx: BrainCtx, pos: BotVec, dest: BotVec): BrainOut['move'] {
-    this.mountWait = false;
-    const dx = dest.x - pos.x, dz = dest.z - pos.z;
-    const gd = Math.hypot(dx, dz);
-    if (gd < 0.5) {return { ski: false, jet: false, jump: false };}
-    const spd0 = ctx.vel ? Math.hypot(ctx.vel.x, ctx.vel.z) : 0;
-    // The parking brake: a posted anchor that arrives at stand speed
-    // overshoots the pole by 10-20m and orbits it forever - soaks read
-    // ~3% inside the flag hitbox while hovering the 15m ring. The brake
-    // window is the stopping distance (friction ~50m/s² with margin)
-    // so the slide lands him ON the pole, not in an orbit around it.
-    // `park` releases the walk key too - forward input would override
-    // friction and keep the orbit alive.
-    // Measure against the objective, not the step dest - the dest is a
-    // ~8m steer step so gd is always small and a radius on it brakes
-    // mid-route. The base ring covers the ~10-14m orbit an overshooting
-    // anchor falls into; v²/60 adds the slide distance to the pole.
-    const od = ctx.objective ? Math.hypot(ctx.objective.x - pos.x, ctx.objective.z - pos.z) : gd;
-    const nx = dx / gd, nz = dz / gd;
-    const g0 = ctx.groundY(pos.x, pos.z);
-    let rise = ctx.groundY(pos.x + nx * 6, pos.z + nz * 6) - g0;
-    // The mount sense must read the GOAL LINE, not only the steerer's
-    // step: a pinned bot's rim orbit feeds the memory trail and the
-    // step deflects tangent, so a step-only probe never sees the lip -
-    // mount gates stay dark and the orbit self-reinforces (soak: rim
-    // pins with jet=-/off while the stand face was dead ahead). When
-    // the objective crosses a face, that's the rise that matters.
-    if (ctx.objective) {
-      const odx = ctx.objective.x - pos.x, odz = ctx.objective.z - pos.z;
-      const olen = Math.hypot(odx, odz);
-      if (olen > 1) {
-        const probeD = Math.min(6, olen);
-        const riseGoal = ctx.groundY(pos.x + (odx / olen) * probeD, pos.z + (odz / olen) * probeD) - g0;
-        if (riseGoal > rise) {rise = riseGoal;}
-      }
-    }
-    const speed = ctx.vel ? Math.hypot(ctx.vel.x, ctx.vel.z) : 0;
-    const airborne = pos.y - g0 > 2;
-    // Tactical ski-release (Tribes energy management): a carrier going
-    // fast toward a steep rise releases ski briefly (friction tap) to
-    // bleed a little speed and slide over the hill instead of slamming
-    // into the face and losing more. Decel is a last resort, not a
-    // general strategy - only arms when speed is high AND the grade is
-    // steep, and only for ~0.15s before re-engaging ski.
-    if (ctx.running && !airborne && rise > T.moves.skiVetoRise && speed > 25) {
-      this.skiReleaseT = Math.max(this.skiReleaseT, 0.15);
-    }
-    this.skiReleaseT = Math.max(0, this.skiReleaseT - dt);
-    // Altitude above the objective - hops and burns are cut while a
-    // runner is overhead inside its glide window, because every one
-    // balloons it past the touch ring (flagprobe: capper orbited dy
-    // 8-21, planar 10-46, never touched).
-    const dyAbove = ctx.objective ? pos.y - ctx.objective.y : -Infinity;
-    const hopRing = Math.max(T.moves.runnerHopGd, dyAbove > 6 ? dyAbove * T.lines.diveGlideK : 0);
-    // Capper grab-orbit brake: the flag touch ring is ~2.2m and a runner
-    // arriving at 25+ m/s can't turn inside it - soaks show whole seconds
-    // spent lapping the pole at 4-9m radius (katabatic). Track real od
-    // progress: a clean fly-through keeps closing and never trips this;
-    // a lap that stops tightening drops every input so ground friction
-    // slides the skid onto the pole, then the walk-in earns the touch.
-    // The watch ring is wider than the lap ring - an orbit swinging
-    // 15-25m out reset odBest on every exit before (katabatic 9002:
-    // 110s of 5-25m orbits), so the latch arms inside grabWatchGd.
-    // `!ctx.running`: a carrier's objective is his OWN stand - lapping it
-    // is not a grab orbit, and braking him 20-30m short of home dropped
-    // flags on the doorstep (oasis s1: 90s parked at odHome 20-32).
-    // Exception: a carrier stuck BELOW an elevated home stand is in the
-    // same vertical orbit a runner gets on a tall enemy stand - crests
-    // the rim, slides off, circles. The lap detector is the brake he
-    // needs; a clean fly-through still never trips it. His lap radius is
-    // wider than a grab orbit's (peaks: 40-90m under the stand), so the
-    // ring widens for the below-flag case.
-    // Carrier exception bounds: below the flag enough to prove he's in
-    // the vertical orbit (-6), but not so far below that the stand face
-    // is a cliff - past ~-25 the crawler can never mount it anyway and
-    // beelining the wall is worse than letting the routed leg walk the
-    // long way up (peaks carry: parked 30m under home burning 40E into
-    // a 33m face, en 40→5, slide, repeat).
-    const belowFlag = dyAbove < -6 && dyAbove > -25;
-    const watchGd = ctx.running && belowFlag ? T.moves.grabWatchGd * 3 : T.moves.grabWatchGd;
+
+  /** Capper grab-orbit brake: the flag touch ring is ~2.2m and a runner
+   *  arriving at 25+ m/s can't turn inside it - soaks show whole seconds
+   *  spent lapping the pole at 4-9m radius (katabatic). Returns the
+   *  brake/crawl move when the detector is engaged, null to fall through. */
+  private grabOrbit(dt: number, ctx: BrainCtx, pos: BotVec, spd0: number, rise: number, lap: { od: number; dyAbove: number; watchGd: number; belowFlag: boolean }): BrainOut['move'] | null {
+    const { od, dyAbove, watchGd, belowFlag } = lap;
     if (ctx.runner && (!ctx.running || belowFlag) && !ctx.posted && ctx.objective && od < watchGd) {
       if (od < this.odBest) {this.odBest = od;}
       // Each grabOrbitS window must close grabOrbitMinGain toward the
@@ -229,6 +177,76 @@ export class BotMoves {
     // re-armed fresh on each dip back in and never accumulated the
     // stall it exists to catch.
     } else if (od > watchGd * 1.5) { this.odBest = Infinity; this.odWindowBest = Infinity; this.odT = 0; this.crawl = false; this.brakeNow = false; }
+    return null;
+  }
+
+    hints(dt: number, ctx: BrainCtx, pos: BotVec, dest: BotVec): BrainOut['move'] {
+    this.mountWait = false;
+    const dx = dest.x - pos.x, dz = dest.z - pos.z;
+    const gd = Math.hypot(dx, dz);
+    if (gd < 0.5) {return { ski: false, jet: false, jump: false };}
+    const spd0 = ctx.vel ? Math.hypot(ctx.vel.x, ctx.vel.z) : 0;
+    // The parking brake: a posted anchor that arrives at stand speed
+    // overshoots the pole by 10-20m and orbits it forever - soaks read
+    // ~3% inside the flag hitbox while hovering the 15m ring. The brake
+    // window is the stopping distance (friction ~50m/s² with margin)
+    // so the slide lands him ON the pole, not in an orbit around it.
+    // `park` releases the walk key too - forward input would override
+    // friction and keep the orbit alive.
+    // Measure against the objective, not the step dest - the dest is a
+    // ~8m steer step so gd is always small and a radius on it brakes
+    // mid-route. The base ring covers the ~10-14m orbit an overshooting
+    // anchor falls into; v²/60 adds the slide distance to the pole.
+    const od = ctx.objective ? Math.hypot(ctx.objective.x - pos.x, ctx.objective.z - pos.z) : gd;
+    const nx = dx / gd, nz = dz / gd;
+    const g0 = ctx.groundY(pos.x, pos.z);
+    const rise = probeRise(ctx, pos, nx, nz, g0);
+    const speed = ctx.vel ? Math.hypot(ctx.vel.x, ctx.vel.z) : 0;
+    const airborne = pos.y - g0 > 2;
+    // Tactical ski-release (Tribes energy management): a carrier going
+    // fast toward a steep rise releases ski briefly (friction tap) to
+    // bleed a little speed and slide over the hill instead of slamming
+    // into the face and losing more. Decel is a last resort, not a
+    // general strategy - only arms when speed is high AND the grade is
+    // steep, and only for ~0.15s before re-engaging ski.
+    if (ctx.running && !airborne && rise > T.moves.skiVetoRise && speed > 25) {
+      this.skiReleaseT = Math.max(this.skiReleaseT, 0.15);
+    }
+    this.skiReleaseT = Math.max(0, this.skiReleaseT - dt);
+    // Altitude above the objective - hops and burns are cut while a
+    // runner is overhead inside its glide window, because every one
+    // balloons it past the touch ring (flagprobe: capper orbited dy
+    // 8-21, planar 10-46, never touched).
+    const dyAbove = ctx.objective ? pos.y - ctx.objective.y : -Infinity;
+    const hopRing = Math.max(T.moves.runnerHopGd, dyAbove > 6 ? dyAbove * T.lines.diveGlideK : 0);
+    // Capper grab-orbit brake: the flag touch ring is ~2.2m and a runner
+    // arriving at 25+ m/s can't turn inside it - soaks show whole seconds
+    // spent lapping the pole at 4-9m radius (katabatic). Track real od
+    // progress: a clean fly-through keeps closing and never trips this;
+    // a lap that stops tightening drops every input so ground friction
+    // slides the skid onto the pole, then the walk-in earns the touch.
+    // The watch ring is wider than the lap ring - an orbit swinging
+    // 15-25m out reset odBest on every exit before (katabatic 9002:
+    // 110s of 5-25m orbits), so the latch arms inside grabWatchGd.
+    // `!ctx.running`: a carrier's objective is his OWN stand - lapping it
+    // is not a grab orbit, and braking him 20-30m short of home dropped
+    // flags on the doorstep (oasis s1: 90s parked at odHome 20-32).
+    // Exception: a carrier stuck BELOW an elevated home stand is in the
+    // same vertical orbit a runner gets on a tall enemy stand - crests
+    // the rim, slides off, circles. The lap detector is the brake he
+    // needs; a clean fly-through still never trips it. His lap radius is
+    // wider than a grab orbit's (peaks: 40-90m under the stand), so the
+    // ring widens for the below-flag case.
+    // Carrier exception bounds: below the flag enough to prove he's in
+    // the vertical orbit (-6), but not so far below that the stand face
+    // is a cliff - past ~-25 the crawler can never mount it anyway and
+    // beelining the wall is worse than letting the routed leg walk the
+    // long way up (peaks carry: parked 30m under home burning 40E into
+    // a 33m face, en 40→5, slide, repeat).
+    const belowFlag = dyAbove < -6 && dyAbove > -25;
+    const watchGd = ctx.running && belowFlag ? T.moves.grabWatchGd * 3 : T.moves.grabWatchGd;
+    const goBrake = this.grabOrbit(dt, ctx, pos, spd0, rise, { od, dyAbove, watchGd, belowFlag });
+    if (goBrake) {return goBrake;}
     // Only brake when the step actually heads at the pole - a mortar
     // sidestep is perpendicular and must keep its legs. Two rings:
     // fast arrivals brake wide to kill the overshoot-orbit; already
