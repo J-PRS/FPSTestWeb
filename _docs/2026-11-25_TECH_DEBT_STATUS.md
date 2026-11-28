@@ -830,3 +830,17 @@ rig-adjacent effects whose define-variants differ from the scratch-warmed
 ones (shadow/fog/instancing context). Next probe iteration should diff
 exactly which objects carry the numeric-ID materials - the progLabel name
 fallback is in place, use it.
+
+## 2026-11-28 final clue: clone()-drops-onBeforeCompile is the residual mechanism
+
+entities/playerMats.ts:27+71 and PlayerModel.ts:1295 document: material clone()
+DROPS onBeforeCompile. Real joining players are CLONES of the warmed rigs -
+their materials re-inject fresnel/rim per variant, but the resulting program
+cache keys differ from what the boot compile warmed. THAT is the persistent
++26 batch at ~2.1s post-veil (numeric ShaderMaterial IDs + basic variants):
+first real player clones compiling their own variants live.
+
+FIX SHAPE for next session: either (a) warm the CLONE path not the originals -
+compile a SkeletonUtils.clone'd rig in scene context, or (b) make customProgramCacheKey
+stable across clone/re-inject so warmed programs match clone compiles. Evidence
+chain: playerMats.ts:27-71, PlayerModel.ts:1295, playerModelMerge.ts:338.
