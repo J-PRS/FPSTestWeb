@@ -47,6 +47,18 @@ import { ENERGY, type MoveState } from '../../shared/movement.ts';
 /** Tribes-flavored squad roles - the type and the objective rules live in
  *  shared/flagGoals.ts so offline CTF plays by the identical table. */
 
+/** Duty-scaled slack: a slack hybrid forgets the support play, a
+ *  keen one rarely does. Dedicated roles never slack. */
+function dutySlack(brain: BotBrain): boolean {
+  return botRand() > 0.45 * brain.dutyLevel;
+}
+
+/** Any slot carrying the beam - heal work keys off what the bot
+ *  CARRIES, not its role tag. */
+function kitHasBeam(lo: { near?: WeaponType; side?: WeaponType; mid?: WeaponType; far?: WeaponType }): boolean {
+  return lo.near === WeaponType.HealBeam || lo.side === WeaponType.HealBeam || lo.mid === WeaponType.HealBeam || lo.far === WeaponType.HealBeam;
+}
+
 export class ServerBots {
   private brains = new Map<string, BotBrain>();
   private loadouts = new Map<string, BotLoadout>();
@@ -672,6 +684,14 @@ export class ServerBots {
     }
   }
 
+  /** Mobility-reserve gate: dry tank = no healing, dedicated medics
+   *  push lower than hybrids. */
+  private tankDry(id: string, medic: boolean): boolean {
+    const energy = this.room.moveSim.energyOf(id);
+    const floor = medic ? HEALBEAM_ENERGY * 2 : HEALBEAM_ENERGY * 5;
+    return energy !== null && energy < floor;
+  }
+
   /** Patient scan: most-missing-health first, carriers, range-
    *  discounted - plus the hurt count the nade-burst gate reads. */
   private scanPatients(id: string, p: { team?: string; position: Vec3 }): { best: { id: string; a: { position: Vec3; velocity: Vec3; health: number; maxHealth: number }; score: number } | null; hurtCount: number } {
@@ -719,16 +739,14 @@ export class ServerBots {
     if (!p.team) {return;}
     const lo = this.loadouts.get(id);
     if (!lo) {return;}
-    const hasBeam = lo.near === WeaponType.HealBeam || lo.side === WeaponType.HealBeam || lo.mid === WeaponType.HealBeam || lo.far === WeaponType.HealBeam;
+    const hasBeam = kitHasBeam(lo);
     const hasNade = lo.belt === WeaponType.HealGrenade;
     if (!hasBeam && !hasNade) {return;}
     const medic = this.roster.roleInfo.get(id) === 'medic';
-    if (!medic && botRand() > 0.45 * brain.dutyLevel) {return;}
-    const energy = this.room.moveSim.energyOf(id);
+    if (!medic && dutySlack(brain)) {return;}
     // Keep a mobility reserve - a medic that drains dry on allies can't
     // jet out of the counter-push. Dedicated medics push the tank lower.
-    const floor = medic ? HEALBEAM_ENERGY * 2 : HEALBEAM_ENERGY * 5;
-    if (energy !== null && energy < floor) {return;}
+    if (this.tankDry(id, medic)) {return;}
     const { best, hurtCount } = this.scanPatients(id, p);
     this.room.healthBump(`healscan.${best ? 'patient' : 'none'}`);
     if (best && hasBeam && (this.healBeamT.get(id) ?? 0) <= now) {

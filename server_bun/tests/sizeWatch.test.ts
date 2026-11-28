@@ -39,7 +39,7 @@ const GRANDFATHERED: Record<string, number> = {
   // current size so the next 15% still alarms.
   'shared/botMoves.ts': 1192,  // hints decomposition into a dozen named gates - comment-dense
   // supportNade/healAlly scan+fire extraction growth, same batch
-  'server_bun/src/ServerBots.ts': 1060,
+  'server_bun/src/ServerBots.ts': 1078,
   'client/src/main.ts': 1450, // re-pinned at post-reclaim-fix size - still alarms at +15%
   // Re-pinned at 1300 after the hudTick five-tick split + region-stack
   // HUD layout batch - the per-frame orchestrator legitimately
