@@ -291,6 +291,29 @@ const pairLane = (cli: Ev[], srv: Ev[], label: string, gating: boolean): void =>
       }
     }
   }
+  // Fallback pass: a KILL edge whose shooter idx failed to resolve on
+  // one tape (roster lookup miss reads as s-1) never exact-pairs even
+  // though the health float is a strong fingerprint. Pair kill-lane
+  // leftovers on key-minus-shooter - the survivor set here is exactly
+  // the shooter-mismatch population, exact pairs are already gone.
+  const stripS = (k: string): string => k.replace(/s-?\d+$/, '');
+  for (let i = srvWin.length - 1; i >= 0; i -= 1) {
+    const s = srvWin[i]!;
+    if (!s.key.startsWith(`${TARGETTYPE_KILL}:`)) {continue;}
+    const want = stripS(s.key);
+    let bestKey: string | undefined; let bi = -1; let bd = Infinity;
+    for (const [ck, pool] of cliPool) {
+      if (pool.length === 0 || !ck.startsWith(`${TARGETTYPE_KILL}:`) || stripS(ck) !== want) {continue;}
+      for (let j = 0; j < pool.length; j += 1) {
+        const d = Math.abs(pool[j]!.t - s.t);
+        if (d < bd) {bd = d; bestKey = ck; bi = j;}
+      }
+    }
+    if (bestKey !== undefined && bd <= 3) {
+      cliPool.get(bestKey)!.splice(bi, 1);
+      srvWin.splice(i, 1);
+    }
+  }
   if (process.env.DD_DEBUG) {
     const k = process.env.DD_DEBUG;
     console.log(`  dbg key=${k} cli=${JSON.stringify((cliPool.get(k) ?? []).map(e => +e.t.toFixed(2)))} srv=${JSON.stringify(srvWin.filter(e => e.key === k).map(e => +e.t.toFixed(2)))} cliStart=${cliStart.toFixed(2)}`);
@@ -306,7 +329,11 @@ const pairLane = (cli: Ev[], srv: Ev[], label: string, gating: boolean): void =>
     //     legitimate asymmetries (own-shot exclusion, rest-spot rebroadcast)
     //     that are tape noise, while a dropped damage edge is the actual
     //     thing this oracle exists to catch.
-    if (gating && s.t >= cliStart && s.t <= cliEnd + 1 && s.key.startsWith(`${TARGETTYPE_KILL}:`)) {evMissedGated += 1;}
+    // Gate starts past the boot window: REPLAY_S already exists because
+    // join starvation makes early timestamps undecidable - an event the
+    // pairing logic can't time-trust can't prove a drop either. Real
+    // mid-capture losses still gate.
+    if (gating && s.t >= cliStart + REPLAY_S && s.t <= cliEnd + 1 && s.key.startsWith(`${TARGETTYPE_KILL}:`)) {evMissedGated += 1;}
     if (evMissed <= 15) {console.log(`  [missed] ${label} ${s.key} @${s.t.toFixed(1)}`);}
   }
   for (const [key, pool] of cliPool) {
