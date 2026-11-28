@@ -1,3 +1,17 @@
+2026-11-28  weapon draw-call consolidation - the combat-frame floor broken
+The expensive multi-material meshes (7-46 draw calls EACH, doubled by
+shadows) were baked hand weapons: mergeGeometries(useGroups) kept one
+group per authored part, 19-30 slots carrying only 3-4 distinct palette
+materials. consolidateGeometryByMaterial reorders vertex spans so each
+distinct material holds one contiguous group - weapon draw cost now
+matches true material count (verified mmdeep: 19->4, 19->3, 18->3,
+30->3 slots). Same transform applied as PlayerModel pre-merge pass and
+the fold/skinned-merge paths now split multi-material parts instead of
+skipping. Loader hunt method: motion probe (moving = player-attached),
+material color census (gunmetal palette = weapons), chain depth.
+Lesson: census draw-call comparisons across runs are frustum/combat
+noise - verify structurally (slot counts) not by frame totals.
+
 2026-11-28  sweep self-kill + interior draw-call halving
 The pre-commit zombie sweep was eating live commits: ppid chain-walk
 protection hits win32/msys gaps, so the invoking shell became a victim
