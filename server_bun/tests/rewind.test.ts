@@ -54,12 +54,15 @@ describe('rewindPos', () => {
   it('interpolates between samples around the target time', () => {
     const p = fakePlayer();
     const now = Date.now();
+    // Wide span: wall-clock drift between the `now` capture and the call
+    // scales with the sample gap - at 100ms a 1.5ms wobble is 0.15u past
+    // the 0.05 tolerance (the bt11 flake); at 1000ms it is noise.
     p.history = [
-      { t: wallMs(now - 200), x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0 },
-      { t: wallMs(now - 100), x: 10, y: 0, z: 0, vx: 0, vy: 0, vz: 0 },
+      { t: wallMs(now - 2000), x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0 },
+      { t: wallMs(now - 1000), x: 10, y: 0, z: 0, vx: 0, vy: 0, vz: 0 },
     ];
     p.position = P(20, 0, 0);
-    const r = rewindPos(p, 150); // halfway between the two samples
+    const r = rewindPos(p, 1500); // halfway between the two samples
     expect(r.x).toBeCloseTo(5, 1);
   });
 
