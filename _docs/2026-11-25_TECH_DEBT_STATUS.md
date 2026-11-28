@@ -650,3 +650,20 @@ multiplyMatrices 2.6% + compose 1.1% + updateMatrixWorld 0.9% ~= 8%+ combined,
 all skinned player-model skeleton updates running 60Hz for every remote.
 Next-level project: reduced-rate skeleton/anim updates for distant or
 offscreen remotes (three.js updates bones regardless of frustum culling).
+
+## bone-chain project - implementation sketch for next leg
+Target: ~8% frame CPU in skinned skeleton updates (applyBoneTransform+
+multiplyMatrices+compose+updateMatrixWorld), 60Hz per visible remote.
+KEY QUESTION FIRST (cheap, decides shape): does Skeleton.update() run for
+frustum-CULLED skinned meshes? In three.js the skeleton update is driven
+from the render path per skinned mesh - if culled meshes skip it, the cost
+is only for visible remotes and the lever is rate-reduction/interpolation
+(complex); if culled meshes still pay, gating is a small patch (big win).
+Check three.module.js: who calls skeleton.update / computeBoneTexture.
+OPTION A (rate reduction): distant remotes tick anim at 30/15Hz by distance
+band - bones are scene-graph nodes so skipping means freezing matrixWorld
+updates per-subtree (object.matrixWorldAutoUpdate=false on bone roots for
+skipped frames, restore on tick frames).
+OPTION B (bone-count diet): strip cosmetic bones (fingers/face) at load for
+combat LOD - asset pipeline work, permanent win.
+VERIFY with _cpuprof.ts before/after - same probe shape (20s 5x bots=16).
