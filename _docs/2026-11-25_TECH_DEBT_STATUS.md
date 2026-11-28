@@ -408,3 +408,42 @@ with logic - real split), RtcServer (PARKED lane - skip), deployTicks (import
 cycle - architectural, skip). Then the multi-warning files: SessionManager,
 botMpc, botRoster, projContact, roomDemo, server, wire (encodeTickPlayerV4 27
 etc).
+
+## 2026-11-28 final leg - botGraph + fleet cleared, census 110
+
+DONE: movement split committed 15055988 (771 lines, movementCore+
+movementForces leaves). serverAttacks botAttack (complexity 39, densest
+boss) cleared + committed 2f06fec4 - modGatePasses/botHealBeam/
+meleeInReach/beamDamage/shellDamage extractions. botGraph committed:
+fieldFor legCost closure, route dangerStep+resolveTarget closures, opts
+object (tests converted). fleet.ts committed pending suite: fetch was
+complexity 90 - the single worst boss in the repo - now thin dispatch
+over postRoute/reportRoute/quickJoinRoom/scanRows/mintRoom/claimJoin/
+healthRoute/forwardToWorker; scanRows rowEligible predicate.
+
+Census 278 -> 110. Every mechanical class long since zero; the remaining
+110 are all multi-hour bosses:
+
+- ServerBots tick complexity 77 + 147 lines (worst remaining), firePhase
+  53, healAlly 37, supportNade 20 - the server bot brain core.
+- wire decodeTickFrame 54/121 lines, encodeTickPlayerV4 27,
+  decodePosition 27, decodeKill/encodeProjSpawn 16, file-length 1030,
+  encodePosition 8-param - the byte-exact codec. Per-kind extraction is
+  possible but the byte order IS the spec - highest-care file in the
+  repo. Honest read: some decode complexity is inherent to the wire
+  format; waivers may be the right call for the per-field branching
+  after the splittable mass is out.
+- MessageHandler combatDeps 36, roomEcho 30, handleMessage 21 + two
+  max-params.
+- RoomProjectiles spawn 27/spawnOne 21/tick 28 + three max-params.
+- CombatHandler shotAdmit 28, spawnFrame 17, simmedShot 16 + max-params.
+- botMpcSearch runSearch 28 + deep nesting + proj 8-param (hot MPC loop -
+  waiver candidate per the dmath precedent).
+- botTaunts file-length - needs a hand-split (mechanical attempt reverted
+  2f06fec4, lesson in corrections.md).
+- RtcServer PARKED lane (skip), deployTicks import cycle (architectural).
+
+Value-per-hour note: these are all authority netcode + bot brain bosses,
+2-4h each at the careful extraction pace. The ratchet already guards the
+movement core, ball sim, weapon picks, attack funnel, pathing graph, and
+the fleet matchmaker.

@@ -60,6 +60,9 @@ const GRANDFATHERED: Record<string, number> = {
   // Re-pinned at the 2026-11-14 mist-endpoint fix + CDLOD pilot size - 
   // shader chunks legitimately aggregate per-preset GLSL; +15% alarms.
   'client/src/world/terrainShaders.ts': 1062,
+  // Split out of terrainShaders 2026-11-28 - pure GLSL fragment template
+  // data (the per-preset shader chunks the parent pin already documents).
+  'client/src/world/terrainFrag.ts': 938,
   // Crossed via the arsenal rework (eafd1c11) - pinned at its breached
   // size; still alarms if it grows another 15%. Re-pinned at 1124 after
   // the howitzer bot kit/plant work (deploy gates + fallback picks).
@@ -75,7 +78,10 @@ const GRANDFATHERED: Record<string, number> = {
   'client/src/entities/viewmodel/weaponsGeoBallistic.ts': 1084,
   // Crossed via the draw-call campaign - the renderer legitimately
   // aggregates passes; pinned at its breached size, +15% alarms.
-  'client/src/core/renderer.ts': 907,
+  // Re-pinned at 1044 after the PixState/PixDeps extraction - the pixel-mode
+  // state/deps interfaces are real structure lines; the file is oxlint-capped
+  // at 1000 counted lines anyway. Still alarms at +15%.
+  'client/src/core/renderer.ts': 1044,
   // Procedural map toolkit - gen mutations accumulate here; pinned,
   // still alarms at +15%.
   'client/src/maplab/gen.ts': 966,
