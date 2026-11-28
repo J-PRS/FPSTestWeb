@@ -607,3 +607,14 @@ IMPLEMENTATION PLAN:
 5. Watch skinning edge cases: lodGeoBuckets remap, baseGeo stash,
    invalidateHulls after the swap, ghostOf material arrays (lines 1309+).
 mapAssets splitMultiMaterial can later reuse the shared util (dedupe).
+
+## 2026-11-28 player-phase cost lead (OPEN)
+Low-end probe (4x throttle, live prod post-consolidation): fps 10->14.3 settled.
+Player phase now rivals render: 10-17ms avg throttled (~2.5-4ms unthrottled),
+worst spikes 120-168ms throttled. Cost is remotes().networkTick (remotes.ts:779)
+- updateRemoteDetail is debug-gated no-op, NOT the cost. NetworkTick orchestrates
+tickRemotePlayer per remote + tickOnScreen HUD projection + markers. Needs CPU
+profile naming the hot leaf; _cpuprof.ts probe failing EXIT=1 with
+net::ERR_HTTP_RESPONSE_CODE_FAILURE navigation error (unfixed - check whether
+probe's local server expectation drifted). Weapon consolidation SHIPPED:
+3901f0ef, deployed anabatic.gg 5e0cc785, suite 12/12.
