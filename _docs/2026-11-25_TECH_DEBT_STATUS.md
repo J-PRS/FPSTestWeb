@@ -723,3 +723,20 @@ target was a misread of the census labels. The remaining combat draw
 calls (139-192) are legitimately distributed: terrain chunks, players,
 vfx. Low-end floor is irreducible without engine-level work (geometry
 merging of terrain chunks is the only theoretical lever left).
+
+## player-phase spike investigation - PARTIAL (next leg continue here)
+Worst-spikes 120-168ms throttled (~24-34ms unthrottled) in the player
+phase = networkTick. Prime suspect: mid-match remote joins trigger
+PlayerModel.load() -> finishModelLoad -> the merge pipeline
+(vertexizeBody/mergeSkinnedParts/mergeAtlasParts) running SYNCHRONOUSLY
+on the main thread per new remote. Already cached: GLTF loads dedupe
+per URL (loadGltfCached), atlas geometry caches per variant
+(_atlasGeoCache line 66/127). NOT cached: the per-instance skinned merge
+work (skeletons differ per instance, but the GEOMETRY processing -
+vertexize/copy/group layout - is variant-identical and could cache).
+NEXT: (a) confirm spike correlation: log timestamps of finishModelLoad
+vs perf-dump worst spikes in a probe with staggered bot joins; (b) if
+confirmed, cache the merged skinned geometry per variant+revision and
+clone per instance (skeleton bind is cheap - geometry surgery is the
+cost). Estimated win: eliminates join hitches entirely for repeat
+variants, meaningful on low-end where a 30ms hitch is a visible freeze.
