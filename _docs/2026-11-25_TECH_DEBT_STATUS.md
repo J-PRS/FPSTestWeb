@@ -794,3 +794,24 @@ the rewarm actually compiles that boot missed.
 
 DEPLOY STATE: client undeployed since f72b32b4 - commits 10b9aa10+3f03aa72
 (+ earlier wrapAngleDelta/canary/weapon work already live). JP gates deploys.
+
+## 2026-11-28 session end: GPU-probe breakthrough + residual scoped
+
+MEASUREMENT BREAKTHROUGH: browser.ts already supports E2E_GPU=1 - real-GPU
+headless Chrome, no SwiftShader. ALL FUTURE hitch/perf probing should use it:
+SwiftShader numbers are 5-10x inflated and can misattribute cost entirely.
+
+Real-GPU post-veil numbers (proglate probe, dm fight): p50=16.7 p95=16.8ms
+(perfect 60fps steady state), hitches 13/10s (vs ~90 SwiftShader), worst 517ms.
+The worst frames carry batches of +11-25 lazily-compiled programs - DRIVER
+shader compile is the real cost (~40ms/program x batch = the 500ms hitch).
+
+RESIDUAL scoped precisely: transient effect families that never exist in the
+scene at compile time - gibs (lambert), debris shards, sprite batches - compile
+on first death/impact. The fix pattern is proven (prewarm instantiation at
+_prewarmPos, cf. warmCombatFx) but GibPool/Debris constructors need species
+swarms + complex deps - each family is careful lifecycle work, not a quick add.
+Next session: prewarm gib/debris/sprite one-instance-each behind the veil.
+
+Committed this session: 10b9aa10 combat shader prewarm, 3f03aa72 attribution.
+e2e 12/12 green post-prewarm. DEPLOY + GIT PUSH still JP-gated.
