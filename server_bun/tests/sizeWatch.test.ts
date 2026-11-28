@@ -37,7 +37,9 @@ const GRANDFATHERED: Record<string, number> = {
   'shared/botBrain.ts': 1258,
   // Breached unpinned by the air-lover bot WIP (fd58d853) - pinned at
   // current size so the next 15% still alarms.
-  'shared/botMoves.ts': 975,
+  'shared/botMoves.ts': 1192,  // hints decomposition into a dozen named gates - comment-dense
+  // supportNade/healAlly scan+fire extraction growth, same batch
+  'server_bun/src/ServerBots.ts': 1060,
   'client/src/main.ts': 1450, // re-pinned at post-reclaim-fix size - still alarms at +15%
   // Re-pinned at 1300 after the hudTick five-tick split + region-stack
   // HUD layout batch - the per-frame orchestrator legitimately
@@ -135,8 +137,6 @@ const GRANDFATHERED: Record<string, number> = {
   // muzzleProbe - signature+doc overhead on the hunt brain's fire
   // pipeline. Pinned at current size; +15% alarms.
   'shared/botHunt.ts': 920,
-  // hint decomposition into a dozen named gates - comment-dense, lint-counted lines under cap
-  'shared/botMoves.ts': 1192,
 };
 
 function* walk(dir: string): Generator<string> {

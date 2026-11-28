@@ -633,6 +633,66 @@ export class ServerBots {
     if (!this.spendOk(id, BELT_THROW_COST, tech, nuggetNear)) {return;}
     // Scoring: carrier > hurt > nearby - the blast radius coats the
     // cluster around the throw point too, so one nade plates a group.
+    const best = this.plateTarget(id, p);
+    // No target worth plating → keep the fuse. Duty-scaled chance keeps
+    // it a lean: a slack tech forgets to plate, a keen one rarely does.
+    if (!best || (!tech && botRand() > 0.45 * brain.dutyLevel)) {return;}
+    this.supportT.set(id, now + 5000 + botRand() * 3000);
+    // Lead the lob a touch - the ally is usually running through.
+    const aim = { x: best.pos.x + best.vel.x * 0.4, y: best.pos.y, z: best.pos.z + best.vel.z * 0.4 };
+    this.arsenal.lobAt(p, aim);
+  }
+
+  /** The beam zap plus its observer visual - a speedless bolt from
+   *  muzzle to patient. */
+  private fireHealBeam(id: string, p: { position: Vec3 }, best: { id: string; a: { position: Vec3 } }, now: number): void {
+    this.healBeamT.set(id, now + 110); // ~0.1s tick - matches WEAPON_FIRE_INTERVAL_S[HealBeam]
+    this.room.messages.botAttack(id, best.id, WeaponType.HealBeam);
+    const dx = best.a.position.x - p.position.x, dz = best.a.position.z - p.position.z;
+    const dl = Math.hypot(dx, dz) || 1;
+    this.room.messages.botFire(id, null,
+      { x: p.position.x, y: p.position.y + 1.4, z: p.position.z },
+      { x: (dx / dl) * 220, y: (best.a.position.y - p.position.y) / dl * 40, z: (dz / dl) * 220 },
+      WeaponType.HealBeam, false);
+  }
+
+  /** Burst for the pack: two+ hurt in the blast envelope, or one
+   *  badly hurt past beam reach - the nade covers what the latch can't. */
+  private maybeHealNadeBurst(id: string, p: { id: string; team?: string; position: Vec3; velocity: Vec3; rotation: { yaw: number; pitch?: number }; armorClass: string }, best: { a: { position: Vec3; velocity: Vec3 } } | null, hurtCount: number, medic: boolean, now: number): void {
+    const crowded = hurtCount >= 2;
+    const far = best ? Math.hypot(best.a.position.x - p.position.x, best.a.position.z - p.position.z) > HEALBEAM_RANGE : false;
+    if (best && (crowded || far || (medic && hurtCount >= 1))) {
+      this.healNadeT.set(id, now + 6000 + botRand() * 3000);
+      const aim = {
+        x: best.a.position.x + best.a.velocity.x * 0.5,
+        y: best.a.position.y,
+        z: best.a.position.z + best.a.velocity.z * 0.5,
+      };
+      this.arsenal.lobAt(p, aim);
+    }
+  }
+
+  /** Patient scan: most-missing-health first, carriers, range-
+   *  discounted - plus the hurt count the nade-burst gate reads. */
+  private scanPatients(id: string, p: { team?: string; position: Vec3 }): { best: { id: string; a: { position: Vec3; velocity: Vec3; health: number; maxHealth: number }; score: number } | null; hurtCount: number } {
+    let best: { id: string; a: { position: Vec3; velocity: Vec3; health: number; maxHealth: number }; score: number } | null = null;
+    let hurtCount = 0;
+    for (const [aid, a] of this.room.players.getAllPlayers()) {
+      if (aid === id || a.team !== p.team || a.isDead || a.health >= a.maxHealth * 0.85) {continue;}
+      const d = Math.hypot(a.position.x - p.position.x, a.position.y - p.position.y, a.position.z - p.position.z);
+      if (d > HEALBEAM_RANGE * 1.4) {continue;}
+      hurtCount += 1;
+      const carrying = this.room.flagCarriedBy(aid);
+      const missing = a.maxHealth - a.health;
+      const score = missing + (carrying ? 40 : 0) - d;
+      if (!best || score > best.score) {best = { id: aid, a, score };}
+    }
+    return { best, hurtCount };
+  }
+
+  /** Plating target scan: carrier > hurt > nearby - the blast radius
+   *  coats the cluster around the throw point too. */
+  private plateTarget(id: string, p: { team?: string; position: Vec3 }): { pos: Vec3; vel: Vec3; score: number } | null {
     let best: { pos: Vec3; vel: Vec3; score: number } | null = null;
     for (const [aid, a] of this.room.players.getAllPlayers()) {
       if (aid === id || a.team !== p.team || a.isDead) {continue;}
@@ -643,13 +703,7 @@ export class ServerBots {
       const score = (carrying ? 60 : 0) + (hurt ? 30 : 0) + (45 - d);
       if (score >= 25 && (!best || score > best.score)) {best = { pos: a.position, vel: a.velocity, score };}
     }
-    // No target worth plating → keep the fuse. Duty-scaled chance keeps
-    // it a lean: a slack tech forgets to plate, a keen one rarely does.
-    if (!best || (!tech && botRand() > 0.45 * brain.dutyLevel)) {return;}
-    this.supportT.set(id, now + 5000 + botRand() * 3000);
-    // Lead the lob a touch - the ally is usually running through.
-    const aim = { x: best.pos.x + best.vel.x * 0.4, y: best.pos.y, z: best.pos.z + best.vel.z * 0.4 };
-    this.arsenal.lobAt(p, aim);
+    return best;
   }
 
   private supportT = new Map<string, number>();
@@ -675,44 +729,15 @@ export class ServerBots {
     // jet out of the counter-push. Dedicated medics push the tank lower.
     const floor = medic ? HEALBEAM_ENERGY * 2 : HEALBEAM_ENERGY * 5;
     if (energy !== null && energy < floor) {return;}
-    let best: { id: string; a: { position: Vec3; velocity: Vec3; health: number; maxHealth: number }; score: number } | null = null;
-    let hurtCount = 0;
-    for (const [aid, a] of this.room.players.getAllPlayers()) {
-      if (aid === id || a.team !== p.team || a.isDead || a.health >= a.maxHealth * 0.85) {continue;}
-      const d = Math.hypot(a.position.x - p.position.x, a.position.y - p.position.y, a.position.z - p.position.z);
-      if (d > HEALBEAM_RANGE * 1.4) {continue;}
-hurtCount += 1;
-      const carrying = this.room.flagCarriedBy(aid);
-      const missing = a.maxHealth - a.health;
-      const score = missing + (carrying ? 40 : 0) - d;
-      if (!best || score > best.score) {best = { id: aid, a, score };}
-    }
+    const { best, hurtCount } = this.scanPatients(id, p);
     this.room.healthBump(`healscan.${best ? 'patient' : 'none'}`);
     if (best && hasBeam && (this.healBeamT.get(id) ?? 0) <= now) {
-      this.healBeamT.set(id, now + 110); // ~0.1s tick - matches WEAPON_FIRE_INTERVAL_S[HealBeam]
-      this.room.messages.botAttack(id, best.id, WeaponType.HealBeam);
-      // Beam visual for observers - a speedless bolt from muzzle to patient.
-      const dx = best.a.position.x - p.position.x, dz = best.a.position.z - p.position.z;
-      const dl = Math.hypot(dx, dz) || 1;
-      this.room.messages.botFire(id, null,
-        { x: p.position.x, y: p.position.y + 1.4, z: p.position.z },
-        { x: (dx / dl) * 220, y: (best.a.position.y - p.position.y) / dl * 40, z: (dz / dl) * 220 },
-        WeaponType.HealBeam, false);
+      this.fireHealBeam(id, p, best, now);
     }
     // Burst for the pack: two+ hurt in the blast envelope, or one badly
     // hurt past beam reach - the nade covers what the latch can't.
     if (hasNade && (this.healNadeT.get(id) ?? 0) <= now) {
-      const crowded = hurtCount >= 2;
-      const far = best ? Math.hypot(best.a.position.x - p.position.x, best.a.position.z - p.position.z) > HEALBEAM_RANGE : false;
-      if (best && (crowded || far || (medic && hurtCount >= 1))) {
-        this.healNadeT.set(id, now + 6000 + botRand() * 3000);
-        const aim = {
-          x: best.a.position.x + best.a.velocity.x * 0.5,
-          y: best.a.position.y,
-          z: best.a.position.z + best.a.velocity.z * 0.5,
-        };
-        this.arsenal.lobAt(p, aim);
-      }
+      this.maybeHealNadeBurst(id, p, best, hurtCount, medic, now);
     }
   }
 
