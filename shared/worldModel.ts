@@ -705,6 +705,43 @@ export function eventPayload(
   return msg;
 }
 
+/** Which declared field list governs this verb. Flag-style kinds whose
+ *  update verb IS the roster broadcast check rows against rosterFields -
+ *  there is no per-row updateFields list. */
+function resolveVerbFields(kind: WorldKindDecl, verb: string): KindFieldDecl[] | undefined {
+  if (verb === 'spawn') {return kind.spawnFields;}
+  if (verb === 'update') {return kind.updateFields ?? kind.rosterFields;}
+  if (verb === 'gone') {return kind.goneFields;}
+  if (verb === 'roster') {return kind.rosterFields;}
+  return kind.events?.[verb];
+}
+
+type CheckRow = (fs: KindFieldDecl[] | undefined, m: Record<string, unknown>, tag: string) => void;
+
+/** Row-wrapped verbs (tickUpdate's updates[], roster arrays) check each
+ *  row - the fields live there, not at message level. Roster feeds pick
+ *  the container for THEIR kind: gameState carries every roster, so a
+ *  blind first-array pick would check ball rows against player fields. */
+const ROSTER_ROWS: Record<string, string> = { ball: 'balls', creature: 'crawlers', flag: 'flags', node: 'nodes', player: 'players', pickup: 'pickups', deploy: 'deployables' };
+
+/** A roster feed may carry several kinds (gameState ships them all) -
+ *  sweep every declared container present, not just the caller's. */
+function checkRosterPacket(kind: WorldKindDecl, msg: Record<string, unknown>, checkFields: CheckRow): void {
+  for (const k of Object.values(WORLD_MODEL)) {
+    if (!k.rosterFields || k === kind) {continue;}
+    const extra = msg[ROSTER_ROWS[k.kind]!];
+    if (Array.isArray(extra)) {
+      for (const r of extra) {checkFields(k.rosterFields, r as Record<string, unknown>, `${k.kind} `);}
+    }
+  }
+  const rows = ROSTER_ROWS[kind.kind] ? msg[ROSTER_ROWS[kind.kind]!] : undefined;
+  if (Array.isArray(rows)) { for (const r of rows) {checkFields(kind.rosterFields, r as Record<string, unknown>, '');} }
+  // The envelope's own fields - the roster containers get row-checked
+  // above; this verifies the message-level payload (players[],
+  // protocolVersion, map, scores, ...) carries its declared shape.
+  if (kind.envelope) {checkFields(kind.envelope, msg, 'env:');}
+}
+
 /** Inbound half of the emit guard: a packet that drops a declared field
  *  warns once at dispatch - same contract as verbPayload's emit-side
  *  warn (absent sentinel or optional = fine). Fields the sender legit
@@ -714,13 +751,7 @@ export function checkPacket(
   verb: 'spawn' | 'update' | 'gone' | (string & {}),
   msg: Record<string, unknown>,
 ): void {
-  let fields = kind.events?.[verb];
-  if (verb === 'spawn') {fields = kind.spawnFields;}
-  // flag-style kinds whose update verb IS the roster broadcast check
-  // rows against rosterFields - there is no per-row updateFields list.
-  else if (verb === 'update') {fields = kind.updateFields ?? kind.rosterFields;}
-  else if (verb === 'gone') {fields = kind.goneFields;}
-  else if (verb === 'roster') {fields = kind.rosterFields;}
+  const fields = resolveVerbFields(kind, verb);
   const label = verb in kind.verbs ? (kind.verbs as Record<string, string>)[verb]! : verb;
   // One field-list check for every surface - rows, cross-kind roster
   // containers, and envelopes share the contract: absent-declared fields
@@ -740,27 +771,8 @@ export function checkPacket(
     }
   };
   const check = (m: Record<string, unknown>): void => checkFields(fields, m, '');
-  // Row-wrapped verbs (tickUpdate's updates[], roster arrays) check each
-  // row - the fields live there, not at message level. Roster feeds pick
-  // the container for THEIR kind: gameState carries every roster, so a
-  // blind first-array pick would check ball rows against player fields.
-  const ROSTER_ROWS: Record<string, string> = { ball: 'balls', creature: 'crawlers', flag: 'flags', node: 'nodes', player: 'players', pickup: 'pickups', deploy: 'deployables' };
   if (verb === 'roster') {
-    // A roster feed may carry several kinds (gameState ships them all) -
-    // sweep every declared container present, not just the caller's.
-    for (const k of Object.values(WORLD_MODEL)) {
-      if (!k.rosterFields || k === kind) {continue;}
-      const extra = msg[ROSTER_ROWS[k.kind]!];
-      if (Array.isArray(extra)) {
-        for (const r of extra) {checkFields(k.rosterFields, r as Record<string, unknown>, `${k.kind} `);}
-      }
-    }
-    const rows = ROSTER_ROWS[kind.kind] ? msg[ROSTER_ROWS[kind.kind]!] : undefined;
-    if (Array.isArray(rows)) { for (const r of rows) {check(r as Record<string, unknown>);} }
-    // The envelope's own fields - the roster containers get row-checked
-    // above; this verifies the message-level payload (players[],
-    // protocolVersion, map, scores, ...) carries its declared shape.
-    if (kind.envelope) {checkFields(kind.envelope, msg, 'env:');}
+    checkRosterPacket(kind, msg, checkFields);
     return;
   }
   // Update envelopes (tickUpdate's ack/count keys) wrap the row list -

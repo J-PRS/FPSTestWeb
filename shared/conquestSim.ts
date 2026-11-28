@@ -202,6 +202,33 @@ export class ConquestSim {
     return conquestActionable(this.nodes, n, me, this.n);
   }
 
+  /** Live-assignment census: drops stale rows as a side effect and counts
+   *  the OTHER bots staffing each node. */
+  private pruneOccupancy(selfId: string): Map<number, number> {
+    const occ = new Map<number, number>();
+    for (const [id, a] of this.assignments) {
+      const n = this.nodes[a.node];
+      const live = n !== undefined && this.simT - a.t < CONQUEST.ASSIGN_TTL_S && this.wanted(n, a.team);
+      if (!live) { this.assignments.delete(id); continue; }
+      if (id !== selfId) {occ.set(a.node, (occ.get(a.node) ?? 0) + 1);}
+    }
+    return occ;
+  }
+
+  /** Priority-class score for one node, before distance: defend contested
+   *  > kill core > finish raze > finish our build > fresh build.
+   *  -Infinity = not actionable for this team at all. */
+  private scoreNode(n: ConquestNode, me: TeamId, foe: TeamId): number {
+    if (n.owner === me) {
+      const foes = this.presence.get(n.id)?.[foe] ?? 0;
+      return foes > 0 ? 100 + foes * 5 : -Infinity;
+    }
+    if (!conquestActionable(this.nodes, n, me, this.n)) {return -Infinity;}
+    if (n.core) {return 90;}
+    if (n.owner === foe) {return 60 + (1 - n.hp / CONQUEST.NODE_HP) * 20;}
+    return n.buildBy === me ? 70 + (n.buildT / CONQUEST.BUILD_S) * 10 : 50;
+  }
+
   /** Pick a node's job for one bot: priority class first (defend
    *  contested > kill core > finish raze > finish our build > fresh
    *  build), then under-staffed and near. Occupancy reads the OTHER
@@ -209,36 +236,18 @@ export class ConquestSim {
    *  instead of conga-lining the nearest one. */
   private assign(p: { id: string; position: Vec3 }, me: TeamId): ConquestNode | null {
     const foe: TeamId = me === 'alpha' ? 'bravo' : 'alpha';
-    const occ = new Map<number, number>();
-    for (const [id, a] of this.assignments) {
-      const n = this.nodes[a.node];
-      const live = n !== undefined && this.simT - a.t < CONQUEST.ASSIGN_TTL_S && this.wanted(n, a.team);
-      if (!live) { this.assignments.delete(id); continue; }
-      if (id !== p.id) {occ.set(a.node, (occ.get(a.node) ?? 0) + 1);}
-    }
+    const occ = this.pruneOccupancy(p.id);
     let best: ConquestNode | null = null;
     let bestS = -Infinity;
     for (const n of this.nodes) {
-      let s = -Infinity;
-      if (n.owner === me) {
-        const foes = this.presence.get(n.id)?.[foe] ?? 0;
-        if (foes > 0) {s = 100 + foes * 5;}
-      } else if (!conquestActionable(this.nodes, n, me, this.n)) {
-        continue;
-      } else if (n.core) {
-        s = 90;
-      } else if (n.owner === foe) {
-        s = 60 + (1 - n.hp / CONQUEST.NODE_HP) * 20;
-      } else {
-        s = n.buildBy === me ? 70 + (n.buildT / CONQUEST.BUILD_S) * 10 : 50;
-      }
-      if (s === -Infinity) {continue;}
+      const s0 = this.scoreNode(n, me, foe);
+      if (s0 === -Infinity) {continue;}
       const o = occ.get(n.id) ?? 0;
       if (o >= CONQUEST.NODE_STAFF_MAX) {continue;}
       // No soft occupancy penalty and no per-id jitter - the cap is the
       // spread mechanism. Same-position bots score identically, mass on
       // the best node until it's staffed, then overflow to the next.
-      s -= dhypot2(n.pos.x - p.position.x, n.pos.z - p.position.z) * 0.02;
+      const s = s0 - dhypot2(n.pos.x - p.position.x, n.pos.z - p.position.z) * 0.02;
       if (s > bestS) { bestS = s; best = n; }
     }
     return best;
