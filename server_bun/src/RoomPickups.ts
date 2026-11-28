@@ -213,6 +213,18 @@ export class RoomPickups {
     }
   }
 
+  /** Bank edge: removal, stats, the money-line log, and the collect hook -
+   *  one fused tail so a soak can prove the kill/drop/touch/bank funnel
+   *  end-to-end from the log alone. */
+  private bankPickup(p: PickupEnt, pl: PlayerState): void {
+    this.remove(p.id, pl.id);
+    weaponStats.recordPickup(this.room.mode, p.kind, 'banked');
+    if (p.kind === 'gem' || p.kind === 'tag') {
+      logger.debug('Pickup banked', { room: this.room.name, kind: p.kind, by: pl.id });
+    }
+    this.onCollect?.(pl.id, p.kind, p.val);
+  }
+
   /** Swept-segment grab scan for one pickup - extracted from tick: the
    *  per-pair reach/lock/near-miss gauntlet, ending in remove+bank on contact. */
   private scanGrabSegs(p: PickupEnt, segs: GrabSeg[], grabNowS: number): void {
@@ -249,14 +261,7 @@ export class RoomPickups {
       this.nearMissProbe(p, pl, planar2, reach, yGap, grabNowS);
       if (yGap > 6) {continue;}
       if (planar2 > reach * reach) {continue;}
-      this.remove(p.id, pl.id);
-      weaponStats.recordPickup(this.room.mode, p.kind, 'banked');
-      // Score touches are the money line - log them so a soak can prove
-      // the kill→drop→touch→bank funnel end-to-end from the log alone.
-      if (p.kind === 'gem' || p.kind === 'tag') {
-        logger.debug('Pickup banked', { room: this.room.name, kind: p.kind, by: pl.id });
-      }
-      this.onCollect?.(pl.id, p.kind, p.val);
+      this.bankPickup(p, pl);
       break;
     }
   }

@@ -365,3 +365,16 @@ the complexity bosses (botAttack 39, pickBotWeapon 31, botSheep 29) are the
 long tail. scanGrabSegs finishing move: extract bank tail (remove +
 recordPickup + gem/tag log + onCollect) into bankPickup(p, pl) plus the
 len2 sweep branch -> exactly 15.
+
+## spawn() max-params conversion plan (last RoomPickups warning)
+
+spawn(pos, kind, armS, val, lockTeam, lockS, vel) - 7 params, cap 6.
+Fix: group tail into opts object spawn(pos, kind, opts?: {armS, val,
+lockTeam, lockS, vel}). Spawns are edge events (kill drops), not hot
+path - per-spawn allocation is fine. Call sites to convert:
+Room.ts:1276+1556 (already pass pos object, rest positional),
+RoomDeployables.ts:198, roomScore.ts:66/94/142/156/165, tests:
+blastLooseParity:48/84, headhunt:17/55/64 (+ any others - grep
+"\.spawn(" in server_bun/tests). headhunt:55 passes positional (0, 9)
+= armS 0, val 9. Then delete this note + commit: RoomPickups fully
+ratchet-locked.
