@@ -239,19 +239,19 @@ export function adminRoute(ctx: HttpCtx, req: Request, url: URL): Response | Pro
   if (url.pathname === '/admin/diag' && req.method === 'GET') {
     // Warn/error tail rides inside the bundle: refuses and rejects are
     // the evidence half of a bug report - one call now carries them.
-    let logTail: string[] = [];
+    let tailLines: string[] = [];
     try {
       const p = join(LOGS_DIR, 'server.log');
       if (existsSync(p)) {
         const lines = readFileSync(p, 'utf-8').trim().split(String.fromCharCode(10));
-        logTail = lines.slice(-150);
+        tailLines = lines.slice(-150);
       }
     } catch { /* best-effort - counters still ship */ }
     return json({
       at: new Date().toISOString(),
       metrics: ctx.gameServer.getMetrics(),
       health: ctx.gameServer.roomHealth(),
-      logTail,
+      logTail: tailLines,
     });
   }
 

@@ -26,7 +26,7 @@ import { endTaunt, startTaunt, type ChatterKind, type EndOutcome, type TauntLine
 import { logger } from './logger.ts';
 import { pushRewindSample } from './rewind.ts';
 import { STATUS, CLIENT_STATUS_MASK } from '../../shared/status.ts';
-import type { MoveState } from '../../shared/movement.ts';
+
 import { type BotLoadout } from '../../shared/botLoadouts.ts';
 import { classCapsule } from '../../shared/botClasses.ts';
 import { MobilityWatchdog, type MobilitySample } from './botMobility.ts';
@@ -42,11 +42,10 @@ import { simNow } from './simClock.ts';
 import { wallNow } from './wallClock.ts';
 import { botRand } from '../../shared/botRand.ts';
 import { WeaponType, HEALBEAM_ENERGY, HEALBEAM_RANGE, BELT_MAX, BELT_THROW_COST, idSeed } from '../../shared/weapons.ts';
-import { ENERGY } from '../../shared/movement.ts';
+import { ENERGY, type MoveState } from '../../shared/movement.ts';
 
 /** Tribes-flavored squad roles - the type and the objective rules live in
  *  shared/flagGoals.ts so offline CTF plays by the identical table. */
-
 
 export class ServerBots {
   private brains = new Map<string, BotBrain>();
@@ -616,7 +615,6 @@ export class ServerBots {
   coverageDebit(id: string, p: { position: Vec3 }, hasDest: boolean, simMs: number): number {
     return this.sheep.coverageDebit(id, p, hasDest, simMs);
   }
-
 
   /** Support plating: an ArmorGrenade carrier lobs a nade at a teammate
    *  worth coating - flag carriers staging near the base get it first

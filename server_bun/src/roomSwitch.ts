@@ -9,8 +9,7 @@ import type { ServerWebSocket } from 'bun';
 import type { WebSocketData,PlayerState } from './types.ts';
 import type { Room } from './Room.ts';
 
-import type { TransportKind, RoomMods } from '../../shared/protocol.ts';
-import { roomModsOf } from '../../shared/protocol.ts';
+import { roomModsOf, type TransportKind, type RoomMods } from '../../shared/protocol.ts';
 import { evictEldest } from './evictEldest.ts';
 import { logger } from './logger.ts';
 import { CONFIG } from './config.ts';

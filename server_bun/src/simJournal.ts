@@ -10,8 +10,7 @@
  *  before tick t+1". Hash markers use `t` = ticks run when emitted.
  *  Named SimJournal to stay distinct from matchJournal.ts - that one
  *  is the match-END scoreboard history. */
-import type { Vec3Like } from '../../shared/movement.ts';
-import type { MoveInput } from '../../shared/movement.ts';
+import type { Vec3Like, MoveInput } from '../../shared/movement.ts';
 import type { RoomMoveSim } from './RoomMoveSim.ts';
 
 // File append resolves lazily via dynamic import - this module reaches

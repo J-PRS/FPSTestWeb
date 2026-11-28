@@ -16,8 +16,8 @@
  *  every observer shares. */
 import type { Room } from './Room.ts';
 import type { ServerMessage } from '../../shared/protocol.ts';
-import type { DemoFile, DemoRosterEntry, RemoteFrame, ProjectileEvent, TargetEvent } from '../../client/src/demo/types.ts';
 import {
+  type DemoFile, type DemoRosterEntry, type RemoteFrame, type ProjectileEvent, type TargetEvent,
   DEMO_MAGIC, DEMO_FORMAT_VERSION, RemoteFrameFlags,
   ProjectileEventType, TargetEventType, HIT_TARGET_NONE,
   TARGETTYPE_FLAG, TARGETTYPE_PICKUP_BASE, TARGETTYPE_KILL,

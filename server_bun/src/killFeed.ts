@@ -214,9 +214,9 @@ shooter.streak += 1;
       this.broadcast({ type: 'matchNotice', text: `${shooterName} is wicked sick (${streak})`, actor: shooterId, ann: 'wicked_sick' });
     }
     if (ended >= 3) {
-      const shooterName = this.displayName(shooterId);
+      const enderName = this.displayName(shooterId);
       const targetName = this.displayName(targetId);
-      this.broadcast({ type: 'matchNotice', text: `${shooterName} ended ${targetName}'s ${ended}-kill streak`, actor: shooterId });
+      this.broadcast({ type: 'matchNotice', text: `${enderName} ended ${targetName}'s ${ended}-kill streak`, actor: shooterId });
     }
   }
 

@@ -691,11 +691,11 @@ st.burstLeft -= 1;
     // that pops the shell outside its own blast can't self-frag, and a
     // mortar-class splash reaches ~18m back (surviving pops read @17m).
     const aoeR = ctx.weaponAoe?.(d)?.r ?? 10;
-    const reach = Math.min(d, aoeR + 6);
+    const splashReach = Math.min(d, aoeR + 6);
     const nearAim = {
-      x: pos.x + ((aim.x - pos.x) / d) * reach,
-      y: pos.y + ((aim.y - pos.y) / d) * reach,
-      z: pos.z + ((aim.z - pos.z) / d) * reach,
+      x: pos.x + ((aim.x - pos.x) / d) * splashReach,
+      y: pos.y + ((aim.y - pos.y) / d) * splashReach,
+      z: pos.z + ((aim.z - pos.z) / d) * splashReach,
     };
     // Raw march of the shell's own segment - the shared LOS sense lifts
     // its endpoints to eye height and declines to look inside 4m, which
@@ -704,7 +704,7 @@ st.burstLeft -= 1;
     // The shell flies the unlifted segment, so probe the unlifted
     // segment at ~1m steps, solids included - a wall eats it too.
     let blocked = false;
-    const steps = Math.max(2, Math.ceil(reach));
+    const steps = Math.max(2, Math.ceil(splashReach));
     for (let i = 1; i <= steps; i += 1) {
       const t = i / steps;
       // A lip is terrain ABOVE the ray: descending toward a foe's feet

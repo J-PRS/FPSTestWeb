@@ -47,7 +47,7 @@ export class UdpLane {
         this.sock = await Bun.udpSocket({
           port,
           socket: {
-            data: (_s, buf, port, addr): void => this.onData(buf, port, addr),
+            data: (_s, buf, srcPort, addr): void => this.onData(buf, srcPort, addr),
           },
         }) as UdpSock;
         break;
