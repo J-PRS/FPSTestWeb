@@ -1551,6 +1551,48 @@ function interiorBumps(list: InteriorSpec[]): TerrainBump[] {
   return out;
 }
 
+/** Split a multi-material interior hull into per-canonical-material
+ *  index ranges and push the pieces into the merge buckets, so a 20-slot
+ *  hull costs its ~4 real materials' worth of draws instead of one per
+ *  group. Pieces share the baked clone's attribute arrays - merging copies
+ *  the data out, so the sharing never reaches the gpu. Returns false for
+ *  geometry the split can't handle (non-indexed or ungrouped) so the
+ *  caller keeps the mesh whole. */
+function splitMultiMaterial(
+  mesh: THREE.Mesh,
+  mats: THREE.Material[],
+  buckets: Map<string, { mat: THREE.Material; geos: THREE.BufferGeometry[] }>,
+): boolean {
+  const geo0 = mesh.geometry;
+  if (!geo0.index || geo0.groups.length === 0) {return false;}
+  const baked = geo0.clone().applyMatrix4(mesh.matrixWorld);
+  const idxSrc = baked.index!.array;
+  const em = mesh.matrixWorld.elements;
+  const mcell = `${Math.trunc(em[12]! / 2048)},${Math.trunc(em[14]! / 2048)}`;
+  const attrLayout = Object.keys(geo0.attributes).toSorted().join(',');
+  const splits = new Map<string, { canon: { key: string; mat: THREE.Material }; indices: number[] }>();
+  for (const g of geo0.groups) {
+    const mat = mats[g.materialIndex ?? 0];
+    if (!mat) {continue;}
+    const canon = canonInteriorMat(mat);
+    const s = splits.get(canon.key) ?? { canon, indices: [] };
+    for (let k = 0; k < g.count; k += 1) {s.indices.push(idxSrc[g.start + k]!);}
+    splits.set(canon.key, s);
+  }
+  if (splits.size === 0) {return false;}
+  const IndexCtor = idxSrc.constructor as new (arr: number[]) => typeof idxSrc;
+  for (const s of splits.values()) {
+    const sub = new THREE.BufferGeometry();
+    for (const [aname, attr] of Object.entries(baked.attributes)) {sub.setAttribute(aname, attr);}
+    sub.setIndex(new THREE.BufferAttribute(new IndexCtor(s.indices), 1));
+    const sig = `${s.canon.key}|${attrLayout}|i|${mcell}`;
+    const b = buckets.get(sig) ?? { mat: s.canon.mat, geos: [] };
+    b.geos.push(sub);
+    buckets.set(sig, b);
+  }
+  return true;
+}
+
 export async function applyInteriors(ctx: NetCtx, list: InteriorSpec[] | undefined): Promise<void> {
 
 interiorsEpoch += 1;
@@ -1666,17 +1708,27 @@ interiorsEpoch += 1;
 
       if (mats.length !== 1) {
 
-        // Rare path: keep the multi-material mesh but pin the baked world
+        // Multi-material mesh: the DIF exporter shards a hull into one
+        // geometry group per face-set, but canonInteriorMat collapses the
+        // slots to a handful of real materials. Splitting the index by
+        // canonical material lets the pieces join the merge buckets below
+        // instead of costing a draw call per group (~20 per hull, doubled
+        // by the shadow pass). Geometry the split can't handle keeps the
+        // rare path.
 
-        // transform - re-parenting to `group` drops the instance matrix.
+        if (!splitMultiMaterial(mesh, mats, buckets)) {
 
-        const clone = mesh.clone();
+          const clone = mesh.clone();
 
-        clone.matrixAutoUpdate = false;
+          clone.matrixAutoUpdate = false;
 
-        clone.matrix.copy(mesh.matrixWorld);
+          clone.matrix.copy(mesh.matrixWorld);
 
-        kept.push(clone); group.add(clone); return;
+          kept.push(clone); group.add(clone);
+
+        }
+
+        return;
 
       }
 

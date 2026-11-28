@@ -114,7 +114,14 @@ while (grew) {
     if (tree.has(p.ppid)) { tree.set(p.pid, p); grew = true; }
   }
 }
-const victims = [...tree.values()].sort((a, b) => a.pid - b.pid);
+// Orphan-only victims: a process whose parent is alive belongs to a live
+// tree - and the commit chain itself always has living parents (they are
+// blocked waiting on this very sweep). Parent-dead is the actual zombie
+// definition here, and it makes eating the caller structurally impossible
+// even when the ppid chain-walk above hits one of win32/msys's gaps.
+// Survivors whose zombie parent we kill this round are orphaned by it -
+// the next sweep reaps them.
+const victims = [...tree.values()].filter((v) => !byPid.has(v.ppid)).sort((a, b) => a.pid - b.pid);
 // Matched-but-protected (dev stack, own chain) - shown as kept so the
 // census still reads complete.
 const kept = all.filter((p) => protected_.has(p.pid) && rootRe.test(p.cmd) && p.pid !== process.pid);
@@ -127,6 +134,10 @@ if (victims.length === 0) {
   console.log('[procs] nothing to kill' + (matchArg ? ` matching /${matchArg}/` : ' in this repo'));
   process.exit(0);
 }
+try {
+  const dbg = victims.map((v) => `VICTIM pid=${v.pid} ppid=${v.ppid} ${v.cmd.slice(0, 90)}`).concat(kept.map((k) => `KEPT pid=${k.pid} ${k.cmd.slice(0, 60)}`)).join(String.fromCharCode(10));
+  writeFileSync('/tmp/procsdebug.log', 'kill=' + KILL + String.fromCharCode(10) + dbg + String.fromCharCode(10));
+} catch { /* debug best-effort */ }
 if (!KILL) {
   console.log(`[procs] ${victims.length} killable (${kept.length} kept - dev stack / caller chain). --kill to terminate.`);
   process.exit(0);
