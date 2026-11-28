@@ -190,6 +190,14 @@ export class WtSocketAdapter {
     return Math.max(0, -(this.writer?.desiredSize ?? 0)) + Math.max(0, -(this.binWriter?.desiredSize ?? 0));
   }
 
+  /** TICK frame sniff - the volatile seq'd state lane is the one class
+   *  that may reroute transport; everything else keeps stream-1 ordering
+   *  vs events (a segment beating its ballSpawn was the BALL DESYNC churn). */
+  private static isTickFrame(msg: string | Uint8Array): msg is Uint8Array {
+    return typeof msg !== 'string' && msg.length >= 2 && msg[0] === 0x54 &&
+      (msg[1] === WIRE_TICK || msg[1] === WIRE_TICK_V3 || msg[1] === WIRE_TICK_V4);
+  }
+
   send(msg: string | Uint8Array): number {
     if (!this.open) {return 0;}
     // Volatile seq'd tick frames → stream-2 when it's up: reliable AND
@@ -200,8 +208,7 @@ export class WtSocketAdapter {
     // Other binary (ballSeg etc.) must STAY on stream 1: its relative
     // order against JSON spawn/roster events is load-bearing (a segment
     // beating its ballSpawn left stale regimes - the BALL DESYNC churn).
-    const isTick = typeof msg !== 'string' && msg.length >= 2 && msg[0] === 0x54 &&
-      (msg[1] === WIRE_TICK || msg[1] === WIRE_TICK_V3 || msg[1] === WIRE_TICK_V4);
+    const isTick = WtSocketAdapter.isTickFrame(msg);
     if (isTick && !this.binWriter && msg.byteLength <= WT_MAX_DATAGRAM) {
       this.session.sendDatagram(msg).catch((): void => { return; });
       return msg.byteLength;
@@ -211,10 +218,7 @@ export class WtSocketAdapter {
     // stall an event behind it. Tick frames were already unordered vs
     // events on the datagram lane, so the second stream changes nothing
     // about ordering.
-    if (typeof msg !== 'string' && this.binWriter &&
-        msg.length >= 2 && msg[0] === 0x54 &&
-        (msg[1] === WIRE_TICK || msg[1] === WIRE_TICK_V3 || msg[1] === WIRE_TICK_V4) &&
-        msg.byteLength <= 0xFF_FF) {
+    if (this.binWriter && WtSocketAdapter.isTickFrame(msg) && msg.byteLength <= 0xFF_FF) {
       // One concatenated write: a shared u16 scratch can be overwritten
       // by the next frame before an earlier write() flushes - a torn
       // length prefix wedges the peer's carry-parser forever (soak:

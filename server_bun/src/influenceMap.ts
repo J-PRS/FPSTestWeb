@@ -93,28 +93,41 @@ export class InfluenceMap {
     const g = this.layers[layer];
     const cx = Math.floor((pos.x + this.world / 2) / IMAP_CELL);
     const cz = Math.floor((pos.z + this.world / 2) / IMAP_CELL);
-    let best = g[this.idx(pos.x, pos.z)]!;
-    let bx = 0, bz = 0;
+    const hit = { v: g[this.idx(pos.x, pos.z)]!, x: 0, z: 0 };
     for (let dz = -cells; dz <= cells; dz += cells) { // only the ring edge
+      this.scanRow(g, cx, cz, cells, dz, hit);
+    }
+    if (hit.x === 0 && hit.z === 0) {
       for (let dx = -cells; dx <= cells; dx += 1) {
-        const nx = cx + dx, nz = cz + dz;
-        if (nx < 0 || nx >= this.grid || nz < 0 || nz >= this.grid) {continue;}
-        const v = g[nz * this.grid + nx]!;
-        if (v < best) { best = v; bx = dx; bz = dz; }
+        this.scanCol(g, cx, cz, dx, cells, hit);
       }
     }
-    if (bx === 0 && bz === 0) {
-      for (let dx = -cells; dx <= cells; dx += 1) {
-        for (const dz of [-cells, cells]) {
-          const nx = cx + dx, nz = cz + dz;
-          if (nx < 0 || nx >= this.grid || nz < 0 || nz >= this.grid) {continue;}
-          const v = g[nz * this.grid + nx]!;
-          if (v < best) { best = v; bx = dx; bz = dz; }
-        }
-      }
+    const len = Math.hypot(hit.x, hit.z) || 1;
+    return { x: hit.x / len, z: hit.z / len };
+  }
+
+  /** One ring row scan for quietestDir - out-param hit avoids the tuple
+   *  allocation a per-row return would cost (bot think queries). */
+  private scanRow(g: Float32Array, cx: number, cz: number, cells: number, dz: number, hit: { v: number; x: number; z: number }): void {
+    for (let dx = -cells; dx <= cells; dx += 1) {
+      const nx = cx + dx, nz = cz + dz;
+      if (nx < 0 || nx >= this.grid || nz < 0 || nz >= this.grid) {continue;}
+      const v = g[nz * this.grid + nx]!;
+      if (v < hit.v) { hit.v = v; hit.x = dx; hit.z = dz; }
     }
-    const len = Math.hypot(bx, bz) || 1;
-    return { x: bx / len, z: bz / len };
+  }
+
+  /** Fallback ring scan - one column at a fixed dx over the two edge rows.
+   *  Kept dx-outer to match the original loop order exactly: strict-less
+   *  updates make first-encountered win ties, so scan order IS the bot's
+   *  deterministic flee pick. */
+  private scanCol(g: Float32Array, cx: number, cz: number, dx: number, cells: number, hit: { v: number; x: number; z: number }): void {
+    for (const dz of [-cells, cells]) {
+      const nx = cx + dx, nz = cz + dz;
+      if (nx < 0 || nx >= this.grid || nz < 0 || nz >= this.grid) {continue;}
+      const v = g[nz * this.grid + nx]!;
+      if (v < hit.v) { hit.v = v; hit.x = dx; hit.z = dz; }
+    }
   }
 
   /** Threat-aware approach: instead of the straight line to `home`,

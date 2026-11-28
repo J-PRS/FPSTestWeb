@@ -41,6 +41,31 @@ export interface AoeHost {
 export class AoeClaims {
   constructor(private h: AoeHost) {}
 
+  /** Weapon-law gauntlet - NEVER_FIRED members (Slam, child shells) skip
+   *  the muzzle fence; forged bomblets still die at the server-simmed gate
+   *  in the caller. Returns false when the claim was rejected. */
+  private weaponGateAllows(playerId: string, player: PlayerState, msg: Extract<ClientMessage, { type: 'aoeShot' }>): boolean {
+    if (msg.weaponType === undefined || NEVER_FIRED.has(msg.weaponType)) {return true;}
+    const mods = this.h.deps.mods?.() ?? {};
+    const wt = msg.weaponType;
+    if (mods.gungame === true) {
+      if (!gunGameAllows(this.h.deps.gunRungOf?.(playerId) ?? 0, wt, mods.igun === true)) {
+        this.h.reject(playerId, 'AOE', 'gun-game weapon', undefined, wt);
+        return false;
+      }
+      this.h.deps.gunGameHeld?.(playerId, wt);
+    } else if (mods.instagib === true) {
+      if (!isInstagibWeapon(wt)) {
+        this.h.reject(playerId, 'AOE', 'instagib weapon', undefined, wt);
+        return false;
+      }
+    } else if (!classCanFire(player.armorClass, wt)) {
+      this.h.reject(playerId, 'AOE', 'class-locked weapon', undefined, wt);
+      return false;
+    }
+    return true;
+  }
+
   handleAOEShot(playerId: string, msg: Extract<ClientMessage, { type: 'aoeShot' }>): void {
     const player = this.h.playerManager.getPlayer(playerId);
     if (!player || player.isDead) { this.h.hb('drop.deadShooter'); return; }
@@ -51,25 +76,7 @@ export class AoeClaims {
     // gate below. Kit modifiers OWN the weapon law in their rooms -
     // gungame's ladder crosses class tiers on purpose, so classCanFire
     // must yield to it (and to the instagib whitelist) rather than stack.
-    if (msg.weaponType !== undefined && !NEVER_FIRED.has(msg.weaponType)) {
-      const mods = this.h.deps.mods?.() ?? {};
-      const wt = msg.weaponType;
-      if (mods.gungame === true) {
-        if (!gunGameAllows(this.h.deps.gunRungOf?.(playerId) ?? 0, wt, mods.igun === true)) {
-          this.h.reject(playerId, 'AOE', 'gun-game weapon', undefined, wt);
-          return;
-        }
-        this.h.deps.gunGameHeld?.(playerId, wt);
-      } else if (mods.instagib === true) {
-        if (!isInstagibWeapon(wt)) {
-          this.h.reject(playerId, 'AOE', 'instagib weapon', undefined, wt);
-          return;
-        }
-      } else if (!classCanFire(player.armorClass, wt)) {
-        this.h.reject(playerId, 'AOE', 'class-locked weapon', undefined, wt);
-        return;
-      }
-    }
+    if (!this.weaponGateAllows(playerId, player, msg)) {return;}
     player.protectedUntil = simMs(0); // firing breaks your own spawn shield
     const stats = getWeaponStats(msg.weaponType);
 
