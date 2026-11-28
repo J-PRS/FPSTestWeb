@@ -577,3 +577,33 @@ fix belongs in playerModelMerge/playerModelLod material consolidation,
 NOT mapAssets. splitMultiMaterial (84241caa) is correct-but-unproven for
 real interiors either way. Probes: _tools/e2e/_mmdeep.ts, _multimat.ts,
 _hullcheck.ts (hullcheck needs bots+autopilot, bots=0 hangs at JOINING).
+
+## draw-call hunt RESOLVED TARGET + implementation plan (execute next)
+
+TARGET CONFIRMED (motion probe, mmdeep, mmname): the expensive multi-
+material meshes MOVE with players (14-74m in 4s). They are remote player
+model parts - bot variants (robot/scifisoldier etc) ship dozens of rigid
+parts; mergeKey (playerModelMerge.ts) returns null for any multi-material
+part and mergeSkinnedParts (PlayerModel.ts line ~826) then leaves the WHOLE
+model split. foldOneRigid (line ~123) skips multi-material rigids too.
+Cost: 7-46 draw calls PER VISIBLE PLAYER, doubled by shadow pass - the
+dominant combat-frame submission cost, and the low-end floor's core.
+
+IMPLEMENTATION PLAN:
+1. Write splitGeometryByMaterial(geo, mats) in playerModelMerge.ts -
+   per-group vertex-span compaction keyed by material index, exactly the
+   copyVertexSpans transform now in mapAssets.ts (84241caa) but generic
+   (all attributes incl skinIndex/skinWeight; arrays keep source type,
+   integral floats survive integer attrs). Handles indexed + non-indexed.
+2. In mergeSkinnedParts: expand multi-material SkinnedMesh parts into
+   single-material sibling SkinnedMeshes (same skeleton/bindMatrix/
+   transform/parent, castShadow/receiveShadow/frustumCulled copied) BEFORE
+   the bucket loop - then mergeKey buckets them normally.
+3. Same expansion for rigid parts feeding foldOneRigid.
+4. Verify with _tools/e2e/_drawcensus.ts: multi-material mesh rows should
+   vanish, renderer calls should drop by ~(slots-1) per visible player.
+   CONTROL the measurement this time: same seed/bots/standstill camera,
+   before vs after - the 292->155 claim was partly frustum variance.
+5. Watch skinning edge cases: lodGeoBuckets remap, baseGeo stash,
+   invalidateHulls after the swap, ghostOf material arrays (lines 1309+).
+mapAssets splitMultiMaterial can later reuse the shared util (dedupe).
