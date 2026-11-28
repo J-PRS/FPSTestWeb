@@ -352,3 +352,62 @@ export function vertexizeGeo(g: THREE.BufferGeometry, m: THREE.MeshStandardMater
   g.userData.authColor = col.slice();
   g.userData.tintMask = mask;
 }
+
+/** Split one multi-material geometry into per-material-index geometries
+ *  by compacting each group's vertex spans. Every attribute rides along
+ *  (position/normal/uv/skinIndex/skinWeight) keeping its source array
+ *  type - integral floats survive integer attrs. Indexed geometries
+ *  share the clone's attributes and only rebuild the index; non-indexed
+ *  copy spans component-wise (survives interleaved attrs). Returns null
+ *  when the geometry has no usable groups. Pure - input untouched. */
+export function splitGeometryByMaterial(
+  geo0: THREE.BufferGeometry,
+  mats: THREE.Material[],
+): { materialIndex: number; geometry: THREE.BufferGeometry }[] | null {
+  if (geo0.groups.length === 0) {return null;}
+  const splits = new Map<number, { start: number; count: number }[]>();
+  for (const g of geo0.groups) {
+    const mi = g.materialIndex ?? 0;
+    if (!mats[mi]) {continue;}
+    const arr = splits.get(mi) ?? [];
+    arr.push({ start: g.start, count: g.count });
+    splits.set(mi, arr);
+  }
+  if (splits.size === 0) {return null;}
+  const idxSrc = geo0.index ? geo0.index.array : null;
+  const out: { materialIndex: number; geometry: THREE.BufferGeometry }[] = [];
+  for (const [mi, spans] of splits) {
+    const sub = new THREE.BufferGeometry();
+    if (idxSrc) {
+      for (const [name, attr] of Object.entries(geo0.attributes)) {sub.setAttribute(name, attr as THREE.BufferAttribute);}
+      const IndexCtor = idxSrc.constructor as new (arr: number[]) => NonNullable<typeof idxSrc>;
+      const indices: number[] = [];
+      for (const span of spans) {
+        for (let k = 0; k < span.count; k += 1) {indices.push(idxSrc[span.start + k]!);}
+      }
+      sub.setIndex(new THREE.BufferAttribute(new IndexCtor(indices), 1));
+    } else {
+      let total = 0;
+      for (const sp of spans) {total += sp.count;}
+      for (const [name, attr0] of Object.entries(geo0.attributes)) {
+        const attr = attr0 as THREE.BufferAttribute;
+        const size = attr.itemSize;
+        const ArrType = (attr.array ? attr.array.constructor : Float32Array) as new (n: number) => Float32Array;
+        const arr = new ArrType(total * size);
+        let o = 0;
+        for (const span of spans) {
+          for (let v = 0; v < span.count; v += 1) {
+            const vi = span.start + v;
+            arr[o] = attr.getX(vi); o += 1;
+            if (size > 1) {arr[o] = attr.getY(vi); o += 1;}
+            if (size > 2) {arr[o] = attr.getZ(vi); o += 1;}
+            if (size > 3) {arr[o] = attr.getW(vi); o += 1;}
+          }
+        }
+        sub.setAttribute(name, new THREE.BufferAttribute(arr, size, attr.normalized));
+      }
+    }
+    out.push({ materialIndex: mi, geometry: sub });
+  }
+  return out;
+}
