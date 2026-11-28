@@ -46,14 +46,20 @@ function hopExpr(room: string): string {
     // A hop that fires while the socket is mid-reconnect returns false and
     // never leaves the client - the whole wait then measures nothing. Retry
     // the send once after a beat instead of scoring a phantom timeout.
+    // Resend on a beat until the hop lands: the server denies hops for
+    // transient states (dead mid-DM-brawl, first join still deferred) and
+    // re-seating is idempotent - a duplicate send to the same target is a
+    // server-side no-op, so the spam costs nothing and the race class dies.
     let sent = t.networkManager.switchRoom({ room: ${JSON.stringify(room)} });
-    if (!sent) { await new Promise((r) => setTimeout(r, 2000)); sent = t.networkManager.switchRoom({ room: ${JSON.stringify(room)} }); }
+    const resend = setInterval(() => { sent = t.networkManager.switchRoom({ room: ${JSON.stringify(room)} }) || sent; }, 2000);
+    setTimeout(() => clearInterval(resend), ${BUDGET_MS + 4000});
     let timedOut = false;
     await Promise.race([
       applied,
       new Promise((r) => setTimeout(() => { timedOut = true; r(); }, ${BUDGET_MS + 4000})),
     ]);
     cancelAnimationFrame(raf);
+    clearInterval(resend);
     t.world.onTerrainApplied = prev;
     const ms = Math.round((appliedAt || performance.now()) - t0);
     return { room: ${JSON.stringify(room)}, sent, ok: appliedAt > 0, timedOut, ms, appliedFile, maxGapMs: Math.round(maxGap), frames, before };
@@ -74,7 +80,10 @@ try {
     if (!t.world.mapName) { const p = t.world.onTerrainApplied; t.world.onTerrainApplied = (f) => { if (p) p(f); res(); }; setTimeout(res, 12000); }
     else res();
   })`);
-  await new Promise((r) => setTimeout(r, 1500));
+  // Post-veil warmup runs ~10s of shader-compile/pacing work on the main
+  // thread - a hop fired inside it measures boot interference (multi-second
+  // frame gaps), not map-switch cost. Settle past the window first.
+  await new Promise((r) => setTimeout(r, 9000));
 
   console.log(`\nmap-switch latency (budget ${BUDGET_MS}ms, stall ${STALL_MS}ms)\n`);
   for (let i = 1; i < CHAIN.length; i += 1) {
