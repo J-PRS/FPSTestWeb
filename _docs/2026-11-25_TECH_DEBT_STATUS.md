@@ -633,3 +633,20 @@ Top game-side hot leaves (of 21.8s total):
 - multiplyMatrices+compose+updateMatrixWorld ~4.5% - scene graph churn.
 (program) 17.2% is idle+GC. NEXT: (a) isolate height-sample hot caller,
 (b) evaluate bone-update frequency reduction for distant/offscreen remotes.
+
+## 2026-11-28 height-sample caller attribution RESOLVED (cpuprof_raw.json tree walk)
+Per-caller shares of height-sample time (5x throttle, bots=16):
+- drapeBand [effects/TerrainRing.ts] 26.3% - EXPLOSION RING VFX draping,
+  samples terrain height per vertex per frame (SEGS*2 per ring per frame).
+  Fix sketch: pre-sample heights along fixed rays once per ring or frame-skip
+  the drape. BUT total impact only ~0.5% of frame CPU - small fish.
+- groundY [botBrain.ts] 17.5% - PROBE ARTIFACT (autopilot client only,
+  real humans don't run client botBrain) - exclude from analysis.
+- readCached [clipmapSurface.ts] 13.5%, movement getNormal+getHeight 18%,
+  sweep.ts sweepPlayer+below 13.6% - core physics, largely irreducible.
+VERDICT: heightmap sampler is death-by-cuts, no single big win. Biggest
+game-side CPU target is actually the bone chain: applyBoneTransform 4.8% +
+multiplyMatrices 2.6% + compose 1.1% + updateMatrixWorld 0.9% ~= 8%+ combined,
+all skinned player-model skeleton updates running 60Hz for every remote.
+Next-level project: reduced-rate skeleton/anim updates for distant or
+offscreen remotes (three.js updates bones regardless of frustum culling).
