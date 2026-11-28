@@ -42,6 +42,9 @@ export class UdpLane {
     // child.exited resolves before Windows frees the datagram port, so
     // an instant bind reads EADDRINUSE. Give it a few beats, then let
     // the failure stand (a real squatter deserves the crash).
+    // False-positive waiver: the retry path falls out of catch and iterates;
+    // the rule only models try/break, not the catch fallthrough.
+    // oxlint-disable-next-line no-unreachable-loop
     for (let attempt = 0; ; attempt += 1) {
       try {
         this.sock = await Bun.udpSocket({

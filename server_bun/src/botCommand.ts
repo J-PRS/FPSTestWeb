@@ -216,6 +216,6 @@ export class TeamCommand {
    *  so the untasked defender holds home instead of lemming. */
   staffed(id: string, kind: CommandKind): boolean {
     if (!this.contested.has(kind)) {return true;} // nobody to staff it anyway
-    return this.tasks.get(id)?.kind === kind ? false : true;
+    return this.tasks.get(id)?.kind !== kind;
   }
 }

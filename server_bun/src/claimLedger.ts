@@ -34,36 +34,31 @@ export function shooterTransitMs(transitOf: ((playerId: string) => number) | und
 // at raw wire then whiffs shots aimed at the visible body - every rg
 // outlier in the ghost soak was pure Y. Same gate as the client: feet
 // at/below the sim field only - airborne wire stays put.
-export function rewindPos(target: PlayerState, backMs: number, field?: Heightfield | null): { x: number; y: number; z: number } {
+/** Hermite walk of the rewind buffer - the ghost rides the same curve the
+ *  shooter's renderer drew; the linear chord was the rg tail on fast/curved
+ *  movers. NaN backMs: every t-comparison is false - the walk would return a
+ *  garbage sample instead of the present. Present is the safe answer. */
+function sampleRewindHistory(target: PlayerState, backMs: number): { x: number; y: number; z: number } {
   const h = target.history;
-  let tp: { x: number; y: number; z: number };
-  // NaN backMs: every t-comparison below is false - the walk returns a
-  // garbage sample instead of the present. Present is the safe answer.
-  if (h.length === 0 || !Number.isFinite(backMs)) {tp = target.position;}
-  else {
-    const tAt = wallNow() - backMs;
-    if (tAt <= h[0]!.t) {tp = h[0]!;}
-    else {
-      const last = h[h.length - 1]!;
-      if (tAt >= last.t) {tp = target.position;}
-      else {
-        tp = last;
-        for (let i = h.length - 1; i > 0; i -= 1) {
-          if (h[i - 1]!.t <= tAt) {
-            const a = h[i - 1]!, b = h[i]!;
-            const spanMs = Math.max(b.t - a.t, 1);
-            // Hermite (shared/dmath) - the ghost rides the same curve the
-            // shooter's renderer drew; the linear chord was the rg tail on
-            // fast/curved movers.
-            const r = { x: 0, y: 0, z: 0 };
-            hermiteBounded(a, b, (tAt - a.t) / spanMs, spanMs / 1000, r);
-            tp = r;
-            break;
-          }
-        }
-      }
+  if (h.length === 0 || !Number.isFinite(backMs)) {return target.position;}
+  const tAt = wallNow() - backMs;
+  if (tAt <= h[0]!.t) {return h[0]!;}
+  const last = h[h.length - 1]!;
+  if (tAt >= last.t) {return target.position;}
+  for (let i = h.length - 1; i > 0; i -= 1) {
+    if (h[i - 1]!.t <= tAt) {
+      const a = h[i - 1]!, b = h[i]!;
+      const spanMs = Math.max(b.t - a.t, 1);
+      const r = { x: 0, y: 0, z: 0 };
+      hermiteBounded(a, b, (tAt - a.t) / spanMs, spanMs / 1000, r);
+      return r;
     }
   }
+  return last;
+}
+
+export function rewindPos(target: PlayerState, backMs: number, field?: Heightfield | null): { x: number; y: number; z: number } {
+  const tp = sampleRewindHistory(target, backMs);
   if (field) {
     const {eye} = classCapsule(target.armorClass);
     if (tp.y - eye <= hmHeight(field, tp.x, tp.z) + 0.5) {

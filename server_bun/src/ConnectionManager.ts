@@ -171,21 +171,20 @@ export class ConnectionManager {
     for (const [pid, q] of this.outbox) {
       // Persistent queue -- the array survives the flush (length reset),
       // so a steady fleet allocates zero outbox objects per tick.
-      if (q.length > 0) {
-        const ws = this.connections.get(pid);
-        if (ws && ws.readyState === 1 && ((this.flushCount & 3) !== 0 || this.drownCheck(pid, ws) === 'ok')) {
-          const t0 = process.hrtime.bigint();
-          const status = ws.send(q.length === 1 ? q[0]! : encodeBatch(q, this.batchScratch));
-          this.sendsNs += Number(process.hrtime.bigint() - t0);
-          this.sendsCount += 1;
-          if (status === 0) {
-            this.reliableDropped += 1;
-            this.onReliableDropped?.(pid);
-            try { ws.close(1011, 'reliable drop'); } catch { /* already closing */ }
-          }
+      if (q.length === 0) {continue;}
+      const ws = this.connections.get(pid);
+      if (ws && ws.readyState === 1 && ((this.flushCount & 3) !== 0 || this.drownCheck(pid, ws) === 'ok')) {
+        const t0 = process.hrtime.bigint();
+        const status = ws.send(q.length === 1 ? q[0]! : encodeBatch(q, this.batchScratch));
+        this.sendsNs += Number(process.hrtime.bigint() - t0);
+        this.sendsCount += 1;
+        if (status === 0) {
+          this.reliableDropped += 1;
+          this.onReliableDropped?.(pid);
+          try { ws.close(1011, 'reliable drop'); } catch { /* already closing */ }
         }
-        q.length = 0;
       }
+      q.length = 0;
     }
   }
 

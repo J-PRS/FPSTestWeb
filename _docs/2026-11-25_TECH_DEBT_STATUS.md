@@ -341,3 +341,27 @@ Biggest complexity files: wire.ts (31 total), botMpc 13, botGraph 12,
 botMpcSearch 12, dmath 10, fleet 10, ServerBots 10.
 
 Suite state: bun test 1725 pass / 0 fail, vitest 803/803, both tsc clean.
+
+## 2026-11-28 late - server complexity endgame in progress
+
+RoomPickups.ts leg (commits 96122ed7, d13ebda7): tick 58 -> OFF census via
+four verbatim extractions (stepTumble, settleAndResync, scanGrabSegs,
+nearMissProbe, buildGrabSegs). File still carries: scanGrabSegs 17 (needs
+bank-tail extraction ~2 points) + line-53 max-params 7 (spawnPayload caller).
+
+Ratchet-lock batch in flight (uncommitted at this writing, in bt4 suite run):
+- botCommand.ts: no-unneeded-ternary flipped to !== (mechanical)
+- UdpLane.ts: no-unreachable-loop WAIVED (false positive - catch fallthrough
+  retry loop; rule only models try/break)
+- ConnectionManager.ts: max-depth 5 -> 4 via empty-queue continue inversion
+  (q.length=0 reset on empty array was already a no-op - identical)
+- claimLedger.ts: rewindPos history walk extracted to module-level
+  sampleRewindHistory - early-return form, loop-break becomes return,
+  fallthrough-to-last preserved. LAG-COMP NETCODE - pure move, suite-verified.
+
+Strategy pivot: cheapest-first across files (ratchet-lock count per hour)
+instead of zeroing bosses one at a time. ~30 single-warning files exist;
+the complexity bosses (botAttack 39, pickBotWeapon 31, botSheep 29) are the
+long tail. scanGrabSegs finishing move: extract bank tail (remove +
+recordPickup + gem/tag log + onCollect) into bankPickup(p, pl) plus the
+len2 sweep branch -> exactly 15.
