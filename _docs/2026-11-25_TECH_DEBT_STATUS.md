@@ -297,3 +297,47 @@ line-number-exact cuts with standalone compile verification per step
 (_scratch/maplab_final.md). Alternative: a documented per-file oxlint
 override for lab tooling, consistent with the existing gunlab console
 override - owner decision, since the burn ethic was zero-warnings.
+
+## 2026-11-28 ~01:30 addendum - server burn opened, client at ZERO
+
+Client census hit **zero** (`f7de683c` - maplab verb runtime + SLIDERS/
+perf-ring module splits; SLIDERS -> labTables.ts, PROF ring -> prof.ts
+with lastRun as a holder object since the render loop mutates it).
+The whole client is ratchet-locked.
+
+Server burn (server_bun+shared under root .oxlintrc.json - never in the
+original client-only census): opened at 278, now ~180 after:
+
+- `63489f95` mechanical classes zero: no-plusplus (expression positions
+  hand-converted - statement/for-update by script; the ServerBots meter
+  bucket needed increment-before-continue preserved), no-nested-ternary
+  (13 files), curly, prefer-destructuring, no-param-reassign,
+  no-useless-assignment. dmath NaN guards -> Number.isNaN.
+- `e6a01a22` duplicate-imports + no-shadow zero. botHunt's splashReach
+  rename surfaced that line 707's step count WAS the shadowed use.
+
+Documented waivers (deliberate, matching the client precedent):
+- **wire.ts codec cursor idiom** (file-level: no-plusplus +
+  no-useless-assignment): u8[o++] = x is one dense line per byte field,
+  what makes the codec verifiable against the format table; end-of-codec
+  o += N steps stay so the layout table is uniform.
+- **dmath prefer-modern-math-apis**: Math.hypot is NOT correctly-rounded
+  across engines; sqrt(x*x+y*y) is IEEE-exact. dmath exists for bit-exact
+  cross-engine sims - the sqrt form is correct, not a legacy habit.
+- botMpcSearch hot-loop sqrt waived per-site same reason + perf.
+- shared/weapons HEALBEAM cos2 thresholds: 0.707*0.707 is a deliberate
+  gameplay threshold (not Math.SQRT1_2 = exactly 0.5) - do not "fix".
+
+sizeWatch re-pins this leg: renderer 1044 (PixState/PixDeps interface
+lines), terrainFrag 938 (pure GLSL template data).
+
+Remaining ~180, all judgment-class: complexity 82, max-params 30,
+max-depth 28, max-lines-per-function 6, max-lines 2, plus small tail
+(no-console 3, default-case 3, prefer-add-event-listener 3,
+require-post-message-target-origin 3 [worker's postMessage is not
+window.postMessage - targetOrigin waiver territory], no-array-sort 2,
+explicit-length-check 2, promise-no-nesting 2, approx-constant 2).
+Biggest complexity files: wire.ts (31 total), botMpc 13, botGraph 12,
+botMpcSearch 12, dmath 10, fleet 10, ServerBots 10.
+
+Suite state: bun test 1725 pass / 0 fail, vitest 803/803, both tsc clean.
