@@ -1082,7 +1082,7 @@ export class PlayerModel {
   // >8m on a ≤2.8m body is impossible geometry. glitch() records the
   // variant + clip + state so the Alt+Q glitch census names the
   // animation that did it.
-  private stretchAt = Math.random() * 0.5;
+  private stretchAt = Math.random() * 2;
   /** Posed-vertex floor for one skinned mesh, in world Y. Measures VERTEX
    *  bounds, not bones - rigs park utility bones (weapon/headgear anchors)
    *  meters off the body at bind pose; verts are what markers register
@@ -1158,7 +1158,7 @@ export class PlayerModel {
   private auditStretch(dt: number): void {
     this.stretchAt -= dt;
     if (this.stretchAt > 0) {return;}
-    this.stretchAt = 0.5;
+    this.stretchAt = 2;
     if (!this.model || !this.model.visible || this.skinnedMeshes.length === 0) {return;}
     this.model.updateMatrixWorld(true);
     let maxSq = 0, bi = -1, bj = -1;
