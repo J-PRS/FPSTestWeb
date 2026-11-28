@@ -1135,8 +1135,8 @@ export class Room {
    *  earliest of terrain face, wall, player capsule, or creature wins
    *  (same math as botBeam.beamContact). A creature contact also picks
    *  the chain fork; payment stays in CombatHandler. */
-  // oxlint-disable-next-line max-params -- RoomInfo.beamSweep's signature is interface-mandated
-  beamSweep(shooterId: string, muzzle: Vec3, dir: Vec3, range: number, includeTeammates = false, snapPad?: number, coneCos2?: number): BeamContact | null {
+  beamSweep(shooterId: string, muzzle: Vec3, dir: Vec3, range: number, beam: { includeTeammates?: boolean; snapPad?: number; coneCos2?: number } = {}): BeamContact | null {
+    const { includeTeammates = false, snapPad, coneCos2 } = beam;
     // One cast for every authority shape  -  Room and P2PHost resolve the
     // same rays through shared beamSweep.ts.
     return beamSweepRay({

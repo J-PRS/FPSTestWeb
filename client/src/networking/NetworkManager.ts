@@ -1127,8 +1127,11 @@ this.sendDrops += 1;
     // Binary frame: 30B instead of ~140B JSON. Server decodes on the wire
     // hot path; the message still passes through the same validation.
     const held = this.inputs.held();
-    this.sendBinary(encodePosition(position, rotation, velocity, seq, this.telemetry.ping, this.inputs.seq,
-      held ? { forward: held.forward, right: held.right, jump: held.jump, ski: held.ski, jet: held.jet ?? 0 } : undefined, aim));
+    this.sendBinary(encodePosition(position, rotation, velocity, seq, this.telemetry.ping, {
+      inputSeq: this.inputs.seq,
+      input: held ? { forward: held.forward, right: held.right, jump: held.jump, ski: held.ski, jet: held.jet ?? 0 } : undefined,
+      aim,
+    }));
 
     this.sendSideChannels(now);
   }

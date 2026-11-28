@@ -126,6 +126,10 @@ const GRANDFATHERED: Record<string, number> = {
   // Crossed via the drawn-ghost/bootId wire batch - the message
   // dispatcher legitimately aggregates handlers like its pinned siblings.
   'server_bun/src/MessageHandler.ts': 906,
+  // Breached via the 2026-11-28 lint extraction batch (spawn/edgeSpawn
+  // helpers hoisted verbatim - the authority projectile sim legitimately
+  // aggregates shell lifecycle). Pinned at current size; +15% alarms.
+  'server_bun/src/RoomProjectiles.ts': 940,
 };
 
 function* walk(dir: string): Generator<string> {

@@ -132,13 +132,13 @@ export interface CombatDeps {
   rng?: () => number;
   /** Fire-intent → authoritative shell spawn (RoomProjectiles). Only
    *  SERVER_SIMMED_WEAPONS route here; returns the LiveProj id. */
-  fireProjectile?: (ownerId: string, weaponType: number, origin: Vec3, dir: Vec3, ownerVel: Vec3, shotId?: string, lagS?: number, dmgMult?: number, variant?: number) => string | null;
+  fireProjectile?: (ownerId: string, weaponType: number, origin: Vec3, dir: Vec3, ownerVel: Vec3, ext?: { shotId?: string; lagS?: number; dmgMult?: number; variant?: number }) => string | null;
   /** Chambered perk: any admitted pull fades the shooter's live shells. */
   fizzleProjectiles?: (ownerId: string) => void;
   /** Beam-intent resolution - the honest ray against terrain, walls,
    *  players, and creatures; earliest contact wins. Absent = beam
    *  intents stay cosmetic relays only. */
-  beamSweep?: (shooterId: string, muzzle: Vec3, dir: Vec3, range: number, includeTeammates?: boolean, snapPad?: number, coneCos2?: number) => BeamContact | null;
+  beamSweep?: (shooterId: string, muzzle: Vec3, dir: Vec3, range: number, beam?: { includeTeammates?: boolean; snapPad?: number; coneCos2?: number }) => BeamContact | null;
   /** Creature damage sinks for beam contacts - BallSim/CreatureSim
    *  handleHit; absent when the room runs no creature sims. */
   ballHit?: (playerId: string, id: number, damage: number) => HitVerdict | null;
@@ -182,6 +182,36 @@ export interface CombatDeps {
  * snapshots) stays a thin routing file. The projectile book-keeping lives
  * in claimLedger - this file keeps the damage policy.
  */
+/** Beam-intent weapons resolve through the sweep, never spawn shells. */
+const BEAM_INTENT_WEAPONS = new Set<number>([WeaponType.Lightning, WeaponType.Shocklance, WeaponType.Repair, WeaponType.HealBeam]);
+
+/** Server-simmed non-beam weapons route through fireProjectile; beams
+ *  resolve through the sweep, melee/hitscan have no shell body. */
+function simmedFirePick(weaponType: number | undefined): boolean {
+  return weaponType !== undefined && serverSimmed(weaponType) && !BEAM_INTENT_WEAPONS.has(weaponType);
+}
+
+/** The death race: a pull predating the death write is a live shot
+ *  that outran its echo - honor it (Tribes in-flight rule). fireAt
+ *  rides the synced server clock, so the comparison is exact; the 2s
+ *  recency cap keeps an old corpse from shooting back with a forged
+ *  stamp while covering any honest RTT. */
+function preDeathShot(player: PlayerState, msg: ShotMsg, now: number): boolean {
+  const { diedAt } = player;
+  return diedAt !== undefined
+    && typeof msg.fireAt === 'number' && msg.fireAt <= diedAt
+    && now - diedAt < 2000;
+}
+
+/** Weapon gate, in order: gungame's ladder owns the check outright
+ *  (it crosses class tiers on purpose); every other room keeps the
+ *  class lock + instagib whitelist. Beams and melee can't dodge it. */
+function weaponAllowed(deps: CombatDeps, player: PlayerState, playerId: string, weaponType: number, mods: { gungame?: boolean; igun?: boolean; instagib?: boolean }, gg: boolean): boolean {
+  if (gg) {return gunGameAllows(deps.gunRungOf?.(playerId) ?? 0, weaponType, mods.igun === true);}
+  return classCanFire(player.armorClass, weaponType)
+    && (mods.instagib !== true || isInstagibWeapon(weaponType));
+}
+
 export class CombatHandler {
   /** The blast sweep - claimed AOE resolutions, trusted server blasts,
    *  plating sweeps, mine pops. Own file (combatBlast.ts) via BlastHost. */
@@ -198,7 +228,6 @@ export class CombatHandler {
   /** Weapons whose shotFired resolves in the beam branches - never
    *  reach the projectile spawn gate (they'd double-count the window
    *  and only spawn-refuse anyway). */
-  private static readonly BEAM_INTENT_WEAPONS = new Set<number>([WeaponType.Lightning, WeaponType.Shocklance, WeaponType.Repair, WeaponType.HealBeam]);
   /** Post-reclaim intent replays: shotId → wall time the pull spawned.
    *  A resend inside the window is a no-op (the first verdict already
    *  flew); outside it the intent is simply new. */
@@ -601,11 +630,7 @@ w.n += 1;
       return null;
     }
     if (player.isDead) {
-      const {diedAt} = player;
-      const preDeath = diedAt !== undefined
-        && typeof msg.fireAt === 'number' && msg.fireAt <= diedAt
-        && now - diedAt < 2000;
-      if (!preDeath) {
+      if (!preDeathShot(player, msg, now)) {
         this.hb('drop.deadShot');
         this.reject(playerId, 'Shot', 'shooter dead', undefined, msg.weaponType, msg.shotId);
         return null;
@@ -614,24 +639,25 @@ w.n += 1;
     }
     if (typeof msg.fireAt === 'number' && Number.isFinite(msg.fireAt)) {this.deps.uplinkNote?.(playerId, msg.fireAt);}
     const dir = msg.dir && finiteVec(msg.dir) ? msg.dir : undefined;
-    const fireProjectile = dir && serverSimmed(msg.weaponType) && !CombatHandler.BEAM_INTENT_WEAPONS.has(msg.weaponType!) ? this.deps.fireProjectile : undefined;
+    const fireProjectile = dir && simmedFirePick(msg.weaponType) ? this.deps.fireProjectile : undefined;
     // Weapon gate, in order: gungame's ladder owns the check outright
     // (it crosses class tiers on purpose); every other room keeps the
     // class lock + instagib whitelist. Beams and melee can't dodge it.
-    if (msg.weaponType !== undefined) {
-      const mods = this.deps.mods?.() ?? {};
-      const gg = mods.gungame === true;
-      const allowed = gg
-        ? gunGameAllows(this.deps.gunRungOf?.(playerId) ?? 0, msg.weaponType, mods.igun === true)
-        : classCanFire(player.armorClass, msg.weaponType)
-          && (mods.instagib !== true || isInstagibWeapon(msg.weaponType));
-      if (!allowed) {
-        this.reject(playerId, 'Shot', gg ? 'gun-game weapon' : 'class-locked weapon', undefined, msg.weaponType, msg.shotId);
-        return null;
-      }
-      if (gg) {this.deps.gunGameHeld?.(playerId, msg.weaponType);}
-    }
+    if (msg.weaponType !== undefined && !this.gateWeapon(playerId, player, msg)) {return null;}
     return { player, now, dir, fireProjectile };
+  }
+
+  /** Weapon admission: rejects + notes the breach, or holds the gun-game
+   *  rung. False = rejected, caller drops the claim. */
+  private gateWeapon(playerId: string, player: PlayerState, msg: ShotMsg): boolean {
+    const mods = this.deps.mods?.() ?? {};
+    const gg = mods.gungame === true;
+    if (!weaponAllowed(this.deps, player, playerId, msg.weaponType!, mods, gg)) {
+      this.reject(playerId, 'Shot', gg ? 'gun-game weapon' : 'class-locked weapon', undefined, msg.weaponType, msg.shotId);
+      return false;
+    }
+    if (gg) {this.deps.gunGameHeld?.(playerId, msg.weaponType!);}
+    return true;
   }
 
   /** shotId replay gate: true when this nonce already spawned inside
@@ -770,14 +796,14 @@ w.n += 1;
     // SNAP trace (which may re-acquire anyone, latch included).
     const latchId = this.healLatch.get(playerId);
     if (latchId) {
-      const lc = sweep(playerId, { x: mpos.x, y: mpos.y, z: mpos.z }, dN, HEALBEAM_RANGE, true, HEALBEAM_DETACH, HEALBEAM_HOLD_COS2);
+      const lc = sweep(playerId, { x: mpos.x, y: mpos.y, z: mpos.z }, dN, HEALBEAM_RANGE, { includeTeammates: true, snapPad: HEALBEAM_DETACH, coneCos2: HEALBEAM_HOLD_COS2 });
       if (lc?.playerId === latchId && this.friendly(playerId, latchId)) {
         this.healBeamTick(playerId, latchId, now);
         return false;
       }
       this.healLatch.delete(playerId);
     }
-    const c = sweep(playerId, { x: mpos.x, y: mpos.y, z: mpos.z }, dN, HEALBEAM_RANGE, true);
+    const c = sweep(playerId, { x: mpos.x, y: mpos.y, z: mpos.z }, dN, HEALBEAM_RANGE, { includeTeammates: true });
     if (c?.playerId && this.friendly(playerId, c.playerId)) {
       this.healLatch.set(playerId, c.playerId);
       this.healBeamTick(playerId, c.playerId, now);
@@ -913,7 +939,7 @@ win.violations += 1;
     const id = fireProjectile(playerId, spawn.wt,
       { x: aim.at.x, y: aim.at.y, z: aim.at.z },
       ndir,
-      ownerVel, msg.shotId, lagS, spawn.dmgMult, spawn.variant);
+      ownerVel, { shotId: msg.shotId, lagS, dmgMult: spawn.dmgMult, variant: spawn.variant });
     // '' = stillborn: the shell died inside its birth fast-forward
     // (point-blank contact in the uplink window). detonate() already
     // emitted the gone edge that reconciles the shooter's predicted

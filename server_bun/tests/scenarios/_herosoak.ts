@@ -49,8 +49,8 @@ menace.deaths = 0;
 // Dealt x4: every shell he spawns carries 4x direct bonus.
 const projs = room.projectiles as unknown as { projs: Map<string, { directBonus: number }> };
 const origSpawn = room.projectiles.spawn.bind(room.projectiles);
-room.projectiles.spawn = (pid, wt, o, d, v, sid, lag): string | null => {
-  const id = origSpawn(pid, wt, o, d, v, sid, lag);
+room.projectiles.spawn = (pid, wt, o, d, v, ext): string | null => {
+  const id = origSpawn(pid, wt, o, d, v, ext);
   if (pid === menace.id && id) {const p = projs.projs.get(id); if (p) {p.directBonus = 4;}}
   return id;
 };

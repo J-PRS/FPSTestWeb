@@ -494,6 +494,6 @@ export class NetBot {
     // position freezes at spawn while the wire records keep flowing.
     // Binary lanes (same frames the browser client sends) - ~4-5× less
     // upload than the JSON senders, which is what capped WAN fleets.
-    nc.sendBin(encodePosition(nc.self.pos, { yaw, pitch: 0 }, nc.self.vel, this.inSeq, nc.pingMs, this.inSeq, move), true);
+    nc.sendBin(encodePosition(nc.self.pos, { yaw, pitch: 0 }, nc.self.vel, this.inSeq, nc.pingMs, { inputSeq: this.inSeq, input: move }), true);
   }
 }

@@ -63,7 +63,7 @@ describe('position frame round-trip', (): void => {
     const pos = { x: 1, y: 2, z: 3 };
     const rot = { yaw: 0, pitch: 0 };
     const vel = { x: 0, y: 0, z: 0 };
-    const framed = encodePosition(pos, rot, vel, 7, 12, 1234);
+    const framed = encodePosition(pos, rot, vel, 7, 12, { inputSeq: 1234 });
     expect(framed.length).toBe(34);
     expect(decodePosition(framed)!.inputSeq).toBe(1234);
     // Legacy client: no inputSeq field - frame is 30B and decodes clean.
@@ -79,14 +79,14 @@ describe('position frame round-trip', (): void => {
     const rot = { yaw: 0, pitch: 0 };
     const vel = { x: 0, y: 0, z: 0 };
     const aim = { wid: 42, x: 10.5, y: 60.25, z: -7.75 };
-    const framed = encodePosition(pos, rot, vel, 7, 12, undefined, undefined, aim);
+    const framed = encodePosition(pos, rot, vel, 7, 12, { aim });
     expect(framed.length).toBe(44);
     const d = decodePosition(framed)!;
     expect(d.aim).toEqual(aim);
     // No tail - aim stays absent on shorter frames.
     expect(decodePosition(encodePosition(pos, rot, vel, 7, 12))!.aim).toBeUndefined();
     // A scratch object can't leak a prior frame's ghost either.
-    const scratch = decodePosition(encodePosition(pos, rot, vel, 8, 12, undefined, undefined, aim))!;
+    const scratch = decodePosition(encodePosition(pos, rot, vel, 8, 12, { aim }))!;
     const reused = decodePosition(encodePosition(pos, rot, vel, 9, 12), scratch)!;
     expect(reused.aim).toBeUndefined();
   });

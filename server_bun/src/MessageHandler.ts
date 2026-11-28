@@ -246,7 +246,7 @@ export interface RoomInfo {
   /** Fire-intent → authoritative shell spawn (RoomProjectiles). Returns
    *  the LiveProj id or null when the weapon has no body. Only
    *  server-simmed weapons route here. */
-  fireProjectile?: (ownerId: string, weaponType: number, origin: Vec3, dir: Vec3, ownerVel: Vec3, shotId?: string, lagS?: number, dmgMult?: number, variant?: number) => string | null;
+  fireProjectile?: (ownerId: string, weaponType: number, origin: Vec3, dir: Vec3, ownerVel: Vec3, ext?: { shotId?: string; lagS?: number; dmgMult?: number; variant?: number }) => string | null;
   /** Chambered perk: any admitted pull fades the shooter's live shells. */
   fizzleProjectiles?: (ownerId: string) => void;
   /** Late drawn-ghost report: retroactively test the reporter's live
@@ -254,7 +254,7 @@ export interface RoomInfo {
   ghostSweep?: (playerId: string, victimId: string, pt: Vec3) => void;
   /** Beam-intent resolution - the honest ray a Lightning tick strikes
    *  (terrain/wall/player/creature, earliest wins). Room.beamSweep. */
-  beamSweep?: (shooterId: string, muzzle: Vec3, dir: Vec3, range: number, includeTeammates?: boolean, snapPad?: number, coneCos2?: number) => BeamContact | null;
+  beamSweep?: (shooterId: string, muzzle: Vec3, dir: Vec3, range: number, beam?: { includeTeammates?: boolean; snapPad?: number; coneCos2?: number }) => BeamContact | null;
   /** Beam contact damage sinks - BallSim/CreatureSim handleHit. */
   ballHit?: (playerId: string, id: number, damage: number) => HitVerdict | null;
   crawlerHit?: (playerId: string, id: number, damage: number) => HitVerdict | null;
@@ -265,43 +265,18 @@ export interface RoomInfo {
 /** RoomInfo → CombatDeps projection - kept out of the constructor so the
  *  handler table stays the ctor's readable half. */
 function combatDeps(roomInfo: RoomInfo | undefined): CombatDeps {
-  return {
-    emit: roomInfo?.emit,
-    rng: roomInfo?.rng,
-    teams: roomInfo?.teams,
-    friendlyFire: roomInfo?.friendlyFire,
-    rabbitCarrier: roomInfo?.rabbitCarrier,
-    rabbitFlagLive: roomInfo?.rabbitFlagLive,
-    rabbitBottom: roomInfo?.rabbitBottom,
-    drainEnergy: roomInfo?.drainEnergy,
-    shieldBlocked: roomInfo?.shieldBlocked,
-    energyOf: roomInfo?.energyOf,
-    moveResync: roomInfo?.moveResync,
+  // Identity projection - RoomInfo already names every dep but one, so
+  // the table is a spread plus the onRepair rename, not a 30-field copy.
+  return { ...roomInfo, repair: roomInfo?.onRepair };
+}
 
-    mode: roomInfo?.mode,
-    mods: roomInfo?.mods,
-    gunRungOf: roomInfo?.gunRungOf,
-    gunGameHeld: roomInfo?.gunGameHeld,
-    influence: roomInfo?.influence,
-    health: roomInfo?.health,
-    envRange: roomInfo?.envRange,
-    preyNear: roomInfo?.preyNear,
-    fireProjectile: roomInfo?.fireProjectile,
-    fizzleProjectiles: roomInfo?.fizzleProjectiles,
-    beamSweep: roomInfo?.beamSweep,
-    ballHit: roomInfo?.ballHit,
-    crawlerHit: roomInfo?.crawlerHit,
-    repairTarget: roomInfo?.repairTarget,
-    repair: roomInfo?.onRepair,
-    transitOf: roomInfo?.transitOf,
-    transitVarOf: roomInfo?.transitVarOf,
-    uplinkBiasOf: roomInfo?.uplinkBiasOf,
-    uplinkNote: roomInfo?.uplinkNote,
-    wireHit: roomInfo?.wireHit,
-    widOf: roomInfo?.widOf,
-    wireCast: roomInfo?.wireCast,
-    wireTo: roomInfo?.wireTo,
-    earlyRelayed: roomInfo?.earlyRelayed,
+/** Mod flags for the join echo: absent reads as undefined, not false -
+ *  a vanilla room's echo carries no mod keys at all. */
+function modFlags(mods: { instagib?: boolean; gungame?: boolean; igun?: boolean } | undefined): { instagib?: boolean; gungame?: boolean; igun?: boolean } {
+  return {
+    instagib: mods?.instagib || undefined,
+    gungame: mods?.gungame || undefined,
+    igun: mods?.igun || undefined,
   };
 }
 
@@ -543,24 +518,32 @@ export class MessageHandler {
     return {
       room: this.roomInfo.room,
       mode: this.roomInfo.mode || undefined,
-      instagib: this.roomInfo.mods?.().instagib || undefined,
-      gungame: this.roomInfo.mods?.().gungame || undefined,
-      igun: this.roomInfo.mods?.().igun || undefined,
+      ...modFlags(this.roomInfo.mods?.()),
       // Top level, not inside map: a bare arena (no bases/terrain) still
       // has a name, and the scoreboard title wants it either way.
       mapName: this.roomInfo.mapName?.(),
       scores: this.roomInfo.scores ? (Object.assign({}, this.roomInfo.scores)) : undefined,
       ffaScores: this.roomInfo.ffaScores?.(),
-      map: this.roomInfo.bases || this.roomInfo.structures || this.roomInfo.arena || this.roomInfo.terrain || this.roomInfo.heightScale || this.roomInfo.tileSize || this.roomInfo.fog || this.roomInfo.water || this.roomInfo.weather || this.roomInfo.atmosphere || this.roomInfo.spawns?.() || this.roomInfo.teamSpawns?.()
-        ? (() => { const m = { mode: this.roomInfo.mode || undefined, bases: this.roomInfo.bases, structures: this.roomInfo.structures, arena: this.roomInfo.arena, killY: this.roomInfo.killY, ambient: this.roomInfo.ambient, terrain: this.roomInfo.terrain, heightScale: this.roomInfo.heightScale, tileSize: this.roomInfo.tileSize, fog: this.roomInfo.fog, water: this.roomInfo.water, spawns: this.roomInfo.spawns?.() ?? undefined, teamSpawns: this.roomInfo.teamSpawns?.() ?? undefined, terrainTex: this.roomInfo.terrainTex, terrainPreset: this.roomInfo.terrainPreset, sky: this.roomInfo.sky, weather: this.roomInfo.weather, atmosphere: this.roomInfo.atmosphere, interiors: this.roomInfo.interiors };
-          logger.debug(`roomEcho map keys: ${Object.keys(m).join(',')} interiors=${m.interiors?.length}`); return m; })()
-        : undefined,
+      map: this.mapEcho(),
       flags: this.roomInfo.flags?.(),
       pickups: this.roomInfo.pickups?.(),
       deployables: this.roomInfo.deployables?.(),
       matchEndsAt: this.roomInfo.matchEndsAt?.() || undefined,
       respawnMs: CONFIG.respawnDelayMs,
     };
+  }
+
+  /** Map block of the join echo, or undefined for a bare arena: the
+   *  presence sweep covers every field a custom map can carry, and the
+   *  object copies them verbatim - spawns/teamSpawns are thunks the
+   *  room evaluates per join. */
+  private mapEcho(): Record<string, unknown> | undefined {
+    const ri = this.roomInfo;
+    const carried = [ri.bases, ri.structures, ri.arena, ri.terrain, ri.heightScale, ri.tileSize, ri.fog, ri.water, ri.weather, ri.atmosphere, ri.spawns?.(), ri.teamSpawns?.()];
+    if (!carried.some((f): boolean => Boolean(f))) {return undefined;}
+    const m = { mode: ri.mode || undefined, bases: ri.bases, structures: ri.structures, arena: ri.arena, killY: ri.killY, ambient: ri.ambient, terrain: ri.terrain, heightScale: ri.heightScale, tileSize: ri.tileSize, fog: ri.fog, water: ri.water, spawns: ri.spawns?.() ?? undefined, teamSpawns: ri.teamSpawns?.() ?? undefined, terrainTex: ri.terrainTex, terrainPreset: ri.terrainPreset, sky: ri.sky, weather: ri.weather, atmosphere: ri.atmosphere, interiors: ri.interiors };
+    logger.debug(`roomEcho map keys: ${Object.keys(m).join(',')} interiors=${m.interiors?.length}`);
+    return m;
   }
 
   handleHandshake(playerId: string, sessionToken?: string, isReconnect = false): void {
@@ -756,34 +739,7 @@ export class MessageHandler {
 
     const verdict = this.rateLimiter.check(playerId, msg.type, at);
     if (verdict !== 'ok') {
-      const warnKey = `${playerId}:${msg.type}`;
-      const now = wallNow();
-      const lastWarn = this.rateLimitWarnings.get(warnKey);
-      // Per-type key, not a flat counter - /metrics answers "what was
-      // flooding" without a log dig. Message types are a bounded union.
-      this.hb(`ratelimit:${msg.type}`);
-      // Muted chat still echoes back to the sender, flagged - the
-      // client grays the line it already printed so the spammer sees
-      // their words went nowhere, like a censored send.
-      if ((verdict === 'tripped' || verdict === 'muted') && msg.type === 'chat') {
-        this.sendToPlayer(playerId, { type: 'chat', playerId, text: msg.text, vgs: msg.vgs, team: msg.team || undefined, muted: true });
-      }
-      // The trip tells the offender once - T2's flood-control notice;
-      // continued muted drops are logged but silent (canon: the spammer
-      // already knows why they went quiet).
-      if (verdict === 'tripped') {
-        logger.warn(`Flood control tripped`, { playerId, messageType: msg.type });
-        this.sendToPlayer(playerId, { type: 'serverWarn', text: `flood control: ${msg.type} muted` });
-        // A tripping socket keeps paying full parse+validate per frame
-        // on drops - pause stops inbound dispatch entirely for a second.
-        this.roomInfo.floodPause?.(playerId, 1000);
-      } else if (!lastWarn || now - lastWarn > this.RATE_WARN_COOLDOWN_MS) {
-        this.rateLimitWarnings.set(warnKey, now);
-        logger.warn(`Rate limit exceeded`, { playerId, messageType: msg.type });
-        // Silent drops look like lag to the offender - tell them. Same
-        // 5s throttle as the log line so the notice can't itself flood.
-        this.sendToPlayer(playerId, { type: 'serverWarn', text: `rate-limited: ${msg.type} dropped` });
-      }
+      this.refuseFlood(playerId, msg, verdict);
       return;
     }
 
@@ -829,6 +785,39 @@ export class MessageHandler {
       const it = this.claimVerdicts.keys();
       for (let i = 0; i < 1024; i += 1) { this.claimVerdicts.delete(it.next().value!); }
     }
+  }
+
+  /** Flood-control refusal: muted chat still echoes back to the sender
+   *  flagged (the client grays the line it already printed so the
+   *  spammer sees their words went nowhere, like a censored send); the
+   *  trip tells the offender once - T2's flood-control notice. Continued
+   *  muted drops are logged but silent: the spammer already knows why
+   *  they went quiet. */
+  private refuseFlood(playerId: string, msg: ClientMessage, verdict: string): void {
+    const warnKey = `${playerId}:${msg.type}`;
+    const now = wallNow();
+    const lastWarn = this.rateLimitWarnings.get(warnKey);
+    // Per-type key, not a flat counter - /metrics answers "what was
+    // flooding" without a log dig. Message types are a bounded union.
+    this.hb(`ratelimit:${msg.type}`);
+    if ((verdict === 'tripped' || verdict === 'muted') && msg.type === 'chat') {
+      const cm = msg as { text: string; vgs?: string; team?: boolean };
+      this.sendToPlayer(playerId, { type: 'chat', playerId, text: cm.text, vgs: cm.vgs, team: cm.team || undefined, muted: true });
+    }
+    if (verdict === 'tripped') {
+      logger.warn(`Flood control tripped`, { playerId, messageType: msg.type });
+      this.sendToPlayer(playerId, { type: 'serverWarn', text: `flood control: ${msg.type} muted` });
+      // A tripping socket keeps paying full parse+validate per frame
+      // on drops - pause stops inbound dispatch entirely for a second.
+      this.roomInfo.floodPause?.(playerId, 1000);
+      return;
+    }
+    if (lastWarn && now - lastWarn <= this.RATE_WARN_COOLDOWN_MS) {return;}
+    this.rateLimitWarnings.set(warnKey, now);
+    logger.warn(`Rate limit exceeded`, { playerId, messageType: msg.type });
+    // Silent drops look like lag to the offender - tell them. Same
+    // 5s throttle as the log line so the notice can't itself flood.
+    this.sendToPlayer(playerId, { type: 'serverWarn', text: `rate-limited: ${msg.type} dropped` });
   }
 
   // MoveClaims host surface - the room's optional moveSim hooks arrive

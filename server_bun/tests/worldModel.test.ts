@@ -156,7 +156,7 @@ describe('world model <-> protocol conformance', () => {
     // declared field list is what the frame must actually carry.
     const back = decodePosition(encodePosition(
       { x: 10.5, y: 2.25, z: -4.5 }, { yaw: 1.2, pitch: -0.4 },
-      { x: 3.1, y: 0.4, z: -8.2 }, 7, 42, 11));
+      { x: 3.1, y: 0.4, z: -8.2 }, 7, 42, { inputSeq: 11 }));
     expect(back).not.toBeNull();
     for (const f of CLIENT_INTENTS['position']!) {
       expect(back as unknown as Record<string, unknown>, `decoded position frame missing '${f.name}'`)

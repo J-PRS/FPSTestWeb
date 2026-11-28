@@ -27,7 +27,7 @@ function discAt(room: Room, shooterId: string, x = 0, lagS = 0): void {
   // Aim at capsule CENTER - a wake-only contact still detonates but pays
   // no airtime ramp (bodyDirect gate), which would read as ratio 1.
   room.projectiles.spawn(shooterId, WeaponType.Disc,
-    { x, y: EYE + classCapsule('medium').centerOff, z: 0 }, { x: 1, y: 0, z: 0 }, { x: 0, y: 0, z: 0 }, undefined, lagS);
+    { x, y: EYE + classCapsule('medium').centerOff, z: 0 }, { x: 1, y: 0, z: 0 }, { x: 0, y: 0, z: 0 }, { lagS });
 }
 
 describe('perk: chambered - one shell in the air, direct hits ramp to 2x', () => {

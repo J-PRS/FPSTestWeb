@@ -29,8 +29,8 @@ interface Codec {
 const CODECS: Codec[] = [
   {
     name: 'position',
-    frame: encodePosition(V, { yaw: 1.2, pitch: -0.4 }, V2, 42, 55, 7,
-      { forward: 1, right: -1, jump: 1, ski: 0, jet: 1 }),
+    frame: encodePosition(V, { yaw: 1.2, pitch: -0.4 }, V2, 42, 55, {
+      inputSeq: 7, input: { forward: 1, right: -1, jump: 1, ski: 0, jet: 1 } }),
     decode: decodePosition,
   },
   {

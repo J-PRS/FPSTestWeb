@@ -112,12 +112,10 @@ function infoPing(room: Room): Partial<RoomInfo> {
     readySpawn: (pid): void => room.releaseReady(pid),
     admitQueue: (pid, ids): void => { room.admitPending.set(pid, ids); },
     floodPause: (pid, ms): void => room.connections.floodPause(pid, ms),
-    // oxlint-disable-next-line max-params -- RoomInfo.fireProjectile's signature is interface-mandated
-    fireProjectile: (pid, wt, origin, dir, vel, shotId, lagS, dmgMult, variant): string | null => room.projectiles.spawn(pid, wt, origin, dir, vel, shotId, lagS, dmgMult, variant),
+    fireProjectile: (pid, wt, origin, dir, vel, ext): string | null => room.projectiles.spawn(pid, wt, origin, dir, vel, ext),
     fizzleProjectiles: (pid): void => room.projectiles.fizzleOwner(pid),
     ghostSweep: (pid, victimId, pt): void => room.projectiles.ghostLateSweep(pid, victimId, pt),
-    // oxlint-disable-next-line max-params -- RoomInfo.beamSweep's signature is interface-mandated
-    beamSweep: (pid, muzzle, dir, range, includeTeammates, snapPad, coneCos2): BeamContact | null => room.beamSweep(pid, muzzle, dir, range, includeTeammates, snapPad, coneCos2),
+    beamSweep: (pid, muzzle, dir, range, beam): BeamContact | null => room.beamSweep(pid, muzzle, dir, range, beam),
     ballHit: (pid, id, dmg) => room.ballSim.handleHit(pid, id, dmg),
     crawlerHit: (pid, id, dmg) => room.creatureSim.handleHit(pid, id, dmg),
     repairTarget: (pid, muz, dir, range): number | null => room.deployables.repairTarget(pid, muz, dir, range),

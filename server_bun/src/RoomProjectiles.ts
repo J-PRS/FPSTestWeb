@@ -187,6 +187,84 @@ export interface ProjHost {
   moveSim?: { structureTop(x: number, z: number): number; transitOf?(playerId: string): number; transitVarOf?(playerId: string): number };
 }
 
+/** Pellet-fan shape: burst count + cone spread, single-shell default. */
+function burstShape(stats: ReturnType<typeof getWeaponStats>): { burst: number; spread: number } {
+  return { burst: stats?.burst ?? 1, spread: stats?.pelletSpread ?? 0 };
+}
+
+/** LiveProj assembly: birth record is the echo/replica truth (launch
+ *  vel, not the post-ff gravity-bent one - receivers project the arc
+ *  forward through age themselves). ttl scales by the same cut ratio -
+ *  capped shells keep range. */
+function mkProjRec(id: string, stats: NonNullable<ReturnType<typeof getWeaponStats>>, ext: { ownerId: string; weaponType: number; birthPos: Vec3; vel: Vec3; terrainAt: number; origin: Vec3; launchVel: Vec3; ownerVel: Vec3; lagS: number; shotId?: string; ownerTeam: LiveProj['ownerTeam']; speedRatio: number; capped: boolean; dmgMult: number }): LiveProj {
+  const { ownerId, weaponType, birthPos, vel, terrainAt, origin, launchVel, ownerVel, lagS, shotId, ownerTeam, speedRatio, capped, dmgMult } = ext;
+  return {
+    id, ownerId, weaponType, stats, p: { pos: birthPos, vel, age: 0 }, terrainAt,
+    birth: { o: [origin.x, origin.y, origin.z], v: [launchVel.x, launchVel.y, launchVel.z],
+      owv: [ownerVel.x, ownerVel.y, ownerVel.z], lag: lagS },
+    pull: shotId ?? id,
+    ownerTeam,
+    ttl: (jitteredTtl(stats, idSeed(id)) ?? HARD_TTL_S) * speedRatio,
+    directBonus: (capped ? Math.min(1.5, speedRatio) : 1) * dmgMult,
+  };
+}
+
+/** Launch velocity with the Slugger cap: cap launch speed, excess pays
+ *  back as direct bonus. Same formula as the client's spawn - cap drives
+ *  BOTH sim ends. */
+function launchVelocity(stats: NonNullable<ReturnType<typeof getWeaponStats>>, dir: Vec3, ownerVel: Vec3, perk: string | null | undefined): { capped: boolean; speedRatio: number; vel: Vec3 } {
+  const inh = stats.inherit ?? 0.5;
+  const cap = perkMods(perk).projSpeedCap;
+  const capped = cap > 0 && stats.speed > cap;
+  const effSpeed = capped ? cap : stats.speed;
+  const speedRatio = stats.speed / effSpeed;
+  const vel: Vec3 = {
+    x: dir.x * effSpeed + ownerVel.x * inh,
+    y: dir.y * effSpeed + ownerVel.y * inh,
+    z: dir.z * effSpeed + ownerVel.z * inh,
+  };
+  return { capped, speedRatio, vel };
+}
+
+/** Single-chamber perk gate: does this pull fade the owner's previous
+ *  shells. */
+function chamberedFizzle(stats: NonNullable<ReturnType<typeof getWeaponStats>>, perk: string | null | undefined): boolean {
+  return stats.speed > 0 && chamberedEligible(stats.fireInterval, stats.burst)
+    && perkMods(perk).singleChamber > 0;
+}
+
+/** One flight step: stuck shells freeze in place (from = pos, a
+ *  zero-length sweep), everything else integrates ballistically.
+ *  Watersphere drag is post-integration, pre-contact: this tick's sweep
+ *  still sees the full-speed segment, next tick flies slower. The
+ *  client applies the identical pass in stepFrame. */
+function integrate(proj: LiveProj, stats: NonNullable<ReturnType<typeof getWeaponStats>>, from: Vec3, dt: number, domes: Parameters<typeof waterDomeDrag>[2]): void {
+  const { p } = proj;
+  if (proj.stuck) {from.x = p.pos.x; from.y = p.pos.y; from.z = p.pos.z;}
+  else {projStep(p, dt, stats.gravity ? GRAVITY : 0, from);}
+  if (!proj.stuck) {waterDomeDrag(p.pos, p.vel, domes, dt);}
+}
+
+/** Fuse/floor expiry: cooked shells pop now, stuck shells measure age
+ *  past ATTACH (not birth), everything dies under the world floor. */
+function shellExpired(proj: LiveProj): boolean {
+  return proj.cooked === true || proj.p.age - (proj.stuck?.atAge ?? 0) >= proj.ttl || proj.p.pos.y < FLOOR_Y;
+}
+
+/** Ray-burst discharge gate: this step crossed rayDelay - the shell's
+ *  velocity line becomes a hitscan beam at the crossing. */
+function rayCrossed(stats: NonNullable<ReturnType<typeof getWeaponStats>>, prevAge: number, age: number): boolean {
+  return stats.rayDelay !== undefined && stats.rayDelay > 0 && prevAge < stats.rayDelay && age >= stats.rayDelay;
+}
+
+/** Modifier backstops: every spawn path (claims, bot arsenal, deploy
+ *  sims) funnels here - a weapon outside the room's rules has no body. */
+function spawnGate(room: { mods?: { instagib?: boolean; gungame?: boolean }; gunGameAllowsFire?: (ownerId: string, weaponType: number) => boolean }, ownerId: string, weaponType: number): boolean {
+  if (room.mods?.instagib === true && !isInstagibWeapon(weaponType)) {return false;}
+  if (room.mods?.gungame === true && room.gunGameAllowsFire?.(ownerId, weaponType) === false) {return false;}
+  return true;
+}
+
 export class RoomProjectiles {
   readonly room: ProjHost;
   field: Heightfield | null;
@@ -246,26 +324,27 @@ export class RoomProjectiles {
    *  Burst weapons (flak/shotgun) fire the whole pellet fan - a pull
    *  registers `burst` shells fanned by golden-angle cone offsets, same
    *  coverage the client spawnFan produces. */
-  spawn(ownerId: string, weaponType: number, origin: Vec3, dir: Vec3, ownerVel: Vec3, shotId?: string, lagS = 0, dmgMult = 1, variant = 0): string | null {
-    // Modifier backstops: every spawn path (claims, bot arsenal, deploy
-    // sims) funnels here - a weapon outside the room's rules has no body.
-    if (this.room.mods?.instagib === true && !isInstagibWeapon(weaponType)) {return null;}
-    if (this.room.mods?.gungame === true && this.room.gunGameAllowsFire?.(ownerId, weaponType) === false) {return null;}
+  spawn(ownerId: string, weaponType: number, origin: Vec3, dir: Vec3, ownerVel: Vec3, ext: { shotId?: string; lagS?: number; dmgMult?: number; variant?: number } = {}): string | null {
+    const { shotId, lagS = 0, dmgMult = 1, variant = 0 } = ext;
+    if (!spawnGate(this.room, ownerId, weaponType)) {return null;}
     const stats = getWeaponStats(weaponType);
-    const burst = stats?.burst ?? 1;
-    const spread = stats?.pelletSpread ?? 0;
+    const { burst, spread } = burstShape(stats);
     // Chambered: the new pull fades the owner's previous shells. Lives
     // here (not spawnOne) so a pellet fan doesn't fizzle its own siblings;
     // CombatHandler also calls fizzleOwner for beam/melee/hitscan pulls.
-    if (stats && stats.speed > 0 && chamberedEligible(stats.fireInterval, stats.burst)
-      && perkMods(this.room.players.getPlayer(ownerId)?.perk).singleChamber > 0) {this.fizzleOwner(ownerId);}
-    if (burst <= 1 || spread <= 0) {return this.spawnOne(ownerId, weaponType, origin, dir, ownerVel, shotId, undefined, lagS, dmgMult, variant);}
+    if (stats && chamberedFizzle(stats, this.room.players.getPlayer(ownerId)?.perk)) {this.fizzleOwner(ownerId);}
+    if (burst <= 1 || spread <= 0) {return this.spawnOne(ownerId, weaponType, origin, dir, ownerVel, { shotId, lagS, dmgMult, variant });}
     // One pull = one nonce for every pellet - unclaimed (bot) fans get a
     // minted pull id so the ledger can dedupe connects per trigger pull.
     const pullId = shotId ?? `pf-${(this.nextId += 1)}`;
-    // Fan basis: right = dir × up0, up = right × dir - deterministic
-    // Vogel-spiral coverage (no rng: every pellet's offset is fixed by
-    // index, so sim replicas fan identically).
+    return this.spawnFan(ownerId, weaponType, origin, dir, ownerVel, { pullId, burst, spread, lagS, dmgMult, variant });
+  }
+
+  /** Deterministic Vogel-spiral pellet fan: right = dir × up0, up =
+   *  right × dir, golden-angle coverage with NO rng - every pellet's
+   *  offset is fixed by index, so sim replicas fan identically. */
+  private spawnFan(ownerId: string, weaponType: number, origin: Vec3, dir: Vec3, ownerVel: Vec3, fan: { pullId: string; burst: number; spread: number; lagS: number; dmgMult: number; variant: number }): string | null {
+    const { pullId, burst, spread, lagS, dmgMult, variant } = fan;
     let rx = -dir.z, rz = dir.x; const ry = 0;
     const rl = Math.hypot(rx, rz);
     if (rl < 1e-8) { rx = 1; rz = 0; } else { rx /= rl; rz /= rl; }
@@ -278,13 +357,14 @@ export class RoomProjectiles {
       const ox = Math.cos(a) * r, oy = Math.sin(a) * r;
       const dx = dir.x + rx * ox + ux * oy, dy = dir.y + ry * ox + uy * oy, dz = dir.z + rz * ox + uz * oy;
       const l = Math.hypot(dx, dy, dz) || 1;
-      const id = this.spawnOne(ownerId, weaponType, origin, { x: dx / l, y: dy / l, z: dz / l }, ownerVel, pullId, i, lagS, dmgMult, variant);
+      const id = this.spawnOne(ownerId, weaponType, origin, { x: dx / l, y: dy / l, z: dz / l }, ownerVel, { shotId: pullId, pellet: i, lagS, dmgMult, variant });
       if (first === null) {first = id;}
     }
     return first;
   }
 
-  private spawnOne(ownerId: string, weaponType: number, origin: Vec3, dir: Vec3, ownerVel: Vec3, shotId?: string, pellet?: number, lagS = 0, dmgMult = 1, variant = 0): string | null {
+  private spawnOne(ownerId: string, weaponType: number, origin: Vec3, dir: Vec3, ownerVel: Vec3, ext: { shotId?: string; pellet?: number; lagS?: number; dmgMult?: number; variant?: number } = {}): string | null {
+    const { shotId, pellet, lagS = 0, dmgMult = 1, variant = 0 } = ext;
     const stats = getWeaponStats(weaponType);
     if (!stats || stats.speed <= 0) {return null;} // hitscan-class - no body
     const owner = this.room.players.getPlayer(ownerId);
@@ -295,18 +375,8 @@ export class RoomProjectiles {
     // the generic prop until the next real gun shot.
     if (!BELT_THROW_WEAPONS.has(weaponType)) {owner.weapon = weaponType;}
     const id = `sp-${((this.nextId += 1) - 1)}`;
-    const inh = stats.inherit ?? 0.5;
-    // Slugger perk: cap launch speed, excess pays back as direct bonus.
-    // Same formula as the client's spawn - cap drives BOTH sim ends.
-    const cap = perkMods(owner.perk).projSpeedCap;
-    const capped = cap > 0 && stats.speed > cap;
-    const effSpeed = capped ? cap : stats.speed;
-    const speedRatio = stats.speed / effSpeed;
-    const vel: Vec3 = {
-      x: dir.x * effSpeed + ownerVel.x * inh,
-      y: dir.y * effSpeed + ownerVel.y * inh,
-      z: dir.z * effSpeed + ownerVel.z * inh,
-    };
+    const launch = launchVelocity(stats, dir, ownerVel, owner.perk);
+    const { capped, speedRatio, vel } = launch;
     const g = stats.gravity ? GRAVITY : 0;
     // The lag fast-forward must move the shell, not just stamp its age:
     // aging without advancing left the server shell trailing every
@@ -325,28 +395,24 @@ export class RoomProjectiles {
     // ceiling; spawned inside it → sweep every tick as before.
     const terrainAt = this.field ? timeToCeiling(birthPos.y, vel.y, g, this.fieldMax + stats.bodyRadius) : 0;
     if (this.room.health) {this.room.health.set('shot.spawned', (this.room.health.get('shot.spawned') ?? 0) + 1);}
-    const rec: LiveProj = {
-      id, ownerId, weaponType, stats, p: { pos: birthPos, vel, age: 0 }, terrainAt,
-      birth: { o: [origin.x, origin.y, origin.z], v: [launchVel.x, launchVel.y, launchVel.z],
-        owv: [ownerVel.x, ownerVel.y, ownerVel.z], lag: lagS },
-      pull: shotId ?? id,
-      ownerTeam: owner.team,
-      // ttl scales by the same cut ratio - capped shells keep range.
-      ttl: (jitteredTtl(stats, idSeed(id)) ?? HARD_TTL_S) * speedRatio,
-      directBonus: (capped ? Math.min(1.5, speedRatio) : 1) * dmgMult,
-    };
+    const rec = mkProjRec(id, stats, {
+      ownerId, weaponType, birthPos, vel, terrainAt,
+      origin, launchVel, ownerVel, lagS, shotId, ownerTeam: owner.team, speedRatio, capped, dmgMult,
+    });
     this.projs.set(id, rec);
     // Age accrues through the same projStep the tick uses, so the record
     // lands exactly on lagS - the echo's stamped age stays honest.
-    if (lagS > 0) {rec.birthLagMs = lagS * 1000;}
-    if (lagS > 0 && !this.fastForwardShell(rec, lagS, g)) {
-      // Died inside the window (terrain/player contact) - detonate()
-      // already emitted the gone edge, and that edge ALONE reconciles
-      // the shooter: its predicted shell is keyed by shotId regardless
-      // of any create echo, so it pops at the server's death point.
-      // '' marks the stillbirth apart from a hard refusal (null) - the
-      // shot is resolved, not rejected; damage really applied.
-      return '';
+    if (lagS > 0) {
+      rec.birthLagMs = lagS * 1000;
+      if (!this.fastForwardShell(rec, lagS, g)) {
+        // Died inside the window (terrain/player contact) - detonate()
+        // already emitted the gone edge, and that edge ALONE reconciles
+        // the shooter: its predicted shell is keyed by shotId regardless
+        // of any create echo, so it pops at the server's death point.
+        // '' marks the stillbirth apart from a hard refusal (null) - the
+        // shot is resolved, not rejected; damage really applied.
+        return '';
+      }
     }
     // Echo the POST-fast-forward state, not the launch state: the swept
     // ff resolves terrain bounces inside the window, and a launch-state
@@ -361,7 +427,7 @@ export class RoomProjectiles {
     const echoVel: Vec3 = { x: rec.p.vel.x, y: rec.p.vel.y, z: rec.p.vel.z };
     // shotId/pellet are the intent's nonce - the shooter's predicted
     // shell binds its server identity off this echo (linkOwnProjectile).
-    this.edgeSpawn(id, ownerId, echoPos, echoVel, weaponType, shotId, pellet, lagS, variant);
+    this.edgeSpawn(id, ownerId, echoPos, echoVel, weaponType, { shotId, pellet, lagS, variant });
     return id;
   }
 
@@ -391,7 +457,8 @@ export class RoomProjectiles {
    *  ~44% of client egress at a full room. Owner wireId is how receivers
    *  resolve the shooter; an owner with no wireId yet (first-tick fire)
    *  or a host without the binary lane falls back to JSON. */
-  private edgeSpawn(id: string, ownerId: string, origin: Vec3, vel: Vec3, weaponType: number, shotId: string | undefined, pellet: number | undefined, lagS: number, variant = 0): void {
+  private edgeSpawn(id: string, ownerId: string, origin: Vec3, vel: Vec3, weaponType: number, ext: { shotId?: string; pellet?: number; lagS?: number; variant?: number }): void {
+    const { shotId, pellet, lagS = 0, variant = 0 } = ext;
     const bin = this.room.connections;
     const ownerWireId = this.room.wireIds?.get(ownerId);
     if (bin && ownerWireId !== undefined) {
@@ -503,45 +570,20 @@ export class RoomProjectiles {
       const {stats} = proj;
       const {p} = proj;
       const prevAge = p.age;
-      // Combo rider: centered on the host shell - no integration, no
-      // contact; the host's detonation cascades into this pop. A missing
-      // host (cleared without detonate) just drops the ride.
-      if (proj.rides) {
-        const h = this.projs.get(proj.rides);
-        if (h) { p.pos.x = h.p.pos.x; p.pos.y = h.p.pos.y; p.pos.z = h.p.pos.z; }
-        else {proj.rides = undefined;}
-        p.age += dt;
-        continue;
-      }
-      // A glued bomb rides its victim - position follows the player it
-      // stuck to (feet + the contact offset), so the fuse pops wherever
-      // they carried it. Dead victim keeps the last riding point.
-      if (proj.stuck) {p.age += dt;} // a glued bomb's fuse still burns
-      if (proj.stuck?.playerId) {
-        const t = this.room.players.getPlayer(proj.stuck.playerId);
-        if (t && !t.isDead) {
-          p.pos.x = t.position.x + proj.stuck.off.x;
-          p.pos.y = t.position.y + proj.stuck.off.y;
-          p.pos.z = t.position.z + proj.stuck.off.z;
-        }
-      }
+      if (this.riderFollow(proj, dt)) {continue;}
+      this.stuckFollow(proj, dt);
       // stepScratch feeds swept collision + detonate - consumed
       // synchronously each iteration (catchRiders/stepContact/detonate
       // all read fields inline), so one reused Vec3 per room is enough.
       const from = this.stepScratch;
-      if (proj.stuck) {from.x = p.pos.x; from.y = p.pos.y; from.z = p.pos.z;}
-      else {projStep(p, dt, stats.gravity ? GRAVITY : 0, from);}
-      // Watersphere drag - post-integration, pre-contact: this tick's
-      // sweep still sees the full-speed segment, next tick flies slower.
-      // The client applies the identical pass in stepFrame.
-      if (!proj.stuck) {waterDomeDrag(p.pos, p.vel, this.domes, dt);}
-      if (proj.cooked || p.age - (proj.stuck?.atAge ?? 0) >= proj.ttl || p.pos.y < FLOOR_Y) { from.x = p.pos.x; from.y = p.pos.y; from.z = p.pos.z; this.detonate(proj, from); continue; }
+      integrate(proj, stats, from, dt, this.domes);
+      if (shellExpired(proj)) { from.x = p.pos.x; from.y = p.pos.y; from.z = p.pos.z; this.detonate(proj, from); continue; }
       if (proj.stuck) {continue;} // frozen - only the fuse ends it now
 
       // Ray-burst discharge (remote railgun): crossing rayDelay turns the
       // shell's velocity line into a hitscan beam - the earliest contact
       // along it is where the payload detonates.
-      if (stats.rayDelay && prevAge < stats.rayDelay && p.age >= stats.rayDelay) {
+      if (rayCrossed(stats, prevAge, p.age)) {
         this.dischargeRay(proj, stats.rayRange ?? 160);
         continue;
       }
@@ -553,6 +595,34 @@ export class RoomProjectiles {
       if (this.stepContact(proj, stats, from, dt)) {continue;}
       // No contact - still flying; survives to the next tick.
     }
+  }
+
+  /** Combo rider: centered on the host shell - no integration, no
+   *  contact; the host's detonation cascades into this pop. A missing
+   *  host (cleared without detonate) just drops the ride. True = the
+   *  tick loop skips every other pass for this shell. */
+  private riderFollow(proj: LiveProj, dt: number): boolean {
+    if (!proj.rides) {return false;}
+    const h = this.projs.get(proj.rides);
+    const { p } = proj;
+    if (h) { p.pos.x = h.p.pos.x; p.pos.y = h.p.pos.y; p.pos.z = h.p.pos.z; }
+    else {proj.rides = undefined;}
+    p.age += dt;
+    return true;
+  }
+
+  /** A glued bomb rides its victim - position follows the player it
+   *  stuck to (feet + the contact offset), so the fuse pops wherever
+   *  they carried it. Dead victim keeps the last riding point. The fuse
+   *  clock still burns either way. */
+  private stuckFollow(proj: LiveProj, dt: number): void {
+    if (proj.stuck) {proj.p.age += dt;}
+    if (!proj.stuck?.playerId) {return;}
+    const t = this.room.players.getPlayer(proj.stuck.playerId);
+    if (!t || t.isDead) {return;}
+    proj.p.pos.x = t.position.x + proj.stuck.off.x;
+    proj.p.pos.y = t.position.y + proj.stuck.off.y;
+    proj.p.pos.z = t.position.z + proj.stuck.off.z;
   }
 
   /** Swept terrain + player contact for one flight step; detonates on
