@@ -196,6 +196,23 @@ export class RoomPickups {
   }
 
 
+  /** Near-miss probe: a human within 2x reach who does NOT collect is the
+   *  "gizmos I can't pick up" report - count the cause and log the geometry
+   *  sparsely, or the failure is invisible server-side. */
+  private nearMissProbe(p: PickupEnt, pl: PlayerState, planar2: number, reach: number, yGap: number, grabNowS: number): void {
+    if (!pl.isBot && planar2 < reach * reach * 4 && (yGap > 6 || planar2 > reach * reach)) {
+      this.room.healthBump(yGap > 6 ? 'pickup.nearmissY' : 'pickup.nearmissPlanar');
+      const lastW = this.nearmissWarnAt.get(p.id) ?? 0;
+      if (grabNowS - lastW > 20) {
+        this.nearmissWarnAt.set(p.id, grabNowS);
+        logger.warn('pickup near-miss', { room: this.room.name, id: p.id, kind: p.kind, by: pl.id,
+          planar: Number(Math.sqrt(planar2).toFixed(2)), yGap: Number(yGap.toFixed(2)), reach: Number(reach.toFixed(2)),
+          pAt: [Number(p.pos.x.toFixed(1)), Number(p.pos.y.toFixed(1)), Number(p.pos.z.toFixed(1))],
+          plAt: [Number(pl.position.x.toFixed(1)), Number(pl.position.y.toFixed(1)), Number(pl.position.z.toFixed(1))] });
+      }
+    }
+  }
+
   /** Swept-segment grab scan for one pickup - extracted from tick: the
    *  per-pair reach/lock/near-miss gauntlet, ending in remove+bank on contact. */
   private scanGrabSegs(p: PickupEnt, segs: GrabSeg[], grabNowS: number): void {
@@ -229,17 +246,7 @@ export class RoomPickups {
       // the geometry sparsely, or the failure is invisible server-side
       // (client-visual vs server-truth divergence reads exactly like
       // this: the sweep never fires because the truth sits elsewhere).
-      if (!pl.isBot && planar2 < reach * reach * 4 && (yGap > 6 || planar2 > reach * reach)) {
-        this.room.healthBump(yGap > 6 ? 'pickup.nearmissY' : 'pickup.nearmissPlanar');
-        const lastW = this.nearmissWarnAt.get(p.id) ?? 0;
-        if (grabNowS - lastW > 20) {
-          this.nearmissWarnAt.set(p.id, grabNowS);
-          logger.warn('pickup near-miss', { room: this.room.name, id: p.id, kind: p.kind, by: pl.id,
-            planar: Number(Math.sqrt(planar2).toFixed(2)), yGap: Number(yGap.toFixed(2)), reach: Number(reach.toFixed(2)),
-            pAt: [Number(p.pos.x.toFixed(1)), Number(p.pos.y.toFixed(1)), Number(p.pos.z.toFixed(1))],
-            plAt: [Number(pl.position.x.toFixed(1)), Number(pl.position.y.toFixed(1)), Number(pl.position.z.toFixed(1))] });
-        }
-      }
+      this.nearMissProbe(p, pl, planar2, reach, yGap, grabNowS);
       if (yGap > 6) {continue;}
       if (planar2 > reach * reach) {continue;}
       this.remove(p.id, pl.id);
@@ -252,6 +259,25 @@ export class RoomPickups {
       this.onCollect?.(pl.id, p.kind, p.val);
       break;
     }
+  }
+
+  /** Per-tick swept-segment table - each player's path + reach factor is
+   *  pickup-independent; the scan was recomputing both once per
+   *  (pickup x player) pair. Built only on grab ticks (10Hz). */
+  private buildGrabSegs(players: Map<string, PlayerState>): GrabSeg[] {
+    const segs: GrabSeg[] = [];
+    for (const pl of players.values()) {
+      if (pl.isDead) {continue;}
+      const a = this.prevPos.get(pl.id) ?? pl.position;
+      const b = pl.position;
+      const abx = b.x - a.x, aby = b.y - a.y, abz = b.z - a.z;
+      const half = Math.hypot(abx, aby, abz) / 2;
+      segs.push({ pl, ax: a.x, ay: a.y, az: a.z, abx, aby, abz,
+        len2: abx * abx + aby * aby + abz * abz,
+        mx: a.x + abx / 2, my: a.y + aby / 2, mz: a.z + abz / 2,
+        half, radMul: perkMods(pl.perk).pickupRadius });
+    }
+    return segs;
   }
 
   tick(dt: number): void {
@@ -270,21 +296,8 @@ export class RoomPickups {
     // Per-tick swept-segment table - each player's path + reach factor is
     // pickup-independent; the inner loop was recomputing both once per
     // (pickup × player) pair.
-    const segs: GrabSeg[] = [];
+    const segs: GrabSeg[] = grabNow ? this.buildGrabSegs(players) : [];
     const grabNowS = grabNow ? simNow() / 1000 : 0;
-    if (grabNow) {
-    for (const pl of players.values()) {
-      if (pl.isDead) {continue;}
-      const a = this.prevPos.get(pl.id) ?? pl.position;
-      const b = pl.position;
-      const abx = b.x - a.x, aby = b.y - a.y, abz = b.z - a.z;
-      const half = Math.hypot(abx, aby, abz) / 2;
-      segs.push({ pl, ax: a.x, ay: a.y, az: a.z, abx, aby, abz,
-        len2: abx * abx + aby * aby + abz * abz,
-        mx: a.x + abx / 2, my: a.y + aby / 2, mz: a.z + abz / 2,
-        half, radMul: perkMods(pl.perk).pickupRadius });
-    }
-    }
     for (const p of this.pickups.values()) {
       // Headhunt tokens ARE the score - decaying them starves the win
       // condition. Loot (gems/powerups) keeps the 60s decay.
