@@ -195,7 +195,8 @@ export class BotGoals {
       let w = 0.8;
       if (committed && ctx.objective && ctx.pickup) {
         const detour = Math.sqrt(distSq(pos, ctx.pickup)) + Math.sqrt(distSq(ctx.pickup, ctx.objective)) - Math.sqrt(distSq(pos, ctx.objective));
-        w = detour < 12 ? 1.1 : detour > 30 ? 0.3 : w;
+        if (detour < 12) {w = 1.1;}
+      else if (detour > 30) {w = 0.3;}
       }
       // Pile size x personality x appetite: a 27-coin spill pulls ~2x
       // a lone coin's ~0.55x; a lobby hoover (greed 1) multiplies by

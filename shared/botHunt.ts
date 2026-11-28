@@ -537,10 +537,13 @@ export function pickFire(st: HuntState, dt: number, ctx: BrainCtx, pos: BotVec, 
   const interval = ctx.fireInterval?.(d) ?? 0.45;
   if (st.burstLeft <= 0) {st.burstLeft = Math.max(2, Math.min(12, Math.round(3 / interval)));}
 st.burstLeft -= 1;
+  let temperScale = 1;
+  if (hero) {temperScale = 0.65;}
+  else if (fearing) {temperScale = 0.9;}
   st.fireT = (st.burstLeft > 0
     ? Math.max(interval, 0.25) + botRand() * 0.15
     : 0.8 + botRand() * 0.5) / (st.temper * (1 + st.skill.resolve * 0.9))
-    * (hero ? 0.65 : fearing ? 0.9 : 1);
+    * temperScale;
   // Suppressive fire is deliberately sloppy - noise, not hits. Hero
   // aim just stops being sloppy.
   const ws = ctx.weaponSpeed?.(d);
@@ -568,7 +571,10 @@ st.burstLeft -= 1;
   // drift off the target, not a fresh scatter per pull - half the
   // snap-aim budget (19% FFA acc at full scatter vs ~35% pro norms).
   if (ws === 0) {err *= 0.5;}
-  err *= hero ? 0.3 : fearing ? 1.8 : 1;
+  let errScale = 1;
+  if (hero) {errScale = 0.3;}
+  else if (fearing) {errScale = 1.8;}
+  err *= errScale;
   err *= st.jitter / (1 + st.skill.resolve * 1.2); // resolve = steady hand
   // The skill matrix: hosts that know which weapon will actually fire
   // report it via aimSkill - a snap phenom threads rails, a mortar

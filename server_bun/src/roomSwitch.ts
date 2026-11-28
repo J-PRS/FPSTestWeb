@@ -144,7 +144,10 @@ export class RoomSwitcher {
     // modifier owns the chassis, and a banked class pick can't land.
     const insta = room.mods.instagib === true;
     const igun = room.mods.igun === true;
-    const joined = room.players.addPlayer(playerId, room.nextTeam(), perk, insta ? 'light' : (igun ? 'medium' : armorClass));
+    let cls = armorClass;
+    if (insta) {cls = 'light';}
+    else if (igun) {cls = 'medium';}
+    const joined = room.players.addPlayer(playerId, room.nextTeam(), perk, cls);
     joined.name = name;
     if (transport) {joined.transport = transport;}
     if (pending) {

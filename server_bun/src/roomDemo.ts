@@ -184,7 +184,7 @@ export class RoomDemo {
 
   private projId(serverId: string): number {
     let id = this.projIds.get(serverId);
-    if (id === undefined) { id = this.nextProjId++ & 0xFF_FF; this.projIds.set(serverId, id); }
+    if (id === undefined) { id = this.nextProjId & 0xFF_FF; this.nextProjId += 1; this.projIds.set(serverId, id); }
     return id;
   }
 
@@ -299,7 +299,9 @@ export class RoomDemo {
       case 'flagUpdate': {
         for (const f of msg.flags) {
           const id = flagDemoId(f.team === 'alpha' ? 0 : 1);
-          const code = f.state === 'home' ? 0 : f.state === 'carried' ? 1 : 2;
+          let code = 2;
+          if (f.state === 'home') {code = 0;}
+          else if (f.state === 'carried') {code = 1;}
           if (this.flagLast.get(id) === code) {continue;}
           this.flagLast.set(id, code);
           this.targetEvents.push({

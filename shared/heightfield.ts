@@ -76,8 +76,8 @@ function chordCache(f: Heightfield): { span: number; cache: Float64Array } | nul
     const span = ws / CPU_STEP;
     if (Number.isInteger(span)) {
       const cache = new Float64Array(span * span);
-      for (let j = 0; j < span; j++) {
-        for (let i = 0; i < span; i++) {
+      for (let j = 0; j < span; j += 1) {
+        for (let i = 0; i < span; i += 1) {
           cache[j * span + i] = hmField(f, i * CPU_STEP, j * CPU_STEP);
         }
       }

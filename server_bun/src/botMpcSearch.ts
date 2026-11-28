@@ -59,6 +59,8 @@ function key(s: SimSnapshot['st'], e: number): number {
  *  with closing rate: pure proj rewards high-altitude states past the
  *  stand; pure closing kills descent lines. */
 function proj(field: Heightfield, px: number, pz: number, py: number, vx: number, vz: number, e0: number, B: BotVec): number {
+  // sqrt-of-squares over hypot: faster in this hot MPC loop + matches the sims' form.
+  // oxlint-disable-next-line unicorn/prefer-modern-math-apis
   let v = Math.max(6, Math.sqrt(vx * vx + vz * vz)), e = e0, time = 0, hPrev = py;
   const len = Math.hypot(B.x - px, B.z - pz) || 1;
   const steps = Math.min(20, Math.max(2, Math.ceil(len / 50)));
@@ -116,7 +118,7 @@ export function runSearch(surface: MoveSurface, field: Heightfield, job: MpcJob)
   let lastBest = -Infinity, stall = 0;
   const steps = Math.round(job.horizon / MPC_STEP_S);
   const B = job.tgt, {ec} = job;
-  for (let sIdx = 0; sIdx < steps; sIdx++) {
+  for (let sIdx = 0; sIdx < steps; sIdx += 1) {
     const next: number[] = [];
     for (const ni of frontier) {
       const n = arena[ni]!;
@@ -129,7 +131,7 @@ export function runSearch(surface: MoveSurface, field: Heightfield, job: MpcJob)
           scratch.setInput({ forward: 1, right: 0, jumpPressed: false, jumpHeld: false, skiHeld: true, jetHeld: jet });
           let hit = false;
           let imp = 0;
-          for (let t = 0; t < TICKS; t++) {
+          for (let t = 0; t < TICKS; t += 1) {
             scratch.update(1 / 60);
             if (scratch.landingImpact > imp) {imp = scratch.landingImpact;}
             const sp = scratch.state.pos;

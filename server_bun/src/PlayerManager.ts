@@ -275,7 +275,7 @@ export class PlayerManager {
   getActiveHumanCount(windowMs: number, now = wallNow()): number {
     let n = 0;
     for (const p of this.players.values()) {
-      if (!p.isBot && p.lastClaimAt !== undefined && now - p.lastClaimAt < windowMs) {n++;}
+      if (!p.isBot && p.lastClaimAt !== undefined && now - p.lastClaimAt < windowMs) {n += 1;}
     }
     return n;
   }

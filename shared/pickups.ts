@@ -43,8 +43,9 @@ export function tokenTier(val: number): (typeof TOKEN_DENOMS)[number] {
  *  near-minimal coin count. */
 export function decomposeTokens(n: number): number[] {
   const out: number[] = [];
+  let rem = n;
   for (const d of TOKEN_DENOMS) {
-    while (n >= d.val) { out.push(d.val); n -= d.val; }
+    while (rem >= d.val) { out.push(d.val); rem -= d.val; }
   }
   return out;
 }

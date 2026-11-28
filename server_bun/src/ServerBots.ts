@@ -545,7 +545,7 @@ export class ServerBots {
       const out = this.lastOut.get(id);
       const d = out?.dest ? Math.hypot(out.dest.x - p.position.x, out.dest.z - p.position.z) : 0;
       const sp = Math.hypot(p.velocity.x, p.velocity.y, p.velocity.z);
-      if (sp < 2 && (out?.move?.park || d < 2)) {parked++;}
+      if (sp < 2 && (out?.move?.park || d < 2)) {parked += 1;}
     }
     return { brains: this.brains.size, parked };
   }
@@ -878,11 +878,12 @@ hurtCount += 1;
           if (since === 0) {this.parkSince.set(id, now);}
           else if (now - since > 8000) {out.move.park = false;}
         } else {this.parkSince.delete(id);}
-        const cruise = out.dest === undefined && !out.move?.park
-          ? (sp > 8
+        let cruise = out.dest;
+        if (out.dest === undefined && !out.move?.park) {
+          cruise = sp > 8
             ? { x: p.position.x + p.velocity.x * 4, y: p.position.y, z: p.position.z + p.velocity.z * 4 }
-            : { x: p.position.x + Math.sin(p.rotation.yaw) * 100, y: p.position.y, z: p.position.z + Math.cos(p.rotation.yaw) * 100 })
-          : out.dest;
+            : { x: p.position.x + Math.sin(p.rotation.yaw) * 100, y: p.position.y, z: p.position.z + Math.cos(p.rotation.yaw) * 100 };
+        }
         const dd = cruise ? Math.hypot(cruise.x - p.position.x, cruise.z - p.position.z) : 0;
         const transit = cruise !== undefined && !out.move?.park
           && dd > 40 && dd < 150 && (this.foeNear.get(id) ?? 0) <= now;
@@ -987,7 +988,8 @@ p.lastSeq += 1; // tick stream keys staleness off seq
       // gone - charging sheep to a corpse-of-a-session just spams
       // maxed warns through the grace window.
       if (wallNow() - p.lastSeen > 2000) {continue;} // lastSeen is wall domain
-      if ((i++ & (ServerBots.METER_DIV - 1)) !== phase) {continue;}
+      const bucket = i; i += 1;
+      if ((bucket & (ServerBots.METER_DIV - 1)) !== phase) {continue;}
       const sh = this.room.moveSim.simState(id);
       const ground = Math.max(
         this.room.moveSim.structureTop(p.position.x, p.position.z),

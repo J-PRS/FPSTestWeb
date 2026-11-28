@@ -42,7 +42,7 @@ export class UdpLane {
     // child.exited resolves before Windows frees the datagram port, so
     // an instant bind reads EADDRINUSE. Give it a few beats, then let
     // the failure stand (a real squatter deserves the crash).
-    for (let attempt = 0; ; attempt++) {
+    for (let attempt = 0; ; attempt += 1) {
       try {
         this.sock = await Bun.udpSocket({
           port,
@@ -111,7 +111,8 @@ export class UdpLane {
     } else if (now >= c.reset) {
       c.n = 0; c.reset = now + 1000;
     }
-    if (++c.n > UdpLane.RX_BUDGET) {return;}
+    c.n += 1;
+    if (c.n > UdpLane.RX_BUDGET) {return;}
     // Token is the map key - a datagram that doesn't carry a live token
     // can't reach a session (bind tokens are 128-bit, issued per join).
     let hex = '';

@@ -21,7 +21,7 @@ export interface SweepHit {
 export function sweepHeightfield(f: Heightfield, ax: number, ay: number, az: number, bx: number, by: number, bz: number, step = 0.5): SweepHit | null {
   const dx = bx - ax, dy = by - ay, dz = bz - az;
   const len = dhypot3(dx, dy, dz);
-  if (len < 1e-9) return null;
+  if (len < 1e-9) {return null;}
   const n = Math.max(1, Math.ceil(len / step));
   let prevT = 0;
   let prevAbove = ay - hmHeight(f, ax, az) > 0;
@@ -35,7 +35,7 @@ export function sweepHeightfield(f: Heightfield, ax: number, ay: number, az: num
       for (let k = 0; k < 10; k += 1) {
         const mid = (lo + hi) / 2;
         const mx = ax + dx * mid, my = ay + dy * mid, mz = az + dz * mid;
-        if (my - hmHeight(f, mx, mz) > 0) lo = mid; else hi = mid;
+        if (my - hmHeight(f, mx, mz) > 0) {lo = mid;} else {hi = mid;}
       }
       return { x: ax + dx * hi, y: ay + dy * hi, z: az + dz * hi, t: hi };
     }
@@ -50,12 +50,12 @@ export function sweepHeightfield(f: Heightfield, ax: number, ay: number, az: num
 export function sweepVoxels(g: VoxelGrid, ax: number, ay: number, az: number, bx: number, by: number, bz: number): SweepHit | null {
   const dx = bx - ax, dy = by - ay, dz = bz - az;
   const len = dhypot3(dx, dy, dz);
-  if (len < 1e-9) return null;
+  if (len < 1e-9) {return null;}
   const ux = dx / len, uy = dy / len, uz = dz / len;
   const SCALE = 0.5;
   let traveled = 0;
   let prevD = sampleSdf(g, ax, ay, az);
-  if (prevD < 0) return { x: ax, y: ay, z: az, t: 0 }; // starts inside
+  if (prevD < 0) {return { x: ax, y: ay, z: az, t: 0 };} // starts inside
   const minStep = g.cell * 0.25;
   while (traveled < len) {
     const stepLen = Math.max(Math.abs(prevD) * SCALE, minStep);
@@ -67,7 +67,7 @@ export function sweepVoxels(g: VoxelGrid, ax: number, ay: number, az: number, bx
       let lo = traveled, hi = next;
       for (let k = 0; k < 10; k += 1) {
         const mid = (lo + hi) / 2;
-        if (sampleSdf(g, ax + ux * mid, ay + uy * mid, az + uz * mid) < 0) hi = mid; else lo = mid;
+        if (sampleSdf(g, ax + ux * mid, ay + uy * mid, az + uz * mid) < 0) {hi = mid;} else {lo = mid;}
       }
       return { x: ax + ux * hi, y: ay + uy * hi, z: az + uz * hi, t: hi / len };
     }

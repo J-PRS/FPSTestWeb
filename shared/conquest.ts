@@ -57,7 +57,9 @@ export interface ConquestNode extends NodeCell {
 /** Grid dimension for a map span: ~200-350m cells keeps nodes a ski hop
  *  apart - small arenas stay tense, big terrain stays navigable. */
 export function conquestN(span: number): number {
-  return span >= 1200 ? 5 : span >= 550 ? 4 : 3;
+  if (span >= 1200) {return 5;}
+  if (span >= 550) {return 4;}
+  return 3;
 }
 
 /** Cell centers across a span-wide square centered on the origin. */

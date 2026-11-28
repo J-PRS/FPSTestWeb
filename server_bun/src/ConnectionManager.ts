@@ -150,10 +150,10 @@ export class ConnectionManager {
     // (a playerHit arriving as a knock: the missing-damage class).
     // Copy only what needs retention; immediate ws.send consumes the
     // scratch synchronously and stays alloc-free.
-    if (isEvScratch(frame)) {frame = frame.slice();}
+    const retained = isEvScratch(frame) ? frame.slice() : frame;
     let q = this.outbox.get(pid);
     if (!q) {q = []; this.outbox.set(pid, q);}
-    q.push(frame);
+    q.push(retained);
   }
   /** Send-cost telemetry -- counts actual ws.send calls + elapsed inside
    *  flush so the per-call cost is measured, not guessed. Folded into

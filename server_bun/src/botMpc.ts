@@ -163,7 +163,8 @@ export class BotMpc {
         const abx = b.x - a.x, abz = b.z - a.z;
         const len2 = abx * abx + abz * abz || 1;
         let t = ((sh.pos.x - a.x) * abx + (sh.pos.z - a.z) * abz) / len2;
-        t = t < 0 ? 0 : t > 1 ? 1 : t;
+        if (t < 0) {t = 0;}
+        else if (t > 1) {t = 1;}
         const dx = sh.pos.x - (a.x + abx * t), dz = sh.pos.z - (a.z + abz * t);
         const d = dx * dx + dz * dz;
         if (d < track) {track = d;}
@@ -176,17 +177,20 @@ export class BotMpc {
     // Non-yielding host detector: pending jobs that never resolve mean
     // the event loop isn't pumping - switch this driver to sync solves
     // rather than leave cappers on the reactive stack forever.
-    if (pend && this.worker && ++this.stalledTicks > BotMpc.STALL_TICKS) {
-      this.worker.terminate();
-      this.worker = null;
-      this.pending.clear(); this.bySeq.clear();
+    if (pend && this.worker) {
+      this.stalledTicks += 1;
+      if (this.stalledTicks > BotMpc.STALL_TICKS) {
+        this.worker.terminate();
+        this.worker = null;
+        this.pending.clear(); this.bySeq.clear();
+      }
     }
 
     if (need) {
-      if (!run) {BotMpc.why.miss++;}
-      else if (stepI(run) >= run.plan.act.length) {BotMpc.why.exhausted++;}
-      else if (diverged) {BotMpc.why.diverged++;}
-      else {BotMpc.why.retargeted++;}
+      if (!run) {BotMpc.why.miss += 1;}
+      else if (stepI(run) >= run.plan.act.length) {BotMpc.why.exhausted += 1;}
+      else if (diverged) {BotMpc.why.diverged += 1;}
+      else {BotMpc.why.retargeted += 1;}
       // One deep solve when the run-in window opens - the dive plan it
       // finds is held, not re-rolled every second.
       const inside = Math.hypot(tgt.x - sh.pos.x, tgt.z - sh.pos.z) < DEEP_M;
@@ -204,7 +208,8 @@ export class BotMpc {
           horizon: deep ? DEEP_HORIZON : TRANSIT_HORIZON,
           deep,
         };
-        const seq = ++this.seq;
+        this.seq += 1;
+        const { seq } = this;
         const wk = this.ensureWorker();
         if (wk) {
           this.pending.set(id, { seq, tgt: job.tgt, deep });

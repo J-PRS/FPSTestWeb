@@ -1,3 +1,8 @@
+/* oxlint-disable unicorn/prefer-modern-math-apis --
+ * Math.hypot is NOT correctly-rounded and differs across engines in the
+ * last ulp; Math.sqrt(x*x + y*y) is IEEE-exact everywhere. This library
+ * exists for bit-exact cross-engine sim determinism (JSC server vs V8
+ * client), so the sqrt form is the correct one here, not a legacy habit. */
 /** Deterministic math for cross-engine replayed sims.
  *
  *  WHY: ECMAScript leaves Math.sin/cos/atan2/... implementation-defined -
@@ -57,7 +62,7 @@ function reduce(x: number): { r: number; k: number } {
 }
 
 export function dsin(x: number): number {
-  if (x !== x) {return x;}
+  if (Number.isNaN(x)) {return x;}
   const { r, k } = reduce(x);
   switch (((k % 4) + 4) % 4) {
     case 0: { return sinSmall(r);
@@ -72,7 +77,7 @@ export function dsin(x: number): number {
 }
 
 export function dcos(x: number): number {
-  if (x !== x) {return x;}
+  if (Number.isNaN(x)) {return x;}
   const { r, k } = reduce(x);
   switch (((k % 4) + 4) % 4) {
     case 0: { return cosSmall(r);
@@ -107,7 +112,7 @@ const HALF_PI = PIO2_HI + PIO2_LO;
 const QUARTER_PI = HALF_PI / 2;
 
 export function datan(x: number): number {
-  if (x !== x) {return x;}
+  if (Number.isNaN(x)) {return x;}
   const ax = x < 0 ? -x : x;
   if (ax > 1) {
     const v = HALF_PI - atanUnit(1 / ax);
@@ -125,12 +130,15 @@ export function datan(x: number): number {
 
 export function datan2(y: number, x: number): number {
   // fdlibm casing: degenerate inputs first, then |y/x| through atanUnit.
-  if (x !== x || y !== y) {return x + y;} // NaN propagates like Math.atan2
+  if (Number.isNaN(x) || Number.isNaN(y)) {return x + y;} // NaN propagates like Math.atan2
   if (x === 0) {
     if (y === 0) {return y;} // ±0 preserved
     return y < 0 ? -HALF_PI : HALF_PI;
   }
-  if (y === 0) {return x < 0 ? (1 / y < 0 ? -PI : PI) : y;}
+  if (y === 0) {
+    if (x >= 0) {return y;}
+    return 1 / y < 0 ? -PI : PI;
+  }
   const ax = x < 0 ? -x : x;
   const ay = y < 0 ? -y : y;
   // Both arguments to atanUnit stay ≤ 1 - fold the |y|>|x| half-plane

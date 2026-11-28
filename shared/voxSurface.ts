@@ -51,7 +51,7 @@ export class VoxelMoveSurface implements MoveSurface {
    * floor; the heightfield worlds answer -inf outside, here the floor plane
    * is solid so there's always an answer. */
   getHeight(x: number, z: number, maxTop?: number): number {
-    const g = this.g;
+    const { g } = this;
     const top = Math.min(maxTop ?? Infinity, g.oy + (g.ny - 1) * g.cell);
     const bottom = g.oy;
     const step = g.cell * 0.5;
@@ -64,7 +64,7 @@ export class VoxelMoveSurface implements MoveSurface {
         let hi = prevY, lo = y;
         for (let i = 0; i < 8; i += 1) {
           const mid = (hi + lo) / 2;
-          if (sampleSdf(g, x, mid, z) < 0) lo = mid; else hi = mid;
+          if (sampleSdf(g, x, mid, z) < 0) {lo = mid;} else {hi = mid;}
         }
         return hi;
       }
@@ -89,7 +89,7 @@ export class VoxelMoveSurface implements MoveSurface {
   resolveBody(s: MoveState, height: number): void {
     // pos.y IS the eye; feet are pos.y - height. the capsule is inflated by
     // its radius: sdf is ≈distance-to-surface so penetration is r - v
-    const g = this.g;
+    const { g } = this;
     const r = 0.45;
     const n = { x: 0, y: 0, z: 0 };
     for (let iter = 0; iter < 4; iter += 1) {
@@ -99,7 +99,7 @@ export class VoxelMoveSurface implements MoveSurface {
         const v = sampleSdf(g, s.pos.x, s.pos.y + off, s.pos.z);
         if (v < worst) { worst = v; hitY = s.pos.y + off; }
       }
-      if (worst >= r) return;
+      if (worst >= r) {return;}
       gradSdf(g, s.pos.x, hitY, s.pos.z, n);
       const len = dhypot3(n.x, n.y, n.z);
       if (len < 1e-6) { s.pos.y += (r - worst) + 0.02; continue; } // degenerate: straight up

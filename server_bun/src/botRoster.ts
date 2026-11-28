@@ -76,7 +76,11 @@ export class BotRoster {
       const wildcard = botRand() < 0.125;
       const insta = this.room.mods.instagib === true;
       const loadout = this.rollLoadout(insta, wildcard, kitIdx);
-      this.alts.set(id, insta ? {} : (wildcard ? WILDCARD_SLOTS : (BOT_ALT_SLOTS[kitIdx] ?? {})));
+      let altSlots: Partial<Record<LoadoutSlot, WeaponType[]>>;
+      if (insta) {altSlots = {};}
+      else if (wildcard) {altSlots = WILDCARD_SLOTS;}
+      else {altSlots = BOT_ALT_SLOTS[kitIdx] ?? {};}
+      this.alts.set(id, altSlots);
       // Kit picks the body, then the squad's weighted fill picks the
       // job - plated/mortar kits anchor heavy, featherjets flies light,
       // everything else runs medium until rebalance assigns a role.
@@ -93,9 +97,9 @@ export class BotRoster {
       // Q-skill: a per-class pool so lights favor mobility teleports,
       // heavies favor the dive/endurance - a seat without a declared
       // skill has nothing legal to press at all.
-      p.skill = cls === 'light' ? (botRand() < 0.6 ? 'blink' : 'dash')
-        : cls === 'heavy' ? (botRand() < 0.5 ? 'slam' : 'medkit')
-        : (['dash', 'bounce', 'warp', 'shield'] as const)[Math.floor(botRand() * 4)]!;
+      if (cls === 'light') {p.skill = botRand() < 0.6 ? 'blink' : 'dash';}
+      else if (cls === 'heavy') {p.skill = botRand() < 0.5 ? 'slam' : 'medkit';}
+      else {p.skill = (['dash', 'bounce', 'warp', 'shield'] as const)[Math.floor(botRand() * 4)]!;}
       if (isSuper(id)) {p.health = 400;} // superbot tanks a beating
       p.lastSeen = wallNow();
       this.room.assignTeam(p);

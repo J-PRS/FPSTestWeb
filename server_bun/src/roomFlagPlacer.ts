@@ -193,7 +193,8 @@ export class FlagPlacer {
   private static readonly MIN_STAND_SEP = 500;
 
   private seatAuto(raw: { alpha: Vec3like; bravo: Vec3like }): { alpha: Vec3; bravo: Vec3 } {
-    const dx = raw.bravo.x - raw.alpha.x, dz = raw.bravo.z - raw.alpha.z;
+    let pair = raw;
+    const dx = pair.bravo.x - pair.alpha.x, dz = pair.bravo.z - pair.alpha.z;
     const d = Math.hypot(dx, dz);
     if (d < FlagPlacer.MIN_STAND_SEP) {
       // Push the pair apart along its own segment until the run is a
@@ -202,12 +203,12 @@ export class FlagPlacer {
       const cx = (raw.alpha.x + raw.bravo.x) / 2, cz = (raw.alpha.z + raw.bravo.z) / 2;
       const ux = d > 1e-3 ? dx / d : 1, uz = d > 1e-3 ? dz / d : 0;
       const half = FlagPlacer.MIN_STAND_SEP / 2;
-      raw = {
+      pair = {
         alpha: { x: cx - ux * half, y: 0, z: cz - uz * half },
         bravo: { x: cx + ux * half, y: 0, z: cz + uz * half },
       };
     }
-    const snapped = this.snapFlagBases(raw);
+    const snapped = this.snapFlagBases(pair);
     this.syncAutoSpawns?.(this.autoSpawnRings(snapped));
     return snapped;
   }

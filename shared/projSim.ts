@@ -62,9 +62,10 @@ export function segCapsuleDist(a: Vec3, b: Vec3, cx: number, cy0: number, cy1: n
   // t = (s·L·aby - d·ab)/ab² and s·L = ey + aby·t; solve jointly, then
   // clamp t and re-derive s (the axis endpoint nearest Q(t)).
   const denom = ab2 - aby * aby;
-  let t = ab2 > 1e-12
-    ? (denom > 1e-12 ? (aby * ey - dDotB) / denom : -dDotB / ab2)
-    : 0;
+  let t = 0;
+  if (ab2 > 1e-12) {
+    t = denom > 1e-12 ? (aby * ey - dDotB) / denom : -dDotB / ab2;
+  }
   t = Math.max(0, Math.min(1, t));
   const s = Math.max(0, Math.min(1, (ey + aby * t) / L));
   const px = a.x + abx * t - cx;

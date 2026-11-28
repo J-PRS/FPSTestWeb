@@ -504,11 +504,14 @@ export class BlastRunner {
     const eff = impulseMag / m;
     // aim: a unit vector - the rope dart flies AT its anchor, so the dv
     // keeps the vertical component and skips the up-pop entirely.
-    const dv: Vec3 = aim
-      ? { x: aim.x * eff, y: aim.y * eff, z: aim.z * eff }
-      : pull
-        ? { x: -(offset.x / dist) * eff, y: 0.3 * eff, z: -(offset.z / dist) * eff }
-        : { x: (offset.x / dist) * eff, y: 0.5 * eff, z: (offset.z / dist) * eff };
+    let dv: Vec3;
+    if (aim) {
+      dv = { x: aim.x * eff, y: aim.y * eff, z: aim.z * eff };
+    } else if (pull) {
+      dv = { x: -(offset.x / dist) * eff, y: 0.3 * eff, z: -(offset.z / dist) * eff };
+    } else {
+      dv = { x: (offset.x / dist) * eff, y: 0.5 * eff, z: (offset.z / dist) * eff };
+    }
     target.velocity.x += dv.x;
     target.velocity.y += dv.y;
     target.velocity.z += dv.z;

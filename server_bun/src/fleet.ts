@@ -288,7 +288,7 @@ Bun.serve({
       dir.sweep(now);
       let players = 0, workersUp = 0;
       for (const w of dir.workers.values()) {
-        if (w.up) {workersUp++; players += w.ccu;}
+        if (w.up) {workersUp += 1; players += w.ccu;}
       }
       let build: string | null = null;
       try { build = (await Bun.file(join(import.meta.dir, '..', 'build.txt')).text()).trim(); } catch { /* no stamp */ }

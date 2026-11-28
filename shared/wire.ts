@@ -1,3 +1,10 @@
+/* oxlint-disable no-plusplus, no-useless-assignment -- byte-codec cursor idiom: u8[o++] = x /
+ * d.getUint8(o++) is one dense line per byte field - what makes the codec
+ * verifiable against the format table. Roundtrip-pinned by wire tests.
+ * The useless-assignment waive is the same shape: every field line ends
+ * with its width step (o += N) so the layout table stays uniform - the
+ * final step is dead only until the next field lands. */
+
 /**
  * Binary wire codec for the hot path (position up, tickUpdate down).
  *
@@ -996,7 +1003,7 @@ const EV_SLOT = 256;
 const evBuf = new ArrayBuffer(EV_SLOTS * EV_SLOT);
 const evDv = new DataView(evBuf);
 const evViews: Uint8Array[] = [];
-for (let i = 0; i < EV_SLOTS; i++) {evViews.push(new Uint8Array(evBuf, i * EV_SLOT, EV_SLOT));}
+for (let i = 0; i < EV_SLOTS; i += 1) {evViews.push(new Uint8Array(evBuf, i * EV_SLOT, EV_SLOT));}
 let evAt = 0;
 
 export function evScratch(len: number): { u8: Uint8Array; dv: DataView } {

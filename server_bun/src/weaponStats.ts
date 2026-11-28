@@ -94,7 +94,13 @@ const speedBin = (v: { x: number; y: number; z: number } | null): string => {
   return s >= 150 ? '150+' : String(Math.floor(s / SPEED_BIN) * SPEED_BIN);
 };
 
-const distBand = (dist: number): string => (dist < 10 ? '<10' : dist < 25 ? '10-25' : dist < 60 ? '25-60' : dist < 120 ? '60-120' : '120+');
+const distBand = (dist: number): string => {
+  if (dist < 10) {return '<10';}
+  if (dist < 25) {return '10-25';}
+  if (dist < 60) {return '25-60';}
+  if (dist < 120) {return '60-120';}
+  return '120+';
+};
 
 const FLUSH_MS = 60_000;
 

@@ -53,13 +53,14 @@ export class BotSlew {
   }
 
   private axis(dt: number, cur: number, err: number, v: number, om: number, z: number, pursuit: number): [number, number] {
-    if (Math.abs(err) < DEAD_RAD && Math.abs(v) < 0.5) {
-      v *= Math.max(0, 1 - 14 * dt); // deadzone: kill residual drift
-      return [cur + v * dt, v];
+    let vel = v;
+    if (Math.abs(err) < DEAD_RAD && Math.abs(vel) < 0.5) {
+      vel *= Math.max(0, 1 - 14 * dt); // deadzone: kill residual drift
+      return [cur + vel * dt, vel];
     }
-    v += (om * om * err - 2 * z * om * v) * dt;
-    v = Math.max(-pursuit, Math.min(pursuit, v));
-    return [cur + v * dt, v];
+    vel += (om * om * err - 2 * z * om * vel) * dt;
+    vel = Math.max(-pursuit, Math.min(pursuit, vel));
+    return [cur + vel * dt, vel];
   }
 
   /** One frame of facing. wantYaw/wantPitch = the heading the host chose

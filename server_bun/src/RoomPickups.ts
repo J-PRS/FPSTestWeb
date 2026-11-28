@@ -160,7 +160,7 @@ export class RoomPickups {
       const a = this.prevPos.get(pl.id) ?? pl.position;
       const b = pl.position;
       const abx = b.x - a.x, aby = b.y - a.y, abz = b.z - a.z;
-      const half = Math.sqrt(abx * abx + aby * aby + abz * abz) / 2;
+      const half = Math.hypot(abx, aby, abz) / 2;
       segs.push({ pl, ax: a.x, ay: a.y, az: a.z, abx, aby, abz,
         len2: abx * abx + aby * aby + abz * abz,
         mx: a.x + abx / 2, my: a.y + aby / 2, mz: a.z + abz / 2,
@@ -224,7 +224,7 @@ export class RoomPickups {
       if (p.armT > 0) { p.armT -= dt; continue; } // still flying - no grabs
       if (!grabNow) {continue;}
       for (const s of segs) {
-        const pl = s.pl;
+        const { pl } = s;
         if (p.lockUntil && pl.team === p.lockTeam && grabNowS < p.lockUntil) {continue;}
         // Score pickups (gems/tags/tokens) only exist in team modes;
         // powerups are grab-able by anyone alive in any mode.

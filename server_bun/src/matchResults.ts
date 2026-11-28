@@ -77,6 +77,12 @@ export function collectServerResult(host: ResultsHost, reason: string, opts: { w
       skill: opts.skillOf?.(p.id), econ: opts.econOf?.(p.id), loco: opts.locoOf?.(p.id),
     });
   }
+  let scoresOut: Record<string, number> | undefined;
+  if (host.scores === undefined) {
+    scoresOut = host.ffaScores ? Object.fromEntries(host.ffaScores) as Record<string, number> : undefined;
+  } else {
+    scoresOut = Object.assign({}, host.scores) as Record<string, number>;
+  }
   return {
     kind: 'server', room: host.name, mode: host.mode,
     map: host.spec?.name ?? host.mapSrc,
@@ -86,8 +92,7 @@ export function collectServerResult(host: ResultsHost, reason: string, opts: { w
     winner: opts.winner, demo: opts.demo,
     killsByWeapon: host.killsByWeapon ? Object.fromEntries([...host.killsByWeapon].map(([k, v]): [string, number] => [`w${k}`, v])) : undefined,
     deathsByCause: host.deathsByCause ? Object.fromEntries(host.deathsByCause) : undefined,
-    scores: host.scores === undefined ? (host.ffaScores ? Object.fromEntries(host.ffaScores) : undefined)
-      : Object.assign({}, host.scores) as Record<string, number>,
+    scores: scoresOut,
     players,
   };
 }
