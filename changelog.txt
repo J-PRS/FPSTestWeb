@@ -1,3 +1,15 @@
+2026-11-28  wrapAngleDelta degenerate spin - slow-burn session degradation killed
+wrapAngleDelta used iterative while-loops; face() integrates yaw without
+wrapping, so after minutes of play yaw deltas reached hundreds of radians
+and the loop spun once per turn per call - measured 17.5% of a throttled
+client CPU profile (2614/13411 samples), worsening linearly with session
+age, hitting server bot steering identically. Constant-time % + one
+branch, exact same (-pi, pi] contract (5/5 tests + 200k-input property
+check). Lesson: any iterative normalization is a degenerate-cost time
+bomb when its input accumulates unbounded - audit callers for whether
+outputs re-enter as inputs. Also verified: glitch canary cadence fix
+quartered applyBoneTransform exactly as predicted (4.8% -> 1.2%).
+
 2026-11-28  weapon draw-call consolidation - the combat-frame floor broken
 The expensive multi-material meshes (7-46 draw calls EACH, doubled by
 shadows) were baked hand weapons: mergeGeometries(useGroups) kept one
