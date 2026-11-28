@@ -117,6 +117,29 @@ export class BotMoves {
    *  arriving at 25+ m/s can't turn inside it - soaks show whole seconds
    *  spent lapping the pole at 4-9m radius (katabatic). Returns the
    *  brake/crawl move when the detector is engaged, null to fall through. */
+  /** Orbit-window bookkeeping: each grabOrbitS window must close
+   *  grabOrbitMinGain toward the pole or the brake fires. */
+  private trackOrbitWindow(dt: number): void {
+    this.odT += dt;
+    if (this.odT >= T.moves.grabOrbitS) {
+      // A window that didn't set a NEW best by minGain is a lap -
+      // equal-best dips don't count: they re-attest the same line.
+      if (this.odWindowBest - this.odBest < T.moves.grabOrbitMinGain) {this.brakeNow = true;}
+      this.odWindowBest = this.odBest; this.odT = 0;
+    }
+  }
+
+  /** Crawl-mode mount: bank energy parked when the tank can't afford
+   *  the lip, else hop/walk in with jets only below the deck. */
+  private crawlMount(ctx: BrainCtx, pos: BotVec, od: number, spd0: number, rise: number, dyAbove: number): BrainOut['move'] {
+    const mountFloor = dyAbove < -20 && ctx.running ? T.moves.breathHold : T.moves.mountE;
+    if (rise > T.moves.stepJetRise && ctx.energy !== undefined && ctx.energy < mountFloor) {
+      this.mountWait = true;
+      return { ski: false, jet: false, jump: false, park: true };
+    }
+    return { ski: false, jet: pos.y - (ctx.objective?.y ?? -Infinity) <= 6, jump: od > T.moves.crawlHopGd && (spd0 < 1 || rise > T.moves.stepRise) };
+  }
+
   private grabOrbit(dt: number, ctx: BrainCtx, pos: BotVec, spd0: number, rise: number, lap: { od: number; dyAbove: number; watchGd: number; belowFlag: boolean }): BrainOut['move'] | null {
     const { od, dyAbove, watchGd, belowFlag } = lap;
     if (ctx.runner && (!ctx.running || belowFlag) && !ctx.posted && ctx.objective && od < watchGd) {
@@ -127,15 +150,7 @@ export class BotMoves {
       // laps), while a clean fly-through at 20m/s closes >5m/s easily.
       // Skipped while crawling: walk-speed closure is slower than the
       // window gain by design, and re-arming it would thrash park/walk.
-      if (!this.crawl) {
-        this.odT += dt;
-        if (this.odT >= T.moves.grabOrbitS) {
-          // A window that didn't set a NEW best by minGain is a lap -
-          // equal-best dips don't count: they re-attest the same line.
-          if (this.odWindowBest - this.odBest < T.moves.grabOrbitMinGain) {this.brakeNow = true;}
-          this.odWindowBest = this.odBest; this.odT = 0;
-        }
-      }
+      if (!this.crawl) {this.trackOrbitWindow(dt);}
       if (this.brakeNow) {
         if (spd0 > 1.5) {return { ski: false, jet: false, jump: false, park: true };}
         // Parked to a stop: switch to crawl - keep the walk key and
@@ -164,12 +179,7 @@ export class BotMoves {
         // runner stays on mountE - the deep-orbit sputter veto can't
         // bank 38 while the approach leg keeps spending (peaks grabber:
         // en oscillated 2-32 for 240s, mountCommit never fired).
-        const mountFloor = dyAbove < -20 && ctx.running ? T.moves.breathHold : T.moves.mountE;
-        if (rise > T.moves.stepJetRise && ctx.energy !== undefined && ctx.energy < mountFloor) {
-          this.mountWait = true;
-          return { ski: false, jet: false, jump: false, park: true };
-        }
-        return { ski: false, jet: pos.y - (ctx.objective?.y ?? -Infinity) <= 6, jump: od > T.moves.crawlHopGd && (spd0 < 1 || rise > T.moves.stepRise) };
+        return this.crawlMount(ctx, pos, od, spd0, rise, dyAbove);
       }
     // Hysteresis: the brake/crawl state resets only past the release
     // radius - an orbit swinging 35-80m out used to wipe the whole
@@ -558,11 +568,7 @@ export class BotMoves {
     // Burn-while-fast: past jetMaxFwdAccel the jet's forward share drops
     // out and the burn is pure lift - a recon lit at walking pace pays
     // the same 15E/s for a hover that converts to nothing (chaos _chaos3).
-    if (this.reconT <= 0 && this.jetHold <= 0 && this.glideT <= 0 && !ctx.posted && ctx.runner !== true && ctx.wave !== true
-        && ctx.running !== true && !s.airborne && !this.perched && s.tanked && s.rise > -T.moves.boostRise
-        && s.speed > T.moves.reconMinSpeed
-        && (ctx.energy === undefined || ctx.energy > T.moves.reconMinE)
-        && pos.y - s.g0 < T.moves.reconAglMax * (1 + (ctx.airLove ?? 0))) {
+    if (this.wantRecon(ctx, pos, s)) {
       // airLove: climb sooner (shorter cooldown), burn longer, allow a
       // taller self-ceiling - the 50%HA chill style as one appetite dial.
       this.reconT = (T.moves.reconPeriod * (0.6 + botRand() * 0.8)) / (1 + (ctx.airLove ?? 0) * 2);
@@ -570,6 +576,23 @@ export class BotMoves {
       this.reconHoldT = T.moves.reconBurn * (1 + (ctx.airLove ?? 0));
       this.jetWhy = 'recon';
     }
+  }
+
+  /** Role vetoes for the recon burn: posted defenders, runners, wave
+   *  players and carriers all have better uses for the tank. */
+  private reconRoleOk(ctx: BrainCtx): boolean {
+    return !ctx.posted && ctx.runner !== true && ctx.wave !== true && ctx.running !== true;
+  }
+
+  /** The recon-burn gate: airborne/busy/role vetoes, tank floor, speed
+   *  floor, and a ceiling scaled by airLove - all the reasons NOT to
+   *  light a recon burn in one predicate. */
+  private wantRecon(ctx: BrainCtx, pos: BotVec, s: { g0: number; rise: number; airborne: boolean; tanked: boolean; speed: number }): boolean {
+    return this.reconT <= 0 && this.jetHold <= 0 && this.glideT <= 0 && this.reconRoleOk(ctx)
+        && !s.airborne && !this.perched && s.tanked && s.rise > -T.moves.boostRise
+        && s.speed > T.moves.reconMinSpeed
+        && (ctx.energy === undefined || ctx.energy > T.moves.reconMinE)
+        && pos.y - s.g0 < T.moves.reconAglMax * (1 + (ctx.airLove ?? 0));
   }
 
   /** True when the ground ~12m along the direction of travel falls away

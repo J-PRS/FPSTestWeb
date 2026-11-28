@@ -58,7 +58,8 @@ function key(s: SimSnapshot['st'], e: number): number {
 /** Projected arrival speed at the stand - the beam's currency. Blend
  *  with closing rate: pure proj rewards high-altitude states past the
  *  stand; pure closing kills descent lines. */
-function proj(field: Heightfield, px: number, pz: number, py: number, vx: number, vz: number, e0: number, B: BotVec): number {
+function proj(field: Heightfield, st: SimSnapshot['st'], e0: number, B: BotVec): number {
+  const px = st.pos.x, pz = st.pos.z, py = st.pos.y, vx = st.vel.x, vz = st.vel.z;
   // sqrt-of-squares over hypot: faster in this hot MPC loop + matches the sims' form.
   // oxlint-disable-next-line unicorn/prefer-modern-math-apis
   let v = Math.max(6, Math.sqrt(vx * vx + vz * vz)), e = e0, time = 0, hPrev = py;
@@ -75,6 +76,64 @@ function proj(field: Heightfield, px: number, pz: number, py: number, vx: number
   }
   const vClose = ((B.x - px) * vx + (B.z - pz) * vz) / len;
   return (v - time * 0.1) + vClose * 0.5;
+}
+
+/** TICKS of scratch-sim rollout for one child: worst landing impact
+ *  plus the goal-proximity hit test. */
+function rollChild(scratch: MoveSim, B: BotVec): { hit: boolean; imp: number } {
+  let hit = false;
+  let imp = 0;
+  for (let t = 0; t < TICKS; t += 1) {
+    scratch.update(1 / 60);
+    if (scratch.landingImpact > imp) {imp = scratch.landingImpact;}
+    const sp = scratch.state.pos;
+    // Squared test, not Math.hypot: this runs 9x per child
+    // (~500k times a search) and hypot's overflow-safe scaling
+    // costs several times a multiply - it was 3.7% of the whole
+    // process profile. Same comparison, no root.
+    const dx = B.x - sp.x, dz = B.z - sp.z;
+    if (dx * dx + dz * dz <= 36 && Math.abs(sp.y - B.y) <= 6) {hit = true; break;}
+  }
+  return { hit, imp };
+}
+
+interface ExpandEnv { added: number[]; hitIdx: number }
+
+/** One node's fan: every dyaw x jet pairing gets TICKS of scratch-sim
+ *  rollout, deduped on the quantized state key, priced on proj. */
+interface SearchEnv {
+  arena: Node[]; scratch: MoveSim; field: Heightfield; job: MpcJob; B: BotVec; ec: MpcEcon;
+  cold: (s: SimSnapshot) => void; descentJet: (st: SimSnapshot['st']) => boolean; seen: Set<number>;
+}
+function expandNode(n: Node, ni: number, env: SearchEnv): ExpandEnv {
+  const { arena, scratch, field, job, B, ec, cold, descentJet, seen } = env;
+  const out: ExpandEnv = { added: [], hitIdx: -1 };
+  for (const dOff of DYAWS) {
+    for (const jet of [false, true]) {
+      if (jet && n.e < ec.elock) {continue;}
+      if (jet && job.banDescentJet && descentJet(n.snap.st)) {continue;}
+      cold(n.snap);
+      scratch.state.yaw += dOff;
+      scratch.setInput({ forward: 1, right: 0, jumpPressed: false, jumpHeld: false, skiHeld: true, jetHeld: jet });
+      const { hit, imp } = rollChild(scratch, B);
+      const e = Math.min(ec.emax, n.e + (jet ? -ec.drain * MPC_STEP_S : ec.regen * MPC_STEP_S));
+      const s = scratch.state;
+      const child: Node = {
+        snap: scratch.snapshot(), e, parent: ni, act: { yaw: s.yaw, jet },
+        sample: { x: s.pos.x, z: s.pos.z, y: s.pos.y },
+        dmg: n.dmg + Math.max(0, imp - MOVEMENT_CONFIG.fallDamageMinSpeed) * MOVEMENT_CONFIG.fallDamageScale,
+        proj: -Infinity,
+      };
+      arena.push(child);
+      if (hit) {out.hitIdx = arena.length - 1; return out;}
+      const k = key(child.snap.st, e);
+      if (seen.has(k)) {continue;}
+      seen.add(k);
+      child.proj = proj(field, s, e, B) - (child.dmg > IMPACT_DEATH ? IMPACT_DEATH_K : 0);
+      out.added.push(arena.length - 1);
+    }
+  }
+  return out;
 }
 
 export function runSearch(surface: MoveSurface, field: Heightfield, job: MpcJob): MpcPlan {
@@ -112,53 +171,18 @@ export function runSearch(surface: MoveSurface, field: Heightfield, job: MpcJob)
       - hmHeight(field, st.pos.x + (st.vel.x / sp) * 12, st.pos.z + (st.vel.z / sp) * 12);
     return drop > 0.24;
   };
+  const env: SearchEnv = { arena, scratch, field, job, B: job.tgt, ec: job.ec, cold, descentJet, seen: new Set([key(arena[0]!.snap.st, job.e0)]) };
   let frontier = [0];
-  const seen = new Set([key(arena[0]!.snap.st, job.e0)]);
   let bestIdx = -1;
   let lastBest = -Infinity, stall = 0;
   const steps = Math.round(job.horizon / MPC_STEP_S);
-  const B = job.tgt, {ec} = job;
   for (let sIdx = 0; sIdx < steps; sIdx += 1) {
     const next: number[] = [];
     for (const ni of frontier) {
       const n = arena[ni]!;
-      for (const dOff of DYAWS) {
-        for (const jet of [false, true]) {
-          if (jet && n.e < ec.elock) {continue;}
-          if (jet && job.banDescentJet && descentJet(n.snap.st)) {continue;}
-          cold(n.snap);
-          scratch.state.yaw += dOff;
-          scratch.setInput({ forward: 1, right: 0, jumpPressed: false, jumpHeld: false, skiHeld: true, jetHeld: jet });
-          let hit = false;
-          let imp = 0;
-          for (let t = 0; t < TICKS; t += 1) {
-            scratch.update(1 / 60);
-            if (scratch.landingImpact > imp) {imp = scratch.landingImpact;}
-            const sp = scratch.state.pos;
-            // Squared test, not Math.hypot: this runs 9x per child
-            // (~500k times a search) and hypot's overflow-safe scaling
-            // costs several times a multiply - it was 3.7% of the whole
-            // process profile. Same comparison, no root.
-            const dx = B.x - sp.x, dz = B.z - sp.z;
-            if (dx * dx + dz * dz <= 36 && Math.abs(sp.y - B.y) <= 6) {hit = true; break;}
-          }
-          const e = Math.min(ec.emax, n.e + (jet ? -ec.drain * MPC_STEP_S : ec.regen * MPC_STEP_S));
-          const s = scratch.state;
-          const child: Node = {
-            snap: scratch.snapshot(), e, parent: ni, act: { yaw: s.yaw, jet },
-            sample: { x: s.pos.x, z: s.pos.z, y: s.pos.y },
-            dmg: n.dmg + Math.max(0, imp - MOVEMENT_CONFIG.fallDamageMinSpeed) * MOVEMENT_CONFIG.fallDamageScale,
-            proj: -Infinity,
-          };
-          arena.push(child);
-          if (hit) {return unwind(arena, arena.length - 1, true);}
-          const k = key(child.snap.st, e);
-          if (seen.has(k)) {continue;}
-          seen.add(k);
-          child.proj = proj(field, s.pos.x, s.pos.z, s.pos.y, s.vel.x, s.vel.z, e, B) - (child.dmg > IMPACT_DEATH ? IMPACT_DEATH_K : 0);
-          next.push(arena.length - 1);
-        }
-      }
+      const r = expandNode(n, ni, env);
+      if (r.hitIdx >= 0) {return unwind(arena, r.hitIdx, true);}
+      next.push(...r.added);
     }
     if (next.length > job.beamW) {
       next.sort((a, b) => arena[b]!.proj - arena[a]!.proj);
