@@ -1009,3 +1009,20 @@ comparable). The original comment's clock-bias warning was legitimate. The
 age/clock system has BOTH a systematic component (unfixed) and noise that
 punishes naive adoption. Proper fix needs the clock-noise decomposition first.
 Patch reverted, backup restored.
+
+## 2026-11-30 PROD END-TO-END VERIFICATION of the join-hitch fix (stamp 1795986260)
+Same 4x-throttle prod probe as the pre-fix baseline, 150s combat observation:
+- Pre-fix: LOW FPS dumps repeating every ~10s all session; w:player spikes
+  29-127ms; w:frame to 191ms.
+- Post-fix: exactly ONE low-fps dump in 150s, confined to the boot window
+  (post-veil worst 651ms@0.7s - cold first-variant pipeline + compile batch).
+  Steady-state end-of-probe: frame=14.7ms avg, worst frame 43.4ms with
+  player worst 4.2ms, proj worst 2.7ms. VERIFIED IN PRODUCTION.
+Remaining boot-window cost is the cold FIRST-variant pipeline + shader compile
+batches - the veil absorbs most but some escapes (651ms@0.7s post-veil).
+THAT is now the top hitch target: boot-window cold-variant cost.
+
+Also committed: wireIn zero-age drop fix (7356f844, UNDEPLOYED - binary spawn
+echoes no longer lose exact zero ages). Hit-reg loopback forensics complete:
+parity clean at low latency; systemic shell divergence documented with failed
+experiment verdict; clock-noise decomposition is the research-grade next step.
