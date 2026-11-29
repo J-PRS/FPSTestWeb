@@ -63,6 +63,14 @@ function classAnims(loader: ReturnType<typeof mkGltfLoader>): Promise<THREE.Anim
   return _classAnimsP;
 }
 
+/** Join-pipeline time-slicing: the setup chain is variant-setup work that
+ *  used to run synchronously in one frame (measured 60-110ms at 4x CPU
+ *  throttle - the 'constant hitches' of busy matches, since joins are
+ *  constant). The model only enters the scene in finishLoad, so
+ *  intermediate states are invisible and the chain can yield between
+ *  stages - cost spreads across frames instead of spiking one. */
+const yieldFrame = (): Promise<void> => new Promise((r): void => { setTimeout(r, 0); });
+
 const _atlasGeoCache = new Map<string, THREE.BufferGeometry>();
 const _atlasPrefetch = new Map<string, Promise<THREE.BufferGeometry | null>>();
 /** Build-time atlas bake (modeldump/bake_atlas): a shipped
@@ -373,7 +381,7 @@ export class PlayerModel {
           // the per-model CLONE (mutating the shared clip would poison
           // every other variant's rename).
           const renameRoot = gltf.animations.length === 0 && this.variant !== 'scout';
-          this.onModelLoaded({ scene, animations: clips.map((c): THREE.AnimationClip => {
+          await this.onModelLoaded({ scene, animations: clips.map((c): THREE.AnimationClip => {
             const cl = c.clone();
             if (renameRoot) {
               for (const t of cl.tracks) {
@@ -424,8 +432,9 @@ export class PlayerModel {
     });
   }
 
-  private onModelLoaded(gltf: { scene: THREE.Group; animations: THREE.AnimationClip[] }, mann: boolean, knight: boolean): void {
+  private async onModelLoaded(gltf: { scene: THREE.Group; animations: THREE.AnimationClip[] }, mann: boolean, knight: boolean): Promise<void> {
     this.model = gltf.scene;
+    await yieldFrame();
 
     // Log model bounding box for hitbox calibration. `precise` bakes
     // skinned vertices - quantized rigs (class_heavy's int16 attrs)
@@ -443,21 +452,7 @@ export class PlayerModel {
     // Enable shadow casting + grab aim/attachment bones
     this.model.traverse((child): void => this.prepareChild(child));
     performance.mark(`load:setup:prep:${this.variant}`);
-    this.consolidateMultiMaterialParts();
-    this.shareDrivenSkeleton(gltf.animations);
-    this.unifySkeletons();
-    performance.mark(`load:setup:skeleton:${this.variant}`);
-    this.vertexizeBody();
-    performance.mark(`load:setup:vertexize:${this.variant}`);
-    this.mergeSkinnedParts();
-    performance.mark(`load:setup:skinned:${this.variant}`);
-    this.mergeAtlasParts(gltf.animations);
-    performance.mark(`load:setup:atlas:${this.variant}`);
-    if (ATLAS_BLACK) {this.blackenAtlas();}
-    this.computeDistalBones();
-    // Model may finish loading while a far-LOD swap is already armed -
-    // the freshly captured skinnedMeshes need the swap applied now.
-    if (this.lodCtl.lod === 1) {this.lodCtl.apply();}
+    await this.processBodyGeometry(gltf);
     logger.debug(`Aim bones: ${this.pose.aimBoneNames()} | hand: ${this.handBone?.name ?? 'NONE'}`);
 
     // Scale and rotate to match our coordinate system
@@ -481,10 +476,12 @@ export class PlayerModel {
     // ARE the UAL clips natively - registerClip aliases them under the
     // UAL_ names the state map prefers so ANIM_NAMES resolves without a
     // retarget pass.
+    await yieldFrame();
     this.anim.attach(this.model);
     performance.mark(`load:setup:attach:${this.variant}`);
     for (const clip of gltf.animations) {this.anim.registerClip(clip, mann, knight, this.rootMotionNodes());}
     performance.mark(`load:setup:clips:${this.variant}`);
+    await yieldFrame();
     if (CLASS_BODY_SPEC[this.variant]) {this.anim.alignHipYaw();}
     // Any variant whose clips carry Pistol_Aim_* gets the masked layer -
     // mk() no-ops when the rig ships none (polyart, vexa). Mannequin gets
@@ -512,7 +509,35 @@ export class PlayerModel {
     // mannequin's state set AND the kevdev directionals; vexa bakes
     // kevdev locomotion under her native states.
     if ((RIG_MANIFEST[this.variant]?.sources.length ?? 0) > 0) {this.anim.retargetUAL();}
-    this.finishLoad();
+    // The time-sliced chain widened the leave-before-ready window - a
+    // disposed model must never reach the scene.
+    if (!this._disposed) {this.finishLoad();}
+  }
+
+  /** Geometry surgery half of the setup chain: skeleton dedupe, vertexize,
+   *  part merges. Time-sliced between stages - the model is invisible until
+   *  finishLoad, so intermediate states never render. */
+  private async processBodyGeometry(gltf: { scene: THREE.Group; animations: THREE.AnimationClip[] }): Promise<void> {
+    await yieldFrame();
+    this.consolidateMultiMaterialParts();
+    this.shareDrivenSkeleton(gltf.animations);
+    this.unifySkeletons();
+    performance.mark(`load:setup:skeleton:${this.variant}`);
+    await yieldFrame();
+    this.vertexizeBody();
+    performance.mark(`load:setup:vertexize:${this.variant}`);
+    await yieldFrame();
+    this.mergeSkinnedParts();
+    performance.mark(`load:setup:skinned:${this.variant}`);
+    await yieldFrame();
+    this.mergeAtlasParts(gltf.animations);
+    performance.mark(`load:setup:atlas:${this.variant}`);
+    await yieldFrame();
+    if (ATLAS_BLACK) {this.blackenAtlas();}
+    this.computeDistalBones();
+    // Model may finish loading while a far-LOD swap is already armed -
+    // the freshly captured skinnedMeshes need the swap applied now.
+    if (this.lodCtl.lod === 1) {this.lodCtl.apply();}
   }
 
   private finishLoad(): void {
