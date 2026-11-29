@@ -959,3 +959,41 @@ REMAINING HITCH SOURCES (post-fix ranking):
    combat overlap at 4x throttle. vfxRuntime caps are deliberately absent
    (comment documents why) - needs a different attack (burst smoothing).
 3. render-phase constant cost at low-end: draw submission floor.
+
+## 2026-11-29 HIT-REG REPRO BREAKTHROUGH: divergence is systemic, not network
+Harness: _scratch/hitrepro.ts - local stack, autopilot fighting bots, Alt+Q
+clipboard capture. FIXED FORMAT: clientUrl('&room=X') - room is its own param;
+bare concatenation silently produces garbage server specs and empty diags.
+
+ZERO-LATENCY MEASUREMENT (1ms ping loopback, autopilot dm, 100s):
+- shell-traj p50=1.3m p95=3.9m max=6.5m - divergence exists with NO network
+  excuse. wt14 (3.8m) and wt35 (3.5m) are the worst weapon types.
+- Decomposition: divergence is almost entirely ALONG-track (al 1.3-1.5 vs
+  lateral lt 0.1-0.2) and correlates with age mismatch: sa (server age)
+  exceeds a (client age) by 0.1-0.2s consistently even at loopback.
+  Along-track divergence ~= speed x age-error. THE AGE MISMATCH IS THE DRIVER.
+- loss: 18% AT LOOPBACK with coal 18/drainMax 39ms - supports the drain-stall
+  manufacturing theory (probe machine under headless GPU load); JP's 39% is
+  likely substantially artifact-of-hitch, not network.
+- parity misses=0 - autopilot got kills (score 10) but no echo stamps painted;
+  echoes line absent entirely. UNEXPLAINED - either autopilot rarely paints
+  player-contact predictions or echo stamping is quiet in this config.
+
+MECHANISM CHAIN (reading-verified):
+1. Server spawns shell fast-forwarded by lagS = per-claim uplink measurement
+   (CombatHandler ~line 936: lagMs = uplinkMsOf - uplinkBiasOf; uplinkMsOf =
+   wallNow - msg.fireAt, capped at max(bound,400)).
+2. srvAge stamps = lagS + flight time; echo carries post-ff pos/vel + lagS.
+3. Client echoExactAge: adopts exact stamped age ONLY when |echoAge-lp.age| >
+   0.3s; inside the band keeps lp.age. Systematic fractional errors inside the
+   band are NEVER corrected - fuse/destroy timing then diverges speed x error.
+4. reanchorTo delta = targetAge - srvAge clamped >= 0; renderOffset smooths
+   the visual splice, so adopting exact age is visually safe.
+OPEN QUESTION: why is srvAge-lp.age 0.1-0.2s AT LOOPBACK where true uplink is
+   ~1ms? Suspects ranked: (a) fireAt clock-domain bias (client stamps
+   estimated-server-time; sync bias inflates uplinkMsOf), (b) tick-drain queue
+   wait inclusion (by design, but at loopback should be <33ms), (c) lp.age
+   clock starts late relative to true trigger.
+NEXT EXPERIMENT: adopt exact stamped age always (drop the 0.3 band for the
+   srvAge-stamped path, keep it for the fallback), rerun hitrepro, compare
+   shell-traj p50/p95. If divergence collapses, mechanism confirmed + fixed.
