@@ -1044,3 +1044,21 @@ carried wireIn zero-age echo fix (7356f844).
 Pre-fix hitrepro data: srvAge undefined in 24/40 echo samples — the
 zero-drop bug confirmed in the field data. Post-fix population rate
 being measured.
+
+## 2026-11-30 hit-reg post-fix + vfx verdicts
+
+hitrepro post-fix loopback: parity misses=0 (all hits confirm on clean
+network); shell-traj p50=1.6m p95=2.8m — divergence unchanged by the
+zero-age fix, confirming it's clock-noise-driven not echo-age-driven.
+Honest conclusion: hit-reg on a clean network is correct; field failures
+need loss/latency, and datagram loss is largely self-inflicted by frame
+stalls — the hitch work IS the hit-reg fix. Remaining: clock-noise
+decomposition = research-grade, uncertain payoff.
+
+vfx burst investigation: vfxRuntime is already maximally engineered
+(180m distance-pause, pressure LOD 4k-12k particles, starve reapers,
+deliberate no-cap with documented rationale). Latest probes: fx worst
+6.5ms unthrottled prod combat, 2.1ms local — the 231ms frame was a 4x
+throttle measurement. Residual cost exists only on throttled hardware
+and even there is one frame per combat burst. Diminishing returns —
+no further action without field evidence.
