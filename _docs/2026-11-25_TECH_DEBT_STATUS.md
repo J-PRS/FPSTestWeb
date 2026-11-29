@@ -893,3 +893,38 @@ painted hits that can't confirm. THE PIVOT FIX is therefore the hitch work
 (proj=38ms spike + compile residual), not more rewind tuning. Every frame
 time reduction also recovers hit reliability. This inverts the priority
 ordering of the two complaints.
+
+## 2026-11-29 PROJ-SPIKE MEASUREMENT (4x CPU throttle, prod broadside, 10 bots, 150s)
+Harness: _scratch/projspike.ts (gitignored) - same clipboard-dump capture + CDP
+Emulation.setCPUThrottlingRate rate:4. Raw dumps in shell content logs.
+
+RANKED WORST-FRAME CONTRIBUTORS AT JP-CLASS CPU (reproduces his environment):
+1. render phase: CONSTANT 37-44ms/frame at 4x throttle, worst 86.8ms - the
+   dominant steady cost, gpu=12.8ms of it. ~286 draws/337k tris. NOTE: CPU
+   throttle inflates draw submission; JP's real hardware split unknown.
+2. PLAYER PHASE SPIKES: steady 9-11ms but worst 29.9/37.3/126.9ms (!!) - the
+   single biggest spike source measured, LARGER than proj ever spiked.
+   w:player=126.9ms co-occurred with w:frame=191.5ms. UNINVESTIGATED - what
+   in the player phase (remote interp? rig animation? clone pipeline?) can
+   cost 127ms in one frame is the next forensic question.
+3. vfx burst: first combat burst hit 775 live vfx systems / 17691 particles,
+   max:vfx=231.8ms single-frame, explosions max 37ms. Later steady-state
+   ~100-200 systems. VFX accumulation/unbounded-lifetime is a real class.
+4. proj worst: 24.1/16.2/13.1/7.3ms - real but NOT the dominant spike;
+   the catch-up amplifier exists but is smaller than player-phase spikes.
+5. Network under throttle: coal:78 drainMax:242ms (vs 22/33 unthrottled) -
+   confirms the drain-stall mechanism, yet loss stayed 1%: the WT layer
+   coalesces rather than drops in this regime. JP's 39% remains unexplained
+   by CPU alone - either his network loss is real or worse stalls than 4x.
+
+PARITY: misses=0 throughout - but local player was idle (no autopilot on
+prod), so this validates nothing about hit-reg yet. NEEDS: synthetic input
+injection for a fighting client.
+
+NEXT LEG ENTRY POINTS (revised ranking):
+1. PLAYER PHASE 127ms spike forensics - the new top lead. Profile what
+   player-phase work explodes single-frame (prime suspect class: remote
+   join/leave handling, rig retarget, death/respawn rebuilds).
+2. vfx system lifetime audit - why 775 concurrent systems; cap or merge.
+3. render-phase constant cost at low-end (draw submission) - the known floor.
+4. Synthetic input injection for hit-reg repro under throttle.
