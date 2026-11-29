@@ -82,6 +82,31 @@ export class BootWarmup {
     if (this.observeS >= OBSERVE_SECONDS) {this.report();}
   }
 
+  /** True while boot pipeline work means the veil must hold: heavy loads
+   *  pending, the breath right after they clear, or shader programs still
+   *  being added to the renderer (content still arriving/compiling - a
+   *  stable frame window measured between join waves is not stability).
+   *  Both paths reset the rolling windows so release needs a fresh
+   *  stable-and-quiescent window, not the calm before the next block. */
+  private holdForPipeline(): boolean {
+    const MAX_HEAVY_WAIT = 20;
+    if (pendingHeavy.n > 0 && this.elapsed < MAX_HEAVY_WAIT) {
+      // The instant pending clears the veil must NOT drop on a window
+      // full of between-block frames - reset so release needs a fresh
+      // stable window AFTER the tail work (setTimeout bakes, clone
+      // refills) has run, not during the breath between blocks.
+      this.wasPending = true;
+      return true;
+    }
+    if (this.wasPending) { this.wasPending = false; this.window.length = 0; this.progCounts.length = 0; return true; }
+    if (this.progCounts.length >= WINDOW_SIZE && this.progCounts[this.progCounts.length - 1] !== this.progCounts[0]) {
+      this.window.length = 0;
+      this.progCounts.length = 0;
+      if (this.elapsed < MAX_WARMUP_SECONDS * 4) {return true;}
+    }
+    return false;
+  }
+
   tick(frameSeconds: number, gpu?: { programs: number; textures: number; geometries: number; progs?: { cacheKey?: string }[] }): void {
     if (this.ready) {
       this.observe(frameSeconds, gpu);
@@ -101,21 +126,7 @@ export class BootWarmup {
     // Max cap holds while heavy loads pend - the veil stays up for the
     // retarget bake rather than dropping into a 7s first-input freeze.
     // Hard ceiling: a wedged loader can't hold the veil hostage forever.
-    const MAX_HEAVY_WAIT = 20;
-    if (pendingHeavy.n > 0 && this.elapsed < MAX_HEAVY_WAIT) {
-      // The instant pending clears the veil must NOT drop on a window
-      // full of between-block frames - reset so release needs a fresh
-      // stable window AFTER the tail work (setTimeout bakes, clone
-      // refills) has run, not during the breath between blocks.
-      this.wasPending = true;
-      return;
-    }
-    if (this.wasPending) { this.wasPending = false; this.window.length = 0; this.progCounts.length = 0; return; }
-    if (this.progCounts.length >= WINDOW_SIZE && this.progCounts[this.progCounts.length - 1] !== this.progCounts[0]) {
-      this.window.length = 0;
-      this.progCounts.length = 0;
-      if (this.elapsed < MAX_WARMUP_SECONDS * 4) {return;}
-    }
+    if (this.holdForPipeline()) {return;}
     if (stableCount < REQUIRED_STABLE && this.elapsed < MAX_WARMUP_SECONDS) {return;}
     this.ready = true;
     this.observeS = 0;
