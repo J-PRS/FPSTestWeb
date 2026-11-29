@@ -928,3 +928,14 @@ NEXT LEG ENTRY POINTS (revised ranking):
 2. vfx system lifetime audit - why 775 concurrent systems; cap or merge.
 3. render-phase constant cost at low-end (draw submission) - the known floor.
 4. Synthetic input injection for hit-reg repro under throttle.
+
+CORRECTION to the 2026-11-28 join-hitch debunk: the variant-cache project was
+dismissed because repeat-variant joins measured only 8-13ms on UNTHROTTLED
+hardware. The 4x-throttle measurement flips the verdict: the player phase
+(remotes networkTick, which absorbs join load/clone/merge pipeline) spikes to
+29-127ms at JP-class CPU - scaling exactly matches the pipeline cost x4.
+Joins are constant in live matches, so join-pipeline cost IS the 'constant
+hitches' mechanism. The variant-cache project (merge output is variant-
+identical; only skeleton binding is per-instance - scoped in the 2026-11-28
+section) is REINSTATED as the top hit-fix candidate. Expected win: joins
+drop to sub-ms geometry reuse + per-instance binding only.
