@@ -348,7 +348,7 @@ this.handlerThrows += 1;
     const ownerId = s ? this.wireIds.get(s.ownerWireId) : undefined;
     if (s && !ownerId) {this.pendingWidEvents.push({ at: Date.now(), proj: s }); this.drainPendingWidEvents(); return;}
     if (s && ownerId) {
-      try { this.h.onProjectileCreated?.(`sp-${s.projId}`, ownerId, s.position, s.velocity, s.weaponType, s.shotId, s.pellet, s.age || undefined, s.t, s.variant, s.bloomSeq); }
+      try { this.h.onProjectileCreated?.(`sp-${s.projId}`, ownerId, s.position, s.velocity, s.weaponType, s.shotId, s.pellet, s.age, s.t, s.variant, s.bloomSeq); }
       catch (error) {this.handlerThrows += 1; logger.warn(`Handler threw for projSpawn: ${error instanceof Error ? (error.stack ?? error.message) : String(error)}`);}
     }
   }
@@ -871,7 +871,7 @@ dedupCensus.hitSeqDrops += 1;
     const s = p.proj!;
     const ownerId = this.wireIds.get(s.ownerWireId);
     if (!ownerId) {return null;}
-    return (): void => { this.h.onProjectileCreated?.(`sp-${s.projId}`, ownerId, s.position, s.velocity, s.weaponType, s.shotId, s.pellet, s.age || undefined, s.t, s.variant, s.bloomSeq); };
+    return (): void => { this.h.onProjectileCreated?.(`sp-${s.projId}`, ownerId, s.position, s.velocity, s.weaponType, s.shotId, s.pellet, s.age, s.t, s.variant, s.bloomSeq); };
   }
 
   /** Routed through the NetworkManager seam so tests can wrap/count it. */
