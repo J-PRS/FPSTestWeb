@@ -939,3 +939,23 @@ hitches' mechanism. The variant-cache project (merge output is variant-
 identical; only skeleton binding is per-instance - scoped in the 2026-11-28
 section) is REINSTATED as the top hit-fix candidate. Expected win: joins
 drop to sub-ms geometry reuse + per-instance binding only.
+
+## 2026-11-29 SHIPPED+DEPLOYED: join-pipeline time-slicing (commit 20008193, stamp 1795986260)
+The reinstatement paid out differently than scoped: stage measurement at 4x
+throttle (probe _scratch/joincost.ts) showed the per-join cost spread EVENLY
+across prep/atlas/clips/setup (~80ms total) - caching atlas geometry would
+attack only a fifth. Instead the chain now yields between stages
+(processBodyGeometry extracted, yieldFrame between marks); the model enters
+the scene only in finishLoad so intermediate states never render.
+VERIFIED: w:player worst 1.63ms at 4x throttle (baseline 29-127ms), 8/8
+remote models render, 12/12 e2e green, tsc+oxlint clean. DEPLOYED.
+Disposed models bail before finishLoad (widened async window).
+
+REMAINING HITCH SOURCES (post-fix ranking):
+1. Clone-variant compile batches (+51prog post-veil observed): clone() drops
+   onBeforeCompile - pooled/clone rigs compile different program variants than
+   prewarmed originals. THE last big boot/join hitch source.
+2. vfx burst cost: 775 concurrent systems/231ms single-frame worst in boot-
+   combat overlap at 4x throttle. vfxRuntime caps are deliberately absent
+   (comment documents why) - needs a different attack (burst smoothing).
+3. render-phase constant cost at low-end: draw submission floor.
