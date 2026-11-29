@@ -844,3 +844,40 @@ FIX SHAPE for next session: either (a) warm the CLONE path not the originals -
 compile a SkeletonUtils.clone'd rig in scene context, or (b) make customProgramCacheKey
 stable across clone/re-inject so warmed programs match clone compiles. Evidence
 chain: playerMats.ts:27-71, PlayerModel.ts:1295, playerModelMerge.ts:338.
+
+## 2026-11-29 hit-reliability investigation (JP: "damage on hit still unreliable, frame hitches constant")
+
+EVIDENCE (JP live pastes + prod reproduction):
+- Repro harness: `_scratch/prodparity.ts` - joins prod broadside, captures the
+  real Ctrl+Alt+Q clipboard dump headlessly (works on the prod artifact, no
+  __test hook needed). VERIFIED ASSET for future netcode iteration.
+- Repro at 42ms ping (same as JP): renderDelta on bots was 1-6m, not the 11-50m
+  of JP's first paste - his worst readings are movement/loss-state dependent.
+- JP paste 1 showed loss: 39%. If that reading is real, EVERYTHING else is
+  downstream noise: extrapolated ghosts under loss can never match server
+  rewind truth, since rewind history is the target's TRUE uplink positions
+  while the client renders extrapolation of stale ones. Open question: is the
+  loss counter truthful? UNVERIFIED either way.
+
+MECHANISM AUDIT (no defect found in the rewind chain itself):
+- server combatBlast.rewindTarget: back = shooterTransit + clientReportedLag -
+  targetTransit, using per-target renderLag the CLIENT reports (extrapolation-
+  aware), bounded by measured uplink transit+jitter (anti-cheat bound). The
+  math is conceptually correct and heavily engineered already.
+- client reanchorToEcho: echoExactAge adopts the authority clock only outside
+  a 0.3s noise band; bind-splice avg 1.1m in JP's paste is the residual birth
+  divergence. bloomBindResync re-locks scatter counters off echo-stamped seq.
+
+FRAME-HITCH thread: fxdecay is already budget-capped (FX_MS_CAP=1.2ms, rotating
+cursor). proj=38.3ms worst-frame in JP paste 1 unexplained - 23 live projectiles
+x per-shell cost; needs a repro under combat density, which the harness now
+enables.
+
+NEXT LEG ENTRY POINTS (ranked):
+1. Verify whether getPacketLoss% is truthful (find impl - grep missed it,
+   likely in transport wt layer). If JP's 39% was real, the answer is
+   connection-path not netcode; if artifact, fix the counter.
+2. Use prodparity.ts with a FIRING client (input injection - autopilot is
+   dev-only, absent on prod) to reproduce echo voids under controlled loss.
+   Chrome flag or OS-level throttle needed - no latency sim exists anywhere.
+3. proj 38ms spike: combat-density repro then CPU profile the projectile phase.
