@@ -997,3 +997,15 @@ OPEN QUESTION: why is srvAge-lp.age 0.1-0.2s AT LOOPBACK where true uplink is
 NEXT EXPERIMENT: adopt exact stamped age always (drop the 0.3 band for the
    srvAge-stamped path, keep it for the fallback), rerun hitrepro, compare
    shell-traj p50/p95. If divergence collapses, mechanism confirmed + fixed.
+
+EXPERIMENT VERDICT (2026-11-30, reverted): always-adopt exact stamped age
+(echoExactAge dropping the 0.3 band) is NOT the fix. shell-traj p95 improved
+marginally (3.9->3.0m, max 6.5->4.5m) but bind-splice worsened sharply
+(avg 0.6->1.5m, max 16.4m) - the serverNow-srvT queue-delay estimate carries
+clock-bias noise that inflates the fast-forward delta, so position corrections
+get worse even as end-state divergence slightly improves. Self-pops dropped
+36->7 (unexplained, possibly autopilot variance - populations aren't perfectly
+comparable). The original comment's clock-bias warning was legitimate. The
+age/clock system has BOTH a systematic component (unfixed) and noise that
+punishes naive adoption. Proper fix needs the clock-noise decomposition first.
+Patch reverted, backup restored.
