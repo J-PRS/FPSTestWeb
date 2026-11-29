@@ -1026,3 +1026,21 @@ Also committed: wireIn zero-age drop fix (7356f844, UNDEPLOYED - binary spawn
 echoes no longer lose exact zero ages). Hit-reg loopback forensics complete:
 parity clean at low latency; systemic shell divergence documented with failed
 experiment verdict; clock-noise decomposition is the research-grade next step.
+
+## 2026-11-30 boot-window atlas bake shipped (commit cc3a57dc, deployed stamp 1795995945)
+
+Found: `_tools/bake_atlas.ts` existed but had never been run — every boot
+re-did the 4-5s/variant raycast AO bake live (first-variant cold cost,
+the last boot-window hitch source after join time-slicing). Ran the bake,
+shipped players_atlas.glb (7.5MB, all 3 variants merged+AO'd) + webp
+sheets. Runtime already preferred the file via _atlasPrefetch.
+
+Verification: brute variant full pipeline 55ms vs multi-second before;
+5/5 remotes render; frame worst 14ms local combat probe. Prod end-to-end:
+ZERO shader-compile warnings in full boot (previously +23-51prog batches
+every boot), frame avg 6.7ms worst 18.9ms live combat. Deploy also
+carried wireIn zero-age echo fix (7356f844).
+
+Pre-fix hitrepro data: srvAge undefined in 24/40 echo samples — the
+zero-drop bug confirmed in the field data. Post-fix population rate
+being measured.
