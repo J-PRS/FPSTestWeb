@@ -38,6 +38,7 @@ function progLabel(cacheKey: string | undefined, name?: string): string {
 
 export class BootWarmup {
   private window: number[] = [];
+  private progCounts: number[] = [];
   private elapsed = 0;
   private ready = false;
   private wasPending = false;
@@ -91,6 +92,10 @@ export class BootWarmup {
     const stable = dt > 0 && dt < STABLE_FRAME_SECONDS ? 1 : 0;
     this.window.push(stable);
     if (this.window.length > WINDOW_SIZE) {this.window.shift();}
+    if (gpu) {
+      this.progCounts.push(gpu.programs);
+      if (this.progCounts.length > WINDOW_SIZE) {this.progCounts.shift();}
+    }
     const stableCount = this.window.reduce((a, b) => a + b, 0);
     if (this.window.length < WINDOW_SIZE) {return;} // wait for full window
     // Max cap holds while heavy loads pend - the veil stays up for the
@@ -105,7 +110,12 @@ export class BootWarmup {
       this.wasPending = true;
       return;
     }
-    if (this.wasPending) { this.wasPending = false; this.window.length = 0; return; }
+    if (this.wasPending) { this.wasPending = false; this.window.length = 0; this.progCounts.length = 0; return; }
+    if (this.progCounts.length >= WINDOW_SIZE && this.progCounts[this.progCounts.length - 1] !== this.progCounts[0]) {
+      this.window.length = 0;
+      this.progCounts.length = 0;
+      if (this.elapsed < MAX_WARMUP_SECONDS * 4) {return;}
+    }
     if (stableCount < REQUIRED_STABLE && this.elapsed < MAX_WARMUP_SECONDS) {return;}
     this.ready = true;
     this.observeS = 0;
