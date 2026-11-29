@@ -881,3 +881,15 @@ NEXT LEG ENTRY POINTS (ranked):
    dev-only, absent on prod) to reproduce echo voids under controlled loss.
    Chrome flag or OS-level throttle needed - no latency sim exists anywhere.
 3. proj 38ms spike: combat-density repro then CPU profile the projectile phase.
+
+ADDENDUM loss-counter audit: packetLoss = true seq holes in the datagram
+tick stream, reorder-canceled - the counter itself is truthful AT THE WIRE.
+The nuance: on WT datagrams, a client whose main thread stalls (hitches!)
+fails to drain in time and the browser/network layer discards queued
+datagrams - so a hitchy client manufactures its own loss. JP's two symptoms
+('hitches constant' + 'damage unreliable') are one feedback loop, not two
+problems: hitches -> drain stalls -> real seq gaps -> extrapolated ghosts ->
+painted hits that can't confirm. THE PIVOT FIX is therefore the hitch work
+(proj=38ms spike + compile residual), not more rewind tuning. Every frame
+time reduction also recovers hit reliability. This inverts the priority
+ordering of the two complaints.
