@@ -126,6 +126,7 @@ export class WebTransportGameTransport implements GameTransport {
     // oxlint-disable-next-line init-declarations -- assigned later (callback/beforeEach)
     let m: ServerMessage | { type: 'bin'; d: string };
     try { m = JSON.parse(line); } catch { return; /* malformed */ }
+    if (m.type === 'gameState') { logger.info(`BINPROBE gameState caps=${JSON.stringify((m as { caps?: unknown }).caps)}`); }
     if (m.type === 'gameState' && (m as { caps?: { binLane?: number } }).caps?.binLane && !this.binStream) {
       this.wantBinLane = true;
       this.openBinLane().catch((): void => { /* openBinLane catches internally */ });
@@ -138,6 +139,7 @@ export class WebTransportGameTransport implements GameTransport {
   }
 
   private async openBinLane(): Promise<void> {
+    logger.info('BINPROBE openBinLane firing');
     try {
       // createBidirectionalStream can hang pending under stream-limit
       // backpressure - without a timeout the lane silently never opens
