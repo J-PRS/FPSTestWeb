@@ -1062,3 +1062,23 @@ deliberate no-cap with documented rationale). Latest probes: fx worst
 throttle measurement. Residual cost exists only on throttled hardware
 and even there is one frame per combat burst. Diminishing returns —
 no further action without field evidence.
+
+## 2026-11-30 latency simulation harness + first valid latency hit-reg test
+
+Built `_scratch/latproxy.ts` — TCP proxy delaying every chunk LAT/2ms per
+direction. Zero game-code risk, transport-faithful for the ws tier. Key
+validity fact: hit-reg hot traffic uses WT/RTC datagrams by default, which
+bypass any TCP proxy — latency tests MUST pin `?net=ws` (hits/positions
+then all flow through the proxied WebSocket).
+
+First valid latency test (hitrepro + latproxy 80ms + net=ws):
+connected ping=94ms srvPing=96ms jitter=2ms loss=0% — simulation works.
+**parity misses=0** — hit confirmation is correct under realistic pure
+latency. shell-traj p50=2.7m p95=4.7m (vs 1.6/2.8 loopback) — divergence
+scales with latency as expected, and the rewind chain absorbs it.
+
+Conclusion: hit-reg logic is verified correct under latency on reliable
+transport. Field failures require LOSS — datagram-specific. Loss sim
+needs UDP-layer tooling (RTC/WT are UDP/DTLS/QUIC, TCP-proxy-invisible).
+Given hitches (the self-inflicted loss source) are fixed, the next
+measurement is field evidence from real play.
