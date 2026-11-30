@@ -1115,3 +1115,27 @@ Tooling caveat: frame-parsing TCP-level WS drop was attempted and
 abandoned (flow stalls at high frame rates — Bun echo control showed
 512/800 direct vs 143/800 proxied; proxy fidelity insufficient).
 Client-side losssim is simpler AND more controllable.
+
+## 2026-11-30 projectile-accumulation analysis (1297 live under losssim)
+
+Chain: retireProjectile requires p.dead; dead follows explode + fade;
+unexploded shells rely on the age>=ABSOLUTE_TTL_S(10s) backstop inside
+updateAlive. Array pruned per-frame in combat/projectiles.ts:379 loop.
+Steady-state math says fire-rate×TTL can't reach 1297 (6 bots + autopilot
+~10 shells/s aggregate, TTL<=10s => ~100 max), so the 1297 count implies
+shells whose clock/death path stalls OR a burst artifact of the dump
+instant. NOT yet root-caused — needs an instrumented probe counting
+shells by age bucket and dead/exploded state over time. Cheap next probe:
+sample world.projectiles length + age histogram every 10s in hitrepro.
+
+DR free-run analysis (remotes): the system is heavily engineered —
+converge steering on update resumption, undeclared-teleport detection,
+arrival-adaptive DR thresholds. Design intent: server is the liveness
+authority (playerStale edge) and client extrapolates last truth as best
+estimate; client-side liveness guesses were deliberately removed
+("produced invisible-but-hittable targets"). Under sustained loss SOME
+updates still arrive and trigger converge, but losssim at 15% showed
+renderDelta 81-161m regardless — meaning either starvation windows outlast
+the converge benefit or converge is too weak when it matters. Changing
+this is razor-edged: the comment record shows multiple production
+incidents shaped every line. NOT a casual fix target.
