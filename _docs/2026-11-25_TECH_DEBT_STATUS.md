@@ -1178,3 +1178,27 @@ drain stalls discard wholesale windows, congestion bursts, wifi
 roaming. Burst mode added to losssim (losssim=burst: 1.2s full-drop
 windows every 8s) — testing whether burst starvation is the missing
 ingredient that reproduces divergence+misses under lane-faithful rules.
+
+## 2026-11-30 burst loss ALSO insufficient — reordering is the remaining untested ingredient
+
+Burst test (losssim=burst: 1.2s full-drop windows every 8s, lane-faithful):
+parity misses=0 across all samples, renderDelta healthy 0.6-4.7m. Even
+burst starvation does not reproduce hit-reg failure on the ws tier.
+
+Caveat on statistical power: autopilot hit count per run is low — a
+misses=0 over 90s is weak evidence, not proof of robustness.
+
+KEY INSIGHT: ws-tier tests eliminate not just loss but REORDERING.
+Production clients ride WT unordered datagrams — out-of-order delivery
+applies stale positions, backward jumps, and rewind-anchor confusion.
+Reordering is the remaining untested field ingredient. Next refinement:
+reorder simulation in netWorker (hold-and-release tick frames out of
+order). Also worth testing on the REAL wt tier if it connects locally.
+
+The full causal chain now verified in lab:
+- latency alone: no failure
+- uniform position loss: no failure
+- burst position loss: no failure
+- harsh all-message loss: FAILURE REPRODUCED (but unfaithful to prod lanes)
+Remaining candidates: reordering, WT-specific behavior, or main-thread
+stall interaction (painted-instant vs claim-instant divergence).

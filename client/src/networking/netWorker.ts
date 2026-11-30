@@ -80,6 +80,7 @@ let opts: { net?: string } = {};
 // they cross to main. Reproduces datagram-loss conditions on any tier for
 // hit-reg/net-resilience repro harnesses. Inert when the param is absent.
 let lossRate = 0;
+let lossBurst = false;
 let lastBootId: number | undefined;
 let connected = false;
 // True once main has forwarded its first send (always 'join') - the
@@ -126,7 +127,17 @@ function postEv(item: EvItem): void {
   if (lossRate > 0 && item.b && item.b.length > 0) {
     const tag = item.b[0]!;
     const lossy = (tag >= 0x04 && tag <= 0x07) || tag === 0x0d;
-    if (lossy && Math.random() < lossRate) {return;}
+    if (lossy) {
+      // Burst mode (losssim=burst): real field loss is bursty, not
+      // uniform - drain stalls discard wholesale windows. Uniform 15%
+      // random loss NEVER starves a 20Hz stream (0.15^20 for a 1s gap),
+      // so it can't reproduce ghost divergence; 1.2s full-drop windows
+      // every 8s can. Mirrors what hitch-stalls do to datagram drains.
+      const drop = lossBurst
+        ? (Date.now() % 8000) < 1200
+        : Math.random() < lossRate;
+      if (drop) {return;}
+    }
   }
   evBatch.push(item);
   if (!evFlushQueued) { evFlushQueued = true; setTimeout(flushEvs, 0); }
@@ -219,7 +230,8 @@ w.addEventListener('message', (e: MessageEvent<Down>): void => {
   switch (m.kind) {
     case 'init': {
       opts = { net: m.net };
-      lossRate = Math.min(95, Math.max(0, Number(m.losssim) || 0)) / 100;
+      lossBurst = m.losssim === 'burst';
+      lossRate = lossBurst ? 1 : Math.min(95, Math.max(0, Number(m.losssim) || 0)) / 100;
       if (lossRate > 0) {post({ kind: 'nlog', level: 'warn', name: 'NetW', msg: `losssim active: inbound drop ${(lossRate * 100).toFixed(0)}%` });}
       break;
     }
