@@ -1139,3 +1139,22 @@ renderDelta 81-161m regardless — meaning either starvation windows outlast
 the converge benefit or converge is too weak when it matters. Changing
 this is razor-edged: the comment record shows multiple production
 incidents shaped every line. NOT a casual fix target.
+
+## 2026-11-30 projectile leak theory RETRACTED + first hit-reg failure reproduced
+
+Time-sampled growth probe (hitrepro_growth.log, lat 80ms + losssim 15%):
+projectile counts 13/18/1/7/8/28 over 90s — fluctuating normally, NO
+accumulation. The 1297 in the first field run was a transient artifact,
+not a leak. Retracted.
+
+BUT the same probe reproduced an actual hit-reg failure in the wild:
+parity misses=1 traj-outlier=1 at field conditions. Small rate (~1 per
+90s of combat) but real — matches the field complaint's intermittent
+character rather than a constant failure. The reproduction harness works
+end to end: latency + loss + observable parity failures.
+
+Next-legs queue (ordered):
+1. traj-outlier deep-dive: capture the outlier shell's birth echo,
+   divergence evolution, and what the server rewind saw. Now reproducible.
+2. Converge-strength question: does remote converge healing keep pace
+   when updates arrive after starvation windows (renderDelta stays high)?
