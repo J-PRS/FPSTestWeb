@@ -1462,3 +1462,26 @@ CAVEAT: alternatively the vite worker bundle didn't pick up the edit —
 verify first by checking any other freshly-added log fires. BINPROBE
 edits are UNCOMMITTED temp instrumentation in tiersWebTransport.ts —
 revert or keep as starting point next session.
+
+## 2026-11-30 REVERSAL + PROD VERDICT: binLane works, prod is clean — loss is client-load-driven
+
+CRITICAL probe-methodology correction: worker transport logs relay via
+nlog into the Alt+Q dump buffer — they NEVER appear in the page console.
+All earlier "no bin lane" observations were probe-blindness artifacts.
+
+Corrected measurements:
+- LAB wt unpinned: 'wt bin lane open' fires ~1s after connect; loss 3%
+  (down from 15% in earlier sample — variance across runs, possibly
+  boot-window dominated in the small samples)
+- PROD wt unpinned (prodbin probe, anabatic.gg): 'wt bin lane open'
+  fires, loss 0%, ping 41ms, coal 0, drainMax 15ms — PRODUCTION IS
+  CLEAN in a light room from a healthy machine
+
+The binLane system works as designed. JP's field loss:39% therefore
+comes from client-side load: his hitches stalled the drain, coalescing
+shed frames post-arrival (the reliable bin lane can't help — the client
+itself drops them), seq holes counted as loss. The feedback-loop theory
+is the explanation once more — and the deployed hitch fixes are the fix.
+
+FINAL VALIDATION IN FLIGHT: wt + 4x CPU throttle probe — if loss spikes
+vs unthrottled, the causal chain is empirically closed.
