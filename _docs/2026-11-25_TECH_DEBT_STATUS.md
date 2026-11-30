@@ -1560,3 +1560,24 @@ The Ctrl+Alt+Q loss reading is now honest: nonzero loss means frames
 never arrived, not local sheds. NOTE: probes cannot force coalescing
 on demand - machine-state variance means identical probes differ run to
 run; only the heavy-load probe reproduced the condition.
+
+## 2026-11-30 DEATH-BOUNDARY VOID FIXED + DEPLOYED (server v0.1.333 / 9e4ad7bf)
+
+Field reproduction (real prod match, autopilot vs 8 bots, wt 42ms):
+a dead-on hit (aim error 1.3m) voided because the victim died+respawned
+while the shell was in flight - the respawn wiped the rewind journal,
+validation clamped to the spawn sample 60m away (offM 60.3m, fates 9).
+Fix: pre-death journal preserved across the respawn wipe; rewindPos +
+rewindFrame consult it for fire instants predating diedAt. Corpse-window
+instants keep the post-respawn clamp (no valid position while dead).
+
+VERIFICATION MATCH (same harness, post-deploy): voided echoes 0 (was 2),
+worst dmg-echo offM 4.1m (was 60.3m), shell-traj p50 0.1m. parity
+misses=1 remains - echo loss at 1% packet loss or genuine server-side
+miss, not the death boundary. Separate observation: bind-splice avg
+regressed 0.5m -> 2.7m with one max 99.4m outlier - birth-divergence
+variance across matches, watch item not yet a finding.
+
+Health-desync alarm from the first match RETRACTED: client 99.0567 -
+in-flight self-hit 22.9826 = server 76.0741 exactly - the statehash
+compared across an in-flight echo, a measurement race not divergence.
