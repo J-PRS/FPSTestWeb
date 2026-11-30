@@ -57,6 +57,18 @@ export class WireIn {
    *  unordered lanes reorder constantly; without this every reorder reads
    *  as packet loss in the HUD + telemetry. */
   private readonly pendingMissed = new Set<number>();
+  /** Seqs the drain coalescer intentionally shed (superseded frames) -
+   *  skipped in gap accounting: nothing was lost, so they are not loss. */
+  private readonly shedSeqs = new Set<number>();
+
+  /** WorkerTransport coalescer shed these seqs deliberately. They never
+   *  arrive, so without this note their seq holes would count as packet
+   *  loss forever - the "39% loss" readings on a stalled main thread
+   *  were mostly this artifact, not the network. */
+  noteShedSeqs(seqs: number[]): void {
+    for (const s of seqs) {this.shedSeqs.add(s);}
+    if (this.shedSeqs.size > 512) {this.shedSeqs.clear();}
+  }
   /** Misses canceled by a late arrival - nonzero = the tick lane is
    *  unordered (datagrams), ~0 = stream-2's ordered pump is carrying it. */
   reorderCancels = 0;
@@ -416,12 +428,17 @@ this.handlerThrows += 1;
     // (100% packetLoss for the session's first 5s) and nack a burst the
     // roster-intro fulls already cover.
     if (this.lastTickSeq >= 0 && tick.tickSeq - this.lastTickSeq > 1) {
-      const gap = tick.tickSeq - this.lastTickSeq - 1;
-      this.h.onTickGap?.(gap);
+      // Intentionally-shed seqs (drain coalescer) are not loss and don't
+      // need a nack - skip them in both the accounting and the request.
+      let gap = tick.tickSeq - this.lastTickSeq - 1;
       // Remember the seqs counted as missed - a late arrival (unordered
       // datagram lane) cancels its own miss instead of reporting loss.
-      for (let s = this.lastTickSeq + 1; s < tick.tickSeq; s += 1) {this.pendingMissed.add(s);}
+      for (let s = this.lastTickSeq + 1; s < tick.tickSeq; s += 1) {
+        if (this.shedSeqs.delete(s)) {gap -= 1; continue;}
+        this.pendingMissed.add(s);
+      }
       if (this.pendingMissed.size > 256) {this.pendingMissed.clear();}
+      if (gap > 0) {this.h.onTickGap?.(gap);}
     }
     this.lastTickSeq = tick.tickSeq;
     // Same containment as the JSON path - a throwing tick handler at 20Hz

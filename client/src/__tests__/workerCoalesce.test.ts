@@ -26,10 +26,12 @@ describe('coalesceTickFrames', (): void => {
   it('keeps only the newest tick frame in a backlog', (): void => {
     const evs = [b(tickFrame(10)), j('playerHit'), b(tickFrame(12)), b(tickFrame(11)), b(tickFrame(13)), j('chat')];
     const out = coalesceTickFrames(evs, true);
-    expect(out).toHaveLength(3);
-    expect(out[0]).toEqual(j('playerHit'));
-    expect(new DataView((out[1] as { b: Uint8Array }).b.buffer).getUint32(6, true)).toBe(13);
-    expect(out[2]).toEqual(j('chat'));
+    // shed marker first (seqs of the dropped frames), then the survivors
+    expect(out).toHaveLength(4);
+    expect(out[0]).toEqual({ kind: 'shed', seqs: [10, 12, 11] });
+    expect(out[1]).toEqual(j('playerHit'));
+    expect(new DataView((out[2] as { b: Uint8Array }).b.buffer).getUint32(6, true)).toBe(13);
+    expect(out[3]).toEqual(j('chat'));
   });
 
   it('passes through non-tick frames and order', (): void => {
@@ -45,8 +47,9 @@ describe('coalesceTickFrames', (): void => {
   it('keeps the last-positioned newest tick, not an earlier-seq one', (): void => {
     const evs = [b(tickFrame(20)), b(tickFrame(15)), b(tickFrame(18)), b(tickFrame(19))];
     const out = coalesceTickFrames(evs, true);
-    expect(out).toHaveLength(1);
-    expect(new DataView((out[0] as { b: Uint8Array }).b.buffer).getUint32(6, true)).toBe(20);
+    expect(out).toHaveLength(2);
+    expect(out[0]).toEqual({ kind: 'shed', seqs: [15, 18, 19] });
+    expect(new DataView((out[1] as { b: Uint8Array }).b.buffer).getUint32(6, true)).toBe(20);
   });
 });
 

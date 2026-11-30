@@ -414,6 +414,7 @@ export class NetworkManager {
           },
           onMessage: (data): void => this.wireIn.message(data),
           onBinaryMessage: (data): void => this.wireIn.binary(data),
+          onShedSeqs: (seqs): void => this.wireIn.noteShedSeqs(seqs),
           // Worker-measured RTT - wire-honest (no main-loop queue delay).
           onRtt: (rtt): void => this.telemetry.onPong(Date.now() - rtt, Date.now()),
         });

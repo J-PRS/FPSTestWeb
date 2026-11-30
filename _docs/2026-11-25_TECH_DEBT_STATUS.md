@@ -1545,3 +1545,18 @@ stay bad, the machine-specific load becomes the next investigation.
   that belong to vitest (jsdom) — its 120 "failures" are wrong-harness
   noise, document.createElement missing. The correct gates are the two
   scoped runs above. Nobody should read root-level bun test as a signal.
+
+## 2026-11-30 LOSS METRIC FIXED: intentional sheds no longer count as packet loss
+
+The drain coalescer's deliberately-dropped frames created seq holes that
+counted as packet loss indistinguishable from network loss - the field
+"loss: 39%" readings were largely this artifact on a stalled main thread.
+Fix: the coalescer emits the exact shed seqs as a marker event at the
+front of the drain batch; wireIn skips them in gap accounting (no loss
+count, no spurious tickNack). Verified live: 6x throttle + 10 bots -
+coal 7 (coalescing fired), loss 0% (pre-fix same class of run: coal 12,
+loss 12%). Unit tests updated for the marker semantics, 5/5 green.
+The Ctrl+Alt+Q loss reading is now honest: nonzero loss means frames
+never arrived, not local sheds. NOTE: probes cannot force coalescing
+on demand - machine-state variance means identical probes differ run to
+run; only the heavy-load probe reproduced the condition.

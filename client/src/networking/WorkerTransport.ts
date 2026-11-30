@@ -33,6 +33,7 @@ type Ev =
   // drainMsMax=41ms for 338 one-at-a-time posts). Items flatten into
   // the same pending queue; per-item `at` keeps lag honest.
   | { kind: 'evs'; items: { j?: ServerMessage; b?: Uint8Array; at: number }[] }
+  | { kind: 'shed'; seqs: number[] }
   | { kind: 'rtt'; rtt: number }
   | { kind: 'resolve'; seq: number }
   | { kind: 'ready' }
@@ -75,12 +76,24 @@ export function coalesceTickFrames(evs: Ev[], stalled: boolean): Ev[] {
     if (e.kind === 'ev' && (e.j as { type?: string } | undefined)?.type === 'intel') {lastIntel = i;}
   }
   if (!stalled || lastTick < 0 || tickCount <= 3) {return evs;}
-  return evs.filter((e, i): boolean => {
-    if (e.kind !== 'ev') {return true;}
-    if (i !== lastIntel && (e.j as { type?: string } | undefined)?.type === 'intel') {return false;}
-    if (e.b === undefined || i === lastTick) {return true;}
-    return !(e.b.length >= 10 && e.b[0] === MAGIC && TICK_KINDS.has(e.b[1]!));
-  });
+  // Shed frames carry superseded state - nothing is lost, so their seqs
+  // must not count as packet loss downstream. Emit them as a marker at
+  // the FRONT of the batch: it must reach wireIn before the surviving
+  // frame's gap accounting runs, wherever that frame sits in the batch.
+  const shedSeqs: number[] = [];
+  const out: Ev[] = [];
+  for (let i = 0; i < evs.length; i += 1) {
+    const e = evs[i]!;
+    if (e.kind !== 'ev') {out.push(e); continue;}
+    if (i !== lastIntel && (e.j as { type?: string } | undefined)?.type === 'intel') {continue;}
+    if (e.b !== undefined && i !== lastTick && e.b.length >= 10 && e.b[0] === MAGIC && TICK_KINDS.has(e.b[1]!)) {
+      shedSeqs.push(new DataView(e.b.buffer, e.b.byteOffset).getUint32(6, true));
+      continue;
+    }
+    out.push(e);
+  }
+  if (shedSeqs.length > 0) {out.unshift({ kind: 'shed', seqs: shedSeqs });}
+  return out;
 }
 
 export class WorkerTransport implements GameTransport {
@@ -205,7 +218,10 @@ export class WorkerTransport implements GameTransport {
     const stalled = drainGap > Math.max(100, this.drainGapEma * 3);
     this.drainGapEma += (Math.min(drainGap, 1000) - this.drainGapEma) * 0.1;
     const evs = coalesceTickFrames(pending, stalled);
-    this.coalesced += pending.length - evs.length;
+    // The shed marker event itself isn't a dropped frame - subtract it
+    // back out of the count.
+    const shedMarkers = evs.reduce((n, e): number => n + (e.kind === 'shed' ? 1 : 0), 0);
+    this.coalesced += pending.length - (evs.length - shedMarkers);
     // Time-slice the dispatch: a reclaim replay delivers ~1024 events in
     // one burst - one unbounded macrotask hitched the frame at exactly
     // the rejoin moment. 8ms per turn, leftovers ride the next tick of
@@ -240,6 +256,8 @@ export class WorkerTransport implements GameTransport {
         case 'err': { this.config.onError?.(new Error(ev.msg)); break;
         }
         case 'ev': { if (ev.j !== undefined) {this.config.onMessage?.(ev.j);} else if (ev.b !== undefined) {this.config.onBinaryMessage?.(ev.b);} break;
+        }
+        case 'shed': { this.config.onShedSeqs?.(ev.seqs); break;
         }
         default: { break; }
       }

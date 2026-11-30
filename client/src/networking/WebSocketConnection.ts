@@ -25,6 +25,9 @@ export interface ConnectionConfig {
   onError?: (error: Error) => void;
   onMessage?: (data: ServerMessage) => void;
   onBinaryMessage?: (data: Uint8Array) => void;
+  /** Tick seqs the drain coalescer intentionally shed (superseded by a
+   *  newer frame in the same backlog) - not loss, nothing was missing. */
+  onShedSeqs?: (seqs: number[]) => void;
   /** Worker transports report their own ping RTT (measured off the main
    *  thread - the honest wire number). */
   onRtt?: (rttMs: number) => void;
