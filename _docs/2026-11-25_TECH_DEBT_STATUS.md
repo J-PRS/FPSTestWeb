@@ -1421,3 +1421,21 @@ NEXT SESSION — single sharp task chain:
    at loopback.
 3. Then measure hit-reg on wt — expect clean. Deploy. Verify JP's field
    loss drops.
+
+## 2026-11-30 binLane chain audit: handshake chain is intact — failure is in execution
+
+Audited chain: (1) server sends caps.binLane in gameState when
+player.transport==='wt' (MessageHandler:644); (2) client stamps
+transport:'wt' into the join at pending-flush (tiers.ts:433 — JSON
+string sends get the tier injected); (3) server applies handshake.transport
+to the seat (SessionManager:83). Chain is correct on paper — the failure
+is downstream: either caps doesn't actually arrive (verify: gameState
+payload content), or openBinLane fires but createBidirectionalStream
+fails/times out (2s) silently, or the server never accepts the second
+stream locally.
+
+NEXT SESSION EXACT PROBE: temp-instrument tiersWebTransport.ts —
+log at dispatchLine when gameState.caps seen (value of caps.binLane),
+log inside openBinLane catch (the error), log success. Run tiercheck2,
+read which link breaks. One probe answers everything. THEN the fix is
+likely small; verify loss→0 at loopback; deploy; field-verify.
