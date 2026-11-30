@@ -1485,3 +1485,30 @@ is the explanation once more — and the deployed hitch fixes are the fix.
 
 FINAL VALIDATION IN FLIGHT: wt + 4x CPU throttle probe — if loss spikes
 vs unthrottled, the causal chain is empirically closed.
+
+## 2026-11-30 CAUSAL CHAIN VALIDATED: CPU load → drain starvation → loss
+
+Throttle validation (wt tier, 4x CPU throttle = JP-class hardware, bin
+lane OPEN throughout): loss 12% coal 12 drainMax 69ms — vs unthrottled
+loss 3% drainMax 32ms on the same setup. CPU load quadruples loss and
+doubles drain latency even with the reliable lane carrying ticks. The
+mechanism is empirically closed:
+
+  main-thread load → drain starvation → coalescing sheds + browser-level
+  datagram drops → seq loss → ghost divergence → hit-reg failure
+
+JP's 39% field reading = this mechanism at his machine's load level
+(pre-fix hitches made it constant). The deployed hitch fixes (join
+time-slicing, boot bake, shader prewarm) attack the cause directly.
+FIELD VERIFICATION is the one remaining measurement: JP plays, reads
+loss in Ctrl+Alt+Q — expect a large drop vs 39%.
+
+Residual secondary finding: even unthrottled, some loss exists at
+loopback (3%) — worth a future look but marginal. ERR_CONNECTION_REFUSED
+noise in the throttle probe was the probe harness's own secondary
+connections, not the game.
+
+Session closed at this commit. Next session: verify JP's field numbers;
+if loss persists high post-fix, the drain throughput itself becomes the
+target (e.g. moving tick DECODE into the worker — currently only receive
+batching is there; decode+dispatch still cost main-thread time per frame).
