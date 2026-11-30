@@ -1533,3 +1533,15 @@ Post-fix hitches are rare and shallow, so the loop never starts.
 THE ARC IS CLOSED IN THE LAB. Remaining: JP field verification (one match,
 one Ctrl+Alt+Q dump — expect loss low, parity clean). If field numbers
 stay bad, the machine-specific load becomes the next investigation.
+
+## 2026-11-30 TEST-GATE VERDICT: suites green, root-level bun test is the wrong harness
+
+- vitest (client gate): 803/803 passed, 9 skipped
+- bun test scoped to server_bun+shared: 1734/1738, the 4 failures are all
+  heavyweight timing-sensitive scenario sims (capper terrain runs 9-11s,
+  10-bot volley room) — standalone they PASS; they flake under full-suite
+  machine load. Known class, not regressions.
+- root-level `bun test` (unscoped) picks up DOM-dependent client tests
+  that belong to vitest (jsdom) — its 120 "failures" are wrong-harness
+  noise, document.createElement missing. The correct gates are the two
+  scoped runs above. Nobody should read root-level bun test as a signal.
