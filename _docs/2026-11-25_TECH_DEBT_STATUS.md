@@ -1370,3 +1370,26 @@ NEXT SESSION (final precise queue):
    read the drain scheduling and measure drainGapEma in a light probe.
 3. Re-verify hit-reg ON THE WT TIER locally — no simulation needed,
    the real behavior reproduces by itself (loss 35% at loopback).
+
+## 2026-11-30 loss decay probe: 15% steady-state with coal frozen — browser-level datagram discard confirmed
+
+Two-sample WT loopback probe: boot+25s loss 15% coal 15; boot+60s loss
+15% coal 15 (unchanged). Coalescing stopped after boot (no new main-
+thread sheds) yet loss persists at 15% steady-state. Since loopback has
+no network loss and coalescing is frozen, the holes are datagrams
+discarded BEFORE reaching the main thread — browser/OS-level UDP buffer
+drops when the client doesn't drain the WT socket fast enough. This is
+the feedback-loop mechanism's core: drain-rate-limited loss is real even
+in steady state, not just during hitches. (Earlier single-sample 35%
+reading was boot-window-dominated.)
+
+NEXT SESSION FINAL QUEUE:
+1. Find the WT drain read loop (tiersWebTransport.ts) — is there a
+   read-rate ceiling? Worker receives at wire speed per the design
+   comment, so the drop must be in the worker's datagram reader itself
+   or the browser's WT implementation. Measure first: instrument the
+   worker drain to count received-vs-expected seqs.
+2. If browser-level: mitigations = smaller tick frames (less per-packet
+   work), or fewer packets (tick rate), or server-side pacing (spread
+   the 20Hz burst). Actually check whether server sends burst-batches
+   that arrive as UDP bursts overflowing socket buffers.
