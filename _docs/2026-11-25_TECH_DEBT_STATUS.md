@@ -1202,3 +1202,30 @@ The full causal chain now verified in lab:
 - harsh all-message loss: FAILURE REPRODUCED (but unfaithful to prod lanes)
 Remaining candidates: reordering, WT-specific behavior, or main-thread
 stall interaction (painted-instant vs claim-instant divergence).
+
+## 2026-11-30 BREAKTHROUGH: reordering reproduces the full field failure faithfully
+
+losssim=reorder (30% of tick frames delayed 60-140ms, lane-faithful —
+only tick family affected, echoes/reliable untouched). Results at 93ms:
+- projectile count GROWS monotonically: 290→1251 over 90s — the
+  accumulation is REAL under reordering (the first run's 1297 was not
+  an artifact of harsh loss after all; retraction of the retraction)
+- parity misses + kb-unpredicted reproduced
+- renderDelta 64-235m — matches/exceeds JP's field dumps (11-50m)
+
+Causal chain now established: WT unordered datagrams → stale tick frames
+apply out of order → position truth scrambles → ghost divergence +
+shell lifecycle confusion. This is the production tier JP plays on —
+every ws-tier test had silently eliminated the actual ingredient.
+
+Mechanism hypothesis for shell accumulation: stale delayed tick frames
+arriving after a shell's death may RESPAWN/reseat shell replicas (tick
+frames carry shell replication state, not just player positions).
+Prime fix shape: strict sequence guards on tick-frame application —
+never let an older tickSeq apply after a newer one, at any level of
+the decode/apply pipeline. remoteInterp already guards per-player
+stamps; the shell replication path apparently does not.
+
+NEXT SESSION'S FIRST TASK: verify the resurrection mechanism in the
+tick decode path, implement sequence guards, re-run reorder repro —
+expect projectile counts flat and renderDelta healthy.

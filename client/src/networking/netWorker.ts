@@ -81,6 +81,7 @@ let opts: { net?: string } = {};
 // hit-reg/net-resilience repro harnesses. Inert when the param is absent.
 let lossRate = 0;
 let lossBurst = false;
+let lossReorder = false;
 let lastBootId: number | undefined;
 let connected = false;
 // True once main has forwarded its first send (always 'join') - the
@@ -127,6 +128,18 @@ function postEv(item: EvItem): void {
   if (lossRate > 0 && item.b && item.b.length > 0) {
     const tag = item.b[0]!;
     const lossy = (tag >= 0x04 && tag <= 0x07) || tag === 0x0d;
+    // Reorder mode (losssim=reorder): WT datagrams deliver UNORDERED -
+    // the production tier JP plays on. Every lab test on the ws tier
+    // silently eliminated reordering. Here: 30% of tick frames are
+    // delayed 60-140ms, arriving stale behind newer frames already
+    // applied - the out-of-order delivery pattern of a datagram lane.
+    if (lossReorder && lossy) {
+      if (Math.random() < 0.3) {
+        const held = item;
+        setTimeout(() => { evBatch.push(held); if (!evFlushQueued) { evFlushQueued = true; setTimeout(flushEvs, 0); } }, 60 + Math.random() * 80);
+        return;
+      }
+    }
     if (lossy) {
       // Burst mode (losssim=burst): real field loss is bursty, not
       // uniform - drain stalls discard wholesale windows. Uniform 15%
@@ -231,7 +244,8 @@ w.addEventListener('message', (e: MessageEvent<Down>): void => {
     case 'init': {
       opts = { net: m.net };
       lossBurst = m.losssim === 'burst';
-      lossRate = lossBurst ? 1 : Math.min(95, Math.max(0, Number(m.losssim) || 0)) / 100;
+      lossReorder = m.losssim === 'reorder';
+      lossRate = (lossBurst || lossReorder) ? 1 : Math.min(95, Math.max(0, Number(m.losssim) || 0)) / 100;
       if (lossRate > 0) {post({ kind: 'nlog', level: 'warn', name: 'NetW', msg: `losssim active: inbound drop ${(lossRate * 100).toFixed(0)}%` });}
       break;
     }
