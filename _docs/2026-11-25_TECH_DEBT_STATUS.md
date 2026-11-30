@@ -1340,3 +1340,33 @@ accounting still overcounts post-coalescing — coalesced frames are
 INTENTIONAL sheds, should they count as loss at all? Fix either the
 drain throughput or the accounting — then re-measure hit-reg on the wt
 tier locally, no losssim needed: the real thing reproduces by itself.
+
+## 2026-11-30 coalescing analysis — the loss metric conflates network loss with local sheds
+
+WorkerTransport.coalesceTickFrames: when the main thread stalls deep
+enough (>3 queued tick frames), every superseded tick frame is dropped
+locally, keeping only the newest. Those dropped frames create seq holes
+that netTelemetry counts as LOSS — but they are intentional local sheds,
+never network loss, and never reorder-cancelled (they never arrive at
+all). So the loss metric conflates two different things: network loss
+and drain-starvation loss. JP's field 39% and the loopback 35% are the
+same number measuring the same thing: mostly local drain starvation.
+
+Why does the drain starve at loopback in a light probe? Open question —
+but the stall detector measures backlog against the drain's own cadence,
+so even mild main-thread contention (render pipeline, boot work) engages
+coalescing. In JP's real sessions his frame hitches made it far worse —
+the feedback loop again. THE INTERACTION IS THE POINT: hitch reduction
+directly reduces this loss. The deployed join/boot fixes should already
+have reduced field loss meaningfully — unverified because JP hasn't
+played since.
+
+NEXT SESSION (final precise queue):
+1. Instrument: separate seq holes into 'never arrived' (network) vs
+   'locally shed' (coalesced) — the telemetry distinction decides whether
+   the metric needs fixing or the drain does.
+2. Measure whether the drain starvation at loopback is real starvation
+   (main thread busy) or a cadence artifact of the drainTimer logic —
+   read the drain scheduling and measure drainGapEma in a light probe.
+3. Re-verify hit-reg ON THE WT TIER locally — no simulation needed,
+   the real behavior reproduces by itself (loss 35% at loopback).
