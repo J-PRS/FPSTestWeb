@@ -1229,3 +1229,40 @@ stamps; the shell replication path apparently does not.
 NEXT SESSION'S FIRST TASK: verify the resurrection mechanism in the
 tick decode path, implement sequence guards, re-run reorder repro —
 expect projectile counts flat and renderDelta healthy.
+
+## 2026-11-30 refinement: two-lane architecture + the delta-chain mechanism
+
+RTC production architecture (RtcServer.ts:88): TWO lanes per peer —
+'game' (unordered, maxRetransmits:2) carries positions/ticks; 'ctrl'
+(ordered+reliable) carries join, claims, events, ball segments. Spawn
+echoes/events do NOT reorder in production — the reorder repro's
+projectile accumulation partly reflects ws-tier artifact (batches on
+the single TCP stream mix lanes; delaying batches delays ctrl content
+that would never reorder in production).
+
+THE REFINED MECHANISM (high confidence): v4 tick encoding is DELTA
+against the previous frame's per-wireId baseline ("v4 decode mutates
+the byId baseline" — the stale-drop exists to protect it). On an
+unordered lossy lane: frame N+1 arrives/applies before N, or N drops —
+the receiver's baseline is missing N's content, so every subsequent
+delta decode is wrong/stale until the wireId's staggered full record
+lands (~750ms cadence) or tickNack recovery completes. Under constant
+reordering the stream is PERPETUALLY degraded — positions wrong in a
+way uniform-loss testing never reproduces (uniform loss also breaks
+the chain, but recovery windows close between misses; reorder storms
+keep the chain broken).
+
+This explains: ghost divergence in the field, hit-reg failures that
+come and go in bursts, and why loopback/ws-tier testing never
+reproduces any of it.
+
+NEXT SESSION TASKS (ordered):
+1. Confirm: measure per-wireId time-since-last-full and decode
+   correctness under losssim=reorder — expect long degradation windows.
+2. Fix candidates: (a) server detects reorder/loss storms per-peer and
+   shortens the full-record cadence adaptively; (b) tickNack already
+   exists — verify it fires on reordered-gap patterns, not just loss;
+   (c) keyframe-rate increase on the game lane is cheap bandwidth-wise
+   at 6-10 players.
+3. Re-verify with the reorder repro: renderDelta should stay small
+   through reorder windows.
