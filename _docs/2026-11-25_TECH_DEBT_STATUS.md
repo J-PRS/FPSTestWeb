@@ -1439,3 +1439,26 @@ log at dispatchLine when gameState.caps seen (value of caps.binLane),
 log inside openBinLane catch (the error), log success. Run tiercheck2,
 read which link breaks. One probe answers everything. THEN the fix is
 likely small; verify loss→0 at loopback; deploy; field-verify.
+
+## 2026-11-30 BINPROBE result: dispatchLine never even sees gameState — architectural suspicion
+
+Instrumented tiersWebTransport with BINPROBE logs at gameState-arrival
+and openBinLane. Probe result: NEITHER fires, yet gameState clearly
+reaches the client (the [Wire] gameState warning logs). Conclusion: the
+WT transport's dispatchLine never receives the gameState — it arrives
+through a DIFFERENT path. Prime architectural suspect: the tier race
+connects WS first as the floor, the JOIN+gameState handshake completes
+over WS, and WT joins later as an upgrade lane — so the WT transport
+never sees the caps.binLane advertisement that would trigger openBinLane,
+and ticks stay on the 33%-loss datagram lane forever. If this is the
+shape, the fix is one of: (a) server re-advertises caps on the WT lane's
+own join/session-accept; (b) client fires openBinLane on wt-connect if
+the session is already established (caps state passed across the lane
+upgrade); (c) the WT lane carries its own join and gets its own gameState
+with caps (verify whether this already happens — if the wt lane does its
+own join, why no caps in ITS gameState?).
+
+CAVEAT: alternatively the vite worker bundle didn't pick up the edit —
+verify first by checking any other freshly-added log fires. BINPROBE
+edits are UNCOMMITTED temp instrumentation in tiersWebTransport.ts —
+revert or keep as starting point next session.
