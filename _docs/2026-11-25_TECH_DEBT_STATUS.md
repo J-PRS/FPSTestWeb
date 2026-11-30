@@ -1393,3 +1393,31 @@ NEXT SESSION FINAL QUEUE:
    work), or fewer packets (tick rate), or server-side pacing (spread
    the 20Hz burst). Actually check whether server sends burst-batches
    that arrive as UDP bursts overflowing socket buffers.
+
+## 2026-11-30 ROOT CAUSE FOUND (documented in the code itself): QUIC datagram congestion-window drops + the dormant bin-lane fix
+
+WtServer.ts:205 comment, verbatim measured fact: "The datagram lane
+measured ~33% seq loss on loopback (QUIC drops dgrams exceeding the
+congestion window - cc'd but never retransmitted), too lossy for the
+primary state lane". The 33-39% loss readings (lab AND JP's field) are
+QUIC datagram congestion-window drops — a property of the lane itself,
+NOT network quality and only secondarily drain behavior.
+
+THE FIX IS ALREADY BUILT BUT APPARENTLY NOT ENGAGING: stream-2 binLane
+(caps.binLane handshake) moves tick frames to a reliable HoL-isolated
+stream — ordered, no datagram loss at all. Client openBinLane has a 2s
+timeout with the comment "without a timeout the lane silently never
+opens and ticks stay on the ~33%-loss datagram lane forever". The lab
+probe showed NO 'wt bin lane open' log in 20s — the lane does not open
+in the lab, ticks ride the 33%-loss lane. If the same happens in
+production for JP, THE ENTIRE FIELD PROBLEM is the dormant bin lane.
+
+NEXT SESSION — single sharp task chain:
+1. Why doesn't binLane open in the lab? Trace: does gameState carry
+   caps.binLane (server sends it only for transport==='wt')? Does
+   openBinLane fire? Does createBidirectionalStream time out (2s) or
+   error? Add temp logging if needed.
+2. Fix whatever blocks it, verify 'wt bin lane open' + loss drops to ~0
+   at loopback.
+3. Then measure hit-reg on wt — expect clean. Deploy. Verify JP's field
+   loss drops.
