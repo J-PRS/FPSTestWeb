@@ -157,6 +157,11 @@ export interface PlayerState {
   // (now - shooterPing) so a 100ms player shoots the ghost they saw, not
   // the live position. Capped ~400ms / appended in handlePosition.
   history: { t: WallMs; x: number; y: number; z: number; vx: number; vy: number; vz: number }[];
+  /** The pre-death journal, preserved across the respawn wipe: a hit in
+   *  flight whose fire instant predates diedAt rewinds HERE, not into
+   *  the post-respawn buffer - validating it against the spawn point
+   *  voided dead-on shots (offM 60m measured in the field). */
+  preDeathHistory?: { t: WallMs; x: number; y: number; z: number; vx: number; vy: number; vz: number }[];
   // Tick-send override: while wallNow() < forceSendUntil, this player is
   // included in every tick regardless of movement/distance suppression.
   // Set on hit/knockback - the victim's real trajectory MUST flow during

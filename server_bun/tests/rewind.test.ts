@@ -76,6 +76,41 @@ describe('rewindPos', () => {
     // Newer than the newest sample → live position.
     expect(rewindPos(p, 0).x).toBe(20);
   });
+
+  it('rewinds across the death boundary into the preserved pre-death journal', () => {
+    const p = fakePlayer();
+    const now = Date.now();
+    p.diedAt = now - 1000; // died 1s ago, respawned 500ms ago
+    // Live journal: wiped at respawn, reseeded at the spawn point (100,0,100).
+    p.history = [{ t: wallMs(now - 500), x: 100, y: 0, z: 100, vx: 0, vy: 0, vz: 0 }];
+    p.position = P(100, 0, 100);
+    // Preserved pre-death journal: the victim was near x 0-10 before dying.
+    p.preDeathHistory = [
+      { t: wallMs(now - 2000), x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0 },
+      { t: wallMs(now - 1000), x: 10, y: 0, z: 0, vx: 0, vy: 0, vz: 0 },
+    ];
+    // A hit fired pre-death rewinds ~1500ms: pre-death instant halfway
+    // between the two preserved samples. Without the fallback this clamps
+    // to the spawn sample at x=100 - the field-observed 60m void.
+    const r = rewindPos(p, 1500);
+    expect(r.x).toBeCloseTo(5, 1);
+    expect(r.z).toBeCloseTo(0, 1);
+  });
+
+  it('corpse-window instants stay on the post-respawn clamp', () => {
+    const p = fakePlayer();
+    const now = Date.now();
+    p.diedAt = now - 1000;
+    p.history = [{ t: wallMs(now - 500), x: 100, y: 0, z: 100, vx: 0, vy: 0, vz: 0 }];
+    p.position = P(100, 0, 100);
+    p.preDeathHistory = [
+      { t: wallMs(now - 2000), x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0 },
+      { t: wallMs(now - 1000), x: 10, y: 0, z: 0, vx: 0, vy: 0, vz: 0 },
+    ];
+    // 750ms back is AFTER diedAt (the victim was dead or respawning) -
+    // no valid pre-death position exists; the spawn clamp stands.
+    expect(rewindPos(p, 750).x).toBe(100);
+  });
 });
 
 describe('parseField', () => {

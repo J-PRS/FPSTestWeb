@@ -42,7 +42,19 @@ function sampleRewindHistory(target: PlayerState, backMs: number): { x: number; 
   const h = target.history;
   if (h.length === 0 || !Number.isFinite(backMs)) {return target.position;}
   const tAt = wallNow() - backMs;
-  if (tAt <= h[0]!.t) {return h[0]!;}
+  if (tAt <= h[0]!.t) {
+    // Thin in the live journal - but a fire instant predating the
+    // victim's death is covered by the preserved pre-death journal.
+    // Without this the rewind clamped to the post-respawn spawn sample
+    // and dead-on shots voided (offM 60m in the field: aim error 1.3m,
+    // server validated against a victim 60m away at the spawn point).
+    const pd = target.preDeathHistory;
+    if (pd !== undefined && pd.length > 1 && target.diedAt !== undefined && tAt < target.diedAt && tAt > pd[0]!.t) {
+      const f = interpolateJournal(pd, tAt, null);
+      if (f) {return f.at;}
+    }
+    return h[0]!;
+  }
   const last = h[h.length - 1]!;
   if (tAt >= last.t) {return target.position;}
   for (let i = h.length - 1; i > 0; i -= 1) {
@@ -105,9 +117,30 @@ export function rewindFrame(target: PlayerState, backMs: number): { at: Vec3; ve
   const h = target.history;
   if (h.length === 0) {return null;}
   const tAt = wallNow() - backMs;
-  if (tAt <= h[0]!.t) {return null;} // fire instant predates the journal - thin
+  if (tAt <= h[0]!.t) {
+    // Thin in the live journal. One case isn't thin at all: the victim
+    // died and respawned, the respawn wiped the live journal, and this
+    // fire instant predates the death - the preserved pre-death journal
+    // still covers it. Without this, hits in flight across the victim's
+    // death validated against the spawn point and voided (offM 60m in
+    // the field). A corpse-window instant (tAt >= diedAt) stays null:
+    // the victim was dead then, no valid position exists.
+    const pd = target.preDeathHistory;
+    if (pd !== undefined && pd.length > 0 && target.diedAt !== undefined && tAt < target.diedAt && tAt > pd[0]!.t) {
+      return interpolateJournal(pd, tAt, null);
+    }
+    return null;
+  }
   const last = h[h.length - 1]!;
   if (tAt >= last.t) {return { at: target.position, vel: target.velocity };}
+  return interpolateJournal(h, tAt, { at: last, vel: { x: last.vx, y: last.vy, z: last.vz } });
+}
+
+function interpolateJournal(
+  h: { t: number; x: number; y: number; z: number; vx: number; vy: number; vz: number }[],
+  tAt: number,
+  tail: { at: Vec3; vel: Vec3 } | null,
+): { at: Vec3; vel: Vec3 } | null {
   for (let i = h.length - 1; i > 0; i -= 1) {
     if (h[i - 1]!.t <= tAt) {
       const a = h[i - 1]!, b = h[i]!;
@@ -125,7 +158,7 @@ export function rewindFrame(target: PlayerState, backMs: number): { at: Vec3; ve
       };
     }
   }
-  return { at: last, vel: { x: last.vx, y: last.vy, z: last.vz } };
+  return tail;
 }
 
 /** Physics cap on a claimed shot velocity - generous over max

@@ -494,8 +494,14 @@ target.deaths += 1;
     player.lastPosCheckTime = wallMs(0);
     player.lastPosCheckPos = Object.assign({}, spawn);
     player.consecutiveRejects = 0;
-    // Rewind buffer: corpse-side samples must not survive the respawn - 
+    // Rewind buffer: corpse-side samples must not survive the respawn -
     // hit validation and muzzle checks would rewind to the death site.
+    // But the pre-death journal is not garbage: a hit in flight across
+    // the death boundary rewinds to a pre-death instant, and without
+    // these samples it validates against the spawn point and voids
+    // (offM 60m measured in the field). Preserve it - rewindFrame only
+    // consults it for fire instants before diedAt.
+    player.preDeathHistory = player.history.slice();
     player.history.length = 0;
     player.history.push({ t: wallNow(), x: spawn.x, y: spawn.y, z: spawn.z, vx: 0, vy: 0, vz: 0 });
     player.protectedUntil = simMs(simNow() + SPAWN_PROTECT_MS);
