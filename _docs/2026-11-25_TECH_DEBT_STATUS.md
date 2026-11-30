@@ -1266,3 +1266,35 @@ NEXT SESSION TASKS (ordered):
    at 6-10 players.
 3. Re-verify with the reorder repro: renderDelta should stay small
    through reorder windows.
+
+## 2026-11-30 CRITICAL CORRECTION: positions are not delta-chained — reorder repro likely artifact
+
+encodeTickPlayerV4 reading: packPos runs UNCONDITIONALLY in every record —
+positions are always full-resolution in every frame, never masked/delta.
+Only vel/rot/hp/flags are mask-delta'd. A missed or reordered frame cannot
+corrupt subsequent position decodes; the stale-drop guard plus per-frame
+full positions means reordering positions is benign by design. The v4
+delta-chain theory is DEAD for positions.
+
+Consequence: the reorder repro's severe symptoms (renderDelta 64-235m,
+projectile accumulation) were most likely artifacts of the ws-tier
+lane-mixing problem — on the single TCP stream, WIRE_BATCH frames carry
+BOTH game-lane ticks AND ctrl-lane events (spawn echoes, respawns,
+teleports); delaying batches delayed ctrl content that never reorders
+in production (ctrl is ordered+reliable). The reproduction was therefore
+NOT faithful and the breakthrough claim is retracted.
+
+WHAT REMAINS TRUE: (1) hit-reg is verified correct under latency, uniform
+loss, and burst loss on ordered transport. (2) JP's field failures are
+real and unexplained. (3) The recovery loop (tickNack 250ms client
+throttle / 500ms server cooldown / 1s full windows) is well-engineered.
+
+NEXT SESSION — the precise experiment that settles it: build TWO-CHANNEL
+losssim. The netWorker knows which lane each frame arrived on when the
+client uses the real WT/RTC tiers — reorder ONLY game-lane frames, never
+ctrl. If failures reproduce then, the mechanism is real and localized to
+game-lane handling; if not, hit-reg failure requires the interaction of
+reordering with something else (main-thread stalls are the remaining
+untested interaction — the painted-instant vs claim-instant divergence).
+NOTE: reorder sim needs the real rtc/wt tier locally, which requires the
+RTC lane to connect in the lab — verify that first (tiers ladder logs).
