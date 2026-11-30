@@ -1298,3 +1298,15 @@ reordering with something else (main-thread stalls are the remaining
 untested interaction — the painted-instant vs claim-instant divergence).
 NOTE: reorder sim needs the real rtc/wt tier locally, which requires the
 RTC lane to connect in the lab — verify that first (tiers ladder logs).
+
+## 2026-11-30 tier probe inconclusive — session closed at context limit
+
+tiercheck probe (unpinned tier ladder, local server): no rtc/wt failure
+logs surfaced, gameState arrived (wids=0 warning is a separate known
+artifact) — but the probe filter captured too little to determine which
+tier actually won. FIRST TASK NEXT SESSION: read the connected-tier line
+from the Alt+Q dump in an unpinned local run (`connected: true tier: X`).
+If rtc/wt connects locally, build the two-channel reorder losssim there;
+if not, investigate why the datagram tier fails in the lab — itself a
+testability gap worth closing since the production tier is untestable
+locally until it does.
