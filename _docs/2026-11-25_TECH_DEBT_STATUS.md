@@ -1310,3 +1310,33 @@ If rtc/wt connects locally, build the two-channel reorder losssim there;
 if not, investigate why the datagram tier fails in the lab — itself a
 testability gap worth closing since the production tier is untestable
 locally until it does.
+
+## 2026-11-30 KEY FINDING: WT tier connects locally AND shows 35% loss AT LOOPBACK
+
+tiercheck2 unpinned local run: `connected: true tier: wt ping: 9ms loss:
+35% jitter: 8ms coal: 35 drainMax: 33ms`. Two facts:
+
+1. WebTransport (the production tier JP plays on) CONNECTS IN THE LAB —
+   the two-channel experiment and all WT behavior are locally testable.
+2. loss 35% on a perfect loopback wire — matches JP's field readings
+   (loss: 39%)! Reorder-cancel accounting already masks fake loss, so
+   this is post-cancel REAL seq holes. coal:35 shows the drain-merge
+   coalescing engaged 35 times — the intentional backlog-shedding that
+   DISCARDS frames by design. The loss is manufactured client-side by
+   drain behavior, even in a light 2-bot probe with no throttle.
+
+THIS IS THE FEEDBACK-LOOP MECHANISM REPRODUCED: the client can't drain
+WT datagrams fast enough → backlog → coalescing sheds frames → real seq
+loss → ghost divergence → hit-reg failure. And it reproduces AT LOOPBACK
+with ZERO network loss — meaning the loss JP sees is substantially
+self-inflicted client-side drain loss, not his network.
+
+NEXT SESSION PRIORITY: why does the drain fall behind at loopback in a
+light probe? Candidates: (a) drain loop fundamentally too slow for 20Hz
+tick bursts (the batching should prevent this — investigate why coal
+engages at all); (b) headless-probe artifact (GPU-less main thread
+contention — verify with E2E_GPU=1 which was used... it was); (c) seq
+accounting still overcounts post-coalescing — coalesced frames are
+INTENTIONAL sheds, should they count as loss at all? Fix either the
+drain throughput or the accounting — then re-measure hit-reg on the wt
+tier locally, no losssim needed: the real thing reproduces by itself.
