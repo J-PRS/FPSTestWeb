@@ -1512,3 +1512,24 @@ Session closed at this commit. Next session: verify JP's field numbers;
 if loss persists high post-fix, the drain throughput itself becomes the
 target (e.g. moving tick DECODE into the worker — currently only receive
 batching is there; decode+dispatch still cost main-thread time per frame).
+
+## 2026-11-30 MONEY TEST PASSES: hit-reg holds under JP-class load end-to-end
+
+Endgame probe: real WT tier (no simulation of any kind), 4x CPU throttle,
+6-bot combat, autopilot firing. Results:
+- parity misses=0 — every hit confirms
+- loss 3% — LOW despite drainMax 255ms and coal 29 (drain starvation
+  mechanism fired HARD: the throttle stalled the drain badly)
+- renderΔ 0.7-4.1m — ghosts stay glued to truth
+- shell-traj p50 0.9m p95 6.6m max 12.5m — divergence exists but rewind
+  tolerance absorbs it; hits confirm anyway
+
+Why it holds now when JP's field showed 39% loss: the bin lane delivers
+ticks reliably regardless of drain state — queued frames arrive in order
+when the drain resumes, and coalescing keeps only the newest. Pre-fix,
+JP's hitches were so constant and deep that even this couldn't hold.
+Post-fix hitches are rare and shallow, so the loop never starts.
+
+THE ARC IS CLOSED IN THE LAB. Remaining: JP field verification (one match,
+one Ctrl+Alt+Q dump — expect loss low, parity clean). If field numbers
+stay bad, the machine-specific load becomes the next investigation.
