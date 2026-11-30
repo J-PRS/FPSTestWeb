@@ -1581,3 +1581,31 @@ variance across matches, watch item not yet a finding.
 Health-desync alarm from the first match RETRACTED: client 99.0567 -
 in-flight self-hit 22.9826 = server 76.0741 exactly - the statehash
 compared across an in-flight echo, a measurement race not divergence.
+
+## 2026-11-30 BIND-SPLICE OUTLIER DIAGNOSED: negative uplink collapses the birth rewind
+
+Field-match instrumentation (bind-splice outlier warns) shows the pattern
+exactly: echo birth lands at the shooter's CURRENT position rather than
+the fire-instant position (echo ~2-5m from player-now, prediction 20-60m
+back at ski speeds, ages 0.2-0.44s). NOT death-related.
+
+Server counters (headhunt-1, /admin/diag): uplink.neg=150 of
+uplink.seen=461 - a third of shot claims arrive with fireAt in the
+FUTURE vs server processing time (client clock running ahead).
+spawnFrame's rewindMs = max(uplinkMs - bias, 0) clamps those to 0 -
+the derived frame becomes the shooter's now-position; the honest
+claim pos (painted fire-time muzzle) falls outside the plausibility
+window at ski speed (frameClaimOut=30, matching shot.spawnWarp=30)
+and the shell births meters ahead of where the client painted it.
+frameStale is rare (2) - not that path.
+
+NEXT TASK CHAIN: (1) why is the client fireAt clock ahead by 20-100ms+
+on a third of shots - clock-sync bias drifting, or fireAt stamped at
+input-frame vs send-time? (2) should rewind tolerate small negative
+uplink as zero-ish rewind rather than poison (it already clamps - the
+distortion is that rewind=0 is wrong by the FULL true latency, the
+clamp doesn't hurt, the negative INPUT is the symptom not the bug -
+the bug is clock skew); (3) uplinkBias feed n=0 in the window - check
+the pong-channel measurement is actually feeding per-player bias.
+The correction architecture exists (e6ebced1) but the clock input is
+measurably wrong a third of the time at ski speeds.

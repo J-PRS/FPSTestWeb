@@ -391,9 +391,17 @@ function reanchorToEcho(deps: NetDeps, nm: NetCtx['nm'], lp: Projectile, a: Crea
   // the post-reanchor renderOffset length is how far the server birth
   // re-seated the shell. Reported into the parity dump as bind-splice.
   const preVx = lp.vel.x, preVy = lp.vel.y, preVz = lp.vel.z;
+  const prePx = lp.pos.x, prePy = lp.pos.y, prePz = lp.pos.z;
   lp.reanchorTo(position, velocity,
     srvAge ?? 0,
     exactAge ?? Math.max(0, lp.age - (nm().serverPingMs ?? nm().getPing()) / 2000));
+  // Outlier census: a bind re-seating the shell >15m is never lag noise -
+  // it names a broken birth derivation. Logged with both endpoints so the
+  // match log can correlate it against respawn/death edges.
+  const spliceLen = lp.renderOffset.length();
+  if (spliceLen > 15) {
+    deps.logger.warn(`bind-splice outlier ${spliceLen.toFixed(1)}m wt=${lp.config.weaponType} shot=${lp.shotId} predicted=(${prePx.toFixed(0)},${prePy.toFixed(0)},${prePz.toFixed(0)}) echo=(${position.x.toFixed(0)},${position.y.toFixed(0)},${position.z.toFixed(0)}) player=(${deps.lazyPlayer().pos.x.toFixed(0)},${deps.lazyPlayer().pos.y.toFixed(0)},${deps.lazyPlayer().pos.z.toFixed(0)}) age=${lp.age.toFixed(2)}`);
+  }
   noteBindSplice(lp.renderOffset.length(),
     Math.hypot(lp.vel.x - preVx, lp.vel.y - preVy, lp.vel.z - preVz),
     lp.config.weaponType, lp.shotId || undefined);
