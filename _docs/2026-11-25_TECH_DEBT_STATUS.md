@@ -1158,3 +1158,23 @@ Next-legs queue (ordered):
    divergence evolution, and what the server rewind saw. Now reproducible.
 2. Converge-strength question: does remote converge healing keep pace
    when updates arrive after starvation windows (renderDelta stays high)?
+
+## 2026-11-30 ISOLATION VERDICT: uniform position-only loss does NOT break hit-reg
+
+Lane fidelity audit: spawn echoes/gone edges/bounce keyframes ride
+broadcastBinaryReliable (never drop in prod); only tick frames 0x04-0x07
++ batch wrapper 0x0D are datagram-lossy. losssim refined to match.
+
+Decisive comparison at identical latency (93ms):
+- harsh loss (everything drops 15%): parity misses=4 kb-unpredicted=4,
+  renderDelta 81-161m — severe failure reproduction
+- lane-faithful uniform loss (positions only, loss 10% measured):
+  parity misses=0 across all samples, renderDelta 0.7-6.2m — NO failure
+
+Interpretation: the client interp/converge system handles uniform
+position loss correctly. BUT uniform random loss can never starve a
+20Hz stream (0.15^20 odds of a 1s gap) — real field loss is BURSTY:
+drain stalls discard wholesale windows, congestion bursts, wifi
+roaming. Burst mode added to losssim (losssim=burst: 1.2s full-drop
+windows every 8s) — testing whether burst starvation is the missing
+ingredient that reproduces divergence+misses under lane-faithful rules.
