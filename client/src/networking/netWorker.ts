@@ -119,7 +119,15 @@ type EvItem = { j?: ServerMessage; b?: Uint8Array; at: number };
 const evBatch: EvItem[] = [];
 let evFlushQueued = false;
 function postEv(item: EvItem): void {
-  if (lossRate > 0 && Math.random() < lossRate) {return;}
+  // Lane-faithful loss: only tick-family binary frames (0x04-0x07) and
+  // their batch wrapper (0x0D) are datagram-lossy in production - spawn
+  // echoes, gone edges and JSON all ride the reliable lane and never
+  // drop in the field. Text/json events pass through untouched.
+  if (lossRate > 0 && item.b && item.b.length > 0) {
+    const tag = item.b[0]!;
+    const lossy = (tag >= 0x04 && tag <= 0x07) || tag === 0x0d;
+    if (lossy && Math.random() < lossRate) {return;}
+  }
   evBatch.push(item);
   if (!evFlushQueued) { evFlushQueued = true; setTimeout(flushEvs, 0); }
 }
