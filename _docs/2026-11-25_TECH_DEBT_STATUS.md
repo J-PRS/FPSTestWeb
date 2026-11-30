@@ -1609,3 +1609,18 @@ the bug is clock skew); (3) uplinkBias feed n=0 in the window - check
 the pong-channel measurement is actually feeding per-player bias.
 The correction architecture exists (e6ebced1) but the clock input is
 measurably wrong a third of the time at ski speeds.
+
+## 2026-11-30 REFINED: splice outliers are RESEND re-stamps, not clock skew
+
+Closer math on the outlier data: echo births sit ~2-5m from player-NOW,
+i.e. the birth position is ~350-440ms after the fire instant - far more
+than one tick of queue wait (~90ms worst). uplink.neg noise (+/-30ms)
+explains small splice noise, not 20-60m outliers. Sharp hypothesis: the
+fire-intent resend loop re-stamps fireAt=serverNowMs() fresh on each
+retry - a claim that needed 200-400ms of retries then derives its birth
+frame at the RETRY time, not the original fire instant. The fix shape:
+fireAt must stamp the ORIGINAL trigger instant and ride unchanged
+through resends (idempotency already keys on shotId, so the ledger can
+safely carry the original stamp). Verify: grep the resend path for
+fireAt re-stamping before fixing. Server counters to watch after fix:
+shot.spawnWarp should collapse toward 0.
