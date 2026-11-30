@@ -39,7 +39,7 @@ type Up =
   | { kind: 'nlog'; level: NetLogLevel; name: string; msg: string; ctx?: unknown };
 
 type Down =
-  | { kind: 'init'; net?: string }
+  | { kind: 'init'; net?: string; losssim?: string }
   | { kind: 'connect'; url: string; resolve: boolean }
   | { kind: 'send'; s: string }
   | { kind: 'send'; b: Uint8Array }
@@ -76,6 +76,10 @@ setNetLogSink((level, name, msg, ctx): void => {
 
 let inner: GameTransport | null = null;
 let opts: { net?: string } = {};
+// ?losssim=N test instrumentation: drop N% of inbound game events before
+// they cross to main. Reproduces datagram-loss conditions on any tier for
+// hit-reg/net-resilience repro harnesses. Inert when the param is absent.
+let lossRate = 0;
 let lastBootId: number | undefined;
 let connected = false;
 // True once main has forwarded its first send (always 'join') - the
@@ -115,6 +119,7 @@ type EvItem = { j?: ServerMessage; b?: Uint8Array; at: number };
 const evBatch: EvItem[] = [];
 let evFlushQueued = false;
 function postEv(item: EvItem): void {
+  if (lossRate > 0 && Math.random() < lossRate) {return;}
   evBatch.push(item);
   if (!evFlushQueued) { evFlushQueued = true; setTimeout(flushEvs, 0); }
 }
@@ -206,6 +211,8 @@ w.addEventListener('message', (e: MessageEvent<Down>): void => {
   switch (m.kind) {
     case 'init': {
       opts = { net: m.net };
+      lossRate = Math.min(95, Math.max(0, Number(m.losssim) || 0)) / 100;
+      if (lossRate > 0) {post({ kind: 'nlog', level: 'warn', name: 'NetW', msg: `losssim active: inbound drop ${(lossRate * 100).toFixed(0)}%` });}
       break;
     }
     case 'connect': {

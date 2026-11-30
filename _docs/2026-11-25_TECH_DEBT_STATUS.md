@@ -1082,3 +1082,36 @@ transport. Field failures require LOSS — datagram-specific. Loss sim
 needs UDP-layer tooling (RTC/WT are UDP/DTLS/QUIC, TCP-proxy-invisible).
 Given hitches (the self-inflicted loss source) are fixed, the next
 measurement is field evidence from real play.
+
+## 2026-11-30 FIELD REPRODUCTION ACHIEVED: loss + latency hit-reg harness
+
+Built the missing testbed: latproxy (TCP delay proxy, pure byte-forward)
++ `?losssim=N` client-side inbound event drop in netWorker (dev/test
+instrumentation, inert without param, same pattern as ?net). Combined
+with `?net=ws` all hot traffic crosses the proxied/dropped path.
+
+First full field-conditions run (hitrepro_field.log): ping 93ms, loss
+17%, jitter 1ms — and the production failure modes REPRODUCE locally:
+- parity: misses=4 kb-unpredicted=4 — the exact anomaly class in JP's
+  prod Ctrl+Alt+Q dumps
+- renderΔ 81-161m on bots (prod showed 11-50m) — inbound position loss
+  makes the client extrapolate ghosts far from wire truth; painted hits
+  on those ghosts physically cannot confirm server-side
+- projectiles: 1297 live — projectile death/spawn messages dropping
+  leaves shells visually immortal; itself a hit-perception bug
+
+KEY NEW FINDING: under sustained inbound loss the client has NO
+extrapolation convergence cap — ghosts drift without bound. Graceful
+degradation (extrapolation time cap, then freeze/fade) is a real fixable
+defect independent of the loss rate.
+
+OPEN FIDELITY QUESTION: which messages ride the reliable lane vs
+datagrams in prod? If spawn echoes/confirms are reliable-lane, losssim
+is harsher than prod on them; position updates are datagrams either way.
+Next: check lane assignment in server send paths, then fix extrapolation
+convergence, then re-measure whether parity misses shrink.
+
+Tooling caveat: frame-parsing TCP-level WS drop was attempted and
+abandoned (flow stalls at high frame rates — Bun echo control showed
+512/800 direct vs 143/800 proxied; proxy fidelity insufficient).
+Client-side losssim is simpler AND more controllable.

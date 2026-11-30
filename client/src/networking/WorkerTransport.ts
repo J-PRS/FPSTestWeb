@@ -114,7 +114,7 @@ export class WorkerTransport implements GameTransport {
       this.open = false;
       config.onDisconnect?.(1006, 'net worker crashed');
     });
-    this.worker.postMessage({ kind: 'init', net: urlParams.net ?? undefined });
+    this.worker.postMessage({ kind: 'init', net: urlParams.net ?? undefined, losssim: urlParams.get('losssim') ?? undefined });
   }
 
   get tier() { return this.innerTier as GameTransport['tier']; }
