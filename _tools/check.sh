@@ -9,7 +9,9 @@ command -v bun >/dev/null || export PATH="$HOME/.bun/bin:$PATH"
 # node can likewise be missing in hook/scheduled-task environments.
 command -v node >/dev/null || export PATH="/c/Program Files/nodejs:$PATH"
 # powershell/netstat (procs.mjs) live in System32 - also missing in stripped envs.
-command -v netstat >/dev/null || export PATH="/c/Windows/System32:/c/Windows/System32/WindowsPowerShell/v1.0:$PATH"
+# APPEND, not prepend: System32 first would shadow MSYS coreutils
+# (Windows sort.exe has no -u) and break the pipeline.
+command -v netstat >/dev/null || export PATH="$PATH:/c/Windows/System32:/c/Windows/System32/WindowsPowerShell/v1.0"
 
 # Only one check runs at a time - a previous instance is killed, tree
 # and all (its bun-test/vite/mapshot children die with it). The live
