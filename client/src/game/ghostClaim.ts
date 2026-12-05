@@ -7,8 +7,19 @@
 // the spot against rewind/live slack, so a forged claim buys nothing.
 export const ghostClaim = { id: '', x: 0, y: 0, z: 0, at: 0, direct: false };
 
+/** victimId -> performance.now() of the last time a local shell visibly
+ *  swept them. The hitvis verdict reads this: a server-confirmed hit on
+ *  a victim the shooter never painted is a phantom - the shell the
+ *  server paid is not the hit the screen showed. */
+export const paintedAt = new Map<string, number>();
+
 export function noteGhostClaim(id: string, x: number, y: number, z: number, direct: boolean): void {
   ghostClaim.id = id; ghostClaim.x = x; ghostClaim.y = y; ghostClaim.z = z;
   ghostClaim.direct = direct;
   ghostClaim.at = performance.now();
+  paintedAt.set(id, ghostClaim.at);
+  if (paintedAt.size > 32) {
+    const oldest = [...paintedAt.entries()].sort((a, b) => a[1] - b[1])[0];
+    if (oldest) {paintedAt.delete(oldest[0]);}
+  }
 }

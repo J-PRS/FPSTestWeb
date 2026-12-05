@@ -10,6 +10,7 @@
 import { glitch, registerDiag } from '../core/fxDiag.js';
 import { ChildLogger } from '../core/Logger.js';
 import { WEAPONS, serverSimmed } from '../../../shared/weapons.js';
+import { paintedAt } from './ghostClaim.js';
 
 const logger = new ChildLogger('Parity');
 
@@ -124,6 +125,15 @@ export function expectDamageEcho(victim: string, dmg: number, o: { wt?: number; 
 }
 
 export function confirmDamageEcho(victim: string, shotId?: string | null): void {
+  // hitvis verdict: the server just PAID a hit on this victim - did the
+  // screen actually show one? A local shell visibly sweeping the victim
+  // in the last 500ms = painted (good); otherwise phantom: a hit landed
+  // the shooter never saw connect (cross-shell cash-in, or a tolerance
+  // window wide enough to pay shells off-screen). phantom/~0 is the
+  // 'stuffs good' line; a growing phantom count is 'off'.
+  const pt = paintedAt.get(victim);
+  if (pt !== undefined && performance.now() - pt < 500) {parityProbes.hitvisPainted = (parityProbes.hitvisPainted ?? 0) + 1;}
+  else {parityProbes.hitvisPhantom = (parityProbes.hitvisPhantom ?? 0) + 1;}
   // Shot-aware consume: multiple pending echoes on one victim (fan
   // bursts, fast re-shots) must not let a stray confirm eat the wrong
   // stamp - prefer the shotId match. A confirm tagged to a different
@@ -166,6 +176,7 @@ export function noteVictimRespawn(victim: string): void { victimDiedAt.delete(vi
 // "intent never ran" from "destroy never arrived" without a packet dump.
 export const parityProbes: {
   fatesSeen: number; echoesStamped: number; echoesConfirmed: number;
+  hitvisPainted?: number; hitvisPhantom?: number;
   destroysSeen: number; deadOnArrival: number; trajUnbound?: number; trajBounced?: number; trajSelf?: number; trajHit?: number; echoesVoided?: number; keyframesSeen?: number; keyframeUnbound?: number; keyframeDeadLate?: number; msgSeen: Record<string, number>;
   /** Bind-time birth divergence: how far the authority's echo re-seated
    *  the predicted shell (spliceM) and the velocity mismatch it adopted
@@ -519,6 +530,13 @@ export function parityLines(): string[] {
   // window is silent until this line exists).
   if (parityProbes.echoesStamped > 0) {
     lines.push(`  echoes: stamped=${parityProbes.echoesStamped} confirmed=${parityProbes.echoesConfirmed} voided=${parityProbes.echoesVoided ?? 0} pending=${dmgEchoes.length}`);
+  }
+  if ((parityProbes.hitvisPainted ?? 0) + (parityProbes.hitvisPhantom ?? 0) > 0) {
+    const pa = parityProbes.hitvisPainted ?? 0;
+    const ph = parityProbes.hitvisPhantom ?? 0;
+    // The one-line verdict: painted hits are hits the screen showed;
+    // phantom hits landed without any visible contact. GOOD = phantom 0.
+    lines.push(`  hitvis: ${ph === 0 ? 'GOOD' : 'OFF'} painted=${pa} phantom=${ph}`);
   }
   if ((parityProbes.bindSplices ?? 0) > 0) {
     const avg = ((parityProbes.bindSpliceSum ?? 0) / (parityProbes.bindSplices ?? 1)).toFixed(1);
