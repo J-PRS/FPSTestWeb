@@ -288,3 +288,30 @@ windows eat the skew.
 
 JP live experience post-cap: voided 0-2 per match, hit=0.3-0.5m, javelin midair
 vanishing explained as over-aging death-at-server-truth-time - verifying fixed.
+
+## 2026-12-05 late session: tab-wake reseat + exact victim epoch
+
+Two correct-by-construction fixes replacing estimation:
+
+1. **Tab-wake full lane reseat** (client b16075b5): the visibilitychange clock
+   reseat fixed sync only - replication state (remote ghosts, IFF markers,
+   victim interpolation) stayed corrupted after a real freeze. JP's voided=6
+   dump with missing IFF markers decoded it: victims painted at stale rendered
+   positions, server correctly testing true positions -> refusals with 5-30m
+   offsets. Any hidden freeze >3s now tears down and re-dials the lane on
+   return: roster heal + fresh seq spaces + grace-slot reclaim converge every
+   subsystem by construction. Surgical per-subsystem repair would have been
+   the approximation trap again.
+
+2. **Exact victim epoch in painted verification** (server b25205b9): ghostBack
+   composes uplink EMA + render-lag report - victim transit to ESTIMATE the
+   shooter's view epoch; estimation error x victim speed = 5-30m victim test
+   position error for fast movers (the residual refuse class, e.g. victim
+   gates passing with pd 5.5-29.8m in probe forensics). A timestamped paint
+   already names the exact instant - rewind victim to wallNow - paintAt,
+   composite only serves legacy unstamped reports.
+
+Residual observations (probe22, machine-noise caveats): wt18 48.6m splice with
+birthErr=20m - birth-position divergence class on fast-moving shooters
+(rewindFrame window or thin shadow history); wt5 grenade lateral divergence =
+bounce chaos, expected; wt1 Disc 12.4m avg unexplained, watch JP dumps.
