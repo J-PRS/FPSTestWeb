@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import type { Player } from '../../entities/Player.js';
 import { weaponDef } from '../../weapons.js';
-import { ammoOf, getWeaponStats } from '../../../../shared/weapons.js';
+import { ammoOf, getWeaponStats, reloadOf } from '../../../../shared/weapons.js';
 
 /**
  * HudStats - the per-frame stat painter: vitals (health/energy/armor),
@@ -40,6 +40,24 @@ export interface StatsHost {
   wammoRegenFill?: HTMLDivElement;
   crosshair?: HTMLDivElement;
   bloomRing?: HTMLDivElement;
+}
+
+/** What the ammo sliver shows: mag weapons fill it with reload progress
+ *  while a reload runs; slow-charge pools show the fractional accrue to
+ *  the next round; everything else hides the track. */
+function ammoSliverState(player: Player, wid: number | undefined, banked: number | undefined): { show: boolean; frac: number } {
+  if (wid === undefined) {return { show: false, frac: 0 };}
+  const st = getWeaponStats(weaponDef(wid).weaponType);
+  if (st?.reloadMult) {
+    const rl = reloadOf(player.ammoPool, weaponDef(wid).weaponType, performance.now() / 1000);
+    return { show: rl !== undefined, frac: rl?.frac ?? 0 };
+  }
+  // Only slow-charge pools earn the sliver - a Howitzer's 6s round needs
+  // the countdown, a plasma gun's sub-second trickle is noise.
+  const cap = st?.ammoCap ?? 0;
+  const regenS = (st?.fireInterval ?? 0.5) * (st?.ammoRegenMult ?? 1);
+  if (banked === undefined || banked >= cap || regenS < 2) {return { show: false, frac: 0 };}
+  return { show: true, frac: banked % 1 };
 }
 
 export class HudStats {
@@ -112,7 +130,7 @@ export class HudStats {
     const wid = player.armory?.secondaryWid ?? player.loadout[player.weaponIndex];
     const banked = wid === undefined || player.ammoPool === undefined
       ? undefined : ammoOf(player.ammoPool, weaponDef(wid).weaponType, performance.now() / 1000);
-    this.tickAmmo(wid, banked);
+    this.tickAmmo(player, wid, banked);
     this.tickCrosshair(player, wid);
     this.tickBloom(player, wid);
 
@@ -151,7 +169,7 @@ export class HudStats {
     });
   }
 
-  private tickAmmo(wid: number | undefined, banked: number | undefined): void {
+  private tickAmmo(player: Player, wid: number | undefined, banked: number | undefined): void {
     const {h} = this;
     if (h.wammoReadout) {
       const n = banked === undefined ? -1 : Math.floor(banked);
@@ -163,25 +181,17 @@ export class HudStats {
       this.setText(h.wammoReadout, 'wammo', n < 0 ? '' : String(n));
       if (this.lastWammoCol !== col) {this.lastWammoCol = col; h.wammoReadout.style.color = col;}
     }
-    this.tickAmmoRegen(wid, banked);
+    this.tickAmmoRegen(player, wid, banked);
   }
 
   // Regen sliver: fractional accrue is the progress to the next round -
-  // hidden on unlimited pools (no counter shown) and full drums.
-  private tickAmmoRegen(wid: number | undefined, banked: number | undefined): void {
+  // hidden on unlimited pools (no counter shown) and full drums. Mag
+  // weapons instead fill it with the reload's progress while one runs.
+  private tickAmmoRegen(player: Player, wid: number | undefined, banked: number | undefined): void {
     const regen = this.h.wammoRegenFill;
     if (!regen) {return;}
-    // Show only while a round is actually accruing - unlimited pools
-    // and full drums get no track at all (an empty sliver parked under
-    // every weapon reads as UI cruft).
-    const st = wid === undefined ? undefined : getWeaponStats(weaponDef(wid).weaponType);
-    const cap = st?.ammoCap ?? 0;
-    // Only slow-charge pools earn the sliver - a Howitzer's 6s round
-    // needs the countdown, a plasma gun's sub-second trickle is noise.
-    const regenS = (st?.fireInterval ?? 0.5) * (st?.ammoRegenMult ?? 1);
-    const accruing = banked !== undefined && banked < cap && regenS >= 2;
-    (regen.parentElement as HTMLElement).style.display = accruing ? '' : 'none';
-    const frac = accruing ? banked! % 1 : 0;
+    const {show, frac} = ammoSliverState(player, wid, banked);
+    (regen.parentElement as HTMLElement).style.display = show ? '' : 'none';
     const pct = `${(frac * 100).toFixed(0)}%`;
     if (this.lastWammoRegen !== pct) {this.lastWammoRegen = pct; regen.style.width = pct;}
   }

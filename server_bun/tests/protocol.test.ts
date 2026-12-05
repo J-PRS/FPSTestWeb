@@ -12,7 +12,7 @@ import { WIRE } from '../src/wire.ts';
 const ALL_CLIENT_TYPES = [
   'aoeShot', 'chat', 'classUpdate', 'clientStats', 'crawlerHit', 'creatureHit',
   'deploy', 'environmentDamage', 'heal', 'held', 'inputMove', 'jetpack', 'join', 'jump', 'loadItem',
-  'perkUpdate', 'ping', 'pong', 'position', 'projectileDestroy', 'ready', 'repair', 'respawn',
+  'perkUpdate', 'ping', 'pong', 'position', 'projectileDestroy', 'ready', 'reload', 'repair', 'respawn',
   'resync', 'shotFired', 'skillUse', 'slam', 'snapshotRequest', 'switchRoom',
   'teleport', 'throwFlag', 'tickNack',
 ] as const satisfies readonly ClientMessage['type'][];

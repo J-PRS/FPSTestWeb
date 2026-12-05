@@ -159,6 +159,10 @@ export type ClientMessage =
    *  type) into the held weapon declared by its row's `loadable.into`,
    *  or unload+refund when already chambered. Rare, rides JSON. */
   | { type: 'loadItem'; weaponType: number }
+  // Magazine reload intent (reloadMult rows): the server stamps its own
+  // pool cell at arrival minus measured uplink transit, so a forged or
+  // lost intent only costs the sender - validation is the shot gate.
+  | { type: 'reload'; weaponType: number }
   // tickNack: client lost a tick-frame burst - asks the room to run a
   // full-record window so masked-field baselines reseed in ~1s instead
   // of waiting out the staggered-full cadence. Payload-free: gap size is
@@ -477,10 +481,13 @@ export type ServerMessage =
   // Your own banked LG charge - own tick records exclude the carrier, so
   // the server echoes it directly while >0 (and once more at 0).
   | { type: 'yourCharge'; charge: number }
-  // Server-authoritative pool ammo (ammoCap weapons) - [weaponType, rounds]
-  // pairs. The client predicts spends, so the echo only runs while some
-  // pool sits below cap: rejects/regen drift snap back to truth.
-  | { type: 'yourAmmo'; ammo: [number, number][] }
+  // Server-authoritative pool ammo (ammoCap weapons) - [weaponType, rounds,
+  // reloadMsLeft?] triples. The client predicts spends, so the echo only
+  // runs while some pool sits below cap: rejects/regen drift snap back to
+  // truth. The third element is ms until a magazine reload completes
+  // (omitted when no reload is running) - remaining-time, not a stamp,
+  // because the client's perf clock shares no epoch with the server wall.
+  | { type: 'yourAmmo'; ammo: [number, number, number?][] }
   // Combat claim refused - the shooter's predicted damage never happened.
   // Sent ONLY to the shooter so the client can log why a landed shot did
   // nothing (stale projectile, dead/friendly target, implausible claim).

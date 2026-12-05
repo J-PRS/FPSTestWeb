@@ -5,6 +5,7 @@ import type { Vec3, Rotation, TransportKind } from '../../shared/protocol.ts';
 import type { TeamId } from '../../shared/teams.ts';
 import type { SimMs } from './simClock.ts';
 import type { WallMs } from './wallClock.ts';
+import type { AmmoPool } from '../../shared/weapons.ts';
 import type { ArmorClass } from '../../shared/botClasses.ts';
 import type { WirePosition } from '../../shared/wire.ts';
 export type {
@@ -197,7 +198,7 @@ export interface PlayerState {
   /** Per-weapon pool rounds (ammoCap rows - PlasmaGun pilot). Lazy
    *  accrual on this player's own fire clock; cleared on respawn =
    *  refilled (absent cell reads full). shared/weapons.ts AmmoPool. */
-  ammoPool: Map<number, { ammo: number; t: number; shotAt: number }>;
+  ammoPool: AmmoPool;
   // Headhunt held tokens - the mode's live score, dropped wholesale on
   // death. Distinct from beltCharges: tokens are score, charges are ammo.
   heldTokens: number;

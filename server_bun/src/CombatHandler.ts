@@ -4,7 +4,7 @@ import { POWERUP } from '../../shared/pickups.ts';
 
 import { logger } from './logger.ts';
 import { classCanFire } from '../../shared/botClasses.ts';
-import { serverSimmed, isInstagibWeapon, BELT_THROW_WEAPONS, beltThrowCost, BELT_MAX, WeaponType, getWeaponStats, REPAIR_RANGE, WEAPON_FIRE_INTERVAL_S, LANCE_RANGE, LANCE_CADENCE_S, HEALBEAM_RANGE, HEALBEAM_PER_TICK, HEALBEAM_ENERGY, HEALBEAM_MIN_TICK_S, HEALBEAM_DETACH, HEALBEAM_HOLD_COS2, PROJVAR_LOADED, payShotCost, spendAmmo, jitter01, coneDir, bloomRadius, bloomGrow, IGUN_DIRECT_MULT } from '../../shared/weapons.ts';
+import { serverSimmed, isInstagibWeapon, BELT_THROW_WEAPONS, beltThrowCost, BELT_MAX, WeaponType, getWeaponStats, REPAIR_RANGE, WEAPON_FIRE_INTERVAL_S, LANCE_RANGE, LANCE_CADENCE_S, HEALBEAM_RANGE, HEALBEAM_PER_TICK, HEALBEAM_ENERGY, HEALBEAM_MIN_TICK_S, HEALBEAM_DETACH, HEALBEAM_HOLD_COS2, PROJVAR_LOADED, payShotCost, spendAmmo, startReload, magReloadS, reloadOf, jitter01, coneDir, bloomRadius, bloomGrow, IGUN_DIRECT_MULT } from '../../shared/weapons.ts';
 import { gunGameAllows } from '../../shared/gunGame.ts';
 import type { RoomMods } from '../../shared/protocol.ts';
 import { idSeed } from '../../shared/weaponTable.ts';
@@ -832,6 +832,22 @@ w.n += 1;
     } else { this.hb('drop.loadItemFull'); }
   }
 
+  /** Magazine reload intent (reloadMult rows). The stamp is arrival
+   *  MINUS the measured uplink transit: the client starts its own
+   *  reload at trigger time, so both end clocks finish together and
+   *  the first post-reload shot passes the spend gate instead of
+   *  racing the intent's transit. The transit is server-measured
+   *  (pong/claim channels), never claim-declared, so the backdate
+   *  isn't a cheat lever - capped at half the reload for sanity. */
+  reload(playerId: string, weaponType: number | undefined): void {
+    const player = this.playerManager.getPlayer(playerId);
+    if (!player || player.isDead || weaponType === undefined) { this.hb('drop.reload'); return; }
+    const totalS = magReloadS(weaponType);
+    if (totalS <= 0) { this.hb('drop.reload'); return; }
+    const backdateS = Math.min((this.deps.transitOf?.(playerId) ?? 0) / 1000, totalS / 2);
+    if (startReload(player.ammoPool, weaponType, wallNow() / 1000 - backdateS)) { this.hb('reload'); }
+  }
+
   /** One heal tick on a resolved teammate contact: pair-paced, tank-
    *  paid, and only lands on a living patient. */
   private healBeamTick(playerId: string, patientId: string, now: number): void {
@@ -1018,12 +1034,7 @@ win.violations += 1;
       (id, n): void => this.deps.drainEnergy?.(id, n))) {
       this.hb('drop.tankDry'); this.reject(playerId, 'Shot', 'energy dry', undefined, msg.weaponType, msg.shotId); return false;
     }
-    // Pool ammo (PlasmaGun pilot): lazy fractional regen on the claim's
-    // own arrival clock - a dry pool rejects the intent and the verdict
-    // closes the shooter's predicted ledger instead of ghosting a bolt.
-    if (msg.weaponType !== undefined && !spendAmmo(player.ammoPool, msg.weaponType, now / 1000)) {
-      this.hb('drop.ammoDry'); this.reject(playerId, 'Shot', 'ammo dry', undefined, msg.weaponType, msg.shotId); return false;
-    }
+    if (!this.checkAmmo(playerId, player, msg, now)) {return false;}
     // Deploy weapons (howitzer): grounded and not skiing, or the pull
     // is dead - the predicted gate is on the same row, so a refused
     // intent never costs ammo either way.
@@ -1032,6 +1043,27 @@ win.violations += 1;
       this.hb('drop.notGrounded'); this.reject(playerId, 'Shot', 'needs ground', undefined, msg.weaponType, msg.shotId); return false;
     }
     return true;
+  }
+
+  /** Pool ammo gate (PlasmaGun pilot + mag rows): lazy fractional regen
+   *  on the claim's own arrival clock - a dry pool rejects the intent
+   *  and the verdict closes the shooter's predicted ledger instead of
+   *  ghosting a bolt. False = a reject already went out. */
+  private checkAmmo(playerId: string, player: PlayerState, msg: ShotMsg, now: number): boolean {
+    if (msg.weaponType === undefined || spendAmmo(player.ammoPool, msg.weaponType, now / 1000)) {return true;}
+    // Mag weapons: a dry trigger pull IS the auto-reload signal - the
+    // client starts its own reload on the same edge, so mirroring it
+    // here keeps both ends convergent even when the explicit reload
+    // intent was lost. Stamped at arrival (no transit backdate - this
+    // is the fallback path, not the primary signal).
+    const mag = magReloadS(msg.weaponType) > 0;
+    // 'reloading' vs 'ammo dry' matter apart in the reject tally: the
+    // first is lane-skew/reorder noise around a legit reload, the
+    // second is a real ledger desync. Read BEFORE the auto-start
+    // below or every dry reports as reloading.
+    const why = mag && reloadOf(player.ammoPool, msg.weaponType, now / 1000) !== undefined ? 'reloading' : 'ammo dry';
+    if (mag) {startReload(player.ammoPool, msg.weaponType, now / 1000);}
+    this.hb('drop.ammoDry'); this.reject(playerId, 'Shot', why, undefined, msg.weaponType, msg.shotId); return false;
   }
 
   /** Server-owned bloom cone (chaingun): the client claims a RAW aim

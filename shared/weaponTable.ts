@@ -220,6 +220,11 @@ export interface WeaponStats {
    *  Default off: quick pools pause one interval post-shot so the clip
    *  reads down-only during a burst. */
   ammoAlwaysRegen?: boolean;
+  /** Magazine reload (classic clip): the pool becomes a MAG - no trickle
+   *  regen at all, rounds only come back through a reload that takes
+   *  reloadMult x fireInterval seconds. The marker is the multiplier;
+   *  requires ammoCap (the mag size). */
+  reloadMult?: number;
   /** Base cone radius always applied (sprinkler's fixed 0.05 hose) -
    *  sits UNDER any bloom growth, drawn from the same server-side seed. */
   spreadBase?: number;

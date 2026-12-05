@@ -540,7 +540,7 @@ function wirePlayerCombat(ctx: NetCtx): void {
     if (deps.world.playbackMode) {return;}
     const player = deps.lazyPlayer();
     const t = performance.now() / 1000;
-    for (const [wt, n] of rows) {
+    for (const [wt, n, rlMs] of rows) {
       // Preserve shotAt: the correction reset it to -Infinity, which
       // deleted the post-shot regen cooldown - the client then regened
       // DURING sustained fire while the server correctly waited out the
@@ -549,7 +549,12 @@ function wirePlayerCombat(ctx: NetCtx): void {
       // worse). Resetting the amount is the point of the correction;
       // the cooldown clock is the client's own honest record.
       const prev = player.ammoPool.get(wt);
-      player.ammoPool.set(wt, { ammo: n, t, shotAt: prev?.shotAt ?? -Infinity });
+      const cell: { ammo: number; t: number; shotAt: number; reloadEnd?: number } = { ammo: n, t, shotAt: prev?.shotAt ?? -Infinity };
+      // Mag reload state rides the echo as ms-remaining (clock epochs
+      // differ): present = adopt the server's end, absent = the server's
+      // truth is no-reload, so a phantom local one dies here.
+      if (rlMs !== undefined) {cell.reloadEnd = t + rlMs / 1000;}
+      player.ammoPool.set(wt, cell);
     }
   };
 

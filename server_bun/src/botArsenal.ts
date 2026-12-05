@@ -8,7 +8,7 @@ import type { Vec3, PlayerState } from './types.ts';
 import type { Room } from './Room.ts';
 import { classCapsule, classCanFire } from '../../shared/botClasses.ts';
 import { logger } from './logger.ts';
-import { WeaponType, getWeaponStats, WEAPON_FIRE_INTERVAL_S, BELT_THROW_COST, payShotCost, spendAmmo, jitter01, coneDir, bloomRadius, bloomGrow } from '../../shared/weapons.ts';
+import { WeaponType, getWeaponStats, WEAPON_FIRE_INTERVAL_S, BELT_THROW_COST, payShotCost, spendAmmo, startReload, jitter01, coneDir, bloomRadius, bloomGrow } from '../../shared/weapons.ts';
 import { gunGameWeapon } from '../../shared/gunGame.ts';
 import { pHitFactor } from '../../shared/botHitChance.ts';
 import { idSeed } from '../../shared/weaponTable.ts';
@@ -420,7 +420,12 @@ s[kind] += 1; this.propels.set(id, s);
       const sim = this.room.moveSim.simOf(p.id);
       if (!sim?.state.onGround || sim.input.skiHeld) {return false;}
     }
-    return spendAmmo(this.room.players.getPlayer(p.id)?.ammoPool ?? new Map(), wt, this.clock / 1000);
+    const pool = this.room.players.getPlayer(p.id)?.ammoPool ?? new Map();
+    const ok = spendAmmo(pool, wt, this.clock / 1000);
+    // Mag weapons (reloadMult rows): a dry pull IS the bot's reload
+    // press - no separate brain wiring, and a live reload no-ops here.
+    if (!ok) {startReload(pool, wt, this.clock / 1000);}
+    return ok;
   }
 
 

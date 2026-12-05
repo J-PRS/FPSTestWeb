@@ -194,7 +194,7 @@ export class NetworkManager {
   public onYourCharge: ((charge: number) => void) | null = null;
   /** Server pool-ammo echo ([weaponType, rounds]) - snaps the predicted
    *  pool back to truth after rejects/accrual drift, ~2Hz while below cap. */
-  public onYourAmmo: ((ammo: [number, number][]) => void) | null = null;
+  public onYourAmmo: ((ammo: [number, number, number?][]) => void) | null = null;
   public onGunRung: ((rung: number, wt?: number) => void) | null = null;
   public onPickupGone: ((id: number, by: string | null) => void) | null = null;
   public onFfaScore: ((scores: Record<string, number> | undefined, winAt: number, deltaId?: string, deltaScore?: number, rm?: boolean) => void) | null = null;
@@ -1421,6 +1421,15 @@ this.sendDrops += 1;
   sendLoadItem(weaponType: number): void {
     if (!this.connected) {return;}
     this.send({ type: 'loadItem', weaponType });
+  }
+
+  /** Magazine reload intent (reloadMult rows): the server stamps its
+   *  own pool cell at arrival minus measured uplink transit; the local
+   *  prediction already started in startReload, the yourAmmo echo
+   *  heals any skew. */
+  sendReload(weaponType: number): void {
+    if (!this.connected) {return;}
+    this.send({ type: 'reload', weaponType });
   }
 
   /** Post-resync claim mute - see sendResync. */

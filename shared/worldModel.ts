@@ -814,6 +814,7 @@ export const CLIENT_INTENTS: Record<string, IntentFieldDecl[]> = {
   repair: [{ name: 'targetId', wire: 'num' }, { name: 'claimSeq', wire: 'num', absent: null }],
   skillUse: [{ name: 'claimSeq', wire: 'num', absent: null }],
   loadItem: [{ name: 'weaponType', wire: 'num' }],
+  reload: [{ name: 'weaponType', wire: 'num' }],
   slam: [{ name: 'position', wire: 'vec3' }, { name: 'claimSeq', wire: 'num', absent: null }],
   respawn: [{ name: 'hold', wire: 'bool', absent: null }],
   ready: [],

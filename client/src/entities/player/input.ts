@@ -150,6 +150,9 @@ export class PlayerInput {
 
   beltHeld = false;
 
+  // One-shot reload press edge - fireWeapons consumes + clears it.
+  reloadPending = false;
+
   // When true, keyboard/mouse input is ignored (demo playback)
 
   frozen = false;
@@ -212,6 +215,8 @@ export class PlayerInput {
     this.jumpHeld = false;
 
     this.beltHeld = false;
+
+    this.reloadPending = false;
 
   }
 
@@ -287,6 +292,8 @@ export class PlayerInput {
 
     if (matchCode('belt', e.code)) {this.beltHeld = true;}
 
+    if (matchCode('reload', e.code) && !e.repeat) {this.reloadPending = true;}
+
     if (matchCode('melee', e.code)) {h.melee();}
 
     if (matchCode('camera', e.code)) {h.toggleCamera();}
@@ -335,6 +342,19 @@ export class PlayerInput {
       if (h.isDeadSpectating()) {h.deadSpectateCycle(-1);} else {h.respawn();}
     }
     if (e.button === 2) {h.deadSpectateCycle(1); e.preventDefault();}
+  }
+
+  // Mouse buttons bound to key actions (keybinds allow Mouse0-4) need
+  // the same press semantics as keyboard codes.
+  private mouseBindPress(h: PlayerInputHandlers, code: string): void {
+    if (matchCode('jump', code)) {this.jumpHeld = true;}
+    if (matchCode('skill', code)) {h.skillPress();}
+    if (matchCode('belt', code)) {this.beltHeld = true;}
+    if (matchCode('reload', code)) {this.reloadPending = true;}
+    if (matchCode('melee', code)) {h.melee();}
+    if (matchCode('camera', code)) {h.toggleCamera();}
+    if (matchCode('respawn', code)) {h.respawn();}
+    if (matchCode('dieSpectate', code)) {h.dieSpectate();}
   }
 
   private bindInput(): void {
@@ -405,19 +425,7 @@ export class PlayerInput {
 
       // same press/release semantics as keyboard codes
 
-      if (matchCode('jump', `Mouse${e.button}`)) {this.jumpHeld = true;}
-
-      if (matchCode('skill', `Mouse${e.button}`)) {h.skillPress();}
-
-      if (matchCode('belt', `Mouse${e.button}`)) {this.beltHeld = true;}
-
-      if (matchCode('melee', `Mouse${e.button}`)) {h.melee();}
-
-      if (matchCode('camera', `Mouse${e.button}`)) {h.toggleCamera();}
-
-      if (matchCode('respawn', `Mouse${e.button}`)) {h.respawn();}
-
-      if (matchCode('dieSpectate', `Mouse${e.button}`)) {h.dieSpectate();}
+      this.mouseBindPress(h, `Mouse${e.button}`);
 
       if (matchCode('throwFlag', `Mouse${e.button}`)) {h.throwFlag();}
 

@@ -157,6 +157,11 @@ export const WEAPONS: Record<number, WeaponStats> = {
   [WeaponType.GrenadeLauncher]: {
     aimAxis: 'arcLead',
     fireInterval: 0.5,
+    // Classic magazine: 6 shells then a lower-and-raise reload at 3x the
+    // fire interval (1.5s). No trickle - reloadMult turns the pool into
+    // a mag (shared/weapons.ts).
+    ammoCap: 6,
+    reloadMult: 3,
     gib: true,
     directDamage: 50,
     aoeDamage: 20,

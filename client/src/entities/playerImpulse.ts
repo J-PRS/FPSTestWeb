@@ -8,7 +8,7 @@ import { PlayerLoadout } from './playerLoadout.js';
 import { ChildLogger } from '../core/Logger.js';
 import { inv } from '../../../shared/invariants.js';
 import { finiteVec } from '../../../shared/wire.js';
-import { ammoOf } from '../../../shared/weapons.js';
+import { ammoOf, reloadOf, startReload, magReloadS, getWeaponStats, type WeaponType } from '../../../shared/weapons.js';
 
 // Trigger + impulse family: weapon/belt fire intent and every
 // pos/vel writer that must sync back into the movement controller.
@@ -27,7 +27,12 @@ function wantFireWeapon(p: Player, wid: number, auto: boolean): boolean {
     // play the anim - the next tick re-tries, so the trickle regen IS
     // the sustained cadence once the clip drains. fire.ts does the spend.
     // wid is a loadout SLOT index - the pool keys on the real weaponType.
-    if ((ammoOf(p.ammoPool, weaponDef(wid).weaponType, performance.now() / 1000) ?? 1) < 1) {return false;}
+    const wtNow = weaponDef(wid).weaponType;
+    const nowS = performance.now() / 1000;
+    if ((ammoOf(p.ammoPool, wtNow, nowS) ?? 1) < 1) {return false;}
+    // A mag mid-reload can't fire even with rounds still in it - the gun
+    // is down on the table, not jammed.
+    if (reloadOf(p.ammoPool, wtNow, nowS) !== undefined) {return false;}
     if (p.armory.secondaryWid !== null) {return p.armory.secondaryDrawT <= 0;}
     return auto ? p.input.mouseHeld : (p.input.firePending || (p.input.mouseHeld && !p.input.needsRelease));
   }
@@ -65,7 +70,7 @@ export function fireWeapons(p: Player): void {
     // Dead men don't fire - there was no gate here (belt releases already
     // guard isDead), so holding the trigger through a death spammed
     // shotFired intents the server rejects as 'Shot: shooter dead'.
-    if (p.isDead) { p.input.firePending = false; return; }
+    if (p.isDead) { p.input.firePending = false; p.input.reloadPending = false; return; }
     let wid = p.armory.secondaryWid ?? p.loadout[p.weaponIndex];
     wid = unshoulderOnPull(p, wid);
     const def = weaponDef(wid);
@@ -77,6 +82,9 @@ export function fireWeapons(p: Player): void {
       p.onWeaponFire?.(def, { origin: p.pos.clone(), dir: p.getAimDir(), playerVel: p.vel.clone() });
     }
     if (p.weaponDrawT <= 0) {p.input.firePending = false;}
+
+    tickMagReload(p, def.config.weaponType);
+    p.input.reloadPending = false;
 
     // Belt item (C key) - the equipped throw; hold to repeat. The throw
     // lock gates too: a stretched throw (satchel ≈ 1.9s) outlasts the 1s
@@ -96,6 +104,24 @@ p.throwLockT = THROW_TOTAL * (p.beltItem === 'satchel' ? 1.9 : 1);
       p.shootAnimTimer = 0.3; // lob raise - same snap as a shot
       p.model?.weaponThrow();
       p.onBelt?.({ origin: p.pos.clone(), dir: p.getAimDir(), playerVel: p.vel.clone() }, p.beltItem);
+    }
+  }
+
+  /** Magazine reload (reloadMult rows): manual press any time the mag
+   *  sits below cap, auto when the trigger pulls on an empty one. The
+   *  predicted startReload mirrors the server's intent stamp - the
+   *  yourAmmo echo heals any skew. onReload carries the intent send +
+   *  the viewmodel dip; startReload returning false (already reloading,
+   *  full mag) means no edge, no send. */
+function tickMagReload(p: Player, wtMag: WeaponType): void {
+    if (magReloadS(wtMag) <= 0) {return;}
+    const nowS = performance.now() / 1000;
+    const st = getWeaponStats(wtMag);
+    const banked = ammoOf(p.ammoPool, wtMag, nowS) ?? (st.ammoCap ?? 0);
+    const triggerPulled = p.input.mouseHeld || p.input.firePending;
+    const wantManual = p.input.reloadPending && p.armory.secondaryWid === null;
+    if ((wantManual && banked < (st.ammoCap ?? 0)) || (triggerPulled && banked < 1)) {
+      if (startReload(p.ammoPool, wtMag, nowS)) {p.onReload?.(wtMag);}
     }
   }
 

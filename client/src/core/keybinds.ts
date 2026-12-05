@@ -12,6 +12,7 @@ export type BindAction =
   | 'fire' | 'jet'
   | 'forward' | 'back' | 'left' | 'right'
   | 'jump' | 'ski' | 'belt' | 'melee' | 'camera' | 'skill' | 'spectate' | 'respawn' | 'throwFlag' | 'dieSpectate'
+  | 'reload'
   | 'sidearm'
   | 'deploy'
   | 'slot0' | 'slot1' | 'slot2' | 'slot3'
@@ -29,6 +30,7 @@ export const BIND_DEFS: BindDef[] = [
   { action: 'jump',    label: 'Jump / hop',    def: 'ShiftLeft' },
   { action: 'ski',     label: 'Ski',           def: 'Space' },
   { action: 'belt',    label: 'Belt item',     def: 'KeyC' },
+  { action: 'reload',  label: 'Reload',        def: 'KeyR' },
   { action: 'melee',   label: 'Melee',         def: 'KeyE' },
   { action: 'camera',  label: 'Third person',  def: 'KeyZ' },
   { action: 'skill',   label: 'Skill',         def: 'KeyQ' },

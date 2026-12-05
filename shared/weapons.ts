@@ -221,9 +221,9 @@ export function payShotCost(
  *  clock on the client). Each player only ever fires through ONE gate,
  *  so the mixed epochs never share a cell - but the accrue guard
  *  refuses a backwards stamp anyway. */
-export type AmmoPool = Map<number, { ammo: number; t: number; shotAt: number }>;
+export type AmmoPool = Map<number, { ammo: number; t: number; shotAt: number; reloadEnd?: number }>;
 
-function accrue(pool: AmmoPool, weaponType: number, nowS: number): { ammo: number; t: number; shotAt: number } | undefined {
+function accrue(pool: AmmoPool, weaponType: number, nowS: number): { ammo: number; t: number; shotAt: number; reloadEnd?: number } | undefined {
   const st = WEAPONS[weaponType];
   if (!st?.ammoCap) {return undefined;}
   let c = pool.get(weaponType);
@@ -234,6 +234,17 @@ function accrue(pool: AmmoPool, weaponType: number, nowS: number): { ammo: numbe
     return c;
   }
   if (nowS <= c.t) {return c;}
+  // Mag weapons (reloadMult): no trickle at all - the only refill is a
+  // completed reload. The completion edge lands here so every reader
+  // (gates, HUD, echo) sees it without a separate tick.
+  if (st.reloadMult) {
+    if (c.reloadEnd !== undefined && nowS >= c.reloadEnd) {
+      c.ammo = st.ammoCap;
+      delete c.reloadEnd;
+    }
+    c.t = nowS;
+    return c;
+  }
   const interval = st.fireInterval ?? 0.5;
   const regenS = interval * (st.ammoRegenMult ?? 1);
   // Regen waits one fire interval past the last shot - the clip counts
@@ -317,10 +328,46 @@ export function ammoOf(pool: AmmoPool, weaponType: number, nowS: number): number
 export function spendAmmo(pool: AmmoPool, weaponType: number, nowS: number): boolean {
   const c = accrue(pool, weaponType, nowS);
   if (!c) {return true;}
+  // A completed reload already refilled in accrue, so a surviving
+  // reloadEnd means the mag is still down on the table.
+  if (c.reloadEnd !== undefined) {return false;}
   if (c.ammo < 1) {return false;}
   c.ammo -= 1;
   c.shotAt = nowS; // pauses regen for one fire interval (see accrue)
   return true;
+}
+
+/** Seconds a reload takes for this weapon - reloadMult x fireInterval.
+ *  0 for non-mag weapons. */
+export function magReloadS(weaponType: number): number {
+  const st = WEAPONS[weaponType];
+  return st?.reloadMult ? (st.fireInterval ?? 0.5) * st.reloadMult : 0;
+}
+
+/** Start a magazine reload - false when the weapon has no mag, the mag
+ *  is already full, or a reload is already running. nowS may be a
+ *  backdated start (the server stamps intents at arrival minus measured
+ *  uplink transit so both ends finish together). No cancel path: the
+ *  state is per-weapon, so swapping away just lets it finish cold. */
+export function startReload(pool: AmmoPool, weaponType: number, nowS: number): boolean {
+  const st = WEAPONS[weaponType];
+  if (!st?.reloadMult || !st.ammoCap) {return false;}
+  const c = accrue(pool, weaponType, nowS);
+  if (!c || c.reloadEnd !== undefined || c.ammo >= st.ammoCap) {return false;}
+  c.reloadEnd = nowS + magReloadS(weaponType);
+  return true;
+}
+
+/** Active reload progress for HUD/viewmodel - undefined when no reload
+ *  is running. frac runs 0 -> 1 over the reload. */
+export function reloadOf(pool: AmmoPool, weaponType: number, nowS: number): { frac: number; leftS: number } | undefined {
+  const c = pool.get(weaponType);
+  if (!c || c.reloadEnd === undefined) {return undefined;}
+  const total = magReloadS(weaponType);
+  if (total <= 0) {return undefined;}
+  const leftS = c.reloadEnd - nowS;
+  if (leftS <= 0) {return undefined;} // completion edge lands in accrue
+  return { frac: Math.min(1, Math.max(0, 1 - leftS / total)), leftS };
 }
 
 /** Biggest legal single damage claim vs a creature: table max

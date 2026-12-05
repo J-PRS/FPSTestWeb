@@ -419,6 +419,12 @@ export class ViewModel {
     this.env.switchWeapon(index);
   }
 
+  /** Magazine reload dip - durS is the reload's whole length, the raise
+   *  lands exactly when the mag is ready (vmEnvelopes owns the shape). */
+  startReload(durS: number): void {
+    this.env.startReload(durS);
+  }
+
   update(
     dt: number,
     lookDeltaX: number, // radians turned this frame (yaw)
@@ -479,12 +485,15 @@ export class ViewModel {
     this.kickX *= Math.exp(-dt * this.kickDecay * 1.4); // jitter settles faster than the shove
     const kickZ = this.kickAmount * 0.55 * this.kickBack;
     const kickY = this.kickAmount * 0.12;
-    const { dip, switchDip, punch, thrust, swing } = this.env.tick(dt);
-    const totalDip = Math.max(dip, switchDip);
+    const { dip, switchDip, punch, thrust, swing, reload } = this.env.tick(dt);
+    // The reload dip rides the switch pose constants - lower down, back
+    // when ready is the same read as a holster/draw cycle.
+    const lowDip = Math.max(switchDip, reload);
+    const totalDip = Math.max(dip, lowDip);
 
     const target = this.tmpDir.set(
       this.restX() + moveX + bobX + fallX + this.kickX * this.kickAmount + punch * PUNCH_X,
-      REST_POS.y + moveY + bobY + fallY + kickY + dip * THROW_DIP_Y + switchDip * SWITCH_DIP_Y + punch * PUNCH_Y + thrust * THRUST_Y,
+      REST_POS.y + moveY + bobY + fallY + kickY + dip * THROW_DIP_Y + lowDip * SWITCH_DIP_Y + punch * PUNCH_Y + thrust * THRUST_Y,
       REST_POS.z + fallZ + kickZ + dip * THROW_DIP_Z + punch * PUNCH_Z + thrust * THRUST_Z
     );
     // Kick contribution isolated for inspect consumers: the recoil is
@@ -498,7 +507,7 @@ export class ViewModel {
     this.group.position.lerp(target, Math.min(dt * 20, 1));
     // Muzzle rise is the readable half of a kick - pitch up hard
     // (×0.55, was 0.28 → ~10° at full strength, mortar/cannon more)
-    this.group.rotation.x = this.baseRotX + this.kickAmount * 0.7 * this.kickAmp + dip * THROW_DIP_ROT + switchDip * SWITCH_DIP_ROT + punch * PUNCH_ROT + thrust * THRUST_ROT;
+    this.group.rotation.x = this.baseRotX + this.kickAmount * 0.7 * this.kickAmp + dip * THROW_DIP_ROT + lowDip * SWITCH_DIP_ROT + punch * PUNCH_ROT + thrust * THRUST_ROT;
     this.group.rotation.z = this.baseRotZ + totalDip * THROW_DIP_ROLL + punch * PUNCH_ROLL
       + this.kickRoll * this.kickAmount;
     // Post-write truth: lerped position and instant rotations resolve to

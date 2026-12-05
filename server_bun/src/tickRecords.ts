@@ -10,7 +10,7 @@ import { encodeTickPlayerV4, encodeTickFrame, WIRE_TICK_V4, tickEncodeScratch, v
 import { STATUS, SHOOT_REVEAL_S } from '../../shared/status.ts';
 import { lgChargeAt } from '../../shared/combat.ts';
 import { heldBuffRates, POWERUP } from '../../shared/pickups.ts';
-import { BELT_MAX, BELT_REGEN_S, ammoOf, WEAPONS } from '../../shared/weapons.ts';
+import { BELT_MAX, BELT_REGEN_S, ammoOf, reloadOf, WEAPONS } from '../../shared/weapons.ts';
 import { logger } from './logger.ts';
 import type { PlayerState } from './types.ts';
 import { PlayerManager } from './PlayerManager.ts';
@@ -588,11 +588,15 @@ this.metrics.recordsIdleReaped += 1;
     // Humans only: bot pools accrue on the arsenal sim clock - a wall-clock
     // accrual stamp here would freeze their regen (and bots have no socket).
     if (p.isBot || p.ammoPool.size === 0 || now - p.ammoEchoAt < 500) {return;}
-    const rows: [number, number][] = [];
+    const rows: [number, number, number?][] = [];
     let belowCap = false;
     for (const [wt] of p.ammoPool) {
       const n = ammoOf(p.ammoPool, wt, now / 1000)!; // cells only exist for capped weapons
-      rows.push([wt, n]);
+      // Mag weapons: the reload's remaining ms rides as a third element
+      // (remaining-time, not a stamp - the client's perf clock shares no
+      // epoch with this wall clock).
+      const rl = reloadOf(p.ammoPool, wt, now / 1000);
+      rows.push(rl ? [wt, n, rl.leftS * 1000] : [wt, n]);
       if (n < (WEAPONS[wt]?.ammoCap ?? 0) - 0.01) {belowCap = true;}
     }
     if (!belowCap) {return;}

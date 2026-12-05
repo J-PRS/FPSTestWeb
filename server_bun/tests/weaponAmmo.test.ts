@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'bun:test';
-import { ammoOf, spendAmmo, type AmmoPool } from '../../shared/weapons.ts';
+import { ammoOf, spendAmmo, startReload, reloadOf, type AmmoPool } from '../../shared/weapons.ts';
 import { WeaponType } from '../../shared/weaponTable.ts';
 import { mkRoom, pin, seat } from './scenarios/harness.ts';
 import type { ServerMessage } from '../../shared/protocol.ts';
@@ -94,4 +94,82 @@ describe('weapon ammo pool', () => {
     expect(n).toBeGreaterThan(15);
     expect(n).toBeLessThan(20);
   });
+});
+
+// GrenadeLauncher magazine (reloadMult pilot): 6 shells, no trickle at
+// all - the only refill is a reload costing 3x the 0.5s fire interval.
+describe('magazine reload', () => {
+  it('drains the mag and never trickles - dry forever without a reload', () => {
+    const pool: AmmoPool = new Map();
+    for (let i = 0; i < 6; i += 1) {expect(spendAmmo(pool, WeaponType.GrenadeLauncher, i * 0.5)).toBe(true);}
+    expect(spendAmmo(pool, WeaponType.GrenadeLauncher, 3)).toBe(false);
+    // Minutes pass: a mag is not a pool - nothing accrues.
+    expect(ammoOf(pool, WeaponType.GrenadeLauncher, 300)!).toBe(0);
+    expect(spendAmmo(pool, WeaponType.GrenadeLauncher, 300)).toBe(false);
+  });
+
+  it('reload gates spends mid-cycle and refills exactly at the end', () => {
+    const pool: AmmoPool = new Map();
+    spendAmmo(pool, WeaponType.GrenadeLauncher, 0);
+    spendAmmo(pool, WeaponType.GrenadeLauncher, 0.5);
+    expect(startReload(pool, WeaponType.GrenadeLauncher, 1)).toBe(true);
+    // 1.5s reload (3 x 0.5): still down at 2.49, full at 2.5.
+    expect(spendAmmo(pool, WeaponType.GrenadeLauncher, 2.49)).toBe(false);
+    expect(ammoOf(pool, WeaponType.GrenadeLauncher, 2.49)!).toBe(4); // no refund mid-reload
+    expect(spendAmmo(pool, WeaponType.GrenadeLauncher, 2.5)).toBe(true);
+    expect(ammoOf(pool, WeaponType.GrenadeLauncher, 2.5)!).toBe(5); // full minus the one just spent
+  });
+
+  it('startReload refuses full mags, live reloads and non-mag weapons', () => {
+    const pool: AmmoPool = new Map();
+    expect(startReload(pool, WeaponType.GrenadeLauncher, 0)).toBe(false); // full
+    expect(startReload(pool, WeaponType.Disc, 0)).toBe(false); // no mag row
+    spendAmmo(pool, WeaponType.GrenadeLauncher, 0);
+    expect(startReload(pool, WeaponType.GrenadeLauncher, 0.5)).toBe(true);
+    expect(startReload(pool, WeaponType.GrenadeLauncher, 0.6)).toBe(false); // already running
+  });
+
+  it('reloadOf reports progress and clears at completion', () => {
+    const pool: AmmoPool = new Map();
+    spendAmmo(pool, WeaponType.GrenadeLauncher, 0);
+    startReload(pool, WeaponType.GrenadeLauncher, 1);
+    expect(reloadOf(pool, WeaponType.GrenadeLauncher, 1)!.frac).toBeCloseTo(0, 5);
+    expect(reloadOf(pool, WeaponType.GrenadeLauncher, 1.75)!.frac).toBeCloseTo(0.5, 1);
+    expect(reloadOf(pool, WeaponType.GrenadeLauncher, 2.5)).toBeUndefined(); // done
+    // accrue then clears the cell state - a later read sees no reload.
+    ammoOf(pool, WeaponType.GrenadeLauncher, 2.5);
+    expect(reloadOf(pool, WeaponType.GrenadeLauncher, 2.5)).toBeUndefined();
+  });
+
+  it('server: the reload intent stamps the pool and dry claims auto-start it', async () => {
+    const room = mkRoom({ bots: 0 });
+    const a = room.players.addPlayer('GUNNER', 'alpha', 'none', 'medium');
+    pin(room, a.id, { x: 0, y: 31, z: 0 });
+    a.hasReceivedPosition = true;
+    a.lastSeen = wallNow();
+    seat(room, a.id);
+    // Burn the mag through the intent path.
+    for (let i = 0; i < 6; i += 1) {
+      room.messages.handleMessage(a.id, {
+        type: 'shotFired',
+        dir: { x: 1, y: 0, z: 0 },
+        pos: { x: a.position.x, y: a.position.y, z: a.position.z },
+        weaponType: WeaponType.GrenadeLauncher,
+      } as never);
+      await Bun.sleep(520); // cadence law: 0.5s
+    }
+    expect(a.ammoPool.get(WeaponType.GrenadeLauncher)?.ammo ?? 0).toBeLessThan(1);
+    // The 7th claim rejects AND auto-starts the reload server-side.
+    room.messages.handleMessage(a.id, {
+      type: 'shotFired',
+      dir: { x: 1, y: 0, z: 0 },
+      pos: { x: a.position.x, y: a.position.y, z: a.position.z },
+      weaponType: WeaponType.GrenadeLauncher,
+    } as never);
+    expect(a.ammoPool.get(WeaponType.GrenadeLauncher)?.reloadEnd).toBeDefined();
+    // A reload intent while one runs no-ops - no re-stamp, no extend.
+    const end = a.ammoPool.get(WeaponType.GrenadeLauncher)!.reloadEnd!;
+    room.messages.handleMessage(a.id, { type: 'reload', weaponType: WeaponType.GrenadeLauncher } as never);
+    expect(a.ammoPool.get(WeaponType.GrenadeLauncher)!.reloadEnd).toBe(end);
+  }, 10_000);
 });

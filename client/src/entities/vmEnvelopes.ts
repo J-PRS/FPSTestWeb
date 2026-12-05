@@ -53,6 +53,12 @@ export const SWING_STRIKE_T = SWING_LOAD;
 /** How much of the head's rotation the sweep covers - the rest is the whip. */
 const SWING_HEAD_LAG = 0.35;
 
+// Magazine reload: lower quick, stay down for the duration, raise timed
+// so the gun is back exactly when the mag is ready - the envelope is the
+// reload's total length, not a fixed cycle.
+const RELOAD_LOWER = 0.15;
+const RELOAD_RAISE = 0.25;
+
 // Melee punch: CoD-style - the weapon drops low/right like holstering while
 // an off-hand fist jabs in from bottom-left. Fast in, impact hold, spring back.
 const PUNCH_IN = 0.09;
@@ -94,6 +100,8 @@ export class VmEnvelopes {
   private thrustT = -1;
   private swingT = -1;
   private swingLanded = false;
+  private reloadT = -1;
+  private reloadDur = 0;
 
   constructor(private h: EnvHost) {}
 
@@ -153,16 +161,42 @@ export class VmEnvelopes {
     this.h.hammerGroup.visible = true;
   }
 
+  /** Magazine reload - durS is the reload's whole length; the raise is
+   *  timed inside it so the gun is back exactly when the mag is ready. */
+  startReload(durS: number): void {
+    this.reloadT = 0;
+    this.reloadDur = Math.max(durS, RELOAD_LOWER + RELOAD_RAISE);
+  }
+
   /** Tick all envelopes, returning their scalars for the pose
    *  composition pass. */
-  tick(dt: number): { dip: number; switchDip: number; punch: number; thrust: number; swing: number } {
+  tick(dt: number): { dip: number; switchDip: number; punch: number; thrust: number; swing: number; reload: number } {
     return {
       dip: this.updateThrowDip(dt),
       switchDip: this.updateSwitchDip(dt),
       punch: this.updatePunchDip(dt),
       thrust: this.updateThrustDip(dt),
       swing: this.updateSwingDip(dt),
+      reload: this.updateReloadDip(dt),
     };
+  }
+
+  // Reload envelope: quick lower, hold down for the body of the reload,
+  // raise in the last RELOAD_RAISE seconds - the mag clicks in as the
+  // gun comes back, not after.
+  private updateReloadDip(dt: number): number {
+    if (this.reloadT < 0) {return 0;}
+    this.reloadT += dt;
+    const t = this.reloadT;
+    const dur = this.reloadDur;
+    if (t >= dur) { this.reloadT = -1; return 0; }
+    if (t < RELOAD_LOWER) {
+      const u = t / RELOAD_LOWER;
+      return u * u * (3 - 2 * u); // smoothstep in - a deliberate lower, not a drop
+    }
+    if (t < dur - RELOAD_RAISE) {return 1;}
+    const u = (t - (dur - RELOAD_RAISE)) / RELOAD_RAISE;
+    return 1 - u * u * (3 - 2 * u);
   }
 
   // Throw anim: quick lower, hold through release, spring back up

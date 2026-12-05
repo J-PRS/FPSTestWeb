@@ -23,7 +23,7 @@ import * as imp from './playerImpulse.js';
 import { PlayerEmit } from './playerEmit.js';
 import { PlayerLoadout, type SidearmId } from './playerLoadout.js';
 import { PACK_KINDS, type DeployKind } from '../../../shared/deployables.js';
-import { BELT_MAX, BELT_REGEN_S } from '../../../shared/weapons.js';
+import { BELT_MAX, BELT_REGEN_S, type AmmoPool } from '../../../shared/weapons.js';
 import { heldBuffRates, POWERUP } from '../../../shared/pickups.js';
 import { ENERGY, MOVEMENT_CONFIG } from '../../../shared/movement.js';
 import { PlayerVisuals } from './PlayerVisuals.js';
@@ -319,6 +319,9 @@ export class Player {
   /** Trigger handler - receives the weapon's def so combat dispatches by
    *  kind (projectile / pellet fan / beam) instead of a per-weapon table. */
   onWeaponFire: ((def: WeaponDef, e: FireEvent) => void) | null = null;
+  /** Magazine reload started (reloadMult rows) - the wire hook sends the
+   *  intent and dips the viewmodel; the pool cell already stamped it. */
+  onReload: ((weaponType: number) => void) | null = null;
   onJump: ((pos: THREE.Vector3) => void) | null = null;
   onLand: ((impactSpeed: number) => void) | null = null;
   /** Exposed for the audio engine: continuous loops follow these flags. */
@@ -444,7 +447,7 @@ export class Player {
   /** Per-weapon pool rounds (ammoCap rows - PlasmaGun pilot): lazy
    *  accrual on the perf clock; the server owns the same pool through
    *  its own gate, prediction just previews/spends the same formula. */
-  ammoPool = new Map<number, { ammo: number; t: number; shotAt: number }>();
+  ammoPool: AmmoPool = new Map();
   /** Bloom cone radius for def.bloom weapons (chaingun): grows per shot,
    *  decays in tickTimers. Dir-offset units - 0 = pixel tight. */
   bloom = 0;

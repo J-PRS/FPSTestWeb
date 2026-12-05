@@ -411,7 +411,7 @@ function wirePlayerStatusHooks(): void {
   // shootable flocks would double the population and resurrect the
   // self-only aggro bug the creature sim fixes.
 
-  wirePlayerHooks({ player, combat, effects, viewModel, speedLines, world, scene, terrain, sendHeld: (wt): void => networkManager.sendHeldWeapon(wt) });
+  wirePlayerHooks({ player, combat, effects, viewModel, speedLines, world, scene, terrain, sendHeld: (wt): void => networkManager.sendHeldWeapon(wt), sendReload: (wt): void => networkManager.sendReload(wt) });
   // Arm the viewmodel to the persisted kit's active slot - resetLifeState
   // re-arms on every respawn, but the FIRST life would otherwise open on
   // the default bolt model while the HUD reads the recalled loadout.

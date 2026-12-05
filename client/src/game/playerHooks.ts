@@ -4,6 +4,7 @@
 import * as THREE from 'three';
 import type { Player } from '../entities/Player.js';
 import { weaponDef } from '../weapons.js';
+import { magReloadS } from '../../../shared/weapons.js';
 import type { createCombat } from './combat.js';
 import type { EffectsManager } from '../effects/effects.js';
 import type { ViewModel } from '../entities/ViewModel.js';
@@ -30,12 +31,20 @@ export interface PlayerHookCtx {
   /** Held-weapon wire edge (roster `weapon`) - remotes draw the real
    *  gun instead of the stock prop. */
   sendHeld: (wt: number) => void;
+  sendReload: (wt: number) => void;
 }
 
 export function wirePlayerHooks(c: PlayerHookCtx): void {
   const { player, combat, effects, viewModel, speedLines, world, scene, terrain } = c;
   player.onWeaponFire = combat.onWeaponFire;
   player.onBelt = combat.onBelt;
+  // Magazine reload: the pool cell already stamped the start (impulse
+  // did it) - this hook is the wire intent + the lower/raise dip timed
+  // so the gun comes back exactly when the mag is ready.
+  player.onReload = (wt): void => {
+    c.sendReload(wt);
+    viewModel?.startReload(magReloadS(wt));
+  };
   player.onWarpThrow = (pos): void => { effects.spawnImpact(pos, player.vel); sfx.warpThrow(); };
   player.onWarpTick = (pos): void => effects.spawnWarpTrail(pos); // spark trail ON the beacon
   player.onWarp = (from, to): void => {

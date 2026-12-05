@@ -468,6 +468,21 @@ export const WIRE: { [K in ClientMessage['type']]?: WireEntry<K> } = {
     handle: (h, id, m): void => h.combat.loadItem(id, m.weaponType),
   },
 
+  // Magazine reload intent (reloadMult rows): the authority stamps its
+  // pool cell itself - the message only names the weapon. No verdict
+  // lane: the yourAmmo echo is the convergence channel.
+  reload: {
+    limit: { maxCount: 4, windowMs: 1000 },
+    validate: (obj) => {
+      const w = obj.weaponType;
+      if (!Number.isInteger(w) || !((w as number) in WEAPONS)) {
+        return { success: false, error: 'weaponType must be a WeaponType' };
+      }
+      return { success: true, data: { type: 'reload', weaponType: w as number } };
+    },
+    handle: (h, id, m): void => h.combat.reload(id, m.weaponType),
+  },
+
   snapshotRequest: {
     // Each request reserializes + resends the whole world state - the
     // most expensive message per byte a client can send. Legit uses are
