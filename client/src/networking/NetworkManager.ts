@@ -779,7 +779,7 @@ this.sendDrops += 1;
       recWireOut('bin:16');
       // Field ABSENCE is semantic (a bare intent's missing dir must not
       // spawn) - pass through untouched, flags carry presence.
-      this.sendBinary(encodeShot({ weaponType: msg.weaponType ?? 0, pos: msg.pos, dir: msg.dir, shotId: msg.shotId, fireAt: msg.fireAt }));
+      this.sendBinary(encodeShot({ weaponType: msg.weaponType ?? 0, pos: msg.pos, dir: msg.dir, vel: msg.vel, shotId: msg.shotId, fireAt: msg.fireAt }));
       return;
     }
     if (msg.type === 'jump' || msg.type === 'jetpack') {

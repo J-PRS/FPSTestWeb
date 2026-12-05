@@ -463,7 +463,7 @@ export class GameServer {
       }
       case WIRE_SHOT: {
         const s = decodeShot(u8);
-        return s ? { type: 'shotFired', weaponType: s.weaponType, pos: s.pos, dir: s.dir, shotId: s.shotId, fireAt: s.fireAt } as ClientMessage : null;
+        return s ? { type: 'shotFired', weaponType: s.weaponType, pos: s.pos, dir: s.dir, vel: s.vel, shotId: s.shotId, fireAt: s.fireAt } as ClientMessage : null;
       }
       case WIRE_INPUTMOVE: {
         return decodeInputMove(u8);

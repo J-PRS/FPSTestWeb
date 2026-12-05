@@ -936,28 +936,31 @@ export function decodePosClaim(u8: Uint8Array, kind: number): { position: WireVe
  *  + fireAt f64. Field PRESENCE is semantic (a bare intent's absent dir
  *  must not spawn a shell) - flags mirror the JSON message exactly.
  *  ~12-45B vs ~190B JSON. */
-export function encodeShot(s: { weaponType: number; pos?: WireVec3; dir?: WireVec3; shotId?: string; fireAt?: number }): Uint8Array {
+export function encodeShot(s: { weaponType: number; pos?: WireVec3; dir?: WireVec3; vel?: WireVec3; shotId?: string; fireAt?: number }): Uint8Array {
   const sid = s.shotId ? ENC.encode(s.shotId) : null;
-  const buf = new ArrayBuffer(12 + (s.pos ? 12 : 0) + (s.dir ? 12 : 0) + (sid ? 1 + sid.length : 0));
+  const buf = new ArrayBuffer(12 + (s.pos ? 12 : 0) + (s.dir ? 12 : 0) + (sid ? 1 + sid.length : 0) + (s.vel ? 12 : 0));
   const u8 = new Uint8Array(buf);
   const d = new DataView(buf);
   u8[0] = MAGIC; u8[1] = WIRE_SHOT;
   u8[2] = s.weaponType & 0xFF;
-  u8[3] = (s.pos ? 1 : 0) | (s.dir ? 2 : 0) | (sid ? 4 : 0);
+  u8[3] = (s.pos ? 1 : 0) | (s.dir ? 2 : 0) | (sid ? 4 : 0) | (s.vel ? 8 : 0);
   let o = 4;
   if (s.pos) {d.setFloat32(o, s.pos.x, true); d.setFloat32(o + 4, s.pos.y, true); d.setFloat32(o + 8, s.pos.z, true); o += 12;}
   if (s.dir) {d.setFloat32(o, s.dir.x, true); d.setFloat32(o + 4, s.dir.y, true); d.setFloat32(o + 8, s.dir.z, true); o += 12;}
   if (sid) {u8[o] = sid.length; u8.set(sid, o + 1); o += 1 + sid.length;}
-  d.setFloat64(o, s.fireAt ?? 0, true);
+  d.setFloat64(o, s.fireAt ?? 0, true); o += 8;
+  // Owner-velocity inheritance rides last: flag-bit extensibility means
+  // a legacy decoder stops at fireAt and never misreads the frame.
+  if (s.vel) {d.setFloat32(o, s.vel.x, true); d.setFloat32(o + 4, s.vel.y, true); d.setFloat32(o + 8, s.vel.z, true); o += 12;}
   return u8;
 }
 
-export function decodeShot(u8: Uint8Array): { weaponType: number; pos?: WireVec3; dir?: WireVec3; shotId?: string; fireAt?: number } | null {
+export function decodeShot(u8: Uint8Array): { weaponType: number; pos?: WireVec3; dir?: WireVec3; vel?: WireVec3; shotId?: string; fireAt?: number } | null {
   if (u8.length < 12 || u8[0] !== MAGIC || u8[1] !== WIRE_SHOT) {return null;}
   const d = new DataView(u8.buffer, u8.byteOffset, u8.byteLength);
   const flags = u8[3]!;
   let o = 4;
-  const r: { weaponType: number; pos?: WireVec3; dir?: WireVec3; shotId?: string; fireAt?: number } = { weaponType: u8[2]! };
+  const r: { weaponType: number; pos?: WireVec3; dir?: WireVec3; vel?: WireVec3; shotId?: string; fireAt?: number } = { weaponType: u8[2]! };
   if (flags & 1) {
     if (o + 12 > u8.length) {return null;}
     const x = d.getFloat32(o, true), y = d.getFloat32(o + 4, true), z = d.getFloat32(o + 8, true);
@@ -979,7 +982,12 @@ export function decodeShot(u8: Uint8Array): { weaponType: number; pos?: WireVec3
   if (o + 8 > u8.length) {return null;}
   const fireAt = d.getFloat64(o, true);
   if (!Number.isFinite(fireAt)) {return null;}
-  r.fireAt = fireAt;
+  r.fireAt = fireAt; o += 8;
+  if (flags & 8) {
+    if (o + 12 > u8.length) {return r;} // truncated tail: the shot still parses, vel just drops
+    const x = d.getFloat32(o, true), y = d.getFloat32(o + 4, true), z = d.getFloat32(o + 8, true);
+    if (Number.isFinite(x + y + z)) {r.vel = { x, y, z };}
+  }
   return r;
 }
 
