@@ -339,9 +339,23 @@ export class CombatHandler {
     const lagMs = Math.min(Math.max(corrected, 0), Math.max(bound, 400));
     this.hb('shot.lagSumMs', lagMs);
     this.hb('shot.lagN');
-    if (lagMs < 1) {this.hb('shot.lagZero');}
+    if (lagMs < 1) {
+      this.hb('shot.lagZero');
+      // Collapse forensics, throttled per player: raw/bias/pong is the
+      // full decomposition - a zero window is only correct when the TRUE
+      // uplink is ~0, and these three numbers say which input lied.
+      const last = this.lagZeroLogAt.get(playerId) ?? 0;
+      if (wallNow() - last > 5000) {
+        this.lagZeroLogAt.set(playerId, wallNow());
+        logger.warn('lag window collapsed', { playerId,
+          raw: Number(raw.toFixed(1)), bias: Number((bias ?? 0).toFixed(1)),
+          corrected: Number(corrected.toFixed(1)), biasMissing: bias === undefined ? 1 : 0 });
+      }
+    }
     return lagMs;
   }
+
+  private readonly lagZeroLogAt = new Map<string, number>();
 
   /** Claim refused: server-side warn plus a shotRejected to the shooter so
    *  their client can log WHY predicted damage never happened. */
