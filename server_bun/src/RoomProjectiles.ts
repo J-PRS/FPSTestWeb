@@ -455,7 +455,12 @@ export class RoomProjectiles {
       // same split the tick makes.
       if (proj.stuck) {proj.p.age += dt; from.x = proj.p.pos.x; from.y = proj.p.pos.y; from.z = proj.p.pos.z;}
       else {projStep(proj.p, dt, g, from);}
-      if (this.stepContact(proj, proj.stats, from, dt)) {return false;}
+      // Victim rewind deepens by the remaining window: at this substep the
+      // shell sits `acc` seconds in the past, so bodies must be tested at
+      // that epoch - else a point-blank victim (inside speed x lag of the
+      // muzzle) is measured against positions from the wrong moment and
+      // the FF carries the shell untested straight through them.
+      if (this.stepContact(proj, proj.stats, from, dt, acc * 1000)) {return false;}
     }
     return true;
   }
@@ -634,8 +639,8 @@ export class RoomProjectiles {
 
   /** Swept terrain + player contact for one flight step; detonates on
    *  first touch and reports whether the shell is gone. */
-  private stepContact(proj: LiveProj, stats: ReturnType<typeof getWeaponStats>, from: Vec3, dt: number): boolean {
-    return stepContact(this, proj, stats, from, dt);
+  private stepContact(proj: LiveProj, stats: ReturnType<typeof getWeaponStats>, from: Vec3, dt: number, ffExtraBackMs = 0): boolean {
+    return stepContact(this, proj, stats, from, dt, ffExtraBackMs);
   }
 
   /** Late drawn-ghost report: a fresh aim spot naming `victimId` just

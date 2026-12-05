@@ -32,6 +32,11 @@ interface Sweep {
   reach: number;
   dt: number;
   owner: OwnerInfo;
+  /** Extra victim-rewind depth during spawn fast-forward: the shell at a
+   *  substep sits that many ms in the past, so victim positions must be
+   *  rewound deeper by the same amount or point-blank victims are tested
+   *  at the wrong epoch (the FF'd-past-the-victim refusal class). */
+  ffExtraBackMs?: number;
 }
 
 /** Rewind a body to where it sat on the shell-owner's screen: ghost =
@@ -158,9 +163,9 @@ function bodySweep(cx: Sweep): boolean {
    *  gate: the drawn spot must sit within drift slack of the rewind
    *  window (or live pos), so a forged claim can't score bodies the
    *  wire never visited. */
-  function ghostSpot(r: ContactHost, owner: OwnerInfo, victim: { ownerId: string; pid: string; target: PlayerState; speed: number; birthLagMs?: number }): { x: number; y: number; z: number; drawn: boolean; direct: boolean; back: number; rep?: { dR: number; dL: number; slack: number } } {
+  function ghostSpot(r: ContactHost, owner: OwnerInfo, victim: { ownerId: string; pid: string; target: PlayerState; speed: number; birthLagMs?: number; ffExtraBackMs?: number }): { x: number; y: number; z: number; drawn: boolean; direct: boolean; back: number; rep?: { dR: number; dL: number; slack: number } } {
     const { ownerId, pid, target, speed, birthLagMs } = victim;
-    const back = ghostBack(r, owner, ownerId, pid, birthLagMs);
+    const back = ghostBack(r, owner, ownerId, pid, birthLagMs) + (victim.ffExtraBackMs ?? 0);
     const tp = rewindPos(target, back, r.field);
     const g = owner?.aimGhosts?.get(pid);
     if (g !== undefined && wallNow() - g.at < 300) {
@@ -201,7 +206,7 @@ function bodySweep(cx: Sweep): boolean {
   function bodyTry(cx: Sweep, pid: string, target: PlayerState, speed: number): boolean {
     const {r, proj, stats, from, reach, owner} = cx;
     const {p} = proj;
-    const gs = ghostSpot(r, owner, { ownerId: proj.ownerId, pid, target, speed, birthLagMs: proj.birthLagMs });
+    const gs = ghostSpot(r, owner, { ownerId: proj.ownerId, pid, target, speed, birthLagMs: proj.birthLagMs, ffExtraBackMs: cx.ffExtraBackMs ?? 0 });
     const {back, drawn: ghostDrawn} = gs;
     const gx = gs.x, gy = gs.y, gz = gs.z;
     const cap = classCapsule(target.armorClass);
@@ -452,7 +457,7 @@ export function ghostLateTry(r: ContactHost, proj: LiveProj, victimId: string, v
   }
 
 
-export function stepContact(r: ContactHost, proj: LiveProj, stats: ReturnType<typeof getWeaponStats>, from: Vec3, dt: number): boolean {
+export function stepContact(r: ContactHost, proj: LiveProj, stats: ReturnType<typeof getWeaponStats>, from: Vec3, dt: number, ffExtraBackMs = 0): boolean {
     const {p} = proj;
     // Server shells pop on first contact; the client's own bounce arc
     // diverges cosmetically, never in damage outcome.
@@ -479,7 +484,7 @@ export function stepContact(r: ContactHost, proj: LiveProj, stats: ReturnType<ty
     // body/wake radius at this airtime.
     const reach = Math.max(stats.bodyRadius, hitRadiusAt(proj.weaponType, p.age));
     const owner = r.room.players.getPlayer(proj.ownerId);
-    return bodySweep({r, proj, stats, from, reach, dt, owner}) || creatureSweep(r, proj, stats, from, reach, owner);
+    return bodySweep({r, proj, stats, from, reach, dt, owner, ffExtraBackMs}) || creatureSweep(r, proj, stats, from, reach, owner);
   }
 
   /** Dirt contact: fuse bombs skip off the surface (bounce/lodge/cook-off
