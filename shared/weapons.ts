@@ -303,10 +303,22 @@ export function coneDir(dir: { x: number; y: number; z: number }, angle: number,
  *  last shot - the "trigger up" window the client mirrors), then the
  *  returned radius is the decayed cone BEFORE this shot's grow. Caller
  *  applies coneDir, then calls bloomGrow + stamps bloomAt. */
+const BLOOM_FRAME_SLACK_S = 0.034; // 2 frames at 60fps - see bloomRadius
+
 export function bloomRadius(bloom: number, bloomAt: number, weaponType: number, nowS: number): { bloom: number; radius: number } {
   const st = WEAPONS[weaponType];
   if (!st?.bloomMax && !st?.spreadBase) {return { bloom, radius: 0 };}
-  const gapS = Math.max(0, nowS - bloomAt - (st.fireInterval ?? 0.5));
+  // The trigger-up window is the fire interval PLUS a frame-quantization
+  // slack: the client fire timer resets to `rate` discarding the frame
+  // overshoot, so real held-trigger cadence is interval + up to one frame
+  // (~8ms mean at 60fps). Judging decay from the bare interval reads
+  // honest continuous fire as micro-pauses and bleeds the cone to the
+  // floor while the client (which only decays on release) keeps growing -
+  // server shells fly a pinned-center stream and every echo reseat drags
+  // the spread prediction onto it: the "spread coalesces to the middle"
+  // report. The client cannot pull inside a frame, so a slack of two
+  // frames cannot mask a real release - tap-fire gaps still decay.
+  const gapS = Math.max(0, nowS - bloomAt - (st.fireInterval ?? 0.5) - BLOOM_FRAME_SLACK_S);
   const b = Math.max(0, bloom - (st.bloomDecay ?? 0) * gapS);
   return { bloom: b, radius: (st.spreadBase ?? 0) + b };
 }

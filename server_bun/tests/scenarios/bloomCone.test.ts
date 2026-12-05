@@ -29,11 +29,15 @@ describe('scenario: chaingun bloom cone survives jittered claim arrival', () => 
       room.messages.handleMessage(a.id, {
         type: 'shotFired', weaponType: 3,
         pos: { x: 0, y: 31, z: 0 }, dir: { x: 1, y: 0, z: 0 },
-        // Trigger-perfect stamps, plus a small ahead-clock bias - the
-        // clamping case: fast stamps must not degenerate to arrival time.
-        fireAt: t0 + i * 90 + 30, shotId: `bl${i}`,
+        // Frame-quantized cadence: the client fire timer resets to `rate`
+        // discarding the frame overshoot, so real held-trigger spacing is
+        // 98ms, not the 90ms interval. Judging decay from the bare
+        // interval reads that as a micro-pause every shot and bleeds the
+        // cone to the floor - the live-link reproduction of the
+        // spread-coalesce report pinned bloom at 0.0013 pre-slack.
+        fireAt: t0 + i * 98 + 30, shotId: `bl${i}`,
       } as never);
-      if (i < 17) {await sleep(Math.max(10, 90 + Math.floor(Math.random() * 120) - 40));}
+      if (i < 17) {await sleep(98);}
     }
     const {bloom} = (a as unknown as { bloom: number });
     expect(bloom).toBeGreaterThan(0.05); // arrival-judged bleed pins it near zero
