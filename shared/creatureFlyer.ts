@@ -72,7 +72,7 @@ export function makeSimFlyer(
   const rng = seed >>> 0 || 1;
   return {
     id, family: 'fly', species, biteDamage: row.bite, sp,
-    x, y, z, vx: 0, vy: 0, vz: 0, yaw: 0,
+    x, y, z, vx: 0, vy: 0, vz: 0, yaw: 0, lungeT: 0,
     state: 'orbit', hopTimer: 0, windupTimer: 0, stunTimer: 0,
     wanderYaw: 0, health, maxHealth: health,
     uber, dead: false, rng,

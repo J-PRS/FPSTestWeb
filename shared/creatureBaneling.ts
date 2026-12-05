@@ -54,7 +54,7 @@ export function makeSimBaneling(
   const sp: BanelingTunables = Object.assign({}, BANELING_SIM, {TOPSPEED: BANELING_SIM.TOPSPEED * (row.speed ?? 1),ACCEL: BANELING_SIM.ACCEL * (row.speed ?? 1)});
   return {
     id, family: 'baneling', species, biteDamage: uber ? row.bite * 2 : row.bite, sp,
-    x, y, z, vx: 0, vy: 0, vz: 0, yaw: 0,
+    x, y, z, vx: 0, vy: 0, vz: 0, yaw: 0, lungeT: 0,
     state: 'chase', hopTimer: 0, windupTimer: 0, stunTimer: 0,
     wanderYaw: (seed % 628) / 100, health, maxHealth: health,
     uber, dead: false, rng: seed >>> 0 || 1,

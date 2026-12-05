@@ -16,7 +16,7 @@ import { airControl, domeDrag, tetherDrag } from './movementForces.ts';
 // The config table, tether curve, and core types live in movementCore.ts
 // (the leaf both movement.ts and movementForces.ts import) - re-exported
 // here so existing import sites stay put.
-import { MOVEMENT_CONFIG, GRAVITY, tetherSlow, type Vec3Like, type MoveState } from './movementCore.ts';
+import { MOVEMENT_CONFIG, GRAVITY, IMPULSE_VY_SCALE, tetherSlow, type Vec3Like, type MoveState } from './movementCore.ts';
 
 // Re-export: gravity is tuned in movementCore (the leaf) where the jump/jet
 // derivations consume it; importers keep their established path.
@@ -245,8 +245,12 @@ export class MoveSim {
   impulse(dv: Vec3Like): void {
     if (!Number.isFinite(dv.x + dv.y + dv.z)) {return;}
     const v = this.state.vel;
-    v.x += dv.x; v.y += dv.y; v.z += dv.z;
-    if (dv.y > 0 || (dv.y < -8 && this.state.onGround)) {
+    // Height-preserving gravity scaling lives here at the single funnel:
+    // dv.y is priced against gravity in the loft it buys, so it scales
+    // with the knob (identity at g28); horizontal shove does not.
+    const dy = dv.y * IMPULSE_VY_SCALE;
+    v.x += dv.x; v.y += dy; v.z += dv.z;
+    if (dy > 0 || (dy < -8 && this.state.onGround)) {
       this.state.onGround = false;
       this.groundedBuffered = false;
       this.groundGraceT = 0;

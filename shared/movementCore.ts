@@ -32,6 +32,14 @@ const u0 = JET_REF / JET_MASS_REF;
 const hParity = (u0 * (u0 - G_REF)) / G_REF;
 const jetDerived = ((gMag + Math.sqrt(gMag * gMag + 4 * gMag * hParity)) / 2) * JET_MASS_REF;
 
+// Blast/knockback impulses: loft height H = vy^2/2g prices the VERTICAL
+// component against gravity, so the impulse funnel scales dv.y by the
+// same sqrt(g/g0) factor as jumpSpeed - an unscaled discjump pops 40%
+// higher at g20, exactly the silent mobility buff the derivations exist
+// to prevent. Horizontal components stay raw: sideways speed has no
+// gravity price. Identity at the reference point (scale 1 at g28).
+export const IMPULSE_VY_SCALE = Math.sqrt(gMag / G_REF);
+
 export const MOVEMENT_CONFIG = {
   // Walk cap at speedScale 1 - T2's medium (12 m/s). Class scales hit
   // T2's spread: light ≈15, medium 12, heavy ≈7.

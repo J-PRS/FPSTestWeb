@@ -8,6 +8,7 @@ import { PlayerLoadout } from './playerLoadout.js';
 import { ChildLogger } from '../core/Logger.js';
 import { inv } from '../../../shared/invariants.js';
 import { finiteVec } from '../../../shared/wire.js';
+import { IMPULSE_VY_SCALE } from '../../../shared/movementCore.js';
 import { ammoOf, reloadOf, startReload, magReloadS, getWeaponStats, type WeaponType } from '../../../shared/weapons.js';
 
 // Trigger + impulse family: weapon/belt fire intent and every
@@ -144,8 +145,12 @@ export function applyKnockback(p: Player, from: THREE.Vector3, force: number): v
     if (!Number.isFinite(f) || !finiteVec(from)) { inv('impulse-finite', false, { force, from }); return; }
     logger.info('impulse: knockback', { force: Number(f.toFixed(1)), from: { x: Number(from.x.toFixed(1)), y: Number(from.y.toFixed(1)), z: Number(from.z.toFixed(1)) }, velY: Number(p.vel.y.toFixed(1)) });
     const dir = p.pos.clone().sub(from).normalize();
-    p.vel.addScaledVector(dir, f);
-    p.vel.y += f * 0.5;
+    // Vertical impulse velocity is gravity-priced: the server scales it
+    // at the sim funnel (IMPULSE_VY_SCALE), so the mirror scales the
+    // directional y and the pop together or every blast reads as
+    // divergence at non-reference gravity.
+    p.vel.x += dir.x * f; p.vel.z += dir.z * f;
+    p.vel.y += (dir.y * f + f * 0.5) * IMPULSE_VY_SCALE;
     // Explosion impulse ungrounds - otherwise ground friction eats the
     // horizontal component while still within the near-ground band.
     p.onGround = false;
@@ -157,10 +162,11 @@ export function applyPull(p: Player, to: THREE.Vector3, force: number, yank = fa
     if (!Number.isFinite(f) || !finiteVec(to)) { inv('impulse-finite', false, { force, to }); return; }
     logger.info('impulse: pull', { force: Number(f.toFixed(1)), to: { x: Number(to.x.toFixed(1)), y: Number(to.y.toFixed(1)), z: Number(to.z.toFixed(1)) }, velY: Number(p.vel.y.toFixed(1)) });
     const dir = to.clone().sub(p.pos).normalize();
-    p.vel.addScaledVector(dir, f);
+    p.vel.x += dir.x * f; p.vel.z += dir.z * f;
     // Disc-suck pulls pop +0.3 up off the horizontal; a rope dart flies
     // AT the anchor - its y already lives inside dir, pop would overshoot.
-    if (!yank) {p.vel.y += f * 0.3;}
+    // Same gravity scaling as knockback - the funnel owns it server-side.
+    p.vel.y += (dir.y * f + (yank ? 0 : f * 0.3)) * IMPULSE_VY_SCALE;
     p.onGround = false;
     p.syncMovement();
   }

@@ -90,7 +90,7 @@ export function makeSimTotem(
   const sp: TotemTunables = Object.assign({}, TOTEM_SIM, {REFIRE: uber ? TOTEM_UBER.REFIRE : TOTEM_SIM.REFIRE,CHARGE: uber ? TOTEM_UBER.CHARGE : TOTEM_SIM.CHARGE});
   return {
     id, family: 'totem', species, biteDamage: uber ? row.bite * 2 : row.bite, sp,
-    x, y, z, vx: 0, vy: 0, vz: 0, yaw: 0,
+    x, y, z, vx: 0, vy: 0, vz: 0, yaw: 0, lungeT: 0,
     state: 'aim', hopTimer: 0, windupTimer: sp.REFIRE, stunTimer: 0,
     wanderYaw: 0, health, maxHealth: health,
     uber, dead: false, rng: seed >>> 0 || 1,

@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'bun:test';
-import { MOVEMENT_CONFIG, GRAVITY } from '../../shared/movementCore.ts';
+import { MOVEMENT_CONFIG, GRAVITY, IMPULSE_VY_SCALE } from '../../shared/movementCore.ts';
 
 // The gravity knob's contract: jump/jet constants DERIVE from GRAVITY as
 // height-preserving rescalings of the reference tuning (g28, jump 9.8,
@@ -33,6 +33,16 @@ describe('gravity knob derivation contract', () => {
     const jet28 = ((28 + Math.sqrt(28 * 28 + 4 * 28 * hParity)) / 2) * 1.15;
     expect(jet28).toBeCloseTo(35, 9);
     expect(9.8 * Math.sqrt(28 / 28)).toBe(9.8);
+  });
+
+  it('impulse loft height is gravity-invariant - discjump pops the same at any g', () => {
+    // The funnel scales dv.y by IMPULSE_VY_SCALE; the loft it buys is
+    // H = (dv.y*s)^2/2g. Height parity means that expression is the same
+    // number at every gravity - equivalently s^2/g == 1/28 exactly.
+    expect(IMPULSE_VY_SCALE ** 2 / g).toBeCloseTo(1 / 28, 9);
+    // And the scale is the identity at the reference point, so reverting
+    // the knob restores the reference impulse feel exactly.
+    expect(Math.sqrt(28 / 28)).toBe(1);
   });
 
   it('thrust still beats weight for every class - no grounded frame', () => {

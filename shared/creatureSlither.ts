@@ -63,7 +63,7 @@ export function makeSimSlither(
   const rng = seed >>> 0 || 1;
   return {
     id, family: 'slither', species, biteDamage: row.bite, sp,
-    x, y, z, vx: 0, vy: 0, vz: 0, yaw: 0,
+    x, y, z, vx: 0, vy: 0, vz: 0, yaw: 0, lungeT: 0,
     state: 'slither', hopTimer: 0, windupTimer: 0, stunTimer: 0,
     wanderYaw: (rng % 628) / 100, health, maxHealth: health,
     uber, dead: false, rng,
