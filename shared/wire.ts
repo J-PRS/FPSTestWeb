@@ -62,7 +62,7 @@ export interface WirePosition {
    *  hit) - it rides as a 15th tail byte, so frames carrying it are
    *  15B at the tail. WYSIWYG: the server can't reconstruct what the
    *  shooter's screen showed better than the shooter. */
-  aim?: { wid: number; x: number; y: number; z: number; d?: number; pt?: number };
+  aim?: { wid: number; x: number; y: number; z: number; d?: number; pt?: number; shot?: string };
   ping: number;
 }
 
@@ -124,13 +124,14 @@ function unpackRot(d: DataView, o: number, out: WireRot): number {
 
 // ---- C→S position ----
 
-export function encodePosition(pos: WireVec3, rot: WireRot, vel: WireVec3, seq: number, ping: number, ext?: { inputSeq?: number; input?: { forward: number; right: number; jump: number; ski: number; jet: number }; aim?: { wid: number; x: number; y: number; z: number; d?: number; pt?: number } }): Uint8Array {
+export function encodePosition(pos: WireVec3, rot: WireRot, vel: WireVec3, seq: number, ping: number, ext?: { inputSeq?: number; input?: { forward: number; right: number; jump: number; ski: number; jet: number }; aim?: { wid: number; x: number; y: number; z: number; d?: number; pt?: number; shot?: string } }): Uint8Array {
   const { inputSeq, input, aim } = ext ?? {};
   let aimLen = 0;
   if (aim !== undefined) {
     aimLen = 14;
     if (aim.d === 1) {aimLen = 15;}
     if (aim.pt !== undefined) {aimLen = 20;}
+    if (aim.pt !== undefined && aim.shot !== undefined) {aimLen = 30;}
   }
   const buf = new ArrayBuffer(30 + (inputSeq === undefined ? 0 : 4) + (input === undefined ? 0 : 3) + aimLen);
   const d = new DataView(buf);
@@ -164,7 +165,7 @@ export function encodePosition(pos: WireVec3, rot: WireRot, vel: WireVec3, seq: 
  *  stamp truncates to u32 ms - safe because consumers diff it against
  *  wallNow inside a 2s window, where modular arithmetic on the low 32
  *  bits is exact; noteGhost re-expands to full epoch at receive time. */
-function packAimTail(d: DataView, oIn: number, aim: { wid: number; x: number; y: number; z: number; d?: number; pt?: number }): number {
+function packAimTail(d: DataView, oIn: number, aim: { wid: number; x: number; y: number; z: number; d?: number; pt?: number; shot?: string }): number {
   let o = oIn;
   d.setUint16(o, aim.wid & 0xFF_FF, true); o += 2;
   d.setFloat32(o, aim.x, true); o += 4;
@@ -173,6 +174,15 @@ function packAimTail(d: DataView, oIn: number, aim: { wid: number; x: number; y:
   if (aim.pt !== undefined) {
     d.setUint8(((o += 1) - 1), aim.d === 1 ? 1 : 0);
     d.setUint32(o, Math.round(aim.pt) >>> 0, true); o += 4;
+    // Per-shell attribution: 10 ascii bytes, zero-padded. shotIds are
+    // client-minted short base36 - longer ids truncate, which still
+    // disambiguates the handful of shells one player has in flight.
+    if (aim.shot !== undefined) {
+      for (let i = 0; i < 10; i++) {
+        d.setUint8(o + i, i < aim.shot.length ? aim.shot.charCodeAt(i) & 0x7F : 0);
+      }
+      o += 10;
+    }
     d.setUint8(((o += 1) - 1), 0);
   } else if (aim.d === 1) { d.setUint8(((o += 1) - 1), 1); }
   return o;
@@ -229,6 +239,9 @@ function posTailMid(tail: number): number {
   // The 20B paint tail owns its sizes outright: legacy frames (14/15B
   // aim) can never produce tails in {20,23,24,27}, so testing it first
   // steals nothing from the historical parse.
+  // The 30B attribution tail (paint + 10B shot id) owns 30/33/34/37
+  // outright: no legacy aim/mid combo reaches past 27.
+  if (midSized(tail - 30)) {return tail - 30;}
   if (midSized(tail - 20)) {return tail - 20;}
   if (midSized(tail - 14)) {return tail - 14;}
   if (midSized(tail - 15)) {return tail - 15;}
@@ -241,10 +254,21 @@ function decodeAimTail(d: DataView, o: number, aimLen: number): WirePosition['ai
   const wid = d.getUint16(o, true);
   const ax = d.getFloat32(o + 2, true), ay = d.getFloat32(o + 6, true), az = d.getFloat32(o + 10, true);
   if (!Number.isFinite(ax + ay + az)) {return undefined;}
-  if (aimLen === 20) {
+  if (aimLen === 20 || aimLen === 30) {
     const db = d.getUint8(o + 14);
     const pt = d.getUint32(o + 15, true);
-    return db === 1 ? { wid, x: ax, y: ay, z: az, d: 1, pt } : { wid, x: ax, y: ay, z: az, pt };
+    let shot: string | undefined;
+    if (aimLen === 30) {
+      let chars = '';
+      for (let i = 0; i < 10; i++) {
+        const c = d.getUint8(o + 19 + i);
+        if (c === 0) {break;}
+        chars += String.fromCharCode(c);
+      }
+      if (chars.length > 0) {shot = chars;}
+    }
+    const base = db === 1 ? { wid, x: ax, y: ay, z: az, d: 1 as const, pt } : { wid, x: ax, y: ay, z: az, pt };
+    return shot !== undefined ? { ...base, shot } : base;
   }
   const db = aimLen === 15 ? d.getUint8(o + 14) : 0;
   return db === 1 ? { wid, x: ax, y: ay, z: az, d: 1 } : { wid, x: ax, y: ay, z: az };
@@ -271,7 +295,7 @@ function decodePosTail(d: DataView, tail: number, oIn: number, msg: WirePosition
     msg.input = undefined;
   }
   const aimLen = tail - mid;
-  msg.aim = aimLen === 14 || aimLen === 15 || aimLen === 20 ? decodeAimTail(d, o, aimLen) : undefined;
+  msg.aim = aimLen === 14 || aimLen === 15 || aimLen === 20 || aimLen === 30 ? decodeAimTail(d, o, aimLen) : undefined;
 }
 
 // ---- C→S inputMove (binary) ----

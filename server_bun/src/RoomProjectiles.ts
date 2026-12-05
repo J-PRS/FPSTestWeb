@@ -652,8 +652,14 @@ export class RoomProjectiles {
     if (victim === undefined || victim === null || victim.isDead) {return;}
     const shooter = this.room.players.getPlayer(shooterId);
     if (!CONFIG.friendlyFire && victim.team !== undefined && shooter?.team === victim.team) {return;}
+    // Per-shell attribution: a report naming its shell tests THAT shell
+    // alone - one forged or stale spot can no longer cash in whichever
+    // live shell happens to thread the slack, and multi-shell flights
+    // stop cross-paying (a bolt in the air never absorbs the disc's hit).
+    const namedShot = (pt as { shot?: string }).shot;
     for (const proj of this.projs.values()) {
       if (proj.ownerId !== shooterId || proj.stuck) {continue;}
+      if (namedShot !== undefined && proj.pull !== namedShot) {continue;}
       if (ghostLateTry(this, proj, victimId, victim, pt)) {return;}
     }
     // No live shell threaded it - the common case at real ping is the

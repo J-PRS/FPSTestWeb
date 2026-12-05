@@ -5,7 +5,7 @@
 // aimGhostFor prefers a fresh claim (<~shell transit) over the ray pick.
 // Trust model unchanged: this is only a hint - the server still gates
 // the spot against rewind/live slack, so a forged claim buys nothing.
-export const ghostClaim = { id: '', x: 0, y: 0, z: 0, at: 0, direct: false };
+export const ghostClaim = { id: '', x: 0, y: 0, z: 0, at: 0, direct: false, shot: undefined as string | undefined };
 
 /** victimId -> performance.now() of the last time a local shell visibly
  *  swept them. The hitvis verdict reads this: a server-confirmed hit on
@@ -13,9 +13,10 @@ export const ghostClaim = { id: '', x: 0, y: 0, z: 0, at: 0, direct: false };
  *  server paid is not the hit the screen showed. */
 export const paintedAt = new Map<string, number>();
 
-export function noteGhostClaim(id: string, x: number, y: number, z: number, direct: boolean): void {
+export function noteGhostClaim(id: string, x: number, y: number, z: number, direct: boolean, shot?: string): void {
   ghostClaim.id = id; ghostClaim.x = x; ghostClaim.y = y; ghostClaim.z = z;
   ghostClaim.direct = direct;
+  ghostClaim.shot = shot;
   ghostClaim.at = performance.now();
   paintedAt.set(id, ghostClaim.at);
   if (paintedAt.size > 32) {

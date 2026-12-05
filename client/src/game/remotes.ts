@@ -697,7 +697,7 @@ export interface RemotesApi {
 // shooter's screen put it - lateral DR drift lives at no rewind epoch.
 // Ray-distance pick + skip hidden/dead; feet because the server's capsule
 // math adds centerOff to a base pos (same as rewindPos output).
-function aimGhostFor(nm: NetworkManager, player: Player, remotes: Iterable<[string, RemotePlayer]>): { wid: number; x: number; y: number; z: number; d?: number; pt?: number } | undefined {
+function aimGhostFor(nm: NetworkManager, player: Player, remotes: Iterable<[string, RemotePlayer]>): { wid: number; x: number; y: number; z: number; d?: number; pt?: number; shot?: string } | undefined {
   // A fresh predicted-hit claim wins: it's the swept ghost at the
   // adjudication epoch, inside rewind slack by construction. 350ms of
   // re-report covers the shell's transit to the server verdict.
@@ -711,8 +711,8 @@ function aimGhostFor(nm: NetworkManager, player: Player, remotes: Iterable<[stri
     // convergence, resend queueing and wake corruption by design.
     const sn = nm.serverNowMs?.();
     const pt = sn !== undefined ? Math.round(sn - (performance.now() - ghostClaim.at)) : undefined;
-    if (wid !== undefined) {return { wid, x: ghostClaim.x, y: ghostClaim.y, z: ghostClaim.z, ...(ghostClaim.direct ? { d: 1 } : {}), ...(pt !== undefined ? { pt } : {}) };}
-    ghostClaim.id = '';
+    if (wid !== undefined) {return { wid, x: ghostClaim.x, y: ghostClaim.y, z: ghostClaim.z, ...(ghostClaim.direct ? { d: 1 } : {}), ...(pt !== undefined ? { pt } : {}), ...(ghostClaim.shot !== undefined ? { shot: ghostClaim.shot } : {}) };}
+    ghostClaim.id = ''; ghostClaim.shot = undefined;
   }
   const cp = Math.cos(player.pitch);
   const fx = cp * Math.sin(player.yaw), fy = Math.sin(player.pitch), fz = cp * Math.cos(player.yaw);

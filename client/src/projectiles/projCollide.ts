@@ -26,6 +26,7 @@ export interface CollideHost extends SweepHost {
   lastDt: number;
   readonly config: ProjectileConfig;
   readonly shotOrigin: THREE.Vector3;
+  readonly shotId: string | null;
   readonly hitPoint: THREE.Vector3;
   hitPointValid: boolean;
   hitX: number; hitY: number; hitZ: number; hitT: number;
@@ -290,14 +291,14 @@ export class ProjCollide {
           h.pierceQueue.push({ playerId });
           // Same contract as the terminal hit below - a pierced victim
           // was still predicted; last stamper wins the single slot.
-          noteGhostClaim(playerId, playerPos.x, playerPos.y - classCapsule(playerClasses?.get(playerId)).eye, playerPos.z, h.directHit);
+          noteGhostClaim(playerId, playerPos.x, playerPos.y - classCapsule(playerClasses?.get(playerId)).eye, playerPos.z, h.directHit, h.shotId ?? undefined);
           continue;
         }
         h.hitPlayerId = playerId;
         // Stamp the swept ghost spot - the uplink re-reports it for the
         // shell's adjudication window (see ghostClaim.ts contract).
         // playerPos.y is eye height; the report contract wants feet.
-        noteGhostClaim(playerId, playerPos.x, playerPos.y - classCapsule(playerClasses?.get(playerId)).eye, playerPos.z, h.directHit);
+        noteGhostClaim(playerId, playerPos.x, playerPos.y - classCapsule(playerClasses?.get(playerId)).eye, playerPos.z, h.directHit, h.shotId ?? undefined);
         if (h.config.sticks) {
           h.stickAt(h.hitPoint, undefined, playerId, remotePlayers);
           return true;

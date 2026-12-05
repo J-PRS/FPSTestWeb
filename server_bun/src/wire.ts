@@ -48,13 +48,17 @@ function validInputField(raw: unknown): { forward: number; right: number; jump: 
 /** Drawn-ghost report validation - {wid, xyz}; malformed drops just the
  *  field, never the frame. The magnitude cap is the wire-honesty bound:
  *  a ghost report past 8192m is a lie about the map, not a lag spike. */
-function validAimField(raw: unknown): { wid: number; x: number; y: number; z: number } | undefined {
+function validAimField(raw: unknown): { wid: number; x: number; y: number; z: number; d?: number; pt?: number; shot?: string } | undefined {
   if (typeof raw !== 'object' || raw === null) {return undefined;}
   const a = raw as Record<string, unknown>;
   if (isFiniteNumber(a.wid) && a.wid >= 0 && a.wid <= 0xFF_FF
       && isFiniteNumber(a.x) && isFiniteNumber(a.y) && isFiniteNumber(a.z)
       && (a.x * a.x + a.y * a.y + a.z * a.z) <= 8192 * 8192) {
-    return { wid: a.wid, x: a.x, y: a.y, z: a.z };
+    const out: { wid: number; x: number; y: number; z: number; d?: number; pt?: number; shot?: string } = { wid: a.wid, x: a.x, y: a.y, z: a.z };
+    if (a.d === 1) {out.d = 1;}
+    if (isFiniteNumber(a.pt) && a.pt > 0) {out.pt = a.pt;}
+    if (typeof a.shot === 'string' && a.shot.length > 0 && a.shot.length <= 32 && /^[A-Za-z0-9_-]+$/.test(a.shot)) {out.shot = a.shot;}
+    return out;
   }
   return undefined;
 }
