@@ -10,6 +10,7 @@ demos
 dev-watch.ts
 heightmap.bin
 index_root.txt
+knip.json
 package.json
 run
 run.bat
