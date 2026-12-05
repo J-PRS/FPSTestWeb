@@ -137,3 +137,36 @@ dart!) and wt35-class. Open questions for the investigation:
 3. Client integration step rate vs server 5ms substeps between keyframes - the
    inter-segment chaos budget may still be too big at high speed.
 Evidence lines: 'GLITCH:parity-traj-outlier' in client logs carries m/wt/age/bind/sa.
+
+## UPDATE 2026-12-05 evening: LIVE refusal root cause cornered - shell age vs paint-time misalignment
+
+Evidence from prod journal 16:20-16:21 UTC (JP live, player_2mdk1itwf, watchdog firing):
+shots sxz431h37/38/42/46/49/51/53/55 all `painted contact rejected` with drawn=1,
+victim gate PASSING (dR 1.3-3.2m inside slack 10-18), but pd 8.7-48.5m at shell
+age 0.01-0.12s with lag windows 0.012-0.040s.
+
+Proof of mechanism: for a painted hit at 26m with a 125m/s bolt, time-of-flight is
+~200ms - the shell MUST be ~200ms old when the paint report arrives. Measured age
+is 10-40ms. The server shell is 150-200ms behind the client arc in wall-time, so
+when verification runs, the server shell sits near the muzzle while the victim is
+26m downrange - geometrically impossible to connect, correctly refused (nor should
+the 2m tolerance pay it: 26m is not reconstruction noise).
+
+Why the shell lags: the lag window is raw(minus)bias floored at transit-2*jitter.
+Two candidate causes, both measured-plausible:
+1. uplinkBias EMA still inflated from the pre-rxAt-fix oscillation era (it adapts at
+   alpha 0.1 and the resend-trim starves it on lossy links - JP at 3% loss resends
+   often, so few clean samples feed). corrected = raw - bias shrinks 150ms+ below
+   the true arrival-minus-fireAt, and the floor rescues only to transit level.
+2. The floor design itself under-ages honestly-delayed claims: real queueing/resend
+   delay IS part of when the shell starts existing server-side; aging to transit-only
+   leaves the server arc permanently behind the client arc in wall-time.
+
+THE STRUCTURAL FIX (now proven necessary, no longer optional): painted reports must
+carry the PAINT TIME stamped in server clock. Verification then tests the shell at
+exactly paint-age - no dependence on birth-aging accuracy, bias convergence, or
+queueing at all. Bonus: kills cross-shell attribution when combined with the shell
+nonce. This is the per-shell attribution design already sketched above, promoted to
+the top of the queue. Interim mitigation candidate: decay uplinkBias toward
+pong-transit truth faster when few clean samples feed (or reset on client version
+change), plus cap bias at a physically-plausible bound (say 150ms).
