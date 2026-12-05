@@ -698,26 +698,5 @@
     "timestamp": 1783772671645,
     "description": "Cool shot (2.97s air, 13.0s clip)",
     "fileSize": 57564
-  },
-  {
-    "filename": "clip_2026-07-18T20-19-16_3.0s.demo",
-    "projectileLifetime": 2.966599941253662,
-    "timestamp": 1784405956471,
-    "description": "Combo x2 (best 2.97s air, 17.2s clip)",
-    "fileSize": 77356
-  },
-  {
-    "filename": "clip_2026-10-01T16-31-24_2.9s.demo",
-    "projectileLifetime": 2.9311363697052,
-    "timestamp": 1790872284858,
-    "description": "Combo x2 (best 2.93s air, 10.4s clip)",
-    "fileSize": 126957
-  },
-  {
-    "filename": "clip_2026-10-04T07-58-39_2.9s.demo",
-    "projectileLifetime": 2.9297213554382324,
-    "timestamp": 1791100719637,
-    "description": "Combo x2 (best 2.93s air, 13.9s clip)",
-    "fileSize": 124461
   }
 ]
