@@ -236,7 +236,14 @@ function bodySweep(cx: Sweep): boolean {
       // attribution in the report; arced-mortar reconstruction (3-5m)
       // is the accepted residue until then.
       if (!(gs.drawn && gs.rep && pd <= treach + cap.radius + 2)) {
-        bodyRefuse(r, proj, pid, pd, treach + cap.radius, gs);
+        // In-flight noise filter: a victim still ahead of the shell head
+        // (closest-approach t at/ beyond the segment end) hasn't been
+        // passed yet - the hit verdict belongs to a later tick, so the
+        // refuse log would cry wolf on every approach. Only shells that
+        // actually swept past the body unpaid are real rejections.
+        if (segPointT(from, p.pos, pc) < 1) {
+          bodyRefuse(r, proj, pid, pd, treach + cap.radius, gs);
+        }
         return false;
       }
       r.room.health?.set('shot.paintedConnect', (r.room.health?.get('shot.paintedConnect') ?? 0) + 1);
