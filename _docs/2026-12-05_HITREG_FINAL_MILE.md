@@ -69,3 +69,51 @@ measured drift distribution; adjust constant if p99.9 legit drift exceeds it.
   convergence, forged deep-past bound.
 - Server journal: 'lag window collapsed' per-shot forensics (raw/bias/corrected),
   'body refuse' decomposition fields.
+
+## UPDATE 2026-12-05 evening: items 1-3 deployed, item 1 reframed by field evidence
+
+Shipped in sequence: lag floor at transit EMA (2e36f979), resend-trim of the clock
+statistics (ee3f1bb5 - resent claims carry original fireAt and were poisoning
+bias to +367ms on a 44ms link), painted-connect (6264b7e4) and its correction
+to a 4m flat reconstruction bound (84f1f024) after JP caught the speed-scaled
+slack envelope cashing every in-flight shell within 10-15m.
+
+JP's refined rule, verbatim: "if the projectile didn't connect on the screen,
+that's not a hit" / "what matters is what I SEE" / no hits at ~10m unless the
+deliberate growing hitbox. Consequence parked for the next session: the painted
+report is not shell-specific - the structurally correct attribution is the
+shell's identity in the ghost claim (wire change on the hot position path,
+variable-length aim section already fragile - needs care). With the 4m bound
+the residual misattribution is visually small; measure whether it matters
+before building it.
+
+Remaining verified-open items: kb-unpredicted knockback desync class (3 in one
+dump), join-convergence exposure (first shots before transit EMA exists),
+class-locked Lightning reject in JP's dump (confirm intended), the 33%-loss
+datagram lane / never-opening bin lane (root transport defect - the resend
+traffic everything else works around).
+
+## UPDATE 2026-12-05 late: hitreg arc CLOSED in the field; bounce parity is the last divergence class
+
+JP verbatim after the final deploys: "Now I can actually play the game at last."
+Field-verified across his dumps: voided echoes 0, hit-confirmed shells land 0.2-0.4m
+from the scored contact, splices avg 0.3-1.5m, hitvis composite verdict live in dumps
+(GOOD = voided 0 + spliceAvg < 2m).
+
+The one remaining divergence class, decomposed from his dumps (96m and 194m outliers):
+long-flight BOUNCY shells (wt20/35 - fuse bombs, flak shards, mortar arcs). Birth echo
+is exact and age stamps agree - but post-birth, client and server integrate bounces
+independently (server 5ms substeps vs client frame integration), contact-time
+differences produce different reflection geometry, and over 4-5s flights the arcs
+diverge chaotically (the 94m lateral component). Server stays authoritative for
+damage, so this is visual incoherence + blast-position disagreement, not hitreg.
+
+The structural fix when scheduled: server broadcasts bounce events (projId, pos, vel,
+age at contact) and client replicas re-anchor instead of integrating blind. The
+birth-echo path already shows the pattern (post-fast-forward echo state). Wire cost:
+one small binary event on the reliable lane, only for terrainBounce shells.
+
+Smaller open items, ranked: dmg-echo attribution gaps under cluster weapons (55% in
+one dump - one volley, many victim confirms, single prediction stamp); kb-unpredicted
+knockback desync; join-convergence exposure (first shots before the transit EMA
+exists - floor has nothing to stand on); cone-pellet refuse telemetry noise.
