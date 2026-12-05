@@ -300,8 +300,28 @@ export class NetworkManager {
     // it (the idle-tab hit-reg corruption class). Force a hard reseat
     // on the next ping instead of trusting continuity.
     if (typeof document !== 'undefined') {
+      let hiddenAtMs = 0;
       document.addEventListener('visibilitychange', () => {
-        if (!document.hidden) {this.clockSynced = false;}
+        if (document.hidden) {
+          hiddenAtMs = performance.now();
+          return;
+        }
+        this.clockSynced = false;
+        // Wake-from-freeze beyond a blip: rAF stopped, snapshot queues
+        // went stale, victim interpolation/ghost state drifted minutes
+        // behind truth (the missing-IFF/voided-hits class). Surgical
+        // repair of every subsystem is approximation - a full lane
+        // reseat converges everything by construction (roster heal,
+        // fresh seq spaces, grace-slot reclaim keeps the seat/score).
+        if (hiddenAtMs > 0 && performance.now() - hiddenAtMs > 3000 && this.onlineExpected && this.isConnected() && this.lastUrl) {
+          logger.info('tab-wake reseat after hidden freeze', { hiddenMs: Math.round(performance.now() - hiddenAtMs) });
+          const url = this.lastUrl;
+          this.ws?.disconnect();
+          this.ws = null;
+          this.connected = false;
+          this.connect(url, this.lastFactory, this.lastResolveUrl).catch((): void => { /* probe errors are already logged */ });
+        }
+        hiddenAtMs = 0;
       });
     }
   }
