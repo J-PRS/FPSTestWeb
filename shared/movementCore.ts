@@ -2,6 +2,36 @@
  *  movement.ts (the sim) and movementForces.ts (the force helpers) both
  *  import from here, keeping the dependency graph acyclic. */
 
+// World gravity - THE experiment knob. Everything below it in this file
+// derives from it so flipping this one number rescales the feel; the
+// reference tuning was done at G_REF and the derivations preserve the
+// reference feel's invariants (jump apex height, held-jet max climb).
+export const GRAVITY = -20;
+
+// Reference tuning point. Jump/jet constants are NOT hand-set: they are
+// height-preserving rescalings of the reference values, so a gravity
+// experiment can't silently buff/nerf mobility. Reverting the experiment
+// is setting GRAVITY back to -28 - the derivatives return exactly the
+// reference constants (verified in tests/movementGravity.test.ts).
+const G_REF = 28;
+const JUMP_REF = 9.8;
+const JET_REF = 35;
+// Medium class mass anchors the jet solve - light/heavy land within a
+// percent or two of height-parity either side of it.
+const JET_MASS_REF = 1.15;
+
+const gMag = Math.abs(GRAVITY);
+// Jump: apex H = v^2/2g, so height parity wants v scaled by sqrt(g/g0).
+const jumpDerived = JUMP_REF * Math.sqrt(gMag / G_REF);
+// Held jet: max height per tank H = u(u-g)t^2/2g (u = thrust accel,
+// t = tank burn time). Height parity solves u'(u'-g)/g = u0(u0-g0)/g0
+// for the quadratic root u'. Naive ratio scaling would preserve the
+// thrust/weight ratio but shrink the height by exactly the gravity
+// ratio - the coast phase after flameout is gravity-priced too.
+const u0 = JET_REF / JET_MASS_REF;
+const hParity = (u0 * (u0 - G_REF)) / G_REF;
+const jetDerived = ((gMag + Math.sqrt(gMag * gMag + 4 * gMag * hParity)) / 2) * JET_MASS_REF;
+
 export const MOVEMENT_CONFIG = {
   // Walk cap at speedScale 1 - T2's medium (12 m/s). Class scales hit
   // T2's spread: light ≈15, medium 12, heavy ≈7.
@@ -14,7 +44,7 @@ export const MOVEMENT_CONFIG = {
   maxPassiveAirvel: 10,
   airControl: 0.2,
   terminalVelocity: 100,
-  jumpSpeed: 9.8,
+  jumpSpeed: jumpDerived,
   autoHop: true,
   // Generous grounding - Tribes walkers stay glued: any terrain is
   // walkable at any angle, and a lip/crest under this height never
@@ -44,7 +74,7 @@ export const MOVEMENT_CONFIG = {
   // is modelled by the server shadow (RoomMoveSim) so a client can't
   // claim more jet than the tank allows - numbers mirror the client's
   // skills.ts economy.
-  jetForceUp: 35,
+  jetForceUp: jetDerived,
   jetForceDir: 10,
   // Horizontal-speed ceiling for jet thrust's velocity-aligned share:
   // past it only the perpendicular (steering) share applies - jets

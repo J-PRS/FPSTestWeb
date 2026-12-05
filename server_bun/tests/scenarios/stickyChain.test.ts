@@ -16,7 +16,7 @@ describe('scenario: sticky chain cook-off', () => {
     freeze(room, b.id, { x: -60, y: 60, z: -60 });
     const toss = (): void => {
       room.messages.handleMessage(a.id, {
-        type: 'shotFired', dir: { x: 0.5, y: 0.2, z: 0 }, pos: { x: 0, y: 60, z: 0 },
+        type: 'shotFired', dir: { x: 1, y: -1, z: 0 }, pos: { x: 0, y: 60, z: 0 }, // steep dive: sticks in ~12 ticks at any gravity - a lob's airtime scales with the knob
         weaponType: WeaponType.Sticky,
       } as never);
     };

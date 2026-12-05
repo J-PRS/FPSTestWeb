@@ -101,9 +101,11 @@ const GRANDFATHERED: Record<string, number> = {
   // the damage funnel legitimately aggregates intents. Pinned; +15% alarms.
   // Re-pinned at 1054 after the room-modifier weapon gate (gungame
   // ladder + instagib whitelist unify in shotAdmit) - still +15% alarms.
-  // Re-pinned at the C7 spawnFrame + adaptive claim-window size - the
-  // spawn-frame adjudication is combat-claim logic by definition.
-  'server_bun/src/CombatHandler.ts': 1255,
+  // Re-pinned at the hit-reg final-mile size (painted-ghost connects, pay
+  // ledger, lag-window flooring) - the combat funnel legitimately owns
+  // verdict logic, but the ghost/ledger cluster is the next extraction
+  // candidate if it grows again.
+  'server_bun/src/CombatHandler.ts': 1479,
   // Crossed via the parked-bot hunt-memory + arsenal work - the bot
   // roster orchestrator legitimately aggregates. Pinned; +15% alarms.
   'server_bun/src/ServerBots.ts': 1102,
@@ -121,7 +123,9 @@ const GRANDFATHERED: Record<string, number> = {
   // Crossed via sub-tick input edges + complexity extraction
   // (636a9c9a/8a201990) - the move claim pipeline legitimately
   // aggregates. Pinned at breached size; still alarms at +15%.
-  'server_bun/src/RoomMoveSim.ts': 906,
+  // Re-pinned at the hit-reg lag-window flooring (transit-EMA floor +
+  // uplink sample trimming) - still alarms at +15%.
+  'server_bun/src/RoomMoveSim.ts': 1046,
   // Breached unpinned (pre-existing): bot decision brain aggregates
   // behaviors like its pinned siblings; pinned at current size.
   'client/src/game/bots/botBrain.ts': 903,

@@ -528,12 +528,19 @@ export function parityLines(): string[] {
   if (parityProbes.echoesStamped > 0) {
     lines.push(`  echoes: stamped=${parityProbes.echoesStamped} confirmed=${parityProbes.echoesConfirmed} voided=${parityProbes.echoesVoided ?? 0} pending=${dmgEchoes.length}`);
   }
-  if ((parityProbes.hitvisPainted ?? 0) + (parityProbes.hitvisPhantom ?? 0) > 0) {
-    const pa = parityProbes.hitvisPainted ?? 0;
-    const ph = parityProbes.hitvisPhantom ?? 0;
-    // The one-line verdict: painted hits are hits the screen showed;
-    // phantom hits landed without any visible contact. GOOD = phantom 0.
-    lines.push(`  hitvis: ${ph === 0 ? 'GOOD' : 'OFF'} painted=${pa} phantom=${ph}`);
+  {
+    // The one-line verdict, computed from the proven counters rather
+    // than any single fragile one: voided echoes are painted hits the
+    // server never paid (must be 0); splice avg is shell reconstruction
+    // error (tight under ~2m); hit= is hit-confirmed shells' visual
+    // divergence from the scored contact. Cluster weapons confirm once
+    // per victim off one prediction, so raw confirm-vs-stamp ratios
+    // can't read health - these three can.
+    const vd = parityProbes.echoesVoided ?? 0;
+    const spN = parityProbes.bindSplices ?? 0;
+    const spAvg = spN > 0 ? (parityProbes.bindSpliceSum ?? 0) / spN : 0;
+    const good = vd === 0 && spAvg < 2;
+    lines.push(`  hitvis: ${good ? 'GOOD' : 'CHECK'} voided=${vd} spliceAvg=${spAvg.toFixed(1)}m (GOOD = no painted hit unpaid + reconstruction tight)`);
   }
   if ((parityProbes.bindSplices ?? 0) > 0) {
     const avg = ((parityProbes.bindSpliceSum ?? 0) / (parityProbes.bindSplices ?? 1)).toFixed(1);

@@ -3,6 +3,7 @@ import { describe, it, expect } from 'bun:test';
 import { Room } from '../src/Room.ts';
 import { resolveMapSpec } from '../../shared/mapSpec.ts';
 import { WeaponType, getWeaponStats } from '../../shared/weapons.ts';
+import { GRAVITY } from '../../shared/movement.ts';
 import { hmHeight, type Heightfield } from '../../shared/heightfield.ts';
 import { CLASS_STATS } from '../../shared/botClasses.ts';
 import { decodeProjGone } from '../../shared/wire.ts';
@@ -132,10 +133,14 @@ describe('RoomProjectiles', () => {
     // skipped for most of the flight), then descends into the ground at
     // the target. If scheduling lied, the pop never happens.
     // Mortars bounce off dirt while unarmed - a sub-1.5s flight just
-    // skips off the dirt. At speed 80 a ~16.3° lob lands at t≈1.61s
-    // (2·v·sinθ/g), just past the 1.5s arm, ~123m out - the contact pop
-    // lands inside the 18m splash of a target parked at 118m.
-    target.position = { x: 118, y: EYE, z: 0 };
+    // skips off the dirt. The lob's flat-land range is v²·sin2θ/g, the
+    // flight time 2·v·sinθ/g - both derive from the gravity knob, and
+    // the time must clear the 1.5s arm for the contact pop to exist at
+    // all. The target parks a splash-width inside the computed impact.
+    const v = 80, sinT = 0.28, cosT = 0.96;
+    const gMag = Math.abs(GRAVITY);
+    expect(2 * v * sinT / gMag).toBeGreaterThan(1.5); // still armed at landing
+    target.position = { x: (v * v * 2 * sinT * cosT) / gMag - 5, y: EYE, z: 0 };
     room.projectiles.spawn(shooter.id, WeaponType.Mortar,
       { x: 0, y: FLOOR + 1.4, z: 0 }, { x: 0.96, y: 0.28, z: 0 }, { x: 0, y: 0, z: 0 });
     let flewTicks = 0;

@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'bun:test';
 import {
-  MoveSim, ENERGY, MOVEMENT_CONFIG,
+  MoveSim, ENERGY, MOVEMENT_CONFIG, GRAVITY,
   cloakDrainPerSec, type MoveSurface, type MoveState, type BodyCapsule,
 } from '../../shared/movement.ts';
 
@@ -56,9 +56,10 @@ describe('movement', () => {
   it('a stalled frame caps catch-up at MAX_DT - no runaway integration', () => {
     const s = mk({ pos: { x: 0, y: 100, z: 0 }, onGround: false });
     s.update(10); // giant dt - sim should integrate only 0.25s of it
-    // 0.25s of gravity: v ~= -7 m/s (plus clamp), never hundreds.
-    expect(s.state.vel.y).toBeLessThan(-5);
-    expect(s.state.vel.y).toBeGreaterThan(-10);
+    // 0.25s of gravity, never hundreds - magnitudes derive from the knob.
+    const fall = Math.abs(GRAVITY) * 0.25;
+    expect(s.state.vel.y).toBeLessThan(-fall * 0.6);
+    expect(s.state.vel.y).toBeGreaterThan(-fall * 1.5);
   });
 
   it('jet thrust is force, not accel - a heavy climbs slower on the same burn', () => {
@@ -72,7 +73,7 @@ describe('movement', () => {
 
   it('airborne fall clamps at terminal velocity', () => {
     const s = mk({ pos: { x: 0, y: 10_000, z: 0 }, onGround: false });
-    run(s, 4); // terminal needs ~3.6s of gravity at 28 m/s²
+    run(s, (MOVEMENT_CONFIG.terminalVelocity / Math.abs(GRAVITY)) * 1.3); // time-to-terminal scales with the knob
     expect(s.state.vel.y).toBeGreaterThanOrEqual(-MOVEMENT_CONFIG.terminalVelocity - 0.001);
     expect(s.state.vel.y).toBeLessThanOrEqual(-MOVEMENT_CONFIG.terminalVelocity + 0.5);
   });

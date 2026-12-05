@@ -9,7 +9,9 @@ describe('scenario: multi-species room', () => {
     });
     const bot = firstPlayer(room);
     pin(room, bot.id, { x: 0, y: 31, z: 0 });
-    for (let i = 0; i < 200; i++) {
+    // 400 ticks: floatier hop arcs at low gravity stretch the close-in
+    // time - 200 was calibrated to the g28 swarm's traverse speed.
+    for (let i = 0; i < 400; i++) {
       pin(room, bot.id, { x: 0, y: 31, z: 0 });
       step(room, 1);
     }

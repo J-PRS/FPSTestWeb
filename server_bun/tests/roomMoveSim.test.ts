@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import { RoomMoveSim } from '../src/RoomMoveSim.ts';
-import { MOVEMENT_CONFIG } from '../../shared/movement.ts';
+import { MOVEMENT_CONFIG, GRAVITY } from '../../shared/movement.ts';
 import { STATUS } from '../../shared/status.ts';
 import { setWallNow } from '../src/wallClock.ts';
 import type { Heightfield } from '../../shared/heightfield.ts';
@@ -185,7 +185,10 @@ describe('RoomMoveSim', () => {
   });
 
   test('config stays in lockstep with the client values', () => {
-    expect(MOVEMENT_CONFIG.jumpSpeed).toBe(9.8);
+    // jumpSpeed is gravity-derived (height-preserving) - the knob contract
+    // lives in movementGravity.test.ts; the invariant here is apex parity
+    // with the reference tuning, not a literal number.
+    expect(MOVEMENT_CONFIG.jumpSpeed ** 2 / (2 * Math.abs(GRAVITY))).toBeCloseTo(9.8 ** 2 / (2 * 28), 6);
     expect(MOVEMENT_CONFIG.maxVelocityGround).toBe(12);
   });
 

@@ -65,10 +65,12 @@ describe('scenario: bombard', () => {
     const w = watch(room);
     const [a, b] = twoPlayers(room);
     const pb = room.players.getPlayer(b.id)!;
-    // The slug crumbles on dirt at ~(14.6, 29.4) - the bystander stands
-    // ~1.4m past it (ball never reaches them), inside the 2m rim band.
+    // The slug's dirt-crumb point rides the gravity knob, so the scenario
+    // can't hardcode it: probe the deterministic arc with the bystander
+    // parked far away, then freeze them ~1.4m past the measured impact
+    // (never reached by the blast center, inside the 2m rim band).
     freeze(room, a.id, { x: -80, y: 62, z: 0 });
-    freeze(room, b.id, { x: 16.0, y: 29, z: 0 });
+    freeze(room, b.id, { x: -200, y: 29, z: -200 });
     room.players.getPlayer(a.id)!.armorClass = 'heavy';
     const hp0 = pb.health;
     // knockback rides sendToPlayer, not broadcast - intercept like the
@@ -76,12 +78,29 @@ describe('scenario: bombard', () => {
     const toB: ServerMessage[] = [];
     const origSend = room.connections.sendToPlayer.bind(room.connections);
     room.connections.sendToPlayer = (pid, m) => { if (pid === b.id) {toB.push(m);} else {origSend(pid, m);} };
-    room.messages.handleMessage(a.id, {
-      type: 'shotFired', dir: { x: 1, y: -0.2, z: 0 }, pos: { x: -80, y: 62, z: 0 },
-      weaponType: WeaponType.Bombard,
-    } as never);
-    step(room, 60); // the shell arcs down ~15m and dies on dirt
-    expect(w.count('projectileCreated')).toBe(1);
+    const fire = (): void => {
+      room.messages.handleMessage(a.id, {
+        type: 'shotFired', dir: { x: 1, y: -0.2, z: 0 }, pos: { x: -80, y: 62, z: 0 },
+        weaponType: WeaponType.Bombard,
+      } as never);
+    };
+    // Pass 1: measure the deterministic crumb point with nobody near it.
+    // The 'gone' edge carries the server-true contact position verbatim.
+    fire();
+    let impact: { x: number; y: number; z: number } | null = null;
+    for (let i = 0; i < 80 && !impact; i += 1) {
+      step(room, 1);
+      const gone = w.msgs.find((m) => m.type === 'projectileDestroyed') as { position?: { x: number; y: number; z: number } } | undefined;
+      if (gone?.position) {impact = gone.position;}
+    }
+    expect(impact).not.toBeNull();
+    // Pass 2: the sim is deterministic, so the re-fire dies at the same
+    // point - pin the bystander 1.4m past it before the shell arrives.
+    room.players.getPlayer(b.id)!.position = { x: impact!.x + 1.4, y: impact!.y, z: impact!.z };
+    room.moveSim.resync(b.id, { x: impact!.x + 1.4, y: impact!.y, z: impact!.z }, 0);
+    fire();
+    step(room, 80);
+    expect(w.count('projectileCreated')).toBe(2);
     expect(w.count('projectileDestroyed')).toBeGreaterThanOrEqual(1); // the 'gone' edge fired
     // Small standard sphere: the rim band pays something, bounded by the
     // inner band (0.75× direct) - splash can never rival a body hit.

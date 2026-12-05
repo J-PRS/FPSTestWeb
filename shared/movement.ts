@@ -16,7 +16,11 @@ import { airControl, domeDrag, tetherDrag } from './movementForces.ts';
 // The config table, tether curve, and core types live in movementCore.ts
 // (the leaf both movement.ts and movementForces.ts import) - re-exported
 // here so existing import sites stay put.
-import { MOVEMENT_CONFIG, tetherSlow, type Vec3Like, type MoveState } from './movementCore.ts';
+import { MOVEMENT_CONFIG, GRAVITY, tetherSlow, type Vec3Like, type MoveState } from './movementCore.ts';
+
+// Re-export: gravity is tuned in movementCore (the leaf) where the jump/jet
+// derivations consume it; importers keep their established path.
+export { GRAVITY };
 export { MOVEMENT_CONFIG, tetherSlow };
 export type { Vec3Like, MoveState };
 
@@ -106,7 +110,6 @@ export interface MoveSurface {
  *  speed instead of pure geometry. Hosts rebuild this list each tick. */
 export interface BodyCapsule { x: number; y: number; z: number; h: number; mass: number; vx: number; vz: number; r: number; id?: string }
 
-export const GRAVITY = -28;
 
 // Scalar scratch - no Vec3 allocation in the hot path.
 const _in = { x: 0, y: 0, z: 0 };

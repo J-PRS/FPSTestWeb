@@ -82,6 +82,11 @@ export interface SimCrawler {
   /** Set by the authority when a pounce lands within POUNCE_HIT_D2 of the
    *  committed target - CombatHandler reads + clears it to apply the bite. */
   pendingBite: boolean;
+  /** Countdown of a committed pounce flight - the overshoot brake applies
+   *  only to the attack lunge, never to locomotion hops (a hop that overshoots
+   *  its snapshot is how the chase flow oscillates onto prey; braking those
+   *  stranded the swarm mid-traverse). */
+  lungeT: number;
 }
 
 /** Cheap deterministic RNG (Numerical Recipes LCG) - the point isn't
@@ -126,7 +131,7 @@ export function makeSimCrawler(
   const sp: SimTunables = Object.assign({}, CRAWLER_SIM, {HOP_SPEED: CRAWLER_SIM.HOP_SPEED * (row.speed ?? 1),AGGRO_D2: row.aggro ?? CRAWLER_SIM.AGGRO_D2,POUNCE_D2: row.pounceD ?? CRAWLER_SIM.POUNCE_D2});
   return {
     id, family: 'hop', species, biteDamage: row.bite, sp,
-    x, y, z, vx: 0, vy: 0, vz: 0, yaw: 0,
+    x, y, z, vx: 0, vy: 0, vz: 0, yaw: 0, lungeT: 0,
     state: 'wander', hopTimer: 0.5, windupTimer: 0, stunTimer: 0,
     wanderYaw: (seed % 628) / 100, health, maxHealth: health,
     uber, dead: false, rng: seed >>> 0 || 1,
@@ -188,6 +193,7 @@ function windupPounce(c: SimCrawler, dt: number, target: SimVec | null): Crawler
       c.vx = (dx / pd) * c.sp.POUNCE_SPEED;
       c.vz = (dz / pd) * c.sp.POUNCE_SPEED;
       c.vy = (target.y - c.y + 0.5 * Math.abs(c.sp.GRAVITY) * t * t) / t;
+      c.lungeT = t * 1.6 + 0.2; // flight + margin - the brake dies with the lunge either way
       return 'pounce';
     }
   }
@@ -212,6 +218,17 @@ export function stepCrawler(
   const px = c.x, py = c.y, pz = c.z;
   c.vy += c.sp.GRAVITY * dt;
   c.x += c.vx * dt; c.y += c.vy * dt; c.z += c.vz * dt;
+  // Committed-flight overshoot brake: once the body passes the snapshot
+  // point the horizontal lunge is spent - drop instead of gliding past.
+  // The pounce solve is gravity-adaptive, but the ARRIVAL steepness
+  // scales with g: at low gravity the shallow descent tail used to carry
+  // the body meters beyond the target before touchdown, past the bite
+  // radius - wildlife literally could not land on prey.
+  c.lungeT = Math.max(0, c.lungeT - dt);
+  if (c.lungeT > 0 && target && c.tgtValid && (c.vx !== 0 || c.vz !== 0)) {
+    const hx = target.x - c.x, hz = target.z - c.z;
+    if (hx * c.vx + hz * c.vz < 0) { c.vx = 0; c.vz = 0; c.lungeT = 0; }
+  }
   clipMotion(c, px, py, pz, cols);
   // Drawn-chord floor - see nuggets/flags: the smooth field sits under
   // the rendered mesh in gullies, parking a crawler there reads buried.

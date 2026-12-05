@@ -5,6 +5,7 @@ import {
   BALL_ENRAGE_TIMEOUT, BALL_ENRAGE_FORCE, BALL_TELE_MIN, BALL_TELE_MAX, BALL_TELE_MARGIN,
   BALL_VARIANT_SCALE, BALL_VARIANT_HEALTH, BALL_BOUNCE, BALL_OVERSPEED,
 } from '../../shared/ballSim.ts';
+import { GRAVITY } from '../../shared/movement.ts';
 import type { Heightfield } from '../../shared/heightfield.ts';
 
 // The ball sim's committed-path guarantees - the authority and every
@@ -98,7 +99,7 @@ describe('ballSim state machine', () => {
     const b = mk({ y: BALL_BASE_RADIUS + 0.001 }, { x: 0, y: -10, z: 0 });
     const kind = stepBall(b, DT, FLAT, null, true);
     expect(kind).toBe('bounce');
-    expect(b.vy).toBeCloseTo(10 * BALL_BOUNCE - (-28) * DT, 1); // reflected, minus this step's gravity
+    expect(b.vy).toBeCloseTo(10 * BALL_BOUNCE - GRAVITY * DT, 1); // reflected, minus this step's gravity
   });
 
   it('an overspeed impact lands at half elasticity - thud, not ricochet', () => {

@@ -16,10 +16,10 @@ describe('scenario: sticky fuse starts at attach', () => {
     freeze(room, a.id, { x: 0, y: 60, z: 0 });
     freeze(room, b.id, { x: -60, y: 60, z: -60 }); // victim far off the lob line
     room.messages.handleMessage(a.id, {
-      type: 'shotFired', dir: { x: 1, y: 0.4, z: 0 }, pos: { x: 0, y: 60, z: 0 },
+      type: 'shotFired', dir: { x: 1, y: -1, z: 0 }, pos: { x: 0, y: 60, z: 0 }, // steep dive: sticks in ~12 ticks at any gravity - a lob's airtime scales with the knob
       weaponType: WeaponType.Sticky,
     } as never);
-    const projs = (room.projectiles as unknown as { projs: Map<string, LiveShell> }).projs;
+    const {projs} = (room.projectiles as unknown as { projs: Map<string, LiveShell> });
     let stickTick = -1;
     let destroyTick = -1;
     let lastPos = '';

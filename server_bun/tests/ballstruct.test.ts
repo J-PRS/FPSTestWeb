@@ -20,7 +20,7 @@ describe('ball vs structure collision', () => {
   test('a ball flying into a wall ricochets back with a bounce event', () => {
     const b = ballAt(6, 20); // wall face at x=9
     const kinds: (string | null)[] = [];
-    for (let i = 0; i < 10; i++) kinds.push(stepBall(b, 0.05, FIELD, null, true, { colliders: wall }));
+    for (let i = 0; i < 10; i++) {kinds.push(stepBall(b, 0.05, FIELD, null, true, { colliders: wall }));}
     expect(kinds).toContain('bounce');
     expect(b.vx).toBeLessThan(0); // reflected
     expect(b.x).toBeLessThan(9); // pushed out, never inside
@@ -29,7 +29,7 @@ describe('ball vs structure collision', () => {
   test('a ball that never reaches the wall produces no bounce', () => {
     const b = ballAt(0, 1);
     const kinds: (string | null)[] = [];
-    for (let i = 0; i < 5; i++) kinds.push(stepBall(b, 0.05, FIELD, null, true, { colliders: wall }));
+    for (let i = 0; i < 5; i++) {kinds.push(stepBall(b, 0.05, FIELD, null, true, { colliders: wall }));}
     expect(b.x).toBeLessThan(8); // never reached the wall face at x=9
   });
 
@@ -43,14 +43,14 @@ describe('ball vs structure collision', () => {
     // slab after rotation: hx=10, hz=1 → face at z=1. Ball at z=5 flying +z misses; aim -z:
     b.vz = -20;
     const kinds: (string | null)[] = [];
-    for (let i = 0; i < 10; i++) kinds.push(stepBall(b, 0.05, FIELD, null, true, { colliders: rot }));
+    for (let i = 0; i < 10; i++) {kinds.push(stepBall(b, 0.05, FIELD, null, true, { colliders: rot }));}
     expect(kinds).toContain('bounce');
     expect(b.vz).toBeGreaterThan(0);
   });
 
   test('no colliders → free flight unchanged', () => {
     const b = ballAt(6, 20);
-    for (let i = 0; i < 10; i++) stepBall(b, 0.05, FIELD, null, true, { colliders: [] });
+    for (let i = 0; i < 10; i++) {stepBall(b, 0.05, FIELD, null, true, { colliders: [] });}
     expect(b.x).toBeGreaterThan(6); // flew through where the wall would be
   });
 });
@@ -73,7 +73,7 @@ describe('terrain probe scheduler', () => {
       kinds.push(stepBall(b, 0.05, FIELD, null, true));
       // No scheduled gate: groundContact resamples the true position
       // every step, so the probe freshness stamp never goes stale.
-      if (b.gt !== 0) probesEveryStep = false;
+      if (b.gt !== 0) {probesEveryStep = false;}
     }
     expect(kinds).toContain('bounce');
     expect(probesEveryStep).toBe(true);
@@ -81,15 +81,18 @@ describe('terrain probe scheduler', () => {
   });
 
   test('terrain rising into the flight path still collides - bounded undershoot', () => {
-    // Ball cruises at ~8m toward the plateau face; the drift trigger +
-    // early resample must catch the climb within a few ticks.
-    const b = makeSimBall(1, 0, 0, { x: -60, y: 12, z: 0 }, { x: 20, y: 0, z: 0 });
+    // Ball dives steeply into the rising field; the drift trigger +
+    // early resample must catch the climb within a few ticks. The dive
+    // is deliberate: a shallow cruise at low gravity rides a rising
+    // slope on contact resolution instead of bouncing (physically fine,
+    // but not the collision this test exists to pin).
+    const b = makeSimBall(1, 0, 0, { x: -60, y: 20, z: 0 }, { x: 20, y: -20, z: 0 });
     let worst = 0;
     let bounced = false;
     for (let i = 0; i < 200 && !bounced; i++) {
-      if (stepBall(b, 0.05, BUMP, null, true) === 'bounce') bounced = true;
+      if (stepBall(b, 0.05, BUMP, null, true) === 'bounce') {bounced = true;}
       const clearance = b.y - b.radius - hmHeight(BUMP, b.x, b.z);
-      if (clearance < worst) worst = clearance;
+      if (clearance < worst) {worst = clearance;}
     }
     expect(bounced).toBe(true);
     expect(worst).toBeGreaterThan(-4); // clipped a bit, never tunneled through
