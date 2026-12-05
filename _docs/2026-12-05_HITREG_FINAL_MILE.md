@@ -245,3 +245,24 @@ geometry. Fix direction: stepContact inside fastForwardShell must rewind victims
 each substep epoch - the machinery exists (rewindPos).
 
 voided residue: 1-3 per match, concentrated in these two classes.
+
+## CANNON DECODE UPDATE: JP confirms cannonball does NOT currently bounce - bounce
+theory is dead. The divergence is pure-flight: sa (server age at echo) runs exactly
+~0.28-0.3s ahead of the client shell age at bind, uniform across shots, pure
+along-track (lt < 1m). Since ping is 40ms (20ms transit), the 280ms gap is 14x
+transit - NOT network. Decode candidates in order:
+1. Over-aging at spawn: lag window inflating beyond wall-clock truth for these
+   claims (resend latency double-counted, or negative-bias correction inflating
+   corrected = raw - bias). But clock bias is per-PLAYER not per-weapon - other
+   weapons in the same dump sit at 0.1-0.7m, so a uniform clock cause is
+   IMPLAUSIBLE unless cannon shots correlate with resends (1.1s fire interval -
+   few samples - low priority traffic?)
+2. The echo's srvAge stamp itself is wrong for this weapon path - verify against
+   wall time server-side.
+3. hitRadiusAt airtime-dependent radius means the along-track error also shifts
+   the capsule envelope - amplification of the visual weirdness.
+Next session: instrument srvAge vs wall-clock at spawn for wt14 specifically -
+one log line per cannon spawn with fireAt/arrival/lag decomposition answers it.
+Cannon has NO growing hitbox (confirmed in weaponRows: hitMax only on Bolt/Disc
+at 8m/2s, belt variants 0.25) - JP's weird direct hits are this divergence, not
+proxy geometry.
