@@ -5,6 +5,7 @@ import { CLASS_STATS } from '../../../shared/botClasses.js';
 import { PERKS } from '../../../shared/perks.js';
 import { PACK_KINDS } from '../../../shared/deployables.js';
 import { codeFor } from '../core/keybinds.js';
+import { urlParams } from '../core/params.js';
 import { Player, BELT_ITEMS, SKILL_ORDER } from '../entities/Player.js';
 import { SLOT_COUNT, weaponDef } from '../weapons.js';
 import type { NetworkManager } from '../networking/NetworkManager.js';
@@ -45,11 +46,16 @@ const PERK_KEYS = Object.keys(PERKS);
  *  perk and skill rotate on the same clock - one death, one step each. */
 function legalWeapons(cls: string): number[] {
   const legal: number[] = [];
+  // ?pinweap=<wid> pins the soak to one weapon - hitreg/parity probes that
+  // need every paint to share one damage table instead of aliasing across
+  // the rotation. Illegal-for-class falls back to the full rotation.
+  const pin = Number(urlParams.get('pinweap') ?? Number.NaN);
   for (let wid = 0; wid < SLOT_COUNT; wid += 1) {
     const def = weaponDef(wid);
     if (!def || def.sidearm || Player.lockedForClass(cls as never, wid)) {continue;}
     legal.push(wid);
   }
+  if (Number.isFinite(pin) && legal.includes(pin)) {return [pin];}
   return legal;
 }
 
