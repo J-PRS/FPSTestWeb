@@ -233,6 +233,9 @@ export class CombatHandler {
    *  flew); outside it the intent is simply new. */
   private seenShots = new Map<string, Map<string, number>>();
   private static readonly SHOT_DEDUPE_MS = 10_000; // resync replays ride the whole journal - >5s hidden gaps are normal
+  /** Future-stamp tolerance in bloomTick - clock-error scale, not transit
+   *  scale: beyond this the stamp is garbage, not fast. */
+  private static readonly BLOOM_STAMP_SLACK_MS = 250;
   /** Cadence gate (registerMiss uses it): per `${playerId}:${weaponType}`
    *  burst window - start time + claims seen inside it. The client fire
    *  timer is feel; this is the law. A window holds up to `burst` spawn
@@ -553,7 +556,7 @@ w.n += 1;
     // is the clock bias inside the stamp (uplinkBias: client serverNow
     // error measured against the unforgeable pong channel) - the rest
     // of the age is real elapsed time the shadow must reach back.
-    const bias = this.deps.uplinkBiasOf?.(playerId) ?? 0;
+    const bias = this.deps.uplinkBiasOf?.(player.id) ?? 0;
     const rewindMs = Math.max(uplinkMs - bias, 0);
     const frame = rewindFrame(player, rewindMs);
     if (frame) {
@@ -1095,9 +1098,18 @@ win.violations += 1;
     // a jittered uplink an arrival gap > fireInterval bled the cone
     // while the trigger was still held (the client never lazy-decays
     // mid-hold), and every echo then healed bloom down - the mid-burst
-    // reset. A future stamp only dodges decay, so clamp it like
-    // cmdOrder's fireAt gate; a forged PAST stamp just bleeds itself.
-    const fireS = Math.min(msg.fireAt ?? now, now) / 1000;
+    // reset. Two corrections keep the stamp truthful on real links:
+    // uplinkBias strips the client clock error the pong channel measured
+    // (an ahead-clock stamps the future), and the future clamp carries
+    // slack instead of collapsing to `now` - a hard clamp re-imposes
+    // arrival judging on every stamp that lands even 1ms fast, which is
+    // half of them once the clock feedback converges (RTT/2 noise never
+    // dies), and arrival judging IS the bleed this gate exists to kill.
+    // Forgery buys nothing either way: bloom only shrinks on real quiet
+    // time, and a future stamp cannot manufacture it.
+    const bias = this.deps.uplinkBiasOf?.(player.id) ?? 0;
+    const stamped = msg.fireAt === undefined ? now : msg.fireAt + bias;
+    const fireS = Math.min(stamped, now + CombatHandler.BLOOM_STAMP_SLACK_MS) / 1000;
     const bs = bloomRadius(player.bloom, player.bloomAt, msg.weaponType, fireS);
     this.bloomPre.set(msg, { radius: bs.radius, seq: player.bloomSeq });
     player.bloomSeq += 1;
