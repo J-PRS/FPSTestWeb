@@ -888,6 +888,25 @@ export function spawnVisualOnly(c: CombatCtx, p: Projectile): void {
 
 // Projectile exploded: spawn effect, apply AOE, score hits, notify server/demo
 
+/** Victim-side reels: true when the connect was a body hit and the
+ *  hook is fully handled (or deferred to the wire). Remote victims ride
+ *  the wire; a dart that caught ME offline reels me toward the thrower. */
+function hookVictimReel(c: CombatCtx, p: Projectile, anchor: THREE.Vector3, force: number): boolean {
+  const {deps} = c;
+  if (p.hitPlayerId && p.hitPlayerId !== 'local') {
+    // My dart connected with a remote body - the wire carries the real
+    // reel; a wrong predicted launch reads as sling-then-warp.
+    return true;
+  }
+  if (p.hitPlayerId === 'local') {
+    // A bot's dart caught me offline - I get reeled toward the thrower.
+    const atk = deps.world.remotePlayers.get(p.shooterId ?? '');
+    deps.lazyPlayer().applyPull(atk?.position ?? anchor, force * deps.lazyPlayer().mods.knockbackTaken, true);
+    return true;
+  }
+  return false;
+}
+
 /** Rope-dart connect - the Hook's whole payload. The dart's ribbon trail
  *  IS the rope; nothing extra paints. The IMPULSE is authority-split:
  *  terrain/ball anchors reel the owner toward the contact (local predict
@@ -898,24 +917,19 @@ export function spawnVisualOnly(c: CombatCtx, p: Projectile): void {
 function hookConnect(c: CombatCtx, p: Projectile): void {
   const {deps} = c;
   if (!p.hitPlayerId && !p.hitPointValid) {return;}
+  // Creature contacts are a snapped line, never an anchor: a ball lunging
+  // through the air IS empty sky to the eye - the dart pops mid-flight and
+  // the owner reels toward nothing visible (the 'hook pulls on air' class).
+  // Mirrors RoomProjectiles.hookPayload's preyContact gate.
+  if (p.hitBall) {return;}
   const stats = getWeaponStats(WeaponType.Hook);
   const anchor = p.hitPointValid ? p.hitPoint : p.pos;
   const player = deps.lazyPlayer();
   const mine = !p.shooterId;
   if (p.isRemote) {return;} // wire knockback carries the reel for non-mine shells
-  if (p.hitPlayerId && p.hitPlayerId !== 'local') {
-    // My dart connected with a remote body - the wire carries the real
-    // reel; a wrong predicted launch reads as sling-then-warp.
-    return;
-  }
-  if (p.hitPlayerId === 'local') {
-    // A bot's dart caught me offline - I get reeled toward the thrower.
-    const atk = deps.world.remotePlayers.get(p.shooterId ?? '');
-    player.applyPull(atk?.position ?? anchor, stats.knockbackForce * player.mods.knockbackTaken, true);
-    return;
-  }
+  if (hookVictimReel(c, p, anchor, stats.knockbackForce)) {return;}
   if (mine) {
-    // Terrain/structure/creature anchor - reel myself toward the contact.
+    // Terrain/structure anchor - reel myself toward the contact.
     // Stamp the prediction so the server's knockback echo dedupes instead
     // of double-yanking (same contract predictLocalShove keeps).
     const mag = stats.knockbackForce * player.mods.knockbackTaken;

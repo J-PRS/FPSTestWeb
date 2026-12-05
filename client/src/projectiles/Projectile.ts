@@ -40,9 +40,14 @@ const _ropeUp = new THREE.Vector3(0, 1, 0);
 
 /** Backstop fuse - see the age check in updateAlive. */
 const ABSOLUTE_TTL_S = 10;
+/** Trail emission hold-off in METERS of travel from birth - spatial, not
+ *  seconds: the hold keeps ribbons/droplets out of the muzzle near zone,
+ *  and a time hold scales with speed (0.1s = 40 bare meters on a 400m/s
+ *  railgun slug). */
+const TRAIL_HOLD_M_DEFAULT = 2;
+const TRAIL_HOLD_M2_DEFAULT = TRAIL_HOLD_M_DEFAULT * TRAIL_HOLD_M_DEFAULT;
 /** Death shrink-out: the shell collapses to a point at the contact over
  *  this window instead of popping out of existence in one frame. */
-const TRAIL_DELAY_DEFAULT = 0.1;
 const DEATH_FADE_S = 0.12;
 
 
@@ -383,9 +388,9 @@ export class Projectile {
   private initDriver(): void {
     this.driver = new TrailDriver(
       { pos: this.rendered, vel: this.vel,
-        // trailDelay holds ALL trail layers (ribbon + droplets) for the
-        // first flight seconds - `last` still tracks pos, so resume is streak-free.
-        emitting: (): boolean => !this.exploded && this.age >= (this.config.trailDelay ?? TRAIL_DELAY_DEFAULT) },
+        // trailHoldM holds ALL trail layers (ribbon + droplets) for the
+        // first meters of travel - `last` still tracks pos, so resume is streak-free.
+        emitting: (): boolean => !this.exploded && this.pos.distanceToSquared(this.shotOrigin) >= (this.config.trailHoldM === undefined ? TRAIL_HOLD_M2_DEFAULT : this.config.trailHoldM * this.config.trailHoldM) },
       [this.trail],
       this.ribbons,
     );
@@ -911,7 +916,14 @@ export class Projectile {
       // Fixed trim, not a distance solve: the rope points away from the
       // eye in the wedge case, so walking the start down the line is what
       // actually clears the near zone. 1.5m of a 20m+ rope is invisible.
-      startOff = Math.min(len * 0.5, 1.5);
+      // CONSTANT, never length-proportional: len*0.5 let the visible
+      // origin chase the dart up the line as the rope paid out (and slide
+      // back during the reel) - the start must sit at a fixed offset from
+      // the thrower or the rope reads as detached. A rope shorter than
+      // the trim is inside the thrower's own body space: hide it, it
+      // snaps taut when the dart clears the near zone.
+      if (len <= 1.5) { this.ropeMesh.visible = false; return; }
+      startOff = 1.5;
     }
     const visLen = len - startOff;
     this.ropeMesh.position.copy(a).addScaledVector(_ropeV, startOff + visLen * 0.5);

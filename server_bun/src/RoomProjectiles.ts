@@ -736,10 +736,9 @@ export class RoomProjectiles {
     this.preyHit(proj, rampAge, fly, ballId, crawlerId);
     this.room.pushNoise(at); // a blast is louder than the muzzle that launched it
     // Rope dart: contact IS the payload - a body connect yanks the victim,
-    // anything else yanks the owner. Fuse expiry is a snapped line, not a
-    // reel - a mid-air pop dragging the shooter reads as a bug.
+    // static world yanks the owner, creatures/expiry are a snapped line.
     if (proj.weaponType === WeaponType.Hook) {
-      this.hookPayload(proj, at, directHitId);
+      this.hookPayload(proj, at, directHitId, ballId !== undefined || crawlerId !== undefined);
       return;
     }
     // Direct-body hits bloom the blast radius 1.5× (Bolt/Disc contract,
@@ -785,7 +784,14 @@ export class RoomProjectiles {
    *  real contact. Fuse expiry is a snapped line, and the FLOOR_Y kill
    *  plane is a lost dart: anchoring 200m under the world yanks the
    *  shooter down at the void, not at anything they aimed at. */
-  private hookPayload(proj: LiveProj, at: Vec3, directHitId?: string | null): void {
+  private hookPayload(proj: LiveProj, at: Vec3, directHitId?: string | null, preyContact = false): void {
+    // Creature contacts are a snapped line, not an anchor: a ball lunging
+    // through the air IS empty sky to the eye - the dart pops mid-air and
+    // the owner reels toward nothing they can see (the 'hook pulls on air'
+    // class). Only static world anchors (terrain/structure) reel the owner;
+    // player bodies reel the victim. Physics agrees: a 20kg critter cannot
+    // anchor a line that drags an armored body.
+    if (preyContact) {return;}
     if (directHitId != null || (proj.p.age < proj.ttl && at.y > FLOOR_Y + 1)) {
       this.room.messages.grapple(proj.ownerId, at, directHitId ?? null);
     }
