@@ -202,6 +202,21 @@ function windupPounce(c: SimCrawler, dt: number, target: SimVec | null): Crawler
 
 
 
+/** Committed-pounce overshoot brake: once the body passes the snapshot
+ *  point the horizontal lunge is spent - drop instead of gliding past.
+ *  The pounce solve is gravity-adaptive, but the ARRIVAL steepness scales
+ *  with g: at low gravity the shallow descent tail carried the body meters
+ *  beyond the target before touchdown, past the bite radius - wildlife
+ *  literally could not land on prey. Pounces only, never locomotion hops:
+ *  hop overshoot is how the chase oscillates onto prey. */
+function lungeBrake(c: SimCrawler, dt: number, target: SimVec | null): void {
+  c.lungeT = Math.max(0, c.lungeT - dt);
+  if (c.lungeT > 0 && target && c.tgtValid && (c.vx !== 0 || c.vz !== 0)) {
+    const hx = target.x - c.x, hz = target.z - c.z;
+    if (hx * c.vx + hz * c.vz < 0) { c.vx = 0; c.vz = 0; c.lungeT = 0; }
+  }
+}
+
 /** One step. `target` = committed snapshot (null = no prey). Returns the
  *  event the authority should broadcast this step, else null. */
 export function stepCrawler(
@@ -218,17 +233,7 @@ export function stepCrawler(
   const px = c.x, py = c.y, pz = c.z;
   c.vy += c.sp.GRAVITY * dt;
   c.x += c.vx * dt; c.y += c.vy * dt; c.z += c.vz * dt;
-  // Committed-flight overshoot brake: once the body passes the snapshot
-  // point the horizontal lunge is spent - drop instead of gliding past.
-  // The pounce solve is gravity-adaptive, but the ARRIVAL steepness
-  // scales with g: at low gravity the shallow descent tail used to carry
-  // the body meters beyond the target before touchdown, past the bite
-  // radius - wildlife literally could not land on prey.
-  c.lungeT = Math.max(0, c.lungeT - dt);
-  if (c.lungeT > 0 && target && c.tgtValid && (c.vx !== 0 || c.vz !== 0)) {
-    const hx = target.x - c.x, hz = target.z - c.z;
-    if (hx * c.vx + hz * c.vz < 0) { c.vx = 0; c.vz = 0; c.lungeT = 0; }
-  }
+  lungeBrake(c, dt, target);
   clipMotion(c, px, py, pz, cols);
   // Drawn-chord floor - see nuggets/flags: the smooth field sits under
   // the rendered mesh in gullies, parking a crawler there reads buried.
