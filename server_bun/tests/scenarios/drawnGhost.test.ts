@@ -286,3 +286,28 @@ describe('scenario: retroactive direct top-up (late report over splash)', () => 
     expect(room.health?.get('ghostTopUp') ?? 0).toBe(0);
   });
 });
+
+describe('scenario: painted connect inside slack', () => {
+  it('a painted ghost inside the slack gate pays even when the rebuilt arc misses the capsule', () => {
+    const { room, vic } = pair();
+    room.wireIds.set('vic', 7);
+    room.widToId.set(7, 'vic');
+    // Report the ghost at the victim's TRUE spot - reachability passes
+    // cleanly. The shell then flies 3m lateral of it: beyond the capsule
+    // reach (~0.9m) but well inside the slack envelope (~6m for a
+    // stationary victim). Pre-fix: refuse (painted contact rejected).
+    // Post-fix: connect - the shooter's screen showed the hit and the
+    // victim genuinely stood there.
+    room.messages.moves.handlePosition('sh', {
+      type: 'position',
+      position: { x: -30, y: 31, z: 3 }, rotation: { yaw: 0, pitch: 0 }, velocity: { x: 0, y: 0, z: 0 },
+      seq: 1, aim: { wid: 7, x: vic.x, y: vic.y, z: vic.z },
+    });
+    const hp0 = hp(room, 'vic');
+    room.projectiles.spawn('sh', WeaponType.BoltLauncher,
+      { x: -30, y: 31.4, z: 3 }, { x: 1, y: 0, z: 0 }, { x: 0, y: 0, z: 0 });
+    step(room, 40);
+    expect(room.health.get('shot.paintedConnect') ?? 0).toBeGreaterThan(0);
+    expect(hp(room, 'vic')).toBeLessThan(hp0);
+  });
+});

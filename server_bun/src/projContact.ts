@@ -216,7 +216,21 @@ function bodySweep(cx: Sweep): boolean {
     const scale = r.field ? wakeScaleAt(pc.y - cap.half - cap.radius - hmHeight(r.field, tp.x, tp.z)) : 1;
     const treach = stats.bodyRadius + Math.max(0, reach - stats.bodyRadius) * scale;
     // `<=` not `>`: a NaN distance must MISS like the old positive test.
-    if (!(pd <= treach + cap.radius)) {bodyRefuse(r, proj, pid, pd, treach + cap.radius, gs); return false;}
+    if (!(pd <= treach + cap.radius)) {
+      // WYSIWYG connect: a fresh painted report inside the reachability
+      // gate means the shooter's screen showed contact AND the victim
+      // plausibly stood where painted - the server-rebuilt arc is the
+      // worse witness (victim-rewind + birth reconstruction error, and
+      // cross-shell attribution noise are both bounded by the same
+      // slack), so the arc re-test may refuse only what even the slack
+      // envelope can't cover. NEVER reject a painted direct the victim's
+      // own uncertainty region could have absorbed.
+      if (!(gs.drawn && gs.rep && pd <= treach + cap.radius + gs.rep.slack)) {
+        bodyRefuse(r, proj, pid, pd, treach + cap.radius, gs);
+        return false;
+      }
+      r.room.health?.set('shot.paintedConnect', (r.room.health?.get('shot.paintedConnect') ?? 0) + 1);
+    }
     // Pierce: pay the body and keep flying - the skewer only stops
     // for terrain, walls, and domes. The pierced set keeps the same
     // body from re-paying every tick it sits inside the capsule.
