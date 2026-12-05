@@ -453,7 +453,14 @@ export function ghostLateTry(r: ContactHost, proj: LiveProj, victimId: string, v
           z: p.pos.z - p.vel.z * sincePaint,
         };
         anchorVel = { x: p.vel.x, y: p.vel.y - g * sincePaint, z: p.vel.z };
-        L = Math.min(0.05, sincePaint + 0.05);
+        // The victim epoch stays paint-exact, but the shell arc is tested
+        // over a span covering the birth-aging uncertainty: birthLagMs of
+        // fast-forward applied at spawn displaces the whole arc along-track
+        // when the transit estimate misses, and a 50ms chord can't see a
+        // 70ms-shifted arc even though the hit was legitimate (the fast-shell
+        // voided class - javelin/disc at 4-9m along-track). Victim rewind
+        // is unaffected - only the shell's own flown path widens.
+        L = Math.min(0.25, sincePaint + (proj.birthLagMs ?? 0) / 1000 + 0.05);
       }
     }
     if (L <= 0) {return false;}
