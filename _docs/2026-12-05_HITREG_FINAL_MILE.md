@@ -315,3 +315,14 @@ Residual observations (probe22, machine-noise caveats): wt18 48.6m splice with
 birthErr=20m - birth-position divergence class on fast-moving shooters
 (rewindFrame window or thin shadow history); wt5 grenade lateral divergence =
 bounce chaos, expected; wt1 Disc 12.4m avg unexplained, watch JP dumps.
+
+## Per-shell attribution (afacf8ff)
+
+Painted reports now name the exact shell that hit: shotId threads
+projCollide -> ghostClaim -> aim report (10 fixed ascii bytes extending
+the wire paint tail; 30B tail shape owns sizes 30/33/34/37 no legacy
+combo reaches - posTailMid tests longest-first) -> server ghostLateSweep
+tests only proj.pull === shot. Cross-shell cash-in dead; multi-shell
+flights can't cross-pay. Unattributed reports keep the legacy sweep.
+Wire roundtrip tested incl. legacy compat. Probe24 on victim-epoch build:
+hitvis GOOD voided=0, splice 0.7m, traj p50 0.1m, hit=0.0m(n12).
