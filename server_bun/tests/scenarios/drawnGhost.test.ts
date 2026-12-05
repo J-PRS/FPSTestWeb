@@ -287,6 +287,75 @@ describe('scenario: retroactive direct top-up (late report over splash)', () => 
   });
 });
 
+describe('scenario: timestamped paint verification', () => {
+  // The srvAge-collapse family: at real ping the painted-hit report lands
+  // long after the shell swept the victim, and the legacy retro test only
+  // chords back 250ms from the LIVE shell - anything the shell swept
+  // earlier is invisible to it (prod: painted contact rejected at pd
+  // 8-48m). The paint stamp rewinds the live shell ballistically to the
+  // exact paint epoch - no dependence on birth-lag accuracy, resend
+  // queueing or clock convergence.
+  function lateReport(withPt: boolean): { room: ReturnType<typeof mkRoom>; vic: Vec3; dmg: number } {
+    const { room, vic } = pair();
+    pin(room, 'sh', { x: -30, y: 40, z: 0 });
+    pin(room, 'vic', { x: 0, y: 40, z: 0 });
+    vic.y = 40;
+    room.wireIds.set('vic', 7);
+    room.widToId.set(7, 'vic');
+    const hp0 = hp(room, 'vic');
+    // Shell along +x through the DRAWN capsule line (z+4: lateral drift
+    // shape - an honest 4m miss vs every wire-epoch capsule). It crosses
+    // the victim's x at ~250ms of flight (30m at 120m/s); step until it
+    // is 750ms old - 60m PAST the crossing, far beyond the legacy 250ms
+    // back-chord.
+    const drawnZ = vic.z + 4;
+    room.projectiles.spawn('sh', WeaponType.BoltLauncher,
+      { x: -30, y: 41.4, z: drawnZ }, { x: 1, y: 0, z: 0 }, { x: 0, y: 0, z: 0 });
+    step(room, 15);
+    // The report stamps the paint moment 500ms back in wall time: the
+    // rewind drops the live (750ms-age) shell exactly on its 250ms-age
+    // spot - inside the painted capsule.
+    room.messages.moves.handlePosition('sh', {
+      type: 'position',
+      position: { x: -30, y: 31, z: 0 }, rotation: { yaw: 0, pitch: 0 }, velocity: { x: 0, y: 0, z: 0 },
+      seq: 1, aim: { wid: 7, x: vic.x, y: vic.y, z: drawnZ, ...(withPt ? { pt: wallNow() - 500 } : {}) },
+    });
+    return { room, vic, dmg: hp0 - hp(room, 'vic') };
+  }
+
+  it('a paint-stamped report pays the hit the shell swept 500ms before arrival', () => {
+    const { dmg } = lateReport(true);
+    expect(dmg).toBeGreaterThan(0);
+  });
+
+  it('the same report without the stamp is beyond the legacy chord - an honest void', () => {
+    const { dmg } = lateReport(false);
+    expect(dmg).toBe(0);
+  });
+
+  it('a forged stamp before the shell existed credits nothing', () => {
+    const { room, vic } = pair();
+    pin(room, 'sh', { x: -30, y: 40, z: 0 });
+    pin(room, 'vic', { x: 0, y: 40, z: 0 });
+    vic.y = 40;
+    room.wireIds.set('vic', 7);
+    room.widToId.set(7, 'vic');
+    const hp0 = hp(room, 'vic');
+    const drawnZ = vic.z + 4;
+    room.projectiles.spawn('sh', WeaponType.BoltLauncher,
+      { x: -30, y: 41.4, z: drawnZ }, { x: 1, y: 0, z: 0 }, { x: 0, y: 0, z: 0 });
+    step(room, 15);
+    // sincePaint (1.9s) exceeds the shell's age (0.75s) - the sanity gate
+    // refuses the rewind outright rather than painting pre-birth geometry.
+    room.messages.moves.handlePosition('sh', {
+      type: 'position',
+      position: { x: -30, y: 31, z: 0 }, rotation: { yaw: 0, pitch: 0 }, velocity: { x: 0, y: 0, z: 0 },
+      seq: 1, aim: { wid: 7, x: vic.x, y: vic.y, z: drawnZ, pt: wallNow() - 1900 },
+    });
+    expect(hp0 - hp(room, 'vic')).toBe(0);
+  });
+});
+
 describe('scenario: painted connect inside slack', () => {
   it('a painted ghost inside the slack gate pays even when the rebuilt arc misses the capsule', () => {
     const { room, vic } = pair();

@@ -125,6 +125,16 @@ export class MoveClaims {
   private noteGhost(playerId: string, player: PlayerState, aim: NonNullable<Extract<ClientMessage, { type: 'position' }>['aim']>, now: WallMs): void {
     const aimId = this.h.idOfWid?.(aim.wid);
     if (aimId === undefined || aimId === playerId) {return;}
+    // Binary-lane paint stamps arrive truncated to u32 ms (the wire tail
+    // is 4 bytes, epoch ms needs more) - re-expand against the receive
+    // time: the stamp is always within seconds of now, so the modular
+    // delta picks the right epoch exactly. JSON-lane full stamps (dev)
+    // are already epoch-sized and pass through untouched.
+    if (aim.pt !== undefined && aim.pt < 4_294_967_296) {
+      const low = now % 4_294_967_296;
+      const diff = (low - aim.pt + 4_294_967_296) % 4_294_967_296;
+      aim.pt = now - diff;
+    }
     let g = player.aimGhosts;
     if (g === undefined) {g = new Map(); player.aimGhosts = g;}
     g.set(aimId, { x: aim.x, y: aim.y, z: aim.z, at: now, direct: aim.d === 1 });

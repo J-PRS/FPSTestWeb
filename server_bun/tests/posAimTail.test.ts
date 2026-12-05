@@ -1,0 +1,53 @@
+import { describe, it, expect } from 'bun:test';
+import { encodePosition, decodePosition } from '../../shared/wire.ts';
+
+// The drawn-ghost paint stamp rides the position tail as u32 low bits of
+// the epoch-ms paint moment (20B aim shape). Epoch ms needs more than 32
+// bits, so the stamp truncates - safe because consumers only diff it
+// against wallNow inside a 2s window, where modular arithmetic is exact.
+// These round-trips lock the tail sizing: the 20B shape must never
+// collide with the legacy 14/15B parse in either direction.
+
+const POS = { x: 1, y: 2, z: 3 };
+const ROT = { yaw: 0.5, pitch: 0.1 };
+const VEL = { x: 0, y: 0, z: 0 };
+const EPOCH = 1_765_000_000_000; // realistic Date.now() domain
+
+describe('position aim tail: paint stamp', () => {
+  it('round-trips pt truncated to u32 low bits, re-expanding exactly', () => {
+    const pt = EPOCH - 350;
+    const f = encodePosition(POS, ROT, VEL, 7, 40, {
+      inputSeq: 99, input: { forward: 1, right: 0, jump: 0, ski: 1, jet: 0 },
+      aim: { wid: 5, x: 10, y: 20, z: 30, d: 1, pt },
+    });
+    const d = decodePosition(f);
+    expect(d?.aim?.pt).toBe(Math.round(pt) >>> 0);
+    expect(d?.aim?.d).toBe(1);
+    expect(d?.inputSeq).toBe(99);
+    // noteGhost's re-expansion: modular delta against the receive epoch.
+    const low = EPOCH % 4_294_967_296;
+    const diff = (low - d!.aim!.pt! + 4_294_967_296) % 4_294_967_296;
+    expect(EPOCH - diff).toBe(pt);
+  });
+
+  it('carries pt without the direct byte', () => {
+    const pt = EPOCH - 100;
+    const f = encodePosition(POS, ROT, VEL, 7, 40, { aim: { wid: 5, x: 10, y: 20, z: 30, pt } });
+    const d = decodePosition(f);
+    expect(d?.aim?.pt).toBe(Math.round(pt) >>> 0);
+    expect(d?.aim?.d).toBeUndefined();
+  });
+
+  it('legacy 14/15B shapes still decode with no pt', () => {
+    const legacy = encodePosition(POS, ROT, VEL, 7, 40, {
+      inputSeq: 99, input: { forward: 1, right: 0, jump: 0, ski: 1, jet: 0 },
+      aim: { wid: 5, x: 10, y: 20, z: 30, d: 1 },
+    });
+    const d = decodePosition(legacy);
+    expect(d?.aim?.d).toBe(1);
+    expect(d?.aim?.pt).toBeUndefined();
+    expect(d?.inputSeq).toBe(99);
+    const bare = encodePosition(POS, ROT, VEL, 7, 40, { aim: { wid: 5, x: 10, y: 20, z: 30 } });
+    expect(decodePosition(bare)?.aim?.wid).toBe(5);
+  });
+});
