@@ -220,3 +220,28 @@ paint-moment geometry and is immune to this entire age-estimation family;
 (3) join-convergence hole: first seconds of any session have unconverged bias -
 candidate: seed the bias estimate from the pong channel handshake itself rather
 than waiting for claim traffic.
+
+## UPDATE: cannonball (wt14) divergence + point-blank fast-forward gap - the two open classes
+
+DEPLOYED fb86c364: timestamped-paint verification (pt field on aim reports, server
+ballistically rewinds shell to paint epoch in latePay). Prod refuse count went to
+ZERO after deploy; probe splice avg 1.2m zero outliers. JP dumps: hit=0.2m(n36),
+splices 0-1.3m recent, kf unbound fixed (2/456).
+
+OPEN CLASS 1 - cannonball age-ahead divergence: wt14 shell-traj outliers al20-27m
+(almost pure along-track, lt<1m) with sa ahead of client age by exactly ~0.3s -
+divergence = age gap x speed. Systematic to this weapon. Candidates: (a) bounce
+integration mismatch - server 5ms substeps vs client frame-rate contact detection,
+the firstBounceVelScale dead-first-skip special case amplifying; keyframes correct
+but arcs re-diverge between them; keyframeDeadLate rose to 30 (replica dies early
+before correction lands - chaos-divergent early death). (b) echo age mis-stamp
+specific to bounce-rewound shells.
+
+OPEN CLASS 2 - point-blank fast-forward gap: victim within speed x lag of muzzle -
+the spawn fast-forward carries the shell PAST the victim before any epoch-correct
+test runs (swept contact inside FF tests victim at wrong epoch). Evidence: shot
+sxaoxxo113 victim 1.5m from birth, shell FF'd 96ms = 11m past, pd 19m impossible
+geometry. Fix direction: stepContact inside fastForwardShell must rewind victims to
+each substep epoch - the machinery exists (rewindPos).
+
+voided residue: 1-3 per match, concentrated in these two classes.
