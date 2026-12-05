@@ -1,6 +1,10 @@
 # Auto-detect text files and normalize to LF in the repo.
 * text=auto
 
+# Shell scripts stay LF even on Windows - bash chokes on CRLF
+# (`set -euo pipefail` reads as an invalid option). pre-push runs check.sh.
+*.sh text eol=lf
+
 # Windows launchers keep CRLF (cmd.exe).
 *.bat text eol=crlf
 *.cmd text eol=crlf
