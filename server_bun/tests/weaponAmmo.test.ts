@@ -97,7 +97,7 @@ describe('weapon ammo pool', () => {
 });
 
 // GrenadeLauncher magazine (reloadMult pilot): 6 shells, no trickle at
-// all - the only refill is a reload costing 3x the 0.5s fire interval.
+// all - the only refill is a reload costing 4x the 0.5s fire interval.
 describe('magazine reload', () => {
   it('drains the mag and never trickles - dry forever without a reload', () => {
     const pool: AmmoPool = new Map();
@@ -113,11 +113,11 @@ describe('magazine reload', () => {
     spendAmmo(pool, WeaponType.GrenadeLauncher, 0);
     spendAmmo(pool, WeaponType.GrenadeLauncher, 0.5);
     expect(startReload(pool, WeaponType.GrenadeLauncher, 1)).toBe(true);
-    // 1.5s reload (3 x 0.5): still down at 2.49, full at 2.5.
-    expect(spendAmmo(pool, WeaponType.GrenadeLauncher, 2.49)).toBe(false);
-    expect(ammoOf(pool, WeaponType.GrenadeLauncher, 2.49)!).toBe(4); // no refund mid-reload
-    expect(spendAmmo(pool, WeaponType.GrenadeLauncher, 2.5)).toBe(true);
-    expect(ammoOf(pool, WeaponType.GrenadeLauncher, 2.5)!).toBe(5); // full minus the one just spent
+    // 2s reload (4 x 0.5): still down at 2.99, full at 3.
+    expect(spendAmmo(pool, WeaponType.GrenadeLauncher, 2.99)).toBe(false);
+    expect(ammoOf(pool, WeaponType.GrenadeLauncher, 2.99)!).toBe(4); // no refund mid-reload
+    expect(spendAmmo(pool, WeaponType.GrenadeLauncher, 3)).toBe(true);
+    expect(ammoOf(pool, WeaponType.GrenadeLauncher, 3)!).toBe(5); // full minus the one just spent
   });
 
   it('startReload refuses full mags, live reloads and non-mag weapons', () => {
@@ -134,11 +134,11 @@ describe('magazine reload', () => {
     spendAmmo(pool, WeaponType.GrenadeLauncher, 0);
     startReload(pool, WeaponType.GrenadeLauncher, 1);
     expect(reloadOf(pool, WeaponType.GrenadeLauncher, 1)!.frac).toBeCloseTo(0, 5);
-    expect(reloadOf(pool, WeaponType.GrenadeLauncher, 1.75)!.frac).toBeCloseTo(0.5, 1);
-    expect(reloadOf(pool, WeaponType.GrenadeLauncher, 2.5)).toBeUndefined(); // done
+    expect(reloadOf(pool, WeaponType.GrenadeLauncher, 2)!.frac).toBeCloseTo(0.5, 1);
+    expect(reloadOf(pool, WeaponType.GrenadeLauncher, 3)).toBeUndefined(); // done
     // accrue then clears the cell state - a later read sees no reload.
-    ammoOf(pool, WeaponType.GrenadeLauncher, 2.5);
-    expect(reloadOf(pool, WeaponType.GrenadeLauncher, 2.5)).toBeUndefined();
+    ammoOf(pool, WeaponType.GrenadeLauncher, 3);
+    expect(reloadOf(pool, WeaponType.GrenadeLauncher, 3)).toBeUndefined();
   });
 
   it('server: the reload intent stamps the pool and dry claims auto-start it', async () => {
