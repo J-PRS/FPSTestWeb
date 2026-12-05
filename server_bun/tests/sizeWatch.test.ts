@@ -14,6 +14,11 @@ const GRANDFATHERED: Record<string, number> = {
   // Re-pinned at the fire-intent resend ledger + bloomSync solver size -
   // claim-resend machinery legitimately lives in the transport owner.
   'client/src/networking/NetworkManager.ts': 1590,
+  // Crossed via the loss-metric/coalescer + spawn-echo batch (f2ddfca5,
+  // 7356f844) - wireIn is the inbound half of the wire seam and
+  // legitimately aggregates decode/dispatch the way NetworkManager
+  // aggregates outbound. Pinned; still alarms at +15%.
+  'client/src/networking/wireIn.ts': 906,
   // Re-pinned at the atlas-bake + shared class_anims size - rig loading
   // legitimately aggregates; still alarms at +15%.
   'client/src/entities/PlayerModel.ts': 1686,

@@ -26,7 +26,9 @@ const targets = [
 
 let failed = false;
 for (const t of targets) {
-  const r = spawnSync('npx', ['-y', 'madge', ...t.args], { cwd: t.cwd, encoding: 'utf8', shell: true, timeout: 300000 });
+  // Local install, run via node directly - npx depends on a user PATH the
+  // Scheduled Task sweep doesn't have, which read as 'could not parse'.
+  const r = spawnSync(process.execPath, [join(ROOT, 'node_modules', 'madge', 'bin', 'cli.js'), ...t.args], { cwd: t.cwd, encoding: 'utf8', timeout: 300000 });
   const out = (r.stdout || '') + (r.stderr || '');
   // Zero cycles prints "No circular dependency found!" - no digits, so
   // the Found-N regex alone parses the CLEAN state as a failure and the
