@@ -110,6 +110,9 @@ export class WireIn {
   /** Highest server tickSeq applied - e2e probes poll it as the
    *  "binary lane alive" signal. */
   get tickSeq(): number { return this.lastTickSeq; }
+  /** Worker receipt time of the in-flight message - the ping clock
+   *  sample must measure arrival, not main-thread dispatch latency. */
+  private curRxAt: number | undefined;
   /** Wire handlers that threw mid-message (contained, counted - see dispatch). */
   handlerThrows = 0;
 
@@ -189,7 +192,8 @@ export class WireIn {
     return true;
   }
 
-  message(data: ServerMessage, bytes?: number): void {
+  message(data: ServerMessage, bytes?: number, rxAt?: number): void {
+    this.curRxAt = rxAt;
     if (this.gate(data)) {return;}
     // inputSync doesn't count as lane health - the server sends it when
     // OUR uplink looks starved, so it's literally the symptom marker of
@@ -508,7 +512,7 @@ this.handlerThrows += 1;
     crawlRoster: (data): void | undefined => this.h.onCrawlRoster?.(data),
     // Server-issued RTT probe - echo it back untouched so the server
     // measures round-trip itself instead of trusting our reported ping.
-    ping: (data): void => this.h.pingReceived(data.timestamp, typeof data.clk === 'number' ? data.clk : undefined),
+    ping: (data): void => this.h.pingReceived(data.timestamp, typeof data.clk === 'number' ? data.clk : undefined, this.curRxAt, (data as { _we?: number })._we === 1),
     pong: (data): void => this.h.pongReceived(data.timestamp),
     srvPing: (data): void => { this.h.noteSrvPing?.(typeof data.rtt === 'number' ? data.rtt : null); },
     chat: (data): void | undefined => this.h.onChat?.(data.playerId, data.text, data.team === true, typeof data.vgs === 'string' ? data.vgs : undefined, data.muted === true),

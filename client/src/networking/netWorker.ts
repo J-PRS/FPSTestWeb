@@ -214,6 +214,18 @@ function makeConfig(url: string, hasResolver: boolean): ConnectionConfig {
           return;
         }
       }
+      // Server-issued RTT probe: echo from the WORKER at receipt - the
+      // main-thread queue wait (triple digits under load) otherwise
+      // inflates the server's RTT/bias reference. Main still needs the
+      // ping for its clock sync, so it rides on tagged: pingReceived
+      // skips its own echo when the worker already answered.
+      if ((m as { type?: string }).type === 'ping') {
+        const stamp = (m as { timestamp?: number }).timestamp;
+        if (typeof stamp === 'number' && connected && inner) {
+          inner.send(JSON.stringify({ type: 'pong', timestamp: stamp }));
+          (m as { _we?: number })._we = 1;
+        }
+      }
       postEv({ j: m, at: Date.now() });
     },
     onBinaryMessage: (b): void => {

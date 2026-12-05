@@ -412,7 +412,7 @@ export class NetworkManager {
             }
             reject(error);
           },
-          onMessage: (data): void => this.wireIn.message(data),
+          onMessage: (data, at): void => this.wireIn.message(data, undefined, at),
           onBinaryMessage: (data): void => this.wireIn.binary(data),
           onShedSeqs: (seqs): void => this.wireIn.noteShedSeqs(seqs),
           // Worker-measured RTT - wire-honest (no main-loop queue delay).
@@ -912,9 +912,13 @@ this.sendDrops += 1;
    *  offset error (from fireAt uplink transit, + = we run behind): the
    *  stamp+rtt/2 estimator can't see asymmetric links, so the feedback
    *  closes the loop the geometry can't. Gains below. */
-  pingReceived(timestamp: number, clkBias?: number): void {
-    this.send({ type: 'pong', timestamp });
-    const sample = timestamp + this.telemetry.ping / 2 - Date.now();
+  pingReceived(timestamp: number, clkBias?: number, rxAt?: number, workerEchoed?: boolean): void {
+    if (workerEchoed !== true) {this.send({ type: 'pong', timestamp });}
+    // rxAt is the worker's receipt stamp: measuring against dispatch
+    // time would fold the main-thread queue wait (which hit triple
+    // digits under load) straight into the clock - the fireAt noise
+    // the prod collapse forensics caught oscillating ±200ms.
+    const sample = timestamp + this.telemetry.ping / 2 - (rxAt ?? Date.now());
     // Big jumps re-seat outright (clock step / reconnect); small ones
     // EMA so jitter doesn't wander the offset around.
     if (!this.clockSynced || Math.abs(sample - this.clockOffset) > 200) {
