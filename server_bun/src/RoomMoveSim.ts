@@ -910,12 +910,24 @@ sh.gapStreak += 1;
       // is the client clock's offset error, and a clock running ahead
       // reads negative. The transit blend below keeps its >= 0 guard.
       const bias = uplinkMs - sh.pongTransitEma;
+      // Asymmetric trim: queueing and resend delay can only INFLATE a
+      // sample's uplink, never shrink it - so a sample far above the
+      // running bias carries no clock signal. Resent claims keep their
+      // original fireAt by design (the shell really is that old) and
+      // arrive hundreds of ms "late"; on the lossy datagram lane that is
+      // every third shot, and un trimmed they pumped prod biases to
+      // +367ms on a 44ms link - the floor then over-aged everything.
+      // Downward deviations can't be queue artifacts and always count.
+      const trimmed = sh.uplinkBiasN >= 3 && bias - sh.uplinkBias > 100;
+      if (trimmed) {hb('uplink.trim');}
       // Seed at the first sample, not at zero: a zero-seeded EMA needs
       // ~20 claims to converge, and every shot in that window flies an
       // under-corrected lag window (the early-match splice class). The
       // first sample IS an unbiased estimate - noisy by jitter only.
-      sh.uplinkBias = sh.uplinkBiasN === 0 ? bias : sh.uplinkBias + (bias - sh.uplinkBias) * 0.1;
-      sh.uplinkBiasN += 1;
+      if (!trimmed) {
+        sh.uplinkBias = sh.uplinkBiasN === 0 ? bias : sh.uplinkBias + (bias - sh.uplinkBias) * 0.1;
+        sh.uplinkBiasN += 1;
+      }
       // Room-lifetime twin: shadows untrack on disconnect and take
       // their stats with them; the room accumulator survives so a
       // scrape after the session still shows what the link did.
@@ -935,10 +947,13 @@ sh.gapStreak += 1;
     // of them inherits the bias (prod: +98ms avg -> shells over-aged
     // bias*speed past the painted arc). Bias lags as an EMA, so early
     // samples feed uncorrected and converge as the bias does.
-    const corrected = Math.max(uplinkMs - sh.uplinkBias, 0);
-    const tr = Math.min(corrected, TRANSIT_EMA_CAP_MS);
-    sh.serverTransitEma = sh.serverTransitEma === 0 ? tr : sh.serverTransitEma * 0.9 + tr * 0.1;
-    this.syncTransit(sh);
+    const trimmedT = sh.uplinkBiasN >= 3 && (uplinkMs - sh.pongTransitEma) - sh.uplinkBias > 100;
+    if (!trimmedT) {
+      const corrected = Math.max(uplinkMs - sh.uplinkBias, 0);
+      const tr = Math.min(corrected, TRANSIT_EMA_CAP_MS);
+      sh.serverTransitEma = sh.serverTransitEma === 0 ? tr : sh.serverTransitEma * 0.9 + tr * 0.1;
+      this.syncTransit(sh);
+    }
   }
 
   /** Effective uplink transit: the server's own measurement owns the
