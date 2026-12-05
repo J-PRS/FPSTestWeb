@@ -923,7 +923,11 @@ sh.gapStreak += 1;
       this.roomBiasAvg += (bias - this.roomBiasAvg) * 0.1;
       this.roomBiasMax = Math.max(this.roomBiasMax, Math.abs(bias));
     } else {hb('uplink.nopong');}
-    if (!(uplinkMs >= 0)) {hb('uplink.neg'); return;}
+    if (!(uplinkMs >= 0)) {hb('uplink.neg');}
+    // No early return on negative uplink: the sign IS the clock artifact,
+    // and the bias correction below removes it. Returning here starved the
+    // physical transit EMA for exactly the ahead-clock clients whose lag
+    // window most needs the floor - they could never converge one.
     // The raw sample is physical transit PLUS the client clock offset
     // (uplinkBias, measured above against the pong channel). Transit
     // consumers - broadcast lead, shell aging, rewind bounds - are all

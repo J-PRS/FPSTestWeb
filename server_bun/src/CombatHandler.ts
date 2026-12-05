@@ -271,6 +271,25 @@ export class CombatHandler {
   killFeed: KillFeed;
   private hitLedger = new HitLedger();
   respawner: RespawnManager;
+  /** Splash payments the room's blast sweep just made - scanned by the
+   *  drawn-ghost top-up when a painted-direct report arrives too late
+   *  for the shell it describes (the dominant real-ping case: the report
+   *  rides a 20Hz position frame plus uplink transit, the shell pops
+   *  first). Entries live ~1s; written in combatBlast.splashPay. */
+  payLedger: { shooterId: string; victimId: string; dmg: number; pos: Vec3; wt?: number; air?: number; at: number; upgraded: boolean; vel?: Vec3 }[] = [];
+
+  /** WYSIWYG retro top-up: a splash payment the shooter proves was a
+   *  painted direct (the drawn spot + blast point both inside the direct
+   *  envelope, victim position gated by the same rewind/live slack the
+   *  ghost path already uses). Pays only the tier difference - the splash
+   *  partial already landed. Same funnel as every other hit. */
+  ghostTopUp(shooterId: string, targetId: string, diffDamage: number, weaponType: number, airtime?: number): void {
+    const target = this.playerManager.getPlayer(targetId);
+    if (!target || target.isDead || diffDamage <= 0) {return;}
+    if (this.friendly(shooterId, targetId)) {return;}
+    const result = this.playerManager.applyDamage(targetId, diffDamage);
+    this.applyHit(shooterId, targetId, diffDamage, result, { label: 'Ghost top-up', weapon: weaponType, air: airtime });
+  }
 
   /** AoeHost surface - seeded rng rides deps so bomblet scatter replays
    *  under scenario seeds; ambient dice when uninjected. */
@@ -334,16 +353,39 @@ export class CombatHandler {
     if (bias === undefined) {this.hb('shot.lagBiasMissing');}
     if (raw < 0) {this.hb('shot.lagRawNeg');}
     const corrected = raw - (bias ?? 0);
-    const bound = (this.deps.transitOf?.(playerId) ?? 0)
-      + 3 * (this.deps.transitVarOf?.(playerId) ?? 0) + 200;
-    const lagMs = Math.min(Math.max(corrected, 0), Math.max(bound, 400));
+    // Unforgeable floor: the converged server-side transit estimate minus
+    // a jitter margin. Per-shot fireAt noise can still push the corrected
+    // window negative even after bias convergence (worker/OS batching
+    // residue), and a zero window is catastrophic - the server arc trails
+    // the painted arc by the full transit (the 20-110m splice class) -
+    // while over-aging by a few ms sits inside the slack gates. The risk
+    // is asymmetric, so the per-shot measurement may only ADD excess over
+    // the floor, never subtract below it. The floor is 0 until the transit
+    // EMA converges, so join behavior is unchanged, and it only ever
+    // reflects physical transit: raising it requires a genuinely slower
+    // link, which buys the forger nothing.
+    const transit = this.deps.transitOf?.(playerId) ?? 0;
+    const tvar = this.deps.transitVarOf?.(playerId) ?? 0;
+    const floor = Math.max(transit - 2 * tvar, 0);
+    if (corrected < floor) {this.hb('shot.lagFloored');}
+    const bound = transit + 3 * tvar + 200;
+    const lagMs = Math.min(Math.max(corrected, floor), Math.max(bound, 400));
     this.hb('shot.lagSumMs', lagMs);
     this.hb('shot.lagN');
-    if (lagMs < 1) {
+    if (corrected < 1 && floor >= 1) {
+      // The floor just rescued a collapsed window - log the decomposition
+      // throttled per player; raw/bias/corrected say which input lied.
       this.hb('shot.lagZero');
-      // Collapse forensics, throttled per player: raw/bias/pong is the
-      // full decomposition - a zero window is only correct when the TRUE
-      // uplink is ~0, and these three numbers say which input lied.
+      const last = this.lagZeroLogAt.get(playerId) ?? 0;
+      if (wallNow() - last > 5000) {
+        this.lagZeroLogAt.set(playerId, wallNow());
+        logger.warn('lag window rescued by floor', { playerId,
+          raw: Number(raw.toFixed(1)), bias: Number((bias ?? 0).toFixed(1)),
+          corrected: Number(corrected.toFixed(1)), floor: Number(floor.toFixed(1)),
+          biasMissing: bias === undefined ? 1 : 0 });
+      }
+    } else if (lagMs < 1) {
+      this.hb('shot.lagZero');
       const last = this.lagZeroLogAt.get(playerId) ?? 0;
       if (wallNow() - last > 5000) {
         this.lagZeroLogAt.set(playerId, wallNow());
@@ -1226,7 +1268,7 @@ win.violations += 1;
 
   /** Server-owned blast - the room's projectile/deployable sims decided
    *  where this pops, so the shooter-distance sanity check doesn't apply. */
-  serverBlast(ownerId: string, position: Vec3, weaponType: number, excludeTargetId?: string | null, opts?: { shotId?: string; attribWeaponType?: number; power?: number; air?: number; radiusScale?: number }): void {
+  serverBlast(ownerId: string, position: Vec3, weaponType: number, excludeTargetId?: string | null, opts?: { shotId?: string; attribWeaponType?: number; power?: number; air?: number; radiusScale?: number; vel?: Vec3 }): void {
     this.blast.serverBlast(ownerId, position, weaponType, excludeTargetId, opts);
   }
 

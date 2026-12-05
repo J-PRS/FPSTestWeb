@@ -54,6 +54,25 @@ describe('scenario: lag window composition', () => {
     expect(lag).toBeLessThan(60);
   });
 
+  it('a post-convergence noise spike floors at the transit EMA instead of collapsing', () => {
+    const room = mkRoom({ bots: 0 }, 'dm');
+    room.players.addPlayer('sh');
+    pin(room, 'sh', { x: 0, y: 61.1, z: 0 });
+    room.moveSim.track('sh', { x: 0, y: 61.1, z: 0 }, 0, {});
+    room.moveSim.feedTransit('sh', 80);
+    // Converge bias AND the physical transit EMA: corrected uplink 40ms.
+    for (let i = 0; i < 40; i += 1) {room.moveSim.feedUplink('sh', -20);}
+    // Noise spike: the clock jumps another 55ms ahead for one shot -
+    // raw reads 40-115 = -75, corrected -75-(-60) = -15 -> collapse
+    // without the floor. With it: window = transit(40) - 2*var ~= 40.
+    fireAheadClock(room, 'sh', 115);
+    step(room, 2);
+    const lag = lagOf(room);
+    expect(lag).toBeGreaterThan(25);
+    expect(lag).toBeLessThan(60);
+    expect(room.health.get('shot.lagFloored') ?? 0).toBeGreaterThan(0);
+  });
+
   it('the collapse counters decompose by cause', () => {
     const room = mkRoom({ bots: 0 }, 'dm');
     room.players.addPlayer('sh');
