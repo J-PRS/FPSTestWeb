@@ -910,7 +910,11 @@ sh.gapStreak += 1;
       // is the client clock's offset error, and a clock running ahead
       // reads negative. The transit blend below keeps its >= 0 guard.
       const bias = uplinkMs - sh.pongTransitEma;
-      sh.uplinkBias += (bias - sh.uplinkBias) * 0.1;
+      // Seed at the first sample, not at zero: a zero-seeded EMA needs
+      // ~20 claims to converge, and every shot in that window flies an
+      // under-corrected lag window (the early-match splice class). The
+      // first sample IS an unbiased estimate - noisy by jitter only.
+      sh.uplinkBias = sh.uplinkBiasN === 0 ? bias : sh.uplinkBias + (bias - sh.uplinkBias) * 0.1;
       sh.uplinkBiasN += 1;
       // Room-lifetime twin: shadows untrack on disconnect and take
       // their stats with them; the room accumulator survives so a
