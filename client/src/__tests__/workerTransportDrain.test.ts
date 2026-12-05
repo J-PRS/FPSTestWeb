@@ -77,7 +77,7 @@ describe('WorkerTransport drain', (): void => {
     FakeWorker.last.emit({ kind: 'ev', j: { type: 'matchNotice', text: 'hi' }, at: Date.now() });
     FakeWorker.last.emit({ kind: 'err', msg: 'boom' });
     flushDrain();
-    expect(config.onMessage).toHaveBeenCalledWith({ type: 'matchNotice', text: 'hi' });
+    expect(config.onMessage).toHaveBeenCalledWith({ type: 'matchNotice', text: 'hi' }, expect.any(Number));
     expect(config.onError).toHaveBeenCalledTimes(1);
   });
 
@@ -104,7 +104,7 @@ describe('WorkerTransport drain', (): void => {
     spin(150); // block the armed drain past the stall bound
     await new Promise((r): number => setTimeout(r, 5) as unknown as number); // drain 2: stalled → coalesce
     expect(config.onBinaryMessage).toHaveBeenCalledTimes(1); // older ticks dropped
-    expect(config.onMessage).toHaveBeenCalledWith({ type: 'chat' });
+    expect(config.onMessage).toHaveBeenCalledWith({ type: 'chat' }, expect.any(Number));
   });
 
   it('time-slices a large burst at the 8ms budget and preserves order across turns', async (): Promise<void> => {
