@@ -222,10 +222,12 @@ function bodySweep(cx: Sweep): boolean {
       // plausibly stood where painted - the server-rebuilt arc is the
       // worse witness (victim-rewind + birth reconstruction error, and
       // cross-shell attribution noise are both bounded by the same
-      // slack), so the arc re-test may refuse only what even the slack
-      // envelope can't cover. NEVER reject a painted direct the victim's
-      // own uncertainty region could have absorbed.
-      if (!(gs.drawn && gs.rep && pd <= treach + cap.radius + gs.rep.slack)) {
+      // slack). The tolerance is the calibrated 4m shell-reconstruction
+      // bound (field-measured splice p99.9 ~3.4m), NOT the victim-motion
+      // slack: victim truth is already gated at the report, and the
+      // report isn't shell-specific - a speed-scaled envelope let one
+      // paint cash every in-flight shell within 10-15m of the victim.
+      if (!(gs.drawn && gs.rep && pd <= treach + cap.radius + 4)) {
         bodyRefuse(r, proj, pid, pd, treach + cap.radius, gs);
         return false;
       }
