@@ -440,6 +440,10 @@ export function ghostLateTry(r: ContactHost, proj: LiveProj, victimId: string, v
     if (paintAt !== undefined) {
       const sincePaint = (wallNow() - paintAt) / 1000;
       if (sincePaint >= 0 && sincePaint <= 2 && sincePaint <= p.age + 0.001) {
+        // Fleet audit: paint-stamped verification actually exercised -
+        // the counter that distinguishes pt-driven payments from legacy
+        // chord luck in /metrics.
+        r.room.health?.set('ghostPaintEpoch', (r.room.health?.get('ghostPaintEpoch') ?? 0) + 1);
         // Ballistic rewind the live shell to the paint epoch - gravity
         // is deterministic, so this is exact for unbounced flight and
         // bounded by bounce noise otherwise.
