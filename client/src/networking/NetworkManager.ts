@@ -960,12 +960,32 @@ this.sendDrops += 1;
    *  stalled stream write never errors client-side, so we can't see it
    *  ourselves). If we were still sending, the lane is dead: rebuild.
    *  If we were legitimately quiet (hidden tab / paused), the next real
-   *  frame clears the server's clock - ignore the nudge. */
+   *  frame clears the server's clock - but the nudge still surfaces:
+   *  repeated quiet-nudges mean the send loop itself is dead, and an
+   *  invisible dead uplink is how hits vanish without a trace. */
   private lastBinaryTxAt = 0;
+  private stallRebuildAt = 0;
+  private stallQuietNudges = 0;
   onUplinkStall(): void {
+    if (!this.isConnected() || this.lastBinaryTxAt === 0) {return;}
     const silent = Date.now() - this.lastBinaryTxAt;
-    if (!this.isConnected() || this.lastBinaryTxAt === 0 || silent > 2500) {return;}
-    logger.warn(`uplink stall: server blind >4s while we sent ${Math.round(silent)}ms ago - rebuilding lane`, { tier: this.ws?.tier });
+    if (silent > 2500) {
+      // Genuinely quiet - hidden tabs throttle the send loop, so this
+      // nudge alone can't tell a healthy lane from a dead one. But the
+      // server re-nudges every 6s while the blindness persists: three
+      // quiet nudges in a row means frames never resumed, and waiting
+      // for the send loop to heal itself has already cost the player
+      // every shot they fired. Rebuild on the third.
+      this.stallQuietNudges += 1;
+      logger.warn(`uplink stall: server blind >4s, quiet ${Math.round(silent / 1000)}s (nudge ${this.stallQuietNudges}) - ${this.stallQuietNudges >= 3 ? 'rebuilding lane' : 'lane suspect'}`);
+      if (this.stallQuietNudges < 3) {return;}
+    } else {
+      logger.warn(`uplink stall: server blind >4s while we sent ${Math.round(silent)}ms ago - rebuilding lane`, { tier: this.ws?.tier });
+    }
+    const now = Date.now();
+    if (now - this.stallRebuildAt < 15_000) {return;} // one rebuild per window - a flapping lane must not loop rejoins
+    this.stallRebuildAt = now;
+    this.stallQuietNudges = 0;
     if (this.ws?.tier === 'wt' || this.ws?.tier === 'rtc') {benchTier(this.ws.tier);}
     const url = this.lastUrl!;
     this.ws?.disconnect();
@@ -979,8 +999,11 @@ this.sendDrops += 1;
   }
 
   ackPositionSeq(_seq: number): void {
-    // No-op: position history was dead bookkeeping (see note at field
-    // site). Kept as the wire seam - wireIn calls it on every ack frame.
+    // Position history was dead bookkeeping (see note at field site) -
+    // the seam stays for wireIn. One live use: an ack IS proof the
+    // server sees our frames, so the uplink-stall quiet-nudge counter
+    // resets here or a healed lane would rebuild on stale suspicion.
+    this.stallQuietNudges = 0;
   }
 
   confirmClaimHit(targetId: string, shotId?: string): void {

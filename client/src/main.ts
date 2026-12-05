@@ -1503,10 +1503,15 @@ init().then(async (): Promise<void> => {
   // In-game log mirror - subscribes to Logger once so every later line
   // (and the Alt+Q/backquote/DEBUG-toggle reveals) has a live feed.
   initLogPanel();
-  // Same feed drives the conn-banner complaint slot - dev hosts only:
-  // parity/ghost-shell jargon means nothing on the public deploy, where
-  // the banner should only ever read CONNECTED / CONNECTION LOST.
-  if (isDevHost()) {Logger.setComplaintListener((line): void => { hud.complaint(line); });}
+  // Same feed drives the conn-banner complaint slot. Dev hosts get every
+  // WARN+ line; prod filters to connection-health events in plain
+  // language - an invisible dead uplink is how hits vanish without a
+  // trace, and 'shots may not register' is the one warning a player
+  // can act on. Everything else stays jargon-free CONNECTED/LOST.
+  Logger.setComplaintListener((line): void => {
+    if (isDevHost()) {hud.complaint(line); return;}
+    if (line.includes('uplink stall')) {hud.serverWarn('CONNECTION DEGRADED - shots may not register');}
+  });
   installOverlapAudit();
   // Revealing the log panel reshuffles the corner stack - audit the
   // layout once the reveal frame lands.
