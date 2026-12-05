@@ -82,17 +82,22 @@ broad brake -> multiSpecies 3/3 fail; pounce-only -> pass).
 - Every ballistic timescale stretches 1/sqrt(20/28) = +18%: floatier
   jumps, longer airtime, slower mortar drops. That is what lower gravity
   means; no recalibration removes it, it can only be chosen.
-- Knockback/discjump/blast impulses were NOT rescaled in this pass -
-  impulse loft scales v^2/2g, so discjump height is currently ~40% up at
-  g20. If the experiment survives feel-testing, impulses want the
-  sqrt(g/g0) = 0.845 treatment (different invariant than jets - impulse
-  loft is pure ballistic, no burn phase).
+- Knockback/discjump/blast impulses: CLOSED same day (524c202d). The
+  movement impulse() funnel scales dv.y by sqrt(g/g0) - identity at g28 -
+  horizontal shove raw (no gravity price on sideways speed). Client
+  knock/pull mirrors scale identically; the mirror bypasses the funnel,
+  so unscaled it would have read every blast as a prediction divergence.
+  Contract pinned in movementGravity.test. NOTE: the client mirror
+  intentionally carries a dir.y term the server shove never applies -
+  not a bug (decisions.md 2026-12-05): movement is client-authoritative,
+  so the mirror formula IS the human discjump truth; the server flat-pop
+  is the bot/echo approximation.
 
 ## Open questions for feel-testing
 
 1. Does the ski weakening read as "floatier and worse" or does the longer
    airtime compensate by giving more ski conversion per launch?
-2. Discjump +40% loft - overpowered or the new skill ceiling?
+2. Discjump loft now height-preserved - does the +18% hangtime on the same apex read as weaker, same, or better?
 3. Mortar/GL lob timing - retuned muscle memory or acceptable?
 4. Heavy mobility creep - the class identity question.
 
