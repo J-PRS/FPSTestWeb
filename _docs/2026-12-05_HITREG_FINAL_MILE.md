@@ -326,3 +326,14 @@ tests only proj.pull === shot. Cross-shell cash-in dead; multi-shell
 flights can't cross-pay. Unattributed reports keep the legacy sweep.
 Wire roundtrip tested incl. legacy compat. Probe24 on victim-epoch build:
 hitvis GOOD voided=0, splice 0.7m, traj p50 0.1m, hit=0.0m(n12).
+
+## Owner-velocity black hole (wire-level)
+
+Client always claimed vel in shotFired but encodeShot never serialized
+it - every binary shot arrived vel=undefined, ownerVelOf fell back to
+noisy shadow velocity: skiing shooters' shells diverged pure along-track
+with matched ages (JP bombard dump al3-6m/0.5s). Fixed flag-bit
+extensible after fireAt, legacy-safe both directions. This was the last
+structural shell-birth noise: position (rewind frame + claim window),
+direction (client-claimed dir), time (paint timestamp), identity
+(per-shell attribution), velocity (this fix) all exact now.
