@@ -266,3 +266,25 @@ one log line per cannon spawn with fireAt/arrival/lag decomposition answers it.
 Cannon has NO growing hitbox (confirmed in weaponRows: hitMax only on Bolt/Disc
 at 8m/2s, belt variants 0.25) - JP's weird direct hits are this divergence, not
 proxy geometry.
+
+## UPDATE late-evening: over-aging cap deployed, residual refuse class cornered
+
+DEPLOYED: lag window cap tightened to transit + 3*jitter + 60ms (was flat 400ms
+floor - on perfect links srvAge hit 180ms and server arcs raced 15-40m ahead of
+painted arcs, the bombard/cannon/javelin-vanish family). Point-blank fast-forward
+epoch fix deployed with it (ffExtraBackMs threading). Refuse log filtered to only
+fire when the shell actually swept past the victim unpaid.
+
+Post-filter refuse forensics (wt46 FastDisc, pd 5.7-7.5m at mid-flight, victim
+truth EXACT - bots): the residual is arc direction/reconstruction fidelity, not
+timing. dir IS already client-claimed and server-used (protocol.ts:157,
+CombatHandler:733) - so the remaining candidates narrow to: (a) bloom-skew on
+cone/fan weapons - server redraws its own bloom sequence per pellet; divergence
+means the server pellet direction differs from the painted one until echo resync;
+(b) muzzle/inherit composition mismatch. wt46 concentration implicates bloom.
+Next investigation: compare per-pellet echo dirs vs predicted dirs on FastDisc
+volleys - bloomBindResync corrects post-bind, but painted hits on pre-bind
+windows eat the skew.
+
+JP live experience post-cap: voided 0-2 per match, hit=0.3-0.5m, javelin midair
+vanishing explained as over-aging death-at-server-truth-time - verifying fixed.
