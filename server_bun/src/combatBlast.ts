@@ -48,6 +48,9 @@ interface BlastCtx {
   weapon?: number;
   shotId?: string;
   air?: number; // projectile airtime - rides to the kill feed
+  /** Terminal shell velocity at detonation - the top-up ledger's chord
+   *  test reconstructs the last flight segment from it. */
+  shellVel?: Vec3;
 }
 
 /** The CombatHandler surface the blast sweep reads. */
@@ -86,6 +89,10 @@ export interface BlastHost {
            result: { killed: boolean; newHealth: number; newArmor: number },
            opts: { label: string; extra?: Record<string, unknown>; weapon?: number; shotId?: string; air?: number; gd?: number }): void;
   ddMult(shooter: PlayerState): number;
+  /** Splash payments ledger - every victim a blast pays, so a late
+   *  drawn-ghost report can retro-upgrade the tier (WYSIWYG top-up).
+   *  Written in splashPay, scanned by ghostTopUpTry, ~1s lifetime. */
+  payLedger?: { shooterId: string; victimId: string; dmg: number; pos: Vec3; wt?: number; air?: number; at: number; upgraded: boolean; vel?: Vec3 }[];
 }
 
 /** Every explosion the server resolves: client-claimed blast sweeps,
@@ -102,7 +109,7 @@ export class BlastRunner {
     return renderLagBoundOf(this.h.deps.transitOf, this.h.deps.transitVarOf, playerId);
   }
 
-  processAOE(playerId: string, position: Vec3, excludeTargetId: string | null | undefined, stats: WeaponStats, opts: { weapon?: number; trusted?: boolean; shotId?: string; bound?: boolean; air?: number } = {}): void {
+  processAOE(playerId: string, position: Vec3, excludeTargetId: string | null | undefined, stats: WeaponStats, opts: { weapon?: number; trusted?: boolean; shotId?: string; bound?: boolean; air?: number; vel?: Vec3 } = {}): void {
     const { weapon, trusted = false, bound = false } = opts;
     const player = this.h.playerManager.getPlayer(playerId);
     // Trusted server blasts still run from dead owners - a corpse's
@@ -174,7 +181,7 @@ export class BlastRunner {
   /** The blast adjudication context: lag-comp inputs, perk-modified
    *  envelope, banded base damage. One build per blast - every sweep
    *  (splash/plating/heals/emp) reads the same frozen numbers. */
-  private buildCtx(playerId: string, player: PlayerState, position: Vec3, stats: WeaponStats, opts: { weapon?: number; shotId?: string; air?: number }): BlastCtx {
+  private buildCtx(playerId: string, player: PlayerState, position: Vec3, stats: WeaponStats, opts: { weapon?: number; shotId?: string; air?: number; vel?: Vec3 }): BlastCtx {
     const pull = stats.forceMode === 'pull';
     // Perk modifies the blast envelope, not the damage numbers - a
     // Sharpshooter's rocket lands tighter, not weaker.
@@ -193,7 +200,7 @@ export class BlastRunner {
       radius, baseDamage: (igun ? (stats.aoeDamage || stats.directDamage) * IGUN_AOE_MULT
         : (stats.directDamage || stats.aoeDamage)) * this.h.ddMult(player), scales: stats.aoeScales,
       impulse: stats.knockbackForce, pull,
-      label: pull ? 'disc AOE' : 'AOE', weapon: opts.weapon, shotId: opts.shotId, air: opts.air,
+      label: pull ? 'disc AOE' : 'AOE', weapon: opts.weapon, shotId: opts.shotId, air: opts.air, shellVel: opts.vel,
     };
   }
 
@@ -427,13 +434,32 @@ export class BlastRunner {
     if (this.h.friendly(ctx.shooterId, targetId)) {return;}
     const result = this.h.playerManager.applyDamage(targetId, damage);
     this.h.applyHit(ctx.shooterId, targetId, damage, result, { label: `Player ${ctx.label} hit`, extra: { dist: Number(dist.toFixed(2)) }, weapon: ctx.weapon, shotId: ctx.shotId, air: ctx.air, gd });
-    // Concussion payload: the conc's whole job is stripping the flag -
-    // a carrier clipped by the blast fumbles it like in T2, and the
-    // victim's jet tank takes a bite so the escape is hobbled too.
-    if (ctx.weapon === WeaponType.Concussion) {
-      this.h.deps.emit?.({ type: 'flagDrop', playerId: targetId });
-      this.h.deps.drainEnergy?.(targetId, CONC_JET_DRAIN);
-    }
+    // WYSIWYG top-up ledger: a painted-direct report typically lands
+    // ~90ms after the shell already popped as splash - the entry lets
+    // the late report prove the shell died inside the direct envelope
+    // and pay the tier difference instead of stranding the partial.
+    if (ctx.weapon !== undefined && !result.killed) {this.ledgerSplash(ctx, targetId, damage);}
+    if (ctx.weapon === WeaponType.Concussion) {this.concussionPayload(targetId);}
+  }
+
+  /** Concussion payload: the conc's whole job is stripping the flag -
+   *  a carrier clipped by the blast fumbles it like in T2, and the
+   *  victim's jet tank takes a bite so the escape is hobbled too. */
+  private concussionPayload(targetId: string): void {
+    this.h.deps.emit?.({ type: 'flagDrop', playerId: targetId });
+    this.h.deps.drainEnergy?.(targetId, CONC_JET_DRAIN);
+  }
+
+  /** WYSIWYG top-up ledger write: a painted-direct report typically
+   *  lands ~90ms after the shell already popped as splash - the entry
+   *  lets the late report prove the shell died inside the direct
+   *  envelope and pay the tier difference instead of stranding the
+   *  partial. Bounded: 200 entries / 1s, kills don't ledger (nothing
+   *  left to upgrade). */
+  private ledgerSplash(ctx: BlastCtx, targetId: string, damage: number): void {
+    const led = (this.h.payLedger ??= []);
+    led.push({ shooterId: ctx.shooterId, victimId: targetId, dmg: damage, pos: Object.assign({}, ctx.pos), wt: ctx.weapon, air: ctx.air, at: wallNow(), upgraded: false, vel: ctx.shellVel });
+    while (led.length > 200 || (led.length > 0 && wallNow() - led[0]!.at > 1000)) {led.shift();}
   }
 
   /** Where this blast believes the target stands: lag-comp rewind for
@@ -610,8 +636,8 @@ export class BlastRunner {
 
   /** Server-owned blast - the room's projectile/deployable sims decided
    *  where this pops, so the shooter-distance sanity check doesn't apply. */
-  serverBlast(ownerId: string, position: Vec3, weaponType: number, excludeTargetId?: string | null, opts: { shotId?: string; attribWeaponType?: number; power?: number; air?: number; radiusScale?: number } = {}): void {
-    const { shotId, attribWeaponType, power, air, radiusScale } = opts;
+  serverBlast(ownerId: string, position: Vec3, weaponType: number, excludeTargetId?: string | null, opts: { shotId?: string; attribWeaponType?: number; power?: number; air?: number; radiusScale?: number; vel?: Vec3 } = {}): void {
+    const { shotId, attribWeaponType, power, air, radiusScale, vel } = opts;
     let base = getWeaponStats(weaponType);
     if (!base || base.aoeRadius <= 0) {return;}
     // Direct-hit blast bloom (shared/weapons.ts): the client predicts the
@@ -622,7 +648,7 @@ export class BlastRunner {
     // fields and multiply the payload envelope - same formula the client
     // predicts with.
     const stats = power === undefined ? base : ((((((Object.assign({}, base, {aoeDamage: base.aoeDamage * power,aoeRadius: base.aoeRadius * power,knockbackForce: base.knockbackForce * power})))))));
-    this.processAOE(ownerId, position, excludeTargetId, stats, { weapon: attribWeaponType ?? weaponType, trusted: true, shotId, air });
+    this.processAOE(ownerId, position, excludeTargetId, stats, { weapon: attribWeaponType ?? weaponType, trusted: true, shotId, air, vel });
     // Live nuggets are fair game too - a shell near a gem can punt it.
     // Both loose objects' knocks live inside processAOE above.
   }

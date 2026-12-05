@@ -1,5 +1,7 @@
 import type { Vec3, PlayerState } from './types.ts';
-import type { getWeaponStats } from '../../shared/weapons.ts';
+import { getWeaponStats } from '../../shared/weapons.ts';
+import { perkMods } from '../../shared/perks.ts';
+import { shellDamage } from './serverAttacks.ts';
 import { classCapsule } from '../../shared/botClasses.ts';
 import { hitRadiusAt, wakeScaleAt } from '../../shared/combat.ts';
 import { segFieldHit, segPointT, segCapsuleDist, bounceOffField } from '../../shared/projSim.ts';
@@ -260,6 +262,97 @@ function directVerdict(r: ContactHost, paintedDirect: boolean, pd: number, inner
 function paintedDirectAt(r: ContactHost, ownerId: string, victimId: string): boolean {
   const g = r.room.players.getPlayer(ownerId)?.aimGhosts?.get(victimId);
   return g?.direct === true && wallNow() - g.at < 300;
+}
+
+/** The rewind/live slack gate every drawn-ghost path shares: the painted
+ *  spot must sit within drift slack of where the victim actually was
+ *  (rewound) or is (live) - a forged spot can only roam inside the same
+ *  uncertainty the rewind already tolerates. */
+function drawnSpotGate(r: ContactHost, owner: { ping: number; isBot?: boolean; clientStats?: { renderLagMs?: number; renderLag?: Record<string, number>; at?: number } } | null | undefined, ownerId: string, victimId: string, victim: PlayerState, pt: Vec3): boolean {
+  const speed = dhypot3(victim.velocity.x, victim.velocity.y, victim.velocity.z);
+  const back = ghostBack(r, owner, ownerId, victimId);
+  const tp = rewindPos(victim, back, r.field);
+  const slack = 6 + speed * (back + 250) / 1000;
+  const dR = dhypot3(pt.x - tp.x, pt.y - tp.y, pt.z - tp.z);
+  const dL = dhypot3(pt.x - victim.position.x, pt.y - victim.position.y, pt.z - victim.position.z);
+  return dR <= slack || dL <= slack;
+}
+
+/** Retroactive tier top-up - the dominant real-ping case the live-shell
+ *  retro test can't reach: the shell ALREADY popped as splash before the
+ *  painted-direct report landed (report rides a 20Hz frame plus uplink
+ *  transit, close/mid shells detonate in less). The blast sweep ledgered
+ *  the payment; when a fresh direct-bit report arrives naming the victim,
+ *  the entry proves itself once: blast point inside the weapon's direct
+ *  envelope of the drawn capsule, victim position inside the same slack
+ *  gate as the live path. Pays only the ramp difference over the splash
+ *  partial. Forge cost: the blast genuinely happened where the victim
+ *  genuinely was splashed - the bit can only upgrade a hit that already
+ *  connected as splash, never invent contact. */
+type LedgerEntry = { shooterId: string; victimId: string; dmg: number; pos: Vec3; wt?: number; air?: number; at: number; upgraded: boolean; vel?: Vec3 };
+
+/** The freshest un-upgraded splash payment this shooter owes this victim,
+ *  inside the 400ms report-transit window. Older entries belong to a
+ *  blast the report can no longer be describing. */
+function latestSplashEntry(ledger: LedgerEntry[], shooterId: string, victimId: string): LedgerEntry | undefined {
+  const now = wallNow();
+  let best: LedgerEntry | undefined;
+  for (const e of ledger) {
+    if (e.shooterId !== shooterId || e.victimId !== victimId || e.upgraded || e.wt === undefined) {continue;}
+    if (now - e.at > 400) {continue;}
+    if (best === undefined || e.at > best.at) {best = e;}
+  }
+  return best;
+}
+
+/** Did the shell's terminal flight thread the drawn capsule? The blast
+ *  point alone can't say - a shell that threaded and popped 3m beyond
+ *  reads the same as one that never came near. Chord the last ~250ms of
+ *  flight back along the terminal velocity (same approximation as the
+ *  live-shell retro test) and measure the segment against the capsule;
+ *  point-test fallback when the blast carries no shell velocity. */
+function terminalChordThreads(best: LedgerEntry, pt: Vec3, victim: PlayerState, stats: NonNullable<ReturnType<typeof getWeaponStats>>): boolean {
+  const cap = classCapsule(victim.armorClass);
+  const cx = pt.x, cy = pt.y + cap.centerOff, cz = pt.z;
+  const inner = cap.radius + stats.bodyRadius;
+  if (best.vel !== undefined && (best.vel.x !== 0 || best.vel.y !== 0 || best.vel.z !== 0)) {
+    const L = Math.min(best.air ?? 0.25, 0.25);
+    const g = stats.gravity ? GRAVITY : 0;
+    const backPos = { x: best.pos.x - best.vel.x * L, y: best.pos.y - best.vel.y * L + 0.5 * g * L * L, z: best.pos.z - best.vel.z * L };
+    return segCapsuleDist(backPos, best.pos, cx, cy - cap.half, cy + cap.half, cz) <= inner;
+  }
+  const dy = Math.max(0, Math.abs(best.pos.y - cy) - cap.half);
+  const dxz = Math.hypot(best.pos.x - cx, best.pos.z - cz);
+  return Math.hypot(dxz, dy) - cap.radius <= stats.bodyRadius + 0.75;
+}
+
+export function ghostTopUpTry(r: ContactHost, shooterId: string, victimId: string, victim: PlayerState, pt: Vec3): boolean {
+  if (!paintedDirectAt(r, shooterId, victimId)) {return false;}
+  const ledger = r.room.messages?.combat?.payLedger as LedgerEntry[] | undefined;
+  if (ledger === undefined) {return false;}
+  const owner = r.room.players.getPlayer(shooterId);
+  if (!drawnSpotGate(r, owner, shooterId, victimId, victim, pt)) {return false;}
+  const best = latestSplashEntry(ledger, shooterId, victimId);
+  if (best === undefined) {return false;}
+  const stats = getWeaponStats(best.wt!);
+  if (stats === undefined || stats.speed <= 0 || stats.directDamage <= 0) {return false;}
+  if (!terminalChordThreads(best, pt, victim, stats)) {return false;}
+  return payTopUp(r, shooterId, victimId, best, stats, owner?.perk);
+}
+
+/** The upgrade payment itself: ramped direct line minus the splash
+ *  already paid, through the normal funnel. Entries upgrade once -
+ *  a second report over the same blast is a no-op either way. */
+function payTopUp(r: ContactHost, shooterId: string, victimId: string, best: LedgerEntry, stats: NonNullable<ReturnType<typeof getWeaponStats>>, perk: string | null | undefined): boolean {
+  const sm = perkMods(perk);
+  const full = shellDamage(best.wt!, best.air, stats, sm, {});
+  const diff = full - best.dmg;
+  best.upgraded = true;
+  if (diff <= 0.5) {return false;}
+  r.room.messages?.combat?.ghostTopUp(shooterId, victimId, diff, best.wt!, best.air);
+  r.room.health?.set('ghostTopUp', (r.room.health?.get('ghostTopUp') ?? 0) + 1);
+  logger.info('ghost top-up', { shooter: shooterId, victim: victimId, diff: Number(diff.toFixed(1)), splash: Number(best.dmg.toFixed(1)), wt: best.wt });
+  return true;
 }
 
 /** Late drawn-ghost adjudication: a swept-hit report can land AFTER the

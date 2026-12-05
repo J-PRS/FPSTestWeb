@@ -37,7 +37,7 @@ export function crawlerAttack(h: AttackHost, targetId: string, damage: number, s
  *  the flat 200 slug - airtime ramp, perk multipliers and the slugger
  *  speed bonus all sit out (the ladder's difficulty is handling, not
  *  damage). */
-function shellDamage(weaponType: number, airtime: number | undefined, stats: ReturnType<typeof getWeaponStats>, sm: ReturnType<typeof perkMods>, mods: { instagib?: unknown; igun?: unknown }): number {
+export function shellDamage(weaponType: number, airtime: number | undefined, stats: ReturnType<typeof getWeaponStats>, sm: ReturnType<typeof perkMods>, mods: { instagib?: unknown; igun?: unknown }): number {
   const slug = sm.projSpeedCap > 0 && stats.speed > sm.projSpeedCap ? Math.min(1.5, stats.speed / sm.projSpeedCap) : 1;
   const fly = flyRampMult(sm, airtime, stats.fireInterval ?? 0.5, stats.burst);
   if (mods.igun === true || (mods.instagib === true && weaponType === WeaponType.Railgun)) {return INSTAGIB_RAILGUN_DAMAGE;}

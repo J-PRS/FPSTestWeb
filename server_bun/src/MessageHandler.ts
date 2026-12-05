@@ -460,7 +460,7 @@ export class MessageHandler {
 
   /** Server-simulated projectile blast (bot rockets etc.) - combat's
    *  trusted AOE path; the sim placed the pop, no cheat check needed. */
-  serverBlast(ownerId: string, pos: Vec3, weaponType: number, excludeTargetId: string | null, opts?: { shotId?: string; attribWeaponType?: number; power?: number; air?: number; radiusScale?: number }): void {
+  serverBlast(ownerId: string, pos: Vec3, weaponType: number, excludeTargetId: string | null, opts?: { shotId?: string; attribWeaponType?: number; power?: number; air?: number; radiusScale?: number; vel?: Vec3 }): void {
     this.combat.serverBlast(ownerId, pos, weaponType, excludeTargetId, opts);
   }
 

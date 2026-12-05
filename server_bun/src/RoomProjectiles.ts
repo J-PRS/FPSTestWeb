@@ -34,7 +34,7 @@ import type { RoomMods } from '../../shared/protocol.ts';
 import { WORLD_MODEL, spawnPayload, verbPayload, eventPayload } from '../../shared/worldModel.ts';
 import type { PlayerManager } from './PlayerManager.ts';
 import type { MessageHandler } from './MessageHandler.ts';
-import { stepContact, dischargeRay, ghostLateTry } from './projContact.ts';
+import { stepContact, dischargeRay, ghostLateTry, ghostTopUpTry } from './projContact.ts';
 import { perkMods, flyRampMult, chamberedEligible } from '../../shared/perks.ts';
 import { weaponStats } from './weaponStats.ts';
 import { encodeProjSpawn, encodeProjGone, encodeProjBounce } from '../../shared/wire.ts';
@@ -644,6 +644,11 @@ export class RoomProjectiles {
       if (proj.ownerId !== shooterId || proj.stuck) {continue;}
       if (ghostLateTry(this, proj, victimId, victim, pt)) {return;}
     }
+    // No live shell threaded it - the common case at real ping is the
+    // shell already popped as splash before the report landed. The blast
+    // ledger carries that payment; a direct-bit report upgrades the tier
+    // retroactively instead of stranding the partial.
+    ghostTopUpTry(this, shooterId, victimId, victim, pt);
   }
 
   /** Fire the shell's hitscan beam along its velocity line. */
@@ -746,7 +751,7 @@ export class RoomProjectiles {
     // splash/shove/knock, so the server must pay it or every entity in
     // the annulus reads as a prediction miss (kb-echo + nugrest snaps).
     const radiusScale = bodyDirect ? directHitAoeBonus(proj.weaponType) : 1;
-    this.room.messages.serverBlast(proj.ownerId, at, proj.weaponType, directHitId ?? null, { shotId: proj.pull, air: proj.p.age, radiusScale });
+    this.room.messages.serverBlast(proj.ownerId, at, proj.weaponType, directHitId ?? null, { shotId: proj.pull, air: proj.p.age, radiusScale, vel: { x: proj.p.vel.x, y: proj.p.vel.y, z: proj.p.vel.z } });
     this.clusterRain(proj, at);
     if (proj.stats.aoeRadius > 0) {
       const br = proj.stats.aoeRadius * radiusScale;

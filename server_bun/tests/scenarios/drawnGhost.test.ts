@@ -215,3 +215,74 @@ describe('scenario: WYSIWYG direct tier (painted verdict uplink)', () => {
     expect(room.health?.get('ghostDirectUpgraded') ?? 0).toBe(0);
   });
 });
+
+describe('scenario: retroactive direct top-up (late report over splash)', () => {
+  // The dominant real-ping shape: the shell pops as splash before the
+  // painted-direct report can arrive (20Hz frame + uplink transit), so
+  // neither the live sweep nor the still-flying retro test ever sees it.
+  // The blast ledger carries the splash payment; a direct-bit report
+  // whose terminal chord threads the drawn capsule pays the difference.
+
+  function splashThenReport(directBit: boolean): { room: ReturnType<typeof mkRoom>; vic: Vec3; splashDmg: number; finalDmg: number } {
+    const { room, vic } = pair();
+    room.wireIds.set('vic', 7);
+    room.widToId.set(7, 'vic');
+    const hp0 = hp(room, 'vic');
+    // Blast pops 1.5m past the victim along +z at chest height - close
+    // enough to splash, no body contact (the diverged-arc shape). The
+    // terminal chord back along -z threads the victim's capsule dead
+    // center: the shell really did fly through where the shooter painted.
+    const blastPos = { x: vic.x, y: vic.y - 0.85, z: vic.z + 1.5 }; // capsule-center height (centerOff below eye)
+    const vel = { x: 0, y: 0, z: 120 };
+    const stats = getWeaponStats(WeaponType.BoltLauncher);
+    const { blast } = (room.messages.combat as unknown as { blast: { processAOE(id: string, pos: Vec3, ex: unknown, st: unknown, o: unknown): void } });
+    blast.processAOE('sh', blastPos, null, stats, { weapon: WeaponType.BoltLauncher, trusted: true, air: 0.5, vel });
+    const splashDmg = hp0 - hp(room, 'vic');
+    // The report lands ~90ms later: drawn spot = the victim's chest,
+    // direct bit per the shooter's own sweep verdict.
+    room.messages.moves.handlePosition('sh', {
+      type: 'position',
+      position: { x: -30, y: 31, z: 0 }, rotation: { yaw: 0, pitch: 0 }, velocity: { x: 0, y: 0, z: 0 },
+      seq: 1, aim: { wid: 7, x: vic.x, y: vic.y, z: vic.z, ...(directBit ? { d: 1 } : {}) },
+    });
+    return { room, vic, splashDmg, finalDmg: hp0 - hp(room, 'vic') };
+  }
+
+  it('a direct-bit report over a threaded splash pays the tier difference', () => {
+    const { room, splashDmg, finalDmg } = splashThenReport(true);
+    expect(splashDmg).toBeGreaterThan(0); // splash landed partial first
+    expect(splashDmg).toBeLessThan(40); // ...but only partial
+    // Top-up: airtime-ramped direct at 0.5s far exceeds the splash partial.
+    expect(finalDmg).toBeGreaterThan(splashDmg + 20);
+    expect(room.health?.get('ghostTopUp') ?? 0).toBe(1);
+  });
+
+  it('the same splash without the bit keeps the partial', () => {
+    const { room, splashDmg, finalDmg } = splashThenReport(false);
+    expect(splashDmg).toBeGreaterThan(0);
+    expect(finalDmg).toBe(splashDmg);
+    expect(room.health?.get('ghostTopUp') ?? 0).toBe(0);
+  });
+
+  it('a forged bit over a blast that never threaded pays nothing extra', () => {
+    const { room, vic } = pair();
+    room.wireIds.set('vic', 7);
+    room.widToId.set(7, 'vic');
+    const hp0 = hp(room, 'vic');
+    // Blast at the victim's feet splashes, but the terminal chord runs
+    // STRAIGHT DOWN - it never threaded the chest capsule the report
+    // paints. The bit can't upgrade a lob-at-the-feet.
+    const stats = getWeaponStats(WeaponType.BoltLauncher);
+    const { blast } = (room.messages.combat as unknown as { blast: { processAOE(id: string, pos: Vec3, ex: unknown, st: unknown, o: unknown): void } });
+    blast.processAOE('sh', { x: vic.x + 2.5, y: vic.y - 1.2, z: vic.z }, null, stats, { weapon: WeaponType.BoltLauncher, trusted: true, air: 0.5, vel: { x: 0, y: -80, z: 0 } });
+    const splashDmg = hp0 - hp(room, 'vic');
+    room.messages.moves.handlePosition('sh', {
+      type: 'position',
+      position: { x: -30, y: 31, z: 0 }, rotation: { yaw: 0, pitch: 0 }, velocity: { x: 0, y: 0, z: 0 },
+      seq: 1, aim: { wid: 7, x: vic.x, y: vic.y, z: vic.z, d: 1 },
+    });
+    expect(splashDmg).toBeGreaterThan(0);
+    expect(hp0 - hp(room, 'vic')).toBe(splashDmg);
+    expect(room.health?.get('ghostTopUp') ?? 0).toBe(0);
+  });
+});
