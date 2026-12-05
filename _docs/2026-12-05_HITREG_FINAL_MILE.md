@@ -117,3 +117,23 @@ Smaller open items, ranked: dmg-echo attribution gaps under cluster weapons (55%
 one dump - one volley, many victim confirms, single prediction stamp); kb-unpredicted
 knockback desync; join-convergence exposure (first shots before the transit EMA
 exists - floor has nothing to stand on); cone-pellet refuse telemetry noise.
+
+## Bounce-parity deep-dive findings (for the next session)
+
+The keyframe mechanism EXISTS and works: server broadcasts encodeProjBounce per
+bounce (projId/pos/vel/age/t), client reseats replicas (projectiles.ts:805+).
+JP's dump telemetry: kf=575 seen / 345 unbound / 4-6 deadLate. The unbound count
+is mostly STRUCTURAL noise per the code comments: distant shells cull locally but
+keyframes broadcast to everyone. DeadLate (the meaningful leak signal) is small.
+
+Yet outliers persist: 96-194m, always long flights (4-5s+), wt20 (Javelin - pierce
+dart!) and wt35-class. Open questions for the investigation:
+1. Javelin may not bounce at all - if the 96m outlier never ricocheted, keyframes
+   can't be the fix and the divergence is smooth-flight integration error, which
+   should be impossible on deterministic gravity - suggesting a drag/waterDome or
+   pierce-through-terrain path difference instead.
+2. If bounces did happen: do keyframes arrive for OWN shells with correct binding
+   (own shells bind by registry id - verify the id mapping sp-N matches).
+3. Client integration step rate vs server 5ms substeps between keyframes - the
+   inter-segment chaos budget may still be too big at high speed.
+Evidence lines: 'GLITCH:parity-traj-outlier' in client logs carries m/wt/age/bind/sa.
