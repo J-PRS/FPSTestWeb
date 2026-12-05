@@ -10,7 +10,7 @@ import { idSeed } from '../../../../shared/weaponTable.js';
 import { solveBloomSeq, bloomSyncStats } from '../combat/bloomSync.js';
 import { Explosion } from '../../effects/explosion.js';
 import { swingSwipe } from '../../effects/swingTrails.js';
-import { MELEE_RANGE, EXPLOSION_VFX_RADIUS, LG_RANGE, LG_BOUNCE_RANGE } from '../../core/config.js';
+import { MELEE_RANGE, EXPLOSION_VFX_RADIUS, LG_RANGE, LG_BOUNCE_RANGE, GRAVITY } from '../../core/config.js';
 import { noteBindSplice, noteShellFate, noteTrajDiv, parityProbes, projWireAt } from '../parity.js';
 import { snapToContact, localTrajProbe } from './trajProbe.js';
 import { histAt } from '../combat/fire.js';
@@ -400,7 +400,18 @@ function reanchorToEcho(deps: NetDeps, nm: NetCtx['nm'], lp: Projectile, a: Crea
   // match log can correlate it against respawn/death edges.
   const spliceLen = lp.renderOffset.length();
   if (spliceLen > 15) {
-    deps.logger.warn(`bind-splice outlier ${spliceLen.toFixed(1)}m wt=${lp.config.weaponType} shot=${lp.shotId} predicted=(${prePx.toFixed(0)},${prePy.toFixed(0)},${prePz.toFixed(0)}) echo=(${position.x.toFixed(0)},${position.y.toFixed(0)},${position.z.toFixed(0)}) player=(${deps.lazyPlayer().pos.x.toFixed(0)},${deps.lazyPlayer().pos.y.toFixed(0)},${deps.lazyPlayer().pos.z.toFixed(0)}) age=${lp.age.toFixed(2)}`);
+    // Birth-vs-birth: project the echo state back over its own srvAge to
+    // the server's rewind origin and measure against the prediction's
+    // shotOrigin - the earlier endpoints mixed epochs (flown-to vs birth)
+    // and read as noise. birthErr near zero with a big splice means the
+    // server birth is right but the FF epoch or velocity diverged;
+    // birthErr large names the rewind/plausibility window itself.
+    const sa = srvAge ?? 0;
+    const ebx = position.x - velocity.x * sa;
+    const eby = position.y - velocity.y * sa - (lp.config.gravity ? 0.5 * GRAVITY * sa * sa : 0);
+    const ebz = position.z - velocity.z * sa;
+    const birthErr = Math.hypot(ebx - lp.shotOrigin.x, eby - lp.shotOrigin.y, ebz - lp.shotOrigin.z);
+    deps.logger.warn(`bind-splice outlier ${spliceLen.toFixed(1)}m wt=${lp.config.weaponType} shot=${lp.shotId} birthErr=${birthErr.toFixed(1)}m echoBirth=(${ebx.toFixed(0)},${eby.toFixed(0)},${ebz.toFixed(0)}) origin=(${lp.shotOrigin.x.toFixed(0)},${lp.shotOrigin.y.toFixed(0)},${lp.shotOrigin.z.toFixed(0)}) player=(${deps.lazyPlayer().pos.x.toFixed(0)},${deps.lazyPlayer().pos.y.toFixed(0)},${deps.lazyPlayer().pos.z.toFixed(0)}) srvAge=${sa.toFixed(2)} age=${lp.age.toFixed(2)}`);
   }
   noteBindSplice(lp.renderOffset.length(),
     Math.hypot(lp.vel.x - preVx, lp.vel.y - preVy, lp.vel.z - preVz),

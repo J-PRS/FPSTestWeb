@@ -317,6 +317,32 @@ export class CombatHandler {
     return Math.min(age, Math.max(bound, 400));
   }
 
+  /** The rewind/fast-forward window for one claim: raw uplink (SIGNED -
+   * a client clock running ahead stamps the future, and that negative
+   * reading is exactly the signal) minus the pong-measured clock bias,
+   * zero-clamped only AFTER the correction. The old order clamped first
+   * and subtracted second: for an ahead-clock client the raw negative
+   * floored to 0 and the window collapsed outright (prod: srvAge=0.00
+   * echoes, server arcs trailing the painted arc by the full transit -
+   * the 20-110m bind-splice class). Both the rewind and the fast-forward
+   * must read THIS one number or the shell is born aging the wrong
+   * epoch. Counters decompose every collapse by cause. */
+  private lagWindowMs(playerId: string, msg: { fireAt?: number }): number {
+    if (typeof msg.fireAt !== 'number') {return 0;}
+    const raw = wallNow() - msg.fireAt;
+    const bias = this.deps.uplinkBiasOf?.(playerId);
+    if (bias === undefined) {this.hb('shot.lagBiasMissing');}
+    if (raw < 0) {this.hb('shot.lagRawNeg');}
+    const corrected = raw - (bias ?? 0);
+    const bound = (this.deps.transitOf?.(playerId) ?? 0)
+      + 3 * (this.deps.transitVarOf?.(playerId) ?? 0) + 200;
+    const lagMs = Math.min(Math.max(corrected, 0), Math.max(bound, 400));
+    this.hb('shot.lagSumMs', lagMs);
+    this.hb('shot.lagN');
+    if (lagMs < 1) {this.hb('shot.lagZero');}
+    return lagMs;
+  }
+
   /** Claim refused: server-side warn plus a shotRejected to the shooter so
    *  their client can log WHY predicted damage never happened. */
   reject(playerId: string, kind: string, reason: string, targetId?: string, weaponType?: number, shotId?: string): void {
@@ -556,8 +582,7 @@ w.n += 1;
     // is the clock bias inside the stamp (uplinkBias: client serverNow
     // error measured against the unforgeable pong channel) - the rest
     // of the age is real elapsed time the shadow must reach back.
-    const bias = this.deps.uplinkBiasOf?.(player.id) ?? 0;
-    const rewindMs = Math.max(uplinkMs - bias, 0);
+    const rewindMs = this.lagWindowMs(playerId, msg);
     const frame = rewindFrame(player, rewindMs);
     if (frame) {
       this.hb('shot.frameDerive');
@@ -952,7 +977,9 @@ win.violations += 1;
     // honest anti-forgery posture - the window is exactly what this
     // claim measured, bounded by uplinkMsOf, shrunken only by the
     // server-measured clock bias.
-    const lagMs = Math.max(this.uplinkMsOf(playerId, msg) - (this.deps.uplinkBiasOf?.(playerId) ?? 0), 0);
+    // lagWindowMs IS the same call the rewind made - same-signed raw,
+    // same bias, clamped after the correction (see the method essay).
+    const lagMs = this.lagWindowMs(playerId, msg);
     const lagS = lagMs / 1000;
     const spawn = this.loadedSpawn(player, msg);
     const id = fireProjectile(playerId, spawn.wt,

@@ -1624,3 +1624,28 @@ through resends (idempotency already keys on shotId, so the ledger can
 safely carry the original stamp). Verify: grep the resend path for
 fireAt re-stamping before fixing. Server counters to watch after fix:
 shot.spawnWarp should collapse toward 0.
+
+## 2026-12-05 REFUTED: the resend path carries the original fireAt verbatim
+
+client/src/networking/claimLedger.ts comment is explicit: "msg is the
+verbatim payload for the ack-driven resend" - fireAt is stamped once at
+the trigger instant and never re-stamped on retry. The re-stamp
+hypothesis is dead. Surviving facts: echo births land ~2-5m from the
+shooter's CURRENT position (not the fire-instant position), ages read
+0.2-0.44s at ski speed, uplink.neg on a third of shots, spawnWarp
+exactly matching frameClaimOut (30/30 in the measured window) - meaning
+every warped birth came from a claim whose pos fell outside the rewind
+plausibility window and got clamped to the now-frame. Open questions:
+why uplink reads negative so often (clock bias vs fireAt stamp point),
+whether the uplinkBias feed (n=0 in window) is broken.
+
+2026-12-05 instrumented: the bind-splice outlier warn in
+client/src/game/net/projectiles.ts now projects the echo back over its
+own srvAge to the server rewind origin and compares against the
+prediction's shotOrigin (birth-vs-birth; the earlier endpoints mixed
+epochs). birthErr small + splice large = FF-epoch/velocity divergence;
+birthErr large = the rewind/plausibility window itself is wrong. ALSO
+same day: the WYSIWYG direct-hit tier shipped (399c6cb9, other session)
+- painted directs now pay direct inside the reachability gate, which
+shrinks the user-visible cost of small birth divergence but not the
+outlier splices themselves.

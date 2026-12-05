@@ -1,0 +1,112 @@
+import { describe, it, expect, afterEach } from 'bun:test';
+import { mkRoom, step, pin } from './harness.ts';
+import { WeaponType } from '../../../shared/weapons.ts';
+import { wallNow, setWallNow } from '../../src/wallClock.ts';
+
+// The birth lag-window chain, pinned by the 2026-12-05 prod autopsy:
+// echo births were perfect (rewind origin exact) but srvAge read 0.00 -
+// the fast-forward collapsed because uplinkMsOf zero-clamped the raw
+// uplink BEFORE the clock-bias subtraction, so any client whose clock
+// ran ahead (a third of prod claims: uplink.neg 101/307) spawned shells
+// with no fast-forward at all - server arcs trailing the painted arc by
+// the full transit, the 20-110m bind-splice class. These tests pin the
+// composition order: raw uplink stays SIGNED until the bias comes out.
+
+function lagOf(room: ReturnType<typeof mkRoom>): number {
+  const projs = (room.projectiles as unknown as { projs: Map<string, { birthLagMs?: number }> }).projs;
+  const rec = [...projs.values()].pop();
+  return rec?.birthLagMs ?? 0;
+}
+
+function fireAheadClock(room: ReturnType<typeof mkRoom>, id: string, aheadMs: number): void {
+  // True uplink 40ms, client clock ahead by aheadMs: the stamp reads
+  // (processing - 40) + ahead. At processing time that is fireAt =
+  // wallNow() - 40 + ahead - raw uplink then reads 40 - ahead.
+  room.messages.handleMessage(id, {
+    type: 'shotFired', dir: { x: 1, y: 0, z: 0 }, pos: { x: 0, y: 61.1, z: 0 },
+    weaponType: WeaponType.BoltLauncher,
+    fireAt: wallNow() - 40 + aheadMs,
+  } as never);
+}
+
+afterEach(() => { setWallNow(); });
+
+describe('scenario: lag window composition', () => {
+  it('an ahead-clock client still fast-forwards once the bias converges', () => {
+    const room = mkRoom({ bots: 0 }, 'dm');
+    room.players.addPlayer('sh');
+    pin(room, 'sh', { x: 0, y: 61.1, z: 0 });
+    // Shadows only exist after move tracking - pong/uplink feeds no-op
+    // without one (uplink.noshadow).
+    room.moveSim.track('sh', { x: 0, y: 61.1, z: 0 }, 0, {});
+    // Pong channel: RTT 80ms - the unforgeable reference transit is 40.
+    room.moveSim.feedTransit('sh', 80);
+    // Converge the bias instrument: clock 60ms ahead, true uplink 40 -
+    // raw uplink reads -20, bias = raw - pongTransit = -60. Drive the
+    // EMA directly; the composition under test is downstream of it.
+    for (let i = 0; i < 40; i += 1) {room.moveSim.feedUplink('sh', -20);}
+    fireAheadClock(room, 'sh', 60);
+    step(room, 2);
+    // Corrected window = raw(-20) - bias(~-60) = ~40ms - the TRUE
+    // uplink. Pre-fix composition clamped raw to 0 first: birthLagMs 0.
+    const lag = lagOf(room);
+    expect(lag).toBeGreaterThan(25);
+    expect(lag).toBeLessThan(60);
+  });
+
+  it('the collapse counters decompose by cause', () => {
+    const room = mkRoom({ bots: 0 }, 'dm');
+    room.players.addPlayer('sh');
+    pin(room, 'sh', { x: 0, y: 61.1, z: 0 });
+    // Shadows only exist after move tracking - pong/uplink feeds no-op
+    // without one (uplink.noshadow).
+    room.moveSim.track('sh', { x: 0, y: 61.1, z: 0 }, 0, {});
+    // No pongs, no bias samples: the ahead-clock raw goes negative and
+    // the window floors at zero - visible as lagRawNeg + lagBiasMissing
+    // + lagZero, the exact triad prod was blind to.
+    fireAheadClock(room, 'sh', 60);
+    step(room, 2);
+    expect(room.health.get('shot.lagRawNeg') ?? 0).toBeGreaterThan(0);
+    expect(room.health.get('shot.lagBiasMissing') ?? 0).toBeGreaterThan(0);
+    expect(room.health.get('shot.lagZero') ?? 0).toBeGreaterThan(0);
+    expect(room.health.get('shot.lagN') ?? 0).toBeGreaterThan(0);
+  });
+
+  it('a synced clock yields a window near the true uplink', () => {
+    const room = mkRoom({ bots: 0 }, 'dm');
+    room.players.addPlayer('sh');
+    pin(room, 'sh', { x: 0, y: 61.1, z: 0 });
+    // Shadows only exist after move tracking - pong/uplink feeds no-op
+    // without one (uplink.noshadow).
+    room.moveSim.track('sh', { x: 0, y: 61.1, z: 0 }, 0, {});
+    room.moveSim.feedTransit('sh', 80);
+    // Synced clock: raw uplink = pong transit, bias converges to ~0.
+    for (let i = 0; i < 40; i += 1) {room.moveSim.feedUplink('sh', 40);}
+    fireAheadClock(room, 'sh', 0);
+    step(room, 2);
+    const lag = lagOf(room);
+    expect(lag).toBeGreaterThan(25);
+    expect(lag).toBeLessThan(60);
+    expect(room.health.get('shot.lagZero') ?? 0).toBe(0);
+  });
+
+  it('a forged deep-past stamp stays bounded by the measured path', () => {
+    const room = mkRoom({ bots: 0 }, 'dm');
+    room.players.addPlayer('sh');
+    pin(room, 'sh', { x: 0, y: 61.1, z: 0 });
+    // Shadows only exist after move tracking - pong/uplink feeds no-op
+    // without one (uplink.noshadow).
+    room.moveSim.track('sh', { x: 0, y: 61.1, z: 0 }, 0, {});
+    room.moveSim.feedTransit('sh', 80);
+    for (let i = 0; i < 40; i += 1) {room.moveSim.feedUplink('sh', 40);}
+    // Stamp 30s in the past - the bound caps the window at the measured
+    // transit + 3*jitter + 200 (floor 400), never the stamp's depth.
+    room.messages.handleMessage('sh', {
+      type: 'shotFired', dir: { x: 1, y: 0, z: 0 }, pos: { x: 0, y: 61.1, z: 0 },
+      weaponType: WeaponType.BoltLauncher,
+      fireAt: wallNow() - 30000,
+    } as never);
+    step(room, 2);
+    expect(lagOf(room)).toBeLessThanOrEqual(500);
+  });
+});
