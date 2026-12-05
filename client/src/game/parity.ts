@@ -105,6 +105,7 @@ export function expectDamageEcho(victim: string, dmg: number, o: { wt?: number; 
     preConfirmed.delete(pk);
     preConfirmed.delete(`${victim}|`);
     parityProbes.echoesConfirmed += 1;
+    parityProbes.hitvisPainted = (parityProbes.hitvisPainted ?? 0) + 1;
     return;
   }
   // A multi-part blast stamps once per sub-shell on the same victim - a
@@ -125,15 +126,11 @@ export function expectDamageEcho(victim: string, dmg: number, o: { wt?: number; 
 }
 
 export function confirmDamageEcho(victim: string, shotId?: string | null): void {
-  // hitvis verdict: the server just PAID a hit on this victim - did the
-  // screen actually show one? A local shell visibly sweeping the victim
-  // in the last 500ms = painted (good); otherwise phantom: a hit landed
-  // the shooter never saw connect (cross-shell cash-in, or a tolerance
-  // window wide enough to pay shells off-screen). phantom/~0 is the
-  // 'stuffs good' line; a growing phantom count is 'off'.
-  const pt = paintedAt.get(victim);
-  if (pt !== undefined && performance.now() - pt < 500) {parityProbes.hitvisPainted = (parityProbes.hitvisPainted ?? 0) + 1;}
-  else {parityProbes.hitvisPhantom = (parityProbes.hitvisPhantom ?? 0) + 1;}
+  // hitvis verdict: this confirm either retires a prediction stamp
+  // (painted - the screen showed the hit first, splash included) or
+  // lands with none pending. Stampless confirms go to preConfirmed for
+  // the ordering-inversion grace; ones that expire still unmatched are
+  // phantoms - damage the screen never predicted. phantom 0 = GOOD.
   // Shot-aware consume: multiple pending echoes on one victim (fan
   // bursts, fast re-shots) must not let a stray confirm eat the wrong
   // stamp - prefer the shotId match. A confirm tagged to a different
@@ -142,13 +139,13 @@ export function confirmDamageEcho(victim: string, shotId?: string | null): void 
   // pending verdict is how whiffed direct hits went silent in dumps.
   let i = shotId ? dmgEchoes.findIndex((e): boolean => e.victim === victim && (e.shotId ?? null) === shotId) : -1;
   if (i === -1) {i = dmgEchoes.findIndex((e): boolean => e.victim === victim && (shotId == null || e.shotId == null));}
-  if (i !== -1) {parityProbes.echoesConfirmed += 1; dmgEchoes.splice(i, 1); return;}
+  if (i !== -1) {parityProbes.echoesConfirmed += 1; parityProbes.hitvisPainted = (parityProbes.hitvisPainted ?? 0) + 1; dmgEchoes.splice(i, 1); return;}
   const now = performance.now();
   preConfirmed.set(`${victim}|${shotId ?? ''}`, now);
   // The victim-only key must not let shot B's confirm pre-satisfy shot
   // A's later stamp - only an unlabeled confirm is shot-agnostic.
   if (shotId == null) {preConfirmed.set(`${victim}|`, now);}
-  for (const [k, t] of preConfirmed) {if (now - t > PRECONFIRM_MS) {preConfirmed.delete(k);}}
+  for (const [k, t] of preConfirmed) {if (now - t > PRECONFIRM_MS) {preConfirmed.delete(k); parityProbes.hitvisPhantom = (parityProbes.hitvisPhantom ?? 0) + 1;}}
 }
 
 /** Telemetry audit: did a prediction stamp precede this wire hit? */
