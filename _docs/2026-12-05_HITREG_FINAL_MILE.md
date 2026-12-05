@@ -196,3 +196,27 @@ Tests: drawnGhost.test.ts gains: paint-time verification pays a hit even when bi
 aging is wrong by 200ms (simulate lag collapse) - the exact prod failure class.
 
 DEPLOY order: server first (tolerant of missing paintAt), then client.
+
+## UPDATE: probe forensics decode the splice mechanism completely (7b24db7c era)
+
+Probe bind-splice outliers (wt3, 18-30m) all carry birthErr=0.0m + srvAge=0.12-0.14
+vs client shell age=0.00-0.05. Positions at birth are EXACT - the entire splice is
+the age delta times speed. Decode: the server over-ages the shell by ~70-90ms vs the
+client shell's true age. That direction means the client's fireAt stamps lag truth
+(clock behind) - the uplink bias correction hasn't converged (probe joins fresh every
+match: the join-convergence hole) or is poisoned (JP's idle-tab case).
+
+Pong-transit systematic inflation contributor: ping/pong RTT includes server
+tick-drain queue wait on both passes (~50ms at 20Hz average case combined), so
+pongTransitEma overestimates true one-way uplink by up to ~25ms - the floor then
+over-ages every window by that much even when converged. Correct-by-construction:
+subtract the measured tick-drain wait (server knows when the pong was written vs
+when the tick processed it) or measure ping turnaround inside the tick pipeline.
+
+Confirmed hierarchy of fixes: (1) wake-gap reset DEPLOYED 7b24db7c protects future
+tab-aways but cannot clean an already-poisoned state - rejoin/reload required;
+(2) timestamped-paint verification remains the structural endgame - it tests
+paint-moment geometry and is immune to this entire age-estimation family;
+(3) join-convergence hole: first seconds of any session have unconverged bias -
+candidate: seed the bias estimate from the pong channel handshake itself rather
+than waiting for claim traffic.
