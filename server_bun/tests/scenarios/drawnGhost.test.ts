@@ -161,3 +161,57 @@ describe('scenario: drawn-ghost aim report', () => {
     expect(hp(room, 'vic')).toBe(hp0);
   });
 });
+
+describe('scenario: WYSIWYG direct tier (painted verdict uplink)', () => {
+  // The shooter's own sweep verdict rides the ghost report as `direct`.
+  // A shell threading the WAKE band of the drawn capsule (outside the
+  // inner direct radius) pays splash-tier without the bit and the
+  // direct line with it - the server-flown arc's geometry is the worse
+  // witness of what the shooter's screen showed.
+  function wakeBandPair(): { room: ReturnType<typeof mkRoom>; vic: Vec3; hp0: number; dmg: () => number } {
+    const room = mkRoom({ bots: 0 }, 'dm');
+    room.players.addPlayer('sh');
+    room.players.addPlayer('vic');
+    // Victim high above the terrain: full wake scale, so the graze
+    // envelope is live (grounded targets take body contact only).
+    pin(room, 'sh', { x: -60, y: 60, z: 0 });
+    pin(room, 'vic', { x: 0, y: 60, z: 0 });
+    const vic = { x: 0, y: 60, z: 0 };
+    const hp0 = hp(room, 'vic');
+    return { room, vic, hp0, dmg: () => hp0 - hp(room, 'vic') };
+  }
+
+  function fireWakeBand(room: ReturnType<typeof mkRoom>): void {
+    // 1.2m lateral of the capsule axis at ~0.5s of flight: inside the
+    // wake envelope (~1.65m), outside the direct core (0.83m) - the
+    // server geometry reads this as a graze either way.
+    room.projectiles.spawn('sh', WeaponType.BoltLauncher,
+      { x: -60, y: 60.4, z: 1.2 }, { x: 1, y: 0, z: 0 }, { x: 0, y: 0, z: 0 });
+    step(room, 60);
+  }
+
+  it('a wake-band connect without the bit pays splash-tier', () => {
+    const { room, hp0, dmg } = wakeBandPair();
+    fireWakeBand(room);
+    const lost = dmg();
+    expect(lost).toBeGreaterThan(0); // the graze connects at all
+    expect(lost).toBeLessThan(60); // splash tier - well under the ramped direct line (~100 at 0.5s)
+    expect(hp(room, 'vic')).toBeLessThan(hp0);
+  });
+
+  it('the same connect with a painted direct pays the direct line', () => {
+    const { room, vic, dmg } = wakeBandPair();
+    room.players.getPlayer('sh')!.aimGhosts = new Map([['vic', { x: vic.x, y: vic.y, z: vic.z, at: wallNow(), direct: true }]]);
+    fireWakeBand(room);
+    expect(dmg()).toBeGreaterThan(90);
+    expect(room.health?.get('ghostDirectUpgraded') ?? 0).toBeGreaterThan(0);
+  });
+
+  it('a painted direct WITHOUT the bit never upgrades (ray-pick reports stay geometric)', () => {
+    const { room, vic, dmg } = wakeBandPair();
+    room.players.getPlayer('sh')!.aimGhosts = new Map([['vic', { x: vic.x, y: vic.y, z: vic.z, at: wallNow(), direct: false }]]);
+    fireWakeBand(room);
+    expect(dmg()).toBeLessThan(60);
+    expect(room.health?.get('ghostDirectUpgraded') ?? 0).toBe(0);
+  });
+});

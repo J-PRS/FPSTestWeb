@@ -697,23 +697,32 @@ export interface RemotesApi {
 // shooter's screen put it - lateral DR drift lives at no rewind epoch.
 // Ray-distance pick + skip hidden/dead; feet because the server's capsule
 // math adds centerOff to a base pos (same as rewindPos output).
-function aimGhostFor(nm: NetworkManager, player: Player, remotes: Iterable<[string, RemotePlayer]>): { wid: number; x: number; y: number; z: number } | undefined {
+function aimGhostFor(nm: NetworkManager, player: Player, remotes: Iterable<[string, RemotePlayer]>): { wid: number; x: number; y: number; z: number; d?: number } | undefined {
   // A fresh predicted-hit claim wins: it's the swept ghost at the
   // adjudication epoch, inside rewind slack by construction. 350ms of
   // re-report covers the shell's transit to the server verdict.
+  // The `d` bit is the shooter's own direct/wake verdict - the server
+  // honors it over its diverged reconstruction (WYSIWYG hit tier).
   if (ghostClaim.id && performance.now() - ghostClaim.at < 350) {
     const wid = nm.widOf(ghostClaim.id);
-    if (wid !== undefined) {return { wid, x: ghostClaim.x, y: ghostClaim.y, z: ghostClaim.z };}
+    if (wid !== undefined) {return { wid, x: ghostClaim.x, y: ghostClaim.y, z: ghostClaim.z, ...(ghostClaim.direct ? { d: 1 } : {}) };}
     ghostClaim.id = '';
   }
   const cp = Math.cos(player.pitch);
   const fx = cp * Math.sin(player.yaw), fy = Math.sin(player.pitch), fz = cp * Math.cos(player.yaw);
-  // Nearest to the aim RAY, not the tightest cone: a led projectile puts
-  // the crosshair meters off the victim (8m lead on a 30m/s strafe at
-  // 30m bolt range is ~14deg - a ~5deg cone never reports that ghost and
-  // the server env-refuses a visually direct hit). 4 + 0.15d covers real
-  // leads; the server's rewind/live slack gate still bounds what a
-  // report can credit, so width buys a forger nothing.
+  const pick = pickAimTarget(player, remotes, fx, fy, fz);
+  if (pick === undefined) {return undefined;}
+  const wid = nm.widOf(pick.id);
+  return wid === undefined ? undefined : { wid, x: pick.rp.pos.x, y: pick.rp.feetY, z: pick.rp.pos.z };
+}
+
+/** Nearest to the aim RAY, not the tightest cone: a led projectile puts
+ *  the crosshair meters off the victim (8m lead on a 30m/s strafe at
+ *  30m bolt range is ~14deg - a ~5deg cone never reports that ghost and
+ *  the server env-refuses a visually direct hit). 4 + 0.15d covers real
+ *  leads; the server's rewind/live slack gate still bounds what a
+ *  report can credit, so width buys a forger nothing. */
+function pickAimTarget(player: Player, remotes: Iterable<[string, RemotePlayer]>, fx: number, fy: number, fz: number): { id: string; rp: RemotePlayer } | undefined {
   let best: RemotePlayer | undefined, bestId = '', bestPerp = Infinity;
   for (const [id, rp] of remotes) {
     if (rp.isDead || rp.staleHidden || rp.cloakGhost) {continue;}
@@ -725,9 +734,7 @@ function aimGhostFor(nm: NetworkManager, player: Player, remotes: Iterable<[stri
     const perp = d * Math.sqrt(1 - dot * dot);
     if (perp < 4 + 0.15 * d && perp < bestPerp) { bestPerp = perp; best = rp; bestId = id; }
   }
-  if (best === undefined) {return undefined;}
-  const wid = nm.widOf(bestId);
-  return wid === undefined ? undefined : { wid, x: best.pos.x, y: best.feetY, z: best.pos.z };
+  return best === undefined ? undefined : { id: bestId, rp: best };
 }
 
 

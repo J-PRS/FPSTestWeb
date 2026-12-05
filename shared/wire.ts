@@ -57,8 +57,12 @@ export interface WirePosition {
    *  is on (wid + xyz). Time-rewind can't express lateral DR drift - a
    *  ghost beside the wire path has no correct epoch - so the shooter
    *  sends the view itself; the server plausibility-gates it against the
-   *  rewind window. Trailing 14B; absent on frames <51 bytes. */
-  aim?: { wid: number; x: number; y: number; z: number };
+   *  rewind window. Trailing 14B; absent on frames <51 bytes.
+   *  `d` is the shooter's own sweep verdict (1 = painted a direct body
+   *  hit) - it rides as a 15th tail byte, so frames carrying it are
+   *  15B at the tail. WYSIWYG: the server can't reconstruct what the
+   *  shooter's screen showed better than the shooter. */
+  aim?: { wid: number; x: number; y: number; z: number; d?: number };
   ping: number;
 }
 
@@ -120,9 +124,11 @@ function unpackRot(d: DataView, o: number, out: WireRot): number {
 
 // ---- C→S position ----
 
-export function encodePosition(pos: WireVec3, rot: WireRot, vel: WireVec3, seq: number, ping: number, ext?: { inputSeq?: number; input?: { forward: number; right: number; jump: number; ski: number; jet: number }; aim?: { wid: number; x: number; y: number; z: number } }): Uint8Array {
+export function encodePosition(pos: WireVec3, rot: WireRot, vel: WireVec3, seq: number, ping: number, ext?: { inputSeq?: number; input?: { forward: number; right: number; jump: number; ski: number; jet: number }; aim?: { wid: number; x: number; y: number; z: number; d?: number } }): Uint8Array {
   const { inputSeq, input, aim } = ext ?? {};
-  const buf = new ArrayBuffer(30 + (inputSeq === undefined ? 0 : 4) + (input === undefined ? 0 : 3) + (aim === undefined ? 0 : 14));
+  let aimLen = 0;
+  if (aim !== undefined) {aimLen = aim.d === 1 ? 15 : 14;}
+  const buf = new ArrayBuffer(30 + (inputSeq === undefined ? 0 : 4) + (input === undefined ? 0 : 3) + aimLen);
   const d = new DataView(buf);
   let o = 0;
   d.setUint8(((o += 1) - 1), MAGIC);
@@ -150,6 +156,7 @@ export function encodePosition(pos: WireVec3, rot: WireRot, vel: WireVec3, seq: 
     d.setFloat32(o, aim.x, true); o += 4;
     d.setFloat32(o, aim.y, true); o += 4;
     d.setFloat32(o, aim.z, true); o += 4;
+    if (aim.d === 1) { d.setUint8(((o += 1) - 1), 1); }
   }
   return new Uint8Array(buf, 0, o);
 }
@@ -195,14 +202,36 @@ export function decodePosition(u8: Uint8Array, into?: WirePosition): WirePositio
   return msg;
 }
 
-/** Optional tails in order: inputSeq(4) input(3) aim(14). aim is LAST,
- *  so it anchors the parse from the frame end: the trailing 14 bytes
- *  are the drawn-ghost report whenever what remains before them is a
- *  valid inputSeq/input combo (mid sizes 0/3/4/7). Other lengths fall
- *  through to the historical parse (unknown tails read as mid). */
+/** Mid-section size given the total tail: the aim tail is 14B, or 15B
+ *  when the direct-verdict byte rides. The 14 parse wins ties
+ *  deliberately: tail 18 collides (aim14+inputSeq4 vs aim15+bare-input3),
+ *  but the sender never emits input without inputSeq, so the aim15+mid3
+ *  reading is a format ghost. */
+function posTailMid(tail: number): number {
+  const midSized = (n: number): boolean => n === 0 || n === 3 || n === 4 || n === 7;
+  if (midSized(tail - 14)) {return tail - 14;}
+  if (midSized(tail - 15)) {return tail - 15;}
+  return tail;
+}
+
+/** The drawn-ghost tail at `o`: u16 wid + xyz floats, plus the direct
+ *  verdict byte when the tail is the extended 15B shape. */
+function decodeAimTail(d: DataView, o: number, aimLen: number): WirePosition['aim'] {
+  const wid = d.getUint16(o, true);
+  const ax = d.getFloat32(o + 2, true), ay = d.getFloat32(o + 6, true), az = d.getFloat32(o + 10, true);
+  if (!Number.isFinite(ax + ay + az)) {return undefined;}
+  const db = aimLen === 15 ? d.getUint8(o + 14) : 0;
+  return db === 1 ? { wid, x: ax, y: ay, z: az, d: 1 } : { wid, x: ax, y: ay, z: az };
+}
+
+/** Optional tails in order: inputSeq(4) input(3) aim(14/15). aim is LAST,
+ *  so it anchors the parse from the frame end: the trailing bytes are the
+ *  drawn-ghost report whenever what remains before them is a valid
+ *  inputSeq/input combo (mid sizes 0/3/4/7). Other lengths fall through
+ *  to the historical parse (unknown tails read as mid). */
 function decodePosTail(d: DataView, tail: number, oIn: number, msg: WirePosition): void {
   let o = oIn;
-  const mid = tail - 14 === 0 || tail - 14 === 3 || tail - 14 === 4 || tail - 14 === 7 ? tail - 14 : tail;
+  const mid = posTailMid(tail);
   msg.inputSeq = mid >= 4 ? d.getUint32(o, true) : undefined;
   o += mid >= 4 ? 4 : 0;
   if (mid === 3 || mid >= 7) {
@@ -215,13 +244,8 @@ function decodePosTail(d: DataView, tail: number, oIn: number, msg: WirePosition
   } else {
     msg.input = undefined;
   }
-  if (tail - mid === 14) {
-    const wid = d.getUint16(o, true);
-    const ax = d.getFloat32(o + 2, true), ay = d.getFloat32(o + 6, true), az = d.getFloat32(o + 10, true);
-    msg.aim = Number.isFinite(ax + ay + az) ? { wid, x: ax, y: ay, z: az } : undefined;
-  } else {
-    msg.aim = undefined;
-  }
+  const aimLen = tail - mid;
+  msg.aim = aimLen === 14 || aimLen === 15 ? decodeAimTail(d, o, aimLen) : undefined;
 }
 
 // ---- C→S inputMove (binary) ----

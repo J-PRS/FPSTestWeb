@@ -18,7 +18,7 @@ type ContactHost = RoomProjectiles;
 
 /** Shell owner as the sweeps need it: ping for transit, isBot for
  *  rewind-free reads, clientStats/aimGhosts for the drawn-ghost lane. */
-type OwnerInfo = { ping: number; isBot?: boolean; clientStats?: { renderLagMs?: number; renderLag?: Record<string, number>; at?: number }; aimGhosts?: Map<string, { x: number; y: number; z: number; at: number }> } | null | undefined;
+type OwnerInfo = { ping: number; isBot?: boolean; clientStats?: { renderLagMs?: number; renderLag?: Record<string, number>; at?: number }; aimGhosts?: Map<string, { x: number; y: number; z: number; at: number; direct?: boolean }> } | null | undefined;
 
 /** One body-sweep invocation - the per-candidate test rides the bag so
  *  neither the sweep nor the candidate bodyTest pays a param pile. */
@@ -156,7 +156,7 @@ function bodySweep(cx: Sweep): boolean {
    *  gate: the drawn spot must sit within drift slack of the rewind
    *  window (or live pos), so a forged claim can't score bodies the
    *  wire never visited. */
-  function ghostSpot(r: ContactHost, owner: OwnerInfo, victim: { ownerId: string; pid: string; target: PlayerState; speed: number; birthLagMs?: number }): { x: number; y: number; z: number; drawn: boolean; back: number; rep?: { dR: number; dL: number; slack: number } } {
+  function ghostSpot(r: ContactHost, owner: OwnerInfo, victim: { ownerId: string; pid: string; target: PlayerState; speed: number; birthLagMs?: number }): { x: number; y: number; z: number; drawn: boolean; direct: boolean; back: number; rep?: { dR: number; dL: number; slack: number } } {
     const { ownerId, pid, target, speed, birthLagMs } = victim;
     const back = ghostBack(r, owner, ownerId, pid, birthLagMs);
     const tp = rewindPos(target, back, r.field);
@@ -165,10 +165,10 @@ function bodySweep(cx: Sweep): boolean {
       const slack = 6 + speed * (back + 250) / 1000;
       const dR = dhypot3(g.x - tp.x, g.y - tp.y, g.z - tp.z);
       const dL = dhypot3(g.x - target.position.x, g.y - target.position.y, g.z - target.position.z);
-      if (dR <= slack || dL <= slack) {return { x: g.x, y: g.y, z: g.z, drawn: true, back, rep: { dR, dL, slack } };}
-      return { x: tp.x, y: tp.y, z: tp.z, drawn: false, back, rep: { dR, dL, slack } };
+      if (dR <= slack || dL <= slack) {return { x: g.x, y: g.y, z: g.z, drawn: true, direct: g.direct === true, back, rep: { dR, dL, slack } };}
+      return { x: tp.x, y: tp.y, z: tp.z, drawn: false, direct: false, back, rep: { dR, dL, slack } };
     }
-    return { x: tp.x, y: tp.y, z: tp.z, drawn: false, back };
+    return { x: tp.x, y: tp.y, z: tp.z, drawn: false, direct: false, back };
   }
 
   /** Painted-a-hit forensics: the shooter's aim report was fresh, but
@@ -232,11 +232,35 @@ function bodySweep(cx: Sweep): boolean {
     // Wake contact counts as a hit but earns no airtime ramp - the
     // skillshot bonus is body-contact only, like the claim path.
     if (stats.stick) { r.attach(proj, Object.assign({}, p.pos), pid); return true; }
-    r.detonate(proj, Object.assign({}, p.pos), pid, undefined, pd <= classCapsule(target.armorClass).radius + stats.bodyRadius);
+    const cap2 = classCapsule(target.armorClass);
+    r.detonate(proj, Object.assign({}, p.pos), pid, undefined, directVerdict(r, gs.drawn && gs.direct, pd, cap2.radius + stats.bodyRadius));
     return true;
   }
 
 
+
+/** WYSIWYG hit tier: the shooter painted a DIRECT when their own sweep
+ *  threaded the capsule on screen (the direct bit rides the ghost
+ *  report). The server-flown arc diverges from the rendered one by
+ *  birth/jitter reconstruction, so its geometry is the worse witness of
+ *  what the shooter saw - a painted direct inside the reachability gate
+ *  pays the direct line even when the server's arc threads outside the
+ *  inner capsule. Forge cost is unchanged: the shell still had to
+ *  genuinely connect with a plausible ghost. */
+function directVerdict(r: ContactHost, paintedDirect: boolean, pd: number, inner: number): boolean {
+  if (paintedDirect && pd > inner) {
+    r.room.health?.set('ghostDirectUpgraded', (r.room.health?.get('ghostDirectUpgraded') ?? 0) + 1);
+    return true;
+  }
+  return pd <= inner;
+}
+
+/** The fresh painted-direct flag for one victim - the entry noteGhost
+ *  stamped when the swept-hit report landed. */
+function paintedDirectAt(r: ContactHost, ownerId: string, victimId: string): boolean {
+  const g = r.room.players.getPlayer(ownerId)?.aimGhosts?.get(victimId);
+  return g?.direct === true && wallNow() - g.at < 300;
+}
 
 /** Late drawn-ghost adjudication: a swept-hit report can land AFTER the
  *  shell it describes already swept past (close-range pops beat a ~20Hz
@@ -286,7 +310,11 @@ export function ghostLateTry(r: ContactHost, proj: LiveProj, victimId: string, v
     const gd = dhypot3(pt.x - victim.position.x, pt.y - victim.position.y, pt.z - victim.position.z);
     if (gd > 1.5) {logger.info('ghost hit', { shooter: proj.ownerId, victim: victimId, deltaM: Number(gd.toFixed(1)), backMs: back, drawn: 1, late: 1, wt: proj.weaponType });}
     r.room.health?.set('ghostDrawn', (r.room.health?.get('ghostDrawn') ?? 0) + 1);
-    r.detonate(proj, at, victimId, undefined, pd <= cap.radius + stats.bodyRadius);
+    // Same WYSIWYG tier contract as bodyTry: the report this shell is
+    // being retro-tested against carries the shooter's own direct/wake
+    // verdict (the aimGhosts entry noteGhost just stamped) - it beats
+    // the server chord's diverged geometry inside the slack gate.
+    r.detonate(proj, at, victimId, undefined, directVerdict(r, paintedDirectAt(r, proj.ownerId, victimId), pd, cap.radius + stats.bodyRadius));
     return true;
   }
 

@@ -127,7 +127,7 @@ export class MoveClaims {
     if (aimId === undefined || aimId === playerId) {return;}
     let g = player.aimGhosts;
     if (g === undefined) {g = new Map(); player.aimGhosts = g;}
-    g.set(aimId, { x: aim.x, y: aim.y, z: aim.z, at: now });
+    g.set(aimId, { x: aim.x, y: aim.y, z: aim.z, at: now, direct: aim.d === 1 });
     // Reports past the read window credit nothing - prune lazily.
     if (g.size > 8) {for (const [k, v] of g) {if (now - v.at > 2000) {g.delete(k);}}}
     this.h.ghostSweep?.(playerId, aimId, aim);
