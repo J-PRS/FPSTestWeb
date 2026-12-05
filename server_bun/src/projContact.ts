@@ -406,19 +406,40 @@ export function ghostLateTry(r: ContactHost, proj: LiveProj, victimId: string, v
   function latePay(r: ContactHost, proj: LiveProj, victimId: string, victim: PlayerState, spot: { pt: Vec3; tp: Vec3; back: number }): boolean {
     const { pt, tp, back } = spot;
     const {p, stats} = proj;
-    const L = Math.min(p.age, 0.25);
-    if (L <= 0) {return false;}
     const g = stats.gravity ? GRAVITY : 0;
-    const backPos = { x: p.pos.x - p.vel.x * L, y: p.pos.y - p.vel.y * L + 0.5 * g * L * L, z: p.pos.z - p.vel.z * L };
+    // Timestamped paint: when the report carries the paint moment in
+    // server clock, chord the arc AT THAT AGE - the test becomes
+    // time-aligned geometry independent of birth-lag accuracy, resend
+    // queueing and clock-bias convergence (the srvAge-collapse family
+    // dies here). Fallback: the legacy 250ms back-chord from live pos.
+    const paintAt = (pt as { pt?: number }).pt;
+    let anchorPos = p.pos, anchorVel = p.vel, L = Math.min(p.age, 0.25);
+    if (paintAt !== undefined) {
+      const sincePaint = (wallNow() - paintAt) / 1000;
+      if (sincePaint >= 0 && sincePaint <= 2 && sincePaint <= p.age + 0.001) {
+        // Ballistic rewind the live shell to the paint epoch - gravity
+        // is deterministic, so this is exact for unbounced flight and
+        // bounded by bounce noise otherwise.
+        anchorPos = {
+          x: p.pos.x - p.vel.x * sincePaint,
+          y: p.pos.y - p.vel.y * sincePaint + 0.5 * g * sincePaint * sincePaint,
+          z: p.pos.z - p.vel.z * sincePaint,
+        };
+        anchorVel = { x: p.vel.x, y: p.vel.y - g * sincePaint, z: p.vel.z };
+        L = Math.min(0.05, sincePaint + 0.05);
+      }
+    }
+    if (L <= 0) {return false;}
+    const backPos = { x: anchorPos.x - anchorVel.x * L, y: anchorPos.y - anchorVel.y * L + 0.5 * g * L * L, z: anchorPos.z - anchorVel.z * L };
     const cap = classCapsule(victim.armorClass);
     const reach = Math.max(stats.bodyRadius, hitRadiusAt(proj.weaponType, p.age));
     const pc = { x: pt.x, y: pt.y + cap.centerOff, z: pt.z };
-    const pd = segCapsuleDist(backPos, p.pos, pc.x, pc.y - cap.half, pc.y + cap.half, pc.z);
+    const pd = segCapsuleDist(backPos, anchorPos, pc.x, pc.y - cap.half, pc.y + cap.half, pc.z);
     const scale = r.field ? wakeScaleAt(pc.y - cap.half - cap.radius - hmHeight(r.field, tp.x, tp.z)) : 1;
     const treach = stats.bodyRadius + Math.max(0, reach - stats.bodyRadius) * scale;
     if (!(pd <= treach + cap.radius)) {return false;}
-    const t = segPointT(backPos, p.pos, pc);
-    const at = { x: backPos.x + (p.pos.x - backPos.x) * t, y: backPos.y + (p.pos.y - backPos.y) * t, z: backPos.z + (p.pos.z - backPos.z) * t };
+    const t = segPointT(backPos, anchorPos, pc);
+    const at = { x: backPos.x + (anchorPos.x - backPos.x) * t, y: backPos.y + (anchorPos.y - backPos.y) * t, z: backPos.z + (anchorPos.z - backPos.z) * t };
     const gd = dhypot3(pt.x - victim.position.x, pt.y - victim.position.y, pt.z - victim.position.z);
     if (gd > 1.5) {logger.info('ghost hit', { shooter: proj.ownerId, victim: victimId, deltaM: Number(gd.toFixed(1)), backMs: back, drawn: 1, late: 1, wt: proj.weaponType });}
     r.room.health?.set('ghostDrawn', (r.room.health?.get('ghostDrawn') ?? 0) + 1);

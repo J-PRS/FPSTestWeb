@@ -121,7 +121,7 @@ export type ClientMessage =
       // crosshair (wid + xyz) - the send-the-view channel the rewind
       // can't reach (lateral DR drift lives at no epoch). Server gates
       // it against the rewind window before testing a capsule there.
-      aim?: { wid: number; x: number; y: number; z: number; d?: number } }
+      aim?: { wid: number; x: number; y: number; z: number; d?: number; pt?: number } }
   // Declared discontinuity (warp beacon, respawn): the position is
   // authoritative, not a plausibility-checked move - the server reseats
   // its check anchor here instead of rejecting it as a speedhack.
