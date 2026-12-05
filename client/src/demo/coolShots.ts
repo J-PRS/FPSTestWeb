@@ -103,6 +103,10 @@ export class CoolShotManager {
       for (const p of this.pendingClips) {p.feed?.discard();}
       this.pendingClips = [];
     }
+    // New recording = new game: the median gate re-baselines instead of
+    // judging the fresh session by the last one's hits.
+    this.hitAges = [];
+    this.hitDists = [];
   }
 
   // Recording stops mid-wait - extract now with whatever buffer exists
@@ -113,15 +117,53 @@ export class CoolShotManager {
     for (const p of pending) {this.extractPendingClip(p);}
   }
 
+  /** Dynamic cool-shot gate: a hit qualifies when it beats the MEDIAN of
+   *  the current session in either airtime or distance - the bar floats
+   *  with how the player's game is going instead of a fixed lifetime
+   *  floor that's trivial in a farmfest and unreachable in a sweeper
+   *  duel. Rolling window (last 100 hits) so a long session re-baselines
+   *  as the game heats up; until WARMUP samples exist everything passes
+   *  (there's no honest bar yet). */
+  private static readonly GATE_WINDOW = 100;
+  private static readonly GATE_WARMUP = 8;
+  private hitAges: number[] = [];
+  private hitDists: number[] = [];
+
+  private static pushWindow(arr: number[], v: number): void {
+    arr.push(v);
+    if (arr.length > CoolShotManager.GATE_WINDOW) {arr.shift();}
+  }
+
+  private static median(arr: number[]): number {
+    if (arr.length === 0) {return Infinity;}
+    const s = arr.toSorted((a, b): number => a - b);
+    return s[Math.floor(s.length / 2)]!;
+  }
+
+  private dynamicGate(age: number, dist?: number): boolean {
+    // Judge against the game so far, THEN bank the sample - a hit doesn't
+    // get to move its own bar.
+    const medAge = CoolShotManager.median(this.hitAges);
+    const medDist = CoolShotManager.median(this.hitDists);
+    const warming = this.hitAges.length < CoolShotManager.GATE_WARMUP;
+    CoolShotManager.pushWindow(this.hitAges, age);
+    if (dist !== undefined) {CoolShotManager.pushWindow(this.hitDists, dist);}
+    if (warming) {return true;}
+    return age > medAge || (dist !== undefined && dist > medDist);
+  }
+
   // Auto-clip: called when a projectile hits something.
-  // If projectileLifetime > minLifetime, schedules a clip extraction
-  // bufferAfter seconds after the hit so post-hit footage is captured.
+  // If projectileLifetime > minLifetime AND the dynamic gate passes,
+  // schedules a clip extraction bufferAfter seconds after the hit so
+  // post-hit footage is captured.
   // If a new cool shot happens during an existing pending clip's wait period,
   // the clips are merged into one longer clip (chain combo).
-  // minLifetime is 0.2s during testing phase so clips are easy to trigger. Raise to ~2.0s for production.
+  // minLifetime stays a 0.2s absolute floor - below it there is no flight
+  // worth a clip regardless of the session median.
   onHit(projectileLifetime: number, minLifetime = 0.2, bufferBefore = 5, bufferAfter = 5, hitTime?: number, meta?: { weapon?: string; distance?: number; score?: number }): void {
     if (!this.deps.isRecording()) {return;}
     if (projectileLifetime < minLifetime) {return;}
+    if (!this.dynamicGate(projectileLifetime, meta?.distance)) {return;}
 
     const actualHitTime = hitTime ?? this.deps.recorder().duration;
     const shotTime = actualHitTime - projectileLifetime;
@@ -214,8 +256,14 @@ export class CoolShotManager {
       mp4Name: mp4Name ?? undefined,
       clipData,
     };
+    // Serialize ONCE per clip, time-sliced: both the vault row and the
+    // server upload consume these bytes. Two sync serialize passes was
+    // 10-16ms of main-thread blocking per coolshot (the crc32 byte loop)
+    // - the exact frame hitch the vault-bytes change set out to kill.
+    const { serializeDemoSmooth } = await import('./demoWriter.js');
+    const clipBytes = await serializeDemoSmooth(clipData);
     // Upload to server; on success, use the server-assigned filename and free local clipData
-    this.uploadClipToServer(clipData).then((serverFilename): void => {
+    this.uploadClipToServer(clipData, clipBytes).then((serverFilename): void => {
       if (serverFilename) {
         entry.filename = serverFilename;
         entry.clipData = undefined;
@@ -234,7 +282,7 @@ export class CoolShotManager {
     this.trimList();
     // Vault is the durable copy - memory clipData frees after upload,
     // vault keeps the clip downloadable/playbackable across sessions.
-    this.vault.put({ id: entry.id, timestamp: entry.timestamp, description: entry.description, projectileLifetime: entry.projectileLifetime, weapon: entry.weapon, distance: entry.distance, score: entry.score, mp4Name: entry.mp4Name, data: clipData });
+    this.vault.put({ id: entry.id, timestamp: entry.timestamp, description: entry.description, projectileLifetime: entry.projectileLifetime, weapon: entry.weapon, distance: entry.distance, score: entry.score, mp4Name: entry.mp4Name, data: clipData }, clipBytes);
     this.onChanged?.(this.coolShots);
 
     logger.debug(`Auto-saved clip: ${filename} (best lifetime ${pending.bestLifetime.toFixed(2)}s, chain x${pending.chainCount})`);
@@ -363,7 +411,7 @@ export class CoolShotManager {
 
   private async fetchDemo(filename: string): Promise<DemoFile | null> { return net.fetchDemo(this, filename); }
   private async playFromServer(filename: string): Promise<void> { return net.playFromServer(this, filename); }
-  private async uploadClipToServer(clipData: DemoFile): Promise<string | null> { return net.uploadClipToServer(this, clipData); }
+  private async uploadClipToServer(clipData: DemoFile, bytes?: ArrayBuffer): Promise<string | null> { return net.uploadClipToServer(this, clipData, bytes); }
 
   async fetchFromServer(): Promise<void> { return net.fetchFromServer(this); }
   async fetchLocal(): Promise<void> { return net.fetchLocal(this); }

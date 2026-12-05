@@ -51,13 +51,13 @@ export async function playFromServer(m: CoolShotManager, filename: string): Prom
   }
 
   // Upload clip binary to server. Returns the server-assigned filename, or null on failure.
-export async function uploadClipToServer(m: CoolShotManager, clipData: DemoFile): Promise<string | null> {
+export async function uploadClipToServer(m: CoolShotManager, clipData: DemoFile, preBytes?: ArrayBuffer): Promise<string | null> {
     if (!m.serverUrl) {
       logger.warn('No server URL set, skipping upload');
       return null;
     }
     try {
-      const buffer = DemoSerializer.serialize(clipData);
+      const buffer = preBytes ?? DemoSerializer.serialize(clipData);
       const resp = await fetch(`${m.serverUrl}/demos/upload`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/octet-stream' },

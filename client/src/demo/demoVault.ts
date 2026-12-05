@@ -32,6 +32,18 @@ export interface VaultEntry {
 
 export type VaultMeta = Omit<VaultEntry, 'data'>;
 
+// Stored row shape: v4 rows carry the clip as serialized bytes instead of
+// the DemoFile object graph - structured-cloning the tape (thousands of
+// frame objects) blocked the main thread ~600ms per coolshot, while an
+// ArrayBuffer clones as a memcpy. v3 rows with a live `data` object still
+// read back legacy-style.
+type VaultRow = VaultMeta & { bytes?: ArrayBuffer; data?: DemoFile };
+
+// Meta rows also carry the payload size so stats() never has to touch
+// the clip store - reading payloads to sum sizes was itself a multi-second
+// boot hitch while legacy object-graph rows exist.
+type VaultMetaRow = VaultMeta & { byteLen?: number };
+
 export class DemoVault {
   private dbp: Promise<IDBPDatabase> | null = null;
 
@@ -60,13 +72,18 @@ export class DemoVault {
     return this.dbp;
   }
 
-  async put(entry: VaultEntry): Promise<void> {
+  /** `bytes` is the caller's serializeDemo output - the save flow already
+   *  serialized once for the upload lane, so re-walking the tape here
+   *  would pay the same cost twice per coolshot. */
+  async put(entry: VaultEntry, bytes: ArrayBuffer): Promise<void> {
     try {
       const db = await this.db();
       const tx = db.transaction([STORE, META_STORE], 'readwrite');
-      const meta = Object.assign({}, entry);
+      const meta: VaultMetaRow = Object.assign({}, entry);
       delete (meta as { data?: unknown }).data;
-      await tx.objectStore(STORE).put(entry);
+      meta.byteLen = bytes.byteLength;
+      const row: VaultRow = Object.assign({}, meta, { bytes });
+      await tx.objectStore(STORE).put(row);
       await tx.objectStore(META_STORE).put(meta);
       await this.evict(tx);
       await tx.done;
@@ -78,8 +95,35 @@ export class DemoVault {
 
   async get(id: string): Promise<DemoFile | undefined> {
     try {
-      const rec = await (await this.db()).get(STORE, id) as VaultEntry | undefined;
-      return rec?.data;
+      const rec = await (await this.db()).get(STORE, id) as VaultRow | undefined;
+      if (!rec) {return undefined;}
+      if (rec.bytes) {
+        const { deserializeDemo } = await import('./demoReader.js');
+        return deserializeDemo(rec.bytes);
+      }
+      if (rec.data) {
+        // Legacy object-graph row: migrate it to bytes now that we've
+        // paid the deserialize anyway (deliberate playback click), so no
+        // path ever reads the graph again. Fire-and-forget - the vault
+        // rewrite must not hold the play.
+        const { data } = rec;
+        void (async(): Promise<void> => {
+          try {
+            const { serializeDemo } = await import('./demoWriter.js');
+            const bytes = serializeDemo(data);
+            const tx = (await this.db()).transaction([STORE, META_STORE], 'readwrite');
+            const meta = Object.assign({}, rec) as VaultRow;
+            delete meta.data;
+            delete meta.bytes;
+            (meta as VaultMetaRow).byteLen = bytes.byteLength;
+            await tx.objectStore(STORE).put(Object.assign({}, meta, { bytes }));
+            await tx.objectStore(META_STORE).put(meta);
+            await tx.done;
+          } catch { /* migration is opportunistic - a failure just retries next play */ }
+        })();
+        return data;
+      }
+      return undefined;
     } catch (error) {
       logger.warn('Vault get failed', error);
       return undefined;
@@ -105,15 +149,17 @@ export class DemoVault {
     }
   }
 
-  // Serialized-size stats for the vault footer - one pass through
-  // serialize per clip on panel open; the CAP bounds the cost.
+  // Serialized-size stats for the vault footer. Reads ONLY the meta store:
+  // this runs at boot (panel constructor) and getAll(STORE) used to
+  // deserialize every legacy object-graph tape on the main thread - the
+  // multi-second IDB boot hitch. Legacy rows predating byteLen contribute
+  // count but no size until they migrate (on play) or age out.
   async stats(): Promise<{ count: number; bytes: number }> {
     try {
       const db = await this.db();
-      const all = await db.getAll(STORE) as VaultEntry[];
-      const { serializeDemo } = await import('./demoWriter.js');
+      const all = await db.getAll(META_STORE) as VaultMetaRow[];
       let bytes = 0;
-      for (const e of all) { bytes += serializeDemo(e.data).byteLength; }
+      for (const e of all) { bytes += e.byteLen ?? 0; }
       return { count: all.length, bytes };
     } catch { return { count: 0, bytes: 0 }; }
   }
@@ -122,12 +168,12 @@ export class DemoVault {
   async dumpAll(): Promise<{ name: string; data: Uint8Array }[]> {
     try {
       const db = await this.db();
-      const all = await db.getAll(STORE) as VaultEntry[];
+      const all = await db.getAll(STORE) as VaultRow[];
       all.sort((a, b): number => a.timestamp - b.timestamp);
       const { serializeDemo } = await import('./demoWriter.js');
       return all.map((e, i): { name: string; data: Uint8Array } => ({
         name: `${String(i + 1).padStart(3, '0')}_${e.id.replace(/[^\w.-]/g, '_').slice(0, 40)}.demo`,
-        data: new Uint8Array(serializeDemo(e.data)),
+        data: e.bytes ? new Uint8Array(e.bytes) : new Uint8Array(serializeDemo(e.data!)),
       }));
     } catch { return []; }
   }
@@ -138,8 +184,9 @@ export class DemoVault {
     try {
       const tx = db.transaction([STORE, META_STORE], 'readwrite');
       for await (const cursor of tx.objectStore(STORE).iterate()) {
-        const m = (((((Object.assign({}, cursor.value)))))) as VaultEntry;
+        const m = Object.assign({}, cursor.value) as VaultRow;
         delete (m as { data?: unknown }).data;
+        delete (m as { bytes?: unknown }).bytes;
         await tx.objectStore(META_STORE).put(m);
       }
       await tx.done;
@@ -161,7 +208,7 @@ export class DemoVault {
       if (excess <= 0) { break; }
       await cursor.delete();
       await meta.delete(cursor.primaryKey as string);
-excess -= 1;
+      excess -= 1;
     }
   }
 }
