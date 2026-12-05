@@ -294,6 +294,16 @@ export class NetworkManager {
     // Session token issued by the server on first join - required to
     // reclaim a grace-period slot after F5/reconnect
     this.sessionToken = settings.get('fps-session-token') || null;
+    // Wake-from-freeze invalidates the clock: a hidden tab has its
+    // timers throttled, so samples spanning the freeze blend garbage
+    // into the offset and the server-side bias takes minutes to forget
+    // it (the idle-tab hit-reg corruption class). Force a hard reseat
+    // on the next ping instead of trusting continuity.
+    if (typeof document !== 'undefined') {
+      document.addEventListener('visibilitychange', () => {
+        if (!document.hidden) {this.clockSynced = false;}
+      });
+    }
   }
 
   setPlayerId(playerId: string): void {

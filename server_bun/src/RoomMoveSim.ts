@@ -264,7 +264,7 @@ this.structEpoch += 1;
       mergeIn: {}, jetIn: {},
       lastRepPos: null,
       gapStreak: 0, gapAt: 0, gapClosedAt: 0, gapRunMs: 0, deferStreak: 0, lastHintAt: 0, stallNudgedAt: 0, lastReportAt: 0, reportEma: 0,
-      transitEma: 0, clientTransitEma: 0, serverTransitEma: 0, pongTransitEma: 0, uplinkBias: 0, uplinkBiasN: 0, transitVar: 0, reportVar: 0,
+      transitEma: 0, clientTransitEma: 0, serverTransitEma: 0, pongTransitEma: 0, uplinkBias: 0, uplinkBiasN: 0, transitVar: 0, reportVar: 0, lastUplinkAt: 0,
     });
     {const sh = this.shadows.get(playerId); if (sh) {sh.sim.waterLevel = this.waterLevel; sh.sim.jumpstart = mods.jumpstart;}}
     // The sim body derives from the class at creation - the default eye
@@ -905,6 +905,17 @@ sh.gapStreak += 1;
     const hb = (k: string): void => { if (this.health) {this.health.set(k, (this.health.get(k) ?? 0) + 1);} };
     if (!sh) {hb('uplink.noshadow'); return;}
     hb('uplink.seen');
+    // Wake-gap reset: a frozen/thawed tab (or any multi-second uplink
+    // silence) invalidates every converged statistic - the bias EMA
+    // otherwise blends pre-sleep clock garbage at alpha 0.1 and takes
+    // minutes to forget it, while the throttled wake backlog starves
+    // the trim. Resetting reseeds from the first post-gap sample.
+    const nowW = wallNow();
+    if (sh.lastUplinkAt > 0 && nowW - sh.lastUplinkAt > 2000) {
+      sh.uplinkBiasN = 0;
+      hb('uplink.gapReset');
+    }
+    sh.lastUplinkAt = nowW;
     if (sh.pongTransitEma > 0) {
       // Negative uplink still counts here: bias = uplink - pong transit
       // is the client clock's offset error, and a clock running ahead

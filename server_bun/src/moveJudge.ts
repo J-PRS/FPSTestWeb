@@ -101,6 +101,9 @@ export interface Shadow {
    *  persistent sign means every clock-bounded gate skews that way. */
   uplinkBias: number;
   uplinkBiasN: number;
+  /** Wall time of the last uplink sample - a multi-second gap means a
+   *  frozen tab or dropout and every converged statistic is suspect. */
+  lastUplinkAt: number;
   /** EMA of |sample - transitEma| on the active channel - link jitter.
    *  The correction lead scales DOWN as variance rises: the EMA is the
    *  best guess for a stable link, but on a jittery one the snap
