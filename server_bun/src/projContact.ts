@@ -402,7 +402,18 @@ export function ghostLateTry(r: ContactHost, proj: LiveProj, victimId: string, v
     if (bodyArm !== undefined && p.age < bodyArm) {return false;}
     const owner = r.room.players.getPlayer(proj.ownerId);
     const speed = dhypot3(victim.velocity.x, victim.velocity.y, victim.velocity.z);
-    const back = ghostBack(r, owner, proj.ownerId, victimId, proj.birthLagMs);
+    // Timestamped paint fixes the victim epoch exactly: the victim test
+    // position is where the victim was AT THE PAINT INSTANT, full stop -
+    // the ghostBack composite (uplink EMA + render-lag report - victim
+    // transit) mis-epochs fast movers by its own estimation error times
+    // their speed, the residual painted-refuse class. Only a report whose
+    // stamp fails the same validity window latePay applies falls back to
+    // the estimate.
+    const paintAt = (pt as { pt?: number }).pt;
+    const exactBack = paintAt !== undefined ? wallNow() - paintAt : -1;
+    const back = exactBack >= 0 && exactBack <= 2000 && exactBack / 1000 <= p.age + 0.001
+      ? exactBack
+      : ghostBack(r, owner, proj.ownerId, victimId, proj.birthLagMs);
     const tp = rewindPos(victim, back, r.field);
     const slack = 6 + speed * (back + 250) / 1000;
     const dR = dhypot3(pt.x - tp.x, pt.y - tp.y, pt.z - tp.z);
