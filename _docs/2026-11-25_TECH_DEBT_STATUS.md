@@ -7,6 +7,24 @@ what closed, what's still open, and the re-ranked attack order.
 Provenance: `git log --oneline` + `grep`/`wc -l` census on this tree,
 `bun test` 1722 pass at write time, `_docs/UPHEAVAL/CANDIDATES.md` statuses.
 
+## SOLVED+DEPLOYED 2026-12-05: fireAt clock oscillation (the srvAge=0 collapse class, root cause)
+
+The decomposition forensics caught fireAt stamps oscillating +/-200ms within seconds on a 3ms-jitter
+link - physically impossible as network behavior. Two client-side noise pumps, both fixed in 11d4de86:
+1. The ping clock sample measured against main-thread DISPATCH time, folding the main-loop queue wait
+   (triple digits under load) into the server-clock estimate. Now samples at the worker receipt stamp
+   threaded through the drain (netWorker postEv at -> WorkerTransport -> wireIn curRxAt -> pingReceived).
+2. Server pings were echoed by main after the same queue wait, polluting the server's RTT/bias
+   reference. The worker now echoes pings instantly at receipt and tags the forwarded copy (_we=1);
+   main skips its own echo when the worker already answered. Non-worker tiers fall back to main echo.
+Verified on prod: zero lag-window collapses for the fixed client across a 2min combat match vs 46%
+collapse rate before; unfixed clients in the same room kept collapsing. Client deployed to anabatic.gg
+(wrangler, version c15011cf). Server build 11d4de86.
+
+Residual queue: refuse telemetry is noisy per-pellet for cone weapons (false-alarm class - alarm
+can't be trusted until per-burst); the near-miss tolerance class (pd 0.9 vs reach 0.83) awaits a
+calibrated reconstruction-noise bound; clk feedback gain damping unneeded unless oscillation resurfaces.
+
 ## Closed since the 11-22 audit
 
 - **Dash mass-cleanup (was "blocked on user-facing copy")** — DONE.
@@ -1649,3 +1667,23 @@ same day: the WYSIWYG direct-hit tier shipped (399c6cb9, other session)
 - painted directs now pay direct inside the reachability gate, which
 shrinks the user-visible cost of small birth divergence but not the
 outlier splices themselves.
+
+## 2026-12-05 SOLVED+DEPLOYED: srvAge=0 splice outliers were the clamp order
+
+The birth-vs-birth measurement (match5) pinned it: echo births exact
+(birthErr 0-1m) but srvAge 0.00 on every outlier - the rewind was never
+the bug, the FAST-FORWARD never ran. Root cause: uplinkMsOf zero-clamped
+the raw uplink BEFORE the pong-measured clock bias came out; a client
+whose clock runs ahead (uplink.neg 101/307 in prod) got raw-negative
+reads floored to 0, and the window collapsed entirely - server arcs
+trailing painted arcs by the full transit (111.8m worst splice on disc).
+
+Fix (84ed86ff, deployed v0.1.341): lagWindowMs owns the composition for
+both rewind and fast-forward - raw stays signed until bias subtraction,
+zero clamp after, forged deep-past still bounded (tested). Observability:
+shot.lagZero/lagRawNeg/lagBiasMissing/lagSumMs/lagN counters decompose
+every collapse by cause in /admin/diag. Harness: scenarios/lagWindow
+.test.ts pins ahead-clock/synced/forgery/counter-triad end to end.
+Known residual: bias needs 3+ claims to exist and ~10+ to converge
+(EMA 0.1) - the first seconds of a session still fly under-corrected;
+the client clk-feedback loop is the early-error correction layer.
