@@ -8,7 +8,6 @@
  * vertex bakes per kill (a few ms, once).
  */
 import * as THREE from 'three';
-import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 
 export interface GibPart { mesh: THREE.SkinnedMesh; indices: number[]; rigid?: number }
 
@@ -97,27 +96,32 @@ export function bakeDeathParts(model: THREE.Group, parts: GibPart[]): { geo: THR
       continue;
     }
     const pos = p.mesh.geometry.getAttribute('position');
-    const verts = new Float32Array(p.indices.length * 3);
-    for (let i = 0; i < p.indices.length; i += 1) {
-      const vi = p.indices[i];
+    // Bake UNIQUE vertices once and reuse the original corner connectivity
+    // as the index buffer. The old path emitted tri-soup (3x verts), baked
+    // every corner, then paid mergeVertices to weld it back - the ~100ms
+    // death-frame hitch in the CDP soak. The indices already name shared
+    // corners, so the weld was never needed. Side benefit: applyBoneTransform
+    // runs once per unique vert, ~3x less skinning work per kill.
+    const remap = new Map<number, number>();
+    const order: number[] = [];
+    for (const vi of p.indices) {
+      if (!remap.has(vi)) { remap.set(vi, order.length); order.push(vi); }
+    }
+    const verts = new Float32Array(order.length * 3);
+    for (let u = 0; u < order.length; u += 1) {
+      const vi = order[u]!;
       // Full skinned transform: bindMatrix → Σw·(boneWorld×boneInverse)
       // → bindMatrixInverse, then out to world via the mesh matrix.
       v.fromBufferAttribute(pos, vi);
       p.mesh.applyBoneTransform(vi, v);
       v.applyMatrix4(p.mesh.matrixWorld);
-      verts[i * 3] = v.x; verts[i * 3 + 1] = v.y; verts[i * 3 + 2] = v.z;
+      verts[u * 3] = v.x; verts[u * 3 + 1] = v.y; verts[u * 3 + 2] = v.z;
     }
-    // Raw tri-soup bake (no index) duplicates every shared corner - 
-    // weld before normals so chunks aren't ~3× their real vert count.
-    let g: THREE.BufferGeometry = new THREE.BufferGeometry();
+    const indexArr = new (order.length > 65_535 ? Uint32Array : Uint16Array)(p.indices.length);
+    for (let i = 0; i < p.indices.length; i += 1) { indexArr[i] = remap.get(p.indices[i]!)!; }
+    const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.BufferAttribute(verts, 3));
-    const welded = mergeVertices(g);
-    // mergeVertices returns a NEW geometry - the un-welded input is
-    // orphaned here and was never disposed: one raw BufferGeometry
-    // leaked per body part per kill, ~10/sec in a busy match (the
-    // long-soak heap climb, 158MB -> 1GB in 20min).
-    g.dispose();
-    g = welded;
+    g.setIndex(new THREE.BufferAttribute(indexArr, 1));
     g.computeVertexNormals();
     g.computeBoundingSphere();
     const c = g.boundingSphere!.center.clone();

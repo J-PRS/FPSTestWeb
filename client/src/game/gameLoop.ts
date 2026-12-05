@@ -963,6 +963,31 @@ function warmCombatFx(deps: GameLoopDeps, st: LoopState): void {
   warmGibPools();
 }
 
+/** Validation pass: compile() links programs but ANGLE/D3D pays real
+ *  validation + pipeline creation on first DRAW - the CDP profile shows
+ *  700-1500ms boot hitches and a 760ms mid-match shellburst compile all
+ *  inside WebGLUniforms on first use. The warm objects sit 500m
+ *  underground outside the boot frustum, so nothing ever draws them
+ *  during warmup and validation lands mid-fight. One render pointed at
+ *  the pile forces every warmed program through its first draw behind
+ *  the veil. Fresh explosions/damage-numbers: the originals expired
+ *  during the seconds-long compile, and a dead particle system draws
+ *  nothing. */
+function validateWarmPrograms(deps: GameLoopDeps): void {
+  try {
+    for (const vfx of ['splash', 'punch', 'energy', 'kinetic', 'concussion', 'arc', 'bolt', 'flak', 'emp', 'shellburst'] as const) {
+      try { deps.world.explosions.push(new Explosion(deps.sceneSetup.scene, _prewarmPos, false, 0, deps.lazyTerrain(), 1, undefined, vfx)); }
+      catch { /* variant stays unvalidated */ }
+    }
+    try { deps.damageNumberManager().spawn(_prewarmPos, 1, '#ffffff', deps.camera); } catch { /* stays lazy */ }
+    const r = deps.rendererSetup.renderer;
+    const warmCam = new THREE.PerspectiveCamera(70, deps.camera.aspect || 1, 0.1, 200);
+    warmCam.position.set(_prewarmPos.x, _prewarmPos.y + 4, _prewarmPos.z + 14);
+    warmCam.lookAt(_prewarmPos.x, _prewarmPos.y, _prewarmPos.z);
+    r.render(deps.sceneSetup.scene, warmCam);
+  } catch { /* a validation-pass miss only means lazy hitches stay lazy */ }
+}
+
 function maybeWarmShaders(deps: GameLoopDeps, st: LoopState): void {
   if (st.warmed) {
     rewarmTick(deps, st);
@@ -1007,9 +1032,16 @@ function maybeWarmShaders(deps: GameLoopDeps, st: LoopState): void {
     // never scans - without this pass their variants stay uncompiled and
     // the first remote player walking into view pays them live. Compile
     // the scratch against the real scene's light context, then dispose.
+    validateWarmPrograms(deps);
     if (st.warmScratch) {
       try { deps.rendererSetup.renderer.compile(st.warmScratch, deps.camera, deps.sceneSetup.scene); }
       catch { /* a scratch compile miss only means lazy compiles stay lazy */ }
+      try {
+        const scratchCam = new THREE.PerspectiveCamera(70, 1, 0.1, 200);
+        scratchCam.position.set(0, 1.6, 5);
+        scratchCam.lookAt(0, 1, 0);
+        deps.rendererSetup.renderer.render(st.warmScratch as unknown as THREE.Scene, scratchCam);
+      } catch { /* scratch validation stays lazy */ }
       for (const m of st.warmModels ?? []) {try { m.dispose(); } catch { /* bake-only models */ }}
       st.warmScratch = undefined;
       st.warmModels = undefined;

@@ -79,14 +79,20 @@ function blastFx(c: CombatCtx, a: ExplosionArgs): void {
 }
 
 /** Scorch only when the blast is near the ground - a midair hit would
- *  otherwise paint a phantom mark on terrain far below. Water doesn't
- *  scorch: splash blasts skip the decal entirely. */
+ *  otherwise paint a phantom mark on terrain far below. Intensity falls
+ *  off with height: a blast one radius up barely kisses the dirt, and a
+ *  full-strength char mark there reads as a floating-airburst artifact.
+ *  Water doesn't scorch: splash blasts skip the decal entirely. */
 function scorchMark(deps: CombatCtx['deps'], pos: THREE.Vector3, vfx: number, vfxKind: string | undefined): void {
-  if (vfxKind === 'splash' || pos.y - deps.lazyTerrain().getHeight(pos.x, pos.z) > vfx) {return;}
+  if (vfxKind === 'splash') {return;}
+  const heightAbove = pos.y - deps.lazyTerrain().getHeight(pos.x, pos.z);
+  if (heightAbove > vfx) {return;}
+  // Squared falloff - the linear form still reads too strong at half radius.
+  const proximity = Math.max(0.1, 1 - heightAbove / vfx);
   if (deps.world.scorches.length >= SCORCH_MAX) {
     deps.world.scorches.shift()!.dispose();
   }
-  deps.world.scorches.push(new ScorchDecal(deps.lazyScene(), deps.lazyTerrain(), pos, vfx * 0.6));
+  deps.world.scorches.push(new ScorchDecal(deps.lazyScene(), deps.lazyTerrain(), pos, vfx * 0.6, proximity * proximity));
 }
 
 export function processProjectileExplosion(c: CombatCtx, a: ExplosionArgs): void {

@@ -19,13 +19,16 @@ export class ScorchDecal {
   private terrain!: Terrain;
   private age = 0;
 
-  constructor(_scene: THREE.Scene, terrain: Terrain, pos: THREE.Vector3, radius: number) {
+  constructor(_scene: THREE.Scene, terrain: Terrain, pos: THREE.Vector3, radius: number, intensityScale = 1) {
     // See Explosion - hidden-tab spawns die at birth.
     if (typeof document !== 'undefined' && document.hidden) { this.dead = true; return; }
     this.terrain = terrain;
+    this.scale = intensityScale;
     this.entry = terrain.addScorch(pos.x, pos.z, radius, pos.y);
-    this.entry.ember = EMBER_PEAK;
+    this.entry.ember = EMBER_PEAK * intensityScale;
   }
+
+  private scale = 1;
 
   update(dt: number): void {
     if (!this.entry) { this.dead = true; return; }
@@ -35,10 +38,11 @@ export class ScorchDecal {
       this.dead = true;
       return;
     }
+    const peak = PEAK_INTENSITY * this.scale;
     this.entry.intensity = this.age < HOLD
-      ? PEAK_INTENSITY
-      : PEAK_INTENSITY * (1 - (this.age - HOLD) / (LIFETIME - HOLD));
-    this.entry.ember = EMBER_PEAK * Math.max(0, 1 - this.age / EMBER_LIFE);
+      ? peak
+      : peak * (1 - (this.age - HOLD) / (LIFETIME - HOLD));
+    this.entry.ember = EMBER_PEAK * this.scale * Math.max(0, 1 - this.age / EMBER_LIFE);
   }
 
   dispose(): void {
