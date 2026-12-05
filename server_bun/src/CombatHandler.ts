@@ -332,8 +332,8 @@ export class CombatHandler {
     // the birth frame by exactly that queue wait (meters at ski speed).
     const age = Math.max(wallNow() - msg.fireAt, 0);
     const bound = (this.deps.transitOf?.(playerId) ?? 0)
-      + 3 * (this.deps.transitVarOf?.(playerId) ?? 0) + 200;
-    return Math.min(age, Math.max(bound, 400));
+      + 3 * (this.deps.transitVarOf?.(playerId) ?? 0) + 60;
+    return Math.min(age, Math.max(bound, 100));
   }
 
   /** The rewind/fast-forward window for one claim: raw uplink (SIGNED -
@@ -368,8 +368,16 @@ export class CombatHandler {
     const tvar = this.deps.transitVarOf?.(playerId) ?? 0;
     const floor = Math.max(transit - 2 * tvar, 0);
     if (corrected < floor) {this.hb('shot.lagFloored');}
-    const bound = transit + 3 * tvar + 200;
-    const lagMs = Math.min(Math.max(corrected, floor), Math.max(bound, 400));
+    // Over-aging cap: the old Math.max(bound, 400) floor let windows
+    // inflate to 400ms regardless of link quality - on a perfect link
+    // (0% loss, 0 jitter) srvAge hit 180ms and the server arc raced
+    // 15-40m ahead of the painted arc, pure along-track (JP's bombard/
+    // cannon class). Over-aging is strictly worse than under-aging for
+    // hit quality, and the timestamped-paint path already covers real
+    // resend latency, so the cap is honest transit + jitter + one
+    // resend round-trip of slack.
+    const bound = transit + 3 * tvar + 60;
+    const lagMs = Math.min(Math.max(corrected, floor), Math.max(bound, 100));
     this.hb('shot.lagSumMs', lagMs);
     this.hb('shot.lagN');
     if (corrected < 1 && floor >= 1) {
