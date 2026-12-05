@@ -100,6 +100,23 @@ still *decides* rather than predicts.
   Gated per-weapon (`p.wireDriven`); offline + other weapons unchanged.
   Upgrade path: extend to wt14 cannon/mortar/flak terrain lanes, then
   surface-clamp the render mesh to hide the keyframe-transit clip.
+- **MIRROR PILOT LANDED 2026-11-28**: pickups are the first kind whose
+  sim is genuinely shared - `shared/tumble.ts` is the ONE integrator,
+  consumed by both RoomPickups (authority) and Nugget.serverTumble
+  (replica). Until this, the loop was hand-mirrored and every fix had
+  to land twice (the 2026-11-28 hover-gem settle gate was the last).
+  The pilot's falsifier fired immediately, validating the extraction:
+  the first convergence test exposed a limit-cycle energy pump the
+  mirror had faithfully reproduced in both copies - impact vy measured
+  post-gravity-chop fed every bounce +0.63m/s, so sub-cell bounces
+  never damped and flat-ground tumbles NEVER settled. Fixed once, in
+  the shared sim (pre-gravity impact speed + restCap). Proof:
+  server_bun/tests/tumble.test.ts (8 tests: ground-only settle, hover
+  regression, determinism, partition insensitivity, zero-vel no-op,
+  settle/cell callback contracts). What dies: the nugrest mirror-drift
+  maintenance class for pickups - one edit now, not two. Next mirror
+  candidates by the same shape: flag returns/tosses, deployable
+  settle physics, ball bounces.
 
 ### C1 - Kill the combat claim layer (server-simmed projectiles)
 - **Status**: LANDED 2026-10-01 (was the entry slice of C5) - 'shot' wire

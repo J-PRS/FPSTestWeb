@@ -19,6 +19,11 @@ export const NUG_TUMBLE = {
   settle: 0.5,      // per-axis speed below which the tumble ends
   upPop: 0.4,       // up-kick as a fraction of the blast impulse
   restitution: 0.45, // vy bounce on terrain hits - a gem lands and hops, not sticks
+  restCap: 1,     // post-reflect vy below this is a rest contact, not a hop -
+                    // 1m/s lifts ~2cm total (v^2/2g), invisible, and without the
+                    // cap the cell-quantized bounce limit-cycles forever: impact vy
+                    // measures the gravity chop inside the cell, not the true
+                    // impact energy, so restitution never damps it (2026-11-28).
 } as const;
 
 /** Headhunt denominations - base-3 coins so a hoard scatters a few

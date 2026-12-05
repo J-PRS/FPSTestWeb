@@ -10,6 +10,7 @@ import { makePartPool, takeSlot, releaseSlot, type PartPool } from './deployPool
 import { parityMiss, parityStamp } from '../game/parity.js';
 import { msSinceRebase } from '../game/net/resync.js';
 import { NUG_TUMBLE, type PickupKind } from '../../../shared/pickups.js';
+import { tumbleRun, type TumbleState } from '../../../shared/tumble.js';
 import { getHeightfield } from '../world/heightmap.js';
 import { hmSettleWalkable } from '../../../shared/heightfield.js';
 
@@ -227,7 +228,7 @@ export class Nugget {
     if (!this.serverOwned) {this.pos.addScaledVector(this.vel, dt);}
     this.renderPos.copy(this.pos);
     if (this.serverOwned && !this.settled) {
-      this.renderPos.lerpVectors(this.prevPos, this.pos, Math.min(1, this.tumbleAcc / 0.05));
+      this.renderPos.lerpVectors(this.prevPos, this.pos, Math.min(1, this.tacc / 0.05));
     }
     this.updateVisuals(dt);
     this.emitTrail(dt);
@@ -326,7 +327,7 @@ export class Nugget {
    *  The server runs a single dt≈tick step (TickLoop passes elapsed,
    *  clamped ≤1s); per-frame stepping multiplies bleed/clamp N× more and
    *  settles ~0.5-1m off the server's rest (the nugrest spam). */
-  private tumbleAcc = 0;
+  private tacc = 0;
   /** Recent frozen-tab burst: a >0.3s frame dt means the client didn't
    *  run tumble cells the server ran in real time - rests WILL diverge
    *  by design, so the nugrest anomaly shouldn't count them. */
@@ -339,43 +340,24 @@ export class Nugget {
     const nowMs = performance.now();
     if (dt > 0.3 || (this.lastTickMs !== 0 && nowMs - this.lastTickMs > 300)) {this.throttleBurst = true;}
     this.lastTickMs = nowMs;
-    this.tumbleAcc += dt;
-    if (this.settled) {this.tumbleAcc = 0; return;}
-    // Fixed 50ms cells - the server steps the same grid (RoomPickups),
-    // so friction bleed composes identically. A variable chunk size made
-    // the bleed partition-sensitive: rests landed meters apart = nugrest.
-    while (this.tumbleAcc >= 0.05) {
-      this.tumbleAcc -= 0.05;
-      const step = 0.05;
-      const bleed = Math.max(0, 1 - NUG_TUMBLE.friction * step);
-      this.prevPos.copy(this.pos);
-      this.pos.addScaledVector(this.vel, step);
-      this.vel.y += GRAVITY * step;
-      // Same chord the server's tumble uses - getHeight is the fixed 5m
-      // lattice (shared hmChord; hmHeight is the same function in shared
-      // code, verified by nuggetTumble.test.ts). getRenderedHeight is
-      // camera-dependent LOD, so mirroring against it diverged rests by
-      // meters at range.
-      const gy = terrain.getHeight(this.pos.x, this.pos.z) + NUG_TUMBLE.groundLift;
-      if (this.pos.y < gy) {
-        this.pos.y = gy;
-        // Mirror of RoomPickups: bounce on real contact, no vy airbrake.
-        this.vel.y = this.vel.y < -NUG_TUMBLE.settle ? -this.vel.y * NUG_TUMBLE.restitution : 0;
-      }
-      this.vel.x *= bleed; this.vel.z *= bleed;
-      // Mirror RoomPickups: settle is a GROUND verdict only - a slow
-      // bounce apex also reads all-axes-quiet mid-flight (hover bug).
-      if (this.pos.y <= gy && Math.abs(this.vel.x) < NUG_TUMBLE.settle && Math.abs(this.vel.y) < NUG_TUMBLE.settle && Math.abs(this.vel.z) < NUG_TUMBLE.settle) {
-        this.vel.set(0, 0, 0);
-        this.settled = true;
-        this.tumbleAcc = 0;
+    if (this.settled) {this.tacc = 0; return;}
+    // The integrator is shared/tumble.ts - ONE loop consumed by both the
+    // server authority (RoomPickups) and this replica, so a fix lands
+    // once instead of twice (C5 mirror pilot; the hover-gem settle gate
+    // was the last bug that had to be patched in both copies).
+    // terrain.getHeight is the fixed 5m lattice - the same surface the
+    // server's max(hmHeight, hmChord) samples (nuggetTumble.test.ts).
+    // getRenderedHeight is camera-dependent LOD and diverged rests.
+    if (tumbleRun(this as unknown as TumbleState, dt, (x, z): number => terrain.getHeight(x, z),
+      (): void => {
         // Mirror RoomPickups.settleReachable: the server slides rests off
         // unclimbable grades before broadcasting - skipping it here left
         // the wire rest ~10-16m downhill of the predicted one (nugrest).
         const f = getHeightfield();
         if (f) {hmSettleWalkable(f, this.pos);}
-        break;
-      }
+      },
+      (): void => { this.prevPos.copy(this.pos); })) {
+      this.settled = true;
     }
   }
 
@@ -420,7 +402,7 @@ export class Nugget {
     this.prevPos.copy(this.pos);
     this.vel.set(v.x, v.y, v.z);
     this.settled = false;
-    this.tumbleAcc = 0;
+    this.tacc = 0;
   }
 
   get atRest(): boolean { return this.settled; }

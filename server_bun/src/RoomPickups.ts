@@ -15,16 +15,15 @@ import { perkMods } from '../../shared/perks.ts';
 import { aoeImpulse } from '../../shared/combat.ts';
 import { hmHeight, hmChord, hmSettleWalkable } from '../../shared/heightfield.ts';
 import { NUG_TUMBLE, type PickupKind } from '../../shared/pickups.ts';
-import { GRAVITY } from '../../shared/movement.ts';
 import { inv } from '../../shared/invariants.ts';
 import { simNow } from './simClock.ts';
+import { tumbleRun } from '../../shared/tumble.ts';
 
 const PICKUP_R = 2.2;   // planar grab radius, same feel as flag pickup
 const TOKEN_R = 3.8;    // headhunt tokens reach further - scooping a
                         // scattered pile at ski speed is the mode's loop
 const PICKUP_TTL_S = 60; // dropped loot decays - no infinite accumulation
 const MAX_PICKUPS = 64;  // cap so a ball-farm can't flood the room
-const NUG_FRICTION = NUG_TUMBLE.friction;
 
 type GrabSeg = { pl: PlayerState; ax: number; ay: number; az: number; abx: number; aby: number; abz: number; len2: number; mx: number; my: number; mz: number; half: number; radMul: number };
 
@@ -141,59 +140,33 @@ export class RoomPickups {
     this.room.broadcast(verbPayload(WORLD_MODEL.pickup!, 'gone', 'id', id, { by }) as ServerMessage);
   }
 
-  /** Settle verdict + rest-spot resync - one edge puts every client on the
-   *  new truth (the drawn chord, not the smooth field). The check runs per
-   *  tumble step; only contact (pos clamped to gy) may end the hop. */
-  private settleAndResync(p: PickupEnt, gy: number): void {
-    if (p.pos.y <= gy && Math.abs(p.vel.x) < NUG_TUMBLE.settle && Math.abs(p.vel.z) < NUG_TUMBLE.settle && Math.abs(p.vel.y) < NUG_TUMBLE.settle) {
-      p.vel.z = 0;
-      p.vel.y = p.vel.z;
-      p.vel.x = p.vel.y;
-      p.tacc = 0; // client mirror zeroes its acc on settle too
-      this.settleReachable(p);
-      // The rest spot is what every client draws - under the drawn
-      // surface is the nugget-burial class, not a cosmetic offset.
-      const dg = this.room.field
-        ? Math.max(hmHeight(this.room.field, p.pos.x, p.pos.z), hmChord(this.room.field, p.pos.x, p.pos.z))
-        : Number.NaN;
-      inv('pickup-below-ground', !Number.isFinite(dg) || p.pos.y >= dg - 0.5,
-        { id: p.id, y: Number(p.pos.y.toFixed(1)) });
-      // Resting spot is the new truth - one edge resyncs every client.
-      this.room.broadcast(spawnPayload(WORLD_MODEL.pickup!, p.id, 'id', { pos: Object.assign({}, p.pos), kind: p.kind, val: p.val, vel: Object.assign({}, p.vel) }) as ServerMessage);
-    }
+  /** Rest-spot resync - the shared tumble sim owns the settle verdict and
+   *  the zeroing; this is the server-only tail: slide the rest onto a
+   *  climbable grade, invariant-check the burial class, and broadcast
+   *  the one edge that puts every client on the new truth. */
+  private settleAndResync(p: PickupEnt): void {
+    this.settleReachable(p);
+    // The rest spot is what every client draws - under the drawn
+    // surface is the nugget-burial class, not a cosmetic offset.
+    const dg = this.room.field
+      ? Math.max(hmHeight(this.room.field, p.pos.x, p.pos.z), hmChord(this.room.field, p.pos.x, p.pos.z))
+      : Number.NaN;
+    inv('pickup-below-ground', !Number.isFinite(dg) || p.pos.y >= dg - 0.5,
+      { id: p.id, y: Number(p.pos.y.toFixed(1)) });
+    // Resting spot is the new truth - one edge resyncs every client.
+    this.room.broadcast(spawnPayload(WORLD_MODEL.pickup!, p.id, 'id', { pos: Object.assign({}, p.pos), kind: p.kind, val: p.val, vel: Object.assign({}, p.vel) }) as ServerMessage);
   }
 
   private stepTumble(p: PickupEnt, dt: number): void {
-      if (p.vel.x !== 0 || p.vel.z !== 0 || p.vel.y !== 0) {
-        // Fixed 50ms cells - the client mirror (Nugget.serverTumble)
-        // steps the same grid, so friction bleed composes identically.
-        // Stepping raw tick dt made the bleed partition-sensitive and
-        // rests diverged meters under jitter (the nugrest snaps).
-        p.tacc += dt;
-        while (p.tacc >= 0.05 && (p.vel.x !== 0 || p.vel.z !== 0 || p.vel.y !== 0)) {
-          p.tacc -= 0.05;
-          const step = 0.05;
-          const bleed = Math.max(0, 1 - NUG_FRICTION * step);
-          p.pos.x += p.vel.x * step; p.pos.z += p.vel.z * step;
-          p.pos.y += p.vel.y * step; p.vel.y += GRAVITY * step; // world gravity - no soft loose-object fork
-          // Ground truth is the drawn chord, not the smooth field - on
-          // convex ground the flat triangles dip below the bilinear patch,
-          // so a field-rested gem hangs visibly midair (JP's report).
-          const gy = this.room.field ? Math.max(hmHeight(this.room.field, p.pos.x, p.pos.z), hmChord(this.room.field, p.pos.x, p.pos.z)) + NUG_TUMBLE.groundLift : p.pos.y;
-          if (p.pos.y < gy) {
-            p.pos.y = gy;
-            // Bounce, not stick: a falling gem hops (vy reflects), only a
-            // near-rest contact actually grounds it. Bleed stays off vy - 
-            // a vertical airbrake is what made drops read floaty.
-            p.vel.y = p.vel.y < -NUG_TUMBLE.settle ? -p.vel.y * NUG_TUMBLE.restitution : 0;
-          }
-          p.vel.x *= bleed; p.vel.z *= bleed;
-          // Settle is a GROUND verdict: a slow hop apex also reads
-          // all-axes-quiet mid-flight, and freezing there is the
-          // hover-gem bug - only contact (pos clamped to gy) may end it.
-          this.settleAndResync(p, gy);
-        }
-      }
+    // The integrator is shared/tumble.ts - the client replica consumes
+    // the same loop, so a fix lands once instead of twice (C5 mirror
+    // pilot). Ground truth is the drawn chord, not the smooth field - on
+    // convex ground the flat triangles dip below the bilinear patch, so
+    // a field-rested gem hangs visibly midair (JP's report).
+    const f = this.room.field;
+    tumbleRun(p, dt,
+      (x, z): number => f ? Math.max(hmHeight(f, x, z), hmChord(f, x, z)) : p.pos.y,
+      (): void => { this.settleAndResync(p); });
   }
 
 
