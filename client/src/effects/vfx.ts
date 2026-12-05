@@ -252,9 +252,14 @@ export class QuarksTrail {
   // pos += vel*dt, which interp-driven/shadowed hosts don't honor, and a
   // stale vel left the lead short - the head-gap on remote shells.
   private _sx = Number.NaN; private _sy = 0; private _sz = 0;
+  // Birth anchor for the trailHoldM gate - the hold is spatial (meters of
+  // travel from birth), never seconds: a time hold scales with speed and
+  // leaves 40 bare meters on a 400m/s railgun slug.
+  private _bx = 0; private _by = 0; private _bz = 0;
 
   constructor(private host: QuarksTrailHost) {
     const {config} = host;
+    this._bx = host.pos.x; this._by = host.pos.y; this._bz = host.pos.z;
     if (!vfxReady()) {trailStats.noBatcher += 1; return; }
     if (config.trailParticlesPerUnit <= 0) {trailStats.noRate += 1; return; }
     this.key = trailKey(config);
@@ -437,11 +442,13 @@ this.segCount += 1;
     // sim ticks, so legit motion never reaches it; the old quarter-second
     // budget let 30-80m jumps cash as one sky-crossing dotted line.
     const em = this.ps.emitter;
-    // trailDelay hold + the particle-trails kill switch share one shape:
+    // trailHoldM hold + the particle-trails kill switch share one shape:
     // keep the emitter anchored + resynced (a parked emitter accumulates
     // deposit distance and paints a streak when emission resumes) but
     // deposit nothing while either gate is closed.
-    if (this.host.age() < (config.trailDelay ?? 0) || !settings.get('fps-ptrails')) {
+    const holdM = config.trailHoldM ?? 0;
+    const hx = pos.x - this._bx, hy = pos.y - this._by, hz = pos.z - this._bz;
+    if (hx * hx + hy * hy + hz * hz < holdM * holdM || !settings.get('fps-ptrails')) {
       em.position.copy(pos);
       resyncEmission(this.ps, em);
       return;

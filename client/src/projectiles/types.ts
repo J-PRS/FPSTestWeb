@@ -38,9 +38,13 @@ export interface ProjectileConfig {
    *  up close, full tail far out). Same contract as meshRampInDuration. */
   trailLifeRampDuration?: number;
   trailLifeStartScale?: number; // default 0.25
-  /** Emission hold-off - no droplets before this many flight seconds.
-   *  The emitter stays anchored meanwhile so resume doesn't streak. */
-  trailDelay?: number;
+  /** Emission hold-off - no droplets before the shell has traveled this
+   *  many meters from its birth point. SPATIAL, never seconds: the hold
+   *  exists to keep the trail out of the muzzle/camera near zone, and a
+   *  time hold scales with speed (0.1s = 40m of bare flight on a 400m/s
+   *  railgun slug). The emitter stays anchored meanwhile so resume
+   *  doesn't streak. */
+  trailHoldM?: number;
   meshColor: number;
   meshType: string;
   /** Lit body material (Phong + specular) instead of the flat unlit
