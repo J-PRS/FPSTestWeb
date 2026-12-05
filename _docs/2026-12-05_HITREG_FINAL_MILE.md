@@ -170,3 +170,29 @@ nonce. This is the per-shell attribution design already sketched above, promoted
 the top of the queue. Interim mitigation candidate: decay uplinkBias toward
 pong-transit truth faster when few clean samples feed (or reset on client version
 change), plus cap bias at a physically-plausible bound (say 150ms).
+
+## IMPLEMENTATION SPEC - timestamped paint verification (execute next, exact steps)
+
+Wire: client painted report (the drawn-ghost claim - see server_bun/src/RoomProjectiles.ts
+"Late drawn-ghost report" ~line 634 and client ghostClaim.ts) gains `paintAt` = server-clock
+ms (client stamps nm().serverNowMs() at the moment of the painted sweep in projCollide.ts
+noteGhostClaim call sites) and `shot` = the shell's shotId nonce (kills cross-shell
+attribution too - one paint can no longer cash other in-flight shells).
+
+Server verification rewrite in projContact.ts bodyTry: when a drawn report carries
+paintAt + shot matching this shell's pull/shotId, compute the shell's position AT
+PAINT TIME ballistically from the birth record (birthPos/birthVel/age math - pure
+gravity integration, no dependence on birthLagMs accuracy), and the victim position
+rewound to paint time. pd is measured between those two time-aligned states.
+Tolerance stays 2m flat. Reports without paintAt (old clients) fall back to current
+behavior. This makes verification independent of: uplink bias convergence, resend
+queueing, clock oscillation, floor heuristics - the entire srvAge-collapse family.
+
+Client work: ghostClaim.ts noteGhostClaim already records at=performance.now() -
+add serverNowMs stamp + the shell's shotId (available at the sweep site - the
+projectile being swept has the shooter's shotId). Wire it through the report send.
+
+Tests: drawnGhost.test.ts gains: paint-time verification pays a hit even when birth
+aging is wrong by 200ms (simulate lag collapse) - the exact prod failure class.
+
+DEPLOY order: server first (tolerant of missing paintAt), then client.
