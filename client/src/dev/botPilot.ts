@@ -108,7 +108,14 @@ export function startBotPilot(deps: PilotDeps): () => void {
     const enemies: { id: string; pos: { x: number; y: number; z: number }; vel: { x: number; y: number; z: number }; alive: boolean; aimY: number; hpFrac: number }[] = [];
     for (const [id, rec] of nm.getPlayers()) {
       if (world.localTeam && rec.team && rec.team === world.localTeam) {continue;}
-      enemies.push({ id, pos: rec.position, vel: rec.velocity, alive: !rec.isDead, aimY: -0.7, hpFrac: (rec.health ?? 100) / 200 });
+      // Aim where a HUMAN aims: the rendered mesh, not the wire record.
+      // The wire position runs ahead of the interp'd render by the view
+      // lag - leading from it sends every bolt in front of the drawn
+      // body at real latency, and the paint lane (which sweeps the
+      // rendered ghost) can never fire. Measurement truth requires the
+      // pilot's aim to share the human's reference frame.
+      const rp = world.remotePlayers.get(id);
+      enemies.push({ id, pos: rp ? rp.position : rec.position, vel: rec.velocity, alive: !rec.isDead, aimY: -0.7, hpFrac: (rec.health ?? 100) / 200 });
     }
     // Nearest loose token as the pickup read - headhunt brains chase it.
     let pickup: { x: number; y: number; z: number } | null = null;
