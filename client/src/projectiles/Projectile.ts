@@ -21,6 +21,7 @@ import { tickRemote } from './projRemote.js';
 import type { ColliderIndex } from '../../../shared/solidWorld.js';
 import type { StructureCollider } from '../../../shared/ballSim.js';
 import { ProjCollide } from './projCollide.js';
+import { EmberWake } from './wakeEmbers.js';
 import { waterDomeDrag, type WaterDome } from '../../../shared/deployItems.js';
 import { ballGhostPos } from './sweep.js';
 import { ProjStuck } from './projStuck.js';
@@ -320,6 +321,9 @@ export class Projectile {
   // children - the shell mesh is instanced and can't carry them.
   private dbgCore: THREE.Mesh | null = null;
   private dbgWake: THREE.Mesh | null = null;
+  // Ember collider shell (wakeEmbers configs) - scene-level like the
+  // debug shells: the ball mesh is instanced and can't carry children.
+  private embers: EmberWake | null = null;
   private projectileRemoved = false;
   /** Death-fade clock (-1 = alive/embedded) + the scale captured at
    *  explode() so the shrink starts from the drawn size, not a re-derivation. */
@@ -367,6 +371,7 @@ export class Projectile {
     // Q2 coil rides the same ribbons list: the driver push()es it the
     // frame travel once, and it internally re-samples onto its helix.
     if (config.railSpiral) {this.ribbons.push(new RailSpiral(scene, config));}
+    if (config.wakeEmbers) {this.embers = new EmberWake(scene);}
     this.initDriver();
   }
 
@@ -804,6 +809,12 @@ export class Projectile {
         shadows.set(this, Projectile._renderPos, r * 1.6, 0.4);
       }
     }
+    // Ember collider shell tracks hitRadius exactly - including the
+    // death-fade shrink, so the read never lies about the live envelope.
+    if (this.embers) {
+      const fadeK = this.deadAge >= 0 ? Math.max(1 - this.deadAge / DEATH_FADE_S, 0) : 1;
+      this.embers.update(this.lastDt, Projectile._renderPos, this.hitRadius, fadeK);
+    }
     // F1 is a runtime toggle - create lazily (shells predating the key
     // still show), hide when it's off, spawn nothing in normal play.
     if (urlParams.debug) {
@@ -842,6 +853,8 @@ export class Projectile {
     for (const m of [this.dbgCore, this.dbgWake]) {
       if (m) {this.scene.remove(m); m.geometry.dispose(); (m.material as THREE.Material).dispose();}
     }
+    this.embers?.dispose(this.scene);
+    this.embers = null;
     this.projectileRemoved = true;
   }
 

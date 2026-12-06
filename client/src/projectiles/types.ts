@@ -86,6 +86,9 @@ export interface ProjectileConfig {
    *  crumble. The blast still runs the standard splash sphere; this only
    *  swaps the dome presentation for debris. */
   crumbles?: boolean;
+  /** Ember shell parked exactly on the live hitRadius (icosphere corners) -
+   *  the collider's real-time size reads in play, not just in F1 debug. */
+  wakeEmbers?: boolean;
   /** Ball shells that still detonate (cannon/gonne/basilisk): burst the
    *  shell into BallDebris shards ALONGSIDE the normal blast dome - the
    *  dome sells the charge, the shards sell the ball coming apart. */

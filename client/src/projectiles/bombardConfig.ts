@@ -26,6 +26,7 @@ export const BOMBARD_CONFIG: ProjectileConfig = {
   aoeDamage: WEAPONS[35].aoeDamage,
   aoeRadius: WEAPONS[35].aoeRadius,
   crumbles: true,    // the ball bursts into rock shards instead of a dome
+  wakeEmbers: true,   // see the proxy grow - the collider read IS the weapon skill
   vfx: 'kinetic',
   damageColor: '#ffcc88',
   // No trail - same contract as the cannonball: the joke IS the giant ball.
