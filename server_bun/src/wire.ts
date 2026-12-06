@@ -22,6 +22,7 @@ import {
   optClaimSeq,
 } from './validation.ts';
 import type { ClientMessage } from './types.ts';
+import { logger } from './logger.ts';
 import type { MessageHandler } from './MessageHandler.ts';
 import { DEPLOY_KINDS, type DeployKind } from '../../shared/deployables.ts';
 import { isPerkId } from '../../shared/perks.ts';
@@ -553,7 +554,10 @@ export const WIRE: { [K in ClientMessage['type']]?: WireEntry<K> } = {
       // Instagib rooms have no class pick - a banked swap would respawn
       // the seat into a tier the modifier doesn't allow. igun derives
       // the chassis from the rung weapon, so picks are dead there too.
-      if (p && m.armorClass in CLASS_STATS && h.roomInfo.mods?.().instagib !== true && h.roomInfo.mods?.().igun !== true) {p.pendingClass = m.armorClass as ArmorClass;}
+      if (p && m.armorClass in CLASS_STATS && h.roomInfo.mods?.().instagib !== true && h.roomInfo.mods?.().igun !== true) {
+        p.pendingClass = m.armorClass as ArmorClass;
+        logger.warn('classUpdate banked', { id, pick: m.armorClass, seat: p.armorClass, dead: p.isDead });
+      }
     },
   },
 

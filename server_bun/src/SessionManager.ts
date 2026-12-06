@@ -588,6 +588,7 @@ this.d.ops.joins += 1;
     // perkUpdate/skill claims like any other room.
     const insta = room.mods.instagib === true;
     const { perk, armor } = joinLoadout(room, handshake, insta);
+    logger.warn('seat classed', { id: playerId, armor, claimed: typeof handshake.armorClass === 'string' ? handshake.armorClass : undefined, igun: room.mods.igun === true, insta });
     const joinedPlayer = room.players.addPlayer(playerId, room.nextHumanTeam(), perk, armor);
     // The seat replaces a bot's ONLY when the join grew the big side  - 
     // a human landing on the short side already balanced the room, and

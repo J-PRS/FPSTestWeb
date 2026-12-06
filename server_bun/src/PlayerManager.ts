@@ -1,5 +1,6 @@
 import type { PlayerState, Vec3, Rotation, GameStatePlayer } from './types.ts';
 import { CONFIG } from './config.ts';
+import { logger } from './logger.ts';
 import { STATUS } from '../../shared/status.ts';
 import { perkMods, effectiveResist } from '../../shared/perks.ts';
 import { CLASS_STATS } from '../../shared/botClasses.ts';
@@ -436,6 +437,7 @@ target.deaths += 1;
     // mid-life.
     if (player.pendingClass && player.pendingClass !== player.armorClass) {
       const cls = player.pendingClass;
+      logger.warn('respawn class swap', { id: playerId, from: player.armorClass, to: cls });
       player.armorClass = cls;
       player.maxHealth = CONFIG.playerMaxHealth + perkMods(player.perk).maxHealth + CLASS_STATS[cls].maxHealth;
     }
