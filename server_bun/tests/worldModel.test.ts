@@ -223,7 +223,7 @@ describe('world model <-> protocol conformance', () => {
       .toEqual(new Set([
         'internalId', 'name', 'position', 'rotation', 'velocity', 'isDead',
         'health', 'ping', 'ski', 'jet', 'status', 'team', 'transport', 'armorClass', 'sheep', 'held',
-        'weapon', 'stale',
+        'weapon', 'stale', 'kills', 'deaths',
       ]));
   });
 
@@ -276,7 +276,11 @@ describe('world model <-> protocol conformance', () => {
     const keys = new Set([...body.matchAll(/^  (\w+)\??:/gm)].map((m) => m[1]));
     // 'id' keys the replica; 'posAt' is client-local metadata (drift
     // diagnostics stamp it locally - never off the wire, by design).
-    const declared = new Set(['id', 'posAt', ...declaredFieldNames(WORLD_MODEL.player!, 'spawnFields', 'updateFields', 'rosterFields')]);
+    // kills/deaths land in the scoreboard tally maps (world.killCounts/
+    // deathCounts), not the positional replica - wire-writable but not
+    // replica keys, like id/posAt inverted.
+    const declared = new Set(['id', 'posAt', ...declaredFieldNames(WORLD_MODEL.player!, 'spawnFields', 'updateFields', 'rosterFields')
+      .filter((f): boolean => f !== 'kills' && f !== 'deaths')]);
     expect(keys).toEqual(declared);
   });
 });

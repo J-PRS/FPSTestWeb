@@ -554,6 +554,10 @@ export const WORLD_MODEL: Record<string, WorldKindDecl> = {
       // Server-known current weapon (bot loadout / last simmed spawn) -
       // lets a remote draw a real gun before any shot edge reveals it.
       { name: 'weapon', wire: 'num', channel: 'edge', absent: null },
+      // Cumulative tally seed for mid-match joiners - the scoreboard
+      // otherwise builds from witnessed kill edges only and reads 0.
+      { name: 'kills', wire: 'num', channel: 'edge', absent: null },
+      { name: 'deaths', wire: 'num', channel: 'edge', absent: null },
       { name: 'stale', wire: 'bool', channel: 'edge', absent: null },
     ],
   },
