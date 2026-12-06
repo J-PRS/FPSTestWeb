@@ -650,7 +650,13 @@ export class NetworkManager {
     // respawn/throwFlag/switchRoom are deliberately NOT here - a queued
     // suicide or room-hop firing seconds later on the next connect is
     // worse than losing the intent.
-    'chat', 'deploy', 'classUpdate', 'perkUpdate', 'resync', 'snapshotRequest',
+    // reload IS queueable unlike most combat intents: a reload dropped
+    // in a lane flap never reaches the server, whose pool then sits dry
+    // with no reload running - the client's post-reload shots reject
+    // 'ammo dry'/'reloading' until the auto-start fallback limps in a
+    // full reload cycle late. Reload is idempotent server-side, so a
+    // queued late arrival can't double-start anything harmful.
+    'chat', 'deploy', 'classUpdate', 'perkUpdate', 'resync', 'snapshotRequest', 'reload',
   ]);
   private pendingCmds: ClientMessage[] = [];
   private static readonly MAX_PENDING_CMDS = 16;
