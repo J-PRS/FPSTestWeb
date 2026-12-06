@@ -224,3 +224,81 @@ already in the dump: success = wiregap max collapses toward victim-speed x 100ms
 - SnapNet, "Netcode Architectures Part 3: Snapshot Interpolation" (dual time streams)
 - Gabriel Gambetta, "Client-Server Game Networking: Lag Compensation"
 - Anabatic forensic data: server_bun/logs/server.log, Alt+Q dumps 2026-12-06
+
+
+---
+
+## 9. Projectile-specific prior art (added round 2)
+
+JP's instinct was right - this HAS been done before, and one game documented it completely.
+
+### 9.1 ARMAJET - the direct template (Nicola Geretti, "Netcode Series Part 4: Projectiles", 2021)
+
+A competitive multiplayer game where projectiles are the entire game and must hit where
+you expect them to. Their model:
+
+- Projectile net state is tiny and spawn-only: instigator, weapon, firing time, position,
+  direction+power (<20 bytes once per projectile). No continuous position updates -
+  projectiles are fully deterministic, so every endpoint resimulates them from birth.
+- **Per-tick rewind world**: "During each projectile simulation tick, all entities are
+  rewound to a certain amount of time, the projectiles are moved, collision logic is run,
+  and all entities are then placed back where they were." Every sim tick, not once at impact:
+
+  `rewindTime = inputQueueDelay + interpolationBackTime + clientLatency - clientFiringDelay`
+
+  The projectile flies through a CONSISTENTLY time-shifted world for its whole life -
+  victim positions at every step match what the shooter was seeing when the shell
+  passes them. This is the exact consistent-time evaluation property our design needs.
+- **clientFiringDelay**: under high latency the client artificially delays its local
+  firing prediction - trading shooter's responsiveness for fairness. The higher the
+  client delay, the less server rewind is needed. A deliberate knob we don't currently use.
+- `rewindTime` is hard-capped so high-latency players can't hit enemies with a large
+  time advantage. Same role as our link-scaled cap.
+- They accept the "hit behind the corner" victim-side paradox as the price, exactly
+  matching JP's EVER-EVER rule priority ordering.
+
+### 9.2 Overwatch - everything predicted, rewind volume culling (GDC 2017, Timothy Ford)
+
+- "The majority of our weapons are not hitscan" - favor-the-shooter applies to projectiles.
+- Client predicts EVERYTHING by default including Pharah rockets - opt-out, not opt-in.
+  Mispredicted rockets occasionally vanish visually; accepted as worth it.
+- Server rewind is cost-culled: each entity maintains a conservative bounding volume of
+  its last ~0.5s of movement; only volumes intersecting the shot path get rewound.
+  Rewind is orthogonal to damage - doors, payloads, platforms rewind too (blocking geometry).
+- **220ms RTT fairness cutoff**: above it, hit impact prediction is disabled entirely and
+  the system falls back to extrapolation rather than rewinding victims a quarter second
+  into the past. A deliberate fairness clamp at the extreme end.
+- Deterministic fixed-step sim (16ms command frames) shared by client and server is what
+  makes projectile prediction viable at all - same foundation Anabatic already has.
+- Time dilation under packet loss: client speeds up its sim slightly (16ms -> 15.2ms) to
+  pour extra inputs into the pipe when the server starves, then dilates back.
+
+### 9.3 What this validates and what it adds to our plan
+
+Validates:
+- Per-tick consistent-time evaluation is THE established answer for projectiles -
+  not exotic. ARMAJET shipped exactly what section 5.3 describes.
+- Our instinct to predict shells client-side matches Overwatch's default-to-predict.
+- Caps and victim-side paradox acceptance match both references.
+
+New items worth adopting:
+- **rewind-per-tick, not per-hit-test**: our current design rewinds victims when the
+  contact test runs, using lag terms measured at fire time. The ARMAJET model rewinds
+  the world the same fixed amount EVERY tick - simpler, and consistent by construction.
+  The rewind depth becomes a per-shooter constant for the shell's lifetime instead of a
+  per-event computation.
+- **clientFiringDelay as a fairness knob** for genuinely high-latency players: instead of
+  ever deepening rewind past a cap, delay the shooter's local fire visual. We currently
+  cap rewind but don't shift any burden to the shooter - on bad links this is the
+  difference between "impossible hit rejected" (violates EVER-EVER) and "hit still pays
+  but the shooter experienced a small fire delay" (preserves it).
+- **Rewind volume culling** (Overwatch): performance shape for per-tick rewinds -
+  only entities whose 0.5s bounding volume intersects the shell's path get rewound.
+  Relevant if per-tick rewind ever shows in tick profiles.
+
+### 9.4 Sources added
+
+- Nicola Geretti, "Netcode Series Part 4: Projectiles (Lag Compensation and Prediction)", Medium 2021
+- Timothy Ford (Blizzard), "Overwatch Gameplay Architecture and Netcode", GDC 2017
+- Edgegap, "Game Backend Deep Dive - Overwatch 2016 netcode architecture"
+- Overwatch forums, community documentation of favor-the-shooter rewind mechanics
