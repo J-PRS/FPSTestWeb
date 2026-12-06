@@ -346,7 +346,7 @@ export class CombatHandler {
    * the 20-110m bind-splice class). Both the rewind and the fast-forward
    * must read THIS one number or the shell is born aging the wrong
    * epoch. Counters decompose every collapse by cause. */
-  private lagWindowMs(playerId: string, msg: { fireAt?: number }): number {
+  private lagWindowMs(playerId: string, msg: { fireAt?: number; shotId?: string; weaponType?: number }): number {
     if (typeof msg.fireAt !== 'number') {return 0;}
     const raw = wallNow() - msg.fireAt;
     const bias = this.deps.uplinkBiasOf?.(playerId);
@@ -946,12 +946,27 @@ w.n += 1;
    *  racing the intent's transit. The transit is server-measured
    *  (pong/claim channels), never claim-declared, so the backdate
    *  isn't a cheat lever - capped at half the reload for sanity. */
-  reload(playerId: string, weaponType: number | undefined): void {
+  reload(playerId: string, weaponType: number | undefined, fireAt?: number): void {
     const player = this.playerManager.getPlayer(playerId);
     if (!player || player.isDead || weaponType === undefined) { this.hb('drop.reload'); return; }
     const totalS = magReloadS(weaponType);
     if (totalS <= 0) { this.hb('drop.reload'); return; }
-    const backdateS = Math.min((this.deps.transitOf?.(playerId) ?? 0) / 1000, totalS / 2);
+    let backMs = this.deps.transitOf?.(playerId) ?? 0;
+    // Per-claim age when stamped: a resend-lane reload arrives tens of ms
+    // behind the transit EMA (1% loss links measure 40-100ms gaps), and the
+    // client started its own reload at trigger time - the EMA-only backdate
+    // finished the server mag late and rejected the first post-reload pull
+    // (JP's GL reloading rejects, 2026-12-06). The stamp is bias-stripped
+    // and bounded exactly like the shot window, so forging it needs the
+    // pong channel poisoned first and buys at most the cap either way.
+    if (fireAt !== undefined) {
+      const bias = this.deps.uplinkBiasOf?.(playerId) ?? 0;
+      const tvar = this.deps.transitVarOf?.(playerId) ?? 0;
+      const claimAge = wallNow() - (fireAt + bias);
+      const bound = Math.max(backMs + 3 * tvar + 60, 100);
+      if (claimAge > backMs) {backMs = Math.min(claimAge, bound);}
+    }
+    const backdateS = Math.min(backMs / 1000, totalS / 2);
     if (startReload(player.ammoPool, weaponType, wallNow() / 1000 - backdateS)) { this.hb('reload'); }
   }
 

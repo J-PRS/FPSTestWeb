@@ -1492,7 +1492,7 @@ this.sendDrops += 1;
    *  heals any skew. */
   sendReload(weaponType: number): void {
     if (!this.connected) {return;}
-    this.send({ type: 'reload', weaponType });
+    this.send({ type: 'reload', weaponType, fireAt: this.serverNowMs() });
   }
 
   /** Post-resync claim mute - see sendResync. */

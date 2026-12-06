@@ -162,7 +162,7 @@ export type ClientMessage =
   // Magazine reload intent (reloadMult rows): the server stamps its own
   // pool cell at arrival minus measured uplink transit, so a forged or
   // lost intent only costs the sender - validation is the shot gate.
-  | { type: 'reload'; weaponType: number }
+  | { type: 'reload'; weaponType: number; fireAt?: number }
   // tickNack: client lost a tick-frame burst - asks the room to run a
   // full-record window so masked-field baselines reseed in ~1s instead
   // of waiting out the staggered-full cadence. Payload-free: gap size is

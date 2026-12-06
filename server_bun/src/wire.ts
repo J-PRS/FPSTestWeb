@@ -483,9 +483,10 @@ export const WIRE: { [K in ClientMessage['type']]?: WireEntry<K> } = {
       if (!Number.isInteger(w) || !((w as number) in WEAPONS)) {
         return { success: false, error: 'weaponType must be a WeaponType' };
       }
-      return { success: true, data: { type: 'reload', weaponType: w as number } };
+      const fireAt = typeof obj.fireAt === 'number' && Number.isFinite(obj.fireAt) ? obj.fireAt as number : undefined;
+      return { success: true, data: { type: 'reload', weaponType: w as number, fireAt } };
     },
-    handle: (h, id, m): void => h.combat.reload(id, m.weaponType),
+    handle: (h, id, m): void => h.combat.reload(id, m.weaponType, (m as { fireAt?: number }).fireAt),
   },
 
   snapshotRequest: {
