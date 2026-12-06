@@ -103,6 +103,17 @@ export function noteWysiwygHit(center: number, edge: number, victim: string, wt?
   if (wysiwygHits.length > 40) {wysiwygHits.shift();}
 }
 
+// What JP actually sees, measured at the moment each server-confirmed hit
+// lands: how far the victim's RENDERED model trails its wire truth. This
+// is the visual-discrepancy channel - a hit that pays while the victim
+// model sits meters from where the server tested it reads as "clearly
+// missing yet hitting" no matter how correct the rewind math is.
+export const wireHitGaps: { gap: number; spd: number; victim: string; predicted: boolean }[] = [];
+export function noteWireHitGap(gap: number, spd: number, victim: string, predicted: boolean): void {
+  wireHitGaps.push({ gap: Number(gap.toFixed(2)), spd: Number(spd.toFixed(1)), victim, predicted });
+  if (wireHitGaps.length > 40) {wireHitGaps.shift();}
+}
+
 export function expectDamageEcho(victim: string, dmg: number, o: { wt?: number; shotId?: string | null;
   at?: { x: number; y: number; z: number }; vWire?: { x: number; y: number; z: number }; vSpd?: number } = {}): void {
   const { wt, shotId, at, vWire, vSpd } = o;
@@ -559,6 +570,13 @@ export function parityLines(): string[] {
     const over2 = edges.filter(e => e > 2).length;
     const worst = [...wysiwygHits].sort((a, b) => b.edge - a.edge).slice(0, 5);
     lines.push(`  wysiwyg: n=${wysiwygHits.length} edgeAvg=${(edges.reduce((a, b) => a + b, 0) / edges.length).toFixed(2)}m >1m=${over1} >2m=${over2} worst=${worst.map(w => `${w.edge}m w${w.wt ?? '?'}`).join(' ')} (edge>0 = visual gap at payment)`);
+  }
+  if (wireHitGaps.length > 0) {
+    const gs = wireHitGaps.map(g => g.gap);
+    const gAvg = gs.reduce((a, b) => a + b, 0) / gs.length;
+    const gOver2 = gs.filter(g => g > 2).length;
+    const gWorst = [...wireHitGaps].sort((a, b) => b.gap - a.gap).slice(0, 5);
+    lines.push(`  wiregap: n=${wireHitGaps.length} avg=${gAvg.toFixed(2)}m max=${Math.max(...gs).toFixed(2)}m >2m=${gOver2} worst=${gWorst.map(w => `${w.gap}m@${w.spd}m/s${w.predicted ? '' : ' UNPRED'}`).join(' ')} (model-vs-truth at hit moment)`);
   }
   if ((parityProbes.bindSplices ?? 0) > 0) {
     const avg = ((parityProbes.bindSpliceSum ?? 0) / (parityProbes.bindSplices ?? 1)).toFixed(1);

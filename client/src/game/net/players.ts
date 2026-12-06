@@ -12,7 +12,7 @@ import { weaponDef } from '../../weapons.js';
 import { onPlayerKill } from './playerKill.js';
 import { noteLocalSnap } from '../gameLoop.js';
 import { initNetProbe, bindStats, attachScene, corr as probeCorr, corrGhost } from '../../debug/netProbe.js';
-import { parityMiss, kbEchoHorizon, kbStampDeadline } from '../parity.js';
+import { parityMiss, kbEchoHorizon, kbStampDeadline, noteWireHitGap } from '../parity.js';
 import { recCorrection } from '../../core/telemetry.js';
 import { lastWeaponByPlayer, clipMetaForShot } from './projectiles.js';
 import { shotScore, computeAccuracy } from '../../projectiles/index.js';
@@ -195,6 +195,15 @@ function handleWireHit(ctx: NetCtx, shooterId: string, targetId: string, damage:
   // and tell us nothing, so only hits we dealt print.
   if (shooterId === nm().getLocalPlayerId()) {
     logger.info(`Remote player ${targetId} hit for ${damage} damage by ${shooterId} (health: ${health})`);
+    // The WYSIWYG channel JP reads: how far the victim's rendered model
+    // sat from its wire truth at the exact moment this hit confirmed.
+    // A hit paying into a victim whose MODEL trails meters behind reads
+    // as a clear miss on screen no matter how correct the rewind is.
+    const vic = deps.world.remotePlayers.get(targetId);
+    if (vic) {
+      const gap = Math.hypot(vic.pos.x - vic.wirePosition.x, vic.pos.y - vic.wirePosition.y, vic.pos.z - vic.wirePosition.z);
+      noteWireHitGap(gap, vic.velocity.length(), targetId, predicted === true);
+    }
     confirmLocalHit(ctx, targetId, damage, predicted);
     wireHitClipFallback(ctx, opts?.shotId);
   }
