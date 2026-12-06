@@ -87,12 +87,20 @@ gM 3.5-6.8m, enough volume to hit the flood suppressor.
   paint (`projContact.ts` ghostSpot).
 - **clientStats uplink** already carries per-victim `renderLag` records -
   a continuous staleness channel exists and feeds shell birth aging.
+- **paintAt threading VERIFIED complete end-to-end** (2026-12-06 code
+  read, contradicting the earlier "unverified"): client stamps
+  `pt = serverNowMs - elapsedSincePaint` in server clock
+  (`remotes.ts aimGhostFor`); the binary lane truncates to u32 ms and
+  the server re-expands against receive time (`moveClaims.ts noteGhost`
+  modular epoch recovery); `ghostSpot` rewinds the victim to
+  `wallNow - pt` for paint-exact validation and epoch-corrects the
+  anchor by victim motion since paint. The chain has no missing link.
 - **Not yet built**: victim positions embedded in shot claims as the
-  canonical form (the timing-exact version - the doc mentions it only as
-  a parenthetical but sparse-cadence interpolation reintroduces the
-  reconstruction error the layer exists to abolish). The paintAt/shotId
-  threading is partial: client stamps `shot`, the server type has `pt?`,
-  connection unverified.
+  canonical form, and coverage beyond the painted/crosshair victim -
+  the current lane reports one victim at a time (the paint claim or the
+  ray-pick nearest the crosshair). That covers the victim you are about
+  to hit by construction, so the marginal value of all-victim reporting
+  is second-order.
 
 ## 5. Layer 3 state (primitive)
 
@@ -135,9 +143,23 @@ Nothing started.
    independent of the announcer work (controlled). A nondeterministic
    determinism test means a wall-clock leak in the sim; prime suspect is
    the epoch-correction work feeding contact adjudication. Unowned.
-5. **Deployment lag** - prod client predates all of layer 1. The pilot
-   can't produce prod evidence until deployed, and deploying means the
-   verification telemetry should ride along (it is additive only).
+6. **Localhost timebase accounting** - NEW, from server-log forensics:
+   the pong channel's RTT/2 carries the 20Hz tick-drain queue wait
+   (~25ms mean) while per-claim uplink samples carry client batching -
+   the two channels measure different queue compositions, so uplinkBias
+   can converge to a nonzero value even with zero true clock offset
+   (localhost: same machine, same clock). Every lag-window consumer
+   inherits the error uniformly - the prime suspect for the uniform
+   +70ms shell-traj skew (server shells blooming ahead of painted arcs).
+   The floor-inflation artifact is separately measured: raw 63.3 floored
+   to lagMs 91 (+28ms beyond-truth aging) when per-shot samples land
+   below the transit floor. Both need measurement-first treatment, not
+   blind tuning - the asymmetric-risk arguments embedded in the floor
+   design are only valid near the catastrophic-zero extreme.
+5. **Deployment lag** - RESOLVED 2026-12-06 ~22:20 CET: client deployed
+   to prod with the full layer-1 stack (ballistic lead, strict gate,
+   hysteresis, 80% derate, asymmetric slew) plus the wiregap/LEADING
+   telemetry. Prod evidence collection is open.
 
 ## 7. Recommended sequencing from here
 
