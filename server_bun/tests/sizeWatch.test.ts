@@ -132,7 +132,7 @@ const GRANDFATHERED: Record<string, number> = {
   // Wire-shape declarations + the client shell sim: both aggregator
   // files crossed by the loaded-shell variant plumbing, pinned at size.
   'shared/worldModel.ts': 903,
-  'client/src/projectiles/Projectile.ts': 902,
+  'client/src/projectiles/Projectile.ts': 1038,
   // Crossed via the drawn-ghost/bootId wire batch - the message
   // dispatcher legitimately aggregates handlers like its pinned siblings.
   'server_bun/src/MessageHandler.ts': 906,

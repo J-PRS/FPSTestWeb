@@ -89,7 +89,7 @@ export class MatchClock {
       if (this.overtime) { this.end('draw'); return; } // OT window spent
       this.overtime = true;
       this.endsAt = now + 120_000; // OT cap: still tied → draw
-      this.host.broadcast({ type: 'matchNotice', text: 'OVERTIME - next score wins' });
+      this.host.broadcast({ type: 'matchNotice', text: 'OVERTIME - next score wins', ann: 'overtime' });
       return;
     }
     this.end(w);

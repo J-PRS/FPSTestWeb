@@ -449,15 +449,25 @@ export function speakChat(text: string, who?: string): void {
  *  loaded, system TTS pitched low as fallback. Not a speaker's radio:
  *  SAM would read 'double kill' as a bot quoting the board, not the
  *  booth. */
+// The booth never talks over itself: lines chain start-to-end through
+// Web Audio scheduling (sample-accurate, no timers). A burst of events
+// (capture + match end + spree tier) plays as a sequence, not a chord.
+// Past ~4s of backlog the line is dropped - a booth that far behind is
+// narrating the past, and the next event will say something fresher.
+let annChainEndT = 0;
 export function speakAnnounce(text: string, clip?: string): void {
   const bus = audio.uiBus;
   const buf = clip ? audio.sample(clip) : null;
   if (bus && buf) {
-    const src = bus.context.createBufferSource();
-    const g = bus.context.createGain();
+    const ctx = bus.context;
+    const startAt = Math.max(ctx.currentTime, annChainEndT);
+    if (startAt - ctx.currentTime > 4) {return;}
+    const src = ctx.createBufferSource();
+    const g = ctx.createGain();
     src.buffer = buf;
     src.connect(g).connect(bus); // no rate jitter - it's a voice line
-    src.start();
+    src.start(startAt);
+    annChainEndT = startAt + buf.duration + 0.08; // beat of air between lines
     return;
   }
   speakSystem(text, 0.55);

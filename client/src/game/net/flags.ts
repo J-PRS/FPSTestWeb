@@ -10,6 +10,7 @@ import { TEAM_COLORS, type TeamId } from '../../../../shared/teams.js';
 import { mkFlagStand, FLAG_STAND_TOP } from '../../structures/structures.js';
 import { mkFlagMesh } from '../ctfFlags.js';
 import { flagReturnFx } from '../flagFx.js';
+import { speakAnnounce } from '../../core/tts.js';
 
 const _burstPos = new THREE.Vector3();
 
@@ -168,6 +169,14 @@ export function wireFlags(ctx: NetCtx): void {
       return;
     }
     ctfCallout(f, { prev, mine, iAmCarrier, carrierName, frag, log, burst: (s): void => burst(f, s), homeCallout: (): void => homeCallout(f, prev, mine, frag, log, carrierName) });
+    // Booth voice on the transition - the room already gets the center
+    // callout; the line makes a grab audible across the map. Transitions
+    // are rare enough that both sides hearing every event is the UT shape,
+    // not spam.
+    if (f.state === 'carried') {speakAnnounce('FLAG TAKEN', 'announce_flagtaken');}
+    else if (f.state === 'dropped' && prev === 'carried') {speakAnnounce('FLAG DROPPED', 'announce_flagdropped');}
+    else if (f.state === 'home' && prev === 'carried') {speakAnnounce('CAPTURE', 'announce_capflag');}
+    else if (f.state === 'home' && prev === 'dropped') {speakAnnounce('FLAG RETURNED', 'announce_flagreturned');}
   };
   /** Home transition: carried→home = capture, dropped→home = return. */
   const homeCallout = (

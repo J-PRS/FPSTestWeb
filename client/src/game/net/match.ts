@@ -37,6 +37,7 @@ const ANNOUNCE: Record<string, { banner: string; clip?: string }> = {
   unstoppable: { banner: 'UNSTOPPABLE', clip: 'announce_unstoppable' },
   godlike: { banner: 'GODLIKE', clip: 'announce_godlike' },
   wicked_sick: { banner: 'WICKED SICK', clip: 'announce_wickedsick' },
+  overtime: { banner: 'OVERTIME', clip: 'announce_overtime' },
 };
 
 export function wireMatchEvents(ctx: NetCtx): void {
@@ -113,6 +114,7 @@ else if (scores.alpha > scores.bravo) {lead = 'alpha';}
     else {endMsg = iWon ? 'VICTORY' : `${winner} WINS`;}
     deps.fragMessages.show(endMsg);
     sfx.matchHorn(iWon ? 'win' : 'end');
+    speakAnnounce(endMsg, winner === 'draw' ? 'announce_gameover' : iWon ? 'announce_victory' : 'announce_defeat');
     deps.lazyHud().setScoreboardCountdown?.(15);
     pinScoreboard();
   };
@@ -126,6 +128,7 @@ else if (scores.alpha > scores.bravo) {lead = 'alpha';}
     else {endMsg = iWon ? 'VICTORY' : `${winner.toUpperCase()} WINS`;}
     deps.fragMessages.show(endMsg);
     sfx.matchHorn(iWon ? 'win' : 'end');
+    speakAnnounce(endMsg, winner === 'draw' ? 'announce_gameover' : iWon ? 'announce_victory' : 'announce_defeat');
     deps.lazyHud().setScoreboardCountdown?.(15);
     pinScoreboard();
   };
@@ -159,6 +162,7 @@ else if (scores.alpha > scores.bravo) {lead = 'alpha';}
     deps.world.deathCounts.clear();
     chat.add(null, `match start - ${mode || 'arena'}`);
     sfx.matchHorn('start');
+    speakAnnounce('FIGHT', 'announce_fight');
   };
   networkManager.onMatchNotice = (text, meta): HTMLDivElement => {
     // Announced kills get the UT booth treatment: the clip plays for the

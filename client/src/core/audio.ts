@@ -110,6 +110,10 @@ export class AudioEngine {
       'announce_firstblood.ogg', 'announce_precision.ogg', 'announce_eradication.ogg',
       'announce_killshot.ogg', 'announce_killingspree.ogg', 'announce_godlike.ogg',
       'announce_wickedsick.ogg', 'announce_quadkill.ogg', 'announce_multikill.ogg',
+      // Match/flag events - the lines WARLORD never had, generated fill-ins.
+      'announce_victory.ogg', 'announce_defeat.ogg', 'announce_gameover.ogg',
+      'announce_fight.ogg', 'announce_overtime.ogg', 'announce_capflag.ogg',
+      'announce_flagtaken.ogg', 'announce_flagreturned.ogg', 'announce_flagdropped.ogg',
       // Shocklance zap - Laser Construction Kit, "Short bursts" folder.
       // Original filename kept so the source batch stays greppable.
       'UL_Short_burst_118.ogg',
