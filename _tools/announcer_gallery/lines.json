@@ -4,6 +4,7 @@
     { "chord": "double",      "text": "Double kill!" },
     { "chord": "triple",      "text": "Triple kill!" },
     { "chord": "killshot",    "text": "Killing spree!" },
+    { "chord": "killingspree","text": "Killing spree!" },
     { "chord": "rampage",     "text": "Rampage!" },
     { "chord": "dominating",  "text": "Dominating!" },
     { "chord": "unstoppable", "text": "Unstoppable!" },
