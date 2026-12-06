@@ -220,7 +220,28 @@ function bodySweep(cx: Sweep): boolean {
     const cap = classCapsule(target.armorClass);
     const tp = rewindPos(target, back, r.field);
     const pc = { x: gx, y: gy + cap.centerOff, z: gz };
-    const pd = segCapsuleDist(from, p.pos, pc.x, pc.y - cap.half, pc.y + cap.half, pc.z);
+    let pd = segCapsuleDist(from, p.pos, pc.x, pc.y - cap.half, pc.y + cap.half, pc.z);
+    if (speed > 1) {
+      // Victim-in-motion: the shell segment spans a whole tick but a
+      // single frozen capsule quantizes the victim to one instant - a
+      // skier crossing the arc mid-tick reads a multi-meter miss on a
+      // genuine connect (the fast-mover painted-refuse class: pd 3-18m
+      // with every other gate green). Retest against the victim's
+      // position at the SEGMENT-START epoch and keep the closer
+      // distance - endpoint sampling catches every crossing whose dwell
+      // inside the reach outlasts half a tick, all of them under ~40m/s.
+      // The drawn ghost supplies the anchor (DR drift lives at no
+      // rewind epoch) while the rewind supplies the MOTION: drift error
+      // is epoch-independent, so the delta between the two epochs is
+      // honest even when the absolute rewind position isn't.
+      const tp0 = rewindPos(target, back + cx.dt * 1000, r.field);
+      const mx = tp0.x - tp.x, my = tp0.y - tp.y, mz = tp0.z - tp.z;
+      if (mx * mx + my * my + mz * mz > 0.0001) {
+        const pc0 = { x: pc.x + mx, y: pc.y + my, z: pc.z + mz };
+        const pd0 = segCapsuleDist(from, p.pos, pc0.x, pc0.y - cap.half, pc0.y + cap.half, pc0.z);
+        if (pd0 < pd) {pd = pd0;}
+      }
+    }
     // Wake is a target-side promise: grounded players only take true
     // body contact - the graze envelope (reach above bodyRadius)
     // scales with the target's feet-above-terrain, full at
