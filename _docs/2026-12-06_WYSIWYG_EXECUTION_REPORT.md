@@ -3,8 +3,11 @@
 Date: 2026-12-06 (late evening)
 Companion to: `2026-12-06_WYSIWYG_LAYER1_STATE.md` (implementation state,
 written mid-flight), `2026-12-06_WYSIWYG_THREE_LAYER_ARCHITECTURE.md` (design)
-Status: execution wave complete and committed, client live on prod,
-server-side timebase fix committed but NOT yet deployed
+Status: UPDATED 22:44 CET - the shell-side closure (arc-tube
+validation) has now LANDED as `a66904ef`, making this report a
+two-wave document. Everything committed, tree clean. Server still
+runs pre-everything build `9f0deb9c` - the drain-deploy now carries
+the entire validation overhaul at once.
 
 ---
 
@@ -36,6 +39,22 @@ correctly refused, not paint-drift artifacts).
 Provenance: `git log --oneline`, `git show --stat` per commit, 2026-12-06
 ~23:00 CET.
 
+### Wave 2 (22:20-22:44 CET) - the shell-side closure
+
+| Commit | What it closes |
+|---|---|
+| `82060e4f` | Docs: projectile-end WYSIWYG promoted to active frontier. Server-log decomposition: victim positioning measured SOLVED (drawn=1, dR 2.6-4.9 inside slack 8-17); the residual root of BOTH remaining symptom classes (painted hits refused + hits paying far from the visible model) is shell reconstruction - pd (shell-pass distance) reads 2.6-12.1m, the server shell never transits the space where the client shell met the victim. |
+| `ca1e8e1f` | Docs: arc-tube validation sketch - no new protocol needed, the existing paint claim (victim pos + shotId + pt) suffices. Validate the painted victim against the theoretical arc computed from the server's own birth record; pay if within corridor. Cheat surface collapses to a thin tube around the true fire arc - exactly where honest hits live. |
+| `a66904ef` | **Arc-tube closure LANDED** (`projContact.ts` +54/-8): painted victim inside the shell-arc corridor pays even when epoch reconstruction passes wide - the birth-time-shift refuse class retires. A counter measures the class so its real-world frequency is visible in journald. Implementation detail caught in review: `birth.v` is the COMPOSED launch velocity (dir x speed + ownerVel x inherit) - adding owv double-counts the throw; gravity applies per weapon stats, not universally. |
+| `39aede29` | (Adjacent lane, same window) Self-healing model loader: slow watchdog retry replaces terminal give-up - the invisible-for-the-whole-session class retires. Supersedes the 4-attempt budget fix from earlier in the day. |
+
+With wave 2, the WYSIWYG architecture's victim side AND shell side are
+both closed in the report-and-validate style: nothing reconstructed
+blind, everything reported and corridor-validated. What remains of the
+three-layer design is layer 3 proper (link-scaled corridors, statistical
+enforcement) - and the corridors can only be calibrated once prod runs
+the new code.
+
 ## 3. Deployment state at report time
 
 | End | Deployed | Carrying |
@@ -43,11 +62,16 @@ Provenance: `git log --oneline`, `git show --stat` per commit, 2026-12-06
 | Server (play.jprice.app) | build `9f0deb9c`, started 19:34:53 CET (provenance: `curl https://play.jprice.app/health`, `journalctl -u kribes-fleet`) | pre-fix. Does NOT include `ded2d037` (timebase), `3ce44bb3` (observability noise), or the foreign uncommitted-then-committed work after 19:34 |
 | Client (anabatic.gg CDN) | version.txt timestamp within ~140s of report time (provenance: `curl https://anabatic.gg/version.txt` = 1796592667 vs `date +%s` = 1796592806) | actively being deployed during the writing of this report; expected to carry the slew-extraction/invariant commit `01e6dcd5` |
 
-**The server deploy is the critical path.** `ded2d037` is the fix that
-makes every other measurement trustworthy: a poisoned bias inflates lag
-windows, which inflates corridors, which pays hits that should not pay.
-Until prod runs a post-`ded2d037` build, all hit-validation telemetry
-carries the bloom-ahead skew.
+**The server deploy is the critical path, and its cargo keeps growing.**
+As of 22:44 the undeployed queue is: `ded2d037` (timebase - poisoned
+bias inflates windows, corridors, hit payment), `3ce44bb3`
+(observability noise), `a66904ef` (arc-tube closure + its measurement
+counter). One drain-deploy ships the entire validation overhaul at
+once - and the hour after it lands is the first time prod telemetry
+means what the design says it means. Watch in journald: the arc-tube
+pay counter (class frequency), aoe-refuse rate and gM distribution,
+lag-window-inflated (should die with the bias fix), painted slack-paid
+connects (corridor calibration data).
 
 ## 4. Early prod evidence (journald since 20:00 CET)
 
