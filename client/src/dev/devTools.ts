@@ -84,7 +84,7 @@ export async function wireDebugTools(c: DevToolsCtx): Promise<void> {
   // ?autopilot - the shared BotBrain steers the local player through the
   // real input fields, so a soak window plays itself. Same inputs a
   // human holds - prediction + wire intents are unchanged.
-  if (urlParams.has('autopilot')) {
+  if (urlParams.has('autopilot') && !window.__botpilot) {
     const { startBotPilot } = await import('./botPilot.js');
     window.__botpilot = { stop: startBotPilot({ player: c.player, networkManager: c.networkManager, world: c.world, terrain: c.terrain, entities: c.entities }) };
   }

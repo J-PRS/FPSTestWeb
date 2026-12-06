@@ -1555,6 +1555,15 @@ init().then(async (): Promise<void> => {
   });
   // Debug wiring (window.__test, __playRec, stateDebug) - dev hosts only.
   if (devtoolsOn && isDevHost() && (import.meta.env.DEV || urlParams.debug)) {await wireDebugTools();}
+  // ?autopilot rides EVERY host including prod - the bot-driven soak is
+  // how prod hit validation gets measured without a human at the keys.
+  // Not a cheat surface: it only plays, badly. Guarded against the
+  // devtools wiring double-starting it.
+  if (urlParams.has('autopilot') && !(window as unknown as { __botpilot?: unknown }).__botpilot) {
+    const { startBotPilot } = await import('./dev/botPilot.js');
+    (window as unknown as { __botpilot: unknown }).__botpilot =
+      { stop: startBotPilot({ player, networkManager, world, terrain, entities }) };
+  }
   // In-game log mirror - subscribes to Logger once so every later line
   // (and the Alt+Q/backquote/DEBUG-toggle reveals) has a live feed.
   initLogPanel();
