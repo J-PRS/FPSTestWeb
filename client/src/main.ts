@@ -1563,6 +1563,21 @@ init().then(async (): Promise<void> => {
     const { startBotPilot } = await import('./dev/botPilot.js');
     (window as unknown as { __botpilot: unknown }).__botpilot =
       { stop: startBotPilot({ player, networkManager, world, terrain, entities }) };
+    // Probe surface for driverless diagnosis: why a soak stalls is
+    // invisible without the input fields the pilot writes. Autopilot-
+    // param gated - normal sessions expose nothing.
+    (window as unknown as { __pilotProbe: unknown }).__pilotProbe = (): unknown => ({
+      pos: [player.pos.x, player.pos.y, player.pos.z],
+      vel: player.vel.length(),
+      keys: Object.entries(player.input.keys).filter(([, v]) => v).map(([k]) => k),
+      mouseHeld: player.input.mouseHeld,
+      firePending: player.input.firePending,
+      jumpHeld: player.input.jumpHeld,
+      jetPending: player.input.jetPending,
+      connected: networkManager.isConnected(),
+      dead: player.isDead,
+      yaw: player.yaw,
+    });
   }
   // In-game log mirror - subscribes to Logger once so every later line
   // (and the Alt+Q/backquote/DEBUG-toggle reveals) has a live feed.
