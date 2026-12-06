@@ -245,7 +245,14 @@ export class WtSocketAdapter {
   }
 
   close(_code = 1000, reason = ''): void {
-    logger.warn('wt close() called', { code: _code, reason, by: new Error().stack?.split('\n').slice(1, 4).join(' | ') });
+    // First close only: a garbage flood re-enters here per bad-frame
+    // batch, and each re-entry cost a journal line PLUS a fresh Error
+    // stack capture - one abuse event became hundreds of warns inside
+    // milliseconds (prod 2026-12-05). The first close carries the
+    // forensics; the rest are the same session dying louder.
+    if (this.open) {
+      logger.warn('wt close() called', { code: _code, reason, by: new Error().stack?.split('\n').slice(1, 4).join(' | ') });
+    }
     try { this.session.close({ closeCode: 0, reason }); } catch { /* gone */ }
     // A locally-initiated close can't be assumed to re-enter through
     // session.closed - without die() here, kicks/idle reaps never reach

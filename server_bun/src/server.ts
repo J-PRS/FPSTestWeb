@@ -204,7 +204,11 @@ const serveOpts = {
   },
 
   async fetch(req: Request, srv: Bun.Server<WebSocketData>): Promise<Response | undefined> {
-    const url = new URL(req.url);
+    // Origin-form requests (bare 'GET /' scanner probes) arrive without
+    // a scheme+host and threw TypeError: Invalid URL per probe - caught
+    // downstream but noise-per-hit in the journal. The base is a parse
+    // crutch only; nothing here reads the authority.
+    const url = new URL(req.url, 'http://x');
 
     // Handle CORS preflight
     if (req.method === 'OPTIONS') {
