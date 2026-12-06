@@ -1566,17 +1566,33 @@ init().then(async (): Promise<void> => {
     // Probe surface for driverless diagnosis: why a soak stalls is
     // invisible without the input fields the pilot writes. Autopilot-
     // param gated - normal sessions expose nothing.
-    (window as unknown as { __pilotProbe: unknown }).__pilotProbe = (): unknown => ({
-      pos: [player.pos.x, player.pos.y, player.pos.z],
-      vel: player.vel.length(),
-      keys: Object.entries(player.input.keys).filter(([, v]) => v).map(([k]) => k),
-      mouseHeld: player.input.mouseHeld,
-      firePending: player.input.firePending,
-      jumpHeld: player.input.jumpHeld,
-      jetPending: player.input.jetPending,
-      connected: networkManager.isConnected(),
-      dead: player.isDead,
-      yaw: player.yaw,
+    (window as unknown as { __pilotProbe: unknown }).__pilotProbe = (): unknown => {
+      const gc = (window as unknown as { __gcProbe?: { id: string; shot?: string; at: number } }).__gcProbe;
+      return {
+        pos: [player.pos.x, player.pos.y, player.pos.z],
+        vel: player.vel.length(),
+        keys: Object.entries(player.input.keys).filter(([, v]) => v).map(([k]) => k),
+        mouseHeld: player.input.mouseHeld,
+        firePending: player.input.firePending,
+        jumpHeld: player.input.jumpHeld,
+        jetPending: player.input.jetPending,
+        connected: networkManager.isConnected(),
+        dead: player.isDead,
+        yaw: player.yaw,
+        clockSynced: (networkManager as unknown as { clockSynced?: boolean }).clockSynced,
+        serverNow: networkManager.serverNowMs?.(),
+        gc: gc ? { id: gc.id, shot: gc.shot, ageMs: Math.round(performance.now() - gc.at) } : null,
+      };
+    };
+    // Attribution chain probe: the ghostClaim singleton decides whether
+    // per-shell attribution can ever reach the wire - expose it live.
+    import('./game/ghostClaim.js').then((m): void => {
+      (window as unknown as { __gcProbe: unknown }).__gcProbe = m.ghostClaim;
+      // paintedAt is the paint census - entries persist past the single
+      // slot's churn, so one probe read answers 'did ANY paint ever fire'
+      // without catching the 350ms window.
+      (window as unknown as { __paintCount: () => unknown }).__paintCount =
+        (): unknown => ({ n: m.paintedAt.size, ages: [...m.paintedAt.values()].map((v): number => Math.round(performance.now() - v)).slice(0, 10) });
     });
   }
   // In-game log mirror - subscribes to Logger once so every later line
