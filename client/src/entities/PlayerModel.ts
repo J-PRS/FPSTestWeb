@@ -399,14 +399,22 @@ export class PlayerModel {
           // kill the model for the whole session - an invisible player is
           // worse than a late one. Retry with backoff before giving up.
           if (this._disposed) { resolve(); return; }
-          if ((attempts += 1) <= 4) {
+          attempts += 1;
+          if (attempts <= 4) {
             logger.warn(`Model load failed, retry ${attempts}/4`, error);
             setTimeout(attempt, 600 * attempts);
             return;
           }
+          // Never terminal: past the fast budget, keep retrying on a slow
+          // timer - a transient asset outage (dev-server restart, tab-wake
+          // reseat) must not kill the mesh for the whole session. An
+          // invisible player is the worst outcome in the game; a late one
+          // is fine. Logged once, then quiet - the watchdog speaks if it
+          // eventually succeeds, not every failure.
           // A rig absent from the deploy bundle (clean builds strip the
           // class_* GLBs) permanently 404s - retrying can't help, so swap
-          // the variant once for a body the bundle always ships.
+          // the variant once for a body the bundle always ships. This must
+          // run BEFORE the slow watchdog or a missing rig retries forever.
           if (!fellBack && url.includes('/class_')) {
             fellBack = true;
             logger.warn('Rig missing from bundle, using fallback body', { variant: this.variant });
@@ -418,8 +426,9 @@ export class PlayerModel {
             this.load().then(resolve, reject).catch((): void => undefined);
             return;
           }
-          logger.error('Failed to load', error);
-          reject(error);
+          if (attempts === 5) {logger.warn('Model load slow-retry watchdog engaged', { variant: this.variant });}
+          setTimeout(attempt, 10000);
+          return;
         }
       ).catch((error): void => {
         // Never silent: a throw while BUILDING a body (before any clip is
@@ -431,12 +440,14 @@ export class PlayerModel {
         // the observed post-tab-wake reseat class. Shares the fetch
         // budget: 4 retries total, whatever failed.
         if (this._disposed) { resolve(); return; }
-        if ((attempts += 1) <= 4) {
+        attempts += 1;
+        if (attempts <= 4) {
           logger.warn(`Model build failed, retry ${attempts}/4`, error);
           setTimeout(attempt, 600 * attempts);
           return;
         }
-        logger.error('Model load chain failed', error);
+        if (attempts === 5) {logger.warn('Model build slow-retry watchdog engaged', { variant: this.variant });}
+        setTimeout(attempt, 10000);
       });
       };
       attempt();
