@@ -43,6 +43,20 @@ const _sampledRot = { yaw: 0, pitch: 0 };
 // Snapshot pool copies field-by-field, so a shared zero is a safe arg.
 const _ZERO_VEL = { x: 0, y: 0, z: 0 };
 
+/** Lead slew step, extracted for the invariant tests. Rates in ms of lead
+ *  per second of wall time: up fast (forward correction is invisible),
+ *  down capped at 800 - the rubberband math. Target = sample + v*lead, so
+ *  decaying the lead at r ms/sec drags the render target backward at
+ *  v*(r/1000) m/s; capping r below 1000 means the drag can never exceed
+ *  the victim's own forward speed, so the target may stall but physically
+ *  cannot reverse. THE invariant the trailing-only design stands on. */
+export function leadSlewStep(current: number, target: number, dt: number): number {
+  const upRate = 3 * dt * 1000;
+  const downRate = 0.8 * dt * 1000;
+  const delta = target - current;
+  return current + (delta > 0 ? Math.min(upRate, delta) : Math.max(-downRate, delta));
+}
+
 export class RemoteInterp {
   // Snapshot buffer + adaptive interp delay - the pure netcode half lives
   // in remoteSnapshots.ts (unit-testable, no scene deps)
@@ -461,10 +475,7 @@ export class RemoteInterp {
     // the victim's own forward speed: the target may slow or stall while
     // the wire catches up, but it physically cannot reverse. Up-slew is
     // fast - forward correction is invisible.
-    const upRate = 3 * dt * 1000;
-    const downRate = 0.8 * dt * 1000;
-    const delta = targetLead - this.ballisticLead;
-    this.ballisticLead += delta > 0 ? Math.min(upRate, delta) : Math.max(-downRate, delta);
+    this.ballisticLead = leadSlewStep(this.ballisticLead, targetLead, dt);
     if (this.ballisticLead > 1) {
       const leadSec = this.ballisticLead / 1000;
       const v = this.h.serverVelocity.lengthSq() > 1 ? this.h.serverVelocity : this.h.velocity;
