@@ -1022,7 +1022,12 @@ w.n += 1;
       // onto its twin instead of double-counting the pull. Distinct pulls
       // never share a millisecond-stamped trigger instant in practice -
       // the fire interval is two orders of magnitude wider.
-      if (!win.arr.some((v): boolean => (msg.shotId !== undefined && v.id === msg.shotId) || Math.abs(v.t - t) < 1)) {
+      // Stamped claims only: an unstamped claim's t is the arrival-now
+      // fallback, not a trigger instant - collapsing on it merged every
+      // distinct pull of a same-ms delivery burst into one window entry
+      // and blinded the cadence gate entirely.
+      const stamped = typeof msg.fireAt === 'number' && Number.isFinite(msg.fireAt);
+      if (!win.arr.some((v): boolean => (msg.shotId !== undefined && v.id === msg.shotId) || (stamped && Math.abs(v.t - t) < 1))) {
         win.arr.push({ t, id: msg.shotId });
       }
       if (win.arr.length >= Math.ceil(1000 / (interval * 850)) + 2) {
