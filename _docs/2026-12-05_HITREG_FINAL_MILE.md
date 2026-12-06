@@ -337,3 +337,12 @@ extensible after fireAt, legacy-safe both directions. This was the last
 structural shell-birth noise: position (rewind frame + claim window),
 direction (client-claimed dir), time (paint timestamp), identity
 (per-shell attribution), velocity (this fix) all exact now.
+
+## Pierce exclusion hole (2026-12-06)
+
+ghostLateTry excluded pierce shells because they don't detonate - but
+the victim payment is the same verification problem. Every painted
+javelin hit fell back to the estimate-based swept test (JP overnight
+dump: voided=9/90 dominated by wt20, arcs welded at 0.2m - the paradox
+that exposed it). Pierce shells now get the paint-exact chord, credited
+via piercePay with the swept path's pierced-set de-dup.

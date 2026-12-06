@@ -397,7 +397,11 @@ function payTopUp(r: ContactHost, shooterId: string, victimId: string, best: Led
  *  trajectory the server actually flew. */
 export function ghostLateTry(r: ContactHost, proj: LiveProj, victimId: string, victim: PlayerState, pt: Vec3): boolean {
     const {p, stats} = proj;
-    if (stats.fuseOnly || stats.pierce || stats.stick) {return false;}
+    // Pierce shells DO get the retro-test: the dart doesn't die at the
+    // body, but the victim payment is the same verification problem -
+    // excluding them stranded every painted javelin hit on the legacy
+    // estimate-based swept test (the wt20 voided class).
+    if (stats.fuseOnly || stats.stick) {return false;}
     const bodyArm = stats.bodyArmTime ?? stats.armTime;
     if (bodyArm !== undefined && p.age < bodyArm) {return false;}
     const owner = r.room.players.getPlayer(proj.ownerId);
@@ -481,6 +485,14 @@ export function ghostLateTry(r: ContactHost, proj: LiveProj, victimId: string, v
     // being retro-tested against carries the shooter's own direct/wake
     // verdict (the aimGhosts entry noteGhost just stamped) - it beats
     // the server chord's diverged geometry inside the slack gate.
+    if (stats.pierce) {
+      // Pierce verdict: the shell keeps flying - credit through the
+      // skewer pipeline with the same de-dup the swept path uses.
+      if (proj.pierced?.has(victimId)) {return false;}
+      (proj.pierced ??= new Set()).add(victimId);
+      r.piercePay(proj, victimId);
+      return true;
+    }
     r.detonate(proj, at, victimId, undefined, directVerdict(r, paintedDirectAt(r, proj.ownerId, victimId), pd, cap.radius + stats.bodyRadius));
     return true;
   }
