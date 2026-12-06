@@ -452,8 +452,19 @@ export class RemoteInterp {
     // Slew at ~5x/sec: a blast victim picks up the full lead within a
     // fifth of a second of going airborne; a landing victim glides back
     // onto interpolation instead of warping backward along the path.
-    const rate = 5 * dt * 1000;
-    this.ballisticLead += Math.max(-rate, Math.min(rate, targetLead - this.ballisticLead));
+    // Asymmetric slew - the rubberband math. Target = sample + v*lead,
+    // so dTarget/dt includes v * dLead/dt. Decaying the lead at r ms/sec
+    // drags the target BACKWARD at v*(r/1000) m/s. With r = 5000 (the old
+    // symmetric rate) a landing victim at 45 m/s watched its render target
+    // retreat at 180 m/s - the rubberband JP reported. Capping the
+    // down-rate below 1000 ms/sec means the backward drag can never exceed
+    // the victim's own forward speed: the target may slow or stall while
+    // the wire catches up, but it physically cannot reverse. Up-slew is
+    // fast - forward correction is invisible.
+    const upRate = 3 * dt * 1000;
+    const downRate = 0.8 * dt * 1000;
+    const delta = targetLead - this.ballisticLead;
+    this.ballisticLead += delta > 0 ? Math.min(upRate, delta) : Math.max(-downRate, delta);
     if (this.ballisticLead > 1) {
       const leadSec = this.ballisticLead / 1000;
       const v = this.h.serverVelocity.lengthSq() > 1 ? this.h.serverVelocity : this.h.velocity;
