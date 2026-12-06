@@ -539,6 +539,10 @@ export interface GameStatePlayer {
   /** Chosen display name - cosmetic, non-unique; ids stay the identity. */
   name?: string;
   internalId: string;
+  /** Match cumulative tallies - joiners seed their scoreboard from these;
+   *  absent on old servers means the witness-only counting fallback. */
+  kills?: number;
+  deaths?: number;
   position: Vec3;
   rotation: Rotation;
   velocity: Vec3;

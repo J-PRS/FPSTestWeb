@@ -366,6 +366,20 @@ export function wireWorld(ctx: NetCtx): void {
     // either way the buffer clears and the next push re-anchors.
     const wire = new Map(players.map(p => [p.id, p.position]));
     purgeStaleRemotes(deps.world, wire);
+    // Scoreboard seed: the kill/death maps otherwise count only kill
+    // events witnessed since join - a mid-match joiner read zeros for
+    // everyone. The roster tallies are authoritative cumulative state,
+    // so reseed wholesale (a room hop is a new tally space). Guarded on
+    // the field existing: an old server without it keeps the witness
+    // counts instead of wiping them.
+    if (players.some(p => p.kills !== undefined || p.deaths !== undefined)) {
+      deps.world.killCounts.clear();
+      deps.world.deathCounts.clear();
+      for (const p of players) {
+        if (p.kills) {deps.world.killCounts.set(p.id, p.kills);}
+        if (p.deaths) {deps.world.deathCounts.set(p.id, p.deaths);}
+      }
+    }
     applyRoomInfo(ctx, players.length, roomInfo, localPlayerState !== undefined);
     if (localPlayerState) {restoreLocalPlayer(ctx, localPlayerState);}
     // Warm every class-body rig parse - remote ctors fire on paced spawn

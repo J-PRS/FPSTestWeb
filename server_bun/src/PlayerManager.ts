@@ -298,6 +298,8 @@ export class PlayerManager {
       transport: ConnectionManager.udpLive?.(player.id) ? `${player.transport ?? 'ws'}+udp` : player.transport,
       armorClass: player.armorClass,
       weapon: player.weapon, // not `||` - BoltLauncher=0 is a real weapon
+      kills: player.kills,
+      deaths: player.deaths,
       stale: player.stale || undefined,
     }) as unknown as GameStatePlayer;
   }
