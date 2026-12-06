@@ -1339,6 +1339,20 @@ if (import.meta.env.PROD && (window.location.hostname === 'localhost' || window.
       rebuildDiv.textContent = '⟳ rebuilding...';
       document.body.append(rebuildDiv);
     }
+    // Server restart rides the same shortcut: stale files touching
+    // server_bun/ or shared/ mean the game server runs old code - the
+    // supervisor resurrects it on /dev/shutdown with the fresh tree.
+    // Fire-and-forget before the reload so the reseat lands while the
+    // client reboots anyway.
+    fetch('/dev/stale')
+      .then((r) => r.ok ? r.json() : null)
+      .then((d): void => {
+        const files: string[] = d?.files ?? [];
+        if (files.some((f): boolean => f.startsWith('server_bun/') || f.startsWith('shared/'))) {
+          fetch('http://127.0.0.1:8000/dev/shutdown', { keepalive: true }).catch((): void => { /* no local server */ });
+        }
+      })
+      .catch((): void => { /* no stale probe - skip server restart */ });
     fetch('/dev/rebuild', { method: 'POST' })
       .then((r): undefined => {
         if (r.ok) {window.location.reload();}
