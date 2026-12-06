@@ -106,7 +106,7 @@ export interface PlayerState {
    *  ghost vanished before its server shell's sweep read it. Hit
    *  validation may test a spot (rewind-gated) because lateral DR drift
    *  lives at no wire epoch. */
-  aimGhosts?: Map<string, { x: number; y: number; z: number; at: WallMs; direct?: boolean; pt?: number }>;
+  aimGhosts?: Map<string, { x: number; y: number; z: number; at: WallMs; direct?: boolean; pt?: number; shot?: string }>;
   /** Netcode-v2 tier the join negotiated - surfaced to the scoreboard. */
   transport?: TransportKind;
   /** Clock-drift probe window (ping handler): s0/a0 anchor the window in

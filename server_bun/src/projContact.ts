@@ -163,7 +163,7 @@ function bodySweep(cx: Sweep): boolean {
    *  gate: the drawn spot must sit within drift slack of the rewind
    *  window (or live pos), so a forged claim can't score bodies the
    *  wire never visited. */
-  function ghostSpot(r: ContactHost, owner: OwnerInfo, victim: { ownerId: string; pid: string; target: PlayerState; speed: number; birthLagMs?: number; ffExtraBackMs?: number }): { x: number; y: number; z: number; drawn: boolean; direct: boolean; back: number; rep?: { dR: number; dL: number; slack: number } } {
+  function ghostSpot(r: ContactHost, owner: OwnerInfo, victim: { ownerId: string; pid: string; target: PlayerState; speed: number; birthLagMs?: number; ffExtraBackMs?: number }): { x: number; y: number; z: number; drawn: boolean; direct: boolean; back: number; shot?: string; rep?: { dR: number; dL: number; slack: number } } {
     const { ownerId, pid, target, speed, birthLagMs } = victim;
     const back = ghostBack(r, owner, ownerId, pid, birthLagMs) + (victim.ffExtraBackMs ?? 0);
     const tp = rewindPos(target, back, r.field);
@@ -188,7 +188,7 @@ function bodySweep(cx: Sweep): boolean {
         // where absolute rewind positions drift, so the capsule rides
         // what the shooter saw PLUS real victim motion since.
         const mx = tp.x - vt.x, my = tp.y - vt.y, mz = tp.z - vt.z;
-        return { x: g.x + mx, y: g.y + my, z: g.z + mz, drawn: true, direct: g.direct === true, back, rep: { dR, dL, slack } };
+        return { x: g.x + mx, y: g.y + my, z: g.z + mz, drawn: true, direct: g.direct === true, back, ...(g.shot !== undefined ? { shot: g.shot } : {}), rep: { dR, dL, slack } };
       }
       return { x: tp.x, y: tp.y, z: tp.z, drawn: false, direct: false, back, rep: { dR, dL, slack } };
     }
@@ -297,8 +297,10 @@ function bodySweep(cx: Sweep): boolean {
           return false;
         }
         r.room.health?.set('shot.arcTubeConnect', (r.room.health?.get('shot.arcTubeConnect') ?? 0) + 1);
+        const attr = gs.shot === undefined ? 'unattrib' : gs.shot === proj.pull ? 'match' : 'XSELL';
+        if (attr === 'XSELL') {r.room.health?.set('shot.xsellPay', (r.room.health?.get('shot.xsellPay') ?? 0) + 1);}
         logger.warn('arc-tube connect paid', { shooter: proj.ownerId, victim: pid,
-          pd: Number(pd.toFixed(2)), wt: proj.weaponType, age: Number(p.age.toFixed(2)) });
+          pd: Number(pd.toFixed(2)), wt: proj.weaponType, age: Number(p.age.toFixed(2)), attr });
       }
       r.room.health?.set('shot.paintedConnect', (r.room.health?.get('shot.paintedConnect') ?? 0) + 1);
       // Accept-side visibility: hits that ONLY paid via the +2 slack are
