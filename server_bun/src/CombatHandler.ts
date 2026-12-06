@@ -602,7 +602,7 @@ w.n += 1;
    *  shot resolves - except sub-0.35s weapons, which the perk leaves
    *  untouched entirely. True = resolved as a non-spawn intent. */
   private intentFanout(playerId: string, player: PlayerState, msg: ShotMsg, dir: Vec3 | undefined, now: number): boolean {
-    if (perkMods(player.perk).singleChamber > 0 && chamberedEligible(getWeaponStats(msg.weaponType)?.fireInterval, getWeaponStats(msg.weaponType)?.burst)) {this.deps.fizzleProjectiles?.(playerId);}
+    if ((perkMods(player.perk).singleChamber > 0 || (getWeaponStats(msg.weaponType)?.singleChamber ?? 0) > 0) && chamberedEligible(getWeaponStats(msg.weaponType)?.fireInterval, getWeaponStats(msg.weaponType)?.burst)) {this.deps.fizzleProjectiles?.(playerId);}
     if (msg.weaponType === WeaponType.Melee && dir) {
       this.meleeIntent(playerId, player, msg, dir);
       return true;

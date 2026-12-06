@@ -143,3 +143,13 @@ export function effectiveResist(mods: PerkMods, health: number, maxHealth: numbe
 export function isPerkId(s: unknown): s is PerkId {
   return typeof s === 'string' && s in PERKS;
 }
+
+/** Effective chambered mods: the perk OR-ed with a weapon row that
+ *  declares the behavior intrinsically (Bombard). Every fizzle/ramp
+ *  consumer reads through this so the two never disagree. */
+export function mergeChamber(mods: PerkMods, stats: { singleChamber?: number; flyRamp?: number } | undefined): PerkMods {
+  const sc = stats?.singleChamber ?? 0;
+  const fr = stats?.flyRamp ?? 0;
+  if (sc <= mods.singleChamber && fr <= mods.flyRamp) {return mods;}
+  return { ...mods, singleChamber: Math.max(mods.singleChamber, sc), flyRamp: Math.max(mods.flyRamp, fr) };
+}

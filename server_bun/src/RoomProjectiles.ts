@@ -36,7 +36,7 @@ import { WORLD_MODEL, spawnPayload, verbPayload, eventPayload } from '../../shar
 import type { PlayerManager } from './PlayerManager.ts';
 import type { MessageHandler } from './MessageHandler.ts';
 import { stepContact, dischargeRay, ghostLateTry, ghostTopUpTry } from './projContact.ts';
-import { perkMods, flyRampMult, chamberedEligible } from '../../shared/perks.ts';
+import { perkMods, flyRampMult, chamberedEligible, mergeChamber } from '../../shared/perks.ts';
 import { weaponStats } from './weaponStats.ts';
 import { encodeProjSpawn, encodeProjGone, encodeProjBounce } from '../../shared/wire.ts';
 import { CONFIG } from './config.ts';
@@ -235,7 +235,7 @@ function launchVelocity(stats: NonNullable<ReturnType<typeof getWeaponStats>>, d
  *  shells. */
 function chamberedFizzle(stats: NonNullable<ReturnType<typeof getWeaponStats>>, perk: string | null | undefined): boolean {
   return stats.speed > 0 && chamberedEligible(stats.fireInterval, stats.burst)
-    && perkMods(perk).singleChamber > 0;
+    && (perkMods(perk).singleChamber > 0 || (stats.singleChamber ?? 0) > 0);
 }
 
 /** One flight step: stuck shells freeze in place (from = pos, a
@@ -782,7 +782,7 @@ export class RoomProjectiles {
     const rampAge = bodyDirect ? proj.p.age : undefined;
     // Chambered fly ramp on direct lines - player hits pay it inside
     // botAttack; creature hits multiply here off the owner's perk.
-    const fly = flyRampMult(perkMods(this.room.players.getPlayer(proj.ownerId)?.perk), rampAge, proj.stats.fireInterval ?? 0.5, proj.stats.burst) * proj.directBonus;
+    const fly = flyRampMult(mergeChamber(perkMods(this.room.players.getPlayer(proj.ownerId)?.perk), proj.stats), rampAge, proj.stats.fireInterval ?? 0.5, proj.stats.burst) * proj.directBonus;
 
     if (directHitId) {this.room.messages.botAttack(proj.ownerId, directHitId, proj.weaponType, rampAge, proj.pull);}
     this.preyHit(proj, rampAge, fly, ballId, crawlerId);
@@ -909,7 +909,7 @@ export class RoomProjectiles {
    *  uses for its direct lines, minus the blast. */
   piercePay(proj: LiveProj, playerId?: string, ballId?: number, crawlerId?: number): void {
     const rampAge = proj.p.age;
-    const fly = flyRampMult(perkMods(this.room.players.getPlayer(proj.ownerId)?.perk), rampAge, proj.stats.fireInterval ?? 0.5, proj.stats.burst) * proj.directBonus;
+    const fly = flyRampMult(mergeChamber(perkMods(this.room.players.getPlayer(proj.ownerId)?.perk), proj.stats), rampAge, proj.stats.fireInterval ?? 0.5, proj.stats.burst) * proj.directBonus;
     if (playerId) {this.room.messages.botAttack(proj.ownerId, playerId, proj.weaponType, rampAge, proj.pull); return;}
     const dmg = (roomDirectDamage(proj.weaponType, this.room.mods?.instagib === true, rampAge, this.room.mods?.igun === true) || proj.stats.aoeDamage) * fly;
     if (ballId !== undefined) {

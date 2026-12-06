@@ -3,7 +3,7 @@ import { getWeaponStats, WeaponType, scaledDirectDamage, isInstagibWeapon, INSTA
 import { gunGameAllows } from '../../shared/gunGame.ts';
 import { healPool } from './healPool.ts';
 import { lgTickDamage } from '../../shared/combat.ts';
-import { perkMods, flyRampMult } from '../../shared/perks.ts';
+import { perkMods, flyRampMult, mergeChamber } from '../../shared/perks.ts';
 import { segSolidHit } from '../../shared/solidWorld.ts';
 import type { CombatHandler, CombatDeps } from './CombatHandler.ts';
 import { wallNow , wallMs} from './wallClock.ts';
@@ -39,7 +39,7 @@ export function crawlerAttack(h: AttackHost, targetId: string, damage: number, s
  *  damage). */
 export function shellDamage(weaponType: number, airtime: number | undefined, stats: ReturnType<typeof getWeaponStats>, sm: ReturnType<typeof perkMods>, mods: { instagib?: unknown; igun?: unknown }): number {
   const slug = sm.projSpeedCap > 0 && stats.speed > sm.projSpeedCap ? Math.min(1.5, stats.speed / sm.projSpeedCap) : 1;
-  const fly = flyRampMult(sm, airtime, stats.fireInterval ?? 0.5, stats.burst);
+  const fly = flyRampMult(mergeChamber(sm, stats), airtime, stats.fireInterval ?? 0.5, stats.burst);
   if (mods.igun === true || (mods.instagib === true && weaponType === WeaponType.Railgun)) {return INSTAGIB_RAILGUN_DAMAGE;}
   return (scaledDirectDamage(weaponType, airtime) || stats.aoeDamage) * sm.directDamage * slug * fly;
 }

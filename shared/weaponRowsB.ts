@@ -211,6 +211,11 @@ export const WEAPONS_B: Record<number, WeaponStats> = {
     aimAxis: 'arcLead',
     fireInterval: 1.6,
     gib: true, tier: 'heavy',
+    // One shell in the air - refiring fades the last; direct hits grow
+    // with flight time, 2x by the 1.6s refire. Same rules as the
+    // Chambered perk, intrinsic to the slug.
+    singleChamber: 1,
+    flyRamp: 1,
     // The cannon's bigger, meaner brother: an even fatter iron ball that
     // NEVER detonates - it shatters into shards on contact (terrain,
     // walls, shields, bodies; no arm window). The crumble carries a small

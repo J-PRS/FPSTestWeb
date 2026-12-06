@@ -78,7 +78,7 @@ export function histAt(hist: WorldState['localPosHistory'], backMs: number): Wor
  * explode() is the quiet shrink-out (no blast paint); the server's
  * fizzle edge lands a transit later to retire the echoed replica. */
 export function fadeChambered(deps: CombatDeps, weaponType: number): void {
-  if (deps.lazyPlayer().mods.singleChamber <= 0) {return;}
+  if (deps.lazyPlayer().mods.singleChamber <= 0 && (getWeaponStats(weaponType)?.singleChamber ?? 0) <= 0) {return;}
   // Sub-interval guns are exempt from the perk entirely - a fast pull
   // must not fade the shell it never earned a ramp on.
   const _chamberSt = getWeaponStats(weaponType);

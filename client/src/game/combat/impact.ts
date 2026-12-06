@@ -34,7 +34,7 @@ import * as sfx from '../../core/sfx.js';
 import { EXPLOSION_VFX_RADIUS, CHAINGUN_RATE, SPLAT_MAX } from '../../core/config.js';
 
 import { WeaponType, directHitAoeBonus, roomDirectDamage, getWeaponStats, serverSimmed, IGUN_AOE_MULT } from '../../../../shared/weapons.js';
-import { flyRampMult } from '../../../../shared/perks.js';
+import { flyRampMult, mergeChamber } from '../../../../shared/perks.js';
 
 import { expectDamageEcho, projWireAt } from '../parity.js';
 
@@ -60,7 +60,7 @@ import { simRand } from '../../../../shared/simRand.js';
 /** Chambered fly-time multiplier on a direct hit - shared by player and
  *  ball payment so predicted numbers stay identical to the verdict. */
 function chamberedMult(deps: CombatDeps, p: Projectile): number {
-  return flyRampMult(deps.lazyPlayer().mods, p.directHit ? p.hitAge : undefined, getWeaponStats(p.config.weaponType).fireInterval ?? 0.5, getWeaponStats(p.config.weaponType).burst);
+  return flyRampMult(mergeChamber(deps.lazyPlayer().mods, getWeaponStats(p.config.weaponType)), p.directHit ? p.hitAge : undefined, getWeaponStats(p.config.weaponType).fireInterval ?? 0.5, getWeaponStats(p.config.weaponType).burst);
 }
 
 const _splatPos = new THREE.Vector3();

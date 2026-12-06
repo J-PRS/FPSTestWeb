@@ -96,6 +96,12 @@ export interface WeaponStats {
   /** Spawn claims allowed per WEAPON_FIRE_INTERVAL_S window (fan weapons:
    *  one pull registers every pellet at once). Default 1. */
   burst?: number;
+  /** Intrinsic one-shell chamber (Bombard): refiring fades the owner's
+   *  in-flight shells, and direct hits earn flyRamp x (banded airtime /
+   *  fireInterval), capped at the interval - the same rules the Chambered
+   *  perk applies, declared on the weapon itself. 0/undefined = off. */
+  singleChamber?: number;
+  flyRamp?: number;
   /** Cone slope factor for a `burst` fan - the golden-angle offsets each
    *  pellet's dir by up to this much (0.10 ≈ flak's wide shard cone,
    *  0.035 ≈ the pump's tight spray). Only read when burst > 1. */
