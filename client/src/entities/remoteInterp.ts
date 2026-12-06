@@ -431,7 +431,9 @@ export class RemoteInterp {
     // rides the sample itself (not the body) so seam absorption and
     // converge steering compare against the led truth - no phantom
     // gaps. Candidacy is wire-derived: feet clear of ground, fast, no
-    // jet input (jetting is input-driven, unpredictable). Wrong-
+    // jet input - vertical thrust barely bends the along-track arc
+    // (jets push up, hits care about horizontal), and the starvation
+    // sim already treats held jets as a known bounded input. Wrong-
     // prediction cost is bounded by airControl x lead^2 - sub-meter at
     // these windows - and each 20Hz snapshot corrects what little
     // drift appears. A starved buffer (atExtCap) is extrapolated
@@ -439,7 +441,7 @@ export class RemoteInterp {
     // disengages there.
     const w = this.lastServerPosition;
     let targetLead = 0;
-    if (this.h.terrain && w.lengthSq() > 0 && !this.h.wireJet && !this.net.atExtCap) {
+    if (this.h.terrain && w.lengthSq() > 0 && !this.net.atExtCap) {
       const eye = classCapsule(this.h.armorClass).eye;
       const feetAbove = (w.y - eye) - this.h.terrain.getHeight(w.x, w.z);
       const sv = this.h.serverVelocity;
