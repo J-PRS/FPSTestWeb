@@ -286,8 +286,15 @@ function primePlayerGhosts(deps: CombatCtx['deps'], remotePlayerPositions: Map<s
   let maxRenderDelayMs = 0;
   deps.world.remotePlayers.forEach((rp, playerId): void => {
     if (rp.isDead) {return;}
+    // WYSIWYG: sweep the RENDERED body, not the un-led wire ghost. The
+    // render is led forward (sample + v*lead) toward live victim truth;
+    // the ghost sample trails it by exactly the lead - shells connected
+    // on invisible positions meters behind the drawn model (the wide-hit
+    // class, measured: pd/st 9-24m vs render error 1.3m). What connects
+    // on screen is what sweeps; the paint lane validates the same
+    // positions server-side.
     remotePlayerPositions.set(playerId,
-      rp.ghostPosition?.(_projVecs.get(playerId) ?? _projVecs.set(playerId, new THREE.Vector3()).get(playerId)!, myTransitMs) ?? rp.position);
+      (_projVecs.get(playerId) ?? _projVecs.set(playerId, new THREE.Vector3()).get(playerId)!).copy(rp.position));
     if (rp.armorClass) {remotePlayerClasses.set(playerId, rp.armorClass);}
     if (rp.renderDelayMs > maxRenderDelayMs) {maxRenderDelayMs = rp.renderDelayMs;}
   });
