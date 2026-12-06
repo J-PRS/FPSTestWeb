@@ -101,6 +101,13 @@ import { initSwarms } from './entities/swarms.js';
 import type { Bolt } from './entities/Turretter.js';
 import type { DeployKind } from '../../shared/deployables.js';
 
+// Tab disambiguation: a local stack (dev vite, vite preview, LAN build)
+// carries its port in the title so a row of Anabatic tabs is tellable
+// apart - prod stays the bare name.
+if (isDevHost() && window.location.port) {
+  document.title = `Anabatic - ${window.location.port}`;
+}
+
 const logger = new ChildLogger('Main');
 
 // ---- Load Time Profiling ----
