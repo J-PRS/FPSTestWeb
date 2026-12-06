@@ -23,6 +23,7 @@ import { POWERUP } from '../../../../shared/pickups.js';
 import { segSegDistSq } from '../../../../shared/dmath.js';
 import { handleProjectileImpact, handlePlayerHit, handleBallHit } from './impact.js';
 import type { CombatCtx, ExplosionArgs } from '../combat.js';
+import { debugOverlaysOn } from '../../ui/hud/indicators.js';
 
 // Turret-bolt interception: clip a lobbed shell with an explosive and it
 // cooks off mid-air - huge blast (the shell's own payload going off), so
@@ -36,7 +37,7 @@ const BOLT_CHAIN_PASSES = 3;       // bounded worklist - a chain can't run away
 // ?debug / menu DEBUG - show the real gameplay blast radius as a wireframe
 // sphere on every detonation (the dome VFX is only 80% of it by design).
 // Read live per blast - the menu toggle applies without a reload.
-const aoeDebug = (): boolean => urlParams.debug;
+const aoeDebug = (): boolean => urlParams.debug || debugOverlaysOn();
 
 const _ropeAnchor = new THREE.Vector3();
 // Remote player positions for projectile collision - rebuilt per frame into
