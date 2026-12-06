@@ -201,8 +201,17 @@ function handleWireHit(ctx: NetCtx, shooterId: string, targetId: string, damage:
     // as a clear miss on screen no matter how correct the rewind is.
     const vic = deps.world.remotePlayers.get(targetId);
     if (vic) {
-      const gap = Math.hypot(vic.pos.x - vic.wirePosition.x, vic.pos.y - vic.wirePosition.y, vic.pos.z - vic.wirePosition.z);
-      noteWireHitGap(gap, vic.velocity.length(), targetId, predicted === true);
+      const dx = vic.pos.x - vic.wirePosition.x, dy = vic.pos.y - vic.wirePosition.y, dz = vic.pos.z - vic.wirePosition.z;
+      const gap = Math.hypot(dx, dy, dz);
+      // Signed along-track: negative = render TRAILS the wire (the safe
+      // direction - corrections move forward, invisible), positive =
+      // render LEADS (overshoot - corrects backward, reads as rubberband).
+      // The 80%-under-prediction design should never produce positive.
+      const vv = vic.velocity;
+      const spd = vv.length();
+      const along = spd > 1 ? (dx * vv.x + dy * vv.y + dz * vv.z) / spd : 0;
+      const eye = vic.wirePosition.y - deps.lazyTerrain().getHeight(vic.wirePosition.x, vic.wirePosition.z);
+      noteWireHitGap(gap, spd, targetId, predicted === true, along, eye > 1.5);
     }
     confirmLocalHit(ctx, targetId, damage, predicted);
     wireHitClipFallback(ctx, opts?.shotId);

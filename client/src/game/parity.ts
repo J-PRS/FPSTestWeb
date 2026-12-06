@@ -108,9 +108,9 @@ export function noteWysiwygHit(center: number, edge: number, victim: string, wt?
 // is the visual-discrepancy channel - a hit that pays while the victim
 // model sits meters from where the server tested it reads as "clearly
 // missing yet hitting" no matter how correct the rewind math is.
-export const wireHitGaps: { gap: number; spd: number; victim: string; predicted: boolean }[] = [];
-export function noteWireHitGap(gap: number, spd: number, victim: string, predicted: boolean): void {
-  wireHitGaps.push({ gap: Number(gap.toFixed(2)), spd: Number(spd.toFixed(1)), victim, predicted });
+export const wireHitGaps: { gap: number; spd: number; victim: string; predicted: boolean; along: number; air: boolean }[] = [];
+export function noteWireHitGap(gap: number, spd: number, victim: string, predicted: boolean, along = 0, air = false): void {
+  wireHitGaps.push({ gap: Number(gap.toFixed(2)), spd: Number(spd.toFixed(1)), victim, predicted, along: Number(along.toFixed(2)), air });
   if (wireHitGaps.length > 40) {wireHitGaps.shift();}
 }
 
@@ -576,7 +576,8 @@ export function parityLines(): string[] {
     const gAvg = gs.reduce((a, b) => a + b, 0) / gs.length;
     const gOver2 = gs.filter(g => g > 2).length;
     const gWorst = [...wireHitGaps].sort((a, b) => b.gap - a.gap).slice(0, 5);
-    lines.push(`  wiregap: n=${wireHitGaps.length} avg=${gAvg.toFixed(2)}m max=${Math.max(...gs).toFixed(2)}m >2m=${gOver2} worst=${gWorst.map(w => `${w.gap}m@${w.spd}m/s${w.predicted ? '' : ' UNPRED'}`).join(' ')} (model-vs-truth at hit moment)`);
+    const leading = wireHitGaps.filter(g => g.along > 0.5).length;
+    lines.push(`  wiregap: n=${wireHitGaps.length} avg=${gAvg.toFixed(2)}m max=${Math.max(...gs).toFixed(2)}m >2m=${gOver2} LEADING=${leading} worst=${gWorst.map(w => `${w.gap}m@${w.spd}m/s${w.air ? 'AIR' : 'gnd'}${w.along > 0.5 ? '+LEAD' : ''}${w.predicted ? '' : ' UNPRED'}`).join(' ')} (model-vs-truth at hit; LEADING must be 0)`);
   }
   if ((parityProbes.bindSplices ?? 0) > 0) {
     const avg = ((parityProbes.bindSpliceSum ?? 0) / (parityProbes.bindSplices ?? 1)).toFixed(1);
