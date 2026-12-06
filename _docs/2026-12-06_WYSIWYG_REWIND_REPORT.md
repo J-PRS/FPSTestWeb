@@ -148,4 +148,79 @@ potential visual divergence. Matches JP's reported ~8m observations.
 
 - Tick quantization: server evaluates at 20Hz ticks; shell fast-forward is continuous.
   Up to 50ms systematic residual — at 80-130 m/s that's 4-6.5m transient divergence
-  between server shell and client shell positions. CS2's answer (sub-tic
+  between server shell and client shell positions. CS2's answer (sub-tick timestamps)
+  is the reference fix.
+- Explosion/damage visual arrival latency: damage numbers appear 50-100ms after the
+  contact instant, during which fast victims move on - inherent perception gap even
+  with perfect evaluation.
+
+## 5. The true-WYSIWYG design - what it entails
+
+Synthesizing the industry model and our projectile requirements:
+
+1. **Render invariant restored**: victim rendering must be pure time-shifted
+   interpolation. Steering/convergence must be replaced by exact interpolation with
+   snap-on-starve. Any deviation between rendered position and wire-history-at-render-time
+   must be measurable and reported - or eliminated by construction.
+
+2. **Client-stamped view time** (Valorant model): the shot claim carries the exact
+   simulation time the shooter was rendering at fire. Server validates it against
+   plausible bounds (latency + interp delay + tolerance) and rewinds to it. This removes
+   all server-side estimation of client rendering state - the class of bug where
+   renderLag heuristics mislead the rewind disappears.
+
+3. **Consistent-time projectile evaluation**: the shell's position at victim-test time
+   must be evaluated at the same instant the victim is rewound to. Either rewind victims
+   to the shell's continuous-time position along its arc, or evaluate the shell at
+   rewind time - never mix continuous shell time with tick-quantized victim time.
+
+4. **Caps as the anti-cheat boundary**: rewind depth capped by measured link quality;
+   view timestamps validated; envelope slack as the only positional leniency. Cheaters
+   stamping fantasy times get clamped to plausibility, honest clients never notice.
+
+5. **Sub-tick firing times**: shots carry exact client-side fire timestamps (already do);
+   the server evaluates continuous-time rather than tick-snapped where feasible.
+
+## 6. Gap-to-implementation map
+
+| Gap | Fix | Size | Risk |
+|---|---|---|---|
+| Render invariant broken (steering blend) | Pure-interp rendering with snap-on-starve; delete converge path in favor of exact time-shifted interpolation | Medium | Visible snaps on packet loss - industry-accepted tradeoff |
+| Server estimates victim render state heuristically | Shot carries client-stamped view time; server validates + caps | Medium | Protocol change; cheat validation needed |
+| Shell/victim time inconsistency (tick quantization) | Continuous-time contact evaluation along shell arc at rewind instant | Medium-large | Physics replay cost per hit test |
+| Damage-visual arrival latency | None - inherent; bounded by victim speed x transit | - | Physics, not fixable |
+
+## 7. What this is NOT
+
+- Not a hitbox size problem: envelope tightening (hitMax 2m) is orthogonal - even a
+  perfect envelope pays wide when the rewind targets positions the victim never rendered.
+- Not a shell over-aging problem: forensics show zero inflated windows post-cap-fix.
+- Not slack leniency: zero slack payments logged.
+
+## 8. Recommendation
+
+Implement in order:
+
+1. **View-time stamping** (cheapest, highest value): shot claims carry the client's
+   render-now timestamp; server uses it as the rewind anchor with validation. This alone
+   eliminates the heuristic-estimation error class.
+2. **Pure-interp victim rendering**: replace convergence steering with exact
+   time-shifted interpolation + snap-on-starve. Restores the invariant at the renderer.
+3. **Continuous-time contact evaluation**: test victim capsule at rewind instant against
+   shell arc position at the same instant, not tick-quantized positions.
+
+Each step is independently shippable and measurable via the wiregap/wysiwyg probes
+already in the dump: success = wiregap max collapses toward victim-speed x 100ms
+(the irreducible interp floor) and stays there even on blasted victims.
+
+---
+
+### Sources
+
+- Valve Software, `player_lagcompensation.cpp`, Source SDK 2013 (public repo)
+- Valve Developer Community, "Source Multiplayer Networking" (archived)
+- Riot Games Technology, "Peeking into VALORANT's Netcode" (2020)
+- Valve, Counter-Strike 2 sub-tick announcements + community verification (gamesenselab)
+- SnapNet, "Netcode Architectures Part 3: Snapshot Interpolation" (dual time streams)
+- Gabriel Gambetta, "Client-Server Game Networking: Lag Compensation"
+- Anabatic forensic data: server_bun/logs/server.log, Alt+Q dumps 2026-12-06
