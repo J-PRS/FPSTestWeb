@@ -9,7 +9,7 @@ keep that file in sync with the "shipped" section below.
 
 | Asset | Files | Author / source | License | Obligation |
 |-------|-------|-----------------|---------|------------|
-| WARLORD announcer pack | `client/public/sfx/announce_*.ogg` | VoiceBosch (SoundBiter) - [opengameart.org/content/warlord-video-game-announcer](https://opengameart.org/content/warlord-video-game-announcer) | CC BY-SA 4.0 | Attribution ("VoiceBosch") + clips stay under BY-SA. Satisfied by `ATTRIBUTION.txt`. |
+| Synthetic announcer (Kokoro-82M, am_michael voice, booth processing) | `client/public/sfx/announce_*.ogg` | Generated locally - [hexgrad/Kokoro-82M](https://huggingface.co/hexgrad/Kokoro-82M) | Apache 2.0 | Generated artifact, no attribution obligation. Replaced the WARLORD/VoiceBosch pack 2026-12-06. |
 
 `.wav` masters of the same pack stay local-only (gitignored); the `.ogg`
 encodes are tracked on purpose.

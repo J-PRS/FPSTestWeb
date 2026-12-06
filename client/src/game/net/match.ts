@@ -8,7 +8,7 @@ import { MODES, type ModeId } from '../../../../shared/teams.js';
 import { cutDemoStream } from '../demoStream.js';
 
 /** Multi-kill names by chain - the booth reads these, not the feed's
- *  lowercase 'double kill (2)'. Clip = the WARLORD pack sample; quad+
+ *  lowercase 'double kill (2)'. Clip = the synthetic announcer sample; quad+
  *  rides 'annihilation' (the pack has no quad line). */
 const MULTI_BANNER: Record<number, string> = { 2: 'DOUBLE KILL', 3: 'TRIPLE KILL', 4: 'QUAD KILL' };
 const multiClip = (n: number): string => {
@@ -16,7 +16,7 @@ const multiClip = (n: number): string => {
   if (n === 3) {return 'announce_triple';}
   return 'announce_annihilation';
 };
-/** ann key → banner + WARLORD clip.
+/** ann key → banner + announcer clip.
  *
  *  Canonical UT ladder (also the client's STREAK_NAMES and the
  *  server's SPREE_TIERS - all three must agree):

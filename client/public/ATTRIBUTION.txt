@@ -2,10 +2,9 @@ Third-party assets shipped in this bundle
 (canonical list: LICENSES.md at the repository root)
 
 Audio - announcer voice pack
-  "WARLORD - Video Game Announcer" by VoiceBosch (SoundBiter SFX library)
-  Source: https://opengameart.org/content/warlord-video-game-announcer
-  License: Creative Commons Attribution-ShareAlike 4.0 (CC BY-SA 4.0)
-  https://creativecommons.org/licenses/by-sa/4.0/
+  Synthetic announcer voice generated locally with Kokoro-82M
+  (voice: am_michael, booth processing) - open-weight TTS model,
+  Apache License 2.0: https://huggingface.co/hexgrad/Kokoro-82M
   Files: sfx/announce_*.ogg
-  The announce_*.ogg files are licensed CC BY-SA 4.0 and may be
-  redistributed under those terms; attribution: VoiceBosch.
+  Generated artifact, no third-party redistribution terms.
+  (Replaced the WARLORD/VoiceBosch CC BY-SA pack 2026-12-06.)

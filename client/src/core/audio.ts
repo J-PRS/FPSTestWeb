@@ -102,7 +102,7 @@ export class AudioEngine {
       // verbatim; bare names fetch <name>.ogg. Bank key = file stem.
       'g_loud-powerful-ballista-crossbow-shot_2_5865d',
       'g_powerful-deep-scifi-weapon-shot-game-sound_1_2fa9a',
-      // WARLORD announcer pack (VoiceBosch, CC-BY-SA 4.0) - the booth
+      // Kokoro am_michael announcer (synthetic, Apache-2.0 model) - the booth
       // voice: multi-kills ('annihilation' covers quad+), spree tiers,
       // first blood, precision kills.
       'announce_double.ogg', 'announce_triple.ogg', 'announce_annihilation.ogg',

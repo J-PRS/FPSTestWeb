@@ -404,6 +404,23 @@ export function speakVgs(text: string, who?: string): void {
 
 
 
+/** ttslab test seam: explicit SAM voice params instead of the
+ *  per-speaker cast - same radio FX chain, so the board previews what
+ *  players actually hear. Production code never calls this. */
+export function speakVgsTest(text: string, voice: { pitch: number; speed: number; mouth: number; throat: number }): void {
+  const bus = audio.uiBus;
+  const ctx = bus?.context;
+  if (!bus || !ctx) {return;}
+  let pcm!: unknown;
+  try {
+    pcm = new SamJs(voice).buf32(text);
+  } catch { return; }
+  if (!(pcm instanceof Float32Array) || pcm.length === 0) {return;}
+  const buf = ctx.createBuffer(1, pcm.length, SAM_RATE);
+  buf.copyToChannel(pcm as Float32Array<ArrayBuffer>, 0);
+  playRadioVoice(ctx, bus, buf, ctx.currentTime);
+}
+
 /** Typed chat read-aloud - deliberately the plain system voice, NOT the
 
  *  robot, so typed messages and VGS calls sound like different channels.
@@ -428,7 +445,7 @@ export function speakChat(text: string, who?: string): void {
 
  *  this so the toggle applies live, no reload. */
 
-/** The booth voice - the WARLORD announcer pack when its clip is
+/** The booth voice - the synthetic Kokoro announcer when its clip is
  *  loaded, system TTS pitched low as fallback. Not a speaker's radio:
  *  SAM would read 'double kill' as a bot quoting the board, not the
  *  booth. */
