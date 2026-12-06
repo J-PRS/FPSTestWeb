@@ -274,15 +274,31 @@ function bodySweep(cx: Sweep): boolean {
       // attribution in the report; arced-mortar reconstruction (3-5m)
       // is the accepted residue until then.
       if (!(gs.drawn && gs.rep && pd <= treach + cap.radius + 2)) {
-        // In-flight noise filter: a victim still ahead of the shell head
-        // (closest-approach t at/ beyond the segment end) hasn't been
-        // passed yet - the hit verdict belongs to a later tick, so the
-        // refuse log would cry wolf on every approach. Only shells that
-        // actually swept past the body unpaid are real rejections.
-        if (segPointT(from, p.pos, pc) < 1) {
-          bodyRefuse(r, proj, pid, pd, treach + cap.radius, gs);
+        // Arc-tube closure: the client shell the shooter watched differs
+        // from the server-rebuilt arc chiefly by a birth-time shift (lag
+        // window error, tick quantization) - NOT by physics. So the honest
+        // plausibility test is not 'does the server shell pass the painted
+        // capsule at this epoch' but 'does ANY point of the shell arc come
+        // within corridor of it'. A forger gains only victims inside the
+        // tube around their real fire arc - exactly where honest hits live
+        // - and the victim paint itself is already corridor-validated.
+        // shortcut: pure ballistic arc, pre-bounce only - bounce weapons
+        // ricochet off the tube after first contact; upgrade to the swept
+        // fast-forward arc if the bounced-refuse class ever surfaces.
+        if (!(gs.drawn && gs.rep && arcTubeConnect(proj, pc, treach + cap.radius + 2))) {
+          // In-flight noise filter: a victim still ahead of the shell head
+          // (closest-approach t at/ beyond the segment end) hasn't been
+          // passed yet - the hit verdict belongs to a later tick, so the
+          // refuse log would cry wolf on every approach. Only shells that
+          // actually swept past the body unpaid are real rejections.
+          if (segPointT(from, p.pos, pc) < 1) {
+            bodyRefuse(r, proj, pid, pd, treach + cap.radius, gs);
+          }
+          return false;
         }
-        return false;
+        r.room.health?.set('shot.arcTubeConnect', (r.room.health?.get('shot.arcTubeConnect') ?? 0) + 1);
+        logger.warn('arc-tube connect paid', { shooter: proj.ownerId, victim: pid,
+          pd: Number(pd.toFixed(2)), wt: proj.weaponType, age: Number(p.age.toFixed(2)) });
       }
       r.room.health?.set('shot.paintedConnect', (r.room.health?.get('shot.paintedConnect') ?? 0) + 1);
       // Accept-side visibility: hits that ONLY paid via the +2 slack are
@@ -399,6 +415,36 @@ function terminalChordThreads(best: LedgerEntry, pt: Vec3, victim: PlayerState, 
   const dy = Math.max(0, Math.abs(best.pos.y - cy) - cap.half);
   const dxz = Math.hypot(best.pos.x - cx, best.pos.z - cz);
   return Math.hypot(dxz, dy) - cap.radius <= stats.bodyRadius + 0.75;
+}
+
+/** Arc-tube validation: minimum distance from the shell's theoretical
+ *  ballistic arc to the painted victim capsule center, over the flight
+ *  times the shell could plausibly have occupied. The shooter-watched
+ *  shell differs from the server-rebuilt one chiefly by birth-time shift
+ *  (lag-window error, tick quantization), so any arc point within the
+ *  corridor is a physically plausible contact - while a forger can only
+ *  reach victims inside the tube around their real fire direction.
+ *  Pure ballistic: pre-bounce, no drag - the two known shortcuts. */
+function arcTubeConnect(proj: LiveProj, pc: { x: number; y: number; z: number }, corridor: number): boolean {
+  const b = proj.birth;
+  if (!b) {return false;}
+  // v is the COMPOSED launch velocity (dir x speed + ownerVel x inherit)
+  // - owv is diagnostic-only, adding it double-counts the throw.
+  const stats = getWeaponStats(proj.weaponType);
+  const g = stats?.gravity ? 20 : 0; // GRAVITY magnitude, shared/movementCore
+  const vx = b.v[0] ?? 0, vy = b.v[1] ?? 0, vz = b.v[2] ?? 0;
+  // Flight-time scan: 0 to shell age + 150ms of birth-window slack.
+  // 10ms steps bound the along-arc sampling gap to speed/100 - sub-meter
+  // even at cannon speeds, far inside the corridor.
+  const tMax = proj.p.age + 0.15;
+  for (let t = 0; t <= tMax; t += 0.01) {
+    const x = (b.o[0] ?? 0) + vx * t;
+    const y = (b.o[1] ?? 0) + vy * t - 0.5 * g * t * t;
+    const z = (b.o[2] ?? 0) + vz * t;
+    const dx = x - pc.x, dy = y - pc.y, dz = z - pc.z;
+    if (dx * dx + dy * dy + dz * dz <= corridor * corridor) {return true;}
+  }
+  return false;
 }
 
 export function ghostTopUpTry(r: ContactHost, shooterId: string, victimId: string, victim: PlayerState, pt: Vec3): boolean {
