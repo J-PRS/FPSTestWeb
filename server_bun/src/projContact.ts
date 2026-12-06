@@ -20,7 +20,7 @@ type ContactHost = RoomProjectiles;
 
 /** Shell owner as the sweeps need it: ping for transit, isBot for
  *  rewind-free reads, clientStats/aimGhosts for the drawn-ghost lane. */
-type OwnerInfo = { ping: number; isBot?: boolean; clientStats?: { renderLagMs?: number; renderLag?: Record<string, number>; at?: number }; aimGhosts?: Map<string, { x: number; y: number; z: number; at: number; direct?: boolean }> } | null | undefined;
+type OwnerInfo = { ping: number; isBot?: boolean; clientStats?: { renderLagMs?: number; renderLag?: Record<string, number>; at?: number }; aimGhosts?: Map<string, { x: number; y: number; z: number; at: number; direct?: boolean; pt?: number }> } | null | undefined;
 
 /** One body-sweep invocation - the per-candidate test rides the bag so
  *  neither the sweep nor the candidate bodyTest pays a param pile. */
@@ -169,8 +169,16 @@ function bodySweep(cx: Sweep): boolean {
     const tp = rewindPos(target, back, r.field);
     const g = owner?.aimGhosts?.get(pid);
     if (g !== undefined && wallNow() - g.at < 300) {
+      // Paint-exact validation: a report carrying its paint moment is
+      // gated against where the victim was AT THAT INSTANT, not the
+      // composite-estimate rewind - the estimate mis-epochs fast movers
+      // by its error times their speed and the report dies in the gate,
+      // leaving the sweep to test a wrong-epoch capsule (the live-swept
+      // half of the fast-target refuse class).
+      const ptBack = g.pt !== undefined ? wallNow() - g.pt : -1;
+      const vt = ptBack >= 0 && ptBack <= 2000 ? rewindPos(target, ptBack, r.field) : tp;
       const slack = 6 + speed * (back + 250) / 1000;
-      const dR = dhypot3(g.x - tp.x, g.y - tp.y, g.z - tp.z);
+      const dR = dhypot3(g.x - vt.x, g.y - vt.y, g.z - vt.z);
       const dL = dhypot3(g.x - target.position.x, g.y - target.position.y, g.z - target.position.z);
       if (dR <= slack || dL <= slack) {return { x: g.x, y: g.y, z: g.z, drawn: true, direct: g.direct === true, back, rep: { dR, dL, slack } };}
       return { x: tp.x, y: tp.y, z: tp.z, drawn: false, direct: false, back, rep: { dR, dL, slack } };
