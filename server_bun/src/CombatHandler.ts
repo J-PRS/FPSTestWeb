@@ -378,6 +378,21 @@ export class CombatHandler {
     // resend round-trip of slack.
     const bound = transit + 3 * tvar + 60;
     const lagMs = Math.min(Math.max(corrected, floor), Math.max(bound, 100));
+    // Forensics for the intermittent over-aging class (wt46 shell-traj
+    // splices 11m pure along-track = 100-140ms of phantom age on a 40ms
+    // link): a window past 80ms is never physical transit on such a link,
+    // so the decomposition names the source - raw fireAt gap, clock bias,
+    // and how far the cap bit.
+    if (lagMs > 80) {
+      const last = this.lagZeroLogAt.get(playerId) ?? 0;
+      if (wallNow() - last > 3000) {
+        this.lagZeroLogAt.set(playerId, wallNow());
+        logger.warn('lag window inflated', { playerId, shot: msg.shotId, wt: msg.weaponType,
+          raw: Number(raw.toFixed(1)), bias: Number((bias ?? 0).toFixed(1)),
+          corrected: Number(corrected.toFixed(1)), transit: Number(transit.toFixed(1)),
+          capped: corrected > Math.max(bound, 100) ? 1 : 0, lagMs: Number(lagMs.toFixed(1)) });
+      }
+    }
     this.hb('shot.lagSumMs', lagMs);
     this.hb('shot.lagN');
     if (corrected < 1 && floor >= 1) {
