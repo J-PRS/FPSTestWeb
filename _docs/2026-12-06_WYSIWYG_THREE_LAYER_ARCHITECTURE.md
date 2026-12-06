@@ -121,3 +121,16 @@ Each step ships independently and is reversible. Nothing here invalidates today'
 | Fairness caps on rewind depth | All three | Adopted as corridor scaling by measured link quality |
 
 The honest novelty claim: predicting victim ballistic motion client-side to shrink the trust corridor is, as far as the research found, not documented in shipped games - because few games have victims who are ballistic for seconds at a time as core movement. Tribes-like knockback physics create both the problem and the opening for this solution.
+
+## 9. Post-script: the ghost-render divergence lesson (2026-12-06 evening)
+
+The architecture's deepest implementation bug found to date was a layer interaction nobody designed for: **client hit-sweeps tested `ghostPosition` (the un-led wire sample) while Layer 1 renders victims forward-led (`sample + v x lead`)**. The sweep target and the render target were different positions by exactly the lead distance (5-20m at victim speeds). Hits connected on invisible trailing ghosts — the "hit someone far from his model" class, now with a complete measurement chain:
+
+- Server arc-tube payments: pd = st 9-24m *timelessly* — victim never near the shell path even ignoring time.
+- Warp covariate zero, arcDev ~0 (shells fly true arcs), bloom-desync dead (bind-splice small, trajDiv pure along-track).
+- dR small (paints validate near rewind truth) but dL 3.8-5.8m — renders remain net-stale vs live truth.
+- Client trajDiv p50 1.1m — reconstruction is healthy; the contradiction was unresolvable until the sweep/render target divergence was named.
+
+**The invariant this teaches**: any system that renders entities away from their wire positions (lead, prediction, extrapolation) MUST sweep hits against the rendered positions, or hits register where nothing is drawn. The sweep target and the render target are the same object or the game lies. This is now the zeroth law of the WYSIWYG architecture — it precedes even the lag-compensation questions, because no amount of correct server validation can fix a client that sweeps what it doesn't draw.
+
+**Measurement-web lesson**: the spacetime probe (st) proved uninterpretable because victim renders are not any fixed epoch of server truth — they are velocity-extrapolated predictions with asymmetric slew rates. Validation probes that assume renders are stale-by-a-constant produce systematic artifacts indistinguishable from false payments. The clean measurements were the timeless ones (pd) plus covariate elimination (warp, arcDev, dR/dL).
