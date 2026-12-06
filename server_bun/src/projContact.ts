@@ -296,12 +296,29 @@ function bodySweep(cx: Sweep): boolean {
           }
           return false;
         }
-        r.room.health?.set('shot.arcTubeConnect', (r.room.health?.get('shot.arcTubeConnect') ?? 0) + 1);
-        const attr = gs.shot === undefined ? 'unattrib' : gs.shot === proj.pull ? 'match' : 'XSELL';
-        if (attr === 'XSELL') {r.room.health?.set('shot.xsellPay', (r.room.health?.get('shot.xsellPay') ?? 0) + 1);}
         const gbMs = ghostBack(r, owner, proj.ownerId, pid, proj.birthLagMs);
         const warpOut = { warp: 0 };
         const stMin = spacetimeMin(proj, target, r.field, gbMs, warpOut);
+        // Spacetime gate: victim renders now track wire truth within ~1m
+        // (wiregap avg 0.95 post-lead) and shell reconstruction within
+        // ~1-4m - so an honest visual contact co-locates shell and victim
+        // within ~5m at some shared instant, worst-case tail ~7. Prod
+        // measurement showed tube payments riding st 9-24m uniformly -
+        // victims near the crosshair, shells meters wide: false-positive
+        // payments, the wide-hit feel exactly. The gb-corrected scan
+        // OVERESTIMATES honest-hit st (the rewind can't model the lead),
+        // so a gate at 8m only kills what honest geometry cannot produce.
+        // -1 = no birth record (unmeasurable) - payment proceeds, a gate
+        // must never refuse what it cannot measure.
+        if (stMin > 8) {
+          r.room.health?.set('shot.stGateRefuse', (r.room.health?.get('shot.stGateRefuse') ?? 0) + 1);
+          logger.warn('st-gate refuse: never co-located', { shooter: proj.ownerId, victim: pid,
+            st: Number(stMin.toFixed(2)), wt: proj.weaponType, age: Number(p.age.toFixed(2)), shot: gs.shot });
+          return false;
+        }
+        r.room.health?.set('shot.arcTubeConnect', (r.room.health?.get('shot.arcTubeConnect') ?? 0) + 1);
+        const attr = gs.shot === undefined ? 'unattrib' : gs.shot === proj.pull ? 'match' : 'XSELL';
+        if (attr === 'XSELL') {r.room.health?.set('shot.xsellPay', (r.room.health?.get('shot.xsellPay') ?? 0) + 1);}
         // Analytical-arc validity: if the live position deviates from the
         // pure ballistic projection of the birth record, the shell has
         // bounced or dragged and BOTH the tube scan and st are measuring a
