@@ -32,6 +32,8 @@ Commits, all 2026-12-06 22:03-22:14, all `client/src/entities/remoteInterp.ts`:
 | `885a830a` | Converge churn fix - fast remotes snapped in perpetual correction loops; release at 0.75m, snap to buffered sample |
 | `0215eb84` | Strict candidacy + hysteresis - skiers cresting terrain rubberbanded on the loose gate |
 | `1e59c3e7` | 80% derate - trailing-only error, corrections always move forward |
+| `bf86dec7` | Asymmetric lead slew - THE rubberband mechanism. Target = sample + v*lead, so decaying lead at r ms/sec drags the target backward at v*(r/1000) m/s; the symmetric 5000ms/sec rate retreated landing victims' targets at 4x victim speed. Down-rate now capped at 800ms/sec - below 1000 the backward drag can never exceed victim forward speed, so the render target physically cannot reverse. Up-rate fast (forward correction invisible) |
+| `1b40ff49` | wiregap telemetry committed - signed along-track + airborne flag, LEADING invariant counter in the dump |
 
 ### Design deltas vs the architecture doc
 
@@ -53,7 +55,8 @@ Commits, all 2026-12-06 22:03-22:14, all `client/src/entities/remoteInterp.ts`:
    engages at 2.5m, stays engaged down to 0.8m; requires speed > 12 m/s,
    no jet input bit, and a non-starved snapshot buffer (`atExtCap` -
    leading extrapolated fiction would invent motion wholesale). Lead
-   slews at ~5x/sec so engagement never pops the body along the path.
+   slews asymmetrically: up fast, down capped at 800ms/sec so the render
+   target cannot move backward (see bf86dec7 above).
 
 4. **Validation feedback loop is already wired**: `viewLagMs` reports
    net of the lead (`max(0, viewLag - ballisticLead)`), so the server
@@ -100,14 +103,23 @@ Nothing started.
 
 ## 6. Open questions, ranked by how much they decide
 
-1. **Input authority during knockback flight** - unmeasured. The pilot's
-   answer is implicit: wire velocity extrapolation + 0.8 derate +
-   snapshot corrections absorb whatever victims do with air control.
-   That works if air control is weak; it degrades gracefully to
-   trailing-only error if strong. Nobody has measured how strong victim
-   air control actually is in `shared/movement`. An afternoon of
-   deterministic-sim archaeology; decides whether the full ballistic sim
-   is ever needed.
+1. **Input authority during knockback flight** - ANSWERED analytically
+   (2026-12-06, no sim archaeology needed). `shared/movementCore.ts`:
+   airControl 0.2 x groundAccelerate 800 = 160 m/s^2 of air input accel,
+   but hard-capped by maxPassiveAirvel 10 - air control cannot push the
+   velocity component along the wish direction past 10 m/s. In blast
+   flight at 30-90 m/s the along-track component already exceeds the cap,
+   so the only authority is perpendicular: worst case a victim slamming
+   full sideways control reaches the 10 m/s cap in 62ms and deviates
+   ~1.7m off the ballistic arc over a 200ms lead window. Typical case is
+   far less (victims rarely air-steer mid-blast; most inputs are
+   partially aligned, hence capped out). 1.7m worst-case lateral at max
+   window, decaying with the derate, absorbed by 20Hz snapshots and the
+   converge steering - and lateral error never rubberbands nor pays hits
+   along-track. Verdict: the extrapolation IS the final answer; the full
+   deterministic victim sim is not needed for the window magnitudes in
+   play (<=250ms). Reopen only if wiregap air-victim residuals
+   consistently exceed ~2m with the lead active.
 2. **Projectile-end WYSIWYG** - absent from the architecture doc. The
    shooter's shell spawns client-side at trigger-pull; the server births
    it at claim-arrival minus lag window. The `lag window inflated`
@@ -130,7 +142,8 @@ Nothing started.
 ## 7. Recommended sequencing from here
 
 1. Finish the verification pass: collect wiregap dumps with lead active,
-   confirm LEADING=0 and the air-gap collapse. Commit the telemetry.
+   confirm LEADING=0 and the air-gap collapse. (Telemetry committed as
+   `1b40ff49`; asymmetric-slew fix `bf86dec7` landed after this doc.)
 2. Deploy client so the pilot is live; watch prod journald for the
    aoe-refuse class shrinking (it is the prod-visible symptom).
 3. Shot-claim-embedded victim positions as layer 2 canonical form.
