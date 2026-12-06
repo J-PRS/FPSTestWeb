@@ -9,6 +9,7 @@ import { test, expect } from 'bun:test';
 import { mkRoom, flat } from './harness.ts';
 import { botRng, botRngRelease, tauntRng } from '../../../shared/botRand.ts';
 import { simNowAdvance, simNowReset } from '../../src/simClock.ts';
+import { setWallNow } from '../../src/wallClock.ts';
 import { computeStateHash } from '../../../shared/stateHash.ts';
 import type { Room } from '../../src/Room.ts';
 import type { MapSpec } from '../../../shared/mapSpec.ts';
@@ -51,16 +52,26 @@ function lockstep(a: Room, b: Room, ticks: number, dt = 0.05): { divergedAt: num
   }
   let divergedAt = -1;
   let hashA = '', hashB = '';
-  for (let i = 0; i < ticks; i++) {
-    for (const room of [a, b]) {
-      botRng(streams.get(room)!);
-      tauntRng(tstreams.get(room)!);
-      try { for (const s of room.sims) {s.tick(dt);} } finally { botRngRelease(); tauntRng(Math.random); }
+  // wallNow is an input to the adjudication path (ghost freshness windows,
+  // paint epochs) - two rooms ticking milliseconds apart in real time read
+  // different epochs and diverge without any sim nondeterminism at all.
+  // Replay means identical inputs INCLUDING the clock, so the harness
+  // drives wall time deterministically in lockstep with sim time.
+  let wall = 1_700_000_000_000;
+  setWallNow(() => wall);
+  try {
+    for (let i = 0; i < ticks; i++) {
+      for (const room of [a, b]) {
+        botRng(streams.get(room)!);
+        tauntRng(tstreams.get(room)!);
+        try { for (const s of room.sims) {s.tick(dt);} } finally { botRngRelease(); tauntRng(Math.random); }
+      }
+      simNowAdvance(dt * 1000);
+      wall += dt * 1000;
+      hashA = hashOf(a); hashB = hashOf(b);
+      if (divergedAt < 0 && hashA !== hashB) {divergedAt = i;}
     }
-    simNowAdvance(dt * 1000);
-    hashA = hashOf(a); hashB = hashOf(b);
-    if (divergedAt < 0 && hashA !== hashB) {divergedAt = i;}
-  }
+  } finally { setWallNow(); }
   return { divergedAt, hashA, hashB };
 }
 
