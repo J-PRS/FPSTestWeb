@@ -18,7 +18,7 @@ import { screenShake } from '../effects/screenShake.js';
 import { Explosion } from '../effects/explosion.js';
 import { WEAPON_CONFIGS } from '../projectiles/index.js';
 import { buildProjectileMeshes, releaseProjectileInstance, type ProjectileMeshes } from '../effects/projectileVisuals.js';
-import { updateVfx } from '../effects/vfx.js';
+import { updateVfx, lastUpdateVfxMs } from '../effects/vfx.js';
 import { collectDiag } from '../core/fxDiag.js';
 import { telemetry, recDrift } from '../core/telemetry.js';
 // oxlint-disable-next-line import/no-unassigned-import
@@ -54,7 +54,7 @@ import { createFrameBudget } from '../core/frameBudget.js';
 import { gpuBegin, gpuEnd, gpuMs } from '../core/gpuTimer.js';
 import { lastWeaponByPlayer } from './net/projectiles.js';
 import { parityMiss, kbEchoHorizon, kbStampDeadline } from './parity.js';
-import { fpsWatchdog, resetAutoQuality, fxJobSample, fxJobStats, seedGpuTier, setShadows } from './loopPerf.js';
+import { fpsWatchdog, resetAutoQuality, fxJobSample, fxJobStats, seedGpuTier, setShadows, vfxShellSpikes } from './loopPerf.js';
 import { createRenderScan } from './renderScan.js';
 import { settings } from '../core/settings.js';
 import { WeaponType } from '../../../shared/weapons.js';
@@ -544,7 +544,17 @@ function fxTick(deps: GameLoopDeps, st: LoopState, budget: ReturnType<typeof cre
   const v0 = performance.now();
   updateVfx(fxDt, deps.camera.position);
   tickUnderwaterGrade(deps.camera.position.y); // no-op on dry maps
-  fxJobSample('vfx', performance.now() - v0);
+  const vfxSpan = performance.now() - v0;
+  fxJobSample('vfx', vfxSpan);
+  // Attribution gap closer: the inner updateVfx self-measure almost never
+  // explains the 60-130ms spikes this span records - when the gap is the
+  // spike, the cost is the shell around the particle update (underwater
+  // grade DOM churn or a main-thread stall landing here by luck), and the
+  // ring entry says exactly that instead of hunting ghosts inside.
+  if (vfxSpan > 25 && vfxSpan - lastUpdateVfxMs > 15) {
+    vfxShellSpikes.push({ span: Math.round(vfxSpan), inner: Math.round(lastUpdateVfxMs * 10) / 10, at: Math.round(performance.now() / 1000) });
+    if (vfxShellSpikes.length > 6) {vfxShellSpikes.shift();}
+  }
   // ?nanscan=1 - cheap watchdog for the "giant black triangle" class of
   // bug: a non-finite/insane vertex in ANY dynamic buffer rasterizes as
   // a fullscreen quad (undefined per spec), indistinguishable from a

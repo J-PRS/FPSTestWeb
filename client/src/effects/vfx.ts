@@ -32,7 +32,7 @@ import { settings } from '../core/settings.js';
 import { getGlowTexture, getPuffTexture } from './glowTexture.js';
 import { trailEmitLead } from './trailLead.js';
 import type { ProjectileConfig } from '../projectiles/types.js';
-export { initVfx, vfxStats, setVfxQualityScale, vfxPressure, updateVfx, trailStats, poolDump } from './vfxRuntime.js';
+export { initVfx, vfxStats, setVfxQualityScale, vfxPressure, updateVfx, trailStats, poolDump, lastUpdateVfxMs, vfxSpikes } from './vfxRuntime.js';
 
 const _upQ = new QV3(0, 1, 0);
 

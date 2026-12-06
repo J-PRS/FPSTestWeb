@@ -530,6 +530,7 @@ trailStats.teleportJumps += 1;
     batcher.update(dt * 2);
   }
   const total = performance.now() - t0;
+  lastUpdateVfxMs = total;
   if (total > 20) {
     const simMs = performance.now() - tBook;
     vfxSpikeLog({ total: Math.round(total), drivers: Math.round(tDrv - t0), build: Math.round(tBld - tDrv), buildWhat: built, book: Math.round(tBook - tBld), sim: Math.round(simMs), systems: batcher ? batcher.systemToBatchIndex.size : 0, live: _liveParticles, queue: buildQueue.length });
@@ -548,6 +549,10 @@ function vfxSpikeLog(info: Record<string, unknown>): void {
 }
 /** Ring of recent spike breakdowns - read into the diagnostics dump. */
 export const vfxSpikes: Record<string, unknown>[] = [];
+/** Self-measured cost of the last updateVfx call - the gameLoop outer
+ *  span diffs against this to prove whether a spike lives inside or in
+ *  the thin shell around it (the 57-129ms unattributed hit class). */
+export let lastUpdateVfxMs = 0;
 
 /** Pool inventory + batcher census - a trailKind whose pool keeps a dead
  *  system shows as depth with broken renders. paused/pooled/starved/

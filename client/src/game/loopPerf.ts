@@ -10,6 +10,10 @@ import { settings } from '../core/settings.js';
 import { Logger } from '../core/Logger.js';
 import { vfxStats, setVfxQualityScale } from '../effects/vfx.js';
 import { vfxSpikes } from '../effects/vfxRuntime.js';
+
+/** Spikes of the vfx fxJob span NOT explained by the particle update
+ *  itself - gameLoop pushes here so the dep stays one-directional. */
+export const vfxShellSpikes: Record<string, unknown>[] = [];
 import { setForcedRemoteLod } from '../entities/remoteAnim.js';
 import type { createFrameBudget } from '../core/frameBudget.js';
 import type { createPerfHud } from '../core/perfHud.js';
@@ -131,6 +135,7 @@ function dumpPerf(deps: GameLoopDeps, st: LoopState, budget: ReturnType<typeof c
     scorches: deps.world.scorches.length,
     vfx: vfxStats(),
     vfxSpikes: vfxSpikes.length > 0 ? vfxSpikes.slice() : undefined,
+    vfxShell: vfxShellSpikes.length > 0 ? vfxShellSpikes.slice() : undefined,
     fxJobs: fxJobStats(),
     drawCalls: info.render.calls,
     triangles: info.render.triangles,
