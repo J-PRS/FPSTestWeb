@@ -2,6 +2,7 @@
 // does the server think" report. Lives apart from stateDebug.ts: that
 // file owns snapshot desync diffing; this one owns dump formatting plus
 // the rolling battle log sections read from.
+import type * as THREE from 'three';
 
 import { aimProbe } from './aimProbe.js';
 import { terrainDivLine } from '../world/terrain.js';
@@ -197,11 +198,35 @@ function pushProjectiles(lines: string[], ctx: StateDebugContext): void {
  *  in remoteAnim covers the rest). */
 type RosterRp = NonNullable<ReturnType<StateDebugContext['remotePlayers']['get']>>;
 
+// Mesh-visibility chain for the invisible-enemy hunt: g = group.visible,
+// in = reaches the Scene, det = frustum-detached, ch = hidden parents in
+// the chain, mh = mesh-level visible=false count, sc = group scale (0 =
+// corpse-shrink stuck). A live enemy reading g0/in0/ch>0/mh=all/sc~0 is
+// the stuck state - the flags beside it name the owning gate.
+function visDigest(rp: RosterRp): string {
+  const pm = (rp as unknown as { model?: { model?: THREE.Object3D | null; _detached?: boolean } }).model;
+  const grp = pm?.model;
+  if (!grp) {return ' vis=no-model';}
+  let inScene = false, chainHidden = 0, meshHidden = 0, meshTotal = 0;
+  for (let p: THREE.Object3D | null = grp; p; p = p.parent) {
+    if ((p as THREE.Scene).isScene) {inScene = true;}
+    if (p.visible === false) {chainHidden += 1;}
+  }
+  grp.traverse((o): void => {
+    const m = o as THREE.Mesh;
+    if (m.isMesh || (m as unknown as THREE.SkinnedMesh).isSkinnedMesh) {
+      meshTotal += 1;
+      if (o.visible === false) {meshHidden += 1;}
+    }
+  });
+  return ` vis=g${grp.visible ? 1 : 0}/in${inScene ? 1 : 0}/det${pm?._detached ? 1 : 0}/ch${chainHidden}/mh${meshHidden}of${meshTotal}/sc${grp.scale.x.toFixed(2)}`;
+}
+
 function wireRowTail(rp: RosterRp | undefined, renderD: number, terrD: number): string {
   if (!rp) {return ' NOT-RENDERED';}
   const terr = Number.isFinite(terrD) ? `${terrD.toFixed(1)}m` : '?';
   const dead = rp.isDead ? ` scale=${rp.scale.toFixed(2)}${rp.staleHidden ? ' STALE' : ''}${rp.frustumHidden ? ' FRUSTUM' : ''}` : '';
-  return ` renderΔ=${renderD.toFixed(1)}m at=${fmt(rp.position)} terrΔ=${terr} sim=${rp.isSimulating}${dead}`;
+  return ` renderΔ=${renderD.toFixed(1)}m at=${fmt(rp.position)} terrΔ=${terr} sim=${rp.isSimulating}${dead}${visDigest(rp)}`;
 }
 
 function localRowTail(rp: RosterRp): string {
