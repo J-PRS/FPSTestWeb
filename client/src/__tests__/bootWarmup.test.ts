@@ -51,4 +51,20 @@ describe('boot warmup', (): void => {
     frames(gate, 20, 1 / 60);
     expect(gate.released).toBe(true);
   });
+
+  it('frozen tab: releases on wall clock with zero frames ticked', async (): Promise<void> => {
+    vi.useFakeTimers();
+    try {
+      const gate = new BootWarmup();
+      const waiting = gate.whenStable();
+      // No tick() ever runs - rAF is dead in a hidden/occluded tab.
+      await vi.advanceTimersByTimeAsync(4900);
+      expect(gate.released).toBe(false);
+      await vi.advanceTimersByTimeAsync(200);
+      await waiting;
+      expect(gate.released).toBe(true);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });

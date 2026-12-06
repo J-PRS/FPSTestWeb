@@ -128,7 +128,15 @@ export class BootWarmup {
     // Hard ceiling: a wedged loader can't hold the veil hostage forever.
     if (this.holdForPipeline()) {return;}
     if (stableCount < REQUIRED_STABLE && this.elapsed < MAX_WARMUP_SECONDS) {return;}
+    this.release();
+  }
+
+  private capTimer: ReturnType<typeof setTimeout> | null = null;
+
+  private release(): void {
+    if (this.ready) {return;}
     this.ready = true;
+    if (this.capTimer) { clearTimeout(this.capTimer); this.capTimer = null; }
     this.observeS = 0;
     performance.mark('load:veilReleased');
     const {resolvers} = this;
@@ -151,6 +159,25 @@ export class BootWarmup {
 
   whenStable(): Promise<void> {
     if (this.ready) {return Promise.resolve();}
+    // Frozen-tab backstop: ticks are rAF-paced, so a hidden/occluded tab
+    // never fills the frame window and even the elapsed cap can't fire -
+    // boot would hang until focus. Frame pacing is moot when nothing
+    // paints, so cap the wait on wall clock instead. The pending-heavy
+    // hold still applies (a bake in flight is real work, not pacing);
+    // 20s wall mirrors MAX_HEAVY_WAIT's ceiling for a wedged loader.
+    if (!this.capTimer) {
+      const armedAt = Date.now();
+      const cap = (): void => {
+        if (this.ready) {return;}
+        if (pendingHeavy.n > 0 && Date.now() - armedAt < 20_000) {
+          this.capTimer = setTimeout(cap, 2000);
+          return;
+        }
+        this.capTimer = null;
+        this.release();
+      };
+      this.capTimer = setTimeout(cap, (MAX_WARMUP_SECONDS + 1) * 1000);
+    }
     return new Promise((resolve): void => {this.resolvers.push(resolve);});
   }
 }

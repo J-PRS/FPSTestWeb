@@ -1356,8 +1356,10 @@ export function createGameLoop(deps: GameLoopDeps): { start(): void; whenStable(
   wireDebugKeys(deps, perf, budget, statsPanels);
 
   let gpuSeeded = false;
+  let lastFrameAt = 0;
   function loop(time: number): void {
     requestAnimationFrame(loop);
+    lastFrameAt = performance.now();
     const rawElapsed = (time - lastTime) / 1000;
     const dt = Math.min(Number.isFinite(rawElapsed) ? Math.max(rawElapsed, 0) : 0, MAX_DELTA_TIME);
     if (Number.isFinite(time)) {lastTime = time;}
@@ -1431,6 +1433,21 @@ export function createGameLoop(deps: GameLoopDeps): { start(): void; whenStable(
        deps.rendererSetup.warmup();
        performance.mark('load:warmupDone');
        requestAnimationFrame(loop);
+       // Frozen-tab boot backstop: hidden/occluded tabs get no rAF, so
+       // the frame-paced veil gates (60 still frames, 15 stable frames)
+       // can never pass and even the frame-count caps crawl - boot then
+       // only completes on focus. Frame pacing is moot when nothing
+       // paints: once state landed and the seat is in, drop the veil on
+       // wall clock so the join (and its sendReady) completes unfocused.
+       // Can't fire inside a sync compile hitch - the main thread being
+       // busy starves this interval too, so a >1s frame gap with the
+       // thread free IS the frozen-renderer signal. Runs past boot on
+       // purpose: a mid-session reconnect re-arms the same veil.
+       setInterval((): void => {
+         if (!isSessionVeiled() || !isSessionVeilReady() || !isSessionSeated()) {return;}
+         if (performance.now() - lastFrameAt < 1000) {return;}
+         dropSessionVeil();
+       }, 500);
      },
     /** Resolves once ~45 consecutive sub-26ms frames rendered (or 240
      *  frames pass on a weak box - never gates forever). Offline
