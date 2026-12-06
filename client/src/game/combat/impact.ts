@@ -36,9 +36,10 @@ import { EXPLOSION_VFX_RADIUS, CHAINGUN_RATE, SPLAT_MAX } from '../../core/confi
 import { WeaponType, directHitAoeBonus, roomDirectDamage, getWeaponStats, serverSimmed, IGUN_AOE_MULT } from '../../../../shared/weapons.js';
 import { flyRampMult, mergeChamber } from '../../../../shared/perks.js';
 
-import { expectDamageEcho, projWireAt } from '../parity.js';
+import { expectDamageEcho, projWireAt, noteWysiwygHit } from '../parity.js';
 
 import { validateAoeClaim, validateHitClaim, type TrackedProjectile, type HitClaimVerdict } from '../../../../shared/combat.js';
+import { classCapsule } from '../../../../shared/botClasses.js';
 
 import { isBotId } from '../../../../shared/botNames.js';
 
@@ -294,6 +295,20 @@ export function handlePlayerHit(c: CombatCtx, p: Projectile, playerId: string): 
   const targetPlayer = deps.world.remotePlayers.get(playerId);
 
   const hitPos = targetPlayer ? targetPlayer.position : deps.lazyPlayer().pos;
+
+  // WYSIWYG measure: shell-center vs victim-center distance on screen at
+  // the moment the hit registers, plus collider-edge gap (negative =
+  // overlap). Edge uses the capsule axis: closest point on the spine to
+  // the shell, minus shell hit radius and capsule radius.
+  if (targetPlayer) {
+    const cap = classCapsule(targetPlayer.armorClass);
+    const cx = hitPos.x, cy = hitPos.y + cap.centerOff, cz = hitPos.z;
+    const center = Math.hypot(p.pos.x - cx, p.pos.y - cy, p.pos.z - cz);
+    const loY = cy - cap.half, hiY = cy + cap.half;
+    const axisY = Math.max(loY, Math.min(hiY, p.pos.y));
+    const axisD = Math.hypot(p.pos.x - cx, p.pos.y - axisY, p.pos.z - cz);
+    noteWysiwygHit(center, axisD - p.hitRadius - cap.radius, playerId, p.config.weaponType);
+  }
 
   const directDamage = roomDirectDamage(p.config.weaponType, deps.world.instagib, p.directHit ? p.hitAge : undefined, deps.world.igun) * deps.lazyPlayer().mods.directDamage * (p.directBonus ?? 1) * chamberedMult(deps, p);
 

@@ -92,6 +92,17 @@ const PRECONFIRM_MS = 3000;
 // contact; last-write-wins read a sibling pellet ~70m away as divergence.
 const shellFates = new Map<string, { ats: { x: number; y: number; z: number }[]; t: number }>();
 
+// WYSIWYG measure: at the moment the client registers a hit on a victim,
+// how far apart were shell center and victim center ON SCREEN - and how
+// far apart their collider edges (negative = overlap). This is the
+// perception-truth number: a hit paying at edge distance +3m is the
+// "clearly missing yet hitting" class, no server log needed.
+export const wysiwygHits: { center: number; edge: number; wt?: number; victim: string }[] = [];
+export function noteWysiwygHit(center: number, edge: number, victim: string, wt?: number): void {
+  wysiwygHits.push({ center: Number(center.toFixed(2)), edge: Number(edge.toFixed(2)), victim, wt });
+  if (wysiwygHits.length > 40) {wysiwygHits.shift();}
+}
+
 export function expectDamageEcho(victim: string, dmg: number, o: { wt?: number; shotId?: string | null;
   at?: { x: number; y: number; z: number }; vWire?: { x: number; y: number; z: number }; vSpd?: number } = {}): void {
   const { wt, shotId, at, vWire, vSpd } = o;
@@ -541,6 +552,13 @@ export function parityLines(): string[] {
     const spAvg = spN > 0 ? (parityProbes.bindSpliceSum ?? 0) / spN : 0;
     const good = vd === 0 && spAvg < 2;
     lines.push(`  hitvis: ${good ? 'GOOD' : 'CHECK'} voided=${vd} spliceAvg=${spAvg.toFixed(1)}m (GOOD = no painted hit unpaid + reconstruction tight)`);
+  }
+  if (wysiwygHits.length > 0) {
+    const edges = wysiwygHits.map(h => h.edge);
+    const over1 = edges.filter(e => e > 1).length;
+    const over2 = edges.filter(e => e > 2).length;
+    const worst = [...wysiwygHits].sort((a, b) => b.edge - a.edge).slice(0, 5);
+    lines.push(`  wysiwyg: n=${wysiwygHits.length} edgeAvg=${(edges.reduce((a, b) => a + b, 0) / edges.length).toFixed(2)}m >1m=${over1} >2m=${over2} worst=${worst.map(w => `${w.edge}m w${w.wt ?? '?'}`).join(' ')} (edge>0 = visual gap at payment)`);
   }
   if ((parityProbes.bindSplices ?? 0) > 0) {
     const avg = ((parityProbes.bindSpliceSum ?? 0) / (parityProbes.bindSplices ?? 1)).toFixed(1);
