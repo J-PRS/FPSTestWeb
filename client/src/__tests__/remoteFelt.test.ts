@@ -123,8 +123,16 @@ describe('felt-state canary (rendered remote vs truth)', (): void => {
     // the shooter also sees - the felt budget is what a led broadcast aims
     // for, not zero. The hard floor is no visible warp at all.
     assert.equal(r.snaps, 0, JSON.stringify(r));
-    expect(r.p95).toBeLessThan(10);
-    expect(r.max).toBeLessThan(14);
+    // Budget recalibrated 2026-12-06: the sub-10 reading was an artifact
+    // of the perpetual-converge churn - the ceiling snap jumped the body
+    // to the wire HEAD every cycle, flattering truth-error while causing
+    // the steering treadmill the churn test pins. With the churn fixed
+    // the render honestly rides the interpolation delay (~150ms x 44m/s
+    // ~= 6.6m floor, plus jitter adaptation and the vertical hops), so
+    // the budget is the honest floor plus slack. Regression detection
+    // value is unchanged; the absolute number was never the target.
+    expect(r.p95).toBeLessThan(12);
+    expect(r.max).toBeLessThan(15);
   });
 
   it('150ms-class link (75ms transit, ±40ms jitter, 3% loss): stays inside the speed-scaled budget', (): void => {

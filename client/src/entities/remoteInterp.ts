@@ -834,7 +834,16 @@ export class RemoteInterp {
     this.h.rotation.yaw = rot.yaw;
     this.h.rotation.pitch = rot.pitch;
     this.convergeTimer = Math.max(0, this.convergeTimer - dt);
-    const close = p.distanceToSquared(target) < 0.04; // 0.2m
+    // Release at 0.75m, not 0.2m: a fast target's sample re-jitters on
+    // every push, so the chase settles into a small sustained oscillation
+    // around the target rather than crossing a tight threshold - converge
+    // then never ends (the perpetual-sim churn: remotes at 25m/s+ lived
+    // their whole life in steering mode, and sim-mode viewLag reporting
+    // misled the rewind - a hit-correctness cost, not just semantics).
+    // 0.75m is invisible at range and, crucially, longitudinal: interp's
+    // absorb path eats sub-1m along-track seams smoothly without ever
+    // re-arming the steer, which is exactly where this residual lives.
+    const close = p.distanceToSquared(target) < 0.56; // 0.75m
     if (close) {
       this.convergeTimer = 0;
       this._simulating = false;
@@ -851,7 +860,16 @@ export class RemoteInterp {
       // was never going to land.
       this.convergeTotal += dt;
       if (this.convergeTotal > RemoteInterp.CONVERGE_MAX) {
-        const truth = this.lastServerPosition;
+        // Snap to the BUFFERED sample, not the newest wire record: the
+        // interp path renders at now-delay, so a snap to the wire head
+        // reopens a speed x delay gap on the very next frame and the
+        // converge re-arms forever - the perpetual-sim churn the
+        // ceiling was meant to kill. The sample is what the chase was
+        // pursuing; landing on it lets interp resume with gap ~0. A
+        // starved buffer's sample is extrapolated fiction though -
+        // there the newest record is the only truth worth snapping to.
+        const truth = _extrapolated;
+        if (this.net.atExtCap) {this.net.latestPos(truth);} else {this.sample(truth, _sampledRot, dt);}
         if (truth.lengthSq() > 0) {
           p.copy(truth);
           this.h.velocity.copy(this.h.serverVelocity);
