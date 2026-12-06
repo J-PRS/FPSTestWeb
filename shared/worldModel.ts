@@ -446,6 +446,9 @@ export const WORLD_MODEL: Record<string, WorldKindDecl> = {
         // VFX on the killer; declared so the effect never plays for a
         // melee kill that didn't heal.
         { name: 'steal', wire: 'bool', channel: 'edge', absent: null },
+        // Killing blow connected direct (not splash) - gates the booth's
+        // precision-kill callout so blast luck never earns it.
+        { name: 'direct', wire: 'bool', channel: 'edge', absent: null },
         // Adjudicated death position (server truth at the kill) - lets
         // clients pair rendered corpse ↔ wire loot exactly instead of a
         // proximity guess, so a dogpile can't fling the wrong body's loot.

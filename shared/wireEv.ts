@@ -138,14 +138,14 @@ export function decodeKnock(u8: Uint8Array): { wid: number; pos: WireVec3; force
 
 /** playerKill - durable journal event: shooter/target wireIds + optional
  *  weapon (0xFF = none), streak u16, air f32, steal bit. */
-export function encodeKill(k: { shooterWid: number; targetWid: number; weapon?: number; streak?: number; air?: number; steal?: boolean; at?: { x: number; y: number; z: number } }): Uint8Array {
+export function encodeKill(k: { shooterWid: number; targetWid: number; weapon?: number; streak?: number; air?: number; steal?: boolean; direct?: boolean; at?: { x: number; y: number; z: number } }): Uint8Array {
   const len = 8 + (k.streak === undefined ? 0 : 2) + (k.air === undefined ? 0 : 4) + (k.at === undefined ? 0 : 12);
   const { u8, dv } = evScratch(len);
   const b = u8.byteOffset;
   u8[0] = MAGIC; u8[1] = WIRE_KILL;
   dv.setUint16(b + 2, k.shooterWid, true); dv.setUint16(b + 4, k.targetWid, true);
   u8[6] = (k.weapon ?? 0xFF) & 0xFF;
-  u8[7] = (k.streak === undefined ? 0 : 1) | (k.air === undefined ? 0 : 2) | (k.steal ? 4 : 0) | (k.at === undefined ? 0 : 8);
+  u8[7] = (k.streak === undefined ? 0 : 1) | (k.air === undefined ? 0 : 2) | (k.steal ? 4 : 0) | (k.at === undefined ? 0 : 8) | (k.direct ? 16 : 0);
   let o = 8;
   if (k.streak !== undefined) {dv.setUint16(b + o, k.streak, true); o += 2;}
   if (k.air !== undefined) {dv.setFloat32(b + o, k.air, true); o += 4;}
@@ -155,13 +155,14 @@ export function encodeKill(k: { shooterWid: number; targetWid: number; weapon?: 
   return u8.subarray(0, len);
 }
 
-export function decodeKill(u8: Uint8Array): { shooterWid: number; targetWid: number; weapon?: number; streak?: number; air?: number; steal?: boolean; at?: { x: number; y: number; z: number } } | null {
+export function decodeKill(u8: Uint8Array): { shooterWid: number; targetWid: number; weapon?: number; streak?: number; air?: number; steal?: boolean; direct?: boolean; at?: { x: number; y: number; z: number } } | null {
   if (u8.length < 8 || u8[0] !== MAGIC || u8[1] !== WIRE_KILL) {return null;}
   const d = new DataView(u8.buffer, u8.byteOffset, u8.byteLength);
   const [, , , , , , weaponByte = 0xFF, flags = 0] = u8;
-  const r: { shooterWid: number; targetWid: number; weapon?: number; streak?: number; air?: number; steal?: boolean; at?: { x: number; y: number; z: number } } = {
+  const r: { shooterWid: number; targetWid: number; weapon?: number; streak?: number; air?: number; steal?: boolean; direct?: boolean; at?: { x: number; y: number; z: number } } = {
     shooterWid: d.getUint16(2, true), targetWid: d.getUint16(4, true),
   };
+  if (flags & 16) {r.direct = true;}
   if (weaponByte !== 0xFF) {r.weapon = weaponByte;}
   return decodeKillExt(d, u8, flags, r) ? r : null;
 }

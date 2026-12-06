@@ -354,7 +354,7 @@ this.handlerThrows += 1;
     const shooterId = k ? this.resolveShooterId(k.shooterWid) : undefined;
     if (k && (!targetId || !shooterId)) {this.pendingWidEvents.push({ at: Date.now(), kill: k }); this.drainPendingWidEvents(); return;}
     if (k && targetId && shooterId) {
-      try { this.message({ type: 'playerKill', shooterId, targetId, weapon: k.weapon, streak: k.streak, air: k.air, steal: k.steal, at: k.at }); }
+      try { this.message({ type: 'playerKill', shooterId, targetId, weapon: k.weapon, streak: k.streak, air: k.air, steal: k.steal, direct: k.direct, at: k.at }); }
       catch (error) {this.handlerThrows += 1; logger.warn(`wire-kill failed: ${error instanceof Error ? error.message : String(error)}`);}
     }
   }

@@ -68,7 +68,7 @@ export class HitLedger {
   private duelStart = new Map<string, number>();
   private hitSeq = 0; // per-room monotonic - reconnect replays carry stale seqs
 
-  applyHit(c: LedgerHost, shooterId: string, targetId: string, damage: number, result: { killed: boolean; newHealth: number; newArmor: number; endedStreak?: number }, opts: { label: string; extra?: Record<string, unknown>; weapon?: number; shotId?: string; air?: number; gd?: number }): void {
+  applyHit(c: LedgerHost, shooterId: string, targetId: string, damage: number, result: { killed: boolean; newHealth: number; newArmor: number; endedStreak?: number }, opts: { label: string; extra?: Record<string, unknown>; weapon?: number; shotId?: string; air?: number; gd?: number; direct?: boolean }): void {
     // Corpse hits are pure noise: applyDamage already no-ops them
     // (killed=false), so every ungated path still emitted a wire
     // playerHit + poisoned noteHit/charge bookkeeping - the blast lane
@@ -233,16 +233,16 @@ export class HitLedger {
    *  way (kills are the event history a reclaim replays). `at` snaps the
    *  adjudicated death position BEFORE respawn/teleport bookkeeping so
    *  every client anchors corpse↔loot presentation to the same point. */
-  private sendKill(c: LedgerHost, shooterId: string, targetId: string, opts: { weapon?: number; air?: number }, shooterStreak: number | undefined, steal: boolean): void {
+  private sendKill(c: LedgerHost, shooterId: string, targetId: string, opts: { weapon?: number; air?: number; direct?: boolean }, shooterStreak: number | undefined, steal: boolean): void {
     const killWids = c.deps.widOf;
     const tw = killWids?.(targetId);
     const sw = shooterId === 'environment' ? 0 : killWids?.(shooterId);
     const atPos = c.playerManager.getPlayer(targetId)?.position;
     const at = atPos ? { x: atPos.x, y: atPos.y, z: atPos.z } : undefined;
     if (tw !== undefined && sw !== undefined && c.deps.wireCast) {
-      c.deps.wireCast(encodeKill({ shooterWid: sw, targetWid: tw, weapon: opts.weapon, streak: shooterStreak, air: opts.air, steal, at }), true);
+      c.deps.wireCast(encodeKill({ shooterWid: sw, targetWid: tw, weapon: opts.weapon, streak: shooterStreak, air: opts.air, steal, direct: opts.direct, at }), true);
     } else {
-      c.broadcast(eventPayload(WORLD_MODEL.player!, 'playerKill', 'targetId', targetId, { shooterId, weapon: opts.weapon, streak: shooterStreak, air: opts.air, steal, at }) as ServerMessage);
+      c.broadcast(eventPayload(WORLD_MODEL.player!, 'playerKill', 'targetId', targetId, { shooterId, weapon: opts.weapon, streak: shooterStreak, air: opts.air, steal, direct: opts.direct, at }) as ServerMessage);
     }
   }
 

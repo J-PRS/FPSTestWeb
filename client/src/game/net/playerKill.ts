@@ -190,21 +190,21 @@ function ownDeath(ctx: NetCtx, shooterId: string, targetId: string, roster: Map<
 // Local-fragger streak announce - only on the crossing kill (`>=`
 // repeated the title on every frag past the threshold). A frag that
 // rode real airtime earns the booth's 'precision kill'.
-function noteOwnStreak(ctx: NetCtx, targetId: string, roster: Map<string, { name?: string }>, air?: number): void {
+function noteOwnStreak(ctx: NetCtx, targetId: string, roster: Map<string, { name?: string }>, air?: number, direct?: boolean): void {
   const { deps } = ctx;
   const streakName = STREAK_NAMES.find(([n]): boolean => (deps.world.killStreak += 1) === n)?.[1];
   const name = displayName(targetId, roster);
   deps.fragMessages.showKill(streakName ? `FRAGGED ${name}!\n${streakName}` : `FRAGGED ${name}!`);
   sfx.killConfirm();
-  // The rainbow lob - a frag that rode real airtime earns the booth's
-  // 'precision kill' (threshold above the casual-hop band).
-  if ((air ?? 0) >= 1.5) {speakAnnounce('PRECISION KILL', 'announce_precision');}
+  // The rainbow lob - a frag that rode real airtime AND connected
+  // direct (not blast luck) earns the booth's 'precision kill'.
+  if ((air ?? 0) >= 1.5 && direct) {speakAnnounce('PRECISION KILL', 'announce_precision');}
 }
 
-export function onPlayerKill(ctx: NetCtx, shooterId: string, targetId: string, k: { weapon?: number; air?: number; steal?: boolean; at?: { x: number; y: number; z: number } }): void {
+export function onPlayerKill(ctx: NetCtx, shooterId: string, targetId: string, k: { weapon?: number; air?: number; steal?: boolean; direct?: boolean; at?: { x: number; y: number; z: number } }): void {
   const { deps, nm } = ctx;
   if (deps.world.playbackMode) {return;}
-  const { weapon, air, steal, at } = k;
+  const { weapon, air, steal, direct, at } = k;
   noteKillEdge(ctx, shooterId, targetId, weapon);
   const localId = nm().getLocalPlayerId();
   const roster = nm().getPlayers();
@@ -215,7 +215,7 @@ export function onPlayerKill(ctx: NetCtx, shooterId: string, targetId: string, k
 
   // Streak counts run-kills since your last death (reset above) and
   // match boundaries (match.ts) - a new match never continues the count.
-  if (shooterId === localId) {noteOwnStreak(ctx, targetId, roster, air);}
+  if (shooterId === localId) {noteOwnStreak(ctx, targetId, roster, air, direct);}
   applyKillWorld(ctx, shooterId, targetId, localId, steal, at);
 }
 

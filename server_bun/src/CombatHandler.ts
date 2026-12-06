@@ -288,7 +288,7 @@ export class CombatHandler {
     if (!target || target.isDead || diffDamage <= 0) {return;}
     if (this.friendly(shooterId, targetId)) {return;}
     const result = this.playerManager.applyDamage(targetId, diffDamage);
-    this.applyHit(shooterId, targetId, diffDamage, result, { label: 'Ghost top-up', weapon: weaponType, air: airtime });
+    this.applyHit(shooterId, targetId, diffDamage, result, { label: 'Ghost top-up', weapon: weaponType, air: airtime, direct: true });
   }
 
   /** AoeHost surface - seeded rng rides deps so bomblet scatter replays
@@ -1339,7 +1339,7 @@ win.violations += 1;
    *  whoever it landed on. */
   serverHit(
     ownerId: string, targetId: string, damage: number, label: string,
-    opts: { hb?: string; weapon?: number; shotId?: string; air?: number; gd?: number } = {},
+    opts: { hb?: string; weapon?: number; shotId?: string; air?: number; gd?: number; direct?: boolean } = {},
   ): void {
     const target = this.playerManager.getPlayer(targetId);
     if (!target || target.isDead) { this.hb('drop.deadTarget'); return; }
@@ -1349,7 +1349,7 @@ win.violations += 1;
     const dmg = damage * (owner ? this.ddMult(owner) : 1);
     const result = this.playerManager.applyDamage(targetId, dmg);
     target.forceSendUntil = wallMs(wallNow() + FORCE_SEND_MS);
-    this.applyHit(ownerId, targetId, dmg, result, { label, weapon: opts.weapon, shotId: opts.shotId, air: opts.air, gd: opts.gd });
+    this.applyHit(ownerId, targetId, dmg, result, { label, weapon: opts.weapon, shotId: opts.shotId, air: opts.air, gd: opts.gd, direct: opts.direct });
   }
 
   /** Beam tick payout - the contact is already the honest earliest, so
@@ -1462,7 +1462,7 @@ win.violations += 1;
     return shooter.ddUntil > simNow() ? POWERUP.ddMult : 1;
   }
 
-  applyHit(shooterId: string, targetId: string, damage: number, result: { killed: boolean; newHealth: number; newArmor: number; endedStreak?: number }, opts: { label: string; extra?: Record<string, unknown>; weapon?: number; shotId?: string; air?: number; gd?: number }): void {
+  applyHit(shooterId: string, targetId: string, damage: number, result: { killed: boolean; newHealth: number; newArmor: number; endedStreak?: number }, opts: { label: string; extra?: Record<string, unknown>; weapon?: number; shotId?: string; air?: number; gd?: number; direct?: boolean }): void {
     this.hitLedger.applyHit(this, shooterId, targetId, damage, result, opts);
   }
 

@@ -325,6 +325,9 @@ export type ServerMessage =
       /** Lifesteal perk healed the shooter on this frag - clients render
        *  the red implode VFX on the killer. */
       steal?: boolean;
+      /** Killing blow was a direct hit (not splash) - precision-kill
+       *  announcer gate. */
+      direct?: boolean;
       /** Adjudicated death position (server truth at the kill) - corpse/
        *  loot presentation anchors to it so every client pairs the body
        *  they saw die with the same wire rest-spot. */
