@@ -40,6 +40,7 @@ import { expectDamageEcho, projWireAt, noteWysiwygHit } from '../parity.js';
 
 import { validateAoeClaim, validateHitClaim, type TrackedProjectile, type HitClaimVerdict } from '../../../../shared/combat.js';
 import { classCapsule } from '../../../../shared/botClasses.js';
+import { segCapsuleDist } from '../../../../shared/projSim.js';
 
 import { isBotId } from '../../../../shared/botNames.js';
 
@@ -304,10 +305,12 @@ export function handlePlayerHit(c: CombatCtx, p: Projectile, playerId: string): 
     const cap = classCapsule(targetPlayer.armorClass);
     const cx = hitPos.x, cy = hitPos.y + cap.centerOff, cz = hitPos.z;
     const center = Math.hypot(p.pos.x - cx, p.pos.y - cy, p.pos.z - cz);
-    const loY = cy - cap.half, hiY = cy + cap.half;
-    const axisY = Math.max(loY, Math.min(hiY, p.pos.y));
-    const axisD = Math.hypot(p.pos.x - cx, p.pos.y - axisY, p.pos.z - cz);
-    noteWysiwygHit(center, axisD - p.hitRadius - cap.radius, playerId, p.config.weaponType);
+    // Contact-exact edge: closest approach of this tick's swept segment
+    // (prevPos -> pos) to the victim capsule axis, minus the envelope.
+    // End-of-tick position overstates the gap for fast shells - the
+    // contact happened mid-segment.
+    const sd = segCapsuleDist(p.prevPos, p.pos, cx, cy - cap.half, cy + cap.half, cz);
+    noteWysiwygHit(center, sd - p.hitRadius - cap.radius, playerId, p.config.weaponType);
   }
 
   const directDamage = roomDirectDamage(p.config.weaponType, deps.world.instagib, p.directHit ? p.hitAge : undefined, deps.world.igun) * deps.lazyPlayer().mods.directDamage * (p.directBonus ?? 1) * chamberedMult(deps, p);
