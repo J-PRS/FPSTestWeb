@@ -500,7 +500,12 @@ function simTick(deps: GameLoopDeps, perf: ReturnType<typeof createPerfHud>, f: 
   }
   _posPrev.copy(player.pos);
   setPosPrimed(true);
-  terrain.update(player.pos.x, player.pos.z);
+  // LOD centers on the EYE, not the body: identical x/z in first person
+  // (the camera sits directly above the feet), but the spectate/death cam
+  // detaches across the map and the rings must follow what's actually
+  // being looked at - centering on the corpse rendered the spectated
+  // fight in the coarse outer rings.
+  terrain.update(deps.camera.position.x, deps.camera.position.z);
   syncFog(deps, terrain);
 
   // Position send even when hidden - the server needs liveness. Runs
