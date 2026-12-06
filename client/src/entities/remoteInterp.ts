@@ -441,7 +441,12 @@ export class RemoteInterp {
       const airborne = this.ballisticLead > 1 ? feetAbove > 0.8 : feetAbove > 2.5;
       const vertish = Math.abs(sv.y) > 6 || feetAbove > 5;
       if (airborne && vertish && spd > 15) {
-        targetLead = Math.min(250, this.net.viewLagMs);
+        // Under-predict deliberately (80%): the render must always trail
+        // truth slightly, so every correction is a forward catch-up -
+        // invisible as natural motion. Overshooting even occasionally
+        // corrects BACKWARD, which is the rubberband read. Asymmetric
+        // error tolerance: trailing is free, leading is fatal.
+        targetLead = Math.min(250, this.net.viewLagMs * 0.8);
       }
     }
     // Slew at ~5x/sec: a blast victim picks up the full lead within a
