@@ -180,7 +180,16 @@ function bodySweep(cx: Sweep): boolean {
       const slack = 6 + speed * (back + 250) / 1000;
       const dR = dhypot3(g.x - vt.x, g.y - vt.y, g.z - vt.z);
       const dL = dhypot3(g.x - target.position.x, g.y - target.position.y, g.z - target.position.z);
-      if (dR <= slack || dL <= slack) {return { x: g.x, y: g.y, z: g.z, drawn: true, direct: g.direct === true, back, rep: { dR, dL, slack } };}
+      if (dR <= slack || dL <= slack) {
+        // Epoch-correct the painted anchor: the report froze the victim
+        // at paint-time, but the victim kept moving - at ski speed the
+        // paint's age alone parks the capsule meters behind truth. The
+        // rewind delta from paint-epoch to test-epoch is honest even
+        // where absolute rewind positions drift, so the capsule rides
+        // what the shooter saw PLUS real victim motion since.
+        const mx = tp.x - vt.x, my = tp.y - vt.y, mz = tp.z - vt.z;
+        return { x: g.x + mx, y: g.y + my, z: g.z + mz, drawn: true, direct: g.direct === true, back, rep: { dR, dL, slack } };
+      }
       return { x: tp.x, y: tp.y, z: tp.z, drawn: false, direct: false, back, rep: { dR, dL, slack } };
     }
     return { x: tp.x, y: tp.y, z: tp.z, drawn: false, direct: false, back };
