@@ -377,7 +377,14 @@ export class CombatHandler {
     // resend latency, so the cap is honest transit + jitter + one
     // resend round-trip of slack.
     const bound = transit + 3 * tvar + 60;
-    const lagMs = Math.min(Math.max(corrected, floor), Math.max(bound, 100));
+    // The cap floor scales with the link instead of a flat 100: on a
+    // zero-loss LAN/localhost link (transit ~1ms) a 100ms floor let the
+    // window over-age shells up to 8m at arc speed past the painted arc
+    // - direct hits paying visibly wide of the shell. One resend round
+    // trip on such a link is a few ms; the 40ms floor only covers tick
+    // quantization and OS batching residue.
+    const capFloor = Math.max(40, transit * 2 + 30);
+    const lagMs = Math.min(Math.max(corrected, floor), Math.max(bound, capFloor));
     // Forensics for the intermittent over-aging class (wt46 shell-traj
     // splices 11m pure along-track = 100-140ms of phantom age on a 40ms
     // link): a window past 80ms is never physical transit on such a link,
