@@ -61,7 +61,7 @@ export class RemoteInterp {
    *  but without a total ceiling a diverging target treadmills forever.
    *  Past CONVERGE_MAX we snap to truth instead. */
   private convergeTotal = 0;
-  private static readonly CONVERGE_MAX = 2.5;
+  private static readonly CONVERGE_MAX = 0.8;
   /** Physics-constrained rejoin window - instead of lerping the remote
    *  back onto the buffered path (a visible slide), a steering controller
    *  applies the acceleration a real player could produce to converge
