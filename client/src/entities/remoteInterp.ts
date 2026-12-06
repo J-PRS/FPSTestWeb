@@ -430,8 +430,18 @@ export class RemoteInterp {
       const feetAbove = (w.y - eye) - this.h.terrain.getHeight(w.x, w.z);
       const sv = this.h.serverVelocity;
       const spd = sv.lengthSq() > 1 ? sv.length() : this.h.velocity.length();
-      if (feetAbove > 1 && spd > 12) {
-        targetLead = Math.min(400, this.net.viewLagMs);
+      // STRICT candidacy - the loose gate rubberbanded: skiers cresting
+      // terrain flickered across feetAbove=1 at 20Hz, and terrain-following
+      // motion is not ballistic at all, so every snapshot corrected the
+      // lead backward visibly. The lead is only worth its cost in true
+      // knockback-class flight: well clear of the ground, real vertical
+      // motion, no ski contact, fast. Hysteresis: once ballistic, the
+      // victim stays a candidate until clearly landed/slowed - the
+      // threshold never flickers mid-flight.
+      const airborne = this.ballisticLead > 1 ? feetAbove > 0.8 : feetAbove > 2.5;
+      const vertish = Math.abs(sv.y) > 6 || feetAbove > 5;
+      if (airborne && vertish && spd > 15) {
+        targetLead = Math.min(250, this.net.viewLagMs);
       }
     }
     // Slew at ~5x/sec: a blast victim picks up the full lead within a
