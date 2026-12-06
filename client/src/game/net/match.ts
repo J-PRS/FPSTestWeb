@@ -8,13 +8,14 @@ import { MODES, type ModeId } from '../../../../shared/teams.js';
 import { cutDemoStream } from '../demoStream.js';
 
 /** Multi-kill names by chain - the booth reads these, not the feed's
- *  lowercase 'double kill (2)'. Clip = the synthetic announcer sample; quad+
- *  rides 'annihilation' (the pack has no quad line). */
+ *  lowercase 'double kill (2)'. Every rung has its own exact clip;
+ *  5+ chains speak the generic 'multi kill'. */
 const MULTI_BANNER: Record<number, string> = { 2: 'DOUBLE KILL', 3: 'TRIPLE KILL', 4: 'QUAD KILL' };
 const multiClip = (n: number): string => {
   if (n === 2) {return 'announce_double';}
   if (n === 3) {return 'announce_triple';}
-  return 'announce_annihilation';
+  if (n === 4) {return 'announce_quadkill';}
+  return 'announce_multikill';
 };
 /** ann key → banner + announcer clip.
  *
