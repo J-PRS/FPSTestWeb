@@ -85,7 +85,12 @@ function configureLoop(action: THREE.AnimationAction, name: string): void {
     action.clampWhenFinished = true;
     return;
   }
-  if (name === 'Jump') {
+  // Jump family, not just the KevDev-native bare 'Jump': UAL_Jump_Loop is
+  // what retargeted rigs resolve jump/jet to and the class bodies bake
+  // numbered variants (Jump_2). Missing these left them on full-speed
+  // LoopRepeat - the bunny-hop-midair artifact this branch exists to
+  // avoid. Jump_air is a SKI pose, deliberately excluded.
+  if (name === 'Jump' || name === 'UAL_Jump_Loop' || /^Jump_\d+$/.test(name)) {
     action.setLoop(THREE.LoopPingPong, Infinity);
     action.timeScale = 0.35;
     action.clampWhenFinished = false;
