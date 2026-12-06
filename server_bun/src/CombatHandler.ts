@@ -689,6 +689,21 @@ w.n += 1;
       // teleport/stall and the derived frame takes the spawn whole.
       const claimAt = this.claimWithinWindow(playerId, msg, eye, frame);
       if (claimAt) {return { at: claimAt, vel: frame.vel };}
+      // Muzzle-divergence forensics: the claim fell outside the plausibility
+      // window, so the shell spawns at the reconstructed frame muzzle - the
+      // whole arc shifts laterally by this gap and painted victims along the
+      // client arc miss the server tube by exactly it. This is the lateral
+      // divergence class the arc-tube closure cannot cover. Measured, not
+      // guessed: the distribution decides whether the fix is widened claim
+      // acceptance (union-of-evidence corridors) or shadow accuracy.
+      if (msg.pos && finiteVec(msg.pos)) {
+        const gap = dhypot3(msg.pos.x - eye.x, msg.pos.y - eye.y, msg.pos.z - eye.z);
+        if (gap > 2) {
+          logger.warn('muzzle phantom: claim outside window', { shooter: playerId,
+            gap: Number(gap.toFixed(1)), winMs: Math.round((this.deps.transitOf?.(playerId) ?? 0) + 2 * (this.deps.transitVarOf?.(playerId) ?? 0) + 150),
+            wt: msg.weaponType, shot: msg.shotId });
+        }
+      }
       return { at: eye, vel: frame.vel };
     }
     if (msg.pos !== undefined) {this.hb('shot.frameThin');}
