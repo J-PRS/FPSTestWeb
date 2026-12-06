@@ -301,9 +301,11 @@ function bodySweep(cx: Sweep): boolean {
         if (attr === 'XSELL') {r.room.health?.set('shot.xsellPay', (r.room.health?.get('shot.xsellPay') ?? 0) + 1);}
         const gbMs = ghostBack(r, owner, proj.ownerId, pid, proj.birthLagMs);
         const stMin = spacetimeMin(proj, target, r.field, gbMs);
+        const vv = target.velocity;
+        const vspd = vv ? Math.sqrt(vv.x * vv.x + vv.y * vv.y + vv.z * vv.z) : -1;
         logger.warn('arc-tube connect paid', { shooter: proj.ownerId, victim: pid,
           pd: Number(pd.toFixed(2)), wt: proj.weaponType, age: Number(p.age.toFixed(2)), attr,
-          st: Number(stMin.toFixed(2)), gb: Math.round(gbMs) });
+          st: Number(stMin.toFixed(2)), gb: Math.round(gbMs), vspd: Number(vspd.toFixed(1)) });
       }
       r.room.health?.set('shot.paintedConnect', (r.room.health?.get('shot.paintedConnect') ?? 0) + 1);
       // Accept-side visibility: hits that ONLY paid via the +2 slack are
