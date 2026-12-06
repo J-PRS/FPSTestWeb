@@ -285,6 +285,12 @@ function bodySweep(cx: Sweep): boolean {
         return false;
       }
       r.room.health?.set('shot.paintedConnect', (r.room.health?.get('shot.paintedConnect') ?? 0) + 1);
+      // Accept-side visibility: hits that ONLY paid via the +2 slack are
+      // the wide-connect class JP watches for - log the actual geometry
+      // so the distance distribution is measured, not guessed.
+      logger.warn('painted connect paid via slack', { shooter: proj.ownerId, victim: pid,
+        pd: Number(pd.toFixed(2)), treach: Number(treach.toFixed(2)), capR: Number(cap.radius.toFixed(2)),
+        overEnvelope: Number((pd - treach - cap.radius).toFixed(2)), wt: proj.weaponType, age: Number(p.age.toFixed(2)) });
     }
     // Pierce: pay the body and keep flying - the skewer only stops
     // for terrain, walls, and domes. The pierced set keeps the same
