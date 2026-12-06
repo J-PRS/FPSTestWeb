@@ -130,6 +130,22 @@ export class AudioEngine {
     return this.loadSamples();
   }
 
+  /** On-demand sample fetch outside the preload bank - dev tools
+   *  (soundlab) audition candidate clips without shipping them in every
+   *  player's preload. Same decode path, same buffer key rules. */
+  loadExtra(names: string[]): void {
+    const { ctx } = this;
+    if (!ctx) {return;}
+    for (const n of names) {
+      if (this.buffers.has(n.replace(/\.[^.]+$/, ''))) {continue;}
+      fetch(`/sfx/${n.includes('.') ? n : `${n}.ogg`}`)
+        .then((res): Promise<ArrayBuffer> | undefined => res.ok ? res.arrayBuffer() : undefined)
+        .then((ab): Promise<AudioBuffer> | undefined => ab === undefined ? undefined : ctx.decodeAudioData(ab))
+        .then((buf): Map<string, AudioBuffer> | undefined => buf ? this.buffers.set(n.replace(/\.[^.]+$/, ''), buf) : undefined)
+        .catch((): undefined => undefined);
+    }
+  }
+
   private wire(ctx: BaseAudioContext): void {
     this.ctx = ctx;
     this.master = ctx.createGain();

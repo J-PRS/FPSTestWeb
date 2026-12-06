@@ -91,10 +91,14 @@ export function sample(name: string, dest: AudioNode, gain = 1, rate = 1,
  *  Per-layer rate jitter, optional lowpass (keeps body, kills ring), and
  *  optional early cut so a long ringy tail doesn't outlive the transient. */
 export function layer(dest: AudioNode,
-    parts: [name: string, gain: number, rate?: number, lpf?: number, cutAfter?: number, delay?: number][],
+    parts: [name: string, gain: number, rate?: number, lpf?: number, cutAfter?: number, delay?: number, prob?: number][],
     jitter = 0.1): boolean {
   let any = false;
-  for (const [n, g, r, f, cut, delay] of parts) {
+  for (const [n, g, r, f, cut, delay, prob] of parts) {
+    // prob < 1: layer fires on only a share of shots - the industry trick
+    // for auto-fire fatigue (a body thump every shot builds a sub bed;
+    // every ~3rd shot keeps the weight without the wall).
+    if (prob !== undefined && Math.random() > prob) {continue;}
     // Pitch+gain jitter per shot - identical stacked waveforms phase into a
     // buzz at auto-fire rates; ±5% pitch breaks the loop, reads as machinery
     const jr = (r ?? 1) * (1 + (Math.random() - 0.5) * jitter);

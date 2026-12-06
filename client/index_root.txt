@@ -19,12 +19,14 @@ package-lock.json
 package.json
 posedump.html
 public
+soundlab.html
 src
 stryker.conf.mjs
 stryker.config.mjs
 stryker.remoteinterp.conf.mjs
 tools
 tsconfig.json
+ttslab.html
 vite.config.js
 vitest.config.ts
 vmdump.html

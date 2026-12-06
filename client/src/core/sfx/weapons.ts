@@ -60,7 +60,7 @@ export function shotAt(pos: THREE.Vector3, weaponType: number, emitVel?: THREE.V
 
 // Layered shot recipes - checked before SHOT_SAMPLES. Flak's voice is a
 // deep boom + sparks tail (a shell fan going off, not a shotgun pump).
-const SHOT_LAYERS: Partial<Record<number, [name: string, gain: number, rate?: number, lpf?: number, cutAfter?: number, delay?: number][]>> = {
+const SHOT_LAYERS: Partial<Record<number, [name: string, gain: number, rate?: number, lpf?: number, cutAfter?: number, delay?: number, prob?: number][]>> = {
   [WeaponType.Flak]: [['shot_cannon', 0.9, 0.8], ['sparks', 0.45, 1.3, undefined, 0.3]],
   // Bolt launcher: crossbow TWANG + deep sci-fi thump played together,
   // each shot pitched 1.5-2.0 (base 1.75, ±0.25 jitter) - the ballista
