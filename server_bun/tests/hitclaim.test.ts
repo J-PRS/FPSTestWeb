@@ -42,9 +42,9 @@ describe('aoeDamage / aoeImpulse', () => {
 describe('hitRadiusAt', () => {
   it('grows 0 → hitMax over hitGrow from spawn (no grace)', () => {
     expect(hitRadiusAt(WeaponType.BoltLauncher, 0)).toBe(0);
-    expect(hitRadiusAt(WeaponType.BoltLauncher, 0.1)).toBeCloseTo(8 * 0.05);
-    expect(hitRadiusAt(WeaponType.BoltLauncher, 1.05)).toBeCloseTo(8 * 0.525);
-    expect(hitRadiusAt(WeaponType.BoltLauncher, 2.1)).toBe(8);
+    expect(hitRadiusAt(WeaponType.BoltLauncher, 0.2)).toBeCloseTo(8 * 0.05);
+    expect(hitRadiusAt(WeaponType.BoltLauncher, 2.1)).toBeCloseTo(8 * 0.525);
+    expect(hitRadiusAt(WeaponType.BoltLauncher, 4.1)).toBe(8);
     expect(hitRadiusAt(WeaponType.BoltLauncher, 99)).toBe(8);
   });
 });
@@ -112,14 +112,14 @@ describe('validateHitClaim', () => {
   });
 
   it('accepts a wake hit once the proxy has grown', () => {
-    // 2.5s rocket: fully-grown 8m wake + capsule + slack covers a ~10m offset
+    // 4.2s rocket: fully-grown 8m wake (4s grow) + capsule + slack covers a ~10m offset
     const hitPos = V(290, EYE_OFFSET, 0);
     const targetPos = V(280, EYE_OFFSET, 0); // 10m off the hit point
     const verdict = validateHitClaim({
       projectile: rocketProjectile(),
       hitPos,
       targetPos,
-      airtime: 2.4,
+      airtime: 4.2,
       shooterVel: ZERO,
       now: 5000,
     });

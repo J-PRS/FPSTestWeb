@@ -21,7 +21,7 @@ export const WEAPONS: Record<number, WeaponStats> = {
     bodyRadius: 0.18,
     hitMin: 0,
     hitMax: 8,
-    hitGrow: 2,
+    hitGrow: 4, // halved rate - the 8m envelope takes 4s of flight to fill, so mid-range shots stay honest
     maxLifetime: 12, // ~1.4km - effectively "flies until it lands"; the fuse only exists so a bugged remote replica can't streak forever
   },
   [WeaponType.Disc]: {
@@ -38,7 +38,7 @@ export const WEAPONS: Record<number, WeaponStats> = {
     bodyRadius: 0.5,
     hitMin: 0.3,
     hitMax: 8,
-    hitGrow: 2,
+    hitGrow: 4, // halved rate - full envelope only on a true long prayer
     maxLifetime: 12, // ~960m - long prayers stay live; fuse only bounds desynced replicas
   },
   [WeaponType.Implodisc]: {
@@ -512,7 +512,7 @@ export const WEAPONS: Record<number, WeaponStats> = {
     bodyRadius: 0.18,
     hitMin: 0,
     hitMax: 8,
-    hitGrow: 2,
+    hitGrow: 4,
     maxLifetime: 12,
   },
   [WeaponType.FastDiscLauncher]: {
@@ -532,7 +532,7 @@ export const WEAPONS: Record<number, WeaponStats> = {
     bodyRadius: 0.18,
     hitMin: 0,
     hitMax: 8,
-    hitGrow: 2,
+    hitGrow: 4,
     maxLifetime: 12,
   },
   [WeaponType.Pistol]: {
