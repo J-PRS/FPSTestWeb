@@ -26,6 +26,7 @@ import { waterDomeDrag, type WaterDome } from '../../../shared/deployItems.js';
 import { ballGhostPos } from './sweep.js';
 import { ProjStuck } from './projStuck.js';
 import { getShadows } from '../entities/swarms.js';
+import { debugOverlaysOn } from '../ui/hud/indicators.js';
 const BEAM_WT = new Set([12, 26, 30, 38]); // Lightning/Repair/HealBeam/Shocklance - intent beams, not shells
 
 const _rayDir = new THREE.Vector3();
@@ -817,7 +818,7 @@ export class Projectile {
     }
     // F1 is a runtime toggle - create lazily (shells predating the key
     // still show), hide when it's off, spawn nothing in normal play.
-    if (urlParams.debug) {
+    if (urlParams.debug || debugOverlaysOn()) {
       if (!this.dbgCore) {
         const mk = (color: number): THREE.Mesh => {
           const m = new THREE.Mesh(new THREE.SphereGeometry(1, 8, 6), new THREE.MeshBasicMaterial({ color, wireframe: true }));
