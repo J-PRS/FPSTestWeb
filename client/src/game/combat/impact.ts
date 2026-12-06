@@ -56,7 +56,6 @@ import type { CombatCtx, CombatDeps } from './types.js';
 import type { Targetable } from '../../entities/balls.js';
 import type { RemotePlayer } from '../../entities/RemotePlayer.js';
 import { simRand } from '../../../../shared/simRand.js';
-import { debugOverlaysOn } from '../../ui/hud/indicators.js';
 
 /** Chambered fly-time multiplier on a direct hit - shared by player and
  *  ball payment so predicted numbers stay identical to the verdict. */
@@ -1088,7 +1087,7 @@ function spawnCrumbleShards(deps: ImpactFxDeps, p: Projectile, pos: THREE.Vector
 
   // ?debug: show the (small) splash reach like every blast - a crumble
   // draws no dome, so this is the only read on the damage envelope.
-  if ((urlParams.debug || debugOverlaysOn()) && p.config.aoeRadius > 0) {
+  if (urlParams.debug && p.config.aoeRadius > 0) {
 
     deps.world.aoeGizmos.push(new AoeGizmo(deps.lazyScene(), pos, p.config.aoeRadius));
 
