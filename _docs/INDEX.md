@@ -142,6 +142,7 @@ The project produces a lot of documentation. This file is the map.
 | `_docs/2026-11-25_TECH_DEBT_STATUS.md` | Status report post-soak-round-4: dash sweep + bot-armies + join-cap + Room split + hitLedger probes CLOSED; open = transport-matrix decision, C5 client-mirror pilot, C7 hb-counter window, wtmin stray, leaderboard signing, lint ratchet, NEW join-during-restart gap |
 | `_docs/2026-11-26_UDP_LANE_UNLOCK.md` | UDP volatile lane unlocked on the native shell - four independent fatal gaps (Chromium loopback block, stale Oct-29 dist from wrong build invocation, zombie relays exhausting the port scan, 0.0.0.0 relay bind), shim-stamp sessionStorage persistence, tcpdump-verified datagram flow both directions |
 | `_docs/2026-12-05_GRAVITY_EXPERIMENT.md` | **Gravity knob report** - GRAVITY -28→-20 trial as one-line reversible tunable: height-preserving jump/jet derivations (the naive-ratio trap), both-gravities-green suite conversion, the wildlife pounce overshoot bug it exposed + lungeBrake fix, untunable costs (skiing -29%, +18% float), impulse rescale still open |
+| `_docs/2026-12-06_WYSIWYG_LAYER1_STATE.md` | **WYSIWYG implementation state** - layer 1 ballistic-lead pilot landed same-day (velocity extrapolation, 80% trailing-only derate - a design delta vs the doc), layer 2 embryonic in the ghost-paint lane, layer 3 primitive; wiregap LEADING=0 verification harness, open questions ranked, prod aoe-refuse evidence |
 
 ## Agent memory (append-only, one line each)
 
