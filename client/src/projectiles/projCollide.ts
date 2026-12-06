@@ -18,6 +18,28 @@ import { noteGhostClaim } from '../game/ghostClaim.js';
 
 const _tNormal = new THREE.Vector3();
 
+// Near-miss census - see note() call site for why. Buckets of how close
+// non-connecting shells pass victim capsules: the distribution shape
+// discriminates 'aim never threatens' from 'geometry diverged'.
+export const sweepCensus = {
+  sweeps: 0,
+  hits: 0,
+  under1: 0, under2: 0, under4: 0, under8: 0, over8: 0,
+  note(gap: number): void {
+    this.sweeps += 1;
+    if (gap < 0) {this.hits += 1;} // counted pre-test: sweepPlayer may still reject - approximation ceiling
+    else if (gap < 1) {this.under1 += 1;}
+    else if (gap < 2) {this.under2 += 1;}
+    else if (gap < 4) {this.under4 += 1;}
+    else if (gap < 8) {this.under8 += 1;}
+    else {this.over8 += 1;}
+  },
+  dump(): string {
+    return `sweeps=${this.sweeps} hits=${this.hits} <1m=${this.under1} <2m=${this.under2} <4m=${this.under4} <8m=${this.under8} far=${this.over8}`;
+  },
+};
+(window as unknown as { __sweepCensus: () => string }).__sweepCensus = (): string => sweepCensus.dump();
+
 export interface CollideHost extends SweepHost {
   pos: THREE.Vector3;
   prevPos: THREE.Vector3;
@@ -281,6 +303,17 @@ export class ProjCollide {
     if (this.checkLocalPlayer(remotePlayers, terrain)) {return true;}
     if (!remotePlayers) {return false;}
     for (const [playerId, playerPos] of remotePlayers) {
+      // Near-miss census: the paint lane's silence is unmeasurable without
+      // knowing how close shells ever GET. Center-to-shell distance minus
+      // the connect envelope - negative would have been a hit. Cheap
+      // point-sample (not swept) - enough to tell 'never within 5m' from
+      // 'shaves past constantly'.
+      const cap = classCapsule(playerClasses?.get(playerId));
+      const cdx = h.pos.x - playerPos.x;
+      const cdy = h.pos.y - (playerPos.y + cap.centerOff);
+      const cdz = h.pos.z - playerPos.z;
+      const gap = Math.sqrt(cdx * cdx + cdy * cdy + cdz * cdz) - cap.radius - h.config.bodyRadius;
+      sweepCensus.note(gap);
       if (sweepPlayer(h, playerPos, playerId, playerClasses?.get(playerId), terrain)) {
         this.recordHit(h.minHitDist - classCapsule(playerClasses?.get(playerId)).radius);
         // Pierce: queue the hit for the impact pipeline and keep flying -
