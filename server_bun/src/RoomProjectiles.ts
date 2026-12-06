@@ -40,6 +40,7 @@ import { perkMods, flyRampMult, chamberedEligible } from '../../shared/perks.ts'
 import { weaponStats } from './weaponStats.ts';
 import { encodeProjSpawn, encodeProjGone, encodeProjBounce } from '../../shared/wire.ts';
 import { CONFIG } from './config.ts';
+import { wallNow } from "./wallClock.js";
 
 export interface LiveProj {
   id: string;
@@ -73,6 +74,9 @@ export interface LiveProj {
    *  smoothed transit EMA so jitter doesn't skew the ghost epoch the
    *  same way it once skewed shell births. */
   birthLagMs?: number;
+  /** Graveyard stamp - set when the shell dies direct-only; the retro
+   *  chord rewinds from this epoch instead of wall-now. */
+  diedAt?: number;
   /** Exact sim age at the swept contact - the gone edge otherwise stamps
    *  post-step `p.age`, so the wire contact sits up to a tick of flight
    *  (~speed x dt) behind where same-age replicas project. Set by the
@@ -538,6 +542,12 @@ export class RoomProjectiles {
    *  killed the shell but left a reclaimable body - owner walks over it
    *  to reclaim the belt charge it cost. ttl counts down in sim time. */
   private readonly planted = new Map<string, { pos: Vec3; dir: Vec3; ownerId: string; weaponType: number; ttl: number }>();
+  /** Recently-died shells kept ~600ms for the painted retro-test: a
+   *  direct-only shell that pops on terrain in the report's transit
+   *  window otherwise can't be adjudicated at all - the voided-hit
+   *  design gap (no splash fallback exists to upgrade). Corpses freeze
+   *  pos/vel/age at death; diedAt makes the ballistic rewind death-aware. */
+  private readonly graveyard: { proj: LiveProj; diedAt: number }[] = [];
 
   plant(proj: LiveProj, at: Vec3): void {
     const vl = dhypot3(proj.p.vel.x, proj.p.vel.y, proj.p.vel.z) || 1;
@@ -662,6 +672,15 @@ export class RoomProjectiles {
       if (namedShot !== undefined && proj.pull !== namedShot) {continue;}
       if (ghostLateTry(this, proj, victimId, victim, pt)) {return;}
     }
+    // Corpses: the shell that already popped on terrain inside the
+    // report's transit window - exactly the hits the live loop can't see.
+    const nowW = wallNow();
+    while (this.graveyard.length > 0 && nowW - this.graveyard[0]!.diedAt > 600) {this.graveyard.shift();}
+    for (const c of this.graveyard) {
+      if (c.proj.ownerId !== shooterId) {continue;}
+      if (namedShot !== undefined && c.proj.pull !== namedShot) {continue;}
+      if (ghostLateTry(this, c.proj, victimId, victim, pt)) {return;}
+    }
     // No live shell threaded it - the common case at real ping is the
     // shell already popped as splash before the report landed. The blast
     // ledger carries that payment; a direct-bit report upgrades the tier
@@ -737,6 +756,16 @@ export class RoomProjectiles {
     // own detonate() mutates the same map.
     this.riderPop(proj, at);
     this.projs.delete(proj.id);
+    // Direct-only corpse: splash shells already paid their neighborhood,
+    // but a no-splash shell dying on terrain leaves no ledger entry at
+    // all - keep it adjudicable for the report that's still in transit.
+    // A death that already direct-hit someone is resolved, not a corpse.
+    if (proj.stats.aoeRadius === 0 && directHitId == null) {
+      const diedAt = wallNow();
+      proj.diedAt = diedAt;
+      this.graveyard.push({ proj, diedAt });
+      if (this.graveyard.length > 64) {this.graveyard.shift();}
+    }
     // `at` rides the edge: a replica's replay drifts past the real
     // contact by ~a transit of flight; exploding AT the wire point keeps
     // every predicted blast centered where the authority put it.

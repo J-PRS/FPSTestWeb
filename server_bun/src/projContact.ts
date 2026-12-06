@@ -450,7 +450,12 @@ export function ghostLateTry(r: ContactHost, proj: LiveProj, victimId: string, v
     const paintAt = (pt as { pt?: number }).pt;
     let anchorPos = p.pos, anchorVel = p.vel, L = Math.min(p.age, 0.25);
     if (paintAt !== undefined) {
-      const sincePaint = (wallNow() - paintAt) / 1000;
+      // Death-aware epoch: a graveyard corpse froze at its death moment,
+      // so the rewind measures from then, not wall-now - otherwise the
+      // chord starts mid-air beyond the corpse and the posthumous test
+      // the graveyard exists for can never pass.
+      const asOf = proj.diedAt ?? wallNow();
+      const sincePaint = (asOf - paintAt) / 1000;
       if (sincePaint >= 0 && sincePaint <= 2 && sincePaint <= p.age + 0.001) {
         // Fleet audit: paint-stamped verification actually exercised -
         // the counter that distinguishes pt-driven payments from legacy
