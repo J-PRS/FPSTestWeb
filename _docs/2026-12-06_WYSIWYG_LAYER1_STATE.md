@@ -128,7 +128,22 @@ Nothing started.
    deterministic victim sim is not needed for the window magnitudes in
    play (<=250ms). Reopen only if wiregap air-victim residuals
    consistently exceed ~2m with the lead active.
-2. **Projectile-end WYSIWYG** - absent from the architecture doc. The
+2. **Projectile-end WYSIWYG** - PROMOTED to the active frontier by
+   22:38 evidence. Server-log decomposition of painted-contact refusals
+   and slack-paid connects: victim positioning is SOLVED (drawn=1, dR
+   2.6-4.9 inside slack 8-17 - the paint lane validates and places the
+   capsule correctly), yet pd (shell-pass distance) reads 2.6-12.1m -
+   the server's shell never transits the space where the client shell
+   met the victim. Both of JP's remaining symptom classes are the SAME
+   root: (a) painted hits refused (voided) and (b) hits paying far from
+   the visible model (wiregap worst entries all AIR UNPRED - server-only
+   hits the client never predicted). The closure, mirroring the victim
+   paint lane: contact claims carry the shell's own epoch - client knows
+   exactly where its shell was at sweep time; server validates against
+   the lag-window corridor instead of reconstructing flight blind.
+   Nothing reconstructed, everything reported-and-validated. Original
+   note follows:
+   Projectile-end WYSIWYG - absent from the architecture doc. The
    shooter's shell spawns client-side at trigger-pull; the server births
    it at claim-arrival minus lag window. The `lag window inflated`
    forensics (11m phantom along-track splices, `fdae0afa`/`9f0deb9c`)
