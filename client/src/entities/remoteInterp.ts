@@ -748,8 +748,13 @@ export class RemoteInterp {
     const dvy = (target.y - p.y) / horizon + baseY;
     const dvz = (target.z - p.z) / horizon + baseZ;
     // accel = (desiredVel - vel)/dt, critically damped, capped to what a
-    // jet-burning player could produce (~jetForceDir + gravity-class)
-    const ACCEL_CAP = 80;
+    // jet-burning player could produce (~jetForceDir + gravity-class).
+    // Scales with the gap: a knocked victim at 30-48m/s outruns the 80
+    // cap for a second or more, and the trailing body is a lag-comp lie -
+    // the shooter aims at a render meters behind truth and the rewind
+    // faithfully pays the hit back there (the wide-hit class). Large
+    // drifts close harder; small seams keep the human-looking cap.
+    const ACCEL_CAP = Math.max(80, dist * 30);
     let ax = (dvx - this.simulatedVelocity.x) / Math.max(dt, 0.001);
     let ay = (dvy - this.simulatedVelocity.y) / Math.max(dt, 0.001);
     let az = (dvz - this.simulatedVelocity.z) / Math.max(dt, 0.001);
