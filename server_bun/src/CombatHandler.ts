@@ -390,7 +390,7 @@ export class CombatHandler {
     // link): a window past 80ms is never physical transit on such a link,
     // so the decomposition names the source - raw fireAt gap, clock bias,
     // and how far the cap bit.
-    if (lagMs > 80) {
+    if (lagMs > 80 || corrected > 80) {
       const last = this.lagZeroLogAt.get(playerId) ?? 0;
       if (wallNow() - last > 3000) {
         this.lagZeroLogAt.set(playerId, wallNow());
