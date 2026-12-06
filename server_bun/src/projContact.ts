@@ -319,7 +319,11 @@ function bodySweep(cx: Sweep): boolean {
         const vspd = vv ? Math.sqrt(vv.x * vv.x + vv.y * vv.y + vv.z * vv.z) : -1;
         logger.warn('arc-tube connect paid', { shooter: proj.ownerId, victim: pid,
           pd: Number(pd.toFixed(2)), wt: proj.weaponType, age: Number(p.age.toFixed(2)), attr,
-          st: Number(stMin.toFixed(2)), gb: Math.round(gbMs), vspd: Number(vspd.toFixed(1)), arcDev: Number(arcDev.toFixed(2)), warp: Number(warpOut.warp.toFixed(1)) });
+          st: Number(stMin.toFixed(2)), gb: Math.round(gbMs), vspd: Number(vspd.toFixed(1)), arcDev: Number(arcDev.toFixed(2)), warp: Number(warpOut.warp.toFixed(1)),
+          // THE discriminating field: how far the credited ghost sits from
+          // rewind victim truth. Small dR + big pd/st convicts the shell
+          // path; big dR convicts the ghost (render-lead or ray-pick lane).
+          dR: gs.rep ? Number(gs.rep.dR.toFixed(1)) : -1, drawn: ghostDrawn ? 1 : 0 });
       }
       r.room.health?.set('shot.paintedConnect', (r.room.health?.get('shot.paintedConnect') ?? 0) + 1);
       // Accept-side visibility: hits that ONLY paid via the +2 slack are
