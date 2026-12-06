@@ -14,6 +14,9 @@ import { vfxSpikes } from '../effects/vfxRuntime.js';
 /** Spikes of the vfx fxJob span NOT explained by the particle update
  *  itself - gameLoop pushes here so the dep stays one-directional. */
 export const vfxShellSpikes: Record<string, unknown>[] = [];
+/** Single-frame render stalls with their program/geometry/texture count
+ *  deltas - gameLoop pushes here; read into the diagnostics dump. */
+export const renderSpikes: Record<string, unknown>[] = [];
 import { setForcedRemoteLod } from '../entities/remoteAnim.js';
 import type { createFrameBudget } from '../core/frameBudget.js';
 import type { createPerfHud } from '../core/perfHud.js';
@@ -136,6 +139,7 @@ function dumpPerf(deps: GameLoopDeps, st: LoopState, budget: ReturnType<typeof c
     vfx: vfxStats(),
     vfxSpikes: vfxSpikes.length > 0 ? vfxSpikes.slice() : undefined,
     vfxShell: vfxShellSpikes.length > 0 ? vfxShellSpikes.slice() : undefined,
+    renderSpikes: renderSpikes.length > 0 ? renderSpikes.slice() : undefined,
     fxJobs: fxJobStats(),
     drawCalls: info.render.calls,
     triangles: info.render.triangles,

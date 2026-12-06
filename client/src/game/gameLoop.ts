@@ -54,7 +54,7 @@ import { createFrameBudget } from '../core/frameBudget.js';
 import { gpuBegin, gpuEnd, gpuMs } from '../core/gpuTimer.js';
 import { lastWeaponByPlayer } from './net/projectiles.js';
 import { parityMiss, kbEchoHorizon, kbStampDeadline } from './parity.js';
-import { fpsWatchdog, resetAutoQuality, fxJobSample, fxJobStats, seedGpuTier, setShadows, vfxShellSpikes } from './loopPerf.js';
+import { fpsWatchdog, resetAutoQuality, fxJobSample, fxJobStats, seedGpuTier, setShadows, vfxShellSpikes, renderSpikes } from './loopPerf.js';
 import { createRenderScan } from './renderScan.js';
 import { settings } from '../core/settings.js';
 import { WeaponType } from '../../../shared/weapons.js';
@@ -1301,6 +1301,16 @@ function renderFrame(deps: GameLoopDeps, st: LoopState, dt: number): void {
     st.shadowAcc = 0;
   }
 
+  // Render-stall forensics: the worst-frame line shows render eating
+  // 38-53ms in single frames with no other suspect. The three assignable
+  //  causes leave countable witnesses in renderer.info - a new program
+  //  (shader compile), a new geometry/texture (first upload). Deltas
+  //  beside the span separate compile/upload stalls from driver/GC
+  //  pauses, which leave the counts untouched.
+  const preInfo = renderer.info;
+  const prePrograms = preInfo.programs?.length ?? 0;
+  const preGeo = preInfo.memory.geometries, preTex = preInfo.memory.textures;
+  const r0 = performance.now();
   gpuBegin(renderer);
   if (rendererSetup.needsComposer()) {
     rendererSetup.render(dt); // FLOYD: overlay pass (the VM draw below) runs inside
@@ -1316,6 +1326,18 @@ function renderFrame(deps: GameLoopDeps, st: LoopState, dt: number): void {
   // full-res over a chunky frame.
   if (!rendererSetup.isFloyd() && !rendererSetup.needsComposer()) {drawViewmodel();}
   gpuEnd();
+  const renderMs = performance.now() - r0;
+  if (renderMs > 25) {
+    renderSpikes.push({
+      ms: Math.round(renderMs),
+      dProg: (preInfo.programs?.length ?? 0) - prePrograms,
+      dGeo: preInfo.memory.geometries - preGeo,
+      dTex: preInfo.memory.textures - preTex,
+      calls: preInfo.render.calls,
+      at: Math.round(performance.now() / 1000),
+    });
+    if (renderSpikes.length > 6) {renderSpikes.shift();}
+  }
 
   // Staged video export: captureStream reads a blank GL buffer unless
   // preserveDrawingBuffer is on - the blit must ride this same rAF.
