@@ -5,7 +5,7 @@ import { shellDamage } from './serverAttacks.ts';
 import { classCapsule } from '../../shared/botClasses.ts';
 import { hitRadiusAt, wakeScaleAt } from '../../shared/combat.ts';
 import { segFieldHit, segPointT, segCapsuleDist, bounceOffField } from '../../shared/projSim.ts';
-import { hmHeight } from '../../shared/heightfield.ts';
+import { hmHeight, type Heightfield } from '../../shared/heightfield.ts';
 import { segSolidHit } from '../../shared/solidWorld.ts';
 import type { RoomProjectiles, LiveProj } from './RoomProjectiles.ts';
 import { rewindPos, shooterTransitMs } from './claimLedger.ts';
@@ -20,7 +20,7 @@ type ContactHost = RoomProjectiles;
 
 /** Shell owner as the sweeps need it: ping for transit, isBot for
  *  rewind-free reads, clientStats/aimGhosts for the drawn-ghost lane. */
-type OwnerInfo = { ping: number; isBot?: boolean; clientStats?: { renderLagMs?: number; renderLag?: Record<string, number>; at?: number }; aimGhosts?: Map<string, { x: number; y: number; z: number; at: number; direct?: boolean; pt?: number }> } | null | undefined;
+type OwnerInfo = { ping: number; isBot?: boolean; clientStats?: { renderLagMs?: number; renderLag?: Record<string, number>; at?: number }; aimGhosts?: Map<string, { x: number; y: number; z: number; at: number; direct?: boolean; pt?: number; shot?: string }> } | null | undefined;
 
 /** One body-sweep invocation - the per-candidate test rides the bag so
  *  neither the sweep nor the candidate bodyTest pays a param pile. */
@@ -299,8 +299,10 @@ function bodySweep(cx: Sweep): boolean {
         r.room.health?.set('shot.arcTubeConnect', (r.room.health?.get('shot.arcTubeConnect') ?? 0) + 1);
         const attr = gs.shot === undefined ? 'unattrib' : gs.shot === proj.pull ? 'match' : 'XSELL';
         if (attr === 'XSELL') {r.room.health?.set('shot.xsellPay', (r.room.health?.get('shot.xsellPay') ?? 0) + 1);}
+        const stMin = spacetimeMin(proj, target, r.field);
         logger.warn('arc-tube connect paid', { shooter: proj.ownerId, victim: pid,
-          pd: Number(pd.toFixed(2)), wt: proj.weaponType, age: Number(p.age.toFixed(2)), attr });
+          pd: Number(pd.toFixed(2)), wt: proj.weaponType, age: Number(p.age.toFixed(2)), attr,
+          st: Number(stMin.toFixed(2)) });
       }
       r.room.health?.set('shot.paintedConnect', (r.room.health?.get('shot.paintedConnect') ?? 0) + 1);
       // Accept-side visibility: hits that ONLY paid via the +2 slack are
@@ -447,6 +449,34 @@ function arcTubeConnect(proj: LiveProj, pc: { x: number; y: number; z: number },
     if (dx * dx + dy * dy + dz * dz <= corridor * corridor) {return true;}
   }
   return false;
+}
+
+/** Spacetime probe: min over the shell's flown arc of (arc position vs
+ *  victim position AT THE SAME EPOCH), minus the capsule. Positive =
+ *  shell and victim never co-located in time even though the timeless
+ *  tube connected - the wide-payment loophole measured, not guessed.
+ *  age-t is the rewind depth of the arc epoch t (arc time 0 = birth =
+ *  age seconds before now). Victim positions past age+0.15s are
+ *  unknowable - scan only the flown arc. */
+function spacetimeMin(proj: LiveProj, target: PlayerState, field: Heightfield | null): number {
+  const b = proj.birth;
+  if (!b) {return -1;}
+  const stats = getWeaponStats(proj.weaponType);
+  const g = stats?.gravity ? 20 : 0;
+  const vx = b.v[0] ?? 0, vy = b.v[1] ?? 0, vz = b.v[2] ?? 0;
+  const age = proj.p.age;
+  let best = Infinity;
+  for (let t = 0; t <= age; t += 0.01) {
+    const x = (b.o[0] ?? 0) + vx * t;
+    const y = (b.o[1] ?? 0) + vy * t - 0.5 * g * t * t;
+    const z = (b.o[2] ?? 0) + vz * t;
+    const backMs = Math.max(0, (age - t) * 1000);
+    const vp = rewindPos(target, backMs, field);
+    const dx = x - vp.x, dy = y - vp.y, dz = z - vp.z;
+    const d = Math.sqrt(dx * dx + dy * dy + dz * dz);
+    if (d < best) {best = d;}
+  }
+  return best;
 }
 
 export function ghostTopUpTry(r: ContactHost, shooterId: string, victimId: string, victim: PlayerState, pt: Vec3): boolean {
