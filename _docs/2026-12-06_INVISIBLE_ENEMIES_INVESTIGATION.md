@@ -1,0 +1,95 @@
+# 2026-12-06 - Invisible enemy bots: investigation state
+
+## Symptom
+
+Live prod session (room headhunt-1, wss://play.jprice.app:8443, user log
+20:49): roughly half the enemy bot roster invisible - **HUD markers
+present, mesh absent, still hittable** (server-side validation does not
+care about client render state, so "hittable" is expected for any
+client-render cause). `remotes: 11 rendered / 11 known` in the same dump
+- the client believes every shell is fine. User clarification: "literally
+mesh invisible" - the `visible` flag itself, or a state equivalent.
+
+Session shape at the time: alt-tabbed ~7s into boot (hidden 6.2s), wake
+reseat dropped 7 remote shells, full-roster rejoin landed inside the
+post-veil shader-compile storm (hitches up to 6300ms, +41 programs).
+
+## Ruled out, with evidence
+
+| Theory | Evidence against |
+|---|---|
+| Model-build failure (commit 7fdeac45's retry target) | Zero build errors in the user log - the retry can't fire because nothing throws; and the session already ran that fix |
+| Renderer frustum culling of skinned meshes (classic three.js bug class, `frustumCulled=false` folklore) | `_scratch` culprobe measurement: `atlas-body` culling spheres are radius 4.7-5.6m (bind sphere + 2.5 anim pad) centered <=0.5m from the entity on every bot - a sphere that fat and centered cannot cull a body you are looking at |
+| Skeleton/bone divergence (body renders where bones are, not where the entity is) | boneprobe measurement: rootD 0-0.6m, midD 1.2-1.8m (normal chest offset) on all 10 sampled bots, `bindMode: attached` - bones track entity positions exactly |
+| ATLAS_BLACK reading as invisible | `ATLAS_BLACK = true` is deliberate hardcoded art direction (black silhouette bodies + rim); user knows the look |
+| Corpse-shrink stuck at scale 0 | probe baseline grpScale 1.25/1.52 healthy on all bots; and `setScale` no-ops for class bodies so the shrink never even applies to them |
+| Death-state stuck (shell thinks dead, wire says alive) | user dump: no `scale=` rows - no shell had isDead set |
+| Networking/roster loss | markers live = intel feed fine; wire positions fresh in dump (renderDelta small) |
+
+## The visibility ownership map (where a stuck `visible=false` must come from)
+
+All mesh visibility on remotes is owned by `client/src/entities/remoteVis.ts`
+- edge-triggered gates:
+
+- `hideRemote/showRemote` - group `visible` writes; showRemote refuses when isDead
+- `setFrustumVis` - offscreen rigs are DETACHED from the scene (`setSceneDetached`), re-add gated on `!cloakHidden && !isDead`
+- `setCloakVis/setCloakGhost/setStaleVis` - cloak bit from wire status, stale feed, friendly-ghost shimmer
+- `shootReveal/tickGhostF` - fire-reveal shimmer window; expiry re-hides if `cloakHidden || isDead`
+
+The critical structural weaknesses found (not yet proven as THE cause):
+
+1. **`PlayerModel.setVisible` silently drops writes when the GLB is still
+   loading** (`if (this.model)` guard, no pending state). Any gate write
+   during the multi-second load window (compile-storm stretched) evaporates.
+2. **`finishModelLoad` (RemotePlayer.ts:176) reasserts ghost, corpse
+   scale, collider - but NEVER reasserts `visible` or the scene-detach
+   state against the gates.** A fresh model lands `visible=true` by
+   default. So load-time races mostly fail toward VISIBLE - which means
+   the stuck-invisible state must be a write that LANDED on a loaded
+   model whose restore edge never fired.
+3. **All gates are edge-triggered on their flag** (`if (hidden ===
+   p.cloakHidden) return`). If the write target (the model) is replaced
+   mid-flight (setClass rebuild, reseat purge+recreate) or a write is
+   dropped per (1), the flag and the visual state diverge - and the
+   gate never fires again because the flag already "matches".
+4. `setCloakVis(hidden)` with `revealT > 0 && !loaded` falls through to
+   `hideRemote` - ordering-dependent shimmer/reveal interactions around
+   the load window are the least-invariant-protected corner of the system.
+
+## Probe program run this session (all `_scratch`/`_tools/devin_scratch`)
+
+- `liveprobe.ts` v1/v2/v3 - puppeteer against PROD, periodic 6-7s hide/wake
+  reseat cycles replicating the user's session, full gate+chain census per
+  remote per sample. Result: **no stuck state reproduced in ~15 reseat
+  cycles** - all gates consistent in fresh sessions. Missing ingredients
+  possibly: local death/spectate camera detachment, longer soak, exact
+  boot-time compile-storm load stretching.
+- `culprobe.ts` - culling sphere measurement (table above)
+- `boneprobe.ts` - bone-vs-entity divergence measurement (table above)
+
+## The capture instrument (decisive next step)
+
+`diagDump.ts` now carries `visDigest` per roster row (commit 3d884380):
+`vis=g<grpVis>/in<inScene>/det<detached>/ch<chainHidden>/mh<meshHidden>of<N>/sc<scale>`.
+One Alt+Q paste from a session where the bug is live names the exact
+stuck node and gate. **If you see invisible enemies again, hit Alt+Q and
+paste - that single dump ends the hunt.**
+
+## Honest status
+
+Unfixed, root cause not yet proven. The strongest untested hypothesis:
+a write-dropped-during-load + edge-triggered-gate interaction around the
+reseat rejoin storm (weaknesses 1-3 above). A defensive structural fix
+(fold visibility into finishModelLoad's reassert tail, driven by the
+current gate flags rather than edge memory) would retire the entire
+class regardless of which specific sequence fires - but per project
+discipline it should land with the capture proof, not blind.
+
+## Secondary finding while measuring
+
+Mid-session roster rejoin compiles +41 programs post-veil (user log) -
+the boot-time warm validation (`validateWarmPrograms`) only covers boot.
+Mid-session reseat hitches are a separate unfixed storm surface; see
+memory/corrections 2026-11-28 + 2026-12-05 entries on first-use program
+validation. `_tools/e2e/_progdiff.ts` exists to attribute post-veil
+compile batches.
