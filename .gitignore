@@ -196,3 +196,4 @@ _tools/baked_fallback/
 client/reports/
 .wrangler
 native/dist/
+_tools/soundlab_report/
