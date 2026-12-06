@@ -425,6 +425,17 @@ export class PlayerModel {
         // Never silent: a throw while BUILDING a body (before any clip is
         // registered and before it joins the scene) used to be swallowed
         // whole - the model simply never appeared and nothing was logged.
+        // And never final: the fetch retry above can't catch a build-path
+        // throw (atlas bake, clone, onModelLoaded), so without its own
+        // retry the player stays invisible for the rest of the session -
+        // the observed post-tab-wake reseat class. Shares the fetch
+        // budget: 4 retries total, whatever failed.
+        if (this._disposed) { resolve(); return; }
+        if ((attempts += 1) <= 4) {
+          logger.warn(`Model build failed, retry ${attempts}/4`, error);
+          setTimeout(attempt, 600 * attempts);
+          return;
+        }
         logger.error('Model load chain failed', error);
       });
       };

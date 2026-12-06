@@ -164,8 +164,11 @@ export namespace Logger {
       }
     }
 
-    // Add to in-memory buffer for export
-    const ctxStr = context === undefined ? '' : ` ${JSON.stringify(context)}`;
+    // Add to in-memory buffer for export. Errors serialize as '{}' via
+    // JSON.stringify (message/stack are non-enumerable) - the forensics
+    // they were meant to carry vanish exactly when they're needed, so
+    // unpack them first.
+    const ctxStr = context === undefined ? '' : ` ${serOne(context)}`;
     const logLine = fullMessage + ctxStr;
     // Consecutive identical bodies fold into `line (×N)` - spam bursts
     // (desync warns, knockback stamps, "no live lane") used to evict
@@ -450,8 +453,14 @@ if (viteEnv?.LOG_LEVEL) {
 }
 
 // Expose export function globally for manual export
+const serOne = (a: unknown): string => {
+  if (a instanceof Error) {
+    return JSON.stringify({ error: a.message, stack: a.stack?.split('\n').slice(0, 4).join(' | ') });
+  }
+  try { return JSON.stringify(a); } catch { return String(a); }
+};
 const fmtArgs = (args: unknown[]): string =>
-  args.map((a): string => (typeof a === 'string' ? a : ((): string => { try { return JSON.stringify(a); } catch { return String(a); } })())).join(' ');
+  args.map((a): string => (typeof a === 'string' ? a : serOne(a))).join(' ');
 
 if (typeof window !== 'undefined') {
   window.exportClientLogs = (): void => Logger.exportLogs();
