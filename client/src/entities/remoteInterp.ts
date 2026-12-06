@@ -65,6 +65,7 @@ export class RemoteInterp {
   private targetRotation = { yaw: 0, pitch: 0 };
   private ping = 0; // connection ping in ms - the knockback window sizes off it
   private lastPredictAt = -Infinity; // last predict() wall time - leadCap exemption window
+  private leadGravity = false; // ballistic leads arc, grounded leads run flat
   private lastUpdateTime = 0;   // CLIENT wall ms of the last update - liveness/DR only
   private silencePeakMs = 0;    // duration of the gap that just ended - keeps the leash DR earned
   private silencePeakAt = 0;
@@ -463,6 +464,21 @@ export class RemoteInterp {
         // corrects BACKWARD, which is the rubberband read. Asymmetric
         // error tolerance: trailing is free, leading is fatal.
         targetLead = Math.min(250, this.net.viewLagMs * 0.8);
+        this.leadGravity = true;
+      } else if (spd > 15) {
+        // Fast grounded movers (skiers/runners): no ballistic arc, but
+        // velocity continuation at these horizons is the same bet the
+        // asymmetry budget already pays for - a victim at 25m/s virtually
+        // never reverses within 200ms, and the down-slew cap means even a
+        // wrong lead can only stall the render, never reverse it. Without
+        // this, grounded combat victims render the full interp lag stale
+        // (measured: dL 4-6m at prod) and hits land visibly behind the
+        // model. No gravity term - terrain contact cancels it. Shallower
+        // than ballistic (60%/200 cap): strafe-dodge reversals live at
+        // low speed and the spd gate keeps them out, but the certainty
+        // is still a notch below free-flight.
+        targetLead = Math.min(200, this.net.viewLagMs * 0.6);
+        this.leadGravity = false;
       }
     }
     // Slew at ~5x/sec: a blast victim picks up the full lead within a
@@ -483,7 +499,7 @@ export class RemoteInterp {
       const v = this.h.serverVelocity.lengthSq() > 1 ? this.h.serverVelocity : this.h.velocity;
       outPos.x += v.x * leadSec;
       outPos.z += v.z * leadSec;
-      outPos.y += v.y * leadSec + 0.5 * GRAVITY * leadSec * leadSec;
+      outPos.y += v.y * leadSec + (this.leadGravity ? 0.5 * GRAVITY * leadSec * leadSec : 0);
     }
   }
 
