@@ -17,6 +17,30 @@ export const vfxShellSpikes: Record<string, unknown>[] = [];
 /** Single-frame render stalls with their program/geometry/texture count
  *  deltas - gameLoop pushes here; read into the diagnostics dump. */
 export const renderSpikes: Record<string, unknown>[] = [];
+
+/** vfx fxJob span minus the particle update's own self-measure: the gap
+ *  is the shell around the update (underwater-grade DOM churn or a
+ *  main-thread stall landing there by luck) - recorded because the
+ *  57-129ms spike class never once fired the in-update breakdown. */
+export function noteVfxShellSpike(span: number, innerMs: number): void {
+  if (span <= 25 || span - innerMs <= 15) {return;}
+  vfxShellSpikes.push({ span: Math.round(span), inner: Math.round(innerMs * 10) / 10, at: Math.round(performance.now() / 1000) });
+  if (vfxShellSpikes.length > 6) {vfxShellSpikes.shift();}
+}
+
+/** Single-frame render stall attribution: program/geometry/texture count
+ *  deltas across the span separate shader-compile/first-upload stalls
+ *  (counts grow) from driver/GC pauses (counts untouched). */
+export function noteRenderSpike(ms: number, info: { programs?: unknown[] | null; memory: { geometries: number; textures: number }; render: { calls: number } }, prePrograms: number, preGeo: number, preTex: number): void {
+  if (ms <= 25) {return;}
+  renderSpikes.push({ ms: Math.round(ms),
+    dProg: (info.programs?.length ?? 0) - prePrograms,
+    dGeo: info.memory.geometries - preGeo,
+    dTex: info.memory.textures - preTex,
+    calls: info.render.calls,
+    at: Math.round(performance.now() / 1000) });
+  if (renderSpikes.length > 6) {renderSpikes.shift();}
+}
 import { setForcedRemoteLod } from '../entities/remoteAnim.js';
 import type { createFrameBudget } from '../core/frameBudget.js';
 import type { createPerfHud } from '../core/perfHud.js';

@@ -54,7 +54,7 @@ import { createFrameBudget } from '../core/frameBudget.js';
 import { gpuBegin, gpuEnd, gpuMs } from '../core/gpuTimer.js';
 import { lastWeaponByPlayer } from './net/projectiles.js';
 import { parityMiss, kbEchoHorizon, kbStampDeadline } from './parity.js';
-import { fpsWatchdog, resetAutoQuality, fxJobSample, fxJobStats, seedGpuTier, setShadows, vfxShellSpikes, renderSpikes } from './loopPerf.js';
+import { fpsWatchdog, resetAutoQuality, fxJobSample, fxJobStats, seedGpuTier, setShadows, noteRenderSpike, noteVfxShellSpike } from './loopPerf.js';
 import { createRenderScan } from './renderScan.js';
 import { settings } from '../core/settings.js';
 import { WeaponType } from '../../../shared/weapons.js';
@@ -546,15 +546,7 @@ function fxTick(deps: GameLoopDeps, st: LoopState, budget: ReturnType<typeof cre
   tickUnderwaterGrade(deps.camera.position.y); // no-op on dry maps
   const vfxSpan = performance.now() - v0;
   fxJobSample('vfx', vfxSpan);
-  // Attribution gap closer: the inner updateVfx self-measure almost never
-  // explains the 60-130ms spikes this span records - when the gap is the
-  // spike, the cost is the shell around the particle update (underwater
-  // grade DOM churn or a main-thread stall landing here by luck), and the
-  // ring entry says exactly that instead of hunting ghosts inside.
-  if (vfxSpan > 25 && vfxSpan - lastUpdateVfxMs > 15) {
-    vfxShellSpikes.push({ span: Math.round(vfxSpan), inner: Math.round(lastUpdateVfxMs * 10) / 10, at: Math.round(performance.now() / 1000) });
-    if (vfxShellSpikes.length > 6) {vfxShellSpikes.shift();}
-  }
+  noteVfxShellSpike(vfxSpan, lastUpdateVfxMs);
   // ?nanscan=1 - cheap watchdog for the "giant black triangle" class of
   // bug: a non-finite/insane vertex in ANY dynamic buffer rasterizes as
   // a fullscreen quad (undefined per spec), indistinguishable from a
@@ -1301,12 +1293,7 @@ function renderFrame(deps: GameLoopDeps, st: LoopState, dt: number): void {
     st.shadowAcc = 0;
   }
 
-  // Render-stall forensics: the worst-frame line shows render eating
-  // 38-53ms in single frames with no other suspect. The three assignable
-  //  causes leave countable witnesses in renderer.info - a new program
-  //  (shader compile), a new geometry/texture (first upload). Deltas
-  //  beside the span separate compile/upload stalls from driver/GC
-  //  pauses, which leave the counts untouched.
+  // Render-stall forensics ride renderer.info deltas - see noteRenderSpike.
   const preInfo = renderer.info;
   const prePrograms = preInfo.programs?.length ?? 0;
   const preGeo = preInfo.memory.geometries, preTex = preInfo.memory.textures;
@@ -1326,18 +1313,7 @@ function renderFrame(deps: GameLoopDeps, st: LoopState, dt: number): void {
   // full-res over a chunky frame.
   if (!rendererSetup.isFloyd() && !rendererSetup.needsComposer()) {drawViewmodel();}
   gpuEnd();
-  const renderMs = performance.now() - r0;
-  if (renderMs > 25) {
-    renderSpikes.push({
-      ms: Math.round(renderMs),
-      dProg: (preInfo.programs?.length ?? 0) - prePrograms,
-      dGeo: preInfo.memory.geometries - preGeo,
-      dTex: preInfo.memory.textures - preTex,
-      calls: preInfo.render.calls,
-      at: Math.round(performance.now() / 1000),
-    });
-    if (renderSpikes.length > 6) {renderSpikes.shift();}
-  }
+  noteRenderSpike(performance.now() - r0, preInfo, prePrograms, preGeo, preTex);
 
   // Staged video export: captureStream reads a blank GL buffer unless
   // preserveDrawingBuffer is on - the blit must ride this same rAF.
