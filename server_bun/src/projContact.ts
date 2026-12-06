@@ -299,10 +299,11 @@ function bodySweep(cx: Sweep): boolean {
         r.room.health?.set('shot.arcTubeConnect', (r.room.health?.get('shot.arcTubeConnect') ?? 0) + 1);
         const attr = gs.shot === undefined ? 'unattrib' : gs.shot === proj.pull ? 'match' : 'XSELL';
         if (attr === 'XSELL') {r.room.health?.set('shot.xsellPay', (r.room.health?.get('shot.xsellPay') ?? 0) + 1);}
-        const stMin = spacetimeMin(proj, target, r.field);
+        const gbMs = ghostBack(r, owner, proj.ownerId, pid, proj.birthLagMs);
+        const stMin = spacetimeMin(proj, target, r.field, gbMs);
         logger.warn('arc-tube connect paid', { shooter: proj.ownerId, victim: pid,
           pd: Number(pd.toFixed(2)), wt: proj.weaponType, age: Number(p.age.toFixed(2)), attr,
-          st: Number(stMin.toFixed(2)) });
+          st: Number(stMin.toFixed(2)), gb: Math.round(gbMs) });
       }
       r.room.health?.set('shot.paintedConnect', (r.room.health?.get('shot.paintedConnect') ?? 0) + 1);
       // Accept-side visibility: hits that ONLY paid via the +2 slack are
@@ -458,7 +459,7 @@ function arcTubeConnect(proj: LiveProj, pc: { x: number; y: number; z: number },
  *  age-t is the rewind depth of the arc epoch t (arc time 0 = birth =
  *  age seconds before now). Victim positions past age+0.15s are
  *  unknowable - scan only the flown arc. */
-function spacetimeMin(proj: LiveProj, target: PlayerState, field: Heightfield | null): number {
+export function spacetimeMin(proj: LiveProj, target: PlayerState, field: Heightfield | null, renderBackMs = 0): number {
   const b = proj.birth;
   if (!b) {return -1;}
   const stats = getWeaponStats(proj.weaponType);
@@ -470,7 +471,12 @@ function spacetimeMin(proj: LiveProj, target: PlayerState, field: Heightfield | 
     const x = (b.o[0] ?? 0) + vx * t;
     const y = (b.o[1] ?? 0) + vy * t - 0.5 * g * t * t;
     const z = (b.o[2] ?? 0) + vz * t;
-    const backMs = Math.max(0, (age - t) * 1000);
+    // The shooter fired at the RENDERED victim, which trails server
+    // truth by renderBackMs (uplink + render delay - target uplink, the
+    // ghostBack epoch). Honest hits co-locate the shell with the victim
+    // at that stale epoch, not the live one - without the correction the
+    // probe measures victim speed x render lag (3-15m) on perfect hits.
+    const backMs = Math.max(0, (age - t) * 1000 + renderBackMs);
     const vp = rewindPos(target, backMs, field);
     const dx = x - vp.x, dy = y - vp.y, dz = z - vp.z;
     const d = Math.sqrt(dx * dx + dy * dy + dz * dz);
