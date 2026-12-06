@@ -277,6 +277,26 @@ body.menu-open #frag-msg { display: none !important; }
   font-size: 0.72rem; font-weight: 600;
   letter-spacing: 0.1em; color: var(--ui-ink-2);
 }
+/* Quickjoin funnel callsign prompt - floats over the boot veil while
+   the connect+terrain flight is dead time anyway. Never blocks input:
+   auto-hides, Enter commits, every keystroke already saves. */
+#name-prompt {
+  position: fixed; top: 16%; left: 50%; transform: translateX(-50%);
+  z-index: 500; padding: 14px 20px 12px; text-align: center;
+  background: rgb(var(--ui-black-rgb) / 0.88);
+  border: 1px solid var(--ui-tile-line); border-radius: var(--ui-r);
+}
+#name-prompt input {
+  width: 200px; padding: 6px 10px; margin-top: 8px; text-align: center;
+  background: rgb(var(--ui-black-rgb) / 0.35);
+  border: 1px solid rgb(var(--ui-white-rgb) / 0.18);
+  border-radius: var(--ui-r-sm);
+  color: #fff; font-family: inherit; font-size: 1rem;
+}
+#name-prompt-hint {
+  margin-top: 8px; font-size: 0.66rem; letter-spacing: 0.08em;
+  color: var(--ui-ink-2); opacity: 0.75;
+}
 #overlay .field-row input {
   width: 72px; padding: 4px 8px;
   background: rgb(var(--ui-black-rgb) / 0.35);

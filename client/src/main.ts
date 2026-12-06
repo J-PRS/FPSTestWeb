@@ -804,6 +804,39 @@ function resumeLastRoom(): void {
   }
 }
 
+/** Quickjoin funnel callsign prompt. The viral entry path rewrites to
+ *  /s/<room> and seats straight into the match - the menu with the
+ *  PROFILE name field never renders, which is why ~3/4 of recorded
+ *  human sessions are anonymous player_xxxxx. The prompt rides dead
+ *  boot time (connect+terrain flight, veil up): never blocks anything,
+ *  every keystroke saves live so even a partial entry or a click-away
+ *  keeps what was typed, Enter dismisses, 12s auto-dismiss covers the
+ *  rest. Once per tab-session - the funnel must never nag. */
+function showNamePromptOnce(): void {
+  if (settings.get('fps-name').trim()) {return;}
+  if (sessionStorage.getItem('fps-nameprompt-seen')) {return;}
+  sessionStorage.setItem('fps-nameprompt-seen', '1');
+  const el = document.querySelector('#name-prompt') as HTMLDivElement | null;
+  const inp = document.querySelector('#name-prompt-input') as HTMLInputElement | null;
+  if (!el || !inp) {return;}
+  el.style.display = '';
+  inp.focus();
+  const hide = (): void => { el.style.display = 'none'; };
+  inp.addEventListener('keydown', (e): void => {
+    e.stopPropagation();
+    if (e.key === 'Enter') {hide();}
+  });
+  inp.addEventListener('input', (): void => {
+    const v = inp.value.trim();
+    if (!v) {return;}
+    settings.set('fps-name', v);
+    // Keep the menu profile row in sync for whenever it does render.
+    const menuInput = document.querySelector('#name-input') as HTMLInputElement | null;
+    if (menuInput) {menuInput.value = v;}
+  });
+  setTimeout(hide, 12_000);
+}
+
 async function normalizeBootUrl(): Promise<boolean> {
   const publicPoolBoot = /^\/(quickplay|quickjoin)\b/.test(window.location.pathname);
   if (publicPoolBoot) {
@@ -991,7 +1024,8 @@ async function init(): Promise<void> {
   networkManager.armWireQueue();
   // Runs BEFORE the quickplay block rewrites the path to /s/<room> - the
   // call is the quickplay redirect itself, not a probe.
-  await normalizeBootUrl();
+  const pooledBoot = await normalizeBootUrl();
+  if (pooledBoot) {showNamePromptOnce();}
   const onlineBoot = Boolean(urlParams.room) || Boolean(urlParams.p2p);
   if (urlParams.room) {
     settings.set('fps-last-room', urlParams.room);
