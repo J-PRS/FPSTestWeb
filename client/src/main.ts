@@ -1566,6 +1566,9 @@ init().then(async (): Promise<void> => {
     // Probe surface for driverless diagnosis: why a soak stalls is
     // invisible without the input fields the pilot writes. Autopilot-
     // param gated - normal sessions expose nothing.
+    import('./game/parity.js').then((m) => {
+      (window as unknown as { __parityDump: unknown }).__parityDump = (): unknown => m.parityLines();
+    });
     (window as unknown as { __pilotProbe: unknown }).__pilotProbe = (): unknown => {
       const gc = (window as unknown as { __gcProbe?: { id: string; shot?: string; at: number } }).__gcProbe;
       return {
