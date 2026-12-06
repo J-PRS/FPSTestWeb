@@ -273,7 +273,15 @@ function bodySweep(cx: Sweep): boolean {
       // shell inside the envelope. Tightening further wants per-shell
       // attribution in the report; arced-mortar reconstruction (3-5m)
       // is the accepted residue until then.
-      if (!(gs.drawn && gs.rep && pd <= treach + cap.radius + 2)) {
+      // Spacetime co-location, computed once for both painted lanes: victim
+      // renders track wire truth within ~1m post-lead, reconstruction ~1-4m,
+      // so an honest visual contact co-locates shell and victim within ~5m
+      // at some shared instant (worst tail ~7). stMin -1 = unmeasurable
+      // (no birth record) - a gate never refuses what it cannot measure.
+      const gbMsShared = ghostBack(r, owner, proj.ownerId, pid, proj.birthLagMs);
+      const stShared = (gs.drawn && gs.rep) ? spacetimeMin(proj, target, r.field, gbMsShared) : -1;
+      const stGate = stShared > 8;
+      if (!(gs.drawn && gs.rep && !stGate && pd <= treach + cap.radius + 2)) {
         // Arc-tube closure: the client shell the shooter watched differs
         // from the server-rebuilt arc chiefly by a birth-time shift (lag
         // window error, tick quantization) - NOT by physics. So the honest
@@ -296,21 +304,10 @@ function bodySweep(cx: Sweep): boolean {
           }
           return false;
         }
-        const gbMs = ghostBack(r, owner, proj.ownerId, pid, proj.birthLagMs);
+        const gbMs = gbMsShared;
         const warpOut = { warp: 0 };
-        const stMin = spacetimeMin(proj, target, r.field, gbMs, warpOut);
-        // Spacetime gate: victim renders now track wire truth within ~1m
-        // (wiregap avg 0.95 post-lead) and shell reconstruction within
-        // ~1-4m - so an honest visual contact co-locates shell and victim
-        // within ~5m at some shared instant, worst-case tail ~7. Prod
-        // measurement showed tube payments riding st 9-24m uniformly -
-        // victims near the crosshair, shells meters wide: false-positive
-        // payments, the wide-hit feel exactly. The gb-corrected scan
-        // OVERESTIMATES honest-hit st (the rewind can't model the lead),
-        // so a gate at 8m only kills what honest geometry cannot produce.
-        // -1 = no birth record (unmeasurable) - payment proceeds, a gate
-        // must never refuse what it cannot measure.
-        if (stMin > 8) {
+        const stMin = stShared;
+        if (stGate) {
           r.room.health?.set('shot.stGateRefuse', (r.room.health?.get('shot.stGateRefuse') ?? 0) + 1);
           logger.warn('st-gate refuse: never co-located', { shooter: proj.ownerId, victim: pid,
             st: Number(stMin.toFixed(2)), wt: proj.weaponType, age: Number(p.age.toFixed(2)), shot: gs.shot });

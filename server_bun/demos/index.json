@@ -623,6 +623,13 @@
     "fileSize": 185258
   },
   {
+    "filename": "clip_2026-12-06T23-48-44_3.2s.demo",
+    "projectileLifetime": 3.1610050201416016,
+    "timestamp": 1796600924149,
+    "description": "Combo x2 (best 3.16s air, 13.2s clip)",
+    "fileSize": 254219
+  },
+  {
     "filename": "clip_2026-09-30T22-03-30_3.1s.demo",
     "projectileLifetime": 3.118502616882324,
     "timestamp": 1790805810424,
@@ -691,12 +698,5 @@
     "timestamp": 1795596244363,
     "description": "Best shot (3.09s air, 13.1s clip)",
     "fileSize": 228579
-  },
-  {
-    "filename": "clip_2026-11-13T17-26-54_3.1s.demo",
-    "projectileLifetime": 3.0676469802856445,
-    "timestamp": 1794590814332,
-    "description": "Combo x8 (best 3.07s air, 31.7s clip)",
-    "fileSize": 527173
   }
 ]
