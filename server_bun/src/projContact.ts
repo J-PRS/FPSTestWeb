@@ -301,11 +301,24 @@ function bodySweep(cx: Sweep): boolean {
         if (attr === 'XSELL') {r.room.health?.set('shot.xsellPay', (r.room.health?.get('shot.xsellPay') ?? 0) + 1);}
         const gbMs = ghostBack(r, owner, proj.ownerId, pid, proj.birthLagMs);
         const stMin = spacetimeMin(proj, target, r.field, gbMs);
+        // Analytical-arc validity: if the live position deviates from the
+        // pure ballistic projection of the birth record, the shell has
+        // bounced or dragged and BOTH the tube scan and st are measuring a
+        // fictitious arc. arcDev dimensions how often the assumption holds.
+        const bb = proj.birth;
+        let arcDev = -1;
+        if (bb) {
+          const gg = stats?.gravity ? 20 : 0;
+          const ax = (bb.o[0] ?? 0) + (bb.v[0] ?? 0) * p.age;
+          const ay = (bb.o[1] ?? 0) + (bb.v[1] ?? 0) * p.age - 0.5 * gg * p.age * p.age;
+          const az = (bb.o[2] ?? 0) + (bb.v[2] ?? 0) * p.age;
+          arcDev = Math.sqrt((p.pos.x - ax) ** 2 + (p.pos.y - ay) ** 2 + (p.pos.z - az) ** 2);
+        }
         const vv = target.velocity;
         const vspd = vv ? Math.sqrt(vv.x * vv.x + vv.y * vv.y + vv.z * vv.z) : -1;
         logger.warn('arc-tube connect paid', { shooter: proj.ownerId, victim: pid,
           pd: Number(pd.toFixed(2)), wt: proj.weaponType, age: Number(p.age.toFixed(2)), attr,
-          st: Number(stMin.toFixed(2)), gb: Math.round(gbMs), vspd: Number(vspd.toFixed(1)) });
+          st: Number(stMin.toFixed(2)), gb: Math.round(gbMs), vspd: Number(vspd.toFixed(1)), arcDev: Number(arcDev.toFixed(2)) });
       }
       r.room.health?.set('shot.paintedConnect', (r.room.health?.get('shot.paintedConnect') ?? 0) + 1);
       // Accept-side visibility: hits that ONLY paid via the +2 slack are
