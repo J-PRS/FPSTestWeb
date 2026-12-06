@@ -346,3 +346,14 @@ javelin hit fell back to the estimate-based swept test (JP overnight
 dump: voided=9/90 dominated by wt20, arcs welded at 0.2m - the paradox
 that exposed it). Pierce shells now get the paint-exact chord, credited
 via piercePay with the swept path's pierced-set de-dup.
+
+## Swept-path exact validation + chord widening (2026-12-06)
+
+Two more pieces of the exact-epoch program: (1) the retro-test chord
+now covers birth-aging uncertainty (birthLagMs) - a 50ms chord can't
+see an arc displaced 70ms along-track; victim epoch stays paint-exact,
+only the shell's flown path widens. (2) ghostSpot validates painted
+reports against victim-at-paint-instant when the stamp rides, so valid
+reports stop dying in the reachability gate for fast movers - the live
+swept test itself is now paint-exact, closing JP's "first target"
+objection: even the in-flight verification uses exact epochs.
