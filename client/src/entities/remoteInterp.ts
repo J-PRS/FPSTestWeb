@@ -68,6 +68,11 @@ export class RemoteInterp {
    *  onto it (the "simulate the fake input" approach: the correction is
    *  an in-world maneuver, never a warp). Seconds remaining; 0 = off. */
   private convergeTimer = 0;
+  /** Ballistic lead in ms - how far the render is currently advanced
+   *  along the victim's deterministic arc past the buffered sample.
+   *  Slewd both ways: instant engagement/disengagement pops the body
+   *  along its path by v·lead even when the prediction is exact. */
+  private ballisticLead = 0;
   /** Last converge's sampled target - consecutive samples give the path's
    *  true speed even when the wire strips VEL from sparse records. */
   private prevSample = new THREE.Vector3();
@@ -116,7 +121,11 @@ export class RemoteInterp {
    *  side), so report the rewindable quantity: the behind-drift
    *  converted to time. A leading free-run has no past truth → 0. */
   get viewLagMs(): number {
-    if (!this._simulating) {return this.net.viewLagMs;}
+    // Ballistic lead reduces true staleness below the buffer's intent:
+    // the render sits v·lead ahead of the delayed sample, so the server
+    // must rewind correspondingly less or it validates a spot behind
+    // what the shooter actually sees.
+    if (!this._simulating) {return Math.max(0, this.net.viewLagMs - this.ballisticLead);}
     const w = this.lastServerPosition;
     if (w.lengthSq() === 0) {return 0;}
     const dx = w.x - this.h.position.x, dy = w.y - this.h.position.y, dz = w.z - this.h.position.z;
@@ -394,9 +403,49 @@ export class RemoteInterp {
   // Sample the snapshot buffer at renderTime = now - adaptive interp delay
   // (the math lives in remoteSnapshots.ts - Hermite tangents from the
   // server-reported velocities, linear fallback on wild overshoot)
-  private sample(outPos: THREE.Vector3, outYawPitch: { yaw: number; pitch: number }): void {
+  private sample(outPos: THREE.Vector3, outYawPitch: { yaw: number; pitch: number }, dt = 0.016): void {
     this.net.sample(outPos, outYawPitch,
       this.targetPosition, this.targetRotation.yaw, this.targetRotation.pitch);
+    // Ballistic lead - layer 1 of the WYSIWYG architecture: an airborne,
+    // fast, non-jetting victim flies a deterministic arc (gravity +
+    // bounded weak air control). Rather than rendering the full
+    // interpolation delay stale (~100-200ms = 4-15m behind at blast
+    // speeds), the render TARGET advances along the arc toward
+    // real-time - the victim model sits where the server validates it,
+    // not where it was a fifth of a second ago, and the rewind window
+    // plus every error term inside it shrinks proportionally. The lead
+    // rides the sample itself (not the body) so seam absorption and
+    // converge steering compare against the led truth - no phantom
+    // gaps. Candidacy is wire-derived: feet clear of ground, fast, no
+    // jet input (jetting is input-driven, unpredictable). Wrong-
+    // prediction cost is bounded by airControl x lead^2 - sub-meter at
+    // these windows - and each 20Hz snapshot corrects what little
+    // drift appears. A starved buffer (atExtCap) is extrapolated
+    // fiction already - leading it further invents motion, so the lead
+    // disengages there.
+    const w = this.lastServerPosition;
+    let targetLead = 0;
+    if (this.h.terrain && w.lengthSq() > 0 && !this.h.wireJet && !this.net.atExtCap) {
+      const eye = classCapsule(this.h.armorClass).eye;
+      const feetAbove = (w.y - eye) - this.h.terrain.getHeight(w.x, w.z);
+      const sv = this.h.serverVelocity;
+      const spd = sv.lengthSq() > 1 ? sv.length() : this.h.velocity.length();
+      if (feetAbove > 1 && spd > 12) {
+        targetLead = Math.min(400, this.net.viewLagMs);
+      }
+    }
+    // Slew at ~5x/sec: a blast victim picks up the full lead within a
+    // fifth of a second of going airborne; a landing victim glides back
+    // onto interpolation instead of warping backward along the path.
+    const rate = 5 * dt * 1000;
+    this.ballisticLead += Math.max(-rate, Math.min(rate, targetLead - this.ballisticLead));
+    if (this.ballisticLead > 1) {
+      const leadSec = this.ballisticLead / 1000;
+      const v = this.h.serverVelocity.lengthSq() > 1 ? this.h.serverVelocity : this.h.velocity;
+      outPos.x += v.x * leadSec;
+      outPos.z += v.z * leadSec;
+      outPos.y += v.y * leadSec + 0.5 * GRAVITY * leadSec * leadSec;
+    }
   }
 
   /** Read-only monitor: drawn pose vs the buffer's own sample - the drift
@@ -528,7 +577,7 @@ export class RemoteInterp {
     // re-seat, not a drifted path, so it snaps directly and skips the
     // steering gate entirely. Read the flag before sample() consumes it.
     const { freshSeed } = this.net;
-    this.sample(sampledPos, sampledRot);
+    this.sample(sampledPos, sampledRot, dt);
     const p = this.h.position;
 
     // Extrapolation resample seam: when renderTime outruns the newest
@@ -718,7 +767,7 @@ export class RemoteInterp {
     const p = this.h.position;
     const target = _extrapolated;
     const rot = _sampledRot;
-    this.sample(target, rot);
+    this.sample(target, rot, dt);
     // Starved past the buffer, sample() returns extrapolated coast -
     // velocity frozen at the newest record, projected seconds ahead.
     // Chasing that endpoint steers the body AWAY from truth (the
