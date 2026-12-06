@@ -141,7 +141,22 @@ Nothing started.
    paint lane: contact claims carry the shell's own epoch - client knows
    exactly where its shell was at sweep time; server validates against
    the lag-window corridor instead of reconstructing flight blind.
-   Nothing reconstructed, everything reported-and-validated. Original
+   Nothing reconstructed, everything reported-and-validated.
+
+   IMPLEMENTATION SKETCH (22:40, no new protocol needed): the existing
+   paint claim (victim pos + shotId + pt) already carries enough. Server
+   adjudication change in projContact bodyTry/bodyRefuse: when the swept
+   server shell misses but a fresh claim names this victim+shot, validate
+   the ARC TUBE instead of the reconstructed position - compute the
+   theoretical ballistic arc from the server's own birth record (pos,
+   vel, ownerVel, gravity - all server-known), find min distance from
+   the arc over valid flight times to the painted victim position, pay
+   if within corridor. Cheat surface analysis: a forger can only claim
+   victims inside a thin tube around their actual fire arc - exactly
+   where honest hits occur; positional wiggle is the corridor width,
+   strictly smaller than the leniency every shipped game grants 200ms
+   players. Bounce weapons/drag need the swept fast-forward arc rather
+   than pure ballistic - same machinery as fastForwardShell. Original
    note follows:
    Projectile-end WYSIWYG - absent from the architecture doc. The
    shooter's shell spawns client-side at trigger-pull; the server births
