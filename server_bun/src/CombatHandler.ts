@@ -987,7 +987,12 @@ w.n += 1;
       // A resend/wire-dup of an already-judged claim re-enters this gate
       // (noteShot only stamps spawned shells) - the same shotId must
       // count once or a retry burst inflates the window into self-rejects.
-      if (msg.shotId === undefined || !win.arr.some((v): boolean => v.id === msg.shotId)) {
+      // fireAt is the second dedupe key: a multi-lane dup whose id didn't
+      // survive the lane (the cadence log's '?' entries) still collapses
+      // onto its twin instead of double-counting the pull. Distinct pulls
+      // never share a millisecond-stamped trigger instant in practice -
+      // the fire interval is two orders of magnitude wider.
+      if (!win.arr.some((v): boolean => (msg.shotId !== undefined && v.id === msg.shotId) || Math.abs(v.t - t) < 1)) {
         win.arr.push({ t, id: msg.shotId });
       }
       if (win.arr.length >= Math.ceil(1000 / (interval * 850)) + 2) {
