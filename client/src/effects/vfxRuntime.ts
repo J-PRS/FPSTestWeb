@@ -493,12 +493,21 @@ export class TrailDriver {
 }
 
 export function updateVfx(dt: number, camPos?: THREE.Vector3): void {
+  // Spike attribution: the vfx perf line is one number over four phases,
+  // and a 60-130ms single-frame hit leaves no fingerprint otherwise.
+  // Over 20ms, name the guilty phase (build = a deferred system build,
+  // sim = the batcher particle update, book = bookkeeping/sweeps).
+  const t0 = performance.now();
   for (const d of drivers) {d.tick(dt);}
-  if (buildQueue.length > 0) {buildQueue.shift()!();}
+  const tDrv = performance.now();
+  let built = '';
+  if (buildQueue.length > 0) {const job = buildQueue.shift()!; const n = (job as { __vfxName?: string }).__vfxName; built = n ?? '?'; job();}
+  const tBld = performance.now();
   if ((prunePhase += 1) >= 4) {
     prunePhase = 0;
     runBookkeeping(camOverride ?? camPos);
   }
+  const tBook = performance.now();
   simParity = !simParity;
   if (simParity && batcher) {
     // Central teleport guard: emit() turns emitter travel into particle
@@ -520,7 +529,25 @@ trailStats.teleportJumps += 1;
     }
     batcher.update(dt * 2);
   }
+  const total = performance.now() - t0;
+  if (total > 20) {
+    const simMs = performance.now() - tBook;
+    vfxSpikeLog({ total: Math.round(total), drivers: Math.round(tDrv - t0), build: Math.round(tBld - tDrv), buildWhat: built, book: Math.round(tBook - tBld), sim: Math.round(simMs), systems: batcher ? batcher.systemToBatchIndex.size : 0, live: _liveParticles, queue: buildQueue.length });
+  }
 }
+
+/** One warn per spike, throttled - the gameLoop perf line only keeps a
+ *  max, so without this the phase breakdown of a one-frame hit is gone. */
+let lastSpikeLogAt = 0;
+function vfxSpikeLog(info: Record<string, unknown>): void {
+  const now = performance.now();
+  if (now - lastSpikeLogAt < 2000) {return;}
+  lastSpikeLogAt = now;
+  vfxSpikes.push(info);
+  if (vfxSpikes.length > 8) {vfxSpikes.shift();}
+}
+/** Ring of recent spike breakdowns - read into the diagnostics dump. */
+export const vfxSpikes: Record<string, unknown>[] = [];
 
 /** Pool inventory + batcher census - a trailKind whose pool keeps a dead
  *  system shows as depth with broken renders. paused/pooled/starved/

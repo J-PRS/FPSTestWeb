@@ -9,6 +9,7 @@ import { urlParams } from '../core/params.js';
 import { settings } from '../core/settings.js';
 import { Logger } from '../core/Logger.js';
 import { vfxStats, setVfxQualityScale } from '../effects/vfx.js';
+import { vfxSpikes } from '../effects/vfxRuntime.js';
 import { setForcedRemoteLod } from '../entities/remoteAnim.js';
 import type { createFrameBudget } from '../core/frameBudget.js';
 import type { createPerfHud } from '../core/perfHud.js';
@@ -129,6 +130,7 @@ function dumpPerf(deps: GameLoopDeps, st: LoopState, budget: ReturnType<typeof c
     debris: deps.world.debrisList.length + deps.world.playerDebrisList.length,
     scorches: deps.world.scorches.length,
     vfx: vfxStats(),
+    vfxSpikes: vfxSpikes.length > 0 ? vfxSpikes.slice() : undefined,
     fxJobs: fxJobStats(),
     drawCalls: info.render.calls,
     triangles: info.render.triangles,
