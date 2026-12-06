@@ -1053,9 +1053,14 @@ win.violations += 1;
     // '' = stillborn: the shell died inside its birth fast-forward
     // (point-blank contact in the uplink window). detonate() already
     // emitted the gone edge that reconciles the shooter's predicted
-    // shell - resolved, not refused; no claim credit to note.
+    // shell - resolved, not refused. noteShot stamps it anyway: the
+    // dedupe ledger is not claim credit, and an unstamped stillborn
+    // re-admits every client resend as a fresh counted arrival -
+    // each one heating the flood/cadence windows and re-running the
+    // spawn until legit close-range fire rejects as 'fire rate
+    // (flood)' (2026-12-06 chaingun point-blank cascade).
     if (id !== null) {
-      if (id !== '') {this.noteShot(playerId, msg.shotId, now);}
+      this.noteShot(playerId, msg.shotId, now);
       this.hb('shot.serverSim');
       if (msg.weaponType !== undefined) {weaponStats.recordShot(this.deps.mode ?? '', `w${msg.weaponType}`);}
       return 'stop';

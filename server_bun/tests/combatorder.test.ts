@@ -292,3 +292,33 @@ describe('heal claims', () => {
     expect(p.health).toBe(75); // in-window claim dropped
   });
 });
+
+describe('stillborn spawn dedupe', () => {
+  // A shell dying inside its birth fast-forward (point-blank contact in
+  // the uplink window) returns '' from fireProjectile - resolved, not
+  // refused. The dedupe ledger must still stamp the shotId: the client's
+  // resend pump retries unacked intents, and an unstamped stillborn
+  // re-admitted every retry as a fresh counted arrival - heating the
+  // flood window until legit close-range chaingun fire rejected as
+  // 'fire rate (flood)' (2026-12-06 live session autopsy).
+  it('a stillborn spawn stamps shotId - the resend drops silent, no second spawn', () => {
+    const players = new PlayerManager();
+    let spawns = 0;
+    const combat = new CombatHandler(
+      players,
+      () => {},
+      () => {},
+      { fireProjectile: (): string => { spawns += 1; return ''; } },
+    );
+    const p = players.addPlayer('p1', undefined, 'none', 'medium');
+    p.position = { x: 0, y: 10, z: 0 };
+    const shot = {
+      type: 'shotFired' as const, weaponType: WeaponType.Chaingun,
+      dir: { x: 1, y: 0, z: 0 }, pos: { x: 0, y: 10, z: 0 }, shotId: 'sb1',
+    };
+    combat.handleShotFired('p1', { ...shot });
+    expect(spawns).toBe(1);
+    combat.handleShotFired('p1', { ...shot }); // the resend pump's retry
+    expect(spawns).toBe(1);
+  });
+});
