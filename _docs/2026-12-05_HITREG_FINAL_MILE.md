@@ -357,3 +357,6 @@ reports against victim-at-paint-instant when the stamp rides, so valid
 reports stop dying in the reachability gate for fast movers - the live
 swept test itself is now paint-exact, closing JP's "first target"
 objection: even the in-flight verification uses exact epochs.
+
+## Dead-shell graveyard (44957724, 2026-12-06)
+JP dump voided=11/129 dominated by wt35 Bombard close-range refuses. Mechanism: direct-only weapons (Bombard/javelin, aoeRadius=0) pop on terrain/body contact in the 20-40ms before the painted report arrives - the retro-test iterated only live shells, and no blast payment exists to upgrade. Hit voided by design. Fix: graveyard of recently-died direct-only corpses (600ms), retro-tested with death-aware rewind epoch (asOf = proj.diedAt ?? wallNow()). Scoped: aoeRadius===0 deaths with no directHitId - splash deaths already paid their neighborhood, direct-hit deaths are resolved.
