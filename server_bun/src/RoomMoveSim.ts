@@ -264,7 +264,7 @@ this.structEpoch += 1;
       mergeIn: {}, jetIn: {},
       lastRepPos: null,
       gapStreak: 0, gapAt: 0, gapClosedAt: 0, gapRunMs: 0, deferStreak: 0, lastHintAt: 0, stallNudgedAt: 0, lastReportAt: 0, reportEma: 0,
-      transitEma: 0, clientTransitEma: 0, serverTransitEma: 0, pongTransitEma: 0, uplinkBias: 0, uplinkBiasN: 0, transitVar: 0, reportVar: 0, lastUplinkAt: 0,
+      transitEma: 0, clientTransitEma: 0, serverTransitEma: 0, pongTransitEma: 0, uplinkBias: 0, uplinkBiasN: 0, transitVar: 0, reportVar: 0, lastUplinkAt: 0, pongRing: [] as { at: number; tr: number }[],
     });
     {const sh = this.shadows.get(playerId); if (sh) {sh.sim.waterLevel = this.waterLevel; sh.sim.jumpstart = mods.jumpstart;}}
     // The sim body derives from the class at creation - the default eye
@@ -890,6 +890,25 @@ sh.gapStreak += 1;
     const tr = Math.min(rttMs / 2, TRANSIT_EMA_CAP_MS);
     sh.transitVar = sh.transitVar * 0.9 + Math.abs(tr - sh.transitEma) * 0.1;
     sh.pongTransitEma = sh.pongTransitEma === 0 ? tr : sh.pongTransitEma * 0.9 + tr * 0.1;
+    sh.pongRing.push({ at: wallNow(), tr });
+    if (sh.pongRing.length > 240) {sh.pongRing.shift();}
+  }
+
+  /** Min-filtered pong reference (10s window): the client echo turnaround
+   *  rides its render event loop, so a busy renderer inflates every pong
+   *  sample by half its frame stall - and the raw EMA then drags uplinkBias
+   *  negative by that much, inflating EVERY lag window by the artifact
+   *  (localhost forensics: bias -51.6 on a zero-offset clock turned a 67ms
+   *  raw window into 118ms - 2-7m of bloom-ahead along-arc). NTP practice:
+   *  the minimum occurs when the client loop is unstalled, so min-vs-min
+   *  comparison isolates the true clock offset. The EMA stays for the
+   *  transit consumers that need typical values; only the bias reference
+   *  reads the floor. */
+  private pongFloor(sh: Shadow): number {
+    const cutoff = wallNow() - 10000;
+    let min = Infinity;
+    for (const e of sh.pongRing) {if (e.at >= cutoff && e.tr < min) {min = e.tr;}}
+    return min === Infinity ? 0 : min;
   }
 
   /** Claim-declared uplink sample: `arrival - fireAt` is THIS claim's
@@ -916,11 +935,12 @@ sh.gapStreak += 1;
       hb('uplink.gapReset');
     }
     sh.lastUplinkAt = nowW;
-    if (sh.pongTransitEma > 0) {
-      // Negative uplink still counts here: bias = uplink - pong transit
+    const ref = this.pongFloor(sh);
+    if (ref > 0) {
+      // Negative uplink still counts here: bias = uplink - pong reference
       // is the client clock's offset error, and a clock running ahead
       // reads negative. The transit blend below keeps its >= 0 guard.
-      const bias = uplinkMs - sh.pongTransitEma;
+      const bias = uplinkMs - ref;
       // Asymmetric trim: queueing and resend delay can only INFLATE a
       // sample's uplink, never shrink it - so a sample far above the
       // running bias carries no clock signal. Resent claims keep their
@@ -958,7 +978,7 @@ sh.gapStreak += 1;
     // of them inherits the bias (prod: +98ms avg -> shells over-aged
     // bias*speed past the painted arc). Bias lags as an EMA, so early
     // samples feed uncorrected and converge as the bias does.
-    const trimmedT = sh.uplinkBiasN >= 3 && (uplinkMs - sh.pongTransitEma) - sh.uplinkBias > 100;
+    const trimmedT = sh.uplinkBiasN >= 3 && (uplinkMs - this.pongFloor(sh)) - sh.uplinkBias > 100;
     if (!trimmedT) {
       const corrected = Math.max(uplinkMs - sh.uplinkBias, 0);
       const tr = Math.min(corrected, TRANSIT_EMA_CAP_MS);

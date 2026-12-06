@@ -96,6 +96,10 @@ export interface Shadow {
   /** Ping/pong-only uplink channel (rtt/2), kept unblended so fireAt
    *  claims can be measured against an independent estimate. */
   pongTransitEma: number;
+  /** Ring of recent pong transit samples (min-filtered window feeds the
+   *  uplinkBias reference - the EMA carries the client's render-stall
+   *  artifact, the minimum does not). */
+  pongRing: { at: number; tr: number }[];
   /** EMA of (fireAt-derived uplink - pongTransitEma): the client's
    *  serverNowMs offset error. ~0 on a symmetric synced link; a
    *  persistent sign means every clock-bounded gate skews that way. */
