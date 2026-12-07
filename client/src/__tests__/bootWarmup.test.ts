@@ -68,3 +68,17 @@ describe('boot warmup', (): void => {
     }
   });
 });
+
+describe('pinMaterials', () => {
+  it('neuters material dispose and dedupes', async (): Promise<void> => {
+    const { pinMaterials } = await import('../game/bootWarmup.ts');
+    const mat = { dispose(): void { disposed.push(1); } };
+    const disposed: number[] = [];
+    const mesh = { material: mat };
+    const root = { traverse(cb: (o: unknown) => void): void { cb(mesh); } };
+    pinMaterials(root as never);
+    pinMaterials(root as never); // second pass must not double-wrap
+    mat.dispose();
+    expect(disposed.length).toBe(0);
+  });
+});
