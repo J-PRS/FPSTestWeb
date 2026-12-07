@@ -143,6 +143,30 @@ function prefetchAtlas(variant: string): Promise<THREE.BufferGeometry | null> {
 
 
 
+// One surgered clip set per variant for the whole session: clone+rename
+// is variant-deterministic and registerClip's surgery mutates in place,
+// so after the first instance registers them the clips carry the surgery
+// flag and every later instance binds the same finished objects - the
+// O(clips x tracks x frames) surgery stops scaling with spawns. Clips are
+// immutable at runtime, so sharing across mixers is safe.
+const variantClipsCache = new Map<string, THREE.AnimationClip[]>();
+function variantClips(variant: string, raw: THREE.AnimationClip[], renameRoot: boolean): THREE.AnimationClip[] {
+  let out = variantClipsCache.get(variant);
+  if (!out) {
+    out = raw.map((c): THREE.AnimationClip => {
+      const cl = c.clone();
+      if (renameRoot) {
+        for (const t of cl.tracks) {
+          if (t.name.startsWith('scout.')) {t.name = variant + t.name.slice('scout'.length);}
+        }
+      }
+      return cl;
+    });
+    variantClipsCache.set(variant, out);
+  }
+  return out;
+}
+
 export type { AnimationState } from './playerClips.js';
 
 export type PlayerModelVariant = 'robot' | 'mannequin' | 'knight' | 'scifisoldier' | 'cybersoldier' | 'vexa' | 'polyart' | 'brute' | 'juggernaut' | 'juggernaut_og' | 'juggernaut_brick' | 'juggernaut_wedge' | 'juggernaut_bld' | 'juggernaut_kit' | 'juggernaut_scp' | 'juggernaut_shell' | 'light_scp' | 'light_plate' | 'light_brick' | 'light_shell' | 'dreadnought' | 'brawler' | 'scout';
@@ -379,17 +403,13 @@ export class PlayerModel {
           // Pack clips carry scout's root-motion track (scout.position) -
           // each rig's root is named after its own variant, so rebind on
           // the per-model CLONE (mutating the shared clip would poison
-          // every other variant's rename).
+          // every other variant's rename). Clone+rename+surgery are all
+          // variant-deterministic, so one surgered set is cached per
+          // variant and every instance shares it - registerClip skips
+          // mutation on the flagged clips (was O(clips x tracks x frames)
+          // per spawn, now once per variant per session).
           const renameRoot = gltf.animations.length === 0 && this.variant !== 'scout';
-          await this.onModelLoaded({ scene, animations: clips.map((c): THREE.AnimationClip => {
-            const cl = c.clone();
-            if (renameRoot) {
-              for (const t of cl.tracks) {
-                if (t.name.startsWith('scout.')) {t.name = this.variant + t.name.slice('scout'.length);}
-              }
-            }
-            return cl;
-          }) }, mann, knight);
+          await this.onModelLoaded({ scene, animations: variantClips(this.variant, clips, renameRoot) }, mann, knight);
           performance.mark(`load:modelSetupDone:${this.variant}`);
           resolve();
           if (gunmetal) {this.rearmAfterBake(url);}

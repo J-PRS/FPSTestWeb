@@ -18,6 +18,10 @@ const logger = new ChildLogger('PlayerModel');
 // misses the same set, so the dedupe is (variant, clip) per session,
 // not per model instance. 20 bots of one rig warn once, not 20 times.
 const warnedAnimMisses = new Set<string>();
+// Clips shared through the per-variant cache arrive already surgered - the
+// mutations in registerClip are not idempotent (dampenSway scales,
+// stripHipXZ rewrites), so a surgered clip binds without re-surgery.
+const surgeredClips = new WeakSet<THREE.AnimationClip>();
 
 /** The model-side surface PlayerAnim reads - live getters, so the rig
  *  fallback's pose/variant re-assignment stays visible after attach. */
@@ -166,6 +170,7 @@ export class PlayerAnim {
   // entity owns world position, and loop clips otherwise translate the
   // mesh out from under the hitbox each cycle. Y stays (the crouch dip).
   registerClip(clip: THREE.AnimationClip, mann: boolean, knight: boolean, rootMotion: Set<string>): void {
+    const fresh = !surgeredClips.has(clip);
     // Garbage-keyframe guard: corrupt exports (class_heavy ships ~1e26
     // translation keys in Shoot_SingleShot_AR and ~1e28 translations AND
     // ~1e32 quats in Reload) throw every vert weighted to the bone past
@@ -173,7 +178,7 @@ export class PlayerAnim {
     // wide vs authored ranges (cm rigs top out ~50 pos, quats are unit,
     // bone scales ~1): only bit-rot fails them, and a poisoned track is
     // dropped whole rather than interpolated into the corruption.
-    clip.tracks = clip.tracks.filter((t): boolean => {
+    if (fresh) {clip.tracks = clip.tracks.filter((t): boolean => {
       // Non-monotonic/NaN key TIMES are poison too - the interpolant
       // binary-searches them, lands off the end, and cubic-extrapolates
       // into km-scale bone fliers (class_heavy: 154 such channels in
@@ -187,7 +192,7 @@ if (t.name.endsWith('.quaternion')) {cap = 2;}
 else if (t.name.endsWith('.scale')) {cap = 1e3;}
       for (const v of t.values) {if (!Number.isFinite(v) || Math.abs(v) > cap) {return false;}}
       return true;
-    });
+    });}
     // A clip the filter gutted whole still registers - a zero-track
     // action runs, covers nothing, and reads as the bind pose for the
     // clip's duration (polyart's poisoned Shoot/Reload - the "heavy
@@ -201,7 +206,7 @@ else if (t.name.endsWith('.scale')) {cap = 1e3;}
       }
       return;
     }
-    if (mann || knight || CLASS_BODY_SPEC[this.host.variant]) {
+    if (fresh && (mann || knight || CLASS_BODY_SPEC[this.host.variant])) {
       stripHipXZ(clip, rootMotion);
       clampHipY(clip, 0.25, rootMotion);
       if ((mann || RIG_MANIFEST[this.host.variant]?.aimMask) && isLayeredClip(clip.name)) {
@@ -216,6 +221,7 @@ else if (t.name.endsWith('.scale')) {cap = 1e3;}
         dampenSway(clip, SWAY_BONES);
       }
     }
+    surgeredClips.add(clip);
     const action = this.mixer!.clipAction(clip);
     this.animations.set(clip.name, action);
     if (mann) {this.animations.set(`UAL_${  clip.name}`, action);}
