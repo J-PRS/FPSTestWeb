@@ -1039,7 +1039,21 @@ function maybeWarmShaders(deps: GameLoopDeps, st: LoopState): void {
     // never scans - without this pass their variants stay uncompiled and
     // the first remote player walking into view pays them live. Compile
     // the scratch against the real scene's light context, then dispose.
+    // Shadow-depth validation: the scratch scene has no sun, so the
+    // depth+skinning variant only ever compiled when the first real rig
+    // entered the shadow map mid-match (the post-veil depth batch). Park
+    // the baked rigs on the warm pile (inside the shadow ortho box) for
+    // the validation render - its shadow pass validates the depth variant
+    // behind the veil.
+    const parked: THREE.Object3D[] = [];
+    for (const m of st.warmModels ?? []) {
+      const obj = m.object3D;
+      if (!obj) {continue;}
+      obj.position.copy(_prewarmPos);
+      try { deps.sceneSetup.scene.add(obj); parked.push(obj); } catch { /* bake-only */ }
+    }
     validateWarmPrograms(deps);
+    for (const obj of parked) {try { deps.sceneSetup.scene.remove(obj); } catch { /* bake-only */ }}
     if (st.warmScratch) {
       try { deps.rendererSetup.renderer.compile(st.warmScratch, deps.camera, deps.sceneSetup.scene); }
       catch { /* a scratch compile miss only means lazy compiles stay lazy */ }
