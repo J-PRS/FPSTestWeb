@@ -1,3 +1,4 @@
+2026-12-07 - shadow-depth validation pass: baked rigs park on the warm pile for the validation render - worst post-veil hitch 313->210ms on RTX hardware, depth batch partially persists (suspects in investigation doc)
 2026-12-07 - compile-storm attribution refreshed: post-veil hitches 313/261/105ms on RTX hardware from +17/+9/+2 program batches (basic/depth/lambert variants, first-combat timing) - structural facts + fix-loop documented in the investigation doc
 2026-12-07 - invisible-enemies structural fix: level-triggered reassertVis at GLB load completion retires the stuck-invisible class (edge gates drop writes in the load window and never refire); playback suppression keeps demo hides authoritative. 5 reassert tests, 825 vitest green
 2026-12-07 - boot banner carries build hash + health watchdog rot-signature rebuilt for the gate regime: refuses>=5 while NOTHING pays (painted+aoePay), refusal volume is correct hygiene now (c033d88c5, 63501f303, 07f1a9d65)

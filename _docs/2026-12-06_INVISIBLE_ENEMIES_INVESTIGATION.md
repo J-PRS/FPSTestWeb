@@ -126,3 +126,20 @@ the fix-loop is: change warm set, rerun E2E_GPU=1 bun _tools/e2e/_progdiff.ts,
 read the BootWarmup pacing line. Software-rendered browsers amplify the storm
 to minutes-scale (persistent chrome instance wedged 10+min joining full combat
 room; empty room 18s) - the E2E harness browser has real GPU.
+
+## 2026-12-07 - shadow-depth validation pass shipped (partial win)
+
+Fix attempt 1: baked rigs now park on the warm pile inside the main scene for
+the validation render, so its shadow pass validates depth+skinning behind the
+veil (scratch scene has no sun). Measured (progdiff, same harness/seed):
+worst hitch 313->210ms, batches +17/+9/+2 -> +13/+8/+2. REAL but PARTIAL -
+a depth: variant still compiles at 0.3s post-veil. Open suspects for the
+residual: (a) pile not actually inside the light-space ortho box at this sun
+angle (position is light-dependent, ±130 box is small); (b) depth variant
+differences (morphtargets/texture combos) between baked rigs and live ones;
+(c) st.warmModels empty at validation time if the GLB loads resolve after
+warmup() - ordering never verified; (d) depth batch not rigs at all but
+terrain/creature/interior depth variants first entering the shadow pass.
+Next discriminator: log parked.length + sun angle in the harness, or widen
+the park placement into the light frustum by construction (place along the
+sun-target axis rather than the fixed pile).
