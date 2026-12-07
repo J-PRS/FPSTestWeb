@@ -141,3 +141,7 @@ Residual (~200ms onset batch): first-compile of combat content that pinning cann
 cover - needs exact-spec warm coverage, diminishing returns. Depth batch at 0.2s
 survives the castShadow fix; next suspects in memory. The storm is no longer the
 dominant client perf defect by measurement; remaining items are grind, not mystery.
+
+## Addendum 3 - windowed perf attribution (live prod measurement)
+
+The fxJob spikes row never reset its maxes - one-time boot events fossilized as fake recurring costs (fixed, deployed). Honest windowed data over 5min of live combat: no big criminal remains. render+gpu dominate steady frame cost; vfx spikes 2.6-4.5ms are the consistent second offender; remotes/mixer aggregation occasionally pushes worst frames to 17-18ms (one dropped frame at 60Hz). Remaining levers ranked: (1) vfx runtime internals - pure cost, (2) render/gpu cost - quality tradeoffs (JP's call), (3) distant-mixer rate already LOD'd.
