@@ -1,0 +1,187 @@
+// Shader warmup cluster, extracted from gameLoop.ts (sizeWatch ceiling).
+// Programs used to compile lazily mid-frame and hitch the first ~10s after
+// join (render 116-134ms measured). Once the world content has landed,
+// compileAsync parallel-compiles every scene material instead of stalling
+// individual draws. Post-warmup stragglers (a remote's rig lands after
+// join) get the same pass debounced.
+import * as THREE from 'three';
+import { pendingHeavy, pinMaterials, renderValidation } from './bootWarmup.js';
+import { PlayerModel } from '../entities/PlayerModel.js';
+import { warmRig } from '../entities/rigPool.js';
+import { warmGibPools } from '../entities/swarms.js';
+import { Explosion } from '../effects/explosion.js';
+import { WEAPON_CONFIGS } from '../projectiles/index.js';
+import { buildProjectileMeshes, releaseProjectileInstance } from '../effects/projectileVisuals.js';
+import { spawnWarmTransients } from '../effects/swingTrails.js';
+import type { GameLoopDeps, LoopState } from './gameLoop.js';
+
+const _prewarmPos = new THREE.Vector3(0, -500, 0);
+
+function rewarmTick(deps: GameLoopDeps, st: LoopState): void {
+  const rewarm = st.rewarmT ?? 0;
+  if (rewarm > 0) {
+    st.rewarmT = rewarm - 1;
+    if (st.rewarmT === 0) {
+      // compileAsync's serial link+introspection is a live-frame block
+      // - count it so the veil never drops into a mid-warm hitch.
+      pendingHeavy.n += 1;
+      Promise.resolve(deps.rendererSetup.warmup()).finally((): void => { pendingHeavy.n -= 1; }).catch((): void => {});
+    }
+  }
+  const count = deps.world.remotePlayers.size;
+  if (count !== (st.lastRemoteCount ?? 0)) {st.lastRemoteCount = count; st.rewarmT = 90;}
+}
+
+function kickModelWarm(st: LoopState): void {
+  // Full-model warm: detached PlayerModels per class variant fill the
+  // retarget/atlas/AO caches the clone shelf doesn't touch. Kick at
+  // first tick (not after shader-warm ~18s) so pendingHeavy holds the
+  // veil over the whole multi-second bake instead of leaking it onto
+  // live frames - the veil-gate fix only covers loads it sees early.
+  const scratch = new THREE.Group() as unknown as THREE.Scene;
+  st.warmScratch = scratch;
+  for (const v of ['scout', 'brawler', 'brute'] as const) {
+    const m = new PlayerModel(scratch, v);
+    // Gated load (no veil:false): ungated loads never hold pendingHeavy,
+    // so validation fired before rigs existed - depth+skinning compiled live.
+    m.load().then((): void => { st.warmModels = [...(st.warmModels ?? []), m]; }).catch((): void => undefined);
+  }
+}
+
+/** Combat-fx prewarm: projectile shells, blast variants, damage numbers
+ *  all compile lazily on first use otherwise - the first firefight of a
+ *  session paid +23-program compile batches mid-frame (BootWarmup hitch
+ *  telemetry). Built 500m underground before the compile pass; projectile
+ *  instances release after it. */
+function warmCombatFx(deps: GameLoopDeps, st: LoopState): void {
+  st.warmProjs = [];
+  for (const cfg of WEAPON_CONFIGS) {
+    try { st.warmProjs.push(buildProjectileMeshes(deps.sceneSetup.scene, cfg, _prewarmPos)); }
+    catch { /* a config that can't cold-build stays lazy */ }
+  }
+  // Blast variants: each vfx type carries distinct materials - warming
+  // only the default blast left 9 families compiling on first combat.
+  for (const vfx of ['splash', 'punch', 'energy', 'kinetic', 'concussion', 'arc', 'bolt', 'flak', 'emp', 'shellburst'] as const) {
+    try { deps.world.explosions.push(new Explosion(deps.sceneSetup.scene, _prewarmPos, false, 0, deps.lazyTerrain(), 1, undefined, vfx)); }
+    catch { /* variant stays lazy */ }
+  }
+  // Damage numbers: the manager is lazy-init on first hit - spawn one
+  // underground so its ShaderMaterial compiles behind the veil.
+  try { deps.damageNumberManager().spawn(_prewarmPos, 1, '#ffffff', deps.camera); }
+  catch { /* stays lazy */ }
+  warmGibPools();
+}
+
+/** Validation pass: compile() links programs but ANGLE/D3D pays real
+ *  validation + pipeline creation on first DRAW - the CDP profile shows
+ *  700-1500ms boot hitches and a 760ms mid-match shellburst compile all
+ *  inside WebGLUniforms on first use. The warm objects sit 500m
+ *  underground outside the boot frustum, so nothing ever draws them
+ *  during warmup and validation lands mid-fight. One render pointed at
+ *  the pile forces every warmed program through its first draw behind
+ *  the veil. Fresh explosions/damage-numbers: the originals expired
+ *  during the seconds-long compile, and a dead particle system draws
+ *  nothing. */
+function validateWarmPrograms(deps: GameLoopDeps): void {
+  try {
+    for (const vfx of ['splash', 'punch', 'energy', 'kinetic', 'concussion', 'arc', 'bolt', 'flak', 'emp', 'shellburst'] as const) {
+      try { deps.world.explosions.push(new Explosion(deps.sceneSetup.scene, _prewarmPos, false, 0, deps.lazyTerrain(), 1, undefined, vfx)); }
+      catch { /* variant stays unvalidated */ }
+    }
+    try { deps.damageNumberManager().spawn(_prewarmPos, 1, '#ffffff', deps.camera); } catch { /* stays lazy */ }
+    // Beam/swipe variants compile on first shots otherwise. Swipes trace from
+    // the passed camera: must be the warm cam or ribbons miss the frustum.
+    const r = deps.rendererSetup.renderer;
+    const warmCam = new THREE.PerspectiveCamera(70, deps.camera.aspect || 1, 0.1, 200);
+    warmCam.position.set(_prewarmPos.x, _prewarmPos.y + 4, _prewarmPos.z + 14);
+    warmCam.lookAt(_prewarmPos.x, _prewarmPos.y, _prewarmPos.z);
+    const warmBeam = spawnWarmTransients(deps.sceneSetup.scene, warmCam, _prewarmPos);
+    renderValidation(r, deps.sceneSetup.scene, warmCam);
+    // Second pass aimed where the bake rigs park: real light context (the
+    // scratch render has no lights - keys diverge), shadow pass covers depth.
+    const sunT = deps.sceneSetup.sun.target.position;
+    warmCam.position.set(sunT.x + 4, sunT.y + 4, sunT.z + 14);
+    warmCam.lookAt(sunT);
+    renderValidation(r, deps.sceneSetup.scene, warmCam);
+    // Pin validated materials: programs release on last material dispose otherwise.
+    try { pinMaterials(deps.sceneSetup.scene as never); } catch { /* best-effort */ }
+    if (warmBeam) {try { warmBeam.dispose(); } catch { /* warm-only */ }}
+  } catch { /* a validation-pass miss only means lazy hitches stay lazy */ }
+}
+
+export function maybeWarmShaders(deps: GameLoopDeps, st: LoopState): void {
+  if (st.warmed) {
+    rewarmTick(deps, st);
+    return;
+  }
+  if ((st.warmN += 1) === 1) {kickModelWarm(st);}
+  if (st.warmN <= 60) {return;}
+  // Fire on drain, not tick count: heavy loads (rig parses, model bakes)
+  // hold pendingHeavy nonzero, and their materials are exactly what the
+  // compile pass must cover - warming by tick count fired up to ~10s
+  // after the veil dropped on interior-less maps (shaderWarmDone 8s
+  // past veilDropped in bootmarks), shielding nothing. The compile cost
+  // itself re-enters pendingHeavy, so the veil holds over it too.
+  if (pendingHeavy.n > 0) {st.heavySeen = true;}
+  const drained = st.heavySeen === true && pendingHeavy.n === 0;
+  // getObjectByName walks the whole scene - poll every 30 ticks instead of
+  // per frame while interiors land (a live profile caught the scan at ~2%
+  // of a match profile through getObjectByProperty).
+  if (!drained && st.warmN <= 600 && (st.warmN % 30 !== 0 || !deps.sceneSetup.scene.getObjectByName('__t2interiors'))) {return;}
+  st.warmed = true;
+  // Pre-clone each armor-class rig so a mid-match join grabs one off the
+  // shelf instead of paying SkeletonUtils.clone on the live frame.
+  for (const v of ['scout', 'brawler', 'brute'] as const) {warmRig(v, 4);}
+  // One underground blast fills the burst-spec freelists - the first real
+  // explosion restarts pooled systems instead of cold builds mid-fight.
+  deps.world.explosions.push(new Explosion(deps.sceneSetup.scene, _prewarmPos, false, 0, deps.lazyTerrain(), 1));
+  // Projectile visuals: phong/basic shell variants compile lazily on the
+  // FIRST shots of a fight otherwise - the post-veil hitch telemetry shows
+  // +23-program batches mid-combat. One underground build per weapon config
+  // fills the material/geo/pool caches before the compile pass; release
+  // after it. Cached materials dedupe across configs naturally.
+  warmCombatFx(deps, st);
+  pendingHeavy.n += 1;
+  Promise.resolve(deps.rendererSetup.warmup()).finally((): void => {
+    // The bake models live in a DETACHED scratch scene renderer.compile
+    // never scans - without this pass their variants stay uncompiled and
+    // the first remote player walking into view pays them live. Compile
+    // the scratch against the real scene's light context, then dispose.
+    // Shadow-depth validation: the scratch scene has no sun, so depth+skinning
+    // only compiled when the first real rig entered the shadow map mid-match.
+    // Park the baked rigs at the sun target (ortho box center) so the
+    // validation render's shadow pass validates the variant behind the veil.
+    const parked = (st.warmModels ?? []).flatMap((m) => m.object3D ? [m.object3D] : []);
+    for (const obj of parked) {
+      obj.position.copy(deps.sceneSetup.sun.target.position);
+      try { deps.sceneSetup.scene.add(obj); } catch { /* bake-only */ }
+    }
+    validateWarmPrograms(deps);
+    for (const obj of parked) {try { deps.sceneSetup.scene.remove(obj); } catch { /* bake-only */ }}
+    if (st.warmScratch) {
+      try { deps.rendererSetup.renderer.compile(st.warmScratch, deps.camera, deps.sceneSetup.scene); }
+      catch { /* a scratch compile miss only means lazy compiles stay lazy */ }
+      try {
+        const scratchCam = new THREE.PerspectiveCamera(70, 1, 0.1, 200);
+        scratchCam.position.set(0, 1.6, 5);
+        scratchCam.lookAt(0, 1, 0);
+        renderValidation(deps.rendererSetup.renderer, st.warmScratch as unknown as THREE.Scene, scratchCam);
+        // Rig materials pin here - dispose below would recompile the first brute.
+        try { pinMaterials(st.warmScratch as never); } catch { /* best-effort */ }
+      } catch { /* scratch validation stays lazy */ }
+      for (const m of st.warmModels ?? []) {try { m.dispose(); } catch { /* bake-only models */ }}
+      st.warmScratch = undefined;
+      st.warmModels = undefined;
+    }
+    for (const v of st.warmProjs ?? []) {
+      try {
+        releaseProjectileInstance(v.mesh);
+        if (v.glowMesh) {releaseProjectileInstance(v.glowMesh);}
+        for (const r of v.ribbons) {r.dispose();}
+      } catch { /* prewarm-only objects */ }
+    }
+    st.warmProjs = undefined;
+    pendingHeavy.n -= 1;
+    performance.mark('load:shaderWarmDone');
+  }).catch((): void => {});
+}
