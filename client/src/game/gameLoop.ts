@@ -18,6 +18,7 @@ import { screenShake } from '../effects/screenShake.js';
 import { Explosion } from '../effects/explosion.js';
 import { WEAPON_CONFIGS } from '../projectiles/index.js';
 import { buildProjectileMeshes, releaseProjectileInstance, type ProjectileMeshes } from '../effects/projectileVisuals.js';
+import { spawnWarmTransients } from '../effects/swingTrails.js';
 import { updateVfx, lastUpdateVfxMs } from '../effects/vfx.js';
 import { collectDiag } from '../core/fxDiag.js';
 import { telemetry, recDrift } from '../core/telemetry.js';
@@ -987,11 +988,17 @@ function validateWarmPrograms(deps: GameLoopDeps): void {
       catch { /* variant stays unvalidated */ }
     }
     try { deps.damageNumberManager().spawn(_prewarmPos, 1, '#ffffff', deps.camera); } catch { /* stays lazy */ }
+    // Firing-transient families (beam/swipe) compile their basic variants
+    // on first shots otherwise - fresh-spawned so they live to the render.
+    // Swipes trace from the passed camera, so it must be the warm cam:
+    // ribbons spawned at the real camera sit outside the validation frustum.
     const r = deps.rendererSetup.renderer;
     const warmCam = new THREE.PerspectiveCamera(70, deps.camera.aspect || 1, 0.1, 200);
     warmCam.position.set(_prewarmPos.x, _prewarmPos.y + 4, _prewarmPos.z + 14);
     warmCam.lookAt(_prewarmPos.x, _prewarmPos.y, _prewarmPos.z);
+    const warmBeam = spawnWarmTransients(deps.sceneSetup.scene, warmCam, _prewarmPos);
     r.render(deps.sceneSetup.scene, warmCam);
+    if (warmBeam) {try { warmBeam.dispose(); } catch { /* warm-only */ }}
   } catch { /* a validation-pass miss only means lazy hitches stay lazy */ }
 }
 
@@ -1039,18 +1046,14 @@ function maybeWarmShaders(deps: GameLoopDeps, st: LoopState): void {
     // never scans - without this pass their variants stay uncompiled and
     // the first remote player walking into view pays them live. Compile
     // the scratch against the real scene's light context, then dispose.
-    // Shadow-depth validation: the scratch scene has no sun, so the
-    // depth+skinning variant only ever compiled when the first real rig
-    // entered the shadow map mid-match (the post-veil depth batch). Park
-    // the baked rigs at the sun target - the shadow ortho box center,
-    // guaranteed inside the light frustum - so the validation render's
-    // shadow pass validates depth+skinning behind the veil.
-    const parked: THREE.Object3D[] = [];
-    for (const m of st.warmModels ?? []) {
-      const obj = m.object3D;
-      if (!obj) {continue;}
+    // Shadow-depth validation: the scratch scene has no sun, so depth+skinning
+    // only compiled when the first real rig entered the shadow map mid-match.
+    // Park the baked rigs at the sun target (ortho box center) so the
+    // validation render's shadow pass validates the variant behind the veil.
+    const parked = (st.warmModels ?? []).flatMap((m) => m.object3D ? [m.object3D] : []);
+    for (const obj of parked) {
       obj.position.copy(deps.sceneSetup.sun.target.position);
-      try { deps.sceneSetup.scene.add(obj); parked.push(obj); } catch { /* bake-only */ }
+      try { deps.sceneSetup.scene.add(obj); } catch { /* bake-only */ }
     }
     validateWarmPrograms(deps);
     for (const obj of parked) {try { deps.sceneSetup.scene.remove(obj); } catch { /* bake-only */ }}
