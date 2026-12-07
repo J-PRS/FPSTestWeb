@@ -118,6 +118,7 @@ canvas { display: block; }
    !important. Covers HUD siblings too (health bars, frag messages). */
 body.menu-open #hud,
 body.menu-open #healthbar-container,
+body.menu-open #touch-ui,
 body.menu-open #frag-msg { display: none !important; }
 #start-btn {
   background: none; border: none;
@@ -800,5 +801,7 @@ input[type=number] { -moz-appearance: textfield; appearance: textfield; }
     position: relative; left: auto; bottom: auto; transform: none;
     max-width: 100%; margin: 12px auto;
   }
+  #loadout-bar .lo-cells { flex-wrap: wrap; }
+  #loadout-bar .lo-cells.lo-grid2, #loadout-bar .lo-cells.lo-grid3 { grid-template-columns: 1fr; }
   #keys-modal .keys-box { width: 96vw; }
 }

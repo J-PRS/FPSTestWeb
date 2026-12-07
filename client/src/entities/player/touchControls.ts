@@ -34,6 +34,7 @@ export class TouchControls {
     private h: PlayerInputHandlers,
   ) {
     const ui = document.createElement('div');
+    ui.id = 'touch-ui';
     css(ui, 'position:fixed;inset:0;z-index:90;pointer-events:none;touch-action:none;');
     document.body.append(ui);
     this.buildStick(ui);
