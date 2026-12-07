@@ -697,6 +697,25 @@ async function connectPhase(netCtx: NetCtx, savedMap: MapSnapshot | null, classi
   // the clip feed never records (it only replays).
   if (!feedMode.on) {demoManager?.startRecording();}
   demoLifecycle.snapshotExistingBallsForRecording(entities.recordBallKeyframes);
+
+  // Blocked-network fallback: a websocket-blocked player (school and
+  // corporate nets - half the Krunker audience) otherwise sits in an
+  // empty desert under the reconnect banner forever, no game at all.
+  // After 15s unconnected, seed the offline roster so there is at least
+  // a match; the wire path already retires offline bots on roomInfo, so
+  // a connect landing late cleanly hands the world back to multiplayer.
+  // The reconnect banner stays visible throughout - the bots never
+  // masquerade as a live room.
+  if ((urlParams.room || urlParams.p2p) && !networkManager.isConnected() && !teamBots) {
+    const roomMode = (urlParams.room ?? '').replace(/-\d+$/, '');
+    const fallbackMode = roomMode in MODES ? roomMode : 'dm';
+    setTimeout((): void => {
+      if (!networkManager.isConnected() && !teamBots) {
+        logger.warn('connect never landed - seeding offline bots so a blocked player still gets a game');
+        setupOfflineMode(fallbackMode);
+      }
+    }, 15_000);
+  }
 }
 
 
