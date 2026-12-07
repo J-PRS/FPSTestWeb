@@ -531,6 +531,27 @@ export class PlayerModel {
     const classBody = CLASS_BODY_SPEC[this.variant];
     this.fitModelScale(size, min);
 
+    // First instance of a variant stashes a pristine clone of its finished
+    // body as the template - every later spawn clones it and skips the
+    // whole geometry pipeline (~580ms CPU per spawn measured). Materials
+    // are deep-copied so live flash/tint mutations never reach the stash;
+    // the copies are never rendered, they only feed ownMaterial cloning.
+    // The stash predates attachGun deliberately: the gun is per-instance,
+    // and a template carrying one would double-mount on every clone.
+    if (!processedTemplates.has(this.variant) && !this._disposed) {
+      const tclone = SkeletonUtils.clone(this.model!) as THREE.Group;
+      tclone.traverse((o): void => {
+        const mesh = o as THREE.Mesh;
+        if (!mesh.isMesh) {return;}
+        mesh.material = Array.isArray(mesh.material)
+          ? mesh.material.map((m): THREE.Material => m.clone())
+          : mesh.material.clone();
+      });
+      processedTemplates.set(this.variant, {
+        scene: tclone, modelScale: this.modelScale, feetOffsetY: this.feetOffsetY, lodGeoBuckets: this.lodGeoBuckets,
+      });
+    }
+
     // Procedural gun: bone-mounted on rigs whose bones match the
     // rendered body (mannequin/robot), socket-mounted on class bodies
     // whose armature frames don't (cyber's bones sit ~98 units off).
@@ -576,24 +597,6 @@ export class PlayerModel {
     // mannequin's state set AND the kevdev directionals; vexa bakes
     // kevdev locomotion under her native states.
     if ((RIG_MANIFEST[this.variant]?.sources.length ?? 0) > 0) {this.anim.retargetUAL();}
-    // First instance of a variant stashes a pristine clone of its finished
-    // body as the template - every later spawn clones it and skips the
-    // whole geometry pipeline (~580ms CPU per spawn measured). Materials
-    // are deep-copied so live flash/tint mutations never reach the stash;
-    // the copies are never rendered, they only feed ownMaterial cloning.
-    if (!processedTemplates.has(this.variant) && !this._disposed) {
-      const tclone = SkeletonUtils.clone(this.model!) as THREE.Group;
-      tclone.traverse((o): void => {
-        const mesh = o as THREE.Mesh;
-        if (!mesh.isMesh) {return;}
-        mesh.material = Array.isArray(mesh.material)
-          ? mesh.material.map((m): THREE.Material => m.clone())
-          : mesh.material.clone();
-      });
-      processedTemplates.set(this.variant, {
-        scene: tclone, modelScale: this.modelScale, feetOffsetY: this.feetOffsetY, lodGeoBuckets: this.lodGeoBuckets,
-      });
-    }
     // The time-sliced chain widened the leave-before-ready window - a
     // disposed model must never reach the scene.
     if (!this._disposed) {this.finishLoad();}
