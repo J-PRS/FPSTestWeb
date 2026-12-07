@@ -184,3 +184,32 @@ the warm pile during warmCombatFx, each needs its constructor signature
 research (per-frame beams need a spawn+update+dispose cycle, not just a
 build). Projectile-attached ribbons ARE already warmed (v.ribbons in
 warmProjs) - standalone trail families are not.
+
+## 2026-12-07 late: compile-release churn exposed - the deep disease
+
+Object-level attribution landed in _progdiff.ts (rAF watcher diffs programs per
+frame, same-frame scene walk names owning materials by type/color/blending/
+geometry signature). First convictions:
+
+1. **depth+skinning and physical variants owned by atlas-body in brute** - the
+   first remote rig entering view compiles them live. Root cause: warm-model
+   loads passed veil:false (amortized, never held pendingHeavy), validation
+   fired before rigs existed, parked list empty. FIXED: gated m.load() - flat
+   bake behind the veil (24e59a5d).
+2. **Compile-release churn (the deep disease)**: big compile hitches yet ZERO
+   net new programs 12s post-veil. three.js releases a program when its last
+   material disposes - every warm instance disposal UNDID the warm, and live
+   transients recompiled the same variants repeatedly. Warming was structurally
+   futile before pinning. FIXED: pinMaterials neuters material.dispose on
+   everything the validation render drew (eee62534). Verified mechanically:
+   compiled programs now persist (3 net vs 0).
+3. **Residual coverage gaps** (pinning preserves compiles but cannot warm what
+   coverage misses): the 0.3s depth+lambert+"5"+basic batch persists in every
+   run (~210-250ms); green-cyan 1140-vert ribbons + additive sprites (c33ffaa/
+   c22cc88, beam-tint family) compile at 1-3s; numeric ShaderMaterials "37:"/"5:"
+   still unidentified. Next iteration: extend warm coverage to those families
+   using the attribution signatures, then repeated-run medians.
+
+Measurement discipline: single-run hitch magnitude is noise (210-490ms across
+identical configs); reliable signals are veil-drop program count, net program
+diff, and batch composition.
