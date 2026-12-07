@@ -991,11 +991,15 @@ export async function bakeVertexAO(group: THREE.Group, opts: { grime?: boolean; 
       opts.edgeAngle === undefined ? undefined : 1 - Math.cos(opts.edgeAngle * Math.PI / 180));
     const mat = m.material as THREE.Material & { vertexColors?: boolean };
     if (mat) {
+      // needsUpdate forces a full program rebuild - only pay it when the
+      // variant actually flips. vmBaked pre-arms vertexColors at birth so
+      // the bake is a pure attribute rewrite: no compile, no veil reset.
+      const flip = mat.vertexColors !== true;
       mat.vertexColors = true;
       mat.userData.__wearTex = m.geometry.userData.__wearTex ?? null;
       mat.userData.__grimeTex = m.geometry.userData.__grimeTex ?? null;
       mat.userData.__unitScale = m.geometry.userData.__unitScale;
-      mat.needsUpdate = true;
+      if (flip) {mat.needsUpdate = true;}
       enhanceWeaponMaterial(mat);
     }
   }

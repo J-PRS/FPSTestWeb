@@ -3,7 +3,7 @@ import type { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { mkGltfLoader, loadGlbOrMain } from '../gltfLoad';
 import { WeaponType } from '../../../shared/weapons.js';
 import { urlParams } from '../core/params.js';
-import { bakeVertexAO, bakeWearOnly } from '../effects/vertexAO.js';
+import { bakeVertexAO, bakeWearOnly, enhanceWeaponMaterial } from '../effects/vertexAO.js';
 import { Logger } from '../core/Logger.js';
 
 // Baked-weapon swap - the GLB+AO adoption pipeline for the viewmodel.
@@ -50,6 +50,41 @@ export class VmBaked {
    *  are the normal case - those weapons bake their vertex AO now
    *  (deferred from the ctor: swapped weapons would discard it). */
   async load(): Promise<void> {
+    // Arm white vertex colors + vertexColors=true BEFORE the bake: the bake
+    // then only rewrites attribute values instead of flipping the shader
+    // variant mid-play - every weapon's program is stable from birth, so
+    // the veil's program-count window is not reset by each weapon's bake
+    // completion. White reads exactly like vertexColors-off lighting.
+    for (const [, g] of this.h.weapons) {
+      g.traverse((o): void => {
+        const m = o as THREE.Mesh;
+        if (!m.isMesh || (m.material as THREE.Material).type === 'MeshBasicMaterial') {return;}
+        const geo = m.geometry as THREE.BufferGeometry;
+        const n = (geo.getAttribute('position') as THREE.BufferAttribute).count;
+        if (!geo.getAttribute('color')) {
+          geo.setAttribute('color', new THREE.BufferAttribute(new Float32Array(n * 3).fill(1), 3));
+        }
+        // Neutral-fill the grunge attrs too - the shader math is not
+        // zero-safe: aalt=0 makes eDist 0 and edge wear paints EVERYWHERE.
+        // Neutrals: wear/grime/awear 0 (no effect), abary/aedge 0 with
+        // aalt 1 -> ew = 4*1 -> eDist huge -> no edge line.
+        if (!geo.getAttribute('wear')) {geo.setAttribute('wear', new THREE.BufferAttribute(new Float32Array(n), 1));}
+        if (!geo.getAttribute('grime')) {geo.setAttribute('grime', new THREE.BufferAttribute(new Float32Array(n), 1));}
+        if (!geo.getAttribute('awear')) {geo.setAttribute('awear', new THREE.BufferAttribute(new Float32Array(n), 1));}
+        if (!geo.getAttribute('abary')) {geo.setAttribute('abary', new THREE.BufferAttribute(new Float32Array(n * 3), 3));}
+        if (!geo.getAttribute('aedge')) {geo.setAttribute('aedge', new THREE.BufferAttribute(new Float32Array(n * 3), 3));}
+        if (!geo.getAttribute('aalt')) {geo.setAttribute('aalt', new THREE.BufferAttribute(new Float32Array(n * 3).fill(1), 3));}
+        const mats = Array.isArray(m.material) ? m.material : [m.material];
+        for (const mat of mats) {
+          const vm = mat as THREE.Material & { vertexColors?: boolean };
+          if (vm && vm.vertexColors === false) {vm.vertexColors = true;}
+          // Same variant-stability for the grunge customization: install
+          // onBeforeCompile before first render, not at bake completion.
+          // Missing wear/grime attrs read as 0 = plain metal until baked.
+          if (mat) {enhanceWeaponMaterial(mat);}
+        }
+      });
+    }
     // Export mode must serialize the PROCEDURAL meshes - if the baked swap
     // lands mid-export the GLB round-trips the stale bake and the pipeline
     // can never pick up new geometry. Still bake AO: the dump pipeline
