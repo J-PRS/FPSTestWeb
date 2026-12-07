@@ -166,6 +166,57 @@ const pipeCpu = { skeleton: 0, vertexize: 0, skinned: 0, atlas: 0, tail: 0, inst
 interface ProcessedTemplate { scene: THREE.Group; modelScale: number; feetOffsetY: number; lodGeoBuckets: number[][] | null }
 const processedTemplates = new Map<string, ProcessedTemplate>();
 
+/** templatedump harness access - the finished body pre-export. */
+export function getProcessedTemplate(variant: string): ProcessedTemplate | undefined {
+  return processedTemplates.get(variant);
+}
+
+/** Bake-time seeding: a shipped templates/<variant>.glb fills the same
+ *  cache the first live process would - the runtime never pays even the
+ *  first-per-variant pipeline when the bake file exists. */
+export function seedProcessedTemplate(variant: string, tmpl: ProcessedTemplate): void {
+  if (!processedTemplates.has(variant)) {processedTemplates.set(variant, tmpl);}
+}
+
+// One baked-template fetch per variant per session - the parse seeds
+// processedTemplates before the first spawn of that variant decides its
+// path. Missing file = silent live-process fallback, same as the atlas.
+const _templatePrefetch = new Map<string, Promise<boolean>>();
+function prefetchTemplate(variant: string): Promise<boolean> {
+  let p = _templatePrefetch.get(variant);
+  if (!p) {
+    p = (async (): Promise<boolean> => {
+      const g = await loadGlbOrMain(mkGltfLoader(), `/assets/models/templates/${variant}.glb`);
+      const meta = (g.scene.userData.__tmpl ?? {}) as { modelScale?: number; feetOffsetY?: number; lodGeoBuckets?: number[][] | null };
+      if (meta.modelScale === undefined) {return false;}
+      g.scene.traverse((o): void => {
+        const mesh = o as THREE.Mesh;
+        if (!mesh.isMesh) {return;}
+        const geo = mesh.geometry as THREE.BufferGeometry;
+        // glTF custom attrs round-trip lowercased with an underscore
+        // prefix - rename back to what the shaders bind.
+        for (const [baked, live] of [['_arough', 'aRough'], ['_AROUGH', 'aRough'], ['_ametal', 'aMetal'], ['_AMETAL', 'aMetal']] as const) {
+          const a = geo.getAttribute(baked);
+          if (a) {geo.setAttribute(live, a); geo.deleteAttribute(baked);}
+        }
+        const auth = geo.getAttribute('auth') ?? geo.getAttribute('_AUTH');
+        const tint = geo.getAttribute('tint') ?? geo.getAttribute('_TINT');
+        if (auth) {geo.userData.authColor = auth.array as Float32Array; geo.deleteAttribute('auth'); geo.deleteAttribute('_AUTH');}
+        if (tint) {geo.userData.tintMask = tint.array as Float32Array; geo.deleteAttribute('tint'); geo.deleteAttribute('_TINT');}
+      });
+      seedProcessedTemplate(variant, {
+        scene: g.scene as THREE.Group,
+        modelScale: meta.modelScale,
+        feetOffsetY: meta.feetOffsetY ?? 0,
+        lodGeoBuckets: meta.lodGeoBuckets ?? null,
+      });
+      return true;
+    })().catch((): boolean => false);
+    _templatePrefetch.set(variant, p);
+  }
+  return p;
+}
+
 const variantClipsCache = new Map<string, THREE.AnimationClip[]>();
 function variantClips(variant: string, raw: THREE.AnimationClip[], renameRoot: boolean): THREE.AnimationClip[] {
   let out = variantClipsCache.get(variant);
@@ -368,6 +419,11 @@ export class PlayerModel {
     // modeldump (?atlasdump=1) bakes the atlas - it must not prefetch the
     // old bake or the export round-trips quantized geometry.
     const atlasP = urlParams.has('atlasdump') ? Promise.resolve(null) : prefetchAtlas(this.variant);
+    // Baked templates skip even the first-per-variant pipeline - the dump
+    // itself must not prefetch or it would consume its own output.
+    const tmplP = urlParams.has('atlasdump') || globalThis.location?.pathname.includes('templatedump')
+      ? Promise.resolve(false)
+      : prefetchTemplate(this.variant);
 
     return new Promise((resolve, reject): void => {
       let attempts = 0;
@@ -415,6 +471,7 @@ export class PlayerModel {
           // on this frame was the w:player join spike. When a processed
           // template exists the pool's raw clones are useless anyway -
           // clone the template and skip the whole geometry pipeline.
+          await tmplP;
           const tmpl = processedTemplates.get(this.variant);
           const noTemplate = typeof globalThis.location?.search === 'string' && globalThis.location.search.includes('notemplate');
           const scene = (tmpl && !noTemplate)
