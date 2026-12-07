@@ -151,7 +151,7 @@ body.menu-open #frag-msg { display: none !important; }
 #session-veil span { animation: resumePulse 1.4s ease-in-out infinite; }
 #menu-side {
   position: absolute; top: 0; right: 0; bottom: 0;
-  width: 400px;
+  width: var(--menu-side-w, 400px);
   background: var(--ui-bg-panel);
   border-left: 1px solid rgb(var(--ui-white-rgb) / 0.07);
   padding: 24px 18px;
@@ -399,7 +399,7 @@ body.menu-open #frag-msg { display: none !important; }
    groups: ARMOR tiles (whole pick visible), WEAPONS slots, KIT strip - 
    a loadout read, not a form column. */
 #loadout-bar {
-  position: absolute; left: 50%; bottom: 26px;
+  position: absolute; left: calc((100vw - var(--menu-side-w, 400px)) / 2); bottom: 26px;
   transform: translateX(-50%);
   /* One group per row - the old row-wrap flowed kit rows together and
      let the wrap point scatter them across the sheet. */
@@ -412,7 +412,7 @@ body.menu-open #frag-msg { display: none !important; }
      cells) collapse to just the live controls instead of a 900px bar
      holding two cells. */
   width: fit-content;
-  max-width: min(96vw, 900px);
+  max-width: min(calc(100vw - var(--menu-side-w, 400px) - 24px), 900px);
   background: var(--ui-bg-sheet);
   border: 1px solid rgb(var(--ui-white-rgb) / 0.10);
   border-radius: var(--ui-r-lg);
@@ -777,7 +777,8 @@ input[type=number] { -moz-appearance: textfield; appearance: textfield; }
   #cool-shots-panel { display: none; }
 }
 @media (min-width: 821px) and (max-width: 1100px) {
-  #menu-side { width: 300px; padding: 18px 12px; }
+  :root { --menu-side-w: 300px; }
+  #menu-side { padding: 18px 12px; }
 }
 @media (max-width: 820px) {
   .feed-rail { right: 8px; gap: 8px; }
