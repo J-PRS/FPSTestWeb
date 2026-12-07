@@ -93,3 +93,17 @@ Mid-session reseat hitches are a separate unfixed storm surface; see
 memory/corrections 2026-11-28 + 2026-12-05 entries on first-use program
 validation. `_tools/e2e/_progdiff.ts` exists to attribute post-veil
 compile batches.
+
+## 2026-12-07 - structural fix shipped
+
+The defensive fix the doc deferred landed: `reassertVis` (remoteVis.ts) -
+level-triggered reassertion of every visibility state from the gate flags,
+called at the tail of `finishModelLoad`. Writes dropped during the GLB load
+window no longer matter: whatever the edges missed, the load tail rederives
+from the flags themselves. Playback suppression (`setPlaybackVisHide`) keeps
+demo-replay hides authoritative so reassert can't resurrect bodies inside a
+clip. Regression test: remoteVisReassert.test.ts (5 tests: live/cloaked/
+revealed/dead/frustum end states). The remaining unproven-cause caveat
+stands - this retires the CLASS structurally rather than convicting one
+sequence; if invisibles ever recur now, the cause is outside the gate-flag
+system entirely and visDigest will show a NEW signature.
