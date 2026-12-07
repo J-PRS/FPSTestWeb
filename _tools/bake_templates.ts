@@ -1,3 +1,6 @@
+// REBAKE CHECKLIST: (1) dev server on 5400, (2) bun _tools/bake_templates.ts,
+// (3) bun _tools/compress_templates.ts, (4) bump TEMPLATE_VERSION in
+// client/src/entities/PlayerModel.ts - the GLBs are year-immutable cached.
 // bake_templates.ts - ship the processed player-body templates as GLBs.
 // Loads /templatedump.html headless (the live geometry pipeline runs per
 // class variant), pulls window.__glb, writes

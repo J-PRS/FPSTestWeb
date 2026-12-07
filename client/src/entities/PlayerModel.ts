@@ -181,6 +181,10 @@ export function seedProcessedTemplate(variant: string, tmpl: ProcessedTemplate):
 // One baked-template fetch per variant per session - the parse seeds
 // processedTemplates before the first spawn of that variant decides its
 // path. Missing file = silent live-process fallback, same as the atlas.
+// Bumped by hand on every rebake: the GLBs ride a year-immutable cache
+// header, so a same-URL rebake would serve stale bodies for months. The
+// rebake checklist in _tools/bake_templates.ts reminds.
+const TEMPLATE_VERSION = 2;
 const _templatePrefetch = new Map<string, Promise<boolean>>();
 // Boot kicks this off for the class variants so the fetches ride the
 // network-connect window instead of starting inside the first spawn.
@@ -191,7 +195,7 @@ function prefetchTemplate(variant: string): Promise<boolean> {
   let p = _templatePrefetch.get(variant);
   if (!p) {
     p = (async (): Promise<boolean> => {
-      const g = await loadGlbOrMain(mkGltfLoader(), `/assets/models/templates/${variant}.glb`);
+      const g = await loadGlbOrMain(mkGltfLoader(), `/assets/models/templates/${variant}.glb?v=${TEMPLATE_VERSION}`);
       // The exported template root becomes a CHILD of the loader's wrapper
       // scene - the metadata extras ride its userData, not the wrapper's.
       let meta: { modelScale?: number; feetOffsetY?: number; lodGeoBuckets?: number[][] | null } = {};
