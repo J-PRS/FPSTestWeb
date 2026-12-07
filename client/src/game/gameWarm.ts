@@ -138,6 +138,12 @@ function validateWarmPrograms(deps: GameLoopDeps): void {
       const wg = new THREE.Group();
       wg.position.copy(_prewarmPos);
       buildWeaponMeshes(wg, () => -0.3);
+      // Builders hide sub-parts that only appear during fire animations
+      // (bowDrum bow, disc in drum - visible=false) and validation skips
+      // invisible objects entirely: their materials compile on first live
+      // use anyway. Force-visible for the warm; the group sits 500m
+      // underground so nobody sees the artifacts.
+      wg.traverse((c): void => { c.visible = true; });
       deps.sceneSetup.scene.add(wg);
     } catch { /* stays lazy */ }
     renderValidation(r, deps.sceneSetup.scene, warmCam);
