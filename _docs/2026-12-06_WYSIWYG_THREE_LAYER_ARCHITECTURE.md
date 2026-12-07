@@ -134,3 +134,15 @@ The architecture's deepest implementation bug found to date was a layer interact
 **The invariant this teaches**: any system that renders entities away from their wire positions (lead, prediction, extrapolation) MUST sweep hits against the rendered positions, or hits register where nothing is drawn. The sweep target and the render target are the same object or the game lies. This is now the zeroth law of the WYSIWYG architecture — it precedes even the lag-compensation questions, because no amount of correct server validation can fix a client that sweeps what it doesn't draw.
 
 **Measurement-web lesson**: the spacetime probe (st) proved uninterpretable because victim renders are not any fixed epoch of server truth — they are velocity-extrapolated predictions with asymmetric slew rates. Validation probes that assume renders are stale-by-a-constant produce systematic artifacts indistinguishable from false payments. The clean measurements were the timeless ones (pd) plus covariate elimination (warp, arcDev, dR/dL).
+
+## 10. Post-script: the cheat ceiling of the final regime, measured
+
+With the spacetime gate live, the forgery analysis closes quantitatively:
+
+- **Ghost-report forgery is bounded by victim truth, not report slack.** The reachability slack (8-17m for fast victims) looks generous, but the gate independently requires the shell and victim TRUTH to co-locate within 8m at some shared instant. A forged ghost can trigger evaluation, never payment beyond the st budget.
+- **The residual cheat margin is ~1-3m of spacetime proximity** beyond honest-hit geometry (honest hits measure st ≤5-7 tail; gate at 8). A cheater firing roughly at a victim can be credited when missing by up to that margin. Pre-gate the timeless arc-tube made the effective margin unlimited (victim crossing the path at any time). The margin exists solely because honest hits need the tail room - it is the measured price of never rejecting a true hit.
+- **Birth/forgery of muzzle position**: validated against rewound movement plausibility, measured zero phantom occurrences in prod.
+- **Aimbot-class perfection is inherent** and out of scope by design.
+- **Victim-side**: damage positions derive from the victim's own true past positions - no client input to forge.
+
+Verdict: the design goal - never reject a non-cheating direct hit, as cheat-proof as possible within that - is measurably achieved: honest band untouched (zero refusals under st 8 across all prod measurement), cheat margin compressed from unlimited-temporal to ~1-3m spacetime.
