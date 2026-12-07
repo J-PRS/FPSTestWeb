@@ -39,6 +39,25 @@ for (const variant of VARIANTS) {
     if (auth && !g.getAttribute('auth')) {g.setAttribute('auth', new THREE.BufferAttribute(auth, 3));}
     if (mask && !g.getAttribute('tint')) {g.setAttribute('tint', new THREE.BufferAttribute(mask, 1));}
   });
+  // Constant/redundant attrs bloat the bake: color IS authColor per
+  // vertex (vertexizeGeo copies the same array), and aRough/aMetal are
+  // per-mesh constants. Strip them here - the runtime prefetch rebuilds
+  // all three in microseconds from the auth attr + scalars stashed on the
+  // root metadata. ~260KB of dead weight per variant before compression.
+  tmpl.scene.traverse((o): void => {
+    const mesh = o as THREE.Mesh;
+    if (!mesh.isMesh) {return;}
+    const g = mesh.geometry as THREE.BufferGeometry;
+    const rg = g.getAttribute('aRough') as THREE.BufferAttribute | undefined;
+    const mt = g.getAttribute('aMetal') as THREE.BufferAttribute | undefined;
+    // Scalars ride the mesh's own userData into the glTF extras - meshes
+    // in one template can carry different material constants.
+    const vm: { rough?: number; metal?: number } = {};
+    if (rg) { vm.rough = rg.getX(0); g.deleteAttribute('aRough'); }
+    if (mt) { vm.metal = mt.getX(0); g.deleteAttribute('aMetal'); }
+    if (vm.rough !== undefined || vm.metal !== undefined) {mesh.userData.__vm = vm;}
+    if (g.getAttribute('color') && g.getAttribute('auth')) {g.deleteAttribute('color');}
+  });
   const data = await new Promise<ArrayBuffer>((res, rej): void => {
     exporter.parse(tmpl.scene, (r): void => res(r as ArrayBuffer), rej, { binary: true });
   });

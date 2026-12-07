@@ -216,6 +216,21 @@ function prefetchTemplate(variant: string): Promise<boolean> {
         const tint = geo.getAttribute('tint') ?? geo.getAttribute('_TINT');
         if (auth) {geo.userData.authColor = auth.array as Float32Array; geo.deleteAttribute('auth'); geo.deleteAttribute('_AUTH');}
         if (tint) {geo.userData.tintMask = tint.array as Float32Array; geo.deleteAttribute('tint'); geo.deleteAttribute('_TINT');}
+        // The bake strips constant/redundant attrs - rebuild them here:
+        // color IS the authColor array content, aRough/aMetal are per-mesh
+        // constants stashed in the mesh extras.
+        const ac = geo.userData.authColor as Float32Array | undefined;
+        if (!geo.getAttribute('color') && ac) {
+          geo.setAttribute('color', new THREE.BufferAttribute(ac.slice(), 3));
+        }
+        const vm = (mesh.userData.__vm ?? {}) as { rough?: number; metal?: number };
+        const n = (geo.getAttribute('position') as THREE.BufferAttribute).count;
+        if (!geo.getAttribute('aRough') && vm.rough !== undefined) {
+          geo.setAttribute('aRough', new THREE.BufferAttribute(new Float32Array(n).fill(vm.rough), 1));
+        }
+        if (!geo.getAttribute('aMetal') && vm.metal !== undefined) {
+          geo.setAttribute('aMetal', new THREE.BufferAttribute(new Float32Array(n).fill(vm.metal), 1));
+        }
       });
       seedProcessedTemplate(variant, {
         scene: root as THREE.Group,

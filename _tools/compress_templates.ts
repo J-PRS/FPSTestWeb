@@ -9,7 +9,7 @@ import { join } from 'node:path';
 const clientRequire = createRequire(join(import.meta.dir, '..', 'client', 'package.json'));
 const { NodeIO } = clientRequire('@gltf-transform/core') as typeof import('@gltf-transform/core');
 const { ALL_EXTENSIONS } = clientRequire('@gltf-transform/extensions') as typeof import('@gltf-transform/extensions');
-const { dedup, prune, quantize, meshopt } = clientRequire('@gltf-transform/functions') as typeof import('@gltf-transform/functions');
+const { dedup, prune, quantize, meshopt, weld } = clientRequire('@gltf-transform/functions') as typeof import('@gltf-transform/functions');
 const { MeshoptDecoder, MeshoptEncoder } = clientRequire('meshoptimizer') as typeof import('meshoptimizer');
 
 const DIR = join(import.meta.dir, '..', 'client', 'public', 'assets', 'models', 'templates');
@@ -22,6 +22,7 @@ for (const f of readdirSync(DIR).filter((n) => n.endsWith('.glb'))) {
   const before = statSync(p).size;
   const doc = await io.read(p);
   await doc.transform(
+    weld(),
     dedup(),
     quantize({
       quantizePosition: 14,
