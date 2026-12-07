@@ -44,6 +44,40 @@ function releaseShock(sw: Shockwave): void {
 const _c = new THREE.Color();
 const _c2 = new THREE.Color();
 
+// Blast lights come from a fixed pool that lives in the scene FOREVER.
+// Adding/removing a light changes the light count in every program's
+// cacheKey - three.js then recompiles EVERY lit material, twice per blast
+// (add + remove), which is the dominant post-veil compile storm and immune
+// to warming/pinning because the keys themselves mutate. Constant count
+// means zero recompiles; intensity/color/position are uniforms, free to
+// animate. Cost: a fixed few lights in the shading loop.
+const LIGHT_POOL_SIZE = 4;
+let lightPoolScene: THREE.Scene | null = null;
+const lightPool: { l: THREE.PointLight; active: boolean }[] = [];
+
+function acquireBlastLight(scene: THREE.Scene): { l: THREE.PointLight; active: boolean } {
+  if (lightPoolScene !== scene) {
+    lightPoolScene = scene;
+    lightPool.length = 0;
+    for (let i = 0; i < LIGHT_POOL_SIZE; i += 1) {
+      const l = new THREE.PointLight(0xff_ff_ff, 0, 10, 2);
+      scene.add(l);
+      lightPool.push({ l, active: false });
+    }
+  }
+  const free = lightPool.find((p) => !p.active);
+  if (free) {return free;}
+  // Overflow steals the oldest slot - the stolen flash just ends early.
+  return lightPool[0]!;
+}
+
+// Pool init mutates the scene light count - every lit material recompiles
+// when it happens. Warm validation calls this so the one-time transition
+// lands behind the veil instead of on the first combat blast.
+export function initBlastLightPool(scene: THREE.Scene): void {
+  acquireBlastLight(scene);
+}
+
 export class ExplosionLayers implements VariantHost {
   private shockwaves: Shockwave[] = [];
   /** Hot-blast point lights - intensity decays to zero inside update(),
@@ -300,10 +334,13 @@ else if (l.kind === 'solid') {sMul = 2;}
   }
 
   spawnLight(pos: THREE.Vector3, color: number, intensity: number, dist: number): void {
-    const l = new THREE.PointLight(color, intensity, dist, 2);
-    l.position.copy(pos);
-    this.scene.add(l);
-    this.lights.push({ l, start: intensity });
+    const slot = acquireBlastLight(this.scene);
+    slot.active = true;
+    slot.l.color.setHex(color);
+    slot.l.intensity = intensity;
+    slot.l.distance = dist;
+    slot.l.position.copy(pos);
+    this.lights.push({ l: slot.l, start: intensity });
   }
 
   /** blastBurst with the weapon-energy tint applied to glow colors. */
@@ -327,7 +364,14 @@ else if (l.kind === 'solid') {sMul = 2;}
       const e = this.lights[i]!;
       // ~200ms tail: linear fade-out reads as the flash dying, not a pop.
       e.l.intensity = Math.max(0, e.l.intensity - e.start * dt / 0.2);
-      if (e.l.intensity <= 0) {this.scene.remove(e.l); this.lights.splice(i, 1); continue;}
+      if (e.l.intensity <= 0) {
+        // Never removed from the scene - the slot just goes free. Removing
+        // would mutate the light count and recompile every lit material.
+        const slot = lightPool.find((p): boolean => p.l === e.l);
+        if (slot) {slot.active = false;}
+        this.lights.splice(i, 1);
+        continue;
+      }
       alive += 1;
     }
     return alive;
@@ -371,6 +415,12 @@ alive += 1;
       }
     }
     for (const r of this.rings) {r.dispose();}
+    for (const e of this.lights) {
+      const slot = lightPool.find((p): boolean => p.l === e.l);
+      if (slot) {slot.active = false;}
+      e.l.intensity = 0;
+    }
+    this.lights = [];
     this.shockwaves = [];
     this.rings = [];
   }

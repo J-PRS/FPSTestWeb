@@ -14,19 +14,35 @@ import { WEAPON_CONFIGS } from '../projectiles/index.js';
 import { buildProjectileMeshes, releaseProjectileInstance } from '../effects/projectileVisuals.js';
 import { spawnWarmTransients } from '../effects/swingTrails.js';
 import { BallTrailDots } from '../effects/ballTrails.js';
+import { buildWeaponMeshes } from '../entities/viewmodel/weaponsGeo.js';
+import { initBlastLightPool } from '../effects/explosionLayers.js';
 import type { GameLoopDeps, LoopState } from './gameLoop.js';
 
 const _prewarmPos = new THREE.Vector3(0, -500, 0);
 
 function rewarmTick(deps: GameLoopDeps, st: LoopState): void {
+  // Per-frame pin sweep for the first seconds after warm: combat transients
+  // (ribbons, flashes) live sub-second - a debounced sweep never catches them
+  // alive, so their programs churn compile-release through the whole first
+  // fight. Dedupe makes already-pinned materials near-free; the traversal is
+  // a fraction of a millisecond and the window self-closes.
+  if ((st.pinSweepN ?? 0) < 600) {
+    st.pinSweepN = (st.pinSweepN ?? 0) + 1;
+    try { pinMaterials(deps.sceneSetup.scene as never); } catch { /* best-effort */ }
+  }
   const rewarm = st.rewarmT ?? 0;
   if (rewarm > 0) {
     st.rewarmT = rewarm - 1;
     if (st.rewarmT === 0) {
-      // compileAsync's serial link+introspection is a live-frame block
-      // - count it so the veil never drops into a mid-warm hitch.
-      pendingHeavy.n += 1;
-      Promise.resolve(deps.rendererSetup.warmup()).finally((): void => { pendingHeavy.n -= 1; }).catch((): void => {});
+      // Pin sweep, not compileAsync: compile() validates screen-colorspace
+      // variants the composer pipeline never draws (useless), while what
+      // actually hurts mid-match is compile-release churn - a straggler rig
+      // or fx variant compiles once on first draw, then its material disposes
+      // and the NEXT use recompiles. Pinning everything in the scene means
+      // any variant pays its compile at most once per session. Traversal is
+      // sub-ms; the compileAsync link+introspection block it replaces was
+      // far costlier.
+      try { pinMaterials(deps.sceneSetup.scene as never); } catch { /* best-effort */ }
     }
   }
   const count = deps.world.remotePlayers.size;
@@ -84,6 +100,9 @@ function warmCombatFx(deps: GameLoopDeps, st: LoopState): void {
  *  during the seconds-long compile, and a dead particle system draws
  *  nothing. */
 function validateWarmPrograms(deps: GameLoopDeps): void {
+  // Light pool FIRST: adding its lights recompiles every lit material -
+  // must precede validation renders so the final-state keys are what warm.
+  try { initBlastLightPool(deps.sceneSetup.scene); } catch { /* stays lazy */ }
   try {
     for (const vfx of ['splash', 'punch', 'energy', 'kinetic', 'concussion', 'arc', 'bolt', 'flak', 'emp', 'shellburst'] as const) {
       try { deps.world.explosions.push(new Explosion(deps.sceneSetup.scene, _prewarmPos, false, 0, deps.lazyTerrain(), 1, undefined, vfx)); }
@@ -105,6 +124,15 @@ function validateWarmPrograms(deps: GameLoopDeps): void {
     try {
       const bt = new BallTrailDots(deps.sceneSetup.scene);
       bt.burst(4, _prewarmPos, 0.3, new THREE.Color(0xff_ff_ff));
+    } catch { /* stays lazy */ }
+    // Weapon catalog: energy-weapon glow materials (0x33FFAA family -
+    // the green-cyan ribbon owners in prog attribution) compile when the
+    // first carrier walks into view otherwise. Keys dedupe across instances.
+    try {
+      const wg = new THREE.Group();
+      wg.position.copy(_prewarmPos);
+      buildWeaponMeshes(wg, () => -0.3);
+      deps.sceneSetup.scene.add(wg);
     } catch { /* stays lazy */ }
     renderValidation(r, deps.sceneSetup.scene, warmCam);
     // Second pass aimed where the bake rigs park: real light context (the
