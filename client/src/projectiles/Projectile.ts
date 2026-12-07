@@ -814,7 +814,10 @@ export class Projectile {
     // death-fade shrink, so the read never lies about the live envelope.
     if (this.embers) {
       const fadeK = this.deadAge >= 0 ? Math.max(1 - this.deadAge / DEATH_FADE_S, 0) : 1;
-      this.embers.update(this.lastDt, Projectile._renderPos, this.hitRadius, fadeK);
+      // Floored at the ball mesh: a halo smaller than the shell it surrounds
+      // hides inside the mesh and the grow-read never starts - the envelope
+      // visual IS the weapon skill, so it never shrinks below the body.
+      this.embers.update(this.lastDt, Projectile._renderPos, Math.max(this.config.bodyRadius, this.hitRadius), fadeK);
     }
     // F1 is a runtime toggle - create lazily (shells predating the key
     // still show), hide when it's off, spawn nothing in normal play.
