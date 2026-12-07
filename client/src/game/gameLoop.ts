@@ -994,9 +994,8 @@ function validateWarmPrograms(deps: GameLoopDeps): void {
     warmCam.lookAt(_prewarmPos.x, _prewarmPos.y, _prewarmPos.z);
     const warmBeam = spawnWarmTransients(deps.sceneSetup.scene, warmCam, _prewarmPos);
     renderValidation(r, deps.sceneSetup.scene, warmCam);
-    // Second pass aimed where the bake rigs park: validates their lit variants
-    // in the REAL light context (the scratch render has no lights - its keys
-    // diverge from live) and the shadow pass in the same render covers depth.
+    // Second pass aimed where the bake rigs park: real light context (the
+    // scratch render has no lights - keys diverge), shadow pass covers depth.
     const sunT = deps.sceneSetup.sun.target.position;
     warmCam.position.set(sunT.x + 4, sunT.y + 4, sunT.z + 14);
     warmCam.lookAt(sunT);
@@ -1027,17 +1026,11 @@ function maybeWarmShaders(deps: GameLoopDeps, st: LoopState): void {
   // of a match profile through getObjectByProperty).
   if (!drained && st.warmN <= 600 && (st.warmN % 30 !== 0 || !deps.sceneSetup.scene.getObjectByName('__t2interiors'))) {return;}
   st.warmed = true;
-  // Pre-clone each armor-class rig so a mid-match join grabs one off
-  // the shelf instead of paying SkeletonUtils.clone on the live frame.
-  // Depth 4/variant - a 15-bot churn exhausts 2 before the macrotask
-  // refill lands, so joins past the second still clone on the frame.
+  // Pre-clone each armor-class rig so a mid-match join grabs one off the
+  // shelf instead of paying SkeletonUtils.clone on the live frame.
   for (const v of ['scout', 'brawler', 'brute'] as const) {warmRig(v, 4);}
-  // One underground blast fills the burst-spec freelists, so the first
-  // real explosion restarts pooled systems instead of paying cold
-  // ParticleSystem builds mid-fight. 500m down it never renders - but
-  // its materials must exist BEFORE the compile pass below, or the
-  // first real fight compiles them lazily mid-frame (the post-veil
-  // 400ms+ hitches bootmarks attributes to uniform introspection).
+  // One underground blast fills the burst-spec freelists - the first real
+  // explosion restarts pooled systems instead of cold builds mid-fight.
   deps.world.explosions.push(new Explosion(deps.sceneSetup.scene, _prewarmPos, false, 0, deps.lazyTerrain(), 1));
   // Projectile visuals: phong/basic shell variants compile lazily on the
   // FIRST shots of a fight otherwise - the post-veil hitch telemetry shows
