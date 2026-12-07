@@ -15,7 +15,7 @@ import { intelDiag } from '../game/intel.js';
 import { longestGaps } from '../effects/RibbonTrail.js';
 import { topChains, topSpans } from '../effects/trailBatch.js';
 import { depGaps } from '../effects/vfxRuntime.js';
-import { renderSpikes, vfxShellSpikes } from '../game/loopPerf.js';
+import { renderSpikes, vfxShellSpikes, fxJobResetMax } from '../game/loopPerf.js';
 import { WeaponType } from '../../../shared/weapons.js';
 import type { RemotePlayerState } from '../networking/NetworkManager.js';
 import type { StateDebugContext } from './stateDebug.js';
@@ -164,6 +164,10 @@ function pushPerf(lines: string[]): void {
   if (vfxShellSpikes.length > 0) {
     lines.push(`  vfxShellStalls: ${vfxShellSpikes.map((s): string => `${s['span']}ms(inner${s['inner']})@${s['at']}s`).join(' ')}`);
   }
+  // The max: accumulators were never reset - without this every spike row
+  // fossilized the since-boot peak and one boot-time event masqueraded as
+  // a recurring cost. Windowed per read like the worst: row.
+  fxJobResetMax();
 }
 
 
