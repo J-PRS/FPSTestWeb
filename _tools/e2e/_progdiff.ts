@@ -84,6 +84,18 @@ for (const i of newIdx.slice(0, 25)) {
   console.log(`  + ${post.names[i]} | ${key.slice(0, 90)}`);
   console.log(`      owners: ${owners.slice(0, 4).join(' ; ')}`);
 }
+// Full-key diff for depth programs: the variant dimension separating pre-veil
+// depth keys from post-veil ones names exactly what validation fails to cover.
+const preDepth = snap.keys.map((k, i): string => `${snap.names[i]}:${k}`).filter((s): boolean => s.includes('depth'));
+const postDepth = newIdx.map((i): string => `${post.names[i]}:${post.keys[i]}`).filter((s): boolean => s.includes('depth'));
+for (const pd of postDepth.slice(0, 2)) {
+  console.log(`depth-post full: ${pd.slice(0, 400)}`);
+  for (const pre of preDepth.slice(0, 6)) {
+    let d = 0;
+    while (d < Math.min(pre.length, pd.length) && pre[d] === pd[d]) {d += 1;}
+    console.log(`  vs pre-depth diverge@${d}: pre[...${pre.slice(Math.max(0, d - 30), d + 60)}]`);
+  }
+}
 await closeClient(c);
 await stack.down();
 process.exit(0);

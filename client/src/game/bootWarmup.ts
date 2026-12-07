@@ -213,6 +213,10 @@ let _validRT: THREE.WebGLRenderTarget | null = null;
  *  game never uses while the gameplay variants still hitched post-veil. */
 export function renderValidation(renderer: THREE.WebGLRenderer, scene: THREE.Scene, cam: THREE.Camera): void {
   _validRT ??= new THREE.WebGLRenderTarget(64, 64, { type: THREE.HalfFloatType });
+  // shadowMap.autoUpdate is false (live ticks re-render shadows on
+  // alternating frames and consume the flag) - without this the validation
+  // render skips the shadow pass and depth variants never validate.
+  if (renderer.shadowMap.enabled) {renderer.shadowMap.needsUpdate = true;}
   renderer.setRenderTarget(_validRT);
   try { renderer.render(scene, cam); } finally { renderer.setRenderTarget(null); }
 }
