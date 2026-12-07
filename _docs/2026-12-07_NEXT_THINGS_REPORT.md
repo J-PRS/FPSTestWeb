@@ -128,3 +128,16 @@ Fix paths in preference order (next painpoint, focused pass):
 3. compileAsync-style spreading — no single mega-hitch, same total work.
 4. Upstream-ish: behavior params as uniforms instead of baked literals — kills
    the class, real library surgery.
+
+## Addendum 2 — compile storm measured resolution (2026-12-07 08:00)
+
+3-run median worst first-combat hitch: **~930ms before → ~250ms after** (~3.7x).
+Shipped across the day: blast-light pool (scene-birth init), permanent pin sweep,
+weapon-catalog warm, castShadow on validation rigs, shadow-pass arming, HDR-target
+validation, real-light-context second pass, gameWarm extraction, full compile
+attribution harness, median harness. All deployed.
+
+Residual (~200ms onset batch): first-compile of combat content that pinning cannot
+cover - needs exact-spec warm coverage, diminishing returns. Depth batch at 0.2s
+survives the castShadow fix; next suspects in memory. The storm is no longer the
+dominant client perf defect by measurement; remaining items are grind, not mystery.
