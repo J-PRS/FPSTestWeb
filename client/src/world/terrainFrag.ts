@@ -38,6 +38,7 @@ export const terrainFrag = /* glsl */`
   uniform bool useMats;
   uniform float tileMeters;
   uniform float tileMeans[8];
+  uniform float grainPow;
   uniform float hmWorldScaleFrag;
   uniform vec3 fogColor;
   uniform float fogStart;
@@ -518,6 +519,10 @@ export const terrainFrag = /* glsl */`
           float tmean = tileMeans[0] * wA.r + tileMeans[1] * wA.g + tileMeans[2] * wA.b + tileMeans[3] * wA.a
                       + tileMeans[4] * wB.r + tileMeans[5] * wB.g + tileMeans[6] * wB.b + tileMeans[7] * wB.a;
           float dl = dot(det, vec3(0.299, 0.587, 0.114)) / max(tmean, 1e-3);
+          // Mean-normalized dl runs far outside grain range on dark tiles
+          // (p5 ~0.05, max ~11 - crackle lines, not grain). pow compresses
+          // the tails: mid contrast survives, the extremes soften.
+          dl = pow(max(dl, 1e-3), grainPow);
           col *= mix(1.0, dl, detFade * clamp(wsum, 0.0, 1.0));
         }
       }
