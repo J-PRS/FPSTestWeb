@@ -58,3 +58,27 @@ describe('trailing-only invariant', () => {
     expect(ratePerSec).toBeLessThanOrEqual(1000);
   });
 });
+
+describe('grounded-lead candidacy', () => {
+  it('fast grounded victims lead without the gravity term', async () => {
+    const { leadCandidacy } = await import('../entities/remoteInterp.js');
+    // Skier at 25m/s on the ground: leads at 60% of view lag, flat.
+    const c = leadCandidacy({ airborne: false, vertish: false, spd: 25, viewLagMs: 200 });
+    expect(c.ms).toBeCloseTo(120, 0);
+    expect(c.gravity).toBe(false);
+  });
+
+  it('ballistic victims keep the deeper lead with gravity', async () => {
+    const { leadCandidacy } = await import('../entities/remoteInterp.js');
+    const c = leadCandidacy({ airborne: true, vertish: true, spd: 30, viewLagMs: 200 });
+    expect(c.ms).toBeCloseTo(160, 0);
+    expect(c.gravity).toBe(true);
+  });
+
+  it('slow movers never lead - strafe-dodge reversals live there', async () => {
+    const { leadCandidacy } = await import('../entities/remoteInterp.js');
+    for (const spd of [0, 8, 14.9]) {
+      expect(leadCandidacy({ airborne: false, vertish: false, spd, viewLagMs: 200 }).ms).toBe(0);
+    }
+  });
+});

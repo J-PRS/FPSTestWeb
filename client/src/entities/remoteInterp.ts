@@ -50,6 +50,25 @@ const _ZERO_VEL = { x: 0, y: 0, z: 0 };
  *  v*(r/1000) m/s; capping r below 1000 means the drag can never exceed
  *  the victim's own forward speed, so the target may stall but physically
  *  cannot reverse. THE invariant the trailing-only design stands on. */
+/** Lead candidacy, pure for the invariant tests. Ballistic flight (the
+ *  original layer): under-predict deliberately at 80%/250 cap - the
+ *  render must always trail truth slightly, so every correction is a
+ *  forward catch-up, invisible as natural motion. Fast grounded movers
+ *  (skiers/runners): no ballistic arc, but velocity continuation at
+ *  these horizons is the same bet the asymmetry budget already pays for
+ *  - a victim at 25m/s virtually never reverses within 200ms, and the
+ *  down-slew cap means even a wrong lead can only stall the render,
+ *  never reverse it. Without it grounded combat victims render the full
+ *  interp lag stale (measured: dL 4-6m at prod) and hits land visibly
+ *  behind the model. Shallower than ballistic (60%/200): strafe-dodge
+ *  reversals live at low speed and the spd gate keeps them out.
+ *  gravity=false for grounded leads - terrain contact cancels it. */
+export function leadCandidacy(c: { airborne: boolean; vertish: boolean; spd: number; viewLagMs: number }): { ms: number; gravity: boolean } {
+  if (c.airborne && c.vertish && c.spd > 15) {return { ms: Math.min(250, c.viewLagMs * 0.8), gravity: true };}
+  if (c.spd > 15) {return { ms: Math.min(200, c.viewLagMs * 0.6), gravity: false };}
+  return { ms: 0, gravity: false };
+}
+
 export function leadSlewStep(current: number, target: number, dt: number): number {
   const upRate = 3 * dt * 1000;
   const downRate = 0.8 * dt * 1000;
@@ -457,29 +476,9 @@ export class RemoteInterp {
       // threshold never flickers mid-flight.
       const airborne = this.ballisticLead > 1 ? feetAbove > 0.8 : feetAbove > 2.5;
       const vertish = Math.abs(sv.y) > 6 || feetAbove > 5;
-      if (airborne && vertish && spd > 15) {
-        // Under-predict deliberately (80%): the render must always trail
-        // truth slightly, so every correction is a forward catch-up -
-        // invisible as natural motion. Overshooting even occasionally
-        // corrects BACKWARD, which is the rubberband read. Asymmetric
-        // error tolerance: trailing is free, leading is fatal.
-        targetLead = Math.min(250, this.net.viewLagMs * 0.8);
-        this.leadGravity = true;
-      } else if (spd > 15) {
-        // Fast grounded movers (skiers/runners): no ballistic arc, but
-        // velocity continuation at these horizons is the same bet the
-        // asymmetry budget already pays for - a victim at 25m/s virtually
-        // never reverses within 200ms, and the down-slew cap means even a
-        // wrong lead can only stall the render, never reverse it. Without
-        // this, grounded combat victims render the full interp lag stale
-        // (measured: dL 4-6m at prod) and hits land visibly behind the
-        // model. No gravity term - terrain contact cancels it. Shallower
-        // than ballistic (60%/200 cap): strafe-dodge reversals live at
-        // low speed and the spd gate keeps them out, but the certainty
-        // is still a notch below free-flight.
-        targetLead = Math.min(200, this.net.viewLagMs * 0.6);
-        this.leadGravity = false;
-      }
+      const cand = leadCandidacy({ airborne, vertish, spd, viewLagMs: this.net.viewLagMs });
+      targetLead = cand.ms;
+      if (cand.ms > 0) {this.leadGravity = cand.gravity;}
     }
     // Slew at ~5x/sec: a blast victim picks up the full lead within a
     // fifth of a second of going airborne; a landing victim glides back
