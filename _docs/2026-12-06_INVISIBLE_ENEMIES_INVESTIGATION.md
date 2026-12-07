@@ -159,3 +159,17 @@ sound, boot-only) but the painpoint is OPEN. The real unlock is object-level
 compile attribution - cacheKeys don't name their owning object; instrument
 renderer.info.programs diffs against scene-graph state or patch
 WebGLProgram to capture a creation stack behind a debug flag.
+
+## 2026-12-07 bisect - shadows-off isolates depth, exposes the real dominant
+
+?shadows=off run: depth batch VANISHES (confirms shadow-pass depth material)
+but worst hitches persist (226/191/104ms) driven by the +17/+8/+1 batches of
+basic/lambert and numeric-named ("37:", "5:") programs. RANKING CORRECTED:
+the dominant compile cost is basic-material variants firing at first combat
+(~0.5s), not depth. Projectile ribbons are already in the warm set, so the
+gap is the firing-transient effects the static warm doesn't produce: trails
+in motion, muzzle flashes, beams, impact frames. Numeric-named programs are
+unidentified ShaderMaterials - the object-level attribution unlock stands.
+Next bisect steps cheap: fire-one-of-each-weapon underground during validation
+(structural warm extension), or harness variants with weapons individually
+pin-disabled to name the worst contributor families.
