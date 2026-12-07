@@ -12,7 +12,7 @@ import { weaponDef } from '../../weapons.js';
 import { onPlayerKill } from './playerKill.js';
 import { noteLocalSnap } from '../gameLoop.js';
 import { initNetProbe, bindStats, attachScene, corr as probeCorr, corrGhost } from '../../debug/netProbe.js';
-import { parityMiss, kbEchoHorizon, kbStampDeadline, noteWireHitGap } from '../parity.js';
+import { parityMiss, kbEchoHorizon, kbStampDeadline, noteWireHitGap, noteVictimHitProx } from '../parity.js';
 import { recCorrection } from '../../core/telemetry.js';
 import { lastWeaponByPlayer, clipMetaForShot } from './projectiles.js';
 import { shotScore, computeAccuracy } from '../../projectiles/index.js';
@@ -263,6 +263,19 @@ function wireHitSelf(ctx: NetCtx, shooterId: string, damage: number, health: num
   const { deps } = ctx;
   const {logger} = deps;
   const player = deps.lazyPlayer();
+  // Victim-side WYSIWYG probe: nearest live shell replica of this shooter
+  // vs my body at the instant the damage landed. Damage arriving while no
+  // shell is anywhere near me on screen is the victim-side wide hit.
+  {
+    let best = Infinity;
+    let bestWt: number | undefined;
+    for (const p of deps.world.projectileRegistry.byId.values()) {
+      if (p.shooterId !== shooterId || p.dead) {continue;}
+      const d = p.pos.distanceTo(player.pos);
+      if (d < best) {best = d; bestWt = p.config.weaponType;}
+    }
+    noteVictimHitProx(best === Infinity ? -1 : best, shooterId, bestWt);
+  }
   if (player.isDead) {
     if (player.deadConfirmedByWire) {
       // A confirmed hit on a corpse means the wire thinks we died later

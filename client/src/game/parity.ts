@@ -114,6 +114,19 @@ export function noteWireHitGap(gap: number, spd: number, victim: string, predict
   if (wireHitGaps.length > 40) {wireHitGaps.shift();}
 }
 
+// Victim-side WYSIWYG: when a hit lands on ME, how far was the nearest
+// live shell replica of that shooter from my body ON MY SCREEN. Big
+// values are the victim-side wide-hit feel - damage arriving from a
+// shell visibly elsewhere. -1 rows mean no live shell of the shooter
+// was in the registry at all (destroy-edge race or replication cull) -
+// itself diagnostic: the hitting shell already snapped+deleted before
+// the hit edge landed.
+export const victimHitProx: { d: number; shooter: string; wt?: number }[] = [];
+export function noteVictimHitProx(d: number, shooter: string, wt?: number): void {
+  victimHitProx.push({ d: Number(d.toFixed(2)), shooter, wt });
+  if (victimHitProx.length > 40) {victimHitProx.shift();}
+}
+
 export function expectDamageEcho(victim: string, dmg: number, o: { wt?: number; shotId?: string | null;
   at?: { x: number; y: number; z: number }; vWire?: { x: number; y: number; z: number }; vSpd?: number } = {}): void {
   const { wt, shotId, at, vWire, vSpd } = o;
@@ -578,6 +591,13 @@ export function parityLines(): string[] {
     const gWorst = [...wireHitGaps].sort((a, b) => b.gap - a.gap).slice(0, 5);
     const leading = wireHitGaps.filter(g => g.along > 0.5).length;
     lines.push(`  wiregap: n=${wireHitGaps.length} avg=${gAvg.toFixed(2)}m max=${Math.max(...gs).toFixed(2)}m >2m=${gOver2} LEADING=${leading} worst=${gWorst.map(w => `${w.gap}m@${w.spd}m/s${w.air ? 'AIR' : 'gnd'}${w.along > 0.5 ? '+LEAD' : ''}${w.predicted ? '' : ' UNPRED'}`).join(' ')} (model-vs-truth at hit; LEADING must be 0)`);
+  }
+  if (victimHitProx.length > 0) {
+    const found = victimHitProx.filter(v => v.d >= 0).map(v => v.d);
+    const missing = victimHitProx.length - found.length;
+    const vAvg = found.length > 0 ? found.reduce((a, b) => a + b, 0) / found.length : 0;
+    const vOver2 = found.filter(d => d > 2).length;
+    lines.push(`  victimhit: n=${victimHitProx.length} noshell=${missing} avg=${vAvg.toFixed(2)}m max=${found.length > 0 ? Math.max(...found).toFixed(2) : '-'}m >2m=${vOver2} (shell-vs-me on MY screen when hit landed)`);
   }
   if ((parityProbes.bindSplices ?? 0) > 0) {
     const avg = ((parityProbes.bindSpliceSum ?? 0) / (parityProbes.bindSplices ?? 1)).toFixed(1);
