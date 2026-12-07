@@ -622,6 +622,30 @@ function fxTick(deps: GameLoopDeps, st: LoopState, budget: ReturnType<typeof cre
   st.fxJobs.length = 0;
 }
 
+/** Hidden-tab shader-warm pump. The warm is rAF-tick-driven, so a tab
+ *  hidden through boot never compiles - the veil's wall-clock backstop
+ *  still releases, and the user's first visible frame pays the whole
+ *  compile burst mid-fight (the +28-program post-veil batches in prod
+ *  telemetry). Compile is sync GL work - it runs fine in a hidden tab,
+ *  only the tick driver is missing. 1Hz matches the background timer
+ *  throttle; detection is one drain check per tick, cheap. */
+let hiddenWarmPumpArmed = false;
+function installHiddenWarmPump(deps: GameLoopDeps, st: LoopState): void {
+  if (hiddenWarmPumpArmed) {return;}
+  hiddenWarmPumpArmed = true;
+  const pump = (): void => {
+    if (!document.hidden || st.warmed) {return;}
+    try { maybeWarmShaders(deps, st, true); } catch { /* compile stays lazy */ }
+    setTimeout(pump, 1000);
+  };
+  document.addEventListener('visibilitychange', (): void => {
+    if (document.hidden && !st.warmed) {setTimeout(pump, 1000);}
+  });
+  // Booted already-hidden (ctrl+click into a background tab) - no
+  // visibilitychange ever fires, so arm the chain directly.
+  if (document.hidden) {setTimeout(pump, 1000);}
+}
+
 // Player/bot minimap blips - same friend-or-foe rule as the overhead
 // markers: wire team (or GameBot.team) matching localTeam = green, else
 // red. Dead and cloaked riders are dropped - no corpse pings, no cloak
@@ -1165,6 +1189,7 @@ export function createGameLoop(deps: GameLoopDeps): { start(): void; whenStable(
   let lastTime = 0;
   let renderElapsed = 0;
   const st: LoopState = { lastYaw: 0, lastPitch: 0, lowFpsFrames: 0, lowFpsAccum: 0, lastFpsDump: 0, gpuLevel: 0, cpuLevel: 0, cpuBound: false, headroomAccum: 0, autoPixel: false, fxCursor: 0, fxJobs: [], shadowAcc: 0, renderAcc: 0, autoCap: null, expOff: { shadows: false, clouds: false, lod: false, post: false }, expAt: 0, warmN: 0, warmed: false, veilStable: 0, veilFrames: 0, veilLive: false, veilLiveFrames: 0, veilFroze: false, bootWarmup: new BootWarmup() };
+  installHiddenWarmPump(deps, st);
 
   // stats.js perf panels - FPS/MS/MB in a row along the bottom-right,
   // toggled with ` (backquote). stats.js only renders one panel per

@@ -179,13 +179,15 @@ function validateWarmPrograms(deps: GameLoopDeps): void {
   } catch { /* a validation-pass miss only means lazy hitches stay lazy */ }
 }
 
-export function maybeWarmShaders(deps: GameLoopDeps, st: LoopState): void {
+export function maybeWarmShaders(deps: GameLoopDeps, st: LoopState, force = false): void {
   if (st.warmed) {
     rewarmTick(deps, st);
     return;
   }
   if ((st.warmN += 1) === 1) {kickModelWarm(st);}
-  if (st.warmN <= 60) {return;}
+  // force: hidden-tab pump - no frames to spread cost over anyway, and the
+  // tick gates would stretch the warm to minutes at the 1Hz timer throttle.
+  if (!force && st.warmN <= 60) {return;}
   // Fire on drain, not tick count: heavy loads (rig parses, model bakes)
   // hold pendingHeavy nonzero, and their materials are exactly what the
   // compile pass must cover - warming by tick count fired up to ~10s
@@ -197,7 +199,7 @@ export function maybeWarmShaders(deps: GameLoopDeps, st: LoopState): void {
   // getObjectByName walks the whole scene - poll every 30 ticks instead of
   // per frame while interiors land (a live profile caught the scan at ~2%
   // of a match profile through getObjectByProperty).
-  if (!drained && st.warmN <= 600 && (st.warmN % 30 !== 0 || !deps.sceneSetup.scene.getObjectByName('__t2interiors'))) {return;}
+  if (!drained && st.warmN <= 600 && (!force && st.warmN % 30 !== 0 || !deps.sceneSetup.scene.getObjectByName('__t2interiors'))) {return;}
   st.warmed = true;
   // Pre-clone each armor-class rig so a mid-match join grabs one off the
   // shelf instead of paying SkeletonUtils.clone on the live frame.
