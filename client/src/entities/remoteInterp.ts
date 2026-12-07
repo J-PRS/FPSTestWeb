@@ -46,6 +46,7 @@ export interface InterpHost {
 
 // Scratch - shared across instances, never retained past the call
 const _extrapolated = new THREE.Vector3();
+const _frozenWire = new THREE.Vector3();
 const _sampledRot = { yaw: 0, pitch: 0 };
 // Snapshot pool copies field-by-field, so a shared zero is a safe arg.
 const _ZERO_VEL = { x: 0, y: 0, z: 0 };
@@ -925,10 +926,26 @@ export class RemoteInterp {
     // rest over ~1s and kill the jet: gravity/terrain still act, so an
     // airborne victim simply lands and stays - the least-fiction render.
     if (this.h.staleHidden === true) {
+      // Frozen-feed ghost: physics realism is irrelevant - the rewind
+      // validates hits against the frozen claim and nothing else, so the
+      // render's whole job is to BE there. Undo this frame's gravity,
+      // bleed velocity on every axis, and glide back to the frozen
+      // record: the bleed alone leaves whatever divergence the pre-stale
+      // free-run banked (the 32m in 3s probe), and shots at that phantom
+      // still reject. The exponential pull reads as the victim settling,
+      // never a teleport.
+      this.simulatedVelocity.y -= GRAVITY * dt;
       const bleed = Math.max(0, 1 - 4 * dt);
       this.simulatedVelocity.x *= bleed;
+      this.simulatedVelocity.y *= bleed;
       this.simulatedVelocity.z *= bleed;
-      if (this.simulatedVelocity.y > 0) {this.simulatedVelocity.y *= bleed;}
+      this.net.latestPos(_frozenWire);
+      if (_frozenWire.lengthSq() > 0) {
+        const pull = 1 - Math.exp(-dt / 0.6);
+        p.x += (_frozenWire.x - p.x) * pull;
+        p.y += (_frozenWire.y - p.y) * pull;
+        p.z += (_frozenWire.z - p.z) * pull;
+      }
     }
 
     // Held jet on the wire burns thrust - the shared sim's
