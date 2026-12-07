@@ -369,10 +369,13 @@ function tickRemotePlayer(deps: RemotesDeps, lastTintOf: Map<string, string>,
   // any visible foe: HUD marker, team tint, ski dust - the cloak only
   // blanks him once the shimmer window closes.
   const sv0 = performance.now();
-  if (!applyStatusVisuals(deps.world.localTeam, { hud: deps.lazyHud(), removeBar: (id): void => { deps.lazyHealthBarSystem().removeBar(id); } }, playerId, remotePlayer, playerState.status ?? 0, playerState.team) && remotePlayer.ghostT <= 0) {return;}
+  const visible = applyStatusVisuals(deps.world.localTeam, { hud: deps.lazyHud(), removeBar: (id): void => { deps.lazyHealthBarSystem().removeBar(id); } }, playerId, remotePlayer, playerState.status ?? 0, playerState.team);
+  fxJobSample('rStatusVis', performance.now() - sv0);
+  if (!visible && remotePlayer.ghostT <= 0) {return;}
+  const tc0 = performance.now();
   applyTeamTint(deps.world.localTeam, lastTintOf, playerId, remotePlayer, playerState.team);
   tickRemoteCosmetics(deps, playerId, remotePlayer, playerState);
-  fxJobSample('rVisuals', performance.now() - sv0);
+  fxJobSample('rCosmetics', performance.now() - tc0);
 }
 
 /** CTF flag diamonds - projected every frame like player indicators.
