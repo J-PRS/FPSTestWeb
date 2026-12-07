@@ -192,6 +192,7 @@ export function maybeWarmShaders(deps: GameLoopDeps, st: LoopState): void {
   // after it. Cached materials dedupe across configs naturally.
   warmCombatFx(deps, st);
   pendingHeavy.n += 1;
+  performance.mark('load:warmCompileStart');
   Promise.resolve(deps.rendererSetup.warmup()).finally((): void => {
     // The bake models live in a DETACHED scratch scene renderer.compile
     // never scans - without this pass their variants stay uncompiled and
@@ -211,7 +212,9 @@ export function maybeWarmShaders(deps: GameLoopDeps, st: LoopState): void {
       obj.traverse((c): void => { (c as THREE.Mesh).castShadow = true; });
       try { deps.sceneSetup.scene.add(obj); } catch { /* bake-only */ }
     }
+    performance.mark('load:warmCompileDone');
     validateWarmPrograms(deps);
+    performance.mark('load:warmValidateDone');
     for (const obj of parked) {try { deps.sceneSetup.scene.remove(obj); } catch { /* bake-only */ }}
     if (st.warmScratch) {
       try { deps.rendererSetup.renderer.compile(st.warmScratch, deps.camera, deps.sceneSetup.scene); }
