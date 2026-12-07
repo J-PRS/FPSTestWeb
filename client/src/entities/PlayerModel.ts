@@ -149,6 +149,11 @@ function prefetchAtlas(variant: string): Promise<THREE.BufferGeometry | null> {
 // flag and every later instance binds the same finished objects - the
 // O(clips x tracks x frames) surgery stops scaling with spawns. Clips are
 // immutable at runtime, so sharing across mixers is safe.
+// Per-stage CPU sums across every instance load - read via
+// window.__pipeCpu() to attribute the per-spawn cost honestly.
+const pipeCpu = { skeleton: 0, vertexize: 0, skinned: 0, atlas: 0, tail: 0, instances: 0 };
+(globalThis as Record<string, unknown>).__pipeCpu = (): string => JSON.stringify(pipeCpu);
+
 const variantClipsCache = new Map<string, THREE.AnimationClip[]>();
 function variantClips(variant: string, raw: THREE.AnimationClip[], renameRoot: boolean): THREE.AnimationClip[] {
   let out = variantClipsCache.get(variant);
@@ -560,23 +565,34 @@ export class PlayerModel {
    *  part merges. Time-sliced between stages - the model is invisible until
    *  finishLoad, so intermediate states never render. */
   private async processBodyGeometry(gltf: { scene: THREE.Group; animations: THREE.AnimationClip[] }): Promise<void> {
+    // CPU-time attribution per stage - the wall-clock phase marks smear
+    // across time-sliced interleaving, these sums measure the work itself.
+    const t0 = performance.now();
     await yieldFrame();
     this.consolidateMultiMaterialParts();
     this.shareDrivenSkeleton(gltf.animations);
     this.unifySkeletons();
     performance.mark(`load:setup:skeleton:${this.variant}`);
+    const tSkel = performance.now();
     await yieldFrame();
     this.vertexizeBody();
     performance.mark(`load:setup:vertexize:${this.variant}`);
+    const tVert = performance.now();
     await yieldFrame();
     this.mergeSkinnedParts();
     performance.mark(`load:setup:skinned:${this.variant}`);
+    const tSkin = performance.now();
     await yieldFrame();
     this.mergeAtlasParts(gltf.animations);
     performance.mark(`load:setup:atlas:${this.variant}`);
+    const tAtlas = performance.now();
     await yieldFrame();
     if (ATLAS_BLACK) {this.blackenAtlas();}
     this.computeDistalBones();
+    const tEnd = performance.now();
+    pipeCpu.skeleton += tSkel - t0; pipeCpu.vertexize += tVert - tSkel;
+    pipeCpu.skinned += tSkin - tVert; pipeCpu.atlas += tAtlas - tSkin;
+    pipeCpu.tail += tEnd - tAtlas; pipeCpu.instances += 1;
     // Model may finish loading while a far-LOD swap is already armed -
     // the freshly captured skinnedMeshes need the swap applied now.
     if (this.lodCtl.lod === 1) {this.lodCtl.apply();}
