@@ -312,6 +312,7 @@ function wireHitSelf(ctx: NetCtx, shooterId: string, damage: number, health: num
     return;
   }
   player.health = health;
+  lastSelfHitAt = Date.now();
   // Point the damage arc at the shooter's last known position
   deps.lazyHud().showDamage(deps.world.remotePlayers.get(shooterId)?.pos ?? null, damage);
   sfx.playerHurt();
@@ -533,6 +534,8 @@ function makeShotRejectedHandler(ctx: NetCtx, networkManager: NetCtx['networkMan
   };
 }
 
+let lastSelfHitAt = 0;
+
 /** Hit feedback, knockback, reconciliation, kills - the damage wire. */
 function wirePlayerCombat(ctx: NetCtx): void {
   const { deps, networkManager, nm } = ctx;
@@ -557,7 +560,12 @@ function wirePlayerCombat(ctx: NetCtx): void {
     // The heal/regen channel should only ever raise hp - a drop means
     // some server-side resync is quietly writing health through the
     // wrong door, which is exactly the 'damage came from nowhere' tell.
-    if (!player.isDead && health < player.health - 0.5) {
+    // Reorder carve-out: a self-hit within the last half second already
+    // explains any drop - hits and echoes ride different lanes, so a
+    // post-damage echo routinely overtakes the hit that caused it. Both
+    // set health absolutely, so the reorder self-corrects; warning on it
+    // is pure noise. Only an UNEXPLAINED drop is the real canary.
+    if (!player.isDead && health < player.health - 0.5 && Date.now() - lastSelfHitAt > 500) {
       logger.warn(`yourHealth dropped hp ${player.health} -> ${health}`);
     }
     if (!player.isDead) {player.health = health;}
