@@ -145,3 +145,14 @@ dominant client perf defect by measurement; remaining items are grind, not myste
 ## Addendum 3 - windowed perf attribution (live prod measurement)
 
 The fxJob spikes row never reset its maxes - one-time boot events fossilized as fake recurring costs (fixed, deployed). Honest windowed data over 5min of live combat: no big criminal remains. render+gpu dominate steady frame cost; vfx spikes 2.6-4.5ms are the consistent second offender; remotes/mixer aggregation occasionally pushes worst frames to 17-18ms (one dropped frame at 60Hz). Remaining levers ranked: (1) vfx runtime internals - pure cost, (2) render/gpu cost - quality tradeoffs (JP's call), (3) distant-mixer rate already LOD'd.
+
+## Addendum 4 - boot time-to-playable profile (prod, real hardware)
+
+Direct room join, cache bypassed: veil release (playable) at ~7.8s. Timeline: heightmap 0.5s, veil probed 0.9s, loop first frame 1.2s, terrain warm 2.2s, player model loaded 2.3s, **shaderWarm 2.3s → 6.7s (4.4s - over half the boot)**, veil dropped 6.9s, released 7.8s.
+
+The 4.4s is serial first-draw pipeline validation of ~130 programs (~34ms each on ANGLE/D3D). compileAsync was already replaced by the pin sweep for correctness (colorspace variants), so the cost is inherent serial validation - BUT two structural wins exist:
+
+1. **Overlap the dead 2.3s**: the pre-warm phase is network/asset waits with an idle CPU/GPU. Non-model warm content (weapons, explosions, damage numbers - all procedural) could validate from t≈0.5s in parallel with the waits. Only rig validation needs the models. Potential: boot ~7.8s → ~5.5s. Split validateWarmPrograms into phase A (procedural, early) + phase B (rigs, post-load). Regression risk on the most carefully-tuned system - wants a focused window with the progdiff harness as the gate.
+2. **Program-count reduction**: 130 programs is the multiplier. Quarks batch variants, per-weapon shells, per-class rigs - each dedupe cuts boot linearly.
+
+For the Chromebook/mirror crowd (P3 distribution) this number is probably 15-30s - the audit names first-load weight as the retention decider. This is now the top measured retention lever in the client.
