@@ -202,7 +202,7 @@ function prefetchTemplate(variant: string): Promise<boolean> {
       // positions/rotates this.model directly, and the baked fit transforms
       // must live on that same node or they double-compose.
       root.removeFromParent();
-      g.scene.traverse((o): void => {
+      root.traverse((o): void => {
         const mesh = o as THREE.Mesh;
         if (!mesh.isMesh) {return;}
         const geo = mesh.geometry as THREE.BufferGeometry;
