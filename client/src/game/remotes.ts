@@ -314,7 +314,9 @@ function tickRemotePlayer(deps: RemotesDeps, lastTintOf: Map<string, string>,
   const nm = deps.lazyNetworkManager();
   if (playerId === nm.getLocalPlayerId()) {return;}
 
+  const en0 = performance.now();
   const remotePlayer = deps.world.remotePlayers.ensure(playerId, playerState);
+  fxJobSample('rEnsure', performance.now() - en0);
   if (!remotePlayer) {return;}
 
   // Entity liveness mirrors roster truth every frame - the kill/respawn
@@ -341,7 +343,9 @@ function tickRemotePlayer(deps: RemotesDeps, lastTintOf: Map<string, string>,
 
   // tick() drives interpolation + dead reckoning and internally advances
   // the AnimationMixer - a second model.update here would 2x animations.
+  const tk0 = performance.now();
   remotePlayer.tick(dt, deps.lazyCamera().position);
+  fxJobSample('rTick', performance.now() - tk0);
   // Same grounded heuristic the ski dust uses - wire has no onGround bit.
   // It feeds the scoreboard's asw column, so a ~5Hz cache is plenty:
   // 32 unconditional height samples/frame was ~2.3% of a throttled CPU.
