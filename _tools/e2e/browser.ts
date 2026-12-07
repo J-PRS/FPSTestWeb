@@ -75,6 +75,11 @@ export async function launchClient(clientUrl: string, opts: LaunchOpts = {}): Pr
     args: (process.env.E2E_GPU || headed)
       ? [
           `--use-angle=${process.env.E2E_ANGLE ?? 'default'}`,
+          // Headless Chrome defaults to SwiftShader unless the GPU is
+          // explicitly enabled and unblocklisted - without these two
+          // every "E2E_GPU" run was software-rendered (measured: the
+          // RTX 3070 Ti only appears with them).
+          '--enable-gpu', '--ignore-gpu-blocklist',
           '--mute-audio', '--no-sandbox', '--start-maximized',
           // Headed Chrome background-throttles rAF/timers - the game
           // boots off rAF, so an occluded window can stall the whole
