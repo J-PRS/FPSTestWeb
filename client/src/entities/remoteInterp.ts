@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { leadCandidacy, leadSlewStep } from './leadMath.js';
 import { GRAVITY } from '../core/config.js';
-import { MOVEMENT_CONFIG } from '../../../shared/movement.js';
+import { ENERGY, MOVEMENT_CONFIG } from '../../../shared/movement.js';
 import { classCapsule, classMass } from '../../../shared/botClasses.js';
 import { hmChord } from '../../../shared/heightfield.js';
 import { getHeightfield } from '../world/heightmap.js';
@@ -50,6 +50,9 @@ const _frozenWire = new THREE.Vector3();
 const _sampledRot = { yaw: 0, pitch: 0 };
 // Snapshot pool copies field-by-field, so a shared zero is a safe arg.
 const _ZERO_VEL = { x: 0, y: 0, z: 0 };
+// Continuous-burn ceiling of the jet tank (60 at 15/s = 4s) - past this
+// much wire silence a still-climbing ghost is always fiction.
+const JET_BURN_MS = ENERGY.max / ENERGY.jetDrain * 1000;
 
 export class RemoteInterp {
   // Snapshot buffer + adaptive interp delay - the pure netcode half lives
@@ -953,7 +956,10 @@ export class RemoteInterp {
     // carry no WASD bits, so velocity is the honest input proxy; the
     // forward-cap dropout keeps it under jetMaxFwdAccel like the real
     // sim). Without it a jetting remote visibly falls during a gap.
-    if (this.h.wireJet === true && this.h.staleHidden !== true) {
+    // Fuel binds the guess: the tank is 60 at 15/s drain, so a held jet
+    // burns dry in 4s no matter what - past that much wire silence a
+    // still-climbing render is always fiction, and falling is honest.
+    if (this.h.wireJet === true && this.h.staleHidden !== true && Date.now() - this.lastUpdateTime < JET_BURN_MS) {
       const im = dt / classMass(this.h.armorClass);
       this.simulatedVelocity.y += MOVEMENT_CONFIG.jetForceUp * im;
       const hv = Math.hypot(this.simulatedVelocity.x, this.simulatedVelocity.z);

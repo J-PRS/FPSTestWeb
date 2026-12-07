@@ -109,6 +109,18 @@ describe('remoteInterp simStep - dead-reckoning correction math', (): void => {
   });
 });
 
+
+  it('jet thrust dies past the fuel-burn ceiling of silence', (): void => {
+    const dry = mkRi();
+    (dry as any).h.wireJet = true;
+    (dry as any).lastUpdateTime = Date.now() - 5000; // 5s silent > 4s tank
+    step(dry, 0.1);
+    const idle = mkRi();
+    (idle as any).lastUpdateTime = Date.now() - 5000;
+    step(idle, 0.1);
+    expect(vel(dry).y).toBeCloseTo(vel(idle).y, 6); // no thrust edge over a free body
+  });
+
 describe('remoteInterp simStep - uncertainty brake', (): void => {
   it('bleeds XZ cruise past ~600ms silence, leaves Y alone', (): void => {
     const ri = mkRi();
