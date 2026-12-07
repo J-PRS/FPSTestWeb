@@ -230,7 +230,7 @@ async function applyTerrainTex(deps: NetCtx['deps'], httpUrl: string, texPath: s
   }
 
   performance.mark('load:texFetchStart');
-  const tex = await new THREE.TextureLoader().loadAsync(`${httpUrl}/maps/${texPath}`);
+  const tex = await mapAsset(httpUrl, texPath, (u): Promise<THREE.Texture> => new THREE.TextureLoader().loadAsync(u));
   performance.mark('load:texFetchDone');
 
   tex.colorSpace = THREE.SRGBColorSpace;
@@ -245,7 +245,7 @@ async function applyTerrainTex(deps: NetCtx['deps'], httpUrl: string, texPath: s
 
     // Auto-detect the splat set beside the albedo - maps without mats.json
     // 404 once and keep the plain bake; no opt-in flag needed.
-    const mats = await loadMats(`${httpUrl}/maps/${texPath.slice(0, texPath.lastIndexOf('/'))}`);
+    const mats = await loadMats(`/maps/${texPath.slice(0, texPath.lastIndexOf('/'))}`);
 
     if (mats) {terrain.setMaterialBlend(mats.tiles, mats.alphaA, mats.alphaB, mats.tileMeters, mats.means);}
 
@@ -287,7 +287,8 @@ async function applySky(deps: NetCtx['deps'], httpUrl: string, skyDir: string | 
 
   // dropped in by hand without the converter.
 
-  const base = (f: string): string => `${httpUrl}/maps/${skyDir}/${f}`;
+  const base = (f: string): string => `/maps/${skyDir}/${f}`;
+  const srvBase = (f: string): string => `${httpUrl}/maps/${skyDir}/${f}`;
 
   try {
 
@@ -296,8 +297,10 @@ async function applySky(deps: NetCtx['deps'], httpUrl: string, skyDir: string | 
     const faces = await Promise.all(SKY_FACES.map(async (f, i): Promise<HTMLCanvasElement | HTMLImageElement> => {
 
       const img = await loader.loadAsync(`${base(f)}.webp`)
+        .catch((): Promise<HTMLImageElement> => loader.loadAsync(`${srvBase(f)}.webp`))
 
-        .catch((): Promise<HTMLImageElement> => loader.loadAsync(`${base(f)}.png`));
+        .catch((): Promise<HTMLImageElement> => loader.loadAsync(`${base(f)}.png`))
+        .catch((): Promise<HTMLImageElement> => loader.loadAsync(`${srvBase(f)}.png`));
 
       if (!SKY_VFLIP.has(SKY_FACES[i]!)) {return img;}
 
@@ -461,6 +464,16 @@ async function terrainSwapTask(req: TerrainSwapReq): Promise<void> {
 // 0ms). The answer is static per page load for asset purposes.
 const assetEndpoints = resolveServerEndpoints();
 
+// /maps/ assets live on the static host (full library, edge-cached) -
+// the game server only carries the subset its own rooms host, though a
+// self-hosted server CAN carry custom maps the static host never heard
+// of. Static first, server fallback: every loader validates inherently
+// (the SPA fallback's 200 HTML fails image/bin/glb decoding), so a
+// missing static file never silently applies.
+async function mapAsset<T>(httpUrl: string, path: string, load: (url: string) => Promise<T>): Promise<T> {
+  try { return await load(`/maps/${path}`); } catch { return await load(`${httpUrl}/maps/${path}`); }
+}
+
 function applyScaleKeys(deps: NetCtx['deps'], mult: number, wscale: number, terrainPreset?: number): void {
   setHeightScale(mult);
   setWorldScale(wscale);
@@ -476,7 +489,7 @@ async function swapBinIfNeeded(deps: NetCtx['deps'], httpUrl: string, file: stri
   const fieldKey = `${file}@${mult}`;
   if (fieldKey === fieldLoaded) {return false;}
   if (file) {
-    await loadHeightfieldBin(`${httpUrl}/maps/${file}`);
+    await mapAsset(httpUrl, file, (u): Promise<void> => loadHeightfieldBin(u));
   } else {
     await loadHeightfieldBin(BOOT_HEIGHTMAP);
   }
@@ -1189,7 +1202,12 @@ async function loadMats(dirUrl: string): Promise<{
 
   }));
 
+  // flipY=false: the shader indexes tile rows in raw UV space (layers 0-3
+  // at v[0,0.5)) - the default canvas flip swapped the rows, so layer
+  // weights sampled the atlas's undrawn black half and the luminance
+  // modulation multiplied the albedo to near-black near the camera.
   const tilesTex = new THREE.CanvasTexture(atlas);
+  tilesTex.flipY = false;
 
   tilesTex.colorSpace = THREE.SRGBColorSpace;
 
@@ -1501,7 +1519,7 @@ async function fetchGlb(httpUrl: string, file: string): Promise<THREE.Group | nu
 
   if (!p) {
 
-    p = loadGlbOrMain(glbLoader, `${httpUrl}/maps/t2/dif/${name}`)
+    p = mapAsset(httpUrl, `t2/dif/${name}`, (u) => loadGlbOrMain(glbLoader, u))
 
       .then((g): THREE.Group<THREE.Object3DEventMap> => g.scene)
 
@@ -1925,7 +1943,7 @@ export async function bootPrimeTerrain(httpUrl: string, map: MapSnapshot): Promi
 
   setHeightScale(map.heightScale ?? 1);
 
-  await loadHeightfieldBin(`${httpUrl}/maps/${map.terrain}`);
+  await mapAsset(httpUrl, map.terrain, (u): Promise<void> => loadHeightfieldBin(u));
 
   fieldLoaded = `${map.terrain}@${map.heightScale ?? 1}`;
 
