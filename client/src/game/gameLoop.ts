@@ -207,6 +207,7 @@ export interface LoopState {
    *  changes so late-loading rigs still get a parallel compile pass
    *  instead of hitching their first visible frame. */
   rewarmT?: number;
+  pinSweepN?: number;
   lastRemoteCount?: number;
   /** Bake-scene models held until the shader compile pass - disposing
    *  them early left player-material variants uncompiled at veil drop. */

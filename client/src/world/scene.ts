@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { initBlastLightPool } from '../effects/explosionLayers.js';
 
 import {
   FOG_COLOR,
@@ -152,6 +153,10 @@ export function createScene(): SceneSetup {
     sun.position.copy(atmosphericSky.getSunPosition()).add(sun.target.position);
   }
 
+  // Blast-light pool must exist before ANY content draws: adding its lights
+  // later is a light-count transition that invalidates every lit program -
+  // pre-pool compiles waste and recompile lazily, potentially post-veil.
+  initBlastLightPool(scene);
   return {
     scene,
     atmosphericSky,

@@ -84,6 +84,18 @@ for (const i of newIdx.slice(0, 25)) {
   console.log(`  + ${post.names[i]} | ${key.slice(0, 90)}`);
   console.log(`      owners: ${owners.slice(0, 4).join(' ; ')}`);
 }
+// Compile-and-release programs never survive to the net-new diff, so dump
+// the ENTIRE attribution table: every program the watcher saw compile all
+// window, with the owners caught same-frame. This is what names the batch.
+const allAttr = Object.entries(attr);
+console.log(`attribution table: ${allAttr.length} programs compiled in window`);
+const sigCount = new Map<string, number>();
+for (const [, owners] of allAttr) {
+  for (const o of owners) {sigCount.set(o, (sigCount.get(o) ?? 0) + 1);}
+}
+for (const [sig, n] of [...sigCount.entries()].sort((a, b): number => b[1] - a[1]).slice(0, 18)) {
+  console.log(`  x${n} ${sig.slice(0, 130)}`);
+}
 // Full-key diff for depth programs: the variant dimension separating pre-veil
 // depth keys from post-veil ones names exactly what validation fails to cover.
 const preDepth = snap.keys.map((k, i): string => `${snap.names[i]}:${k}`).filter((s): boolean => s.includes(':depth,'));

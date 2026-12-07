@@ -26,8 +26,14 @@ function rewarmTick(deps: GameLoopDeps, st: LoopState): void {
   // alive, so their programs churn compile-release through the whole first
   // fight. Dedupe makes already-pinned materials near-free; the traversal is
   // a fraction of a millisecond and the window self-closes.
-  if ((st.pinSweepN ?? 0) < 600) {
-    st.pinSweepN = (st.pinSweepN ?? 0) + 1;
+  // Permanent pin sweep: compile-release churn does not end at frame 600 -
+  // progdiff shows post-veil transients (blast/vfx materials created mid-match,
+  // dying seconds later) recompile in mega-batches because three.js releases a
+  // program when its last material disposes, and nothing post-veil was pinned.
+  // Every 5th frame catches anything alive long enough to draw. Cost is one
+  // scene traverse per 5 frames; benefit is programs compile once per session.
+  st.pinSweepN = (st.pinSweepN ?? 0) + 1;
+  if (st.pinSweepN % 5 === 0) {
     try { pinMaterials(deps.sceneSetup.scene as never); } catch { /* best-effort */ }
   }
   const rewarm = st.rewarmT ?? 0;
