@@ -57,6 +57,23 @@ export class CoolShotsPanel {
       recBtn.textContent = this.demoManager.isRecording ? 'STOP' : 'REC';
       recBtn.classList.toggle('on', this.demoManager.isRecording);
     });
+    // Arbitrary .demo files: the transport bar's Load needed playback
+    // already running to be reachable - this is the cold entry.
+    const loadInput = document.createElement('input');
+    loadInput.type = 'file';
+    loadInput.accept = '.demo';
+    loadInput.style.display = 'none';
+    loadInput.addEventListener('change', (): void => {
+      const f = loadInput.files?.[0];
+      if (f) {void this.demoManager.loadDemo(f).then((): void => {
+        // finishLoad parks at 0 with the bar hidden - show it or the
+        // cold-loaded clip plays with no way to pause/seek/stop.
+        this.demoManager.showUI();
+        this.demoManager.togglePlayPause();
+      });}
+      loadInput.value = '';
+    });
+    document.getElementById('cs-demo-load')?.addEventListener('click', (): void => loadInput.click());
     // autoDemo means recording is usually ALREADY live when the panel
     // opens - mirror the real state, don't default to REC.
     this.refreshVaultFoot();
