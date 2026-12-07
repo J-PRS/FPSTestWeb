@@ -216,6 +216,23 @@ lastFoldCount += 1;
     diagnosticsProvider = fn;
   }
 
+  // ?autodump=5 - agent self-play loop: snapshot the diagnostics rows into
+  // window.__lastDump every N seconds so browser automation reads full game
+  // state anytime (zero console noise, zero files). Off unless the param is
+  // in the URL - no cost for normal players.
+  if (typeof window !== 'undefined' && typeof location !== 'undefined') {
+    const m = /[?&]autodump=(\d+)/.exec(location.search);
+    if (m) {
+      const secs = Math.max(1, Number(m[1]) || 5);
+      setInterval((): void => {
+        try {
+          const rows = diagnosticsProvider ? diagnosticsProvider(false) : ['(no diagnostics provider yet)'];
+          (window as { __lastDump?: { at: number; rows: string[] } }).__lastDump = { at: Date.now(), rows };
+        } catch { /* diagnostics are best-effort */ }
+      }, secs * 1000);
+    }
+  }
+
   function buildHeader(verbose = true): string[] {
     const lines = [`=== DIAGNOSTICS @ ${tsLocal()} ===`];
     try {
