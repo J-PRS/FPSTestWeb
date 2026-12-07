@@ -198,6 +198,11 @@ export function maybeWarmShaders(deps: GameLoopDeps, st: LoopState): void {
     const parked = (st.warmModels ?? []).flatMap((m) => m.object3D ? [m.object3D] : []);
     for (const obj of parked) {
       obj.position.copy(deps.sceneSetup.sun.target.position);
+      // GLB bakes default castShadow=false; the live path sets it in
+      // prepareMesh. Without this the shadow pass skips the parked rigs
+      // entirely and depth+skinning compiles when the first real rig
+      // enters the shadow map mid-match (the 0.3s post-veil batch).
+      obj.traverse((c): void => { (c as THREE.Mesh).castShadow = true; });
       try { deps.sceneSetup.scene.add(obj); } catch { /* bake-only */ }
     }
     validateWarmPrograms(deps);
