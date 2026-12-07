@@ -1042,14 +1042,14 @@ function maybeWarmShaders(deps: GameLoopDeps, st: LoopState): void {
     // Shadow-depth validation: the scratch scene has no sun, so the
     // depth+skinning variant only ever compiled when the first real rig
     // entered the shadow map mid-match (the post-veil depth batch). Park
-    // the baked rigs on the warm pile (inside the shadow ortho box) for
-    // the validation render - its shadow pass validates the depth variant
-    // behind the veil.
+    // the baked rigs at the sun target - the shadow ortho box center,
+    // guaranteed inside the light frustum - so the validation render's
+    // shadow pass validates depth+skinning behind the veil.
     const parked: THREE.Object3D[] = [];
     for (const m of st.warmModels ?? []) {
       const obj = m.object3D;
       if (!obj) {continue;}
-      obj.position.copy(_prewarmPos);
+      obj.position.copy(deps.sceneSetup.sun.target.position);
       try { deps.sceneSetup.scene.add(obj); parked.push(obj); } catch { /* bake-only */ }
     }
     validateWarmPrograms(deps);

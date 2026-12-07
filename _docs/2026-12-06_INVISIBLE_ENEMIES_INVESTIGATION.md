@@ -143,3 +143,19 @@ terrain/creature/interior depth variants first entering the shadow pass.
 Next discriminator: log parked.length + sun angle in the harness, or widen
 the park placement into the light frustum by construction (place along the
 sun-target axis rather than the fixed pile).
+
+## 2026-12-07 addendum - measurement noise caveat + residual state
+
+Second iteration (park at sun target instead of pile - guarantees ortho box
+coverage): worst hitch 243ms vs 210 first try vs 313 baseline. Run-to-run
+variance is large enough that small-sample comparisons are noise - the
+"improvement" is unproven, not just partial. The depth batch compiles at
+0.2s post-veil in EVERY run regardless of rig parking, which weakens the
+rig-depth hypothesis itself: whatever compiles is either not the player
+rigs, or the validation render's shadow pass doesn't validate the variant
+live content uses (variant feature mismatch), or the shadow pass doesn't
+run in that render at all. The change is kept (harmless, theoretically
+sound, boot-only) but the painpoint is OPEN. The real unlock is object-level
+compile attribution - cacheKeys don't name their owning object; instrument
+renderer.info.programs diffs against scene-graph state or patch
+WebGLProgram to capture a creation stack behind a debug flag.
