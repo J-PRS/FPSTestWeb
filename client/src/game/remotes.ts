@@ -325,6 +325,7 @@ function tickRemotePlayer(deps: RemotesDeps, lastTintOf: Map<string, string>,
   // the silent invisible-bot desync the hash can't flag because the
   // roster agrees).
   if (playerState.isDead !== remotePlayer.isDead) {
+    const de0 = performance.now();
     if (playerState.isDead) {
       remotePlayer.playDeath();
       // Same hide+gib outcome as the kill wire - the isDead tick can beat
@@ -333,6 +334,7 @@ function tickRemotePlayer(deps: RemotesDeps, lastTintOf: Map<string, string>,
       gibRemoteBody(deps, remotePlayer, playerState.team);
     }
     else {remotePlayer.respawn(playerState.position);}
+    fxJobSample('rDeadEdge', performance.now() - de0);
   }
 
   // Staleness is server-declared (playerStale edge + roster field): a
@@ -357,14 +359,20 @@ function tickRemotePlayer(deps: RemotesDeps, lastTintOf: Map<string, string>,
   // Class rides every tick record because strict-tier role re-fits
   // (hof→heavy, capper→light) land mid-life on the server - the
   // silhouette must follow the sim's body, not the create-time class.
-  if (remotePlayer.armorClass !== playerState.armorClass) {remotePlayer.setClass(playerState.armorClass);}
+  if (remotePlayer.armorClass !== playerState.armorClass) {
+    const sc0 = performance.now();
+    remotePlayer.setClass(playerState.armorClass);
+    fxJobSample('rSetClass', performance.now() - sc0);
+  }
 
   // A decloak-revealed enemy (ghostT live from his own shot) reads like
   // any visible foe: HUD marker, team tint, ski dust - the cloak only
   // blanks him once the shimmer window closes.
+  const sv0 = performance.now();
   if (!applyStatusVisuals(deps.world.localTeam, { hud: deps.lazyHud(), removeBar: (id): void => { deps.lazyHealthBarSystem().removeBar(id); } }, playerId, remotePlayer, playerState.status ?? 0, playerState.team) && remotePlayer.ghostT <= 0) {return;}
   applyTeamTint(deps.world.localTeam, lastTintOf, playerId, remotePlayer, playerState.team);
   tickRemoteCosmetics(deps, playerId, remotePlayer, playerState);
+  fxJobSample('rVisuals', performance.now() - sv0);
 }
 
 /** CTF flag diamonds - projected every frame like player indicators.
