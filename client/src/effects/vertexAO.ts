@@ -2,6 +2,14 @@ import * as THREE from 'three';
 import { MeshBVH, acceleratedRaycast } from 'three-mesh-bvh';
 import { urlParams } from '../core/params.js';
 
+// Uncapped microtask-grade yield - setTimeout(0) clamps to 4ms after five
+// nested rounds, which would double the bake's wall time for no reason.
+const _yieldChan = new MessageChannel();
+const yieldNow = (): Promise<void> => new Promise<void>((r): void => {
+  _yieldChan.port1.onmessage = (): void => r();
+  _yieldChan.port2.postMessage(0);
+});
+
 // ?wearviz paints the mask channels instead of shading - R = edge-wear
 // mask, G = concave grime. Verifies bake coverage at a glance when the
 // effect itself is too subtle to judge.
@@ -672,7 +680,7 @@ const HEMI_DIRS: [number, number, number][] = ((): [number, number, number][] =>
   }
   return dirs;
 })();
-function bakeMesh(mesh: THREE.Mesh, occluder: THREE.Mesh, rayDist: number, grime = false, wearBoost = 0, sharpThreshold?: number): void {
+async function bakeMesh(mesh: THREE.Mesh, occluder: THREE.Mesh, rayDist: number, grime = false, wearBoost = 0, sharpThreshold?: number): Promise<void> {
   ensureNonIndexed(mesh); // before colors: attribute size must match
   const geo = mesh.geometry;
   const pos = geo.attributes.position as THREE.BufferAttribute;
@@ -682,7 +690,14 @@ function bakeMesh(mesh: THREE.Mesh, occluder: THREE.Mesh, rayDist: number, grime
   const colors = new Float32Array(count * 3).fill(1);
   const mm = mesh.matrixWorld;
 
+  // Time-sliced: each vertex is independent raycasts, so the loop can
+  // yield every ~6ms instead of freezing boot/early play in 100ms chunks.
+  let sliceStart = performance.now();
   for (let i = 0; i < count; i += 1) {
+    if ((i & 63) === 63 && performance.now() - sliceStart > 6) {
+      await yieldNow();
+      sliceStart = performance.now();
+    }
     _p.fromBufferAttribute(pos, i).applyMatrix4(mm);
     _n.fromBufferAttribute(nor, i).transformDirection(mm).normalize();
     // tangent frame for hemisphere jitter
@@ -940,7 +955,7 @@ function mergeGeometries(meshes: THREE.Mesh[]): THREE.BufferGeometry {
 
 /** Bake vertex AO into every mesh of a group. Call after the group's local
  *  transforms are final (add to a parent first or updateWorldMatrix). */
-export function bakeVertexAO(group: THREE.Group, opts: { grime?: boolean; wearBoost?: number; edgeAngle?: number } = {}): void {
+export async function bakeVertexAO(group: THREE.Group, opts: { grime?: boolean; wearBoost?: number; edgeAngle?: number } = {}): Promise<void> {
   group.updateWorldMatrix(true, true);
 
   // One merged occluder mesh so rays hit every part of the weapon.
@@ -972,7 +987,7 @@ export function bakeVertexAO(group: THREE.Group, opts: { grime?: boolean; wearBo
     if (baked.has(m.geometry)) {m.geometry = m.geometry.clone();}
     baked.add(m.geometry);
     m.geometry.userData.__unitScale = m.getWorldScale(_wN).x;
-    bakeMesh(m, occluder, rayDist, opts.grime, opts.wearBoost,
+    await bakeMesh(m, occluder, rayDist, opts.grime, opts.wearBoost,
       opts.edgeAngle === undefined ? undefined : 1 - Math.cos(opts.edgeAngle * Math.PI / 180));
     const mat = m.material as THREE.Material & { vertexColors?: boolean };
     if (mat) {

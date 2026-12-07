@@ -494,9 +494,11 @@ export class PlayerModel {
               pendingHeavy.n += 1;
               setTimeout((): void => {
                 performance.mark('load:aoBakeStart');
-                try { bakeVertexAO(gltf.scene as THREE.Group, { grime: true, wearBoost: 0.5, edgeAngle: 28 }); }
-                finally { pendingHeavy.n -= 1; res(); }
-                performance.mark('load:aoBakeDone');
+                void (async (): Promise<void> => {
+                  try { await bakeVertexAO(gltf.scene as THREE.Group, { grime: true, wearBoost: 0.5, edgeAngle: 28 }); }
+                  finally { pendingHeavy.n -= 1; res(); }
+                  performance.mark('load:aoBakeDone');
+                })();
               }, 0);
             }));
           }
@@ -761,7 +763,7 @@ export class PlayerModel {
     performance.mark(`load:setup:skinned:${this.variant}`);
     const tSkin = performance.now();
     await yieldFrame();
-    this.mergeAtlasParts(gltf.animations);
+    await this.mergeAtlasParts(gltf.animations);
     performance.mark(`load:setup:atlas:${this.variant}`);
     const tAtlas = performance.now();
     await yieldFrame();
@@ -945,7 +947,7 @@ export class PlayerModel {
    *  Guard: a part whose chain contains an ANIMATED node strictly
    *  between it and the anchor stays split - its transform isn't
    *  constant. */
-  private mergeAtlasParts(animations: THREE.AnimationClip[]): void {
+  private async mergeAtlasParts(animations: THREE.AnimationClip[]): Promise<void> {
     const parts = this.skinnedMeshes.filter((sm): boolean => (sm.material as THREE.Material).userData.atlasMat === true);
     // ?noatlas - debug bypass: keep per-part skinned draws to isolate
     // merge regressions (invisible-bodies class) without a revert.
@@ -960,7 +962,7 @@ export class PlayerModel {
     let merged = _atlasGeoCache.get(this.variant)?.clone();
     if (merged) {this.ownedBodyGeos.push(merged);} // the clone is ours; the cache original is not
     if (!merged) {
-      merged = this.bakeAtlasGeometry(parts, consumed, Ainv);
+      merged = await this.bakeAtlasGeometry(parts, consumed, Ainv);
       if (!merged) {return;}
     }
     const cached = _atlasGeoCache.get(this.variant)!;
@@ -1007,7 +1009,7 @@ export class PlayerModel {
    *  local bake of every consumed part, winding fix for mirrored parts,
    *  authColor/tintMask rebuild, the wear bake (pre-stash so the cached
    *  clone carries it), then stash. */
-  private bakeAtlasGeometry(parts: THREE.SkinnedMesh[], consumed: Set<THREE.SkinnedMesh>, Ainv: THREE.Matrix4): THREE.BufferGeometry | undefined {
+  private async bakeAtlasGeometry(parts: THREE.SkinnedMesh[], consumed: Set<THREE.SkinnedMesh>, Ainv: THREE.Matrix4): Promise<THREE.BufferGeometry | undefined> {
     const T = new THREE.Matrix4();
     const geos: THREE.BufferGeometry[] = [];
     const geosSrc: THREE.BufferGeometry[] = [];
@@ -1031,7 +1033,7 @@ export class PlayerModel {
     // Same wear bake the weapons get - run it HERE, pre-stash, so the
     // cached clone carries baked attrs and a second player of this
     // variant pays zero bake (was re-baking per model = seconds each).
-    if (!ATLAS_BLACK) {bakeBodyAO(merged, parts[0]!.material as THREE.Material, auth);}
+    if (!ATLAS_BLACK) {await bakeBodyAO(merged, parts[0]!.material as THREE.Material, auth);}
     const stashed = merged.clone();
     stashed.userData.authColor = auth; // clone()'s userData copy mangles Float32Arrays
     stashed.userData.tintMask = mask;

@@ -193,10 +193,10 @@ export function mirrorFlip(g: THREE.BufferGeometry): void {
  *  back toward authored color - full-strength AO paints joints/
  *  underlaps as void-black blotches on an organic body; the floor
  *  keeps crevice shading without glitch-read. */
-export function bakeBodyAO(merged: THREE.BufferGeometry, mat: THREE.Material, auth: Float32Array): void {
+export async function bakeBodyAO(merged: THREE.BufferGeometry, mat: THREE.Material, auth: Float32Array): Promise<void> {
   const bakeWrap = new THREE.Group();
   bakeWrap.add(new THREE.Mesh(merged, mat));
-  bakeVertexAO(bakeWrap, { grime: false, wearBoost: 0.2, edgeAngle: 28 });
+  await bakeVertexAO(bakeWrap, { grime: false, wearBoost: 0.2, edgeAngle: 28 });
   const col = merged.getAttribute('color') as THREE.BufferAttribute | undefined;
   if (!col) {return;}
   for (let i = 0; i < col.count * 3; i += 1) {

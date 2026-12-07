@@ -179,12 +179,12 @@ function show(wt: number): void {
 }
 
 
-function rebake(): void {
+async function rebake(): Promise<void> {
   for (const [, g] of vm.weapons) {
     if (bakedGroups.has(g)) {continue;} // vertex attrs can't be re-baked cleanly
     if (!aoOn) {continue;}
     g.visible = true;
-    bakeVertexAO(g);
+    await bakeVertexAO(g);
     g.visible = false;
     bakedGroups.add(g);
     applyTo(g);
@@ -223,7 +223,7 @@ const aoBtn = document.createElement('button');
 aoBtn.textContent = 'AO ON';
 const bakeBtn = document.createElement('button'); bakeBtn.textContent = 'BAKE NOW';
 aoBtn.addEventListener('click', (): void => { aoOn = !aoOn; aoBtn.textContent = aoOn ? 'AO ON' : 'AO OFF'; aoBtn.classList.toggle('on', aoOn); });
-bakeBtn.addEventListener('click', rebake);
+bakeBtn.addEventListener('click', (): void => { void rebake(); });
 panel.append(aoBtn, bakeBtn);
 if (aoOn) {aoBtn.classList.add('on');}
 
@@ -273,7 +273,7 @@ slider('cav floor', U.uCavityFloor, 0.2, 1);
 const qv = Number.parseInt(q.get('view') ?? '0');
 if (!Number.isNaN(qv)) {U.uView.value = qv;}
 
-rebake();
+void rebake();
 show(currentW);
 
 addEventListener('resize', (): void => {

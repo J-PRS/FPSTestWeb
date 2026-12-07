@@ -55,7 +55,7 @@ export class VmBaked {
     // can never pick up new geometry. Still bake AO: the dump pipeline
     // round-trips the procedural vertex colors into the GLB.
     if (urlParams.has('export')) {
-      for (const [wt, g] of this.h.weapons) {bakeVertexAO(g, { grime: GRIME_WEAPONS.has(wt), wearBoost: WEAR_BOOST.get(wt) });}
+      for (const [wt, g] of this.h.weapons) {await bakeVertexAO(g, { grime: GRIME_WEAPONS.has(wt), wearBoost: WEAR_BOOST.get(wt) });}
       return;
     }
     // Procedural is the default look - baked GLBs only load behind ?bake
@@ -79,7 +79,7 @@ export class VmBaked {
   private async loadWeaponBake(wt: number, g: THREE.Group, loader: GLTFLoader, texLoader: THREE.TextureLoader, bakeAll: boolean, done: Set<THREE.Group>): Promise<void> {
     await yieldFrame();
     if (!bakeAll && !ALWAYS_BAKE.has(wt)) {
-      bakeVertexAO(g, { grime: GRIME_WEAPONS.has(wt), wearBoost: WEAR_BOOST.get(wt) });
+      await bakeVertexAO(g, { grime: GRIME_WEAPONS.has(wt), wearBoost: WEAR_BOOST.get(wt) });
       return;
     }
     // Forced bakes: hide the procedural placeholder NOW so the async
