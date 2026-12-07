@@ -2,7 +2,7 @@
 // heightfield bins, baked terrain texture sets (t1/t2) and menu thumbs.
 // Dev-only artifacts (relief pngs, notes) stay out. Content-addressed
 // uploads make this a one-time cost - unchanged files never re-upload.
-import { cpSync, copyFileSync, mkdirSync, readdirSync } from 'fs';
+import { cpSync, copyFileSync, mkdirSync, readdirSync, statSync } from 'fs';
 import { join } from 'path';
 import { fileURLToPath } from 'url';
 
@@ -16,10 +16,13 @@ for (const f of readdirSync(src)) {
     n += 1;
   }
 }
-for (const dir of ['t1', 't2', 'thumbs']) {
+// Every subdirectory rides along (t1/t2 texture sets, thumbs, per-map
+// asset dirs like glacier/lagoon skies) - the library is the whole tree.
+for (const dir of readdirSync(src)) {
   try {
+    if (!statSync(join(src, dir)).isDirectory()) {continue;}
     cpSync(join(src, dir), join(dst, dir), { recursive: true });
     n += 1;
-  } catch { /* dir absent */ }
+  } catch { /* unreadable dir */ }
 }
 console.log(`copymaps: ${n} entries -> dist/maps`);
