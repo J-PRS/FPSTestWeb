@@ -19,11 +19,11 @@ import numpy as np
 from PIL import Image, ImageDraw, ImageFilter
 
 HERE = __file__.rsplit("\\", 1)[0].rsplit("/", 1)[0]
-SRC = HERE + "/icon_star_flat_backup.png"
+SRC = HERE + "/icon_star_old2_v2.png"   # beveled-ring art - the pipe shading rides the base image
 OUT = sys.argv[1] if len(sys.argv) > 1 else HERE + "/icon_star.png"
 
 # original generator params (icon.py) - the silhouette spec
-DISC = (26, 26, 26)
+DISC = (17, 18, 18)
 DISC_R = 196
 X_LEN, X_T = 290, 58
 STAR_OUT, STAR_IN = 170, 40
@@ -65,29 +65,48 @@ def main():
     a = np.asarray(base).astype(float)
     yy, xx = np.mgrid[0:S, 0:S]
     dist = np.sqrt((xx - cx) ** 2 + (yy - cy) ** 2)
-    in_disc = dist < DISC_R
-    for c, v in enumerate(DISC):
-        a[:, :, c][in_disc] = v
+    # reverse-core disc: darkest at the center behind the hot glyph,
+    # easing back to the rim tone so the ring seam stays invisible.
+    ramp_t = np.clip(dist / (DISC_R * 0.85), 0, 1) ** 0.8
+    CORE_DARK = np.array([3, 4, 4], dtype=float)
+    rim = np.array(DISC, dtype=float)
+    disc_col = CORE_DARK[None, None, :] * (1 - ramp_t[:, :, None]) + rim[None, None, :] * ramp_t[:, :, None]
+    # SDF antialiasing: dist IS the signed distance field of the disc
+    # circle - coverage is a linearstep over ~1.2px across the boundary
+    # instead of a binary step (the stair-stepped seam). Textbook SDF AA.
+    cover = np.clip((DISC_R - dist) / 1.2 + 0.5, 0, 1)[:, :, None]
+    a[:, :, :3] = a[:, :, :3] * (1 - cover) + disc_col * cover
     base = Image.fromarray(a.astype(np.uint8), "RGBA")
 
-    # --- ring bevel -------------------------------------------------------
-    arr = np.asarray(base).astype(float)
-    rgb = arr[:, :, :3]
-    # ring mask: blue-ish pixels in the annulus just outside the disc
-    ring = (dist >= DISC_R) & (dist < 255) & (arr[:, :, 2] > arr[:, :, 0] + 30) & (arr[:, :, 3] > 0)
-    # inner-edge brightness: strong at the disc boundary, gone by mid-ring
-    inner_k = np.clip(1 - (dist - DISC_R) / 46, 0, 1) ** 1.6 * ring
-    norm0 = np.maximum(dist, 1)
-    rim_dir = np.clip((-(xx - cx) - (yy - cy)) / norm0 * 0.5 + 0.55, 0, 1.05)
-    rgb[:] = np.clip(rgb + (inner_k * rim_dir)[:, :, None] * np.array([64, 96, 128]), 0, 255)
-    # directional light: lit top-left, shaded bottom-right (classic emboss)
-    norm = np.maximum(dist, 1)
-    dirn = (-(xx - cx) - (yy - cy)) / norm      # +1 at top-left, -1 bottom-right
-    dk = ring * dirn * 0.5
-    lit = np.clip(dk, 0, 1) * 0.22
-    shade = np.clip(-dk, 0, 1) * 0.28
-    rgb[:] = np.clip(rgb * (1 + lit[:, :, None]) * (1 - shade[:, :, None]), 0, 255)
-    base = Image.fromarray(np.dstack([rgb, arr[:, :, 3]]).astype(np.uint8), "RGBA")
+    # (ring bevel lives in the base art now - v2 carries the torus shading)
+
+    # --- long-shadow surgery --------------------------------------------------
+    # The flat-design diagonal shadow contradicts the dimensional ring. Lift
+    # shadowed teal back to the base tone, then lay a soft diffuse contact
+    # shadow down-right - consistent with the ring's top-left light.
+    arr2 = np.asarray(base).astype(float)
+    yy2, xx2 = np.mgrid[0:S, 0:S]
+    dist2 = np.sqrt((xx2 - cx) ** 2 + (yy2 - cy) ** 2)
+    teal = (dist2 >= 250) & (arr2[:, :, 1] > arr2[:, :, 0] + 30) & (arr2[:, :, 1] > arr2[:, :, 2] + 15) & (arr2[:, :, 3] > 0)
+    # base teal = the BRIGHT end of the teal distribution (unshadowed field)
+    if teal.any():
+        lum = arr2[:, :, :3][teal].sum(-1)
+        base_teal = arr2[:, :, :3][teal][lum > np.percentile(lum, 80)].mean(0)
+        # background IS flat teal - snap every teal pixel to the base tone
+        # instead of partially lifting the shadow (residue reads as mud)
+        for c in range(3):
+            arr2[:, :, c][teal] = base_teal[c]
+        base = Image.fromarray(arr2.astype(np.uint8), "RGBA")
+        arr2 = np.asarray(base).astype(float)
+        # soft contact shadow: ring silhouette shifted down-right, blurred hard
+        ring_mask = ((dist2 < 256) & (arr2[:, :, 3] > 0)).astype(float) * 255
+        rm_img = Image.fromarray(ring_mask.astype(np.uint8))
+        sh = rm_img.transform((S, S), Image.AFFINE, (1, 0, -7, 0, 1, -9)).filter(ImageFilter.GaussianBlur(12))
+        sha = np.asarray(sh).astype(float) / 255 * 0.42
+        only_bg = (dist2 >= 250)[:, :, None]
+        arr3 = np.asarray(base).astype(float)
+        arr3[:, :, :3] = arr3[:, :, :3] * (1 - sha[:, :, None] * only_bg)
+        base = Image.fromarray(arr3.astype(np.uint8), "RGBA")
 
     # --- glyph, supersampled ----------------------------------------------
     big = S * SS

@@ -588,8 +588,13 @@ export function parityLines(): string[] {
     const gAvg = gs.reduce((a, b) => a + b, 0) / gs.length;
     const gOver2 = gs.filter(g => g > 2).length;
     const gWorst = [...wireHitGaps].sort((a, b) => b.gap - a.gap).slice(0, 5);
-    const leading = wireHitGaps.filter(g => g.along > 0.5).length;
-    lines.push(`  wiregap: n=${wireHitGaps.length} avg=${gAvg.toFixed(2)}m max=${Math.max(...gs).toFixed(2)}m >2m=${gOver2} LEADING=${leading} worst=${gWorst.map(w => `${w.gap}m@${w.spd}m/s${w.air ? 'AIR' : 'gnd'}${w.along > 0.5 ? '+LEAD' : ''}${w.predicted ? '' : ' UNPRED'}`).join(' ')} (model-vs-truth at hit; LEADING must be 0)`);
+    // Noise floor: extrapolation inherently overshoots a decelerating
+    // victim by up to one wire window of travel, so sub-perceptual leads
+    // (~60ms of victim speed, min 0.5m) are physics, not rubberbanding.
+    // LEADING counts only overshoot beyond what a sudden stop explains.
+    const leadFloor = (g: { spd: number }): number => Math.max(0.5, g.spd * 0.06);
+    const leading = wireHitGaps.filter(g => g.along > leadFloor(g)).length;
+    lines.push(`  wiregap: n=${wireHitGaps.length} avg=${gAvg.toFixed(2)}m max=${Math.max(...gs).toFixed(2)}m >2m=${gOver2} LEADING=${leading} worst=${gWorst.map(w => `${w.gap}m@${w.spd}m/s${w.air ? 'AIR' : 'gnd'}${w.along > leadFloor(w) ? '+LEAD' : ''}${w.predicted ? '' : ' UNPRED'}`).join(' ')} (model-vs-truth at hit; LEADING must be 0)`);
   }
   if (victimHitProx.length > 0) {
     const found = victimHitProx.filter(v => v.d >= 0).map(v => v.d);

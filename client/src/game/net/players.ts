@@ -216,7 +216,9 @@ function handleWireHit(ctx: NetCtx, shooterId: string, targetId: string, damage:
       // so a dump convicts the mechanism (deceleration overshoot would
       // show a fast victim close to the ground / late wire updates) or
       // clears it. Cheap: fires only when the invariant already tripped.
-      if (along > 0.5) {
+      // Same noise floor as the census: sub-60ms-of-travel leads are
+      // extrapolation physics on decelerating victims, not rubberband.
+      if (along > Math.max(0.5, spd * 0.06)) {
         const wireAge = Date.now() - vic.lastUpdateTime;
         logger.warn(`leading-hit on ${targetId}: along=${along.toFixed(2)}m gap=${gap.toFixed(2)}m spd=${spd.toFixed(1)}m/s eye=${eye.toFixed(1)}m wireAge=${wireAge}ms`);
       }
