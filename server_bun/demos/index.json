@@ -294,6 +294,13 @@
     "fileSize": 117188
   },
   {
+    "filename": "clip_2026-12-07T00-31-00_3.9s.demo",
+    "projectileLifetime": 3.944344997406006,
+    "timestamp": 1796603460423,
+    "description": "Combo x2 (best 3.94s air, 16.3s clip)",
+    "fileSize": 322447
+  },
+  {
     "filename": "clip_2026-10-04T09-45-54_3.9s.demo",
     "projectileLifetime": 3.942153215408325,
     "timestamp": 1791107154939,
@@ -553,6 +560,13 @@
     "fileSize": 182730
   },
   {
+    "filename": "clip_2026-12-07T00-33-07_3.3s.demo",
+    "projectileLifetime": 3.2914750576019287,
+    "timestamp": 1796603587524,
+    "description": "Combo x2 (best 3.29s air, 15.0s clip)",
+    "fileSize": 284379
+  },
+  {
     "filename": "clip_2026-10-04T07-50-24_3.3s.demo",
     "projectileLifetime": 3.289525032043457,
     "timestamp": 1791100224342,
@@ -684,19 +698,5 @@
     "timestamp": 1791520419191,
     "description": "Best shot (3.12s air, 13.1s clip)",
     "fileSize": 254499
-  },
-  {
-    "filename": "clip_2026-07-20T17-33-29_3.1s.demo",
-    "projectileLifetime": 3.1166000366210938,
-    "timestamp": 1784568809101,
-    "description": "Cool shot (3.12s air, 13.1s clip)",
-    "fileSize": 59894
-  },
-  {
-    "filename": "clip_2026-12-05T14-55-18_3.1s.demo",
-    "projectileLifetime": 3.109684944152832,
-    "timestamp": 1796484549784,
-    "description": "Combo x2 (best 3.11s air, 13.1s clip)",
-    "fileSize": 250870
   }
 ]
