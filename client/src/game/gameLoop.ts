@@ -939,11 +939,11 @@ function kickModelWarm(st: LoopState): void {
   st.warmScratch = scratch;
   for (const v of ['scout', 'brawler', 'brute'] as const) {
     const m = new PlayerModel(scratch, v);
-    // Dispose AFTER the shader warm: the models must still exist in the
-    // scratch scene when the compile pass runs or their physical-material
-    // program variants never compile behind the veil - exactly the
-    // post-veil +8prog physical hitches the program attribution caught.
-    m.load({ veil: false }).then((): void => { st.warmModels = [...(st.warmModels ?? []), m]; }).catch((): void => undefined);
+    // Gated load (no veil:false) is deliberate: ungated loads amortize
+    // behind gameplay and never hold pendingHeavy, so validation fired
+    // before the rigs existed and depth+skinning compiled live when the
+    // first brute entered view mid-match (prog attribution).
+    m.load().then((): void => { st.warmModels = [...(st.warmModels ?? []), m]; }).catch((): void => undefined);
   }
 }
 
