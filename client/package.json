@@ -5,7 +5,7 @@
   "scripts": {
     "dev": "vite",
     "dev:noreload": "vite --mode noreload",
-    "build": "vite build",
+    "build": "vite build && node copymaps.mjs",
     "preview": "vite preview",
     "test": "vitest run",
     "check": "node ../utils/_rootcheck.mjs && tsc --noEmit -p tsconfig.json && oxlint src && vitest run",

@@ -238,7 +238,7 @@ const challengeReady = serverEndpoints.then(ep => fetchChallenge(ep.httpUrl)).ca
 /** SOLO tab's ?map= pick, resolved client-side before init's heightmap
  *  step - module scope because connectPhase consumes it after init's
  *  locals are gone. */
-let soloSpec: { spec: MapSpec; map: MapSnapshot } | null = null;
+let soloSpec: { spec: MapSpec; map: MapSnapshot; base: string } | null = null;
 // Mobile door: a coarse-pointer boot with no explicit ?mode/?map or
 // room/p2p link opens straight into the Ballroom ball range instead of
 // the persisted mode pick - the arcade door for touch devices.
@@ -742,16 +742,27 @@ async function initDemo(): Promise<void> {
 /** SOLO map pick: fetch maps/<name>.json off the static route and resolve
  *  it locally - the same spec the server would load for a hosted room.
  *  Returns null on any miss; the boot falls back to the default field. */
-async function loadSoloSpec(name: string): Promise<{ spec: MapSpec; map: MapSnapshot } | null> {
+async function loadSoloSpec(name: string): Promise<{ spec: MapSpec; map: MapSnapshot; base: string } | null> {
   if (!/^[\w-]{1,32}$/.test(name)) {return null;}
   try {
+    // Static host first: it carries the full map library while the
+    // game server only syncs the handful its own rooms host - solo
+    // picks outside that subset 404'd into the fallback desert.
     const { httpUrl } = await serverEndpoints;
-    const res = await fetch(`${httpUrl}/maps/${name}.json`, { cache: 'no-cache' });
-    if (!res.ok) {return null;}
-    const spec = resolveMapSpec(parseMapSpecJson(await res.text()));
-    // The wire sends the resolved spec's world fields verbatim - a solo
-    // boot applies the same subset (spawns/bases feed TeamBots instead).
-    return { spec, map: spec };
+    // Static host first, game server as fallback - but the static host's
+    // SPA fallback answers missing files with 200 HTML, so res.ok proves
+    // nothing: only a spec that parses counts as a hit.
+    for (const base of ['', httpUrl]) {
+      try {
+        const res = await fetch(`${base}/maps/${name}.json`, { cache: 'no-cache' });
+        if (!res.ok) {continue;}
+        const spec = resolveMapSpec(parseMapSpecJson(await res.text()));
+        // The wire sends the resolved spec's world fields verbatim - a solo
+        // boot applies the same subset (spawns/bases feed TeamBots instead).
+        return { spec, map: spec, base };
+      } catch { /* next base */ }
+    }
+    return null;
   } catch { return null; }
 }
 
@@ -901,8 +912,8 @@ async function primeBootTerrain(onlineBoot: boolean): Promise<{ httpUrl: string;
   // live, its terrain loads as the boot field and the default map is
   // never resident - no default-field flash on F5.
   const bootSaved = onlineBoot ? await probeBootMap() : null;
-  const soloPrimed = soloSpec?.map && (await serverEndpoints).httpUrl
-    ? await bootPrimeTerrain((await serverEndpoints).httpUrl, soloSpec.map).catch((): boolean => false)
+  const soloPrimed = soloSpec?.map
+    ? await bootPrimeTerrain(soloSpec.base, soloSpec.map).catch((): boolean => false)
     : false;
   // Fresh-join terrain prime: ?room=X learns its map from the public
   // /rooms lobby list - the heightfield fetch then rides the dial
