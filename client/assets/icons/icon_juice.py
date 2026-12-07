@@ -116,9 +116,12 @@ def main():
     yyg, xxg = np.mgrid[0:S, 0:S]
     distg = np.sqrt((xxg - cx) ** 2 + (yyg - cy) ** 2)
     ring_g = (distg >= DISC_R) & (distg < 255) & (arr_g[:, :, 3] > 0)
-    band = np.clip(1 - (distg - DISC_R) / 22, 0, 1) ** 1.7 * ring_g
+    # reaches across the inner-facing slope of the bevel, not just the wall:
+    # the slope faces the centered source, so light falls off with the
+    # surface curving away toward the crown - long tail, soft knee
+    band = np.clip(1 - (distg - DISC_R) / 40, 0, 1) ** 2.2 * ring_g
     gleam = np.array([225, 246, 255], dtype=float)
-    arr_g[:, :, :3] = np.clip(arr_g[:, :, :3] + band[:, :, None] * gleam * 0.38, 0, 255)
+    arr_g[:, :, :3] = np.clip(arr_g[:, :, :3] + band[:, :, None] * gleam * 0.34, 0, 255)
     base = Image.fromarray(arr_g.astype(np.uint8), "RGBA")
 
     # --- glyph, supersampled ----------------------------------------------
