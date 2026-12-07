@@ -1,4 +1,5 @@
 import { CONFIG } from './config.ts';
+import { SERVER_BUILD } from './version.ts';
 import { GameServer } from './GameServer.ts';
 import { logger } from './logger.ts';
 import type { WebSocketData } from './types.ts';
@@ -471,7 +472,7 @@ if (CONFIG.tlsCertPath || CONFIG.tlsKeyPath) {
 // Boot banner bypasses the log level - a server that prints nothing looks
 // dead. It's once-per-process, so it can never add to the chatter floor.
 // oxlint-disable-next-line no-console
-console.log(`\x1b[32m\x1b[1mFPS Bun Server started port=${CONFIG.port} tick=${CONFIG.tickRate} maxPlayers=${CONFIG.maxPlayers} respawnMs=${CONFIG.respawnDelayMs}\x1b[0m`);
+console.log(`\x1b[32m\x1b[1mFPS Bun Server started build=${SERVER_BUILD} port=${CONFIG.port} tick=${CONFIG.tickRate} maxPlayers=${CONFIG.maxPlayers} respawnMs=${CONFIG.respawnDelayMs}\x1b[0m`);
 // oxlint-disable-next-line no-console
 console.log(`\x1b[32mWebSocket: ws://localhost:${CONFIG.port}/ws`);
 // oxlint-disable-next-line no-console
