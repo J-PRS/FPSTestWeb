@@ -1,3 +1,4 @@
+import * as THREE from 'three';
 import { ChildLogger } from '../core/Logger.js';
 
 const STABLE_FRAME_SECONDS = 0.035;
@@ -202,4 +203,16 @@ export function pinMaterials(root: { traverse(cb: (o: never) => void): void }): 
       mat.dispose = (): void => undefined;
     }
   });
+}
+
+let _validRT: THREE.WebGLRenderTarget | null = null;
+/** Validation renders must target an HDR buffer, not the screen: three.js
+ *  keys programs on toneMapping+outputEncoding only when rendering to the
+ *  null target, and the live pipeline renders through the composer's
+ *  HalfFloat target - direct-to-screen validation compiled variants the
+ *  game never uses while the gameplay variants still hitched post-veil. */
+export function renderValidation(renderer: THREE.WebGLRenderer, scene: THREE.Scene, cam: THREE.Camera): void {
+  _validRT ??= new THREE.WebGLRenderTarget(64, 64, { type: THREE.HalfFloatType });
+  renderer.setRenderTarget(_validRT);
+  try { renderer.render(scene, cam); } finally { renderer.setRenderTarget(null); }
 }

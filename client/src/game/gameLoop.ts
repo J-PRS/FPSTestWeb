@@ -65,7 +65,7 @@ import { isBotId } from '../../../shared/botNames.js';
 import { nanScanTick, nanScanBindProbe } from '../core/nanScan.js';
 import { Logger } from '../core/Logger.js';
 import type { PlayerSheep } from './playerSheep.js';
-import { BootWarmup, pendingHeavy, pinMaterials } from './bootWarmup.js';
+import { BootWarmup, pendingHeavy, pinMaterials, renderValidation } from './bootWarmup.js';
 import { warmRig } from '../entities/rigPool.js';
 import { PlayerModel } from '../entities/PlayerModel.js';
 
@@ -994,7 +994,7 @@ function validateWarmPrograms(deps: GameLoopDeps): void {
     warmCam.position.set(_prewarmPos.x, _prewarmPos.y + 4, _prewarmPos.z + 14);
     warmCam.lookAt(_prewarmPos.x, _prewarmPos.y, _prewarmPos.z);
     const warmBeam = spawnWarmTransients(deps.sceneSetup.scene, warmCam, _prewarmPos);
-    r.render(deps.sceneSetup.scene, warmCam);
+    renderValidation(r, deps.sceneSetup.scene, warmCam);
     // Pin validated materials: three.js releases a program on last material
     // dispose - unpinned warms recompile live (the zero-net-diff churn).
     try { pinMaterials(deps.sceneSetup.scene as never); } catch { /* best-effort */ }
@@ -1064,7 +1064,7 @@ function maybeWarmShaders(deps: GameLoopDeps, st: LoopState): void {
         const scratchCam = new THREE.PerspectiveCamera(70, 1, 0.1, 200);
         scratchCam.position.set(0, 1.6, 5);
         scratchCam.lookAt(0, 1, 0);
-        deps.rendererSetup.renderer.render(st.warmScratch as unknown as THREE.Scene, scratchCam);
+        renderValidation(deps.rendererSetup.renderer, st.warmScratch as unknown as THREE.Scene, scratchCam);
         // Rig materials pin here - dispose below would recompile the first brute.
         try { pinMaterials(st.warmScratch as never); } catch { /* best-effort */ }
       } catch { /* scratch validation stays lazy */ }
