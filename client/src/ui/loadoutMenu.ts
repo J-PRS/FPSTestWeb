@@ -138,6 +138,7 @@ function buildRows(bar: HTMLElement, deps: LoadoutDeps, mkDropFn: MkDrop): BarUi
   // --- WEAPONS: one numbered cell per slot. No group head - every cell
   // is already captioned, the banner just ate vertical space. ---
   const weaponCells = mkGroup('WEAPONS', false);
+  weaponCells.classList.add('lo-slots');
   ui.weaponBox = weaponCells;
   // Filter by armorClass - the tier the menu edits (a banked class swap
   // edits that tier's kit, so its legal picks must show). lazyPlayer can

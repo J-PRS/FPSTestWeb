@@ -802,6 +802,7 @@ input[type=number] { -moz-appearance: textfield; appearance: textfield; }
     max-width: 100%; margin: 12px auto;
   }
   #loadout-bar .lo-cells { flex-wrap: wrap; }
+  #loadout-bar .lo-cells.lo-slots { display: grid; grid-template-columns: 1fr 1fr; }
   #loadout-bar .lo-cells.lo-grid2, #loadout-bar .lo-cells.lo-grid3 { grid-template-columns: 1fr; }
   #keys-modal .keys-box { width: 96vw; }
 }
