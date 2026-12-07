@@ -402,7 +402,7 @@ body.menu-open #frag-msg { display: none !important; }
    groups: ARMOR tiles (whole pick visible), WEAPONS slots, KIT strip - 
    a loadout read, not a form column. */
 #loadout-bar {
-  position: absolute; left: calc((100vw - var(--menu-side-w, 400px) + 400px) / 2); bottom: 26px;
+  position: absolute; left: 50%; bottom: 26px;
   transform: translateX(-50%);
   /* One group per row - the old row-wrap flowed kit rows together and
      let the wrap point scatter them across the sheet. */
@@ -776,19 +776,22 @@ input[type=number] { -moz-appearance: textfield; appearance: textfield; }
 /* Mid-width dead zone: two 400px drawers + the up-to-900px loadout sheet
    can't coexist below ~1400px. The recordings feed is the expendable
    panel - it hides first; the settings drawer shrinks at ~1100px. */
-@media (min-width: 821px) and (max-width: 1400px) {
+/* Narrow-desktop zone compensation: below ~1560px a screen-centered sheet
+   underlaps the right drawer (clips HEAVY tab / slot-4 chip), so center on
+   the free zone left of the drawer instead. Above that width the bar is
+   screen-centered - wide screens pay no shift for a collision that cannot
+   happen. Phones (<821px) use the stacked flow layout, immune either way. */
+@media (min-width: 1101px) and (max-width: 1400px) {
+  #loadout-bar { left: calc((100vw - var(--menu-side-w, 400px)) / 2); }
+}
+@media (min-width: 1101px) and (max-width: 1400px) {
   #cool-shots-panel { display: none; }
 }
 @media (min-width: 821px) and (max-width: 1100px) {
   :root { --menu-side-w: 300px; }
   #menu-side { padding: 18px 12px; }
 }
-@media (max-width: 820px) {
-  .feed-rail { right: 8px; gap: 8px; }
-  .feed-btn { width: 40px; height: 40px; font-size: 0.9rem; }
-  .feed-meta { left: 10px; right: 64px; bottom: 26px; max-width: none; }
-  .feed-hint { display: none; }
-
+@media (max-width: 1100px) {
   /* Menu on a phone: the absolute side drawers (280px + 400px) overlap
      the whole viewport. Stack everything into one scroll column instead - 
      resume button first (flex order), then loadout, settings, shots. */
@@ -798,13 +801,22 @@ input[type=number] { -moz-appearance: textfield; appearance: textfield; }
     position: relative; inset: auto; top: auto; right: auto; bottom: auto; left: auto;
     width: 100%; border: none;
   }
-  #menu-side { border-top: 1px solid rgb(var(--ui-white-rgb) / 0.07); }
+  #menu-side { border-top: 1px solid rgb(var(--ui-white-rgb) / 0.07); order: 2; }
+  #cool-shots-panel { order: 3; }
   #loadout-bar {
     position: relative; left: auto; bottom: auto; transform: none;
-    max-width: 100%; margin: 12px auto;
+    max-width: 100%; margin: 12px auto; order: 1;
   }
   #loadout-bar .lo-cells { flex-wrap: wrap; }
   #loadout-bar .lo-cells.lo-slots { display: grid; grid-template-columns: 1fr 1fr; }
   #loadout-bar .lo-cells.lo-grid2, #loadout-bar .lo-cells.lo-grid3 { grid-template-columns: 1fr; }
   #keys-modal .keys-box { width: 96vw; }
+}
+
+@media (max-width: 820px) {
+  .feed-rail { right: 8px; gap: 8px; }
+  .feed-btn { width: 40px; height: 40px; font-size: 0.9rem; }
+  .feed-meta { left: 10px; right: 64px; bottom: 26px; max-width: none; }
+  .feed-hint { display: none; }
+
 }
