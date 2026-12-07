@@ -314,19 +314,41 @@ function packLodMin(src: Uint8ClampedArray): void {
 }
 
 /** One separable min-pool pass: horiz pools R-field texels into a flat
- *  scratch row, vert pools scratch back into the `outChan` RGBA lane. */
-function poolMinAxis(inp: Uint8ClampedArray | Uint8Array, inChan: number, out: Uint8ClampedArray | Uint8Array, outChan: number, r: number, horiz: boolean): void {
-  const N = hmSize;
-  for (let z = 0; z < N; z += 1) {
-    const row = z * N;
-    for (let x = 0; x < N; x += 1) {
+ *  scratch row, vert pools scratch back into the `outChan` RGBA lane.
+ *  Sliding-window minimum via a monotonic deque: O(N) per line instead of
+ *  O(N*r), bit-identical to the naive window scan. The field wraps, so the
+ *  line is extended by r on each side before pooling. */
+export function poolMinAxis(inp: Uint8ClampedArray | Uint8Array, inChan: number, out: Uint8ClampedArray | Uint8Array, outChan: number, r: number, horiz: boolean, n = hmSize): void {
+  const N = n;
+  if (N <= 0) {return;}
+  const win = 2 * r + 1;
+  const line = new Uint8Array(N);
+  const pooled = new Uint8Array(N);
+  const ext = new Uint8Array(N + 2 * r);
+  const dq = new Int32Array(N + 2 * r);
+  for (let o = 0; o < N; o += 1) {
+    // Gather one ring: a texture row for horizontal, a column for vertical.
+    for (let k = 0; k < N; k += 1) {
+      line[k] = horiz ? (inp[(o * N + k) * 4 + inChan] as number) : (inp[k * N + o] as number);
+    }
+    if (win >= N) {
       let m = 255;
-      for (let d = -r; d <= r; d += 1) {
-        const i = horiz ? row + ((x + d) % N + N) % N : (((z + d) % N + N) % N) * N + x;
-        const v = inp[horiz ? i * 4 + inChan : i]!;
-        if (v < m) {m = v;}
+      for (let k = 0; k < N; k += 1) { if (line[k]! < m) { m = line[k]!; } }
+      pooled.fill(m);
+    } else {
+      for (let i = 0; i < N + 2 * r; i += 1) { ext[i] = line[((i - r) % N + N) % N]!; }
+      let head = 0, tail = 0;
+      for (let i = 0; i < ext.length; i += 1) {
+        while (tail > head && ext[dq[tail - 1]!]! >= ext[i]!) { tail -= 1; }
+        dq[tail++] = i;
+        while (dq[head]! <= i - win) { head += 1; }
+        const k = i - 2 * r;
+        if (k >= 0) { pooled[k] = ext[dq[head]!]!; }
       }
-      out[horiz ? row + x : (row + x) * 4 + outChan] = m;
+    }
+    // Scatter back into the same lane/stride the naive pass used.
+    for (let k = 0; k < N; k += 1) {
+      if (horiz) { out[o * N + k] = pooled[k]!; } else { out[(k * N + o) * 4 + outChan] = pooled[k]!; }
     }
   }
 }
