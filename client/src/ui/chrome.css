@@ -402,7 +402,7 @@ body.menu-open #frag-msg { display: none !important; }
    groups: ARMOR tiles (whole pick visible), WEAPONS slots, KIT strip - 
    a loadout read, not a form column. */
 #loadout-bar {
-  position: absolute; left: calc((100vw - var(--menu-side-w, 400px)) / 2); bottom: 26px;
+  position: absolute; left: calc((100vw - var(--menu-side-w, 400px) + 400px) / 2); bottom: 26px;
   transform: translateX(-50%);
   /* One group per row - the old row-wrap flowed kit rows together and
      let the wrap point scatter them across the sheet. */
@@ -415,7 +415,7 @@ body.menu-open #frag-msg { display: none !important; }
      cells) collapse to just the live controls instead of a 900px bar
      holding two cells. */
   width: fit-content;
-  max-width: min(calc(100vw - var(--menu-side-w, 400px) - 24px), 900px);
+  max-width: min(calc(100vw - var(--menu-side-w, 400px) - 400px - 24px), 900px);
   background: var(--ui-bg-sheet);
   border: 1px solid rgb(var(--ui-white-rgb) / 0.10);
   border-radius: var(--ui-r-lg);
