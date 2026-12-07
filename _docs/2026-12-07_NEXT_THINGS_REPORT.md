@@ -103,3 +103,28 @@ The explicitly queued next upheaval item: extend the shared-sim mirror pattern (
 6. Deployable-settle mirror (dedicated window)
 
 Items 1-3 are autonomous-safe and queued in memory with exact implementation details. Items 4-5 need one round/one paste from JP. Item 6 needs a dedicated session.
+
+## Addendum 2026-12-07 06:30 — compile storm measured endgame
+
+Shipped since the report (10839f94, live): blast-light pool (kills the add/remove
+light-count recompile engine — every lit material recompiled twice per blast before),
+weapon-catalog warm, blast-light pool test, progmedian harness (3-run medians —
+single runs are noise, veil coverage itself varies 96-127).
+
+Median verdict: one stable ~930ms frame at first combat, +45 programs in a single
+frame. Mechanism fully named: three.quarks bakes behavior-node parameters into
+generated shader code, so each distinct effect spec compiles a distinct program,
+and first combat draws dozens of kinds simultaneously. Pinned scene materials
+can't reach quarks' internal system materials; freelist pooling means the
+compile cost is per-kind-first-use, recurring as systems starve-reap.
+
+Fix paths in preference order (next painpoint, focused pass):
+1. Warm combat kinds behind the veil by spawning real weapon-impact vfx at the
+   pile — fragile: kinds are parameter-quantized, near-misses miss. Needs a
+   spec-canonicalization pass first (round combat impact specs to few buckets)
+   to be reliable — which itself reduces kind count, a partial win alone.
+2. Pin quarks system materials at creation in vfxRuntime — kills re-churn after
+   starve-reap, doesn't touch first-compile.
+3. compileAsync-style spreading — no single mega-hitch, same total work.
+4. Upstream-ish: behavior params as uniforms instead of baked literals — kills
+   the class, real library surgery.
