@@ -243,7 +243,7 @@ export class Room {
     const stale = h.get('shot.frameStale') ?? 0;
     let refuse = h.get('shot.bodyRefuse') ?? 0;
     for (const [k, v] of h) {if (k.startsWith('aoeRefuse.')) {refuse += v;}}
-    const paid = (h.get('shot.paintedConnect') ?? 0) + (h.get('shot.arcTubeConnect') ?? 0);
+    const paid = (h.get('shot.paintedConnect') ?? 0) + (h.get('shot.aoePay') ?? 0);
     if (this.players.getHumanCount() > 0 && (stale > 0 || (refuse >= 5 && paid === 0))) {
       logger.warn(`health watchdog ${this.name}: frameStale=${stale} refuses=${refuse} paid=${paid} in 15s window - hit registration degrading, capture /admin/diag`);
     }

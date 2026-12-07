@@ -438,6 +438,8 @@ export class BlastRunner {
     // never deals damage to them in team rooms.
     if (this.h.friendly(ctx.shooterId, targetId)) {return;}
     const result = this.h.playerManager.applyDamage(targetId, damage);
+    const hh = this.h.deps.health;
+    if (hh) {hh.set('shot.aoePay', (hh.get('shot.aoePay') ?? 0) + 1);}
     this.h.applyHit(ctx.shooterId, targetId, damage, result, { label: `Player ${ctx.label} hit`, extra: { dist: Number(dist.toFixed(2)) }, weapon: ctx.weapon, shotId: ctx.shotId, air: ctx.air, gd });
     // WYSIWYG top-up ledger: a painted-direct report typically lands
     // ~90ms after the shell already popped as splash - the entry lets
