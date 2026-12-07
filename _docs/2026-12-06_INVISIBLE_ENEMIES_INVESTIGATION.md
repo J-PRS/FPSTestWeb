@@ -173,3 +173,14 @@ unidentified ShaderMaterials - the object-level attribution unlock stands.
 Next bisect steps cheap: fire-one-of-each-weapon underground during validation
 (structural warm extension), or harness variants with weapons individually
 pin-disabled to name the worst contributor families.
+
+## 2026-12-07 static confirmation - the unwarmed firing-transient families
+
+grep confirms ZERO warm coverage for: lightningBeam.ts, beamBuild.ts,
+swingTrails.ts, ballTrails.ts, muzzle flash (glowTexture.ts getMuzzleFlashTexture)
+- the exact effect families that instantiate on first shots, matching the
++17 basic batch timing. Fix-pass shopping list: instantiate one of each at
+the warm pile during warmCombatFx, each needs its constructor signature
+research (per-frame beams need a spawn+update+dispose cycle, not just a
+build). Projectile-attached ribbons ARE already warmed (v.ribbons in
+warmProjs) - standalone trail families are not.
