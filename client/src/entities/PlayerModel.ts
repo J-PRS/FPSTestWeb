@@ -154,6 +154,18 @@ function prefetchAtlas(variant: string): Promise<THREE.BufferGeometry | null> {
 const pipeCpu = { skeleton: 0, vertexize: 0, skinned: 0, atlas: 0, tail: 0, instances: 0 };
 (globalThis as Record<string, unknown>).__pipeCpu = (): string => JSON.stringify(pipeCpu);
 
+// Processed-body templates: the geometry pipeline output is variant-
+// deterministic, so the first instance of a variant stashes a pristine
+// clone of its finished model and every later instance clones THAT -
+// skipping consolidate/vertexize/merge/atlas entirely (~580ms CPU per
+// spawn measured). Materials in the stash are deep-copied once so the
+// live instance's flash/tint mutations can never leak into later clones;
+// each adopt re-clones them per instance through mats.prep as usual.
+// Geometry stays shared across clones (SkeletonUtils.clone semantics) -
+// the merge output buffers exist once per variant per session.
+interface ProcessedTemplate { scene: THREE.Group; modelScale: number; feetOffsetY: number; lodGeoBuckets: number[][] | null }
+const processedTemplates = new Map<string, ProcessedTemplate>();
+
 const variantClipsCache = new Map<string, THREE.AnimationClip[]>();
 function variantClips(variant: string, raw: THREE.AnimationClip[], renameRoot: boolean): THREE.AnimationClip[] {
   let out = variantClipsCache.get(variant);
@@ -400,8 +412,14 @@ export class PlayerModel {
             }));
           }
           // Pool first - a warmed clone is free; a live SkeletonUtils.clone
-          // on this frame was the w:player join spike.
-          const scene = takeRig(this.variant, gltf.scene) ?? (SkeletonUtils.clone(gltf.scene) as THREE.Group);
+          // on this frame was the w:player join spike. When a processed
+          // template exists the pool's raw clones are useless anyway -
+          // clone the template and skip the whole geometry pipeline.
+          const tmpl = processedTemplates.get(this.variant);
+          const noTemplate = typeof globalThis.location?.search === 'string' && globalThis.location.search.includes('notemplate');
+          const scene = (tmpl && !noTemplate)
+            ? (SkeletonUtils.clone(tmpl.scene) as THREE.Group)
+            : takeRig(this.variant, gltf.scene) ?? (SkeletonUtils.clone(gltf.scene) as THREE.Group);
           performance.mark(`load:rigCloneDone:${this.variant}`);
           await atlasP; // bake file → _atlasGeoCache or null (live-bake fallback)
           const clips = gltf.animations.length > 0 ? gltf.animations : await classAnims(loader);
@@ -414,7 +432,9 @@ export class PlayerModel {
           // mutation on the flagged clips (was O(clips x tracks x frames)
           // per spawn, now once per variant per session).
           const renameRoot = gltf.animations.length === 0 && this.variant !== 'scout';
-          await this.onModelLoaded({ scene, animations: variantClips(this.variant, clips, renameRoot) }, mann, knight);
+          const animations = variantClips(this.variant, clips, renameRoot);
+          if (tmpl && !noTemplate) {await this.onTemplateClone({ scene, animations }, mann, knight, tmpl);}
+          else {await this.onModelLoaded({ scene, animations }, mann, knight);}
           performance.mark(`load:modelSetupDone:${this.variant}`);
           resolve();
           if (gunmetal) {this.rearmAfterBake(url);}
@@ -556,8 +576,73 @@ export class PlayerModel {
     // mannequin's state set AND the kevdev directionals; vexa bakes
     // kevdev locomotion under her native states.
     if ((RIG_MANIFEST[this.variant]?.sources.length ?? 0) > 0) {this.anim.retargetUAL();}
+    // First instance of a variant stashes a pristine clone of its finished
+    // body as the template - every later spawn clones it and skips the
+    // whole geometry pipeline (~580ms CPU per spawn measured). Materials
+    // are deep-copied so live flash/tint mutations never reach the stash;
+    // the copies are never rendered, they only feed ownMaterial cloning.
+    if (!processedTemplates.has(this.variant) && !this._disposed) {
+      const tclone = SkeletonUtils.clone(this.model!) as THREE.Group;
+      tclone.traverse((o): void => {
+        const mesh = o as THREE.Mesh;
+        if (!mesh.isMesh) {return;}
+        mesh.material = Array.isArray(mesh.material)
+          ? mesh.material.map((m): THREE.Material => m.clone())
+          : mesh.material.clone();
+      });
+      processedTemplates.set(this.variant, {
+        scene: tclone, modelScale: this.modelScale, feetOffsetY: this.feetOffsetY, lodGeoBuckets: this.lodGeoBuckets,
+      });
+    }
     // The time-sliced chain widened the leave-before-ready window - a
     // disposed model must never reach the scene.
+    if (!this._disposed) {this.finishLoad();}
+  }
+
+  /** Template-adopt path: the clone arrives with geometry merged, bounds
+   *  padded, materials pristine and scale/yaw baked - the whole
+   *  processBodyGeometry chain is already done. What remains per instance
+   *  is capture (bones, mesh lists, per-instance material clones) plus
+   *  the mixer/clip/gun tail every animated body needs. */
+  private async onTemplateClone(gltf: { scene: THREE.Group; animations: THREE.AnimationClip[] }, mann: boolean, knight: boolean, tmpl: ProcessedTemplate): Promise<void> {
+    this.model = gltf.scene;
+    this.modelScale = tmpl.modelScale;
+    this.feetOffsetY = tmpl.feetOffsetY;
+    this.lodGeoBuckets = tmpl.lodGeoBuckets;
+    this.model.traverse((child): void => {
+      if ((child as THREE.Bone).isBone) {this.captureBone(child);}
+      const mesh = child as THREE.Mesh;
+      if (!mesh.isMesh) {return;}
+      this.mats.prep(mesh, mann, this.mannRev);
+      if ((mesh as THREE.SkinnedMesh).isSkinnedMesh) {
+        const sk = mesh as THREE.SkinnedMesh;
+        this.skinnedMeshes.push(sk);
+        if ((sk.material as THREE.Material).userData?.atlasMat === true) {this.atlasParts.push(sk);}
+      }
+    });
+    // Rim/flash registration the merge/blacken steps did on first process:
+    // target the per-instance clones by their template-side names.
+    if (ATLAS_BLACK) {
+      const seen = new Set<THREE.Material>();
+      for (const sm of this.skinnedMeshes) {
+        const m = sm.material as THREE.Material;
+        if (seen.has(m) || (sm.name !== 'atlas-body' && m.name !== 'atlas-black')) {continue;}
+        seen.add(m);
+        this.mats.extraRim.push(m);
+        if (m instanceof THREE.MeshStandardMaterial) {this.mats.adopt(m);}
+      }
+    }
+    this.computeDistalBones();
+    const classBody = CLASS_BODY_SPEC[this.variant];
+    if (this.handBone || classBody?.gunLocal) {this.attachGun();}
+    await yieldFrame();
+    this.anim.attach(this.model);
+    for (const clip of gltf.animations) {this.anim.registerClip(clip, mann, knight, this.rootMotionNodes());}
+    if (CLASS_BODY_SPEC[this.variant]) {this.anim.alignHipYaw();}
+    this.pose.buildAimLayer(this.anim.mixer!, this.anim.animations, mann || Boolean(RIG_MANIFEST[this.variant]?.aimMask));
+    this.snapshotRestPose();
+    this.anim.markLoaded();
+    if ((RIG_MANIFEST[this.variant]?.sources.length ?? 0) > 0) {this.anim.retargetUAL();}
     if (!this._disposed) {this.finishLoad();}
   }
 
