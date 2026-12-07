@@ -986,17 +986,22 @@ function validateWarmPrograms(deps: GameLoopDeps): void {
       catch { /* variant stays unvalidated */ }
     }
     try { deps.damageNumberManager().spawn(_prewarmPos, 1, '#ffffff', deps.camera); } catch { /* stays lazy */ }
-    // Beam/swipe variants compile on first shots otherwise - fresh-spawned
-    // here. Swipes trace from the passed camera: it must be the warm cam or
-    // ribbons spawn outside the validation frustum.
+    // Beam/swipe variants compile on first shots otherwise. Swipes trace from
+    // the passed camera: must be the warm cam or ribbons miss the frustum.
     const r = deps.rendererSetup.renderer;
     const warmCam = new THREE.PerspectiveCamera(70, deps.camera.aspect || 1, 0.1, 200);
     warmCam.position.set(_prewarmPos.x, _prewarmPos.y + 4, _prewarmPos.z + 14);
     warmCam.lookAt(_prewarmPos.x, _prewarmPos.y, _prewarmPos.z);
     const warmBeam = spawnWarmTransients(deps.sceneSetup.scene, warmCam, _prewarmPos);
     renderValidation(r, deps.sceneSetup.scene, warmCam);
-    // Pin validated materials: three.js releases a program on last material
-    // dispose - unpinned warms recompile live (the zero-net-diff churn).
+    // Second pass aimed where the bake rigs park: validates their lit variants
+    // in the REAL light context (the scratch render has no lights - its keys
+    // diverge from live) and the shadow pass in the same render covers depth.
+    const sunT = deps.sceneSetup.sun.target.position;
+    warmCam.position.set(sunT.x + 4, sunT.y + 4, sunT.z + 14);
+    warmCam.lookAt(sunT);
+    renderValidation(r, deps.sceneSetup.scene, warmCam);
+    // Pin validated materials: programs release on last material dispose otherwise.
     try { pinMaterials(deps.sceneSetup.scene as never); } catch { /* best-effort */ }
     if (warmBeam) {try { warmBeam.dispose(); } catch { /* warm-only */ }}
   } catch { /* a validation-pass miss only means lazy hitches stay lazy */ }
