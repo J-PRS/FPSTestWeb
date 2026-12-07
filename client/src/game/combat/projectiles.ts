@@ -282,7 +282,7 @@ function catchRiders(list: Projectile[]): void {
 
 
 
-function primePlayerGhosts(deps: CombatCtx['deps'], remotePlayerPositions: Map<string, THREE.Vector3>, remotePlayerClasses: Map<string, string>, myTransitMs: number): number {
+export function primePlayerGhosts(deps: CombatCtx['deps'], remotePlayerPositions: Map<string, THREE.Vector3>, remotePlayerClasses: Map<string, string>, myTransitMs: number): number {
   let maxRenderDelayMs = 0;
   deps.world.remotePlayers.forEach((rp, playerId): void => {
     if (rp.isDead) {return;}
