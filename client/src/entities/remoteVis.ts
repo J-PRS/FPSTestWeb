@@ -91,3 +91,35 @@ export function tickGhostF(p: RemotePlayer, dt: number): void {
   p._model.setGhost(p.staleHidden || p.cloakGhost); // reveal expiring doesn't wash the stale/cloak shimmer
   if (p.cloakHidden || p.isDead) {p.model.setVisible(false);}
 }
+
+/** Level-triggered reassertion of every visual state the edge gates own.
+ *  The gates are edge-triggered on their flags and PlayerModel.setVisible
+ *  silently drops writes while the GLB is in flight - a write lost in the
+ *  load window leaves flag and visual diverged with no edge ever firing
+ *  again (the stuck-invisible class). finishModelLoad calls this so the
+ *  fresh model lands in the state the flags demand, whatever happened
+ *  mid-flight. */
+export function reassertVis(p: RemotePlayer): void {
+  if (playbackVisHide) {hideRemote(p); return;}
+  const revealed = p.cloakHidden && p.revealT > 0;
+  if (revealed && p.ghostT < p.revealT) {p.ghostT = p.revealT;}
+  p._model.setGhost(p.staleHidden || p.cloakGhost || revealed);
+  if (p.isDead) {p.model.setVisible(false); return;}
+  if (p.cloakHidden && !revealed) {hideRemote(p); return;}
+  p.model.setVisible(true);
+  if (p.frustumHidden) {
+    p.model.setSceneDetached(true);
+    p.auras.hide();
+    return;
+  }
+  p.model.setSceneDetached(false);
+  p.gizmo?.attach();
+  p.auras.show();
+}
+
+// Demo playback hides every live remote outright (they would ghost over
+// the replay) - a load completing mid-playback must land hidden too, or
+// finishModelLoad's reassert resurrects bodies inside the clip.
+let playbackVisHide = false;
+export function setPlaybackVisHide(v: boolean): void { playbackVisHide = v; }
+export function playbackVisSuppressed(): boolean { return playbackVisHide; }

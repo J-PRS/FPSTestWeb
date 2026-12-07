@@ -14,7 +14,7 @@ import { WeaponType, WEAPON_FIRE_INTERVAL_S } from '../../../shared/weapons.js';
 import { RemoteAuras } from './remoteAuras.js';
 import { RemoteAnim } from './remoteAnim.js';
 import { HeldCrown } from './heldCrown.js';
-import { hideRemote, showRemote, setStaleVis, setCloakVis, setCloakGhost, shootReveal, tickGhostF } from './remoteVis.js';
+import { hideRemote, showRemote, setStaleVis, setCloakVis, setCloakGhost, shootReveal, tickGhostF, reassertVis } from './remoteVis.js';
 import { getShadows } from './swarms.js';
 import { markProbe } from '../core/fxDiag.js';
 import { debugOverlaysOn } from '../ui/hud/indicators.js';
@@ -191,6 +191,7 @@ export class RemotePlayer {
       // Ghost flags may have landed while the GLB was still loading - reapply
       if (this.staleHidden || this.cloakGhost) {this._model.setGhost(true);}
       if (this._isDead) {this._model.setScale(this.corpse.scale);}
+      reassertVis(this);
       this.applyCrown();
   }
 

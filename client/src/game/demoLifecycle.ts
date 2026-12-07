@@ -5,7 +5,7 @@ import type { RemoteSample } from '../demo/DemoRecorder.js';
 import type { NetworkManager } from '../networking/NetworkManager.js';
 import { isBotId } from '../../../shared/botNames.js';
 import { applyStatusVisuals, applyTeamTint } from './remotes.js';
-import { hideRemote, showRemote } from '../entities/remoteVis.js';
+import { hideRemote, showRemote, setPlaybackVisHide } from '../entities/remoteVis.js';
 import { getShadows } from '../entities/swarms.js';
 import { WIRE_SPECIES } from './netCrawlers.js';
 import { FLAG_STAND_TOP } from '../structures/structures.js';
@@ -362,6 +362,7 @@ function disposeLiveEntities(d: DemoLifecycleCtx): void {
 function playbackStart(d: DemoLifecycleCtx, demoManager: DemoManager): void {
   // The replay is its own world - the live wire must not fight it
   d.world.playbackMode = true;
+  setPlaybackVisHide(true);
   // SECTION_ATMO: replay the recorded map look - without it a rimrock
   // clip rendered on caldera's map inherits the wrong haze/sky. Restored
   // to world.lastAtmo on stop.
@@ -409,6 +410,7 @@ function playbackStart(d: DemoLifecycleCtx, demoManager: DemoManager): void {
 
 function playbackStop(d: DemoLifecycleCtx, demoManager: DemoManager, onPlaybackStop: () => void): void {
   d.world.playbackMode = false;
+  setPlaybackVisHide(false);
   // Re-arm so the next replay re-applies its own weapon instead of
   // inheriting whatever the previous clip left selected.
   d.playbackWid = -1;
