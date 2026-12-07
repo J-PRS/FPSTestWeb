@@ -107,3 +107,22 @@ revealed/dead/frustum end states). The remaining unproven-cause caveat
 stands - this retires the CLASS structurally rather than convicting one
 sequence; if invisibles ever recur now, the cause is outside the gate-flag
 system entirely and visDigest will show a NEW signature.
+
+## 2026-12-07 - compile-storm attribution refresh (the secondary finding, measured fresh)
+
+_progdiff on GPU hardware (RTX 3070 Ti): post-veil hitches 313/261/105ms in
+the first second, attributed to +17/+9/+2 program batches. Batch fragments:
+many basic:onBeforeCompile variants, depth: variants, lambert variants -
+physicals already covered by the scratch-scene warm. Hypotheses ranked:
+(1) first-combat projectile/tracer/beam material variants (warmProjs covers
+some, evidence suggests not all - the batches land exactly when first shots
+fire); (2) depth+skinning shadow variants (warmRig clones never draw, and the
+pool is async-empty at validation time anyway); (3) basic-material feature
+combinations from simple world meshes (264 use sites - enumeration is
+whack-a-mole, prefer variant-driven warming or budget-chunked validation).
+Structural facts for the fix pass: validateWarmPrograms renders only the main
+scene; compileAsync does NOT validate (first-draw does, corrections 2026-12-05);
+the fix-loop is: change warm set, rerun E2E_GPU=1 bun _tools/e2e/_progdiff.ts,
+read the BootWarmup pacing line. Software-rendered browsers amplify the storm
+to minutes-scale (persistent chrome instance wedged 10+min joining full combat
+room; empty room 18s) - the E2E harness browser has real GPU.
