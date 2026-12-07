@@ -187,8 +187,21 @@ function prefetchTemplate(variant: string): Promise<boolean> {
   if (!p) {
     p = (async (): Promise<boolean> => {
       const g = await loadGlbOrMain(mkGltfLoader(), `/assets/models/templates/${variant}.glb`);
-      const meta = (g.scene.userData.__tmpl ?? {}) as { modelScale?: number; feetOffsetY?: number; lodGeoBuckets?: number[][] | null };
-      if (meta.modelScale === undefined) {return false;}
+      // The exported template root becomes a CHILD of the loader's wrapper
+      // scene - the metadata extras ride its userData, not the wrapper's.
+      let meta: { modelScale?: number; feetOffsetY?: number; lodGeoBuckets?: number[][] | null } = {};
+      let root: THREE.Object3D | undefined;
+      g.scene.traverse((o): void => {
+        if (meta.modelScale === undefined && o.userData.__tmpl) {
+          meta = o.userData.__tmpl as typeof meta;
+          root = o;
+        }
+      });
+      if (meta.modelScale === undefined || !root) {return false;}
+      // Seed the exported root itself, not the loader wrapper - the entity
+      // positions/rotates this.model directly, and the baked fit transforms
+      // must live on that same node or they double-compose.
+      root.removeFromParent();
       g.scene.traverse((o): void => {
         const mesh = o as THREE.Mesh;
         if (!mesh.isMesh) {return;}
@@ -205,7 +218,7 @@ function prefetchTemplate(variant: string): Promise<boolean> {
         if (tint) {geo.userData.tintMask = tint.array as Float32Array; geo.deleteAttribute('tint'); geo.deleteAttribute('_TINT');}
       });
       seedProcessedTemplate(variant, {
-        scene: g.scene as THREE.Group,
+        scene: root as THREE.Group,
         modelScale: meta.modelScale,
         feetOffsetY: meta.feetOffsetY ?? 0,
         lodGeoBuckets: meta.lodGeoBuckets ?? null,
