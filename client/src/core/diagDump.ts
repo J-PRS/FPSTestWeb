@@ -15,6 +15,7 @@ import { intelDiag } from '../game/intel.js';
 import { longestGaps } from '../effects/RibbonTrail.js';
 import { topChains, topSpans } from '../effects/trailBatch.js';
 import { depGaps } from '../effects/vfxRuntime.js';
+import { renderSpikes, vfxShellSpikes } from '../game/loopPerf.js';
 import { WeaponType } from '../../../shared/weapons.js';
 import type { RemotePlayerState } from '../networking/NetworkManager.js';
 import type { StateDebugContext } from './stateDebug.js';
@@ -153,6 +154,15 @@ function pushPerf(lines: string[]): void {
   const wPairs = Object.entries(rest).filter(([k]): boolean => k.startsWith('w:'));
   if (wPairs.length > 0) {
     lines.push(`  worst: ${wPairs.map(([k, v]): string => `${k.slice(2)}=${v}`).join(' ')}`);
+  }
+  // Render-stall ring: >25ms single-frame stalls with program/geometry/
+  // texture deltas - dProg>0 fingers shader compiles, flat counts mean
+  // driver/GC. The windowed 'worst' row resets; hitches can't hide here.
+  if (renderSpikes.length > 0) {
+    lines.push(`  renderStalls: ${renderSpikes.map((s): string => `${s['ms']}ms@+${s['dProg']}prog/${s['dGeo']}geo/${s['dTex']}tex@${s['at']}s`).join(' ')}`);
+  }
+  if (vfxShellSpikes.length > 0) {
+    lines.push(`  vfxShellStalls: ${vfxShellSpikes.map((s): string => `${s['span']}ms(inner${s['inner']})@${s['at']}s`).join(' ')}`);
   }
 }
 
