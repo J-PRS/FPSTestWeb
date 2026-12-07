@@ -564,18 +564,17 @@ export function parityLines(): string[] {
     lines.push(`  echoes: stamped=${parityProbes.echoesStamped} confirmed=${parityProbes.echoesConfirmed} voided=${parityProbes.echoesVoided ?? 0} pending=${dmgEchoes.length}`);
   }
   {
-    // The one-line verdict, computed from the proven counters rather
-    // than any single fragile one: voided echoes are painted hits the
-    // server never paid (must be 0); splice avg is shell reconstruction
-    // error (tight under ~2m); hit= is hit-confirmed shells' visual
-    // divergence from the scored contact. Cluster weapons confirm once
-    // per victim off one prediction, so raw confirm-vs-stamp ratios
-    // can't read health - these three can.
-    const vd = parityProbes.echoesVoided ?? 0;
+    // The one-line verdict. The true unpaid-painted measure is the
+    // dmg-echo MISS count: echoes that expired judgeable-yet-unconfirmed
+    // become parityMiss rows - echoesVoided is hygiene-only (session
+    // change, victim death, contract-less weapons, displacement noise),
+    // never an unpaid hit, so reading it here cried wolf. splice avg is
+    // shell reconstruction error (tight under ~2m).
+    const unpaid = counts.get('dmg-echo') ?? 0;
     const spN = parityProbes.bindSplices ?? 0;
     const spAvg = spN > 0 ? (parityProbes.bindSpliceSum ?? 0) / spN : 0;
-    const good = vd === 0 && spAvg < 2;
-    lines.push(`  hitvis: ${good ? 'GOOD' : 'CHECK'} voided=${vd} spliceAvg=${spAvg.toFixed(1)}m (GOOD = no painted hit unpaid + reconstruction tight)`);
+    const good = unpaid === 0 && spAvg < 2;
+    lines.push(`  hitvis: ${good ? 'GOOD' : 'CHECK'} unpaid=${unpaid} voidedHygiene=${parityProbes.echoesVoided ?? 0} spliceAvg=${spAvg.toFixed(1)}m (GOOD = no painted hit unpaid + reconstruction tight)`);
   }
   if (wysiwygHits.length > 0) {
     const edges = wysiwygHits.map(h => h.edge);
