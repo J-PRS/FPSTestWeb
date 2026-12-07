@@ -87,6 +87,7 @@ canvas { display: block; }
 #loadout-bar .lo-chip,
 #loadout-bar .lo-tile,
 #cool-shot-toggles .cs-toggle,
+#cs-demo-load,
 #cs-vault-zip,
 #cs-save-dir {
   background: var(--ui-tile-bg);
@@ -234,6 +235,7 @@ body.menu-open #frag-msg { display: none !important; }
 /* Shared tile hover - cs-toggle rides the same material. */
 #overlay .btn-row button:hover,
 #cool-shot-toggles .cs-toggle:hover,
+#cs-demo-load:hover,
 #cs-vault-zip:hover,
 #cs-save-dir:hover { background: rgb(var(--ui-white-rgb) / 0.14); color: #fff; }
 /* Two toggles per row - short labels only (ON/OFF state pairs). */
