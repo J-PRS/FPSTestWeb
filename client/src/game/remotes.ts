@@ -5,6 +5,7 @@ import type { ChildLogger } from '../core/Logger.js';
 import type { Terrain } from '../world/terrain.js';
 import type { Player } from '../entities/Player.js';
 import { RemotePlayer } from '../entities/RemotePlayer.js';
+import { fxJobSample } from './loopPerf.js';
 import { setFrustumVis } from '../entities/remoteVis.js';
 import type { EffectsManager } from '../effects/effects.js';
 import { emitLocomotionFx, isCarvingSki } from '../effects/locomotionFx.js';
@@ -845,15 +846,19 @@ export function createRemotes(deps: RemotesDeps): RemotesApi {
     }
 
     markerLive.clear();
+    const rt0 = performance.now();
     players.forEach((playerState, playerId): void => tickRemotePlayer(deps, lastTintOf, playerId, playerState, dt));
+    fxJobSample('remotes', performance.now() - rt0);
     // 10Hz ghost-epoch sampler - rendered/wire/ghost divergence audit.
     sampleRemoteGhosts(deps.world.remotePlayers.values());
     const hud = deps.lazyHud();
     const cam = deps.lazyCamera();
+    const mk0 = performance.now();
     tickOnScreen(deps, cam);
     tickLocalBots(deps, players, hud, cam, dt);
     tickFlagMarkers(deps, localPlayerId, player.pos, hud, cam);
     tickNodeMarkers(deps, hud, cam);
+    fxJobSample('markers', performance.now() - mk0);
     cleanupRemotePlayers(deps, players);
 
     if (deps.world.remotePlayers.size !== previousRemoteCount) {
