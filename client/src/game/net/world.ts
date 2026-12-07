@@ -242,6 +242,19 @@ function applyRoomInfo(ctx: NetCtx, playerCount: number, roomInfo?: Parameters<N
   if (deps.world.gungame) {armory.applyGunGame(deps.world.igun === true);} else {armory.releaseGunGame();}
   if (roomInfo.mapName) {deps.world.mapName = roomInfo.mapName;}
   if (roomInfo.room !== undefined) {deps.retireOfflineBots?.();}
+  // Demo identity refresh - the constructor stamps urlParams ('default'
+  // for quickplay, empty playerName when the id isn't minted yet); the
+  // gameState echo is the first AUTHORITATIVE room/mode, and the id is
+  // client-minted by then. Without this every quickplay clip uploads
+  // anonymous and mislabeled.
+  if (roomInfo.room !== undefined || roomInfo.mode !== undefined) {
+    deps.lazyDemoManager?.()?.setContext({
+      // Object.assign merges undefined over good values - strip the gaps.
+      ...(roomInfo.room !== undefined ? { room: roomInfo.room } : {}),
+      ...(roomInfo.mode !== undefined ? { mode: roomInfo.mode } : {}),
+      playerName: networkManager.getLocalPlayerId(),
+    });
+  }
   applyMatchMeta(ctx, roomInfo, seated);
   if (Number.isFinite(roomInfo.respawnMs) && roomInfo.respawnMs! > 0) {deps.world.respawnMs = roomInfo.respawnMs!;}
   announceRoom(ctx, playerCount, roomInfo);
