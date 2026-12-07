@@ -573,8 +573,12 @@ export function parityLines(): string[] {
     const unpaid = counts.get('dmg-echo') ?? 0;
     const spN = parityProbes.bindSplices ?? 0;
     const spAvg = spN > 0 ? (parityProbes.bindSpliceSum ?? 0) / spN : 0;
-    const good = unpaid === 0 && spAvg < 2;
-    lines.push(`  hitvis: ${good ? 'GOOD' : 'CHECK'} unpaid=${unpaid} voidedHygiene=${parityProbes.echoesVoided ?? 0} spliceAvg=${spAvg.toFixed(1)}m (GOOD = no painted hit unpaid + reconstruction tight)`);
+    // n<3 skips the splice verdict: epoch skew is along-arc meters at
+    // muzzle speed by construction, so one fast shell's bind flips the
+    // average past 2m without any visual defect - CHECK cried wolf on
+    // every early-session read.
+    const good = unpaid === 0 && (spN < 3 || spAvg < 2);
+    lines.push(`  hitvis: ${good ? 'GOOD' : 'CHECK'} unpaid=${unpaid} voidedHygiene=${parityProbes.echoesVoided ?? 0} spliceAvg=${spAvg.toFixed(1)}m/n=${spN} (GOOD = no painted hit unpaid + reconstruction tight)`);
   }
   if (wysiwygHits.length > 0) {
     const edges = wysiwygHits.map(h => h.edge);
