@@ -16,6 +16,7 @@ import { spawnWarmTransients } from '../effects/swingTrails.js';
 import { BallTrailDots } from '../effects/ballTrails.js';
 import { buildWeaponMeshes } from '../entities/viewmodel/weaponsGeo.js';
 import { initBlastLightPool } from '../effects/explosionLayers.js';
+import { impactBurst, fxPuff } from '../effects/vfx.js';
 import type { GameLoopDeps, LoopState } from './gameLoop.js';
 
 const _prewarmPos = new THREE.Vector3(0, -500, 0);
@@ -92,6 +93,25 @@ function warmCombatFx(deps: GameLoopDeps, st: LoopState): void {
   // underground so its ShaderMaterial compiles behind the veil.
   try { deps.damageNumberManager().spawn(_prewarmPos, 1, '#ffffff', deps.camera); }
   catch { /* stays lazy */ }
+  // Quarks particle systems need EMISSION frames to validate - the pile
+  // sits 500m+ from the boot camera, so the 180m distance-pause freezes
+  // them before a single particle spawns and their batch programs compile
+  // on first combat anyway (the post-veil numeric-variant residual).
+  // Emission copies ride a few meters in front of the boot camera: inside
+  // the pause radius they sim normally, the ordinary composer render
+  // validates their programs across the boot frames, the veil hides the
+  // artifacts, and they die of natural causes - no leak, no manual ticks.
+  try {
+    const fwd = new THREE.Vector3();
+    deps.camera.getWorldDirection(fwd);
+    const front = deps.camera.position.clone().addScaledVector(fwd, 8);
+    for (const vfx of ['splash', 'energy', 'kinetic'] as const) {
+      try { deps.world.explosions.push(new Explosion(deps.sceneSetup.scene, front, false, 0, deps.lazyTerrain(), 1, undefined, vfx)); }
+      catch { /* variant stays lazy */ }
+    }
+    impactBurst(front, fwd);
+    fxPuff(front, { count: 6, velMin: [-2, 1, -2], velMax: [2, 4, 2], lifeMin: 0.4, lifeMax: 0.9, colA: [1, 0.7, 0.3], colB: [1, 0.4, 0.1] });
+  } catch { /* emission warm stays lazy */ }
   warmGibPools();
 }
 
