@@ -129,3 +129,44 @@ describe('remoteInterp simStep - uncertainty brake', (): void => {
     expect(vel(ri).z).toBeCloseTo(8, 5);
   });
 });
+
+describe('remoteInterp simStep - stale frozen-feed ghost', (): void => {
+  const staleRi = (): RemoteInterp => {
+    const ri = mkRi();
+    (ri as any).h.staleHidden = true;
+    // Frozen wire record at the origin - the last claim the rewind validates.
+    (ri as any).net.latestPos = (out: THREE.Vector3): THREE.Vector3 => out.set(0, 60, 0);
+    return ri;
+  };
+
+  it('undoes gravity - a stale ghost must not sink off its frozen truth', (): void => {
+    const ri = staleRi();
+    step(ri, 0.1);
+    expect(Math.abs(vel(ri).y)).toBeLessThan(0.001);
+  });
+
+  it('bleeds velocity on every axis, including a downward fall', (): void => {
+    const ri = staleRi();
+    vel(ri).set(10, -20, 5);
+    step(ri, 0.1);
+    expect(Math.abs(vel(ri).x)).toBeLessThan(10);
+    expect(Math.abs(vel(ri).z)).toBeLessThan(5);
+    expect(vel(ri).y).toBeGreaterThan(-20); // fall itself bleeds
+  });
+
+  it('kills the jet even when the wire bit froze held', (): void => {
+    const ri = staleRi();
+    (ri as any).h.wireJet = true;
+    step(ri, 0.1);
+    // Gravity undone + jet gated off + bleed: no thrust accumulation.
+    expect(vel(ri).y).toBeLessThan(0.1);
+  });
+
+  it('glides the render back to the frozen wire record', (): void => {
+    const ri = staleRi();
+    (ri as any).h.position.set(30, 80, 0); // 36m diverged - the flyaway state
+    for (let i = 0; i < 240; i++) { step(ri, 1 / 60); } // 4s of frames - tau 0.6s exponential needs ~3s to settle sub-meter
+    const d = (ri as any).h.position.distanceTo(new THREE.Vector3(0, 60, 0));
+    expect(d).toBeLessThan(1); // settled on the truth the rewind validates
+  });
+});
