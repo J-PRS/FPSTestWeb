@@ -13,6 +13,7 @@ import { Explosion } from '../effects/explosion.js';
 import { WEAPON_CONFIGS } from '../projectiles/index.js';
 import { buildProjectileMeshes, releaseProjectileInstance } from '../effects/projectileVisuals.js';
 import { spawnWarmTransients } from '../effects/swingTrails.js';
+import { BallTrailDots } from '../effects/ballTrails.js';
 import type { GameLoopDeps, LoopState } from './gameLoop.js';
 
 const _prewarmPos = new THREE.Vector3(0, -500, 0);
@@ -96,6 +97,15 @@ function validateWarmPrograms(deps: GameLoopDeps): void {
     warmCam.position.set(_prewarmPos.x, _prewarmPos.y + 4, _prewarmPos.z + 14);
     warmCam.lookAt(_prewarmPos.x, _prewarmPos.y, _prewarmPos.z);
     const warmBeam = spawnWarmTransients(deps.sceneSetup.scene, warmCam, _prewarmPos);
+    // Impact discs/sparks compile on first hits otherwise (attribution: white
+    // CircleGeometry buckets). Buckets persist session-long - one spawn warms.
+    try { deps.lazyEffects().spawnImpact(_prewarmPos, new THREE.Vector3(0, 1, 0)); } catch { /* stays lazy */ }
+    // Ball-trail dots: shared-batch ShaderMaterial compiles on the first
+    // ball fired otherwise (the numeric-program blob in prog attribution).
+    try {
+      const bt = new BallTrailDots(deps.sceneSetup.scene);
+      bt.burst(4, _prewarmPos, 0.3, new THREE.Color(0xff_ff_ff));
+    } catch { /* stays lazy */ }
     renderValidation(r, deps.sceneSetup.scene, warmCam);
     // Second pass aimed where the bake rigs park: real light context (the
     // scratch render has no lights - keys diverge), shadow pass covers depth.
