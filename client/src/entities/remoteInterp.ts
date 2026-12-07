@@ -36,6 +36,12 @@ export interface InterpHost {
   /** Wire jet flag - a DR'd remote holding jet climbs instead of
    *  falling at raw gravity (the "why did he drop mid-air" tell). */
   wireJet?: boolean;
+  /** Server-declared stale feed (playerStale) - the victim's client
+   *  stopped reporting, so wire truth is frozen and every further meter
+   *  of dead reckoning is fiction the hit server will NOT validate:
+   *  the rewind tests frozen truth, so a render flown meters off it is
+   *  a clean-shot reject - the WYSIWYG hole. */
+  staleHidden?: boolean;
 }
 
 // Scratch - shared across instances, never retained past the call
@@ -911,13 +917,26 @@ export class RemoteInterp {
   private simStep(dt: number): void {
     const p = this.h.position;
     this.simulatedVelocity.y += GRAVITY * dt;
+    // Stale feed: the victim's client died or hid - their wire truth is
+    // frozen and unknowable, but the server validates hits against that
+    // frozen truth, so the render must stay near it. Free-running the
+    // last input (worst: held jet - the 78m stratosphere divergence)
+    // manufactures a body the hit server cannot pay. Bleed velocity to
+    // rest over ~1s and kill the jet: gravity/terrain still act, so an
+    // airborne victim simply lands and stays - the least-fiction render.
+    if (this.h.staleHidden === true) {
+      const bleed = Math.max(0, 1 - 4 * dt);
+      this.simulatedVelocity.x *= bleed;
+      this.simulatedVelocity.z *= bleed;
+      if (this.simulatedVelocity.y > 0) {this.simulatedVelocity.y *= bleed;}
+    }
 
     // Held jet on the wire burns thrust - the shared sim's
     // jetForceUp/mass plus the directional share along travel (remotes
     // carry no WASD bits, so velocity is the honest input proxy; the
     // forward-cap dropout keeps it under jetMaxFwdAccel like the real
     // sim). Without it a jetting remote visibly falls during a gap.
-    if (this.h.wireJet === true) {
+    if (this.h.wireJet === true && this.h.staleHidden !== true) {
       const im = dt / classMass(this.h.armorClass);
       this.simulatedVelocity.y += MOVEMENT_CONFIG.jetForceUp * im;
       const hv = Math.hypot(this.simulatedVelocity.x, this.simulatedVelocity.z);
