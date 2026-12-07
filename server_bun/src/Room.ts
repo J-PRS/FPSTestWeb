@@ -234,13 +234,18 @@ export class Room {
     // Watchdog: counters only help if someone reads them - synthesize one
     // warn when a damage-registration key spikes, so journald/logTail
     // surfaces the rot without anyone watching rates. frameStale is a
-    // phantom-arc spawn, so even one is a red flag.
+    // phantom-arc spawn, so even one is a red flag. In the spacetime-gate
+    // regime refusal VOLUME is correct hygiene (phantom payment attempts
+    // refused by design - measured 23/15s in healthy bot combat), so the
+    // rot signature is refusals flowing while NOTHING pays: evaluation
+    // traffic exists but no hit ever connects.
     const h = this.health;
     const stale = h.get('shot.frameStale') ?? 0;
     let refuse = h.get('shot.bodyRefuse') ?? 0;
     for (const [k, v] of h) {if (k.startsWith('aoeRefuse.')) {refuse += v;}}
-    if (this.players.getHumanCount() > 0 && (stale > 0 || refuse >= 3)) {
-      logger.warn(`health watchdog ${this.name}: frameStale=${stale} refuses=${refuse} in 15s window - hit registration degrading, capture /admin/diag`);
+    const paid = (h.get('shot.paintedConnect') ?? 0) + (h.get('shot.arcTubeConnect') ?? 0);
+    if (this.players.getHumanCount() > 0 && (stale > 0 || (refuse >= 5 && paid === 0))) {
+      logger.warn(`health watchdog ${this.name}: frameStale=${stale} refuses=${refuse} paid=${paid} in 15s window - hit registration degrading, capture /admin/diag`);
     }
     this.health.clear();
   }

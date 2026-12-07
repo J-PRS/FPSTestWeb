@@ -525,6 +525,13 @@
     "fileSize": 234367
   },
   {
+    "filename": "clip_2026-12-07T01-00-54_3.4s.demo",
+    "projectileLifetime": 3.359405040740967,
+    "timestamp": 1796605254545,
+    "description": "Best shot (3.36s air, 13.4s clip)",
+    "fileSize": 250603
+  },
+  {
     "filename": "clip_2026-10-18T09-11-11_3.4s.demo",
     "projectileLifetime": 3.357100009918213,
     "timestamp": 1792314671557,
@@ -691,12 +698,5 @@
     "timestamp": 1783443913305,
     "description": "Cool shot (3.17s air, 13.2s clip)",
     "fileSize": 49720
-  },
-  {
-    "filename": "clip_2026-10-01T21-14-15_3.2s.demo",
-    "projectileLifetime": 3.166800022125244,
-    "timestamp": 1790889255174,
-    "description": "Cool shot (3.17s air, 13.2s clip)",
-    "fileSize": 267078
   }
 ]
