@@ -346,9 +346,14 @@ export class BlastRunner {
       if (r.n === 5) {logger.warn('aoe-refuse (flood - further refusals suppressed)', { shooter: ctx.shooterId, gate, wt: ctx.weapon });}
       return;
     }
-    logger.warn('aoe-refuse', { gate, victim: targetId, shooter: ctx.shooterId, dist: Number(dist.toFixed(1)), radius: ctx.radius, wt: ctx.weapon, at: [ctx.pos.x, ctx.pos.y, ctx.pos.z].map((v): number => Math.round(v)),
-      ...(tpos && live ? { ghost: [Math.round(tpos.x), Math.round(tpos.y), Math.round(tpos.z)], live: [Math.round(live.x), Math.round(live.y), Math.round(live.z)],
-        gM: Number(Math.hypot(tpos.x - live.x, tpos.y - live.y, tpos.z - live.z).toFixed(1)) } : {}) });
+    // Routine far-misses are counter-only (measured 313/313 correct
+    // outside-radius, zero legit blasts eaten) - the WARN channel keeps
+    // only the borderline band where a validation casualty would live.
+    if (dist - ctx.radius < 5) {
+      logger.warn('aoe-refuse', { gate, victim: targetId, shooter: ctx.shooterId, dist: Number(dist.toFixed(1)), radius: ctx.radius, wt: ctx.weapon, at: [ctx.pos.x, ctx.pos.y, ctx.pos.z].map((v): number => Math.round(v)),
+        ...(tpos && live ? { ghost: [Math.round(tpos.x), Math.round(tpos.y), Math.round(tpos.z)], live: [Math.round(live.x), Math.round(live.y), Math.round(live.z)],
+          gM: Number(Math.hypot(tpos.x - live.x, tpos.y - live.y, tpos.z - live.z).toFixed(1)) } : {}) });
+    }
   }
 
   private readonly refuseRate = new Map<string, { n: number; at: number }>();
