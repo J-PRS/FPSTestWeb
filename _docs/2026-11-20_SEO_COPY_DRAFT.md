@@ -1,4 +1,4 @@
-# SEO copy deck - awaiting JP approval
+# SEO copy deck - SHIPPED 2026-12-07 (recommended options, og.png captured from live gameplay)
 
 One file holding every piece of written copy the SEO plan needs. Approve
 whole blocks or line-edit; once approved each snippet gets pasted into
@@ -119,10 +119,10 @@ Tags: `fps` `multiplayer` `arena` `tribes` `browser` `webgl` `free`
 
 ## Approval
 
-- [ ] title tag option chosen
-- [ ] meta description
-- [ ] OG/Twitter copy (+ og.png capture)
-- [ ] JSON-LD
-- [ ] webmanifest
-- [ ] crawl-visible body block (P1)
-- [ ] portal blurb + tags
+- [x] title tag option chosen
+- [x] meta description
+- [x] OG/Twitter copy (+ og.png capture)
+- [x] JSON-LD
+- [x] webmanifest (preexisting)
+- [x] crawl-visible body block (P1)
+- [ ] portal blurb + tags - needs portal accounts (JP)
