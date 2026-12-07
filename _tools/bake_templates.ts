@@ -35,4 +35,6 @@ for (const [name, b64] of Object.entries(glbs)) {
   writeFileSync(join(OUT, `${name}.glb`), Buffer.from(b64, 'base64'));
   console.log(`${name}.glb written`);
 }
+// Asset URLs carry a content hash - refresh it so the new GLBs bust cache.
+await import('./assethash.mjs');
 await browser.close();

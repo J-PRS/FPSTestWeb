@@ -24,6 +24,7 @@ import { PlayerModelLod, smoothShade } from './playerModelLod.js';
 import { PlayerMats, patchRimMat } from './playerMats.js';
 import { PoseControl } from './playerPose.js';
 import { bakeVertexAO, enhanceWeaponMaterial } from '../effects/vertexAO.js';
+import { assetUrl } from '../core/assetUrl.js';
 import { denormGeo, cheapSkinnedBounds, resolveMergeScope, foldOneRigid, mirrorFlip, bakeBodyAO, tintGeo, rebuildTintAttrs, planBucketMerge, mergeKey, pickAtlasMaterial, pinSheetTextures, consolidateMultiMaterialMesh, expandMultiMaterialSkinnedParts, isGripBoneR, isGripBoneL, logModelBox, makeAtlasMat, vertexizeGeo, ATLAS_BLACK, ATLAS_BLACK_LIT } from './playerModelMerge.js';
 import { WeaponType } from '../../../shared/weapons.js';
 export { ATLAS_BLACK } from './playerModelMerge.js';
@@ -59,7 +60,7 @@ let _classAnimsP: Promise<THREE.AnimationClip[]> | null = null;
 function classAnims(loader: ReturnType<typeof mkGltfLoader>): Promise<THREE.AnimationClip[]> {
   // Scout IS the pack - it keeps the shared 32-clip set embedded, so
   // stripped variants reuse its rig fetch (loadGltfCached dedupes URLs).
-  _classAnimsP ??= loadGltfCached(loader, '/assets/models/class_scout.glb').then((g): THREE.AnimationClip[] => g.animations);
+  _classAnimsP ??= loadGltfCached(loader, assetUrl('/assets/models/class_scout.glb')).then((g): THREE.AnimationClip[] => g.animations);
   return _classAnimsP;
 }
 
@@ -86,7 +87,7 @@ function prefetchAtlas(variant: string): Promise<THREE.BufferGeometry | null> {
     // named by variant - shared accessor pool + one fetch, and a single
     // compression stream across similar vertex data (the gzip win).
     p = (async (): Promise<THREE.BufferGeometry | null> => {
-      const g = await loadGlbOrMain(mkGltfLoader(), '/assets/models/players_atlas.glb');
+      const g = await loadGlbOrMain(mkGltfLoader(), assetUrl('/assets/models/players_atlas.glb'));
       const geo = g.scene.getObjectByName(variant) as THREE.Mesh | undefined;
       if (!geo?.geometry) {return null;}
       const bg = geo.geometry;
@@ -127,8 +128,8 @@ function prefetchAtlas(variant: string): Promise<THREE.BufferGeometry | null> {
       // vertex-attr path still carries everything (older bakes, or when
       // we tinker with the generated textures again).
       const texLoader = new THREE.TextureLoader();
-      const aoT = await texLoader.loadAsync(`/assets/models/${variant}.webp`).catch((): null => null);
-      const fxT = await texLoader.loadAsync(`/assets/models/${variant}_fx.webp`).catch((): null => null);
+      const aoT = await texLoader.loadAsync(assetUrl(`/assets/models/${variant}.webp`)).catch((): null => null);
+      const fxT = await texLoader.loadAsync(assetUrl(`/assets/models/${variant}_fx.webp`)).catch((): null => null);
       for (const t of [aoT, fxT]) { if (t) { t.flipY = false; t.colorSpace = THREE.LinearSRGBColorSpace; } }
       bg.userData.__aoTex = aoT;
       bg.userData.__fxTex = fxT;
@@ -181,10 +182,8 @@ export function seedProcessedTemplate(variant: string, tmpl: ProcessedTemplate):
 // One baked-template fetch per variant per session - the parse seeds
 // processedTemplates before the first spawn of that variant decides its
 // path. Missing file = silent live-process fallback, same as the atlas.
-// Bumped by hand on every rebake: the GLBs ride a year-immutable cache
-// header, so a same-URL rebake would serve stale bodies for months. The
-// rebake checklist in _tools/bake_templates.ts reminds.
-const TEMPLATE_VERSION = 2;
+// The URL carries ASSET_VERSION (content hash), so a rebake busts the
+// immutable cache automatically - no hand-bumped constant to forget.
 const _templatePrefetch = new Map<string, Promise<boolean>>();
 // Boot kicks this off for the class variants so the fetches ride the
 // network-connect window instead of starting inside the first spawn.
@@ -195,7 +194,7 @@ function prefetchTemplate(variant: string): Promise<boolean> {
   let p = _templatePrefetch.get(variant);
   if (!p) {
     p = (async (): Promise<boolean> => {
-      const g = await loadGlbOrMain(mkGltfLoader(), `/assets/models/templates/${variant}.glb?v=${TEMPLATE_VERSION}`);
+      const g = await loadGlbOrMain(mkGltfLoader(), assetUrl(`/assets/models/templates/${variant}.glb`));
       // The exported template root becomes a CHILD of the loader's wrapper
       // scene - the metadata extras ride its userData, not the wrapper's.
       let meta: { modelScale?: number; feetOffsetY?: number; lodGeoBuckets?: number[][] | null } = {};
@@ -450,7 +449,7 @@ export class PlayerModel {
     const loader = mkGltfLoader();
     const mann = this.variant === 'mannequin';
     const knight = this.variant === 'knight';
-    const url = RIG_MANIFEST[this.variant]?.url ?? '/assets/models/RobotExpressive.glb';
+    const url = assetUrl(RIG_MANIFEST[this.variant]?.url ?? '/assets/models/RobotExpressive.glb');
     // Overlaps the rig fetch: the baked atlas load rides the same
     // workered-GLB path and lands in _atlasGeoCache before onModelLoaded.
     // modeldump (?atlasdump=1) bakes the atlas - it must not prefetch the

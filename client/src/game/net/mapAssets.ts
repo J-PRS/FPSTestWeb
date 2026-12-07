@@ -12,6 +12,8 @@ import * as THREE from 'three';
 
 import { mkGltfLoader, loadGlbOrMain } from '../../gltfLoad';
 
+import { assetUrl } from '../../core/assetUrl.js';
+
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 import type { SpawnPoint, StructureSpec, InteriorSpec, WeatherSpec, AtmosphereSpec, WaterSpec } from '../../../../shared/mapSpec.js';
@@ -191,7 +193,7 @@ export const firstTerrain = new Promise<void>((r): void => { firstTerrainGate.re
 
 // prediction and authority sample one file instead of PNG-vs-bin drift.
 
-const BOOT_HEIGHTMAP = '/assets/heightmaps/heightmap.bin';
+const BOOT_HEIGHTMAP = assetUrl('/assets/heightmaps/heightmap.bin');
 
 // Throwaway-context GPU id for the shipped terrain diag - cheap enough
 // to run once per map apply; identifies the device tier a field report

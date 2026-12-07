@@ -1,3 +1,4 @@
+import { assetUrl } from '../core/assetUrl.js';
 import * as THREE from 'three';
 import { mkGltfLoader, loadGlbOrMain } from '../gltfLoad.js';
 import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
@@ -40,14 +41,14 @@ const SPECS: UalSpec[] = [
   // Robot-only: the mannequin ships its UAL set natively inside its GLB
   // and its UAL2 retarget bakes limb-axis artifacts (UE vs Rigify bone
   // conventions) - variants filter keeps it off that path entirely.
-  { id: 'ual1', url: '/assets/models/robot-anims.glb', boneMap: UAL_BONE_MAP, prefix: 'def', hip: 'defhips' },
-  { id: 'ual2', url: '/assets/models/robot-anims2.glb', boneMap: UAL2_BONE_MAP, prefix: '', hip: 'pelvis', exclude: /^(armature|mannequin|root)$/i,
+  { id: 'ual1', url: assetUrl('/assets/models/robot-anims.glb'), boneMap: UAL_BONE_MAP, prefix: 'def', hip: 'defhips' },
+  { id: 'ual2', url: assetUrl('/assets/models/robot-anims2.glb'), boneMap: UAL2_BONE_MAP, prefix: '', hip: 'pelvis', exclude: /^(armature|mannequin|root)$/i,
     mapByVariant: { polyart: POLYART_UAL2_BONE_MAP } },
   // KevDev directional locomotion (8-dir walk/run, 5-dir sprint) - the
   // strafe/backpedal clips neither UAL free tier ships. B-* rig; the
   // root/proxy/finger bones are collected but unmapped, so they cost a
   // traverse pass and nothing else.
-  { id: 'kevdev', url: '/assets/models/kevdev-anims.glb', boneMap: KEVDEV_BONE_MAP, mannMap: MANNEQUIN_KEVDEV_BONE_MAP,
+  { id: 'kevdev', url: assetUrl('/assets/models/kevdev-anims.glb'), boneMap: KEVDEV_BONE_MAP, mannMap: MANNEQUIN_KEVDEV_BONE_MAP,
     prefix: 'b', hip: 'bhips', exclude: /^(broot|bspineproxy|bhandprop|bjaw|btoe)/i,
     // Vexa's Base_Human* chain is semantically the kevdev skeleton - she
     // ships no locomotion of her own, so run/walk comes from this bake.
@@ -58,7 +59,7 @@ const SPECS: UalSpec[] = [
   // retargets onto his rig to fill every non-locomotion state. Cyber-only
   // spec: the mannequin already has these clips natively and other rigs
   // don't share his bone names.
-  { id: 'mannequin', url: '/assets/models/mannequin.glb', boneMap: CYBER_MANNEQUIN_BONE_MAP,
+  { id: 'mannequin', url: assetUrl('/assets/models/mannequin.glb'), boneMap: CYBER_MANNEQUIN_BONE_MAP,
     prefix: 'def', hip: 'defhips' },
 ];
 
@@ -482,7 +483,7 @@ const bakedFileByVariant = new Map<string, Promise<Map<string, THREE.AnimationCl
 export function loadBakedUALClips(variant: string): Promise<Map<string, THREE.AnimationClip> | null> {
   let p = bakedFileByVariant.get(variant);
   if (!p) {
-    p = loadGlbOrMain(mkGltfLoader(), `/assets/anims/${variant}.glb`)
+    p = loadGlbOrMain(mkGltfLoader(), assetUrl(`/assets/anims/${variant}.glb`))
       .then((gltf): Map<string, THREE.AnimationClip> | null => {
         if (gltf.animations.length === 0) {return null;}
         const m = new Map(gltf.animations.map((c): [string, THREE.AnimationClip] => [c.name, c]));
