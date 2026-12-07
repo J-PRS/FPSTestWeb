@@ -955,6 +955,91 @@ function mergeGeometries(meshes: THREE.Mesh[]): THREE.BufferGeometry {
 
 /** Bake vertex AO into every mesh of a group. Call after the group's local
  *  transforms are final (add to a parent first or updateWorldMatrix). */
+/** Serializable result of the weapon AO bake: vertex attributes plus the
+ *  deterministic inputs the wear atlas needs (unit scale + flagged edge
+ *  segments). The atlas TEXTURE is regenerated on apply, never stored -
+ *  same inputs, same bakeWearTexture output, so the look is identical by
+ *  construction. */
+export interface BakedAOData {
+  meshes: {
+    attrs: Record<string, { n: number; data: number[] }>;
+    unitScale: number;
+    sharpRefs?: { t: number; a: number; b: number }[];
+  }[];
+}
+
+const BAKED_ATTRS = ['color', 'wear', 'grime', 'awear', 'abary', 'aedge', 'aalt'] as const;
+
+export function serializeBakedAO(group: THREE.Group): BakedAOData {
+  const out: BakedAOData['meshes'] = [];
+  group.traverse((o): void => {
+    const m = o as THREE.Mesh;
+    if (!m.isMesh) {return;}
+    const attrs: Record<string, { n: number; data: number[] }> = {};
+    for (const name of BAKED_ATTRS) {
+      const a = m.geometry.getAttribute(name) as THREE.BufferAttribute | undefined;
+      if (a) {attrs[name] = { n: a.itemSize, data: Array.from(a.array as ArrayLike<number>) };}
+    }
+    const refs = m.geometry.userData.__sharpEdgeRefs as { t: number; a: number; b: number }[] | undefined;
+    out.push({
+      attrs,
+      unitScale: (m.geometry.userData.__unitScale as number) ?? 1,
+      sharpRefs: refs ? refs.map((r): { t: number; a: number; b: number } => ({ ...r })) : undefined,
+    });
+  });
+  return { meshes: out };
+}
+
+/** Replay a serialized bake: restore attributes, regenerate the wear atlas
+ *  from the stored edge refs, and redo the material bookkeeping bakeVertexAO
+ *  does. Mesh order must match the build that produced the dump (the
+ *  procedural builders are deterministic). */
+export function applyBakedAO(group: THREE.Group, data: BakedAOData): void {
+  let i = 0;
+  // Sibling meshes can share one geometry (disc rails, mag discs); the live
+  // bake detaches repeats so each keeps its own attributes. Same here.
+  const baked = new Set<THREE.BufferGeometry>();
+  group.updateWorldMatrix(true, true);
+  group.traverse((o): void => {
+    const m = o as THREE.Mesh;
+    if (!m.isMesh) {return;}
+    const md = data.meshes[i];
+    i += 1;
+    if (!md) {return;}
+    // The live bake skips glow parts (Basic materials) entirely - no
+    // vertex colors, no wear shader, no bookkeeping.
+    if ((m.material as THREE.Material).type === 'MeshBasicMaterial') {return;}
+    // The live bake runs non-indexed (per-vertex raycasts); the dump's
+    // triangle refs and attribute sizes assume that. A fresh build may
+    // still be indexed, so mirror the bake's first step.
+    ensureNonIndexed(m);
+    if (baked.has(m.geometry)) {m.geometry = m.geometry.clone();}
+    baked.add(m.geometry);
+    const geo = m.geometry as THREE.BufferGeometry;
+    for (const [name, a] of Object.entries(md.attrs)) {
+      geo.setAttribute(name, new THREE.BufferAttribute(new Float32Array(a.data), a.n));
+    }
+    // World scale is context-dependent (the weapon rides a scaled group
+    // in-game), so read it live exactly like bakeVertexAO does - the dump's
+    // value only describes the context it was taken in.
+    const us = m.getWorldScale(_wN).x;
+    geo.userData.__unitScale = us;
+    if (md.sharpRefs && md.sharpRefs.length > 0) {
+      geo.userData.__sharpEdgeRefs = md.sharpRefs;
+      bakeWearTexture(geo, us);
+    }
+    const mat = m.material as THREE.Material & { vertexColors?: boolean; userData: Record<string, unknown> };
+    if (!mat) {return;}
+    const flip = mat.vertexColors !== true;
+    mat.vertexColors = true;
+    mat.userData.__wearTex = geo.userData.__wearTex ?? null;
+    mat.userData.__grimeTex = geo.userData.__grimeTex ?? null;
+    mat.userData.__unitScale = geo.userData.__unitScale;
+    enhanceWeaponMaterial(mat);
+    if (flip) {mat.needsUpdate = true;}
+  });
+}
+
 export async function bakeVertexAO(group: THREE.Group, opts: { grime?: boolean; wearBoost?: number; edgeAngle?: number } = {}): Promise<void> {
   group.updateWorldMatrix(true, true);
 

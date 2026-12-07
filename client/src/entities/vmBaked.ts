@@ -3,6 +3,7 @@ import type { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { mkGltfLoader, loadGlbOrMain } from '../gltfLoad';
 import { WeaponType } from '../../../shared/weapons.js';
 import { urlParams } from '../core/params.js';
+import { applyCachedAO } from './weaponBakeCache.js';
 import { bakeVertexAO, bakeWearOnly, enhanceWeaponMaterial } from '../effects/vertexAO.js';
 import { Logger } from '../core/Logger.js';
 
@@ -50,6 +51,9 @@ export class VmBaked {
    *  are the normal case - those weapons bake their vertex AO now
    *  (deferred from the ctor: swapped weapons would discard it). */
   async load(): Promise<void> {
+    // Measurement flag: skip the per-weapon AO stream to price its boot
+    // cost (?noao). No effect on shipping behavior.
+    if (urlParams.has('noao')) {return;}
     // Arm white vertex colors + vertexColors=true BEFORE the bake: the bake
     // then only rewrites attribute values instead of flipping the shader
     // variant mid-play - every weapon's program is stable from birth, so
@@ -114,6 +118,9 @@ export class VmBaked {
   private async loadWeaponBake(wt: number, g: THREE.Group, loader: GLTFLoader, texLoader: THREE.TextureLoader, bakeAll: boolean, done: Set<THREE.Group>): Promise<void> {
     await yieldFrame();
     if (!bakeAll && !ALWAYS_BAKE.has(wt)) {
+      // Prebaked AO when shipped (exact replay of the bake), otherwise the
+      // live bake. Missing file is the normal fallback case.
+      if (await applyCachedAO(wt, g)) {return;}
       await bakeVertexAO(g, { grime: GRIME_WEAPONS.has(wt), wearBoost: WEAR_BOOST.get(wt) });
       return;
     }
