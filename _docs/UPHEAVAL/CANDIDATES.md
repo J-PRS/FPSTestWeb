@@ -34,6 +34,18 @@ still *decides* rather than predicts.
   "Room-as-replica" lead below). Server-side claim layer is residual:
   ~50 lines of rewind util + skill adjudication, all combat claims
   refused at the gate.
+- **Evidence update (2026-12-07, the WYSIWYG measurement session)**: the
+  claim layer's cheat ceiling is now measured, not architectural: with the
+  spacetime gate, painted-claim forgery margin compressed to ~1-3m of
+  spacetime proximity beyond honest geometry (was unlimited-temporal).
+  Zero honest-band casualties across all prod measurement. This WEAKENS
+  C5's security argument for killing the claim layer - validated claims
+  can be made tight. Unaffected: the lane-drift bug-class argument (eight
+  changelog entries in one week, same class) and the authority-asymmetry
+  argument, which are about maintenance cost and model coherence, not
+  security. The session also produced the harness/probe infrastructure
+  (lockstep replay, spacetime scan, wiregap/trajDiv measurement) that a
+  C5 pilot would need for verification regardless of the decision.
 - **Status (prior)**: RANKED #1 under "effort doesn't matter, end state must be
   maximally clean + robust" (2026-10-07). Subsumes C1 (entry slice) and
   C4 (the lane registry this makes non-optional).
