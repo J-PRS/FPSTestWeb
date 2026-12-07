@@ -129,6 +129,13 @@ still *decides* rather than predicts.
   maintenance class for pickups - one edit now, not two. Next mirror
   candidates by the same shape: flag returns/tosses, deployable
   settle physics, ball bounces.
+- **Mirror scoping (2026-12-07)**: balls and flags are already mirrored -
+  shared/ballSim.ts (397 lines) and shared/flagGoals.ts are consumed by
+  both client and server. The residual mirror candidate is deployable
+  settle physics alone: RoomDeployables + client Deploy* entities have no
+  shared sim file. Scoping verdict: a real architectural build (settle
+  physics spans terrain contact, sockets, chaining), not a mechanical
+  extraction - pilot candidate when a dedicated window opens.
 
 ### C1 - Kill the combat claim layer (server-simmed projectiles)
 - **Status**: LANDED 2026-10-01 (was the entry slice of C5) - 'shot' wire
