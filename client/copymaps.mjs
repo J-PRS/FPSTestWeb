@@ -4,9 +4,10 @@
 // uploads make this a one-time cost - unchanged files never re-upload.
 import { cpSync, copyFileSync, mkdirSync, readdirSync } from 'fs';
 import { join } from 'path';
+import { fileURLToPath } from 'url';
 
-const src = new URL('../maps/', import.meta.url).pathname;
-const dst = new URL('./dist/maps/', import.meta.url).pathname;
+const src = fileURLToPath(new URL('../maps/', import.meta.url));
+const dst = fileURLToPath(new URL('./dist/maps/', import.meta.url));
 mkdirSync(dst, { recursive: true });
 let n = 0;
 for (const f of readdirSync(src)) {
