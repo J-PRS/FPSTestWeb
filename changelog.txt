@@ -1,3 +1,4 @@
+2026-12-07 - mobile menu: touch controls hidden during menu + loadout rows wrap on phones (verified 420px prod capture); loadout/drawer centering fix deployed
 2026-12-07 - menu: loadout bar centered in space left of settings drawer (0d499662) - HEAVY tab + slot-4 chip were clipped under the drawer at every viewport below ~1560px; verified 60/380/12px clearance at 1280/1920/960 via _tools/_uimultiwidth.ts
 2026-12-07 late - compile-release churn fix: pinMaterials neuters material.dispose on validated materials (three.js releases programs on last dispose - warming was structurally futile before); gated rig loads hold the veil; beam/swipe warm; progdiff object attribution built; residual coverage gaps documented in investigation doc
 2026-12-07 - shadow-depth validation pass: baked rigs park on the warm pile for the validation render - worst post-veil hitch 313->210ms on RTX hardware, depth batch partially persists (suspects in investigation doc)
