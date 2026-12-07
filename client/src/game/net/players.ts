@@ -212,6 +212,14 @@ function handleWireHit(ctx: NetCtx, shooterId: string, targetId: string, damage:
       const along = spd > 1 ? (dx * vv.x + dy * vv.y + dz * vv.z) / spd : 0;
       const eye = vic.wirePosition.y - deps.lazyTerrain().getHeight(vic.wirePosition.x, vic.wirePosition.z);
       noteWireHitGap(gap, spd, targetId, predicted === true, along, eye > 1.5);
+      // Leading hits are the interesting ones - capture the victim context
+      // so a dump convicts the mechanism (deceleration overshoot would
+      // show a fast victim close to the ground / late wire updates) or
+      // clears it. Cheap: fires only when the invariant already tripped.
+      if (along > 0.5) {
+        const wireAge = Date.now() - vic.lastUpdateTime;
+        logger.warn(`leading-hit on ${targetId}: along=${along.toFixed(2)}m gap=${gap.toFixed(2)}m spd=${spd.toFixed(1)}m/s eye=${eye.toFixed(1)}m wireAge=${wireAge}ms`);
+      }
     }
     confirmLocalHit(ctx, targetId, damage, predicted);
     wireHitClipFallback(ctx, opts?.shotId);
