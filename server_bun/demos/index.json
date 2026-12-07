@@ -560,11 +560,25 @@
     "fileSize": 272425
   },
   {
+    "filename": "clip_2026-12-07T00-15-45_3.3s.demo",
+    "projectileLifetime": 3.2814300060272217,
+    "timestamp": 1796602545351,
+    "description": "Combo x2 (best 3.28s air, 17.5s clip)",
+    "fileSize": 346077
+  },
+  {
     "filename": "clip_2026-09-30T21-18-18_3.3s.demo",
     "projectileLifetime": 3.277174949645996,
     "timestamp": 1790803098110,
     "description": "Cool shot (3.28s air, 13.3s clip)",
     "fileSize": 233926
+  },
+  {
+    "filename": "clip_2026-12-07T00-13-27_3.3s.demo",
+    "projectileLifetime": 3.256459951400757,
+    "timestamp": 1796602407153,
+    "description": "Combo x2 (best 3.26s air, 13.3s clip)",
+    "fileSize": 257807
   },
   {
     "filename": "clip_2026-10-01T03-21-47_3.2s.demo",
@@ -586,6 +600,13 @@
     "timestamp": 1796599591639,
     "description": "Combo x2 (best 3.24s air, 13.7s clip)",
     "fileSize": 279211
+  },
+  {
+    "filename": "clip_2026-12-07T00-16-58_3.2s.demo",
+    "projectileLifetime": 3.220156669616699,
+    "timestamp": 1796602618770,
+    "description": "Best shot (3.22s air, 13.2s clip)",
+    "fileSize": 266029
   },
   {
     "filename": "clip_2026-10-18T10-28-54_3.2s.demo",
@@ -677,26 +698,5 @@
     "timestamp": 1796484549784,
     "description": "Combo x2 (best 3.11s air, 13.1s clip)",
     "fileSize": 250870
-  },
-  {
-    "filename": "clip_2026-12-06T22-32-27_3.1s.demo",
-    "projectileLifetime": 3.108059883117676,
-    "timestamp": 1796596347071,
-    "description": "Best shot (3.11s air, 13.1s clip)",
-    "fileSize": 253904
-  },
-  {
-    "filename": "clip_2026-12-06T22-38-04_3.1s.demo",
-    "projectileLifetime": 3.1029698848724365,
-    "timestamp": 1796596684141,
-    "description": "Best shot (3.10s air, 13.1s clip)",
-    "fileSize": 265126
-  },
-  {
-    "filename": "clip_2026-11-07T10-44-15_3.1s.demo",
-    "projectileLifetime": 3.0999999046325684,
-    "timestamp": 1794048255975,
-    "description": "Best shot (3.10s air, 13.1s clip)",
-    "fileSize": 250955
   }
 ]

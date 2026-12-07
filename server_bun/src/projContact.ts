@@ -278,8 +278,8 @@ function bodySweep(cx: Sweep): boolean {
       // so an honest visual contact co-locates shell and victim within ~5m
       // at some shared instant (worst tail ~7). stMin -1 = unmeasurable
       // (no birth record) - a gate never refuses what it cannot measure.
-      const gbMsShared = ghostBack(r, owner, proj.ownerId, pid, proj.birthLagMs);
-      const stShared = (gs.drawn && gs.rep) ? spacetimeMin(proj, target, r.field, gbMsShared) : -1;
+      const gbMsShared = ghostBack(r, owner, proj.ownerId, pid, proj.birthLagMs), warpOutShared = { warp: 0 };
+      const stShared = (gs.drawn && gs.rep) ? spacetimeMin(proj, target, r.field, gbMsShared, warpOutShared) : -1;
       const stGate = stShared > 8;
       if (!(gs.drawn && gs.rep && !stGate && pd <= treach + cap.radius + 2)) {
         // Arc-tube closure: the client shell the shooter watched differs
@@ -305,7 +305,7 @@ function bodySweep(cx: Sweep): boolean {
           return false;
         }
         const gbMs = gbMsShared;
-        const warpOut = { warp: 0 };
+        const warpOut = warpOutShared;
         const stMin = stShared;
         if (stGate) {
           r.room.health?.set('shot.stGateRefuse', (r.room.health?.get('shot.stGateRefuse') ?? 0) + 1);
