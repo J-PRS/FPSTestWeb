@@ -697,32 +697,6 @@ async function connectPhase(netCtx: NetCtx, savedMap: MapSnapshot | null, classi
   // the clip feed never records (it only replays).
   if (!feedMode.on) {demoManager?.startRecording();}
   demoLifecycle.snapshotExistingBallsForRecording(entities.recordBallKeyframes);
-
-  // Intended-multiplayer boots that never connected land in offline
-  // botfill that looks exactly like a live match - same bot names, same
-  // killfeed. School/corporate networks block websockets outright, so
-  // this is the Krunker audience's most common failure and it was
-  // completely silent. One dim line in the corner, only ever in the
-  // failure case; connect success removes it. Polls - the connect can
-  // land or drop well after this phase ends.
-  if (urlParams.room || urlParams.p2p) {
-    const mark = document.createElement('div');
-    mark.textContent = 'offline - bots';
-    mark.style.cssText = 'position:fixed;right:10px;bottom:8px;z-index:40;font:11px/1 monospace;color:rgba(255,255,255,0.38);pointer-events:none;display:none';
-    document.body.appendChild(mark);
-    // 10s grace: a healthy quickplay connect can take most of that -
-    // the marker must never flash across a connect that's still landing.
-    // everConnected latch: once any connect has landed, mid-game dropouts
-    // belong to the reconnect banner - their world is frozen, not bots,
-    // so the marker would lie there. The fake-multiplayer case is only
-    // ever the boot that NEVER connected.
-    let everConnected = false;
-    const graceEnd = Date.now() + 10_000;
-    setInterval((): void => {
-      if (networkManager.isConnected()) {everConnected = true;}
-      mark.style.display = !networkManager.isConnected() && !everConnected && Date.now() > graceEnd ? 'block' : 'none';
-    }, 2000);
-  }
 }
 
 
