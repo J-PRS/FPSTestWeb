@@ -181,3 +181,25 @@ export class BootWarmup {
     return new Promise((resolve): void => {this.resolvers.push(resolve);});
   }
 }
+
+/** Program pinning. Three.js releases a shader program when the last
+ *  material using it is disposed - so every warm instance that gets
+ *  disposed (beam, ribbons, explosions, bake rigs) UNDOES the warm, and
+ *  the first live use pays the compile again (progdiff: big compile
+ *  hitches yet zero net new programs = compile-release churn). Pinning
+ *  neuters material.dispose on the warm instances: the program refcount
+ *  never reaches zero, live transients can churn freely. Memory cost is
+ *  a few dozen materials; render cost zero (all 500m underground). */
+const pinned: unknown[] = [];
+export function pinMaterials(root: { traverse(cb: (o: never) => void): void }): void {
+  root.traverse((o: never): void => {
+    const obj = o as { material?: unknown };
+    const mats = Array.isArray(obj.material) ? obj.material : obj.material ? [obj.material] : [];
+    for (const m of mats) {
+      const mat = m as { dispose(): void };
+      if (pinned.includes(mat)) {continue;}
+      pinned.push(mat);
+      mat.dispose = (): void => undefined;
+    }
+  });
+}

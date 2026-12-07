@@ -65,7 +65,7 @@ import { isBotId } from '../../../shared/botNames.js';
 import { nanScanTick, nanScanBindProbe } from '../core/nanScan.js';
 import { Logger } from '../core/Logger.js';
 import type { PlayerSheep } from './playerSheep.js';
-import { BootWarmup, pendingHeavy } from './bootWarmup.js';
+import { BootWarmup, pendingHeavy, pinMaterials } from './bootWarmup.js';
 import { warmRig } from '../entities/rigPool.js';
 import { PlayerModel } from '../entities/PlayerModel.js';
 
@@ -939,10 +939,8 @@ function kickModelWarm(st: LoopState): void {
   st.warmScratch = scratch;
   for (const v of ['scout', 'brawler', 'brute'] as const) {
     const m = new PlayerModel(scratch, v);
-    // Gated load (no veil:false) is deliberate: ungated loads amortize
-    // behind gameplay and never hold pendingHeavy, so validation fired
-    // before the rigs existed and depth+skinning compiled live when the
-    // first brute entered view mid-match (prog attribution).
+    // Gated load (no veil:false): ungated loads never hold pendingHeavy,
+    // so validation fired before rigs existed - depth+skinning compiled live.
     m.load().then((): void => { st.warmModels = [...(st.warmModels ?? []), m]; }).catch((): void => undefined);
   }
 }
@@ -988,16 +986,18 @@ function validateWarmPrograms(deps: GameLoopDeps): void {
       catch { /* variant stays unvalidated */ }
     }
     try { deps.damageNumberManager().spawn(_prewarmPos, 1, '#ffffff', deps.camera); } catch { /* stays lazy */ }
-    // Firing-transient families (beam/swipe) compile their basic variants
-    // on first shots otherwise - fresh-spawned so they live to the render.
-    // Swipes trace from the passed camera, so it must be the warm cam:
-    // ribbons spawned at the real camera sit outside the validation frustum.
+    // Beam/swipe variants compile on first shots otherwise - fresh-spawned
+    // here. Swipes trace from the passed camera: it must be the warm cam or
+    // ribbons spawn outside the validation frustum.
     const r = deps.rendererSetup.renderer;
     const warmCam = new THREE.PerspectiveCamera(70, deps.camera.aspect || 1, 0.1, 200);
     warmCam.position.set(_prewarmPos.x, _prewarmPos.y + 4, _prewarmPos.z + 14);
     warmCam.lookAt(_prewarmPos.x, _prewarmPos.y, _prewarmPos.z);
     const warmBeam = spawnWarmTransients(deps.sceneSetup.scene, warmCam, _prewarmPos);
     r.render(deps.sceneSetup.scene, warmCam);
+    // Pin validated materials: three.js releases a program on last material
+    // dispose - unpinned warms recompile live (the zero-net-diff churn).
+    try { pinMaterials(deps.sceneSetup.scene as never); } catch { /* best-effort */ }
     if (warmBeam) {try { warmBeam.dispose(); } catch { /* warm-only */ }}
   } catch { /* a validation-pass miss only means lazy hitches stay lazy */ }
 }
@@ -1065,6 +1065,8 @@ function maybeWarmShaders(deps: GameLoopDeps, st: LoopState): void {
         scratchCam.position.set(0, 1.6, 5);
         scratchCam.lookAt(0, 1, 0);
         deps.rendererSetup.renderer.render(st.warmScratch as unknown as THREE.Scene, scratchCam);
+        // Rig materials pin here - dispose below would recompile the first brute.
+        try { pinMaterials(st.warmScratch as never); } catch { /* best-effort */ }
       } catch { /* scratch validation stays lazy */ }
       for (const m of st.warmModels ?? []) {try { m.dispose(); } catch { /* bake-only models */ }}
       st.warmScratch = undefined;
