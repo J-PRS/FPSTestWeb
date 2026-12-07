@@ -182,6 +182,11 @@ export function seedProcessedTemplate(variant: string, tmpl: ProcessedTemplate):
 // processedTemplates before the first spawn of that variant decides its
 // path. Missing file = silent live-process fallback, same as the atlas.
 const _templatePrefetch = new Map<string, Promise<boolean>>();
+// Boot kicks this off for the class variants so the fetches ride the
+// network-connect window instead of starting inside the first spawn.
+export function warmTemplates(variants: string[]): void {
+  for (const v of variants) {void prefetchTemplate(v);}
+}
 function prefetchTemplate(variant: string): Promise<boolean> {
   let p = _templatePrefetch.get(variant);
   if (!p) {

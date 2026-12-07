@@ -35,7 +35,7 @@ import { playerProviders } from './demo/playerProviders.js';
 
 import { Player } from './entities/Player.js';
 import { RIG_MANIFEST, CLASS_BODY_VARIANT } from './entities/playerClips.js';
-import { ATLAS_BLACK, type PlayerModelVariant } from './entities/PlayerModel.js';
+import { ATLAS_BLACK, warmTemplates, type PlayerModelVariant } from './entities/PlayerModel.js';
 import type { ViewModel } from './entities/ViewModel.js';
 
 import { DamageNumberManager } from './effects/damageNumbers.js';
@@ -1040,6 +1040,10 @@ async function init(): Promise<void> {
   // A persisted fps-mode=classic must not survive an explicit /s/ join.
   kickoffNetwork(onlineBoot);
   warmBootModel();
+  // Baked body templates ride the connect window too - the first spawn
+  // of each variant then clones (~10ms) instead of running the geometry
+  // pipeline live. Fetch+parse is async; nothing awaits it here.
+  warmTemplates(['scout', 'brawler', 'brute']);
   const bootSaved = await primeBootTerrain(onlineBoot);
 
   terrain = new Terrain(scene, sun.position.clone().normalize());
