@@ -792,7 +792,6 @@ export class PlayerModel {
     // the post-veil 200-400ms storms measured on prod, always landing
     // in the worst possible window (the player's opening seconds).
     const model = this.model!;
-    model.visible = false;
     this.scene.add(model);
     let revealed = false;
     const reveal = (): void => {
@@ -800,9 +799,20 @@ export class PlayerModel {
       revealed = true;
       if (!this._disposed) {model.visible = true;}
     };
+    // compile() SKIPS invisible subtrees - hiding first would compile
+    // nothing. The compile issue call is synchronous: visible flips true
+    // and back false inside the same task, so no frame ever draws the
+    // hidden model, yet every program got issued. Reveal lands when the
+    // parallel-link poll completes (or the cap fires).
+    model.visible = true;
+    let issued = false;
+    try {
+      compileAtSpawn(model, this.scene, reveal);
+      issued = compileHookActive();
+    } catch { /* lazy compile fallback */ }
+    model.visible = false;
+    if (!issued) {reveal(); return;}
     setTimeout(reveal, 150);
-    try { compileAtSpawn(model, this.scene, reveal); } catch { reveal(); }
-    if (!compileHookActive()) {reveal();}
     if (this._detached) {this.scene.remove(this.model!);}
     logger.debug('MODEL ADDED to scene', { children: this.scene.children.length });
 
