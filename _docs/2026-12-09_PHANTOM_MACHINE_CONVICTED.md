@@ -1,0 +1,134 @@
+# 2026-12-09 - The phantom machine, convicted end-to-end
+
+The closure report for the multi-day "hitting feels wrong" arc. Started
+as "hits are 10x too easy, no pattern, like the hitbox is 10x the
+player"; ended as a single mechanism measured at both ends, with every
+alternative suspect exonerated by instrumentation rather than argument.
+
+Provenance: JP's Alt+Q dumps 2026-12-08 22:17 through 2026-12-09 00:00
+(ws://localhost:8000 dev server), the headless hitvis harness rounds
+(`_tools/e2e` browser harness, bombard-at-bots, audit JSONs under
+`_TEMP/hitvis_*`), server `/admin/diag` scrapes, and the weapon/perk
+tables (`shared/weaponRowsB.ts`, `shared/perks.ts`).
+
+## The verdict
+
+Phantom hits - damage the shooter's screen never painted - are paid by
+the server's STRICT geometric sweep with zero slack, honestly, inside
+the server's own frame. There is no validation-slack disease at all.
+
+The single disease: **the server shell is born over-aged** by the
+lag-window estimation chain (fireAt clock-sync noise + tick-drain
+queueing inside `raw = wallNow - fireAt`). The over-aged shell flies
+40-60ms ahead of the client replica of itself (~4-6m at bombard speed),
+intersects victims server-side that the shooter's screen correctly shows
+the shell never reaching. The client sweep never fires, no paint is ever
+stamped, the server credit arrives as a phantom.
+
+## Evidence chain, in the order it landed
+
+1. **The slack lanes are exonerated** - srvlanes instrumentation
+   (server health counters per payment lane, read into the dump via the
+   `/admin/diag` poller in `client/src/game/parity.ts`): across a
+   21-phantom match, `paintedConnect=1 bodyRefuse=1 arcTubeConnect=0
+   xsellPay=0`. The fallback/retro lanes paid almost nothing. JP's dump
+   2026-12-08 23:46.
+
+2. **Victims render accurately at hit moments** - the victim probe
+   (`bindVictimProbe`, same file): `vicCap=0/48` (no interest-tier
+   starvation among hit victims), `rgAvg=0.5m` render-vs-ghost gap,
+   `lagAvg=110ms`. Victim-side divergence is not the engine.
+
+3. **Death-before-contact, measured** - hitvis harness round
+   (`hitvis_bombard_postfix_2026-12-08T22-40-53-770Z/audit.json`):
+   client-replica distance-to-victim at the destroy echo splits the
+   populations cleanly - PAINTED mean 1.71m (n=7), NOPAINT mean 7.37m
+   (n=15, zero within 2.6m). Unpainted shells die 3-12m short of the
+   victim; when the replica does arrive, it paints. Paint failure is
+   positional, not sweep-logic.
+
+4. **The epoch lead population** - same audit: hit rows carry wire-age
+   leads of +43 to +61ms at destroy on sub-150ms flights (median over
+   all hits 4.9ms only because long flights get keyframe-corrected -
+   see below). +45ms at 100m/s = 4.5m, matching the measured positional
+   gaps.
+
+5. **The chambered-bonus fingerprint** - JP's trivia ("even with
+   chambered, most directs pay no bonus") hardened into proof:
+   `flyRampMult` (shared/perks.ts:126) makes a 0.24-0.32s direct pay
+   157-166, never flat 140, because the ramp rides `rampAge` which is
+   only passed for `bodyDirect` hits (RoomProjectiles.ts:799). JP's log
+   showed exact flat 140.00 on close-range directs and one 183.75
+   (= 1.3125x, a 0.5s flight) proving the ramp path works when the
+   strict lane flags direct. Consistent with fast-forwarded shells
+   contacting victims in geometries the direct-flag logic doesn't
+   certify.
+
+## What was fixed during the fight (all live)
+
+- **Periodic keyframes** (server, `RoomProjectiles.ts`): mid-flight
+  reseat every 0.12s after a 0.12s first - wire-age lead on long flights
+  collapsed median 48ms -> 5ms (harness round 3).
+- **Smooth reseat** (`Projectile.reanchorTo` + trajProbe keyframe
+  handler): keyframes fold into a decaying renderOffset instead of
+  hard-snapping the mesh - the "jerky projectile" regression JP flagged
+  as absolute priority. Visual corrections are now invisible; logical
+  positions stay exact.
+- **Hitvis accounting** - kill-edge confirms no longer inflate phantom
+  (dupe split out), victim probe fields (`vicCap/rgAvg/lagAvg`) and
+  srvlanes line added to the Alt+Q dump.
+- **Ghost wireframe + snake** - backtick debug draws the validation
+  rewind-ghost capsule (magenta) and a fading trail of recent ghost
+  positions: the hittable tube made visible.
+- **`/admin/diag` reachability** - `?key=` query param beside the bearer
+  header, and dev-watch now actually passes `FPS_ADMIN_TOKEN=devdemo`
+  to the supervised child (the AGENTS.md claim was never true - the
+  child only inherited the parent's env). The tokenless-closed invariant
+  is unchanged and test-pinned.
+- **Bombard wake off** (hitMax 1.5 -> 0, `weaponRowsB.ts`) - JP's
+  testing configuration for isolating validation geometry; restore or
+  tune at his call when the arc closes.
+
+## Theories killed along the way (do not resuscitate)
+
+- TARGET_SLACK=3 as a credit lane - it is client-side paint gating
+  only; the server never calls validateHitClaim.
+- Rewind quantization blur - rewindPos hermite-interpolates victim
+  history; no 50ms snapping.
+- Interest-tier victim starvation as the hit engine - vicCap=0 across
+  every measured hit.
+- Victim render-vs-truth divergence - rgAvg 0.5-0.8m at hit moments.
+- The painted/arc-tube/retro slack lanes as mass payers - srvlanes
+  counts them near zero in phantom-heavy matches.
+
+## Open, in flight
+
+1. **Birth-age decomposition** - server now counters the lag window per
+   stage (`shot.qSumMs` tick-drain queue, `shot.upSumMs` claimed uplink
+   `arrival - fireAt`, `shot.corrSumMs` post-bias) and the dump prints
+   `birthAge: final= corr= up= queue=` means. The next dump after a
+   round names the inflating stage exactly:
+   - up big positive = client clock-sync chain noise (the feedback
+     loop's converged error) - fix is server-anchored aging or the
+     echo-adoption design below.
+   - queue mean ~25ms is honest tick geometry, but note the mean of a
+     uniform [0,50] window is 25ms of *unavoidable* birth aging noise
+     per shell - worst case a full tick.
+2. **Design candidate regardless of branch** - server-authoritative age
+   echo: the create/echo messages already carry server age; making the
+   replica adopt it literally at every echo instead of trusting the
+   client's own clock chain removes the client clock from the replica
+   path entirely. fireAt remains only for sub-tick shot ordering.
+3. **Ultra-short flights** (<120ms) die before the first keyframe even
+   when keyframes work - only birth accuracy or echo-adoption reaches
+   them.
+4. **Victim-side residual** - a smaller population: epoch-synced shells
+   (lead ~0) still unpainted at 3.6-5.1m, victims with viewLag
+   157-235ms - the deep-rewind divergence between validated ghost and
+   rendered victim. Next target after birth.
+
+## Testing configuration caveat
+
+The harness numbers come from the headless bot client, whose frame
+rate and clock behavior differ from JP's browser; population-level
+conclusions transfer, millisecond-level constants may not.
