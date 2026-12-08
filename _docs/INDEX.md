@@ -241,4 +241,4 @@ not part of the game.
   `2026-10-0[1-9]`) are historical; prefer the `2026-10-1[5-9]` and
   `2026-10-2[0-2]` entries plus the living docs above.
 - `_docs/GAMES/`, `_docs/OLD/`, `_docs/reference/`, `_docs/ROBUSTIFY/`,
-  `_docs/UPHEAVAL/` - archived batches; read only for historical context.
+  `_docs/UPHEAVAL/` - archived batches; read only for historical context.- [2026-12-08 WebGPU evaluation](2026-12-08_WEBGPU_EVALUATION.md) — async pipeline compilation kills the compile-hitch class structurally, but 23 GLSL shader files + 13 onBeforeCompile sites must be re-authored in TSL; pilot-first recommendation
