@@ -49,3 +49,36 @@ describe('victim-side hit edges (wire level)', (): void => {
     expect(player.isDead).toBe(true);
   });
 });
+
+/** Victimhit probe corpse-ring coverage: a bot shell that detonates on
+ *  the victim is REAPED before the hit edge processes (destroy edge
+ *  lands first) - the probe must still measure the shell's last
+ *  on-screen position via the corpse ring, not report noshell. */
+describe('victimhit corpse measurement (wire level)', (): void => {
+  it('measures the shell corpse when the destroy edge beats the hit edge', async (): Promise<void> => {
+    const h = makeDeps();
+    const { victimHitProx } = await import('../game/parity.js');
+    victimHitProx.length = 0;
+    // Bot shell spawns near the player and dies there (the hit case).
+    feed(h.nm, {
+      type: 'projectileCreated', projectileId: 'sp-55', ownerId: 'BOT-X',
+      position: { x: 0.5, y: 5.5, z: 0.5 }, velocity: { x: 0, y: -10, z: 0 },
+      weaponType: 0, age: 0.2,
+    } as unknown as ServerMessage);
+    // Destroy edge first (the hitting case): replica reaped + corpsed.
+    feed(h.nm, {
+      type: 'projectileDestroyed', projectileId: 'sp-55',
+      position: { x: 0.5, y: 5, z: 0.5 }, age: 0.4, hit: true,
+    } as unknown as ServerMessage);
+    // Hit edge second: the probe must measure ~1m (shell corpse at the
+    // player), not -1/noshell.
+    feed(h.nm, {
+      type: 'playerHit', shooterId: 'BOT-X', targetId: 'tester-local',
+      damage: 35, health: 65, armor: 0,
+    } as unknown as ServerMessage);
+    const row = victimHitProx[victimHitProx.length - 1];
+    expect(row).toBeDefined();
+    expect(row.d).toBeGreaterThanOrEqual(0);
+    expect(row.d).toBeLessThan(3);
+  });
+});

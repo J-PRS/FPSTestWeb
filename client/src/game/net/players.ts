@@ -12,7 +12,7 @@ import { weaponDef } from '../../weapons.js';
 import { onPlayerKill } from './playerKill.js';
 import { noteLocalSnap } from '../gameLoop.js';
 import { initNetProbe, bindStats, attachScene, corr as probeCorr, corrGhost } from '../../debug/netProbe.js';
-import { parityMiss, kbEchoHorizon, kbStampDeadline, noteWireHitGap, noteVictimHitProx } from '../parity.js';
+import { parityMiss, kbEchoHorizon, kbStampDeadline, noteWireHitGap, noteVictimHitProx, nearestShellCorpse } from '../parity.js';
 import { recCorrection } from '../../core/telemetry.js';
 import { lastWeaponByPlayer, clipMetaForShot } from './projectiles.js';
 import { shotScore, computeAccuracy } from '../../projectiles/index.js';
@@ -292,24 +292,34 @@ function deadSeatHit(ctx: NetCtx, shooterId: string, damage: number, health: num
   deps.lazyHud().setDeathOverlay(false);
 }
 
+
+/** Victim-side WYSIWYG probe: nearest shell of this shooter vs my body
+ *  at the instant the damage landed. world.projectiles holds the REMOTE
+ *  replicas (registry.byId is own shells only - scanning it measured
+ *  nothing, the all-noshell victimhit population). Corpses cover the
+ *  death-ordering gap: shells die AT the victim, so the destroy edge
+ *  usually reaps the replica before the hit edge runs. */
+function victimProxScan(deps: NetCtx['deps'], shooterId: string, pos: THREE.Vector3): void {
+  let best = Infinity;
+  let bestWt: number | undefined;
+  for (const p of deps.world.projectiles) {
+    if (p.shooterId !== shooterId || p.dead) {continue;}
+    const d = (p.rendered ?? p.pos).distanceTo(pos);
+    if (d < best) {best = d; bestWt = p.config.weaponType;}
+  }
+  if (best === Infinity) {
+    const corpse = nearestShellCorpse(shooterId, pos.x, pos.y, pos.z);
+    if (corpse) {best = corpse.d; bestWt = corpse.wt;}
+  }
+  noteVictimHitProx(best === Infinity ? -1 : best, shooterId, bestWt);
+}
+
 /** playerHit on the LOCAL seat - corpse-revive, shield soak, hurt feedback. */
 function wireHitSelf(ctx: NetCtx, shooterId: string, damage: number, health: number, armor?: number): void {
   const { deps } = ctx;
   const {logger} = deps;
   const player = deps.lazyPlayer();
-  // Victim-side WYSIWYG probe: nearest live shell replica of this shooter
-  // vs my body at the instant the damage landed. Damage arriving while no
-  // shell is anywhere near me on screen is the victim-side wide hit.
-  {
-    let best = Infinity;
-    let bestWt: number | undefined;
-    for (const p of deps.world.projectileRegistry.byId.values()) {
-      if (p.shooterId !== shooterId || p.dead) {continue;}
-      const d = p.pos.distanceTo(player.pos);
-      if (d < best) {best = d; bestWt = p.config.weaponType;}
-    }
-    noteVictimHitProx(best === Infinity ? -1 : best, shooterId, bestWt);
-  }
+  victimProxScan(deps, shooterId, player.pos);
   if (player.isDead) {deadSeatHit(ctx, shooterId, damage, health);}
   if (armor !== undefined && Number.isFinite(armor)) {player.armor = armor;}
   // Shielded hits route to the energy tank (server kept health

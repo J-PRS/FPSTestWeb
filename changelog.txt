@@ -1,3 +1,4 @@
+2026-12-08  fix: victimhit probe blindness - scanned own-shell registry that replicas never enter (noshell forever), now scans world.projectiles at rendered positions + a shell-corpse ring covering the destroy-before-hit death race
 2026-12-08  test: victim-side hit edges through real dispatch - lethal-echo zombie guard, alive-proof revive, wire-confirmed corpse pins
 2026-12-08  test: echo age adoption coverage - noise-band keep/adopt pins, unsynced fallback, synced keyframe ballistic replay through the real wire dispatch
 2026-12-08  fix: unsynced keyframe snaps now reseat shell age - pos/vel snapped to the keyframe epoch while the drifted clock skewed fuse timing and probe math

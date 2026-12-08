@@ -126,6 +126,33 @@ export function noteVictimHitProx(d: number, shooter: string, wt?: number): void
   if (victimHitProx.length > 40) {victimHitProx.shift();}
 }
 
+// Shell corpse ring: shells die AT the victim, so the destroy echo
+// reaps the replica before the hit edge processes - scanning only live
+// shells measures nothing (the all-noshell victimhit population). The
+// corpse's rendered death position IS the shell's last on-screen spot,
+// which is exactly what the wide-hit probe wants.
+interface ShellCorpse { x: number; y: number; z: number; shooter: string; wt?: number; at: number }
+const shellCorpses: ShellCorpse[] = [];
+export function noteShellCorpse(shooter: string | null | undefined, wt: number | undefined, pos: { x: number; y: number; z: number }): void {
+  if (!shooter) {return;}
+  shellCorpses.push({ x: pos.x, y: pos.y, z: pos.z, shooter, wt, at: performance.now() });
+  if (shellCorpses.length > 48) {shellCorpses.shift();}
+}
+
+/** Nearest fresh corpse of `shooter` to a point - undefined when none
+ *  died within the window (a hit edge trailing its destroy by more
+ *  than ~400ms is beyond the measurement's meaning anyway). */
+export function nearestShellCorpse(shooter: string, px: number, py: number, pz: number, maxAgeMs = 400): { d: number; wt?: number } | undefined {
+  const now = performance.now();
+  let best: { d: number; wt?: number } | undefined;
+  for (const c of shellCorpses) {
+    if (c.shooter !== shooter || now - c.at > maxAgeMs) {continue;}
+    const d = Math.hypot(c.x - px, c.y - py, c.z - pz);
+    if (!best || d < best.d) {best = { d, wt: c.wt };}
+  }
+  return best;
+}
+
 export function expectDamageEcho(victim: string, dmg: number, o: { wt?: number; shotId?: string | null;
   at?: { x: number; y: number; z: number }; vWire?: { x: number; y: number; z: number }; vSpd?: number } = {}): void {
   const { wt, shotId, at, vWire, vSpd } = o;

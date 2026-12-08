@@ -11,7 +11,7 @@ import { solveBloomSeq, bloomSyncStats } from '../combat/bloomSync.js';
 import { Explosion } from '../../effects/explosion.js';
 import { swingSwipe } from '../../effects/swingTrails.js';
 import { MELEE_RANGE, EXPLOSION_VFX_RADIUS, LG_RANGE, LG_BOUNCE_RANGE, GRAVITY } from '../../core/config.js';
-import { noteBindSplice, noteShellFate, parityProbes, projWireAt } from '../parity.js';
+import { noteBindSplice, noteShellCorpse, noteShellFate, parityProbes, projWireAt } from '../parity.js';
 import { snapToContact, localTrajProbe, noteTrajOutcome } from './trajProbe.js';
 import { histAt } from '../combat/fire.js';
 import { kineticHitFx } from '../combat/impact.js';
@@ -612,6 +612,10 @@ function wireRemoteTail(deps: NetDeps, remoteProjectiles: Map<string, Projectile
   // and release the map entry either way.
   p.onExploded = (): void => {
     deps.lazyDemoManager?.()?.recordRemoteProjectileDestroyed(projectileId, p.pos);
+    // Corpse ring for the victimhit probe: shells die AT the victim, so
+    // the destroy edge reaps the replica before the hit edge scans -
+    // the rendered death spot is the shell's last on-screen position.
+    noteShellCorpse(p.shooterId, p.config.weaponType, p.rendered);
     remoteProjectiles.delete(projectileId);
   };
   p.onDemoBounce = (pos, bounceVel, normal): void => {
