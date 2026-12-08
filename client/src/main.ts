@@ -970,9 +970,20 @@ function kickoffNetwork(onlineBoot: boolean): void {
  *  into init. Saved class pick wins, else the medium default. Remotes
  *  may differ but share the manifest's small set. */
 function warmBootModel(): void {
+  // All three classes, not just the saved pick: the warm pipeline clones
+  // and validates every class rig in any match, so every fetch is
+  // critical-path regardless of which body the player wears. Cache hits
+  // are free - the loader's own fetch coalesces.
   const bootClass = settings.get('fps-class') || 'medium';
+  const urls = new Set<string>();
+  for (const v of ['scout', 'brawler', 'brute'] as const) {
+    const u = RIG_MANIFEST[v]?.url;
+    if (u) {urls.add(u);}
+  }
   const bootUrl = RIG_MANIFEST[(CLASS_BODY_VARIANT[bootClass] ?? 'vexa') as PlayerModelVariant]?.url;
-  if (bootUrl) {void fetch(bootUrl).catch((): void => undefined);}
+  if (bootUrl) {urls.add(bootUrl);}
+  urls.add('/assets/models/class_scout.glb');
+  for (const u of urls) {void fetch(u).catch((): void => undefined);}
 }
 
 /** Solo spec anchor up front - the camera renders warmup frames from the

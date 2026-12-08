@@ -201,6 +201,7 @@ export interface LoopState {
   /** veil hold token for the warm pipeline - see pendingWarm */
   warmVeilHeld?: boolean;
   sweepN?: number;
+  warmValidationDoneHook?: () => void;
   lastSweepCount?: number;
   heavySeen?: boolean;
   warmed: boolean;

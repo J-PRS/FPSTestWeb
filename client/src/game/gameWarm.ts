@@ -290,6 +290,16 @@ export function maybeWarmShaders(deps: GameLoopDeps, st: LoopState, force = fals
   // Last-moment coverage: whatever the periodic re-sweeps missed (content
   // patched in their shadow) gets one final validation inside release().
   if (st.bootWarmup && !st.bootWarmup.releaseHook) {st.bootWarmup.releaseHook = (): void => sweepSceneValidation(deps);}
+  // Ready-early wiring: fires at validation completion, not veil drop.
+  // Server-side duplicate ready is a no-op (releaseSpawn returns
+  // undefined when the seat wasn't held), so the drop-path resend is
+  // harmless. Offline/solo boots have no held seat - the send is a
+  // no-op there too.
+  if (!st.warmValidationDoneHook) {
+    st.warmValidationDoneHook = (): void => {
+      try { deps.lazyNetworkManager().sendReady(); } catch { /* offline boot */ }
+    };
+  }
   if (st.warmed) {
     rewarmTick(deps, st);
     return;
@@ -404,5 +414,10 @@ export function maybeWarmShaders(deps: GameLoopDeps, st: LoopState, force = fals
     pendingHeavy.n -= 1;
     performance.mark('load:shaderWarmDone');
     if (st.warmVeilHeld) {st.warmVeilHeld = false; pendingWarm.n -= 1;}
+    // Ready-early: validation complete means the client can render the
+    // body smoothly - the spawn roundtrip now overlaps the post-
+    // validation stability window instead of serializing after veil
+    // drop (measured ~1s of dead veil time).
+    try { st.warmValidationDoneHook?.(); } catch { /* ready stays on drop */ }
   })();
 }
