@@ -1015,6 +1015,17 @@ export function createRenderer(camera: THREE.PerspectiveCamera, scene: THREE.Sce
 
   let compileInflight = false; // warmup's reentry guard - see below
   let compileChain: Promise<void> | null = null;
+  // Program keys carry an outputColorSpace dimension (WebGLPrograms:
+  // no target bound = canvas srgb, any target bound = working-space
+  // linear). Live main-scene rendering goes through the composer's
+  // HalfFloat RT - LINEAR keys - so compile() with nothing bound
+  // produced srgb-keyed programs that NEVER match the first real draw:
+  // every spawn-compile was wasted work and the hitch landed anyway
+  // (+6-10 programs at first-visible-frame probe hitches). Compiling
+  // with a tiny linear target bound makes the keys bit-identical to
+  // the composer path. Direct-to-canvas consumers (vm overlay) never
+  // use this hook - they validate through their own null-target pass.
+  let compileRT: THREE.WebGLRenderTarget | null = null;
   registerCompileHook((obj, targetScene): Promise<void> => api.compileParallel(obj, targetScene));
   const api: RendererSetup = {
     renderer,
@@ -1056,9 +1067,12 @@ export function createRenderer(camera: THREE.PerspectiveCamera, scene: THREE.Sce
         if (prev) {await prev.catch((): void => {});}
         const khr = renderer.getContext().getExtension('KHR_parallel_shader_compile');
         const before = new Set(renderer.info.programs ?? []);
+        compileRT ??= new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType });
+        renderer.setRenderTarget(compileRT);
         try {
           renderer.compile(obj, camera, targetScene as never);
-        } catch { return; }
+        } catch { renderer.setRenderTarget(null); return; }
+        renderer.setRenderTarget(null);
         if (!khr) {return;} // no parallel ext: compile() already blocked; nothing to poll
         const fresh = (renderer.info.programs ?? []).filter((p): boolean => !before.has(p));
         if (fresh.length === 0) {return;}
