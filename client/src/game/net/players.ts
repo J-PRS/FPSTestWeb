@@ -307,10 +307,12 @@ function victimProxScan(deps: NetCtx['deps'], shooterId: string, pos: THREE.Vect
     const d = (p.rendered ?? p.pos).distanceTo(pos);
     if (d < best) {best = d; bestWt = p.config.weaponType;}
   }
-  if (best === Infinity) {
-    const corpse = nearestShellCorpse(shooterId, pos.x, pos.y, pos.z);
-    if (corpse) {best = corpse.d; bestWt = corpse.wt;}
-  }
+  // The corpse competes with live shells, not just backstops them: a
+  // spamming shooter always has a fresh shell near their own muzzle, and
+  // preferring it over the killing shell's corpse measured the WRONG
+  // shell - the 54m victim-hit readings were exactly that artifact.
+  const corpse = nearestShellCorpse(shooterId, pos.x, pos.y, pos.z);
+  if (corpse && corpse.d < best) {best = corpse.d; bestWt = corpse.wt;}
   noteVictimHitProx(best === Infinity ? -1 : best, shooterId, bestWt);
 }
 
