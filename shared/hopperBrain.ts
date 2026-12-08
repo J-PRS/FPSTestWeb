@@ -79,7 +79,7 @@ function pathClear(pos: Vec3Like, muzzleY: number, vel: Vec3Like, g: number, env
 }
 
 // --- shoot scan: nearest enemy in range, bolt solve, blind-zone and arc-clearance repositioning ---
-function shootScan(pos: Vec3Like, h: HopperState, env: HopperEnv, owner: Vec3Like | null, g: number, dt: number): void {
+function shootScan(pos: Vec3Like, h: HopperState, env: HopperEnv, owner: (Vec3Like & { vx: number; vy: number; vz: number }) | null, g: number, dt: number): void {
   // --- shoot scan: nearest enemy in range ---
   h.fireCd -= dt;
   if (h.fireCd > 0) {return;}
@@ -127,7 +127,7 @@ function shootScan(pos: Vec3Like, h: HopperState, env: HopperEnv, owner: Vec3Lik
   // --- arc clearance (port of pathClear): terrain-eaten arcs reposition ---
   if (!pathClear(pos, muzzleY, vel, g, env)) {
     if (h.dwell >= MIN_DWELL && owner) {
-      launchHop(pos, h, env, g, owner, owner);
+      launchHop(pos, h, env, g, owner, { x: owner.vx, y: owner.vy, z: owner.vz });
     } else {
       h.fireCd = 0.4;
     }
@@ -167,7 +167,7 @@ export function tickHopperBrain(pos: Vec3Like, h: HopperState, env: HopperEnv, d
   if (owner) {
     const odist = dhypot2(owner.x - pos.x, owner.z - pos.z);
     if (odist > RELAUNCH && h.dwell >= MIN_DWELL) {
-      launchHop(pos, h, env, g, owner, owner);
+      launchHop(pos, h, env, g, owner, { x: owner.vx, y: owner.vy, z: owner.vz });
       return;
     }
   }

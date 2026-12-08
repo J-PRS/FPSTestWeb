@@ -95,7 +95,11 @@ export class DeployAdopter {
       const ownerDead = owner ? false : this.deps.lazyPlayer().isDead;
       tickHopperBrain(h.pos, brain, {
         groundAt: (x, z) => terrain.getHeight(x, z),
-        owner: () => ownerDead ? null : { x: ownerPos.x, y: ownerPos.y, z: ownerPos.z, vx: 0, vy: 0, vz: 0 },
+        owner: () => {
+          if (ownerDead) {return null;}
+          const ov = owner ? null : this.deps.lazyPlayer().vel;
+          return { x: ownerPos.x, y: ownerPos.y, z: ownerPos.z, vx: ov?.x ?? 0, vy: ov?.y ?? 0, vz: ov?.z ?? 0 };
+        },
         foes: () => this.host.foesFor(owner)
           .filter((f): boolean => f.alive)
           .map((f): { pos: { x: number; y: number; z: number }; vel: { x: number; y: number; z: number } } => ({
