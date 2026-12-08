@@ -142,11 +142,20 @@ function infoPing(room: Room): Partial<RoomInfo> {
       // "client/server" and splits a busy renderer from a slow wire.
       room.sendToPlayer(pid, { type: 'srvPing', rtt });
     },
-    uplinkNote: (pid, fireAt): void => {
+    uplinkNote: (pid, fireAt, arrivedAt): void => {
       // (arrival - declared instant) is this claim's uplink transit  -
       // bounded so a wildly off clock (or forged stamp) degrades to the
       // ping/pong channel instead of poisoning the EMA.
-      const uplink = wallNow() - fireAt;
+      // arrivedAt, not wallNow: the bias instrument measures CLOCK error
+      // against the wire-only pong floor, and the tick-drain queue wait
+      // (0-50ms at 20Hz) is not clock error - folding it in here pumped
+      // every client's offset positive by the drain (localhost clocks
+      // converged to +84ms on a zero-offset link), and the pump echoed
+      // straight back into fireAt stamps - shell birth-epoch noise of
+      // the same size, the ghost-hit divergence class. The lag WINDOW
+      // still correctly reads processing time (spawn happens there);
+      // only the clock instrument must be drain-free.
+      const uplink = (arrivedAt ?? wallNow()) - fireAt;
       // Bias sampling tolerates negative uplink: a client clock that
       // runs ahead stamps "future" fireAt, and that IS the offset the
       // instrument exists to expose. The transit EMA still only eats

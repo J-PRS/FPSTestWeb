@@ -198,7 +198,7 @@ export interface RoomInfo {
   transitNote?: (playerId: string, rttMs: number, stamp: number) => void;
   /** Claim-declared trigger instant - the shooter's server-clock estimate;
    *  (arrival - fireAt) is that claim's measured uplink transit. */
-  uplinkNote?: (playerId: string, fireAt: number) => void;
+  uplinkNote?: (playerId: string, fireAt: number, arrivedAt?: number) => void;
   /** Binary playerHit lane - the room owns wireIds, returns false when an
    *  id can't resolve so the caller falls back to the JSON broadcast. */
   wireHit?: CombatDeps['wireHit'];
