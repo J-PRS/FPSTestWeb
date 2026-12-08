@@ -130,6 +130,12 @@ export class Hopper {
     _v.set(0, 1, 0);
     this.rootQuat.setFromUnitVectors(_v, n);
     const gy = this.terrain.getHeight(this.pos.x, this.pos.z);
+    // Verbatim port of balSeat: re-snap pos to center height. The pod
+    // adoption path overwrites pos with the pod's TOUCHDOWN point (ground
+    // level), so without this snap the adopted hopper's logical position
+    // sits ~radius/2 too low - brain ballistics/hop solves run off a
+    // sunken origin until the first hop landing corrects it.
+    this.pos.y = gy + this.radius * 0.5;
     const baseBottomWorldY = gy - 0.18;
     this.meshYOffset = baseBottomWorldY - this.pos.y;
     if (this.foot) {
