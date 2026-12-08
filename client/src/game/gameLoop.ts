@@ -62,7 +62,7 @@ import { isBotId } from '../../../shared/botNames.js';
 import { nanScanTick, nanScanBindProbe } from '../core/nanScan.js';
 import { Logger } from '../core/Logger.js';
 import type { PlayerSheep } from './playerSheep.js';
-import { BootWarmup, pendingHeavy } from './bootWarmup.js';
+import { BootWarmup, pendingHeavy, pendingWarm } from './bootWarmup.js';
 import { maybeWarmShaders } from './gameWarm.js';
 import type { PlayerModel } from '../entities/PlayerModel.js';
 
@@ -200,6 +200,7 @@ export interface LoopState {
   warmN: number;
   /** veil hold token for the warm pipeline - see pendingWarm */
   warmVeilHeld?: boolean;
+  sweepN?: number;
   heavySeen?: boolean;
   warmed: boolean;
   /** Terrain materials compiled once after the real terrain lands (under
@@ -867,6 +868,11 @@ function wireDebugKeys(deps: GameLoopDeps, perf: ReturnType<typeof createPerfHud
     // (per-class triangle census, ad-hoc visibility A/Bs). Debug-only.
     window.__scene = deps.sceneSetup.scene;
     window.__renderer = deps.rendererSetup.renderer;
+    // __bootState - live veil/warm-pipeline gate state for boot probes
+    // (pendingHeavy/pendingWarm are module internals otherwise invisible).
+    Object.defineProperty(window, '__bootState', {
+      get: (): object => ({ pendingHeavy: pendingHeavy.n, pendingWarm: pendingWarm.n }),
+    });
     // geoNaN watch - names the owner of any buffer whose bounding sphere
     // computes NaN (the spam was ownerless before this probe existed).
     installGeoNaNWatch(deps.sceneSetup.scene);

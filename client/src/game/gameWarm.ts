@@ -6,6 +6,7 @@
 // join) get the same pass debounced.
 import * as THREE from 'three';
 import { pendingHeavy, pendingWarm, pinMaterials, renderValidation } from './bootWarmup.js';
+import { getInteriorsEpoch } from './net/mapAssets.js';
 import { PlayerModel } from '../entities/PlayerModel.js';
 import { warmRig } from '../entities/rigPool.js';
 import { warmGibPools } from '../entities/swarms.js';
@@ -58,6 +59,16 @@ function rewarmTick(deps: GameLoopDeps, st: LoopState): void {
   }
   const count = deps.world.remotePlayers.size;
   if (count !== (st.lastRemoteCount ?? 0)) {st.lastRemoteCount = count; st.rewarmT = 90;}
+  // Veil-up periodic re-sweep: team/rim/hull material patches land on
+  // remotes AFTER they spawn (when team assignment arrives), and only a
+  // sweep that runs after the patching validates those variants - the
+  // 647ms post-veil +10prog storm was rim/hull compiles on first turn.
+  // A fixed cadence closes the ordering race regardless of which system
+  // patches materials when; each sweep is one hidden frame.
+  if (!st.bootWarmup?.released) {
+    st.sweepN = (st.sweepN ?? 0) + 1;
+    if (st.sweepN % 60 === 0) {sweepSceneValidation(deps);}
+  }
 }
 
 function kickModelWarm(st: LoopState): void {
@@ -134,6 +145,32 @@ function warmCombatFx(deps: GameLoopDeps, st: LoopState): void {
  *  the veil. Fresh explosions/damage-numbers: the originals expired
  *  during the seconds-long compile, and a dead particle system draws
  *  nothing. */
+
+/** Whole-scene validation sweep: draws every mesh present exactly once
+ *  behind the veil (culling disabled across the board for one render).
+ *  The pile validations cover warm-catalog content; this covers LIVE
+ *  content standing in the world, which otherwise compiles on the
+ *  player's first turn toward it. */
+function sweepSceneValidation(deps: GameLoopDeps): void {
+  try {
+    const r = deps.rendererSetup.renderer;
+    const culled: THREE.Object3D[] = [];
+    const hidden: THREE.Object3D[] = [];
+    deps.sceneSetup.scene.traverse((o): void => {
+      if ((o as THREE.Mesh).isMesh && o.frustumCulled) {o.frustumCulled = false; culled.push(o);}
+      // Hidden content validates never: hulls/ghosts/shimmer variants sit
+      // visible=false until team/state flips - exactly the first-turn
+      // compile family. One forced draw each behind the veil. Chain
+      // visibility through parents still applies, so force the MESH only;
+      // a hidden group stays skipped (those hide for lifecycle reasons).
+      if ((o as THREE.Mesh).isMesh && !o.visible) {o.visible = true; hidden.push(o);}
+    });
+    renderValidation(r, deps.sceneSetup.scene, deps.camera);
+    for (const o of culled) {o.frustumCulled = true;}
+    for (const o of hidden) {o.visible = false;}
+  } catch { /* sweep miss leaves first-look compiles lazy */ }
+}
+
 function validateWarmPrograms(deps: GameLoopDeps): void {
   // Light pool FIRST: adding its lights recompiles every lit material -
   // must precede validation renders so the final-state keys are what warm.
@@ -183,6 +220,14 @@ function validateWarmPrograms(deps: GameLoopDeps): void {
     warmCam.position.set(sunT.x + 4, sunT.y + 4, sunT.z + 14);
     warmCam.lookAt(sunT);
     renderValidation(r, deps.sceneSetup.scene, warmCam);
+    // Whole-scene validation sweep: the pile renders cover warm-catalog
+    // content, but LIVE content standing in the world (remotes at spawn,
+    // join-wave drops) validates only when the player happens to look at
+    // it - post-veil first-turn compiles measured at +9prog/628ms. One
+    // render with culling disabled across the board draws everything
+    // present exactly once, behind the veil: after this, nothing present
+    // at veil-drop can compile on a first look later.
+    sweepSceneValidation(deps);
     // Pin validated materials: programs release on last material dispose otherwise.
     try { pinMaterials(deps.sceneSetup.scene as never); } catch { /* best-effort */ }
     // Compile fodder has done its job - the pinned programs never release,
@@ -204,6 +249,9 @@ function validateWarmPrograms(deps: GameLoopDeps): void {
 }
 
 export function maybeWarmShaders(deps: GameLoopDeps, st: LoopState, force = false): void {
+  // Last-moment coverage: whatever the periodic re-sweeps missed (content
+  // patched in their shadow) gets one final validation inside release().
+  if (st.bootWarmup && !st.bootWarmup.releaseHook) {st.bootWarmup.releaseHook = (): void => sweepSceneValidation(deps);}
   if (st.warmed) {
     rewarmTick(deps, st);
     return;
@@ -211,7 +259,11 @@ export function maybeWarmShaders(deps: GameLoopDeps, st: LoopState, force = fals
   if ((st.warmN += 1) === 1) {kickModelWarm(st);}
   // force: hidden-tab pump - no frames to spread cost over anyway, and the
   // tick gates would stretch the warm to minutes at the 1Hz timer throttle.
-  if (!force && st.warmN <= 60) {return;}
+  // No tick-count floor: the drain check below is self-protecting -
+  // heavySeen can't go true before the bake loads register pendingHeavy,
+  // so firing the moment they drain can never miss rig materials. The
+  // old 60-tick floor was measured pure idle wall time (~2s headless,
+  // ~1s at 60fps) sitting between inputs-ready and compile-start.
   // Fire on drain, not tick count: heavy loads (rig parses, model bakes)
   // hold pendingHeavy nonzero, and their materials are exactly what the
   // compile pass must cover - warming by tick count fired up to ~10s
@@ -223,7 +275,12 @@ export function maybeWarmShaders(deps: GameLoopDeps, st: LoopState, force = fals
   // getObjectByName walks the whole scene - poll every 30 ticks instead of
   // per frame while interiors land (a live profile caught the scan at ~2%
   // of a match profile through getObjectByProperty).
-  if (!drained && st.warmN <= 600 && (!force && st.warmN % 30 !== 0 || !deps.sceneSetup.scene.getObjectByName('__t2interiors'))) {return;}
+  // Fire when BOTH inputs are settled: heavy loads drained (rig bake
+  // materials exist) and the interiors application has run (interior
+  // materials exist - epoch bumps even for interior-less specs, so the
+  // wait is exactly until map content is processed, never longer).
+  // 600-tick backstop covers a wedged map feed.
+  if (!drained || (getInteriorsEpoch() === 0 && st.warmN <= 600 && !force)) {return;}
   st.warmed = true;
   // Pre-clone each armor-class rig so a mid-match join grabs one off the
   // shelf instead of paying SkeletonUtils.clone on the live frame.
@@ -248,6 +305,18 @@ export function maybeWarmShaders(deps: GameLoopDeps, st: LoopState, force = fals
     // only compiled when the first real rig entered the shadow map mid-match.
     // Park the baked rigs at the sun target (ortho box center) so the
     // validation render's shadow pass validates the variant behind the veil.
+    // Rim/team-patch coverage: live remotes get setRim at team assignment
+    // (game/remotes.ts) and the patched onBeforeCompile chain produces
+    // DISTINCT program keys the unpatched warm never compiles - the
+    // post-veil +10prog/490-650ms storms were exactly rim/hull variants
+    // compiling on first turn. Patch the bake models the same way before
+    // validation so those keys exist behind the veil. Color is uniform-
+    // driven - one rim warms both team colors.
+    for (const m of st.warmModels ?? []) {
+      try { m.setRim(0xF0_4A_4A); } catch { /* rim stays lazy */ }
+      try { m.setTeamTint(0xF0_4A_4A); } catch { /* tint stays lazy */ }
+      try { m.setGhost(true); } catch { /* ghost variants stay lazy */ }
+    }
     const parked = (st.warmModels ?? []).flatMap((m) => m.object3D ? [m.object3D] : []);
     for (const obj of parked) {
       obj.position.copy(deps.sceneSetup.sun.target.position);

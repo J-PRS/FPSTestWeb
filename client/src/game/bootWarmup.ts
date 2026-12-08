@@ -144,8 +144,14 @@ export class BootWarmup {
 
   private capTimer: ReturnType<typeof setTimeout> | null = null;
 
+  /** Synchronous last-moment validation hook, run inside release()
+   *  before the flag flips: the final whole-scene sweep so nothing
+   *  present at veil-drop compiles on a later first-look. */
+  releaseHook: (() => void) | null = null;
+
   private release(): void {
     if (this.ready) {return;}
+    try { this.releaseHook?.(); } catch { /* hook is best-effort */ }
     this.ready = true;
     if (this.capTimer) { clearTimeout(this.capTimer); this.capTimer = null; }
     this.observeS = 0;
