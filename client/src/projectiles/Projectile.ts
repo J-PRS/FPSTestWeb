@@ -573,7 +573,23 @@ export class Projectile {
     this.cellAcc = Math.min(this.cellAcc + dt, 2);
     while (this.cellAcc >= 0.05) {
       this.cellAcc -= 0.05;
-      if (this.stepFrame(0.05, terrain, balls, remotePlayers, obstacles, playerClasses)) {return;}
+      if (this.stepFrame(0.05, terrain, balls, remotePlayers, obstacles, playerClasses)) {
+        // stepFrame true = contact this cell: sync the mesh to the
+        // CONTACT before the death path freezes it. Without this the
+        // body/wireframe died at the PREVIOUS frame's sync (2-4m back
+        // along the arc at bombard speeds) - the "shell never reaches
+        // the victim" wireframe gap while the hit correctly credits at
+        // the body. hitPoint, not pos: pos sits at end-of-cell up to a
+        // 50ms step PAST the contact - snapping to it would teleport
+        // the shell through the victim instead.
+        if (this.hitPointValid) {
+          this.pos.copy(this.hitPoint);
+          this.prevPos.copy(this.hitPoint);
+        }
+        this.computeRendered();
+        this.updateMesh();
+        return;
+      }
     }
     this.computeRendered();
     this.updateMesh();
