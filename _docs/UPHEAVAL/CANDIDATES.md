@@ -136,6 +136,17 @@ still *decides* rather than predicts.
   shared sim file. Scoping verdict: a real architectural build (settle
   physics spans terrain contact, sockets, chaining), not a mechanical
   extraction - pilot candidate when a dedicated window opens.
+- **REST-MIRROR PILOT STEP 1 LANDED 2026-12-08**: the rest-height
+  resolution (inside-solid lift, chord-augmented floor, support ray,
+  PLANT_FLOAT snap band) extracted verbatim into shared/deployRest.ts;
+  server RoomDeployables.groundY is now a one-line delegate. Zero
+  behavior change by construction - same operations, same order, 1797
+  server tests green incl. 5 new contract tests pinning the band/lift/
+  ray rules. Step 2 (the risky half, NOT done): client pod seating
+  adopts the same function - blocked on the data-source reconciliation,
+  because the client queries rendered mesh geometry while the server
+  queries collider boxes. That divergence is itself the bug class the
+  mirror kills, and it must land alone.
 
 ### C1 - Kill the combat claim layer (server-simmed projectiles)
 - **Status**: LANDED 2026-10-01 (was the entry slice of C5) - 'shot' wire
