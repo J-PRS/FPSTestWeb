@@ -223,6 +223,39 @@ function ghostBodyBlast(deps: NetDeps, p: Projectile, position: Pos3): void {
 
 /** The owned-shell half of a destroy: registry lookup on id-or-shotId,
  *  traj divergence, clip stash, explode, ghost repaint, unlink. */
+/** Census routing for a measured trajectory divergence: bounced replicas
+ *  and self-popped shells are noise populations with their own counters;
+ *  clean measurements feed the divergence stat with the birth-velocity
+ *  decomposition attached. */
+function noteTrajOutcome(lp: Projectile, preSnap: { d: number; al: number; lat: number }, position: Pos3 | undefined, srvAge: number | undefined, hit: boolean | undefined): void {
+  if (lp.bouncesTaken > 0) {parityProbes.trajBounced = (parityProbes.trajBounced ?? 0) + 1; return;}
+  if (lp.exploded) {parityProbes.trajSelf = (parityProbes.trajSelf ?? 0) + 1; return;}
+  const dv = birthVelError(lp, position, srvAge);
+  noteTrajDiv({ d: preSnap.d, al: preSnap.al, lat: preSnap.lat, wt: lp.config.weaponType, selfPopped: lp.exploded, age: lp.age, boundAt: lp.boundAtAge, srvAge, mirrored: lp.mirrored, hit, dva: dv?.dva, dvl: dv?.dvl });
+}
+
+/** Birth-velocity decomposition: recover the server arc's implied
+ *  launch velocity from deathPos/srvAge assuming the birth origins
+ *  agree (rewind vs paint are the same click instant), then split
+ *  the error along-track vs lateral. dv large with residual small
+ *  names the inherit composition; residual large with dv ~0 names
+ *  in-flight integration. Short flights division-amplify origin
+ *  noise, so they skip the field entirely. */
+function birthVelError(lp: Projectile, position: Pos3 | undefined, srvAge: number | undefined): { dva: number; dvl: number } | undefined {
+  if (srvAge === undefined || srvAge <= 0.3 || !position) {return undefined;}
+  const grav = lp.config.gravity ? GRAVITY : 0;
+  const org = lp.shotOrigin;
+  const ivx = (position.x - org.x) / srvAge;
+  const ivy = (position.y - org.y - 0.5 * grav * srvAge * srvAge) / srvAge;
+  const ivz = (position.z - org.z) / srvAge;
+  const lv = lp.launchVel;
+  const dvx = ivx - lv.x; const dvy = ivy - lv.y; const dvz = ivz - lv.z;
+  const ll = Math.hypot(lv.x, lv.y, lv.z) || 1;
+  const dva = Math.abs((dvx * lv.x + dvy * lv.y + dvz * lv.z) / ll);
+  const dvm = Math.hypot(dvx, dvy, dvz);
+  return { dva, dvl: Math.sqrt(Math.max(0, dvm * dvm - dva * dva)) };
+}
+
 function localDestroyed(deps: NetDeps, nm: NetCtx['nm'], a: DestroyArgs): void {
   const { projectileId, shotId, position, srvAge, planted } = a;
   const registry = deps.world.projectileRegistry;
@@ -243,11 +276,7 @@ function localDestroyed(deps: NetDeps, nm: NetCtx['nm'], a: DestroyArgs): void {
   // on a stale-render capsule (remote-lead ghost gap) sits ~speed×lag
   // off the wire contact - that's the inherent lag-comp visibility
   // gap, not a spawn-epoch error, and it buried wt3 behind it.
-  if (preSnap !== -1) {
-    if (localProjectile.bouncesTaken > 0) {parityProbes.trajBounced = (parityProbes.trajBounced ?? 0) + 1;}
-    else if (localProjectile.exploded) {parityProbes.trajSelf = (parityProbes.trajSelf ?? 0) + 1;}
-    else {noteTrajDiv({ d: preSnap.d, al: preSnap.al, lat: preSnap.lat, wt: localProjectile.config.weaponType, selfPopped: localProjectile.exploded, age: localProjectile.age, boundAt: localProjectile.boundAtAge, srvAge, mirrored: localProjectile.mirrored, hit: a.hit });}
-  }
+  if (preSnap !== -1) {noteTrajOutcome(localProjectile, preSnap, position, srvAge, a.hit);}
   stashClipMeta(localProjectile);
   localProjectile.explode();
   if (localProjectile.ghostBodyPop && position) {ghostBodyBlast(deps, localProjectile, position);}
@@ -391,7 +420,6 @@ function reanchorToEcho(deps: NetDeps, nm: NetCtx['nm'], lp: Projectile, a: Crea
   // the post-reanchor renderOffset length is how far the server birth
   // re-seated the shell. Reported into the parity dump as bind-splice.
   const preVx = lp.vel.x, preVy = lp.vel.y, preVz = lp.vel.z;
-  const prePx = lp.pos.x, prePy = lp.pos.y, prePz = lp.pos.z;
   lp.reanchorTo(position, velocity,
     srvAge ?? 0,
     exactAge ?? Math.max(0, lp.age - (nm().serverPingMs ?? nm().getPing()) / 2000));

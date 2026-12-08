@@ -194,7 +194,7 @@ describe('ballistic echo projection', (): void => {
     const evx = p.vel.x, evz = p.vel.z;
     for (let i = 0; i < steps; i += 1) {
       evy += G * dt; ex += evx * dt; ey += evy * dt; ez += evz * dt;
-      if (p.update(dt, flatTerrain)) {break;}
+      p.update(dt, flatTerrain);
     }
     void t0;
     const err = Math.hypot(p.pos.x - ex, p.pos.y - ey, p.pos.z - ez);

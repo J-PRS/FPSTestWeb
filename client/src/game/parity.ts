@@ -10,7 +10,6 @@
 import { glitch, registerDiag } from '../core/fxDiag.js';
 import { ChildLogger } from '../core/Logger.js';
 import { WEAPONS, serverSimmed } from '../../../shared/weapons.js';
-import { paintedAt } from './ghostClaim.js';
 
 const logger = new ChildLogger('Parity');
 
@@ -243,17 +242,18 @@ const trajHitDivs: number[] = [];
 // healthy bolt (0.5m) from a drifting disc (8m); the dump names the
 // offenders instead of averaging them away.
 const trajByWt = new Map<number, number[]>();
-const trajRing: { d: number; wt?: number; age: number; sa: number; bind: number; self: number; mir: number; al?: number; lat?: number }[] = [];
-export function trajRecent(): readonly { d: number; wt?: number; age: number; sa: number; bind: number; self: number; mir: number; al?: number; lat?: number }[] { return trajRing; }
+const trajRing: { d: number; wt?: number; age: number; sa: number; bind: number; self: number; mir: number; al?: number; lat?: number; dva?: number; dvl?: number }[] = [];
+export function trajRecent(): readonly { d: number; wt?: number; age: number; sa: number; bind: number; self: number; mir: number; al?: number; lat?: number; dva?: number; dvl?: number }[] { return trajRing; }
 // Outlier context - a 100m+ replica-vs-fate gap classifies differently
 // if the replica already self-detonated (its own contact vs the wire's)
 // than one still mid-flight at fate arrival (early server kill).
-interface TrajDiv { d: number; al?: number; lat?: number; wt?: number; selfPopped?: boolean; age?: number; boundAt?: number; srvAge?: number; mirrored?: boolean; hit?: boolean }
+interface TrajDiv { d: number; al?: number; lat?: number; wt?: number; selfPopped?: boolean; age?: number; boundAt?: number; srvAge?: number; mirrored?: boolean; hit?: boolean; dva?: number; dvl?: number }
 
-function trajRow(t: TrajDiv): { d: number; wt?: number; age: number; sa: number; bind: number; self: number; mir: number; al?: number; lat?: number } {
+function trajRow(t: TrajDiv): { d: number; wt?: number; age: number; sa: number; bind: number; self: number; mir: number; al?: number; lat?: number; dva?: number; dvl?: number } {
   const { age, srvAge, boundAt } = t;
   return { d: Number(t.d.toFixed(1)), wt: t.wt, age: age === undefined ? -1 : Number(age.toFixed(2)), sa: srvAge === undefined ? -1 : Number(srvAge.toFixed(2)), bind: Number(boundAt!.toFixed(2)), self: t.selfPopped ? 1 : 0, mir: t.mirrored ? 1 : 0,
-    al: t.al === undefined || t.al < 0 ? undefined : Number(t.al.toFixed(1)), lat: t.lat === undefined || t.lat < 0 ? undefined : Number(t.lat.toFixed(1)) };
+    al: t.al === undefined || t.al < 0 ? undefined : Number(t.al.toFixed(1)), lat: t.lat === undefined || t.lat < 0 ? undefined : Number(t.lat.toFixed(1)),
+    dva: t.dva === undefined ? undefined : Number(t.dva.toFixed(1)), dvl: t.dvl === undefined ? undefined : Number(t.dvl.toFixed(1)) };
 }
 
 /** A hit-confirmed shell's divergence is its own population - measured
@@ -540,11 +540,67 @@ function trajLines(): string[] {
     // Last samples verbatim - epoch columns split "server shell died a
     // tick early" (sa ~ age - transit) from a spawn-epoch gap.
     const rec = trajRecent().slice(-6)
-      .map((r): string => `${r.d}m w${r.wt} a${r.age}/sa${r.sa} b${r.bind}${r.al === undefined ? '' : ` al${r.al}/lt${r.lat}`}${r.self ? ' SELF' : ''}${r.mir ? ' MIR' : ''}`)
+      .map((r): string => `${r.d}m w${r.wt} a${r.age}/sa${r.sa} b${r.bind}${r.al === undefined ? '' : ` al${r.al}/lt${r.lat}`}${r.dva === undefined ? '' : ` dv${r.dva}/${r.dvl}`}${r.self ? ' SELF' : ''}${r.mir ? ' MIR' : ''}`)
       .join(' | ');
     if (rec) {out.push(`  shell-traj-recent: ${rec}`);}
   }
   return out;
+}
+
+function echoLedgerLines(): string[] {
+  const out: string[] = [];
+  if (parityProbes.echoesStamped > 0) {
+    out.push(`  echoes: stamped=${parityProbes.echoesStamped} confirmed=${parityProbes.echoesConfirmed} voided=${parityProbes.echoesVoided ?? 0} pending=${dmgEchoes.length}`);
+  }
+  // The one-line verdict. The true unpaid-painted measure is the
+  // dmg-echo MISS count: echoes that expired judgeable-yet-unconfirmed
+  // become parityMiss rows - echoesVoided is hygiene-only (session
+  // change, victim death, contract-less weapons, displacement noise),
+  // never an unpaid hit, so reading it here cried wolf. splice avg is
+  // shell reconstruction error (tight under ~2m).
+  const unpaid = counts.get('dmg-echo') ?? 0;
+  const spN = parityProbes.bindSplices ?? 0;
+  const spAvg = spN > 0 ? (parityProbes.bindSpliceSum ?? 0) / spN : 0;
+  // n<3 skips the splice verdict: epoch skew is along-arc meters at
+  // muzzle speed by construction, so one fast shell's bind flips the
+  // average past 2m without any visual defect - CHECK cried wolf on
+  // every early-session read.
+  const good = unpaid === 0 && (spN < 3 || spAvg < 2);
+  out.push(`  hitvis: ${good ? 'GOOD' : 'CHECK'} unpaid=${unpaid} voidedHygiene=${parityProbes.echoesVoided ?? 0} spliceAvg=${spAvg.toFixed(1)}m/n=${spN} (GOOD = no painted hit unpaid + reconstruction tight)`);
+  return out;
+}
+
+function wysiwygLines(): string[] {
+  if (wysiwygHits.length === 0) {return [];}
+  const edges = wysiwygHits.map(h => h.edge);
+  const over1 = edges.filter(e => e > 1).length;
+  const over2 = edges.filter(e => e > 2).length;
+  const worst = wysiwygHits.toSorted((a, b) => b.edge - a.edge).slice(0, 5);
+  return [`  wysiwyg: n=${wysiwygHits.length} edgeAvg=${(edges.reduce((a, b) => a + b, 0) / edges.length).toFixed(2)}m >1m=${over1} >2m=${over2} worst=${worst.map(w => `${w.edge}m w${w.wt ?? '?'}`).join(' ')} (edge>0 = visual gap at payment)`];
+}
+
+function wiregapLines(): string[] {
+  if (wireHitGaps.length === 0) {return [];}
+  const gs = wireHitGaps.map(g => g.gap);
+  const gAvg = gs.reduce((a, b) => a + b, 0) / gs.length;
+  const gOver2 = gs.filter(g => g > 2).length;
+  const gWorst = wireHitGaps.toSorted((a, b) => b.gap - a.gap).slice(0, 5);
+  // Noise floor: extrapolation inherently overshoots a decelerating
+  // victim by up to one wire window of travel, so sub-perceptual leads
+  // (~60ms of victim speed, min 0.5m) are physics, not rubberbanding.
+  // LEADING counts only overshoot beyond what a sudden stop explains.
+  const leadFloor = (g: { spd: number }): number => Math.max(0.5, g.spd * 0.06);
+  const leading = wireHitGaps.filter(g => g.along > leadFloor(g)).length;
+  return [`  wiregap: n=${wireHitGaps.length} avg=${gAvg.toFixed(2)}m max=${Math.max(...gs).toFixed(2)}m >2m=${gOver2} LEADING=${leading} worst=${gWorst.map(w => `${w.gap}m@${w.spd}m/s${w.air ? 'AIR' : 'gnd'}${w.along > leadFloor(w) ? '+LEAD' : ''}${w.predicted ? '' : ' UNPRED'}`).join(' ')} (model-vs-truth at hit; LEADING must be 0)`];
+}
+
+function victimhitLines(): string[] {
+  if (victimHitProx.length === 0) {return [];}
+  const found = victimHitProx.filter(v => v.d >= 0).map(v => v.d);
+  const missing = victimHitProx.length - found.length;
+  const vAvg = found.length > 0 ? found.reduce((a, b) => a + b, 0) / found.length : 0;
+  const vOver2 = found.filter(d => d > 2).length;
+  return [`  victimhit: n=${victimHitProx.length} noshell=${missing} avg=${vAvg.toFixed(2)}m max=${found.length > 0 ? Math.max(...found).toFixed(2) : '-'}m >2m=${vOver2} (shell-vs-me on MY screen when hit landed)`];
 }
 
 /** Dump section - the census line leads, recent misses follow
@@ -560,53 +616,10 @@ export function parityLines(): string[] {
   // as clean here only if pending/voided are visible too (a painted
   // number swallowed by a victim-death void or still inside its verdict
   // window is silent until this line exists).
-  if (parityProbes.echoesStamped > 0) {
-    lines.push(`  echoes: stamped=${parityProbes.echoesStamped} confirmed=${parityProbes.echoesConfirmed} voided=${parityProbes.echoesVoided ?? 0} pending=${dmgEchoes.length}`);
-  }
-  {
-    // The one-line verdict. The true unpaid-painted measure is the
-    // dmg-echo MISS count: echoes that expired judgeable-yet-unconfirmed
-    // become parityMiss rows - echoesVoided is hygiene-only (session
-    // change, victim death, contract-less weapons, displacement noise),
-    // never an unpaid hit, so reading it here cried wolf. splice avg is
-    // shell reconstruction error (tight under ~2m).
-    const unpaid = counts.get('dmg-echo') ?? 0;
-    const spN = parityProbes.bindSplices ?? 0;
-    const spAvg = spN > 0 ? (parityProbes.bindSpliceSum ?? 0) / spN : 0;
-    // n<3 skips the splice verdict: epoch skew is along-arc meters at
-    // muzzle speed by construction, so one fast shell's bind flips the
-    // average past 2m without any visual defect - CHECK cried wolf on
-    // every early-session read.
-    const good = unpaid === 0 && (spN < 3 || spAvg < 2);
-    lines.push(`  hitvis: ${good ? 'GOOD' : 'CHECK'} unpaid=${unpaid} voidedHygiene=${parityProbes.echoesVoided ?? 0} spliceAvg=${spAvg.toFixed(1)}m/n=${spN} (GOOD = no painted hit unpaid + reconstruction tight)`);
-  }
-  if (wysiwygHits.length > 0) {
-    const edges = wysiwygHits.map(h => h.edge);
-    const over1 = edges.filter(e => e > 1).length;
-    const over2 = edges.filter(e => e > 2).length;
-    const worst = [...wysiwygHits].sort((a, b) => b.edge - a.edge).slice(0, 5);
-    lines.push(`  wysiwyg: n=${wysiwygHits.length} edgeAvg=${(edges.reduce((a, b) => a + b, 0) / edges.length).toFixed(2)}m >1m=${over1} >2m=${over2} worst=${worst.map(w => `${w.edge}m w${w.wt ?? '?'}`).join(' ')} (edge>0 = visual gap at payment)`);
-  }
-  if (wireHitGaps.length > 0) {
-    const gs = wireHitGaps.map(g => g.gap);
-    const gAvg = gs.reduce((a, b) => a + b, 0) / gs.length;
-    const gOver2 = gs.filter(g => g > 2).length;
-    const gWorst = [...wireHitGaps].sort((a, b) => b.gap - a.gap).slice(0, 5);
-    // Noise floor: extrapolation inherently overshoots a decelerating
-    // victim by up to one wire window of travel, so sub-perceptual leads
-    // (~60ms of victim speed, min 0.5m) are physics, not rubberbanding.
-    // LEADING counts only overshoot beyond what a sudden stop explains.
-    const leadFloor = (g: { spd: number }): number => Math.max(0.5, g.spd * 0.06);
-    const leading = wireHitGaps.filter(g => g.along > leadFloor(g)).length;
-    lines.push(`  wiregap: n=${wireHitGaps.length} avg=${gAvg.toFixed(2)}m max=${Math.max(...gs).toFixed(2)}m >2m=${gOver2} LEADING=${leading} worst=${gWorst.map(w => `${w.gap}m@${w.spd}m/s${w.air ? 'AIR' : 'gnd'}${w.along > leadFloor(w) ? '+LEAD' : ''}${w.predicted ? '' : ' UNPRED'}`).join(' ')} (model-vs-truth at hit; LEADING must be 0)`);
-  }
-  if (victimHitProx.length > 0) {
-    const found = victimHitProx.filter(v => v.d >= 0).map(v => v.d);
-    const missing = victimHitProx.length - found.length;
-    const vAvg = found.length > 0 ? found.reduce((a, b) => a + b, 0) / found.length : 0;
-    const vOver2 = found.filter(d => d > 2).length;
-    lines.push(`  victimhit: n=${victimHitProx.length} noshell=${missing} avg=${vAvg.toFixed(2)}m max=${found.length > 0 ? Math.max(...found).toFixed(2) : '-'}m >2m=${vOver2} (shell-vs-me on MY screen when hit landed)`);
-  }
+  lines.push(...echoLedgerLines());
+  lines.push(...wysiwygLines());
+  lines.push(...wiregapLines());
+  lines.push(...victimhitLines());
   if ((parityProbes.bindSplices ?? 0) > 0) {
     const avg = ((parityProbes.bindSpliceSum ?? 0) / (parityProbes.bindSplices ?? 1)).toFixed(1);
     lines.push(`  bind-splice: n=${parityProbes.bindSplices} avg=${avg}m max=${(parityProbes.bindSpliceMax ?? 0).toFixed(1)}m recent=${recentBinds.map(b => `${b.splice}/${b.dv}m${b.wt === undefined ? '' : ` w${b.wt}`}`).join(' ')}`);
