@@ -13,8 +13,9 @@ import type { MapCatalog } from './mapCatalog.ts';
 import type { MapSpec } from '../../shared/mapSpec.ts';
 import { hmScaled, type Heightfield } from '../../shared/heightfield.ts';
 import type { SessionRegistry } from './sessionRegistry.ts';
-import type { RoomMods } from '../../shared/protocol.ts';
+import type { RoomMods, ServerMessage } from '../../shared/protocol.ts';
 import { ResultSigner, SIGN_SECRET, nextMatchId } from './resultSigner.ts';
+import { roamSpec } from './arenaRoam.ts';
 
 export interface RoomFactoryHost {
   /** Live room index - created rooms register here before returning. */
@@ -238,7 +239,19 @@ export class RoomFactory {
       // teleport-scale divergence, and a kick loop punishes honest lag.
       room.sendToPlayer(pid, { type: 'serverWarn', text: 'SUSPICIOUS BEHAVIOR DETECTED' });
     };
-    room.onRotate = (): MapSpec | null => this.host.maps.nextRotationSpec(room);
+    room.onRotate = (): MapSpec | null => {
+      const next = this.host.maps.nextRotationSpec(room);
+      // Arena roam (FPS_ARENA_ROAM): the replay path gets a fresh spawn
+      // ring around a feature-picked center instead of the same authored
+      // layout every round. rotation.json is empty in practice, so this
+      // IS the novelty mechanism on standing rooms.
+      const roamed = roamSpec(room, next ?? room.spec);
+      if (roamed) {
+        room.broadcast({ type: 'matchNotice', text: 'Arena relocated - new ground this round' } as ServerMessage);
+        return roamed as MapSpec;
+      }
+      return next;
+    };
     room.onTerrain = (s): void => this.attachTerrain(room, s);
     if (needsAttach && spec) {this.attachTerrain(room, spec);}
     this.host.rooms.set(name, room);

@@ -24,6 +24,10 @@ Status and index: `readme.md`. HTTPS: `dns-https.md`. WebTransport: `webtranspor
   `FPS_ALLOW_CREATURES=1` in `server.env` let clients request them again (for coop or offline-style play later).
   The gate is enforced in `roomFactory.ts` `roomFor`, so client flags can only tighten it.
   Deployed 2026-10-24; the new flags are not yet in `server.env`, so the default applies.
+- Arena roam: `FPS_ARENA_ROAM=1` (2026-12-08) relocates a structureless spec's spawn
+  ring to a fresh feature-scored terrain center at every match end - the novelty
+  mechanism on standing rooms while rotation.json is empty. Skips specs with
+  structures/teamSpawns/sparse rings automatically.
 
 ## Start and stop
 

@@ -565,6 +565,19 @@ function stampApronTexel(v: Uint8ClampedArray, dx: number, dz: number, env: { gx
   v[p + 2] = nv;
 }
 
+// Dirty-rect accumulation for the incremental error-table repack.
+// The stamp wraps toroidally; a bump straddling the seam would need
+// two rects, so it conservatively dirties the whole axis instead -
+// still vastly cheaper than the full scan.
+function noteDirtyTexels(gx: number, gz: number, reach: number): void {
+  const x0 = gx - reach - 1, x1 = gx + reach + 1;
+  const z0 = gz - reach - 1, z1 = gz + reach + 1;
+  bumpDirtyX0 = Math.min(bumpDirtyX0, x0 < 0 || x1 >= hmSize ? 0 : x0);
+  bumpDirtyX1 = Math.max(bumpDirtyX1, x0 < 0 || x1 >= hmSize ? hmSize - 1 : x1);
+  bumpDirtyZ0 = Math.min(bumpDirtyZ0, z0 < 0 || z1 >= hmSize ? 0 : z0);
+  bumpDirtyZ1 = Math.max(bumpDirtyZ1, z0 < 0 || z1 >= hmSize ? hmSize - 1 : z1);
+}
+
 function rebuildVisual(): void {
   if (!TERRAIN_STRUCTURE_LIPS || urlParams.noLips || !hmData || !hmSize || bumpSources.size === 0) {hmVisual = null; return;}
   const v = new Uint8ClampedArray(hmData);
@@ -577,16 +590,7 @@ function rebuildVisual(): void {
       const gz = (((b.z / hmWorldScale) % 1 + 1) % 1) * hmSize;
       const gr = (b.r / hmWorldScale) * hmSize;
       const reach = Math.ceil(gr * 2.1);
-      // Dirty-rect accumulation for the incremental error-table repack.
-      // The stamp wraps toroidally; a bump straddling the seam would need
-      // two rects, so it conservatively dirties the whole axis instead -
-      // still vastly cheaper than the full scan.
-      const x0 = gx - reach - 1, x1 = gx + reach + 1;
-      const z0 = gz - reach - 1, z1 = gz + reach + 1;
-      bumpDirtyX0 = Math.min(bumpDirtyX0, x0 < 0 || x1 >= hmSize ? 0 : x0);
-      bumpDirtyX1 = Math.max(bumpDirtyX1, x0 < 0 || x1 >= hmSize ? hmSize - 1 : x1);
-      bumpDirtyZ0 = Math.min(bumpDirtyZ0, z0 < 0 || z1 >= hmSize ? 0 : z0);
-      bumpDirtyZ1 = Math.max(bumpDirtyZ1, z0 < 0 || z1 >= hmSize ? hmSize - 1 : z1);
+      noteDirtyTexels(gx, gz, reach);
       for (let dz = -reach; dz <= reach; dz += 1) {
         for (let dx = -reach; dx <= reach; dx += 1) {
           stampApronTexel(v, dx, dz, { gx, gz, gr, seed, h: b.h, metersToByte, size: hmSize });
