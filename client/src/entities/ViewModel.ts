@@ -156,7 +156,10 @@ export class ViewModel {
     // the shot actually LIGHTS the gun and hands. Parented to the quad so
     // it inherits the per-weapon muzzle park and sway/kick for free.
     this.flashLight = new THREE.PointLight(0xFF_FF_FF, 0, 2.2, 2);
-    this.flashLight.visible = false;
+    // visible stays TRUE forever - intensity 0 already reads as off, and
+    // toggling visibility changes the scene light COUNT, which is a
+    // program-key dimension: every first shot recompiled the entire
+    // vmScene in the new light configuration (the first-fight hitch).
     this.flashMesh.add(this.flashLight);
 
     // Bottom-right, mostly centered - Quake guns sit low and fat
@@ -564,7 +567,6 @@ export class ViewModel {
       if (this.flashT <= 0) {
         this.flashMesh.visible = false;
         this.flashMesh2.visible = false;
-        this.flashLight.visible = false;
       }
     }
 
