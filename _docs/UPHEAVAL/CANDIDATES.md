@@ -382,3 +382,33 @@ ew Ball(...).
   the structural answer; watch whether edge-replay eats interp's role
   first - if it does, floorToGround and half of remoteInterp can die
   rather than be unified.
+
+### P1 - Razor frame: object-count collapse + GPU diet (performance upheaval)
+- **Status**: AUDITED 2026-12-08, pilot selected (vm merge), targets set by JP directive.
+- **Acceptance bar (JP 2026-12-08)**: heavy combat ≤3ms CPU + ≤1.5ms GPU at
+  1600x900 on the dev box (i7-13700KF/3070 Ti) = ~80% headroom; potato
+  (4x weaker CPU, ~10x weaker GPU + 0.5x resScale ladder) then lands inside
+  60fps arithmetic. Measured now: 6-9ms CPU heavy / 6.1ms GPU total.
+- **Evidence** (`_docs/2026-12-08_PERF_PROFILE.md` + probe chain):
+  frame scales linearly with draw count (4.2ms@154 draws -> 9.1ms@283);
+  per-object machinery (program resolution + matrix + traversal) ~30% of
+  busy CPU; GPU per-pass: RenderPass 4.6ms, bloom 1.0ms, post chain 0.8ms.
+  AUDIT CORRECTION: the scene is already well-instanced (part pools,
+  atlas bodies, merged structures, sparse particle uploads) - the loose
+  20-40-mesh object families are (a) the viewmodel weapon, drawn every
+  frame in its own pass, (b) remote-presentation accessories. No other
+  structural skeleton: the rest is inherent combat scaling.
+- **The end state**: every always-drawn multi-part object is merged per
+  animation pivot (visuals pixel-identical - pivots move, parts don't);
+  heavy-combat draws <100; GPU post-chain costs what its pixels justify.
+- **Pilot (landed shape, one seam)**: viewmodel static-part merge -
+  unnamed static meshes in each weapon group baked into per-material
+  merged geometry after bake-adoption settles; named animated parts
+  (bolt/drum/string/arms/discAmmo/chainBarrels) untouched. Falsifier:
+  any visual difference in the weapon's rest/fire/switch poses, or bake
+  adoption failing on merged weapons. Verification: draw-count delta +
+  frame EMA delta in probe combat + screenshot compare.
+- **What dies**: 10-25 constant draws/frame in the vm pass; per-part
+  matrix compose + program lookup for static decoration.
+- **What stays**: per-part fire animations, bake adoption pipeline,
+  ghost materials - all exactly as-is.
