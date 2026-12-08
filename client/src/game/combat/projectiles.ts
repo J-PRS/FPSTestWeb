@@ -293,14 +293,44 @@ const ghostGizmos = new Map<string, THREE.Mesh>();
 let ghostGeo: THREE.CapsuleGeometry | null = null;
 const _ghostVec = new THREE.Vector3();
 
+/** The tube made visible: a trailing line of recent ghost positions per
+ *  victim. Validation rewinds the ghost THROUGH TIME, so the hittable
+ *  volume is the snake of everywhere the ghost was - not one capsule. */
+const TRAIL_N = 12;
+const TRAIL_STEP_M = 0.25;
+interface GhostTrail { line: THREE.Line; ring: Float32Array; head: number; count: number; lx: number; ly: number; lz: number }
+const ghostTrails = new Map<string, GhostTrail>();
+
+function pushTrailPoint(t: GhostTrail, x: number, y: number, z: number): void {
+  const dx = x - t.lx; const dy = y - t.ly; const dz = z - t.lz;
+  if (t.count > 0 && dx * dx + dy * dy + dz * dz < TRAIL_STEP_M * TRAIL_STEP_M) {return;}
+  t.lx = x; t.ly = y; t.lz = z;
+  t.head = (t.head + 1) % TRAIL_N;
+  t.ring[t.head * 3] = x; t.ring[t.head * 3 + 1] = y; t.ring[t.head * 3 + 2] = z;
+  if (t.count < TRAIL_N) {t.count += 1;}
+  // Rewrite the line buffer oldest-to-newest so the strip is continuous.
+  const attr = (t.line.geometry as THREE.BufferGeometry).getAttribute('position') as THREE.BufferAttribute;
+  const arr = attr.array as Float32Array;
+  for (let i = 0; i < t.count; i++) {
+    const idx = (t.head - (t.count - 1 - i) + TRAIL_N * 2) % TRAIL_N;
+    arr[i * 3] = t.ring[idx * 3]; arr[i * 3 + 1] = t.ring[idx * 3 + 1]; arr[i * 3 + 2] = t.ring[idx * 3 + 2];
+  }
+  attr.needsUpdate = true;
+  t.line.geometry.setDrawRange(0, t.count);
+}
+
+function dropGhostVisuals(scene: THREE.Scene): void {
+  ghostGizmos.forEach((m): void => { scene.remove(m); if (m.material instanceof THREE.Material) {m.material.dispose();} });
+  ghostGizmos.clear();
+  ghostTrails.forEach((t): void => { scene.remove(t.line); t.line.geometry.dispose(); (t.line.material as THREE.Material).dispose(); });
+  ghostTrails.clear();
+}
+
 function tickGhostGizmos(deps: CombatCtx['deps'], transitMs: number): void {
   const on = debugOverlaysOn();
   const scene = deps.lazyScene();
   if (!on) {
-    if (ghostGizmos.size > 0) {
-      ghostGizmos.forEach((m): void => { scene.remove(m); m.material instanceof THREE.Material && m.material.dispose(); });
-      ghostGizmos.clear();
-    }
+    if (ghostGizmos.size > 0) {dropGhostVisuals(scene);}
     return;
   }
   ghostGeo ??= new THREE.CapsuleGeometry(PLAYER_RADIUS, CAPSULE_CYLINDER_HEIGHT, 4, 12);
@@ -318,10 +348,27 @@ function tickGhostGizmos(deps: CombatCtx['deps'], transitMs: number): void {
     // The validation ghost: same position the splash/contact sweeps judge
     // (rewind-epoch reconstruction) - falls back to the rendered body.
     const g = rp.ghostPosition?.(_ghostVec, transitMs) ?? _ghostVec.copy(rp.position);
-    m.position.set(g.x, g.y + CAPSULE_CENTER_Y - PLAYER_RADIUS, g.z);
+    const gy = g.y + CAPSULE_CENTER_Y - PLAYER_RADIUS;
+    m.position.set(g.x, gy, g.z);
+    let trail = ghostTrails.get(playerId);
+    if (!trail) {
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(TRAIL_N * 3), 3));
+      geo.setDrawRange(0, 0);
+      const line = new THREE.Line(geo, new THREE.LineBasicMaterial({ color: 0xFF_44_FF, transparent: true, opacity: 0.6, depthTest: false }));
+      line.renderOrder = 998;
+      line.frustumCulled = false;
+      scene.add(line);
+      trail = { line, ring: new Float32Array(TRAIL_N * 3), head: -1, count: 0, lx: 0, ly: 0, lz: 0 };
+      ghostTrails.set(playerId, trail);
+    }
+    pushTrailPoint(trail, g.x, gy, g.z);
   });
   for (const [id, m] of ghostGizmos) {
     if (!seen.has(id)) {scene.remove(m); (m.material as THREE.Material).dispose(); ghostGizmos.delete(id);}
+  }
+  for (const [id, t] of ghostTrails) {
+    if (!seen.has(id)) {scene.remove(t.line); t.line.geometry.dispose(); (t.line.material as THREE.Material).dispose(); ghostTrails.delete(id);}
   }
 }
 
