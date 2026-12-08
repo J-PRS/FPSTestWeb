@@ -443,7 +443,7 @@ export class NetworkManager {
             reject(error);
           },
           onMessage: (data, at): void => this.wireIn.message(data, undefined, at),
-          onBinaryMessage: (data): void => this.wireIn.binary(data),
+          onBinaryMessage: (data, at): void => this.wireIn.binary(data, at),
           onShedSeqs: (seqs): void => this.wireIn.noteShedSeqs(seqs),
           // Worker-measured RTT - wire-honest (no main-loop queue delay).
           onRtt: (rtt): void => this.telemetry.onPong(Date.now() - rtt, Date.now()),
@@ -964,10 +964,19 @@ this.sendDrops += 1;
       this.clockOffset += (sample - this.clockOffset) * 0.2;
     }
     if (clkBias !== undefined && Number.isFinite(clkBias)) {
-      // Proportional gain: a big measured error converges in ~2 probes
-      // (early-shell re-anchors need it now); small residuals take the
-      // damped half-step so jitter can't pump the offset.
-      this.clockOffset += clkBias * (Math.abs(clkBias) > 15 ? 0.8 : 0.4);
+      // Dead-band: the server's bias measurement is queue-noise-limited
+      // both ways (uplink inflates positive; reorder/lucky-pong artifacts
+      // dip negative), so small readings are noise, not signal - chasing
+      // them pumps the offset hundreds of ms off truth in either
+      // direction (probes: +71..+219 positive runaway on the EMA
+      // estimator, -177 negative drift on the min-filter, both on a
+      // zero-offset localhost link where the raw samples read 0-2ms).
+      // Large persistent readings are the one thing the sample estimator
+      // genuinely cannot see - asymmetric links - and those keep the
+      // full proportional correction.
+      if (Math.abs(clkBias) >= 30) {
+        this.clockOffset += clkBias * 0.6;
+      }
     }
   }
 

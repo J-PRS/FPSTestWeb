@@ -273,7 +273,14 @@ this.handlerThrows += 1;
     [WIRE_BALLBATCH, (d): void => this.onBallWire(d)],
   ]);
 
-  binary(data: Uint8Array): void {
+  /** Worker receipt stamp of the binary frame currently dispatching -
+   *  JSON subframes (WIRE_JSON) forward it as their rxAt: a ping riding
+   *  the datagram lane must measure the clock at wire arrival, not at
+   *  main-thread dispatch, or the drain wait lands in the clock offset. */
+  private binRxAt: number | undefined;
+
+  binary(data: Uint8Array, rxAt?: number): void {
+    if (rxAt !== undefined) {this.binRxAt = rxAt;}
     if (this.gate(data)) {return;}
     this.lastBinRxAt = Date.now();
     this.lastLiveRxAt = Date.now();
@@ -294,7 +301,7 @@ this.handlerThrows += 1;
   private onWireJson(data: Uint8Array): void {
     const text = decodeWireJson(data);
     if (text === null) {return;}
-    try { this.message(JSON.parse(text)); }
+    try { this.message(JSON.parse(text), undefined, this.binRxAt); }
     catch (error) {this.handlerThrows += 1; logger.warn(`wire-json subframe failed: ${error instanceof Error ? error.message : String(error)}`);}
   }
 

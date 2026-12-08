@@ -255,7 +255,7 @@ export class WorkerTransport implements GameTransport {
         }
         case 'err': { this.config.onError?.(new Error(ev.msg)); break;
         }
-        case 'ev': { if (ev.j !== undefined) {this.config.onMessage?.(ev.j, ev.at);} else if (ev.b !== undefined) {this.config.onBinaryMessage?.(ev.b);} break;
+        case 'ev': { if (ev.j !== undefined) {this.config.onMessage?.(ev.j, ev.at);} else if (ev.b !== undefined) {this.config.onBinaryMessage?.(ev.b, ev.at);} break;
         }
         case 'shed': { this.config.onShedSeqs?.(ev.seqs); break;
         }

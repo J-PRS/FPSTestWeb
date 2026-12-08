@@ -24,7 +24,7 @@ export interface ConnectionConfig {
   onDisconnect?: (code?: number, reason?: string) => void;
   onError?: (error: Error) => void;
   onMessage?: (data: ServerMessage, at?: number) => void;
-  onBinaryMessage?: (data: Uint8Array) => void;
+  onBinaryMessage?: (data: Uint8Array, rxAt?: number) => void;
   /** Tick seqs the drain coalescer intentionally shed (superseded by a
    *  newer frame in the same backlog) - not loss, nothing was missing. */
   onShedSeqs?: (seqs: number[]) => void;
