@@ -50,6 +50,20 @@ interface RestoreState { v: 1; rooms: RestoreRoom[] }
 const FAST_MSG_TYPES = new Set([
   'ping', 'pong', 'clientStats', 'tickNack',
   'position', 'inputMove', 'teleport', 'jump', 'jetpack',
+  // shotFired: the tick-drain queue WAS the phantom machine - a parked
+  // claim waits a mean 37ms (measured shot.qSumMs/lagN, 2026-12-09), so
+  // lagWindowMs born the server shell aged by that queue while the
+  // shooter's prediction flew true - hits credited on victims the
+  // replica visibly never reached. Processing at arrival makes wallNow
+  // inside lagWindowMs equal the arrival stamp: birth age collapses to
+  // the honest uplink transit (~1ms LAN), and the create echo leaves
+  // immediately instead of riding the tick flush, so even sub-100ms
+  // flights get epoch-corrected before they die. The fireAt-ordered
+  // sub-tick adjudication this forfeits only mattered for simultaneous
+  // instant-resolution kills; projectile shells resolve in the sim
+  // sweep regardless of spawn order. Movement claims were already
+  // fast-path, so sim state was never truly tick-atomic anyway.
+  'shotFired',
 ]);
 /** Marker `parseJsonOr` returns on bad frames - a Symbol so a parsed
  *  payload can never collide with it. */
@@ -959,13 +973,6 @@ this.ops.msgsRejected += 1;
       try { room.messages.handleMessage(playerId, data, wallNow(), trusted); }
       catch (error) { logger.warn('Telemetry handler threw', { playerId, type: data.type, error }); }
       return;
-    }
-    // shotFired stays parked (fireAt-ordered adjudication), but the
-    // cosmetic muzzle relay emits on arrival - observers see the flash
-    // ~a queue-tick earlier; the drain skips its own re-emit via shotId.
-    if (fast === 'shotFired') {
-      try { room.earlyShotRelay?.(playerId, data); }
-      catch (error) { logger.warn('earlyShotRelay threw', { playerId, error }); }
     }
     // Command buffer: effects land at phase 0 of the next room tick, in
     // arrival order - sims never see a mid-frame mutation order. The
