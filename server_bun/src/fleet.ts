@@ -243,7 +243,12 @@ function quickJoinRoom(url: URL): Response | { room: string; mode: string } {
   }
   const preferHumans = url.searchParams.get('humans') === '1';
   let room = scanRows(mode, map, preferHumans)?.name;
-  if (!room && !CONFIG.clientRooms) {room = leastFullRoom()?.name;}
+  // Busiest, not emptiest: a quickjoiner asked for a live match, and
+  // with no humans online the bots ARE the match - headhunt's 10-bot
+  // brawl is a game, duel-1's empty dormancy is a dead end. leastFull
+  // seated exactly there (2026-12-08: /join?humans=1 -> duel-1 with zero
+  // players in it - the worst possible first impression).
+  if (!room && !CONFIG.clientRooms) {room = busiestRoom()?.name ?? leastFullRoom()?.name;}
   if (!room && !CONFIG.clientRooms) {return { room: '', mode };}
   return { room: room ?? mintRoom(map, mode), mode };
 }
