@@ -206,3 +206,90 @@ describe('bounce keyframe replay (wire level)', (): void => {
     expect(replica!.age).toBeCloseTo(0.5, 4);
   });
 });
+
+/** echoExactAge noise-band adoption: the wire-clock age (srvAge + elapsed
+ *  since srvT) is adopted only when it disagrees with the local age past
+ *  0.3s - inside the band the local clock is kept so jitter doesn't pop. */
+describe('echoExactAge noise band (wire level)', (): void => {
+  function syncClock(h: ReturnType<typeof makeDeps>): void {
+    const nmMutable = h.nm as unknown as { clockSynced: boolean; clockOffset: number };
+    nmMutable.clockSynced = true;
+    nmMutable.clockOffset = 0;
+  }
+
+  function timedEcho(shotId: string, srvAge: number, t: number): ServerMessage {
+    const echoVel = { x: 55, y: 25 + G * srvAge, z: 0 };
+    const echoPos = { x: 55 * srvAge, y: 60 + 25 * srvAge + 0.5 * G * srvAge * srvAge, z: 0 };
+    return {
+      type: 'projectileCreated', projectileId: 'sp-43', ownerId: 'tester-local',
+      position: echoPos, velocity: echoVel, weaponType: 0, shotId, age: srvAge, t,
+    } as unknown as ServerMessage;
+  }
+
+  it('adopts the wire-clock age when it disagrees past the 0.3s band', (): void => {
+    const h = makeDeps();
+    syncClock(h);
+    const shell = ownShell(h, 's-10', 1);
+    const serverNow = h.nm.serverNowMs();
+    expect(serverNow).toBeDefined();
+    // echoAge = 0.4 + 0.25 = 0.65 vs lp.age 1.0 -> 0.35 apart: adoption.
+    feed(h.nm, timedEcho('s-10', 0.4, serverNow! - 250));
+    expect(shell.age).toBeCloseTo(0.65, 1);
+  });
+
+  it('keeps the local age inside the 0.3s noise band', (): void => {
+    const h = makeDeps();
+    syncClock(h);
+    const shell = ownShell(h, 's-11', 1);
+    const serverNow = h.nm.serverNowMs();
+    // echoAge = 0.9 + 0.25 = 1.15 vs lp.age 1.0 -> 0.15 apart: keep local.
+    feed(h.nm, timedEcho('s-11', 0.9, serverNow! - 250));
+    expect(shell.age).toBeCloseTo(1, 4);
+  });
+
+  it('falls back to the half-ping estimate with an unsynced clock', (): void => {
+    const h = makeDeps();
+    // No sync: serverNowMs undefined -> ping-fallback age math still runs.
+    const shell = ownShell(h, 's-12', 1);
+    feed(h.nm, timedEcho('s-12', 0.9, 12_345));
+    // Fallback target = lp.age - ping/2000; harness ping is 0 or unset,
+    // so the shell keeps ~its local age - never NaN/undefined.
+    expect(Number.isFinite(shell.age)).toBe(true);
+    expect(shell.serverProjectileId).toBe('sp-43');
+  });
+});
+
+/** Synced-clock keyframes replay forward through gravity-aware advanceBy:
+ *  the snap lands at the keyframe epoch, then the wire-clock elapsed is
+ *  ballistically projected - the linear-replay regression lived exactly
+ *  here for wire-driven shells. */
+describe('synced keyframe replay (wire level)', (): void => {
+  it('replays the elapsed wire-clock delta ballistically', async (): Promise<void> => {
+    const h = makeDeps();
+    const nmMutable = h.nm as unknown as { clockSynced: boolean; clockOffset: number };
+    nmMutable.clockSynced = true;
+    nmMutable.clockOffset = 0;
+    feed(h.nm, {
+      type: 'projectileCreated', projectileId: 'sp-88', ownerId: 'BOT-X',
+      position: { x: 0, y: 60, z: 0 }, velocity: { x: 30, y: 20, z: 0 },
+      weaponType: 5, age: 0.1,
+    } as unknown as ServerMessage);
+    const replica = h.world.projectiles.find((p): boolean => p.isRemote);
+    expect(replica).toBeDefined();
+    const serverNow = h.nm.serverNowMs();
+    expect(serverNow).toBeDefined();
+    const { encodeProjBounce } = await import('../../../shared/wire.js');
+    const { feedBin } = await import('./netHarness.js');
+    // Keyframe state valid at age 0.5, stamped 0.3s ago: the replica must
+    // replay 0.3s forward with gravity, not linearly.
+    feedBin(h.nm, encodeProjBounce({
+      projId: 88, position: { x: 12, y: 40, z: 0 }, velocity: { x: 25, y: 15, z: 0 },
+      age: 0.5, t: serverNow! - 300,
+    }));
+    const replay = 0.3;
+    expect(replica!.pos.x).toBeCloseTo(12 + 25 * replay, 1);
+    expect(replica!.pos.y).toBeCloseTo(40 + 15 * replay + 0.5 * G * replay * replay, 1);
+    expect(replica!.vel.y).toBeCloseTo(15 + G * replay, 1);
+    expect(replica!.age).toBeCloseTo(0.8, 1);
+  });
+});

@@ -1,3 +1,4 @@
+2026-12-08  test: echo age adoption coverage - noise-band keep/adopt pins, unsynced fallback, synced keyframe ballistic replay through the real wire dispatch
 2026-12-08  fix: unsynced keyframe snaps now reseat shell age - pos/vel snapped to the keyframe epoch while the drifted clock skewed fuse timing and probe math
 2026-12-08  test: full-pipeline divergence regression - fire/echo/reanchor/fly/destroy through real dispatch measures the probe divergence itself, centimeters not meters; mutation-verified against the original stale-vy bug
 2026-12-08  fix: two ballistic sign flips in the projection family - demo playback teleport detection projected balls falling UP (teleport misdetection, rhythmic spawn-pop/trail cuts in replays) and the bind-splice birthErr diagnostic mixed end-velocity with the launch-velocity formula. Sign conventions now pinned by test.
