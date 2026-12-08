@@ -1,7 +1,6 @@
 import * as THREE from 'three';
 import { mkGltfLoader, loadGltfCached, loadGlbOrMain } from '../gltfLoad';
 import { compileAtSpawn, compileHookActive } from '../core/compileHook.js';
-import { isSessionVeiled } from '../game/net/world.js';
 import { takeRig } from './rigPool.js';
 import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
 import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
@@ -453,13 +452,13 @@ export class PlayerModel {
     // Warm-model loads pass veil:false: they amortize behind gameplay
     // (playerUal yields between clips) instead of holding the veil up.
     const gate = opts?.veil !== false;
-    // Amortize the retarget bake across frames whenever the veil is NOT
-    // actually up: a mid-match joiner spawning long after boot used to
-    // run the bake flat because its load was veil-gated at construction
-    // - the ~175ms main-thread hitch measured at joiner spawns post-drop.
-    // Only a genuinely veiled load runs flat (the cost is invisible
-    // behind the cover and the veil wants the content ready fast).
-    this.amortizeBake = !gate || !isSessionVeiled();
+    // Background loads (veil:false) amortize the retarget bake across
+    // frames - a veil-gated load runs flat behind the cover instead.
+    // (Keying this on live veil state instead was tried and reverted:
+    // veil timing measurably regressed - session-veil clears before the
+    // boot pipeline finishes, so boot rigs amortized late and the drain
+    // gate held longer. The flat bake behind the cover is the design.)
+    this.amortizeBake = !gate;
     // The gate holds until finishLoad/dispose (releaseVeil), NOT loadInner
     // resolution: the time-sliced chain (retarget bake, atlas merge) runs
     // past the load promise, and releasing at resolution let the veil
