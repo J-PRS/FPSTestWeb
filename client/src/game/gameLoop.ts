@@ -201,6 +201,7 @@ export interface LoopState {
   /** veil hold token for the warm pipeline - see pendingWarm */
   warmVeilHeld?: boolean;
   sweepN?: number;
+  lastSweepCount?: number;
   heavySeen?: boolean;
   warmed: boolean;
   /** Terrain materials compiled once after the real terrain lands (under

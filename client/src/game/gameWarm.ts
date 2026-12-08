@@ -65,9 +65,14 @@ function rewarmTick(deps: GameLoopDeps, st: LoopState): void {
   // 647ms post-veil +10prog storm was rim/hull compiles on first turn.
   // A fixed cadence closes the ordering race regardless of which system
   // patches materials when; each sweep is one hidden frame.
-  if (!st.bootWarmup?.released) {
-    st.sweepN = (st.sweepN ?? 0) + 1;
-    if (st.sweepN % 60 === 0) {sweepSceneValidation(deps);}
+  // No periodic re-sweep: each sweep is a heavy validation frame that
+  // RESETS the release stability window - at 60-tick cadence they held
+  // the veil up continuously (measured +1.5s veil time). The final
+  // release-hook sweep covers everything present at drop without
+  // touching the window, since it runs inside release() itself.
+  if (!st.bootWarmup?.released && count !== (st.lastSweepCount ?? -1)) {
+    st.lastSweepCount = count;
+    sweepSceneValidation(deps);
   }
 }
 
