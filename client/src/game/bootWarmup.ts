@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { ChildLogger } from '../core/Logger.js';
+import { pendingSpawn } from '../core/compileHook.js';
 
 const STABLE_FRAME_SECONDS = 0.035;
 const WINDOW_SIZE = 30;
@@ -101,7 +102,7 @@ export class BootWarmup {
    *  stable-and-quiescent window, not the calm before the next block. */
   private holdForPipeline(): boolean {
     const MAX_HEAVY_WAIT = 20;
-    if (pendingHeavy.n + pendingWarm.n > 0 && this.elapsed < MAX_HEAVY_WAIT) {
+    if (pendingHeavy.n + pendingWarm.n + pendingSpawn.n > 0 && this.elapsed < MAX_HEAVY_WAIT) {
       // The instant pending clears the veil must NOT drop on a window
       // full of between-block frames - reset so release needs a fresh
       // stable window AFTER the tail work (setTimeout bakes, clone
@@ -186,7 +187,7 @@ export class BootWarmup {
       const armedAt = Date.now();
       const cap = (): void => {
         if (this.ready) {return;}
-        if (pendingHeavy.n + pendingWarm.n > 0 && Date.now() - armedAt < 20_000) {
+        if (pendingHeavy.n + pendingWarm.n + pendingSpawn.n > 0 && Date.now() - armedAt < 20_000) {
           this.capTimer = setTimeout(cap, 2000);
           return;
         }

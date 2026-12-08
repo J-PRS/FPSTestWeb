@@ -11,14 +11,23 @@ type CompileFn = (obj: THREE.Object3D, targetScene?: THREE.Object3D) => Promise<
 
 let impl: CompileFn | null = null;
 
+/** Spawn compiles in flight. The boot veil's drain gate reads this: the
+ *  initial roster's rigs spawn right around veil-drop, and dropping while
+ *  their compiles are still pending hands the player's first seconds the
+ *  exact hitches the veil exists to hide. Post-veil spawns churn the
+ *  counter harmlessly - the gate is only read before release. */
+export const pendingSpawn = { n: 0 };
+
 export function registerCompileHook(fn: CompileFn): void {
   impl = fn;
 }
 
 export function compileAtSpawn(obj: THREE.Object3D, targetScene?: THREE.Object3D, onDone?: () => void): void {
   if (!impl) {onDone?.(); return;}
-  try { void impl(obj, targetScene).then((): void => onDone?.(), (): void => onDone?.()); }
-  catch { onDone?.(); }
+  pendingSpawn.n += 1;
+  const done = (): void => { pendingSpawn.n -= 1; onDone?.(); };
+  try { void impl(obj, targetScene).then(done, done); }
+  catch { done(); }
 }
 
 export function compileHookActive(): boolean {

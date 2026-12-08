@@ -412,6 +412,20 @@ export class PlayerModel {
     }).catch((): void => {});
   }
 
+  // The rig's load span holds the boot veil: roster rigs finish loading
+  // AFTER the warm pipeline drains (probe timeline: release 6.34s vs
+  // roster modelSetupDone 6.9-7.0s), so nothing else can hold the veil
+  // for them - and their first visible frames compiled live in the
+  // player's opening seconds. Post-boot constructions churn the counter
+  // harmlessly - the drain gate is only read before release.
+  private _veilHeld = false;
+
+  private releaseVeil(): void {
+    if (!this._veilHeld) {return;}
+    this._veilHeld = false;
+    pendingHeavy.n -= 1;
+  }
+
   constructor(scene: THREE.Scene, variant?: PlayerModelVariant, mannRev = false) {
     this.scene = scene;
     this.variant = variant ?? (urlParams.get('model') === 'mannequin' ? 'mannequin' : 'robot');
@@ -441,9 +455,13 @@ export class PlayerModel {
     // Background loads (veil:false) amortize the retarget bake across
     // frames - a veil-gated load runs flat behind the cover instead.
     this.amortizeBake = !gate;
-    if (gate) {pendingHeavy.n += 1;}
-    try { await this.loadInner(); }
-    finally { if (gate) {pendingHeavy.n -= 1;} }
+    // The gate holds until finishLoad/dispose (releaseVeil), NOT loadInner
+    // resolution: the time-sliced chain (retarget bake, atlas merge) runs
+    // past the load promise, and releasing at resolution let the veil
+    // drop while roster rigs were still mid-pipeline - their first
+    // visible frames then compiled live in the player's opening seconds.
+    if (gate) {this._veilHeld = true; pendingHeavy.n += 1;}
+    await this.loadInner();
   }
 
   private async loadInner(): Promise<void> {
@@ -793,6 +811,9 @@ export class PlayerModel {
     // in the worst possible window (the player's opening seconds).
     const model = this.model!;
     this.scene.add(model);
+    // The compile-below-reveal span is tracked separately (pendingSpawn,
+    // incremented inside compileAtSpawn) - the LOAD span ends here.
+    this.releaseVeil();
     let revealed = false;
     const reveal = (): void => {
       if (revealed) {return;}
@@ -1890,6 +1911,7 @@ gl_Position.xy += normalize(hullN.xy + vec2(1e-6)) * uHullPx * sqrt(max(gl_Posit
   dispose(): void {
     logger.debug('DISPOSE called');
     this._disposed = true;
+    this.releaseVeil();
     if (this.model) {
       this.scene.remove(this.model);
       logger.debug('MODEL REMOVED from scene');
