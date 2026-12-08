@@ -26,7 +26,7 @@ export interface MatchHost {
   deps: {
     world: { localTeam?: string; killCounts: Map<string, number>; deathCounts: Map<string, number>; remotePlayers: { rename(oldId: string, newId: string): void }; gungame?: boolean; igun?: boolean; gunRungs?: Map<string, number> };
     lazyPlayer?(): { armory: { setGunGameRung(rung: number, wt?: number): void } };
-    lazyHud(): { setTeamScore?(a: number, b: number): void; scoreboardVisible?: boolean; setScoreboardVisible?(v: boolean): void; setScoreboardCountdown?(secLeft: number | null): void };
+    lazyHud(): { setTeamScore?(a: number, b: number): void; setTeamScoreLabels?(a: string, b: string): void; scoreboardVisible?: boolean; setScoreboardVisible?(v: boolean): void; setScoreboardCountdown?(secLeft: number | null): void };
   };
   hooks: {
     killFeed(shooter: string, victim: string, localIsShooter: boolean, localIsVictim: boolean,
@@ -71,6 +71,7 @@ export function checkWin(m: MatchHost): string | null {
 }
 
 export function pushScore(m: MatchHost): void {
+  m.deps.lazyHud().setTeamScoreLabels?.(TEAM_LABEL.alpha, TEAM_LABEL.bravo);
   m.deps.lazyHud().setTeamScore?.(m.scores.alpha, m.scores.bravo);
 }
 
@@ -183,6 +184,7 @@ export function creditKill(m: MatchHost, id: string, isCreature: boolean, victim
   const me = m.ffaScores.get('local') ?? 0;
   let lead = 0;
   for (const [, v] of m.ffaScores) {if (v > lead) {lead = v;}}
+  m.deps.lazyHud().setTeamScoreLabels?.('YOU', 'LEAD');
   m.deps.lazyHud().setTeamScore?.(me, lead);
 }
 

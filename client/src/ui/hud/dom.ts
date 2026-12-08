@@ -41,7 +41,7 @@ export interface HudDom {
   armorBar: HTMLDivElement;
   buffsRow: HTMLDivElement;
   scoreboard: HTMLDivElement;
-  teamScore: HTMLDivElement; tsA: HTMLElement; tsB: HTMLElement;
+  teamScore: HTMLDivElement; tsA: HTMLElement; tsB: HTMLElement; tsLa: HTMLElement; tsLb: HTMLElement;
   heldCount: HTMLDivElement;
   classicScore: HTMLDivElement;
   matchStatus: HTMLDivElement; matchClock: HTMLElement; flagA: HTMLElement; flagB: HTMLElement;
@@ -63,7 +63,7 @@ const HUD_HTML = `
         <div id="hud-timer">00:00</div>
       </div>
       <div id="hud-reg-tc">
-        <div id="team-score"><span class="a">ALPHA <b id="ts-a">0</b></span><span class="sep">vs</span><span class="b"><b id="ts-b">0</b> BRAVO</span></div>
+        <div id="team-score"><span class="a"><span id="ts-la">ALPHA</span> <b id="ts-a">0</b></span><span class="sep">vs</span><span class="b"><b id="ts-b">0</b> <span id="ts-lb">BRAVO</span></span></div>
         <div id="classic-score"><div id="cs-line">0 - 0</div><div id="cs-time">0.00</div></div>
         <div id="match-status"><span class="fchip a" id="flag-a">⚑</span><span class="clock" id="match-clock"></span><span class="fchip b" id="flag-b">⚑</span></div>
         <div id="conn-banner"></div>
@@ -166,6 +166,8 @@ export function createHudDom(): HudDom {
     const heldCount = el.querySelector('#held-count')! as HTMLDivElement;
     const tsA = el.querySelector('#ts-a')! as HTMLElement;
     const tsB = el.querySelector('#ts-b')! as HTMLElement;
+    const tsLa = el.querySelector('#ts-la')! as HTMLElement;
+    const tsLb = el.querySelector('#ts-lb')! as HTMLElement;
     const classicScore = el.querySelector('#classic-score')! as HTMLDivElement;
     const matchStatus = el.querySelector('#match-status')! as HTMLDivElement;
     const matchClock = el.querySelector('#match-clock')! as HTMLElement;
@@ -188,6 +190,6 @@ export function createHudDom(): HudDom {
     fps, crosshair, bloomRing, sheepReadout, energyReadout, groundReadout, hitMarker, dmgVignette, dmgEdge, dmgDir, dmgDirArc, ghostBar,
     playerList, ballCountEl, timerEl, weaponBar, weaponSlots, healthBar, energyBar, wammoReadout, wammoRegenFill,
     armor, armorBar, buffsRow,
-    scoreboard, sbRows, teamScore, tsA, tsB, heldCount, classicScore,
+    scoreboard, sbRows, teamScore, tsA, tsB, tsLa, tsLb, heldCount, classicScore,
     matchStatus, matchClock, flagA, flagB, killFeed, connBanner };
 }

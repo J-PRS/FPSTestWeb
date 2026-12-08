@@ -54,6 +54,8 @@ export class HUD {
   private teamScore: HTMLDivElement;
   private tsA: HTMLElement;
   private tsB: HTMLElement;
+  private tsLa: HTMLElement;
+  private tsLb: HTMLElement;
   private heldCount: HTMLDivElement;
   private classicScore: HTMLDivElement;
   armor: HTMLSpanElement  // public - HudStats family paints it;
@@ -97,6 +99,8 @@ export class HUD {
     this.teamScore = d.teamScore;
     this.tsA = d.tsA;
     this.tsB = d.tsB;
+    this.tsLa = d.tsLa;
+    this.tsLb = d.tsLb;
     this.heldCount = d.heldCount;
     this.classicScore = d.classicScore;
     this.matchStatus = d.matchStatus;
@@ -231,6 +235,17 @@ export class HUD {
     this.teamScore.style.display = 'block';
     this.tsA.textContent = String(a);
     this.tsB.textContent = String(b);
+  }
+  /** FFA modes reuse the strip as you-vs-leader - relabel or it lies
+   *  ALPHA/BRAVO over a personal race. Idempotent; team modes pass their
+   *  own labels back in. */
+  private lastTsLabels = '';
+  setTeamScoreLabels(a: string, b: string): void {
+    const key = `${a}|${b}`;
+    if (key === this.lastTsLabels) {return;}
+    this.lastTsLabels = key;
+    this.tsLa.textContent = a;
+    this.tsLb.textContent = b;
   }
   /** Solo matches set the strip once and never clear it - call on
    *  transitions where the mode stops owning the scoreboard. */
