@@ -122,6 +122,33 @@ function pushAimProbe(lines: string[], ctx: StateDebugContext): void {
 // and the GPU timer. The watchdog log ships the same snapshot on
 // sustained <40fps; Alt+Q is the on-demand version. Unknown phases are
 // printed as-is so new marks never need wiring here.
+function renderStallsLine(spikes: Record<string, unknown>[]): string {
+  const part = (s: Record<string, unknown>): string => `${s['ms']}ms@+${s['dProg']}prog/${s['dGeo']}geo/${s['dTex']}tex@${s['at']}s${s['progs'] ? `<${s['progs']}>` : ''}`;
+  return `  renderStalls: ${spikes.map(part).join(' ')}`;
+}
+
+function pushPerfSpikeRows(lines: string[], rest: Record<string, number>): void {
+  const maxPairs = Object.entries(rest).filter(([k]): boolean => k.startsWith('max:'));
+  if (maxPairs.length > 0) {
+    lines.push(`  spikes: ${maxPairs.map(([k, v]): string => `${k.slice(4)}=${v}`).join(' ')}`);
+  }
+  // Worst frame in the last ~5s with its own phase split - catches the
+  // transient dips the EMA row smooths away.
+  const wPairs = Object.entries(rest).filter(([k]): boolean => k.startsWith('w:'));
+  if (wPairs.length > 0) {
+    lines.push(`  worst: ${wPairs.map(([k, v]): string => `${k.slice(2)}=${v}`).join(' ')}`);
+  }
+  // Render-stall ring: >25ms single-frame stalls with program/geometry/
+  // texture deltas - dProg>0 fingers shader compiles, flat counts mean
+  // driver/GC. The windowed 'worst' row resets; hitches can't hide here.
+  if (renderSpikes.length > 0) {
+    lines.push(renderStallsLine(renderSpikes));
+  }
+  if (vfxShellSpikes.length > 0) {
+    lines.push(`  vfxShellStalls: ${vfxShellSpikes.map((s): string => `${s['span']}ms(inner${s['inner']})@${s['at']}s`).join(' ')}`);
+  }
+}
+
 function pushPerf(lines: string[]): void {
   const pd = window.__perf?.();
   if (!pd) {return;}
@@ -145,25 +172,7 @@ function pushPerf(lines: string[]): void {
   const memBit = info ? ` geo=${info.geometries ?? '?'} tex=${info.textures ?? '?'}` : '';
   lines.push(`perf: frame=${rest['frame']}ms gpu=${gpu?.toFixed(1) ?? '?'}ms draws=${draws} tris=${trisK}k${memBit}`);
   lines.push(`  ${phasePairs.join(' ')}`);
-  const maxPairs = Object.entries(rest).filter(([k]): boolean => k.startsWith('max:'));
-  if (maxPairs.length > 0) {
-    lines.push(`  spikes: ${maxPairs.map(([k, v]): string => `${k.slice(4)}=${v}`).join(' ')}`);
-  }
-  // Worst frame in the last ~5s with its own phase split - catches the
-  // transient dips the EMA row smooths away.
-  const wPairs = Object.entries(rest).filter(([k]): boolean => k.startsWith('w:'));
-  if (wPairs.length > 0) {
-    lines.push(`  worst: ${wPairs.map(([k, v]): string => `${k.slice(2)}=${v}`).join(' ')}`);
-  }
-  // Render-stall ring: >25ms single-frame stalls with program/geometry/
-  // texture deltas - dProg>0 fingers shader compiles, flat counts mean
-  // driver/GC. The windowed 'worst' row resets; hitches can't hide here.
-  if (renderSpikes.length > 0) {
-    lines.push(`  renderStalls: ${renderSpikes.map((s): string => `${s['ms']}ms@+${s['dProg']}prog/${s['dGeo']}geo/${s['dTex']}tex@${s['at']}s`).join(' ')}`);
-  }
-  if (vfxShellSpikes.length > 0) {
-    lines.push(`  vfxShellStalls: ${vfxShellSpikes.map((s): string => `${s['span']}ms(inner${s['inner']})@${s['at']}s`).join(' ')}`);
-  }
+  pushPerfSpikeRows(lines, rest);
   // The max: accumulators were never reset - without this every spike row
   // fossilized the since-boot peak and one boot-time event masqueraded as
   // a recurring cost. Windowed per read like the worst: row.

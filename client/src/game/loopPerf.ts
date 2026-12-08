@@ -1,3 +1,7 @@
+import { setForcedRemoteLod } from '../entities/remoteAnim.js';
+import type { createFrameBudget } from '../core/frameBudget.js';
+import type { createPerfHud } from '../core/perfHud.js';
+import type { GameLoopDeps, LoopState } from './gameLoop.js';
 /**
  * loopPerf - the adaptive-quality family for gameLoop: the low-FPS
  * watchdog (dump + degrade decision) and the GPU/CPU auto-scale ladders.
@@ -33,18 +37,20 @@ export function noteVfxShellSpike(span: number, innerMs: number): void {
  *  (counts grow) from driver/GC pauses (counts untouched). */
 export function noteRenderSpike(ms: number, info: { programs?: unknown[] | null; memory: { geometries: number; textures: number }; render: { calls: number } }, prePrograms: number, preGeo: number, preTex: number): void {
   if (ms <= 25) {return;}
+  // Name the NEW programs - counts say "9 compiled", names say what.
+  // Programs append monotonically once materials pin at boot, so the
+  // tail past the pre-count is the compile batch itself.
+  const newProgs = (info.programs ?? []).slice(prePrograms)
+    .map((pr): string => String((pr as { name?: string }).name ?? '?'));
   renderSpikes.push({ ms: Math.round(ms),
     dProg: (info.programs?.length ?? 0) - prePrograms,
+    progs: newProgs.length > 0 ? newProgs.join('+') : undefined,
     dGeo: info.memory.geometries - preGeo,
     dTex: info.memory.textures - preTex,
     calls: info.render.calls,
     at: Math.round(performance.now() / 1000) });
   if (renderSpikes.length > 6) {renderSpikes.shift();}
 }
-import { setForcedRemoteLod } from '../entities/remoteAnim.js';
-import type { createFrameBudget } from '../core/frameBudget.js';
-import type { createPerfHud } from '../core/perfHud.js';
-import type { GameLoopDeps, LoopState } from './gameLoop.js';
 
 // Per-fxJob EMA ms - 'fx' was one opaque phase over nine rotated jobs;
 // the dump couldn't tell the quarks batch from a legacy list pileup.
