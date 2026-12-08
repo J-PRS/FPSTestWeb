@@ -90,6 +90,14 @@ function getBodyMat(color: number, lit = false): THREE.Material {
 
 const _white = new THREE.Color(0xFF_FF_FF);
 
+// Pool bodies share ONE white-at-EMIT_GAIN basic material; the shell's
+// meshColor rides the instanceColor slot instead. Multiplication is
+// component-wise commutative, so the rendered tint is bit-identical to
+// the old per-color baked material - but shells of a shape+radius now
+// pool together regardless of color, collapsing the per-variant pool
+// fragmentation (~25 body pools -> ~10 in a busy match).
+const POOL_BODY_MAT = new THREE.MeshBasicMaterial({ color: new THREE.Color(EMIT_GAIN, EMIT_GAIN, EMIT_GAIN) });
+
 function getGlowMat(color: number, opacity: number, flash: boolean, cone = false): THREE.MeshBasicMaterial {
   const key = `${color}|${opacity}|${flash ? 'f' : ''}|${cone ? 'c' : ''}`;
   let m = GLOW_MAT_CACHE.get(key);
@@ -299,8 +307,15 @@ export function buildProjectileMeshes(
   mesh.layers.enable(BLOOM_LAYER);
   // castShadow stays off - shells ride the per-frame sliver blob in
   // InstancedBlobShadows; the half-rate sun-map cast lagged ~1.5m at 60m/s.
-  const bpool = instPoolFor(scene, `body|${config.meshType}|${config.bodyRadius}|${config.meshColor}`, geo, mat, false, false);
+  // Lit/custom-material shells keep per-material pooling (their emissive
+  // can't fold into an instance tint); plain emissive shells share the
+  // white pool material and carry meshColor in the instance tint.
+  const foldable = !config.bodyMaterial && config.litMesh !== true;
+  const bpool = foldable
+    ? instPoolFor(scene, `body|${config.meshType}|${config.bodyRadius}`, geo, POOL_BODY_MAT, true, false)
+    : instPoolFor(scene, `body|${config.meshType}|${config.bodyRadius}|${config.meshColor}`, geo, mat, false, false);
   (mesh as SlotTag).__inst = { pool: bpool, slot: instAlloc(bpool) };
+  if (foldable) {syncProjectileInstanceColor(mesh, _instColor.setHex(config.meshColor));}
 
   const glowMesh = config.glowShell ? buildGlowMesh(scene, config, pos) : null;
 

@@ -175,7 +175,10 @@ export class ProjStuck {
     if (this.harvestAge >= 0) {
       this.harvestAge += dt;
       if (this.harvestAge < HARVEST_FLASH) {
-        syncProjectileInstanceColor(h.mesh, _flashCol.setScalar(1 + 4 * (this.harvestAge / HARVEST_FLASH)));
+        // Tint = base shell color brightened - raw scalar writes would
+        // wash the hue to white (and were dead writes before instanced
+        // tints existed).
+        syncProjectileInstanceColor(h.mesh, _flashCol.setHex(h.config.meshColor).multiplyScalar(1 + 4 * (this.harvestAge / HARVEST_FLASH)));
       } else if (this.ghost) {
         const fade = 1 - (this.harvestAge - HARVEST_FLASH) / HARVEST_FADE;
         if (fade <= 0) {
@@ -187,7 +190,7 @@ export class ProjStuck {
         // Swap the instance for a fading ghost: kill the instance (scale
         // 0 + tint reset) and paint a real transparent material over it.
         h.mesh.scale.setScalar(0); syncProjectileInstance(h.mesh);
-        syncProjectileInstanceColor(h.mesh, _flashCol.setScalar(1));
+        syncProjectileInstanceColor(h.mesh, _flashCol.setHex(h.config.meshColor));
         this.ghost = new THREE.Mesh(h.mesh.geometry, new THREE.MeshBasicMaterial({ color: 0xFF_F6_D8, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }));
         this.ghost.position.copy(h.pos); this.ghost.quaternion.copy(h.mesh.quaternion);
         h.scene.add(this.ghost);
