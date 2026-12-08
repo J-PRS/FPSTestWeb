@@ -219,6 +219,39 @@ function validateWarmPrograms(deps: GameLoopDeps): void {
       warmWeaponGroup = wg;
     } catch { /* stays lazy */ }
     renderValidation(r, deps.sceneSetup.scene, warmCam);
+    // Viewmodel pass: the vm is a SEPARATE scene the main sweep never
+    // touches - and it is guaranteed center-screen in the player's first
+    // visible frame. Its first draw compiled every weapon material live
+    // post-veil (offline boots hitch identically - it was never joiner
+    // content). Keys are birth-stable by design (vmBaked arms vertex
+    // colors + grunge attrs + the shader hook before first render), so
+    // validating pre-bake is exact. Culling and fire-animation-hidden
+    // parts forced for one render, same as the scene sweep.
+    try {
+      const vmScene = deps.vmScene();
+      const vmCulled: THREE.Object3D[] = [];
+      const vmHidden: THREE.Object3D[] = [];
+      vmScene.traverse((o): void => {
+        if ((o as THREE.Mesh).isMesh && o.frustumCulled) {o.frustumCulled = false; vmCulled.push(o);}
+        if ((o as THREE.Mesh).isMesh && !o.visible) {o.visible = true; vmHidden.push(o);}
+      });
+      const vmValidCam = new THREE.PerspectiveCamera(70, deps.camera.aspect || 1, 0.01, 50);
+      vmValidCam.position.set(0, 0, 0.5);
+      vmValidCam.lookAt(0, 0, 0);
+      renderValidation(r, vmScene, vmValidCam);
+      // The vm overlay draws direct-to-canvas in the live frame - srgb
+      // output keys the RT validation never produces. The vm is ~17
+      // meshes, so a null-target scissored render is cheap coverage.
+      try {
+        r.setScissorTest(true);
+        r.setScissor(0, 0, 8, 8);
+        r.render(vmScene, vmValidCam);
+        r.setScissorTest(false);
+        r.setRenderTarget(null);
+      } catch { /* linear keys still warm */ }
+      for (const o of vmCulled) {o.frustumCulled = true;}
+      for (const o of vmHidden) {o.visible = false;}
+    } catch { /* vm validates lazily */ }
     // Second pass aimed where the bake rigs park: real light context (the
     // scratch render has no lights - keys diverge), shadow pass covers depth.
     const sunT = deps.sceneSetup.sun.target.position;

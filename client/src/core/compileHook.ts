@@ -15,7 +15,12 @@ export function registerCompileHook(fn: CompileFn): void {
   impl = fn;
 }
 
-export function compileAtSpawn(obj: THREE.Object3D, targetScene?: THREE.Object3D): void {
-  if (!impl) {return;}
-  try { void impl(obj, targetScene).catch((): void => {}); } catch { /* lazy compile fallback */ }
+export function compileAtSpawn(obj: THREE.Object3D, targetScene?: THREE.Object3D, onDone?: () => void): void {
+  if (!impl) {onDone?.(); return;}
+  try { void impl(obj, targetScene).then((): void => onDone?.(), (): void => onDone?.()); }
+  catch { onDone?.(); }
+}
+
+export function compileHookActive(): boolean {
+  return impl !== null;
 }

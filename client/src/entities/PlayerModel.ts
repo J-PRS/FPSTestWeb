@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { mkGltfLoader, loadGltfCached, loadGlbOrMain } from '../gltfLoad';
-import { compileAtSpawn } from '../core/compileHook.js';
+import { compileAtSpawn, compileHookActive } from '../core/compileHook.js';
 import { takeRig } from './rigPool.js';
 import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
 import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
@@ -783,13 +783,26 @@ export class PlayerModel {
   }
 
   private finishLoad(): void {
-    this.scene.add(this.model!);
-    // Compile-at-spawn: programs link in the GPU process in parallel,
-    // overlapping the spawn/approach frames. Without this the first
-    // visible frame of a late-joining remote block-compiled every rig
-    // variant - the post-veil 200-330ms storms measured on prod. The
-    // veil covers boot-time loads; this covers everything after.
-    try { compileAtSpawn(this.model!, this.scene); } catch { /* lazy compile fallback */ }
+    // Compile-before-reveal: the model enters the scene hidden and its
+    // programs compile in parallel (KHR completion polling overlaps the
+    // next frames instead of blocking the first visible one). Revealed
+    // the moment compilation resolves, capped at 150ms so a slow driver
+    // never leaves a playable-but-invisible body. Before this, a late-
+    // joining rig's first visible frame block-compiled every variant -
+    // the post-veil 200-400ms storms measured on prod, always landing
+    // in the worst possible window (the player's opening seconds).
+    const model = this.model!;
+    model.visible = false;
+    this.scene.add(model);
+    let revealed = false;
+    const reveal = (): void => {
+      if (revealed) {return;}
+      revealed = true;
+      if (!this._disposed) {model.visible = true;}
+    };
+    setTimeout(reveal, 150);
+    try { compileAtSpawn(model, this.scene, reveal); } catch { reveal(); }
+    if (!compileHookActive()) {reveal();}
     if (this._detached) {this.scene.remove(this.model!);}
     logger.debug('MODEL ADDED to scene', { children: this.scene.children.length });
 
