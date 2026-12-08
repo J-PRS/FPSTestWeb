@@ -2,7 +2,7 @@
  *  divergence probe. Extracted from projectiles.ts (size ceiling). */
 import type { Projectile } from '../../projectiles/Projectile.js';
 import { GRAVITY } from '../../../../shared/movement.js';
-import { parityMiss } from '../parity.js';
+import { noteTrajDiv, parityMiss, parityProbes } from '../parity.js';
 import type { NetCtx } from './ctx.js';
 
 type Pos3 = { x: number; y: number; z: number };
@@ -64,3 +64,38 @@ export function localTrajProbe(nm: NetCtx['nm'], lp: Projectile, position: Pos3 
   const d = Math.hypot(dx, dy, dz);
   return { d, al, lat: Math.sqrt(Math.max(0, d * d - al * al)) };
 }
+
+/** Census routing for a measured trajectory divergence: bounced replicas
+ *  and self-popped shells are noise populations with their own counters;
+ *  clean measurements feed the divergence stat with the birth-velocity
+ *  decomposition attached. */
+export function noteTrajOutcome(lp: Projectile, preSnap: { d: number; al: number; lat: number }, position: Pos3 | undefined, srvAge: number | undefined, hit: boolean | undefined): void {
+  if (lp.bouncesTaken > 0) {parityProbes.trajBounced = (parityProbes.trajBounced ?? 0) + 1; return;}
+  if (lp.exploded) {parityProbes.trajSelf = (parityProbes.trajSelf ?? 0) + 1; return;}
+  const dv = birthVelError(lp, position, srvAge);
+  noteTrajDiv({ d: preSnap.d, al: preSnap.al, lat: preSnap.lat, wt: lp.config.weaponType, selfPopped: lp.exploded, age: lp.age, boundAt: lp.boundAtAge, srvAge, mirrored: lp.mirrored, hit, dva: dv?.dva, dvl: dv?.dvl });
+}
+
+
+/** Birth-velocity decomposition: recover the server arc's implied
+ *  launch velocity from deathPos/srvAge assuming the birth origins
+ *  agree (rewind vs paint are the same click instant), then split
+ *  the error along-track vs lateral. dv large with residual small
+ *  names the inherit composition; residual large with dv ~0 names
+ *  in-flight integration. Short flights division-amplify origin
+ *  noise, so they skip the field entirely. */
+export function birthVelError(lp: Projectile, position: Pos3 | undefined, srvAge: number | undefined): { dva: number; dvl: number } | undefined {
+  if (srvAge === undefined || srvAge <= 0.3 || !position) {return undefined;}
+  const grav = lp.config.gravity ? GRAVITY : 0;
+  const org = lp.shotOrigin;
+  const ivx = (position.x - org.x) / srvAge;
+  const ivy = (position.y - org.y - 0.5 * grav * srvAge * srvAge) / srvAge;
+  const ivz = (position.z - org.z) / srvAge;
+  const lv = lp.launchVel;
+  const dvx = ivx - lv.x; const dvy = ivy - lv.y; const dvz = ivz - lv.z;
+  const ll = Math.hypot(lv.x, lv.y, lv.z) || 1;
+  const dva = Math.abs((dvx * lv.x + dvy * lv.y + dvz * lv.z) / ll);
+  const dvm = Math.hypot(dvx, dvy, dvz);
+  return { dva, dvl: Math.sqrt(Math.max(0, dvm * dvm - dva * dva)) };
+}
+

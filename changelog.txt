@@ -1,3 +1,4 @@
+2026-12-08  traj probe helpers (birthVelError/noteTrajOutcome) moved to trajProbe.ts - projectiles.ts back under the 900-line ceiling
 2026-12-08  profiling: shell-traj decomposition - death echoes now recover the server arc's implied birth velocity and split the error along-track/lateral (dv fields in shell-traj-recent), so dumps separate inherit-composition error from in-flight integration. Plus the first direct tests of the lag-window envelope (8 characterization tests on the most prod-surgeried function in the fire pipeline).
 2026-12-08  fix: echo projections age velocity, not just position - reanchorTo/advanceBy restarted shells on stale vy (gravity x delta too flat), overshooting the server's arc downrange: the pure along-track bombard/cannon death-divergence class. Mutation-verified tests pin the Euler-arc consistency.
 2026-12-08  fix: killing blows now echo playerHit - damage numbers + hitmarkers paint on kill shots (was survivor-only)
