@@ -12,7 +12,8 @@ import { Explosion } from '../../effects/explosion.js';
 import { swingSwipe } from '../../effects/swingTrails.js';
 import { MELEE_RANGE, EXPLOSION_VFX_RADIUS, LG_RANGE, LG_BOUNCE_RANGE, GRAVITY } from '../../core/config.js';
 import { noteBindSplice, noteShellCorpse, noteShellFate, parityProbes, projWireAt } from '../parity.js';
-import { snapToContact, localTrajProbe, noteTrajOutcome } from './trajProbe.js';
+import { snapToContact, localTrajProbe, noteTrajOutcome, keyframeReseat } from './trajProbe.js';
+export { keyframeReseat } from './trajProbe.js';
 import { histAt } from '../combat/fire.js';
 import { kineticHitFx } from '../combat/impact.js';
 import type { NetCtx } from './ctx.js';
@@ -754,18 +755,6 @@ function handleProjectileCreated(deps: NetDeps, nm: NetCtx['nm'], remoteProjecti
   // stash applies it now instead of dropping the correction.
   const pend = pendingWireSticks.get(projectileId);
   if (pend) {pendingWireSticks.delete(projectileId); applyWireStick(deps, remoteProjectile, pend.playerId, pend.off, pend.position);}
-}
-
-/** Bounce-keyframe reseat, pure: snap pos/vel to the authority's
- *  post-reflection state and replay forward from the KEYFRAME epoch
- *  (never the drifted replica clock, never backwards). Exported for
- *  tests - the wire handler is the thin shell around it. */
-export function keyframeReseat(rp: { pos: THREE.Vector3; vel: THREE.Vector3; age: number; advanceBy: (s: number) => void }, position: { x: number; y: number; z: number }, velocity: { x: number; y: number; z: number }, age: number, elapsed: number): void {
-  rp.pos.set(position.x, position.y, position.z);
-  rp.vel.set(velocity.x, velocity.y, velocity.z);
-  rp.age = age;
-  const delta = elapsed - age;
-  if (delta > 0) {rp.advanceBy(delta);}
 }
 
 export function wireProjectiles(ctx: NetCtx): void {

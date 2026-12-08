@@ -1,5 +1,6 @@
 /** Owned-shell death measurement: contact snap + replica-vs-fate
  *  divergence probe. Extracted from projectiles.ts (size ceiling). */
+import type * as THREE from 'three';
 import type { Projectile } from '../../projectiles/Projectile.js';
 import { GRAVITY } from '../../../../shared/movement.js';
 import { noteTrajDiv, parityMiss, parityProbes } from '../parity.js';
@@ -99,3 +100,14 @@ export function birthVelError(lp: Projectile, position: Pos3 | undefined, srvAge
   return { dva, dvl: Math.sqrt(Math.max(0, dvm * dvm - dva * dva)) };
 }
 
+/** Bounce-keyframe reseat, pure: snap pos/vel to the authority's
+ *  post-reflection state and replay forward from the KEYFRAME epoch
+ *  (never the drifted replica clock, never backwards). Exported for
+ *  tests - the wire handler is the thin shell around it. */
+export function keyframeReseat(rp: { pos: THREE.Vector3; vel: THREE.Vector3; age: number; advanceBy: (s: number) => void }, position: { x: number; y: number; z: number }, velocity: { x: number; y: number; z: number }, age: number, elapsed: number): void {
+  rp.pos.set(position.x, position.y, position.z);
+  rp.vel.set(velocity.x, velocity.y, velocity.z);
+  rp.age = age;
+  const delta = elapsed - age;
+  if (delta > 0) {rp.advanceBy(delta);}
+}

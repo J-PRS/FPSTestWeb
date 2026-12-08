@@ -7,16 +7,18 @@
 import { wallNow, type WallMs } from './wallClock.ts';
 
 // Depth covers the worst rewind envelope: clampPing(~400) + adaptive
-// render lag (~1200) - a shorter buffer would clamp deep rewinds to the
-// oldest sample and validate arbitrarily far behind the real ghost.
-export const REWIND_MS = 1700;
+// render lag (bound 500) - a shorter buffer would clamp deep rewinds to
+// the oldest sample and validate arbitrarily far behind the real ghost.
+// Was 1700: 6x the best-practice cap (Riot/Valve tune ~200-300ms) - the
+// excess was pure shot-behind-cover budget nobody earned.
+export const REWIND_MS = 1000;
 
 /** Hard ceiling on any render-lag claim. Shooter-first doctrine: this
  *  rejects FRAUDULENT lag (claimed staleness the link never had), not
  *  honest lag - a jittery 300ms link can legitimately render ~1s stale
  *  and those shots must still register WYSIWYG. Keep
  *  REWIND_MS ≥ clampPing(400) + this + margin. */
-const RENDER_LAG_BOUND_MAX = 1200;
+const RENDER_LAG_BOUND_MAX = 500;
 
 /** Client remote-render delay: SnapshotBuffer holds ~BASE(100) +
  *  arrival interval (~50 at 20Hz) + jitter headroom (~50) behind the
@@ -59,8 +61,12 @@ export function renderLagBoundOf(
   const transit = transitOf?.(playerId) ?? 0;
   const jit = transitVarOf?.(playerId) ?? 0;
   // Casual-floor: every player gets a fair hit-what-you-see window even on
-  // a perfect link - the exploit case is the ceiling, not the floor.
-  return Math.min(Math.max(RENDER_LAG_MS + 2 * transit + 3 * jit, 350), RENDER_LAG_BOUND_MAX);
+  // a perfect link - the exploit case is the ceiling, not the floor. The
+  // floor covers the honest staleness a perfect link still carries (interp
+  // base 100 + snapshot cadence 50 + jitter headroom ~= 200) plus small
+  // margin - the old 350 floor granted ~150ms of unearned ghost on every
+  // shot, ~4.5m of validation displacement at ski speeds on a LAN.
+  return Math.min(Math.max(RENDER_LAG_MS + 2 * transit + 3 * jit, 240), RENDER_LAG_BOUND_MAX);
 }
 
 /** Per-victim render delay: the shooter's ghost lag for THIS target.

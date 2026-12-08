@@ -1,3 +1,4 @@
+2026-12-08  doctrine: rewind bounds tightened to best practice - render-lag ceiling 1200 to 500, casual floor 350 to 240 (the floor alone was ~150ms of unearned ghost = 4.5m validation displacement at ski speeds on a LAN), history depth 1700 to 1000
 2026-12-08  fix: offline bot roster no longer plays its match inside online rooms (armBotRoster race gated on isConnected like the waveDirector)
 2026-12-08  diag: victimhit probe no longer measures the wrong shell (corpse now competes with live shells) + hitvis line prints phantom/painted - damage the screen never painted is the anti-WYSIWYG count
 2026-12-08  fix: hopper port fidelity - frozen head (cosmetic scan never received foes offline) + initial plant wearing the throw-position seat (adoption never re-seated tilt/burrow/foot at the real plant site)
