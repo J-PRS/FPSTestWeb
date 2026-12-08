@@ -20,7 +20,6 @@
  * crossing stats.rayDelay discharges a hitscan beam along the velocity
  * line (dischargeRay) so remote railgun blasts land where the beam hit.
  */
-import { logger } from './logger.ts';
 import { projStep, type SimProjectile } from '../../shared/projSim.ts';
 import { ColliderIndex } from '../../shared/solidWorld.ts';
 import { structureColliders, type StructureCollider } from '../../shared/ballSim.ts';
