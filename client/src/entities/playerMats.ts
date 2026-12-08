@@ -81,6 +81,13 @@ export class PlayerMats {
       }
       this.clones.set(m, c);
     }
+    // Rim chain patched at BIRTH, not team assignment: the patch is
+    // uniform-driven (uRim black adds exactly zero emissive - pixel-
+    // identical), and patching upfront means every remote's materials
+    // share one program variant per family, warmable once. Deferred
+    // patching created distinct post-assignment keys that compiled as
+    // first-turn storms in the player's opening seconds.
+    patchRimMat(c, this.rimCol);
     return c;
   }
 

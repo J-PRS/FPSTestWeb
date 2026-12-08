@@ -782,7 +782,13 @@ float wfbm(vec3 p) { return 0.5 * wnoise(p) + 0.25 * wnoise(p * 2.17) + 0.125 * 
 export function enhanceWeaponMaterial(mat: THREE.Material): void {
   if (mat.userData.__grunge) {return;}
   mat.userData.__grunge = true;
-  mat.onBeforeCompile = (sh): void => {
+  // Chain, not overwrite: rim patches (patched at material birth) must
+  // survive the bake landing. Overwriting made the shader composition
+  // timing-dependent - the post-rearm key differed from the birth key,
+  // which is a compile storm landing whenever the async bake resolved.
+  const prev = mat.onBeforeCompile;
+  mat.onBeforeCompile = (sh, r): void => {
+    prev?.(sh, r);
     if (WEARVIZ) {sh.defines = Object.assign({}, sh.defines, {WEARVIZ: 1});}
     sh.uniforms.uWearMap = { value: (mat.userData.__wearTex as THREE.Texture) ?? blankWearTex() };
     sh.uniforms.uGrimeMap = { value: (mat.userData.__grimeTex as THREE.Texture) ?? whiteTex() };
