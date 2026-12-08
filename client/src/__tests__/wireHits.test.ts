@@ -41,7 +41,7 @@ describe('victim-side hit edges (wire level)', (): void => {
 
   it('a hit on a wire-confirmed corpse never revives', (): void => {
     const h = makeDeps();
-    const player = h.player as { isDead: boolean; health: number; deadConfirmedByWire: boolean };
+    const player = h.player as unknown as { isDead: boolean; health: number; deadConfirmedByWire: boolean };
     player.isDead = true;
     player.health = 0;
     player.deadConfirmedByWire = true;

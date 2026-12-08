@@ -230,7 +230,7 @@ describe('echoExactAge noise band (wire level)', (): void => {
     const h = makeDeps();
     syncClock(h);
     const shell = ownShell(h, 's-10', 1);
-    const serverNow = h.nm.serverNowMs();
+    const serverNow = (h.nm as unknown as { serverNowMs(): number | undefined }).serverNowMs();
     expect(serverNow).toBeDefined();
     // echoAge = 0.4 + 0.25 = 0.65 vs lp.age 1.0 -> 0.35 apart: adoption.
     feed(h.nm, timedEcho('s-10', 0.4, serverNow! - 250));
@@ -241,7 +241,7 @@ describe('echoExactAge noise band (wire level)', (): void => {
     const h = makeDeps();
     syncClock(h);
     const shell = ownShell(h, 's-11', 1);
-    const serverNow = h.nm.serverNowMs();
+    const serverNow = (h.nm as unknown as { serverNowMs(): number | undefined }).serverNowMs();
     // echoAge = 0.9 + 0.25 = 1.15 vs lp.age 1.0 -> 0.15 apart: keep local.
     feed(h.nm, timedEcho('s-11', 0.9, serverNow! - 250));
     expect(shell.age).toBeCloseTo(1, 4);
@@ -276,7 +276,7 @@ describe('synced keyframe replay (wire level)', (): void => {
     } as unknown as ServerMessage);
     const replica = h.world.projectiles.find((p): boolean => p.isRemote);
     expect(replica).toBeDefined();
-    const serverNow = h.nm.serverNowMs();
+    const serverNow = (h.nm as unknown as { serverNowMs(): number | undefined }).serverNowMs();
     expect(serverNow).toBeDefined();
     const { encodeProjBounce } = await import('../../../shared/wire.js');
     const { feedBin } = await import('./netHarness.js');
