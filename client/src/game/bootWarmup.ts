@@ -227,8 +227,33 @@ let _validRT: THREE.WebGLRenderTarget | null = null;
  *  null target, and the live pipeline renders through the composer's
  *  HalfFloat target - direct-to-screen validation compiled variants the
  *  game never uses while the gameplay variants still hitched post-veil. */
+const _texInited = new WeakSet<THREE.Texture>();
+
+/** First-use texture uploads stall the frame exactly like first-use
+ *  compiles - the post-veil hitch telemetry shows texture counts
+ *  climbing across non-compile hitches (t60->t70). Upload every
+ *  texture reachable from the scene once, behind the veil. */
+export function initSceneTextures(renderer: THREE.WebGLRenderer, scene: THREE.Scene): void {
+  scene.traverse((o): void => {
+    const mesh = o as THREE.Mesh;
+    if (!mesh.isMesh) {return;}
+    const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+    for (const m of mats) {
+      const rec = m as unknown as Record<string, unknown>;
+      for (const k of ['map', 'normalMap', 'roughnessMap', 'metalnessMap', 'aoMap', 'emissiveMap', 'alphaMap', 'lightMap']) {
+        const t = rec[k] as THREE.Texture | undefined;
+        if (t?.isTexture && !_texInited.has(t)) {
+          _texInited.add(t);
+          try { renderer.initTexture(t); } catch { /* upload stays lazy */ }
+        }
+      }
+    }
+  });
+}
+
 export function renderValidation(renderer: THREE.WebGLRenderer, scene: THREE.Scene, cam: THREE.Camera): void {
   _validRT ??= new THREE.WebGLRenderTarget(64, 64, { type: THREE.HalfFloatType });
+  initSceneTextures(renderer, scene);
   // shadowMap.autoUpdate is false (live ticks re-render shadows on
   // alternating frames and consume the flag) - without this the validation
   // render skips the shadow pass and depth variants never validate.
