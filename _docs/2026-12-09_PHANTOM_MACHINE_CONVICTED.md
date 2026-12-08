@@ -132,3 +132,35 @@ stamped, the server credit arrives as a phantom.
 The harness numbers come from the headless bot client, whose frame
 rate and clock behavior differ from JP's browser; population-level
 conclusions transfer, millisecond-level constants may not.
+
+## 2026-12-09 late - the fix landed, verdict measured
+
+`shotFired` now processes at socket arrival (GameServer FAST_MSG_TYPES)
+instead of parking in the tick-drain queue. Server decomposition before/
+after, same harness (`hitvis_bombard_verdict` round):
+
+| metric | before | after |
+|---|---|---|
+| birth final mean | 38.97ms | 2.0ms |
+| queue mean | 36.95ms | 0.31ms |
+| spliceAvg | 3.0m | 1.3m |
+| wire-age median at destroy | 4.5-5.0ms | 1.5ms |
+
+All 1811 server tests green; the forfeited fireAt sub-tick ordering only
+mattered for simultaneous instant-resolution kills, and movement claims
+were already fast-path, so sim state was never tick-atomic anyway.
+
+Painted rate did NOT jump yet (17% this round, inside the historical
+9-50% noise band). The residual unpainted population decomposes into:
+
+1. Pre-echo short flights - the create echo still rides the 20Hz tick
+   record cadence (~25ms mean), so shells dying under ~100ms of flight
+   never get epoch-corrected. youthAvg halved to 12ms (the replica spawn
+   quantization residual). Candidate fix: direct immediate echo to the
+   owner at spawn, bypassing the record cadence.
+2. Victim-epoch divergence - now the DOMINANT share: shells dying within
+   +/-10ms of perfect epoch sync still land 2-6m from the rendered
+   victim, on victims with viewLag 150-175ms. The rewind tests victim
+   truth at depth while the render shows an interpolated estimate -
+   they diverge for fast jittery movers. This is the final boss of the
+   arc; the magenta snake wireframe is its live instrument.
