@@ -29,6 +29,22 @@ Last updated: 2026-10-24.
 | Headhunt token changes | deployed, not verified in a live round |
 | Friend URL | `https://play.jprice.app/quickjoin` (verified). `/quickplay` is NOT a route |
 | Static client | Cloudflare Worker `anabatic` (static assets, unmetered) → `https://anabatic.gg` (deploy via `_deploy_cf.bat`); `~/anabatic-client` on the box is legacy |
+
+## Client bundle shape (2026-12-08)
+
+dist is ~223MB total, but the initial load is only ~1MB gzipped JS plus
+the one map the join pulls. The breakdown: `game.js` 3.2MB (989KB gz -
+the whole game logic in one un-split bundle), `assets/` ~20MB of
+models/sfx/fonts loaded on demand, and `maps/` ~202MB - the ENTIRE map
+catalog (89 specs + baked terrain + thumbs), copied wholesale by
+`copymaps.mjs`. The catalog ships even though only 4 maps have standing
+rooms and minting is admin-only (`FPS_CLIENT_ROOMS=0`), because the
+deploy is deliberately policy-blind: any map becomes instantly playable
+the moment a standing room is added or minting returns, with no
+re-deploy. Cost is zero either way - CF static assets are unmetered,
+uploads are content-addressed deltas, players only ever fetch the one
+map their room uses. If the catalog ever outgrows this, the upgrade is
+lazy object storage, not filtering.
 | Porkbun secret | pasted into chat. **Rotate it.** |
 | Micro `92.5.63.91` | running, spare. WebTransport cannot load there |
 | Terminated A1 | still listed in OCI. Delete when convenient |
