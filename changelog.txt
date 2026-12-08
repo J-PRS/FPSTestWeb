@@ -1,3 +1,4 @@
+2026-12-08  fix: offline bot roster no longer plays its match inside online rooms (armBotRoster race gated on isConnected like the waveDirector)
 2026-12-08  diag: victimhit probe no longer measures the wrong shell (corpse now competes with live shells) + hitvis line prints phantom/painted - damage the screen never painted is the anti-WYSIWYG count
 2026-12-08  fix: hopper port fidelity - frozen head (cosmetic scan never received foes offline) + initial plant wearing the throw-position seat (adoption never re-seated tilt/burrow/foot at the real plant site)
 2026-12-08  fix: echo age noise band was the along-track divergence factory - systematic 30-80ms lag-window skew always hid inside the 0.3s band, so reanchors projected echo state to the wrong instant (wt35 2-7m constant along-track offsets); wire clock is now law at any disagreement

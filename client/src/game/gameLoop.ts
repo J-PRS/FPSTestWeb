@@ -349,7 +349,11 @@ function tickEntities(deps: GameLoopDeps, perf: ReturnType<typeof createPerfHud>
   // started' as one event instead of a timer running behind the veil.
   if (!demoPlaying && !deps.lazyNetworkManager().isConnected() && bootReleased) {deps.waveDirector().update(dt);}
   if (!demoPlaying) {entities.updateNuggets(dt);}
-  deps.teamBots?.()?.update(dt);
+  // Offline roster is an offline feature - same gate as the waveDirector
+  // above: a roster seeded pre-connect (the armBotRoster race) otherwise
+  // keeps playing its match inside the online room until a team hits the
+  // win condition and 'ALPHA WINS' banners a live multiplayer game
+  if (!demoPlaying && !deps.lazyNetworkManager().isConnected()) {deps.teamBots?.()?.update(dt);}
   // Solo conquest lattice - offline only; connected rooms get nodeUpdate
   // on the wire and this field stays unset.
   deps.world.soloConquest?.tick(dt);
