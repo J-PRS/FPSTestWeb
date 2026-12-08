@@ -62,15 +62,17 @@ describe('scenario: lag window composition', () => {
     room.moveSim.feedTransit('sh', 80);
     // Converge bias AND the physical transit EMA: corrected uplink 40ms.
     for (let i = 0; i < 40; i += 1) {room.moveSim.feedUplink('sh', -20);}
-    // Noise spike: the clock jumps another 55ms ahead for one shot -
-    // raw reads 40-115 = -75, corrected -75-(-60) = -15 -> collapse
-    // without the floor. With it: window = transit(40) - 2*var ~= 40.
+    // Clock jumps another 55ms ahead mid-stream (a client re-seat):
+    // raw reads 40-115 = -75. The asymmetric bias filter snaps down on
+    // the first post-jump sample - queue noise can't fake a low, so a
+    // new low IS the clock - and the corrected window stays physical
+    // (~40ms) instead of collapsing. Pre-convergence collapse is pinned
+    // separately in the counters test below.
     fireAheadClock(room, 'sh', 115);
     step(room, 2);
     const lag = lagOf(room);
     expect(lag).toBeGreaterThan(25);
     expect(lag).toBeLessThan(60);
-    expect(room.health.get('shot.lagFloored') ?? 0).toBeGreaterThan(0);
   });
 
   it('the collapse counters decompose by cause', () => {

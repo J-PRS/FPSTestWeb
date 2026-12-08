@@ -264,7 +264,7 @@ this.structEpoch += 1;
       mergeIn: {}, jetIn: {},
       lastRepPos: null,
       gapStreak: 0, gapAt: 0, gapClosedAt: 0, gapRunMs: 0, deferStreak: 0, lastHintAt: 0, stallNudgedAt: 0, lastReportAt: 0, reportEma: 0,
-      transitEma: 0, clientTransitEma: 0, serverTransitEma: 0, pongTransitEma: 0, uplinkBias: 0, uplinkBiasN: 0, transitVar: 0, reportVar: 0, lastUplinkAt: 0, pongRing: [] as { at: number; tr: number }[], biasRing: [] as { at: number; b: number }[],
+      transitEma: 0, clientTransitEma: 0, serverTransitEma: 0, pongTransitEma: 0, uplinkBias: 0, uplinkBiasN: 0, transitVar: 0, reportVar: 0, lastUplinkAt: 0, pongRing: [] as { at: number; tr: number }[],
     });
     {const sh = this.shadows.get(playerId); if (sh) {sh.sim.waterLevel = this.waterLevel; sh.sim.jumpstart = mods.jumpstart;}}
     // The sim body derives from the class at creation - the default eye
@@ -941,31 +941,21 @@ sh.gapStreak += 1;
       // is the client clock's offset error, and a clock running ahead
       // reads negative. The transit blend below keeps its >= 0 guard.
       const bias = uplinkMs - ref;
-      // Asymmetric trim: queueing and resend delay can only INFLATE a
-      // sample's uplink, never shrink it - so a sample far above the
-      // running bias carries no clock signal. Resent claims keep their
-      // original fireAt by design (the shell really is that old) and
-      // arrive hundreds of ms "late"; on the lossy datagram lane that is
-      // every third shot, and un trimmed they pumped prod biases to
-      // +367ms on a 44ms link - the floor then over-aged everything.
-      // Downward deviations can't be queue artifacts and always count.
-      // Windowed MIN-filter, not an EMA: queueing/batching/resend delay
-      // can only INFLATE a sample's measured uplink, never shrink it -
-      // so each bias sample is the true clock error plus a non-negative
-      // noise term, and the window minimum is the clean estimate (same
-      // NTP practice as the pong floor it is measured against). The old
-      // EMA converged to error+meanQueue instead - a systematic positive
-      // phantom the clk feedback then pumped into every client clock
-      // (localhost probes: offset oscillating +71..+219ms on a zero-
-      // offset link; stripped of the feedback the client estimator
-      // converges to -1ms on its own). That pump was shell birth-epoch
-      // noise of the same size - the ghost-hit divergence class.
-      sh.biasRing.push({ at: nowW, b: bias });
-      const cutoff = nowW - 10000;
-      while (sh.biasRing.length > 0 && sh.biasRing[0]!.at < cutoff) {sh.biasRing.shift();}
-      let minB = Infinity;
-      for (const e of sh.biasRing) {if (e.b < minB) {minB = e.b;}}
-      sh.uplinkBias = minB;
+      // Asymmetric filter: downward snaps, upward leaks at 0.1. Queueing
+      // and resend delay can only INFLATE a sample's uplink, never shrink
+      // it - so a new low is always truth and snaps in, while upward moves
+      // are noise-or-truth and leak slowly (transient spikes die, persistent
+      // truth converges in ~30 samples; resent claims keep their original
+      // fireAt and read hundreds of ms high, exactly the noise this rejects -
+      // untrimmed they pumped prod biases to +367ms on a 44ms link). The
+      // EMA this replaced converged to error+meanQueue instead - a positive
+      // phantom the clk feedback pumped into every client clock, shell
+      // birth-epoch noise of the same size: the ghost-hit divergence class.
+      if (sh.uplinkBiasN === 0 || bias < sh.uplinkBias) {
+        sh.uplinkBias = bias;
+      } else {
+        sh.uplinkBias += (bias - sh.uplinkBias) * 0.1;
+      }
       sh.uplinkBiasN += 1;
       // Room-lifetime twin: shadows untrack on disconnect and take
       // their stats with them; the room accumulator survives so a

@@ -100,7 +100,6 @@ export interface Shadow {
    *  uplinkBias reference - the EMA carries the client's render-stall
    *  artifact, the minimum does not). */
   pongRing: { at: number; tr: number }[];
-  biasRing: { at: number; b: number }[];
   /** EMA of (fireAt-derived uplink - pongTransitEma): the client's
    *  serverNowMs offset error. ~0 on a symmetric synced link; a
    *  persistent sign means every clock-bounded gate skews that way. */
