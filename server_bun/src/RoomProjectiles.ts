@@ -93,8 +93,8 @@ export interface LiveProj {
    *  shell's own id when not (bots carry no nonce). All pellets of one
    *  fan share it - the ledger dedupes per-pull connects on it. */
   pull: string;
-  /** Last periodic-keyframe slot emitted (floor(age/0.4)) - suppresses dupes. */
-  lastKfSlot?: number;
+  /** Periodic keyframes emitted so far - schedule lives at the tick site. */
+  kfCount?: number;
   /** Belt-sticky combo: this shell caught a ridable bomb - no wait,
    *  the other direction: set ON THE RIDER, value = the host shell's id.
    *  A riding projectile stops integrating, centers on the host, and
@@ -618,9 +618,17 @@ export class RoomProjectiles {
       // same reseat bounce keyframes already buy for ricochet weapons.
       // Cost: 1-4 extra frames per long flight, binary lane only.
       if (!proj.stuck && !proj.rides && stats.speed > 0) {
-        const kfSlot = Math.floor(p.age / 0.4);
-        if (p.age > 0.25 && kfSlot > (proj.lastKfSlot ?? 0)) {
-          proj.lastKfSlot = kfSlot;
+        // First slot at ~120ms: bombard kill flights measure 0.1-0.35s -
+        // a first keyframe at 400ms never lands before the destroy, so
+        // short flights kept the whole birth-epoch lead unpainted (the
+        // measured +26-44ms skew class). Slots: 0.12s cadence early,
+        // relaxing to ~400ms after the first reseat is out.
+        const n = proj.kfCount ?? 0;
+        // Emission ages: 0.12, then 0.52, 0.92, ... (first reseat early
+        // enough to catch short flights, then relaxed cadence).
+        const nextAt = n === 0 ? 0.12 : 0.52 + (n - 1) * 0.4;
+        if (p.age >= nextAt) {
+          proj.kfCount = n + 1;
           this.bounceKeyframe(proj, p.age);
         }
       }
