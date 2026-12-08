@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { leadCandidacy, leadSlewStep } from './leadMath.js';
+import { staleGhostStep } from './staleGhost.js';
 import { GRAVITY } from '../core/config.js';
 import { ENERGY, MOVEMENT_CONFIG } from '../../../shared/movement.js';
 import { classCapsule, classMass } from '../../../shared/botClasses.js';
@@ -46,7 +47,6 @@ export interface InterpHost {
 
 // Scratch - shared across instances, never retained past the call
 const _extrapolated = new THREE.Vector3();
-const _frozenWire = new THREE.Vector3();
 const _sampledRot = { yaw: 0, pitch: 0 };
 // Snapshot pool copies field-by-field, so a shared zero is a safe arg.
 const _ZERO_VEL = { x: 0, y: 0, z: 0 };
@@ -921,34 +921,12 @@ export class RemoteInterp {
   private simStep(dt: number): void {
     const p = this.h.position;
     this.simulatedVelocity.y += GRAVITY * dt;
-    // Stale feed: the victim's client died or hid - their wire truth is
-    // frozen and unknowable, but the server validates hits against that
-    // frozen truth, so the render must stay near it. Free-running the
-    // last input (worst: held jet - the 78m stratosphere divergence)
-    // manufactures a body the hit server cannot pay. Bleed velocity to
-    // rest over ~1s and kill the jet: gravity/terrain still act, so an
-    // airborne victim simply lands and stays - the least-fiction render.
+    // Stale feed: wire truth is frozen and the server validates hits
+    // against it, so the render must stay there - free-running the last
+    // input (worst: held jet, the 78m stratosphere divergence) manufactures
+    // a body the hit server cannot pay.
     if (this.h.staleHidden === true) {
-      // Frozen-feed ghost: physics realism is irrelevant - the rewind
-      // validates hits against the frozen claim and nothing else, so the
-      // render's whole job is to BE there. Undo this frame's gravity,
-      // bleed velocity on every axis, and glide back to the frozen
-      // record: the bleed alone leaves whatever divergence the pre-stale
-      // free-run banked (the 32m in 3s probe), and shots at that phantom
-      // still reject. The exponential pull reads as the victim settling,
-      // never a teleport.
-      this.simulatedVelocity.y -= GRAVITY * dt;
-      const bleed = Math.max(0, 1 - 4 * dt);
-      this.simulatedVelocity.x *= bleed;
-      this.simulatedVelocity.y *= bleed;
-      this.simulatedVelocity.z *= bleed;
-      this.net.latestPos(_frozenWire);
-      if (_frozenWire.lengthSq() > 0) {
-        const pull = 1 - Math.exp(-dt / 0.6);
-        p.x += (_frozenWire.x - p.x) * pull;
-        p.y += (_frozenWire.y - p.y) * pull;
-        p.z += (_frozenWire.z - p.z) * pull;
-      }
+      staleGhostStep(this.simulatedVelocity, p, dt, (out) => this.net.latestPos(out));
     }
 
     // Held jet on the wire burns thrust - the shared sim's
