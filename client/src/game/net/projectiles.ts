@@ -403,7 +403,7 @@ function reanchorToEcho(deps: NetDeps, nm: NetCtx['nm'], lp: Projectile, a: Crea
     // birthErr large names the rewind/plausibility window itself.
     const sa = srvAge ?? 0;
     const ebx = position.x - velocity.x * sa;
-    const eby = position.y - velocity.y * sa - (lp.config.gravity ? 0.5 * GRAVITY * sa * sa : 0);
+    const eby = position.y - velocity.y * sa + (lp.config.gravity ? 0.5 * GRAVITY * sa * sa : 0); // back-projecting from the END velocity: y0 = y(sa) - vy(sa)·sa + ½g·sa²
     const ebz = position.z - velocity.z * sa;
     const birthErr = Math.hypot(ebx - lp.shotOrigin.x, eby - lp.shotOrigin.y, ebz - lp.shotOrigin.z);
     deps.logger.warn(`bind-splice outlier ${spliceLen.toFixed(1)}m wt=${lp.config.weaponType} shot=${lp.shotId} birthErr=${birthErr.toFixed(1)}m echoBirth=(${ebx.toFixed(0)},${eby.toFixed(0)},${ebz.toFixed(0)}) origin=(${lp.shotOrigin.x.toFixed(0)},${lp.shotOrigin.y.toFixed(0)},${lp.shotOrigin.z.toFixed(0)}) player=(${deps.lazyPlayer().pos.x.toFixed(0)},${deps.lazyPlayer().pos.y.toFixed(0)},${deps.lazyPlayer().pos.z.toFixed(0)}) srvAge=${sa.toFixed(2)} age=${lp.age.toFixed(2)}`);

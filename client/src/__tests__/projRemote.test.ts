@@ -202,3 +202,33 @@ describe('ballistic echo projection', (): void => {
     p.dispose();
   });
 });
+
+// The sign conventions every projection in the netcode/demo relies on.
+// GRAVITY is negative; the quadratic term is always +0.5·G·t². Two
+// historical sign flips (demo teleport detect, bind-splice birthErr)
+// came from writing it as a magnitude.
+describe('ballistic projection sign conventions', (): void => {
+  const G = -20;
+
+  it('forward projection of a rising shell peaks then descends', (): void => {
+    const y0 = 100, vy0 = 10, t = 1.0;
+    const y = y0 + vy0 * t + 0.5 * G * t * t;
+    expect(y).toBeCloseTo(100 + 10 - 10, 9); // back to launch height at t=1
+    const yHalf = y0 + vy0 * 0.5 + 0.5 * G * 0.25;
+    expect(yHalf).toBeGreaterThan(y0); // still above at the apex window
+  });
+
+  it('back-projection from END velocity recovers the birth height', (): void => {
+    // Shell launched at vy0=10 measured at t=0.5 (vy=0 at apex): the
+    // correct back-projection is y0 = y(t) - vy(t)·t + 0.5·G·t².
+    const y0 = 100, vy0 = 10, t = 0.5;
+    const yt = y0 + vy0 * t + 0.5 * G * t * t;
+    const vyt = vy0 + G * t;
+    const recovered = yt - vyt * t + 0.5 * G * t * t;
+    expect(recovered).toBeCloseTo(y0, 9);
+    // The historical wrong-sign version is off by g·t² - meters at
+    // echo ages, which is how the sign flip was caught.
+    const wrongSign = yt - vyt * t - 0.5 * G * t * t;
+    expect(Math.abs(wrongSign - y0)).toBeGreaterThan(2);
+  });
+});

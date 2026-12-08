@@ -91,7 +91,7 @@ function smoothSnapBall(ball: Ball, ...rest: [ex: number, ey: number, ez: number
   if (pb.pbEdge) {
     const dt = et - pb.pbEdge.t;
     const px = pb.pbEdge.x + pb.pbEdge.vx * dt;
-    const py = pb.pbEdge.y + pb.pbEdge.vy * dt - 0.5 * GRAVITY * dt * dt;
+    const py = pb.pbEdge.y + pb.pbEdge.vy * dt + 0.5 * GRAVITY * dt * dt; // GRAVITY is negative - signed term, not a magnitude
     const pz = pb.pbEdge.z + pb.pbEdge.vz * dt;
     edgeJump = Math.hypot(ex - px, ey - py, ez - pz) > 8;
   }
