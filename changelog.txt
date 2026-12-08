@@ -1,3 +1,4 @@
+2026-12-08  fix: killing blows now echo playerHit - damage numbers + hitmarkers paint on kill shots (was survivor-only)
 2026-12-08  C5 mirror pilot: deployable rest resolution extracted to shared/deployRest.ts - one implementation, server adopted verbatim
 2026-12-08  demo: deploy-position lane - hopper hops replay their ballistic arc instead of parking at the plant spot
 2026-12-08 - Hopper deployable: the Turretter creature ported as a friendly stand-mate - planted it's an armored bolt-lobber, outrun its 75m leash and it ballistic-hops after you (inert + triple damage mid-air: the airshot window). Server-authoritative online, shared brain offline, bots occasionally pick it. Lead-velocity porting bug caught by integration tests pre-ship.

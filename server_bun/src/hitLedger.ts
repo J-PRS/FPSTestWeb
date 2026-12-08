@@ -86,6 +86,16 @@ export class HitLedger {
     c.deps.emit?.({ type: 'hit', targetId, shooterId, damage });
     const src = opts.weapon === undefined ? opts.label : `w${opts.weapon}`;
     this.noteHit(c, shooterId, targetId, { src, damage, killed: result.killed, dist: opts.extra?.dist as number | undefined, pos: opts.extra?.pos as { x: number; y: number; z: number } | undefined, shotId: opts.shotId });
+    // The playerHit wire edge rides BOTH outcomes - lethal included.
+    // Historically only survivors emitted it (noteSurvivor), so the
+    // killing blow never echoed: the shooter's damage number + hitmarker
+    // live on this echo (authority-simmed shells paint nothing predicted)
+    // and kill shots showed nothing. Ordering is safe: the hit precedes
+    // the kill wire on every client.
+    const hitMsg = { shooterId, targetId, damage, health: result.newHealth, armor: result.newArmor, seq: (this.hitSeq += 1), shotId: opts.shotId, gd: opts.gd };
+    if (c.deps.wireHit?.(hitMsg) !== true) {
+      c.broadcast(eventPayload(WORLD_MODEL.player!, 'playerHit', 'targetId', targetId, hitMsg) as ServerMessage);
+    }
     if (!result.killed) {
       this.noteSurvivor(c, shooterId, targetId, damage, result, opts);
       return;
@@ -95,9 +105,10 @@ export class HitLedger {
     this.creditKill(c, shooterId, targetId, damage, opts, result.endedStreak);
   }
 
-  /** Survivor tail: banked-charge pop on the victim, debug telemetry,
-   *  and the playerHit wire edge. Beams, self-hits and 'environment'
-   *  never pop (a beam's bank is still accumulating, and the bank's
+  /** Survivor tail: banked-charge pop on the victim + debug telemetry
+   *  (the playerHit wire edge moved up to applyHit so lethal hits echo
+   *  too). Beams, self-hits and 'environment' never pop (a beam's bank
+   *  is still accumulating, and the bank's
    *  owner attacks things, not victimless forces). */
   private noteSurvivor(c: LedgerHost, shooterId: string, targetId: string, damage: number, result: { newHealth: number; newArmor: number }, opts: { label: string; extra?: Record<string, unknown>; weapon?: number; shotId?: string; gd?: number }): void {
     if (opts.weapon !== WeaponType.Lightning && shooterId !== targetId && shooterId !== 'environment') {
@@ -108,12 +119,6 @@ export class HitLedger {
       }
     }
     if (logger.enabled('debug')) {logger.debug(opts.label, Object.assign({}, {shooter: shooterId,target: targetId,damage,targetHealth: result.newHealth}, opts.extra));}
-    const hitMsg = { shooterId, targetId, damage, health: result.newHealth, armor: result.newArmor, seq: (this.hitSeq += 1), shotId: opts.shotId, gd: opts.gd };
-    // Binary lane when wireIds resolve (players, 'environment' → wid 0);
-    // JSON broadcast stays the fallback for harnesses and unminted ids.
-    if (c.deps.wireHit?.(hitMsg) !== true) {
-      c.broadcast(eventPayload(WORLD_MODEL.player!, 'playerHit', 'targetId', targetId, hitMsg) as ServerMessage);
-    }
   }
 
   /** Telemetry + duel bookkeeping for one applied hit - weapon spread,
