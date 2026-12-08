@@ -96,6 +96,7 @@ import { createScene } from './world/scene.js';
 import { createViewModelScene } from './world/viewmodelScene.js';
 import { Terrain } from './world/terrain.js';
 import { loadHeightfieldBin, applyHeightfieldScale } from './world/heightmap.js';
+import { assetUrl } from './core/assetUrl.js';
 import { SWARM_SPECS } from './game/species/registry.js';
 import { initSwarms } from './entities/swarms.js';
 import type { Bolt } from './entities/Turretter.js';
@@ -922,7 +923,7 @@ async function primeBootTerrain(onlineBoot: boolean): Promise<{ httpUrl: string;
   const roomPrimed = !soloPrimed && !bootSaved && onlineBoot && urlParams.room
     ? await primeRoomTerrain() : false;
   if (!soloPrimed && !roomPrimed && (!bootSaved || !(await bootPrimeTerrain(bootSaved.httpUrl, bootSaved.map)))) {
-    await loadHeightfieldBin('/assets/heightmaps/heightmap.bin');
+    await loadHeightfieldBin(assetUrl('/assets/heightmaps/heightmap.bin'));
   }
   profiler.markTime('heightmapLoaded');
   return bootSaved;
