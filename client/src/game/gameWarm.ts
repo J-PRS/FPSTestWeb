@@ -301,7 +301,16 @@ export function maybeWarmShaders(deps: GameLoopDeps, st: LoopState, force = fals
   warmCombatFx(deps, st);
   pendingHeavy.n += 1;
   performance.mark('load:warmCompileStart');
-  Promise.resolve(deps.rendererSetup.warmup()).finally((): void => {
+  void (async (): Promise<void> => {
+    // Parallel-compile FIRST: programs link in the GPU process while the
+    // main thread keeps pumping frames - the serial sync compile was the
+    // boot compile wall (compile+link blocking per program). Poll-based
+    // completion means the validation renders below pay only first-draw
+    // validation, not compile stalls. three's compileAsync is unusable
+    // here (uncatchable poll crash on material churn) - compileParallel
+    // polls program objects instead.
+    try { await deps.rendererSetup.compileParallel(deps.sceneSetup.scene); }
+    catch { /* validation renders still run - they block-compile lazily as before */ }
     // The bake models live in a DETACHED scratch scene renderer.compile
     // never scans - without this pass their variants stay uncompiled and
     // the first remote player walking into view pays them live. Compile
@@ -337,7 +346,7 @@ export function maybeWarmShaders(deps: GameLoopDeps, st: LoopState, force = fals
     performance.mark('load:warmValidateDone');
     for (const obj of parked) {try { deps.sceneSetup.scene.remove(obj); } catch { /* bake-only */ }}
     if (st.warmScratch) {
-      try { deps.rendererSetup.renderer.compile(st.warmScratch, deps.camera, deps.sceneSetup.scene); }
+      try { await deps.rendererSetup.compileParallel(st.warmScratch, deps.sceneSetup.scene); }
       catch { /* a scratch compile miss only means lazy compiles stay lazy */ }
       try {
         const scratchCam = new THREE.PerspectiveCamera(70, 1, 0.1, 200);
@@ -362,5 +371,5 @@ export function maybeWarmShaders(deps: GameLoopDeps, st: LoopState, force = fals
     pendingHeavy.n -= 1;
     performance.mark('load:shaderWarmDone');
     if (st.warmVeilHeld) {st.warmVeilHeld = false; pendingWarm.n -= 1;}
-  }).catch((): void => {});
+  })();
 }

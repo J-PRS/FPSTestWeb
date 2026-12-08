@@ -18,6 +18,7 @@ import {
 import {
   TONE_MAPPING_EXPOSURE,
 } from './config.js';
+import { registerCompileHook } from './compileHook.js';
 import { UPSCALE_GLSL, XBR_GLSL, ACES_GLSL, LENS_DIRT_GLSL, SANITIZE_GLSL, BLOOM_MERGE_GLSL, RETRO_GLSL, VIBRANCE_GLSL, VIGNETTE_GLSL } from './rendererShaders.js';
 import { setFxBufferHeight } from './fxViewport.js';
 
@@ -40,6 +41,13 @@ export interface RendererSetup {
    *  don't lazily stall their first draw (or monolithically stall one
    *  boot frame - compileAsync's link+introspection is serial). */
   warmup: () => void;
+  /** Parallel compile: issues all program compiles for the object then
+   *  polls KHR completion instead of blocking at first draw. Crash-safe
+   *  unlike three's compileAsync (whose poll throws uncatchably when a
+   *  material mutates mid-compile) - this polls the PROGRAM objects,
+   *  not the material-properties map, so material churn can't hurt it.
+   *  Resolves when every program the compile created/found is linked. */
+  compileParallel: (obj: THREE.Object3D, targetScene?: THREE.Object3D) => Promise<void>;
   /** Retro pixel pipeline as two axes: integer size divisor (1-4) and
    *  mode (0 raw / 1 smooth-xBR / 2 dithered / 3 atkinson). scale=1
    *  disables the pipeline entirely. */
@@ -804,6 +812,7 @@ wireSegRow('retro-row', (): number => pix.retroPick,
 }
 
 export function createRenderer(camera: THREE.PerspectiveCamera, scene: THREE.Scene): RendererSetup {
+
   seedPotatoDefaults();
   const modes = resolveModes();
   const pix: PixState = {
@@ -1005,7 +1014,9 @@ export function createRenderer(camera: THREE.PerspectiveCamera, scene: THREE.Sce
   });
 
   let compileInflight = false; // warmup's reentry guard - see below
-  return {
+  let compileChain: Promise<void> | null = null;
+  registerCompileHook((obj, targetScene): Promise<void> => api.compileParallel(obj, targetScene));
+  const api: RendererSetup = {
     renderer,
     composer,
     bloomPass: bloomMergePass,
@@ -1037,9 +1048,41 @@ export function createRenderer(camera: THREE.PerspectiveCamera, scene: THREE.Sce
         renderer.compile(scene, camera);
       } finally {compileInflight = false;}
     },
+    compileParallel: (obj: THREE.Object3D, targetScene?: THREE.Object3D): Promise<void> => {
+      // Serialized: overlapping compile() passes waste driver work and
+      // the poll sets would race. Chain behind any in-flight pass.
+      const prev = compileChain;
+      const run = (async (): Promise<void> => {
+        if (prev) {await prev.catch((): void => {});}
+        const khr = renderer.getContext().getExtension('KHR_parallel_shader_compile');
+        const before = new Set(renderer.info.programs ?? []);
+        try {
+          renderer.compile(obj, camera, targetScene as never);
+        } catch { return; }
+        if (!khr) {return;} // no parallel ext: compile() already blocked; nothing to poll
+        const fresh = (renderer.info.programs ?? []).filter((p): boolean => !before.has(p));
+        if (fresh.length === 0) {return;}
+        type ReadyProg = { isReady?: () => boolean };
+        const deadline = performance.now() + 5000;
+        for (;;) {
+          let pending = 0;
+          for (const prog of fresh) {
+            const rp = prog as unknown as ReadyProg;
+            try {
+              if (rp.isReady && !rp.isReady()) {pending += 1;}
+            } catch { /* a dying program reads as done - never block on it */ }
+          }
+          if (pending === 0 || performance.now() > deadline) {return;}
+          await new Promise((r): void => { setTimeout(r, 10); });
+        }
+      })();
+      compileChain = run;
+      return run;
+    },
     setPixel: (scale: number, mode: number, persist = true): void => setPixel(pix, pd, scale, mode, persist),
     setResScale: (scale: number): void => setResScale(pix, pd, scale),
     setPostProcessingEnabled: (enabled: boolean, persist = true): void => setPostProcessingEnabled(pix, pd, enabled, persist),
     resize,
   };
+  return api;
 }

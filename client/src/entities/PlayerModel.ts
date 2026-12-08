@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { mkGltfLoader, loadGltfCached, loadGlbOrMain } from '../gltfLoad';
+import { compileAtSpawn } from '../core/compileHook.js';
 import { takeRig } from './rigPool.js';
 import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
 import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
@@ -783,6 +784,12 @@ export class PlayerModel {
 
   private finishLoad(): void {
     this.scene.add(this.model!);
+    // Compile-at-spawn: programs link in the GPU process in parallel,
+    // overlapping the spawn/approach frames. Without this the first
+    // visible frame of a late-joining remote block-compiled every rig
+    // variant - the post-veil 200-330ms storms measured on prod. The
+    // veil covers boot-time loads; this covers everything after.
+    try { compileAtSpawn(this.model!, this.scene); } catch { /* lazy compile fallback */ }
     if (this._detached) {this.scene.remove(this.model!);}
     logger.debug('MODEL ADDED to scene', { children: this.scene.children.length });
 
