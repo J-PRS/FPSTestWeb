@@ -18,7 +18,11 @@ export const REWIND_MS = 1000;
  *  honest lag - a jittery 300ms link can legitimately render ~1s stale
  *  and those shots must still register WYSIWYG. Keep
  *  REWIND_MS ≥ clampPing(400) + this + margin. */
-const RENDER_LAG_BOUND_MAX = 500;
+// Was 500: validation accepted victim positions across half a second of
+// motion - at ski speed the effective target is a tube, not a capsule
+// (the "10x too easy" regression). 300ms is the generous end of
+// Riot/Valve practice; past it players lead, by design.
+const RENDER_LAG_BOUND_MAX = 300;
 
 /** Client remote-render delay: SnapshotBuffer holds ~BASE(100) +
  *  arrival interval (~50 at 20Hz) + jitter headroom (~50) behind the
@@ -63,10 +67,15 @@ export function renderLagBoundOf(
   // Casual-floor: every player gets a fair hit-what-you-see window even on
   // a perfect link - the exploit case is the ceiling, not the floor. The
   // floor covers the honest staleness a perfect link still carries (interp
-  // base 100 + snapshot cadence 50 + jitter headroom ~= 200) plus small
-  // margin - the old 350 floor granted ~150ms of unearned ghost on every
-  // shot, ~4.5m of validation displacement at ski speeds on a LAN.
-  return Math.min(Math.max(RENDER_LAG_MS + 2 * transit + 3 * jit, 240), RENDER_LAG_BOUND_MAX);
+  // base 100 + snapshot cadence ~50). The 240 floor granted ~100ms of
+  // unearned ghost on every shot - a 3-7m tube of recent victim positions
+  // at ski speeds, the core of the hitting-is-trivial regression.
+  // No floor below RENDER_LAG_MS: the base term itself is the honest
+  // minimum (interp base 100 + snapshot cadence ~50 + margin) - a numeric
+  // floor under it could never bind. The 240 floor that used to sit here
+  // granted ~100ms of unearned ghost per shot, a 3-7m tube of victim
+  // positions at ski speeds.
+  return Math.min(RENDER_LAG_MS + 2 * transit + 3 * jit, RENDER_LAG_BOUND_MAX);
 }
 
 /** Per-victim render delay: the shooter's ghost lag for THIS target.

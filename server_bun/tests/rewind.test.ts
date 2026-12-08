@@ -148,11 +148,11 @@ describe('renderLag bound', () => {
   }) as unknown as PlayerState;
 
   it('clean link: a claimed 800ms binds to the casual floor, not the claim', () => {
-    const bound = renderLagBoundOf(() => 10, () => 3, 'p1'); // floors at 240
-    expect(bound).toBe(240);
-    // The exploit: claim 800 on a 10ms path - earns the floor, not 800.
-    expect(renderLagOf(statsP(800), bound)).toBe(240);
-    expect(renderLagOfTarget(statsP(800, { t1: 800 }), 't1', bound)).toBe(240);
+    const bound = renderLagBoundOf(() => 0, () => 0, 'p1'); // perfect link - base RENDER_LAG_MS is the minimum
+    expect(bound).toBe(200);
+    // The exploit: claim 800 on a clean path - earns the honest base, not 800.
+    expect(renderLagOf(statsP(800), bound)).toBe(200);
+    expect(renderLagOfTarget(statsP(800, { t1: 800 }), 't1', bound)).toBe(200);
   });
 
   it('honest claims under the bound pass through', () => {
@@ -165,9 +165,9 @@ describe('renderLag bound', () => {
     // 400ms transit + 150ms jitter - a real bad-link client keeps the
     // window the measured path justifies, clamped to the 500 ceiling
     // (best-practice cap territory: Riot/Valve tune 200-300ms).
-    expect(renderLagBoundOf(() => 400, () => 150, 'p1')).toBe(500);
-    const bound = renderLagBoundOf(() => 100, () => 20, 'p1'); // 200+200+60=460, under cap
-    expect(bound).toBe(460);
+    expect(renderLagBoundOf(() => 400, () => 150, 'p1')).toBe(300);
+    const bound = renderLagBoundOf(() => 100, () => 20, 'p1'); // 200+200+60=460, clamped to the 300 cap
+    expect(bound).toBe(300);
   });
 
   it('absent/stale stats degrade to the base delay, never above bound', () => {
