@@ -93,6 +93,8 @@ export interface LiveProj {
    *  shell's own id when not (bots carry no nonce). All pellets of one
    *  fan share it - the ledger dedupes per-pull connects on it. */
   pull: string;
+  /** Last periodic-keyframe slot emitted (floor(age/0.4)) - suppresses dupes. */
+  lastKfSlot?: number;
   /** Belt-sticky combo: this shell caught a ridable bomb - no wait,
    *  the other direction: set ON THE RIDER, value = the host shell's id.
    *  A riding projectile stops integrating, centers on the host, and
@@ -608,6 +610,20 @@ export class RoomProjectiles {
       // dies inside the catch still carries its riders into the blast.
       if (!stats.rides && canHostRide(proj.weaponType, stats)) {this.catchRiders(proj, from);}
       if (this.stepContact(proj, stats, from, dt)) {continue;}
+      // Periodic mid-flight keyframe: non-bouncing shells otherwise depend
+      // on the one-shot birth echo for epoch sync - any clock-bias error
+      // persists the whole flight (the measured +50ms epoch lead: server
+      // shells scoring before the painted replica reaches contact). A
+      // reseat every ~400ms bounds epoch drift to rate x interval - the
+      // same reseat bounce keyframes already buy for ricochet weapons.
+      // Cost: 1-4 extra frames per long flight, binary lane only.
+      if (!proj.stuck && !proj.rides && stats.speed > 0) {
+        const kfSlot = Math.floor(p.age / 0.4);
+        if (p.age > 0.25 && kfSlot > (proj.lastKfSlot ?? 0)) {
+          proj.lastKfSlot = kfSlot;
+          this.bounceKeyframe(proj, p.age);
+        }
+      }
       // No contact - still flying; survives to the next tick.
     }
   }
