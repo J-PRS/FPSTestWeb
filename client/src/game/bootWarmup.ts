@@ -235,4 +235,9 @@ export function renderValidation(renderer: THREE.WebGLRenderer, scene: THREE.Sce
   if (renderer.shadowMap.enabled) {renderer.shadowMap.needsUpdate = true;}
   renderer.setRenderTarget(_validRT);
   try { renderer.render(scene, cam); } finally { renderer.setRenderTarget(null); }
+  // (A canvas-output validation pass was tried for srgb-output keys and
+  // reverted: even scissored it costs the full scene's draw submission -
+  // measured +0.6s veil - while the post-veil hitch telemetry stayed
+  // flat. The srgb family compiles in the overlay pass which this scene
+  // render doesn't reproduce anyway.)
 }
