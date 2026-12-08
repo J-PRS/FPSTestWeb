@@ -12,6 +12,7 @@ export const ZERO_M4 = new THREE.Matrix4().makeScale(0, 0, 0);
 export interface PartPool {
   mesh: THREE.InstancedMesh;
   free: number[];
+  live: number;
 }
 
 export function makePartPool(scene: THREE.Scene, geo: THREE.BufferGeometry, mat: THREE.Material, cap: number): PartPool {
@@ -24,14 +25,20 @@ export function makePartPool(scene: THREE.Scene, geo: THREE.BufferGeometry, mat:
   mesh.castShadow = !(mat instanceof THREE.MeshBasicMaterial);
   for (let i = 0; i < cap; i += 1) { mesh.setMatrixAt(i, ZERO_M4); }
   mesh.instanceMatrix.needsUpdate = true;
+  mesh.visible = false; // empty pools skip projectObject/program resolution - shown on first takeSlot
   scene.add(mesh);
   const free: number[] = [];
   for (let i = cap - 1; i >= 0; i -= 1) { free.push(i); }
-  return { mesh, free };
+  return { mesh, free, live: 0 };
 }
 
 export function takeSlot(pool: PartPool): number {
-  return pool.free.pop() ?? -1;
+  const slot = pool.free.pop() ?? -1;
+  if (slot >= 0) {
+    pool.live += 1;
+    pool.mesh.visible = true;
+  }
+  return slot;
 }
 
 export function releaseSlot(pool: PartPool, slot: number): void {
@@ -39,4 +46,6 @@ export function releaseSlot(pool: PartPool, slot: number): void {
   pool.mesh.setMatrixAt(slot, ZERO_M4);
   pool.mesh.instanceMatrix.needsUpdate = true;
   pool.free.push(slot);
+  pool.live -= 1;
+  if (pool.live <= 0) {pool.mesh.visible = false;}
 }

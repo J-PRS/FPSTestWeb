@@ -69,11 +69,16 @@ export class GlowBatch {
     this.mesh = new THREE.InstancedMesh(this.geo, mat, CAP);
     this.mesh.frustumCulled = false;
     this.mesh.count = CAP;
+    this.mesh.visible = false; // empty batches skip the render machinery - shown on first take
     scene.add(this.mesh);
     for (let i = CAP - 1; i >= 0; i -= 1) { this.free.push(i); }
   }
 
-  take(): number { return this.free.pop() ?? -1; }
+  take(): number {
+    const slot = this.free.pop() ?? -1;
+    if (slot >= 0) {this.mesh.visible = true;}
+    return slot;
+  }
 
   write(slot: number, pos: { x: number; y: number; z: number }, size: number, alpha: number, rgb: { r: number; g: number; b: number }): void {
     if (slot < 0) {return;}
@@ -91,5 +96,6 @@ export class GlowBatch {
     this.alphas[slot] = 0;
     (this.geo.getAttribute('aAlpha') as THREE.InstancedBufferAttribute).needsUpdate = true;
     this.free.push(slot);
+    if (this.free.length === CAP) {this.mesh.visible = false;}
   }
 }

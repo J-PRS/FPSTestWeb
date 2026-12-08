@@ -53,6 +53,7 @@ export class SpeciesSwarm {
       const mesh = new THREE.InstancedMesh(p.geometry, p.material, capacity * per);
     mesh.matrixWorldAutoUpdate = false;
       mesh.count = 0;
+      mesh.visible = false; // empty swarms skip the per-object render machinery entirely - syncCounts re-shows on first alloc
       mesh.frustumCulled = false; // instances span the map - whole-mesh bounds are meaningless
       mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
       mesh.instanceColor = new THREE.InstancedBufferAttribute(
@@ -115,13 +116,24 @@ export class SpeciesSwarm {
     this.capGov.shrunk(now);
   }
 
+  /** count 0 meshes still walk projectObject + program resolution when
+   *  visible - an extinct species would pay per-frame CPU forever. GL
+   *  skips the primcount-0 draw, so hiding is free and exact. */
+  private syncCounts(): void {
+    for (let i = 0; i < this.meshes.length; i += 1) {
+      const m = this.meshes[i]!;
+      m.count = this.live * this.pers[i]!;
+      m.visible = m.count > 0;
+    }
+  }
+
   /** Returns a slot index; grows the swarm instead of ever returning -1. */
   alloc(owner: SwarmSlotOwner): number {
     if (this.live >= this.owners.length) {this.grow();}
     const slot = ((this.live += 1) - 1);
     this.owners[slot] = owner;
     owner.swarmSlot = slot;
-    for (let i = 0; i < this.meshes.length; i += 1) {this.meshes[i]!.count = this.live * this.pers[i]!;}
+    this.syncCounts();
     return slot;
   }
 
@@ -146,7 +158,7 @@ export class SpeciesSwarm {
     }
     this.owners[last] = undefined;
 this.live -= 1;
-    for (let i = 0; i < this.meshes.length; i += 1) {this.meshes[i]!.count = this.live * this.pers[i]!;}
+    this.syncCounts();
     this.dirty = true;
     this.flagDirty();
   }
@@ -299,6 +311,7 @@ export class InstancedBlobShadows {
     this.mesh = new THREE.InstancedMesh(geo, mat, SHADOW_CAPACITY);
     this.mesh.matrixWorldAutoUpdate = false;
     this.mesh.count = 0;
+    this.mesh.visible = false; // shown on first alloc - same empty-pool reasoning as SpeciesSwarm
     this.mesh.frustumCulled = false;
     // Ground decal tier - after terrain (-2), z-sorted with the VFX so a
     // blast in front glows over the blob instead of the blob dimming it.
@@ -354,6 +367,7 @@ export class InstancedBlobShadows {
     const slot = ((this.live += 1) - 1);
     this.owners[slot] = owner;
     this.mesh.count = this.live;
+    this.mesh.visible = true;
     return slot;
   }
 
@@ -376,6 +390,7 @@ export class InstancedBlobShadows {
     this.owners[last] = undefined;
 this.live -= 1;
     this.mesh.count = this.live;
+    if (this.live === 0) {this.mesh.visible = false;}
     owner.shadowSlot = -1;
   }
 
