@@ -237,14 +237,17 @@ describe('echoExactAge noise band (wire level)', (): void => {
     expect(shell.age).toBeCloseTo(0.65, 1);
   });
 
-  it('keeps the local age inside the 0.3s noise band', (): void => {
+  it('adopts the wire-clock age even inside sub-0.3 disagreement', (): void => {
     const h = makeDeps();
     syncClock(h);
     const shell = ownShell(h, 's-11', 1);
     const serverNow = (h.nm as unknown as { serverNowMs(): number | undefined }).serverNowMs();
-    // echoAge = 0.9 + 0.25 = 1.15 vs lp.age 1.0 -> 0.15 apart: keep local.
+    // echoAge = 0.9 + 0.25 = 1.15 vs lp.age 1.0 -> 0.15 apart. The old
+    // noise band kept the local clock here; that band was the along-track
+    // divergence factory (systematic 30-80ms lag-window skew hid inside
+    // it), so the wire clock is now law at ANY disagreement.
     feed(h.nm, timedEcho('s-11', 0.9, serverNow! - 250));
-    expect(shell.age).toBeCloseTo(1, 4);
+    expect(shell.age).toBeCloseTo(1.15, 1);
   });
 
   it('falls back to the half-ping estimate with an unsynced clock', (): void => {

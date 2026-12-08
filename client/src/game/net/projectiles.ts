@@ -373,7 +373,17 @@ function echoExactAge(nm: NetCtx['nm'], lp: Projectile, srvAge: number | undefin
   const echoAge = srvAge !== undefined && srvT !== undefined && serverNow !== undefined
     ? srvAge + Math.max(0, (serverNow - srvT) / 1000)
     : undefined;
-  return echoAge !== undefined && Math.abs(echoAge - lp.age) > 0.3 ? echoAge : lp.age;
+  // The 0.3 noise band this once had was the along-track divergence
+  // factory: the systematic lag-window over-aging error (sa-a = 30-80ms
+  // in every dump row) ALWAYS hides inside the band, so the wire-clock
+  // age was never adopted and the reanchor projected the echo state to
+  // the wrong instant - a constant along-track offset of speed×skew for
+  // the rest of the flight (wt35 2-7m). The echo arrives ONCE per shell
+  // - there is no repeated jitter to smooth - and the renderOffset
+  // splice absorbs the one visual step. The wire clock is unbiased;
+  // lp.age is systematically wrong by the lag-estimation error.
+  if (echoAge !== undefined) {return echoAge;}
+  return lp.age;
 }
 
 function reanchorToEcho(deps: NetDeps, nm: NetCtx['nm'], lp: Projectile, a: CreateArgs): void {
