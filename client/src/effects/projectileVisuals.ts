@@ -98,16 +98,18 @@ const _white = new THREE.Color(0xFF_FF_FF);
 // fragmentation (~25 body pools -> ~10 in a busy match).
 const POOL_BODY_MAT = new THREE.MeshBasicMaterial({ color: new THREE.Color(EMIT_GAIN, EMIT_GAIN, EMIT_GAIN) });
 
-function getGlowMat(color: number, opacity: number, flash: boolean, cone = false): THREE.MeshBasicMaterial {
-  const key = `${color}|${opacity}|${flash ? 'f' : ''}|${cone ? 'c' : ''}`;
+// Glow pools share one white-at-EMIT_GAIN material per (opacity, flash,
+// cone) triple; the glow color rides the instance tint like body shells.
+// Fold math: plain glows tint exact color (white × color = old baked
+// color × white). Flash glows pulse lerp(base, crest, f) in tint space,
+// which lands bit-identical to the old crest-baked material scaled by
+// the base/crest ratio: multiplication is component-wise commutative.
+// Opacity can't fold (not part of instanceColor) so it stays in the key.
+function getGlowMat(opacity: number, flash: boolean, cone = false): THREE.MeshBasicMaterial {
+  const key = `${opacity}|${flash ? 'f' : ''}|${cone ? 'c' : ''}`;
   let m = GLOW_MAT_CACHE.get(key);
   if (!m) {
-    // Flash variants bake the CREST color (glow lerped toward white) - 
-    // instanceColor can only darken a material, so each shell tints down
-    // to the resting hue and the pulse writes near-white at the crest.
-    const c = new THREE.Color(color);
-    if (flash) {c.lerp(_white, 0.7);}
-    m = new THREE.MeshBasicMaterial((((Object.assign({}, {color: c.multiplyScalar(EMIT_GAIN),transparent: true,opacity,depthWrite: false,side: THREE.DoubleSide}, (cone ? { blending: THREE.AdditiveBlending, map: getConeAlphaTex(), fog: false } : {}))))));
+    m = new THREE.MeshBasicMaterial((((Object.assign({}, {color: new THREE.Color(EMIT_GAIN, EMIT_GAIN, EMIT_GAIN),transparent: true,opacity,depthWrite: false,side: THREE.DoubleSide}, (cone ? { blending: THREE.AdditiveBlending, map: getConeAlphaTex(), fog: false } : {}))))));
     GLOW_MAT_CACHE.set(key, m);
   }
   return m;
@@ -354,21 +356,21 @@ export function buildProjectileMeshes(
 function buildGlowMesh(scene: THREE.Scene, config: ProjectileConfig, pos: THREE.Vector3): THREE.Mesh {
   const flash = Boolean(config.glowPulse);
   const cone = config.glowShape === 'wakeCone';
-  const glowMat = getGlowMat(config.glowColor, config.glowOpacity, flash, cone); // shared
+  const glowMat = getGlowMat(config.glowOpacity, flash, cone); // shared, white - hue rides the instance tint
   const glowGeo = cone ? CONE_GEO : GLOW_GEO;
   const glowMesh = new THREE.Mesh(glowGeo, glowMat);
   glowMesh.position.copy(pos);
   glowMesh.layers.enable(BLOOM_LAYER);
-  const gpool = instPoolFor(scene, `glow|${cone ? 'wakeCone' : 'sphere'}|${config.glowColor}|${config.glowOpacity}|${flash ? 'f' : ''}`, glowGeo, glowMat, flash);
+  const gpool = instPoolFor(scene, `glow|${cone ? 'wakeCone' : 'sphere'}|${config.glowOpacity}|${flash ? 'f' : ''}`, glowGeo, glowMat, true);
   (glowMesh as SlotTag).__inst = { pool: gpool, slot: instAlloc(gpool) };
+  // Resting tint IS the glow color - the pool material is white, so the
+  // instance carries the hue. Flash pulses lerp toward the crest color.
+  const base = new THREE.Color(config.glowColor);
+  syncProjectileInstanceColor(glowMesh, base);
   if (flash) {
-    // Resting tint = base color ÷ crest color, so tint×material lands
-    // back on the configured hue when the pulse is at its trough.
-    const base = new THREE.Color(config.glowColor);
-    const crest = new THREE.Color(config.glowColor).lerp(_white, 0.7);
-    const rest = new THREE.Color(base.r / crest.r, base.g / crest.g, base.b / crest.b);
-    (glowMesh as SlotTag & { __restTint?: THREE.Color }).__restTint = rest;
-    syncProjectileInstanceColor(glowMesh, rest);
+    const tag = glowMesh as SlotTag & { __restTint?: THREE.Color; __crestTint?: THREE.Color };
+    tag.__restTint = base;
+    tag.__crestTint = new THREE.Color(config.glowColor).lerp(_white, 0.7);
   }
   return glowMesh;
 }
@@ -422,10 +424,13 @@ function updateGlowMesh(
         ? p.hz * (1 + 3 * (fuseAge / config.maxLifetime) ** 2) : p.hz;
       const s = Math.sin(age * hz * Math.PI * 2);
       gs *= 1 + p.depth * s;
-      // Same wave drives a color flash toward the material's crest
-      // white - s<0 holds the resting tint so the blink reads OFF/ON.
+      // Same wave drives a color flash toward the crest hue - s<0 holds
+      // the resting tint so the blink reads OFF/ON. The crest is a color
+      // now (not white): the pool material is shared white, so the tint
+      // itself must carry the whole base→crest sweep.
       const f = Math.max(0, s) ** 2;
-      _instColor.copy(restTint!).lerp(_white, f);
+      const crest = (glowMesh as SlotTag & { __crestTint?: THREE.Color }).__crestTint ?? _white;
+      _instColor.copy(restTint!).lerp(crest, f);
       syncProjectileInstanceColor(glowMesh, _instColor);
     } else if (restTint) {
       syncProjectileInstanceColor(glowMesh, restTint);
