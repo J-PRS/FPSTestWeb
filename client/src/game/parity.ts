@@ -202,6 +202,15 @@ export function confirmDamageEcho(victim: string, shotId?: string | null): void 
   if (i === -1) {i = dmgEchoes.findIndex((e): boolean => e.victim === victim && (shotId == null || e.shotId == null));}
   if (i !== -1) {parityProbes.echoesConfirmed += 1; parityProbes.hitvisPainted = (parityProbes.hitvisPainted ?? 0) + 1; dmgEchoes.splice(i, 1); return;}
   const now = performance.now();
+  // Phantom birth classification: a stamp for this victim exists but the
+  // shotId disagrees = bind artifact (same paint, wrong key) - the screen
+  // DID show it, the metric would lie. No stamp for the victim at all =
+  // true overshoot, server credited what the screen never painted.
+  if (dmgEchoes.some((e): boolean => e.victim === victim)) {
+    parityProbes.hitvisBindMiss = (parityProbes.hitvisBindMiss ?? 0) + 1;
+  } else {
+    parityProbes.hitvisNoPaint = (parityProbes.hitvisNoPaint ?? 0) + 1;
+  }
   preConfirmed.set(`${victim}|${shotId ?? ''}`, now);
   // The victim-only key must not let shot B's confirm pre-satisfy shot
   // A's later stamp - only an unlabeled confirm is shot-agnostic.
@@ -235,6 +244,7 @@ export function noteVictimRespawn(victim: string): void { victimDiedAt.delete(vi
 export const parityProbes: {
   fatesSeen: number; echoesStamped: number; echoesConfirmed: number;
   hitvisPainted?: number; hitvisPhantom?: number;
+  hitvisBindMiss?: number; hitvisNoPaint?: number;
   destroysSeen: number; deadOnArrival: number; trajUnbound?: number; trajBounced?: number; trajSelf?: number; trajHit?: number; echoesVoided?: number; keyframesSeen?: number; keyframeUnbound?: number; keyframeDeadLate?: number; msgSeen: Record<string, number>;
   /** Bind-time birth divergence: how far the authority's echo re-seated
    *  the predicted shell (spliceM) and the velocity mismatch it adopted
@@ -593,7 +603,7 @@ function echoLedgerLines(): string[] {
   // average past 2m without any visual defect - CHECK cried wolf on
   // every early-session read.
   const good = unpaid === 0 && (spN < 3 || spAvg < 2);
-  out.push(`  hitvis: ${good ? 'GOOD' : 'CHECK'} unpaid=${unpaid} voidedHygiene=${parityProbes.echoesVoided ?? 0} phantom=${parityProbes.hitvisPhantom ?? 0} painted=${parityProbes.hitvisPainted ?? 0} spliceAvg=${spAvg.toFixed(1)}m/n=${spN} (GOOD = no painted hit unpaid + reconstruction tight; phantom = damage the screen NEVER painted - the anti-WYSIWYG count)`);
+  out.push(`  hitvis: ${good ? 'GOOD' : 'CHECK'} unpaid=${unpaid} voidedHygiene=${parityProbes.echoesVoided ?? 0} phantom=${parityProbes.hitvisPhantom ?? 0} painted=${parityProbes.hitvisPainted ?? 0} bindMiss=${parityProbes.hitvisBindMiss ?? 0} noPaint=${parityProbes.hitvisNoPaint ?? 0} spliceAvg=${spAvg.toFixed(1)}m/n=${spN} (GOOD = no painted hit unpaid + reconstruction tight; phantom = damage the screen NEVER painted - the anti-WYSIWYG count)`);
   return out;
 }
 
