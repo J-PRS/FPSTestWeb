@@ -95,3 +95,19 @@ micro-optimization.
 - combat-intensity-normalized frame cost (the 4ms vs 9ms probe variance is
   viewpoint/bot-count dependent — need a controlled heavy-fight scenario)
 - GPU cost on actual low-end hardware — unmeasurable here, needs a real device
+
+## Post-fix verification round (same day, after freeze + vmMerge)
+
+Report card (windowed deep probe, live botbrain combat, 1600x900 full quality):
+- frame CPU 2.6-3.5ms stable (was 6-9), worst frame 4.3-7.0ms — zero combat hitches
+- render submission phase 2.07ms (was 3.2-4.2); draws 143 stable; ~101 in-world objects
+- CPU heavy-combat bar (<=3ms) MET
+
+GPU decomposition via differential measurement (windowed gpuPass deltas, hardware RTX 3070 Ti):
+- shadows on/off: NO measurable delta (4.50 vs 4.84 — noise) — half-rate shadow cadence + caster gating already amortize it; shadows are NOT a GPU cost driver at current caster discipline
+- sky hidden: RenderPass drops ~0.9ms+ — the atmospheric scattering shader costs ~1ms on visible sky pixels; ordering experiment (renderOrder=last) FALSIFIED — no overdraw waste, cost is inherent per-pixel scattering math
+- three.quarks verified: batch uploads use proper sparse updateRanges scaled to live particle count — bufferSubData is inherent combat-proportional cost, no waste
+- bloom ~1.0ms, post chain ~0.85ms constant fullscreen costs
+- RenderPass ~4.4ms is content: terrain splat/mist/fog-volume shader + sky scattering + entities/effects
+
+Conclusion: visual-invariant waste on both CPU and GPU is essentially exhausted at default quality. Remaining GPU cost is content/quality — the design answer for weak hardware is the preset ladder (pscale + bloom/shadows toggles), which seedPotatoDefaults already engages for detected weak GPUs. Potato-viability therefore reduces to: does the ladder's per-rung cost actually fit weak-GPU budgets — measured in the preset-ladder probe (FULL/LOW/POTATO).
