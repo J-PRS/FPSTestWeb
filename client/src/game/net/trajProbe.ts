@@ -104,7 +104,13 @@ export function birthVelError(lp: Projectile, position: Pos3 | undefined, srvAge
  *  post-reflection state and replay forward from the KEYFRAME epoch
  *  (never the drifted replica clock, never backwards). Exported for
  *  tests - the wire handler is the thin shell around it. */
-export function keyframeReseat(rp: { pos: THREE.Vector3; vel: THREE.Vector3; age: number; advanceBy: (s: number) => void }, position: { x: number; y: number; z: number }, velocity: { x: number; y: number; z: number }, age: number, elapsed: number): void {
+export function keyframeReseat(rp: { pos: THREE.Vector3; vel: THREE.Vector3; age: number; advanceBy: (s: number) => void; reanchorTo?: (pos: { x: number; y: number; z: number }, vel: { x: number; y: number; z: number }, stateAge: number, targetAge: number) => void }, position: { x: number; y: number; z: number }, velocity: { x: number; y: number; z: number }, age: number, elapsed: number): void {
+  // Smooth path: Projectile.reanchorTo folds the positional splice into
+  // the decaying renderOffset - the logical state corrects instantly but
+  // the mesh converges over ~150ms instead of teleporting. A hard reseat
+  // here was the visible mid-flight jerk on every keyframe (JP: shells
+  // must NEVER jerk). The math is identical - same projection delta.
+  if (typeof rp.reanchorTo === 'function') {rp.reanchorTo(position, velocity, age, elapsed); return;}
   rp.pos.set(position.x, position.y, position.z);
   rp.vel.set(velocity.x, velocity.y, velocity.z);
   rp.age = age;
