@@ -81,32 +81,26 @@ def main():
     # (ring bevel lives in the base art now - v2 carries the torus shading)
 
     # --- long-shadow surgery --------------------------------------------------
-    # The flat-design diagonal shadow contradicts the dimensional ring. Lift
-    # shadowed teal back to the base tone, then lay a soft diffuse contact
-    # shadow down-right - consistent with the ring's top-left light.
+    # The flat-design diagonal shadow contradicts the dimensional ring. The
+    # background IS flat teal - snap every teal pixel to the base tone. No
+    # contact shadow: a glowing object doesn't cast one, and the down-right
+    # smudge read as dirt rather than depth.
     arr2 = np.asarray(base).astype(float)
     yy2, xx2 = np.mgrid[0:S, 0:S]
     dist2 = np.sqrt((xx2 - cx) ** 2 + (yy2 - cy) ** 2)
-    teal = (dist2 >= 250) & (arr2[:, :, 1] > arr2[:, :, 0] + 30) & (arr2[:, :, 1] > arr2[:, :, 2] + 15) & (arr2[:, :, 3] > 0)
-    # base teal = the BRIGHT end of the teal distribution (unshadowed field)
+    # shadowed teal fails a strict green-blue gap (darkening pushes g toward
+    # b), which is exactly how residue survived past flatten passes - teal
+    # is green-dominant, the ring is blue-dominant, so g>b+2 separates them
+    # even in the dark diagonal
+    # the alpha>0 test is load-bearing: the badge is round on transparent
+    # corners - filling past it paints the whole square. The actual residue
+    # culprit was the strict green-blue gap, not the alpha test
+    teal = (dist2 >= 250) & (arr2[:, :, 1] > arr2[:, :, 0] + 20) & (arr2[:, :, 1] > arr2[:, :, 2] + 2) & (arr2[:, :, 3] > 0)
     if teal.any():
-        lum = arr2[:, :, :3][teal].sum(-1)
-        base_teal = arr2[:, :, :3][teal][lum > np.percentile(lum, 80)].mean(0)
-        # background IS flat teal - snap every teal pixel to the base tone
-        # instead of partially lifting the shadow (residue reads as mud)
+        base_teal = np.array([20, 174, 148], dtype=float)
         for c in range(3):
             arr2[:, :, c][teal] = base_teal[c]
         base = Image.fromarray(arr2.astype(np.uint8), "RGBA")
-        arr2 = np.asarray(base).astype(float)
-        # soft contact shadow: ring silhouette shifted down-right, blurred hard
-        ring_mask = ((dist2 < 256) & (arr2[:, :, 3] > 0)).astype(float) * 255
-        rm_img = Image.fromarray(ring_mask.astype(np.uint8))
-        sh = rm_img.transform((S, S), Image.AFFINE, (1, 0, -7, 0, 1, -9)).filter(ImageFilter.GaussianBlur(12))
-        sha = np.asarray(sh).astype(float) / 255 * 0.42
-        only_bg = (dist2 >= 250)[:, :, None]
-        arr3 = np.asarray(base).astype(float)
-        arr3[:, :, :3] = arr3[:, :, :3] * (1 - sha[:, :, None] * only_bg)
-        base = Image.fromarray(arr3.astype(np.uint8), "RGBA")
 
     # --- inner gleam ----------------------------------------------------------
     # The star is a light source inside a bezel - its glow catches the ring's
@@ -121,7 +115,10 @@ def main():
     # surface curving away toward the crown - long tail, soft knee
     band = np.clip(1 - (distg - DISC_R) / 40, 0, 1) ** 2.2 * ring_g
     gleam = np.array([225, 246, 255], dtype=float)
-    arr_g[:, :, :3] = np.clip(arr_g[:, :, :3] + band[:, :, None] * gleam * 0.34, 0, 255)
+    # 0.34 read as plain blue shading (blue channel already near clip, red
+    # never lifted) - at 0.62 the seam pushes red up toward the green/blue
+    # ceiling, which is what reads as white-hot starlight rather than tint
+    arr_g[:, :, :3] = np.clip(arr_g[:, :, :3] + band[:, :, None] * gleam * 0.62, 0, 255)
     base = Image.fromarray(arr_g.astype(np.uint8), "RGBA")
 
     # --- glyph, supersampled ----------------------------------------------
