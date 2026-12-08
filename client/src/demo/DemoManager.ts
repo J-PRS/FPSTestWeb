@@ -600,6 +600,10 @@ export class DemoManager implements demoIO.DemoIOHost {
     this.recorder.recordDeployHp(netId, hp);
   }
 
+  recordDeployMove(netId: number, position: Vec3, velocity: Vec3): void {
+    this.recorder.recordDeployMove(netId, position, velocity);
+  }
+
   recordDeployShot(netId: number, target: Vec3): void {
     this.recorder.recordDeployShot(netId, target);
   }

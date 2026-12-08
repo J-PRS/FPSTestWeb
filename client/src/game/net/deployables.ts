@@ -69,10 +69,12 @@ export function wireDeployables(ctx: NetCtx): void {
   networkManager.onHopperHop = (id, pos, vel): void => {
     if (!Number.isFinite(pos.x + pos.y + pos.z + vel.x + vel.y + vel.z)) {deps.logger.warn(`hopperHop #${id} dropped: non-finite payload`); return;}
     mgr().hopperHop(id, pos, vel);
+    deps.lazyDemoManager?.()?.recordDeployMove(id, pos, vel);
   };
   networkManager.onHopperLand = (id, pos): void => {
     if (!Number.isFinite(pos.x + pos.y + pos.z)) {deps.logger.warn(`hopperLand #${id} dropped: non-finite position`); return;}
     mgr().hopperLand(id, pos);
+    deps.lazyDemoManager?.()?.recordDeployMove(id, pos, { x: 0, y: 0, z: 0 });
   };
   networkManager.onHopperShot = (id, owner, vx, vy, vz): void => {
     if (!Number.isFinite(vx + vy + vz)) {deps.logger.warn(`hopperShot #${id} dropped: non-finite velocity`); return;}

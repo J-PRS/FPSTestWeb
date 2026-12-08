@@ -28,7 +28,7 @@ import { RemotePlayer } from '../entities/RemotePlayer.js';
 import { SLOT_DEFS } from '../weapons.js';
 
 import { updatePlaybackCreatures, clearPlaybackCreatures, type PlaybackCreature } from '../demo/playbackCreatures.js';
-import { clearPlaybackDeployables, type PlaybackDeployable } from '../demo/playbackDeployables.js';
+import { clearPlaybackDeployables, updatePlaybackDeployables, type PlaybackDeployable } from '../demo/playbackDeployables.js';
 import { clearPlaybackMarkers, updatePlaybackFlags } from '../demo/playbackMarkers.js';
 import { hmapMatches, hmapToField } from '../demo/demoHmap.js';
 import { feedMode } from '../feed/feedMode.js';
@@ -137,6 +137,7 @@ function updatePlaybackProjectiles(d: DemoLifecycleCtx, dt: number): void {
 function updateBallsPlayback(d: DemoLifecycleCtx, dt: number): void {
   tickPlaybackBalls(d, dt);
   updatePlaybackCreatures(d.playbackWorld, dt);
+  updatePlaybackDeployables(d.playbackWorld, dt);
   updatePlaybackFlags(d.playbackWorld);
   syncPlaybackFlagMarkers(d);
   syncPlaybackNodeMarkers(d);

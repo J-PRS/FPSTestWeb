@@ -550,6 +550,9 @@ export class DemoRecorder implements IProjectileEventRecorder, ITargetEventRecor
   recordDeployHp(netId: number, hp: number): void {
     ev.recordDeployHp(this, netId, hp);
   }
+  recordDeployMove(netId: number, position: Vec3, velocity: Vec3): void {
+    ev.recordDeployMove(this, netId, position, velocity);
+  }
   recordDeployShot(netId: number, target: Vec3): void {
     ev.recordDeployShot(this, netId, target);
   }

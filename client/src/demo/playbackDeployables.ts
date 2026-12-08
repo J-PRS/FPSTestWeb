@@ -9,6 +9,7 @@ import { Explosion } from '../effects/explosion.js';
 import * as sfxExplosions from '../core/sfx/explosions.js';
 import type { PlaybackWorld } from './playbackReconstruction.js';
 import { fastForward } from './playbackFF.js';
+import { GRAVITY } from '../../../shared/movement.js';
 
 // kindIdx (DEMO_DEPLOY_KINDS order) -> proxy look. Persisted in files - 
 // append-only. t = half-extent of the proxy box.
@@ -30,6 +31,7 @@ const geoByKind = new Map<number, THREE.BoxGeometry>();
 export class PlaybackDeployable {
   readonly mesh: THREE.Mesh;
   readonly pos = new THREE.Vector3();
+  readonly vel = new THREE.Vector3();
   readonly kindIdx: number;
   dead = false;
   private readonly baseColor: THREE.Color;
@@ -61,6 +63,29 @@ export class PlaybackDeployable {
     this.hp = hp;
     this.mat.color.copy(this.baseColor).multiplyScalar(hp > 0 ? 1 : 0.25);
     return delta;
+  }
+
+  /** Keyframe application - a Bounce carries the launch pos+vel of a hop;
+   *  zero vel is a landing. Hard-snap: keyframes are sparse (hop cadence),
+   *  and the arc re-integration is exact, so drift stays sub-pixel. */
+  applyKeyframe(pos: THREE.Vector3, vel: THREE.Vector3): void {
+    this.pos.copy(pos);
+    this.vel.copy(vel);
+    this.mesh.position.copy(pos);
+    const spec = KIND_SPECS[this.kindIdx] ?? KIND_SPECS[0]!;
+    this.mesh.position.y += spec.h;
+  }
+
+  /** Ballistic drift between keyframes - identical arc to the live replica
+   *  (same gravity, zero drag); hopperLand keyframes heal any residue. */
+  update(dt: number): void {
+    if (this.dead) {return;}
+    if (this.vel.lengthSq() < 0.0001) {return;}
+    this.vel.y += GRAVITY * dt;
+    this.pos.addScaledVector(this.vel, dt);
+    this.mesh.position.copy(this.pos);
+    const spec = KIND_SPECS[this.kindIdx] ?? KIND_SPECS[0]!;
+    this.mesh.position.y += spec.h;
   }
 
   dispose(scene: THREE.Scene): void {
@@ -102,6 +127,7 @@ export function reconstructSeekDeployable(world: PlaybackWorld, ev: TargetEvent,
   if (!d || d.dead) {return;}
   d.pos.set(ev.posX, ev.posY, ev.posZ);
   if (ev.eventType === TargetEventType.Hit) {d.setHp(ev.health);}
+  if (ev.eventType === TargetEventType.Bounce) {d.vel.set(ev.velX, ev.velY, ev.velZ);}
 }
 
 export function applyPlaybackDeployableEvent(world: PlaybackWorld, ev: TargetEvent): void {
@@ -115,6 +141,10 @@ export function applyPlaybackDeployableEvent(world: PlaybackWorld, ev: TargetEve
   const d = map.get(ev.targetId);
   if (!d || d.dead) {return;}
 
+  if (ev.eventType === TargetEventType.Bounce) {
+    d.applyKeyframe(new THREE.Vector3(ev.posX, ev.posY, ev.posZ), new THREE.Vector3(ev.velX, ev.velY, ev.velZ));
+    return;
+  }
   if (ev.eventType === TargetEventType.Hit) {
     const dmg = d.setHp(ev.health);
     if (dmg > 0) {world.damageNumberManager.spawn(d.pos, dmg, '#ffffff', world.camera);}
@@ -130,6 +160,11 @@ export function applyPlaybackDeployableEvent(world: PlaybackWorld, ev: TargetEve
     d.dispose(world.scene);
     map.delete(ev.targetId);
   }
+}
+
+/** Per-frame drift tick - call alongside updatePlaybackCreatures. */
+export function updatePlaybackDeployables(world: PlaybackWorld, dt: number): void {
+  for (const d of world.playbackDeployableById.values()) {d.update(dt);}
 }
 
 export function clearPlaybackDeployables(world: PlaybackWorld): void {

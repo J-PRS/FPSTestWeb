@@ -240,6 +240,17 @@ export function recordDeploySpawned(b: DemoRecorder, netId: number, kind: string
     recordTargetSpawned(b, deployDemoId(netId), position, ZERO_VEC, tt);
   }
 
+/** Position keyframe for a moving deployable (hopper hops) - same pos+vel
+ *  lane creature bounces ride, so playback walks the ballistic arc the
+ *  live replica did. Also re-seeds deployInfo so later shots/booms fire
+ *  from the current spot, not the original plant. */
+export function recordDeployMove(b: DemoRecorder, netId: number, position: Vec3, velocity: Vec3): void {
+    const info = b.deployInfoByNetId.get(netId);
+    if (!info) {return;}
+    info.x = position.x; info.y = position.y; info.z = position.z;
+    recordTargetBounce(b, deployDemoId(netId), position, velocity, info.tt);
+  }
+
 export function recordDeployGone(b: DemoRecorder, netId: number): void {
     const info = b.deployInfoByNetId.get(netId);
     if (!info) {return;}
