@@ -223,16 +223,12 @@ export function makeRoutes(ctx: HttpCtx): Record<string, (url: URL, req?: Reques
 //   GET  /admin/logtail?list=1               available log files + sizes
 export function adminRoute(ctx: HttpCtx, req: Request, url: URL): Response | Promise<Response> {
   const want = CONFIG.adminToken;
-  if (!want) {
-    // Tokenless = dev box: direct (unproxied) admin - no xff means no proxy,
-    // needs /admin/diag on localhost; off-loopback stays closed, and a
-    // tokened deployment is unaffected either way).
-    const fwd = req.headers.get('x-forwarded-for');
-    if (fwd) {return corsResponse('admin disabled (FPS_ADMIN_TOKEN unset)', { status: 403 });}
-  } else {
-    const got = req.headers.get('authorization')?.replace(/^bearer\s+/i, '') ?? (url.searchParams.get('key') ?? undefined);
-    if (got !== want) {return corsResponse('unauthorized', { status: 401 });}
-  }
+  if (!want) {return corsResponse('admin disabled (FPS_ADMIN_TOKEN unset)', { status: 403 });}
+  // ?key= beside the bearer header: browser pollers (the dump's srvlanes
+  // reader) can't whisper a header without custom machinery, and the dev
+  // token is already in the repo docs as a dev-only value.
+  const got = req.headers.get('authorization')?.replace(/^bearer\s+/i, '') ?? (url.searchParams.get('key') ?? undefined);
+  if (got !== want) {return corsResponse('unauthorized', { status: 401 });}
 
   if (url.pathname === '/admin/rooms' && req.method === 'GET') {
     return json(ctx.gameServer.listRooms(true));

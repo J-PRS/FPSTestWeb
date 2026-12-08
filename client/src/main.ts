@@ -115,7 +115,9 @@ const logger = new ChildLogger('Main');
 const profiler = new LoadProfiler();
 
 // ---- Camera ----
-const camera = new THREE.PerspectiveCamera(settings.get('fps-fov') || CAMERA_FOV, GAME_ASPECT, CAMERA_NEAR, CAMERA_FAR);
+const camNear = Number(urlParams.get('camnear')) || CAMERA_NEAR;
+const camFar = Number(urlParams.get('camfar')) || CAMERA_FAR;
+const camera = new THREE.PerspectiveCamera(settings.get('fps-fov') || CAMERA_FOV, GAME_ASPECT, camNear, camFar);
 // Menu FOV field - live via the settings event, no reload needed.
 window.addEventListener('fps:set', (e): void => {
   const { key, value } = (e as CustomEvent).detail;

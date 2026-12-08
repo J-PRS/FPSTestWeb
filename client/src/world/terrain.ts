@@ -6,7 +6,7 @@ import { mkTerrainOccluder } from './terrainWire.js';
 import { urlParams } from '../core/params.js';
 import { TERRAIN_HEIGHT_SCALE, TERRAIN_WORLD_SCALE } from '../core/config.js';
 import { clipmapSurfaceHeight, type ClipmapSurfaceLevel } from './clipmapSurface.js';
-import { TerrainCdlod } from './terrainCdlod.js';
+import { TerrainCdlod, createSkirtedGridGeometry } from './terrainCdlod.js';
 
 // Heightmap loading/sampling + the shared Heightfield live in heightmap.ts -
 // re-export so existing '../world/terrain.js' imports stay valid.
@@ -267,13 +267,13 @@ export class Terrain {
              }`
           : terrainFrag,
         lights: true, // binds sun shadow map/matrices - enables USE_SHADOWMAP
-        // Outermost ring alpha-dissolves into the sky past ~80% of its
-        // extent (edgeHalf). ALL levels are transparent: `opaque` is a
-        // three program parameter, so mixing minted a SECOND ~83KB
-        // program (~1s serial compile inside the veil) for a one-level
-        // difference. alpha=1 fragments blend identically and
-        // depthWrite stays on - the cost is transparent-pass sorting.
-        transparent: true,
+        // Opaque by default: the horizon dissolve is a screen-door discard
+        // (EDGE_DITHER in terrainFrag) so the terrain renders in the opaque
+        // pass front-to-back and early-z kills occluded fragments before
+        // the 943-line shader runs - transparent back-to-front sorting was
+        // shading hidden hillside layers in full. ?opaqueterrain=0 restores
+        // the old alpha-blend dissolve for comparison.
+        transparent: urlParams.get('opaqueterrain') === '0',
         // Overlap band (each level's border cell rides under its parent):
         // finer levels must win coincident depth or coarse rings paint
         // over the seam - graded offset per level, finest closest.
@@ -282,8 +282,8 @@ export class Terrain {
         polygonOffsetUnits: -(CLIPMAP_LEVELS.length - 1 - i),
         // TERRAIN_PRESET picks the palette at COMPILE time - a runtime
         // uniform meant every program compiled all six preset branches.
-        defines: { TERRAIN_PRESET: 1, SCORCH_N, SPLAT_N, FIELD_N },
-        uniforms: Object.assign({}, THREE.UniformsLib.lights, {heightMap:       { value: this.heightTexture },heightSel:      { value: oneHot4(i) },parentSel:      { value: oneHot4(i + 1) },albedoMap:       { value: null },useAlbedo:       { value: false },matTiles:        { value: null },matAlphaA:       { value: null },matAlphaB:       { value: null },useMats:         { value: false },tileMeters:      { value: 5.86 },tileMeans:       { value: new Float32Array(8).fill(0.5) },grainPow:        { value: Number(urlParams.get('grain') ?? 0.6) },hmWorldScale:    { value: DEFAULT_WORLD_SCALE },hmWorldScaleFrag:{ value: DEFAULT_WORLD_SCALE },hScale:          { value: HSCALE },gridOrigin:      { value: new THREE.Vector2(0, 0) },levelScale:      { value: levelScale },gridSpacing:     { value: vertSpacing(i) },innerHalfSize:   { value: cfg.innerHalfSize },innerGridOrigin: { value: new THREE.Vector2(0, 0) },parentSpacing:   { value: i + 1 < CLIPMAP_LEVELS.length ? vertSpacing(i + 1) : 0 },parentOrigin:    { value: new THREE.Vector2(0, 0) },morphRange:      { value: new THREE.Vector2(1e9, 1e9) },morphSides:      { value: new THREE.Vector4(1, 1, 1, 1) },edgeHalf:        { value: i === CLIPMAP_LEVELS.length - 1 ? levelScale * 0.5 : 0 },sunDir:          { value: sunDir.clone().normalize() },sunColor:        { value: new THREE.Color(1, 0.94, 0.8) },ambientColor:    { value: new THREE.Color(0.38, 0.45, 0.55) },hscale:          { value: HSCALE },fogColor:        { value: new THREE.Color(0xBB_D0_E8) },fogStart:        { value: 80 },fogEnd:          { value: 400 },fogDir:          { value: this.fogDirOn ? 1 : 0 },fogRamp:         { value: this.fogRampVecs },fogRampN:        { value: this.fogRampN },fogVolC:         { value: this.fogVolCVecs },fogVolD:        { value: this.fogVolDArr },fogVolN:         { value: this.fogVolN },scorchData:      { value: this.scorchArr },scorchEmber:     { value: this.scorchEmberArr },scorchY:         { value: this.scorchYArr },splatData:       { value: this.splatArr },splatTint:       { value: this.splatTintArr },splatDir:        { value: this.splatDirArr },fieldRing:       { value: this.fieldRingArr },fieldTint:       { value: this.fieldTintArr },fieldY:          { value: this.fieldYArr },scorchCount:     { value: 0 },splatCount:      { value: 0 },fieldCount:      { value: 0 },waterLevel:      { value: -1e9 },waterTint:       { value: new THREE.Color(0.12, 0.4, 0.48) },waterTime:       { value: 0 },mistTime:       { value: 0 },mistAnim:       { value: this.mistAnimOn ? 1 : 0 },dbgStage:        { value: -1 },litKnee:         { value: 0.85 },litKeep:         { value: 0.2 },colCap:          { value: 0.99 }}),
+        defines: { TERRAIN_PRESET: 1, SCORCH_N, SPLAT_N, FIELD_N, ...(urlParams.get('opaqueterrain') === '0' ? {} : { EDGE_DITHER: 1 }) },
+        uniforms: Object.assign({}, THREE.UniformsLib.lights, {heightMap:       { value: this.heightTexture },heightSel:      { value: oneHot4(i) },parentSel:      { value: oneHot4(i + 1) },albedoMap:       { value: null },useAlbedo:       { value: false },matTiles:        { value: null },matAlphaA:       { value: null },matAlphaB:       { value: null },useMats:         { value: false },tileMeters:      { value: 5.86 },tileMeans:       { value: new Float32Array(8).fill(0.5) },grainPow:        { value: Number(urlParams.get('grain') ?? 0.6) },hmWorldScale:    { value: DEFAULT_WORLD_SCALE },hmWorldScaleFrag:{ value: DEFAULT_WORLD_SCALE },hScale:          { value: HSCALE },gridOrigin:      { value: new THREE.Vector2(0, 0) },levelScale:      { value: levelScale },gridSpacing:     { value: vertSpacing(i) },innerHalfSize:   { value: cfg.innerHalfSize },innerGridOrigin: { value: new THREE.Vector2(0, 0) },parentSpacing:   { value: i + 1 < CLIPMAP_LEVELS.length ? vertSpacing(i + 1) : 0 },parentOrigin:    { value: new THREE.Vector2(0, 0) },morphRange:      { value: new THREE.Vector2(1e9, 1e9) },morphSides:      { value: new THREE.Vector4(1, 1, 1, 1) },edgeHalf:        { value: i === CLIPMAP_LEVELS.length - 1 ? levelScale * 0.5 : 0 },sunDir:          { value: sunDir.clone().normalize() },sunColor:        { value: new THREE.Color(1, 0.94, 0.8) },ambientColor:    { value: new THREE.Color(0.38, 0.45, 0.55) },hscale:          { value: HSCALE },fogColor:        { value: new THREE.Color(0xBB_D0_E8) },fogStart:        { value: 80 },fogEnd:          { value: 400 },fogDir:          { value: this.fogDirOn ? 1 : 0 },fogRamp:         { value: this.fogRampVecs },fogRampN:        { value: this.fogRampN },fogVolC:         { value: this.fogVolCVecs },fogVolD:        { value: this.fogVolDArr },fogVolN:         { value: this.fogVolN },scorchData:      { value: this.scorchArr },scorchEmber:     { value: this.scorchEmberArr },scorchY:         { value: this.scorchYArr },splatData:       { value: this.splatArr },splatTint:       { value: this.splatTintArr },splatDir:        { value: this.splatDirArr },fieldRing:       { value: this.fieldRingArr },fieldTint:       { value: this.fieldTintArr },fieldY:          { value: this.fieldYArr },scorchCount:     { value: 0 },splatCount:      { value: 0 },fieldCount:      { value: 0 },waterLevel:      { value: -1e9 },waterTint:       { value: new THREE.Color(0.12, 0.4, 0.48) },waterTime:       { value: 0 },mistTime:       { value: 0 },mistAnim:       { value: this.mistAnimOn ? 1 : 0 },dbgStage:        { value: urlParams.get('dbgstage') === null ? -1 : Number(urlParams.get('dbgstage')) },litKnee:         { value: 0.85 },litKeep:         { value: 0.2 },colCap:          { value: 0.99 }}),
       });
 
       const mesh = new THREE.Mesh(i >= 2 ? outerGeo : gridGeo, material);
@@ -352,7 +352,7 @@ export class Terrain {
       parentSample: i + 1 < this.levels.length ? (x: number, z: number): number => sampleHeightLod(i + 1, x, z) : undefined,
     }));
 
-    if (urlParams.get('terrainlod') === 'cdlod') {
+    if (urlParams.get('terrainlod') !== 'ring') {
       this.initCdlod();
     }
 
@@ -365,7 +365,7 @@ export class Terrain {
 
   private initCdlod(): void {
     this.cdlod = new TerrainCdlod(this.scene, this.levels[0]!.material,
-      createFlatGridGeometry(CDLOD_NODE_DIVS, 0));
+      createSkirtedGridGeometry(CDLOD_NODE_DIVS));
     for (const level of this.levels) {level.mesh.visible = false;}
   }
 
@@ -514,7 +514,7 @@ n += 1; sum += d; sumAbs += Math.abs(d);
     }
   }
 
-  update(px: number, pz: number): void {
+  update(px: number, pz: number, camera?: THREE.Camera): void {
     const t = performance.now() * 0.001;
     for (let i = 0; i < this.levels.length; i += 1) {
       const level = this.levels[i];
@@ -550,7 +550,7 @@ n += 1; sum += d; sumAbs += Math.abs(d);
       }
     }
     if (this.cdlod) {
-      this.cdlod.update(px, pz);
+      this.cdlod.update(px, pz, camera);
       this.remoteSurfaceVersion = this.cdlod.surfaceVersion;
     }
 
@@ -668,7 +668,7 @@ n += 1; sum += d; sumAbs += Math.abs(d);
         uniforms: base.uniforms,
         defines: base.defines,
         lights: true,
-        transparent: true,
+        transparent: urlParams.get('opaqueterrain') === '0',
         depthWrite: true,
         polygonOffset: true,
         polygonOffsetFactor: -5,
@@ -922,6 +922,7 @@ n += 1; sum += d; sumAbs += Math.abs(d);
   private setDebugWireVisibility(on: boolean): void {
     for (const w of this.wireMeshes) { w.visible = on && urlParams.has('xray'); }
     for (const l of this.levels) { l.material.wireframe = on; }
+    if (this.cdlod) { this.cdlod.setWireframe(on); }
     for (const m of this.occlMeshes) { m.visible = on; }
     if (this.colliderWire) { this.colliderWire.visible = on && urlParams.has('xray'); }
   }
@@ -991,6 +992,42 @@ n += 1; sum += d; sumAbs += Math.abs(d);
       return clipmapSurfaceHeight(this.cdlod.surfaceNodes, wx, wz, this.getHeight);
     }
     return clipmapSurfaceHeight(this.surfaceLevels, wx, wz, this.getHeight);
+  }
+
+  /** Numeric seam audit: walk every CDLOD node boundary and measure the
+   *  height jump across it - the knife-cut detector as a number, no
+   *  eyeballs. Samples the same CPU mirror gameplay uses, so a jump here
+   *  is a discontinuity in the drawn surface by construction (modulo the
+   *  mirror's own faithfulness).  */
+  seamScan(): Record<string, unknown> {
+    const nodes = this.cdlod?.surfaceNodes ?? [];
+    let maxJump = 0, maxAt = '', n01 = 0, n03 = 0, n1 = 0, checked = 0;
+    const EPS = 0.05, STEP = 2;
+    for (const node of nodes) {
+      const half = node.halfSize;
+      for (let side = 0; side < 4; side += 1) {
+        // sides 0/1 are the -x/+x edges (x fixed, z walks); 2/3 the -z/+z.
+        const vertical = side < 2;
+        const sign = side % 2 === 0 ? -1 : 1;
+        const nx = vertical ? sign : 0, nz = vertical ? 0 : sign;
+        for (let t = -half; t <= half; t += STEP) {
+          const ex = node.originX + (vertical ? sign * half : t);
+          const ez = node.originZ + (vertical ? t : sign * half);
+          const hIn = this.getRenderedHeight(ex - nx * EPS, ez - nz * EPS);
+          const hOut = this.getRenderedHeight(ex + nx * EPS, ez + nz * EPS);
+          const jump = Math.abs(hIn - hOut);
+          checked += 1;
+          if (jump > maxJump) { maxJump = jump; maxAt = `${Math.round(ex)},${Math.round(ez)}`; }
+          if (jump > 0.1) {n01 += 1;}
+          if (jump > 0.3) {n03 += 1;}
+          if (jump > 1) {n1 += 1;}
+        }
+      }
+    }
+    return {
+      checked, maxJump_m: Number(maxJump.toFixed(3)), maxAt,
+      over01m: n01, over03m: n03, over1m: n1,
+    };
   }
 }
 

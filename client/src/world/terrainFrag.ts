@@ -60,6 +60,8 @@ export const terrainFrag = /* glsl */`
   uniform float innerHalfSize;
   uniform vec2 innerGridOrigin;
   uniform float edgeHalf; // outermost level only: world-edge fade radius (0=off)
+  // Interleaved gradient noise - stable per-pixel screen-door threshold.
+  float ign(vec2 px) { return fract(52.9829189 * fract(dot(px, vec2(0.06711056, 0.00583715)))); }
   uniform float waterLevel; // sea level world m - < -1e8 = dry map
   uniform vec3 waterTint;   // shallow tint pushed onto the seabed
   uniform float waterTime;  // caustic phase clock - ticked CPU-side
@@ -547,6 +549,12 @@ export const terrainFrag = /* glsl */`
       // last ~300m - geometry itself dissolves over the sky, no silhouette
       // (edgeHalf=0 on inner levels => edgeA stays 1).
       float edgeA = 1.0 - smoothstep(edgeHalf * 0.55, edgeHalf * 0.96, fogDist) * step(0.5, edgeHalf);
+      #ifdef EDGE_DITHER
+      // Opaque mode: screen-door dissolve instead of alpha - the pixel is
+      // kept with probability edgeA using stable screen-space noise (no
+      // shimmer), so the material can be opaque and early-z actually fires.
+      if (ign(gl_FragCoord.xy) >= edgeA) {discard;}
+      #endif
       float heightFog = smoothstep(fogStart * 0.6, fogEnd * 0.7, fogDist) * smoothstep(0.3, 0.8, height);
       float mist = heightFogAmount(vCameraPos, fogDelta, length(fogDelta))
                    + localFogAmount(vCameraPos, fogDelta, length(fogDelta));
@@ -631,6 +639,12 @@ export const terrainFrag = /* glsl */`
       // last ~300m - geometry itself dissolves over the sky, no silhouette
       // (edgeHalf=0 on inner levels => edgeA stays 1).
       float edgeA = 1.0 - smoothstep(edgeHalf * 0.55, edgeHalf * 0.96, fogDist) * step(0.5, edgeHalf);
+      #ifdef EDGE_DITHER
+      // Opaque mode: screen-door dissolve instead of alpha - the pixel is
+      // kept with probability edgeA using stable screen-space noise (no
+      // shimmer), so the material can be opaque and early-z actually fires.
+      if (ign(gl_FragCoord.xy) >= edgeA) {discard;}
+      #endif
       float heightFog = smoothstep(fogStart * 0.6, fogEnd * 0.7, fogDist) * smoothstep(0.3, 0.8, height);
       float mist = heightFogAmount(vCameraPos, fogDelta, length(fogDelta))
                    + localFogAmount(vCameraPos, fogDelta, length(fogDelta));
@@ -836,6 +850,12 @@ export const terrainFrag = /* glsl */`
       // last ~300m - geometry itself dissolves over the sky, no silhouette
       // (edgeHalf=0 on inner levels => edgeA stays 1).
       float edgeA = 1.0 - smoothstep(edgeHalf * 0.55, edgeHalf * 0.96, fogDist) * step(0.5, edgeHalf);
+      #ifdef EDGE_DITHER
+      // Opaque mode: screen-door dissolve instead of alpha - the pixel is
+      // kept with probability edgeA using stable screen-space noise (no
+      // shimmer), so the material can be opaque and early-z actually fires.
+      if (ign(gl_FragCoord.xy) >= edgeA) {discard;}
+      #endif
       float heightFog = smoothstep(fogStart * 0.6, fogEnd * 0.7, fogDist) * smoothstep(0.3, 0.8, height);
       float mist = heightFogAmount(vCameraPos, fogDelta, length(fogDelta))
                    + localFogAmount(vCameraPos, fogDelta, length(fogDelta));
@@ -926,6 +946,12 @@ ${TERRAIN_PRESET_GLSL}
     float dist = length(vec3(fogDelta.x, min(fogDelta.y, 0.0) * 0.3, fogDelta.z));
     float fogFactor = terrainFogFactor(dist);
     float edgeA = 1.0 - smoothstep(edgeHalf * 0.55, edgeHalf * 0.96, dist) * step(0.5, edgeHalf);
+      #ifdef EDGE_DITHER
+      // Opaque mode: screen-door dissolve instead of alpha - the pixel is
+      // kept with probability edgeA using stable screen-space noise (no
+      // shimmer), so the material can be opaque and early-z actually fires.
+      if (ign(gl_FragCoord.xy) >= edgeA) {discard;}
+      #endif
     // Height-augmented fog: tall terrain at distance gets extra fog
     float heightFog = smoothstep(fogStart * 0.6, fogEnd * 0.7, dist)
                      * smoothstep(0.3, 0.8, height);

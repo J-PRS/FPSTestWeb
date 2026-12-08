@@ -232,9 +232,18 @@ export function getHeightmapData(): { data: Uint8ClampedArray; size: number } | 
 // node vert spacings are x2 (5/10/20/40) instead of the ring chord
 // reaches (10/40/80), so the min-pool channels repack to match. Boot-time
 // flag only - the pack happens once per heightmap arrival.
-const CDLOD_ON = urlParams.get('terrainlod') === 'cdlod';
+const CDLOD_ON = urlParams.get('terrainlod') !== 'ring'; // default since the artifact fix batch; ?terrainlod=ring keeps the old clipmap as fallback
 const LOD_SPACINGS_M = CDLOD_ON ? [0, 10, 20, 40] : [0, 10, 40, 80]; // channel = level; 0 = exact R
 let hmPackedSrc: Uint8ClampedArray | null = null;
+let hmByteLo = 0;
+let hmByteHi = 255;
+
+/** Vertical extent [min,max] in meters of the packed heightfield (exact
+ *  bytes, pre-bump). CDLOD's frustum cull box sizes itself from this. */
+export function heightRangeM(): [number, number] {
+  const k = HSCALE * hmScale / TERRAIN_HEIGHTMAP_DIVISOR;
+  return [hmByteLo * k, hmByteHi * k];
+}
 
 // --- CDLOD node error bounds ----------------------------------------------
 // Per-node geometric error for the error-driven LOD selector: half the
@@ -248,30 +257,79 @@ const lodNodeErr: Uint8Array[] = [];
 const lodNodeCols = [0, 0, 0, 0];
 const lodNodeTexels = [0, 0, 0, 0];
 
-/** Half the (max-min) R range over one node's texel footprint - the
- *  bound on chord-vs-field deviation the LOD selector scores against. */
-function nodeErrAt(src: Uint8ClampedArray, N: number, nx: number, nz: number, nt: number): number {
-  let mn = 255, mx = 0;
-  for (let z = 0; z < nt; z += 1) {
-    const row = ((nz * nt + z) % N) * N;
-    for (let x = 0; x < nt; x += 1) {
-      const v = src[(row + ((nx * nt + x) % N)) * 4]!;
-      if (v < mn) {mn = v;}
-      if (v > mx) {mx = v;}
+/** Byte-domain bilinear read of the exact field at world (wx,wz) - same
+ *  texel-center alignment as sampleHeightmap, raw 0-255 bytes. Wraps. */
+function byteAtWorld(src: Uint8ClampedArray, N: number, wx: number, wz: number): number {
+  const u = ((((wx / hmWorldScale) % 1) + 1) % 1) * N - 0.5;
+  const v = ((((wz / hmWorldScale) % 1) + 1) % 1) * N - 0.5;
+  const x0 = ((Math.floor(u) % N) + N) % N;
+  const z0 = ((Math.floor(v) % N) + N) % N;
+  const x1 = (x0 + 1) % N;
+  const z1 = (z0 + 1) % N;
+  const fx = u - Math.floor(u);
+  const fz = v - Math.floor(v);
+  return src[(z0 * N + x0) * 4]! * (1 - fx) * (1 - fz) +
+    src[(z0 * N + x1) * 4]! * fx * (1 - fz) +
+    src[(z1 * N + x0) * 4]! * (1 - fx) * fz +
+    src[(z1 * N + x1) * 4]! * fx * fz;
+}
+
+/** Level-lattice chord at spacing s, byte domain - mirrors the collider's
+ *  two-triangle split in sampleHeight so the measured deviation is against
+ *  the same surface physics uses. */
+function chordByteAtWorld(src: Uint8ClampedArray, N: number, s: number, wx: number, wz: number): number {
+  const x0 = Math.floor(wx / s) * s;
+  const z0 = Math.floor(wz / s) * s;
+  const h00 = byteAtWorld(src, N, x0, z0);
+  const h10 = byteAtWorld(src, N, x0 + s, z0);
+  const h01 = byteAtWorld(src, N, x0, z0 + s);
+  const h11 = byteAtWorld(src, N, x0 + s, z0 + s);
+  const tx = (wx - x0) / s;
+  const tz = (wz - z0) / s;
+  return tx + tz <= 1
+    ? h00 + (h10 - h00) * tx + (h01 - h00) * tz
+    : h11 + (h10 - h11) * (1 - tz) + (h01 - h11) * (1 - tx);
+}
+
+/** Measured max |exact - chord| deviation (bytes) over one node,
+ *  probed at stride s/2 - the sites refinement actually corrects. */
+function nodeErrMeasured(src: Uint8ClampedArray, N: number, nx: number, nz: number, extent: number, s: number): number {
+  const half = s / 2;
+  const steps = CDLOD_NODE_DIVS * 2; // probes per node side, inclusive below
+  const wx0 = -hmWorldScale / 2 + nx * extent;
+  const wz0 = -hmWorldScale / 2 + nz * extent;
+  let dev = 0;
+  for (let pz = 0; pz <= steps; pz += 1) {
+    for (let px = 0; px <= steps; px += 1) {
+      const wx = wx0 + px * half;
+      const wz = wz0 + pz * half;
+      const d = Math.abs(byteAtWorld(src, N, wx, wz) - chordByteAtWorld(src, N, s, wx, wz));
+      if (d > dev) {dev = d;}
     }
   }
-  return (mx - mn) >> 1;
+  return Math.min(255, Math.ceil(dev));
 }
 
 function packLodNodeErr(src: Uint8ClampedArray, N: number): void {
   const texel = hmWorldScale / N;
+  // Measured geometric error: probe each node at stride s/2 - the sites
+  // refinement actually corrects (edge midpoints + cell centers of the
+  // level lattice, all landing exactly on the 5m collider lattice because
+  // every spacing is a multiple of 5, so the exact read there IS the
+  // collider height). max|exact - chord| is the true drawn deviation, not
+  // the old half-height-variance worst case that condemned any node
+  // containing a single spike and made refinement demand unbounded.
   for (let lod = 0; lod < CDLOD_SPACINGS_M.length; lod += 1) {
-    const nt = Math.max(1, Math.round(CDLOD_SPACINGS_M[lod]! * CDLOD_NODE_DIVS / texel));
+    const s = CDLOD_SPACINGS_M[lod]!;
+    const extent = s * CDLOD_NODE_DIVS;
+    const nt = Math.max(1, Math.round(extent / texel));
     const cols = Math.ceil(N / nt);
     const arr = new Uint8Array(cols * cols);
-    for (let nz = 0; nz < cols; nz += 1) {
-      for (let nx = 0; nx < cols; nx += 1) {
-        arr[nz * cols + nx] = nodeErrAt(src, N, nx, nz, nt);
+    if (lod > 0 && s >= 10) {
+      for (let nz = 0; nz < cols; nz += 1) {
+        for (let nx = 0; nx < cols; nx += 1) {
+          arr[nz * cols + nx] = nodeErrMeasured(src, N, nx, nz, extent, s);
+        }
       }
     }
     lodNodeErr[lod] = arr;
@@ -280,14 +338,47 @@ function packLodNodeErr(src: Uint8ClampedArray, N: number): void {
   }
 }
 
+// Incremental repack state: the full measured-error scan costs ~246ms at
+// N=513 (vitest zzPackCost measurement), fine once per map but brutal on
+// every structure-bump rebuild (map load chains several). Bumps only
+// restamp a handful of texels, so rebuildVisual accumulates the dirty
+// texel rect and the repack recomputes just the overlapping nodes.
+let errPackedForData: Uint8ClampedArray | null = null;
+let bumpDirtyX0 = Infinity, bumpDirtyZ0 = Infinity, bumpDirtyX1 = -Infinity, bumpDirtyZ1 = -Infinity;
+
+function repackNodeErrRect(src: Uint8ClampedArray, N: number): void {
+  const pad = 2; // bilinear bleed past probe sites
+  for (let lod = 1; lod < CDLOD_SPACINGS_M.length; lod += 1) {
+    const s = CDLOD_SPACINGS_M[lod]!;
+    const extent = s * CDLOD_NODE_DIVS;
+    const cols = lodNodeCols[lod]!;
+    const nt = lodNodeTexels[lod]!;
+    const arr = lodNodeErr[lod];
+    if (!cols || !arr) {continue;}
+    const nx0 = Math.max(0, Math.floor((bumpDirtyX0 - pad) / nt));
+    const nx1 = Math.min(cols - 1, Math.floor((bumpDirtyX1 + pad) / nt));
+    const nz0 = Math.max(0, Math.floor((bumpDirtyZ0 - pad) / nt));
+    const nz1 = Math.min(cols - 1, Math.floor((bumpDirtyZ1 + pad) / nt));
+    for (let nz = nz0; nz <= nz1; nz += 1) {
+      for (let nx = nx0; nx <= nx1; nx += 1) {
+        arr[nz * cols + nx] = nodeErrMeasured(src, N, nx, nz, extent, s);
+      }
+    }
+  }
+}
+
 /** Error bound (meters) of a level-L CDLOD node containing world point
  *  (wx,wz). Node lattice min-corners sit at -hmWorldScale/2 + k*extent so
  *  they align with heightmap texels; the bound wraps with the field. */
 export function cdlodNodeError(lod: number, wx: number, wz: number): number {
   const d = hmVisual ?? hmData;
-  const cols = lodNodeCols[lod];
-  if (!d || !cols) {return 0;}
+  if (!d) {return 0;}
+  // Pack BEFORE reading cols - the early-out ordering here meant the
+  // first-ever query silently returned 0 and the error tables only
+  // existed if sampleHeightLod happened to run first.
   packLodMin(d);
+  const cols = lodNodeCols[lod];
+  if (!cols) {return 0;}
   const nt = lodNodeTexels[lod]!;
   const u = (((wx / hmWorldScale) % 1 + 1) % 1) * hmSize;
   const v = (((wz / hmWorldScale) % 1 + 1) % 1) * hmSize;
@@ -300,16 +391,62 @@ function packLodMin(src: Uint8ClampedArray): void {
   if (hmPackedSrc === src || !hmSize) {return;}
   const N = hmSize;
   const texel = hmWorldScale / N;
-  const tmp = new Uint8Array(N * N);
-  for (let lod = 1; lod < LOD_SPACINGS_M.length; lod += 1) {
-    // Texel radius covering every texel that can influence a 5m-lattice
-    // point inside a vertex's +-s window (vertex bilinear touches texels
-    // +-T of it, each lattice point touches +-T of itself): s+2T.
-    const r = Math.ceil((LOD_SPACINGS_M[lod]! + 2 * texel) / texel);
-    poolMinAxis(src, 0, tmp, 0, r, true);
-    poolMinAxis(tmp, 0, src, lod, r, false);
+  if (CDLOD_ON) {
+    // CDLOD samples the EXACT field at every level. G/B already start as
+    // copies of R from the initial pack, but A starts at 255 - and level 3
+    // reads channel A, so without this copy every level-3 node renders at
+    // maximum height (the giant triangles shooting across the sky in
+    // wireframe view).
+    let lo = 255, hi = 0;
+    for (let i = 0; i < N * N; i += 1) {
+      const v = src[i * 4]!;
+      src[i * 4 + 3] = v;
+      if (v < lo) {lo = v;}
+      if (v > hi) {hi = v;}
+    }
+    // True vertical extent of the drawn field - the CDLOD frustum cull
+    // box uses it instead of a hardcoded +-1000 that silently lies the
+    // day a map's heightScale grows past it. Skirt drop and bump lips
+    // get a margin at the read site.
+    hmByteLo = lo;
+    hmByteHi = hi;
+    // The windowed minimum was a lower
+    // bound meters below truth in rough terrain, and refinement visibly
+    // RAISED the surface by that bias - the mushroom growth. Exact vertices
+    // trade it for small symmetric chord-interpolation error: coarse chords
+    // can sit slightly above the collider inside rough cells, but only at
+    // 200m+ where decimeters are unobservable (near field is level 0, which
+    // IS the collider chord). Ring clipmap keeps the conservative minpool
+    // until cdlod proves itself - its chords reach 40-80m where the
+    // violation would be bigger and it has no error-driven refinement to
+    // correct rough regions.
+  } else {
+    const tmp = new Uint8Array(N * N);
+    for (let lod = 1; lod < LOD_SPACINGS_M.length; lod += 1) {
+      // Texel radius covering every texel that can influence a 5m-lattice
+      // point inside a vertex's +-s window (vertex bilinear touches texels
+      // +-T of it, each lattice point touches +-T of itself): s+2T.
+      const r = Math.ceil((LOD_SPACINGS_M[lod]! + 2 * texel) / texel);
+      poolMinAxis(src, 0, tmp, 0, r, true);
+      poolMinAxis(tmp, 0, src, lod, r, false);
+    }
   }
-  if (CDLOD_ON) {packLodNodeErr(src, N);}
+  if (CDLOD_ON) {
+    if (errPackedForData !== hmData) {
+      // New field (map load/swap): full measured scan, once per heightmap.
+      packLodNodeErr(src, N);
+      errPackedForData = hmData;
+      bumpDirtyX0 = Infinity; bumpDirtyZ0 = Infinity;
+      bumpDirtyX1 = -Infinity; bumpDirtyZ1 = -Infinity;
+    } else if (bumpDirtyX1 >= bumpDirtyX0) {
+      // Same field, bump restamp: only the overlapping nodes changed.
+      // The rect is NOT cleared after use - rebuildVisual restamps every
+      // source on each rebuild, so the union rect stays the correct
+      // description of what differs from the base field, including the
+      // bumps-cleared-entirely path (hmVisual=null falls back to hmData).
+      repackNodeErrRect(src, N);
+    }
+  }
   hmPackedSrc = src;
 }
 
@@ -440,6 +577,16 @@ function rebuildVisual(): void {
       const gz = (((b.z / hmWorldScale) % 1 + 1) % 1) * hmSize;
       const gr = (b.r / hmWorldScale) * hmSize;
       const reach = Math.ceil(gr * 2.1);
+      // Dirty-rect accumulation for the incremental error-table repack.
+      // The stamp wraps toroidally; a bump straddling the seam would need
+      // two rects, so it conservatively dirties the whole axis instead -
+      // still vastly cheaper than the full scan.
+      const x0 = gx - reach - 1, x1 = gx + reach + 1;
+      const z0 = gz - reach - 1, z1 = gz + reach + 1;
+      bumpDirtyX0 = Math.min(bumpDirtyX0, x0 < 0 || x1 >= hmSize ? 0 : x0);
+      bumpDirtyX1 = Math.max(bumpDirtyX1, x0 < 0 || x1 >= hmSize ? hmSize - 1 : x1);
+      bumpDirtyZ0 = Math.min(bumpDirtyZ0, z0 < 0 || z1 >= hmSize ? 0 : z0);
+      bumpDirtyZ1 = Math.max(bumpDirtyZ1, z0 < 0 || z1 >= hmSize ? hmSize - 1 : z1);
       for (let dz = -reach; dz <= reach; dz += 1) {
         for (let dx = -reach; dx <= reach; dx += 1) {
           stampApronTexel(v, dx, dz, { gx, gz, gr, seed, h: b.h, metersToByte, size: hmSize });

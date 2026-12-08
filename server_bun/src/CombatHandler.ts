@@ -346,13 +346,23 @@ export class CombatHandler {
    * the 20-110m bind-splice class). Both the rewind and the fast-forward
    * must read THIS one number or the shell is born aging the wrong
    * epoch. Counters decompose every collapse by cause. */
-  private lagWindowMs(playerId: string, msg: { fireAt?: number; shotId?: string; weaponType?: number }): number {
+  private lagWindowMs(playerId: string, msg: { fireAt?: number; shotId?: string; weaponType?: number; arrivedAt?: number }): number {
     if (typeof msg.fireAt !== 'number') {return 0;}
     const raw = wallNow() - msg.fireAt;
+    // Birth-age decomposition, per stage, exact and server-measured:
+    // raw splits into claimed uplink (arrival - fireAt, carries client
+    // clock error) plus tick-drain queue (wallNow - arrivedAt, pure
+    // server truth). The phantom over-age verdict needs to know which
+    // stage inflates - the sums average out per dump via lagN.
+    if (typeof msg.arrivedAt === 'number') {
+      this.hb('shot.qSumMs', Math.max(wallNow() - msg.arrivedAt, 0));
+      this.hb('shot.upSumMs', msg.arrivedAt - msg.fireAt);
+    }
     const bias = this.deps.uplinkBiasOf?.(playerId);
     if (bias === undefined) {this.hb('shot.lagBiasMissing');}
     if (raw < 0) {this.hb('shot.lagRawNeg');}
     const corrected = raw - (bias ?? 0);
+    this.hb('shot.corrSumMs', corrected);
     // Unforgeable floor: the converged server-side transit estimate minus
     // a jitter margin. Per-shot fireAt noise can still push the corrected
     // window negative even after bias convergence (worker/OS batching

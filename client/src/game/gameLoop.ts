@@ -513,7 +513,7 @@ function simTick(deps: GameLoopDeps, perf: ReturnType<typeof createPerfHud>, f: 
   // detaches across the map and the rings must follow what's actually
   // being looked at - centering on the corpse rendered the spectated
   // fight in the coarse outer rings.
-  terrain.update(deps.camera.position.x, deps.camera.position.z);
+  terrain.update(deps.camera.position.x, deps.camera.position.z, deps.camera);
   syncFog(deps, terrain);
 
   // Position send even when hidden - the server needs liveness. Runs
@@ -870,6 +870,7 @@ function wireDebugKeys(deps: GameLoopDeps, perf: ReturnType<typeof createPerfHud
     // pipeline / viewmodel) with per-stage calls+tris+GPU-ms. Profiling
     // hook; renders extra frames on top of the loop.
     window.__renderScan = createRenderScan(deps);
+    (window as unknown as Record<string, unknown>).__cdlodSeams = () => deps.lazyTerrain().seamScan();
     // __scene/__renderer - profiling handles for headless probes
     // (per-class triangle census, ad-hoc visibility A/Bs). Debug-only.
     window.__scene = deps.sceneSetup.scene;

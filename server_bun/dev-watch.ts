@@ -86,7 +86,7 @@ function boot(): void {
     // Dev default: record every game's demo into logs/demos/ - the
     // results ledger pairs with a full replay. Prod spawns without the
     // watcher, so this default can't leak there.
-    env: Object.assign({}, process.env, { FPS_STATE_URL: STATE_URL, FPS_DEMO: process.env.FPS_DEMO ?? 'logs/demos' }),
+    env: Object.assign({}, process.env, { FPS_STATE_URL: STATE_URL, FPS_DEMO: process.env.FPS_DEMO ?? 'logs/demos', FPS_ADMIN_TOKEN: process.env.FPS_ADMIN_TOKEN ?? 'devdemo' }),
   });
   // Crash or /dev/shutdown outside a restart(): dev means "server is up",
   // so a dead child respawns. restart() itself serializes its own boot.

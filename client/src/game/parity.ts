@@ -688,7 +688,12 @@ function echoLedgerLines(): string[] {
   if (lanes) {
     const keys = ['shot.paintedConnect', 'shot.arcTubeConnect', 'shot.stGateRefuse', 'shot.bodyRefuse', 'shot.xsellPay', 'ghostDrawn', 'ghostDirectUpgraded'];
     const parts = keys.filter((k) => (lanes[k] ?? 0) > 0).map((k) => `${k.replace('shot.', '').replace('ghost', 'gh')}=${lanes[k]}`);
-    if (parts.length > 0) {out.push(`  srvlanes: ${parts.join(' ')} (payment lanes server-side: paintedConnect/arcTube = slack lanes, bodyRefuse = rejected paints)`);}
+    const lagN = lanes['shot.lagN'] ?? 0;
+    if (lagN > 0) {
+      const mean = (k: string): string => ((lanes[k] ?? 0) / lagN).toFixed(1);
+      parts.push(`birthAge: final=${mean('shot.lagSumMs')} corr=${mean('shot.corrSumMs')} up=${mean('shot.upSumMs')} queue=${mean('shot.qSumMs')} n=${lagN}`);
+    }
+    if (parts.length > 0) {out.push(`  srvlanes: ${parts.join(' ')} (payment lanes server-side: paintedConnect/arcTube = slack lanes, bodyRefuse = rejected paints; birthAge decomposes shell aging: final = corr clamped, corr = up + queue - bias)`);}
   }
   out.push(`  hitvis: ${good ? 'GOOD' : 'CHECK'} unpaid=${unpaid} voidedHygiene=${parityProbes.echoesVoided ?? 0} phantom=${parityProbes.hitvisPhantom ?? 0} painted=${parityProbes.hitvisPainted ?? 0} bindMiss=${parityProbes.hitvisBindMiss ?? 0} noPaint=${parityProbes.hitvisNoPaint ?? 0} dupe=${parityProbes.hitvisDupeEdge ?? 0} spliceAvg=${spAvg.toFixed(1)}m/n=${spN} vicCap=${vp.cap}/${vp.n} rgAvg=${vp.rgAvg.toFixed(1)}m rgMax=${vp.rgMax.toFixed(1)}m lagAvg=${vp.lagAvg.toFixed(0)}ms (GOOD = no painted hit unpaid + reconstruction tight; phantom = damage the screen NEVER painted - the anti-WYSIWYG count)`);
   return out;

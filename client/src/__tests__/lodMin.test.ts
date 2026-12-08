@@ -1,4 +1,13 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+
+// These tests pin the RING clipmap's min-pool contract - but CDLOD is the
+// default terrain now, and its exact-channel pack deliberately trades the
+// lower-bound guarantee away. CDLOD_ON freezes at module import, so the
+// ring mode pin has to land before the heightmap module evaluates.
+vi.hoisted((): void => {
+  (window as unknown as { location: { search: string } }).location.search = '?terrainlod=ring';
+});
+
 import { injectHeightmapBytes, getHeightmapData, sampleHeight, sampleHeightLod, clearTerrainBumps } from '../world/heightmap.js';
 
 // The C6 ground invariant: a coarse clipmap vertex (10/40/80m chords)

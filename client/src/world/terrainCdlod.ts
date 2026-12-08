@@ -10,16 +10,20 @@
 // eases each vertex onto the parent chord through the last slice of the
 // node's range band (uniform morphRange), so a level swap happens after
 // the surfaces already coincide - no chunk pop in either direction.
-// Per-side weld masks keep unequal-level boundaries watertight, and the
-// min-pool invariant is unchanged: every sample is a conservative
-// channel, so the drawn surface can never hang above the collider.
+// Per-side weld masks keep unequal-level boundaries watertight. CDLOD
+// samples the EXACT field at every level (heightmap.ts packLodMin) -
+// the ring clipmap's conservative min-pool invariant is deliberately
+// traded away: coarse chords may sit slightly above the collider inside
+// rough cells, but only at 200m+ where decimeters are unobservable, and
+// exact vertices are what killed the minpool mushroom-rise.
 import * as THREE from 'three';
 
 import { setSurfaceCamera, type ClipmapSurfaceLevel } from './clipmapSurface.js';
 import {
-  CDLOD_NODE_DIVS, CDLOD_SPACINGS_M, cdlodNodeError, getWorldScale, sampleHeight, sampleHeightLod,
+  CDLOD_NODE_DIVS, CDLOD_SPACINGS_M, cdlodNodeError, getWorldScale, heightRangeM, sampleHeight, sampleHeightLod,
 } from './heightmap.js';
 import { terrainVert } from './terrainShaders.js';
+import { urlParams } from '../core/params.js';
 
 const LEVEL_COUNT = CDLOD_SPACINGS_M.length;
 const EXTENTS = CDLOD_SPACINGS_M.map((s): number => s * CDLOD_NODE_DIVS); // 160/320/640/1280m
@@ -29,10 +33,18 @@ const EXTENTS = CDLOD_SPACINGS_M.map((s): number => s * CDLOD_NODE_DIVS); // 160
 const BAND_EDGES = [0, 200, 400, 800, 1600];
 // Extra (non-canonical) rule: split while bound/dist > TAU - keeps
 // ridges honest past the distance bands where the old rings sank.
-const TAU = 0.02;
+// 0.02 rad ~24px at 1080p/90fov: error that big is unhideable, refinement
+// fired only after the damage was already mushroom-visible. 0.006 ~7px
+// is the first step toward pixel-scale; ?cdlodtau= overrides for tuning.
+// Default 0.012 not 0.006: the tau-sweep probe (headless-test/tau-sweep.js)
+// measured 0.006 and 0.012 producing IDENTICAL selections - the MAX_NODES
+// cap already forced effTau to 0.012 everywhere interesting, so the
+// stricter default bought zero quality and only thrashed the hysteresis.
+// 0.024 halves node count - the potato tier, but visibly softens distant relief.
+const TAU = Number(urlParams.get("cdlodtau")) || 0.012;
 const MORPH_START_RATIO = 0.7; // morph over the last 30% of the band
 const COVER = 2560;      // half-extent of terrain covered around the camera
-const MAX_NODES = 160;   // mesh pool; overflow retries selection at looser TAU
+const MAX_NODES = 400;   // mesh pool; overflow retries selection at looser TAU
 const RESELECT_STEP = 8; // re-run selection after this much camera travel
 
 interface Leaf { level: number; ix: number; iz: number; cx: number; cz: number }
@@ -45,6 +57,83 @@ interface NodeEntry {
 }
 
 const keyOf = (level: number, ix: number, iz: number): string => `${level}:${ix}:${iz}`;
+
+/** 32x32 flat grid plus a skirt ring: the boundary loop duplicated with
+ *  skirt=1, displaced straight DOWN in the vertex shader, so a T-junction
+ *  crack between unequal levels hides behind a vertical terrain-shaded
+ *  curtain instead of opening to the sky/void. Welds still run - skirts
+ *  are the insurance, not the seam.
+ *  Loop walks CCW seen from above (+y): -x/-z corner, +x along z-min,
+ *  +z up the x-max edge, -x back along z-max, -z down x-min. */
+export function createSkirtedGridGeometry(divisions: number): THREE.BufferGeometry {
+  const n = divisions + 1;
+  const interiorVerts = n * n;
+  const rimVerts = divisions * 4;
+  const positions = new Float32Array((interiorVerts + rimVerts) * 3);
+  const skirt = new Float32Array(interiorVerts + rimVerts);
+  const indices = new Uint16Array(divisions * divisions * 6 + rimVerts * 6);
+
+  for (let iz = 0; iz < n; iz += 1) {
+    for (let ix = 0; ix < n; ix += 1) {
+      const vi = iz * n + ix;
+      positions[vi * 3 + 0] = ix / divisions - 0.5;
+      positions[vi * 3 + 1] = 0;
+      positions[vi * 3 + 2] = iz / divisions - 0.5;
+    }
+  }
+  for (let iz = 0; iz < divisions; iz += 1) {
+    for (let ix = 0; ix < divisions; ix += 1) {
+      const i = iz * n + ix;
+      const ti = (iz * divisions + ix) * 6;
+      indices[ti] = i;
+      indices[ti + 1] = i + n;
+      indices[ti + 2] = i + 1;
+      indices[ti + 3] = i + 1;
+      indices[ti + 4] = i + n;
+      indices[ti + 5] = i + n + 1;
+    }
+  }
+
+  // Rim loop: rimVert k copies boundary XZ of interior vertex b(k), skirt=1.
+  // b(k) walks the boundary loop matching the interior index layout;
+  // corners are owned by exactly one edge each.
+  const rimInterior: number[] = [];
+  for (let ix = 0; ix < divisions; ix += 1) {rimInterior.push(ix);}                          // z-min edge L->R
+  for (let iz = 0; iz < divisions; iz += 1) {rimInterior.push(iz * n + divisions);}          // x-max edge T->B
+  for (let ix = divisions; ix > 0; ix -= 1) {rimInterior.push(divisions * n + ix);}          // z-max edge R->L
+  for (let iz = divisions; iz > 0; iz -= 1) {rimInterior.push(iz * n);}                      // x-min edge B->T
+  for (let k = 0; k < rimVerts; k += 1) {
+    const bi = rimInterior[k]!;
+    const vi = interiorVerts + k;
+    positions[vi * 3 + 0] = positions[bi * 3 + 0]!;
+    positions[vi * 3 + 1] = 0;
+    positions[vi * 3 + 2] = positions[bi * 3 + 2]!;
+    skirt[vi] = 1;
+  }
+  // Curtain quad per rim segment: (b0,b1 interior) x (d0,d1 rim dupes).
+  // Winding mirrors the interior chirality facing outward; if a side ever
+  // reads inside-out in the F1 wire pass, flip the pair order here once.
+  for (let k = 0; k < rimVerts; k += 1) {
+    const k2 = (k + 1) % rimVerts;
+    const b0 = rimInterior[k]!;
+    const b1 = rimInterior[k2]!;
+    const d0 = interiorVerts + k;
+    const d1 = interiorVerts + k2;
+    const ti = divisions * divisions * 6 + k * 6;
+    indices[ti] = b0;
+    indices[ti + 1] = d0;
+    indices[ti + 2] = b1;
+    indices[ti + 3] = b1;
+    indices[ti + 4] = d0;
+    indices[ti + 5] = d1;
+  }
+
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+  geo.setAttribute('skirt', new THREE.BufferAttribute(skirt, 1));
+  geo.setIndex(new THREE.BufferAttribute(indices, 1));
+  return geo;
+}
 
 /** Morph range (start, end) for a leaf - vertex eye-distance eases 0->1
  *  across it. End = the distance where the node's parent genuinely
@@ -105,15 +194,13 @@ export class TerrainCdlod {
       morphRange: { value: new THREE.Vector2(0, 0) },
       morphSides: { value: new THREE.Vector4(1, 1, 1, 1) },
       edgeHalf: { value: 0 },
+      skirtDepth: { value: urlParams.get('cdlodskirt') === null ? 0.4 : Number.parseFloat(urlParams.get('cdlodskirt') ?? '0.4') },
     };
     const material = new THREE.ShaderMaterial({
       vertexShader: terrainVert,
       fragmentShader: this.baseFrag,
       lights: true,
-      transparent: true,
-      polygonOffset: true,
-      polygonOffsetFactor: -4,
-      polygonOffsetUnits: -4,
+      transparent: urlParams.get('opaqueterrain') === '0',
       defines: this.baseDefines,
       uniforms: Object.assign({}, THREE.UniformsLib.lights, this.baseUniforms, perNode),
     });
@@ -192,7 +279,7 @@ export class TerrainCdlod {
         ];
         let tooCoarse = false;
         for (const [qx, qz] of probes) {
-          if (this.probeLevel(qx, qz) > leaf.level + 1) {tooCoarse = true; break;}
+          if (this.probeLevel(qx, qz) + 1 < leaf.level) {tooCoarse = true; break;}
         }
         if (!tooCoarse || leaf.level <= 0) {continue;}
         this.leafMap.delete(keyOf(leaf.level, leaf.ix, leaf.iz));
@@ -223,8 +310,15 @@ export class TerrainCdlod {
     const loZ = Math.floor((pz - COVER - this.nodeOrigin()) / ns);
     const hiZ = Math.floor((pz + COVER - this.nodeOrigin()) / ns);
     // Rough maps can over-refine past the mesh pool - loosen TAU until
-    // the leaf count fits rather than dropping coverage.
-    for (let tau = TAU; ; tau *= 2) {
+    // the leaf count fits rather than dropping coverage. Hysteresis:
+    // starting each reselect from scratch at base TAU flip-flopped the
+    // whole map between tau and 2x tau near roughness boundaries (the
+    // mass re-level pop) - instead resume from the tau that worked last
+    // time, loosen instantly when over budget, re-tighten one step at a
+    // time only when comfortably under half the pool.
+    let tau = this.selTau;
+    let loosened = false;
+    for (;;) {
       this.leaves = [];
       this.leafMap.clear();
       const sel = { px, pz, tau };
@@ -236,14 +330,38 @@ export class TerrainCdlod {
       for (const l of this.leaves) {this.leafMap.set(keyOf(l.level, l.ix, l.iz), l);}
       this.relaxNeighbours();
       this.selTau = tau;
-      if (this.leaves.length <= MAX_NODES || tau > TAU * 8) {break;}
+      // Never truncate the leaf set to fit the pool - dropped nodes are
+      // holes in the world. Loosen tau as far as it takes instead; the
+      // doubling terminates because error/minD is bounded (~few hundred),
+      // so past ~32 steps the error rule is fully off and only the
+      // distance bands refine - if even that overflows, the truncation
+      // in bind() is the unreachable last resort.
+      if (this.leaves.length > MAX_NODES && tau <= TAU * 2 ** 32) {tau *= 2; loosened = true; continue;}
+      if (!loosened && tau > TAU && this.leaves.length < MAX_NODES * 0.5) {tau *= 0.5; continue;}
+      break;
     }
   }
 
+  /** F1 debug: wireframe the node fills directly - entries own their
+   *  materials, and the skirt fins show in the wire pass too, which is
+   *  exactly what you want when hunting boundary cuts. */
+  setWireframe(on: boolean): void {
+    for (const entry of this.entries) { entry.material.wireframe = on; }
+  }
+
+  private readonly frustum = new THREE.Frustum();
+  private readonly projScreen = new THREE.Matrix4();
+  private readonly cullBox = new THREE.Box3();
+
   /** Reselect on camera steps; morph itself is per-vertex in the shader
    *  so no per-frame node work is needed between reselections. */
-  update(px: number, pz: number): void {
-    setSurfaceCamera(px, sampleHeight(px, pz) + 1.7, pz);
+  update(px: number, pz: number, camera?: THREE.Camera): void {
+    // The CPU mirror's distance morph must use the REAL camera position -
+    // hardcoding eye height at 1.7m above ground diverged from the
+    // shader's cameraPosition the moment the player jetpacked, and every
+    // getRenderedHeight consumer (mines, bodies, remote patches) rides
+    // the mirror.
+    setSurfaceCamera(px, camera ? camera.position.y : sampleHeight(px, pz) + 1.7, pz);
     if (!Number.isFinite(this.lastSelectX)
       || Math.abs(px - this.lastSelectX) > RESELECT_STEP
       || Math.abs(pz - this.lastSelectZ) > RESELECT_STEP) {
@@ -252,6 +370,40 @@ export class TerrainCdlod {
       this.select(px, pz);
       this.bind();
       this.surfaceVersion += 1;
+    }
+    // Per-node frustum culling. The meshes share one flat grid geometry
+    // displaced in the vertex shader, so three.js cannot cull them itself
+    // (frustumCulled=false) - without this every selected node draws even
+    // directly behind the camera, typically half the node budget. Y range
+    // is deliberately generous: conservative culling can only waste fill,
+    // never open a hole. Visibility only - surfaceNodes keeps every leaf,
+    // the gameplay mirror must answer height queries behind the camera too.
+    if (camera) {
+      // matrixWorldInverse is refreshed inside renderer.render() - which
+      // runs AFTER this update - so without this the cull tests last
+      // frame's camera and edge nodes pop in a frame late on fast turns.
+      camera.updateMatrixWorld();
+      this.projScreen.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
+      this.frustum.setFromProjectionMatrix(this.projScreen);
+      // Y span from the real packed field range (margin covers skirt
+      // drop + structure bump lips) - the hardcoded +-1000 lied silently
+      // the day a map's heightScale outgrew it.
+      const [yLo, yHi] = heightRangeM();
+      const yMin = yLo - 32, yMax = yHi + 32;
+      let drawn = 0;
+      for (const entry of this.entries) {
+        const {leaf} = entry;
+        if (!leaf) {continue;}
+        const half = EXTENTS[leaf.level]! * 0.5;
+        this.cullBox.min.set(leaf.cx - half, yMin, leaf.cz - half);
+        this.cullBox.max.set(leaf.cx + half, yMax, leaf.cz + half);
+        entry.mesh.visible = this.frustum.intersectsBox(this.cullBox);
+        if (entry.mesh.visible) {drawn += 1;}
+      }
+      this.stats.drawCalls = drawn;
+      // Keep the live readout honest - bind() writes it pre-cull.
+      const cdlodDbg = (globalThis as Record<string, unknown>).__cdlod as { drawCalls?: number } | undefined;
+      if (cdlodDbg) {cdlodDbg.drawCalls = drawn;}
     }
   }
 
@@ -289,8 +441,6 @@ export class TerrainCdlod {
     u.morphRange.value.set(mStart, mEnd);
     // Outermost nodes keep the horizon dissolve the old L3 ring had.
     u.edgeHalf.value = leaf.level === LEVEL_COUNT - 1 ? COVER * 0.9 : 0;
-    entry.material.polygonOffsetFactor = -(LEVEL_COUNT - leaf.level);
-    entry.material.polygonOffsetUnits = -(LEVEL_COUNT - leaf.level);
     entry.mesh.visible = true;
 
     const {surf} = entry;
@@ -326,6 +476,20 @@ export class TerrainCdlod {
     }
     this.stats.leaves = this.leaves.length;
     this.stats.drawCalls = used;
+    // Live tuning readout: leaves/tris vs the pool cap, and the EFFECTIVE
+    // tau - when rough terrain blows past MAX_NODES the fallback loosens
+    // selection silently, and tuning without this number reads backwards.
+    const perLevel: number[] = [0, 0, 0, 0];
+    for (const leaf of this.leaves) {perLevel[leaf.level] = (perLevel[leaf.level] ?? 0) + 1;}
+    (globalThis as Record<string, unknown>).__cdlod = {
+      leaves: this.leaves.length,
+      drawCalls: used,
+      tris: used * (CDLOD_NODE_DIVS * CDLOD_NODE_DIVS * 2 + CDLOD_NODE_DIVS * 8),
+      perLevel,
+      tau: TAU,
+      effTau: this.selTau,
+      cap: MAX_NODES,
+    };
   }
 
   /** Node materials share the base material's defines object - a preset

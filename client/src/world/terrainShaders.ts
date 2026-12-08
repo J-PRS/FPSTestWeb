@@ -50,10 +50,16 @@ export const terrainVert = /* glsl */`
   // coarser neighbour - finer/equal neighbours weld onto US, so pulling
   // our edge to the grandparent chord there opens a trench. Rings = 1111.
   uniform vec4 morphSides;
+  uniform float skirtDepth;
 
   varying vec3 vNormal;
   varying vec3 vWorldPos;
   varying vec3 vCameraPos;
+
+  // CDLOD skirt ring: 1 on the duplicated boundary loop, which hangs
+  // straight down as a curtain hiding T-junction cracks behind it.
+  // Ring-clipmap geometry lacks the attribute and reads the default 0.
+  attribute float skirt;
 
   #include <shadowmap_pars_vertex>
 
@@ -126,7 +132,7 @@ export const terrainVert = /* glsl */`
   void main() {
     vec2 worldXZ = gridOrigin + position.xz * levelScale;
 
-    float eps = gridSpacing * 0.5;
+    float eps = 2.5; // fixed across levels: spacing-scaled eps gave each level different normals for the same boundary terrain - the knife-cut shading seam
     float h = getMorphHeight(worldXZ);
 
     float hL = getMorphHeight(worldXZ - vec2(eps, 0.0));
@@ -136,8 +142,26 @@ export const terrainVert = /* glsl */`
     vNormal = normalize(vec3(hL - hR, 2.0 * eps, hD - hU));
 
     vec3 worldPos = vec3(worldXZ.x, h, worldXZ.y);
+    // Skirt curtain: drop the duplicated rim straight down. Depth scales
+    // with this level's spacing - the crack it hides is bounded by the
+    // coarse chord's deviation, which grows with the lattice window.
+    // Computed AFTER the morph so the curtain top coincides exactly with
+    // the (morphed) boundary polyline it insures.
+    // vWorldPos keeps the UNDROPPED height: the frag colors terrain by
+    // height bands, and dropped pixels fell into valley bands - visible
+    // as lines cutting across. Curtain pixels must shade exactly like
+    // the surface they dropped from; only the raster position descends.
     vWorldPos = worldPos;
     vCameraPos = cameraPosition;
+    // Only drop the rim on sides facing a COARSER neighbour (morphSides):
+    // same-level neighbours share the exact lattice - no crack can exist
+    // there, so the curtain was pure noise slicing continuous terrain (the
+    // visible vertical inset plane); finer neighbours cover their own side.
+    vec2 sd = worldXZ - gridOrigin;
+    float halfO = levelScale * 0.5;
+    float smX = abs(sd.x) >= halfO - 0.001 ? (sd.x < 0.0 ? morphSides.x : morphSides.y) : 0.0;
+    float smZ = abs(sd.y) >= halfO - 0.001 ? (sd.y < 0.0 ? morphSides.z : morphSides.w) : 0.0;
+    worldPos.y -= skirt * max(smX, smZ) * skirtDepth * gridSpacing;
 
     // Shadow-receive coords - computed manually so vNormal (already
     // world-space) provides the bias offset; the mesh transform is identity.

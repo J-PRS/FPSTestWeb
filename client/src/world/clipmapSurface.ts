@@ -113,7 +113,17 @@ export function clipmapSurfaceHeight(
       break;
     }
   }
-  if (!level) {level = levels[levels.length - 1];}
+  if (!level) {
+    // Outside every leaf (beyond CDLOD coverage): the last-array-entry
+    // fallback was the outermost ring for the clipmap but an arbitrary
+    // quadtree leaf for CDLOD - pure garbage. Nearest-centre leaf is the
+    // closest honest answer instead.
+    let best = Infinity;
+    for (const candidate of levels) {
+      const d = Math.abs(x - candidate.originX) + Math.abs(z - candidate.originZ) - candidate.halfSize * 2;
+      if (d < best) {best = d; level = candidate;}
+    }
+  }
   if (!level) {return 0;}
   cacheN = 0;
 

@@ -60,7 +60,7 @@ describe('spawn echo contract', () => {
     const eVel = { ...rec.p.vel };
     // Fly the server forward 0.4s of ticks.
     const T = 0.4;
-    const STEPS = 8; // integer-counted: 0.05 is binary-inexact, t-accumulated loops drift a step
+    const STEPS = Math.round(T / 0.05); // integer-counted: 0.05 is binary-inexact, t-accumulated loops drift a step
     for (let i = 0; i < STEPS; i += 1) {room.projectiles.tick(0.05);}
     if (recs(room).size === 0) {return;} // died on terrain - not this scenario at y=200
     const srv = rec.p.pos;
