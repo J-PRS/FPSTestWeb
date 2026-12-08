@@ -7,6 +7,7 @@ import type { ExplosionSparks } from './explosionSparks.js';
 import { BlastVariants, type BurstLayer, type VariantHost } from './blastVariants.js';
 import { waterSplashAt } from './waterSplash.js';
 import { markProbe } from '../core/fxDiag.js';
+import { getGlowTexture } from './glowTexture.js';
 
 const layerOpacity = (kind: string): number => {
   if (kind === 'smoke') {return 0.55;}
@@ -24,12 +25,40 @@ const layerOpacity = (kind: string): number => {
 
 interface Shockwave {
   mesh: THREE.Mesh;
-  mat: THREE.MeshBasicMaterial;
+  mat: THREE.ShaderMaterial;
+  core: THREE.Sprite;
+  coreMat: THREE.SpriteMaterial;
   life: number;
   elapsed: number;
   maxRadius: number;
   dead: boolean;
+  opacity0: number;
 }
+
+// Fresnel-shaped shell: the rim is a thin accent line, never the dominant
+// structure, and the center keeps an opacity floor so the shell alone can
+// never read as an inverted cavity. Pro explosion spheres (BOTW bomb
+// breakdown et al) are brightest in the CORE - the hollow-shell look that
+// pure backface path-accumulation gave read inside-out, because additive
+// can only add light: an empty middle is the background showing through.
+const SHOCK_VERT = `
+varying vec3 vN;
+varying vec3 vV;
+void main() {
+  vec4 mv = modelViewMatrix * vec4(position, 1.0);
+  vN = normalize(normalMatrix * normal);
+  vV = normalize(-mv.xyz);
+  gl_Position = projectionMatrix * mv;
+}`;
+const SHOCK_FRAG = `
+uniform vec3 color;
+uniform float opacity;
+varying vec3 vN;
+varying vec3 vV;
+void main() {
+  float f = pow(1.0 - abs(dot(normalize(vN), normalize(vV))), 2.0);
+  gl_FragColor = vec4(color, opacity * (0.25 + 0.75 * f));
+}`;
 
 const GEO_SHOCK = new THREE.SphereGeometry(0.3, 16, 16); // shockwave shell
 const shockPool: Shockwave[] = []; // module pool - shared across blasts
@@ -37,7 +66,7 @@ const shockPool: Shockwave[] = []; // module pool - shared across blasts
 // floor and dispose the rest (each entry owns a MeshBasicMaterial).
 const SHOCK_POOL_KEEP = 16;
 function releaseShock(sw: Shockwave): void {
-  if (shockPool.length >= SHOCK_POOL_KEEP) {sw.mat.dispose();}
+  if (shockPool.length >= SHOCK_POOL_KEEP) {sw.mat.dispose(); sw.coreMat.dispose();}
   else {shockPool.push(sw);}
 }
 
@@ -274,20 +303,39 @@ else if (l.kind === 'solid') {sMul = 2;}
     if (sw) {
       sw.mesh.geometry = GEO_SHOCK;
       this.scene.add(sw.mesh);
+      this.scene.add(sw.core);
     } else {
-      const mat = new THREE.MeshBasicMaterial({
+      const mat = new THREE.ShaderMaterial({
+        vertexShader: SHOCK_VERT, fragmentShader: SHOCK_FRAG,
+        uniforms: { color: { value: new THREE.Color() }, opacity: { value: 0 } },
         transparent: true, side: THREE.BackSide,
         blending: THREE.AdditiveBlending, depthWrite: false,
       });
       const mesh = new THREE.Mesh(GEO_SHOCK, mat);
       mesh.layers.enable(BLOOM_LAYER);
       markProbe(mesh, { kind: 'fxMesh', label: 'shockDome' });
+      // Bright billboard core riding inside the shell - the fireball fill
+      // the literature says every explosion needs. Lives exactly as long
+      // as the dome so the tail never hollows out.
+      const coreMat = new THREE.SpriteMaterial({
+        map: getGlowTexture(), transparent: true, depthWrite: false,
+        blending: THREE.AdditiveBlending,
+      });
+      const core = new THREE.Sprite(coreMat);
+      core.layers.enable(BLOOM_LAYER);
       this.scene.add(mesh);
-      sw = { mesh, mat, life, elapsed: 0, maxRadius, dead: false };
+      this.scene.add(core);
+      sw = { mesh, mat, core, coreMat, life, elapsed: 0, maxRadius, dead: false, opacity0: opacity };
     }
-    if (typeof color === 'number') {sw.mat.color.setHex(color);} else {sw.mat.color.copy(color);}
-    sw.mat.color.multiplyScalar(EMIT_GAIN); // HDR-hot so bloom catches it
-    sw.mat.opacity = opacity;
+    if (typeof color === 'number') {sw.mat.uniforms.color!.value.setHex(color);} else {sw.mat.uniforms.color!.value.copy(color);}
+    sw.mat.uniforms.color!.value.multiplyScalar(EMIT_GAIN); // HDR-hot so bloom catches it
+    // Core burns hotter and whiter than the shell - center brightest.
+    sw.coreMat.color.copy(typeof color === 'number' ? _c.setHex(color) : _c.copy(color));
+    sw.coreMat.color.lerp(_c2.setRGB(1, 1, 1), 0.55).multiplyScalar(EMIT_GAIN);
+    sw.coreMat.opacity = 1;
+    sw.core.position.copy(pos);
+    sw.core.scale.setScalar(0);
+    sw.opacity0 = opacity;
     sw.mesh.position.copy(pos);
     // Pooled meshes keep their last-frame scale - a reused dome at its
     // old full radius renders as a screen-swallowing sphere for one
@@ -388,6 +436,7 @@ else if (l.kind === 'solid') {sMul = 2;}
       sw.elapsed += Math.min(dt, 0.05);
       if (sw.elapsed >= sw.life) {
         this.scene.remove(sw.mesh);
+        this.scene.remove(sw.core);
         sw.dead = true;
         releaseShock(sw);
         continue;
@@ -400,8 +449,16 @@ alive += 1;
       // out like a glitch; the last 40% is a linger-and-dissolve.
       const grow = Math.min(t / 0.6, 1);
       const ease = grow ** 0.4;
-      sw.mesh.scale.setScalar(sw.maxRadius * ease / 0.3); // Scale from initial 0.3 radius
-      sw.mat.opacity = (1 - t) * 0.8;
+      // Dissipating tail: past the hold point the dome shrinks into its
+      // fade - reads as the blast energy dissipating, never a hollow
+      // balloon lingering at full radius.
+      const shrink = 1 - 0.4 * Math.max(0, t - 0.6) / 0.4;
+      const radius = sw.maxRadius * ease * shrink;
+      sw.mesh.scale.setScalar(radius / 0.3); // Scale from initial 0.3 radius
+      sw.mat.uniforms.opacity!.value = (1 - t) * sw.opacity0;
+      const coreR = radius * 1.5;
+      sw.core.scale.setScalar(coreR);
+      sw.coreMat.opacity = (1 - t) * (1 - t);
     }
     return alive;
   }
@@ -410,6 +467,7 @@ alive += 1;
     for (const sw of this.shockwaves) {
       if (!sw.dead) {
         this.scene.remove(sw.mesh);
+        this.scene.remove(sw.core);
         sw.dead = true;
         releaseShock(sw);
       }
