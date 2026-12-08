@@ -93,6 +93,37 @@ let probeN = 0, probeCap = 0, probeRgSum = 0, probeRgMax = 0, probeLagSum = 0;
 export function victimProbeStats(): { n: number; cap: number; rgAvg: number; rgMax: number; lagAvg: number } {
   return { n: probeN, cap: probeCap, rgAvg: probeN ? probeRgSum / probeN : 0, rgMax: probeRgMax, lagAvg: probeN ? probeLagSum / probeN : 0 };
 }
+// Server payment-lane counters (localhost dev only): /admin/diag carries
+// the room health map - which LANE each hit paid through (strict geometry
+// vs painted-slack vs arc-tube). The dump line is the lane attribution the
+// client can never see on its own. Polled in the background, cached here.
+let laneCache: Record<string, number> | null = null;
+let lanePollAt = 0;
+export function bindServerLanePoller(serverHttpBase: () => string | null): void {
+  const tick = (): void => {
+    if (Date.now() - lanePollAt < 5000) {return;}
+    lanePollAt = Date.now();
+    const base = serverHttpBase();
+    if (!base || !base.includes('localhost')) {return;}
+    fetch(`${base}/admin/diag?key=devdemo`, { signal: AbortSignal.timeout(2000) })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((j) => {
+        const rooms = (j as { roomHealth?: Record<string, Record<string, number>> } | null)?.roomHealth;
+        if (!rooms) {return;}
+        const merged: Record<string, number> = {};
+        for (const counters of Object.values(rooms)) {
+          for (const [k, v] of Object.entries(counters)) {
+            if (k.startsWith('shot.') || k.startsWith('ghost')) {merged[k] = (merged[k] ?? 0) + v;}
+          }
+        }
+        laneCache = merged;
+      })
+      .catch(() => undefined);
+  };
+  setInterval(tick, 5000);
+}
+export function serverLaneStats(): Record<string, number> | null { return laneCache; }
+
 function sampleVictimProbe(victim: string): void {
   const s = victimProbeFn?.(victim);
   if (!s) {return;}
@@ -645,6 +676,12 @@ function echoLedgerLines(): string[] {
   // every early-session read.
   const good = unpaid === 0 && (spN < 3 || spAvg < 2);
   const vp = victimProbeStats();
+  const lanes = serverLaneStats();
+  if (lanes) {
+    const keys = ['shot.paintedConnect', 'shot.arcTubeConnect', 'shot.stGateRefuse', 'shot.bodyRefuse', 'shot.xsellPay', 'ghostDrawn', 'ghostDirectUpgraded'];
+    const parts = keys.filter((k) => (lanes[k] ?? 0) > 0).map((k) => `${k.replace('shot.', '').replace('ghost', 'gh')}=${lanes[k]}`);
+    if (parts.length > 0) {out.push(`  srvlanes: ${parts.join(' ')} (payment lanes server-side: paintedConnect/arcTube = slack lanes, bodyRefuse = rejected paints)`);}
+  }
   out.push(`  hitvis: ${good ? 'GOOD' : 'CHECK'} unpaid=${unpaid} voidedHygiene=${parityProbes.echoesVoided ?? 0} phantom=${parityProbes.hitvisPhantom ?? 0} painted=${parityProbes.hitvisPainted ?? 0} bindMiss=${parityProbes.hitvisBindMiss ?? 0} noPaint=${parityProbes.hitvisNoPaint ?? 0} dupe=${parityProbes.hitvisDupeEdge ?? 0} spliceAvg=${spAvg.toFixed(1)}m/n=${spN} vicCap=${vp.cap}/${vp.n} rgAvg=${vp.rgAvg.toFixed(1)}m rgMax=${vp.rgMax.toFixed(1)}m lagAvg=${vp.lagAvg.toFixed(0)}ms (GOOD = no painted hit unpaid + reconstruction tight; phantom = damage the screen NEVER painted - the anti-WYSIWYG count)`);
   return out;
 }

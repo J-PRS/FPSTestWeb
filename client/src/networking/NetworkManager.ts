@@ -11,7 +11,7 @@ import { urlParams, readJoinSpec } from '../core/params.js';
 import { settings } from '../core/settings.js';
 import type { TeamId } from '../../../shared/teams.js';
 import { ClaimLedger, noteMutedClaim } from './claimLedger.js';
-import { confirmDamageEcho, sweepDamageEchoes } from '../game/parity.js';
+import { confirmDamageEcho, sweepDamageEchoes, bindServerLanePoller } from '../game/parity.js';
 import { InputStream } from './inputStream.js';
 import { WireIn, serverStamp } from './wireIn.js';
 import { WORLD_MODEL, declaredFieldNames, checkIntent } from '../../../shared/worldModel.js';
@@ -374,6 +374,13 @@ export class NetworkManager {
     this.onlineExpected = true;
     this.lastUrl = url;
     serverStamp.url = url; // Alt+Q names the endpoint - "which box am I on"
+    bindServerLanePoller((): string | null => {
+      // ws(s)://host/ws -> http(s)://host - the /admin/diag lane counters
+      // only exist on the dev server, and the poller itself gates localhost.
+      const u = serverStamp.url;
+      if (!u) {return null;}
+      return u.replace(/^ws/, 'http').replace(/\/ws.*$/, '');
+    });
     (window as { __serverStamp?: typeof serverStamp }).__serverStamp = serverStamp;
     this.lastFactory = makeTransport;
     this.lastResolveUrl = resolveUrl;
