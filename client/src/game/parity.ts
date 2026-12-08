@@ -186,6 +186,12 @@ export function expectDamageEcho(victim: string, dmg: number, o: { wt?: number; 
   }
 }
 
+// Victim+instant of the last stamp-consuming confirm: lethal hits arrive
+// as TWO wire edges (playerHit + playerKill) for one logical hit - the
+// second edge finding no stamp isn't evidence of unpainted credit, it's
+// the duplicate. Short window: the edges travel in the same flush.
+const recentConfirmed = new Map<string, number>();
+
 export function confirmDamageEcho(victim: string, shotId?: string | null): void {
   // hitvis verdict: this confirm either retires a prediction stamp
   // (painted - the screen showed the hit first, splash included) or
@@ -200,12 +206,25 @@ export function confirmDamageEcho(victim: string, shotId?: string | null): void 
   // pending verdict is how whiffed direct hits went silent in dumps.
   let i = shotId ? dmgEchoes.findIndex((e): boolean => e.victim === victim && (e.shotId ?? null) === shotId) : -1;
   if (i === -1) {i = dmgEchoes.findIndex((e): boolean => e.victim === victim && (shotId == null || e.shotId == null));}
-  if (i !== -1) {parityProbes.echoesConfirmed += 1; parityProbes.hitvisPainted = (parityProbes.hitvisPainted ?? 0) + 1; dmgEchoes.splice(i, 1); return;}
+  if (i !== -1) {
+    parityProbes.echoesConfirmed += 1; parityProbes.hitvisPainted = (parityProbes.hitvisPainted ?? 0) + 1;
+    recentConfirmed.set(victim, performance.now());
+    if (recentConfirmed.size > 64) {const cutoff = performance.now() - 5000; for (const [k, t] of recentConfirmed) {if (t < cutoff) {recentConfirmed.delete(k);}}}
+    dmgEchoes.splice(i, 1); return;
+  }
   const now = performance.now();
   // Phantom birth classification: a stamp for this victim exists but the
   // shotId disagrees = bind artifact (same paint, wrong key) - the screen
   // DID show it, the metric would lie. No stamp for the victim at all =
   // true overshoot, server credited what the screen never painted.
+  if ((recentConfirmed.get(victim) ?? -Infinity) > performance.now() - 400) {
+    // Duplicate edge of an already-painted logical hit - not evidence.
+    parityProbes.hitvisDupeEdge = (parityProbes.hitvisDupeEdge ?? 0) + 1;
+    return;
+  }
+  // Unpainted or not, the first edge of this victim's hit is now counted -
+  // the kill-edge twin of the same logical hit reads as the dupe below.
+  recentConfirmed.set(victim, performance.now());
   if (dmgEchoes.some((e): boolean => e.victim === victim)) {
     parityProbes.hitvisBindMiss = (parityProbes.hitvisBindMiss ?? 0) + 1;
   } else {
@@ -244,7 +263,7 @@ export function noteVictimRespawn(victim: string): void { victimDiedAt.delete(vi
 export const parityProbes: {
   fatesSeen: number; echoesStamped: number; echoesConfirmed: number;
   hitvisPainted?: number; hitvisPhantom?: number;
-  hitvisBindMiss?: number; hitvisNoPaint?: number;
+  hitvisBindMiss?: number; hitvisNoPaint?: number; hitvisDupeEdge?: number;
   destroysSeen: number; deadOnArrival: number; trajUnbound?: number; trajBounced?: number; trajSelf?: number; trajHit?: number; echoesVoided?: number; keyframesSeen?: number; keyframeUnbound?: number; keyframeDeadLate?: number; msgSeen: Record<string, number>;
   /** Bind-time birth divergence: how far the authority's echo re-seated
    *  the predicted shell (spliceM) and the velocity mismatch it adopted
@@ -603,7 +622,7 @@ function echoLedgerLines(): string[] {
   // average past 2m without any visual defect - CHECK cried wolf on
   // every early-session read.
   const good = unpaid === 0 && (spN < 3 || spAvg < 2);
-  out.push(`  hitvis: ${good ? 'GOOD' : 'CHECK'} unpaid=${unpaid} voidedHygiene=${parityProbes.echoesVoided ?? 0} phantom=${parityProbes.hitvisPhantom ?? 0} painted=${parityProbes.hitvisPainted ?? 0} bindMiss=${parityProbes.hitvisBindMiss ?? 0} noPaint=${parityProbes.hitvisNoPaint ?? 0} spliceAvg=${spAvg.toFixed(1)}m/n=${spN} (GOOD = no painted hit unpaid + reconstruction tight; phantom = damage the screen NEVER painted - the anti-WYSIWYG count)`);
+  out.push(`  hitvis: ${good ? 'GOOD' : 'CHECK'} unpaid=${unpaid} voidedHygiene=${parityProbes.echoesVoided ?? 0} phantom=${parityProbes.hitvisPhantom ?? 0} painted=${parityProbes.hitvisPainted ?? 0} bindMiss=${parityProbes.hitvisBindMiss ?? 0} noPaint=${parityProbes.hitvisNoPaint ?? 0} dupe=${parityProbes.hitvisDupeEdge ?? 0} spliceAvg=${spAvg.toFixed(1)}m/n=${spN} (GOOD = no painted hit unpaid + reconstruction tight; phantom = damage the screen NEVER painted - the anti-WYSIWYG count)`);
   return out;
 }
 

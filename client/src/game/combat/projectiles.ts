@@ -15,6 +15,8 @@ import { AoeGizmo } from '../../effects/aoeGizmo.js';
 import { Implosion } from '../../effects/implosion.js';
 import { ScorchDecal } from '../../effects/scorch.js';
 import * as sfx from '../../core/sfx.js';
+import { debugOverlaysOn } from '../../ui/hud/indicators.js';
+import { PLAYER_RADIUS, CAPSULE_CYLINDER_HEIGHT, CAPSULE_CENTER_Y } from '../../core/config.js';
 import { screenShake } from '../../effects/screenShake.js';
 import { EXPLOSION_VFX_RADIUS, SCORCH_MAX } from '../../core/config.js';
 import { urlParams } from '../../core/params.js';
@@ -282,8 +284,50 @@ function catchRiders(list: Projectile[]): void {
 
 
 
+/** Debug-only validation-ghost wireframes (backtick overlay): a magenta
+ *  capsule at the position hit validation actually tests - the rewind
+ *  ghost, not the rendered body. The green collider gizmo shows where the
+ *  victim IS drawn; this one shows where shots are judged against. The
+ *  gap between them IS the lag-compensation tube made visible. */
+const ghostGizmos = new Map<string, THREE.Mesh>();
+let ghostGeo: THREE.CapsuleGeometry | null = null;
+const _ghostVec = new THREE.Vector3();
+
+function tickGhostGizmos(deps: CombatCtx['deps'], transitMs: number): void {
+  const on = debugOverlaysOn();
+  const scene = deps.lazyScene();
+  if (!on) {
+    if (ghostGizmos.size > 0) {
+      ghostGizmos.forEach((m): void => { scene.remove(m); m.material instanceof THREE.Material && m.material.dispose(); });
+      ghostGizmos.clear();
+    }
+    return;
+  }
+  ghostGeo ??= new THREE.CapsuleGeometry(PLAYER_RADIUS, CAPSULE_CYLINDER_HEIGHT, 4, 12);
+  const seen = new Set<string>();
+  deps.world.remotePlayers.forEach((rp, playerId): void => {
+    if (rp.isDead) {return;}
+    seen.add(playerId);
+    let m = ghostGizmos.get(playerId);
+    if (!m) {
+      m = new THREE.Mesh(ghostGeo!, new THREE.MeshBasicMaterial({ color: 0xFF_00_FF, wireframe: true, transparent: true, opacity: 0.45, depthTest: false }));
+      m.renderOrder = 999;
+      scene.add(m);
+      ghostGizmos.set(playerId, m);
+    }
+    // The validation ghost: same position the splash/contact sweeps judge
+    // (rewind-epoch reconstruction) - falls back to the rendered body.
+    const g = rp.ghostPosition?.(_ghostVec, transitMs) ?? _ghostVec.copy(rp.position);
+    m.position.set(g.x, g.y + CAPSULE_CENTER_Y - PLAYER_RADIUS, g.z);
+  });
+  for (const [id, m] of ghostGizmos) {
+    if (!seen.has(id)) {scene.remove(m); (m.material as THREE.Material).dispose(); ghostGizmos.delete(id);}
+  }
+}
+
 export function primePlayerGhosts(deps: CombatCtx['deps'], remotePlayerPositions: Map<string, THREE.Vector3>, remotePlayerClasses: Map<string, string>, myTransitMs: number): number {
   let maxRenderDelayMs = 0;
+  tickGhostGizmos(deps, myTransitMs);
   deps.world.remotePlayers.forEach((rp, playerId): void => {
     if (rp.isDead) {return;}
     // WYSIWYG: sweep the RENDERED body, not the un-led wire ghost. The
