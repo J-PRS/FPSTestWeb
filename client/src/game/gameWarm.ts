@@ -21,6 +21,10 @@ import type { GameLoopDeps, LoopState } from './gameLoop.js';
 
 const _prewarmPos = new THREE.Vector3(0, -500, 0);
 
+/** The parked weapon-catalog warm group - kept so the post-validation
+ *  freeze can reach it (see the freeze below). */
+let warmWeaponGroup: THREE.Group | undefined;
+
 function rewarmTick(deps: GameLoopDeps, st: LoopState): void {
   // Per-frame pin sweep for the first seconds after warm: combat transients
   // (ribbons, flashes) live sub-second - a debounced sweep never catches them
@@ -165,6 +169,7 @@ function validateWarmPrograms(deps: GameLoopDeps): void {
       // underground so nobody sees the artifacts.
       wg.traverse((c): void => { c.visible = true; });
       deps.sceneSetup.scene.add(wg);
+      warmWeaponGroup = wg;
     } catch { /* stays lazy */ }
     renderValidation(r, deps.sceneSetup.scene, warmCam);
     // Second pass aimed where the bake rigs park: real light context (the
@@ -175,6 +180,20 @@ function validateWarmPrograms(deps: GameLoopDeps): void {
     renderValidation(r, deps.sceneSetup.scene, warmCam);
     // Pin validated materials: programs release on last material dispose otherwise.
     try { pinMaterials(deps.sceneSetup.scene as never); } catch { /* best-effort */ }
+    // Compile fodder has done its job - the pinned programs never release,
+    // so the parked weapon catalog (~550 meshes across 28 weapon groups)
+    // must stop paying per-frame scene-graph tax: invisible skips the
+    // projectObject walk in every render pass, frozen matrices skip the
+    // updateMatrixWorld recursion. It never moves and never draws (500m
+    // underground), so nothing observable changes - a live profile caught
+    // the corpse walking matrix compose + frustum tests every frame.
+    if (warmWeaponGroup) {
+      warmWeaponGroup.traverse((c): void => {
+        c.visible = false;
+        c.matrixAutoUpdate = false;
+        c.matrixWorldAutoUpdate = false;
+      });
+    }
     if (warmBeam) {try { warmBeam.dispose(); } catch { /* warm-only */ }}
   } catch { /* a validation-pass miss only means lazy hitches stay lazy */ }
 }
