@@ -240,7 +240,7 @@ export const WEAPONS_B: Record<number, WeaponStats> = {
     gravity: true,
     bodyRadius: 1.05,    // HUGE - visibly wider than the 0.8 cannonball
     hitMin: 0,
-    hitMax: 1.5,         // modest proxy - a siege slug earns contact, not a 2m wake
+    hitMax: 0,           // TESTING: wake off (was 1.5) - JP isolating validation geometry from proxy growth
     hitGrow: 0.5,
     maxLifetime: 6,    // ~570m of carry before the fuse crumbles it mid-air
     // Bounce SHELVED (it felt strictly worse): maxBounces 0 disables the
