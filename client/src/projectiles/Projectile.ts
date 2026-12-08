@@ -479,10 +479,17 @@ export class Projectile {
   }
 
   // Teleport the projectile forward along its velocity without physics steps -
-  // used to compensate remote-spawn latency so it appears where it really is
+  // used to compensate remote-spawn latency so it appears where it really is.
+  // Ballistic, not linear: at 100-300ms latency leads gravity moves a shell
+  // decimeters-to-meters, and leaving vy un-aged restarted every replica on
+  // a too-flat arc (the along-track death-divergence class).
   advanceBy(seconds: number): void {
     this.prevPos.copy(this.pos);
     this.pos.addScaledVector(this.vel, seconds);
+    if (this.config.gravity) {
+      this.pos.y += 0.5 * GRAVITY * seconds * seconds;
+      this.vel.y += GRAVITY * seconds;
+    }
     this.age += seconds;
     // The jump reads as a discontinuity to the trail driver - it cuts
     // every layer on its next tick, no caller declaration needed.
@@ -594,6 +601,12 @@ export class Projectile {
     if (this.config.gravity) {this.pos.y += 0.5 * GRAVITY * delta * delta;}
     this.prevPos.copy(this.pos);
     this.vel.copy(Projectile._reanchorV);
+    // The echo vel is valid AT stateAge - the same delta the position
+    // projected must age the velocity too, or the shell restarts with a
+    // stale vy (gravity·delta too high) and overshoots the server's arc
+    // downrange: the pure along-track death-divergence class (bombard/
+    // cannon 2-7m splices on 200-400ms echo projections).
+    if (this.config.gravity) {this.vel.y += GRAVITY * delta;}
     // Clock sync: the splice trusts the authority's spawn state verbatim -
     // the age rides with it or the two timelines diverge ~transit every bind.
     this.age = targetAge;

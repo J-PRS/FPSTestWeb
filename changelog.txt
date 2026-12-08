@@ -1,3 +1,4 @@
+2026-12-08  fix: echo projections age velocity, not just position - reanchorTo/advanceBy restarted shells on stale vy (gravity x delta too flat), overshooting the server's arc downrange: the pure along-track bombard/cannon death-divergence class. Mutation-verified tests pin the Euler-arc consistency.
 2026-12-08  fix: killing blows now echo playerHit - damage numbers + hitmarkers paint on kill shots (was survivor-only)
 2026-12-08  C5 mirror pilot: deployable rest resolution extracted to shared/deployRest.ts - one implementation, server adopted verbatim
 2026-12-08  demo: deploy-position lane - hopper hops replay their ballistic arc instead of parking at the plant spot

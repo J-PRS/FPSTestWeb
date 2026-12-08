@@ -105,3 +105,100 @@ describe('keyframeReseat', (): void => {
     expect(rp.age).toBe(1); // clock still reseats to the keyframe epoch
   });
 });
+
+// Echo projections must age velocity with the same gravity they displace
+// position by: the bombard-class along-track death divergence (2-7m pure
+// downrange splices) was reanchorTo/advanceBy restarting shells on stale
+// vy - too-flat arcs that overshot the server's impact point downrange.
+describe('ballistic echo projection', (): void => {
+  const G = -20; // shared/movementCore GRAVITY
+  const gravConfig = Object.assign({}, BOLT_CONFIG, { gravity: true }) as ProjectileConfig;
+
+  function shellAt(origin: [number, number, number], vel: [number, number, number]): Projectile {
+    const scene = new THREE.Scene();
+    const p = new Projectile(scene, new THREE.Vector3(...origin), new THREE.Vector3(...vel).normalize(), new THREE.Vector3(), gravConfig);
+    p.vel.set(...vel); // constructor composes dir·speed+inherit - test wants exact vel
+    return p;
+  }
+
+  it('reanchorTo ages velocity by gravity·delta, not just position', (): void => {
+    const p = shellAt([0, 50, 0], [60, 20, 0]);
+    // Echo: server state at age 0.5. Replica clock already at 0.8.
+    const echoPos = { x: 30, y: 55, z: 0 };
+    const echoVel = { x: 60, y: 20 + G * 0.5, z: 0 }; // server vy at ITS age 0.5
+    p.reanchorTo(echoPos, echoVel, 0.5, 0.8);
+    const delta = 0.3;
+    expect(p.pos.x).toBeCloseTo(echoPos.x + echoVel.x * delta, 6);
+    expect(p.pos.y).toBeCloseTo(echoPos.y + echoVel.y * delta + 0.5 * G * delta * delta, 6);
+    // The regression pin: vy must continue falling through the projection.
+    expect(p.vel.y).toBeCloseTo(echoVel.y + G * delta, 6);
+    expect(p.vel.x).toBeCloseTo(echoVel.x, 9);
+    p.dispose();
+  });
+
+  it('advanceBy displaces ballistically and ages vy', (): void => {
+    const p = shellAt([0, 50, 0], [60, 20, 0]);
+    const vy0 = p.vel.y;
+    p.advanceBy(0.25);
+    expect(p.pos.x).toBeCloseTo(60 * 0.25, 6);
+    expect(p.pos.y).toBeCloseTo(50 + vy0 * 0.25 + 0.5 * G * 0.25 * 0.25, 6);
+    expect(p.vel.y).toBeCloseTo(vy0 + G * 0.25, 6);
+    p.dispose();
+  });
+
+  it('advanceBy stays linear for gravity-free configs', (): void => {
+    const scene = new THREE.Scene();
+    const flat = Object.assign({}, gravConfig, { gravity: false }) as ProjectileConfig;
+    const p = new Projectile(scene, new THREE.Vector3(0, 50, 0), new THREE.Vector3(1, 0, 0), new THREE.Vector3(), flat);
+    p.vel.set(100, 5, 0);
+    p.advanceBy(0.3);
+    expect(p.pos.y).toBeCloseTo(50 + 5 * 0.3, 6); // no gravity term
+    expect(p.vel.y).toBeCloseTo(5, 9);
+    p.dispose();
+  });
+
+  it('a reanchored shell re-joins the analytic arc within centimeters', (): void => {
+    // End-to-end: fly a reference arc analytically; reanchor a shell onto
+    // the mid-arc state the server would echo; step it with the real
+    // integrator; the death position must sit on the reference arc.
+    const v0 = { x: 55, y: 30, z: -12 };
+    const origin = { x: 100, y: 40, z: 200 };
+    const analytic = (t: number): { x: number; y: number; z: number } => ({
+      x: origin.x + v0.x * t,
+      y: origin.y + v0.y * t + 0.5 * G * t * t,
+      z: origin.z + v0.z * t,
+    });
+    const vyAt = (t: number): number => v0.y + G * t;
+    // Server echo at t=0.4, replica clock at 0.65 (250ms uplink lead).
+    const tEcho = 0.4, tClock = 0.65;
+    const p = shellAt([origin.x, origin.y, origin.z], [v0.x, v0.y, v0.z]);
+    p.reanchorTo(
+      Object.assign(analytic(tEcho), {}),
+      { x: v0.x, y: vyAt(tEcho), z: v0.z },
+      tEcho, tClock,
+    );
+    // Reanchor must land exactly on the analytic arc at the clock age.
+    const want0 = analytic(tClock);
+    expect(p.pos.x).toBeCloseTo(want0.x, 4);
+    expect(p.pos.y).toBeCloseTo(want0.y, 4);
+    expect(p.pos.z).toBeCloseTo(want0.z, 4);
+    // Step forward 0.5s feeding exact 50ms cells - the sim quantizes pos
+    // to the fixed grid (remainder renders ballistically), so wall-fed dt
+    // would measure the cell remainder, not physics. Both ends share the
+    // semi-implicit Euler arc: vel first, then pos - replicate it exactly.
+    const dt = 0.05;
+    const steps = 10;
+    const t0 = p.age;
+    p.update(dt, flatTerrain); // spawn frame: the first update is consumed without a cell step
+    let ex = p.pos.x, ey = p.pos.y, ez = p.pos.z, evy = p.vel.y;
+    const evx = p.vel.x, evz = p.vel.z;
+    for (let i = 0; i < steps; i += 1) {
+      evy += G * dt; ex += evx * dt; ey += evy * dt; ez += evz * dt;
+      if (p.update(dt, flatTerrain)) {break;}
+    }
+    void t0;
+    const err = Math.hypot(p.pos.x - ex, p.pos.y - ey, p.pos.z - ez);
+    expect(err).toBeLessThan(0.02);
+    p.dispose();
+  });
+});
