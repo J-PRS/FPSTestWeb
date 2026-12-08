@@ -123,3 +123,53 @@ describe('remote replica seeding (wire level)', (): void => {
     expect(replica!.vel.y).toBeCloseTo(wantVy, 1);
   });
 });
+
+/** The whole pipeline, measured the way the live dumps measure it:
+ *  fire → echo → reanchor → fly → destroy echo → the trajDiv the probe
+ *  records must be centimeters, never the 2-7m along-track class. */
+describe('full pipeline divergence (wire level)', (): void => {
+  it('an honest echo chain measures ~zero trajectory divergence', async (): Promise<void> => {
+    const h = makeDeps();
+    const cfg = Object.assign({}, BOLT_CONFIG, { gravity: true }) as ProjectileConfig;
+    const org = new THREE.Vector3(0, 100, 0);
+    const V = { x: 55, y: 25, z: 0 };
+    const shell = new Projectile(new THREE.Scene(), org.clone(), new THREE.Vector3(1, 0.4, 0).normalize(), new THREE.Vector3(), cfg);
+    shell.vel.set(V.x, V.y, V.z);
+    shell.launchVel.set(V.x, V.y, V.z);
+    shell.shotOrigin.copy(org);
+    shell.shotId = 's-pipe';
+    h.world.projectileRegistry.byShotId.set('s-pipe', shell);
+    // Server fast-forwards the birth by the lag window: echo state at sa0.
+    const sa0 = 0.25;
+    const echoPos = { x: org.x + V.x * sa0, y: org.y + V.y * sa0 + 0.5 * G * sa0 * sa0, z: 0 };
+    const echoVel = { x: V.x, y: V.y + G * sa0, z: 0 };
+    // Fly the prediction to the same epoch the echo will land at: 20 cells.
+    const dt = 0.05;
+    shell.update(dt, flatTerrain); // spawn frame consumed
+    for (let i = 0; i < 9; i += 1) {shell.update(dt, flatTerrain);} // 9 cells = age 0.45
+    expect(shell.age).toBeCloseTo(0.45, 5);
+    feed(h.nm, {
+      type: 'projectileCreated', projectileId: 'sp-pipe', ownerId: 'tester-local',
+      position: echoPos, velocity: echoVel, weaponType: 0, shotId: 's-pipe', age: sa0,
+    } as unknown as ServerMessage);
+    // Fly both arcs forward together: 8 more cells to age 0.85.
+    for (let i = 0; i < 8; i += 1) {shell.update(dt, flatTerrain);}
+    expect(shell.age).toBeCloseTo(0.85, 4);
+    // The server shell dies at exactly this age - death position on the
+    // honest analytic arc (cell-aligned ages make Euler drift vanish).
+    const sa1 = shell.age;
+    const deathPos = { x: org.x + V.x * sa1, y: org.y + V.y * sa1 + 0.5 * G * sa1 * sa1, z: 0 };
+    const { trajDivStats } = await import('../game/parity.js');
+    const before = trajDivStats().n;
+    feed(h.nm, {
+      type: 'projectileDestroyed', projectileId: 'sp-pipe', shotId: 's-pipe',
+      position: deathPos, age: sa1,
+    } as unknown as ServerMessage);
+    expect(trajDivStats().n).toBe(before + 1);
+    const { trajRecent } = await import('../game/parity.js');
+    const last = trajRecent()[trajRecent().length - 1]!;
+    // The pipeline verdict: analytic-vs-Euler drift only, centimeters.
+    expect(last.d).toBeLessThan(0.5);
+    expect(last.al ?? 99).toBeLessThan(0.5);
+  });
+});

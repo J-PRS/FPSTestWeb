@@ -1,3 +1,4 @@
+2026-12-08  test: full-pipeline divergence regression - fire/echo/reanchor/fly/destroy through real dispatch measures the probe divergence itself, centimeters not meters; mutation-verified against the original stale-vy bug
 2026-12-08  fix: two ballistic sign flips in the projection family - demo playback teleport detection projected balls falling UP (teleport misdetection, rhythmic spawn-pop/trail cuts in replays) and the bind-splice birthErr diagnostic mixed end-velocity with the launch-velocity formula. Sign conventions now pinned by test.
 2026-12-08  test: spawn echo contract pinned server-side - fast-forward ages velocity with gravity, echo state replicates the server tick arc within centimeters (the invariant client arc replication relies on)
 2026-12-08  traj probe helpers (birthVelError/noteTrajOutcome) moved to trajProbe.ts - projectiles.ts back under the 900-line ceiling
