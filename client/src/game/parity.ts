@@ -124,6 +124,19 @@ export function bindServerLanePoller(serverHttpBase: () => string | null): void 
 }
 export function serverLaneStats(): Record<string, number> | null { return laneCache; }
 
+// Replica youth at echo adoption: how much older the server believes
+// the shell is vs the local prediction when the first echo lands.
+// Positive mean = the phantom engine's last unknown measured in the
+// shooter's own client, not the harness.
+let echoYouthSum = 0, echoYouthN = 0, echoYouthMax = 0;
+export function noteEchoYouth(youthMs: number): void {
+  echoYouthSum += youthMs; echoYouthN += 1;
+  if (youthMs > echoYouthMax) {echoYouthMax = youthMs;}
+}
+export function echoYouthStats(): { avg: number; n: number; max: number } {
+  return { avg: echoYouthN ? echoYouthSum / echoYouthN : 0, n: echoYouthN, max: echoYouthMax };
+}
+
 function sampleVictimProbe(victim: string): void {
   const s = victimProbeFn?.(victim);
   if (!s) {return;}
@@ -684,6 +697,7 @@ function echoLedgerLines(): string[] {
   // every early-session read.
   const good = unpaid === 0 && (spN < 3 || spAvg < 2);
   const vp = victimProbeStats();
+  const ey = echoYouthStats();
   const lanes = serverLaneStats();
   if (lanes) {
     const keys = ['shot.paintedConnect', 'shot.arcTubeConnect', 'shot.stGateRefuse', 'shot.bodyRefuse', 'shot.xsellPay', 'ghostDrawn', 'ghostDirectUpgraded'];
@@ -695,7 +709,7 @@ function echoLedgerLines(): string[] {
     }
     if (parts.length > 0) {out.push(`  srvlanes: ${parts.join(' ')} (payment lanes server-side: paintedConnect/arcTube = slack lanes, bodyRefuse = rejected paints; birthAge decomposes shell aging: final = corr clamped, corr = up + queue - bias)`);}
   }
-  out.push(`  hitvis: ${good ? 'GOOD' : 'CHECK'} unpaid=${unpaid} voidedHygiene=${parityProbes.echoesVoided ?? 0} phantom=${parityProbes.hitvisPhantom ?? 0} painted=${parityProbes.hitvisPainted ?? 0} bindMiss=${parityProbes.hitvisBindMiss ?? 0} noPaint=${parityProbes.hitvisNoPaint ?? 0} dupe=${parityProbes.hitvisDupeEdge ?? 0} spliceAvg=${spAvg.toFixed(1)}m/n=${spN} vicCap=${vp.cap}/${vp.n} rgAvg=${vp.rgAvg.toFixed(1)}m rgMax=${vp.rgMax.toFixed(1)}m lagAvg=${vp.lagAvg.toFixed(0)}ms (GOOD = no painted hit unpaid + reconstruction tight; phantom = damage the screen NEVER painted - the anti-WYSIWYG count)`);
+  out.push(`  hitvis: ${good ? 'GOOD' : 'CHECK'} unpaid=${unpaid} voidedHygiene=${parityProbes.echoesVoided ?? 0} phantom=${parityProbes.hitvisPhantom ?? 0} painted=${parityProbes.hitvisPainted ?? 0} bindMiss=${parityProbes.hitvisBindMiss ?? 0} noPaint=${parityProbes.hitvisNoPaint ?? 0} dupe=${parityProbes.hitvisDupeEdge ?? 0} spliceAvg=${spAvg.toFixed(1)}m/n=${spN} vicCap=${vp.cap}/${vp.n} youthAvg=${ey.avg.toFixed(0)}ms/n${ey.n} youthMax=${ey.max.toFixed(0)} rgAvg=${vp.rgAvg.toFixed(1)}m rgMax=${vp.rgMax.toFixed(1)}m lagAvg=${vp.lagAvg.toFixed(0)}ms (GOOD = no painted hit unpaid + reconstruction tight; phantom = damage the screen NEVER painted - the anti-WYSIWYG count)`);
   return out;
 }
 

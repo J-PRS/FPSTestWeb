@@ -11,7 +11,7 @@ import { solveBloomSeq, bloomSyncStats } from '../combat/bloomSync.js';
 import { Explosion } from '../../effects/explosion.js';
 import { swingSwipe } from '../../effects/swingTrails.js';
 import { MELEE_RANGE, EXPLOSION_VFX_RADIUS, LG_RANGE, LG_BOUNCE_RANGE, GRAVITY } from '../../core/config.js';
-import { noteBindSplice, noteShellCorpse, noteShellFate, parityProbes, projWireAt } from '../parity.js';
+import { noteBindSplice, noteEchoYouth, noteShellCorpse, noteShellFate, parityProbes, projWireAt } from '../parity.js';
 import { snapToContact, localTrajProbe, noteTrajOutcome, keyframeReseat } from './trajProbe.js';
 export { keyframeReseat } from './trajProbe.js';
 import { histAt } from '../combat/fire.js';
@@ -393,6 +393,7 @@ function reanchorToEcho(deps: NetDeps, nm: NetCtx['nm'], lp: Projectile, a: Crea
       || !Number.isFinite(position.x + position.y + position.z + velocity.x + velocity.y + velocity.z)) {return;}
   // Age resolution lives in echoExactAge - the wire-age essay is there.
   const exactAge = echoExactAge(nm, lp, srvAge, srvT);
+  if (srvAge !== undefined && srvT !== undefined) {noteEchoYouth((exactAge - lp.age) * 1000);}
   // Birth-divergence probe: pre-reanchor vel vs echo vel is the velocity
   // mismatch the authority adopted (aim x speed + inherit composition);
   // the post-reanchor renderOffset length is how far the server birth
