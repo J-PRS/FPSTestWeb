@@ -466,7 +466,11 @@ export class PlayerModel {
     // drop while roster rigs were still mid-pipeline - their first
     // visible frames then compiled live in the player's opening seconds.
     if (gate) {this._veilHeld = true; pendingHeavy.n += 1;}
-    await this.loadInner();
+    // A rejecting load never reaches finishLoad and the sphere-gizmo
+    // fallback never disposes either - release here or pendingHeavy
+    // leaks and the veil hangs to its 20s wedged-loader cap.
+    try { await this.loadInner(); }
+    catch (e) { this.releaseVeil(); throw e; }
   }
 
   private async loadInner(): Promise<void> {
