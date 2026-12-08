@@ -285,6 +285,19 @@ function validateHeaderCounts(header: DemoFile['header'], frames: DemoFrame[], p
 }
 
 
+/** JSON trailer section with a named error: a raw JSON.parse throw reads
+ *  as an opaque syntax error, leaving "clip doesn't play, no idea why" -
+ *  the worst failure shape for shared clips. The name says which section
+ *  of which file format broke. */
+function readJsonSection<T>(r: Reader, len: number, name: string): T {
+  const text = new TextDecoder().decode(r.bytes(len));
+  try {
+    return JSON.parse(text) as T;
+  } catch (e) {
+    throw new Error(`Demo file corrupt: ${name} section is not valid JSON (${(e as Error).message.slice(0, 60)})`);
+  }
+}
+
 // v5 trailer: tagged optional sections after remoteFrames. Unknown tags
 // are skipped so newer sections don't break older readers of this file.
 function readTrailerSections(r: Reader): { hmap?: DemoHeightmap; token?: ResultToken; snapshots?: number[]; atmo?: DemoFile['atmo'] } {
@@ -298,8 +311,8 @@ function readTrailerSections(r: Reader): { hmap?: DemoHeightmap; token?: ResultT
     r.ensure(1 + 4, 'trailer section header');
     const tag = r.u8();
     const len = r.u32();
-    if (tag === SECTION_TOKEN) {token = JSON.parse(new TextDecoder().decode(r.bytes(len))) as ResultToken; continue;}
-    if (tag === SECTION_ATMO) {atmo = JSON.parse(new TextDecoder().decode(r.bytes(len))) as DemoFile['atmo']; continue;}
+    if (tag === SECTION_TOKEN) {token = readJsonSection<ResultToken>(r, len, 'TOKEN'); continue;}
+    if (tag === SECTION_ATMO) {atmo = readJsonSection<DemoFile['atmo']>(r, len, 'ATMO'); continue;}
     if (tag === SECTION_SNAP) {snapshots = readSnapSection(r, len); continue;}
     if (tag !== SECTION_HMAP) {r.skip(len); continue;}
     hmap = readHmapSection(r, len);
