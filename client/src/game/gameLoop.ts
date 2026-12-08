@@ -198,6 +198,8 @@ export interface LoopState {
   /** Frames rendered before the shader warmup fires - lets async content
    *  (interiors, rigs) land in the scene before compileAsync runs. */
   warmN: number;
+  /** veil hold token for the warm pipeline - see pendingWarm */
+  warmVeilHeld?: boolean;
   heavySeen?: boolean;
   warmed: boolean;
   /** Terrain materials compiled once after the real terrain lands (under
@@ -1188,7 +1190,7 @@ function renderFrame(deps: GameLoopDeps, st: LoopState, dt: number): void {
 export function createGameLoop(deps: GameLoopDeps): { start(): void; whenStable(): Promise<void>; renderFrame(dt: number): void; } {
   let lastTime = 0;
   let renderElapsed = 0;
-  const st: LoopState = { lastYaw: 0, lastPitch: 0, lowFpsFrames: 0, lowFpsAccum: 0, lastFpsDump: 0, gpuLevel: 0, cpuLevel: 0, cpuBound: false, headroomAccum: 0, autoPixel: false, fxCursor: 0, fxJobs: [], shadowAcc: 0, renderAcc: 0, autoCap: null, expOff: { shadows: false, clouds: false, lod: false, post: false }, expAt: 0, warmN: 0, warmed: false, veilStable: 0, veilFrames: 0, veilLive: false, veilLiveFrames: 0, veilFroze: false, bootWarmup: new BootWarmup() };
+  const st: LoopState = { lastYaw: 0, lastPitch: 0, lowFpsFrames: 0, lowFpsAccum: 0, lastFpsDump: 0, gpuLevel: 0, cpuLevel: 0, cpuBound: false, headroomAccum: 0, autoPixel: false, fxCursor: 0, fxJobs: [], shadowAcc: 0, renderAcc: 0, autoCap: null, expOff: { shadows: false, clouds: false, lod: false, post: false }, expAt: 0, warmN: 0, warmed: false, warmVeilHeld: false, veilStable: 0, veilFrames: 0, veilLive: false, veilLiveFrames: 0, veilFroze: false, bootWarmup: new BootWarmup() };
   installHiddenWarmPump(deps, st);
 
   // stats.js perf panels - FPS/MS/MB in a row along the bottom-right,

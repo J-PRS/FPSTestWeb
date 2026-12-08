@@ -23,6 +23,16 @@ const logger = new ChildLogger('BootWarmup');
  *  between two sync blocks isn't stability. */
 export const pendingHeavy = { n: 0 };
 
+/** The warm-compile pipeline is KNOWN-future work: it only enters
+ *  pendingHeavy once the compile actually starts, but the validation
+ *  storm it will run is certain from the first tick. Without this the
+ *  veil could drop in a quiet gap before the pipeline fired and the
+ *  +30-program validation bursts landed in the player's first seconds
+ *  (post-veil hitch telemetry: 614ms/525ms compile storms). Kept
+ *  separate from pendingHeavy because gameWarm's drain gate keys on
+ *  pendingHeavy hitting zero - folding this into it would deadlock. */
+export const pendingWarm = { n: 0 };
+
 /** cacheKey's first token is the shaderID (MeshStandardMaterial etc),
  *  its last the material's customProgramCacheKey - quarks/ribbon/trail
  *  families all set one, so the pair names the compiling family. */
@@ -91,7 +101,7 @@ export class BootWarmup {
    *  stable-and-quiescent window, not the calm before the next block. */
   private holdForPipeline(): boolean {
     const MAX_HEAVY_WAIT = 20;
-    if (pendingHeavy.n > 0 && this.elapsed < MAX_HEAVY_WAIT) {
+    if (pendingHeavy.n + pendingWarm.n > 0 && this.elapsed < MAX_HEAVY_WAIT) {
       // The instant pending clears the veil must NOT drop on a window
       // full of between-block frames - reset so release needs a fresh
       // stable window AFTER the tail work (setTimeout bakes, clone
@@ -170,7 +180,7 @@ export class BootWarmup {
       const armedAt = Date.now();
       const cap = (): void => {
         if (this.ready) {return;}
-        if (pendingHeavy.n > 0 && Date.now() - armedAt < 20_000) {
+        if (pendingHeavy.n + pendingWarm.n > 0 && Date.now() - armedAt < 20_000) {
           this.capTimer = setTimeout(cap, 2000);
           return;
         }

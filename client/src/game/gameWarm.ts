@@ -5,7 +5,7 @@
 // individual draws. Post-warmup stragglers (a remote's rig lands after
 // join) get the same pass debounced.
 import * as THREE from 'three';
-import { pendingHeavy, pinMaterials, renderValidation } from './bootWarmup.js';
+import { pendingHeavy, pendingWarm, pinMaterials, renderValidation } from './bootWarmup.js';
 import { PlayerModel } from '../entities/PlayerModel.js';
 import { warmRig } from '../entities/rigPool.js';
 import { warmGibPools } from '../entities/swarms.js';
@@ -61,6 +61,11 @@ function rewarmTick(deps: GameLoopDeps, st: LoopState): void {
 }
 
 function kickModelWarm(st: LoopState): void {
+  // Hold the veil for the WHOLE warm pipeline from tick one: the compile
+  // validation storm is certain-future work, and pendingHeavy only covers
+  // it once it starts - the veil could drop in a quiet gap before that
+  // and the first-hit fights paid +30-program compile bursts live.
+  if (!st.warmVeilHeld) {st.warmVeilHeld = true; pendingWarm.n += 1;}
   // Full-model warm: detached PlayerModels per class variant fill the
   // retarget/atlas/AO caches the clone shelf doesn't touch. Kick at
   // first tick (not after shader-warm ~18s) so pendingHeavy holds the
@@ -282,5 +287,6 @@ export function maybeWarmShaders(deps: GameLoopDeps, st: LoopState, force = fals
     st.warmProjs = undefined;
     pendingHeavy.n -= 1;
     performance.mark('load:shaderWarmDone');
+    if (st.warmVeilHeld) {st.warmVeilHeld = false; pendingWarm.n -= 1;}
   }).catch((): void => {});
 }
