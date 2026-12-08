@@ -407,12 +407,6 @@ export class RoomProjectiles {
     this.projs.set(id, rec);
     // Age accrues through the same projStep the tick uses, so the record
     // lands exactly on lagS - the echo's stamped age stays honest.
-    if (weaponType === 14) {
-      // Cannon age-gap probe: JP's dump shows srvAge running ~0.28s ahead
-      // of client shell age at bind, uniform, pure along-track. Decompose
-      // every cannon spawn's lag window against wall-clock truth.
-      logger.info('cannon-spawn', { ownerId, lagMs: Math.round(lagS * 1000), birthLagMs: Math.round(lagS * 1000) });
-    }
     if (lagS > 0) {
       rec.birthLagMs = lagS * 1000;
       if (!this.fastForwardShell(rec, lagS, g)) {
