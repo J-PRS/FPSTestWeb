@@ -88,8 +88,15 @@ export class DeployAdopter {
   adoptHopper(h: Hopper, owner?: DeployOwner): void {
     const brain = makeHopperState();
     h.brainDriven = true;
+    // Re-seat at the real plant site - the constructor seated at the
+    // throw position and the brain-edge seat only fires on hops.
+    h.seat();
     this.mkItem('hopper', h, owner, (dt): void => {
-      if (this.deps.lazyNetworkManager().isConnected()) {return;} // server owns the brain online
+      // The VISUAL update runs in both modes - gating it behind the
+      // offline check froze the swarm instances entirely online. Only
+      // the brain sim stands down connected (server authoritative).
+      const offline = !this.deps.lazyNetworkManager().isConnected();
+      if (!offline) { h.update(dt, this.host.foesFor(owner)); return; }
       const terrain = this.deps.lazyTerrain();
       const ownerPos = owner?.pos ?? this.deps.lazyPlayer().pos;
       const ownerDead = owner ? false : this.deps.lazyPlayer().isDead;
@@ -122,7 +129,10 @@ export class DeployAdopter {
         },
       }, dt);
       h.syncFromBrain(brain.air, brain.vx, brain.vy, brain.vz);
-      h.update(dt, undefined);
+      // Cosmetic head scan needs the foe list too - undefined froze
+      // headYaw/headPitch at 0 forever (the barrel never tracked even
+      // while bolts flew, found on the visual verification pass).
+      h.update(dt, this.host.foesFor(owner));
     });
   }
 

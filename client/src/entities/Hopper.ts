@@ -121,8 +121,11 @@ export class Hopper {
   }
 
   /** Terrain seating - visual port of turretBallistics.seat: tilt to the
-   *  ground normal, burrow the base rim, weld the foot wall. */
-  private seat(): void {
+   *  ground normal, burrow the base rim, weld the foot wall. Public: the
+   *  constructor seats at the pod's THROW position (mid-air spawn), so
+   *  adoption must re-seat at the real plant site - the initial plant
+   *  otherwise wears the throw-point tilt/burrow/foot forever. */
+  seat(): void {
     const n = this.terrain.getNormal(this.pos.x, this.pos.z);
     _v.set(0, 1, 0);
     this.rootQuat.setFromUnitVectors(_v, n);
