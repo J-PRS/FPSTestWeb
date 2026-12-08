@@ -308,7 +308,15 @@ this.metrics.tickErrors += 1;
     // overshoot every resync (the ball-rubberband storm). Sims catch up
     // in whole cells inside step(); the cap prevents a hiccup spiral.
     const elapsed = room.lastStepAt > 0 ? (now0 - room.lastStepAt) / 1000 : TICK_DT;
-    const dt = Math.min(Math.max(elapsed, TICK_DT), 1);
+    // Measured elapsed EXACTLY - no floor. The floor clamped the short
+    // half of every deadline-compensated pair up to TICK_DT while the
+    // long half counted fully: systematic over-aging proportional to tick
+    // jitter (~5-10% on Windows's coarse timer - the server shell aged
+    // faster than wall time, racing ahead of every client replica along
+    // its own arc: the unpainted-hit/phantom machine - hits credited
+    // 50-170ms before the painted shell arrived). Without the floor the
+    // jitter cancels exactly over every pair and aging tracks wall time.
+    const dt = Math.min(Math.max(elapsed, 0), 1);
     room.lastStepAt = now0;
     // Per-sim marks name the hot one -- 'sims' as a lump hid which of a
     // dozen systems grew when a tick went slow (bots vs moveSim vs
