@@ -8,6 +8,8 @@ import * as vm from './vmGhost.js';
 import { kickF } from './vmKick.js';
 import { VmEnvelopes } from './vmEnvelopes.js';
 import { VmBaked } from './vmBaked.js';
+import { mergeWeaponStatics } from './viewmodel/vmMerge.js';
+import { Logger } from '../core/Logger.js';
 import { GAME_ASPECT } from '../core/renderer.js';
 // Timing constants live with the envelopes - re-export so Player/fire.ts
 // keep importing them from the file they already know.
@@ -127,7 +129,22 @@ export class ViewModel {
     // amortized (~100ms chunks per weapon via yieldFrame) - safe past
     // the veil; gating it turned a background stream into a serial
     // TTS blocker (~4-5s). Keep the mark, skip pendingHeavy.
-    this.baked.load().finally((): void => { performance.mark('load:vmBakedDone'); }).catch((): void => {});
+    this.baked.load().finally((): void => {
+      performance.mark('load:vmBakedDone');
+      // P1 pilot: collapse each weapon's static decoration into per-material
+      // merged meshes - after bake adoption so adopted (already-merged) GLB
+      // structure is what gets walked, and procedural fallbacks merge too.
+      // Dedupe by group object: Implodisc aliases the Disc group.
+      const seen = new Set<THREE.Group>();
+      let saved = 0;
+      for (const g of this.weapons.values()) {
+        if (seen.has(g)) {continue;}
+        seen.add(g);
+        try { saved += mergeWeaponStatics(g); } catch { /* a weapon that can't merge stays loose */ }
+      }
+      performance.mark('load:vmMergeDone');
+      Logger.info(`[vmmerge] static-part merge saved ~${saved} vm meshes`);
+    }).catch((): void => {});
 
     const hf = buildHandAndFlash(this.group);
     this.fistGroup = hf.fistGroup;

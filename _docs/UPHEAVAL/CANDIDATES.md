@@ -384,7 +384,7 @@ ew Ball(...).
   rather than be unified.
 
 ### P1 - Razor frame: object-count collapse + GPU diet (performance upheaval)
-- **Status**: AUDITED 2026-12-08, pilot selected (vm merge), targets set by JP directive.
+- **Status**: PILOT LANDED 2026-12-08 - vm static-part merge recursive per-pivot, bolt 46->17 meshes, animated parts pinned surviving, mark load:vmMergeDone verified in live boot. Generalization step open: remote-presentation accessory merge + GPU post-chain diet.
 - **Acceptance bar (JP 2026-12-08)**: heavy combat ≤3ms CPU + ≤1.5ms GPU at
   1600x900 on the dev box (i7-13700KF/3070 Ti) = ~80% headroom; potato
   (4x weaker CPU, ~10x weaker GPU + 0.5x resScale ladder) then lands inside
