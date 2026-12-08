@@ -29,6 +29,7 @@ import { DeployLoiter } from '../entities/DeployLoiter.js';
 import { DeploySpider } from '../entities/DeploySpider.js';
 import { DeployJammer } from '../entities/DeployJammer.js';
 import { DeployMotion } from '../entities/DeployMotion.js';
+import { Hopper } from '../entities/Hopper.js';
 import type { Terrain } from '../world/terrain.js';
 import { Projectile, type SweepObstacle } from '../projectiles/Projectile.js';
 import { Explosion } from '../effects/explosion.js';
@@ -104,7 +105,7 @@ interface Pod {
 
 type PodBody = DeployTurret | DeployMortar | DeployCg | DeployStation
   | DeployDrone | DeployShield | DeployBeacon | DeployTether | DeployWatersphere | DeployPad | DeployLoiter | DeploySpider
-  | DeployJammer | DeployMotion;
+  | DeployJammer | DeployMotion | Hopper;
 
 /** Seated-kinds registry - one entry per bolted-down kit: ctor + the
  *  adopter slot it lands in. A new kind writes ONE row here instead of
@@ -128,6 +129,7 @@ const SEATED: Partial<Record<DeployKind, {
   spider:      { make: (s, t, p) => new DeploySpider(s, t, p),      adopt: (a, b, o) => a.adoptSpider(b as DeploySpider, o) },
   jammer:      { make: (s, t, p) => new DeployJammer(s, t, p),      adopt: (a, b, o) => a.adoptJammer(b as DeployJammer, o) },
   motion:      { make: (s, t, p) => new DeployMotion(s, t, p),      adopt: (a, b, o) => a.adoptMotion(b as DeployMotion, o) },
+  hopper:      { make: (s, t, p) => new Hopper(s, t, p),            adopt: (a, b, o) => a.adoptHopper(b as Hopper, o) },
 };
 
 export interface Item {
@@ -156,6 +158,9 @@ export interface Item {
   boing?: () => void;
   /** Munition committed its dive - swoop visual (loiterDive / offline). */
   dive?: (pos: { x: number; y: number; z: number }, vel: { x: number; y: number; z: number }) => void;
+  /** Hopper hop/land wire events - ballistic arc adoption / seat correction. */
+  hop?: (pos: { x: number; y: number; z: number }, vel: { x: number; y: number; z: number }) => void;
+  land?: (pos: { x: number; y: number; z: number }) => void;
   /** The live emitter - lets the aim solve tilt its sky shaft. */
   beacon?: DeployBeacon;
   /** Base-asset lifecycle - deployDown deploys the wreck state (dims
@@ -692,6 +697,9 @@ export class Deployables {
   remoteTurretShot(id: number, targetId: string): void { this.remotes.turretShot(id, targetId); }
   remoteSentryShot(id: number, owner: string, x: number, y: number, z: number): void { this.remotes.sentryShot(id, owner, x, y, z); }
   remoteMortarShot(id: number, owner: string, vx: number, vy: number, vz: number): void { this.remotes.mortarShot(id, owner, vx, vy, vz); }
+  hopperHop(id: number, pos: { x: number; y: number; z: number }, vel: { x: number; y: number; z: number }): void { this.remotes.hopperHop(id, pos, vel); }
+  hopperLand(id: number, pos: { x: number; y: number; z: number }): void { this.remotes.hopperLand(id, pos); }
+  hopperShot(id: number, owner: string, vx: number, vy: number, vz: number): void { this.remotes.hopperShot(id, owner, vx, vy, vz); }
   remoteMineBoom(id: number, pos: { x: number; y: number; z: number }): void { this.remotes.mineBoom(id, pos); }
   padBoing(id: number, pos: { x: number; y: number; z: number }, n: { x: number; y: number; z: number }): void { this.remotes.padBoing(id, pos, n); }
   loiterDive(id: number, pos: { x: number; y: number; z: number }, vel: { x: number; y: number; z: number }): void { this.remotes.loiterDive(id, pos, vel); }

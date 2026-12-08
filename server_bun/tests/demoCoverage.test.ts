@@ -24,7 +24,7 @@ const RECORDED: Record<string, string> = {
   crawlSpawn: 'creatures', crawlEvt: 'creatures', crawlDie: 'creatures', crawlRoster: 'creatures',
   deploySpawn: 'deployables', deployGone: 'deployables', deployDown: 'deployables',
   deployUp: 'deployables', deployHp: 'deployables',
-  turretShot: 'deployables', sentryShot: 'deployables', mineBoom: 'deployables', mortarShot: 'deployables',
+  turretShot: 'deployables', sentryShot: 'deployables', mineBoom: 'deployables', mortarShot: 'deployables', hopperShot: 'deployables',
   flagUpdate: 'flags',
   // Signed match receipt - the demo trailer owns it (DemoRecorder.matchToken
   // → demoWriter/demoReader), so leaderboard submissions can pair clip+token.
@@ -76,6 +76,12 @@ const EXEMPT: Record<string, string> = {
   knockback: 'impulse echo - remote frames carry the result',
   padBoing: 'launch FX relay - remote frames carry the resulting velocity',
   loiterDive: 'dive FX relay - the blast arrives through the mineBoom funnel',
+  // Hopper movement relays: the demo schema has no deploy-position lane -
+  // a moving deployable replays parked at its plant spot until the schema
+  // grows one. Same accepted-divergence class as projStick/loiterDive.
+  hopperHop: 'position relay - demo schema has no deploy-move lane, replay divergence accepted',
+  hopperLand: 'position relay - demo schema has no deploy-move lane, replay divergence accepted',
+
   projRide: 'cosmetic pairing relay - destroy events carry the contact pos',
   spearCollect: 'collect FX relay - the charge lands through yourAmmo, the corpse fade is cosmetic',
   srvPing: 'liveness',

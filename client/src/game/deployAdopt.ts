@@ -17,6 +17,8 @@ import type { DeployPad } from '../entities/DeployPad.js';
 import type { DeployLoiter } from '../entities/DeployLoiter.js';
 import type { DeploySpider } from '../entities/DeploySpider.js';
 import type { DeployJammer } from '../entities/DeployJammer.js';
+import type { Hopper } from '../entities/Hopper.js';
+import { tickHopperBrain, makeHopperState } from '../../../shared/hopperBrain.js';
 import type { DeployMotion } from '../entities/DeployMotion.js';
 import type { DeployMortar } from '../entities/DeployMortar.js';
 import type { DeployCg } from '../entities/DeployCg.js';
@@ -75,6 +77,49 @@ export class DeployAdopter {
     item.hurt = (dmg): void => { hurt(dmg); if (body.dead) {this.host.killItem(item);} };
     this.items.push(item);
     return item;
+  }
+
+  /** Hopper - the Turretter brain ported onto a deployable, driven by the
+   *  SHARED brain file (same logic the server tick runs). Offline the
+   *  local brain owns everything: hops, seating, bolt fire (real
+   *  projectiles, same funnel as the mortar). Connected the brain stands
+   *  down - the server is authoritative and wire events drive the visual,
+   *  exactly like a remote replica. */
+  adoptHopper(h: Hopper, owner?: DeployOwner): void {
+    const brain = makeHopperState();
+    h.brainDriven = true;
+    this.mkItem('hopper', h, owner, (dt): void => {
+      if (this.deps.lazyNetworkManager().isConnected()) {return;} // server owns the brain online
+      const terrain = this.deps.lazyTerrain();
+      const ownerPos = owner?.pos ?? this.deps.lazyPlayer().pos;
+      const ownerDead = owner ? false : this.deps.lazyPlayer().isDead;
+      tickHopperBrain(h.pos, brain, {
+        groundAt: (x, z) => terrain.getHeight(x, z),
+        owner: () => ownerDead ? null : { x: ownerPos.x, y: ownerPos.y, z: ownerPos.z, vx: 0, vy: 0, vz: 0 },
+        foes: () => this.host.foesFor(owner)
+          .filter((f): boolean => f.alive)
+          .map((f): { pos: { x: number; y: number; z: number }; vel: { x: number; y: number; z: number } } => ({
+            pos: { x: f.pos.x, y: f.pos.y, z: f.pos.z },
+            vel: { x: f.vel.x, y: f.vel.y, z: f.vel.z },
+          })),
+        onHop: (): void => { /* visual reads off brain state - no wire offline */ },
+        onLand: (): void => { /* syncFromBrain re-seats on the air->planted edge */ },
+        onFire: (vel): void => {
+          const p = new Projectile(this.deps.scene, h.muzzle(new THREE.Vector3()), new THREE.Vector3(vel.x, vel.y, vel.z).normalize(), _zeroVel, MORTAR_CONFIG);
+          p.vel.set(vel.x, vel.y, vel.z); // exact solved arc
+          p.shooterId = owner?.id ?? null;
+          p.shooterTeam = owner?.team ?? null;
+          if (owner) { // a bot-owned bolt can hit the local player; your own can't
+            p.sweepLocal = (): THREE.Vector3 | null => { const pl = this.deps.lazyPlayer(); return pl.isDead ? null : pl.pos; };
+            p.localClass = (): string | undefined => this.deps.lazyPlayer().appliedClass;
+          }
+          this.deps.world.projectiles.push(p);
+          sfx.shotAt(h.pos, WeaponType.Mortar);
+        },
+      }, dt);
+      h.syncFromBrain(brain.air, brain.vx, brain.vy, brain.vz);
+      h.update(dt, undefined);
+    });
   }
 
   adoptTurret(t: DeployTurret, owner?: DeployOwner): void {

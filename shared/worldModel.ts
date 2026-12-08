@@ -239,6 +239,26 @@ export const WORLD_MODEL: Record<string, WorldKindDecl> = {
         { name: 'vy', wire: 'num', channel: 'sim' },
         { name: 'vz', wire: 'num', channel: 'sim' },
       ],
+      // Hopper hops: launch state rides the wire - clients integrate the
+      // identical ballistic arc (same heightfield + gravity both sides);
+      // hopperLand heals drift with the server's truth.
+      hopperHop: [
+        { name: 'owner', wire: 'str', channel: 'edge' },
+        { name: 'pos', wire: 'vec3', channel: 'sim' },
+        { name: 'vel', wire: 'vec3', channel: 'sim' },
+      ],
+      hopperLand: [
+        { name: 'owner', wire: 'str', channel: 'edge' },
+        { name: 'pos', wire: 'vec3', channel: 'sim' },
+      ],
+      // Hopper bolt: same replica pattern as mortarShot - the solved
+      // velocity rides the wire, damage arrives server-side.
+      hopperShot: [
+        { name: 'owner', wire: 'str', channel: 'edge' },
+        { name: 'vx', wire: 'num', channel: 'sim' },
+        { name: 'vy', wire: 'num', channel: 'sim' },
+        { name: 'vz', wire: 'num', channel: 'sim' },
+      ],
       sensorPing: [
         { name: 'team', wire: 'str', channel: 'edge', absent: null },
         { name: 'targets', wire: 'arr', channel: 'edge' },

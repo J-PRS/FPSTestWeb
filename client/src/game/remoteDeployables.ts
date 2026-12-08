@@ -19,6 +19,7 @@ import { DeployLoiter } from '../entities/DeployLoiter.js';
 import { DeploySpider } from '../entities/DeploySpider.js';
 import { DeployJammer } from '../entities/DeployJammer.js';
 import { DeployMotion } from '../entities/DeployMotion.js';
+import { Hopper } from '../entities/Hopper.js';
 import { Explosion } from '../effects/explosion.js';
 import { LightningBeam } from '../effects/lightningBeam.js';
 import { screenShake } from '../effects/screenShake.js';
@@ -112,6 +113,7 @@ const REMOTE_SPEC: Partial<Record<DeployKind, {
   spider:      { make: (s, t, p) => new DeploySpider(s, t, p),      scans: true },
   jammer:      { make: (s, t, p) => new DeployJammer(s, t, p) },
   motion:      { make: (s, t, p) => new DeployMotion(s, t, p) },
+  hopper:      { make: (s, t, p) => new Hopper(s, t, p),            scans: true },
 };
 
 export class RemoteDeployables {
@@ -218,6 +220,8 @@ export class RemoteDeployables {
       v: b, owner, flash: typeof bFlash === 'function' ? (bFlash as () => void).bind(b) : undefined,
       boing: typeof (b as unknown as { boing?: unknown }).boing === 'function' ? ((b as unknown as { boing: () => void }).boing).bind(b) : undefined,
       dive: typeof (b as unknown as { dive?: unknown }).dive === 'function' ? ((b as unknown as { dive: (p: { x: number; y: number; z: number }, v: { x: number; y: number; z: number }) => void }).dive).bind(b) : undefined,
+      hop: typeof (b as unknown as { hopFrom?: unknown }).hopFrom === 'function' ? ((b as unknown as { hopFrom: (p: { x: number; y: number; z: number }, v: { x: number; y: number; z: number }) => void }).hopFrom).bind(b) : undefined,
+      land: typeof (b as unknown as { landAt?: unknown }).landAt === 'function' ? ((b as unknown as { landAt: (p: { x: number; y: number; z: number }) => void }).landAt).bind(b) : undefined,
     };
   }
 
@@ -677,6 +681,35 @@ export class RemoteDeployables {
    *  the body via deployGone. */
   loiterDive(id: number, pos: { x: number; y: number; z: number }, vel: { x: number; y: number; z: number }): void {
     this.byId.get(id)?.dive?.(pos, vel);
+  }
+
+  /** Hopper launched a hop - the replica flies the same ballistic arc the
+   *  server integrates (same heightfield + gravity); hopperLand heals drift. */
+  hopperHop(id: number, pos: { x: number; y: number; z: number }, vel: { x: number; y: number; z: number }): void {
+    this.byId.get(id)?.hop?.(pos, vel);
+  }
+
+  hopperLand(id: number, pos: { x: number; y: number; z: number }): void {
+    this.byId.get(id)?.land?.(pos);
+  }
+
+  /** Hopper fired - the wire carries the solved bolt velocity; spawn a
+   *  replica on the identical arc. Damage arrives server-side. */
+  hopperShot(id: number, owner: string, vx: number, vy: number, vz: number): void {
+    const item = this.byId.get(id);
+    if (!item) {return;}
+    const hopperBody = item.v instanceof Hopper ? item.v : null;
+    const muzzle = hopperBody
+      ? hopperBody.muzzle(new THREE.Vector3())
+      : item.pos.clone().add(new THREE.Vector3(0, DEPLOY_ITEMS.hopper.bodyH, 0));
+    const p = new Projectile(this.deps.scene,
+      muzzle,
+      new THREE.Vector3(vx, vy, vz).normalize(), new THREE.Vector3(), MORTAR_CONFIG);
+    p.vel.set(vx, vy, vz);
+    p.isRemote = true;
+    p.shooterId = owner;
+    this.deps.world.projectiles.push(p);
+    sfx.shotAt(item.pos, WeaponType.Mortar);
   }
 
   /** Server tripped a mine - paint the blast at the reported position.

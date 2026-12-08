@@ -66,6 +66,20 @@ export function wireDeployables(ctx: NetCtx): void {
     if (!Number.isFinite(pos.x + pos.y + pos.z + vel.x + vel.y + vel.z)) {deps.logger.warn(`loiterDive #${id} dropped: non-finite payload`); return;}
     mgr().loiterDive(id, pos, vel);
   };
+  networkManager.onHopperHop = (id, pos, vel): void => {
+    if (!Number.isFinite(pos.x + pos.y + pos.z + vel.x + vel.y + vel.z)) {deps.logger.warn(`hopperHop #${id} dropped: non-finite payload`); return;}
+    mgr().hopperHop(id, pos, vel);
+  };
+  networkManager.onHopperLand = (id, pos): void => {
+    if (!Number.isFinite(pos.x + pos.y + pos.z)) {deps.logger.warn(`hopperLand #${id} dropped: non-finite position`); return;}
+    mgr().hopperLand(id, pos);
+  };
+  networkManager.onHopperShot = (id, owner, vx, vy, vz): void => {
+    if (!Number.isFinite(vx + vy + vz)) {deps.logger.warn(`hopperShot #${id} dropped: non-finite velocity`); return;}
+    mgr().hopperShot(id, owner, vx, vy, vz);
+    const at = mgr().remoteReplicas().get(id)?.pos;
+    if (at) {deps.lazyDemoManager?.()?.recordDeployShot(id, at);}
+  };
   networkManager.onDeployHp = (id, hp, armor, src): void => {
     if (!Number.isFinite(hp + (armor ?? 0))) {return;}
     mgr().applyDeployHp(id, hp, armor);

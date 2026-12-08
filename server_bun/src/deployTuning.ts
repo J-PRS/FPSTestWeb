@@ -20,3 +20,13 @@ export const DRONE_HOVER_UP = DEPLOY_ITEMS.drone.hoverUp!;
 export const STATION_RANGE = DEPLOY_ITEMS.station.range!;
 export const STATION_HP_RATE = DEPLOY_ITEMS.station.healRate!;
 export const STATION_HEAL_CD = DEPLOY_ITEMS.station.fireInterval!;
+export const HOPPER_RANGE = DEPLOY_ITEMS.hopper.range!;
+export const HOPPER_FIRE_INTERVAL = DEPLOY_ITEMS.hopper.fireInterval!;
+export const HOPPER_DAMAGE = DEPLOY_ITEMS.hopper.damage!;
+export const HOPPER_BLAST_RADIUS = DEPLOY_ITEMS.hopper.blastRadius!;
+export const HOPPER_KNOCKBACK = DEPLOY_ITEMS.hopper.knockback!;
+export const HOPPER_BOLT_SPEED = DEPLOY_ITEMS.hopper.projSpeed!;
+export const HOPPER_RELAUNCH = DEPLOY_ITEMS.hopper.relaunchRange!;
+export const HOPPER_MIN_DWELL = DEPLOY_ITEMS.hopper.minDwell!;
+export const HOPPER_HOP_T = DEPLOY_ITEMS.hopper.hopT!;
+

@@ -472,6 +472,9 @@ export type ServerMessage =
   // arrives through the normal sim channel. nx/ny/nz = launch dir.
   | { type: 'padBoing'; id: number; pos: Vec3; nx: number; ny: number; nz: number }
   | { type: 'loiterDive'; id: number; pos: Vec3; vx: number; vy: number; vz: number }
+  | { type: 'hopperHop'; id: number; owner: string; pos: Vec3; vel: Vec3 }
+  | { type: 'hopperLand'; id: number; owner: string; pos: Vec3 }
+  | { type: 'hopperShot'; id: number; owner: string; vx: number; vy: number; vz: number }
   // Hard landing measured on the movement shadow - the owner already
   // played their predicted thud/dust; this is for everyone else in
   // earshot (remote bodies get no landing edges otherwise).

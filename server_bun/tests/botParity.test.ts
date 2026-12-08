@@ -42,7 +42,7 @@ for (const alts of Object.values(WILDCARD_SLOTS)) {for (const w of alts) {botWea
 for (const alts of BOT_ALT_SLOTS) {for (const list of Object.values(alts)) {for (const w of list) {botWeapons.add(w);}}}
 
 // Deploy kinds the brain's deployKind() table can emit + deployForce A/B.
-const BOT_DEPLOY_KINDS = new Set(['turret', 'mortar', 'cgturret', 'loiter', 'spider', 'jammer', 'motion', 'mine', 'drone', 'station', 'beacon', 'tether', 'pad', 'watersphere', 'shield']);
+const BOT_DEPLOY_KINDS = new Set(['turret', 'mortar', 'cgturret', 'loiter', 'spider', 'jammer', 'motion', 'mine', 'drone', 'station', 'beacon', 'tether', 'pad', 'watersphere', 'shield', 'hopper']);
 
 // Skills both rosters assign (per-class pools in botRoster/TeamBots).
 const BOT_SKILLS = new Set(['blink', 'dash', 'slam', 'warp', 'bounce', 'cloak', 'shield', 'medkit']);
@@ -63,12 +63,12 @@ const gaps = (human: readonly (string | number)[], bot: Set<unknown>, _table: un
 describe('bot inventory parity', () => {
   it('weapons: bots can roll every human primary + belt item', () => {
     const missing = gaps(equippable, botWeapons, WEAPONS as never, KNOWN_GAPS.weapons);
-    if (missing.length) {console.log('human-only weapons:', missing.join(', '));}
+    if (missing.length > 0) {console.log('human-only weapons:', missing.join(', '));}
     expect(missing).toEqual([]);
   });
   it('deployables: bot deploy kinds cover the human pack menu', () => {
     const missing = DEPLOY_KINDS.filter((k): boolean => !BOT_DEPLOY_KINDS.has(k) && !KNOWN_GAPS.deployKinds.includes(k));
-    if (missing.length) {console.log('human-only deploy kinds:', missing.join(', '));}
+    if (missing.length > 0) {console.log('human-only deploy kinds:', missing.join(', '));}
     expect(missing).toEqual([]);
   });
   it('perks: wildcard bots roll every human perk', () => {

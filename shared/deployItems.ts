@@ -9,7 +9,7 @@
 import { WeaponType } from './weaponTable.ts';
 import { WEAPONS } from './weaponRows.ts';
 
-export type DeployKind = 'turret' | 'mortar' | 'cgturret' | 'mine' | 'station' | 'drone' | 'shield' | 'nugget' | 'beacon' | 'watersphere' | 'tether' | 'pad' | 'loiter' | 'spider' | 'jammer' | 'motion'
+export type DeployKind = 'turret' | 'mortar' | 'cgturret' | 'mine' | 'station' | 'drone' | 'shield' | 'nugget' | 'beacon' | 'watersphere' | 'tether' | 'pad' | 'loiter' | 'spider' | 'jammer' | 'motion' | 'hopper'
   // Authored-only base assets - cap 0 means a player can never plant one;
   // they exist only via the map spec `deploys` block.
   | 'generator' | 'sensor' | 'baseturret';
@@ -79,6 +79,12 @@ export interface DeployItemDef {
   minRange?: number;
   /** Launch speed m/s along the surface normal (pad). */
   launchSpeed?: number;
+  /** Owner-distance beyond which a hopper ballistic-hops to catch up (hopper). */
+  relaunchRange?: number;
+  /** Seconds a hopper must sit planted between hops - the anti-ping-pong floor (hopper). */
+  minDwell?: number;
+  /** Fixed flight time of the hopper's solved hop arc (hopper). */
+  hopT?: number;
 }
 
 export const DEPLOY_ITEMS: Record<DeployKind, DeployItemDef> = {
@@ -93,6 +99,14 @@ export const DEPLOY_ITEMS: Record<DeployKind, DeployItemDef> = {
   // Server pays damage as coarse pulses on the turretShot wire (~3 bolts
   // per pulse); the client paints/fires real 250 m/s bolts either way.
   cgturret: { label: 'Turret - Chaingun', cap: 2, hp: 50,  ttlS: 150, cost: 5, range: 36, fireInterval: 0.6, damage: WEAPONS[WeaponType.Chaingun]!.directDamage * 3, armS: 0.8, bodyR: 0.8, bodyH: 1.5 },
+  // Hopper - the Turretter's brain ported to a friendly deployable: a
+  // planted mortar-creature that lobs solved bolts at enemies in range,
+  // and ballistic-hops after its owner when outrun. Numbers ported
+  // verbatim from the creature (config.ts TURRET_*): fire range 65,
+  // relaunch beyond 75, 3s dwell floor, 1.6s hop flight, 60 m/s bolts.
+  // Planted it takes half damage, mid-hop triple - the airshot window
+  // carries over with the package.
+  hopper:  { label: 'Hopper', cap: 1, hp: 100, ttlS: 180, cost: 5, range: 65, fireInterval: 1.6, damage: 12, blastRadius: 5, knockback: 8, projSpeed: 60, relaunchRange: 75, minDwell: 3, hopT: 1.6, armS: 0.8, bodyR: 1.2, bodyH: 1.8 },
   mine:    { label: 'Mine',    cap: 6, hp: 20,  ttlS: 120, cost: 2, armS: 1, triggerDist: 3.2, blastRadius: 6, blastDamage: 22, knockback: 12, bodyR: 0.5, bodyH: 0.35 },
   station: { label: 'Healing Pad', cap: 1, hp: 80,  ttlS: 240, cost: 2, range: 9, fireInterval: 0.5, healRate: 0.09, bodyR: 1.4, bodyH: 1.1 },
   drone:   { label: 'Drone',   cap: 2, hp: 40,  ttlS: 90,  cost: 2, range: 35, fireInterval: 1.6, damage: 9, hoverUp: 2.5, bodyR: 0.7, bodyH: 0.6 },

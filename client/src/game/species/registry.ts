@@ -46,6 +46,7 @@ export const SWARM_SPECS: Record<string, SwarmSpec> = {
   buzzard:   { parts: buzzardParts,   capacity: 64, max: 6,  spawn: (s, t, p): Buzzard => new Buzzard(s, t, p) },
   turretter: { parts: turretterParts, capacity: 64, bake: true, // gunmetal - same pipeline as viewmodel weapons
                spawn: (s, t, p): Turretter => new Turretter(s, t, p) },
+  hopper:    { parts: turretterParts, capacity: 32, bake: true }, // the deployable wears the turretter's parts verbatim
   ball:      { parts: ballParts,      capacity: 512 },
   tumbleweed:{ parts: weedParts,      capacity: 64, max: 10,  spawn: (s, t, p): Tumbleweed => new Tumbleweed(s, t, p) },
 };

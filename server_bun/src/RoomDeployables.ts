@@ -13,7 +13,7 @@ import { logger } from './logger.ts';
 import { weaponStats } from './weaponStats.ts';
 import { aoeDamage } from '../../shared/combat.ts';
 import { REPAIR_RANGE, REPAIR_HEAL_PER_TICK, REPAIR_MIN_TICK_S, REPAIR_ARMOR_MULT, WeaponType } from '../../shared/weapons.ts';
-import { tickCg, tickDrone, tickJammer, tickLoiter, tickMine, tickMortar, tickMotion, tickPad, tickSensor, tickSentry, tickSpider, tickStation, tickTurret, tickWatersphere, losClear } from './deployTicks.ts';
+import { tickCg, tickDrone, tickHopper, tickJammer, tickLoiter, tickMine, tickMortar, tickMotion, tickPad, tickSensor, tickSentry, tickSpider, tickStation, tickTurret, tickWatersphere, losClear } from './deployTicks.ts';
 
 import { DEPLOY_KINDS, DEPLOY_MAX, DEPLOY_HP, type DeployKind } from '../../shared/deployables.ts';
 import { DEPLOY_ITEMS, deploySolid, type WaterDome } from '../../shared/deployItems.ts';
@@ -41,6 +41,7 @@ const TICK_SPEC: Record<string, { tick: (room: RoomDeployables, d: Deployed, dt:
   spider:      { tick: (r, d, dt) => tickSpider(r, d, dt),      standsDown: true },
   jammer:      { tick: (r, d, dt) => tickJammer(r, d, dt) },
   motion:      { tick: (r, d, dt) => tickMotion(r, d, dt) },
+  hopper:      { tick: (r, d, dt) => tickHopper(r, d, dt),      standsDown: true },
 };
 
 export type { DeployKind } from '../../shared/deployables.ts';
@@ -84,6 +85,11 @@ export interface Deployed {
    *  ring so the wire replica orbits too). */
   orbitA?: number;
   orbitC?: { x: number; z: number };
+  /** Hopper two-state brain (ported from the Turretter creature): air =
+   *  ballistic hop in flight - inert, no steering, takes triple damage;
+   *  planted otherwise. dwell counts seconds since landing - the
+   *  anti-ping-pong floor gates the next hop. */
+  hop?: { air: boolean; vx: number; vy: number; vz: number; dwell: number };
 }
 
 // A downed base asset comes back on its own after this - a repair tech
@@ -571,6 +577,20 @@ export class RoomDeployables {
     this.refreshSolids();
   }
 
+  /** Friendly fire: no teammate's blast damages our gear - and your
+   *  OWN blast exempts your OWN gear too (a mortaring engie shouldn't
+   *  raze his stand; player self-splash staying legal is a body rule,
+   *  not a gear rule). Base assets resolve the shooter's team from
+   *  the virtual base:<team> owner id. */
+  private blastExempt(d: Deployed, shooterId: string): boolean {
+    if (shooterId === d.owner) {return true;}
+    const deployTeam = this.teamOf(d);
+    const shooterTeam = shooterId.startsWith('base:')
+      ? shooterId.slice(5)
+      : this.room.players.getPlayer(shooterId)?.team;
+    return deployTeam !== undefined && shooterTeam !== undefined && deployTeam === shooterTeam;
+  }
+
   /** AOE blast sweep - every deployable inside the radius eats scaled
    *  splash (same falloff curve as players). Own gear is exempt: your
    *  own blast can't raze your own stand. */
@@ -585,23 +605,15 @@ export class RoomDeployables {
       const dx = d.pos.x - center.x, dy = d.pos.y - center.y, dz = d.pos.z - center.z;
       const dist = (dx * dx + dy * dy + dz * dz) ** 0.5;
       if (dist > radius) {continue;}
-      // Friendly fire: no teammate's blast damages our gear - and your
-      // OWN blast exempts your OWN gear too (a mortaring engie shouldn't
-      // raze his stand; player self-splash staying legal is a body rule,
-      // not a gear rule). Base assets resolve the shooter's team from
-      // the virtual base:<team> owner id.
-      if (shooterId === d.owner) {continue;}
-      const deployTeam = this.teamOf(d);
-      const shooterTeam = shooterId.startsWith('base:')
-        ? shooterId.slice(5)
-        : this.room.players.getPlayer(shooterId)?.team;
-      if (deployTeam !== undefined && shooterTeam !== undefined && deployTeam === shooterTeam) {
-        continue;
-      }
+      if (this.blastExempt(d, shooterId)) {continue;}
       // Contact hit - the blast center landed inside the item's body
       // radius (a sticky glued ON the turret): pays the direct line, no
       // falloff. Outside it, splash does its normal aoe scale.
-      const dmg = deployBlastDmg(d, damage, aoe, dist, radius, scales) * mult;
+      // Hopper damage model ported verbatim: planted = armored (half),
+      // mid-hop = the airshot window (triple).
+      let hopMult = 1;
+      if (d.kind === 'hopper') {hopMult = d.hop?.air ? 3 : 0.5;}
+      const dmg = deployBlastDmg(d, damage, aoe, dist, radius, scales) * mult * hopMult;
       if (!Number.isFinite(dmg) || dmg <= 0) {continue;}
       logger.debug('Deploy hit', { kind: d.kind, dist: Number(dist.toFixed(1)), dmg, hp: d.hp, by: shooterId });
       this.hurt(d, dmg, shooterId);

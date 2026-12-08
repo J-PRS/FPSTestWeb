@@ -6,6 +6,7 @@ _build.bat
 _run.bat
 _shrinkpack.mjs
 assets
+copymaps.mjs
 dist-manifest.json
 eslint.config.js
 gunlab.html
@@ -24,10 +25,12 @@ src
 stryker.conf.mjs
 stryker.config.mjs
 stryker.remoteinterp.conf.mjs
+templatedump.html
 tools
 tsconfig.json
 ttslab.html
 vite.config.js
 vitest.config.ts
 vmdump.html
+weapondump.html
 wrangler.jsonc

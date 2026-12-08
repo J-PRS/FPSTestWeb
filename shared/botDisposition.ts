@@ -392,22 +392,29 @@ export function pickDest(b: BotBrain, dt: number, ctx: BrainCtx, pos: BotVec, fe
    *  "nobody visible at all" (a busy room never goes fully quiet, which
    *  starved the sense). */
 // Station first when hurting; otherwise weighted by temperament roll.
+// shortcut: the 'mine' slot is unreachable (motion at the same 0.92
+// threshold eats it) - preserved verbatim, needs a design call to revive.
+const DEPLOY_TABLE: Array<[number, string]> = [
+  [0.42, 'turret'],
+  [0.56, 'mortar'], // stand artillery - shells the approach lanes
+  [0.72, 'cgturret'], // suppression spray on the open ground
+  [0.78, 'loiter'], // the circling dart - hunts the lane, not just the stand
+  [0.83, 'spider'], // the ground scuttler - cheap chase, air is the counter
+  [0.87, 'jammer'], // bubble hides its side from the pulse mast
+  [0.92, 'motion'], // ring sensor - reads movement through cloak
+  [0.94, 'beacon'],
+  [0.96, 'tether'],
+  [0.97, 'pad'],
+  [0.98, 'watersphere'],
+  [0.99, 'shield'],
+  [0.995, 'drone'],
+];
 function deployKind(roll: number, healthFrac: number): string {
   if (healthFrac < 0.4) {return 'station';}
-  if (roll < 0.42) {return 'turret';}
-  if (roll < 0.56) {return 'mortar';} // stand artillery - shells the approach lanes
-  if (roll < 0.72) {return 'cgturret';} // suppression spray on the open ground
-  if (roll < 0.78) {return 'loiter';} // the circling dart - hunts the lane, not just the stand
-  if (roll < 0.83) {return 'spider';} // the ground scuttler - cheap chase, air is the counter
-  if (roll < 0.87) {return 'jammer';} // bubble hides its side from the pulse mast
-  if (roll < 0.92) {return 'motion';} // ring sensor - reads movement through cloak
-  if (roll < 0.92) {return 'mine';}
-  if (roll < 0.94) {return 'beacon';}
-  if (roll < 0.96) {return 'tether';}
-  if (roll < 0.97) {return 'pad';}
-  if (roll < 0.98) {return 'watersphere';}
-  if (roll < 0.99) {return 'shield';}
-  return 'drone';
+  for (const [cap, kind] of DEPLOY_TABLE) {
+    if (roll < cap) {return kind;}
+  }
+  return 'hopper'; // the walking stand-mate - follows the builder, fights what threatens it
 }
 
 export function pickDeploy(b: BotBrain, dt: number, ctx: BrainCtx, pos: BotVec, fearing: boolean): BrainOut['deploy'] {

@@ -554,6 +554,9 @@ this.handlerThrows += 1;
     mineBoom: (data): void | undefined => this.h.onMineBoom?.(data.id, data.pos),
     padBoing: (data): void | undefined => this.h.onPadBoing?.(data.id, data.pos, { x: data.nx, y: data.ny, z: data.nz }),
     loiterDive: (data): void | undefined => this.h.onLoiterDive?.(data.id, data.pos, { x: data.vx, y: data.vy, z: data.vz }),
+    hopperHop: (data): void | undefined => this.h.onHopperHop?.(data.id, data.pos, data.vel),
+    hopperLand: (data): void | undefined => this.h.onHopperLand?.(data.id, data.pos),
+    hopperShot: (data): void | undefined => this.h.onHopperShot?.(data.id, data.owner, data.vx, data.vy, data.vz),
     landed: (data): void | undefined => this.h.onLanded?.(data.playerId, data.pos, data.impact),
     deployHp: (data): void | undefined => this.h.onDeployHp?.(data.id, data.hp, data.armor, data.src),
     // Server refused a hit claim - worth surfacing: a healthy client

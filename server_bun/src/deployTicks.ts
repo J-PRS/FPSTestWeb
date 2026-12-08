@@ -8,10 +8,12 @@ import {
   MINE_TRIGGER_DIST, MINE_DAMAGE, MINE_BLAST_RADIUS, MINE_KNOCKBACK,
   STATION_RANGE, STATION_HEAL_CD, STATION_HP_RATE,
   DRONE_HOVER_UP, DRONE_RANGE, DRONE_DAMAGE, DRONE_FIRE_INTERVAL,
+  HOPPER_DAMAGE, HOPPER_BLAST_RADIUS, HOPPER_KNOCKBACK,
 } from './deployTuning.ts';
 import { healPool } from './healPool.ts';
 import { DEPLOY_ITEMS } from '../../shared/deployItems.ts';
 import { GRAVITY } from '../../shared/movement.ts';
+import { tickHopperBrain, makeHopperState } from '../../shared/hopperBrain.ts';
 import { hmNormal, hmHeight } from '../../shared/heightfield.ts';
 import { simNow } from './simClock.ts';
 import { wallNow , wallMs} from './wallClock.ts';
@@ -585,3 +587,56 @@ export function tickMotion(r: RoomDeployables, d: Deployed, dt: number): void {
 export function tickJammer(_r: RoomDeployables, d: Deployed, dt: number): void {
     d.fireCd = Math.max(0, d.fireCd - dt);
 }
+
+  /** Hopper - the Turretter creature's brain ported onto a friendly
+   *  deployable. The logic lives in shared/hopperBrain.ts verbatim -
+   *  the offline client runs the same file; this wrapper is only the
+   *  server-authoritative environment: heightfield ground, player-scan
+   *  foes, bolt scheduling, and the wire broadcasts. */
+export function tickHopper(r: RoomDeployables, d: Deployed, dt: number): void {
+    const h0 = d.hop;
+    const st = h0
+      ? { air: h0.air, vx: h0.vx, vy: h0.vy, vz: h0.vz, dwell: h0.dwell, fireCd: d.fireCd }
+      : makeHopperState();
+    const wasAir = st.air;
+    tickHopperBrain(d.pos, st, {
+      groundAt: (x, z) => (r.room.field ? hmHeight(r.room.field, x, z) : 0),
+      owner: () => {
+        const o = r.room.players.getPlayer(d.owner);
+        if (!o || o.isDead) {return null;}
+        return { x: o.position.x, y: o.position.y, z: o.position.z,
+          vx: o.velocity?.x ?? 0, vy: o.velocity?.y ?? 0, vz: o.velocity?.z ?? 0 };
+      },
+      foes: () => {
+        const dTeam = r.teamOf(d);
+        const out: { pos: Vec3; vel: Vec3 }[] = [];
+        for (const [pid, p] of r.room.players.getAllPlayers()) {
+          if (!sentryFoe(d, dTeam, pid, p)) {continue;}
+          out.push({
+            pos: { x: p.position.x, y: p.position.y, z: p.position.z },
+            vel: { x: p.velocity?.x ?? 0, y: p.velocity?.y ?? 0, z: p.velocity?.z ?? 0 },
+          });
+        }
+        return out;
+      },
+      onHop: (pos, vel) => {
+        r.room.broadcast(eventPayload(WORLD_MODEL.deploy!, 'hopperHop', 'id', d.id, {
+          owner: d.owner, pos, vel,
+        }) as ServerMessage);
+      },
+      onLand: (pos) => {
+        r.room.broadcast(eventPayload(WORLD_MODEL.deploy!, 'hopperLand', 'id', d.id, {
+          owner: d.owner, pos,
+        }) as ServerMessage);
+      },
+      onFire: (vel, aim, flight) => {
+        r.bolts.push({ at: aim, ttl: flight, owner: d.owner, dmg: HOPPER_DAMAGE, rad: HOPPER_BLAST_RADIUS, kb: HOPPER_KNOCKBACK });
+        r.room.broadcast(eventPayload(WORLD_MODEL.deploy!, 'hopperShot', 'id', d.id, {
+          owner: d.owner, vx: vel.x, vy: vel.y, vz: vel.z,
+        }) as ServerMessage);
+      },
+    }, dt);
+    d.hop = { air: st.air, vx: st.vx, vy: st.vy, vz: st.vz, dwell: st.dwell };
+    d.fireCd = st.fireCd;
+    void wasAir;
+  }
