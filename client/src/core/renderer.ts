@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { settings } from './settings.js';
+import { assetUrl } from './assetUrl.js';
 import { urlParams } from './params.js';
 import { gpuPassInit, gpuPassDrain, gpuPassReport, gpuPassWrap } from './gpuPassTimer.ts';
 import {
@@ -340,7 +341,7 @@ function makeComposer(renderer: THREE.WebGLRenderer, scene: THREE.Scene,
   // the dirt to diffract, so a dirt-only frame would do nothing.
   // 1k AVIF (28KB) - the 4k/5MB source is wasteful for a screen-fit
   // multiplier mask; artifacts are invisible inside additive glow.
-  const dirtTex = new THREE.TextureLoader().load('/assets/LensDirt/LensDirt03_1k.webp');
+  const dirtTex = new THREE.TextureLoader().load(assetUrl('/assets/LensDirt/LensDirt03_1k.webp'));
   const dirtEffect = new Effect('LensDirt', LENS_DIRT_GLSL, {
     uniforms: new Map<string, THREE.Uniform>([
       ['dirtMap', new THREE.Uniform(dirtTex)],

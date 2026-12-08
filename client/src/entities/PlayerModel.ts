@@ -814,7 +814,7 @@ export class PlayerModel {
    *  geo list into the same buckets so the swap stays aligned. */
   private lodGeoBuckets: number[][] | null = null;
   private readonly lodCtl = new PlayerModelLod(this.skinnedMeshes,
-    () => loadGlbOrMain(mkGltfLoader(), RIG_MANIFEST[this.variant].lodUrl!).then((g): THREE.BufferGeometry<THREE.NormalBufferAttributes, THREE.BufferGeometryEventMap>[] => {
+    () => loadGlbOrMain(mkGltfLoader(), assetUrl(RIG_MANIFEST[this.variant].lodUrl!)).then((g): THREE.BufferGeometry<THREE.NormalBufferAttributes, THREE.BufferGeometryEventMap>[] => {
       const geos: THREE.BufferGeometry[] = [];
       g.scene.traverse((o): void => {
         if ((o as THREE.SkinnedMesh).isSkinnedMesh) {geos.push(smoothShade((o as THREE.SkinnedMesh).geometry));}

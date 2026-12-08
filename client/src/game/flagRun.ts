@@ -12,6 +12,7 @@
  */
 import * as THREE from 'three';
 import { profOct, mkLoft, mkAnnulus } from '../entities/viewmodel/weaponKit';
+import { assetUrl } from '../core/assetUrl.js';
 import { deckMat, darkMat } from '../structures/structKit';
 import { mkFlagMesh } from './ctfFlags.js';
 import { TEAM_COLORS, TEAM_LABEL, FLAG_PICKUP_R, FLAG_HOME_R, FLAG_RESET_S, flagTouchBonus,
@@ -195,7 +196,7 @@ export class FlagRunBridge {
   private async loadTasGhost(): Promise<void> {
     const terrain = this.deps.lazyTerrain();
     const scene = this.deps.lazyScene();
-    const data = await fetch('/assets/tas_paths.json').then((r): Promise<Record<string, { samples: { x: number; z: number; agl: number; j: number; yaw: number }[]; t: number; miss?: number }>> => r.json()).catch((): null => null);
+    const data = await fetch(assetUrl('/assets/tas_paths.json')).then((r): Promise<Record<string, { samples: { x: number; z: number; agl: number; j: number; yaw: number }[]; t: number; miss?: number }>> => r.json()).catch((): null => null);
     if (!data) { this.w.onFeed('TAS ghost: no tas_paths.json - run .devin_tas.ts first.'); return; }
     const want = urlParams.get('tas');
     const key = want && want.includes('->') ? want : Object.keys(data)[0]!;
