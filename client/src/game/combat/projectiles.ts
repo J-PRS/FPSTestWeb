@@ -16,6 +16,7 @@ import { Implosion } from '../../effects/implosion.js';
 import { ScorchDecal } from '../../effects/scorch.js';
 import * as sfx from '../../core/sfx.js';
 import { debugOverlaysOn } from '../../ui/hud/indicators.js';
+import { bindVictimProbe } from '../parity.js';
 import { PLAYER_RADIUS, CAPSULE_CYLINDER_HEIGHT, CAPSULE_CENTER_Y } from '../../core/config.js';
 import { screenShake } from '../../effects/screenShake.js';
 import { EXPLOSION_VFX_RADIUS, SCORCH_MAX } from '../../core/config.js';
@@ -326,7 +327,24 @@ function dropGhostVisuals(scene: THREE.Scene): void {
   ghostTrails.clear();
 }
 
+const _vpGhostVec = new THREE.Vector3();
+let victimProbeBound = false;
+function bindVictimProbeOnce(deps: CombatCtx['deps']): void {
+  if (victimProbeBound) {return;}
+  victimProbeBound = true;
+  // hitvis victim-state probe: at each server-credited hit, sample how
+  // starved/stale the victim's render pipeline was - capped interp means
+  // the drawn body wasn't even delayed-truth, breaking rewind doctrine.
+  bindVictimProbe((victim) => {
+    const rp = deps.world.remotePlayers.get(victim);
+    if (!rp) {return null;}
+    rp.ghostPosition?.(_vpGhostVec, 0);
+    return { atCap: rp.interpAtCap, viewLagMs: rp.viewLagMs, rgGap: rp.position.distanceTo(_vpGhostVec) };
+  });
+}
+
 function tickGhostGizmos(deps: CombatCtx['deps'], transitMs: number): void {
+  bindVictimProbeOnce(deps);
   const on = debugOverlaysOn();
   const scene = deps.lazyScene();
   if (!on) {

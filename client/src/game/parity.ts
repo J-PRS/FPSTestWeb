@@ -80,6 +80,27 @@ const dmgEchoes: DmgEcho[] = [];
 // plus a victim-only slot mirroring confirmDamageEcho's fallback.
 const preConfirmed = new Map<string, number>();
 const PRECONFIRM_MS = 3000;
+
+// Victim-state probe at hit-confirm time: is the victim's interp starved
+// (atCap - extrapolating beyond feed), how stale is their render, and how
+// far the rendered body sits from the validation ghost AT THE MOMENT the
+// server credits the hit. This is the WYSIWYG-foundation audit: the whole
+// rewind doctrine assumes render ≈ delayed truth; capped interp breaks it.
+type VictimProbe = { atCap: boolean; viewLagMs: number; rgGap: number };
+let victimProbeFn: ((victim: string) => VictimProbe | null) | null = null;
+export function bindVictimProbe(fn: (victim: string) => VictimProbe | null): void { victimProbeFn = fn; }
+let probeN = 0, probeCap = 0, probeRgSum = 0, probeRgMax = 0, probeLagSum = 0;
+export function victimProbeStats(): { n: number; cap: number; rgAvg: number; rgMax: number; lagAvg: number } {
+  return { n: probeN, cap: probeCap, rgAvg: probeN ? probeRgSum / probeN : 0, rgMax: probeRgMax, lagAvg: probeN ? probeLagSum / probeN : 0 };
+}
+function sampleVictimProbe(victim: string): void {
+  const s = victimProbeFn?.(victim);
+  if (!s) {return;}
+  probeN += 1;
+  if (s.atCap) {probeCap += 1;}
+  probeRgSum += s.rgGap; probeRgMax = Math.max(probeRgMax, s.rgGap);
+  probeLagSum += s.viewLagMs;
+}
 // Where each of MY shells actually detonated server-side (projectileDestroyed
 // wire point), keyed by shotId - the fate half of the ghost-hit question.
 // An unconfirmed echo + a fate far from the painted contact = trajectory
@@ -193,6 +214,7 @@ export function expectDamageEcho(victim: string, dmg: number, o: { wt?: number; 
 const recentConfirmed = new Map<string, number>();
 
 export function confirmDamageEcho(victim: string, shotId?: string | null): void {
+  sampleVictimProbe(victim);
   // hitvis verdict: this confirm either retires a prediction stamp
   // (painted - the screen showed the hit first, splash included) or
   // lands with none pending. Stampless confirms go to preConfirmed for
@@ -622,7 +644,8 @@ function echoLedgerLines(): string[] {
   // average past 2m without any visual defect - CHECK cried wolf on
   // every early-session read.
   const good = unpaid === 0 && (spN < 3 || spAvg < 2);
-  out.push(`  hitvis: ${good ? 'GOOD' : 'CHECK'} unpaid=${unpaid} voidedHygiene=${parityProbes.echoesVoided ?? 0} phantom=${parityProbes.hitvisPhantom ?? 0} painted=${parityProbes.hitvisPainted ?? 0} bindMiss=${parityProbes.hitvisBindMiss ?? 0} noPaint=${parityProbes.hitvisNoPaint ?? 0} dupe=${parityProbes.hitvisDupeEdge ?? 0} spliceAvg=${spAvg.toFixed(1)}m/n=${spN} (GOOD = no painted hit unpaid + reconstruction tight; phantom = damage the screen NEVER painted - the anti-WYSIWYG count)`);
+  const vp = victimProbeStats();
+  out.push(`  hitvis: ${good ? 'GOOD' : 'CHECK'} unpaid=${unpaid} voidedHygiene=${parityProbes.echoesVoided ?? 0} phantom=${parityProbes.hitvisPhantom ?? 0} painted=${parityProbes.hitvisPainted ?? 0} bindMiss=${parityProbes.hitvisBindMiss ?? 0} noPaint=${parityProbes.hitvisNoPaint ?? 0} dupe=${parityProbes.hitvisDupeEdge ?? 0} spliceAvg=${spAvg.toFixed(1)}m/n=${spN} vicCap=${vp.cap}/${vp.n} rgAvg=${vp.rgAvg.toFixed(1)}m rgMax=${vp.rgMax.toFixed(1)}m lagAvg=${vp.lagAvg.toFixed(0)}ms (GOOD = no painted hit unpaid + reconstruction tight; phantom = damage the screen NEVER painted - the anti-WYSIWYG count)`);
   return out;
 }
 
