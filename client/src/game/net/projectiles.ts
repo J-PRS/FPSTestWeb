@@ -836,8 +836,13 @@ export function wireProjectiles(ctx: NetCtx): void {
     if (elapsed === undefined) {
       // Unsynced clock: the snap alone is still the correction - the
       // next regular tick replays forward from server truth regardless.
+      // The keyframe age is the shell's own timeline (not wall-clock),
+      // so it reseats even here: pos/vel now hold the state valid AT
+      // that age, and a drifted clock would skew fuse timing and the
+      // death-probe epoch math against a correctly-placed shell.
       rp.pos.set(position.x, position.y, position.z);
       rp.vel.set(velocity.x, velocity.y, velocity.z);
+      if (age !== undefined) {rp.age = age;}
     }
     else {keyframeReseat(rp, position, velocity, age!, elapsed);}
   };

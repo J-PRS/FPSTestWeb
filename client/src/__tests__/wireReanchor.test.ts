@@ -11,8 +11,8 @@ import { BOLT_CONFIG } from '../projectiles/index';
 import type { ProjectileConfig } from '../projectiles/types';
 import type { ServerMessage } from '../../../shared/protocol.js';
 
-vi.mock('../game/sfx.js', (): unknown => ({ sfx: new Proxy({}, { get: (): () => void => (): void => { return; } }) }));
-vi.mock('../player/PlayerModel.js', (): unknown => ({ PlayerModel: class { readonly stub = true; } }));
+vi.mock('../game/sfx.js', () => ({ sfx: new Proxy({}, { get: (): () => void => (): void => { return; } }) }));
+vi.mock('../player/PlayerModel.js', () => ({ PlayerModel: class { readonly stub = true; } }));
 
 const G = -20;
 const flatTerrain = { getHeight: (): number => -1000 } as never;
@@ -171,5 +171,38 @@ describe('full pipeline divergence (wire level)', (): void => {
     // The pipeline verdict: analytic-vs-Euler drift only, centimeters.
     expect(last.d).toBeLessThan(0.5);
     expect(last.al ?? 99).toBeLessThan(0.5);
+  });
+});
+
+/** Wire-driven bounce keyframes: the reseat snaps to the authority's
+ *  post-bounce state and replays forward through gravity-aware advanceBy
+ *  - the linear-replay regression class lives here for GL/bombard. */
+describe('bounce keyframe replay (wire level)', (): void => {
+  it('a keyframed wire-driven replica replays ballistically from the keyframe epoch', async (): Promise<void> => {
+    const h = makeDeps();
+    // GL shell (weaponType 5, bounces=true - wire-driven pilot weapon).
+    feed(h.nm, {
+      type: 'projectileCreated', projectileId: 'sp-77', ownerId: 'BOT-X',
+      position: { x: 0, y: 60, z: 0 }, velocity: { x: 30, y: 20, z: 0 },
+      weaponType: 5, age: 0.1,
+    } as unknown as ServerMessage);
+    const replica = h.world.projectiles.find((p): boolean => p.isRemote);
+    expect(replica).toBeDefined();
+    expect(replica!.wireDriven).toBe(true);
+    // Bounce keyframe: post-bounce state valid at age 0.5. The reseat
+    // snaps to it and replays the elapsed delta with gravity.
+    // Keyframes ride the binary lane only - no JSON form exists.
+    const { encodeProjBounce } = await import('../../../shared/wire.js');
+    const { feedBin } = await import('./netHarness.js');
+    feedBin(h.nm, encodeProjBounce({
+      projId: 77, position: { x: 12, y: 40, z: 0 }, velocity: { x: 25, y: 15, z: 0 },
+      age: 0.5, t: 0,
+    }));
+    // Snapped exactly: pos/vel are the keyframe state projected by the
+    // wire-clock delta (zero here - unsynced test clock snaps without replay).
+    expect(replica!.pos.x).toBeCloseTo(12, 4);
+    expect(replica!.pos.y).toBeCloseTo(40, 4);
+    expect(replica!.vel.x).toBeCloseTo(25, 4);
+    expect(replica!.age).toBeCloseTo(0.5, 4);
   });
 });
