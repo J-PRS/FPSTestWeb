@@ -178,14 +178,23 @@ export function creditKill(m: MatchHost, id: string, isCreature: boolean, victim
     awardPersonal(m, id, victimPos && m.ctf?.nearStand(victimPos, CTF_FLAG_ZONE_R) ? CTF_PTS.flagZoneKill : CTF_PTS.kill);
     return;
   }
-  if (!m.spec.ffa || m.over) {return;}
+  if (m.over) {return;}
   const pts = isCreature ? m.spec.ptsCreatureKill : m.spec.ptsPlayerKill;
-  m.ffaScores.set(id, (m.ffaScores.get(id) ?? 0) + pts);
-  const me = m.ffaScores.get('local') ?? 0;
-  let lead = 0;
-  for (const [, v] of m.ffaScores) {if (v > lead) {lead = v;}}
-  m.deps.lazyHud().setTeamScoreLabels?.('YOU', 'LEAD');
-  m.deps.lazyHud().setTeamScore?.(me, lead);
+  if (m.spec.ffa) {
+    m.ffaScores.set(id, (m.ffaScores.get(id) ?? 0) + pts);
+    const me = m.ffaScores.get('local') ?? 0;
+    let lead = 0;
+    for (const [, v] of m.ffaScores) {if (v > lead) {lead = v;}}
+    m.deps.lazyHud().setTeamScoreLabels?.('YOU', 'LEAD');
+    m.deps.lazyHud().setTeamScore?.(me, lead);
+    return;
+  }
+  // tdm: kills ARE the team bank (server onKill parity) - without this
+  // the strip never moves and only the horn can end the match.
+  if (m.spec.teams && pts > 0) {
+    const team = m.teamOf.get(id);
+    if (team === 'alpha' || team === 'bravo') {bank(m.scores, team, pts); pushScore(m);}
+  }
 }
 
 /** A pickup was collected by 'local' or a bot id - tokens pocket into
