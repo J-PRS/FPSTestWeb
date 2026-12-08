@@ -805,11 +805,21 @@ export class PlayerModel {
     // hidden model, yet every program got issued. Reveal lands when the
     // parallel-link poll completes (or the cap fires).
     model.visible = true;
+    // Force every descendant mesh visible for the issue call: hulls and
+    // state-variant shells sit visible=false until team/state flips, and
+    // compile() skips invisible subtrees - they are exactly the variants
+    // that storm post-veil otherwise. All synchronous inside one task,
+    // so no frame ever draws the forced state.
+    const hidden: THREE.Object3D[] = [];
+    model.traverse((o): void => {
+      if ((o as THREE.Mesh).isMesh && !o.visible) {o.visible = true; hidden.push(o);}
+    });
     let issued = false;
     try {
       compileAtSpawn(model, this.scene, reveal);
       issued = compileHookActive();
     } catch { /* lazy compile fallback */ }
+    for (const o of hidden) {o.visible = false;}
     model.visible = false;
     if (!issued) {reveal(); return;}
     setTimeout(reveal, 150);
