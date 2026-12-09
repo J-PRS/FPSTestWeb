@@ -243,12 +243,6 @@ function retireProjectile(deps: CombatCtx['deps'], p: Projectile, i: number): vo
   if (demoManager?.isRecording && p.demoProjectileId) {
     demoManager.recordProjectileDestroyed(p.demoProjectileId, { x: p.pos.x, y: p.pos.y, z: p.pos.z });
   }
-  // Corpse ring for the hit-pair viz/victimhit probe: the wire path only
-  // stamps REMOTE replicas - own shells died uncorpsed, so the shooter's
-  // own direct hits drew no shell marker at all (only the victim wire).
-  if (!p.isRemote && p.shotId) {
-    noteShellCorpse(deps.lazyNetworkManager()?.getLocalPlayerId() ?? null, p.config.weaponType, p.rendered, p.shotId, p.serverProjectileId);
-  }
   p.dispose();
   deps.world.projectiles.splice(i, 1);
 }
@@ -545,6 +539,15 @@ function tickShellLifecycle(c: CombatCtx, p: Projectile, i: number, remotePlayer
 
   if (p.exploded && !p.explosionProcessed) {
     p.explosionProcessed = true;
+    // Corpse ring for the hit-pair viz/victimhit probe, stamped AT THE
+    // EXPLOSION like the wire path's onExploded - the hit edge scans
+    // within ~400ms of impact, so a retire-time stamp (post trail-drain)
+    // lands in the ring a second after the scan already ran. The wire
+    // path only corpses remote replicas - own shells need the stamp or
+    // the shooter's own hits draw no shell marker at all.
+    if (!p.isRemote && p.shotId) {
+      noteShellCorpse(deps.lazyNetworkManager()?.getLocalPlayerId() ?? null, p.config.weaponType, p.rendered, p.shotId, p.serverProjectileId);
+    }
     handleProjectileImpact(c, p);
     if (p.config.sticks) {chainStickies(c, p);}
   }
