@@ -231,18 +231,12 @@ function bodySweep(cx: Sweep): boolean {
     const pc = { x: gx, y: gy + cap.centerOff, z: gz };
     let pd = segCapsuleDist(from, p.pos, pc.x, pc.y - cap.half, pc.y + cap.half, pc.z);
     if (speed > 1) {
-      // Victim-in-motion: the shell segment spans a whole tick but a
-      // single frozen capsule quantizes the victim to one instant - a
-      // skier crossing the arc mid-tick reads a multi-meter miss on a
-      // genuine connect (the fast-mover painted-refuse class: pd 3-18m
-      // with every other gate green). Retest against the victim's
-      // position at the SEGMENT-START epoch and keep the closer
-      // distance - endpoint sampling catches every crossing whose dwell
-      // inside the reach outlasts half a tick, all of them under ~40m/s.
-      // The drawn ghost supplies the anchor (DR drift lives at no
-      // rewind epoch) while the rewind supplies the MOTION: drift error
-      // is epoch-independent, so the delta between the two epochs is
-      // honest even when the absolute rewind position isn't.
+      // Victim-in-motion: a frozen capsule quantizes a skier crossing the
+      // arc mid-tick into a multi-meter miss on a genuine connect. Retest
+      // at the segment-start epoch, keep the closer distance. The drawn
+      // ghost anchors while the rewind supplies the motion delta - drift
+      // error is epoch-independent, so the delta stays honest even when
+      // the absolute rewind position is not.
       const tp0 = rewindPos(target, back + cx.dt * 1000, r.field);
       const mx = tp0.x - tp.x, my = tp0.y - tp.y, mz = tp0.z - tp.z;
       if (mx * mx + my * my + mz * mz > 0.0001) {
@@ -672,6 +666,8 @@ export function ghostLateTry(r: ContactHost, proj: LiveProj, victimId: string, v
       r.piercePay(proj, victimId);
       return true;
     }
+    // srvlanes never counted this lane (it lives outside bodyTry).
+    r.room.health?.set('shot.latePay', (r.room.health?.get('shot.latePay') ?? 0) + 1);
     r.detonate(proj, at, victimId, undefined, directVerdict(r, paintedDirectAt(r, proj.ownerId, victimId), pd, cap.radius + stats.bodyRadius));
     return true;
   }
