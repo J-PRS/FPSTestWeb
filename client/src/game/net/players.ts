@@ -299,7 +299,7 @@ function deadSeatHit(ctx: NetCtx, shooterId: string, damage: number, health: num
  *  nothing, the all-noshell victimhit population). Corpses cover the
  *  death-ordering gap: shells die AT the victim, so the destroy edge
  *  usually reaps the replica before the hit edge runs. */
-function victimProxScan(deps: NetCtx['deps'], shooterId: string, pos: THREE.Vector3): void {
+function victimProxScan(deps: NetCtx['deps'], shooterId: string, pos: THREE.Vector3, localId?: string): void {
   let best = Infinity;
   let bestWt: number | undefined;
   let shellCount = 0;
@@ -316,7 +316,14 @@ function victimProxScan(deps: NetCtx['deps'], shooterId: string, pos: THREE.Vect
   const corpse = nearestShellCorpse(shooterId, pos.x, pos.y, pos.z);
   let src = 'live';
   if (corpse && corpse.d < best) {best = corpse.d; bestWt = corpse.wt; src = 'corpse';}
-  if (best === Infinity) {src = 'none';}
+  if (best === Infinity) {
+    // Attribution before alarm: environment damage (falls, hazards) never
+    // has a shell; self-splash lives in the own-registry this scan can't
+    // see. Both are correct-by-design, not replication gaps.
+    src = shooterId === 'environment' ? 'env'
+      : (localId !== undefined && shooterId === localId) ? 'self'
+      : 'none';
+  }
   noteVictimHitProx(best === Infinity ? -1 : best, shooterId, bestWt);
   // Decompose big readings: corpse-sourced = shell genuinely died far
   // from me (WYSIWYG break); live-sourced = no corpse in window, we
@@ -338,7 +345,7 @@ function wireHitSelf(ctx: NetCtx, shooterId: string, damage: number, health: num
   const { deps } = ctx;
   const {logger} = deps;
   const player = deps.lazyPlayer();
-  victimProxScan(deps, shooterId, player.pos);
+  victimProxScan(deps, shooterId, player.pos, ctx.nm().getLocalPlayerId());
   if (player.isDead) {deadSeatHit(ctx, shooterId, damage, health);}
   if (armor !== undefined && Number.isFinite(armor)) {player.armor = armor;}
   // Shielded hits route to the energy tank (server kept health
