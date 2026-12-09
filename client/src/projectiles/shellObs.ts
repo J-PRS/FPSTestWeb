@@ -11,6 +11,8 @@ export const shellObs = {
   jerksWire: 0,
   jerksFlat: 0,
   jerksFlatOwn: 0,
+  jerksAir: 0,
+  jerksAirWire: 0,
   worstJerkDeg: 0,
   worstJerkWt: -1,
   /** Shells retired by the zombie watchdog rather than settling cleanly -
@@ -48,7 +50,7 @@ export class ShellJerkProbe {
 
   /** Frame sample - call only while the shell is live (not exploded):
    *  death transitions are legitimate discontinuities, not jerks. */
-  sample(rx: number, ry: number, rz: number, dt: number, wt: number, offLen: number, own: boolean, bouncy: boolean, age: number): void {
+  sample(rx: number, ry: number, rz: number, dt: number, wt: number, offLen: number, own: boolean, bouncy: boolean, age: number, clearance = 99): void {
     if (offLen > shellObs.offPeak) {shellObs.offPeak = Math.round(offLen * 100) / 100;}
     if (own && offLen > shellObs.offPeakOwn) {shellObs.offPeakOwn = Math.round(offLen * 100) / 100;}
     if (offLen > BIG_OFF_M && !this.bigOffSeen) {this.bigOffSeen = true; shellObs.bigOffShells += 1; if (own) {shellObs.bigOffOwn += 1;}}
@@ -67,6 +69,11 @@ export class ShellJerkProbe {
         noteJerk({ deg: Math.round(deg), age: Math.round(age * 100) / 100, wt, own, spd: Math.round(n2) });
         shellObs.jerks += 1;
         if (own) {shellObs.jerksOwn += 1;} else {shellObs.jerksWire += 1;}
+        // Mid-air split: a direction flip within 2m of terrain is a
+        // legitimate bounce (physics, correct, expected by the eye);
+        // mid-air flips are the true jerk measure - nothing physical
+        // reverses a shell in free flight.
+        if (clearance > 2) {shellObs.jerksAir = (shellObs.jerksAir ?? 0) + 1; if (!own) {shellObs.jerksAirWire = (shellObs.jerksAirWire ?? 0) + 1;}}
         if (!bouncy) {shellObs.jerksFlat += 1; if (own) {shellObs.jerksFlatOwn += 1;}}
         if (deg > shellObs.worstJerkDeg) {shellObs.worstJerkDeg = Math.round(deg); shellObs.worstJerkWt = wt;}
       }
@@ -81,5 +88,5 @@ export function shellObsLines(): string[] {
   const ages = jerkEvents.filter((e) => e.own).map((e) => e.age).sort((a, b) => a - b);
   const ageLine = ages.length > 0 ? ` ownAges=${ages.slice(0, 12).join(',')}` : '';
   const rate = shellObs.frames > 0 ? (shellObs.jerks / shellObs.frames * 1000).toFixed(2) : '-';
-  return [`  shellobs: jerks=${shellObs.jerks}(own${shellObs.jerksOwn}/wire${shellObs.jerksWire}) flat=${shellObs.jerksFlat}(own${shellObs.jerksFlatOwn}) worst=${shellObs.worstJerkDeg}deg(wt${shellObs.worstJerkWt}) rate=${rate}/kf watchdogKills=${shellObs.watchdogKills} offPeak=${shellObs.offPeak}m(own${shellObs.offPeakOwn}) bigOffShells=${shellObs.bigOffShells}(own${shellObs.bigOffOwn})${ageLine}`];
+  return [`  shellobs: jerks=${shellObs.jerks}(own${shellObs.jerksOwn}/wire${shellObs.jerksWire}) air=${shellObs.jerksAir ?? 0}(wire${shellObs.jerksAirWire ?? 0}) flat=${shellObs.jerksFlat}(own${shellObs.jerksFlatOwn}) worst=${shellObs.worstJerkDeg}deg(wt${shellObs.worstJerkWt}) rate=${rate}/kf watchdogKills=${shellObs.watchdogKills} offPeak=${shellObs.offPeak}m(own${shellObs.offPeakOwn}) bigOffShells=${shellObs.bigOffShells}(own${shellObs.bigOffOwn})${ageLine}`];
 }
