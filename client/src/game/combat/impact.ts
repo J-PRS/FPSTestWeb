@@ -362,6 +362,14 @@ export function handlePlayerHit(c: CombatCtx, p: Projectile, playerId: string): 
 function claimAdmitted(c: CombatCtx, p: Projectile, mine: boolean, willClaim: unknown, targetPlayer: RemotePlayer | undefined, hitPos: THREE.Vector3): boolean {
   if (!mine || !willClaim) {return true;}
   const {deps} = c;
+  // Authority rooms emit no claim at all - the server flies its own
+  // shell and the painted report rides the ghost slot regardless of what
+  // this gate decides. Suppressing here therefore never saves a reject:
+  // it only hides the hitmarker/stamp for hits the server then pays
+  // anyway (the measured phantom fork: paint fired at sweep time, the
+  // report converted with slack, the player saw nothing). The validator
+  // stays for claim rooms where it actually pre-flights a claim.
+  if (deps.lazyNetworkManager()?.authoritySims()) {return true;}
   // The sweep that scored this hit ran on the ghost - the buffer pos at
   // the shooter's view epoch, which is what the server rewinds to.
   // Validating against the rendered `position` suppresses honest claims

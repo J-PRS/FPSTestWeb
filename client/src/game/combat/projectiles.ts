@@ -346,6 +346,7 @@ function bindVictimProbeOnce(deps: CombatCtx['deps']): void {
 function tickGhostGizmos(deps: CombatCtx['deps'], transitMs: number): void {
   bindVictimProbeOnce(deps);
   const on = debugOverlaysOn();
+  if (!deps.lazyScene) {return;} // test fixtures without a scene skip the overlay
   const scene = deps.lazyScene();
   if (!on) {
     if (ghostGizmos.size > 0) {dropGhostVisuals(scene);}
