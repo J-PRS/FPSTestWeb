@@ -1,0 +1,85 @@
+/** Shell observability census - always-on, near-zero cost. Every shell
+ *  measures its own visual stability per frame so jerk/freeze/zombie
+ *  classes surface in the Alt+Q dump from ANY game (harness or human),
+ *  instead of needing dedicated probe runs to detect them. */
+
+export const shellObs = {
+  /** Live-flight frames where the rendered displacement direction changed
+   *  more than JERK_DEG in one frame - the visible-jerk counter. */
+  jerks: 0,
+  jerksOwn: 0,
+  jerksWire: 0,
+  jerksFlat: 0,
+  jerksFlatOwn: 0,
+  worstJerkDeg: 0,
+  worstJerkWt: -1,
+  /** Shells retired by the zombie watchdog rather than settling cleanly -
+   *  nonzero means trail/rope/mesh stranding is actively happening. */
+  watchdogKills: 0,
+  /** Render-offset census at echo/reanchor scale - big sustained offsets
+   *  are corrections the player can potentially see absorbing. */
+  offPeak: 0,
+  offPeakOwn: 0,
+  /** Live-flight frames sampled - jerk rate denominator. */
+  frames: 0,
+  /** Shells whose offset exceeded 5m at any point in flight. */
+  bigOffShells: 0,
+  bigOffOwn: 0,
+  framesOwn: 0,
+};
+
+export interface JerkEvent { deg: number; age: number; wt: number; own: boolean; spd: number }
+export const jerkEvents: JerkEvent[] = [];
+function noteJerk(e: JerkEvent): void {
+  jerkEvents.push(e);
+  if (jerkEvents.length > 120) {jerkEvents.shift();}
+}
+
+export const JERK_DEG = 15;
+const JERK_MIN_SPD = 5; // m/s - below this direction noise is meaningless
+const BIG_OFF_M = 5;
+
+/** Per-shell jerk sampler state - one instance per Projectile. */
+export class ShellJerkProbe {
+  private px = 0; private py = 0; private pz = 0;
+  private vx = 0; private vy = 0; private vz = 0;
+  private primed = false;
+  private bigOffSeen = false;
+
+  /** Frame sample - call only while the shell is live (not exploded):
+   *  death transitions are legitimate discontinuities, not jerks. */
+  sample(rx: number, ry: number, rz: number, dt: number, wt: number, offLen: number, own: boolean, bouncy: boolean, age: number): void {
+    if (offLen > shellObs.offPeak) {shellObs.offPeak = Math.round(offLen * 100) / 100;}
+    if (own && offLen > shellObs.offPeakOwn) {shellObs.offPeakOwn = Math.round(offLen * 100) / 100;}
+    if (offLen > BIG_OFF_M && !this.bigOffSeen) {this.bigOffSeen = true; shellObs.bigOffShells += 1; if (own) {shellObs.bigOffOwn += 1;}}
+    if (dt <= 0.001) {return;}
+    shellObs.frames += 1;
+    if (own) {shellObs.framesOwn += 1;}
+    const dx = (rx - this.px) / dt, dy = (ry - this.py) / dt, dz = (rz - this.pz) / dt;
+    this.px = rx; this.py = ry; this.pz = rz;
+    if (!this.primed) {this.primed = true; this.vx = dx; this.vy = dy; this.vz = dz; return;}
+    const n1 = Math.hypot(this.vx, this.vy, this.vz);
+    const n2 = Math.hypot(dx, dy, dz);
+    if (n1 > JERK_MIN_SPD && n2 > JERK_MIN_SPD) {
+      const cos = (this.vx * dx + this.vy * dy + this.vz * dz) / (n1 * n2);
+      const deg = Math.acos(Math.max(-1, Math.min(1, cos))) * 180 / Math.PI;
+      if (deg > JERK_DEG) {
+        noteJerk({ deg: Math.round(deg), age: Math.round(age * 100) / 100, wt, own, spd: Math.round(n2) });
+        shellObs.jerks += 1;
+        if (own) {shellObs.jerksOwn += 1;} else {shellObs.jerksWire += 1;}
+        if (!bouncy) {shellObs.jerksFlat += 1; if (own) {shellObs.jerksFlatOwn += 1;}}
+        if (deg > shellObs.worstJerkDeg) {shellObs.worstJerkDeg = Math.round(deg); shellObs.worstJerkWt = wt;}
+      }
+    }
+    this.vx = dx; this.vy = dy; this.vz = dz;
+  }
+}
+
+export function shellObsLines(): string[] {
+  // Age decomposition of recent jerks: bind frames cluster at echo age
+  // (~0.3s at real RTT); free-flight jerks scatter across the arc.
+  const ages = jerkEvents.filter((e) => e.own).map((e) => e.age).sort((a, b) => a - b);
+  const ageLine = ages.length > 0 ? ` ownAges=${ages.slice(0, 12).join(',')}` : '';
+  const rate = shellObs.frames > 0 ? (shellObs.jerks / shellObs.frames * 1000).toFixed(2) : '-';
+  return [`  shellobs: jerks=${shellObs.jerks}(own${shellObs.jerksOwn}/wire${shellObs.jerksWire}) flat=${shellObs.jerksFlat}(own${shellObs.jerksFlatOwn}) worst=${shellObs.worstJerkDeg}deg(wt${shellObs.worstJerkWt}) rate=${rate}/kf watchdogKills=${shellObs.watchdogKills} offPeak=${shellObs.offPeak}m(own${shellObs.offPeakOwn}) bigOffShells=${shellObs.bigOffShells}(own${shellObs.bigOffOwn})${ageLine}`];
+}

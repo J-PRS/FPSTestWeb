@@ -15,6 +15,7 @@ import { RailSpiral } from '../effects/railSpiral.js';
 
 import { QuarksTrail } from '../effects/vfx.js';
 import { urlParams } from '../core/params.js';
+import { ShellJerkProbe, shellObs } from './shellObs.js';
 import { TrailDriver } from '../effects/vfxRuntime.js';
 import { buildProjectileMeshes, updateProjectileMesh, releaseProjectileInstance, syncProjectileInstance } from '../effects/projectileVisuals.js';
 import { tickRemote } from './projRemote.js';
@@ -330,6 +331,7 @@ export class Projectile {
    *  explode() so the shrink starts from the drawn size, not a re-derivation. */
   private deadAge = -1;
   private explodedAge = 0;
+  private readonly jerkProbe = new ShellJerkProbe();
   private readonly deathScaleBase = new THREE.Vector3();
   private readonly deathGlowBase = new THREE.Vector3();
   private disposed = false;
@@ -457,6 +459,10 @@ export class Projectile {
     // the fraction between it and the next step draws the arc, not a
     // 20Hz staircase. cellAcc stays 0 for replicas - same formula.
     this.computeRendered();
+    if (!this.exploded) {
+      const rl = this.renderOffset.length();
+      this.jerkProbe.sample(this.rendered.x, this.rendered.y, this.rendered.z, dt, this.config.weaponType ?? -1, rl, !this.isRemote, this.config.bounces === true, this.age);
+    }
 
     this.tickRayBurst();
 
@@ -495,7 +501,7 @@ export class Projectile {
     // residents - everything else outlives its welcome in seconds.
     else if (this.exploded && !this.glue.embedded) {
       this.explodedAge += dt;
-      if (this.explodedAge > 10) {this.dead = true;}
+      if (this.explodedAge > 10) {this.dead = true; shellObs.watchdogKills += 1;}
     }
   }
 

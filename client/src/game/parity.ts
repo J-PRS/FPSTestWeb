@@ -8,6 +8,7 @@
 // rests, self-shove echoes).
 
 import { glitch, registerDiag } from '../core/fxDiag.js';
+import { shellObsLines } from '../projectiles/shellObs.js';
 import { paintCensus } from './ghostClaim.js';
 import { ChildLogger } from '../core/Logger.js';
 import { WEAPONS, serverSimmed } from '../../../shared/weapons.js';
@@ -786,6 +787,7 @@ export function parityLines(): string[] {
     const latAvg = ((parityProbes.bindLatSum ?? 0) / nB).toFixed(1);
     lines.push(`  bind-splice: n=${parityProbes.bindSplices} avg=${avg}m max=${(parityProbes.bindSpliceMax ?? 0).toFixed(1)}m alongAvg=${alongAvg}m latAvg=${latAvg}m recent=${recentBinds.map(b => `${b.splice}/${b.dv}m${b.wt === undefined ? '' : ` w${b.wt}`}`).join(' ')} (along = birth-TIME error, lat = origin/velocity error)`);
   }
+  lines.push(...shellObsLines());
   lines.push(...trajLines());
   for (const r of rows.slice(-8).toReversed()) {
     lines.push(`  parity-${r.kind}: ${r.detail}`);
