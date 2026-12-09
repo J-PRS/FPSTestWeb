@@ -304,6 +304,8 @@ function deadSeatHit(ctx: NetCtx, shooterId: string, damage: number, health: num
  *  usually reaps the replica before the hit edge runs. */
 let lastKbAt = -Infinity;
 let lastRespawnAt = -Infinity;
+let exactHits = 0;
+let exactMisses = 0;
 
 function victimProxScan(deps: NetCtx['deps'], shooterId: string, pos: THREE.Vector3, localId?: string, hitShotId?: string): void {
   const scan = scanNearestShell(deps, shooterId, pos, hitShotId);
@@ -333,7 +335,8 @@ function scanNearestShell(deps: NetCtx['deps'], shooterId: string, pos: THREE.Ve
   // its corpse IS that shell - nearest-guessing on a spamming shooter
   // measures some random other bolt (the 70m wt3 artifact class).
   const exact = hitShotId ? corpseByShotId(shooterId, hitShotId, pos.x, pos.y, pos.z) : undefined;
-  if (exact) {corpse = exact; src = 'exact';}
+  if (exact) {corpse = exact; src = 'exact'; exactHits += 1; if (exactHits === 1 || exactHits % 50 === 0) {deps.logger.info(`victimhit exact-match #${exactHits} d=${exact.d.toFixed(1)}m`);}}
+  else if (hitShotId) {exactMisses += 1; (window as unknown as { __exactMisses?: number }).__exactMisses = exactMisses;}
   if (corpse && corpse.d < best) {best = corpse.d; bestWt = corpse.wt; if (src !== 'exact') {src = 'corpse';}}
   return { best, bestWt, src, shellCount };
 }
