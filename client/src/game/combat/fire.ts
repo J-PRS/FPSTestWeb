@@ -4,6 +4,7 @@ import * as sfx from '../../core/sfx.js';
 import { Explosion } from '../../effects/explosion.js';
 import { screenShake } from '../../effects/screenShake.js';
 import { Projectile } from '../../projectiles/Projectile.js';
+import { noteShotWt } from '../parity.js';
 import {
   GRENADE_CONFIG, BELT_DISC_CONFIG, BELT_DISC_PUSH_CONFIG, BELT_STICKY_CONFIG,
   CLUSTER_CONFIG, JAVELIN_CONFIG, IMPACT_CONFIG, REMOTE_RAILGUN_CONFIG,
@@ -186,6 +187,7 @@ function spawnProjectile(deps: CombatDeps, config: ProjectileConfig, e: FireArgs
   p.shooterTeam = deps.world.localTeam ?? null;
   p.shotId = shotId;
   deps.world.projectileRegistry.byShotId.set(p.shotId, p);
+  noteShotWt(shotId, config.weaponType);
   (p as unknown as { spawnWallMs?: number }).spawnWallMs = performance.now();
   wireProjectileHooks(deps, p, config, e, cfg2);
   sendSpawnClaim(deps, p, config, e, cfg2, { quiet, claimType });

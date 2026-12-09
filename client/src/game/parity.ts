@@ -329,6 +329,7 @@ export function confirmDamageEcho(victim: string, shotId?: string | null, lane?:
     parityProbes.hitvisBindMiss = (parityProbes.hitvisBindMiss ?? 0) + 1;
   } else {
     parityProbes.hitvisNoPaint = (parityProbes.hitvisNoPaint ?? 0) + 1;
+    noteNoPaintWt(shotId);
   }
   preConfirmed.set(`${victim}|${shotId ?? ''}`, now);
   // The victim-only key must not let shot B's confirm pre-satisfy shot
@@ -384,6 +385,29 @@ export function nearestBlastEvent(x: number, y: number, z: number, maxAgeMs = 50
 // registration miss. Void, don't count: unpaid must mean the server
 // refused a TRUE paint.
 const coneDivergedShots = new Map<string, number>();
+// Own-shot weapon memory: the wire confirm carries no weaponType, so
+// the noPaint/phantom decomposition reads the wt off the shotId fired
+// here. Fan pulls share one nonce - fine, the wt is shared too.
+const shotWtMap = new Map<string, number>();
+export function noteShotWt(shotId: string, wt: number | undefined): void {
+  if (wt === undefined) {return;}
+  shotWtMap.set(shotId, wt);
+  if (shotWtMap.size > 256) {
+    // FIFO-ish hygiene: drop the oldest quarter in one pass.
+    const drop = [...shotWtMap.keys()].slice(0, 64);
+    for (const k of drop) {shotWtMap.delete(k);}
+  }
+}
+/** Weapon-type decomposition for the unpainted-but-credited class:
+ *  blast weapons at the envelope rim are benign taxonomy; DIRECT weapons
+ *  unpainted are the true anti-WYSIWYG violation. */
+export const noPaintByWt = new Map<string, number>();
+function noteNoPaintWt(shotId: string | null | undefined): void {
+  const wt = shotId ? shotWtMap.get(shotId) : undefined;
+  const key = wt === undefined ? '?' : String(wt);
+  noPaintByWt.set(key, (noPaintByWt.get(key) ?? 0) + 1);
+}
+
 export function noteConeDivergence(shotId: string): void {
   coneDivergedShots.set(shotId, performance.now());
   if (coneDivergedShots.size > 64) {
@@ -545,6 +569,8 @@ export function voidPendingEchoes(): void {
   dmgEchoes.length = 0;
   expiredShots.clear();
   coneDivergedShots.clear();
+  shotWtMap.clear();
+  noPaintByWt.clear();
   shellFates.clear();
   preConfirmed.clear();
 }
@@ -788,7 +814,7 @@ function echoLedgerLines(): string[] {
     }
     if (parts.length > 0) {out.push(`  srvlanes: ${parts.join(' ')} (strict-only since 2026-12-09: payStrict = all sweep payments, paintRefuse = painted hits strict geometry rejected - the legit-rejection metric, latePay = retro paint-epoch conversions; birthAge decomposes shell aging)`);}
   }
-  out.push(`  hitvis: ${good ? 'GOOD' : 'CHECK'} unpaid=${unpaid} voidedHygiene=${parityProbes.echoesVoided ?? 0} phantom=${parityProbes.hitvisPhantom ?? 0} painted=${parityProbes.hitvisPainted ?? 0} bindMiss=${parityProbes.hitvisBindMiss ?? 0} noPaint=${parityProbes.hitvisNoPaint ?? 0} dupe=${parityProbes.hitvisDupeEdge ?? 0} paints=${paintCensus.paints} tagged=${paintCensus.ownShellPaints} stamps=${stampCensus.stamps} spliceAvg=${spAvg.toFixed(1)}m/n=${spN} vicCap=${vp.cap}/${vp.n} youthAvg=${ey.avg.toFixed(0)}ms/n${ey.n} youthMax=${ey.max.toFixed(0)} rgAvg=${vp.rgAvg.toFixed(1)}m rgMax=${vp.rgMax.toFixed(1)}m lagAvg=${vp.lagAvg.toFixed(0)}ms (GOOD = no painted hit unpaid + reconstruction tight; phantom = damage the screen NEVER painted - the anti-WYSIWYG count)`);
+  out.push(`  hitvis: ${good ? 'GOOD' : 'CHECK'} unpaid=${unpaid} voidedHygiene=${parityProbes.echoesVoided ?? 0} phantom=${parityProbes.hitvisPhantom ?? 0} painted=${parityProbes.hitvisPainted ?? 0} bindMiss=${parityProbes.hitvisBindMiss ?? 0} noPaint=${parityProbes.hitvisNoPaint ?? 0}${noPaintByWt.size > 0 ? `[${[...noPaintByWt.entries()].map(([k, n]) => `${k}:${n}`).join(' ')}]` : ''} dupe=${parityProbes.hitvisDupeEdge ?? 0} paints=${paintCensus.paints} tagged=${paintCensus.ownShellPaints} stamps=${stampCensus.stamps} spliceAvg=${spAvg.toFixed(1)}m/n=${spN} vicCap=${vp.cap}/${vp.n} youthAvg=${ey.avg.toFixed(0)}ms/n${ey.n} youthMax=${ey.max.toFixed(0)} rgAvg=${vp.rgAvg.toFixed(1)}m rgMax=${vp.rgMax.toFixed(1)}m lagAvg=${vp.lagAvg.toFixed(0)}ms (GOOD = no painted hit unpaid + reconstruction tight; phantom = damage the screen NEVER painted - the anti-WYSIWYG count)`);
   return out;
 }
 
