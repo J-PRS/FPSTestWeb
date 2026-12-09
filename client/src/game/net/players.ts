@@ -398,9 +398,12 @@ function maybeWarnVictimHit(deps: NetCtx['deps'], shooterId: string, pos: THREE.
   if (!(best > thresh && (src === 'corpse' || src === 'exact')) && !(best === Infinity && shooterD >= 0 && shooterD > 5)) {return;}
   // A knockback edge in the last 400ms flung the body before the scan -
   // blast shoves move corpses 10-30m, so those readings are artifact.
-  // Same for a recent respawn: pos is the new spawn, not the hit site.
+  // Same for a recent respawn: pos is the new spawn, not the hit site
+  // (a late edge of a pre-death hit scanning post-respawn reads as the
+  // full spawn teleport - the 30-200m exact/corpse tail). Suppress both.
   const kbMs = Math.round(performance.now() - lastKbAt);
   const rsMs = Math.round(performance.now() - lastRespawnAt);
+  if (kbMs < 400 || rsMs < 600) {return;}
   deps.logger.warn(`victimhit-big d=${best.toFixed(1)}m src=${src} wt=${bestWt} myspd=${spd.toFixed(1)} shooter=${shooterId} shells=${scan.shellCount} shooterD=${shooterD.toFixed(1)} kb=${kbMs}ms rs=${rsMs}ms`);
 }
 
