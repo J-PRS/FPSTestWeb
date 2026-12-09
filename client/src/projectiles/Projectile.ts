@@ -329,6 +329,7 @@ export class Projectile {
   /** Death-fade clock (-1 = alive/embedded) + the scale captured at
    *  explode() so the shrink starts from the drawn size, not a re-derivation. */
   private deadAge = -1;
+  private explodedAge = 0;
   private readonly deathScaleBase = new THREE.Vector3();
   private readonly deathGlowBase = new THREE.Vector3();
   private disposed = false;
@@ -486,6 +487,16 @@ export class Projectile {
     this.tickRope(dt);
 
     if (this.settled()) {this.dead = true;}
+    // Zombie watchdog: settled() waits on trail/ribbon/rope/mesh-release
+    // edges that can strand (a glitched trail never empties, a rope recall
+    // never resolves) - the object then iterates forever with the mesh
+    // frozen mid-air (prod probe 2026-12-09: ~17% of remote shells in
+    // exploded-but-never-dead state). Embedded plants are intentional
+    // residents - everything else outlives its welcome in seconds.
+    else if (this.exploded && !this.glue.embedded) {
+      this.explodedAge += dt;
+      if (this.explodedAge > 10) {this.dead = true;}
+    }
   }
 
   // Teleport the projectile forward along its velocity without physics steps -
