@@ -14,7 +14,7 @@ import { getWeaponStats } from '../../../../shared/weapons.js';
 import { onPlayerKill } from './playerKill.js';
 import { noteLocalSnap } from '../gameLoop.js';
 import { initNetProbe, bindStats, attachScene, corr as probeCorr, corrGhost } from '../../debug/netProbe.js';
-import { parityMiss, kbEchoHorizon, kbStampDeadline, noteWireHitGap, noteVictimHitProx, nearestShellCorpse, corpseByShotId, corpseRingDebug } from '../parity.js';
+import { parityMiss, kbEchoHorizon, kbStampDeadline, noteWireHitGap, noteVictimHitProx, nearestShellCorpse, corpseByShotId, corpseRingDebug, nearestBlastEvent } from '../parity.js';
 import { spawnHitPair } from '../../effects/hitViz.js';
 import { debugOverlaysOn } from '../../ui/hud/indicators.js';
 import { recCorrection } from '../../core/telemetry.js';
@@ -327,7 +327,10 @@ function victimProxScan(deps: NetCtx['deps'], shooterId: string, pos: THREE.Vect
   victimScanCount += 1;
   if (victimScanCount <= 3 || victimScanCount % 25 === 0) {deps.logger.warn(`victimhit scan #${victimScanCount} shotId=${hitShotId ?? 'NONE'} shooter=${shooterId}`);}
   const scan = scanNearestShell(deps, shooterId, pos, hitShotId);
-  noteVictimHitProx(scan.best === Infinity ? -1 : scan.best, shooterId, scan.bestWt);
+  // Blast-attributed noshell (mine trips) is correct-by-design - tag it
+  // -2 so the census drops it instead of counting a replication gap.
+  const noshellD = scan.best === Infinity && nearestBlastEvent(pos.x, pos.y, pos.z) < 10 ? -2 : -1;
+  noteVictimHitProx(scan.best === Infinity ? noshellD : scan.best, shooterId, scan.bestWt);
   maybeWarnVictimHit(deps, shooterId, pos, scan, localId);
   // Backquote debug viz: victim + hitting-shell centers joined by a line.
   // Exact corpse when the id matches, nearest otherwise - same chain the
@@ -368,18 +371,22 @@ function scanNearestShell(deps: NetCtx['deps'], shooterId: string, pos: THREE.Ve
   return { best, bestWt, src, shellCount };
 }
 
-function attributeShellSrc(shooterId: string, localId: string | undefined): string {
+function attributeShellSrc(shooterId: string, localId: string | undefined, pos?: THREE.Vector3): string {
   // Attribution before alarm: environment damage (falls, hazards) never
   // has a shell; self-splash lives in the own-registry this scan can't
   // see. Both are correct-by-design, not replication gaps.
   if (shooterId === 'environment') {return 'env';}
   if (localId !== undefined && shooterId === localId) {return 'self';}
+  // Deployable blasts (mine trips) pay damage with no shell in flight -
+  // correct-by-design, not a replication gap. The mine radius (~6m) plus
+  // victim motion inside the edge transit bounds the honest distance.
+  if (pos && nearestBlastEvent(pos.x, pos.y, pos.z) < 10) {return 'blast';}
   return 'none';
 }
 
 function maybeWarnVictimHit(deps: NetCtx['deps'], shooterId: string, pos: THREE.Vector3, scan: ShellScan, localId?: string): void {
   let { best, bestWt, src } = scan;
-  if (best === Infinity) {src = attributeShellSrc(shooterId, localId);}
+  if (best === Infinity) {src = attributeShellSrc(shooterId, localId, pos);}
   // Decompose big readings: corpse-sourced = shell genuinely died far
   // from me (WYSIWYG break); live-sourced = no corpse in window, we
   // measured a random in-flight shell (instrument artifact, not feel).

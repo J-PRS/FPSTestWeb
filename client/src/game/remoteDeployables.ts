@@ -37,6 +37,7 @@ import { structureNormalAt, structureTopAt } from './structureSpecs.js';
 import type { DeployDeps,Item } from './deployables.js';
 
 import type { DeployRockets } from './deployRockets.js';
+import { noteBlastEvent } from './parity.js';
 
 type Foe = { pos: THREE.Vector3; vel: THREE.Vector3; alive: boolean; playerId?: string };
 
@@ -716,6 +717,7 @@ export class RemoteDeployables {
    *  remoteRemove also arrives (deployGone); either order resolves since
    *  the item may already be gone locally. */
   mineBoom(_id: number, pos: { x: number; y: number; z: number }): void {
+    noteBlastEvent(pos);
     const v = new THREE.Vector3(pos.x, pos.y, pos.z);
     sfx.explosionAt(v, true);
     // Server-owned blast: its victim knockback arrives on the wire -

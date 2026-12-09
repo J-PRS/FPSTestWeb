@@ -358,6 +358,25 @@ export function noteVictimDeath(victim: string): void {
 }
 export function noteVictimRespawn(victim: string): void { victimDiedAt.delete(victim); }
 
+// Deployable blast events (mine trips, server-owned booms) - they pay
+// damage with NO shell in flight, so the victimhit scan reads them as
+// phantom replication gaps without this attribution ring.
+const blastEvents: { x: number; y: number; z: number; t: number }[] = [];
+export function noteBlastEvent(pos: { x: number; y: number; z: number }): void {
+  blastEvents.push({ x: pos.x, y: pos.y, z: pos.z, t: performance.now() });
+  if (blastEvents.length > 32) {blastEvents.shift();}
+}
+export function nearestBlastEvent(x: number, y: number, z: number, maxAgeMs = 500): number {
+  const now = performance.now();
+  let best = Infinity;
+  for (const b of blastEvents) {
+    if (now - b.t > maxAgeMs) {continue;}
+    const d = Math.hypot(b.x - x, b.y - y, b.z - z);
+    if (d < best) {best = d;}
+  }
+  return best;
+}
+
 // Cone-divergence voids: bloomBindResync proves at echo bind when the
 // server's drawn dir disagrees with the predicted cone - every paint
 // stamped under the predicted cone was geometrically false (the victim
@@ -799,11 +818,14 @@ function wiregapLines(): string[] {
 
 function victimhitLines(): string[] {
   if (victimHitProx.length === 0) {return [];}
-  const found = victimHitProx.filter(v => v.d >= 0).map(v => v.d);
-  const missing = victimHitProx.length - found.length;
+  // d=-2 rows are blast-attributed (mine damage has no shell by design) -
+  // neither noshell gaps nor measurements.
+  const judgeable = victimHitProx.filter(v => v.d !== -2);
+  const found = judgeable.filter(v => v.d >= 0).map(v => v.d);
+  const missing = judgeable.length - found.length;
   const vAvg = found.length > 0 ? found.reduce((a, b) => a + b, 0) / found.length : 0;
   const vOver2 = found.filter(d => d > 2).length;
-  return [`  victimhit: n=${victimHitProx.length} noshell=${missing} avg=${vAvg.toFixed(2)}m max=${found.length > 0 ? Math.max(...found).toFixed(2) : '-'}m >2m=${vOver2} (shell-vs-me on MY screen when hit landed)`];
+  return [`  victimhit: n=${judgeable.length} noshell=${missing} avg=${vAvg.toFixed(2)}m max=${found.length > 0 ? Math.max(...found).toFixed(2) : '-'}m >2m=${vOver2} (shell-vs-me on MY screen when hit landed)`];
 }
 
 /** Dump section - the census line leads, recent misses follow
