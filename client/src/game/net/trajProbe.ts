@@ -111,7 +111,8 @@ export function birthVelError(lp: Projectile, position: Pos3 | undefined, srvAge
  *  post-reflection state and replay forward from the KEYFRAME epoch
  *  (never the drifted replica clock, never backwards). Exported for
  *  tests - the wire handler is the thin shell around it. */
-export const kfDevStats = { n: 0, sum: 0, max: 0, over1: 0, over3: 0 };
+export const kfDevStats = { n: 0, sum: 0, max: 0, over1: 0, over3: 0,
+  earlyN: 0, earlySum: 0, midN: 0, midSum: 0, lateN: 0, lateSum: 0 };
 
 export function keyframeReseat(rp: { pos: THREE.Vector3; vel: THREE.Vector3; age: number; advanceBy: (s: number) => void; reanchorTo?: (pos: { x: number; y: number; z: number }, vel: { x: number; y: number; z: number }, stateAge: number, targetAge: number) => void }, position: { x: number; y: number; z: number }, velocity: { x: number; y: number; z: number }, age: number, elapsed: number): void {
   // Mirror-fidelity metric: how far the replica's self-simulated state
@@ -121,9 +122,18 @@ export function keyframeReseat(rp: { pos: THREE.Vector3; vel: THREE.Vector3; age
   // age so both states describe the same epoch.
   {
     const dt = Math.max(0, rp.age - age);
-    const px = position.x + velocity.x * dt, py = position.y + velocity.y * dt, pz = position.z + velocity.z * dt;
+    // Ballistic projection (gravity-aware): a linear project inflates the
+    // reading by 0.5*g*dt^2 (~0.4m at 200ms) and would convict the mirror
+    // of the metric's own error.
+    const G = -20;
+    const px = position.x + velocity.x * dt;
+    const py = position.y + velocity.y * dt + 0.5 * G * dt * dt;
+    const pz = position.z + velocity.z * dt;
     const dev = Math.hypot(rp.pos.x - px, rp.pos.y - py, rp.pos.z - pz);
     kfDevStats.n += 1; kfDevStats.sum += dev;
+    if (age < 0.2) {kfDevStats.earlyN += 1; kfDevStats.earlySum += dev;}
+    else if (age < 1) {kfDevStats.midN += 1; kfDevStats.midSum += dev;}
+    else {kfDevStats.lateN += 1; kfDevStats.lateSum += dev;}
     if (dev > kfDevStats.max) {kfDevStats.max = Math.round(dev * 100) / 100;}
     if (dev > 1) {kfDevStats.over1 += 1;}
     if (dev > 3) {kfDevStats.over3 += 1;}
