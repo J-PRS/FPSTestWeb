@@ -312,8 +312,18 @@ function victimProxScan(deps: NetCtx['deps'], shooterId: string, pos: THREE.Vect
   // preferring it over the killing shell's corpse measured the WRONG
   // shell - the 54m victim-hit readings were exactly that artifact.
   const corpse = nearestShellCorpse(shooterId, pos.x, pos.y, pos.z);
-  if (corpse && corpse.d < best) {best = corpse.d; bestWt = corpse.wt;}
+  let src = 'live';
+  if (corpse && corpse.d < best) {best = corpse.d; bestWt = corpse.wt; src = 'corpse';}
+  if (best === Infinity) {src = 'none';}
   noteVictimHitProx(best === Infinity ? -1 : best, shooterId, bestWt);
+  // Decompose big readings: corpse-sourced = shell genuinely died far
+  // from me (WYSIWYG break); live-sourced = no corpse in window, we
+  // measured a random in-flight shell (instrument artifact, not feel).
+  if (best > 2) {
+    const me = deps.lazyPlayer();
+    const spd = me.vel ? Math.hypot(me.vel.x, me.vel.z) : -1;
+    deps.logger.warn(`victimhit-big d=${best.toFixed(1)}m src=${src} wt=${bestWt} myspd=${spd.toFixed(1)}`);
+  }
 }
 
 /** playerHit on the LOCAL seat - corpse-revive, shield soak, hurt feedback. */
