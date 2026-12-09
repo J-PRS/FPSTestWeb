@@ -218,6 +218,18 @@ export function corpseByShotId(shooter: string, shotId: string, px: number, py: 
   return undefined;
 }
 
+/** Miss forensics: is the id absent entirely, present-but-stale, or
+ *  present under a different shooter? Each cause has a different fix. */
+export function corpseRingDebug(shotId: string, maxAgeMs = 400): string {
+  const now = performance.now();
+  let fresh = 0; let stale = 0;
+  for (const c of shellCorpses) {
+    if (c.shotId !== shotId) {continue;}
+    if (now - c.at > maxAgeMs) {stale += 1;} else {fresh += 1;}
+  }
+  return `ring=${shellCorpses.length} fresh=${fresh} stale=${stale}`;
+}
+
 export function nearestShellCorpse(shooter: string, px: number, py: number, pz: number, maxAgeMs = 400): { d: number; wt?: number; x?: number; y?: number; z?: number } | undefined {
   const now = performance.now();
   let best: { d: number; wt?: number; x?: number; y?: number; z?: number } | undefined;
