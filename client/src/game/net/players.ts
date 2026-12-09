@@ -336,7 +336,7 @@ function scanNearestShell(deps: NetCtx['deps'], shooterId: string, pos: THREE.Ve
   // measures some random other bolt (the 70m wt3 artifact class).
   const exact = hitShotId ? corpseByShotId(shooterId, hitShotId, pos.x, pos.y, pos.z) : undefined;
   if (exact) {corpse = exact; src = 'exact'; exactHits += 1; if (exactHits === 1 || exactHits % 50 === 0) {deps.logger.info(`victimhit exact-match #${exactHits} d=${exact.d.toFixed(1)}m`);}}
-  else if (hitShotId) {exactMisses += 1; (window as unknown as { __exactMisses?: number }).__exactMisses = exactMisses;}
+  else if (hitShotId) {exactMisses += 1; if (exactMisses === 1 || exactMisses % 50 === 0) {deps.logger.info(`victimhit exact-miss #${exactMisses} shot=${hitShotId} (corpse ring has no match)`);}}
   if (corpse && corpse.d < best) {best = corpse.d; bestWt = corpse.wt; if (src !== 'exact') {src = 'corpse';}}
   return { best, bestWt, src, shellCount };
 }
