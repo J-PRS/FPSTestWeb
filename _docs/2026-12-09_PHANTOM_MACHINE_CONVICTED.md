@@ -387,6 +387,30 @@ move, awaiting JP's call.
   teamspec.net/devlog/Networking_Architecture,
   snapnet.dev/blog/netcode-architectures-part-4-tribes
 
+## Victim epoch chain audited coherent (07:55)
+
+The ballistic-lead system (remoteInterp.ts - airborne victims rendered
+AHEAD of interpolation along the ballistic arc, toward real-time) was
+audited as a phantom suspect: if rewind depth ignored the lead, the
+server would validate victims behind where the shooter sees them, a
+systematic phantom engine concentrated on airborne victims (matching
+wiregap's AIR+LEAD tags). VERDICT: coherent by design - viewLagMs
+subtracts ballisticLead (remoteInterp.ts:140), so the rewind depth the
+server uses is lead-aware at every point of the slew. DR-simulating
+victims report behind-drift converted to time instead. The epoch chain
+has no bug. The residual phantom population is genuinely irreducible
+prediction error: airborne victims who maneuver unpredictably cannot
+be rendered where they truly are - the same tradeoff every shipped
+projectile game lives inside (Overwatch accepts visible-hit-denied;
+Anabatic accepts invisible-graze-credit, favor-shooter).
+
+MEASUREMENT-QUALITY NOTE (JP 07:54): the botbrain harness is realistic
+but low-volume (~20-30 credits/round, ranges cluster 24-30m, victim
+states uncontrolled) - round-to-round noise dominates rare-event
+measurement. A scripted shot-matrix harness (controlled victim states,
+hundreds of shots/minute) proposed for statistical confidence per
+victim-state class.
+
 ## Open, in flight
 
 1. **Birth-age decomposition** - server now counters the lag window per
