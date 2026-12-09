@@ -32,7 +32,11 @@ export const shellObs = {
   framesOwn: 0,
 };
 
-export interface JerkEvent { deg: number; age: number; wt: number; own: boolean; spd: number }
+export interface JerkEvent { deg: number; age: number; wt: number; own: boolean; spd: number; air?: number }
+/** Mid-air jerk tally per weapon type - the C6 verdict histogram: any
+ *  count on a bouncing (wireDriven) weapon is interpolation failing;
+ *  counts on non-bouncing weapons are the old self-integration path. */
+export const airJerksByWt = new Map<number, number>();
 export const jerkEvents: JerkEvent[] = [];
 function noteJerk(e: JerkEvent): void {
   jerkEvents.push(e);
@@ -68,7 +72,9 @@ export class ShellJerkProbe {
       const cos = (this.vx * dx + this.vy * dy + this.vz * dz) / (n1 * n2);
       const deg = Math.acos(Math.max(-1, Math.min(1, cos))) * 180 / Math.PI;
       if (deg > JERK_DEG) {
-        noteJerk({ deg: Math.round(deg), age: Math.round(age * 100) / 100, wt, own, spd: Math.round(n2) });
+        const air = clearance > 2 ? 1 : 0;
+        noteJerk({ deg: Math.round(deg), age: Math.round(age * 100) / 100, wt, own, spd: Math.round(n2), air });
+        if (air && !own) {airJerksByWt.set(wt, (airJerksByWt.get(wt) ?? 0) + 1);}
         shellObs.jerks += 1;
         if (own) {shellObs.jerksOwn += 1;} else {shellObs.jerksWire += 1;}
         // Mid-air split: a direction flip within 2m of terrain is a
@@ -90,5 +96,6 @@ export function shellObsLines(): string[] {
   const ages = jerkEvents.filter((e) => e.own).map((e) => e.age).sort((a, b) => a - b);
   const ageLine = ages.length > 0 ? ` ownAges=${ages.slice(0, 12).join(',')}` : '';
   const rate = shellObs.frames > 0 ? (shellObs.jerks / shellObs.frames * 1000).toFixed(2) : '-';
-  return [`  shellobs: jerks=${shellObs.jerks}(own${shellObs.jerksOwn}/wire${shellObs.jerksWire}) air=${shellObs.jerksAir ?? 0}(wire${shellObs.jerksAirWire ?? 0}) flat=${shellObs.jerksFlat}(own${shellObs.jerksFlatOwn}) worst=${shellObs.worstJerkDeg}deg(wt${shellObs.worstJerkWt}) rate=${rate}/kf interp=${shellObs.interpShells}step${shellObs.interpStepPeak} watchdogKills=${shellObs.watchdogKills} offPeak=${shellObs.offPeak}m(own${shellObs.offPeakOwn}) bigOffShells=${shellObs.bigOffShells}(own${shellObs.bigOffOwn})${ageLine}`];
+  const airWt = [...airJerksByWt.entries()].sort((a, b) => b[1] - a[1]).slice(0, 6).map(([w, c]) => `w${w}:${c}`).join(' ');
+  return [`  shellobs: jerks=${shellObs.jerks}(own${shellObs.jerksOwn}/wire${shellObs.jerksWire}) air=${shellObs.jerksAir ?? 0}(wire${shellObs.jerksAirWire ?? 0}) flat=${shellObs.jerksFlat}(own${shellObs.jerksFlatOwn}) worst=${shellObs.worstJerkDeg}deg(wt${shellObs.worstJerkWt}) rate=${rate}/kf interp=${shellObs.interpShells}step${shellObs.interpStepPeak} watchdogKills=${shellObs.watchdogKills} offPeak=${shellObs.offPeak}m(own${shellObs.offPeakOwn}) bigOffShells=${shellObs.bigOffShells}(own${shellObs.bigOffOwn}) airWt=${airWt}${ageLine}`];
 }
