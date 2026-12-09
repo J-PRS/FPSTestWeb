@@ -85,6 +85,7 @@ function wirePlayerLifecycle(ctx: NetCtx): void {
     if (deps.world.playbackMode) {return;}
     // Check if local player respawned
     if (playerId === nm().getLocalPlayerId()) {
+      lastRespawnAt = performance.now();
       logger.info(`Local player respawned at ${JSON.stringify(position)}`);
       const player = deps.lazyPlayer();
       // The respawn carries the class the server actually banked - trust
@@ -299,6 +300,9 @@ function deadSeatHit(ctx: NetCtx, shooterId: string, damage: number, health: num
  *  nothing, the all-noshell victimhit population). Corpses cover the
  *  death-ordering gap: shells die AT the victim, so the destroy edge
  *  usually reaps the replica before the hit edge runs. */
+let lastKbAt = -Infinity;
+let lastRespawnAt = -Infinity;
+
 function victimProxScan(deps: NetCtx['deps'], shooterId: string, pos: THREE.Vector3, localId?: string): void {
   let best = Infinity;
   let bestWt: number | undefined;
@@ -336,7 +340,12 @@ function victimProxScan(deps: NetCtx['deps'], shooterId: string, pos: THREE.Vect
   if ((best > 2 && src === 'corpse') || (best === Infinity && shooterD >= 0 && shooterD > 5)) {
     const me = deps.lazyPlayer();
     const spd = me.vel ? Math.hypot(me.vel.x, me.vel.z) : -1;
-    deps.logger.warn(`victimhit-big d=${best.toFixed(1)}m src=${src} wt=${bestWt} myspd=${spd.toFixed(1)} shooter=${shooterId} shells=${shellCount} shooterD=${shooterD.toFixed(1)}`);
+    // A knockback edge in the last 400ms flung the body before the scan -
+    // blast shoves move corpses 10-30m, so those readings are artifact.
+    // Same for a recent respawn: pos is the new spawn, not the hit site.
+    const kbMs = Math.round(performance.now() - lastKbAt);
+    const rsMs = Math.round(performance.now() - lastRespawnAt);
+    deps.logger.warn(`victimhit-big d=${best.toFixed(1)}m src=${src} wt=${bestWt} myspd=${spd.toFixed(1)} shooter=${shooterId} shells=${shellCount} shooterD=${shooterD.toFixed(1)} kb=${kbMs}ms rs=${rsMs}ms`);
   }
 }
 
@@ -436,7 +445,8 @@ function matchKbStamp(stamps: NetCtx['deps']['world']['selfBlastStamps'], positi
  *  residual top-up, unpredicted-shove ledger. */
 function wireKnockback(ctx: NetCtx, position: { x: number; y: number; z: number }, force: number, pull?: boolean, yank?: boolean): void {
   const { deps, networkManager } = ctx;
-  if (deps.world.playbackMode) {return;} // replay owns the camera's body
+  if (deps.world.playbackMode) {return;}
+  lastKbAt = performance.now(); // replay owns the camera's body
   inv('wire-knockback-finite', finiteVec(position) && Number.isFinite(force), { position, force });
   if (!finiteVec(position) || !Number.isFinite(force)) {return;}
   // Already predicted this blast locally at detonation - the echo would
