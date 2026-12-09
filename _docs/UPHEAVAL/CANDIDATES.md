@@ -452,3 +452,16 @@ careful session, not a hot patch.
 
 **Status.** Filed, not accepted. Decide after JP's feel report on whether
 enemy-shell jerk is actually perceptible in real play.
+
+
+### C6 addendum 2026-12-09: real-latency measurement (probe on prod headhunt-1)
+
+First production-RTT numbers (source: hitvis_matrix_probe.ts with
+MATRIX_SERVER=play.jprice.app): spliceAvg 4.5m vs 0.5m localhost, youthAvg
+44ms - the replica free-runs a full transit-time young before the first
+echo, so the adoption correction is 9x the localhost size. unpaid=0 holds
+at real latency. Hypothesis for the quiet session: pre-age replicas by
+estimated transit AND/OR back-date server births by ping/2 - but the birth
+timing chain (input latency + queue + transit + echo adoption) interacts
+with victim rewind math, so measure before touching. Along-track
+absorption hides most of it visually today.

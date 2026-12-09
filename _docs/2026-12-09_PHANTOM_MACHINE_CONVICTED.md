@@ -530,3 +530,12 @@ Victim-side painted-vs-phantom comparison in the 16-bot density run: divergence
 1.53 vs 1.64m, victim speed 14 vs 12 m/s, viewLag 159 vs 163ms, class mix even -
 statistically indistinguishable on every axis. The painted/phantom coin flip is
 envelope-edge shell-timing noise within the irreducible floor, not a mechanism.
+
+
+## Design law: wake tiers (JP 2026-12-09)
+
+Bombard stays tight - hitMax 0 is ship config, not a test tweak. Wake is a
+per-weapon forgiveness tool for OTHER weapons: it must be sold through VFX
+so the graze reads as impact feedback, not lag. The correctness target of
+the whole validation stack is tight-hit truth on wakeless weapons. Future
+lever already reserved: wake hits paying reduced damage as a separate tier.
