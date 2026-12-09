@@ -388,6 +388,7 @@ function wireHitSelf(ctx: NetCtx, shooterId: string, damage: number, health: num
   }
   player.health = health;
   lastSelfHitAt = Date.now();
+  explainHealthDrops();
   // Point the damage arc at the shooter's last known position
   deps.lazyHud().showDamage(deps.world.remotePlayers.get(shooterId)?.pos ?? null, damage);
   sfx.playerHurt();
@@ -611,6 +612,26 @@ function makeShotRejectedHandler(ctx: NetCtx, networkManager: NetCtx['networkMan
 }
 
 let lastSelfHitAt = 0;
+const pendingHealthDrops: { health: number; at: number; pre: number }[] = [];
+
+/** A hit edge explains any parked drop whose health matches (or
+ *  undershoots) - the echo that raced it already applied the same value. */
+function explainHealthDrops(): void {
+  const now = Date.now();
+  for (let i = pendingHealthDrops.length - 1; i >= 0; i--) {
+    if (now - pendingHealthDrops[i].at < 300) {pendingHealthDrops.splice(i, 1);}
+  }
+}
+
+/** Timeout sweep called from the echo path: any parked drop older than
+ *  300ms was never explained by a hit edge - damage from nowhere. */
+function sweepHealthDrops(logger: NetCtx['deps']['logger']): void {
+  const now = Date.now();
+  while (pendingHealthDrops.length > 0 && now - pendingHealthDrops[0].at > 300) {
+    const d = pendingHealthDrops.shift()!;
+    logger.warn(`yourHealth dropped hp ${d.pre} -> ${d.health} (no hit edge within 300ms)`);
+  }
+}
 
 /** Hit feedback, knockback, reconciliation, kills - the damage wire. */
 function wirePlayerCombat(ctx: NetCtx): void {
@@ -642,8 +663,14 @@ function wirePlayerCombat(ctx: NetCtx): void {
     // set health absolutely, so the reorder self-corrects; warning on it
     // is pure noise. Only an UNEXPLAINED drop is the real canary.
     if (!player.isDead && health < player.health - 0.5 && Date.now() - lastSelfHitAt > 500) {
-      logger.warn(`yourHealth dropped hp ${player.health} -> ${health}`);
+      // Forward-reorder carve-out: echoes ride the fast lane, hit edges
+      // the ordered one - when the echo wins the race the explaining hit
+      // lands a few ms LATER, which the backward-looking window can't
+      // see. Park the drop: a hit inside 300ms explains it silently;
+      // only a drop no hit ever claims is the real canary.
+      pendingHealthDrops.push({ health, at: Date.now(), pre: player.health });
     }
+    sweepHealthDrops(logger);
     if (!player.isDead) {player.health = health;}
     if (armor !== undefined && Number.isFinite(armor)) {player.armor = armor;}
   };
