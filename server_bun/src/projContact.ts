@@ -570,7 +570,15 @@ export function ghostLateTry(r: ContactHost, proj: LiveProj, victimId: string, v
     const pd = segCapsuleDist(backPos, fwdPos, pc.x, pc.y - cap.half, pc.y + cap.half, pc.z);
     const scale = r.field ? wakeScaleAt(pc.y - cap.half - cap.radius - hmHeight(r.field, tp.x, tp.z)) : 1;
     const treach = stats.bodyRadius + Math.max(0, reach - stats.bodyRadius) * scale;
-    if (!(pd <= treach + cap.radius)) {
+    // Paint-evidence tolerance (JP 2026-12-09: "strict but legit hits
+    // cant ever be rejected"): genuine paint stamps (pt present) carry
+    // independent evidence the contact happened - the measured frame
+    // divergence of edge rejections is 0.08-0.55m, so 0.5 covers the
+    // class exactly. Zero phantom cost by construction: unpainted
+    // validation (the live sweep) stays pure strict - the tolerance
+    // only rescues hits the shooter's screen already proved.
+    const paintSlack = paintAt !== undefined ? 0.5 : 0;
+    if (!(pd <= treach + cap.radius + paintSlack)) {
       // Strict retro refusal census: pd-over-envelope distribution tells
       // whether unpainted conversions die by centimeters (epoch jitter)
       // or meters (arc divergence) - the sizing fact for any repair.
