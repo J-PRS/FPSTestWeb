@@ -488,7 +488,7 @@ export class Projectile {
     if (!this.exploded && !this.stuck) {
       const rl = this.renderOffset.length();
       const clr = this._terrainRef ? this.rendered.y - this._terrainRef.getHeight(this.rendered.x, this.rendered.z) : 99;
-      this.jerkProbe.sample(this.rendered.x, this.rendered.y, this.rendered.z, dt, this.config.weaponType ?? -1, rl, !this.isRemote, this.config.bounces === true, this.age, clr);
+      this.jerkProbe.sample(this.rendered.x, this.rendered.y, this.rendered.z, dt, this.config.weaponType ?? -1, rl, !this.isRemote, this.config.bounces === true, this.age, clr, this.bouncesTaken);
     }
 
     this.tickRayBurst();

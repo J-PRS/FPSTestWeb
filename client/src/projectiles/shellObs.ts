@@ -66,7 +66,10 @@ export class ShellJerkProbe {
 
   /** Frame sample - call only while the shell is live (not exploded):
    *  death transitions are legitimate discontinuities, not jerks. */
-  sample(rx: number, ry: number, rz: number, dt: number, wt: number, offLen: number, own: boolean, bouncy: boolean, age: number, clearance = 99): void {
+  private lastBounceAge = -99;
+  sample(rx: number, ry: number, rz: number, dt: number, wt: number, offLen: number, own: boolean, bouncy: boolean, age: number, clearance = 99, bouncesTaken = 0): void {
+    if (bouncesTaken !== (this as {lb?: number}).lb) {(this as {lb?: number}).lb = bouncesTaken; if (bouncesTaken > 0) {this.lastBounceAge = age;}}
+    const postBounce = age - this.lastBounceAge < 0.25;
     if (offLen > shellObs.offPeak) {shellObs.offPeak = Math.round(offLen * 100) / 100;}
     if (own && offLen > shellObs.offPeakOwn) {shellObs.offPeakOwn = Math.round(offLen * 100) / 100;}
     if (offLen > BIG_OFF_M && !this.bigOffSeen) {this.bigOffSeen = true; shellObs.bigOffShells += 1; if (own) {shellObs.bigOffOwn += 1;}}
@@ -82,7 +85,7 @@ export class ShellJerkProbe {
     if (n1 > JERK_MIN_SPD && n2 > JERK_MIN_SPD) {
       const cos = (this.vx * dx + this.vy * dy + this.vz * dz) / (n1 * n2);
       const deg = Math.acos(Math.max(-1, Math.min(1, cos))) * 180 / Math.PI;
-      if (deg > JERK_DEG && dt <= 0.1) {
+      if (deg > JERK_DEG && dt <= 0.1 && !postBounce) {
         const air = clearance > 2 ? 1 : 0;
         noteJerk({ deg: Math.round(deg), age: Math.round(age * 100) / 100, wt, own, spd: Math.round(n2), air });
         if (air && !own) {airJerksByWt.set(wt, (airJerksByWt.get(wt) ?? 0) + 1);}
