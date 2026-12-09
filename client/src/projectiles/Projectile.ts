@@ -53,6 +53,16 @@ const TRAIL_HOLD_M2_DEFAULT = TRAIL_HOLD_M_DEFAULT * TRAIL_HOLD_M_DEFAULT;
  *  this window instead of popping out of existence in one frame. */
 const DEATH_FADE_S = 0.12;
 
+/** C6 interpolation trail: how far behind the estimated server present
+ *  a wire-driven replica renders. Must cover the one-way keyframe
+ *  transit plus jitter margin - updated from the measured ping in the
+ *  net layer, floored so localhost still interpolates (a zero delay
+ *  re-exposes the extrapolation window). */
+export let wireInterpDelaySec = 0.2;
+export function setWireInterpDelay(sec: number): void {
+  wireInterpDelaySec = Math.min(0.5, Math.max(0.08, sec));
+}
+
 
 /**
  * Projectile: client-authoritative hitscan-like projectile with swept collision.
@@ -216,6 +226,20 @@ export class Projectile {
    *  terrain clip before the keyframe lands is transient. Set per-weapon
    *  at creation in authority rooms only (offline keeps self-bounce). */
   wireDriven = false;
+  // C6 render-in-the-past: wire-driven replicas never extrapolate. Every
+  // keyframe (birth echo + each bounce) lands in kfBuf stamped on the
+  // shell's OWN timeline plus the local wall-arrival; each frame renders
+  // exact history - the newest keyframe at or before the render target
+  // age, ballistically extended. The target trails the estimated server
+  // present by wireInterpDelaySec, so any bounce the authority already
+  // committed arrives before the target age reaches it - chaos never
+  // enters the render, and no clock estimate is involved anywhere (ages
+  // on the shell timeline, arrivals on local wall).
+  readonly kfBuf: { age: number; x: number; y: number; z: number; vx: number; vy: number; vz: number; arrivalWall: number }[] = [];
+  /** Set when the destroy edge lands before the render target reaches
+   *  the death age - interpolation clamps there and explodes exactly at
+   *  the authority's contact point instead of teleporting forward. */
+  wireDeath: { age: number; x: number; y: number; z: number } | null = null;
   /** Belt-sticky combo: this bomb was caught mid-flight by a same-owner
    *  shell and rides it dead-center (Painkiller: grenade on the stake).
    *  Physics + collision off; pos/vel shadow the host; when the host
@@ -540,6 +564,44 @@ export class Projectile {
   }
 
   // Physics + collision + visuals for a live (non-exploded) projectile
+  /** C6: render exact wire history - the newest keyframe at or before
+   *  the trailing target age, ballistically extended. Never extrapolates
+   *  past committed authority history, so a bounce the client doesn't
+   *  know about yet is never rendered wrong (the old reseat jerk class).
+   *  shortcut: closed-form gravity only, no drag/watersphere - bounce
+   *  shells fly seconds of flat arc per segment where drag is noise;
+   *  upgrade to stepped integration if a drag-heavy weapon goes
+   *  wireDriven. */
+  private interpWire(): void {
+    const now = performance.now();
+    const buf = this.kfBuf;
+    const newest = buf[buf.length - 1];
+    const estServerAge = newest.age + (now - newest.arrivalWall) / 1000;
+    let target = estServerAge - wireInterpDelaySec;
+    if (this.wireDeath && target >= this.wireDeath.age) {target = this.wireDeath.age;}
+    let kf = buf[0];
+    for (let i = buf.length - 1; i >= 0; i -= 1) {
+      if (buf[i].age <= target) {kf = buf[i]; break;}
+    }
+    const ext = Math.max(0, target - kf.age);
+    const g = this.config.gravity ? GRAVITY : 0;
+    this.prevPos.copy(this.pos);
+    this.pos.set(
+      kf.x + kf.vx * ext,
+      kf.y + kf.vy * ext + 0.5 * g * ext * ext,
+      kf.z + kf.vz * ext,
+    );
+    this.vel.set(kf.vx, kf.vy + g * ext, kf.vz);
+    this.age = target;
+    if (this.wireDeath && target >= this.wireDeath.age && !this.exploded) {
+      // End of history: the ballistic extension IS the contact point at
+      // the death age, but the wire stamp is exact - seat it.
+      this.pos.set(this.wireDeath.x, this.wireDeath.y, this.wireDeath.z);
+      this.popClass = 'wire';
+      this.explode();
+    }
+  }
+
   private updateAlive(dt: number, terrain: Terrain, balls?: Targetable[], remotePlayers?: Map<string, THREE.Vector3>, obstacles?: SweepObstacle[], playerClasses?: Map<string, string>): void {
     // Riding a host shell: dead-center on its path, no own physics or
     // collision. Host death pops us at ITS contact point - the rider is
@@ -578,6 +640,11 @@ export class Projectile {
     // different phase than the authority's tick, which was the remote
     // half of the trajDiv tail (self:0 outliers).
     if (this.isRemote) {
+      if (this.wireDriven && this.kfBuf.length > 0) {
+        this.interpWire();
+        this.computeRendered();
+        return;
+      }
       // Catch-up ceiling: replicas get WALL dt (the server shell doesn't
       // starve when our frames loaf) - cap at 2s so a single jank frame
       // fully closes the gap instead of dripping it over seconds.

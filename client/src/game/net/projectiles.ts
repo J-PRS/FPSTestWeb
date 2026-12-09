@@ -3,7 +3,7 @@
 
 import * as THREE from 'three';
 import * as sfx from '../../core/sfx.js';
-import { Projectile } from '../../projectiles/Projectile.js';
+import { Projectile, setWireInterpDelay } from '../../projectiles/Projectile.js';
 import { BOLT_CONFIG, getProjectileConfig } from '../../projectiles/index.js';
 import { WeaponType, getWeaponStats, LANCE_RANGE, BELT_MAX, jitter01, coneDir } from '../../../../shared/weapons.js';
 import { idSeed } from '../../../../shared/weaponTable.js';
@@ -312,7 +312,16 @@ function handleProjectileDestroyed(deps: NetDeps, nm: NetCtx['nm'], remoteProjec
   // miss are exactly the self-pops (wire-snap users got the point).
   if (position) {wireBlastPoint(deps, projectileId, position);}
   const remoteProjectile = remoteProjectiles.get(projectileId);
-  if (remoteProjectile) {
+  if (remoteProjectile?.wireDriven && position && a.srvAge !== undefined && !remoteProjectile.exploded) {
+    // C6: the replica renders trailing history - snapping to the contact
+    // now would teleport it forward by the whole interp delay. Instead
+    // clamp the timeline at the death age: the shell flies its exact
+    // true path INTO the contact point and detonates on arrival.
+    remoteProjectile.wireDeath = { age: a.srvAge, x: position.x, y: position.y, z: position.z };
+    stampPlanted(remoteProjectile, planted);
+    if (remoteProjectile.ghostBodyPop) {ghostBodyBlast(deps, remoteProjectile, position);}
+  }
+  else if (remoteProjectile) {
     snapToContact(remoteProjectile, position);
     stampPlanted(remoteProjectile, planted);
     remoteProjectile.popClass = 'wire'; // the authority's detonation, not a painted contact
@@ -764,7 +773,15 @@ function handleProjectileCreated(deps: NetDeps, nm: NetCtx['nm'], remoteProjecti
   remoteProjectile.age = stateAge;
   const delta = Math.max(0, lead - stateAge);
   if (rp) {muzzleSplice(remoteProjectile, rp, origin, delta);}
-  if (delta > 0) {remoteProjectile.advanceBy(delta);}
+  if (cfg.bounces === true) {
+    // C6: never advance - the echo state seeds the keyframe buffer and
+    // interpWire renders exact history from it. The trail delay scales
+    // with the measured transit so the render never outruns the
+    // authority's committed history.
+    setWireInterpDelay((nm().serverPingMs ?? nm().getPing() ?? 100) / 2000 * 1.5 + 0.06);
+    remoteProjectile.kfBuf.push({ age: stateAge, x: position.x, y: position.y, z: position.z, vx: velocity.x, vy: velocity.y, vz: velocity.z, arrivalWall: performance.now() });
+  }
+  else if (delta > 0) {remoteProjectile.advanceBy(delta);}
   deps.world.projectiles.push(remoteProjectile);
   remoteProjectiles.set(projectileId, remoteProjectile);
   noteShellId(projectileId);
@@ -854,6 +871,23 @@ export function wireProjectiles(ctx: NetCtx): void {
     const elapsed = age !== undefined && t !== undefined && serverNow !== undefined
       ? age + Math.max(0, (serverNow - t) / 1000)
       : undefined;
+    if (rp.wireDriven && age !== undefined) {
+      // C6: never reseat - buffer the keyframe on the shell timeline.
+      // interpWire renders exact history from these; the render target
+      // trails far enough behind that this bounce is already committed
+      // history before it becomes visible. Out-of-order or duplicate
+      // keyframes insert by age so a reordered packet can't scramble
+      // the timeline.
+      const kf = { age, x: position.x, y: position.y, z: position.z, vx: velocity.x, vy: velocity.y, vz: velocity.z, arrivalWall: performance.now() };
+      const buf = rp.kfBuf;
+      if (buf.length > 0 && age < buf[buf.length - 1].age) {
+        let ins = buf.length;
+        while (ins > 0 && buf[ins - 1].age > age) {ins -= 1;}
+        buf.splice(ins, 0, kf);
+      } else {buf.push(kf);}
+      if (buf.length > 16) {buf.splice(0, buf.length - 16);}
+      return;
+    }
     if (elapsed === undefined) {
       // Unsynced clock: the snap alone is still the correction - the
       // next regular tick replays forward from server truth regardless.
