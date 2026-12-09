@@ -231,7 +231,10 @@ function bodySweep(cx: Sweep): boolean {
     // trails render by a near-constant 60-100ms at any speed, per the
     // client-side reconstruction). shot.backSumMs/backN = mean depth;
     // shot.backXspdSum = meters of victim travel inside that depth.
-    if (r.room.health) {
+    if (r.room.health && !owner?.isBot) {
+      // Human shooters only: bots validate at back=0 by design (they read
+      // live truth), so bot-owned validations zero the mean into
+      // meaninglessness in bot-heavy rooms (first measurement, 0/298).
       r.room.health.set('shot.backSumMs', (r.room.health.get('shot.backSumMs') ?? 0) + back);
       r.room.health.set('shot.backN', (r.room.health.get('shot.backN') ?? 0) + 1);
       r.room.health.set('shot.backXspdSum', (r.room.health.get('shot.backXspdSum') ?? 0) + back * speed / 1000);
