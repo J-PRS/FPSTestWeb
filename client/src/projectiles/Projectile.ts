@@ -577,6 +577,7 @@ export class Projectile {
    *  handoff jitter would otherwise skip the shell backward along its
    *  own path for a frame (the arrival-estimate regression class). */
   private wireTargetLast = -1;
+  private wireInterpEngaged = false;
 
   private interpWire(): void {
     const now = performance.now();
@@ -605,6 +606,10 @@ export class Projectile {
     );
     this.vel.set(kf.vx, kf.vy + g * ext, kf.vz);
     this.age = target;
+    shellObs.interpShells = (shellObs.interpShells ?? 0) + (this.wireInterpEngaged ? 0 : 1);
+    this.wireInterpEngaged = true;
+    const stepLen = Math.hypot(this.pos.x - this.prevPos.x, this.pos.y - this.prevPos.y, this.pos.z - this.prevPos.z);
+    if (stepLen > (shellObs.interpStepPeak ?? 0)) {shellObs.interpStepPeak = Math.round(stepLen * 100) / 100;}
     if (this.wireDeath && target >= this.wireDeath.age && !this.exploded) {
       // End of history: the ballistic extension IS the contact point at
       // the death age, but the wire stamp is exact - seat it.

@@ -13,6 +13,8 @@ export const shellObs = {
   jerksFlatOwn: 0,
   jerksAir: 0,
   jerksAirWire: 0,
+  interpShells: 0,
+  interpStepPeak: 0,
   worstJerkDeg: 0,
   worstJerkWt: -1,
   /** Shells retired by the zombie watchdog rather than settling cleanly -
@@ -88,5 +90,5 @@ export function shellObsLines(): string[] {
   const ages = jerkEvents.filter((e) => e.own).map((e) => e.age).sort((a, b) => a - b);
   const ageLine = ages.length > 0 ? ` ownAges=${ages.slice(0, 12).join(',')}` : '';
   const rate = shellObs.frames > 0 ? (shellObs.jerks / shellObs.frames * 1000).toFixed(2) : '-';
-  return [`  shellobs: jerks=${shellObs.jerks}(own${shellObs.jerksOwn}/wire${shellObs.jerksWire}) air=${shellObs.jerksAir ?? 0}(wire${shellObs.jerksAirWire ?? 0}) flat=${shellObs.jerksFlat}(own${shellObs.jerksFlatOwn}) worst=${shellObs.worstJerkDeg}deg(wt${shellObs.worstJerkWt}) rate=${rate}/kf watchdogKills=${shellObs.watchdogKills} offPeak=${shellObs.offPeak}m(own${shellObs.offPeakOwn}) bigOffShells=${shellObs.bigOffShells}(own${shellObs.bigOffOwn})${ageLine}`];
+  return [`  shellobs: jerks=${shellObs.jerks}(own${shellObs.jerksOwn}/wire${shellObs.jerksWire}) air=${shellObs.jerksAir ?? 0}(wire${shellObs.jerksAirWire ?? 0}) flat=${shellObs.jerksFlat}(own${shellObs.jerksFlatOwn}) worst=${shellObs.worstJerkDeg}deg(wt${shellObs.worstJerkWt}) rate=${rate}/kf interp=${shellObs.interpShells}step${shellObs.interpStepPeak} watchdogKills=${shellObs.watchdogKills} offPeak=${shellObs.offPeak}m(own${shellObs.offPeakOwn}) bigOffShells=${shellObs.bigOffShells}(own${shellObs.bigOffOwn})${ageLine}`];
 }
