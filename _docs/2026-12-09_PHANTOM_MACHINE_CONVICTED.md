@@ -282,6 +282,48 @@ transform vs server-derived rewindFrame output at spawn; if origin or
 velocity diverge meter-scale at ski speeds, that is the rejection
 engine and the fix is birth fidelity, not validation shape.
 
+## Resolution: paint-evidence tolerance (07:00-08:00, 5f4604c4)
+
+The strict-but-never-reject reconciliation JP asked for, implemented
+and measured. Three falsifications/fixes landed in sequence:
+
+1. Shell arcs CONVERGE EXACTLY: bind-splice decomposition latAvg=0.0m,
+   alongAvg=1.1m (~11ms birth-time shift = youthAvg). Origin, velocity,
+   direction all exact - velocity inheritance was already claim-based
+   (VEL_FRAME_SLACK 45), origin claim wins 74/74 frames. The arcs are
+   the same curve; only the clock differs, which strict geometry at a
+   shared epoch is immune to.
+2. Clock-bias chord asymmetry FALSIFIED as the conversion killer: the
+   backward-only chord got a +60ms forward projection (eb888f8a) and
+   latePay conversions did not move (0-1 round over round).
+3. Genuine edge rejections measured at over=0.08-0.55m (logged retro
+   near-drops with full coordinates) - the irreducible frame-divergence
+   class: victim interpolation, chord sagitta, report quantization.
+   Pure-zero slack CANNOT reject-zero by construction - the reference
+   frames differ by decimeters at best, so edge contacts flip.
+
+THE FIX (5f4604c4): paint-evidence tolerance 0.5m in the retro lane
+ONLY, gated on the report carrying a genuine paint stamp (pt present).
+Sized to the measured divergence, not guessed. Phantom cost zero BY
+CONSTRUCTION: unpainted validation (the live sweep) stays pure strict,
+so the tolerance can only rescue hits the shooter's screen already
+proved - it never invents a hit from nothing.
+
+MEASURED (hitvis_bombard_postfix_2026-12-09T06-10 round):
+latePay 0-1 -> 4 conversions/round (first non-trivial retro conversions
+ever), phantom stable at 7 (no leak), unpaid 2. Painted rate 65-86%
+across rounds, variance dominated by lagAvg.
+
+MEASUREMENT-ARTIFACT NOTE (important for future readers): the
+lateGeomDrop multi-meter population (over 3-40m) is NOT genuine
+rejection evidence. Ray-pick aim reports (crosshair proximity, no shell
+contact) and stale paint re-reports trigger retro tests on every
+in-flight shell of the shooter - shells nowhere near the victim fail at
+arbitrary distances. Genuine paint-attributed near-envelope drops are
+the sub-meter population. victim-epoch divergence CANNOT cause retro
+failure at all: the retro test compares shell-vs-painted-position, no
+victim truth involved.
+
 ## Open, in flight
 
 1. **Birth-age decomposition** - server now counters the lag window per
