@@ -20,8 +20,8 @@ const pairs: HitPair[] = [];
 let sceneRef: THREE.Scene | null = null;
 
 const vicGeo = new THREE.SphereGeometry(0.9, 10, 8);
-const shellGeo = new THREE.SphereGeometry(0.35, 8, 6);
-const cylGeo = new THREE.CylinderGeometry(0.06, 0.06, 1, 6, 1, true);
+const shellGeo = new THREE.SphereGeometry(0.55, 8, 6);
+const cylGeo = new THREE.CylinderGeometry(0.09, 0.09, 1, 6, 1, true);
 
 function makeMat(color: number): THREE.MeshBasicMaterial {
   return new THREE.MeshBasicMaterial({ color, wireframe: true, transparent: true, depthTest: false });

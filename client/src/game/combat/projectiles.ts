@@ -16,7 +16,7 @@ import { Implosion } from '../../effects/implosion.js';
 import { ScorchDecal } from '../../effects/scorch.js';
 import * as sfx from '../../core/sfx.js';
 import { debugOverlaysOn } from '../../ui/hud/indicators.js';
-import { bindVictimProbe } from '../parity.js';
+import { noteShellCorpse, bindVictimProbe } from '../parity.js';
 import { PLAYER_RADIUS, CAPSULE_CYLINDER_HEIGHT, CAPSULE_CENTER_Y } from '../../core/config.js';
 import { screenShake } from '../../effects/screenShake.js';
 import { EXPLOSION_VFX_RADIUS, SCORCH_MAX } from '../../core/config.js';
@@ -242,6 +242,12 @@ function retireProjectile(deps: CombatCtx['deps'], p: Projectile, i: number): vo
   const demoManager = deps.lazyDemoManager();
   if (demoManager?.isRecording && p.demoProjectileId) {
     demoManager.recordProjectileDestroyed(p.demoProjectileId, { x: p.pos.x, y: p.pos.y, z: p.pos.z });
+  }
+  // Corpse ring for the hit-pair viz/victimhit probe: the wire path only
+  // stamps REMOTE replicas - own shells died uncorpsed, so the shooter's
+  // own direct hits drew no shell marker at all (only the victim wire).
+  if (!p.isRemote && p.shotId) {
+    noteShellCorpse(deps.lazyNetworkManager()?.getLocalPlayerId() ?? null, p.config.weaponType, p.rendered, p.shotId, p.serverProjectileId);
   }
   p.dispose();
   deps.world.projectiles.splice(i, 1);
