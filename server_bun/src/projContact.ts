@@ -261,10 +261,18 @@ function bodySweep(cx: Sweep): boolean {
       // epoch honesty instead of radius slack. paintRefuse counts painted
       // reports the strict sweep rejected: the legit-rejection metric.
       if (gs.rep) {
-        r.room.health?.set('shot.paintRefuse', (r.room.health?.get('shot.paintRefuse') ?? 0) + 1);
-        logger.warn('painted hit strict-refused', { shooter: proj.ownerId, victim: pid,
-          pd: Number(pd.toFixed(2)), treach: Number(treach.toFixed(2)), capR: Number(cap.radius.toFixed(2)),
-          overEnvelope: Number((pd - treach - cap.radius).toFixed(2)), wt: proj.weaponType, age: Number(p.age.toFixed(2)) });
+        // Legit-rejection census: only near-envelope refusals count. A
+        // stale report re-tested by unrelated shells 5-30m wide is report
+        // persistence noise, not a rejected hit - the genuine rejection
+        // class (painted, shell passed close, still refused) lives within
+        // ~2m of the envelope edge: victim render/rewind divergence scale.
+        const over = pd - treach - cap.radius;
+        if (over < 2) {r.room.health?.set('shot.paintRefuse', (r.room.health?.get('shot.paintRefuse') ?? 0) + 1);}
+        if (over < 5) {
+          logger.warn('painted hit strict-refused', { shooter: proj.ownerId, victim: pid,
+            pd: Number(pd.toFixed(2)), treach: Number(treach.toFixed(2)), capR: Number(cap.radius.toFixed(2)),
+            overEnvelope: Number(over.toFixed(2)), wt: proj.weaponType, age: Number(p.age.toFixed(2)) });
+        }
       }
       // In-flight noise filter: a victim still ahead of the shell head
       // (closest-approach t at/ beyond the segment end) hasn't been
@@ -560,6 +568,19 @@ export function ghostLateTry(r: ContactHost, proj: LiveProj, victimId: string, v
       // or meters (arc divergence) - the sizing fact for any repair.
       r.room.health?.set('shot.lateGeomDrop', (r.room.health?.get('shot.lateGeomDrop') ?? 0) + 1);
       r.room.health?.set('shot.lateGeomOverSum', (r.room.health?.get('shot.lateGeomOverSum') ?? 0) + (pd - treach - cap.radius));
+      // Near-miss retro drops carry the full geometry once - the only
+      // window into why a painted hit the client swears happened fails a
+      // strict chord at the paint epoch. Named-shell tests only: unnamed
+      // cross-shell noise (the 10-40m artifact rows) stays unlogged.
+      const over = pd - treach - cap.radius;
+      if (over < 3 && (pt as { shot?: string }).shot !== undefined) {
+        logger.warn('retro drop near-envelope', { shooter: proj.ownerId, victim: victimId,
+          over: Number(over.toFixed(2)), age: Number(p.age.toFixed(2)), L: Number(L.toFixed(2)),
+          anchor: { x: Number(anchorPos.x.toFixed(1)), y: Number(anchorPos.y.toFixed(1)), z: Number(anchorPos.z.toFixed(1)) },
+          ptPos: { x: Number(pt.x.toFixed(1)), y: Number(pt.y.toFixed(1)), z: Number(pt.z.toFixed(1)) },
+          vicLive: { x: Number(victim.position.x.toFixed(1)), y: Number(victim.position.y.toFixed(1)), z: Number(victim.position.z.toFixed(1)) },
+          sincePaintMs: paintAt !== undefined ? Math.round((proj.diedAt ?? wallNow()) - paintAt) : -1 });
+      }
       return false;
     }
     const t = segPointT(backPos, anchorPos, pc);
