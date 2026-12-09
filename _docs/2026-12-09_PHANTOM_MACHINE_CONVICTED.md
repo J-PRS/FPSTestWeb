@@ -539,3 +539,16 @@ per-weapon forgiveness tool for OTHER weapons: it must be sold through VFX
 so the graze reads as impact feedback, not lag. The correctness target of
 the whole validation stack is tight-hit truth on wakeless weapons. Future
 lever already reserved: wake hits paying reduced damage as a separate tier.
+
+
+## Suspect file: PICKUP lane desync (2026-12-09, botbrain prod observation)
+
+Frequency: 2 of 3 five-minute botbrain runs on prod headhunt-1 hit a
+persistent pickup state-hash desync (3 events in ~14min of natural play).
+Evidence shape: server/client hash mismatch persisting 2+ checks, ~21
+client ids in detail (the warn prints the client roster, not the diff).
+Direction unknown because the server snapshot does not ship pickup
+per-id fields, so kindFieldDiffs never runs for this lane - the first
+fix is observability: ship pickup fields in the snapshot so the warn
+names phantom-vs-missing. Impact if real: phantom or missing nuggets
+visible in play. Source: botbrain_observe.ts harvests.
