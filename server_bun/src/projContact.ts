@@ -225,9 +225,6 @@ function bodySweep(cx: Sweep): boolean {
     const {p} = proj;
     const gs = ghostSpot(r, owner, { ownerId: proj.ownerId, pid, target, speed, birthLagMs: proj.birthLagMs, ffExtraBackMs: cx.ffExtraBackMs ?? 0 });
     const {back, drawn: ghostDrawn} = gs;
-    // strict geometry under hitMax 0 can only pay body - wake-tier rows
-    // paired with paySlack counts prove fallback conversion.
-    let payPath = 'strict';
     const gx = gs.x, gy = gs.y, gz = gs.z;
     const cap = classCapsule(target.armorClass);
     const tp = rewindPos(target, back, r.field);
@@ -257,93 +254,27 @@ function bodySweep(cx: Sweep): boolean {
     const treach = stats.bodyRadius + Math.max(0, reach - stats.bodyRadius) * scale;
     // `<=` not `>`: a NaN distance must MISS like the old positive test.
     if (!(pd <= treach + cap.radius)) {
-      // WYSIWYG connect: a fresh painted report inside the reachability
-      // gate means the shooter's screen showed contact AND the victim
-      // plausibly stood where painted - the server-rebuilt arc is the
-      // worse witness (victim-rewind + birth reconstruction error, and
-      // cross-shell attribution noise are both bounded by the same
-      // slack). Victim truth is already gated at the report; the arc
-      // tolerance only covers shell reconstruction noise. 2m flat: the
-      // 4m first cut let small-hitbox weapons connect visibly wide (JP:
-      // hits while clearly shooting next to the target) because the
-      // report isn't shell-specific - one paint cashes any in-flight
-      // shell inside the envelope. Tightening further wants per-shell
-      // attribution in the report; arced-mortar reconstruction (3-5m)
-      // is the accepted residue until then.
-      // Spacetime co-location, computed once for both painted lanes: victim
-      // renders track wire truth within ~1m post-lead, reconstruction ~1-4m,
-      // so an honest visual contact co-locates shell and victim within ~5m
-      // at some shared instant (worst tail ~7). stMin -1 = unmeasurable
-      // (no birth record) - a gate never refuses what it cannot measure.
-      const gbMsShared = ghostBack(r, owner, proj.ownerId, pid, proj.birthLagMs), warpOutShared = { warp: 0 };
-      const stShared = (gs.drawn && gs.rep) ? spacetimeMin(proj, target, r.field, gbMsShared, warpOutShared) : -1;
-      const stGate = stShared > 8;
-      if (!(gs.drawn && gs.rep && !stGate && pd <= treach + cap.radius + 2)) {
-        // Arc-tube closure: the client shell the shooter watched differs
-        // from the server-rebuilt arc chiefly by a birth-time shift (lag
-        // window error, tick quantization) - NOT by physics. So the honest
-        // plausibility test is not 'does the server shell pass the painted
-        // capsule at this epoch' but 'does ANY point of the shell arc come
-        // within corridor of it'. A forger gains only victims inside the
-        // tube around their real fire arc - exactly where honest hits live
-        // - and the victim paint itself is already corridor-validated.
-        // shortcut: pure ballistic arc, pre-bounce only - bounce weapons
-        // ricochet off the tube after first contact; upgrade to the swept
-        // fast-forward arc if the bounced-refuse class ever surfaces.
-        if (!(gs.drawn && gs.rep && arcTubeConnect(proj, pc, treach + cap.radius + 2))) {
-          // In-flight noise filter: a victim still ahead of the shell head
-          // (closest-approach t at/ beyond the segment end) hasn't been
-          // passed yet - the hit verdict belongs to a later tick, so the
-          // refuse log would cry wolf on every approach. Only shells that
-          // actually swept past the body unpaid are real rejections.
-          if (segPointT(from, p.pos, pc) < 1) {
-            bodyRefuse(r, proj, pid, pd, treach + cap.radius, gs);
-          }
-          return false;
-        }
-        const gbMs = gbMsShared;
-        const warpOut = warpOutShared;
-        const stMin = stShared;
-        if (stGate) {
-          r.room.health?.set('shot.stGateRefuse', (r.room.health?.get('shot.stGateRefuse') ?? 0) + 1);
-          logger.warn('st-gate refuse: never co-located', { shooter: proj.ownerId, victim: pid,
-            st: Number(stMin.toFixed(2)), wt: proj.weaponType, age: Number(p.age.toFixed(2)), shot: gs.shot });
-          return false;
-        }
-        r.room.health?.set('shot.arcTubeConnect', (r.room.health?.get('shot.arcTubeConnect') ?? 0) + 1);
-        const attr = gs.shot === undefined ? 'unattrib' : gs.shot === proj.pull ? 'match' : 'XSELL';
-        if (attr === 'XSELL') {r.room.health?.set('shot.xsellPay', (r.room.health?.get('shot.xsellPay') ?? 0) + 1);}
-        // Analytical-arc validity: if the live position deviates from the
-        // pure ballistic projection of the birth record, the shell has
-        // bounced or dragged and BOTH the tube scan and st are measuring a
-        // fictitious arc. arcDev dimensions how often the assumption holds.
-        const bb = proj.birth;
-        let arcDev = -1;
-        if (bb) {
-          const gg = stats?.gravity ? 20 : 0;
-          const ax = (bb.o[0] ?? 0) + (bb.v[0] ?? 0) * p.age;
-          const ay = (bb.o[1] ?? 0) + (bb.v[1] ?? 0) * p.age - 0.5 * gg * p.age * p.age;
-          const az = (bb.o[2] ?? 0) + (bb.v[2] ?? 0) * p.age;
-          arcDev = Math.sqrt((p.pos.x - ax) ** 2 + (p.pos.y - ay) ** 2 + (p.pos.z - az) ** 2);
-        }
-        const vv = target.velocity;
-        const vspd = vv ? Math.sqrt(vv.x * vv.x + vv.y * vv.y + vv.z * vv.z) : -1;
-        logger.warn('arc-tube connect paid', { shooter: proj.ownerId, victim: pid,
-          pd: Number(pd.toFixed(2)), wt: proj.weaponType, age: Number(p.age.toFixed(2)), attr,
-          st: Number(stMin.toFixed(2)), gb: Math.round(gbMs), vspd: Number(vspd.toFixed(1)), arcDev: Number(arcDev.toFixed(2)), warp: Number(warpOut.warp.toFixed(1)),
-          // THE discriminating field: how far the credited ghost sits from
-          // rewind victim truth. Small dR + big pd/st convicts the shell
-          // path; big dR convicts the ghost (render-lead or ray-pick lane).
-          dR: gs.rep ? Number(gs.rep.dR.toFixed(1)) : -1, drawn: ghostDrawn ? 1 : 0 });
+      // STRICT-ONLY validation (JP 2026-12-09): no meter slack anywhere -
+      // the +2 painted corridor and the arc-tube closure are dead. Legit
+      // painted hits survive through the paint-timestamped ghostLateTry
+      // retro test, which is strict geometry at the exact paint epoch -
+      // epoch honesty instead of radius slack. paintRefuse counts painted
+      // reports the strict sweep rejected: the legit-rejection metric.
+      if (gs.rep) {
+        r.room.health?.set('shot.paintRefuse', (r.room.health?.get('shot.paintRefuse') ?? 0) + 1);
+        logger.warn('painted hit strict-refused', { shooter: proj.ownerId, victim: pid,
+          pd: Number(pd.toFixed(2)), treach: Number(treach.toFixed(2)), capR: Number(cap.radius.toFixed(2)),
+          overEnvelope: Number((pd - treach - cap.radius).toFixed(2)), wt: proj.weaponType, age: Number(p.age.toFixed(2)) });
       }
-      payPath = 'slack';
-      r.room.health?.set('shot.paintedConnect', (r.room.health?.get('shot.paintedConnect') ?? 0) + 1);
-      // Accept-side visibility: hits that ONLY paid via the +2 slack are
-      // the wide-connect class JP watches for - log the actual geometry
-      // so the distance distribution is measured, not guessed.
-      logger.warn('painted connect paid via slack', { shooter: proj.ownerId, victim: pid,
-        pd: Number(pd.toFixed(2)), treach: Number(treach.toFixed(2)), capR: Number(cap.radius.toFixed(2)),
-        overEnvelope: Number((pd - treach - cap.radius).toFixed(2)), wt: proj.weaponType, age: Number(p.age.toFixed(2)), attr: gs.shot === undefined ? 'unattrib' : gs.shot === proj.pull ? 'match' : 'XSELL' });
+      // In-flight noise filter: a victim still ahead of the shell head
+      // (closest-approach t at/ beyond the segment end) hasn't been
+      // passed yet - the hit verdict belongs to a later tick, so the
+      // refuse log would cry wolf on every approach. Only shells that
+      // actually swept past the body unpaid are real rejections.
+      if (segPointT(from, p.pos, pc) < 1) {
+        bodyRefuse(r, proj, pid, pd, treach + cap.radius, gs);
+      }
+      return false;
     }
     // Pierce: pay the body and keep flying - the skewer only stops
     // for terrain, walls, and domes. The pierced set keeps the same
@@ -363,7 +294,7 @@ function bodySweep(cx: Sweep): boolean {
     // skillshot bonus is body-contact only, like the claim path.
     if (stats.stick) { r.attach(proj, Object.assign({}, p.pos), pid); return true; }
     const cap2 = classCapsule(target.armorClass);
-    r.room.health?.set(payPath === 'strict' ? 'shot.payStrict' : 'shot.paySlack', (r.room.health?.get(payPath === 'strict' ? 'shot.payStrict' : 'shot.paySlack') ?? 0) + 1);
+    r.room.health?.set('shot.payStrict', (r.room.health?.get('shot.payStrict') ?? 0) + 1);
     r.detonate(proj, Object.assign({}, p.pos), pid, undefined, directVerdict(r, gs.drawn && gs.direct, pd, cap2.radius + stats.bodyRadius));
     return true;
   }
@@ -453,36 +384,6 @@ function terminalChordThreads(best: LedgerEntry, pt: Vec3, victim: PlayerState, 
   const dy = Math.max(0, Math.abs(best.pos.y - cy) - cap.half);
   const dxz = Math.hypot(best.pos.x - cx, best.pos.z - cz);
   return Math.hypot(dxz, dy) - cap.radius <= stats.bodyRadius + 0.75;
-}
-
-/** Arc-tube validation: minimum distance from the shell's theoretical
- *  ballistic arc to the painted victim capsule center, over the flight
- *  times the shell could plausibly have occupied. The shooter-watched
- *  shell differs from the server-rebuilt one chiefly by birth-time shift
- *  (lag-window error, tick quantization), so any arc point within the
- *  corridor is a physically plausible contact - while a forger can only
- *  reach victims inside the tube around their real fire direction.
- *  Pure ballistic: pre-bounce, no drag - the two known shortcuts. */
-function arcTubeConnect(proj: LiveProj, pc: { x: number; y: number; z: number }, corridor: number): boolean {
-  const b = proj.birth;
-  if (!b) {return false;}
-  // v is the COMPOSED launch velocity (dir x speed + ownerVel x inherit)
-  // - owv is diagnostic-only, adding it double-counts the throw.
-  const stats = getWeaponStats(proj.weaponType);
-  const g = stats?.gravity ? 20 : 0; // GRAVITY magnitude, shared/movementCore
-  const vx = b.v[0] ?? 0, vy = b.v[1] ?? 0, vz = b.v[2] ?? 0;
-  // Flight-time scan: 0 to shell age + 150ms of birth-window slack.
-  // 10ms steps bound the along-arc sampling gap to speed/100 - sub-meter
-  // even at cannon speeds, far inside the corridor.
-  const tMax = proj.p.age + 0.15;
-  for (let t = 0; t <= tMax; t += 0.01) {
-    const x = (b.o[0] ?? 0) + vx * t;
-    const y = (b.o[1] ?? 0) + vy * t - 0.5 * g * t * t;
-    const z = (b.o[2] ?? 0) + vz * t;
-    const dx = x - pc.x, dy = y - pc.y, dz = z - pc.z;
-    if (dx * dx + dy * dy + dz * dz <= corridor * corridor) {return true;}
-  }
-  return false;
 }
 
 /** Spacetime probe: min over the shell's flown arc of (arc position vs

@@ -357,16 +357,15 @@ describe('scenario: timestamped paint verification', () => {
 });
 
 describe('scenario: painted connect inside slack', () => {
-  it('a painted ghost inside the slack gate pays even when the rebuilt arc misses the capsule', () => {
+  it('strict-only: a painted report never widens the sweep - a diverged arc refuses and counts paintRefuse', () => {
     const { room, vic } = pair();
     room.wireIds.set('vic', 7);
     room.widToId.set(7, 'vic');
-    // Report the ghost at the victim's TRUE spot - reachability passes
-    // cleanly. The shell then flies 1.5m lateral of it: beyond the capsule
-    // reach (~0.9m) but inside the 2m reconstruction tolerance (~6m for a
-    // stationary victim). Pre-fix: refuse (painted contact rejected).
-    // Post-fix: connect - the shooter's screen showed the hit and the
-    // victim genuinely stood there.
+    // STRICT-ONLY validation (JP 2026-12-09): the +2m painted corridor is
+    // dead - a painted report cannot cash a shell that misses the strict
+    // capsule envelope, no matter how honest the paint. Legit-hit survival
+    // rides on arc convergence + the paint-timestamped ghostLateTry chord,
+    // both strict geometry. paintRefuse measures the rejection cost.
     room.messages.moves.handlePosition('sh', {
       type: 'position',
       position: { x: -30, y: 31, z: 1.5 }, rotation: { yaw: 0, pitch: 0 }, velocity: { x: 0, y: 0, z: 0 },
@@ -376,7 +375,21 @@ describe('scenario: painted connect inside slack', () => {
     room.projectiles.spawn('sh', WeaponType.BoltLauncher,
       { x: -30, y: 31.4, z: 1.5 }, { x: 1, y: 0, z: 0 }, { x: 0, y: 0, z: 0 });
     step(room, 40);
-    expect(room.health.get('shot.paintedConnect') ?? 0).toBeGreaterThan(0);
+    expect(room.health.get('shot.paintedConnect') ?? 0).toBe(0);
+    expect(hp(room, 'vic')).toBe(hp0);
+  });
+
+  it('strict sweep still pays a true converged contact - the no-regression pin', () => {
+    const { room, vic } = pair();
+    room.wireIds.set('vic', 7);
+    room.widToId.set(7, 'vic');
+    const hp0 = hp(room, 'vic');
+    // Shell flies straight at the victim's true position - strict geometry
+    // connects with zero slack involved.
+    room.projectiles.spawn('sh', WeaponType.BoltLauncher,
+      { x: -30, y: 31.4, z: vic.z }, { x: 1, y: 0, z: 0 }, { x: 0, y: 0, z: 0 });
+    step(room, 40);
     expect(hp(room, 'vic')).toBeLessThan(hp0);
+    expect(room.health.get('shot.payStrict') ?? 0).toBeGreaterThan(0);
   });
 });
