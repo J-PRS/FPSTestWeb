@@ -1775,3 +1775,7 @@ Full lifecycle read: echo-stamped adoption already heals the counter (server sta
 4. **Server-tolerant geometry**: server evaluates hit against BOTH cones when deltas small — complexity explosion in the careful lanes, not recommended.
 
 Recommendation: implement 2 when the paint pipeline next opens for other work; 3 only if bloom weapons become competitively central.
+
+### noPaint decomposition verdict (2026-12-09, measurement-closed)
+
+First weapon-type decomposition of the noPaint class (probe round, 23 samples): wt7 PlasmaCannon 6, wt35 Bombard 2, wt15 MissileLauncher 2, wt23 PlasmaGun 2, wt14 Cannon 2, wt46 FastDisc 2 — all blast-envelope weapons, the benign rim taxonomy (server's rewind envelope catches victims the conservative client prediction didn't paint). Direct-weapon anomalies: wt3 chaingun 1, wt25 Sprinkler 1 (cone weapon, bloom-adjacent) — noise floor, not a class. CLOSED: noPaint is not a direct-hit WYSIWYG violation; it is the irreducible envelope-disagreement noise of distributed rewind. The decomposition now rides every hitvis line, so any future direct-weapon growth will be visible by inspection.
