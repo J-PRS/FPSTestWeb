@@ -423,3 +423,32 @@ ew Ball(...).
   matrix compose + program lookup for static decoration.
 - **What stays**: per-part fire animations, bake adoption pipeline,
   ghost materials - all exactly as-is.
+
+
+## C6 - Wire-driven shells: render-in-the-past keyframe interpolation (2026-12-09, measured)
+
+**Problem.** Bouncing-weapon replicas self-integrate forward between keyframes.
+Frame-vs-tick stepping differences amplify at terrain contact (chaos): the
+replica integrates a path that never bounces while the server shell ricochets.
+The next keyframe reveals the divergence as an instant velocity flip mid-air -
+measured 50-71deg single-frame direction changes on wire shells at age 0.3-0.6s
+(smooth_probe rows3, uid8/uid10/uid16). renderOffset absorbs position but
+nothing can hide a velocity flip. The one systemic visible jerk machine left;
+JP's butter-smooth priority covers enemy shells too.
+
+**Candidate.** Wire replicas stop extrapolating entirely: render slightly
+behind the server stepping between BUFFERED keyframes (interpolation in the
+past) instead of predicting forward. No extrapolation = no wrong guesses = no
+corrections. The industry-standard projectile-replication answer.
+
+**Evidence for.** Direct measurement (rows2/rows3 anatomy); flat-flight shells
+own-side already perfect (0.0deg jerk) so the class is confined to wire
+replicas; keyframe cadence already exists for bouncing shells.
+
+**Evidence against / cost.** wireDriven path surgery: keyframe cadence must be
+dense enough for smooth interpolation (bandwidth cost), render-behind adds
+visual latency to enemy shells, sticks/plants need edge-case handling. A quiet
+careful session, not a hot patch.
+
+**Status.** Filed, not accepted. Decide after JP's feel report on whether
+enemy-shell jerk is actually perceptible in real play.
