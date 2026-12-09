@@ -351,12 +351,12 @@ export const parityProbes: {
   bindAlongSum?: number; bindLatSum?: number;
 } = { fatesSeen: 0, echoesStamped: 0, echoesConfirmed: 0, destroysSeen: 0, deadOnArrival: 0, msgSeen: {} };
 
-const recentBinds: { splice: number; dv: number; wt?: number; shot?: string }[] = [];
+const recentBinds: { splice: number; dv: number; wt?: number; shot?: string; sa?: number; ce?: number; la?: number; alS?: number }[] = [];
 /** reanchorToEcho reports each owned-shell bind: how far the server's
  *  birth record moved the prediction. splice ~0 + dv ~0 = births agree
  *  (divergence is post-bind physics/measurement); big splice/dv = the
  *  birth inputs themselves differ (origin/aim/inherit). */
-export function noteBindSplice(splice: number, dv: number, wt?: number, shot?: string, along?: number): void {
+export function noteBindSplice(splice: number, dv: number, wt?: number, shot?: string, along?: number, probe?: { sa?: number; ce?: number; la?: number; alS?: number }): void {
   parityProbes.bindSplices = (parityProbes.bindSplices ?? 0) + 1;
   parityProbes.bindSpliceSum = (parityProbes.bindSpliceSum ?? 0) + splice;
   parityProbes.bindSpliceMax = Math.max(parityProbes.bindSpliceMax ?? 0, splice);
@@ -367,7 +367,7 @@ export function noteBindSplice(splice: number, dv: number, wt?: number, shot?: s
     parityProbes.bindAlongSum = (parityProbes.bindAlongSum ?? 0) + along;
     parityProbes.bindLatSum = (parityProbes.bindLatSum ?? 0) + Math.sqrt(Math.max(0, splice * splice - along * along));
   }
-  recentBinds.push({ splice: Number(splice.toFixed(1)), dv: Number(dv.toFixed(1)), wt, shot });
+  recentBinds.push({ splice: Number(splice.toFixed(1)), dv: Number(dv.toFixed(1)), wt, shot, sa: probe?.sa, ce: probe?.ce, la: probe?.la, alS: probe?.alS });
   if (recentBinds.length > 5) {recentBinds.shift();}
 }
 
@@ -785,7 +785,7 @@ export function parityLines(): string[] {
     const nB = parityProbes.bindSplices ?? 1;
     const alongAvg = ((parityProbes.bindAlongSum ?? 0) / nB).toFixed(1);
     const latAvg = ((parityProbes.bindLatSum ?? 0) / nB).toFixed(1);
-    lines.push(`  bind-splice: n=${parityProbes.bindSplices} avg=${avg}m max=${(parityProbes.bindSpliceMax ?? 0).toFixed(1)}m alongAvg=${alongAvg}m latAvg=${latAvg}m recent=${recentBinds.map(b => `${b.splice}/${b.dv}m${b.wt === undefined ? '' : ` w${b.wt}`}`).join(' ')} (along = birth-TIME error, lat = origin/velocity error)`);
+    lines.push(`  bind-splice: n=${parityProbes.bindSplices} avg=${avg}m max=${(parityProbes.bindSpliceMax ?? 0).toFixed(1)}m alongAvg=${alongAvg}m latAvg=${latAvg}m recent=${recentBinds.map(b => `${b.splice}/${b.dv}m${b.wt === undefined ? '' : ` w${b.wt}`}${b.sa === undefined ? '' : ` sa${b.sa}ce${b.ce}la${b.la}alS${b.alS}`}`).join(' ')} (along = birth-TIME error, lat = origin/velocity error)`);
   }
   lines.push(...shellObsLines());
   lines.push(...trajLines());

@@ -398,7 +398,7 @@ function reanchorToEcho(deps: NetDeps, nm: NetCtx['nm'], lp: Projectile, a: Crea
   // mismatch the authority adopted (aim x speed + inherit composition);
   // the post-reanchor renderOffset length is how far the server birth
   // re-seated the shell. Reported into the parity dump as bind-splice.
-  const preVx = lp.vel.x, preVy = lp.vel.y, preVz = lp.vel.z;
+  const preVx = lp.vel.x, preVy = lp.vel.y, preVz = lp.vel.z, preAge = lp.age;
   lp.reanchorTo(position, velocity,
     srvAge ?? 0,
     exactAge ?? Math.max(0, lp.age - (nm().serverPingMs ?? nm().getPing()) / 2000));
@@ -422,10 +422,20 @@ function reanchorToEcho(deps: NetDeps, nm: NetCtx['nm'], lp: Projectile, a: Crea
   }
   const spLen = lp.renderOffset.length();
   const vLen = Math.hypot(lp.vel.x, lp.vel.y, lp.vel.z) || 1;
-  const along = spLen > 0 ? Math.abs((lp.renderOffset.x * lp.vel.x + lp.renderOffset.y * lp.vel.y + lp.renderOffset.z * lp.vel.z) / vLen) : 0;
+  const alS = spLen > 0 ? (lp.renderOffset.x * lp.vel.x + lp.renderOffset.y * lp.vel.y + lp.renderOffset.z * lp.vel.z) / vLen : 0;
+  const along = Math.abs(alS);
+  // Per-shot birth forensics: sa = server age at echo stamp, ce = client
+  // clock-estimated elapsed since (serverNow - srvT), la = replica age at
+  // bind. youth = (sa+ce) - la decomposes into clock error (ce inflation)
+  // vs window error (sa itself) - the over/under-aging contradiction
+  // can't resolve without the split. ms units, signed alS: positive =
+  // the reseat jumped the shell FORWARD along its arc.
+  const ceMs = srvT !== undefined && nm().serverNowMs?.() !== undefined
+    ? Math.round((nm().serverNowMs()! - srvT)) : undefined;
   noteBindSplice(spLen,
     Math.hypot(lp.vel.x - preVx, lp.vel.y - preVy, lp.vel.z - preVz),
-    lp.config.weaponType, lp.shotId || undefined, along);
+    lp.config.weaponType, lp.shotId || undefined, along,
+    { sa: srvAge === undefined ? undefined : Math.round(srvAge * 1000), ce: ceMs, la: Math.round(preAge * 1000), alS: Number(alS.toFixed(1)) });
   // Demo: the authority just corrected this arc mid-flight - a Bounce
   // edge is the format's "re-seat on recorded state" checkpoint, so
   // validators/replay diff against the corrected arc, not the claim's.
