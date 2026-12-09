@@ -262,7 +262,24 @@ export class BotRouting {
   // oxlint-disable-next-line max-lines-per-function, complexity -- the CTF goal decision body; its branches are tuned as one surface
   flagGoal(p: { id: string; team?: string; position: Vec3 }, duty = 1, parties?: ReturnType<ServerParties['of']>): { pos: BotVec; flagPos?: BotVec | null; infiltrating: boolean; running?: boolean; runner?: boolean; wave?: boolean; marshal?: boolean; posted?: number; kout?: boolean } | null {
     const {flags} = this.room;
-    if (!flags) {return null;}
+    if (!flags) {
+      // Flagless modes (headhunt/dm): with no objective the think pipeline
+      // starves - nobody moves, nobody sees anyone, and a pure-bot room
+      // freezes in place forever (prod headhunt-1 2026-12-09: 10/10 parked
+      // minutes after boot). The hunt IS the objective in these modes:
+      // elect the nearest living enemy body so every brain converges on
+      // contact and the combat economy bootstraps without a human primer.
+      // Re-elected per think, so the pack flows with the fight.
+      let best: BotVec | null = null;
+      let bestD = Infinity;
+      for (const q of this.room.players.getAllPlayers().values()) {
+        if (q.id === p.id || q.isDead) {continue;}
+        if (p.team && q.team === p.team) {continue;}
+        const d = Math.hypot(q.position.x - p.position.x, q.position.z - p.position.z);
+        if (d < bestD) {bestD = d; best = { x: q.position.x, y: q.position.y, z: q.position.z };}
+      }
+      return best ? { pos: best, infiltrating: false, running: true, runner: true } : null;
+    }
     // Rabbit: no teams, one neutral flag. Hunters converge on the flag
     // itself (stand or loose drop) or the carrier's live beacon - the
     // rabbit keeps moving on a defensive circuit instead of sitting.

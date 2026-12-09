@@ -213,7 +213,11 @@ this.metrics.tickErrors += 1;
     // room tick. Bots alone don't count as an audience -- they exist
     // to serve humans, and a bot-only 'default' would otherwise sim
     // forever. A rejoining human wakes the room instantly.
-    const audience = room.players.getHumanCount() > 0 || room.spectators.size > 0;
+    // spec.ambientBots opts the room out of hibernation (JP 2026-12-09:
+    // headhunt brawl plays continuously so drop-ins land in a live match
+    // and prod generates real soak telemetry). Without this the whole
+    // tick skipped when the last human left - bots never even thought.
+    const audience = room.players.getHumanCount() > 0 || room.spectators.size > 0 || room.spec.ambientBots === true;
     room.ballSim.dormant = !audience;
     // Same hibernation for creatures -- an unwatched room spawning
     // crawlers forever burns CPU
