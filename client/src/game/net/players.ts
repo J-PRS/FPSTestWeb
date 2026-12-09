@@ -204,39 +204,44 @@ function handleWireHit(ctx: NetCtx, shooterId: string, targetId: string, damage:
   // prediction didn't (e.g. lag-comp rewound the victim into the shot).
   // The log line lives in here too - bot-vs-bot wire hits are constant
   // and tell us nothing, so only hits we dealt print.
-  if (shooterId === nm().getLocalPlayerId()) {
-    logger.info(`Remote player ${targetId} hit for ${damage} damage by ${shooterId} (health: ${health})`);
-    // The WYSIWYG channel JP reads: how far the victim's rendered model
-    // sat from its wire truth at the exact moment this hit confirmed.
-    // A hit paying into a victim whose MODEL trails meters behind reads
-    // as a clear miss on screen no matter how correct the rewind is.
-    const vic = deps.world.remotePlayers.get(targetId);
-    if (vic) {
-      const dx = vic.pos.x - vic.wirePosition.x, dy = vic.pos.y - vic.wirePosition.y, dz = vic.pos.z - vic.wirePosition.z;
-      const gap = Math.hypot(dx, dy, dz);
-      // Signed along-track: negative = render TRAILS the wire (the safe
-      // direction - corrections move forward, invisible), positive =
-      // render LEADS (overshoot - corrects backward, reads as rubberband).
-      // The 80%-under-prediction design should never produce positive.
-      const vv = vic.velocity;
-      const spd = vv.length();
-      const along = spd > 1 ? (dx * vv.x + dy * vv.y + dz * vv.z) / spd : 0;
-      const eye = vic.wirePosition.y - deps.lazyTerrain().getHeight(vic.wirePosition.x, vic.wirePosition.z);
-      noteWireHitGap(gap, spd, targetId, predicted === true, along, eye > 1.5);
-      // Leading hits are the interesting ones - capture the victim context
-      // so a dump convicts the mechanism (deceleration overshoot would
-      // show a fast victim close to the ground / late wire updates) or
-      // clears it. Cheap: fires only when the invariant already tripped.
-      // Same noise floor as the census: sub-60ms-of-travel leads are
-      // extrapolation physics on decelerating victims, not rubberband.
-      if (along > Math.max(0.5, spd * 0.06)) {
-        const wireAge = Date.now() - vic.lastUpdateTime;
-        logger.warn(`leading-hit on ${targetId}: along=${along.toFixed(2)}m gap=${gap.toFixed(2)}m spd=${spd.toFixed(1)}m/s eye=${eye.toFixed(1)}m wireAge=${wireAge}ms`);
-      }
+  if (shooterId === nm().getLocalPlayerId()) {localShooterWireHit(ctx, shooterId, targetId, damage, health, predicted, opts?.shotId);}
+}
+
+/** Wire hit where WE are the shooter: wysiwyg gap census + feedback. */
+function localShooterWireHit(ctx: NetCtx, shooterId: string, targetId: string, damage: number, health: number, predicted: boolean | undefined, shotId: string | undefined): void {
+  const { deps } = ctx;
+  const {logger} = deps;
+  logger.info(`Remote player ${targetId} hit for ${damage} damage by ${shooterId} (health: ${health})`);
+  // The WYSIWYG channel JP reads: how far the victim's rendered model
+  // sat from its wire truth at the exact moment this hit confirmed.
+  // A hit paying into a victim whose MODEL trails meters behind reads
+  // as a clear miss on screen no matter how correct the rewind is.
+  const vic = deps.world.remotePlayers.get(targetId);
+  if (vic) {
+    const dx = vic.pos.x - vic.wirePosition.x, dy = vic.pos.y - vic.wirePosition.y, dz = vic.pos.z - vic.wirePosition.z;
+    const gap = Math.hypot(dx, dy, dz);
+    // Signed along-track: negative = render TRAILS the wire (the safe
+    // direction - corrections move forward, invisible), positive =
+    // render LEADS (overshoot - corrects backward, reads as rubberband).
+    // The 80%-under-prediction design should never produce positive.
+    const vv = vic.velocity;
+    const spd = vv.length();
+    const along = spd > 1 ? (dx * vv.x + dy * vv.y + dz * vv.z) / spd : 0;
+    const eye = vic.wirePosition.y - deps.lazyTerrain().getHeight(vic.wirePosition.x, vic.wirePosition.z);
+    noteWireHitGap(gap, spd, targetId, predicted === true, along, eye > 1.5);
+    // Leading hits are the interesting ones - capture the victim context
+    // so a dump convicts the mechanism (deceleration overshoot would
+    // show a fast victim close to the ground / late wire updates) or
+    // clears it. Cheap: fires only when the invariant already tripped.
+    // Same noise floor as the census: sub-60ms-of-travel leads are
+    // extrapolation physics on decelerating victims, not rubberband.
+    if (along > Math.max(0.5, spd * 0.06)) {
+      const wireAge = Date.now() - vic.lastUpdateTime;
+      logger.warn(`leading-hit on ${targetId}: along=${along.toFixed(2)}m gap=${gap.toFixed(2)}m spd=${spd.toFixed(1)}m/s eye=${eye.toFixed(1)}m wireAge=${wireAge}ms`);
     }
-    confirmLocalHit(ctx, targetId, damage, predicted);
-    wireHitClipFallback(ctx, opts?.shotId);
   }
+  confirmLocalHit(ctx, targetId, damage, predicted);
+  wireHitClipFallback(ctx, shotId);
 }
 
 /** Wire-confirmed clip fallback: the wire `gone` beat this shell's
