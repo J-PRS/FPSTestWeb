@@ -416,7 +416,10 @@ have += 1;
     // Empty rooms don't mint a roster - a 0-audience room would
     // hibernate its fill anyway, and every minted bot eats a global-cap
     // seat that a real joiner could take (stress fleets hit this).
-    if (humans === 0 && this.brains.size === 0) {return;}
+    // spec.ambientBots opts the room OUT of the park rule (JP 2026-12-09:
+    // the headhunt game keeps playing with zero humans - free-tier box,
+    // ambient telemetry, and a live match for drop-ins).
+    if (humans === 0 && this.brains.size === 0 && this.room.spec.ambientBots !== true) {return;}
     // The 16 clamp was a hidden ceiling: a map asking botFill=40 quietly
     // got 16. Specs are trusted up to a still-sane bound - a runaway fill
     // is a perf question for capSoak, not a silent override here.

@@ -120,6 +120,12 @@ export interface MapSpec {
   /** Standing lobby: the room mints at boot and never disposes for
    *  emptiness - always joinable, hibernates while nobody's in it. */
   standing?: boolean;
+  /** Ambient population: a standing room that keeps its botFill roster
+   *  playing even with zero humans online - the free-tier box idles
+   *  anyway, and an always-live match is ambient telemetry plus a live
+   *  first impression for drop-ins. Off-spec rooms keep the park
+   *  behavior (bots exist to serve humans). */
+  ambientBots?: boolean;
   /** Spec-minted room modifiers - standing rooms carry them since their
    *  mint path takes no join spec. igun implies gungame. */
   gungame?: boolean;
@@ -763,6 +769,7 @@ export function resolveMapSpec(raw: unknown): MapSpec {
     botFill: clampInt((src as { botFill?: unknown }).botFill, 0, 24, 0, 'botFill') || undefined,
     maxPlayers: clampInt((src as { maxPlayers?: unknown }).maxPlayers, 1, 64, 0, 'maxPlayers') || undefined,
     standing: (src as { standing?: unknown }).standing === true ? true : undefined,
+    ambientBots: (src as { ambientBots?: unknown }).ambientBots === true ? true : undefined,
     gungame: (src as { gungame?: unknown }).gungame === true ? true : undefined,
     igun: (src as { igun?: unknown }).igun === true ? true : undefined,
     winAt: clampInt((src as { winAt?: unknown }).winAt, 1, 9999, 0, 'winAt') || undefined,
