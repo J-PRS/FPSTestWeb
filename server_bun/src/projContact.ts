@@ -496,7 +496,7 @@ export function ghostLateTry(r: ContactHost, proj: LiveProj, victimId: string, v
     const slack = 6 + speed * (back + 250) / 1000;
     const dR = dhypot3(pt.x - tp.x, pt.y - tp.y, pt.z - tp.z);
     const dL = dhypot3(pt.x - victim.position.x, pt.y - victim.position.y, pt.z - victim.position.z);
-    if (dR > slack && dL > slack) {return false;}
+    if (dR > slack && dL > slack) {r.room.health?.set('shot.lateGateDrop', (r.room.health?.get('shot.lateGateDrop') ?? 0) + 1); return false;}
     return latePay(r, proj, victimId, victim, { pt, tp, back });
   }
 
@@ -554,7 +554,14 @@ export function ghostLateTry(r: ContactHost, proj: LiveProj, victimId: string, v
     const pd = segCapsuleDist(backPos, anchorPos, pc.x, pc.y - cap.half, pc.y + cap.half, pc.z);
     const scale = r.field ? wakeScaleAt(pc.y - cap.half - cap.radius - hmHeight(r.field, tp.x, tp.z)) : 1;
     const treach = stats.bodyRadius + Math.max(0, reach - stats.bodyRadius) * scale;
-    if (!(pd <= treach + cap.radius)) {return false;}
+    if (!(pd <= treach + cap.radius)) {
+      // Strict retro refusal census: pd-over-envelope distribution tells
+      // whether unpainted conversions die by centimeters (epoch jitter)
+      // or meters (arc divergence) - the sizing fact for any repair.
+      r.room.health?.set('shot.lateGeomDrop', (r.room.health?.get('shot.lateGeomDrop') ?? 0) + 1);
+      r.room.health?.set('shot.lateGeomOverSum', (r.room.health?.get('shot.lateGeomOverSum') ?? 0) + (pd - treach - cap.radius));
+      return false;
+    }
     const t = segPointT(backPos, anchorPos, pc);
     const at = { x: backPos.x + (anchorPos.x - backPos.x) * t, y: backPos.y + (anchorPos.y - backPos.y) * t, z: backPos.z + (anchorPos.z - backPos.z) * t };
     const gd = dhypot3(pt.x - victim.position.x, pt.y - victim.position.y, pt.z - victim.position.z);
