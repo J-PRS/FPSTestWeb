@@ -483,7 +483,9 @@ export class Projectile {
     // the fraction between it and the next step draws the arc, not a
     // 20Hz staircase. cellAcc stays 0 for replicas - same formula.
     this.computeRendered();
-    if (!this.exploded) {
+    // Skip freshly-stuck shells too: the glue freeze IS a full-stop
+    // discontinuity by design - counting it as a jerk convicts physics.
+    if (!this.exploded && !this.stuck) {
       const rl = this.renderOffset.length();
       const clr = this._terrainRef ? this.rendered.y - this._terrainRef.getHeight(this.rendered.x, this.rendered.z) : 99;
       this.jerkProbe.sample(this.rendered.x, this.rendered.y, this.rendered.z, dt, this.config.weaponType ?? -1, rl, !this.isRemote, this.config.bounces === true, this.age, clr);

@@ -6,6 +6,8 @@
 import { kfDevStats } from '../game/net/trajProbe.js';
 
 export const shellObs = {
+  bounces: 0,
+  bouncesByWt: new Map<number, number>(),
   /** Live-flight frames where the rendered displacement direction changed
    *  more than JERK_DEG in one frame - the visible-jerk counter. */
   jerks: 0,
@@ -110,5 +112,5 @@ export function shellObsLines(): string[] {
   const ageLine = ages.length > 0 ? ` ownAges=${ages.slice(0, 12).join(',')}` : '';
   const rate = shellObs.frames > 0 ? (shellObs.jerks / shellObs.frames * 1000).toFixed(2) : '-';
   const airWt = [...airJerksByWt.entries()].sort((a, b) => b[1] - a[1]).slice(0, 6).map(([w, c]) => `w${w}:${c}`).join(' ');
-  return [`  shellobs: jerks=${shellObs.jerks}(own${shellObs.jerksOwn}/wire${shellObs.jerksWire}) air=${shellObs.jerksAir ?? 0}(wire${shellObs.jerksAirWire ?? 0}) flat=${shellObs.jerksFlat}(own${shellObs.jerksFlatOwn}) worst=${shellObs.worstJerkDeg}deg(wt${shellObs.worstJerkWt}) rate=${rate}/kf interp=${shellObs.interpShells}step${shellObs.interpStepPeak}ratio${shellObs.interpRatioPeak} watchdogKills=${shellObs.watchdogKills} offPeak=${shellObs.offPeak}m(own${shellObs.offPeakOwn}) bigOffShells=${shellObs.bigOffShells}(own${shellObs.bigOffOwn}) airWt=${airWt} dtB/M/S=${shellObs.dtBig}/${shellObs.dtMid}/${shellObs.dtSmall} jerksDtBig=${shellObs.jerksDtBig}${ageLine} steps=${shellObs.interpSteps.slice(-6).join(' | ')}`];
+  return [`  shellobs: jerks=${shellObs.jerks}(own${shellObs.jerksOwn}/wire${shellObs.jerksWire}) air=${shellObs.jerksAir ?? 0}(wire${shellObs.jerksAirWire ?? 0}) flat=${shellObs.jerksFlat}(own${shellObs.jerksFlatOwn}) worst=${shellObs.worstJerkDeg}deg(wt${shellObs.worstJerkWt}) rate=${rate}/kf interp=${shellObs.interpShells}step${shellObs.interpStepPeak}ratio${shellObs.interpRatioPeak} watchdogKills=${shellObs.watchdogKills} offPeak=${shellObs.offPeak}m(own${shellObs.offPeakOwn}) bigOffShells=${shellObs.bigOffShells}(own${shellObs.bigOffOwn}) airWt=${airWt} bnc=${[...((shellObs.bouncesByWt ?? new Map()) as Map<number, number>).entries()].sort((a, b) => b[1] - a[1]).slice(0, 4).map(([w, c]) => `w${w}:${c}`).join(' ')}/${shellObs.bounces ?? 0} dtB/M/S=${shellObs.dtBig}/${shellObs.dtMid}/${shellObs.dtSmall} jerksDtBig=${shellObs.jerksDtBig}${kfLine}${ageLine} steps=${shellObs.interpSteps.slice(-6).join(' | ')}`];
 }

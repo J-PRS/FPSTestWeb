@@ -13,6 +13,7 @@ import { getHeightfield } from '../world/heightmap.js';
 import type { StructureCollider } from '../../../shared/ballSim.js';
 import type { SweepObstacle } from './Projectile.js';
 import { noteGhostClaim, paintCensus } from '../game/ghostClaim.js';
+import { shellObs } from './shellObs.js';
 
 // Collision policy - the swept-contact rules (terrain bounce/fuse, wall
 // hits, bolt interception, target hits + hit-record accounting). The
@@ -246,6 +247,10 @@ export class ProjCollide {
     hmNormal(field, h.pos.x, h.pos.z, _shN);
     const vn = h.vel.x * _shN.x + h.vel.y * _shN.y + h.vel.z * _shN.z;
     const graze = vn >= -2;
+    shellObs.bounces = (shellObs.bounces ?? 0) + 1;
+    const bwt = h.config.weaponType ?? -1;
+    shellObs.bouncesByWt = shellObs.bouncesByWt ?? new Map();
+    shellObs.bouncesByWt.set(bwt, (shellObs.bouncesByWt.get(bwt) ?? 0) + 1);
     const simPos = { x: h.pos.x, y: h.pos.y, z: h.pos.z };
     const simVel = { x: h.vel.x, y: h.vel.y, z: h.vel.z };
     bounceOffField(
