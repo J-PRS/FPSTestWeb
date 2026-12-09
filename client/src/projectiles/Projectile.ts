@@ -623,6 +623,9 @@ export class Projectile {
     this.wireInterpEngaged = true;
     const stepLen = Math.hypot(this.pos.x - this.prevPos.x, this.pos.y - this.prevPos.y, this.pos.z - this.prevPos.z);
     if (stepLen > (shellObs.interpStepPeak ?? 0)) {shellObs.interpStepPeak = Math.round(stepLen * 100) / 100;}
+    if (stepLen > 3 && shellObs.interpSteps.length < 40) {
+      shellObs.interpSteps.push(`s${Math.round(stepLen)} ext${ext.toFixed(2)} tgt${target.toFixed(2)} kfA${kf.age.toFixed(2)} nwA${newest.age.toFixed(2)} bl${buf.length} ages${buf.slice(-5).map((k) => k.age.toFixed(1)).join(',')}`);
+    }
     if (this.wireDeath && target >= this.wireDeath.age && !this.exploded) {
       // End of history: the ballistic extension IS the contact point at
       // the death age, but the wire stamp is exact - seat it.
