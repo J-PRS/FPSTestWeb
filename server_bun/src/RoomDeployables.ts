@@ -524,9 +524,15 @@ export class RoomDeployables {
     if (d.base && d.hp < 0) {d.hp = 0;}
     const healed = Math.min(REPAIR_HEAL_PER_TICK, hpCap - d.hp);
     d.hp += healed;
+    const armorBefore = d.armor;
     d.armor = Math.min(REPAIR_ARMOR_MULT * hpCap, d.armor + (REPAIR_HEAL_PER_TICK - healed));
     if (d.base && d.hp > 0 && d.respawnT > 0) {this.revive(d);} // welded back early
-    else {this.sendHp(d, playerId);}
+    // Zero-effect welds don't ride the wire: hp capped AND armor capped
+    // means nothing changed, but the broadcast would re-light every
+    // observer's weld beam - a tech camping a maxed item read as a beam
+    // stuck in the air forever. The beam fades 250ms after the last
+    // EFFECTIVE tick, which is the honest picture of a weld doing nothing.
+    else if (healed > 0 || d.armor !== armorBefore) {this.sendHp(d, playerId);}
     return true;
   }
 
