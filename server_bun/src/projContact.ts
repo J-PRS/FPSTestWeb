@@ -225,6 +225,17 @@ function bodySweep(cx: Sweep): boolean {
     const {p} = proj;
     const gs = ghostSpot(r, owner, { ownerId: proj.ownerId, pid, target, speed, birthLagMs: proj.birthLagMs, ffExtraBackMs: cx.ffExtraBackMs ?? 0 });
     const {back, drawn: ghostDrawn} = gs;
+    // Victim-epoch decomposition: rewind depth vs victim speed at every
+    // validation - paired with the victim's wire speed this decomposes
+    // the ghost-vs-render gap into a TIME depth (the measured ghost
+    // trails render by a near-constant 60-100ms at any speed, per the
+    // client-side reconstruction). shot.backSumMs/backN = mean depth;
+    // shot.backXspdSum = meters of victim travel inside that depth.
+    if (r.room.health) {
+      r.room.health.set('shot.backSumMs', (r.room.health.get('shot.backSumMs') ?? 0) + back);
+      r.room.health.set('shot.backN', (r.room.health.get('shot.backN') ?? 0) + 1);
+      r.room.health.set('shot.backXspdSum', (r.room.health.get('shot.backXspdSum') ?? 0) + back * speed / 1000);
+    }
     const gx = gs.x, gy = gs.y, gz = gs.z;
     const cap = classCapsule(target.armorClass);
     const tp = rewindPos(target, back, r.field);

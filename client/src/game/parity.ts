@@ -706,6 +706,8 @@ function echoLedgerLines(): string[] {
     if (lagN > 0) {
       const mean = (k: string): string => ((lanes[k] ?? 0) / lagN).toFixed(1);
       parts.push(`birthAge: final=${mean('shot.lagSumMs')} corr=${mean('shot.corrSumMs')} up=${mean('shot.upSumMs')} queue=${mean('shot.qSumMs')} n=${lagN}`);
+      const backN = lanes['shot.backN'] ?? 0;
+      if (backN > 0) {parts.push(`rewind: backAvg=${((lanes['shot.backSumMs'] ?? 0) / backN).toFixed(0)}ms travel=${((lanes['shot.backXspdSum'] ?? 0) / backN).toFixed(1)}m n=${backN}`);}
     }
     if (parts.length > 0) {out.push(`  srvlanes: ${parts.join(' ')} (payment lanes server-side: paintedConnect/arcTube = slack lanes, bodyRefuse = rejected paints; birthAge decomposes shell aging: final = corr clamped, corr = up + queue - bias)`);}
   }
