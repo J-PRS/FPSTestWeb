@@ -556,10 +556,18 @@ export function ghostLateTry(r: ContactHost, proj: LiveProj, victimId: string, v
     }
     if (L <= 0) {return false;}
     const backPos = { x: anchorPos.x - anchorVel.x * L, y: anchorPos.y - anchorVel.y * L + 0.5 * g * L * L, z: anchorPos.z - anchorVel.z * L };
+    // Forward margin: the paint stamp rides the client's serverNow
+    // estimate, whose sign of error is unknown - when it lags truth the
+    // anchor lands BEFORE the true paint instant and a backward-only
+    // chord can never cover the contact (the strict-retro voided class).
+    // 60ms forward projection is the same exact ballistic math, no meter
+    // slack added - just symmetric coverage of the clock uncertainty.
+    const F = 0.06;
+    const fwdPos = { x: anchorPos.x + anchorVel.x * F, y: anchorPos.y + anchorVel.y * F - 0.5 * g * F * F, z: anchorPos.z + anchorVel.z * F };
     const cap = classCapsule(victim.armorClass);
     const reach = Math.max(stats.bodyRadius, hitRadiusAt(proj.weaponType, p.age));
     const pc = { x: pt.x, y: pt.y + cap.centerOff, z: pt.z };
-    const pd = segCapsuleDist(backPos, anchorPos, pc.x, pc.y - cap.half, pc.y + cap.half, pc.z);
+    const pd = segCapsuleDist(backPos, fwdPos, pc.x, pc.y - cap.half, pc.y + cap.half, pc.z);
     const scale = r.field ? wakeScaleAt(pc.y - cap.half - cap.radius - hmHeight(r.field, tp.x, tp.z)) : 1;
     const treach = stats.bodyRadius + Math.max(0, reach - stats.bodyRadius) * scale;
     if (!(pd <= treach + cap.radius)) {
@@ -583,8 +591,8 @@ export function ghostLateTry(r: ContactHost, proj: LiveProj, victimId: string, v
       }
       return false;
     }
-    const t = segPointT(backPos, anchorPos, pc);
-    const at = { x: backPos.x + (anchorPos.x - backPos.x) * t, y: backPos.y + (anchorPos.y - backPos.y) * t, z: backPos.z + (anchorPos.z - backPos.z) * t };
+    const t = segPointT(backPos, fwdPos, pc);
+    const at = { x: backPos.x + (fwdPos.x - backPos.x) * t, y: backPos.y + (fwdPos.y - backPos.y) * t, z: backPos.z + (fwdPos.z - backPos.z) * t };
     const gd = dhypot3(pt.x - victim.position.x, pt.y - victim.position.y, pt.z - victim.position.z);
     if (gd > 1.5) {logger.info('ghost hit', { shooter: proj.ownerId, victim: victimId, deltaM: Number(gd.toFixed(1)), backMs: back, drawn: 1, late: 1, wt: proj.weaponType });}
     r.room.health?.set('ghostDrawn', (r.room.health?.get('ghostDrawn') ?? 0) + 1);

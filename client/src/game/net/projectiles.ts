@@ -420,9 +420,12 @@ function reanchorToEcho(deps: NetDeps, nm: NetCtx['nm'], lp: Projectile, a: Crea
     const birthErr = Math.hypot(ebx - lp.shotOrigin.x, eby - lp.shotOrigin.y, ebz - lp.shotOrigin.z);
     deps.logger.warn(`bind-splice outlier ${spliceLen.toFixed(1)}m wt=${lp.config.weaponType} shot=${lp.shotId} birthErr=${birthErr.toFixed(1)}m echoBirth=(${ebx.toFixed(0)},${eby.toFixed(0)},${ebz.toFixed(0)}) origin=(${lp.shotOrigin.x.toFixed(0)},${lp.shotOrigin.y.toFixed(0)},${lp.shotOrigin.z.toFixed(0)}) player=(${deps.lazyPlayer().pos.x.toFixed(0)},${deps.lazyPlayer().pos.y.toFixed(0)},${deps.lazyPlayer().pos.z.toFixed(0)}) srvAge=${sa.toFixed(2)} age=${lp.age.toFixed(2)}`);
   }
-  noteBindSplice(lp.renderOffset.length(),
+  const spLen = lp.renderOffset.length();
+  const vLen = Math.hypot(lp.vel.x, lp.vel.y, lp.vel.z) || 1;
+  const along = spLen > 0 ? Math.abs((lp.renderOffset.x * lp.vel.x + lp.renderOffset.y * lp.vel.y + lp.renderOffset.z * lp.vel.z) / vLen) : 0;
+  noteBindSplice(spLen,
     Math.hypot(lp.vel.x - preVx, lp.vel.y - preVy, lp.vel.z - preVz),
-    lp.config.weaponType, lp.shotId || undefined);
+    lp.config.weaponType, lp.shotId || undefined, along);
   // Demo: the authority just corrected this arc mid-flight - a Bounce
   // edge is the format's "re-seat on recorded state" checkpoint, so
   // validators/replay diff against the corrected arc, not the claim's.

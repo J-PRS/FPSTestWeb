@@ -347,6 +347,7 @@ export const parityProbes: {
    *  the predicted shell (spliceM) and the velocity mismatch it adopted
    *  (dvM). THE decomposition probe for birth-vs-drift divergence. */
   bindSplices?: number; bindSpliceSum?: number; bindSpliceMax?: number;
+  bindAlongSum?: number; bindLatSum?: number;
 } = { fatesSeen: 0, echoesStamped: 0, echoesConfirmed: 0, destroysSeen: 0, deadOnArrival: 0, msgSeen: {} };
 
 const recentBinds: { splice: number; dv: number; wt?: number; shot?: string }[] = [];
@@ -354,10 +355,17 @@ const recentBinds: { splice: number; dv: number; wt?: number; shot?: string }[] 
  *  birth record moved the prediction. splice ~0 + dv ~0 = births agree
  *  (divergence is post-bind physics/measurement); big splice/dv = the
  *  birth inputs themselves differ (origin/aim/inherit). */
-export function noteBindSplice(splice: number, dv: number, wt?: number, shot?: string): void {
+export function noteBindSplice(splice: number, dv: number, wt?: number, shot?: string, along?: number): void {
   parityProbes.bindSplices = (parityProbes.bindSplices ?? 0) + 1;
   parityProbes.bindSpliceSum = (parityProbes.bindSpliceSum ?? 0) + splice;
   parityProbes.bindSpliceMax = Math.max(parityProbes.bindSpliceMax ?? 0, splice);
+  // Directional decomposition: along-track splice = birth-TIME error
+  // (shell ahead/behind on its own arc); lateral = origin/velocity error.
+  // The two failure classes need different fixes, so count them apart.
+  if (along !== undefined) {
+    parityProbes.bindAlongSum = (parityProbes.bindAlongSum ?? 0) + along;
+    parityProbes.bindLatSum = (parityProbes.bindLatSum ?? 0) + Math.sqrt(Math.max(0, splice * splice - along * along));
+  }
   recentBinds.push({ splice: Number(splice.toFixed(1)), dv: Number(dv.toFixed(1)), wt, shot });
   if (recentBinds.length > 5) {recentBinds.shift();}
 }
@@ -773,7 +781,10 @@ export function parityLines(): string[] {
   lines.push(...victimhitLines());
   if ((parityProbes.bindSplices ?? 0) > 0) {
     const avg = ((parityProbes.bindSpliceSum ?? 0) / (parityProbes.bindSplices ?? 1)).toFixed(1);
-    lines.push(`  bind-splice: n=${parityProbes.bindSplices} avg=${avg}m max=${(parityProbes.bindSpliceMax ?? 0).toFixed(1)}m recent=${recentBinds.map(b => `${b.splice}/${b.dv}m${b.wt === undefined ? '' : ` w${b.wt}`}`).join(' ')}`);
+    const nB = parityProbes.bindSplices ?? 1;
+    const alongAvg = ((parityProbes.bindAlongSum ?? 0) / nB).toFixed(1);
+    const latAvg = ((parityProbes.bindLatSum ?? 0) / nB).toFixed(1);
+    lines.push(`  bind-splice: n=${parityProbes.bindSplices} avg=${avg}m max=${(parityProbes.bindSpliceMax ?? 0).toFixed(1)}m alongAvg=${alongAvg}m latAvg=${latAvg}m recent=${recentBinds.map(b => `${b.splice}/${b.dv}m${b.wt === undefined ? '' : ` w${b.wt}`}`).join(' ')} (along = birth-TIME error, lat = origin/velocity error)`);
   }
   lines.push(...trajLines());
   for (const r of rows.slice(-8).toReversed()) {
