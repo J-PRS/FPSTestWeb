@@ -315,7 +315,7 @@ let exactMisses = 0;
 let victimScanCount = 0;
 function victimProxScan(deps: NetCtx['deps'], shooterId: string, pos: THREE.Vector3, localId?: string, hitShotId?: string): void {
   victimScanCount += 1;
-  if (victimScanCount <= 3 || victimScanCount % 25 === 0) {deps.logger.info(`victimhit scan #${victimScanCount} shotId=${hitShotId ?? 'NONE'} shooter=${shooterId}`);}
+  if (victimScanCount <= 3 || victimScanCount % 25 === 0) {deps.logger.warn(`victimhit scan #${victimScanCount} shotId=${hitShotId ?? 'NONE'} shooter=${shooterId}`);}
   const scan = scanNearestShell(deps, shooterId, pos, hitShotId);
   noteVictimHitProx(scan.best === Infinity ? -1 : scan.best, shooterId, scan.bestWt);
   maybeWarnVictimHit(deps, shooterId, pos, scan, localId);
@@ -343,8 +343,8 @@ function scanNearestShell(deps: NetCtx['deps'], shooterId: string, pos: THREE.Ve
   // its corpse IS that shell - nearest-guessing on a spamming shooter
   // measures some random other bolt (the 70m wt3 artifact class).
   const exact = hitShotId ? corpseByShotId(shooterId, hitShotId, pos.x, pos.y, pos.z) : undefined;
-  if (exact) {corpse = exact; src = 'exact'; exactHits += 1; if (exactHits === 1 || exactHits % 50 === 0) {deps.logger.info(`victimhit exact-match #${exactHits} d=${exact.d.toFixed(1)}m`);}}
-  else if (hitShotId) {exactMisses += 1; if (exactMisses === 1 || exactMisses % 50 === 0) {deps.logger.info(`victimhit exact-miss #${exactMisses} shot=${hitShotId} (corpse ring has no match)`);}}
+  if (exact) {corpse = exact; src = 'exact'; exactHits += 1; if (exactHits === 1 || exactHits % 50 === 0) {deps.logger.warn(`victimhit exact-match #${exactHits} d=${exact.d.toFixed(1)}m`);}}
+  else if (hitShotId) {exactMisses += 1; if (exactMisses === 1 || exactMisses % 50 === 0) {deps.logger.warn(`victimhit exact-miss #${exactMisses} shot=${hitShotId} (corpse ring has no match)`);}}
   if (corpse && corpse.d < best) {best = corpse.d; bestWt = corpse.wt; if (src !== 'exact') {src = 'corpse';}}
   return { best, bestWt, src, shellCount };
 }
