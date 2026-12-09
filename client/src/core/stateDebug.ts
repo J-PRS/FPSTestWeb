@@ -1068,6 +1068,7 @@ function pickupSpec(ctx: StateDebugContext): LaneSpec {
       const local = new Map<number, Record<string, unknown>>();
 
       for (const [id, p] of ctx.world.netPickups ?? []) {local.set(id, { kind: p.kind });}
+      for (const [id, p] of (ctx.world as { netPickupsParked?: Map<number, { kind: string }> }).netPickupsParked ?? []) {if (!local.has(id)) {local.set(id, { kind: p.kind });}}
 
       return local;
 

@@ -125,6 +125,11 @@ export function wirePickups(ctx: NetCtx): void {
   // Shared view for the §4.7 pickup fidelity hash - stateDebug reads the
   // same map; kind is all it needs (id is the key).
   deps.world.netPickups = pickupMeshes as Map<number, { kind: PickupKind }>;
+  // The fidelity hash measures replication truth, not render
+  // materialization: a parked scatter drop IS client-known state (its
+  // spawn edge landed) - excluding it fabricated a 'missing' desync for
+  // every 800ms park window in the brawl churn.
+  (deps.world as { netPickupsParked?: Map<number, { kind: PickupKind }> }).netPickupsParked = pendingDrops as unknown as Map<number, { kind: PickupKind }>;
   // Corpse-fling: a scatter pickup near a fresh rendered death spawns
   // AT the corpse the player saw and launches toward the wire pos -
   // serverRest converges it to truth when the tumble settles. Runs even
