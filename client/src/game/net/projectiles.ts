@@ -12,7 +12,7 @@ import { Explosion } from '../../effects/explosion.js';
 import { swingSwipe } from '../../effects/swingTrails.js';
 import { MELEE_RANGE, EXPLOSION_VFX_RADIUS, LG_RANGE, LG_BOUNCE_RANGE, GRAVITY } from '../../core/config.js';
 import { noteBindSplice, noteEchoYouth, noteShellCorpse, noteShellFate, parityProbes, projWireAt } from '../parity.js';
-import { snapToContact, localTrajProbe, noteTrajOutcome, keyframeReseat } from './trajProbe.js';
+import { birthLeadBias, snapToContact, localTrajProbe, noteTrajOutcome, keyframeReseat } from './trajProbe.js';
 export { keyframeReseat } from './trajProbe.js';
 import { histAt } from '../combat/fire.js';
 import { kineticHitFx } from '../combat/impact.js';
@@ -777,7 +777,13 @@ function handleProjectileCreated(deps: NetDeps, nm: NetCtx['nm'], remoteProjecti
   // shell - the C6 never-advance branch left bounce replicas a full
   // transit behind authority at birth, and every keyframe then measured
   // a phantom 2-4m 'divergence' that was really the baked-in lag.
-  if (delta > 0) {remoteProjectile.advanceBy(delta);}
+  // Self-calibrating birth epoch: early keyframes measure the systematic
+  // per-connection birth-time error (clock bias + mean transit) directly;
+  // feeding it back here removes the systematic component without ever
+  // trusting the clock. Positive bias = replicas land ahead of authority
+  // = advance less. Clamped: feedback can never run the shell negative.
+  const biasedDelta = Math.max(0, delta - Math.max(-0.1, Math.min(0.1, birthLeadBias.seconds)));
+  if (biasedDelta > 0) {remoteProjectile.advanceBy(biasedDelta);}
   deps.world.projectiles.push(remoteProjectile);
   remoteProjectiles.set(projectileId, remoteProjectile);
   noteShellId(projectileId);

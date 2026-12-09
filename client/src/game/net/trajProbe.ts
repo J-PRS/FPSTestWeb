@@ -113,6 +113,13 @@ export function birthVelError(lp: Projectile, position: Pos3 | undefined, srvAge
  *  tests - the wire handler is the thin shell around it. */
 export const kfDevStats = { n: 0, sum: 0, max: 0, over1: 0, over3: 0,
   earlyN: 0, earlySum: 0, midN: 0, midSum: 0, lateN: 0, lateSum: 0 };
+/** Self-calibrating birth-lead bias: the first keyframe of each shell
+ *  measures how far the replica's birth epoch sits from authority along
+ *  the flight direction - that error is systematic per connection (clock
+ *  bias + mean transit) and repeats identically for every spawn, so an
+ *  EMA of it corrects FUTURE birth advances without ever trusting the
+ *  clock. Positive = replicas are born behind authority. */
+export const birthLeadBias = { seconds: 0, n: 0 };
 
 export function keyframeReseat(rp: { pos: THREE.Vector3; vel: THREE.Vector3; age: number; advanceBy: (s: number) => void; reanchorTo?: (pos: { x: number; y: number; z: number }, vel: { x: number; y: number; z: number }, stateAge: number, targetAge: number) => void }, position: { x: number; y: number; z: number }, velocity: { x: number; y: number; z: number }, age: number, elapsed: number): void {
   // Mirror-fidelity metric: how far the replica's self-simulated state
@@ -131,7 +138,20 @@ export function keyframeReseat(rp: { pos: THREE.Vector3; vel: THREE.Vector3; age
     const pz = position.z + velocity.z * dt;
     const dev = Math.hypot(rp.pos.x - px, rp.pos.y - py, rp.pos.z - pz);
     kfDevStats.n += 1; kfDevStats.sum += dev;
-    if (age < 0.2) {kfDevStats.earlyN += 1; kfDevStats.earlySum += dev;}
+    if (age < 0.2) {
+      kfDevStats.earlyN += 1; kfDevStats.earlySum += dev;
+      // Signed along-track error / speed = the birth-TIME error. Only the
+      // first keyframe qualifies: before any bounce can lateralize it.
+      const spd = Math.hypot(velocity.x, velocity.y, velocity.z);
+      if (spd > 5) {
+        const along = ((rp.pos.x - px) * velocity.x + (rp.pos.y - py) * velocity.y + (rp.pos.z - pz) * velocity.z) / (spd * spd);
+        birthLeadBias.n += 1;
+        // Per-sample clamp: a shell that bounced inside its first 120ms
+        // projects garbage along-track - robust statistics, not noise in.
+        const clamped = Math.max(-0.12, Math.min(0.12, along));
+        birthLeadBias.seconds += (clamped - birthLeadBias.seconds) * 0.15;
+      }
+    }
     else if (age < 1) {kfDevStats.midN += 1; kfDevStats.midSum += dev;}
     else {kfDevStats.lateN += 1; kfDevStats.lateSum += dev;}
     if (dev > kfDevStats.max) {kfDevStats.max = Math.round(dev * 100) / 100;}
