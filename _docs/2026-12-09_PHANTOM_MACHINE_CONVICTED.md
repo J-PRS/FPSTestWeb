@@ -353,6 +353,17 @@ sweep never paints (victim render-vs-ghost edge flips at 0.5-0.8m
 frame divergence, irreducible noise floor-ish). Small enough now to
 measure individually.
 
+REPLICATION (06:55/06:32 rounds): unpaid 0, 0, 1 across three rounds
+(vs baseline 1-7 pre-rescue) - the rescue is structural. Remaining
+variance concentrates entirely in the noPaint/phantom edge-flip
+population (painted rate 55-78% round to round). latAvg stays 0.0m in
+every round including degraded ones - the arcs are exact, permanently.
+Occasional youth spikes (max 174ms in one busy-server round) trace to
+rare pre-echo events, not systematic drift. The asymmetric-envelope
+lever (client paint sweep wider than server strict envelope -> phantom
+zero structurally) documented in-session as the one remaining design
+move, awaiting JP's call.
+
 ## Open, in flight
 
 1. **Birth-age decomposition** - server now counters the lag window per
