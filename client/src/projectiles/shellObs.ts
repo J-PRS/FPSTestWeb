@@ -111,7 +111,7 @@ export function shellObsLines(): string[] {
     : '';
   // Age decomposition of recent jerks: bind frames cluster at echo age
   // (~0.3s at real RTT); free-flight jerks scatter across the arc.
-  const ages = jerkEvents.filter((e) => e.own).map((e) => e.age).sort((a, b) => a - b);
+  const ages = jerkEvents.filter((e) => e.own).map((e) => e.age).toSorted((a, b) => a - b);
   const ageLine = ages.length > 0 ? ` ownAges=${ages.slice(0, 12).join(',')}` : '';
   const wireByWt = new Map<number, number[]>();
   for (const e of jerkEvents) {
@@ -119,8 +119,8 @@ export function shellObsLines(): string[] {
     const arr = wireByWt.get(e.wt) ?? [];
     if (arr.length < 10) {arr.push(e.age); wireByWt.set(e.wt, arr);}
   }
-  const wtAgeLine = [...wireByWt.entries()].slice(0, 3).map(([w, arr]) => `w${w}@${arr.sort((a, b) => a - b).slice(0, 6).join('/')}`).join(' ');
+  const wtAgeLine = [...wireByWt.entries()].slice(0, 3).map(([w, arr]) => `w${w}@${arr.toSorted((a, b) => a - b).slice(0, 6).join('/')}`).join(' ');
   const rate = shellObs.frames > 0 ? (shellObs.jerks / shellObs.frames * 1000).toFixed(2) : '-';
-  const airWt = [...airJerksByWt.entries()].sort((a, b) => b[1] - a[1]).slice(0, 6).map(([w, c]) => `w${w}:${c}`).join(' ');
-  return [`  shellobs: jerks=${shellObs.jerks}(own${shellObs.jerksOwn}/wire${shellObs.jerksWire}) air=${shellObs.jerksAir ?? 0}(wire${shellObs.jerksAirWire ?? 0}) flat=${shellObs.jerksFlat}(own${shellObs.jerksFlatOwn}) worst=${shellObs.worstJerkDeg}deg(wt${shellObs.worstJerkWt}) rate=${rate}/kf interp=${shellObs.interpShells}step${shellObs.interpStepPeak}ratio${shellObs.interpRatioPeak} watchdogKills=${shellObs.watchdogKills} offPeak=${shellObs.offPeak}m(own${shellObs.offPeakOwn}) bigOffShells=${shellObs.bigOffShells}(own${shellObs.bigOffOwn}) airWt=${airWt} bnc=${[...((shellObs.bouncesByWt ?? new Map()) as Map<number, number>).entries()].sort((a, b) => b[1] - a[1]).slice(0, 4).map(([w, c]) => `w${w}:${c}`).join(' ')}/${shellObs.bounces ?? 0} dtB/M/S=${shellObs.dtBig}/${shellObs.dtMid}/${shellObs.dtSmall} jerksDtBig=${shellObs.jerksDtBig}${kfLine}${ageLine} ${wtAgeLine} steps=${shellObs.interpSteps.slice(-6).join(' | ')}`];
+  const airWt = [...airJerksByWt.entries()].toSorted((a, b) => b[1] - a[1]).slice(0, 6).map(([w, c]) => `w${w}:${c}`).join(' ');
+  return [`  shellobs: jerks=${shellObs.jerks}(own${shellObs.jerksOwn}/wire${shellObs.jerksWire}) air=${shellObs.jerksAir ?? 0}(wire${shellObs.jerksAirWire ?? 0}) flat=${shellObs.jerksFlat}(own${shellObs.jerksFlatOwn}) worst=${shellObs.worstJerkDeg}deg(wt${shellObs.worstJerkWt}) rate=${rate}/kf interp=${shellObs.interpShells}step${shellObs.interpStepPeak}ratio${shellObs.interpRatioPeak} watchdogKills=${shellObs.watchdogKills} offPeak=${shellObs.offPeak}m(own${shellObs.offPeakOwn}) bigOffShells=${shellObs.bigOffShells}(own${shellObs.bigOffOwn}) airWt=${airWt} bnc=${[...((shellObs.bouncesByWt ?? new Map()) as Map<number, number>).entries()].toSorted((a, b) => b[1] - a[1]).slice(0, 4).map(([w, c]) => `w${w}:${c}`).join(' ')}/${shellObs.bounces ?? 0} dtB/M/S=${shellObs.dtBig}/${shellObs.dtMid}/${shellObs.dtSmall} jerksDtBig=${shellObs.jerksDtBig}${kfLine}${ageLine} ${wtAgeLine} steps=${shellObs.interpSteps.slice(-6).join(' | ')}`];
 }

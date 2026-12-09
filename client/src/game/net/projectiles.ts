@@ -3,7 +3,7 @@
 
 import * as THREE from 'three';
 import * as sfx from '../../core/sfx.js';
-import { Projectile, setWireInterpDelay } from '../../projectiles/Projectile.js';
+import { Projectile } from '../../projectiles/Projectile.js';
 import { BOLT_CONFIG, getProjectileConfig } from '../../projectiles/index.js';
 import { WeaponType, getWeaponStats, LANCE_RANGE, BELT_MAX, jitter01, coneDir } from '../../../../shared/weapons.js';
 import { idSeed } from '../../../../shared/weaponTable.js';
@@ -13,11 +13,12 @@ import { swingSwipe } from '../../effects/swingTrails.js';
 import { MELEE_RANGE, EXPLOSION_VFX_RADIUS, LG_RANGE, LG_BOUNCE_RANGE, GRAVITY } from '../../core/config.js';
 import { noteBindSplice, noteEchoYouth, noteShellCorpse, noteShellFate, parityProbes, projWireAt } from '../parity.js';
 import { birthLeadBias, snapToContact, localTrajProbe, noteTrajOutcome, keyframeReseat } from './trajProbe.js';
-export { keyframeReseat } from './trajProbe.js';
 import { histAt } from '../combat/fire.js';
 import { kineticHitFx } from '../combat/impact.js';
 import type { NetCtx } from './ctx.js';
 import type { NetDeps } from '../netHandlers.js';
+
+export { keyframeReseat } from './trajProbe.js';
 
 
 /** The `planted` gone flag IS the authority's world contact - the
