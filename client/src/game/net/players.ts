@@ -302,8 +302,10 @@ function deadSeatHit(ctx: NetCtx, shooterId: string, damage: number, health: num
 function victimProxScan(deps: NetCtx['deps'], shooterId: string, pos: THREE.Vector3): void {
   let best = Infinity;
   let bestWt: number | undefined;
+  let shellCount = 0;
   for (const p of deps.world.projectiles) {
     if (p.shooterId !== shooterId || p.dead) {continue;}
+    shellCount += 1;
     const d = (p.rendered ?? p.pos).distanceTo(pos);
     if (d < best) {best = d; bestWt = p.config.weaponType;}
   }
@@ -322,7 +324,7 @@ function victimProxScan(deps: NetCtx['deps'], shooterId: string, pos: THREE.Vect
   if (best > 2) {
     const me = deps.lazyPlayer();
     const spd = me.vel ? Math.hypot(me.vel.x, me.vel.z) : -1;
-    deps.logger.warn(`victimhit-big d=${best.toFixed(1)}m src=${src} wt=${bestWt} myspd=${spd.toFixed(1)}`);
+    deps.logger.warn(`victimhit-big d=${best.toFixed(1)}m src=${src} wt=${bestWt} myspd=${spd.toFixed(1)} shooter=${shooterId} shells=${shellCount}`);
   }
 }
 
