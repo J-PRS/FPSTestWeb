@@ -1762,3 +1762,16 @@ wiregap LEADING residuals (~5% of bot-brawl hits, up to 2.2m) are structural to 
 ### extrapolation verdict (2026-12-09, measurement-closed)
 
 wiregap census across soak rounds: LEADING events are 0-2 per ~40-hit round (0-5%), max 2.2m, all on airborne victims mid-arc. Since interpolated positions are bounded by snapshot endpoints, LEADING readings are extrapolation-engagement markers by construction — so deep extrapolation engages in only a few percent of hit moments in real brawls. The candidate fix (under-extrapolate at ~80% velocity) would impose systematic trailing error on EVERY silence period for ALL victims to correct rare small overshoots — net negative by measurement. CLOSED as noise floor: design tension real, magnitude too small to justify touching remoteInterp. Reopen only if LEADING counts or magnitudes grow in future censuses.
+
+### bloom lockstep deep analysis (2026-12-09, pass completed)
+
+Full lifecycle read: echo-stamped adoption already heals the counter (server stamps post-tick counter in spawn echo; client re-locks future shots). The residual unpaid class is ONLY the first divergent shell per desync event — measured ~1 per several hundred shells across soak rounds, and only when a fire claim drops/reorders (rare on TCP, happens at reconnects).
+
+**Hard finding: the divergent-first-shell window is inherent to seed authority.** Any design where the server controls bloom seeds (anti-brute-force: a client choosing seeds picks tightest spread — the CSGO random_seed hole) means the client cannot know the true cone until the echo returns. No client-side fix can make those hits payable — the victim genuinely wasn't under the server cone. The only remaining options:
+
+1. **Accept** (current): rare, self-healing, honest in the data.
+2. **Void-on-divergence**: when echo bind proves cone mismatch (cosd < 0.9998), void that shotId's outstanding paints — converts silent unpaid into voidedHygiene. Diagnostics honesty only, zero gameplay change. ~30 lines in the paint/verdict pipeline.
+3. **Bounded client-hinted seq**: server accepts the client's intended seq when within ±2 of its counter — legit desyncs heal perfectly, cheater freedom bounded to best-of-3 draws (marginal but real exploit surface). This is a security tradeoff only JP can sign.
+4. **Server-tolerant geometry**: server evaluates hit against BOTH cones when deltas small — complexity explosion in the careful lanes, not recommended.
+
+Recommendation: implement 2 when the paint pipeline next opens for other work; 3 only if bloom weapons become competitively central.
