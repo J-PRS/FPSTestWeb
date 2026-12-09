@@ -764,6 +764,17 @@ export class RemoteDeployables {
     }
   }
 
+  /** Weld-beam census for the diagnostics dump - a beam stuck in the air
+   *  is either re-fired forever (lastMs small - the welder never stops)
+   *  or cleanup-broken (lastMs huge) - the dump convicts which. */
+  weldCensus(): string {
+    const now = performance.now();
+    return [...this.weldBeams.entries()].map(([id, w]) => {
+      const vis = w.beam.visible ? 'vis' : 'hid';
+      return `${id.slice(-6)} ${vis} lastMs=${Math.round(now - w.last)}`;
+    }).join(' ');
+  }
+
   dispose(): void {
     for (const p of this.pings) {this.deps.scene.remove(p.ring);}
     this.pings.length = 0;

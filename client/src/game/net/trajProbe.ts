@@ -121,6 +121,28 @@ export const kfDevStats = { n: 0, sum: 0, max: 0, over1: 0, over3: 0,
  *  clock. Positive = replicas are born behind authority. */
 export const birthLeadBias = { seconds: 0, n: 0 };
 
+/** Smoothed one-way echo transit: per-message (serverNow - srvT) carries
+ *  one-way jitter (+-10-30ms at prod). Adopted raw into a shell's birth
+ *  age, the jitter becomes along-track position noise (speed x jitter -
+ *  meters on fast shells) that the reseat then corrects and the
+ *  renderOffset absorption hides visual != sim for most of the flight -
+ *  the paint-hole machine behind fast weapons feeling unreliable: the
+ *  sweep runs in sim space, the eye aims in render space. The jitter is
+ *  zero-mean around a stable systematic component, so EMA the samples
+ *  (spike-clamped) and adopt the smoothed transit: shell paths become
+ *  deterministic-stable; the systematic residual is what birthLeadBias
+ *  already corrects. Deterministic core, occasional small syncs. */
+export const echoTransit = { seconds: -1, n: 0 };
+export function smoothEchoTransit(rawSec: number): number {
+  if (echoTransit.seconds < 0) {echoTransit.seconds = rawSec;}
+  else {
+    const dev = rawSec - echoTransit.seconds;
+    echoTransit.seconds += Math.max(-0.06, Math.min(0.06, dev)) * 0.15;
+  }
+  echoTransit.n += 1;
+  return echoTransit.seconds;
+}
+
 export function keyframeReseat(rp: { pos: THREE.Vector3; vel: THREE.Vector3; age: number; advanceBy: (s: number) => void; reanchorTo?: (pos: { x: number; y: number; z: number }, vel: { x: number; y: number; z: number }, stateAge: number, targetAge: number) => void }, position: { x: number; y: number; z: number }, velocity: { x: number; y: number; z: number }, age: number, elapsed: number): void {
   // Mirror-fidelity metric: how far the replica's self-simulated state
   // sits from the authority's correction BEFORE it lands. Small = the

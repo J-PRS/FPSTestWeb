@@ -12,7 +12,7 @@ import { Explosion } from '../../effects/explosion.js';
 import { swingSwipe } from '../../effects/swingTrails.js';
 import { MELEE_RANGE, EXPLOSION_VFX_RADIUS, LG_RANGE, LG_BOUNCE_RANGE, GRAVITY } from '../../core/config.js';
 import { noteBindSplice, noteEchoYouth, noteShellCorpse, noteShellFate, parityProbes, projWireAt } from '../parity.js';
-import { birthLeadBias, snapToContact, localTrajProbe, noteTrajOutcome, keyframeReseat } from './trajProbe.js';
+import { birthLeadBias, smoothEchoTransit, snapToContact, localTrajProbe, noteTrajOutcome, keyframeReseat } from './trajProbe.js';
 import { histAt } from '../combat/fire.js';
 import { kineticHitFx } from '../combat/impact.js';
 import type { NetCtx } from './ctx.js';
@@ -432,9 +432,13 @@ function echoExactAge(nm: NetCtx['nm'], lp: Projectile, srvAge: number | undefin
   // measured independently of the clock by the keyframe along-track
   // error), so the echo age corrects by the same bias the remote-spawn
   // path already uses - same (serverNow - srvT) noise chain, same fix.
-  const bias = Math.max(-0.1, Math.min(0.1, birthLeadBias.seconds));
+  // Smoothed transit, not per-message: raw one-way jitter lands in the
+  // adopted age as birth position noise (the fast-shell paint-hole
+  // machine). Bias correction stays OUT of the echo path - the A/B showed
+  // it inflated splices. Systematic residual is the birthLeadBias
+  // feedback's job on the spawn path.
   const echoAge = srvAge !== undefined && srvT !== undefined && serverNow !== undefined
-    ? srvAge + Math.max(0, (serverNow - srvT) / 1000 - bias)
+    ? srvAge + Math.max(0, smoothEchoTransit((serverNow - srvT) / 1000))
     : undefined;
   // The 0.3 noise band this once had was the along-track divergence
   // factory: the systematic lag-window over-aging error (sa-a = 30-80ms
@@ -691,7 +695,7 @@ function arrivalLead(nm: NetCtx['nm'], p: Projectile, srvAge: number | undefined
   // Old peers/unsynced clock fall back to srvAge + half-RTT estimate.
   const serverNow = nm().serverNowMs?.();
   const exactAge = srvAge !== undefined && srvT !== undefined && serverNow !== undefined
-    ? srvAge + Math.max(0, (serverNow - srvT) / 1000)
+    ? srvAge + Math.max(0, smoothEchoTransit((serverNow - srvT) / 1000))
     : undefined;
   const ttl = p.fuseTtl?.() ?? 0;
   if (exactAge !== undefined && ttl > 0 && exactAge >= ttl) {
