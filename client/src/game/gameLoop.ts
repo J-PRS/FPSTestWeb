@@ -17,6 +17,7 @@ import type { AmbientBirds } from '../effects/birds.js';
 import { screenShake } from '../effects/screenShake.js';
 import type { ProjectileMeshes } from '../effects/projectileVisuals.js';
 import { updateVfx, lastUpdateVfxMs } from '../effects/vfx.js';
+import { updateHitViz } from '../effects/hitViz.js';
 import { collectDiag } from '../core/fxDiag.js';
 import { telemetry, recDrift } from '../core/telemetry.js';
 // oxlint-disable-next-line import/no-unassigned-import
@@ -551,6 +552,7 @@ function fxTick(deps: GameLoopDeps, st: LoopState, budget: ReturnType<typeof cre
   // old cap (seen: 1201 systems → 10-24ms vfx frames).
   const v0 = performance.now();
   updateVfx(fxDt, deps.camera.position);
+  updateHitViz(fxDt);
   tickUnderwaterGrade(deps.camera.position.y); // no-op on dry maps
   const vfxSpan = performance.now() - v0;
   fxJobSample('vfx', vfxSpan);

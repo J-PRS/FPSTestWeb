@@ -209,22 +209,22 @@ export function noteShellCorpse(shooter: string | null | undefined, wt: number |
 /** Nearest fresh corpse of `shooter` to a point - undefined when none
  *  died within the window (a hit edge trailing its destroy by more
  *  than ~400ms is beyond the measurement's meaning anyway). */
-export function corpseByShotId(shooter: string, shotId: string, px: number, py: number, pz: number, maxAgeMs = 400): { d: number; wt?: number } | undefined {
+export function corpseByShotId(shooter: string, shotId: string, px: number, py: number, pz: number, maxAgeMs = 400): { d: number; wt?: number; x?: number; y?: number; z?: number } | undefined {
   const now = performance.now();
   for (const c of shellCorpses) {
     if (c.shooter !== shooter || c.shotId !== shotId || now - c.at > maxAgeMs) {continue;}
-    return { d: Math.hypot(c.x - px, c.y - py, c.z - pz), wt: c.wt };
+    return { d: Math.hypot(c.x - px, c.y - py, c.z - pz), wt: c.wt, x: c.x, y: c.y, z: c.z };
   }
   return undefined;
 }
 
-export function nearestShellCorpse(shooter: string, px: number, py: number, pz: number, maxAgeMs = 400): { d: number; wt?: number } | undefined {
+export function nearestShellCorpse(shooter: string, px: number, py: number, pz: number, maxAgeMs = 400): { d: number; wt?: number; x?: number; y?: number; z?: number } | undefined {
   const now = performance.now();
-  let best: { d: number; wt?: number } | undefined;
+  let best: { d: number; wt?: number; x?: number; y?: number; z?: number } | undefined;
   for (const c of shellCorpses) {
     if (c.shooter !== shooter || now - c.at > maxAgeMs) {continue;}
     const d = Math.hypot(c.x - px, c.y - py, c.z - pz);
-    if (!best || d < best.d) {best = { d, wt: c.wt };}
+    if (!best || d < best.d) {best = { d, wt: c.wt, x: c.x, y: c.y, z: c.z };}
   }
   return best;
 }

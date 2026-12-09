@@ -8,12 +8,15 @@ import * as sfx from '../../core/sfx.js';
 import type { ArmorClass } from '../../../../shared/botClasses.js';
 import { finiteVec } from '../../../../shared/wire.js';
 import { inv } from '../../../../shared/invariants.js';
+import { urlParams } from '../../core/params.js';
 import { weaponDef } from '../../weapons.js';
 import { getWeaponStats } from '../../../../shared/weapons.js';
 import { onPlayerKill } from './playerKill.js';
 import { noteLocalSnap } from '../gameLoop.js';
 import { initNetProbe, bindStats, attachScene, corr as probeCorr, corrGhost } from '../../debug/netProbe.js';
 import { parityMiss, kbEchoHorizon, kbStampDeadline, noteWireHitGap, noteVictimHitProx, nearestShellCorpse, corpseByShotId } from '../parity.js';
+import { spawnHitPair } from '../../effects/hitViz.js';
+import { debugOverlaysOn } from '../../ui/hud/indicators.js';
 import { recCorrection } from '../../core/telemetry.js';
 import { lastWeaponByPlayer, clipMetaForShot } from './projectiles.js';
 import { shotScore, computeAccuracy } from '../../projectiles/index.js';
@@ -319,6 +322,15 @@ function victimProxScan(deps: NetCtx['deps'], shooterId: string, pos: THREE.Vect
   const scan = scanNearestShell(deps, shooterId, pos, hitShotId);
   noteVictimHitProx(scan.best === Infinity ? -1 : scan.best, shooterId, scan.bestWt);
   maybeWarnVictimHit(deps, shooterId, pos, scan, localId);
+  // Backquote debug viz: victim + hitting-shell centers joined by a line.
+  // Exact corpse when the id matches, nearest otherwise - same chain the
+  // scan uses, so the picture IS the measurement.
+  if ((debugOverlaysOn() || urlParams.debug) && !deps.world.playbackMode) {
+    const exactC = hitShotId ? corpseByShotId(shooterId, hitShotId, pos.x, pos.y, pos.z) : undefined;
+    const c = exactC ?? nearestShellCorpse(shooterId, pos.x, pos.y, pos.z);
+    const shellPos = c && c.x !== undefined ? new THREE.Vector3(c.x, c.y ?? 0, c.z ?? 0) : null;
+    spawnHitPair(deps.lazyScene(), pos.clone(), shellPos);
+  }
 }
 
 interface ShellScan { best: number; bestWt: number | undefined; src: string; shellCount: number }
