@@ -113,6 +113,6 @@ export function botAttack(h: AttackHost, shooterId: string, targetId: string, we
     const sm = perkMods(shooter.perk);
     let damage = shellDamage(weaponType, airtime, stats, sm, mods);
     if (weaponType === WeaponType.Lightning) {damage = beamDamage(h, shooterId, targetId, shooter.perk);}
-    h.serverHit(shooterId, targetId, damage, 'Bot hit', { weapon: weaponType, shotId, air: airtime, direct: true });
+    h.serverHit(shooterId, targetId, damage, 'Bot hit', { weapon: weaponType, shotId, air: airtime, direct: true, lane: airtime === undefined ? 'wake' : 'body' });
   }
 

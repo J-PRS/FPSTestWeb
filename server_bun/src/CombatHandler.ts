@@ -163,7 +163,7 @@ export interface CombatDeps {
   /** Binary playerHit lane (wireIds resolve → encodeHit once per event).
    *  Returns false when either id lacks a wireId - caller falls back to
    *  the JSON broadcast so test harnesses and env shooters still land. */
-  wireHit?: (e: { shooterId: string; targetId: string; damage: number; health: number; armor?: number; seq?: number; shotId?: string; gd?: number }) => boolean;
+  wireHit?: (e: { shooterId: string; targetId: string; damage: number; health: number; armor?: number; seq?: number; shotId?: string; gd?: number; lane?: string }) => boolean;
   /** Room wireId lookup for S→C binary relays (u16 on the wire). */
   widOf?: (playerId: string) => number | undefined;
   /** Broadcast one pre-encoded binary frame (broadcastBinaryReliable). */
@@ -1411,7 +1411,7 @@ win.violations += 1;
    *  whoever it landed on. */
   serverHit(
     ownerId: string, targetId: string, damage: number, label: string,
-    opts: { hb?: string; weapon?: number; shotId?: string; air?: number; gd?: number; direct?: boolean } = {},
+    opts: { hb?: string; weapon?: number; shotId?: string; air?: number; gd?: number; direct?: boolean; lane?: string } = {},
   ): void {
     const target = this.playerManager.getPlayer(targetId);
     if (!target || target.isDead) { this.hb('drop.deadTarget'); return; }
@@ -1421,7 +1421,7 @@ win.violations += 1;
     const dmg = damage * (owner ? this.ddMult(owner) : 1);
     const result = this.playerManager.applyDamage(targetId, dmg);
     target.forceSendUntil = wallMs(wallNow() + FORCE_SEND_MS);
-    this.applyHit(ownerId, targetId, dmg, result, { label, weapon: opts.weapon, shotId: opts.shotId, air: opts.air, gd: opts.gd, direct: opts.direct });
+    this.applyHit(ownerId, targetId, dmg, result, { label, weapon: opts.weapon, shotId: opts.shotId, air: opts.air, gd: opts.gd, direct: opts.direct, lane: opts.lane });
   }
 
   /** Beam tick payout - the contact is already the honest earliest, so
@@ -1534,7 +1534,7 @@ win.violations += 1;
     return shooter.ddUntil > simNow() ? POWERUP.ddMult : 1;
   }
 
-  applyHit(shooterId: string, targetId: string, damage: number, result: { killed: boolean; newHealth: number; newArmor: number; endedStreak?: number }, opts: { label: string; extra?: Record<string, unknown>; weapon?: number; shotId?: string; air?: number; gd?: number; direct?: boolean }): void {
+  applyHit(shooterId: string, targetId: string, damage: number, result: { killed: boolean; newHealth: number; newArmor: number; endedStreak?: number }, opts: { label: string; extra?: Record<string, unknown>; weapon?: number; shotId?: string; air?: number; gd?: number; direct?: boolean; lane?: string }): void {
     this.hitLedger.applyHit(this, shooterId, targetId, damage, result, opts);
   }
 

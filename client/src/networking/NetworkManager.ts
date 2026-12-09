@@ -1051,9 +1051,9 @@ this.sendDrops += 1;
     this.stallQuietNudges = 0;
   }
 
-  confirmClaimHit(targetId: string, shotId?: string): void {
+  confirmClaimHit(targetId: string, shotId?: string, lane?: string): void {
     this.ledger.confirmHit(targetId, shotId);
-    confirmDamageEcho(targetId, shotId);
+    confirmDamageEcho(targetId, shotId, lane);
   }
 
   ackClaim(msg: Parameters<ClaimLedger['ack']>[0]): void {

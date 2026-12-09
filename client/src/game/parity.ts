@@ -258,10 +258,10 @@ export function expectDamageEcho(victim: string, dmg: number, o: { wt?: number; 
 // the duplicate. Short window: the edges travel in the same flush.
 const recentConfirmed = new Map<string, number>();
 
-export function confirmDamageEcho(victim: string, shotId?: string | null): void {
+export function confirmDamageEcho(victim: string, shotId?: string | null, lane?: string): void {
   const rpVic = (window as unknown as { __test?: { world?: { remotePlayers?: Map<string, { position?: { x: number; y: number; z: number }; pos?: { x: number; y: number; z: number }; wirePosition?: { x: number; y: number; z: number }; vel?: { x: number; y: number; z: number; length(): number }; velocity?: { x: number; y: number; z: number; length(): number }; viewLagMs?: number; renderDelayMs?: number; wirePingMs?: number; armorClass?: string; isDead?: boolean; feetY?: number }> } } }).__test?.world?.remotePlayers?.get(victim);
   const vv = rpVic?.vel ?? rpVic?.velocity;
-  (window as unknown as { __hitvisEvent?: (e: Record<string, unknown>) => void }).__hitvisEvent?.({ kind: 'confirm', victim, shotId, t: performance.now(),
+  (window as unknown as { __hitvisEvent?: (e: Record<string, unknown>) => void }).__hitvisEvent?.({ kind: 'confirm', victim, shotId, lane, t: performance.now(),
     vicPos: rpVic ? { x: (rpVic.pos ?? rpVic.position)!.x, y: (rpVic.pos ?? rpVic.position)!.y, z: (rpVic.pos ?? rpVic.position)!.z } : undefined,
     vicWire: rpVic?.wirePosition ? { x: rpVic.wirePosition.x, y: rpVic.wirePosition.y, z: rpVic.wirePosition.z } : undefined,
     vicVel: vv ? { x: vv.x, y: vv.y, z: vv.z } : undefined, vicSpd: vv?.length(), vicViewLagMs: rpVic?.viewLagMs, vicRenderDelayMs: rpVic?.renderDelayMs, vicWirePingMs: rpVic?.wirePingMs, vicCls: rpVic?.armorClass, vicDead: rpVic?.isDead,

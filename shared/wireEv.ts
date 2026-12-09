@@ -12,22 +12,27 @@ import { MAGIC, ENC, DEC, evScratch, WIRE_BALLBATCH, WIRE_BALLSEG, WIRE_E_KNOCK,
 /** S→C playerHit - the hot combat event (~160B JSON → ~20B). Ids are
  *  room wireIds (u16); shooterWid 0 = 'environment'. Presence flags
  *  cover armor/shotId/gd - the same optional fields the JSON carries. */
-export interface WireHit { targetWid: number; shooterWid: number; damage: number; health: number; armor?: number; seq?: number; shotId?: string; gd?: number }
+export interface WireHit { targetWid: number; shooterWid: number; damage: number; health: number; armor?: number; seq?: number; shotId?: string; gd?: number; lane?: string }
+/** lane byte enum - which validation lane paid the hit. 0 absent. */
+const LANE_ID: Record<string, number> = { body: 1, wake: 2, splash: 3 };
+const LANE_NAME = ['', 'body', 'wake', 'splash'];
 
 export function encodeHit(h: WireHit): Uint8Array {
   const sid = h.shotId ? ENC.encode(h.shotId) : null;
-  const len = 15 + (h.armor === undefined ? 0 : 4) + (h.seq === undefined ? 0 : 4) + (sid ? 1 + sid.length : 0) + (h.gd === undefined ? 0 : 4);
+  const laneByte = h.lane === undefined ? 0 : (LANE_ID[h.lane] ?? 0);
+  const len = 15 + (h.armor === undefined ? 0 : 4) + (h.seq === undefined ? 0 : 4) + (sid ? 1 + sid.length : 0) + (h.gd === undefined ? 0 : 4) + (laneByte ? 1 : 0);
   const { u8, dv } = evScratch(len);
   const b = u8.byteOffset;
   u8[0] = MAGIC; u8[1] = WIRE_HIT;
   dv.setUint16(b + 2, h.targetWid, true); dv.setUint16(b + 4, h.shooterWid, true);
   dv.setFloat32(b + 6, h.damage, true); dv.setFloat32(b + 10, h.health, true);
-  u8[14] = (h.armor === undefined ? 0 : 1) | (h.seq === undefined ? 0 : 2) | (sid ? 4 : 0) | (h.gd === undefined ? 0 : 8);
+  u8[14] = (h.armor === undefined ? 0 : 1) | (h.seq === undefined ? 0 : 2) | (sid ? 4 : 0) | (h.gd === undefined ? 0 : 8) | (laneByte ? 16 : 0);
   let o = 15;
   if (h.armor !== undefined) {dv.setFloat32(b + o, h.armor, true); o += 4;}
   if (h.seq !== undefined) {dv.setUint32(b + o, h.seq >>> 0, true); o += 4;}
   if (sid) {u8[o] = sid.length; u8.set(sid, o + 1); o += 1 + sid.length;}
-  if (h.gd !== undefined) {dv.setFloat32(b + o, h.gd, true);}
+  if (h.gd !== undefined) {dv.setFloat32(b + o, h.gd, true); o += 4;}
+  if (laneByte) {u8[o] = laneByte;}
   return u8.subarray(0, len);
 }
 
@@ -45,6 +50,7 @@ export function decodeHit(u8: Uint8Array): WireHit | null {
   if (flags & 2) {if (o + 4 > u8.length) {return null;} r.seq = d.getUint32(o, true); o += 4;}
   if (flags & 4) {if (o + 1 > u8.length) {return null;} const n = u8[o]!; if (o + 1 + n > u8.length) {return null;} r.shotId = DEC.decode(u8.subarray(o + 1, o + 1 + n)); o += 1 + n;}
   if (flags & 8) {if (o + 4 > u8.length) {return null;} r.gd = d.getFloat32(o, true); o += 4;}
+  if (flags & 16) {if (o + 1 > u8.length) {return null;} const ln = u8[o]!; if (ln > 0 && ln < LANE_NAME.length) {r.lane = LANE_NAME[ln];}}
   return r;
 }
 

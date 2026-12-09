@@ -87,7 +87,7 @@ export interface BlastHost {
   reject(playerId: string, kind: string, reason: string, targetId?: string, weaponType?: number): void;
   applyHit(shooterId: string, targetId: string, damage: number,
            result: { killed: boolean; newHealth: number; newArmor: number },
-           opts: { label: string; extra?: Record<string, unknown>; weapon?: number; shotId?: string; air?: number; gd?: number }): void;
+           opts: { label: string; extra?: Record<string, unknown>; weapon?: number; shotId?: string; air?: number; gd?: number; lane?: string }): void;
   ddMult(shooter: PlayerState): number;
   /** Splash payments ledger - every victim a blast pays, so a late
    *  drawn-ghost report can retro-upgrade the tier (WYSIWYG top-up).
@@ -463,7 +463,7 @@ export class BlastRunner {
         hh.set('shot.aoePayHum', (hh.get('shot.aoePayHum') ?? 0) + 1);
       }
     }
-    this.h.applyHit(ctx.shooterId, targetId, damage, result, { label: `Player ${ctx.label} hit`, extra: { dist: Number(dist.toFixed(2)) }, weapon: ctx.weapon, shotId: ctx.shotId, air: ctx.air, gd });
+    this.h.applyHit(ctx.shooterId, targetId, damage, result, { label: `Player ${ctx.label} hit`, extra: { dist: Number(dist.toFixed(2)) }, weapon: ctx.weapon, shotId: ctx.shotId, air: ctx.air, gd, lane: 'splash' });
     // WYSIWYG top-up ledger: a painted-direct report typically lands
     // ~90ms after the shell already popped as splash - the entry lets
     // the late report prove the shell died inside the direct envelope

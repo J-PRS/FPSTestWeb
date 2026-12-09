@@ -319,7 +319,7 @@ this.handlerThrows += 1;
     const targetId = this.wireIds.get(h.targetWid);
     const shooterId = this.resolveShooterId(h.shooterWid);
     if (!targetId || !shooterId) {this.pendingWidEvents.push({ at: Date.now(), hit: h }); this.drainPendingWidEvents(); return;}
-    try { this.message({ type: 'playerHit', shooterId, targetId, damage: h.damage, health: h.health, armor: h.armor, seq: h.seq, shotId: h.shotId, gd: h.gd }); }
+    try { this.message({ type: 'playerHit', shooterId, targetId, damage: h.damage, health: h.health, armor: h.armor, seq: h.seq, shotId: h.shotId, gd: h.gd, lane: h.lane } as never); }
     catch (error) {this.handlerThrows += 1; logger.warn(`wire-hit subframe failed: ${error instanceof Error ? error.message : String(error)}`);}
   }
 
@@ -810,7 +810,7 @@ dropCensus.total += 1;
     // first - a 'predicted:false' row names the reverse class (server
     // damage the client never predicted).
     const wasPredicted = hasPendingEcho(data.targetId);
-    if (data.shooterId === this.h.getLocalPlayerId()) {this.h.confirmClaimHit(data.targetId, data.shotId);}
+    if (data.shooterId === this.h.getLocalPlayerId()) {this.h.confirmClaimHit(data.targetId, data.shotId, (data as { lane?: string }).lane);}
     if (data.seq !== undefined) {
       if (data.seq <= this.lastHitSeq) {
 dedupCensus.hitSeqDrops += 1;

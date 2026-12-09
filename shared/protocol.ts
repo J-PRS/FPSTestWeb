@@ -311,7 +311,11 @@ export type ServerMessage =
   | { type: 'playerHit'; shooterId: string; targetId: string; damage: number; health: number; armor?: number; seq?: number; shotId?: string;
       /** Ghost delta (m) - sent only when the credited rewind ghost sat
        *  >1.5m off live truth; the shooter sees the discrepancy live. */
-      gd?: number }
+      gd?: number;
+      /** Which validation lane paid - body/wake contact vs splash. The
+       *  hitvis harness rows self-classify off this instead of reverse-
+       *  engineering lanes from damage numbers. */
+      lane?: string }
   // Powerup grabbed - heal/armor/regen/dd buff applied to the collector.
   // `until` is server epoch ms for timed buffs; armor/health are absolute.
   | { type: 'buff'; kind: 'heal' | 'armor' | 'regen' | 'dd' | 'shield'; armor?: number; health?: number; until?: number }
