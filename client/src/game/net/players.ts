@@ -367,6 +367,10 @@ function maybeWarnVictimHit(deps: NetCtx['deps'], shooterId: string, pos: THREE.
   // the shell died at blast center, the victim stands at the rim. Only a
   // corpse reading beyond radius + rewind budget + margin is a true break.
   const aoe = bestWt !== undefined ? (getWeaponStats(bestWt)?.aoeRadius ?? 0) : 0;
+  // Multi-stage carriers (MRV airburst bomblets, RemoteRailgun mid-flight
+  // rail discharge) detonate their damage stage AWAY from the carrier
+  // corpse - corpse distance is meaningless for them, correct-by-design.
+  if (bestWt === 24 || bestWt === 28) {return;}
   const thresh = Math.max(2, aoe + spd * 0.35 + 2);
   if (!(best > thresh && (src === 'corpse' || src === 'exact')) && !(best === Infinity && shooterD >= 0 && shooterD > 5)) {return;}
   // A knockback edge in the last 400ms flung the body before the scan -
