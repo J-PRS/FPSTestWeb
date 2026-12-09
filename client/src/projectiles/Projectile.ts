@@ -572,13 +572,24 @@ export class Projectile {
    *  shells fly seconds of flat arc per segment where drag is noise;
    *  upgrade to stepped integration if a drag-heavy weapon goes
    *  wireDriven. */
+  /** C6 monotone clamp: the render target never retreats - keyframe
+   *  handoff jitter would otherwise skip the shell backward along its
+   *  own path for a frame (the arrival-estimate regression class). */
+  private wireTargetLast = -1;
+
   private interpWire(): void {
     const now = performance.now();
     const buf = this.kfBuf;
     const newest = buf[buf.length - 1];
+    // arrivalWall is transit-compensated at push time, so this estimate
+    // is continuous ACROSS keyframe handoffs: a fresh keyframe agrees
+    // with the extrapolated older one up to jitter, which the monotone
+    // clamp below absorbs instead of rendering.
     const estServerAge = newest.age + (now - newest.arrivalWall) / 1000;
     let target = estServerAge - wireInterpDelaySec;
     if (this.wireDeath && target >= this.wireDeath.age) {target = this.wireDeath.age;}
+    if (target < this.wireTargetLast) {target = this.wireTargetLast;}
+    this.wireTargetLast = target;
     let kf = buf[0];
     for (let i = buf.length - 1; i >= 0; i -= 1) {
       if (buf[i].age <= target) {kf = buf[i]; break;}

@@ -779,7 +779,7 @@ function handleProjectileCreated(deps: NetDeps, nm: NetCtx['nm'], remoteProjecti
     // with the measured transit so the render never outruns the
     // authority's committed history.
     setWireInterpDelay((nm().serverPingMs ?? nm().getPing() ?? 100) / 2000 * 1.5 + 0.06);
-    remoteProjectile.kfBuf.push({ age: stateAge, x: position.x, y: position.y, z: position.z, vx: velocity.x, vy: velocity.y, vz: velocity.z, arrivalWall: performance.now() });
+    remoteProjectile.kfBuf.push({ age: stateAge, x: position.x, y: position.y, z: position.z, vx: velocity.x, vy: velocity.y, vz: velocity.z, arrivalWall: performance.now() - (nm().serverPingMs ?? nm().getPing() ?? 100) / 2 });
   }
   else if (delta > 0) {remoteProjectile.advanceBy(delta);}
   deps.world.projectiles.push(remoteProjectile);
@@ -878,7 +878,11 @@ export function wireProjectiles(ctx: NetCtx): void {
       // history before it becomes visible. Out-of-order or duplicate
       // keyframes insert by age so a reordered packet can't scramble
       // the timeline.
-      const kf = { age, x: position.x, y: position.y, z: position.z, vx: velocity.x, vy: velocity.y, vz: velocity.z, arrivalWall: performance.now() };
+      // arrivalWall is transit-compensated: the keyframe is already one
+      // uplink old when it lands, and stamping raw arrival would regress the
+      // server-age estimate by that transit at every handoff.
+      const transitMs = (nm().serverPingMs ?? nm().getPing() ?? 100) / 2;
+      const kf = { age, x: position.x, y: position.y, z: position.z, vx: velocity.x, vy: velocity.y, vz: velocity.z, arrivalWall: performance.now() - transitMs };
       const buf = rp.kfBuf;
       if (buf.length > 0 && age < buf[buf.length - 1].age) {
         let ins = buf.length;
