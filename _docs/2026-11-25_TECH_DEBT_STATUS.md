@@ -1730,9 +1730,15 @@ applied for some seat states, (b) deep regenRamp (unbounded ramp -
 0.4hp/s per unhurt second) outruns the window, or (c) client-side health
 integration is happening somewhere it shouldn't in MP (the fractional
 client decimals prove SOMETHING integrates locally - echoes alone would
-land on wire-rounded values). Not convicted either way. Gameplay impact
-low (server owns hp absolutely) but the hash lane is the deepest parity
-canary and currently cries wolf - fixing the lane's design matters more
-than the health values themselves. victimhit probe upgraded meanwhile:
+land on wire-rounded values). CONVICTED 12-09 late: option (b) - the mismatching seats are passive
+observer clients (player_ prefix, rarely hurt), whose regenRamp ramps
+UNBOUNDED for minutes (0.4hp/s per unhurt second, no cap) - past ~1min
+unhurt the rate exceeds 24hp/s, so one 500ms echo window is 12hp+ of
+drift = permanent quantum-bucket mismatch. The fractional client decimals
+are hit-edge writes (playerHit JSON lane carries float; tick lane u16).
+The hash lane is structurally unable to convict health for ramping
+passive seats - the fix is either rate-aware tolerance or hashing the
+bounded regen rate (cap the ramp, which is arguably a game-design bug
+too: a zen player should not heal 30hp/s). victimhit probe upgraded meanwhile:
 exact shotId corpse matching replaces nearest-guessing, blast-aware
 thresholds, forward-reorder carve-out on yourHealth drops.
