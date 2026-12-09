@@ -124,6 +124,10 @@ export function updateSwings(dt: number, camera?: THREE.Camera): void {
     // Dead swipes DISPOSE, not stop-and-fade - a stopped ribbon freezes
     // in world space and the player flies into the streak's corpse.
     if (s.t <= 0) { s.r.dispose(); camSwipes.splice(i, 1); continue; }
+    // sweepStale can reap the ribbon out from under a paused swipe
+    // (death cam, menu) - drop the reference instead of zombie-pushing
+    // a pooled slot every frame.
+    if (!s.r.alive) { camSwipes.splice(i, 1); continue; }
     s.r.clear();
     s.cam.getWorldPosition(_camP);
     s.cam.getWorldDirection(_aim);
@@ -134,6 +138,7 @@ export function updateSwings(dt: number, camera?: THREE.Camera): void {
   }
   for (let i = list.length - 1; i >= 0; i -= 1) {
     const r = list[i]!;
+    if (!r.alive) { list.splice(i, 1); continue; }
     r.update(dt, camPos);
     if (r.done) { r.dispose(); list.splice(i, 1); }
   }

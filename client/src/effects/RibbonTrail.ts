@@ -347,6 +347,12 @@ RibbonTrail.reapedStale += 1;
     return true;
   }
 
+  /** Public liveness for owner-list hygiene: sweepStale can reap an
+   *  idle ribbon out from under an owner that resumes later (death cam,
+   *  menu pause) - owners must drop reaped references instead of pushing
+   *  zombie samples into a pooled slot. */
+  get alive(): boolean { return this.slotAlive(); }
+
   private releaseSlot(): void {
     RibbonTrail.liveSet.delete(this);
     if (this.slot < 0) {return;}
