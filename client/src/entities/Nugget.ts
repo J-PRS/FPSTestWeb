@@ -328,6 +328,7 @@ export class Nugget {
    *  clamped ≤1s); per-frame stepping multiplies bleed/clamp N× more and
    *  settles ~0.5-1m off the server's rest (the nugrest spam). */
   private tacc = 0;
+  private pendingAdvance = 0;
   /** Recent frozen-tab burst: a >0.3s frame dt means the client didn't
    *  run tumble cells the server ran in real time - rests WILL diverge
    *  by design, so the nugrest anomaly shouldn't count them. */
@@ -348,6 +349,22 @@ export class Nugget {
     // terrain.getHeight is the fixed 5m lattice - the same surface the
     // server's max(hmHeight, hmChord) samples (nuggetTumble.test.ts).
     // getRenderedHeight is camera-dependent LOD and diverged rests.
+    // Catch up the launch transit in server-tick-sized cells - the
+    // integrator is dt-sensitive by design, so one big step would NOT
+    // reproduce the server's many small ones.
+    while (this.pendingAdvance > 1e-6 && !this.settled) {
+      const cell = Math.min(0.05, this.pendingAdvance);
+      this.pendingAdvance -= cell;
+      if (tumbleRun(this as unknown as TumbleState, cell, (x, z): number => terrain.getHeight(x, z),
+        (): void => {
+          const f = getHeightfield();
+          if (f) {hmSettleWalkable(f, this.pos);}
+        },
+        (): void => { this.prevPos.copy(this.pos); })) {
+        this.settled = true;
+      }
+    }
+    if (this.settled) {this.tacc = 0; return;}
     if (tumbleRun(this as unknown as TumbleState, dt, (x, z): number => terrain.getHeight(x, z),
       (): void => {
         // Mirror RoomPickups.settleReachable: the server slides rests off
@@ -396,13 +413,17 @@ export class Nugget {
   /** Server launched (or knocked) this token: restart the shared tumble
    *  from its pos and vel. Same integrator as the server, so no correction
    *  is needed until it settles. */
-  relaunch(p: { x: number; y: number; z: number }, v: { x: number; y: number; z: number }): void {
+  relaunch(p: { x: number; y: number; z: number }, v: { x: number; y: number; z: number }, advanceSec = 0): void {
     if (this.collected || this.dead || !Number.isFinite(p.x + p.y + p.z + v.x + v.y + v.z)) {return;}
     this.pos.set(p.x, p.y, p.z);
     this.prevPos.copy(this.pos);
     this.vel.set(v.x, v.y, v.z);
     this.settled = false;
     this.tacc = 0;
+    // The server's tumble started a transit ago - without the advance the
+    // replica settles transit-late and the rest edge snaps it meters
+    // sideways mid-flight (the nugrest settle teleport).
+    this.pendingAdvance = advanceSec;
   }
 
   get atRest(): boolean { return this.settled; }

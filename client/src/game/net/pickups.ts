@@ -177,7 +177,7 @@ export function wirePickups(ctx: NetCtx): void {
     // tumble ended; converge the replica there. Launch/knock edges
     // carry vel and restart the shared tumble; a no-vel edge is the
     // server's settled rest and snaps even an in-flight replica.
-    if (vel && (vel.x || vel.y || vel.z)) {live.nugget.relaunch(pos, vel);}
+    if (vel && (vel.x || vel.y || vel.z)) {live.nugget.relaunch(pos, vel, (nm().serverPingMs ?? nm().getPing() ?? 0) / 2000);}
     // A no-vel edge means the server already settled it - snap even
     // mid-tumble (the client's flight is the stale truth). Dropping it
     // while tumbling left phantom-knocked gems desynced for good.
