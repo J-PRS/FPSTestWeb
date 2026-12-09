@@ -590,6 +590,15 @@ export class Projectile {
     // clamp below absorbs instead of rendering.
     const estServerAge = newest.age + (now - newest.arrivalWall) / 1000;
     let target = estServerAge - wireInterpDelaySec;
+    // Hard wall: NEVER render the open segment (flight newer than the
+    // newest arrived keyframe). A bounce inside it may already have
+    // happened server-side - rendering it is extrapolation, and the
+    // keyframe that corrects it rewrites visible history (the segment-
+    // switch step class). Periodic keyframes are ballistic-consistent,
+    // so closed-segment rendering is continuous everywhere; when jitter
+    // pins the target at the wall the shell momentarily lags further
+    // instead of stepping - lag reads as nothing, steps read as jerks.
+    if (target > newest.age) {target = newest.age;}
     if (this.wireDeath && target >= this.wireDeath.age) {target = this.wireDeath.age;}
     // Rate clamp: the target may never advance faster than wall-clock.
     // The server-age estimate lurches when keyframes ride reliable-lane

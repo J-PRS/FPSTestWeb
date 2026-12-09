@@ -626,7 +626,12 @@ export class RoomProjectiles {
         const n = proj.kfCount ?? 0;
         // Emission ages: 0.12, then 0.52, 0.92, ... (first reseat early
         // enough to catch short flights, then relaxed cadence).
-        const nextAt = n === 0 ? 0.12 : 0.52 + (n - 1) * 0.4;
+        // Bounce weapons run the C6 interpolation path client-side,
+        // which never renders past the newest arrived keyframe - they
+        // need a tighter cadence (0.15s) so the bracketed-history wall
+        // doesn't trail the truth unnecessarily.
+        const tight = stats.terrainBounce === true;
+        const nextAt = n === 0 ? 0.12 : tight ? 0.12 + n * 0.15 : 0.52 + (n - 1) * 0.4;
         if (p.age >= nextAt) {
           proj.kfCount = n + 1;
           this.bounceKeyframe(proj, p.age);
