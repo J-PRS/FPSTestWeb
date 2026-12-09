@@ -801,7 +801,16 @@ export class RoomProjectiles {
     // botAttack; creature hits multiply here off the owner's perk.
     const fly = flyRampMult(mergeChamber(perkMods(this.room.players.getPlayer(proj.ownerId)?.perk), proj.stats), rampAge, proj.stats.fireInterval ?? 0.5, proj.stats.burst) * proj.directBonus;
 
-    if (directHitId) {this.room.messages.botAttack(proj.ownerId, directHitId, proj.weaponType, rampAge, proj.pull);}
+    if (directHitId) {
+      this.room.messages.botAttack(proj.ownerId, directHitId, proj.weaponType, rampAge, proj.pull);
+      // Direct-lane payment decomposition: body hits earn the ramp
+      // (rampAge defined), wake contacts pay the flat line. Paired with
+      // shot.aoePay this splits every victim payment into its lane -
+      // the flat-140 mystery measured instead of theorized.
+      const hh = this.room.health;
+      const ownerBot = this.room.players.getPlayer(proj.ownerId)?.isBot === true;
+      if (hh && !ownerBot) {hh.set(bodyDirect ? 'shot.payBody' : 'shot.payWake', (hh.get(bodyDirect ? 'shot.payBody' : 'shot.payWake') ?? 0) + 1);}
+    }
     this.preyHit(proj, rampAge, fly, ballId, crawlerId);
     this.room.pushNoise(at); // a blast is louder than the muzzle that launched it
     // Rope dart: contact IS the payload - a body connect yanks the victim,

@@ -449,7 +449,20 @@ export class BlastRunner {
     if (this.h.friendly(ctx.shooterId, targetId)) {return;}
     const result = this.h.playerManager.applyDamage(targetId, damage);
     const hh = this.h.deps.health;
-    if (hh) {hh.set('shot.aoePay', (hh.get('shot.aoePay') ?? 0) + 1);}
+    if (hh) {
+      hh.set('shot.aoePay', (hh.get('shot.aoePay') ?? 0) + 1);
+      // Blast-payment profile: how close to the ghost-center the shell
+      // died (dist) and what it paid - flat-140 center tags vs banded
+      // rim chips decompose the phantom population into near-miss
+      // splash tags (legit geometry) vs wide misses (disease). Human
+      // shooters split out: bot-on-bot splash noise would swamp the
+      // means in a bot-heavy room.
+      if (!ctx.bot) {
+        hh.set('shot.aoeDistSum', (hh.get('shot.aoeDistSum') ?? 0) + dist);
+        hh.set('shot.aoeDmgSum', (hh.get('shot.aoeDmgSum') ?? 0) + damage);
+        hh.set('shot.aoePayHum', (hh.get('shot.aoePayHum') ?? 0) + 1);
+      }
+    }
     this.h.applyHit(ctx.shooterId, targetId, damage, result, { label: `Player ${ctx.label} hit`, extra: { dist: Number(dist.toFixed(2)) }, weapon: ctx.weapon, shotId: ctx.shotId, air: ctx.air, gd });
     // WYSIWYG top-up ledger: a painted-direct report typically lands
     // ~90ms after the shell already popped as splash - the entry lets
