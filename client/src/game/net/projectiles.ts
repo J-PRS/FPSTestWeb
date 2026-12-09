@@ -290,6 +290,35 @@ interface DestroyArgs { projectileId: string; shotId?: string; position?: Pos3; 
 /** Authority destroy for a wire projectileId: fizzle early-out, wire
  *  blast-point bookkeeping, remote replica teardown, then the
  *  owned-shell half (registry lookup on id-or-shotId echo). */
+function killRemoteReplica(deps: NetDeps, remoteProjectile: Projectile | undefined, position: { x: number; y: number; z: number } | undefined, planted: boolean | undefined, srvAge: number | undefined): void {
+  if (false as boolean && remoteProjectile?.wireDriven && position && srvAge !== undefined && !remoteProjectile.exploded) {
+    // C6: the replica renders trailing history - snapping to the contact
+    // now would teleport it forward by the whole interp delay. Instead
+    // clamp the timeline at the death age: the shell flies its exact
+    // true path INTO the contact point and detonates on arrival.
+    remoteProjectile.wireDeath = { age: srvAge, x: position.x, y: position.y, z: position.z };
+    stampPlanted(remoteProjectile, planted);
+    if (remoteProjectile.ghostBodyPop) {ghostBodyBlast(deps, remoteProjectile, position);}
+    return;
+  }
+  if (!remoteProjectile) {return;}
+  snapToContact(remoteProjectile, position);
+  stampPlanted(remoteProjectile, planted);
+  remoteProjectile.popClass = 'wire'; // the authority's detonation, not a painted contact
+  remoteProjectile.explode(); // onExploded records + unmaps
+  // Body-hit replica suppressed its predicted blast (ghostBodyPop) -
+  // the wire owns the real detonation, so paint it at the stamped
+  // contact point now.
+  if (remoteProjectile.ghostBodyPop && position) {ghostBodyBlast(deps, remoteProjectile, position);}
+}
+
+function handleFizzle(deps: NetDeps, remoteProjectiles: Map<string, Projectile>, a: DestroyArgs): void {
+  const rp = remoteProjectiles.get(a.projectileId);
+  if (rp) {rp.popClass = 'wire'; rp.explode();}
+  const reg = deps.world.projectileRegistry;
+  (reg.byId.get(a.projectileId) ?? (a.shotId ? reg.byShotId.get(a.shotId) : undefined))?.explode();
+}
+
 function handleProjectileDestroyed(deps: NetDeps, nm: NetCtx['nm'], remoteProjectiles: Map<string, Projectile>, a: DestroyArgs): void {
   const { projectileId, shotId, position, fizzle, planted } = a;
   parityProbes.destroysSeen += 1;
@@ -297,13 +326,7 @@ function handleProjectileDestroyed(deps: NetDeps, nm: NetCtx['nm'], remoteProjec
   // Chambered fizzle: the owner's refire faded this shell - both copies
   // shrink out via explode() (trail fade, no blast paint), and no
   // parity/shove bookkeeping: the shell's fate was never a detonation.
-  if (fizzle) {
-    const rp = remoteProjectiles.get(projectileId);
-    if (rp) {rp.popClass = 'wire'; rp.explode();}
-    const reg = deps.world.projectileRegistry;
-    (reg.byId.get(projectileId) ?? (shotId ? reg.byShotId.get(shotId) : undefined))?.explode();
-    return;
-  }
+  if (fizzle) {handleFizzle(deps, remoteProjectiles, a); return;}
   // Kill remote projectile (explode so trail particles fade out naturally).
   // Delete the map entry now - the visual fade lives on world.projectiles,
   // not this map; keeping dead entries leaks one record per shot ever fired.
@@ -312,26 +335,7 @@ function handleProjectileDestroyed(deps: NetDeps, nm: NetCtx['nm'], remoteProjec
   // can't live inside the `remoteProjectile` check below. Stamps that
   // miss are exactly the self-pops (wire-snap users got the point).
   if (position) {wireBlastPoint(deps, projectileId, position);}
-  const remoteProjectile = remoteProjectiles.get(projectileId);
-  if (false as boolean && remoteProjectile?.wireDriven && position && a.srvAge !== undefined && !remoteProjectile.exploded) {
-    // C6: the replica renders trailing history - snapping to the contact
-    // now would teleport it forward by the whole interp delay. Instead
-    // clamp the timeline at the death age: the shell flies its exact
-    // true path INTO the contact point and detonates on arrival.
-    remoteProjectile.wireDeath = { age: a.srvAge, x: position.x, y: position.y, z: position.z };
-    stampPlanted(remoteProjectile, planted);
-    if (remoteProjectile.ghostBodyPop) {ghostBodyBlast(deps, remoteProjectile, position);}
-  }
-  else if (remoteProjectile) {
-    snapToContact(remoteProjectile, position);
-    stampPlanted(remoteProjectile, planted);
-    remoteProjectile.popClass = 'wire'; // the authority's detonation, not a painted contact
-    remoteProjectile.explode(); // onExploded records + unmaps
-    // Body-hit replica suppressed its predicted blast (ghostBodyPop) -
-    // the wire owns the real detonation, so paint it at the stamped
-    // contact point now.
-    if (remoteProjectile.ghostBodyPop && position) {ghostBodyBlast(deps, remoteProjectile, position);}
-  }
+  killRemoteReplica(deps, remoteProjectiles.get(projectileId), position, planted, a.srvAge);
   // Kill local projectile if server says it's gone - explode to let
   // trails fade. The shotId covers destroys for shells whose server-id
   // echo never landed.
@@ -403,6 +407,20 @@ function echoExactAge(nm: NetCtx['nm'], lp: Projectile, srvAge: number | undefin
   return lp.age;
 }
 
+/** bind-splice outlier forensics: project the echo state back over its
+ *  own srvAge to the server's rewind origin and measure against the
+ *  prediction's shotOrigin - the earlier endpoints mixed epochs
+ *  (flown-to vs birth) and read as noise. birthErr near zero with a big
+ *  splice means the server birth is right but the FF epoch or velocity
+ *  diverged; birthErr large names the rewind/plausibility window itself. */
+function reportBindSpliceOutlier(deps: NetDeps, lp: Projectile, position: { x: number; y: number; z: number }, velocity: { x: number; y: number; z: number }, sa: number, spliceLen: number): void {
+  const ebx = position.x - velocity.x * sa;
+  const eby = position.y - velocity.y * sa + (lp.config.gravity ? 0.5 * GRAVITY * sa * sa : 0); // back-projecting from the END velocity: y0 = y(sa) - vy(sa).sa + .5g.sa^2
+  const ebz = position.z - velocity.z * sa;
+  const birthErr = Math.hypot(ebx - lp.shotOrigin.x, eby - lp.shotOrigin.y, ebz - lp.shotOrigin.z);
+  deps.logger.warn(`bind-splice outlier ${spliceLen.toFixed(1)}m wt=${lp.config.weaponType} shot=${lp.shotId} birthErr=${birthErr.toFixed(1)}m echoBirth=(${ebx.toFixed(0)},${eby.toFixed(0)},${ebz.toFixed(0)}) origin=(${lp.shotOrigin.x.toFixed(0)},${lp.shotOrigin.y.toFixed(0)},${lp.shotOrigin.z.toFixed(0)}) player=(${deps.lazyPlayer().pos.x.toFixed(0)},${deps.lazyPlayer().pos.y.toFixed(0)},${deps.lazyPlayer().pos.z.toFixed(0)}) srvAge=${sa.toFixed(2)} age=${lp.age.toFixed(2)}`);
+}
+
 function reanchorToEcho(deps: NetDeps, nm: NetCtx['nm'], lp: Projectile, a: CreateArgs): void {
   const { position, velocity, srvAge, srvT } = a;
   if (!position || !velocity
@@ -418,24 +436,20 @@ function reanchorToEcho(deps: NetDeps, nm: NetCtx['nm'], lp: Projectile, a: Crea
   lp.reanchorTo(position, velocity,
     srvAge ?? 0,
     exactAge ?? Math.max(0, lp.age - (nm().serverPingMs ?? nm().getPing()) / 2000));
+  noteEchoBindProbes(deps, nm, lp, a, preVx, preVy, preVz, preAge);
+}
+
+/** Post-reanchor measurement bundle - outlier census, per-shot birth
+ *  forensics (sa/ce/la decomposition), demo checkpoint. Everything here
+ *  observes the reseat; none of it changes the shell. */
+function noteEchoBindProbes(deps: NetDeps, nm: NetCtx['nm'], lp: Projectile, a: CreateArgs, preVx: number, preVy: number, preVz: number, preAge: number): void {
+  const { position, velocity, srvAge, srvT } = a;
+  if (!position || !velocity) {return;}
   // Outlier census: a bind re-seating the shell >15m is never lag noise -
   // it names a broken birth derivation. Logged with both endpoints so the
   // match log can correlate it against respawn/death edges.
   const spliceLen = lp.renderOffset.length();
-  if (spliceLen > 15) {
-    // Birth-vs-birth: project the echo state back over its own srvAge to
-    // the server's rewind origin and measure against the prediction's
-    // shotOrigin - the earlier endpoints mixed epochs (flown-to vs birth)
-    // and read as noise. birthErr near zero with a big splice means the
-    // server birth is right but the FF epoch or velocity diverged;
-    // birthErr large names the rewind/plausibility window itself.
-    const sa = srvAge ?? 0;
-    const ebx = position.x - velocity.x * sa;
-    const eby = position.y - velocity.y * sa + (lp.config.gravity ? 0.5 * GRAVITY * sa * sa : 0); // back-projecting from the END velocity: y0 = y(sa) - vy(sa)·sa + ½g·sa²
-    const ebz = position.z - velocity.z * sa;
-    const birthErr = Math.hypot(ebx - lp.shotOrigin.x, eby - lp.shotOrigin.y, ebz - lp.shotOrigin.z);
-    deps.logger.warn(`bind-splice outlier ${spliceLen.toFixed(1)}m wt=${lp.config.weaponType} shot=${lp.shotId} birthErr=${birthErr.toFixed(1)}m echoBirth=(${ebx.toFixed(0)},${eby.toFixed(0)},${ebz.toFixed(0)}) origin=(${lp.shotOrigin.x.toFixed(0)},${lp.shotOrigin.y.toFixed(0)},${lp.shotOrigin.z.toFixed(0)}) player=(${deps.lazyPlayer().pos.x.toFixed(0)},${deps.lazyPlayer().pos.y.toFixed(0)},${deps.lazyPlayer().pos.z.toFixed(0)}) srvAge=${sa.toFixed(2)} age=${lp.age.toFixed(2)}`);
-  }
+  if (spliceLen > 15) {reportBindSpliceOutlier(deps, lp, position, velocity, srvAge ?? 0, spliceLen);}
   const spLen = lp.renderOffset.length();
   const vLen = Math.hypot(lp.vel.x, lp.vel.y, lp.vel.z) || 1;
   const alS = spLen > 0 ? (lp.renderOffset.x * lp.vel.x + lp.renderOffset.y * lp.vel.y + lp.renderOffset.z * lp.vel.z) / vLen : 0;
