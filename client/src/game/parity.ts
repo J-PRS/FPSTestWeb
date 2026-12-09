@@ -198,11 +198,11 @@ export function noteVictimHitProx(d: number, shooter: string, wt?: number): void
 // shells measures nothing (the all-noshell victimhit population). The
 // corpse's rendered death position IS the shell's last on-screen spot,
 // which is exactly what the wide-hit probe wants.
-interface ShellCorpse { x: number; y: number; z: number; shooter: string; wt?: number; at: number; shotId?: string | null }
+interface ShellCorpse { x: number; y: number; z: number; shooter: string; wt?: number; at: number; shotId?: string | null; serverId?: string | null }
 const shellCorpses: ShellCorpse[] = [];
-export function noteShellCorpse(shooter: string | null | undefined, wt: number | undefined, pos: { x: number; y: number; z: number }, shotId?: string | null): void {
+export function noteShellCorpse(shooter: string | null | undefined, wt: number | undefined, pos: { x: number; y: number; z: number }, shotId?: string | null, serverId?: string | null): void {
   if (!shooter) {return;}
-  shellCorpses.push({ x: pos.x, y: pos.y, z: pos.z, shooter, wt, at: performance.now(), shotId });
+  shellCorpses.push({ x: pos.x, y: pos.y, z: pos.z, shooter, wt, at: performance.now(), shotId, serverId });
   if (shellCorpses.length > 48) {shellCorpses.shift();}
 }
 
@@ -212,7 +212,7 @@ export function noteShellCorpse(shooter: string | null | undefined, wt: number |
 export function corpseByShotId(shooter: string, shotId: string, px: number, py: number, pz: number, maxAgeMs = 400): { d: number; wt?: number; x?: number; y?: number; z?: number } | undefined {
   const now = performance.now();
   for (const c of shellCorpses) {
-    if (c.shooter !== shooter || c.shotId !== shotId || now - c.at > maxAgeMs) {continue;}
+    if (c.shooter !== shooter || (c.shotId !== shotId && c.serverId !== shotId) || now - c.at > maxAgeMs) {continue;}
     return { d: Math.hypot(c.x - px, c.y - py, c.z - pz), wt: c.wt, x: c.x, y: c.y, z: c.z };
   }
   return undefined;
@@ -224,7 +224,7 @@ export function corpseRingDebug(shotId: string, maxAgeMs = 400): string {
   const now = performance.now();
   let fresh = 0; let stale = 0;
   for (const c of shellCorpses) {
-    if (c.shotId !== shotId) {continue;}
+    if (c.shotId !== shotId && c.serverId !== shotId) {continue;}
     if (now - c.at > maxAgeMs) {stale += 1;} else {fresh += 1;}
   }
   return `ring=${shellCorpses.length} fresh=${fresh} stale=${stale}`;
