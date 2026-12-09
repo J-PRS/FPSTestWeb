@@ -30,6 +30,7 @@ import type { WorldState } from '../worldState.js';
 import type { BlastArgs } from '../blastForce.js';
 import type { Targetable } from '../../entities/balls.js';
 import { nextShotId } from '../projectileRegistry.js';
+import { GRAVITY } from '../../../../shared/movementCore.js';
 
 // Shot dir scratch - rebuilt per shot, never retained
 const _flakDir = new THREE.Vector3();
@@ -148,20 +149,25 @@ function spawnProjectile(deps: CombatDeps, config: ProjectileConfig, e: FireArgs
   // design, only the edge-triggered shot carries click latency.
   const inp = deps.lazyPlayer().input;
   if (inp.fireAt >= 0) {
-    const lat = Math.min(0.1, Math.max(0, (performance.now() - inp.fireAt) / 1000));
+    const lat = Math.max(0, (performance.now() - inp.fireAt) / 1000);
     inp.fireAt = -1;
-    if (lat > 0.001) {
+    // Freshness gate: a click older than one long frame (50ms) is stale -
+    // either the frame rate collapsed or the edge belonged to a weapon
+    // that never spawns a shell (melee), and fast-forwarding either way
+    // births the replica meters off the true arc. Discard instead.
+    if (lat > 0.001 && lat <= 0.05) {
       // Fast-forward along the arc, not just the age field: the server
       // shell was born aged and flies ahead by latency x speed - the
       // replica must cover the same span or every pre-echo position is
       // systematically short. Ballistic step matches the integrator
-      // (drag over <=100ms is sub-centimeter at these speeds).
-      const g = cfg2.gravity ? 20 : 0;
+      // (drag over <=50ms is sub-centimeter at these speeds). prevPos
+      // stays at the spawn point so the first sweep covers the
+      // fast-forwarded span - point-blank victims inside it still paint.
+      const g = cfg2.gravity ? -GRAVITY : 0;
       p.pos.x += p.vel.x * lat;
       p.pos.y += p.vel.y * lat - 0.5 * g * lat * lat;
       p.pos.z += p.vel.z * lat;
       p.vel.y -= g * lat;
-      p.prevPos.copy(p.pos);
       p.age = lat;
     }
   }

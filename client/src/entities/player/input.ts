@@ -214,6 +214,8 @@ export class PlayerInput {
 
     this.mouseHeld = false;
 
+    this.fireAt = -1;
+
     this.firePending = false;
 
     this.jetPending = false;
