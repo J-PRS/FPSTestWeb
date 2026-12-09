@@ -579,6 +579,7 @@ export class Projectile {
   private wireTargetLast = -1;
   private wireInterpEngaged = false;
   private wireFrameWall = 0;
+  private wireWallDtLast = 0.016;
 
   private interpWire(): void {
     const now = performance.now();
@@ -609,6 +610,7 @@ export class Projectile {
     // entirely: exact history never retreats.
     if (this.wireTargetLast >= 0) {
       const wallDt = this.wireFrameWall > 0 ? Math.min((now - this.wireFrameWall) / 1000, 0.5) : 0.05;
+      this.wireWallDtLast = wallDt;
       if (target > this.wireTargetLast + wallDt) {target = this.wireTargetLast + wallDt;}
       if (target < this.wireTargetLast) {target = this.wireTargetLast;}
     }
@@ -632,7 +634,15 @@ export class Projectile {
     this.wireInterpEngaged = true;
     const stepLen = Math.hypot(this.pos.x - this.prevPos.x, this.pos.y - this.prevPos.y, this.pos.z - this.prevPos.z);
     if (stepLen > (shellObs.interpStepPeak ?? 0)) {shellObs.interpStepPeak = Math.round(stepLen * 100) / 100;}
-    if (stepLen > 3 && shellObs.interpSteps.length < 40) {
+    // Rate-normalized: a legit frame advances speed x wallDt - the ratio
+    // is 1 for continuous flight regardless of frame time; spikes are
+    // true discontinuities. (Raw stepLen scales with loafed frames -
+    // the 41m 'peak' was a fast shell in a slow frame, not a step.)
+    const wallDtF = Math.max(this.wireWallDtLast, 0.001);
+    const spdN = Math.max(this.vel.length(), 1);
+    const ratio = stepLen / (spdN * wallDtF);
+    if (ratio > (shellObs.interpRatioPeak ?? 0)) {shellObs.interpRatioPeak = Math.round(ratio * 100) / 100;}
+    if (ratio > 2 && stepLen > 1 && shellObs.interpSteps.length < 40) {
       shellObs.interpSteps.push(`s${Math.round(stepLen)} ext${ext.toFixed(2)} tgt${target.toFixed(2)} kfA${kf.age.toFixed(2)} nwA${newest.age.toFixed(2)} bl${buf.length} ages${buf.slice(-5).map((k) => k.age.toFixed(1)).join(',')}`);
     }
     if (this.wireDeath && target >= this.wireDeath.age && !this.exploded) {
