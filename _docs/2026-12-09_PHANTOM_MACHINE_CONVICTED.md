@@ -499,3 +499,34 @@ Painted rate did NOT jump yet (17% this round, inside the historical
    truth at depth while the render shows an interpolated estimate -
    they diverge for fast jittery movers. This is the final boss of the
    arc; the magenta snake wireframe is its live instrument.
+
+
+## Shell-youth decomposition, closed (2026-12-09 late)
+
+The 13ms youthAvg that survived every other fix decomposes fully:
+
+1. **Load artifact (dominant in harness)**: frame dt clamps at MAX_DELTA_TIME=50ms
+   (config.ts:411). Under multi-chrome harness load frames exceed 50ms, so the
+   replica ages slower than wall-clock and youth inflates with flight time.
+   At real-play frame rates the clamp never engages. This is why youth tracked
+   harness concurrency (15-19ms at 6 clients, 12ms at 2) - it was never a
+   real-play number.
+2. **Input latency (dominant in real play, invisible to harness)**: replica
+   shells were born at frame-processing time, not at the click - up to 16ms
+   systematic youth at 60fps. FIXED: fire.ts fast-forwards the shell along its
+   arc by the measured click-to-frame latency at spawn (fireAt timestamp on the
+   input edge, consumed once per click). Autopilot cannot measure this -
+   synthetic fire is frame-native - it is correct-by-construction and only
+   human play validates it.
+3. **Irreducible floor (~3ms)**: upload transit + server queue-birth noise,
+   measured clock-free via lpPos-vs-echoPos positional comparison at echo:
+   pure along-track divergence, ZERO lateral - birth timing is the only error
+   in the entire shell pipeline. Velocity inheritance, direction, origin: exact.
+
+Clock sync (NetworkManager.pingReceived) is battle-hardened with server-feedback
+closure and dead-band - exonerated by the positional evidence.
+
+Victim-side painted-vs-phantom comparison in the 16-bot density run: divergence
+1.53 vs 1.64m, victim speed 14 vs 12 m/s, viewLag 159 vs 163ms, class mix even -
+statistically indistinguishable on every axis. The painted/phantom coin flip is
+envelope-edge shell-timing noise within the irreducible floor, not a mechanism.
