@@ -390,7 +390,10 @@ function maybeWarnVictimHit(deps: NetCtx['deps'], shooterId: string, pos: THREE.
   // Multi-stage carriers (MRV airburst bomblets, RemoteRailgun mid-flight
   // rail discharge) detonate their damage stage AWAY from the carrier
   // corpse - corpse distance is meaningless for them, correct-by-design.
-  if (bestWt === 24 || bestWt === 28) {return;}
+  // wt29 MRVBomblet too: sub-munition fans share the parent's shotId, so
+  // exact-match can attribute the carrier's airburst corpse (meters away)
+  // instead of the bomblet's own contact-pop - unreliable by design.
+  if (bestWt === 24 || bestWt === 28 || bestWt === 29) {return;}
   const thresh = Math.max(2, aoe + spd * 0.35 + 2);
   if (!(best > thresh && (src === 'corpse' || src === 'exact')) && !(best === Infinity && shooterD >= 0 && shooterD > 5)) {return;}
   // A knockback edge in the last 400ms flung the body before the scan -
