@@ -819,6 +819,9 @@ function handleProjectileCreated(deps: NetDeps, nm: NetCtx['nm'], remoteProjecti
   if (cosmeticShot(deps, ownerId, weaponType, origin, dir)) {return;}
   const cfg = (weaponType === undefined ? undefined : getProjectileConfig(weaponType)) ?? BOLT_CONFIG;
   const remoteProjectile = new Projectile(deps.lazyScene(), origin, dir, new THREE.Vector3(0, 0, 0), cfg);
+  // The wire edge's shotId links the replica to its hit edges - victimhit
+  // exact-matching and the corpse ring are blind without it.
+  if (a.shotId !== undefined) {remoteProjectile.shotId = a.shotId;}
   // Wire-driven bounce pilot (GL): replicas replay keyframes, never self-bounce.
   if (cfg.bounces === true) {remoteProjectile.wireDriven = true;}
   if (variant !== undefined) {remoteProjectile.applyVariant(variant);}
