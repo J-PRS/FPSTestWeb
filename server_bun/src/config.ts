@@ -91,6 +91,12 @@ export const CONFIG = {
   // team rooms. FPS_FRIENDLY_FIRE=1 lets team damage through the friendly
   // gate (splash knockback onto teammates stays on either way).
   friendlyFire: envStr('FPS_FRIENDLY_FIRE', '0') === '1',
+  // Validation lanes - disabled not deleted (JP 2026-12-09: feature
+  // machinery is turned off, never ripped out). Default OFF = strict-only
+  // validation; set FPS_LANE_PAINTED_CORRIDOR=1 / FPS_LANE_ARC_TUBE=1 to
+  // re-enable the pre-strict slack lanes.
+  lanePaintedCorridor: envStr('FPS_LANE_PAINTED_CORRIDOR', '0') === '1',
+  laneArcTube: envStr('FPS_LANE_ARC_TUBE', '0') === '1',
 
   // Minimum projectile airtime (seconds) for a demo to be listed as a "cool shot".
   // Set to 0.2s during testing phase so clips are easy to trigger. Raise to ~2.0s for production.

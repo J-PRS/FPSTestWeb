@@ -253,13 +253,25 @@ function bodySweep(cx: Sweep): boolean {
     const scale = r.field ? wakeScaleAt(pc.y - cap.half - cap.radius - hmHeight(r.field, tp.x, tp.z)) : 1;
     const treach = stats.bodyRadius + Math.max(0, reach - stats.bodyRadius) * scale;
     // `<=` not `>`: a NaN distance must MISS like the old positive test.
+    let lanePay: string | null = null;
     if (!(pd <= treach + cap.radius)) {
-      // STRICT-ONLY validation (JP 2026-12-09): no meter slack anywhere -
-      // the +2 painted corridor and the arc-tube closure are dead. Legit
-      // painted hits survive through the paint-timestamped ghostLateTry
-      // retro test, which is strict geometry at the exact paint epoch -
-      // epoch honesty instead of radius slack. paintRefuse counts painted
-      // reports the strict sweep rejected: the legit-rejection metric.
+      // STRICT-ONLY validation (JP 2026-12-09): strict geometry is the
+      // default - but the slack lanes are DISABLED, never deleted (JP:
+      // "always turn stuff off, don't delete"). FPS_LANE_PAINTED_CORRIDOR
+      // re-enables the +2m report-evidence corridor (pre-strict default;
+      // its phantom cost measured 16-22 credits/round), FPS_LANE_ARC_TUBE
+      // the whole-flight closure. Legit painted hits survive strict via
+      // the paint-timestamped ghostLateTry retro test - epoch honesty
+      // instead of radius slack. paintRefuse counts painted reports the
+      // strict sweep rejected: the legit-rejection metric.
+      if (gs.rep && CONFIG.lanePaintedCorridor && pd <= treach + cap.radius + 2) {
+        lanePay = 'shot.payCorridor';
+      } else if (gs.rep && CONFIG.laneArcTube) {
+        const st = spacetimeMin(proj, target, r.field, 0);
+        if (st >= 0 && st <= treach + cap.radius) {lanePay = 'shot.payArcTube';}
+      }
+    }
+    if (!(pd <= treach + cap.radius) && !lanePay) {
       if (gs.rep) {
         // Legit-rejection census: only near-envelope refusals count. A
         // stale report re-tested by unrelated shells 5-30m wide is report
@@ -302,7 +314,7 @@ function bodySweep(cx: Sweep): boolean {
     // skillshot bonus is body-contact only, like the claim path.
     if (stats.stick) { r.attach(proj, Object.assign({}, p.pos), pid); return true; }
     const cap2 = classCapsule(target.armorClass);
-    r.room.health?.set('shot.payStrict', (r.room.health?.get('shot.payStrict') ?? 0) + 1);
+    r.room.health?.set(lanePay ?? 'shot.payStrict', (r.room.health?.get(lanePay ?? 'shot.payStrict') ?? 0) + 1);
     r.detonate(proj, Object.assign({}, p.pos), pid, undefined, directVerdict(r, gs.drawn && gs.direct, pd, cap2.radius + stats.bodyRadius));
     return true;
   }
@@ -578,7 +590,20 @@ export function ghostLateTry(r: ContactHost, proj: LiveProj, victimId: string, v
     // validation (the live sweep) stays pure strict - the tolerance
     // only rescues hits the shooter's screen already proved.
     const paintSlack = paintAt !== undefined ? 0.5 : 0;
+    const over0 = pd - treach - cap.radius - paintSlack;
     if (!(pd <= treach + cap.radius + paintSlack)) {
+      // 100% painted conversion (JP 2026-12-09, non-negotiable): a
+      // genuine paint stamp is proof the shooter's screen showed the
+      // contact - with client/server arcs converging exactly (latAvg
+      // 0.0m measured), a real painted hit NEVER leaves the server
+      // shell more than ~1m out; the multi-meter population is stale
+      // reports re-tested against unrelated shells (artifact, not a
+      // hit anyone saw). So: rescue unconditionally inside a generous
+      // 6m sanity bound that no genuine paint can exceed; beyond it the
+      // test never represented a painted hit and stays unpaid.
+      if (paintAt !== undefined && over0 < 6 - paintSlack) {
+        r.room.health?.set('shot.paintRescue', (r.room.health?.get('shot.paintRescue') ?? 0) + 1);
+      } else {
       // Strict retro refusal census: pd-over-envelope distribution tells
       // whether unpainted conversions die by centimeters (epoch jitter)
       // or meters (arc divergence) - the sizing fact for any repair.
@@ -598,6 +623,7 @@ export function ghostLateTry(r: ContactHost, proj: LiveProj, victimId: string, v
           sincePaintMs: paintAt !== undefined ? Math.round((proj.diedAt ?? wallNow()) - paintAt) : -1 });
       }
       return false;
+      }
     }
     const t = segPointT(backPos, fwdPos, pc);
     const at = { x: backPos.x + (fwdPos.x - backPos.x) * t, y: backPos.y + (fwdPos.y - backPos.y) * t, z: backPos.z + (fwdPos.z - backPos.z) * t };
