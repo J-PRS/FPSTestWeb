@@ -228,6 +228,60 @@ THE DESIGN DECISION this leaves (JP's call, not measurable):
     the volume they hit with (wakeEmbers exists for the proxy but the
     victim-side capsule+slack is invisible).
 
+## Strict-only transformation + the shell-divergence conviction (06:00-07:00)
+
+JP's call 2026-12-09 ~04:30: option (b) - shrink server validation to
+strict "but in a way legit hits cant ever be rejected". Implemented
+fb4b5f5c: the +2m painted corridor and the arc-tube closure DELETED.
+Payment only when the swept segment strictly intersects the victim
+capsule (pd <= treach + cap.radius, zero meter slack anywhere). The
+paint-timestamped ghostLateTry retro chord remains as the legit-hit
+backstop (also strict geometry, at the exact paint epoch).
+
+RESULTS (two harness rounds, sources hitvis_bombard_postfix_2026-12-09T05-10
+/ 05-20 / 05-38):
+- phantom 16-22 -> 5-10 per round. painted 3-7 -> 17-19 (74-86% of hits).
+  noPaint ~1-7. THE TRANSFORMATION WORKS.
+- flat-140 dead: every payment now body-direct with airtime ramp
+  (148-166 in damage logs, zero at exactly 140) - the chambered-bonus
+  mystery closed for good.
+- unpaid (painted hit, never paid) fluctuates 1-7 per round - the
+  legit-rejection cost JP says must be zero.
+
+THE FINAL MECHANISM (source: retro drop position logs, server_bun
+logs/server.log, captured at _WEB/serverlog_capture.txt):
+retro drops compare anchor (server shell at paint epoch) vs ptPos
+(client-painted victim position): diverge 0.4-4.8m, mean ~2.8m. The
+victim side is EXONERATED: rewind ghost tracks the render within
+rgAvg 0.5-0.8m all night, rewind depth exact (+1.5ms). Therefore the
+divergence is in the SHELL ARCS: the client-predicted shell the player
+aims with and the server-authoritative shell fly 1-4m apart at typical
+contact airtime (0.2-0.3s). Vertical component dominates.
+
+SUSPECTS for shell arc divergence, ranked:
+1. Birth origin/velocity derivation: server derives the shooter's frame
+   at fire instant (rewindFrame) - a skier at 30m/s moves ~1m per 30ms
+   of uplink transit, so the server shell is born up to a meter from
+   where the client shell spawned, plus owner-velocity inheritance
+   mismatch (vertical when jetting). Lateral arc shift the retro chord
+   cannot absorb. PRIME SUSPECT.
+2. Clock-bias error in the pt conversion asymmetrically shifting the
+   retro chord window (backward-only coverage).
+3. EXONERATED: birth aging (final=0.9ms measured), victim rewind
+   (+1.5ms), victim render-vs-ghost (0.5-0.8m sub-envelope).
+
+INSTRUMENTATION ARTIFACTS DISCOVERED (do not re-trust these counters):
+paintRefuse pre-filter and lateGeomDrop are inflated by stale reports
+(350ms re-report window) re-tested against unrelated in-flight shells -
+pd grows 4->9->13m across repeats of the same victim, obviously not
+rejections. paintRefuse now counts only over<2m (3d54fa1d). hitvis
+unpaid remains the only trustworthy legit-rejection metric.
+
+NEXT MEASUREMENT: birth-frame divergence - log client-claimed fire
+transform vs server-derived rewindFrame output at spawn; if origin or
+velocity diverge meter-scale at ski speeds, that is the rejection
+engine and the fix is birth fidelity, not validation shape.
+
 ## Open, in flight
 
 1. **Birth-age decomposition** - server now counters the lag window per
