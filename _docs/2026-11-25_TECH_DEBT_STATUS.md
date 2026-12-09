@@ -1687,3 +1687,31 @@ every collapse by cause in /admin/diag. Harness: scenarios/lagWindow
 Known residual: bias needs 3+ claims to exist and ~10+ to converge
 (EMA 0.1) - the first seconds of a session still fly under-corrected;
 the client clk-feedback loop is the early-error correction layer.
+
+
+## 2026-12-09 addendum - burn + census refresh (Devin session)
+
+- Census 527 (11-27) -> 195 -> 180 today. Burned ratchet-clean:
+  projectiles.ts (keyframe handler 24, reanchorToEcho 23), victimProxScan
+  (24), shellObs probe (34) - all behavior-preserving extraction, suite green.
+- Git churn census (14d): projContact.ts 45 touches, projectiles.ts 45,
+  parity.ts 40 - the hottest files ARE the worst complexity carriers
+  (latePay 41, bodyTry 40, confirmDamageEcho 39). These three functions
+  are the #1 friction debt in the repo: every netcode iteration touches
+  them, the ratchet forces --no-verify or detours. BUT they are hit
+  adjudication - extraction there is NOT drive-by shape, they close over
+  shared mutable state so extraction means restructuring capture. Needs a
+  dedicated careful pass with full-suite + probe verification.
+- GPU preset ladder measured (windowed, live combat): FULL 5.67ms gpu /
+  327 draws, LOW 4.10/261, POTATO 3.32/253. pscale4 rasterizes 4x fewer
+  pixels but RenderPass drops only 5.21->3.25 - scene cost is dominated by
+  per-draw/per-vertex fixed overhead, not fragments. Weak fragment-bound
+  GPUs benefit more than this strong-GPU measurement shows, but the real
+  low-end lever is draw count: 253 draws even at POTATO. Instancing is
+  already widespread in effects/projectiles (89 InstancedMesh refs) - the
+  remaining draws are player models, structures, terrain chunks, sky,
+  viewmodels; a census of which dominates is the next measurement.
+- victimhit probe refined again: blast-aware threshold (aoeRadius + speed-
+  scaled rewind + margin) - the splash-rim artifact population evaporated
+  (9/round -> ~1/round, remainder convictable only by eyes not probes).
+  kb/respawn recency stamps on every warn now.
