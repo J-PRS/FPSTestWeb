@@ -1730,15 +1730,13 @@ applied for some seat states, (b) deep regenRamp (unbounded ramp -
 0.4hp/s per unhurt second) outruns the window, or (c) client-side health
 integration is happening somewhere it shouldn't in MP (the fractional
 client decimals prove SOMETHING integrates locally - echoes alone would
-land on wire-rounded values). CONVICTED 12-09 late: option (b) - the mismatching seats are passive
-observer clients (player_ prefix, rarely hurt), whose regenRamp ramps
-UNBOUNDED for minutes (0.4hp/s per unhurt second, no cap) - past ~1min
-unhurt the rate exceeds 24hp/s, so one 500ms echo window is 12hp+ of
-drift = permanent quantum-bucket mismatch. The fractional client decimals
-are hit-edge writes (playerHit JSON lane carries float; tick lane u16).
-The hash lane is structurally unable to convict health for ramping
-passive seats - the fix is either rate-aware tolerance or hashing the
-bounded regen rate (cap the ramp, which is arguably a game-design bug
-too: a zen player should not heal 30hp/s). victimhit probe upgraded meanwhile:
+land on wire-rounded values). REFUTED same-day: server caps the ramp (Math.min(4, ...) in
+tickHelpers) so max regen is ~4-8hp/s - inside the echo window + quantum.
+The fractional client decimals are hit-edge writes (playerHit JSON lane
+floats; tick lane u16). Tick echoes DO adopt remote health (players.ts
+adoption lines), so the persistent 14-27hp gaps are NOT echo lag and NOT
+ramp - genuinely unexplained. Suspects: echo adoption skipped for some
+seat states (dead/spectate), or hit-edge writes racing tick echoes
+backward. Still open. victimhit probe upgraded meanwhile:
 exact shotId corpse matching replaces nearest-guessing, blast-aware
 thresholds, forward-reorder carve-out on yourHealth drops.
