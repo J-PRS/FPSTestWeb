@@ -9,6 +9,7 @@ import type { ArmorClass } from '../../../../shared/botClasses.js';
 import { finiteVec } from '../../../../shared/wire.js';
 import { inv } from '../../../../shared/invariants.js';
 import { weaponDef } from '../../weapons.js';
+import { getWeaponStats } from '../../../../shared/weapons.js';
 import { onPlayerKill } from './playerKill.js';
 import { noteLocalSnap } from '../gameLoop.js';
 import { initNetProbe, bindStats, attachScene, corr as probeCorr, corrGhost } from '../../debug/netProbe.js';
@@ -337,7 +338,15 @@ function victimProxScan(deps: NetCtx['deps'], shooterId: string, pos: THREE.Vect
   // a projectile, so src=none is correct-by-design there.
   const rp = deps.world.remotePlayers.get(shooterId);
   const shooterD = rp ? rp.pos.distanceTo(pos) : -1;
-  if ((best > 2 && src === 'corpse') || (best === Infinity && shooterD >= 0 && shooterD > 5)) {
+  const me2 = deps.lazyPlayer();
+  const spd2 = me2.vel ? Math.hypot(me2.vel.x, me2.vel.z) : 0;
+  // A splash hit at the blast envelope edge reads d = aoeRadius by design -
+  // the shell died at blast center, the victim stands at the rim. Only a
+  // corpse reading beyond radius + rewind budget + margin is a true break.
+  const aoe = bestWt !== undefined ? (getWeaponStats(bestWt)?.aoeRadius ?? 0) : 0;
+  const rewind = spd2 * 0.35;
+  const thresh = Math.max(2, aoe + rewind + 2);
+  if ((best > thresh && src === 'corpse') || (best === Infinity && shooterD >= 0 && shooterD > 5)) {
     const me = deps.lazyPlayer();
     const spd = me.vel ? Math.hypot(me.vel.x, me.vel.z) : -1;
     // A knockback edge in the last 400ms flung the body before the scan -
