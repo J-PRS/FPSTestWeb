@@ -10,7 +10,7 @@ const ROOT = `C:/TEMP/_WEB/hitvis_matrix_${new Date().toISOString().replace(/[:.
 mkdirSync(ROOT, { recursive: true });
 const maxSecs = Number(process.argv[2] ?? 600);
 const SHOOTERS = Number(process.argv[3] ?? 6);
-const ROOMS = ['matrix-a', 'matrix-b'];
+const ROOMS = process.env.MATRIX_ROOM ? [process.env.MATRIX_ROOM] : process.argv[4] === 'one' ? ['matrix-solo'] : ['matrix-a', 'matrix-b'];
 
 const PRELOAD = `try{
  localStorage.clear();
@@ -190,7 +190,9 @@ interface Shooter {
 
 async function bootOne(idx: number): Promise<Shooter> {
  const room = ROOMS[idx % ROOMS.length]!;
- const url = `http://localhost:5400/?room=${room}&autopilot=&pinweap=19&bots=${process.argv[5] ?? 16}`;
+ const base = process.env.MATRIX_BASE ?? 'http://localhost:5400';
+ const srv = process.env.MATRIX_SERVER ? `&server=${process.env.MATRIX_SERVER}` : '';
+ const url = `${base}/?room=${room}${srv}&autopilot=&pinweap=19&bots=${process.argv[5] ?? 16}`;
  const c = await launchClient(url, { preload: PRELOAD });
  const { page } = c;
  await page.setViewport({ width: 480, height: 320, deviceScaleFactor: 1 });
