@@ -1793,3 +1793,13 @@ Mechanism: per-shell claim/echo transit jitter around the converged pre-age lead
 Cost assessment: the absorption system converges renderOffset at <=10% of flight speed (Projectile.ts tau = offsetLen/(vel*0.1)) - the mesh does NOT jerk; the correction glides in over ~0.5-1s. The real cost is the sim!=visual window during absorption (paint holes) - but note the symmetry: NOT correcting leaves the sim permanently 50ms phase-shifted, which is equally sim!=visual for the whole flight. Correcting is strictly better because the window closes.
 
 Residual mitigation options (documented, not implemented): (a) shot claims over the UDP lane instead of the TCP websocket - removes head-of-line jitter at the source, upheaval-class; (b) accepting small along-track phase errors uncorrected on own shells when birthErr and dv are both ~0 - trades permanent phase shift for zero absorption windows, a design decision about which error the player should see, not a clear win. CLOSED as measured noise-floor variance with the mitigation options parked. Frequency: ~2 per 4-min round across 4 observers (~1 per 8 observer-minutes), all on 250+ m/s weapons.
+
+### transport lane audit + RTC viability (2026-12-09, measured)
+
+Lane architecture as-built: shotFired rides the FAST_LANE as native binary (bin:16). In the native shell it flips to the UDP shim (raw datagrams); in browsers it rides the RTC 'game' lane (unordered, maxRetransmits:2 - bounded retries, no head-of-line stall) when RTC connects, else plain TCP websocket. WebTransport is dead on prod as fronted (no alt-svc/h3).
+
+Measured 2026-12-09: RTC CONNECTS on prod infra (?net=rtc pinned probe round completed a full 4-min session with normal traffic). The good lane is viable for browser players today.
+
+RTC-pinned round still showed one phase-jitter outlier (21.0m wt23, same birthErr=0/dv=0 signature) - n=1 has no statistical power, but it weakens the pure-HOL theory: on an unordered bounded-retry lane there is no cross-message head-of-line. Residual suspect: the pre-age feedback loop's own hunting oscillation creates per-shell phase error even with zero network jitter (the integrator wanders around the converged mean; youthAvg measures the mean, outliers sample the tails). Open question parked: whether feedback gain/damping tuning tightens the tails, and whether the raw srvAge-vs-age sign bias (client consistently ahead in outlier samples) is real or an artifact of echo-transit accounting.
+
+Also surfaced this round: repeated NetProbe ERROR 'spawn claim drifts 0.78-0.89m/s from real flight' in observer rounds - sub-1m/s systematic velocity-claim divergence in the bot fire path, noted not yet decomposed.
