@@ -1740,3 +1740,9 @@ seat states (dead/spectate), or hit-edge writes racing tick echoes
 backward. Still open. victimhit probe upgraded meanwhile:
 exact shotId corpse matching replaces nearest-guessing, blast-aware
 thresholds, forward-reorder carve-out on yourHealth drops.
+
+## 2026-12-09 leak census addendum (measured, scene-census probe)
+
+Renderer memory creeps monotonically in live play: geometries +116, textures +33 per 2min brawl round. Scene object counts oscillate with combat and return to baseline - the leak is per-instance GPU resources of short-lived effects removed without dispose, not whole stale objects. Eliminated by code reading: projectile visuals (shared caches), explosion shockwaves (shared GEO_SHOCK + pooled meshes), blast lights (fixed pool), damage numbers (shared atlas), terrain rings (batched geometry, dispose verified), beam glow textures (module-cached). Not yet attributed - needs constructor-tagging or heap-diff profiling, not grep. Impact: slow; minutes-long sessions unaffected, marathon sessions accumulate.
+
+Fixed same day: sentry ribbon zombie-push leak (800+ dead writes/sec in live dumps) - TrailDriver self-ejects when every ribbon slot is dead; validated zombiePushes flat at 0 with driver churn normal.
