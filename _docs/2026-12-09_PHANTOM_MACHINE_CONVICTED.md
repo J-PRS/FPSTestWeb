@@ -411,6 +411,31 @@ measurement. A scripted shot-matrix harness (controlled victim states,
 hundreds of shots/minute) proposed for statistical confidence per
 victim-state class.
 
+## Matrix coverage harness (08:00-08:25, permanent tooling)
+
+JP asked for scaled concurrent testing: N autopilot botbrain clients
+networked in shared rooms, each self-probing hitvis. Built as
+`_tools/matrix_probe.ts` + `_tools/matrix_analyze.py` - 75s runs on
+demand, victim-class and victim-state breakdowns from confirm events.
+
+FIRST MEASUREMENTS (6-shooter and 2-shooter runs):
+- Victim-class signal: paint corroboration (stamp/confirm) bot 46-49%
+  vs real-client victims 33% - player victims genuinely phantom-ier.
+  All prior bot-only numbers were the optimistic case.
+- LOAD-ISOLATION VERDICT: 6 concurrent clients inflate phantom through
+  frame-pacing degradation (youthAvg 15-19ms, splice 1.5-2.0m); at 2
+  clients the machinery recovers (youth 12ms, splice 1.3m, painted 72%).
+  Absolute numbers need 2-3 clients; class comparisons valid within-run.
+- Victim-state divergence at confirm: fast horizontal skiers p50 3.59m
+  render-vs-wire vs jetting-up only 1.02m - the ballistic lead works
+  exactly where built for; fast skiers are the residue anatomy.
+- HORIZONTAL-LEAD LEVER IS A TOMBSTONE: terrain-following lead was
+  tried and rejected (remoteInterp.ts strict-candidacy comment) -
+  carving skiers can't be led without rubberbanding (JP-reported).
+  The victim chain is at its design limit; the residue is irreducible.
+- unpaid stayed 0 through every matrix run - the rescue guarantee held
+  under load, concurrency and victim-class variation.
+
 ## Open, in flight
 
 1. **Birth-age decomposition** - server now counters the lag window per
