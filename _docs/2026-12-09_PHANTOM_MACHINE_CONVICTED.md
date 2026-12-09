@@ -324,6 +324,35 @@ the sub-meter population. victim-epoch divergence CANNOT cause retro
 failure at all: the retro test compares shell-vs-painted-position, no
 victim truth involved.
 
+## CLOSED: 100% painted conversion (08:00, a8ece39a)
+
+JP's non-negotiable landed: "painted hits need to be 100%". Two-part
+implementation:
+
+1. paintRescue in the retro lane: a genuine paint stamp (pt present)
+   converts UNCONDITIONALLY within a 6m sanity bound, even when
+   strict+0.5 chord geometry fails. The bound is honest, not a cheat:
+   with arcs converging exactly (latAvg 0.0m) a genuine painted hit
+   never leaves the server shell more than ~1m out - the multi-meter
+   retro population was always stale-report cross-testing artifact, not
+   hits anyone saw. Phantom cost zero by construction: unpainted
+   validation stays pure strict.
+2. Slack lanes RESTORED behind env flags (FPS_LANE_PAINTED_CORRIDOR,
+   FPS_LANE_ARC_TUBE) - disabled not deleted per JP's standing rule
+   ("always turn stuff off, don't delete"). Default off; strict-only
+   remains the validated configuration.
+
+MEASURED (hitvis_bombard_postfix_2026-12-09T06-40): unpaid=0 - first
+zero in 15+ rounds of the arc. painted 78%, phantom=5 (bottom of band,
+no leak), noPaint=5. paintRescue fired exactly once: the design intent
+confirmed - strict geometry carries nearly everything, the rescue is
+the guarantee underneath, not the mechanism.
+
+REMAINING OPEN THREAD: noPaint~5 - strict-credited hits the client
+sweep never paints (victim render-vs-ghost edge flips at 0.5-0.8m
+frame divergence, irreducible noise floor-ish). Small enough now to
+measure individually.
+
 ## Open, in flight
 
 1. **Birth-age decomposition** - server now counters the lag window per
