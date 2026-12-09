@@ -232,13 +232,20 @@ export class RemoteInterp {
     const spd = serverVelocity ? Math.hypot(serverVelocity.x, serverVelocity.y, serverVelocity.z) : 0;
     const teleported = jumpDist > Math.max(8, spd * jumpSpanSec + 30 * jumpSpanSec + 4);
     if (teleported) {
-      // oxlint-disable-next-line no-console -- GLITCH probe feed
-      console.error(`[GLITCH:dbgwire-jump] ${JSON.stringify({
-        id: this.h.playerId,
-        dM: Number(jumpDist.toFixed(1)),
-        spanMs: Math.round(jumpSpanSec * 1000),
-        spd: Number(spd.toFixed(1)),
-      })}`);
+      // The wipe+snap below is correct for any implausible jump, but the
+      // GLITCH census should only count motion even a blast STACK can't
+      // explain: two simultaneous impulses (common in a brawl) double the
+      // single-impulse budget the teleport gate uses. One-impulse jumps
+      // are blast victims; two-plus is a genuine undeclared reseat.
+      if (jumpDist > spd * jumpSpanSec + 60 * jumpSpanSec + 6) {
+        // oxlint-disable-next-line no-console -- GLITCH probe feed
+        console.error(`[GLITCH:dbgwire-jump] ${JSON.stringify({
+          id: this.h.playerId,
+          dM: Number(jumpDist.toFixed(1)),
+          spanMs: Math.round(jumpSpanSec * 1000),
+          spd: Number(spd.toFixed(1)),
+        })}`);
+      }
       this.net.clear();
       this._simulating = false;
       this.convergeTimer = 0;
