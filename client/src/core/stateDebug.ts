@@ -1261,7 +1261,7 @@ function wireReplicaLanes(ctx: StateDebugContext, logger: ChildLogger): {
 
       replica?.flag && lanes.flag(tick, replica.flag.hash),
 
-      replica?.pickup && lanes.pickup(tick, replica.pickup.hash),
+      replica?.pickup && lanes.pickup(tick, replica.pickup.hash, replica.pickup.fields as [number, string][] | undefined),
 
       replica?.deploy && lanes.deploy(tick, replica.deploy.hash, replica.deploy.fields as [number, string, string, string][] | undefined),
 
