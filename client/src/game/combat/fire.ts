@@ -141,6 +141,12 @@ function spawnProjectile(deps: CombatDeps, config: ProjectileConfig, e: FireArgs
   const { spawnDir, cfg2, bonus } = launchKinematics(deps, config, e);
   fadeChambered(deps, config.weaponType);
   const p = new Projectile(deps.lazyScene(), _spawnOrigin, spawnDir, e.playerVel, cfg2);
+  // Probe baseline: snapshot the launch velocity BEFORE the pre-age /
+  // click-latency fast-forwards - they gravity-age p.vel along the arc
+  // (by design - the server's rewound birth ages identically), so the
+  // spawnDrift comparison against post-fast-forward vel read the aging
+  // itself as phantom drift (~0.8m/s storms at probe latency).
+  const vel0 = p.vel.clone();
   // Birth-lead pre-age: echoes systematically correct shells FORWARD
   // (alS-negative reseats in every dump - the authority's rewound birth
   // ages server shells past the click-time prediction), so fly the
@@ -190,7 +196,7 @@ function spawnProjectile(deps: CombatDeps, config: ProjectileConfig, e: FireArgs
   noteShotWt(shotId, config.weaponType);
   (p as unknown as { spawnWallMs?: number }).spawnWallMs = performance.now();
   wireProjectileHooks(deps, p, config, e, cfg2);
-  sendSpawnClaim(deps, p, config, e, cfg2, { quiet, claimType });
+  sendSpawnClaim(deps, p, config, e, cfg2, { quiet, claimType, vel0 });
   return p;
 }
 
@@ -264,8 +270,8 @@ function wireProjectileHooks(deps: CombatDeps, p: Projectile, config: Projectile
  *  cookoff scatter) are prediction-only - the server's own
  *  carrier/body sim owns every authoritative spawn, so nothing claims
  *  a spawn over the wire anymore. */
-function sendSpawnClaim(deps: CombatDeps, p: Projectile, config: ProjectileConfig, e: FireArgs, cfg2: ProjectileConfig, claim: { quiet: boolean; claimType?: number }): void {
-  const { quiet, claimType } = claim;
+function sendSpawnClaim(deps: CombatDeps, p: Projectile, config: ProjectileConfig, e: FireArgs, cfg2: ProjectileConfig, claim: { quiet: boolean; claimType?: number; vel0?: THREE.Vector3 }): void {
+  const { quiet, claimType, vel0 } = claim;
   const velocity = e.dir.clone().normalize().multiplyScalar(cfg2.speed).addScaledVector(e.playerVel, 0.5);
   // NetProbe: claimed-vs-flown drift - must stay ~0 or the server's
   // arc replay diverges (the 'flight blocked' phantom-reject class).
@@ -273,7 +279,7 @@ function sendSpawnClaim(deps: CombatDeps, p: Projectile, config: ProjectileConfi
   // aim dir by design - the server re-derives the identical seeded
   // jitter off shotId, so |claimVel - p.vel| measures the cone angle,
   // not a bug (chaingun spray read as a 24 m/s "drift" storm).
-  if (e.bloomRadius === undefined) {spawnDrift(velocity.distanceTo(p.vel));}
+  if (e.bloomRadius === undefined) {spawnDrift(velocity.distanceTo(vel0 ?? p.vel));}
   if (serverSimmed(claimType ?? config.weaponType) && !quiet) {
     deps.lazyNetworkManager().sendShotFired({
       weaponType: claimType ?? config.weaponType,
