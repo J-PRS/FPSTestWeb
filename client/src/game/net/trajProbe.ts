@@ -11,12 +11,19 @@ type Pos3 = { x: number; y: number; z: number };
 export const snapToContact = (p: Projectile, at?: { x: number; y: number; z: number }): number => {
   if (!at || !Number.isFinite(at.x + at.y + at.z)) {return -1;}
   const preSnap = Math.hypot(p.pos.x - at.x, p.pos.y - at.y, p.pos.z - at.z);
+  // Death-snap continuity: zeroing the offset here teleported the mesh
+  // up to several meters in one frame (smoothness probe class-1 jerk) -
+  // masked by the blast flash when the shell vaporizes, but plainly
+  // visible on sticks. Re-seed the offset so rendered is CONTINUOUS at
+  // the snap instant; the death-fade update decays it into the blast
+  // point as the shell shrinks out.
+  const rx = p.rendered.x, ry = p.rendered.y, rz = p.rendered.z;
   p.pos.set(at.x, at.y, at.z);
   p.prevPos.copy(p.pos);
   p.hitPoint.copy(p.pos);
   p.hitPointValid = true; // the blast renders HERE, not a stale sweep point
-  p.renderOffset.set(0, 0, 0);
-  p.rendered.copy(p.pos);
+  p.renderOffset.set(rx - at.x, ry - at.y, rz - at.z);
+  p.rendered.copy(p.pos).add(p.renderOffset);
   // No noteTeleport here: snapToContact is always a death snap (every
   // caller explodes the shell next), and a stopped host never emits - so
   // the clear would only wipe the visible ribbon the instant it should

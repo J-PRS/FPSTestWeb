@@ -462,6 +462,16 @@ export class Projectile {
     if (this.glue.embedded && !this.glue.tickEmbedded(dt)) {this.removeProjectileMesh();}
     else if (this.exploded && !this.projectileRemoved && this.deadAge >= 0) {
       this.deadAge += dt;
+      // Death-snap continuity decay: snapToContact re-seeds the offset
+      // so the mesh never teleports at death; converge it into the blast
+      // point across the shrink-out instead. Same rate cap as live
+      // splices - the glide stays below perceptible deflection.
+      const dOffLen = this.renderOffset.length();
+      if (dOffLen > 0) {
+        const dTau = dOffLen / Math.max(this.vel.length() * 0.1, 1);
+        this.renderOffset.multiplyScalar(Math.exp(-dt / dTau));
+        if (this.renderOffset.lengthSq() < 1e-8) {this.renderOffset.set(0, 0, 0);}
+      }
       const k = 1 - this.deadAge / DEATH_FADE_S;
       if (k <= 0) {this.removeProjectileMesh();}
       else {
