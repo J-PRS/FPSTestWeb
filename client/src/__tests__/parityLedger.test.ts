@@ -4,6 +4,7 @@ import {
   expectDamageEcho, confirmDamageEcho, hasPendingEcho,
   noteVictimDeath, noteVictimRespawn,
   noteShellFate, parityLines, parityProbes, sweepDamageEchoes, voidPendingEchoes,
+  noteConeDivergence, noteBlastEvent, nearestBlastEvent,
 } from '../game/parity.js';
 import { WEAPONS } from '../../../shared/weapons.js';
 import { RemoteInterp, type InterpHost } from '../entities/remoteInterp.js';
@@ -248,5 +249,44 @@ describe('transit-corrected ghost epoch', (): void => {
       expect(shift).toBeGreaterThan(1.5);
       expect(shift).toBeLessThan(4);
     } finally { vi.useRealTimers(); }
+  });
+});
+
+describe('cone-divergence voids', (): void => {
+  it('echoes of echo-proven cone-divergent shots expire voided, not unpaid', (): void => {
+    const v = vid();
+    // Bloom cone weapon (wt25 Sprinkler is server-simmed, so it is judgeable
+    // without the void) stamped, then the echo bind proves divergence.
+    expectDamageEcho(v, 20, { wt: 25, shotId: 'coneA' });
+    noteConeDivergence('coneA');
+    const voidedBefore = parityProbes.echoesVoided ?? 0;
+    sweepDamageEchoes(performance.now() + 15_000, 0);
+    expect(hasPendingEcho(v)).toBe(false);
+    expect((parityProbes.echoesVoided ?? 0) - voidedBefore).toBeGreaterThanOrEqual(1);
+  });
+
+  it('non-divergent shots of the same weapon still expire judgeable', (): void => {
+    const v = vid();
+    expectDamageEcho(v, 20, { wt: 25, shotId: 'coneB' });
+    // no divergence noted - the echo must NOT void through the cone path
+    const voidedBefore = parityProbes.echoesVoided ?? 0;
+    sweepDamageEchoes(performance.now() + 15_000, 0);
+    // judgeable expiry counts a dmg-echo miss, not a void
+    expect(parityProbes.echoesVoided ?? 0).toBe(voidedBefore);
+  });
+});
+
+describe('blast event attribution', (): void => {
+  it('nearestBlastEvent finds fresh events inside the window only', (): void => {
+    noteBlastEvent({ x: 10, y: 0, z: 0 });
+    expect(nearestBlastEvent(12, 0, 0)).toBeCloseTo(2, 1);
+    expect(nearestBlastEvent(100, 0, 0)).toBeCloseTo(90, 1);
+  });
+  it('a zero-age window excludes everything already stamped', (): void => {
+    noteBlastEvent({ x: 0, y: 0, z: 0 });
+    // maxAgeMs 0: even microseconds of elapsed time exceed it - the
+    // window semantics themselves are what the victimhit attribution
+    // relies on to forget a mine blast.
+    expect(nearestBlastEvent(0, 0, 0, 0)).toBe(Infinity);
   });
 });
