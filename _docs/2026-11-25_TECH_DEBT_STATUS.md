@@ -1715,3 +1715,24 @@ the client clk-feedback loop is the early-error correction layer.
   scaled rewind + margin) - the splash-rim artifact population evaporated
   (9/round -> ~1/round, remainder convictable only by eyes not probes).
   kb/respawn recency stamps on every warn now.
+
+
+## 2026-12-09 addendum 2 - state-hash health lane analysis (open)
+
+Two DESYNC DETECTED rows in prod soaks (rare, ~1/round), both `[echo]
+Player X health` mismatches with fractional decimals on both ends:
+177.38 vs 150.39 (27hp), 185.40 vs 200 (14.6hp, server capped).
+Persistence (matchRate 2.1% over 94 checks) rules out transient echo lag.
+Facts: MP regen is server-tick-only; remote health is echo-driven at ~2Hz;
+ECHO_QUANTUM=4 buckets absorb small drift. The gaps exceed any 500ms echo
+window at plausible regen rates (2-6hp/s), so either (a) echoes stop being
+applied for some seat states, (b) deep regenRamp (unbounded ramp -
+0.4hp/s per unhurt second) outruns the window, or (c) client-side health
+integration is happening somewhere it shouldn't in MP (the fractional
+client decimals prove SOMETHING integrates locally - echoes alone would
+land on wire-rounded values). Not convicted either way. Gameplay impact
+low (server owns hp absolutely) but the hash lane is the deepest parity
+canary and currently cries wolf - fixing the lane's design matters more
+than the health values themselves. victimhit probe upgraded meanwhile:
+exact shotId corpse matching replaces nearest-guessing, blast-aware
+thresholds, forward-reorder carve-out on yourHealth drops.
