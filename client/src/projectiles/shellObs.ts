@@ -3,7 +3,7 @@
  *  classes surface in the Alt+Q dump from ANY game (harness or human),
  *  instead of needing dedicated probe runs to detect them. */
 
-import { kfDevStats } from '../game/net/trajProbe.js';
+import { kfDevStats, birthLeadBias } from '../game/net/trajProbe.js';
 
 export const shellObs = {
   bounces: 0,
@@ -107,7 +107,7 @@ export class ShellJerkProbe {
 
 export function shellObsLines(): string[] {
   const kfLine = kfDevStats.n > 0
-    ? ` kfDev avg${(kfDevStats.sum / kfDevStats.n).toFixed(2)}m max${kfDevStats.max} >1m=${kfDevStats.over1} >3m=${kfDevStats.over3}/n${kfDevStats.n} e${kfDevStats.earlyN ? (kfDevStats.earlySum / kfDevStats.earlyN).toFixed(2) : '-'}/m${kfDevStats.midN ? (kfDevStats.midSum / kfDevStats.midN).toFixed(2) : '-'}/l${kfDevStats.lateN ? (kfDevStats.lateSum / kfDevStats.lateN).toFixed(2) : '-'}`
+    ? ` kfDev avg${(kfDevStats.sum / kfDevStats.n).toFixed(2)}m max${kfDevStats.max} >1m=${kfDevStats.over1} >3m=${kfDevStats.over3}/n${kfDevStats.n} bias${(birthLeadBias.seconds * 1000).toFixed(0)}ms e${kfDevStats.earlyN ? (kfDevStats.earlySum / kfDevStats.earlyN).toFixed(2) : '-'}/m${kfDevStats.midN ? (kfDevStats.midSum / kfDevStats.midN).toFixed(2) : '-'}/l${kfDevStats.lateN ? (kfDevStats.lateSum / kfDevStats.lateN).toFixed(2) : '-'}`
     : '';
   // Age decomposition of recent jerks: bind frames cluster at echo age
   // (~0.3s at real RTT); free-flight jerks scatter across the arc.
