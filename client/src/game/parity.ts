@@ -708,6 +708,8 @@ function echoLedgerLines(): string[] {
       parts.push(`birthAge: final=${mean('shot.lagSumMs')} corr=${mean('shot.corrSumMs')} up=${mean('shot.upSumMs')} queue=${mean('shot.qSumMs')} n=${lagN}`);
       const backN = lanes['shot.backN'] ?? 0;
       if (backN > 0) {parts.push(`rewind: backAvg=${((lanes['shot.backSumMs'] ?? 0) / backN).toFixed(0)}ms travel=${((lanes['shot.backXspdSum'] ?? 0) / backN).toFixed(1)}m n=${backN}`);}
+      const bbN = lanes['shot.blastBackN'] ?? 0;
+      if (bbN > 0) {parts.push(`blastRewind: backAvg=${((lanes['shot.blastBackSumMs'] ?? 0) / bbN).toFixed(0)}ms lagAvg=${((lanes['shot.blastLagSumMs'] ?? 0) / bbN).toFixed(0)}ms noRep=${lanes['shot.blastNoRep'] ?? 0}/${bbN}`);}
     }
     if (parts.length > 0) {out.push(`  srvlanes: ${parts.join(' ')} (payment lanes server-side: paintedConnect/arcTube = slack lanes, bodyRefuse = rejected paints; birthAge decomposes shell aging: final = corr clamped, corr = up + queue - bias)`);}
   }

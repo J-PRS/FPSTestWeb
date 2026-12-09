@@ -315,6 +315,16 @@ export class BlastRunner {
     // renderLag map now carries actual sample staleness (extrapolation-
     // aware), so this is the literal rendered ghost, not an estimate.
     const back = shooterTransitMs(this.h.deps.transitOf, ctx.shooterId, ctx.ping) + lag - targetTransit;
+    // Victim-epoch decomposition for the lane that actually pays bombard
+    // kills (the bodyTry counters starve: blast is where hits validate).
+    // blastBack = rewind depth, blastLag = the reported victim staleness
+    // component, blastNoRep = validations falling back to the flat lagMs
+    // because the shooter's report carried no entry for this victim -
+    // report-freshness holes rewind EVERY victim to the generic depth.
+    this.h.hb('shot.blastBackSumMs', Math.max(0, back));
+    this.h.hb('shot.blastLagSumMs', lag);
+    this.h.hb('shot.blastBackN', 1);
+    if (ctx.lagMap?.[targetId] === undefined) {this.h.hb('shot.blastNoRep', 1);}
     return rewindPos(target, Math.max(0, back));
   }
 
