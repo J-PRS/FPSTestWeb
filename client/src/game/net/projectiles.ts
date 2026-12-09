@@ -526,7 +526,13 @@ function noteEchoBindProbes(deps: NetDeps, nm: NetCtx['nm'], lp: Projectile, a: 
   // shells freeze at the muzzle for exactly that long. Negative alS =
   // echo corrected backward = prediction flew ahead = hold should grow.
   // One sample per shell, first echo only (renderOffset is fresh).
-  if (!lp.isRemote && vLen > 5) {noteOwnBirthReseat(-alS / vLen);}
+  // Velocity-mismatch gate: when the echo velocity diverges from the
+  // prediction (bloom cone lockstep error, aim divergence), the reseat
+  // is direction error not birth-TIME error - feeding it would teach
+  // the integrator noise. Only near-matching velocities carry the
+  // timing signal.
+  const velDiff = Math.hypot(lp.vel.x - pre.vx, lp.vel.y - pre.vy, lp.vel.z - pre.vz);
+  if (!lp.isRemote && vLen > 5 && velDiff < vLen * 0.02) {noteOwnBirthReseat(-alS / vLen);}
   // Demo: the authority just corrected this arc mid-flight - a Bounce
   // edge is the format's "re-seat on recorded state" checkpoint, so
   // validators/replay diff against the corrected arc, not the claim's.
