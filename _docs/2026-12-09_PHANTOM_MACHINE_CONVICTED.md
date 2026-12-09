@@ -136,6 +136,53 @@ server rewind counters added this session (1d5ae683, 6236e01a).
    geometry confound: shells dying at terrain contact below airborne
    victims read as lateral victim divergence).
 
+## The lane-attribution endgame (01:00-02:00, same night)
+
+Source: hitvis harness rounds 01-31/01-45/01-52 with the lane field
+riding every hit echo (80b8e62f) + payStrict/paySlack path counters
+(c614085e). The chain in order:
+
+1. SPLASH THEORY DEAD: zero splash-lane rows ever recorded across all
+   rounds. Every bombard kill is a contact payment, never a proximity
+   tag. aoePayHum ~0 across 44+ human kills.
+2. RETRO LANE DEAD: shot.latePay ~1 per round against 16-22 kills.
+3. VICTIM REWIND NUMERICALLY EXACT: back = reported lag + 1.5ms across
+   three independent room segments (blast-path counters, aa9413b8).
+4. BODY LANE HEALTHY: true body contacts paint 58-100% (5/5 in the
+   final round). The WYSIWYG core works when the contact is real.
+5. THE WAKE TIER DOMINATES PAYMENTS: 68-73% of kills pay wake-tier
+   (flat 140, no ramp - JP's missing-bonus trivia is this). Wake rows
+   paint only 9-12%.
+6. THE GEOMETRIC IMPOSSIBILITY: under hitMax 0, treach == bodyRadius
+   exactly, so strict-pass == body-classification always. Wake rows
+   therefore CANNOT come through strict geometry - and the path
+   counters proved it: paySlack dominates payStrict 73% (8 vs 3
+   pooled), and paySlack == paintedConnect exactly 1:1 per segment.
+7. THE REFRAME: paintedConnect means the client DID paint - a report
+   of a screen-visible contact arrived and converted. The server
+   validates ~8+ report-driven payments per round while hitvis pairs
+   only 3-7. A LARGE SHARE OF THE PHANTOM COUNT IS A HITVIS PAIRING
+   ARTIFACT, not a player-visible phantom: if the client painted, the
+   player saw a hitmarker - no phantom was experienced. The felt-
+   phantom population is smaller than every dump of this arc suggested.
+
+What this means in plain terms: most of your bombard hits are envelope
+grazes the client paints and the server converts as wake-tier flat
+140s. The hitmarker shows, the damage confirms - but no ramp bonus
+because grazes never earn it, and the dump counts them as phantom
+because the pairing logic fails to match stamp to confirm.
+
+OPEN RESIDUALS (the true disease population, now small):
+- The pairing artifact itself: hitvis consume/match logic drops stamps
+  the server's looser association accepts. Measurement bug, not game
+  bug - but it has distorted every verdict of the arc.
+- The genuine unpainted remainder after artifact subtraction: unknown
+  size, needs the shotId-correlation pass.
+- Whether slack-lane conversion is TOO generous: the +2m corridor and
+  the painted-report validation are the generosity surface by design,
+  but nobody has measured how wide conversions go in practice (the
+  'painted connect paid via slack' warn carries overEnvelope - unread).
+
 ## Open, in flight
 
 1. **Birth-age decomposition** - server now counters the lag window per
