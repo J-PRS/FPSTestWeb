@@ -771,6 +771,7 @@ export class Projectile {
    *  age, never the full age, or the fast-forward window double-counts
    *  (and with it every bounce the swept ff resolved inside it). */
   reanchorTo(pos: { x: number; y: number; z: number }, vel: { x: number; y: number; z: number }, stateAge: number, targetAge: number): void {
+    this.holdSec = 0; // authority state adopted - the birth freeze is moot
     const delta = Math.max(0, targetAge - stateAge);
     Projectile._reanchorOld.copy(this.rendered);
     this.pos.set(pos.x, pos.y, pos.z).addScaledVector(Projectile._reanchorV.set(vel.x, vel.y, vel.z), delta);
