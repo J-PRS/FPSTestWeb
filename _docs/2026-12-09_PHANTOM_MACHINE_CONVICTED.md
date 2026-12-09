@@ -101,6 +101,41 @@ stamped, the server credit arrives as a phantom.
 - The painted/arc-tube/retro slack lanes as mass payers - srvlanes
   counts them near zero in phantom-heavy matches.
 
+## Endgame findings (post-fix rounds, same night)
+
+Source: hitvis harness rounds 2026-12-09T00-06/00-18/00-28 (testing agent),
+server rewind counters added this session (1d5ae683, 6236e01a).
+
+1. THE FLAT-140 MYSTERY SOLVED: aoeDamage = directDamage = 140 for bombard.
+   Blast payments never carry the direct flag and never get flyRamp aging
+   (rampAge only passed when bodyDirect, RoomProjectiles.ts:799) - so EVERY
+   blast-proximity payment is exactly flat 140. JP's "most direct hits dont
+   get the chambered bonus" trivia is explained: those hits are not body
+   directs at all, they are blast proximities. A true body direct at
+   0.24-0.32s airtime MUST pay 157-166. The damage number IS the payment
+   lane diagnostic: flat 140 = blast, 157+ = true direct.
+2. STRUCTURAL PAINT/BLAST ASYMMETRY: blast validates proximity to the
+   REWIND GHOST server-side, while client paint tests the shell against
+   the RENDERED victim - two different tests by construction. A shell
+   dying 1.5-2m from the rewind ghost credits server-side while the
+   client never paints. A chunk of the remaining phantom population is
+   this asymmetry itself, not epoch disease.
+3. Rewind depth doctrine (combatBlast.ts rewindTarget): back =
+   shooterTransit + lagMap[victim] - targetTransit, lagMap = client-
+   reported extrapolation-aware viewLagMs per victim. The net-of-lead
+   subtraction exists at remoteInterp.ts:140. Server-side numeric
+   verification is OPEN: the backSumMs counters landed in bodyTry where
+   bot validations dominate (bots validate at back=0 by design - first
+   measurement 0/298); human-split fix landed but bombard kills mostly
+   resolve blast-side where the counters do not instrument. The counters
+   need to move into rewindTarget for a clean read.
+4. Residual populations (00-06 round): pre-echo deaths ~7/18 nopaint,
+   long-flight keyframe drift +30-36ms (unexplained - either drift
+   re-growing between keyframes or binding misses), victim-epoch/lateral
+   divergence (dominant; lateral dominance suggests terrain-splash
+   geometry confound: shells dying at terrain contact below airborne
+   victims read as lateral victim divergence).
+
 ## Open, in flight
 
 1. **Birth-age decomposition** - server now counters the lag window per
