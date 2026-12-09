@@ -130,6 +130,12 @@ export class PlayerInput {
 
   firePending = false;
 
+  /** Wall-instant the fire edge registered (mousedown/keydown event time,
+   *  not frame time) - the fired shell is born aged by the input-to-frame
+   *  latency so the replica's birth instant matches the click instead of
+   *  the frame that happened to process it. Consumed by the fire path. */
+  fireAt = -1;
+
   // Railgun kill-refund zeroes the cooldown - but the shot is still held,
 
   // so without this the same click re-fires the gun on kill. Require a
@@ -284,7 +290,7 @@ export class PlayerInput {
 
     const {h} = this;
 
-    if (matchCode('fire', e.code)) {this.firePending = true; this.mouseHeld = true; this.needsRelease = false;}
+    if (matchCode('fire', e.code)) {this.firePending = true; this.mouseHeld = true; this.needsRelease = false; this.fireAt = performance.now();}
 
     if (matchCode('jet', e.code)) {this.jetPending = true;}
 
@@ -415,7 +421,7 @@ export class PlayerInput {
 
       if (h.isDead()) { this.deadMouseDown(e); return; }
 
-      if (matchCode('fire', `Mouse${e.button}`)) { this.firePending = true; this.mouseHeld = true; this.needsRelease = false; }
+      if (matchCode('fire', `Mouse${e.button}`)) { this.firePending = true; this.mouseHeld = true; this.needsRelease = false; this.fireAt = performance.now(); }
 
       if (e.button === 1) { this.midHeld = !this.midHeld; e.preventDefault(); }
 

@@ -190,7 +190,7 @@ interface Shooter {
 
 async function bootOne(idx: number): Promise<Shooter> {
  const room = ROOMS[idx % ROOMS.length]!;
- const url = `http://localhost:5400/?room=${room}&autopilot=&pinweap=19`;
+ const url = `http://localhost:5400/?room=${room}&autopilot=&pinweap=19&bots=16`;
  const c = await launchClient(url, { preload: PRELOAD });
  const { page } = c;
  await page.setViewport({ width: 480, height: 320, deviceScaleFactor: 1 });

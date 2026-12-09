@@ -138,6 +138,33 @@ function spawnProjectile(deps: CombatDeps, config: ProjectileConfig, e: FireArgs
   const { spawnDir, cfg2, bonus } = launchKinematics(deps, config, e);
   fadeChambered(deps, config.weaponType);
   const p = new Projectile(deps.lazyScene(), _spawnOrigin, spawnDir, e.playerVel, cfg2);
+  // Birth-instant honesty: the shell logically exists since the CLICK,
+  // not since the frame that processed it. Input-to-frame latency (up to
+  // a full frame) is exactly the systematic replica-youth the hitvis
+  // youthAvg measures (~13ms = 1.3m at bombard speed) - the pre-echo
+  // phantom window. Aging the replica by the measured latency aligns it
+  // with the server shell, which the birth-queue fix already ages the
+  // same way. Consumed once: auto-fire re-shots are frame-timed by
+  // design, only the edge-triggered shot carries click latency.
+  const inp = deps.lazyPlayer().input;
+  if (inp.fireAt >= 0) {
+    const lat = Math.min(0.1, Math.max(0, (performance.now() - inp.fireAt) / 1000));
+    inp.fireAt = -1;
+    if (lat > 0.001) {
+      // Fast-forward along the arc, not just the age field: the server
+      // shell was born aged and flies ahead by latency x speed - the
+      // replica must cover the same span or every pre-echo position is
+      // systematically short. Ballistic step matches the integrator
+      // (drag over <=100ms is sub-centimeter at these speeds).
+      const g = cfg2.gravity ? 20 : 0;
+      p.pos.x += p.vel.x * lat;
+      p.pos.y += p.vel.y * lat - 0.5 * g * lat * lat;
+      p.pos.z += p.vel.z * lat;
+      p.vel.y -= g * lat;
+      p.prevPos.copy(p.pos);
+      p.age = lat;
+    }
+  }
   // Wire-driven bounce pilot: GL shells in authority rooms replay server
   // keyframes instead of self-deciding reflections (see Projectile).
   if (cfg2.bounces === true && deps.lazyNetworkManager()?.authoritySims()) {p.wireDriven = true;}
