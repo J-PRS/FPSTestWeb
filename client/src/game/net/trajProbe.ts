@@ -137,7 +137,11 @@ export function smoothEchoTransit(rawSec: number): number {
   if (echoTransit.seconds < 0) {echoTransit.seconds = rawSec;}
   else {
     const dev = rawSec - echoTransit.seconds;
-    echoTransit.seconds += Math.max(-0.06, Math.min(0.06, dev)) * 0.15;
+    // Cold-start convergence: alpha 0.5 for the first samples so a noisy
+    // first echo doesn't anchor the EMA for the next ~15 shells (the
+    // early-match reseat cluster), relaxing to 0.15 once converged.
+    const alpha = echoTransit.n < 8 ? 0.5 : 0.15;
+    echoTransit.seconds += Math.max(-0.06, Math.min(0.06, dev)) * alpha;
   }
   echoTransit.n += 1;
   return echoTransit.seconds;
