@@ -67,12 +67,13 @@ export class ShellJerkProbe {
   /** Frame sample - call only while the shell is live (not exploded):
    *  death transitions are legitimate discontinuities, not jerks. */
   private lastBounceAge = -99;
-  sample(rx: number, ry: number, rz: number, dt: number, wt: number, offLen: number, own: boolean, bouncy: boolean, age: number, clearance = 99, bouncesTaken = 0): void {
+  sample(f: { rx: number; ry: number; rz: number; dt: number; wt: number; offLen: number; own: boolean; bouncy: boolean; age: number; clearance?: number; bouncesTaken?: number }): void {
+    const { rx, ry, rz, dt, wt, offLen, own, bouncy, age } = f;
+    const clearance = f.clearance ?? 99;
+    const bouncesTaken = f.bouncesTaken ?? 0;
     if (bouncesTaken !== (this as {lb?: number}).lb) {(this as {lb?: number}).lb = bouncesTaken; if (bouncesTaken > 0) {this.lastBounceAge = age;}}
     const postBounce = age - this.lastBounceAge < 0.25;
-    if (offLen > shellObs.offPeak) {shellObs.offPeak = Math.round(offLen * 100) / 100;}
-    if (own && offLen > shellObs.offPeakOwn) {shellObs.offPeakOwn = Math.round(offLen * 100) / 100;}
-    if (offLen > BIG_OFF_M && !this.bigOffSeen) {this.bigOffSeen = true; shellObs.bigOffShells += 1; if (own) {shellObs.bigOffOwn += 1;}}
+    this.countOffsets(offLen, own);
     if (dt <= 0.001) {return;}
     if (dt > 0.1) {shellObs.dtBig += 1;} else if (dt > 0.03) {shellObs.dtMid += 1;} else {shellObs.dtSmall += 1;}
     shellObs.frames += 1;
@@ -85,30 +86,43 @@ export class ShellJerkProbe {
     if (n1 > JERK_MIN_SPD && n2 > JERK_MIN_SPD) {
       const cos = (this.vx * dx + this.vy * dy + this.vz * dz) / (n1 * n2);
       const deg = Math.acos(Math.max(-1, Math.min(1, cos))) * 180 / Math.PI;
-      if (deg > JERK_DEG && dt <= 0.1 && !postBounce) {
-        const air = clearance > 2 ? 1 : 0;
-        noteJerk({ deg: Math.round(deg), age: Math.round(age * 100) / 100, wt, own, spd: Math.round(n2), air });
-        if (air && !own) {airJerksByWt.set(wt, (airJerksByWt.get(wt) ?? 0) + 1);}
-        shellObs.jerks += 1;
-        if (dt > 0.1) {shellObs.jerksDtBig += 1;}
-        if (own) {shellObs.jerksOwn += 1;} else {shellObs.jerksWire += 1;}
-        // Mid-air split: a direction flip within 2m of terrain is a
-        // legitimate bounce (physics, correct, expected by the eye);
-        // mid-air flips are the true jerk measure - nothing physical
-        // reverses a shell in free flight.
-        if (clearance > 2) {shellObs.jerksAir = (shellObs.jerksAir ?? 0) + 1; if (!own) {shellObs.jerksAirWire = (shellObs.jerksAirWire ?? 0) + 1;}}
-        if (!bouncy) {shellObs.jerksFlat += 1; if (own) {shellObs.jerksFlatOwn += 1;}}
-        if (deg > shellObs.worstJerkDeg) {shellObs.worstJerkDeg = Math.round(deg); shellObs.worstJerkWt = wt;}
-      }
+      if (deg > JERK_DEG && dt <= 0.1 && !postBounce) {this.countJerk({ deg, age, wt, own, spd: n2, clearance, bouncy, dt });}
     }
     this.vx = dx; this.vy = dy; this.vz = dz;
   }
+
+  private countOffsets(offLen: number, own: boolean): void {
+    if (offLen > shellObs.offPeak) {shellObs.offPeak = Math.round(offLen * 100) / 100;}
+    if (own && offLen > shellObs.offPeakOwn) {shellObs.offPeakOwn = Math.round(offLen * 100) / 100;}
+    if (offLen > BIG_OFF_M && !this.bigOffSeen) {this.bigOffSeen = true; shellObs.bigOffShells += 1; if (own) {shellObs.bigOffOwn += 1;}}
+  }
+
+  private countJerk(j: { deg: number; age: number; wt: number; own: boolean; spd: number; clearance: number; bouncy: boolean; dt: number }): void {
+    const { deg, age, wt, own, spd, clearance, bouncy, dt } = j;
+    const air = clearance > 2 ? 1 : 0;
+    noteJerk({ deg: Math.round(deg), age: Math.round(age * 100) / 100, wt, own, spd: Math.round(spd), air });
+    if (air && !own) {airJerksByWt.set(wt, (airJerksByWt.get(wt) ?? 0) + 1);}
+    shellObs.jerks += 1;
+    if (dt > 0.1) {shellObs.jerksDtBig += 1;}
+    if (own) {shellObs.jerksOwn += 1;} else {shellObs.jerksWire += 1;}
+    // Mid-air split: a direction flip within 2m of terrain is a
+    // legitimate bounce (physics, correct, expected by the eye);
+    // mid-air flips are the true jerk measure - nothing physical
+    // reverses a shell in free flight.
+    if (clearance > 2) {shellObs.jerksAir = (shellObs.jerksAir ?? 0) + 1; if (!own) {shellObs.jerksAirWire = (shellObs.jerksAirWire ?? 0) + 1;}}
+    if (!bouncy) {shellObs.jerksFlat += 1; if (own) {shellObs.jerksFlatOwn += 1;}}
+    if (deg > shellObs.worstJerkDeg) {shellObs.worstJerkDeg = Math.round(deg); shellObs.worstJerkWt = wt;}
+  }
+}
+
+function kfDevLine(): string {
+  if (kfDevStats.n === 0) {return '';}
+  const avg = (n: number, sum: number): string => (n > 0 ? (sum / n).toFixed(2) : '-');
+  return ` kfDev avg${(kfDevStats.sum / kfDevStats.n).toFixed(2)}m max${kfDevStats.max} >1m=${kfDevStats.over1} >3m=${kfDevStats.over3}/n${kfDevStats.n} bias${(birthLeadBias.seconds * 1000).toFixed(0)}ms e${avg(kfDevStats.earlyN, kfDevStats.earlySum)}/m${avg(kfDevStats.midN, kfDevStats.midSum)}/l${avg(kfDevStats.lateN, kfDevStats.lateSum)}`;
 }
 
 export function shellObsLines(): string[] {
-  const kfLine = kfDevStats.n > 0
-    ? ` kfDev avg${(kfDevStats.sum / kfDevStats.n).toFixed(2)}m max${kfDevStats.max} >1m=${kfDevStats.over1} >3m=${kfDevStats.over3}/n${kfDevStats.n} bias${(birthLeadBias.seconds * 1000).toFixed(0)}ms e${kfDevStats.earlyN ? (kfDevStats.earlySum / kfDevStats.earlyN).toFixed(2) : '-'}/m${kfDevStats.midN ? (kfDevStats.midSum / kfDevStats.midN).toFixed(2) : '-'}/l${kfDevStats.lateN ? (kfDevStats.lateSum / kfDevStats.lateN).toFixed(2) : '-'}`
-    : '';
+  const kfLine = kfDevLine();
   // Age decomposition of recent jerks: bind frames cluster at echo age
   // (~0.3s at real RTT); free-flight jerks scatter across the arc.
   const ages = jerkEvents.filter((e) => e.own).map((e) => e.age).toSorted((a, b) => a - b);
