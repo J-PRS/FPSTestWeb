@@ -312,6 +312,8 @@ function deadSeatHit(ctx: NetCtx, shooterId: string, damage: number, health: num
  *  usually reaps the replica before the hit edge runs. */
 let lastKbAt = -Infinity;
 let lastRespawnAt = -Infinity;
+let lastWarnKey = '';
+let lastWarnAt = 0;
 let exactHits = 0;
 let exactMisses = 0;
 
@@ -404,6 +406,12 @@ function maybeWarnVictimHit(deps: NetCtx['deps'], shooterId: string, pos: THREE.
   const kbMs = Math.round(performance.now() - lastKbAt);
   const rsMs = Math.round(performance.now() - lastRespawnAt);
   if (kbMs < 400 || rsMs < 600) {return;}
+  // Cluster bursts (MRV rain) land several near-identical edges in the same
+  // ms - one warn per distinct reading, not six copies of it.
+  const key = `${src}${bestWt}${Math.round(best)}`;
+  if (key === lastWarnKey && performance.now() - lastWarnAt < 1500) {return;}
+  lastWarnKey = key;
+  lastWarnAt = performance.now();
   deps.logger.warn(`victimhit-big d=${best.toFixed(1)}m src=${src} wt=${bestWt} myspd=${spd.toFixed(1)} shooter=${shooterId} shells=${scan.shellCount} shooterD=${shooterD.toFixed(1)} kb=${kbMs}ms rs=${rsMs}ms`);
 }
 
