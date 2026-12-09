@@ -312,6 +312,48 @@ function killRemoteReplica(deps: NetDeps, remoteProjectile: Projectile | undefin
   if (remoteProjectile.ghostBodyPop && position) {ghostBodyBlast(deps, remoteProjectile, position);}
 }
 
+/** C6 backup path: never reseat - buffer the keyframe on the shell
+ *  timeline. interpWire renders exact history from these; the render
+ *  target trails far enough behind that this bounce is already committed
+ *  history before it becomes visible. Out-of-order or duplicate keyframes
+ *  insert by age so a reordered packet can't scramble the timeline.
+ *  arrivalWall is transit-compensated: the keyframe is already one uplink
+ *  old when it lands, and stamping raw arrival would regress the
+ *  server-age estimate by that transit at every handoff. */
+function bufferC6Keyframe(rp: Projectile, age: number, position: { x: number; y: number; z: number }, velocity: { x: number; y: number; z: number }, transitMs: number): void {
+  const kf = { age, x: position.x, y: position.y, z: position.z, vx: velocity.x, vy: velocity.y, vz: velocity.z, arrivalWall: performance.now() - transitMs };
+  const buf = rp.kfBuf;
+  if (buf.length > 0 && age < buf[buf.length - 1].age) {
+    let ins = buf.length;
+    while (ins > 0 && buf[ins - 1].age > age) {ins -= 1;}
+    buf.splice(ins, 0, kf);
+  } else {buf.push(kf);}
+  if (buf.length > 16) {buf.splice(0, buf.length - 16);}
+}
+
+/** Culled-vs-dead discrimination: distant shells never replicate here
+ *  at all, yet their keyframes broadcast to everyone - that traffic is
+ *  structural noise, not a leak. A keyframe for a shell this client DID
+ *  replicate (id in the seen set) means the replica died before the
+ *  correction landed - either honest death ordering or chaos-divergent
+ *  early death, the only share worth counting. */
+/** Unsynced clock: the snap alone is still the correction - the next
+ *  regular tick replays forward from server truth regardless. The
+ *  keyframe age is the shell's own timeline (not wall-clock), so it
+ *  reseats even here: pos/vel now hold the state valid AT that age, and
+ *  a drifted clock would skew fuse timing and the death-probe epoch math
+ *  against a correctly-placed shell. */
+function snapKeyframeUnsynced(rp: Projectile, position: { x: number; y: number; z: number }, velocity: { x: number; y: number; z: number }, age: number | undefined): void {
+  rp.pos.set(position.x, position.y, position.z);
+  rp.vel.set(velocity.x, velocity.y, velocity.z);
+  if (age !== undefined) {rp.age = age;}
+}
+
+function countOrphanKeyframe(projectileId: string): void {
+  if (seenShellIds.has(projectileId)) {parityProbes.keyframeDeadLate = (parityProbes.keyframeDeadLate ?? 0) + 1;}
+  else {parityProbes.keyframeUnbound = (parityProbes.keyframeUnbound ?? 0) + 1;}
+}
+
 function handleFizzle(deps: NetDeps, remoteProjectiles: Map<string, Projectile>, a: DestroyArgs): void {
   const rp = remoteProjectiles.get(a.projectileId);
   if (rp) {rp.popClass = 'wire'; rp.explode();}
@@ -436,13 +478,30 @@ function reanchorToEcho(deps: NetDeps, nm: NetCtx['nm'], lp: Projectile, a: Crea
   lp.reanchorTo(position, velocity,
     srvAge ?? 0,
     exactAge ?? Math.max(0, lp.age - (nm().serverPingMs ?? nm().getPing()) / 2000));
-  noteEchoBindProbes(deps, nm, lp, a, preVx, preVy, preVz, preAge);
+  noteEchoBindProbes(deps, nm, lp, a, { vx: preVx, vy: preVy, vz: preVz, age: preAge });
 }
 
 /** Post-reanchor measurement bundle - outlier census, per-shot birth
  *  forensics (sa/ce/la decomposition), demo checkpoint. Everything here
  *  observes the reseat; none of it changes the shell. */
-function noteEchoBindProbes(deps: NetDeps, nm: NetCtx['nm'], lp: Projectile, a: CreateArgs, preVx: number, preVy: number, preVz: number, preAge: number): void {
+/** Per-shot birth forensics meta: sa = server age at echo stamp, ce =
+ *  client clock-estimated elapsed since (serverNow - srvT), la = replica
+ *  age at bind. youth = (sa+ce) - la decomposes into clock error (ce
+ *  inflation) vs window error (sa itself) - the over/under-aging
+ *  contradiction can't resolve without the split. ms units, signed alS:
+ *  positive = the reseat jumped the shell FORWARD along its arc. */
+function bindSpliceMeta(nm: NetCtx['nm'], lp: Projectile, srvAge: number | undefined, srvT: number | undefined, preAge: number, alS: number): { sa?: number; ce?: number; la: number; bw: number; alS: number } {
+  const nowMs = nm().serverNowMs?.();
+  return {
+    sa: srvAge === undefined ? undefined : Math.round(srvAge * 1000),
+    ce: srvT !== undefined && nowMs !== undefined ? Math.round(nowMs - srvT) : undefined,
+    la: Math.round(preAge * 1000),
+    bw: Math.round((lp as unknown as { bindWallDelta?: number }).bindWallDelta ?? -1),
+    alS: Number(alS.toFixed(1)),
+  };
+}
+
+function noteEchoBindProbes(deps: NetDeps, nm: NetCtx['nm'], lp: Projectile, a: CreateArgs, pre: { vx: number; vy: number; vz: number; age: number }): void {
   const { position, velocity, srvAge, srvT } = a;
   if (!position || !velocity) {return;}
   // Outlier census: a bind re-seating the shell >15m is never lag noise -
@@ -454,18 +513,10 @@ function noteEchoBindProbes(deps: NetDeps, nm: NetCtx['nm'], lp: Projectile, a: 
   const vLen = Math.hypot(lp.vel.x, lp.vel.y, lp.vel.z) || 1;
   const alS = spLen > 0 ? (lp.renderOffset.x * lp.vel.x + lp.renderOffset.y * lp.vel.y + lp.renderOffset.z * lp.vel.z) / vLen : 0;
   const along = Math.abs(alS);
-  // Per-shot birth forensics: sa = server age at echo stamp, ce = client
-  // clock-estimated elapsed since (serverNow - srvT), la = replica age at
-  // bind. youth = (sa+ce) - la decomposes into clock error (ce inflation)
-  // vs window error (sa itself) - the over/under-aging contradiction
-  // can't resolve without the split. ms units, signed alS: positive =
-  // the reseat jumped the shell FORWARD along its arc.
-  const ceMs = srvT !== undefined && nm().serverNowMs?.() !== undefined
-    ? Math.round((nm().serverNowMs()! - srvT)) : undefined;
   noteBindSplice(spLen,
-    Math.hypot(lp.vel.x - preVx, lp.vel.y - preVy, lp.vel.z - preVz),
+    Math.hypot(lp.vel.x - pre.vx, lp.vel.y - pre.vy, lp.vel.z - pre.vz),
     lp.config.weaponType, lp.shotId || undefined, along,
-    { sa: srvAge === undefined ? undefined : Math.round(srvAge * 1000), ce: ceMs, la: Math.round(preAge * 1000), bw: Math.round((lp as unknown as { bindWallDelta?: number }).bindWallDelta ?? -1), alS: Number(alS.toFixed(1)) });
+    bindSpliceMeta(nm, lp, srvAge, srvT, pre.age, alS));
   // Demo: the authority just corrected this arc mid-flight - a Bounce
   // edge is the format's "re-seat on recorded state" checkpoint, so
   // validators/replay diff against the corrected arc, not the claim's.
@@ -878,54 +929,17 @@ export function wireProjectiles(ctx: NetCtx): void {
     // distant remote shells cull) has nothing to correct; it is noise,
     // but COUNTED noise - a rising share means the destroy/replicate
     // ordering is leaking, not that keyframes misapply.
-    if (!rp) {
-      // Culled-vs-dead discrimination: distant shells never replicate
-      // here at all, yet their keyframes broadcast to everyone - that
-      // traffic is structural noise, not a leak. A keyframe for a shell
-      // this client DID replicate (id in the seen set) means the replica
-      // died before the correction landed - either honest death ordering
-      // or chaos-divergent early death, the only share worth counting.
-      if (seenShellIds.has(projectileId)) {parityProbes.keyframeDeadLate = (parityProbes.keyframeDeadLate ?? 0) + 1;}
-      else {parityProbes.keyframeUnbound = (parityProbes.keyframeUnbound ?? 0) + 1;}
-      return;
-    }
+    if (!rp) {countOrphanKeyframe(projectileId); return;}
     if (!Number.isFinite(position.x + position.y + position.z + velocity.x + velocity.y + velocity.z)) {return;}
     const serverNow = nm().serverNowMs?.();
     const elapsed = age !== undefined && t !== undefined && serverNow !== undefined
       ? age + Math.max(0, (serverNow - t) / 1000)
       : undefined;
     if ((false as boolean) && age !== undefined) { // C6-interp retired to backup: replicas self-bounce now, keyframes reseat small noise
-      // C6: never reseat - buffer the keyframe on the shell timeline.
-      // interpWire renders exact history from these; the render target
-      // trails far enough behind that this bounce is already committed
-      // history before it becomes visible. Out-of-order or duplicate
-      // keyframes insert by age so a reordered packet can't scramble
-      // the timeline.
-      // arrivalWall is transit-compensated: the keyframe is already one
-      // uplink old when it lands, and stamping raw arrival would regress the
-      // server-age estimate by that transit at every handoff.
-      const transitMs = (nm().serverPingMs ?? nm().getPing() ?? 100) / 2;
-      const kf = { age, x: position.x, y: position.y, z: position.z, vx: velocity.x, vy: velocity.y, vz: velocity.z, arrivalWall: performance.now() - transitMs };
-      const buf = rp.kfBuf;
-      if (buf.length > 0 && age < buf[buf.length - 1].age) {
-        let ins = buf.length;
-        while (ins > 0 && buf[ins - 1].age > age) {ins -= 1;}
-        buf.splice(ins, 0, kf);
-      } else {buf.push(kf);}
-      if (buf.length > 16) {buf.splice(0, buf.length - 16);}
+      bufferC6Keyframe(rp, age, position, velocity, (nm().serverPingMs ?? nm().getPing() ?? 100) / 2);
       return;
     }
-    if (elapsed === undefined) {
-      // Unsynced clock: the snap alone is still the correction - the
-      // next regular tick replays forward from server truth regardless.
-      // The keyframe age is the shell's own timeline (not wall-clock),
-      // so it reseats even here: pos/vel now hold the state valid AT
-      // that age, and a drifted clock would skew fuse timing and the
-      // death-probe epoch math against a correctly-placed shell.
-      rp.pos.set(position.x, position.y, position.z);
-      rp.vel.set(velocity.x, velocity.y, velocity.z);
-      if (age !== undefined) {rp.age = age;}
-    }
+    if (elapsed === undefined) {snapKeyframeUnsynced(rp, position, velocity, age);}
     else {keyframeReseat(rp, position, velocity, age!, elapsed);}
   };
 
