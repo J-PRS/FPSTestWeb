@@ -307,7 +307,10 @@ let lastRespawnAt = -Infinity;
 let exactHits = 0;
 let exactMisses = 0;
 
+let victimScanCount = 0;
 function victimProxScan(deps: NetCtx['deps'], shooterId: string, pos: THREE.Vector3, localId?: string, hitShotId?: string): void {
+  victimScanCount += 1;
+  if (victimScanCount <= 3 || victimScanCount % 25 === 0) {deps.logger.info(`victimhit scan #${victimScanCount} shotId=${hitShotId ?? 'NONE'} shooter=${shooterId}`);}
   const scan = scanNearestShell(deps, shooterId, pos, hitShotId);
   noteVictimHitProx(scan.best === Infinity ? -1 : scan.best, shooterId, scan.bestWt);
   maybeWarnVictimHit(deps, shooterId, pos, scan, localId);
