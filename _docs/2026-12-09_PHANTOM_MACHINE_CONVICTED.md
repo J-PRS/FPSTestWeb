@@ -183,6 +183,51 @@ OPEN RESIDUALS (the true disease population, now small):
   but nobody has measured how wide conversions go in practice (the
   'painted connect paid via slack' warn carries overEnvelope - unread).
 
+## The final verdict (03:20, fork-census round)
+
+Source: hitvis_bombard_postfix_2026-12-09T02-16 census round - client
+now counts paints (noteGhostClaim) vs stamps (creditPredicted) directly
+(279c5e97). Result: paints=5, tagged=0, stamps=5 for 24 server-credited
+hits. paints == stamps exactly, unpaid=0 - NOTHING dies between sweep
+and credit, no replicas paint, no pairing loss, no gate loss. The
+fork-gate fix (6aae46d9) changed nothing because the gate never fired
+in authority mode (willClaim falsy - pre-existing dead code path).
+
+THE CHAIN, END OF ARC: every upstream suspect fixed-and-verified
+(birth queue 37->0.3ms, shell epoch median ~1.5ms wire age, rewind
+depth = reported lag + 1.5ms exact) or eliminated by census (splash
+tags, retro lane, fork gate, authorship filter, pairing artifact,
+pipeline death). One geometric fact remains:
+
+**The client sweep envelope and the server validation envelope are
+different shapes.** The client paints exactly the body-tier population
+(57-100% paint rate) and almost nothing else (wake rows paint 7-12%).
+The server pays ~70% of bombard kills through wake-tier classification.
+Phantom damage is precisely the difference between the two envelopes.
+
+OPEN PUZZLE inside the verdict: hitMax=0 should make the wake band
+zero-width (treach == bodyRadius == inner exactly), yet wake-tier
+classification dominates - geometrically impossible through the strict
+lane, and the slack/retro lanes measure near-zero. The classification
+chain (detonate bodyDirect -> rampAge -> lane tag) or an uncounted
+payment path must hold the answer - the strict/inner equality proof
+says wake rows cannot exist, yet they are 68-73% of rows. Either the
+running server's hitRadiusAt is not zero (shared/ reload gap - but
+multiple full restarts since the edit argue no) or a payment path
+outside bodyTry/latePay exists that nobody has counted.
+
+THE DESIGN DECISION this leaves (JP's call, not measurable):
+(a) grow the client sweep to the server's full validation envelope -
+    paint everything the server can credit, true WYSIWYG at the cost
+    of hitmarkers for envelope grazes the eye reads as misses; or
+(b) shrink server validation to what the client sweep can see -
+    strict, precise, some legit grazes die (against the no-rejection
+    directive); or
+(c) make the envelope VISIBLE - the wake is invisible geometry, so
+    even honest grazes feel arbitrary because the player cannot see
+    the volume they hit with (wakeEmbers exists for the proxy but the
+    victim-side capsule+slack is invisible).
+
 ## Open, in flight
 
 1. **Birth-age decomposition** - server now counters the lag window per

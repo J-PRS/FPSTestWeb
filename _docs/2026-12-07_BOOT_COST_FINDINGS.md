@@ -160,3 +160,33 @@ The `?noao` floor is 4666/5637ms, so most of the AO cost is recovered;
 the rest is fetch/parse/atlas work that now runs after veil drop rather
 than holding it. Next lever: also serialize the generated wear-atlas
 texture to skip the per-weapon canvas rasterization in the apply path.
+
+## 7. Shader program-count audit (2026-12-07)
+
+Motivation: the early-window CPU profile attributes ~3.06s to
+`WebGLUniforms` (program first-use/validation), the largest single cost
+after the GPU fix. Question: how much of that is mergeable waste?
+
+Method: `_scratch/proglist.ts` dumps `renderer.info.programs`
+(name + cacheKey + usedTimes) 6s after boot on the e2e stack, then the
+keys are split and compared field by field.
+
+Findings at 6s (101 programs):
+
+- **No exact duplicates.** three.js already creates one program per
+  unique cache key, so there is nothing free to merge.
+- Family counts: basic 40, physical 9, lambert 8, sprite 3, points 2,
+  phong 2, depth 2, and 35 single-use custom ShaderMaterial programs.
+- **The dominant split is colorspace, not material:** basic 24
+  srgb-linear vs 16 srgb, lambert 4/4, physical 6/3, with singletons on
+  both sides. These variants come from the render target (composer HDR
+  = linear vs direct-to-screen = srgb), not from material settings.
+- **48 of 101 programs are used exactly once** - transient effect
+  variants. That is the real waste, and it is the same set behind the
+  first-combat compile batch.
+
+Conclusion: program-count reduction is NOT an easy identical-output win.
+The remaining viable paths are (a) unify the render output target so the
+srgb half disappears, and (b) reduce one-off effect variety by pooling /
+canonicalizing effect specs. Both are larger than the heightmap fix and
+need pixel A/B verification before shipping.
