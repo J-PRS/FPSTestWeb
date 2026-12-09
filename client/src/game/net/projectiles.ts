@@ -380,8 +380,14 @@ let remoteProjectilesFloodWarned = 0;
  *  smooth prediction clock stays the driver. */
 function echoExactAge(nm: NetCtx['nm'], lp: Projectile, srvAge: number | undefined, srvT: number | undefined): number {
   const serverNow = nm().serverNowMs?.();
+  // Keyframe-measured truth beats the essay's assumption: the wire clock
+  // IS biased (birthLeadBias converges to -11..-18ms at prod latency,
+  // measured independently of the clock by the keyframe along-track
+  // error), so the echo age corrects by the same bias the remote-spawn
+  // path already uses - same (serverNow - srvT) noise chain, same fix.
+  const bias = Math.max(-0.1, Math.min(0.1, birthLeadBias.seconds));
   const echoAge = srvAge !== undefined && srvT !== undefined && serverNow !== undefined
-    ? srvAge + Math.max(0, (serverNow - srvT) / 1000)
+    ? srvAge + Math.max(0, (serverNow - srvT) / 1000 - bias)
     : undefined;
   // The 0.3 noise band this once had was the along-track divergence
   // factory: the systematic lag-window over-aging error (sa-a = 30-80ms
