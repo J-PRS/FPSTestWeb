@@ -132,6 +132,27 @@ export const birthLeadBias = { seconds: 0, n: 0 };
  *  (spike-clamped) and adopt the smoothed transit: shell paths become
  *  deterministic-stable; the systematic residual is what birthLeadBias
  *  already corrects. Deterministic core, occasional small syncs. */
+/** Own-shell birth hold: predicted shells fly from click-time but the
+ *  authority births at claim arrival (one-way transit later), so every
+ *  echo corrects the shell backward along its arc - the systematic
+ *  reseat the renderOffset then absorbs (visual != sim for hundreds of
+ *  ms on fast shells = the paint-hole window). The backward reseat
+ *  magnitude in seconds IS the uncompensated birth lag, measured per
+ *  shell at echo bind - EMA it here and freeze future shells at the
+ *  muzzle for that long at spawn. Self-centering: correct hold yields
+ *  zero-mean reseats; jitter cancels. */
+export const ownBirthHold = { seconds: 0, n: 0 };
+export function noteOwnBirthReseat(alongTrackSec: number): void {
+  // Leaky integrator, NOT an EMA toward the sample: the measured reseat
+  // is the RESIDUAL after the current hold, so the hold must integrate it
+  // (hold += residual x gain). An EMA toward the residual converges to
+  // zero-hold - correct hold reads as zero reseat and decays away.
+  const clamped = Math.max(-0.1, Math.min(0.1, alongTrackSec));
+  ownBirthHold.seconds += clamped * 0.3;
+  ownBirthHold.seconds = Math.max(0, Math.min(0.15, ownBirthHold.seconds));
+  ownBirthHold.n += 1;
+}
+
 export const echoTransit = { seconds: -1, n: 0 };
 export function smoothEchoTransit(rawSec: number): number {
   if (echoTransit.seconds < 0) {echoTransit.seconds = rawSec;}

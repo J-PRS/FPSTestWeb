@@ -12,7 +12,7 @@ import { Explosion } from '../../effects/explosion.js';
 import { swingSwipe } from '../../effects/swingTrails.js';
 import { MELEE_RANGE, EXPLOSION_VFX_RADIUS, LG_RANGE, LG_BOUNCE_RANGE, GRAVITY } from '../../core/config.js';
 import { noteBindSplice, noteEchoYouth, noteShellCorpse, noteShellFate, parityProbes, projWireAt } from '../parity.js';
-import { birthLeadBias, smoothEchoTransit, snapToContact, localTrajProbe, noteTrajOutcome, keyframeReseat } from './trajProbe.js';
+import { birthLeadBias, smoothEchoTransit, snapToContact, localTrajProbe, noteTrajOutcome, keyframeReseat, noteOwnBirthReseat } from './trajProbe.js';
 import { histAt } from '../combat/fire.js';
 import { kineticHitFx } from '../combat/impact.js';
 import type { NetCtx } from './ctx.js';
@@ -521,6 +521,12 @@ function noteEchoBindProbes(deps: NetDeps, nm: NetCtx['nm'], lp: Projectile, a: 
     Math.hypot(lp.vel.x - pre.vx, lp.vel.y - pre.vy, lp.vel.z - pre.vz),
     lp.config.weaponType, lp.shotId || undefined, along,
     bindSpliceMeta(nm, lp, srvAge, srvT, pre.age, alS));
+  // Birth-hold feedback: the backward reseat in seconds is the
+  // uncompensated click-to-authority-birth lag - feed it so future
+  // shells freeze at the muzzle for exactly that long. Negative alS =
+  // echo corrected backward = prediction flew ahead = hold should grow.
+  // One sample per shell, first echo only (renderOffset is fresh).
+  if (!lp.isRemote && vLen > 5) {noteOwnBirthReseat(-alS / vLen);}
   // Demo: the authority just corrected this arc mid-flight - a Bounce
   // edge is the format's "re-seat on recorded state" checkpoint, so
   // validators/replay diff against the corrected arc, not the claim's.

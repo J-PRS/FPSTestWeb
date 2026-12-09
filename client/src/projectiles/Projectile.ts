@@ -141,6 +141,7 @@ export class Projectile {
   pierceQueue: { playerId?: string; ball?: Targetable }[] = [];
   age = 0;
   spawnedThisFrame = true; // skip first update so projectile renders at spawn pos before moving
+  holdSec = 0; // birth-lag freeze - see update()
   isRemote = false; // true for server-authoritative/demo projectiles
   hitBall: Targetable | null = null; // balls AND crawlers - any shootable target
   hitPlayerId: string | null = null;
@@ -477,6 +478,18 @@ export class Projectile {
     if (this.spawnedThisFrame) {
       this.spawnedThisFrame = false;
       this.updateMesh();
+      return;
+    }
+
+    // Birth hold: the authority births this shell one-way-transit after
+    // the click, so the prediction freezes at the muzzle for the measured
+    // lag (ownBirthHold feedback) instead of flying ahead and reseating
+    // backward at echo. Sweeps don't run while held - the shell doesn't
+    // exist server-side yet either, so nothing is painted dishonestly.
+    if (this.holdSec > 0 && !this.isRemote) {
+      this.holdSec -= dt;
+      this.updateMesh();
+      this.computeRendered();
       return;
     }
 
