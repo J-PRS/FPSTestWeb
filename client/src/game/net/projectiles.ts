@@ -725,7 +725,7 @@ function wireRemoteTail(deps: NetDeps, remoteProjectiles: Map<string, Projectile
     // Corpse ring for the victimhit probe: shells die AT the victim, so
     // the destroy edge reaps the replica before the hit edge scans -
     // the rendered death spot is the shell's last on-screen position.
-    noteShellCorpse(p.shooterId, p.config.weaponType, p.rendered);
+    noteShellCorpse(p.shooterId, p.config.weaponType, p.rendered, p.shotId);
     remoteProjectiles.delete(projectileId);
   };
   p.onDemoBounce = (pos, bounceVel, normal): void => {

@@ -13,7 +13,7 @@ import { getWeaponStats } from '../../../../shared/weapons.js';
 import { onPlayerKill } from './playerKill.js';
 import { noteLocalSnap } from '../gameLoop.js';
 import { initNetProbe, bindStats, attachScene, corr as probeCorr, corrGhost } from '../../debug/netProbe.js';
-import { parityMiss, kbEchoHorizon, kbStampDeadline, noteWireHitGap, noteVictimHitProx, nearestShellCorpse } from '../parity.js';
+import { parityMiss, kbEchoHorizon, kbStampDeadline, noteWireHitGap, noteVictimHitProx, nearestShellCorpse, corpseByShotId } from '../parity.js';
 import { recCorrection } from '../../core/telemetry.js';
 import { lastWeaponByPlayer, clipMetaForShot } from './projectiles.js';
 import { shotScore, computeAccuracy } from '../../projectiles/index.js';
@@ -181,13 +181,14 @@ function wirePlayerLifecycle(ctx: NetCtx): void {
 function handleWireHit(ctx: NetCtx, shooterId: string, targetId: string, damage: number, health: number, opts?: { armor?: number; predicted?: boolean; shotId?: string }): void {
   const armor = opts?.armor;
   const predicted = opts?.predicted;
+  const shotId = opts?.shotId;
   const { deps, nm } = ctx;
   const {logger} = deps;
   if (deps.world.playbackMode) {return;}
   inv('wire-hit-finite', Number.isFinite(damage) && Number.isFinite(health), { damage, health, shooterId, targetId });
   if (!Number.isFinite(damage) || !Number.isFinite(health)) {return;}
   recordWireHitDemo(ctx, shooterId, targetId, damage);
-  if (targetId === nm().getLocalPlayerId()) {wireHitSelf(ctx, shooterId, damage, health, armor); return;}
+  if (targetId === nm().getLocalPlayerId()) {wireHitSelf(ctx, shooterId, damage, health, armor, shotId); return;}
 
   deps.lazyHealthBarSystem().spawn(targetId, damage, health, armor);
   deps.world.remotePlayers.get(targetId)?.flinch();
@@ -304,15 +305,15 @@ function deadSeatHit(ctx: NetCtx, shooterId: string, damage: number, health: num
 let lastKbAt = -Infinity;
 let lastRespawnAt = -Infinity;
 
-function victimProxScan(deps: NetCtx['deps'], shooterId: string, pos: THREE.Vector3, localId?: string): void {
-  const scan = scanNearestShell(deps, shooterId, pos);
+function victimProxScan(deps: NetCtx['deps'], shooterId: string, pos: THREE.Vector3, localId?: string, hitShotId?: string): void {
+  const scan = scanNearestShell(deps, shooterId, pos, hitShotId);
   noteVictimHitProx(scan.best === Infinity ? -1 : scan.best, shooterId, scan.bestWt);
   maybeWarnVictimHit(deps, shooterId, pos, scan, localId);
 }
 
 interface ShellScan { best: number; bestWt: number | undefined; src: string; shellCount: number }
 
-function scanNearestShell(deps: NetCtx['deps'], shooterId: string, pos: THREE.Vector3): ShellScan {
+function scanNearestShell(deps: NetCtx['deps'], shooterId: string, pos: THREE.Vector3, hitShotId?: string): ShellScan {
   let best = Infinity;
   let bestWt: number | undefined;
   let shellCount = 0;
@@ -326,9 +327,14 @@ function scanNearestShell(deps: NetCtx['deps'], shooterId: string, pos: THREE.Ve
   // spamming shooter always has a fresh shell near their own muzzle, and
   // preferring it over the killing shell's corpse measured the WRONG
   // shell - the 54m victim-hit readings were exactly that artifact.
-  const corpse = nearestShellCorpse(shooterId, pos.x, pos.y, pos.z);
+  let corpse = nearestShellCorpse(shooterId, pos.x, pos.y, pos.z);
   let src = 'live';
-  if (corpse && corpse.d < best) {best = corpse.d; bestWt = corpse.wt; src = 'corpse';}
+  // Exact-match first: the hit edge carries the killing shot's id, and
+  // its corpse IS that shell - nearest-guessing on a spamming shooter
+  // measures some random other bolt (the 70m wt3 artifact class).
+  const exact = hitShotId ? corpseByShotId(shooterId, hitShotId, pos.x, pos.y, pos.z) : undefined;
+  if (exact) {corpse = exact; src = 'exact';}
+  if (corpse && corpse.d < best) {best = corpse.d; bestWt = corpse.wt; if (src !== 'exact') {src = 'corpse';}}
   return { best, bestWt, src, shellCount };
 }
 
@@ -359,7 +365,7 @@ function maybeWarnVictimHit(deps: NetCtx['deps'], shooterId: string, pos: THREE.
   // corpse reading beyond radius + rewind budget + margin is a true break.
   const aoe = bestWt !== undefined ? (getWeaponStats(bestWt)?.aoeRadius ?? 0) : 0;
   const thresh = Math.max(2, aoe + spd * 0.35 + 2);
-  if (!(best > thresh && src === 'corpse') && !(best === Infinity && shooterD >= 0 && shooterD > 5)) {return;}
+  if (!(best > thresh && (src === 'corpse' || src === 'exact')) && !(best === Infinity && shooterD >= 0 && shooterD > 5)) {return;}
   // A knockback edge in the last 400ms flung the body before the scan -
   // blast shoves move corpses 10-30m, so those readings are artifact.
   // Same for a recent respawn: pos is the new spawn, not the hit site.
@@ -369,11 +375,11 @@ function maybeWarnVictimHit(deps: NetCtx['deps'], shooterId: string, pos: THREE.
 }
 
 /** playerHit on the LOCAL seat - corpse-revive, shield soak, hurt feedback. */
-function wireHitSelf(ctx: NetCtx, shooterId: string, damage: number, health: number, armor?: number): void {
+function wireHitSelf(ctx: NetCtx, shooterId: string, damage: number, health: number, armor?: number, shotId?: string): void {
   const { deps } = ctx;
   const {logger} = deps;
   const player = deps.lazyPlayer();
-  victimProxScan(deps, shooterId, player.pos, ctx.nm().getLocalPlayerId());
+  victimProxScan(deps, shooterId, player.pos, ctx.nm().getLocalPlayerId(), shotId);
   if (player.isDead) {deadSeatHit(ctx, shooterId, damage, health);}
   if (armor !== undefined && Number.isFinite(armor)) {player.armor = armor;}
   // Shielded hits route to the energy tank (server kept health
