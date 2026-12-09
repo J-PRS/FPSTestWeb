@@ -179,6 +179,7 @@ function spawnProjectile(deps: CombatDeps, config: ProjectileConfig, e: FireArgs
   p.shooterTeam = deps.world.localTeam ?? null;
   p.shotId = shotId;
   deps.world.projectileRegistry.byShotId.set(p.shotId, p);
+  (p as unknown as { spawnWallMs?: number }).spawnWallMs = performance.now();
   wireProjectileHooks(deps, p, config, e, cfg2);
   sendSpawnClaim(deps, p, config, e, cfg2, { quiet, claimType });
   return p;

@@ -435,7 +435,7 @@ function reanchorToEcho(deps: NetDeps, nm: NetCtx['nm'], lp: Projectile, a: Crea
   noteBindSplice(spLen,
     Math.hypot(lp.vel.x - preVx, lp.vel.y - preVy, lp.vel.z - preVz),
     lp.config.weaponType, lp.shotId || undefined, along,
-    { sa: srvAge === undefined ? undefined : Math.round(srvAge * 1000), ce: ceMs, la: Math.round(preAge * 1000), alS: Number(alS.toFixed(1)) });
+    { sa: srvAge === undefined ? undefined : Math.round(srvAge * 1000), ce: ceMs, la: Math.round(preAge * 1000), bw: Math.round((lp as unknown as { bindWallDelta?: number }).bindWallDelta ?? -1), alS: Number(alS.toFixed(1)) });
   // Demo: the authority just corrected this arc mid-flight - a Bounce
   // edge is the format's "re-seat on recorded state" checkpoint, so
   // validators/replay diff against the corrected arc, not the claim's.
@@ -554,6 +554,10 @@ function linkOwnProjectile(deps: NetDeps, nm: NetCtx['nm'], a: CreateArgs): void
   }
   localProjectile.serverProjectileId = projectileId;
   localProjectile.boundAtAge = localProjectile.age;
+  // Wall-clock spawn-to-bind: lp.age frozen at ~0 while wall time passes
+  // means the shell never ticked (throttle); a small wall delta means the
+  // spawn itself was late. The la0 reading can't split those without this.
+  (localProjectile as unknown as { bindWallDelta?: number }).bindWallDelta = performance.now() - ((localProjectile as unknown as { spawnWallMs?: number }).spawnWallMs ?? performance.now());
   registry.byId.set(projectileId, localProjectile);
   noteShellId(projectileId);
   // The echo proves the claim landed - the intent ledger stops resending
