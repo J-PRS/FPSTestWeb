@@ -773,15 +773,11 @@ function handleProjectileCreated(deps: NetDeps, nm: NetCtx['nm'], remoteProjecti
   remoteProjectile.age = stateAge;
   const delta = Math.max(0, lead - stateAge);
   if (rp) {muzzleSplice(remoteProjectile, rp, origin, delta);}
-  if (cfg.bounces === true) {
-    // C6: never advance - the echo state seeds the keyframe buffer and
-    // interpWire renders exact history from it. The trail delay scales
-    // with the measured transit so the render never outruns the
-    // authority's committed history.
-    setWireInterpDelay((nm().serverPingMs ?? nm().getPing() ?? 100) / 2000 * 1.5 + 0.06);
-    remoteProjectile.kfBuf.push({ age: stateAge, x: position.x, y: position.y, z: position.z, vx: velocity.x, vy: velocity.y, vz: velocity.z, arrivalWall: performance.now() - (nm().serverPingMs ?? nm().getPing() ?? 100) / 2 });
-  }
-  else if (delta > 0) {remoteProjectile.advanceBy(delta);}
+  // Self-simulating replicas advance the echo's transit like every other
+  // shell - the C6 never-advance branch left bounce replicas a full
+  // transit behind authority at birth, and every keyframe then measured
+  // a phantom 2-4m 'divergence' that was really the baked-in lag.
+  if (delta > 0) {remoteProjectile.advanceBy(delta);}
   deps.world.projectiles.push(remoteProjectile);
   remoteProjectiles.set(projectileId, remoteProjectile);
   noteShellId(projectileId);
