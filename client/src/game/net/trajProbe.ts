@@ -111,7 +111,23 @@ export function birthVelError(lp: Projectile, position: Pos3 | undefined, srvAge
  *  post-reflection state and replay forward from the KEYFRAME epoch
  *  (never the drifted replica clock, never backwards). Exported for
  *  tests - the wire handler is the thin shell around it. */
+export const kfDevStats = { n: 0, sum: 0, max: 0, over1: 0, over3: 0 };
+
 export function keyframeReseat(rp: { pos: THREE.Vector3; vel: THREE.Vector3; age: number; advanceBy: (s: number) => void; reanchorTo?: (pos: { x: number; y: number; z: number }, vel: { x: number; y: number; z: number }, stateAge: number, targetAge: number) => void }, position: { x: number; y: number; z: number }, velocity: { x: number; y: number; z: number }, age: number, elapsed: number): void {
+  // Mirror-fidelity metric: how far the replica's self-simulated state
+  // sits from the authority's correction BEFORE it lands. Small = the
+  // mirror is faithful and corrections invisible; large = divergence
+  // the renderOffset has to hide. Project the keyframe to the replica's
+  // age so both states describe the same epoch.
+  {
+    const dt = Math.max(0, rp.age - age);
+    const px = position.x + velocity.x * dt, py = position.y + velocity.y * dt, pz = position.z + velocity.z * dt;
+    const dev = Math.hypot(rp.pos.x - px, rp.pos.y - py, rp.pos.z - pz);
+    kfDevStats.n += 1; kfDevStats.sum += dev;
+    if (dev > kfDevStats.max) {kfDevStats.max = Math.round(dev * 100) / 100;}
+    if (dev > 1) {kfDevStats.over1 += 1;}
+    if (dev > 3) {kfDevStats.over3 += 1;}
+  }
   // Smooth path: Projectile.reanchorTo folds the positional splice into
   // the decaying renderOffset - the logical state corrects instantly but
   // the mesh converges over ~150ms instead of teleporting. A hard reseat

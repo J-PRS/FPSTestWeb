@@ -312,7 +312,7 @@ function handleProjectileDestroyed(deps: NetDeps, nm: NetCtx['nm'], remoteProjec
   // miss are exactly the self-pops (wire-snap users got the point).
   if (position) {wireBlastPoint(deps, projectileId, position);}
   const remoteProjectile = remoteProjectiles.get(projectileId);
-  if (remoteProjectile?.wireDriven && position && a.srvAge !== undefined && !remoteProjectile.exploded) {
+  if (false as boolean && remoteProjectile?.wireDriven && position && a.srvAge !== undefined && !remoteProjectile.exploded) {
     // C6: the replica renders trailing history - snapping to the contact
     // now would teleport it forward by the whole interp delay. Instead
     // clamp the timeline at the death age: the shell flies its exact
@@ -871,7 +871,7 @@ export function wireProjectiles(ctx: NetCtx): void {
     const elapsed = age !== undefined && t !== undefined && serverNow !== undefined
       ? age + Math.max(0, (serverNow - t) / 1000)
       : undefined;
-    if (rp.wireDriven && age !== undefined) {
+    if (false as boolean) { // C6-interp retired to backup: replicas self-bounce now, keyframes reseat small noise
       // C6: never reseat - buffer the keyframe on the shell timeline.
       // interpWire renders exact history from these; the render target
       // trails far enough behind that this bounce is already committed

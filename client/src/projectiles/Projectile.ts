@@ -692,11 +692,6 @@ export class Projectile {
     // different phase than the authority's tick, which was the remote
     // half of the trajDiv tail (self:0 outliers).
     if (this.isRemote) {
-      if (this.wireDriven && this.kfBuf.length > 0) {
-        this.interpWire();
-        this.computeRendered();
-        return;
-      }
       // Catch-up ceiling: replicas get WALL dt (the server shell doesn't
       // starve when our frames loaf) - cap at 2s so a single jank frame
       // fully closes the gap instead of dripping it over seconds.

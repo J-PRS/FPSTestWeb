@@ -103,11 +103,13 @@ export class ProjCollide {
     // complaint). Compute the terrain contact t, then let bodies win only
     // when their contact is earlier (sweep tMax gate).
     let terrHit = false;
-    // Wire-driven shells skip terrain resolution entirely: the server's
-    // bounce keyframes ARE the terrain contact, and a client-decided
-    // reflection is the chaos this pilot removes. Solids stay client-side
-    // for the pilot - wall clips read worse than dirt clips.
-    if (!(h as { wireDriven?: boolean }).wireDriven && sweepTerrain(h, terrain)) {
+    // Wire-driven shells SELF-BOUNCE: this mirror runs the same chord
+    // surface + restitution the server does on the same 50ms cell grid,
+    // so ricochets land within millimeters of authority and keyframes
+    // only correct dynamic-environment noise (players, obstacles).
+    // Present-time rendering, zero added latency - the never-self-bounce
+    // pilot predated the keyframe safety net.
+    if (sweepTerrain(h, terrain)) {
       terrHit = true;
       const len = h.pos.distanceTo(h.prevPos) || 1e-6;
       h.tMax = Math.max(0, Math.min(1, h.hitPoint.distanceTo(h.prevPos) / len));

@@ -3,6 +3,8 @@
  *  classes surface in the Alt+Q dump from ANY game (harness or human),
  *  instead of needing dedicated probe runs to detect them. */
 
+import { kfDevStats } from '../game/net/trajProbe.js';
+
 export const shellObs = {
   /** Live-flight frames where the rendered displacement direction changed
    *  more than JERK_DEG in one frame - the visible-jerk counter. */
@@ -99,6 +101,9 @@ export class ShellJerkProbe {
 }
 
 export function shellObsLines(): string[] {
+  const kfLine = kfDevStats.n > 0
+    ? ` kfDev avg${(kfDevStats.sum / kfDevStats.n).toFixed(2)}m max${kfDevStats.max} >1m=${kfDevStats.over1} >3m=${kfDevStats.over3}/n${kfDevStats.n}`
+    : '';
   // Age decomposition of recent jerks: bind frames cluster at echo age
   // (~0.3s at real RTT); free-flight jerks scatter across the arc.
   const ages = jerkEvents.filter((e) => e.own).map((e) => e.age).sort((a, b) => a - b);
