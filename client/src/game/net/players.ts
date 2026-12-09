@@ -190,6 +190,11 @@ function handleWireHit(ctx: NetCtx, shooterId: string, targetId: string, damage:
   recordWireHitDemo(ctx, shooterId, targetId, damage);
   if (targetId === nm().getLocalPlayerId()) {wireHitSelf(ctx, shooterId, damage, health, armor, shotId); return;}
 
+  // Remote victims validate the exact-match chain too - same corpse ring,
+  // far more samples than waiting for the passive observer to be hit.
+  const scanVic = deps.world.remotePlayers.get(targetId);
+  if (scanVic) {victimProxScan(deps, shooterId, scanVic.pos, undefined, shotId);}
+
   deps.lazyHealthBarSystem().spawn(targetId, damage, health, armor);
   deps.world.remotePlayers.get(targetId)?.flinch();
   // Server-confirmed hit on a remote: flash the marker even when client
