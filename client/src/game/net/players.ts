@@ -321,10 +321,15 @@ function victimProxScan(deps: NetCtx['deps'], shooterId: string, pos: THREE.Vect
   // Decompose big readings: corpse-sourced = shell genuinely died far
   // from me (WYSIWYG break); live-sourced = no corpse in window, we
   // measured a random in-flight shell (instrument artifact, not feel).
-  if (best > 2) {
+  // Melee classifier: a hit from a shooter inside arm's reach with no
+  // shell anywhere is melee, not a replication gap - melee never spawns
+  // a projectile, so src=none is correct-by-design there.
+  const rp = deps.world.remotePlayers.get(shooterId);
+  const shooterD = rp ? rp.pos.distanceTo(pos) : -1;
+  if (best > 2 || (best === Infinity && shooterD >= 0 && shooterD > 5)) {
     const me = deps.lazyPlayer();
     const spd = me.vel ? Math.hypot(me.vel.x, me.vel.z) : -1;
-    deps.logger.warn(`victimhit-big d=${best.toFixed(1)}m src=${src} wt=${bestWt} myspd=${spd.toFixed(1)} shooter=${shooterId} shells=${shellCount}`);
+    deps.logger.warn(`victimhit-big d=${best.toFixed(1)}m src=${src} wt=${bestWt} myspd=${spd.toFixed(1)} shooter=${shooterId} shells=${shellCount} shooterD=${shooterD.toFixed(1)}`);
   }
 }
 
