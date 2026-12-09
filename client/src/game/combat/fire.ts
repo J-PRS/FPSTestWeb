@@ -31,7 +31,7 @@ import type { BlastArgs } from '../blastForce.js';
 import type { Targetable } from '../../entities/balls.js';
 import { nextShotId } from '../projectileRegistry.js';
 import { GRAVITY } from '../../../../shared/movementCore.js';
-import { ownBirthHold } from '../net/trajProbe.js';
+import { ownBirthLead } from '../net/trajProbe.js';
 
 // Shot dir scratch - rebuilt per shot, never retained
 const _flakDir = new THREE.Vector3();
@@ -140,10 +140,12 @@ function spawnProjectile(deps: CombatDeps, config: ProjectileConfig, e: FireArgs
   const { spawnDir, cfg2, bonus } = launchKinematics(deps, config, e);
   fadeChambered(deps, config.weaponType);
   const p = new Projectile(deps.lazyScene(), _spawnOrigin, spawnDir, e.playerVel, cfg2);
-  // Birth-lag hold: freeze the prediction at the muzzle for the measured
-  // click-to-authority-birth span so the echo lands with zero systematic
-  // reseat. Online only - offline the EMA never leaves 0.
-  p.holdSec = ownBirthHold.seconds;
+  // Birth-lead pre-age: echoes systematically correct shells FORWARD
+  // (alS-negative reseats in every dump - the authority's rewound birth
+  // ages server shells past the click-time prediction), so fly the
+  // prediction forward by the measured lead at spawn. Self-calibrating:
+  // the echo residual feeds ownBirthLead. Offline the EMA never leaves 0.
+  if (ownBirthLead.seconds > 0) {p.advanceBy(ownBirthLead.seconds);}
   // Birth-instant honesty: the shell logically exists since the CLICK,
   // not since the frame that processed it. Input-to-frame latency (up to
   // a full frame) is exactly the systematic replica-youth the hitvis
