@@ -578,6 +578,7 @@ export class Projectile {
    *  own path for a frame (the arrival-estimate regression class). */
   private wireTargetLast = -1;
   private wireInterpEngaged = false;
+  private wireFrameWall = 0;
 
   private interpWire(): void {
     const now = performance.now();
@@ -590,7 +591,19 @@ export class Projectile {
     const estServerAge = newest.age + (now - newest.arrivalWall) / 1000;
     let target = estServerAge - wireInterpDelaySec;
     if (this.wireDeath && target >= this.wireDeath.age) {target = this.wireDeath.age;}
-    if (target < this.wireTargetLast) {target = this.wireTargetLast;}
+    // Rate clamp: the target may never advance faster than wall-clock.
+    // The server-age estimate lurches when keyframes ride reliable-lane
+    // queue jitter (a late keyframe pair skips the estimate forward by
+    // the jitter) - clamping advancement turns every estimate error
+    // into harmless extra trail lag instead of a visible position step
+    // (the 59m interpStepPeak class). Backward motion is blocked
+    // entirely: exact history never retreats.
+    if (this.wireTargetLast >= 0) {
+      const wallDt = this.wireFrameWall > 0 ? Math.min((now - this.wireFrameWall) / 1000, 0.5) : 0.05;
+      if (target > this.wireTargetLast + wallDt) {target = this.wireTargetLast + wallDt;}
+      if (target < this.wireTargetLast) {target = this.wireTargetLast;}
+    }
+    this.wireFrameWall = now;
     this.wireTargetLast = target;
     let kf = buf[0];
     for (let i = buf.length - 1; i >= 0; i -= 1) {
