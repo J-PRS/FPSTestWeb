@@ -225,6 +225,9 @@ function bodySweep(cx: Sweep): boolean {
     const {p} = proj;
     const gs = ghostSpot(r, owner, { ownerId: proj.ownerId, pid, target, speed, birthLagMs: proj.birthLagMs, ffExtraBackMs: cx.ffExtraBackMs ?? 0 });
     const {back, drawn: ghostDrawn} = gs;
+    // strict geometry under hitMax 0 can only pay body - wake-tier rows
+    // paired with paySlack counts prove fallback conversion.
+    let payPath = 'strict';
     const gx = gs.x, gy = gs.y, gz = gs.z;
     const cap = classCapsule(target.armorClass);
     const tp = rewindPos(target, back, r.field);
@@ -333,6 +336,7 @@ function bodySweep(cx: Sweep): boolean {
           // path; big dR convicts the ghost (render-lead or ray-pick lane).
           dR: gs.rep ? Number(gs.rep.dR.toFixed(1)) : -1, drawn: ghostDrawn ? 1 : 0 });
       }
+      payPath = 'slack';
       r.room.health?.set('shot.paintedConnect', (r.room.health?.get('shot.paintedConnect') ?? 0) + 1);
       // Accept-side visibility: hits that ONLY paid via the +2 slack are
       // the wide-connect class JP watches for - log the actual geometry
@@ -359,6 +363,7 @@ function bodySweep(cx: Sweep): boolean {
     // skillshot bonus is body-contact only, like the claim path.
     if (stats.stick) { r.attach(proj, Object.assign({}, p.pos), pid); return true; }
     const cap2 = classCapsule(target.armorClass);
+    r.room.health?.set(payPath === 'strict' ? 'shot.payStrict' : 'shot.paySlack', (r.room.health?.get(payPath === 'strict' ? 'shot.payStrict' : 'shot.paySlack') ?? 0) + 1);
     r.detonate(proj, Object.assign({}, p.pos), pid, undefined, directVerdict(r, gs.drawn && gs.direct, pd, cap2.radius + stats.bodyRadius));
     return true;
   }
