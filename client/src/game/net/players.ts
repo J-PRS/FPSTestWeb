@@ -305,6 +305,14 @@ let lastKbAt = -Infinity;
 let lastRespawnAt = -Infinity;
 
 function victimProxScan(deps: NetCtx['deps'], shooterId: string, pos: THREE.Vector3, localId?: string): void {
+  const scan = scanNearestShell(deps, shooterId, pos);
+  noteVictimHitProx(scan.best === Infinity ? -1 : scan.best, shooterId, scan.bestWt);
+  maybeWarnVictimHit(deps, shooterId, pos, scan, localId);
+}
+
+interface ShellScan { best: number; bestWt: number | undefined; src: string; shellCount: number }
+
+function scanNearestShell(deps: NetCtx['deps'], shooterId: string, pos: THREE.Vector3): ShellScan {
   let best = Infinity;
   let bestWt: number | undefined;
   let shellCount = 0;
@@ -321,15 +329,21 @@ function victimProxScan(deps: NetCtx['deps'], shooterId: string, pos: THREE.Vect
   const corpse = nearestShellCorpse(shooterId, pos.x, pos.y, pos.z);
   let src = 'live';
   if (corpse && corpse.d < best) {best = corpse.d; bestWt = corpse.wt; src = 'corpse';}
-  if (best === Infinity) {
-    // Attribution before alarm: environment damage (falls, hazards) never
-    // has a shell; self-splash lives in the own-registry this scan can't
-    // see. Both are correct-by-design, not replication gaps.
-    src = shooterId === 'environment' ? 'env'
-      : (localId !== undefined && shooterId === localId) ? 'self'
-      : 'none';
-  }
-  noteVictimHitProx(best === Infinity ? -1 : best, shooterId, bestWt);
+  return { best, bestWt, src, shellCount };
+}
+
+function attributeShellSrc(shooterId: string, localId: string | undefined): string {
+  // Attribution before alarm: environment damage (falls, hazards) never
+  // has a shell; self-splash lives in the own-registry this scan can't
+  // see. Both are correct-by-design, not replication gaps.
+  if (shooterId === 'environment') {return 'env';}
+  if (localId !== undefined && shooterId === localId) {return 'self';}
+  return 'none';
+}
+
+function maybeWarnVictimHit(deps: NetCtx['deps'], shooterId: string, pos: THREE.Vector3, scan: ShellScan, localId?: string): void {
+  let { best, bestWt, src } = scan;
+  if (best === Infinity) {src = attributeShellSrc(shooterId, localId);}
   // Decompose big readings: corpse-sourced = shell genuinely died far
   // from me (WYSIWYG break); live-sourced = no corpse in window, we
   // measured a random in-flight shell (instrument artifact, not feel).
@@ -338,24 +352,20 @@ function victimProxScan(deps: NetCtx['deps'], shooterId: string, pos: THREE.Vect
   // a projectile, so src=none is correct-by-design there.
   const rp = deps.world.remotePlayers.get(shooterId);
   const shooterD = rp ? rp.pos.distanceTo(pos) : -1;
-  const me2 = deps.lazyPlayer();
-  const spd2 = me2.vel ? Math.hypot(me2.vel.x, me2.vel.z) : 0;
+  const me = deps.lazyPlayer();
+  const spd = me.vel ? Math.hypot(me.vel.x, me.vel.z) : 0;
   // A splash hit at the blast envelope edge reads d = aoeRadius by design -
   // the shell died at blast center, the victim stands at the rim. Only a
   // corpse reading beyond radius + rewind budget + margin is a true break.
   const aoe = bestWt !== undefined ? (getWeaponStats(bestWt)?.aoeRadius ?? 0) : 0;
-  const rewind = spd2 * 0.35;
-  const thresh = Math.max(2, aoe + rewind + 2);
-  if ((best > thresh && src === 'corpse') || (best === Infinity && shooterD >= 0 && shooterD > 5)) {
-    const me = deps.lazyPlayer();
-    const spd = me.vel ? Math.hypot(me.vel.x, me.vel.z) : -1;
-    // A knockback edge in the last 400ms flung the body before the scan -
-    // blast shoves move corpses 10-30m, so those readings are artifact.
-    // Same for a recent respawn: pos is the new spawn, not the hit site.
-    const kbMs = Math.round(performance.now() - lastKbAt);
-    const rsMs = Math.round(performance.now() - lastRespawnAt);
-    deps.logger.warn(`victimhit-big d=${best.toFixed(1)}m src=${src} wt=${bestWt} myspd=${spd.toFixed(1)} shooter=${shooterId} shells=${shellCount} shooterD=${shooterD.toFixed(1)} kb=${kbMs}ms rs=${rsMs}ms`);
-  }
+  const thresh = Math.max(2, aoe + spd * 0.35 + 2);
+  if (!(best > thresh && src === 'corpse') && !(best === Infinity && shooterD >= 0 && shooterD > 5)) {return;}
+  // A knockback edge in the last 400ms flung the body before the scan -
+  // blast shoves move corpses 10-30m, so those readings are artifact.
+  // Same for a recent respawn: pos is the new spawn, not the hit site.
+  const kbMs = Math.round(performance.now() - lastKbAt);
+  const rsMs = Math.round(performance.now() - lastRespawnAt);
+  deps.logger.warn(`victimhit-big d=${best.toFixed(1)}m src=${src} wt=${bestWt} myspd=${spd.toFixed(1)} shooter=${shooterId} shells=${scan.shellCount} shooterD=${shooterD.toFixed(1)} kb=${kbMs}ms rs=${rsMs}ms`);
 }
 
 /** playerHit on the LOCAL seat - corpse-revive, shield soak, hurt feedback. */
