@@ -534,7 +534,10 @@ function wireKnockback(ctx: NetCtx, position: { x: number; y: number; z: number 
   const now = performance.now();
   const kbHorizon = kbEchoHorizon(networkManager.serverPingMs ?? networkManager.getPing(), networkManager.msSinceLiveRx());
   sweepKbStamps(deps, stamps, now, kbHorizon);
-  const i = matchKbStamp(stamps, position, force, now, kbHorizon);
+  // Yanks never pair with a blast stamp - the rope pull is not a blast,
+  // so letting it consume a pending stamp orphans the real blast echo
+  // into a double-shove + a false kb-echo expiry.
+  const i = yank ? -1 : matchKbStamp(stamps, position, force, now, kbHorizon);
   if (i !== -1) { consumeKbStamp(deps, stamps, i, position, force, { pull, yank }); return; }
   applyUnpredictedKb(ctx, position, force, now, pull, yank);
 }
