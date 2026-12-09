@@ -358,6 +358,21 @@ export function noteVictimDeath(victim: string): void {
 }
 export function noteVictimRespawn(victim: string): void { victimDiedAt.delete(victim); }
 
+// Cone-divergence voids: bloomBindResync proves at echo bind when the
+// server's drawn dir disagrees with the predicted cone - every paint
+// stamped under the predicted cone was geometrically false (the victim
+// was never under the server cone), so the echo can never prove a
+// registration miss. Void, don't count: unpaid must mean the server
+// refused a TRUE paint.
+const coneDivergedShots = new Map<string, number>();
+export function noteConeDivergence(shotId: string): void {
+  coneDivergedShots.set(shotId, performance.now());
+  if (coneDivergedShots.size > 64) {
+    const now = performance.now();
+    for (const [k, t] of coneDivergedShots) {if (now - t > 15_000) {coneDivergedShots.delete(k);}}
+  }
+}
+
 // Soak-visible counters - the pilot harness reads these to tell
 // "intent never ran" from "destroy never arrived" without a packet dump.
 export const parityProbes: {
@@ -510,6 +525,7 @@ export function voidPendingEchoes(): void {
   if (n > 0) {parityProbes.echoesVoided = (parityProbes.echoesVoided ?? 0) + n;}
   dmgEchoes.length = 0;
   expiredShots.clear();
+  coneDivergedShots.clear();
   shellFates.clear();
   preConfirmed.clear();
 }
@@ -646,6 +662,12 @@ function unjudgeableEcho(e: DmgEcho): boolean {
   // echo can never prove a miss: unjudgeable, not a complaint.
   const died = victimDiedAt.get(e.victim);
   if (died !== undefined && died >= e.t - 500) {
+    parityProbes.echoesVoided = (parityProbes.echoesVoided ?? 0) + 1;
+    return true;
+  }
+  // Echo-proven cone divergence: the paint was made under a cone the
+  // server's echo contradicts - false geometry, not a refused truth.
+  if (e.shotId && coneDivergedShots.has(e.shotId)) {
     parityProbes.echoesVoided = (parityProbes.echoesVoided ?? 0) + 1;
     return true;
   }

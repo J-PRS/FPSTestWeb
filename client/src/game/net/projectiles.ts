@@ -11,7 +11,7 @@ import { solveBloomSeq, bloomSyncStats } from '../combat/bloomSync.js';
 import { Explosion } from '../../effects/explosion.js';
 import { swingSwipe } from '../../effects/swingTrails.js';
 import { MELEE_RANGE, EXPLOSION_VFX_RADIUS, LG_RANGE, LG_BOUNCE_RANGE, GRAVITY } from '../../core/config.js';
-import { noteBindSplice, noteEchoYouth, noteShellCorpse, noteShellFate, parityProbes, projWireAt } from '../parity.js';
+import { noteBindSplice, noteConeDivergence, noteEchoYouth, noteShellCorpse, noteShellFate, parityProbes, projWireAt } from '../parity.js';
 import { birthLeadBias, smoothEchoTransit, snapToContact, localTrajProbe, noteTrajOutcome, keyframeReseat, noteOwnBirthReseat } from './trajProbe.js';
 import { histAt } from '../combat/fire.js';
 import { kineticHitFx } from '../combat/impact.js';
@@ -570,6 +570,10 @@ function bloomBindResync(deps: NetDeps, nm: NetCtx['nm'], lp: Projectile, a: Cre
   // adopted. 0.9998 (1.15deg) clears noise with margin; wrong-seed draws
   // at bloom radii still land far outside it.
   if (cosd > 0.9998) {return;}
+  // Divergence proven: paints this shell stamped under the predicted
+  // cone are geometrically false - mark the shot so their echoes void
+  // instead of counting as unpaid.
+  if (lp.shotId) {noteConeDivergence(lp.shotId);}
   bloomSyncStats.probes += 1;
   const solved = solveBloomSeq({
     playerId: nm().getLocalPlayerId(),
