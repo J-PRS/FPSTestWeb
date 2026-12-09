@@ -449,6 +449,15 @@ export class TrailDriver {
 
   tick(dt: number): void {
     if (dt <= 0) {return;} // paused fx clock - pos is frozen, don't misread a seek as travel
+    // Self-eject when every managed ribbon is a dead slot and there are no
+    // emitters left to drive: an owner that abandons its driver (resync
+    // mass-drop, un-disposed recreate) otherwise ticks forever, pushing
+    // into reaped slots - the sentry zombiePushes flood (800+/sec live).
+    if (this.emitters.length === 0 && this.ribbons.length > 0
+        && this.ribbons.every((r) => !(r as { slotAlive?: () => boolean }).slotAlive?.())) {
+      this.release();
+      return;
+    }
     const { pos, vel } = this.host;
     // First tick: the host may already have been advanced since the
     // emitters' previousWorldPos was synced (remote spawn's latency
