@@ -1,6 +1,7 @@
 import type * as THREE from 'three';
 import type { Terrain } from '../world/terrain.js';
 import { sweepPlayer, sweepTerrain } from './sweep.js';
+import { sweepBounceTerrain } from './projCollide.js';
 import type { Projectile } from './Projectile.js';
 
   // Planted shell: hold full size for the embed window, then shrink away.
@@ -32,7 +33,7 @@ function contactFused(h: Projectile): boolean {
 /** Every terrain-contact gate: bounce budget, armed fuse, contact-fused,
  *  stick, embed. Returns true when the shell exploded this frame. */
 function hitTerrain(h: Projectile, terrain: Terrain): boolean {
-    if (h.canBounce && sweepTerrain(h, terrain) && !h.collide.bounceOffTerrain(terrain)) {
+    if (h.canBounce && sweepBounceTerrain(h, terrain) && !h.collide.bounceOffTerrain(terrain)) {
       h.popClass = 'bounce';
       h.explode(); // bounce budget/graze exhausted - die like a local shard
       return true;

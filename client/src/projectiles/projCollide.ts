@@ -7,6 +7,9 @@ import type { ProjectileConfig } from './types.js';
 import * as sfx from '../core/sfx.js';
 import { sweepTerrain, sweepBall, sweepPlayer, sweepObstacle, type SweepHost } from './sweep.js';
 import { segSolidHit, type ColliderIndex } from '../../../shared/solidWorld.js';
+import { segFieldHit, bounceOffField } from '../../../shared/projSim.js';
+import { hmNormal } from '../../../shared/heightfield.js';
+import { getHeightfield } from '../world/heightmap.js';
 import type { StructureCollider } from '../../../shared/ballSim.js';
 import type { SweepObstacle } from './Projectile.js';
 import { noteGhostClaim, paintCensus } from '../game/ghostClaim.js';
@@ -39,6 +42,27 @@ export const sweepCensus = {
   },
 };
 (window as unknown as { __sweepCensus: () => string }).__sweepCensus = (): string => sweepCensus.dump();
+
+const _shN = { x: 0, y: 1, z: 0 };
+
+/** Mirror-exact terrain contact for bounce shells: the server's own
+ *  segFieldHit center-crossing sweep over the shared heightfield, NOT the
+ *  radius-offset visual sweep - a replica that detects contact even one
+ *  body-radius early bounces meters off authority and eats a correction.
+ *  Falls back to the visual sweep while the heightfield is still loading. */
+export function sweepBounceTerrain(h: SweepHost, terrain: Terrain): boolean {
+  const field = getHeightfield();
+  if (!field) {return sweepTerrain(h, terrain);}
+  const hit = segFieldHit(
+    { x: h.prevPos.x, y: h.prevPos.y, z: h.prevPos.z },
+    { x: h.pos.x, y: h.pos.y, z: h.pos.z },
+    field,
+  );
+  if (!hit) {return false;}
+  h.hitPoint.set(hit.x, hit.y, hit.z);
+  h.hitPointValid = true;
+  return true;
+}
 
 export interface CollideHost extends SweepHost {
   pos: THREE.Vector3;
@@ -109,7 +133,7 @@ export class ProjCollide {
     // only correct dynamic-environment noise (players, obstacles).
     // Present-time rendering, zero added latency - the never-self-bounce
     // pilot predated the keyframe safety net.
-    if (sweepTerrain(h, terrain)) {
+    if (h.canBounce ? sweepBounceTerrain(h, terrain) : sweepTerrain(h, terrain)) {
       terrHit = true;
       const len = h.pos.distanceTo(h.prevPos) || 1e-6;
       h.tMax = Math.max(0, Math.min(1, h.hitPoint.distanceTo(h.prevPos) / len));
@@ -211,62 +235,45 @@ export class ProjCollide {
       h.clampFuse(h.config.lodgeBounce);
       return true;
     }
-    const e = 0.5;
-    // Sample the normal at the SEGMENT-END pos (where the server's
-    // bounceOffField reads hmNormal(p.pos)), not at the mid-segment
-    // contact - on curved ground these normals differ, and a bounced
-    // arc diverges from authority every skip after it.
-    const {x} = h.pos, {z} = h.pos;
-    _tNormal.set(
-      -(terrain.getHeight(x + e, z) - terrain.getHeight(x - e, z)) / (2 * e),
-      1,
-      -(terrain.getHeight(x, z + e) - terrain.getHeight(x, z - e)) / (2 * e)
-    ).normalize();
-
-    const vn = h.vel.dot(_tNormal);
-    // Server depenetration (bounceOffField): keep the segment-end x/z,
-    // snap y to field+radius - a hitPoint+normal-offset reposition made
-    // every post-bounce arc start from a different point than authority.
-    const depenetrate = h.config.bodyRadius + 0.05;
-    // Grazing/resting contact: armed shells detonate; unarmed (mortar
-    // pre-arm) shells bleed off the normal component and slide until the
-    // fuse arms them - the T2 mortar bounces off dirt before it can pop.
-    if (vn >= -2) {return this.grazeSlide(terrain, vn, depenetrate);}
-    h.vel.addScaledVector(_tNormal, -(1 + (h.config.bounceRestitution ?? 0.5)) * vn);
+    // Shared numeric core: the server's exact arithmetic via the same
+    // functions projContact runs - center-crossing detection, CPU_STEP
+    // finite-difference normal, x/z-only friction, radius depenetration.
+    // Whatever this mirror does IS what authority did, so keyframes only
+    // correct dynamic-environment noise (players, obstacles), never the
+    // terrain ricochet itself.
+    const field = getHeightfield();
+    if (!field) {return false;} // heightfield still loading - treat as impact, mirrors nothing yet
+    hmNormal(field, h.pos.x, h.pos.z, _shN);
+    const vn = h.vel.x * _shN.x + h.vel.y * _shN.y + h.vel.z * _shN.z;
+    const graze = vn >= -2;
+    const simPos = { x: h.pos.x, y: h.pos.y, z: h.pos.z };
+    const simVel = { x: h.vel.x, y: h.vel.y, z: h.vel.z };
+    bounceOffField(
+      { pos: simPos, vel: simVel } as never,
+      field,
+      h.config.bodyRadius,
+      h.config.bounceRestitution,
+      h.config.bounceFriction,
+    );
     if (h.config.firstBounceVelScale !== undefined && h.bouncesTaken === 1) {
-      h.vel.multiplyScalar(h.config.firstBounceVelScale);
+      simVel.x *= h.config.firstBounceVelScale;
+      simVel.y *= h.config.firstBounceVelScale;
+      simVel.z *= h.config.firstBounceVelScale;
     }
-    const fr = h.config.bounceFriction ?? 0.7;
-    h.vel.x *= fr;
-    h.vel.z *= fr;
-    // Sit just above the surface so the next sweep doesn't immediately retrigger
-    h.pos.y = terrain.getHeight(h.pos.x, h.pos.z) + depenetrate;
+    h.pos.set(simPos.x, simPos.y, simPos.z);
+    h.vel.set(simVel.x, simVel.y, simVel.z);
     h.prevPos.copy(h.pos);
     if (h.config.bounceSfx) {
-      // Harder hits ping louder; weak grazes stay quiet - sells mass.
-      const gain = Math.min(1, -vn / 40);
-      sfx.at(h.pos, `ricochet${1 + Math.floor(Math.random() * 3)}`, gain, 1, h.vel);
+      if (graze) {
+        sfx.at(h.pos, h.config.bounceSfx, 0.5, 1.4, h.vel);
+      } else {
+        // Harder hits ping louder; weak grazes stay quiet - sells mass.
+        const gain = Math.min(1, -vn / 40);
+        sfx.at(h.pos, `ricochet${1 + Math.floor(Math.random() * 3)}`, gain, 1, h.vel);
+      }
     }
     if (h.config.fuseAfterBounce !== undefined) {h.clampFuse(h.config.fuseAfterBounce);}
-    h.onDemoBounce?.(h.pos, h.vel, _tNormal);
-    return true;
-  }
-
-  /** Grazing/resting contact: armed shells detonate (false - treat as
-   *  impact); unarmed (mortar pre-arm) shells bleed off the normal
-   *  component and slide until the fuse arms them - the T2 mortar
-   *  bounces off dirt before it can pop. */
-  private grazeSlide(terrain: Terrain, vn: number, depenetrate: number): boolean {
-    const {h} = this;
-    if (h.armed) {return false;}
-    h.vel.addScaledVector(_tNormal, -vn);
-    if (h.config.firstBounceVelScale !== undefined && h.bouncesTaken === 1) {
-      h.vel.multiplyScalar(h.config.firstBounceVelScale);
-    }
-    h.pos.y = terrain.getHeight(h.pos.x, h.pos.z) + depenetrate;
-    h.prevPos.copy(h.pos);
-    if (h.config.bounceSfx) {sfx.at(h.pos, h.config.bounceSfx, 0.5, 1.4, h.vel);}
-    if (h.config.fuseAfterBounce !== undefined) {h.clampFuse(h.config.fuseAfterBounce);}
+    _tNormal.set(_shN.x, _shN.y, _shN.z);
     h.onDemoBounce?.(h.pos, h.vel, _tNormal);
     return true;
   }

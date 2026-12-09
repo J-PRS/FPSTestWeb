@@ -871,7 +871,7 @@ export function wireProjectiles(ctx: NetCtx): void {
     const elapsed = age !== undefined && t !== undefined && serverNow !== undefined
       ? age + Math.max(0, (serverNow - t) / 1000)
       : undefined;
-    if (false as boolean) { // C6-interp retired to backup: replicas self-bounce now, keyframes reseat small noise
+    if ((false as boolean) && age !== undefined) { // C6-interp retired to backup: replicas self-bounce now, keyframes reseat small noise
       // C6: never reseat - buffer the keyframe on the shell timeline.
       // interpWire renders exact history from these; the render target
       // trails far enough behind that this bounce is already committed
