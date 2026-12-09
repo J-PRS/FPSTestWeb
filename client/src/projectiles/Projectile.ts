@@ -58,7 +58,11 @@ const DEATH_FADE_S = 0.12;
  *  transit plus jitter margin - updated from the measured ping in the
  *  net layer, floored so localhost still interpolates (a zero delay
  *  re-exposes the extrapolation window). */
-export let wireInterpDelaySec = 0.2;
+// 0.35 > 2x the 0.15s bounce-weapon keyframe cadence: the render target
+// then always sits inside a CLOSED keyframe pair, never at the hard wall -
+// at 0.2 the target rode the wall constantly, freezing until each keyframe
+// arrival then stepping (the abysmal jerky-trail class JP saw live).
+export let wireInterpDelaySec = 0.35;
 export function setWireInterpDelay(sec: number): void {
   wireInterpDelaySec = Math.min(0.5, Math.max(0.08, sec));
 }
