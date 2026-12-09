@@ -26,20 +26,12 @@ import { EmberWake } from './wakeEmbers.js';
 import { waterDomeDrag, type WaterDome } from '../../../shared/deployItems.js';
 import { ballGhostPos } from './sweep.js';
 import { ProjStuck } from './projStuck.js';
+import { drawRope, ROPE_REEL_S } from './projRope.js';
 import { getShadows } from '../entities/swarms.js';
 import { debugOverlaysOn } from '../ui/hud/indicators.js';
 const BEAM_WT = new Set([12, 26, 30, 38]); // Lightning/Repair/HealBeam/Shocklance - intent beams, not shells
 
 const _rayDir = new THREE.Vector3();
-// Rope dart: shared geo/mat + scratch - one taut rod per live dart, so a
-// per-dart allocation would be churn for a 5-vert cylinder.
-// Visual only: once attached the rope may shorten but never stretch; a longer
-// span detaches the thrower end and reels it back toward the anchor.
-const ROPE_REEL_S = 0.2;
-const _ropeGeo = new THREE.CylinderGeometry(0.05, 0.05, 1, 5, 1, false);
-const _ropeMat = new THREE.MeshBasicMaterial({ color: 0x1A_14_0C });
-const _ropeV = new THREE.Vector3();
-const _ropeUp = new THREE.Vector3(0, 1, 0);
 
 /** Backstop fuse - see the age check in updateAlive. */
 const ABSOLUTE_TTL_S = 10;
@@ -345,7 +337,7 @@ export class Projectile {
   private trail: QuarksTrail;
   // Rope dart: a unit cylinder stretched thrower→dart every frame -
   // taut by construction; sag would be a lie.
-  private ropeMesh: THREE.Mesh | null = null;
+  ropeMesh: THREE.Mesh | null = null; // public for projRope host extraction
   // F1 debug: hitbox (config.radius, red) + wake proxy (hitRadius, orange -
   // grows with age, rescaled every updateMesh). Scene-level, not mesh
   // children - the shell mesh is instanced and can't carry them.
@@ -1054,16 +1046,16 @@ export class Projectile {
   /** Remaining reel window - the rope stays drawn through the pull. */
   ropeT = 0;
   /** Attached rope's shrink-only visual length (-1 = not yet measured). */
-  private ropeLen = -1;
+  public ropeLen = -1;
   /** Connect hold: the line stays attached to its anchor for the yank window. */
-  private ropeHold = false;
+  public ropeHold = false;
   /** Finish reel: the free end walks from ropeFree back to the thrower. */
-  private ropeRecall = false;
-  private readonly ropeFree = new THREE.Vector3();
-  private readonly ropeReelFrom = new THREE.Vector3();
-  private readonly ropeFromPos = new THREE.Vector3();
-  private ropeMax = 0;
-  private ropeReelT = 0;
+  public ropeRecall = false;
+  public readonly ropeFree = new THREE.Vector3();
+  public readonly ropeReelFrom = new THREE.Vector3();
+  public readonly ropeFromPos = new THREE.Vector3();
+  public ropeMax = 0;
+  public ropeReelT = 0;
   /** True while the rope should draw: live flight OR inside the reel. */
   get ropeActive(): boolean { return !this.exploded || this.ropeHold || this.ropeRecall; }
 
@@ -1071,58 +1063,7 @@ export class Projectile {
    *  (local player for own darts, replica pos for remote throws). The
    *  line is drawn taut - slack in flight would read as a disconnect. */
   setRope(from: THREE.Vector3, camPos?: THREE.Vector3): void {
-    if (!this.ropeMesh) {
-      this.ropeMesh = new THREE.Mesh(_ropeGeo, _ropeMat);
-      this.scene.add(this.ropeMesh);
-    }
-    this.ropeFromPos.copy(from);
-    let a: THREE.Vector3 = from;
-    let b: THREE.Vector3 = this.rendered;
-    if (this.ropeRecall) {
-      b = this.ropeFree;
-    } else if (this.ropeHold) {
-      a = this.ropeTo!;
-      b = from;
-      _ropeV.subVectors(from, a);
-      const len = _ropeV.length();
-      this.ropeMax = Math.max(this.ropeMax, len);
-      if (this.ropeLen < 0 || len <= this.ropeLen + 0.02) {this.ropeLen = len;}
-      else {
-        // Span grew past the taut length (the reeled body overshot the
-        // anchor): the line lets go and reels back from the anchor -
-        // extending the free end to ropeMax here whipped the tip outward.
-        this.startRecall();
-        a = from; b = this.ropeFree;
-      }
-    }
-    _ropeV.subVectors(b, a);
-    const len = _ropeV.length();
-    if (len < 0.01) { this.ropeMesh.visible = false; return; }
-    this.ropeMesh.visible = true;
-    _ropeV.divideScalar(len);
-    // The own-rope start sits ~0.7m under the eye - inside that radius the
-    // cylinder's near end is centimeters off the camera and its clipped
-    // cross-section fills the screen as a black wedge down the axis.
-    // Trim the visual start forward; ropeLen tautness math above keeps
-    // the untrimmed endpoints.
-    let startOff = 0;
-    if (camPos && camPos.distanceTo(a) < 1.5) {
-      // Fixed trim, not a distance solve: the rope points away from the
-      // eye in the wedge case, so walking the start down the line is what
-      // actually clears the near zone. 1.5m of a 20m+ rope is invisible.
-      // CONSTANT, never length-proportional: len*0.5 let the visible
-      // origin chase the dart up the line as the rope paid out (and slide
-      // back during the reel) - the start must sit at a fixed offset from
-      // the thrower or the rope reads as detached. A rope shorter than
-      // the trim is inside the thrower's own body space: hide it, it
-      // snaps taut when the dart clears the near zone.
-      if (len <= 1.5) { this.ropeMesh.visible = false; return; }
-      startOff = 1.5;
-    }
-    const visLen = len - startOff;
-    this.ropeMesh.position.copy(a).addScaledVector(_ropeV, startOff + visLen * 0.5);
-    this.ropeMesh.quaternion.setFromUnitVectors(_ropeUp, _ropeV);
-    this.ropeMesh.scale.set(1, visLen, 1);
+    drawRope(this, from, camPos);
   }
 
   hideRope(): void { if (this.ropeMesh) {this.ropeMesh.visible = false;} }
@@ -1162,7 +1103,7 @@ export class Projectile {
     }
   }
 
-  private startRecall(): void {
+  startRecall(): void {
     this.ropeHold = false; this.ropeRecall = true; this.ropeReelT = 0;
     this.ropeReelFrom.copy(this.ropeTo ?? this.pos);
     this.ropeFree.copy(this.ropeReelFrom);

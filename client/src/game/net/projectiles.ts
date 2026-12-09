@@ -5,16 +5,15 @@ import * as THREE from 'three';
 import * as sfx from '../../core/sfx.js';
 import { Projectile } from '../../projectiles/Projectile.js';
 import { BOLT_CONFIG, getProjectileConfig } from '../../projectiles/index.js';
-import { WeaponType, getWeaponStats, LANCE_RANGE, BELT_MAX, jitter01, coneDir } from '../../../../shared/weapons.js';
+import { WeaponType, BELT_MAX, jitter01, coneDir } from '../../../../shared/weapons.js';
 import { idSeed } from '../../../../shared/weaponTable.js';
 import { solveBloomSeq, bloomSyncStats } from '../combat/bloomSync.js';
-import { Explosion } from '../../effects/explosion.js';
-import { swingSwipe } from '../../effects/swingTrails.js';
-import { MELEE_RANGE, EXPLOSION_VFX_RADIUS, LG_RANGE, LG_BOUNCE_RANGE, GRAVITY } from '../../core/config.js';
+import { GRAVITY } from '../../core/config.js';
 import { noteBindSplice, noteConeDivergence, noteEchoYouth, noteShellCorpse, noteShellFate, parityProbes, projWireAt } from '../parity.js';
 import { birthLeadBias, smoothEchoTransit, snapToContact, localTrajProbe, noteTrajOutcome, keyframeReseat, noteOwnBirthReseat } from './trajProbe.js';
 import { histAt } from '../combat/fire.js';
-import { kineticHitFx } from '../combat/impact.js';
+import { paintLgBeam, paintLanceBolt, meleeFlash, ghostBodyBlast } from './wirePaint.js';
+import { bufferC6Keyframe, snapKeyframeUnsynced, countOrphanKeyframe, noteShellId } from './wireKeyframes.js';
 import type { NetCtx } from './ctx.js';
 import type { NetDeps } from '../netHandlers.js';
 
@@ -41,14 +40,6 @@ const pendingClipMeta = new Map<string, PendingClipMeta>();
 // distant shells never replicate here, yet their keyframes broadcast to
 // everyone - that traffic is structural noise. Only keyframes for shells
 // this client actually replicated count as a real ordering signal.
-const seenShellIds = new Set<string>();
-const seenShellRing: string[] = [];
-function noteShellId(id: string): void {
-  if (seenShellIds.has(id)) {return;}
-  seenShellIds.add(id);
-  seenShellRing.push(id);
-  if (seenShellRing.length > 600) {seenShellIds.delete(seenShellRing.shift()!);}
-}
 
 /** Victim-riding glue correction: the server's sticky is terminal and
  *  its victim keeps moving, so a replica that glued at its own stale-
@@ -114,81 +105,9 @@ function noteWeapon(id: string, weaponType: number | undefined): void {
   lastWeaponByPlayer.set(id, rec);
 }
 
-const _bP = new THREE.Vector3(); // lightning bounce-march scratch
-const _lgStart = new THREE.Vector3();
 const _sweepGhost = new THREE.Vector3(); // remote-shell local-victim rewind pos
 
-// Lightning terrain bounce, observer side: ground stop → arc to the
-// nearest remote player within LG_BOUNCE_RANGE of the contact (any
-// angle), else the observed bolt terminates at the contact like the
-// shooter's does. Cosmetic - the server's pick is the truth.
-// Beam start is the shooter's rendered muzzle when it's sane (the wire
-// origin is the server eye position; a beam issuing from the chest reads
-// detached in third person). The contact march stays on the aim line -
-// only the drawn start moves.
-function paintLgBeam(deps: NetCtx['deps'], ownerId: string, origin: THREE.Vector3, dir: THREE.Vector3): void {
-  const shooter = deps.world.remotePlayers.get(ownerId);
-  const start = shooter?.model?.muzzleWorld(_lgStart)
-    && _lgStart.distanceToSquared(origin) < 4 ? _lgStart : origin;
-  const terr = deps.lazyTerrain();
-  for (let d = 1.5; d <= LG_RANGE; d += 1.5) {
-    _bP.copy(origin).addScaledVector(dir, d);
-    if (_bP.y < terr.getHeight(_bP.x, _bP.z)) {
-      deps.lazyEffects().spawnBeam(start, _bP, 0x8F_DC_FF);
-      let bestD2 = LG_BOUNCE_RANGE * LG_BOUNCE_RANGE;
-      let hit: THREE.Vector3 | null = null;
-      for (const rp of deps.world.remotePlayers.values()) {
-        if (rp.isDead) {continue;}
-        const d2 = _bP.distanceToSquared(rp.pos) - 0.5; // capsule slack
-        if (d2 < bestD2) { bestD2 = d2; hit = rp.pos; }
-      }
-      if (hit) {deps.lazyEffects().spawnBeam(_bP, hit, 0x8F_DC_FF);}
-      return;
-    }
-  }
-  deps.lazyEffects().spawnBeam(start, origin.clone().addScaledVector(dir, LG_RANGE), 0x8F_DC_FF);
-}
 
-// Shocklance zap, observer side: three colored rods fanning the honest
-// stop (terrain march like the shooter's own trace) + the layered arc
-// burst only when it lands - same "air shots stay invisible" rule.
-const LANCE_STRAND_COLORS = [0xA0_50_FF, 0x40_70_FF, 0xFF_C0_50] as const;
-const _lanceUp = new THREE.Vector3();
-const _lanceSide = new THREE.Vector3();
-const _lanceTip = new THREE.Vector3();
-function paintLanceBolt(deps: NetCtx['deps'], origin: THREE.Vector3, dir: THREE.Vector3): void {
-  const terr = deps.lazyTerrain();
-  let d = LANCE_RANGE;
-  for (let m = 1.5; m <= LANCE_RANGE; m += 1.5) {
-    _bP.copy(origin).addScaledVector(dir, m);
-    if (_bP.y < terr.getHeight(_bP.x, _bP.z)) { d = m; break; }
-  }
-  _bP.copy(origin).addScaledVector(dir, d);
-  // Fan the strand tips around the contact - same storm read as the
-  // shooter's triple-beam, at rod-Flash cost.
-  _lanceUp.set(0, 1, 0);
-  if (Math.abs(dir.y) > 0.7) {_lanceUp.set(1, 0, 0);}
-  _lanceSide.crossVectors(dir, _lanceUp).normalize();
-  _lanceUp.crossVectors(_lanceSide, dir).normalize();
-  for (let i = 0; i < LANCE_STRAND_COLORS.length; i += 1) {
-    const fan = i - 1; // -1, 0, +1
-    // On a whiff each strand bleeds out at a different depth (0.62/0.78/
-    // 0.94 of the stop) - ragged along the SAME tight line: the stagger
-    // sells dissipation without the fan reading as a scattergun.
-    const reach = d < LANCE_RANGE ? d : d * (0.62 + i * 0.16);
-    _lanceTip.copy(origin).addScaledVector(dir, reach)
-      .addScaledVector(_lanceSide, fan * 0.4)
-      .addScaledVector(_lanceUp, fan * 0.18);
-    deps.lazyEffects().spawnBeam(origin, _lanceTip, LANCE_STRAND_COLORS[i]!);
-  }
-  deps.world.explosions.push(new Explosion(
-    // Landed: center on the true contact. Whiff: pop at the farthest
-    // strand's end - the charge's last reach before it crackles out.
-    deps.lazyScene(), d < LANCE_RANGE ? _bP : _lanceTip, true, 0, terr,
-    (d < LANCE_RANGE ? 5.5 : 2.4) / EXPLOSION_VFX_RADIUS,
-    d < LANCE_RANGE ? 0xB0_60_FF : 0x90_50_FF, 'arc',
-  ));
-}
 
 type Pos3 = { x: number; y: number; z: number };
 
@@ -204,24 +123,6 @@ function wireBlastPoint(deps: NetDeps, projectileId: string, position: Pos3): vo
   }
 }
 
-/** ghostBodyPop repaint - identical for remote replicas and MY shell:
- *  a body-hit shell suppressed its predicted blast, so the wire owns
- *  the real detonation and paints it at the stamped contact point. */
-function ghostBodyBlast(deps: NetDeps, p: Projectile, position: Pos3): void {
-  const at = new THREE.Vector3(position.x, position.y, position.z);
-  if (p.config.noExplosion) {
-    // noExplosion shells never painted a dome to suppress - the wire
-    // point owes the same kinetic pop their contact path draws.
-    kineticHitFx(deps, p, at);
-    return;
-  }
-  deps.world.explosions.push(new Explosion(
-    deps.lazyScene(), at, true, p.age, deps.lazyTerrain(),
-    p.explosionRadius / EXPLOSION_VFX_RADIUS, p.config.damageColor, p.config.vfx));
-  // blastFx records every other blast here - without it the wire
-  // knockback echo finds no blast and warns + paints a phantom boom.
-  deps.explosionTracker.addExplosion(at, p.force, p.shooterId ?? deps.lazyNetworkManager().getLocalPlayerId());
-}
 
 /** The owned-shell half of a destroy: registry lookup on id-or-shotId,
  *  traj divergence, clip stash, explode, ghost repaint, unlink. */
@@ -254,18 +155,6 @@ function localDestroyed(deps: NetDeps, nm: NetCtx['nm'], a: DestroyArgs): void {
   if (localProjectile.fanSlot) {registry.byFanSlot.delete(localProjectile.fanSlot);}
 }
 
-// Melee swings carry a fake velocity (it's a swing marker, not a shell)
-// - painting the generic projectile would fly a rocket out of a fist.
-function meleeFlash(deps: NetDeps, origin: THREE.Vector3, dirV: THREE.Vector3): void {
-  const hit = origin.clone().addScaledVector(dirV.normalize(), MELEE_RANGE * 0.7);
-  deps.world.explosions.push(new Explosion(
-    deps.lazyScene(), hit, true, 0, deps.lazyTerrain(),
-    (getWeaponStats(WeaponType.Melee).aoeRadius * 0.7) / EXPLOSION_VFX_RADIUS, 0xAA_DD_FF, 'punch',
-  ));
-  // Enemy swings get the slash arc too - the streak is what makes a
-  // punch readable at range (there's no arm animation to read).
-  swingSwipe(deps.lazyScene(), origin, dirV);
-}
 
 // Swing markers and beam-class weapon fire carry no projectile body -
 // the message is cosmetic, so paint the punch flash / instant shaft a
@@ -312,47 +201,8 @@ function killRemoteReplica(deps: NetDeps, remoteProjectile: Projectile | undefin
   if (remoteProjectile.ghostBodyPop && position) {ghostBodyBlast(deps, remoteProjectile, position);}
 }
 
-/** C6 backup path: never reseat - buffer the keyframe on the shell
- *  timeline. interpWire renders exact history from these; the render
- *  target trails far enough behind that this bounce is already committed
- *  history before it becomes visible. Out-of-order or duplicate keyframes
- *  insert by age so a reordered packet can't scramble the timeline.
- *  arrivalWall is transit-compensated: the keyframe is already one uplink
- *  old when it lands, and stamping raw arrival would regress the
- *  server-age estimate by that transit at every handoff. */
-function bufferC6Keyframe(rp: Projectile, age: number, position: { x: number; y: number; z: number }, velocity: { x: number; y: number; z: number }, transitMs: number): void {
-  const kf = { age, x: position.x, y: position.y, z: position.z, vx: velocity.x, vy: velocity.y, vz: velocity.z, arrivalWall: performance.now() - transitMs };
-  const buf = rp.kfBuf;
-  if (buf.length > 0 && age < buf[buf.length - 1].age) {
-    let ins = buf.length;
-    while (ins > 0 && buf[ins - 1].age > age) {ins -= 1;}
-    buf.splice(ins, 0, kf);
-  } else {buf.push(kf);}
-  if (buf.length > 16) {buf.splice(0, buf.length - 16);}
-}
 
-/** Culled-vs-dead discrimination: distant shells never replicate here
- *  at all, yet their keyframes broadcast to everyone - that traffic is
- *  structural noise, not a leak. A keyframe for a shell this client DID
- *  replicate (id in the seen set) means the replica died before the
- *  correction landed - either honest death ordering or chaos-divergent
- *  early death, the only share worth counting. */
-/** Unsynced clock: the snap alone is still the correction - the next
- *  regular tick replays forward from server truth regardless. The
- *  keyframe age is the shell's own timeline (not wall-clock), so it
- *  reseats even here: pos/vel now hold the state valid AT that age, and
- *  a drifted clock would skew fuse timing and the death-probe epoch math
- *  against a correctly-placed shell. */
-function snapKeyframeUnsynced(rp: Projectile, position: { x: number; y: number; z: number }, velocity: { x: number; y: number; z: number }, age: number | undefined): void {
-  rp.pos.set(position.x, position.y, position.z);
-  rp.vel.set(velocity.x, velocity.y, velocity.z);
-  if (age !== undefined) {rp.age = age;}
-}
 
-function countOrphanKeyframe(projectileId: string): void {
-  if (seenShellIds.has(projectileId)) {parityProbes.keyframeDeadLate = (parityProbes.keyframeDeadLate ?? 0) + 1;}
-  else {parityProbes.keyframeUnbound = (parityProbes.keyframeUnbound ?? 0) + 1;}
-}
 
 function handleFizzle(deps: NetDeps, remoteProjectiles: Map<string, Projectile>, a: DestroyArgs): void {
   const rp = remoteProjectiles.get(a.projectileId);
