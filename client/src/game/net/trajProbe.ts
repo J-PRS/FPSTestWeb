@@ -148,8 +148,8 @@ export function noteOwnBirthReseat(alongTrackSec: number): void {
   // (lead += residual x gain). An EMA toward the residual converges to
   // zero-lead - correct lead reads as zero reseat and decays away.
   const clamped = Math.max(-0.1, Math.min(0.1, alongTrackSec));
-  ownBirthLead.seconds += clamped * 0.3;
-  ownBirthLead.seconds = Math.max(0, Math.min(0.15, ownBirthLead.seconds));
+  ownBirthLead.seconds += clamped * 0.15;
+  ownBirthLead.seconds = Math.max(0, Math.min(0.08, ownBirthLead.seconds));
   ownBirthLead.n += 1;
 }
 
