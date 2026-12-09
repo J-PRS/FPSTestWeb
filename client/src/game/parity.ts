@@ -72,7 +72,7 @@ total += 1;
 // "my hit landed but did no damage". Stamp each predicted remote hit;
 // a playerHit/kill naming the same victim confirms it, ~RTT of silence
 // counts it as a ghost hit.
-type DmgEcho = { victim: string; dmg: number; wt?: number; shotId?: string | null; at?: { x: number; y: number; z: number }; vWire?: { x: number; y: number; z: number }; vSpd?: number; t: number };
+type DmgEcho = { victim: string; dmg: number; wt?: number; shotId?: string | null; at?: { x: number; y: number; z: number }; vWire?: { x: number; y: number; z: number }; vSpd?: number; vWireAgeMs?: number; t: number };
 const dmgEchoes: DmgEcho[] = [];
 // Wire hit/kill that landed BEFORE its prediction stamp - the server
 // shell outran the local replica, so handlePlayerHit found no pending
@@ -242,8 +242,8 @@ export function nearestShellCorpse(shooter: string, px: number, py: number, pz: 
 }
 
 export function expectDamageEcho(victim: string, dmg: number, o: { wt?: number; shotId?: string | null;
-  at?: { x: number; y: number; z: number }; vWire?: { x: number; y: number; z: number }; vSpd?: number } = {}): void {
-  const { wt, shotId, at, vWire, vSpd } = o;
+  at?: { x: number; y: number; z: number }; vWire?: { x: number; y: number; z: number }; vSpd?: number; vWireAgeMs?: number } = {}): void {
+  const { wt, shotId, at, vWire, vSpd, vWireAgeMs } = o;
   (window as unknown as { __hitvisEvent?: (e: Record<string, unknown>) => void }).__hitvisEvent?.({ kind: 'stamp', victim, dmg, wt, shotId, at, vWire, vSpd, t: performance.now() });
   parityProbes.echoesStamped += 1;
   // Its wire confirm already landed (ordering inversion) - satisfied
@@ -271,7 +271,7 @@ export function expectDamageEcho(victim: string, dmg: number, o: { wt?: number; 
   } else {
     parityStamp('dmg-echo');
     stampCensus.stamps += 1;
-    dmgEchoes.push({ victim, dmg, wt, shotId, at, vWire, vSpd, t: performance.now() });
+    dmgEchoes.push({ victim, dmg, wt, shotId, at, vWire, vSpd, vWireAgeMs, t: performance.now() });
     if (dmgEchoes.length > 32) {dmgEchoes.shift();}
   }
 }
@@ -624,6 +624,7 @@ function echoMissDetail(e: DmgEcho, fate: { x: number; y: number; z: number } | 
     // noise or genuine - without it in the payload every entry needs
     // a guessing round-trip. band = vSpd*0.35+2 mirrors expireEcho.
     detail.vSpd = Number((e.vSpd ?? -1).toFixed(1));
+    if (e.vWireAgeMs !== undefined) {detail.vWireAgeMs = Math.round(e.vWireAgeMs);}
   }
   // Trajectory divergence: the server's detonate point vs the
   // predicted contact - if the shell itself flew differently, the
@@ -679,6 +680,16 @@ function displacementVoid(e: DmgEcho): boolean {
     const splash = e.wt === undefined ? 0 : (WEAPONS[e.wt]?.aoeRadius ?? 0);
     const band = (e.vSpd ?? 0) * 0.35 + 2 + splash;
     if (aimOff > 1.5 && aimOff < band) {
+      parityProbes.echoesVoided = (parityProbes.echoesVoided ?? 0) + 1;
+      return true;
+    }
+    // Beyond-band displacement with a STALE wire: the victim's last
+    // position update froze long before paint time (wire starvation in
+    // crowded rooms), so vWire under-represents where the victim truly
+    // was - the gap is starvation noise, not verdict evidence. Fresh
+    // wire keeps the count: a victim verifiably nowhere near the paint
+    // is real information.
+    if (aimOff >= band && (e.vWireAgeMs ?? 0) > 600) {
       parityProbes.echoesVoided = (parityProbes.echoesVoided ?? 0) + 1;
       return true;
     }

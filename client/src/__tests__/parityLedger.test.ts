@@ -276,6 +276,37 @@ describe('cone-divergence voids', (): void => {
   });
 });
 
+describe('displacement voids', (): void => {
+  // wt1 disc: no splash. Victim at 10 m/s -> band = 10*0.35+2 = 5.5m.
+  it('beyond-band displacement with stale wire voids as starvation noise', (): void => {
+    const v = vid();
+    expectDamageEcho(v, 30, { wt: 1, shotId: 'dspA',
+      at: { x: 0, y: 0, z: 0 }, vWire: { x: 20, y: 0, z: 0 }, vSpd: 10, vWireAgeMs: 1200 });
+    const voidedBefore = parityProbes.echoesVoided ?? 0;
+    sweepDamageEchoes(performance.now() + 15_000, 0);
+    expect((parityProbes.echoesVoided ?? 0) - voidedBefore).toBeGreaterThanOrEqual(1);
+  });
+
+  it('beyond-band displacement with FRESH wire still counts judgeable', (): void => {
+    const v = vid();
+    expectDamageEcho(v, 30, { wt: 1, shotId: 'dspB',
+      at: { x: 0, y: 0, z: 0 }, vWire: { x: 20, y: 0, z: 0 }, vSpd: 10, vWireAgeMs: 120 });
+    const voidedBefore = parityProbes.echoesVoided ?? 0;
+    sweepDamageEchoes(performance.now() + 15_000, 0);
+    expect(parityProbes.echoesVoided ?? 0).toBe(voidedBefore);
+  });
+
+  it('inside-band displacement voids regardless of wire age', (): void => {
+    const v = vid();
+    // aimOff 3m inside the 5.5m band, fresh wire - interp noise, voided.
+    expectDamageEcho(v, 30, { wt: 1, shotId: 'dspC',
+      at: { x: 0, y: 0, z: 0 }, vWire: { x: 3, y: 0, z: 0 }, vSpd: 10, vWireAgeMs: 100 });
+    const voidedBefore = parityProbes.echoesVoided ?? 0;
+    sweepDamageEchoes(performance.now() + 15_000, 0);
+    expect((parityProbes.echoesVoided ?? 0) - voidedBefore).toBeGreaterThanOrEqual(1);
+  });
+});
+
 describe('blast event attribution', (): void => {
   it('nearestBlastEvent finds fresh events inside the window only', (): void => {
     noteBlastEvent({ x: 10, y: 0, z: 0 });
