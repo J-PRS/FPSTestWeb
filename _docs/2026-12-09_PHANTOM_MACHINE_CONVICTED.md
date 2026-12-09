@@ -364,6 +364,29 @@ lever (client paint sweep wider than server strict envelope -> phantom
 zero structurally) documented in-session as the one remaining design
 move, awaiting JP's call.
 
+## Industry reference architectures (JP: "Google solutions", 07:45)
+
+- VALORANT correctness-vs-clarity frame: most hitreg complaints are
+  CLARITY failures - correct shots whose visual feedback lies. Anabatic's
+  noPaint residual is a clarity failure by this frame: correct strict
+  hits that never paint.
+- OVERWATCH/TeamSpec/TF2 projectile model: client copy is cosmetic
+  prediction only - it disappears on contact, damage confirms ~1 ping
+  later from the server. NO client-hit-claim lane exists in shipped
+  shooters. TF2 lag-compensates once at spawn then validates present-time;
+  TeamSpec/OW rewind victim hitboxes per-tick for projectile validation
+  (our rewind foundation is industry-standard).
+- IMPLICATION: Anabatic's painted-report/rescue machinery is ahead of
+  industry, not behind - JP's 100%-painted-conversion guarantee is
+  stronger than what OW promises (in OW a visible client hit can still
+  be server-denied; players hate it). The industry direction for the
+  phantom residue is PREDICTION FIDELITY (render-vs-ghost convergence),
+  not envelope tuning.
+- Sources: playvalorant.com/en-us/news/dev/the-state-of-hit-registration,
+  technology.riotgames.com/news/peeking-valorants-netcode,
+  teamspec.net/devlog/Networking_Architecture,
+  snapnet.dev/blog/netcode-architectures-part-4-tribes
+
 ## Open, in flight
 
 1. **Birth-age decomposition** - server now counters the lag window per
