@@ -341,6 +341,25 @@ function victimProxScan(deps: NetCtx['deps'], shooterId: string, pos: THREE.Vect
   // Hidden tabs never spawn the replicas this scan looks for (the
   // pileup fix) - scanning there convicts the gate itself as noshell.
   if (document.hidden) {return;}
+  // The server emits hit BEFORE gone (HitLedger applies damage inline
+  // during contact resolution; edgeGone follows), so at hit-edge time
+  // the killing shell's corpse does not exist yet - exact-match missed
+  // systematically and the scan fell back to nearest-live-shell garbage.
+  // The measurement is scan-only, so defer it past the gone edge's
+  // arrival; the victim anchor is captured NOW (hit time) since blast
+  // shove displaces them within a frame or two.
+  if (hitShotId) {
+    const anchor = pos.clone();
+    setTimeout((): void => {
+      if (document.hidden) {return;}
+      victimProxScanDeferred(deps, shooterId, anchor, localId, hitShotId);
+    }, 120);
+    return;
+  }
+  victimProxScanDeferred(deps, shooterId, pos, localId, hitShotId);
+}
+
+function victimProxScanDeferred(deps: NetCtx['deps'], shooterId: string, pos: THREE.Vector3, localId?: string, hitShotId?: string): void {
   victimScanCount += 1;
   if (victimScanCount <= 3 || victimScanCount % 25 === 0) {deps.logger.warn(`victimhit scan #${victimScanCount} shotId=${hitShotId ?? 'NONE'} shooter=${shooterId}`);}
   const scan = scanNearestShell(deps, shooterId, pos, hitShotId);
