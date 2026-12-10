@@ -2,7 +2,6 @@
 .madgerc
 AGENTS.md
 VERSION
-_heapdumps
 _tools
 bun.lock
 bunfig.toml
