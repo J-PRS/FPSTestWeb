@@ -544,6 +544,19 @@ export class TrailDriver {
     this.last.copy(this.host.pos);
   }
 
+  /** Echo re-anchor splice: the host corrected its sim position by a
+   *  small delta mid-flight. Ribbons shift their whole strip rigidly
+   *  (no visible reset - the old behavior cleared the trail every 400ms
+   *  reseat); emitters only resync their travel baseline, which costs
+   *  them nothing since already-emitted particles are world-space. */
+  splice(dx: number, dy: number, dz: number): void {
+    for (const r of this.ribbons) {
+      (r as DriveRibbon & { shift?(x: number, y: number, z: number): void }).shift?.(dx, dy, dz);
+    }
+    for (const e of this.emitters) {e.teleport();}
+    this.last.copy(this.host.pos);
+  }
+
   /** Late-acquired ribbon joins the managed list - same follow bind and
    *  same worldpos push/jump-clear the ctor ribbons get. */
   add(r: DriveRibbon): void {

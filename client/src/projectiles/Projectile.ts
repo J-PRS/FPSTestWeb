@@ -753,6 +753,7 @@ export class Projectile {
   reanchorTo(pos: { x: number; y: number; z: number }, vel: { x: number; y: number; z: number }, stateAge: number, targetAge: number): void {
     const delta = Math.max(0, targetAge - stateAge);
     Projectile._reanchorOld.copy(this.rendered);
+    const simX = this.pos.x; const simY = this.pos.y; const simZ = this.pos.z;
     this.pos.set(pos.x, pos.y, pos.z).addScaledVector(Projectile._reanchorV.set(vel.x, vel.y, vel.z), delta);
     if (this.config.gravity) {this.pos.y += 0.5 * GRAVITY * delta * delta;}
     this.prevPos.copy(this.pos);
@@ -770,9 +771,19 @@ export class Projectile {
     this.renderOffset.add(Projectile._reanchorOld).sub(this.rendered);
     this.computeRendered();
     // pos just re-anchored on the wire truth - the offset splices the
-    // MESH, but ribbons sample sim pos: declare the teleport or the
-    // next push reads the splice as a mid-flight jump (trail-jumpcut).
-    this.noteTeleport();
+    // MESH, but ribbons sample sim pos. Small corrections (the 400ms
+    // reseat metronome, sub-meter to a few meters) shift the ribbon
+    // strip rigidly instead of clearing it - the old unconditional
+    // clear destroyed every disc/bolt trail 2.5x per second mid-flight.
+    // Past 8m the correction is a genuine jump: keep the full teleport.
+    const sdx = this.pos.x - simX;
+    const sdy = this.pos.y - simY;
+    const sdz = this.pos.z - simZ;
+    if (this.driver && sdx * sdx + sdy * sdy + sdz * sdz < 64) {
+      this.driver.splice(sdx, sdy, sdz);
+    } else {
+      this.noteTeleport();
+    }
   }
 
   /** Caller-driven pos teleport (wire snap, reanchor): clears every

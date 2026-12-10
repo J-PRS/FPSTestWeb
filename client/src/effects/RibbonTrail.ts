@@ -559,6 +559,36 @@ RibbonTrail.nanPushes += 1;
 
   /** Drop all samples - call after a position discontinuity (teleport/respawn)
    *  so the ribbon doesn't stretch a streak across the jump. */
+  /** Wire-echo re-anchor splice: the host corrected its sim position by
+   *  (dx,dy,dz) mid-flight. Shift every committed sample, the commit
+   *  anchor AND the already-written GPU verts by the same delta - the
+   *  visible strip translates rigidly instead of being destroyed, so a
+   *  sub-meter authority correction no longer resets the whole trail
+   *  every 400ms reseat. */
+  shift(dx: number, dy: number, dz: number): void {
+    if (!Number.isFinite(dx + dy + dz)) {return;}
+    for (let i = 0; i < MAX_SAMPLES; i += 1) {
+      this.px[i] = this.px[i]! + dx;
+      this.py[i] = this.py[i]! + dy;
+      this.pz[i] = this.pz[i]! + dz;
+    }
+    if (Number.isFinite(this._lx)) {
+      this._lx += dx; this._ly += dy; this._lz += dz;
+    }
+    if (this.count > 0 && this.slot >= 0 && this.batch.owns(this.slot, this.slotGen)) {
+      const b = this.slot * RIBBON_FLOATS_PER_SLOT;
+      const end = b + this.count * 6;
+      const {pos} = this.batch;
+      for (let i = b; i < end; i += 3) {
+        pos[i] = pos[i]! + dx;
+        pos[i + 1] = pos[i + 1]! + dy;
+        pos[i + 2] = pos[i + 2]! + dz;
+      }
+      this.batch.mark(b, end);
+      this.batch.flush();
+    }
+  }
+
   clear(): void {
     this.head = -1;
     this.count = 0;
