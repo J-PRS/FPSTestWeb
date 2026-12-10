@@ -38,6 +38,15 @@ export function patchRimMat(m: THREE.Material, col: number): void {
     const U = u;
     // Chain, not overwrite - a grunge bake may already own the hook.
     const prev = sm.onBeforeCompile;
+    // Order-independent program key: the chained-hook source text depends
+    // on which hook is outermost (rim-then-grunge vs grunge-then-rim), so
+    // warm rigs validated one key and live rigs compiled another - the
+    // post-release +6prog physical/basic hitches. Keys compose from the
+    // patch set instead - same composition, same key, either order.
+    const hooks = (sm.userData.__shhooks as string[] | undefined) ?? [];
+    if (!hooks.includes('rim')) {hooks.push('rim');}
+    sm.userData.__shhooks = hooks;
+    sm.customProgramCacheKey = (): string => [...hooks].sort().join('+');
     sm.onBeforeCompile = (sh, r): void => {
       prev?.(sh, r);
       sh.uniforms.uRim = U;

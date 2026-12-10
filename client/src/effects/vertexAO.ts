@@ -787,6 +787,13 @@ export function enhanceWeaponMaterial(mat: THREE.Material): void {
   // timing-dependent - the post-rearm key differed from the birth key,
   // which is a compile storm landing whenever the async bake resolved.
   const prev = mat.onBeforeCompile;
+  // Order-independent program key - see patchRimMat: chained-hook source
+  // text varies with chain order, so identical compositions keyed
+  // differently and validated programs never matched live ones.
+  const hooks = (mat.userData.__shhooks as string[] | undefined) ?? [];
+  if (!hooks.includes('grunge')) {hooks.push('grunge');}
+  mat.userData.__shhooks = hooks;
+  mat.customProgramCacheKey = (): string => [...hooks].sort().join('+');
   mat.onBeforeCompile = (sh, r): void => {
     prev?.(sh, r);
     if (WEARVIZ) {sh.defines = Object.assign({}, sh.defines, {WEARVIZ: 1});}
