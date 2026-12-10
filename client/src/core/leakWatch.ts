@@ -18,6 +18,14 @@
 //
 // The census lands in the Alt+Q diag dump (registerDiag) and on
 // window.__leaks() for probes; the watchdog ships it in crash logs.
+//
+// KNOWN FALSE-POSITIVE CLASSES (why GROWTH, not the orphan count, is the
+// leak verdict): GLB templates sit off-scene forever as clone sources;
+// pool free-lists are retained by design; holstered/detached equipment
+// can park off-scene for minutes. All three are constant-size populations
+// - only leaks grow. First live census (2026-12-10, 100s bot fight):
+// 87 convicted of 1044 tracked, flat across every scan - zero growth -
+// dominated by glbSer rebuild templates (41), exactly the template class.
 import * as THREE from 'three';
 import { registerDiag } from './fxDiag.js';
 import { Logger } from './Logger.js';
