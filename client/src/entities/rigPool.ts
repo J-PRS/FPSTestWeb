@@ -19,7 +19,17 @@ export function warmRig(variant: PlayerModelVariant, n = 1): void {
   void loadGltfCached(loader, url).then((gltf): void => {
     let clones = _pool.get(variant);
     if (!clones) {clones = []; _pool.set(variant, clones);}
-    while (clones.length < n) {clones.push(SkeletonUtils.clone(gltf.scene) as THREE.Group);}
+    // Trickle one clone per macrotask: the synchronous depth-4 burst sat
+    // inside the veil window stealing 40-120ms of main-thread per variant
+    // from the compile/validation critical path. Spread out, a mid-join in
+    // the first second can still catch shallow depth - same as the refill
+    // path already tolerates.
+    const trickle = (): void => {
+      if (clones!.length >= n) {return;}
+      clones!.push(SkeletonUtils.clone(gltf.scene) as THREE.Group);
+      if (clones!.length < n) {setTimeout(trickle, 0);}
+    };
+    trickle();
   });
   _warmed.add(variant);
 }
