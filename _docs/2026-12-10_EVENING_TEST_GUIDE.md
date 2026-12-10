@@ -33,7 +33,7 @@ leakWatch is live in your client. If a real GPU-resource leak grows during your 
 
 ## 5. Join experience
 
-The compile storm is dead (worst join frame 611ms -> ~52ms in probes). Joining a match should feel instant-ish after the veil. If you still feel a hitch at spawn-in, say when it happens (first frame? first shots?).
+Join compile cost is fully cached behind the veil (measured: zero new compiles post-veil, zero evictions). BUT a ~525ms first-frame cost remains - final verdict: first-draw driver validation of a fixed ~22-program instanced/lambert batch, likely irreducible at the GL level (composer-off identical, r184 identical, validation renders don't pre-pay it). THE QUESTION FOR YOU: is the spawn-in hitch actually perceptible? If yes, the remaining fix is structural and documented in the ledger (addendum 10). If you don't notice it, the thread stays closed permanently.
 
 ## Deploy decision (your call)
 
@@ -47,4 +47,4 @@ Facts you want:
 
 ## Late addendum (16:20 machine time): leak verdict + compile regression note
 - The leak investigation CLOSED: no active leak. 7min continuous combat probe flat at exactly 115 convicted for 5+ minutes; warnings were pool warm-up artifacts. Verdict recalibrated (strict-rise) - if [leaks] fires for you tonight it is REAL, paste it.
-- Known open jank item: first post-veil frame measures ~525ms in probes with a +22 lambert-program compile batch - REGRESSED vs the morning's 52ms verification, r187 upgrade is the prime suspect (landed after). If joining feels hitchier than this morning, that's why - tell me and I'll bisect r184 vs r187 properly.
+- Compile final verdict (supersedes the regression theory): NOT a regression - r184 bisect showed the identical batch, the 52ms morning measurement was a harness fluke. All programs ARE cached at veil-drop; the cost is first-draw driver validation, likely irreducible. One eyeball question: perceptible or not?
