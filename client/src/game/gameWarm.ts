@@ -174,6 +174,12 @@ function sweepSceneValidation(deps: GameLoopDeps): void {
     renderValidation(r, deps.sceneSetup.scene, deps.camera);
     for (const o of culled) {o.frustumCulled = true;}
     for (const o of hidden) {o.visible = false;}
+    // The composer chain itself: EffectMaterial/Luminance/Downsampling/
+    // Upsampling passes compile on the first composer.render() - which
+    // menu-idle sessions never run, so they hitched live at match join
+    // (the +17prog/87ms stall in live dumps). One chain render behind
+    // the veil compiles every pass material regardless of veil flow.
+    try { deps.rendererSetup.composer.render(1 / 60); } catch { /* pass compiles stay lazy */ }
   } catch { /* sweep miss leaves first-look compiles lazy */ }
 }
 
