@@ -373,18 +373,25 @@ export function diagLines(ctx: StateDebugContext, verbose = false): string[] {
   {
     const list = ctx.projectiles;
     let xpd = 0; let emb = 0; let old = 0; let oldest = 0; let remote = 0;
+    let oldestWt = -1; let oldestR = 0; let oldestX = 0; let oldestStuck = 0;
     for (const pr of list) {
       if (pr.exploded) {xpd += 1;}
       if (pr.glue?.embedded) {emb += 1;}
       if (pr.isRemote) {remote += 1;}
-      if (pr.age > oldest) {oldest = pr.age;}
+      if (pr.age > oldest) {
+        oldest = pr.age;
+        oldestWt = pr.config.weaponType ?? -1;
+        oldestR = pr.isRemote ? 1 : 0;
+        oldestX = pr.exploded ? 1 : 0;
+        oldestStuck = pr.stuck ? 1 : 0;
+      }
       if (pr.age > 10) {old += 1;}
     }
     // Note: no scene-walk orphan census - shell bodies render through the
     // instanced pools (never scene members); their orphan class is already
     // audited by litAudit/instPools, ribbons by ribbonOrphans.
     lines.push(
-      `projectiles: ${list.length} live r${remote} xpd=${xpd} emb=${emb} old=${old} oldest=${oldest.toFixed(1)}s`,
+      `projectiles: ${list.length} live r${remote} xpd=${xpd} emb=${emb} old=${old} oldest=${oldest.toFixed(1)}s(wt${oldestWt}r${oldestR}x${oldestX}s${oldestStuck})`,
     );
   }
   lines.push(
