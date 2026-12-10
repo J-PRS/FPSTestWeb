@@ -1,3 +1,4 @@
+2026-12-10  client: dead-code sweep - unused gibFlow imports (leak-hunt leftovers), dead interfaces/type aliases, unused destructure removed
 2026-12-10  client: gameWarm complexity refactor - validateWarmPrograms + warm orchestration extracted into named helpers, zero lint-complexity warnings, behavior identical
 2026-12-10  client: debris warm spawns just before validation render (shard expiry ordering); compile-storm forensic endgame documented - post-veil misses are light-state-keyed, structural
 2026-12-10  client: leakWatch - aggressive GPU-resource leak observability: scene-entry creation tagging, dispose tracking, orphan conviction with per-callsite stacks, growth verdict, self-alarming warnings in shipped logs

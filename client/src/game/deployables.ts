@@ -30,7 +30,6 @@ import { DeploySpider } from '../entities/DeploySpider.js';
 import { DeployJammer } from '../entities/DeployJammer.js';
 import { DeployMotion } from '../entities/DeployMotion.js';
 import { Hopper } from '../entities/Hopper.js';
-import { settings } from '../core/settings.js';
 import { urlParams } from '../core/params.js';
 import { intelContact } from './intel.js';
 import { debugOverlaysOn } from '../ui/hud/indicators.js';

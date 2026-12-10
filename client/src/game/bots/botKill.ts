@@ -1,5 +1,4 @@
 import * as THREE from 'three';
-import { gibFlow } from '../../effects/gibFlow.js';
 
 import { WeaponType, CONC_JET_DRAIN, getWeaponStats } from '../../../../shared/weapons.js';
 import { TEAM_COLORS, type TeamId } from '../../../../shared/teams.js';

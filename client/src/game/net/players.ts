@@ -186,7 +186,6 @@ function handleWireHit(ctx: NetCtx, shooterId: string, targetId: string, damage:
   const predicted = opts?.predicted;
   const shotId = opts?.shotId;
   const { deps, nm } = ctx;
-  const {logger} = deps;
   if (deps.world.playbackMode) {return;}
   inv('wire-hit-finite', Number.isFinite(damage) && Number.isFinite(health), { damage, health, shooterId, targetId });
   if (!Number.isFinite(damage) || !Number.isFinite(health)) {return;}

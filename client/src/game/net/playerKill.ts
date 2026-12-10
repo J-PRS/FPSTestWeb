@@ -5,7 +5,6 @@
  * correction/lifecycle handlers.
  */
 import * as THREE from 'three';
-import { gibFlow } from '../../effects/gibFlow.js';
 import * as sfx from '../../core/sfx.js';
 import { speakAnnounce } from '../../core/tts.js';
 import { PlayerDebris } from '../../effects/debris.js';
