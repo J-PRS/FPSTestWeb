@@ -13,6 +13,7 @@ import { noteBindSplice, noteConeDivergence, noteEchoYouth, noteShellCorpse, not
 import { birthLeadBias, smoothEchoTransit, snapToContact, localTrajProbe, noteTrajOutcome, keyframeReseat, noteOwnBirthReseat } from './trajProbe.js';
 import { histAt } from '../combat/fire.js';
 import { paintLgBeam, paintLanceBolt, meleeFlash, ghostBodyBlast } from './wirePaint.js';
+import { registerDiag } from '../../core/fxDiag.js';
 import { bufferC6Keyframe, snapKeyframeUnsynced, countOrphanKeyframe, noteShellId } from './wireKeyframes.js';
 import type { NetCtx } from './ctx.js';
 import type { NetDeps } from '../netHandlers.js';
@@ -763,6 +764,25 @@ function handleProjectileCreated(deps: NetDeps, nm: NetCtx['nm'], remoteProjecti
 
 export function wireProjectiles(ctx: NetCtx): void {
   const { deps, networkManager, nm } = ctx;
+
+  // Live shell census - the provable-stuck line. Age/ttl state of every
+  // shell object in the world, so a paste answers "is anything frozen"
+  // without a dedicated probe: old= shells past 10s, xpd= exploded but
+  // never settled (the zombie-watchdog class), emb= embedded plants
+  // (intentional residents - a rising count outside plant weapons is the
+  // wrongly-stuck class), oldest is the max age in seconds.
+  registerDiag('shells', (): Record<string, unknown> => {
+    const list = deps.world.projectiles;
+    let xpd = 0; let emb = 0; let old = 0; let oldest = 0; let remote = 0;
+    for (const p of list) {
+      if (p.exploded) {xpd += 1;}
+      if (p.glue?.embedded) {emb += 1;}
+      if (p.isRemote) {remote += 1;}
+      if (p.age > oldest) {oldest = p.age;}
+      if (p.age > 10) {old += 1;}
+    }
+    return { n: list.length, remote, xpd, emb, old, oldest: Number(oldest.toFixed(1)) };
+  });
 
   const remoteProjectiles = new Map<string, Projectile>();
 
