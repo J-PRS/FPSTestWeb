@@ -320,6 +320,13 @@ function patchAndParkWarmRigs(deps: GameLoopDeps, st: LoopState): THREE.Object3D
     try { m.setRim(0xF0_4A_4A); } catch { /* rim stays lazy */ }
     try { m.setTeamTint(0xF0_4A_4A); } catch { /* tint stays lazy */ }
     try { m.setGhost(true); } catch { /* ghost variants stay lazy */ }
+    // Hulls only exist after the first setOutline - a warm rig that never
+    // builds them leaves the skinned normal-extrude program unvalidated,
+    // and the first enemy materializing in a match compiles it live
+    // (30-50ms first-draw validation per program). Build+show them here;
+    // the validation sweep force-draws hidden meshes either way.
+    try { m.setOutline(0xF0_4A_4A); } catch { /* hulls stay lazy */ }
+
   }
   const parked = (st.warmModels ?? []).flatMap((m) => m.object3D ? [m.object3D] : []);
   for (const obj of parked) {
