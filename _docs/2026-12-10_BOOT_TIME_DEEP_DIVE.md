@@ -104,3 +104,13 @@ work and a session where JP can eyeball boot feel. C is a trivial safe
 follow-up (~200-400ms). D only if A+C don't reach the target. A further-out
 option: move template attribute surgery into the bake itself (export attrs
 with final names) so the prefetch wrap loop shrinks.
+
+## OUTCOME (same day, shipped 20bdb559)
+
+Candidate A implemented and measured: animations baked into the template GLBs
+(32 clips per variant, surviving the compress pipeline), PlayerModel fast path
+builds body+animations straight from the template, class-rig GLB loads in
+background only for the gunmetal rearm. Dev seat-wall 12.6s -> 6.5s; prod
+expectation ~2-3s (Krunker standard). Verified: zero PropertyBinding warnings,
+872/872 vitest, tsc clean. Candidate C (trickle pool clones) shipped in
+bb4aa417. Remaining: D/E unneeded unless eyeball says otherwise.
