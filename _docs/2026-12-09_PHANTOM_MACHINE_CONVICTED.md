@@ -579,3 +579,17 @@ The stuck-zombie question decomposed and mostly closed:
 - Shell census now in every paste: `projectiles: N live r.. xpd.. emb.. old.. oldest..s(wtNrXxSs)` - the oldest-shell decomposition names the longest-lived shell's weapon/remote/exploded/stuck state.
 - OPEN-CLASS RETRACTED on close read (same night, 00:45): the x1 readings decompose as design geometry, not slow settle. wt1=Disc flies 4-8s across the map before contact; explode + drain ~2s (trailLifeMax 1.8s) yields object ages of 6-10s with zero defect. The 11s outlier decomposes as a sticky in a long lob: sticks late, fuse starts AT ATTACH (armAge), explodes by design past the 10s absolute TTL - the TTL backstop never applies to stuck shells because the stuck branch returns before the check, correctly (otherwise stickies could never outlive 10s total). watchdogKills=0 across 4min combat CONFIRMS no permanent zombies in sample. Emission stops correctly at explode (host.emitting()=!exploded, verified Projectile.ts:422); far-system drain is FASTER than wall clock (1s age step per 66ms bookkeeping); near-system drain is real-time. The zombie visible residue JP saw was the hidden-tab pileup class - fixed 2026-12-10 evening, five gates. The census line remains valuable: a FUTURE paste with oldest >12s or emb counts rising outside plant weapons convicts for real; anything <=11s with x1 on a long-flight weapon is noise.
 - Probe evidence: `_probe_zsoak.ts` / `_probe_edge.ts` autodump harvests (2026-12-11 00:30-00:40): samples oldest=6.7s(wt1r1x1s0), 8.8s(wt0r1x0s0), xpd fractions 20-40% of live shells.
+
+## 2026-12-11 01:00: unpaid-hit conviction - the bounce-chaos class
+
+The double-client 7min soak harvested a fully-decomposed unpaid row (probe `_probe_unpaid.ts`):
+```
+victim BOT-CINDER-11 dmg 9 wt 6(Flak) shot sx9lzla520
+at -114,75,-131 vWire -114,76,-132 aimOff 1.2 vSpd 16.1 vWireAgeMs 29
+srvAt -165,127,-193 offM 95.2 fates 9
+```
+Reading: the victim WAS where the hit painted (aimOff 1.2m at real victim speed - legitimate paint). The server's shell detonated **95m away** - offM convicts trajectory divergence, not lag-comp noise and not a refused correct claim. wt6 Flak is a ricochet shell: post-bounce chaos amplifies micro-differences between client prediction and server sim; bounce keyframes bound the divergence per segment but the final segment after the last keyframe is unbounded. The paint was true on the client sim; the authority's shell simply went somewhere else.
+
+Class verdict: this is the fundamental prediction-chaos tension for bouncing shells, NOT a wire-replication bug. The other unpaid-class measurements in the same harvest were clean: c1 read hitvis GOOD unpaid=0 with splice 1.1m; c2 splice tight at 1.2m/n589. Rate: 1 unpaid per ~7min of double-density bot combat - rare but real.
+
+Fix directions (architecture, not one-liners): (a) keyframe every bounce including terminal segments - cost: wire traffic per ricochet; (b) server-authoritative bounce adjudication with client paint deferral - cost: paint latency; (c) accept + void bounce-chaos unpaid as unjudgeable - cost: the non-negotiable weakens for ricochet weapons. Decision belongs to JP.
