@@ -2010,3 +2010,23 @@ Cascade-churn test result (same day): DEAD. Program count flat at 138 through
 The batch is a one-time first-frame event under the live light state, not
 ongoing churn. Thread closed conclusively: the fix, if JP's eyeball says the
 hitch matters, is exactly one of the two structural options in addendum 8.
+
+## 2026-12-10 addendum 9: boot-to-playable cost breakdown (measured, for future work)
+
+Wall-clock boot timeline on the probe machine (real GPU, rimrock):
+- 0.0-1.26s: page load to initStart - dominated by the 3.2MB minified game.js
+  bundle download+parse. Diet candidates: lab modes (gunlab/maplab/posedump/
+  vmdump/aodump/ttslab/soundlab) ride the main bundle; splitting them out is
+  the obvious first cut but unmeasured.
+- 1.26-1.65s: terrain/entities/player construction - fast, no target.
+- 1.65-2.80s: rig GLB parse 1.15s wall - ALREADY parallel (brawler/scout/brute
+  parse concurrently) and overlaps the compile passes; not critical path.
+- 2.76-3.3s: compileParallel batches (~110 programs, wall 8-23ms each - the
+  driver defers; cost is not in compile()).
+- ~3.3-6.0s: validation renders + veil stability window + network seat.
+  The veil hold is deliberate design (hides compile cost); shrinking it
+  means faster compiles or a smaller live light keyspace, both structural.
+
+Seat at wall 6.0s total. Krunker-standard is 2-3s. The big-ticket items in
+reach are bundle diet and the light-key stabilization that would also kill
+the post-veil batch (addendum 8) - one fix, two wins.
