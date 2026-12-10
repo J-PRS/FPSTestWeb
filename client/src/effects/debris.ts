@@ -102,7 +102,24 @@ export class Debris {
     this.paintBudget = opts.paintBudget ?? 0;
     this.smoke = Boolean(opts.smoke);
 
-    this.spawnShards(px, py, pz, color, opts);
+    // Exception-safe: a degenerate part geo throwing mid-spawn strands
+    // the already-spawned shards in the scene forever (the ctor never
+    // completes, so the debris never lands in the update list) - leaking
+    // their geometries and freezing them visually. Clean up what was
+    // built, then rethrow so the caller's catch still logs the failure.
+    try {
+      this.spawnShards(px, py, pz, color, opts);
+    } catch (error) {
+      for (const s of this.shards) {if (!s.dead) {this.removeShard(s);}}
+      if (this.ghost) {
+        this.scene.remove(this.ghost);
+        gibDispose(this.ghost.geometry.uuid);
+        this.ghost.geometry.dispose();
+        this.ghostMat?.dispose();
+        this.ghost = null; this.ghostMat = null;
+      }
+      throw error;
+    }
   }
 
   onDropletLand?: (x: number, z: number, dropletR: number, dx: number, dz: number) => void;

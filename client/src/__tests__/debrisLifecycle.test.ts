@@ -21,7 +21,6 @@ function runToDeath(d: BallDebris | PlayerDebris, cap = 4000): void {
 }
 
 describe('debris geometry lifecycle', () => {
-  beforeEach(() => { document.hidden = false as never; });
 
   it('BallDebris rock: every instanced kill fully disposes the instance', () => {
     const scene = new THREE.Scene();
