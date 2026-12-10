@@ -62,7 +62,6 @@ describe('urlParams live reads', (): void => {
     expect(urlParams.room).toBeNull();
     expect(urlParams.bots).toBeUndefined();
     expect(urlParams.net).toBeNull();
-    expect(urlParams.p2p).toBeNull();
   });
 
   it('debug is on for ?debug even without the menu flag', (): void => {

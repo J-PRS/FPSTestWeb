@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'bun:test';
-import { mkNetbots, nd } from './helpers.ts';
+import { mkNetbots } from './helpers.ts';
 
 describe.skipIf(!process.env.FPS_SOAK)('netbot - real clients over real sockets', () => {
   const { spawn, bots, sleep, until, rejectsOf } = mkNetbots();
@@ -7,7 +7,7 @@ describe.skipIf(!process.env.FPS_SOAK)('netbot - real clients over real sockets'
   it('a harsh WAN (100ms + 300 jitter + 5% loss) still resolves every claim it sees', async () => {
     // Tier mix when nd loads: rtc bots ride unordered datagrams under the
     // same synthetic WAN - exactly the lane where reorder+loss is native.
-    await spawn(4, { pingMs: 100, jitterMs: 300, lossRate: 0.05 }, { transports: process.env.NETBOT_URL ? undefined : (nd ? ['ws', 'rtc'] : undefined) });
+    await spawn(4, { pingMs: 100, jitterMs: 300, lossRate: 0.05 });
     // Wait on claim flow, not a landed hit - under this WAN a whole window
     // can whiff legitimately (see the dealt note below).
     await until(() => bots.reduce((a, b) => a + b.nc.tel.fireIntents, 0) > 0, 25_000);

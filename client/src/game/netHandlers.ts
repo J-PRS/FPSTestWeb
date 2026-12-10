@@ -181,11 +181,6 @@ export function wireNetworkHandlers(deps: NetDeps): NetCtx {
       : (o): boolean => networkManager.switchRoom(o),
     mapThumbUrl: (name): string => `${httpUrl}/maps/thumbs/${name}.png`,
     isConnected: (): boolean => networkManager.isConnected(),
-    listP2pLobbies: async (): Promise<{ room: string; since: number; }[]> => {
-      const res = await fetch(`${httpUrl}/rtc/lobbies`);
-      if (!res.ok) {throw new Error(`lobbies ${res.status}`);}
-      return res.json() as Promise<{ room: string; since: number }[]>;
-    },
   })).catch((error): void => {
     // Endpoint resolution failing leaves no lobby button - log it so a
     // dead /rooms host doesn't read as a missing feature.

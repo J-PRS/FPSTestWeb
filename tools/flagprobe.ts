@@ -1,6 +1,5 @@
 // Probe: does a capper NetBot actually reach the flag server-side?
 import { GameServer } from '../server_bun/src/GameServer.ts';
-import { RtcServer } from '../server_bun/src/RtcServer.ts';
 import type { WebSocketData } from '../server_bun/src/types.ts';
 import { NetClient } from './netbot/netClient.ts';
 import { NetBot } from './netbot/bot.ts';
@@ -8,20 +7,19 @@ import { LatencyLink } from './netbot/latency.ts';
 import { BOT_LOADOUTS, botClassForLoadout } from '../shared/botLoadouts.ts';
 
 const gs = new GameServer();
-const rtc = new RtcServer(gs);
 const server = Bun.serve<WebSocketData>({
   port: 0,
   websocket: {
     data: {} as WebSocketData,
-    open(ws) { ws.data.rtcs ? rtc.onOpen(ws) : gs.onOpen(ws); },
-    message(ws, m) { (ws.data.rtcs ? rtc : gs).onMessage(ws, m as string | ArrayBuffer); },
-    close(ws) { ws.data.rtcs ? rtc.onClose(ws) : gs.onClose(ws); },
-    drain(ws) { if (!ws.data.rtcs) gs.onDrain(ws); },
+    open(ws) { gs.onOpen(ws); },
+    message(ws, m) { gs.onMessage(ws, m as string | ArrayBuffer); },
+    close(ws) { gs.onClose(ws); },
+    drain(ws) { gs.onDrain(ws); },
   },
   fetch(req, srv) {
     const url = new URL(req.url);
     if (url.pathname === '/ws') {
-      if (srv.upgrade(req, { data: { playerId: '', connectedAt: Date.now(), rtcs: false } })) return undefined;
+      if (srv.upgrade(req, { data: { playerId: '', connectedAt: Date.now() } })) return undefined;
       return new Response('upgrade failed', { status: 400 });
     }
     return new Response('nf', { status: 404 });

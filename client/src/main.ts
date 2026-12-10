@@ -182,12 +182,12 @@ const world = createWorldState();
 // flag rides the persisted toggle from boot - TeamBots reads it at
 // construction (setupOfflineMode fires on the same whenStable edge
 // connectPhase awaits, and its .then was registered first).
-if (!urlParams.room && !urlParams.p2p && urlParams.instagib) {
+if (!urlParams.room && urlParams.instagib) {
   world.instagib = true;
 }
 // Offline gun game rides the same persisted toggles - igun implies
 // gungame (the server's roomModsOf normalizes the same way).
-if (!urlParams.room && !urlParams.p2p && (urlParams.gungame || urlParams.igun)) {
+if (!urlParams.room && (urlParams.gungame || urlParams.igun)) {
   world.gungame = true;
   world.igun = urlParams.igun;
 }
@@ -247,7 +247,7 @@ let soloSpec: { spec: MapSpec; map: MapSnapshot; base: string } | null = null;
 // the persisted mode pick - the arcade door for touch devices.
 const mobileDoor = matchMedia('(pointer: coarse)').matches && navigator.maxTouchPoints > 0
   && !urlParams.has('mode') && !urlParams.has('map')
-  && !urlParams.room && !urlParams.p2p;
+  && !urlParams.room;
 const bootMode = mobileDoor ? 'classic' : urlParams.mode;
 const bootMap = mobileDoor ? 'ballroom' : urlParams.soloMap;
 
@@ -664,7 +664,7 @@ async function connectPhase(netCtx: NetCtx, savedMap: MapSnapshot | null, classi
   // connect - the SOLO tab's whole job is an offline match, and the old
   // mode-means-online rule silently dropped solo players into the
   // server's default room.
-  const soloMode = !urlParams.room && !urlParams.p2p;
+  const soloMode = !urlParams.room;
   applyBootMap(netCtx, savedMap, classicMode, soloMode);
   profiler.markTime('savedMapApplied');
   const serverUrl = (await serverEndpoints).wsUrl;
@@ -812,7 +812,7 @@ function pinSavedServer(publicPoolBoot: boolean): void {
  *  must NOT resume a stale last-room (that hijack is exactly 'quickplay
  *  puts me in arena-1'). */
 function resumeLastRoom(): void {
-  if (window.location.pathname === '/' && !urlParams.room && !urlParams.p2p && !urlParams.solo && settings.get('fps-last-room')) {
+  if (window.location.pathname === '/' && !urlParams.room && !urlParams.solo && settings.get('fps-last-room')) {
     const resume = settings.get('fps-last-room');
     history.replaceState(null, '', `/s/${encodeURIComponent(resume)}${window.location.search}`);
   }
@@ -943,14 +943,14 @@ async function primeBootTerrain(onlineBoot: boolean): Promise<{ httpUrl: string;
 function kickoffNetwork(onlineBoot: boolean): void {
   // Classic is a solo ruleset - its connect veto only holds offline.
   // A persisted fps-mode=classic must not survive an explicit /s/ join.
-  const classicBlocksWire = urlParams.mode === 'classic' && !urlParams.room && !urlParams.p2p;
+  const classicBlocksWire = urlParams.mode === 'classic' && !urlParams.room;
   if (onlineBoot && !classicBlocksWire && settings.get('fps-session-token')) {
     serverEndpoints
       .then((ep): Promise<boolean> => pingServer(ep.httpUrl))
       .then((live): void => { if (live) {armSessionVeil('RECONNECTING', (): void => networkManager.sendReady()); profiler.markTime('veilProbed');} return; })
       .catch((): void => { /* dead-host probe - the offline world owns first frames */ });
   }
-  earlyConnP = Boolean(urlParams.room) && !urlParams.p2p && !classicBlocksWire
+  earlyConnP = Boolean(urlParams.room) && !classicBlocksWire
     ? serverEndpoints.then(async (ep): Promise<void> => {
         profiler.markTime('networkConnectStart');
         try {
@@ -1015,7 +1015,7 @@ function armBotRoster(mode: string | undefined): void {
     // is transiently false through every transport reprobe, and a stall
     // coinciding with this gate would seed offline bots into a live
     // online room that no gameState ever retires again.
-    .then(async (): Promise<void> => { await gameLoop?.whenStable(); if (!teamBots && !networkManager.isConnected() && mode && !urlParams.room && !urlParams.p2p) {setupOfflineMode(mode, soloSpec?.spec);} return; }).catch((): void => undefined);
+    .then(async (): Promise<void> => { await gameLoop?.whenStable(); if (!teamBots && !networkManager.isConnected() && mode && !urlParams.room) {setupOfflineMode(mode, soloSpec?.spec);} return; }).catch((): void => undefined);
 }
 
 
@@ -1051,7 +1051,7 @@ async function init(): Promise<void> {
   // call is the quickplay redirect itself, not a probe.
   const pooledBoot = await normalizeBootUrl();
   if (pooledBoot) {showNamePromptOnce();}
-  const onlineBoot = Boolean(urlParams.room) || Boolean(urlParams.p2p);
+  const onlineBoot = Boolean(urlParams.room);
   if (urlParams.room) {
     settings.set('fps-last-room', urlParams.room);
     settings.set('fps-solo', 0);
@@ -1229,7 +1229,7 @@ function buildHud(mode: string | undefined): void {
  *  connectPhase (online paths gate on the session veil instead). The
  *  offline clip renderer drives real render passes off the rAF cadence. */
 function startFrameLoop(classicMode: boolean): void {
-  if (classicMode || (!urlParams.room && !urlParams.p2p)) {player.freezeInput(); setBootVeil(true);}
+  if (classicMode || !urlParams.room) {player.freezeInput(); setBootVeil(true);}
   else {setBootVeil(false);}
   gameLoop.start();
   if (demoManager) {demoManager.renderNow = (dt: number): void => gameLoop.renderFrame(dt);}

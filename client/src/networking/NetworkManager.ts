@@ -604,13 +604,13 @@ export class NetworkManager {
    *  inherit punishment for sessions that were fine. */
   private noteHealthyTier(): void {
     const t = this.ws?.tier;
-    if (!this.tierRewarded && (t === 'wt' || t === 'rtc') && this.msSinceConnect() > 30_000) {
+    if (!this.tierRewarded && t === 'wt' && this.msSinceConnect() > 30_000) {
       this.tierRewarded = true;
       rewardTier(t);
     }
   }
 
-  /** Stall escalation: warn with the right symptom, bench a dead wt/rtc
+  /** Stall escalation: warn with the right symptom, bench a dead wt
    *  lane (a zombie WT session never fires onDisconnect, so the tier
    *  flap breaker can't see it), count JSON-lane reconnects toward a
    *  full reload, then rebuild the transport through connect() -
@@ -620,7 +620,7 @@ export class NetworkManager {
       ? `inbound lane dead ${Math.round(stall.liveSilent)}ms - only inputSync trickles, reprobing`
       : `no server traffic in ${Math.round(stall.silent)}ms - socket silent, reprobing`, { tier: this.ws?.tier });
     if (stall.laneDead) {
-      if (this.ws?.tier === 'wt' || this.ws?.tier === 'rtc') {benchTier(this.ws.tier);}
+      if (this.ws?.tier === 'wt') {benchTier(this.ws.tier);}
       this.jsonLaneReconnects += 1;
       if (this.jsonLaneReconnects >= 3) {
         logger.error('JSON lane still dark after 3 reconnects - forcing full reload');
@@ -1031,7 +1031,7 @@ this.sendDrops += 1;
     if (now - this.stallRebuildAt < 15_000) {return;} // one rebuild per window - a flapping lane must not loop rejoins
     this.stallRebuildAt = now;
     this.stallQuietNudges = 0;
-    if (this.ws?.tier === 'wt' || this.ws?.tier === 'rtc') {benchTier(this.ws.tier);}
+    if (this.ws?.tier === 'wt') {benchTier(this.ws.tier);}
     const url = this.lastUrl!;
     this.ws?.disconnect();
     this.ws = null;

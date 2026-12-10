@@ -1142,7 +1142,7 @@ export class Room {
    *  the chain fork; payment stays in CombatHandler. */
   beamSweep(shooterId: string, muzzle: Vec3, dir: Vec3, range: number, beam: { includeTeammates?: boolean; snapPad?: number; coneCos2?: number } = {}): BeamContact | null {
     const { includeTeammates = false, snapPad, coneCos2 } = beam;
-    // One cast for every authority shape  -  Room and P2PHost resolve the
+    // One cast for every authority shape  -  rooms resolve the
     // same rays through shared beamSweep.ts.
     return beamSweepRay({
       players: this.players, field: this.field,

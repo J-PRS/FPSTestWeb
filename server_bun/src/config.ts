@@ -149,17 +149,6 @@ export const CONFIG = {
   tlsPort: envNum('FPS_TLS_PORT', envNum('FPS_PORT', 8000) + 442),
   tlsCertPath: envStr('FPS_TLS_CERT', ''),
   tlsKeyPath: envStr('FPS_TLS_KEY', ''),
-  // RTC/P2P lanes - PARKED (2026-11-22): /rtc relay, /rtcs server-peer
-  // tier, /rtcconfig, /rtc/lobbies all 404 unless FPS_RTC=1. Off on prod
-  // because prod clients never race rtc (dev-gated ?p2p, ?net=rtc is a
-  // test pin) - the lane was live surface with zero legit traffic.
-  // RtcServer/RtcRelay/p2p/ stay in-tree for LAN-duel dev; FPS_RTC=1
-  // restores the whole surface unchanged.
-  rtcLanes: envStr('FPS_RTC', '0') === '1',
-  // WebRTC tier: ICE servers (STUN/TURN) as JSON, e.g.
-  // FPS_ICE_SERVERS='[{"urls":"stun:stun.l.google.com:19302"},{"urls":"turn:turn.example.com","username":"u","credential":"p"}]'
-  // Empty = LAN/direct-connect only, which is what dev needs anyway.
-  iceServersJson: envStr('FPS_ICE_SERVERS', ''),
 
   // Public-beta asset profile: drop the rights-restricted content - 
   // _t2-marked map specs vanish from the catalog and maps/t2/* fetches

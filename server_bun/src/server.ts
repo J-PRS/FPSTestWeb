@@ -4,8 +4,6 @@ import { GameServer } from './GameServer.ts';
 import { logger } from './logger.ts';
 import type { WebSocketData } from './types.ts';
 import { DemoStorage } from './DemoStorage.ts';
-import { RtcRelay } from './RtcRelay.ts';
-import { RtcServer } from './RtcServer.ts';
 import { WtServer } from './WtServer.ts';
 import { join } from 'node:path';
 import { clientLogRoute, rotateLogs } from './clientLogs.ts';
@@ -17,12 +15,6 @@ import type { ServerWebSocket } from 'bun';
 
 const gameServer = new GameServer();
 const demoStorage = new DemoStorage(join(import.meta.dir, '..', 'demos'));
-// P2P signalling: /rtc sockets never touch GameServer - the relay just
-// shuttles SDP/ICE between the two members of a room.
-const rtcRelay = new RtcRelay();
-// Server-peer WebRTC tier: /rtcs sockets carry signalling; the negotiated
-// DataChannel is adapted onto GameServer as if it were a /ws socket.
-const rtcServer = new RtcServer(gameServer);
 const wtServer = new WtServer(gameServer);
 
 // Native-shell volatile lane: raw UDP carrying seq'd binary frames
@@ -72,7 +64,7 @@ let wtDisabledWhy: string | null = null;
 // requestIP binds lazily - `server` doesn't exist until Bun.serve below
 // returns, but no request can arrive before that.
 // oxlint-disable-next-line no-use-before-define -- lazily bound, see comment above
-const httpCtx = { gameServer, demoStorage, rtcRelay, wtCertHash: (): string | null => wtCertHash, wtDisabledWhy: (): string | null => wtDisabledWhy, requestIP: (req: Request): Bun.SocketAddress | null => server?.requestIP(req) ?? null };
+const httpCtx = { gameServer, demoStorage, wtCertHash: (): string | null => wtCertHash, wtDisabledWhy: (): string | null => wtDisabledWhy, requestIP: (req: Request): Bun.SocketAddress | null => server?.requestIP(req) ?? null };
 const ROUTES = makeRoutes(httpCtx);
 
 // Let the close frames flush before exiting: an immediate process.exit
@@ -181,25 +173,18 @@ const serveOpts = {
     maxPayloadLength: CONFIG.maxPayloadLength,
 
     open(ws: ServerWebSocket<WebSocketData>): void {
-      if (ws.data.rtc) { rtcRelay.onOpen(ws); return; }
-      if (ws.data.rtcs) { rtcServer.onOpen(ws); return; }
       gameServer.onOpen(ws);
     },
 
     message(ws: ServerWebSocket<WebSocketData>, message: string | Buffer<ArrayBuffer>): void {
-      if (ws.data.rtc) { rtcRelay.onMessage(ws, message as string | ArrayBuffer); return; }
-      if (ws.data.rtcs) { rtcServer.onMessage(ws, message as string | ArrayBuffer); return; }
       gameServer.onMessage(ws, message as string | ArrayBuffer);
     },
 
     close(ws: ServerWebSocket<WebSocketData>, code: number, reason: string): void {
-      if (ws.data.rtc) { rtcRelay.onClose(ws); return; }
-      if (ws.data.rtcs) { rtcServer.onClose(ws); return; }
       gameServer.onClose(ws, code, reason);
     },
 
     drain(ws: ServerWebSocket<WebSocketData>): void {
-      if (ws.data.rtc || ws.data.rtcs) {return;}
       gameServer.onDrain(ws);
     },
   },
@@ -225,10 +210,6 @@ const serveOpts = {
       return wsUpgrade(srv, req, { playerId: '', connectedAt: wallNow() });
     }
 
-    const rtc = rtcUpgrade(req, srv, url);
-    if (rtc === 'upgraded') {return undefined;}
-    if (rtc) {return rtc;}
-
     // Dev-watch graceful door: Windows kill() is TerminateProcess - no
     // SIGTERM reaches the child, so restart would hard-drop every socket
     // (1006, silent). Loopback-only: the caller asks, we run the normal
@@ -251,31 +232,6 @@ const serveOpts = {
     return gameHttp(req, url, srv);
   },
 };
-
-/** RTC/P2P upgrade endpoints behind the parked-lane gate (CONFIG.rtcLanes,
- *  off by default): /rtc = two-socket opaque P2P signalling relay,
- *  /rtcs = server-peer offer/answer then the DataChannel becomes the
- *  game socket. 'upgraded' marks a socket that took over (fetch must
- *  return undefined); undefined falls through to the HTTP routes - 
- *  /rtcconfig and /rtc/lobbies live there so the gate covers them too. */
-function rtcUpgrade(req: Request, srv: Bun.Server<WebSocketData>, url: URL): Response | 'upgraded' | undefined {
-  const isRtcPath = url.pathname === '/rtc' || url.pathname === '/rtcs'
-    || url.pathname === '/rtcconfig' || url.pathname === '/rtc/lobbies';
-  if (!isRtcPath) {return undefined;}
-  // Parked lanes 404 before any upgrade is attempted.
-  if (!CONFIG.rtcLanes) {return corsResponse('Not found', { status: 404 });}
-  if (url.pathname === '/rtc') {
-    const room = url.searchParams.get('room') ?? '';
-    if (!/^[a-zA-Z0-9_-]{1,32}$/.test(room)) {return new Response('Bad room', { status: 400 });}
-    const open = url.searchParams.get('open') === '1';
-    return wsUpgrade(srv, req, { playerId: '', connectedAt: wallNow(), rtc: true, room, open }) ?? 'upgraded';
-  }
-  if (url.pathname === '/rtcs') {
-    return wsUpgrade(srv, req, { playerId: '', connectedAt: wallNow(), rtcs: true }) ?? 'upgraded';
-  }
-  // /rtcconfig + /rtc/lobbies are plain HTTP - handled in gameHttp.
-  return undefined;
-}
 
 /** The non-upgrade route tail: exact-match table, then prefix routes
  *  (path carries params - admin query args, demo filename), then 404.

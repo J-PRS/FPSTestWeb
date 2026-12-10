@@ -1,6 +1,6 @@
 /** beamSweep - the honest ray Lightning/Repair intents resolve through.
  *  Free-function so BOTH authority shapes run the identical cast: Room's
- *  method delegates with its live sims; P2PHost calls the same code with
+ *  method delegates with its live sims;
  *  whatever it has (players + field, no creature rosters).
  *  Contact grammar: first occluder wins - terrain, structure, creature,
  *  then the player capsule; a creature hit chains to the nearest OTHER

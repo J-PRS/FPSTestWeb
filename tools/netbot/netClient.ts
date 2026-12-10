@@ -13,7 +13,14 @@ import type { StructureSpec } from '../../shared/mapSpec.ts';
 
 import { fileURLToPath } from 'node:url';
 import { LatencyLink } from './latency.ts';
-import { RtcGameSocket, type BotSocket, type NdModule } from './rtcSocket.ts';
+/** The slice of the WebSocket surface NetClient actually uses - a real
+ *  WebSocket satisfies it unchanged. */
+export interface BotSocket {
+  send(data: string): unknown;
+  readyState: number;
+  close(): void;
+}
+
 
 export interface RemoteEntry {
   pos: Vec3;
@@ -148,16 +155,14 @@ export class NetClient {
   closed = false;
   closeInfo = '';
 
-  constructor(private url: string, id: string, link?: LatencyLink, private joinOpts: { room?: string; mode?: string; map?: string; transport?: 'ws' | 'rtc'; bots?: number; armorClass?: string; adminKey?: string; rtc?: { nd: NdModule; iceServers?: { hostname: string; port: number; relayer?: boolean }[] } } = {}) {
+  constructor(private url: string, id: string, link?: LatencyLink, private joinOpts: { room?: string; mode?: string; map?: string; transport?: 'ws'; bots?: number; armorClass?: string; adminKey?: string } = {}) {
     this.id = id;
     this.link = link ?? new LatencyLink({ pingMs: 0, jitterMs: 0, lossRate: 0 });
   }
 
   async connect(): Promise<void> {
     const transport = this.joinOpts.transport ?? 'ws';
-    const ws: AnySocket = transport === 'rtc'
-      ? await this.dialRtc()
-      : new WebSocket(this.url);
+    const ws: AnySocket = new WebSocket(this.url);
     if (ws instanceof WebSocket) {ws.binaryType = 'arraybuffer';}
     this.ws = ws;
     this.joined = false;
@@ -197,12 +202,6 @@ export class NetClient {
       // event fired before these handlers existed, so re-arm manually.
       if (ws.readyState === 1) {(ws.onopen as () => void)?.();}
     });
-  }
-
-  private async dialRtc(): Promise<RtcGameSocket> {
-    const {rtc} = this.joinOpts;
-    if (!rtc) {throw new Error('netbot rtc transport needs joinOpts.rtc.nd injected');}
-    return RtcGameSocket.dial(this.url.replace(/\/ws$/, '/rtcs'), rtc.nd, rtc.iceServers ?? []);
   }
 
   /** Fetch the room's heightfield the way the browser does - the gameState

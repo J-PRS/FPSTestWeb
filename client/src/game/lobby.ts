@@ -84,9 +84,6 @@ export interface LobbyDeps {
   /** /maps/thumbs/<name>.png - pre-rendered vantage shot for the MAP
    *  picker preview. Absent → no preview panel. */
   mapThumbUrl?(name: string): string;
-  /** GET /rtc/lobbies - public P2P hosts still waiting for a peer.
-   *  Absent → P2P tab hides the open-lobby list. */
-  listP2pLobbies?(): Promise<{ room: string; since: number }[]>;
   /** Live socket check - without it a solo-offline boot reads as "in
    *  the default room" and the join path dead-ends (row disabled,
    *  early return). Absent → assume online (legacy behavior). */
@@ -296,7 +293,6 @@ export class Lobby {
   /** Manual repoll - the ↻ button in the JOIN tab header. */
   refresh(): void {
     this.refreshRooms();
-    this.els.refreshLobs();
   }
 
   toggleMapFam(kind: 't2' | 'q3' | 'custom'): void {
@@ -454,10 +450,7 @@ export class Lobby {
     // Room identity is the path: /s/<name>. Creation hints (map/bots/mode)
     // ride fps-join-spec so the reload path can mint a disposed room with
     // its spec intact - the URL stays shareable-clean. The sim gates are
-    // already persisted fps-* settings; a duel session is mutually
-    // exclusive with a server room - drop it here.
-    settings.set('fps-p2p', '');
-    settings.set('fps-lobby', 0);
+
     settings.set('fps-solo', 0);
     settings.set('fps-last-room', name);
     writeJoinSpec({ map, bots, mode, instagib, gungame, igun });

@@ -6,7 +6,7 @@ import { setBallEnrage } from './config.js';
 /** ?mode=classic - the original solo ruleset: bouncy balls only, lost
  *  balls teleport back instead of raging (enrage was layered on later). */
 export function resolveClassicMode(mode: string | undefined): boolean {
-  if (mode !== 'classic' || urlParams.room || urlParams.p2p) {return false;}
+  if (mode !== 'classic' || urlParams.room) {return false;}
   setBallEnrage(false);
   return true;
 }

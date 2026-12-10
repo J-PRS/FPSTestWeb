@@ -1,6 +1,6 @@
 import { settings } from '../core/settings.js';
 
-import { urlParams, isDevHost, P2P_ENABLED } from '../core/params.js';
+import { urlParams, isDevHost } from '../core/params.js';
 
 import { liveMapThumb } from './liveMapThumb.js';
 
@@ -66,10 +66,6 @@ export interface LobbyPanelEls {
 
   botsInput: HTMLInputElement;
 
-  /** Repoll the open-lobby list - Lobby calls it on open + poll tick. */
-
-  refreshLobs(): void;
-
 }
 
 
@@ -122,15 +118,15 @@ function label(text: string): HTMLDivElement {
 
 /** Buttons persist to settings then reload so the URL params stay the
 
- *  single source of truth (?p2p=/?lobby). */
+ *  single source of truth. */
 
 /** Persist a select pick to settings, and restore the saved pick once
  *  options actually exist - refreshMaps refills async, so restore rides
  *  childList. Only fills an unpicked ('') select: a fresh user pick wins
  *  over the remembered one. */
 type StrKey = 'fps-lb-tab' | 'fps-host-mode' | 'fps-host-map' | 'fps-host-name'
-  | 'fps-mode' | 'fps-solo-map' | 'fps-p2p-code';
-type NumKey = 'fps-host-bots' | 'fps-solo-bots' | 'fps-p2p-pub';
+  | 'fps-mode' | 'fps-solo-map';
+type NumKey = 'fps-host-bots' | 'fps-solo-bots';
 function keepSelect(sel: HTMLSelectElement, key: StrKey): void {
   sel.addEventListener('change', (): void => settings.set(key, sel.value));
   const restore = (): void => {
@@ -156,105 +152,11 @@ function keepText(el: HTMLInputElement, key: StrKey): void {
   el.addEventListener('change', (): void => settings.set(key, el.value.trim()));
 }
 
-function p2pGo(p2p: string, lobby: number): void {
-
-  settings.set('fps-p2p', p2p);
-
-  settings.set('fps-lobby', lobby);
-
-  window.location.reload();
-
-}
-
-
-
-function buildP2PButtons(p2pIn: HTMLInputElement): HTMLDivElement {
-
-  const code = (): string => p2pIn.value.trim() || 'duel';
-
-  const wrap = document.createElement('div');
-
-  wrap.className = 'lb-quick';
-
-  wrap.style.cssText = 'align-items:center;';
-
-  // Public = listed on the relay so QUICK JOINers land here; off = the
-
-  // code is the only way in.
-
-  let pub = settings.get('fps-p2p-pub') === 1;
-
-  // .tog styling is scoped to #overlay .btn-row - the wrapper is required
-
-  // for the tile + ON/OFF state box to render at all.
-
-  const pubRow = document.createElement('div');
-
-  pubRow.className = 'btn-row';
-
-  pubRow.style.cssText = 'flex:1;display:flex;';
-
-  const pubBtn = document.createElement('button');
-
-  pubBtn.className = 'tog';
-
-  // Row-height match: .btn-row's 9px padding is sized for the settings
-
-  // column, .lb-quick chips are shorter - slim it to the row's rhythm.
-
-  pubBtn.style.cssText = 'flex:1;padding:4px 8px;';
-
-  pubBtn.textContent = 'PUBLIC';
-
-  pubBtn.title = 'listed publicly - quick-joinable';
-
-  pubBtn.classList.toggle('on', pub);
-
-  pubBtn.addEventListener('click', (): void => {
-
-    pub = !pub;
-
-    settings.set('fps-p2p-pub', pub ? 1 : 0);
-
-    pubBtn.classList.toggle('on', pub);
-
-  });
-
-  pubRow.append(pubBtn);
-
-  const specs: [string, () => void][] = [
-
-    ['HOST', (): void => p2pGo(`host:${code()}`, pub ? 1 : 0)],
-
-    ['JOIN', (): void => p2pGo(`join:${code()}`, 0)],
-
-    // Quick join: the relay hands back the oldest open lobby.
-
-    ['QUICK JOIN', (): void => p2pGo('quick', 0)],
-
-  ];
-
-  for (const [text, fn] of specs) {
-
-    const b = btn(text);
-
-    b.addEventListener('click', fn);
-
-    wrap.append(b);
-
-  }
-
-  wrap.append(pubRow);
-
-  return wrap;
-
-}
-
 
 
 /** Solo match setup - the offline twin of HOST's PLAY: persists the picks
 
- *  to settings and reloads onto a clean '/' - no room, no p2p is what keeps
+ *  to settings and reloads onto a clean '/' - no room is what keeps
 
  *  the boot offline (see connectPhase: no room = no socket). '' mode is
 
@@ -269,10 +171,6 @@ function playOffline(mode: string, map: string, bots: number | undefined): void 
   settings.set('fps-solo-bots', bots ?? -1);
 
   settings.set('fps-mode', mode);
-
-  settings.set('fps-p2p', '');
-
-  settings.set('fps-lobby', 0);
 
   const q = new URLSearchParams(window.location.search);
 
@@ -845,7 +743,7 @@ newWrap.append(input, create);
 
 
 
-// Server + P2P - the URL params ?server=/?p2p= still work for links,
+// Server - the URL param ?server= still works for links,
 
 // but these fields make them reachable without editing the URL.
 
@@ -1173,7 +1071,7 @@ export function buildLobbyPanel(h: LobbyPanelHost): LobbyPanelEls {
 
       if (!leaveServerBtn) {return;}
 
-      const online = urlParams.room != null || urlParams.p2p != null || settings.get('fps-p2p') !== '';
+      const online = urlParams.room != null;
 
       leaveServerBtn.style.display = online ? 'block' : 'none';
 
@@ -1184,10 +1082,6 @@ export function buildLobbyPanel(h: LobbyPanelHost): LobbyPanelEls {
       syncLeaveBtn();
 
       leaveServerBtn.addEventListener('click', (): void => {
-
-        settings.set('fps-p2p', '');
-
-        settings.set('fps-lobby', 0);
 
         const q = new URLSearchParams(window.location.search);
 
@@ -1230,19 +1124,9 @@ export function buildLobbyPanel(h: LobbyPanelHost): LobbyPanelEls {
 
       for (const b of tabBtns) {b.classList.toggle('active', b.dataset.tab === name);}
 
-      // /rtc/lobbies only exists when the server runs FPS_RTC - probing
-      // on panel build 404s every boot against parked hosts. Fetch when
-      // the LAN tab is actually opened instead.
-      if (name === 'LAN') {refreshLobsFn();}
-
     };
 
-    // P2P is presented as LAN: ICE host/mDNS candidates work there with
-    // zero NAT traversal, while strict-NAT internet pairs silently fail
-    // without TURN - so the UI only promises the case that always works.
-    // P2P_ENABLED drops the tab on public bundles - the embedded
-    // authority stays out of the shipped client entirely.
-    for (const name of ['JOIN', 'HOST', 'OFFLINE', ...(P2P_ENABLED ? ['LAN'] : [])]) {
+    for (const name of ['JOIN', 'HOST', 'OFFLINE']) {
 
       const b = btn(name);
 
@@ -1265,87 +1149,15 @@ export function buildLobbyPanel(h: LobbyPanelHost): LobbyPanelEls {
 
 
     const { rows, mapSelect, modeSelect, botsInput, famBtns, modButtons, joinPage } = buildJoinHostPages(tabs, h);
-    const p2pRow = field('LAN DUEL');
-
-    const p2pIn = document.createElement('input');
-
-    p2pIn.maxLength = 24;
-
-    p2pIn.placeholder = 'code';
-
-    // No prefill: fps-p2p survives the session reload, but a join code is
-
-    // one-shot - a dead code sitting in the box reads as a feature.
-
-    p2pIn.className = 'lb-input';
-
-    p2pIn.style.cssText = 'flex:1;min-width:0;';
-
-    p2pIn.addEventListener('keydown', (e): void => e.stopPropagation());
-
-    keepText(p2pIn, 'fps-p2p-code');
-    p2pRow.append(p2pIn);
-
-    const p2pBtns = buildP2PButtons(p2pIn);
-
-
-
-    // Open P2P lobbies - the relay lists public hosts still waiting for
-
-    // a peer; clicking one is join:code without typing it.
-
-    const lobLbl = label('OPEN LOBBIES');
-
-    const lobRows = document.createElement('div');
-
-    lobRows.className = 'lb-rows';
-
-    const refreshLobsFn = async (): Promise<void> => {
-
-      lobRows.textContent = '';
-
-      if (!h.deps.listP2pLobbies) {return;}
-
-      try {
-
-        const lobs = await h.deps.listP2pLobbies();
-
-        if (lobs.length === 0) { lobRows.textContent = '- none open -'; lobRows.style.color = 'rgb(var(--ui-accent-rgb) / 0.5)'; return; }
-
-        lobRows.style.color = '';
-
-        for (const l of lobs) {
-
-          const row = btn(`${l.room}  ·  ${Math.max(0, Math.round((Date.now() - l.since) / 60_000))}m`);
-
-          row.classList.add('lb-room');
-
-          row.style.textAlign = 'left';
-
-          row.addEventListener('click', (): void => p2pGo(`join:${l.room}`, 0));
-
-          lobRows.append(row);
-
-        }
-
-      } catch { /* relay unreachable - same failure class as /rooms */ }
-
-    };
-
-    const refreshLobs = (): void => { refreshLobsFn(); };
-
-
 
     // Advanced paths shelved for now - JOIN is browser + quick-join only.
 
 
     buildOfflinePage(tabs, h, famBtns, modButtons);
-    if (tabs.has('LAN')) {tabs.get('LAN')!.append(p2pRow, p2pBtns, lobLbl, lobRows);}
 
 
 
-    panel.append(tabBar, joinPage, tabs.get('HOST')!, tabs.get('OFFLINE')!,
-      ...(tabs.has('LAN') ? [tabs.get('LAN')!] : []));
+    panel.append(tabBar, joinPage, tabs.get('HOST')!, tabs.get('OFFLINE')!);
 
     showTab(tabs.has(settings.get('fps-lb-tab')) ? settings.get('fps-lb-tab') : 'JOIN');
 
@@ -1367,15 +1179,13 @@ export function buildLobbyPanel(h: LobbyPanelHost): LobbyPanelEls {
 
       // No session at all → the browser IS the front door: the FIRST
 
-      // menu open lands on the room list. Any live session (room, p2p,
+      // menu open lands on the room list. Any live session (room,
 
       // or a solo boot - ?mode/?map/?bots/?solo) counts as "in a game":
 
       // a mid-match menu open wants loadout/settings, not a popup.
 
-      const inGame = urlParams.room != null || urlParams.p2p != null
-
-        || settings.get('fps-p2p') !== ''
+      const inGame = urlParams.room != null
 
         || urlParams.mode != null || urlParams.map != null
 
@@ -1397,7 +1207,7 @@ export function buildLobbyPanel(h: LobbyPanelHost): LobbyPanelEls {
 
   
 
-  return { panel, rows, mapSelect, modeSelect, botsInput, refreshLobs };
+  return { panel, rows, mapSelect, modeSelect, botsInput };
 
 }
 

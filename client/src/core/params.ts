@@ -2,7 +2,7 @@
  * URL params - one accessor module. Every `new URLSearchParams(location.search)`
  * call site used to re-parse the same string; this is the single source.
  *
- * The URL is for CONNECTION + headless hooks (server address, p2p code,
+ * The URL is for CONNECTION + headless hooks (server address,
  * ?export/?bakedbg/?pixelated screenshot overrides). Gameplay-facing
  * choices - mode, spawn rules, debug - live in the menu settings now:
  * the `urlParams` getters below read the persisted setting so existing
@@ -19,11 +19,6 @@ import { settings } from './settings.js';
 export const isDevHost = (): boolean =>
   Boolean(import.meta.env.DEV) || window.location.protocol !== 'https:';
 
-/** P2P/LAN duels embed the real authority modules (p2p/host.ts pulls
- *  server_bun adjudication into the client bundle) - serving that to
- *  every visitor hands out the moat. Static gate: tree-shaken out of
- *  prod bundles entirely; dev builds and VITE_FPS_P2P=1 builds keep it. */
-export const P2P_ENABLED = import.meta.env.DEV || import.meta.env.VITE_FPS_P2P === '1';
 
 // Read live, not a boot snapshot: switchRoom() rewrites ?room/?map/?bots
 // via history.replaceState with no reload - a parse-once snapshot would
@@ -102,12 +97,6 @@ export const urlParams = {
    *  param stays as a headless-capture override). Dev hosts only: on a
    *  public deploy the flag reads false no matter what a URL carries. */
   get debug(): boolean { return isDevHost() && (live().has('debug') || settings.get('fps-debug') === 1); },
-  /** ?p2p=host:CODE|join:CODE - WebRTC duel via /rtc handshake relay.
-   *  URL wins for shareability; falls back to the lobby's saved field. */
-  get p2p(): string | null { return live().get('p2p') || settings.get('fps-p2p') || null; },
-  /** ?lobby / saved flag - host marks the p2p room public on the relay
-   *  so quick-joiners find it via /rtc/lobbies. */
-  get lobby(): boolean { return live().has('lobby') || settings.get('fps-lobby') === 1; },
   /** Room identity is the PATH - /s/NAME. The ?room= fallback keeps old
    *  shared links working. */
   get room(): string | null { live(); return liveRoom || liveParams.get('room'); },
@@ -155,9 +144,8 @@ export const urlParams = {
    *  the persisted fps-noballs room-creation flag (pure-PvP hosted default
    *  shouldn't strip the offline sandbox's main attraction). */
   get noBallsLocal(): boolean { return live().has('noballs'); },
-  /** ?net=wt|rtc - probe that transport tier before falling back to
-   *  WebSocket (netcode v2; the UDP tiers are stubbed until server halves
-   *  exist). Absent param = straight WS, today's behavior. */
+  /** ?net=wt|ws - probe that transport tier before falling back to
+   *  WebSocket. Absent param = the auto ladder. */
   get net(): string | null { return live().get('net'); },
   /** ?fxfull - debug A/B: batched FX buffers (ribbon trails, ball dots)
    *  upload the whole attribute instead of the marked range. If trails

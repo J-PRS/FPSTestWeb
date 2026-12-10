@@ -7,7 +7,6 @@
 import { writeFile, mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import { GameServer } from '../server_bun/src/GameServer.ts';
-import { RtcServer } from '../server_bun/src/RtcServer.ts';
 import type { WebSocketData } from '../server_bun/src/types.ts';
 import type { ServerMessage } from '../shared/protocol.ts';
 import { NetClient } from './netbot/netClient.ts';
@@ -42,20 +41,19 @@ const BUFFER_SECONDS = DURATION + 30; // keep the whole match in the ring
 
 function bootServer() {
   const gs = new GameServer();
-  const rtc = new RtcServer(gs);
   const server = Bun.serve<WebSocketData>({
     port: 0,
     websocket: {
       data: {} as WebSocketData,
-      open(ws) { ws.data.rtcs ? rtc.onOpen(ws) : gs.onOpen(ws); },
-      message(ws, m) { (ws.data.rtcs ? rtc : gs).onMessage(ws, m as string | ArrayBuffer); },
-      close(ws) { ws.data.rtcs ? rtc.onClose(ws) : gs.onClose(ws); },
-      drain(ws) { if (!ws.data.rtcs) gs.onDrain(ws); },
+      open(ws) { gs.onOpen(ws); },
+      message(ws, m) { gs.onMessage(ws, m as string | ArrayBuffer); },
+      close(ws) { gs.onClose(ws); },
+      drain(ws) { gs.onDrain(ws); },
     },
     fetch(req, srv) {
       const url = new URL(req.url);
-      if (url.pathname === '/ws' || url.pathname === '/rtcs') {
-        if (srv.upgrade(req, { data: { playerId: '', connectedAt: Date.now(), rtcs: url.pathname === '/rtcs' } })) return undefined;
+      if (url.pathname === '/ws') {
+        if (srv.upgrade(req, { data: { playerId: '', connectedAt: Date.now() } })) return undefined;
         return new Response('upgrade failed', { status: 400 });
       }
       return new Response('nf', { status: 404 });

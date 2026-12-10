@@ -23,7 +23,6 @@ const gameServer = {
 function ctx(ip?: string): HttpCtx {
   return {
     gameServer,
-    rtcRelay: { lobbies: () => [] } as unknown as HttpCtx['rtcRelay'],
     demoStorage: { listDemos: async () => [] } as unknown as HttpCtx['demoStorage'],
     wtCertHash: () => null,
     requestIP: () => ip ? { address: ip } : null,

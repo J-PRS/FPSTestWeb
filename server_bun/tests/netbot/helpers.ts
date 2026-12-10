@@ -1,12 +1,10 @@
 import { afterEach } from 'bun:test';
 import { GameServer } from '../../src/GameServer.ts';
-import { RtcServer } from '../../src/RtcServer.ts';
 import type { WebSocketData } from '../../src/types.ts';
 import { NetClient } from '../../../tools/netbot/netClient.ts';
 import { NetBot } from '../../../tools/netbot/bot.ts';
 import { LatencyLink, type LatencyOpts } from '../../../tools/netbot/latency.ts';
 import { BOT_LOADOUTS, botClassForLoadout } from '../../../shared/botLoadouts.ts';
-import type { NdModule } from '../../../tools/netbot/rtcSocket.ts';
 
 // Real-socket tier: an actual Bun.serve + actual WebSocket clients, so the
 // join/tick/claim pipeline runs the same code path a browser would - the
@@ -15,15 +13,14 @@ import type { NdModule } from '../../../tools/netbot/rtcSocket.ts';
 // makes claims race their spawn registrations.
 export function bootServer(): { gs: GameServer; server: ReturnType<typeof Bun.serve<WebSocketData>>; url: string } {
   const gs = new GameServer();
-  const rtc = new RtcServer(gs);
   const server = Bun.serve<WebSocketData>({
     port: 0,
     websocket: {
       data: {} as WebSocketData,
-      open(ws) { (ws.data.rtcs ? rtc : gs).onOpen(ws); },
-      message(ws, m) { (ws.data.rtcs ? rtc : gs).onMessage(ws, m as string | ArrayBuffer); },
-      close(ws) { (ws.data.rtcs ? rtc : gs).onClose(ws); },
-      drain(ws) { if (!ws.data.rtcs) {gs.onDrain(ws);} },
+      open(ws) { gs.onOpen(ws); },
+      message(ws, m) { gs.onMessage(ws, m as string | ArrayBuffer); },
+      close(ws) { gs.onClose(ws); },
+      drain(ws) { gs.onDrain(ws); },
     },
     fetch(req, srv) {
       const url = new URL(req.url);
@@ -35,8 +32,8 @@ export function bootServer(): { gs: GameServer; server: ReturnType<typeof Bun.se
         const f = Bun.file(new URL(`../../../maps/${decodeURIComponent(url.pathname.slice(6))}`, import.meta.url));
         return f.exists().then((ok) => (ok ? new Response(f) : new Response('nf', { status: 404 })));
       }
-      if (url.pathname === '/ws' || url.pathname === '/rtcs') {
-        if (srv.upgrade(req, { data: { playerId: '', connectedAt: Date.now(), rtcs: url.pathname === '/rtcs' } })) {return undefined;}
+      if (url.pathname === '/ws') {
+        if (srv.upgrade(req, { data: { playerId: '', connectedAt: Date.now() } })) {return undefined;}
         return new Response('upgrade failed', { status: 400 });
       }
       return new Response('nf', { status: 404 });
@@ -93,9 +90,8 @@ export const untilProgress = async (
 
 // node-datachannel resolves from server_bun/node_modules - injected into
 // netbot's RTC transport rather than imported inside tools/.
-export const nd = await import('node-datachannel').then((m) => ((m as { default?: NdModule }).default ?? m) as NdModule).catch(() => null);
 
-export type SpawnOpts = { hopEveryMs?: number; transports?: ('ws' | 'rtc')[]; room?: string; mode?: string; bots?: number };
+export type SpawnOpts = { hopEveryMs?: number; room?: string; mode?: string; bots?: number };
 
 /** Per-test harness: one server + a bot roster, auto-torn-down by
  *  afterEach. Split files so ptest shards these wall-paced tests
@@ -128,7 +124,6 @@ export function mkNetbots(): {
     const url = process.env.NETBOT_URL;
     if (!url) {env = bootServer();}
     for (let i = 0; i < n; i++) {
-      const transport = opts.transports?.[i % opts.transports.length] ?? 'ws';
       // Kit and tier declared up front like a real loadout pick - the
       // squad-role weighting reads armorClass off roster entries.
       const lo = BOT_LOADOUTS[i % BOT_LOADOUTS.length]!;
@@ -137,7 +132,7 @@ export function mkNetbots(): {
       // a previous test still claims `nb_0`, so nonce the ids per HARNESS
       // (process.pid collides: every test file in a run shares it).
       const id = url ? `nb_${nonce}_${i}` : `nb_${i}`;
-      const nc = new NetClient(url ?? env!.url, id, new LatencyLink(li), { transport, rtc: nd ? { nd } : undefined, room: opts.room, mode: opts.mode, bots: opts.bots, armorClass: botClassForLoadout(lo) });
+      const nc = new NetClient(url ?? env!.url, id, new LatencyLink(li), { room: opts.room, mode: opts.mode, bots: opts.bots, armorClass: botClassForLoadout(lo) });
       const bot = new NetBot(nc, { ...opts, loadout: lo });
       bots.push({ nc, bot });
       // Staggered connects - a burst of simultaneous socket opens made

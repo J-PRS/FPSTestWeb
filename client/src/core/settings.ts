@@ -36,8 +36,6 @@ type Schema = {
   'fps-volume': number;       // master volume 0..1
   'fps-keys': string;         // "forward=KeyW,back=KeyS,..." - see core/keybinds.ts
   'fps-server': string;       // remote host (trycloudflare name or full host) - '' = same-host dev
-  'fps-p2p': string;          // 'host:CODE' | 'join:CODE' | 'quick' - WebRTC duel, '' = off
-  'fps-lobby': number;        // 1 = host's p2p room is listed publicly (/rtc/lobbies)
   'fps-unlisted': number;     // 1 = hosted server rooms stay off /rooms + quick-join
   'fps-nocreatures': number;  // 1 = hosted rooms mint without melee species
   'fps-creatures': number;    // 1 = opt back IN to species in offline pop (default balls-only)
@@ -72,8 +70,6 @@ type Schema = {
   'fps-host-map': string;     // HOST tab's map pick
   'fps-host-bots': number;    // HOST tab's bot count (-1 = map default)
   'fps-host-name': string;    // HOST tab's room-name field
-  'fps-p2p-code': string;     // P2P tab's code field
-  'fps-p2p-pub': number;      // P2P host listed publicly on the relay
   'fps-join-spec': string;    // JSON {map?,bots?,mode?} - creation hints for the next room join
 };
 
@@ -110,9 +106,7 @@ const DEFAULTS: Schema = {
   'fps-volume': 0.7,
   'fps-keys': '',
   'fps-server': '',
-  'fps-p2p': '',
-  'fps-lobby': 0,
-  'fps-unlisted': 0,
+      'fps-unlisted': 0,
   'fps-nocreatures': 1,
   'fps-creatures': 0,
   'fps-noballs': 1,
@@ -146,9 +140,7 @@ const DEFAULTS: Schema = {
   'fps-host-map': '',
   'fps-host-bots': -1,
   'fps-host-name': '',
-  'fps-p2p-code': '',
-  'fps-p2p-pub': 0,
-  'fps-join-spec': '{}',
+      'fps-join-spec': '{}',
 };
 
 const parse = {

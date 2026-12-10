@@ -29,20 +29,9 @@ const DROP_EVERY = arg('--drop-every', 0, num);
 const ROOM = arg('--room', '', String);
 const MODE = arg('--mode', '', String);
 const STAGGER = arg('--stagger', 50, num);
-// --net ws|rtc|mixed - mixed assigns transports round-robin-randomly so a
-// public-match split of socket types contends in one room. RTC needs
-// node-datachannel (same import the test helpers use); if it can't load,
-// rtc picks degrade to ws.
-const NET = arg('--net', 'ws', String);
-const nd = (NET === 'ws')
-  ? null
-  : await import('node-datachannel').then((m) => ((m as { default?: unknown }).default ?? m) as never).catch(() => null);
-if (NET !== 'ws' && !nd) {console.log('node-datachannel unavailable - rtc picks run ws');}
-const pickNet = (): 'ws' | 'rtc' =>
-  NET === 'mixed' ? (nd && Math.random() < 0.5 ? 'rtc' : 'ws')
-    : NET === 'rtc' && nd ? 'rtc' : 'ws';
+// RTC transport excised 2026-12-10 - all bots run ws (the only client lane left).
 
-console.log(`netbot soak: ${BOTS} bots → ${URL_} for ${SECONDS}s (ping=${PING}ms jitter=${JITTER}ms loss=${LOSS} net=${NET}${ROOM ? ` room=${ROOM}/${MODE}` : ''})`);
+console.log(`netbot soak: ${BOTS} bots → ${URL_} for ${SECONDS}s (ping=${PING}ms jitter=${JITTER}ms loss=${LOSS} net=ws${ROOM ? ` room=${ROOM}/${MODE}` : ''})`);
 
 // Unique ids per run - the server pins each playerId to an HMAC identity
 // token permanently (anti-impersonation), so reusing netbot_N across runs
@@ -52,10 +41,8 @@ const RUN_TAG = Date.now().toString(36);
 const bots: { nc: NetClient; bot: NetBot }[] = [];
 for (let i = 0; i < BOTS; i++) {
   const lo = BOT_LOADOUTS[i % BOT_LOADOUTS.length]!;
-  const transport = pickNet();
-  const nc = new NetClient(URL_, `nb${RUN_TAG}_${i}`, new LatencyLink({ pingMs: PING, jitterMs: JITTER, lossRate: LOSS }), { transport, ...(transport === 'rtc' && nd ? { rtc: { nd } } : {}), ...(ROOM ? { room: ROOM, mode: MODE } : {}), armorClass: botClassForLoadout(lo) });
+  const nc = new NetClient(URL_, `nb${RUN_TAG}_${i}`, new LatencyLink({ pingMs: PING, jitterMs: JITTER, lossRate: LOSS }), { ...(ROOM ? { room: ROOM, mode: MODE } : {}), armorClass: botClassForLoadout(lo) });
   const bot = new NetBot(nc, { hopEveryMs: HOP_EVERY > 0 ? HOP_EVERY : undefined, dropEveryMs: DROP_EVERY > 0 ? DROP_EVERY : undefined, loadout: lo });
-  console.log(`  ${nc.id} → ${transport}`);
   bots.push({ nc, bot });
 }
 

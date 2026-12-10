@@ -15,7 +15,6 @@ import { LOGS_DIR } from './clientLogs.ts';
 import { windowAllow } from './windowLimit.ts';
 import type { GameServer } from './GameServer.ts';
 import type { DemoStorage } from './DemoStorage.ts';
-import type { RtcRelay } from './RtcRelay.ts';
 import { weaponStats } from './weaponStats.ts';
 import { WEAPONSTATS_PAGE } from './weaponstatsPage.ts';
 import { STATUS_PAGE } from './statusPage.ts';
@@ -28,7 +27,6 @@ import type { submitDemo } from './leaderboard.ts';
 export interface HttpCtx {
   gameServer: GameServer;
   demoStorage: DemoStorage;
-  rtcRelay: RtcRelay;
   /** DER SHA-256 of the WebTransport cert, once the WT block has read it. */
   wtCertHash(): string | null;
   /** Why WT came up disabled after a real attempt - undefined when it
@@ -84,16 +82,6 @@ const opsClosed = (): Response => corsResponse('unauthorized', { status: 401 });
 const JSON_HEADERS = { 'Content-Type': 'application/json' };
 const json = (data: unknown, init?: ResponseInit): Response =>
   corsResponse(JSON.stringify(data), Object.assign({}, init, {headers: JSON_HEADERS}));
-
-let _ice: unknown[] | null = null;
-function iceServers(): unknown[] {
-  if (_ice === null) {
-    try { _ice = CONFIG.iceServersJson ? JSON.parse(CONFIG.iceServersJson) : []; }
-    catch { logger.warn('FPS_ICE_SERVERS is not valid JSON - RTC tier will run without STUN/TURN'); _ice = []; }
-    if (!Array.isArray(_ice)) {_ice = [];}
-  }
-  return _ice;
-}
 
 function wtInfo(ctx: HttpCtx): { enabled: true; port: number; sha256: string } | null {
   const sha256 = ctx.wtCertHash();
@@ -198,12 +186,6 @@ export function makeRoutes(ctx: HttpCtx): Record<string, (url: URL, req?: Reques
     // WebTransport discovery: browser clients pin self-signed certs via
     // serverCertificateHashes - this is the DER SHA-256 of FPS_WT_CERT.
     '/wthash': (): Response => json(wtInfo(ctx) ?? { enabled: false, why: ctx.wtDisabledWhy?.() ?? undefined }),
-    // WebRTC tier: STUN/TURN servers come from the deployment, not the
-    // client build - parsed once at boot from FPS_ICE_SERVERS.
-    '/rtcconfig': (): Response => json({ iceServers: iceServers() }),
-    // Open P2P lobbies - hosts that marked their room public, still waiting
-    // on a guest. Quick-join picks the first (longest waiting).
-    '/rtc/lobbies': (): Response => json(ctx.rtcRelay.lobbies()),
     '/demos': async (): Promise<Response> => {
       const list = await ctx.demoStorage.listDemos();
       logger.info('Demo list requested', { count: list.length, top: list[0]?.projectileLifetime.toFixed(2) ?? 'none' });

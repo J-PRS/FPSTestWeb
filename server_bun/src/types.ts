@@ -18,13 +18,6 @@ export type {
 export interface WebSocketData {
   playerId: string;
   connectedAt: number;
-  /** /rtc signalling sockets: relayed room-to-room, never reach GameServer. */
-  rtc?: boolean;
-  room?: string;
-  /** Host opted this room into the public lobby list (/rtc/lobbies). */
-  open?: boolean;
-  /** /rtcs signalling sockets: negotiate a server-peer DataChannel. */
-  rtcs?: boolean;
   /** Seat generation stamped by SessionRegistry - a callback arriving on a
    *  socket whose gen isn't the session's current gen is stale and dies. */
   gen?: number;
