@@ -1073,6 +1073,25 @@ export function createRenderer(camera: THREE.PerspectiveCamera, scene: THREE.Sce
           renderer.compile(obj, camera, targetScene as never);
         } catch { renderer.setRenderTarget(null); return; }
         renderer.setRenderTarget(null);
+        // Texture pre-upload: compiles cover programs only - the first
+        // real draw of each material ALSO pays its texture upload, and at
+        // join that's the terrain albedo set bursting in the same window
+        // as the compile storm. initTexture forces the upload now, while
+        // the KHR links resolve in parallel - main-thread cost is real
+        // but small per texture vs the draw-time burst.
+        try {
+          const texSeen = new Set<THREE.Texture>();
+          obj.traverse((o): void => {
+            const mesh = o as THREE.Mesh;
+            const mats = Array.isArray(mesh.material) ? mesh.material : mesh.material ? [mesh.material] : [];
+            for (const m of mats) {
+              for (const v of Object.values(m as unknown as Record<string, unknown>)) {
+                const t = v as THREE.Texture;
+                if (t && t.isTexture && !texSeen.has(t)) {texSeen.add(t); renderer.initTexture(t);}
+              }
+            }
+          });
+        } catch { /* texture warm is best-effort */ }
         if (!khr) {return;} // no parallel ext: compile() already blocked; nothing to poll
         const fresh = (renderer.info.programs ?? []).filter((p): boolean => !before.has(p));
         if (fresh.length === 0) {return;}
