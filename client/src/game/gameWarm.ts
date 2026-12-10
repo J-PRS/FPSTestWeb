@@ -25,7 +25,7 @@ const _prewarmPos = new THREE.Vector3(0, -500, 0);
 
 /** The parked weapon-catalog warm group - kept so the post-validation
  *  freeze can reach it (see the freeze below). */
-let warmWeaponGroup: THREE.Group | undefined;
+let warmWeaponGroup: THREE.Group | null | undefined;
 
 function rewarmTick(deps: GameLoopDeps, st: LoopState): void {
   // Per-frame pin sweep for the first seconds after warm: combat transients
@@ -177,16 +177,76 @@ function sweepSceneValidation(deps: GameLoopDeps): void {
   } catch { /* sweep miss leaves first-look compiles lazy */ }
 }
 
+/** Explosion-variant compile fodder: every vfx family plus damage numbers -
+ *  each compiles its material family once here instead of on first combat. */
+function warmVariantFx(deps: GameLoopDeps): void {
+  for (const vfx of ['splash', 'punch', 'energy', 'kinetic', 'concussion', 'arc', 'bolt', 'flak', 'emp', 'shellburst'] as const) {
+    try { deps.world.explosions.push(new Explosion(deps.sceneSetup.scene, _prewarmPos, false, 0, deps.lazyTerrain(), 1, undefined, vfx)); }
+    catch { /* variant stays unvalidated */ }
+  }
+  try { deps.damageNumberManager().spawn(_prewarmPos, 1, '#ffffff', deps.camera); } catch { /* stays lazy */ }
+}
+
+/** Weapon catalog compile fodder: energy-weapon glow materials (0x33FFAA
+ *  family) compile when the first carrier walks into view otherwise. Keys
+ *  dedupe across instances. Returns the parked group for later cleanup. */
+function buildWeaponCatalogWarm(deps: GameLoopDeps): THREE.Group | null {
+  try {
+    const wg = new THREE.Group();
+    wg.position.copy(_prewarmPos);
+    buildWeaponMeshes(wg, () => -0.3);
+    // Builders hide sub-parts that only appear during fire animations
+    // (bowDrum bow, disc in drum - visible=false) and validation skips
+    // invisible objects entirely: their materials compile on first live
+    // use anyway. Force-visible for the warm; the group sits 500m
+    // underground so nobody sees the artifacts.
+    wg.traverse((c): void => { c.visible = true; });
+    deps.sceneSetup.scene.add(wg);
+    return wg;
+  } catch { return null; }
+}
+
+/** Viewmodel validation pass: the vm is a SEPARATE scene the main sweep never
+ *  touches - and it is guaranteed center-screen in the player's first visible
+ *  frame. Its first draw compiled every weapon material live post-veil
+ *  (offline boots hitch identically - it was never joiner content). Keys are
+ *  birth-stable by design (vmBaked arms vertex colors + grunge attrs + the
+ *  shader hook before first render), so validating pre-bake is exact. Culling
+ *  and fire-animation-hidden parts forced for one render, same as the sweep. */
+function validateViewmodel(deps: GameLoopDeps, r: THREE.WebGLRenderer): void {
+  try {
+    const vmScene = deps.vmScene();
+    const vmCulled: THREE.Object3D[] = [];
+    const vmHidden: THREE.Object3D[] = [];
+    vmScene.traverse((o): void => {
+      if ((o as THREE.Mesh).isMesh && o.frustumCulled) {o.frustumCulled = false; vmCulled.push(o);}
+      if ((o as THREE.Mesh).isMesh && !o.visible) {o.visible = true; vmHidden.push(o);}
+    });
+    const vmValidCam = new THREE.PerspectiveCamera(70, deps.camera.aspect || 1, 0.01, 50);
+    vmValidCam.position.set(0, 0, 0.5);
+    vmValidCam.lookAt(0, 0, 0);
+    renderValidation(r, vmScene, vmValidCam);
+    // The vm overlay draws direct-to-canvas in the live frame - srgb
+    // output keys the RT validation never produces. The vm is ~17
+    // meshes, so a null-target scissored render is cheap coverage.
+    try {
+      r.setScissorTest(true);
+      r.setScissor(0, 0, 8, 8);
+      r.render(vmScene, vmValidCam);
+      r.setScissorTest(false);
+      r.setRenderTarget(null);
+    } catch { /* linear keys still warm */ }
+    for (const o of vmCulled) {o.frustumCulled = true;}
+    for (const o of vmHidden) {o.visible = false;}
+  } catch { /* vm validates lazily */ }
+}
+
 function validateWarmPrograms(deps: GameLoopDeps): void {
   // Light pool FIRST: adding its lights recompiles every lit material -
   // must precede validation renders so the final-state keys are what warm.
   try { initBlastLightPool(deps.sceneSetup.scene); } catch { /* stays lazy */ }
   try {
-    for (const vfx of ['splash', 'punch', 'energy', 'kinetic', 'concussion', 'arc', 'bolt', 'flak', 'emp', 'shellburst'] as const) {
-      try { deps.world.explosions.push(new Explosion(deps.sceneSetup.scene, _prewarmPos, false, 0, deps.lazyTerrain(), 1, undefined, vfx)); }
-      catch { /* variant stays unvalidated */ }
-    }
-    try { deps.damageNumberManager().spawn(_prewarmPos, 1, '#ffffff', deps.camera); } catch { /* stays lazy */ }
+    warmVariantFx(deps);
     // Beam/swipe variants compile on first shots otherwise. Swipes trace from
     // the passed camera: must be the warm cam or ribbons miss the frustum.
     const r = deps.rendererSetup.renderer;
@@ -206,19 +266,7 @@ function validateWarmPrograms(deps: GameLoopDeps): void {
     // Weapon catalog: energy-weapon glow materials (0x33FFAA family -
     // the green-cyan ribbon owners in prog attribution) compile when the
     // first carrier walks into view otherwise. Keys dedupe across instances.
-    try {
-      const wg = new THREE.Group();
-      wg.position.copy(_prewarmPos);
-      buildWeaponMeshes(wg, () => -0.3);
-      // Builders hide sub-parts that only appear during fire animations
-      // (bowDrum bow, disc in drum - visible=false) and validation skips
-      // invisible objects entirely: their materials compile on first live
-      // use anyway. Force-visible for the warm; the group sits 500m
-      // underground so nobody sees the artifacts.
-      wg.traverse((c): void => { c.visible = true; });
-      deps.sceneSetup.scene.add(wg);
-      warmWeaponGroup = wg;
-    } catch { /* stays lazy */ }
+    warmWeaponGroup = buildWeaponCatalogWarm(deps);
     renderValidation(r, deps.sceneSetup.scene, warmCam);
     // Viewmodel pass: the vm is a SEPARATE scene the main sweep never
     // touches - and it is guaranteed center-screen in the player's first
@@ -228,31 +276,7 @@ function validateWarmPrograms(deps: GameLoopDeps): void {
     // colors + grunge attrs + the shader hook before first render), so
     // validating pre-bake is exact. Culling and fire-animation-hidden
     // parts forced for one render, same as the scene sweep.
-    try {
-      const vmScene = deps.vmScene();
-      const vmCulled: THREE.Object3D[] = [];
-      const vmHidden: THREE.Object3D[] = [];
-      vmScene.traverse((o): void => {
-        if ((o as THREE.Mesh).isMesh && o.frustumCulled) {o.frustumCulled = false; vmCulled.push(o);}
-        if ((o as THREE.Mesh).isMesh && !o.visible) {o.visible = true; vmHidden.push(o);}
-      });
-      const vmValidCam = new THREE.PerspectiveCamera(70, deps.camera.aspect || 1, 0.01, 50);
-      vmValidCam.position.set(0, 0, 0.5);
-      vmValidCam.lookAt(0, 0, 0);
-      renderValidation(r, vmScene, vmValidCam);
-      // The vm overlay draws direct-to-canvas in the live frame - srgb
-      // output keys the RT validation never produces. The vm is ~17
-      // meshes, so a null-target scissored render is cheap coverage.
-      try {
-        r.setScissorTest(true);
-        r.setScissor(0, 0, 8, 8);
-        r.render(vmScene, vmValidCam);
-        r.setScissorTest(false);
-        r.setRenderTarget(null);
-      } catch { /* linear keys still warm */ }
-      for (const o of vmCulled) {o.frustumCulled = true;}
-      for (const o of vmHidden) {o.visible = false;}
-    } catch { /* vm validates lazily */ }
+    validateViewmodel(deps, r);
     // Second pass aimed where the bake rigs park: real light context (the
     // scratch render has no lights - keys diverge), shadow pass covers depth.
     const sunT = deps.sceneSetup.sun.target.position;
@@ -285,6 +309,62 @@ function validateWarmPrograms(deps: GameLoopDeps): void {
     }
     if (warmBeam) {try { warmBeam.dispose(); } catch { /* warm-only */ }}
   } catch { /* a validation-pass miss only means lazy hitches stay lazy */ }
+}
+
+/** Rim/team/ghost patching + sun-target parking for bake rigs: live remotes
+ *  get patched onBeforeCompile chains producing DISTINCT program keys the
+ *  unpatched warm never compiles - the post-veil +10prog/490-650ms storms
+ *  were exactly rim/hull variants compiling on first turn. */
+function patchAndParkWarmRigs(deps: GameLoopDeps, st: LoopState): THREE.Object3D[] {
+  for (const m of st.warmModels ?? []) {
+    try { m.setRim(0xF0_4A_4A); } catch { /* rim stays lazy */ }
+    try { m.setTeamTint(0xF0_4A_4A); } catch { /* tint stays lazy */ }
+    try { m.setGhost(true); } catch { /* ghost variants stay lazy */ }
+  }
+  const parked = (st.warmModels ?? []).flatMap((m) => m.object3D ? [m.object3D] : []);
+  for (const obj of parked) {
+    obj.position.copy(deps.sceneSetup.sun.target.position);
+    // GLB bakes default castShadow=false; the live path sets it in
+    // prepareMesh. Without this the shadow pass skips the parked rigs
+    // entirely and depth+skinning compiles when the first real rig
+    // enters the shadow map mid-match (the 0.3s post-veil batch).
+    obj.traverse((c): void => { (c as THREE.Mesh).castShadow = true; });
+    try { deps.sceneSetup.scene.add(obj); } catch { /* bake-only */ }
+  }
+  return parked;
+}
+
+/** Scratch-scene compile+validation: the bake models live in a DETACHED
+ *  scratch scene renderer.compile never scans - without this their variants
+ *  stay uncompiled and the first remote walking into view pays them live. */
+async function compileAndDisposeScratch(deps: GameLoopDeps, st: LoopState): Promise<void> {
+  if (!st.warmScratch) {return;}
+  try { await deps.rendererSetup.compileParallel(st.warmScratch, deps.sceneSetup.scene); }
+  catch { /* a scratch compile miss only means lazy compiles stay lazy */ }
+  try {
+    const scratchCam = new THREE.PerspectiveCamera(70, 1, 0.1, 200);
+    scratchCam.position.set(0, 1.6, 5);
+    scratchCam.lookAt(0, 1, 0);
+    renderValidation(deps.rendererSetup.renderer, st.warmScratch as unknown as THREE.Scene, scratchCam);
+    // Rig materials pin here - dispose below would recompile the first brute.
+    try { pinMaterials(st.warmScratch as never); } catch { /* best-effort */ }
+  } catch { /* scratch validation stays lazy */ }
+  for (const m of st.warmModels ?? []) {try { m.dispose(); } catch { /* bake-only models */ }}
+  st.warmScratch = undefined;
+  st.warmModels = undefined;
+}
+
+/** Projectile compile fodder release - the pooled instances return, the
+ *  ribbons dispose. */
+function releaseWarmProjectiles(st: LoopState): void {
+  for (const v of st.warmProjs ?? []) {
+    try {
+      releaseProjectileInstance(v.mesh);
+      if (v.glowMesh) {releaseProjectileInstance(v.glowMesh);}
+      for (const r of v.ribbons) {r.dispose();}
+    } catch { /* prewarm-only objects */ }
+  }
+  st.warmProjs = undefined;
 }
 
 export function maybeWarmShaders(deps: GameLoopDeps, st: LoopState, force = false): void {
@@ -370,21 +450,7 @@ export function maybeWarmShaders(deps: GameLoopDeps, st: LoopState, force = fals
     // compiling on first turn. Patch the bake models the same way before
     // validation so those keys exist behind the veil. Color is uniform-
     // driven - one rim warms both team colors.
-    for (const m of st.warmModels ?? []) {
-      try { m.setRim(0xF0_4A_4A); } catch { /* rim stays lazy */ }
-      try { m.setTeamTint(0xF0_4A_4A); } catch { /* tint stays lazy */ }
-      try { m.setGhost(true); } catch { /* ghost variants stay lazy */ }
-    }
-    const parked = (st.warmModels ?? []).flatMap((m) => m.object3D ? [m.object3D] : []);
-    for (const obj of parked) {
-      obj.position.copy(deps.sceneSetup.sun.target.position);
-      // GLB bakes default castShadow=false; the live path sets it in
-      // prepareMesh. Without this the shadow pass skips the parked rigs
-      // entirely and depth+skinning compiles when the first real rig
-      // enters the shadow map mid-match (the 0.3s post-veil batch).
-      obj.traverse((c): void => { (c as THREE.Mesh).castShadow = true; });
-      try { deps.sceneSetup.scene.add(obj); } catch { /* bake-only */ }
-    }
+    const parked = patchAndParkWarmRigs(deps, st);
     performance.mark('load:warmCompileDone');
     // Debris warm spawns HERE, not in warmCombatFx: shards live ~1-2s, so
     // spawned pre-compile they expire before the validation render ever
@@ -398,29 +464,8 @@ export function maybeWarmShaders(deps: GameLoopDeps, st: LoopState, force = fals
     validateWarmPrograms(deps);
     performance.mark('load:warmValidateDone');
     for (const obj of parked) {try { deps.sceneSetup.scene.remove(obj); } catch { /* bake-only */ }}
-    if (st.warmScratch) {
-      try { await deps.rendererSetup.compileParallel(st.warmScratch, deps.sceneSetup.scene); }
-      catch { /* a scratch compile miss only means lazy compiles stay lazy */ }
-      try {
-        const scratchCam = new THREE.PerspectiveCamera(70, 1, 0.1, 200);
-        scratchCam.position.set(0, 1.6, 5);
-        scratchCam.lookAt(0, 1, 0);
-        renderValidation(deps.rendererSetup.renderer, st.warmScratch as unknown as THREE.Scene, scratchCam);
-        // Rig materials pin here - dispose below would recompile the first brute.
-        try { pinMaterials(st.warmScratch as never); } catch { /* best-effort */ }
-      } catch { /* scratch validation stays lazy */ }
-      for (const m of st.warmModels ?? []) {try { m.dispose(); } catch { /* bake-only models */ }}
-      st.warmScratch = undefined;
-      st.warmModels = undefined;
-    }
-    for (const v of st.warmProjs ?? []) {
-      try {
-        releaseProjectileInstance(v.mesh);
-        if (v.glowMesh) {releaseProjectileInstance(v.glowMesh);}
-        for (const r of v.ribbons) {r.dispose();}
-      } catch { /* prewarm-only objects */ }
-    }
-    st.warmProjs = undefined;
+    await compileAndDisposeScratch(deps, st);
+    releaseWarmProjectiles(st);
     pendingHeavy.n -= 1;
     performance.mark('load:shaderWarmDone');
     if (st.warmVeilHeld) {st.warmVeilHeld = false; pendingWarm.n -= 1;}
