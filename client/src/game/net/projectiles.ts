@@ -781,7 +781,18 @@ export function wireProjectiles(ctx: NetCtx): void {
       if (p.age > oldest) {oldest = p.age;}
       if (p.age > 10) {old += 1;}
     }
-    return { n: list.length, remote, xpd, emb, old, oldest: Number(oldest.toFixed(1)) };
+    // Reverse reconciliation: walk the scene for shell-tagged meshes whose
+    // owner object is dead/disposed - the visual-orphan zombie class, the
+    // one direction the object census can't see. A persistent nonzero
+    // count here is a convict: the mesh outlived its shell.
+    let orphanMesh = 0; let meshN = 0;
+    deps.lazyScene().traverse((o): void => {
+      const shell = (o.userData as { shellRef?: { dead: boolean; disposed?: boolean; age: number } }).shellRef;
+      if (!shell) {return;}
+      meshN += 1;
+      if (shell.dead) {orphanMesh += 1;}
+    });
+    return { n: list.length, remote, xpd, emb, old, oldest: Number(oldest.toFixed(1)), meshN, orphanMesh };
   });
 
   const remoteProjectiles = new Map<string, Projectile>();
