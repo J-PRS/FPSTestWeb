@@ -637,3 +637,18 @@ maybeWarnVictimHit already exist (thresh = aoe + spd*0.35 + 2) - the
 victimhit-big d=30.5 wt=0 sample exceeding it is either a genuine
 replication gap or wt0's aoe being undertabled. That decomposition is
 the next forensic.
+
+## 2026-12-10 late: victimhit instrument COMPLETE - replication EXONERATED
+
+Final probe: n=23 noshell=0 avg=7.43m max=14.81m, all exact matches.
+The decomposition (exact:23@7.4m vs earlier live:19@92.7m corpse:1@186.7m)
+proved the fallbacks were the entire noise floor - nearest-corpse/live-shell
+scans measured random other shells of spamming shooters. Only exact matches
+(the killing shell's own corpse by shotId) can convict; fallbacks now
+classify -5 excluded.
+
+Verdict on the original mystery: shell replication was never broken.
+7.4m avg / 14.8m max is normal splash geometry - shells explode near
+victims, not on them. The 30-70m passive-scan population that launched
+the hunt was measurement artifact end to end: hit-before-gone ordering,
+interp-lagged positions, interest-culled shells, fallback mismeasurement.
