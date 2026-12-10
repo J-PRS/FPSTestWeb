@@ -645,7 +645,12 @@ RibbonTrail.nanPushes += 1;
       const dx = cam.x - this.px[this.head]!, dy = cam.y - this.py[this.head]!, dz = cam.z - this.pz[this.head]!;
       const d = Math.hypot(dx, dy, dz);
       if (this.farCull) {this.lodScale = Math.max(0, Math.min(1, (150 - d) / 25));}
-      else {this.lodScale = Math.max(0, Math.min(1, (200 - d) / 50));}
+      // Main ribbons floor at 0.35 instead of fading to zero at 200m:
+      // a bolt crosses that in 1.5s and the streak visibly "ran out"
+      // mid-flight while the particle trail - which has no such fade -
+      // flew on. At range the floored width is subpixel anyway; the
+      // aux lanes keep the hard cull (they're the sky-line offenders).
+      else {this.lodScale = Math.max(0.35, Math.min(1, (200 - d) / 50));}
     }
     this.emitScale = ramp * this.lodScale;
     if (this.follow && this.count > 0 && this.followGap()) {return;}

@@ -1,3 +1,5 @@
+2026-12-10  vfx: ribbon distance-LOD floors at 0.35 for main lanes - a bolt crossing 200m in 1.5s no longer scales to zero width mid-flight while particles fly on (aux lanes keep the hard cull)
+2026-12-10  Stone belt item: hand-thrown rock (60 m/s gravity arc, 80 direct, no splash) that crumbles to shards on any contact like the Bombard - weapon row + client config + belt menu slot
 2026-12-10  client: three.quarks + quarks.core 0.17.1 -> 0.18.0 (emit logic unchanged upstream - the distribution patch stays necessary and verified byte-identical compatible)
 2026-12-10  vfx: trail re-anchor splice fix - echo reseat corrections shift the ribbon strip rigidly instead of clearing it (disc/bolt trails reset 2.5x per second mid-flight on the 400ms reseat metronome)
 2026-12-10  vfx: trail emission distribution - queued particles spawn spread along the traveled segment instead of piling at the per-tick emitter position (disc/bolt trails beaded/reset every few meters)
