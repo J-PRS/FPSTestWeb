@@ -552,3 +552,21 @@ per-id fields, so kindFieldDiffs never runs for this lane - the first
 fix is observability: ship pickup fields in the snapshot so the warn
 names phantom-vs-missing. Impact if real: phantom or missing nuggets
 visible in play. Source: botbrain_observe.ts harvests.
+
+## Victimhit measurement census sharpening (2026-12-10 late)
+
+Three artifact classes in the victimhit probe identified and excluded:
+
+1. No-shotId hits (melee/creature/environment) - no shell exists by design (4b1f4503).
+2. Self-damage (victim === shooter, rocket-jump self-blasts) - shell dies at own feet
+   by intent, blast self-shove displaces victim before scan reads pos (committed after).
+3. KNOWN BUT UNFIXED: remote victims who die+respawn across the map before a trailing
+   hit edge scans them read as the full spawn teleport (the 30-200m exact/corpse tail).
+   The kb/respawn suppression only covers the LOCAL victim. Fix requires a per-remote
+   death/respawn timestamp threaded through playerKill/spawn wire handling - deferred.
+
+Also broken-cosmetic: kb=/rs= fields print Infinity for remote victim scans (they read
+the local player's knockback/respawn clocks, never set for passive observation).
+
+Remaining true signal after exclusions: shotId-carrying noshell rows (shell replication
+gap) and corpse readings beyond blast radius + rewind budget that are NOT respawn artifacts.
