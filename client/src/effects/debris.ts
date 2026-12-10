@@ -111,6 +111,7 @@ export class Debris {
       this.spawnShards(px, py, pz, color, opts);
     } catch (error) {
       for (const s of this.shards) {if (!s.dead) {this.removeShard(s);}}
+      this.drainInsts();
       if (this.ghost) {
         this.scene.remove(this.ghost);
         gibDispose(this.ghost.geometry.uuid);
