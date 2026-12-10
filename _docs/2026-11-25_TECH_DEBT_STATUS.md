@@ -2051,7 +2051,10 @@ Conclusion: the 525ms post-veil hitch is pure first-draw driver validation
 whatever validation never drew:
   1. The COMPOSER chain - validation renders are direct renders; the live
      frame's postprocessing passes (bloom mip chain, combine, output) draw
-     for the first time post-veil. Prime suspect.
+     for the first time post-veil. TESTED DEAD same day: pp=off probe shows
+     the identical hitch (629ms/+23prog) with postprocessing disabled.
+     Also note the +Nprog hitch attribution is partly observer-seeding
+     artifact - zero new compiles occur post-veil in calm joins.
   2. Content spawning between warmCompileDone (~3s) and veil-drop (~6s):
      join-wave drops, remotes, the player's own rig finishing.
   3. The releaseHook sweep covers scene content but still bypasses composer.
