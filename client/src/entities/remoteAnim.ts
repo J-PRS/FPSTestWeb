@@ -100,8 +100,13 @@ export class RemoteAnim {
     // joins) share cadence phase - their mixer bursts align into a
     // periodic multi-millisecond rTick spike. Offsetting each remote
     // by a stable id-hash fraction spreads the bursts across frames.
-    let hash = 0;
-    for (let i = 0; i < h.playerId.length; i += 1) {hash = (hash * 31 + h.playerId.charCodeAt(i)) >>> 0;}
+    // Wire-ingest hardening: a missing/short id must never throw here -
+    // construction failure leaves the remote invisible (the 2026-12-10
+    // not-rendered wave). Any-string fallback still spreads phase.
+    const id = typeof h.playerId === 'string' && h.playerId.length > 0 ? h.playerId : '';
+    if (!id) {glitch('anim-noid', { has: typeof h.playerId });}
+    let hash = id ? 0 : 997;
+    for (let i = 0; i < id.length; i += 1) {hash = (hash * 31 + id.charCodeAt(i)) >>> 0;}
     this.animAcc = (hash % 1000) / 1000 * (1 / 15);
   }
 
