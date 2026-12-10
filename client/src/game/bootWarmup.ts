@@ -62,6 +62,7 @@ export class BootWarmup {
   // Post-release observation state - null until released, then a rolling
   // budget of remaining seconds + anomaly counters for the summary.
   private observeS = 0;
+  private baselineSeeded = false;
   private worst = 0;
   private p50Samples: number[] = [];
   private hitches: { dt: number; at: number; gpu?: { programs: number; textures: number; geometries: number }; newProgs?: string[] }[] = [];
@@ -90,6 +91,14 @@ export class BootWarmup {
     this.p50Samples.push(dt);
     let newProgs: string[] | undefined;
     if (gpu?.progs) {
+      if (!this.baselineSeeded) {
+        // First post-release frame is the baseline: programs present now
+        // compiled BEHIND the veil (validation sweep included). Without
+        // this seeding the capture flooded with ~150 false positives and
+        // drowned the genuinely-live compiles the probe hunts.
+        this.baselineSeeded = true;
+        for (const pr of gpu.progs) {this.seenProgs.add(pr);}
+      }
       const fresh: string[] = [];
       for (const pr of gpu.progs) {if (!this.seenProgs.has(pr)) {this.seenProgs.add(pr); fresh.push(progLabel(pr.cacheKey, (pr as { name?: string }).name)); this.captureKey(pr);}}
       if (fresh.length > 0) {newProgs = fresh;}
