@@ -1,3 +1,4 @@
+2026-12-10  perf: join-wave compile hitches - warm rigs build outline hulls behind the veil (first enemy no longer compiles skinned-extrude programs live); hull welds cached per source geometry so the join wave welds once per variant instead of per bot
 2026-12-10  two-perk loadouts: PERK 1 + PERK 2 slots in the loadout menu (pack moved up to the sidearm/belt row) - mods merge (multipliers multiply, additives add, divisor/cap fields min-nonzero), same-perk pick swaps slots weapon-style, the pair banks/applies at respawn as one, and rooms can cap slots via the perkSlots mod (0/1/2, absent=2)
 2026-12-10  client: wireIn skips tick updates whose wireId hasn't minted yet - no more phantom id-less remote construction
 2026-12-10  client: remoteAnim de-convoy seed hardened - construction can never throw on missing playerId (invisible-bot wave fix)
