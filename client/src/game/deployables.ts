@@ -42,7 +42,7 @@ import { screenShake } from '../effects/screenShake.js';
 import * as sfx from '../core/sfx.js';
 import { GRAVITY, BLOOM_LAYER, EMIT_GAIN } from '../core/config.js';
 import { getGlowTexture } from '../effects/glowTexture.js';
-import { WeaponType, REPAIR_ARMOR_MULT } from '../../../shared/weapons.js';
+import { WeaponType, REPAIR_ARMOR_MULT, REPAIR_PAD, REPAIR_CONE_SIN, REPAIR_HOLD_PAD, REPAIR_HOLD_CONE_SIN } from '../../../shared/weapons.js';
 import { aoeDamage } from '../../../shared/combat.js';
 import { weaponDef } from '../weapons.js';
 import { getProjectileConfig } from '../projectiles/index.js';
@@ -564,11 +564,15 @@ export class Deployables {
    *  their OWN plants, so teammates' gear and base assets couldn't be
    *  repaired by a human at all (server accepted the claims; the ray
    *  just never found a target). */
-  repairHit(origin: THREE.Vector3, dir: THREE.Vector3, range: number): { item: Item; t: number } | null {
-    // Mirrors the server's repairTarget assist - ~5° cone so the beam
-    // visual lands on the same weldable the server picks. Direct
-    // capsule hits beat cone candidates.
-    const CONE_SIN = 0.0872;
+  repairHit(origin: THREE.Vector3, dir: THREE.Vector3, range: number, onlyItem?: Item): { item: Item; t: number } | null {
+    // Mirrors the server's repairTarget assist - the shared REPAIR_*
+    // constants, so the beam visual lands on the same weldable the
+    // server picks. A latched item re-tests at the wider HOLD pair
+    // (hysteresis - mirrors healBeamIntent); onlyItem restricts the
+    // scan to that item for the hold test.
+    const latched = onlyItem !== undefined;
+    const pad = latched ? REPAIR_HOLD_PAD : REPAIR_PAD;
+    const coneSin = latched ? REPAIR_HOLD_CONE_SIN : REPAIR_CONE_SIN;
     let bestDirect: Item | null = null;
     let bestDirectT = range;
     let bestCone: Item | null = null;
@@ -576,22 +580,36 @@ export class Deployables {
     let bestConeT = range;
     for (const list of [this.items, this.remotes.values()]) {for (const i of list) {
       if (i.dead) {continue;}
-      _repTo.copy(i.pos).sub(origin);
-      _repTo.y += 0.7; // body center - turret mast / pad crystal / drone hull
-      const proj = _repTo.dot(dir);
-      if (proj < 0 || proj > range) {continue;}
-      const perp2 = _repTo.lengthSq() - proj * proj;
-      const r = 1.1;
-      if (perp2 < r * r) {
-        const entry = Math.max(proj - Math.sqrt(r * r - perp2), 0);
-        if (entry < bestDirectT) { bestDirectT = entry; bestDirect = i; }
-        continue;
+      if (latched && i !== onlyItem) {continue;}
+      const hit = this.repairCandidate(i, origin, dir, range, pad, coneSin);
+      if (!hit) {continue;}
+      if (hit.direct) {
+        if (hit.t < bestDirectT) { bestDirectT = hit.t; bestDirect = i; }
+      } else if (hit.ang < bestConeAng) {
+        bestConeAng = hit.ang; bestConeT = hit.t; bestCone = i;
       }
-      const ang = perp2 / (proj * proj);
-      if (ang < bestConeAng && ang < CONE_SIN * CONE_SIN) { bestConeAng = ang; bestConeT = proj; bestCone = i; }
     }}
     if (bestDirect) {return { item: bestDirect, t: bestDirectT };}
     return bestCone ? { item: bestCone, t: bestConeT } : null;
+  }
+
+  /** One item against the repair beam: direct-hit entry distance wins,
+   *  else cone-angle candidacy. Extracted from repairHit for the
+   *  complexity ratchet - behavior identical. */
+  private repairCandidate(i: Item, origin: THREE.Vector3, dir: THREE.Vector3, range: number,
+      pad: number, coneSin: number): { direct: boolean; t: number; ang: number } | null {
+    _repTo.copy(i.pos).sub(origin);
+    _repTo.y += 0.7; // body center - turret mast / pad crystal / drone hull
+    const proj = _repTo.dot(dir);
+    if (proj < 0 || proj > range) {return null;}
+    const perp2 = _repTo.lengthSq() - proj * proj;
+    const r = pad;
+    if (perp2 < r * r) {
+      return { direct: true, t: Math.max(proj - Math.sqrt(r * r - perp2), 0), ang: 0 };
+    }
+    const ang = perp2 / (proj * proj);
+    if (ang < coneSin * coneSin) {return { direct: false, t: proj, ang };}
+    return null;
   }
 
   /** Repair beam: heal to maxHealth, overflow banks as armor. The local
