@@ -140,6 +140,21 @@ export function effectiveResist(mods: PerkMods, health: number, maxHealth: numbe
   return health < maxHealth * 0.2 ? mods.damageResist : 0;
 }
 
+/** Survivability/economy mods - the reason perk swaps bank to respawn
+ *  ("HP pool, regen, jet economy re-derive at the new life, never
+ *  mid-life": gaining any of these mid-fight is a free heal/sustain
+ *  flip). A perk touching none of them is pure weapon/behavior and can
+ *  apply the moment the pick arrives. */
+const BANKED_MODS: (keyof PerkMods)[] = [
+  'maxHealth', 'regen', 'regenRamp', 'jetDrain', 'jetRegen',
+  'energyRegen', 'energyMax', 'damageResist', 'hpPlating',
+  'meleeHeal', 'healBoost', 'knockbackTaken', 'selfDamage',
+];
+export function perkBanksAtRespawn(id: string | undefined | null): boolean {
+  const mods = PERKS[(id ?? 'none') as PerkId]?.mods ?? {};
+  return BANKED_MODS.some((k): boolean => (mods as Partial<PerkMods>)[k] !== undefined);
+}
+
 export function isPerkId(s: unknown): s is PerkId {
   return typeof s === 'string' && s in PERKS;
 }

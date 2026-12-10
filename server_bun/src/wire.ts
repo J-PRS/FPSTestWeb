@@ -25,7 +25,7 @@ import type { ClientMessage } from './types.ts';
 import { logger } from './logger.ts';
 import type { MessageHandler } from './MessageHandler.ts';
 import { DEPLOY_KINDS, type DeployKind } from '../../shared/deployables.ts';
-import { isPerkId } from '../../shared/perks.ts';
+import { perkBanksAtRespawn, isPerkId } from '../../shared/perks.ts';
 import { CLASS_STATS, type ArmorClass } from '../../shared/botClasses.ts';
 import { CLIENT_STATUS_MASK } from '../../shared/status.ts';
 import { WEAPONS } from '../../shared/weapons.ts';
@@ -572,7 +572,18 @@ export const WIRE: { [K in ClientMessage['type']]?: WireEntry<K> } = {
     },
     handle: (h, id, m): void => {
       const p = h.playerManager.getPlayer(id);
-      if (p && isPerkId(m.perk)) {p.pendingPerk = m.perk;}
+      if (!p || !isPerkId(m.perk)) {return;}
+      // Stat-free perks (chambered, recon, ...) carry no HP/regen/jet
+      // economy - the respawn bank exists to stop mid-life stat flips,
+      // not to hold weapon behavior hostage. Apply those the moment the
+      // pick lands; anything touching a banked mod still waits for the
+      // new life, both directions.
+      if (!perkBanksAtRespawn(p.perk) && !perkBanksAtRespawn(m.perk)) {
+        p.perk = m.perk;
+        p.pendingPerk = undefined;
+      } else {
+        p.pendingPerk = m.perk;
+      }
     },
   },
 

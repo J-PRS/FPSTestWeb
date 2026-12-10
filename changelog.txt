@@ -1,3 +1,4 @@
+2026-12-10  server: stat-free perks (chambered etc.) apply mid-life the moment the pick lands - the respawn bank now only holds perks touching survivability/economy mods (HP pool/regen/jet/energy/resist), its documented purpose
 2026-12-10  vfx: ribbon distance-LOD floors at 0.35 for main lanes - a bolt crossing 200m in 1.5s no longer scales to zero width mid-flight while particles fly on (aux lanes keep the hard cull)
 2026-12-10  Stone belt item: hand-thrown rock (60 m/s gravity arc, 80 direct, no splash) that crumbles to shards on any contact like the Bombard - weapon row + client config + belt menu slot
 2026-12-10  client: three.quarks + quarks.core 0.17.1 -> 0.18.0 (emit logic unchanged upstream - the distribution patch stays necessary and verified byte-identical compatible)
