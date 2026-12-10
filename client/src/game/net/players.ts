@@ -338,6 +338,9 @@ function victimProxScan(deps: NetCtx['deps'], shooterId: string, pos: THREE.Vect
   // the killing hit itself arrive before the death edge, so the clock only
   // ever suppresses the trailing-artifact class.
   if (victimId && remoteDiedWithin(victimId, 1500)) {return;}
+  // Hidden tabs never spawn the replicas this scan looks for (the
+  // pileup fix) - scanning there convicts the gate itself as noshell.
+  if (document.hidden) {return;}
   victimScanCount += 1;
   if (victimScanCount <= 3 || victimScanCount % 25 === 0) {deps.logger.warn(`victimhit scan #${victimScanCount} shotId=${hitShotId ?? 'NONE'} shooter=${shooterId}`);}
   const scan = scanNearestShell(deps, shooterId, pos, hitShotId);
