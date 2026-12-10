@@ -571,84 +571,11 @@ the local player's knockback/respawn clocks, never set for passive observation).
 Remaining true signal after exclusions: shotId-carrying noshell rows (shell replication
 gap) and corpse readings beyond blast radius + rewind budget that are NOT respawn artifacts.
 
-## 2026-12-10 late: hidden-tab pileup class closed
+## 2026-12-11 late: zombie-shell forensic arc (probe evidence)
 
-JP caught the class live: return to a long-hidden tab shows hundreds of
-frozen trail/particle streaks plus a simultaneous mass projectile burst.
-Root: rAF stops in a hidden tab but wire messages keep arriving, and
-every volatile visual spawns its full stack with no way to render, tick
-or expire (frame-driven lifetimes). The regain rebase drops them all
-anyway, so hidden spawns were pure waste.
-
-Fixes (e79ad08e, d927f5f2, 26f1a673, 04af85fc): gates on
-document.hidden for remote shell replica spawns, impact/implode/blast
-bursts, wire damage bars, and victimhit scans (which otherwise convict
-the no-spawn gate itself as noshell noise - verified live: faking hidden
-in a probe moved noshell 0 -> 11).
-
-The connection drop itself is engineered correctly: hiddenKeepalive
-pings from the stall timer; Chrome intensive throttling eventually
-suspends even timers, at which point the reap is correct and the
-resync machinery (drop volatile, refetch world state) handles regain.
-
-## 2026-12-10 late: victimhit noise floor decomposition (analysis only)
-
-Why passive scans read 30-70m even when replication is healthy - two
-systematic measurement artifacts now pinned:
-
-1. HIT-BEFORE-GONE ORDERING (confirmed server-side): HitLedger.applyHit
-   broadcasts the hit edge INLINE during contact resolution; edgeGone
-   for the killing shell is emitted AFTER. The client scan runs on the
-   hit edge, when the killing shell's corpse does not yet exist -
-   exact-miss, fallback to nearest-live-shell, garbage large readings.
-   Exact matches only land when the shell died slightly earlier than
-   its damage edge (splash chains, multi-hit pops).
-
-2. INTERP-LAG FLOOR: the corpse ring records p.rendered (game/net/
-   projectiles.ts:611) - deliberately "the shell's last on-screen
-   position". Rendered trails server truth by the interp delay
-   (~100-150ms); at 100-300m/s shell speeds that is 10-45m of inherent
-   scan distance even in a perfect replication frame. Whether this is
-   correct depends on what the scan convicts: rendered-vs-rendered is
-   frame-consistent (victim replicas lag the same way), but the shell
-   at its rendered death spot had not yet visually arrived at the victim
-   in the victim's own frame. The wire-stamped contact (snapToContact
-   target, p.pos post-snap) is the server-truth alternative.
-
-Tomorrow's forensic starts here: decide what the scan SHOULD measure
-(WYSIWYG-seen vs server-truth), then either record both corpse positions
-or reorder hit/gone emission server-side (gone first - corpse exists at
-scan time, exact-matching becomes systematic).
-
-## 2026-12-10 late: truth-frame experiment RESULT
-
-Probe data (same shells, both frames): rendered=33.4/23.1/10.4/13.0/11.1m
-vs truth=17.3/30.5/2.6/13.2/11.7m. Verdict: neither frame is uniformly
-smaller because the two frames mix - the victim replica is interp-delayed
-while the shell corpse truth is server-time. The truth frame is correct
-for contact-ish deaths (10.4 -> 2.6m); residuals of 10-30m are mostly
-LEGIT SPLASH GEOMETRY - shells explode near victims, not on them, so a
-blast-radius-aware threshold is the only honest conviction line. Scan now
-uses truth positions throughout (f298688c): live shells measure p.pos
-(truth by design, Projectile.ts:325) instead of rendered.
-
-Remaining victimhit work: per-weapon blast-aware thresholds in
-maybeWarnVictimHit already exist (thresh = aoe + spd*0.35 + 2) - the
-victimhit-big d=30.5 wt=0 sample exceeding it is either a genuine
-replication gap or wt0's aoe being undertabled. That decomposition is
-the next forensic.
-
-## 2026-12-10 late: victimhit instrument COMPLETE - replication EXONERATED
-
-Final probe: n=23 noshell=0 avg=7.43m max=14.81m, all exact matches.
-The decomposition (exact:23@7.4m vs earlier live:19@92.7m corpse:1@186.7m)
-proved the fallbacks were the entire noise floor - nearest-corpse/live-shell
-scans measured random other shells of spamming shooters. Only exact matches
-(the killing shell's own corpse by shotId) can convict; fallbacks now
-classify -5 excluded.
-
-Verdict on the original mystery: shell replication was never broken.
-7.4m avg / 14.8m max is normal splash geometry - shells explode near
-victims, not on them. The 30-70m passive-scan population that launched
-the hunt was measurement artifact end to end: hit-before-gone ordering,
-interp-lagged positions, interest-culled shells, fallback mismeasurement.
+The stuck-zombie question decomposed and mostly closed:
+- Object layer bounded: fuse arms at stickAt, tickStuck explodes armed stickies, failsafe triple-fuse for inert, ABSOLUTE_TTL 10s backstop (non-stuck). proj-overdue glitch was false-positive noise measuring raw age - fixed to fuse-time, inert stickies exempt.
+- Edge layer guaranteed: projectile gone edges are broadcastBinaryReliable to ALL connections - zero interest culling on destroy (verified ConnectionManager). Spawn-culled shells never exist locally - safe direction.
+- Shell census now in every paste: `projectiles: N live r.. xpd.. emb.. old.. oldest..s(wtNrXxSs)` - the oldest-shell decomposition names the longest-lived shell's weapon/remote/exploded/stuck state.
+- CONFIRMED OPEN CLASS: exploded remote shells (x1 in census) sit as objects 4-10s post-explosion before settling, though correct drain is ~2s (trailLifeMax ~1.8s). watchdogKills=0 over 4min combat - they DO eventually settle, no permanent zombies in sample - but the settle is 2-5x slower than the drain design. Visible symptom: frozen streaks/shells lingering seconds after explosion. Suspects: emission not stopping post-explode on wire replicas, particle aging stalls in the sim-pause interaction, or deposit-bookkeeping noise re-emitting. The watchdog now names the stranded edge (trail/ribbon/rope/mesh) per reap - the next paste with watchdogKills>0 convicts the edge.
+- Probe evidence: `_probe_zsoak.ts` / `_probe_edge.ts` autodump harvests (2026-12-11 00:30-00:40): samples oldest=6.7s(wt1r1x1s0), 8.8s(wt0r1x0s0), xpd fractions 20-40% of live shells.
