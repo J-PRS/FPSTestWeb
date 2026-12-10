@@ -1,3 +1,11 @@
+2026-12-10  client: wireIn skips tick updates whose wireId hasn't minted yet - no more phantom id-less remote construction
+2026-12-10  client: remoteAnim de-convoy seed hardened - construction can never throw on missing playerId (invisible-bot wave fix)
+2026-12-10  shared: weld-latch repair constants committed (master standalone-build fix)
+2026-12-10  client: bolt/disc line trails - re-anchor splices shift ribbon history instead of clearing it; distance-LOD floor keeps far trails alive; quarks emission spreads particles along travel
+2026-12-10  client: remote anim cadence de-convoyed - join-wave mixer bursts spread across frames
+2026-12-10  client: boot - animations baked into template GLBs, class-rig parse off the critical path
+2026-12-10  deps: three.quarks 0.17.1 to 0.18.0
+2026-12-10  server: stat-free perks (chambered) apply on pick instead of banking to respawn
 2026-12-10  client: remote anim cadence de-convoyed - id-hash phase seeding + carry-over remainder instead of zero-reset, so same-wave joins no longer align mixer bursts into a periodic rTick spike
 2026-12-10  server: stat-free perks (chambered etc.) apply mid-life the moment the pick lands - the respawn bank now only holds perks touching survivability/economy mods (HP pool/regen/jet/energy/resist), its documented purpose
 2026-12-10  vfx: ribbon distance-LOD floors at 0.35 for main lanes - a bolt crossing 200m in 1.5s no longer scales to zero width mid-flight while particles fly on (aux lanes keep the hard cull)
