@@ -1873,3 +1873,35 @@ Impact bound: small geometries + small textures at these rates cost a few MB
 over a 20-min match - marginal for match-length sessions, real for marathons.
 Attribution method that would finish it cheaply: constructor tagging in a
 debug build or heap-diff profiling, not grep.
+
+## 2026-12-10 addendum: match-join compile storm CRACKED + FIXED
+
+Resolution after the key-diff experiment (probe `_probe_keydiff.ts`):
+compileParallel historically bound only the tiny linear HalfFloat RT, so
+every compiled program keyed `srgb-linear` + `toneMapping=0`. Program
+cache-key positions decoded from three.js WebGLPrograms source: pos2 =
+outputColorSpace, pos45 = toneMapping. The post-join frame-0 burst keys
+showed pos2=`srgb` pos45=`4` — direct-to-canvas draws (the viewmodel
+overlay pass renders null-target; composer-off frames likewise). Those
+programs were STRUCTURALLY impossible to pre-compile with the RT bound —
+the warmup's thoroughness was irrelevant, they keyed a different
+keyspace. Fix: compileParallel now runs two compile() passes per call —
+compileRT-bound (composer keyspace) then unbound (canvas keyspace);
+cache hits make the second pass cheap for already-covered materials.
+
+Second convict: map structures/terrain never registered in the boot
+veil's pendingHeavy hold, and the menu→join path has no veil at all, so
+nothing ordered the compile before first draw. compileAtSpawn(scene)
+now fires at terrain-swap commit (all map content resident by then) and
+KHR parallel links + texture pre-uploads (initTexture over material
+texture slots, added inside compileParallel) overlap the spawn-in.
+
+Measured (E2E_GPU probes, autopilot join to prod headhunt-1): post-veil
+worst frame 611ms/9 hitches → 52ms/1 hitch. Residual escaped keys (~75,
+late-spawning creature/vegetation content) are absorbed by per-spawn
+compileAtSpawn passes in measured practice — zero hitches attributed.
+
+Diagnostic surface left in: compileParallel logs `compile() wall=` when
+>5ms (catches driver-nondeferral regressions), mapAssets logs
+`joinCompile fired` once per terrain swap, `window.__compileKeys` +
+`__postVeilProgs` carry the key-diff channel for future probes.
