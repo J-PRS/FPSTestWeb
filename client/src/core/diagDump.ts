@@ -366,8 +366,34 @@ export function diagLines(ctx: StateDebugContext, verbose = false): string[] {
   lines.push(`remotes: ${ctx.remotePlayers.size} rendered / ${wire.size} known`);
   pushRosterRows(lines, ctx, wire);
   if (verbose) {pushBots(lines, ctx);}
+  // Live shell census - the provable-stuck line. xpd = exploded but never
+  // settled (zombie-watchdog class), emb = embedded residents (a rising
+  // count outside plant weapons is the wrongly-stuck class), old/oldest =
+  // fuse violations. orphanMesh walks the scene for shell-tagged meshes
+  // whose owner object is dead - the visual-orphan zombie class, the one
+  // direction the object census can't see; persistent nonzero convicts.
+  {
+    const list = ctx.projectiles;
+    let xpd = 0; let emb = 0; let old = 0; let oldest = 0; let remote = 0;
+    for (const pr of list) {
+      if (pr.exploded) {xpd += 1;}
+      if (pr.glue?.embedded) {emb += 1;}
+      if (pr.isRemote) {remote += 1;}
+      if (pr.age > oldest) {oldest = pr.age;}
+      if (pr.age > 10) {old += 1;}
+    }
+    let orphanMesh = 0; let meshN = 0;
+    ctx.getScene?.()?.traverse((o): void => {
+      const shell = (o.userData as { shellRef?: { dead: boolean } }).shellRef;
+      if (!shell) {return;}
+      meshN += 1;
+      if (shell.dead) {orphanMesh += 1;}
+    });
+    lines.push(
+      `projectiles: ${list.length} live r${remote} xpd=${xpd} emb=${emb} old=${old} oldest=${oldest.toFixed(1)}s mesh=${meshN} orphanMesh=${orphanMesh}`,
+    );
+  }
   lines.push(
-    `projectiles: ${ctx.projectiles.length} live`,
     `uptime: ${(performance.now() / 1000).toFixed(0)}s`,
     `deploy: ${deployStamp()} · server v${serverStamp.version}${serverStamp.build === '?' ? '' : ` (${serverStamp.build})`} · ${serverStamp.url}`,
     staleLine(),
