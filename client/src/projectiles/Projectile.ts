@@ -381,9 +381,6 @@ export class Projectile {
     const v = buildProjectileMeshes(scene, config, this.pos);
     this.mesh = v.mesh;
     this.glowMesh = v.glowMesh;
-    // Census back-pointer: the shells diag walks the scene and convicts
-    // tagged meshes whose shell is dead - the visual-orphan zombie class.
-    this.mesh.userData.shellRef = this;
 
     this.trail = new QuarksTrail({
       config,

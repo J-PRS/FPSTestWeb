@@ -369,9 +369,7 @@ export function diagLines(ctx: StateDebugContext, verbose = false): string[] {
   // Live shell census - the provable-stuck line. xpd = exploded but never
   // settled (zombie-watchdog class), emb = embedded residents (a rising
   // count outside plant weapons is the wrongly-stuck class), old/oldest =
-  // fuse violations. orphanMesh walks the scene for shell-tagged meshes
-  // whose owner object is dead - the visual-orphan zombie class, the one
-  // direction the object census can't see; persistent nonzero convicts.
+  // fuse violations.
   {
     const list = ctx.projectiles;
     let xpd = 0; let emb = 0; let old = 0; let oldest = 0; let remote = 0;
@@ -382,15 +380,11 @@ export function diagLines(ctx: StateDebugContext, verbose = false): string[] {
       if (pr.age > oldest) {oldest = pr.age;}
       if (pr.age > 10) {old += 1;}
     }
-    let orphanMesh = 0; let meshN = 0;
-    ctx.getScene?.()?.traverse((o): void => {
-      const shell = (o.userData as { shellRef?: { dead: boolean } }).shellRef;
-      if (!shell) {return;}
-      meshN += 1;
-      if (shell.dead) {orphanMesh += 1;}
-    });
+    // Note: no scene-walk orphan census - shell bodies render through the
+    // instanced pools (never scene members); their orphan class is already
+    // audited by litAudit/instPools, ribbons by ribbonOrphans.
     lines.push(
-      `projectiles: ${list.length} live r${remote} xpd=${xpd} emb=${emb} old=${old} oldest=${oldest.toFixed(1)}s mesh=${meshN} orphanMesh=${orphanMesh}`,
+      `projectiles: ${list.length} live r${remote} xpd=${xpd} emb=${emb} old=${old} oldest=${oldest.toFixed(1)}s`,
     );
   }
   lines.push(
