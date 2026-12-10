@@ -194,8 +194,11 @@ function handleWireHit(ctx: NetCtx, shooterId: string, targetId: string, damage:
 
   // Remote victims validate the exact-match chain too - same corpse ring,
   // far more samples than waiting for the passive observer to be hit.
+  // Self-damage (victim IS the shooter - rocket-jump self-blasts) is
+  // correct-by-design noise: the shell dies at their own feet by intent,
+  // and blast self-shove displaces the victim before the scan reads pos.
   const scanVic = deps.world.remotePlayers.get(targetId);
-  if (scanVic) {victimProxScan(deps, shooterId, scanVic.pos, undefined, shotId);}
+  if (scanVic && targetId !== shooterId) {victimProxScan(deps, shooterId, scanVic.pos, undefined, shotId);}
 
   deps.lazyHealthBarSystem().spawn(targetId, damage, health, armor);
   deps.world.remotePlayers.get(targetId)?.flinch();
