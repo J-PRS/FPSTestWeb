@@ -86,6 +86,10 @@ export class BootWarmup {
   private observe(frameSeconds: number, gpu?: { programs: number; textures: number; geometries: number; progs?: { cacheKey?: string }[] }): void {
     const dt = Number.isFinite(frameSeconds) && frameSeconds > 0 ? frameSeconds : 0;
     if (dt <= 0 || this.observeS >= OBSERVE_SECONDS) {return;}
+    // A backgrounded tab resumes with one frame spanning the whole hidden
+    // span (seen: p50=770s in a live dump) - the sample is meaningless as
+    // frame pacing, so it advances neither the stats nor the window clock.
+    if (dt > 1) {return;}
     this.observeS += dt;
     this.worst = Math.max(this.worst, dt);
     this.p50Samples.push(dt);
