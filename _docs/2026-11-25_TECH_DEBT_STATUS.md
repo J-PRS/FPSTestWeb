@@ -1849,3 +1849,27 @@ compile. Measured: 64 programs (capture cap) compile in ONE burst at frame
   chain first runs; (c) lighting/shadow state at frame 0 differs from the
   validation state. Decide which by capturing keys across a composer-off
   run (?postpro=off) and diffing.
+
+## 2026-12-10 addendum 2: GPU resource creep - bisected, two separate leaks
+
+Measured by polling window.__renderer.info.memory in live probes (2min rounds):
+- Combat brawl: geo +44/min, tex +12.5/min, prog ~flat (pinning works)
+- Idle (bots=0): geo +80/min, tex +22/min - FASTER without combat: the leaks
+  are ambient/time-driven, not combat-event-driven
+- Idle + nocreatures: geo +17/min, tex +22/min - creatures cause most of the
+  geometry leak (~60 geo/min) but NONE of the texture leak
+
+Two independent leaks convicted:
+1. GEOMETRY - creature-correlated. NOT the creature bodies (shared instanced
+   geos, verified). Suspects: creature death effects or their slot-mesh churn.
+   Unattributed precisely.
+2. TEXTURE - time-driven, creature-independent, steady ~20/min in all
+   conditions. Audited per-instance creation sites: debris/splat/scorch/
+   nuggets/healthbars all clean (pooled or shader-only). Suspects remaining:
+   vertexAO wear-atlas baking (per-geometry CanvasTexture - leaks if geos
+   clone per entity), projectileVisuals:66, glbSer texture-per-load.
+
+Impact bound: small geometries + small textures at these rates cost a few MB
+over a 20-min match - marginal for match-length sessions, real for marathons.
+Attribution method that would finish it cheaply: constructor tagging in a
+debug build or heap-diff profiling, not grep.
