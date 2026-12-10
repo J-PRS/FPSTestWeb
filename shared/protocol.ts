@@ -116,7 +116,7 @@ export type ClientMessage =
   // stream where loss costs nothing (the next frame carries the same
   // state). On unordered lanes the position seq gates staleness.
   | { type: 'position'; position: Vec3; rotation: Rotation; velocity: Vec3; seq?: number; inputSeq?: number; ping?: number;
-      input?: { forward: number; right: number; jump: number; ski: number; jet?: number };
+      input?: { forward: number; right: number; jump: number; ski: number; jet?: number; sprint?: number };
       // Drawn-ghost report: the rendered pos of the remote under the
       // crosshair (wid + xyz) - the send-the-view channel the rewind
       // can't reach (lateral DR drift lives at no epoch). Server gates
@@ -176,8 +176,8 @@ export type ClientMessage =
   // prev piggybacks the previous edge - the classic "every packet sends a
   // copy of the last" redundancy (GGPO/X-Wing): a single lost packet then
   // costs nothing instead of a watchdog round-trip.
-  | { type: 'inputMove'; seq?: number; ageMs?: number; input: { forward: number; right: number; jump: number; ski: number; jet?: number; status?: number }; rotation: Rotation;
-      prev?: { seq?: number; ageMs?: number; input: { forward: number; right: number; jump: number; ski: number; jet?: number; status?: number }; rotation: Rotation } }
+  | { type: 'inputMove'; seq?: number; ageMs?: number; input: { forward: number; right: number; jump: number; ski: number; jet?: number; sprint?: number; status?: number }; rotation: Rotation;
+      prev?: { seq?: number; ageMs?: number; input: { forward: number; right: number; jump: number; ski: number; jet?: number; sprint?: number; status?: number }; rotation: Rotation } }
   | { type: 'projectileDestroy'; projectileId: string; shotId?: string; claimSeq?: number }
   // claimSeq stamps the claim kinds the client wants a verdict for -
   // every claim carrying one gets a claimAck back (applied vs rejected+

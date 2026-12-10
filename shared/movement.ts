@@ -10,7 +10,7 @@
 
 // Cross-engine replay: native trig/hypot differ by ULPs between JSC
 // (server) and V8 (client); dmath keeps prediction == shadow bitwise.
-import { dcos, dhypot2, dhypot3, dsin } from './dmath.ts';
+import { datan2, dcos, dhypot2, dhypot3, dsin } from './dmath.ts';
 import { airControl, domeDrag, tetherDrag } from './movementForces.ts';
 
 // The config table, tether curve, and core types live in movementCore.ts
@@ -43,6 +43,9 @@ export const ENERGY = {
   cloakDrainMin: 1, cloakDrainMax: 10, cloakDrainSpeedMps: 100,
   shieldCost: 20, shieldDrain: 5,
   mendCost: 20, mendDrain: 15,
+  // Sprint channel (juggernaut): hold-to-use, drain-only - no ante,
+  // the tank is the clock and speed is the reward.
+  sprintDrain: 8,
   // One-shot skills (blink/dash/slam/warp/bounce) ante the whole burst -
   // priced against the jet tank so a trick always trades mobility.
   skillCost: 30,
@@ -64,6 +67,9 @@ export interface MoveInput {
   jumpHeld: boolean;
   skiHeld: boolean;
   jetHeld: boolean;
+  /** Sprint held (juggernaut channel) - rides input edges like ski so
+   *  client prediction and server shadow replay identically. */
+  sprint?: boolean;
 }
 
 /** Full sim picture for deterministic replay - MoveState plus the
@@ -235,6 +241,7 @@ export class MoveSim {
     if (input.jumpHeld !== undefined) {this.input.jumpHeld = Boolean(input.jumpHeld);}
     if (input.skiHeld !== undefined) {this.input.skiHeld = Boolean(input.skiHeld);}
     if (input.jetHeld !== undefined) {this.input.jetHeld = Boolean(input.jetHeld);}
+    if (input.sprint !== undefined) {this.input.sprint = Boolean(input.sprint);}
   }
 
   /** External impulse (blast knockback). An upward shove IS a launch -
@@ -607,6 +614,48 @@ export class MoveSim {
     }
   }
 
+  /** Sprint motor: rotate the horizontal velocity toward the wish
+   *  direction at a capped rate (magnitude preserved) and build uncapped
+   *  speed along the heading. Called only while sprint-held, ground
+   *  contact, and not skiing - the caller owns those gates. */
+  private applySprintMotor(dir: Vec3Like, dirLen: number, dt: number): void {
+    const s = this.state;
+    if (dirLen <= 0) {return;}
+    const hs = dhypot2(s.vel.x, s.vel.z);
+    const wl = Math.max(dhypot2(dir.x, dir.z), 1e-9);
+    const wx2 = dir.x / wl, wz2 = dir.z / wl;
+    if (hs > 0.5) {
+      // Rotate the heading toward wish by at most rate*dt. cross.y
+      // sign picks the shortest way around; degenerate alignment
+      // falls out as zero rotation.
+      const hx = s.vel.x / hs, hz = s.vel.z / hs;
+      const dot = Math.max(-1, Math.min(1, hx * wx2 + hz * wz2));
+      const cross = hx * wz2 - hz * wx2;
+      const ang = datan2(cross, dot);
+      const maxTurn = MOVEMENT_CONFIG.sprintTurnRate * dt;
+      const turn = Math.max(-maxTurn, Math.min(maxTurn, ang));
+      if (turn !== 0) {
+        const cosT = dcos(turn), sinT = dsin(turn);
+        const rx = s.vel.x * cosT - s.vel.z * sinT;
+        const rz = s.vel.x * sinT + s.vel.z * cosT;
+        s.vel.x = rx; s.vel.z = rz;
+      }
+    }
+    // Accel along the heading: the rotated velocity direction, or the
+    // wish itself at near-standstill (a zero vector has no heading -
+    // scaling it by the wish leaves it zero and the motor never
+    // engages, the standstill sprint-stall).
+    const acc = MOVEMENT_CONFIG.sprintAccel * this.speedScale * dt;
+    const hs2 = dhypot2(s.vel.x, s.vel.z);
+    if (hs2 > 0.5) {
+      s.vel.x += (s.vel.x / hs2) * acc;
+      s.vel.z += (s.vel.z / hs2) * acc;
+    } else {
+      s.vel.x += wx2 * acc;
+      s.vel.z += wz2 * acc;
+    }
+  }
+
   private applyGround(dt: number, dir: Vec3Like): void {
     const s = this.state;
     const n = this.surface.getNormal(s.pos.x, s.pos.z, _n);
@@ -641,7 +690,16 @@ export class MoveSim {
     // ski is literally "break contact with this force".
     // Contact-distance only: mid-band the force bleeds the FALL too -
     // a drop grounded inside glue range parachuted at crawl speed.
-    if ((!this.input.skiHeld || skiPushOff) && this.bandDist <= 0.1) {
+    // Sprint channel: the traction converge is replaced wholesale. The
+    // horizontal velocity ROTATES toward the wish direction at a capped
+    // rate (magnitude preserved - no instant redirect) and powered accel
+    // builds speed along the heading uncapped. No wish keys = coast:
+    // traction's stop is part of what sprint suspends, so a juggernaut
+    // barrels straight until the keys or the terrain say otherwise.
+    const sprinting = this.input.sprint === true && !this.input.skiHeld;
+    if (sprinting && this.bandDist <= 0.1) {
+      this.applySprintMotor(dir, dirLen, dt);
+    } else if ((!this.input.skiHeld || skiPushOff) && this.bandDist <= 0.1) {
       // Idle feet must hold against gravity's tangential drip: collide
       // kills only the normal part of this step's GRAVITY*dt, so converge
       // the velocity gravity is ABOUT to leave behind - otherwise one

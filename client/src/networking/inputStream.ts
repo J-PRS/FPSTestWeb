@@ -3,7 +3,7 @@ import type { ClientMessage } from '../../../shared/protocol.js';
 
 const logger = new ChildLogger('InputStream');
 
-export type MoveInput = { forward: number; right: number; jump: number; ski: number; jet?: number; status?: number };
+export type MoveInput = { forward: number; right: number; jump: number; ski: number; jet?: number; sprint?: number; status?: number };
 type MoveRotation = { yaw: number; pitch: number };
 
 /** Change-only input stream for client-side prediction. Every transmitted
@@ -37,7 +37,7 @@ export class InputStream {
   }
 
   sendMove(input: MoveInput, rotation: MoveRotation, send: (m: ClientMessage) => void): void {
-    const key = `${input.forward},${input.right},${input.jump},${input.ski},${input.jet ?? 0},${input.status ?? 0}`;
+    const key = `${input.forward},${input.right},${input.jump},${input.ski},${input.jet ?? 0},${input.sprint ?? 0},${input.status ?? 0}`;
     if (key === this.lastSentInput) {return;}
     this.lastSentInput = key;
     // Change-only stream → unordered transports can deliver stale events

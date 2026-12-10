@@ -87,7 +87,7 @@ export interface WireEntry<K extends ClientMessage['type']> {
 /** Types without their own bucket share this one. */
 export const WIRE_DEFAULT_LIMIT: RateLimit = { maxCount: 120, windowMs: 1000 };
 
-const parseEdge = (raw: unknown): { seq?: number; ageMs?: number; input: { forward: number; right: number; jump: number; ski: number; jet: number; status: number }; rotation: { yaw: number; pitch: number } } | string => {
+const parseEdge = (raw: unknown): { seq?: number; ageMs?: number; input: { forward: number; right: number; jump: number; ski: number; jet: number; sprint: number; status: number }; rotation: { yaw: number; pitch: number } } | string => {
   const input = (raw as Record<string, unknown>)?.input;
   if (typeof input !== 'object' || input === null) {return 'input must be an object';}
   const i = input as Record<string, unknown>;
@@ -99,7 +99,7 @@ const parseEdge = (raw: unknown): { seq?: number; ageMs?: number; input: { forwa
   return {
     seq: isFiniteNumber((raw as Record<string, unknown>).seq) ? (raw as Record<string, unknown>).seq as number : undefined,
     ageMs: isFiniteNumber((raw as Record<string, unknown>).ageMs) ? (raw as Record<string, unknown>).ageMs as number : undefined,
-    input: { forward: i.forward, right: i.right, jump: i.jump, ski: i.ski, jet: isFiniteNumber(i.jet) ? i.jet : 0, status: isFiniteNumber(i.status) ? i.status : 0 },
+    input: { forward: i.forward, right: i.right, jump: i.jump, ski: i.ski, jet: isFiniteNumber(i.jet) ? i.jet : 0, sprint: isFiniteNumber(i.sprint) ? i.sprint : 0, status: isFiniteNumber(i.status) ? i.status : 0 },
     rotation: rot.data,
   };
 };

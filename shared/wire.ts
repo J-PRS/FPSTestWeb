@@ -52,7 +52,7 @@ export interface WirePosition {
    *  answer to inputMove: a superseding stream where a lost packet
    *  costs nothing because the next frame carries the same state.
    *  Trailing fields; absent on frames <37 bytes. */
-  input?: { forward: number; right: number; jump: number; ski: number; jet: number };
+  input?: { forward: number; right: number; jump: number; ski: number; jet: number; sprint?: number };
   /** Drawn-ghost report: the RENDERED position of the remote the crosshair
    *  is on (wid + xyz). Time-rewind can't express lateral DR drift - a
    *  ghost beside the wire path has no correct epoch - so the shooter
@@ -122,9 +122,15 @@ function unpackRot(d: DataView, o: number, out: WireRot): number {
   return off;
 }
 
+/** Input-held flags byte: jump 1, ski 2, jet 4, sprint 8 - additive bits,
+ *  stale decoders ignore the high bit safely. */
+function packInputFlags(input: { jump: number; ski: number; jet?: number; sprint?: number }): number {
+  return (input.jump ? 1 : 0) | (input.ski ? 2 : 0) | (input.jet ? 4 : 0) | (input.sprint ? 8 : 0);
+}
+
 // ---- C→S position ----
 
-export function encodePosition(pos: WireVec3, rot: WireRot, vel: WireVec3, seq: number, ping: number, ext?: { inputSeq?: number; input?: { forward: number; right: number; jump: number; ski: number; jet: number }; aim?: { wid: number; x: number; y: number; z: number; d?: number; pt?: number; shot?: string } }): Uint8Array {
+export function encodePosition(pos: WireVec3, rot: WireRot, vel: WireVec3, seq: number, ping: number, ext?: { inputSeq?: number; input?: { forward: number; right: number; jump: number; ski: number; jet: number; sprint?: number }; aim?: { wid: number; x: number; y: number; z: number; d?: number; pt?: number; shot?: string } }): Uint8Array {
   const { inputSeq, input, aim } = ext ?? {};
   let aimLen = 0;
   if (aim !== undefined) {
@@ -152,7 +158,7 @@ export function encodePosition(pos: WireVec3, rot: WireRot, vel: WireVec3, seq: 
   if (input !== undefined) {
     d.setInt8(((o += 1) - 1), Math.round(input.forward));
     d.setInt8(((o += 1) - 1), Math.round(input.right));
-    d.setUint8(((o += 1) - 1), (input.jump ? 1 : 0) | (input.ski ? 2 : 0) | (input.jet ? 4 : 0));
+    d.setUint8(((o += 1) - 1), packInputFlags(input));
   }
   // Drawn-ghost tail: u16 wid + the rendered xyz the shooter sees - 14B,
   // only while a remote sits under the crosshair cone.
@@ -268,7 +274,7 @@ function decodeAimTail(d: DataView, o: number, aimLen: number): WirePosition['ai
       if (chars.length > 0) {shot = chars;}
     }
     const base = db === 1 ? { wid, x: ax, y: ay, z: az, d: 1 as const, pt } : { wid, x: ax, y: ay, z: az, pt };
-    return shot !== undefined ? { ...base, shot } : base;
+    return shot === undefined ? base : { ...base, shot };
   }
   const db = aimLen === 15 ? d.getUint8(o + 14) : 0;
   return db === 1 ? { wid, x: ax, y: ay, z: az, d: 1 } : { wid, x: ax, y: ay, z: az };
@@ -289,7 +295,7 @@ function decodePosTail(d: DataView, tail: number, oIn: number, msg: WirePosition
     // inherit a prior message's held bits.
     if (!msg.input) {msg.input = { forward: 0, right: 0, jump: 0, ski: 0, jet: 0 } as NonNullable<WirePosition['input']>;}
     msg.input.forward = d.getInt8(o); msg.input.right = d.getInt8(o + 1);
-    msg.input.jump = (d.getUint8(o + 2) & 1) ? 1 : 0; msg.input.ski = (d.getUint8(o + 2) & 2) ? 1 : 0; msg.input.jet = (d.getUint8(o + 2) & 4) ? 1 : 0;
+    msg.input.jump = (d.getUint8(o + 2) & 1) ? 1 : 0; msg.input.ski = (d.getUint8(o + 2) & 2) ? 1 : 0; msg.input.jet = (d.getUint8(o + 2) & 4) ? 1 : 0; msg.input.sprint = (d.getUint8(o + 2) & 8) ? 1 : 0;
     o += 3;
   } else {
     msg.input = undefined;
@@ -312,7 +318,7 @@ export interface WireInputMove {
   type: 'inputMove';
   seq?: number;
   ageMs?: number;
-  input: { forward: number; right: number; jump: number; ski: number; jet?: number; status?: number };
+  input: { forward: number; right: number; jump: number; ski: number; jet?: number; sprint?: number; status?: number };
   rotation: { yaw: number; pitch: number };
   prev?: { seq?: number; ageMs?: number; input: NonNullable<WireInputMove['input']>; rotation: { yaw: number; pitch: number } };
 }
@@ -323,7 +329,7 @@ function writeInputEdge(d: DataView, o: number, e: InputEdge): number {
   d.setUint32(o, (e.seq ?? 0) >>> 0, true);
   d.setInt8(o + 4, Math.round(e.input.forward));
   d.setInt8(o + 5, Math.round(e.input.right));
-  d.setUint8(o + 6, (e.input.jump ? 1 : 0) | (e.input.ski ? 2 : 0) | (e.input.jet ? 4 : 0));
+  d.setUint8(o + 6, packInputFlags(e.input));
   d.setUint8(o + 7, (e.input.status ?? 0) & 0xFF);
   d.setUint16(o + 8, Math.min(Math.max(Math.round(e.ageMs ?? 0), 0), 0xFF_FF), true);
   return o + 10;
@@ -352,7 +358,7 @@ function readInputEdge(d: DataView, o: number, stamped: boolean): InputEdge | nu
   const flags = d.getUint8(o + 6);
   const status = d.getUint8(o + 7);
   const e: InputEdge = { seq, rotation: { yaw: 0, pitch: 0 },
-    input: { forward, right, jump: (flags & 1) ? 1 : 0, ski: (flags & 2) ? 1 : 0, jet: (flags & 4) ? 1 : 0, status } };
+    input: { forward, right, jump: (flags & 1) ? 1 : 0, ski: (flags & 2) ? 1 : 0, jet: (flags & 4) ? 1 : 0, sprint: (flags & 8) ? 1 : 0, status } };
   if (stamped) {e.ageMs = d.getUint16(o + 8, true);}
   return e;
 }

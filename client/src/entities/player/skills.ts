@@ -112,6 +112,7 @@ export class PlayerSkills {
   }
 
   reset(): void {
+    this.sprintHeld = false;
     this.bounceArmed = false;
     this.bounceHeld = this.bounceArmed;
     this.blinkActive = false;
@@ -129,6 +130,7 @@ export class PlayerSkills {
     else if (skill === 'cloak') {this.chan.toggleCloak();}
     else if (skill === 'shield') {this.chan.toggleShield();}
     else if (skill === 'medkit') {this.chan.toggleMend();}
+    else if (skill === 'sprint') {this.sprintHeld = true;}
     else {this.bounceHeld = true;}
   }
 
@@ -136,6 +138,21 @@ export class PlayerSkills {
     this.bounceHeld = false;
     this.bounceArmed = false;
     if (skill === 'warp') {this.warp.releaseBeacon();}
+    if (skill === 'sprint') {this.sprintHeld = false;}
+  }
+
+  // Sprint (juggernaut channel): a HOLD, not a toggle - the input flag
+  // rides the same edge journal as ski/jet. Drain-only economy: the tank
+  // is the clock, dry tank drops the flag even mid-hold, and regen is
+  // suppressed while held (Player.tickTank), so the burn is monotonic.
+  sprintHeld = false;
+
+  /** True while the sprint input should reach the sim - held AND fueled. */
+  get sprinting(): boolean { return this.sprintHeld && this.ctx.energy() > 0; }
+
+  updateSprint(dt: number): void {
+    if (!this.sprinting) {return;}
+    this.ctx.drainEnergy(ENERGY.sprintDrain * dt);
   }
 
   tickCooldowns(dt: number): void {

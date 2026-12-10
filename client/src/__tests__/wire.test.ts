@@ -93,7 +93,7 @@ describe('position frame round-trip', (): void => {
 });
 
 describe('inputMove binary round-trip', (): void => {
-  const input = { forward: -1, right: 1, jump: 1, ski: 0, jet: 1, status: 0b101 };
+  const input = { forward: -1, right: 1, jump: 1, ski: 0, jet: 1, sprint: 1, status: 0b101 };
 
   it('decodes the current edge with all bits', (): void => {
     const d = decodeInputMove(encodeInputMove(77, input))!;

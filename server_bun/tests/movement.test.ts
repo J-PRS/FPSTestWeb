@@ -190,3 +190,89 @@ describe('movement - water', () => {
     expect(Math.hypot(s.state.vel.x, s.state.vel.z)).toBeGreaterThan(1);
   });
 });
+
+describe('sprint (juggernaut channel)', () => {
+  const sprintRun = (s: MoveSim, seconds: number, input: Record<string, unknown>) => {
+    s.setInput(input);
+    for (let t = 0; t < seconds; t += 1 / 60) {s.update(1 / 60);}
+  };
+  const hs = (s: MoveSim): number => Math.hypot(s.state.vel.x, s.state.vel.z);
+
+  it('held sprint accelerates grounded well past the walk cap', () => {
+    const s = mk();
+    sprintRun(s, 2, { forward: 1, sprint: true });
+    expect(hs(s)).toBeGreaterThan(MOVEMENT_CONFIG.maxVelocityGround * 2);
+  });
+
+  it('no cap: 6 seconds of sprint outruns anything traction allows', () => {
+    const s = mk();
+    sprintRun(s, 6, { forward: 1, sprint: true });
+    expect(hs(s)).toBeGreaterThan(MOVEMENT_CONFIG.maxVelocityGround * 5);
+  });
+
+  it('without sprint the same input never passes the walk cap', () => {
+    const s = mk();
+    sprintRun(s, 6, { forward: 1 });
+    expect(hs(s)).toBeLessThanOrEqual(MOVEMENT_CONFIG.maxVelocityGround + 0.5);
+  });
+
+  it('accel is along the current heading: forward input builds +z-or-x speed, not sideways', () => {
+    const s = mk();
+    sprintRun(s, 1.5, { forward: 1, sprint: true });
+    // yaw 0 faces +z (dcos) - speed should be dominantly one horizontal axis
+    const ax = Math.abs(s.state.vel.x), az = Math.abs(s.state.vel.z);
+    expect(Math.max(ax, az)).toBeGreaterThan(10);
+    expect(Math.min(ax, az)).toBeLessThan(0.5);
+  });
+
+  it('turning rotates the velocity gradually - no instant redirect', () => {
+    const s = mk();
+    sprintRun(s, 1.5, { forward: 1, sprint: true });
+    const v0x = s.state.vel.x, v0z = s.state.vel.z;
+    const sp0 = Math.hypot(v0x, v0z);
+    // Hard 90° wish change: right-strafe only
+    s.setInput({ right: 1, sprint: true });
+    s.update(1 / 60);
+    // One step may rotate at most sprintTurnRate*step radians ≈ 2.4°
+    const dot = (s.state.vel.x * v0x + s.state.vel.z * v0z) / (sp0 * Math.hypot(s.state.vel.x, s.state.vel.z));
+    const ang = Math.acos(Math.max(-1, Math.min(1, dot)));
+    expect(ang).toBeLessThan((MOVEMENT_CONFIG.sprintTurnRate / 60) * 2.5);
+    // Magnitude is preserved through the rotation (plus accel growth)
+    expect(Math.hypot(s.state.vel.x, s.state.vel.z)).toBeGreaterThan(sp0 * 0.95);
+  });
+
+  it('releasing the wish keys coasts - traction does not stop a sprinter', () => {
+    const s = mk();
+    sprintRun(s, 1.5, { forward: 1, sprint: true });
+    const cruise = hs(s);
+    s.setInput({ sprint: true }); // sprint held, no direction
+    for (let t = 0; t < 0.5; t += 1 / 60) {s.update(1 / 60);}
+    expect(hs(s)).toBeGreaterThan(cruise * 0.9);
+  });
+
+  it('airborne sprint builds nothing - ground contact is the engine', () => {
+    const s = mk({ onGround: false, pos: { x: 0, y: 30, z: 0 }, vel: { x: 5, y: 0, z: 0 } });
+    sprintRun(s, 1, { forward: 1, sprint: true });
+    // Still airborne (fell from 30m, never touched ground): horizontal
+    // speed must not have grown past air-control's small allowance.
+    if (!s.state.onGround) {
+      expect(hs(s)).toBeLessThan(5 + MOVEMENT_CONFIG.maxPassiveAirvel + 1);
+    }
+  });
+
+  it('ski held suppresses the sprint motor - opposite stances', () => {
+    const s = mk();
+    sprintRun(s, 2, { forward: 1, sprint: true, skiHeld: true });
+    expect(hs(s)).toBeLessThanOrEqual(MOVEMENT_CONFIG.maxVelocityGround + 0.5);
+  });
+
+  it('rotation preserves speed: a full 180 wish reversal does not bleed the run', () => {
+    const s = mk();
+    sprintRun(s, 2, { forward: 1, sprint: true });
+    const sp = hs(s);
+    // Reverse the wish: back key. Over a second the velocity should swing
+    // around with magnitude intact (it grows from accel either way).
+    sprintRun(s, 1, { forward: -1, sprint: true });
+    expect(hs(s)).toBeGreaterThan(sp * 0.85);
+  });
+});

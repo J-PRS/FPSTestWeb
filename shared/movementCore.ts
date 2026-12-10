@@ -89,6 +89,16 @@ export const MOVEMENT_CONFIG = {
   // steer and lift but can't pump forward speed forever. Ports the
   // maxForwardAccelSpeed rule from the Unity RB_Controller jetpack.
   jetMaxFwdAccel: 50,
+  // Sprint (juggernaut channel): while the input flag is up and the body
+  // is in ground contact, horizontal velocity ROTATES toward the wish
+  // direction at a capped rate instead of traction's instant converge,
+  // and powered accel builds speed along the current heading with no
+  // walk cap - terrain interruption is the only limiter. Releasing the
+  // wish keys coasts (no accel, no traction stop) - the way out is
+  // releasing sprint or a jump. Turning commitment scales with speed
+  // naturally: the same rad/s is a tight arc slow, a wide arc fast.
+  sprintAccel: 18,       // m/s^2 along current heading while grounded
+  sprintTurnRate: 2.5,   // rad/s the horizontal velocity may rotate toward wish
   // T1 collision damage (floodyberry part 3): every contact kill with
   // -v·n past minSpeed pays (impact - minSpeed) * scale of the health
   // bar. Damage is a FRACTION - callers multiply by maxHealth. The

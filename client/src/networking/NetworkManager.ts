@@ -1212,7 +1212,7 @@ this.sendDrops += 1;
     const held = this.inputs.held();
     this.sendBinary(encodePosition(position, rotation, velocity, seq, this.telemetry.ping, {
       inputSeq: this.inputs.seq,
-      input: held ? { forward: held.forward, right: held.right, jump: held.jump, ski: held.ski, jet: held.jet ?? 0 } : undefined,
+      input: held ? { forward: held.forward, right: held.right, jump: held.jump, ski: held.ski, jet: held.jet ?? 0, sprint: held.sprint ?? 0 } : undefined,
       aim,
     }));
 
@@ -1272,7 +1272,7 @@ this.sendDrops += 1;
    * binary position frame, so the rotation payload only matters when the
    * input bits themselves change.
    */
-  sendInputMove(input: { forward: number; right: number; jump: number; ski: number; jet?: number; status?: number }, rotation: { yaw: number; pitch: number }): void {
+  sendInputMove(input: { forward: number; right: number; jump: number; ski: number; jet?: number; sprint?: number; status?: number }, rotation: { yaw: number; pitch: number }): void {
     // Ungated sends during the connect window counted as drops - the
     // journal keeps the entry regardless, so skipping the fast path
     // loses nothing (inputSync re-requests on the server's word).
@@ -1282,7 +1282,7 @@ this.sendDrops += 1;
 
   /** Journal entries with seq > `after` - what the server hadn't consumed
    *  when it issued a correction. Also prunes consumed entries. */
-  inputsAfter(after: number, gapMs = 0): { t: number; input: { forward: number; right: number; jump: number; ski: number; jet?: number; status?: number } }[] {
+  inputsAfter(after: number, gapMs = 0): { t: number; input: { forward: number; right: number; jump: number; ski: number; jet?: number; sprint?: number; status?: number } }[] {
     return this.inputs.inputsAfter(after, gapMs);
   }
 

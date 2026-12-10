@@ -39,8 +39,8 @@ export interface FireEvent {
   playerVel: THREE.Vector3;
 }
 
-export type SkillId = 'bounce' | 'blink' | 'dash' | 'slam' | 'warp' | 'cloak' | 'shield' | 'medkit';
-export const SKILL_ORDER: SkillId[] = ['bounce', 'blink', 'dash', 'slam', 'warp', 'cloak', 'shield', 'medkit'];
+export type SkillId = 'bounce' | 'blink' | 'dash' | 'slam' | 'warp' | 'cloak' | 'shield' | 'medkit' | 'sprint';
+export const SKILL_ORDER: SkillId[] = ['bounce', 'blink', 'dash', 'slam', 'warp', 'cloak', 'shield', 'medkit', 'sprint'];
 
 // Belt loadout slot - one throwable on the belt key; fire.ts maps each id
 // to its projectile config. Order is the loadout-menu order.
@@ -485,7 +485,7 @@ export class Player {
   onLocalDeath: (() => void) | null = null;
   onNetworkJump: ((pos: { x: number; y: number; z: number }) => void) | null = null;
   onNetworkJetpack: ((pos: { x: number; y: number; z: number }) => void) | null = null;
-  onNetworkInput: ((input: { forward: number; right: number; jump: number; ski: number; jet?: number; status?: number }, rotation: { yaw: number; pitch: number }) => void) | null = null;
+  onNetworkInput: ((input: { forward: number; right: number; jump: number; ski: number; jet?: number; sprint?: number; status?: number }, rotation: { yaw: number; pitch: number }) => void) | null = null;
 
   constructor(terrain: Terrain, camera: THREE.PerspectiveCamera, scene: THREE.Scene) {
     this.terrain = terrain;
@@ -745,6 +745,7 @@ export class Player {
     this.skills.updateCloak(dt);
     this.skills.updateShield(dt);
     this.skills.updateMend(dt);
+    this.skills.updateSprint(dt);
     this.status.tickBubble(dt);
   }
 
@@ -764,6 +765,9 @@ export class Player {
       // Jet thrust lives inside the sim so the server's shadow replay
       // produces the same trajectory the client renders.
       jetHeld: this.jetWanted,
+      // Sprint is a held input (not a status toggle) so the edge journal
+      // replays it deterministically on both ends.
+      sprint: this.skills.sprinting,
     });
 
     // Fall speed entering this frame  -  grounding inside movement.update
@@ -785,7 +789,7 @@ export class Player {
     // Send input to network for client-side prediction
     if (this.onNetworkInput) {
       this.onNetworkInput(
-        { forward: input.forward, right: input.right, jump: input.jumpHeld ? 1 : 0, ski: input.skiHeld ? 1 : 0, jet: this.jetWanted ? 1 : 0, status: this.status.bits() },
+        { forward: input.forward, right: input.right, jump: input.jumpHeld ? 1 : 0, ski: input.skiHeld ? 1 : 0, jet: this.jetWanted ? 1 : 0, sprint: this.skills.sprinting ? 1 : 0, status: this.status.bits() },
         { yaw: this.yaw, pitch: this.pitch }
       );
     }
@@ -846,7 +850,7 @@ export class Player {
       this.energy -= JET_DRAIN * this.mods.jetDrain * dt;
       this.onGround = false;
     }
-    if (!isJetting && !this.status.cloaked && !this.status.shielded && !this.status.mending) {
+    if (!isJetting && !this.status.cloaked && !this.status.shielded && !this.status.mending && !this.skills.sprintHeld) {
       this.energy = Math.min(this.energyCap, this.energy + JET_CHARGE * this.mods.jetRegen * this.mods.energyRegen * dt);
     }
 

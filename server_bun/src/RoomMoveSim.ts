@@ -537,7 +537,11 @@ this.structEpoch += 1;
     const jetting = sh.jetWanted && sh.energy > 0 && sh.jetLockT <= 0;
     if (jetting) {sh.energy -= ENERGY.jetDrain * sh.jetDrain * dt;}
     if (sh.skillDrainPerSec > 0) {sh.energy -= sh.skillDrainPerSec * dt;}
-    if (!jetting && !sh.skillSuppressRegen) {
+    // Sprint channel: input-held (not a status bit), drain-only - mirrors
+    // the client's hold economy so a sprinter can't claim free speed.
+    const sprinting = sh.mergeIn.sprint === true && sh.energy > 0;
+    if (sprinting) {sh.energy -= ENERGY.sprintDrain * dt;}
+    if (!jetting && !sh.skillSuppressRegen && !sprinting) {
       sh.energy = Math.min(ENERGY.max * sh.energyMax, sh.energy + ENERGY.jetCharge * sh.jetRegen * sh.energyRegen * dt);
     }
     // NaN is sticky (Math.max(0, NaN) = NaN) - a poisoned pool would
@@ -593,6 +597,7 @@ this.structEpoch += 1;
     m.forward = input.forward; m.right = input.right;
     m.jumpPressed = input.jumpPressed; m.jumpHeld = input.jumpHeld;
     m.skiHeld = input.skiHeld; m.jetHeld = jetHeld;
+    m.sprint = Boolean(input.sprint);
     sh.sim.setInput(m);
   }
 
@@ -905,7 +910,7 @@ sh.gapStreak += 1;
    *  transit consumers that need typical values; only the bias reference
    *  reads the floor. */
   private pongFloor(sh: Shadow): number {
-    const cutoff = wallNow() - 10000;
+    const cutoff = wallNow() - 10_000;
     let min = Infinity;
     for (const e of sh.pongRing) {if (e.at >= cutoff && e.tr < min) {min = e.tr;}}
     return min === Infinity ? 0 : min;
