@@ -81,6 +81,7 @@ export class Debris {
     pos: Vec3Like,
     color: THREE.Color, opts: DebrisOptions
   ) {
+    gibFlow.spawned += 1; // base ctor counts every debris instance - ball/player alike
     const { x: px, y: py, z: pz } = pos;
     this.scene   = scene;
     this.terrain = terrain;

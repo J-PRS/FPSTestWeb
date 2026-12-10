@@ -133,8 +133,7 @@ function spawnGibDebris(b: TeamBots, bot: GameBot, t: string): void {
       try { parts = bot.model.deathParts() ?? undefined; }
       catch { /* fall through to generic shards */ }
     }
-    gibFlow.spawned += 1;
-      b.deps.world.playerDebrisList.push(new PlayerDebris(
+    b.deps.world.playerDebrisList.push(new PlayerDebris(
       b.deps.lazyScene(), b.deps.lazyTerrain(),
       { x: bot.position.x, y: bot.position.y + 1, z: bot.position.z },
       ATLAS_BLACK ? _gibBlack : new THREE.Color(t === 'alpha' || t === 'bravo' ? TEAM_COLORS[t] : 0xCC_66_FF),

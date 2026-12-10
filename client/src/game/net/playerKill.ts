@@ -119,8 +119,7 @@ export function gibBurst(deps: GibBodyDeps, remotePlayer: RemotePlayer, team: Te
   // leave the body standing in its last pose.
   remotePlayer.hide();
   try {
-    gibFlow.spawned += 1;
-      deps.world.playerDebrisList.push(new PlayerDebris(
+    deps.world.playerDebrisList.push(new PlayerDebris(
       deps.lazyScene(), deps.lazyTerrain(),
       { x: remotePlayer.position.x, y: centerY, z: remotePlayer.position.z },
       // Black bodies gib near-black too - team color on scatter fights the
