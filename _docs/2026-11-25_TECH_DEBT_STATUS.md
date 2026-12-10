@@ -1809,3 +1809,43 @@ Also surfaced this round: repeated NetProbe ERROR 'spawn claim drifts 0.78-0.89m
 Stochastic-approximation analysis of the ownBirthLead loop (lead += residual x 0.15, clamp [0, 80ms]): steady-state wander of the lead estimate is std ~0.28x the per-shell transit jitter sigma. At sigma ~20ms prod jitter the lead hunts with std ~6ms - total per-shell phase error sqrt(20^2+6^2) = 21ms vs 20ms uncompensated, i.e. the hunting costs ~5% excess variance while the mean correction eliminates the systematic component entirely. The outliers (50-60ms phase errors) are 2.5-3 sigma tails of network transit jitter, expected rate ~0.3% of shells - matching the observed ~1 per 8 observer-minutes. CONCLUSION: the feedback-oscillation suspect is analytically dead - the residual outlier rate is irreducible network jitter variance on the current lanes, not loop instability. Gain tuning would trade convergence speed for marginal variance reduction - not worth it.
 
 Design decision also closed analytically: skipping small pure-phase corrections (option b) would leave paint positions permanently phase-shifted vs server adjudication - painted-hit rejection risk. Correcting is strictly better for hit alignment because the server adjudicates with authoritative positions; the absorption cost is the price of sim-visual alignment. Confirmed: current design is correct.
+
+## 2026-12-10 addendum: match-join stall - terrain scan FIXED, compile storm mapped
+
+**FIXED + VERIFIED: CDLOD node-error scan offloaded to a worker.** The scan
+(~250ms of pure arithmetic at N=513, vitest zzPackCost) ran synchronously on
+the first terrain query in the join path - a documented join-frame stall.
+Now hmErrWorker runs it off-thread (zero-filled tables mean no-refinement,
+never wrong; bump repairs restamp over the pour; sync fallback without
+Worker). CPU-profile verified: byteAtWorld/nodeErrMeasured/scanNodeErrors
+gone from the main thread entirely. Debris lambert/basic ghost materials
+also moved behind the veil (lambert eliminated from the post-veil storm).
+
+**MAPPED, NOT FIXED: the post-veil compile storm.** Forensics added:
+window.__postVeilProgs captures full program cache keys of every post-veil
+compile. Measured: 64 programs (capture cap) compile in ONE burst at frame
+0 after veil drop - a single giant hitch frame. Key facts assembled:
+- Composer is active in probes (postpro default on; __renderDump confirms
+  composerOn:true) yet srgb-output-keyed variants of scene materials
+  compile post-veil - mechanism unexplained: with the composer on, scene
+  materials should only ever need linear keys. The overlay passes (vm,
+  screen-space fx) explain basic/points srgb keys but not terrain's.
+- Canvas-bound compile() during validation does NOT fix it (measured: 64
+  before and after) - consistent with the reverted full-render experiment
+  documented in bootWarmup.ts. The naive color-space theory is dead.
+- The rewarm comment claims compile() validates screen variants "the
+  composer pipeline never draws (useless)" - HALF right: they are drawn
+  once at frame 0, by something not yet identified.
+- Research (zubin.dev shader-stutter, three.js discourse): linkProgram is
+  deferred to first draw; compile() with correct target binding is the
+  blessed fix; Chrome caches program BINARIES on disk keyed by shader
+  source+driver - first-ever visit pays full link, later visits mostly
+  don't. IMPORTANT measurement caveat: probes run fresh profiles, so they
+  measure worst-case-first-visit; JP's everyday experience after a few
+  matches is substantially better than probe numbers suggest.
+- Residual hypotheses, untested: (a) frame-0 veil-drop renders the scene
+  direct-to-canvas once before the composer chain engages; (b) composer's
+  own pass materials (numeric-keyed pairs in the capture) compile when the
+  chain first runs; (c) lighting/shadow state at frame 0 differs from the
+  validation state. Decide which by capturing keys across a composer-off
+  run (?postpro=off) and diffing.
