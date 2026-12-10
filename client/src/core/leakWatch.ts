@@ -218,11 +218,17 @@ function scan(): void {
 // orphan-count increase across the last 4 scans, total rise > 20.
 let alarmed = 0;
 function alarmIfGrowing(): void {
-  if (history.length < 5) {return;}
-  const recent = history.slice(-4).map((h) => h.orphans);
-  const monotonic = recent.every((v, i) => i === 0 || v >= recent[i - 1]!);
+  if (history.length < 6) {return;}
+  // Strictly-increasing at every transition, not just non-decreasing
+  // across the window: measured warm-up (2026-12-10, 7min continuous
+  // combat) steps once or twice then plateaus EXACTLY (99,99,115,115,
+  // 115,115,115) - pool/template retention saturates. A real leak drips
+  // continuously: strict increase at every scan is its signature, and
+  // warm-up never produces it (a step is one scan, then flat).
+  const recent = history.slice(-5).map((h) => h.orphans);
+  const strictRise = recent.every((v, i) => i === 0 || v > recent[i - 1]!);
   const rise = recent[recent.length - 1]! - recent[0]!;
-  if (!monotonic || rise < 20) {return;}
+  if (!strictRise || rise < 15) {return;}
   const c = leakCensus();
   if (alarmed < 1) {
     alarmed = 1;
