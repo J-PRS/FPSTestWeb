@@ -2016,8 +2016,11 @@ hitch matters, is exactly one of the two structural options in addendum 8.
 Wall-clock boot timeline on the probe machine (real GPU, rimrock):
 - 0.0-1.26s: page load to initStart - dominated by the 3.2MB minified game.js
   bundle download+parse. Diet candidates: lab modes (gunlab/maplab/posedump/
-  vmdump/aodump/ttslab/soundlab) ride the main bundle; splitting them out is
-  the obvious first cut but unmeasured.
+  vmdump/aodump/ttslab/soundlab) ride the main bundle; splitting them out was the
+  obvious first cut but is MEASURED DEAD: all lab/dump modes together are
+  2.9% of client source (172KB of 5.9MB) - the bundle is almost entirely
+  game code. Bundle diet has no cheap win; the boot cost is intrinsic
+  parse+compile of the game itself.
 - 1.26-1.65s: terrain/entities/player construction - fast, no target.
 - 1.65-2.80s: rig GLB parse 1.15s wall - ALREADY parallel (brawler/scout/brute
   parse concurrently) and overlaps the compile passes; not critical path.
