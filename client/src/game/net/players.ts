@@ -370,8 +370,13 @@ function victimProxScanDeferred(deps: NetCtx['deps'], shooterId: string, pos: TH
   // replication gap - only shotId-carrying hits can convict.
   // -4 when the shell never replicated here (interest-culled): neither a
   // replication gap nor a measurable quantity - excluded like -2/-3.
+  // -5 for the fallback paths: only EXACT matches (the killing shell's own
+  // corpse by shotId) can convict - nearest-corpse/live-shell fallbacks
+  // measure random other shells of a spamming shooter (decomposition
+  // probe: exact@6.4m healthy vs live@92.7m pure artifact).
   const noshellD = scan.neverReplicated === true ? -4 : scan.best === Infinity
     ? (!hitShotId ? -3 : nearestBlastEvent(pos.x, pos.y, pos.z) < 10 ? -2 : -1)
+    : scan.src !== 'exact' ? -5
     : scan.best;
   noteVictimHitProx(noshellD, shooterId, scan.bestWt, scan.best === Infinity ? undefined : scan.src);
   maybeWarnVictimHit(deps, shooterId, pos, scan, localId);
