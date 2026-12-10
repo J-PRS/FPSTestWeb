@@ -197,8 +197,13 @@ function handleWireHit(ctx: NetCtx, shooterId: string, targetId: string, damage:
   // Self-damage (victim IS the shooter - rocket-jump self-blasts) is
   // correct-by-design noise: the shell dies at their own feet by intent,
   // and blast self-shove displaces the victim before the scan reads pos.
+  // Interest-tier asymmetry: hit edges broadcast regardless of distance,
+  // but positions of victims outside the interest tiers stop updating -
+  // scanning a frozen replica against fresh corpses measures cross-map
+  // garbage (the 70-600m passive-scan tail). Suppress stale replicas.
   const scanVic = deps.world.remotePlayers.get(targetId);
-  if (scanVic && targetId !== shooterId) {victimProxScan(deps, shooterId, scanVic.pos, undefined, shotId, targetId);}
+  const vicFresh = scanVic ? Date.now() - scanVic.lastUpdateTime < 1000 : false;
+  if (scanVic && vicFresh && targetId !== shooterId) {victimProxScan(deps, shooterId, scanVic.pos, undefined, shotId, targetId);}
 
   deps.lazyHealthBarSystem().spawn(targetId, damage, health, armor);
   deps.world.remotePlayers.get(targetId)?.flinch();
