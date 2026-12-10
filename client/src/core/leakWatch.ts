@@ -195,18 +195,26 @@ function scan(): void {
 }
 
 // Self-alarming observability: a leak regression must surface in shipped
-// logs, not just in probes. Warns once per session per escalation tier -
-// the watchdog dump picks the line up with the crash bundle.
+// logs, not just in probes. The verdict is SUSTAINED GROWTH, never the
+// absolute count: template assets (GLB clone sources) and pool reserves
+// are constant-size populations that honest play never reclaims, so a
+// level-based alarm cries wolf (measured: 98-115 convicted in healthy
+// bot matches, dominated by the template class). Growth = monotonic
+// orphan-count increase across the last 4 scans, total rise > 20.
 let alarmed = 0;
 function alarmIfGrowing(): void {
-  if (history.length < 6) {return;}
+  if (history.length < 5) {return;}
+  const recent = history.slice(-4).map((h) => h.orphans);
+  const monotonic = recent.every((v, i) => i === 0 || v >= recent[i - 1]!);
+  const rise = recent[recent.length - 1]! - recent[0]!;
+  if (!monotonic || rise < 20) {return;}
   const c = leakCensus();
-  if (c.convicted >= 10 && alarmed < 1) {
+  if (alarmed < 1) {
     alarmed = 1;
-    Logger.warn(`[leaks] convicted=${c.convicted} orphans growing - top: ${c.topSites.slice(0, 2).map((t) => `${t.kind} x${t.orphans} @ ${t.site.slice(0, 90)}`).join(' | ')}`);
-  } else if (c.convicted >= 40 && alarmed < 2) {
+    Logger.warn(`[leaks] orphans growing +${rise} over 4 scans (now ${c.orphansNow}) - top: ${c.topSites.slice(0, 2).map((t) => `${t.kind} x${t.orphans} @ ${t.site.slice(0, 90)}`).join(' | ')}`);
+  } else if (rise >= 60 && alarmed < 2) {
     alarmed = 2;
-    Logger.warn(`[leaks] severe convicted=${c.convicted} - GPU memory will degrade this session`);
+    Logger.warn(`[leaks] severe growth +${rise} - GPU memory will degrade this session`);
   }
 }
 
