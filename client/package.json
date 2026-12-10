@@ -27,7 +27,7 @@
     "stats.js": "^0.17.0",
     "three": "^0.187.0",
     "three-mesh-bvh": "^0.9.15",
-    "three.quarks": "^0.17.1",
+    "three.quarks": "0.18.0",
     "xatlas-three": "^0.2.1",
     "xatlasjs": "^0.2.0"
   },
@@ -49,7 +49,7 @@
     "knip": "^6.25.0",
     "oxlint": "^1.73.0",
     "oxlint-tsgolint": "^7.0.2003",
-    "quarks.core": "^0.17.1",
+    "quarks.core": "0.18.0",
     "spectorjs": "^0.9.33",
     "type-coverage": "^2.30.3",
     "typescript": "^6.0.3",
