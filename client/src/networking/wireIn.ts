@@ -750,6 +750,12 @@ dropCensus.total += 1;
     // Defense-in-depth: server already excludes self from tickUpdate,
     // but skip local player here too in case of any server-side regression
     if (u.playerId === this.h.getLocalPlayerId()) {return;}
+    // Unresolved wireId: binary ticks reference players by u16 through the
+    // wireIds roster - a join-wave update can arrive before its mint. The
+    // next tick (50ms) carries the same state resolved, so skipping costs
+    // nothing; passing '' downstream constructed phantom id-less remotes
+    // (the 2026-12-10 anim-noid wave).
+    if (!u.playerId) {return;}
     const patch = this.tickPatch as Partial<RemotePlayerState>;
     for (const f of WORLD_MODEL.player.updateFields!) {
       const v = (u as unknown as Record<string, unknown>)[f.name];
