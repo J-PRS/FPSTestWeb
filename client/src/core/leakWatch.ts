@@ -47,7 +47,6 @@ interface Entry {
 
 const entries = new Map<string, Entry>();
 const live = new Map<string, object>();
-const scanned = new WeakSet<object>();
 let installed = false;
 
 // FinalizationRegistry clears entries whose objects die cleanly - a
@@ -93,15 +92,32 @@ function texturesOf(mat: THREE.Material): THREE.Texture[] {
   return out;
 }
 
+// Per-mesh last-seen resource uuids: pooled meshes are REUSED with fresh
+// geometries (debris shardPool assigns mesh.geometry per kill), so a
+// scanned-once WeakSet would blind the registry to every reuse. The map
+// key is the mesh; the value set is what we already registered FOR it.
+const seen = new WeakMap<object, Set<string>>();
+
 function scanObject(obj: THREE.Object3D, site: string): void {
-  if (scanned.has(obj)) {return;}
-  scanned.add(obj);
   const anyObj = obj as unknown as { geometry?: THREE.BufferGeometry; material?: THREE.Material | THREE.Material[] };
-  if (anyObj.geometry) {registerResource(anyObj.geometry, anyObj.geometry.uuid, 'geometry', site, obj);}
+  let have = seen.get(obj);
+  if (!have) {seen.set(obj, have = new Set());}
+  if (anyObj.geometry && !have.has(anyObj.geometry.uuid)) {
+    have.add(anyObj.geometry.uuid);
+    registerResource(anyObj.geometry, anyObj.geometry.uuid, 'geometry', site, obj);
+  }
   const mats = Array.isArray(anyObj.material) ? anyObj.material : anyObj.material ? [anyObj.material] : [];
   for (const m of mats) {
-    registerResource(m, m.uuid, 'material', site, obj);
-    for (const t of texturesOf(m)) {registerResource(t, t.uuid, 'texture', site, obj);}
+    if (!have.has(m.uuid)) {
+      have.add(m.uuid);
+      registerResource(m, m.uuid, 'material', site, obj);
+    }
+    for (const t of texturesOf(m)) {
+      if (!have.has(t.uuid)) {
+        have.add(t.uuid);
+        registerResource(t, t.uuid, 'texture', site, obj);
+      }
+    }
   }
 }
 
@@ -114,7 +130,6 @@ function installAddHook(): void {
     const out = orig.apply(this, args);
     let site: string | null = null;
     for (const obj of args) {
-      if (scanned.has(obj)) {continue;}
       site ??= siteOf();
       obj.traverse((o): void => scanObject(o, site as string));
     }
