@@ -2033,3 +2033,30 @@ Wall-clock boot timeline on the probe machine (real GPU, rimrock):
 Seat at wall 6.0s total. Krunker-standard is 2-3s. The big-ticket items in
 reach are bundle diet and the light-key stabilization that would also kill
 the post-veil batch (addendum 8) - one fix, two wins.
+
+## 2026-12-10 addendum 10: compile thread FINAL verdict - first-draw validation, not compiles
+
+Decisive measurements (probes _probe_evict/_probe_veildiff/_probe_instcheck):
+- Zero evictions: every program cached at veil-drop survives 11s post-veil.
+- Zero new compiles post-veil in a calm join: cache count flat at 138.
+- Instanced lambert variants ARE compiled behind the veil (8 instanced +
+  2 instanceColor keys in cache at veil) - the morning's 'missing keys'
+  analysis compared against compileParallel's incomplete key log, garbage.
+- The boolean bitfield in keys decoded (three WebGLPrograms getProgramCacheKeyBooleans):
+  mask1 bit0=instancing bit1=instancingColor bit4=envMap bit10=vertexColors
+  bit23=vertexNormals; mask2 bit10=shadowMapEnabled etc. NOT light state.
+
+Conclusion: the 525ms post-veil hitch is pure first-draw driver validation
+(cost paid at first real draw of each program, not at compile/link) on
+whatever validation never drew:
+  1. The COMPOSER chain - validation renders are direct renders; the live
+     frame's postprocessing passes (bloom mip chain, combine, output) draw
+     for the first time post-veil. Prime suspect.
+  2. Content spawning between warmCompileDone (~3s) and veil-drop (~6s):
+     join-wave drops, remotes, the player's own rig finishing.
+  3. The releaseHook sweep covers scene content but still bypasses composer.
+
+Fix direction refined: run the final validation through the REAL render path
+(composer enabled, direct-to-canvas) at release time inside releaseHook -
+one frame exactly like the first live frame, behind the veil. If the veil
+holds through it, the first visible frame should be validation-free.
