@@ -91,21 +91,23 @@ export class BootWarmup {
     let newProgs: string[] | undefined;
     if (gpu?.progs) {
       const fresh: string[] = [];
-      for (const pr of gpu.progs) {if (!this.seenProgs.has(pr)) {this.seenProgs.add(pr); fresh.push(progLabel(pr.cacheKey, (pr as { name?: string }).name));
-        // Forensic channel: full cache keys of post-veil compiles, read by
-        // probes via window.__postVeilProgs - the key encodes every program
-        // parameter (fog/lights/maps/vertexColors), so the family is
-        // fingerprintable instead of guessed from the label fragment.
-        try {
-          const w = window as unknown as { __postVeilProgs?: { at: number; key: string }[] };
-          if (!w.__postVeilProgs) {w.__postVeilProgs = [];}
-          if (w.__postVeilProgs.length < 64 && pr.cacheKey) {w.__postVeilProgs.push({ at: Number(this.observeS.toFixed(2)), key: pr.cacheKey });}
-        } catch { /* forensic only */ }
-      }}
+      for (const pr of gpu.progs) {if (!this.seenProgs.has(pr)) {this.seenProgs.add(pr); fresh.push(progLabel(pr.cacheKey, (pr as { name?: string }).name)); this.captureKey(pr);}}
       if (fresh.length > 0) {newProgs = fresh;}
     }
     if (dt > HITCH_FRAME_SECONDS) {this.hitches.push({ dt, at: this.observeS, gpu, newProgs });}
     if (this.observeS >= OBSERVE_SECONDS) {this.report();}
+  }
+
+  /** Forensic channel: full cache keys of post-veil compiles, read by
+   *  probes via window.__postVeilProgs - the key encodes every program
+   *  parameter (fog/lights/maps/vertexColors), so the family is
+   *  fingerprintable instead of guessed from the label fragment. */
+  private captureKey(pr: { cacheKey?: string }): void {
+    try {
+      const w = window as unknown as { __postVeilProgs?: { at: number; key: string }[] };
+      if (!w.__postVeilProgs) {w.__postVeilProgs = [];}
+      if (w.__postVeilProgs.length < 256 && pr.cacheKey) {w.__postVeilProgs.push({ at: Number(this.observeS.toFixed(2)), key: pr.cacheKey });}
+    } catch { /* forensic only */ }
   }
 
   /** True while boot pipeline work means the veil must hold: heavy loads

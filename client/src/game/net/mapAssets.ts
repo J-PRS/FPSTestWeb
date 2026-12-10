@@ -21,6 +21,7 @@ import type { SpawnPoint, StructureSpec, InteriorSpec, WeatherSpec, AtmosphereSp
 import { Ball } from '../../entities/balls.js';
 
 import type { NetCtx } from './ctx.js';
+import { compileAtSpawn } from '../../core/compileHook.js';
 
 import { loadHeightfieldBin, setHeightScale, setWorldScale, setTerrainBumps, sampleHeight, type TerrainBump } from '../../world/heightmap.js';
 
@@ -424,6 +425,14 @@ async function terrainSwapTask(req: TerrainSwapReq): Promise<void> {
     await applyTerrainSurface(deps, httpUrl, texPath, skyDir);
 
     terrainActive = key;
+
+    // Join-time compile storm fix: the veil only covers boot, so a player
+    // joining from menu had every map prop/compound material compile live
+    // in the first post-join frames - the 64-108 program frame-0 burst.
+    // Async-compile the whole scene now that the map is committed: KHR
+    // links off-thread, so first draws drop to introspection cost spread
+    // across natural looking-around instead of one frozen frame.
+    try { compileAtSpawn(deps.lazyScene()); } catch { /* lazy compiles stay lazy */ }
 
     deps.world.onTerrainApplied?.(file);
 
