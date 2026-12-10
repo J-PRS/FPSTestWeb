@@ -1874,6 +1874,19 @@ over a 20-min match - marginal for match-length sessions, real for marathons.
 Attribution method that would finish it cheaply: constructor tagging in a
 debug build or heap-diff profiling, not grep.
 
+## 2026-12-10 addendum 3: r187 leak remeasure - upstream disposal work halves it
+
+After the three r184 -> r187 upgrade (changelog same-day), live-match
+renderer.info polling (probe `_probe_leakrate.ts`, rimrock bot match):
+geo +19.5/min, tex +5.0/min vs the r184 baseline of +44/+12.5 brawl and
++80/+22 idle. The r187 "improve geometry/texture disposal" upstream work
+is doing real work - the leak is roughly HALVED with zero local changes.
+Residual is nonzero and still unattributed precisely; the bisected facts
+(creature-correlation of the geometry part, time-driven texture part)
+still stand. Impact was already marginal for match-length sessions; it is
+now half of marginal. Attribution method unchanged (constructor tagging /
+heap diff) if it ever matters.
+
 ## 2026-12-10 addendum: match-join compile storm CRACKED + FIXED
 
 Resolution after the key-diff experiment (probe `_probe_keydiff.ts`):
