@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { gibFlow } from './gibFlow.js';
 import { BASE_SPEED, EXTRA_SPEED } from '../core/config.js';
 
 // Shard spawn family - geometry pick (real body part, fragment geo, or
@@ -64,6 +65,7 @@ export function pickShardGeo(part: DebrisPart | undefined, opts: DebrisOptions, 
   if (opts.shardGeos?.length) {
     return opts.shardGeos[Math.floor(Math.random() * opts.shardGeos.length)]!;
   }
+  gibFlow.baked += 1; // non-shared branches below bake per-shard geometry
   if (opts.kind === 'brush') {
     // Splintered twig - thin tapered stick, random length
     return new THREE.CylinderGeometry(0.008, 0.014, 0.2 + Math.random() * 0.35, 3);

@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { gibFlow } from '../../effects/gibFlow.js';
 
 import { WeaponType, CONC_JET_DRAIN, getWeaponStats } from '../../../../shared/weapons.js';
 import { TEAM_COLORS, type TeamId } from '../../../../shared/teams.js';
@@ -132,7 +133,8 @@ function spawnGibDebris(b: TeamBots, bot: GameBot, t: string): void {
       try { parts = bot.model.deathParts() ?? undefined; }
       catch { /* fall through to generic shards */ }
     }
-    b.deps.world.playerDebrisList.push(new PlayerDebris(
+    gibFlow.spawned += 1;
+      b.deps.world.playerDebrisList.push(new PlayerDebris(
       b.deps.lazyScene(), b.deps.lazyTerrain(),
       { x: bot.position.x, y: bot.position.y + 1, z: bot.position.z },
       ATLAS_BLACK ? _gibBlack : new THREE.Color(t === 'alpha' || t === 'bravo' ? TEAM_COLORS[t] : 0xCC_66_FF),

@@ -5,6 +5,7 @@
 // individual draws. Post-warmup stragglers (a remote's rig lands after
 // join) get the same pass debounced.
 import * as THREE from 'three';
+import { gibFlow } from '../effects/gibFlow.js';
 import { pendingHeavy, pendingWarm, pinMaterials, renderValidation } from './bootWarmup.js';
 import { getInteriorsEpoch } from './net/mapAssets.js';
 import { PlayerModel } from '../entities/PlayerModel.js';
@@ -194,6 +195,7 @@ function validateWarmPrograms(deps: GameLoopDeps): void {
     // key-share across instances; colors don't affect keys.
     try {
       deps.world.debrisList.push(new BallDebris(deps.sceneSetup.scene, deps.lazyTerrain(), _prewarmPos, new THREE.Color(0xFF_FF_FF), 1));
+      gibFlow.spawned += 1;
       deps.world.playerDebrisList.push(new PlayerDebris(deps.sceneSetup.scene, deps.lazyTerrain(), _prewarmPos));
     } catch { /* debris warm stays lazy */ }
     // Beam/swipe variants compile on first shots otherwise. Swipes trace from

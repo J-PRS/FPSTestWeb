@@ -5,6 +5,7 @@
  * correction/lifecycle handlers.
  */
 import * as THREE from 'three';
+import { gibFlow } from '../../effects/gibFlow.js';
 import * as sfx from '../../core/sfx.js';
 import { speakAnnounce } from '../../core/tts.js';
 import { PlayerDebris } from '../../effects/debris.js';
@@ -118,7 +119,8 @@ export function gibBurst(deps: GibBodyDeps, remotePlayer: RemotePlayer, team: Te
   // leave the body standing in its last pose.
   remotePlayer.hide();
   try {
-    deps.world.playerDebrisList.push(new PlayerDebris(
+    gibFlow.spawned += 1;
+      deps.world.playerDebrisList.push(new PlayerDebris(
       deps.lazyScene(), deps.lazyTerrain(),
       { x: remotePlayer.position.x, y: centerY, z: remotePlayer.position.z },
       // Black bodies gib near-black too - team color on scatter fights the
