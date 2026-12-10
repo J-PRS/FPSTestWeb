@@ -35,7 +35,8 @@ import { playerProviders } from './demo/playerProviders.js';
 
 import { Player } from './entities/Player.js';
 import { RIG_MANIFEST, CLASS_BODY_VARIANT } from './entities/playerClips.js';
-import { ATLAS_BLACK, warmTemplates, type PlayerModelVariant } from './entities/PlayerModel.js';
+import { ATLAS_BLACK, type PlayerModelVariant } from './entities/PlayerModel.js';
+import { warmTemplates } from './entities/playerTemplates.js';
 import type { ViewModel } from './entities/ViewModel.js';
 
 import { DamageNumberManager } from './effects/damageNumbers.js';
