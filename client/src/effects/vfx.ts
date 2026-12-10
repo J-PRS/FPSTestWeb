@@ -66,7 +66,7 @@ function normalMat(): THREE.MeshBasicMaterial {
  *  meshes - one batched burst, ~0 allocation, one draw call shared with
  *  every other burst in flight. */
 export function impactBurst(pos: THREE.Vector3, vel: THREE.Vector3): void {
-  if (!vfxReady()) {return;}
+  if (!vfxReady() || document.hidden) {return;} // hidden bursts only pile up - rAF never drains them
   const ps = takeSystem('impact', (): ParticleSystem => new ParticleSystem({
     duration: 0.35,
     looping: false,
@@ -828,6 +828,7 @@ export function lifestealBurst(pos: THREE.Vector3): void {
 
 /** Inward variant of blastBurst - same batching, shell → center. */
 export function implodeBurst(pos: THREE.Vector3, spec: ImplodeSpec, additive: boolean): void {
+  if (document.hidden) {return;} // hidden bursts only pile up
   if (queueIfCold(burstKey('implode', spec, additive))) {
     const p = pos.clone();
     buildQueue.push((): void => spawnImplodeBurst(p, spec, additive));
@@ -931,6 +932,7 @@ function spawnBlastBurst(pos: THREE.Vector3, spec: BlastSpec,
 
 export function blastBurst(pos: THREE.Vector3, spec: BlastSpec,
     additive: boolean): void {
+  if (document.hidden) {return;} // hidden bursts only pile up
   if (queueIfCold(burstKey('blast', spec, additive))) {
     const p = pos.clone();
     buildQueue.push((): void => spawnBlastBurst(p, spec, additive));
