@@ -1963,3 +1963,34 @@ Diagnostic surface left in: compileParallel logs `compile() wall=` when
 
 ## Addendum 7 (2026-12-10): post-veil compile batch regression thread
 Isolated probes measure worst=525-630ms at 0.5-0.6s post-veil with a +22-23prog [lambert vColor] batch - REGRESSED vs the morning's post-fix verification (52ms clean/174ms chaos). Prime suspect: the r187 upgrade (landed after that verification) changed compile/program-validation behavior - bisect not attempted (checkout gymnastics risk while JP can't test). Explored + rejected: healLitShadows mass-needsUpdate as the trigger (forceLitHeal-behind-veil patch made no difference, reverted). The vColor in instanced-color lambert is consistent with debris, but debris IS warmed (gameWarm spawns BallDebris+PlayerDebris pre-veil). Open question for JP's real-GPU eyeball: headless-probe first-present costs are inflated - the JP-real hitch may be smaller. Evidence trail: _probe_pacing.ts output lines.
+
+## 2026-12-10 addendum 8: compile-storm forensic endgame - light-state-keyed misses (CLOSED, structural)
+
+The +22-program post-veil compile batch was chased to ground with bit-exact
+cache-key forensics (_probe_bitdiff.ts): every missed lambert key differs from
+its closest warm-compiled key in exactly ONE field - the light-state bitfield
+(bits 0/1/4 of a large packed value). The program cache keys encode the scene's
+light/shadow configuration, and the configuration the warm validation renders
+under is not the configuration live frames render under.
+
+Eliminated hypotheses (measured, do not re-walk):
+- debris warm expiry timing: relocating the debris spawn to just before
+  validation (shards mid-flight at render time) changed nothing - committed
+  anyway because the ordering is correct on its own merits.
+- program release: only 4/57 warm keys missing from cache at veil-drop.
+- light-count churn: blast lights are pool-pinned, muzzle light always
+  visible, counts stable by design.
+- three version: batch reproduces identically on r184 and r187.
+- first-capture blindness: frame-granular sampler shows a clean join compiles
+  just ONE program post-veil - the batch fires only in the first ~0.6s when
+  the live light state first engages.
+
+Verdict: the cost is irreducible by warming - you cannot pre-compile keys that
+depend on a light state that does not exist yet behind the veil. The only real
+fixes are structural: (a) stabilize the light key - make the sun/shadow
+configuration identical in menu/warm and live states (decode the custom fork's
+sun-shadow bitfield first; values seen 0x800010 warm vs 0x800011/13 live),
+or (b) amortize - sliced post-veil validation renders spreading the 22-program
+validation cost across frames below hitch threshold. Neither attempted; both
+need JP's eyeball verdict on whether the join hitch is even perceptible in
+real Chrome before more hours go in.

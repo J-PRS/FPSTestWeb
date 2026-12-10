@@ -5,7 +5,6 @@
 // individual draws. Post-warmup stragglers (a remote's rig lands after
 // join) get the same pass debounced.
 import * as THREE from 'three';
-import { gibFlow } from '../effects/gibFlow.js';
 import { pendingHeavy, pendingWarm, pinMaterials, renderValidation } from './bootWarmup.js';
 import { getInteriorsEpoch } from './net/mapAssets.js';
 import { PlayerModel } from '../entities/PlayerModel.js';
@@ -188,15 +187,6 @@ function validateWarmPrograms(deps: GameLoopDeps): void {
       catch { /* variant stays unvalidated */ }
     }
     try { deps.damageNumberManager().spawn(_prewarmPos, 1, '#ffffff', deps.camera); } catch { /* stays lazy */ }
-    // Debris: lambert shards + basic ghost shells compile on the first
-    // kill/explosion otherwise - the post-veil storm's plain lambert/basic
-    // families. Spawned here (not warmCombatFx) so shards are still alive
-    // for the pile render - they expire in ~1-2s otherwise. Programs
-    // key-share across instances; colors don't affect keys.
-    try {
-      deps.world.debrisList.push(new BallDebris(deps.sceneSetup.scene, deps.lazyTerrain(), _prewarmPos, new THREE.Color(0xFF_FF_FF), 1));
-      deps.world.playerDebrisList.push(new PlayerDebris(deps.sceneSetup.scene, deps.lazyTerrain(), _prewarmPos));
-    } catch { /* debris warm stays lazy */ }
     // Beam/swipe variants compile on first shots otherwise. Swipes trace from
     // the passed camera: must be the warm cam or ribbons miss the frustum.
     const r = deps.rendererSetup.renderer;
@@ -396,6 +386,15 @@ export function maybeWarmShaders(deps: GameLoopDeps, st: LoopState, force = fals
       try { deps.sceneSetup.scene.add(obj); } catch { /* bake-only */ }
     }
     performance.mark('load:warmCompileDone');
+    // Debris warm spawns HERE, not in warmCombatFx: shards live ~1-2s, so
+    // spawned pre-compile they expire before the validation render ever
+    // draws them - the instanced lambert variants validated never and
+    // compiled live on the first post-veil kill (the +22prog batch).
+    // Spawned now they are mid-flight exactly when validation renders.
+    try {
+      deps.world.debrisList.push(new BallDebris(deps.sceneSetup.scene, deps.lazyTerrain(), _prewarmPos, new THREE.Color(0xFF_FF_FF), 1));
+      deps.world.playerDebrisList.push(new PlayerDebris(deps.sceneSetup.scene, deps.lazyTerrain(), _prewarmPos));
+    } catch { /* debris warm stays lazy */ }
     validateWarmPrograms(deps);
     performance.mark('load:warmValidateDone');
     for (const obj of parked) {try { deps.sceneSetup.scene.remove(obj); } catch { /* bake-only */ }}
