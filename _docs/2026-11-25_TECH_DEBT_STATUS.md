@@ -1874,6 +1874,20 @@ over a 20-min match - marginal for match-length sessions, real for marathons.
 Attribution method that would finish it cheaply: constructor tagging in a
 debug build or heap-diff profiling, not grep.
 
+## 2026-12-10 addendum 5: leak investigation - gib flow measurement
+
+leakWatch convicted BallDebris.allocShard geometry growth (+36/80s) in
+one combat-heavy soak round, but flat in others - growth correlates with
+gib exposure. Static analysis of the debris lifecycle reads correct
+(removeShard disposes non-shared geometry; instances dispose when dead).
+The confound: pool warm-up is indistinguishable from leakage on short
+windows. Decisive discriminator shipped: gibFlow counters (baked vs
+disposed vs instance spawn/dispose) in the Alt+Q census - the delta must
+return to ~0 within one shard lifetime of the last kill. Aimbot probe
+measuring as of writing. Census benign classes confirmed: glbSer
+templates x41 (GLB clone sources), gameWarm materials x12 (intentional
+warm assets), ExplosionLayers shock pool x6+x15 - all constant-size.
+
 ## 2026-12-10 addendum 4: sprint skill + leak observability + deploy-readiness facts
 
 Sprint skill shipped (368f213d): Q-slot hold-to-use juggernaut channel -
