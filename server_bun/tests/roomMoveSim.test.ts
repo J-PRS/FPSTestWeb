@@ -192,6 +192,21 @@ describe('RoomMoveSim', () => {
     expect(MOVEMENT_CONFIG.maxVelocityGround).toBe(12);
   });
 
+  test('sprint input drains the shadowed tank - free speed cannot be claimed', () => {
+    const m = new RoomMoveSim(flat);
+    m.track('p1', { x: 0, y: 0, z: 0 }, 0);
+    m.setInput('p1', { forward: 1, sprint: true });
+    // 8/s drain over 4s = 32 energy - the tank must fall well below full.
+    for (let i = 0; i < 80; i++) {m.tick(0.05);}
+    const drained = (m as unknown as { shadows: Map<string, { energy: number }> }).shadows.get('p1')!.energy;
+    expect(drained).toBeLessThan(60 - 20);
+    // Releasing sprint lets regen recover the tank.
+    m.setInput('p1', { forward: 1, sprint: false });
+    for (let i = 0; i < 80; i++) {m.tick(0.05);}
+    const recovered = (m as unknown as { shadows: Map<string, { energy: number }> }).shadows.get('p1')!.energy;
+    expect(recovered).toBeGreaterThan(drained);
+  });
+
   test('modeled energy gates the jet claim - infinite jetting dries up', () => {
     const m = new RoomMoveSim(flat);
     m.track('p1', { x: 0, y: 0, z: 0 }, 0);
