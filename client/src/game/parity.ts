@@ -189,9 +189,9 @@ export function noteWireHitGap(gap: number, spd: number, victim: string, predict
 // was in the registry at all (destroy-edge race or replication cull) -
 // itself diagnostic: the hitting shell already snapped+deleted before
 // the hit edge landed.
-export const victimHitProx: { d: number; shooter: string; wt?: number }[] = [];
-export function noteVictimHitProx(d: number, shooter: string, wt?: number): void {
-  victimHitProx.push({ d: Number(d.toFixed(2)), shooter, wt });
+export const victimHitProx: { d: number; shooter: string; wt?: number; src?: string }[] = [];
+export function noteVictimHitProx(d: number, shooter: string, wt?: number, src?: string): void {
+  victimHitProx.push({ d: Number(d.toFixed(2)), shooter, wt, src });
   if (victimHitProx.length > 40) {victimHitProx.shift();}
 }
 
@@ -881,7 +881,17 @@ function victimhitLines(): string[] {
   const missing = judgeable.length - found.length;
   const vAvg = found.length > 0 ? found.reduce((a, b) => a + b, 0) / found.length : 0;
   const vOver2 = found.filter(d => d > 2).length;
-  return [`  victimhit: n=${judgeable.length} noshell=${missing} avg=${vAvg.toFixed(2)}m max=${found.length > 0 ? Math.max(...found).toFixed(2) : '-'}m >2m=${vOver2} (shell-vs-me on MY screen when hit landed)`];
+  // Source decomposition: exact = killing shell's own corpse (the only
+  // conviction-grade measurement), corpse = nearest corpse fallback,
+  // live = in-flight shell fallback (both noise-prone).
+  const srcN = { exact: 0, corpse: 0, live: 0 };
+  const srcSum = { exact: 0, corpse: 0, live: 0 };
+  for (const v of judgeable) {
+    const k = (v.src === 'exact' || v.src === 'corpse' || v.src === 'live') ? v.src : 'live';
+    srcN[k] += 1; srcSum[k] += Math.max(0, v.d);
+  }
+  const srcBits = (Object.keys(srcN) as ('exact' | 'corpse' | 'live')[]).filter(k => srcN[k] > 0).map(k => `${k}:${srcN[k]}@${(srcSum[k] / srcN[k]).toFixed(1)}m`).join(' ');
+  return [`  victimhit: n=${judgeable.length} noshell=${missing} avg=${vAvg.toFixed(2)}m max=${found.length > 0 ? Math.max(...found).toFixed(2) : '-'}m >2m=${vOver2} ${srcBits} (shell-vs-me on MY screen when hit landed)`];
 }
 
 /** Dump section - the census line leads, recent misses follow

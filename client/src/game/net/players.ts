@@ -373,7 +373,7 @@ function victimProxScanDeferred(deps: NetCtx['deps'], shooterId: string, pos: TH
   const noshellD = scan.neverReplicated === true ? -4 : scan.best === Infinity
     ? (!hitShotId ? -3 : nearestBlastEvent(pos.x, pos.y, pos.z) < 10 ? -2 : -1)
     : scan.best;
-  noteVictimHitProx(noshellD, shooterId, scan.bestWt);
+  noteVictimHitProx(noshellD, shooterId, scan.bestWt, scan.best === Infinity ? undefined : scan.src);
   maybeWarnVictimHit(deps, shooterId, pos, scan, localId);
   // Backquote debug viz: victim + hitting-shell centers joined by a line.
   // Exact corpse when the id matches, nearest otherwise - same chain the
