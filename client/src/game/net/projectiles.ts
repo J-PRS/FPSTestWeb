@@ -663,6 +663,12 @@ function createdEarlyOut(deps: NetDeps, nm: NetCtx['nm'], remoteProjectiles: Map
     linkOwnProjectile(deps, nm, a);
     return true;
   }
+  // Hidden tab: rAF is stopped so the replica can never render, tick or
+  // expire - yet every spawn builds the full trail/ribbon/quarks stack
+  // and the destroy edge's explode() chains are frame-driven. They pile
+  // up to the 512 cap (the hidden-tab flood JP caught live), and the
+  // regain rebase drops them all anyway. Spawning them is pure waste.
+  if (document.hidden) {return true;}
   // NaN spawn vectors seed a NaN trajectory - and a NaN trail emitter
   // paints the whole sky. normalize() on a zero vector is NaN too.
   if (!Number.isFinite(position.x + position.y + position.z
