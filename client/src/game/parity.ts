@@ -251,13 +251,14 @@ export function corpseRingDebug(shotId: string, maxAgeMs = 400): string {
   return `ring=${shellCorpses.length} fresh=${fresh} stale=${stale}`;
 }
 
-export function nearestShellCorpse(shooter: string, px: number, py: number, pz: number, maxAgeMs = 400): { d: number; wt?: number; x?: number; y?: number; z?: number } | undefined {
+export function nearestShellCorpse(shooter: string, px: number, py: number, pz: number, maxAgeMs = 400): { d: number; td?: number; wt?: number; x?: number; y?: number; z?: number } | undefined {
   const now = performance.now();
-  let best: { d: number; wt?: number; x?: number; y?: number; z?: number } | undefined;
+  let best: { d: number; td?: number; wt?: number; x?: number; y?: number; z?: number } | undefined;
   for (const c of shellCorpses) {
     if (c.shooter !== shooter || now - c.at > maxAgeMs) {continue;}
     const d = Math.hypot(c.x - px, c.y - py, c.z - pz);
-    if (!best || d < best.d) {best = { d, wt: c.wt, x: c.x, y: c.y, z: c.z };}
+    const td = c.tx !== undefined ? Math.hypot(c.tx - px, c.ty! - py, c.tz! - pz) : undefined;
+    if (!best || d < best.d) {best = { d, td, wt: c.wt, x: c.x, y: c.y, z: c.z };}
   }
   return best;
 }

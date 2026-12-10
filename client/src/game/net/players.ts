@@ -393,7 +393,11 @@ function scanNearestShell(deps: NetCtx['deps'], shooterId: string, pos: THREE.Ve
   for (const p of deps.world.projectiles) {
     if (p.shooterId !== shooterId || p.dead) {continue;}
     shellCount += 1;
-    const d = (p.rendered ?? p.pos).distanceTo(pos);
+    // p.pos not rendered: truth stays in pos (Projectile.ts) while
+    // rendered trails it by the interp delay - the 30-70m measurement
+    // floor the truth-frame experiment convicted (rendered 21.6m vs
+    // truth 3.7m on the same shell).
+    const d = p.pos.distanceTo(pos);
     if (d < best) {best = d; bestWt = p.config.weaponType;}
   }
   // The corpse competes with live shells, not just backstops them: a
@@ -408,7 +412,8 @@ function scanNearestShell(deps: NetCtx['deps'], shooterId: string, pos: THREE.Ve
   const exact = hitShotId ? corpseByShotId(shooterId, hitShotId, pos.x, pos.y, pos.z) : undefined;
   if (exact) {corpse = exact; src = 'exact'; exactHits += 1; if (exactHits <= 5 || exactHits % 50 === 0) {deps.logger.warn(`victimhit exact-match #${exactHits} rendered=${exact.d.toFixed(1)}m truth=${exact.td !== undefined ? exact.td.toFixed(1) + 'm' : 'n/a'}`);}}
   else if (hitShotId) {exactMisses += 1; if (exactMisses === 1 || exactMisses % 50 === 0) {deps.logger.warn(`victimhit exact-miss #${exactMisses}/${victimScanCount} shot=${hitShotId} ${corpseRingDebug(hitShotId)} hits=${exactHits}`);}}
-  if (corpse && corpse.d < best) {best = corpse.d; bestWt = corpse.wt; if (src !== 'exact') {src = 'corpse';}}
+  const corpseD = corpse ? (corpse.td ?? corpse.d) : Infinity;
+  if (corpse && corpseD < best) {best = corpseD; bestWt = corpse.wt; if (src !== 'exact') {src = 'corpse';}}
   return { best, bestWt, src, shellCount };
 }
 
