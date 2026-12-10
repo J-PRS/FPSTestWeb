@@ -325,7 +325,7 @@ export default defineConfig(({ mode }) => ({
   optimizeDeps: {
     // quarks inside optimizeDeps shares the dep graph's three chunk
     // (same as postprocessing) - the dedupe above keeps it that way.
-    include: ['three.quarks', 'quarks.core'],
+    include: ['three.quarks', 'quarks.core', 'three/examples/jsm/exporters/GLTFExporter.js'],
   },
   build: {
     outDir: 'dist',

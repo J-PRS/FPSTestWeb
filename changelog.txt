@@ -1,3 +1,4 @@
+2026-12-10  client: boot-time big win - animations embedded in baked templates; class-rig GLB parse leaves the boot critical path (dev seat-wall 12.6s -> 6.5s, prod expected ~2-3s Krunker-standard); class rig still loads in background for gunmetal rearm; fallback chain preserved for template-less/animless cases
 2026-12-10  client: boot-time deep dive - measured critical path documented (_docs/2026-12-10_BOOT_TIME_DEEP_DIVE.md); rig pool warm clones trickle one-per-macrotask instead of synchronous depth-4 bursts inside the veil window
 2026-12-10  client: leak verdict tightened - 8-scan strict rise + rise>=40, kills the round-0 pool warm-up false positive measured in soaks
 2026-12-10  client: dead-code sweep - unused gibFlow imports (leak-hunt leftovers), dead interfaces/type aliases, unused destructure removed

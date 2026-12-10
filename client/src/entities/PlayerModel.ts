@@ -165,12 +165,18 @@ const pipeCpu = { skeleton: 0, vertexize: 0, skinned: 0, atlas: 0, tail: 0, inst
 // each adopt re-clones them per instance through mats.prep as usual.
 // Geometry stays shared across clones (SkeletonUtils.clone semantics) -
 // the merge output buffers exist once per variant per session.
-interface ProcessedTemplate { scene: THREE.Group; modelScale: number; feetOffsetY: number; lodGeoBuckets: number[][] | null }
+interface ProcessedTemplate { scene: THREE.Group; modelScale: number; feetOffsetY: number; lodGeoBuckets: number[][] | null; animations?: THREE.AnimationClip[] }
 const processedTemplates = new Map<string, ProcessedTemplate>();
 
 /** templatedump harness access - the finished body pre-export. */
 export function getProcessedTemplate(variant: string): ProcessedTemplate | undefined {
   return processedTemplates.get(variant);
+}
+
+/** templatedump harness access - the surgered per-variant clip set, so the
+ *  bake can embed exactly what the runtime would have computed. */
+export function getVariantClips(variant: string): THREE.AnimationClip[] | undefined {
+  return variantClipsCache.get(variant);
 }
 
 /** Bake-time seeding: a shipped templates/<variant>.glb fills the same
@@ -191,6 +197,38 @@ const _templatePrefetch = new Map<string, Promise<boolean>>();
 export function warmTemplates(variants: string[]): void {
   for (const v of variants) {void prefetchTemplate(v);}
 }
+/** Worn-gunmetal rigs: matte recipe is cheap - flatten the template's
+ *  metalness synchronously so clones inherit it. The AO+wear+grime BAKE is
+ *  expensive (~1s), so it runs on a macrotask: the model shows immediately,
+ *  the grunge lands a beat later via mats.rearm (clones share baked
+ *  geometry, and rearm copies the shader hook + tex refs onto material
+ *  clones). Idempotent per rig URL. */
+function ensureGunmetalBake(url: string, gltf: Awaited<ReturnType<typeof loadGltfCached>>): void {
+  if (gunmetalBaked.has(url)) {return;}
+  gunmetalBaked.add(url);
+  gltf.scene.traverse((o): void => {
+    const mesh = o as THREE.Mesh;
+    if (!mesh.isMesh) {return;}
+    for (const m of Array.isArray(mesh.material) ? mesh.material : [mesh.material]) {
+      const sm = m as THREE.MeshStandardMaterial;
+      if (sm.isMeshStandardMaterial) {sm.metalness = 0.1; sm.roughness = 0.72; sm.userData.__wearInt = 2.5;}
+    }
+  });
+  gunmetalBake.set(url, new Promise((res): void => {
+    // Deferred a macrotask but still heavy - count it against
+    // the veil gate or the veil drops into this bake's frame.
+    pendingHeavy.n += 1;
+    setTimeout((): void => {
+      performance.mark('load:aoBakeStart');
+      void (async (): Promise<void> => {
+        try { await bakeVertexAO(gltf.scene as THREE.Group, { grime: true, wearBoost: 0.5, edgeAngle: 28 }); }
+        finally { pendingHeavy.n -= 1; res(); }
+        performance.mark('load:aoBakeDone');
+      })();
+    }, 0);
+  }));
+}
+
 function prefetchTemplate(variant: string): Promise<boolean> {
   let p = _templatePrefetch.get(variant);
   if (!p) {
@@ -246,6 +284,10 @@ function prefetchTemplate(variant: string): Promise<boolean> {
         modelScale: meta.modelScale,
         feetOffsetY: meta.feetOffsetY ?? 0,
         lodGeoBuckets: meta.lodGeoBuckets ?? null,
+        // Bakes made before the animation embed carry none - the load
+        // chain then falls back to the class-rig clips path, same as
+        // having no template at all.
+        animations: g.animations.length > 0 ? g.animations : undefined,
       });
       return true;
     })().catch((): boolean => false);
@@ -469,7 +511,7 @@ export class PlayerModel {
     // fallback never disposes either - release here or pendingHeavy
     // leaks and the veil hangs to its 20s wedged-loader cap.
     try { await this.loadInner(); }
-    catch (e) { this.releaseVeil(); throw e; }
+    catch (error) { this.releaseVeil(); throw error; }
   }
 
   private async loadInner(): Promise<void> {
@@ -497,6 +539,37 @@ export class PlayerModel {
       // textures. A roomful of same-class bots used to pay a full GLB
       // decode + GPU upload apiece.
       performance.mark('load:rigParseStart');
+      void (async (): Promise<boolean> => {
+        // Template-with-animations fast path: the bake carries the
+        // processed body AND the surgered clips, so the class-rig GLB
+        // parse leaves the boot critical path entirely. It still loads in
+        // the background for the gunmetal bake+rearm, which is designed
+        // to land a beat late - the model shows immediately either way.
+        // A throw anywhere in here falls through to the class chain,
+        // whose retry logic then applies as before.
+        try {
+          const noTemplate = typeof globalThis.location?.search === 'string' && globalThis.location.search.includes('notemplate');
+          if (noTemplate || !await tmplP) {return false;}
+          const tmplFast = processedTemplates.get(this.variant);
+          if (!tmplFast?.animations?.length) {return false;}
+          if (this._disposed) { resolve(); return true; }
+          const scene = SkeletonUtils.clone(tmplFast.scene) as THREE.Group;
+          performance.mark(`load:rigCloneDone:${this.variant}`);
+          await atlasP;
+          await this.onTemplateClone({ scene, animations: tmplFast.animations }, mann, knight, tmplFast);
+          performance.mark(`load:modelSetupDone:${this.variant}`);
+          resolve();
+          const gunmetalBg = ATLAS_BLACK ? undefined : RIG_MANIFEST[this.variant]?.gunmetal;
+          if (gunmetalBg) {
+            void loadGltfCached(loader, url).then((gltf): void => {
+              ensureGunmetalBake(url, gltf);
+              this.rearmAfterBake(url);
+            }).catch((): void => {});
+          }
+          return true;
+        } catch { return false; }
+      })().then((handled): void => {
+        if (handled) {return;}
       loadGltfCached(loader, url).then(
         async (gltf): Promise<void> => {
           performance.mark(`load:rigParseDone:${this.variant}`);
@@ -508,30 +581,7 @@ export class PlayerModel {
           // a beat later via mats.rearm (clones share baked geometry, and
           // rearm copies the shader hook + tex refs onto material clones).
           const gunmetal = ATLAS_BLACK ? undefined : RIG_MANIFEST[this.variant]?.gunmetal;
-          if (gunmetal && !gunmetalBaked.has(url)) {
-            gunmetalBaked.add(url);
-            gltf.scene.traverse((o): void => {
-              const mesh = o as THREE.Mesh;
-              if (!mesh.isMesh) {return;}
-              for (const m of Array.isArray(mesh.material) ? mesh.material : [mesh.material]) {
-                const sm = m as THREE.MeshStandardMaterial;
-                if (sm.isMeshStandardMaterial) {sm.metalness = 0.1; sm.roughness = 0.72; sm.userData.__wearInt = 2.5;}
-              }
-            });
-            gunmetalBake.set(url, new Promise((res): void => {
-              // Deferred a macrotask but still heavy - count it against
-              // the veil gate or the veil drops into this bake's frame.
-              pendingHeavy.n += 1;
-              setTimeout((): void => {
-                performance.mark('load:aoBakeStart');
-                void (async (): Promise<void> => {
-                  try { await bakeVertexAO(gltf.scene as THREE.Group, { grime: true, wearBoost: 0.5, edgeAngle: 28 }); }
-                  finally { pendingHeavy.n -= 1; res(); }
-                  performance.mark('load:aoBakeDone');
-                })();
-              }, 0);
-            }));
-          }
+          if (gunmetal) {ensureGunmetalBake(url, gltf);}
           // Pool first - a warmed clone is free; a live SkeletonUtils.clone
           // on this frame was the w:player join spike. When a processed
           // template exists the pool's raw clones are useless anyway -
@@ -594,7 +644,7 @@ export class PlayerModel {
             return;
           }
           if (attempts === 5) {logger.warn('Model load slow-retry watchdog engaged', { variant: this.variant });}
-          setTimeout(attempt, 10000);
+          setTimeout(attempt, 10_000);
           return;
         }
       ).catch((error): void => {
@@ -614,7 +664,8 @@ export class PlayerModel {
           return;
         }
         if (attempts === 5) {logger.warn('Model build slow-retry watchdog engaged', { variant: this.variant });}
-        setTimeout(attempt, 10000);
+        setTimeout(attempt, 10_000);
+      });
       });
       };
       attempt();

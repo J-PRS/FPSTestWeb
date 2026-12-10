@@ -6,7 +6,7 @@
 // processedTemplates from that file - even the first-per-variant
 // pipeline cost never runs on a client again.
 import * as THREE from 'three';
-import { PlayerModel, getProcessedTemplate } from './entities/PlayerModel.js';
+import { PlayerModel, getProcessedTemplate, getVariantClips } from './entities/PlayerModel.js';
 
 const { GLTFExporter } = await import('three/examples/jsm/exporters/GLTFExporter.js');
 const exporter = new GLTFExporter();
@@ -58,14 +58,21 @@ for (const variant of VARIANTS) {
     if (vm.rough !== undefined || vm.metal !== undefined) {mesh.userData.__vm = vm;}
     if (g.getAttribute('color') && g.getAttribute('auth')) {g.deleteAttribute('color');}
   });
+  // Embed the surgered per-variant clip set in the bake: the runtime then
+  // skips the class-rig GLB parse entirely (its only remaining use in
+  // template mode was the animations) - measured multi-second boot win.
+  // The clips are the exact post-surgery set variantClips produces, so
+  // nothing rebinds or re-renames at runtime.
+  const clips = getVariantClips(variant) ?? [];
+  if (clips.length === 0) { throw new Error(`no surgered clips cached for ${variant} - bake would ship an animless template`); }
   const data = await new Promise<ArrayBuffer>((res, rej): void => {
-    exporter.parse(tmpl.scene, (r): void => res(r as ArrayBuffer), rej, { binary: true });
+    exporter.parse(tmpl.scene, (r): void => res(r as ArrayBuffer), rej, { binary: true, animations: clips });
   });
   // base64 in chunks - big GLBs blow the string accumulator in one shot.
   const bytes = new Uint8Array(data);
   let bin = '';
-  for (let i = 0; i < bytes.length; i += 32768) {
-    bin += String.fromCharCode(...bytes.subarray(i, i + 32768));
+  for (let i = 0; i < bytes.length; i += 32_768) {
+    bin += String.fromCharCode(...bytes.subarray(i, i + 32_768));
   }
   out[variant] = btoa(bin);
   console.log(`templatedump: ${variant} ${(data.byteLength / 1024).toFixed(0)}KB`);
