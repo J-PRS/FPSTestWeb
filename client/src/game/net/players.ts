@@ -14,7 +14,7 @@ import { getWeaponStats } from '../../../../shared/weapons.js';
 import { onPlayerKill } from './playerKill.js';
 import { noteLocalSnap } from '../gameLoop.js';
 import { initNetProbe, bindStats, attachScene, corr as probeCorr, corrGhost } from '../../debug/netProbe.js';
-import { parityMiss, kbEchoHorizon, kbStampDeadline, noteWireHitGap, noteVictimHitProx, nearestShellCorpse, corpseByShotId, corpseRingDebug, nearestBlastEvent } from '../parity.js';
+import { parityMiss, kbEchoHorizon, kbStampDeadline, noteWireHitGap, noteVictimHitProx, nearestShellCorpse, corpseByShotId, corpseRingDebug, nearestBlastEvent, remoteDiedWithin } from '../parity.js';
 import { spawnHitPair } from '../../effects/hitViz.js';
 import { debugOverlaysOn } from '../../ui/hud/indicators.js';
 import { recCorrection } from '../../core/telemetry.js';
@@ -198,7 +198,7 @@ function handleWireHit(ctx: NetCtx, shooterId: string, targetId: string, damage:
   // correct-by-design noise: the shell dies at their own feet by intent,
   // and blast self-shove displaces the victim before the scan reads pos.
   const scanVic = deps.world.remotePlayers.get(targetId);
-  if (scanVic && targetId !== shooterId) {victimProxScan(deps, shooterId, scanVic.pos, undefined, shotId);}
+  if (scanVic && targetId !== shooterId) {victimProxScan(deps, shooterId, scanVic.pos, undefined, shotId, targetId);}
 
   deps.lazyHealthBarSystem().spawn(targetId, damage, health, armor);
   deps.world.remotePlayers.get(targetId)?.flinch();
@@ -325,7 +325,12 @@ let exactHits = 0;
 let exactMisses = 0;
 
 let victimScanCount = 0;
-function victimProxScan(deps: NetCtx['deps'], shooterId: string, pos: THREE.Vector3, localId?: string, hitShotId?: string): void {
+function victimProxScan(deps: NetCtx['deps'], shooterId: string, pos: THREE.Vector3, localId?: string, hitShotId?: string, victimId?: string): void {
+  // A pre-death hit edge trailing in AFTER the victim died and respawned
+  // reads the full spawn teleport as a phantom 30-200m shell gap. Edges for
+  // the killing hit itself arrive before the death edge, so the clock only
+  // ever suppresses the trailing-artifact class.
+  if (victimId && remoteDiedWithin(victimId, 1500)) {return;}
   victimScanCount += 1;
   if (victimScanCount <= 3 || victimScanCount % 25 === 0) {deps.logger.warn(`victimhit scan #${victimScanCount} shotId=${hitShotId ?? 'NONE'} shooter=${shooterId}`);}
   const scan = scanNearestShell(deps, shooterId, pos, hitShotId);

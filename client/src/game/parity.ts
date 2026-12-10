@@ -195,6 +195,20 @@ export function noteVictimHitProx(d: number, shooter: string, wt?: number): void
   if (victimHitProx.length > 40) {victimHitProx.shift();}
 }
 
+// Remote victim death clock for the victimhit scan: a hit edge trailing
+// pre-death damage scans the victim AFTER they respawned across the map -
+// the full spawn teleport reads as a phantom 30-200m shell gap. The scan
+// suppresses victims who died within this window.
+const remoteDeathAt = new Map<string, number>();
+export function noteRemoteDeath(victimId: string): void {
+  remoteDeathAt.set(victimId, performance.now());
+  if (remoteDeathAt.size > 64) {remoteDeathAt.delete(remoteDeathAt.keys().next().value!);}
+}
+export function remoteDiedWithin(victimId: string, ms: number): boolean {
+  const at = remoteDeathAt.get(victimId);
+  return at !== undefined && performance.now() - at < ms;
+}
+
 // Shell corpse ring: shells die AT the victim, so the destroy echo
 // reaps the replica before the hit edge processes - scanning only live
 // shells measures nothing (the all-noshell victimhit population). The

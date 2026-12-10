@@ -12,6 +12,7 @@ import { lifestealBurst } from '../../effects/vfx.js';
 import { TEAM_COLORS, type TeamId } from '../../../../shared/teams.js';
 import { displayName } from '../nameOf.js';
 import { noteKill } from '../../core/stateDebug.js';
+import { noteRemoteDeath } from '../parity.js';
 import { ATLAS_BLACK } from '../../entities/PlayerModel.js';
 
 import { noteCorpseFling } from './pickups.js';
@@ -246,6 +247,7 @@ function applyKillWorld(ctx: NetCtx, shooterId: string, targetId: string, localI
     playerData.isDead = true;
     playerData.health = 0;
   }
+  noteRemoteDeath(targetId);
 
   const remotePlayer = deps.world.remotePlayers.get(targetId);
   if (remotePlayer) {
