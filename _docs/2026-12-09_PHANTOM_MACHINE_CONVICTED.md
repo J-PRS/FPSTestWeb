@@ -619,3 +619,21 @@ Tomorrow's forensic starts here: decide what the scan SHOULD measure
 (WYSIWYG-seen vs server-truth), then either record both corpse positions
 or reorder hit/gone emission server-side (gone first - corpse exists at
 scan time, exact-matching becomes systematic).
+
+## 2026-12-10 late: truth-frame experiment RESULT
+
+Probe data (same shells, both frames): rendered=33.4/23.1/10.4/13.0/11.1m
+vs truth=17.3/30.5/2.6/13.2/11.7m. Verdict: neither frame is uniformly
+smaller because the two frames mix - the victim replica is interp-delayed
+while the shell corpse truth is server-time. The truth frame is correct
+for contact-ish deaths (10.4 -> 2.6m); residuals of 10-30m are mostly
+LEGIT SPLASH GEOMETRY - shells explode near victims, not on them, so a
+blast-radius-aware threshold is the only honest conviction line. Scan now
+uses truth positions throughout (f298688c): live shells measure p.pos
+(truth by design, Projectile.ts:325) instead of rendered.
+
+Remaining victimhit work: per-weapon blast-aware thresholds in
+maybeWarnVictimHit already exist (thresh = aoe + spd*0.35 + 2) - the
+victimhit-big d=30.5 wt=0 sample exceeding it is either a genuine
+replication gap or wt0's aoe being undertabled. That decomposition is
+the next forensic.
