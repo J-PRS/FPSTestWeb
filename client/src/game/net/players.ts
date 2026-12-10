@@ -205,7 +205,9 @@ function handleWireHit(ctx: NetCtx, shooterId: string, targetId: string, damage:
   const vicFresh = scanVic ? Date.now() - scanVic.lastUpdateTime < 1000 : false;
   if (scanVic && vicFresh && targetId !== shooterId) {victimProxScan(deps, shooterId, scanVic.pos, undefined, shotId, targetId);}
 
-  deps.lazyHealthBarSystem().spawn(targetId, damage, health, armor);
+  // Hidden-tab pileup class, same as shells/bursts: damage bars expire
+  // frame-driven, so hidden spawns mass-appear on regain.
+  if (!document.hidden) {deps.lazyHealthBarSystem().spawn(targetId, damage, health, armor);}
   deps.world.remotePlayers.get(targetId)?.flinch();
   // Server-confirmed hit on a remote: flash the marker even when client
   // prediction didn't (e.g. lag-comp rewound the victim into the shot).
