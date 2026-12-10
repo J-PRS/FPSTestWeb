@@ -226,7 +226,7 @@ function alarmIfGrowing(): void {
   const c = leakCensus();
   if (alarmed < 1) {
     alarmed = 1;
-    Logger.warn(`[leaks] orphans growing +${rise} over 4 scans (now ${c.orphansNow}) - top: ${c.topSites.slice(0, 2).map((t) => `${t.kind} x${t.orphans} @ ${t.site.slice(0, 90)}`).join(' | ')}`);
+    Logger.warn(`[leaks] orphans growing +${rise} over 4 scans (now ${c.orphansNow}) - top: ${c.topSites.slice(0, 2).map((t) => `${t.kind} x${t.orphans} @ ${t.site.slice(0, 200)}`).join(' | ')}`);
   } else if (rise >= 60 && alarmed < 2) {
     alarmed = 2;
     Logger.warn(`[leaks] severe growth +${rise} - GPU memory will degrade this session`);
