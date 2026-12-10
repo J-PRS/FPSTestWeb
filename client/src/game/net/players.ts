@@ -328,8 +328,13 @@ function victimProxScan(deps: NetCtx['deps'], shooterId: string, pos: THREE.Vect
   const scan = scanNearestShell(deps, shooterId, pos, hitShotId);
   // Blast-attributed noshell (mine trips) is correct-by-design - tag it
   // -2 so the census drops it instead of counting a replication gap.
-  const noshellD = scan.best === Infinity && nearestBlastEvent(pos.x, pos.y, pos.z) < 10 ? -2 : -1;
-  noteVictimHitProx(scan.best === Infinity ? noshellD : scan.best, shooterId, scan.bestWt);
+  // -3 when the hit edge carries no shotId: melee/hitscan damage has no
+  // shell by design, so a noshell scan there is measurement noise, not a
+  // replication gap - only shotId-carrying hits can convict.
+  const noshellD = scan.best === Infinity
+    ? (!hitShotId ? -3 : nearestBlastEvent(pos.x, pos.y, pos.z) < 10 ? -2 : -1)
+    : scan.best;
+  noteVictimHitProx(noshellD, shooterId, scan.bestWt);
   maybeWarnVictimHit(deps, shooterId, pos, scan, localId);
   // Backquote debug viz: victim + hitting-shell centers joined by a line.
   // Exact corpse when the id matches, nearest otherwise - same chain the
