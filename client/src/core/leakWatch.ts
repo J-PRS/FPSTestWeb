@@ -215,24 +215,29 @@ function scan(): void {
 // are constant-size populations that honest play never reclaims, so a
 // level-based alarm cries wolf (measured: 98-115 convicted in healthy
 // bot matches, dominated by the template class). Growth = monotonic
-// orphan-count increase across the last 4 scans, total rise > 20.
+// orphan-count strictly increasing across the last 8 scans, total rise >= 40.
 let alarmed = 0;
 function alarmIfGrowing(): void {
-  if (history.length < 6) {return;}
+  if (history.length < 9) {return;}
   // Strictly-increasing at every transition, not just non-decreasing
   // across the window: measured warm-up (2026-12-10, 7min continuous
   // combat) steps once or twice then plateaus EXACTLY (99,99,115,115,
   // 115,115,115) - pool/template retention saturates. A real leak drips
   // continuously: strict increase at every scan is its signature, and
   // warm-up never produces it (a step is one scan, then flat).
-  const recent = history.slice(-5).map((h) => h.orphans);
+  // 8-point strict rise (~140s of uninterrupted growth) + rise >= 40:
+  // fresh-session pool warm-up measured rising +49 over only 4-5 scans
+  // before plateauing hard (soak round-0 false positive, 2026-12-10) -
+  // it cannot sustain 7 strictly-increasing transitions. A real leak
+  // drips forever, so it can; the cost is detection latency, not misses.
+  const recent = history.slice(-8).map((h) => h.orphans);
   const strictRise = recent.every((v, i) => i === 0 || v > recent[i - 1]!);
   const rise = recent[recent.length - 1]! - recent[0]!;
-  if (!strictRise || rise < 15) {return;}
+  if (!strictRise || rise < 40) {return;}
   const c = leakCensus();
   if (alarmed < 1) {
     alarmed = 1;
-    Logger.warn(`[leaks] orphans growing +${rise} over 4 scans (now ${c.orphansNow}) - top: ${c.topSites.slice(0, 2).map((t) => `${t.kind} x${t.orphans} @ ${t.site.slice(0, 200)}`).join(' | ')}`);
+    Logger.warn(`[leaks] orphans growing +${rise} over 7 scans (now ${c.orphansNow}) - top: ${c.topSites.slice(0, 2).map((t) => `${t.kind} x${t.orphans} @ ${t.site.slice(0, 200)}`).join(' | ')}`);
   } else if (rise >= 60 && alarmed < 2) {
     alarmed = 2;
     Logger.warn(`[leaks] severe growth +${rise} - GPU memory will degrade this session`);
