@@ -59,6 +59,9 @@ declare global {
     /** Render-pipeline census - registered by createRenderer; the Alt+Q
      *  dump reads it for the pixel-mode/AA/pass-state section. */
     __renderDump?: () => Record<string, unknown>;
+    /** GPU-resource leak census - installed by leakWatch; growth of the
+     *  orphan count across scans is the leak signature. */
+    __leaks?: () => import('./leakWatch.js').LeakCensus;
     /** Standalone dump bundles (posedump/vmdump/sfxdump) - screenshot
      *  harnesses read these once ready. */
     __pm?: unknown;

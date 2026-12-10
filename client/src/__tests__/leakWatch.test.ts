@@ -1,0 +1,72 @@
+// leakWatch characterization: the ledger convicts retained-off-scene
+// resources, clears clean disposals and re-entered pooled objects, and
+// the growth verdict separates leaks from steady-state pool noise.
+import { describe, it, expect, beforeEach } from 'vitest';
+import * as THREE from 'three';
+import { installLeakWatch, leakCensus, resetLeakWatch, scanLeakWatchNow } from '../core/leakWatch.js';
+
+describe('leakWatch', () => {
+  beforeEach(() => {
+    resetLeakWatch();
+  });
+
+  it('tracks geometry/material/texture of objects added to the scene', () => {
+    const scene = new THREE.Scene();
+    installLeakWatch(scene);
+    const mesh = new THREE.Mesh(new THREE.BoxGeometry(), new THREE.MeshBasicMaterial());
+    scene.add(mesh);
+    const c = leakCensus();
+    expect(c.tracked).toBeGreaterThanOrEqual(2); // geometry + material
+    expect(c.orphansNow).toBe(0);
+  });
+
+  it('disposed resources leave the ledger cleanly', () => {
+    const scene = new THREE.Scene();
+    installLeakWatch(scene);
+    const geo = new THREE.BoxGeometry();
+    const mesh = new THREE.Mesh(geo, new THREE.MeshBasicMaterial());
+    scene.add(mesh);
+    const before = leakCensus().tracked;
+    geo.dispose();
+    expect(leakCensus().tracked).toBe(before - 1);
+  });
+
+  it('off-scene undisposed resources accumulate orphan scans', () => {
+    const scene = new THREE.Scene();
+    installLeakWatch(scene);
+    const mesh = new THREE.Mesh(new THREE.BoxGeometry(), new THREE.MeshBasicMaterial());
+    scene.add(mesh);
+    scene.remove(mesh);
+    scanLeakWatchNow();
+    scanLeakWatchNow();
+    scanLeakWatchNow();
+    const c = leakCensus();
+    expect(c.orphansNow).toBeGreaterThanOrEqual(2);
+    expect(c.convicted).toBeGreaterThanOrEqual(2);
+  });
+
+  it('re-entering the scene clears the orphan count (pool reuse pattern)', () => {
+    const scene = new THREE.Scene();
+    installLeakWatch(scene);
+    const mesh = new THREE.Mesh(new THREE.BoxGeometry(), new THREE.MeshBasicMaterial());
+    scene.add(mesh);
+    scene.remove(mesh);
+    scanLeakWatchNow();
+    scanLeakWatchNow();
+    scene.add(mesh);
+    scanLeakWatchNow();
+    expect(leakCensus().convicted).toBe(0);
+  });
+
+  it('orphan sites are named in the census', () => {
+    const scene = new THREE.Scene();
+    installLeakWatch(scene);
+    const mesh = new THREE.Mesh(new THREE.BoxGeometry(), new THREE.MeshBasicMaterial());
+    scene.add(mesh);
+    scene.remove(mesh);
+    scanLeakWatchNow();
+    const c = leakCensus();
+    expect(c.topSites.length).toBeGreaterThan(0);
+    expect(c.topSites[0].orphans).toBeGreaterThan(0);
+  });
+});

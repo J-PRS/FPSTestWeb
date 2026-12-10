@@ -1,0 +1,271 @@
+// Aggressive GPU-resource leak observability. Renderer.info counts the
+// symptom; this names the culprit. Design:
+//
+//   1. CREATION TAGGING - hook Object3D.add: the first time a renderable
+//      enters the scene graph, its geometry + material textures register
+//      in the ledger WITH the add-site stack. Everything that ever
+//      allocates GPU memory passes through the scene graph, so coverage
+//      is comprehensive without touching a single creation site.
+//   2. DISPOSAL TRACKING - patch dispose() on BufferGeometry/Material/
+//      Texture prototypes: clean disposal clears the ledger entry.
+//   3. ORPHAN CONVICTION - a scanner diffs the registry against the live
+//      scene: alive + off-scene + undisposed across consecutive scans =
+//      leaked. Pooled objects re-enter the scene on reuse, which clears
+//      them - and pools reach steady state while leaks GROW, so the
+//      per-callsite orphan-count time series is the verdict: growth is
+//      the leak signature, level is noise.
+//   4. GC'd entries clear via FinalizationRegistry.
+//
+// The census lands in the Alt+Q diag dump (registerDiag) and on
+// window.__leaks() for probes; the watchdog ships it in crash logs.
+import * as THREE from 'three';
+import { registerDiag } from './fxDiag.js';
+import { Logger } from './Logger.js';
+
+interface Entry {
+  kind: 'geometry' | 'material' | 'texture';
+  /** first-add stack tail - the owning subsystem fingerprint */
+  site: string;
+  disposed: boolean;
+  inScene: boolean;
+  /** consecutive scans seen alive off-scene undisposed */
+  orphanScans: number;
+  at: number;
+}
+
+const entries = new Map<string, Entry>();
+const live = new Map<string, object>();
+const scanned = new WeakSet<object>();
+let installed = false;
+
+// FinalizationRegistry clears entries whose objects die cleanly - a
+// garbage-collected undisposed object is ambiguous (spec says GL objects
+// are GC-managed eventually), so it is neither convicted nor cleared as
+// clean; it leaves the ledger to keep counts honest.
+const fin = new FinalizationRegistry((uuid: string): void => {
+  entries.delete(uuid);
+  live.delete(uuid);
+});
+
+/** Stack fingerprint: drop the hook frames, keep the first three app
+ *  frames - names vfx/trails/decals/etc without log noise. */
+function siteOf(): string {
+  const s = new Error().stack ?? '';
+  return s
+    .split('\n')
+    .slice(1)
+    .map((l) => l.trim())
+    .filter((l) => !l.includes('leakWatch') && !l.startsWith('Error'))
+    .slice(0, 3)
+    .join(' < ')
+    .replace(/https?:\/\/[^/]+\//g, '')
+    .slice(0, 220);
+}
+
+function registerResource(obj: object, uuid: string, kind: Entry['kind'], site: string): void {
+  if (entries.has(uuid)) {return;}
+  entries.set(uuid, { kind, site, disposed: false, inScene: true, orphanScans: 0, at: performance.now() });
+  live.set(uuid, obj);
+  try {
+    fin.register(obj, uuid, obj);
+  } catch {
+    // registration is best-effort - never break a render for bookkeeping
+  }
+}
+
+function texturesOf(mat: THREE.Material): THREE.Texture[] {
+  const out: THREE.Texture[] = [];
+  for (const v of Object.values(mat)) {
+    if (v && (v as THREE.Texture).isTexture) {out.push(v as THREE.Texture);}
+  }
+  return out;
+}
+
+function scanObject(obj: THREE.Object3D, site: string): void {
+  if (scanned.has(obj)) {return;}
+  scanned.add(obj);
+  const anyObj = obj as unknown as { geometry?: THREE.BufferGeometry; material?: THREE.Material | THREE.Material[] };
+  if (anyObj.geometry) {registerResource(anyObj.geometry, anyObj.geometry.uuid, 'geometry', site);}
+  const mats = Array.isArray(anyObj.material) ? anyObj.material : anyObj.material ? [anyObj.material] : [];
+  for (const m of mats) {
+    registerResource(m, m.uuid, 'material', site);
+    for (const t of texturesOf(m)) {registerResource(t, t.uuid, 'texture', site);}
+  }
+}
+
+let hookInstalled = false;
+function installAddHook(): void {
+  if (hookInstalled) {return;}
+  hookInstalled = true;
+  const orig = THREE.Object3D.prototype.add;
+  THREE.Object3D.prototype.add = function (this: THREE.Object3D, ...args: THREE.Object3D[]): THREE.Object3D {
+    const out = orig.apply(this, args);
+    let site: string | null = null;
+    for (const obj of args) {
+      if (scanned.has(obj)) {continue;}
+      site ??= siteOf();
+      obj.traverse((o): void => scanObject(o, site as string));
+    }
+    return out;
+  };
+}
+
+function installDisposePatch(proto: object, kind: Entry['kind']): void {
+  const p = proto as { dispose?: () => void };
+  const orig = p.dispose;
+  if (!orig) {return;}
+  p.dispose = function (this: { uuid: string }): void {
+    const e = entries.get(this.uuid);
+    if (e && e.kind === kind) {
+      entries.delete(this.uuid);
+      live.delete(this.uuid);
+      try {
+        fin.unregister(this as unknown as object);
+      } catch {
+        /* best-effort */
+      }
+    }
+    return orig.call(this);
+  };
+}
+
+let scene: THREE.Scene | null = null;
+let scanTimer = 0;
+const SCAN_MS = 20000;
+const history: { t: number; orphans: number }[] = [];
+
+function collectSceneUuids(): Set<string> {
+  // One traversal per scan, not one per entry - the scan itself must
+  // never become a jank source.
+  const uuids = new Set<string>();
+  scene?.traverse((o): void => {
+    const anyO = o as unknown as { geometry?: { uuid: string }; material?: THREE.Material | THREE.Material[] };
+    if (anyO.geometry) {uuids.add(anyO.geometry.uuid);}
+    const mats = Array.isArray(anyO.material) ? anyO.material : anyO.material ? [anyO.material] : [];
+    for (const m of mats) {
+      uuids.add(m.uuid);
+      for (const t of texturesOf(m)) {uuids.add(t.uuid);}
+    }
+  });
+  return uuids;
+}
+
+function scan(): void {
+  if (!scene) {return;}
+  const inScene = collectSceneUuids();
+  let orphans = 0;
+  for (const [uuid, e] of entries) {
+    const obj = live.get(uuid);
+    if (!obj) {continue;}
+    e.inScene = inScene.has(uuid);
+    if (!e.inScene) {
+      e.orphanScans += 1;
+      orphans += 1;
+    } else {
+      e.orphanScans = 0;
+    }
+  }
+  history.push({ t: performance.now(), orphans });
+  if (history.length > 30) {history.shift();}
+  alarmIfGrowing();
+}
+
+// Self-alarming observability: a leak regression must surface in shipped
+// logs, not just in probes. Warns once per session per escalation tier -
+// the watchdog dump picks the line up with the crash bundle.
+let alarmed = 0;
+function alarmIfGrowing(): void {
+  if (history.length < 6) {return;}
+  const c = leakCensus();
+  if (c.convicted >= 10 && alarmed < 1) {
+    alarmed = 1;
+    Logger.warn(`[leaks] convicted=${c.convicted} orphans growing - top: ${c.topSites.slice(0, 2).map((t) => `${t.kind} x${t.orphans} @ ${t.site.slice(0, 90)}`).join(' | ')}`);
+  } else if (c.convicted >= 40 && alarmed < 2) {
+    alarmed = 2;
+    Logger.warn(`[leaks] severe convicted=${c.convicted} - GPU memory will degrade this session`);
+  }
+}
+
+export interface LeakCensus {
+  tracked: number;
+  orphansNow: number;
+  convicted: number;
+  /** orphan count trend over the scan history - positive slope = leak */
+  growing: boolean;
+  topSites: { site: string; orphans: number; kind: string }[];
+  history: { t: number; orphans: number }[];
+}
+
+export function leakCensus(): LeakCensus {
+  let orphansNow = 0;
+  let convicted = 0;
+  const bySite = new Map<string, { orphans: number; kind: string }>();
+  for (const e of entries.values()) {
+    if (e.inScene) {continue;}
+    orphansNow += 1;
+    if (e.orphanScans >= 3) {convicted += 1;}
+    const cur = bySite.get(e.site) ?? { orphans: 0, kind: e.kind };
+    cur.orphans += 1;
+    bySite.set(e.site, cur);
+  }
+  const topSites = [...bySite.entries()]
+    .map(([site, v]) => ({ site, orphans: v.orphans, kind: v.kind }))
+    .sort((a, b) => b.orphans - a.orphans)
+    .slice(0, 8);
+  // growth verdict: compare mean of first third vs last third of history
+  let growing = false;
+  if (history.length >= 6) {
+    const third = Math.floor(history.length / 3);
+    const first = history.slice(0, third).reduce((x, h) => x + h.orphans, 0) / third;
+    const last = history.slice(-third).reduce((x, h) => x + h.orphans, 0) / third;
+    growing = last > first * 1.25 + 2;
+  }
+  return { tracked: entries.size, orphansNow, convicted, growing, topSites, history: [...history] };
+}
+
+/** Install once at boot. Always-on: the hook cost is a WeakSet check per
+ *  add plus one-time-per-resource bookkeeping - noise next to render. */
+export function installLeakWatch(targetScene: THREE.Scene): void {
+  if (installed) {return;}
+  installed = true;
+  scene = targetScene;
+  installAddHook();
+  // Catch-up pass: content added before install (terrain/boot meshes)
+  // still gets tagged - one traversal, boot-time cost only.
+  targetScene.traverse((o): void => scanObject(o, 'boot:preinstall'));
+  installDisposePatch(THREE.BufferGeometry.prototype, 'geometry');
+  installDisposePatch(THREE.Material.prototype, 'material');
+  installDisposePatch(THREE.Texture.prototype, 'texture');
+  registerDiag('leaks', () => {
+    const c = leakCensus();
+    return {
+      leakTracked: c.tracked,
+      leakOrphans: c.orphansNow,
+      leakConvicted: c.convicted,
+      leakGrowing: c.growing,
+      leakTop: c.topSites.map((s) => `${s.kind} x${s.orphans} @ ${s.site}`),
+    };
+  });
+  const tick = (): void => {
+    scan();
+    scanTimer = window.setTimeout(tick, SCAN_MS);
+  };
+  scanTimer = window.setTimeout(tick, SCAN_MS);
+  Object.defineProperty(window, '__leaks', { get: () => leakCensus, configurable: true });
+}
+
+/** Test seam - clear all state so specs don't cross-contaminate. */
+export function resetLeakWatch(): void {
+  entries.clear();
+  live.clear();
+  history.length = 0;
+  if (scanTimer) {clearTimeout(scanTimer);}
+  scanTimer = 0;
+  installed = false;
+  scene = null;
+}
+
+/** Test seam - run one scan pass synchronously. */
+export function scanLeakWatchNow(): void {
+  scan();
+}

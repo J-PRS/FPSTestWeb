@@ -28,6 +28,7 @@ import { setDebugOverlays } from '../ui/hud/indicators.js';
 import { setBootVeil } from '../ui/hud/hudChrome.js';
 import { reportHudOverlap } from '../ui/overlapAudit.js';
 import { installGeoNaNWatch } from '../core/geoNaN.js';
+import { installLeakWatch } from '../core/leakWatch.js';
 import * as sfxAudio from '../core/sfx/world.js';
 
 import type { NetworkManager } from '../networking/NetworkManager.js';
@@ -893,6 +894,9 @@ function wireDebugKeys(deps: GameLoopDeps, perf: ReturnType<typeof createPerfHud
     // computes NaN (the spam was ownerless before this probe existed).
     installGeoNaNWatch(deps.sceneSetup.scene);
   }
+  // Leak watch - always-on (prod included): creation tagging + orphan
+  // conviction for GPU resources, cost is a WeakSet check per scene-add.
+  installLeakWatch(deps.sceneSetup.scene);
   // __trailDump - merged census of every self-registered FX diag section
   // (ribbons/vfx/inst/swarm...). Sections come from registerDiag() in the
   // owning modules, so new censuses never touch this wiring.
