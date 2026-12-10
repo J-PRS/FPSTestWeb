@@ -67,6 +67,9 @@ export class MovementController {
   }
 
   setInput(input: Partial<MovementInput>): void { this.sim.setInput(input); }
+  /** Sprint motor engagement as the sim itself reports it - the hold
+   *  economy keys off this so airborne/jetting/skiing holds cost nothing. */
+  get sprintEngaged(): boolean { return this.sim.sprintEngaged; }
   /** Armor-class ground speed - must match the server's shadow or every
    *  ground move reads as a divergence. */
   setSpeedScale(scale: number): void { this.sim.speedScale = scale; }

@@ -12,7 +12,7 @@ import type * as THREE from 'three';
 
 function mkHost(over: Partial<LoadoutHost>): LoadoutHost {
   return {
-    perk: 'none', appliedPerk: 'none',
+    perk: 'none', perk2: 'none', appliedPerk: 'none', appliedPerk2: 'none',
     mods: { jumpstart: 0 } as PerkMods,
     armorClass: 'medium', appliedClass: 'medium',
     loadout: [0, 2, 6, 7], weaponIndex: 0,

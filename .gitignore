@@ -197,3 +197,4 @@ client/reports/
 .wrangler
 native/dist/
 _tools/soundlab_report/
+client/bun.lock

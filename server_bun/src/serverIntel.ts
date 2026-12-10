@@ -49,7 +49,7 @@ interface Contact {
   freshUntil: number;
 }
 
-type Row = { id: string; team?: string; position: Vec3; isDead: boolean; isBot?: boolean; perk: string; status: number; lastFireSim: number };
+type Row = { id: string; team?: string; position: Vec3; isDead: boolean; isBot?: boolean; perk: string; perk2?: string; status: number; lastFireSim: number };
 
 export class RoomIntel {
   /** viewerId -> targetId -> contact. Entries self-expire; maps are
@@ -160,7 +160,7 @@ export class RoomIntel {
       for (const m of mates) {this.touch(m.id, t.id, t.position, base, now);}
       // The observer's own eyes get the perk-scaled window - the only
       // place intelLinger applies; teammates keep base memory of it.
-      this.touch(v.id, t.id, t.position, now + BASE_LINGER_MS * perkMods(v.perk).intelLinger, now);
+      this.touch(v.id, t.id, t.position, now + BASE_LINGER_MS * perkMods(v.perk, v.perk2).intelLinger, now);
     }
     // Enemy deployables: static targets, so one honest sighting is a
     // long-lived contact - they cannot walk out of their last-known.

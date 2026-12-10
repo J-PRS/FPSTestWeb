@@ -675,7 +675,7 @@ dropCensus.total += 1;
       }
     }
     logger.debug(`raw gameState map: ${data.map ? JSON.stringify(data.map).slice(0, 300) : 'none'}`);
-    this.h.onGameState?.(data.players || [], data.localPlayerState, { room: data.room, mode: data.mode, instagib: data.instagib, gungame: data.gungame, igun: data.igun, mapName: data.mapName, team: data.team, scores: data.scores, ffaScores: data.ffaScores, pickups: data.pickups, flags: data.flags, matchEndsAt: data.matchEndsAt, respawnMs: data.respawnMs, deployables: data.deployables, map: data.map });
+    this.h.onGameState?.(data.players || [], data.localPlayerState, { room: data.room, mode: data.mode, instagib: data.instagib, gungame: data.gungame, igun: data.igun, perkSlots: data.perkSlots, mapName: data.mapName, team: data.team, scores: data.scores, ffaScores: data.ffaScores, pickups: data.pickups, flags: data.flags, matchEndsAt: data.matchEndsAt, respawnMs: data.respawnMs, deployables: data.deployables, map: data.map });
   }
 
   /** Protocol handshake: a stale bundle can't parse a new wire format -

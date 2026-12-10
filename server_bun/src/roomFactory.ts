@@ -38,6 +38,7 @@ export interface RoomFactoryHost {
 interface RoomGates {
   unlisted: boolean; noCreatures: boolean; noBalls: boolean;
   instagib: boolean; gungame: boolean; igun: boolean;
+  perkSlots?: number;
 }
 
 export class RoomFactory {
@@ -169,6 +170,7 @@ export class RoomFactory {
       noBalls: mods.noBalls === true || !CONFIG.allowBalls,
       instagib, gungame,
       igun: gungame && mods.igun === true,
+      perkSlots: mods.perkSlots,
     };
   }
 
@@ -176,7 +178,8 @@ export class RoomFactory {
   private static gatesDiffer(room: Room, g: RoomGates): boolean {
     return (room.mods.noBalls === true) !== g.noBalls || (room.mods.noCreatures === true) !== g.noCreatures
         || (room.mods.instagib === true) !== g.instagib
-        || (room.mods.gungame === true) !== g.gungame || (room.mods.igun === true) !== g.igun;
+        || (room.mods.gungame === true) !== g.gungame || (room.mods.igun === true) !== g.igun
+        || (room.mods.perkSlots ?? undefined) !== g.perkSlots;
   }
 
   /** Room-cap enforcement: past the cap, recycle the eldest room with no

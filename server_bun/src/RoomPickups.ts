@@ -254,7 +254,7 @@ export class RoomPickups {
       segs.push({ pl, ax: a.x, ay: a.y, az: a.z, abx, aby, abz,
         len2: abx * abx + aby * aby + abz * abz,
         mx: a.x + abx / 2, my: a.y + aby / 2, mz: a.z + abz / 2,
-        half, radMul: perkMods(pl.perk).pickupRadius });
+        half, radMul: perkMods(pl.perk, pl.perk2).pickupRadius });
     }
     return segs;
   }

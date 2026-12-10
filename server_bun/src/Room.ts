@@ -577,7 +577,7 @@ export class Room {
     // pendingClass survives: it's the rejoiner's banked pick, still
     // owed at respawn - clearing it here would strand the client
     // shouldering the new tier's kit against the old enforced class.
-    p.maxHealth = CONFIG.playerMaxHealth + perkMods(p.perk).maxHealth + CLASS_STATS[cls].maxHealth;
+    p.maxHealth = CONFIG.playerMaxHealth + perkMods(p.perk, p.perk2).maxHealth + CLASS_STATS[cls].maxHealth;
     // Chassis-up swaps grant the tier's extra pool like the bot roster's
     // delta heal; chassis-down just clamps into the smaller bar.
     p.health = Math.max(0, Math.min(p.maxHealth,
@@ -587,12 +587,16 @@ export class Room {
 
   /** Same stale-claim seam for perks: the seat's perk came from the blob,
    *  the handshake carries what the rejoiner actually picked. */
-  applyClaimedPerk(playerId: string, claim: string): void {
+  applyClaimedPerk(playerId: string, claim: string, claim2?: string): void {
     const p = this.players.getPlayer(playerId);
-    if (!p || p.perk === claim || !isPerkId(claim)) {return;}
+    if (!p || !isPerkId(claim)) {return;}
+    const c2 = claim2 !== undefined && isPerkId(claim2) && claim2 !== claim ? claim2 : (p.perk2 ?? 'none');
+    if (p.perk === claim && (p.perk2 ?? 'none') === c2) {return;}
     p.perk = claim;
+    p.perk2 = c2;
     p.pendingPerk = undefined;
-    p.maxHealth = CONFIG.playerMaxHealth + perkMods(claim).maxHealth + CLASS_STATS[p.armorClass as ArmorClass].maxHealth;
+    p.pendingPerk2 = undefined;
+    p.maxHealth = CONFIG.playerMaxHealth + perkMods(claim, c2).maxHealth + CLASS_STATS[p.armorClass as ArmorClass].maxHealth;
     p.health = Math.min(p.health, p.maxHealth);
   }
 
@@ -751,7 +755,7 @@ export class Room {
       // Featherfall: the soak burns the shadow's modeled tank (same pool
       // the jet econ owns) before the hit exists  -  a covered landing
       // fires nothing at all.
-      const soak = perkMods(p.perk).fallSoak;
+      const soak = perkMods(p.perk, p.perk2).fallSoak;
       if (soak > 0) {
         const covered = Math.min(dmg, (this.moveSim.energyOf(pid) ?? 0) * soak);
         if (covered > 0) {this.moveSim.drainEnergy(pid, covered / soak); dmg -= covered;}
@@ -964,11 +968,11 @@ export class Room {
         // so the heal applies here instead of waiting on a claim that a
         // drop could silently lose (credit stayed banked but unclaimed).
         if (kind === 'gem') {
-          healPool(p, Math.min(25, Math.round(20 * perkMods(p.perk).healBoost)));
+          healPool(p, Math.min(25, Math.round(20 * perkMods(p.perk, p.perk2).healBoost)));
           p.forceSendUntil = wallMs(wallNow() + FORCE_SEND_MS);
           // Client refills half the energy tank on a gem  -  the shadow
           // must too or the next jet run diverges for honest reasons.
-          this.moveSim.grantEnergy(pid, ENERGY.max * 0.5 * perkMods(p.perk).energyMax);
+          this.moveSim.grantEnergy(pid, ENERGY.max * 0.5 * perkMods(p.perk, p.perk2).energyMax);
         }
         // Score pickups are the belt economy's income: one charge per
         // nugget, capped at the spawn stock. Gems bank only in a gems
@@ -992,7 +996,7 @@ export class Room {
         // armor, purple +5 belt + 5s 90%-block shield)  -  on top of the
         // sustained hoard drip that still rewards a disengaged carrier.
         p.forceSendUntil = wallMs(wallNow() + FORCE_SEND_MS);
-        this.moveSim.grantEnergy(pid, ENERGY.max * 0.5 * perkMods(p.perk).energyMax);
+        this.moveSim.grantEnergy(pid, ENERGY.max * 0.5 * perkMods(p.perk, p.perk2).energyMax);
         if (val >= 27) {
           p.beltCharges = Math.min(BELT_MAX, p.beltCharges + 5);
           p.shieldUntil = simMs(simNow() + 5000);
@@ -1008,7 +1012,7 @@ export class Room {
         }
         // White (1) token: small feel-good heal (legacy base).
         if (val < 3) {
-          healPool(p, Math.min(25, Math.round(20 * perkMods(p.perk).healBoost)));
+          healPool(p, Math.min(25, Math.round(20 * perkMods(p.perk, p.perk2).healBoost)));
         }
         p.healthEchoAt = wallMs(0); // force an immediate yourHealth echo
         this.connections.sendToPlayer(pid, { type: 'yourHealth', health: p.health, armor: p.armor } as ServerMessage);

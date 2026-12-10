@@ -28,7 +28,8 @@ type Schema = {
   'fps-sidearm': string;      // SidearmId - PlayerLoadout.SIDEARM keys
   'fps-pack': string;         // DeployKind - 'turret' | 'mine' | 'station' | 'drone' | 'shield'
   'fps-skill': string;        // SkillId
-  'fps-perk': string;         // PerkId
+  'fps-perk': string;         // PerkId - slot 1
+  'fps-perk2': string;        // PerkId - slot 2, 'none' default
   'fps-class': string;        // ArmorClass (light|medium|heavy)
   'fps-mode': string;         // '' | 'nuggets' | 'ctf' | 'dm' | 'classic'
   'fps-spawns': number;       // 1 = all-random creature spawns, no scripted beats
@@ -90,15 +91,16 @@ const DEFAULTS: Schema = {
   'fps-loadout-light': '1,2,8,4',  // Disc / Chaingun / Lightning / GL
   'fps-loadout-medium': '1,2,5,15', // Disc / Chaingun / Flak / PlasmaGun
   'fps-loadout-heavy': '1,19,6,3', // Disc / Bombard / PlasmaCannon / Mortar
-  // gear bundle: belt,sidearm,pack,perk,skill - nugget pack + pistol for all
-  'fps-gear-light': 'hook,pistol,nugget,airtank,dash',
-  'fps-gear-medium': 'hook,pistol,nugget,regenerator,medkit',
-  'fps-gear-heavy': 'hook,pistol,nugget,juggernaut,shield',
+  // gear bundle: belt,sidearm,pack,perk,perk2,skill - nugget pack + pistol for all
+  'fps-gear-light': 'hook,pistol,nugget,airtank,none,dash',
+  'fps-gear-medium': 'hook,pistol,nugget,regenerator,none,medkit',
+  'fps-gear-heavy': 'hook,pistol,nugget,juggernaut,none,shield',
   'fps-belt': 'hook',
   'fps-sidearm': 'pistol',
   'fps-pack': 'nugget',
   'fps-skill': 'dash',
   'fps-perk': 'jumpstart',
+  'fps-perk2': 'none',
   'fps-class': 'medium',
   'fps-mode': 'headhunt', // newcomer default: offline headhunt on rimrock
   'fps-spawns': 0,

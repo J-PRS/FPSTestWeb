@@ -62,14 +62,18 @@ interface JoinSpec {
 /** Seat loadout: instagib forces light/jumpstart; a declared perk rides
  *  in unless it's the insta-forbidden 'none'; armor is the client's
  *  declared class except where igun/insta override it. */
-function joinLoadout(room: { mods: { igun?: unknown } }, handshake: Record<string, unknown>, insta: boolean): { perk: string; armor: string } {
-  const { perk: joinPerk } = handshake;
+function joinLoadout(room: { mods: { igun?: unknown; perkSlots?: number } }, handshake: Record<string, unknown>, insta: boolean): { perk: string; perk2: string; armor: string } {
+  const { perk: joinPerk, perk2: joinPerk2 } = handshake;
+  const cap = room.mods.perkSlots ?? 2;
   let perk = insta ? 'jumpstart' : 'none';
-  if (isPerkId(joinPerk) && (!insta || joinPerk !== 'none')) {perk = joinPerk;}
+  if (cap >= 1 && isPerkId(joinPerk) && (!insta || joinPerk !== 'none')) {perk = joinPerk;}
+  if (cap < 1) {perk = 'none';}
+  let perk2 = cap >= 2 && isPerkId(joinPerk2) ? joinPerk2 : 'none';
+  if (perk2 === perk) {perk2 = 'none';}
   let armor = 'medium';
   if (insta) {armor = 'light';}
   else if (room.mods.igun !== true && typeof handshake.armorClass === 'string') {armor = handshake.armorClass;}
-  return { perk, armor };
+  return { perk, perk2, armor };
 }
 
 /** The join-time player prefs: name, declared skill (insta falls back
@@ -469,7 +473,8 @@ export class SessionManager {
     const claim = typeof handshake?.armorClass === 'string' ? handshake.armorClass : undefined;
     if (claim) {room.applyClaimedClass(playerId, claim);}
     const perk = typeof handshake?.perk === 'string' ? handshake.perk : undefined;
-    if (perk) {room.applyClaimedPerk(playerId, perk);}
+    const perk2 = typeof handshake?.perk2 === 'string' ? handshake.perk2 : undefined;
+    if (perk) {room.applyClaimedPerk(playerId, perk, perk2);}
     const shields = (room.reclaimShields.get(playerId) ?? 0) + 1;
     room.reclaimShields.set(playerId, shields);
     if (shields <= SessionManager.MAX_RECLAIM_SHIELDS) {
@@ -587,9 +592,9 @@ this.d.ops.joins += 1;
     // an undeclared skill falls back to blink - picks still flow through
     // perkUpdate/skill claims like any other room.
     const insta = room.mods.instagib === true;
-    const { perk, armor } = joinLoadout(room, handshake, insta);
+    const { perk, perk2, armor } = joinLoadout(room, handshake, insta);
     logger.warn('seat classed', { id: playerId, armor, claimed: typeof handshake.armorClass === 'string' ? handshake.armorClass : undefined, igun: room.mods.igun === true, insta });
-    const joinedPlayer = room.players.addPlayer(playerId, room.nextHumanTeam(), perk, armor);
+    const joinedPlayer = room.players.addPlayer(playerId, room.nextHumanTeam(), perk, armor, false, perk2);
     // The seat replaces a bot's ONLY when the join grew the big side  - 
     // a human landing on the short side already balanced the room, and
     // retiring there too would just un-swap it (the bug where every join

@@ -16,9 +16,9 @@ const MEND_HP_PER_TICK = MEND_HP_PER_SEC / CONFIG.tickRate;
 /** Server-owned heal channels for one broadcast tick: medkit channel,
  *  regenerator perk, regen powerup -- all cap at the perk max (the caller
  *  applies the clamp). */
-export function healPerTick(p: Pick<PlayerState, 'isDead' | 'health' | 'maxHealth' | 'status' | 'regenUntil' | 'perk' | 'lastDamageAt'>, now: number): number {
+export function healPerTick(p: Pick<PlayerState, 'isDead' | 'health' | 'maxHealth' | 'status' | 'regenUntil' | 'perk' | 'perk2' | 'lastDamageAt'>, now: number): number {
   if (p.isDead || p.health >= p.maxHealth) {return 0;}
-  const mods = perkMods(p.perk);
+  const mods = perkMods(p.perk, p.perk2);
   // Regenerator pays per unhurt second PAST the wind-up -- a hit zeroes
   // the ramp, and anything inside REGEN_DELAY_S buys no healing at all.
   let heal = (mods.regen + Math.min(4, mods.regenRamp * Math.max(0, (now - p.lastDamageAt) / 1000 - REGEN_DELAY_S))) / CONFIG.tickRate;

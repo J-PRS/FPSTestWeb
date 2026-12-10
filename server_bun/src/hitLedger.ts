@@ -228,7 +228,7 @@ export class HitLedger {
     if (weapon === WeaponType.Melee) {stealFrac = 1;} else if (weapon === WeaponType.Shocklance) {stealFrac = 0.5;}
     if (stealFrac <= 0 || shooterId === 'environment' || shooterId === targetId) {return false;}
     const shooter = c.playerManager.getPlayer(shooterId);
-    const mh = shooter ? perkMods(shooter.perk).meleeHeal : 0;
+    const mh = shooter ? perkMods(shooter.perk, shooter.perk2).meleeHeal : 0;
     if (!shooter || mh <= 0 || shooter.isDead) {return false;}
     healPool(shooter, shooter.maxHealth * mh * stealFrac);
     return true;

@@ -939,7 +939,7 @@ s[kind] += 1; this.propels.set(id, s);
     const hp = me?.health ?? 100;
     const urgent = this.propelUrgent(id, p, sh, carrying, me);
     const splashDmg = getWeaponStats((this.loadouts.get(id) ?? BOT_LOADOUTS[0]!).near)?.aoeDamage ?? SELF_SPLASH_MAX;
-    return !urgent || hp <= splashDmg * perkMods(me?.perk).selfDamage + 5;
+    return !urgent || hp <= splashDmg * perkMods(me?.perk, me?.perk2).selfDamage + 5;
   }
 
   /** Urgent = the chase is lost without the launch: carrying always

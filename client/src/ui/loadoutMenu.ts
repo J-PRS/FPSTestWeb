@@ -15,7 +15,7 @@ export interface LoadoutDeps {
   lazyPlayer: () => Player;
   /** Online only - class picks get announced so the server banks the
    *  same tier swap for respawn. Absent offline. */
-  lazyNetworkManager?: () => { sendClassUpdate(armorClass: string): void; sendPerkUpdate(perk: string): void } | null;
+  lazyNetworkManager?: () => { sendClassUpdate(armorClass: string): void; sendPerkUpdate(perk: string, perk2?: string): void } | null;
 }
 
 interface DropOpt { v: string; label: string; desc?: string; disabled?: boolean }
@@ -27,7 +27,7 @@ const BELT_LABELS: Record<BeltItem, string> = {
   conc: 'Concussion Grenade',
   remoterailgun: 'Remote Railgun', armornade: 'Armor Grenade',
   proxy: 'Proxy Grenade', satchel: 'Satchel Charge', heal: 'Heal Grenade',
-  hook: 'Hook', emp: 'EMP Grenade',
+  hook: 'Hook', emp: 'EMP Grenade', stone: 'Stone',
 };
 
 // Chip width is measured, not hardcoded - canvas-measure the widest
@@ -47,14 +47,14 @@ let kitLocked = false;
 /** Locked kits hide most cells - the surviving drops go label-width so
  *  the bar shrink-wraps them; unlocked keeps the option-list floor. */
 function compactDrops(ui: BarUi): void {
-  for (const d of [ui.beltDrop, ui.skillDrop, ui.perkDrop, ui.classDrop, ui.sidearmDrop, ui.packDrop]) {
+  for (const d of [ui.beltDrop, ui.skillDrop, ui.perkDrop, ui.perk2Drop, ui.classDrop, ui.sidearmDrop, ui.packDrop]) {
     if (d) {d.el.style.minWidth = kitLocked ? '0px' : `${Number(d.el.dataset.loW ?? 0)}px`;}
   }
 }
 
 interface BarUi {
   slotDrops: Drop[]; beltDrop: Drop | null; skillDrop: Drop | null;
-  perkDrop: Drop | null; classDrop: Drop | null; sidearmDrop: Drop | null;
+  perkDrop: Drop | null; perk2Drop: Drop | null; perkCell: HTMLElement | null; perk2Cell: HTMLElement | null; classDrop: Drop | null; sidearmDrop: Drop | null;
   packDrop: Drop | null; beltLabel: HTMLElement | null; skillLabel: HTMLElement | null;
   sidearmLabel: HTMLElement | null; packLabel: HTMLElement | null;
   sidearmCell: HTMLElement | null; packCell: HTMLElement | null;
@@ -71,7 +71,7 @@ type MkDrop = (options: DropOpt[], onPick: (v: string) => void, faceOpts?: DropO
 // HP) reads at a glance; everything else stays a dropup chip.
 function buildRows(bar: HTMLElement, deps: LoadoutDeps, mkDropFn: MkDrop): BarUi {
   const ui: BarUi = {
-    slotDrops: [], beltDrop: null, skillDrop: null, perkDrop: null,
+    slotDrops: [], beltDrop: null, skillDrop: null, perkDrop: null, perk2Drop: null, perkCell: null, perk2Cell: null,
     classDrop: null, sidearmDrop: null, packDrop: null,
     beltLabel: null, skillLabel: null, sidearmLabel: null, packLabel: null,
     sidearmCell: null, packCell: null, armorTiles: [],
@@ -153,10 +153,10 @@ function buildRows(bar: HTMLElement, deps: LoadoutDeps, mkDropFn: MkDrop): BarUi
     ui.slotDrops.push(drop);
   }
 
-  // --- KIT: two rows - SIDEARM+BELT up top, PACK+SKILL+PERK under;
-  // five cells in one nowrap strip overflowed the bar's width. ---
+  // --- KIT: two rows - SIDEARM+BELT+PACK up top, SKILL+PERK+PERK2
+  // under; both rows are 3-cell grids. ---
   const kitRowA = mkGroup('KIT', false);
-  kitRowA.classList.add('lo-grid2');
+  kitRowA.classList.add('lo-grid3');
   ui.kitBoxA = kitRowA;
   const kitRowB = mkGroup('KIT', false);
   kitRowB.classList.add('lo-grid3');
@@ -191,7 +191,7 @@ ui.beltDrop = mkDropFn(
 );
 belt.cell.append(ui.beltDrop.el);
 
-const pack = mkCellDom(kitRowB);
+const pack = mkCellDom(kitRowA);
 ui.packCell = pack.cell;
 ui.packLabel = pack.cap;
 ui.packDrop = mkDropFn(
@@ -208,23 +208,44 @@ ui.skillDrop = mkDropFn(
 );
 skill.cell.append(ui.skillDrop.el);
 
-const perk = mkCellDom(kitRowB);
-perk.cap.textContent = 'PERK';
-ui.perkDrop = mkDropFn(
+const perkOpts = PERK_ORDER.map((p): { v: PerkId; label: string; desc: string; } => ({ v: p, label: PERKS[p].name, desc: PERKS[p].blurb }))
   // 'none' stays on top - it banners full-width as the absence pick.
-  PERK_ORDER.map((p): { v: PerkId; label: string; desc: string; } => ({ v: p, label: PERKS[p].name, desc: PERKS[p].blurb }))
-    .toSorted((a, b): number => {
-      if (a.v === 'none') {return -1;}
-      if (b.v === 'none') {return 1;}
-      return byLabel(a, b);
-    }),
+  .toSorted((a, b): number => {
+    if (a.v === 'none') {return -1;}
+    if (b.v === 'none') {return 1;}
+    return byLabel(a, b);
+  });
+// Both slots announce together: the pair banks/applies server-side as
+// one, and picking the OTHER slot's perk swaps the two (weapon-slot
+// precedent) - reordering is one click, never a dead pick.
+const announcePerks = (): void => {
+  const g = deps.lazyPlayer().menuGear;
+  deps.lazyNetworkManager?.()?.sendPerkUpdate(g.perk, g.perk2);
+};
+const perk = mkCellDom(kitRowB);
+ui.perkCell = perk.cell;
+perk.cap.textContent = 'PERK 1';
+ui.perkDrop = mkDropFn(
+  perkOpts,
   (v): void => {
-    deps.lazyPlayer().setPerk(v as PerkId);
-    deps.lazyNetworkManager?.()?.sendPerkUpdate(v);
+    deps.lazyPlayer().setPerk(v as PerkId, 1);
+    announcePerks();
   },
   undefined, true, // 2 cols - 10 perks stack taller than the menu otherwise
 );
 perk.cell.append(ui.perkDrop.el);
+const perk2 = mkCellDom(kitRowB);
+ui.perk2Cell = perk2.cell;
+perk2.cap.textContent = 'PERK 2';
+ui.perk2Drop = mkDropFn(
+  perkOpts,
+  (v): void => {
+    deps.lazyPlayer().setPerk(v as PerkId, 2);
+    announcePerks();
+  },
+  undefined, true,
+);
+perk2.cell.append(ui.perk2Drop.el);
 }
 
 const byLabel = (a: { label: string }, b: { label: string }): number => a.label.localeCompare(b.label);
@@ -390,6 +411,9 @@ export function wireLoadoutBar(deps: LoadoutDeps): { refreshLoadout(): void; clo
     const gg = player.armory.gunGame;
     const {igun} = player.armory;
     kitLocked = insta || gg;
+    const cap = player.armory.perkSlots;
+    if (ui.perkCell) {ui.perkCell.style.display = cap < 1 ? 'none' : '';}
+    if (ui.perk2Cell) {ui.perk2Cell.style.display = cap < 2 ? 'none' : '';}
     // The class is the durable lock signal - inline min-width set before
     // or after races rebuilds, the CSS rule can't be outrun.
     document.getElementById('loadout-bar')?.classList.toggle('lo-lock', kitLocked);
@@ -425,6 +449,14 @@ export function wireLoadoutBar(deps: LoadoutDeps): { refreshLoadout(): void; clo
     ui.beltDrop?.setValue(player.menuGear.beltItem);
     ui.skillDrop?.setValue(player.menuGear.skill);
     ui.perkDrop?.setValue(player.menuGear.perk);
+    ui.perk2Drop?.setValue(player.menuGear.perk2);
+    // The other slot's pick reads faint in each list - clickable (the
+    // pick swaps the slots) but visibly already in the kit. 'none' never
+    // tints: both slots may sit empty.
+    const p1 = player.menuGear.perk;
+    const p2 = player.menuGear.perk2;
+    ui.perkDrop?.markUsed?.(p2 === 'none' ? new Set() : new Set([p2]));
+    ui.perk2Drop?.markUsed?.(p1 === 'none' ? new Set() : new Set([p1]));
     ui.classDrop?.setValue(player.armorClass);
     ui.sidearmDrop?.setValue(player.menuGear.sidearm);
     ui.packDrop?.setValue(player.menuGear.packItem);

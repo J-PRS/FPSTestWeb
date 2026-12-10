@@ -70,7 +70,7 @@ const live = (): URLSearchParams => {
  *  Once the room exists its spec is server-side, so stale hints only
  *  matter if the room was disposed since (same semantics ?map/?bots
  *  in the URL used to give). */
-export interface JoinSpec { map?: string; bots?: number; mode?: string; instagib?: boolean; gungame?: boolean; igun?: boolean }
+export interface JoinSpec { map?: string; bots?: number; mode?: string; instagib?: boolean; gungame?: boolean; igun?: boolean; perkSlots?: number }
 export function readJoinSpec(): JoinSpec {
   try {
     const v = JSON.parse(settings.get('fps-join-spec')) as JoinSpec;
@@ -139,6 +139,9 @@ export const urlParams = {
   /** ?igun / fps-igun - gun game with ~200-effective damage on every
    *  weapon; implies gungame server-side (roomModsOf). */
   get igun(): boolean { return live().has('igun') || settings.get('fps-igun') === 1; },
+  /** ?perkslots=0|1 - creation-time custom-game knob: cap the perk
+   *  slots every seat gets (absent = 2). Server clamps the picks. */
+  get perkSlots(): number | undefined { const p = live().get('perkslots'); return p !== null && p !== undefined && p !== '' ? Number(p) : undefined; },
   get noLips(): boolean { return live().has('nolips') || settings.get('fps-nolips') === 1; },
   /** Local ambient ball field only - honors an explicit ?noballs, but NOT
    *  the persisted fps-noballs room-creation flag (pure-PvP hosted default

@@ -568,21 +568,37 @@ export const WIRE: { [K in ClientMessage['type']]?: WireEntry<K> } = {
       if (!isPerkId(obj.perk)) {
         return { success: false, error: 'perk must be a known PerkId' };
       }
-      return { success: true, data: { type: 'perkUpdate', perk: obj.perk } };
+      if (obj.perk2 !== undefined && !isPerkId(obj.perk2)) {
+        return { success: false, error: 'perk2 must be a known PerkId' };
+      }
+      return { success: true, data: { type: 'perkUpdate', perk: obj.perk, ...(obj.perk2 === undefined ? {} : { perk2: obj.perk2 }) } };
     },
     handle: (h, id, m): void => {
       const p = h.playerManager.getPlayer(id);
       if (!p || !isPerkId(m.perk)) {return;}
+      // Two slots: absent perk2 = unchanged (legacy one-slot clients never
+      // had it). Duplicate picks collapse - a doubled id would double-dip
+      // the merge. perkSlots caps slot 2 for custom games.
+      const cap = h.roomInfo.mods?.().perkSlots ?? 2;
+      const perk1: string = cap < 1 ? 'none' : m.perk;
+      let perk2: string = m.perk2 !== undefined && isPerkId(m.perk2) ? m.perk2 : (p.perk2 ?? 'none');
+      if (cap < 2) {perk2 = 'none';}
+      if (perk2 === perk1) {perk2 = 'none';}
       // Stat-free perks (chambered, recon, ...) carry no HP/regen/jet
       // economy - the respawn bank exists to stop mid-life stat flips,
       // not to hold weapon behavior hostage. Apply those the moment the
       // pick lands; anything touching a banked mod still waits for the
-      // new life, both directions.
-      if (!perkBanksAtRespawn(p.perk) && !perkBanksAtRespawn(m.perk)) {
-        p.perk = m.perk;
-        p.pendingPerk = undefined;
+      // new life, both directions. The PAIR banks if any of the four
+      // involved ids does.
+      const banks = [p.perk, p.perk2, perk1, perk2].some(perkBanksAtRespawn);
+      if (banks) {
+        p.pendingPerk = perk1;
+        p.pendingPerk2 = perk2;
       } else {
-        p.pendingPerk = m.perk;
+        p.perk = perk1;
+        p.perk2 = perk2;
+        p.pendingPerk = undefined;
+        p.pendingPerk2 = undefined;
       }
     },
   },
@@ -618,7 +634,7 @@ export const WIRE: { [K in ClientMessage['type']]?: WireEntry<K> } = {
       const bots = isFiniteNumber(obj.bots)
         ? Math.max(0, Math.min(24, Math.floor(obj.bots as number)))
         : undefined;
-      return { success: true, data: { type: 'switchRoom', room: word(obj.room), map: word(obj.map), mode: word(obj.mode), bots, unlisted: obj.unlisted === true ? true : undefined, noCreatures: obj.noCreatures === true ? true : undefined, noBalls: obj.noBalls === true ? true : undefined, instagib: obj.instagib === true ? true : undefined, gungame: obj.gungame === true ? true : undefined, igun: obj.igun === true ? true : undefined } };
+      return { success: true, data: { type: 'switchRoom', room: word(obj.room), map: word(obj.map), mode: word(obj.mode), bots, unlisted: obj.unlisted === true ? true : undefined, noCreatures: obj.noCreatures === true ? true : undefined, noBalls: obj.noBalls === true ? true : undefined, instagib: obj.instagib === true ? true : undefined, gungame: obj.gungame === true ? true : undefined, igun: obj.igun === true ? true : undefined, perkSlots: typeof obj.perkSlots === 'number' ? obj.perkSlots : undefined } };
     },
   },
 

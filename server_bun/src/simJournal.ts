@@ -26,7 +26,7 @@ const fsReady: Promise<void> = import('node:fs').then((m): void => {
 export const JOURNAL_HASH_EVERY = 50;
 
 export type JournalEv =
-  | { t: number; kind: 'track'; pid: string; pos: Vec3Like; yaw: number; perk?: string; team?: string; bot?: boolean; armorClass?: string }
+  | { t: number; kind: 'track'; pid: string; pos: Vec3Like; yaw: number; perk?: string; perk2?: string; team?: string; bot?: boolean; armorClass?: string }
   | { t: number; kind: 'untrack'; pid: string }
   | { t: number; kind: 'input'; pid: string; input: Partial<MoveInput>; status: number; seq?: number }
   | { t: number; kind: 'impulse'; pid: string; dv: Vec3Like }
@@ -97,7 +97,7 @@ export function replayJournal(events: JournalEv[], sim: RoomMoveSim, hashFn: () 
  *  the caller stops replay there (t is the divergence tick). */
 function applyJournalEv(sim: RoomMoveSim, ev: JournalEv, hashFn: () => number): boolean {
   switch (ev.kind) {
-    case 'track': {sim.track(ev.pid, ev.pos, ev.yaw, { perk: ev.perk, team: ev.team, bot: ev.bot, armorClass: ev.armorClass }); return false;}
+    case 'track': {sim.track(ev.pid, ev.pos, ev.yaw, { perk: ev.perk, perk2: ev.perk2, team: ev.team, bot: ev.bot, armorClass: ev.armorClass }); return false;}
     case 'untrack': {sim.untrack(ev.pid); return false;}
     case 'input': {sim.setInput(ev.pid, ev.input, ev.status, ev.seq); return false;}
     case 'impulse': {sim.applyImpulse(ev.pid, ev.dv); return false;}

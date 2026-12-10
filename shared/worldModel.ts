@@ -850,9 +850,9 @@ export const CLIENT_INTENTS: Record<string, IntentFieldDecl[]> = {
   snapshotRequest: [],
   resync: [],
   classUpdate: [{ name: 'armorClass', wire: 'str' }],
-  perkUpdate: [{ name: 'perk', wire: 'str' }],
+  perkUpdate: [{ name: 'perk', wire: 'str' }, { name: 'perk2', wire: 'str', absent: null }],
   held: [{ name: 'weapon', wire: 'num' }],
-  switchRoom: [{ name: 'room', wire: 'str', absent: null }, { name: 'mode', wire: 'str', absent: null }, { name: 'map', wire: 'str', absent: null }, { name: 'bots', wire: 'num', absent: null }, { name: 'unlisted', wire: 'bool', absent: null }, { name: 'noCreatures', wire: 'bool', absent: null }, { name: 'noBalls', wire: 'bool', absent: null }, { name: 'instagib', wire: 'bool', absent: null }, { name: 'gungame', wire: 'bool', absent: null }, { name: 'igun', wire: 'bool', absent: null }],
+  switchRoom: [{ name: 'room', wire: 'str', absent: null }, { name: 'mode', wire: 'str', absent: null }, { name: 'map', wire: 'str', absent: null }, { name: 'bots', wire: 'num', absent: null }, { name: 'unlisted', wire: 'bool', absent: null }, { name: 'noCreatures', wire: 'bool', absent: null }, { name: 'noBalls', wire: 'bool', absent: null }, { name: 'instagib', wire: 'bool', absent: null }, { name: 'gungame', wire: 'bool', absent: null }, { name: 'igun', wire: 'bool', absent: null }, { name: 'perkSlots', wire: 'num', absent: null }],
 };
 
 // Any warn here repeats per packet/emit - a hostile peer or a broken

@@ -39,6 +39,10 @@ export interface SkillsCtx {
   scene: THREE.Scene;
   terrain: Terrain;
   isOnGround(): boolean;
+  /** The sim's own report of the sprint motor doing work this step -
+   *  the drain keys off it, not the raw hold: airborne/jetting/skiing
+   *  sprint-holding buys nothing, so it must cost nothing. */
+  sprintEngaged(): boolean;
   aimDir(): THREE.Vector3;
   syncMovement(): void;
   markTeleport(): void;
@@ -151,9 +155,14 @@ export class PlayerSkills {
   get sprinting(): boolean { return this.sprintHeld && this.ctx.energy() > 0; }
 
   updateSprint(dt: number): void {
-    if (!this.sprinting) {return;}
+    if (!this.sprinting || !this.ctx.sprintEngaged()) {return;}
     this.ctx.drainEnergy(ENERGY.sprintDrain * dt);
   }
+
+  /** True while the sprint channel is actively costing - the tank's
+   *  regen suppression reads this so a held-but-useless key (airborne,
+   *  jetting, skiing) neither drains nor blocks the refill. */
+  get sprintBurning(): boolean { return this.sprinting && this.ctx.sprintEngaged(); }
 
   tickCooldowns(dt: number): void {
     this.blinkCooldown = Math.max(0, this.blinkCooldown - dt);

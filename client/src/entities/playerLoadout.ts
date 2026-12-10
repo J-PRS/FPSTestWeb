@@ -25,7 +25,9 @@ const logger = new ChildLogger('PlayerLoadout');
 
 export interface LoadoutHost {
   perk: PerkId;
+  perk2: PerkId;
   appliedPerk: PerkId;
+  appliedPerk2: PerkId;
   /** perkMods(appliedPerk) - the sim-read modifiers, banked per life. */
   readonly mods: PerkMods;
   armorClass: ArmorClass;
@@ -72,18 +74,18 @@ export class PlayerLoadout {
    *  is pending, live fields otherwise. Same picked-vs-applied split as
    *  the weapon kit: the belt/sidearm/pack/perk/skill you're BUILDING for
    *  the tier must not leak into the life you're still living. */
-  private gearPick(): { beltItem: BeltItem; sidearm: SidearmId; packItem: DeployKind; perk: PerkId; skill: SkillId } {
+  private gearPick(): { beltItem: BeltItem; sidearm: SidearmId; packItem: DeployKind; perk: PerkId; perk2: PerkId; skill: SkillId } {
     return this.pendingGear ?? this.h;
   }
 
   /** The picks the menu displays/edits - pending while a swap is banked. */
-  menuGear(): { beltItem: BeltItem; sidearm: SidearmId; packItem: DeployKind; perk: PerkId; skill: SkillId } {
+  menuGear(): { beltItem: BeltItem; sidearm: SidearmId; packItem: DeployKind; perk: PerkId; perk2: PerkId; skill: SkillId } {
     return this.gearPick();
   }
 
   /** Banked gear - non-null while armorClass ≠ appliedClass. Installed by
    *  applyPendingClass alongside the weapon kit. */
-  pendingGear: { beltItem: BeltItem; sidearm: SidearmId; packItem: DeployKind; perk: PerkId; skill: SkillId } | null = null;
+  pendingGear: { beltItem: BeltItem; sidearm: SidearmId; packItem: DeployKind; perk: PerkId; perk2: PerkId; skill: SkillId } | null = null;
 
   /** Pre-instagib kit snapshot - non-null while the room modifier owns
    *  the chassis. Live fields only: nothing here touches settings, so a
@@ -234,22 +236,30 @@ export class PlayerLoadout {
 
   private gearBundle(): string {
     const g = this.gearPick();
-    return [g.beltItem, g.sidearm, g.packItem, g.perk, g.skill].join(',');
+    return [g.beltItem, g.sidearm, g.packItem, g.perk, g.perk2, g.skill].join(',');
   }
 
   private saveGear(): void {
     settings.set(PlayerLoadout.GEAR_KEY[this.h.armorClass], this.gearBundle());
   }
 
-  private parseGear(c: ArmorClass): { beltItem: BeltItem; sidearm: SidearmId; packItem: DeployKind; perk: PerkId; skill: SkillId } {
+  private parseGear(c: ArmorClass): { beltItem: BeltItem; sidearm: SidearmId; packItem: DeployKind; perk: PerkId; perk2: PerkId; skill: SkillId } {
     const saved = settings.get(PlayerLoadout.GEAR_KEY[c]);
-    const [belt, side, pack, perk, skill] = (saved || ',,,,').split(',');
+    const f = (saved || ',,,,,').split(',');
+    // Legacy 5-field bundles (pre-two-perk saves) end at skill - shift
+    // the tail so the old kit migrates with perk2 'none', not a skill
+    // id read as a perk.
+    const legacy = f.length <= 5;
+    const [belt, side, pack, perk, perk2, skill] = legacy
+      ? [f[0], f[1], f[2], f[3], 'none', f[4]]
+      : f;
     const {h} = this;
     return {
       beltItem: (belt || h.beltItem) as BeltItem,
       sidearm: (side || h.sidearm) as SidearmId,
       packItem: (pack || h.packItem) as DeployKind,
       perk: (perk || h.perk) as PerkId,
+      perk2: ((perk2 || h.perk2) || 'none') as PerkId,
       skill: (skill || h.skill) as SkillId,
     };
   }
@@ -260,6 +270,7 @@ export class PlayerLoadout {
     this.h.sidearm = g.sidearm;
     this.h.packItem = g.packItem;
     this.h.perk = g.perk;
+    this.h.perk2 = g.perk2;
     this.h.skill = g.skill;
   }
   // wid derives from SLOT_DEFS by weaponType - hardcoded indices went
@@ -308,10 +319,21 @@ export class PlayerLoadout {
     return ids.length === PlayerLoadout.LOADOUT_SLOTS ? ids : [0, 2, 6, 7];
   }
 
-  setPerk(p: PerkId): void {
+  /** Room-modifier perk cap (gameState echo) - 2 default. Slot picks
+   *  beyond the cap are refused here and clamped server-side regardless. */
+  perkSlots = 2;
+
+  setPerk(p: PerkId, slot: 1 | 2 = 1): void {
+    if (this.perkSlots < 1 || (slot === 2 && this.perkSlots < 2)) {return;}
     const g = this.gearPick();
-    g.perk = p;
-    if (!this.pendingGear) {settings.set('fps-perk', p);}
+    const key = slot === 1 ? 'perk' : 'perk2';
+    const otherKey = slot === 1 ? 'perk2' : 'perk';
+    if (p !== 'none' && g[otherKey] === p) {g[otherKey] = g[key];}
+    g[key] = p;
+    if (!this.pendingGear) {
+      settings.set(slot === 1 ? 'fps-perk' : 'fps-perk2', p);
+      settings.set(slot === 1 ? 'fps-perk2' : 'fps-perk', g[otherKey]);
+    }
     this.saveGear();
   }
 
@@ -367,11 +389,13 @@ export class PlayerLoadout {
       this.h.sidearm = g.sidearm;
       this.h.packItem = g.packItem;
       this.h.perk = g.perk;
+      this.h.perk2 = g.perk2;
       this.h.skill = g.skill;
       settings.set('fps-belt', g.beltItem);
       settings.set('fps-sidearm', g.sidearm);
       settings.set('fps-pack', g.packItem);
       settings.set('fps-perk', g.perk);
+      settings.set('fps-perk2', g.perk2);
       settings.set('fps-skill', g.skill);
     }
     if (this.h.appliedClass === c) {
@@ -450,8 +474,9 @@ export class PlayerLoadout {
   /** Respawn-time perk application - the picked perk banks here so its
    *  HP/energy/speed mods never flip mid-life under the server's nose. */
   applyPendingPerk(): void {
-    if (this.h.appliedPerk !== this.h.perk) {
+    if (this.h.appliedPerk !== this.h.perk || this.h.appliedPerk2 !== this.h.perk2) {
       this.h.appliedPerk = this.h.perk;
+      this.h.appliedPerk2 = this.h.perk2;
       this.h.movement.setJumpstart(this.h.mods.jumpstart);
     }
   }

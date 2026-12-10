@@ -218,9 +218,9 @@ function mkProjRec(id: string, stats: NonNullable<ReturnType<typeof getWeaponSta
 /** Launch velocity with the Slugger cap: cap launch speed, excess pays
  *  back as direct bonus. Same formula as the client's spawn - cap drives
  *  BOTH sim ends. */
-function launchVelocity(stats: NonNullable<ReturnType<typeof getWeaponStats>>, dir: Vec3, ownerVel: Vec3, perk: string | null | undefined): { capped: boolean; speedRatio: number; vel: Vec3 } {
+function launchVelocity(stats: NonNullable<ReturnType<typeof getWeaponStats>>, dir: Vec3, ownerVel: Vec3, perk: string | null | undefined, perk2?: string | null): { capped: boolean; speedRatio: number; vel: Vec3 } {
   const inh = stats.inherit ?? 0.5;
-  const cap = perkMods(perk).projSpeedCap;
+  const cap = perkMods(perk, perk2).projSpeedCap;
   const capped = cap > 0 && stats.speed > cap;
   const effSpeed = capped ? cap : stats.speed;
   const speedRatio = stats.speed / effSpeed;
@@ -234,9 +234,9 @@ function launchVelocity(stats: NonNullable<ReturnType<typeof getWeaponStats>>, d
 
 /** Single-chamber perk gate: does this pull fade the owner's previous
  *  shells. */
-function chamberedFizzle(stats: NonNullable<ReturnType<typeof getWeaponStats>>, perk: string | null | undefined): boolean {
+function chamberedFizzle(stats: NonNullable<ReturnType<typeof getWeaponStats>>, perk: string | null | undefined, perk2?: string | null): boolean {
   return stats.speed > 0 && chamberedEligible(stats.fireInterval, stats.burst)
-    && (perkMods(perk).singleChamber > 0 || (stats.singleChamber ?? 0) > 0);
+    && (perkMods(perk, perk2).singleChamber > 0 || (stats.singleChamber ?? 0) > 0);
 }
 
 /** One flight step: stuck shells freeze in place (from = pos, a
@@ -338,7 +338,7 @@ export class RoomProjectiles {
     // Chambered: the new pull fades the owner's previous shells. Lives
     // here (not spawnOne) so a pellet fan doesn't fizzle its own siblings;
     // CombatHandler also calls fizzleOwner for beam/melee/hitscan pulls.
-    if (stats && chamberedFizzle(stats, this.room.players.getPlayer(ownerId)?.perk)) {this.fizzleOwner(ownerId);}
+    if (stats && chamberedFizzle(stats, this.room.players.getPlayer(ownerId)?.perk, this.room.players.getPlayer(ownerId)?.perk2)) {this.fizzleOwner(ownerId);}
     if (burst <= 1 || spread <= 0) {return this.spawnOne(ownerId, weaponType, origin, dir, ownerVel, { shotId, lagS, dmgMult, variant });}
     // One pull = one nonce for every pellet - unclaimed (bot) fans get a
     // minted pull id so the ledger can dedupe connects per trigger pull.
@@ -381,7 +381,7 @@ export class RoomProjectiles {
     // the generic prop until the next real gun shot.
     if (!BELT_THROW_WEAPONS.has(weaponType)) {owner.weapon = weaponType;}
     const id = `sp-${((this.nextId += 1) - 1)}`;
-    const launch = launchVelocity(stats, dir, ownerVel, owner.perk);
+    const launch = launchVelocity(stats, dir, ownerVel, owner.perk, owner.perk2);
     const { capped, speedRatio, vel } = launch;
     const g = stats.gravity ? GRAVITY : 0;
     // The lag fast-forward must move the shell, not just stamp its age:
@@ -804,7 +804,7 @@ export class RoomProjectiles {
     const rampAge = bodyDirect ? proj.p.age : undefined;
     // Chambered fly ramp on direct lines - player hits pay it inside
     // botAttack; creature hits multiply here off the owner's perk.
-    const fly = flyRampMult(mergeChamber(perkMods(this.room.players.getPlayer(proj.ownerId)?.perk), proj.stats), rampAge, proj.stats.fireInterval ?? 0.5, proj.stats.burst) * proj.directBonus;
+    const fly = flyRampMult(mergeChamber(perkMods(this.room.players.getPlayer(proj.ownerId)?.perk, this.room.players.getPlayer(proj.ownerId)?.perk2), proj.stats), rampAge, proj.stats.fireInterval ?? 0.5, proj.stats.burst) * proj.directBonus;
 
     if (directHitId) {
       this.room.messages.botAttack(proj.ownerId, directHitId, proj.weaponType, rampAge, proj.pull);
@@ -940,7 +940,7 @@ export class RoomProjectiles {
    *  uses for its direct lines, minus the blast. */
   piercePay(proj: LiveProj, playerId?: string, ballId?: number, crawlerId?: number): void {
     const rampAge = proj.p.age;
-    const fly = flyRampMult(mergeChamber(perkMods(this.room.players.getPlayer(proj.ownerId)?.perk), proj.stats), rampAge, proj.stats.fireInterval ?? 0.5, proj.stats.burst) * proj.directBonus;
+    const fly = flyRampMult(mergeChamber(perkMods(this.room.players.getPlayer(proj.ownerId)?.perk, this.room.players.getPlayer(proj.ownerId)?.perk2), proj.stats), rampAge, proj.stats.fireInterval ?? 0.5, proj.stats.burst) * proj.directBonus;
     if (playerId) {this.room.messages.botAttack(proj.ownerId, playerId, proj.weaponType, rampAge, proj.pull); return;}
     const dmg = (roomDirectDamage(proj.weaponType, this.room.mods?.instagib === true, rampAge, this.room.mods?.igun === true) || proj.stats.aoeDamage) * fly;
     if (ballId !== undefined) {

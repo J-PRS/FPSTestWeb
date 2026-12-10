@@ -555,3 +555,44 @@ describe('RoomMoveSim', () => {
     expect(b.maxAbs).toBeGreaterThan(20);
   });
 });
+
+describe('sprint energy economy', () => {
+  const energyOf = (m: RoomMoveSim, id: string): number =>
+    (m as unknown as { shadows: Map<string, { energy: number }> }).shadows.get(id)!.energy;
+
+  test('airborne sprint hold drains nothing - the motor buys nothing up there', () => {
+    const m = new RoomMoveSim(flat);
+    m.track('p1', { x: 0, y: 80, z: 0 }, 0); // high drop - airborne for seconds
+    m.setInput('p1', { forward: 1, sprint: true });
+    // let the body leave the ground, then read the tank across the fall
+    for (let i = 0; i < 4; i++) {m.tick(0.05);}
+    expect(m.simState('p1')!.onGround).toBe(false);
+    const before = energyOf(m, 'p1');
+    for (let i = 0; i < 20; i++) {m.tick(0.05);}
+    if (!m.simState('p1')!.onGround) {
+      // still falling: the tank must be untouched (regen may only ADD)
+      expect(energyOf(m, 'p1')).toBeGreaterThanOrEqual(before);
+    }
+  });
+
+  test('grounded sprint hold drains the tank', () => {
+    const m = new RoomMoveSim(flat);
+    m.track('p1', { x: 0, y: 0, z: 0 }, 0);
+    m.setInput('p1', { forward: 1, sprint: true });
+    for (let i = 0; i < 10; i++) {m.tick(0.05);} // settle grounded
+    expect(m.simState('p1')!.onGround).toBe(true);
+    const before = energyOf(m, 'p1');
+    for (let i = 0; i < 20; i++) {m.tick(0.05);}
+    expect(energyOf(m, 'p1')).toBeLessThan(before);
+  });
+
+  test('ski-held sprint hold drains nothing - opposite stances', () => {
+    const m = new RoomMoveSim(flat);
+    m.track('p1', { x: 0, y: 0, z: 0 }, 0);
+    m.setInput('p1', { forward: 1, sprint: true, skiHeld: true });
+    for (let i = 0; i < 10; i++) {m.tick(0.05);}
+    const before = energyOf(m, 'p1');
+    for (let i = 0; i < 20; i++) {m.tick(0.05);}
+    expect(energyOf(m, 'p1')).toBeGreaterThanOrEqual(before);
+  });
+});

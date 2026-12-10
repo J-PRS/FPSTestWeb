@@ -258,7 +258,7 @@ export class GameBot extends RemotePlayer {
 
     this.loadout = lo;
 
-    this.mods = perkMods(lo.perk);
+    this.mods = perkMods(lo.perk, lo.perk2);
     this.movement?.setJumpstart?.(this.mods.jumpstart);
 
     this.perkHealthBonus = this.mods.maxHealth;

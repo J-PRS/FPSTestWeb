@@ -138,7 +138,7 @@ export function handleHeal(h: EnvHost, playerId: string, msg: Extract<ClientMess
     if (!Number.isFinite(msg.amount)) {return 'gone';} // see envDamage guard - NaN heals poison health state
     const now = wallNow();
     if ((h.lastHeal.get(playerId) ?? 0) > now) {return 'cooldown';}
-    const heal = Math.min(25, Math.max(1, Math.round(msg.amount * perkMods(player.perk).healBoost)));
+    const heal = Math.min(25, Math.max(1, Math.round(msg.amount * perkMods(player.perk, player.perk2).healBoost)));
     if (h.deps.teams) {
       if (player.healCredit <= 0) {return 'nocredit';}
       const applied = Math.min(heal, player.healCredit);

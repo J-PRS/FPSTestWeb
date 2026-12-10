@@ -658,7 +658,7 @@ trailStats.teleportJumps += 1;
   }
   const total = performance.now() - t0;
   lastUpdateVfxMs = total;
-  if (total > 20) {
+  if (total > 8) {
     const simMs = performance.now() - tBook;
     vfxSpikeLog({ total: Math.round(total), drivers: Math.round(tDrv - t0), build: Math.round(tBld - tDrv), buildWhat: built, book: Math.round(tBook - tBld), sim: Math.round(simMs), systems: batcher ? batcher.systemToBatchIndex.size : 0, live: _liveParticles, queue: buildQueue.length });
   }

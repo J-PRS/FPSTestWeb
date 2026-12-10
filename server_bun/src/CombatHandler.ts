@@ -145,7 +145,7 @@ export interface CombatDeps {
   crawlerHit?: (playerId: string, id: number, damage: number) => HitVerdict | null;
   /** Repair-beam intent: the server picks the weldable deployable the
    *  ray touches, then `repair` pays it (Room.deployables.repair). */
-  repairTarget?: (playerId: string, muzzle: Vec3, dir: Vec3, range: number) => number | null;
+  repairTarget?: (playerId: string, muzzle: Vec3, dir: Vec3, range: number, onlyId?: number) => number | null;
   repair?: (playerId: string, targetId: number) => ClaimVerdict | void;
   /** Target uplink-transit estimate (ms) - blast lag-comp subtracts the
    *  same lead the tick broadcast shows shooters, so a point-blank-
@@ -251,6 +251,11 @@ export class CombatHandler {
    *  trace - a patient hovering at the snap edge can't flip-flop the
    *  beam every tick. Client mirrors in healbeam.ts. */
   private readonly healLatch = new Map<string, string>();
+  /** Weld latch: the repair beam holds its item at the wider REPAIR_HOLD_*
+   *  pad/cone before falling back to a fresh acquire scan - same contract
+   *  as healLatch, but targets are static items so the key is the wire id.
+   *  Client mirrors in combat/repair.ts. */
+  private readonly repairLatch = new Map<string, number>();
   /** The LG bank/ramp economy - own file (combatCharge.ts); this handler
    *  only supplies the detonation (a real processAOE blast). */
   chargeBank: ChargeBank; // public - aoeClaims banks LG ticks through it
@@ -575,6 +580,7 @@ w.n += 1;
       if (key.startsWith(`${playerId}|`) || key.endsWith(`|${playerId}`)) {this.healTicks.delete(key);}
     }
     this.healLatch.delete(playerId);
+    this.repairLatch.delete(playerId);
     for (const key of this.lastDropNotify.keys()) {
       if (key.startsWith(`${playerId}:`)) {this.lastDropNotify.delete(key);}
     }
@@ -634,7 +640,7 @@ w.n += 1;
    *  shot resolves - except sub-0.35s weapons, which the perk leaves
    *  untouched entirely. True = resolved as a non-spawn intent. */
   private intentFanout(playerId: string, player: PlayerState, msg: ShotMsg, dir: Vec3 | undefined, now: number): boolean {
-    if ((perkMods(player.perk).singleChamber > 0 || (getWeaponStats(msg.weaponType)?.singleChamber ?? 0) > 0) && chamberedEligible(getWeaponStats(msg.weaponType)?.fireInterval, getWeaponStats(msg.weaponType)?.burst)) {this.deps.fizzleProjectiles?.(playerId);}
+    if ((perkMods(player.perk, player.perk2).singleChamber > 0 || (getWeaponStats(msg.weaponType)?.singleChamber ?? 0) > 0) && chamberedEligible(getWeaponStats(msg.weaponType)?.fireInterval, getWeaponStats(msg.weaponType)?.burst)) {this.deps.fizzleProjectiles?.(playerId);}
     if (msg.weaponType === WeaponType.Melee && dir) {
       this.meleeIntent(playerId, player, msg, dir);
       return true;
@@ -908,10 +914,27 @@ w.n += 1;
     if (this.beamFloodGate(playerId, now)) {return true;}
     const mpos = claimOrigin(player, this.uplinkMsOf(playerId, msg), msg.pos);
     const l = dhypot3(dir.x, dir.y, dir.z) || 1;
-    const id = repairTarget(playerId,
-      { x: mpos.x, y: mpos.y, z: mpos.z },
-      { x: dir.x / l, y: dir.y / l, z: dir.z / l }, REPAIR_RANGE);
-    if (id !== null) {this.deps.repair?.(playerId, id);}
+    const origin = { x: mpos.x, y: mpos.y, z: mpos.z };
+    const dN = { x: dir.x / l, y: dir.y / l, z: dir.z / l };
+    // Weld latch hysteresis - the heal beam's contract: keep paying the
+    // latched item while it connects at the wider HOLD pad/cone; only a
+    // wider miss falls through to a fresh acquire scan (which may latch
+    // anything, the same item included). Items are static, so this is
+    // purely an anti-flicker measure for edge-hovering aim.
+    const latchId = this.repairLatch.get(playerId);
+    if (latchId !== undefined) {
+      const held = repairTarget(playerId, origin, dN, REPAIR_RANGE, latchId);
+      if (held === latchId) {
+        this.deps.repair?.(playerId, latchId);
+        return false;
+      }
+      this.repairLatch.delete(playerId);
+    }
+    const id = repairTarget(playerId, origin, dN, REPAIR_RANGE);
+    if (id !== null) {
+      this.repairLatch.set(playerId, id);
+      this.deps.repair?.(playerId, id);
+    }
     return false;
   }
 
@@ -1439,7 +1462,7 @@ win.violations += 1;
     const n = this.chargeBank.step(playerId, c.playerId!);
     const victim = this.playerManager.getPlayer(c.playerId!);
     const scale = c.dmgScale ?? 1;
-    const dmg = lgTickDamage(n) * perkMods(player.perk).directDamage * scale
+    const dmg = lgTickDamage(n) * perkMods(player.perk, player.perk2).directDamage * scale
       * (this.deps.mods?.().igun === true ? IGUN_DIRECT_MULT : 1);
     if (victim && !victim.isDead && !this.friendly(playerId, c.playerId!)) {
       this.chargeBank.bank(victim, this.chargeBank.withheldFor(n) * scale);
@@ -1465,7 +1488,7 @@ win.violations += 1;
   private lancePay(playerId: string, player: PlayerState, c: BeamContact | null): void {
     if (!c) {return;}
     const stats = getWeaponStats(WeaponType.Shocklance);
-    const dmg = stats.directDamage * perkMods(player.perk).directDamage * (c.dmgScale ?? 1);
+    const dmg = stats.directDamage * perkMods(player.perk, player.perk2).directDamage * (c.dmgScale ?? 1);
     if (c.playerId) {
       this.serverHit(playerId, c.playerId, dmg, 'Shocklance', { hb: 'beam.lance', weapon: WeaponType.Shocklance, gd: c.gd });
       return;

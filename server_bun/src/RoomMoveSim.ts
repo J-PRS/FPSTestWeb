@@ -229,15 +229,15 @@ this.structEpoch += 1;
   /** Seats that arrived before the field - attachTerrain resolves async,
    *  so a join mid-load used to drop here and leave the player shadowless
    *  for the whole session: no reconcile, no corrections, no transit. */
-  private pendingTrack = new Map<string, { pos: Vec3Like; yaw: number; perk?: string; team?: string; bot?: boolean; armorClass?: string }>();
+  private pendingTrack = new Map<string, { pos: Vec3Like; yaw: number; perk?: string; perk2?: string; team?: string; bot?: boolean; armorClass?: string }>();
 
   /** Call on join/spawn - seeds the sim at the reported spot. `team`
    *  feeds team-gated colliders (gate shields pass allies). */
-  track(playerId: string, pos: Vec3Like, yaw: number, opts?: { perk?: string; team?: string; bot?: boolean; armorClass?: string }): void {
-    const { perk, team, bot, armorClass } = opts ?? {};
-    this.jev({ kind: 'track', pid: playerId, pos: { x: pos.x, y: pos.y, z: pos.z }, yaw, perk, team, bot, armorClass });
+  track(playerId: string, pos: Vec3Like, yaw: number, opts?: { perk?: string; perk2?: string; team?: string; bot?: boolean; armorClass?: string }): void {
+    const { perk, perk2, team, bot, armorClass } = opts ?? {};
+    this.jev({ kind: 'track', pid: playerId, pos: { x: pos.x, y: pos.y, z: pos.z }, yaw, perk, perk2, team, bot, armorClass });
     if (!this.surface) {
-      this.pendingTrack.set(playerId, { pos: { x: pos.x, y: pos.y, z: pos.z }, yaw, perk, team, bot, armorClass });
+      this.pendingTrack.set(playerId, { pos: { x: pos.x, y: pos.y, z: pos.z }, yaw, perk, perk2, team, bot, armorClass });
       return;
     }
     const state: MoveState = {
@@ -246,7 +246,7 @@ this.structEpoch += 1;
       yaw, pitch: 0, onGround: true,
       team,
     };
-    const mods = perkMods(perk);
+    const mods = perkMods(perk, perk2);
     this.shadows.set(playerId, {
       sim: new MoveSim(bot && this.botSurface ? this.botSurface : this.surface, state),
       bot: bot === true, divergences: 0, lastCorrection: 0, lastImpulseAt: 0,
@@ -335,10 +335,10 @@ this.structEpoch += 1;
 
   /** Perk swap after track() baked the modifiers - role rebalance pins
    *  (capper featherjets) would otherwise stay cosmetic on the shadow. */
-  setPerk(playerId: string, perk?: string): void {
+  setPerk(playerId: string, perk?: string, perk2?: string): void {
     const sh = this.shadows.get(playerId);
     if (!sh) {return;}
-    const mods = perkMods(perk);
+    const mods = perkMods(perk, perk2);
     sh.energyMax = mods.energyMax;
     sh.energy = Math.min(sh.energy, ENERGY.max * sh.energyMax);
     sh.jetDrain = mods.jetDrain;
@@ -539,7 +539,9 @@ this.structEpoch += 1;
     if (sh.skillDrainPerSec > 0) {sh.energy -= sh.skillDrainPerSec * dt;}
     // Sprint channel: input-held (not a status bit), drain-only - mirrors
     // the client's hold economy so a sprinter can't claim free speed.
-    const sprinting = sh.mergeIn.sprint === true && sh.energy > 0;
+    // Keys off the shadow sim's own engagement report, not the raw bit:
+    // airborne/jetting/skiing holds buy nothing, so they cost nothing.
+    const sprinting = sh.mergeIn.sprint === true && sh.energy > 0 && sh.sim.sprintEngaged;
     if (sprinting) {sh.energy -= ENERGY.sprintDrain * dt;}
     if (!jetting && !sh.skillSuppressRegen && !sprinting) {
       sh.energy = Math.min(ENERGY.max * sh.energyMax, sh.energy + ENERGY.jetCharge * sh.jetRegen * sh.energyRegen * dt);

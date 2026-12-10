@@ -206,6 +206,7 @@ export class RemotePlayer {
     this.instanceId = _remotePlayerInstanceCounter;
     this.scene = scene;
     this.playerId = playerId;
+    this.anim = new RemoteAnim(this);
     this.position = new THREE.Vector3(startPos.x, startPos.y, startPos.z);
     this.previousPosition = this.position.clone();
     this.rotation = { yaw: 0, pitch: 0, roll: 0 };
@@ -281,7 +282,7 @@ export class RemotePlayer {
    *  at a lower cadence instead of paying a full mixer step every frame. */
   // Animation drive (locomotion pick, air trail, shoot/hit oneshots, mixer
   // LOD) lives in remoteAnim.ts; its internal timers moved with it.
-  private readonly anim = new RemoteAnim(this);
+  private readonly anim: RemoteAnim;
 
 
   // Death physics (ragdoll-like rigidbody) run every frame at the real dt so

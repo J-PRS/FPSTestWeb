@@ -12,7 +12,7 @@ import type { Room } from './Room.ts';
 import { logger } from './logger.ts';
 import { weaponStats } from './weaponStats.ts';
 import { aoeDamage } from '../../shared/combat.ts';
-import { REPAIR_RANGE, REPAIR_HEAL_PER_TICK, REPAIR_MIN_TICK_S, REPAIR_ARMOR_MULT, WeaponType } from '../../shared/weapons.ts';
+import { REPAIR_RANGE, REPAIR_HEAL_PER_TICK, REPAIR_MIN_TICK_S, REPAIR_ARMOR_MULT, REPAIR_PAD, REPAIR_CONE_SIN, REPAIR_HOLD_PAD, REPAIR_HOLD_CONE_SIN, WeaponType } from '../../shared/weapons.ts';
 import { tickCg, tickDrone, tickHopper, tickJammer, tickLoiter, tickMine, tickMortar, tickMotion, tickPad, tickSensor, tickSentry, tickSpider, tickStation, tickTurret, tickWatersphere, losClear } from './deployTicks.ts';
 
 import { DEPLOY_KINDS, DEPLOY_MAX, DEPLOY_HP, type DeployKind } from '../../shared/deployables.ts';
@@ -472,31 +472,37 @@ export class RoomDeployables {
    *  (r=1.1, body-center +0.7), nearest entry wins. Lets the
    *  shotFired intent replace the per-tick repair claim: the server
    *  names the target too. */
-  repairTarget(playerId: string, muzzle: Vec3, dir: Vec3, range: number): number | null {
+  repairTarget(playerId: string, muzzle: Vec3, dir: Vec3, range: number, onlyId?: number): number | null {
     const p = this.room.players.getPlayer(playerId);
     if (!p || p.isDead) {return null;}
-    // Weld assist: the beam bends ~5° toward the weldable nearest the
+    // Weld assist: the beam bends toward the weldable nearest the
     // crosshair - a thin antenna on a sensor at 40m is a pixel-wide
-    // target under a flat 1.1m capsule. Direct capsule hits still win;
-    // cone candidates pick the smallest angular offset.
-    const CONE_SIN = 0.0872; // sin(5°) - ang off-axis the beam bends
+    // target under a flat capsule. Direct capsule hits still win;
+    // cone candidates pick the smallest angular offset. Pad/cone are
+    // the shared REPAIR_* constants (client reads the same); a latched
+    // item (onlyId) re-tests at the wider HOLD pair - the hysteresis
+    // half of the weld latch, mirroring the heal beam's SNAP/DETACH.
+    const latched = onlyId !== undefined;
+    const pad = latched ? REPAIR_HOLD_PAD : REPAIR_PAD;
+    const coneSin = latched ? REPAIR_HOLD_CONE_SIN : REPAIR_CONE_SIN;
     let bestDirect: number | null = null;
     let bestDirectT = range;
     let bestCone: number | null = null;
     let bestConeAng = Infinity;
     for (const d of this.items.values()) {
+      if (latched && d.id !== onlyId) {continue;}
       const cx = d.pos.x - muzzle.x, cy = d.pos.y + 0.7 - muzzle.y, cz = d.pos.z - muzzle.z;
       const proj = cx * dir.x + cy * dir.y + cz * dir.z;
       if (proj < 0 || proj > range) {continue;}
       const perp2 = (cx * cx + cy * cy + cz * cz) - proj * proj;
       if (!this.weldable(p, d, playerId)) {continue;}
-      if (perp2 < 1.1 * 1.1) {
-        const entry = Math.max(proj - (1.1 * 1.1 - perp2) ** 0.5, 0);
+      if (perp2 < pad * pad) {
+        const entry = Math.max(proj - (pad * pad - perp2) ** 0.5, 0);
         if (entry < bestDirectT) { bestDirectT = entry; bestDirect = d.id; }
         continue;
       }
       const ang = perp2 / (proj * proj); // sin²θ - cone test needs no sqrt
-      if (ang < bestConeAng && ang < CONE_SIN * CONE_SIN) { bestConeAng = ang; bestCone = d.id; }
+      if (ang < bestConeAng && ang < coneSin * coneSin) { bestConeAng = ang; bestCone = d.id; }
     }
     return bestDirect ?? bestCone;
   }

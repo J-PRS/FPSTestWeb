@@ -125,6 +125,7 @@ export interface PlayerState {
    *  first shot; reset on respawn like the status bits it feeds. */
   lastFireSim: SimMs;
   perk: string;      // join-declared passive (shared/perks.ts) - 'none' default
+  perk2?: string;    // second perk slot - absent/'none' for one-perk loadouts
   armorClass: string; // join-declared armor tier (shared/botClasses.ts) - 'medium' default
   /** Current weapon the server knows - set at loadout assignment (bots)
    *  and every authoritative shell spawn. Rides the roster so remotes
@@ -143,8 +144,10 @@ export interface PlayerState {
   /** Mid-match classUpdate pick - applied on the next respawn, never
    *  mid-life (an instant tier swap would be a free heal). */
   pendingClass?: ArmorClass;
-  /** Mid-match perkUpdate pick - same respawn-bank rule as pendingClass. */
+  /** Mid-match perkUpdate pick - same respawn-bank rule as pendingClass.
+   *  The pair banks together: pendingPerk2 is the slot-2 half. */
   pendingPerk?: string;
+  pendingPerk2?: string;
   maxHealth: number; // derived from perk+class at join; heal/spawn caps use this
   // Lag-comp rewind buffer: accepted position reports stamped at server
   // receive time. Hit validation rewinds the target to the shooter's view

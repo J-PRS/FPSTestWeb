@@ -15,7 +15,10 @@ export type LoadoutSlot = 'near' | 'mid' | 'far' | 'belt' | 'side';
 const SLOTS: readonly LoadoutSlot[] = ['near', 'mid', 'far', 'belt', 'side'];
 
 export interface BotLoadout {
-  perk: PerkId; near: WeaponType; mid: WeaponType; far: WeaponType;
+  perk: PerkId;
+  /** Second perk slot - absent/'none' = one-perk kit (all current rows). */
+  perk2?: PerkId;
+  near: WeaponType; mid: WeaponType; far: WeaponType;
   belt: WeaponType; side: WeaponType;
   /** Per-slot alternates for this kit (rollLoadout draws from base+alts).
    *  Lives on the row - a separate index-parallel array silently

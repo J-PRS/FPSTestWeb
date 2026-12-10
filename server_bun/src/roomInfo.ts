@@ -234,7 +234,7 @@ function infoWire(room: Room): Partial<RoomInfo> {
     },
     moveTrack: (pid, pos, yaw): void => {
       const p = room.players.getPlayer(pid);
-      room.moveSim.track(pid, pos, yaw, { perk: p?.perk, team: p?.team, bot: p?.isBot, armorClass: p?.armorClass });
+      room.moveSim.track(pid, pos, yaw, { perk: p?.perk, perk2: p?.perk2, team: p?.team, bot: p?.isBot, armorClass: p?.armorClass });
       // Re-seats (room hop) have stale position frames in flight  -  arm
       // the same grace resync() uses so they can't seed the fresh
       // shadow at the old seat and flag the real spawn landing a cheat.

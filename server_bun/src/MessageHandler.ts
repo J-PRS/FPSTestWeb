@@ -272,11 +272,12 @@ function combatDeps(roomInfo: RoomInfo | undefined): CombatDeps {
 
 /** Mod flags for the join echo: absent reads as undefined, not false -
  *  a vanilla room's echo carries no mod keys at all. */
-function modFlags(mods: { instagib?: boolean; gungame?: boolean; igun?: boolean } | undefined): { instagib?: boolean; gungame?: boolean; igun?: boolean } {
+function modFlags(mods: { instagib?: boolean; gungame?: boolean; igun?: boolean; perkSlots?: number } | undefined): { instagib?: boolean; gungame?: boolean; igun?: boolean; perkSlots?: number } {
   return {
     instagib: mods?.instagib || undefined,
     gungame: mods?.gungame || undefined,
     igun: mods?.igun || undefined,
+    perkSlots: mods?.perkSlots,
   };
 }
 

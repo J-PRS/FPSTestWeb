@@ -27,6 +27,8 @@ const ALL_CLIENT_TYPES = [
 const FIELD_SENTINEL: Record<string, unknown> = {
   armorClass: 'medium',
   perk: 'armored',
+  perk2: 'airtank',
+  perkSlots: 1,
   kind: 'turret',
   input: { forward: 0, right: 0, jump: 0, ski: 0, jet: 0 },
   room: 'felt-canary-room',

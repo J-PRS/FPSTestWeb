@@ -57,7 +57,7 @@ export class EmberWake {
     this.mat = new THREE.PointsMaterial({
       size: 0.15, sizeAttenuation: true,
       map: getGlowTexture(32),
-      transparent: true, depthWrite: false, depthTest: false, // measurement instrument: the proxy grows INSIDE the ball body early - occluded embers would hide the very growth the shell exists to show
+      transparent: true, depthWrite: false, // depth-tested since the halo is mesh-sized - the x-ray read was only justified while the proxy grew INSIDE the body, and seeing dots through terrain is a lie
       blending: THREE.AdditiveBlending,
       vertexColors: true,
     });

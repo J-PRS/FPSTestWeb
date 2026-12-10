@@ -185,7 +185,7 @@ export class AoeClaims {
   // uses, so a held beam on one player decays identically either side.
   private beamTickHit(playerId: string, player: PlayerState, msg: Extract<ClientMessage, { type: 'aoeShot' }>, stats: WeaponStats, victim: PlayerState | null | undefined, n: number): void {
     if (!victim || victim.isDead) {return;}
-    const dmg = lgTickDamage(n) * perkMods(player.perk).directDamage * this.h.ddMult(player);
+    const dmg = lgTickDamage(n) * perkMods(player.perk, player.perk2).directDamage * this.h.ddMult(player);
     this.h.hb('aoe.beam.hit');
     this.h.blast.splashOne({
       shooterId: playerId, ping: player.ping, bot: Boolean(player.isBot), pos: msg.position,

@@ -139,6 +139,51 @@ function getMeshGeo(meshType: string, bodyRadius: number): THREE.BufferGeometry 
       // Thrown grenade - faceted icosphere reads as a ball at any angle,
       // unlike the oriented tube meant for rocket shells
       geo = new THREE.IcosahedronGeometry(bodyRadius, 1);
+    } else if (meshType === 'rock') {
+      // A chunk of stone, not a ball: icosphere with every vertex shoved
+      // along its own normal by a deterministic hash (same geometry every
+      // time - the cache key is the seed). Non-indexed + flat facet
+      // normals read as fractured granite at 0.3m; a smooth sphere reads
+      // as a featureless blob. Facet-to-facet value noise in the vertex
+      // colors is the rock's speckle - no texture fetch needed.
+      const base = new THREE.IcosahedronGeometry(bodyRadius, 1).toNonIndexed();
+      const posA = base.getAttribute('position');
+      const hash = (x: number, y: number, z: number): number => {
+        const s = Math.sin(x * 12.9898 + y * 78.233 + z * 37.719) * 43_758.547;
+        return s - Math.floor(s);
+      };
+      const colors = new Float32Array(posA.count * 3);
+      const disp = new Float32Array(posA.count);
+      const n = new THREE.Vector3();
+      for (let i = 0; i < posA.count; i += 1) {
+        n.set(posA.getX(i), posA.getY(i), posA.getZ(i));
+        const len = n.length() || 1;
+        n.divideScalar(len);
+        const d = (hash(n.x, n.y, n.z) - 0.5) * 0.55;
+        disp[i] = d;
+        const r = len * (1 + d);
+        posA.setXYZ(i, n.x * r, n.y * r, n.z * r);
+      }
+      // Depth-cued shading, not random speckle: the displacement IS the
+      // surface relief, so pushed-in dimples shade as crevices and pushed-
+      // out knuckles catch light - the same depth cue the vertex-AO bake
+      // gives dense weapon assemblies, derived free from the displacement
+      // itself. Per FACE (3 consecutive verts share the facet) so the
+      // shade bands along fracture planes; a small jitter keeps mineral
+      // grain under the relief signal.
+      for (let f = 0; f < posA.count / 3; f += 1) {
+        const dAvg = (disp[f * 3] + disp[f * 3 + 1] + disp[f * 3 + 2]) / 3;
+        const relief = dAvg / 0.275; // -1..1 across the displacement range
+        const jitter = (hash(f * 0.37, 1.7, 4.1) - 0.5) * 0.14;
+        const v = Math.min(1.2, Math.max(0.45, 0.82 + relief * 0.34 + jitter));
+        for (let k = 0; k < 3; k += 1) {
+          const i = f * 3 + k;
+          colors[i * 3] = v; colors[i * 3 + 1] = v * 0.97; colors[i * 3 + 2] = v * 0.92;
+        }
+      }
+      base.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+      base.computeVertexNormals(); // non-indexed => per-face flat normals
+      geo = base;
     } else if (meshType === 'javelin') {
       // Thrown spear, ~2.8m, tip apex AT the origin (body trailing -Z) -
       // pos is the head, so trail/ribbon emission lines up with the

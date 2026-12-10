@@ -9,7 +9,7 @@ import {
   GRENADE_CONFIG, BELT_DISC_CONFIG, BELT_DISC_PUSH_CONFIG, BELT_STICKY_CONFIG,
   CLUSTER_CONFIG, JAVELIN_CONFIG, IMPACT_CONFIG, REMOTE_RAILGUN_CONFIG,
   ARMORNADE_CONFIG, PROXY_CONFIG, SATCHEL_CONFIG, HEALNADE_CONFIG,
-  CONC_CONFIG, HOOK_CONFIG, EMP_CONFIG,
+  CONC_CONFIG, HOOK_CONFIG, EMP_CONFIG, STONE_CONFIG,
 } from '../../projectiles/index.js';
 import type { WeaponDef } from '../../weapons.js';
 import { BELT_THROW_TIME, type BeltItem } from '../../entities/Player.js';
@@ -327,6 +327,7 @@ const BELT_THROWS: Record<BeltItem, ProjectileConfig> = {
   heal: HEALNADE_CONFIG,
   hook: HOOK_CONFIG,
   emp: EMP_CONFIG,
+  stone: STONE_CONFIG,
 };
 
 function onBelt(deps: CombatDeps, _e: FireArgs, item: BeltItem): void {

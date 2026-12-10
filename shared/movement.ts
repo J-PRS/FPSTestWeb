@@ -355,7 +355,14 @@ export class MoveSim {
     s.vel.z += uz * this.jumpstart;
   }
 
+  /** Sprint motor engagement on the last step - the energy economies
+   *  (client hold drain, server shadow mirror) key off this instead of
+   *  the raw input bit: a held key airborne/jetting/skiing buys nothing,
+   *  so it must cost nothing. Transient, never on the wire. */
+  sprintEngaged = false;
+
   private step(dt: number): void {
+    this.sprintEngaged = false;
     // Auto-hop: jump key acts as hold-to-jump.
     if (MOVEMENT_CONFIG.autoHop) {this.wishJump = this.input.jumpHeld;}
     else if (this.input.jumpPressed) {this.wishJump = true;}
@@ -698,6 +705,9 @@ export class MoveSim {
     // barrels straight until the keys or the terrain say otherwise.
     const sprinting = this.input.sprint === true && !this.input.skiHeld;
     if (sprinting && this.bandDist <= 0.1) {
+      // Engagement counts even with the wish keys up: coasting with
+      // traction suspended IS the service the tank pays for.
+      this.sprintEngaged = true;
       this.applySprintMotor(dir, dirLen, dt);
     } else if ((!this.input.skiHeld || skiPushOff) && this.bandDist <= 0.1) {
       // Idle feet must hold against gravity's tangential drip: collide

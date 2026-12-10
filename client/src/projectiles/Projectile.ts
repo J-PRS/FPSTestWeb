@@ -17,7 +17,7 @@ import { QuarksTrail } from '../effects/vfx.js';
 import { urlParams } from '../core/params.js';
 import { ShellJerkProbe, shellObs } from './shellObs.js';
 import { TrailDriver } from '../effects/vfxRuntime.js';
-import { buildProjectileMeshes, updateProjectileMesh, releaseProjectileInstance, syncProjectileInstance } from '../effects/projectileVisuals.js';
+import { buildProjectileMeshes, updateProjectileMesh, releaseProjectileInstance, syncProjectileInstance, rampInScale } from '../effects/projectileVisuals.js';
 import { tickRemote } from './projRemote.js';
 import type { ColliderIndex } from '../../../shared/solidWorld.js';
 import type { StructureCollider } from '../../../shared/ballSim.js';
@@ -990,14 +990,15 @@ export class Projectile {
         shadows.set(this, Projectile._renderPos, r * 1.6, 0.4);
       }
     }
-    // Ember collider shell tracks hitRadius exactly - including the
-    // death-fade shrink, so the read never lies about the live envelope.
+    // Ember shell rides the mesh's own visual radius - body x meshScale x
+    // the spawn ramp-in - so the halo is exactly the ball you see, no
+    // bigger (sprite centers sit ON the surface). The hitRadius envelope
+    // used to floor this; the wake test is off (hitMax 0), and a static
+    // halo lying about its size was worse than an honest outline.
     if (this.embers) {
       const fadeK = this.deadAge >= 0 ? Math.max(1 - this.deadAge / DEATH_FADE_S, 0) : 1;
-      // Floored at the ball mesh: a halo smaller than the shell it surrounds
-      // hides inside the mesh and the grow-read never starts - the envelope
-      // visual IS the weapon skill, so it never shrinks below the body.
-      this.embers.update(this.lastDt, Projectile._renderPos, Math.max(this.config.bodyRadius, this.hitRadius), fadeK);
+      const meshR = this.config.bodyRadius * (this.config.meshScale ?? 1) * rampInScale(this.config, this.age);
+      this.embers.update(this.lastDt, Projectile._renderPos, meshR, fadeK);
     }
     // F1 is a runtime toggle - create lazily (shells predating the key
     // still show), hide when it's off, spawn nothing in normal play.

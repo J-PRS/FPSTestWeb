@@ -55,7 +55,7 @@ export class BotSelfBlast {
     // a shot at a flag carrier buys cap denial, not a duel).
     const urgent = [...(this.room.flags?.flags.values() ?? [])].some((f): boolean => f.carrier === targetId);
     const budget = this.ar.selfDamageBudget.get(p.id) ?? 100;
-    const perk = perkMods(me?.perk);
+    const perk = perkMods(me?.perk, me?.perk2);
     if (selfSplash > 0 && !urgent && this.splashHpVeto(p, target, { statsW2, scaledSplash: selfSplash * perk.selfDamage, hp: me?.health ?? 100, budget, imperfect })) {
       return true;
     }
@@ -88,7 +88,7 @@ export class BotSelfBlast {
     const me = this.room.players.getAllPlayers().get(p.id);
     const selfSplash = aoeDamageAt(Math.max(0.5, dist), wt);
     if (selfSplash <= 0) {return false;}
-    const scaled = selfSplash * perkMods(me?.perk).selfDamage;
+    const scaled = selfSplash * perkMods(me?.perk, me?.perk2).selfDamage;
     if ((me?.health ?? 100) <= scaled * 1.5 + 5) {return true;} // can't survive 1.5 hits
     const budget = this.ar.selfDamageBudget.get(p.id) ?? 100;
     if (budget < scaled) {return true;} // budget exhausted

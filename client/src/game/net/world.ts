@@ -238,6 +238,8 @@ function applyRoomInfo(ctx: NetCtx, playerCount: number, roomInfo?: Parameters<N
   // The modifier owns the kit while it lasts - apply/release are
   // idempotent so every gameState (reconnects, resyncs) re-asserts it.
   const {armory} = deps.lazyPlayer();
+  deps.world.perkSlots = roomInfo.perkSlots ?? 2;
+  armory.perkSlots = deps.world.perkSlots;
   if (deps.world.instagib) {armory.applyInstagib();} else {armory.releaseInstagib();}
   if (deps.world.gungame) {armory.applyGunGame(deps.world.igun === true);} else {armory.releaseGunGame();}
   if (roomInfo.mapName) {deps.world.mapName = roomInfo.mapName;}
@@ -250,8 +252,8 @@ function applyRoomInfo(ctx: NetCtx, playerCount: number, roomInfo?: Parameters<N
   if (roomInfo.room !== undefined || roomInfo.mode !== undefined) {
     deps.lazyDemoManager?.()?.setContext({
       // Object.assign merges undefined over good values - strip the gaps.
-      ...(roomInfo.room !== undefined ? { room: roomInfo.room } : {}),
-      ...(roomInfo.mode !== undefined ? { mode: roomInfo.mode } : {}),
+      ...(roomInfo.room === undefined ? {} : { room: roomInfo.room }),
+      ...(roomInfo.mode === undefined ? {} : { mode: roomInfo.mode }),
       playerName: networkManager.getLocalPlayerId(),
     });
   }

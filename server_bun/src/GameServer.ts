@@ -27,8 +27,8 @@ import type { UdpLane } from './UdpLane.ts';
 import { roomModsOf, type ClientMessage, type RoomMods } from '../../shared/protocol.ts';
 
 interface RestoreSeat {
-  id: string; name?: string; team?: TeamId; perk?: string; armorClass?: string;
-  pendingClass?: string; pendingPerk?: string;
+  id: string; name?: string; team?: TeamId; perk?: string; perk2?: string; armorClass?: string;
+  pendingClass?: string; pendingPerk?: string; pendingPerk2?: string;
   pos: { x: number; y: number; z: number }; vel: { x: number; y: number; z: number };
   yaw?: number; pitch?: number; health?: number; isDead?: boolean; token: string;
 }
@@ -800,8 +800,8 @@ export class GameServer {
         const token = room.sessionTokens.get(id);
         if (!token) {continue;} // pre-seat or bot - nothing to reclaim with
         players.push({
-          id, name: p.name, team: p.team, perk: p.perk, armorClass: p.armorClass,
-          pendingClass: p.pendingClass, pendingPerk: p.pendingPerk,
+          id, name: p.name, team: p.team, perk: p.perk, perk2: p.perk2, armorClass: p.armorClass,
+          pendingClass: p.pendingClass, pendingPerk: p.pendingPerk, pendingPerk2: p.pendingPerk2,
           pos: Object.assign({}, p.position), vel: Object.assign({}, p.velocity),
           yaw: p.rotation.yaw, pitch: p.rotation.pitch,
           health: p.health, isDead: p.isDead, token,
@@ -811,7 +811,7 @@ export class GameServer {
         rooms.push({ name: room.name, mode: room.mode, map: room.mapSrc, bots: room.spec.bots,
           unlisted: room.mods.unlisted || undefined, noCreatures: room.mods.noCreatures || undefined,
           noBalls: room.mods.noBalls || undefined, instagib: room.mods.instagib || undefined,
-          gungame: room.mods.gungame || undefined, igun: room.mods.igun || undefined, players });
+          gungame: room.mods.gungame || undefined, igun: room.mods.igun || undefined, perkSlots: room.mods.perkSlots, players });
       }
     }
     return { v: 1, rooms };
@@ -853,7 +853,7 @@ export class GameServer {
     let armor = ps.armorClass ?? 'medium';
     if (room.mods.instagib === true) {armor = 'light';}
     else if (room.mods.igun === true) {armor = 'medium';}
-    const p = room.players.addPlayer(ps.id, ps.team, ps.perk ?? 'none', armor);
+    const p = room.players.addPlayer(ps.id, ps.team, ps.perk ?? 'none', armor, false, ps.perk2 ?? 'none');
     p.position = Object.assign({}, ps.pos);
     p.velocity = Object.assign({}, ps.vel);
     p.rotation.yaw = ps.yaw ?? 0;
@@ -867,6 +867,7 @@ export class GameServer {
     // classUpdate/perkUpdate the player was owed at next life.
     p.pendingClass = room.mods.instagib !== true && room.mods.igun !== true && (ps.pendingClass === 'light' || ps.pendingClass === 'medium' || ps.pendingClass === 'heavy') ? ps.pendingClass : undefined;
     p.pendingPerk = ps.pendingPerk;
+    p.pendingPerk2 = ps.pendingPerk2;
     // A mid-fight seat, not a fresh spawn - no protection bubble.
     p.protectedUntil = simMs(0);
     room.sessionTokens.set(ps.id, ps.token);

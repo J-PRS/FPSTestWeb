@@ -297,4 +297,26 @@ export const WEAPONS_B: Record<number, WeaponStats> = {
     beltThrow: true,
     fireInterval: 1,
   },
+  [WeaponType.Stone]: {
+    // A literal rock, hand-thrown: the belt's pure skillshot. No explosive
+    // payload at all - the 80 is the direct line only, so whiffing the body
+    // pays nothing. Crumbles into shards on ANY contact (terrain, walls,
+    // bodies - no arm window, no bounce), same presentation contract as
+    // the Bombard.
+    sfxKey: WeaponType.Grenade, // the toss whoosh is one family for every belt throw
+    fireInterval: 1,
+    directDamage: 80,
+    aoeDamage: 0,
+    aoeRadius: 0,
+    knockbackForce: 10, // rock thump - a stagger, not a launch
+    forceMode: 'push',
+    speed: 60,
+    gravity: true,
+    bodyRadius: 0.5, // a head-sized rock - the mesh IS the collider, no visual inflation
+    hitMin: 0,
+    hitMax: 0.25, // belt rule: the throw is a physical shell, not a wake
+    hitGrow: 2,
+    maxLifetime: 6,
+    beltThrow: true,
+  },
 };

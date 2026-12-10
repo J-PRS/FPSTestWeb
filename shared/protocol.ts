@@ -39,6 +39,9 @@ export interface RoomMods {
   instagib?: boolean;
   gungame?: boolean;
   igun?: boolean;
+  /** Perk slots per player (0/1/2, absent = 2) - creation-time custom
+   *  game knob; wire validation clamps picks beyond the cap. */
+  perkSlots?: number;
 }
 
 /** Collect the flat wire fields into the mods object the room layer
@@ -53,6 +56,7 @@ export function roomModsOf(m: RoomMods | undefined | null): RoomMods {
   if (m.instagib) {out.instagib = true;}
   if (m.gungame || m.igun) {out.gungame = true;}
   if (m.igun) {out.igun = true;}
+  if (typeof m.perkSlots === 'number' && m.perkSlots >= 0 && m.perkSlots < 2) {out.perkSlots = m.perkSlots | 0;}
   return out;
 }
 
@@ -72,7 +76,7 @@ export interface IntelContact {
 export type ClientMessage =
   // room: optional match room - server validates [\w-]{1,32}, absent =
   // 'default'. mode: only honored when the join creates the room.
-  | { type: 'join'; playerId: string; token?: string; room?: string; mode?: string; perk?: string; armorClass?: string;
+  | { type: 'join'; playerId: string; token?: string; room?: string; mode?: string; perk?: string; perk2?: string; armorClass?: string;
       /** Equipped Q-slot skill - the server shadows its cooldown; a claim
        *  naming a different skill is refused. */
       skill?: string;
@@ -232,7 +236,7 @@ export type ClientMessage =
   | { type: 'classUpdate'; armorClass: string }
   // Same rule for the passive pick - banked at respawn so mods (HP,
   // energy, speed) never flip mid-life under the server's nose.
-  | { type: 'perkUpdate'; perk: string }
+  | { type: 'perkUpdate'; perk: string; perk2?: string }
   // Held-weapon edge: the server's roster `weapon` is otherwise only
   // learned from fire intents, so a remote draws the stock prop until
   // the first shot. Cosmetic - no outcome adjudication reads it.
@@ -241,7 +245,7 @@ export type ClientMessage =
   // session in the target room and answers with a fresh gameState, which
   // the client's existing reconnect path rebuilds from. Same creation
   // hints as join; room absent = 'default'.
-  | { type: 'switchRoom'; room?: string; mode?: string; map?: string; bots?: number; unlisted?: boolean; noCreatures?: boolean; noBalls?: boolean; instagib?: boolean; gungame?: boolean; igun?: boolean };
+  | { type: 'switchRoom'; room?: string; mode?: string; map?: string; bots?: number; unlisted?: boolean; noCreatures?: boolean; noBalls?: boolean; instagib?: boolean; gungame?: boolean; igun?: boolean; perkSlots?: number };
 
 export interface TickUpdatePlayer {
   playerId: string;
@@ -266,7 +270,7 @@ export interface TickUpdatePlayer {
 export type ServerMessage =
   // room/mode: which match this state belongs to - set by the room's first
   // joiner, inherited by everyone after (join claims can't redefine it).
-  | { type: 'gameState'; players: GameStatePlayer[]; localPlayerState?: LocalPlayerState; sessionToken?: string; protocolVersion?: number; room?: string; mode?: string; instagib?: boolean; gungame?: boolean; igun?: boolean; mapName?: string; team?: TeamId; scores?: { alpha: number; bravo: number }; ffaScores?: Record<string, number>; map?: { mode?: string; bases?: { alpha?: Vec3; bravo?: Vec3 }; structures?: StructureSpec[]; arena?: { x: number; z: number; radius: number }; killY?: number; ambient?: Record<string, number>; terrain?: string; heightScale?: number; tileSize?: number; fog?: { color: [number, number, number]; distance?: number; visible?: number; horizon?: [number, number, number] }; water?: WaterSpec; spawns?: SpawnPoint[]; teamSpawns?: { alpha?: SpawnPoint[]; bravo?: SpawnPoint[] } }; flags?: { team: TeamId; pos: Vec3; home?: Vec3; state: 'home' | 'carried' | 'dropped'; carrier: string | null }[]; pickups?: { id: number; pos: Vec3; kind?: PickupKind; val?: number; vel?: Vec3 }[]; deployables?: { id: number; owner: string; kind: DeployKind; pos: Vec3; hp?: number; armor?: number; team?: string }[]; matchEndsAt?: number; respawnMs?: number; wireIds?: Record<number, string>; udp?: { token: string; port: number }; serverVersion?: string; serverBuild?: string | null; bootId?: number }
+  | { type: 'gameState'; players: GameStatePlayer[]; localPlayerState?: LocalPlayerState; sessionToken?: string; protocolVersion?: number; room?: string; mode?: string; instagib?: boolean; gungame?: boolean; igun?: boolean; perkSlots?: number; mapName?: string; team?: TeamId; scores?: { alpha: number; bravo: number }; ffaScores?: Record<string, number>; map?: { mode?: string; bases?: { alpha?: Vec3; bravo?: Vec3 }; structures?: StructureSpec[]; arena?: { x: number; z: number; radius: number }; killY?: number; ambient?: Record<string, number>; terrain?: string; heightScale?: number; tileSize?: number; fog?: { color: [number, number, number]; distance?: number; visible?: number; horizon?: [number, number, number] }; water?: WaterSpec; spawns?: SpawnPoint[]; teamSpawns?: { alpha?: SpawnPoint[]; bravo?: SpawnPoint[] } }; flags?: { team: TeamId; pos: Vec3; home?: Vec3; state: 'home' | 'carried' | 'dropped'; carrier: string | null }[]; pickups?: { id: number; pos: Vec3; kind?: PickupKind; val?: number; vel?: Vec3 }[]; deployables?: { id: number; owner: string; kind: DeployKind; pos: Vec3; hp?: number; armor?: number; team?: string }[]; matchEndsAt?: number; respawnMs?: number; wireIds?: Record<number, string>; udp?: { token: string; port: number }; serverVersion?: string; serverBuild?: string | null; bootId?: number }
   | { type: 'playerJoined'; playerId: string; internalId: string; position: Vec3; rotation: Rotation; team?: TeamId; transport?: string; armorClass?: string;
       /** Chosen display name (cosmetic - ids are still the identity). */
       name?: string;

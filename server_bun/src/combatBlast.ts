@@ -185,7 +185,7 @@ export class BlastRunner {
     const pull = stats.forceMode === 'pull';
     // Perk modifies the blast envelope, not the damage numbers - a
     // Sharpshooter's rocket lands tighter, not weaker.
-    const radius = stats.aoeRadius * perkMods(player.perk).aoeRadius;
+    const radius = stats.aoeRadius * perkMods(player.perk, player.perk2).aoeRadius;
     // igun: splash pays table aoeDamage x5 - ordnance splash stays a
     // kill threat (Bombard's 140 -> 700), rapid-gun pops stay chip.
     const igun = this.igunOn();
@@ -401,7 +401,7 @@ export class BlastRunner {
     const protectedTarget = targetId !== ctx.shooterId && simNow() < target.protectedUntil && !this.h.friendly(ctx.shooterId, targetId);
 
     const impulseMag = Math.min(
-      aoeImpulseT1At(ctx.impulse, ctx.pos, tpos, ctx.radius, target.armorClass) * KNOCKBACK_SCALE * perkMods(target.perk).knockbackTaken,
+      aoeImpulseT1At(ctx.impulse, ctx.pos, tpos, ctx.radius, target.armorClass) * KNOCKBACK_SCALE * perkMods(target.perk, target.perk2).knockbackTaken,
       BLAST_IMPULSE_MAX);
     // impulseOnly: the direct-hit victim - damage was paid through the
     // hit claim, but the blast displacement is still owed (wire notify +
@@ -563,7 +563,7 @@ export class BlastRunner {
     // Perk mods reach this path too - lightfoot's selfDamage:0.5 was
     // client-only, so bots drawing the perk paid full blood for every
     // propel while the roster pin (capper=lightfoot) did nothing.
-    const selfDmg = Math.min(damage + SELF_SPLASH_MAX * (1 - dist / ctx.radius), SELF_SPLASH_MAX) * near * perkMods(target.perk).selfDamage;
+    const selfDmg = Math.min(damage + SELF_SPLASH_MAX * (1 - dist / ctx.radius), SELF_SPLASH_MAX) * near * perkMods(target.perk, target.perk2).selfDamage;
     if (selfDmg > 0) {
       const result = this.h.playerManager.applyDamage(targetId, selfDmg);
       this.h.applyHit(ctx.shooterId, targetId, selfDmg, result, { label: `Player ${ctx.label} self-blast`, extra: { dist: Number(dist.toFixed(2)), pos: ctx.pos }, weapon: ctx.weapon, shotId: ctx.shotId, air: ctx.air });
@@ -629,7 +629,7 @@ export class BlastRunner {
       const off = { x: owner.position.x - anchor.x, y: owner.position.y - anchor.y, z: owner.position.z - anchor.z };
       const d = dhypot3(off.x, off.y, off.z) || 1;
       this.shove(ownerId, owner, off,
-        stats.knockbackForce * perkMods(owner.perk).knockbackTaken,
+        stats.knockbackForce * perkMods(owner.perk, owner.perk2).knockbackTaken,
         { pos: anchor, pull: true, aim: { x: -off.x / d, y: -off.y / d, z: -off.z / d } });
       return;
     }
@@ -643,7 +643,7 @@ export class BlastRunner {
     const off = { x: victim.position.x - owner.position.x, y: victim.position.y - owner.position.y, z: victim.position.z - owner.position.z };
     const d = dhypot3(off.x, off.y, off.z) || 1;
     this.shove(victimId, victim, off,
-      stats.knockbackForce * perkMods(victim.perk).knockbackTaken,
+      stats.knockbackForce * perkMods(victim.perk, victim.perk2).knockbackTaken,
       { pos: owner.position, pull: true, aim: { x: -off.x / d, y: -off.y / d, z: -off.z / d } });
     this.h.hb('hook.yank');
   }
@@ -707,7 +707,7 @@ export class BlastRunner {
       const protectedTarget = targetId !== ownerId && simNow() < target.protectedUntil && !this.h.friendly(ownerId, targetId);
       // Falloff + shove from shared formulas - client predicts the same hit.
       const damage = targetId === ownerId ? 0 : aoeDamage(baseDamage, dist, radius);
-      const impulseMag = aoeImpulseT1At(knockback, pos, target.position, radius, target.armorClass) * KNOCKBACK_SCALE * perkMods(target.perk).knockbackTaken;
+      const impulseMag = aoeImpulseT1At(knockback, pos, target.position, radius, target.armorClass) * KNOCKBACK_SCALE * perkMods(target.perk, target.perk2).knockbackTaken;
       if (!protectedTarget) {this.shove(targetId, target, { x: dx, y: dy, z: dz }, impulseMag, { pos });}
       // Owner eats the blast too - mines don't pick friends.
       if (!this.h.friendly(ownerId, targetId) && damage > 0) {

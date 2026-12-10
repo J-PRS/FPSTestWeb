@@ -51,6 +51,10 @@ export interface WorldState {
   /** Room modifier echoed by gameState - loadout UI locks to the
    *  instagib kit while skill/perk stay editable. */
   instagib: boolean;
+  /** Perk-slot cap echoed by gameState (custom rooms) - 2 default, 1
+   *  hides PERK 2, 0 strips perks. The server clamps regardless; this
+   *  is the UI/UX mirror. */
+  perkSlots: number;
   /** Gun-game modifiers echoed by gameState - the weapon ladder owns
    *  the loadout band; igun is the ~200-damage variant. */
   gungame: boolean;
@@ -159,6 +163,7 @@ export function createWorldState(): WorldState {
     aoeGizmos: [],
     ffaScores: new Map(),
     instagib: false,
+    perkSlots: 2,
     gungame: false,
     igun: false,
     gunRungs: new Map(),

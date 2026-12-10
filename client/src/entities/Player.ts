@@ -45,7 +45,7 @@ export const SKILL_ORDER: SkillId[] = ['bounce', 'blink', 'dash', 'slam', 'warp'
 // Belt loadout slot - one throwable on the belt key; fire.ts maps each id
 // to its projectile config. Order is the loadout-menu order.
 // 'remoterailgun' = capacitor slug that discharges a hitscan rail mid-flight.
-export const BELT_ITEMS = ['disc', 'pushdisc', 'grenade', 'cluster', 'javelin', 'sticky', 'impact', 'conc', 'remoterailgun', 'armornade', 'proxy', 'satchel', 'heal', 'hook', 'emp'] as const;
+export const BELT_ITEMS = ['disc', 'pushdisc', 'grenade', 'cluster', 'javelin', 'sticky', 'impact', 'conc', 'remoterailgun', 'armornade', 'proxy', 'satchel', 'heal', 'hook', 'emp', 'stone'] as const;
 
 /** Per-item throw-anim stretch - the satchel plant is a deliberate
  *  two-beat reach, not a flick; multiplies THROW_RELEASE/THROW_TOTAL. */
@@ -96,9 +96,13 @@ export class Player {
   /** Passive loadout pick - mods from shared/perks.ts; announced at join.
    *  This is the PICKED intent; `appliedPerk` is what the sim reads. */
   perk: PerkId = (PERK_ORDER as string[]).includes(settings.get('fps-perk')) ? settings.get('fps-perk') as PerkId : 'jumpstart';
+  /** Second perk slot - same picked-vs-applied split; 'none' = one-perk
+   *  loadout (every pre-two-perk save reads this way). */
+  perk2: PerkId = (PERK_ORDER as string[]).includes(settings.get('fps-perk2')) ? settings.get('fps-perk2') as PerkId : 'none';
   /** The perk actually in effect - diverges from `perk` between a
    *  mid-match pick and the respawn that banks it (same rule as class). */
   appliedPerk: PerkId = 'none';
+  appliedPerk2: PerkId = 'none';
   /** The tier you PICKED - drives the join handshake + the loadout
    *  filter. The sim/body wear `appliedClass` until the pick banks. */
   armorClass: ArmorClass = (['light','medium','heavy'] as string[]).includes(settings.get('fps-class')) ? settings.get('fps-class') as ArmorClass : 'medium';
@@ -106,11 +110,11 @@ export class Player {
    *  mid-match pick and the respawn that applies it - swapping speed/HP
    *  mid-life would desync the shadow and hand out free heals. */
   appliedClass: ArmorClass = 'medium';
-  get mods(): ReturnType<typeof perkMods> { return perkMods(this.appliedPerk); }
+  get mods(): ReturnType<typeof perkMods> { return perkMods(this.appliedPerk, this.appliedPerk2); }
   /** Pool cap after the perk multiplier - cloak/shield/mend share it. */
   get energyCap(): number { return MAX_ENERGY * this.mods.energyMax; }
   get maxHealth(): number { return MAX_HEALTH + this.mods.maxHealth + CLASS_STATS[this.appliedClass].maxHealth; }
-  setPerk(p: PerkId): void { this.armory.setPerk(p); }
+  setPerk(p: PerkId, slot: 1 | 2 = 1): void { this.armory.setPerk(p, slot); }
   /** Menu pick - records the intent; the swap banks at respawn. */
   setArmorClass(c: ArmorClass): void { this.armory.setArmorClass(c); }
   /** Respawn-time class/perk banking - armory applies speed scale, HP
@@ -301,7 +305,7 @@ export class Player {
    *  is pending, the live kit otherwise. Never use for fire logic. */
   get menuKit(): readonly number[] { return this.armory.menuKit(); }
   /** Gear picks the menu shows/edits - pendingGear while a swap is banked. */
-  get menuGear(): { beltItem: BeltItem; sidearm: SidearmId; packItem: DeployKind; perk: PerkId; skill: SkillId } { return this.armory.menuGear(); }
+  get menuGear(): { beltItem: BeltItem; sidearm: SidearmId; packItem: DeployKind; perk: PerkId; perk2: PerkId; skill: SkillId } { return this.armory.menuGear(); }
   setBeltItem(item: BeltItem): void { this.armory.setBeltItem(item); }
   setSidearm(s: SidearmId): void { this.armory.setSidearm(s); }
   setPackItem(p: DeployKind): void { this.armory.setPackItem(p); }
@@ -506,6 +510,7 @@ export class Player {
     this.movement = new MovementController(terrain, movementState);
     this.appliedClass = this.armorClass;
     this.appliedPerk = this.perk;
+    this.appliedPerk2 = this.perk2;
     this.movement.setSpeedScale(CLASS_STATS[this.appliedClass].speedScale);
     this.movement.setBody(CLASS_STATS[this.appliedClass].mass, CLASS_STATS[this.appliedClass].eyeHeight, CLASS_STATS[this.appliedClass].radius);
     this.movement.setJumpstart(this.mods.jumpstart);
@@ -850,7 +855,7 @@ export class Player {
       this.energy -= JET_DRAIN * this.mods.jetDrain * dt;
       this.onGround = false;
     }
-    if (!isJetting && !this.status.cloaked && !this.status.shielded && !this.status.mending && !this.skills.sprintHeld) {
+    if (!isJetting && !this.status.cloaked && !this.status.shielded && !this.status.mending && !this.skills.sprintBurning) {
       this.energy = Math.min(this.energyCap, this.energy + JET_CHARGE * this.mods.jetRegen * this.mods.energyRegen * dt);
     }
 

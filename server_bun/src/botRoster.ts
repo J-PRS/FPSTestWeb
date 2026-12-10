@@ -88,7 +88,12 @@ export class BotRoster {
       // Team BEFORE spawn - addPlayer picks the point, and an unaffiliated
       // pick falls back to the flat pool which straddles both bases
       // (bastion): the bot materializes inside the enemy's defended base.
-      const p = this.room.players.addPlayer(id, this.room.nextTeam(), loadout.perk, cls, true);
+      // The room's perk cap binds bots exactly like humans - a 0/1-slot
+      // custom game means no perked bots flanking the rule.
+      const cap = this.room.mods.perkSlots ?? 2;
+      const botPerk = cap < 1 ? 'none' : loadout.perk;
+      const botPerk2 = cap >= 2 ? (loadout.perk2 ?? 'none') : 'none';
+      const p = this.room.players.addPlayer(id, this.room.nextTeam(), botPerk, cls, true, botPerk2);
       this.loadouts.set(id, loadout);
       this.roles.set(id, 'offense');
       p.weapon = loadout.near; // best guess until a real shell spawns - the roster carries it
@@ -134,7 +139,7 @@ export class BotRoster {
       this.thinkPhase.set(id, ph % this.thinkDiv);
       // Legal body: the bot gets a move shadow exactly like a human join -
       // brains emit inputs, the sim owns motion, energy model included.
-      this.room.moveSim.track(id, p.position, p.rotation.yaw, { perk: p.perk, team: p.team, bot: true, armorClass: cls });
+      this.room.moveSim.track(id, p.position, p.rotation.yaw, { perk: p.perk, perk2: p.perk2, team: p.team, bot: true, armorClass: cls });
     }
     if (n > 0) {logger.info('Bots spawned', { room: this.room.name, count: n });}
   }
@@ -181,7 +186,7 @@ export class BotRoster {
    *  current HP follows the delta (gaining plating grants the points,
    *  dropping it just clamps). The move shadow's ground scale makes the
    *  class legally different - a light capper really out-runs a heavy. */
-  private applyClass(p: { id: string; perk: string; maxHealth: number; health: number }, cls: ArmorClass): void {
+  private applyClass(p: { id: string; perk: string; perk2?: string; maxHealth: number; health: number }, cls: ArmorClass): void {
     // Unseeded map means the class bonus is ALREADY baked into maxHealth
     // by addPlayer (spawn calls this right after) - treating prev as
     // "no class" re-adds the bonus: heavies read 300, mediums 150, and
@@ -203,7 +208,7 @@ export class BotRoster {
     // refit breaks it and the badge/HUD start lying. invEq fires with
     // the offending numbers instead of another 300hp-heavy report.
     invEq('health-pool-formula', p.maxHealth,
-      CONFIG.playerMaxHealth + perkMods(p.perk).maxHealth + CLASS_STATS[cls].maxHealth,
+      CONFIG.playerMaxHealth + perkMods(p.perk, p.perk2).maxHealth + CLASS_STATS[cls].maxHealth,
       0.01, { id: p.id, cls, prev, perk: p.perk });
     this.room.moveSim.setSpeedScale(p.id, CLASS_STATS[cls].speedScale);
     this.room.moveSim.setBody(p.id, CLASS_STATS[cls].mass, CLASS_STATS[cls].eyeHeight, CLASS_STATS[cls].radius);
@@ -282,7 +287,7 @@ export class BotRoster {
       // budget bought speed - kata/peaks went 0 caps.)
       if (donorP) {
         donorP.perk = 'featherjets';
-        this.room.moveSim.setPerk(donor, 'featherjets');
+        this.room.moveSim.setPerk(donor, 'featherjets', donorP.perk2);
       }
   }
 

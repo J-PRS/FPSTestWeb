@@ -401,6 +401,7 @@ function wireNetworkLocal(): void {
     return c === 'light' || c === 'heavy' ? c : 'medium';
   };
   networkManager.joinPerk = () => player?.appliedPerk ?? settings.get('fps-perk');
+  networkManager.joinPerk2 = () => player?.appliedPerk2 ?? settings.get('fps-perk2');
   networkManager.joinClass = (): "light" | "medium" | "heavy" => player?.appliedClass ?? bootClass();
   // Kill zone - the body dropped below the map's floor. Predicted locally
   // so the death lands on the crossing frame; the server's shadow owns

@@ -175,7 +175,7 @@ function bodySweep(cx: Sweep): boolean {
       // by its error times their speed and the report dies in the gate,
       // leaving the sweep to test a wrong-epoch capsule (the live-swept
       // half of the fast-target refuse class).
-      const ptBack = g.pt !== undefined ? wallNow() - g.pt : -1;
+      const ptBack = g.pt === undefined ? -1 : wallNow() - g.pt;
       const vt = ptBack >= 0 && ptBack <= 2000 ? rewindPos(target, ptBack, r.field) : tp;
       const slack = 6 + speed * (back + 250) / 1000;
       const dR = dhypot3(g.x - vt.x, g.y - vt.y, g.z - vt.z);
@@ -188,7 +188,7 @@ function bodySweep(cx: Sweep): boolean {
         // where absolute rewind positions drift, so the capsule rides
         // what the shooter saw PLUS real victim motion since.
         const mx = tp.x - vt.x, my = tp.y - vt.y, mz = tp.z - vt.z;
-        return { x: g.x + mx, y: g.y + my, z: g.z + mz, drawn: true, direct: g.direct === true, back, ...(g.shot !== undefined ? { shot: g.shot } : {}), rep: { dR, dL, slack } };
+        return { x: g.x + mx, y: g.y + my, z: g.z + mz, drawn: true, direct: g.direct === true, back, ...(g.shot === undefined ? {} : { shot: g.shot }), rep: { dR, dL, slack } };
       }
       return { x: tp.x, y: tp.y, z: tp.z, drawn: false, direct: false, back, rep: { dR, dL, slack } };
     }
@@ -419,7 +419,7 @@ export function spacetimeMin(proj: LiveProj, target: PlayerState, field: Heightf
   const stats = getWeaponStats(proj.weaponType);
   const g = stats?.gravity ? 20 : 0;
   const vx = b.v[0] ?? 0, vy = b.v[1] ?? 0, vz = b.v[2] ?? 0;
-  const age = proj.p.age;
+  const {age} = proj.p;
   let best = Infinity;
   let prevVp: { x: number; y: number; z: number } | null = null;
   for (let t = 0; t <= age; t += 0.01) {
@@ -462,14 +462,14 @@ export function ghostTopUpTry(r: ContactHost, shooterId: string, victimId: strin
   const stats = getWeaponStats(best.wt!);
   if (stats === undefined || stats.speed <= 0 || stats.directDamage <= 0) {return false;}
   if (!terminalChordThreads(best, pt, victim, stats)) {return false;}
-  return payTopUp(r, shooterId, victimId, best, stats, owner?.perk);
+  return payTopUp(r, shooterId, victimId, best, stats, owner?.perk, owner?.perk2);
 }
 
 /** The upgrade payment itself: ramped direct line minus the splash
  *  already paid, through the normal funnel. Entries upgrade once -
  *  a second report over the same blast is a no-op either way. */
-function payTopUp(r: ContactHost, shooterId: string, victimId: string, best: LedgerEntry, stats: NonNullable<ReturnType<typeof getWeaponStats>>, perk: string | null | undefined): boolean {
-  const sm = perkMods(perk);
+function payTopUp(r: ContactHost, shooterId: string, victimId: string, best: LedgerEntry, stats: NonNullable<ReturnType<typeof getWeaponStats>>, perk: string | null | undefined, perk2?: string | null): boolean {
+  const sm = perkMods(perk, perk2);
   const full = shellDamage(best.wt!, best.air, stats, sm, {});
   const diff = full - best.dmg;
   best.upgraded = true;
@@ -508,7 +508,7 @@ export function ghostLateTry(r: ContactHost, proj: LiveProj, victimId: string, v
     // stamp fails the same validity window latePay applies falls back to
     // the estimate.
     const paintAt = (pt as { pt?: number }).pt;
-    const exactBack = paintAt !== undefined ? wallNow() - paintAt : -1;
+    const exactBack = paintAt === undefined ? -1 : wallNow() - paintAt;
     const back = exactBack >= 0 && exactBack <= 2000 && exactBack / 1000 <= p.age + 0.001
       ? exactBack
       : ghostBack(r, owner, proj.ownerId, victimId, proj.birthLagMs);
@@ -589,7 +589,7 @@ export function ghostLateTry(r: ContactHost, proj: LiveProj, victimId: string, v
     // class exactly. Zero phantom cost by construction: unpainted
     // validation (the live sweep) stays pure strict - the tolerance
     // only rescues hits the shooter's screen already proved.
-    const paintSlack = paintAt !== undefined ? 0.5 : 0;
+    const paintSlack = paintAt === undefined ? 0 : 0.5;
     const over0 = pd - treach - cap.radius - paintSlack;
     if (!(pd <= treach + cap.radius + paintSlack)) {
       // 100% painted conversion (JP 2026-12-09, non-negotiable): a
@@ -620,7 +620,7 @@ export function ghostLateTry(r: ContactHost, proj: LiveProj, victimId: string, v
           anchor: { x: Number(anchorPos.x.toFixed(1)), y: Number(anchorPos.y.toFixed(1)), z: Number(anchorPos.z.toFixed(1)) },
           ptPos: { x: Number(pt.x.toFixed(1)), y: Number(pt.y.toFixed(1)), z: Number(pt.z.toFixed(1)) },
           vicLive: { x: Number(victim.position.x.toFixed(1)), y: Number(victim.position.y.toFixed(1)), z: Number(victim.position.z.toFixed(1)) },
-          sincePaintMs: paintAt !== undefined ? Math.round((proj.diedAt ?? wallNow()) - paintAt) : -1 });
+          sincePaintMs: paintAt === undefined ? -1 : Math.round((proj.diedAt ?? wallNow()) - paintAt) });
       }
       return false;
       }

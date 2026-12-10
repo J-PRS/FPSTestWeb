@@ -35,10 +35,11 @@ export interface SwitchHost {
  *  loadout reset. */
 interface SwitchKit {
   perk: string;
+  perk2?: string;
   armorClass: string;
   transport?: TransportKind;
   name?: string;
-  pending?: Pick<PlayerState, 'pendingClass' | 'pendingPerk'>;
+  pending?: Pick<PlayerState, 'pendingClass' | 'pendingPerk' | 'pendingPerk2'>;
 }
 
 /** A host hopping into a pre-existing room with different sim toggles
@@ -97,9 +98,9 @@ export class RoomSwitcher {
     // INSIDE the deferred seat: a terrain-loading room has no player
     // record until fire() runs, so patching it here dropped the kit.
     this.seatOnReady(to, ws, playerId, {
-      perk: prev?.perk ?? 'none', armorClass: prev?.armorClass ?? 'medium',
+      perk: prev?.perk ?? 'none', perk2: prev?.perk2, armorClass: prev?.armorClass ?? 'medium',
       transport: prev?.transport, name: prev?.name,
-      pending: prev ? { pendingClass: prev.pendingClass, pendingPerk: prev.pendingPerk } as const : undefined,
+      pending: prev ? { pendingClass: prev.pendingClass, pendingPerk: prev.pendingPerk, pendingPerk2: prev.pendingPerk2 } as const : undefined,
     });
     // Same gate check the join path sends - a host hopping into a
     // pre-existing room with different sim toggles must hear it.
@@ -177,12 +178,19 @@ export class RoomSwitcher {
     let cls = armorClass;
     if (insta) {cls = 'light';}
     else if (igun) {cls = 'medium';}
-    const joined = room.players.addPlayer(playerId, room.nextTeam(), perk, cls);
+    // The target room's perk cap owns the pair: hopping from a 2-perk
+    // room into a 1-perk one sheds slot 2, never carries it hidden.
+    const cap = room.mods.perkSlots ?? 2;
+    const seatPerk = cap < 1 ? 'none' : perk;
+    let seatPerk2 = cap >= 2 ? (kit.perk2 ?? 'none') : 'none';
+    if (seatPerk2 === seatPerk) {seatPerk2 = 'none';}
+    const joined = room.players.addPlayer(playerId, room.nextTeam(), seatPerk, cls, false, seatPerk2);
     joined.name = name;
     if (transport) {joined.transport = transport;}
     if (pending) {
       joined.pendingClass = (insta || igun) ? undefined : pending.pendingClass;
-      joined.pendingPerk = pending.pendingPerk;
+      joined.pendingPerk = cap < 1 ? undefined : pending.pendingPerk;
+      joined.pendingPerk2 = cap < 2 ? undefined : pending.pendingPerk2;
     }
     // Room hops don't stop the client's stream: reports emitted in the
     // OLD room keep arriving for ~1 RTT and would poison the fresh

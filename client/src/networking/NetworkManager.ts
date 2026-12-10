@@ -83,7 +83,7 @@ export interface RemotePlayerState {
  *  tab's pick and mustn't leak into room mints (lobby ANY bug). */
 function joinCreationHints(): { room?: string; mode?: string; map?: string; bots?: number;
   unlisted?: boolean; noCreatures?: boolean; noBalls?: boolean;
-  instagib?: boolean; gungame?: boolean; igun?: boolean } {
+  instagib?: boolean; gungame?: boolean; igun?: boolean; perkSlots?: number } {
   return {
     room: urlParams.room ?? undefined,
     mode: urlParams.get('mode') ?? readJoinSpec().mode,
@@ -95,6 +95,7 @@ function joinCreationHints(): { room?: string; mode?: string; map?: string; bots
     instagib: urlParams.instagib || readJoinSpec().instagib || undefined,
     gungame: urlParams.gungame || readJoinSpec().gungame || undefined,
     igun: urlParams.igun || readJoinSpec().igun || undefined,
+    perkSlots: urlParams.perkSlots ?? readJoinSpec().perkSlots,
   };
 }
 
@@ -130,6 +131,7 @@ export class NetworkManager {
   msSinceLiveRx(): number { return this.wireIn.lastLiveRxAt > 0 ? Date.now() - this.wireIn.lastLiveRxAt : Infinity; }
   /** Loadout perk, announced at join so the server can enforce resist/heal. */
   joinPerk: (() => string) | null = null;
+  joinPerk2: (() => string) | null = null;
   joinClass: (() => string) | null = null;
   joinSkill: (() => string) | null = null;
   /** REMOTE players only - local player is never stored here */
@@ -167,7 +169,7 @@ export class NetworkManager {
   public onKnockback: ((position: { x: number; y: number; z: number }, force: number, pull?: boolean, yank?: boolean) => void) | null = null;
   public onChat: ((playerId: string, text: string, team: boolean, vgs: string | undefined, muted: boolean) => void) | null = null;
   public onPlayerUpdate: ((playerId: string, position: { x: number; y: number; z: number }, rotation: { yaw: number; pitch: number }, timestamp: number, velocity?: { x: number; y: number; z: number }) => void) | null = null;
-  public onGameState: ((players: GameStatePlayer[], localPlayerState: LocalPlayerState | undefined, roomInfo?: { room?: string; mode?: string; instagib?: boolean; gungame?: boolean; igun?: boolean; mapName?: string; team?: TeamId; scores?: { alpha: number; bravo: number }; ffaScores?: Record<string, number>; pickups?: { id: number; pos: { x: number; y: number; z: number }; kind?: PickupKind; val?: number }[]; flags?: { team: TeamId; pos: { x: number; y: number; z: number }; state: 'home' | 'carried' | 'dropped'; carrier: string | null }[]; matchEndsAt?: number; respawnMs?: number; deployables?: { id: number; owner: string; kind: DeployKind; pos: { x: number; y: number; z: number }; team?: string }[]; map?: { mode?: string; bases?: { alpha?: { x: number; y: number; z: number }; bravo?: { x: number; y: number; z: number } }; structures?: StructureSpec[]; arena?: { x: number; z: number; radius: number }; ambient?: Record<string, number>; terrain?: string; spawns?: SpawnPoint[]; teamSpawns?: { alpha?: SpawnPoint[]; bravo?: SpawnPoint[] }; terrainTex?: string; terrainPreset?: number; sky?: string; weather?: WeatherSpec; atmosphere?: AtmosphereSpec } }) => void) | null = null;
+  public onGameState: ((players: GameStatePlayer[], localPlayerState: LocalPlayerState | undefined, roomInfo?: { room?: string; mode?: string; instagib?: boolean; gungame?: boolean; igun?: boolean; perkSlots?: number; mapName?: string; team?: TeamId; scores?: { alpha: number; bravo: number }; ffaScores?: Record<string, number>; pickups?: { id: number; pos: { x: number; y: number; z: number }; kind?: PickupKind; val?: number }[]; flags?: { team: TeamId; pos: { x: number; y: number; z: number }; state: 'home' | 'carried' | 'dropped'; carrier: string | null }[]; matchEndsAt?: number; respawnMs?: number; deployables?: { id: number; owner: string; kind: DeployKind; pos: { x: number; y: number; z: number }; team?: string }[]; map?: { mode?: string; bases?: { alpha?: { x: number; y: number; z: number }; bravo?: { x: number; y: number; z: number } }; structures?: StructureSpec[]; arena?: { x: number; z: number; radius: number }; ambient?: Record<string, number>; terrain?: string; spawns?: SpawnPoint[]; teamSpawns?: { alpha?: SpawnPoint[]; bravo?: SpawnPoint[] }; terrainTex?: string; terrainPreset?: number; sky?: string; weather?: WeatherSpec; atmosphere?: AtmosphereSpec } }) => void) | null = null;
   public onTeamScore: ((scores: { alpha: number; bravo: number }, winAt: number) => void) | null = null;
   public onMatchEnd: ((winner: TeamId | 'draw', scores: { alpha: number; bravo: number }) => void) | null = null;
   public onMatchStart: ((mode: string, scores: { alpha: number; bravo: number }) => void) | null = null;
@@ -691,6 +693,7 @@ export class NetworkManager {
       // default ('dash'/'jumpstart' always answer truthy), so has() is
       // the explicit-pick test. An explicit fps-skill/fps-perk still wins.
       perk: this.joinPick('fps-perk', this.joinPerk?.()),
+      perk2: this.joinPick('fps-perk2', this.joinPerk2?.()),
       armorClass: this.joinClass?.(),
       skill: this.joinPick('fps-skill', this.joinSkill?.()),
     };
@@ -1482,10 +1485,13 @@ this.sendDrops += 1;
     this.send({ type: 'classUpdate', armorClass });
   }
 
-  /** Perk pick mid-match - same respawn-bank rule as the class pick. */
-  sendPerkUpdate(perk: string): void {
+  /** Perk pick mid-match - same respawn-bank rule as the class pick.
+   *  Both slots ride every update: the pair banks/applies together, so
+   *  a slot the client didn't touch must still be declared or the
+   *  server would keep a stale half. */
+  sendPerkUpdate(perk: string, perk2?: string): void {
     if (!this.connected) {return;}
-    this.send({ type: 'perkUpdate', perk });
+    this.send({ type: 'perkUpdate', perk, perk2 });
   }
 
   /** Held weapon for the roster `weapon` field - remotes draw the real

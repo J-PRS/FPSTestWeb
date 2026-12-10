@@ -128,6 +128,7 @@ function joinArgs(url: URL, hasMap: (m: string) => boolean): JoinArgs | Response
     instagib: url.searchParams.get('instagib') === '1',
     gungame: url.searchParams.get('gungame') === '1',
     igun: url.searchParams.get('igun') === '1',
+    perkSlots: url.searchParams.has('perkslots') ? Number(url.searchParams.get('perkslots')) : undefined,
     preferHumans: url.searchParams.get('humans') === '1',
   };
 }
@@ -214,6 +215,16 @@ export function adminRoute(ctx: HttpCtx, req: Request, url: URL): Response | Pro
 
   if (url.pathname === '/admin/rooms' && req.method === 'GET') {
     return json(ctx.gameServer.listRooms(true));
+  }
+  // Live pickup truth per room - id/pos/kind/val rows straight from the
+  // authority. Exists so a client-rendered coin population can be diffed
+  // against server truth: ids the client renders that aren't here are
+  // zombies, position mismatches are replica desync - the two classes
+  // behind "coins on the floor I can't pick up" read apart in one call.
+  if (url.pathname === '/admin/pickups' && req.method === 'GET') {
+    const room = ctx.gameServer.rooms.get(url.searchParams.get('room') ?? '');
+    if (!room) {return corsResponse('no-room', { status: 404 });}
+    return json(room.pickups?.snapshot() ?? []);
   }
   if (url.pathname === '/admin/logtail' && req.method === 'GET') {
     return logTail(url);

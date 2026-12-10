@@ -1,6 +1,7 @@
 /**
- * Perk table - passive loadout modifiers. One perk per player, chosen in
- * the loadout UI and announced at join (`join.perk`) so the SERVER can
+ * Perk table - passive loadout modifiers. Up to two perks per player
+ * (slots perk/perk2), chosen in the loadout UI and announced at join
+ * (`join.perk`/`join.perk2`) so the SERVER can
  * enforce the mechanics it owns: damage resist applies in applyDamage,
  * max health sets the heal/spawn cap, passive regen ticks in GameServer.
  *
@@ -129,9 +130,62 @@ export function flyRampMult(mods: PerkMods, airtimeS: number | undefined, fireIn
   return 1 + Math.min(1, banded / fireIntervalS) * mods.flyRamp;
 }
 
-export function perkMods(id: string | undefined | null): PerkMods {
+function singleMods(id: string | undefined | null): PerkMods {
   const p = PERKS[(id ?? 'none') as PerkId];
   return p ? Object.assign({}, ZERO, p.mods) : Object.assign({}, ZERO);
+}
+
+/** Min-nonzero merge for divisor/cap fields where SMALLER is stronger
+ *  (platingPer/hpPlating divisors, projSpeedCap). Zero means off - it must
+ *  never win the min, or the absent perk would erase the present one. */
+function minNonzero(a: number, b: number): number {
+  if (a <= 0) {return b;}
+  if (b <= 0) {return a;}
+  return Math.min(a, b);
+}
+
+/** Two-perk merge. Multipliers multiply, additive fields add, "off=0"
+ *  on/off behaviors take the max, divisor/cap fields take min-nonzero.
+ *  Rare real conflicts (most fields are single-perk-owned) - the rule
+ *  only arbitrates those. */
+export function mergeMods(a: PerkMods, b: PerkMods): PerkMods {
+  return {
+    jetDrain: a.jetDrain * b.jetDrain,
+    jetRegen: a.jetRegen * b.jetRegen,
+    damageResist: a.damageResist + b.damageResist,
+    maxHealth: a.maxHealth + b.maxHealth,
+    meleeHeal: a.meleeHeal + b.meleeHeal,
+    regen: a.regen + b.regen,
+    regenRamp: a.regenRamp + b.regenRamp,
+    energyRegen: a.energyRegen * b.energyRegen,
+    directDamage: a.directDamage * b.directDamage,
+    aoeRadius: a.aoeRadius * b.aoeRadius,
+    knockbackTaken: a.knockbackTaken * b.knockbackTaken,
+    healBoost: a.healBoost * b.healBoost,
+    selfDamage: a.selfDamage * b.selfDamage,
+    energyMax: a.energyMax * b.energyMax,
+    pickupRadius: a.pickupRadius * b.pickupRadius,
+    fallSoak: a.fallSoak + b.fallSoak,
+    jumpstart: a.jumpstart + b.jumpstart,
+    platingPer: minNonzero(a.platingPer === 10 ? 0 : a.platingPer, b.platingPer === 10 ? 0 : b.platingPer) || 10,
+    hpPlating: minNonzero(a.hpPlating, b.hpPlating),
+    projSpeedCap: minNonzero(a.projSpeedCap, b.projSpeedCap),
+    intelLinger: a.intelLinger * b.intelLinger,
+    singleChamber: Math.max(a.singleChamber, b.singleChamber),
+    flyRamp: Math.max(a.flyRamp, b.flyRamp),
+  };
+}
+
+// platingPer is the one field whose "off" value is nonzero (10 = base
+// hoard divisor, not a perk effect). No perk row currently sets it, but
+// treat exactly-10 as absent so it neither dilutes nor doubles a merge.
+
+/** Mods for a one-or-two-perk loadout. Single-arg calls are byte-for-byte
+ *  the pre-two-perk behavior; pass the second slot's id to merge. */
+export function perkMods(id: string | undefined | null, id2?: string | null): PerkMods {
+  if (!id2 || id2 === 'none' || id2 === id) {return singleMods(id);}
+  if (!id || id === 'none') {return singleMods(id2);}
+  return mergeMods(singleMods(id), singleMods(id2));
 }
 
 /** Armored is an underdog plate - resist only counts below 20% max HP,

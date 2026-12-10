@@ -50,6 +50,7 @@ export enum WeaponType {
   RocketLauncher = 44,  // universal rocket: the Bolt Launcher's shell with no gravity - every class fields it
   Howitzer = 45,        // siege artillery: mortar-on-steroids - 5-charge drum, 6s/round regen, arming fuse that bars close work, and a violent recoil kick that punishes grounded firing
   FastDiscLauncher = 46, // the flat fast spinfusor: 130 m/s straight disc, small splash - the fast-straight-proj pick in place of the benched universal rocket
+  Stone = 47,            // belt throw: a literal rock - non-explosive, gravity arc, 80 on a direct body, crumbles to shards on any contact like the Bombard
 }
 
 export interface WeaponStats {

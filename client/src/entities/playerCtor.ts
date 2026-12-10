@@ -16,6 +16,7 @@ export function buildSkillsCtx(p: Player, terrain: Terrain, scene: THREE.Scene):
     scene,
     terrain,
     isOnGround: (): boolean => p.onGround,
+    sprintEngaged: (): boolean => p.movement.sprintEngaged,
     aimDir: (): THREE.Vector3 => p.getAimDir(),
     syncMovement: (): void => p.syncMovement(),
     markTeleport: (): void => p.markTeleport(),

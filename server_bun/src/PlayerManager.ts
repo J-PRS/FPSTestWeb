@@ -78,14 +78,14 @@ export class PlayerManager {
     rng: (): number => this.spawnRng(),
   });
 
-  addPlayer(playerId: string, team?: TeamId, perk = 'none', armorClass = 'medium', isBot = false): PlayerState {
+  addPlayer(playerId: string, team?: TeamId, perk = 'none', armorClass = 'medium', isBot = false, perk2 = 'none'): PlayerState {
     const picked = this.spawnPicker.pick(playerId, team);
     // NaN pick = invisible player server-wide (clients drop its rows) - 
     // a mid-map drop beats a spawn that broadcasts nothing.
     const spawn = Number.isFinite(picked.x + picked.y + picked.z)
       ? picked : { x: 0, y: 50, z: 0 };
     const cls = armorClass === 'light' || armorClass === 'heavy' ? armorClass : 'medium';
-    const maxHealth = CONFIG.playerMaxHealth + perkMods(perk).maxHealth + CLASS_STATS[cls].maxHealth;
+    const maxHealth = CONFIG.playerMaxHealth + perkMods(perk, perk2).maxHealth + CLASS_STATS[cls].maxHealth;
 
     const player: PlayerState = {
       id: playerId,
@@ -95,6 +95,7 @@ export class PlayerManager {
       velocity: { x: 0, y: 0, z: 0 },
       health: maxHealth,
       perk,
+      perk2,
       armorClass: cls,
       maxHealth,
       isDead: false,
@@ -407,12 +408,12 @@ target.deaths += 1;
   private computeIncoming(target: PlayerState, damage: number): number {
     // Perk damage resist - the join-declared table owns the modifier,
     // the server applies it so the number can't be client-inflated.
-    let incoming = damage * (1 - effectiveResist(perkMods(target.perk), target.health, target.maxHealth));
+    let incoming = damage * (1 - effectiveResist(perkMods(target.perk, target.perk2), target.health, target.maxHealth));
     // Hoard plating: flat -1 per `platingPer` held tokens PLUS, for the
     // Plated perk, +1 per `hpPlating` current hp - heavies on a hoard
     // shrug chip spam by design; the counter is burst. Per damage
     // INSTANCE. Min 1 keeps hits registering (feedback/killfeed live).
-    const mods = perkMods(target.perk);
+    const mods = perkMods(target.perk, target.perk2);
     const plating = Math.floor((target.heldTokens ?? 0) / mods.platingPer)
       + (mods.hpPlating > 0 ? Math.floor(target.health / mods.hpPlating) : 0);
     incoming = Math.max(1, incoming - plating);
@@ -439,22 +440,24 @@ target.deaths += 1;
       const cls = player.pendingClass;
       logger.warn('respawn class swap', { id: playerId, from: player.armorClass, to: cls });
       player.armorClass = cls;
-      player.maxHealth = CONFIG.playerMaxHealth + perkMods(player.perk).maxHealth + CLASS_STATS[cls].maxHealth;
+      player.maxHealth = CONFIG.playerMaxHealth + perkMods(player.perk, player.perk2).maxHealth + CLASS_STATS[cls].maxHealth;
     }
     player.pendingClass = undefined;
 
     // Banked perkUpdate - same respawn rule: the perk's HP pool, regen,
     // and jet economy re-derive here, never mid-life.
-    if (player.pendingPerk && player.pendingPerk !== player.perk) {
-      player.perk = player.pendingPerk;
-      player.maxHealth = CONFIG.playerMaxHealth + perkMods(player.perk).maxHealth + CLASS_STATS[player.armorClass as keyof typeof CLASS_STATS].maxHealth;
+    if ((player.pendingPerk && player.pendingPerk !== player.perk) || (player.pendingPerk2 && player.pendingPerk2 !== player.perk2)) {
+      if (player.pendingPerk) {player.perk = player.pendingPerk;}
+      player.perk2 = player.pendingPerk2 ?? player.perk2;
+      player.maxHealth = CONFIG.playerMaxHealth + perkMods(player.perk, player.perk2).maxHealth + CLASS_STATS[player.armorClass as keyof typeof CLASS_STATS].maxHealth;
     }
     player.pendingPerk = undefined;
+    player.pendingPerk2 = undefined;
 
     // The refit formula is the only source of a health pool - 
     // a missing class-bonus or double-add shows up here by name.
     invEq('health-pool-formula', player.maxHealth,
-      CONFIG.playerMaxHealth + perkMods(player.perk).maxHealth + CLASS_STATS[player.armorClass as keyof typeof CLASS_STATS].maxHealth,
+      CONFIG.playerMaxHealth + perkMods(player.perk, player.perk2).maxHealth + CLASS_STATS[player.armorClass as keyof typeof CLASS_STATS].maxHealth,
       0.01, { id: playerId, cls: player.armorClass, perk: player.perk });
     // A correct formula can still yield a dead pool - a negative class
     // bonus deep enough is a spawn-kill, not a class. invEq catches
