@@ -432,7 +432,7 @@ async function terrainSwapTask(req: TerrainSwapReq): Promise<void> {
     // Async-compile the whole scene now that the map is committed: KHR
     // links off-thread, so first draws drop to introspection cost spread
     // across natural looking-around instead of one frozen frame.
-    try { compileAtSpawn(deps.lazyScene()); } catch { /* lazy compiles stay lazy */ }
+    try { compileAtSpawn(deps.lazyScene()); deps.logger.warn(`joinCompile fired t=${(performance.now()/1000).toFixed(1)}s`); } catch { /* lazy compiles stay lazy */ }
 
     deps.world.onTerrainApplied?.(file);
 

@@ -1069,10 +1069,29 @@ export function createRenderer(camera: THREE.PerspectiveCamera, scene: THREE.Sce
         const before = new Set(renderer.info.programs ?? []);
         compileRT ??= new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType });
         renderer.setRenderTarget(compileRT);
+        const compileT0 = performance.now();
         try {
           renderer.compile(obj, camera, targetScene as never);
         } catch { renderer.setRenderTarget(null); return; }
+        // Two keyspaces need coverage: the compileRT pass above produces
+        // linear/no-tonemapping keys (composer path), but anything drawn
+        // direct-to-canvas - the viewmodel overlay pass, composer-off
+        // frames - keys srgb+toneMapped instead, and those programs were
+        // measured escaping into the post-join frame-0 burst (key diff:
+        // pos2 srgb + pos45 toneMapping=4 vs the compiled linear/0).
+        // The unbound second pass compiles that keyspace; cache hits make
+        // it cheap for everything the first pass already keyed correctly.
         renderer.setRenderTarget(null);
+        try {
+          renderer.compile(obj, camera, targetScene as never);
+        } catch { /* the linear pass already ran - half coverage stands */ }
+        // Forensic: if compile() itself is fast but frames still burst
+        // post-join, the cost is first-draw validation; if compile()
+        // wall time matches the hitch sizes, the driver isn't deferring
+        // and the burst IS this call (read via console probes).
+        const compileMs = performance.now() - compileT0;
+        const nProgs = (renderer.info.programs ?? []).length;
+        if (compileMs > 5) {console.warn(`compileParallel compile() wall=${compileMs.toFixed(0)}ms progs=${nProgs} t=${(performance.now()/1000).toFixed(1)}s`);}
         // Texture pre-upload: compiles cover programs only - the first
         // real draw of each material ALSO pays its texture upload, and at
         // join that's the terrain albedo set bursting in the same window
@@ -1094,6 +1113,16 @@ export function createRenderer(camera: THREE.PerspectiveCamera, scene: THREE.Sce
         } catch { /* texture warm is best-effort */ }
         if (!khr) {return;} // no parallel ext: compile() already blocked; nothing to poll
         const fresh = (renderer.info.programs ?? []).filter((p): boolean => !before.has(p));
+        // Forensic: keys this pass compiled - diffed against the post-veil
+        // burst keys (__postVeilProgs) to convict the mismatching parameter.
+        try {
+          const w = window as unknown as { __compileKeys?: { t: number; key: string }[] };
+          if (!w.__compileKeys) {w.__compileKeys = [];}
+          for (const p of fresh) {
+            const k = (p as { cacheKey?: string }).cacheKey;
+            if (k && w.__compileKeys.length < 512) {w.__compileKeys.push({ t: Number((performance.now() / 1000).toFixed(2)), key: k });}
+          }
+        } catch { /* forensic only */ }
         if (fresh.length === 0) {return;}
         type ReadyProg = { isReady?: () => boolean };
         const deadline = performance.now() + 5000;
