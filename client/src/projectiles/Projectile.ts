@@ -851,7 +851,10 @@ export class Projectile {
     }
     // A live shell this far past its fuse means the pop path itself failed
     // (stale ttl, armed gate, stuck early-return) - name it in the dump.
-    if (ttl && !this.overdueFlagged && this.age > ttl * 2) {
+    // Inert stickies (fa -1) are exempt: their fuse hasn't started, the
+    // triple-fuse failsafe owns that class - flagging them at 2x ttl was
+    // noise drowning the real zombies.
+    if (ttl && fa >= 0 && !this.overdueFlagged && fa > ttl * 2) {
       this.overdueFlagged = true;
       glitch('proj-overdue', { cfg: this.config.name, age: Number(this.age.toFixed(2)), ttl, fa, remote: this.isRemote, stuck: this.stuck, wt: this.config.weaponType });
     }
