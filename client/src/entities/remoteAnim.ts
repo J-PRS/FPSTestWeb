@@ -95,7 +95,15 @@ export class RemoteAnim {
   private _trailDt = 0;
   private animAcc = 0;
 
-  constructor(private h: AnimHost) {}
+  constructor(private h: AnimHost) {
+    // De-convoy seed: remotes created in one wave (match-start bot
+    // joins) share cadence phase - their mixer bursts align into a
+    // periodic multi-millisecond rTick spike. Offsetting each remote
+    // by a stable id-hash fraction spreads the bursts across frames.
+    let hash = 0;
+    for (let i = 0; i < h.playerId.length; i += 1) {hash = (hash * 31 + h.playerId.charCodeAt(i)) >>> 0;}
+    this.animAcc = (hash % 1000) / 1000 * (1 / 15);
+  }
 
   dispose(): void {
     this.trailDriver?.release();
@@ -234,7 +242,12 @@ export class RemoteAnim {
       this.animAcc += dt;
       if (this.animAcc >= animDt) {
         h.model.update(this.animAcc);
-        this.animAcc = 0;
+        // Carry the remainder, don't zero: zeroing re-phases every
+        // remote that entered the tier in the same wave (match-start
+        // bot joins) onto one convoy frame - all their mixer bursts
+        // land together as a periodic rTick spike. The per-remote hash
+        // jitter at construction seeds the spread; carry preserves it.
+        this.animAcc -= animDt;
       }
     } else {
       this.animAcc = 0;
