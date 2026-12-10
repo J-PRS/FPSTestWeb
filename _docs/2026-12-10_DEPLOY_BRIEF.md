@@ -57,3 +57,35 @@ PlayerModel extraction refactor (sizeWatch green again), join-wave compile fixes
 Forensic doc for remaining compile work: _docs/2026-12-10_COMPILE_KEY_FORENSIC.md.
 Final validation: 45s combat probe zero throws/errors, server suite green on merged state.
 All pushed through f5e9283c. Dist on 5500 serves all of it as of 20:35+.
+
+## Late-evening addendum (23:20) - 43 more commits, still READY
+
+Since the brief was written the evening added, all probe/test-verified:
+
+**User-facing:**
+- TWO-PERK LOADOUTS (67bce0b8, foreign session's feature committed at JP's
+  word): PERK 2 slot in the loadout menu, full scenario test suite
+  (perkPair/twoPerks green). Protocol-touching - server+client must deploy
+  together or neither.
+- Join-compile hitch closed: composer chain validates behind the veil
+  (the 87ms stall), hull programs + weld cache, order-independent
+  rim/grunge keys. Probe-verified zero render stalls at join, twice.
+- Hidden-tab flood killed: shell replicas/bursts/damage bars never spawn
+  while hidden (the mass-projectiles-on-return bug JP caught live).
+- Victimhit measurement rebuilt end-to-end - replication EXONERATED
+  (exact-match corpse scans read 7-9m = normal splash geometry; the
+  30-70m population was measurement artifact end to end).
+
+**Verification:** server suite 1838/1852 pass, 0 real failures (2 env-only:
+binary terrain assets absent in the validation worktree); client tsc clean;
+sizeWatch green after victimhit extraction refactor. Soak: zero errors in
+55s combat; hitvis GOOD every probe (unpaid=0 all evening).
+
+**Deploy ordering update:** two-perk protocol changes make server+client
+lockstep REQUIRED (was flexible before). Server first, then client within
+the same window.
+
+**New risk note:** the foreign session's two-perk feature has one evening
+of soak. It's tested (scenario suite) and probe-clean, but it is the
+largest gameplay-surface change in the batch. Revert cost: one commit.
+
