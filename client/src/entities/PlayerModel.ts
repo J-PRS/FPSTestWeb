@@ -1685,12 +1685,16 @@ export class PlayerModel {
       // normals get skinned (a welded clone wouldn't animate).
       let hgeo = m.geometry;
       if (!m.geometry.index) {
-        const posOnly = new THREE.BufferGeometry();
-        posOnly.setAttribute('position', m.geometry.attributes.position);
-        const welded = mergeVertices(posOnly);
-        posOnly.dispose(); // mergeVertices clones - the soup input is dead weight
-        hgeo = welded;
-        this.gunHullGeos.push(hgeo);
+        const cachedWeld = PlayerModel.hullWeldCache.get(m.geometry.uuid);
+        if (cachedWeld) {hgeo = cachedWeld;}
+        else {
+          const posOnly = new THREE.BufferGeometry();
+          posOnly.setAttribute('position', m.geometry.attributes.position);
+          const welded = mergeVertices(posOnly);
+          posOnly.dispose(); // mergeVertices clones - the soup input is dead weight
+          hgeo = welded;
+          PlayerModel.hullWeldCache.set(m.geometry.uuid, welded);
+        }
       }
       const h = new THREE.Mesh(hgeo, this.hullMat);
       h.position.copy(m.position); h.quaternion.copy(m.quaternion); h.scale.copy(m.scale);
@@ -1726,6 +1730,14 @@ export class PlayerModel {
 
   // First outline ask builds the whole rim set: shared hull material,
   // one cloned skinned mesh per body part, gun-prop hulls.
+  // Hull welds are deterministic per SOURCE geometry, and clones of a
+  // variant share geometry instances - keying the cache on the source
+  // uuid means the join wave welds once per variant instead of once per
+  // bot (11 bots x per-part mergeVertices was a join-wave CPU burst).
+  // Never disposed: bounded once-per-part-per-variant, same lifetime as
+  // the shared merge buffers.
+  private static hullWeldCache = new Map<string, THREE.BufferGeometry>();
+
   private buildHulls(): void {
     this.ensureHullMat();
     // Clone nodes, not geometry: each hull shares the source's
@@ -1744,16 +1756,20 @@ export class PlayerModel {
         // normalized int array. Dequantize the positions copy first;
         // missing/odd attr types leave hgeo on the source geometry.
         try {
-          const skin = new THREE.BufferGeometry();
-          const p = pos as THREE.BufferAttribute;
-          const parr = new Float32Array(p.count * 3);
-          for (let i = 0; i < p.count; i += 1) {parr[i * 3] = p.getX(i); parr[i * 3 + 1] = p.getY(i); parr[i * 3 + 2] = p.getZ(i);}
-          skin.setAttribute('position', new THREE.BufferAttribute(parr, 3));
-          skin.setAttribute('skinIndex', sk.geometry.attributes.skinIndex);
-          skin.setAttribute('skinWeight', sk.geometry.attributes.skinWeight);
-          const w = mergeVertices(skin);
-          skin.dispose(); // mergeVertices clones - the un-welded input is dead weight
-          if (w.index) {w.computeVertexNormals(); hgeo = w; this.ownedHullGeos.push(w);}
+          const cached = PlayerModel.hullWeldCache.get(sk.geometry.uuid);
+          if (cached) {hgeo = cached;}
+          else {
+            const skin = new THREE.BufferGeometry();
+            const p = pos as THREE.BufferAttribute;
+            const parr = new Float32Array(p.count * 3);
+            for (let i = 0; i < p.count; i += 1) {parr[i * 3] = p.getX(i); parr[i * 3 + 1] = p.getY(i); parr[i * 3 + 2] = p.getZ(i);}
+            skin.setAttribute('position', new THREE.BufferAttribute(parr, 3));
+            skin.setAttribute('skinIndex', sk.geometry.attributes.skinIndex);
+            skin.setAttribute('skinWeight', sk.geometry.attributes.skinWeight);
+            const w = mergeVertices(skin);
+            skin.dispose(); // mergeVertices clones - the un-welded input is dead weight
+            if (w.index) {w.computeVertexNormals(); hgeo = w; PlayerModel.hullWeldCache.set(sk.geometry.uuid, w);}
+          }
         } catch { /* hull is cosmetic - a failed weld drops the rim, not the game */ }
       }
       const h = new THREE.SkinnedMesh(hgeo, this.hullMat!);
