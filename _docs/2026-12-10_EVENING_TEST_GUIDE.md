@@ -2,6 +2,17 @@
 
 Everything below is live on localhost:5400 right now. Nothing is deployed to prod yet - the deploy decision is yours (see bottom).
 
+
+## 0. FIRST THING: boot speed (shipped 17:10, commit 20bdb559)
+
+Boot-to-playable should feel dramatically faster - measured dev seat-wall
+12.6s -> 6.5s. Animations are now baked into the player-body templates, so
+the class-rig parse no longer gates boot. WHAT TO WATCH: (a) the veil lifts
+noticeably sooner; (b) player bodies animate NORMALLY - if anyone T-poses or
+slidewalks, the baked clips are wrong, tell me instantly; (c) gunmetal wear
+still lands a beat after spawn (designed) - but it MUST land within a
+second or two. Any missing-wear-forever is a fast-path rearm bug.
+
 ## 1. Sprint skill (the new toy)
 
 Equip: loadout menu, Q slot, "Sprint". Hold-to-use.
