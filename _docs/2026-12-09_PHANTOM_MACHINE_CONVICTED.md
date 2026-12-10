@@ -570,3 +570,23 @@ the local player's knockback/respawn clocks, never set for passive observation).
 
 Remaining true signal after exclusions: shotId-carrying noshell rows (shell replication
 gap) and corpse readings beyond blast radius + rewind budget that are NOT respawn artifacts.
+
+## 2026-12-10 late: hidden-tab pileup class closed
+
+JP caught the class live: return to a long-hidden tab shows hundreds of
+frozen trail/particle streaks plus a simultaneous mass projectile burst.
+Root: rAF stops in a hidden tab but wire messages keep arriving, and
+every volatile visual spawns its full stack with no way to render, tick
+or expire (frame-driven lifetimes). The regain rebase drops them all
+anyway, so hidden spawns were pure waste.
+
+Fixes (e79ad08e, d927f5f2, 26f1a673, 04af85fc): gates on
+document.hidden for remote shell replica spawns, impact/implode/blast
+bursts, wire damage bars, and victimhit scans (which otherwise convict
+the no-spawn gate itself as noshell noise - verified live: faking hidden
+in a probe moved noshell 0 -> 11).
+
+The connection drop itself is engineered correctly: hiddenKeepalive
+pings from the stall timer; Chrome intensive throttling eventually
+suspends even timers, at which point the reap is correct and the
+resync machinery (drop volatile, refetch world state) handles regain.
