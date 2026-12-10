@@ -2004,3 +2004,9 @@ shadow-count key input churns in exactly the observed post-veil window.
 Test: capture light-state key bits while moving vs stationary. Not attempted
 before JP's session; listed here so the next session starts here, not at
 square one.
+
+Cascade-churn test result (same day): DEAD. Program count flat at 138 through
+5s of post-veil movement in all directions - zero new compiles while moving.
+The batch is a one-time first-frame event under the live light state, not
+ongoing churn. Thread closed conclusively: the fix, if JP's eyeball says the
+hitch matters, is exactly one of the two structural options in addendum 8.
