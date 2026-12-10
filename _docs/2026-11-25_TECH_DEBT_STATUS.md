@@ -1994,3 +1994,13 @@ or (b) amortize - sliced post-veil validation renders spreading the 22-program
 validation cost across frames below hitch threshold. Neither attempted; both
 need JP's eyeball verdict on whether the join hitch is even perceptible in
 real Chrome before more hours go in.
+
+Postscript to addendum 8 (same day): per-object shadow-flag hypotheses also
+eliminated - receiveShadow assignments are all static build-time, castShadow
+distance-toggles affect only depth-pass programs not lit-material keys. The
+one untested candidate remaining: the custom fork's sunShadowCascade system -
+if cascades activate progressively as the camera moves post-spawn, the
+shadow-count key input churns in exactly the observed post-veil window.
+Test: capture light-state key bits while moving vs stationary. Not attempted
+before JP's session; listed here so the next session starts here, not at
+square one.
