@@ -41,7 +41,11 @@ function progLabel(cacheKey: string | undefined, name?: string): string {
   if (!cacheKey) {return '?';}
   const first = cacheKey.slice(0, cacheKey.indexOf(','));
   const last = cacheKey.slice(cacheKey.lastIndexOf(',') + 1);
-  const tail = last.length < 40 ? last : `${last.slice(0, 37)  }~`;
+  // Long tail: the 37-char truncation made every onBeforeCompile family
+  // indistinguishable - rim/hull/ghost/team variants all read as one
+  // 'physical:onBefor' storm. 120 chars keeps the discriminative middle
+  // (patch markers land early in the custom key).
+  const tail = last.length < 120 ? last : `${last.slice(0, 117)  }~`;
   // Anonymous keys (onBeforeCompile source or empty) attribute nothing -
   // the program's material name is the only family signal they carry.
   const anon = tail.startsWith('onBeforeCompile') || tail.length < 3;

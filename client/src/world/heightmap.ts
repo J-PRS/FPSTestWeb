@@ -5,6 +5,7 @@ import {
   TERRAIN_HEIGHT_SCALE, TERRAIN_WORLD_SCALE, TERRAIN_HEIGHTMAP_DIVISOR, TERRAIN_STRUCTURE_LIPS
 } from '../core/config.js';
 import { urlParams } from '../core/params.js';
+import { nodeErrMeasured, scanNodeErrors } from './hmErrScan.js';
 
 const HSCALE = TERRAIN_HEIGHT_SCALE;
 const DEFAULT_WORLD_SCALE = TERRAIN_WORLD_SCALE;
@@ -257,86 +258,63 @@ const lodNodeErr: Uint8Array[] = [];
 const lodNodeCols = [0, 0, 0, 0];
 const lodNodeTexels = [0, 0, 0, 0];
 
-/** Byte-domain bilinear read of the exact field at world (wx,wz) - same
- *  texel-center alignment as sampleHeightmap, raw 0-255 bytes. Wraps. */
-function byteAtWorld(src: Uint8ClampedArray, N: number, wx: number, wz: number): number {
-  const u = ((((wx / hmWorldScale) % 1) + 1) % 1) * N - 0.5;
-  const v = ((((wz / hmWorldScale) % 1) + 1) % 1) * N - 0.5;
-  const x0 = ((Math.floor(u) % N) + N) % N;
-  const z0 = ((Math.floor(v) % N) + N) % N;
-  const x1 = (x0 + 1) % N;
-  const z1 = (z0 + 1) % N;
-  const fx = u - Math.floor(u);
-  const fz = v - Math.floor(v);
-  return src[(z0 * N + x0) * 4]! * (1 - fx) * (1 - fz) +
-    src[(z0 * N + x1) * 4]! * fx * (1 - fz) +
-    src[(z1 * N + x0) * 4]! * (1 - fx) * fz +
-    src[(z1 * N + x1) * 4]! * fx * fz;
-}
-
-/** Level-lattice chord at spacing s, byte domain - mirrors the collider's
- *  two-triangle split in sampleHeight so the measured deviation is against
- *  the same surface physics uses. */
-function chordByteAtWorld(src: Uint8ClampedArray, N: number, s: number, wx: number, wz: number): number {
-  const x0 = Math.floor(wx / s) * s;
-  const z0 = Math.floor(wz / s) * s;
-  const h00 = byteAtWorld(src, N, x0, z0);
-  const h10 = byteAtWorld(src, N, x0 + s, z0);
-  const h01 = byteAtWorld(src, N, x0, z0 + s);
-  const h11 = byteAtWorld(src, N, x0 + s, z0 + s);
-  const tx = (wx - x0) / s;
-  const tz = (wz - z0) / s;
-  return tx + tz <= 1
-    ? h00 + (h10 - h00) * tx + (h01 - h00) * tz
-    : h11 + (h10 - h11) * (1 - tz) + (h01 - h11) * (1 - tx);
-}
-
-/** Measured max |exact - chord| deviation (bytes) over one node,
- *  probed at stride s/2 - the sites refinement actually corrects. */
-function nodeErrMeasured(src: Uint8ClampedArray, N: number, nx: number, nz: number, extent: number, s: number): number {
-  const half = s / 2;
-  const steps = CDLOD_NODE_DIVS * 2; // probes per node side, inclusive below
-  const wx0 = -hmWorldScale / 2 + nx * extent;
-  const wz0 = -hmWorldScale / 2 + nz * extent;
-  let dev = 0;
-  for (let pz = 0; pz <= steps; pz += 1) {
-    for (let px = 0; px <= steps; px += 1) {
-      const wx = wx0 + px * half;
-      const wz = wz0 + pz * half;
-      const d = Math.abs(byteAtWorld(src, N, wx, wz) - chordByteAtWorld(src, N, s, wx, wz));
-      if (d > dev) {dev = d;}
-    }
-  }
-  return Math.min(255, Math.ceil(dev));
-}
-
 function packLodNodeErr(src: Uint8ClampedArray, N: number): void {
   const texel = hmWorldScale / N;
-  // Measured geometric error: probe each node at stride s/2 - the sites
-  // refinement actually corrects (edge midpoints + cell centers of the
-  // level lattice, all landing exactly on the 5m collider lattice because
-  // every spacing is a multiple of 5, so the exact read there IS the
-  // collider height). max|exact - chord| is the true drawn deviation, not
-  // the old half-height-variance worst case that condemned any node
-  // containing a single spike and made refinement demand unbounded.
+  // Allocate the tables synchronously - queries read zero error (no
+  // refinement) until the scan lands, which renders briefly coarse but
+  // never wrong. The scan itself is ~250ms of pure arithmetic at N=513:
+  // brutal as a join-path block, so it runs in a worker off-thread and
+  // the results pour into these arrays when they arrive. Structure-bump
+  // repairs apply AFTER the pour (the worker scanned pre-bump bytes).
   for (let lod = 0; lod < CDLOD_SPACINGS_M.length; lod += 1) {
-    const s = CDLOD_SPACINGS_M[lod]!;
-    const extent = s * CDLOD_NODE_DIVS;
+    const spacing = CDLOD_SPACINGS_M[lod]!;
+    const extent = spacing * CDLOD_NODE_DIVS;
     const nt = Math.max(1, Math.round(extent / texel));
     const cols = Math.ceil(N / nt);
-    const arr = new Uint8Array(cols * cols);
-    if (lod > 0 && s >= 10) {
-      for (let nz = 0; nz < cols; nz += 1) {
-        for (let nx = 0; nx < cols; nx += 1) {
-          arr[nz * cols + nx] = nodeErrMeasured(src, N, nx, nz, extent, s);
-        }
-      }
-    }
-    lodNodeErr[lod] = arr;
+    lodNodeErr[lod] = new Uint8Array(cols * cols);
     lodNodeCols[lod] = cols;
     lodNodeTexels[lod] = nt;
   }
+  errScanPending = true;
+  const applySync = (): void => {
+    const r = scanNodeErrors(src, N, hmWorldScale, [...CDLOD_SPACINGS_M], CDLOD_NODE_DIVS);
+    for (let lod = 0; lod < r.errs.length; lod += 1) {
+      lodNodeErr[lod]!.set(r.errs[lod]!);
+    }
+    errScanPending = false;
+  };
+  if (typeof Worker === 'undefined') {applySync(); return;}
+  try {
+    errScanWorker?.terminate();
+    const scanT0 = performance.now();
+    const w = new Worker(new URL('./hmErrWorker.ts', import.meta.url), { type: 'module' });
+    errScanWorker = w;
+    const scanSrc = src.slice(); // worker gets its own copy - the live field keeps mutating under bumps
+    w.onmessage = (e: MessageEvent): void => {
+      if (errScanWorker !== w) {return;} // superseded by a newer map's scan
+      // The scan arrived already-computed - pouring it into the tables
+      // is a few KB of copies, nothing like the scan itself.
+      const r = e.data as { errs: Uint8Array[] };
+      for (let lod = 0; lod < r.errs.length; lod += 1) {
+        if (lodNodeErr[lod] && r.errs[lod]) {lodNodeErr[lod]!.set(r.errs[lod]!);}
+      }
+      errScanPending = false;
+      // oxlint-disable-next-line no-console -- verification channel for the offload; harmless noise floor one-per-map
+      console.info(`[heightmap] node-err scan poured off-thread (${((performance.now() - scanT0)).toFixed(0)}ms wall)`);
+      // Bump repairs on the live field postdate the scanned bytes -
+      // restamp the dirty rect over the poured tables.
+      if (bumpDirtyX1 >= bumpDirtyX0) {repackNodeErrRect(src, N);}
+      w.terminate();
+      if (errScanWorker === w) {errScanWorker = null;}
+    };
+    w.onerror = (): void => { if (errScanPending) {applySync();} };
+    w.postMessage({ src: scanSrc, N, ws: hmWorldScale, spacings: [...CDLOD_SPACINGS_M], divs: CDLOD_NODE_DIVS });
+  } catch {
+    applySync();
+  }
 }
+let errScanPending = false;
+let errScanWorker: Worker | null = null;
 
 // Incremental repack state: the full measured-error scan costs ~246ms at
 // N=513 (vitest zzPackCost measurement), fine once per map but brutal on
@@ -361,7 +339,7 @@ function repackNodeErrRect(src: Uint8ClampedArray, N: number): void {
     const nz1 = Math.min(cols - 1, Math.floor((bumpDirtyZ1 + pad) / nt));
     for (let nz = nz0; nz <= nz1; nz += 1) {
       for (let nx = nx0; nx <= nx1; nx += 1) {
-        arr[nz * cols + nx] = nodeErrMeasured(src, N, nx, nz, extent, s);
+        arr[nz * cols + nx] = nodeErrMeasured(src, N, hmWorldScale, CDLOD_NODE_DIVS, nx, nz, extent, s);
       }
     }
   }
