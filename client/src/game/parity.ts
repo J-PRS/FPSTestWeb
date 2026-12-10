@@ -239,6 +239,16 @@ export function corpseByShotId(shooter: string, shotId: string, px: number, py: 
   return undefined;
 }
 
+/** Any ring entry at all for this shotId, any age: interest-culled distant
+ *  shells never replicate here, so their hit edges carry ids the ring never
+ *  held - distinct from eviction (which leaves stale entries). */
+export function corpseRingEverHad(shotId: string): boolean {
+  for (const c of shellCorpses) {
+    if (c.shotId === shotId || c.serverId === shotId) {return true;}
+  }
+  return false;
+}
+
 /** Miss forensics: is the id absent entirely, present-but-stale, or
  *  present under a different shooter? Each cause has a different fix. */
 export function corpseRingDebug(shotId: string, maxAgeMs = 400): string {
@@ -866,7 +876,7 @@ function victimhitLines(): string[] {
   // d=-2 rows are blast-attributed (mine damage has no shell by design),
   // d=-3 rows carry no shotId (melee/hitscan - no shell exists by design) -
   // neither noshell gaps nor measurements.
-  const judgeable = victimHitProx.filter(v => v.d !== -2 && v.d !== -3);
+  const judgeable = victimHitProx.filter(v => v.d !== -2 && v.d !== -3 && v.d !== -4);
   const found = judgeable.filter(v => v.d >= 0).map(v => v.d);
   const missing = judgeable.length - found.length;
   const vAvg = found.length > 0 ? found.reduce((a, b) => a + b, 0) / found.length : 0;

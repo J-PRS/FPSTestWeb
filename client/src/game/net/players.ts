@@ -14,7 +14,7 @@ import { getWeaponStats } from '../../../../shared/weapons.js';
 import { onPlayerKill } from './playerKill.js';
 import { noteLocalSnap } from '../gameLoop.js';
 import { initNetProbe, bindStats, attachScene, corr as probeCorr, corrGhost } from '../../debug/netProbe.js';
-import { parityMiss, kbEchoHorizon, kbStampDeadline, noteWireHitGap, noteVictimHitProx, nearestShellCorpse, corpseByShotId, corpseRingDebug, nearestBlastEvent, remoteDiedWithin } from '../parity.js';
+import { parityMiss, kbEchoHorizon, kbStampDeadline, noteWireHitGap, noteVictimHitProx, nearestShellCorpse, corpseByShotId, corpseRingDebug, corpseRingEverHad, nearestBlastEvent, remoteDiedWithin } from '../parity.js';
 import { spawnHitPair } from '../../effects/hitViz.js';
 import { debugOverlaysOn } from '../../ui/hud/indicators.js';
 import { recCorrection } from '../../core/telemetry.js';
@@ -368,7 +368,9 @@ function victimProxScanDeferred(deps: NetCtx['deps'], shooterId: string, pos: TH
   // -3 when the hit edge carries no shotId: melee/hitscan damage has no
   // shell by design, so a noshell scan there is measurement noise, not a
   // replication gap - only shotId-carrying hits can convict.
-  const noshellD = scan.best === Infinity
+  // -4 when the shell never replicated here (interest-culled): neither a
+  // replication gap nor a measurable quantity - excluded like -2/-3.
+  const noshellD = scan.neverReplicated === true ? -4 : scan.best === Infinity
     ? (!hitShotId ? -3 : nearestBlastEvent(pos.x, pos.y, pos.z) < 10 ? -2 : -1)
     : scan.best;
   noteVictimHitProx(noshellD, shooterId, scan.bestWt);
@@ -384,7 +386,7 @@ function victimProxScanDeferred(deps: NetCtx['deps'], shooterId: string, pos: TH
   }
 }
 
-interface ShellScan { best: number; bestWt: number | undefined; src: string; shellCount: number }
+interface ShellScan { best: number; bestWt: number | undefined; src: string; shellCount: number; neverReplicated?: boolean }
 
 function scanNearestShell(deps: NetCtx['deps'], shooterId: string, pos: THREE.Vector3, hitShotId?: string): ShellScan {
   let best = Infinity;
@@ -412,9 +414,14 @@ function scanNearestShell(deps: NetCtx['deps'], shooterId: string, pos: THREE.Ve
   const exact = hitShotId ? corpseByShotId(shooterId, hitShotId, pos.x, pos.y, pos.z) : undefined;
   if (exact) {corpse = exact; src = 'exact'; exactHits += 1; if (exactHits <= 5 || exactHits % 50 === 0) {deps.logger.warn(`victimhit exact-match #${exactHits} rendered=${exact.d.toFixed(1)}m truth=${exact.td !== undefined ? exact.td.toFixed(1) + 'm' : 'n/a'}`);}}
   else if (hitShotId) {exactMisses += 1; if (exactMisses === 1 || exactMisses % 50 === 0) {deps.logger.warn(`victimhit exact-miss #${exactMisses}/${victimScanCount} shot=${hitShotId} ${corpseRingDebug(hitShotId)} hits=${exactHits}`);}}
+  // Interest-tier asymmetry on the SHELL side: distant shells never
+  // replicate here at all, yet their hit edges broadcast regardless -
+  // the ring never held the id (distinct from eviction, which leaves
+  // stale entries). Scanning for them can only measure garbage.
+  const neverReplicated = !exact && hitShotId !== undefined && !corpseRingEverHad(hitShotId);
   const corpseD = corpse ? (corpse.td ?? corpse.d) : Infinity;
   if (corpse && corpseD < best) {best = corpseD; bestWt = corpse.wt; if (src !== 'exact') {src = 'corpse';}}
-  return { best, bestWt, src, shellCount };
+  return { best, bestWt, src, shellCount, neverReplicated };
 }
 
 function attributeShellSrc(shooterId: string, localId: string | undefined, pos?: THREE.Vector3): string {
