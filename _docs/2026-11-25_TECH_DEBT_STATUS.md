@@ -1874,6 +1874,31 @@ over a 20-min match - marginal for match-length sessions, real for marathons.
 Attribution method that would finish it cheaply: constructor tagging in a
 debug build or heap-diff profiling, not grep.
 
+## 2026-12-10 addendum 4: sprint skill + leak observability + deploy-readiness facts
+
+Sprint skill shipped (368f213d): Q-slot hold-to-use juggernaut channel -
+velocity rotates toward wish at 2.5 rad/s magnitude-preserved, 18 m/s^2
+uncapped accel along heading, grounded-only motor, drain-only 8 energy/s
+no ante. Verified end-to-end live vs current-code server: 1.8->21.7 m/s
+through rolling terrain, zero corrections. FACT for deploy ordering:
+sprint vs OLD server (prod) measured ZERO position corrections across 7s
+at 26 m/s - the netcode is client-authoritative for movement in practice,
+so client-first deploy does not rubberband. Server deploy still wanted
+for energy-shadow accuracy (old server shadow doesn't drain sprint).
+
+leakWatch observability shipped (a40c5bfa + followups): scene-entry
+creation tagging with callsite stacks, orphan conviction scanning,
+sustained-growth alarm verdict. First census facts: ~100 convicted
+orphans in healthy bot matches are CONSTANT - GLB template clone-sources
+(41 at glbSer rebuildGltf) + pool reserves; growth is the only leak
+signature that matters. Renderer.info leak rate halved by r187 upstream.
+
+Boot wall-clock measured: ~1-2s document+modules, terrain applied ~2.5s,
+compile batches done ~4.3s, seated ~6.8-8.5s cold localhost - the ~2.5s
+post-compile tail is veil-gate/warmup design territory, unoptimized.
+Compile fix validation: join worst-frame 611ms -> 52ms clean join,
+174ms worst in 4-bot soak chaos (SwiftShader-inflated absolutes).
+
 ## 2026-12-10 addendum 3: r187 leak remeasure - upstream disposal work halves it
 
 After the three r184 -> r187 upgrade (changelog same-day), live-match
