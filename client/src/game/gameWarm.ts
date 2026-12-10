@@ -193,7 +193,7 @@ function validateWarmPrograms(deps: GameLoopDeps): void {
     // for the pile render - they expire in ~1-2s otherwise. Programs
     // key-share across instances; colors don't affect keys.
     try {
-      deps.world.debrisList.push(new BallDebris(deps.sceneSetup.scene, deps.lazyTerrain(), _prewarmPos, new THREE.Color(0xff_ff_ff), 1));
+      deps.world.debrisList.push(new BallDebris(deps.sceneSetup.scene, deps.lazyTerrain(), _prewarmPos, new THREE.Color(0xFF_FF_FF), 1));
       deps.world.playerDebrisList.push(new PlayerDebris(deps.sceneSetup.scene, deps.lazyTerrain(), _prewarmPos));
     } catch { /* debris warm stays lazy */ }
     // Beam/swipe variants compile on first shots otherwise. Swipes trace from
@@ -210,7 +210,7 @@ function validateWarmPrograms(deps: GameLoopDeps): void {
     // ball fired otherwise (the numeric-program blob in prog attribution).
     try {
       const bt = new BallTrailDots(deps.sceneSetup.scene);
-      bt.burst(4, _prewarmPos, 0.3, new THREE.Color(0xff_ff_ff));
+      bt.burst(4, _prewarmPos, 0.3, new THREE.Color(0xFF_FF_FF));
     } catch { /* stays lazy */ }
     // Weapon catalog: energy-weapon glow materials (0x33FFAA family -
     // the green-cyan ribbon owners in prog attribution) compile when the
