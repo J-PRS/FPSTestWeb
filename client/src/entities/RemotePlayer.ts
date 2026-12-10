@@ -289,6 +289,13 @@ export class RemotePlayer {
   // update() which only fires at ~20Hz with a fixed dt - and now extracted
   // to remoteDeath.ts.
   private tickDead(dt: number): void {
+    // Ring/hoard visibility is level-enforced, not edge-dependent: the
+    // death edge detaches them, but any missed or reverted edge (respawn
+    // echo race in update(), kill-edge loss the roster mirror heals late)
+    // otherwise leaves the red ring floating at the death spot forever.
+    // detach/set(0) early-out after the first call, so this is free.
+    this.gizmo?.detach();
+    this.crown?.set(0);
     this.gunDrop?.step(dt, this.terrain);
     // Verlet path: the body stays visible and its skeleton flops under
     // the point sim. Rigidbody tumble is the fallback for unmapped rigs.

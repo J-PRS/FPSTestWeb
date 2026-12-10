@@ -35,6 +35,10 @@ const SWEEP_S = 1;
  *  distance, is what actually hides a marker. Sensors extend it locally. */
 const SIGHT_M = 300;
 const BASE_LINGER_MS = 4000;
+// Static targets can't walk out of their last-known - one honest sighting
+// of a turret is a long-lived contact (destroyed items stop updating
+// client-side anyway, so a stale contact costs nothing).
+const DEPLOY_LINGER_MS = 60_000;
 /** A contact counts as 'seen' (live marker) for this long after its
  *  last detection, then decays to 'mem' (last-known ghost marker). */
 const FRESH_MS = 1500;
@@ -157,6 +161,21 @@ export class RoomIntel {
       // The observer's own eyes get the perk-scaled window - the only
       // place intelLinger applies; teammates keep base memory of it.
       this.touch(v.id, t.id, t.position, now + BASE_LINGER_MS * perkMods(v.perk).intelLinger, now);
+    }
+    // Enemy deployables: static targets, so one honest sighting is a
+    // long-lived contact - they cannot walk out of their last-known.
+    // Keyed `deploy:<id>` to share the client's marker namespace; the
+    // wire shape (id+xyz) needed no new channel.
+    for (const d of this.room.deployables.items.values()) {
+      if (teams ? (d.team !== undefined && d.team === v.team) : d.owner === v.id) {continue;}
+      const dx = d.pos.x - v.position.x, dy = d.pos.y - v.position.y, dz = d.pos.z - v.position.z;
+      if (dx * dx + dy * dy + dz * dz > sight2) {continue;}
+      if (!losClear(this.ctx as BrainCtx, v.position, d.pos)) {continue;}
+      if (!mates) {mates = this.matesOf(v, players, teams);}
+      const key = `deploy:${d.id}`;
+      const linger = now + DEPLOY_LINGER_MS;
+      for (const m of mates) {this.touch(m.id, key, d.pos, linger, now);}
+      this.touch(v.id, key, d.pos, linger, now);
     }
   }
 

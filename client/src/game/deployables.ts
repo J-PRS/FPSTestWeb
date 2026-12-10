@@ -30,6 +30,10 @@ import { DeploySpider } from '../entities/DeploySpider.js';
 import { DeployJammer } from '../entities/DeployJammer.js';
 import { DeployMotion } from '../entities/DeployMotion.js';
 import { Hopper } from '../entities/Hopper.js';
+import { settings } from '../core/settings.js';
+import { urlParams } from '../core/params.js';
+import { intelContact } from './intel.js';
+import { debugOverlaysOn } from '../ui/hud/indicators.js';
 import type { Terrain } from '../world/terrain.js';
 import { Projectile, type SweepObstacle } from '../projectiles/Projectile.js';
 import { Explosion } from '../effects/explosion.js';
@@ -896,7 +900,46 @@ export class Deployables {
     this.remotes.update(dt);
     this.rockets.update(dt);
     this.updateBeaconAim();
+    this.tickDeployMarkers();
     this.syncColliders();
+  }
+
+  /** IFF dots over every deployed item - same overlay tech as player
+   *  chevrons, keyed `deploy:<serverId>` so own items and their remote
+   *  replicas collapse onto one marker. Stale keys (destroyed/picked
+   *  up) drop their indicator the frame they stop updating. */
+  private readonly deployMarked = new Set<string>();
+  private tickDeployMarkers(): void {
+    const hud = this.deps.lazyHud();
+    const cam = this.deps.camera;
+    const localTeam = this.deps.world?.localTeam;
+    const seen = new Set<string>();
+    const mark = (id: number | undefined, item: Item): void => {
+      if (id === undefined || item.dead) {return;}
+      const key = `deploy:${id}`;
+      seen.add(key);
+      // Own plants are always friendly - in FFA nothing has a team but
+      // your own turret is still yours. Local items carry owner undefined;
+      // the server-echoed replica of the same plant carries our id.
+      const localId = this.deps.lazyNetworkManager().getLocalPlayerId();
+      const friendly = item.owner === undefined || item.owner === localId || (item.team !== undefined && item.team === localTeam);
+      // Enemy deployables are intel-gated like enemy players: the
+      // through-wall dot exists only once a side has actually seen the
+      // plant (server LOS sweep, shared across mates). Static targets
+      // make the contact effectively permanent - they can't walk out of
+      // their last-known. Offline/debug/igun bypass like player markers.
+      if (!friendly) {
+        const nm = this.deps.lazyNetworkManager();
+        const seeAll = !nm.isConnected() || this.deps.world?.igun || debugOverlaysOn() || urlParams.debug;
+        if (!seeAll && !intelContact(key)) {return;}
+      }
+      hud.updateDeployIndicator(key, item.pos, cam, friendly);
+    };
+    for (const i of this.items) {mark(i.serverId, i);}
+    for (const [id, item] of this.remotes.replicas()) {mark(id, item);}
+    for (const key of this.deployMarked) {if (!seen.has(key)) {hud.removePlayerIndicator(key);}}
+    this.deployMarked.clear();
+    for (const k of seen) {this.deployMarked.add(k);}
   }
 
   /** Solid-hull + watersphere sync: a census signature catches every

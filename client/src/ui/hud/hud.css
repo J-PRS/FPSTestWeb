@@ -904,3 +904,10 @@ body.underwater #gl {
 .kf-row .kf-w { color: #8899aa; font-size: 10px; }
 .kf-row .kf-t.dead { color: #ff6b6b; }
 @keyframes kfIn { from { transform: translateX(-12px); opacity: 0; } to { transform: none; opacity: 1; } }
+/* Deployable markers - plain dot like the player base shape, but no
+   white rim and dimmer, so equipment never reads as a body at a glance. */
+.player-indicator.deploy::before {
+  border: 1px solid rgba(255, 255, 255, 0.55);
+  box-shadow: 0 0 5px var(--ind-glow, rgba(255, 68, 68, 0.6));
+}
+.player-indicator.deploy { opacity: 0.8; }

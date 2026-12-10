@@ -34,6 +34,8 @@ export function parityStamp(kind: string): void {
  *  lands ~900ms out and a 700ms expiry reports a false kb-echo.
  *  msSinceLiveRx stretches the window through wire silence so a stall
  *  delays (not refuses) the echo. */
+export { noteBlastEvent, nearestBlastEvent } from './blastEvents.js';
+
 export function kbEchoHorizon(rttMs: number, msSinceLiveRx: number): number {
   // Floor 1600 not 1000: the knockback echo rides the volatile journal lane,
   // whose batch flush adds ~1s AFTER the shell's destroy - prod WS at ~40ms
@@ -362,21 +364,7 @@ export function noteVictimRespawn(victim: string): void { victimDiedAt.delete(vi
 // Deployable blast events (mine trips, server-owned booms) - they pay
 // damage with NO shell in flight, so the victimhit scan reads them as
 // phantom replication gaps without this attribution ring.
-const blastEvents: { x: number; y: number; z: number; t: number }[] = [];
-export function noteBlastEvent(pos: { x: number; y: number; z: number }): void {
-  blastEvents.push({ x: pos.x, y: pos.y, z: pos.z, t: performance.now() });
-  if (blastEvents.length > 32) {blastEvents.shift();}
-}
-export function nearestBlastEvent(x: number, y: number, z: number, maxAgeMs = 500): number {
-  const now = performance.now();
-  let best = Infinity;
-  for (const b of blastEvents) {
-    if (now - b.t > maxAgeMs) {continue;}
-    const d = Math.hypot(b.x - x, b.y - y, b.z - z);
-    if (d < best) {best = d;}
-  }
-  return best;
-}
+
 
 // Cone-divergence voids: bloomBindResync proves at echo bind when the
 // server's drawn dir disagrees with the predicted cone - every paint

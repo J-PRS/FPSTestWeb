@@ -77,6 +77,7 @@ export class RemoteGizmo {
   }
 
   detach(): void {
+    if (!this.shown) {return;} // level-enforcement callers hit this every frame - one write, then free
     this.shown = false;
     if (this.slot >= 0) {this.write();}
   }

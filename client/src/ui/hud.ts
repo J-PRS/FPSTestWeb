@@ -487,6 +487,12 @@ export class HUD {
     this.indicators.update(id, position, camera, { variant: `${kind} ${team}` });
   }
 
+  /** Deployable marker - same overlay, a small dot (no class silhouette)
+   *  so turrets/inventories read as equipment, never as a player. */
+  updateDeployIndicator(id: string, position: { x: number; y: number; z: number }, camera: THREE.Camera, friendly: boolean): void {
+    this.indicators.update(id, position, camera, { variant: 'deploy', friendly });
+  }
+
   /** Targeting-beacon aim reticles - Deployables solves both lob roots
    *  each frame (low/direct + high arc) and hands the world-space aim
    *  points here; null hides that marker. `reachable=false` means the
