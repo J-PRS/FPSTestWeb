@@ -42,3 +42,30 @@
   need the same composite-key treatment.
 - Probe environment noise: machine contention makes p50=33ms in probes vs JP's 9-10ms live -
   interpret hitch RELATIVE composition, not absolute values.
+
+## CORRECTION (21:00 same evening) - the counts were noise-inflated 10x
+
+Two instrumentation bugs discovered after this doc was written:
+
+1. **__postVeilProgs false-positive flood** (fixed 227ed2f0): the first post-release
+   observation frame diffed renderer programs against an EMPTY seenProgs set, sweeping
+   the entire validated program set (~150 programs, including the validation sweep
+   output) into the capture as false "post-veil compiles". Probes reporting 127-170
+   post-release compiles were counting mostly noise. Truthful join-probe count after
+   the fix: **15 compiles, zero render stalls**.
+
+2. **Pacing report backgrounding poison** (fixed 0dfa8ced): a backgrounded tab resumes
+   with one frame spanning the hidden span (p50=770s in a live dump). Frames over 1s
+   no longer advance the observation stats or window clock.
+
+3. **Composer chain gap found + fixed** (1e0f4fe4): the pass materials (EffectMaterial/
+   Luminance/Downsampling/Upsampling) compiled on first composer.render(), which
+   menu-idle sessions never run - the +17prog/87ms join stall in live dumps. Now
+   validated behind the veil in the warm sweep. Verified: all 8 pass programs present
+   in the program census 12s into a menu-idle session.
+
+Remaining truthful residuals: ~45 menu-idle compiles at 1-3s post-release (roster
+rigs/ambient content spawning after the boot pipeline drains - menu is idle-visual,
+low value), 3 compiles in the 3-10s join window (small). The bird/effects/debris
+shader-text key families documented above remain untreated but their real cost is
+now measured as small - reprioritize accordingly.
