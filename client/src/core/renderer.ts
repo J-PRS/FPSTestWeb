@@ -1126,6 +1126,14 @@ export function createRenderer(camera: THREE.PerspectiveCamera, scene: THREE.Sce
         if (fresh.length === 0) {return;}
         type ReadyProg = { isReady?: () => boolean };
         const deadline = performance.now() + 5000;
+        // Poll with backoff: every isReady() is a getProgramParameter GL
+        // call, and a 100-program pass at a flat 10ms interval profiled
+        // as the loudest single main-thread cost of the join window
+        // (2.5s self-time over 25s, dominating getParameters+bufferSubData
+        // - the links resolve in driver time, so most polls are pure
+        // waste). Back off 10ms -> 100ms; fast links still complete on
+        // the first checks, slow links stop taxing every frame.
+        let interval = 10;
         for (;;) {
           let pending = 0;
           for (const prog of fresh) {
@@ -1135,7 +1143,8 @@ export function createRenderer(camera: THREE.PerspectiveCamera, scene: THREE.Sce
             } catch { /* a dying program reads as done - never block on it */ }
           }
           if (pending === 0 || performance.now() > deadline) {return;}
-          await new Promise((r): void => { setTimeout(r, 10); });
+          await new Promise((r): void => { setTimeout(r, interval); });
+          interval = Math.min(100, interval * 2);
         }
       })();
       compileChain = run;
