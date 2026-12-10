@@ -4,7 +4,7 @@
 // vfx.ts is "effects are built here". Import the runtime surface below,
 // never reach into the maps directly.
 import * as THREE from 'three';
-import {type ParticleSystem, BatchedRenderer} from 'three.quarks';
+import {ParticleSystem, BatchedRenderer} from 'three.quarks';
 import type { IParticleSystem } from 'quarks.core';
 import { markProbe } from '../core/fxDiag.js';
 import { BLOOM_LAYER } from '../core/config.js';
@@ -20,6 +20,111 @@ export function initVfx(s: THREE.Scene): void {
   batcher = new BatchedRenderer();
   batcher.layers.enable(BLOOM_LAYER);
   s.add(batcher);
+  patchEmissionDistribution();
+}
+
+// three.quarks emits every queued particle AT the emitter's current
+// matrix - no interpolation along the traveled segment. The batcher
+// ticks at half frame rate, so fast shells (disc/bolt) jump ~2-3m
+// per emission tick and deposit discrete clumps instead of a stream:
+// the visible "trail resets every few meters". Patch: distribute the
+// queued spawns along the segment the emitter traveled since last
+// tick. Static emitters are unaffected (zero-length segment = same
+// behavior as upstream).
+const _emitMatrix = new THREE.Matrix4();
+
+// Spawn `totalSpawn` queued particles spread evenly along the segment the
+// emitter traveled since the last emission tick, when the gaps would
+// visibly bead the trail. Tightly-packed travel degenerates to upstream
+// behavior (one clump at the current matrix).
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+function spawnDistributed(sys: any, totalSpawn: number, emissionState: any, emitterMatrix: THREE.Matrix4): void {
+  const prev = emissionState.previousWorldPos as THREE.Vector3 | undefined;
+  if (totalSpawn <= 1 || !prev) {
+    sys.spawn(totalSpawn, emissionState, emitterMatrix);
+    return;
+  }
+  const dx = emitterMatrix.elements[12] - prev.x;
+  const dy = emitterMatrix.elements[13] - prev.y;
+  const dz = emitterMatrix.elements[14] - prev.z;
+  const segLenSq = dx * dx + dy * dy + dz * dz;
+  if (segLenSq <= 1e-6 || Math.sqrt(segLenSq) / totalSpawn <= 0.05) {
+    sys.spawn(totalSpawn, emissionState, emitterMatrix);
+    return;
+  }
+  _emitMatrix.copy(emitterMatrix);
+  for (let i = 0; i < totalSpawn; i += 1) {
+    const t = (i + 1) / totalSpawn;
+    _emitMatrix.elements[12] = prev.x + dx * t;
+    _emitMatrix.elements[13] = prev.y + dy * t;
+    _emitMatrix.elements[14] = prev.z + dz * t;
+    sys.spawn(1, emissionState, _emitMatrix);
+  }
+}
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+function runEmissionBursts(sys: any, emissionState: any, emitterMatrix: THREE.Matrix4): void {
+  while (emissionState.burstIndex < sys.emissionBursts.length &&
+    sys.emissionBursts[emissionState.burstIndex].time <= emissionState.time) {
+    if (Math.random() < sys.emissionBursts[emissionState.burstIndex].probability) {
+      const count = sys.emissionBursts[emissionState.burstIndex].count.genValue(sys.memory, sys.time);
+      emissionState.isBursting = true;
+      emissionState.burstParticleCount = count;
+      sys.spawn(count, emissionState, emitterMatrix);
+      emissionState.isBursting = false;
+    }
+    emissionState.burstIndex += 1;
+  }
+}
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+function accumulateEmission(sys: any, delta: number, emissionState: any, emitterMatrix: THREE.Matrix4): void {
+  if (!sys.emitEnded) {
+    emissionState.waitEmiting +=
+      delta * sys.emissionOverTime.genValue(sys.memory, emissionState.time / sys.duration);
+    if (emissionState.previousWorldPos !== undefined) {
+      sys.temp.set(emitterMatrix.elements[12], emitterMatrix.elements[13], emitterMatrix.elements[14]);
+      emissionState.travelDistance += emissionState.previousWorldPos.distanceTo(sys.temp);
+      const emitPerMeter = sys.emissionOverDistance.genValue(sys.memory, emissionState.time / sys.duration);
+      if (emissionState.travelDistance * emitPerMeter > 0) {
+        const count = Math.floor(emissionState.travelDistance * emitPerMeter);
+        emissionState.travelDistance -= count / emitPerMeter;
+        emissionState.waitEmiting += count;
+      }
+    }
+  }
+  if (emissionState.previousWorldPos === undefined) {
+    emissionState.previousWorldPos = new THREE.Vector3();
+  }
+  emissionState.previousWorldPos.set(emitterMatrix.elements[12], emitterMatrix.elements[13], emitterMatrix.elements[14]);
+  emissionState.time += delta;
+}
+
+function patchEmissionDistribution(): void {
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const proto = ParticleSystem.prototype as any;
+  if (proto.__emitDistributionPatched) {return;}
+  proto.__emitDistributionPatched = true;
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  proto.emit = function (this: any, delta: number, emissionState: any, emitterMatrix: THREE.Matrix4): void {
+    if (emissionState.time > this.duration) {
+      if (this.looping) {
+        emissionState.time -= this.duration;
+        emissionState.burstIndex = 0;
+        this.behaviors.forEach((behavior: { reset(): void }) => {
+          behavior.reset();
+        });
+      } else if (!this.emitEnded && !this.onlyUsedByOther) {
+        this.endEmit();
+      }
+    }
+    this.normalMatrix.getNormalMatrix(emitterMatrix);
+    const totalSpawn = Math.ceil(emissionState.waitEmiting);
+    spawnDistributed(this, totalSpawn, emissionState, emitterMatrix);
+    emissionState.waitEmiting -= totalSpawn;
+    runEmissionBursts(this, emissionState, emitterMatrix);
+    accumulateEmission(this, delta, emissionState, emitterMatrix);
+  };
 }
 
 /** Read accessors - the batcher/scene stay module-private so nothing can
