@@ -43,3 +43,8 @@ Facts you want:
 - Sprint vs the OLD prod server measured zero rubberbanding - client-first deploy is safe for movement. Server deploy still wanted for energy-shadow accuracy.
 - Server suite 1815/1815, client vitest 868/9skip, build green, tsc clean - everything pushed through 9e500021+.
 - Deploy mechanism: `_tools/_deploy.sh` (server, OCI host). One word and I run it in the right order.
+
+
+## Late addendum (16:20 machine time): leak verdict + compile regression note
+- The leak investigation CLOSED: no active leak. 7min continuous combat probe flat at exactly 115 convicted for 5+ minutes; warnings were pool warm-up artifacts. Verdict recalibrated (strict-rise) - if [leaks] fires for you tonight it is REAL, paste it.
+- Known open jank item: first post-veil frame measures ~525ms in probes with a +22 lambert-program compile batch - REGRESSED vs the morning's 52ms verification, r187 upgrade is the prime suspect (landed after). If joining feels hitchier than this morning, that's why - tell me and I'll bisect r184 vs r187 properly.
