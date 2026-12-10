@@ -18,6 +18,7 @@ import { BallTrailDots } from '../effects/ballTrails.js';
 import { buildWeaponMeshes } from '../entities/viewmodel/weaponsGeo.js';
 import { initBlastLightPool } from '../effects/explosionLayers.js';
 import { impactBurst, fxPuff } from '../effects/vfx.js';
+import { BallDebris, PlayerDebris } from '../effects/debris.js';
 import type { GameLoopDeps, LoopState } from './gameLoop.js';
 
 const _prewarmPos = new THREE.Vector3(0, -500, 0);
@@ -186,6 +187,15 @@ function validateWarmPrograms(deps: GameLoopDeps): void {
       catch { /* variant stays unvalidated */ }
     }
     try { deps.damageNumberManager().spawn(_prewarmPos, 1, '#ffffff', deps.camera); } catch { /* stays lazy */ }
+    // Debris: lambert shards + basic ghost shells compile on the first
+    // kill/explosion otherwise - the post-veil storm's plain lambert/basic
+    // families. Spawned here (not warmCombatFx) so shards are still alive
+    // for the pile render - they expire in ~1-2s otherwise. Programs
+    // key-share across instances; colors don't affect keys.
+    try {
+      deps.world.debrisList.push(new BallDebris(deps.sceneSetup.scene, deps.lazyTerrain(), _prewarmPos, new THREE.Color(0xff_ff_ff), 1));
+      deps.world.playerDebrisList.push(new PlayerDebris(deps.sceneSetup.scene, deps.lazyTerrain(), _prewarmPos));
+    } catch { /* debris warm stays lazy */ }
     // Beam/swipe variants compile on first shots otherwise. Swipes trace from
     // the passed camera: must be the warm cam or ribbons miss the frustum.
     const r = deps.rendererSetup.renderer;
