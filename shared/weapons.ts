@@ -110,6 +110,14 @@ export const REPAIR_RANGE = 14;        // beam reach (m)
 export const REPAIR_HEAL_PER_TICK = 5; // per fire tick → ~50 hp/s at 0.1s rate
 export const REPAIR_MIN_TICK_S = 0.07; // server: min seconds between claims per shooter+target
 export const REPAIR_ARMOR_MULT = 2;    // armor cap = this × the deployable's base hp
+// Weld latch - same contract as the heal beam's SNAP/DETACH pair: acquire
+// inside the tight cone/pad, a latched item holds out to the wider one so
+// edge-hovering can't flicker the weld. Both ends read these (client
+// prediction + server repairTarget) or beam and payment drift apart.
+export const REPAIR_PAD = 1.1;          // body pick sphere radius (m) - acquire
+export const REPAIR_CONE_SIN = 0.0872;  // sin(5°) - acquire cone assist
+export const REPAIR_HOLD_PAD = 1.4;     // latched body pad (m)
+export const REPAIR_HOLD_CONE_SIN = 0.1392; // sin(8°) - latched cone hold
 
 // Armor-grenade economy - the plating the blast sprays is server-derived
 // (claims carry no armor amount). Creatures wear it as overcap health up
