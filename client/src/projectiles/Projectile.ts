@@ -525,7 +525,16 @@ export class Projectile {
     // residents - everything else outlives its welcome in seconds.
     else if (this.exploded && !this.glue.embedded) {
       this.explodedAge += dt;
-      if (this.explodedAge > 10) {this.dead = true; shellObs.watchdogKills += 1;}
+      if (this.explodedAge > 10) {
+        this.dead = true; shellObs.watchdogKills += 1;
+        // Name the stranded edge that held the corpse - settled() is a
+        // conjunction, so the watchdog kill is the one moment the
+        // stranding class is observable. Keyed per edge so the glitch
+        // census decomposes which visual never released.
+        const stuckEdge = !this.trail.empty ? 'trail' : !this.ribbons.every((r): boolean => r.done) ? 'ribbon' : this.ropeHold || this.ropeRecall ? 'rope' : !this.projectileRemoved ? 'mesh' : 'none';
+        shellObs.watchdogByEdge = shellObs.watchdogByEdge ?? new Map<string, number>();
+        shellObs.watchdogByEdge.set(stuckEdge, (shellObs.watchdogByEdge.get(stuckEdge) ?? 0) + 1);
+      }
     }
   }
 
