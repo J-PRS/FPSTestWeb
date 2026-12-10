@@ -590,3 +590,32 @@ The connection drop itself is engineered correctly: hiddenKeepalive
 pings from the stall timer; Chrome intensive throttling eventually
 suspends even timers, at which point the reap is correct and the
 resync machinery (drop volatile, refetch world state) handles regain.
+
+## 2026-12-10 late: victimhit noise floor decomposition (analysis only)
+
+Why passive scans read 30-70m even when replication is healthy - two
+systematic measurement artifacts now pinned:
+
+1. HIT-BEFORE-GONE ORDERING (confirmed server-side): HitLedger.applyHit
+   broadcasts the hit edge INLINE during contact resolution; edgeGone
+   for the killing shell is emitted AFTER. The client scan runs on the
+   hit edge, when the killing shell's corpse does not yet exist -
+   exact-miss, fallback to nearest-live-shell, garbage large readings.
+   Exact matches only land when the shell died slightly earlier than
+   its damage edge (splash chains, multi-hit pops).
+
+2. INTERP-LAG FLOOR: the corpse ring records p.rendered (game/net/
+   projectiles.ts:611) - deliberately "the shell's last on-screen
+   position". Rendered trails server truth by the interp delay
+   (~100-150ms); at 100-300m/s shell speeds that is 10-45m of inherent
+   scan distance even in a perfect replication frame. Whether this is
+   correct depends on what the scan convicts: rendered-vs-rendered is
+   frame-consistent (victim replicas lag the same way), but the shell
+   at its rendered death spot had not yet visually arrived at the victim
+   in the victim's own frame. The wire-stamped contact (snapToContact
+   target, p.pos post-snap) is the server-truth alternative.
+
+Tomorrow's forensic starts here: decide what the scan SHOULD measure
+(WYSIWYG-seen vs server-truth), then either record both corpse positions
+or reorder hit/gone emission server-side (gone first - corpse exists at
+scan time, exact-matching becomes systematic).
