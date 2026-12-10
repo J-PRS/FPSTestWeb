@@ -35,7 +35,9 @@ const GRANDFATHERED: Record<string, number> = {
   // Crossed via the 2026-11-09 fog-stack work (directional tint + animated
   // mist + preset ramps). Pinned at current size; still alarms at +15%.
   'client/src/world/terrain.ts': 945,
-  'client/src/effects/vertexAO.ts': 956,
+  // Re-pinned at the prebaked-AO + rim/grunge birth-key size (01e928c6/fd6dc18b)
+  // - still alarms at +15%.
+  'client/src/effects/vertexAO.ts': 1105,
   'shared/botTaunts.ts': 1360,
   // Re-pinned at 1258 after the CTF flag-passing + headhunt hoard brain
   // growth - bots legitimately aggregates behaviors; still alarms at +15%.
