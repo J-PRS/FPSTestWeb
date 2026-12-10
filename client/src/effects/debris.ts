@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { LIFE_BASE, LIFE_RAND, PLAYER_RADIUS } from '../core/config.js';
 import { pickShardGeo, pickShardPrim, shardLaunch, SMOKE_INTERVAL, type DebrisOptions, type DebrisPart } from './debrisShards.js';
 import { markProbe } from '../core/fxDiag.js';
-import { gibFlow } from './gibFlow.js';
+import { gibFlow, gibBake, gibDispose } from './gibFlow.js';
 import type { Terrain } from '../world/terrain.js';
 import { stepShard, greyShard, shrinkLanded } from './debrisStep.js';
 import type { BallTrailDots } from './ballTrails.js';
@@ -131,7 +131,7 @@ this.paintBudget -= 1;
     this.ghost = pooled ? pooled.mesh : new THREE.Mesh();
     markProbe(this.ghost, { kind: 'fxMesh', label: 'debrisGhost' });
     this.ghost.geometry = new THREE.IcosahedronGeometry(shellRadius, 0);
-    gibFlow.baked += 1;
+    gibBake(this.ghost.geometry.uuid);
     if (this.ghost.material !== this.ghostMat) {this.ghost.material = this.ghostMat;}
     this.ghost.scale.setScalar(1);
     this.ghost.position.set(px, py, pz);
@@ -285,8 +285,8 @@ this.paintBudget -= 1;
       this.ghostMat.opacity = 0.95 * (1 - t);
       if (t >= 1) {
         this.scene.remove(this.ghost);
+        gibDispose(this.ghost.geometry.uuid);
         this.ghost.geometry.dispose();
-        gibFlow.disposed += 1;
         if (Debris.ghostPool.length < Debris.GHOST_POOL_KEEP) {Debris.ghostPool.push({ mesh: this.ghost, mat: this.ghostMat });}
         else {this.ghostMat.dispose();}
         this.ghost = null; this.ghostMat = null;
@@ -367,7 +367,7 @@ this.paintBudget -= 1;
     s.trail = undefined;
     if (s.mesh && s.mat) {
       this.scene.remove(s.mesh);
-      if (!s.sharedGeo) {s.mesh.geometry.dispose(); gibFlow.disposed += 1;}
+      if (!s.sharedGeo) {gibDispose(s.mesh.geometry.uuid); s.mesh.geometry.dispose();}
       if (Debris.shardPool.length < Debris.SHARD_POOL_KEEP) {Debris.shardPool.push({ mesh: s.mesh, mat: s.mat });}
       else {s.mat.dispose();}
     } else {
@@ -386,6 +386,7 @@ this.paintBudget -= 1;
     gibFlow.instanceDisposed += 1;
     if (this.ghost && this.ghostMat) {
       this.scene.remove(this.ghost);
+      gibDispose(this.ghost.geometry.uuid);
       this.ghost.geometry.dispose();
       if (Debris.ghostPool.length < Debris.GHOST_POOL_KEEP) {Debris.ghostPool.push({ mesh: this.ghost, mat: this.ghostMat });}
       else {this.ghostMat.dispose();}

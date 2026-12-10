@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { gibFlow } from './gibFlow.js';
+import { gibBake } from './gibFlow.js';
 import { BASE_SPEED, EXTRA_SPEED } from '../core/config.js';
 
 // Shard spawn family - geometry pick (real body part, fragment geo, or
@@ -65,16 +65,16 @@ export function pickShardGeo(part: DebrisPart | undefined, opts: DebrisOptions, 
   if (opts.shardGeos?.length) {
     return opts.shardGeos[Math.floor(Math.random() * opts.shardGeos.length)]!;
   }
-  gibFlow.baked += 1; // non-shared branches below bake per-shard geometry
+  // non-shared branches below bake per-shard geometry - uuid-exact flow
   if (opts.kind === 'brush') {
     // Splintered twig - thin tapered stick, random length
-    return new THREE.CylinderGeometry(0.008, 0.014, 0.2 + Math.random() * 0.35, 3);
+    { const g = new THREE.CylinderGeometry(0.008, 0.014, 0.2 + Math.random() * 0.35, 3); gibBake(g.uuid); return g; }
   }
   if (opts.kind === 'goo') {
     // Lumpy glob - squashed icosahedron reads as tissue, not a marble
     const g = new THREE.IcosahedronGeometry(0.05 + Math.random() * 0.08, 0);
     g.scale(1, 0.5 + Math.random() * 0.4, 0.8 + Math.random() * 0.4);
-    return g;
+    gibBake(g.uuid); return g;
   }
   const geoType = Math.random();
   const m = Math.max(sw, sh, sd);
@@ -83,6 +83,7 @@ export function pickShardGeo(part: DebrisPart | undefined, opts: DebrisOptions, 
   else if (geoType < 0.7) {geo = new THREE.DodecahedronGeometry(m, 0);}
   else {geo = new THREE.IcosahedronGeometry(m, 0);}
   geo.scale(sw / m, sh / m, sd / m);
+  gibBake(geo.uuid);
   return geo;
 }
 

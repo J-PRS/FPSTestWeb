@@ -8,7 +8,7 @@
  * vertex bakes per kill (a few ms, once).
  */
 import * as THREE from 'three';
-import { gibFlow } from '../effects/gibFlow.js';
+import { gibBake } from '../effects/gibFlow.js';
 
 export interface GibPart { mesh: THREE.SkinnedMesh; indices: number[]; rigid?: number }
 
@@ -77,7 +77,6 @@ export function buildGibParts(model: THREE.Group): GibPart[] | null {
  *  chunk geometries + their world centroids. */
 export function bakeDeathParts(model: THREE.Group, parts: GibPart[]): { geo: THREE.BufferGeometry; pos: THREE.Vector3 }[] {
   model.updateMatrixWorld(true);
-  gibFlow.baked += parts.length;
   const v = new THREE.Vector3();
   const R = new THREE.Matrix4();
   const out: { geo: THREE.BufferGeometry; pos: THREE.Vector3 }[] = [];
@@ -94,7 +93,9 @@ export function bakeDeathParts(model: THREE.Group, parts: GibPart[]): { geo: THR
       g.computeBoundingSphere();
       const c = g.boundingSphere!.center.clone();
       g.translate(-c.x, -c.y, -c.z);
-      out.push({ geo: g, pos: c });
+      gibBake(g.uuid);
+      gibBake(g.uuid);
+    out.push({ geo: g, pos: c });
       continue;
     }
     const pos = p.mesh.geometry.getAttribute('position');
