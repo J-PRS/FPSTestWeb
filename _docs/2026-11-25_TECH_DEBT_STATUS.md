@@ -1957,3 +1957,6 @@ Diagnostic surface left in: compileParallel logs `compile() wall=` when
 >5ms (catches driver-nondeferral regressions), mapAssets logs
 `joinCompile fired` once per terrain swap, `window.__compileKeys` +
 `__postVeilProgs` carry the key-diff channel for future probes.
+
+## Addendum 6 (2026-12-10): leak investigation CLOSED - no active leak
+7min continuous-combat long probe (_probe_leaklong.ts): convicted count steps 0->99->115 in the first 3 minutes then FLAT at exactly 115 for 5+ minutes of uninterrupted combat; gibFlow uuid-exact open:0 overDisposed:0 throughout. Every soak growth warning was pool/template warm-up inside round-length scan windows. debrisLifecycle.test.ts pins disposal exactly-once for rock/parts/shared paths. leakWatch verdict recalibrated to strict-rise-at-every-scan (warm-up steps once then flats; leaks drip). The ctor partial-construction hole (mid-spawn throw stranding shards) was real-by-reading and is fixed exception-safe. Permanent observability stays: census, uuid flow, self-alarming strict-rise verdict.
