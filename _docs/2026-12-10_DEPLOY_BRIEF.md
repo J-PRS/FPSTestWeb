@@ -48,3 +48,12 @@ work. Recommended: server first anyway (drain-deploy ~2min), then client.
 1. Server: `FPS_DEPLOY_HOST=opc@92.5.61.55 FPS_SSH_KEY=$HOME/.ssh/oci_anabatic bash _tools/deploy_server.sh` (drain-deploy, ~2min)
 2. Client: wrangler/Cloudflare static deploy of client/dist
 3. Post-deploy smoke: join probe against prod, verify seat + sprint + one kill
+
+## Late-evening additions (2026-12-10 21:00)
+
+Since the original brief: two-perk loadouts feature committed with test suite (67bce0b8),
+PlayerModel extraction refactor (sizeWatch green again), join-wave compile fixes
+(591dc6a5 hull validation, 01566786 weld cache, fd6dc18b order-independent material keys).
+Forensic doc for remaining compile work: _docs/2026-12-10_COMPILE_KEY_FORENSIC.md.
+Final validation: 45s combat probe zero throws/errors, server suite green on merged state.
+All pushed through f5e9283c. Dist on 5500 serves all of it as of 20:35+.
