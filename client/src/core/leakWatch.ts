@@ -31,6 +31,10 @@ interface Entry {
   /** consecutive scans seen alive off-scene undisposed */
   orphanScans: number;
   at: number;
+  /** first object carrying this resource - the parent chain at scan time
+   *  decides attachment, so overlay/viewmodel scenes count as attached.
+   *  WeakRef: a dead carrier must not keep the entry alive. */
+  carrier?: WeakRef<THREE.Object3D>;
 }
 
 const entries = new Map<string, Entry>();
@@ -62,9 +66,9 @@ function siteOf(): string {
     .slice(0, 220);
 }
 
-function registerResource(obj: object, uuid: string, kind: Entry['kind'], site: string): void {
+function registerResource(obj: object, uuid: string, kind: Entry['kind'], site: string, carrier: THREE.Object3D): void {
   if (entries.has(uuid)) {return;}
-  entries.set(uuid, { kind, site, disposed: false, inScene: true, orphanScans: 0, at: performance.now() });
+  entries.set(uuid, { kind, site, disposed: false, inScene: true, orphanScans: 0, at: performance.now(), carrier: new WeakRef(carrier) });
   live.set(uuid, obj);
   try {
     fin.register(obj, uuid, obj);
@@ -85,11 +89,11 @@ function scanObject(obj: THREE.Object3D, site: string): void {
   if (scanned.has(obj)) {return;}
   scanned.add(obj);
   const anyObj = obj as unknown as { geometry?: THREE.BufferGeometry; material?: THREE.Material | THREE.Material[] };
-  if (anyObj.geometry) {registerResource(anyObj.geometry, anyObj.geometry.uuid, 'geometry', site);}
+  if (anyObj.geometry) {registerResource(anyObj.geometry, anyObj.geometry.uuid, 'geometry', site, obj);}
   const mats = Array.isArray(anyObj.material) ? anyObj.material : anyObj.material ? [anyObj.material] : [];
   for (const m of mats) {
-    registerResource(m, m.uuid, 'material', site);
-    for (const t of texturesOf(m)) {registerResource(t, t.uuid, 'texture', site);}
+    registerResource(m, m.uuid, 'material', site, obj);
+    for (const t of texturesOf(m)) {registerResource(t, t.uuid, 'texture', site, obj);}
   }
 }
 
@@ -150,14 +154,26 @@ function collectSceneUuids(): Set<string> {
   return uuids;
 }
 
+function carrierAttached(e: Entry): boolean {
+  // Walk the carrier's parent chain: reaching ANY Scene (main, viewmodel
+  // overlay, HUD) means attached. Carrier GC'd = treat as detached - the
+  // resource itself is still tracked by its own liveness.
+  const c = e.carrier?.deref();
+  if (!c) {return false;}
+  for (let o: THREE.Object3D | null = c; o; o = o.parent) {
+    if ((o as THREE.Scene).isScene) {return true;}
+  }
+  return false;
+}
+
 function scan(): void {
   if (!scene) {return;}
-  const inScene = collectSceneUuids();
+  const inSceneSet = collectSceneUuids();
   let orphans = 0;
   for (const [uuid, e] of entries) {
     const obj = live.get(uuid);
     if (!obj) {continue;}
-    e.inScene = inScene.has(uuid);
+    e.inScene = inSceneSet.has(uuid) || carrierAttached(e);
     if (!e.inScene) {
       e.orphanScans += 1;
       orphans += 1;
