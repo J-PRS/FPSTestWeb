@@ -245,3 +245,16 @@ verdict from the material census does NOT cover this one - geometry
 growth is real GPU memory. Worth one focused session if long matches
 degrade; otherwise cosmetic. The dips prove cleanup exists - the
 question is which family escapes it.
+
+### UPDATE: geometry creep ATTRIBUTED (evening)
+The __leakGeo forensic (shipped, in every future dump) splits the
+growth: (a) mesh_0/1/2 rig-part triplets ~1500-2000 verts - the
+deathParts/ghost corpse-lifecycle class, dominant memory; (b) small
+unlabeled procedural geos v34-63. debris.ts removeShard/dispose read
+correct on every path - the miss is upstream in the shard lifecycle
+(which shards never reach removeShard: distance-gated update skips,
+culled debris, water/off-map falls are the suspects). Rate in probes:
+~3 triplets + ~13 small geos per 2.5min dense combat. JP-impact
+estimate: tens of MB per long match - real but not urgent. Next step
+when prioritized: per-entry age timestamps in the forensic to separate
+'leaked forever' from 'slow lifecycle'.
