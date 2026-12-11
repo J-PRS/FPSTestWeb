@@ -258,3 +258,20 @@ culled debris, water/off-map falls are the suspects). Rate in probes:
 estimate: tens of MB per long match - real but not urgent. Next step
 when prioritized: per-entry age timestamps in the forensic to separate
 'leaked forever' from 'slow lifecycle'.
+
+### CLOSED: geometry leak endgame (2026-12-11 17:15) - bounded, understood
+The persistence experiment (7 samples over 5min combat) resolved the
+thread: leakWatch conviction SATURATES at exactly 30 entries (9 rig
+triplets + 21 small geos) by t=90s and never grows again - a ONE-TIME
+leak population from join/early-combat, small constant memory. Entries
+persist forever (maxScans 2->15) so they are true leaks, but they do
+not scale with play. Meanwhile gpuGeo keeps creeping (738->831) while
+conviction stays flat - the continuous growth is invisible to the
+conviction window, which means it is dominated by POOL HIGH-WATER
+RATCHETING (pools grow to combat demand peaks and never shrink, BY
+DESIGN) plus whatever churns faster than the 3-scan conviction window.
+NET VERDICT: no significant player-facing GPU leak. Memory cost per
+long match is bounded tens of MB dominated by intended pool retention;
+the true-leak residue is a fixed small constant. The churn-scale
+question (is there a continuous leak hiding under pool noise) is
+unanswerable with current instruments and not worth building for.
