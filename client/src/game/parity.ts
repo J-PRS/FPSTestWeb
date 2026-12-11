@@ -276,6 +276,21 @@ export function confirmDamageEcho(victim: string, shotId?: string | null, lane?:
   // shot may only settle an UNLABELED stamp: a labeled echo belongs to
   // its own shell, and letting shot B's wire hit retire shot A's
   // pending verdict is how whiffed direct hits went silent in dumps.
+  // Lane-less confirms are non-projectile damage by wire construction -
+  // deployable bolts/mines, beams, melee, crawler bites never pass the
+  // body/wake/splash validation lanes, so they carry no lane byte. They
+  // also never stamp a shell echo, which makes every one a guaranteed
+  // false noPaint/phantom conviction (the ?:N bucket in dumps - the
+  // 2026-12-11 noise census). Worse, a lane-less confirm arriving ahead
+  // of a real shell's confirm could eat the shell's stamp through the
+  // unlabeled fallback. Neither consume nor convict: count and leave.
+  // shortcut: a projectile hit whose server path forgot its lane byte
+  // would go silent here instead of convicting - audit lane coverage if
+  // a weapon family ever reads suspiciously clean.
+  if (lane === undefined) {
+    parityProbes.hitvisNonProj = (parityProbes.hitvisNonProj ?? 0) + 1;
+    return;
+  }
   let i = shotId ? dmgEchoes.findIndex((e): boolean => e.victim === victim && (e.shotId ?? null) === shotId) : -1;
   if (i === -1) {i = dmgEchoes.findIndex((e): boolean => e.victim === victim && (shotId == null || e.shotId == null));}
   if (i !== -1) {
@@ -379,7 +394,7 @@ export function noteConeDivergence(shotId: string): void {
 export const parityProbes: {
   fatesSeen: number; echoesStamped: number; echoesConfirmed: number;
   hitvisPainted?: number; hitvisPhantom?: number;
-  hitvisBindMiss?: number; hitvisNoPaint?: number; hitvisDupeEdge?: number;
+  hitvisBindMiss?: number; hitvisNoPaint?: number; hitvisDupeEdge?: number; hitvisNonProj?: number;
   destroysSeen: number; deadOnArrival: number; trajUnbound?: number; trajBounced?: number; trajSelf?: number; trajHit?: number; echoesVoided?: number; keyframesSeen?: number; keyframeUnbound?: number; keyframeDeadLate?: number; msgSeen: Record<string, number>;
   /** Bind-time birth divergence: how far the authority's echo re-seated
    *  the predicted shell (spliceM) and the velocity mismatch it adopted
@@ -783,7 +798,7 @@ function echoLedgerLines(): string[] {
     }
     if (parts.length > 0) {out.push(`  srvlanes: ${parts.join(' ')} (strict-only since 2026-12-09: payStrict = all sweep payments, paintRefuse = painted hits strict geometry rejected - the legit-rejection metric, latePay = retro paint-epoch conversions; birthAge decomposes shell aging)`);}
   }
-  out.push(`  hitvis: ${good ? 'GOOD' : 'CHECK'} unpaid=${unpaid} voidedHygiene=${parityProbes.echoesVoided ?? 0} phantom=${parityProbes.hitvisPhantom ?? 0} painted=${parityProbes.hitvisPainted ?? 0} bindMiss=${parityProbes.hitvisBindMiss ?? 0} noPaint=${parityProbes.hitvisNoPaint ?? 0}${noPaintByWt.size > 0 ? `[${[...noPaintByWt.entries()].map(([k, n]) => `${k}:${n}`).join(' ')}]` : ''} dupe=${parityProbes.hitvisDupeEdge ?? 0} paints=${paintCensus.paints} tagged=${paintCensus.ownShellPaints} stamps=${stampCensus.stamps} spliceAvg=${spAvg.toFixed(1)}m/n=${spN} vicCap=${vp.cap}/${vp.n} youthAvg=${ey.avg.toFixed(0)}ms/n${ey.n} youthMax=${ey.max.toFixed(0)} rgAvg=${vp.rgAvg.toFixed(1)}m rgMax=${vp.rgMax.toFixed(1)}m lagAvg=${vp.lagAvg.toFixed(0)}ms (GOOD = no painted hit unpaid + reconstruction tight; phantom = damage the screen NEVER painted - the anti-WYSIWYG count)`);
+  out.push(`  hitvis: ${good ? 'GOOD' : 'CHECK'} unpaid=${unpaid} voidedHygiene=${parityProbes.echoesVoided ?? 0} phantom=${parityProbes.hitvisPhantom ?? 0} painted=${parityProbes.hitvisPainted ?? 0} bindMiss=${parityProbes.hitvisBindMiss ?? 0} noPaint=${parityProbes.hitvisNoPaint ?? 0} nonProj=${parityProbes.hitvisNonProj ?? 0}${noPaintByWt.size > 0 ? `[${[...noPaintByWt.entries()].map(([k, n]) => `${k}:${n}`).join(' ')}]` : ''} dupe=${parityProbes.hitvisDupeEdge ?? 0} paints=${paintCensus.paints} tagged=${paintCensus.ownShellPaints} stamps=${stampCensus.stamps} spliceAvg=${spAvg.toFixed(1)}m/n=${spN} vicCap=${vp.cap}/${vp.n} youthAvg=${ey.avg.toFixed(0)}ms/n${ey.n} youthMax=${ey.max.toFixed(0)} rgAvg=${vp.rgAvg.toFixed(1)}m rgMax=${vp.rgMax.toFixed(1)}m lagAvg=${vp.lagAvg.toFixed(0)}ms (GOOD = no painted hit unpaid + reconstruction tight; phantom = damage the screen NEVER painted - the anti-WYSIWYG count)`);
   return out;
 }
 
