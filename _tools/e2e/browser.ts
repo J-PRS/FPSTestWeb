@@ -61,6 +61,17 @@ export async function launchClient(clientUrl: string, opts: LaunchOpts = {}): Pr
   // desktop session). Real GPU + real frame pacing, so game-time matches
   // wall time and the soak numbers are production-true.
   const headed = Boolean(process.env.E2E_HEADED);
+  // Crashed probe runs leave headless chrome.exe instances holding their
+  // puppeteer_dev_chrome_profile dirs - the next launch then dies with
+  // "browser is already running". Reap leftovers first; they are probe
+  // instances by construction (the match is the puppeteer profile flag),
+  // never the user's browser.
+  if (!headed && process.platform === 'win32') {
+    try {
+      const { execSync } = await import('node:child_process');
+      execSync('powershell -NoProfile -Command "Get-CimInstance Win32_Process -Filter \\"Name=\'chrome.exe\'\\" | Where-Object { $_.CommandLine -match \'puppeteer_dev_chrome_profile\' } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }"', { stdio: 'ignore', timeout: 20000 });
+    } catch { /* best-effort - a launch failure surfaces on its own */ }
+  }
   const browser: Browser = await puppeteer.launch({
     executablePath: CHROME,
     headless: !headed,
