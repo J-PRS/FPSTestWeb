@@ -221,12 +221,15 @@ lastFoldCount += 1;
   // state anytime (zero console noise, zero files). Off unless the param is
   // in the URL - no cost for normal players.
   if (typeof window !== 'undefined' && typeof location !== 'undefined') {
-    const m = /[?&]autodump=(\d+)/.exec(location.search);
+    const m = /[?&]autodump=(\d+)(v?)/.exec(location.search);
     if (m) {
       const secs = Math.max(1, Number(m[1]) || 5);
+      // ?autodump=5v - verbose census variant: probes get the full
+      // pools/bots/trails sections, same zero-cost-when-off gate.
+      const verbose = m[2] === 'v';
       setInterval((): void => {
         try {
-          const rows = diagnosticsProvider ? diagnosticsProvider(false) : ['(no diagnostics provider yet)'];
+          const rows = diagnosticsProvider ? diagnosticsProvider(verbose) : ['(no diagnostics provider yet)'];
           (window as { __lastDump?: { at: number; rows: string[] } }).__lastDump = { at: Date.now(), rows };
         } catch { /* diagnostics are best-effort */ }
       }, secs * 1000);
