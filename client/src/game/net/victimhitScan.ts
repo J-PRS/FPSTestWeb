@@ -75,7 +75,7 @@ function victimProxScanDeferred(deps: NetCtx['deps'], shooterId: string, pos: TH
     : scan.src !== 'exact' ? -5
     : scan.best;
   noteVictimHitProx(noshellD, shooterId, scan.bestWt, scan.best === Infinity ? undefined : scan.src, hitLane);
-  maybeWarnVictimHit(deps, shooterId, pos, scan, localId);
+  maybeWarnVictimHit(deps, shooterId, pos, scan, localId, hitLane);
   // Backquote debug viz: victim + hitting-shell centers joined by a line.
   // Exact corpse when the id matches, nearest otherwise - same chain the
   // scan uses, so the picture IS the measurement.
@@ -138,7 +138,7 @@ function attributeShellSrc(shooterId: string, localId: string | undefined, pos?:
   return 'none';
 }
 
-function maybeWarnVictimHit(deps: NetCtx['deps'], shooterId: string, pos: THREE.Vector3, scan: ShellScan, localId?: string): void {
+function maybeWarnVictimHit(deps: NetCtx['deps'], shooterId: string, pos: THREE.Vector3, scan: ShellScan, localId?: string, hitLane?: string): void {
   let { best, bestWt, src } = scan;
   if (best === Infinity) {src = attributeShellSrc(shooterId, localId, pos);}
   // Decompose big readings: corpse-sourced = shell genuinely died far
@@ -183,5 +183,5 @@ function maybeWarnVictimHit(deps: NetCtx['deps'], shooterId: string, pos: THREE.
   // the own-victim scan path.
   const kbBit = Number.isFinite(kbMs) ? `${kbMs}ms` : '-';
   const rsBit = Number.isFinite(rsMs) ? `${rsMs}ms` : '-';
-  deps.logger.warn(`victimhit-big d=${best.toFixed(1)}m src=${src} wt=${bestWt} myspd=${spd.toFixed(1)} shooter=${shooterId} shells=${scan.shellCount} shooterD=${shooterD.toFixed(1)} kb=${kbBit} rs=${rsBit}`);
+  deps.logger.warn(`victimhit-big d=${best.toFixed(1)}m src=${src} lane=${hitLane ?? '-'} wt=${bestWt} myspd=${spd.toFixed(1)} shooter=${shooterId} shells=${scan.shellCount} shooterD=${shooterD.toFixed(1)} kb=${kbBit} rs=${rsBit}`);
 }
