@@ -61,9 +61,9 @@ describe('damage echo ledger', (): void => {
     expectDamageEcho(v, 25, { wt: 1, shotId: 'sh2' }); // new shot -> split
     expectDamageEcho(v, 25, { wt: 3 });        // new wt -> split
     expect(parityProbes.echoesStamped - before).toBe(4);
-    confirmDamageEcho(v, 'sh1');
-    confirmDamageEcho(v, 'sh2');
-    confirmDamageEcho(v);
+    confirmDamageEcho(v, 'sh1', 'body');
+    confirmDamageEcho(v, 'sh2', 'body');
+    confirmDamageEcho(v, undefined, 'body');
     expect(hasPendingEcho(v)).toBe(false);
   });
 
@@ -72,11 +72,11 @@ describe('damage echo ledger', (): void => {
     expectDamageEcho(v, 10, { wt: 1, shotId: 'AAA' });
     expectDamageEcho(v, 40, { wt: 1, shotId: 'BBB' });
     const before = parityProbes.echoesConfirmed;
-    confirmDamageEcho(v, 'BBB');
+    confirmDamageEcho(v, 'BBB', 'body');
     expect(parityProbes.echoesConfirmed - before).toBe(1);
     // AAA remains pending - a stray confirm can't eat the wrong stamp.
     expect(hasPendingEcho(v)).toBe(true);
-    confirmDamageEcho(v);
+    confirmDamageEcho(v, undefined, 'body');
     expect(hasPendingEcho(v)).toBe(false);
   });
 
@@ -87,12 +87,12 @@ describe('damage echo ledger', (): void => {
     // A's pending echo and the whiff never reached the dump.
     expectDamageEcho(v, 25, { wt: 1, shotId: 'shotA' });
     const confirmedBefore = parityProbes.echoesConfirmed;
-    confirmDamageEcho(v, 'shotB');
+    confirmDamageEcho(v, 'shotB', 'body');
     expect(parityProbes.echoesConfirmed - confirmedBefore).toBe(0);
     expect(hasPendingEcho(v)).toBe(true); // expires as a miss instead
     // B's confirm may still settle an unlabeled stamp on the victim.
     expectDamageEcho(v, 10, { wt: 1 });
-    confirmDamageEcho(v, 'shotB');
+    confirmDamageEcho(v, 'shotB', 'body');
     sweepDamageEchoes(performance.now() + 15_000, 0);
     expect(hasPendingEcho(v)).toBe(false);
   });
@@ -164,7 +164,7 @@ describe('damage echo ledger', (): void => {
     const confirmedBefore = parityProbes.echoesConfirmed;
     // Server shell outran the replica: the playerHit arrives while no
     // echo is pending, then the painted contact stamps a beat later.
-    confirmDamageEcho(v, 'pre1');
+    confirmDamageEcho(v, 'pre1', 'body');
     expectDamageEcho(v, 13, { wt: 46, shotId: 'pre1' });
     expect(parityProbes.echoesConfirmed - confirmedBefore).toBe(1);
     expect(hasPendingEcho(v)).toBe(false);
@@ -173,7 +173,7 @@ describe('damage echo ledger', (): void => {
 
   it('a stale pre-confirm cannot satisfy a fresh-session stamp', (): void => {
     const v = vid();
-    confirmDamageEcho(v, 'stale1');
+    confirmDamageEcho(v, 'stale1', 'body');
     voidPendingEchoes(); // reclaim - the pre-confirm died with the old socket
     expectDamageEcho(v, 13, { wt: 46, shotId: 'stale1' });
     expect(hasPendingEcho(v)).toBe(true); // stamp stands, expiry decides

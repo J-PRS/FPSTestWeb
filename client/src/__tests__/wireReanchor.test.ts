@@ -226,15 +226,31 @@ describe('echoExactAge noise band (wire level)', (): void => {
     } as unknown as ServerMessage;
   }
 
-  it('adopts the wire-clock age when it disagrees past the 0.3s band', (): void => {
+  it('adopts the wire-clock age inside the stale-echo floor scale', (): void => {
     const h = makeDeps();
     syncClock(h);
     const shell = ownShell(h, 's-10', 1);
     const serverNow = (h.nm as unknown as { serverNowMs(): number | undefined }).serverNowMs();
     expect(serverNow).toBeDefined();
-    // echoAge = 0.4 + 0.25 = 0.65 vs lp.age 1.0 -> 0.35 apart: adoption.
+    // echoAge = 0.65 + 0.15 = 0.8 vs lp.age 1.0 -> 0.2 apart, inside the
+    // 250ms floor scale: full adoption.
+    feed(h.nm, timedEcho('s-10', 0.65, serverNow! - 150));
+    expect(shell.age).toBeCloseTo(0.8, 1);
+  });
+
+  it('caps under-aging at the 250ms stale-echo floor', (): void => {
+    const h = makeDeps();
+    syncClock(h);
+    const shell = ownShell(h, 's-10', 1);
+    const serverNow = (h.nm as unknown as { serverNowMs(): number | undefined }).serverNowMs();
+    expect(serverNow).toBeDefined();
+    // echoAge = 0.4 + 0.25 = 0.65 vs lp.age 1.0 -> 0.35 apart. Prediction
+    // and server share the trigger-pull birth, so disagreement past the
+    // birth-window scale is the queue-stalled-echo artifact by construction
+    // (the 60-500m bind-splice corruption cluster) - the floor caps the
+    // rewind at lp.age - 0.25 = 0.75 instead of adopting the artifact.
     feed(h.nm, timedEcho('s-10', 0.4, serverNow! - 250));
-    expect(shell.age).toBeCloseTo(0.65, 1);
+    expect(shell.age).toBeCloseTo(0.75, 1);
   });
 
   it('adopts the wire-clock age even inside sub-0.3 disagreement', (): void => {

@@ -276,21 +276,6 @@ export function confirmDamageEcho(victim: string, shotId?: string | null, lane?:
   // shot may only settle an UNLABELED stamp: a labeled echo belongs to
   // its own shell, and letting shot B's wire hit retire shot A's
   // pending verdict is how whiffed direct hits went silent in dumps.
-  // Lane-less confirms are non-projectile damage by wire construction -
-  // deployable bolts/mines, beams, melee, crawler bites never pass the
-  // body/wake/splash validation lanes, so they carry no lane byte. They
-  // also never stamp a shell echo, which makes every one a guaranteed
-  // false noPaint/phantom conviction (the ?:N bucket in dumps - the
-  // 2026-12-11 noise census). Worse, a lane-less confirm arriving ahead
-  // of a real shell's confirm could eat the shell's stamp through the
-  // unlabeled fallback. Neither consume nor convict: count and leave.
-  // shortcut: a projectile hit whose server path forgot its lane byte
-  // would go silent here instead of convicting - audit lane coverage if
-  // a weapon family ever reads suspiciously clean.
-  if (lane === undefined) {
-    parityProbes.hitvisNonProj = (parityProbes.hitvisNonProj ?? 0) + 1;
-    return;
-  }
   let i = shotId ? dmgEchoes.findIndex((e): boolean => e.victim === victim && (e.shotId ?? null) === shotId) : -1;
   if (i === -1) {i = dmgEchoes.findIndex((e): boolean => e.victim === victim && (shotId == null || e.shotId == null));}
   if (i !== -1) {
@@ -312,6 +297,21 @@ export function confirmDamageEcho(victim: string, shotId?: string | null, lane?:
   // Unpainted or not, the first edge of this victim's hit is now counted -
   // the kill-edge twin of the same logical hit reads as the dupe below.
   recentConfirmed.set(victim, performance.now());
+  // Lane-less confirms are non-projectile damage by wire construction -
+  // deployable bolts/mines, beams, melee, crawler bites never pass the
+  // body/wake/splash validation lanes, so they carry no lane byte. They
+  // also never stamp a shell echo, which makes every one a guaranteed
+  // false noPaint/phantom conviction (the ?:N bucket in dumps - the
+  // 2026-12-11 noise census). Consumption above stays lane-agnostic (an
+  // exact shotId match is always a legit retirement); only conviction
+  // and the preConfirmed/grace machinery are projectile-only. shortcut:
+  // a projectile hit whose server path forgot its lane byte goes silent
+  // here instead of convicting - audit lane coverage if a weapon family
+  // ever reads suspiciously clean.
+  if (lane === undefined) {
+    parityProbes.hitvisNonProj = (parityProbes.hitvisNonProj ?? 0) + 1;
+    return;
+  }
   if (dmgEchoes.some((e): boolean => e.victim === victim)) {
     parityProbes.hitvisBindMiss = (parityProbes.hitvisBindMiss ?? 0) + 1;
   } else {
