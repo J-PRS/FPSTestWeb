@@ -2,6 +2,7 @@
 // the pending-link handshake for our own shots.
 
 import * as THREE from 'three';
+import { volatileVisualsSeated } from './resync.js';
 import * as sfx from '../../core/sfx.js';
 import { Projectile } from '../../projectiles/Projectile.js';
 import { BOLT_CONFIG, getProjectileConfig } from '../../projectiles/index.js';
@@ -782,6 +783,12 @@ export function wireProjectiles(ctx: NetCtx): void {
   // is the per-wire replica map both halves share.
   // oxlint-disable-next-line max-params - signature mandated by NetworkManager
   networkManager.onProjectileCreated = (projectileId: string, ownerId: string, position: { x: number; y: number; z: number }, velocity: { x: number; y: number; z: number }, weaponType?: number, shotId?: string, pellet?: number, srvAge?: number, srvT?: number, variant?: number, bloomSeq?: number): void => {
+    // Post-rebase backlog drop: until gameState re-seats truth, remote
+    // spawn edges are the starved interval's backlog - shells that died
+    // server-side minutes ago and would live out their full TTL here as
+    // zombies (the 2026-12-11 post-restore sky). Own echoes pass: they
+    // bind the hit pipeline and barely exist (inputs were starved too).
+    if (ownerId !== nm().getLocalPlayerId() && !volatileVisualsSeated()) {return;}
     handleProjectileCreated(deps, nm, remoteProjectiles, { projectileId, ownerId, position, velocity, weaponType, shotId, pellet, srvAge, srvT, variant, bloomSeq });
   };
 
@@ -790,6 +797,9 @@ export function wireProjectiles(ctx: NetCtx): void {
   // also paint a short tracer along the claimed aim dir.
   networkManager.onPlayerShot = (id, weaponType, pos, dir): void => {
     if (deps.world.playbackMode) {return;}
+    // Same backlog class as shell spawns: a stale shotFired replays as
+    // a phantom muzzle flash + beam tracer for fire that is long over.
+    if (!volatileVisualsSeated()) {return;}
     noteWeapon(id, weaponType);
     const rp = deps.world.remotePlayers.get(id);
     const origin = pos && Number.isFinite(pos.x + pos.y + pos.z)

@@ -24,6 +24,7 @@ import type { RemotePlayerState,NetworkManager } from './NetworkManager.js';
 import { claim as netProbeClaim } from '../debug/netProbe.js';
 import { parityProbes, hasPendingEcho, noteVictimDeath, noteVictimRespawn } from '../game/parity.js';
 import { recWireIn, recHit } from '../core/telemetry.js';
+import { markTruthSeated } from '../game/net/resync.js';
 
 import { rejectCensus, dedupCensus, dropCensus } from './claimLedger.js';
 
@@ -643,6 +644,7 @@ dropCensus.total += 1;
 
   private handleGameState(data: Extract<ServerMessage, { type: 'gameState' }>): void {
     performance.mark('load:gameStateArrived');
+    markTruthSeated();
     // A new gameState means a new room instance - both seq spaces
     // restart at 1 (hitSeq and tickSeq are per-room), so the prior
     // room's high watermarks must not gate it. A room hop without

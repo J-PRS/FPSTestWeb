@@ -20,6 +20,32 @@ export function msSinceRebase(): number {
   return lastRebaseAt === 0 ? Infinity : performance.now() - lastRebaseAt;
 }
 
+// Volatile-visual seating: between a rebase and the gameState re-seat
+// the wire backlog drains stale fire/spawn events into the world - the
+// zombie-sky factory (2026-12-11 post-restore evidence: hundreds of
+// mortar shells + trails alive that died server-side minutes before).
+// gameState re-seeds every durable truth, so volatile visuals from the
+// gap are never trustworthy; spawns resume when truth lands (the seat
+// marks the end of the backlog - everything after it is live fire).
+// The cap covers a resync the server never answers: rather a few
+// seconds of possibly-stale spawns than a permanently blind world.
+let truthSeatedAt = 0;
+let unseatedAt = 0;
+const UNSEATED_CAP_MS = 5000;
+export function markRebaseUnseated(): void {
+  truthSeatedAt = 0;
+  unseatedAt = performance.now();
+}
+export function markTruthSeated(): void {
+  truthSeatedAt = performance.now();
+  unseatedAt = 0;
+}
+export function volatileVisualsSeated(): boolean {
+  if (unseatedAt === 0) {return true;}
+  if (truthSeatedAt >= unseatedAt) {return true;}
+  return performance.now() - unseatedAt > UNSEATED_CAP_MS;
+}
+
 /** Volatile visuals can't be trusted after a backlog - shells the client
  *  fast-forwarded blind and fx that spawned (and slow-mo decayed at 5%
  *  speed) while the tab was hidden. Kill them; authoritative state
@@ -57,6 +83,7 @@ export function wireResync(ctx: NetCtx): void {
     // Purge even while disconnected - the socket often dies during the
     // hidden stretch ("CONNECTION LOST" on return) and gating the purge
     // on isConnected() let the whole backlog survive into reconnect.
+    markRebaseUnseated();
     const dropped = dropVolatileWorldFx(deps.world);
     if (!networkManager.isConnected()) {
       deps.logger.warn(`[Resync] ${why} ${(hiddenMs / 1000).toFixed(1)}s offline - dropped ${dropped} remote shells`);
