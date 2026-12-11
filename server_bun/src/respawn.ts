@@ -67,6 +67,17 @@ export class RespawnManager {
    *  here so grace + broadcast can't drift between paths. `graceClock`
    *  is the caller's domain (sim-time drivers arm sim-time grace). */
   private fire(playerId: string, graceClock: number): void {
+    // Alive seats are never respawn targets: respawnNow pre-empts a
+    // death's wall timer without clearing it, and that stale timer
+    // still fires on schedule - without this gate it reseats a living,
+    // possibly mid-combat player at spawn and broadcasts a phantom
+    // playerRespawn (the respawn-avalanche class). Legitimate reseats
+    // (match reset) ride respawnPlayer directly, never this funnel.
+    const pre = this.playerManager.getPlayer(playerId);
+    if (pre && !pre.isDead) {
+      logger.warn('respawn fire dropped: seat already alive', { playerId });
+      return;
+    }
     const result = this.playerManager.respawnPlayer(playerId);
     if (!result) {
       // A held seat refused - lapsing the deadline leaves the player
