@@ -25,13 +25,17 @@ function arena() {
 }
 
 describe('RoomProjectiles', () => {
-  it('Disc Jockey makes even zero-inheritance weapons carry the full shooter velocity', () => {
+  it('Disc Jockey grants full inheritance but preserves the Remote Railgun exception', () => {
     const { room, shooter } = arena();
     shooter.perk = 'discJockey';
+    room.projectiles.spawn(shooter.id, WeaponType.PlasmaGun,
+      { x: 0, y: EYE, z: 0 }, { x: 0, y: 0, z: 1 }, { x: 20, y: 0, z: 0 });
     room.projectiles.spawn(shooter.id, WeaponType.RemoteRailgun,
       { x: 0, y: EYE, z: 0 }, { x: 0, y: 0, z: 1 }, { x: 20, y: 0, z: 0 });
-    const { projs } = room.projectiles as unknown as { projs: Map<string, { p: { vel: { x: number } } }> };
-    expect(projs.values().next().value?.p.vel.x).toBe(20);
+    const { projs } = room.projectiles as unknown as { projs: Map<string, { weaponType: number; p: { vel: { x: number } } }> };
+    const byWeapon = new Map([...projs.values()].map((proj) => [proj.weaponType, proj.p.vel.x]));
+    expect(byWeapon.get(WeaponType.PlasmaGun)).toBe(20);
+    expect(byWeapon.get(WeaponType.RemoteRailgun)).toBe(0);
   });
 
   it('a bolt fired at a still target damages it', () => {

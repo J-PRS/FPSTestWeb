@@ -84,6 +84,7 @@ export interface PerkMods {
 }
 
 export function projectileInherit(inherit: number | undefined, mods: PerkMods, fallback = 0.5): number {
+  if (inherit === 0) {return 0;}
   return mods.fullInheritance > 0 ? 1 : (inherit ?? fallback);
 }
 

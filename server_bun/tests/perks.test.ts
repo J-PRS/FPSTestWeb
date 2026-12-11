@@ -78,7 +78,8 @@ describe('perks', () => {
   it('Disc Jockey gives every projectile full shooter-velocity inheritance', () => {
     expect(projectileInherit(0, perkMods('none'))).toBe(0);
     expect(projectileInherit(0.5, perkMods('none'))).toBe(0.5);
-    expect(projectileInherit(0, perkMods('discJockey'))).toBe(1);
+    expect(projectileInherit(0, perkMods('discJockey'))).toBe(0);
+    expect(projectileInherit(0.5, perkMods('discJockey'))).toBe(1);
     expect(projectileInherit(undefined, perkMods('none'), 0)).toBe(0);
   });
 });
