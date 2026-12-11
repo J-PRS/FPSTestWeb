@@ -82,7 +82,7 @@ function pushTrailCensus(lines: string[], ctx: StateDebugContext): void {
   if (td.stats) {lines.push(`trailStats: ${Object.entries(td.stats).map(([k, v]): string => `${k}=${v}`).join(' ')}`);}
   if (td.pools) {lines.push(`pools: ${JSON.stringify(td.pools)}`);}
   pushCapped(lines, 'trail', td.trails, 24, TRAIL_ROW_DEF);
-  lines.push(`ribbons: ${td.ribbons?.length ?? 0} live ${JSON.stringify(td.ribbonBatch ?? null)}`);
+  lines.push(`ribbons: ${td.ribbons?.length ?? 0} live reapedStale=${(td as { reapedStale?: number }).reapedStale ?? 0} reapedBy:${(td as { reapedByTag?: string }).reapedByTag ?? '-'} ${JSON.stringify(td.ribbonBatch ?? null)}`);
   pushTopRows(lines, 'topGaps', longestGaps(), (g): string => `${g.gapM.toFixed(1)}m@${g.tag}#${g.slot}`);
   pushTopRows(lines, 'topSpans', topSpans(), (g): string => `${g.gapM.toFixed(1)}m@${g.tag}#${g.slot}`);
   pushTopRows(lines, 'topDep', depGaps(), (g): string => `${g.gapM.toFixed(1)}m@${g.name}`);
