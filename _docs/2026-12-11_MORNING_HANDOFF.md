@@ -232,3 +232,16 @@ regression tripwire - a real future leak drowns in pooled-churn
 conviction. If the instrument is ever wanted back: conviction must
 exclude objects reachable from known pool free-lists (or diff
 per-callsite population slope, not raw orphan count).
+
+### OPEN-SMALL: geometry count creeps up in sustained combat (+25-30/min)
+5.5min bot-combat census: geometries 682->822 with non-monotonic dips
+(disposal partially working), no plateau in window. Magnitude estimate
+over a 30min match: order +900 geometries, tens of MB GPU - noticeable,
+not catastrophic. Not yet attributable without per-geometry census
+(which family: rig clones share geometry so it's NOT those; suspects:
+shard/decal/ring per-instance geometry). leakWatch fingered a
+clone-hierarchy callsite x56 in 2min, matching scale. Instrument noise
+verdict from the material census does NOT cover this one - geometry
+growth is real GPU memory. Worth one focused session if long matches
+degrade; otherwise cosmetic. The dips prove cleanup exists - the
+question is which family escapes it.
