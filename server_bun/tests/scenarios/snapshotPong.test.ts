@@ -80,7 +80,11 @@ describe('scenario: ping/snapshot', () => {
     const toA = wsSpy(room, a.id);
     room.messages.handleMessage(a.id, { type: 'snapshotRequest' });
     expect(toA.some((m) => m.type === 'flagUpdate')).toBe(true);
-    expect(toA.some((m) => m.type === 'pickupSpawn')).toBe(true);
+    // Pickups replay as one authoritative roster frame - the client
+    // reseats rows AND reaps zombie replicas a per-row spawn replay
+    // could never remove.
+    const roster = toA.find((m) => m.type === 'pickupRoster') as { rows: { id: number }[] } | undefined;
+    expect(roster?.rows.length).toBeGreaterThan(0);
     expect(toA.some((m) => m.type === 'deploySpawn')).toBe(true);
   });
 

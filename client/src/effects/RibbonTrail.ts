@@ -297,8 +297,15 @@ export class RibbonTrail {
       }
       r.dispose();
 RibbonTrail.reapedStale += 1;
+      // Species census: 138 reaps/163s proved the orphan birthrate, but
+      // not WHICH owners die without release - the tag names the owner
+      // class (proj:mortar, arm:rocket...) so the birth path can be fixed
+      // instead of the reaper tuned.
+      RibbonTrail.reapedByTag.set(r.tag, (RibbonTrail.reapedByTag.get(r.tag) ?? 0) + 1);
     }
   }
+
+  static reapedByTag = new Map<string, number>();
 
   static litAudit = litAudit;
   static sweepLit = sweepLit;
@@ -856,6 +863,7 @@ registerDiag('ribbons', () => ({
   litAudit: litAudit(),
   reapedLit,
   reapedStale: RibbonTrail.reapedStale,
+  reapedByTag: [...RibbonTrail.reapedByTag.entries()].map(([t, n]): string => `${t}:${n}`).join(' '),
   nanReject: { pushes: RibbonTrail.nanPushes, sides: RibbonTrail.nanSides },
   zombiePushes: RibbonTrail.zombiePushes,
   zombieByTag: Object.fromEntries(RibbonTrail.zombieByTag),

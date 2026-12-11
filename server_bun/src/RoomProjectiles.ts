@@ -35,7 +35,7 @@ import { WORLD_MODEL, spawnPayload, verbPayload, eventPayload } from '../../shar
 import type { PlayerManager } from './PlayerManager.ts';
 import type { MessageHandler } from './MessageHandler.ts';
 import { stepContact, dischargeRay, ghostLateTry, ghostTopUpTry } from './projContact.ts';
-import { perkMods, flyRampMult, chamberedEligible, mergeChamber } from '../../shared/perks.ts';
+import { perkMods, flyRampMult, chamberedEligible, mergeChamber, projectileInherit } from '../../shared/perks.ts';
 import { weaponStats } from './weaponStats.ts';
 import { encodeProjSpawn, encodeProjGone, encodeProjBounce } from '../../shared/wire.ts';
 import { CONFIG } from './config.ts';
@@ -219,8 +219,9 @@ function mkProjRec(id: string, stats: NonNullable<ReturnType<typeof getWeaponSta
  *  back as direct bonus. Same formula as the client's spawn - cap drives
  *  BOTH sim ends. */
 function launchVelocity(stats: NonNullable<ReturnType<typeof getWeaponStats>>, dir: Vec3, ownerVel: Vec3, perk: string | null | undefined, perk2?: string | null): { capped: boolean; speedRatio: number; vel: Vec3 } {
-  const inh = stats.inherit ?? 0.5;
-  const cap = perkMods(perk, perk2).projSpeedCap;
+  const mods = perkMods(perk, perk2);
+  const inh = projectileInherit(stats.inherit, mods);
+  const cap = mods.projSpeedCap;
   const capped = cap > 0 && stats.speed > cap;
   const effSpeed = capped ? cap : stats.speed;
   const speedRatio = stats.speed / effSpeed;

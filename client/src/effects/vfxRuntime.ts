@@ -137,8 +137,10 @@ export function vfxReady(): boolean { return Boolean(batcher) && Boolean(scene);
 /** Perf-dump visibility: live one-shots in `live`, systems the batcher
  *  still holds, particles across them. A growing `systems` count under
  *  steady fire = a leak; growth only under explosions = honest load. */
-export function vfxStats(): { systems: number; tracked: number; particles: number } {
-  return { systems: batcher?.systemToBatchIndex.size ?? 0, tracked: live.size, particles: _liveParticles };
+export function vfxStats(): { systems: number; tracked: number; particles: number; pooled: number; trails: number } {
+  let pooledN = 0;
+  for (const pool of pools.values()) {pooledN += pool.length;}
+  return { systems: batcher?.systemToBatchIndex.size ?? 0, tracked: live.size, particles: _liveParticles, pooled: pooledN, trails: activeTrailPs.size };
 }
 
 let _liveParticles = 0;

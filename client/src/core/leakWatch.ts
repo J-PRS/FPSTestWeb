@@ -32,8 +32,12 @@ import { Logger } from './Logger.js';
 
 interface Entry {
   kind: 'geometry' | 'material' | 'texture';
-  /** first-add stack tail - the owning subsystem fingerprint */
-  site: string;
+  /** first-add stack tail - the owning subsystem fingerprint. LAZY:
+   *  the raw Error rides here and only formats when an orphan census
+   *  actually reads it - eager formatting measured 672ms/40s of pure
+   *  string work on entries nobody ever inspects (most are clean). */
+  err: Error | string;
+  site?: string;
   disposed: boolean;
   inScene: boolean;
   /** consecutive scans seen alive off-scene undisposed */
@@ -58,10 +62,16 @@ const fin = new FinalizationRegistry((uuid: string): void => {
   live.delete(uuid);
 });
 
-/** Stack fingerprint: drop the hook frames, keep the first three app
- *  frames - names vfx/trails/decals/etc without log noise. */
-function siteOf(): string {
-  const s = new Error().stack ?? '';
+/** Stack fingerprint, deferred: capture the Error (comparatively cheap -
+ *  V8 does not format .stack at construction) and only pay the string
+ *  work when a census actually groups the entry. */
+function siteOf(): Error {
+  return new Error();
+}
+
+function formatSite(err: Error | string): string {
+  if (typeof err === 'string') {return err;}
+  const s = err.stack ?? '';
   return s
     .split('\n')
     .slice(1)
@@ -73,9 +83,14 @@ function siteOf(): string {
     .slice(0, 220);
 }
 
-function registerResource(obj: object, uuid: string, kind: Entry['kind'], site: string, carrier: THREE.Object3D): void {
+function siteStr(e: Entry): string {
+  if (e.site === undefined) {e.site = formatSite(e.err);}
+  return e.site;
+}
+
+function registerResource(obj: object, uuid: string, kind: Entry['kind'], site: Error | string, carrier: THREE.Object3D): void {
   if (entries.has(uuid)) {return;}
-  entries.set(uuid, { kind, site, disposed: false, inScene: true, orphanScans: 0, at: performance.now(), carrier: new WeakRef(carrier) });
+  entries.set(uuid, { kind, err: site, disposed: false, inScene: true, orphanScans: 0, at: performance.now(), carrier: new WeakRef(carrier) });
   live.set(uuid, obj);
   try {
     fin.register(obj, uuid, obj);
@@ -98,7 +113,7 @@ function texturesOf(mat: THREE.Material): THREE.Texture[] {
 // key is the mesh; the value set is what we already registered FOR it.
 const seen = new WeakMap<object, Set<string>>();
 
-function scanObject(obj: THREE.Object3D, site: string): void {
+function scanObject(obj: THREE.Object3D, site: Error | string): void {
   const anyObj = obj as unknown as { geometry?: THREE.BufferGeometry; material?: THREE.Material | THREE.Material[] };
   let have = seen.get(obj);
   if (!have) {seen.set(obj, have = new Set());}
@@ -128,10 +143,10 @@ function installAddHook(): void {
   const orig = THREE.Object3D.prototype.add;
   THREE.Object3D.prototype.add = function (this: THREE.Object3D, ...args: THREE.Object3D[]): THREE.Object3D {
     const out = orig.apply(this, args);
-    let site: string | null = null;
+    let site: Error | null = null;
     for (const obj of args) {
       site ??= siteOf();
-      obj.traverse((o): void => scanObject(o, site as string));
+      obj.traverse((o): void => scanObject(o, site as Error));
     }
     return out;
   };
@@ -158,7 +173,7 @@ function installDisposePatch(proto: object, kind: Entry['kind']): void {
 
 let scene: THREE.Scene | null = null;
 let scanTimer = 0;
-const SCAN_MS = 20000;
+const SCAN_MS = 20_000;
 const history: { t: number; orphans: number }[] = [];
 
 function collectSceneUuids(): Set<string> {
@@ -197,11 +212,11 @@ function scan(): void {
     const obj = live.get(uuid);
     if (!obj) {continue;}
     e.inScene = inSceneSet.has(uuid) || carrierAttached(e);
-    if (!e.inScene) {
+    if (e.inScene) {
+      e.orphanScans = 0;
+    } else {
       e.orphanScans += 1;
       orphans += 1;
-    } else {
-      e.orphanScans = 0;
     }
   }
   history.push({ t: performance.now(), orphans });
@@ -262,9 +277,10 @@ export function leakCensus(): LeakCensus {
     if (e.inScene) {continue;}
     orphansNow += 1;
     if (e.orphanScans >= 3) {convicted += 1;}
-    const cur = bySite.get(e.site) ?? { orphans: 0, kind: e.kind };
+    const st = siteStr(e);
+    const cur = bySite.get(st) ?? { orphans: 0, kind: e.kind };
     cur.orphans += 1;
-    bySite.set(e.site, cur);
+    bySite.set(st, cur);
   }
   const topSites = [...bySite.entries()]
     .map(([site, v]) => ({ site, orphans: v.orphans, kind: v.kind }))
@@ -294,26 +310,6 @@ export function installLeakWatch(targetScene: THREE.Scene): void {
   installDisposePatch(THREE.BufferGeometry.prototype, 'geometry');
   installDisposePatch(THREE.Material.prototype, 'material');
   installDisposePatch(THREE.Texture.prototype, 'texture');
-  // Geometry forensics: convicted off-scene geometries with their shape
-  // signature - the gpuGeo-growth attribution channel (2026-12-11: +45/2min
-  // combat while scene-held count fell, so growth is off-scene retention).
-  Object.defineProperty(window, '__leakGeo', { get: () => {
-    const out: { type: string; verts: number; scans: number; label: string; site: string }[] = [];
-    for (const [uuid, e] of entries) {
-      if (e.kind !== 'geometry' || e.inScene || e.orphanScans < 2) {continue;}
-      const g = live.get(uuid) as { constructor?: { name?: string }; attributes?: { position?: { count?: number } } } | undefined;
-      const carrier = e.carrier?.deref() as { userData?: { dbg?: { label?: string } }; name?: string; parent?: { userData?: { dbg?: { label?: string } } } | null } | undefined;
-      const label = carrier?.userData?.dbg?.label ?? carrier?.parent?.userData?.dbg?.label ?? carrier?.name ?? '';
-      out.push({
-        type: g?.constructor?.name ?? '?',
-        verts: g?.attributes?.position?.count ?? -1,
-        scans: e.orphanScans,
-        label,
-        site: e.site.slice(-90),
-      });
-    }
-    return out.sort((a, b) => b.scans - a.scans).slice(0, 30);
-  }, configurable: true });
   registerDiag('leaks', () => {
     const c = leakCensus();
     return {

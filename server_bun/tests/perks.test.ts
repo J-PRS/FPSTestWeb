@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'bun:test';
-import { PERKS, PERK_ORDER, perkMods, effectiveResist, isPerkId, chamberedEligible, type PerkId, type PerkMods } from '../../shared/perks.ts';
+import { PERKS, PERK_ORDER, perkMods, effectiveResist, isPerkId, chamberedEligible, projectileInherit, type PerkId, type PerkMods } from '../../shared/perks.ts';
 
 // The perk table is server-enforced economy: the wire validator gates
 // join.perk through isPerkId, applyDamage reads effectiveResist, the
@@ -38,7 +38,7 @@ describe('perks', () => {
     const zero = perkMods('none');
     // platingPer is a divisor (10), not a multiplier - its neutral row
     // is neither 0 nor 1, so it gets its own case.
-    const ADDITIVE = new Set(['maxHealth', 'regen', 'regenRamp', 'damageResist', 'meleeHeal', 'fallSoak', 'jumpstart', 'hpPlating', 'projSpeedCap', 'singleChamber', 'flyRamp']);
+    const ADDITIVE = new Set(['maxHealth', 'regen', 'regenRamp', 'damageResist', 'meleeHeal', 'fallSoak', 'jumpstart', 'hpPlating', 'projSpeedCap', 'singleChamber', 'flyRamp', 'energyPerHit', 'fullInheritance']);
     for (const k of MOD_KEYS) {
       expect(zero[k], k).toBe(k === 'platingPer' ? 10 : (ADDITIVE.has(k) ? 0 : 1));
     }
@@ -73,6 +73,13 @@ describe('perks', () => {
     expect(isPerkId(undefined)).toBe(false);
     expect(isPerkId(3)).toBe(false);
     expect(isPerkId('PLATED')).toBe(false); // case-sensitive ids
+  });
+
+  it('Disc Jockey gives every projectile full shooter-velocity inheritance', () => {
+    expect(projectileInherit(0, perkMods('none'))).toBe(0);
+    expect(projectileInherit(0.5, perkMods('none'))).toBe(0.5);
+    expect(projectileInherit(0, perkMods('discJockey'))).toBe(1);
+    expect(projectileInherit(undefined, perkMods('none'), 0)).toBe(0);
   });
 });
 

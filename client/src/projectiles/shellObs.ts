@@ -30,7 +30,6 @@ export const shellObs = {
   /** Shells retired by the zombie watchdog rather than settling cleanly -
    *  nonzero means trail/rope/mesh stranding is actively happening. */
   watchdogKills: 0,
-  watchdogByEdge: new Map<string, number>() as Map<string, number>,
   /** Render-offset census at echo/reanchor scale - big sustained offsets
    *  are corrections the player can potentially see absorbing. */
   offPeak: 0,
@@ -140,7 +139,7 @@ export function shellObsLines(): string[] {
   // Two lines: the observer capture truncates long warn lines and the interp
   // census (the wall-riding measure) was silently dying past the cut.
   return [
-    `  shellobs: jerks=${shellObs.jerks}(own${shellObs.jerksOwn}/wire${shellObs.jerksWire}) air=${shellObs.jerksAir ?? 0}(wire${shellObs.jerksAirWire ?? 0}) flat=${shellObs.jerksFlat}(own${shellObs.jerksFlatOwn}) worst=${shellObs.worstJerkDeg}deg(wt${shellObs.worstJerkWt}) rate=${rate}/kf watchdogKills=${shellObs.watchdogKills}(${[...((shellObs.watchdogByEdge ?? new Map()) as Map<string, number>).entries()].map(([e, n]): string => `${e}:${n}`).join('/')}) offPeak=${shellObs.offPeak}m(own${shellObs.offPeakOwn}) bigOffShells=${shellObs.bigOffShells}(own${shellObs.bigOffOwn}) airWt=${airWt} bnc=${[...((shellObs.bouncesByWt ?? new Map()) as Map<number, number>).entries()].toSorted((a, b) => b[1] - a[1]).slice(0, 4).map(([w, c]) => `w${w}:${c}`).join(' ')}/${shellObs.bounces ?? 0} dtB/M/S=${shellObs.dtBig}/${shellObs.dtMid}/${shellObs.dtSmall} jerksDtBig=${shellObs.jerksDtBig}${kfLine}${ageLine} ${wtAgeLine}`,
+    `  shellobs: jerks=${shellObs.jerks}(own${shellObs.jerksOwn}/wire${shellObs.jerksWire}) air=${shellObs.jerksAir ?? 0}(wire${shellObs.jerksAirWire ?? 0}) flat=${shellObs.jerksFlat}(own${shellObs.jerksFlatOwn}) worst=${shellObs.worstJerkDeg}deg(wt${shellObs.worstJerkWt}) rate=${rate}/kf watchdogKills=${shellObs.watchdogKills} offPeak=${shellObs.offPeak}m(own${shellObs.offPeakOwn}) bigOffShells=${shellObs.bigOffShells}(own${shellObs.bigOffOwn}) airWt=${airWt} bnc=${[...((shellObs.bouncesByWt ?? new Map()) as Map<number, number>).entries()].toSorted((a, b) => b[1] - a[1]).slice(0, 4).map(([w, c]) => `w${w}:${c}`).join(' ')}/${shellObs.bounces ?? 0} dtB/M/S=${shellObs.dtBig}/${shellObs.dtMid}/${shellObs.dtSmall} jerksDtBig=${shellObs.jerksDtBig}${kfLine}${ageLine} ${wtAgeLine}`,
     `  shellobs2: interp=${shellObs.interpShells}step${shellObs.interpStepPeak}ratio${shellObs.interpRatioPeak} steps=${shellObs.interpSteps.slice(-6).join(' | ')}`,
   ];
 }

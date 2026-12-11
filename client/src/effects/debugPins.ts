@@ -253,14 +253,22 @@ export function flushDebugPins(scene: THREE.Scene, camPos?: { x: number; y: numb
   conns.length = ckeep;
   const w = bakeLineSpine(now);
   mesh.visible = true;
-  (mesh.geometry.getAttribute('position') as THREE.BufferAttribute).needsUpdate = true;
-  (mesh.geometry.getAttribute('color') as THREE.BufferAttribute).needsUpdate = true;
+  // Skip the upload when nothing bakes: drawRange 0 renders nothing either
+  // way, and the unconditional needsUpdate pushed the full 1MB zeroed
+  // spine + quads to the GPU every frame (measured 3.5GB/30s of dead
+  // bufferSubData in a ball-less match - the frame-stall whale).
+  if (w > 0) {
+    (mesh.geometry.getAttribute('position') as THREE.BufferAttribute).needsUpdate = true;
+    (mesh.geometry.getAttribute('color') as THREE.BufferAttribute).needsUpdate = true;
+  }
   mesh.geometry.setDrawRange(0, w / 3);
 
   const q = camPos ? bakeQuadStrip(camPos, now) : 0;
   quadMesh!.visible = true;
-  (quadMesh!.geometry.getAttribute('position') as THREE.BufferAttribute).needsUpdate = true;
-  (quadMesh!.geometry.getAttribute('color') as THREE.BufferAttribute).needsUpdate = true;
+  if (q > 0) {
+    (quadMesh!.geometry.getAttribute('position') as THREE.BufferAttribute).needsUpdate = true;
+    (quadMesh!.geometry.getAttribute('color') as THREE.BufferAttribute).needsUpdate = true;
+  }
   quadMesh!.geometry.setDrawRange(0, q / 3);
 }
 

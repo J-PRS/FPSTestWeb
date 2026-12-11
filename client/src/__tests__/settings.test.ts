@@ -10,7 +10,7 @@ describe('settings store', (): void => {
   it('returns typed defaults when nothing is stored', (): void => {
     expect(settings.get('fps-sens')).toBe(0.8);
     expect(settings.get('fps-shadows')).toBe(true);
-    expect(settings.get('fps-loadout')).toBe('0,2,6,7');
+    expect(settings.get('fps-loadout')).toBe('0,2,6');
   });
 
   it('round-trips set → get', (): void => {

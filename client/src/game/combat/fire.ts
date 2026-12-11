@@ -23,7 +23,7 @@ import { ScorchDecal } from '../../effects/scorch.js';
 import { fxPuff } from '../../effects/vfx.js';
 import { swingArcView } from '../../effects/swingTrails.js';
 import { getWeaponStats, WeaponType, beltThrowCost, BELT_MAX, serverSimmed, payShotCost, spendAmmo, jitter01, coneDir, PROJVAR_LOADED, IGUN_AOE_MULT } from '../../../../shared/weapons.js';
-import { chamberedEligible } from '../../../../shared/perks.js';
+import { chamberedEligible, projectileInherit } from '../../../../shared/perks.js';
 import { classCanFire } from '../../../../shared/botClasses.js';
 import { idSeed } from '../../../../shared/weaponTable.js';
 import type { CombatDeps, FireArgs } from '../combat.js';
@@ -218,11 +218,14 @@ function launchKinematics(deps: CombatDeps, config: ProjectileConfig, e: FireArg
     const jd = coneDir(e.dir, u1 * Math.PI * 2, Math.sqrt(u2) * e.bloomRadius);
     spawnDir = _flakDir.set(jd.x, jd.y, jd.z).clone();
   }
-  const cap = deps.lazyPlayer().mods.projSpeedCap;
+  const mods = deps.lazyPlayer().mods;
+  const cap = mods.projSpeedCap;
+  const inherit = projectileInherit(config.inherit, mods);
   // maxLifetime scales by the same cut ratio so the capped shell keeps
   // its original flight RANGE (slower = longer alive, not shorter reach).
-  const cfg2 = cap > 0 && config.speed > cap
-    ? Object.assign({}, config, { speed: cap, maxLifetime: (config.maxLifetime ?? 12) * (config.speed / cap) })
+  const capped = cap > 0 && config.speed > cap;
+  const cfg2 = capped || inherit !== (config.inherit ?? 0.5)
+    ? Object.assign({}, config, capped ? { speed: cap, maxLifetime: (config.maxLifetime ?? 12) * (config.speed / cap) } : {}, { inherit })
     : config;
   const bonus = cap > 0 && config.speed > cap ? Math.min(1.5, config.speed / cap) : 1;
   return { spawnDir, cfg2, bonus };
@@ -236,7 +239,7 @@ function launchKinematics(deps: CombatDeps, config: ProjectileConfig, e: FireArg
 function wireProjectileHooks(deps: CombatDeps, p: Projectile, config: ProjectileConfig, e: FireArgs, cfg2: ProjectileConfig): void {
   const demoManager = deps.lazyDemoManager();
   if (demoManager?.isRecording) {
-    const velocity = e.dir.clone().normalize().multiplyScalar(cfg2.speed).addScaledVector(e.playerVel, config.inherit ?? 0.5);
+    const velocity = e.dir.clone().normalize().multiplyScalar(cfg2.speed).addScaledVector(e.playerVel, cfg2.inherit ?? 0.5);
     p.demoProjectileId = demoManager.recordProjectileFired(
       { x: _spawnOrigin.x, y: _spawnOrigin.y, z: _spawnOrigin.z },
       { x: velocity.x, y: velocity.y, z: velocity.z },

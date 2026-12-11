@@ -10,4 +10,6 @@ export const GONNE_CONFIG: ProjectileConfig = mkArc80(42, {
   damageColor: '#ffbb66',
   trailMeshType: 'sphere',
   meshColor: 0x2A_2D_33, // slightly bluer dark iron than the cannonball - the wrought-forged read
+  meshRampIn: false, // honest pop-in - ramps all read as artifacts (balloon/ghost)
+  meshScale: 0.3 / 0.53, // visual radius 0.3m (hitbox untouched) - a 1m ball at the muzzle is 62% of screen, 0.57m is ~32%
 });

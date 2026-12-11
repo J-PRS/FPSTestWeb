@@ -28,7 +28,7 @@ import { DEPLOY_KINDS, type DeployKind } from '../../shared/deployables.ts';
 import { perkBanksAtRespawn, isPerkId } from '../../shared/perks.ts';
 import { CLASS_STATS, type ArmorClass } from '../../shared/botClasses.ts';
 import { CLIENT_STATUS_MASK } from '../../shared/status.ts';
-import { WEAPONS } from '../../shared/weapons.ts';
+import { WEAPONS, sanitizeKit } from '../../shared/weapons.ts';
 import { wallNow } from './wallClock.ts';
 
 /** weaponType is a claim the cadence law and belt costs key off - an
@@ -247,6 +247,19 @@ export const WIRE: { [K in ClientMessage['type']]?: WireEntry<K> } = {
       };
     },
     handle: (h, id, m): void => h.combat.handleShotFired(id, m),
+  },
+
+  kitUpdate: {
+    limit: { maxCount: 4, windowMs: 1000 },
+    validate: (obj) => {
+      const kit = sanitizeKit(obj.kit);
+      if (!kit || kit.length === 0) {return { success: false, error: 'kit must be weaponType ints' };}
+      return { success: true, data: { type: 'kitUpdate', kit } };
+    },
+    handle: (h, id, m): void => {
+      const p = h.playerManager.getPlayer(id);
+      if (p) {p.kit = [...m.kit];}
+    },
   },
 
   slam: {

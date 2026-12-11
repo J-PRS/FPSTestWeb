@@ -143,7 +143,7 @@ export class HudStats {
   private tickEnergy(player: Player): void {
     const nrg = Math.round(player.energy);
     this.setText(this.h.energy, 'energy', String(nrg));
-    const energyPct = Math.round((nrg / 60) * 100);
+    const energyPct = Math.round((nrg / player.energyCap) * 100);
     if (energyPct !== this.lastEnergyPct) {
       this.lastEnergyPct = energyPct;
       this.h.energyBar.style.transform = `scaleX(${energyPct / 100})`;
@@ -160,6 +160,10 @@ export class HudStats {
     // single weapon still names itself through the ammo readout.
     if (this.h.weaponBar) {this.h.weaponBar.style.display = locked ? 'none' : '';}
     if (locked) {return;}
+    for (let i = player.loadout.length; i < this.h.weaponSlots.length; i += 1) {
+      const spare = this.h.weaponSlots[i];
+      if (spare) {spare.style.display = 'none';}
+    }
     player.loadout.forEach((wid, i): void => {
       const s = this.h.weaponSlots[i];
       if (!s) {return;}

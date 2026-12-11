@@ -532,6 +532,7 @@ this.handlerThrows += 1;
     // on those tiers, so the server sends this before closing.
     sessionRejected: (data): void => this.h.rejectSession(data.reason),
     pickupSpawn: (data): void | undefined => this.h.onPickupSpawn?.(data.id, data.pos, data.kind, data.val, data.vel),
+    pickupRoster: (data): void | undefined => this.h.onPickupRoster?.(data.rows),
     pickupGone: (data): void | undefined => this.h.onPickupGone?.(data.id, data.by ?? null),
     teamScore: (data): void | undefined => this.h.onTeamScore?.(data.scores, data.winAt),
     ffaScore: (data): void | undefined => this.h.onFfaScore?.(data.scores, data.winAt, data.playerId, data.score, data.rm),
@@ -843,7 +844,7 @@ dedupCensus.hitSeqDrops += 1;
       this.h.patchRemotePlayer(data.targetId, { isDead: false });
     }
     noteVictimRespawn(data.targetId);
-    this.h.onPlayerHit?.(data.shooterId, data.targetId, data.damage, data.health, data.armor, wasPredicted, data.shotId, (data as { lane?: string }).lane);
+    this.h.onPlayerHit?.(data.shooterId, data.targetId, data.damage, data.health, data.armor, wasPredicted, data.shotId);
   }
 
   private handlePlayerKill(data: Extract<ServerMessage, { type: 'playerKill' }>): void {

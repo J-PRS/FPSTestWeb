@@ -237,17 +237,23 @@ export class BootWarmup {
  *  neuters material.dispose on the warm instances: the program refcount
  *  never reaches zero, live transients can churn freely. Memory cost is
  *  a few dozen materials; render cost zero (all 500m underground). */
-const pinned: unknown[] = [];
-export function pinMaterials(root: { traverse(cb: (o: never) => void): void }): void {
+const pinned = new Set<unknown>();
+export function pinMaterials(root: { traverse(cb: (o: never) => void): void }, carriers?: object[]): void {
   root.traverse((o: never): void => {
     const obj = o as { material?: unknown };
     const mats = Array.isArray(obj.material) ? obj.material : obj.material ? [obj.material] : [];
+    let fresh = false;
     for (const m of mats) {
       const mat = m as { dispose(): void };
-      if (pinned.includes(mat)) {continue;}
-      pinned.push(mat);
+      if (pinned.has(mat)) {continue;}
+      pinned.add(mat);
       mat.dispose = (): void => undefined;
+      fresh = true;
     }
+    // Carriers of never-before-pinned materials - the mid-match straggler
+    // precompile keys off these (one report per material instance, since
+    // pinning is permanent).
+    if (fresh && carriers) {carriers.push(obj as object);}
   });
 }
 
@@ -295,4 +301,28 @@ export function renderValidation(renderer: THREE.WebGLRenderer, scene: THREE.Sce
   // measured +0.6s veil - while the post-veil hitch telemetry stayed
   // flat. The srgb family compiles in the overlay pass which this scene
   // render doesn't reproduce anyway.)
+}
+
+/** Mid-match straggler precompile: renderer.compile() reads the BOUND
+ *  render target for the program key's toneMapping/outputColorSpace, so
+ *  binding the HDR validation target first produces exactly the variants
+ *  the composer pipeline draws - compile() against the null target would
+ *  warm screen variants the game never uses (the same trap as the
+ *  reverted canvas-validation pass). Compilation issues through
+ *  KHR_parallel_shader_compile where present, so the driver threads pay
+ *  the bulk before first draw instead of blocking inside it. Cache hits
+ *  make already-compiled materials near-free; the cost is the traversal
+ *  plus per-material cache lookups, so callers rate-limit. */
+export function precompileSceneHDR(renderer: THREE.WebGLRenderer, carriers: object[], scene: THREE.Scene, cam: THREE.Camera): void {
+  _validRT ??= new THREE.WebGLRenderTarget(64, 64, { type: THREE.HalfFloatType });
+  renderer.setRenderTarget(_validRT);
+  try {
+    for (const c of carriers) {
+      // 3-arg compile: materials prepare only for the carrier subtree,
+      // light/environment keys gather from the real scene - compiling the
+      // whole scene instead revalidates every mesh per pass (measured
+      // ~11ms) for zero benefit over the cache.
+      try { renderer.compile(c as never, cam, scene); } catch { /* one bad carrier skips itself */ }
+    }
+  } finally { renderer.setRenderTarget(null); }
 }

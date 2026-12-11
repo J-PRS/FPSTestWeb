@@ -389,7 +389,13 @@ export class Nugget {
     if (wasRest) {parityStamp('nugrest');}
     const dx = this.pos.x - p.x, dy = this.pos.y - p.y, dz = this.pos.z - p.z;
     const dSq = dx * dx + dy * dy + dz * dz;
-    if (dSq < 0.5 * 0.5) {return;}
+    // No sub-0.5m skip: the replica lane hashes posKey at 0.5m buckets, so
+    // ANY divergence straddling a boundary reads as permanent desync - and
+    // a snap that refuses small corrections makes the roster heal loop
+    // never converge (escalate → replay → refuse → re-detect, forever).
+    // Bit-identical replicas are the lane's load-bearing assumption; a
+    // ≤0.5m correction on a palm-sized gem is visually invisible.
+    if (dSq === 0) {return;}
     // The predicted tumble overshot the server's rest - the "knocked it
     // and it snapped back" report. Drift under ~7m is the knock edge
     // landing mid-tumble under latency/loss (WAN runs produced ≤6.1m -

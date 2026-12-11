@@ -10,8 +10,12 @@ import { staleLine } from './staleFiles.js';
 import { deployStamp } from './deployWatch.js';
 import { serverStamp } from '../networking/wireIn.js';
 import { diagLines as netProbeLines } from '../debug/netProbe.js';
-import { parityLines } from '../game/parity.js';
+import { parityLines,hitvisRing } from '../game/parity.js';
 import { intelDiag } from '../game/intel.js';
+import { indicatorsDiag } from '../ui/hud/indicators.js';
+import { healthBarDiag } from '../ui/HealthBarSystem.js';
+import { dmgPaintLog } from '../effects/damageNumbers.js';
+
 import { longestGaps } from '../effects/RibbonTrail.js';
 import { topChains, topSpans } from '../effects/trailBatch.js';
 import { depGaps } from '../effects/vfxRuntime.js';
@@ -336,6 +340,119 @@ function pushVerboseTail(lines: string[], ctx: StateDebugContext, verbose: boole
   if (ad?.length) {lines.push('asw (HA/A/S/W/ST/I % of life):', ...ad);}
 }
 
+/** Near-me scene scan - "what am I standing on". Walks the scene for
+ *  every mesh within a few meters of the player, so a paste made while
+ *  standing on a stuck object names exactly what it is - regardless of
+ *  which object family spawned it. Skips the camera-attached viewmodel
+ *  (ancestor-is-camera test) and high-vertex terrain chunks; anything
+ *  left is small close geometry. Wire pickups get enriched with their
+ *  wire id/kind by proximity match so zombies are identifiable in one
+ *  line: a coin mesh with no wire-id tag within 1.5m is not wire-backed. */
+function nearMeLines(ctx: StateDebugContext): string[] {
+  const scene = ctx.getScene?.();
+  if (!scene) {return [];}
+  const cam = ctx.getCamera?.();
+  const me = ctx.getPlayer().pos;
+  const RADIUS = 4;
+  type Ent = { kind?: string; nugget?: { pos: { x: number; y: number; z: number } } };
+  const pm = ctx.world?.netPickups as Map<number, Ent> | undefined;
+  const hits: { d: number; label: string }[] = [];
+  const wp = { x: 0, y: 0, z: 0 };
+  scene.traverse((o): void => {
+    const mesh = o as THREE.Mesh;
+    if (!mesh.isMesh || !o.visible) {return;}
+    // Viewmodel skip: any ancestor chain that reaches the camera is a gun.
+    for (let a: THREE.Object3D | null = o.parent; a; a = a.parent) {
+      if (cam && a === cam) {return;}
+    }
+    const geo = mesh.geometry as THREE.BufferGeometry | undefined;
+    const verts = geo?.attributes?.position?.count ?? 0;
+    if (verts > 2000) {return;} // terrain chunks / big static geo
+    o.updateWorldMatrix(true, false);
+    const e = o.matrixWorld.elements;
+    wp.x = e[12]!; wp.y = e[13]!; wp.z = e[14]!;
+    const d = Math.hypot(wp.x - me.x, wp.y - me.y, wp.z - me.z);
+    if (d > RADIUS) {return;}
+    // Label: own type + first non-empty name up the chain.
+    let nm2 = o.name;
+    for (let a: THREE.Object3D | null = o.parent; !nm2 && a; a = a.parent) {nm2 = a.name;}
+    const inst = (mesh as unknown as THREE.InstancedMesh).isInstancedMesh ? `x${(mesh as unknown as THREE.InstancedMesh).count}` : '';
+    // Wire-pickup enrichment: nearest wire pickup within 1.5m of the mesh.
+    let wireTag = '';
+    if (pm) {
+      for (const [id, ent] of pm) {
+        const pp = ent.nugget?.pos;
+        if (!pp) {continue;}
+        if (Math.hypot(pp.x - wp.x, pp.y - wp.y, pp.z - wp.z) < 1.5) {
+          wireTag = ` WIRE#${id}:${ent.kind ?? '?'}`;
+          break;
+        }
+      }
+    }
+    // Identity hints for unnamed meshes: the markProbe dbg tag (fxMesh
+    // labels), geometry class, and material color - a zombie lump with no
+    // name still narrows to a system by shape+tint in one line.
+    const {dbg} = (o.userData as { dbg?: { kind?: string; label?: string } });
+    const dbgTag = dbg ? ` dbg=${dbg.label ?? dbg.kind ?? '?'}` : '';
+    const geoT = geo?.constructor?.name?.replace(/Geometry$/, '') ?? '?';
+    const mat = mesh.material as THREE.MeshStandardMaterial | undefined;
+    const col = mat?.color ? `#${mat.color.getHexString()}` : '';
+    hits.push({ d, label: `${mesh.type}${inst}${nm2 ? ` "${nm2}"` : ''} v${verts}:${geoT}${col}@(${wp.x.toFixed(1)},${wp.y.toFixed(1)},${wp.z.toFixed(1)}) d=${d.toFixed(2)}m${wireTag}${dbgTag}` });
+  });
+  hits.sort((a, b): number => a.d - b.d);
+  const rows = hits.slice(0, 12);
+  const out = [`nearme: ${hits.length} meshes within ${RADIUS}m${hits.length > rows.length ? ` (+${hits.length - rows.length} more)` : ''}`,
+    ...rows.map((h): string => `  ${h.label}`)];
+  // Nugget-level scan: pickups render instanced (pool mesh at origin), so
+  // the mesh-walk above can never see them - the zombie-coin question is
+  // only answerable here. WIRE#id = netPickups entry owns this nugget;
+  // NOWIRE = nothing on the wire backs it (zombie visual or local loot).
+  if (ctx.getNuggets) {
+    const wireOf = new Map<object, number>();
+    for (const [id, ent] of pm ?? []) {
+      const n = (ent as { nugget?: object }).nugget;
+      if (n) {wireOf.set(n, id);}
+    }
+    const near: string[] = [];
+    for (const n of ctx.getNuggets()) {
+      const d = Math.hypot(n.pos.x - me.x, n.pos.y - me.y, n.pos.z - me.z);
+      if (d > RADIUS) {continue;}
+      const wid = wireOf.get(n as object);
+      const wire = wid === undefined ? (n.serverOwned ? 'NOWIRE-zombie' : 'local') : `WIRE#${wid}`;
+      const st = n.dead ? 'dead' : n.collected ? 'fading' : n.atRest ? 'rest' : 'live';
+      near.push(`  nugget ${n.kind ?? '?'}${n.val && n.val > 1 ? ` v${n.val}` : ''} ${wire} ${st}${n.serverOwned ? ' srv' : ''}@(${n.pos.x.toFixed(1)},${n.pos.y.toFixed(1)},${n.pos.z.toFixed(1)}) d=${d.toFixed(2)}m`);
+    }
+    out.push(`nearnugs: ${near.length} within ${RADIUS}m`, ...near);
+  }
+  return out;
+}
+
+/** Rendered pickup census - the "coins on the floor" cross-check. Lists
+ *  each wire pickup the client renders (id/kind/pos/fading) nearest-first
+ *  against the player, so a paste can be diffed against /admin/pickups
+ *  server truth: a rendered id the server lacks is a zombie, a matching
+ *  id at a divergent pos is a displacement, and a coin overlapping the
+ *  player that never banks is a scan failure. */
+function pickupCensusLines(ctx: StateDebugContext): string[] {
+  type Ent = { kind?: string; nugget?: { pos: { x: number; y: number; z: number }; collected?: boolean; settled?: boolean } };
+  const pm = ctx.world?.netPickups as Map<number, Ent> | undefined;
+  if (!pm) {return [];}
+  const parked = (ctx.world as { netPickupsParked?: Map<number, Ent> }).netPickupsParked;
+  const me = ctx.getPlayer().pos;
+  const rows = [...pm.entries()].map(([id, e]): { id: number; e: Ent; d: number } => {
+    const pos = e.nugget?.pos;
+    return { id, e, d: pos ? Math.hypot(pos.x - me.x, pos.y - me.y, pos.z - me.z) : 9999 };
+  }).sort((a, b): number => a.d - b.d);
+  const head = `pickups: ${pm.size} rendered${parked?.size ? ` +${parked.size} parked` : ''}`;
+  if (rows.length === 0) {return [head];}
+  const near = rows.slice(0, 8).map(({ id, e, d }): string => {
+    const pos = e.nugget?.pos;
+    const pstr = pos ? `${pos.x.toFixed(1)},${pos.y.toFixed(1)},${pos.z.toFixed(1)}` : '?';
+    return `#${id}:${e.kind ?? '?'}@(${pstr}) d=${d.toFixed(1)}m${e.nugget?.collected ? ' FADING' : ''}`;
+  });
+  return [`${head} nearest=[${near.join(' ')}]${rows.length > 8 ? ` +${rows.length - 8} more` : ''}`];
+}
+
 export function diagLines(ctx: StateDebugContext, verbose = false): string[] {
   const nm = ctx.networkManager;
   const p = ctx.getPlayer();
@@ -363,44 +480,74 @@ export function diagLines(ctx: StateDebugContext, verbose = false): string[] {
   // stamped nothing (LOS/sweep side, not the wire).
   const idiag = intelDiag();
   lines.push(`intel: age=${idiag.ageMs < 0 ? 'never' : `${(idiag.ageMs / 1000).toFixed(1)}s`} contacts=${idiag.contacts}`);
+  // Contact keys (~ = mem ghost) - the deploy/creature IFF namespaces
+  // ride this feed, so a missing marker asks "is the key even here?".
+  if (idiag.keys.length > 0) {lines.push(`intelkeys: ${idiag.keys.join(' ')}`);}
+  // Overlay census - leaked halos/healthbars read as rows whose writer
+  // stopped ticking them (ageMs in the seconds, id in no roster).
+  lines.push(...overlayCensusLines());
+  lines.push(...dmgPaintLines());
   lines.push(`remotes: ${ctx.remotePlayers.size} rendered / ${wire.size} known`);
   pushRosterRows(lines, ctx, wire);
   if (verbose) {pushBots(lines, ctx);}
-  // Live shell census - the provable-stuck line. xpd = exploded but never
-  // settled (zombie-watchdog class), emb = embedded residents (a rising
-  // count outside plant weapons is the wrongly-stuck class), old/oldest =
-  // fuse violations.
-  {
-    const list = ctx.projectiles;
-    let xpd = 0; let emb = 0; let old = 0; let oldest = 0; let remote = 0;
-    let oldestWt = -1; let oldestR = 0; let oldestX = 0; let oldestStuck = 0;
-    for (const pr of list) {
-      if (pr.exploded) {xpd += 1;}
-      if (pr.glue?.embedded) {emb += 1;}
-      if (pr.isRemote) {remote += 1;}
-      if (pr.age > oldest) {
-        oldest = pr.age;
-        oldestWt = pr.config.weaponType ?? -1;
-        oldestR = pr.isRemote ? 1 : 0;
-        oldestX = pr.exploded ? 1 : 0;
-        oldestStuck = pr.stuck ? 1 : 0;
-      }
-      if (pr.age > 10) {old += 1;}
-    }
-    // Note: no scene-walk orphan census - shell bodies render through the
-    // instanced pools (never scene members); their orphan class is already
-    // audited by litAudit/instPools, ribbons by ribbonOrphans.
-    lines.push(
-      `projectiles: ${list.length} live r${remote} xpd=${xpd} emb=${emb} old=${old} oldest=${oldest.toFixed(1)}s(wt${oldestWt}r${oldestR}x${oldestX}s${oldestStuck})`,
-    );
-  }
   lines.push(
+    `projectiles: ${ctx.projectiles.length} live`,
+    ...pickupCensusLines(ctx),
+    ...nearMeLines(ctx),
     `uptime: ${(performance.now() / 1000).toFixed(0)}s`,
     `deploy: ${deployStamp()} · server v${serverStamp.version}${serverStamp.build === '?' ? '' : ` (${serverStamp.build})`} · ${serverStamp.url}`,
     staleLine(),
   );
   pushVerboseTail(lines, ctx, verbose);
   return dedupe(lines);
+}
+
+/** Damage-number paint census: every spawn in the last ~15s with its color
+ *  (weapon color = predicted, #ffe08a = server echo repaint), plus the
+ *  hitvis stamp/confirm stream. A double-paint convicts itself here:
+ *  same spot, sub-second apart - the colors name the lane. */
+function dmgPaintLines(): string[] {
+  const now = performance.now();
+  const recent = dmgPaintLog.filter((e): boolean => now - e.t < 15_000);
+  if (recent.length === 0 && hitvisRing.length === 0) {return [];}
+  const out = [`dmgpaints: ${recent.length} in 15s`];
+  for (const e of recent.slice(-12)) {
+    out.push(`  ${Math.round(e.dmg)} ${e.color} age=${((now - e.t) / 1000).toFixed(1)}s @${e.x.toFixed(0)},${e.z.toFixed(0)}`);
+  }
+  // same-neighborhood pairs within a second - the double-paint signature
+  for (let i = 0; i < recent.length; i += 1) {
+    for (let j = i + 1; j < recent.length; j += 1) {
+      const a = recent[i]!; const b = recent[j]!;
+      if (b.t - a.t > 1200) {break;}
+      const d = Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z);
+      if (d < 3.5) {out.push(`  PAIR ${Math.round(a.dmg)}${a.color} + ${Math.round(b.dmg)}${b.color} gap=${Math.round(b.t - a.t)}ms d=${d.toFixed(1)}m`);}
+    }
+  }
+  const hv = hitvisRing.slice(-10);
+  if (hv.length > 0) {
+    out.push('hitvis:');
+    for (const e of hv) {
+      out.push(`  ${e.kind} ${e.victim}${e.lane ? ` lane=${e.lane}` : ''}${e.pending === undefined ? '' : ` pend=${e.pending}`} age=${((now - e.t) / 1000).toFixed(1)}s`);
+    }
+  }
+  return out;
+}
+
+/** Overlay census rows for the dump - player indicators sorted by
+ *  writer-tick age desc (a leaked halo is a multi-second age on an id no
+ *  roster carries), capped so a healthy dump stays short. Health bars
+ *  self-expire, so their census is just keys + counts. */
+function overlayCensusLines(): string[] {
+  const ind = indicatorsDiag();
+  const out = [`indicators: ${ind.total} live`];
+  const rows = ind.rows.slice(0, 14);
+  for (const r of rows) {
+    out.push(`  ${r.id}${r.hidden ? ' (hidden)' : ''} age=${r.ageMs}ms ${r.cls}`);
+  }
+  if (ind.rows.length > rows.length) {out.push(`  +${ind.rows.length - rows.length} more`);}
+  const hb = healthBarDiag();
+  out.push(`hpbars: ${hb.players.length} player${hb.players.length === 0 ? '' : ` [${hb.players.join(' ')}]`} +${hb.repairs} repair +${hb.balls} ball`);
+  return out;
 }
 
 // Identical lines bunch to `line ×N` at their first occurrence - the

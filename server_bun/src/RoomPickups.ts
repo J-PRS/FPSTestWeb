@@ -92,6 +92,30 @@ export class RoomPickups {
     return [...this.pickups.values()].map((p): { id: number; pos: Vec3; kind: PickupKind; val: number; vel: Vec3 } => rosterRow(WORLD_MODEL.pickup!, 'id', p.id, { pos: Object.assign({}, p.pos), kind: p.kind, val: p.val, vel: Object.assign({}, p.vel) }) as { id: number; pos: Vec3; kind: PickupKind; val: number; vel: Vec3 });
   }
 
+  /** Dev-watch restart handoff: re-seat the exported field with ids
+   *  intact and the counter pushed past them, so post-restart spawns
+   *  can't collide. Clears first - a fresh room's constructor seeds
+   *  (headhunt's spawn-point tokens) are bogus duplicates of the
+   *  pre-restart truth, and silent because the reconnecting clients
+   *  resync from gameState/rosters anyway. Without this every dev
+   *  restart orphan-wiped the field: clients kept rendering replicas
+   *  no server entity backed - the ungrabbable-zombie-coin class.
+   *  shortcut: ttl re-arms full on restore (restart is rare), upgrade
+   *  to exported ttl if dev matches ever care about decay timing. */
+  restore(rows: { id: number; pos: Vec3; kind: PickupKind; val: number; vel: Vec3 }[]): void {
+    this.pickups.clear();
+    for (const r of rows) {
+      if (!r || !Number.isFinite(r.id) || !r.pos) {continue;}
+      this.pickups.set(r.id, {
+        id: r.id, pos: Object.assign({}, r.pos), ttl: PICKUP_TTL_S,
+        kind: r.kind, val: r.val ?? 1,
+        vel: r.vel ? Object.assign({}, r.vel) : { x: 0, y: 0, z: 0 },
+        armT: 0, tacc: 0,
+      });
+      if (r.id >= this.nextId) {this.nextId = r.id + 1;}
+    }
+  }
+
   /** Nearest live pickup to a point - bots chase these. */
   nearest(pos: Vec3): Vec3 | null {
     let best: Vec3 | null = null;

@@ -144,6 +144,19 @@ export function wirePickups(ctx: NetCtx): void {
     const spawnVel = from
       ? { x: (pos.x - from.x) / 0.45, y: (pos.y - from.y) / 0.45 + 4, z: (pos.z - from.z) / 0.45 }
       : vel;
+    // Uniqueness chokepoint: one nugget per id, no exceptions. A spawn
+    // that materializes while the same id is still parked (roster rows
+    // carry no vel, so they skip parking and spawn immediately; the parked
+    // timer then fired a SECOND spawn that overwrote the map entry) used
+    // to orphan the first nugget into a serverOwned NOWIRE zombie -
+    // collect-proof, reap-proof, resting on the floor forever. Consume
+    // the park entry and retire any live occupant before creating.
+    cancelParked(id);
+    const occupant = pickupMeshes.get(id);
+    if (occupant) {
+      occupant.nugget.serverCollect();
+      pickupMeshes.delete(id);
+    }
     const nugget = new Nugget(
       deps.lazyScene(),
       new THREE.Vector3(spawnPos.x, spawnPos.y, spawnPos.z),
@@ -224,11 +237,30 @@ export function wirePickups(ctx: NetCtx): void {
         e.nugget.serverCollect(); // fade; updateNuggets reaps
       },
     });
+    // Orphan sweep: a serverOwned nugget NO wire entry references is a
+    // zombie by definition - collect-proof (the server never heard of it)
+    // and otherwise reap-proof. The spawnNugget chokepoint stops new ones
+    // at creation; this retires any that predate it or slip a future path,
+    // riding the roster cadence so a leaked gem self-heals in seconds
+    // instead of littering the floor for the match.
+    const wired = new Set<object>();
+    for (const e of pickupMeshes.values()) {wired.add(e.nugget as object);}
+    for (const n of deps.entities().nuggets) {
+      if (n.serverOwned && !n.collected && !n.dead && !wired.has(n as object)) {n.serverCollect();}
+    }
   };
 
   networkManager.onPickupSpawn = (id, pos, kind, val, vel): void => {
     if (deps.world.playbackMode) {return;} // live match gems don't belong in the replay
     addPickup(id, pos, kind ?? 'gem', val ?? 1, vel);
+  };
+  // Authoritative roster replay (resync/snapshot heal): rows reseat live
+  // replicas through touchLive; the reconcile reaps zombies whose pickupGone
+  // dropped in a reset/alt-tab window - the removal path spawns can't provide.
+  networkManager.onPickupRoster = (rows): void => {
+    if (deps.world.playbackMode) {return;}
+    ctx.reconcilePickups?.(new Set(rows.map((r): number => r.id)));
+    for (const r of rows) {addPickup(r.id, r.pos, r.kind ?? 'gem', r.val ?? 1, r.vel ?? undefined);}
   };
   networkManager.onPickupGone = (id, by): void => {
     if (deps.world.playbackMode) {return;}

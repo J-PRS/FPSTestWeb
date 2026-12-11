@@ -9,6 +9,7 @@ import type { WebSocketData } from './types.ts';
 import { logger } from './logger.ts';
 import { fileURLToPath } from 'node:url';
 import type { Heightfield } from '../../shared/heightfield.ts';
+import type { PickupKind } from '../../shared/pickups.ts';
 import { isWireFrame, decodePosition, decodeInputMove, decodeWireJson, decodePosClaim, decodeShot, WIRE_INPUTMOVE, WIRE_JSON, WIRE_JUMP, WIRE_JETPACK, WIRE_SHOT } from '../../shared/wire.ts';
 import { TickLoop } from './TickLoop.ts';
 import { evictEldest } from './evictEldest.ts';
@@ -19,6 +20,7 @@ import { MatchJournal } from './matchJournal.ts';
 import { RoomSwitcher } from './roomSwitch.ts';
 import { SessionRegistry } from './sessionRegistry.ts';
 import type { TeamScores,TeamId } from '../../shared/teams.ts';
+import type { DeployKind } from '../../shared/deployables.ts';
 import { wallNow } from './wallClock.ts';
 import { wireRx, BIN_KIND, rxCost } from './wireMeter.ts';
 import { ConnectionManager } from './ConnectionManager.ts';
@@ -36,6 +38,11 @@ interface RestoreSeat {
 interface RestoreRoom extends RoomMods {
   name: string; mode?: string; map?: string; bots?: number;
   players: RestoreSeat[];
+  // The pickup field rides the handoff too: seats-only restores wiped it
+  // server-side while clients kept the replicas - zombie-coin factory.
+  pickups?: { id: number; pos: { x: number; y: number; z: number }; kind: PickupKind; val: number; vel: { x: number; y: number; z: number } }[];
+  // Player-planted gear rides too - same zombie factory, one tier down.
+  deployables?: { id: number; owner: string; kind: DeployKind; pos: { x: number; y: number; z: number }; hp: number; armor: number; team?: TeamId }[];
 }
 
 interface RestoreState { v: 1; rooms: RestoreRoom[] }
@@ -811,7 +818,9 @@ export class GameServer {
         rooms.push({ name: room.name, mode: room.mode, map: room.mapSrc, bots: room.spec.bots,
           unlisted: room.mods.unlisted || undefined, noCreatures: room.mods.noCreatures || undefined,
           noBalls: room.mods.noBalls || undefined, instagib: room.mods.instagib || undefined,
-          gungame: room.mods.gungame || undefined, igun: room.mods.igun || undefined, perkSlots: room.mods.perkSlots, players });
+          gungame: room.mods.gungame || undefined, igun: room.mods.igun || undefined, perkSlots: room.mods.perkSlots, players,
+          pickups: room.pickups?.snapshot(),
+          deployables: room.deployables?.snapshot() });
       }
     }
     return { v: 1, rooms };
@@ -833,7 +842,9 @@ export class GameServer {
       for (const ps of rs.players) {
         if (ps && this.restoreSeat(room, ps)) {seated += 1;}
       }
-      logger.info('Restored seats across restart', { room: room.name, players: rs.players.length });
+      if (rs.pickups?.length) {room.pickups?.restore(rs.pickups);}
+      if (rs.deployables?.length) {room.deployables?.restore(rs.deployables);}
+      logger.info('Restored seats across restart', { room: room.name, players: rs.players.length, pickups: rs.pickups?.length ?? 0, deploys: rs.deployables?.length ?? 0 });
     }
     if (seated) {logger.info('Restart restore complete', { seats: seated });}
   }

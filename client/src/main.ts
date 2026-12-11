@@ -296,6 +296,8 @@ function wireNetworkLocal(): void {
   player.onSkillUse = (): void => networkManager.sendSkillUse(player.skill);
   networkManager.joinSkill = (): string => player?.skill ?? settings.get('fps-skill');
   networkManager.joinHeld = (): number => weaponDef(player.loadout[player.weaponIndex]).weaponType;
+  networkManager.joinKit = (): number[] => player.loadout.map((wid): number => weaponDef(wid).weaponType);
+  player.armory.onKitChanged = (kit): void => networkManager.sendKitUpdate(kit);
   player.onRespawn = (hold): void => networkManager.sendRespawn(hold === true);
   // G: online it's a wire claim the server resolves; offline the local
   // flag sims run the identical toss themselves (flagrun + CTF both).
@@ -1566,7 +1568,7 @@ init().then(async (): Promise<void> => {
   // friends below stay dev-gated. Lazy import keeps stateDebug out of
   // the boot path on hosts that never open the dump.
   const stateDebug = await import('./core/stateDebug.js');
-  stateDebug.wireDiagHeader({
+  const sdbgCtx = {
     networkManager,
     getPlayer: (): Player => player,
     remotePlayers: world.remotePlayers,
@@ -1582,8 +1584,17 @@ init().then(async (): Promise<void> => {
       ...entities.gnats, ...entities.snakes, ...entities.banelings, ...entities.totems,
     ],
     netDeployables: () => entities.deployables.netEntries(),
+    getNuggets: () => entities.nuggets,
     logger,
-  });
+  };
+  stateDebug.wireDiagHeader(sdbgCtx);
+  // The stateHash lanes are the replica protocol's self-heal, not a dev
+  // tool - they detect dropped spawn/gone edges (zombie pickups, ghost
+  // deploys) and pull the roster replay that reaps them. Gating them
+  // inside devTools meant prod/preview play never checked a single hash:
+  // stateHash arrived, the null handler no-oped, and every edge lost in
+  // a hidden-tab/reset window stayed zombie until a lucky rejoin.
+  stateDebug.wireStateDebug(sdbgCtx);
   // Debug wiring (window.__test, __playRec, stateDebug) - dev hosts only.
   if (devtoolsOn && isDevHost() && (import.meta.env.DEV || urlParams.debug)) {await wireDebugTools();}
   // ?autopilot rides EVERY host including prod - the bot-driven soak is

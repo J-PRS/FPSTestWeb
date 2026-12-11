@@ -525,16 +525,7 @@ export class Projectile {
     // residents - everything else outlives its welcome in seconds.
     else if (this.exploded && !this.glue.embedded) {
       this.explodedAge += dt;
-      if (this.explodedAge > 10) {
-        this.dead = true; shellObs.watchdogKills += 1;
-        // Name the stranded edge that held the corpse - settled() is a
-        // conjunction, so the watchdog kill is the one moment the
-        // stranding class is observable. Keyed per edge so the glitch
-        // census decomposes which visual never released.
-        const stuckEdge = !this.trail.empty ? 'trail' : !this.ribbons.every((r): boolean => r.done) ? 'ribbon' : this.ropeHold || this.ropeRecall ? 'rope' : !this.projectileRemoved ? 'mesh' : 'none';
-        shellObs.watchdogByEdge = shellObs.watchdogByEdge ?? new Map<string, number>();
-        shellObs.watchdogByEdge.set(stuckEdge, (shellObs.watchdogByEdge.get(stuckEdge) ?? 0) + 1);
-      }
+      if (this.explodedAge > 10) {this.dead = true; shellObs.watchdogKills += 1;}
     }
   }
 
@@ -860,10 +851,7 @@ export class Projectile {
     }
     // A live shell this far past its fuse means the pop path itself failed
     // (stale ttl, armed gate, stuck early-return) - name it in the dump.
-    // Inert stickies (fa -1) are exempt: their fuse hasn't started, the
-    // triple-fuse failsafe owns that class - flagging them at 2x ttl was
-    // noise drowning the real zombies.
-    if (ttl && fa >= 0 && !this.overdueFlagged && fa > ttl * 2) {
+    if (ttl && !this.overdueFlagged && this.age > ttl * 2) {
       this.overdueFlagged = true;
       glitch('proj-overdue', { cfg: this.config.name, age: Number(this.age.toFixed(2)), ttl, fa, remote: this.isRemote, stuck: this.stuck, wt: this.config.weaponType });
     }
@@ -970,11 +958,8 @@ export class Projectile {
     this.hitPointValid = true;
   }
 
-  // Mesh ramp-in: every projectile pops in small and grows to full size -
-  // a 1.6m cannonball spawning at your face shouldn't fill half the screen
-  // for a frame. Config overrides via meshStartScale/meshRampInDuration;
-  // meshRampIn === false opts out. Duration capped at 40% of maxLifetime
-  // so a 0.4s shotgun pellet still snaps to size fast.
+  // Mesh scale ramp-in is opt-in per projectile config. Duration is capped
+  // at 40% of maxLifetime so short-lived shells still reach full size.
 
 
   updateMesh(): void {

@@ -66,6 +66,10 @@ export class RespawnManager {
   /** The shared revive tail - timer, sim-tick, and respawnNow all land
    *  here so grace + broadcast can't drift between paths. `graceClock`
    *  is the caller's domain (sim-time drivers arm sim-time grace). */
+  /** Last fire stamp per seat - a second fire inside the same delay
+   *  window names itself instead of reseating silently (the live
+   *  respawn-avalanche dump: 5-6 playerRespawn per bot in 400ms). */
+
   private fire(playerId: string, graceClock: number): void {
     // Alive seats are never respawn targets: respawnNow pre-empts a
     // death's wall timer without clearing it, and that stale timer

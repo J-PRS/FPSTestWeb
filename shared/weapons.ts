@@ -50,7 +50,25 @@ export function directHitAoeBonus(weaponType: number): number {
  *  DIRECT line only: wakes and splash stay flat, otherwise near-misses
  *  would pay like hits. airtime is server-validated on the claim, so the
  *  same formula on both ends can't drift. */
+/** Primary slots a player can shoulder - the kit wire cap and the
+ *  loadout menu's row count. Server validation never accepts a 4th. */
+export const KIT_SLOTS = 3;
 export const AIRTIME_DMG_CAP = 4;
+
+/** Kit wire sanitize: ints in WEAPONS, deduped, capped at KIT_SLOTS -
+ *  the cap IS the constraint being enforced, so overflow drops the tail
+ *  rather than failing the whole declare (a long kit is sloppy, not
+ *  forged). Join, kitUpdate, and the client's own announce ride it. */
+export function sanitizeKit(v: unknown): number[] | undefined {
+  if (!Array.isArray(v)) {return undefined;}
+  const out: number[] = [];
+  for (const w of v) {
+    if (!Number.isInteger(w) || !((w as number) in WEAPONS)) {continue;}
+    if (!out.includes(w as number)) {out.push(w as number);}
+    if (out.length >= KIT_SLOTS) {break;}
+  }
+  return out;
+}
 const AIRTIME_SCALED = new Set<number>(Object.entries(WEAPONS).filter(([, w]) => w.airtimeScale === true).map(([wt]) => Number(wt)));
 export function scaledDirectDamage(weaponType: number, airtime?: number): number {
   const w = WEAPONS[weaponType];

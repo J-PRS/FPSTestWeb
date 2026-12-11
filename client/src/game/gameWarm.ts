@@ -5,8 +5,9 @@
 // individual draws. Post-warmup stragglers (a remote's rig lands after
 // join) get the same pass debounced.
 import * as THREE from 'three';
-import { pendingHeavy, pendingWarm, pinMaterials, renderValidation } from './bootWarmup.js';
+import { pendingHeavy, pendingWarm, pinMaterials, precompileSceneHDR, renderValidation } from './bootWarmup.js';
 import { getInteriorsEpoch } from './net/mapAssets.js';
+import { fxJobSample } from './loopPerf.js';
 import { PlayerModel } from '../entities/PlayerModel.js';
 import { warmRig } from '../entities/rigPool.js';
 import { warmGibPools } from '../entities/swarms.js';
@@ -41,7 +42,24 @@ function rewarmTick(deps: GameLoopDeps, st: LoopState): void {
   // scene traverse per 5 frames; benefit is programs compile once per session.
   st.pinSweepN = (st.pinSweepN ?? 0) + 1;
   if (st.pinSweepN % 5 === 0) {
-    try { pinMaterials(deps.sceneSetup.scene as never); } catch { /* best-effort */ }
+    const carriers: object[] = [];
+    try { pinMaterials(deps.sceneSetup.scene as never, carriers); } catch { /* best-effort */ }
+    // Straggler precompile: pinning stops compile-RELEASE churn, but the
+    // first compile of a post-veil material still lands synchronously
+    // inside render() on first draw - the measured 256/485ms +11-program
+    // mid-match storms. New material in the scene = a variant that will
+    // compile live soon; compile() it NOW against the HDR target (correct
+    // toneMapping keys) so the driver threads overlap the cost before the
+    // first draw. Post-release only - pre-release the boot sweep owns
+    // coverage.
+    if (carriers.length > 0 && st.bootWarmup?.released) {
+      // No rate limiter beyond the sweep cadence itself: a material draws
+      // within frames of entering the scene, so a delayed precompile is a
+      // missed precompile. Per-carrier compile keeps each pass cheap.
+      const pc0 = performance.now();
+      try { precompileSceneHDR(deps.rendererSetup.renderer, carriers, deps.sceneSetup.scene, deps.camera); } catch { /* stragglers stay lazy */ }
+      fxJobSample('precompile', performance.now() - pc0);
+    }
   }
   const rewarm = st.rewarmT ?? 0;
   if (rewarm > 0) {
@@ -117,7 +135,7 @@ function warmCombatFx(deps: GameLoopDeps, st: LoopState): void {
   }
   // Damage numbers: the manager is lazy-init on first hit - spawn one
   // underground so its ShaderMaterial compiles behind the veil.
-  try { deps.damageNumberManager().spawn(_prewarmPos, 1, '#ffffff', deps.camera); }
+  try { deps.damageNumberManager().spawn(_prewarmPos, 1, '#ffffff', deps.camera, true); }
   catch { /* stays lazy */ }
   // Quarks particle systems need EMISSION frames to validate - the pile
   // sits 500m+ from the boot camera, so the 180m distance-pause freezes
@@ -179,7 +197,19 @@ function sweepSceneValidation(deps: GameLoopDeps): void {
     // menu-idle sessions never run, so they hitched live at match join
     // (the +17prog/87ms stall in live dumps). One chain render behind
     // the veil compiles every pass material regardless of veil flow.
-    try { deps.rendererSetup.composer.render(1 / 60); } catch { /* pass compiles stay lazy */ }
+    // ALL passes forced on for the validation render: a pass disabled at
+    // sweep time compiles nothing, and the quality ladder/settings flip
+    // enabled flags AFTER the sweep - the first live frame with the new
+    // configuration paid the EffectMaterial/Luminance/Downsampling storm
+    // (measured +11prog/199ms in headless boot dumps). Compiling every
+    // pass once covers all future configurations; restore in finally.
+    const comp = deps.rendererSetup.composer;
+    const enabledSnap = comp.passes.map((p): boolean => p.enabled);
+    try {
+      for (const p of comp.passes) {p.enabled = true;}
+      comp.render(1 / 60);
+    } catch { /* pass compiles stay lazy */ }
+    finally { comp.passes.forEach((p, i): void => { p.enabled = enabledSnap[i]!; }); }
   } catch { /* sweep miss leaves first-look compiles lazy */ }
 }
 
@@ -190,7 +220,7 @@ function warmVariantFx(deps: GameLoopDeps): void {
     try { deps.world.explosions.push(new Explosion(deps.sceneSetup.scene, _prewarmPos, false, 0, deps.lazyTerrain(), 1, undefined, vfx)); }
     catch { /* variant stays unvalidated */ }
   }
-  try { deps.damageNumberManager().spawn(_prewarmPos, 1, '#ffffff', deps.camera); } catch { /* stays lazy */ }
+  try { deps.damageNumberManager().spawn(_prewarmPos, 1, '#ffffff', deps.camera, true); } catch { /* stays lazy */ }
 }
 
 /** Weapon catalog compile fodder: energy-weapon glow materials (0x33FFAA

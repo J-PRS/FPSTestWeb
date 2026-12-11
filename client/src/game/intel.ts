@@ -37,6 +37,7 @@ export function intelContact(id: string): IntelMark | undefined {
 /** Feed liveness for the diag dump: age of the last 'intel' message and
  *  how many contacts it carried - splits "server stopped stamping" from
  *  "messages stopped arriving" when markers drop mid-view. */
-export function intelDiag(): { ageMs: number; contacts: number } {
-  return { ageMs: at === 0 ? -1 : performance.now() - at, contacts: contacts.size };
+export function intelDiag(): { ageMs: number; contacts: number; keys: string[] } {
+  const keys = [...contacts.values()].map((c) => (c.fresh ? c.id : `${c.id}~`));
+  return { ageMs: at === 0 ? -1 : performance.now() - at, contacts: contacts.size, keys };
 }

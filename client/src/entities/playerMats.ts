@@ -231,9 +231,18 @@ export class PlayerMats {
   }
 
   /** Per-model material clones - frees their GPU program refs; shared
-   *  geometry/textures belong to the cached gltf and stay alive. */
+   *  geometry/textures belong to the cached gltf and stay alive.
+   *  extraRim entries are per-model too (atlas black, rim-cloned gun)
+   *  but only some are adopt()ed into clones - the rest leak one per
+   *  corpse reap without this pass. */
   dispose(): void {
-    this.clones.forEach((m): void => m.dispose());
+    const done = new Set<THREE.Material>();
+    for (const m of [...this.clones.values(), ...this.extraRim]) {
+      if (done.has(m)) {continue;}
+      done.add(m);
+      m.dispose();
+    }
     this.clones.clear();
+    this.extraRim.length = 0;
   }
 }

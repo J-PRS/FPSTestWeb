@@ -68,9 +68,21 @@ export interface ProjectileConfig {
    *  matrix, so it survives material sharing). `fuseRamp` quickens the
    *  blink as maxLifetime runs out - the classic "beeping faster" tell. */
   glowPulse?: { hz: number; depth: number; fuseRamp?: boolean };
-  meshRampIn?: boolean; // default ON - projectiles spawn small and grow; false = pop in at full size
+  meshRampIn?: boolean; // default OFF - opt in per weapon
   meshRampInDuration?: number; // default 0.2s, capped at 40% of maxLifetime
   meshStartScale?: number; // default 0.2
+  /** Opacity ramp-in, seconds - orthogonal to the scale ramp (combine,
+   *  swap, or run either alone). During the window the shell draws as a
+   *  standalone transparent mesh OUTSIDE the instanced pool (per-instance
+   *  alpha doesn't exist), then joins the pool when opaque. A huge shell
+   *  at the muzzle reads as charge-up instead of an opaque blob. */
+  meshFadeIn?: number;
+  meshFadeStart?: number; // starting opacity, default 0 - curve is fast-early either way
+  /** Fully-invisible lead-in before the opacity ramp starts, seconds.
+   *  At 80 m/s each 50ms is 4m of travel - the shell's first visible
+   *  frame happens further out where it's small, and the muzzle flash
+   *  owns the birth frames it never renders in. */
+  meshFadeDelay?: number;
   /** Size multiplier on the body mesh after ramp-in - the shared 'rocket'
    *  geo is tuned for darts; heavy shells (mortar) bump this for a fat
    *  silo silhouette without forking the geometry. */
@@ -158,4 +170,3 @@ export interface ProjectileConfig {
    *  toward the anchor. Impact resolves the pull + rope FX itself. */
   hook?: boolean;
 }
-

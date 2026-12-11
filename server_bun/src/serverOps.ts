@@ -104,11 +104,6 @@ n += 1; fpsSum += s.fps; fpsMin = Math.min(fpsMin, s.fps);
       botIdle: r.bots?.parkedCount(),
       botParked: r.bots?.parkedDebug(),
       pickups: r.pickups?.snapshot().length ?? 0,
-      // Truth positions for client-divergence forensics (the unpickable-
-      // gizmo class): a probe reads these and diffs the client replica
-      // census directly. Rounded to cm - scrape granularity, not wire.
-      pickupRows: r.pickups?.snapshot().map((pk): unknown => ({ id: pk.id, kind: pk.kind,
-        x: Number(pk.pos.x.toFixed(2)), y: Number(pk.pos.y.toFixed(2)), z: Number(pk.pos.z.toFixed(2)) })),
       gracePending: r.sessions?.graceInRoom(r.name) ?? 0,
       ballSimNow: r.ballSim.simNow,
       // Clock-offset instrument: fireAt uplink vs the unblended pong

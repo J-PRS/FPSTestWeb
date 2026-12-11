@@ -97,6 +97,9 @@ const EXEMPT: Record<string, string> = {
   pong: 'liveness',
   ping: 'liveness',
   resync: 'control traffic',
+  // Resync/snapshot heal frame - playback renders recorded spawn/gone
+  // edges only, so there is never a zombie for the roster to reap.
+  pickupRoster: 'heal traffic - playback has no desynced replicas to reseat or reap',
   stateHash: 'control traffic',
   respawn: 'covered by remote frames (pos resets on spawn)',
 };

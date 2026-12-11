@@ -174,6 +174,9 @@ export interface Item {
   /** Offline-authority clocks - server owns both connected. */
   fireCd?: number;
   respawnT?: number;
+  /** First update throw already logged - per-item isolation keeps the
+   *  error once-per-item instead of a 60Hz console flood. */
+  errLogged?: boolean;
   /** Base-turret head group + the yaw the offline authority slews it to -
    *  without this the gun sprays at a wall while its head sweeps a patrol
    *  arc ("aiming improperly" is the cosmetic head lying). */
@@ -905,7 +908,18 @@ export class Deployables {
   }
 
   update(dt: number): void {
-    for (const i of this.items) {if (!i.dead) {i.update(dt);}}
+    for (const i of this.items) {
+      if (i.dead) {continue;}
+      // Per-item isolation: one throwing item must not freeze every
+      // downstream system (pods/remotes/ROCKETS/markers) - a station
+      // crash here orphaned sentry ribbons mid-flight (count=1,
+      // never ticked again) and blinded every IFF marker for frames
+      // at a time. The error still names itself once per item.
+      try { i.update(dt); }
+      catch (e) {
+        if (!i.errLogged) { i.errLogged = true; console.error(`deployable ${i.kind} update threw`, e); }
+      }
+    }
     this.deps.lazyPlayer()?.movement.setTether(this.tetherFor());
     this.deps.lazyPlayer()?.movement.setWaterDome(this.waterDomeFor());
     this.tickBotDomes();
@@ -923,8 +937,10 @@ export class Deployables {
 
   /** IFF dots over every deployed item - same overlay tech as player
    *  chevrons, keyed `deploy:<serverId>` so own items and their remote
-   *  replicas collapse onto one marker. Stale keys (destroyed/picked
-   *  up) drop their indicator the frame they stop updating. */
+   *  replicas collapse onto one marker. Offline nothing echoes a
+   *  serverId, so local items fall back to their candId or no plant
+   *  would ever mark solo. Stale keys (destroyed/picked up, intel
+   *  expired) drop their indicator the frame they stop updating. */
   private readonly deployMarked = new Set<string>();
   private tickDeployMarkers(): void {
     const hud = this.deps.lazyHud();
@@ -932,9 +948,8 @@ export class Deployables {
     const localTeam = this.deps.world?.localTeam;
     const seen = new Set<string>();
     const mark = (id: number | undefined, item: Item): void => {
-      if (id === undefined || item.dead) {return;}
-      const key = `deploy:${id}`;
-      seen.add(key);
+      if (item.dead) {return;}
+      const key = id === undefined ? `deploy:${item.candId}` : `deploy:${id}`;
       // Own plants are always friendly - in FFA nothing has a team but
       // your own turret is still yours. Local items carry owner undefined;
       // the server-echoed replica of the same plant carries our id.
@@ -950,6 +965,9 @@ export class Deployables {
         const seeAll = !nm.isConnected() || this.deps.world?.igun || debugOverlaysOn() || urlParams.debug;
         if (!seeAll && !intelContact(key)) {return;}
       }
+      // Keyed AFTER the intel gate: a contact that drops out of the
+      // feed must lose its marker, not freeze it on screen forever.
+      seen.add(key);
       hud.updateDeployIndicator(key, item.pos, cam, friendly);
     };
     for (const i of this.items) {mark(i.serverId, i);}

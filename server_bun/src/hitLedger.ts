@@ -80,6 +80,15 @@ export class HitLedger {
     // not emit playerHit - every client reads the edge as a white-pop
     // flinch on the victim, so a null hit lies about contact.
     if (damage <= 0) {c.hb('drop.zeroDamage'); return;}
+    // Inverter: every landed damage instance tops the shooter's tank.
+    // Self-hits excluded - splash-jumping is a movement cost, not an
+    // income source. The soak/corpse/zero gates above already dropped
+    // non-events, so any hit reaching here paid.
+    if (shooterId !== targetId) {
+      const shooter = c.playerManager.getPlayer(shooterId);
+      const perHit = shooter ? perkMods(shooter.perk, shooter.perk2).energyPerHit : 0;
+      if (perHit > 0) {c.playerManager.energyGain?.(shooterId, perHit);}
+    }
     c.hb('hit');
     c.hb('dmg', Math.round(damage));
     if (result.killed) {c.hb('kill');}

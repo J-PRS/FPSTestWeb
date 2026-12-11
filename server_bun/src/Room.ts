@@ -804,6 +804,7 @@ export class Room {
     // Shield soak burns the same tank the jet model owns  -  without this
     // a shielded player under fire runs the sim tank ahead of the real one.
     this.players.energyBurn = (pid, n): boolean => this.moveSim.drainEnergy(pid, n);
+    this.players.energyGain = (pid, n): void => this.moveSim.grantEnergy(pid, n);
     // Closure over this.field  -  a mid-match terrain swap must not leave
     // spawn anchors snapping to the old map.
     // Anchors lift to the drawn surface, not just the field  -  an authored
@@ -1080,7 +1081,12 @@ export class Room {
     // The pluggable mode's own sims (conquest's lattice, anything future
     // modules register)  -  same tick + join-replay funnel as built-ins.
     for (const s of this.modeModule?.sims?.() ?? []) {this.sims.push(s);}
-    if (ambient && this.pickups) {this.sims.push({ name: 'pickups', tick: (dt): void => this.pickups!.tick(dt), worldState: (): ServerMessage[] => this.pickups!.snapshot().map((p) => ({ type: 'pickupSpawn', id: p.id, pos: p.pos, kind: p.kind, vel: p.vel }) as ServerMessage) });}
+    // The roster replays as ONE pickupRoster frame, not per-row spawns:
+    // the client reseats positions off the rows AND reaps replicas whose
+    // pickupGone it missed - per-row spawns could only add/update, so a
+    // zombie coin (bot banked it while the client was alt-tabbed and the
+    // edge dropped in the resync window) lived forever.
+    if (ambient && this.pickups) {this.sims.push({ name: 'pickups', tick: (dt): void => this.pickups!.tick(dt), worldState: (): ServerMessage[] => [{ type: 'pickupRoster', rows: this.pickups!.snapshot() }] });}
     this.sims.push({ name: 'unbury', tick: (dt): void => this.unbury.tick(dt) });
     // IFF detection sweep - runs in every mode incl. duels: enemy markers
     // gate on it regardless of world content.

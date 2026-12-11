@@ -75,7 +75,6 @@ const HUD_HTML = `
           <span class="wslot" data-w="0"></span>
           <span class="wslot" data-w="1"></span>
           <span class="wslot" data-w="2"></span>
-          <span class="wslot" data-w="3"></span>
         </div>
         <div class="labels">
           <span class="vpair"><span class="v" id="hp">100</span><span class="v" id="armor">0</span></span>

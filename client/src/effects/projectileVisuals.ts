@@ -243,7 +243,46 @@ const instPools: BatchMap<string, InstPool> = new Map();
 const _instMat = new THREE.Matrix4();
 const _zeroScale = new THREE.Vector3(0, 0, 0);
 
-interface SlotTag { __inst?: { pool: InstPool; slot: number } }
+interface FadeTag { mat: THREE.Material; orig: THREE.Material | THREE.Material[]; start: number; dur: number; delay: number }
+interface SlotTag { __inst?: { pool: InstPool; slot: number }; __fade?: FadeTag }
+
+/** Start the opacity-fade window: cloned transparent material on the
+ *  scene-attached mesh; the pool slot stays zero-scaled the whole window
+ *  (syncProjectileInstance skips fading shells). The mesh's material
+ *  slot is normally dead weight (state-only object), so the clone can
+ *  live right on it. */
+function beginMeshFade(scene: THREE.Scene, mesh: THREE.Mesh, mat: THREE.Material, foldable: boolean, config: ProjectileConfig): void {
+  const fmat = (Array.isArray(mat) ? mat[0] : mat).clone();
+  // Foldable shells carry their hue in the instance tint over a WHITE
+  // pool material - the standalone clone must restate the color itself.
+  if (foldable) {(fmat as THREE.MeshStandardMaterial).color?.setHex(config.meshColor);}
+  fmat.transparent = true;
+  fmat.opacity = config.meshFadeStart ?? 0;
+  const maxLife = config.maxLifetime ?? 0;
+  const dur = Math.min(config.meshFadeIn!, maxLife > 0 ? maxLife * 0.4 : config.meshFadeIn!);
+  (mesh as SlotTag).__fade = { mat: fmat, orig: mesh.material, start: fmat.opacity, dur, delay: config.meshFadeDelay ?? 0 };
+  mesh.material = fmat;
+  scene.add(mesh);
+  // Fresh instance slots are IDENTITY matrices (three.js init), not
+  // zero - an unsynced slot is a full-scale shell at world origin.
+  // Zero the fade slot up front; the sync skip keeps it there.
+  const t = (mesh as SlotTag).__inst!;
+  _instMat.compose(mesh.position, mesh.quaternion, _zeroScale);
+  t.pool.mesh.setMatrixAt(t.slot, _instMat);
+  t.pool.mesh.instanceMatrix.needsUpdate = true;
+}
+
+/** End a shell's opacity-fade window: drop the standalone transparent
+ *  mesh, hand rendering back to the instanced pool. Idempotent - the
+ *  release path calls it for shells dying mid-fade. */
+function endMeshFade(m: THREE.Mesh): void {
+  const fade = (m as SlotTag).__fade;
+  if (!fade) {return;}
+  m.removeFromParent();
+  fade.mat.dispose();
+  m.material = fade.orig;
+  delete (m as SlotTag).__fade;
+}
 
 function instPoolFor(scene: THREE.Scene, kind: string, geo: THREE.BufferGeometry, mat: THREE.Material, colored = false, shadows = false): InstPool {
   const key = `${scene.uuid  }|${  kind}`; // pools die with their scene - no cross-scene reuse
@@ -277,6 +316,9 @@ function instAlloc(pool: InstPool): number {
 export function syncProjectileInstance(m: THREE.Mesh | null): void {
   const t = (m as SlotTag | null)?.__inst;
   if (!t || t.slot < 0) {return;}
+  // Fading shells draw standalone - the pool slot must stay zero-scaled
+  // or the shell double-renders (opaque instance + transparent mesh).
+  if ((m as SlotTag).__fade) {return;}
   _instMat.compose(m!.position, m!.quaternion, m!.scale);
   t.pool.mesh.setMatrixAt(t.slot, _instMat);
   t.pool.mesh.instanceMatrix.needsUpdate = true;
@@ -294,6 +336,7 @@ export function syncProjectileInstanceColor(m: THREE.Mesh | null, color: THREE.C
 }
 
 export function releaseProjectileInstance(m: THREE.Mesh | null): void {
+  if (m) {endMeshFade(m);} // death mid-fade: retire the standalone mesh + cloned material
   const t = (m as SlotTag | null)?.__inst;
   if (!t || t.slot < 0) {return;}
   _instMat.compose(m!.position, m!.quaternion, _zeroScale);
@@ -326,12 +369,12 @@ const RAMP_IN_START = 0.2;
 const RAMP_IN_DUR = 0.2;
 
 export function rampInStartScale(config: ProjectileConfig): number {
-  if (config.meshRampIn === false) {return 1;}
+  if (config.meshRampIn !== true) {return 1;}
   return config.meshStartScale ?? RAMP_IN_START;
 }
 
 export function rampInScale(config: ProjectileConfig, age: number): number {
-  if (config.meshRampIn === false) {return 1;}
+  if (config.meshRampIn !== true) {return 1;}
   const start = rampInStartScale(config);
   const maxLife = config.maxLifetime ?? 0;
   const dur = Math.min(
@@ -363,6 +406,10 @@ export function buildProjectileMeshes(
     : instPoolFor(scene, `body|${config.meshType}|${config.bodyRadius}|${config.meshColor}`, geo, mat, false, false);
   (mesh as SlotTag).__inst = { pool: bpool, slot: instAlloc(bpool) };
   if (foldable) {syncProjectileInstanceColor(mesh, _instColor.setHex(config.meshColor));}
+  // Opacity fade-in: the shell spends its first meshFadeIn seconds as a
+  // scene-attached mesh with a cloned transparent material (per-instance
+  // alpha doesn't exist in the pool), then joins the pool.
+  if ((config.meshFadeIn ?? 0) > 0) {beginMeshFade(scene, mesh, mat, foldable, config);}
 
   const glowMesh = config.glowShell ? buildGlowMesh(scene, config, pos) : null;
 
@@ -392,7 +439,7 @@ export function buildProjectileMeshes(
     // Unset ribbonRampIn falls back to the mesh's own spawn-grow window:
     // the streak and the shell ramp in together instead of the trail
     // flashing full width from the first frame. Explicit 0 opts out.
-    const ramp = config.ribbonRampIn ?? (config.meshRampIn === false ? 0 : (config.meshRampInDuration ?? RAMP_IN_DUR));
+    const ramp = config.ribbonRampIn ?? (config.meshRampIn === true ? (config.meshRampInDuration ?? RAMP_IN_DUR) : 0);
     if (ramp > 0) {for (const r of ribbons) {r.rampIn(ramp);}}
   }
   return { mesh, glowMesh, ribbons };
@@ -436,6 +483,20 @@ export function updateProjectileMesh(
 
   mesh.scale.setScalar(rampInScale(config, age) * (config.meshScale ?? 1));
   orientProjectileMesh(mesh, pos, vel, tumble, dt, config);
+
+  const fade = (mesh as SlotTag).__fade;
+  if (fade) {
+    // meshFadeDelay: fully invisible lead-in - the shell's first visible
+    // frame lands meters out where it's small; the ramp runs after.
+    const t = (age - fade.delay) / fade.dur;
+    if (t >= 1) {
+      endMeshFade(mesh); // opaque now - the pool takes over below
+    } else if (t > 0) {
+      // Fast-early curve (easeOutQuad): ~50% opacity a third of the way
+      // in, so the barely-visible tail doesn't eat the window.
+      fade.mat.opacity = fade.start + (1 - fade.start) * (1 - (1 - t) ** 2);
+    }
+  }
 
   syncProjectileInstance(mesh);
   syncProjectileInstance(glowMesh);

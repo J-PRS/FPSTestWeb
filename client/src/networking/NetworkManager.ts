@@ -137,7 +137,7 @@ export class NetworkManager {
   /** REMOTE players only - local player is never stored here */
   private players: Map<string, RemotePlayerState> = new Map();
   // oxlint-disable-next-line max-params -- wire-event signature, mandated by the hit payload
-  public onPlayerHit: ((shooterId: string, targetId: string, damage: number, health: number, armor?: number, predicted?: boolean, shotId?: string, lane?: string) => void) | null = null;
+  public onPlayerHit: ((shooterId: string, targetId: string, damage: number, health: number, armor?: number, predicted?: boolean, shotId?: string) => void) | null = null;
   public onPlayerKill: ((shooterId: string, targetId: string, k: { weapon?: number; air?: number; steal?: boolean; at?: { x: number; y: number; z: number } }) => void) | null = null;
   public onPlayerRespawn: ((playerId: string, position: { x: number; y: number; z: number }, rotation: { yaw: number; pitch: number }, armorClass?: string) => void) | null = null;
   public onPlayerJump: ((playerId: string, position: { x: number; y: number; z: number }) => void) | null = null;
@@ -183,6 +183,9 @@ export class NetworkManager {
   /** Server anti-cheat flag - renders as a banner, not a disconnect. */
   public onServerWarn: ((text: string) => void) | null = null;
   public onPickupSpawn: ((id: number, pos: { x: number; y: number; z: number }, kind?: PickupKind, val?: number, vel?: { x: number; y: number; z: number }) => void) | null = null;
+  /** Authoritative pickup roster replay (resync/snapshot heal) - reseat
+   *  every row AND reap replicas the server no longer has. */
+  public onPickupRoster: ((rows: { id: number; pos: { x: number; y: number; z: number }; vel?: { x: number; y: number; z: number }; kind?: PickupKind; val?: number }[]) => void) | null = null;
   /** Powerup applied to US - server-owned buffs (armor/heal/timed). */
   public onBuff: ((msg: { kind: 'heal' | 'armor' | 'regen' | 'dd' | 'shield'; armor?: number; health?: number; until?: number }) => void) | null = null;
   /** Server-owned heal echo (regen/mend/powerup tick in the sim) - keeps
@@ -668,7 +671,7 @@ export class NetworkManager {
     // 'ammo dry'/'reloading' until the auto-start fallback limps in a
     // full reload cycle late. Reload is idempotent server-side, so a
     // queued late arrival can't double-start anything harmful.
-    'chat', 'deploy', 'classUpdate', 'perkUpdate', 'resync', 'snapshotRequest', 'reload',
+    'chat', 'deploy', 'classUpdate', 'perkUpdate', 'kitUpdate', 'resync', 'snapshotRequest', 'reload',
   ]);
   private pendingCmds: ClientMessage[] = [];
   private static readonly MAX_PENDING_CMDS = 16;
@@ -694,6 +697,7 @@ export class NetworkManager {
       // the explicit-pick test. An explicit fps-skill/fps-perk still wins.
       perk: this.joinPick('fps-perk', this.joinPerk?.()),
       perk2: this.joinPick('fps-perk2', this.joinPerk2?.()),
+      kit: this.joinKit?.(),
       armorClass: this.joinClass?.(),
       skill: this.joinPick('fps-skill', this.joinSkill?.()),
     };
@@ -1492,6 +1496,16 @@ this.sendDrops += 1;
   sendPerkUpdate(perk: string, perk2?: string): void {
     if (!this.connected) {return;}
     this.send({ type: 'perkUpdate', perk, perk2 });
+  }
+
+  /** Primary kit (weaponTypes, slot count enforced server-side) - rides
+   *  the join like perk does; edits re-declare instantly since slots
+   *  shoulder live. joinKit mirrors joinHeld: the gameState replay
+   *  re-seats it after every reconnect. */
+  joinKit: (() => number[] | undefined) | null = null;
+  sendKitUpdate(kit: number[]): void {
+    if (!this.connected) {return;}
+    this.send({ type: 'kitUpdate', kit });
   }
 
   /** Held weapon for the roster `weapon` field - remotes draw the real

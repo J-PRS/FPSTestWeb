@@ -11,7 +11,7 @@ import type { Vec3, PlayerState } from './types.ts';
 import type { BotArsenal, BotBody } from './botArsenal.ts';
 import { type WeaponType, getWeaponStats } from '../../shared/weapons.ts';
 import { aoeDamageAt } from '../../shared/combat.ts';
-import { perkMods } from '../../shared/perks.ts';
+import { perkMods, projectileInherit } from '../../shared/perks.ts';
 import { GRAVITY } from '../../shared/movement.ts';
 import { hmHeight, hmChord, type Heightfield } from '../../shared/heightfield.ts';
 import { botRand } from '../../shared/botRand.ts';
@@ -112,7 +112,8 @@ export class BotSelfBlast {
     // half the shooter's velocity, so a bot skiing downhill bends every
     // shot below the checked line and clips lips the ray clears (soak
     // autopsy: all self-frag blasts <2m over ground @~6m from muzzle).
-    const inh = stats.inherit ?? 0.5;
+    const owner = shooterId ? this.room.players.getPlayer(shooterId) : undefined;
+    const inh = projectileInherit(stats.inherit, perkMods(owner?.perk, owner?.perk2));
     const foes = [...this.room.players.getAllPlayers().values()]
       .filter((q): boolean => q.id !== shooterId && !q.isDead && (!shooterTeam || q.team !== shooterTeam));
     const march = this.blastMarch({

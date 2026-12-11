@@ -8,12 +8,15 @@ import * as sfx from '../../core/sfx.js';
 import type { ArmorClass } from '../../../../shared/botClasses.js';
 import { finiteVec } from '../../../../shared/wire.js';
 import { inv } from '../../../../shared/invariants.js';
+import { urlParams } from '../../core/params.js';
 import { weaponDef } from '../../weapons.js';
+import { getWeaponStats } from '../../../../shared/weapons.js';
 import { onPlayerKill } from './playerKill.js';
 import { noteLocalSnap } from '../gameLoop.js';
 import { initNetProbe, bindStats, attachScene, corr as probeCorr, corrGhost } from '../../debug/netProbe.js';
-import { parityMiss, kbEchoHorizon, kbStampDeadline, noteWireHitGap } from '../parity.js';
-import { victimProxScan, noteVictimhitKb, noteVictimhitRespawn } from './victimhitScan.js';
+import { parityMiss, kbEchoHorizon, kbStampDeadline, noteWireHitGap, noteVictimHitProx, nearestShellCorpse, corpseByShotId, corpseRingDebug, nearestBlastEvent } from '../parity.js';
+import { spawnHitPair } from '../../effects/hitViz.js';
+import { debugOverlaysOn } from '../../ui/hud/indicators.js';
 import { recCorrection } from '../../core/telemetry.js';
 import { lastWeaponByPlayer, clipMetaForShot } from './projectiles.js';
 import { shotScore, computeAccuracy } from '../../projectiles/index.js';
@@ -86,7 +89,7 @@ function wirePlayerLifecycle(ctx: NetCtx): void {
     if (deps.world.playbackMode) {return;}
     // Check if local player respawned
     if (playerId === nm().getLocalPlayerId()) {
-      noteVictimhitRespawn();
+      lastRespawnAt = performance.now();
       logger.info(`Local player respawned at ${JSON.stringify(position)}`);
       const player = deps.lazyPlayer();
       // The respawn carries the class the server actually banked - trust
@@ -178,7 +181,7 @@ function wirePlayerLifecycle(ctx: NetCtx): void {
 
 
 /** Wire playerHit → health/death feedback + the demo's damage edge. */
-function handleWireHit(ctx: NetCtx, shooterId: string, targetId: string, damage: number, health: number, opts?: { armor?: number; predicted?: boolean; shotId?: string; lane?: string }): void {
+function handleWireHit(ctx: NetCtx, shooterId: string, targetId: string, damage: number, health: number, opts?: { armor?: number; predicted?: boolean; shotId?: string }): void {
   const armor = opts?.armor;
   const predicted = opts?.predicted;
   const shotId = opts?.shotId;
@@ -187,24 +190,17 @@ function handleWireHit(ctx: NetCtx, shooterId: string, targetId: string, damage:
   inv('wire-hit-finite', Number.isFinite(damage) && Number.isFinite(health), { damage, health, shooterId, targetId });
   if (!Number.isFinite(damage) || !Number.isFinite(health)) {return;}
   recordWireHitDemo(ctx, shooterId, targetId, damage);
-  if (targetId === nm().getLocalPlayerId()) {wireHitSelf(ctx, shooterId, damage, health, armor, shotId, opts?.lane); return;}
+  if (targetId === nm().getLocalPlayerId()) {wireHitSelf(ctx, shooterId, damage, health, armor, shotId); return;}
 
   // Remote victims validate the exact-match chain too - same corpse ring,
   // far more samples than waiting for the passive observer to be hit.
   // Self-damage (victim IS the shooter - rocket-jump self-blasts) is
   // correct-by-design noise: the shell dies at their own feet by intent,
   // and blast self-shove displaces the victim before the scan reads pos.
-  // Interest-tier asymmetry: hit edges broadcast regardless of distance,
-  // but positions of victims outside the interest tiers stop updating -
-  // scanning a frozen replica against fresh corpses measures cross-map
-  // garbage (the 70-600m passive-scan tail). Suppress stale replicas.
   const scanVic = deps.world.remotePlayers.get(targetId);
-  const vicFresh = scanVic ? Date.now() - scanVic.lastUpdateTime < 1000 : false;
-  if (scanVic && vicFresh && targetId !== shooterId) {victimProxScan(deps, shooterId, scanVic.pos, undefined, shotId, targetId, opts?.lane);}
+  if (scanVic && targetId !== shooterId) {victimProxScan(deps, shooterId, scanVic.pos, undefined, shotId);}
 
-  // Hidden-tab pileup class, same as shells/bursts: damage bars expire
-  // frame-driven, so hidden spawns mass-appear on regain.
-  if (!document.hidden) {deps.lazyHealthBarSystem().spawn(targetId, damage, health, armor);}
+  deps.lazyHealthBarSystem().spawn(targetId, damage, health, armor);
   deps.world.remotePlayers.get(targetId)?.flinch();
   // Server-confirmed hit on a remote: flash the marker even when client
   // prediction didn't (e.g. lag-comp rewound the victim into the shot).
@@ -247,6 +243,15 @@ function localShooterWireHit(ctx: NetCtx, shooterId: string, targetId: string, d
     }
   }
   confirmLocalHit(ctx, targetId, damage, predicted);
+  // Inverter mirror: the server granted its shadow tank on this
+  // same wire edge - the predicted tank follows suit or jets silently
+  // desync (server says fueled, client says dry). Self-hits never reach
+  // here - wireHitSelf took that branch.
+  const perHit = deps.lazyPlayer().mods.energyPerHit;
+  if (perHit > 0) {
+    const pl = deps.lazyPlayer();
+    pl.energy = Math.min(pl.energyCap, pl.energy + perHit);
+  }
   wireHitClipFallback(ctx, shotId);
 }
 
@@ -315,13 +320,140 @@ function deadSeatHit(ctx: NetCtx, shooterId: string, damage: number, health: num
 }
 
 
+/** Victim-side WYSIWYG probe: nearest shell of this shooter vs my body
+ *  at the instant the damage landed. world.projectiles holds the REMOTE
+ *  replicas (registry.byId is own shells only - scanning it measured
+ *  nothing, the all-noshell victimhit population). Corpses cover the
+ *  death-ordering gap: shells die AT the victim, so the destroy edge
+ *  usually reaps the replica before the hit edge runs. */
+let lastKbAt = -Infinity;
+let lastRespawnAt = -Infinity;
+let lastWarnKey = '';
+let lastWarnAt = 0;
+let exactHits = 0;
+let exactMisses = 0;
+
+let victimScanCount = 0;
+function victimProxScan(deps: NetCtx['deps'], shooterId: string, pos: THREE.Vector3, localId?: string, hitShotId?: string): void {
+  victimScanCount += 1;
+  if (victimScanCount <= 3 || victimScanCount % 25 === 0) {deps.logger.warn(`victimhit scan #${victimScanCount} shotId=${hitShotId ?? 'NONE'} shooter=${shooterId}`);}
+  const scan = scanNearestShell(deps, shooterId, pos, hitShotId);
+  // Blast-attributed noshell (mine trips) is correct-by-design - tag it
+  // -2 so the census drops it instead of counting a replication gap.
+  // -3 when the hit edge carries no shotId: melee/hitscan damage has no
+  // shell by design, so a noshell scan there is measurement noise, not a
+  // replication gap - only shotId-carrying hits can convict.
+  const noshellD = scan.best === Infinity
+    ? (hitShotId ? nearestBlastEvent(pos.x, pos.y, pos.z) < 10 ? -2 : -1 : -3)
+    : scan.best;
+  noteVictimHitProx(noshellD, shooterId, scan.bestWt);
+  maybeWarnVictimHit(deps, shooterId, pos, scan, localId, hitShotId);
+  // Backquote debug viz: victim + hitting-shell centers joined by a line.
+  // Exact corpse when the id matches, nearest otherwise - same chain the
+  // scan uses, so the picture IS the measurement.
+  if ((debugOverlaysOn() || urlParams.debug) && !deps.world.playbackMode) {
+    const exactC = hitShotId ? corpseByShotId(shooterId, hitShotId, pos.x, pos.y, pos.z) : undefined;
+    const c = exactC ?? nearestShellCorpse(shooterId, pos.x, pos.y, pos.z);
+    const shellPos = c && c.x !== undefined ? new THREE.Vector3(c.x, c.y ?? 0, c.z ?? 0) : null;
+    spawnHitPair(deps.lazyScene(), pos.clone(), shellPos);
+  }
+}
+
+interface ShellScan { best: number; bestWt: number | undefined; src: string; shellCount: number }
+
+function scanNearestShell(deps: NetCtx['deps'], shooterId: string, pos: THREE.Vector3, hitShotId?: string): ShellScan {
+  let best = Infinity;
+  let bestWt: number | undefined;
+  let shellCount = 0;
+  for (const p of deps.world.projectiles) {
+    if (p.shooterId !== shooterId || p.dead) {continue;}
+    shellCount += 1;
+    const d = (p.rendered ?? p.pos).distanceTo(pos);
+    if (d < best) {best = d; bestWt = p.config.weaponType;}
+  }
+  // The corpse competes with live shells, not just backstops them: a
+  // spamming shooter always has a fresh shell near their own muzzle, and
+  // preferring it over the killing shell's corpse measured the WRONG
+  // shell - the 54m victim-hit readings were exactly that artifact.
+  let corpse = nearestShellCorpse(shooterId, pos.x, pos.y, pos.z);
+  let src = 'live';
+  // Exact-match first: the hit edge carries the killing shot's id, and
+  // its corpse IS that shell - nearest-guessing on a spamming shooter
+  // measures some random other bolt (the 70m wt3 artifact class).
+  const exact = hitShotId ? corpseByShotId(shooterId, hitShotId, pos.x, pos.y, pos.z) : undefined;
+  if (exact) {corpse = exact; src = 'exact'; exactHits += 1; if (exactHits === 1 || exactHits % 50 === 0) {deps.logger.warn(`victimhit exact-match #${exactHits} d=${exact.d.toFixed(1)}m`);}}
+  else if (hitShotId) {exactMisses += 1; if (exactMisses === 1 || exactMisses % 50 === 0) {deps.logger.warn(`victimhit exact-miss #${exactMisses}/${victimScanCount} shot=${hitShotId} ${corpseRingDebug(hitShotId)} hits=${exactHits}`);}}
+  if (corpse && corpse.d < best) {best = corpse.d; bestWt = corpse.wt; if (src !== 'exact') {src = 'corpse';}}
+  return { best, bestWt, src, shellCount };
+}
+
+function attributeShellSrc(shooterId: string, localId: string | undefined, pos?: THREE.Vector3): string {
+  // Attribution before alarm: environment damage (falls, hazards) never
+  // has a shell; self-splash lives in the own-registry this scan can't
+  // see. Both are correct-by-design, not replication gaps.
+  if (shooterId === 'environment') {return 'env';}
+  if (localId !== undefined && shooterId === localId) {return 'self';}
+  // Deployable blasts (mine trips) pay damage with no shell in flight -
+  // correct-by-design, not a replication gap. The mine radius (~6m) plus
+  // victim motion inside the edge transit bounds the honest distance.
+  if (pos && nearestBlastEvent(pos.x, pos.y, pos.z) < 10) {return 'blast';}
+  return 'none';
+}
+
+function maybeWarnVictimHit(deps: NetCtx['deps'], shooterId: string, pos: THREE.Vector3, scan: ShellScan, localId?: string, hitShotId?: string): void {
+  let { best, bestWt, src } = scan;
+  if (best === Infinity) {src = attributeShellSrc(shooterId, localId, pos);}
+  // Decompose big readings: corpse-sourced = shell genuinely died far
+  // from me (WYSIWYG break); live-sourced = no corpse in window, we
+  // measured a random in-flight shell (instrument artifact, not feel).
+  // Melee classifier: a hit from a shooter inside arm's reach with no
+  // shell anywhere is melee, not a replication gap - melee never spawns
+  // a projectile, so src=none is correct-by-design there.
+  const rp = deps.world.remotePlayers.get(shooterId);
+  const shooterD = rp ? rp.pos.distanceTo(pos) : -1;
+  const me = deps.lazyPlayer();
+  const spd = me.vel ? Math.hypot(me.vel.x, me.vel.z) : 0;
+  // A splash hit at the blast envelope edge reads d = aoeRadius by design -
+  // the shell died at blast center, the victim stands at the rim. Only a
+  // corpse reading beyond radius + rewind budget + margin is a true break.
+  const aoe = bestWt === undefined ? 0 : (getWeaponStats(bestWt)?.aoeRadius ?? 0);
+  // Multi-stage carriers (MRV airburst bomblets, RemoteRailgun mid-flight
+  // rail discharge) detonate their damage stage AWAY from the carrier
+  // corpse - corpse distance is meaningless for them, correct-by-design.
+  // wt29 MRVBomblet too: sub-munition fans share the parent's shotId, so
+  // exact-match can attribute the carrier's airburst corpse (meters away)
+  // instead of the bomblet's own contact-pop - unreliable by design.
+  if (bestWt === 24 || bestWt === 28 || bestWt === 29) {return;}
+  const thresh = Math.max(2, aoe + spd * 0.35 + 2);
+  // The Infinity branch needs a shotId to mean anything: shell-less
+  // weapons (melee/lance/LG/repair beam) mint no corpse the scan could
+  // ever find, so a noshell reading there is the correct state of the
+  // world, not a replication gap - the census already drops those as
+  // -3 noise, the warn was the inconsistent half.
+  if (!(best > thresh && (src === 'corpse' || src === 'exact')) && !(best === Infinity && hitShotId !== undefined && shooterD > 5)) {return;}
+  // A knockback edge in the last 400ms flung the body before the scan -
+  // blast shoves move corpses 10-30m, so those readings are artifact.
+  // Same for a recent respawn: pos is the new spawn, not the hit site
+  // (a late edge of a pre-death hit scanning post-respawn reads as the
+  // full spawn teleport - the 30-200m exact/corpse tail). Suppress both.
+  const kbMs = Math.round(performance.now() - lastKbAt);
+  const rsMs = Math.round(performance.now() - lastRespawnAt);
+  if (kbMs < 400 || rsMs < 600) {return;}
+  // Cluster bursts (MRV rain) land several near-identical edges in the same
+  // ms - one warn per distinct reading, not six copies of it.
+  const key = `${src}${bestWt}${Math.round(best)}`;
+  if (key === lastWarnKey && performance.now() - lastWarnAt < 1500) {return;}
+  lastWarnKey = key;
+  lastWarnAt = performance.now();
+  deps.logger.warn(`victimhit-big d=${best.toFixed(1)}m src=${src} wt=${bestWt} myspd=${spd.toFixed(1)} shooter=${shooterId} shells=${scan.shellCount} shooterD=${shooterD.toFixed(1)} kb=${kbMs}ms rs=${rsMs}ms`);
+}
 
 /** playerHit on the LOCAL seat - corpse-revive, shield soak, hurt feedback. */
-function wireHitSelf(ctx: NetCtx, shooterId: string, damage: number, health: number, armor?: number, shotId?: string, hitLane?: string): void {
+function wireHitSelf(ctx: NetCtx, shooterId: string, damage: number, health: number, armor?: number, shotId?: string): void {
   const { deps } = ctx;
   const {logger} = deps;
   const player = deps.lazyPlayer();
-  victimProxScan(deps, shooterId, player.pos, ctx.nm().getLocalPlayerId(), shotId, undefined, hitLane);
+  victimProxScan(deps, shooterId, player.pos, ctx.nm().getLocalPlayerId(), shotId);
   if (player.isDead) {deadSeatHit(ctx, shooterId, damage, health);}
   if (armor !== undefined && Number.isFinite(armor)) {player.armor = armor;}
   // Shielded hits route to the energy tank (server kept health
@@ -414,7 +546,7 @@ function matchKbStamp(stamps: NetCtx['deps']['world']['selfBlastStamps'], positi
 function wireKnockback(ctx: NetCtx, position: { x: number; y: number; z: number }, force: number, pull?: boolean, yank?: boolean): void {
   const { deps, networkManager } = ctx;
   if (deps.world.playbackMode) {return;}
-  noteVictimhitKb(); // replay owns the camera's body
+  lastKbAt = performance.now(); // replay owns the camera's body
   inv('wire-knockback-finite', finiteVec(position) && Number.isFinite(force), { position, force });
   if (!finiteVec(position) || !Number.isFinite(force)) {return;}
   // Already predicted this blast locally at detonation - the echo would
@@ -590,8 +722,8 @@ function wirePlayerCombat(ctx: NetCtx): void {
   const {logger} = deps;
 
   // oxlint-disable-next-line max-params -- wire handler arity is the sender's contract
-  networkManager.onPlayerHit = (shooterId, targetId, damage, health, armor, predicted, shotId, lane): void =>
-    handleWireHit(ctx, shooterId, targetId, damage, health, { armor, predicted, shotId, lane });
+  networkManager.onPlayerHit = (shooterId, targetId, damage, health, armor, predicted, shotId): void =>
+    handleWireHit(ctx, shooterId, targetId, damage, health, { armor, predicted, shotId });
 
   networkManager.onShotRejected = makeShotRejectedHandler(ctx, networkManager);
 

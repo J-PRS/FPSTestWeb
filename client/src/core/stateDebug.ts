@@ -14,7 +14,7 @@ import type * as THREE from 'three';
 
 import { computeStateHash, replicaHash } from '../../../shared/stateHash.js';
 
-import { WORLD_MODEL, kindFieldDiffs, type WorldKindDecl } from '../../../shared/worldModel.js';
+import { WORLD_MODEL, kindFieldDiffs, posKey, type WorldKindDecl } from '../../../shared/worldModel.js';
 
 import { Ball } from '../entities/balls.js';
 
@@ -84,6 +84,14 @@ export interface StateDebugContext {
    *  serverId) for the §4.7 deployable fidelity hash. */
 
   netDeployables?: () => Iterable<[number, { kind: string; owner?: string; team?: string; dead: boolean }]>;
+
+  /** All live nugget objects (wire + local) for the nearme scan - the
+
+   *  instanced pool mesh sits at origin so the mesh-walk can never see
+
+   *  them; only a nugget-level scan answers "is that coin wire-backed". */
+
+  getNuggets?: () => Iterable<{ pos: { x: number; y: number; z: number }; kind?: string; val?: number; serverOwned: boolean; collected: boolean; dead: boolean; atRest: boolean }>;
 
   logger: ChildLogger;
 
@@ -1081,6 +1089,10 @@ function pickupSpec(ctx: StateDebugContext): LaneSpec {
 
     },
 
+    perKey: true,
+
+    perKeyFrom: 'values',
+
     warnWhy: 'a pickupSpawn/pickupGone edge never landed',
 
     transientWhy: 'spawn/collect edge in flight',
@@ -1269,7 +1281,7 @@ function wireReplicaLanes(ctx: StateDebugContext, logger: ChildLogger): {
 
       replica?.flag && lanes.flag(tick, replica.flag.hash),
 
-      replica?.pickup && lanes.pickup(tick, replica.pickup.hash, replica.pickup.fields as [number, string][] | undefined),
+      replica?.pickup && lanes.pickup(tick, replica.pickup.hash, replica.pickup.fields as [number, string, string][] | undefined),
 
       replica?.deploy && lanes.deploy(tick, replica.deploy.hash, replica.deploy.fields as [number, string, string, string][] | undefined),
 

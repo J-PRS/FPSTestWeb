@@ -209,6 +209,26 @@ function concStrip(b: TeamBots, playerId: string, dmg: number, weapon: number | 
 
 
 
+/** Inverter mirror of the server grant: one damage instance that
+ *  survived every gate above tops the attacker's tank by their perk
+ *  rate. Self-hits excluded (splash-jumping is a cost, not income).
+ *  Online this funnel never runs - the wire echo mirror in net/players
+ *  covers the local tank there. */
+function grantHitEnergy(b: TeamBots, attackerId: string, victimId: string): void {
+    if (attackerId === victimId) {return;}
+    if (attackerId === 'local') {
+      const p = b.deps.lazyPlayer();
+      const per = p.mods.energyPerHit;
+      if (per > 0) {p.energy = Math.min(p.energyCap, p.energy + per);}
+      return;
+    }
+    const rp = b.deps.world.remotePlayers.get(attackerId);
+    if (rp instanceof GameBot) {
+      const per = rp.perkMods.energyPerHit;
+      if (per > 0) {rp.addEnergy(per);}
+    }
+}
+
 /** Player/explosion damage routed here when the victim is a bot -
  *  combat consults `hit` before predictDamage. A bot shell can also
  *  hit 'local' (sweepLocal) - that resolves through the same funnel. */
@@ -223,6 +243,7 @@ export function hitF(b: TeamBots, playerId: string, dmg: number, fromPos: THREE.
     if (b.rabbit?.blocks(attackerId, playerId, b.bottomFeeders())) {return true;}
     if (playerId === 'local') {
       hurtLocal(b, dmg, fromPos, attackerId, { src: attackerId.replace('bot:', ''), weapon, air });
+      grantHitEnergy(b, attackerId, playerId);
       if (concStrip(b, playerId, dmg, weapon, b.deps.lazyPlayer().pos)) {
         const p = b.deps.lazyPlayer();
         p.energy = Math.max(0, p.energy - CONC_JET_DRAIN); // the escape tax - jets sputter
@@ -233,6 +254,7 @@ export function hitF(b: TeamBots, playerId: string, dmg: number, fromPos: THREE.
     if (!(rp instanceof GameBot)) {return false;}
     b.creditDamage(attackerId, playerId, dmg); // bot victim - attacker banks chip
     const died = rp.takeDamageLocal(dmg, fromPos, attackerId);
+    grantHitEnergy(b, attackerId, playerId);
     b.deps.lazyHealthBarSystem().spawn(playerId, dmg, died ? 0 : rp.botHp);
     if (!died && concStrip(b, playerId, dmg, weapon, rp.position)) {
       rp.energy = Math.max(0, rp.energy - CONC_JET_DRAIN);

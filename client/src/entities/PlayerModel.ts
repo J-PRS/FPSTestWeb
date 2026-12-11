@@ -1867,5 +1867,10 @@ gl_Position.xy += normalize(hullN.xy + vec2(1e-6)) * uHullPx * sqrt(max(gl_Posit
     for (const g of this.ownedBodyGeos) {g.dispose();}
     this.ownedBodyGeos = [];
     this.collider.dispose();
+    this.gunCtl.dispose();
+    // IFF outline shell material - fresh per model (its onBeforeCompile
+    // carries per-instance uniforms), orphaned every corpse reap before.
+    this.hullMat?.dispose();
+    this.hullMat = null;
   }
 }

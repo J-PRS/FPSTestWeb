@@ -25,6 +25,15 @@ function arena() {
 }
 
 describe('RoomProjectiles', () => {
+  it('Disc Jockey makes even zero-inheritance weapons carry the full shooter velocity', () => {
+    const { room, shooter } = arena();
+    shooter.perk = 'discJockey';
+    room.projectiles.spawn(shooter.id, WeaponType.RemoteRailgun,
+      { x: 0, y: EYE, z: 0 }, { x: 0, y: 0, z: 1 }, { x: 20, y: 0, z: 0 });
+    const { projs } = room.projectiles as unknown as { projs: Map<string, { p: { vel: { x: number } } }> };
+    expect(projs.values().next().value?.p.vel.x).toBe(20);
+  });
+
   it('a bolt fired at a still target damages it', () => {
     const { room, shooter, target } = arena();
     shooter.position = { x: 0, y: EYE, z: 0 };

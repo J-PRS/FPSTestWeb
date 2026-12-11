@@ -27,6 +27,7 @@ const VALID_BODIES: Record<string, Record<string, unknown>> = {
   snapshotRequest: {},
   classUpdate: { armorClass: 'heavy' },
   perkUpdate: { perk: 'regenerator' },
+  kitUpdate: { kit: [0, 2, 6] },
   switchRoom: { room: 'duel', mode: 'dm', map: 'arena', bots: 4 },
 };
 
@@ -55,6 +56,19 @@ describe('validateMessage coverage', () => {
         for (const k of keys) {expect((r.data as Record<string, unknown>)[k]).toEqual(opts[k]);}
       }
     }
+  });
+
+  test('kitUpdate sanitizes: 4th entry drops, dupes collapse, junk rejects', () => {
+    // The cap IS the 3-slot constraint - overflow truncates rather than
+    // failing the whole declare (a long kit is sloppy, not forged).
+    const four = validateMessage({ type: 'kitUpdate', kit: [0, 2, 6, 7] });
+    expect(four.success).toBe(true);
+    if (four.success) {expect((four.data as { kit: number[] }).kit).toEqual([0, 2, 6]);}
+    const dupe = validateMessage({ type: 'kitUpdate', kit: [0, 0, 2] });
+    if (dupe.success) {expect((dupe.data as { kit: number[] }).kit).toEqual([0, 2]);}
+    expect(validateMessage({ type: 'kitUpdate', kit: [] }).success).toBe(false);
+    expect(validateMessage({ type: 'kitUpdate', kit: [9999] }).success).toBe(false);
+    expect(validateMessage({ type: 'kitUpdate', kit: 'chaingun' }).success).toBe(false);
   });
 
   test('unknown types and malformed bodies reject', () => {

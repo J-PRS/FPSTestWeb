@@ -17,6 +17,7 @@
 import { matchCode, type BindAction } from '../../core/keybinds.js';
 
 import { settings } from '../../core/settings.js';
+import { PlayerLoadout } from '../playerLoadout.js';
 
 import { feedMode } from '../../feed/feedMode.js';
 
@@ -27,7 +28,7 @@ import { pointerEngaged } from '../../core/lockFallback.js';
 
 const logger = new ChildLogger('Input');
 
-const LOADOUT_SLOTS = 4;
+
 
 
 
@@ -328,7 +329,7 @@ export class PlayerInput {
 
   private slotForCode(code: string): number {
 
-    for (let i = 0; i < LOADOUT_SLOTS; i += 1) {
+    for (let i = 0; i < PlayerLoadout.LOADOUT_SLOTS; i += 1) {
 
       if (matchCode(`slot${i}` as BindAction, code)) {return i;}
 

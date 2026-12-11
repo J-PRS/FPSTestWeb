@@ -733,7 +733,12 @@ export class RemoteDeployables {
 
   update(dt: number): void {
     for (const i of this.remote.values()) {
-      i.update(dt);
+      // Same isolation as the local item loop - one throwing replica
+      // must not freeze the rest of the chain.
+      try { i.update(dt); }
+      catch (e) {
+        if (!i.errLogged) { i.errLogged = true; console.error(`remote deployable ${i.kind} update threw`, e); }
+      }
       // Offline base-asset clock - the server's respawn fuse mirrored:
       // a hulk stands back up after BASE_RESPAWN_S (weld revival is a
       // repair-beam path, not needed solo).

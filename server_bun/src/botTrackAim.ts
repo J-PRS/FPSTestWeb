@@ -10,6 +10,7 @@ import type { Vec3 } from './types.ts';
 import type { Room } from './Room.ts';
 import type { TriggerRec } from './botArsenal.ts';
 import { getWeaponStats } from '../../shared/weapons.ts';
+import { perkMods, projectileInherit } from '../../shared/perks.ts';
 import { GRAVITY } from '../../shared/movement.ts';
 import { botRand } from '../../shared/botRand.ts';
 
@@ -100,7 +101,7 @@ function aimLead(room: Room, tr: TriggerRec, tp: Vec3, id: string): Vec3 {
   if (!st || st.speed <= 0 || !p0) {return zero;}
   const dx = tp.x - p0.position.x, dy = tp.y - p0.position.y, dz = tp.z - p0.position.z;
   const dist = Math.hypot(dx, dy, dz);
-  const inh = st.inherit ?? 0;
+  const inh = projectileInherit(st.inherit, perkMods(p0.perk, p0.perk2), 0);
   // Effective muzzle speed: the shell carries `inherit` of the
   // shooter's velocity, so a bot charging the shot throws a
   // faster projectile (shorter flightT) and one backpedaling

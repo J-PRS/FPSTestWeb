@@ -61,6 +61,8 @@ export class HealthBarSystem {
   private camera: THREE.Camera;
 
   constructor(camera: THREE.Camera) {
+    // oxlint-disable-next-line no-this-alias -- the module singleton IS the diag census seam
+    activeHealthBars = this;
     this.camera = camera;
 
     const style = document.createElement('style');
@@ -503,4 +505,24 @@ export class HealthBarSystem {
       bar.whiteEl.style.display = 'none';
     }
   }
+}
+
+// Dump census surface - same singleton pattern as indicators.ts.
+let activeHealthBars: HealthBarSystem | undefined;
+
+/** Alt+Q census: live player bars by id + repair/ball bar counts. Bars
+ *  self-expire on linger, so a leak here means the expiry broke - the
+ *  census exists to catch exactly that. */
+export function healthBarDiag(): { players: string[]; repairs: number; balls: number } {
+  const inst = activeHealthBars as unknown as {
+    bars?: Map<string, unknown>;
+    repairBars?: Map<unknown, unknown>;
+    ballBars?: Map<unknown, unknown>;
+  } | undefined;
+  if (!inst) {return { players: [], repairs: 0, balls: 0 };}
+  return {
+    players: inst.bars ? [...inst.bars.keys()] : [],
+    repairs: inst.repairBars?.size ?? 0,
+    balls: inst.ballBars?.size ?? 0,
+  };
 }

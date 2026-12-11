@@ -63,7 +63,7 @@ describe('victimhit corpse measurement (wire level)', (): void => {
     feed(h.nm, {
       type: 'projectileCreated', projectileId: 'sp-55', ownerId: 'BOT-X',
       position: { x: 0.5, y: 5.5, z: 0.5 }, velocity: { x: 0, y: -10, z: 0 },
-      weaponType: 0, age: 0.2, shotId: 'sh-55',
+      weaponType: 0, age: 0.2,
     } as unknown as ServerMessage);
     // Destroy edge first (the hitting case): replica reaped + corpsed.
     feed(h.nm, {
@@ -74,11 +74,8 @@ describe('victimhit corpse measurement (wire level)', (): void => {
     // player), not -1/noshell.
     feed(h.nm, {
       type: 'playerHit', shooterId: 'BOT-X', targetId: 'tester-local',
-      damage: 35, health: 65, armor: 0, shotId: 'sh-55', lane: 'body',
+      damage: 35, health: 65, armor: 0,
     } as unknown as ServerMessage);
-    // shotId-carrying hits defer the scan 120ms past the gone edge's
-    // arrival (victimhitScan.ts) - flush the deferral before reading.
-    await new Promise((r): void => { setTimeout(r, 160); });
     const row = victimHitProx[victimHitProx.length - 1];
     expect(row).toBeDefined();
     expect(row.d).toBeGreaterThanOrEqual(0);
