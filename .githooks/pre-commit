@@ -2,13 +2,22 @@
 # Staged-files gate: lint+fix what you're committing, <5s. The heavy
 # suite is the agent's _tools/check.sh job, not this hook's.
 
-# Size floor: tiny commits are commit-spam. Merges exempt; a real
-# one-liner fix bypasses via --no-verify.
+# Agent entrypoint enforcement: raw non-interactive git commits race other
+# agents and IDE git scans. Use the repo mutex/private-index helper instead.
+if [ "$FPS_SAFE_COMMIT" != 1 ] && [ ! -t 0 ]; then
+  echo "pre-commit: non-interactive commits must use:" >&2
+  echo "  node _tools/git-safe.mjs commit --message-file FILE -- PATH..." >&2
+  echo "  (write the message with a file tool; never inline multiline shell text)" >&2
+  exit 1
+fi
+
+# Size floor: tiny commits are commit-spam. Merges exempt; a deliberate small
+# fix uses --allow-small on git-safe, which sets FPS_SMALL_OK=1 for this gate.
 if ! git rev-parse -q --verify MERGE_HEAD >/dev/null; then
   N=$(git diff --cached --numstat | awk '{a+=$1; d+=$2} END {print a+d+0}')
-  if [ "$N" -lt 50 ]; then
-    echo "pre-commit: $N changed lines (< 50) — batch it into a bigger commit," >&2
-    echo "  or 'git commit --no-verify' if it really is a one-line fix." >&2
+  if [ "$N" -lt 50 ] && [ "$FPS_SMALL_OK" != 1 ]; then
+    echo "pre-commit: $N changed lines (< 50) - batch it into a bigger commit," >&2
+    echo "  or use git-safe --allow-small for a deliberate focused fix." >&2
     exit 1
   fi
 fi

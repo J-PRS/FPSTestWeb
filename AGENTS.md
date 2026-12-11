@@ -152,6 +152,35 @@ code," a ghost owns it: `node _tools/procs.mjs --kill`.
   local player assembly · `*Config.ts` weapon tables · `creature*`
   species sim · `tick*`/`TickLoop`/`simClock` tick pipeline.
 
+## Agent git protocol
+
+- Concurrent agents must not edit one checkout. Before nontrivial work, create
+  an isolated task worktree:
+  `node _tools/agentwt.mjs create <task-slug> [--base master]`
+  It creates a sibling directory under `<repo>_worktrees/`, a branch
+  `agent/<task-slug>`, and links the local `node_modules` folders. Those
+  dependency links are shared; change dependencies only in the primary
+  checkout. A worktree isolates files and the git index, not ports, dev
+  servers, databases, or other machine-local runtime state.
+- Every agent commit goes through the repo helper, never raw `git commit`:
+  `node _tools/git-safe.mjs commit --message-file <file> [--allow-small] -- <explicit files>`
+  Write the message with a native file/write tool, then pass its path. Never
+  inline multiline commit text in Bash or PowerShell, never nest one shell in
+  another, and never use `git commit -m "$(cat <<'EOF' ... )"`. The helper
+  builds the commit in a private index, serializes git writes repo-wide,
+  verifies exact paths, runs the pre-commit hook, and updates the branch with
+  compare-and-swap so another agent cannot be overwritten.
+- Use `--allow-small` only for a deliberate focused fix below the 50-line
+  commit floor. Use `--no-verify` only when bypassing the hook is itself the
+  intended decision.
+- Raw non-interactive `git commit` is rejected by the pre-commit hook. If
+  `git-safe` reports foreign staged overlap or a HEAD race, stop; do not
+  reset, restage, retry in a loop, or delete lock files. Use a worktree or
+  ask the owner.
+- A worktree branch is the handoff artifact. Integrate finished branches one
+  at a time in the primary checkout and rerun checks after updating each
+  branch; never merge several agent branches blind.
+
 ## Rules of the road
 
 - Server owns every interactive outcome; clients send claims/intents.
@@ -179,7 +208,7 @@ code," a ghost owns it: `node _tools/procs.mjs --kill`.
   writeups: `_reference\tribes-physics`, `_docs\reference\tribesxt`.
 - Comments say WHY, not WHAT. No secrets. No push. Commit per settled
   topic only. Pre-commit refuses commits under 50 changed lines - batch
-  small fixes; a genuine one-liner uses `--no-verify` deliberately.
+  small fixes; a deliberate focused fix uses `git-safe --allow-small`.
   Windows+Git Bash: `cmd //c "taskkill /F /PID <pid>"`.
 - Typography is ASCII-only repo-wide (comments, docs, strings, HTML):
   no em/en dashes (U+2013/U+2014/U+2015), smart quotes, U+2212 minus,
