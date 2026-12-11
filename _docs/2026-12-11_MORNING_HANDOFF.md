@@ -39,7 +39,7 @@ Master ~205 commits ahead of prod `566b13ff`. Everything validated green.
 
 ## Open veins (thin)
 
-- kb-echo mortar divergence (m=10.8m one sample) — same trajectory-chaos family as bounce unpaid.
+- kb-echo mortar miss (one sample, m=10.8 no wa) — read through: victim at 10.8m from blast center, NO wire echo arrived at all = server judged the victim outside the shove envelope while the client painted inside. Same blast-rim taxonomy family as noPaint - envelope-edge disagreement, not a distinct bug.
 - Ball-spike single-frame 14ms — one contended probe sample, never reproduced.
 - vfx GPU-sim architecture — the only big frame-cost vein left; multi-hour upheaval, after deploy.
 - noPaint `?` shots — server-spawned submunitions can't resolve wt client-side (interpretation, not bug).
