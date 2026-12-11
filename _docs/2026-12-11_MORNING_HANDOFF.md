@@ -200,3 +200,20 @@ in the most regression-sensitive pipeline, the hole is seconds-scale
 and self-healing, and the victimhit scan already treats the window as
 rebase noise (msSinceRebase). Revisit only if JP feels invisible damage
 in the seconds right after a tab return.
+
+### OPEN: leakWatch orphan growth - impact-assessed, mechanism unresolved
+leakWatch convicts growing off-scene undisposed materials (JP real hw:
+291->883 convicted across one afternoon session; probes reproduce in
+both combat AND idle rooms). Top sites: explosion shockwave materials
+(~40%), shards, model-attach. Static analysis of the shock pipeline
+found every death/dispose/pool path correct - the mechanism is either
+(a) pinMaterials' neutered dispose interacting with pooled reuse,
+(b) leakWatch accounting artifact of pool churn timing, or (c) a real
+disposal miss in a path not yet read. IMPACT ASSESSMENT says low either
+way: shock/shard programs, geometry and textures are SHARED across all
+instances - a leaked material instance costs only its JS object +
+uniform state, near-zero GPU memory. Even thousands of leaks are
+megabyte-scale over a long session. Deferred: the decider experiment is
+renderer.info.memory + per-pool census diffed over time in-browser,
+needs a focused session. Revisit if GPU memory actually climbs in real
+sessions or if effects visually degrade late-session.
