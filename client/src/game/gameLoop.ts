@@ -7,6 +7,7 @@ import type { DemoManager } from '../demo/index.js';
 import type { Player } from '../entities/Player.js';
 import { updateGibs, getShadows } from '../entities/swarms.js';
 import { updateSwings } from '../effects/swingTrails.js';
+import { tickResyncWallclock } from './net/resync.js';
 import type { ViewModel } from '../entities/ViewModel.js';
 import type { DamageNumberManager } from '../effects/damageNumbers.js';
 import type { EffectsManager } from '../effects/effects.js';
@@ -333,6 +334,7 @@ const fmtBps = (b: number): string => {
 };
 
 function tickEntities(deps: GameLoopDeps, perf: ReturnType<typeof createPerfHud>, dt: number, demoPlaying: boolean, bootReleased: boolean, rawDt = dt): void {
+  tickResyncWallclock();
   const {entities} = deps;
   entities.updateBalls(dt);
   perf.mark('balls');
