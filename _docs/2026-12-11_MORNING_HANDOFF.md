@@ -188,3 +188,15 @@ class wholesale either way.
 ### Closed as noise
 kb=Infinityms in victimhit rows: kb/rs clocks are the local player's,
 meaningless for passive scans - master already prints '-' there.
+
+### CONSCIOUSLY SKIPPED: projectile worldState replay
+The rebase/refetch design re-seeds balls, crawlers, pickups, flags and
+deployables - but not in-flight projectiles (they have no worldState()
+frame). After a hidden/starve rebase, remote shells stay invisible until
+natural death (max lifetime ~5s, most <2s): a few seconds of possible
+invisible damage per rebase. Skipped deliberately: cost is medium-high
+(pellet/variant threading, stuck shells, riders, multi-stage carriers)
+in the most regression-sensitive pipeline, the hole is seconds-scale
+and self-healing, and the victimhit scan already treats the window as
+rebase noise (msSinceRebase). Revisit only if JP feels invisible damage
+in the seconds right after a tab return.
