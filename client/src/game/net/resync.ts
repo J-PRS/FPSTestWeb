@@ -90,12 +90,19 @@ export function wireResync(ctx: NetCtx): void {
   // stale as a hidden tab's, so run the identical purge+refetch. True
   // hidden tabs are skipped here - the visibilitychange path owns them.
   let lastFrameMs = performance.now();
+  // Boot-window suppression: the join compile stall (multi-second frame
+  // gaps behind the veil) is not world staleness - the joining gameState
+  // IS fresh truth, and a rebase here purges live shells + refetches
+  // redundantly inside the fragile join window. 20s covers the slowest
+  // measured veil; wiring is once per page boot, so wire-time is boot.
+  const wiredAt = performance.now();
   frameTickHook = (): void => {
     const now = performance.now();
     const gap = now - lastFrameMs;
     lastFrameMs = now;
     if (gap < HIDDEN_RESYNC_MS) {return;}
     if (document.hidden) {return;}
+    if (now - wiredAt < 20_000) {return;}
     rebase('starved', gap);
   };
 }
