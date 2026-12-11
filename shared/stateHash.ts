@@ -87,6 +87,20 @@ function mixValue(ph: number, v: unknown): number {
   if (v == null) { h ^= 0xFF; return Math.imul(h, 0x01_00_01_93) >>> 0; }
   if (typeof v === 'number') { h ^= v & 0xFF_FF; return Math.imul(h, 0x01_00_01_93) >>> 0; }
   if (typeof v === 'boolean') { h ^= v ? 1 : 0; return Math.imul(h, 0x01_00_01_93) >>> 0; }
+  // vec3-ish truth positions mix as quantized decimeters, not the string
+  // fallback (a raw object stringifies as '[object Object]' - every entry
+  // identical, the field contributing nothing). Decimeters: above wire
+  // f32 slop (~8mm at 100m) and mirror-settle noise, far below the
+  // meter-scale displacements this hash exists to catch.
+  if (typeof v === 'object') {
+    const o = v as { x?: unknown; y?: unknown; z?: unknown };
+    if (typeof o.x === 'number' && typeof o.y === 'number' && typeof o.z === 'number') {
+      for (const c of [o.x, o.y, o.z]) {
+        h ^= Math.round(c * 10) | 0; h = Math.imul(h, 0x01_00_01_93) >>> 0;
+      }
+      h ^= 0xFF; return Math.imul(h, 0x01_00_01_93) >>> 0;
+    }
+  }
   const s = String(v);
   for (let i = 0; i < s.length; i += 1) {
     h ^= s.charCodeAt(i); h = Math.imul(h, 0x01_00_01_93) >>> 0;

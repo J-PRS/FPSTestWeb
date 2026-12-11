@@ -323,6 +323,13 @@ export const WORLD_MODEL: Record<string, WorldKindDecl> = {
     verbs: { spawn: 'pickupSpawn', gone: 'pickupGone' },
     fields: [
       { name: 'kind', wire: 'str', channel: 'edge' },
+      // Rest-spot truth rides the hash: pickups are statics reseated by
+      // spawn edges, so a missed knock reseat leaves the replica at the
+      // wrong spot FOREVER (the unpickable-zombie-coin class) and only a
+      // hashed pos can surface it. Both ends null it while the tumble is
+      // in flight - two latency-offset sims can never agree mid-tumble,
+      // and the settle edge reseats within the lane's transience grace.
+      { name: 'pos', wire: 'vec3', channel: 'edge', absent: null },
     ],
     spawnFields: [
       { name: 'pos', wire: 'vec3', channel: 'sim' },
@@ -929,6 +936,31 @@ export function kindFields(kind: WorldKindDecl, roster: Iterable<{ id: number }>
   return out;
 }
 
+/** vec3-ish values compare at the hash's decimeter quantum - a strict
+ *  !== on objects would diff every pair forever, and sub-quantum noise
+ *  the hash itself ignores must not report as divergence either. */
+function fieldValueEq(a: unknown, b: unknown): boolean {
+  if (a === b) {return true;}
+  if (a === null || b === null || typeof a !== 'object' || typeof b !== 'object') {return false;}
+  const va = a as { x?: unknown; y?: unknown; z?: unknown };
+  const vb = b as { x?: unknown; y?: unknown; z?: unknown };
+  if (typeof va.x !== 'number' || typeof va.y !== 'number' || typeof va.z !== 'number'
+    || typeof vb.x !== 'number' || typeof vb.y !== 'number' || typeof vb.z !== 'number') {return false;}
+  return Math.round(va.x * 10) === Math.round(vb.x * 10)
+    && Math.round(va.y * 10) === Math.round(vb.y * 10)
+    && Math.round(va.z * 10) === Math.round(vb.z * 10);
+}
+
+function fmtFieldVal(v: unknown): string {
+  if (v !== null && typeof v === 'object') {
+    const o = v as { x?: unknown; y?: unknown; z?: unknown };
+    if (typeof o.x === 'number' && typeof o.y === 'number' && typeof o.z === 'number') {
+      return `(${o.x.toFixed(1)},${o.y.toFixed(1)},${o.z.toFixed(1)})`;
+    }
+  }
+  return String(v);
+}
+
 /** Client half of the hash-miss diff: compare the server's emitted field
  *  tuples against the local replica map by DECLARED field name - the
  *  same list the emit used, so a new hashed field diffs on both ends
@@ -952,8 +984,8 @@ export function kindFieldDiffs(
       const f = kind.fields[i]!;
       const remote = row[i + 1];
       const lv = l[f.name] ?? f.absent ?? null;
-      if (lv !== (remote ?? f.absent ?? null)) {
-        diffs.push(`#${id}:${f.name} ${lv}/${remote}`);
+      if (!fieldValueEq(lv, remote ?? f.absent ?? null)) {
+        diffs.push(`#${id}:${f.name} ${fmtFieldVal(lv)}/${fmtFieldVal(remote ?? f.absent ?? null)}`);
         keys.add(`${id}:${f.name}`);
       }
     }

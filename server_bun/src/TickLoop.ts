@@ -504,7 +504,14 @@ this.metrics.tickErrors += 1;
       ? replicaHash(WORLD_MODEL.flag!, [...room.flags.flags].filter(
           ([, f]): boolean => f.state !== 'unspawned') as Iterable<[string, Record<string, unknown>]>)
       : undefined;
-    const pickupLane = emitLane(WORLD_MODEL.pickup!, room.pickups?.snapshot() ?? []);
+    // Rest-truth rows only: a tumbling pickup's live pos is a latency-
+    // offset sim the client's mirror can never match exactly - hashing
+    // it would phantom every scatter. Null reads as in-flight on both
+    // ends; the settle edge reseats truth inside the transience grace.
+    const pickupLane = emitLane(WORLD_MODEL.pickup!, (room.pickups?.snapshot() ?? []).map((p): { id: number; pos: unknown; kind: typeof p.kind; val: number; vel: unknown } => ({
+      ...p,
+      pos: (p.vel.x === 0 && p.vel.y === 0 && p.vel.z === 0) ? p.pos : null,
+    })));
     const timestamp = wallNow();
 
     room.broadcast({

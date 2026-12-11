@@ -1067,8 +1067,15 @@ function pickupSpec(ctx: StateDebugContext): LaneSpec {
 
       const local = new Map<number, Record<string, unknown>>();
 
-      for (const [id, p] of ctx.world.netPickups ?? []) {local.set(id, { kind: p.kind });}
-      for (const [id, p] of (ctx.world as { netPickupsParked?: Map<number, { kind: string }> }).netPickupsParked ?? []) {if (!local.has(id)) {local.set(id, { kind: p.kind });}}
+      // Rest-spot truth rides the hash beside kind: a settled nugget's
+      // pos IS the wire truth (serverRest snaps divergence), a tumbling
+      // or parked one reads null - in-flight, matching the server's
+      // vel-nonzero nulling so mirror-sim noise can't phantom.
+      for (const [id, p] of ctx.world.netPickups ?? []) {
+        const nug = (p as { nugget?: { atRest: boolean; pos: { x: number; y: number; z: number } } }).nugget;
+        local.set(id, { kind: p.kind, pos: nug?.atRest === true ? nug.pos : null });
+      }
+      for (const [id, p] of (ctx.world as { netPickupsParked?: Map<number, { kind: string }> }).netPickupsParked ?? []) {if (!local.has(id)) {local.set(id, { kind: p.kind, pos: null });}}
 
       return local;
 
