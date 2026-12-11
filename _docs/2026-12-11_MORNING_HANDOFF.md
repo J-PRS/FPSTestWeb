@@ -286,3 +286,23 @@ regardless of match length. The continuous gpuGeo creep is a separate
 pool-ratcheting phenomenon. This is the empirical bottom of the
 thread: the mechanism detail (why first-wave deaths leak) is the only
 piece left, and it is worth at most tens of KB-to-MB one-time.
+
+## Evening: zombie-sky convicted + fixed (e7e27c0e)
+
+JP's 18:48 post-restore screenshot (sky full of mortar trails, "thousands of
+projectiles and healthbars") convicted the backlog-drain ordering bug: the
+volatile purge fires once on the first frame back, then the starved interval's
+wire backlog keeps draining stale spawn/fire events for seconds - zombies live
+out full TTL, unreapable since gameState omits in-flight projectiles. Fix:
+volatile visual spawns (remote projectileCreated, playerShot cosmetic paints)
+drop between rebase and gameState re-seat (volatileVisualsSeated, 5s cap).
+Own echoes pass. Cost: shells in flight exactly at restore invisible a few
+seconds (the documented worldState-projectile hole). Same class covers the
+18:13 "zombie beams" screenshot (stale shotFired beam paints).
+
+Also discovered: FPSWebTest and _cleanbuild are worktrees of the SAME repo;
+the FPSWebTest working tree carries 23 uncommitted server_bun files of
+FOREIGN additive work (dev-restart state handoff fixing zombie-coin class
+server-side, pickup roster reseat/reaping, kit gate) that master lacks.
+The running server executes that working tree, NOT master - server fixes in
+master don't reach production. Awaiting JP's word on review/commit/discard.
