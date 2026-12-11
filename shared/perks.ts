@@ -11,7 +11,7 @@
  * name, never scattered).
  */
 
-export type PerkId = 'none' | 'featherjets' | 'plated' | 'armored' | 'lifesteal' | 'regenerator' | 'overcharge' | 'sharpshooter' | 'bombardier' | 'juggernaut' | 'scavenger' | 'lightfoot' | 'airtank' | 'reach' | 'featherfall' | 'jumpstart' | 'slugger' | 'recon' | 'chambered';
+export type PerkId = 'none' | 'featherjets' | 'plated' | 'armored' | 'lifesteal' | 'regenerator' | 'overcharge' | 'sharpshooter' | 'bombardier' | 'juggernaut' | 'scavenger' | 'lightfoot' | 'airtank' | 'reach' | 'featherfall' | 'jumpstart' | 'slugger' | 'recon' | 'chambered' | 'inverter' | 'discJockey';
 
 export interface PerkMods {
   /** Jet fuel burn multiplier (1 = normal, 0.7 = 30% thriftier). */
@@ -75,9 +75,19 @@ export interface PerkMods {
    *  ramping 0 → this across the weapon's full fire interval in 0.1s
    *  bands (1 = +100% by refire time). */
   flyRamp: number;
+  /** Inverter: energy granted per damage instance dealt to another
+   *  player (1 = one point per hit event, any size). Server-side grant
+   *  only - the shadow tank is authority, clients reconcile. */
+  energyPerHit: number;
+  /** Disc Jockey: use full shooter velocity for projectile launches. */
+  fullInheritance: number;
 }
 
-const ZERO: PerkMods = { jetDrain: 1, jetRegen: 1, damageResist: 0, maxHealth: 0, meleeHeal: 0, regen: 0, regenRamp: 0, energyRegen: 1, directDamage: 1, aoeRadius: 1, knockbackTaken: 1, healBoost: 1, selfDamage: 1, energyMax: 1, pickupRadius: 1, fallSoak: 0, jumpstart: 0, platingPer: 10, hpPlating: 0, projSpeedCap: 0, intelLinger: 1, singleChamber: 0, flyRamp: 0 };
+export function projectileInherit(inherit: number | undefined, mods: PerkMods, fallback = 0.5): number {
+  return mods.fullInheritance > 0 ? 1 : (inherit ?? fallback);
+}
+
+const ZERO: PerkMods = { jetDrain: 1, jetRegen: 1, damageResist: 0, maxHealth: 0, meleeHeal: 0, regen: 0, regenRamp: 0, energyRegen: 1, directDamage: 1, aoeRadius: 1, knockbackTaken: 1, healBoost: 1, selfDamage: 1, energyMax: 1, pickupRadius: 1, fallSoak: 0, jumpstart: 0, platingPer: 10, hpPlating: 0, projSpeedCap: 0, intelLinger: 1, singleChamber: 0, flyRamp: 0, energyPerHit: 0, fullInheritance: 0 };
 
 /** Regenerator wind-up: the ramp only accrues after this many unhurt
  *  seconds - sustained combat denies the perk entirely instead of
@@ -103,10 +113,12 @@ export const PERKS: Record<PerkId, { name: string; blurb: string; mods: Partial<
   jumpstart:   { name: 'Jumpstart',   blurb: 'Ski launch: pressing ski boosts +8 m/s, up to run speed +8', mods: { jumpstart: 8 } },
   slugger:      { name: 'Slugger',     blurb: 'Shells capped at 120 m/s - capped speed pays back up to 1.5x direct damage', mods: { projSpeedCap: 120 } },
   recon:       { name: 'Recon',       blurb: 'Contacts you spot yourself linger 3x longer on your IFF', mods: { intelLinger: 3 } },
-  chambered:   { name: 'Chambered',   blurb: 'One shell in the air - refiring fades the last; direct hits grow with flight time, 2x by refire time', mods: { singleChamber: 1, flyRamp: 1 } },
+  chambered:   { name: 'Chambered',   blurb: 'One projectile in the air, up to x2 damage over time on direct hits.', mods: { singleChamber: 1, flyRamp: 1 } },
+  inverter:   { name: 'Inverter',   blurb: '+1 energy every time your damage lands on an enemy', mods: { energyPerHit: 1 } },
+  discJockey: { name: 'Disc Jockey', blurb: 'Your projectiles have 100% inheritance.', mods: { fullInheritance: 1 } },
 };
 
-export const PERK_ORDER: PerkId[] = ['none', 'featherjets', 'plated', 'armored', 'lifesteal', 'regenerator', 'overcharge', 'sharpshooter', 'bombardier', 'juggernaut', 'scavenger', 'lightfoot', 'airtank', 'reach', 'featherfall', 'jumpstart', 'slugger', 'recon', 'chambered'];
+export const PERK_ORDER: PerkId[] = ['none', 'featherjets', 'plated', 'armored', 'lifesteal', 'regenerator', 'overcharge', 'sharpshooter', 'bombardier', 'juggernaut', 'scavenger', 'lightfoot', 'airtank', 'reach', 'featherfall', 'jumpstart', 'slugger', 'recon', 'chambered', 'inverter', 'discJockey'];
 
 /** Chambered applies only to deliberate guns - below this interval a
  *  pull neither fades the in-flight shell nor earns the ramp. */
@@ -173,6 +185,8 @@ export function mergeMods(a: PerkMods, b: PerkMods): PerkMods {
     intelLinger: a.intelLinger * b.intelLinger,
     singleChamber: Math.max(a.singleChamber, b.singleChamber),
     flyRamp: Math.max(a.flyRamp, b.flyRamp),
+    energyPerHit: Math.max(a.energyPerHit, b.energyPerHit),
+    fullInheritance: Math.max(a.fullInheritance, b.fullInheritance),
   };
 }
 

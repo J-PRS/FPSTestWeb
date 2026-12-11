@@ -48,6 +48,9 @@ export class PlayerManager {
   /** Sink for energy burns the sim must mirror - shield soak in
    *  applyDamage burns the move shadow's modeled tank. Room wires it. */
   energyBurn?: (playerId: string, energy: number) => void;
+  /** Sink for event-driven energy income the sim must mirror - Inverter
+   *  hit grants top the move shadow's modeled tank. Room wires it. */
+  energyGain?: (playerId: string, energy: number) => void;
 
   /** Ground height at (x,z) - Room wires its live heightfield. Spawn
    *  anchors are authored data: a point buried under the terrain lifts to

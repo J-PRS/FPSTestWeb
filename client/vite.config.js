@@ -291,7 +291,11 @@ export default defineConfig(({ mode }) => ({
         try { watch(dir, { recursive: true }, poke); } catch { /* dir missing */ }
       }
     },
-  }, ...(mode === 'noreload' ? [{
+  // No-reload is the DEFAULT for every dev run: agentic edit batches were
+  // nuking in-world state on every file save. `vite --mode reload` (npm run
+  // dev:reload) opts back into classic HMR/full-reload. Manual F5/Ctrl+R
+  // is the only reload trigger otherwise; the corner badge counts staleness.
+  }, ...(mode !== 'reload' ? [{
     name: 'stale-notify',
     configureServer(server) {
       // Vite hard-codes a full-reload for ANY .html change (client env,

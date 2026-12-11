@@ -323,6 +323,11 @@ export const WORLD_MODEL: Record<string, WorldKindDecl> = {
     verbs: { spawn: 'pickupSpawn', gone: 'pickupGone' },
     fields: [
       { name: 'kind', wire: 'str', channel: 'edge' },
+      // Quantized posKey() of the truth spot - a coin knocked in flight
+      // mismatches transiently (streak-gated), but a displaced/at-rest
+      // desync persists and earns the roster heal. Without it a lost
+      // rest edge stranded the coin at different spots forever, lane-blind.
+      { name: 'pos', wire: 'str', channel: 'edge' },
     ],
     spawnFields: [
       { name: 'pos', wire: 'vec3', channel: 'sim' },
@@ -851,6 +856,7 @@ export const CLIENT_INTENTS: Record<string, IntentFieldDecl[]> = {
   resync: [],
   classUpdate: [{ name: 'armorClass', wire: 'str' }],
   perkUpdate: [{ name: 'perk', wire: 'str' }, { name: 'perk2', wire: 'str', absent: null }],
+  kitUpdate: [{ name: 'kit', wire: 'arr' }],
   held: [{ name: 'weapon', wire: 'num' }],
   switchRoom: [{ name: 'room', wire: 'str', absent: null }, { name: 'mode', wire: 'str', absent: null }, { name: 'map', wire: 'str', absent: null }, { name: 'bots', wire: 'num', absent: null }, { name: 'unlisted', wire: 'bool', absent: null }, { name: 'noCreatures', wire: 'bool', absent: null }, { name: 'noBalls', wire: 'bool', absent: null }, { name: 'instagib', wire: 'bool', absent: null }, { name: 'gungame', wire: 'bool', absent: null }, { name: 'igun', wire: 'bool', absent: null }, { name: 'perkSlots', wire: 'num', absent: null }],
 };
@@ -914,6 +920,14 @@ export function declaredFieldNames(
     }
   }
   return out;
+}
+
+/** Quantized position key for replica-lane hashing - 0.5m buckets. Both
+ *  ends feed the SAME key shape so wire-format float noise can't phantom
+ *  a mismatch; healthy replicas snap bit-identical (serverRest/relaunch),
+ *  so a persistent key diff is true positional desync. */
+export function posKey(pos: { x: number; y: number; z: number }): string {
+  return `${Math.round(pos.x * 2)},${Math.round(pos.y * 2)},${Math.round(pos.z * 2)}`;
 }
 
 /** Emit `fields` for every entity in a roster - id first, then each

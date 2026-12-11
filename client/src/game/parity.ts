@@ -76,6 +76,14 @@ total += 1;
 // counts it as a ghost hit.
 type DmgEcho = { victim: string; dmg: number; wt?: number; shotId?: string | null; at?: { x: number; y: number; z: number }; vWire?: { x: number; y: number; z: number }; vSpd?: number; vWireAgeMs?: number; t: number };
 const dmgEchoes: DmgEcho[] = [];
+
+/** Compact ring of stamp/confirm verdict events (cap 30) - the Alt+Q
+ *  dump pairs these with dmgPaintLog to name the double-paint lane. */
+export const hitvisRing: { kind: string; victim: string; shotId?: string | null; lane?: string; pending?: number; t: number }[] = [];
+function ringHitvis(e: { kind: string; victim: string; shotId?: string | null; lane?: string; pending?: number }): void {
+  hitvisRing.push({ ...e, t: performance.now() });
+  if (hitvisRing.length > 30) {hitvisRing.shift();}
+}
 // Wire hit/kill that landed BEFORE its prediction stamp - the server
 // shell outran the local replica, so handlePlayerHit found no pending
 // echo and the contact the replica paints a beat later would stamp an
@@ -189,34 +197,65 @@ export function noteWireHitGap(gap: number, spd: number, victim: string, predict
 // was in the registry at all (destroy-edge race or replication cull) -
 // itself diagnostic: the hitting shell already snapped+deleted before
 // the hit edge landed.
-export const victimHitProx: { d: number; shooter: string; wt?: number; src?: string; lane?: string }[] = [];
-export function noteVictimHitProx(d: number, shooter: string, wt?: number, src?: string, lane?: string): void {
-  victimHitProx.push({ d: Number(d.toFixed(2)), shooter, wt, src, lane });
+export const victimHitProx: { d: number; shooter: string; wt?: number }[] = [];
+export function noteVictimHitProx(d: number, shooter: string, wt?: number): void {
+  victimHitProx.push({ d: Number(d.toFixed(2)), shooter, wt });
   if (victimHitProx.length > 40) {victimHitProx.shift();}
 }
 
-// Remote victim death clock for the victimhit scan: a hit edge trailing
-// pre-death damage scans the victim AFTER they respawned across the map -
-// the full spawn teleport reads as a phantom 30-200m shell gap. The scan
-// suppresses victims who died within this window.
-const remoteDeathAt = new Map<string, number>();
-export function noteRemoteDeath(victimId: string): void {
-  remoteDeathAt.set(victimId, performance.now());
-  if (remoteDeathAt.size > 64) {remoteDeathAt.delete(remoteDeathAt.keys().next().value!);}
+// Shell corpse ring: shells die AT the victim, so the destroy echo
+// reaps the replica before the hit edge processes - scanning only live
+// shells measures nothing (the all-noshell victimhit population). The
+// corpse's rendered death position IS the shell's last on-screen spot,
+// which is exactly what the wide-hit probe wants.
+interface ShellCorpse { x: number; y: number; z: number; shooter: string; wt?: number; at: number; shotId?: string | null; serverId?: string | null }
+const shellCorpses: ShellCorpse[] = [];
+export function noteShellCorpse(shooter: string | null | undefined, wt: number | undefined, pos: { x: number; y: number; z: number }, shotId?: string | null, serverId?: string | null): void {
+  if (!shooter) {return;}
+  shellCorpses.push({ x: pos.x, y: pos.y, z: pos.z, shooter, wt, at: performance.now(), shotId, serverId });
+  if (shellCorpses.length > 48) {shellCorpses.shift();}
 }
-export function remoteDiedWithin(victimId: string, ms: number): boolean {
-  const at = remoteDeathAt.get(victimId);
-  return at !== undefined && performance.now() - at < ms;
+
+/** Nearest fresh corpse of `shooter` to a point - undefined when none
+ *  died within the window (a hit edge trailing its destroy by more
+ *  than ~400ms is beyond the measurement's meaning anyway). */
+export function corpseByShotId(shooter: string, shotId: string, px: number, py: number, pz: number, maxAgeMs = 400): { d: number; wt?: number; x?: number; y?: number; z?: number } | undefined {
+  const now = performance.now();
+  for (const c of shellCorpses) {
+    if (c.shooter !== shooter || (c.shotId !== shotId && c.serverId !== shotId) || now - c.at > maxAgeMs) {continue;}
+    return { d: Math.hypot(c.x - px, c.y - py, c.z - pz), wt: c.wt, x: c.x, y: c.y, z: c.z };
+  }
+  return undefined;
 }
 
+/** Miss forensics: is the id absent entirely, present-but-stale, or
+ *  present under a different shooter? Each cause has a different fix. */
+export function corpseRingDebug(shotId: string, maxAgeMs = 400): string {
+  const now = performance.now();
+  let fresh = 0; let stale = 0;
+  for (const c of shellCorpses) {
+    if (c.shotId !== shotId && c.serverId !== shotId) {continue;}
+    if (now - c.at > maxAgeMs) {stale += 1;} else {fresh += 1;}
+  }
+  return `ring=${shellCorpses.length} fresh=${fresh} stale=${stale}`;
+}
 
-export { noteShellCorpse, corpseByShotId, corpseRingEverHad, corpseRingDebug, nearestShellCorpse } from './shellCorpses.js';
-
+export function nearestShellCorpse(shooter: string, px: number, py: number, pz: number, maxAgeMs = 400): { d: number; wt?: number; x?: number; y?: number; z?: number } | undefined {
+  const now = performance.now();
+  let best: { d: number; wt?: number; x?: number; y?: number; z?: number } | undefined;
+  for (const c of shellCorpses) {
+    if (c.shooter !== shooter || now - c.at > maxAgeMs) {continue;}
+    const d = Math.hypot(c.x - px, c.y - py, c.z - pz);
+    if (!best || d < best.d) {best = { d, wt: c.wt, x: c.x, y: c.y, z: c.z };}
+  }
+  return best;
+}
 
 export function expectDamageEcho(victim: string, dmg: number, o: { wt?: number; shotId?: string | null;
   at?: { x: number; y: number; z: number }; vWire?: { x: number; y: number; z: number }; vSpd?: number; vWireAgeMs?: number } = {}): void {
   const { wt, shotId, at, vWire, vSpd, vWireAgeMs } = o;
   (window as unknown as { __hitvisEvent?: (e: Record<string, unknown>) => void }).__hitvisEvent?.({ kind: 'stamp', victim, dmg, wt, shotId, at, vWire, vSpd, t: performance.now() });
+  ringHitvis({ kind: 'stamp', victim, shotId });
   parityProbes.echoesStamped += 1;
   // Its wire confirm already landed (ordering inversion) - satisfied
   // before the stamp exists.
@@ -264,6 +303,7 @@ export function confirmDamageEcho(victim: string, shotId?: string | null, lane?:
     vicWire: rpVic?.wirePosition ? { x: rpVic.wirePosition.x, y: rpVic.wirePosition.y, z: rpVic.wirePosition.z } : undefined,
     vicVel: vv ? { x: vv.x, y: vv.y, z: vv.z } : undefined, vicSpd: vv?.length(), vicViewLagMs: rpVic?.viewLagMs, vicRenderDelayMs: rpVic?.renderDelayMs, vicWirePingMs: rpVic?.wirePingMs, vicCls: rpVic?.armorClass, vicDead: rpVic?.isDead,
     pending: dmgEchoes.filter((e): boolean => e.victim === victim).map((e): Record<string, unknown> => ({ shotId: e.shotId, wt: e.wt, dmg: e.dmg, at: e.at, vWire: e.vWire, age: performance.now() - e.t })) });
+  ringHitvis({ kind: 'confirm', victim, shotId, lane, pending: dmgEchoes.filter((e): boolean => e.victim === victim).length });
   sampleVictimProbe(victim);
   // hitvis verdict: this confirm either retires a prediction stamp
   // (painted - the screen showed the hit first, splash included) or
@@ -297,21 +337,6 @@ export function confirmDamageEcho(victim: string, shotId?: string | null, lane?:
   // Unpainted or not, the first edge of this victim's hit is now counted -
   // the kill-edge twin of the same logical hit reads as the dupe below.
   recentConfirmed.set(victim, performance.now());
-  // Lane-less confirms are non-projectile damage by wire construction -
-  // deployable bolts/mines, beams, melee, crawler bites never pass the
-  // body/wake/splash validation lanes, so they carry no lane byte. They
-  // also never stamp a shell echo, which makes every one a guaranteed
-  // false noPaint/phantom conviction (the ?:N bucket in dumps - the
-  // 2026-12-11 noise census). Consumption above stays lane-agnostic (an
-  // exact shotId match is always a legit retirement); only conviction
-  // and the preConfirmed/grace machinery are projectile-only. shortcut:
-  // a projectile hit whose server path forgot its lane byte goes silent
-  // here instead of convicting - audit lane coverage if a weapon family
-  // ever reads suspiciously clean.
-  if (lane === undefined) {
-    parityProbes.hitvisNonProj = (parityProbes.hitvisNonProj ?? 0) + 1;
-    return;
-  }
   if (dmgEchoes.some((e): boolean => e.victim === victim)) {
     parityProbes.hitvisBindMiss = (parityProbes.hitvisBindMiss ?? 0) + 1;
   } else {
@@ -394,7 +419,7 @@ export function noteConeDivergence(shotId: string): void {
 export const parityProbes: {
   fatesSeen: number; echoesStamped: number; echoesConfirmed: number;
   hitvisPainted?: number; hitvisPhantom?: number;
-  hitvisBindMiss?: number; hitvisNoPaint?: number; hitvisDupeEdge?: number; hitvisNonProj?: number;
+  hitvisBindMiss?: number; hitvisNoPaint?: number; hitvisDupeEdge?: number;
   destroysSeen: number; deadOnArrival: number; trajUnbound?: number; trajBounced?: number; trajSelf?: number; trajHit?: number; echoesVoided?: number; keyframesSeen?: number; keyframeUnbound?: number; keyframeDeadLate?: number; msgSeen: Record<string, number>;
   /** Bind-time birth divergence: how far the authority's echo re-seated
    *  the predicted shell (spliceM) and the velocity mismatch it adopted
@@ -798,7 +823,7 @@ function echoLedgerLines(): string[] {
     }
     if (parts.length > 0) {out.push(`  srvlanes: ${parts.join(' ')} (strict-only since 2026-12-09: payStrict = all sweep payments, paintRefuse = painted hits strict geometry rejected - the legit-rejection metric, latePay = retro paint-epoch conversions; birthAge decomposes shell aging)`);}
   }
-  out.push(`  hitvis: ${good ? 'GOOD' : 'CHECK'} unpaid=${unpaid} voidedHygiene=${parityProbes.echoesVoided ?? 0} phantom=${parityProbes.hitvisPhantom ?? 0} painted=${parityProbes.hitvisPainted ?? 0} bindMiss=${parityProbes.hitvisBindMiss ?? 0} noPaint=${parityProbes.hitvisNoPaint ?? 0} nonProj=${parityProbes.hitvisNonProj ?? 0}${noPaintByWt.size > 0 ? `[${[...noPaintByWt.entries()].map(([k, n]) => `${k}:${n}`).join(' ')}]` : ''} dupe=${parityProbes.hitvisDupeEdge ?? 0} paints=${paintCensus.paints} tagged=${paintCensus.ownShellPaints} stamps=${stampCensus.stamps} spliceAvg=${spAvg.toFixed(1)}m/n=${spN} vicCap=${vp.cap}/${vp.n} youthAvg=${ey.avg.toFixed(0)}ms/n${ey.n} youthMax=${ey.max.toFixed(0)} rgAvg=${vp.rgAvg.toFixed(1)}m rgMax=${vp.rgMax.toFixed(1)}m lagAvg=${vp.lagAvg.toFixed(0)}ms (GOOD = no painted hit unpaid + reconstruction tight; phantom = damage the screen NEVER painted - the anti-WYSIWYG count)`);
+  out.push(`  hitvis: ${good ? 'GOOD' : 'CHECK'} unpaid=${unpaid} voidedHygiene=${parityProbes.echoesVoided ?? 0} phantom=${parityProbes.hitvisPhantom ?? 0} painted=${parityProbes.hitvisPainted ?? 0} bindMiss=${parityProbes.hitvisBindMiss ?? 0} noPaint=${parityProbes.hitvisNoPaint ?? 0}${noPaintByWt.size > 0 ? `[${[...noPaintByWt.entries()].map(([k, n]) => `${k}:${n}`).join(' ')}]` : ''} dupe=${parityProbes.hitvisDupeEdge ?? 0} paints=${paintCensus.paints} tagged=${paintCensus.ownShellPaints} stamps=${stampCensus.stamps} spliceAvg=${spAvg.toFixed(1)}m/n=${spN} vicCap=${vp.cap}/${vp.n} youthAvg=${ey.avg.toFixed(0)}ms/n${ey.n} youthMax=${ey.max.toFixed(0)} rgAvg=${vp.rgAvg.toFixed(1)}m rgMax=${vp.rgMax.toFixed(1)}m lagAvg=${vp.lagAvg.toFixed(0)}ms (GOOD = no painted hit unpaid + reconstruction tight; phantom = damage the screen NEVER painted - the anti-WYSIWYG count)`);
   return out;
 }
 
@@ -831,34 +856,12 @@ function victimhitLines(): string[] {
   // d=-2 rows are blast-attributed (mine damage has no shell by design),
   // d=-3 rows carry no shotId (melee/hitscan - no shell exists by design) -
   // neither noshell gaps nor measurements.
-  const judgeable = victimHitProx.filter(v => v.d !== -2 && v.d !== -3 && v.d !== -4 && v.d !== -5);
+  const judgeable = victimHitProx.filter(v => v.d !== -2 && v.d !== -3);
   const found = judgeable.filter(v => v.d >= 0).map(v => v.d);
   const missing = judgeable.length - found.length;
   const vAvg = found.length > 0 ? found.reduce((a, b) => a + b, 0) / found.length : 0;
   const vOver2 = found.filter(d => d > 2).length;
-  // Source decomposition: exact = killing shell's own corpse (the only
-  // conviction-grade measurement), corpse = nearest corpse fallback,
-  // live = in-flight shell fallback (both noise-prone).
-  const srcN = { exact: 0, corpse: 0, live: 0 };
-  const srcSum = { exact: 0, corpse: 0, live: 0 };
-  for (const v of judgeable) {
-    const k = (v.src === 'exact' || v.src === 'corpse' || v.src === 'live') ? v.src : 'live';
-    srcN[k] += 1; srcSum[k] += Math.max(0, v.d);
-  }
-  const srcBits = (Object.keys(srcN) as ('exact' | 'corpse' | 'live')[]).filter(k => srcN[k] > 0).map(k => `${k}:${srcN[k]}@${(srcSum[k] / srcN[k]).toFixed(1)}m`).join(' ');
-  // Lane decomposition of the exact class: direct (body/wake) hits must sit
-  // near zero - the shell strikes the victim - while splash legitimately
-  // reads blast-radius-plus-shove distances. Without the split the exact
-  // average convicts nothing (the 16.5m mixed reading, 2026-12-11).
-  const laneN: Record<string, number> = {};
-  const laneSum: Record<string, number> = {};
-  for (const v of judgeable) {
-    if (v.src !== 'exact' || v.lane === undefined) {continue;}
-    laneN[v.lane] = (laneN[v.lane] ?? 0) + 1;
-    laneSum[v.lane] = (laneSum[v.lane] ?? 0) + Math.max(0, v.d);
-  }
-  const laneBits = Object.keys(laneN).map((k) => `${k}:${laneN[k]}@${(laneSum[k]! / laneN[k]!).toFixed(1)}m`).join(' ');
-  return [`  victimhit: n=${judgeable.length} noshell=${missing} avg=${vAvg.toFixed(2)}m max=${found.length > 0 ? Math.max(...found).toFixed(2) : '-'}m >2m=${vOver2} ${srcBits} (shell-vs-me on MY screen when hit landed) ${laneBits}`];
+  return [`  victimhit: n=${judgeable.length} noshell=${missing} avg=${vAvg.toFixed(2)}m max=${found.length > 0 ? Math.max(...found).toFixed(2) : '-'}m >2m=${vOver2} (shell-vs-me on MY screen when hit landed)`];
 }
 
 /** Dump section - the census line leads, recent misses follow

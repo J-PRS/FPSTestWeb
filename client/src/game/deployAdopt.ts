@@ -32,7 +32,7 @@ import { CHAINGUN_CONFIG } from '../projectiles/chaingunConfig.js';
 import { Explosion } from '../effects/explosion.js';
 import { screenShake } from '../effects/screenShake.js';
 import * as sfx from '../core/sfx.js';
-import { MAX_ENERGY, MINE_DAMAGE_MAX, EXPLOSION_VFX_RADIUS } from '../core/config.js';
+import { MINE_DAMAGE_MAX, EXPLOSION_VFX_RADIUS } from '../core/config.js';
 import { WeaponType } from '../../../shared/weapons.js';
 import type { DeployRockets } from './deployRockets.js';
 import type { DeployDeps, DeployOwner, Item } from './deployables.js';
@@ -284,7 +284,7 @@ export class DeployAdopter {
           owner.addEnergy(StationClass.JET_RATE * dt);
           owner.heal(StationClass.HP_RATE * dt);
         } else {
-          p.energy = Math.min(MAX_ENERGY, p.energy + StationClass.JET_RATE * dt);
+          p.energy = Math.min(p.energyCap, p.energy + StationClass.JET_RATE * dt);
           p.heal(StationClass.HP_RATE * dt);
         }
       },

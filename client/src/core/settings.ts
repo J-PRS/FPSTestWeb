@@ -17,7 +17,7 @@ type Schema = {
   'fps-autoski': boolean;     // hold ski whenever sliding preserves/gains speed; release to brake
   'fps-sens': number;
   'fps-minimap': number;      // 0 = corner radar, 1 = crosshair threat overlay, 2 = off
-  'fps-loadout': string;      // "0,2,6,7" - weapon id per slot (active class's kit)
+  'fps-loadout': string;      // "0,2,6" - weapon id per slot (3 slots) (active class's kit)
   'fps-loadout-light': string;  // remembered kit per armor tier - '' = never set
   'fps-loadout-medium': string;
   'fps-loadout-heavy': string;
@@ -87,10 +87,10 @@ const DEFAULTS: Schema = {
   'fps-autoski': false,
   'fps-sens': 0.8, // menu shows 8 → ~12.5cm/360 @800dpi - casual flick default; tuners drop it
   'fps-minimap': 0,
-  'fps-loadout': '0,2,6,7',
-  'fps-loadout-light': '1,2,8,4',  // Disc / Chaingun / Lightning / GL
-  'fps-loadout-medium': '1,2,5,15', // Disc / Chaingun / Flak / PlasmaGun
-  'fps-loadout-heavy': '1,19,6,3', // Disc / Bombard / PlasmaCannon / Mortar
+  'fps-loadout': '0,2,6',
+  'fps-loadout-light': '1,2,8',  // Disc / Chaingun / Lightning
+  'fps-loadout-medium': '1,2,5', // Disc / Chaingun / Flak
+  'fps-loadout-heavy': '1,3,19', // Disc / Mortar / Bombard - the mortar is the heavy's signature, PlasmaCannon was the drop
   // gear bundle: belt,sidearm,pack,perk,perk2,skill - nugget pack + pistol for all
   'fps-gear-light': 'hook,pistol,nugget,airtank,none,dash',
   'fps-gear-medium': 'hook,pistol,nugget,regenerator,none,medkit',

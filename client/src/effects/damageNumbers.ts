@@ -71,6 +71,10 @@ const _up = new THREE.Vector3();
 const _fwd = new THREE.Vector3();
 const _c = new THREE.Color();
 
+/** Diagnostic ring of every spawned number (cap 40) - the Alt+Q dump
+ *  reads it to convict double-paint lanes by color/value pairing. */
+export const dmgPaintLog: { dmg: number; color: string; x: number; y: number; z: number; t: number }[] = [];
+
 export class DamageNumberManager {
   private mesh: THREE.Mesh;
   private mat: THREE.ShaderMaterial;
@@ -129,12 +133,21 @@ export class DamageNumberManager {
     this.mesh.frustumCulled = false; // verts move every frame
     this.mesh.renderOrder = 950;
     scene.add(this.mesh);
+    // Hidden-tab backlog purge: spawns are gated while hidden but anything
+    // in flight at the hide moment would drain in full view on regain.
+    if (typeof document !== 'undefined') {
+      document.addEventListener('visibilitychange', (): void => {
+        if (document.hidden) {return;}
+        for (const n of this.numbers) {this.pool.push(n);}
+        this.numbers.length = 0;
+        this.geo.setDrawRange(0, 0);
+      });
+    }
     markProbe(this.mesh, { kind: 'fxMesh', label: 'damageNumbers' });
   }
 
-  spawn(pos: THREE.Vector3, damage: number, color = '#ffffff', camera?: THREE.Camera): void {
-    // Hidden-tab pileup gate: numbers age in the rAF-driven update, wire
-    // damage keeps arriving while hidden - the pile mass-renders on regain.
+  spawn(pos: THREE.Vector3, damage: number, color = '#ffffff', camera?: THREE.Camera, quiet = false): void {
+    // Hidden tabs spawn but never drain (no rAF) - the regain pileup.
     if (document.hidden) {return;}
     let distScale = 1;
     if (camera) {
@@ -164,23 +177,16 @@ export class DamageNumberManager {
     n.vel.set((Math.random() - 0.5) * 1.6, 3.2 + Math.random() * 0.8, (Math.random() - 0.5) * 1.6);
     n.age = 0;
     n.dead = false;
+    // quiet opts out of the forensic ring - prewarm compile fodder
+    // (gameWarm) otherwise faked a white '1/1' double-paint pair at
+    // @0,0 in every Alt+Q dump.
+    if (!quiet) {dmgPaintLog.push({ dmg: damage, color, x: pos.x, y: pos.y, z: pos.z, t: performance.now() });}
+    if (dmgPaintLog.length > 40) {dmgPaintLog.shift();}
     if (this.numbers.length < MAX_NUMBERS) {this.numbers.push(n);}
     else { this.numbers.shift(); this.numbers.push(n); } // oldest drops early under flood
   }
 
-  private lastUpdateMs = performance.now();
-
   update(dt: number, camera: THREE.Camera): void {
-    // Wall-clock gap purge: numbers live DURATION=1s, so a starved loop
-    // (hidden/occluded tab, lock screen) holds only stale noise - drop
-    // it all instead of parading the backlog one dt at a time.
-    const nowMs = performance.now();
-    if (nowMs - this.lastUpdateMs > 1000) {
-      for (const n of this.numbers) {this.pool.push(n);}
-      this.numbers.length = 0;
-      this.geo.setDrawRange(0, 0);
-    }
-    this.lastUpdateMs = nowMs;
     // Camera basis for the CPU billboard - one quat read per frame.
     camera.matrixWorld.extractBasis(_right, _up, _fwd);
     let quad = 0;

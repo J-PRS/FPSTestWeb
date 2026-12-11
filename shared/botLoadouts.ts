@@ -1,6 +1,6 @@
 import { WeaponType, getWeaponStats, SIDEARM_WEAPONS, BELT_THROW_WEAPONS } from './weapons.ts';
 import { SELF_SPLASH_MAX } from './combat.ts';
-import { PERK_ORDER, type PerkId } from './perks.ts';
+import { type PerkId } from './perks.ts';
 import { HEAVY_ONLY_WEAPONS, MEDIUM_ONLY_WEAPONS, LIGHT_ONLY_WEAPONS, classCanFire, type ArmorClass } from './botClasses.ts';
 
 const beltOut = (w: WeaponType, fb: WeaponType): WeaponType =>
@@ -141,7 +141,12 @@ export const WILDCARD_SLOTS: Record<LoadoutSlot, WeaponType[]> = {
   // same honest-ray path Lightning already takes, no projectile needed.
   side: [...SIDEARM_WEAPONS],
 };
-const WILDCARD_PERKS: PerkId[] = PERK_ORDER;
+// Explicit pool, NOT PERK_ORDER: the roll indexes into this list by
+// seeded rng, so appending a perk shifts every downstream roll into a
+// different scenario - the creatureFuzz conformance suite convicted a
+// latent replay divergence that way when inverter joined the order.
+// New perks enroll here deliberately, after the mechanic is soak-proven.
+const WILDCARD_PERKS: PerkId[] = ['none', 'featherjets', 'plated', 'armored', 'lifesteal', 'regenerator', 'overcharge', 'sharpshooter', 'bombardier', 'juggernaut', 'scavenger', 'lightfoot', 'airtank', 'reach', 'featherfall', 'jumpstart', 'slugger', 'recon', 'chambered'];
 
 /** Kit consistency gate: every slot must be fireable under the kit's
  *  own derived class - an MRV belt can land on a heavy kit, never on a

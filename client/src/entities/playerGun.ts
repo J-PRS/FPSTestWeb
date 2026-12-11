@@ -308,6 +308,14 @@ export class PlayerGun {
     this.group?.rotation.set(x * Math.PI / 180, y * Math.PI / 180, z * Math.PI / 180);
   }
 
+  /** Corpse reap teardown - the muzzle flash SpriteMaterial is the one
+   *  per-instance GPU resource (geo/palette/hit.mats are shared); without
+   *  this every death+respawn cycle orphaned one material forever. */
+  dispose(): void {
+    (this.muzzleFlash?.material as THREE.SpriteMaterial | undefined)?.dispose();
+    this.muzzleFlash = null;
+  }
+
   /** Swap the hand prop to the real weapon's silhouette. The wire only
    *  reveals a remote's weapon when they use it (playerShot/kill feed),
    *  so types without a baked model - or not yet seen firing - keep the

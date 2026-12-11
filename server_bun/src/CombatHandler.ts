@@ -4,7 +4,7 @@ import { POWERUP } from '../../shared/pickups.ts';
 
 import { logger } from './logger.ts';
 import { classCanFire } from '../../shared/botClasses.ts';
-import { serverSimmed, isInstagibWeapon, BELT_THROW_WEAPONS, beltThrowCost, BELT_MAX, WeaponType, getWeaponStats, REPAIR_RANGE, WEAPON_FIRE_INTERVAL_S, LANCE_RANGE, LANCE_CADENCE_S, HEALBEAM_RANGE, HEALBEAM_PER_TICK, HEALBEAM_ENERGY, HEALBEAM_MIN_TICK_S, HEALBEAM_DETACH, HEALBEAM_HOLD_COS2, PROJVAR_LOADED, payShotCost, spendAmmo, startReload, magReloadS, reloadOf, jitter01, coneDir, bloomRadius, bloomGrow, IGUN_DIRECT_MULT } from '../../shared/weapons.ts';
+import { serverSimmed, isInstagibWeapon, BELT_THROW_WEAPONS, beltThrowCost, BELT_MAX, WeaponType, getWeaponStats, REPAIR_RANGE, WEAPON_FIRE_INTERVAL_S, LANCE_RANGE, LANCE_CADENCE_S, HEALBEAM_RANGE, HEALBEAM_PER_TICK, HEALBEAM_ENERGY, HEALBEAM_MIN_TICK_S, HEALBEAM_DETACH, HEALBEAM_HOLD_COS2, PROJVAR_LOADED, payShotCost, spendAmmo, startReload, magReloadS, reloadOf, jitter01, coneDir, bloomRadius, bloomGrow, IGUN_DIRECT_MULT , isSidearm} from '../../shared/weapons.ts';
 import { gunGameAllows } from '../../shared/gunGame.ts';
 import type { RoomMods } from '../../shared/protocol.ts';
 import { idSeed } from '../../shared/weaponTable.ts';
@@ -208,8 +208,21 @@ function preDeathShot(player: PlayerState, msg: ShotMsg, now: number): boolean {
  *  class lock + instagib whitelist. Beams and melee can't dodge it. */
 function weaponAllowed(deps: CombatDeps, player: PlayerState, playerId: string, weaponType: number, mods: { gungame?: boolean; igun?: boolean; instagib?: boolean }, gg: boolean): boolean {
   if (gg) {return gunGameAllows(deps.gunRungOf?.(playerId) ?? 0, weaponType, mods.igun === true);}
-  return classCanFire(player.armorClass, weaponType)
-    && (mods.instagib !== true || isInstagibWeapon(weaponType));
+  if (!classCanFire(player.armorClass, weaponType)
+    || (mods.instagib === true && !isInstagibWeapon(weaponType))) {return false;}
+  // Kit gate: the 3-slot carry constraint. Only primaries - belt throws
+  // ride the charge economy, sidearms/melee are gear, not slots. A seat
+  // that never declared a kit (probes, netbots, legacy) stays ungated:
+  // enforcement starts with the first announce, which honest clients
+  // send in the join handshake.
+  if (player.kit !== undefined && isPrimarySlot(weaponType) && !player.kit.includes(weaponType)) {return false;}
+  return true;
+}
+
+/** Primary-slot weapon = not a belt throw, not a hold-out sidearm, not
+ *  the melee swing - those economies gate themselves. */
+function isPrimarySlot(weaponType: number): boolean {
+  return !BELT_THROW_WEAPONS.has(weaponType) && !isSidearm(weaponType) && weaponType !== WeaponType.Melee;
 }
 
 export class CombatHandler {

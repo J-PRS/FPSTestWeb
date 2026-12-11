@@ -1,7 +1,7 @@
 import { CONFIG } from './config.ts';
 import type { Room } from './Room.ts';
 import { computeStateHash, replicaHash } from '../../shared/stateHash.ts';
-import { WORLD_MODEL, kindFields, type WorldKindDecl } from '../../shared/worldModel.ts';
+import { WORLD_MODEL, kindFields, posKey, type WorldKindDecl } from '../../shared/worldModel.ts';
 import { logger } from './logger.ts';
 import { TickFanout } from './tickRecords.ts';
 import { wallNow } from './wallClock.ts';
@@ -504,7 +504,10 @@ this.metrics.tickErrors += 1;
       ? replicaHash(WORLD_MODEL.flag!, [...room.flags.flags].filter(
           ([, f]): boolean => f.state !== 'unspawned') as Iterable<[string, Record<string, unknown>]>)
       : undefined;
-    const pickupLane = emitLane(WORLD_MODEL.pickup!, room.pickups?.snapshot() ?? []);
+    // Pickup pos hashes as the quantized posKey, not the raw vec3 (an
+    // object would mix as '[object Object]') - flatten it into the lane
+    // copy so a displaced truth spot trips the client's diff.
+    const pickupLane = emitLane(WORLD_MODEL.pickup!, (room.pickups?.snapshot() ?? []).map((p): { id: number; kind: string; pos: string } => ({ id: p.id, kind: p.kind, pos: posKey(p.pos) })));
     const timestamp = wallNow();
 
     room.broadcast({

@@ -157,7 +157,7 @@ export function slam(c: CombatCtx, pos: THREE.Vector3, impactSpeed: number): voi
     // no directHit - slam has no proxy-hit bonus layer
     sendAOE,
     explosionTint: 0xFF_CC_66,               // hot slam flash
-    vfxRadius: stats.aoeRadius * power * AOE_VFX_SCALE, // VFX = 80% of damage reach
+    vfxRadius: stats.aoeRadius * power * deps.lazyPlayer().mods.aoeRadius * AOE_VFX_SCALE, // VFX = 80% of damage reach - perk-scaled like the radius above or a sharpshooter slam paints wide of its wound
   });
 }
 

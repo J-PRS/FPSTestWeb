@@ -10,5 +10,6 @@ export const BASILISK_CONFIG: ProjectileConfig = mkArc80(43, {
   displayName: 'Basilisk',
   damageColor: '#ffbb66',
   meshColor: 0x2B_27_22, // bronze-dark iron - reads cast and ancient next to the cannon's machined ball
+  meshRampIn: false,
   trailMeshType: 'sphere',
 });

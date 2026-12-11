@@ -332,6 +332,32 @@ export class RoomDeployables {
     return [...this.items.values()].map((d) => rosterRow(WORLD_MODEL.deploy!, 'id', d.id, { owner: d.owner, kind: d.kind, pos: Object.assign({}, d.pos), hp: d.hp, armor: d.armor, team: this.teamOf(d) }) as { id: number; owner: string; kind: DeployKind; pos: Vec3; hp: number; armor: number; team?: TeamId });
   }
 
+  /** Dev-watch restart handoff: re-seat player-planted gear with ids
+   *  intact + the counter pushed past them. Base assets are excluded -
+   *  the constructor's seedBase re-mints those (their hp loss is the
+   *  dev shortcut). Clears first: same bogus-duplicate rule as pickups.
+   *  Without this every restart orphan-wiped stands/turrets server-side
+   *  while clients kept the replicas firing at a world that wasn't
+   *  there - the same zombie factory as the coin field, one tier down.
+   *  shortcut: ttl/fireCd re-arm fresh; mid-dive loiter state drops. */
+  restore(rows: { id: number; owner: string; kind: DeployKind; pos: Vec3; hp: number; armor: number; team?: TeamId }[]): void {
+    // Player-planted rows replace the field; constructor-seeded base
+    // assets survive (their rows are skipped below) - a blanket clear
+    // would wipe the fresh seedBase mint and base turrets would vanish.
+    for (const [id, d] of this.items) {if (!d.base) {this.items.delete(id);}}
+    for (const r of rows) {
+      if (!r || !Number.isFinite(r.id) || !r.pos || !KINDS.has(r.kind)) {continue;}
+      if (r.owner.startsWith('base')) {continue;} // constructor re-seeds these
+      this.items.set(r.id, {
+        id: r.id, owner: r.owner, kind: r.kind, pos: Object.assign({}, r.pos),
+        ttl: DEPLOY_ITEMS[r.kind].ttlS, fireCd: 0,
+        hp: r.hp ?? HP[r.kind], armor: r.armor ?? 0, respawnT: 0, team: r.team,
+      });
+      if (r.id >= this.nextId) {this.nextId = r.id + 1;}
+    }
+    this.refreshSolids();
+  }
+
   /** Creature-sim candidates - `dep:N` ids mirror the client species
    *  targeting table so wildlife raze stands on dedicated rooms too. */
   creatureTargets(): { id: string; pos: Vec3 }[] {

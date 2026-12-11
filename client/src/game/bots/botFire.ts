@@ -15,6 +15,7 @@ import { pHitFactor } from '../../../../shared/botHitChance.js';
 
 import { getProjectileConfig } from '../../projectiles/index.js';
 import { Projectile } from '../../projectiles/Projectile.js';
+import { projectileInherit } from '../../../../shared/perks.js';
 import { SLOT_DEFS } from '../../weapons.js';
 import { WeaponType, getWeaponStats, WEAPON_FIRE_INTERVAL_S, spendAmmo } from '../../../../shared/weapons.js';
 import { GRAVITY } from '../../../../shared/movement.js';
@@ -209,10 +210,12 @@ export class BotFire {
     for (const d of pelletDirs(dir, pellets?.count ?? 1, pellets?.spread ?? 0)) {
       // Perk mods the server folds in: bombardier widens the boom,
       // sharpshooter tightens it (damage scaling lands at claim time).
+      // explosionRadius scales too - it drives dome/ring/scorch, and an
+      // unscaled paint lies about the damage edge this shell just baked.
       const radius = cfg.aoeRadius * bot.perkMods.aoeRadius;
       const dmg = cfg.aoeDamage * bot.perkMods.directDamage;
       const p = new Projectile(this.host.scene(), muzzle, d, bot.vel,
-        ((((((Object.assign({}, cfg, {aoeRadius: radius,aoeDamage: dmg,needsServerTracking: false}))))))));
+        ((((((Object.assign({}, cfg, {aoeRadius: radius,aoeDamage: dmg,explosionRadius: cfg.explosionRadius * bot.perkMods.aoeRadius,needsServerTracking: false}))))))));
       p.shooterId = bot.playerId;
       p.shooterTeam = bot.team;
       // 'local' isn't in remotePlayerPositions - this lets a bot shell
@@ -292,11 +295,10 @@ export class BotFire {
     }
     const dir = { x: dx / d, y: Math.tan(pitch), z: dz / d };
     const len = Math.hypot(dir.x, dir.y, dir.z);
-    // The ctor inherits half the bot's velocity - steer the launch
-    // against the carry the same way the server does.
-    const vx = (dir.x / len) * stats.speed - bot.vel.x * 0.5;
-    const vy = (dir.y / len) * stats.speed - bot.vel.y * 0.5;
-    const vz = (dir.z / len) * stats.speed - bot.vel.z * 0.5;
+    const inherit = projectileInherit(stats.inherit, bot.perkMods);
+    const vx = (dir.x / len) * stats.speed - bot.vel.x * inherit;
+    const vy = (dir.y / len) * stats.speed - bot.vel.y * inherit;
+    const vz = (dir.z / len) * stats.speed - bot.vel.z * inherit;
     const vl = Math.hypot(vx, vy, vz) || 1;
     // The throwing flick - a lob isn't a held trigger, so the honest
     // read is the body snapping onto the launch dir as it throws.
@@ -305,7 +307,7 @@ export class BotFire {
     const p = new Projectile(this.host.scene(),
       _shotMuzzle.set(bot.position.x, bot.position.y + 1.4, bot.position.z),
       _shotDir.set(vx / vl, vy / vl, vz / vl), bot.vel,
-      ((((((Object.assign({}, cfg, {aoeRadius: cfg.aoeRadius * bot.perkMods.aoeRadius,aoeDamage: cfg.aoeDamage * bot.perkMods.directDamage,needsServerTracking: false}))))))));
+      ((((((Object.assign({}, cfg, {aoeRadius: cfg.aoeRadius * bot.perkMods.aoeRadius,aoeDamage: cfg.aoeDamage * bot.perkMods.directDamage,inherit,needsServerTracking: false}))))))));
     p.shooterId = bot.playerId;
     p.sweepLocal = (): THREE.Vector3 | null => { const pl = this.host.player(); return pl.isDead ? null : pl.pos; };
     p.localClass = (): "light" | "medium" | "heavy" => this.host.player().appliedClass;

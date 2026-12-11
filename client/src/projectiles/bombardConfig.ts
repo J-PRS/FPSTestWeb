@@ -19,6 +19,9 @@ export const BOMBARD_CONFIG: ProjectileConfig = {
   force: WEAPONS[35].knockbackForce,
   forceMode: 'push',
   bodyRadius: WEAPONS[35].bodyRadius,
+  meshRampIn: false, // honest pop-in - same call as gonne, no scale swell on the siege slug
+  meshFadeDelay: 0.05,
+  meshFadeIn: 0.05,
   hitMin: WEAPONS[35].hitMin,
   hitMax: WEAPONS[35].hitMax,
   hitGrow: WEAPONS[35].hitGrow,

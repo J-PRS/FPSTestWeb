@@ -4,7 +4,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "dev:noreload": "vite --mode noreload",
+    "dev:reload": "vite --mode reload",
     "build": "vite build && node copymaps.mjs",
     "preview": "vite preview",
     "test": "vitest run",

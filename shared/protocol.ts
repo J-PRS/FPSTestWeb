@@ -77,6 +77,10 @@ export type ClientMessage =
   // room: optional match room - server validates [\w-]{1,32}, absent =
   // 'default'. mode: only honored when the join creates the room.
   | { type: 'join'; playerId: string; token?: string; room?: string; mode?: string; perk?: string; perk2?: string; armorClass?: string;
+      /** Primary-slot weaponTypes the player carries (max 3) - the fire
+       *  gate refuses primaries outside it. Absent = unannounced (legacy
+       *  probes/netbots) and the gate stays open. */
+      kit?: number[];
       /** Equipped Q-slot skill - the server shadows its cooldown; a claim
        *  naming a different skill is refused. */
       skill?: string;
@@ -237,6 +241,10 @@ export type ClientMessage =
   // Same rule for the passive pick - banked at respawn so mods (HP,
   // energy, speed) never flip mid-life under the server's nose.
   | { type: 'perkUpdate'; perk: string; perk2?: string }
+  // Weapon kit re-declare: unlike perk/class the kit shoulders INSTANTLY
+  // (the menu edits live slots), so the intent applies on arrival. The
+  // count cap is the teeth - any 3 primaries are legal, never a 4th.
+  | { type: 'kitUpdate'; kit: number[] }
   // Held-weapon edge: the server's roster `weapon` is otherwise only
   // learned from fire intents, so a remote draws the stock prop until
   // the first shot. Cosmetic - no outcome adjudication reads it.
@@ -447,6 +455,10 @@ export type ServerMessage =
   // Server-owned pickups: creature kills drop a nugget gem; touching it
   // banks a team point - replaces trusting client 'bank' claims.
   | { type: 'pickupSpawn'; id: number; pos: Vec3; kind?: PickupKind; val?: number; vel?: Vec3 }
+  // Authoritative pickup roster replay (resync/snapshot heal) - the
+  // client reseats every row AND reaps replicas the server no longer
+  // has; per-row spawns alone could never remove a missed-gone zombie.
+  | { type: 'pickupRoster'; rows: { id: number; pos: Vec3; vel?: Vec3; kind?: PickupKind; val?: number }[] }
   | { type: 'deploySpawn'; id: number; owner: string; kind: DeployKind; pos: Vec3; team?: TeamId }
   | { type: 'deployGone'; id: number }
   // Base-asset lifecycle - authored gear goes DOWN (not gone) on death

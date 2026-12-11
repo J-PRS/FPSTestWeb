@@ -788,6 +788,9 @@ export function spawnImpactEffect(c: CombatCtx, p: Projectile): void {
   // blast: the shell was inert, so this explosion is cosmetic only.
 
   const blastPos = p.hitPointValid ? p.hitPoint : p.pos;
+  // Shooter identity for perk scaling: my predicted shells carry no
+  // shooterId (fire.ts leaves it null; bot shells stamp theirs at spawn).
+  const mine = !p.shooterId || p.shooterId === 'local';
 
   // burstShards: shell bursts spherically ON TOP of the dome the blast
   // presenter draws - the ball's mass visibly goes somewhere. Spherical
@@ -810,7 +813,13 @@ export function spawnImpactEffect(c: CombatCtx, p: Projectile): void {
 
     claimLegal,
 
-    radius: p.config.aoeRadius * bloom * deps.lazyPlayer().mods.aoeRadius,   // gameplay radius = server truth (incl. perk)
+    // Gameplay radius = server truth (incl. perk). Shooter-owned: MY
+    // shell scales by my mods (the server folds the same factor into
+    // its adjudication). A bot shell already carries ITS OWN perk scale
+    // baked into config.aoeRadius at spawn (botFire) - multiplying my
+    // mods in here was a sharpshooter player shrinking every bot blast
+    // that hit them offline.
+    radius: p.config.aoeRadius * bloom * (mine ? deps.lazyPlayer().mods.aoeRadius : 1),
 
     force: p.force,
 
@@ -838,7 +847,7 @@ export function spawnImpactEffect(c: CombatCtx, p: Projectile): void {
 
     explosionTint: p.config.damageColor,
 
-    vfxRadius: p.explosionRadius * bloom, // VFX dome grows with the damage area
+      vfxRadius: p.explosionRadius * bloom * (mine ? deps.lazyPlayer().mods.aoeRadius : 1), // dome/ring/scorch track the damage edge - an unscaled paint read as a blast far outside the real aoe under sharpshooter
 
     weaponType,
 

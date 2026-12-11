@@ -11,6 +11,7 @@ import { wallNow } from './wallClock.ts';
 import { simNow, simMs } from './simClock.ts';
 import { windowAllow } from './windowLimit.ts';
 import { roomWord } from './wire.ts';
+import { sanitizeKit } from '../../shared/weapons.ts';
 import { roomModsOf, type RoomMods } from '../../shared/protocol.ts';
 
 /** Everything the socket lifecycle needs from GameServer  -  supplied as
@@ -595,6 +596,10 @@ this.d.ops.joins += 1;
     const { perk, perk2, armor } = joinLoadout(room, handshake, insta);
     logger.warn('seat classed', { id: playerId, armor, claimed: typeof handshake.armorClass === 'string' ? handshake.armorClass : undefined, igun: room.mods.igun === true, insta });
     const joinedPlayer = room.players.addPlayer(playerId, room.nextHumanTeam(), perk, armor, false, perk2);
+    // Primary kit declare rides the join like perk does - sanitize at the
+    // trust boundary; absent = unannounced (probes), the gate stays open.
+    const seatKit = sanitizeKit(handshake.kit);
+    if (seatKit && seatKit.length > 0) {joinedPlayer.kit = seatKit;}
     // The seat replaces a bot's ONLY when the join grew the big side  - 
     // a human landing on the short side already balanced the room, and
     // retiring there too would just un-swap it (the bug where every join

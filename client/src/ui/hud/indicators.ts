@@ -43,6 +43,9 @@ export class PlayerIndicators {
   private readonly lastSize = new Map<string, number>();
   private readonly lastSheep = new Map<string, string>();
   private readonly lastPos = new Map<string, number>();
+  // Last update() per id - a leaked halo is one whose writer stopped
+  // ticking it, so the dump census reads this delta first.
+  private readonly tickedAt = new Map<string, number>();
 
   // camera.getWorldPosition/Direction decomposes matrixWorld per call - 
   // called once per remote per frame that was ~2 decomposes × N players.
@@ -53,6 +56,8 @@ export class PlayerIndicators {
 
   constructor(container: HTMLElement) {
     this.container = container;
+    // oxlint-disable-next-line no-this-alias -- the module singleton IS the diag census seam
+    activeIndicators = this;
   }
 
   private refreshCamera(camera: THREE.Camera): void {
@@ -69,6 +74,7 @@ export class PlayerIndicators {
 
   update(playerId: string, position: { x: number; y: number; z: number }, camera: THREE.Camera, opts: { isDead?: boolean; friendly?: boolean; mem?: boolean; variant?: string; sheep?: number; bot?: boolean; cls?: string; hp?: number; held?: number; name?: string } = {}): void {
     const { isDead = false, friendly = false, mem = false, variant, sheep, bot, cls, hp, held, name } = opts;
+    this.tickedAt.set(playerId, performance.now());
     let indicator = this.indicators.get(playerId);
     if (!indicator) {
       indicator = document.createElement('div');
@@ -239,6 +245,7 @@ export class PlayerIndicators {
       this.lastSheep.delete(playerId);
       this.lastHeld.delete(playerId);
       this.lastPos.delete(playerId);
+      this.tickedAt.delete(playerId);
       logger.debug('INDICATOR REMOVED', { playerId, total: this.indicators.size });
     }
   }
@@ -250,5 +257,33 @@ export class PlayerIndicators {
     this.lastSheep.clear();
     this.lastHeld.clear();
     this.lastPos.clear();
+    this.tickedAt.clear();
   }
+}
+
+// Dump census surface - the constructor rebinds this on the one Hud
+// instance; a second Hud (never in practice) would just re-point it.
+let activeIndicators: PlayerIndicators | undefined;
+
+/** Alt+Q census: every live indicator id with ms since its writer last
+ *  ticked it. A leaked halo reads as a huge age on an id no roster
+ *  carries; healthy entries sit under ~50ms. */
+export function indicatorsDiag(): { total: number; rows: { id: string; ageMs: number; hidden: boolean; cls: string }[] } {
+  const inst = activeIndicators as unknown as {
+    indicators?: Map<string, HTMLDivElement>;
+    tickedAt?: Map<string, number>;
+  } | undefined;
+  if (!inst?.indicators || !inst.tickedAt) {return { total: 0, rows: [] };}
+  const now = performance.now();
+  const rows: { id: string; ageMs: number; hidden: boolean; cls: string }[] = [];
+  for (const [id, el] of inst.indicators) {
+    rows.push({
+      id,
+      ageMs: Math.round(now - (inst.tickedAt.get(id) ?? 0)),
+      hidden: el.classList.contains('hidden'),
+      cls: el.className.replace('player-indicator', '').trim(),
+    });
+  }
+  rows.sort((a, b) => b.ageMs - a.ageMs);
+  return { total: rows.length, rows };
 }

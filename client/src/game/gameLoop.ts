@@ -7,7 +7,6 @@ import type { DemoManager } from '../demo/index.js';
 import type { Player } from '../entities/Player.js';
 import { updateGibs, getShadows } from '../entities/swarms.js';
 import { updateSwings } from '../effects/swingTrails.js';
-import { tickResyncWallclock } from './net/resync.js';
 import type { ViewModel } from '../entities/ViewModel.js';
 import type { DamageNumberManager } from '../effects/damageNumbers.js';
 import type { EffectsManager } from '../effects/effects.js';
@@ -55,7 +54,7 @@ import { createFrameBudget } from '../core/frameBudget.js';
 import { gpuBegin, gpuEnd, gpuMs } from '../core/gpuTimer.js';
 import { lastWeaponByPlayer } from './net/projectiles.js';
 import { parityMiss, kbEchoHorizon, kbStampDeadline } from './parity.js';
-import { fpsWatchdog, resetAutoQuality, fxJobSample, fxJobStats, seedGpuTier, setShadows, noteRenderSpike, noteVfxShellSpike } from './loopPerf.js';
+import { fpsWatchdog, resetAutoQuality, fxJobSample, fxJobStats, seedGpuTier, setShadows, noteRenderSpike, noteVfxShellSpike, renderSpikes } from './loopPerf.js';
 import { createRenderScan } from './renderScan.js';
 import { settings } from '../core/settings.js';
 import { WeaponType } from '../../../shared/weapons.js';
@@ -334,7 +333,6 @@ const fmtBps = (b: number): string => {
 };
 
 function tickEntities(deps: GameLoopDeps, perf: ReturnType<typeof createPerfHud>, dt: number, demoPlaying: boolean, bootReleased: boolean, rawDt = dt): void {
-  tickResyncWallclock();
   const {entities} = deps;
   entities.updateBalls(dt);
   perf.mark('balls');
@@ -886,6 +884,8 @@ function wireDebugKeys(deps: GameLoopDeps, perf: ReturnType<typeof createPerfHud
     });
     import('../effects/vfxRuntime.js').then((m): void => {
       Object.defineProperty(window, '__driverCount', { get: (): number => m.trailDriverCount() });
+      Object.defineProperty(window, '__vfxCounts', { get: (): object => m.vfxStats() });
+      Object.defineProperty(window, '__renderSpikes', { get: (): object => renderSpikes.slice() });
     });
     // __bootState - live veil/warm-pipeline gate state for boot probes
     // (pendingHeavy/pendingWarm are module internals otherwise invisible).

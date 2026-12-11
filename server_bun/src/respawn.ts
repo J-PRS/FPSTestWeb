@@ -66,7 +66,27 @@ export class RespawnManager {
   /** The shared revive tail - timer, sim-tick, and respawnNow all land
    *  here so grace + broadcast can't drift between paths. `graceClock`
    *  is the caller's domain (sim-time drivers arm sim-time grace). */
+  /** Last fire stamp per seat - a second fire inside the same delay
+   *  window names itself instead of reseating silently (the live
+   *  respawn-avalanche dump: 5-6 playerRespawn per bot in 400ms). */
+  private lastFireAt = new Map<string, number>();
+
   private fire(playerId: string, graceClock: number): void {
+    const pre = this.playerManager.getPlayer(playerId);
+    // Alive seats are never respawn targets - a stale timer/press firing
+    // now would reseat a mid-combat player and broadcast a phantom
+    // playerRespawn. Match-reset reseats ride respawnPlayer directly,
+    // not this funnel, so the gate costs nothing legitimate.
+    if (pre && !pre.isDead) {
+      logger.warn('respawn fire dropped: seat already alive', { playerId });
+      return;
+    }
+    const last = this.lastFireAt.get(playerId);
+    const nowW = wallNow();
+    if (last !== undefined && nowW - last < CONFIG.respawnDelayMs) {
+      logger.warn('respawn refire', { playerId, gapMs: nowW - last });
+    }
+    this.lastFireAt.set(playerId, nowW);
     const result = this.playerManager.respawnPlayer(playerId);
     if (!result) {
       // A held seat refused - lapsing the deadline leaves the player

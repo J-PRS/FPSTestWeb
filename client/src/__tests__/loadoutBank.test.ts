@@ -86,3 +86,21 @@ describe('unshoulderLiveSlot', () => {
     expect(host.loadout).not.toContain(lightningWid);
   });
 });
+
+describe('parseLoadout migration', () => {
+  it('truncates legacy 4-wide saves to the 3-slot kit', () => {
+    // Pre-shrink saves are exactly-4-wid strings - the tail slot drops,
+    // the first three picks survive the migration.
+    expect(PlayerLoadout.parseLoadout('0,2,6,7')).toEqual([0, 2, 6]);
+  });
+
+  it('parses a native 3-wide save as-is', () => {
+    expect(PlayerLoadout.parseLoadout('1,4,0')).toEqual([1, 4, 0]);
+  });
+
+  it('resets corrupt or short saves to the default kit', () => {
+    expect(PlayerLoadout.parseLoadout('')).toEqual([0, 2, 6]);
+    expect(PlayerLoadout.parseLoadout('0,2')).toEqual([0, 2, 6]);
+    expect(PlayerLoadout.parseLoadout('x,y,z')).toEqual([0, 2, 6]);
+  });
+});

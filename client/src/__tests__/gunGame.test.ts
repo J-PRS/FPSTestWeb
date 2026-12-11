@@ -36,7 +36,7 @@ describe('gun-game armory lock', () => {
     expect(armory.gunGame).toBe(true);
     expect(armory.kitLocked).toBe(true);
     // Bucket roll mirrors the dealt member across all slots.
-    expect(host.loadout).toEqual([w0, w0, w0, w0]);
+    expect(host.loadout).toEqual([w0, w0, w0]);
     expect(host.beltItem).toBe('hook');
   });
 
@@ -46,11 +46,11 @@ describe('gun-game armory lock', () => {
     armory.applyGunGame();
     // The wire carries the roll - mirror the dealt member in all slots.
     armory.setGunGameRung(7, WeaponType.Sticky);
-    expect(host.loadout).toEqual([widOf(WeaponType.Sticky), widOf(WeaponType.Sticky), widOf(WeaponType.Sticky), widOf(WeaponType.Sticky)]);
+    expect(host.loadout).toEqual([widOf(WeaponType.Sticky), widOf(WeaponType.Sticky), widOf(WeaponType.Sticky)]);
     expect(host.weaponIndex).toBe(0);
     // No wt falls back to the canonical member of the rung bucket.
     armory.setGunGameRung(3);
-    expect(host.loadout).toEqual([widOf(gunGameWeapon(3)), widOf(gunGameWeapon(3)), widOf(gunGameWeapon(3)), widOf(gunGameWeapon(3))]);
+    expect(host.loadout).toEqual([widOf(gunGameWeapon(3)), widOf(gunGameWeapon(3)), widOf(gunGameWeapon(3))]);
   });
 
   it('a rung edge before the lock stashes the roll and lands it on apply', () => {
@@ -60,7 +60,7 @@ describe('gun-game armory lock', () => {
     // arms the lock - the dealt member must survive, not be eaten.
     armory.setGunGameRung(7, WeaponType.Sticky);
     armory.applyGunGame();
-    expect(host.loadout).toEqual([widOf(WeaponType.Sticky), widOf(WeaponType.Sticky), widOf(WeaponType.Sticky), widOf(WeaponType.Sticky)]);
+    expect(host.loadout).toEqual([widOf(WeaponType.Sticky), widOf(WeaponType.Sticky), widOf(WeaponType.Sticky)]);
   });
 
   it('a pre-lock rung with no wt still lands its rung on apply', () => {
@@ -68,7 +68,7 @@ describe('gun-game armory lock', () => {
     const armory = new PlayerLoadout(host);
     armory.setGunGameRung(3); // wt absent -> canonical member of rung 3
     armory.applyGunGame();
-    expect(host.loadout).toEqual([widOf(gunGameWeapon(3)), widOf(gunGameWeapon(3)), widOf(gunGameWeapon(3)), widOf(gunGameWeapon(3))]);
+    expect(host.loadout).toEqual([widOf(gunGameWeapon(3)), widOf(gunGameWeapon(3)), widOf(gunGameWeapon(3))]);
   });
 
   it('slot/belt/sidearm picks are dead input under the lock', () => {
@@ -83,7 +83,7 @@ describe('gun-game armory lock', () => {
     armory.selectSlot(2);
     armory.cycleWeapon(1);
     armory.secondaryDown(99);
-    expect(host.loadout).toEqual([w0, w0, w0, w0]);
+    expect(host.loadout).toEqual([w0, w0, w0]);
     expect(host.beltItem).toBe('hook');
     expect(host.weaponIndex).toBe(0);
   });

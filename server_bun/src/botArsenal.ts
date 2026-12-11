@@ -13,7 +13,7 @@ import { gunGameWeapon } from '../../shared/gunGame.ts';
 import { pHitFactor } from '../../shared/botHitChance.ts';
 import { idSeed } from '../../shared/weaponTable.ts';
 import { SELF_SPLASH_MAX,aoeDamageAt, hitRadiusAt } from '../../shared/combat.ts';
-import { perkMods } from '../../shared/perks.ts';
+import { perkMods, projectileInherit } from '../../shared/perks.ts';
 import { GRAVITY, type MoveState } from '../../shared/movement.ts';
 import { hmHeight, hmChord } from '../../shared/heightfield.ts';
 import { BOT_LOADOUTS, pickBotWeapon, pickBotWeaponSafe, type BotLoadout } from '../../shared/botLoadouts.ts';
@@ -533,7 +533,8 @@ s[kind] += 1; this.propels.set(id, s);
   private fuseSolve(c: ServeCtx, stF: ReturnType<typeof getWeaponStats>): 'fuse' | 'direct' | 'veto' {
     if (!stF?.fuseOnly || stF.maxLifetime == null || stF.speed <= 0) {return 'direct';}
     const { p, target, aim, muzzle, dist, dx0, dz0 } = c;
-    const f = stF.maxLifetime, inh = stF.inherit ?? 0.5;
+    const owner = this.room.players.getPlayer(c.p.id);
+    const f = stF.maxLifetime, inh = projectileInherit(stF.inherit, perkMods(owner?.perk, owner?.perk2));
     const tv = target.velocity;
     const qx = target.position.x + tv.x * f - muzzle.x - p.velocity.x * inh * f;
     const qy = target.position.y + 1.2 + tv.y * f - muzzle.y - p.velocity.y * inh * f + 0.5 * GRAVITY * f * f;

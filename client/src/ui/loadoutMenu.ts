@@ -231,7 +231,7 @@ ui.perkDrop = mkDropFn(
     deps.lazyPlayer().setPerk(v as PerkId, 1);
     announcePerks();
   },
-  undefined, true, // 2 cols - 10 perks stack taller than the menu otherwise
+  undefined, true, // grid cols - 20 perks stack taller than the menu otherwise
 );
 perk.cell.append(ui.perkDrop.el);
 const perk2 = mkCellDom(kitRowB);

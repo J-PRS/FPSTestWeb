@@ -35,6 +35,7 @@ export interface SwitchHost {
  *  loadout reset. */
 interface SwitchKit {
   perk: string;
+  kit?: number[];
   perk2?: string;
   armorClass: string;
   transport?: TransportKind;
@@ -98,7 +99,7 @@ export class RoomSwitcher {
     // INSIDE the deferred seat: a terrain-loading room has no player
     // record until fire() runs, so patching it here dropped the kit.
     this.seatOnReady(to, ws, playerId, {
-      perk: prev?.perk ?? 'none', perk2: prev?.perk2, armorClass: prev?.armorClass ?? 'medium',
+      perk: prev?.perk ?? 'none', perk2: prev?.perk2, kit: prev?.kit ? [...prev.kit] : undefined, armorClass: prev?.armorClass ?? 'medium',
       transport: prev?.transport, name: prev?.name,
       pending: prev ? { pendingClass: prev.pendingClass, pendingPerk: prev.pendingPerk, pendingPerk2: prev.pendingPerk2 } as const : undefined,
     });
@@ -185,6 +186,7 @@ export class RoomSwitcher {
     let seatPerk2 = cap >= 2 ? (kit.perk2 ?? 'none') : 'none';
     if (seatPerk2 === seatPerk) {seatPerk2 = 'none';}
     const joined = room.players.addPlayer(playerId, room.nextTeam(), seatPerk, cls, false, seatPerk2);
+    if (kit.kit) {joined.kit = [...kit.kit];}
     joined.name = name;
     if (transport) {joined.transport = transport;}
     if (pending) {

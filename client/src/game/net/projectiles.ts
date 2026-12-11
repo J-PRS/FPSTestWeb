@@ -287,21 +287,9 @@ function echoExactAge(nm: NetCtx['nm'], lp: Projectile, srvAge: number | undefin
   // machine). Bias correction stays OUT of the echo path - the A/B showed
   // it inflated splices. Systematic residual is the birthLeadBias
   // feedback's job on the spawn path.
-  const echoAgeRaw = srvAge !== undefined && srvT !== undefined && serverNow !== undefined
+  const echoAge = srvAge !== undefined && srvT !== undefined && serverNow !== undefined
     ? srvAge + Math.max(0, smoothEchoTransit((serverNow - srvT) / 1000))
     : undefined;
-  // Stale-echo floor: the smoothed transit is the TYPICAL echo delay, so a
-  // genuinely queue-stalled echo (post-veil compile storm, frame hitches -
-  // delays of 0.5-1s measured live) gets under-aged by the stall length and
-  // the reseat teleports the shell backward toward birth - the 60-500m
-  // bind-splice corruption cluster. Server shell and prediction share the
-  // trigger-pull birth by construction (lag-window rewind), so their ages
-  // can only diverge by the birth-window scale: anything beyond ~250ms of
-  // under-aging is the stalled-echo artifact, never a truth. The floor
-  // bounds the reseat error to the window scale instead of flight length.
-  // Genuinely-older server shells (echoAge > lp.age, the traj-epoch class)
-  // are untouched - the floor only ever lifts under-aged echoes.
-  const echoAge = echoAgeRaw !== undefined ? Math.max(echoAgeRaw, lp.age - 0.25) : undefined;
   // The 0.3 noise band this once had was the along-track divergence
   // factory: the systematic lag-window over-aging error (sa-a = 30-80ms
   // in every dump row) ALWAYS hides inside the band, so the wire-clock
@@ -620,10 +608,7 @@ function wireRemoteTail(deps: NetDeps, remoteProjectiles: Map<string, Projectile
     // Corpse ring for the victimhit probe: shells die AT the victim, so
     // the destroy edge reaps the replica before the hit edge scans -
     // the rendered death spot is the shell's last on-screen position.
-    // p.pos post-snap IS the server-truth contact for wire-killed shells;
-    // rendered is the interp-delayed on-screen spot. Recording both lets the
-    // victimhit experiment decide which frame convicts (the 30-70m floor).
-    noteShellCorpse(p.shooterId, p.config.weaponType, p.rendered, p.shotId, projectileId, p.pos);
+    noteShellCorpse(p.shooterId, p.config.weaponType, p.rendered, p.shotId, projectileId);
     remoteProjectiles.delete(projectileId);
   };
   p.onDemoBounce = (pos, bounceVel, normal): void => {
@@ -678,12 +663,6 @@ function createdEarlyOut(deps: NetDeps, nm: NetCtx['nm'], remoteProjectiles: Map
     linkOwnProjectile(deps, nm, a);
     return true;
   }
-  // Hidden tab: rAF is stopped so the replica can never render, tick or
-  // expire - yet every spawn builds the full trail/ribbon/quarks stack
-  // and the destroy edge's explode() chains are frame-driven. They pile
-  // up to the 512 cap (the hidden-tab flood JP caught live), and the
-  // regain rebase drops them all anyway. Spawning them is pure waste.
-  if (document.hidden) {return true;}
   // NaN spawn vectors seed a NaN trajectory - and a NaN trail emitter
   // paints the whole sky. normalize() on a zero vector is NaN too.
   if (!Number.isFinite(position.x + position.y + position.z

@@ -1,6 +1,6 @@
 import { settings } from '../core/settings.js';
 import { SLOT_COUNT, weaponDef, widOf, LANCE_WID } from '../weapons.js';
-import { WeaponType } from '../../../shared/weapons.js';
+import { WeaponType, KIT_SLOTS } from '../../../shared/weapons.js';
 import { gunGameWeapon, igunChassis } from '../../../shared/gunGame.js';
 import { SIDEARM_DRAW_TIME } from './ViewModel.js';
 import type { MovementController } from './movement.js';
@@ -58,7 +58,7 @@ export class PlayerLoadout {
   static readonly MEDIUM_ONLY: readonly number[] = [...MEDIUM_ONLY_WEAPONS].map(widOf).filter((w): boolean => w >= 0);
   /** Light-frame precision gear - heavier chassis can't shoulder them. */
   static readonly LIGHT_ONLY: readonly number[] = [...LIGHT_ONLY_WEAPONS].map(widOf).filter((w): boolean => w >= 0);
-  static readonly LOADOUT_SLOTS = 4;
+  static readonly LOADOUT_SLOTS = KIT_SLOTS;
   /** Per-class kit memory - the four weapon slots are remembered per
    *  tier, so heavy's ordnance rig survives a stint on light. */
   static readonly CLASS_KEY = {
@@ -148,7 +148,8 @@ export class PlayerLoadout {
    *  canonical member stands in. */
   private fillGunSlots(rung: number, wt?: number): void {
     const wid = widOf(wt ?? gunGameWeapon(rung, this.ggPrev?.igun === true));
-    this.h.loadout = [wid, wid, wid, wid];
+    this.h.loadout = Array.from({ length: PlayerLoadout.LOADOUT_SLOTS }, (): number => wid);
+    this.emitKit();
     this.h.weaponIndex = 0;
     this.pendingLoadout = null;
   }
@@ -180,6 +181,7 @@ export class PlayerLoadout {
     if (!prev) {return;}
     this.ggPrev = null;
     this.h.loadout = prev.loadout;
+    this.emitKit();
     this.h.beltItem = prev.beltItem;
     this.h.weaponIndex = prev.weaponIndex;
     if (prev.igun && prev.armorClass) {this.h.armorClass = prev.armorClass;}
@@ -208,7 +210,8 @@ export class PlayerLoadout {
     // the next respawn - the modifier owns this life's whole loadout.
     this.pendingLoadout = null;
     this.pendingGear = null;
-    this.h.loadout = [rail, rail, rail, rail];
+    this.h.loadout = Array.from({ length: PlayerLoadout.LOADOUT_SLOTS }, (): number => rail);
+    this.emitKit();
     this.h.beltItem = 'hook';
     this.h.armorClass = 'light';
     this.applyPendingClass();
@@ -222,6 +225,7 @@ export class PlayerLoadout {
     if (!prev) {return;}
     this.instaPrev = null;
     this.h.loadout = prev.loadout;
+    this.emitKit();
     this.h.beltItem = prev.beltItem;
     this.h.armorClass = prev.armorClass;
     // Same explicit-pick test as apply: a skill chosen inside instagib
@@ -314,9 +318,12 @@ export class PlayerLoadout {
     this.restoreGear(this.h.armorClass);
   }
 
+  /** Saved kits pre-date the 3-slot shrink as exactly-4-wid strings -
+   *  length >= SLOTS parses and truncates the tail slot, anything shorter
+   *  is corrupt enough to reset (the old fallback silently wiped kits). */
   static parseLoadout(raw: string): number[] {
     const ids = raw.split(',').map(Number).filter((n): boolean => Number.isInteger(n) && n >= 0 && n < SLOT_COUNT);
-    return ids.length === PlayerLoadout.LOADOUT_SLOTS ? ids : [0, 2, 6, 7];
+    return ids.length >= PlayerLoadout.LOADOUT_SLOTS ? ids.slice(0, PlayerLoadout.LOADOUT_SLOTS) : [0, 2, 6];
   }
 
   /** Room-modifier perk cap (gameState echo) - 2 default. Slot picks
@@ -379,6 +386,7 @@ export class PlayerLoadout {
       this.h.loadout = this.pendingLoadout;
       this.pendingLoadout = null;
       settings.set('fps-loadout', this.h.loadout.join(','));
+      this.emitKit();
     }
     // Gear banks with the kit - belt/sidearm/pack/perk/skill install on
     // the same life boundary. fps-* mirrors track the LIVE picks.
@@ -488,6 +496,15 @@ export class PlayerLoadout {
     this.h.input.needsRelease = true;
   }
 
+  /** Wire announce seam - main wires this to NetworkManager.sendKitUpdate.
+   *  Every live-kit mutation funnels here so the server's fire gate
+   *  tracks the same slots the client shoulders. */
+  onKitChanged: ((weaponTypes: number[]) => void) | null = null;
+  emitKit(): void {
+    if (!this.onKitChanged) {return;}
+    this.onKitChanged(this.h.loadout.map((wid): number => weaponDef(wid).weaponType));
+  }
+
   setLoadoutSlot(slot: number, weaponId: number): void {
     const {h} = this;
     // Instagib: the modifier owns every slot - a stray pick (console,
@@ -519,6 +536,7 @@ export class PlayerLoadout {
     settings.set(PlayerLoadout.CLASS_KEY[h.armorClass], kit.join(','));
     if (this.pendingLoadout) {return;} // banked kit - nothing re-draws now
     settings.set('fps-loadout', kit.join(','));
+    this.emitKit();
     if (h.weaponIndex === slot || h.weaponIndex === other) {
       this.emitWeaponSwitch(kit[h.weaponIndex]!);
     }
@@ -536,6 +554,7 @@ export class PlayerLoadout {
     h.loadout[slot] = wid;
     settings.set('fps-loadout', h.loadout.join(','));
     settings.set(PlayerLoadout.CLASS_KEY[h.appliedClass], h.loadout.join(','));
+    this.emitKit();
     if (h.weaponIndex === slot || h.weaponIndex === other) {
       this.emitWeaponSwitch(h.loadout[h.weaponIndex]!);
     }

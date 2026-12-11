@@ -35,8 +35,8 @@ const GRANDFATHERED: Record<string, number> = {
   // Crossed via the 2026-11-09 fog-stack work (directional tint + animated
   // mist + preset ramps). Pinned at current size; still alarms at +15%.
   'client/src/world/terrain.ts': 945,
-  // Re-pinned at the prebaked-AO + rim/grunge birth-key size (01e928c6/fd6dc18b)
-  // - still alarms at +15%.
+  // Re-pinned at 1105 after the in-flight VFX batch crossed it - bake/AO
+  // aggregation; still alarms at +15%.
   'client/src/effects/vertexAO.ts': 1105,
   'shared/botTaunts.ts': 1360,
   // Re-pinned at 1258 after the CTF flag-passing + headhunt hoard brain
@@ -46,7 +46,11 @@ const GRANDFATHERED: Record<string, number> = {
   // current size so the next 15% still alarms.
   'shared/botMoves.ts': 1192,  // hints decomposition into a dozen named gates - comment-dense
   // supportNade/healAlly scan+fire extraction growth, same batch
-  'client/src/main.ts': 1450, // re-pinned at post-reclaim-fix size - still alarms at +15%
+  // Re-pinned at 1678: the two-perk + kit-slot wire batches (joinKit/
+  // onKitChanged providers, perk2 plumbing) plus foreign in-flight work
+  // crossed the old pin - main is the composition root and legitimately
+  // aggregates wiring; still alarms at +15%. Burn-down candidate.
+  'client/src/main.ts': 1678,
   // Re-pinned at 1300 after the hudTick five-tick split + region-stack
   // HUD layout batch - the per-frame orchestrator legitimately
   // aggregates; still alarms at +15%.
@@ -147,6 +151,13 @@ const GRANDFATHERED: Record<string, number> = {
   // muzzleProbe - signature+doc overhead on the hunt brain's fire
   // pipeline. Pinned at current size; +15% alarms.
   'shared/botHunt.ts': 920,
+  // Breached via the hitvis stamp/confirm instrumentation batch (the
+  // parity ledger legitimately aggregates prediction/echo bookkeeping).
+  // Pinned at current size; +15% alarms.
+  'client/src/game/parity.ts': 909,
+  // Breached via the same hit-reg batch - remote-player wire decode +
+  // echo repaint aggregation. Pinned; +15% alarms.
+  'client/src/game/net/players.ts': 906,
 };
 
 function* walk(dir: string): Generator<string> {

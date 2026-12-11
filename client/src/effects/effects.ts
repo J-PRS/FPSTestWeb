@@ -156,6 +156,32 @@ export class EffectsManager {
     this.sharedGeo = new THREE.SphereGeometry(0.15, 8, 8);
     this.sharedDiscGeo = new THREE.CircleGeometry(0.5, 8);
     this.beamGeo = new THREE.CylinderGeometry(1, 1, 1, 6, 1, true);
+    // Hidden-tab backlog purge: spawns are gated while hidden but anything
+    // already in flight at the hide moment (or slipped past a gap in the
+    // gates) would drain in full view on regain - a wall of stale combat
+    // noise. Everything here is sub-second transient by design, so the
+    // unhide sweep loses nothing the player can still care about.
+    if (typeof document !== 'undefined') {
+      document.addEventListener('visibilitychange', (): void => {
+        if (!document.hidden) {this.purgeTransient();}
+      });
+    }
+  }
+
+  private purgeTransient(): void {
+    for (const b of this.beams) {
+      this.scene.remove(b.mesh);
+      this.beamPool.push(b);
+    }
+    this.beams.length = 0;
+    for (const p of this.particles) {
+      p.bucket.give(p.slot);
+      this.deadP.push(p);
+    }
+    this.particles.length = 0;
+    for (const list of this.buckets.values()) {
+      for (const bucket of list) {bucket.mesh.count = 0;}
+    }
   }
 
   setTerrain(terrain: Terrain): void {
@@ -186,8 +212,7 @@ export class EffectsManager {
   }
 
   alloc(geo: THREE.BufferGeometry, pos: THREE.Vector3, vel: THREE.Vector3, life: number, color: THREE.Color, opts: SpawnOpts = {}): Particle | null {
-    // Hidden-tab pileup gate: particles drain in the rAF-driven update,
-    // so spawns while hidden never die - they mass-appear on regain.
+    // Hidden tabs spawn but never drain (no rAF) - the regain pileup.
     if (document.hidden) {return null;}
     const bucket = this.bucketFor(geo, opts);
     const slot = bucket.take();
@@ -291,10 +316,7 @@ export class EffectsManager {
   // Hitscan beam flash (remote railgun discharge): a transient additive
   // rod from→to that fades fast. Pooled like particles - mesh+mat reused.
   spawnBeam(from: THREE.Vector3, to: THREE.Vector3, colorHex = 0x99_EE_FF): void {
-    // Hidden-tab pileup gate: beams drain in the rAF-driven update, and
-    // hitscan/LG wire fire keeps arriving while hidden - the pile of
-    // full-opacity rods mass-renders on regain (the worst offender of
-    // the inactive-tab accumulation class).
+    // Hidden tabs spawn but never drain (no rAF) - the regain pileup.
     if (document.hidden) {return;}
     _v.subVectors(to, from);
     const len = _v.length();
@@ -331,37 +353,7 @@ export class EffectsManager {
       deadP: this.deadP.length, beamPool: this.beamPool.length, buckets: bucketRows };
   }
 
-  /** Wall-clock gap purge: beams/particles are sub-second transient
-   *  species, so if the loop starved longer than that everything alive
-   *  is stale noise. This is the real hidden-tab fix - document.hidden
-   *  gates miss occluded windows and lock screens, where rAF stops but
-   *  the tab never goes hidden (the 2026-12-11 live pileup: wire events
-   *  kept spawning beams/numbers into a starved loop). shortcut: spawns
-   *  still allocate while starved; they purge on the first frame back,
-   *  before render - a liveness spawn gate is the upgrade if background
-   *  memory ever matters. */
-  private lastUpdateMs = performance.now();
-
-  private purgeTransient(): void {
-    for (const b of this.beams) {
-      this.scene.remove(b.mesh);
-      this.beamPool.push(b);
-    }
-    this.beams.length = 0;
-    for (const p of this.particles) {
-      p.bucket.give(p.slot);
-      this.deadP.push(p);
-    }
-    this.particles.length = 0;
-    for (const list of this.buckets.values()) {
-      for (const bucket of list) {bucket.mesh.count = 0;}
-    }
-  }
-
   update(dt: number): void {
-    const nowMs = performance.now();
-    if (nowMs - this.lastUpdateMs > 1000) {this.purgeTransient();}
-    this.lastUpdateMs = nowMs;
     for (let i = this.beams.length - 1; i >= 0; i -= 1) {
       const b = this.beams[i];
       b.life -= dt;

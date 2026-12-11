@@ -508,13 +508,15 @@ body.lobby-open #overlay-center { display: none; }
    the lock class can't be raced by a rebuild ordering. */
 #loadout-bar.lo-lock .lo-drop { min-width: 0 !important; }
 #loadout-bar.lo-lock .lo-cell { flex: 0 0 auto; }
-/* Two-column dropup (perks) - the 10-option stack was taller than the
-   menu. Grid, centered on the chip, fixed width so cols don't jitter. */
+/* Three-column dropup (perks) - 20 perks in one stack was taller than
+   the screen. Grid, centered on the chip, fixed width so cols don't jitter. */
 #loadout-bar .lo-drop.open .lo-list.cols2 {
-  display: grid; grid-template-columns: 1fr 1fr;
+  display: grid; grid-template-columns: 1fr 1fr 1fr;
   left: 50%; right: auto; transform: translateX(-50%);
-  width: 340px;
+  width: 500px;
 }
+#loadout-bar .lo-list.cols2 .lo-opt { padding: 5px 8px; }
+#loadout-bar .lo-list.cols2 .lo-opt .lo-desc { font-size: 0.62rem; line-height: 1.25; }
 #loadout-bar .lo-list.cols2 .lo-opt.full {
   grid-column: 1 / -1; text-align: center;
 }
