@@ -5,7 +5,7 @@ import { darkMat } from './viewmodel/weaponKit.js';
 import { javelinGeometry } from '../effects/projectileVisuals.js';
 import { muzzleZFor } from './viewmodel/weaponVisual.js';
 import * as vm from './vmGhost.js';
-import { kickF } from './vmKick.js';
+import { kickF, stepKickSpring } from './vmKick.js';
 import { VmEnvelopes } from './vmEnvelopes.js';
 import { VmBaked } from './vmBaked.js';
 import { mergeWeaponStatics } from './viewmodel/vmMerge.js';
@@ -492,16 +492,8 @@ export class ViewModel {
       fallX = this.tmpDir.x; fallY = this.tmpDir.y; fallZ = this.tmpDir.z;
     }
 
-    // Fire kick - underdamped spring on velocity, not a decaying position
-    // offset: sharp impulse in, slight overshoot past rest, settle. That's
-    // the difference between "snap" and "slide" - ζ≈0.55 keeps one visible
-    // bounce-back without ringing.
-    const s = this.kickDecay * 2.2;
-    this.kickVel += (-this.kickAmount * s * s - this.kickVel * 1.1 * s) * dt;
-    this.kickAmount += this.kickVel * dt;
-    // Ceiling on travel - heavy weapons (mortar/cannon at strength ~2)
-    // slam into it instead of flying the gun off-screen.
-    if (this.kickAmount > 0.85) { this.kickAmount = 0.85; this.kickVel = Math.min(this.kickVel, 0); }
+    // Substep the recoil spring so low-FPS frames can't destabilize it.
+    this.kickAmount = stepKickSpring(this.kickAmount, this, dt);
     this.kickX *= Math.exp(-dt * this.kickDecay * 1.4); // jitter settles faster than the shove
     const kickZ = this.kickAmount * 0.55 * this.kickBack;
     const kickY = this.kickAmount * 0.12;

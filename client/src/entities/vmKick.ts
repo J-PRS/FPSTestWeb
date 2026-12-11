@@ -8,6 +8,8 @@ import { recoilFor, flashFor } from './viewmodel/weaponVisual.js';
 // 15°/frame at 60fps) still sits far under the 120°-symmetry strobe
 // band, but reads as a properly spooled chaingun instead of a lazy rev.
 const SPIN_MAX = (Math.PI * 2 / 9) / 0.09 * 2;
+const KICK_MAX_STEP = 1 / 120;
+const KICK_LIMIT = 0.85;
 const _flashPark = new THREE.Vector3();
 const FLASH_LIFE = 0.07; // 1-2 frames feel; >0.15 reads as flamethrower
 
@@ -20,6 +22,19 @@ const FLASH_LIFE = 0.07; // 1-2 frames feel; >0.15 reads as flamethrower
 // jitter = random sideways/roll spread; amp = muzzle rise; back = shove
 // scale. FLASH: color of quad+light, starburst scale, pop life (×70ms),
 // lamp scale.
+
+export function stepKickSpring(kickAmount: number, v: { kickVel: number; kickDecay: number }, dt: number): number {
+    const steps = Math.max(1, Math.ceil(dt / KICK_MAX_STEP));
+    const h = dt / steps;
+    const s = v.kickDecay * 2.2;
+    for (let i = 0; i < steps; i += 1) {
+      v.kickVel += (-kickAmount * s * s - v.kickVel * 1.1 * s) * h;
+      kickAmount += v.kickVel * h;
+    }
+    if (kickAmount > KICK_LIMIT) {kickAmount = KICK_LIMIT; v.kickVel = Math.min(v.kickVel, 0);}
+    else if (kickAmount < -KICK_LIMIT) {kickAmount = -KICK_LIMIT; v.kickVel = Math.max(v.kickVel, 0);}
+    return kickAmount;
+}
 
 export function kickF(v: ViewModel, strength = 1): void {
     const r = recoilFor(v.activeWeapon);
@@ -74,4 +89,3 @@ export function kickF(v: ViewModel, strength = 1): void {
     v.flashLight.distance = 2.2 * ls; // small pop = small pool of light
     v.flashLight.visible = true;
   }
-
