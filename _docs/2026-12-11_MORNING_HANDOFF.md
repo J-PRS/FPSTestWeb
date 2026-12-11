@@ -124,3 +124,13 @@ steps (loopPerf.ts ~305) - a forced mass recompile. Probe storms on
 loaded/headless machines over-report what real hardware play sees.
 JP's felt exposure is the smaller first-visibility residue, scale unknown
 until a quality-pinned real-hardware measurement exists.
+
+## Midday addendum (2026-12-11 ~13:30) - live-play verdicts from JP's pastes
+
+**Pileup root cause FINAL (7eff1a4a)**: JP's live screenshot showed hundreds of beams/numbers frozen over the map after returning to an idle window - on fully gated code. The gates never fired because the trigger was an OCCLUDED window (or lock screen), which stops rAF without ever setting document.hidden. Worse, gameLoop's fxDt wall-clock path only engages for document.hidden, so occlusion drains transients in slow-motion sim time (0.05/frame at ~1Hz = 7-20s of visible residue, or forever if rAF fully stops). Root fix: wall-clock starvation purge - beams/particles/damage numbers (all sub-second species) purge wholesale when the update loop resumes after a >1s gap, before render. Mechanism-independent: hidden, occluded, locked, long hitch. shortcut: spawns still allocate while starved, purged on first frame back - a liveness spawn gate is the upgrade if background memory ever matters.
+
+**Plasma victimhit mystery decomposed (no bug)**: victimhit-big rows (wt7 PlasmaCannon corpses 25-58m from JP at damage time) resolve to architecture, not replication: wire shells DO sweep the local body client-side (wireLocalSweep rewind ghost), but victim wire positions err 1-3m at hit time (wiregap census - interpolation lag family) while plasma's hit envelope is ~2m. Client sweeps genuinely miss what the server hits; the bolt visibly flies past, dies at terrain/fuse 25-58m beyond, then damage lands. Same fundamental lag-comp tension as the wiregap LEADING readings. The blast paint still lands on the victim correctly - the incoherence is only the bolt trajectory. Improving it means rewind-epoch accuracy work - deep architecture, decision pending.
+
+**DIVERGED TREE HAZARD**: the FPSWebTest main tree was found checked out on a stale diverged branch missing all of last night's master commits (foreign session residue). A build there silently regressed the 5500 preview for ~20min. Rule going forward (also in memory): verify `git log HEAD..origin/master` is empty before building/editing in FPSWebTest; otherwise work in _cleanbuild and cp dist.
+
+**Open items unchanged**: deploy when JP says; compile residue (50-60ms stalls in first 12s post-join observed in live paste); the 136ms@+0prog stall at 57s in the live paste is NOT a compile stall - unexplained, suspect reseat/rebuild cost.
