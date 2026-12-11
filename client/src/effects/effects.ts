@@ -186,6 +186,9 @@ export class EffectsManager {
   }
 
   alloc(geo: THREE.BufferGeometry, pos: THREE.Vector3, vel: THREE.Vector3, life: number, color: THREE.Color, opts: SpawnOpts = {}): Particle | null {
+    // Hidden-tab pileup gate: particles drain in the rAF-driven update,
+    // so spawns while hidden never die - they mass-appear on regain.
+    if (document.hidden) {return null;}
     const bucket = this.bucketFor(geo, opts);
     const slot = bucket.take();
     let p = this.deadP.pop();
@@ -288,6 +291,11 @@ export class EffectsManager {
   // Hitscan beam flash (remote railgun discharge): a transient additive
   // rod from→to that fades fast. Pooled like particles - mesh+mat reused.
   spawnBeam(from: THREE.Vector3, to: THREE.Vector3, colorHex = 0x99_EE_FF): void {
+    // Hidden-tab pileup gate: beams drain in the rAF-driven update, and
+    // hitscan/LG wire fire keeps arriving while hidden - the pile of
+    // full-opacity rods mass-renders on regain (the worst offender of
+    // the inactive-tab accumulation class).
+    if (document.hidden) {return;}
     _v.subVectors(to, from);
     const len = _v.length();
     if (len < 0.01) {return;}

@@ -33,6 +33,7 @@ const SWIPE_TILT = 0.65;
 
 /** World-space X-slash across `dir` from `origin` - remote players. */
 export function swingSwipe(scene: THREE.Scene, origin: THREE.Vector3, dir: THREE.Vector3, color = 0x9F_D8_FF): void {
+  if (document.hidden) {return;} // hidden swipes only pile up - rAF never drains them
   for (const tilt of [SWIPE_TILT, -SWIPE_TILT]) {
     const r = RibbonTrail.acquire(scene, { color, width: 0.45, life: SWIPE_LIFE, billboard: true, tag: 'swipe' });
     _side.crossVectors(dir, _UP);

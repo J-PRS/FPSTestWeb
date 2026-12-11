@@ -133,6 +133,9 @@ export class DamageNumberManager {
   }
 
   spawn(pos: THREE.Vector3, damage: number, color = '#ffffff', camera?: THREE.Camera): void {
+    // Hidden-tab pileup gate: numbers age in the rAF-driven update, wire
+    // damage keeps arriving while hidden - the pile mass-renders on regain.
+    if (document.hidden) {return;}
     let distScale = 1;
     if (camera) {
       const dist = camera.position.distanceTo(pos);
