@@ -89,3 +89,15 @@ the same window.
 of soak. It's tested (scenario suite) and probe-clean, but it is the
 largest gameplay-surface change in the batch. Revert cost: one commit.
 
+
+## Final evening state (2026-12-11 01:00)
+
+Master now ~200 commits ahead. Additional since 21:00: victimhit measurement rebuilt
+(replication exonerated - exact matches read 7-9m splash geometry), hidden-tab pileup
+killed (5 document.hidden gates - the inactive-tab accumulation JP screenshotted),
+shell census instrumentation (zombie provability per-paste), fuse/overdue diagnostic
+de-noised, unpaid-hit convicted to bounce-chaos class (design decision pending, does
+NOT block deploy - rare and pre-existing). Server suite fully green: 1838 pass, the 2
+map-asset failures were worktree-environmental (fixed locally). Deploy path rehearsed:
+script + SSH key + wrangler config all verified present. The lockstep note above now
+covers the whole batch - server first, client within the same window.
