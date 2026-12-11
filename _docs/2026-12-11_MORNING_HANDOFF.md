@@ -275,3 +275,14 @@ long match is bounded tens of MB dominated by intended pool retention;
 the true-leak residue is a fixed small constant. The churn-scale
 question (is there a continuous leak hiding under pool noise) is
 unanswerable with current instruments and not worth building for.
+
+### POSTSCRIPT: leak birth timing (final piece)
+The 30-entry population is born in ONE burst 30-45s after room join
+(first bot-death wave - before that: zero convicted), then frozen
+forever at the same verts signatures. So the true-leak mechanism is
+death-linked but only the FIRST wave leaks - subsequent deaths clean
+up properly. Saturation means total cost is a bounded small constant
+regardless of match length. The continuous gpuGeo creep is a separate
+pool-ratcheting phenomenon. This is the empirical bottom of the
+thread: the mechanism detail (why first-wave deaths leak) is the only
+piece left, and it is worth at most tens of KB-to-MB one-time.
