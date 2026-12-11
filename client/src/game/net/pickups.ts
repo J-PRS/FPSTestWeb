@@ -121,6 +121,13 @@ export function wirePickups(ctx: NetCtx): void {
   for (const d of pendingDrops.values()) {clearTimeout(d.timer);}
   pendingDrops.clear();
   recentCorpses.length = 0;
+  // Rewire orphans: serverOwned nuggets never self-expire (the TTL is
+  // local-only) and their pickupMeshes entries die with the previous
+  // wiring - after a tab-wake reseat they became immortal unpickable
+  // ghosts the player literally stands on (the 2026-12-11 live desync).
+  // The fresh session rebuilds truth from the roster/edges, so every
+  // pre-existing serverOwned nugget is by definition untracked.
+  for (const n of deps.entities().nuggets) {if (n.serverOwned) {n.serverCollect();}}
   const pickupMeshes = new Map<number, { nugget: Nugget; kind: PickupKind; val: number }>();
   // Shared view for the §4.7 pickup fidelity hash - stateDebug reads the
   // same map; kind is all it needs (id is the key).
