@@ -43,3 +43,43 @@ Master ~205 commits ahead of prod `566b13ff`. Everything validated green.
 - Ball-spike single-frame 14ms — one contended probe sample, never reproduced.
 - vfx GPU-sim architecture — the only big frame-cost vein left; multi-hour upheaval, after deploy.
 - noPaint `?` shots — server-spawned submunitions can't resolve wt client-side (interpretation, not bug).
+
+## Morning convictions (07:30-08:00, autopilot combat probes)
+
+### Compile storm, bounded but real
+Post-veil 10s pacing: hitches of 200-433ms at 1.2-3.5s post-veil, named programs:
+`+9prog[physical:onBeforeCompile(){}, basic:onBeforeCompile(){}, physical:rim, ...]`,
+`lambert:grunge` stragglers. Decomposition:
+- rim patch IS birth-patched + uniform-driven + order-independent keys already
+  (playerMats.ts) - the remaining storms are ANONYMOUS onBeforeCompile materials
+  whose cache key is the empty function source, where the distinguishing key
+  part is parameter defines (fog/skinning/lights), not the family label.
+- `lambert:grunge` = the async grunge bake landing post-veil and re-arming
+  materials - inherent timing, not a bug.
+- Cost shape: first ~4s of the SESSION only; pin sweep makes each program
+  compile at most once per session. Bounded, annoying, not mid-combat.
+- Fix complexity: HIGH (per-family forensics on anonymous-key materials).
+  Not the felt-cost priority.
+
+### vfx sim/driver spikes - the mid-combat felt cost
+vfxSpikes in LOW-FPS perf dump: `total=68 sim=67 systems=27 live=0`,
+`total=61 drivers=59`. 27 systems costing 67ms with ZERO live particles is
+unexplained by per-particle integration cost - suspects: batcher instance-
+buffer rebuild scaling with total population, or per-system fixed overhead.
+The far-system decay path (tickSuspended update(1.0) per system per 66ms
+bookkeeping pass at 15Hz) is a candidate cost but per-call cost unverified.
+**This is the vfx GPU-sim upheaval's first measurement question** - do not
+fix blind: profile quarks BatchedRenderer.update cost decomposition first.
+Auto-quality dropped to level 1 sustained 25-33fps in probe combat (3070Ti,
+800x600, headless - partly environmental, but the spikes are ms-real).
+
+### spliceAvg=16.8m - measurement artifact suspected
+bind-splice outliers 15-69m scale exactly as speed x age (78m/s x 0.88s = 68.6m
+vs reading 69m; 253m/s wt3 readings similar) - smells like mismatched-age
+comparison, not real divergence. Needs the splice instrument read before
+trusting either direction.
+
+### Server-side audit: clean (full decomposition in session notes)
+tick avg 3ms of 50ms budget, bots dominate cost (1.6ms), zero parked bots,
+memory flat, no errors. botParked /metrics key lists full-roster debug rows
+regardless of parked state - read botIdle.parked for the truth.
