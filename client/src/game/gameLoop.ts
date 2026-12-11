@@ -903,6 +903,33 @@ function wireDebugKeys(deps: GameLoopDeps, perf: ReturnType<typeof createPerfHud
   // (ribbons/vfx/inst/swarm...). Sections come from registerDiag() in the
   // owning modules, so new censuses never touch this wiring.
   window.__trailDump = collectDiag;
+  // __sceneCensus - forensic scene walk for the frozen-zombie hunt: every
+  // effect-class object (points/sprites/meshes that are not static level
+  // geometry) with its species attribution chain and world position.
+  // Diffing two censuses seconds apart convicts the frozen species:
+  // identical positions = nothing updates them anymore. Always-on like
+  // the leak watch - read-only, cost is one walk per explicit call.
+  (window as unknown as Record<string, unknown>).__sceneCensus = (): Record<string, unknown>[] => {
+    const rows: Record<string, unknown>[] = [];
+    const v = new THREE.Vector3();
+    deps.sceneSetup.scene.traverse((obj): void => {
+      const t = obj.type;
+      if (t !== 'Points' && t !== 'Mesh' && t !== 'Sprite' && t !== 'Line' && t !== 'LineSegments') {return;}
+      // Species attribution: nearest named ancestor chain, deepest first.
+      const chain: string[] = [];
+      let p: THREE.Object3D | null = obj;
+      while (p) {if (p.name) {chain.push(p.name);} p = p.parent;}
+      obj.getWorldPosition(v);
+      const geo = (obj as THREE.Mesh).geometry as THREE.BufferGeometry | undefined;
+      rows.push({
+        t, chain: chain.join('<'),
+        pos: `${v.x.toFixed(1)},${v.y.toFixed(1)},${v.z.toFixed(1)}`,
+        verts: geo?.attributes['position']?.count ?? 0,
+        vis: obj.visible,
+      });
+    });
+    return rows;
+  };
   document.addEventListener('keydown', (e): void => {
     // Alt+W - bot weapon audit: last gun each bot drew + its shot count,
     // so "do they fire real weapons" is a one-keypress read. Alt+Shift+W

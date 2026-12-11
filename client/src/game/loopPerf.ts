@@ -40,8 +40,18 @@ export function noteRenderSpike(ms: number, info: { programs?: unknown[] | null;
   // Name the NEW programs - counts say "9 compiled", names say what.
   // Programs append monotonically once materials pin at boot, so the
   // tail past the pre-count is the compile batch itself.
+  // Empty shaderName hides behind the join ('+++' in the dump) - fall
+  // back to the cacheKey head, which carries the shader chunk signature
+  // (defines + material class) so a mid-combat straggler names itself.
   const newProgs = (info.programs ?? []).slice(prePrograms)
-    .map((pr): string => String((pr as { name?: string }).name ?? '?'));
+    .map((pr): string => {
+      const p = pr as { name?: string; cacheKey?: string };
+      if (typeof p.name === 'string' && p.name.length > 0) {return p.name;}
+      if (typeof p.cacheKey === 'string' && p.cacheKey.length > 0) {
+        return `ck:${p.cacheKey.slice(0, 60)}`;
+      }
+      return '?';
+    });
   renderSpikes.push({ ms: Math.round(ms),
     dProg: (info.programs?.length ?? 0) - prePrograms,
     progs: newProgs.length > 0 ? newProgs.join('+') : undefined,

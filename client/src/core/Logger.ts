@@ -236,10 +236,32 @@ lastFoldCount += 1;
     }
   }
 
-  function buildHeader(verbose = true): string[] {
+  // Condensed dump (Ctrl+Q): only the lines where jank actually lives -
+  // one line per instrument, no census sprawl. Detail rows under those
+  // sections drop out; the full versions stay on Alt+Q / Ctrl+Alt+Q.
+  const CONDENSED_PREFIXES = [
+    'localId', 'connected', 'net:', 'local:', 'mode:', 'teamScores',
+    'perf:', '  spikes:', '  worst:', '  renderStalls:',
+    'netprobe:', 'parity:', '  echoes:', '  srvlanes:', '  hitvis:', '  wysiwyg:',
+    '  wiregap:', '  victimhit:', '  bind-splice:', '  shellobs:', '  shell-traj:',
+    'remotes:', 'hpbars:', 'projectiles:', 'pickups:', 'uptime:', 'deploy:',
+    'trailStats:', 'pools:', 'ribbons:', 'ribbonOrphans', 'litAudit',
+    'oldest:', 'drivers:', 'reapedStale', 'zombiePushes', 'gibOpen', 'gibDelta',
+    'swarm:', 'balls:', 'visAudit', 'misses:',
+  ];
+
+  function condenseLines(lines: string[]): string[] {
+    return lines.filter((l): boolean =>
+      CONDENSED_PREFIXES.some((p): boolean => l.startsWith(p)));
+  }
+
+  function buildHeader(verbose = true, condensed = false): string[] {
     const lines = [`=== DIAGNOSTICS @ ${tsLocal()} ===`];
     try {
-      if (diagnosticsProvider) {lines.push(...diagnosticsProvider(verbose));}
+      if (diagnosticsProvider) {
+        const diag = diagnosticsProvider(verbose);
+        lines.push(...(condensed ? condenseLines(diag) : diag));
+      }
     } catch (error_) {
       lines.push(`diagnostics threw: ${String(error_)}`);
     }
@@ -296,8 +318,8 @@ lastFoldCount += 1;
    * Copy the last `count` buffered lines to the clipboard (Alt+Q).
    * Keydown counts as a user gesture so navigator.clipboard is allowed.
    */
-  export async function copyLogs(count = 300, verbose = false): Promise<number> {
-    const lines = [...buildHeader(verbose), ...bunchLogs(logBuffer.slice(-count))].join('\n');
+  export async function copyLogs(count = 300, verbose = false, condensed = false): Promise<number> {
+    const lines = [...buildHeader(verbose, condensed), ...bunchLogs(logBuffer.slice(-count))].join('\n');
     try {
       await navigator.clipboard.writeText(lines);
       return logBuffer.slice(-count).length;
@@ -532,6 +554,16 @@ else if (m === 'error') {lvl = LogLevel.ERROR;}
       // Toast the EFFECTIVE state - on an https deploy the flag is
       // force-off, and "DEBUG ON" with no wireframes is a lie.
       toast(urlParams.debug ? 'DEBUG ON' : 'DEBUG OFF');
+      return;
+    }
+    // Ctrl+Q (no alt): condensed dump - one line per instrument, the
+    // paste-sized "is there jank" answer. Alt+Q stays the full census.
+    if (e.ctrlKey && !e.altKey && e.code === 'KeyQ') {
+      e.preventDefault();
+      Logger.copyLogs(300, false, true).then((n): void => {
+        if (n >= 0) {toast(`Copied ${n} log lines (condensed)`);}
+        else {toast('Clipboard unavailable - dumped to console', false);}
+      return; }).catch((): void => undefined);
       return;
     }
     if (e.altKey && e.code === 'KeyQ') {
