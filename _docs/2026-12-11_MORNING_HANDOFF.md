@@ -134,3 +134,57 @@ until a quality-pinned real-hardware measurement exists.
 **DIVERGED TREE HAZARD**: the FPSWebTest main tree was found checked out on a stale diverged branch missing all of last night's master commits (foreign session residue). A build there silently regressed the 5500 preview for ~20min. Rule going forward (also in memory): verify `git log HEAD..origin/master` is empty before building/editing in FPSWebTest; otherwise work in _cleanbuild and cp dist.
 
 **Open items unchanged**: deploy when JP says; compile residue (50-60ms stalls in first 12s post-join observed in live paste); the 136ms@+0prog stall at 57s in the live paste is NOT a compile stall - unexplained, suspect reseat/rebuild cost.
+
+---
+
+## Afternoon addendum (15:00) - occlusion desync + hitvis noise
+
+### SHIPPED: wall-clock starvation resync (c54faab1)
+Root cause of JP's unpickable-gizmo desync convicted: his window was
+COVERED, not hidden. Occluded windows/lock screens stop rAF exactly like
+hidden tabs but never fire visibilitychange - and the entire rebase
+machinery (dropVolatileWorldFx + sendResync world-state refetch) keyed
+off that event only. For the whole covered interval no heal ever
+engaged. The resync trigger now also fires on wall-clock starvation:
+first frame after any >3s render stall runs the identical purge+refetch.
+Probe-verified: '[Resync] starved 5.0s - dropped 64 remote shells,
+requested world-state replay'. Dedupe guard vs the visibilitychange
+double-fire. Also removed the morning's dead orphan-reap in wirePickups
+(wiring runs once at boot when nuggets is empty - never fired).
+
+### SHIPPED: hitvis nonProj bucket (6294c5f1)
+The noPaint ?:N bucket was instrument noise: lane-less hit confirms are
+non-projectile damage by wire construction (deployable bolts/mines,
+beams, melee, crawler - never pass the body/wake/splash validation
+lanes, never stamp shell echoes). They were guaranteed false noPaint
+convictions and could eat real shells' stamps via the unlabeled
+fallback. Now bucketed as hitvisNonProj. Soak-verified: noPaint=0
+nonProj=5 unpaid=0 phantom=0. noPaint non-zero is a true conviction now.
+
+### Server health discoveries (unactioned)
+- reclaimGap=64812 cumulative: journaled events reclaiming clients
+  missed and never replayed. Mostly benign-by-design (gameState is the
+  final word on every reclaim) but the volume shows how thin the replay
+  safety net is.
+- pickup.nearmissPlanar=81 / nearmissY=81 after ~1h play. The probe is
+  noisy by design (legit near-passes count), so it can't convict
+  divergence alone - but the rate is worth a real look.
+- Pickup collection is pure server-side proximity sweep (PICKUP_R 2.2m
+  planar, yGap 6 tolerance, swept-segment at 10Hz). Client tracking has
+  zero role in pickup-ability - unpickable ALWAYS means position
+  divergence (or the pickup being legitimately on a ledge).
+
+### OPEN: continuous pickup position divergence
+The systematic question: how far do client pickup replicas diverge from
+server truth in normal play, and why don't corrections fully converge.
+Cheap decisive path convicted but not built: a server ops endpoint
+exposing pickup truth positions + probe comparison - REQUIRES SERVER
+RESTART (kills live sessions, so do it at a natural break). Alternate
+path: extend the pickup hash lane with quantized pos so divergence
+self-convicts and triggers the existing auto-heal - touches the shared
+world model, medium care. The wall-clock resync covers the occlusion
+class wholesale either way.
+
+### Closed as noise
+kb=Infinityms in victimhit rows: kb/rs clocks are the local player's,
+meaningless for passive scans - master already prints '-' there.
