@@ -168,7 +168,19 @@ export class DamageNumberManager {
     else { this.numbers.shift(); this.numbers.push(n); } // oldest drops early under flood
   }
 
+  private lastUpdateMs = performance.now();
+
   update(dt: number, camera: THREE.Camera): void {
+    // Wall-clock gap purge: numbers live DURATION=1s, so a starved loop
+    // (hidden/occluded tab, lock screen) holds only stale noise - drop
+    // it all instead of parading the backlog one dt at a time.
+    const nowMs = performance.now();
+    if (nowMs - this.lastUpdateMs > 1000) {
+      for (const n of this.numbers) {this.pool.push(n);}
+      this.numbers.length = 0;
+      this.geo.setDrawRange(0, 0);
+    }
+    this.lastUpdateMs = nowMs;
     // Camera basis for the CPU billboard - one quat read per frame.
     camera.matrixWorld.extractBasis(_right, _up, _fwd);
     let quad = 0;

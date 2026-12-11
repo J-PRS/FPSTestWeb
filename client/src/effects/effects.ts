@@ -331,7 +331,37 @@ export class EffectsManager {
       deadP: this.deadP.length, beamPool: this.beamPool.length, buckets: bucketRows };
   }
 
+  /** Wall-clock gap purge: beams/particles are sub-second transient
+   *  species, so if the loop starved longer than that everything alive
+   *  is stale noise. This is the real hidden-tab fix - document.hidden
+   *  gates miss occluded windows and lock screens, where rAF stops but
+   *  the tab never goes hidden (the 2026-12-11 live pileup: wire events
+   *  kept spawning beams/numbers into a starved loop). shortcut: spawns
+   *  still allocate while starved; they purge on the first frame back,
+   *  before render - a liveness spawn gate is the upgrade if background
+   *  memory ever matters. */
+  private lastUpdateMs = performance.now();
+
+  private purgeTransient(): void {
+    for (const b of this.beams) {
+      this.scene.remove(b.mesh);
+      this.beamPool.push(b);
+    }
+    this.beams.length = 0;
+    for (const p of this.particles) {
+      p.bucket.give(p.slot);
+      this.deadP.push(p);
+    }
+    this.particles.length = 0;
+    for (const list of this.buckets.values()) {
+      for (const bucket of list) {bucket.mesh.count = 0;}
+    }
+  }
+
   update(dt: number): void {
+    const nowMs = performance.now();
+    if (nowMs - this.lastUpdateMs > 1000) {this.purgeTransient();}
+    this.lastUpdateMs = nowMs;
     for (let i = this.beams.length - 1; i >= 0; i -= 1) {
       const b = this.beams[i];
       b.life -= dt;
