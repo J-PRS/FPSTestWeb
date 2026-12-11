@@ -83,3 +83,44 @@ trusting either direction.
 tick avg 3ms of 50ms budget, bots dominate cost (1.6ms), zero parked bots,
 memory flat, no errors. botParked /metrics key lists full-roster debug rows
 regardless of parked state - read botIdle.parked for the truth.
+
+## Compile-storm forensics, 09:00-10:30 (JP-approved deep dive)
+
+### SHIPPED: echo-age floor (70a36352)
+smoothEchoTransit is an EMA of the TYPICAL echo delay - a genuinely
+queue-stalled echo (compile-storm frame hitches, 0.5-1s stalls) got
+under-aged and the reseat teleported shells backward by stall x speed:
+the 60-501m bind-splice cluster. Floor caps under-aging at 250ms (the
+birth-window scale the design already assumes). Prediction-fidelity fix
+that matters most exactly when the game stutters.
+
+### Storm decomposition, proven
+- Solo vs bot-room A/B: worst hitch 433ms -> 150ms, hitches 31 -> 5.
+  REMOTE ROSTER is the amplifier; a small residual exists even solo.
+- Full cache-key capture (window.__postVeilProgs already existed - the
+  forensic channel was built into bootWarmup): storm cluster at 0.88s
+  post-veil = ~9 programs in one frame, same material families in BOTH
+  srgb-linear (composer/RT) and srgb (screen) colorspace variants.
+- Family attribution: physical:rim (rim-patched bodies), lambert:grunge
+  (async bake re-arm), hull material (the `0.25))` key tail = the hull
+  shader's sqrt(max(w,0.25))), InstBucket vAlpha (particle buckets),
+  depth variants (shadow pass), anonymous basic onBeforeCompile tail.
+
+### Why the warmup doesn't catch them - the open question
+Pipeline facts: composer ON by default (fps-postpro true), so scene
+materials should only need linear keys. Yet screen keys compile post-veil.
+Unresolved candidates: (a) the screen variants are viewmodel/pass/UI
+materials that legitimately render to screen, not scene materials;
+(b) compileAtSpawn/compileAsync produces linear keys only, so whatever
+DOES render to screen compiles live on first draw regardless;
+(c) light-count/numeric parameter variance (keys differ in packed
+numeric positions, not just colorspace). Decisive next step is
+program->object attribution inside the browser (which object each
+compiling program serves) - cache keys alone cannot answer it.
+
+### Probe-artifact caveat
+Auto-quality ladder sets needsUpdate=true on EVERY material when it
+steps (loopPerf.ts ~305) - a forced mass recompile. Probe storms on
+loaded/headless machines over-report what real hardware play sees.
+JP's felt exposure is the smaller first-visibility residue, scale unknown
+until a quality-pinned real-hardware measurement exists.
