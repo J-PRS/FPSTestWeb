@@ -217,3 +217,18 @@ megabyte-scale over a long session. Deferred: the decider experiment is
 renderer.info.memory + per-pool census diffed over time in-browser,
 needs a focused session. Revisit if GPU memory actually climbs in real
 sessions or if effects visually degrade late-session.
+
+### CLOSED: leak question answered by the GPU decider (2026-12-11 16:10)
+Decider experiment: renderer.info memory tracked across 2min heavy bot
+combat in a live room. Result: programs FLAT at 119, textures +4,
+geometries +53 - while leakWatch convicted grew 0->776. The orphan
+growth is INSTRUMENT NOISE, not leakage: pooled-retention churn defeats
+the growth heuristic (pool high-water marks rise monotonically under
+sustained combat, so "growth = leak" convicts healthy pooling). The
+small geometry rise is explainable by design-retained battle scars
+(splats/gibs/corpses persist per-match by design). No player-facing GPU
+leak. COST OF THE NOISE: the leakWatch alarm is now useless as a
+regression tripwire - a real future leak drowns in pooled-churn
+conviction. If the instrument is ever wanted back: conviction must
+exclude objects reachable from known pool free-lists (or diff
+per-callsite population slope, not raw orphan count).
