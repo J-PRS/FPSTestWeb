@@ -189,9 +189,9 @@ export function noteWireHitGap(gap: number, spd: number, victim: string, predict
 // was in the registry at all (destroy-edge race or replication cull) -
 // itself diagnostic: the hitting shell already snapped+deleted before
 // the hit edge landed.
-export const victimHitProx: { d: number; shooter: string; wt?: number; src?: string }[] = [];
-export function noteVictimHitProx(d: number, shooter: string, wt?: number, src?: string): void {
-  victimHitProx.push({ d: Number(d.toFixed(2)), shooter, wt, src });
+export const victimHitProx: { d: number; shooter: string; wt?: number; src?: string; lane?: string }[] = [];
+export function noteVictimHitProx(d: number, shooter: string, wt?: number, src?: string, lane?: string): void {
+  victimHitProx.push({ d: Number(d.toFixed(2)), shooter, wt, src, lane });
   if (victimHitProx.length > 40) {victimHitProx.shift();}
 }
 
@@ -846,7 +846,19 @@ function victimhitLines(): string[] {
     srcN[k] += 1; srcSum[k] += Math.max(0, v.d);
   }
   const srcBits = (Object.keys(srcN) as ('exact' | 'corpse' | 'live')[]).filter(k => srcN[k] > 0).map(k => `${k}:${srcN[k]}@${(srcSum[k] / srcN[k]).toFixed(1)}m`).join(' ');
-  return [`  victimhit: n=${judgeable.length} noshell=${missing} avg=${vAvg.toFixed(2)}m max=${found.length > 0 ? Math.max(...found).toFixed(2) : '-'}m >2m=${vOver2} ${srcBits} (shell-vs-me on MY screen when hit landed)`];
+  // Lane decomposition of the exact class: direct (body/wake) hits must sit
+  // near zero - the shell strikes the victim - while splash legitimately
+  // reads blast-radius-plus-shove distances. Without the split the exact
+  // average convicts nothing (the 16.5m mixed reading, 2026-12-11).
+  const laneN: Record<string, number> = {};
+  const laneSum: Record<string, number> = {};
+  for (const v of judgeable) {
+    if (v.src !== 'exact' || v.lane === undefined) {continue;}
+    laneN[v.lane] = (laneN[v.lane] ?? 0) + 1;
+    laneSum[v.lane] = (laneSum[v.lane] ?? 0) + Math.max(0, v.d);
+  }
+  const laneBits = Object.keys(laneN).map((k) => `${k}:${laneN[k]}@${(laneSum[k]! / laneN[k]!).toFixed(1)}m`).join(' ');
+  return [`  victimhit: n=${judgeable.length} noshell=${missing} avg=${vAvg.toFixed(2)}m max=${found.length > 0 ? Math.max(...found).toFixed(2) : '-'}m >2m=${vOver2} ${srcBits} (shell-vs-me on MY screen when hit landed) ${laneBits}`];
 }
 
 /** Dump section - the census line leads, recent misses follow

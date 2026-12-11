@@ -28,7 +28,7 @@ let exactHits = 0;
 let exactMisses = 0;
 
 let victimScanCount = 0;
-export function victimProxScan(deps: NetCtx['deps'], shooterId: string, pos: THREE.Vector3, localId?: string, hitShotId?: string, victimId?: string): void {
+export function victimProxScan(deps: NetCtx['deps'], shooterId: string, pos: THREE.Vector3, localId?: string, hitShotId?: string, victimId?: string, hitLane?: string): void {
   // A pre-death hit edge trailing in AFTER the victim died and respawned
   // reads the full spawn teleport as a phantom 30-200m shell gap. Edges for
   // the killing hit itself arrive before the death edge, so the clock only
@@ -48,14 +48,14 @@ export function victimProxScan(deps: NetCtx['deps'], shooterId: string, pos: THR
     const anchor = pos.clone();
     setTimeout((): void => {
       if (document.hidden) {return;}
-      victimProxScanDeferred(deps, shooterId, anchor, localId, hitShotId);
+      victimProxScanDeferred(deps, shooterId, anchor, localId, hitShotId, hitLane);
     }, 120);
     return;
   }
-  victimProxScanDeferred(deps, shooterId, pos, localId, hitShotId);
+  victimProxScanDeferred(deps, shooterId, pos, localId, hitShotId, hitLane);
 }
 
-function victimProxScanDeferred(deps: NetCtx['deps'], shooterId: string, pos: THREE.Vector3, localId?: string, hitShotId?: string): void {
+function victimProxScanDeferred(deps: NetCtx['deps'], shooterId: string, pos: THREE.Vector3, localId?: string, hitShotId?: string, hitLane?: string): void {
   victimScanCount += 1;
   if (victimScanCount <= 3 || victimScanCount % 25 === 0) {deps.logger.warn(`victimhit scan #${victimScanCount} shotId=${hitShotId ?? 'NONE'} shooter=${shooterId}`);}
   const scan = scanNearestShell(deps, shooterId, pos, hitShotId);
@@ -74,7 +74,7 @@ function victimProxScanDeferred(deps: NetCtx['deps'], shooterId: string, pos: TH
     ? (!hitShotId ? -3 : nearestBlastEvent(pos.x, pos.y, pos.z) < 10 ? -2 : -1)
     : scan.src !== 'exact' ? -5
     : scan.best;
-  noteVictimHitProx(noshellD, shooterId, scan.bestWt, scan.best === Infinity ? undefined : scan.src);
+  noteVictimHitProx(noshellD, shooterId, scan.bestWt, scan.best === Infinity ? undefined : scan.src, hitLane);
   maybeWarnVictimHit(deps, shooterId, pos, scan, localId);
   // Backquote debug viz: victim + hitting-shell centers joined by a line.
   // Exact corpse when the id matches, nearest otherwise - same chain the

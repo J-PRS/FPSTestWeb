@@ -178,7 +178,7 @@ function wirePlayerLifecycle(ctx: NetCtx): void {
 
 
 /** Wire playerHit → health/death feedback + the demo's damage edge. */
-function handleWireHit(ctx: NetCtx, shooterId: string, targetId: string, damage: number, health: number, opts?: { armor?: number; predicted?: boolean; shotId?: string }): void {
+function handleWireHit(ctx: NetCtx, shooterId: string, targetId: string, damage: number, health: number, opts?: { armor?: number; predicted?: boolean; shotId?: string; lane?: string }): void {
   const armor = opts?.armor;
   const predicted = opts?.predicted;
   const shotId = opts?.shotId;
@@ -187,7 +187,7 @@ function handleWireHit(ctx: NetCtx, shooterId: string, targetId: string, damage:
   inv('wire-hit-finite', Number.isFinite(damage) && Number.isFinite(health), { damage, health, shooterId, targetId });
   if (!Number.isFinite(damage) || !Number.isFinite(health)) {return;}
   recordWireHitDemo(ctx, shooterId, targetId, damage);
-  if (targetId === nm().getLocalPlayerId()) {wireHitSelf(ctx, shooterId, damage, health, armor, shotId); return;}
+  if (targetId === nm().getLocalPlayerId()) {wireHitSelf(ctx, shooterId, damage, health, armor, shotId, opts?.lane); return;}
 
   // Remote victims validate the exact-match chain too - same corpse ring,
   // far more samples than waiting for the passive observer to be hit.
@@ -200,7 +200,7 @@ function handleWireHit(ctx: NetCtx, shooterId: string, targetId: string, damage:
   // garbage (the 70-600m passive-scan tail). Suppress stale replicas.
   const scanVic = deps.world.remotePlayers.get(targetId);
   const vicFresh = scanVic ? Date.now() - scanVic.lastUpdateTime < 1000 : false;
-  if (scanVic && vicFresh && targetId !== shooterId) {victimProxScan(deps, shooterId, scanVic.pos, undefined, shotId, targetId);}
+  if (scanVic && vicFresh && targetId !== shooterId) {victimProxScan(deps, shooterId, scanVic.pos, undefined, shotId, targetId, opts?.lane);}
 
   // Hidden-tab pileup class, same as shells/bursts: damage bars expire
   // frame-driven, so hidden spawns mass-appear on regain.
@@ -317,11 +317,11 @@ function deadSeatHit(ctx: NetCtx, shooterId: string, damage: number, health: num
 
 
 /** playerHit on the LOCAL seat - corpse-revive, shield soak, hurt feedback. */
-function wireHitSelf(ctx: NetCtx, shooterId: string, damage: number, health: number, armor?: number, shotId?: string): void {
+function wireHitSelf(ctx: NetCtx, shooterId: string, damage: number, health: number, armor?: number, shotId?: string, hitLane?: string): void {
   const { deps } = ctx;
   const {logger} = deps;
   const player = deps.lazyPlayer();
-  victimProxScan(deps, shooterId, player.pos, ctx.nm().getLocalPlayerId(), shotId);
+  victimProxScan(deps, shooterId, player.pos, ctx.nm().getLocalPlayerId(), shotId, undefined, hitLane);
   if (player.isDead) {deadSeatHit(ctx, shooterId, damage, health);}
   if (armor !== undefined && Number.isFinite(armor)) {player.armor = armor;}
   // Shielded hits route to the energy tank (server kept health
@@ -590,8 +590,8 @@ function wirePlayerCombat(ctx: NetCtx): void {
   const {logger} = deps;
 
   // oxlint-disable-next-line max-params -- wire handler arity is the sender's contract
-  networkManager.onPlayerHit = (shooterId, targetId, damage, health, armor, predicted, shotId): void =>
-    handleWireHit(ctx, shooterId, targetId, damage, health, { armor, predicted, shotId });
+  networkManager.onPlayerHit = (shooterId, targetId, damage, health, armor, predicted, shotId, lane): void =>
+    handleWireHit(ctx, shooterId, targetId, damage, health, { armor, predicted, shotId, lane });
 
   networkManager.onShotRejected = makeShotRejectedHandler(ctx, networkManager);
 

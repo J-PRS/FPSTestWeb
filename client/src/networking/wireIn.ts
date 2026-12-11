@@ -841,7 +841,7 @@ dedupCensus.hitSeqDrops += 1;
       this.h.patchRemotePlayer(data.targetId, { isDead: false });
     }
     noteVictimRespawn(data.targetId);
-    this.h.onPlayerHit?.(data.shooterId, data.targetId, data.damage, data.health, data.armor, wasPredicted, data.shotId);
+    this.h.onPlayerHit?.(data.shooterId, data.targetId, data.damage, data.health, data.armor, wasPredicted, data.shotId, (data as { lane?: string }).lane);
   }
 
   private handlePlayerKill(data: Extract<ServerMessage, { type: 'playerKill' }>): void {
