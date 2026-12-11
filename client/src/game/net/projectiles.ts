@@ -724,7 +724,12 @@ function handleProjectileCreated(deps: NetDeps, nm: NetCtx['nm'], remoteProjecti
   const rp = deps.world.remotePlayers.get(ownerId);
   wireRemoteIdentity(deps, nm, remoteProjectile, cfg, a);
   const lead = arrivalLead(nm, remoteProjectile, srvAge, srvT);
-  if (lead < 0) {return;}
+  // Dead-on-arrival shells must not just skip the world push: the ctor
+  // already built driver/ribbons/trail/meshes, and a bare return strands
+  // them all - the ribbons freeze at birth and orphan-reap 2s later as
+  // permanent sky streaks (the reapedBy proj:belt/fastDisc census - the
+  // shorter the fuse, the oftener the shell dies in transit).
+  if (lead < 0) {remoteProjectile.dispose(); return;}
   // The echo state is already valid at srvAge (post-fast-forward epoch),
   // so the replica seeds that age and advances only the echo's own
   // transit - advancing the full lead would fly the birth window twice.

@@ -557,7 +557,10 @@ else if (m === 'error') {lvl = LogLevel.ERROR;}
     // paste-sized "is there jank" answer. Alt+Q stays the full census.
     if (e.ctrlKey && !e.altKey && e.code === 'KeyQ') {
       e.preventDefault();
-      Logger.copyLogs(300, false, true).then((n): void => {
+      // verbose=true on purpose: the trail/ribbon census lives in the
+      // verbose tail, and the condensed filter exists to carry exactly
+      // those lines - building non-verbose starved it of its payload.
+      Logger.copyLogs(300, true, true).then((n): void => {
         if (n >= 0) {toast(`Copied ${n} log lines (condensed)`);}
         else {toast('Clipboard unavailable - dumped to console', false);}
       return; }).catch((): void => undefined);
