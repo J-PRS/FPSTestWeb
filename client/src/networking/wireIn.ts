@@ -533,6 +533,7 @@ this.handlerThrows += 1;
     sessionRejected: (data): void => this.h.rejectSession(data.reason),
     pickupSpawn: (data): void | undefined => this.h.onPickupSpawn?.(data.id, data.pos, data.kind, data.val, data.vel),
     pickupRoster: (data): void | undefined => this.h.onPickupRoster?.(data.rows),
+    projRoster: (data): void | undefined => this.h.onProjRoster?.(data.ids),
     pickupGone: (data): void | undefined => this.h.onPickupGone?.(data.id, data.by ?? null),
     teamScore: (data): void | undefined => this.h.onTeamScore?.(data.scores, data.winAt),
     ffaScore: (data): void | undefined => this.h.onFfaScore?.(data.scores, data.winAt, data.playerId, data.score, data.rm),

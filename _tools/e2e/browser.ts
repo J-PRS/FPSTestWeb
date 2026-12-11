@@ -75,6 +75,10 @@ export async function launchClient(clientUrl: string, opts: LaunchOpts = {}): Pr
   const browser: Browser = await puppeteer.launch({
     executablePath: CHROME,
     headless: !headed,
+    // Defender scans every chrome boot on this box - cold starts measure
+    // 25-45s, past the 30s puppeteer default, so launches die before the
+    // browser finishes booting.
+    timeout: 120000,
     // Headed on a FRESH profile does ~45s of first-run network work
     // (variations seed / component updater) that blocks every page fetch;
     // a persistent dir makes run 2+ warm. Headless keeps clean-profile

@@ -186,6 +186,11 @@ export class NetworkManager {
   /** Authoritative pickup roster replay (resync/snapshot heal) - reseat
    *  every row AND reap replicas the server no longer has. */
   public onPickupRoster: ((rows: { id: number; pos: { x: number; y: number; z: number }; vel?: { x: number; y: number; z: number }; kind?: PickupKind; val?: number }[]) => void) | null = null;
+  /** Live-shell roster heartbeat (~2s): replicas absent from two
+   *  consecutive rosters are dead server-side regardless of whether the
+   *  destroy edge ever arrived - state-driven teardown replacing
+   *  event-driven hope (the frozen-zombie-sky class). */
+  public onProjRoster: ((ids: string[]) => void) | null = null;
   /** Powerup applied to US - server-owned buffs (armor/heal/timed). */
   public onBuff: ((msg: { kind: 'heal' | 'armor' | 'regen' | 'dd' | 'shield'; armor?: number; health?: number; until?: number }) => void) | null = null;
   /** Server-owned heal echo (regen/mend/powerup tick in the sim) - keeps

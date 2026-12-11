@@ -811,6 +811,28 @@ export function wireProjectiles(ctx: NetCtx): void {
     handleProjectileDestroyed(deps, nm, remoteProjectiles, { projectileId, shotId, position, srvAge, fizzle, planted, hit });
   };
 
+  // Live-shell roster heartbeat: the once-for-all teardown. Destroy edges
+  // are lossy one-shot events - interest culling, starved-tab backlog,
+  // join mid-flight and every other transport edge case can drop them,
+  // and each missed edge used to strand a replica (and its ribbons) for
+  // its whole TTL as a frozen zombie. The roster is state, not events:
+  // absent from two consecutive heartbeats = dead server-side no matter
+  // what the wire delivered. Two-absent grace covers the spawn-in-transit
+  // race (a shell born after the roster snapshot is legitimately missing
+  // from one). No contact point is known, so the shell pops where it
+  // flies - the same uncorrelated end it would have painted anyway.
+  let prevRoster: Set<string> | null = null;
+  networkManager.onProjRoster = (ids: string[]): void => {
+    const live = new Set(ids);
+    for (const [id, replica] of remoteProjectiles) {
+      if (live.has(id)) {continue;}
+      if (prevRoster !== null && !prevRoster.has(id)) {
+        killRemoteReplica(deps, replica, undefined, undefined, undefined);
+      }
+    }
+    prevRoster = live;
+  };
+
   /** Bounce keyframe: reseat the replica to the authority's exact
    *  post-reflection state, then replay forward the measured epoch.
    *  Chaos is bounded to one inter-bounce segment - without this the

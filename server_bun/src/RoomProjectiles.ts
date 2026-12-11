@@ -584,62 +584,77 @@ export class RoomProjectiles {
     this.domes = this.room.deployables?.waterDomes?.() ?? [];
     this.spearSweep(dt);
     // Map iterators tolerate mid-loop delete (detonate) - no snapshot.
-    for (const proj of this.projs.values()) {
-      const {stats} = proj;
-      const {p} = proj;
-      const prevAge = p.age;
-      if (this.riderFollow(proj, dt)) {continue;}
-      this.stuckFollow(proj, dt);
-      // stepScratch feeds swept collision + detonate - consumed
-      // synchronously each iteration (catchRiders/stepContact/detonate
-      // all read fields inline), so one reused Vec3 per room is enough.
-      const from = this.stepScratch;
-      integrate(proj, stats, from, dt, this.domes);
-      if (shellExpired(proj)) { from.x = p.pos.x; from.y = p.pos.y; from.z = p.pos.z; this.detonate(proj, from); continue; }
-      if (proj.stuck) {continue;} // frozen - only the fuse ends it now
+    for (const proj of this.projs.values()) {this.tickShell(proj, dt);}
+    // Live-shell roster heartbeat: teardown truth for replicas whose
+    // destroy edge can never arrive - interest-culled shells (mortar
+    // arcs leave replication range long before the fuse), starved-tab
+    // backlog survivors, join-mid-flight orphans. Events are lossy by
+    // nature; state diffs are not. Ids only - a few hundred bytes at
+    // worst, dwarfed by the spawn/bounce stream itself.
+    this.rosterTick(dt);
+  }
 
-      // Ray-burst discharge (remote railgun): crossing rayDelay turns the
-      // shell's velocity line into a hitscan beam - the earliest contact
-      // along it is where the payload detonates.
-      if (rayCrossed(stats, prevAge, p.age)) {
-        this.dischargeRay(proj, stats.rayRange ?? 160);
-        continue;
-      }
+  /** One shell's tick step: rider/stuck follow, integration, expiry,
+   *  ray discharge, ride catch, contact, keyframe emission. Extracted
+   *  from tick() under the complexity ratchet - the continues become
+   *  plain returns. */
+  private tickShell(proj: LiveProj, dt: number): void {
+    const {stats} = proj;
+    const {p} = proj;
+    const prevAge = p.age;
+    if (this.riderFollow(proj, dt)) {return;}
+    this.stuckFollow(proj, dt);
+    // stepScratch feeds swept collision + detonate - consumed
+    // synchronously each iteration (catchRiders/stepContact/detonate
+    // all read fields inline), so one reused Vec3 per room is enough.
+    const from = this.stepScratch;
+    integrate(proj, stats, from, dt, this.domes);
+    if (shellExpired(proj)) { from.x = p.pos.x; from.y = p.pos.y; from.z = p.pos.z; this.detonate(proj, from); return; }
+    if (proj.stuck) {return;} // frozen - only the fuse ends it now
 
-      // Combo catch: a same-owner ridable bomb inside this shell's swept
-      // step glues on dead-center. Runs BEFORE contact so a shell that
-      // dies inside the catch still carries its riders into the blast.
-      if (!stats.rides && canHostRide(proj.weaponType, stats)) {this.catchRiders(proj, from);}
-      if (this.stepContact(proj, stats, from, dt)) {continue;}
-      // Periodic mid-flight keyframe: non-bouncing shells otherwise depend
-      // on the one-shot birth echo for epoch sync - any clock-bias error
-      // persists the whole flight (the measured +50ms epoch lead: server
-      // shells scoring before the painted replica reaches contact). A
-      // reseat every ~400ms bounds epoch drift to rate x interval - the
-      // same reseat bounce keyframes already buy for ricochet weapons.
-      // Cost: 1-4 extra frames per long flight, binary lane only.
-      if (!proj.stuck && !proj.rides && stats.speed > 0) {
-        // First slot at ~120ms: bombard kill flights measure 0.1-0.35s -
-        // a first keyframe at 400ms never lands before the destroy, so
-        // short flights kept the whole birth-epoch lead unpainted (the
-        // measured +26-44ms skew class). Slots: 0.12s cadence early,
-        // relaxing to ~400ms after the first reseat is out.
-        const n = proj.kfCount ?? 0;
-        // Emission ages: 0.12, then 0.52, 0.92, ... (first reseat early
-        // enough to catch short flights, then relaxed cadence).
-        // Bounce weapons run the C6 interpolation path client-side,
-        // which never renders past the newest arrived keyframe - they
-        // need a tighter cadence (0.15s) so the bracketed-history wall
-        // doesn't trail the truth unnecessarily.
-        const tight = stats.terrainBounce === true;
-        const nextAt = n === 0 ? 0.12 : tight ? 0.12 + n * 0.15 : 0.52 + (n - 1) * 0.4;
-        if (p.age >= nextAt) {
-          proj.kfCount = n + 1;
-          this.bounceKeyframe(proj, p.age);
-        }
-      }
-      // No contact - still flying; survives to the next tick.
+    // Ray-burst discharge (remote railgun): crossing rayDelay turns the
+    // shell's velocity line into a hitscan beam - the earliest contact
+    // along it is where the payload detonates.
+    if (rayCrossed(stats, prevAge, p.age)) {
+      this.dischargeRay(proj, stats.rayRange ?? 160);
+      return;
     }
+
+    // Combo catch: a same-owner ridable bomb inside this shell's swept
+    // step glues on dead-center. Runs BEFORE contact so a shell that
+    // dies inside the catch still carries its riders into the blast.
+    if (!stats.rides && canHostRide(proj.weaponType, stats)) {this.catchRiders(proj, from);}
+    if (this.stepContact(proj, stats, from, dt)) {return;}
+    if (!proj.stuck && !proj.rides && stats.speed > 0) {this.midflightKeyframe(proj, stats);}
+    // No contact - still flying; survives to the next tick.
+  }
+
+  /** Periodic mid-flight keyframe emission for one shell: non-bouncing
+   *  shells otherwise depend on the one-shot birth echo for epoch sync -
+   *  any clock-bias error persists the whole flight (the measured +50ms
+   *  epoch lead). Slots: 0.12s cadence early, relaxing to ~400ms after
+   *  the first reseat; bounce weapons run a tighter 0.15s since the C6
+   *  interpolation never renders past the newest arrived keyframe.
+   *  Cost: 1-4 extra frames per long flight, binary lane only. */
+  private midflightKeyframe(proj: LiveProj, stats: NonNullable<ReturnType<typeof getWeaponStats>>): void {
+    const n = proj.kfCount ?? 0;
+    const tight = stats.terrainBounce === true;
+    let nextAt = 0.52 + (n - 1) * 0.4;
+    if (n === 0) {nextAt = 0.12;}
+    else if (tight) {nextAt = 0.12 + n * 0.15;}
+    if (proj.p.age >= nextAt) {
+      proj.kfCount = n + 1;
+      this.bounceKeyframe(proj, proj.p.age);
+    }
+  }
+
+  private rosterAcc = 1.5;
+
+  private rosterTick(dt: number): void {
+    this.rosterAcc += dt;
+    if (this.rosterAcc < 2) {return;}
+    this.rosterAcc = 0;
+    this.room.broadcast({ type: 'projRoster', ids: [...this.projs.keys()] } as ServerMessage);
   }
 
   /** Combo rider: centered on the host shell - no integration, no

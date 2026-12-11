@@ -459,6 +459,12 @@ export type ServerMessage =
   // client reseats every row AND reaps replicas the server no longer
   // has; per-row spawns alone could never remove a missed-gone zombie.
   | { type: 'pickupRoster'; rows: { id: number; pos: Vec3; vel?: Vec3; kind?: PickupKind; val?: number }[] }
+  // Live-shell roster heartbeat (~2s): state-driven teardown for replicas
+  // whose destroy edge can never arrive (interest culling, backlog, join
+  // mid-flight) - a replica absent from two consecutive rosters is dead
+  // server-side regardless of what the wire delivered. Same heal pattern
+  // as pickupRoster, applied to the shell population.
+  | { type: 'projRoster'; ids: string[] }
   | { type: 'deploySpawn'; id: number; owner: string; kind: DeployKind; pos: Vec3; team?: TeamId }
   | { type: 'deployGone'; id: number }
   // Base-asset lifecycle - authored gear goes DOWN (not gone) on death
