@@ -294,6 +294,26 @@ export function installLeakWatch(targetScene: THREE.Scene): void {
   installDisposePatch(THREE.BufferGeometry.prototype, 'geometry');
   installDisposePatch(THREE.Material.prototype, 'material');
   installDisposePatch(THREE.Texture.prototype, 'texture');
+  // Geometry forensics: convicted off-scene geometries with their shape
+  // signature - the gpuGeo-growth attribution channel (2026-12-11: +45/2min
+  // combat while scene-held count fell, so growth is off-scene retention).
+  Object.defineProperty(window, '__leakGeo', { get: () => {
+    const out: { type: string; verts: number; scans: number; label: string; site: string }[] = [];
+    for (const [uuid, e] of entries) {
+      if (e.kind !== 'geometry' || e.inScene || e.orphanScans < 2) {continue;}
+      const g = live.get(uuid) as { constructor?: { name?: string }; attributes?: { position?: { count?: number } } } | undefined;
+      const carrier = e.carrier?.deref() as { userData?: { dbg?: { label?: string } }; name?: string; parent?: { userData?: { dbg?: { label?: string } } } | null } | undefined;
+      const label = carrier?.userData?.dbg?.label ?? carrier?.parent?.userData?.dbg?.label ?? carrier?.name ?? '';
+      out.push({
+        type: g?.constructor?.name ?? '?',
+        verts: g?.attributes?.position?.count ?? -1,
+        scans: e.orphanScans,
+        label,
+        site: e.site.slice(-90),
+      });
+    }
+    return out.sort((a, b) => b.scans - a.scans).slice(0, 30);
+  }, configurable: true });
   registerDiag('leaks', () => {
     const c = leakCensus();
     return {
