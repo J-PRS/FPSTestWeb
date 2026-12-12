@@ -6,6 +6,8 @@
 // server to replay the world state (gameState + rosters).
 
 import type { NetCtx } from './ctx.js';
+import { RibbonTrail } from '../../effects/RibbonTrail.js';
+import { purgeVfxWorld } from '../../effects/vfxRuntime.js';
 
 // Below this the normal prediction paths already bridge the gap fine - 
 // resync is for real alt-tabs, not a quick task switch.
@@ -67,6 +69,13 @@ dropped += 1;
   w.explosions.length = 0;
   for (const i of w.implosions) { i.dead = true; }
   w.implosions.length = 0;
+  // The full volatile visual layer - a partial purge is why wake looked
+  // broken for years: shells died but their smoke ribbons, blast residue
+  // and trail particles rendered on for seconds. Other games nuke it ALL
+  // on rebase; truth re-seeds in ~1s. Live owners (own shells in flight)
+  // lose their trail visual but fly on - the conscious trade.
+  dropped += RibbonTrail.disposeAllLive();
+  dropped += purgeVfxWorld();
   return dropped;
 }
 

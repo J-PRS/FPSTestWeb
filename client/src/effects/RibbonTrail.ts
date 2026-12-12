@@ -198,6 +198,17 @@ export class RibbonTrail {
   /** follow re-pins refused as discontinuities - orphaned ribbons
    *  stretching to a recycled host pos. Trends 0; the smear canary. */
   static followJumps = 0;
+  /** Mass-dispose every live ribbon - the wake/rebase hard reset. Truth
+   *  re-seeds visuals in ~1s; a ribbon that outlived a 125s tab freeze is
+   *  never anything the player should keep watching. Owners still alive
+   *  re-push zombie-refused samples: their trails end, the shell flies on
+   *  (visible, truth-shaped) - a conscious trade for a clean screen. */
+  static disposeAllLive(): number {
+    const copy = [...RibbonTrail.liveSet];
+    for (const r of copy) {r.dispose();}
+    return copy.length;
+  }
+
   /** Debug dump for __trailDump - one row per live ribbon. */
   static dump(): Record<string, unknown>[] {
     const now = performance.now();

@@ -14,6 +14,26 @@ let scene: THREE.Scene | null = null;
 /** One-shots still simming (attached until their last particle dies). */
 export const live = new Set<ParticleSystem>();
 
+/** Wake/rebase hard reset: nothing visual survives a frozen-tab backlog.
+ *  Live one-shots dispose (pool-correct teardown); active shell trails
+ *  detach - a still-alive owner re-attaches on its next emit (the starve
+ *  reaper's self-healing contract), a dead one never does. Returns the
+ *  count for the resync log line. */
+export function purgeVfxWorld(): number {
+  let n = 0;
+  for (const ps of [...live]) {
+    try { (ps as ParticleSystem).dispose(); } catch { /* teardown best-effort */ }
+    live.delete(ps as ParticleSystem);
+    n += 1;
+  }
+  for (const ps of [...activeTrailPs]) {
+    detachSystem(ps as ParticleSystem);
+    activeTrailPs.delete(ps as ParticleSystem);
+    n += 1;
+  }
+  return n;
+}
+
 export function initVfx(s: THREE.Scene): void {
   if (batcher) {return;}
   scene = s;
