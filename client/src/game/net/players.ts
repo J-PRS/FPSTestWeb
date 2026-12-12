@@ -26,6 +26,12 @@ import { msSinceRebase } from './resync.js';
 import { setIntel } from '../intel.js';
 import type { NetCtx } from './ctx.js';
 
+/** Wire strings become a tier only when they name one; malformed input
+ *  must never rewrite class state. */
+function wireArmorClass(c?: string): ArmorClass | undefined {
+  return c === 'light' || c === 'medium' || c === 'heavy' ? c : undefined;
+}
+
 /** Updates, respawns, join/leave, movement events - the presence wire. */
 function wirePlayerLifecycle(ctx: NetCtx): void {
   const { deps, networkManager, nm, ensureRemotePlayer } = ctx;
@@ -93,11 +99,13 @@ function wirePlayerLifecycle(ctx: NetCtx): void {
       lastRespawnAt = performance.now();
       logger.info(`Local player respawned at ${JSON.stringify(position)}`);
       const player = deps.lazyPlayer();
-      // The respawn carries the class the server actually banked - trust
-      // it over the local pick or a dropped classUpdate leaves the client
-      // shouldering ordnance the authority still calls class-locked.
-      if (armorClass) {player.armorClass = armorClass as ArmorClass;}
-      player.resetLifeState();
+      // The respawn carries the tier the server actually applied. That is
+      // the seat for this life, NOT a rewrite of the player's pick: a
+      // classUpdate that lost the respawn race stays banked locally, and
+      // re-claiming it lets the next respawn land the intended kit.
+      const seatCls = wireArmorClass(armorClass);
+      player.resetLifeState(seatCls);
+      if (seatCls && seatCls !== player.armorClass) {networkManager.sendClassUpdate(player.armorClass);}
       // A non-finite respawn pos would poison pos/lastSentPos/movement -
       // the same wire-ingest class gated everywhere else on this lane.
       if (!finiteVec(position)) {
@@ -701,20 +709,20 @@ function makeShotRejectedHandler(ctx: NetCtx, networkManager: NetCtx['networkMan
     // Wire reasons are `${kind}: ${reason}` ("Shot: class-locked weapon") - 
     // endsWith so a future kind prefix can't silently dead-code this scrub.
     if (reason.endsWith('class-locked weapon') && weaponType !== undefined) {
+      // A weapon the live tier CAN shoulder still rejected = the seat's
+      // enforced tier isn't the one we're wearing (a dropped classUpdate
+      // left the ends disagreeing). Adopt the seat tier BEFORE choosing a
+      // fallback, or the scrub picks legality for the wrong chassis.
+      // armorClass keeps the pick: it's the respawn intent, not the seat.
+      const seatCls = wireArmorClass(armorClass);
+      if (seatCls && seatCls !== player.appliedClass) {
+        player.armory.applyPendingClass(seatCls);
+      }
       for (let i = 0; i < player.loadout.length; i += 1) {
         if (weaponDef(player.loadout[i]).weaponType === weaponType) {
           player.armory.unshoulderLiveSlot(i);
           break;
         }
-      }
-      // A weapon the live tier CAN shoulder still rejected = the seat's
-      // enforced tier isn't the one we're wearing (a dropped classUpdate
-      // left the ends disagreeing). The reject carries the seat's class -
-      // adopt it mid-life so body/speed/kit match the authority, or a
-      // light-only pick rejects every pull for the rest of the life.
-      // armorClass keeps the pick: it's the respawn intent, not the seat.
-      if ((armorClass === 'light' || armorClass === 'medium' || armorClass === 'heavy') && armorClass !== player.appliedClass) {
-        player.armory.applyPendingClass(armorClass);
       }
       // The authority's bank may have missed the pick - re-claim it so
       // the next respawn tries the same tier again. Throttled: a locked

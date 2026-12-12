@@ -119,16 +119,17 @@ export class Player {
   setArmorClass(c: ArmorClass): void { this.armory.setArmorClass(c); }
   /** Respawn-time class/perk banking - armory applies speed scale, HP
    *  pool, ordnance unshoulder and the silhouette rescale together. */
-  applyPendingClass(): void { this.armory.applyPendingClass(); }
+  applyPendingClass(c: ArmorClass = this.armorClass): void { this.armory.applyPendingClass(c); }
   applyPendingPerk(): void { this.armory.applyPendingPerk(); }
 
   /** New-life state reset - shared by the wire respawn path and the
    *  offline killLocal respawn so neither forgets a field (a stale buff
-   *  or lastDamageSource leaking into the next life already happened). */
-  resetLifeState(): void {
+   *  or lastDamageSource leaking into the next life already happened).
+   *  `seatClass` is the server's applied tier; armorClass stays the pick. */
+  resetLifeState(seatClass?: ArmorClass): void {
     this.isDead = false;
     this.deadConfirmedByWire = false;
-    this.applyPendingClass(); // banked tier+gear install first - it writes perk
+    this.applyPendingClass(seatClass ?? this.armorClass); // banked tier+gear install first - it writes perk
     this.applyPendingPerk(); // then the banked perk lands - maxHealth reads it
     this.health = this.maxHealth;
     this._prevHealth = this.health;

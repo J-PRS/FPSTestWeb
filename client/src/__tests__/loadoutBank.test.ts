@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 
 import { PlayerLoadout, type LoadoutHost } from '../entities/playerLoadout';
+import { settings } from '../core/settings';
 import { widOf } from '../weapons';
 import { WeaponType } from '../../../shared/weapons';
 import type { PerkMods } from '../../../shared/perks';
@@ -9,11 +10,9 @@ import type { PlayerInput } from '../entities/player/input';
 import type { PlayerModel } from '../entities/PlayerModel';
 import type * as THREE from 'three';
 
-// applyPendingClass installs the banked kit BEFORE the appliedClass===c
-// early return. When the respawn wire stomped armorClass back to the live
-// tier (a dropped classUpdate), the banked kit was gated for a different
-// class: without a scrub its locked weapons stay shouldered and every
-// shot spam-rejects 'class-locked weapon' for the whole life.
+// armorClass is the player's respawn pick; appliedClass is the tier the
+// server actually seated. The remembered per-class kits are player truth -
+// authority-forced runtime fallbacks must never overwrite them.
 function mkHost(over: Partial<LoadoutHost>): LoadoutHost {
   return {
     perk: 'none', perk2: 'none', appliedPerk: 'none', appliedPerk2: 'none',
@@ -32,27 +31,39 @@ function mkHost(over: Partial<LoadoutHost>): LoadoutHost {
 }
 
 describe('banked kit install', () => {
-  it('scrubs class-locked picks when the wire kept the live tier', () => {
+  it('wears the seat tier cache on a respawn race, then lands the owed pick', () => {
+    localStorage.clear();
     const lightningWid = widOf(WeaponType.Lightning);
     expect(PlayerLoadout.LIGHT_ONLY).toContain(lightningWid);
-    const host = mkHost({ armorClass: 'medium', appliedClass: 'medium' });
+    const mediumKit = [1, 2, 5];
+    const lightKit = [lightningWid, 2, 0];
+    settings.set(PlayerLoadout.CLASS_KEY.medium, mediumKit.join(','));
+    const host = mkHost({ armorClass: 'light', appliedClass: 'medium', loadout: [...mediumKit] });
     const armory = new PlayerLoadout(host);
-    // Light-tier kit banked for a swap the server never saw: the respawn
-    // wire reports medium, so armorClass was stomped before this call.
-    armory.pendingLoadout = [lightningWid, 2, 6, 7];
-    armory.applyPendingClass();
-    expect(armory.pendingLoadout).toBeNull();
-    expect(host.loadout).not.toContain(lightningWid);
+    armory.pendingLoadout = [...lightKit];
+
+    // The respawn wire says the classUpdate lost the race: this life is
+    // medium. Wear medium's remembered kit; the light pick stays banked.
+    armory.applyPendingClass('medium');
+    expect(armory.pendingLoadout).toEqual(lightKit);
+    expect(host.loadout).toEqual(mediumKit);
     expect(host.appliedClass).toBe('medium');
+    expect(host.armorClass).toBe('light');
+
+    // Next respawn applies the pick the server has since banked.
+    armory.applyPendingClass('light');
+    expect(armory.pendingLoadout).toBeNull();
+    expect(host.loadout).toEqual(lightKit);
+    expect(host.appliedClass).toBe('light');
   });
 
   it('keeps legal picks in the same install', () => {
     const host = mkHost({ armorClass: 'medium', appliedClass: 'medium' });
     const armory = new PlayerLoadout(host);
-    // 0/1/2/4 are untiered, legal on every chassis.
-    armory.pendingLoadout = [0, 2, 1, 4];
+    // 0/1/2 are untiered, legal on every chassis.
+    armory.pendingLoadout = [0, 2, 1];
     armory.applyPendingClass();
-    expect(host.loadout).toEqual([0, 2, 1, 4]);
+    expect(host.loadout).toEqual([0, 2, 1]);
   });
 });
 
@@ -75,15 +86,57 @@ describe('unshoulderLiveSlot', () => {
     // The shotRejected armorClass is the seat's enforced tier - when it
     // disagrees with appliedClass the slot scrub alone can't converge
     // (a light-only pick keeps rejecting all life). applyPendingClass
-    // with the wire tier resyncs the body; armorClass keeps the pick so
-    // the re-claim asks for the same tier next respawn.
+    // with the wire tier resyncs body and kit; armorClass keeps the pick
+    // so the re-claim asks for the same tier next respawn.
+    localStorage.clear();
     const lightningWid = widOf(WeaponType.Lightning);
-    const host = mkHost({ armorClass: 'light', appliedClass: 'light', loadout: [0, 2, 6, lightningWid] });
+    const mediumKit = [1, 2, 5];
+    settings.set(PlayerLoadout.CLASS_KEY.medium, mediumKit.join(','));
+    const host = mkHost({ armorClass: 'light', appliedClass: 'light', loadout: [0, 2, lightningWid] });
     const armory = new PlayerLoadout(host);
     armory.applyPendingClass('medium');
     expect(host.appliedClass).toBe('medium');
     expect(host.armorClass).toBe('light');
-    expect(host.loadout).not.toContain(lightningWid);
+    expect(host.loadout).toEqual(mediumKit);
+  });
+
+  it('keeps authority fallbacks out of the remembered class kit', () => {
+    // A class-locked reject must heal only the life in progress. Persisting
+    // the fallback turned one seat/tier skew into a permanent overwrite of
+    // the player's curated kit - the "weapons randomly change" report.
+    localStorage.clear();
+    const lightningWid = widOf(WeaponType.Lightning);
+    const remembered = [0, 2, lightningWid].join(',');
+    settings.set(PlayerLoadout.CLASS_KEY.light, remembered);
+    const host = mkHost({ armorClass: 'light', appliedClass: 'light', loadout: [0, 2, lightningWid] });
+    const armory = new PlayerLoadout(host);
+    armory.unshoulderLiveSlot(2);
+    expect(host.loadout[2]).not.toBe(lightningWid);
+    expect(settings.get(PlayerLoadout.CLASS_KEY.light)).toBe(remembered);
+  });
+
+  it('recalls the remembered kit on the next life after a runtime scrub', () => {
+    localStorage.clear();
+    const lightningWid = widOf(WeaponType.Lightning);
+    const remembered = [0, 2, lightningWid];
+    settings.set(PlayerLoadout.CLASS_KEY.light, remembered.join(','));
+    const host = mkHost({ armorClass: 'light', appliedClass: 'light', loadout: [...remembered] });
+    const armory = new PlayerLoadout(host);
+    armory.unshoulderLiveSlot(2);
+    expect(host.loadout).not.toEqual(remembered);
+    armory.applyPendingClass();
+    expect(host.loadout).toEqual(remembered);
+  });
+
+  it('class hopping never re-saves a runtime-scrubbed live kit', () => {
+    localStorage.clear();
+    const remembered = '1,2,5';
+    settings.set(PlayerLoadout.CLASS_KEY.medium, remembered);
+    const host = mkHost({ armorClass: 'medium', appliedClass: 'medium', loadout: [1, 2, 5] });
+    const armory = new PlayerLoadout(host);
+    host.loadout = [0, 2, 6]; // authority fallback in progress, not a menu pick
+    armory.setArmorClass('heavy');
+    expect(settings.get(PlayerLoadout.CLASS_KEY.medium)).toBe(remembered);
   });
 });
 

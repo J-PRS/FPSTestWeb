@@ -356,8 +356,9 @@ export class PlayerLoadout {
       // remembered kit into the pending slot. Nothing here may touch
       // h.loadout or emit a switch: the class banks at respawn, and the
       // gun in your hand belongs to this life.
-      const leaving = this.pendingLoadout ?? this.h.loadout;
-      settings.set(PlayerLoadout.CLASS_KEY[this.h.armorClass], leaving.join(','));
+      // Deliberate slot edits already persist in setLoadoutSlot - saving
+      // the live array here would freeze an authority-forced fallback into
+      // the tier memory as if the player had chosen it.
       this.saveGear();
       if (c === this.h.appliedClass) {
         this.pendingLoadout = null; // back to the tier you're wearing - live edits again
@@ -380,17 +381,30 @@ export class PlayerLoadout {
    *  maxHealth getter), ordnance unshoulder, and the body model swap
    *  when the silhouette tier flips. */
   applyPendingClass(c: ArmorClass = this.h.armorClass): void {
-    // Install the banked kit FIRST - even when the tier didn't change,
-    // a pending loadout is a respawn pick waiting to land.
-    if (this.pendingLoadout) {
-      this.h.loadout = this.pendingLoadout;
-      this.pendingLoadout = null;
-      settings.set('fps-loadout', this.h.loadout.join(','));
-      this.emitKit();
+    const pickedLife = c === this.h.armorClass;
+    if (!this.kitLocked) {
+      if (pickedLife && this.pendingLoadout) {
+        this.h.loadout = this.pendingLoadout;
+        this.pendingLoadout = null;
+        settings.set('fps-loadout', this.h.loadout.join(','));
+        this.emitKit();
+      } else {
+        // Settings is the kit truth: a runtime fallback lasts only until
+        // the next life boundary. When the seat tier isn't the picked one
+        // (classUpdate lost the respawn race), wear THAT tier's remembered
+        // kit and leave the banked pick owed for the next respawn.
+        const kit = PlayerLoadout.parseLoadout(settings.get(PlayerLoadout.CLASS_KEY[c]));
+        if (kit.join(',') !== this.h.loadout.join(',')) {
+          this.h.loadout = kit;
+          settings.set('fps-loadout', kit.join(','));
+          this.emitKit();
+        }
+      }
     }
     // Gear banks with the kit - belt/sidearm/pack/perk/skill install on
-    // the same life boundary. fps-* mirrors track the LIVE picks.
-    if (this.pendingGear) {
+    // the same life boundary, and only when the seat is the picked tier.
+    // fps-* mirrors track the LIVE picks.
+    if (pickedLife && this.pendingGear) {
       const g = this.pendingGear;
       this.pendingGear = null;
       this.h.beltItem = g.beltItem;
@@ -407,9 +421,8 @@ export class PlayerLoadout {
       settings.set('fps-skill', g.skill);
     }
     if (this.h.appliedClass === c) {
-      // A just-installed banked kit was gated for the tier it was BUILT
-      // for: a wire-stomped armorClass (dropped classUpdate) can leave
-      // picks the live tier can't shoulder. Scrub or they reject all life.
+      // Same tier, new life: remembered or banked picks can still carry
+      // legacy locked weapons, so the live copy gets its runtime scrub.
       this.unshoulderLocked();
       return;
     }
@@ -444,15 +457,30 @@ export class PlayerLoadout {
     }
   }
 
-  /** Unshoulder restricted ordnance - swap each gated slot for the
-   *  chaingun so no slot ends up empty. Called when a tier drops below
-   *  heavy (respawn bank) AND at construction, since the persisted
-   *  loadout parses raw and can carry a stale locked pick. */
+  /** Unshoulder restricted ordnance for the life being played. This is
+   *  deliberately memoryless: the player's remembered kit may be illegal
+   *  for the seat authority forced on us, but only a menu pick may rewrite
+   *  that memory. */
   unshoulderLocked(): void {
     for (let i = 0; i < this.h.loadout.length; i += 1) {
       if (this.lockedFor(this.h.appliedClass, this.h.loadout[i])) {
-        this.setLoadoutSlot(i, PlayerLoadout.fallbackWid(this.h.appliedClass, this.h.loadout));
+        this.scrubLiveSlot(i, this.h.appliedClass);
       }
+    }
+  }
+
+  /** Runtime-only slot replacement - wire kit + viewmodel update, no
+   *  settings write. setLoadoutSlot is the user-pick path and stays the
+   *  only writer of per-class weapon memory. */
+  private scrubLiveSlot(slot: number, cls: ArmorClass): void {
+    const {h} = this;
+    const wid = PlayerLoadout.fallbackWid(cls, h.loadout);
+    const other = h.loadout.indexOf(wid);
+    if (other !== -1 && other !== slot) {h.loadout[other] = h.loadout[slot]!;}
+    h.loadout[slot] = wid;
+    this.emitKit();
+    if (h.weaponIndex === slot || h.weaponIndex === other) {
+      this.emitWeaponSwitch(h.loadout[h.weaponIndex]!);
     }
   }
 
@@ -547,17 +575,7 @@ export class PlayerLoadout {
    *  can't do this job - while a class swap is banked it edits
    *  pendingLoadout and the live gun keeps rejecting every pull. */
   unshoulderLiveSlot(slot: number): void {
-    const {h} = this;
-    const wid = PlayerLoadout.fallbackWid(h.appliedClass, h.loadout);
-    const other = h.loadout.indexOf(wid);
-    if (other !== -1 && other !== slot) {h.loadout[other] = h.loadout[slot]!;}
-    h.loadout[slot] = wid;
-    settings.set('fps-loadout', h.loadout.join(','));
-    settings.set(PlayerLoadout.CLASS_KEY[h.appliedClass], h.loadout.join(','));
-    this.emitKit();
-    if (h.weaponIndex === slot || h.weaponIndex === other) {
-      this.emitWeaponSwitch(h.loadout[h.weaponIndex]!);
-    }
+    this.scrubLiveSlot(slot, this.h.appliedClass);
   }
 
   /** Weapon changed: viewmodel/audio hook + the third-person body's
