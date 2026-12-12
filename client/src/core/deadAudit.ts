@@ -19,39 +19,68 @@ function tagOf(o: THREE.Object3D): string {
   // the umbrella can't name the leaking system, the label can.
   const dbg = o.userData?.dbg as { label?: string; kind?: string } | undefined;
   const probe = o.userData?.probe as { label?: string; kind?: string } | undefined;
-  return (dbg?.label)
+  const tagged = (dbg?.label)
     || (probe?.label)
     || (dbg?.kind)
     || (probe?.kind)
     || (o.userData?.kind as string)
-    || o.name
-    || o.type;
+    || o.name;
+  if (tagged) {return tagged;}
+  // InstancedMesh inherits type 'Mesh' - untagged pools (deployable
+  // bodies, nugget parts) fell into the loose-Mesh bucket and read as
+  // zombie growth when the census can't tell a pooled mesh from a
+  // mounted one. Pool meshes are design-static content; loose meshes
+  // are the leak surface. The split is what makes 'Mesh growth' mean
+  // anything at all.
+  if ((o as unknown as { isInstancedMesh?: boolean }).isInstancedMesh) {return 'instPoolUntagged';}
+  return o.type;
+}
+
+function geoMat(o: THREE.Object3D): [string, string] {
+  const mesh = o as THREE.Mesh;
+  const geo = (mesh.geometry as { type?: string } | undefined)?.type ?? '?';
+  const mat = (mesh.material as { type?: string } | undefined)?.type ?? '?';
+  return [geo, mat];
+}
+
+function censusOne(o: THREE.Object3D, counts: Map<string, number>): void {
+  if (!(o as THREE.Mesh).isMesh && !(o as THREE.Line).isLine && !(o as THREE.Sprite).isSprite && !(o as THREE.Points).isPoints) {return;}
+  const t = tagOf(o);
+  counts.set(t, (counts.get(t) ?? 0) + 1);
+  const [geo, mat] = geoMat(o);
+  // World-origin sitters: no legitimate content renders at exactly
+  // 0,0,0 - a mesh there is the never-positioned zombie pattern (the
+  // Mesh bucket's growth exemplar read @0,0,0 in 11 of 17 combat
+  // samples). Count + signature convict the source system outright.
+  if ((o as THREE.Mesh).isMesh && Math.abs(o.position.x) < 1 && Math.abs(o.position.y) < 1 && Math.abs(o.position.z) < 1) {
+    originN += 1;
+    originSig = `${o.type}/${geo}/${mat} tag:${t}${o.name ? ` name:${o.name}` : ''}`;
+  }
+  // Exemplar capture: a bucket that outgrows design scale names itself
+  // by geometry/material/parentage - static analysis ran out on the
+  // fxMesh umbrella once, never again. Overwritten each census: the
+  // LATEST member is the useful lead, not the first-ever (which is
+  // usually a design-static like terrainRing).
+  let chain = '';
+  for (let p = o.parent, d = 0; p && d < 3; p = p.parent, d += 1) {chain += `${p.type}${p.name ? `(${p.name})` : ''}<`;}
+  const pos = o.position;
+  exemplars.set(t, `${o.type}/${geo}/${mat} @${Math.round(pos.x)},${Math.round(pos.y)},${Math.round(pos.z)} up:${chain || 'root'}`);
 }
 
 export function censusScene(scene: THREE.Scene): Map<string, number> {
   const counts = new Map<string, number>();
-  scene.traverse((o): void => {
-    if (!(o as THREE.Mesh).isMesh && !(o as THREE.Line).isLine && !(o as THREE.Sprite).isSprite && !(o as THREE.Points).isPoints) {return;}
-    const t = tagOf(o);
-    counts.set(t, (counts.get(t) ?? 0) + 1);
-    // Exemplar capture: a bucket that outgrows design scale names itself
-    // by geometry/material/parentage - static analysis ran out on the
-    // fxMesh umbrella once, never again. Overwritten each census: the
-    // LATEST member is the useful lead, not the first-ever (which is
-    // usually a design-static like terrainRing).
-    {
-      const mesh = o as THREE.Mesh;
-      const geo = (mesh.geometry as { type?: string } | undefined)?.type ?? '?';
-      const mat = (mesh.material as { type?: string } | undefined)?.type ?? '?';
-      let chain = '';
-      for (let p = o.parent, d = 0; p && d < 3; p = p.parent, d += 1) {chain += `${p.type}${p.name ? `(${p.name})` : ''}<`;}
-      const pos = o.position;
-      exemplars.set(t, `${o.type}/${geo}/${mat} @${Math.round(pos.x)},${Math.round(pos.y)},${Math.round(pos.z)} up:${chain || 'root'}`);
-    }
-  });
+  originN = 0;
+  originSig = '';
+  scene.traverse((o): void => {censusOne(o, counts);});
   return counts;
 }
 const exemplars = new Map<string, string>();
+let originN = 0;
+let originSig = '';
+/** Meshes sitting at world origin - count + identity of the latest. */
+export function censusOrigin(): { n: number; sig: string } {
+  return { n: originN, sig: originSig };
+}
 /** Identity of one object per bucket - the answer to "what IS that". */
 export function censusExemplars(): Record<string, string> {
   const out: Record<string, string> = {};
@@ -87,8 +116,9 @@ export function censusHudLine(scene: THREE.Scene): string {
   let color = '#7ddf7d';
   if (trend > 20) {color = '#ff6b6b';}
   else if (trend > 5) {color = '#ffd166';}
+  const org = originN > 0 ? ` <span style="color:${originN > 20 ? '#ff6b6b' : '#8a8a8a'}">org:${originN}</span>` : '';
   return `<span class="dim">scene</span> <span style="color:${color}">${total} (${sign}/min)</span>${ 
-    top ? ` <span class="dim">${top}</span>` : ''}`;
+    top ? ` <span class="dim">${top}</span>` : ''}${org}`;
 }
 
 registerDiag('deadAudit', (): { deadAudit: string } => {
@@ -110,5 +140,6 @@ registerDiag('deadAudit', (): { deadAudit: string } => {
       cross.push(`remotes live=${rpCount}`);
     }
   }
-  return { deadAudit: `${total} objs | ${cross.join(' ')} | ${top}` };
+  const orgBit = originN > 0 ? ` | org:${originN}(${originSig})` : '';
+  return { deadAudit: `${total} objs | ${cross.join(' ')} | ${top}${orgBit}` };
 });

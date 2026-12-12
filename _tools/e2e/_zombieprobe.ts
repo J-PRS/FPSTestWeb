@@ -29,6 +29,8 @@ try {
         } catch (e) { out.census = { err: String(e).slice(0, 60) }; }
         try {
           if (ins.censusExemplars) { out.mem = { exemplars: ins.censusExemplars() }; }
+          const org = (ins as { censusOrigin?: () => { n: number; sig: string } }).censusOrigin;
+          if (org) { out.origin = org(); }
         } catch { /* exemplars best-effort */ }
         return out;
       })()`);

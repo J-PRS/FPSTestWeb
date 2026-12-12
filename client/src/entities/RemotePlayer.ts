@@ -202,6 +202,9 @@ export class RemotePlayer {
     this.position.copy(pos);
     this.previousPosition.copy(pos);
     this.interp.reseat(pos);
+    // A legitimate teleport is not a ghost jump - re-arm the watch
+    // baseline or the next frame registers the full teleport distance.
+    this._dbgPrevValid = false;
   }
 
   constructor(scene: THREE.Scene, playerId: string, startPos: { x: number; y: number; z: number }, terrain?: Terrain, _armorClass?: string) {
@@ -563,6 +566,9 @@ export class RemotePlayer {
     this.rotation.roll = 0;
     this.isOnGround = true;
     this.interp.reset(this.position);
+    // Respawn is a legitimate cross-map jump - without re-arming, the
+    // ghost-jump probe spammed GLITCH on every single respawn.
+    this._dbgPrevValid = false;
     if (!this.cloakHidden) {showRemote(this);}
   }
 

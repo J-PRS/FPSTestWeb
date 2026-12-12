@@ -1618,6 +1618,7 @@ init().then(async (): Promise<void> => {
     const ins = (window as unknown as { __inspect: { census?: unknown; censusExemplars?: unknown } }).__inspect;
     ins.census = m.censusScene;
     ins.censusExemplars = m.censusExemplars;
+    (ins as { censusOrigin?: unknown }).censusOrigin = m.censusOrigin;
   }).catch((): void => {});
   // Debug wiring (window.__test, __playRec, stateDebug) - dev hosts only.
   if (devtoolsOn && isDevHost() && (import.meta.env.DEV || urlParams.debug)) {await wireDebugTools();}
