@@ -213,7 +213,13 @@ const shellCorpses: ShellCorpse[] = [];
 export function noteShellCorpse(shooter: string | null | undefined, wt: number | undefined, pos: { x: number; y: number; z: number }, shotId?: string | null, serverId?: string | null): void {
   if (!shooter) {return;}
   shellCorpses.push({ x: pos.x, y: pos.y, z: pos.z, shooter, wt, at: performance.now(), shotId, serverId });
-  if (shellCorpses.length > 48) {shellCorpses.shift();}
+  // 128, not 48: the ring is global across ALL shooters while the exact-
+  // match window is 400ms - under cluster spam (flak 9-pellet bursts,
+  // chaingun streams, several bots) 48 slots cycle inside the window and
+  // evict the killing shell's corpse before its hit edge arrives. The
+  // exact-miss forensic (fresh=0 stale=0) cannot distinguish evicted
+  // from never-recorded; this kills the eviction half of the hypothesis.
+  if (shellCorpses.length > 128) {shellCorpses.shift();}
 }
 
 /** Nearest fresh corpse of `shooter` to a point - undefined when none
