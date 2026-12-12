@@ -1595,6 +1595,12 @@ init().then(async (): Promise<void> => {
   // stateHash arrived, the null handler no-oped, and every edge lost in
   // a hidden-tab/reset window stayed zombie until a lucky rejoin.
   stateDebug.wireStateDebug(sdbgCtx);
+  // Live-inspection hook in EVERY build: the scene graph is the only
+  // ground truth for 'what is actually mounted/dead', and gating it to
+  // dev hosts made preview/prod play uninspectable (visAudit read
+  // 'no scene' in real dumps). Read-only surface; the Alt+Q dump already
+  // exposes richer state than this.
+  (window as unknown as { __inspect: unknown }).__inspect = { scene, world };
   // Debug wiring (window.__test, __playRec, stateDebug) - dev hosts only.
   if (devtoolsOn && isDevHost() && (import.meta.env.DEV || urlParams.debug)) {await wireDebugTools();}
   // ?autopilot rides EVERY host including prod - the bot-driven soak is

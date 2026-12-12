@@ -24,6 +24,7 @@ import { telemetry, recDrift } from '../core/telemetry.js';
 // oxlint-disable-next-line import/no-unassigned-import
 // oxlint-disable-next-line import/no-unassigned-import
 import '../core/visAudit.js'; // side-effect: registers the Alt+Q visAudit section
+import '../core/deadAudit.js'; // side-effect: registers the Alt+Q deadAudit section
 import { setLogOverlayVisible } from '../ui/logPanel.js';
 import { setDebugOverlays } from '../ui/hud/indicators.js';
 import { setBootVeil } from '../ui/hud/hudChrome.js';
