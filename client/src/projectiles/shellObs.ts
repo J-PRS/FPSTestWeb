@@ -4,6 +4,7 @@
  *  instead of needing dedicated probe runs to detect them. */
 
 import { kfDevStats, birthLeadBias } from '../game/net/trajProbe.js';
+import { registerDiag } from '../core/fxDiag.js';
 
 export const shellObs = {
   bounces: 0,
@@ -143,3 +144,20 @@ export function shellObsLines(): string[] {
     `  shellobs2: interp=${shellObs.interpShells}step${shellObs.interpStepPeak}ratio${shellObs.interpRatioPeak} steps=${shellObs.interpSteps.slice(-6).join(' | ')}`,
   ];
 }
+
+/** Probe-readable jerk census - same registerDiag lane as the ribbon
+ *  section, so __trailDump carries shell visual-stability metrics for
+ *  headless measurement instead of depending on human Ctrl+Q pastes. */
+registerDiag('shells', () => ({
+  jerks: shellObs.jerks, jerksOwn: shellObs.jerksOwn, jerksWire: shellObs.jerksWire,
+  jerksAir: shellObs.jerksAir, jerksAirWire: shellObs.jerksAirWire,
+  frames: shellObs.frames, worstJerkDeg: shellObs.worstJerkDeg, worstJerkWt: shellObs.worstJerkWt,
+  offPeak: shellObs.offPeak, bigOffShells: shellObs.bigOffShells,
+  watchdogKills: shellObs.watchdogKills,
+  kf: { n: kfDevStats.n, avg: kfDevStats.n > 0 ? Math.round(kfDevStats.sum / kfDevStats.n * 100) / 100 : 0, over1: kfDevStats.over1, over3: kfDevStats.over3, max: kfDevStats.max,
+    early: kfDevStats.earlyN > 0 ? Math.round(kfDevStats.earlySum / kfDevStats.earlyN * 100) / 100 : 0,
+    mid: kfDevStats.midN > 0 ? Math.round(kfDevStats.midSum / kfDevStats.midN * 100) / 100 : 0,
+    late: kfDevStats.lateN > 0 ? Math.round(kfDevStats.lateSum / kfDevStats.lateN * 100) / 100 : 0,
+    earlyN: kfDevStats.earlyN, midN: kfDevStats.midN, lateN: kfDevStats.lateN },
+  birthLeadMs: Math.round(birthLeadBias.seconds * 1000),
+}));
