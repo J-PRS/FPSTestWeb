@@ -71,6 +71,15 @@ export class RemotePlayer {
   private interp = new RemoteInterp(this);
 
   // Public getters for main.ts access (removes need for (as any) casts)
+  /** Hidden-tab wake flush: the freeze queued or inflated stale buffer
+   *  state, and playing it out at 1x speed is the visible 'rewind'
+   *  nonsense. Netcode canon: never interpolate across a discontinuity -
+   *  drop the buffer; the next wire rows snap the remote to live truth
+   *  via the freshSeed path inside ~100ms. */
+  wakeFlush(): void {
+    this.interp.reset(this.position);
+  }
+
   get lastUpdateTime(): number { return this.interp.lastUpdate; }
   /** Last raw wire position - diagnostics only (render code reads the
    *  blended `position`). */

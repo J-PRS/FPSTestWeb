@@ -659,6 +659,26 @@ function fxTick(deps: GameLoopDeps, st: LoopState, budget: ReturnType<typeof cre
  *  only the tick driver is missing. 1Hz matches the background timer
  *  throttle; detection is one drain check per tick, cheap. */
 let hiddenWarmPumpArmed = false;
+let wakeFlushArmed = false;
+function installWakeInterpFlush(deps: GameLoopDeps): void {
+  if (wakeFlushArmed) {return;}
+  wakeFlushArmed = true;
+  document.addEventListener('visibilitychange', (): void => {
+    if (document.hidden) {return;}
+    // A hidden tab freezes rAF immediately - even a 1s task-switch
+    // queues staleness: snapshot pushes pile up or the adaptive delay
+    // inflates on batched arrivals, and playing that backlog out at 1x
+    // speed is the wake 'rewind' nonsense (the world replaying seconds
+    // of stale motion instead of jumping to live truth). Never replay
+    // across a discontinuity: drop every remote's buffer - 20Hz wire
+    // rows re-seat each remote inside ~100ms through the freshSeed
+    // snap. Costs nothing when nothing queued. The >3s reseat lane in
+    // NetworkManager rebuilds the world anyway; this covers every
+    // absence shorter than that and the window before it completes.
+    for (const rp of deps.world.remotePlayers.values()) {rp.wakeFlush();}
+  });
+}
+
 function installHiddenWarmPump(deps: GameLoopDeps, st: LoopState): void {
   if (hiddenWarmPumpArmed) {return;}
   hiddenWarmPumpArmed = true;
@@ -1271,6 +1291,7 @@ export function createGameLoop(deps: GameLoopDeps): { start(): void; whenStable(
   let renderElapsed = 0;
   const st: LoopState = { lastYaw: 0, lastPitch: 0, lowFpsFrames: 0, lowFpsAccum: 0, lastFpsDump: 0, gpuLevel: 0, cpuLevel: 0, cpuBound: false, headroomAccum: 0, autoPixel: false, fxCursor: 0, fxJobs: [], fxJobLast: new Map(), shadowAcc: 0, renderAcc: 0, autoCap: null, expOff: { shadows: false, clouds: false, lod: false, post: false }, expAt: 0, warmN: 0, warmed: false, warmVeilHeld: false, veilStable: 0, veilFrames: 0, veilLive: false, veilLiveFrames: 0, veilFroze: false, bootWarmup: new BootWarmup() };
   installHiddenWarmPump(deps, st);
+  installWakeInterpFlush(deps);
 
   // stats.js perf panels - FPS/MS/MB in a row along the bottom-right,
   // toggled with ` (backquote). stats.js only renders one panel per
