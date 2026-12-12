@@ -41,6 +41,7 @@ _tools
 _uncap_chrome.bat
 _uncap_firefox.bat
 _zzz
+assets
 changelog.txt
 client
 concepts

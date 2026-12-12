@@ -337,6 +337,54 @@ pistol.visible = false;
 return pistol;
 }
 
+// Warhammer v1 (2026-12): procedural oak-haft/box-head melee prop.
+// Replaced by the authored mace GLB; kept verbatim for Gun Lab A/B.
+export function mkWarhammer_v1(): THREE.Group {
+const knuckleMat = new THREE.MeshLambertMaterial({ color: 0x8A_4A_3A, emissive: 0x20_10_0C });
+const woodMat = new THREE.MeshLambertMaterial({ color: 0x5A_3C_24 });
+const steelMat = new THREE.MeshLambertMaterial({ color: 0xC8_D0_D8, emissive: 0x2A_2E_33 });
+const hammerGroup = new THREE.Group();
+// Haft - 62cm of oak, tapering toward the head. Long on purpose: the
+// swing reads like a sabre cut, where the SHAFT is what sweeps across
+// the frame and the head is dragged along behind it. A stubby haft
+// makes the head the only thing the eye can follow, which is the
+// opposite of the read we want.
+const haft = new THREE.Mesh(new THREE.CylinderGeometry(0.026, 0.034, 0.62, 8), woodMat);
+haft.rotation.x = Math.PI / 2;
+haft.position.z = -0.28;
+hammerGroup.add(haft);
+// Leather grip wrap - reads as the hand end of the haft.
+const wrap = new THREE.Mesh(new THREE.CylinderGeometry(0.037, 0.037, 0.12, 8), knuckleMat);
+wrap.rotation.x = Math.PI / 2;
+wrap.position.z = -0.03;
+hammerGroup.add(wrap);
+// Steel langet running from the haft up into the head.
+const langet = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.035, 0.2), steelMat);
+langet.position.z = -0.5;
+hammerGroup.add(langet);
+// The head - the whole point of the prop. 26cm across, ~15% of the
+// frame width at the contact.
+const head = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.2, 0.3), steelMat);
+head.position.z = -0.72;
+hammerGroup.add(head);
+// Striking face - darker, slightly proud of the head.
+const face = new THREE.Mesh(new THREE.BoxGeometry(0.275, 0.215, 0.04), darkMat);
+face.position.z = -0.885;
+hammerGroup.add(face);
+// Rear peen + top spike - the warhammer silhouette.
+const peen = new THREE.Mesh(new THREE.BoxGeometry(0.15, 0.14, 0.12), darkMat);
+peen.position.z = -0.55;
+hammerGroup.add(peen);
+const spike = new THREE.Mesh(new THREE.ConeGeometry(0.042, 0.16, 6), steelMat);
+spike.position.set(0, 0.16, -0.72);
+hammerGroup.add(spike);
+const pommel = new THREE.Mesh(new THREE.SphereGeometry(0.032, 8, 6), steelMat);
+pommel.position.z = 0.05;
+hammerGroup.add(pommel);
+hammerGroup.visible = false;
+return hammerGroup;
+}
+
 // Registry for the Gun Lab - key is a display label.
 export const ARCHIVE_BUILDERS: [string, () => THREE.Group][] = [
   ['cannon_v1', mkCannon_v1],
@@ -346,4 +394,5 @@ export const ARCHIVE_BUILDERS: [string, () => THREE.Group][] = [
   ['bolt_v1', mkBolt_v1],
   ['mortar_v1', mkMortar_v1],
   ['pistol_v1', mkPistol_v1],
+  ['warhammer_v1', mkWarhammer_v1],
 ];

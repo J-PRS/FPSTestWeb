@@ -4,7 +4,11 @@ import { getMuzzleFlashTexture } from '../../effects/glowTexture.js';
 import { mkPlasmaCannon, mkPlasmaGun, mkSprinkler, mkRailgun, mkLightningGun, mkShocklance, mkHealBeam } from './weaponsGeoEnergy.js';
 import { mkPistol, mkRevolver, mkRepair, mkBlaster } from './weaponsGeoSidearm.js';
 import { mkBolt, mkDisc, mkChaingun, mkMortar, mkGrenadeLauncher, mkSticky, mkFlak, mkShotgun, mkCannon, mkRpg, mkMrv, mkBombard, mkGonne, mkBasilisk, mkRocketLauncher, mkHowitzer, mkFastDisc } from './weaponsGeoBallistic.js';
-import { darkMat } from './weaponKit.js';
+import { bodyMat } from './weaponKit.js';
+import { bakeVertexAO } from '../../effects/vertexAO.js';
+import { assetUrl } from '../../core/assetUrl.js';
+import { Logger } from '../../core/Logger.js';
+import { mkGltfLoader, loadGlbOrMain } from '../../gltfLoad.js';
 
 // Procedural weapon geometry - every viewmodel gun built from primitives.
 // Extracted from ViewModel's constructor; returns the built maps so the
@@ -158,52 +162,22 @@ fistGroup.rotation.copy(FIST_ROT);
 fistGroup.visible = false;
 parent.add(fistGroup);
 
-// Warhammer - the melee swing prop. Sized for the SCREEN, not for a
-// real workshop: at true scale (8cm head, 14mm haft) it read as a
-// stick flying around the view, so the head is chunky and the haft
-// short - the head leads the swing, the haft trails it. The group
-// origin is the GRIP: the swing env flies it through the staged
-// HAMMER_* poses and it owns the frame (the gun is holstered).
-const woodMat = new THREE.MeshLambertMaterial({ color: 0x5A_3C_24 });
-const steelMat = new THREE.MeshLambertMaterial({ color: 0xC8_D0_D8, emissive: 0x2A_2E_33 });
+// Authored mace - the melee swing prop. The export ships grip-forward
+// along -Z with a one-metre reach, so the swing env can keep flying the
+// same HAMMER_* grip poses without a corrective child transform.
 const hammerGroup = new THREE.Group();
-// Haft - 62cm of oak, tapering toward the head. Long on purpose: the
-// swing reads like a sabre cut, where the SHAFT is what sweeps across
-// the frame and the head is dragged along behind it. A stubby haft
-// makes the head the only thing the eye can follow, which is the
-// opposite of the read we want.
-const haft = new THREE.Mesh(new THREE.CylinderGeometry(0.026, 0.034, 0.62, 8), woodMat);
-haft.rotation.x = Math.PI / 2;
-haft.position.z = -0.28;
-hammerGroup.add(haft);
-// Leather grip wrap - reads as the hand end of the haft.
-const wrap = new THREE.Mesh(new THREE.CylinderGeometry(0.037, 0.037, 0.12, 8), knuckleMat);
-wrap.rotation.x = Math.PI / 2;
-wrap.position.z = -0.03;
-hammerGroup.add(wrap);
-// Steel langet running from the haft up into the head.
-const langet = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.035, 0.2), steelMat);
-langet.position.z = -0.5;
-hammerGroup.add(langet);
-// The head - the whole point of the prop. 26cm across, ~15% of the
-// frame width at the contact.
-const head = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.2, 0.3), steelMat);
-head.position.z = -0.72;
-hammerGroup.add(head);
-// Striking face - darker, slightly proud of the head.
-const face = new THREE.Mesh(new THREE.BoxGeometry(0.275, 0.215, 0.04), darkMat);
-face.position.z = -0.885;
-hammerGroup.add(face);
-// Rear peen + top spike - the warhammer silhouette.
-const peen = new THREE.Mesh(new THREE.BoxGeometry(0.15, 0.14, 0.12), darkMat);
-peen.position.z = -0.55;
-hammerGroup.add(peen);
-const spike = new THREE.Mesh(new THREE.ConeGeometry(0.042, 0.16, 6), steelMat);
-spike.position.set(0, 0.16, -0.72);
-hammerGroup.add(spike);
-const pommel = new THREE.Mesh(new THREE.SphereGeometry(0.032, 8, 6), steelMat);
-pommel.position.z = 0.05;
-hammerGroup.add(pommel);
+void loadGlbOrMain(mkGltfLoader(), assetUrl('/assets/models/mace.glb')).then(async (gltf): Promise<void> => {
+  const mace = gltf.scene;
+  mace.traverse((o): void => {
+    const mesh = o as THREE.Mesh;
+    if (!mesh.isMesh) {return;}
+    mesh.material = bodyMat;
+  });
+  await bakeVertexAO(mace);
+  hammerGroup.add(mace);
+}).catch((error): void => {
+  Logger.warn('mace viewmodel load failed', error);
+});
 hammerGroup.position.copy(HAMMER_ENTER);
 hammerGroup.rotation.copy(HAMMER_ROT_ENTER);
 hammerGroup.visible = false;

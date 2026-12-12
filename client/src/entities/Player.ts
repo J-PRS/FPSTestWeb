@@ -574,6 +574,14 @@ export class Player {
         // smoothstep's mid-end snap.
         const s = t * t * t * (t * (t * 6 - 15) + 10);
         this.deadSpectateAnchor.lerpVectors(this.spectateAnchorFrom, anchor.pos, s);
+        if (t >= 1) {
+          // Track phase: copying the replica pos raw transmits every
+          // interp reseat / extrapolation correction into the camera as
+          // jitter. Exponential smoothing (frame-rate independent) lets
+          // the boom glide through wire noise; the lag reads as a
+          // natural follow drift, exactly what a death cam wants.
+          this.deadSpectateAnchor.lerp(anchor.pos, 1 - Math.exp(-dt / 0.1));
+        }
       }
       this.visuals.updateCamera(this.camera, this.terrain, {
         pos: this.deadSpectateAnchor, yaw: 0, pitch: 0,
