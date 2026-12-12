@@ -315,7 +315,7 @@ export class EffectsManager {
 
   // Hitscan beam flash (remote railgun discharge): a transient additive
   // rod from→to that fades fast. Pooled like particles - mesh+mat reused.
-  spawnBeam(from: THREE.Vector3, to: THREE.Vector3, colorHex = 0x99_EE_FF): void {
+  spawnBeam(from: THREE.Vector3, to: THREE.Vector3, colorHex = 0x99_EE_FF, lifeS = 0.35): void {
     // Hidden tabs spawn but never drain (no rAF) - the regain pileup.
     if (document.hidden) {return;}
     _v.subVectors(to, from);
@@ -334,7 +334,7 @@ export class EffectsManager {
     b.mesh.scale.set(0.14, len, 0.14);
     b.mat.color.setHex(colorHex);
     b.mat.opacity = 0.85;
-    b.maxLife = 0.35;
+    b.maxLife = lifeS;
     b.life = b.maxLife;
     this.scene.add(b.mesh);
     this.beams.push(b);

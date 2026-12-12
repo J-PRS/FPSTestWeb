@@ -32,7 +32,7 @@ export function paintLgBeam(deps: NetCtx['deps'], ownerId: string, origin: THREE
   for (let d = 1.5; d <= LG_RANGE; d += 1.5) {
     _bP.copy(origin).addScaledVector(dir, d);
     if (_bP.y < terr.getHeight(_bP.x, _bP.z)) {
-      deps.lazyEffects().spawnBeam(start, _bP, 0x8F_DC_FF);
+      deps.lazyEffects().spawnBeam(start, _bP, 0x8F_DC_FF, 0.12);
       let bestD2 = LG_BOUNCE_RANGE * LG_BOUNCE_RANGE;
       let hit: THREE.Vector3 | null = null;
       for (const rp of deps.world.remotePlayers.values()) {
@@ -40,11 +40,11 @@ export function paintLgBeam(deps: NetCtx['deps'], ownerId: string, origin: THREE
         const d2 = _bP.distanceToSquared(rp.pos) - 0.5; // capsule slack
         if (d2 < bestD2) { bestD2 = d2; hit = rp.pos; }
       }
-      if (hit) {deps.lazyEffects().spawnBeam(_bP, hit, 0x8F_DC_FF);}
+      if (hit) {deps.lazyEffects().spawnBeam(_bP, hit, 0x8F_DC_FF, 0.12);}
       return;
     }
   }
-  deps.lazyEffects().spawnBeam(start, origin.clone().addScaledVector(dir, LG_RANGE), 0x8F_DC_FF);
+  deps.lazyEffects().spawnBeam(start, origin.clone().addScaledVector(dir, LG_RANGE), 0x8F_DC_FF, 0.12);
 }
 
 // Shocklance zap, observer side: three colored rods fanning the honest
