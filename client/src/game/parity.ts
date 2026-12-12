@@ -197,9 +197,9 @@ export function noteWireHitGap(gap: number, spd: number, victim: string, predict
 // was in the registry at all (destroy-edge race or replication cull) -
 // itself diagnostic: the hitting shell already snapped+deleted before
 // the hit edge landed.
-export const victimHitProx: { d: number; shooter: string; wt?: number }[] = [];
-export function noteVictimHitProx(d: number, shooter: string, wt?: number): void {
-  victimHitProx.push({ d: Number(d.toFixed(2)), shooter, wt });
+export const victimHitProx: { d: number; shooter: string; wt?: number; bd?: number }[] = [];
+export function noteVictimHitProx(d: number, shooter: string, wt?: number, bd?: number): void {
+  victimHitProx.push({ d: Number(d.toFixed(2)), shooter, wt, bd: bd !== undefined && Number.isFinite(bd) ? Number(bd.toFixed(2)) : undefined });
   if (victimHitProx.length > 40) {victimHitProx.shift();}
 }
 
@@ -867,7 +867,16 @@ function victimhitLines(): string[] {
   const missing = judgeable.length - found.length;
   const vAvg = found.length > 0 ? found.reduce((a, b) => a + b, 0) / found.length : 0;
   const vOver2 = found.filter(d => d > 2).length;
-  return [`  victimhit: n=${judgeable.length} noshell=${missing} avg=${vAvg.toFixed(2)}m max=${found.length > 0 ? Math.max(...found).toFixed(2) : '-'}m >2m=${vOver2} (shell-vs-me on MY screen when hit landed)`];
+  // Victim-to-blast: the blast paints at server truth, so this measures
+  // what the hit LOOKED like - small means the explosion visibly happened
+  // at my body even when the shell corpse lagged behind (wireDriven
+  // render lag is cosmetic, not injustice). bdAbsent = hits with no
+  // blast recorded at all (melee/hitscan correct, or blast edge lost).
+  const withBd = judgeable.filter(v => v.bd !== undefined);
+  const bds = withBd.map(v => v.bd!);
+  const bAvg = bds.length > 0 ? bds.reduce((a, b) => a + b, 0) / bds.length : 0;
+  const bOver2 = bds.filter(d => d > 2).length;
+  return [`  victimhit: n=${judgeable.length} noshell=${missing} avg=${vAvg.toFixed(2)}m max=${found.length > 0 ? Math.max(...found).toFixed(2) : '-'}m >2m=${vOver2} | blast: n=${withBd.length} avg=${bAvg.toFixed(2)}m >2m=${bOver2} (shell/blast-vs-me when hit landed - BLAST is the truth criterion)`];
 }
 
 /** Dump section - the census line leads, recent misses follow
@@ -919,6 +928,9 @@ registerDiag('parity', () => ({
       avg: found.length > 0 ? Math.round(found.reduce((a, b) => a + b, 0) / found.length * 100) / 100 : 0,
       max: found.length > 0 ? Math.round(Math.max(...found) * 100) / 100 : 0,
       over2: found.filter(d => d > 2).length,
+      blastN: judgeable.filter(v => v.bd !== undefined).length,
+      blastAvg: (() => { const b = judgeable.filter(v => v.bd !== undefined).map(v => v.bd!); return b.length > 0 ? Math.round(b.reduce((x, y) => x + y, 0) / b.length * 100) / 100 : 0; })(),
+      blastOver2: judgeable.filter(v => v.bd !== undefined && v.bd! > 2).length,
     };
   })(),
   byKind: Object.fromEntries([...counts.entries()].map(([k, n]) => [k, `${n}/${stamps.get(k) ?? 0}`])),

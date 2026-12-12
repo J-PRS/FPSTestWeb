@@ -59,6 +59,21 @@ export class ExplosionTracker {
     return this.recentExplosions;
   }
 
+  /** Nearest rendered blast center to a point within the window - the
+   *  victimhit WYSIWYG criterion: the blast paints at server truth, so
+   *  victim-to-blast distance is what the hit LOOKED like, untainted by
+   *  the wireDriven render lag a corpse measurement carries. */
+  nearestBlast(x: number, y: number, z: number, maxAgeMs = 500): number {
+    const now = Date.now();
+    let best = Infinity;
+    for (const e of this.getRecentExplosions()) {
+      if (now - e.timestamp > maxAgeMs) {continue;}
+      const d = Math.hypot(e.position.x - x, e.position.y - y, e.position.z - z);
+      if (d < best) {best = d;}
+    }
+    return best;
+  }
+
   private cleanup(): void {
     const cutoff = Date.now() - FRAG_MESSAGE_DURATION;
     // Entries are append-ordered by timestamp - find the first live one
