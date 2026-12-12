@@ -17,6 +17,10 @@ export interface PartPool {
 
 export function makePartPool(scene: THREE.Scene, geo: THREE.BufferGeometry, mat: THREE.Material, cap: number): PartPool {
   const mesh = new THREE.InstancedMesh(geo, mat, cap);
+  // Census tag: pooled instances are accounted content, not loose-mesh
+  // suspects - the deadAudit Mesh bucket must hold only genuine loose
+  // meshes or its growth verdict can't convict anything.
+  mesh.userData.dbg = { label: `partPool:${geo.type}` };
   mesh.count = cap;
   mesh.frustumCulled = false; // units span the map
   // Standard Lambert depth uses the built-in program - the instanced

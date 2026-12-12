@@ -13,19 +13,29 @@ interface InspectWorld {
   nuggets?: unknown;
 }
 
-function tagOf(o: THREE.Object3D): string {
-  // label before kind: fxMesh is one umbrella tag over a dozen effect
-  // systems (terrainRing/debris/damageNumbers/...) - a growth verdict on
-  // the umbrella can't name the leaking system, the label can.
+function tagAt(o: THREE.Object3D): string | undefined {
   const dbg = o.userData?.dbg as { label?: string; kind?: string } | undefined;
   const probe = o.userData?.probe as { label?: string; kind?: string } | undefined;
-  const tagged = (dbg?.label)
+  return (dbg?.label)
     || (probe?.label)
     || (dbg?.kind)
     || (probe?.kind)
     || (o.userData?.kind as string)
-    || o.name;
-  if (tagged) {return tagged;}
+    || o.name
+    || undefined;
+}
+
+function tagOf(o: THREE.Object3D): string {
+  // label before kind: fxMesh is one umbrella tag over a dozen effect
+  // systems (terrainRing/debris/damageNumbers/...) - a growth verdict on
+  // the umbrella can't name the leaking system, the label can.
+  // Ancestry walk: a system that tags its ROOT group accounts every
+  // mesh inside it - tagging is impossible to forget piecemeal because
+  // one line at the root covers the whole subtree.
+  for (let n: THREE.Object3D | null = o; n; n = n.parent) {
+    const t = tagAt(n);
+    if (t) {return t;}
+  }
   // InstancedMesh inherits type 'Mesh' - untagged pools (deployable
   // bodies, nugget parts) fell into the loose-Mesh bucket and read as
   // zombie growth when the census can't tell a pooled mesh from a
