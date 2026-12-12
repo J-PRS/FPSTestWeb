@@ -4,7 +4,7 @@
 // replicas, pickups) so a dump row reads 'N mounted vs M live' instead of
 // needing inference from fx counts. Runs in every build - the dump is
 // the user's and the scene is the only truth that matters.
-import type * as THREE from 'three';
+import * as THREE from 'three';
 import { registerDiag } from './fxDiag';
 
 interface InspectWorld {
