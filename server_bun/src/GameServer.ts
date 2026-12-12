@@ -776,12 +776,19 @@ export class GameServer {
   /** Ops snapshot for /metrics. */
   getMetrics(): ReturnType<typeof opsGetMetrics> { return opsGetMetrics(this); }
 
-  /** Every room's rolling health counters in one map - the /admin/diag
-   *  bundle's half of the story (refuse/reject/anomaly counts per room). */
+  /** Every room's health counters in one map - the /admin/diag bundle's
+   *  half of the story. The rolling 15s window alone is a trap for
+   *  low-frequency keys: they clear before anyone reads them, and a
+   *  zero reads as "never happened" (2026-12-12: an hour of shot-path
+   *  forensics chased a window artifact while shots processed fine).
+   *  Since-boot totals are the truth for existence questions; the window
+   *  keys ride as `win.<key>` for rate questions. */
   roomHealth(): Record<string, Record<string, number>> {
     const out: Record<string, Record<string, number>> = {};
     for (const room of this.rooms.values()) {
-      out[room.name] = Object.fromEntries(room.health);
+      const merged: Record<string, number> = Object.fromEntries(room.healthTotal);
+      for (const [k, v] of room.health) { merged[`win.${k}`] = v; }
+      out[room.name] = merged;
     }
     return out;
   }
