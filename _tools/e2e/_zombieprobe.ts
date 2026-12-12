@@ -11,6 +11,7 @@ const client = await launchClient(URL);
 
 type Sample = { t: number; census: Record<string, number>; vfx: Record<string, unknown>; mem: Record<string, unknown>; origin?: { n: number; sig: string }; leaks?: { orphans: number; scanned: number; total: number } };
 const samples: Sample[] = [];
+let evalErrOnce = false;
 try {
   await client.page.waitForFunction('window.__inspect && window.__inspect.census', { timeout: 120000 });
   console.log('census hook live - sampling');
@@ -33,13 +34,20 @@ try {
         } catch { /* exemplars best-effort */ }
         try {
           const lk = window.__leaks ? window.__leaks() : null;
-          if (lk && typeof lk.orphansNow === 'number') { out.leaks = { orphans: lk.orphansNow, scanned: lk.tracked, total: lk.convicted }; }
+          if (lk && typeof lk.orphansNow === 'number') { out.leaks = {
+            orphans: lk.orphansNow, scanned: lk.tracked, total: lk.convicted,
+            // primitives only - raw entries can carry Error objects whose
+            // serialization rejects the whole evaluate (probe13: 0 samples).
+            top: (lk.topSites || []).slice(0, 6).map((t) => ({ site: String(t.site).slice(0, 140), orphans: t.orphans, kind: String(t.kind) })),
+          }; }
         } catch { /* leak census best-effort */ }
         return out;
       })()`);
       const lr = row as { leaks?: { orphans: number; scanned: number; total: number } };
       samples.push({ t: Math.round((Date.now() - (endAt - MINUTES * 60_000)) / 1000), census: row.census as Record<string, number>, vfx: {}, mem: (row.mem ?? {}) as Record<string, unknown>, origin: row.origin as { n: number; sig: string } | undefined, leaks: lr.leaks });
-    } catch { /* eval race - keep sampling */ }
+    } catch (e) {
+      if (!evalErrOnce) { evalErrOnce = true; console.log('eval err:', String(e).slice(0, 200)); }
+    }
   }
 } finally {
   await closeClient(client);
@@ -69,4 +77,5 @@ if (leakSeries.length > 1) {
   const growth = leakSeries[leakSeries.length - 1]! - leakSeries[0]!;
   console.log(`leakWatch orphans: ${leakSeries.join(',')} -> growth ${growth} (${growth > 0 ? 'LEAK SUSPECT' : 'FLAT'})`);
 }
-console.log(JSON.stringify({ minutes: MINUTES, samples: samples.length, verdicts, exemplars, originSeries, lastOrigin }, null, 1));
+const lastLeaks = samples[samples.length - 1]?.leaks ?? null;
+console.log(JSON.stringify({ minutes: MINUTES, samples: samples.length, verdicts, exemplars, originSeries, lastOrigin, lastLeaks }, null, 1));
