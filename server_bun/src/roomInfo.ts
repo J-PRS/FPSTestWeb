@@ -135,7 +135,8 @@ function infoPing(room: Room): Partial<RoomInfo> {
     transitVarOf: (pid): number => room.moveSim.transitVarOf(pid),
     uplinkBiasOf: (pid): number | undefined => room.moveSim.uplinkBiasOf(pid),
     transitNote: (pid, rtt, stamp): void => {
-      if (room.lastPingStamp.get(pid) !== stamp) {return;}
+      if (room.lastPingStamp.get(pid) !== stamp) {room.healthBump('pong.stalestamp'); return;}
+      room.healthBump('pong.seen');
       room.moveSim.feedTransit(pid, rtt);
       // Echo the server-measured RTT back  -  the client's own ping/pong
       // number includes its event-loop stall, so the pair reads as

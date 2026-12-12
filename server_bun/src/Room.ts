@@ -1130,6 +1130,7 @@ export class Room {
       ?? humans[(Math.trunc(this.pingCycle / 10)) % humans.length]!;
     const stamp = wallNow();
     this.lastPingStamp.set(target.id, stamp);
+    this.healthBump('ping.sent');
     // clk: the client's clock-offset error the fireAt instrument
     // measured (+ = its serverNow runs behind true). Feeding it back
     // lets the client converge under asymmetric links where stamp+rtt/2
