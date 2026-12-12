@@ -227,11 +227,17 @@ export function noteShellCorpse(shooter: string | null | undefined, wt: number |
  *  than ~400ms is beyond the measurement's meaning anyway). */
 export function corpseByShotId(shooter: string, shotId: string, px: number, py: number, pz: number, maxAgeMs = 400): { d: number; wt?: number; x?: number; y?: number; z?: number } | undefined {
   const now = performance.now();
+  // Nearest match, not first: fan pulls share ONE shotId across every
+  // pellet, so first-in-ring reads a sibling that died anywhere on the
+  // map as the exact match (the 362m 'exact' victimhit artifact). The
+  // shellFates map learned this first; same fix shape.
+  let best: { d: number; wt?: number; x?: number; y?: number; z?: number } | undefined;
   for (const c of shellCorpses) {
     if (c.shooter !== shooter || (c.shotId !== shotId && c.serverId !== shotId) || now - c.at > maxAgeMs) {continue;}
-    return { d: Math.hypot(c.x - px, c.y - py, c.z - pz), wt: c.wt, x: c.x, y: c.y, z: c.z };
+    const d = Math.hypot(c.x - px, c.y - py, c.z - pz);
+    if (!best || d < best.d) {best = { d, wt: c.wt, x: c.x, y: c.y, z: c.z };}
   }
-  return undefined;
+  return best;
 }
 
 /** Miss forensics: is the id absent entirely, present-but-stale, or
