@@ -1614,6 +1614,9 @@ init().then(async (): Promise<void> => {
   // 'no scene' in real dumps). Read-only surface; the Alt+Q dump already
   // exposes richer state than this.
   (window as unknown as { __inspect: unknown }).__inspect = { scene, world };
+  void import('./core/deadAudit.js').then((m): void => {
+    (window as unknown as { __inspect: { census?: unknown } }).__inspect.census = m.censusScene;
+  }).catch((): void => {});
   // Debug wiring (window.__test, __playRec, stateDebug) - dev hosts only.
   if (devtoolsOn && isDevHost() && (import.meta.env.DEV || urlParams.debug)) {await wireDebugTools();}
   // ?autopilot rides EVERY host including prod - the bot-driven soak is
