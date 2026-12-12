@@ -9,7 +9,7 @@ const MINUTES = Number(process.argv[2] ?? 4);
 const URL = process.env.ZOMBIE_URL ?? 'http://localhost:5500/quickjoin?server=127.0.0.1:8000&bots=8&autopilot=1&debug=1';
 const client = await launchClient(URL);
 
-type Sample = { t: number; census: Record<string, number>; vfx: Record<string, unknown>; mem: Record<string, unknown> };
+type Sample = { t: number; census: Record<string, number>; vfx: Record<string, unknown>; mem: Record<string, unknown>; origin?: { n: number; sig: string } };
 const samples: Sample[] = [];
 try {
   await client.page.waitForFunction('window.__inspect && window.__inspect.census', { timeout: 120000 });
@@ -29,12 +29,11 @@ try {
         } catch (e) { out.census = { err: String(e).slice(0, 60) }; }
         try {
           if (ins.censusExemplars) { out.mem = { exemplars: ins.censusExemplars() }; }
-          const org = (ins as { censusOrigin?: () => { n: number; sig: string } }).censusOrigin;
-          if (org) { out.origin = org(); }
+          if (ins.censusOrigin) { out.origin = ins.censusOrigin(); }
         } catch { /* exemplars best-effort */ }
         return out;
       })()`);
-      samples.push({ t: Math.round((Date.now() - (endAt - MINUTES * 60_000)) / 1000), census: row.census as Record<string, number>, vfx: {}, mem: (row.mem ?? {}) as Record<string, unknown> });
+      samples.push({ t: Math.round((Date.now() - (endAt - MINUTES * 60_000)) / 1000), census: row.census as Record<string, number>, vfx: {}, mem: (row.mem ?? {}) as Record<string, unknown>, origin: row.origin as { n: number; sig: string } | undefined });
     } catch { /* eval race - keep sampling */ }
   }
 } finally {
@@ -58,4 +57,6 @@ for (const k of keys) {
 }
 verdicts.sort((a, b) => (a.verdict === b.verdict ? b.peak - a.peak : a.verdict < b.verdict ? -1 : 1));
 const exemplars = (samples[samples.length - 1]?.mem as { exemplars?: unknown } | undefined)?.exemplars ?? null;
-console.log(JSON.stringify({ minutes: MINUTES, samples: samples.length, verdicts, exemplars }, null, 1));
+const originSeries = samples.map((s2) => s2.origin?.n ?? -1);
+const lastOrigin = samples[samples.length - 1]?.origin ?? null;
+console.log(JSON.stringify({ minutes: MINUTES, samples: samples.length, verdicts, exemplars, originSeries, lastOrigin }, null, 1));

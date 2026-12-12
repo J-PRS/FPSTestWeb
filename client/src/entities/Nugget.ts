@@ -404,6 +404,12 @@ export class Nugget {
     // never converge (escalate → replay → refuse → re-detect, forever).
     // Bit-identical replicas are the lane's load-bearing assumption; a
     // ≤0.5m correction on a palm-sized gem is visually invisible.
+    // Settle truth before the early-out: the server says this gem RESTS
+    // here - a replica already at the exact spot still owes the atRest
+    // flag, or zero-vel spawns (positions bit-identical from birth)
+    // never settle and the pickup hash lane desyncs them forever.
+    this.settled = true;
+    this.vel.set(0, 0, 0);
     if (dSq === 0) {return;}
     // The predicted tumble overshot the server's rest - the "knocked it
     // and it snapped back" report. Drift under ~7m is the knock edge
@@ -421,8 +427,6 @@ export class Nugget {
     if (wasRest && dSq > 7 * 7 && !this.throttleBurst && msSinceRebase() > 8000) {parityMiss('nugrest', { dM: Math.round((dSq) ** 0.5 * 10) / 10 });}
     this.throttleBurst = false;
     this.pos.set(p.x, p.y, p.z);
-    this.vel.set(0, 0, 0);
-    this.settled = true;
   }
 
   /** Server launched (or knocked) this token: restart the shared tumble

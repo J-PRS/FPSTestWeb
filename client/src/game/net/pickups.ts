@@ -3,6 +3,7 @@
 // all rules (radius, TTL, team credit) live in RoomPickups server-side.
 
 import type { NetCtx } from './ctx.js';
+import type { NetDeps } from '../netHandlers.js';
 import { reconcileReplicas } from '../replicas.js';
 import { tokenTier, POWERUP, type PickupKind } from '../../../../shared/pickups.js';
 import { BELT_MAX } from '../../../../shared/weapons.js';
@@ -108,9 +109,125 @@ function corpseFling(pos: { x: number; y: number; z: number }): { x: number; y: 
   return null;
 }
 
+type PickupMeshMap = Map<number, { nugget: Nugget; kind: PickupKind; val: number }>;
+
+/** Probe-readable settle census, extracted from wirePickups for the
+ *  line budget - pure read of the mesh map, no closure state. */
+function buildPickupDiag(pickupMeshes: PickupMeshMap): Record<string, unknown> {
+  let settled = 0; let unsettledZeroVel = 0; let unsettledMoving = 0; let collected = 0;
+  const unsettledIds: string[] = [];
+  for (const [id, e] of pickupMeshes) {
+    const n = e.nugget;
+    if (n.collected) {collected += 1; continue;}
+    if ((n as unknown as { settled: boolean }).settled) {settled += 1; continue;}
+    const v = n.vel;
+    if (v.x === 0 && v.y === 0 && v.z === 0) {unsettledZeroVel += 1;}
+    else {unsettledMoving += 1;}
+    if (unsettledIds.length < 12) {unsettledIds.push(String(id));}
+  }
+  return {
+    meshN: pickupMeshes.size,
+    settled,
+    unsettledZeroVel,
+    unsettledMoving,
+    collected,
+    parkedN: pendingDrops.size,
+    parkedIds: [...pendingDrops.keys()].slice(0, 12).join(','),
+    unsettledIds: unsettledIds.join(','),
+  };
+}
+
+/** Re-spawn for a live id: true when the id already hosts a nugget and
+ *  the edge was consumed (rest-spot relaunch/rest). A kind/val swap
+ *  retires the stale replica and lets the spawn continue fresh. */
+function touchLivePickup(pickupMeshes: PickupMeshMap, nm: NetCtx['nm'], row: { id: number; pos: { x: number; y: number; z: number }; kind: PickupKind; val: number; vel?: { x: number; y: number; z: number } }): boolean {
+  const { id, pos, kind, val, vel } = row;
+  const live = pickupMeshes.get(id);
+  if (!live) {return false;}
+  if (live.kind !== kind || live.val !== val) {
+    // kind is constructor-fixed (it chose the nugget's parts) - a
+    // recycled id hosting a different kind can never patch its way to
+    // truth and would desync the pickup hash lane forever.
+    live.nugget.serverCollect();
+    pickupMeshes.delete(id);
+    return false;
+  }
+  // A blast-knock rest spot - the server's truth lands where the
+  // tumble ended; converge the replica there. Launch/knock edges
+  // carry vel and restart the shared tumble; a no-vel edge is the
+  // server's settled rest and snaps even an in-flight replica.
+  if (vel && (vel.x || vel.y || vel.z)) {live.nugget.relaunch(pos, vel, (nm().serverPingMs ?? nm().getPing() ?? 0) / 2000);}
+  // A no-vel edge means the server already settled it - snap even
+  // mid-tumble (the client's flight is the stale truth). Dropping it
+  // while tumbling left phantom-knocked gems desynced for good.
+  else {live.nugget.serverRest(pos);}
+  return true;
+}
+
+/** Orphan sweep: a serverOwned nugget NO wire entry references is a
+ *  zombie by definition - collect-proof (the server never heard of it)
+ *  and otherwise reap-proof. The spawnNugget chokepoint stops new ones
+ *  at creation; this retires any that predate it or slip a future path,
+ *  riding the roster cadence so a leaked gem self-heals in seconds
+ *  instead of littering the floor for the match. */
+function sweepOrphanNuggets(nuggets: Nugget[], pickupMeshes: PickupMeshMap): void {
+  const wired = new Set<object>();
+  for (const e of pickupMeshes.values()) {wired.add(e.nugget as object);}
+  for (const n of nuggets) {
+    if (n.serverOwned && !n.collected && !n.dead && !wired.has(n as object)) {n.serverCollect();}
+  }
+}
+
+function spawnNuggetPickup(deps: NetDeps, pickupMeshes: PickupMeshMap, row: { id: number; pos: { x: number; y: number; z: number }; kind: PickupKind; val: number; vel?: { x: number; y: number; z: number } }, from?: { x: number; y: number; z: number }): void {
+const { id, pos, kind, val, vel } = row;
+  // Token denominations carry their own tint/size - the tier IS the
+  // value read (white 1 < green 3 < blue 9 < purple 27).
+  const tier = kind === 'token' ? tokenTier(val) : null;
+  const spawnPos = from ?? pos;
+  const spawnVel = from
+    ? { x: (pos.x - from.x) / 0.45, y: (pos.y - from.y) / 0.45 + 4, z: (pos.z - from.z) / 0.45 }
+    : vel;
+  // Uniqueness chokepoint: one nugget per id, no exceptions. A spawn
+  // that materializes while the same id is still parked (roster rows
+  // carry no vel, so they skip parking and spawn immediately; the parked
+  // timer then fired a SECOND spawn that overwrote the map entry) used
+  // to orphan the first nugget into a serverOwned NOWIRE zombie -
+  // collect-proof, reap-proof, resting on the floor forever. Consume
+  // the park entry and retire any live occupant before creating.
+  cancelParked(id);
+  const occupant = pickupMeshes.get(id);
+  if (occupant) {
+    occupant.nugget.serverCollect();
+    pickupMeshes.delete(id);
+  }
+  const nugget = new Nugget(
+    deps.lazyScene(),
+    new THREE.Vector3(spawnPos.x, spawnPos.y, spawnPos.z),
+    spawnVel ? new THREE.Vector3(spawnVel.x, spawnVel.y, spawnVel.z) : _zeroVel,
+    tier?.color ?? PICKUP_ACCENT[kind],
+    pickupParts(kind),
+    tier?.scale ?? 1,
+  );
+  nugget.serverOwned = true;
+  // Server velocity is the truth - the constructor's random spread would
+  // make the local tumble diverge from the server's and snap at rest.
+  if (spawnVel) {nugget.vel.set(spawnVel.x, spawnVel.y, spawnVel.z);}
+  // Zero-vel spawns ARE the server's rest truth (spawns arrive
+  // pre-grounded). The shared tumble early-returns on exactly-zero
+  // velocity before any settle verdict can fire, so without the
+  // explicit rest the replica hovered at move-forever: atRest never
+  // set, hash lane null while the server hashes pos - the permanent
+  // pickup desync the forensics convicted (stuck ids all read
+  // 'move v0').
+  if (!spawnVel || (spawnVel.x === 0 && spawnVel.y === 0 && spawnVel.z === 0)) {
+    nugget.serverRest(pos);
+  }
+  deps.entities().nuggets.push(nugget);
+  pickupMeshes.set(id, { nugget, kind, val });
+}
+
 export function wirePickups(ctx: NetCtx): void {
   const { deps, networkManager, chat, nm } = ctx;
-
   // Every pickup renders as the same Nugget class offline drops use -
   // physically tumbling, blast-scatterable; the kind reads purely by
   // tint (heal green, armor orange, tag red...). They live in the shared
@@ -134,102 +251,19 @@ export function wirePickups(ctx: NetCtx): void {
   // Probe-readable settle census: the statehash lane reads pos null for
   // parked entries and never-settled nuggets alike - this splits them so
   // a persistent null-pos desync names its class instead of hiding it.
-  registerDiag('pickups', () => {
-    let settled = 0; let unsettledZeroVel = 0; let unsettledMoving = 0; let collected = 0;
-    const unsettledIds: string[] = [];
-    for (const [id, e] of pickupMeshes) {
-      const n = e.nugget;
-      if (n.collected) {collected += 1; continue;}
-      if ((n as unknown as { settled: boolean }).settled) {settled += 1; continue;}
-      const v = n.vel;
-      if (v.x === 0 && v.y === 0 && v.z === 0) {unsettledZeroVel += 1;}
-      else {unsettledMoving += 1;}
-      if (unsettledIds.length < 12) {unsettledIds.push(String(id));}
-    }
-    return {
-      meshN: pickupMeshes.size,
-      settled,
-      unsettledZeroVel,
-      unsettledMoving,
-      collected,
-      parkedN: pendingDrops.size,
-      parkedIds: [...pendingDrops.keys()].slice(0, 12).join(','),
-      unsettledIds: unsettledIds.join(','),
-    };
-  });
+  registerDiag('pickups', (): Record<string, unknown> => buildPickupDiag(pickupMeshes));
   // Corpse-fling: a scatter pickup near a fresh rendered death spawns
   // AT the corpse the player saw and launches toward the wire pos -
   // serverRest converges it to truth when the tumble settles. Runs even
   // when the wire carries vel: kill scatters inherit the corpse's own
   // momentum (server vel is tumble truth, not scatter truth), so the
   // corpse→rest fling reads better than a pop-in at wire pos.
-  const spawnNugget = (id: number, pos: { x: number; y: number; z: number }, kind: PickupKind, val: number, vel?: { x: number; y: number; z: number }, from?: { x: number; y: number; z: number }): void => {
-    // Token denominations carry their own tint/size - the tier IS the
-    // value read (white 1 < green 3 < blue 9 < purple 27).
-    const tier = kind === 'token' ? tokenTier(val) : null;
-    const spawnPos = from ?? pos;
-    const spawnVel = from
-      ? { x: (pos.x - from.x) / 0.45, y: (pos.y - from.y) / 0.45 + 4, z: (pos.z - from.z) / 0.45 }
-      : vel;
-    // Uniqueness chokepoint: one nugget per id, no exceptions. A spawn
-    // that materializes while the same id is still parked (roster rows
-    // carry no vel, so they skip parking and spawn immediately; the parked
-    // timer then fired a SECOND spawn that overwrote the map entry) used
-    // to orphan the first nugget into a serverOwned NOWIRE zombie -
-    // collect-proof, reap-proof, resting on the floor forever. Consume
-    // the park entry and retire any live occupant before creating.
-    cancelParked(id);
-    const occupant = pickupMeshes.get(id);
-    if (occupant) {
-      occupant.nugget.serverCollect();
-      pickupMeshes.delete(id);
-    }
-    const nugget = new Nugget(
-      deps.lazyScene(),
-      new THREE.Vector3(spawnPos.x, spawnPos.y, spawnPos.z),
-      spawnVel ? new THREE.Vector3(spawnVel.x, spawnVel.y, spawnVel.z) : _zeroVel,
-      tier?.color ?? PICKUP_ACCENT[kind],
-      pickupParts(kind),
-      tier?.scale ?? 1,
-    );
-    nugget.serverOwned = true;
-    // Server velocity is the truth - the constructor's random spread would
-    // make the local tumble diverge from the server's and snap at rest.
-    if (spawnVel) {nugget.vel.set(spawnVel.x, spawnVel.y, spawnVel.z);}
-    deps.entities().nuggets.push(nugget);
-    pickupMeshes.set(id, { nugget, kind, val });
-  };
-  /** Re-spawn for a live id: true when the id already hosts a nugget and
-   *  the edge was consumed (rest-spot relaunch/rest). A kind/val swap
-   *  retires the stale replica and lets the spawn continue fresh. */
-  const touchLive = (id: number, pos: { x: number; y: number; z: number }, kind: PickupKind, val: number, vel?: { x: number; y: number; z: number }): boolean => {
-    const live = pickupMeshes.get(id);
-    if (!live) {return false;}
-    if (live.kind !== kind || live.val !== val) {
-      // kind is constructor-fixed (it chose the nugget's parts) - a
-      // recycled id hosting a different kind can never patch its way to
-      // truth and would desync the pickup hash lane forever.
-      live.nugget.serverCollect();
-      pickupMeshes.delete(id);
-      return false;
-    }
-    // A blast-knock rest spot - the server's truth lands where the
-    // tumble ended; converge the replica there. Launch/knock edges
-    // carry vel and restart the shared tumble; a no-vel edge is the
-    // server's settled rest and snaps even an in-flight replica.
-    if (vel && (vel.x || vel.y || vel.z)) {live.nugget.relaunch(pos, vel, (nm().serverPingMs ?? nm().getPing() ?? 0) / 2000);}
-    // A no-vel edge means the server already settled it - snap even
-    // mid-tumble (the client's flight is the stale truth). Dropping it
-    // while tumbling left phantom-knocked gems desynced for good.
-    else {live.nugget.serverRest(pos);}
-    return true;
-  };
   const addPickup = (id: number, pos: { x: number; y: number; z: number }, kind: PickupKind = 'gem', val = 1, vel?: { x: number; y: number; z: number }): void => {
     if (!Number.isFinite(pos.x + pos.y + pos.z)) {deps.logger.warn(`pickup #${id} dropped: non-finite position`); return;}
     deps.lazyDemoManager?.()?.recordPickupSpawned(id, kind, pos);
-    if (touchLive(id, pos, kind, val, vel)) {return;}
+    if (touchLivePickup(pickupMeshes, nm, { id, pos, kind, val, vel })) {return;}
     const fling = corpseFling(pos);
-    if (fling) {spawnNugget(id, pos, kind, val, vel, fling); return;}
+    if (fling) {spawnNuggetPickup(deps, pickupMeshes, { id, pos, kind, val, vel }, fling); return;}
     // No fling yet - maybe the corpse's kill frame is still in flight on
     // the other lane. Park the SPAWN, not a nugget: the drop materializes
     // once - bursting from a rescued corpse (noteCorpseFling) or at wire
@@ -240,10 +274,10 @@ export function wirePickups(ctx: NetCtx): void {
     // zero) - join-snapshot rows arrive without vel and must not stall
     // 800ms behind a corpse that will never come.
     if (vel && (kind === 'gem' || kind === 'tag' || kind === 'token')) {
-      parkDrop(id, pos, kind, val, (from): void => { spawnNugget(id, pos, kind, val, vel, from); });
+      parkDrop(id, pos, kind, val, (from): void => { spawnNuggetPickup(deps, pickupMeshes, { id, pos, kind, val, vel }, from); });
       return;
     }
-    spawnNugget(id, pos, kind, val, vel);
+    spawnNuggetPickup(deps, pickupMeshes, { id, pos, kind, val, vel });
   };
   // Re-export on ctx - gameState needs it for pickups lying down on join.
   ctx.addPickup = addPickup;
@@ -264,19 +298,8 @@ export function wirePickups(ctx: NetCtx): void {
         e.nugget.serverCollect(); // fade; updateNuggets reaps
       },
     });
-    // Orphan sweep: a serverOwned nugget NO wire entry references is a
-    // zombie by definition - collect-proof (the server never heard of it)
-    // and otherwise reap-proof. The spawnNugget chokepoint stops new ones
-    // at creation; this retires any that predate it or slip a future path,
-    // riding the roster cadence so a leaked gem self-heals in seconds
-    // instead of littering the floor for the match.
-    const wired = new Set<object>();
-    for (const e of pickupMeshes.values()) {wired.add(e.nugget as object);}
-    for (const n of deps.entities().nuggets) {
-      if (n.serverOwned && !n.collected && !n.dead && !wired.has(n as object)) {n.serverCollect();}
-    }
+    sweepOrphanNuggets(deps.entities().nuggets, pickupMeshes);
   };
-
   networkManager.onPickupSpawn = (id, pos, kind, val, vel): void => {
     if (deps.world.playbackMode) {return;} // live match gems don't belong in the replay
     addPickup(id, pos, kind ?? 'gem', val ?? 1, vel);
