@@ -197,9 +197,9 @@ export function noteWireHitGap(gap: number, spd: number, victim: string, predict
 // was in the registry at all (destroy-edge race or replication cull) -
 // itself diagnostic: the hitting shell already snapped+deleted before
 // the hit edge landed.
-export const victimHitProx: { d: number; shooter: string; wt?: number; bd?: number }[] = [];
-export function noteVictimHitProx(d: number, shooter: string, wt?: number, bd?: number): void {
-  victimHitProx.push({ d: Number(d.toFixed(2)), shooter, wt, bd: bd !== undefined && Number.isFinite(bd) ? Number(bd.toFixed(2)) : undefined });
+export const victimHitProx: { d: number; shooter: string; wt?: number; bd?: number; gd?: number }[] = [];
+export function noteVictimHitProx(d: number, shooter: string, wt?: number, bd?: number, gd?: number): void {
+  victimHitProx.push({ d: Number(d.toFixed(2)), shooter, wt, bd: bd !== undefined && Number.isFinite(bd) ? Number(bd.toFixed(2)) : undefined, gd });
   if (victimHitProx.length > 40) {victimHitProx.shift();}
 }
 
@@ -931,6 +931,13 @@ registerDiag('parity', () => ({
       blastN: judgeable.filter(v => v.bd !== undefined).length,
       blastAvg: (() => { const b = judgeable.filter(v => v.bd !== undefined).map(v => v.bd!); return b.length > 0 ? Math.round(b.reduce((x, y) => x + y, 0) / b.length * 100) / 100 : 0; })(),
       blastOver2: judgeable.filter(v => v.bd !== undefined && v.bd! > 2).length,
+      // Excess over rewind: gd is the server-measured rewind-ghost gap
+      // (how far the victim was rewound for THIS hit) - the shell dying
+      // gd meters behind the victim is correct lagcomp geometry, only
+      // the excess is true replication divergence. THE conviction number.
+      excessN: judgeable.filter(v => v.gd !== undefined && v.d >= 0).length,
+      excessAvg: (() => { const rows = judgeable.filter(v => v.gd !== undefined && v.d >= 0).map(v => Math.max(0, v.d - v.gd!)); return rows.length > 0 ? Math.round(rows.reduce((x, y) => x + y, 0) / rows.length * 100) / 100 : 0; })(),
+      excessOver2: judgeable.filter(v => v.gd !== undefined && v.d >= 0 && v.d - v.gd! > 2).length,
     };
   })(),
   byKind: Object.fromEntries([...counts.entries()].map(([k, n]) => [k, `${n}/${stamps.get(k) ?? 0}`])),

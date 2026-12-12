@@ -181,16 +181,17 @@ function wirePlayerLifecycle(ctx: NetCtx): void {
 
 
 /** Wire playerHit → health/death feedback + the demo's damage edge. */
-function handleWireHit(ctx: NetCtx, shooterId: string, targetId: string, damage: number, health: number, opts?: { armor?: number; predicted?: boolean; shotId?: string }): void {
+function handleWireHit(ctx: NetCtx, shooterId: string, targetId: string, damage: number, health: number, opts?: { armor?: number; predicted?: boolean; shotId?: string; gd?: number }): void {
   const armor = opts?.armor;
   const predicted = opts?.predicted;
   const shotId = opts?.shotId;
+  const gd = opts?.gd;
   const { deps, nm } = ctx;
   if (deps.world.playbackMode) {return;}
   inv('wire-hit-finite', Number.isFinite(damage) && Number.isFinite(health), { damage, health, shooterId, targetId });
   if (!Number.isFinite(damage) || !Number.isFinite(health)) {return;}
   recordWireHitDemo(ctx, shooterId, targetId, damage);
-  if (targetId === nm().getLocalPlayerId()) {wireHitSelf(ctx, shooterId, damage, health, armor, shotId); return;}
+  if (targetId === nm().getLocalPlayerId()) {wireHitSelf(ctx, shooterId, damage, health, armor, shotId, gd); return;}
 
   // Remote victims validate the exact-match chain too - same corpse ring,
   // far more samples than waiting for the passive observer to be hit.
@@ -334,7 +335,7 @@ let exactHits = 0;
 let exactMisses = 0;
 
 let victimScanCount = 0;
-function victimProxScan(deps: NetCtx['deps'], shooterId: string, pos: THREE.Vector3, localId?: string, hitShotId?: string): void {
+function victimProxScan(deps: NetCtx['deps'], shooterId: string, pos: THREE.Vector3, localId?: string, hitShotId?: string, gd?: number): void {
   victimScanCount += 1;
   if (victimScanCount <= 3 || victimScanCount % 25 === 0) {deps.logger.warn(`victimhit scan #${victimScanCount} shotId=${hitShotId ?? 'NONE'} shooter=${shooterId}`);}
   const scan = scanNearestShell(deps, shooterId, pos, hitShotId);
@@ -368,10 +369,10 @@ function victimProxScan(deps: NetCtx['deps'], shooterId: string, pos: THREE.Vect
         const rd = retry.best === Infinity
           ? (nearestBlastEvent(victimNow.x, victimNow.y, victimNow.z) < 10 ? -2 : -1)
           : retry.best;
-        noteVictimHitProx(rd, shooterId, retry.bestWt, deps.explosionTracker.nearestBlast(victimNow.x, victimNow.y, victimNow.z));
+        noteVictimHitProx(rd, shooterId, retry.bestWt, deps.explosionTracker.nearestBlast(victimNow.x, victimNow.y, victimNow.z), gd);
       }, 150);
     } else {
-      noteVictimHitProx(noshellD, shooterId, scan.bestWt, deps.explosionTracker.nearestBlast(pos.x, pos.y, pos.z));
+      noteVictimHitProx(noshellD, shooterId, scan.bestWt, deps.explosionTracker.nearestBlast(pos.x, pos.y, pos.z), gd);
     }
   }
   maybeWarnVictimHit(deps, shooterId, pos, scan, localId, hitShotId);
@@ -476,11 +477,11 @@ function maybeWarnVictimHit(deps: NetCtx['deps'], shooterId: string, pos: THREE.
 }
 
 /** playerHit on the LOCAL seat - corpse-revive, shield soak, hurt feedback. */
-function wireHitSelf(ctx: NetCtx, shooterId: string, damage: number, health: number, armor?: number, shotId?: string): void {
+function wireHitSelf(ctx: NetCtx, shooterId: string, damage: number, health: number, armor?: number, shotId?: string, gd?: number): void {
   const { deps } = ctx;
   const {logger} = deps;
   const player = deps.lazyPlayer();
-  victimProxScan(deps, shooterId, player.pos, ctx.nm().getLocalPlayerId(), shotId);
+  victimProxScan(deps, shooterId, player.pos, ctx.nm().getLocalPlayerId(), shotId, gd);
   if (player.isDead) {deadSeatHit(ctx, shooterId, damage, health);}
   if (armor !== undefined && Number.isFinite(armor)) {player.armor = armor;}
   // Shielded hits route to the energy tank (server kept health
@@ -749,8 +750,8 @@ function wirePlayerCombat(ctx: NetCtx): void {
   const {logger} = deps;
 
   // oxlint-disable-next-line max-params -- wire handler arity is the sender's contract
-  networkManager.onPlayerHit = (shooterId, targetId, damage, health, armor, predicted, shotId): void =>
-    handleWireHit(ctx, shooterId, targetId, damage, health, { armor, predicted, shotId });
+  networkManager.onPlayerHit = (shooterId, targetId, damage, health, armor, predicted, shotId, gd): void =>
+    handleWireHit(ctx, shooterId, targetId, damage, health, { armor, predicted, shotId, gd });
 
   networkManager.onShotRejected = makeShotRejectedHandler(ctx, networkManager);
 
