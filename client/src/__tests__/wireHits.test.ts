@@ -48,6 +48,17 @@ describe('victim-side hit edges (wire level)', (): void => {
     feed(h.nm, hitMsg(40));
     expect(player.isDead).toBe(true);
   });
+
+  it('a shooter-dead rejection seats the corpse instead of reject-spamming', (): void => {
+    const h = makeDeps();
+    const player = h.player as { isDead: boolean };
+    feed(h.nm, {
+      type: 'shotRejected', reason: 'Shot: shooter dead', health: 0, shotId: 'sx-dead',
+    } as unknown as ServerMessage);
+    expect(player.isDead).toBe(true);
+    expect(h.calls.hud).toContain('hide');
+    expect(h.calls.hud).toContain('setDeathOverlay');
+  });
 });
 
 /** Victimhit probe corpse-ring coverage: a bot shell that detonates on

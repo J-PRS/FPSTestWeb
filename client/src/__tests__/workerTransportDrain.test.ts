@@ -107,6 +107,24 @@ describe('WorkerTransport drain', (): void => {
     expect(config.onMessage).toHaveBeenCalledWith({ type: 'chat' }, expect.any(Number));
   });
 
+  it('drops worker events that arrive after teardown', (): void => {
+    // Stall recovery replaces the whole worker facade. Without a closed
+    // gate the retiring worker's last buffered events drain into the NEW
+    // session after its gameState - an old respawn edge can revive a seat
+    // the authority still owns as dead.
+    const config = makeConfig();
+    const t = new WorkerTransport(config);
+    t.connect();
+    t.disconnect();
+    FakeWorker.last.emit({ kind: 'ev', j: { type: 'matchNotice', text: 'stale' }, at: Date.now() });
+    FakeWorker.last.emit({ kind: 'down', code: 1006, reason: 'replaced' });
+    flushDrain();
+    expect(config.onMessage).not.toHaveBeenCalled();
+    expect(config.onDisconnect).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(500);
+    expect(FakeWorker.last.terminated).toBe(true);
+  });
+
   it('time-slices a large burst at the 8ms budget and preserves order across turns', async (): Promise<void> => {
     // A ~1024-event reclaim replay used to dispatch in one macrotask at
     // exactly the rejoin moment. The drain now breaks past an 8ms budget

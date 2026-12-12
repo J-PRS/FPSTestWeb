@@ -110,12 +110,16 @@ export class WorkerTransport implements GameTransport {
   private drainGapEma = 16;
   private lastDrainAt = 0;
   private coalesced = 0;
+  /** One-shot facade: after teardown the retiring worker's in-flight
+   *  events belong to the dead lane, not the replacement session. */
+  private closed = false;
 
   constructor(private readonly config: ConnectionConfig) {
     performance.mark('load:netWorkerCtor');
     this.worker = new Worker(new URL('./netWorker.ts', import.meta.url), { type: 'module' });
     this.worker.addEventListener('message', (e: MessageEvent<Ev>): void => this.enqueue(e.data));
     this.worker.addEventListener('error', (e): void => {
+      if (this.closed) {return;}
       logger.error('net worker error', e.message);
       config.onError?.(new Error(e.message || 'net worker crashed'));
       // A crashed worker is a dead lane - fire 'down' so the session
@@ -145,6 +149,7 @@ export class WorkerTransport implements GameTransport {
   connected(): boolean { return this.open; }
 
   disconnect(): void {
+    this.closed = true;
     this.open = false;
     this.pending.length = 0;
     if (this.drainTimer) { clearTimeout(this.drainTimer); this.drainTimer = null; }
@@ -157,6 +162,7 @@ export class WorkerTransport implements GameTransport {
   }
 
   private enqueue(ev: Ev): void {
+    if (this.closed) {return;}
     // Worker module-eval finished - splits boot cost from the dial in
     // the TTS mark chain (ev goes straight through, never queued).
     if (ev.kind === 'ready') { performance.mark('load:netWorkerReady'); return; }

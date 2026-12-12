@@ -701,6 +701,15 @@ function makeShotRejectedHandler(ctx: NetCtx, networkManager: NetCtx['networkMan
     if (deps.world.playbackMode) {return;}
     const player = deps.lazyPlayer();
     killPredictedShell(deps, shotId);
+    // A dead-shooter verdict is authoritative death-state truth too: a
+    // missed/late kill edge must not leave the seat visibly alive and
+    // reject-spamming the whole respawn window. Leave deadConfirmedByWire
+    // false - a later non-lethal hit remains proof of the opposite race.
+    if (reason.endsWith('shooter dead') && !player.isDead) {
+      player.isDead = true;
+      deps.lazyHud().hide();
+      deps.lazyHud().setDeathOverlay(true);
+    }
     // The authority says this pick is class-locked - a stale slot keeps
     // spam-rejecting every pull for the rest of the life. Unshoulder it
     // to the class fallback once and the next pull fires something legal.
