@@ -312,7 +312,7 @@ export class RoomProjectiles {
       const d = field.data, s = field.stride;
       for (let i = 0; i < d.length; i += s) {if (d[i]! > maxByte) {maxByte = d[i]!;}}
     }
-    this.fieldMax = (maxByte / HM_DIVISOR) * HM_HEIGHT_SCALE * (field!.heightScale ?? 1);
+    this.fieldMax = (maxByte / HM_DIVISOR) * HM_HEIGHT_SCALE * (field?.heightScale ?? 1);
     // Schedules were solved against the old ceiling - resweep until each
     // arc re-earns its skip against the new field.
     for (const proj of this.projs.values()) {proj.terrainAt = 0;}
