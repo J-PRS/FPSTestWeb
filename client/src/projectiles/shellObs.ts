@@ -14,6 +14,12 @@ export const shellObs = {
   jerks: 0,
   jerksOwn: 0,
   jerksWire: 0,
+  /** Sim-space direction flips - the REAL teleport count. The rendered
+   *  measure above counts deliberate muzzle-splice blend decay as jerks;
+   *  the sim path has no splice, so a direction change there is a true
+   *  reseat/keyframe teleport. jerks - jerksSim ~= splice-blend noise. */
+  jerksSim: 0,
+  jerksSimAir: 0,
   jerksFlat: 0,
   jerksFlatOwn: 0,
   jerksAir: 0,
@@ -68,8 +74,9 @@ export class ShellJerkProbe {
   /** Frame sample - call only while the shell is live (not exploded):
    *  death transitions are legitimate discontinuities, not jerks. */
   private lastBounceAge = -99;
-  sample(f: { rx: number; ry: number; rz: number; dt: number; wt: number; offLen: number; own: boolean; bouncy: boolean; age: number; clearance?: number; bouncesTaken?: number }): void {
+  sample(f: { rx: number; ry: number; rz: number; dt: number; wt: number; offLen: number; own: boolean; bouncy: boolean; age: number; clearance?: number; bouncesTaken?: number; sx?: number; sy?: number; sz?: number }): void {
     const { rx, ry, rz, dt, wt, offLen, own, bouncy, age } = f;
+    if (f.sx !== undefined && dt > 0.001) {this.sampleSim(f.sx, f.sy ?? 0, f.sz ?? 0, dt, age, f.clearance ?? 99);}
     const clearance = f.clearance ?? 99;
     const bouncesTaken = f.bouncesTaken ?? 0;
     if (bouncesTaken !== (this as {lb?: number}).lb) {(this as {lb?: number}).lb = bouncesTaken; if (bouncesTaken > 0) {this.lastBounceAge = age;}}
@@ -90,6 +97,29 @@ export class ShellJerkProbe {
       if (deg > JERK_DEG && dt <= 0.1 && !postBounce) {this.countJerk({ deg, age, wt, own, spd: n2, clearance, bouncy, dt });}
     }
     this.vx = dx; this.vy = dy; this.vz = dz;
+  }
+
+  /** Sim-space parallel sampler - same direction-flip measure on the
+   *  logical shell position, which never carries splice/render offsets. */
+  private spx = 0; private spy = 0; private spz = 0;
+  private svx = 0; private svy = 0; private svz = 0;
+  private simPrimed = false;
+  private sampleSim(sx: number, sy: number, sz: number, dt: number, age: number, clearance: number): void {
+    void age;
+    const dx = (sx - this.spx) / dt, dy = (sy - this.spy) / dt, dz = (sz - this.spz) / dt;
+    this.spx = sx; this.spy = sy; this.spz = sz;
+    if (!this.simPrimed) {this.simPrimed = true; this.svx = dx; this.svy = dy; this.svz = dz; return;}
+    const n1 = Math.hypot(this.svx, this.svy, this.svz);
+    const n2 = Math.hypot(dx, dy, dz);
+    if (n1 > JERK_MIN_SPD && n2 > JERK_MIN_SPD) {
+      const cos = (this.svx * dx + this.svy * dy + this.svz * dz) / (n1 * n2);
+      const deg = Math.acos(Math.max(-1, Math.min(1, cos))) * 180 / Math.PI;
+      if (deg > JERK_DEG && dt <= 0.1) {
+        shellObs.jerksSim += 1;
+        if (clearance > 2) {shellObs.jerksSimAir += 1;}
+      }
+    }
+    this.svx = dx; this.svy = dy; this.svz = dz;
   }
 
   private countOffsets(offLen: number, own: boolean): void {
@@ -151,6 +181,7 @@ export function shellObsLines(): string[] {
 registerDiag('shells', () => ({
   jerks: shellObs.jerks, jerksOwn: shellObs.jerksOwn, jerksWire: shellObs.jerksWire,
   jerksAir: shellObs.jerksAir, jerksAirWire: shellObs.jerksAirWire,
+  jerksSim: shellObs.jerksSim, jerksSimAir: shellObs.jerksSimAir,
   frames: shellObs.frames, worstJerkDeg: shellObs.worstJerkDeg, worstJerkWt: shellObs.worstJerkWt,
   offPeak: shellObs.offPeak, bigOffShells: shellObs.bigOffShells,
   watchdogKills: shellObs.watchdogKills,
