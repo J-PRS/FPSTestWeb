@@ -1,3 +1,4 @@
+import { recentBirths } from '../core/compileHook.js';
 import { setForcedRemoteLod } from '../entities/remoteAnim.js';
 import type { createFrameBudget } from '../core/frameBudget.js';
 import type { createPerfHud } from '../core/perfHud.js';
@@ -52,8 +53,10 @@ export function noteRenderSpike(ms: number, info: { programs?: unknown[] | null;
       }
       return '?';
     });
+  const dProgN = (info.programs?.length ?? 0) - prePrograms;
   renderSpikes.push({ ms: Math.round(ms),
-    dProg: (info.programs?.length ?? 0) - prePrograms,
+    dProg: dProgN,
+    born: dProgN > 0 ? recentBirths(1500) : undefined,
     progs: newProgs.length > 0 ? newProgs.join('+') : undefined,
     dGeo: info.memory.geometries - preGeo,
     dTex: info.memory.textures - preTex,

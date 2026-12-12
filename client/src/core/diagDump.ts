@@ -128,7 +128,7 @@ function pushAimProbe(lines: string[], ctx: StateDebugContext): void {
 // sustained <40fps; Alt+Q is the on-demand version. Unknown phases are
 // printed as-is so new marks never need wiring here.
 function renderStallsLine(spikes: Record<string, unknown>[]): string {
-  const part = (s: Record<string, unknown>): string => `${s['ms']}ms@+${s['dProg']}prog/${s['dGeo']}geo/${s['dTex']}tex@${s['at']}s${s['progs'] ? `<${s['progs']}>` : ''}`;
+  const part = (s: Record<string, unknown>): string => `${s['ms']}ms@+${s['dProg']}prog/${s['dGeo']}geo/${s['dTex']}tex@${s['at']}s${s['progs'] ? `<${s['progs']}>` : ''}${s['born'] ? ` born{${s['born']}}` : ''}`;
   return `  renderStalls: ${spikes.map(part).join(' ')}`;
 }
 

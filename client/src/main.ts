@@ -72,7 +72,20 @@ import { createCombat } from './game/combat.js';
 import { TeamBots } from './game/bots/index.js';
 import type { SoloConquest } from './game/soloConquest.js';
 import { MODES , type ModeId, TEAM_COLORS } from '../../shared/teams.js';
+import { noteObjectBirth } from './core/compileHook.js';
 import { firstTerrain, probeBootMap, bootPrimeTerrain, bootPrimedPreset, bootApplySavedMap, armSessionVeil, type MapSnapshot } from './game/net/world.js';
+
+// Birth-stamp every scene addition: mid-game compile storms (the 20+min
+// +9prog/500ms class) can't be convicted without knowing WHAT object
+// first-rendered. One ring entry per add - negligible cost, the spike
+// telemetry aggregates the last 1.5s when a compile batch lands.
+{
+  const origAdd = THREE.Object3D.prototype.add;
+  THREE.Object3D.prototype.add = function (this: THREE.Object3D, ...objs: THREE.Object3D[]): THREE.Object3D {
+    for (const o of objs) {noteObjectBirth(o);}
+    return origAdd.apply(this, objs as []) as THREE.Object3D;
+  };
+}
 import { resolveMapSpec, parseMapSpecJson, type MapSpec } from '../../shared/mapSpec.js';
 import { seatKits } from '../../shared/structKits.js';
 import { setTeamGridDown } from './game/structureSpecs.js';
