@@ -112,7 +112,7 @@ export function birthVelError(lp: Projectile, position: Pos3 | undefined, srvAge
  *  (never the drifted replica clock, never backwards). Exported for
  *  tests - the wire handler is the thin shell around it. */
 export const kfDevStats = { n: 0, sum: 0, max: 0, over1: 0, over3: 0,
-  earlyN: 0, earlySum: 0, midN: 0, midSum: 0, lateN: 0, lateSum: 0 };
+  earlyN: 0, earlySum: 0, midN: 0, midSum: 0, lateN: 0, lateSum: 0, earlyAlongSum: 0, earlyLatSum: 0 };
 /** Self-calibrating birth-lead bias: the first keyframe of each shell
  *  measures how far the replica's birth epoch sits from authority along
  *  the flight direction - that error is systematic per connection (clock
@@ -191,12 +191,21 @@ export function keyframeReseat(rp: { pos: THREE.Vector3; vel: THREE.Vector3; age
       // first keyframe qualifies: before any bounce can lateralize it.
       const spd = Math.hypot(velocity.x, velocity.y, velocity.z);
       if (spd > 5) {
-        const along = ((rp.pos.x - px) * velocity.x + (rp.pos.y - py) * velocity.y + (rp.pos.z - pz) * velocity.z) / (spd * spd);
+        const dx = rp.pos.x - px, dy = rp.pos.y - py, dz = rp.pos.z - pz;
+        const along = (dx * velocity.x + dy * velocity.y + dz * velocity.z) / (spd * spd);
         birthLeadBias.n += 1;
         // Per-sample clamp: a shell that bounced inside its first 120ms
         // projects garbage along-track - robust statistics, not noise in.
         const clamped = Math.max(-0.12, Math.min(0.12, along));
         birthLeadBias.seconds += (clamped - birthLeadBias.seconds) * 0.15;
+        // Birth-error SHAPE: along-track magnitude vs lateral magnitude.
+        // Along dominant = the shell was born at the wrong TIME (echo-lead/
+        // transit epoch). Lateral dominant = born at the wrong POSITION/
+        // direction (velocity echo or muzzle truth diverging) - the split
+        // picks which birth mechanism the deviation convicts.
+        const alM = Math.abs(along) * spd;
+        const latM = Math.sqrt(Math.max(0, dev * dev - alM * alM));
+        kfDevStats.earlyAlongSum += alM; kfDevStats.earlyLatSum += latM;
       }
     }
     else if (age < 1) {kfDevStats.midN += 1; kfDevStats.midSum += dev;}
