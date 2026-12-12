@@ -1560,8 +1560,8 @@ win.violations += 1;
     this.serverHit(ownerId, targetId, damage, 'Turret hit');
   }
 
-  botAttack(shooterId: string, targetId: string, weaponType: number, airtime?: number, shotId?: string): void {
-    botAttack(this, shooterId, targetId, weaponType, airtime, shotId);
+  botAttack(shooterId: string, targetId: string, weaponType: number, airtime?: number, shotId?: string, gd?: number): void {
+    botAttack(this, shooterId, targetId, weaponType, airtime, shotId, gd);
   }
 
   // Double-damage pickup: multiplies OUTGOING damage while the buff lasts.

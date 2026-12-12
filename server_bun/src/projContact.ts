@@ -315,7 +315,7 @@ function bodySweep(cx: Sweep): boolean {
     if (stats.stick) { r.attach(proj, Object.assign({}, p.pos), pid); return true; }
     const cap2 = classCapsule(target.armorClass);
     r.room.health?.set(lanePay ?? 'shot.payStrict', (r.room.health?.get(lanePay ?? 'shot.payStrict') ?? 0) + 1);
-    r.detonate(proj, Object.assign({}, p.pos), pid, undefined, directVerdict(r, gs.drawn && gs.direct, pd, cap2.radius + stats.bodyRadius));
+    r.detonate(proj, Object.assign({}, p.pos), pid, undefined, directVerdict(r, gs.drawn && gs.direct, pd, cap2.radius + stats.bodyRadius), undefined, gd);
     return true;
   }
 
@@ -644,7 +644,7 @@ export function ghostLateTry(r: ContactHost, proj: LiveProj, victimId: string, v
     }
     // srvlanes never counted this lane (it lives outside bodyTry).
     r.room.health?.set('shot.latePay', (r.room.health?.get('shot.latePay') ?? 0) + 1);
-    r.detonate(proj, at, victimId, undefined, directVerdict(r, paintedDirectAt(r, proj.ownerId, victimId), pd, cap.radius + stats.bodyRadius));
+    r.detonate(proj, at, victimId, undefined, directVerdict(r, paintedDirectAt(r, proj.ownerId, victimId), pd, cap.radius + stats.bodyRadius), undefined, gd);
     return true;
   }
 

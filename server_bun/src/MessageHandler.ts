@@ -472,8 +472,8 @@ export class MessageHandler {
 
   /** Server-simulated direct hit - the room's projectile sim resolved the
    *  contact; combat applies damage through the same funnel as botFire. */
-  botAttack(shooterId: string, targetId: string, weaponType: number, airtime?: number, shotId?: string): void {
-    this.combat.botAttack(shooterId, targetId, weaponType, airtime, shotId);
+  botAttack(shooterId: string, targetId: string, weaponType: number, airtime?: number, shotId?: string, gd?: number): void {
+    this.combat.botAttack(shooterId, targetId, weaponType, airtime, shotId, gd);
   }
 
   /** Warn keys are ${id}:${msg.type} - every teardown path must sweep

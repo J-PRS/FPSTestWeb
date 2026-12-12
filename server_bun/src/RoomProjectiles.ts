@@ -790,7 +790,7 @@ export class RoomProjectiles {
     }
   }
 
-  detonate(proj: LiveProj, at: Vec3, directHitId?: string | null, ballId?: number, bodyDirect?: boolean, crawlerId?: number): void {
+  detonate(proj: LiveProj, at: Vec3, directHitId?: string | null, ballId?: number, bodyDirect?: boolean, crawlerId?: number, gd?: number): void {
     // Riders pop where the host died - collect before deleting, their
     // own detonate() mutates the same map.
     this.riderPop(proj, at);
@@ -824,7 +824,7 @@ export class RoomProjectiles {
     const fly = flyRampMult(mergeChamber(perkMods(this.room.players.getPlayer(proj.ownerId)?.perk, this.room.players.getPlayer(proj.ownerId)?.perk2), proj.stats), rampAge, proj.stats.fireInterval ?? 0.5, proj.stats.burst) * proj.directBonus;
 
     if (directHitId) {
-      this.room.messages.botAttack(proj.ownerId, directHitId, proj.weaponType, rampAge, proj.pull);
+      this.room.messages.botAttack(proj.ownerId, directHitId, proj.weaponType, rampAge, proj.pull, gd);
       // Direct-lane payment decomposition: body hits earn the ramp
       // (rampAge defined), wake contacts pay the flat line. Paired with
       // shot.aoePay this splits every victim payment into its lane -

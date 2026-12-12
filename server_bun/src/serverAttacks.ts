@@ -94,7 +94,7 @@ function beamDamage(h: AttackHost, shooterId: string, targetId: string, perk: st
   return lgTickDamage(n) * perkMods(perk, perk2).directDamage;
 }
 
-export function botAttack(h: AttackHost, shooterId: string, targetId: string, weaponType: number, airtime?: number, shotId?: string): void {
+export function botAttack(h: AttackHost, shooterId: string, targetId: string, weaponType: number, airtime?: number, shotId?: string, gd?: number): void {
 
     const shooter = h.playerManager.getPlayer(shooterId);
     if (!shooter || shooter.isDead) {return;}
@@ -113,6 +113,6 @@ export function botAttack(h: AttackHost, shooterId: string, targetId: string, we
     const sm = perkMods(shooter.perk, shooter.perk2);
     let damage = shellDamage(weaponType, airtime, stats, sm, mods);
     if (weaponType === WeaponType.Lightning) {damage = beamDamage(h, shooterId, targetId, shooter.perk, shooter.perk2);}
-    h.serverHit(shooterId, targetId, damage, 'Bot hit', { weapon: weaponType, shotId, air: airtime, direct: true, lane: airtime === undefined ? 'wake' : 'body' });
+    h.serverHit(shooterId, targetId, damage, 'Bot hit', { weapon: weaponType, shotId, air: airtime, direct: true, lane: airtime === undefined ? 'wake' : 'body', gd });
   }
 
