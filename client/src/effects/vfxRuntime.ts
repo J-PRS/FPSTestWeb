@@ -21,12 +21,12 @@ export const live = new Set<ParticleSystem>();
  *  count for the resync log line. */
 export function purgeVfxWorld(): number {
   let n = 0;
-  for (const ps of [...live]) {
+  for (const ps of live) {
     try { (ps as ParticleSystem).dispose(); } catch { /* teardown best-effort */ }
     live.delete(ps as ParticleSystem);
     n += 1;
   }
-  for (const ps of [...activeTrailPs]) {
+  for (const ps of activeTrailPs) {
     detachSystem(ps as ParticleSystem);
     activeTrailPs.delete(ps as ParticleSystem);
     n += 1;
@@ -171,12 +171,17 @@ let _qualityScale = 1;
 export function setVfxQualityScale(q: number): void { _qualityScale = q; }
 
 /** Particle-pressure LOD: bursts scale their count down as the global
- *  live-particle total climbs - a 155-explosion pileup was 30k particles
- *  and ~15ms of pure CPU sim. Full detail to 4k, linear to a third at 12k. */
+ *  live-particle total climbs. Retuned 2026-12-12 after measured spikes
+ *  convicted the old curve: quarks sim is ~4-5us per particle per update,
+ *  so the frame budget is already blown at 2k live - a curve that STARTS
+ *  thinning at 4k (old) never bites before the cost it exists to prevent.
+ *  Full detail to 1.5k, linear to 0.3 at 6k, floor beyond - the integral
+ *  nature of live counts (1-2s particle lifetimes) means feedback must
+ *  engage well before the red line, not at it. */
 export function vfxPressure(): number {
   let p = 1;
-  if (_liveParticles > 12_000) {p = 0.35;}
-  else if (_liveParticles > 4000) {p = 1 - ((_liveParticles - 4000) / 8000) * 0.65;}
+  if (_liveParticles > 6000) {p = 0.3;}
+  else if (_liveParticles > 1500) {p = 1 - ((_liveParticles - 1500) / 4500) * 0.7;}
   return p * _qualityScale;
 }
 

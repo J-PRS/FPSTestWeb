@@ -615,7 +615,8 @@ export function fxPuff(pos: THREE.Vector3, spec: PuffSpec): void {
       // shrink 1.7→0.3 over life - the old s=(0.3+t·1.4) formula
       // oxlint-disable-next-line no-use-before-define -- class declared below; constructed lazily
       new SizeOverLife(new FnValue((t): number => 0.3 + (1 - t) * 1.4)),
-      new RotationOverLife(new IntervalValue(-2, 2)),
+      // same radial-glow rule as the blast/implode gates above
+      ...(spec.additive ? [] : [new RotationOverLife(new IntervalValue(-2, 2))]),
     ],
     });
     puffOf.set(sys, em);
@@ -803,7 +804,7 @@ function spawnImplodeBurst(pos: THREE.Vector3, spec: ImplodeSpec, additive: bool
         [[new QV3(...spec.c1), 0], [new QV3(...spec.c2), 1]],
         [[spec.opacity, 0], [0, 1]])),
       new SizeOverLife(GROW_SHRINK),
-      ...(spec.stretched ? [] : [new RotationOverLife(new IntervalValue(-(spec.spin ?? 1), spec.spin ?? 1))]),
+      ...((spec.stretched || additive) ? [] : [new RotationOverLife(new IntervalValue(-(spec.spin ?? 1), spec.spin ?? 1))]),
     ],
   }));
   activateSystem(ps, pos);
@@ -916,7 +917,9 @@ function spawnBlastBurst(pos: THREE.Vector3, spec: BlastSpec,
       new GravityForce(_upQ, spec.gravity),
       new ColorOverLife(colorGen),
       new SizeOverLife(GROW_SHRINK),
-      ...(spec.stretched ? [] : [new RotationOverLife(new IntervalValue(-(spec.spin ?? 1.2), spec.spin ?? 1.2))]),
+      // RotationOverLife only for the asymmetric puff - the additive glow
+      // sprite is radially symmetric, spinning it is invisible pure cost.
+      ...((spec.stretched || additive) ? [] : [new RotationOverLife(new IntervalValue(-(spec.spin ?? 1.2), spec.spin ?? 1.2))]),
     ],
     });
     shapeOf.set(sys, em);

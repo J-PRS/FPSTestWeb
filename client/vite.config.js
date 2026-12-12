@@ -320,6 +320,12 @@ export default defineConfig(({ mode }) => ({
       return []; // swallow - no HMR, no full-reload
     },
   }] : [])],
+  // Local builds opt back into devTools (window.__test etc - probes on the
+  // :5500 preview need the test hook; deploy strips it via FPS_DEPLOY=1,
+  // prod stays clean). The wiring itself still gates on isDevHost + ?debug.
+  define: {
+    'import.meta.env.VITE_FPS_DEVTOOLS': JSON.stringify(process.env.FPS_DEPLOY === '1' ? '0' : '1'),
+  },
   // dedupe three: every dep must share the app's three module instance.
   // Without it, an excluded/raw three.quarks can resolve a second three
   // after a mid-session deps rebuild (noreload swallows the reload), its
@@ -334,6 +340,10 @@ export default defineConfig(({ mode }) => ({
   build: {
     outDir: 'dist',
     target: 'es2022',
+    // keepNames (LOCAL BUILDS ONLY - FPS_DEPLOY=1 in _deploy_cf.bat strips
+    // it, prod stays fully minified/obscured per JP): CPU profiles attribute
+    // by function name; without it every game function is a minified single
+    // letter and combat profiles are unreadable.
     // game.js is ~2.9MB by design (engine + all assets inlined in one
     // bundle); the warning is noise until it GROWS - warn at 3.2MB.
     chunkSizeWarningLimit: 3200,
@@ -350,6 +360,7 @@ export default defineConfig(({ mode }) => ({
         dflt(level, log);
       },
       output: {
+        keepNames: process.env.FPS_DEPLOY !== '1',
         codeSplitting: false,
         entryFileNames: 'game.js',
         // The net worker is the only secondary chunk (codeSplitting off) -

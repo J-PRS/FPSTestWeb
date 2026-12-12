@@ -13,8 +13,28 @@ import type * as THREE from 'three';
 import type { BeltItem, SkillId } from './Player.js';
 import type { DeployKind } from '../../../shared/deployables.js';
 import { ChildLogger } from '../core/Logger.js';
+import { registerDiag } from '../core/fxDiag.js';
 
 const logger = new ChildLogger('PlayerLoadout');
+
+/** Mutation audit ring - JP 2026-12-12: 'weapons sometimes randomly change'.
+ *  Every live-kit mutation (menu pick, server-forced scrub, tier-drop
+ *  unshoulder, class adoption, modifier swap) records op+kit+class here;
+ *  the Alt+Q dump carries the tail so the next random change names its
+ *  own mechanism instead of being guessed at. */
+export interface LoadoutAuditRow { t: number; op: string; detail: string; kit: string; cls: string }
+const loadoutAudit: LoadoutAuditRow[] = [];
+export function auditLoadout(op: string, detail: string, kit: readonly number[], cls: string): void {
+  loadoutAudit.push({ t: Math.round(performance.now() / 1000), op, detail, kit: kit.join('/'), cls });
+  if (loadoutAudit.length > 30) {loadoutAudit.shift();}
+}
+export function loadoutAuditRows(): LoadoutAuditRow[] { return loadoutAudit; }
+
+// Alt+Q carries the mutation tail - the next 'weapons randomly changed'
+// report reads its own mechanism straight out of the dump.
+registerDiag('loadout', () => ({
+  audit: loadoutAudit.slice(-14).map((r): string => `${r.t}s ${r.op} ${r.detail} kit[${r.kit}] cls=${r.cls}`),
+}));
 
 /**
  * PlayerLoadout - the armory: class-tier banking, perk banking, weapon
@@ -123,6 +143,7 @@ export class PlayerLoadout {
   applyGunGame(igun = false): void {
     if (this.ggPrev) {return;}
     this.ggPrev = { loadout: this.h.loadout, beltItem: this.h.beltItem, igun, armorClass: igun ? this.h.armorClass : null, weaponIndex: this.h.weaponIndex };
+    auditLoadout('ggApply', `igun=${igun ? 1 : 0}`, this.h.loadout, this.h.appliedClass);
     this.pendingLoadout = null;
     this.pendingGear = null;
     // A gunRung edge can beat the gameState that applies this lock - the
@@ -200,6 +221,7 @@ export class PlayerLoadout {
     if (this.instaPrev) {return;}
     const rail = widOf(WeaponType.Railgun);
     this.instaPrev = { loadout: this.h.loadout, beltItem: this.h.beltItem, armorClass: this.h.armorClass, skill: this.h.skill, perk: this.h.perk };
+    auditLoadout('instaApply', '', this.h.loadout, this.h.appliedClass);
     // Server seat() defaults an undeclared skill to blink and floors perk
     // at jumpstart - mirror both locally so prediction names the same
     // picks the authority shadows. settings untouched: these were never
@@ -382,6 +404,7 @@ export class PlayerLoadout {
    *  when the silhouette tier flips. */
   applyPendingClass(c: ArmorClass = this.h.armorClass): void {
     const pickedLife = c === this.h.armorClass;
+    auditLoadout('applyClass', `c=${c} picked=${pickedLife ? 1 : 0} applied=${this.h.appliedClass}`, this.h.loadout, c);
     if (!this.kitLocked) {
       if (pickedLife && this.pendingLoadout) {
         this.h.loadout = this.pendingLoadout;
@@ -474,6 +497,7 @@ export class PlayerLoadout {
    *  only writer of per-class weapon memory. */
   private scrubLiveSlot(slot: number, cls: ArmorClass): void {
     const {h} = this;
+    auditLoadout('scrubSlot', `slot${slot} wid${h.loadout[slot]}`, h.loadout, cls);
     const wid = PlayerLoadout.fallbackWid(cls, h.loadout);
     const other = h.loadout.indexOf(wid);
     if (other !== -1 && other !== slot) {h.loadout[other] = h.loadout[slot]!;}
