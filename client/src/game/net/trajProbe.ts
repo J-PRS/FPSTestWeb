@@ -5,6 +5,9 @@ import type { Projectile } from '../../projectiles/Projectile.js';
 import { GRAVITY } from '../../../../shared/movement.js';
 import { noteTrajDiv, parityMiss, parityProbes } from '../parity.js';
 import type { NetCtx } from './ctx.js';
+import { birthLeadBias, earlyAlongDt, earlyAlongSigned, earlyAlongWt, echoTransit, kfDevStats } from './trajObs.js';
+
+export { birthLeadBias, earlyAlongDt, earlyAlongSigned, earlyAlongWt, echoTransit, kfDevStats };
 
 type Pos3 = { x: number; y: number; z: number };
 
@@ -111,24 +114,6 @@ export function birthVelError(lp: Projectile, position: Pos3 | undefined, srvAge
  *  post-reflection state and replay forward from the KEYFRAME epoch
  *  (never the drifted replica clock, never backwards). Exported for
  *  tests - the wire handler is the thin shell around it. */
-export const kfDevStats = { n: 0, sum: 0, max: 0, over1: 0, over3: 0,
-  earlyN: 0, earlySum: 0, midN: 0, midSum: 0, lateN: 0, lateSum: 0, earlyAlongSum: 0, earlyLatSum: 0 };
-/** Per-shell signed first-keyframe along-track birth error (seconds x
- *  speed, meters; signed: + = replica ahead of authority). The shape
- *  discriminates the mechanism: uniform wide = tick/flush phase,
- *  peaked symmetric = queue noise, one-sided = systematic bias the
- *  feedback loop failed to center. */
-export const earlyAlongSigned: number[] = [];
-export const earlyAlongWt: number[] = [];
-export const earlyAlongDt: number[] = [];
-/** Self-calibrating birth-lead bias: the first keyframe of each shell
- *  measures how far the replica's birth epoch sits from authority along
- *  the flight direction - that error is systematic per connection (clock
- *  bias + mean transit) and repeats identically for every spawn, so an
- *  EMA of it corrects FUTURE birth advances without ever trusting the
- *  clock. Positive = replicas are born behind authority. */
-export const birthLeadBias = { seconds: 0, n: 0 };
-
 /** Smoothed one-way echo transit: per-message (serverNow - srvT) carries
  *  one-way jitter (+-10-30ms at prod). Adopted raw into a shell's birth
  *  age, the jitter becomes along-track position noise (speed x jitter -
@@ -161,7 +146,6 @@ export function noteOwnBirthReseat(alongTrackSec: number): void {
   ownBirthLead.n += 1;
 }
 
-export const echoTransit = { seconds: -1, n: 0 };
 export function smoothEchoTransit(rawSec: number): number {
   if (echoTransit.seconds < 0) {echoTransit.seconds = rawSec;}
   else {

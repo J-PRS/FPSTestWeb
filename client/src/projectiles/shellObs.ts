@@ -3,7 +3,7 @@
  *  classes surface in the Alt+Q dump from ANY game (harness or human),
  *  instead of needing dedicated probe runs to detect them. */
 
-import { kfDevStats, birthLeadBias, echoTransit, earlyAlongSigned, earlyAlongWt, earlyAlongDt } from '../game/net/trajProbe.js';
+import { kfDevStats, birthLeadBias, echoTransit, earlyAlongSigned, earlyAlongWt, earlyAlongDt } from '../game/net/trajObs.js';
 import { registerDiag } from '../core/fxDiag.js';
 
 export const shellObs = {
