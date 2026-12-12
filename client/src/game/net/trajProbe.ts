@@ -113,6 +113,14 @@ export function birthVelError(lp: Projectile, position: Pos3 | undefined, srvAge
  *  tests - the wire handler is the thin shell around it. */
 export const kfDevStats = { n: 0, sum: 0, max: 0, over1: 0, over3: 0,
   earlyN: 0, earlySum: 0, midN: 0, midSum: 0, lateN: 0, lateSum: 0, earlyAlongSum: 0, earlyLatSum: 0 };
+/** Per-shell signed first-keyframe along-track birth error (seconds x
+ *  speed, meters; signed: + = replica ahead of authority). The shape
+ *  discriminates the mechanism: uniform wide = tick/flush phase,
+ *  peaked symmetric = queue noise, one-sided = systematic bias the
+ *  feedback loop failed to center. */
+export const earlyAlongSigned: number[] = [];
+export const earlyAlongWt: number[] = [];
+export const earlyAlongDt: number[] = [];
 /** Self-calibrating birth-lead bias: the first keyframe of each shell
  *  measures how far the replica's birth epoch sits from authority along
  *  the flight direction - that error is systematic per connection (clock
@@ -168,14 +176,22 @@ export function smoothEchoTransit(rawSec: number): number {
   return echoTransit.seconds;
 }
 
-export function keyframeReseat(rp: { pos: THREE.Vector3; vel: THREE.Vector3; age: number; advanceBy: (s: number) => void; reanchorTo?: (pos: { x: number; y: number; z: number }, vel: { x: number; y: number; z: number }, stateAge: number, targetAge: number) => void }, position: { x: number; y: number; z: number }, velocity: { x: number; y: number; z: number }, age: number, elapsed: number): void {
+export function keyframeReseat(rp: { pos: THREE.Vector3; vel: THREE.Vector3; age: number; advanceBy: (s: number) => void; reanchorTo?: (pos: { x: number; y: number; z: number }, vel: { x: number; y: number; z: number }, stateAge: number, targetAge: number) => void }, position: { x: number; y: number; z: number }, velocity: { x: number; y: number; z: number }, age: number, elapsed: number, wt = -1): void {
   // Mirror-fidelity metric: how far the replica's self-simulated state
   // sits from the authority's correction BEFORE it lands. Small = the
   // mirror is faithful and corrections invisible; large = divergence
   // the renderOffset has to hide. Project the keyframe to the replica's
   // age so both states describe the same epoch.
-  {
-    const dt = Math.max(0, rp.age - age);
+  // Backward-epoch rows are unmeasurable: when the replica's logical
+  // age trails the keyframe's (wireDriven shells freeze age between
+  // keyframes by design - they render wire history, never extrapolate),
+  // the dt clamp zeroes the projection and the comparison measures
+  // inter-keyframe TRAVEL (up to speed x 150ms, tens of meters), not
+  // divergence. Probe decomposition 2026-12-12: every large negative
+  // early-along entry rode dt=0; valid rows measured +-0.1m.
+  const rawDt = rp.age - age;
+  if (rawDt >= -0.005) {
+    const dt = Math.max(0, rawDt);
     // Ballistic projection (gravity-aware): a linear project inflates the
     // reading by 0.5*g*dt^2 (~0.4m at 200ms) and would convict the mirror
     // of the metric's own error.
@@ -206,6 +222,7 @@ export function keyframeReseat(rp: { pos: THREE.Vector3; vel: THREE.Vector3; age
         const alM = Math.abs(along) * spd;
         const latM = Math.sqrt(Math.max(0, dev * dev - alM * alM));
         kfDevStats.earlyAlongSum += alM; kfDevStats.earlyLatSum += latM;
+        if (earlyAlongSigned.length < 200) {earlyAlongSigned.push(Math.round(along * spd * 100) / 100); earlyAlongWt.push(wt); earlyAlongDt.push(Math.round(dt * 1000));}
       }
     }
     else if (age < 1) {kfDevStats.midN += 1; kfDevStats.midSum += dev;}

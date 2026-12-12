@@ -844,7 +844,7 @@ export function wireProjectiles(ctx: NetCtx): void {
       return;
     }
     if (elapsed === undefined) {snapKeyframeUnsynced(rp, position, velocity, age);}
-    else {keyframeReseat(rp, position, velocity, age!, elapsed);}
+    else {keyframeReseat(rp, position, velocity, age!, elapsed, rp.config.weaponType ?? -1);}
   };
 
   // Belt-sticky combo: the authority swallowed a belt sticky onto a
