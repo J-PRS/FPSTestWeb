@@ -1615,7 +1615,9 @@ init().then(async (): Promise<void> => {
   // exposes richer state than this.
   (window as unknown as { __inspect: unknown }).__inspect = { scene, world };
   void import('./core/deadAudit.js').then((m): void => {
-    (window as unknown as { __inspect: { census?: unknown } }).__inspect.census = m.censusScene;
+    const ins = (window as unknown as { __inspect: { census?: unknown; censusExemplars?: unknown } }).__inspect;
+    ins.census = m.censusScene;
+    ins.censusExemplars = m.censusExemplars;
   }).catch((): void => {});
   // Debug wiring (window.__test, __playRec, stateDebug) - dev hosts only.
   if (devtoolsOn && isDevHost() && (import.meta.env.DEV || urlParams.debug)) {await wireDebugTools();}

@@ -215,16 +215,25 @@ export class HUD {
     const fodder = c.scarabs + c.grubs + c.gnats;
     const hunters = c.crawlers + c.seekers + c.rakks + c.rollers + c.snakes;
     const siegers = c.turrets + c.overlords + c.totems;
-    const key = `${c.balls}|${c.elites}|${c.crawlers}|${c.scarabs}|${c.grubs}|${c.snakes}|${c.gnats}|${c.seekers}|${c.rakks}|${c.rollers}|${c.turrets}|${c.overlords}|${c.totems}|${c.mines}|${c.targets}|${c.projectiles}|${c.fx}`;
+    const key = `${c.balls}|${c.elites}|${c.crawlers}|${c.scarabs}|${c.grubs}|${c.snakes}|${c.gnats}|${c.seekers}|${c.rakks}|${c.rollers}|${c.turrets}|${c.overlords}|${c.totems}|${c.mines}|${c.targets}|${c.projectiles}|${c.fx}|${this.sceneLeakLine}`;
     if (key === this.lastCountsKey) {return;}
     this.lastCountsKey = key;
     this.ballCountEl.innerHTML =
-      `<span class="dim">balls</span> ${countSpan(c.balls)}${c.elites ? ` <span class="dim">+elite</span> ${countSpan(c.elites)}` : ''}` +
-      ` <span class="dim">tgt</span> ${countSpan(c.targets)} <span class="dim">fodder</span> ${countSpan(fodder)} <span class="dim">(scr ${c.scarabs} grb ${c.grubs} gnt ${c.gnats})</span>\n` +
+      `<span class="dim">balls</span> ${countSpan(c.balls)}${c.elites ? ` <span class="dim">+elite</span> ${countSpan(c.elites)}` : ''} <span class="dim">tgt</span> ${countSpan(c.targets)} <span class="dim">fodder</span> ${countSpan(fodder)} <span class="dim">(scr ${c.scarabs} grb ${c.grubs} gnt ${c.gnats})</span>\n` +
       `<span class="dim">hunt</span> ${countSpan(hunters)} <span class="dim">(crw ${c.crawlers} snk ${c.snakes} sek ${c.seekers} rak ${c.rakks} bld ${c.rollers})</span>\n` +
-      `<span class="dim">siege</span> ${countSpan(siegers)} <span class="dim">(tur ${c.turrets} ovl ${c.overlords} tot ${c.totems}) mine ${c.mines} · proj ${c.projectiles} fx ${c.fx}</span>`;
+      `<span class="dim">siege</span> ${countSpan(siegers)} <span class="dim">(tur ${c.turrets} ovl ${c.overlords} tot ${c.totems}) mine ${c.mines} · proj ${c.projectiles} fx ${c.fx}</span>${ 
+      this.sceneLeakLine ? `\n${this.sceneLeakLine}` : ''}`;
   }
   private lastCountsKey = '';
+  /** Scene-graph census line (1Hz sample fed by gameLoop) - the zombie
+   *  leak glance-tool: total mounted objects + per-minute growth trend,
+   *  red when the count only climbs. */
+  private sceneLeakLine = '';
+  setSceneLeak(line: string): void {
+    if (line === this.sceneLeakLine) {return;}
+    this.sceneLeakLine = line;
+    this.lastCountsKey = ''; // force the next entity write to repaint
+  }
 
   /** Nugget Wars team totals - shown only while the mode runs. */
   private lastTeamScore = '';

@@ -24,7 +24,8 @@ import { telemetry, recDrift } from '../core/telemetry.js';
 // oxlint-disable-next-line import/no-unassigned-import
 // oxlint-disable-next-line import/no-unassigned-import
 import '../core/visAudit.js'; // side-effect: registers the Alt+Q visAudit section
-import '../core/deadAudit.js'; // side-effect: registers the Alt+Q deadAudit section
+// side-effect import also registers the Alt+Q deadAudit section
+import { censusHudLine } from '../core/deadAudit.js';
 import { setLogOverlayVisible } from '../ui/logPanel.js';
 import { setDebugOverlays } from '../ui/hud/indicators.js';
 import { setBootVeil } from '../ui/hud/hudChrome.js';
@@ -177,7 +178,13 @@ export interface LoopState {
    *  user - auto-set modes must not read as a pinned user choice. */
   autoPixel: boolean;
   fxCursor: number;
-  fxJobs: [name: string, run: () => void][];
+  fxJobs: [name: string, run: (dt: number) => void][];
+  /** Per-job wall-clock of the last actual run - the rotation starves
+   *  jobs under load, and feeding them single-frame fxDt regardless made
+   *  every transient effect age at 1/N real time exactly when spawns
+   *  peak (the zombie-feedback loop: more undead -> costlier jobs ->
+   *  slower aging -> more undead). Decay must be true to wall clock. */
+  fxJobLast: Map<string, number>;
   /** Shadow-map throttle accumulator - see renderFrame. */
   shadowAcc: number;
   /** FPS-cap render skip accumulator - see loop. */
@@ -573,9 +580,9 @@ function fxTick(deps: GameLoopDeps, st: LoopState, budget: ReturnType<typeof cre
   }
   st.fxJobs.length = 0;
   st.fxJobs.push(
-    ['effects', (): void => deps.lazyEffects().update(fxDt)],
-    ['debris', (): void => updateDeadList(deps.world.debrisList, fxDt)],
-    ['pdebris', (): void => {
+    ['effects', (dt: number): void => deps.lazyEffects().update(dt)],
+    ['debris', (dt: number): void => updateDeadList(deps.world.debrisList, dt)],
+    ['pdebris', (dt: number): void => {
       const list = deps.world.playerDebrisList;
       const cam = deps.camera.position;
       // A nearby mass kill otherwise turns this one job into a 7ms+
@@ -588,26 +595,26 @@ function fxTick(deps: GameLoopDeps, st: LoopState, budget: ReturnType<typeof cre
         const dx = d.ox - cam.x, dy = d.oy - cam.y, dz = d.oz - cam.z;
         if (dx * dx + dy * dy + dz * dz < VFX_NEAR_SQ) {
           // Resumable shard budget - one debris can't overdraw the cap.
-          d.update(fxDt, 1.5 - (performance.now() - t0));
+          d.update(dt, 1.5 - (performance.now() - t0));
           if (performance.now() - t0 > 1.5) {i -= 1; break; }
-        } else {d.update(fxDt, 0.15);} // far: resumable ~1-shard slice -
+        } else {d.update(dt, 0.15);} // far: resumable ~1-shard slice -
         // tickAge froze shards mid-air at spawn positions for their
         // whole 6-8s life (same parked-ring bug as Explosion.tickAge)
         if (d.dead) { d.dispose(); list.splice(i, 1); }
       }
       for (; i >= 0; i -= 1) {
         const d = list[i]!;
-        d.update(fxDt, 0.05); // over-budget tail - one shard a frame still beats frozen chunks
+        d.update(dt, 0.05); // over-budget tail - one shard a frame still beats frozen chunks
         if (d.dead) { d.dispose(); list.splice(i, 1); }
       }
     }],
-    ['gibs', (): void => updateGibs(fxDt)],
-    ['swipes', (): void => updateSwings(fxDt, deps.camera)],
-    ['scorch', (): void => {
-      updateDeadList(deps.world.scorches, fxDt);
-      updateDeadList(deps.world.splats, fxDt);
+    ['gibs', (dt: number): void => updateGibs(dt)],
+    ['swipes', (dt: number): void => updateSwings(dt, deps.camera)],
+    ['scorch', (dt: number): void => {
+      updateDeadList(deps.world.scorches, dt);
+      updateDeadList(deps.world.splats, dt);
     }],
-    ['explosions', (): void => {
+    ['explosions', (dt: number): void => {
       const ex = deps.world.explosions;
       for (let i = 0; i <= ex.length - MAX_LIVE_EXPLOSIONS; i += 1) {ex[i]!.dead = true;}
       // Same 260m rule as the vfx sim-pause - a blast past it is sub-pixel,
@@ -616,20 +623,28 @@ function fxTick(deps: GameLoopDeps, st: LoopState, budget: ReturnType<typeof cre
       for (let i = ex.length - 1; i >= 0; i -= 1) {
         const e = ex[i]!;
         if (!e.dead) {
-          if (e.pos.distanceToSquared(cam) < VFX_NEAR_SQ) {e.update(fxDt);}
-          else {e.tickAge(fxDt);}
+          if (e.pos.distanceToSquared(cam) < VFX_NEAR_SQ) {e.update(dt);}
+          else {e.tickAge(dt);}
         }
         if (e.dead) { e.dispose(); ex.splice(i, 1); }
       }
     }],
-    ['implosions', (): void => updateDeadList(deps.world.implosions, fxDt)],
-    ['aoegiz', (): void => updateDeadList(deps.world.aoeGizmos, fxDt)],
+    ['implosions', (dt: number): void => updateDeadList(deps.world.implosions, dt)],
+    ['aoegiz', (dt: number): void => updateDeadList(deps.world.aoeGizmos, dt)],
   );
   if (st.fxCursor > 0) {st.fxJobs.push(...st.fxJobs.splice(0, st.fxCursor));}
   st.fxCursor = (st.fxCursor + 1) % st.fxJobs.length;
   budget.each('fxdecay', st.fxJobs, FX_MS_CAP, ([name, run]): void => {
     const t0 = performance.now();
-    run();
+    // Wall-clock decay truth: a job starved K frames by the rotation
+    // receives K frames' worth of dt, not one frame's - transient fx
+    // die on schedule regardless of load, so zombies can't compound.
+    // 5s cap: past that the fx is invisible-scale anyway; unbounded dt
+    // only risks one-frame giant integration steps in debris physics.
+    const last = st.fxJobLast.get(name) ?? (t0 - fxDt * 1000);
+    const dt = Math.min((t0 - last) / 1000, 5);
+    st.fxJobLast.set(name, t0);
+    run(dt);
     fxJobSample(name, performance.now() - t0);
   });
   // Deferred lists resume on their own next frame - nothing carries over.
@@ -701,6 +716,11 @@ function hudTick(deps: GameLoopDeps, st: LoopState, budget: ReturnType<typeof cr
   tickSelfShadow(player);
   // Entity-count text is a slow-moving counter - 10Hz is plenty.
   budget.sweep('census', 100, (): void => hud.setEntityCounts(censusEntities(deps, entities)));
+  // Scene-graph census at 1Hz - the zombie-leak glance line. The panel
+  // is debug-only but the traverse is ~0.1ms, so sample always: the leak
+  // ring needs continuous history or the first minute after a leak
+  // starts reads flat.
+  budget.sweep('scenecensus', 1000, (): void => hud.setSceneLeak(censusHudLine(deps.sceneSetup.scene)));
   tickHudState(deps, hud, player, networkManager, demoManager);
   // Every frame - a rotating radar at the 25Hz sweep cadence reads as
   // visibly choppy next to the 60fps world, and the redraw is ~30 arcs.
@@ -1249,7 +1269,7 @@ function renderFrame(deps: GameLoopDeps, st: LoopState, dt: number): void {
 export function createGameLoop(deps: GameLoopDeps): { start(): void; whenStable(): Promise<void>; renderFrame(dt: number): void; } {
   let lastTime = 0;
   let renderElapsed = 0;
-  const st: LoopState = { lastYaw: 0, lastPitch: 0, lowFpsFrames: 0, lowFpsAccum: 0, lastFpsDump: 0, gpuLevel: 0, cpuLevel: 0, cpuBound: false, headroomAccum: 0, autoPixel: false, fxCursor: 0, fxJobs: [], shadowAcc: 0, renderAcc: 0, autoCap: null, expOff: { shadows: false, clouds: false, lod: false, post: false }, expAt: 0, warmN: 0, warmed: false, warmVeilHeld: false, veilStable: 0, veilFrames: 0, veilLive: false, veilLiveFrames: 0, veilFroze: false, bootWarmup: new BootWarmup() };
+  const st: LoopState = { lastYaw: 0, lastPitch: 0, lowFpsFrames: 0, lowFpsAccum: 0, lastFpsDump: 0, gpuLevel: 0, cpuLevel: 0, cpuBound: false, headroomAccum: 0, autoPixel: false, fxCursor: 0, fxJobs: [], fxJobLast: new Map(), shadowAcc: 0, renderAcc: 0, autoCap: null, expOff: { shadows: false, clouds: false, lod: false, post: false }, expAt: 0, warmN: 0, warmed: false, warmVeilHeld: false, veilStable: 0, veilFrames: 0, veilLive: false, veilLiveFrames: 0, veilFroze: false, bootWarmup: new BootWarmup() };
   installHiddenWarmPump(deps, st);
 
   // stats.js perf panels - FPS/MS/MB in a row along the bottom-right,
