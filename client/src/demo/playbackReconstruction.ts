@@ -131,6 +131,10 @@ function spawnPlaybackProjectile(world: PlaybackWorld, ev: ProjectileEvent): Pro
   r.isRemote = true;
   r.spawnedThisFrame = false;
   r.vel.copy(velocity);
+  // Seed the fuse off the demo's own projectile id - a random roll would
+  // detonate fuse-expired shells at different ages every replay, so the
+  // same clip rendered different worlds run to run (oracle lane 5).
+  r.serverProjectileId = `demo:${ev.projectileId}`;
   // Ray-burst replicas discharge deterministically - same hook as the live
   // wire path so replays paint the rail beam too.
   if (cfg.rayBurst) {
