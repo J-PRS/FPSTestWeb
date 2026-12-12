@@ -901,6 +901,20 @@ export function parityLines(): string[] {
 registerDiag('parity', () => ({
   misses: total,
   parity: parityProbes,
+  // Victimhit census flattened for probes: judgeable hits only (blast/-
+  // shotId-less rows excluded, same rule as victimhitLines) - noshell is
+  // the replication-gap count, >2m the WYSIWYG-break count.
+  vh: (() => {
+    const judgeable = victimHitProx.filter(v => v.d !== -2 && v.d !== -3);
+    const found = judgeable.filter(v => v.d >= 0).map(v => v.d);
+    return {
+      n: judgeable.length,
+      noshell: judgeable.length - found.length,
+      avg: found.length > 0 ? Math.round(found.reduce((a, b) => a + b, 0) / found.length * 100) / 100 : 0,
+      max: found.length > 0 ? Math.round(Math.max(...found) * 100) / 100 : 0,
+      over2: found.filter(d => d > 2).length,
+    };
+  })(),
   byKind: Object.fromEntries([...counts.entries()].map(([k, n]) => [k, `${n}/${stamps.get(k) ?? 0}`])),
   // Detail rows - the census hides WHICH prediction died; the ring keeps
   // the last 24 so a headless pull names the outliers (traj/dmg/kb).

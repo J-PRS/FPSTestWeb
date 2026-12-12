@@ -346,7 +346,15 @@ function victimProxScan(deps: NetCtx['deps'], shooterId: string, pos: THREE.Vect
   const noshellD = scan.best === Infinity
     ? (hitShotId ? nearestBlastEvent(pos.x, pos.y, pos.z) < 10 ? -2 : -1 : -3)
     : scan.best;
-  noteVictimHitProx(noshellD, shooterId, scan.bestWt);
+  // Census gate, same rule as the warn path: a knockback edge in the
+  // last 400ms already flung the body (blast shoves move it 10-30m), and
+  // a respawn in the last 600ms means pos is the new spawn, not the hit
+  // site - both make shell-vs-victim distance meaningless, so recording
+  // them poisons the census with artifact. Unsuppressed rows only: the
+  // >2m count must mean WYSIWYG breaks, not physics noise.
+  if (performance.now() - lastKbAt >= 400 && performance.now() - lastRespawnAt >= 600) {
+    noteVictimHitProx(noshellD, shooterId, scan.bestWt);
+  }
   maybeWarnVictimHit(deps, shooterId, pos, scan, localId, hitShotId);
   // Backquote debug viz: victim + hitting-shell centers joined by a line.
   // Exact corpse when the id matches, nearest otherwise - same chain the
