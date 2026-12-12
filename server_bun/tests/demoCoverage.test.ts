@@ -100,6 +100,10 @@ const EXEMPT: Record<string, string> = {
   // Resync/snapshot heal frame - playback renders recorded spawn/gone
   // edges only, so there is never a zombie for the roster to reap.
   pickupRoster: 'heal traffic - playback has no desynced replicas to reseat or reap',
+  // Same shape as pickupRoster: teardown truth for LIVE wire-edge loss;
+  // playback renders recorded spawn/gone edges only, and with no roster
+  // messages in a clip the reconcile never arms (prevRoster stays null).
+  projRoster: 'heal traffic - playback has no wire-edge loss for the roster to heal',
   stateHash: 'control traffic',
   respawn: 'covered by remote frames (pos resets on spawn)',
 };
