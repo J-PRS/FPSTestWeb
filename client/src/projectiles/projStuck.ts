@@ -25,6 +25,8 @@ export interface StuckHost {
   pos: THREE.Vector3;
   prevPos: THREE.Vector3;
   vel: THREE.Vector3;
+  rendered: THREE.Vector3;
+  renderOffset: THREE.Vector3;
   hitPoint: THREE.Vector3;
   hitPointValid: boolean;
   hitBall: Targetable | null;
@@ -79,6 +81,10 @@ export class ProjStuck {
     h.pos.copy(p);
     h.prevPos.copy(p);
     h.vel.set(0, 0, 0);
+    // Contact is a hard stop: any leftover spawn/muzzle splice would
+    // otherwise keep the bomb floating off the victim while it rides.
+    h.renderOffset.set(0, 0, 0);
+    h.rendered.copy(p);
     this.stuckTo = ball ?? null;
     this.stuckPlayerId = playerId ?? null;
     this.stuckMap = remotePlayers ?? null;
@@ -103,6 +109,7 @@ export class ProjStuck {
       if (anchor) {
         h.pos.copy(anchor).add(this.stuckOffset);
         h.prevPos.copy(h.pos);
+        h.rendered.copy(h.pos); // mesh rides the victim too - contact zeroed the splice
         h.hitPoint.copy(h.pos); // blast follows the ride, not the contact point
       } else {
         // Victim died/despawned under the bomb - it lets go and falls.
