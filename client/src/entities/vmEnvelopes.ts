@@ -110,6 +110,18 @@ export class VmEnvelopes {
     this.throwScale = timeScale;
   }
 
+  /** Playback seek/cue entry - plant the envelope at the recorded point
+   *  instead of replaying the wind-up from zero. */
+  startThrowAt(elapsed: number, timeScale = 1): void {
+    this.throwScale = timeScale;
+    this.throwT = elapsed >= THROW_TOTAL * timeScale ? -1 : Math.max(0, elapsed);
+  }
+
+  cancelThrow(): void {
+    this.throwT = -1;
+    this.throwScale = 1;
+  }
+
   // Spawn draw - jump straight to the throw envelope's raise segment so
   // the weapon reads "pulled out" on a fresh life instead of pop-in.
   draw(): void {

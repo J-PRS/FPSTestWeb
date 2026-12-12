@@ -1,9 +1,11 @@
 import { reconstructSeek, applyPlaybackEvents, releasePlaybackBeam, type PlaybackWorld } from '../demo/playbackReconstruction.js';
+import { activePlaybackThrowCue, buildPlaybackThrowCues, type PlaybackThrowCue } from '../demo/playbackThrows.js';
 import { blendPlaybackBall } from '../demo/playbackTargets.js';
 import {type ProjectileEvent, type TargetEvent, RemoteFrameFlags, TARGETTYPE_CREATURE_BASE, TARGETTYPE_KILL, demoSpeciesIndex, creatureDemoId, targetDemoId, ProjectileEventType, TEAM_NAME, CLS_NAME} from '../demo/types.js';
 import type { RemoteSample } from '../demo/DemoRecorder.js';
 import type { NetworkManager } from '../networking/NetworkManager.js';
 import { isBotId } from '../../../shared/botNames.js';
+import { BELT_THROW_WEAPONS } from '../../../shared/weapons.js';
 import { applyStatusVisuals, applyTeamTint } from './remotes.js';
 import { hideRemote, showRemote, setPlaybackVisHide } from '../entities/remoteVis.js';
 import { getShadows } from '../entities/swarms.js';
@@ -99,6 +101,12 @@ interface DemoLifecycleCtx extends DemoLifecycleDeps {
   playbackNodeIds: Set<number>;
   /** wid currently mirrored onto the viewmodel - -1 means "not applied yet". */
   playbackWid: number;
+  /** Back-dated local belt-throw envelopes for the loaded clip. */
+  playbackThrowCues: PlaybackThrowCue[];
+  /** Cue currently planted in the viewmodel, or -1 outside a throw. */
+  playbackThrowCue: number;
+  /** Seek/start forces one exact re-plant even when the cue id is unchanged. */
+  playbackThrowForce: boolean;
   /** Restores the live heightmap after a clip's embedded terrain was
    *  injected for playback; null while the real map is up. */
   hmRestore: (() => void) | null;
@@ -360,6 +368,26 @@ function disposeLiveEntities(d: DemoLifecycleCtx): void {
   }
 }
 
+function resetPlaybackThrows(d: DemoLifecycleCtx, demoManager: DemoManager): void {
+  d.playbackThrowCues.length = 0;
+  d.playbackThrowCues.push(...buildPlaybackThrowCues(demoManager.player.demoData?.projectileEvents ?? []));
+  d.playbackThrowCue = -1;
+  d.playbackThrowForce = true;
+}
+
+function syncPlaybackThrow(d: DemoLifecycleCtx, time: number, vm: ViewModel): void {
+  const idx = activePlaybackThrowCue(d.playbackThrowCues, time);
+  if (!d.playbackThrowForce && idx === d.playbackThrowCue) {return;}
+  if (idx >= 0) {
+    const cue = d.playbackThrowCues[idx]!;
+    vm.startThrowAt(time - cue.start, cue.scale);
+  } else {
+    vm.cancelThrow();
+  }
+  d.playbackThrowCue = idx;
+  d.playbackThrowForce = false;
+}
+
 function playbackStart(d: DemoLifecycleCtx, demoManager: DemoManager): void {
   // The replay is its own world - the live wire must not fight it
   d.world.playbackMode = true;
@@ -407,6 +435,7 @@ function playbackStart(d: DemoLifecycleCtx, demoManager: DemoManager): void {
   }
   disposeLiveEntities(d);
   clearTransientObjects(d);
+  resetPlaybackThrows(d, demoManager);
 }
 
 function playbackStop(d: DemoLifecycleCtx, demoManager: DemoManager, onPlaybackStop: () => void): void {
@@ -557,7 +586,10 @@ function wireDemoHandlers(d: DemoLifecycleCtx, demoManager: DemoManager, onPlayb
     const vm = d.lazyViewModel();
     if (vm) {
       for (const e of events.projectiles) {
-        if (e.eventType === ProjectileEventType.Fired && e.targetId === 0) {vm.kick();}
+        // Belt throws ride their own wind-up envelope; the release is not
+        // a gunshot kick. (A chambered shell fired by its host is the one
+        // ambiguous edge - the old demo lane can't tell it from a toss.)
+        if (e.eventType === ProjectileEventType.Fired && e.targetId === 0 && !BELT_THROW_WEAPONS.has(e.weaponType)) {vm.kick();}
       }
     }
     applyPlaybackEvents(d.playbackWorld, events);
@@ -593,6 +625,7 @@ function wireDemoHandlers(d: DemoLifecycleCtx, demoManager: DemoManager, onPlayb
       if (vm) {
         const wid = SLOT_DEFS.some((def): boolean => def.weaponType === state.weaponType) ? state.weaponType : 0;
         if (wid !== d.playbackWid) { d.playbackWid = wid; vm.switchWeapon(wid); }
+        syncPlaybackThrow(d, demoManager.currentTime, vm);
       }
     }
   };
@@ -613,6 +646,7 @@ function wireDemoHandlers(d: DemoLifecycleCtx, demoManager: DemoManager, onPlayb
   // Clear playback projectiles on seek so they don't get orphaned
   demoManager.onPlaybackSeek = (): void => {
     d.seekReconstructing.on = true;
+    d.playbackThrowForce = true;
     clearTransientObjects(d);
   };
 
@@ -747,6 +781,9 @@ export function createDemoLifecycle(deps: DemoLifecycleDeps): {
     frozenWarn: { n: 0 },
     seekReconstructing: { on: false },
     playbackWid: -1,
+    playbackThrowCues: [],
+    playbackThrowCue: -1,
+    playbackThrowForce: true,
     playbackFlagTeams: new Set<string>(),
     playbackNodeIds: new Set<number>(),
     playbackWorld,

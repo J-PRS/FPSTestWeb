@@ -392,6 +392,14 @@ export class ViewModel {
     this.env.startThrow(timeScale);
   }
 
+  startThrowAt(elapsed: number, timeScale = 1): void {
+    this.env.startThrowAt(elapsed, timeScale);
+  }
+
+  cancelThrow(): void {
+    this.env.cancelThrow();
+  }
+
   draw(): void {
     this.env.draw();
   }

@@ -71,6 +71,21 @@ describe('VmEnvelopes.switchWeapon', (): void => {
   });
 });
 
+describe('VmEnvelopes playback throw control', (): void => {
+  it('enters a throw at the seek elapsed time instead of restarting it', (): void => {
+    const env = new VmEnvelopes(mkHost([0]));
+    env.startThrowAt(0.3);
+    expect(env.tick(0).dip).toBe(1);
+  });
+
+  it('cancels a planted throw cleanly', (): void => {
+    const env = new VmEnvelopes(mkHost([0]));
+    env.startThrowAt(0.3);
+    env.cancelThrow();
+    expect(env.tick(0).dip).toBe(0);
+  });
+});
+
 describe('VmEnvelopes.draw', (): void => {
   it('starts lowered and raises without replaying a belt windup', (): void => {
     const env = new VmEnvelopes(mkHost([0]));
