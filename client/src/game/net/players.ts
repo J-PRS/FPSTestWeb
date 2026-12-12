@@ -353,7 +353,26 @@ function victimProxScan(deps: NetCtx['deps'], shooterId: string, pos: THREE.Vect
   // them poisons the census with artifact. Unsuppressed rows only: the
   // >2m count must mean WYSIWYG breaks, not physics noise.
   if (performance.now() - lastKbAt >= 400 && performance.now() - lastRespawnAt >= 600) {
-    noteVictimHitProx(noshellD, shooterId, scan.bestWt);
+    // Ordering-gap retry: the hit edge can land BEFORE the destroy edge
+    // of the same death (they travel as separate messages), so an exact-
+    // miss or noshell at scan time may just mean the corpse is not
+    // recorded YET. Defer the census row 150ms and rescan once - the
+    // corpse ring window is 400ms, the retry sits well inside it. Only
+    // shotId-carrying misses qualify: anything else already measured
+    // something meaningful (or correctly nothing).
+    const exactMissed = hitShotId !== undefined && (scan.best === Infinity || scan.src !== 'exact');
+    if (exactMissed) {
+      const victimNow = pos.clone();
+      setTimeout(() => {
+        const retry = scanNearestShell(deps, shooterId, victimNow, hitShotId);
+        const rd = retry.best === Infinity
+          ? (nearestBlastEvent(victimNow.x, victimNow.y, victimNow.z) < 10 ? -2 : -1)
+          : retry.best;
+        noteVictimHitProx(rd, shooterId, retry.bestWt);
+      }, 150);
+    } else {
+      noteVictimHitProx(noshellD, shooterId, scan.bestWt);
+    }
   }
   maybeWarnVictimHit(deps, shooterId, pos, scan, localId, hitShotId);
   // Backquote debug viz: victim + hitting-shell centers joined by a line.
