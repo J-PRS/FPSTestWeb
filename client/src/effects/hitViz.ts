@@ -32,22 +32,26 @@ export function spawnHitPair(scene: THREE.Scene, victim: THREE.Vector3, shell: T
   if (pairs.length >= MAX_PAIRS) {
     const oldest = pairs.shift()!;
     scene.remove(oldest.group);
+    // The age-expiry path disposes - eviction must too, or combat hit
+    // rates churn the cap into a steady material leak (leakWatch probe12:
+    // x157 orphaned in 3min of debug-overlay bot combat).
+    for (const m of oldest.mats) {m.dispose();}
   }
   const group = new THREE.Group();
   const mats: THREE.Material[] = [];
-  const vicMat = makeMat(0xff3344);
+  const vicMat = makeMat(0xFF_33_44);
   mats.push(vicMat);
   const vicMesh = new THREE.Mesh(vicGeo, vicMat);
   vicMesh.position.copy(victim);
   group.add(vicMesh);
   if (shell) {
-    const shellMat = makeMat(0xffcc22);
+    const shellMat = makeMat(0xFF_CC_22);
     mats.push(shellMat);
     const shellMesh = new THREE.Mesh(shellGeo, shellMat);
     shellMesh.position.copy(shell);
     group.add(shellMesh);
     // Thick line: a unit cylinder stretched/oriented between the centers.
-    const lineMat = makeMat(0x66ffee);
+    const lineMat = makeMat(0x66_FF_EE);
     mats.push(lineMat);
     const line = new THREE.Mesh(cylGeo, lineMat);
     const mid = victim.clone().add(shell).multiplyScalar(0.5);
