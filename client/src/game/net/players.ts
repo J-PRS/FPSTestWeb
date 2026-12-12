@@ -199,7 +199,7 @@ function handleWireHit(ctx: NetCtx, shooterId: string, targetId: string, damage:
   // correct-by-design noise: the shell dies at their own feet by intent,
   // and blast self-shove displaces the victim before the scan reads pos.
   const scanVic = deps.world.remotePlayers.get(targetId);
-  if (scanVic && targetId !== shooterId) {victimProxScan(deps, shooterId, scanVic.pos, undefined, shotId);}
+  if (scanVic && targetId !== shooterId) {victimProxScan(deps, shooterId, scanVic.pos, undefined, shotId, gd);}
 
   deps.lazyHealthBarSystem().spawn(targetId, damage, health, armor);
   deps.world.remotePlayers.get(targetId)?.flinch();
