@@ -279,11 +279,28 @@ function bodySweep(cx: Sweep): boolean {
         // class (painted, shell passed close, still refused) lives within
         // ~2m of the envelope edge: victim render/rewind divergence scale.
         const over = pd - treach - cap.radius;
-        if (over < 2) {r.room.health?.set('shot.paintRefuse', (r.room.health?.get('shot.paintRefuse') ?? 0) + 1);}
+        if (over < 2) {
+          r.room.health?.set('shot.paintRefuse', (r.room.health?.get('shot.paintRefuse') ?? 0) + 1);
+          // The honest split: own = the painted shell itself refused
+          // (genuine injustice); the un-suffixed counter mixes in report
+          // persistence noise from unrelated shells retesting the report.
+          if (gs.shot !== undefined && gs.shot === proj.pull) {
+            r.room.health?.set('shot.paintRefuseOwn', (r.room.health?.get('shot.paintRefuseOwn') ?? 0) + 1);
+          }
+        }
         if (over < 5) {
           logger.warn('painted hit strict-refused', { shooter: proj.ownerId, victim: pid,
             pd: Number(pd.toFixed(2)), treach: Number(treach.toFixed(2)), capR: Number(cap.radius.toFixed(2)),
-            overEnvelope: Number(over.toFixed(2)), wt: proj.weaponType, age: Number(p.age.toFixed(2)) });
+            overEnvelope: Number(over.toFixed(2)), wt: proj.weaponType, age: Number(p.age.toFixed(2)),
+            // Rewind decomposition: back = the depth the victim ghost was
+            // rewound to (ms), vSpd the victim wire speed, drawn whether
+            // the ghost is the shooter's painted report - splits epoch
+            // error (deep back, fast victim) from ghost-anchor error.
+            backMs: Number(back.toFixed(1)), vSpd: Number(speed.toFixed(1)), drawn: ghostDrawn ? 1 : 0,
+            // own=1: the refused shell IS the report's painted shell -
+            // the genuine rejection. own=0: a later unrelated shell
+            // re-tested against a persisting report - noise by design.
+            own: gs.shot !== undefined && gs.shot === proj.pull ? 1 : 0 });
         }
       }
       // In-flight noise filter: a victim still ahead of the shell head
