@@ -43,6 +43,19 @@ function geoMat(o: THREE.Object3D): [string, string] {
   return [geo, mat];
 }
 
+function noteOriginSitter(o: THREE.Object3D, t: string, geo: string, mat: string): void {
+  // Exempt: instanced pools (never positioned by design - instances
+  // carry transforms) and TAGGED systems (a tagged batch mesh at origin
+  // is accounted content - blobShadows/damageNumbers/etc are singleton
+  // batch meshes with nothing to position). The signal is UNTAGGED
+  // loose meshes at exact origin: every one is a suspect.
+  if (!(o as THREE.Mesh).isMesh || t !== o.type) {return;}
+  if ((o as unknown as { isInstancedMesh?: boolean }).isInstancedMesh) {return;}
+  if (Math.abs(o.position.x) >= 1 || Math.abs(o.position.y) >= 1 || Math.abs(o.position.z) >= 1) {return;}
+  originN += 1;
+  originSig = `${o.type}/${geo}/${mat} tag:${t}${o.name ? ` name:${o.name}` : ''}`;
+}
+
 function censusOne(o: THREE.Object3D, counts: Map<string, number>): void {
   if (!(o as THREE.Mesh).isMesh && !(o as THREE.Line).isLine && !(o as THREE.Sprite).isSprite && !(o as THREE.Points).isPoints) {return;}
   const t = tagOf(o);
@@ -52,10 +65,7 @@ function censusOne(o: THREE.Object3D, counts: Map<string, number>): void {
   // 0,0,0 - a mesh there is the never-positioned zombie pattern (the
   // Mesh bucket's growth exemplar read @0,0,0 in 11 of 17 combat
   // samples). Count + signature convict the source system outright.
-  if ((o as THREE.Mesh).isMesh && Math.abs(o.position.x) < 1 && Math.abs(o.position.y) < 1 && Math.abs(o.position.z) < 1) {
-    originN += 1;
-    originSig = `${o.type}/${geo}/${mat} tag:${t}${o.name ? ` name:${o.name}` : ''}`;
-  }
+  noteOriginSitter(o, t, geo, mat);
   // Exemplar capture: a bucket that outgrows design scale names itself
   // by geometry/material/parentage - static analysis ran out on the
   // fxMesh umbrella once, never again. Overwritten each census: the
