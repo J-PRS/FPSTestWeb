@@ -346,14 +346,18 @@ export class RoomDeployables {
     // would wipe the fresh seedBase mint and base turrets would vanish.
     for (const [id, d] of this.items) {if (!d.base) {this.items.delete(id);}}
     for (const r of rows) {
-      if (!r || !Number.isFinite(r.id) || !r.pos || !KINDS.has(r.kind)) {continue;}
+      if (!r || !Number.isFinite(r.id) || !r.pos) {continue;}
+      // Counter clears every snapshot row, base and unknown kinds
+      // included: ids are minted once and never re-issued, even for rows
+      // we skip re-seating.
+      if (r.id >= this.nextId) {this.nextId = r.id + 1;}
+      if (!KINDS.has(r.kind)) {continue;}
       if (r.owner.startsWith('base')) {continue;} // constructor re-seeds these
       this.items.set(r.id, {
         id: r.id, owner: r.owner, kind: r.kind, pos: Object.assign({}, r.pos),
         ttl: DEPLOY_ITEMS[r.kind].ttlS, fireCd: 0,
         hp: r.hp ?? HP[r.kind], armor: r.armor ?? 0, respawnT: 0, team: r.team,
       });
-      if (r.id >= this.nextId) {this.nextId = r.id + 1;}
     }
     this.refreshSolids();
   }

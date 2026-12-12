@@ -1,5 +1,5 @@
 import { test, expect } from 'bun:test';
-import { RoomDeployables } from './src/RoomDeployables.ts';
+import { RoomDeployables } from '../../src/RoomDeployables.ts';
 
 const fakeRoom = { name: 't', mode: 'headhunt', broadcast: (): void => undefined, rng: (): number => 0.5 } as never;
 
