@@ -89,7 +89,7 @@ function acquireBlastLight(scene: THREE.Scene): { l: THREE.PointLight; active: b
     lightPoolScene = scene;
     lightPool.length = 0;
     for (let i = 0; i < LIGHT_POOL_SIZE; i += 1) {
-      const l = new THREE.PointLight(0xff_ff_ff, 0, 10, 2);
+      const l = new THREE.PointLight(0xFF_FF_FF, 0, 10, 2);
       scene.add(l);
       lightPool.push({ l, active: false });
     }
@@ -429,11 +429,13 @@ else if (l.kind === 'solid') {sMul = 2;}
     let alive = 0;
     for (const sw of this.shockwaves) {
       if (sw.dead) {continue;}
-      // Cap per-frame aging at 50ms: a spawn that lands on a hitch frame
-      // (GC pause, tab-switch, queue drain) would otherwise age the dome
-      // birth→death in ONE update - scale 0 straight to removed, the
-      // "dome vanishes in a frame" glitch. Normal 60fps is unaffected.
-      sw.elapsed += Math.min(dt, 0.05);
+      // Wall-clock truth, no cap: the old 50ms clamp was a cosmetic guard
+      // against hitches, but under fxdecay rotation starvation it made
+      // domes age in slow motion - effectively immortal exactly when
+      // combat is heaviest (zombie feedback). A dome whose wall-clock
+      // life already passed SHOULD be gone; painting it anyway is the
+      // zombie-trash class. decay truth outranks continuity cosmetics.
+      sw.elapsed += dt;
       if (sw.elapsed >= sw.life) {
         this.scene.remove(sw.mesh);
         this.scene.remove(sw.core);
