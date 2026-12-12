@@ -85,6 +85,13 @@ export function wireResync(ctx: NetCtx): void {
 
   const rebase = (why: string, hiddenMs: number): void => {
     if (deps.world.playbackMode) {return;}
+    // Industry readiness gate: the frozen backlog means NOTHING on screen
+    // is truth until the replay seats - veil the world rather than render
+    // the stale scene through recovery. The veil self-drops on stable
+    // frames once the resync gameState reseats (tickVeilDrop). Lazy import:
+    // world.ts already imports this module for dropVolatileWorldFx.
+    import('./world.js').then((w): void => { w.armSessionVeil('RESYNCING'); }).catch((): void => {});
+
     // Dedupe the starve-tick vs visibilitychange double-fire on regain
     // (order isn't guaranteed) - and a rebase the gameState handler just
     // ran means truth is already fresh.
@@ -116,6 +123,7 @@ export function wireResync(ctx: NetCtx): void {
     hiddenAt = null;
     if (hiddenMs < HIDDEN_RESYNC_MS) {return;}
     if (deps.world.playbackMode) {return;}
+    import('./world.js').then((w): void => { w.armSessionVeil('RESYNCING'); }).catch((): void => {});
 
     // Purge even while disconnected - the socket often dies during the
     // hidden stretch ("CONNECTION LOST" on return) and gating the purge
