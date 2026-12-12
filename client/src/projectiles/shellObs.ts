@@ -65,6 +65,18 @@ export const JERK_DEG = 15;
 const JERK_MIN_SPD = 5; // m/s - below this direction noise is meaningless
 const BIG_OFF_M = 5;
 
+
+/** Pure direction-flip measure shared by the render and sim lanes:
+ *  consecutive velocity estimates, degrees of bend, jerk verdict. The
+ *  lanes differ only in what they count - the geometry is one function. */
+function flipDeg(px1: number, py1: number, pz1: number, x2: number, y2: number, z2: number): { deg: number; spd: number } {
+  const n1 = Math.hypot(px1, py1, pz1);
+  const n2 = Math.hypot(x2, y2, z2);
+  if (n1 <= JERK_MIN_SPD || n2 <= JERK_MIN_SPD) {return { deg: 0, spd: n2 };}
+  const cos = (px1 * x2 + py1 * y2 + pz1 * z2) / (n1 * n2);
+  return { deg: Math.acos(Math.max(-1, Math.min(1, cos))) * 180 / Math.PI, spd: n2 };
+}
+
 /** Per-shell jerk sampler state - one instance per Projectile. */
 export class ShellJerkProbe {
   private px = 0; private py = 0; private pz = 0;
@@ -90,13 +102,8 @@ export class ShellJerkProbe {
     const dx = (rx - this.px) / dt, dy = (ry - this.py) / dt, dz = (rz - this.pz) / dt;
     this.px = rx; this.py = ry; this.pz = rz;
     if (!this.primed) {this.primed = true; this.vx = dx; this.vy = dy; this.vz = dz; return;}
-    const n1 = Math.hypot(this.vx, this.vy, this.vz);
-    const n2 = Math.hypot(dx, dy, dz);
-    if (n1 > JERK_MIN_SPD && n2 > JERK_MIN_SPD) {
-      const cos = (this.vx * dx + this.vy * dy + this.vz * dz) / (n1 * n2);
-      const deg = Math.acos(Math.max(-1, Math.min(1, cos))) * 180 / Math.PI;
-      if (deg > JERK_DEG && dt <= 0.1 && !postBounce) {this.countJerk({ deg, age, wt, own, spd: n2, clearance, bouncy, dt });}
-    }
+    const flip = flipDeg(this.vx, this.vy, this.vz, dx, dy, dz);
+    if (flip.deg > JERK_DEG && dt <= 0.1 && !postBounce) {this.countJerk({ deg: flip.deg, age, wt, own, spd: flip.spd, clearance, bouncy, dt });}
     this.vx = dx; this.vy = dy; this.vz = dz;
   }
 
@@ -110,16 +117,11 @@ export class ShellJerkProbe {
     const dx = (sx - this.spx) / dt, dy = (sy - this.spy) / dt, dz = (sz - this.spz) / dt;
     this.spx = sx; this.spy = sy; this.spz = sz;
     if (!this.simPrimed) {this.simPrimed = true; this.svx = dx; this.svy = dy; this.svz = dz; return;}
-    const n1 = Math.hypot(this.svx, this.svy, this.svz);
-    const n2 = Math.hypot(dx, dy, dz);
-    if (n1 > JERK_MIN_SPD && n2 > JERK_MIN_SPD) {
-      const cos = (this.svx * dx + this.svy * dy + this.svz * dz) / (n1 * n2);
-      const deg = Math.acos(Math.max(-1, Math.min(1, cos))) * 180 / Math.PI;
-      if (deg > JERK_DEG && dt <= 0.1 && !postBounce) {
-        shellObs.jerksSim += 1;
-        simJerksByWt.set(wt, (simJerksByWt.get(wt) ?? 0) + 1);
-        if (clearance > 2) {shellObs.jerksSimAir += 1;}
-      }
+    const flip = flipDeg(this.svx, this.svy, this.svz, dx, dy, dz);
+    if (flip.deg > JERK_DEG && dt <= 0.1 && !postBounce) {
+      shellObs.jerksSim += 1;
+      simJerksByWt.set(wt, (simJerksByWt.get(wt) ?? 0) + 1);
+      if (clearance > 2) {shellObs.jerksSimAir += 1;}
     }
     this.svx = dx; this.svy = dy; this.svz = dz;
   }
