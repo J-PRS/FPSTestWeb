@@ -180,6 +180,11 @@ code," a ghost owns it: `node _tools/procs.mjs --kill`.
 - A worktree branch is the handoff artifact. Integrate finished branches one
   at a time in the primary checkout and rerun checks after updating each
   branch; never merge several agent branches blind.
+- Remove finished task worktrees from the primary checkout:
+  `node _tools/agentwt.mjs remove <task-slug> [--delete-branch]`.
+  The remover unlinks dependency junctions before deleting files. Use
+  `--delete-branch` only after integration, and `--force` only for your own
+  worktree because it discards uncommitted files there.
 
 ## Rules of the road
 
