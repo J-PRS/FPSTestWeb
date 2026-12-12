@@ -586,11 +586,12 @@ export class RoomProjectiles {
     // Map iterators tolerate mid-loop delete (detonate) - no snapshot.
     for (const proj of this.projs.values()) {this.tickShell(proj, dt);}
     // Live-shell roster heartbeat: teardown truth for replicas whose
-    // destroy edge can never arrive - interest-culled shells (mortar
-    // arcs leave replication range long before the fuse), starved-tab
-    // backlog survivors, join-mid-flight orphans. Events are lossy by
-    // nature; state diffs are not. Ids only - a few hundred bytes at
-    // worst, dwarfed by the spawn/bounce stream itself.
+    // destroy edge never ran client-side. Projectile edges are broadcast
+    // to everyone (no interest culling on this lane), so the losses are
+    // all client-side processing: starved-tab backlogs, join-window
+    // bursts, resync purges. Events are lossy by nature; state diffs are
+    // not. Ids only - a few hundred bytes at worst, dwarfed by the
+    // spawn/bounce stream itself.
     this.rosterTick(dt);
   }
 
