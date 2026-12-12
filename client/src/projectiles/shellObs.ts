@@ -160,4 +160,6 @@ registerDiag('shells', () => ({
     late: kfDevStats.lateN > 0 ? Math.round(kfDevStats.lateSum / kfDevStats.lateN * 100) / 100 : 0,
     earlyN: kfDevStats.earlyN, midN: kfDevStats.midN, lateN: kfDevStats.lateN },
   birthLeadMs: Math.round(birthLeadBias.seconds * 1000),
+  airByWt: [...airJerksByWt.entries()].toSorted((a, b) => b[1] - a[1]).slice(0, 8).map(([w, n]) => `w${w}:${n}`).join(' '),
+  jerkAges: jerkEvents.filter((e) => !e.own).slice(-60).map((e) => Math.round(e.age * 10) / 10),
 }));
