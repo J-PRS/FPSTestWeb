@@ -19,6 +19,11 @@ export function wireProjRoster(ctx: NetCtx, remoteProjectiles: Map<string, Proje
   networkManager.onProjRoster = (ids: string[]): void => {
     const live = new Set(ids);
     for (const [id, replica] of remoteProjectiles) {
+      // Purge-disposed shells (dropVolatileWorldFx) never got an unmap:
+      // they are already dead and torn down, so the entry is pure noise -
+      // drop it instead of re-exploding a corpse (double blast paint +
+      // pushes into pooled ribbons).
+      if (replica.dead) {remoteProjectiles.delete(id); continue;}
       if (live.has(id)) {continue;}
       if (prevRoster !== null && !prevRoster.has(id)) {
         kill(deps, replica, undefined, undefined, undefined);
