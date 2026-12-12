@@ -1,7 +1,7 @@
 import { CONFIG } from './config.ts';
 import type { Room } from './Room.ts';
 import { computeStateHash, replicaHash } from '../../shared/stateHash.ts';
-import { WORLD_MODEL, kindFields, posKey, type WorldKindDecl } from '../../shared/worldModel.ts';
+import { WORLD_MODEL, kindFields, type WorldKindDecl } from '../../shared/worldModel.ts';
 import { logger } from './logger.ts';
 import { TickFanout } from './tickRecords.ts';
 import { wallNow } from './wallClock.ts';

@@ -612,6 +612,23 @@ export class RoomProjectiles {
     integrate(proj, stats, from, dt, this.domes);
     if (shellExpired(proj)) { from.x = p.pos.x; from.y = p.pos.y; from.z = p.pos.z; this.detonate(proj, from); return; }
     if (proj.stuck) {return;} // frozen - only the fuse ends it now
+    // Ceiling escape: a shell that can never descend to the terrain
+    // ceiling again is dead ordnance - nothing exists up there to hit,
+    // and the heightmap wraps so "out horizontal" is not a concept.
+    // Flat/upward escapees otherwise orbited the wrapped sky for their
+    // full TTL (up to 8s), a standing population of visible void litter
+    // the roster faithfully re-replicated to every client incl. rejoins -
+    // the reload-proof zombie-shell supply. Killing at the crossing pops
+    // them where a fuse would, seconds earlier. Gravity arcs that still
+    // return (mortar lobs) solve finite and are untouched; the +25m
+    // margin keeps structure tops and high arcs reachable.
+    if (this.field && p.pos.y > this.fieldMax + 25
+      && timeToCeiling(p.pos.y, p.vel.y, stats.gravity ? GRAVITY : 0, this.fieldMax + 25) === Infinity) {
+      if (this.room.health) {this.room.health.set('shot.ceilingKill', (this.room.health.get('shot.ceilingKill') ?? 0) + 1);}
+      from.x = p.pos.x; from.y = p.pos.y; from.z = p.pos.z;
+      this.detonate(proj, from);
+      return;
+    }
 
     // Ray-burst discharge (remote railgun): crossing rayDelay turns the
     // shell's velocity line into a hitscan beam - the earliest contact

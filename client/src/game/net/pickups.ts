@@ -10,6 +10,7 @@ import { pickupBurst, PICKUP_ACCENT, pickupParts } from '../../entities/PickupMo
 import { Nugget } from '../../entities/Nugget.js';
 import * as THREE from 'three';
 import * as sfxPlayer from '../../core/sfx/player.js';
+import { registerDiag } from '../../core/fxDiag.js';
 
 const _zeroVel = new THREE.Vector3();
 
@@ -130,6 +131,32 @@ export function wirePickups(ctx: NetCtx): void {
   // spawn edge landed) - excluding it fabricated a 'missing' desync for
   // every 800ms park window in the brawl churn.
   (deps.world as { netPickupsParked?: Map<number, { kind: PickupKind }> }).netPickupsParked = pendingDrops as unknown as Map<number, { kind: PickupKind }>;
+  // Probe-readable settle census: the statehash lane reads pos null for
+  // parked entries and never-settled nuggets alike - this splits them so
+  // a persistent null-pos desync names its class instead of hiding it.
+  registerDiag('pickups', () => {
+    let settled = 0; let unsettledZeroVel = 0; let unsettledMoving = 0; let collected = 0;
+    const unsettledIds: string[] = [];
+    for (const [id, e] of pickupMeshes) {
+      const n = e.nugget;
+      if (n.collected) {collected += 1; continue;}
+      if ((n as unknown as { settled: boolean }).settled) {settled += 1; continue;}
+      const v = n.vel;
+      if (v.x === 0 && v.y === 0 && v.z === 0) {unsettledZeroVel += 1;}
+      else {unsettledMoving += 1;}
+      if (unsettledIds.length < 12) {unsettledIds.push(String(id));}
+    }
+    return {
+      meshN: pickupMeshes.size,
+      settled,
+      unsettledZeroVel,
+      unsettledMoving,
+      collected,
+      parkedN: pendingDrops.size,
+      parkedIds: [...pendingDrops.keys()].slice(0, 12).join(','),
+      unsettledIds: unsettledIds.join(','),
+    };
+  });
   // Corpse-fling: a scatter pickup near a fresh rendered death spawns
   // AT the corpse the player saw and launches toward the wire pos -
   // serverRest converges it to truth when the tumble settles. Runs even
