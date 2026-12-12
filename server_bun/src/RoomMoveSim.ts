@@ -931,13 +931,18 @@ sh.gapStreak += 1;
     const hb = (k: string): void => { if (this.health) {this.health.set(k, (this.health.get(k) ?? 0) + 1);} };
     if (!sh) {hb('uplink.noshadow'); return;}
     hb('uplink.seen');
-    // Wake-gap reset: a frozen/thawed tab (or any multi-second uplink
-    // silence) invalidates every converged statistic - the bias EMA
-    // otherwise blends pre-sleep clock garbage at alpha 0.1 and takes
-    // minutes to forget it, while the throttled wake backlog starves
-    // the trim. Resetting reseeds from the first post-gap sample.
+    // Wake-gap reset: a frozen/thawed tab invalidates every converged
+    // statistic - the bias EMA otherwise blends pre-sleep clock garbage
+    // at alpha 0.1 and takes minutes to forget it, while the throttled
+    // wake backlog starves the trim. Resetting reseeds from the first
+    // post-gap sample. The threshold must sit past every combat firing
+    // pause: at 2s an ordinary reposition/reload gap reset convergence,
+    // so the first shots of every burst read biasMissing AND reseeded
+    // the converged bias onto a single queue-noisy sample - the 'lag
+    // window collapsed' entries in live fire (2026-12-12). A tab freeze
+    // is tens of seconds minimum; 30s still catches every real wake.
     const nowW = wallNow();
-    if (sh.lastUplinkAt > 0 && nowW - sh.lastUplinkAt > 2000) {
+    if (sh.lastUplinkAt > 0 && nowW - sh.lastUplinkAt > 30_000) {
       sh.uplinkBiasN = 0;
       hb('uplink.gapReset');
     }
