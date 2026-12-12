@@ -312,7 +312,7 @@ export class RoomProjectiles {
       const d = field.data, s = field.stride;
       for (let i = 0; i < d.length; i += s) {if (d[i]! > maxByte) {maxByte = d[i]!;}}
     }
-    this.fieldMax = (maxByte / HM_DIVISOR) * HM_HEIGHT_SCALE;
+    this.fieldMax = (maxByte / HM_DIVISOR) * HM_HEIGHT_SCALE * (field!.heightScale ?? 1);
     // Schedules were solved against the old ceiling - resweep until each
     // arc re-earns its skip against the new field.
     for (const proj of this.projs.values()) {proj.terrainAt = 0;}
@@ -618,11 +618,17 @@ export class RoomProjectiles {
     // Flat/upward escapees otherwise orbited the wrapped sky for their
     // full TTL (up to 8s), a standing population of visible void litter
     // the roster faithfully re-replicated to every client incl. rejoins -
-    // the reload-proof zombie-shell supply. Killing at the crossing pops
+    // the reload-proof zombie-shell supply. Killing them mid-void pops
     // them where a fuse would, seconds earlier. Gravity arcs that still
     // return (mortar lobs) solve finite and are untouched; the +25m
-    // margin keeps structure tops and high arcs reachable.
-    if (this.field && p.pos.y > this.fieldMax + 25
+    // margin keeps structure tops and high arcs reachable, and the 2.5s
+    // grace is what makes the kill honest: a flat shell in a high jetpack
+    // dogfight is live ordnance for its first seconds (400m+ of travel at
+    // plasma speed - any realistic engagement resolves inside the grace),
+    // only shells still riding the void past it are orbiters. The instant
+    // crossing-kill version murdered exactly those dogfight shells (the
+    // stickyRide/ropeDart scenario tests convicted it).
+    if (this.field && p.age > 2.5 && p.pos.y > this.fieldMax + 25
       && timeToCeiling(p.pos.y, p.vel.y, stats.gravity ? GRAVITY : 0, this.fieldMax + 25) === Infinity) {
       if (this.room.health) {this.room.health.set('shot.ceilingKill', (this.room.health.get('shot.ceilingKill') ?? 0) + 1);}
       from.x = p.pos.x; from.y = p.pos.y; from.z = p.pos.z;
