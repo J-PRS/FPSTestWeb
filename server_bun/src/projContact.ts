@@ -705,10 +705,6 @@ export function stepContact(r: ContactHost, proj: LiveProj, stats: ReturnType<ty
         proj.ttl = Math.min(proj.ttl, p.age + stats.lodgeBounce);
         return true;
       }
-      // Swept-contact age before the reseat mutates p.pos - same
-      // convention edgeGone stamps: the contact is dt*(1-t) older than
-      // post-step age, so replica epochs stay exact.
-      const contactAge = p.age - dt * (1 - segPointT(from, p.pos, hit));
       bounceOffField(p, r.field!, stats.bodyRadius, stats.bounceRestitution, stats.bounceFriction);
       if (stats.firstBounceVelScale !== undefined && proj.bounces === 1) {
         p.vel.x *= stats.firstBounceVelScale;
@@ -720,7 +716,17 @@ export function stepContact(r: ContactHost, proj: LiveProj, stats: ReturnType<ty
       if (stats.fuseAfterBounce !== undefined) {proj.ttl = Math.min(proj.ttl, p.age + stats.fuseAfterBounce);}
       // Keyframe the post-bounce state: replicas reseat here instead of
       // amplifying spawn noise across the rest of the ricochet chain.
-      r.bounceKeyframe(proj, contactAge);
+      // Age must match the pos/vel instant: the server never rewinds the
+      // shell to the contact point (integration continues from post-step
+      // p.pos), so post-step p.age is the only consistent stamp. Stamping
+      // contactAge here was a mixed-epoch snapshot - contact-time age
+      // with end-of-step position - seating every replica up to half a
+      // tick (mean ~25ms = 3m at 120m/s, the measured early-along-track
+      // first-keyframe deviation) further along the arc than truth.
+      // contactAge is correct for GONE edges (the shell dies AT the
+      // contact; the death pos IS the contact) but wrong for a shell
+      // whose truth continues flying.
+      r.bounceKeyframe(proj, p.age);
       proj.terrainAt = 0; // still hugging the ground - keep sweeping
       return false;
     }
