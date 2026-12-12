@@ -14,7 +14,7 @@ import type * as THREE from 'three';
 
 import { computeStateHash, replicaHash } from '../../../shared/stateHash.js';
 
-import { WORLD_MODEL, kindFieldDiffs, posKey, type WorldKindDecl } from '../../../shared/worldModel.js';
+import { WORLD_MODEL, kindFieldDiffs, type WorldKindDecl } from '../../../shared/worldModel.js';
 
 import { Ball } from '../entities/balls.js';
 
@@ -1080,8 +1080,10 @@ function pickupSpec(ctx: StateDebugContext): LaneSpec {
       // or parked one reads null - in-flight, matching the server's
       // vel-nonzero nulling so mirror-sim noise can't phantom.
       for (const [id, p] of ctx.world.netPickups ?? []) {
-        const nug = (p as { nugget?: { atRest: boolean; pos: { x: number; y: number; z: number } } }).nugget;
-        local.set(id, { kind: p.kind, pos: nug?.atRest === true ? nug.pos : null });
+        const nug = (p as { nugget?: { atRest: boolean; vel?: { x: number; y: number; z: number }; pos: { x: number; y: number; z: number } } }).nugget;
+        // Hash fields stay exactly kind+pos - __nug rides the row as
+        // debug payload; replicaHash hashes declared fields only.
+        local.set(id, { kind: p.kind, pos: nug?.atRest === true ? nug.pos : null, __nug: nug });
       }
       for (const [id, p] of (ctx.world as { netPickupsParked?: Map<number, { kind: string }> }).netPickupsParked ?? []) {if (!local.has(id)) {local.set(id, { kind: p.kind, pos: null });}}
 
@@ -1092,6 +1094,23 @@ function pickupSpec(ctx: StateDebugContext): LaneSpec {
     perKey: true,
 
     perKeyFrom: 'values',
+
+    // Persistent pickup desyncs never converged for minutes with no
+    // evidence of WHY (the hash sees pos/null, not the physics under
+    // it). The warn now carries each stuck id's client-side truth:
+    // settle state, vel magnitude, rest pos - the next paste convicts
+    // the case (mirror never settles vs rest divergence vs ghost id)
+    // instead of another static-analysis round.
+    detail: (local): string => {
+      const rows: string[] = [];
+      for (const [id, v] of [...local.entries()].slice(0, 6)) {
+        const nug = (v as { __nug?: { atRest: boolean; vel?: { x: number; y: number; z: number }; pos: { x: number; y: number; z: number } } }).__nug;
+        if (!nug) {rows.push(`${id}:nonug`); continue;}
+        const vm = nug.vel ? Math.round(((nug.vel.x ** 2 + nug.vel.y ** 2 + nug.vel.z ** 2) ** 0.5) * 100) / 100 : -1;
+        rows.push(`${id}:${nug.atRest ? 'rest' : 'move'} v${vm} @${Math.round(nug.pos.x * 2) / 2},${Math.round(nug.pos.y * 2) / 2},${Math.round(nug.pos.z * 2) / 2}`);
+      }
+      return `ids=[${[...local.keys()].join(',')}] ${rows.join(' ')}`;
+    },
 
     warnWhy: 'a pickupSpawn/pickupGone edge never landed',
 
