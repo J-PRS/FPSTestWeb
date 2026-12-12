@@ -2,6 +2,7 @@
 // does the server think" report. Lives apart from stateDebug.ts: that
 // file owns snapshot desync diffing; this one owns dump formatting plus
 // the rolling battle log sections read from.
+import { stallsLast30s } from './frameHealth.js';
 import type * as THREE from 'three';
 
 import { aimProbe } from './aimProbe.js';
@@ -282,7 +283,8 @@ function connLine(nm: DiagNm): string {
   const np = nm.netProbe;
   const drain = np?.drainMsMax ? ` drainMax: ${Math.round(np.drainMsMax)}ms` : '';
   const probe = np ? ` lag: ${Math.round(np.lagMs)}ms coal: ${np.coalesced}${drain}` : '';
-  return `connected: ${nm.isConnected()} tier: ${nm.getTransportTier() ?? '-'} ping: ${nm.getPing()}ms srvPing: ${srvPing}${asym} loss: ${nm.getPacketLoss()}% jitter: ${nm.getJitter()}ms${probe}`;
+  const stalls = stallsLast30s();
+  return `connected: ${nm.isConnected()} tier: ${nm.getTransportTier() ?? '-'} ping: ${nm.getPing()}ms srvPing: ${srvPing}${asym} loss: ${nm.getPacketLoss()}% jitter: ${nm.getJitter()}ms${probe}${stalls > 0 ? ` stallFrames30s=${stalls}` : ''}`;
 }
 
 function pushClientStats(lines: string[], ctx: StateDebugContext): void {

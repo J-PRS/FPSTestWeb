@@ -15,6 +15,7 @@ import { onPlayerKill } from './playerKill.js';
 import { noteLocalSnap } from '../gameLoop.js';
 import { initNetProbe, bindStats, attachScene, corr as probeCorr, corrGhost } from '../../debug/netProbe.js';
 import { parityMiss, kbEchoHorizon, kbStampDeadline, noteWireHitGap, noteVictimHitProx, nearestShellCorpse, corpseByShotId, corpseRingDebug, nearestBlastEvent } from '../parity.js';
+import { stalledRecently } from '../../core/frameHealth.js';
 import { spawnHitPair } from '../../effects/hitViz.js';
 import { debugOverlaysOn } from '../../ui/hud/indicators.js';
 import { recCorrection } from '../../core/telemetry.js';
@@ -353,6 +354,12 @@ function victimProxScan(deps: NetCtx['deps'], shooterId: string, pos: THREE.Vect
   // site - both make shell-vs-victim distance meaningless, so recording
   // them poisons the census with artifact. Unsuppressed rows only: the
   // >2m count must mean WYSIWYG breaks, not physics noise.
+  // Frame-stall quarantine: the hit edge queued unprocessed while a long
+  // frame (shader compile/GC/throttle) blocked the main thread, so the
+  // scan-time victim position sits the whole stall length past the hit
+  // epoch - at fling speed that's tens of meters of pure artifact. The
+  // rows count in the census as quarantined, never as divergence.
+  const stalled = stalledRecently();
   if (performance.now() - lastKbAt >= 400 && performance.now() - lastRespawnAt >= 600) {
     // Ordering-gap retry: the hit edge can land BEFORE the destroy edge
     // of the same death (they travel as separate messages), so an exact-
@@ -369,10 +376,10 @@ function victimProxScan(deps: NetCtx['deps'], shooterId: string, pos: THREE.Vect
         const rd = retry.best === Infinity
           ? (nearestBlastEvent(victimNow.x, victimNow.y, victimNow.z) < 10 ? -2 : -1)
           : retry.best;
-        noteVictimHitProx(rd, shooterId, retry.bestWt, deps.explosionTracker.nearestBlast(victimNow.x, victimNow.y, victimNow.z), gd, retry.src);
+        noteVictimHitProx(rd, shooterId, retry.bestWt, deps.explosionTracker.nearestBlast(victimNow.x, victimNow.y, victimNow.z), gd, retry.src, stalledRecently());
       }, 150);
     } else {
-      noteVictimHitProx(noshellD, shooterId, scan.bestWt, deps.explosionTracker.nearestBlast(pos.x, pos.y, pos.z), gd, scan.src);
+      noteVictimHitProx(noshellD, shooterId, scan.bestWt, deps.explosionTracker.nearestBlast(pos.x, pos.y, pos.z), gd, scan.src, stalled);
     }
   }
   maybeWarnVictimHit(deps, shooterId, pos, scan, localId, hitShotId);

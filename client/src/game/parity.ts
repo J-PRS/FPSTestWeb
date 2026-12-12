@@ -197,9 +197,9 @@ export function noteWireHitGap(gap: number, spd: number, victim: string, predict
 // was in the registry at all (destroy-edge race or replication cull) -
 // itself diagnostic: the hitting shell already snapped+deleted before
 // the hit edge landed.
-export const victimHitProx: { d: number; shooter: string; wt?: number; bd?: number; gd?: number; src?: string }[] = [];
-export function noteVictimHitProx(d: number, shooter: string, wt?: number, bd?: number, gd?: number, src?: string): void {
-  victimHitProx.push({ d: Number(d.toFixed(2)), shooter, wt, bd: bd !== undefined && Number.isFinite(bd) ? Number(bd.toFixed(2)) : undefined, gd, src });
+export const victimHitProx: { d: number; shooter: string; wt?: number; bd?: number; gd?: number; src?: string; q?: boolean }[] = [];
+export function noteVictimHitProx(d: number, shooter: string, wt?: number, bd?: number, gd?: number, src?: string, q?: boolean): void {
+  victimHitProx.push({ d: Number(d.toFixed(2)), shooter, wt, bd: bd !== undefined && Number.isFinite(bd) ? Number(bd.toFixed(2)) : undefined, gd, src, q });
   if (victimHitProx.length > 40) {victimHitProx.shift();}
 }
 
@@ -867,7 +867,12 @@ function victimhitLines(): string[] {
   // d=-2 rows are blast-attributed (mine damage has no shell by design),
   // d=-3 rows carry no shotId (melee/hitscan - no shell exists by design) -
   // neither noshell gaps nor measurements.
-  const judgeable = victimHitProx.filter(v => v.d !== -2 && v.d !== -3);
+  const judgeableAll = victimHitProx.filter(v => v.d !== -2 && v.d !== -3);
+  const quarantined = judgeableAll.filter(v => v.q === true).length;
+  // q rows rode a frame stall: the scan-time victim position sat the
+  // stall length past the hit epoch - artifact by construction. They
+  // count visibly (q=N) but never poison the divergence numbers.
+  const judgeable = judgeableAll.filter(v => v.q !== true);
   const found = judgeable.filter(v => v.d >= 0).map(v => v.d);
   const missing = judgeable.length - found.length;
   const vAvg = found.length > 0 ? found.reduce((a, b) => a + b, 0) / found.length : 0;
@@ -891,7 +896,7 @@ function victimhitLines(): string[] {
   const xAvg = exactRows.length > 0 ? exactRows.reduce((a, b) => a + b, 0) / exactRows.length : 0;
   const fAvg = fbRows.length > 0 ? fbRows.reduce((a, b) => a + b, 0) / fbRows.length : 0;
   const split = exactRows.length + fbRows.length > 0 ? ` | exact: n=${exactRows.length} avg=${xAvg.toFixed(2)}m max=${exactRows.length > 0 ? Math.max(...exactRows).toFixed(1) : '-'} >2m=${exactRows.filter(d => d > 2).length} fb: n=${fbRows.length} avg=${fAvg.toFixed(2)}m` : '';
-  return [`  victimhit: n=${judgeable.length} noshell=${missing} avg=${vAvg.toFixed(2)}m max=${found.length > 0 ? Math.max(...found).toFixed(2) : '-'}m >2m=${vOver2}${split} | blast: n=${withBd.length} avg=${bAvg.toFixed(2)}m >2m=${bOver2} (shell/blast-vs-me when hit landed - BLAST is the truth criterion)`];
+  return [`  victimhit: n=${judgeable.length}${quarantined > 0 ? ` q=${quarantined}` : ''} noshell=${missing} avg=${vAvg.toFixed(2)}m max=${found.length > 0 ? Math.max(...found).toFixed(2) : '-'}m >2m=${vOver2}${split} | blast: n=${withBd.length} avg=${bAvg.toFixed(2)}m >2m=${bOver2} (shell/blast-vs-me when hit landed - BLAST is the truth criterion)`];
 }
 
 /** Dump section - the census line leads, recent misses follow

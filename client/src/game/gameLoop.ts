@@ -1,3 +1,4 @@
+import { noteFrame } from '../core/frameHealth.js';
 import * as THREE from 'three';
 import Stats from 'stats.js';
 
@@ -1294,6 +1295,7 @@ export function createGameLoop(deps: GameLoopDeps): { start(): void; whenStable(
     requestAnimationFrame(loop);
     lastFrameAt = performance.now();
     const rawElapsed = (time - lastTime) / 1000;
+    noteFrame(rawElapsed * 1000);
     const dt = Math.min(Number.isFinite(rawElapsed) ? Math.max(rawElapsed, 0) : 0, MAX_DELTA_TIME);
     if (Number.isFinite(time)) {lastTime = time;}
     // One-shot: iGPU/software renderer strings start mid-ladder instead
