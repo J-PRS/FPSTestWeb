@@ -401,7 +401,8 @@ function creditPredicted(c: CombatCtx, p: Projectile, playerId: string, targetPl
     expectDamageEcho(playerId, directDamage, { wt: p.config.weaponType, shotId: p.pullShotId ?? p.shotId, at: { x: p.pos.x, y: p.pos.y, z: p.pos.z },
       vWire: targetPlayer ? { x: targetPlayer.wirePosition.x, y: targetPlayer.wirePosition.y, z: targetPlayer.wirePosition.z } : undefined,
       vSpd: targetPlayer?.vel.length(),
-      vWireAgeMs: targetPlayer && targetPlayer.lastUpdateTime > 0 ? Date.now() - targetPlayer.lastUpdateTime : undefined });
+      vWireAgeMs: targetPlayer && targetPlayer.lastUpdateTime > 0 ? Date.now() - targetPlayer.lastUpdateTime : undefined,
+      vSim: targetPlayer?.isSimulating, vCap: targetPlayer?.atCap });
   }
   hitFeedback(c, p, playerId, targetPlayer, hitPos);
 }

@@ -74,7 +74,7 @@ total += 1;
 // "my hit landed but did no damage". Stamp each predicted remote hit;
 // a playerHit/kill naming the same victim confirms it, ~RTT of silence
 // counts it as a ghost hit.
-type DmgEcho = { victim: string; dmg: number; wt?: number; shotId?: string | null; at?: { x: number; y: number; z: number }; vWire?: { x: number; y: number; z: number }; vSpd?: number; vWireAgeMs?: number; t: number };
+type DmgEcho = { victim: string; dmg: number; wt?: number; shotId?: string | null; at?: { x: number; y: number; z: number }; vWire?: { x: number; y: number; z: number }; vSpd?: number; vWireAgeMs?: number; vSim?: boolean; vCap?: boolean; t: number };
 const dmgEchoes: DmgEcho[] = [];
 
 /** Compact ring of stamp/confirm verdict events (cap 30) - the Alt+Q
@@ -197,9 +197,9 @@ export function noteWireHitGap(gap: number, spd: number, victim: string, predict
 // was in the registry at all (destroy-edge race or replication cull) -
 // itself diagnostic: the hitting shell already snapped+deleted before
 // the hit edge landed.
-export const victimHitProx: { d: number; shooter: string; wt?: number; bd?: number; gd?: number }[] = [];
-export function noteVictimHitProx(d: number, shooter: string, wt?: number, bd?: number, gd?: number): void {
-  victimHitProx.push({ d: Number(d.toFixed(2)), shooter, wt, bd: bd !== undefined && Number.isFinite(bd) ? Number(bd.toFixed(2)) : undefined, gd });
+export const victimHitProx: { d: number; shooter: string; wt?: number; bd?: number; gd?: number; src?: string }[] = [];
+export function noteVictimHitProx(d: number, shooter: string, wt?: number, bd?: number, gd?: number, src?: string): void {
+  victimHitProx.push({ d: Number(d.toFixed(2)), shooter, wt, bd: bd !== undefined && Number.isFinite(bd) ? Number(bd.toFixed(2)) : undefined, gd, src });
   if (victimHitProx.length > 40) {victimHitProx.shift();}
 }
 
@@ -258,8 +258,8 @@ export function nearestShellCorpse(shooter: string, px: number, py: number, pz: 
 }
 
 export function expectDamageEcho(victim: string, dmg: number, o: { wt?: number; shotId?: string | null;
-  at?: { x: number; y: number; z: number }; vWire?: { x: number; y: number; z: number }; vSpd?: number; vWireAgeMs?: number } = {}): void {
-  const { wt, shotId, at, vWire, vSpd, vWireAgeMs } = o;
+  at?: { x: number; y: number; z: number }; vWire?: { x: number; y: number; z: number }; vSpd?: number; vWireAgeMs?: number; vSim?: boolean; vCap?: boolean } = {}): void {
+  const { wt, shotId, at, vWire, vSpd, vWireAgeMs, vSim, vCap } = o;
   (window as unknown as { __hitvisEvent?: (e: Record<string, unknown>) => void }).__hitvisEvent?.({ kind: 'stamp', victim, dmg, wt, shotId, at, vWire, vSpd, t: performance.now() });
   ringHitvis({ kind: 'stamp', victim, shotId });
   parityProbes.echoesStamped += 1;
@@ -288,7 +288,7 @@ export function expectDamageEcho(victim: string, dmg: number, o: { wt?: number; 
   } else {
     parityStamp('dmg-echo');
     stampCensus.stamps += 1;
-    dmgEchoes.push({ victim, dmg, wt, shotId, at, vWire, vSpd, vWireAgeMs, t: performance.now() });
+    dmgEchoes.push({ victim, dmg, wt, shotId, at, vWire, vSpd, vWireAgeMs, vSim, vCap, t: performance.now() });
     if (dmgEchoes.length > 32) {dmgEchoes.shift();}
   }
 }
@@ -629,6 +629,11 @@ function echoMissDetail(e: DmgEcho, fate: { x: number; y: number; z: number } | 
     // a guessing round-trip. band = vSpd*0.35+2 mirrors expireEcho.
     detail.vSpd = Number((e.vSpd ?? -1).toFixed(1));
     if (e.vWireAgeMs !== undefined) {detail.vWireAgeMs = Math.round(e.vWireAgeMs);}
+    // Render state at paint epoch: sim/cap marks a victim whose drawn
+    // body was extrapolated fiction - paints against it can never
+    // validate, splitting starved-buffer ghosts from rewind-epoch ones.
+    if (e.vSim) {detail.vSim = 1;}
+    if (e.vCap) {detail.vCap = 1;}
   }
   // Trajectory divergence: the server's detonate point vs the
   // predicted contact - if the shell itself flew differently, the
@@ -876,7 +881,17 @@ function victimhitLines(): string[] {
   const bds = withBd.map(v => v.bd!);
   const bAvg = bds.length > 0 ? bds.reduce((a, b) => a + b, 0) / bds.length : 0;
   const bOver2 = bds.filter(d => d > 2).length;
-  return [`  victimhit: n=${judgeable.length} noshell=${missing} avg=${vAvg.toFixed(2)}m max=${found.length > 0 ? Math.max(...found).toFixed(2) : '-'}m >2m=${vOver2} | blast: n=${withBd.length} avg=${bAvg.toFixed(2)}m >2m=${bOver2} (shell/blast-vs-me when hit landed - BLAST is the truth criterion)`];
+  // Exact-match rows are the honest measurement - the hit edge's shotId
+  // found its own corpse. Fallback rows nearest-guess any corpse of the
+  // shooter, which is garbage noise when the killer's corpse evicted or
+  // never recorded (the 70-380m giant-row class): splitting them keeps
+  // the census readable instead of dropping data.
+  const exactRows = judgeable.filter(v => v.src === 'exact' && v.d >= 0).map(v => v.d);
+  const fbRows = judgeable.filter(v => v.src !== 'exact' && v.d >= 0).map(v => v.d);
+  const xAvg = exactRows.length > 0 ? exactRows.reduce((a, b) => a + b, 0) / exactRows.length : 0;
+  const fAvg = fbRows.length > 0 ? fbRows.reduce((a, b) => a + b, 0) / fbRows.length : 0;
+  const split = exactRows.length + fbRows.length > 0 ? ` | exact: n=${exactRows.length} avg=${xAvg.toFixed(2)}m max=${exactRows.length > 0 ? Math.max(...exactRows).toFixed(1) : '-'} >2m=${exactRows.filter(d => d > 2).length} fb: n=${fbRows.length} avg=${fAvg.toFixed(2)}m` : '';
+  return [`  victimhit: n=${judgeable.length} noshell=${missing} avg=${vAvg.toFixed(2)}m max=${found.length > 0 ? Math.max(...found).toFixed(2) : '-'}m >2m=${vOver2}${split} | blast: n=${withBd.length} avg=${bAvg.toFixed(2)}m >2m=${bOver2} (shell/blast-vs-me when hit landed - BLAST is the truth criterion)`];
 }
 
 /** Dump section - the census line leads, recent misses follow
@@ -938,6 +953,9 @@ registerDiag('parity', () => ({
       excessN: judgeable.filter(v => v.gd !== undefined && v.d >= 0).length,
       excessAvg: (() => { const rows = judgeable.filter(v => v.gd !== undefined && v.d >= 0).map(v => Math.max(0, v.d - v.gd!)); return rows.length > 0 ? Math.round(rows.reduce((x, y) => x + y, 0) / rows.length * 100) / 100 : 0; })(),
       excessOver2: judgeable.filter(v => v.gd !== undefined && v.d >= 0 && v.d - v.gd! > 2).length,
+      exactN: judgeable.filter(v => v.src === 'exact' && v.d >= 0).length,
+      exactAvg: (() => { const rows = judgeable.filter(v => v.src === 'exact' && v.d >= 0).map(v => v.d); return rows.length > 0 ? Math.round(rows.reduce((x, y) => x + y, 0) / rows.length * 100) / 100 : 0; })(),
+      exactOver2: judgeable.filter(v => v.src === 'exact' && v.d > 2).length,
     };
   })(),
   byKind: Object.fromEntries([...counts.entries()].map(([k, n]) => [k, `${n}/${stamps.get(k) ?? 0}`])),

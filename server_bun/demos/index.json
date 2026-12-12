@@ -119,6 +119,13 @@
     "fileSize": 275430
   },
   {
+    "filename": "clip_2026-12-11T21-19-54_4.8s.demo",
+    "projectileLifetime": 4.821296215057373,
+    "timestamp": 1797023994967,
+    "description": "Combo x2 (best 4.82s air, 15.2s clip)",
+    "fileSize": 267077
+  },
+  {
     "filename": "clip_2026-12-07T02-12-11_4.8s.demo",
     "projectileLifetime": 4.804081916809082,
     "timestamp": 1796609531516,
@@ -208,6 +215,13 @@
     "timestamp": 1796603889435,
     "description": "Best shot (4.35s air, 14.3s clip)",
     "fileSize": 278256
+  },
+  {
+    "filename": "clip_2026-12-12T00-55-59_4.3s.demo",
+    "projectileLifetime": 4.34034538269043,
+    "timestamp": 1797036959337,
+    "description": "Combo x2 (best 4.34s air, 15.6s clip)",
+    "fileSize": 235838
   },
   {
     "filename": "clip_2026-10-03T13-56-53_4.3s.demo",
@@ -390,6 +404,13 @@
     "timestamp": 1791120418763,
     "description": "Combo x2 (best 3.82s air, 15.2s clip)",
     "fileSize": 202308
+  },
+  {
+    "filename": "clip_2026-12-12T00-20-37_3.8s.demo",
+    "projectileLifetime": 3.797349214553833,
+    "timestamp": 1797034837378,
+    "description": "Combo x2 (best 3.80s air, 12.7s clip)",
+    "fileSize": 218297
   },
   {
     "filename": "clip_2026-10-18T12-33-56_3.8s.demo",
@@ -677,26 +698,5 @@
     "timestamp": 1796942897576,
     "description": "Combo x2 (best 3.43s air, 13.5s clip)",
     "fileSize": 236468
-  },
-  {
-    "filename": "clip_2026-09-30T21-03-45_3.4s.demo",
-    "projectileLifetime": 3.424649953842163,
-    "timestamp": 1790802225153,
-    "description": "Combo x4 (best 3.42s air, 17.5s clip)",
-    "fileSize": 263507
-  },
-  {
-    "filename": "clip_2026-12-07T23-42-40_3.4s.demo",
-    "projectileLifetime": 3.416599988937378,
-    "timestamp": 1796737384549,
-    "description": "Best shot (3.42s air, 13.4s clip)",
-    "fileSize": 251862
-  },
-  {
-    "filename": "clip_2026-10-22T08-39-43_3.4s.demo",
-    "projectileLifetime": 3.4088234901428223,
-    "timestamp": 1792658383870,
-    "description": "Best shot (3.41s air, 13.4s clip)",
-    "fileSize": 140323
   }
 ]

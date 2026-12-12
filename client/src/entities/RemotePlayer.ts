@@ -80,6 +80,9 @@ export class RemotePlayer {
   get isDead(): boolean { return this._isDead; }
   get scale(): number { return this.corpse.scale; }
   get isSimulating(): boolean { return this.interp.simulating; }
+  /** Buffer starved + extrapolation cap hit - the rendered victim is
+   *  extrapolated fiction, so a paint against it can never validate. */
+  get atCap(): boolean { return this.interp.atCap; }
   /** Adaptive render delay this remote rides - lag-comp honesty input. */
   get renderDelayMs(): number { return this.interp.interpDelay; }
   /** Actual staleness of the last drawn sample - the epoch the server's

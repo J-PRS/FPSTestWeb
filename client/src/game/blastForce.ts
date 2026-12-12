@@ -152,7 +152,8 @@ function stampSplashEcho(deps: CombatDeps, playerId: string, a: BlastArgs, aoeDm
   if (a.shooterId || friendly || aoeDmg < 1 || !deps.lazyNetworkManager()?.authoritySims?.()) {return;}
   const { pos, weaponType } = a;
   expectDamageEcho(playerId, aoeDmg, { wt: weaponType, shotId: a.shotId, at: { x: pos.x, y: pos.y, z: pos.z },
-    vWire: { x: vpos.x, y: vpos.y, z: vpos.z }, vSpd: deps.world.remotePlayers.get(playerId)?.vel.length() });
+    vWire: { x: vpos.x, y: vpos.y, z: vpos.z }, vSpd: deps.world.remotePlayers.get(playerId)?.vel.length(),
+    vSim: deps.world.remotePlayers.get(playerId)?.isSimulating, vCap: deps.world.remotePlayers.get(playerId)?.atCap });
 }
 
 function splashRemote(deps: CombatDeps, playerId: string, rp: RemotePlayer, a: BlastArgs, scales: ReturnType<typeof getWeaponStats>['aoeScales']): void {

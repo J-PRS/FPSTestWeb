@@ -369,10 +369,10 @@ function victimProxScan(deps: NetCtx['deps'], shooterId: string, pos: THREE.Vect
         const rd = retry.best === Infinity
           ? (nearestBlastEvent(victimNow.x, victimNow.y, victimNow.z) < 10 ? -2 : -1)
           : retry.best;
-        noteVictimHitProx(rd, shooterId, retry.bestWt, deps.explosionTracker.nearestBlast(victimNow.x, victimNow.y, victimNow.z), gd);
+        noteVictimHitProx(rd, shooterId, retry.bestWt, deps.explosionTracker.nearestBlast(victimNow.x, victimNow.y, victimNow.z), gd, retry.src);
       }, 150);
     } else {
-      noteVictimHitProx(noshellD, shooterId, scan.bestWt, deps.explosionTracker.nearestBlast(pos.x, pos.y, pos.z), gd);
+      noteVictimHitProx(noshellD, shooterId, scan.bestWt, deps.explosionTracker.nearestBlast(pos.x, pos.y, pos.z), gd, scan.src);
     }
   }
   maybeWarnVictimHit(deps, shooterId, pos, scan, localId, hitShotId);
