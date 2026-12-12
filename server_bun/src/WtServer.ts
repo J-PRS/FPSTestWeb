@@ -240,7 +240,11 @@ export class WtSocketAdapter {
     const line = typeof msg === 'string' ? msg
       : `{"type":"bin","d":"${Buffer.from(msg).toString('base64')}"}`;
     const bytes = this.encoder.encode(`${line  }\n`);
-    this.writer.write(bytes).catch((): void => { return; });
+    // A rejecting reliable write is E_SESSION_CLOSED in practice - the
+    // stream only fails when the session is already gone. Swallowing it
+    // kept a half-dead session registered: hit confirms vanish silently
+    // while the client trusts the lane. Die loud so the client reseats.
+    this.writer.write(bytes).catch((): void => { this.die('reliable write rejected'); });
     return bytes.byteLength;
   }
 
