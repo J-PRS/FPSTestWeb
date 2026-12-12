@@ -279,7 +279,7 @@ export const WEAPONS: Record<number, WeaponStats> = {
     // Power punch: instant cone in front of the player. Ballistic fields inert;
     // aoeDamage/aoeRadius are the authoritative reach the server validates.
     directDamage: 0,
-    aoeDamage: 55,
+    aoeDamage: 100,
     aoeRadius: 3.2,
     knockbackForce: 40,
     forceMode: 'push',

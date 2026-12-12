@@ -21,7 +21,7 @@ export const AOE_VFX_SCALE = 0.8;
 export const MELEE_ARC_DOT = 0.55;
 /** Flat damage a melee swing deals to creatures - the old creatureHit
  *  claim carried this, so the server sweep pays the same number. Player
- *  melee damage is aoeDamage (55) on the weapon table. */
+ *  melee damage is aoeDamage (100) on the weapon table. */
 export const MELEE_CREATURE_DAMAGE = 60;
 
 /** Canonical launchers (Bolt + Disc) bloom their blast on a direct hit:
