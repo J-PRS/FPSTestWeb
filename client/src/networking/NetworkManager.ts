@@ -119,6 +119,10 @@ export class NetworkManager {
   private localPlayerId: string;
   private sessionToken: string | null;
   private connected = false;
+  /** A lane drop invalidates the bootstrap join queued at dial time - the
+   *  next onConnect is a reseat and must mint a fresh join (resumeSeq moves
+   *  with the wire watermark, so replaying the original frame replays history). */
+  private rejoinOnConnect = false;
   /** performance.now() at the live-join ack - parity counters need it to
    *  skip join-race echoes (events that happened before prediction
    *  existed can't be "unpredicted"). */
@@ -421,6 +425,13 @@ export class NetworkManager {
             this.hasLoggedConnectionError = false;
             logger.info(`Connected as ${this.localPlayerId}`);
             this.lastDownReason = null;
+            // Inner transport reseats never got a fresh join: the bootstrap
+            // frame is consumed by the first dial, so every later onConnect
+            // sat unseated until the server's 15s join timeout killed it.
+            if (this.rejoinOnConnect) {
+              this.rejoinOnConnect = false;
+              this.send(this.joinMsg());
+            }
             // Queued reliable commands ride the live lane after the join
             // (bounded 16 - a dead lane never earns an unbounded backlog).
             for (const q of this.pendingCmds) {this.send(q);}
@@ -440,6 +451,7 @@ export class NetworkManager {
             // outer reconnect spawns another doomed worker forever.
             this.workerCrashStreak = reason === 'net worker crashed' ? this.workerCrashStreak + 1 : 0;
             this.connected = false;
+            this.rejoinOnConnect = true;
             this.wireIn.resetForReconnect(); // a reconnect starts fresh seq spaces
             this.inputs.reset(); // journaled inputs + change-only edge state die with the lane
             // Claims sent on the dead lane are void - the server replays
@@ -475,6 +487,7 @@ export class NetworkManager {
         // Ordering is preserved: join is the first frame queued, the
         // pendingCmds flush lands behind it. 'transport' is stamped by the
         // tier at flush - the probe hasn't picked a lane yet.
+        this.rejoinOnConnect = false;
         this.ws.send(JSON.stringify(this.joinMsg()));
       } catch (error) {
         reject(error);
@@ -1283,7 +1296,7 @@ this.sendDrops += 1;
    *  the perf HUD itself without an import cycle the other direction. */
   statsSource: (() => { fps: number; jsMs: number; renderLagMs?: number; renderLag?: Record<string, number>; starve?: number; starveMs?: number }) | null = null;
   private lastStatsSendTime = 0;
-  private static readonly STATS_INTERVAL = 2_000;
+  private static readonly STATS_INTERVAL = 2000;
 
   /**
    * Send input move for client-side prediction.

@@ -44,4 +44,40 @@ describe('checkStall outer reconnect', (): void => {
     expect(transports[1]!.connect).toHaveBeenCalledTimes(1);
     nm.disconnect();
   });
+
+  it('mints a fresh join when the inner transport reseats', async (): Promise<void> => {
+    type Cfg = { onConnect?: () => void; onDisconnect?: (code?: number, reason?: string) => void };
+    let cfg: Cfg | undefined;
+    let open = false;
+    const sent: string[] = [];
+    const transport = {
+      tier: 'ws',
+      connect: vi.fn(),
+      disconnect: vi.fn((): void => { open = false; }),
+      connected: (): boolean => open,
+      send: vi.fn((data: string | Uint8Array): boolean => {
+        if (typeof data === 'string') {sent.push(data);}
+        return open;
+      }),
+    };
+    const factory = (c: Cfg): unknown => { cfg = c; return transport; };
+    const joins = (): number => sent.filter((s): boolean => s.startsWith('{"type":"join"')).length;
+
+    const nm = new NetworkManager();
+    nm.setPlayerId('tester-local');
+    const connecting = nm.connect('ws://x', factory as never);
+    expect(joins()).toBe(1); // bootstrap join parks ahead of the first dial
+
+    open = true;
+    cfg!.onConnect!();
+    await connecting;
+    expect(joins()).toBe(1); // first open consumes the bootstrap - no duplicate gameState storm
+
+    open = false;
+    cfg!.onDisconnect!(1001, 'server restarting');
+    open = true;
+    cfg!.onConnect!();
+    expect(joins()).toBe(2); // reseat mints a fresh resumeSeq-aware join
+    nm.disconnect();
+  });
 });
