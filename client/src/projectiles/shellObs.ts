@@ -54,6 +54,7 @@ export interface JerkEvent { deg: number; age: number; wt: number; own: boolean;
  *  count on a bouncing (wireDriven) weapon is interpolation failing;
  *  counts on non-bouncing weapons are the old self-integration path. */
 export const airJerksByWt = new Map<number, number>();
+export const simJerksByWt = new Map<number, number>();
 export const jerkEvents: JerkEvent[] = [];
 function noteJerk(e: JerkEvent): void {
   jerkEvents.push(e);
@@ -76,7 +77,7 @@ export class ShellJerkProbe {
   private lastBounceAge = -99;
   sample(f: { rx: number; ry: number; rz: number; dt: number; wt: number; offLen: number; own: boolean; bouncy: boolean; age: number; clearance?: number; bouncesTaken?: number; sx?: number; sy?: number; sz?: number }): void {
     const { rx, ry, rz, dt, wt, offLen, own, bouncy, age } = f;
-    if (f.sx !== undefined && dt > 0.001) {this.sampleSim(f.sx, f.sy ?? 0, f.sz ?? 0, dt, age, f.clearance ?? 99);}
+    if (f.sx !== undefined && dt > 0.001) {this.sampleSim(f.sx, f.sy ?? 0, f.sz ?? 0, dt, age, f.clearance ?? 99, wt);}
     const clearance = f.clearance ?? 99;
     const bouncesTaken = f.bouncesTaken ?? 0;
     if (bouncesTaken !== (this as {lb?: number}).lb) {(this as {lb?: number}).lb = bouncesTaken; if (bouncesTaken > 0) {this.lastBounceAge = age;}}
@@ -104,7 +105,7 @@ export class ShellJerkProbe {
   private spx = 0; private spy = 0; private spz = 0;
   private svx = 0; private svy = 0; private svz = 0;
   private simPrimed = false;
-  private sampleSim(sx: number, sy: number, sz: number, dt: number, age: number, clearance: number): void {
+  private sampleSim(sx: number, sy: number, sz: number, dt: number, age: number, clearance: number, wt = -1): void {
     void age;
     const dx = (sx - this.spx) / dt, dy = (sy - this.spy) / dt, dz = (sz - this.spz) / dt;
     this.spx = sx; this.spy = sy; this.spz = sz;
@@ -116,6 +117,7 @@ export class ShellJerkProbe {
       const deg = Math.acos(Math.max(-1, Math.min(1, cos))) * 180 / Math.PI;
       if (deg > JERK_DEG && dt <= 0.1) {
         shellObs.jerksSim += 1;
+        simJerksByWt.set(wt, (simJerksByWt.get(wt) ?? 0) + 1);
         if (clearance > 2) {shellObs.jerksSimAir += 1;}
       }
     }
@@ -182,6 +184,7 @@ registerDiag('shells', () => ({
   jerks: shellObs.jerks, jerksOwn: shellObs.jerksOwn, jerksWire: shellObs.jerksWire,
   jerksAir: shellObs.jerksAir, jerksAirWire: shellObs.jerksAirWire,
   jerksSim: shellObs.jerksSim, jerksSimAir: shellObs.jerksSimAir,
+  simByWt: [...simJerksByWt.entries()].toSorted((a, b) => b[1] - a[1]).slice(0, 8).map(([w, n]) => `w${w}:${n}`).join(' '),
   frames: shellObs.frames, worstJerkDeg: shellObs.worstJerkDeg, worstJerkWt: shellObs.worstJerkWt,
   offPeak: shellObs.offPeak, bigOffShells: shellObs.bigOffShells,
   watchdogKills: shellObs.watchdogKills,
