@@ -33,7 +33,7 @@ import { Projectile } from '../projectiles/Projectile.js';
 import { MORTAR_CONFIG } from '../projectiles/mortarConfig.js';
 import { CHAINGUN_CONFIG } from '../projectiles/chaingunConfig.js';
 import { fxPuff } from '../effects/vfx.js';
-import { structureNormalAt, structureTopAt } from './structureSpecs.js';
+import { structureNormalAt } from './structureSpecs.js';
 import type { DeployDeps,Item } from './deployables.js';
 
 import type { DeployRockets } from './deployRockets.js';
@@ -171,7 +171,6 @@ export class RemoteDeployables {
       if (held.kind === kind && held.owner === owner) {return;}
       this.remove(id);
     }
-    const terrain = this.deps.lazyTerrain();
     const at = new THREE.Vector3(pos.x, pos.y, pos.z);
     const rspec = REMOTE_SPEC[kind];
     let item: Item;
@@ -183,7 +182,7 @@ export class RemoteDeployables {
       item = this.baseAssetItem(kind, at, hp, armor, team);
       item.owner = owner;
     } else {
-      item = this.fallbackItem(id, kind, owner, at, { hp, armor }, terrain);
+      item = this.fallbackItem(id, kind, owner, at, { hp, armor });
     }
     item.serverId = id;
     item.team = team;
@@ -202,14 +201,16 @@ export class RemoteDeployables {
     // THREE.Sprite *field* named flash, and ?.bind on it threw, killing
     // every remote spawn of those kinds (DEPLOY DESYNC, invisible guns).
     const bFlash = (b as { flash?: unknown }).flash;
+    // Constructors seat on LOCAL terrain. The wire pos is already the
+    // server's rest solve (terrain or structure top), so reapply it or a
+    // structure plant replica slides down to the terrain underneath -
+    // the DEPLOY_DESYNC vertical split that also carried its IFF dot.
+    b.pos.copy(at);
+    (b as unknown as { group: THREE.Object3D }).group.position.copy(at);
     // A pad seated on a structure tilts to the STRUCTURE's surface
     // (dome cap / flat top), matching the server's launch normal.
     const bSeat = (b as unknown as { seatNormal?: (n: THREE.Vector3) => void }).seatNormal;
     if (bSeat) {
-      // The ctor seats on terrain height - lift to the structure top
-      // the server planted on, then tilt to its face normal.
-      const top = structureTopAt(at.x, at.z);
-      if (top > at.y) {at.y = top; b.pos.y = top; (b as unknown as { group: THREE.Object3D }).group.position.y = top;}
       const sn = structureNormalAt(at.x, at.y, at.z, _sn);
       if (sn) {bSeat.call(b, sn);}
     }
@@ -230,15 +231,14 @@ export class RemoteDeployables {
    *  station): a colored sphere on terrain. Drones chase their owner's
    *  shadow server-side - mirror that anchor or the visual parks at the
    *  pod's landing spot. */
-  private fallbackItem(id: number, kind: DeployKind, owner: string, at: THREE.Vector3, vit: SpawnVitals, terrain: Terrain): Item {
+  private fallbackItem(id: number, kind: DeployKind, owner: string, at: THREE.Vector3, vit: SpawnVitals): Item {
     const group = new THREE.Group();
     const m = new THREE.Mesh(
       new THREE.SphereGeometry(kind === 'mine' ? 0.3 : 0.5, 8, 6),
       new THREE.MeshLambertMaterial({ color: kind === 'mine' ? 0x8A_5A_2A : 0x4A_55_60 }));
     m.castShadow = true;
     group.add(m);
-    group.position.copy(at);
-    group.position.y = terrain.getHeight(at.x, at.z);
+    group.position.copy(at); // wire pos is the server's rest solve - never re-seat to local terrain
     this.deps.scene.add(group);
     const update = kind === 'drone'
       ? (): void => {
@@ -736,8 +736,8 @@ export class RemoteDeployables {
       // Same isolation as the local item loop - one throwing replica
       // must not freeze the rest of the chain.
       try { i.update(dt); }
-      catch (e) {
-        if (!i.errLogged) { i.errLogged = true; console.error(`remote deployable ${i.kind} update threw`, e); }
+      catch (error) {
+        if (!i.errLogged) { i.errLogged = true; this.deps.logger.error(`remote deployable ${i.kind} update threw`, error); }
       }
       // Offline base-asset clock - the server's respawn fuse mirrored:
       // a hulk stands back up after BASE_RESPAWN_S (weld revival is a
