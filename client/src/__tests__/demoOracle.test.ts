@@ -22,6 +22,11 @@
 //                      early-death ratio, nowhere near the gate.
 //   4. coverage      - every event produces its world effect
 //   5. determinism   - two identical runs produce identical world states
+//   6. visual        - a flying shell's MESH must track its rendered sim
+//                      position exactly. Lanes 1-5 measure sim truth, but
+//                      the screen shows meshes: the isRemote branch once
+//                      never called updateMesh, so playback shells rendered
+//                      frozen at spawn while every sim lane passed green
 //                      (playback shells seed fuses off the demo projectile
 //                      id - see playbackReconstruction.ts)
 //
@@ -50,12 +55,12 @@ import type { DamageNumberManager } from '../effects/damageNumbers.js';
 import type { FragMessages } from '../ui/FragMessages.js';
 import type { HUD } from '../ui/hud.js';
 import { hmHeight, type Heightfield } from '../../../shared/heightfield.js';
-import { lerpAngle } from '../../../shared/angles.js';
 import {
   ProjectileEventType, RemoteFrameFlags,
   type ProjectileEvent, type RemoteFrame, type DemoFrame, type DemoFile, type TargetEvent,
 } from '../demo/types.js';
 import { getProjectileConfig } from '../projectiles/index.js';
+import { rampInScale } from '../effects/projectileVisuals.js';
 
 const FIXTURE = resolve(dirname(fileURLToPath(import.meta.url)),
   'fixtures/oracle_combat.demo.gz');
@@ -140,6 +145,7 @@ function makeOracleRig(demo: DemoFile): {
   } : null;
   const hAt = (x: number, z: number): number => (field ? hmHeight(field, x, z) : 0);
   const terrain = {
+    sunDir: new THREE.Vector3(0.3, -0.8, 0.2).normalize(),
     getHeight: (x: number, z: number): number => hAt(x, z),
     getNormal: (x: number, z: number): THREE.Vector3 => {
       const e = 2.5;
@@ -244,6 +250,117 @@ interface OracleRun {
   implosionsSpawned: number;
   hash: string;
   frames: number;
+  meshErrMax: number;
+  meshSamples: number;
+  meshScaleErrMax: number;
+}
+
+// Pre-application measurement: free-flight divergence of each shell
+// against the edge about to reseat/kill it (lane 3), plus kill/terminal
+// tallies for lane 4.
+function measureEdges(
+  events: { projectiles: ProjectileEvent[]; targets: TargetEvent[] },
+  bodyTime: number, world: ReturnType<typeof createDemoLifecycle>['playbackWorld'], run: OracleRun,
+): void {
+  for (const e of events.targets) {
+    if (e.targetType === 224) {run.killEvents += 1;} // TARGETTYPE_KILL
+  }
+  for (const e of events.projectiles) {
+    if (e.eventType === ProjectileEventType.Fired) {
+      const cfg = getProjectileConfig(e.weaponType);
+      if (cfg && cfg.speed > 0) {run.firedBodied += 1;}
+      continue;
+    }
+    if (e.eventType === ProjectileEventType.Hit || e.eventType === ProjectileEventType.Destroyed) {
+      run.terminalEdges += 1;
+    }
+    const r = world.playbackProjectileById.get(e.projectileId);
+    if (!r || r.exploded) {
+      run.projEarlyDeaths += 1;
+      continue;
+    }
+    const skew = bodyTime - e.timestamp;
+    const ex = e.posX + e.velX * skew;
+    const ey = e.posY + e.velY * skew;
+    const ez = e.posZ + e.velZ * skew;
+    run.projDivs.push(Math.hypot(r.pos.x - ex, r.pos.y - ey, r.pos.z - ez));
+    run.projEdgesMeasured += 1;
+  }
+}
+
+// Post-application coverage truth: every bodied shot must have minted
+// its shell; every terminal edge must have exploded or unmapped it. A
+// silently dropped edge fails the count (lane 4).
+function countCoverage(
+  events: { projectiles: ProjectileEvent[] },
+  flightById: Map<number, number>, world: ReturnType<typeof createDemoLifecycle>['playbackWorld'], run: OracleRun,
+): void {
+  for (const e of events.projectiles) {
+    if (e.eventType === ProjectileEventType.Fired) {
+      const cfg = getProjectileConfig(e.weaponType);
+      if (!cfg || cfg.speed <= 0) {continue;}
+      if ((flightById.get(e.projectileId) ?? Infinity) <= 0.05) {continue;}
+      run.firedBodiedLong = (run.firedBodiedLong ?? 0) + 1;
+      if (world.playbackProjectileById.has(e.projectileId)) {run.firedSpawned += 1;}
+    } else if (e.eventType === ProjectileEventType.Hit || e.eventType === ProjectileEventType.Destroyed) {
+      const r = world.playbackProjectileById.get(e.projectileId);
+      if (!r || r.exploded) {run.terminalResolved += 1;}
+    }
+  }
+}
+
+// One oracle frame: exactness lanes (1/2), the visual lane (6), and the
+// determinism hash chain. Extracted from driveOracle - the ratchet caps
+// per-function complexity/depth and the lanes each earn their keep here.
+interface FrameCtx {
+  demo: DemoFile;
+  collect: boolean;
+  playerState: { pos: THREE.Vector3 };
+  player: DemoPlayer;
+  world: ReturnType<typeof createDemoLifecycle>['playbackWorld'];
+  truthByRoster: Map<number, RemoteFrame[]>;
+  run: OracleRun;
+  mix: (n: number) => void;
+}
+
+function sampleFrame(ctx: FrameCtx, t: number): void {
+  const { demo, collect, playerState, player, world, truthByRoster, run, mix } = ctx;
+  if (collect) {
+    // Lane 1: local player exactness.
+    if (demo.frames.length > 0) {
+      const want = oracleFrameAt(demo.frames, t);
+      const err = Math.hypot(playerState.pos.x - want.x, playerState.pos.y - want.y, playerState.pos.z - want.z);
+      run.localErrMax = Math.max(run.localErrMax, err);
+      run.localSamples += 1;
+    }
+    // Lane 2: remote interpolation exactness.
+    for (const st of player.getRemoteStates()) {
+      const frames = truthByRoster.get(st.rosterIdx);
+      if (!frames) {continue;}
+      const want = oracleRemoteAt(frames, t);
+      if (!want) {continue;}
+      const err = Math.hypot(st.posX - want.x, st.posY - want.y, st.posZ - want.z);
+      run.remoteErrMax = Math.max(run.remoteErrMax, err);
+      run.remoteSamples += 1;
+    }
+    // Lane 6: visual lane - the mesh IS what the screen shows. Sample
+    // after the sim step so updateMesh has run this frame; only shells
+    // still flying (not exploded/stuck/just-spawned) are honest rows.
+    for (const r of world.playbackProjectiles) {
+      if (r.exploded || r.dead || r.stuck || r.age < 0.1) {continue;}
+      run.meshErrMax = Math.max(run.meshErrMax, r.mesh.position.distanceTo(r.rendered));
+      // Scale truth is exact arithmetic too: updateMesh writes
+      // rampInScale(age) x meshScale every frame, so the mesh must
+      // equal it - mid-ramp shells included, no age floor needed.
+      const wantScale = rampInScale(r.config, r.age) * (r.config.meshScale ?? 1);
+      run.meshScaleErrMax = Math.max(run.meshScaleErrMax, Math.abs(r.mesh.scale.x - wantScale));
+      run.meshSamples += 1;
+    }
+  }
+  for (const r of world.playbackProjectiles) {mix(r.pos.x); mix(r.pos.y); mix(r.pos.z);}
+  for (const [, b] of world.playbackBallById) {mix(b.pos.x); mix(b.pos.y); mix(b.pos.z);}
+  for (const st of player.getRemoteStates()) {mix(st.posX); mix(st.posY); mix(st.posZ);}
+  mix(playerState.pos.x); mix(playerState.pos.y); mix(playerState.pos.z);
 }
 
 function driveOracle(demo: DemoFile, collect: boolean): OracleRun {
@@ -277,6 +394,7 @@ function driveOracle(demo: DemoFile, collect: boolean): OracleRun {
     firedBodied: 0, firedBodiedLong: 0, firedSpawned: 0, terminalEdges: 0, terminalResolved: 0,
     killEvents: 0, explosionsSpawned: 0, implosionsSpawned: 0,
     hash: '', frames: 0,
+    meshErrMax: 0, meshSamples: 0, meshScaleErrMax: 0,
   };
 
   // Pre-application hook: measure free-flight divergence against the edge
@@ -286,60 +404,13 @@ function driveOracle(demo: DemoFile, collect: boolean): OracleRun {
   // velocity - the gravity term over <17ms is single-digit millimeters.
   const realHandler = mgr.onPlaybackEvent!.bind(mgr);
   mgr.onPlaybackEvent = (events: { projectiles: ProjectileEvent[]; targets: TargetEvent[] }): void => {
-    const bodyTime = player.currentTime - DT;
-    for (const e of events.targets) {
-      if (e.targetType === 224) {run.killEvents += 1;} // TARGETTYPE_KILL
-    }
-    for (const e of events.projectiles) {
-      if (e.eventType === ProjectileEventType.Fired) {
-        const cfg = getProjectileConfig(e.weaponType);
-        if (cfg && cfg.speed > 0) {run.firedBodied += 1;}
-        continue;
-      }
-      if (e.eventType === ProjectileEventType.Hit || e.eventType === ProjectileEventType.Destroyed) {
-        run.terminalEdges += 1;
-      }
-      const r = world.playbackProjectileById.get(e.projectileId);
-      if (!r || r.exploded) {
-        run.projEarlyDeaths += 1;
-        continue;
-      }
-      const skew = bodyTime - e.timestamp;
-      const ex = e.posX + e.velX * skew;
-      const ey = e.posY + e.velY * skew;
-      const ez = e.posZ + e.velZ * skew;
-      run.projDivs.push(Math.hypot(r.pos.x - ex, r.pos.y - ey, r.pos.z - ez));
-      run.projEdgesMeasured += 1;
-    }
-    const bodiedFires: number[] = [];
-    const terminals: number[] = [];
-    for (const e of events.projectiles) {
-      if (e.eventType === ProjectileEventType.Fired) {
-        const cfg = getProjectileConfig(e.weaponType);
-        if (cfg && cfg.speed > 0) {bodiedFires.push(e.projectileId);}
-      } else if (e.eventType === ProjectileEventType.Hit || e.eventType === ProjectileEventType.Destroyed) {
-        terminals.push(e.projectileId);
-      }
-    }
+    measureEdges(events, player.currentTime - DT, world, run);
     const eBefore = (world.explosions as unknown[]).length;
     const iBefore = (world.implosions as unknown[]).length;
     realHandler(events);
     run.explosionsSpawned += (world.explosions as unknown[]).length - eBefore;
     run.implosionsSpawned += (world.implosions as unknown[]).length - iBefore;
-    // Coverage is post-application truth: every bodied shot must have
-    // minted its shell; every terminal edge must have exploded or
-    // unmapped it. A silently dropped edge fails the count.
-    for (const id of bodiedFires) {
-      const flight = flightById.get(id) ?? Infinity;
-      if (flight > 0.05) {
-        run.firedBodiedLong = (run.firedBodiedLong ?? 0) + 1;
-        if (world.playbackProjectileById.has(id)) {run.firedSpawned += 1;}
-      }
-    }
-    for (const id of terminals) {
-      const r = world.playbackProjectileById.get(id);
-      if (!r || r.exploded) {run.terminalResolved += 1;}
-    }
+    countCoverage(events, flightById, world, run);
   };
 
   // Group recorded remote frames per roster for the independent oracle.
@@ -356,6 +427,7 @@ function driveOracle(demo: DemoFile, collect: boolean): OracleRun {
     hashAcc = (hashAcc * 31 + Math.round(n * 1e4)) | 0;
   };
 
+  const frameCtx: FrameCtx = { demo, collect, playerState, player, world, truthByRoster, run, mix };
   player.play();
   const maxFrames = Math.ceil(demo.header.duration / DT) + 8;
   try {
@@ -364,31 +436,7 @@ function driveOracle(demo: DemoFile, collect: boolean): OracleRun {
       life.updateBallsPlayback(DT);
       life.updatePlaybackProjectiles(DT);
       run.frames += 1;
-      const t = player.currentTime;
-
-      if (collect) {
-        // Lane 1: local player exactness.
-        if (demo.frames.length > 0) {
-          const want = oracleFrameAt(demo.frames, t);
-          const err = Math.hypot(playerState.pos.x - want.x, playerState.pos.y - want.y, playerState.pos.z - want.z);
-          run.localErrMax = Math.max(run.localErrMax, err);
-          run.localSamples += 1;
-        }
-        // Lane 2: remote interpolation exactness.
-        for (const st of player.getRemoteStates()) {
-          const frames = truthByRoster.get(st.rosterIdx);
-          if (!frames) {continue;}
-          const want = oracleRemoteAt(frames, t);
-          if (!want) {continue;}
-          const err = Math.hypot(st.posX - want.x, st.posY - want.y, st.posZ - want.z);
-          run.remoteErrMax = Math.max(run.remoteErrMax, err);
-          run.remoteSamples += 1;
-        }
-      }
-      for (const r of world.playbackProjectiles) {mix(r.pos.x); mix(r.pos.y); mix(r.pos.z);}
-      for (const [, b] of world.playbackBallById) {mix(b.pos.x); mix(b.pos.y); mix(b.pos.z);}
-      for (const st of player.getRemoteStates()) {mix(st.posX); mix(st.posY); mix(st.posZ);}
-      mix(playerState.pos.x); mix(playerState.pos.y); mix(playerState.pos.z);
+      sampleFrame(frameCtx, player.currentTime);
     }
   } finally {
     (Ball as unknown as { field: Heightfield | null }).field = prevField;
@@ -457,6 +505,15 @@ describe('demo oracle - numeric playback proof on real capture', (): void => {
     // explode() visuals, not this registry).
     expect(run.killEvents).toBeGreaterThan(50);
     expect(run.explosionsSpawned).toBe(run.killEvents);
+  });
+
+  it('lane 6: flying shell meshes track their rendered sim position exactly', (): void => {
+    expect(run.meshSamples).toBeGreaterThan(1000);
+    console.log(`mesh lane: posErrMax=${run.meshErrMax.toFixed(4)}m scaleErrMax=${run.meshScaleErrMax.toFixed(4)} rows=${run.meshSamples}`);
+    // updateMesh copies rendered verbatim - any gap is a missing or stale
+    // visual update, the frozen-mesh class this lane exists to convict.
+    expect(run.meshErrMax).toBeLessThan(0.01);
+    expect(run.meshScaleErrMax).toBeLessThan(0.01);
   });
 
   it('lane 5: playback is deterministic - identical rerun, identical world', (): void => {

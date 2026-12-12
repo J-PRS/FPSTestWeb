@@ -50,6 +50,7 @@ const CLIP2 = process.env.DEMO_CLIP2 ?? resolve(dirname(fileURLToPath(import.met
   '../../../demos_out/midair_Cannon_4.60s_crossfire.demo');
 
 const flatTerrain = {
+  sunDir: new THREE.Vector3(0.3, -0.8, 0.2).normalize(),
   getHeight: (): number => 0,
   getNormal: (): THREE.Vector3 => new THREE.Vector3(0, 1, 0),
   reloadHeightmap(): void { /* flat stub - nothing to reload */ },

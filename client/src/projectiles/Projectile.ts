@@ -700,6 +700,10 @@ export class Projectile {
         if (this.stepFrame(0.05, terrain, undefined, remotePlayers, obstacles, playerClasses)) {return;}
       }
       this.computeRendered();
+      // Mesh rides the rendered sim here too - without it the body froze
+      // at spawn while only the trail moved (trails sample sim pos), so
+      // slow-mesh shells (belt lobs, demo replicas) rendered invisible.
+      this.updateMesh();
       return;
     }
 
