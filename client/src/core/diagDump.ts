@@ -443,12 +443,25 @@ function pickupCensusLines(ctx: StateDebugContext): string[] {
     const pos = e.nugget?.pos;
     return { id, e, d: pos ? Math.hypot(pos.x - me.x, pos.y - me.y, pos.z - me.z) : 9999 };
   }).sort((a, b): number => a.d - b.d);
-  const head = `pickups: ${pm.size} rendered${parked?.size ? ` +${parked.size} parked` : ''}`;
+  // Settle-state census: the hash lane reads pos null for any nugget
+  // whose settled flag never flipped - a zero-vel spawn (roster rows
+  // carry vel 0,0,0 for server-rested pickups) can never settle in
+  // tumbleRun, which no-ops on zero velocity. unsettled>0 with constant
+  // positions is that unhealable-desync signature.
+  let unsettled = 0;
+  let unsettledIds = '';
+  for (const { id, e } of rows) {
+    if (e.nugget && e.nugget.settled === false && !e.nugget.collected) {
+      unsettled += 1;
+      if (unsettledIds.length < 60) {unsettledIds += `${unsettledIds ? ',' : ''}#${id}`;}
+    }
+  }
+  const head = `pickups: ${pm.size} rendered${parked?.size ? ` +${parked.size} parked` : ''}${unsettled ? ` unsettled=${unsettled}[${unsettledIds}]` : ''}`;
   if (rows.length === 0) {return [head];}
   const near = rows.slice(0, 8).map(({ id, e, d }): string => {
     const pos = e.nugget?.pos;
     const pstr = pos ? `${pos.x.toFixed(1)},${pos.y.toFixed(1)},${pos.z.toFixed(1)}` : '?';
-    return `#${id}:${e.kind ?? '?'}@(${pstr}) d=${d.toFixed(1)}m${e.nugget?.collected ? ' FADING' : ''}`;
+    return `#${id}:${e.kind ?? '?'}@(${pstr}) d=${d.toFixed(1)}m${e.nugget?.collected ? ' FADING' : ''}${e.nugget?.settled === false ? ' UNSETTLED' : ''}`;
   });
   return [`${head} nearest=[${near.join(' ')}]${rows.length > 8 ? ` +${rows.length - 8} more` : ''}`];
 }

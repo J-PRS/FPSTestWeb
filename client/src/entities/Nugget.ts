@@ -342,6 +342,15 @@ export class Nugget {
     if (dt > 0.3 || (this.lastTickMs !== 0 && nowMs - this.lastTickMs > 300)) {this.throttleBurst = true;}
     this.lastTickMs = nowMs;
     if (this.settled) {this.tacc = 0; return;}
+    // Rest-truth bridge: the server's at-rest test is vel-zero STATE
+    // (TickLoop hashes pos when vel==0), the client's is the settled
+    // EVENT - and tumbleRun no-ops on zero velocity by design, so a
+    // replica spawned already at rest (roster rows carry vel 0,0,0 for
+    // server-rested pickups) could never settle: it hashed pos null
+    // forever, an unhealable permanent PICKUP lane desync. A zero-vel
+    // serverOwned nugget IS at rest by the server's own semantics -
+    // physical zero-vel mid-air states can't exist under gravity.
+    if (this.vel.x === 0 && this.vel.y === 0 && this.vel.z === 0) {this.settled = true; this.tacc = 0; return;}
     // The integrator is shared/tumble.ts - ONE loop consumed by both the
     // server authority (RoomPickups) and this replica, so a fix lands
     // once instead of twice (C5 mirror pilot; the hover-gem settle gate
