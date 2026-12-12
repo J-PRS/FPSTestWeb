@@ -1008,6 +1008,12 @@ this.sendDrops += 1;
     return this.clockSynced ? Date.now() + this.clockOffset : undefined;
   }
 
+  /** Clock-sync observability: shotFired claims omit fireAt while this
+   *  is false, starving the server's uplink-bias instrument - the
+   *  collapsed-lag-window/strict-refuse chain. Exposed for diag dumps. */
+  get clockIsSynced(): boolean { return this.clockSynced; }
+  get clockOffsetMs(): number { return this.clockOffset; }
+
   resendInputs(lastSeq: number): void {
     this.inputs.resend(lastSeq, (m): void => this.sendInputMsg(m), this.isConnected());
   }

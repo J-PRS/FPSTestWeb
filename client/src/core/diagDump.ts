@@ -284,7 +284,8 @@ function connLine(nm: DiagNm): string {
   const drain = np?.drainMsMax ? ` drainMax: ${Math.round(np.drainMsMax)}ms` : '';
   const probe = np ? ` lag: ${Math.round(np.lagMs)}ms coal: ${np.coalesced}${drain}` : '';
   const stalls = stallsLast30s();
-  return `connected: ${nm.isConnected()} tier: ${nm.getTransportTier() ?? '-'} ping: ${nm.getPing()}ms srvPing: ${srvPing}${asym} loss: ${nm.getPacketLoss()}% jitter: ${nm.getJitter()}ms${probe}${stalls > 0 ? ` stallFrames30s=${stalls}` : ''}`;
+  const clk = ` clk=${nm.clockIsSynced ? `1@${Math.round(nm.clockOffsetMs)}` : '0'}`;
+  return `connected: ${nm.isConnected()} tier: ${nm.getTransportTier() ?? '-'} ping: ${nm.getPing()}ms srvPing: ${srvPing}${asym}${clk} loss: ${nm.getPacketLoss()}% jitter: ${nm.getJitter()}ms${probe}${stalls > 0 ? ` stallFrames30s=${stalls}` : ''}`;
 }
 
 function pushClientStats(lines: string[], ctx: StateDebugContext): void {

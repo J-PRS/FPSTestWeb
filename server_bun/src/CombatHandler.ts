@@ -795,7 +795,15 @@ w.n += 1;
       }
       this.hb('drop.deadShotPreDeath');
     }
-    if (typeof msg.fireAt === 'number' && Number.isFinite(msg.fireAt)) {this.deps.uplinkNote?.(playerId, msg.fireAt, (msg as { arrivedAt?: number }).arrivedAt);}
+    if (typeof msg.fireAt === 'number' && Number.isFinite(msg.fireAt)) {
+      this.deps.uplinkNote?.(playerId, msg.fireAt, (msg as { arrivedAt?: number }).arrivedAt);
+      this.hb('shot.fireAtYes');
+    } else {
+      // Clock-unsynced claims omit fireAt - counting the gap because a
+      // silent absence starves uplinkBias, collapses lag windows, and
+      // strict-refuses painted hits downstream (2026-12-12 forensics).
+      this.hb('shot.fireAtNo');
+    }
     const dir = msg.dir && finiteVec(msg.dir) ? msg.dir : undefined;
     const fireProjectile = dir && simmedFirePick(msg.weaponType) ? this.deps.fireProjectile : undefined;
     // Weapon gate, in order: gungame's ladder owns the check outright
