@@ -825,9 +825,11 @@ function tickViewModelAndBars(deps: GameLoopDeps, st: LoopState, perf: ReturnTyp
   viewModel.group.visible = !bootHoldActive(f) && !player.isDead && !player.thirdPerson && !player.isSpectating && !player.input.midHeld;
   const yawDelta = Math.atan2(Math.sin(player.yaw - st.lastYaw), Math.cos(player.yaw - st.lastYaw));
   // Paused demo = frozen world - the vm's idle sway/bob reads as the scene
-  // still playing. dt=0 freezes the anims; the weapon itself stays bound
-  // to the recorded frame's weaponType via onPlaybackState.
-  viewModel.update(demoManager?.isPaused ? 0 : dt, yawDelta, player.pitch - st.lastPitch, player.vel, camera, player.shootAnimTimer > 0);
+  // still playing. Playback anims run on clip time too, or slow-motion
+  // replays keep real-time gun envelopes over dilated projectile motion.
+  // Reverse clamps to zero: reverse playback re-plants seek state each step.
+  const vmDt = demoManager?.isPaused ? 0 : dt * (demoManager?.isPlaying ? Math.max(0, demoManager.player.playbackSpeed) : 1);
+  viewModel.update(vmDt, yawDelta, player.pitch - st.lastPitch, player.vel, camera, player.shootAnimTimer > 0);
   st.lastYaw = player.yaw;
   st.lastPitch = player.pitch;
   perf.mark('viewmodel');
