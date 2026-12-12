@@ -3,7 +3,7 @@
  *  classes surface in the Alt+Q dump from ANY game (harness or human),
  *  instead of needing dedicated probe runs to detect them. */
 
-import { kfDevStats, birthLeadBias } from '../game/net/trajProbe.js';
+import { kfDevStats, birthLeadBias, echoTransit } from '../game/net/trajProbe.js';
 import { registerDiag } from '../core/fxDiag.js';
 
 export const shellObs = {
@@ -196,6 +196,7 @@ registerDiag('shells', () => ({
     earlyAlong: kfDevStats.earlyN > 0 ? Math.round(kfDevStats.earlyAlongSum / kfDevStats.earlyN * 100) / 100 : 0,
     earlyLat: kfDevStats.earlyN > 0 ? Math.round(kfDevStats.earlyLatSum / kfDevStats.earlyN * 100) / 100 : 0 },
   birthLeadMs: Math.round(birthLeadBias.seconds * 1000),
+    echoTransitMs: Math.round(echoTransit.seconds * 1000), echoN: echoTransit.n,
   airByWt: [...airJerksByWt.entries()].toSorted((a, b) => b[1] - a[1]).slice(0, 8).map(([w, n]) => `w${w}:${n}`).join(' '),
   jerkAges: jerkEvents.filter((e) => !e.own).slice(-60).map((e) => Math.round(e.age * 10) / 10),
 }));
