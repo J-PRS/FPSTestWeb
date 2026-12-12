@@ -1256,8 +1256,10 @@ this.sendDrops += 1;
       this.send({ type: 'ping', timestamp: now });
     }
 
-    // Client ops uplink ~0.1Hz - rides the position cadence so it only
-    // ever fires while a game is actually streaming (no lobby noise).
+    // Client ops uplink 0.5Hz - rides the position cadence so it only
+    // ever fires while streaming. The cadence is hit-validation input,
+    // not just ops telemetry: renderLag rewinds victims, and a 10s-stale
+    // lag misrewinds fast victims by meters (2026-12-12 victimhit forensics).
     if (now - this.lastStatsSendTime >= NetworkManager.STATS_INTERVAL) {
       this.lastStatsSendTime = now;
       const s = this.statsSource?.() ?? { fps: 0, jsMs: 0 };
@@ -1281,7 +1283,7 @@ this.sendDrops += 1;
    *  the perf HUD itself without an import cycle the other direction. */
   statsSource: (() => { fps: number; jsMs: number; renderLagMs?: number; renderLag?: Record<string, number>; starve?: number; starveMs?: number }) | null = null;
   private lastStatsSendTime = 0;
-  private static readonly STATS_INTERVAL = 10_000;
+  private static readonly STATS_INTERVAL = 2_000;
 
   /**
    * Send input move for client-side prediction.
