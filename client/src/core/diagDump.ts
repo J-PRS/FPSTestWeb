@@ -687,10 +687,23 @@ function pushShellAudit(lines: string[], ctx: StateDebugContext): void {
     lines.push(`oldest: ${aged.map((pr): string => `${pr.config.name}@${pr.age.toFixed(1)}s(${pr.pos.x.toFixed(0)},${pr.pos.y.toFixed(0)},${pr.pos.z.toFixed(0)})`).join(' ')}`);
   }
   let offWorld = 0;
+  let gt4 = 0; let gt8 = 0; let sky = 0;
   for (const pr of ctx.projectiles) {
     if (pr.pos.y < -500 || Math.abs(pr.pos.x) > 4000 || Math.abs(pr.pos.z) > 4000) {offWorld += 1;}
+    if (pr.age > 4) {gt4 += 1;}
+    if (pr.age > 8) {gt8 += 1;}
+    if (pr.pos.y > 120) {sky += 1;}
   }
   if (offWorld) {lines.push(`offWorld: ${offWorld} projectiles outside sane bounds`);}
+  // Age/sky census - the zombie tripwire. Server-side every shell dies
+  // by fuse (HARD_TTL 8s) or the ceiling-escape kill, so a replica older
+  // than 8s or parked far above the combat ceiling is definitionally
+  // orphaned client-side: the server cannot be streaming it. Healthy
+  // reads: gt8s=0 always, sky120=0 outside a stray high lob. Nonzero
+  // gt8s means the replica layer leaked (roster reap failed); nonzero
+  // sky120 persisting across pastes means a server-side escape class
+  // survived the ceiling kill - either way the numbers name the class.
+  lines.push(`shells: live=${ctx.projectiles.length} gt4s=${gt4} gt8s=${gt8} sky120=${sky}`);
 }
 
 
