@@ -53,15 +53,20 @@ function geoMat(o: THREE.Object3D): [string, string] {
   return [geo, mat];
 }
 
+const _worldPos = new THREE.Vector3();
 function noteOriginSitter(o: THREE.Object3D, t: string, geo: string, mat: string): void {
   // Exempt: instanced pools (never positioned by design - instances
   // carry transforms) and TAGGED systems (a tagged batch mesh at origin
   // is accounted content - blobShadows/damageNumbers/etc are singleton
   // batch meshes with nothing to position). The signal is UNTAGGED
-  // loose meshes at exact origin: every one is a suspect.
+  // loose meshes at exact WORLD origin: every one is a suspect.
+  // World, not local: a viewmodel cone at local 0,0,0 inside the gun
+  // group is positioned-by-parent content - the zombie pattern is a
+  // mesh whose WORLD seat never got set.
   if (!(o as THREE.Mesh).isMesh || t !== o.type) {return;}
   if ((o as unknown as { isInstancedMesh?: boolean }).isInstancedMesh) {return;}
-  if (Math.abs(o.position.x) >= 1 || Math.abs(o.position.y) >= 1 || Math.abs(o.position.z) >= 1) {return;}
+  o.getWorldPosition(_worldPos);
+  if (Math.abs(_worldPos.x) >= 1 || Math.abs(_worldPos.y) >= 1 || Math.abs(_worldPos.z) >= 1) {return;}
   originN += 1;
   originSig = `${o.type}/${geo}/${mat} tag:${t}${o.name ? ` name:${o.name}` : ''}`;
 }
