@@ -85,7 +85,17 @@ export function setGhost(v: ViewModel, on: boolean): void {
 
 export function setShield(v: ViewModel, on: boolean, color = 0x66_CC_FF): void {
     if (!on) {
-      for (const s of v.shieldShells) {s.parent?.remove(s);}
+      for (const s of v.shieldShells) {
+        s.parent?.remove(s);
+        // Shell meshes carry a fresh makeShieldMaterial each (created in the
+        // on-branch below) - geometry is shared with the source weapon and
+        // must NOT be disposed, but the materials must die with the shell.
+        // Removal without disposal was the setShield leakWatch conviction.
+        s.traverse((o): void => {
+          const m = o as THREE.Mesh;
+          if (m.isMesh) {(m.material as THREE.Material).dispose();}
+        });
+      }
       v.shieldShells = [];
       return;
     }

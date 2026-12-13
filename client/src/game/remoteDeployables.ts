@@ -47,6 +47,9 @@ type Foe = { pos: THREE.Vector3; vel: THREE.Vector3; alive: boolean; playerId?: 
 const DEPLOY_V_CAP = DEPLOY_HP;
 
 const PING_TTL = 3;
+// Ping rings share one geometry - every ring is the same unit annulus,
+// scaled at runtime. Per-ping RingGeometry was pure churn.
+const PING_GEO = new THREE.RingGeometry(0.8, 1, 24);
 
 /** Merge a group's direct-child meshes into one mesh per material -
  *  bakes the child's local transform into the geometry. Children in
@@ -613,7 +616,7 @@ export class RemoteDeployables {
     if (team && mine && team !== mine) {return;}
     for (const t of targets) {
       const ring = new THREE.Mesh(
-        new THREE.RingGeometry(0.8, 1, 24),
+        PING_GEO,
         new THREE.MeshBasicMaterial({ color: 0xFF_55_44, transparent: true, opacity: 0.85, side: THREE.DoubleSide, depthWrite: false }));
       ring.rotation.x = -Math.PI / 2;
       ring.position.set(t.x, t.y + 0.15, t.z);
@@ -778,7 +781,14 @@ export class RemoteDeployables {
       const k = 1 - p.t / PING_TTL;
       p.ring.scale.setScalar(1 + k * 6);
       (p.ring.material as THREE.MeshBasicMaterial).opacity = 0.85 * (1 - k);
-      if (p.t <= 0) { this.deps.scene.remove(p.ring); this.pings.splice(i, 1); }
+      // Geometry is the shared PING_GEO (never disposed); the material is
+      // per-ring for the fade and must die with it - scene-remove without
+      // the dispose was the sensorPing x114 leakWatch conviction.
+      if (p.t <= 0) {
+        this.deps.scene.remove(p.ring);
+        (p.ring.material as THREE.Material).dispose();
+        this.pings.splice(i, 1);
+      }
     }
     // Weld beams expire a quarter-second after the last relayed tick -
     // deployHp cadence is ~100ms, so a real weld never gaps long enough

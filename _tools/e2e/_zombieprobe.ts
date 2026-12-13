@@ -35,7 +35,7 @@ try {
         try {
           const lk = window.__leaks ? window.__leaks() : null;
           if (lk && typeof lk.orphansNow === 'number') { out.leaks = {
-            orphans: lk.orphansNow, scanned: lk.tracked, total: lk.convicted, truth: String(lk.disposeTruth ?? ''),
+            orphans: lk.orphansNow, scanned: lk.tracked, total: lk.convicted, truth: String(lk.disposeTruth ?? ''), hist: (lk.history || []).map((h) => h.orphans),
             // primitives only - raw entries can carry Error objects whose
             // serialization rejects the whole evaluate (probe13: 0 samples).
             top: (lk.topSites || []).slice(0, 6).map((t) => ({ site: String(t.site).slice(0, 140), orphans: t.orphans, kind: String(t.kind) })),
@@ -81,4 +81,5 @@ if (leakSeries.length > 1) {
   console.log(`leakWatch orphans: ${leakSeries.join(',')} -> growth ${growth} (${growth > 0 ? 'LEAK SUSPECT' : 'FLAT'})`);
 }
 const lastLeaks = samples[samples.length - 1]?.leaks ?? null;
-console.log(JSON.stringify({ minutes: MINUTES, samples: samples.length, verdicts, exemplars, originSeries, lastOrigin, lastLeaks, shockSeries: samples.map((s3) => (s3 as { shock?: string }).shock ?? null) }, null, 1));
+const firstLeaks = samples.find((sm) => sm.leaks)?.leaks ?? null;
+console.log(JSON.stringify({ minutes: MINUTES, samples: samples.length, verdicts, exemplars, originSeries, lastOrigin, lastLeaks, firstLeaks, shockSeries: samples.map((s3) => (s3 as { shock?: string }).shock ?? null) }, null, 1));

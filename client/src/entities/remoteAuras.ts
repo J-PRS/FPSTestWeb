@@ -55,20 +55,33 @@ export class RemoteAuras {
     this.shieldBubble = contoured ?? makeShieldBubble(this.h.scene);
   }
 
+  /** Shield shell lifecycle against the live model root. Stale-root
+   *  cleanup is state-independent: an OFF bubble caught by a GLB swap
+   *  rides the dead model out of the scene and its material is never
+   *  disposed or rebuilt (the shielded-only gate leaked exactly those -
+   *  the setShield x246 long-soak conviction). Dispose first; the rebuild
+   *  re-creates only when the shield is actually up, otherwise the next
+   *  shield-on lazily builds a fresh one. */
+  private refreshShieldShell(root: THREE.Object3D | null): void {
+    if (this.shieldContoured && this.shieldRoot !== root) {
+      this.shieldBubble?.dispose();
+      this.shieldBubble = null;
+      this.shieldContoured = false;
+      this.shieldRoot = null;
+    }
+    if (this.shielded && (!this.shieldBubble || !this.shieldContoured)) {
+      this.shieldBubble?.dispose();
+      this.buildShield();
+      this.shieldBubble!.mesh.visible = !this.h.cloakHidden;
+    }
+  }
+
   /** Post-load upgrade: a shield raised before the GLB landed sits in the
    *  sphere fallback - rebuild it contoured once bones exist. Same swap
    *  for any active aura that wants the body-hugging read. */
   upgradeContoured(): void {
     const root = this.h.model?.object3D ?? null;
-    // Rebuild on STALE root, not only when never contoured: the swap
-    // leaves shieldContoured true while the shell rides the dead model,
-    // so the old skip leaked the ShaderMaterial undisposed (the setShield
-    // x117 leakWatch conviction) and silently dropped the visual.
-    if (this.shielded && (!this.shieldContoured || this.shieldRoot !== root)) {
-      this.shieldBubble?.dispose();
-      this.buildShield();
-      this.shieldBubble!.mesh.visible = !this.h.cloakHidden;
-    }
+    this.refreshShieldShell(root);
     if (!root) {return;}
     for (const a of this.statusAuras.values()) {
       if (!a.wantContoured) {continue;}
