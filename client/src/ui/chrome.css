@@ -151,6 +151,11 @@ body.menu-open #frag-msg { display: none !important; }
 /* Label only mounts after ~1s on the veil (world.ts arms it lazily) - 
    a fast restore never earns a caption. */
 #session-veil span { animation: resumePulse 1.4s ease-in-out infinite; }
+/* Mid-game reconnect arm (world.ts fade flag): hold transparent through
+   the sub-second flap window, then cover the resync churn. The boot
+   rejoin veil stays instant - it exists to hide first-paint spawn state. */
+#session-veil.fade { opacity: 0; animation: sessionVeilIn 0.45s ease-out 0.9s forwards; }
+@keyframes sessionVeilIn { to { opacity: 1; } }
 #menu-side {
   position: absolute; top: 0; right: 0; bottom: 0;
   width: var(--menu-side-w, 400px);

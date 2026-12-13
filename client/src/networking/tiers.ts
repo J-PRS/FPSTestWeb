@@ -192,9 +192,15 @@ export class TieredTransport implements GameTransport {
         if (this.inner instanceof WebSocketConnection) {return;}
         if (this.attempts < (this.config.maxReconnectAttempts ?? Infinity)) {
 this.attempts += 1;
+          // A long-stable session's first retry jumps the queue - the 1s
+          // probe cadence is dead time the player feels when the drop was
+          // a transient blip. Young/dead-on-arrival sessions keep the full
+          // cadence: they're the flap/boot-loop candidates.
+          const uptime = this.connectedAt > 0 ? Date.now() - this.connectedAt : 0;
+          const delay = this.attempts === 1 && uptime > 10_000 ? 150 : TieredTransport.BACKOFF_MS;
           this.reconnectTimer = setTimeout((): void => {
             if (!this.closed && this.gen === gen) {this.connect(this.url);}
-          }, TieredTransport.BACKOFF_MS);
+          }, delay);
         }
       },onConnect: (): void => {
         if (gen !== this.gen) {return;}

@@ -383,6 +383,11 @@ export class NetworkManager {
    *  stall loop's retries). Deploy-check hook: a version bump at the
    *  connect boundary reloads before this client gets admitted. */
   public onPreConnect: (() => Promise<unknown> | unknown) | null = null;
+  /** Mid-game session loss hook - fired from onDisconnect when the drop
+   *  was not deliberate (onlineExpected still true). The game layer arms
+   *  the session veil off this so the resync churn replays undercover,
+   *  the same cover the boot rejoin gets. */
+  public onSessionDrop: (() => void) | null = null;
 
   connect(url: string, makeTransport?: TransportFactory, resolveUrl?: () => Promise<string | null>): Promise<void> {
     this.onlineExpected = true;
@@ -466,6 +471,9 @@ export class NetworkManager {
             // snapshot for the whole 60s stale window and their HUD dots
             // freeze with them. gameState re-seeds the map on reconnect.
             this.players.clear();
+            // A deliberate disconnect() cleared onlineExpected before the
+            // close landed - only involuntary drops earn the veil.
+            if (this.onlineExpected) {this.onSessionDrop?.();}
           },
           onError: (error): void => {
             if (!this.hasLoggedConnectionError) {
@@ -655,6 +663,9 @@ export class NetworkManager {
     this.ws?.disconnect();
     this.ws = null;
     this.connected = false;
+    // A zombie lane dies silently - the inner transport's close event may
+    // never fire, so onDisconnect's veil arm can't be relied on here.
+    if (this.onlineExpected) {this.onSessionDrop?.();}
     this.connect(url, this.lastFactory, this.lastResolveUrl).catch((): void => { /* probe errors are already logged */ });
   }
 

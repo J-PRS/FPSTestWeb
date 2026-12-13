@@ -1063,6 +1063,20 @@ async function init(): Promise<void> {
   // client is admitted, so stale tabs migrate at their natural join
   // moment instead of being rejected mid-protocol by a drifted wire.
   networkManager.onPreConnect = checkDeployNow;
+  // Mid-game session loss: cover the resync with the same veil the boot
+  // rejoin gets. Without it the player watches the raw churn - roster
+  // rebroadcasts, terrain swap, compile stalls, body restore - as a
+  // seconds-long convulsion. fade=true: a sub-second flap drops the
+  // curtain before it ever becomes visible, so only genuine outages
+  // earn the RECONNECTING beat (the industry-standard reconnect overlay).
+  // The drop side is already generic: gameLoop holds it through the
+  // terrain swap and releases on stable frames + seat, sendReady firing
+  // as the spawn gate exactly like the join path.
+  networkManager.onSessionDrop = (): void => {
+    // Offline/menu sessions never dial, so any drop reaching here was
+    // mid-match by construction. Boot-armed veils no-op inside arm.
+    armSessionVeil('RECONNECTING', (): void => networkManager.sendReady(), true);
+  };
   networkManager.armWireQueue();
   // Runs BEFORE the quickplay block rewrites the path to /s/<room> - the
   // call is the quickplay redirect itself, not a probe.

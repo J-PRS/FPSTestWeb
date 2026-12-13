@@ -147,9 +147,15 @@ export class WebSocketConnection {
         if (this.reconnectAttempts < (this.config.maxReconnectAttempts ?? 5)) {
 this.reconnectAttempts += 1;
           const uptime = this.openedAt ? Date.now() - this.openedAt : 0;
+          // A session that proved itself stable for minutes earns a fast
+          // first retry - the 3s base cadence is pure dead time when the
+          // blip was transient (the industry-standard reconnect under a
+          // second). Flap candidates (young sessions) keep the 4x damper;
+          // later attempts fall back to the base cadence so a booting
+          // server isn't hammered.
           const delay = uptime < WebSocketConnection.MIN_UPTIME_MS
             ? (this.config.reconnectInterval ?? 1000) * 4
-            : this.config.reconnectInterval;
+            : this.reconnectAttempts === 1 ? 250 : this.config.reconnectInterval;
           if (uptime < WebSocketConnection.MIN_UPTIME_MS) {
             logger.warn(`session died at ${Math.round(uptime)}ms uptime (${event.code}) - backoff ${delay}ms (flap damper)`);
           } else {

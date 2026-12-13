@@ -77,12 +77,16 @@ export function dropSessionVeil(): void {
 
 
 
-export function armSessionVeil(label = 'RECONNECTING', onDrop?: () => void): void {
+export function armSessionVeil(label = 'RECONNECTING', onDrop?: () => void, fade = false): void {
   sessionSeated = false; // a re-arm must wait for THIS session's seat
   if (onDrop) {sessionVeilDropCb = onDrop;}
   if (sessionVeil) {return;}
   const el = document.createElement('div');
   el.id = 'session-veil';
+  // Mid-game reconnects fade in: a sub-second flap (the common case)
+  // drops the veil before the animation even starts, so the curtain
+  // only ever covers churn that genuinely outlives a beat.
+  if (fade) {el.classList.add('fade');}
   document.body.append(el);
   sessionVeil = el;
   // A label implies a wait - only show it if the veil outlives ~1s,
