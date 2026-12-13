@@ -31,16 +31,25 @@ Status and index: `readme.md`. HTTPS: `dns-https.md`. WebTransport: `webtranspor
 
 ## Start and stop
 
-Start (survives the SSH session):
+Production runs the fleet matchmaker, not a lone worker: `src/fleet.ts` owns `:8000`
+and spawns three `src/server.ts` workers on `:8001..:8003`. Restarting only a worker
+does not reload the fleet parent's environment, and killing one worker just makes the
+parent respawn it.
+
+Start the fleet (survives the SSH session):
 ```
-cd ~/kribes/server_bun && setsid nohup bash -c 'set -a; . ~/kribes/server.env; set +a; exec ~/.bun/bin/bun src/server.ts' > ~/kribes/server.log 2>&1 < /dev/null &
+cd ~/kribes/server_bun && setsid nohup bash -c 'set -a; . ~/kribes/server.env; set +a; exec ~/.bun/bin/bun src/fleet.ts' > ~/kribes/server.log 2>&1 < /dev/null &
 ```
 
-Stop: find the PID with `pgrep -fa "^/home/opc/.bun/bin/bun src/server.ts"` and kill that PID.
-Do not use `pkill -f "bun src/server.ts"` from an SSH command: the pattern matches the SSH
-shell's own command line and kills the session.
+Stop: kill the anchored fleet+worker PIDs, never a broad unanchored pattern:
+```
+pids=$(pgrep -f '[b]un src/(fleet|server)\.ts' || true)
+[ -n "$pids" ] && kill $pids
+```
+Do not use `pkill -f "bun src/server.ts"` from an SSH command: an unanchored pattern
+can match the SSH shell's own command line and kill the session.
 
-One process only. A second start fails with "Is port 8000 in use?".
+One fleet only. A second start fails with "Is port 8000 in use?".
 
 ## Endpoints
 
