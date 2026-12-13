@@ -937,6 +937,12 @@ function wireDebugKeys(deps: GameLoopDeps, perf: ReturnType<typeof createPerfHud
     Object.defineProperty(window, '__bootState', {
       get: (): object => ({ pendingHeavy: pendingHeavy.n, pendingWarm: pendingWarm.n }),
     });
+    // __forceRemoteLod - probe handle for the remote-cost decomposition
+    // A/B: force the low tier regardless of the auto ladder, restore with
+    // null. Dev-only like the rest of this block.
+    import('../entities/remoteAnim.js').then((m): void => {
+      (window as unknown as Record<string, unknown>).__forceRemoteLod = (l: 0 | 1 | null): void => m.setForcedRemoteLod(l);
+    }).catch((): void => {});
     // geoNaN watch - names the owner of any buffer whose bounding sphere
     // computes NaN (the spam was ownerless before this probe existed).
     installGeoNaNWatch(deps.sceneSetup.scene);
