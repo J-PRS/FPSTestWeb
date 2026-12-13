@@ -18,7 +18,7 @@ import {
 import {
   TONE_MAPPING_EXPOSURE,
 } from './config.js';
-import { registerCompileHook } from './compileHook.js';
+import { registerCompileHook, recentBirths } from './compileHook.js';
 import { UPSCALE_GLSL, XBR_GLSL, ACES_GLSL, LENS_DIRT_GLSL, SANITIZE_GLSL, BLOOM_MERGE_GLSL, RETRO_GLSL, VIBRANCE_GLSL, VIGNETTE_GLSL } from './rendererShaders.js';
 import { setFxBufferHeight } from './fxViewport.js';
 
@@ -1091,7 +1091,16 @@ export function createRenderer(camera: THREE.PerspectiveCamera, scene: THREE.Sce
         // and the burst IS this call (read via console probes).
         const compileMs = performance.now() - compileT0;
         const nProgs = (renderer.info.programs ?? []).length;
-        if (compileMs > 5) {console.warn(`compileParallel compile() wall=${compileMs.toFixed(0)}ms progs=${nProgs} t=${(performance.now()/1000).toFixed(1)}s`);}
+        if (compileMs > 5) {
+          // Convict WHAT compiled: fresh program count (never-before-seen
+          // keys are the storm), the object's own tag, and the scene births
+          // of the last seconds - a wall=20000 line that can't name its
+          // content is forensic noise.
+          const freshN = nProgs - before.size;
+          const o = obj as unknown as { type?: string; name?: string };
+          // oxlint-disable-next-line no-console -- forensic channel: probes read this line off console capture, there is no logger in scope here
+          console.warn(`compileParallel compile() wall=${compileMs.toFixed(0)}ms progs=${nProgs} fresh=${freshN} obj=${o.type ?? '?'}:${o.name ?? ''} births=[${recentBirths(2500)}] t=${(performance.now()/1000).toFixed(1)}s`);
+        }
         // Texture pre-upload: compiles cover programs only - the first
         // real draw of each material ALSO pays its texture upload, and at
         // join that's the terrain albedo set bursting in the same window
