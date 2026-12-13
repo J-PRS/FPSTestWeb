@@ -35,7 +35,7 @@ try {
         try {
           const lk = window.__leaks ? window.__leaks() : null;
           if (lk && typeof lk.orphansNow === 'number') { out.leaks = {
-            orphans: lk.orphansNow, scanned: lk.tracked, total: lk.convicted,
+            orphans: lk.orphansNow, scanned: lk.tracked, total: lk.convicted, truth: String(lk.disposeTruth ?? ''),
             // primitives only - raw entries can carry Error objects whose
             // serialization rejects the whole evaluate (probe13: 0 samples).
             top: (lk.topSites || []).slice(0, 6).map((t) => ({ site: String(t.site).slice(0, 140), orphans: t.orphans, kind: String(t.kind) })),

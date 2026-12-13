@@ -70,10 +70,18 @@ const SHOCK_POOL_KEEP = 16;
 // created vs reused vs released vs dropped. created >> released means
 // death paths bypass release; released ~= created but created keeps
 // climbing means the pool fails to reuse.
-export const shockLife = { created: 0, reused: 0, released: 0, dropped: 0 };
+export const shockLife = { created: 0, reused: 0, released: 0, dropped: 0, matDisposed: 0, dropErr: 0 };
 function releaseShock(sw: Shockwave): void {
   shockLife.released += 1;
-  if (shockPool.length >= SHOCK_POOL_KEEP) {shockLife.dropped += 1; sw.mat.dispose(); sw.coreMat.dispose();}
+  if (shockPool.length >= SHOCK_POOL_KEEP) {
+    shockLife.dropped += 1;
+    // Counted inside the branch itself: dropped says the branch ran,
+    // matDisposed says the dispose lines actually executed - the probe
+    // wolf-cry investigation needs the split because a throwing dispose
+    // would still count dropped. try/catch so fx decay survives either way.
+    try { sw.mat.dispose(); shockLife.matDisposed += 1; sw.coreMat.dispose(); shockLife.matDisposed += 1; }
+    catch { shockLife.dropErr += 1; }
+  }
   else {shockPool.push(sw);}
 }
 
@@ -511,4 +519,4 @@ registerDiag('shocklife', () => ({ shockLife: `created=${shockLife.created} reus
 // Probe channel: the e2e soaks can't reach the dump registry - window is
 // what they read. Pool size included: orphans minus pool = true leak.
 (globalThis as { __shockLife?: unknown }).__shockLife = (): string =>
-  `created=${shockLife.created} reused=${shockLife.reused} released=${shockLife.released} dropped=${shockLife.dropped} pool=${shockPool.length}`;
+  `created=${shockLife.created} reused=${shockLife.reused} released=${shockLife.released} dropped=${shockLife.dropped} matDisp=${shockLife.matDisposed} dropErr=${shockLife.dropErr} pool=${shockPool.length}`;

@@ -152,13 +152,21 @@ function installAddHook(): void {
   };
 }
 
+// Deregistration truth counters - the probe wolf-cry investigation:
+// conservation arithmetic on the shock pool proves disposed materials
+// outnumber the orphan census 20:1, so either dispose never reaches
+// the patch or the entry lookup misses. The counter split convicts
+// which: disposeCalls high + deregistered low = lookup misses.
+export const disposeTruth = { material: { calls: 0, hits: 0 }, geometry: { calls: 0, hits: 0 }, texture: { calls: 0, hits: 0 } };
 function installDisposePatch(proto: object, kind: Entry['kind']): void {
   const p = proto as { dispose?: () => void };
   const orig = p.dispose;
   if (!orig) {return;}
   p.dispose = function (this: { uuid: string }): void {
+    disposeTruth[kind].calls += 1;
     const e = entries.get(this.uuid);
     if (e && e.kind === kind) {
+      disposeTruth[kind].hits += 1;
       entries.delete(this.uuid);
       live.delete(this.uuid);
       try {
@@ -173,6 +181,7 @@ function installDisposePatch(proto: object, kind: Entry['kind']): void {
 
 let scene: THREE.Scene | null = null;
 let scanTimer = 0;
+let pinnedDropped = 0;
 const SCAN_MS = 20_000;
 const history: { t: number; orphans: number }[] = [];
 
@@ -211,6 +220,24 @@ function scan(): void {
   for (const [uuid, e] of entries) {
     const obj = live.get(uuid);
     if (!obj) {continue;}
+    // bootWarmup's program pinning neuters dispose as an own-property
+    // no-op on materials caught in a pinning pass (the whole live scene,
+    // including mid-match) - those resources are immortal BY DESIGN, so
+    // their disposal never reaches the prototype patch and they can never
+    // deregister. Tracking them convicts a deliberate pin as a leak,
+    // which is exactly the wolf-cry this instrument must not cry
+    // (measured: allocShock x384-452 orphans vs ~16 physically possible).
+    if (Object.prototype.hasOwnProperty.call(obj, 'dispose')) {
+      pinnedDropped += 1;
+      entries.delete(uuid);
+      live.delete(uuid);
+      try {
+        fin.unregister(obj);
+      } catch {
+        /* best-effort */
+      }
+      continue;
+    }
     e.inScene = inSceneSet.has(uuid) || carrierAttached(e);
     if (e.inScene) {
       e.orphanScans = 0;
@@ -294,7 +321,7 @@ export function leakCensus(): LeakCensus {
     const last = history.slice(-third).reduce((x, h) => x + h.orphans, 0) / third;
     growing = last > first * 1.25 + 2;
   }
-  return { tracked: entries.size, orphansNow, convicted, growing, topSites, history: [...history] };
+  return { tracked: entries.size, orphansNow, convicted, growing, topSites, history: [...history], disposeTruth: `mat ${disposeTruth.material.hits}/${disposeTruth.material.calls} geo ${disposeTruth.geometry.hits}/${disposeTruth.geometry.calls} pinned=${pinnedDropped}` } as LeakCensus & { disposeTruth: string };
 }
 
 /** Install once at boot. Always-on: the hook cost is a WeakSet check per
@@ -318,6 +345,7 @@ export function installLeakWatch(targetScene: THREE.Scene): void {
       leakConvicted: c.convicted,
       leakGrowing: c.growing,
       leakTop: c.topSites.map((s) => `${s.kind} x${s.orphans} @ ${s.site}`),
+      leakDisposeTruth: `mat ${disposeTruth.material.hits}/${disposeTruth.material.calls} geo ${disposeTruth.geometry.hits}/${disposeTruth.geometry.calls} tex ${disposeTruth.texture.hits}/${disposeTruth.texture.calls}`,
     };
   });
   const tick = (): void => {
@@ -326,6 +354,20 @@ export function installLeakWatch(targetScene: THREE.Scene): void {
   };
   scanTimer = window.setTimeout(tick, SCAN_MS);
   Object.defineProperty(window, '__leaks', { get: () => leakCensus, configurable: true });
+  // In-production interception self-test: create a ShaderMaterial exactly
+  // like the shock system does, run it through the scene, dispose it, and
+  // report whether the patch saw the call. Probes use this to convict the
+  // deregistration half without a full soak.
+  (globalThis as { __leakTest?: unknown }).__leakTest = (): string => {
+    const before = disposeTruth.material.calls;
+    const mat = new THREE.ShaderMaterial();
+    const mesh = new THREE.Mesh(new THREE.BoxGeometry(), mat);
+    scene?.add(mesh);
+    scene?.remove(mesh);
+    mat.dispose();
+    mesh.geometry.dispose();
+    return `matCalls ${disposeTruth.material.calls - before} (expect 1)`;
+  };
 }
 
 /** Test seam - clear all state so specs don't cross-contaminate. */
