@@ -381,6 +381,17 @@ export async function applyTerrain(ctx: NetCtx, req: TerrainReq): Promise<void> 
   terrainWanted = key;
 
   if (terrainActive === key) {return;}
+  // R0 measurement (session continuity): a same-file re-swap is the
+  // rejoin roughness suspect - name the exact component that differed
+  // so the next flap convicts tex/sky/scale instead of another round
+  // of static analysis. One warn per genuine miss, none on the dedupe hit.
+  if (terrainActive !== null && terrainActive.split('@')[0] === `${req.file}`) {
+    const parts = (label: string, k: string): string => {
+      const m = k.match(/^(.+)@(.+)@(.+)\|(.*)\|(.*)$/);
+      return m ? `${label}: scale=${m[2]} tile=${m[3]} tex=${m[4] || '-'} sky=${m[5] || '-'}` : `${label}: ${k}`;
+    };
+    ctx.deps.logger.warn(`terrain re-swap same bin ${req.file} - ${parts('was', terrainActive)} ${parts('now', key)}`);
+  }
 
   // Serialized swap queue - each request chains behind the last so two
   // gameStates can't interleave heightfield/texture/sky commits.
