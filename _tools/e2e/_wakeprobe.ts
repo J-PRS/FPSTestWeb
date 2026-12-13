@@ -1,0 +1,79 @@
+// Wake-rebase coherence probe: freeze the client tab via CDP lifecycle
+// state (~60s, simulating the hidden-tab freeze), unfreeze, and capture
+// the wake window - did the veil hold until the seat, did own shells
+// drop, did anything fire mid-drain. Verifies the 2026-12-13 coherence
+// fix end to end. Run: bun _tools/e2e/_wakeprobe.ts
+import { launchClient, closeClient } from './browser.ts';
+
+const URL = process.env.ZOMBIE_URL ?? 'http://localhost:5500/quickjoin?server=127.0.0.1:8000&bots=8&autopilot=1&debug=1';
+const client = await launchClient(URL);
+
+const lines: string[] = [];
+client.page.on('console', (msg): void => {
+  const t = msg.text();
+  if (/veil|resync|rebase|hidden|dropVolatile|seat|REJOIN|wake/i.test(t)) {
+    lines.push(`${new Date().toISOString().slice(11, 19)} ${t.slice(0, 200)}`);
+  }
+});
+
+try {
+  await client.page.waitForFunction('window.__perf', { timeout: 120000 });
+  console.log('client up - stabilizing 30s');
+  await new Promise((r) => setTimeout(r, 30000));
+
+  // JP's exact case: tab hidden AND chrome-frozen. The hidden override
+  // lands first (the visibility handler records hiddenAt), the lifecycle
+  // freeze then suspends timers/rAF - on thaw the override flips back and
+  // the handler measures the real frozen duration as hiddenMs.
+  await client.page.evaluate(`(() => {
+    try {
+      Object.defineProperty(document, 'hidden', { get: () => true, configurable: true });
+      Object.defineProperty(document, 'visibilityState', { get: () => 'hidden', configurable: true });
+      document.dispatchEvent(new Event('visibilitychange'));
+    } catch (e) { return String(e); }
+  })()`);
+  const cdp = await client.page.createCDPSession();
+  let froze = false;
+  try {
+    await cdp.send('Page.setWebLifecycleState', { state: 'frozen' } as never);
+    froze = true;
+  } catch (e) {
+    console.log('setWebLifecycleState unavailable:', String(e).slice(0, 80));
+  }
+  const frozenAt = Date.now();
+  console.log('hidden+frozen - holding 60s');
+  await new Promise((r) => setTimeout(r, 60000));
+
+  if (froze) {
+    try { await cdp.send('Page.setWebLifecycleState', { state: 'active' } as never); } catch { /* best-effort */ }
+  }
+  // Restore visibility last - the wake handler reads hidden=false and
+  // measures hiddenMs against the override window.
+  await client.page.evaluate(`(() => {
+    try {
+      Object.defineProperty(document, 'hidden', { get: () => false, configurable: true });
+      Object.defineProperty(document, 'visibilityState', { get: () => 'visible', configurable: true });
+      document.dispatchEvent(new Event('visibilitychange'));
+    } catch (e) { return String(e); }
+  })()`);
+  console.log('thawed after', (Date.now() - frozenAt) / 1000, 's - capturing wake window 25s');
+  await new Promise((r) => setTimeout(r, 25000));
+
+  // Probe-visible coherence state after the wake: veil down? seated?
+  const post = await client.page.evaluate(`(() => {
+    const out = {};
+    try { out.bootState = window.__bootState ?? null; } catch {}
+    try {
+      const ri = window.__renderer?.info;
+      out.gpu = ri ? { geo: ri.memory.geometries, tex: ri.memory.textures } : null;
+    } catch {}
+    return out;
+  })()`);
+  console.log('post-wake state:', JSON.stringify(post));
+} finally {
+  await closeClient(client);
+}
+
+console.log('--- wake-window log lines ---');
+for (const l of lines) {console.log(l);}
+console.log('--- end ---');
