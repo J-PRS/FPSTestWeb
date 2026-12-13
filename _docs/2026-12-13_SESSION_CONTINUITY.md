@@ -252,3 +252,83 @@ bit-identical.
   measurement surface - it convicted the problem, it verifies the cure.
 - `server_bun/tests/scenarios/` harness for the R2 reclaim cases
   (kill socket, rejoin within grace, assert ledger continuity).
+
+## 10. R0 verdicts (2026-12-13, code-traced + instrumented)
+
+Static trace verdicts - definitive without a live repro:
+
+1. **Reclaim path (same-process flap): structurally complete.**
+   SessionManager.reclaim does token auth BEFORE the connected test
+   (zombie-socket evictable), clears the grace timer inside
+   registry.reclaim, re-keys the connection, replays the journal from
+   resumeSeq, re-arms respawn for dead seats, re-applies the spawn
+   hold for live ones. No hole found by reading. Failure in the wild,
+   if real, is either a cross-restart case (below) or a token/lookup
+   fault only a live repro can convict.
+2. **Restart handoff IS wired end-to-end.** dev-watch holds /state
+   in-memory; the dying child POSTs exportRestore() on shutdown, the
+   respawned child restoreFrom()s at boot. Carried: pos/vel/rotation/
+   health/isDead, class+perk (incl. pending picks), session tokens,
+   pickup roster, deployable roster. NOT carried: input-ledger
+   watermark (the consumed-0 fingerprint - cosmetic, replay absorbs
+   it), kills/deaths/scores, match clock. Bots re-mint fresh regardless
+   of handoff, so a restarted world is inherently PARTIALLY continuous
+   - remote bots rebuild no matter what continuity the human seat gets.
+   Design consequence: roomEpoch continuity across a restart should
+   classify CONTINUATION for terrain/compile/own-seat purposes but
+   must not promise remote-body continuity.
+3. **Terrain re-swap cause: instrumented, evidence pending.** tex/sky
+   are static spec fields (no per-match re-roll exists server-side),
+   and no menu/offline path re-keys terrainActive - so a key component
+   genuinely differed in the dump. mapAssets.ts now warns the exact
+   was/now component diff on any same-bin re-swap (commit d45005da);
+   the next natural flap convicts it. Suspects ranked: (a) heightScale/
+   tileSize undefined-vs-default drift between boot-prime and gameState
+   rows, (b) sky/tex present in one frame and absent in the other,
+   (c) a second applyTerrain source (mapUpdate/admin) re-keying
+   mid-session.
+4. **The consumed-0 input ledger is NOT proof reclaim failed.** After
+   a restart-restore the seat's player object is re-minted, so the
+   watermark resets even when restore works perfectly. The dump's
+   evidence is consistent with a dev-restart reconnect that mostly
+   worked - position/health restore included. The actual pain in that
+   scenario is the rebuild burst, not lost seat state. (Whether the
+   18:22 flap even WAS a restart is unproven - srvPing 208ms suggests
+   the user may have been on a WAN server, where no restart applies
+   and reclaim should have been total. The instrumented client + a
+   repro will settle it.)
+
+Live-repro remainder (not yet done): flap a spawned-stack client
+mid-match and read both ends; verify reclaim fires with consumed>0 on
+a pure transport flap; capture the terrain-key warn in the wild.
+
+5. **LIVE REPRO (2026-12-13, `_tools/e2e/reconnect.ts`, E2E_GPU=1, 4/4
+   checks green)**: a same-process hard drop + token reconnect reclaims
+   the seat (same playerId, zero leaves, tick stream resumes). CRITICAL
+   negative result: NO terrain re-swap and NO joinCompile fired on the
+   rejoin - the terrainActive dedupe works when keys match, and the
+   rejoin does not inherently rebuild the world. The 322s-dump heavy
+   burst therefore does NOT reproduce in the same-process small-room
+   case; its causes are narrowed to: (a) a cross-restart reconnect
+   (dev-watch or VPS redeploy - handoff restores seats but the client
+   has no idea nothing else changed), (b) WAN-flap conditions
+   (srvPing 208ms in the dump hints the user may have been on the
+   remote box, not localhost), or (c) large-roster rebroadcast cost
+   (12-player match vs 4-bot repro). Residual roughness that DID
+   reproduce in the small case: `isDead client=true server=false`
+   StateHash desync immediately post-rejoin (alive/dead truth
+   incoherent across the flap - the death/respawn churn fingerprint),
+   and victimhit-big d=Infinity (shells voided). These two are the
+   same-process flap's real remaining defects and they are
+   reconcile-semantics bugs, not rebuild-cost bugs.
+6. **Design consequence for R1**: the fast-path gate must key on
+   identity continuity (bootId+roomEpoch), not on the terrain key
+   alone - the repro shows terrain cost is already deduped when the
+   process survives. The heavy burst the user feels lives in the
+   TRANSITION-that-should-be-CONTINUATION case: restart-with-handoff
+   restores the seat server-side but the client treats the gameState
+   as a fresh cold join because nothing tells it otherwise. That is
+   the exact gap roomEpoch+bootId closes: handoff must carry the room
+   epoch so a restarted server re-issues the SAME epoch for a restored
+   room, and the client classifies CONTINUATION even across the
+   process boundary.
