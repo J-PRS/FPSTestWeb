@@ -38,16 +38,21 @@ try {
             orphans: lk.orphansNow, scanned: lk.tracked, total: lk.convicted, truth: String(lk.disposeTruth ?? ''), hist: (lk.history || []).map((h) => h.orphans),
             // primitives only - raw entries can carry Error objects whose
             // serialization rejects the whole evaluate (probe13: 0 samples).
+            exemplars: lk.exemplars || [],
             top: (lk.topSites || []).slice(0, 6).map((t) => ({ site: String(t.site).slice(0, 140), orphans: t.orphans, kind: String(t.kind) })),
           }; }
         } catch { /* leak census best-effort */ }
+        try {
+          const ri = window.__renderer && window.__renderer.info;
+          if (ri) { out.gpu = { geo: ri.memory.geometries, tex: ri.memory.textures, progs: (ri.programs || []).length }; }
+        } catch { /* gpu census best-effort */ }
         try {
           if (window.__shockLife) { out.shock = window.__shockLife(); }
         } catch { /* shock counters best-effort */ }
         return out;
       })()`);
       const lr = row as { leaks?: { orphans: number; scanned: number; total: number } };
-      samples.push({ t: Math.round((Date.now() - (endAt - MINUTES * 60_000)) / 1000), census: row.census as Record<string, number>, vfx: {}, mem: (row.mem ?? {}) as Record<string, unknown>, origin: row.origin as { n: number; sig: string } | undefined, leaks: lr.leaks, shock: (row as { shock?: string }).shock });
+      samples.push({ t: Math.round((Date.now() - (endAt - MINUTES * 60_000)) / 1000), census: row.census as Record<string, number>, vfx: {}, mem: (row.mem ?? {}) as Record<string, unknown>, origin: row.origin as { n: number; sig: string } | undefined, leaks: lr.leaks, shock: (row as { shock?: string }).shock, gpu: (row as { gpu?: { geo: number; tex: number; progs: number } }).gpu });
     } catch (e) {
       if (!evalErrOnce) { evalErrOnce = true; console.log('eval err:', String(e).slice(0, 200)); }
     }
@@ -104,4 +109,14 @@ const firstLeaks = samples.find((sm) => sm.leaks)?.leaks ?? null;
 // convicted site across the run (first/lastLeaks alone can't separate a
 // ratcheting site from churn noise).
 const siteSeries = samples.map((s4) => ((s4.leaks as { top?: { site: string; orphans: number; kind: string }[] } | undefined)?.top ?? []).map((t) => ({ site: String(t.site).slice(-50), orphans: t.orphans, kind: t.kind })));
+// GPU-truth series: renderer.info memory is the only count that answers
+// "is stuff sticking around on the GPU" - the leakWatch orphan census
+// counts JS-side owned-off-scene resources (retention noise incl. the
+// deliberate offscreen-detach optimization), which is a different question.
+const gpuSeries = samples.map((s5) => s5.gpu ?? null).filter((g) => g !== null);
+if (gpuSeries.length > 1) {
+  console.log(`GPU geo: ${gpuSeries.map((g) => g!.geo).join(',')}`);
+  console.log(`GPU tex: ${gpuSeries.map((g) => g!.tex).join(',')}`);
+  console.log(`GPU progs: ${gpuSeries.map((g) => g!.progs).join(',')}`);
+}
 console.log(JSON.stringify({ minutes: MINUTES, samples: samples.length, verdicts, exemplars, originSeries, lastOrigin, lastLeaks, firstLeaks, siteSeries, shockSeries: samples.map((s3) => (s3 as { shock?: string }).shock ?? null) }, null, 1));

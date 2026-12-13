@@ -238,6 +238,38 @@ export class BootWarmup {
  *  never reaches zero, live transients can churn freely. Memory cost is
  *  a few dozen materials; render cost zero (all 500m underground). */
 const pinned = new Set<unknown>();
+const pinnedVariantKeys = new Set<string>();
+
+/** One immortal specimen per shader-variant key, not per material instance.
+ *  The program-release guarantee only needs a single living material per
+ *  distinct program; neutering EVERY material the sweep caught (the old
+ *  design) made all mid-match churn immortal - measured end-to-end as
+ *  GPU textures climbing +5/min through entire matches (67->131 in 12min)
+ *  while programs stayed flat. Key is generous on purpose: over-pinning
+ *  costs one specimen per spurious split, under-pinning only re-admits
+ *  partial churn. customProgramCacheKey carries the onBeforeCompile
+ *  variants (hull rims, bake rigs) that constructor+maps cannot see. */
+function pinVariantKey(mat: Record<string, unknown>, carrier?: unknown): string {
+  let k = `${mat.type}|${(mat.name as string) ?? ''}`;
+  const vs = mat.vertexShader as string | undefined;
+  if (vs) {k += `|v${vs.length}f${((mat.fragmentShader as string) ?? '').length}`;}
+  const defs = mat.defines as Record<string, unknown> | undefined;
+  if (defs) {k += `|d${Object.keys(defs).toSorted().join(',')}`;}
+  for (const slot of ['map', 'normalMap', 'roughnessMap', 'metalnessMap', 'aoMap', 'emissiveMap', 'alphaMap', 'lightMap']) {
+    if (mat[slot]) {k += `|${slot}`;}
+  }
+  // Programs also split on mesh use-flags - the same material compiles a
+  // different variant on a skinned/morph carrier than on a static mesh.
+  const c = carrier as { isSkinnedMesh?: boolean; morphTargetInfluences?: unknown } | undefined;
+  if (c?.isSkinnedMesh) {k += '|sk';}
+  if (c?.morphTargetInfluences) {k += '|mo';}
+  try {
+    const ck = (mat as { customProgramCacheKey?: () => string }).customProgramCacheKey?.();
+    if (ck) {k += `|c${ck.length}${ck.slice(0, 40)}`;}
+  } catch { /* cache key best-effort */ }
+  return k;
+}
+
 export function pinMaterials(root: { traverse(cb: (o: never) => void): void }, carriers?: object[]): void {
   root.traverse((o: never): void => {
     const obj = o as { material?: unknown };
@@ -246,6 +278,9 @@ export function pinMaterials(root: { traverse(cb: (o: never) => void): void }, c
     for (const m of mats) {
       const mat = m as { dispose(): void };
       if (pinned.has(mat)) {continue;}
+      const key = pinVariantKey(mat as unknown as Record<string, unknown>, obj);
+      if (pinnedVariantKeys.has(key)) {continue;} // variant already immortal - this instance stays mortal
+      pinnedVariantKeys.add(key);
       pinned.add(mat);
       mat.dispose = (): void => undefined;
       fresh = true;

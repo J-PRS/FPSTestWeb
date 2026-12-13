@@ -1864,6 +1864,16 @@ gl_Position.xy += normalize(hullN.xy + vec2(1e-6)) * uHullPx * sqrt(max(gl_Posit
       this.mats.dispose();
     }
     this.disposeGunHullGeos();
+    // Every clone carries its own skeletons (SkeletonUtils.clone re-bones
+    // per instance - independent animation is the point), and each skeleton
+    // allocates a bone DataTexture on first render. Nothing in the engine
+    // ever disposes them: measured end-to-end as GPU textures climbing
+    // 75->1220 over 18 combat minutes, accelerating - every corpse reap
+    // and class swap leaked one per rig. Dedupe: post-unification most
+    // meshes share one skeleton.
+    const skels = new Set<THREE.Skeleton>();
+    for (const sm of this.skinnedMeshes) {if (sm.skeleton) {skels.add(sm.skeleton);}}
+    for (const sk of skels) {sk.dispose();}
     for (const g of this.ownedBodyGeos) {
       // Instance-owned geometry keys its hull weld in the static cache -
       // the weld must die with its source or the cache ratchets one entry

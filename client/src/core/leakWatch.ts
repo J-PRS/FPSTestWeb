@@ -296,6 +296,29 @@ export interface LeakCensus {
   history: { t: number; orphans: number }[];
 }
 
+/** Orphan fingerprints: enough shape to NAME the object family without
+ *  a heap snapshot. Skinned attributes convict body welds, plain position/
+ *  normal convicts props, constructor names split spheres from raw clones. */
+function fingerprintOrphans(): string[] {
+  const byPrint = new Map<string, number>();
+  for (const [uuid, e] of entries) {
+    if (e.inScene) {continue;}
+    const obj = live.get(uuid) as (THREE.BufferGeometry & THREE.Material) | undefined;
+    if (!obj) {continue;}
+    let print: string;
+    if (e.kind === 'geometry') {
+      const attrs = Object.keys(obj.attributes ?? {}).join('+');
+      const pos = obj.attributes?.position?.count ?? 0;
+      print = `${obj.constructor.name} v${pos} ${attrs}`;
+    } else {
+      print = `${obj.constructor.name}${obj.name ? `:${obj.name}` : ''}`;
+    }
+    const key = `${e.kind} ${print}`;
+    byPrint.set(key, (byPrint.get(key) ?? 0) + 1);
+  }
+  return [...byPrint.entries()].toSorted((a, b) => b[1] - a[1]).slice(0, 8).map(([k, n]) => `${k} x${n}`);
+}
+
 export function leakCensus(): LeakCensus {
   let orphansNow = 0;
   let convicted = 0;
@@ -321,7 +344,8 @@ export function leakCensus(): LeakCensus {
     const last = history.slice(-third).reduce((x, h) => x + h.orphans, 0) / third;
     growing = last > first * 1.25 + 2;
   }
-  return { tracked: entries.size, orphansNow, convicted, growing, topSites, history: [...history], disposeTruth: `mat ${disposeTruth.material.hits}/${disposeTruth.material.calls} geo ${disposeTruth.geometry.hits}/${disposeTruth.geometry.calls} pinned=${pinnedDropped}` } as LeakCensus & { disposeTruth: string };
+  const exemplars = fingerprintOrphans();
+  return { tracked: entries.size, orphansNow, convicted, growing, topSites, history: [...history], exemplars, disposeTruth: `mat ${disposeTruth.material.hits}/${disposeTruth.material.calls} geo ${disposeTruth.geometry.hits}/${disposeTruth.geometry.calls} pinned=${pinnedDropped}` } as LeakCensus & { disposeTruth: string };
 }
 
 /** Install once at boot. Always-on: the hook cost is a WeakSet check per
