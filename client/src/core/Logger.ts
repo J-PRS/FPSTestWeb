@@ -233,23 +233,27 @@ lastFoldCount += 1;
     }
   }
 
-  // Condensed dump (Ctrl+Q): only the lines where jank actually lives -
-  // one line per instrument, no census sprawl. Detail rows under those
-  // sections drop out; the full versions stay on Alt+Q / Ctrl+Alt+Q.
-  const CONDENSED_PREFIXES = [
-    'localId', 'connected', 'net:', 'local:', 'mode:', 'teamScores',
-    'perf:', '  spikes:', '  worst:', '  renderStalls:',
-    'netprobe:', 'parity:', '  echoes:', '  srvlanes:', '  hitvis:', '  wysiwyg:',
-    '  wiregap:', '  victimhit:', '  bind-splice:', '  shellobs:', '  shell-traj:',
-    'remotes:', 'hpbars:', 'projectiles:', 'pickups:', 'uptime:', 'deploy:',
-    'trailStats:', 'pools:', 'ribbons:', 'ribbonOrphans', 'litAudit',
-    'oldest:', 'drivers:', 'reapedStale', 'zombiePushes', 'gibOpen', 'gibDelta',
-    'swarm:', 'balls:', 'visAudit', 'misses:',
-  ];
+  // Condensed dump (Ctrl+Q): every verdict/counter line, none of the row
+  // sprawl. Inverted from the old prefix whitelist - the whitelist went
+  // stale by construction because pushUnclaimed auto-emits every new
+  // registerDiag key into the full dump, and each new instrument was
+  // invisible in Ctrl+Q until hand-added (gibOverDisposed, leakOrphans
+  // and ghostGd were all missing while being the top findings of a real
+  // paste). The dump already separates the two shapes: verdicts are
+  // `key:` lines (indented or not), detail rows are `  label {json}` -
+  // so the filter drops non-key-shaped indented rows plus a few known
+  // inventory-blob lines, and every present/future instrument survives.
+  const CONDENSED_DROP_KEYS = new Set([
+    'instPools', 'ballDots', 'nearnugs', 'intelkeys', 'intel',
+  ]);
+  const ROW_LINE = /^\s+(\S+)\s/;
 
   function condenseLines(lines: string[]): string[] {
-    return lines.filter((l): boolean =>
-      CONDENSED_PREFIXES.some((p): boolean => l.startsWith(p)));
+    return lines.filter((l): boolean => {
+      const key = /^\s*(\S+?):/.exec(l)?.[1];
+      if (key) {return !CONDENSED_DROP_KEYS.has(key);}
+      return !ROW_LINE.test(l);
+    });
   }
 
   /** Row-section census for the top of the dump - the entity sections
