@@ -96,7 +96,7 @@ function pushTrailCensus(lines: string[], ctx: StateDebugContext): void {
   for (const r of rs) {lines.push(`  rib ${JSON.stringify(slim(r, RIB_ROW_DEF))}`);}
   const orphans = td.ribbonOrphans;
   if (orphans && orphans.count > 0) {
-    lines.push(`ribbonOrphans: ${orphans.count} (leaked slots: ${orphans.slots.length})`);
+    lines.push(`ribbonOrphans: ${orphans.count} overdue slots (sweep reaped ${(td.reapedStale as number) ?? 0} this session)`);
     pushCapped(lines, 'orphan', orphans.rows);
   } else {
     lines.push('ribbonOrphans: 0');
@@ -599,6 +599,7 @@ interface TrailDump {
   ribbonOrphans?: { count: number; slots: number[]; rows: Record<string, unknown>[] };
   litAudit?: { lit: number; unowned: number[] };
   reapedLit?: number;
+  reapedStale?: number;
   inst?: unknown;
   swarm?: unknown;
   fx?: unknown;

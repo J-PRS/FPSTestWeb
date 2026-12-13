@@ -870,7 +870,12 @@ RibbonTrail.nanPushes += 1;
 registerDiag('ribbons', () => ({
   ribbons: RibbonTrail.dump(),
   ribbonBatch: batchStats(),
-  ribbonOrphans: RibbonTrail.orphans(),
+  // Aligned to the sweepStale threshold (2000): sub-threshold rows are
+  // mid-reap watchdog noise - the sweep is ABOUT to drain them, so the
+  // dump crying "leaked slots" for a 1.8s-old orphan was a false alarm
+  // class that cost a real investigation. Overdue-only means a row here
+  // convicts the sweep itself of falling behind.
+  ribbonOrphans: RibbonTrail.orphans(2000),
   litAudit: litAudit(),
   reapedLit,
   reapedStale: RibbonTrail.reapedStale,
