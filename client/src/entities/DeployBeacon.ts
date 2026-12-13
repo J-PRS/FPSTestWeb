@@ -70,7 +70,12 @@ export class DeployBeacon {
   // The shaft doubles as an aim pointer: the owner's beacon stretches it
   // to the lob apex so it visibly reaches toward the HUD reticle.
   private readonly aimDir = new THREE.Vector3(0, 1, 0);
-  private aimLen = 40;
+  // Hidden until the owner's aim solver drives it: the shaft exists to
+  // point the OWNER's mortar lob, so a beacon nobody is aiming through
+  // (every enemy/bot plant) rendering the default 40m column was the
+  // valley-full-of-lazer-lines pollution. Diamond + glow stay the
+  // far-read; the shaft is aim furniture, not a marker.
+  private aimLen = 0;
   private animT = Math.random() * 10;
   unfoldT = 0;
 
@@ -120,7 +125,7 @@ export class DeployBeacon {
     pool.holo.mesh.instanceMatrix.needsUpdate = true;
     // The shaft is world-mounted (not in the slope-tilted group) so the
     // aim-pointer orientation isn't skewed by banked ground.
-    if (this.landed) {
+    if (this.landed && this.aimLen > 0.5) {
       _q.setFromUnitVectors(_UP, this.aimDir);
       pool.pillar.mesh.setMatrixAt(i, _m2.compose(this.pos, _q, _s.set(1, this.aimLen, 1)));
     } else {
