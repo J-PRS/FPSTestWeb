@@ -270,10 +270,15 @@ export function wirePickups(ctx: NetCtx): void {
     // truth when the grace expires. A rendered-then-relaunched nugget was
     // the residual teleport. Scatter kinds only (gem/tag/token die out of
     // corpses) - a powerup spawn 10m off a fresh corpse must not get
-    // yanked into the body. And only wire pickups (vel present, even if
-    // zero) - join-snapshot rows arrive without vel and must not stall
-    // 800ms behind a corpse that will never come.
-    if (vel && (kind === 'gem' || kind === 'tag' || kind === 'token')) {
+    // yanked into the body. And only a live scatter (vel NONZERO): roster
+    // rows serialize vel unconditionally, so a settled drop's zero (or
+    // empty) vel object is truthy here - parked behind a corpse that died
+    // long before the resync, and every roster replay re-parked it, the
+    // 800ms grace resetting faster than it could fire during reconnect
+    // flaps. The pickup never materialized: the persistent null-pos
+    // desync class. touchLivePickup reads vel the same way - nonzero is
+    // the only in-flight truth.
+    if (vel && (vel.x || vel.y || vel.z) && (kind === 'gem' || kind === 'tag' || kind === 'token')) {
       parkDrop(id, pos, kind, val, (from): void => { spawnNuggetPickup(deps, pickupMeshes, { id, pos, kind, val, vel }, from); });
       return;
     }
