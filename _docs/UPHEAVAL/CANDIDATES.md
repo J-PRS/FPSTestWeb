@@ -256,6 +256,104 @@ still *decides* rather than predicts.
 - **Status**: REJECTED as upheaval - moves jank, doesn't remove a failure
   class; adds a serialization boundary on shared types.
 
+### C7 - Session continuity: a reconnecting client never leaves the world (reconnect cure)
+- **Status**: RANKED 2026-12-13 - evidence fresh, JP dump 18:22 same day
+  (wt flap at t=322s). First cover-slice landed same day (a8090362:
+  mid-game session veil + fast first retry) - that is the bandage this
+  candidate retires, not the cure.
+- **The diagnosis**: the client has no concept of "same world, resumed".
+  Every gameState is processed as world-REPLACEMENT through the cold-join
+  path: terrain swap re-evaluated, compileAtSpawn re-fired, wire roster
+  cleared on disconnect, remotes reseated wholesale, body restored by
+  journal replay, rosters rebroadcast per rejoin. Industry standard
+  (Photon Quantum buddy-snapshot, Source-engine baseline model, the
+  gamedev.net consensus): reconnecting entities reconcile IN PLACE by
+  id - the resync snapshot is just "an update for every object", and
+  joining/respawning/reconnecting share one upsert path. We instead have
+  two paths: the living tick path (reconcile, cheap) and the gameState
+  path (rebuild, expensive) - and reconnect rides the wrong one.
+- **Pain surface (measured in the 18:22 dump)**: 76+31+26ms render-stall
+  compile burst at rejoin; born{Mesh:x95} then born{Mesh:x229} rig
+  rebirths; same bots 'Player joined' 3x inside 40ms (roster replayed
+  per join-pass); input ledger reset (inputSync re-emitting at seq 5,
+  server consumed 0 - fresh-seat evidence); victimhit-big d=Infinity
+  (shells voided); PICKUP DESYNC spamming every tick for minutes after;
+  14fps sustained for seconds post-rejoin; jitter 810ms (the rejoin
+  burst starving the replacement lane - the flap-loop amplifier).
+- **The upheaval**: gameState gains a room-instance identity (server
+  mints roomEpoch per Room construction; the frame carries it). Client
+  keeps the world it already has when roomEpoch+terrain key match the
+  resident world: gameState degrades to a big RECONCILE pass - per-kind
+  roster upsert/reap through the SAME replicas.ts lifecycle the tick
+  path uses, local body corrected through the SAME correction path as
+  any server echo, no terrain swap, no compileAtSpawn, no veil-worthy
+  rebuild. A genuinely different world (room hop, match restart, server
+  reboot without handoff) still takes the rebuild path - but now as a
+  detected, deliberate transition, not the default.
+- **What dies when complete**:
+  - The rejoin burst as a class: no same-world terrain re-swap, no
+    recompile storm, no remote reseat whiplash (remotes that never left
+    the wire roster are never re-anchored).
+  - The massive-rewind class: seat reclaim becomes provable (epoch
+    match + server grace re-key), so the body corrects by meters, not
+    by spawn-reset + journal-replay seconds.
+  - The permanent post-flap desync classes (pickup lane convicted in
+    the dump): a reconnect that never dropped the replicas has nothing
+    to re-converge - the heal loop only ever handles genuine edge loss.
+  - The flap-loop amplifier: no rejoin burst -> no main-thread
+    starvation -> the replacement lane survives its own birth.
+  - Long-run: the double-path itself. gameState-as-reconcile IS the
+    tick path's upscale; cold join becomes the same pass over an empty
+    world. That is the Room-as-replica open lead (above) with the
+    reconnect case as its forcing function.
+- **Costs (honest)**:
+  - Reconciliation bugs change sign: today a stale replica is cured by
+    the rebuild scorched-earth; under continuity it must be cured by
+    the lane heal loops. Those loops have known convergence gaps (the
+    pickup permanence) that MUST close first or the cure is a
+    regression - sequenced as R3 below for exactly this reason.
+  - Server reboot WITHOUT handoff (crash, deploy) must mint a new
+    epoch and clients must detect it - a missed epoch mismatch is the
+    worst-case silent divergence. The dev-watch handoff path already
+    carries state; epoch rides it.
+  - Veil timing gets subtler: same-world reconnects should mostly never
+    veil at all (sub-second fades cover the rare slow ones); the veil
+    remains for genuine world transitions.
+- **Sequencing (smallest-true pilots, each independently shippable)**:
+  - **R0 - measurement (hours, no behavior change)**: reproduce a flap
+    against the dev server with server+client logs; convict or acquit
+    seat reclaim (does the server re-key the grace seat, or mint fresh?
+    the consumed-0 input ledger says fresh - find out why). Log the
+    terrain-key components when a same-file swap fires (which of
+    tex/sky/scale actually differed). No fixing what isn't measured.
+  - **R1 - roomEpoch + same-world fast path**: server stamps roomEpoch
+    on gameState (+2 lines wire shape, protocol is versioned together).
+    Client: matching epoch + terrain key -> skip terrain swap, skip
+    compileAtSpawn, skip remote purge/reseat, treat pickup/flag/deploy
+    rows as pure roster input. Observable verdict: same-room flap in
+    the soak produces ZERO 'Terrain swapped'/'joinCompile' lines, no
+    born{} mesh burst in renderStalls, remote mesh census flat.
+    Rollback: revert the fast-path gate, rebuild path still exists.
+  - **R2 - seat reclaim proof**: whatever R0 convicts, fixed so the
+    rejoining seat keeps position/input-ledger/score. Observable
+    verdict: post-flap inputSync continuity (consumed > 0), restore
+    replay bounded by blackout duration, no spawn-reset.
+  - **R3 - lane convergence closure**: the pickup mirror permanence
+    root-caused and killed (mirror divergence vs nonug vs heal-loop
+    starvation - the three suspect classes are enumerated in
+    stateDebug's pickup detail payload; the dump convicts which). Gate
+    for R1's generalization: continuity depends on these loops.
+  - **R4 - reconcile-in-place generalization**: gameState players rows
+    upsert through the tick path's own remotePlayer upsert; the
+    rebuild path shrinks to world-transition-only. This is the slice
+    that overlaps C5-mirror - sequence after it or fold in, whichever
+    lands first.
+- **Falsifier**: if measurement (R0) shows the pain is NOT the rebuild
+  path but something continuity can't touch (e.g. the server genuinely
+  lost the room - full restart with no handoff), the fast path is dead
+  code for exactly the case that matters and the candidate re-scopes to
+  server state handoff durability instead.
+
 ## Open hunt areas (unscored leads)
 
 - (Entity-kind unification was scored 2026-10-07 - it became C4, #2.)
