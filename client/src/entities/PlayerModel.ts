@@ -1864,7 +1864,16 @@ gl_Position.xy += normalize(hullN.xy + vec2(1e-6)) * uHullPx * sqrt(max(gl_Posit
       this.mats.dispose();
     }
     this.disposeGunHullGeos();
-    for (const g of this.ownedBodyGeos) {g.dispose();}
+    for (const g of this.ownedBodyGeos) {
+      // Instance-owned geometry keys its hull weld in the static cache -
+      // the weld must die with its source or the cache ratchets one entry
+      // per corpse reap (the rebuildGunHulls/buildHulls long-soak drip).
+      // Shared template geometry is never in ownedBodyGeos, so cross-instance
+      // welds correctly survive.
+      const weld = PlayerModel.hullWeldCache.get(g.uuid);
+      if (weld) { weld.dispose(); PlayerModel.hullWeldCache.delete(g.uuid); }
+      g.dispose();
+    }
     this.ownedBodyGeos = [];
     this.collider.dispose();
     this.gunCtl.dispose();
