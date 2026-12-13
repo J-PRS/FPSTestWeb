@@ -95,7 +95,7 @@ export function wireResync(ctx: NetCtx): void {
     // the stale scene through recovery. The veil self-drops on stable
     // frames once the resync gameState reseats (tickVeilDrop). Lazy import:
     // world.ts already imports this module for dropVolatileWorldFx.
-    import('./world.js').then((w): void => { w.armSessionVeil('RESYNCING'); }).catch((): void => {});
+    import('./world.js').then((w): void => { w.armSessionVeil('RECONNECTING'); }).catch((): void => {});
 
     // Dedupe the starve-tick vs visibilitychange double-fire on regain
     // (order isn't guaranteed) - and a rebase the gameState handler just
