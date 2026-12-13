@@ -348,48 +348,7 @@ function victimProxScan(deps: NetCtx['deps'], shooterId: string, pos: THREE.Vect
   victimScanCount += 1;
   if (victimScanCount <= 3 || victimScanCount % 25 === 0) {deps.logger.warn(`victimhit scan #${victimScanCount} shotId=${hitShotId ?? 'NONE'} shooter=${shooterId}`);}
   const scan = scanNearestShell(deps, shooterId, pos, hitShotId);
-  // Blast-attributed noshell (mine trips) is correct-by-design - tag it
-  // -2 so the census drops it instead of counting a replication gap.
-  // -3 when the hit edge carries no shotId: melee/hitscan damage has no
-  // shell by design, so a noshell scan there is measurement noise, not a
-  // replication gap - only shotId-carrying hits can convict.
-  const noshellD = scan.best === Infinity
-    ? (hitShotId ? nearestBlastEvent(pos.x, pos.y, pos.z) < 10 ? -2 : -1 : -3)
-    : scan.best;
-  // Census gate, same rule as the warn path: a knockback edge in the
-  // last 400ms already flung the body (blast shoves move it 10-30m), and
-  // a respawn in the last 600ms means pos is the new spawn, not the hit
-  // site - both make shell-vs-victim distance meaningless, so recording
-  // them poisons the census with artifact. Unsuppressed rows only: the
-  // >2m count must mean WYSIWYG breaks, not physics noise.
-  // Frame-stall quarantine: the hit edge queued unprocessed while a long
-  // frame (shader compile/GC/throttle) blocked the main thread, so the
-  // scan-time victim position sits the whole stall length past the hit
-  // epoch - at fling speed that's tens of meters of pure artifact. The
-  // rows count in the census as quarantined, never as divergence.
-  const stalled = stalledRecently();
-  if (performance.now() - lastKbAt >= 400 && performance.now() - lastRespawnAt >= 600) {
-    // Ordering-gap retry: the hit edge can land BEFORE the destroy edge
-    // of the same death (they travel as separate messages), so an exact-
-    // miss or noshell at scan time may just mean the corpse is not
-    // recorded YET. Defer the census row 150ms and rescan once - the
-    // corpse ring window is 400ms, the retry sits well inside it. Only
-    // shotId-carrying misses qualify: anything else already measured
-    // something meaningful (or correctly nothing).
-    const exactMissed = hitShotId !== undefined && (scan.best === Infinity || scan.src !== 'exact');
-    if (exactMissed) {
-      const victimNow = pos.clone();
-      setTimeout(() => {
-        const retry = scanNearestShell(deps, shooterId, victimNow, hitShotId);
-        const rd = retry.best === Infinity
-          ? (nearestBlastEvent(victimNow.x, victimNow.y, victimNow.z) < 10 ? -2 : -1)
-          : retry.best;
-        noteVictimHitProx(rd, shooterId, retry.bestWt, deps.explosionTracker.nearestBlast(victimNow.x, victimNow.y, victimNow.z), gd, retry.src, stalledRecently());
-      }, 150);
-    } else {
-      noteVictimHitProx(noshellD, shooterId, scan.bestWt, deps.explosionTracker.nearestBlast(pos.x, pos.y, pos.z), gd, scan.src, stalled);
-    }
-  }
+  noteScanCensus(deps, shooterId, pos, scan, hitShotId, gd);
   maybeWarnVictimHit(deps, shooterId, pos, scan, localId, hitShotId);
   // Backquote debug viz: victim + hitting-shell centers joined by a line.
   // Exact corpse when the id matches, nearest otherwise - same chain the
@@ -403,6 +362,57 @@ function victimProxScan(deps: NetCtx['deps'], shooterId: string, pos: THREE.Vect
 }
 
 interface ShellScan { best: number; bestWt: number | undefined; src: string; shellCount: number }
+
+/** Weapons the victimhit scan can never attribute: multi-stage carriers
+ *  (MRV airburst, RemoteRailgun mid-flight discharge) detonate their
+ *  damage stage AWAY from the carrier corpse, and burst fans share one
+ *  shotId across every pellet (RoomProjectiles: one pull = one nonce) -
+ *  an exact match can land on any sibling that died anywhere, so the
+ *  corpse distance means nothing either way. */
+function victimhitUnreliableWt(wt: number | undefined): boolean {
+  if (wt === undefined) {return false;}
+  if (wt === 24 || wt === 28 || wt === 29) {return true;}
+  return (getWeaponStats(wt)?.burst ?? 1) > 1;
+}
+
+/** Census d-value for one scan. Negative tags are correct-by-design
+ *  non-measurements the census drops: -2 blast-attributed noshell (mine
+ *  trips), -3 no shotId on the hit edge (melee/hitscan mint no shell),
+ *  -4 unattributable weapon (multi-stage carrier, or a burst fan whose
+ *  pellets share one shotId - the exact match can marry any sibling
+ *  corpse). Positive = shell-vs-victim distance, the measurement. */
+function scanCensusD(scan: ShellScan, hitShotId: string | undefined, pos: { x: number; y: number; z: number }): number {
+  if (scan.best !== Infinity) {return victimhitUnreliableWt(scan.bestWt) ? -4 : scan.best;}
+  if (hitShotId === undefined) {return -3;}
+  return nearestBlastEvent(pos.x, pos.y, pos.z) < 10 ? -2 : -1;
+}
+
+/** Census row for one scan. The artifact gates live here, same rule as
+ *  the warn path: a knockback edge in the last 400ms already flung the
+ *  body (blast shoves move it 10-30m), and a respawn in the last 600ms
+ *  means pos is the new spawn, not the hit site - both make shell-vs-
+ *  victim distance meaningless, so recording them poisons the census
+ *  with artifact. Frame-stall rows count as quarantined, never as
+ *  divergence. */
+function noteScanCensus(deps: NetCtx['deps'], shooterId: string, pos: THREE.Vector3, scan: ShellScan, hitShotId: string | undefined, gd: number | undefined): void {
+  if (performance.now() - lastKbAt < 400 || performance.now() - lastRespawnAt < 600) {return;}
+  // Ordering-gap retry: the hit edge can land BEFORE the destroy edge
+  // of the same death (they travel as separate messages), so an exact-
+  // miss or noshell at scan time may just mean the corpse is not
+  // recorded YET. Defer the census row 150ms and rescan once - the
+  // corpse ring window is 400ms, the retry sits well inside it. Only
+  // shotId-carrying misses qualify: anything else already measured
+  // something meaningful (or correctly nothing).
+  if (hitShotId === undefined || (scan.best !== Infinity && scan.src === 'exact')) {
+    noteVictimHitProx(scanCensusD(scan, hitShotId, pos), shooterId, scan.bestWt, deps.explosionTracker.nearestBlast(pos.x, pos.y, pos.z), gd, scan.src, stalledRecently());
+    return;
+  }
+  const victimNow = pos.clone();
+  setTimeout(() => {
+    const retry = scanNearestShell(deps, shooterId, victimNow, hitShotId);
+    noteVictimHitProx(scanCensusD(retry, hitShotId, victimNow), shooterId, retry.bestWt, deps.explosionTracker.nearestBlast(victimNow.x, victimNow.y, victimNow.z), gd, retry.src, stalledRecently());
+  }, 150);
+}
 
 function scanNearestShell(deps: NetCtx['deps'], shooterId: string, pos: THREE.Vector3, hitShotId?: string): ShellScan {
   let best = Infinity;
@@ -443,37 +453,41 @@ function attributeShellSrc(shooterId: string, localId: string | undefined, pos?:
   return 'none';
 }
 
+/** True when a scan row convicts a real WYSIWYG break: an exact/corpse
+ *  reading beyond the legit-geometry budget (splash-rim radius + rewind
+ *  motion + margin), or a shotId-carrying hit with no shell anywhere
+ *  while the shooter stands too far for melee. Unattributable-by-design
+ *  weapons (multi-stage carriers, burst fans) never convict - same gate
+ *  the census uses, so neither path counts the noise. */
+function victimhitWarnable(best: number, src: string, bestWt: number | undefined, hitShotId: string | undefined, shooterD: number, spd: number): boolean {
+  if (victimhitUnreliableWt(bestWt)) {return false;}
+  // A splash hit at the blast envelope edge reads d = aoeRadius by design -
+  // the shell died at blast center, the victim stands at the rim. Only a
+  // corpse reading beyond radius + rewind budget + margin is a true break.
+  const aoe = bestWt === undefined ? 0 : (getWeaponStats(bestWt)?.aoeRadius ?? 0);
+  const thresh = Math.max(2, aoe + spd * 0.35 + 2);
+  if (best > thresh && (src === 'corpse' || src === 'exact')) {return true;}
+  // The Infinity branch needs a shotId to mean anything: shell-less
+  // weapons (melee/lance/LG/repair beam) mint no corpse the scan could
+  // ever find, so a noshell reading there is the correct state of the
+  // world, not a replication gap.
+  return best === Infinity && hitShotId !== undefined && shooterD > 5;
+}
+
 function maybeWarnVictimHit(deps: NetCtx['deps'], shooterId: string, pos: THREE.Vector3, scan: ShellScan, localId?: string, hitShotId?: string): void {
-  let { best, bestWt, src } = scan;
-  if (best === Infinity) {src = attributeShellSrc(shooterId, localId, pos);}
+  const { best, bestWt } = scan;
   // Decompose big readings: corpse-sourced = shell genuinely died far
   // from me (WYSIWYG break); live-sourced = no corpse in window, we
   // measured a random in-flight shell (instrument artifact, not feel).
   // Melee classifier: a hit from a shooter inside arm's reach with no
   // shell anywhere is melee, not a replication gap - melee never spawns
   // a projectile, so src=none is correct-by-design there.
+  const src = best === Infinity ? attributeShellSrc(shooterId, localId, pos) : scan.src;
   const rp = deps.world.remotePlayers.get(shooterId);
   const shooterD = rp ? rp.pos.distanceTo(pos) : -1;
   const me = deps.lazyPlayer();
   const spd = me.vel ? Math.hypot(me.vel.x, me.vel.z) : 0;
-  // A splash hit at the blast envelope edge reads d = aoeRadius by design -
-  // the shell died at blast center, the victim stands at the rim. Only a
-  // corpse reading beyond radius + rewind budget + margin is a true break.
-  const aoe = bestWt === undefined ? 0 : (getWeaponStats(bestWt)?.aoeRadius ?? 0);
-  // Multi-stage carriers (MRV airburst bomblets, RemoteRailgun mid-flight
-  // rail discharge) detonate their damage stage AWAY from the carrier
-  // corpse - corpse distance is meaningless for them, correct-by-design.
-  // wt29 MRVBomblet too: sub-munition fans share the parent's shotId, so
-  // exact-match can attribute the carrier's airburst corpse (meters away)
-  // instead of the bomblet's own contact-pop - unreliable by design.
-  if (bestWt === 24 || bestWt === 28 || bestWt === 29) {return;}
-  const thresh = Math.max(2, aoe + spd * 0.35 + 2);
-  // The Infinity branch needs a shotId to mean anything: shell-less
-  // weapons (melee/lance/LG/repair beam) mint no corpse the scan could
-  // ever find, so a noshell reading there is the correct state of the
-  // world, not a replication gap - the census already drops those as
-  // -3 noise, the warn was the inconsistent half.
-  if (!(best > thresh && (src === 'corpse' || src === 'exact')) && !(best === Infinity && hitShotId !== undefined && shooterD > 5)) {return;}
+  if (!victimhitWarnable(best, src, bestWt, hitShotId, shooterD, spd)) {return;}
   // A knockback edge in the last 400ms flung the body before the scan -
   // blast shoves move corpses 10-30m, so those readings are artifact.
   // Same for a recent respawn: pos is the new spawn, not the hit site

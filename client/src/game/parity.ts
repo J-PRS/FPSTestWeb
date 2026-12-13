@@ -871,9 +871,10 @@ function wiregapLines(): string[] {
 function victimhitLines(): string[] {
   if (victimHitProx.length === 0) {return [];}
   // d=-2 rows are blast-attributed (mine damage has no shell by design),
-  // d=-3 rows carry no shotId (melee/hitscan - no shell exists by design) -
-  // neither noshell gaps nor measurements.
-  const judgeableAll = victimHitProx.filter(v => v.d !== -2 && v.d !== -3);
+  // d=-3 rows carry no shotId (melee/hitscan - no shell exists by design),
+  // d=-4 rows are unattributable weapons (multi-stage carriers, burst
+  // fans whose pellets share one shotId) - none are measurements.
+  const judgeableAll = victimHitProx.filter(v => v.d !== -2 && v.d !== -3 && v.d !== -4);
   const quarantined = judgeableAll.filter(v => v.q === true).length;
   // q rows rode a frame stall: the scan-time victim position sat the
   // stall length past the hit epoch - artifact by construction. They
@@ -946,7 +947,7 @@ registerDiag('parity', () => ({
   // shotId-less rows excluded, same rule as victimhitLines) - noshell is
   // the replication-gap count, >2m the WYSIWYG-break count.
   vh: (() => {
-    const judgeable = victimHitProx.filter(v => v.d !== -2 && v.d !== -3);
+    const judgeable = victimHitProx.filter(v => v.d !== -2 && v.d !== -3 && v.d !== -4);
     const found = judgeable.filter(v => v.d >= 0).map(v => v.d);
     return {
       n: judgeable.length,
