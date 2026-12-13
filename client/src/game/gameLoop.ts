@@ -41,6 +41,7 @@ import type { createScene } from '../world/scene.js';
 import { fogHorizon, syncFxFog } from '../world/directionalFog.js';
 import { updateCubeSky, getInteriorsEpoch, isTerrainSwapPending } from './net/mapAssets.js';
 import { isSessionVeiled, dropSessionVeil, isSessionVeilReady, isSessionSeated } from './net/world.js';
+import { volatileVisualsSeated } from './net/resync.js';
 import { tickUnderwaterGrade } from '../world/waterSurface.js';
 import { refreshColliderGizmoVisibility } from '../world/mapStructures.js';
 import type { createRenderer } from '../core/renderer.js';
@@ -1196,6 +1197,14 @@ function tickVeilDrop(deps: GameLoopDeps, st: LoopState, rawElapsed: number): vo
   if (!isSessionVeiled()) {return;}
   st.veilLiveFrames += 1;
   if (rawElapsed < 0.026) {st.veilStable += 1;} else {st.veilStable = 0;}
+  // Frame stability alone is not enough: after a wake rebase the resync
+  // reply itself queues behind the backlog it is meant to end, so the
+  // seat lands seconds after frames stabilize. Dropping early unveils
+  // the kill/respawn churn mid-drain - the visible fast-forward
+  // death/respawn whiplash - and unfreezes input into a world whose
+  // alive/dead truth is still incoherent. Hold the veil until the seat
+  // lands; the 480-frame cap stays the never-answer failsafe.
+  if (!volatileVisualsSeated() && st.veilLiveFrames < 480) {return;}
   if (st.veilStable < 15 && st.veilLiveFrames < 480) {return;}
   st.veilStable = 0; st.veilLiveFrames = 0; st.veilLive = false;
   dropSessionVeil();

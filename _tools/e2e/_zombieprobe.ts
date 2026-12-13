@@ -4,6 +4,13 @@
 // Verdicts print per class at the end: GROWTH / STEPPED / BOUNDED.
 // Run: bun _tools/e2e/_zombieprobe.ts [minutes]
 import { launchClient, closeClient } from './browser.ts';
+import { appendFileSync } from 'node:fs';
+
+// Per-sample progress lands on disk immediately - stdout is block-buffered
+// when redirected, so a slow/stuck probe used to hold every measurement
+// hostage until exit (and lose it all to a kill).
+const PROGRESS_LOG = `${process.env.TEMP ?? '/tmp'}/zpprogress.log`;
+try { appendFileSync(PROGRESS_LOG, `\n=== run ${new Date().toISOString()} ===\n`); } catch { /* best-effort */ }
 
 const MINUTES = Number(process.argv[2] ?? 4);
 const URL = process.env.ZOMBIE_URL ?? 'http://localhost:5500/quickjoin?server=127.0.0.1:8000&bots=8&autopilot=1&debug=1';
@@ -53,6 +60,10 @@ try {
       })()`);
       const lr = row as { leaks?: { orphans: number; scanned: number; total: number } };
       samples.push({ t: Math.round((Date.now() - (endAt - MINUTES * 60_000)) / 1000), census: row.census as Record<string, number>, vfx: {}, mem: (row.mem ?? {}) as Record<string, unknown>, origin: row.origin as { n: number; sig: string } | undefined, leaks: lr.leaks, shock: (row as { shock?: string }).shock, gpu: (row as { gpu?: { geo: number; tex: number; progs: number } }).gpu });
+      try {
+        const sN = samples[samples.length - 1]!;
+        appendFileSync(PROGRESS_LOG, `t=${sN.t} geo=${sN.gpu?.geo ?? '?'} tex=${sN.gpu?.tex ?? '?'} progs=${sN.gpu?.progs ?? '?'} orphans=${sN.leaks?.orphans ?? '?'}\n`);
+      } catch { /* progress best-effort */ }
     } catch (e) {
       if (!evalErrOnce) { evalErrOnce = true; console.log('eval err:', String(e).slice(0, 200)); }
     }

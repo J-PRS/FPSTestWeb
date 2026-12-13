@@ -17,6 +17,7 @@ import { hitTargetLocal, onTargetDestroyed } from './combat/impact.js';
 import { processProjectileExplosion, slam, updateProjectiles } from './combat/projectiles.js';
 import { WeaponType } from '../../../shared/weapons.js';
 import { classCanFire } from '../../../shared/botClasses.js';
+import { volatileVisualsSeated } from './net/resync.js';
 
 
 export type { CombatDeps, CombatCtx, FireArgs, ExplosionArgs } from './combat/types.js';
@@ -77,6 +78,14 @@ export function createCombat(deps: CombatDeps) {
 
   return {
     onWeaponFire: (def: WeaponDef, e: FireEvent): void => {
+      // Wake-rebase unseat window: the backlog is still draining and the
+      // gameState seat hasn't landed - the client's own alive/dead truth
+      // is provably incoherent in this window (field evidence: isDead
+      // client=false server=true edge, shots rejected 'shooter dead' at
+      // 721ms ping). A pull here either ghosts a shell into a world that
+      // is about to be re-seated or spam-rejects server-side. Refuse -
+      // the window is ~1s and ends at the seat.
+      if (!volatileVisualsSeated()) {return;}
       // Class lock is the server's law, not just a loadout-menu filter -
       // any route that shouldered a gated weapon past the menu (gunlab,
       // stale persisted slot, sidearm) must refuse here too, or every
@@ -101,8 +110,10 @@ export function createCombat(deps: CombatDeps) {
       }
       else {fire.fireWeapon(def, e);}
     },
-    onBelt,
-    onMelee: fire.onMelee,
+    // Belt/melee are attack intents too - same unseat refusal as the
+    // trigger above, or a mid-drain swing/throw spam-rejects identically.
+    onBelt: (...args: Parameters<typeof onBelt>): void => { if (volatileVisualsSeated()) {onBelt(...args);} },
+    onMelee: (...args: Parameters<typeof fire.onMelee>): void => { if (volatileVisualsSeated()) {fire.onMelee(...args);} },
     onLightning: lightning,
     slam: (pos: THREE.Vector3, impactSpeed: number): void => slam(c, pos, impactSpeed),
     updateProjectiles: (dt: number, rawDt?: number): void => updateProjectiles(c, dt, rawDt),

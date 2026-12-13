@@ -51,7 +51,13 @@ export function volatileVisualsSeated(): boolean {
 /** Volatile visuals can't be trusted after a backlog - shells the client
  *  fast-forwarded blind and fx that spawned (and slow-mo decayed at 5%
  *  speed) while the tab was hidden. Kill them; authoritative state
- *  (gameState/rosters/resync reply) re-seeds truth. Local shells stay. */
+ *  (gameState/rosters/resync reply) re-seeds truth. Own shells drop too:
+ *  the keep-local trade was written for seconds-scale hidden stretches,
+ *  but a shell frozen mid-air for minutes is impossible by construction
+ *  (field evidence: mortar/bolt replicas with air=11s arcing across the
+ *  map after a 272s freeze, their aoe claims pre-flight-failing). Live
+ *  ones re-seat as echo replicas off the projRoster that follows the
+ *  resync reply, so nothing actually in flight is lost. */
 export function dropVolatileWorldFx(w: { projectiles: { isRemote: boolean; dispose(): void }[]; explosions: { dispose(): void }[]; implosions: { dead: boolean }[] }): number {
   lastRebaseAt = performance.now();
   let dropped = 0;
@@ -60,7 +66,6 @@ export function dropVolatileWorldFx(w: { projectiles: { isRemote: boolean; dispo
   // reading a frozen list forever (the "0 live" artifact after resync).
   for (let i = w.projectiles.length - 1; i >= 0; i -= 1) {
     const p = w.projectiles[i]!;
-    if (!p.isRemote) {continue;}
     p.dispose();
     w.projectiles.splice(i, 1);
 dropped += 1;
@@ -122,23 +127,6 @@ export function wireResync(ctx: NetCtx): void {
     const hiddenMs = hiddenAt === null ? 0 : performance.now() - hiddenAt;
     hiddenAt = null;
     if (hiddenMs < HIDDEN_RESYNC_MS) {return;}
-    if (deps.world.playbackMode) {return;}
-    import('./world.js').then((w): void => { w.armSessionVeil('RESYNCING'); }).catch((): void => {});
-
-    // Purge even while disconnected - the socket often dies during the
-    // hidden stretch ("CONNECTION LOST" on return) and gating the purge
-    // on isConnected() let the whole backlog survive into reconnect.
-    const dropped = dropVolatileWorldFx(deps.world);
-    if (!networkManager.isConnected()) {
-      deps.logger.warn(`[Resync] hidden ${(hiddenMs / 1000).toFixed(1)}s offline - dropped ${dropped} remote shells`);
-      return;
-    }
-
-    // A correction arriving now must hard-snap to the echoed state - 
-    // replaying the journaled inputs of the whole hidden interval is the
-    // visible "rewinding" storm.
-    networkManager.dropInputJournal();
-    networkManager.sendResync();
-    deps.logger.warn(`[Resync] hidden ${(hiddenMs / 1000).toFixed(1)}s - dropped ${dropped} remote shells, requested world-state replay`);
+    rebase('hidden', hiddenMs);
   });
 }
