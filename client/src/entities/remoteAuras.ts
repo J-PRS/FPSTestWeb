@@ -24,6 +24,10 @@ export class RemoteAuras {
   private shieldBubble: ShieldBubble | null = null;
   private shielded = false;
   private shieldContoured = false;
+  /** Model root the contoured shell was built on - clones ride the
+   *  model's skinned meshes, so a class/tier GLB swap carries them out
+   *  of the scene with the corpse model; a stale root means rebuild. */
+  private shieldRoot: THREE.Object3D | null = null;
   // Keyed so a new aura is a table row rather than a fourth copy of the
   // same field/update/hide/show blocks.
   private statusAuras = new Map<string, {
@@ -33,6 +37,8 @@ export class RemoteAuras {
      *  upgradeContoured - the shield's two-step, generalized. */
     wantContoured: boolean; contoured: boolean;
     radius: number; color: number;
+    /** Same stale-root guard as the shield - see upgradeContoured. */
+    root?: THREE.Object3D | null;
   }>();
 
   constructor(private h: AuraHost) {}
@@ -42,9 +48,10 @@ export class RemoteAuras {
   /** Prefer the body-hugging shell once the model's skinned meshes exist;
    *  the sphere is only a pre-load fallback. */
   private buildShield(): void {
-    const root = this.h.model?.object3D;
+    const root = this.h.model?.object3D ?? null;
     const contoured = root ? makeContouredShield(root) : null;
     this.shieldContoured = Boolean(contoured);
+    this.shieldRoot = contoured ? root : null;
     this.shieldBubble = contoured ?? makeShieldBubble(this.h.scene);
   }
 
@@ -52,21 +59,27 @@ export class RemoteAuras {
    *  sphere fallback - rebuild it contoured once bones exist. Same swap
    *  for any active aura that wants the body-hugging read. */
   upgradeContoured(): void {
-    if (this.shielded && !this.shieldContoured) {
+    const root = this.h.model?.object3D ?? null;
+    // Rebuild on STALE root, not only when never contoured: the swap
+    // leaves shieldContoured true while the shell rides the dead model,
+    // so the old skip leaked the ShaderMaterial undisposed (the setShield
+    // x117 leakWatch conviction) and silently dropped the visual.
+    if (this.shielded && (!this.shieldContoured || this.shieldRoot !== root)) {
       this.shieldBubble?.dispose();
       this.buildShield();
       this.shieldBubble!.mesh.visible = !this.h.cloakHidden;
     }
-    const root = this.h.model?.object3D;
     if (!root) {return;}
     for (const a of this.statusAuras.values()) {
-      if (!a.wantContoured || a.contoured) {continue;}
+      if (!a.wantContoured) {continue;}
+      if (a.contoured && a.root === root) {continue;}
       const c = makeContouredShield(root, a.color);
       if (!c) {continue;}
       const vis = a.bubble.mesh.visible;
       a.bubble.dispose();
       a.bubble = c;
       a.contoured = true;
+      a.root = root;
       c.mesh.visible = vis;
     }
   }
@@ -92,6 +105,7 @@ export class RemoteAuras {
       a = {
         bubble: c ?? makeShieldBubble(this.h.scene, radius, color),
         on: false, wantContoured, contoured: Boolean(c), radius, color,
+        root: c ? root : null,
       };
       this.statusAuras.set(key, a);
     }

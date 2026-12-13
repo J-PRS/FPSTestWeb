@@ -22,6 +22,7 @@ import { DeployMotion } from '../entities/DeployMotion.js';
 import { Hopper } from '../entities/Hopper.js';
 import { Explosion } from '../effects/explosion.js';
 import { LightningBeam } from '../effects/lightningBeam.js';
+import { registerDiag } from '../core/fxDiag.js';
 import { screenShake } from '../effects/screenShake.js';
 import * as sfx from '../core/sfx.js';
 import { inv } from '../../../shared/invariants.js';
@@ -124,7 +125,7 @@ export class RemoteDeployables {
   private byId = new Map<number, Item>();
   /** The remote replica map - roster reconcile drives lifecycle on it. */
   replicas(): Map<number, Item> { return this.remote; }
-  private weldBeams = new Map<string, { beam: LightningBeam; last: number }>();
+  private weldBeams = new Map<string, { beam: LightningBeam; last: number; len: number }>();
   private pings: { ring: THREE.Mesh; t: number }[] = [];
   private readonly _weldFrom = new THREE.Vector3();
 
@@ -134,7 +135,13 @@ export class RemoteDeployables {
     /** Remote sentries aim at whatever the shared foe pool currently holds -
      *  cosmetic only (the server picks the real target). */
     private enemies: () => Foe[],
-  ) {}
+  ) {
+    // Map-keyed registry - the newest instance overwrites, so restarts
+    // don't duplicate. A stuck beam's census row names welder, visibility,
+    // ms since last relay and LENGTH: len>20 with fresh lastMs convicts
+    // corrupt relays; huge lastMs convicts the cull.
+    registerDiag('weldbeams', () => ({ weldBeams: this.weldCensus() || 'none' }));
+  }
 
   /** Access for the repair ray / bot weld / dome-obstacle scans that live
    *  in the local layer - they read remote gear the same as planted. */
@@ -565,11 +572,23 @@ export class RemoteDeployables {
           glow: 0x1F_BB_66, core: 0xDC_FF_E8, chain: 0x7D_FF_B8, hit: 0xAA_FF_CC, sparkTop: 0x66_FF_AA,
         }),
         last: 0,
+        len: 0,
       };
       this.weldBeams.set(srcId, w);
     }
+    // Range invariant: the server validates welds at REPAIR_RANGE (14m),
+    // so a longer beam is corrupt data by construction - stale welder
+    // position, wrong src mapping, replayed relay. Refusing to paint it
+    // is what keeps valley-spanning zombie beams impossible; a legit
+    // weld re-fires correctly on the very next tick anyway.
+    if (rp.position.distanceTo(item.pos) > 20) {
+      w.beam.dispose();
+      this.weldBeams.delete(srcId);
+      return;
+    }
     w.last = performance.now();
     this._weldFrom.copy(rp.position);
+    w.len = this._weldFrom.distanceTo(item.pos);
     w.beam.fire(this._weldFrom, item.pos, this.deps.lazyPlayer().pos, 3);
   }
 
@@ -778,7 +797,7 @@ export class RemoteDeployables {
     const now = performance.now();
     return [...this.weldBeams.entries()].map(([id, w]) => {
       const vis = w.beam.visible ? 'vis' : 'hid';
-      return `${id.slice(-6)} ${vis} lastMs=${Math.round(now - w.last)}`;
+      return `${id.slice(-6)} ${vis} lastMs=${Math.round(now - w.last)} len=${Math.round(w.len)}`;
     }).join(' ');
   }
 

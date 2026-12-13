@@ -166,7 +166,9 @@ export async function launchClient(clientUrl: string, opts: LaunchOpts = {}): Pr
       console.error(`[console.${m.type()}]`, t.slice(0, 1600));
     })();
   });
-  await page.goto(clientUrl, { waitUntil: 'domcontentloaded' });
+  // Loaded-box margin: the 22MB bundle + Defender re-scanning the boot
+  // can push first paint past the 30s puppeteer default on this machine.
+  await page.goto(clientUrl, { waitUntil: 'domcontentloaded', timeout: Number(process.env.E2E_NAV_TIMEOUT ?? 120000) });
   // Headed windows open behind whatever's on screen; an occluded page
   // gets its worker threads + ws lanes throttled to a halt (blob-worker
   // probe: silent >8s). Foreground it or the whole net stack starves.

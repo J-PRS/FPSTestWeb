@@ -35,6 +35,10 @@ export class PlayerStatus {
   // Mend glow - same aura remotes see (RemoteAuras 'mend'), so healing
   // reads on your own body in third person, not just to everyone else.
   mendBubble: ShieldBubble | null = null;
+  /** Model roots the contoured shells were built on - a GLB swap strands
+   *  them (see tickBubble's rebuild). */
+  private shieldRoot: object | null = null;
+  private mendRoot: object | null = null;
 
   constructor(private h: StatusHost) {}
 
@@ -66,6 +70,7 @@ export class PlayerStatus {
     if (on && !this.shieldBubble) {
       const root = h.model?.object3D;
       this.shieldBubble = (root ? makeContouredShield(root) : null) ?? makeShieldBubble(h.scene);
+      this.shieldRoot = this.shieldBubble && root ? root : null;
     }
     // Own bubble only renders in third person - in first person it would
     // swallow the camera; the gun shell + vignette are the FP read instead.
@@ -88,13 +93,37 @@ export class PlayerStatus {
       const root = this.h.model?.object3D;
       this.mendBubble = (root ? makeContouredShield(root, 0x3F_DD_6F) : null)
         ?? makeShieldBubble(this.h.scene, 1.6, 0x3F_DD_6F);
+      this.mendRoot = root ?? null;
     }
     this.syncBubbleVisibility();
     this.h.onMend?.(on);
   }
 
+  /** Contoured clones ride the model's skinned meshes - a class/tier GLB
+   *  swap carries them out of the scene with the corpse while the
+   *  ShaderMaterial leaks undisposed (same disease as the remote-aura
+   *  setShield x117 conviction). Rebuild the frame the root goes stale. */
+  private refreshShell(kind: 'shield' | 'mend'): void {
+    const isMend = kind === 'mend';
+    const bubble = isMend ? this.mendBubble : this.shieldBubble;
+    if (!bubble) {return;}
+    const root = this.h.model?.object3D ?? null;
+    const tracked = isMend ? this.mendRoot : this.shieldRoot;
+    if (!root || !tracked || root === tracked) {return;}
+    const color = isMend ? 0x3F_DD_6F : 0x3F_A8_DD;
+    const vis = bubble.mesh.visible;
+    bubble.dispose();
+    const rebuilt = makeContouredShield(root, color)
+      ?? makeShieldBubble(this.h.scene, isMend ? 1.6 : 2.2, color);
+    rebuilt.mesh.visible = vis;
+    if (isMend) {this.mendBubble = rebuilt; this.mendRoot = root;}
+    else {this.shieldBubble = rebuilt; this.shieldRoot = root;}
+  }
+
   /** Bubble follows the body and keeps fading while up. */
   tickBubble(dt: number): void {
+    this.refreshShell('shield');
+    this.refreshShell('mend');
     if (this.shieldBubble) {
       this.shieldBubble.update(dt);
       if (this.shielded) {this.shieldBubble.mesh.position.set(this.h.pos.x, this.h.pos.y - 0.6, this.h.pos.z);}
