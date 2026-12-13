@@ -6,7 +6,8 @@ import { blastBurst, type BlastSpec } from './vfx.js';
 import type { ExplosionSparks } from './explosionSparks.js';
 import { BlastVariants, type BurstLayer, type VariantHost } from './blastVariants.js';
 import { waterSplashAt } from './waterSplash.js';
-import { markProbe } from '../core/fxDiag.js';
+import { markProbe,registerDiag } from '../core/fxDiag.js';
+
 import { getGlowTexture } from './glowTexture.js';
 
 const layerOpacity = (kind: string): number => {
@@ -65,8 +66,14 @@ const shockPool: Shockwave[] = []; // module pool - shared across blasts
 // Grow-only freelists held peak burst memory forever - pool a small warm
 // floor and dispose the rest (each entry owns a MeshBasicMaterial).
 const SHOCK_POOL_KEEP = 16;
+// Lifecycle counters - the leak conviction needs the reuse-chain shape:
+// created vs reused vs released vs dropped. created >> released means
+// death paths bypass release; released ~= created but created keeps
+// climbing means the pool fails to reuse.
+export const shockLife = { created: 0, reused: 0, released: 0, dropped: 0 };
 function releaseShock(sw: Shockwave): void {
-  if (shockPool.length >= SHOCK_POOL_KEEP) {sw.mat.dispose(); sw.coreMat.dispose();}
+  shockLife.released += 1;
+  if (shockPool.length >= SHOCK_POOL_KEEP) {shockLife.dropped += 1; sw.mat.dispose(); sw.coreMat.dispose();}
   else {shockPool.push(sw);}
 }
 
@@ -301,10 +308,12 @@ else if (l.kind === 'solid') {sMul = 2;}
   allocShock(pos: THREE.Vector3, color: number | THREE.Color, life: number, maxRadius: number, opacity: number, instant = false): void {
     let sw = shockPool.pop();
     if (sw) {
+      shockLife.reused += 1;
       sw.mesh.geometry = GEO_SHOCK;
       this.scene.add(sw.mesh);
       this.scene.add(sw.core);
     } else {
+      shockLife.created += 1;
       const mat = new THREE.ShaderMaterial({
         vertexShader: SHOCK_VERT, fragmentShader: SHOCK_FRAG,
         uniforms: { color: { value: new THREE.Color() }, opacity: { value: 0 } },
@@ -496,3 +505,10 @@ alive += 1;
     this.rings = [];
   }
 }
+
+// Self-registering census: the reuse-chain verdict rides every dump.
+registerDiag('shocklife', () => ({ shockLife: `created=${shockLife.created} reused=${shockLife.reused} released=${shockLife.released} dropped=${shockLife.dropped}` }));
+// Probe channel: the e2e soaks can't reach the dump registry - window is
+// what they read. Pool size included: orphans minus pool = true leak.
+(globalThis as { __shockLife?: unknown }).__shockLife = (): string =>
+  `created=${shockLife.created} reused=${shockLife.reused} released=${shockLife.released} dropped=${shockLife.dropped} pool=${shockPool.length}`;

@@ -41,10 +41,13 @@ try {
             top: (lk.topSites || []).slice(0, 6).map((t) => ({ site: String(t.site).slice(0, 140), orphans: t.orphans, kind: String(t.kind) })),
           }; }
         } catch { /* leak census best-effort */ }
+        try {
+          if (window.__shockLife) { out.shock = window.__shockLife(); }
+        } catch { /* shock counters best-effort */ }
         return out;
       })()`);
       const lr = row as { leaks?: { orphans: number; scanned: number; total: number } };
-      samples.push({ t: Math.round((Date.now() - (endAt - MINUTES * 60_000)) / 1000), census: row.census as Record<string, number>, vfx: {}, mem: (row.mem ?? {}) as Record<string, unknown>, origin: row.origin as { n: number; sig: string } | undefined, leaks: lr.leaks });
+      samples.push({ t: Math.round((Date.now() - (endAt - MINUTES * 60_000)) / 1000), census: row.census as Record<string, number>, vfx: {}, mem: (row.mem ?? {}) as Record<string, unknown>, origin: row.origin as { n: number; sig: string } | undefined, leaks: lr.leaks, shock: (row as { shock?: string }).shock });
     } catch (e) {
       if (!evalErrOnce) { evalErrOnce = true; console.log('eval err:', String(e).slice(0, 200)); }
     }
@@ -78,4 +81,4 @@ if (leakSeries.length > 1) {
   console.log(`leakWatch orphans: ${leakSeries.join(',')} -> growth ${growth} (${growth > 0 ? 'LEAK SUSPECT' : 'FLAT'})`);
 }
 const lastLeaks = samples[samples.length - 1]?.leaks ?? null;
-console.log(JSON.stringify({ minutes: MINUTES, samples: samples.length, verdicts, exemplars, originSeries, lastOrigin, lastLeaks }, null, 1));
+console.log(JSON.stringify({ minutes: MINUTES, samples: samples.length, verdicts, exemplars, originSeries, lastOrigin, lastLeaks, shockSeries: samples.map((s3) => (s3 as { shock?: string }).shock ?? null) }, null, 1));
