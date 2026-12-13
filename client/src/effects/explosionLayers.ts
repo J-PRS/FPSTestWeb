@@ -427,8 +427,12 @@ else if (l.kind === 'solid') {sMul = 2;}
 
   private updateShockwaves(dt: number): number {
     let alive = 0;
-    for (const sw of this.shockwaves) {
-      if (sw.dead) {continue;}
+    for (let i = this.shockwaves.length - 1; i >= 0; i -= 1) {
+      const sw = this.shockwaves[i]!;
+      // Dead entries are impossible by ownership discipline (release
+      // splices out) - sweep defensively so a violation can't double-
+      // release instead of surfacing.
+      if (sw.dead) {this.shockwaves.splice(i, 1); continue;}
       // Wall-clock truth, no cap: the old 50ms clamp was a cosmetic guard
       // against hitches, but under fxdecay rotation starvation it made
       // domes age in slow motion - effectively immortal exactly when
@@ -440,6 +444,13 @@ else if (l.kind === 'solid') {sMul = 2;}
         this.scene.remove(sw.mesh);
         this.scene.remove(sw.core);
         sw.dead = true;
+        // Ownership leaves the owner list BEFORE the pool release: reuse
+        // resets dead=false, so a stale list reference would let this
+        // instance's dispose() steal the live dome mid-reuse and re-pool
+        // it - pool entries then duplicate, fresh creation churns, and
+        // materials fall out of both scene and pool undisposed (the
+        // leakWatch allocShock x147 conviction). One object, one owner.
+        this.shockwaves.splice(i, 1);
         releaseShock(sw);
         continue;
       }

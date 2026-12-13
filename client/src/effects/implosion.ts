@@ -338,12 +338,18 @@ export class Implosion {
 
   private updateShockwaves(dt: number): number {
     let alive = 0;
-    for (const sw of this.shockwaves) {
-      if (sw.dead) {continue;}
+    for (let i = this.shockwaves.length - 1; i >= 0; i -= 1) {
+      const sw = this.shockwaves[i]!;
+      // Ownership discipline: released pool objects leave the owner list
+      // before release - reuse resets dead, and a stale reference would
+      // let this instance re-release another owner's live part (see
+      // explosionLayers for the full leak cascade).
+      if (sw.dead) {this.shockwaves.splice(i, 1); continue;}
       sw.elapsed += dt;
       if (sw.elapsed >= sw.life) {
         this.scene.remove(sw.mesh);
         sw.dead = true;
+        this.shockwaves.splice(i, 1);
         releaseShock(sw);
         continue;
       }
@@ -359,12 +365,14 @@ alive += 1;
 
   private updateArcs(dt: number): number {
     let alive = 0;
-    for (const arc of this.arcs) {
-      if (arc.dead) {continue;}
+    for (let i = this.arcs.length - 1; i >= 0; i -= 1) {
+      const arc = this.arcs[i]!;
+      if (arc.dead) {this.arcs.splice(i, 1); continue;}
       arc.elapsed += dt;
       if (arc.elapsed >= arc.life) {
         this.scene.remove(arc.line);
         arc.dead = true;
+        this.arcs.splice(i, 1);
         releaseArc(arc);
         continue;
       }
