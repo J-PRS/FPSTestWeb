@@ -243,9 +243,9 @@ export class RemoteDeployables {
    *  pod's landing spot. */
   private fallbackItem(id: number, kind: DeployKind, owner: string, at: THREE.Vector3, vit: SpawnVitals): Item {
     const group = new THREE.Group();
-    const m = new THREE.Mesh(
-      new THREE.SphereGeometry(kind === 'mine' ? 0.3 : 0.5, 8, 6),
-      new THREE.MeshLambertMaterial({ color: kind === 'mine' ? 0x8A_5A_2A : 0x4A_55_60 }));
+    const geo = new THREE.SphereGeometry(kind === 'mine' ? 0.3 : 0.5, 8, 6);
+    const mat = new THREE.MeshLambertMaterial({ color: kind === 'mine' ? 0x8A_5A_2A : 0x4A_55_60 });
+    const m = new THREE.Mesh(geo, mat);
     m.castShadow = true;
     group.add(m);
     group.position.copy(at); // wire pos is the server's rest solve - never re-seat to local terrain
@@ -256,9 +256,16 @@ export class RemoteDeployables {
           if (op) {group.position.set(op.x, op.y + 2.5, op.z);}
         }
       : (): void => { return; };
+    const dispose = (): void => {
+      // Both are fresh per spawn - scene-remove without disposal was the
+      // fallbackItem leakWatch conviction (mines/drones churn constantly).
+      this.deps.scene.remove(group);
+      geo.dispose();
+      mat.dispose();
+    };
     return {
       kind, candId: `rdep:${id}`, pos: group.position, dead: false,
-      hurt: (): void => { return; }, update, dispose: (): THREE.Scene<THREE.Object3DEventMap> => this.deps.scene.remove(group),
+      hurt: (): void => { return; }, update, dispose,
       v: { health: vit.hp ?? DEPLOY_V_CAP[kind], armor: vit.armor ?? 0, maxHealth: DEPLOY_V_CAP[kind] },
       owner,
     };
