@@ -252,6 +252,26 @@ lastFoldCount += 1;
       CONDENSED_PREFIXES.some((p): boolean => l.startsWith(p)));
   }
 
+  /** Row-section census for the top of the dump - the entity sections
+   *  count themselves in their headers, but the repeating-row sections
+   *  (trails/ribs/hitvis/proj detail/asw/battle) don't, so a reader can't
+   *  tell whether 3 rows or 300 follow without scanning. Counts are
+   *  derived from the assembled lines themselves, so every present and
+   *  future row format is measured at the same seam. */
+  function sectionCounts(lines: string[]): string {
+    let trails = 0; let ribs = 0; let hitvis = 0; let projRows = 0; let asw = 0; let battle = 0; let total = 0;
+    for (const l of lines) {
+      total += 1;
+      if (l.startsWith('  trail ')) {trails += 1;}
+      else if (l.startsWith('  rib ')) {ribs += 1;}
+      else if (l.startsWith('  confirm ') || l.startsWith('  stamp ')) {hitvis += 1;}
+      else if (l.startsWith('  proj ')) {projRows += 1;}
+      else if (l.startsWith('  asw ')) {asw += 1;}
+      else if (l.startsWith('  ') && l.includes(' killed ')) {battle += 1;}
+    }
+    return `sections: lines=${total} trails=${trails} ribs=${ribs} hitvisRows=${hitvis} projRows=${projRows} asw=${asw} battle=${battle}`;
+  }
+
   function buildHeader(verbose = true, condensed = false): string[] {
     const lines = [`=== DIAGNOSTICS @ ${tsLocal()} ===`];
     try {
@@ -262,6 +282,7 @@ lastFoldCount += 1;
     } catch (error_) {
       lines.push(`diagnostics threw: ${String(error_)}`);
     }
+    lines.splice(1, 0, sectionCounts(lines));
     lines.push('=== LOGS ===');
     return lines;
   }
@@ -292,7 +313,10 @@ lastFoldCount += 1;
    * Export logs as a downloadable file
    */
   export function exportLogs(): void {
-    const logContent = [...buildHeader(), ...bunchLogs(logBuffer)].join('\n');
+    const logRows = bunchLogs(logBuffer);
+    const head = buildHeader();
+    head[head.length - 1] = `=== LOGS (${logRows.length} rows) ===`;
+    const logContent = [...head, ...logRows].join('\n');
     const blob = new Blob([logContent], { type: 'text/plain' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
@@ -316,7 +340,10 @@ lastFoldCount += 1;
    * Keydown counts as a user gesture so navigator.clipboard is allowed.
    */
   export async function copyLogs(count = 300, verbose = false, condensed = false): Promise<number> {
-    const lines = [...buildHeader(verbose, condensed), ...bunchLogs(logBuffer.slice(-count))].join('\n');
+    const logRows = bunchLogs(logBuffer.slice(-count));
+    const head = buildHeader(verbose, condensed);
+    head[head.length - 1] = `=== LOGS (${logRows.length} rows) ===`;
+    const lines = [...head, ...logRows].join('\n');
     try {
       await navigator.clipboard.writeText(lines);
       return logBuffer.slice(-count).length;
