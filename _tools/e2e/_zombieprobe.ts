@@ -56,20 +56,30 @@ try {
   await closeClient(client);
 }
 
-// Trajectory verdicts per class: compare first-third mean vs last-third mean.
+// Trajectory verdicts per class. The zombie signature is a ratcheting
+// FLOOR, not a rising mean: bounded churn always returns to baseline
+// between fights, so its minimum in the last third sits at the early
+// level; accumulation never comes back down. Mean-of-thirds cried wolf
+// on intensity-scaled classes (shockDome/Sprite "GROWTH" was fights
+// heating up late in the match, not leakage).
 const keys = new Set<string>();
 for (const s of samples) {for (const k of Object.keys(s.census)) {keys.add(k);}}
-const verdicts: { cls: string; first: number; last: number; peak: number; verdict: string; series: string }[] = [];
+const verdicts: { cls: string; first: number; last: number; peak: number; floorRise: number; verdict: string; series: string }[] = [];
 for (const k of keys) {
-  const series = samples.map((s) => (s.census as Record<string, number>)[k] ?? 0);
+  // Drop the 30s join ramp: aggregate classes (Mesh) warm up from zero and
+  // their first-third floor is meaningless until the world is populated.
+  const series = samples.map((s) => (s.census as Record<string, number>)[k] ?? 0).slice(3);
   const third = Math.max(1, Math.floor(series.length / 3));
-  const f = series.slice(0, third).reduce((a, b) => a + b, 0) / third;
-  const l = series.slice(-third).reduce((a, b) => a + b, 0) / third;
+  const firstT = series.slice(0, third);
+  const lastT = series.slice(-third);
+  const f = firstT.reduce((a, b) => a + b, 0) / third;
+  const l = lastT.reduce((a, b) => a + b, 0) / third;
   const peak = Math.max(...series);
+  const floorRise = Math.min(...lastT) - Math.min(...firstT);
   let verdict = 'BOUNDED';
-  if (l > f * 2 + 2) {verdict = 'GROWTH';}
-  else if (l > f + 3) {verdict = 'STEPPED';}
-  verdicts.push({ cls: k, first: +f.toFixed(1), last: +l.toFixed(1), peak, verdict, series: series.join(',') });
+  if (floorRise >= Math.max(4, peak * 0.3) && l > f + 2) {verdict = 'GROWTH';}
+  else if (floorRise >= 3 && l > f + 2) {verdict = 'STEPPED';}
+  verdicts.push({ cls: k, first: +f.toFixed(1), last: +l.toFixed(1), peak, floorRise, verdict, series: series.join(',') });
 }
 verdicts.sort((a, b) => (a.verdict === b.verdict ? b.peak - a.peak : a.verdict < b.verdict ? -1 : 1));
 const exemplars = (samples[samples.length - 1]?.mem as { exemplars?: unknown } | undefined)?.exemplars ?? null;
@@ -78,8 +88,20 @@ const lastOrigin = samples[samples.length - 1]?.origin ?? null;
 const leakSeries = samples.map((sm) => sm.leaks?.orphans ?? -1).filter((n) => n >= 0);
 if (leakSeries.length > 1) {
   const growth = leakSeries[leakSeries.length - 1]! - leakSeries[0]!;
-  console.log(`leakWatch orphans: ${leakSeries.join(',')} -> growth ${growth} (${growth > 0 ? 'LEAK SUSPECT' : 'FLAT'})`);
+  // Same floor logic as the class verdicts, warm-up excluded: compare the
+  // middle-third floor against the last-third floor. A ratcheting floor is
+  // the drip signature; oscillation noise floors flat.
+  const third = Math.max(1, Math.floor(leakSeries.length / 3));
+  const midFloor = Math.min(...leakSeries.slice(third, third * 2));
+  const lateFloor = Math.min(...leakSeries.slice(-third));
+  const floorRise = lateFloor - midFloor;
+  const verdict = floorRise >= 8 ? 'LEAK SUSPECT' : 'FLAT';
+  console.log(`leakWatch orphans: ${leakSeries.join(',')} -> growth ${growth}, floorRise ${floorRise} (${verdict})`);
 }
 const lastLeaks = samples[samples.length - 1]?.leaks ?? null;
 const firstLeaks = samples.find((sm) => sm.leaks)?.leaks ?? null;
-console.log(JSON.stringify({ minutes: MINUTES, samples: samples.length, verdicts, exemplars, originSeries, lastOrigin, lastLeaks, firstLeaks, shockSeries: samples.map((s3) => (s3 as { shock?: string }).shock ?? null) }, null, 1));
+// Per-sample top-site snapshots - reconstructs the growth shape of each
+// convicted site across the run (first/lastLeaks alone can't separate a
+// ratcheting site from churn noise).
+const siteSeries = samples.map((s4) => ((s4.leaks as { top?: { site: string; orphans: number; kind: string }[] } | undefined)?.top ?? []).map((t) => ({ site: String(t.site).slice(-50), orphans: t.orphans, kind: t.kind })));
+console.log(JSON.stringify({ minutes: MINUTES, samples: samples.length, verdicts, exemplars, originSeries, lastOrigin, lastLeaks, firstLeaks, siteSeries, shockSeries: samples.map((s3) => (s3 as { shock?: string }).shock ?? null) }, null, 1));
