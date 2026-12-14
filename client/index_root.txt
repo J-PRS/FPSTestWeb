@@ -6,6 +6,7 @@ _build.bat
 _run.bat
 _shrinkpack.mjs
 assets
+bunfig.toml
 copymaps.mjs
 dist-manifest.json
 eslint.config.js

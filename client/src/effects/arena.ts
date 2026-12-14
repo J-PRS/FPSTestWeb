@@ -38,8 +38,13 @@ export interface ArenaSystem {
   ttlMs: number;
   /** Live ceiling - oldest entries are force-dead past it (blast overdraw). */
   cap?: number;
+  /** Per-frame wall-ms budget across the system's entries: past it, custom
+   *  ticks receive exhausted=true (debris slice one shard - aging continues,
+   *  physics defers). The mass-kill spike guard the lane migration dropped:
+   *  per-object slice caps alone still allowed N x 1.5ms in one frame. */
+  msCap?: number;
   /** Custom per-entry update (explosion distance rule); default obj.update. */
-  tick?: (obj: TransientFx, dt: number, cam: { x: number; y: number; z: number }) => void;
+  tick?: (obj: TransientFx, dt: number, cam: { x: number; y: number; z: number }, exhausted?: boolean) => void;
 }
 
 interface Meta {
@@ -79,13 +84,19 @@ export function arenaTick(dt: number, cam: { x: number; y: number; z: number }):
       const excess = arr.length - sys.cap;
       for (let i = 0; i < excess; i += 1) { arr[i]!.dead = true; }
     }
+    const pass = { sys, arr, dt, cam, now, sysT0: performance.now() };
     for (let i = arr.length - 1; i >= 0; i -= 1) {
-      tickEntry(sys, arr, i, dt, cam, now);
+      tickEntry(pass, i);
     }
   }
 }
 
-function tickEntry(sys: ArenaSystem, arr: TransientFx[], i: number, dt: number, cam: { x: number; y: number; z: number }, now: number): void {
+interface TickPass {
+  sys: ArenaSystem; arr: TransientFx[]; dt: number;
+  cam: { x: number; y: number; z: number }; now: number; sysT0: number;
+}
+function tickEntry(pass: TickPass, i: number): void {
+  const { sys, arr, dt, cam, now } = pass;
   const obj = arr[i];
   if (!obj) { arr.splice(i, 1); return; }
   let m = meta.get(obj);
@@ -93,7 +104,8 @@ function tickEntry(sys: ArenaSystem, arr: TransientFx[], i: number, dt: number, 
   const expired = now >= m.deadline;
   if (!expired && !obj.dead) {
     try {
-      if (sys.tick) { sys.tick(obj, dt, cam); } else { obj.update(dt); }
+      const exhausted = sys.msCap !== undefined && performance.now() - pass.sysT0 > sys.msCap;
+      if (sys.tick) { sys.tick(obj, dt, cam, exhausted); } else { obj.update(dt); }
     } catch (error) {
       if (!m.threw) {
         m.threw = true;

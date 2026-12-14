@@ -590,13 +590,19 @@ function ensureFxArena(deps: GameLoopDeps): void {
   // Debris keep their distance-tiered shard budget as a registration
   // option; the wall-clock deadline is what makes the 6-8s parked-chunk
   // class impossible rather than merely unlikely.
-  const debrisTick = (obj: TransientFx, dt: number, cam: { x: number; y: number; z: number }): void => {
+  const debrisTick = (obj: TransientFx, dt: number, cam: { x: number; y: number; z: number }, exhausted?: boolean): void => {
     const d = obj as unknown as { ox: number; oy: number; oz: number; update(dt: number, budget?: number): void };
     const dx = d.ox - cam.x, dy = d.oy - cam.y, dz = d.oz - cam.z;
-    d.update(dt, dx * dx + dy * dy + dz * dz < VFX_NEAR_SQ ? 1.5 : 0.15);
+    // exhausted = the system's frame budget already spent on earlier entries:
+    // slice one shard minimum (aging/death continue) instead of another 1.5ms.
+    const near = dx * dx + dy * dy + dz * dz < VFX_NEAR_SQ;
+    let slice = 0.15;
+    if (near) {slice = 1.5;}
+    if (exhausted) {slice = 0;}
+    d.update(dt, slice);
   };
-  registerFxSystem({ name: 'debris', arr: deps.world.debrisList as unknown as TransientFx[], ttlMs: 12_000, tick: debrisTick });
-  registerFxSystem({ name: 'playerDebris', arr: deps.world.playerDebrisList as unknown as TransientFx[], ttlMs: 12_000, tick: debrisTick });
+  registerFxSystem({ name: 'debris', arr: deps.world.debrisList as unknown as TransientFx[], ttlMs: 12_000, tick: debrisTick, msCap: 1.5 });
+  registerFxSystem({ name: 'playerDebris', arr: deps.world.playerDebrisList as unknown as TransientFx[], ttlMs: 12_000, tick: debrisTick, msCap: 1.5 });
   registerFxSystem({ name: 'aoeGizmos', arr: deps.world.aoeGizmos, ttlMs: 10_000 });
 }
 function fxTick(deps: GameLoopDeps, st: LoopState, budget: ReturnType<typeof createFrameBudget>, fxDt: number): void {

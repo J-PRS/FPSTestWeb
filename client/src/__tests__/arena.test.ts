@@ -118,6 +118,19 @@ describe('TransientArena', () => {
     expect(objs[0]!.dead).toBe(true); // oldest died first
   });
 
+  it('msCap marks entries past the frame budget as exhausted', () => {
+    const arr: TransientFx[] = [];
+    const seen: boolean[] = [];
+    registerFxSystem({
+      name: 't-mscap', arr, ttlMs: 5000, msCap: -1, // negative: budget always exhausted
+      tick: (obj, dt, cam, exhausted): void => { seen.push(Boolean(exhausted)); obj.update(dt); },
+    });
+    arr.push(fakeFx(), fakeFx());
+    arenaTick(0.1, CAM);
+    expect(seen).toHaveLength(2);
+    expect(seen.every((e): boolean => e)).toBe(true);
+  });
+
   it('wall-clock sweep hooks survive a throwing neighbor hook', () => {
     let ran = 0;
     onWallClockSweep((): void => { throw new Error('broken sweep'); });
