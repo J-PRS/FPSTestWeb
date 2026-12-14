@@ -223,12 +223,14 @@ const SHOT_LAYERS: Partial<Record<number, [name: string, gain: number, rate?: nu
   // Autocannon @ 2.5/s: Laser Construction Kit burst 59 - a hard
   // zap-crack transient, no cut - at 0.4s cadence the tail rings out
   // and the worst case is two overlapping tails, which reads as room
-  // reverb not stacking;
+  // reverb not stacking. The 3.2k lowpass shaves the harsh zap bite off
+  // the top (the crack's pain band lives up there) while the punch
+  // layer below carries the weight - gentler, still snaps;
   // the body slam staggers 12ms behind the crack the way a real
   // cannon's boom follows its muzzle snap. Pitch/gain variance rides
   // the layer system's standard jitter.
   [WeaponType.Autocannon]: [
-    ['UL_Short_burst_59', 1, 1],
+    ['UL_Short_burst_59', 0.85, 1, 3200],
     ['punch', 0.85, 0.42, 420, 0.16, 0.012],
     ['hg_tick', 0.2, 1.2, 2500, 0.04],
   ],
