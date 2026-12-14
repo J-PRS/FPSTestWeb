@@ -1451,14 +1451,14 @@ if (import.meta.env.PROD && (window.location.hostname === 'localhost' || window.
     // supervisor resurrects it on /dev/shutdown with the fresh tree.
     // Fire-and-forget before the reload so the reseat lands while the
     // client reboots anyway.
+    const restartServerIfStale = (files: string[]): void => {
+      if (files.some((f): boolean => f.startsWith('server_bun/') || f.startsWith('shared/'))) {
+        fetch('/dev/server-restart', { method: 'POST', keepalive: true }).catch((): void => { /* no local server */ });
+      }
+    };
     fetch('/dev/stale')
       .then((r) => r.ok ? r.json() : null)
-      .then((d): void => {
-        const files: string[] = d?.files ?? [];
-        if (files.some((f): boolean => f.startsWith('server_bun/') || f.startsWith('shared/'))) {
-          fetch('http://127.0.0.1:8000/dev/shutdown', { keepalive: true }).catch((): void => { /* no local server */ });
-        }
-      })
+      .then((d): void => { restartServerIfStale(d?.files ?? []); })
       .catch((): void => { /* no stale probe - skip server restart */ });
     fetch('/dev/rebuild', { method: 'POST' })
       .then((r): undefined => {

@@ -237,7 +237,7 @@ export default defineConfig(({ mode }) => ({
         const stamp = buildStamp();
         const files = [];
         let newest = 0;
-        for (const dir of [join(root, 'client/src'), join(root, 'shared')]) {
+        for (const dir of [join(root, 'client/src'), join(root, 'shared'), join(root, 'server_bun/src')]) {
           const walk = (d) => {
             for (const f of readdirSync(d, { withFileTypes: true })) {
               const p = join(d, f.name);
@@ -253,7 +253,12 @@ export default defineConfig(({ mode }) => ({
         return { count: files.length, files, built: stamp, newest };
       };
       let rebuilding = false;
+      const isLoopback = (req) => ['127.0.0.1', '::1', '::ffff:127.0.0.1'].includes(req.socket.remoteAddress);
+      // Process-control endpoints stay loopback-only even when the preview
+      // is exposed through a tunnel/LAN bind: /dev/rebuild spawns npm and
+      // /dev/server-restart kills the game process.
       server.middlewares.use('/dev/rebuild', (req, res) => {
+        if (!isLoopback(req)) {res.statusCode = 403; res.end('loopback only'); return;}
         if (req.method !== 'POST' || rebuilding) {res.statusCode = rebuilding ? 409 : 404; res.end(); return;}
         rebuilding = true;
         // Long response - build is ~1s, client reloads after it lands.
@@ -262,6 +267,18 @@ export default defineConfig(({ mode }) => ({
           res.statusCode = err ? 500 : 200;
           res.end(String(err ?? 'ok'));
         });
+      });
+      // The browser can't know the server admin token (and must never carry
+      // the dev default in the bundle), so the preview proxies the restart
+      // locally. dev-watch's own fallback is devdemo; production tokens come
+      // from the environment of the preview process.
+      server.middlewares.use('/dev/server-restart', (req, res) => {
+        if (!isLoopback(req)) {res.statusCode = 403; res.end('loopback only'); return;}
+        if (req.method !== 'POST') {res.statusCode = 404; res.end(); return;}
+        const key = process.env.FPS_ADMIN_TOKEN ?? 'devdemo';
+        fetch(`http://127.0.0.1:8000/dev/shutdown?key=${encodeURIComponent(key)}`)
+          .then((r) => {res.statusCode = r.ok ? 200 : 502; res.end(String(r.status));})
+          .catch(() => {res.statusCode = 503; res.end('no local server');});
       });
       let cache = { at: 0, body: '{}' };
       server.middlewares.use('/dev/stale', (_req, res) => {
@@ -287,7 +304,7 @@ export default defineConfig(({ mode }) => ({
           for (const res of sse) {res.write(`data: ${cache.body}\n\n`);}
         }, 250);
       };
-      for (const dir of [join(root, 'client/src'), join(root, 'shared')]) {
+      for (const dir of [join(root, 'client/src'), join(root, 'shared'), join(root, 'server_bun/src')]) {
         try { watch(dir, { recursive: true }, poke); } catch { /* dir missing */ }
       }
     },
