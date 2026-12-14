@@ -103,3 +103,16 @@ Discrimination table for the next wedged session:
   natural playback end, or an involuntary playDemoData trigger)
 - frames+N demoPaused=false: logically impossible with fxTicks+0 -
   would convict the probe wiring itself
+
+## INQUEST CLOSED - root cause and regression gate
+
+Root cause (commit 101dc754): the spacebar - the jump key - toggled demo
+playback whenever a clip was merely loaded (isLoadedForPlayback stays
+true after any clip ends). Jumping mid-match silently re-entered
+playback of a stale clip; input froze, mode parked at terminal 'paused',
+and the fx gate wedged with every transient frozen mid-life. Fixed by
+gating space on the ACTIVE playback mode only.
+
+Regression gate: _tools/devin_scratch/wedge-space-probe.cjs - headless
+reproduction of the full chain, mutation-verified (fails on the reverted
+one-liner with 'input froze on space in live play', passes fixed).
