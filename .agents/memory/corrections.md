@@ -115,3 +115,16 @@ mean(lagSumMs/lagN)=128ms on a 20ms-transit link is NOT proof of over-aging: on 
 - 2026-12-14 worktrees lack gitignored runtime files (maps/*.bin terrain like airarena.bin, .openchamber/, assets/) -> mapsValid terrain tests and check.sh rootcheck fail in the worktree but pass in primary. Rule: treat rootcheck/terrain-file failures in a worktree as environment artifacts, verify against the primary checkout before chasing them.
 
 - 2026-12-14 editing server_bun//shared/ in the PRIMARY checkout while the user plays on the dev stack restarts their server mid-match (dev-watch debounce respawn). Use a worktree for server-side edits during live play, or warn first.
+python str.replace() is silent on no-match - after lint-autofix normalized 1.0 to 1, my replace pattern matched nothing and a config edit silently never landed (caught only by re-grep). Always assert the anchor exists or re-grep after editing.
+
+## 2026-12-14 - client tests: vitest is canonical, bun test is a broken mirror
+The client suite runs under `vitest run` (package.json test/check gates).
+`bun test` partially implements the vitest API surface but lacks
+vi.stubGlobal/vi.unstubAllGlobals and others - entire test FILES fail
+under it that are green under vitest (70 false failures observed).
+Worse: bun test ignores vitest.config.ts setupFiles, so the DOM stubs in
+src/__tests__/setup.ts never install. NEVER judge suite health by bun
+test output; use vitest. bun test is acceptable only for files known to
+avoid the missing APIs, and even then vitest is the arbiter.
+Server is the opposite: server_bun runs `bun test` (package.json). Runner
+is per-package - client=vitest, server=bun.
