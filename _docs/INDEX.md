@@ -158,6 +158,7 @@ The project produces a lot of documentation. This file is the map.
 | `_docs/reports/2026-12-14_shooter-third-wave-content.md` | **Third-wave shooter future-content menu** - movement-community/sport/MOBA-hybrid/objective-rotation/heist/systemic/military/asymmetric/territory/mech/survival/looter/social scan; validated routes, warzone rotation, visible bot command, sport ball, breach gates, heist branching, anti-imports + merged sequencing |
 | `_docs/reports/2026-12-14_shooter-fourth-wave-content.md` | **Fourth-wave shooter future-content menu** - co-op PvE/asymmetric/tactical squad/systemic sandbox/large-scale/modern live-service scan; insertion choice, reinforcement budgets, fortress economy, command lens, dynamic war director, extraction lite, anti-imports + merged sequencing |
 | `_docs/reports/2026-12-14_shooter-fifth-wave-content.md` | **Fifth-wave shooter future-content menu** - PvPvE race/base-war/Battlefield/co-op-scaling/creator/VR/stylish-shooter scan; banked pressure, base-war economy, frontline operations, fortification sockets, community theater, micro arenas, anti-imports + merged sequencing |
+| `_docs/reports/2026-12-14_shooter-sixth-wave-content.md` | **Sixth-wave shooter future-content menu** - browser/mobile/Roblox, movement-shooter failures, compact time-attack, classic objectives, tactical AI squads, vehicle-power, sport-object, and extraction-oddity scan; control coaching, session bests, mastery trials, command lens, power routing, anti-imports + merged sequencing |
 
 ## Agent memory (append-only, one line each)
 
