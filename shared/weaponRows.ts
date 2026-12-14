@@ -140,7 +140,7 @@ export const WEAPONS: Record<number, WeaponStats> = {
     bloomDecay: 0.8,
     bloomMax: 0.03,
     tier: 'heavy',
-    directDamage: 38, // 95 dps at 2.5/s - a hair over the chaingun's ~89, paid for in alpha weight per shell
+    directDamage: 35, // 87.5 dps at 2.5/s - level with the chaingun's ~89; the pay is per-shell alpha weight and the tighter bloom ceiling, not raw hose power
 
     aoeDamage: 0,
     aoeRadius: 0,
