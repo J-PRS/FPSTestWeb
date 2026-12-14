@@ -76,17 +76,6 @@ import { MODES , type ModeId, TEAM_COLORS } from '../../shared/teams.js';
 import { noteObjectBirth } from './core/compileHook.js';
 import { firstTerrain, probeBootMap, bootPrimeTerrain, bootPrimedPreset, bootApplySavedMap, armSessionVeil, type MapSnapshot } from './game/net/world.js';
 
-// Birth-stamp every scene addition: mid-game compile storms (the 20+min
-// +9prog/500ms class) can't be convicted without knowing WHAT object
-// first-rendered. One ring entry per add - negligible cost, the spike
-// telemetry aggregates the last 1.5s when a compile batch lands.
-{
-  const origAdd = THREE.Object3D.prototype.add;
-  THREE.Object3D.prototype.add = function (this: THREE.Object3D, ...objs: THREE.Object3D[]): THREE.Object3D {
-    for (const o of objs) {noteObjectBirth(o);}
-    return origAdd.apply(this, objs as []) as THREE.Object3D;
-  };
-}
 import { resolveMapSpec, parseMapSpecJson, type MapSpec } from '../../shared/mapSpec.js';
 import { seatKits } from '../../shared/structKits.js';
 import { setTeamGridDown } from './game/structureSpecs.js';
@@ -115,6 +104,20 @@ import { SWARM_SPECS } from './game/species/registry.js';
 import { initSwarms } from './entities/swarms.js';
 import type { Bolt } from './entities/Turretter.js';
 import type { DeployKind } from '../../shared/deployables.js';
+
+// Birth-stamp every scene addition: mid-game compile storms (the 20+min
+// +9prog/500ms class) can't be convicted without knowing WHAT object
+// first-rendered. One ring entry per add - negligible cost, the spike
+// telemetry aggregates the last 1.5s when a compile batch lands. Static
+// imports are hoisted either way; this only has to precede scene creation
+// in this module body, so it belongs after the import block.
+{
+  const origAdd = THREE.Object3D.prototype.add;
+  THREE.Object3D.prototype.add = function (this: THREE.Object3D, ...objs: THREE.Object3D[]): THREE.Object3D {
+    for (const o of objs) {noteObjectBirth(o);}
+    return origAdd.apply(this, objs as []) as THREE.Object3D;
+  };
+}
 
 // Tab disambiguation: a local stack (dev vite, vite preview, LAN build)
 // carries its port in the title so a row of Anabatic tabs is tellable
