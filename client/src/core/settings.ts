@@ -187,9 +187,32 @@ const store = {
   },
 };
 
+// Raw-value read cache: storage getItem is a SYNCHRONOUS cross-process
+// read and hot loops (trails, ribbons, shell visuals) calling get() per
+// frame showed up in the CPU profile as `backing` at 0.3%+ of all main
+// thread samples. Every schema-key write in the tree flows through set()
+// (verified: direct storage writes are all non-schema keys), so a
+// write-through cache plus the cross-tab storage event is exact.
+const rawCache = new Map<string, string | null>();
+function cachedRaw(k: string): string | null {
+  if (!rawCache.has(k)) {rawCache.set(k, store.get(k));}
+  return rawCache.get(k) ?? null;
+}
+if (typeof window !== 'undefined') {
+  window.addEventListener('storage', (e): void => {
+    if (e.key === null) {rawCache.clear();} else {rawCache.delete(e.key);}
+  });
+}
+
+// Tests pin direct-write visibility (store.setItem bypassing set()); the
+// cache cannot observe same-tab raw writes, so tests flush it explicitly.
+export function resetSettingsCacheForTests(): void {
+  rawCache.clear();
+}
+
 export const settings = {
   get<K extends keyof Schema>(key: K): Schema[K] {
-    const raw = store.get(key);
+    const raw = cachedRaw(key);
     const def = DEFAULTS[key];
     if (LEGACY_TRUE_AS_ONE.has(key) && raw === 'true') {return 1 as Schema[K];}
     // `as Schema[K]` - parse.* returns the right runtime type per declared type
@@ -198,6 +221,7 @@ export const settings = {
   },
   set<K extends keyof Schema>(key: K, value: Schema[K]): void {
     store.set(key, String(value));
+    rawCache.set(key, String(value));
     // Live-toggle consumers (debug overlays) subscribe to this - the event
     // fires same-tab only, which is the only place a toggle can happen.
     window.dispatchEvent(new CustomEvent('fps:set', { detail: { key, value } }));
@@ -209,5 +233,6 @@ export const settings = {
   },
   remove(key: keyof Schema): void {
     store.remove(key);
+    rawCache.delete(key);
   },
 };

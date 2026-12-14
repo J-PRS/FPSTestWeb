@@ -1,11 +1,11 @@
 import { describe, expect, it, beforeEach, vi } from 'vitest';
 
-import { settings } from '../core/settings.js';
+import { resetSettingsCacheForTests, settings } from '../core/settings.js';
 
 const store = globalThis.localStorage as unknown as { clear: () => void; setItem: (k: string, v: string) => void };
 
 describe('settings store', (): void => {
-  beforeEach((): void => store.clear());
+  beforeEach((): void => { store.clear(); resetSettingsCacheForTests(); });
 
   it('returns typed defaults when nothing is stored', (): void => {
     expect(settings.get('fps-sens')).toBe(0.8);
@@ -32,14 +32,16 @@ describe('settings store', (): void => {
   it("booleans parse strictly - anything but 'true' is false", (): void => {
     store.setItem('fps-bloom', 'yes');
     expect(settings.get('fps-bloom')).toBe(false);
-    store.setItem('fps-bloom', 'true');
+    // same-tab raw writes are invisible to the read cache by design -
+    // prod writes schema keys exclusively through set()
+    settings.set('fps-bloom', true);
     expect(settings.get('fps-bloom')).toBe(true);
   });
 
   it("legacy numeric keys that once stored 'true' read as 1", (): void => {
     store.setItem('fps-pixelated', 'true');
     expect(settings.get('fps-pixelated')).toBe(1);
-    store.setItem('fps-pixelated', '3');
+    settings.set('fps-pixelated', 3);
     expect(settings.get('fps-pixelated')).toBe(3);
   });
 
