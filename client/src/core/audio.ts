@@ -119,6 +119,7 @@ export class AudioEngine {
       'UL_Short_burst_118.ogg',
       // Autocannon crack - same kit, same provenance comment applies.
       'UL_Short_burst_59.ogg',
+      'UL_Short_burst_49.ogg',
     ];
     return Promise.all(names.map((n): Promise<Map<string, AudioBuffer> | undefined> => fetch(`/sfx/${n.includes('.') ? n : `${n}.ogg`}`)
       .then((res): Promise<ArrayBuffer> | undefined => res.ok ? res.arrayBuffer() : undefined)

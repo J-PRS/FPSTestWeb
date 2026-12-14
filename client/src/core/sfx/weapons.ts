@@ -231,6 +231,9 @@ const SHOT_LAYERS: Partial<Record<number, [name: string, gain: number, rate?: nu
   // the layer system's standard jitter.
   [WeaponType.Autocannon]: [
     ['UL_Short_burst_59', 0.85, 1, 3200],
+    // second burst layered underneath at partial gain - thickens the
+    // body of the crack without doubling the harsh top (same lowpass).
+    ['UL_Short_burst_49', 0.55, 1, 3200],
     ['punch', 0.85, 0.42, 420, 0.16, 0.012],
     ['hg_tick', 0.2, 1.2, 2500, 0.04],
   ],
