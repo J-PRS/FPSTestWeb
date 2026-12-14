@@ -201,7 +201,10 @@ function ownDeath(ctx: NetCtx, shooterId: string, targetId: string, roster: Map<
 // rode real airtime earns the booth's 'precision kill'.
 function noteOwnStreak(ctx: NetCtx, targetId: string, roster: Map<string, { name?: string }>, air?: number, direct?: boolean): void {
   const { deps } = ctx;
+  // The streak COUNTER is bookkeeping - drain replays still count (they
+  // really happened server-side). Only the fanfare is cosmetic noise.
   const streakName = STREAK_NAMES.find(([n]): boolean => (deps.world.killStreak += 1) === n)?.[1];
+  if (!volatileVisualsSeated()) {return;}
   const name = displayName(targetId, roster);
   deps.fragMessages.showKill(streakName ? `FRAGGED ${name}!\n${streakName}` : `FRAGGED ${name}!`);
   sfx.killConfirm();
@@ -217,9 +220,17 @@ export function onPlayerKill(ctx: NetCtx, shooterId: string, targetId: string, k
   noteKillEdge(ctx, shooterId, targetId, weapon);
   const localId = nm().getLocalPlayerId();
   const roster = nm().getPlayers();
-  deps.lazyHud().feedKill(shooterId, targetId, shooterId === localId, targetId === localId,
-    { shooter: roster.get(shooterId)?.team, target: roster.get(targetId)?.team, weapon, air,
-      sName: displayName(shooterId, roster), tName: displayName(targetId, roster) });
+  // Drain-window cosmetics: feed rows, streak fanfares and the lifesteal
+  // burst are minutes-stale noise when they replay through the wake
+  // backlog - the seat supersedes every kill they describe. Truth
+  // (kill/death bookkeeping, corpse state, your own death overlay) still
+  // applies; only the cosmetic layer is suppressed.
+  const seated = volatileVisualsSeated();
+  if (seated) {
+    deps.lazyHud().feedKill(shooterId, targetId, shooterId === localId, targetId === localId,
+      { shooter: roster.get(shooterId)?.team, target: roster.get(targetId)?.team, weapon, air,
+        sName: displayName(shooterId, roster), tName: displayName(targetId, roster) });
+  }
   if (targetId === localId) {ownDeath(ctx, shooterId, targetId, roster, at); return;}
 
   // Streak counts run-kills since your last death (reset above) and
@@ -265,7 +276,7 @@ function applyKillWorld(ctx: NetCtx, shooterId: string, targetId: string, localI
   // Lifesteal edge - server flags `steal` only when the heal actually
   // paid; the red implode lands on the KILLER (own face in first person,
   // chest on a remote body).
-  if (steal) {
+  if (steal && volatileVisualsSeated()) {
     const pos = shooterId === localId
       ? deps.lazyPlayer().pos
       : deps.world.remotePlayers.get(shooterId)?.position;

@@ -4,7 +4,7 @@
 // deathGibbed latch) still applies. Once truth seats, gibs spawn again.
 import { describe, it, expect, afterEach } from 'vitest';
 import * as THREE from 'three';
-import { gibBurst, type GibBodyDeps } from '../game/net/playerKill.js';
+import { gibBurst, onPlayerKill, type GibBodyDeps } from '../game/net/playerKill.js';
 import { markRebaseUnseated, markTruthSeated } from '../game/net/resync.js';
 import type { Terrain } from '../world/terrain.js';
 
@@ -79,5 +79,56 @@ describe('gib suppression during rebase drain', () => {
       for (let i = 0; i < 4000 && !d.dead; i += 1) {d.update(0.05);}
       d.dispose();
     }
+  });
+});
+
+// The kill-wire cosmetic layer: feed rows are minutes-stale noise when
+// they replay through the drain, but the truth half (roster dead flags,
+// kill bookkeeping) must still apply in the same events.
+function makeKillCtx() {
+  const feedCalls: unknown[][] = [];
+  const playerData = { isDead: false, health: 100 };
+  const rosterRows = new Map([['victim-1', playerData]]);
+  const world = {
+    playbackMode: false,
+    killCounts: new Map<string, number>(),
+    deathCounts: new Map<string, number>(),
+    remotePlayers: new Map(),
+    killStreak: 0,
+  };
+  const ctx = {
+    deps: {
+      world,
+      lazyHud: () => ({ feedKill: (...a: unknown[]): void => { feedCalls.push(a); } }),
+      logger: { info: (): void => {}, warn: (): void => {} },
+    },
+    nm: () => ({
+      getLocalPlayerId: () => 'me',
+      getPlayers: () => rosterRows,
+    }),
+  };
+  return { ctx: ctx as never, feedCalls, playerData, world };
+}
+
+describe('kill-wire cosmetics during rebase drain', () => {
+
+  it('unseated: no feed row, but death truth and bookkeeping still land', () => {
+    markRebaseUnseated();
+    const { ctx, feedCalls, playerData, world } = makeKillCtx();
+    onPlayerKill(ctx, 'shooter-1', 'victim-1', {});
+    expect(feedCalls.length).toBe(0);
+    expect(playerData.isDead).toBe(true);
+    expect(playerData.health).toBe(0);
+    expect(world.killCounts.get('shooter-1')).toBe(1);
+    expect(world.deathCounts.get('victim-1')).toBe(1);
+  });
+
+  it('seated: feed row lands with the same event', () => {
+    markRebaseUnseated();
+    markTruthSeated();
+    const { ctx, feedCalls, playerData } = makeKillCtx();
+    onPlayerKill(ctx, 'shooter-1', 'victim-1', {});
+    expect(feedCalls.length).toBe(1);
+    expect(playerData.isDead).toBe(true);
   });
 });
