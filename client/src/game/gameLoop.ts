@@ -951,6 +951,17 @@ function wireDebugKeys(deps: GameLoopDeps, perf: ReturnType<typeof createPerfHud
     Object.defineProperty(window, '__debrisN', {
       get: (): number => deps.world.playerDebrisList.length,
     });
+    // __netBw - live up/down bytes/s + connected flag for rejoin probes:
+    // down>0 means the server is streaming snapshots at us, which is the
+    // re-seat verdict signal a server-side players count can't give (bot
+    // auto-fill makes it meaningless).
+    Object.defineProperty(window, '__netBw', {
+      get: (): object => {
+        const nm = deps.lazyNetworkManager();
+        const b = nm.bandwidth();
+        return { up: Math.round(b.up), down: Math.round(b.down), conn: nm.isConnected() };
+      },
+    });
     // geoNaN watch - names the owner of any buffer whose bounding sphere
     // computes NaN (the spam was ownerless before this probe existed).
     installGeoNaNWatch(deps.sceneSetup.scene);
