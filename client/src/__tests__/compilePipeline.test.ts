@@ -42,6 +42,24 @@ describe('compilePipeline', (): void => {
     expect(rig.initTexture).toHaveBeenCalledWith(texture);
   });
 
+  it('records fresh compile keys even when KHR polling is unavailable', async (): Promise<void> => {
+    const w = window as unknown as { __compileKeys?: { t: number; key: string }[] };
+    w.__compileKeys = [];
+    const prog = { cacheKey: 'prog-no-khr' };
+    const programs: unknown[] = [];
+    const rig = fakeRenderer(programs, false, (): void => {
+      if (!programs.includes(prog)) {programs.push(prog);}
+    });
+    const pipe = makeCompilePipeline(rig.renderer, new THREE.Scene(), new THREE.PerspectiveCamera());
+
+    try {
+      await pipe.compileParallel(new THREE.Group());
+      expect(w.__compileKeys.map((row): string => row.key)).toEqual(['prog-no-khr']);
+    } finally {
+      delete w.__compileKeys;
+    }
+  });
+
   it('serializes overlapping passes behind the in-flight KHR wait', async (): Promise<void> => {
     let ready = false;
     const prog = { cacheKey: 'prog-a', isReady: (): boolean => ready };

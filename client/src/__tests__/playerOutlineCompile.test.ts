@@ -51,12 +51,12 @@ describe('player outline compile coverage', (): void => {
       model: THREE.Group | null;
       skinnedMeshes: THREE.SkinnedMesh[];
       hulls: THREE.Object3D[];
-      setOutline(hex: number | null, compileLate?: boolean): void;
+      setOutline(hex: number | null, opts?: { compileLate?: boolean }): void;
     };
     pm.model = root;
     pm.skinnedMeshes.push(mesh);
 
-    pm.setOutline(16_711_680, false);
+    pm.setOutline(16_711_680, { compileLate: false });
 
     expect(pm.hulls.length).toBe(1);
     expect(compiled).toEqual([]);

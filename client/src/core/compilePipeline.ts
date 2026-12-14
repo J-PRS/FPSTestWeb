@@ -22,7 +22,7 @@ function compileBothKeyspaces(renderer: THREE.WebGLRenderer, obj: THREE.Object3D
   return true;
 }
 
-function noteCompileCost(renderer: THREE.WebGLRenderer, obj: THREE.Object3D, compileT0: number, beforeCount: number): void {
+function noteCompileCost(renderer: THREE.WebGLRenderer, obj: THREE.Object3D, compileT0: number, freshN: number): void {
   // Forensic: if compile() itself is fast but frames still burst
   // post-join, the cost is first-draw validation; if compile()
   // wall time matches the hitch sizes, the driver isn't deferring
@@ -34,7 +34,6 @@ function noteCompileCost(renderer: THREE.WebGLRenderer, obj: THREE.Object3D, com
   // keys are the storm), the object's own tag, and the scene births
   // of the last seconds - a wall=20000 line that can't name its
   // content is forensic noise.
-  const freshN = nProgs - beforeCount;
   const o = obj as unknown as { type?: string; name?: string };
   // oxlint-disable-next-line no-console -- forensic channel: probes read this line off console capture, there is no logger in scope here
   console.warn(`compileParallel compile() wall=${compileMs.toFixed(0)}ms progs=${nProgs} fresh=${freshN} obj=${o.type ?? '?'}:${o.name ?? ''} births=[${recentBirths(2500)}] t=${(performance.now()/1000).toFixed(1)}s`);
@@ -135,11 +134,13 @@ export function makeCompilePipeline(renderer: THREE.WebGLRenderer, scene: THREE.
       compileRT ??= new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType });
       const compileT0 = performance.now();
       if (!compileBothKeyspaces(renderer, obj, camera, targetScene, compileRT)) {return;}
-      noteCompileCost(renderer, obj, compileT0, before.size);
-      warmObjectTextures(renderer, obj);
-      if (!khr) {return;} // no parallel ext: compile() already blocked; nothing to poll
+      // Identity diff, not count delta: three swap-removes released programs,
+      // so count arithmetic can misreport fresh keys after transient churn.
       const fresh = (renderer.info.programs ?? []).filter((p): boolean => !before.has(p));
+      noteCompileCost(renderer, obj, compileT0, fresh.length);
+      warmObjectTextures(renderer, obj);
       noteCompileKeys(fresh);
+      if (!khr) {return;} // no parallel ext: compile() already blocked; nothing to poll
       if (fresh.length === 0) {return;}
       await waitForProgramLinks(fresh);
     })();

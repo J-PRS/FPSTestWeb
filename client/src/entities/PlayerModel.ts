@@ -787,7 +787,7 @@ export class PlayerModel {
   /** Team marks requested before the GLB landed (offline bots) - now
    *  that hulls/rim have meshes to ride, replay them once. */
   private replayTeamMarks(): void {
-    if (this.pendingOutline !== undefined) {const h = this.pendingOutline; this.pendingOutline = undefined; this.setOutline(h, false);}
+    if (this.pendingOutline !== undefined) {const h = this.pendingOutline; this.pendingOutline = undefined; this.setOutline(h, { compileLate: false });}
     if (this.pendingRim !== undefined) {const r = this.pendingRim; this.pendingRim = undefined; this.setRim(r);}
   }
 
@@ -1720,9 +1720,9 @@ export class PlayerModel {
     this.disposeGunHullGeos();
   }
 
-  /** Enemy outline - hex shows a normal-extruded silhouette drawn
-   *  through occluders (depthTest off = wallhack read), null hides. */
-  setOutline(hex: number | null, compileLate = true): void {
+  /** Enemy outline - hex shows a normal-extruded silhouette rim that
+   *  occludes with the body; null hides. */
+  setOutline(hex: number | null, opts: { compileLate?: boolean } = {}): void {
     if (!this.model) {this.pendingOutline = hex; return;}
     const built = hex !== null && this.hulls.length === 0;
     if (built) {this.buildHulls();}
@@ -1732,7 +1732,7 @@ export class PlayerModel {
     // Late team assignment after reveal builds a fresh hull material family.
     // Compile it through the spawn hook now; waiting for the pin sweep can
     // lose the race to the very next visible frame.
-    if (built && compileLate && this.model.visible) {compileAtSpawn(this.model, this.scene);}
+    if (built && opts.compileLate !== false && this.model.visible) {compileAtSpawn(this.model, this.scene);}
   }
 
   // First outline ask builds the whole rim set: shared hull material,
@@ -1745,6 +1745,33 @@ export class PlayerModel {
   // the shared merge buffers.
   private static hullWeldCache = new Map<string, THREE.BufferGeometry>();
 
+  private static weldHullGeometry(sk: THREE.SkinnedMesh): THREE.BufferGeometry {
+    const pos = sk.geometry.attributes.position;
+    if (!pos || !sk.geometry.attributes.skinIndex || (pos as THREE.BufferAttribute & { isInterleavedBufferAttribute?: boolean }).isInterleavedBufferAttribute) {return sk.geometry;}
+    // Quantized bakes ship normalized u16 positions - weld reads
+    // them fine but computeVertexNormals can't setX floats into a
+    // normalized int array. Dequantize the positions copy first;
+    // missing/odd attr types leave the hull on the source geometry.
+    try {
+      const cached = PlayerModel.hullWeldCache.get(sk.geometry.uuid);
+      if (cached) {return cached;}
+      const skin = new THREE.BufferGeometry();
+      const p = pos as THREE.BufferAttribute;
+      const parr = new Float32Array(p.count * 3);
+      for (let i = 0; i < p.count; i += 1) {parr[i * 3] = p.getX(i); parr[i * 3 + 1] = p.getY(i); parr[i * 3 + 2] = p.getZ(i);}
+      skin.setAttribute('position', new THREE.BufferAttribute(parr, 3));
+      skin.setAttribute('skinIndex', sk.geometry.attributes.skinIndex);
+      skin.setAttribute('skinWeight', sk.geometry.attributes.skinWeight);
+      const welded = mergeVertices(skin);
+      skin.dispose(); // mergeVertices clones - the un-welded input is dead weight
+      if (!welded.index) {welded.dispose(); return sk.geometry;}
+      welded.computeVertexNormals();
+      PlayerModel.hullWeldCache.set(sk.geometry.uuid, welded);
+      return welded;
+    } catch { /* hull is cosmetic - a failed weld drops the rim, not the game */ }
+    return sk.geometry;
+  }
+
   private buildHulls(): void {
     this.ensureHullMat();
     // Clone nodes, not geometry: each hull shares the source's
@@ -1755,30 +1782,7 @@ export class PlayerModel {
       // Weld a hull-only copy carrying the SKIN attributes (position
       // alone won't merge uv/normal splits) - verts with different
       // bone weights stay split, which is correct for animation.
-      let hgeo: THREE.BufferGeometry = sk.geometry;
-      const pos = sk.geometry.attributes.position;
-      if (pos && sk.geometry.attributes.skinIndex && !(pos as THREE.BufferAttribute & { isInterleavedBufferAttribute?: boolean }).isInterleavedBufferAttribute) {
-        // Quantized bakes ship normalized u16 positions - weld reads
-        // them fine but computeVertexNormals can't setX floats into a
-        // normalized int array. Dequantize the positions copy first;
-        // missing/odd attr types leave hgeo on the source geometry.
-        try {
-          const cached = PlayerModel.hullWeldCache.get(sk.geometry.uuid);
-          if (cached) {hgeo = cached;}
-          else {
-            const skin = new THREE.BufferGeometry();
-            const p = pos as THREE.BufferAttribute;
-            const parr = new Float32Array(p.count * 3);
-            for (let i = 0; i < p.count; i += 1) {parr[i * 3] = p.getX(i); parr[i * 3 + 1] = p.getY(i); parr[i * 3 + 2] = p.getZ(i);}
-            skin.setAttribute('position', new THREE.BufferAttribute(parr, 3));
-            skin.setAttribute('skinIndex', sk.geometry.attributes.skinIndex);
-            skin.setAttribute('skinWeight', sk.geometry.attributes.skinWeight);
-            const w = mergeVertices(skin);
-            skin.dispose(); // mergeVertices clones - the un-welded input is dead weight
-            if (w.index) {w.computeVertexNormals(); hgeo = w; PlayerModel.hullWeldCache.set(sk.geometry.uuid, w);}
-          }
-        } catch { /* hull is cosmetic - a failed weld drops the rim, not the game */ }
-      }
+      const hgeo = PlayerModel.weldHullGeometry(sk);
       const h = new THREE.SkinnedMesh(hgeo, this.hullMat!);
       h.bind(sk.skeleton, sk.bindMatrix);
       // Non-identity source node transforms would offset the hull.
