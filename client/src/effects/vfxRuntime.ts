@@ -8,11 +8,49 @@ import {ParticleSystem, BatchedRenderer} from 'three.quarks';
 import type { IParticleSystem } from 'quarks.core';
 import { markProbe } from '../core/fxDiag.js';
 import { BLOOM_LAYER } from '../core/config.js';
+import { onWallClockSweep } from './arena.js';
 
 let batcher: BatchedRenderer | null = null;
 let scene: THREE.Scene | null = null;
+// Wall-clock birth stamps for the deadline reaper below. The stamps ride
+// the live set itself so no spawn call site can forget one: add() stamps,
+// delete() unstamps, and pool reuse re-stamps on the next activation.
+const liveBorn = new Map<ParticleSystem, number>();
+class LiveSet extends Set<ParticleSystem> {
+  add(ps: ParticleSystem): this { liveBorn.set(ps, performance.now()); return super.add(ps); }
+  delete(ps: ParticleSystem): boolean { liveBorn.delete(ps); return super.delete(ps); }
+}
 /** One-shots still simming (attached until their last particle dies). */
-export const live = new Set<ParticleSystem>();
+export const live: Set<ParticleSystem> = new LiveSet();
+/** Census counter - a nonzero reap count in a dump means the batcher's
+ *  own prune failed to retire a one-shot (wedged pipeline or a stuck
+ *  system); the dump names the class instead of the halo. */
+export const quarksReap = { overdue: 0 };
+
+/** Wall-clock deadline death for one-shot systems - the last uncovered
+ *  transient surface (the 2026-12-14 frozen-halo field conviction). The
+ *  batcher prune is tick-driven: ps.time only advances when updateVfx
+ *  runs, so a wedged pipeline freezes particles mid-air forever. A
+ *  one-shot's visual life is bounded by construction - emission stops at
+ *  `duration`, particles outlive it by at most their own life, and the
+ *  spawn recipes cap that life inside duration itself (lifeMax + stagger
+ *  + margin) - so 2x duration + 3s is a deadline no healthy system can
+ *  ever reach. Reaping is teardown, not pooling: a wedged system's sim
+ *  state is suspect, so it is hard-disposed rather than recycled. Rides
+ *  the arena sweep so the playback gate applies too - a paused demo
+ *  frame's particles are content. */
+function sweepQuarksDeadlines(): void {
+  const now = performance.now();
+  for (const ps of live) {
+    const born = liveBorn.get(ps);
+    if (born === undefined) { liveBorn.set(ps, now); continue; } // adopt-before-reap
+    if (now < born + ps.duration * 2000 + 3000) { continue; }
+    quarksReap.overdue += 1;
+    try { detachSystem(ps); ps.dispose(); } catch { /* teardown best-effort */ }
+    live.delete(ps);
+  }
+}
+onWallClockSweep(sweepQuarksDeadlines);
 
 /** Wake/rebase hard reset: nothing visual survives a frozen-tab backlog.
  *  Live one-shots dispose (pool-correct teardown); active shell trails
@@ -598,8 +636,7 @@ export class TrailDriver {
     // emitters left to drive: an owner that abandons its driver (resync
     // mass-drop, un-disposed recreate) otherwise ticks forever, pushing
     // into reaped slots - the sentry zombiePushes flood (800+/sec live).
-    if (this.emitters.length === 0 && this.ribbons.length > 0
-        && this.ribbons.every((r) => !(r as { slotAlive?: () => boolean }).slotAlive?.())) {
+    if (this.abandoned()) {
       this.release();
       return;
     }
@@ -627,6 +664,14 @@ export class TrailDriver {
     }
     if (this.shouldEmit(jump)) {this.emit(dt);}
     this.last.copy(pos);
+  }
+
+  // Self-eject test: every managed ribbon is a dead slot and there are no
+  // emitters left to drive - an owner that abandons its driver otherwise
+  // ticks forever, pushing into reaped slots.
+  private abandoned(): boolean {
+    return this.emitters.length === 0 && this.ribbons.length > 0
+      && this.ribbons.every((r) => !(r as { slotAlive?: () => boolean }).slotAlive?.());
   }
 
   private shouldEmit(jump: boolean): boolean {

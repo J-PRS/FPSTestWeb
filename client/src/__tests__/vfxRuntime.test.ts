@@ -3,10 +3,11 @@
 // owner). activateSystem must re-baseline all of it to the new position,
 // or the first emit reads the teleport as travel and dumps the whole
 // debt as one stationary burst - the "muzzle blob" regression.
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import * as THREE from 'three';
 import { ParticleSystem, ConstantValue } from 'three.quarks';
-import { activateSystem, resyncEmission, TrailDriver } from '../effects/vfxRuntime.js';
+import { activateSystem, resyncEmission, TrailDriver, live, quarksReap } from '../effects/vfxRuntime.js';
+import { wallClockSweepAll } from '../effects/arena.js';
 
 interface EmissionState {
   travelDistance: number;
@@ -153,5 +154,67 @@ describe('TrailDriver', (): void => {
     d.release();
     host.pos.x += 1; d.tick(0.016); // direct tick still works - release only gates the registry
     expect(layer.emits).toBe(1);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Wall-clock deadline death for one-shots: the batcher prune is tick-driven
+// (ps.time freezes with the pipeline), so the arena sweep carries the hard
+// backstop - a frozen halo is a bounded artifact, never a permanent one.
+// ---------------------------------------------------------------------------
+function makeOneShot(duration: number): ParticleSystem {
+  return new ParticleSystem({
+    duration,
+    looping: false,
+    emissionOverTime: new ConstantValue(0),
+    emissionOverDistance: new ConstantValue(0),
+    material: new THREE.MeshBasicMaterial(),
+    worldSpace: true,
+  });
+}
+
+describe('quarks wall-clock deadline reaper', (): void => {
+  it('reaps a frozen one-shot past its deadline, spares a young one', (): void => {
+    vi.useFakeTimers();
+    try {
+      const frozen = makeOneShot(0.5); // deadline: birth + 1s + 3s margin
+      const young = makeOneShot(30);   // healthy long-duration system
+      live.add(frozen);
+      live.add(young);
+      const before = quarksReap.overdue;
+
+      vi.advanceTimersByTime(2000);
+      wallClockSweepAll();
+      expect(live.has(frozen)).toBe(true); // inside 4s deadline - spared
+
+      vi.advanceTimersByTime(3000); // now 5s in - past 0.5*2+3 = 4s
+      wallClockSweepAll();
+      expect(live.has(frozen)).toBe(false); // reaped even though ps.time never advanced
+      expect(live.has(young)).toBe(true);   // healthy system untouched
+      expect(quarksReap.overdue).toBe(before + 1);
+
+      live.delete(young);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('live-set stamps birth on add and unstamps on delete', (): void => {
+    vi.useFakeTimers();
+    try {
+      const ps = makeOneShot(0.2);
+      live.add(ps);
+      vi.advanceTimersByTime(10_000); // far past any deadline
+      live.delete(ps);                // a natural death unstamps...
+      wallClockSweepAll();
+      // ...so a reuse-style re-add starts a fresh clock: first sweep after
+      // re-add must NOT reap instantly on the stale stamp.
+      live.add(ps);
+      wallClockSweepAll();
+      expect(live.has(ps)).toBe(true);
+      live.delete(ps);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

@@ -23,6 +23,7 @@ import { Hopper } from '../entities/Hopper.js';
 import { Explosion } from '../effects/explosion.js';
 import { LightningBeam } from '../effects/lightningBeam.js';
 import { registerDiag } from '../core/fxDiag.js';
+import { onWallClockSweep } from '../effects/arena.js';
 import { screenShake } from '../effects/screenShake.js';
 import * as sfx from '../core/sfx.js';
 import { inv } from '../../../shared/invariants.js';
@@ -144,6 +145,20 @@ export class RemoteDeployables {
     // ms since last relay and LENGTH: len>20 with fresh lastMs convicts
     // corrupt relays; huge lastMs convicts the cull.
     registerDiag('weldbeams', () => ({ weldBeams: this.weldCensus() || 'none' }));
+    // Wall-clock backstop: the responsive 250ms cull lives in update(),
+    // so anything starving that call (an upstream throw in the deployable
+    // chain, a wedged frame stage) freezes beams mid-air forever - the
+    // 2026-12-14 field conviction (ARA-03 vis at lastMs=92s). Death must
+    // not depend on the health of the tick: this sweep reaps any beam
+    // 2s past its last relay no matter what the frame loop is doing.
+    onWallClockSweep((): void => {
+      const now = performance.now();
+      for (const [id, w] of this.weldBeams) {
+        if (now - w.last <= 2000) {continue;}
+        try { w.beam.dispose(); } catch { /* teardown best-effort */ }
+        this.weldBeams.delete(id);
+      }
+    });
   }
 
   /** Access for the repair ray / bot weld / dome-obstacle scans that live
@@ -797,12 +812,25 @@ export class RemoteDeployables {
         this.pings.splice(i, 1);
       }
     }
-    // Weld beams expire a quarter-second after the last relayed tick -
-    // deployHp cadence is ~100ms, so a real weld never gaps long enough
-    // to flicker while a stopped one clears fast.
+    this.tickWeldBeams(dt);
+  }
+
+  /** Weld beam frame lane: animate, expire 250ms past the last relay.
+   *  deployHp cadence is ~100ms, so a real weld never gaps long enough
+   *  to flicker while a stopped one clears fast. */
+  private tickWeldBeams(dt: number): void {
     const nowMs = performance.now();
     for (const [id, w] of this.weldBeams) {
-      w.beam.update(dt);
+      // Per-beam isolation: one throwing beam.update must not kill the
+      // cull loop itself - an unisolated throw here means NO beam ever
+      // expires, whatever its age (the 2026-12-14 accumulation shape).
+      try { w.beam.update(dt); }
+      catch (error) {
+        if (!(w as { errLogged?: boolean }).errLogged) {
+          (w as { errLogged?: boolean }).errLogged = true;
+          this.deps.logger.error('weld beam update threw', error);
+        }
+      }
       if (nowMs - w.last > 250) { w.beam.dispose(); this.weldBeams.delete(id); }
     }
   }
