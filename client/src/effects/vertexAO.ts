@@ -1,14 +1,7 @@
 import * as THREE from 'three';
 import { MeshBVH, acceleratedRaycast } from 'three-mesh-bvh';
 import { urlParams } from '../core/params.js';
-
-// Uncapped microtask-grade yield - setTimeout(0) clamps to 4ms after five
-// nested rounds, which would double the bake's wall time for no reason.
-const _yieldChan = new MessageChannel();
-const yieldNow = (): Promise<void> => new Promise<void>((r): void => {
-  _yieldChan.port1.onmessage = (): void => r();
-  _yieldChan.port2.postMessage(0);
-});
+import { microYield as yieldNow } from '../utils/microYield.js';
 
 // ?wearviz paints the mask channels instead of shading - R = edge-wear
 // mask, G = concave grime. Verifies bake coverage at a glance when the
