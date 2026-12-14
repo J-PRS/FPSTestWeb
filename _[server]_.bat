@@ -34,5 +34,9 @@ set "FPS_ADMIN_TOKEN=devdemo"
 REM Native-shell volatile lane: raw UDP for seq'd binary frames - 
 REM gameState advertises udp:{token,port} once this is set.
 set "FPS_UDP_PORT=9898"
+REM Arena roam: headhunt-rimrock replays relocate the spawn ring to a
+REM fresh feature-picked center every round (arenaRoam.ts) - map rotation
+REM without new content on structure-less specs.
+set "FPS_ARENA_ROAM=1"
 cd /d "%SERVER_DIR%"
 bun run dev
