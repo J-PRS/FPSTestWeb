@@ -52,6 +52,7 @@ function infoBase(room: Room, roomName: string): Partial<RoomInfo> {
     ambient: room.spec.ambient,
     // Authored spec title wins; the maps/<X>.json source filename is the
     // fallback  -  set post-ctor by the factory, refreshed by rotation.
+    roomEpoch: (): number => room.epoch,
     mapName: (): string | undefined => room.spec.name ?? (room.mapSrc || undefined),
     // Effective spawn pools, live-read: mode modules re-mint spheres
     // mid-match (conquest node rings)  -  the spec's authored copy is stale.

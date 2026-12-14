@@ -71,6 +71,7 @@ import { RoomDemo } from './roomDemo.ts';
 
 export class Room {
   readonly name: string;
+  readonly epoch: number;
   /** Room modifiers - the single truth for every creation-time gate:
    *  unlisted hides the room, noCreatures/noBalls strip ambient sims,
    *  instagib is the railgun kit lock, gungame/igun own the weapon
@@ -626,8 +627,8 @@ export class Room {
   readonly createdAt = wallNow();
 
   constructor(name: string, field: Heightfield | null, mode = '', spec?: MapSpec,
-      opts: { moveAuthority?: boolean; seed?: number; deferBots?: boolean } = {}) {
-    const { moveAuthority = false, seed, deferBots = false } = opts;
+      opts: { moveAuthority?: boolean; seed?: number; deferBots?: boolean; epoch?: number } = {}) {
+    const { moveAuthority = false, seed, deferBots = false, epoch = 0 } = opts;
     if (seed !== undefined) {
       // A minted seed drives this room's draws  -  the spawn layout the
       // ctor below scatters is then part of the replay record.
@@ -639,6 +640,10 @@ export class Room {
     // exposes them as inv:<name> totals next to the existing tallies.
     setInvariantSink((n, ctx): void => { this.healthBump(`inv:${n}`); logger.warn(`INVARIANT ${n}`, ctx ?? {}); });
     this.name = name;
+    // Room-instance identity: one number per construction, carried through
+    // the restart handoff so a reconnecting client can tell CONTINUATION
+    // (same room, resumed) from TRANSITION (reminted) without guessing.
+    this.epoch = epoch;
     this.connections.setTopic(`room:${name}`);
     this.field = field;
     this.moveAuthority = moveAuthority && Boolean(field);

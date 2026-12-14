@@ -49,6 +49,10 @@ export class RoomFactory {
   // a room always plays on the default field until its own terrain lands.
   private fields = new Map<string, Promise<Heightfield | null>>();
 
+  // Monotonic per-process room-instance identity - restart handoff
+  // re-seeds it past the restored epochs so remints never collide.
+  private epochSeq = 0;
+
   private loadField(file: string, heightScale = 1, worldScale?: number): Promise<Heightfield | null> {
     const key = `${file}@${heightScale}@${worldScale ?? 0}`;
     let p = this.fields.get(key);
@@ -132,7 +136,7 @@ export class RoomFactory {
    *  with no human audience: an empty or bot-only room loses nothing,
    *  its name just remints on the next join. Returns null only when
    *  every live room is occupied - the caller rejects the join. */
-  roomFor(name: string, mode = '', map = '', bots?: number, mods: RoomMods = {}): Room | null {
+  roomFor(name: string, mode = '', map = '', bots?: number, mods: RoomMods = {}, epochHint?: number): Room | null {
     const gates = RoomFactory.gateMods(mods);
     let room = this.host.rooms.get(name);
     // A bot-only room's mode is first-joiner residue, not someone's
@@ -148,7 +152,7 @@ export class RoomFactory {
       room = undefined;
     }
     if (!room) {
-      const minted = this.mintRoom(name, mode, map, bots, gates);
+      const minted = this.mintRoom(name, mode, map, bots, gates, epochHint);
       if (!minted) {return null;}
       room = minted;
     }
@@ -212,7 +216,7 @@ export class RoomFactory {
   }
 
   /** The mint path: spec resolve, Room ctor, gate fold, wiring. */
-  private mintRoom(name: string, mode: string, map: string, bots: number | undefined, gates: RoomGates): Room | null {
+  private mintRoom(name: string, mode: string, map: string, bots: number | undefined, gates: RoomGates, epochHint?: number): Room | null {
     if (!this.makeRoomForMint(name)) {return null;}
     const { spec, src } = this.host.maps.specFor(name, mode, map, bots);
     this.host.maps.noteSource(name, src);
@@ -223,8 +227,10 @@ export class RoomFactory {
     // bots pre-field - their spawn pick lifts via groundAt, which reads
     // 0 until the field lands (buried announces + unbury warps).
     const needsAttach = Boolean(spec?.terrain || spec?.heightScale || spec?.tileSize);
+    if (epochHint !== undefined && epochHint > this.epochSeq) {this.epochSeq = epochHint;}
     const room = new Room(name, this.host.field(), mode, spec, { moveAuthority: CONFIG.moveAuthority,
-      seed: Math.trunc(Math.random() * 0x1_00_00_00_00), deferBots: needsAttach });
+      seed: Math.trunc(Math.random() * 0x1_00_00_00_00), deferBots: needsAttach,
+      epoch: epochHint ?? (this.epochSeq += 1) });
     this.applyGates(room, spec, gates);
     room.sessions = this.host.sessions;
     room.mapSrc = src; // spec source filename - scoreboard map title fallback

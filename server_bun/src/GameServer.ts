@@ -36,7 +36,7 @@ interface RestoreSeat {
 }
 
 interface RestoreRoom extends RoomMods {
-  name: string; mode?: string; map?: string; bots?: number;
+  name: string; mode?: string; map?: string; bots?: number; epoch?: number;
   players: RestoreSeat[];
   // The pickup field rides the handoff too: seats-only restores wiped it
   // server-side while clients kept the replicas - zombie-coin factory.
@@ -822,7 +822,7 @@ export class GameServer {
         });
       }
       if (players.length > 0) {
-        rooms.push({ name: room.name, mode: room.mode, map: room.mapSrc, bots: room.spec.bots,
+        rooms.push({ name: room.name, mode: room.mode, map: room.mapSrc, bots: room.spec.bots, epoch: room.epoch,
           unlisted: room.mods.unlisted || undefined, noCreatures: room.mods.noCreatures || undefined,
           noBalls: room.mods.noBalls || undefined, instagib: room.mods.instagib || undefined,
           gungame: room.mods.gungame || undefined, igun: room.mods.igun || undefined, perkSlots: room.mods.perkSlots, players,
@@ -841,19 +841,31 @@ export class GameServer {
     const s = raw as RestoreState | null;
     if (!s || s.v !== 1 || !Array.isArray(s.rooms)) {return;}
     let seated = 0;
-    for (const rs of s.rooms) {
-      if (!rs || typeof rs.name !== 'string' || !Array.isArray(rs.players)) {continue;}
-      const room = this.factory.roomFor(rs.name, rs.mode ?? '', rs.map ?? '', rs.bots,
-        roomModsOf(rs as RoomMods));
-      if (!room) {continue;}
-      for (const ps of rs.players) {
-        if (ps && this.restoreSeat(room, ps)) {seated += 1;}
-      }
-      if (rs.pickups?.length) {room.pickups?.restore(rs.pickups);}
-      if (rs.deployables?.length) {room.deployables?.restore(rs.deployables);}
-      logger.info('Restored seats across restart', { room: room.name, players: rs.players.length, pickups: rs.pickups?.length ?? 0, deploys: rs.deployables?.length ?? 0 });
-    }
+    for (const rs of s.rooms) {seated += this.restoreRoom(rs);}
     if (seated) {logger.info('Restart restore complete', { seats: seated });}
+  }
+
+  /** One room out of the restart blob - seats, pickups, deployables.
+   *  Returns the seated count; a corrupt or unmintable room restores 0. */
+  private restoreRoom(rs: RestoreRoom): number {
+    if (!rs || typeof rs.name !== 'string' || !Array.isArray(rs.players)) {return 0;}
+    const room = this.factory.roomFor(rs.name, rs.mode ?? '', rs.map ?? '', rs.bots,
+      roomModsOf(rs as RoomMods), rs.epoch);
+    if (!room) {return 0;}
+    let seated = 0;
+    for (const ps of rs.players) {
+      if (ps && this.restoreSeat(room, ps)) {seated += 1;}
+    }
+    this.restoreRoomField(room, rs);
+    return seated;
+  }
+
+  /** The non-seat cargo of one restored room - pickups and player-planted
+   *  gear ride the handoff so clients don't keep zombie replicas. */
+  private restoreRoomField(room: Room, rs: RestoreRoom): void {
+    if (rs.pickups?.length) {room.pickups?.restore(rs.pickups);}
+    if (rs.deployables?.length) {room.deployables?.restore(rs.deployables);}
+    logger.info('Restored seats across restart', { room: room.name, players: rs.players.length, pickups: rs.pickups?.length ?? 0, deploys: rs.deployables?.length ?? 0 });
   }
 
   /** Shape gate for one restart seat: a corrupt blob must not seed NaN

@@ -36,6 +36,10 @@ type SendToPlayerFn = (playerId: string, msg: ServerMessage) => void;
 
 /** What the enclosing Room tells its MessageHandler about the match. */
 export interface RoomInfo {
+  /** Room-instance identity - one number per construction, restart-
+   *  handoff carried; gameState stamps it so clients classify the
+   *  rejoin as continuation vs world-transition. */
+  roomEpoch?: () => number;
   room: string;
   mode: string;
   /** Whether outcome claims (aoeShot, creatureHit, heal, repair,
@@ -522,6 +526,7 @@ export class MessageHandler {
       ...modFlags(this.roomInfo.mods?.()),
       // Top level, not inside map: a bare arena (no bases/terrain) still
       // has a name, and the scoreboard title wants it either way.
+      roomEpoch: this.roomInfo.roomEpoch?.(),
       mapName: this.roomInfo.mapName?.(),
       scores: this.roomInfo.scores ? (Object.assign({}, this.roomInfo.scores)) : undefined,
       ffaScores: this.roomInfo.ffaScores?.(),

@@ -61,7 +61,7 @@ describe('corpse-scatter drop ordering', (): void => {
   });
 
   it('no corpse inside the grace: drop appears at wire truth on expiry', (): void => {
-    feed(h.nm, { type: 'pickupSpawn', id: 9, pos: { x: -50, y: 1, z: -50 }, kind: 'gem', val: 1, vel: { x: 0, y: 0, z: 0 } } as ServerMessage);
+    feed(h.nm, { type: 'pickupSpawn', id: 9, pos: { x: -50, y: 1, z: -50 }, kind: 'gem', val: 1, vel: { x: 2, y: 1, z: 0 } } as ServerMessage);
     expect(pickups().has(9)).toBe(false);
     vi.advanceTimersByTime(900);
     const e = pickups().get(9);
@@ -69,8 +69,20 @@ describe('corpse-scatter drop ordering', (): void => {
     expect(e.nugget.pos.x).toBeCloseTo(-50);
   });
 
+  it('settled spawn (zero vel) never parks - the persistent-desync fix of 2f5ef8f8', (): void => {
+    // Roster rows serialize vel unconditionally, so a settled drop reads
+    // as a truthy-but-zero vel object. Parking those behind long-dead
+    // corpses was the permanent null-pos desync class - zero vel must
+    // materialize at wire truth immediately instead.
+    feed(h.nm, { type: 'pickupSpawn', id: 12, pos: { x: -50, y: 1, z: -50 }, kind: 'gem', val: 1, vel: { x: 0, y: 0, z: 0 } } as ServerMessage);
+    const e = pickups().get(12);
+    expect(e).toBeDefined();
+    expect(e.nugget.pos.x).toBeCloseTo(-50);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
   it('collect inside the grace cancels the park - drop never materializes', (): void => {
-    feed(h.nm, { type: 'pickupSpawn', id: 10, pos: { x: -80, y: 1, z: -80 }, kind: 'gem', val: 1, vel: { x: 0, y: 0, z: 0 } } as ServerMessage);
+    feed(h.nm, { type: 'pickupSpawn', id: 10, pos: { x: -80, y: 1, z: -80 }, kind: 'gem', val: 1, vel: { x: 1, y: 2, z: 0 } } as ServerMessage);
     feed(h.nm, { type: 'pickupGone', id: 10, by: 'someone-else' } as ServerMessage);
     vi.advanceTimersByTime(1000);
     expect(pickups().has(10)).toBe(false);

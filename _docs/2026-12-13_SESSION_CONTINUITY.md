@@ -142,6 +142,32 @@ and the continuity fast path loses its main case.
 
 ### R1 - roomEpoch + same-world fast path
 
+**Status update (same-day, measurement spine SHIPPED):** the identity
+half of R1 landed as pure telemetry, zero behavior change - per the
+evidence-first doctrine, the classifier proves itself in live dumps
+before any rebuild skipping is allowed to depend on it:
+
+- `Room.ts`: `readonly epoch` minted per construction.
+- `roomFactory.ts`: monotonic counter mints; `roomFor(..., epochHint)`
+  reseeds the counter past restored epochs so post-restart mints can
+  never collide with a carried identity.
+- `GameServer.ts`: exportRestore/restoreFrom carry `epoch` per room
+  through the dev-watch /state handoff.
+- `MessageHandler.ts`/`roomInfo.ts`/`shared/protocol.ts`: gameState
+  stamps `roomEpoch` alongside the existing bootId.
+- `client/src/networking/wireIn.ts` `classifyGameState`: consecutive
+  gameStates classify into the dump log as CONTINUATION same-process /
+  CONTINUATION across-restart / TRANSITION (world reminted - rebuild
+  correct) / ROOM-HOP / UNKNOWN (pre-epoch server).
+- `tests/roomEpoch.test.ts`: pins the wire stamp, the handoff
+  roundtrip, and post-restore mint monotonicity.
+
+What this already answers in the next dump: whether the 322s event was
+a same-process flap (CONTINUATION same-process) or a redeploy
+(across-restart) - attribution without guessing. The behavior half
+(fast-path skips below) is unstarted and gated on that evidence.
+
+
 - `server_bun/src/Room.ts`: mint `readonly epoch` at construction
   (server-wide counter on GameServer, or ms timestamp - collisions are
   impossible within one process either way).

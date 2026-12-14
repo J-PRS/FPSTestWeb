@@ -644,9 +644,39 @@ dropCensus.total += 1;
     return true;
   }
 
+  /** Continuity classification telemetry (R1 measurement spine, no
+   *  behavior yet): comparing consecutive gameStates convicts what kind
+   *  of rejoin each one was. same room+epoch+boot = same-process flap;
+   *  same room+epoch, new boot = restart handoff carried the world;
+   *  same room, new epoch = the room reminted underneath (transition);
+   *  epoch absent = pre-epoch server. Dumps name the class so rebuild
+   *  cost can be attributed instead of guessed. */
+  private lastGameStateId: { room?: string; bootId?: number; roomEpoch?: number } | null = null;
+
+  private classifyGameState(data: Extract<ServerMessage, { type: 'gameState' }>): void {
+    const prev = this.lastGameStateId;
+    this.lastGameStateId = { room: data.room, bootId: data.bootId, roomEpoch: data.roomEpoch };
+    if (!prev) {return;} // first join of the session - nothing to compare
+    if (prev.room !== data.room) {
+      logger.info(`reconnect class: ROOM-HOP ${String(prev.room)} -> ${String(data.room)}`);
+      return;
+    }
+    if (data.roomEpoch === undefined) {
+      logger.info(`reconnect class: UNKNOWN room=${String(data.room)} (server stamps no roomEpoch)`);
+      return;
+    }
+    if (prev.roomEpoch === data.roomEpoch) {
+      const acrossRestart = prev.bootId !== undefined && data.bootId !== undefined && prev.bootId !== data.bootId;
+      logger.info(`reconnect class: CONTINUATION room=${String(data.room)} epoch=${data.roomEpoch}${acrossRestart ? ' across-restart (handoff carried)' : ' same-process'}`);
+    } else {
+      logger.info(`reconnect class: TRANSITION room=${String(data.room)} epoch ${String(prev.roomEpoch)} -> ${data.roomEpoch} (world reminted - rebuild is correct)`);
+    }
+  }
+
   private handleGameState(data: Extract<ServerMessage, { type: 'gameState' }>): void {
     performance.mark('load:gameStateArrived');
     markTruthSeated();
+    this.classifyGameState(data);
     // A new gameState means a new room instance - both seq spaces
     // restart at 1 (hitSeq and tickSeq are per-room), so the prior
     // room's high watermarks must not gate it. A room hop without
