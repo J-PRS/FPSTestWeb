@@ -672,6 +672,7 @@ export class Projectile {
       this.vel.copy(h.vel);
       this.lastDt = dt;
       this.age += dt;
+      this.computeRendered();
       this.updateMesh();
       return;
     }
@@ -682,7 +683,16 @@ export class Projectile {
     // the cell grid only owns physics+collision while the shell flies.
     if (this.stuck) {
       this.age += dt; this.lastDt = dt;
-      if (this.glue.tickStuck()) {return;}
+      if (this.glue.tickStuck()) {
+        // tickStuck re-seats pos on the victim BEFORE the outer render
+        // sample - drawing inside it would use last frame's rendered pos
+        // and leave a moving victim's bomb trailing one frame behind.
+        if (!this.exploded) {
+          this.computeRendered();
+          this.updateMesh();
+        }
+        return;
+      }
     }
 
     // Remote (server-authoritative/demo) replicas skip predicted
