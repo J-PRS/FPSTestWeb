@@ -608,9 +608,7 @@ function fxTick(deps: GameLoopDeps, st: LoopState, budget: ReturnType<typeof cre
   const v0 = performance.now();
   updateVfx(fxDt, deps.camera.position);
   // TransientArena owns the self-expiring decal/blast systems - one tick,
-  // one dt, structural deadline death. Registered once here because the
-  // world arrays are stable identities; pushes elsewhere need no changes.
-  ensureFxArena(deps);
+  // one dt, structural deadline death.
   arenaTick(fxDt, deps.camera.position);
   updateHitViz(fxDt);
   tickUnderwaterGrade(deps.camera.position.y); // no-op on dry maps
@@ -1386,6 +1384,7 @@ export function createGameLoop(deps: GameLoopDeps): { start(): void; whenStable(
     // landed AND ~45 stable frames ran (180-frame cap = safety valve).
     // Boot warmup counter runs even while veiled - the veil block counts
     // its own renders separately; here we meter real frames.
+    ensureFxArena(deps); // before every gate - the wedge shape is fxTick never running
     const gpuInfo = deps.rendererSetup.renderer.info;
     st.bootWarmup.tick(rawElapsed, { programs: gpuInfo.programs?.length ?? 0, textures: gpuInfo.memory.textures, geometries: gpuInfo.memory.geometries, progs: st.bootWarmup.observing ? (gpuInfo.programs as { cacheKey?: string; name?: string; type?: string }[] | undefined) : undefined });
     if (!tickVeilState(deps, st, rawElapsed, (d): void => renderFrame(deps, st, d))) {return;}

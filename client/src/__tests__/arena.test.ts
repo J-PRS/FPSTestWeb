@@ -78,6 +78,23 @@ describe('TransientArena', () => {
     expect(oa.disposes + ob.disposes).toBe(2);
   });
 
+  it('the fxTicks+0 wedge itself: never-ticked entries die by sweep alone', () => {
+    // THE 2026-12-14 conviction shape - fx stage never ran once, entries
+    // piled up unadopted. The sweep must adopt-then-reap without a single
+    // arenaTick: death may not depend on the health of the frame loop.
+    const arr: TransientFx[] = [];
+    registerFxSystem({ name: 't-wedgezero', arr, ttlMs: 100 });
+    arr.push(fakeFx(), fakeFx(), fakeFx()); // network pushes keep arriving, no tick ever
+    vi.advanceTimersByTime(150);
+    wallClockSweepAll(); // first contact ADOPTS - deadline starts here, since
+    // a healthy system's entries are never unadopted at sweep time, grace
+    // costs nothing and insta-reaping unknowns could kill a 16ms-old spawn
+    expect(arr).toHaveLength(3);
+    vi.advanceTimersByTime(150); // now past the adoption deadline
+    wallClockSweepAll();
+    expect(arr).toHaveLength(0); // bounded death: ttl+cadence worst case
+  });
+
   it('the wall-clock reaper collects past-deadline entries when tick never runs', () => {
     const arr: TransientFx[] = [];
     registerFxSystem({ name: 't-wedged', arr, ttlMs: 100 });

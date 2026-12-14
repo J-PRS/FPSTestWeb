@@ -51,14 +51,12 @@ interface Meta {
 const meta = new Map<TransientFx, Meta>();
 const systems: ArenaSystem[] = [];
 const adoptWarned = new Set<string>();
-let reaperArmed = false;
 
 /** Register a world array as arena-owned. Idempotent per array. Callers
  *  keep pushing into the array exactly as before - the push IS the spawn. */
 export function registerFxSystem(sys: ArenaSystem): void {
   if (systems.some((s) => s.arr === sys.arr)) { return; }
   systems.push(sys);
-  armReaper();
 }
 
 function adopt(sys: ArenaSystem, obj: TransientFx, now: number): void {
@@ -143,13 +141,23 @@ const sweepHooks: (() => void)[] = [];
  *  died and the pool froze mid-air". Keep the sweep O(live), never alloc. */
 export function onWallClockSweep(fn: () => void): void {
   sweepHooks.push(fn);
-  armReaper();
 }
 
 /** The interval body, exported so tests can drive it deterministically -
  *  the timer wiring itself is trivially correct; the logic is what needs proof. */
 export function wallClockSweepAll(): void {
   const now = performance.now();
+  // Adopt-before-reap: entries pushed into registered arrays are normally
+  // adopted on their first arenaTick, but adoption must not depend on the
+  // frame loop - in a wedged fx stage (fxTicks+0) the tick never runs and
+  // this sweep is the ONLY thing that can ever see those entries. An
+  // unadopted entry gets its deadline from now: the sweep is a backstop,
+  // so the extra seconds of grace cost nothing against permanence.
+  for (const sys of systems) {
+    for (const obj of sys.arr) {
+      if (!meta.has(obj)) { adopt(sys, obj, now); }
+    }
+  }
   for (const [obj, m] of meta) {
     if (now < m.deadline) { continue; }
     const idx = m.sys.arr.indexOf(obj);
@@ -160,11 +168,10 @@ export function wallClockSweepAll(): void {
   }
 }
 
-function armReaper(): void {
-  if (reaperArmed) { return; }
-  reaperArmed = true;
-  setInterval(wallClockSweepAll, 5000);
-}
+// Armed at import, not first use: in the wedge shape the whole point is
+// that registration/tick may never run, so nothing downstream of them may
+// arm the backstop. An idle sweep over empty maps costs nothing.
+setInterval(wallClockSweepAll, 5000);
 
 /** Census readout for staleWatch/dumps: per-system live + tracked counts. */
 export function arenaStats(): Record<string, { live: number; tracked: number }> {
