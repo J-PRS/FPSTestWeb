@@ -44,7 +44,7 @@ export const AUTOCANNON_CONFIG: ProjectileConfig = {
   trailRampIn: 0,
   meshColor: 0xFF_88_44,
   meshType: 'rocket',
-  meshScale: 1.9,
+  meshScale: 1.425, // visual-only shrink: 1.9 read oversized against the fat 0.7 ribbon; hitbox unchanged (bodyRadius stays 0.3)
   noShadow: true,
   // Wake cone available but off for now - flip glowShell to render the
   // same hitbox-coupled collar disc/bolt wear.
