@@ -197,6 +197,23 @@ in full.
 
 ### R2 - seat reclaim proof
 
+**Status update (same-day, HALF SHIPPED in 54d9da4f):** the isDead
+incoherence root cause convicted and fixed - it was structural, not a
+race. Remotes re-heal liveness continuously through tick-record echo;
+the local seat is edge-only (playerKill/playerRespawn are one-shot
+reliable edges), so any loss or cross-lane mis-order across a flap
+diverged it permanently. The snapshot heal detected it on every probe
+but healLocalFromSnapshot only patched health/position - never the
+flag. The heal now converges local liveness: server-dead latches
+dead+deadConfirmedByWire, server-alive revives mirroring the respawn
+edge (resetLifeState + reseat to snapshot pos), freshness-gated 1.5s
+so edges still reordering around the flap win the cycle. Pins in
+stateDebugHeal.test.ts (8/8 + fuzz 5/5).
+Open remainder: the victimhit-big d=Infinity voided-shell line - quite
+possibly downstream of the same incoherence (a dead-client-side seat
+stops being a valid interaction surface); confirm against the next
+flap repro before scoping a separate fix.
+
 Whatever R0 convicts. Suspects in order:
 1. dev-watch restarts do not hand off seat state, so every dev restart
    is structurally a fresh join. Fix: extend the `/state` handoff to
