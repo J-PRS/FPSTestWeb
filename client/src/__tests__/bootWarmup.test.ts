@@ -83,7 +83,8 @@ describe('pinMaterials', () => {
   });
 
   it('reports a carrier again when its pinned material mutates to a new shader key', async (): Promise<void> => {
-    const { pinMaterials } = await import('../game/bootWarmup.ts');
+    const { pinMaterials, pinStats } = await import('../game/bootWarmup.ts');
+    const mutationsBefore = pinStats.mutations;
     let hook = 'plain';
     const mat = {
       customProgramCacheKey: (): string => hook,
@@ -99,5 +100,6 @@ describe('pinMaterials', () => {
     const second: object[] = [];
     pinMaterials(root as never, second);
     expect(second).toEqual([mesh]);
+    expect(pinStats.mutations).toBe(mutationsBefore + 1);
   });
 });

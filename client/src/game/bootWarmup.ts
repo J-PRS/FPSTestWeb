@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { ChildLogger } from '../core/Logger.js';
 import { pendingSpawn } from '../core/compileHook.js';
+import { registerDiag } from '../core/fxDiag.js';
 
 const STABLE_FRAME_SECONDS = 0.035;
 const WINDOW_SIZE = 30;
@@ -240,6 +241,15 @@ export class BootWarmup {
 const pinned = new Set<unknown>();
 const pinnedVariantKeys = new Set<string>();
 
+/** Permanent field census: whether post-pin shader mutation actually
+ *  happens in live matches, or a regression reopens the lazy-compile path. */
+export const pinStats = { variants: 0, mutations: 0, carriers: 0 };
+registerDiag('warmup', (): Record<string, unknown> => ({
+  pinVariants: pinStats.variants,
+  pinMutations: pinStats.mutations,
+  pinCarriers: pinStats.carriers,
+}));
+
 /** One immortal specimen per shader-variant key, not per material instance.
  *  The program-release guarantee only needs a single living material per
  *  distinct program; neutering EVERY material the sweep caught (the old
@@ -282,9 +292,12 @@ export function pinMaterials(root: { traverse(cb: (o: never) => void): void }, c
     let fresh = false;
     for (const m of mats) {
       const mat = m as { dispose(): void };
+      const wasPinned = pinned.has(mat);
       const key = pinVariantKey(mat as unknown as Record<string, unknown>, obj);
       if (pinnedVariantKeys.has(key)) {continue;} // variant already immortal - this instance stays mortal
       pinnedVariantKeys.add(key);
+      pinStats.variants += 1;
+      if (wasPinned) {pinStats.mutations += 1;}
       // Disposal only needs neutering once, but the variant check must run
       // even on an already-pinned material: team/rim/bake patches mutate
       // customProgramCacheKey AFTER the first sweep, and skipping here meant
@@ -298,7 +311,7 @@ export function pinMaterials(root: { traverse(cb: (o: never) => void): void }, c
     // Carriers of never-before-seen variants - the mid-match straggler
     // precompile keys off these. Repeat reports for one material are
     // deliberate when post-spawn patches mutate its shader key.
-    if (fresh && carriers) {carriers.push(obj as object);}
+    if (fresh && carriers) {carriers.push(obj as object); pinStats.carriers += 1;}
   });
 }
 

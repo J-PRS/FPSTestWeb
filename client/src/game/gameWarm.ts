@@ -28,12 +28,7 @@ const _prewarmPos = new THREE.Vector3(0, -500, 0);
  *  freeze can reach it (see the freeze below). */
 let warmWeaponGroup: THREE.Group | null | undefined;
 
-function rewarmTick(deps: GameLoopDeps, st: LoopState): void {
-  // Per-frame pin sweep for the first seconds after warm: combat transients
-  // (ribbons, flashes) live sub-second - a debounced sweep never catches them
-  // alive, so their programs churn compile-release through the whole first
-  // fight. Dedupe makes already-pinned materials near-free; the traversal is
-  // a fraction of a millisecond and the window self-closes.
+function pinSweepAndPrecompile(deps: GameLoopDeps, st: LoopState): void {
   // Permanent pin sweep: compile-release churn does not end at frame 600 -
   // progdiff shows post-veil transients (blast/vfx materials created mid-match,
   // dying seconds later) recompile in mega-batches because three.js releases a
@@ -61,6 +56,10 @@ function rewarmTick(deps: GameLoopDeps, st: LoopState): void {
       fxJobSample('precompile', performance.now() - pc0);
     }
   }
+}
+
+function rewarmTick(deps: GameLoopDeps, st: LoopState): void {
+  pinSweepAndPrecompile(deps, st);
   const rewarm = st.rewarmT ?? 0;
   if (rewarm > 0) {
     st.rewarmT = rewarm - 1;
