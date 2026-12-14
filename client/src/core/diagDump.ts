@@ -357,17 +357,13 @@ function nearMeLines(ctx: StateDebugContext): string[] {
   const cam = ctx.getCamera?.();
   const me = ctx.getPlayer().pos;
   const RADIUS = 4;
-  type Ent = { kind?: string; nugget?: { pos: { x: number; y: number; z: number } } };
-  const pm = ctx.world?.netPickups as Map<number, Ent> | undefined;
+  const pm = ctx.world?.netPickups as NearPickupMap;
   const hits: { d: number; label: string }[] = [];
   const wp = { x: 0, y: 0, z: 0 };
   scene.traverse((o): void => {
     const mesh = o as THREE.Mesh;
     if (!mesh.isMesh || !o.visible) {return;}
-    // Viewmodel skip: any ancestor chain that reaches the camera is a gun.
-    for (let a: THREE.Object3D | null = o.parent; a; a = a.parent) {
-      if (cam && a === cam) {return;}
-    }
+    if (hasCameraAncestor(o, cam)) {return;}
     const geo = mesh.geometry as THREE.BufferGeometry | undefined;
     const verts = geo?.attributes?.position?.count ?? 0;
     if (verts > 2000) {return;} // terrain chunks / big static geo
@@ -376,58 +372,102 @@ function nearMeLines(ctx: StateDebugContext): string[] {
     wp.x = e[12]!; wp.y = e[13]!; wp.z = e[14]!;
     const d = Math.hypot(wp.x - me.x, wp.y - me.y, wp.z - me.z);
     if (d > RADIUS) {return;}
-    // Label: own type + first non-empty name up the chain.
-    let nm2 = o.name;
-    for (let a: THREE.Object3D | null = o.parent; !nm2 && a; a = a.parent) {nm2 = a.name;}
-    const inst = (mesh as unknown as THREE.InstancedMesh).isInstancedMesh ? `x${(mesh as unknown as THREE.InstancedMesh).count}` : '';
-    // Wire-pickup enrichment: nearest wire pickup within 1.5m of the mesh.
-    let wireTag = '';
-    if (pm) {
-      for (const [id, ent] of pm) {
-        const pp = ent.nugget?.pos;
-        if (!pp) {continue;}
-        if (Math.hypot(pp.x - wp.x, pp.y - wp.y, pp.z - wp.z) < 1.5) {
-          wireTag = ` WIRE#${id}:${ent.kind ?? '?'}`;
-          break;
-        }
-      }
-    }
-    // Identity hints for unnamed meshes: the markProbe dbg tag (fxMesh
-    // labels), geometry class, and material color - a zombie lump with no
-    // name still narrows to a system by shape+tint in one line.
-    const {dbg} = (o.userData as { dbg?: { kind?: string; label?: string } });
-    const dbgTag = dbg ? ` dbg=${dbg.label ?? dbg.kind ?? '?'}` : '';
-    const geoT = geo?.constructor?.name?.replace(/Geometry$/, '') ?? '?';
-    const mat = mesh.material as THREE.MeshStandardMaterial | undefined;
-    const col = mat?.color ? `#${mat.color.getHexString()}` : '';
-    hits.push({ d, label: `${mesh.type}${inst}${nm2 ? ` "${nm2}"` : ''} v${verts}:${geoT}${col}@(${wp.x.toFixed(1)},${wp.y.toFixed(1)},${wp.z.toFixed(1)}) d=${d.toFixed(2)}m${wireTag}${dbgTag}` });
+    hits.push({ d, label: nearMeshLabel(o, mesh, verts, wp, d, wireTagAt(pm, wp)) });
   });
   hits.sort((a, b): number => a.d - b.d);
   const rows = hits.slice(0, 12);
   const out = [`nearme: ${hits.length} meshes within ${RADIUS}m${hits.length > rows.length ? ` (+${hits.length - rows.length} more)` : ''}`,
     ...rows.map((h): string => `  ${h.label}`)];
-  // Nugget-level scan: pickups render instanced (pool mesh at origin), so
-  // the mesh-walk above can never see them - the zombie-coin question is
-  // only answerable here. WIRE#id = netPickups entry owns this nugget;
-  // NOWIRE = nothing on the wire backs it (zombie visual or local loot).
   if (ctx.getNuggets) {
-    const wireOf = new Map<object, number>();
-    for (const [id, ent] of pm ?? []) {
-      const n = (ent as { nugget?: object }).nugget;
-      if (n) {wireOf.set(n, id);}
-    }
-    const near: string[] = [];
-    for (const n of ctx.getNuggets()) {
-      const d = Math.hypot(n.pos.x - me.x, n.pos.y - me.y, n.pos.z - me.z);
-      if (d > RADIUS) {continue;}
-      const wid = wireOf.get(n as object);
-      const wire = wid === undefined ? (n.serverOwned ? 'NOWIRE-zombie' : 'local') : `WIRE#${wid}`;
-      const st = n.dead ? 'dead' : n.collected ? 'fading' : n.atRest ? 'rest' : 'live';
-      near.push(`  nugget ${n.kind ?? '?'}${n.val && n.val > 1 ? ` v${n.val}` : ''} ${wire} ${st}${n.serverOwned ? ' srv' : ''}@(${n.pos.x.toFixed(1)},${n.pos.y.toFixed(1)},${n.pos.z.toFixed(1)}) d=${d.toFixed(2)}m`);
-    }
-    out.push(`nearnugs: ${near.length} within ${RADIUS}m`, ...near);
+    out.push(...nearNuggetLines(ctx.getNuggets, me, RADIUS, pm));
   }
   return out;
+}
+
+type NearPickupEnt = { kind?: string; nugget?: { pos: { x: number; y: number; z: number } } };
+type NearPickupMap = Map<number, NearPickupEnt> | undefined;
+type NearPos = { x: number; y: number; z: number };
+type NearNugget = {
+  pos: NearPos;
+  kind?: string;
+  val?: number;
+  serverOwned: boolean;
+  collected: boolean;
+  dead: boolean;
+  atRest: boolean;
+};
+
+function hasCameraAncestor(o: THREE.Object3D, cam: THREE.Camera | null | undefined): boolean {
+  // Viewmodel skip: any ancestor chain that reaches the camera is a gun.
+  for (let a: THREE.Object3D | null = o.parent; a; a = a.parent) {
+    if (cam && a === cam) {return true;}
+  }
+  return false;
+}
+
+function wireTagAt(pm: NearPickupMap, wp: NearPos): string {
+  if (!pm) {return '';}
+  // Wire-pickup enrichment: nearest wire pickup within 1.5m of the mesh.
+  for (const [id, ent] of pm) {
+    const pp = ent.nugget?.pos;
+    if (!pp) {continue;}
+    if (Math.hypot(pp.x - wp.x, pp.y - wp.y, pp.z - wp.z) < 1.5) {
+      return ` WIRE#${id}:${ent.kind ?? '?'}`;
+    }
+  }
+  return '';
+}
+
+function nearMeshLabel(o: THREE.Object3D, mesh: THREE.Mesh, verts: number,
+    wp: NearPos, d: number, wireTag: string): string {
+  // Label: own type + first non-empty name up the chain.
+  let nm2 = o.name;
+  for (let a: THREE.Object3D | null = o.parent; !nm2 && a; a = a.parent) {nm2 = a.name;}
+  const inst = (mesh as unknown as THREE.InstancedMesh).isInstancedMesh ? `x${(mesh as unknown as THREE.InstancedMesh).count}` : '';
+  // Identity hints for unnamed meshes: the markProbe dbg tag (fxMesh
+  // labels), geometry class, and material color - a zombie lump with no
+  // name still narrows to a system by shape+tint in one line.
+  const {dbg} = (o.userData as { dbg?: { kind?: string; label?: string } });
+  const dbgTag = dbg ? ` dbg=${dbg.label ?? dbg.kind ?? '?'}` : '';
+  const geo = mesh.geometry as THREE.BufferGeometry | undefined;
+  const geoT = geo?.constructor?.name?.replace(/Geometry$/, '') ?? '?';
+  const mat = mesh.material as THREE.MeshStandardMaterial | undefined;
+  const col = mat?.color ? `#${mat.color.getHexString()}` : '';
+  return `${mesh.type}${inst}${nm2 ? ` "${nm2}"` : ''} v${verts}:${geoT}${col}@(${wp.x.toFixed(1)},${wp.y.toFixed(1)},${wp.z.toFixed(1)}) d=${d.toFixed(2)}m${wireTag}${dbgTag}`;
+}
+
+function nuggetWire(wid: number | undefined, serverOwned: boolean): string {
+  if (wid !== undefined) {return `WIRE#${wid}`;}
+  return serverOwned ? 'NOWIRE-zombie' : 'local';
+}
+
+function nuggetState(n: NearNugget): string {
+  if (n.dead) {return 'dead';}
+  if (n.collected) {return 'fading';}
+  if (n.atRest) {return 'rest';}
+  return 'live';
+}
+
+/** Nugget-level scan: pickups render instanced (pool mesh at origin), so
+ *  the mesh-walk can never see them - the zombie-coin question is only
+ *  answerable here. WIRE#id = netPickups entry owns this nugget; NOWIRE =
+ *  nothing on the wire backs it (zombie visual or local loot). */
+function nearNuggetLines(getNuggets: NonNullable<StateDebugContext['getNuggets']>,
+    me: NearPos, radius: number, pm: NearPickupMap): string[] {
+  const wireOf = new Map<object, number>();
+  for (const [id, ent] of pm ?? []) {
+    const n = (ent as { nugget?: object }).nugget;
+    if (n) {wireOf.set(n, id);}
+  }
+  const near: string[] = [];
+  for (const n of getNuggets()) {
+    const d = Math.hypot(n.pos.x - me.x, n.pos.y - me.y, n.pos.z - me.z);
+    if (d > radius) {continue;}
+    const wire = nuggetWire(wireOf.get(n as object), n.serverOwned);
+    const st = nuggetState(n);
+    near.push(`  nugget ${n.kind ?? '?'}${n.val && n.val > 1 ? ` v${n.val}` : ''} ${wire} ${st}${n.serverOwned ? ' srv' : ''}@(${n.pos.x.toFixed(1)},${n.pos.y.toFixed(1)},${n.pos.z.toFixed(1)}) d=${d.toFixed(2)}m`);
+  }
+  return [`nearnugs: ${near.length} within ${radius}m`, ...near];
 }
 
 /** Rendered pickup census - the "coins on the floor" cross-check. Lists
@@ -445,7 +485,7 @@ function pickupCensusLines(ctx: StateDebugContext): string[] {
   const rows = [...pm.entries()].map(([id, e]): { id: number; e: Ent; d: number } => {
     const pos = e.nugget?.pos;
     return { id, e, d: pos ? Math.hypot(pos.x - me.x, pos.y - me.y, pos.z - me.z) : 9999 };
-  }).sort((a, b): number => a.d - b.d);
+  }).toSorted((a, b): number => a.d - b.d);
   // Settle-state census: the hash lane reads pos null for any nugget
   // whose settled flag never flipped - a zero-vel spawn (roster rows
   // carry vel 0,0,0 for server-rested pickups) can never settle in

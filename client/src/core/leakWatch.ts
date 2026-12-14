@@ -113,6 +113,11 @@ function texturesOf(mat: THREE.Material): THREE.Texture[] {
 // key is the mesh; the value set is what we already registered FOR it.
 const seen = new WeakMap<object, Set<string>>();
 
+function materialList(material: THREE.Material | THREE.Material[] | undefined): THREE.Material[] {
+  if (Array.isArray(material)) {return material;}
+  return material ? [material] : [];
+}
+
 function scanObject(obj: THREE.Object3D, site: Error | string): void {
   const anyObj = obj as unknown as { geometry?: THREE.BufferGeometry; material?: THREE.Material | THREE.Material[] };
   let have = seen.get(obj);
@@ -121,7 +126,7 @@ function scanObject(obj: THREE.Object3D, site: Error | string): void {
     have.add(anyObj.geometry.uuid);
     registerResource(anyObj.geometry, anyObj.geometry.uuid, 'geometry', site, obj);
   }
-  const mats = Array.isArray(anyObj.material) ? anyObj.material : anyObj.material ? [anyObj.material] : [];
+  const mats = materialList(anyObj.material);
   for (const m of mats) {
     if (!have.has(m.uuid)) {
       have.add(m.uuid);
@@ -192,7 +197,7 @@ function collectSceneUuids(): Set<string> {
   scene?.traverse((o): void => {
     const anyO = o as unknown as { geometry?: { uuid: string }; material?: THREE.Material | THREE.Material[] };
     if (anyO.geometry) {uuids.add(anyO.geometry.uuid);}
-    const mats = Array.isArray(anyO.material) ? anyO.material : anyO.material ? [anyO.material] : [];
+    const mats = materialList(anyO.material);
     for (const m of mats) {
       uuids.add(m.uuid);
       for (const t of texturesOf(m)) {uuids.add(t.uuid);}
@@ -334,7 +339,7 @@ export function leakCensus(): LeakCensus {
   }
   const topSites = [...bySite.entries()]
     .map(([site, v]) => ({ site, orphans: v.orphans, kind: v.kind }))
-    .sort((a, b) => b.orphans - a.orphans)
+    .toSorted((a, b) => b.orphans - a.orphans)
     .slice(0, 8);
   // growth verdict: compare mean of first third vs last third of history
   let growing = false;
