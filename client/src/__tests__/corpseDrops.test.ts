@@ -34,6 +34,8 @@ describe('corpse-scatter drop ordering', (): void => {
   afterEach((): void => { vi.useRealTimers(); });
 
   const pickups = (): Map<number, any> => h.world.netPickups as unknown as Map<number, any>;
+  const parked = (id: number): boolean =>
+    (h.world as { netPickupsParked?: Map<number, unknown> }).netPickupsParked?.has(id) === true;
 
   it('drop-before-kill: parked spawn bursts from the late corpse', (): void => {
     const at = { x: 10, y: 0, z: 10 };
@@ -57,7 +59,9 @@ describe('corpse-scatter drop ordering', (): void => {
     const e = pickups().get(8);
     expect(e).toBeDefined();
     expect(e.nugget.pos.x).toBeCloseTo(20.5);
-    expect(vi.getTimerCount()).toBe(0);
+    // Semantic, not global: unrelated heartbeat/session timers are
+    // legitimate residents now - assert no park exists for THIS drop.
+    expect(parked(8)).toBe(false);
   });
 
   it('no corpse inside the grace: drop appears at wire truth on expiry', (): void => {
@@ -78,7 +82,7 @@ describe('corpse-scatter drop ordering', (): void => {
     const e = pickups().get(12);
     expect(e).toBeDefined();
     expect(e.nugget.pos.x).toBeCloseTo(-50);
-    expect(vi.getTimerCount()).toBe(0);
+    expect(parked(12)).toBe(false);
   });
 
   it('collect inside the grace cancels the park - drop never materializes', (): void => {
@@ -91,6 +95,6 @@ describe('corpse-scatter drop ordering', (): void => {
   it('powerups never park - unrelated spawns must not get yanked to a corpse', (): void => {
     feed(h.nm, { type: 'pickupSpawn', id: 11, pos: { x: 0, y: 1, z: 0 }, kind: 'heal', val: 1 } as ServerMessage);
     expect(pickups().has(11)).toBe(true);
-    expect(vi.getTimerCount()).toBe(0);
+    expect(parked(11)).toBe(false);
   });
 });

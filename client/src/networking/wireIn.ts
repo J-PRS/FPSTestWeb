@@ -33,7 +33,11 @@ import { urlParams } from '../core/params.js';
 const logger = new ChildLogger('Wire');
 /** Ghost-delta tail stats - see handlePlayerHit. window-exposed for diagDump. */
 const gdStats = { n: 0, sum: 0, max: 0, over2: 0, over4: 0 };
-(window as unknown as { __gdStats?: typeof gdStats }).__gdStats = gdStats;
+// window guard: net-layer unit tests import this module in a DOM-less bun
+// process - the export is diagDump-only.
+if (typeof window !== 'undefined') {
+  (window as unknown as { __gdStats?: typeof gdStats }).__gdStats = gdStats;
+}
 
 /** Last gameState's server stamp - Alt+Q prints it next to deploy:. */
 export const serverStamp = { version: '?', build: '?', url: '?' };
