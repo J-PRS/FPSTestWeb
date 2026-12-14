@@ -79,6 +79,7 @@ export function kickF(v: ViewModel, strength = 1): void {
       v.flashMesh.position.copy(_flashPark);
       v.flashMesh2.position.copy(_flashPark);
     }
+    v.flashLight.position.copy(v.flashMesh.position);
     v.flashMesh.rotation.z = Math.random() * Math.PI * 2;
     const s = (0.85 + Math.random() * 0.3) * f.scale;
     v.flashBaseS = s;

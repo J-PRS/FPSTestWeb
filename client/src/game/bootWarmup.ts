@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { ChildLogger } from '../core/Logger.js';
-import { pendingSpawn } from '../core/compileHook.js';
+import { pendingSpawn, recentBirths } from '../core/compileHook.js';
+import { pinMaterials, pinPrograms, pinStats } from '../core/materialPin.js';
 import { registerDiag } from '../core/fxDiag.js';
 
 const STABLE_FRAME_SECONDS = 0.035;
@@ -66,7 +67,7 @@ export class BootWarmup {
   private baselineSeeded = false;
   private worst = 0;
   private p50Samples: number[] = [];
-  private hitches: { dt: number; at: number; gpu?: { programs: number; textures: number; geometries: number }; newProgs?: string[] }[] = [];
+  private hitches: { dt: number; at: number; gpu?: { programs: number; textures: number; geometries: number }; newProgs?: string[]; born?: string }[] = [];
   private seenProgs = new Set<object>();
 
   get released(): boolean { return this.ready; }
@@ -84,6 +85,25 @@ export class BootWarmup {
    *  Identity is the program OBJECT, not the shader name: dozens of
    *  define-variants share one shaderName, so name-keying blinded the
    *  attribution entirely (first variant marked the whole family seen). */
+  private scanPrograms(progs: { cacheKey?: string }[]): string[] | undefined {
+    if (!this.baselineSeeded) {
+      // First post-release frame is the baseline: programs present now
+      // compiled BEHIND the veil (validation sweep included). Without
+      // this seeding the capture flooded with ~150 false positives and
+      // drowned the genuinely-live compiles the probe hunts.
+      this.baselineSeeded = true;
+      for (const pr of progs) {this.seenProgs.add(pr);}
+    }
+    const fresh: string[] = [];
+    for (const pr of progs) {
+      if (this.seenProgs.has(pr)) {continue;}
+      this.seenProgs.add(pr);
+      fresh.push(progLabel(pr.cacheKey, (pr as { name?: string }).name));
+      this.captureKey(pr);
+    }
+    return fresh.length > 0 ? fresh : undefined;
+  }
+
   private observe(frameSeconds: number, gpu?: { programs: number; textures: number; geometries: number; progs?: { cacheKey?: string }[] }): void {
     const dt = Number.isFinite(frameSeconds) && frameSeconds > 0 ? frameSeconds : 0;
     if (dt <= 0 || this.observeS >= OBSERVE_SECONDS) {return;}
@@ -94,21 +114,8 @@ export class BootWarmup {
     this.observeS += dt;
     this.worst = Math.max(this.worst, dt);
     this.p50Samples.push(dt);
-    let newProgs: string[] | undefined;
-    if (gpu?.progs) {
-      if (!this.baselineSeeded) {
-        // First post-release frame is the baseline: programs present now
-        // compiled BEHIND the veil (validation sweep included). Without
-        // this seeding the capture flooded with ~150 false positives and
-        // drowned the genuinely-live compiles the probe hunts.
-        this.baselineSeeded = true;
-        for (const pr of gpu.progs) {this.seenProgs.add(pr);}
-      }
-      const fresh: string[] = [];
-      for (const pr of gpu.progs) {if (!this.seenProgs.has(pr)) {this.seenProgs.add(pr); fresh.push(progLabel(pr.cacheKey, (pr as { name?: string }).name)); this.captureKey(pr);}}
-      if (fresh.length > 0) {newProgs = fresh;}
-    }
-    if (dt > HITCH_FRAME_SECONDS) {this.hitches.push({ dt, at: this.observeS, gpu, newProgs });}
+    const newProgs = gpu?.progs ? this.scanPrograms(gpu.progs) : undefined;
+    if (dt > HITCH_FRAME_SECONDS) {this.hitches.push({ dt, at: this.observeS, gpu, newProgs, born: newProgs?.length ? recentBirths(1500) : undefined });}
     if (this.observeS >= OBSERVE_SECONDS) {this.report();}
   }
 
@@ -116,11 +123,11 @@ export class BootWarmup {
    *  probes via window.__postVeilProgs - the key encodes every program
    *  parameter (fog/lights/maps/vertexColors), so the family is
    *  fingerprintable instead of guessed from the label fragment. */
-  private captureKey(pr: { cacheKey?: string }): void {
+  private captureKey(pr: { cacheKey?: string; type?: string; name?: string }): void {
     try {
-      const w = window as unknown as { __postVeilProgs?: { at: number; key: string }[] };
+      const w = window as unknown as { __postVeilProgs?: { at: number; t?: number; key: string; type?: string; name?: string }[] };
       if (!w.__postVeilProgs) {w.__postVeilProgs = [];}
-      if (w.__postVeilProgs.length < 256 && pr.cacheKey) {w.__postVeilProgs.push({ at: Number(this.observeS.toFixed(2)), key: pr.cacheKey });}
+      if (w.__postVeilProgs.length < 256 && pr.cacheKey) {w.__postVeilProgs.push({ at: Number(this.observeS.toFixed(2)), t: performance.now() / 1000, key: pr.cacheKey, type: pr.type, name: pr.name });}
     } catch { /* forensic only */ }
   }
 
@@ -199,7 +206,7 @@ export class BootWarmup {
     const sorted = [...this.p50Samples].toSorted((a, b) => a - b);
     const p = (q: number): number => (sorted[Math.min(sorted.length - 1, Math.floor(sorted.length * q))] ?? 0) * 1000;
     const top = this.hitches.toSorted((a, b) => b.dt - a.dt).slice(0, 5)
-      .map((h) => `${(h.dt * 1000).toFixed(0)}ms@${h.at.toFixed(1)}s${h.gpu ? ` p${h.gpu.programs}/t${h.gpu.textures}/g${h.gpu.geometries}` : ''}${h.newProgs?.length ? ` +${h.newProgs.length}prog[${h.newProgs.slice(0, 4).join(',')}]` : ''}`).join(' ');
+      .map((h) => `${(h.dt * 1000).toFixed(0)}ms@${h.at.toFixed(1)}s${h.gpu ? ` p${h.gpu.programs}/t${h.gpu.textures}/g${h.gpu.geometries}` : ''}${h.newProgs?.length ? ` +${h.newProgs.length}prog[${h.newProgs.slice(0, 4).join(',')}]` : ''}${h.born ? ` born=${h.born}` : ''}`).join(' ');
     const n = this.hitches.length;
     const line = `post-veil ${OBSERVE_SECONDS}s pacing: p50=${p(0.5).toFixed(1)}ms p95=${p(0.95).toFixed(1)}ms worst=${(this.worst * 1000).toFixed(1)}ms hitches=${n}${n > 0 ? ` top=${top}` : ''}`;
     if (n === 0) {logger.info(line);} else {logger.warn(line);}
@@ -229,21 +236,6 @@ export class BootWarmup {
     return new Promise((resolve): void => {this.resolvers.push(resolve);});
   }
 }
-
-/** Program pinning. Three.js releases a shader program when the last
- *  material using it is disposed - so every warm instance that gets
- *  disposed (beam, ribbons, explosions, bake rigs) UNDOES the warm, and
- *  the first live use pays the compile again (progdiff: big compile
- *  hitches yet zero net new programs = compile-release churn). Pinning
- *  neuters material.dispose on the warm instances: the program refcount
- *  never reaches zero, live transients can churn freely. Memory cost is
- *  a few dozen materials; render cost zero (all 500m underground). */
-const pinned = new Set<unknown>();
-const pinnedVariantKeys = new Set<string>();
-
-/** Permanent field census: whether post-pin shader mutation actually
- *  happens in live matches, or a regression reopens the lazy-compile path. */
-export const pinStats = { variants: 0, mutations: 0, carriers: 0 };
 
 type CompileKeyRow = { t?: number; at?: number; key: string };
 
@@ -291,70 +283,7 @@ registerDiag('warmup', (): Record<string, unknown> => ({
   ...compileKeyDiagnostics(),
 }));
 
-/** One immortal specimen per shader-variant key, not per material instance.
- *  The program-release guarantee only needs a single living material per
- *  distinct program; neutering EVERY material the sweep caught (the old
- *  design) made all mid-match churn immortal - measured end-to-end as
- *  GPU textures climbing +5/min through entire matches (67->131 in 12min)
- *  while programs stayed flat. Key is generous on purpose: over-pinning
- *  costs one specimen per spurious split, under-pinning only re-admits
- *  partial churn. customProgramCacheKey carries the onBeforeCompile
- *  variants (hull rims, bake rigs) that constructor+maps cannot see. */
-function pinVariantKey(mat: Record<string, unknown>, carrier?: unknown): string {
-  let k = `${mat.type}|${(mat.name as string) ?? ''}`;
-  const vs = mat.vertexShader as string | undefined;
-  if (vs) {k += `|v${vs.length}f${((mat.fragmentShader as string) ?? '').length}`;}
-  const defs = mat.defines as Record<string, unknown> | undefined;
-  if (defs) {k += `|d${Object.keys(defs).toSorted().join(',')}`;}
-  for (const slot of ['map', 'normalMap', 'roughnessMap', 'metalnessMap', 'aoMap', 'emissiveMap', 'alphaMap', 'lightMap']) {
-    if (mat[slot]) {k += `|${slot}`;}
-  }
-  // Programs also split on mesh use-flags - the same material compiles a
-  // different variant on a skinned/morph carrier than on a static mesh.
-  const c = carrier as { isSkinnedMesh?: boolean; morphTargetInfluences?: unknown } | undefined;
-  if (c?.isSkinnedMesh) {k += '|sk';}
-  if (c?.morphTargetInfluences) {k += '|mo';}
-  try {
-    const ck = (mat as { customProgramCacheKey?: () => string }).customProgramCacheKey?.();
-    if (ck) {k += `|c${ck.length}${ck.slice(0, 40)}`;}
-  } catch { /* cache key best-effort */ }
-  return k;
-}
-
-function materialList(material: unknown): unknown[] {
-  if (Array.isArray(material)) {return material;}
-  return material ? [material] : [];
-}
-
-export function pinMaterials(root: { traverse(cb: (o: never) => void): void }, carriers?: object[]): void {
-  root.traverse((o: never): void => {
-    const obj = o as { material?: unknown };
-    const mats = materialList(obj.material);
-    let fresh = false;
-    for (const m of mats) {
-      const mat = m as { dispose(): void };
-      const wasPinned = pinned.has(mat);
-      const key = pinVariantKey(mat as unknown as Record<string, unknown>, obj);
-      if (pinnedVariantKeys.has(key)) {continue;} // variant already immortal - this instance stays mortal
-      pinnedVariantKeys.add(key);
-      pinStats.variants += 1;
-      if (wasPinned) {pinStats.mutations += 1;}
-      // Disposal only needs neutering once, but the variant check must run
-      // even on an already-pinned material: team/rim/bake patches mutate
-      // customProgramCacheKey AFTER the first sweep, and skipping here meant
-      // the mutated shader compiled lazily on its first live draw.
-      if (!pinned.has(mat)) {
-        pinned.add(mat);
-        mat.dispose = (): void => undefined;
-      }
-      fresh = true;
-    }
-    // Carriers of never-before-seen variants - the mid-match straggler
-    // precompile keys off these. Repeat reports for one material are
-    // deliberate when post-spawn patches mutate its shader key.
-    if (fresh && carriers) {carriers.push(obj as object); pinStats.carriers += 1;}
-  });
-}
+export { pinMaterials, pinPrograms, pinStats };
 
 let _validRT: THREE.WebGLRenderTarget | null = null;
 /** Validation renders must target an HDR buffer, not the screen: three.js
@@ -395,6 +324,7 @@ export function renderValidation(renderer: THREE.WebGLRenderer, scene: THREE.Sce
   if (renderer.shadowMap.enabled) {renderer.shadowMap.needsUpdate = true;}
   renderer.setRenderTarget(_validRT);
   try { renderer.render(scene, cam); } finally { renderer.setRenderTarget(null); }
+  pinPrograms(renderer.info?.programs ?? []);
   // (A canvas-output validation pass was tried for srgb-output keys and
   // reverted: even scissored it costs the full scene's draw submission -
   // measured +0.6s veil - while the post-veil hitch telemetry stayed
@@ -412,10 +342,9 @@ export function renderValidation(renderer: THREE.WebGLRenderer, scene: THREE.Sce
  *  the bulk before first draw instead of blocking inside it. Cache hits
  *  make already-compiled materials near-free; the cost is the traversal
  *  plus per-material cache lookups, so callers rate-limit. */
-export function precompileSceneHDR(renderer: THREE.WebGLRenderer, carriers: object[], scene: THREE.Scene, cam: THREE.Camera): void {
+export function precompileSceneHDR(renderer: THREE.WebGLRenderer, carriers: object[], scene: THREE.Scene, cam: THREE.Camera, canvasKeys = false): void {
   _validRT ??= new THREE.WebGLRenderTarget(64, 64, { type: THREE.HalfFloatType });
-  renderer.setRenderTarget(_validRT);
-  try {
+  const compileCarriers = (): void => {
     for (const c of carriers) {
       // 3-arg compile: materials prepare only for the carrier subtree,
       // light/environment keys gather from the real scene - compiling the
@@ -423,5 +352,11 @@ export function precompileSceneHDR(renderer: THREE.WebGLRenderer, carriers: obje
       // ~11ms) for zero benefit over the cache.
       try { renderer.compile(c as never, cam, scene); } catch { /* one bad carrier skips itself */ }
     }
-  } finally { renderer.setRenderTarget(null); }
+  };
+  renderer.setRenderTarget(_validRT);
+  try { compileCarriers(); } finally { renderer.setRenderTarget(null); }
+  // The viewmodel overlay bypasses the composer, so its live keyspace is
+  // the canvas output too. Main-scene callers stay HDR-only on purpose.
+  if (canvasKeys) {compileCarriers();}
+  pinPrograms(renderer.info?.programs ?? []);
 }

@@ -1,4 +1,5 @@
 import { describe, it, expect, vi } from 'vitest';
+import * as THREE from 'three';
 import { BootWarmup } from '../game/bootWarmup.js';
 
 function frames(gate: BootWarmup, count: number, seconds = 1 / 60): void {
@@ -101,6 +102,42 @@ describe('pinMaterials', () => {
     pinMaterials(root as never, second);
     expect(second).toEqual([mesh]);
     expect(pinStats.mutations).toBe(mutationsBefore + 1);
+  });
+
+  it('splits one material across carrier program shapes', async (): Promise<void> => {
+    const { pinMaterials } = await import('../game/bootWarmup.ts');
+    const mat = { name: 'carrier-shape-test', dispose(): void { return; } };
+    const plain = { material: mat, geometry: { attributes: { position: {}, normal: {}, uv: {} } } };
+    const instanced = { ...plain, isInstancedMesh: true, instanceColor: {} };
+    const root = { traverse(cb: (o: unknown) => void): void { cb(plain); cb(instanced); } };
+    const carriers: object[] = [];
+    pinMaterials(root as never, carriers);
+    expect(carriers).toEqual([plain, instanced]);
+  });
+});
+
+describe('precompileSceneHDR', () => {
+  it('compiles canvas-output keys only when the caller renders direct-to-canvas', async (): Promise<void> => {
+    const { precompileSceneHDR } = await import('../game/bootWarmup.ts');
+    const targets: unknown[] = [];
+    const compileTargets: (unknown)[] = [];
+    let bound: unknown = 'unset';
+    const renderer = {
+      setRenderTarget(target: unknown): void { bound = target; targets.push(target); },
+      compile(): void { compileTargets.push(bound); },
+    };
+    const carrier = new THREE.Group();
+    const scene = new THREE.Scene();
+    const cam = new THREE.PerspectiveCamera();
+
+    precompileSceneHDR(renderer as never, [carrier], scene, cam);
+    expect(compileTargets.filter((t): boolean => t === null).length).toBe(0);
+
+    compileTargets.length = 0;
+    precompileSceneHDR(renderer as never, [carrier], scene, cam, true);
+    expect(compileTargets.filter((t): boolean => t === null).length).toBe(1);
+    expect(compileTargets.length).toBe(2);
+    expect(targets[targets.length - 1]).toBeNull();
   });
 });
 

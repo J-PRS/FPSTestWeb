@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { recentBirths } from './compileHook.js';
+import { pinMaterials, pinPrograms } from './materialPin.js';
 
 export interface CompilePipeline {
   warmup: () => void;
@@ -124,28 +125,39 @@ export function makeCompilePipeline(renderer: THREE.WebGLRenderer, scene: THREE.
   };
 
   const compileParallel = (obj: THREE.Object3D, targetScene?: THREE.Object3D): Promise<void> => {
-    // Serialized: overlapping compile() passes waste driver work and
-    // the poll sets would race. Chain behind any in-flight pass.
+    // Program CREATION serializes (compile() mutates renderer state), but
+    // link completion must not: a join wave otherwise queues each rig behind
+    // the previous rig's driver links, the 150ms reveal cap expires, and the
+    // first visible draw compiles the very programs the queue was avoiding.
+    // The chain covers only the critical compile section; each caller still
+    // waits for its own links while later objects compile in parallel.
     const prev = compileChain;
-    const run = (async (): Promise<void> => {
+    const critical = (async (): Promise<{ fresh: unknown[]; khr: boolean } | null> => {
       if (prev) {await prev.catch((): void => {});}
-      const khr = renderer.getContext().getExtension('KHR_parallel_shader_compile');
+      const khr = renderer.getContext().getExtension('KHR_parallel_shader_compile') !== null;
       const before = new Set(renderer.info.programs ?? []);
       compileRT ??= new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType });
       const compileT0 = performance.now();
-      if (!compileBothKeyspaces(renderer, obj, camera, targetScene, compileRT)) {return;}
+      if (!compileBothKeyspaces(renderer, obj, camera, targetScene, compileRT)) {return null;}
+      // Pin at compile time, not on the next periodic sweep: team/rim
+      // patches can replace these materials within a frame or two, and an
+      // unpinned dispose releases the just-compiled program before the
+      // first visible draw (the measured compile-release churn race).
+      try { pinMaterials(obj as never); } catch { /* pinning is best-effort */ }
+      pinPrograms(renderer.info.programs ?? []);
       // Identity diff, not count delta: three swap-removes released programs,
       // so count arithmetic can misreport fresh keys after transient churn.
       const fresh = (renderer.info.programs ?? []).filter((p): boolean => !before.has(p));
       noteCompileCost(renderer, obj, compileT0, fresh.length);
       warmObjectTextures(renderer, obj);
       noteCompileKeys(fresh);
-      if (!khr) {return;} // no parallel ext: compile() already blocked; nothing to poll
-      if (fresh.length === 0) {return;}
-      await waitForProgramLinks(fresh);
+      return { fresh, khr };
     })();
-    compileChain = run;
-    return run;
+    compileChain = critical.then((): void => undefined, (): void => undefined);
+    return critical.then(async (pass): Promise<void> => {
+      if (!pass || !pass.khr || pass.fresh.length === 0) {return;}
+      await waitForProgramLinks(pass.fresh);
+    });
   };
 
   return { warmup, compileParallel };

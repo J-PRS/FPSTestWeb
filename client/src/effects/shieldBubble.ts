@@ -124,7 +124,7 @@ const FRAG = /* glsl */ `
 /** The raw field material - for callers that wrap their own geometry
  *  (viewmodel gun overlay). They own mesh lifecycle + uTime ticking. */
 export function makeShieldMaterial(color = 0x3F_A8_DD): THREE.ShaderMaterial {
-  return new THREE.ShaderMaterial({
+  const mat = new THREE.ShaderMaterial({
     vertexShader: VERT,
     fragmentShader: FRAG,
     transparent: true,
@@ -137,6 +137,8 @@ export function makeShieldMaterial(color = 0x3F_A8_DD): THREE.ShaderMaterial {
       uColor: { value: new THREE.Color(color) },
     }),
   });
+  mat.name = 'shieldBubble';
+  return mat;
 }
 
 export interface ShieldBubble {
@@ -166,6 +168,7 @@ export function makeShieldedMesh(parent: THREE.Object3D, geometry: THREE.BufferG
       uColor: { value: new THREE.Color(color) },
     }),
   });
+  mat.name = 'shieldBubble';
   const mesh = new THREE.Mesh(geometry, mat);
   mesh.visible = false;
   parent.add(mesh);
@@ -215,6 +218,8 @@ export function makeContouredShield(modelRoot: THREE.Object3D, color = 0x3F_A8_D
       uInflate: { value: 0.04 },
     }),
   });
+
+  mat.name = 'shieldBubbleSkinned';
 
   const clones: THREE.SkinnedMesh[] = [];
   for (const src of sources) {

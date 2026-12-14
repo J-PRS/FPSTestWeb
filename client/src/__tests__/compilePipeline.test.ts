@@ -42,6 +42,35 @@ describe('compilePipeline', (): void => {
     expect(rig.initTexture).toHaveBeenCalledWith(texture);
   });
 
+  it('pins compiled materials before the spawn frame can replace them', async (): Promise<void> => {
+    const rig = fakeRenderer();
+    const pipe = makeCompilePipeline(rig.renderer, new THREE.Scene(), new THREE.PerspectiveCamera());
+    const mat = new THREE.MeshBasicMaterial();
+    mat.customProgramCacheKey = (): string => 'compile-pin-test';
+    let disposed = false;
+    mat.addEventListener('dispose', (): void => { disposed = true; });
+    const mesh = new THREE.Mesh(new THREE.BufferGeometry(), mat);
+
+    await pipe.compileParallel(mesh);
+    mat.dispose();
+
+    expect(disposed).toBe(false);
+  });
+
+  it('retains compiled programs across later material disposal', async (): Promise<void> => {
+    const prog = { cacheKey: 'program-retain-test', usedTimes: 1 };
+    const programs: unknown[] = [];
+    const rig = fakeRenderer(programs, false, (): void => {
+      if (!programs.includes(prog)) {programs.push(prog);}
+    });
+    const pipe = makeCompilePipeline(rig.renderer, new THREE.Scene(), new THREE.PerspectiveCamera());
+
+    await pipe.compileParallel(new THREE.Group());
+    await pipe.compileParallel(new THREE.Group());
+
+    expect(prog.usedTimes).toBe(2);
+  });
+
   it('records fresh compile keys even when KHR polling is unavailable', async (): Promise<void> => {
     const w = window as unknown as { __compileKeys?: { t: number; key: string }[] };
     w.__compileKeys = [];
@@ -60,7 +89,7 @@ describe('compilePipeline', (): void => {
     }
   });
 
-  it('serializes overlapping passes behind the in-flight KHR wait', async (): Promise<void> => {
+  it('serializes compile creation without serializing KHR link waits', async (): Promise<void> => {
     let ready = false;
     const prog = { cacheKey: 'prog-a', isReady: (): boolean => ready };
     const programs: unknown[] = [];
@@ -73,7 +102,7 @@ describe('compilePipeline', (): void => {
     const first = pipe.compileParallel(obj);
     const second = pipe.compileParallel(obj);
     await tick();
-    expect(rig.compile).toHaveBeenCalledTimes(2);
+    expect(rig.compile).toHaveBeenCalledTimes(4);
 
     ready = true;
     await first;

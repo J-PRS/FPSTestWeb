@@ -158,14 +158,16 @@ export class ViewModel {
     this.flashMesh = hf.flashMesh;
     this.flashMesh2 = hf.flashMesh2;
     // Muzzle light - the half of a retro flash nobody draws: for ~60ms
-    // the shot actually LIGHTS the gun and hands. Parented to the quad so
-    // it inherits the per-weapon muzzle park and sway/kick for free.
+    // the shot actually LIGHTS the gun and hands. Position is synced to
+    // the quad each frame so it still rides the per-weapon muzzle park.
     this.flashLight = new THREE.PointLight(0xFF_FF_FF, 0, 2.2, 2);
     // visible stays TRUE forever - intensity 0 already reads as off, and
     // toggling visibility changes the scene light COUNT, which is a
     // program-key dimension: every first shot recompiled the entire
     // vmScene in the new light configuration (the first-fight hitch).
-    this.flashMesh.add(this.flashLight);
+    // Parent to the always-visible vm group, not the flash quad: an
+    // invisible ancestor removes the light from program-key light counts.
+    this.group.add(this.flashLight);
 
     // Bottom-right, mostly centered - Quake guns sit low and fat
     this.group.scale.setScalar(0.8);
@@ -559,7 +561,10 @@ export class ViewModel {
     // Flash decay - sqrt curve: bright spike, fast falloff. The two quads
     // grow/shrink in opposite directions (Effekseer's recipe - mirrored
     // envelopes read as an event, identical ones read flat), and the
-    // muzzle light dies on the same curve.
+    // muzzle light dies on the same curve. The light is parented to the
+    // stable vm group for light-count stability, so it follows the quad's
+    // muzzle park explicitly.
+    this.flashLight.position.copy(this.flashMesh.position);
     if (this.flashT > 0) {
       this.flashT -= dt;
       const k = Math.max(this.flashT / (ViewModel.FLASH_LIFE * this.flashLifeScale), 0);
