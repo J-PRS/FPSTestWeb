@@ -93,3 +93,26 @@ describe('chambered eligibility', () => {
     expect(chamberedEligible(undefined)).toBe(true); // unknown weapons: old behavior
   });
 });
+
+describe('sharpshooter/bombardier blast pairing', () => {
+  it('the direct-damage mod is inert on blast-less shells, live on blast shells', async () => {
+    const { shellDamage } = await import('../src/serverAttacks.ts');
+    const { getWeaponStats, WeaponType } = await import('../../shared/weapons.ts');
+    const sharp = perkMods('sharpshooter');
+    const bomb = perkMods('bombardier');
+    const none = perkMods('none');
+    const chain = getWeaponStats(WeaponType.Chaingun)!;
+    const disc = getWeaponStats(WeaponType.Disc)!;
+    // Chaingun: zero blast radius - no tradeoff exists, so neither the
+    // sharpshooter bonus nor the bombardier penalty may move the number.
+    expect(shellDamage(WeaponType.Chaingun, undefined, chain, sharp, {}))
+      .toBe(shellDamage(WeaponType.Chaingun, undefined, chain, none, {}));
+    expect(shellDamage(WeaponType.Chaingun, undefined, chain, bomb, {}))
+      .toBe(shellDamage(WeaponType.Chaingun, undefined, chain, none, {}));
+    // Disc: the tradeoff is real - direct line pays x1.2 / x0.75.
+    expect(shellDamage(WeaponType.Disc, undefined, disc, sharp, {}))
+      .toBeCloseTo(shellDamage(WeaponType.Disc, undefined, disc, none, {}) * 1.2, 5);
+    expect(shellDamage(WeaponType.Disc, undefined, disc, bomb, {}))
+      .toBeCloseTo(shellDamage(WeaponType.Disc, undefined, disc, none, {}) * 0.75, 5);
+  });
+});

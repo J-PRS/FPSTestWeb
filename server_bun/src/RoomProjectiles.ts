@@ -744,13 +744,8 @@ export class RoomProjectiles {
 
   /** Corpses: the shell that already popped on terrain inside the
    *  report's transit window - exactly the hits the live loop can't see.
-   *  One payment per victim per shell: the aim report is not a one-shot
-   *  event - it rides every position frame (~20Hz) until the crosshair
-   *  moves off the victim. Without the ledger an adjudicable corpse
-   *  re-paid the same victim every frame for its 600ms TTL (the
-   *  duplicated-instance bug: identical 52.5hp chunks landing exactly
-   *  one tick apart). A per-victim set rather than consuming the corpse
-   *  because pierce shells legitimately thread several. */
+   *  `paid` is a per-victim set rather than consuming the corpse because
+   *  pierce shells thread several. */
   private corpsePay(shooterId: string, victimId: string, victim: PlayerState, pt: Vec3, namedShot: string | undefined): boolean {
     const nowW = wallNow();
     while (this.graveyard.length > 0 && nowW - this.graveyard[0]!.diedAt > 600) {this.graveyard.shift();}

@@ -3,7 +3,7 @@ import { getWeaponStats, WeaponType, scaledDirectDamage, isInstagibWeapon, INSTA
 import { gunGameAllows } from '../../shared/gunGame.ts';
 import { healPool } from './healPool.ts';
 import { lgTickDamage } from '../../shared/combat.ts';
-import { perkMods, flyRampMult, mergeChamber } from '../../shared/perks.ts';
+import { perkMods, flyRampMult, mergeChamber, blastPairedDirect } from '../../shared/perks.ts';
 import { segSolidHit } from '../../shared/solidWorld.ts';
 import type { CombatHandler, CombatDeps } from './CombatHandler.ts';
 import { wallNow , wallMs} from './wallClock.ts';
@@ -41,7 +41,7 @@ export function shellDamage(weaponType: number, airtime: number | undefined, sta
   const slug = sm.projSpeedCap > 0 && stats.speed > sm.projSpeedCap ? Math.min(1.5, stats.speed / sm.projSpeedCap) : 1;
   const fly = flyRampMult(mergeChamber(sm, stats), airtime, stats.fireInterval ?? 0.5, stats.burst);
   if (mods.igun === true || (mods.instagib === true && weaponType === WeaponType.Railgun)) {return INSTAGIB_RAILGUN_DAMAGE;}
-  return (scaledDirectDamage(weaponType, airtime) || stats.aoeDamage) * sm.directDamage * slug * fly;
+  return (scaledDirectDamage(weaponType, airtime) || stats.aoeDamage) * blastPairedDirect(sm.directDamage, stats.aoeRadius) * slug * fly;
 }
 
 /** Modifier backstops: instagib whitelist and the gungame ladder cover

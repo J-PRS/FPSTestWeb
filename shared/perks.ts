@@ -129,6 +129,16 @@ export const CHAMBERED_MIN_INTERVAL = 0.45; // 0.4s guns (autocannon) evicted 20
  *  (unknown weapons keep the old always-on behavior). Burst fans are not:
  *  a volley is already nine shells - fading eight siblings at the muzzle
  *  was the 2026-11 flak-in-the-face bug. */
+/** Sharpshooter/bombardier are a blast tradeoff: the direct-damage mod
+ *  exists because the blast radius moves the other way. On a zero-radius
+ *  weapon (chaingun, autocannon, shotgun, pistols) there is no blast to
+ *  trade - applying the mod there reads as a free +20% hose buff with
+ *  the cost line zeroed out (2026-12-14 field report). The mod is inert
+ *  unless the shell actually carries a blast. */
+export function blastPairedDirect(directMod: number, aoeRadius: number | undefined): number {
+  return (aoeRadius ?? 0) > 0 ? directMod : 1;
+}
+
 export function chamberedEligible(fireIntervalS: number | undefined, burst = 1): boolean {
   return burst <= 1 && (fireIntervalS ?? CHAMBERED_MIN_INTERVAL) >= CHAMBERED_MIN_INTERVAL;
 }
