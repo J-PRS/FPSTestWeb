@@ -128,3 +128,4 @@ test output; use vitest. bun test is acceptable only for files known to
 avoid the missing APIs, and even then vitest is the arbiter.
 Server is the opposite: server_bun runs `bun test` (package.json). Runner
 is per-package - client=vitest, server=bun.
+2026-12-14 - vitest: re-installing fake timers per-test (beforeEach) discards intervals armed once at module scope under an earlier install -> export interval bodies and drive them directly in tests; the timer wiring is trivially correct, the logic is what needs proof.

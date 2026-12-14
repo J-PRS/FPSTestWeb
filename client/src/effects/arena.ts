@@ -146,20 +146,24 @@ export function onWallClockSweep(fn: () => void): void {
   armReaper();
 }
 
+/** The interval body, exported so tests can drive it deterministically -
+ *  the timer wiring itself is trivially correct; the logic is what needs proof. */
+export function wallClockSweepAll(): void {
+  const now = performance.now();
+  for (const [obj, m] of meta) {
+    if (now < m.deadline) { continue; }
+    const idx = m.sys.arr.indexOf(obj);
+    if (idx === -1) { meta.delete(obj); } else { reap(obj, m.sys.arr, idx); }
+  }
+  for (const hook of sweepHooks) {
+    try { hook(); } catch { /* a broken sweep must not mute the others */ }
+  }
+}
+
 function armReaper(): void {
   if (reaperArmed) { return; }
   reaperArmed = true;
-  setInterval((): void => {
-    const now = performance.now();
-    for (const [obj, m] of meta) {
-      if (now < m.deadline) { continue; }
-      const idx = m.sys.arr.indexOf(obj);
-      if (idx === -1) { meta.delete(obj); } else { reap(obj, m.sys.arr, idx); }
-    }
-    for (const hook of sweepHooks) {
-      try { hook(); } catch { /* a broken sweep must not mute the others */ }
-    }
-  }, 5000);
+  setInterval(wallClockSweepAll, 5000);
 }
 
 /** Census readout for staleWatch/dumps: per-system live + tracked counts. */

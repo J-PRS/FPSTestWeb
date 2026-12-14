@@ -556,6 +556,18 @@ const FX_MS_CAP = 1.2;
  *  frozen entries with frozen beats mean the lane died (the 2026-12-14
  *  post-reseat freeze conviction couldn't tell these apart). */
 export const fxLaneProbe = { ticks: 0, beats: new Map<string, number>(), lastDt: new Map<string, number>() };
+/** Last-seen state of the only gate that can skip the fx stage - read by
+ *  staleWatch when fxTicks stops advancing. frames proves the loop lives. */
+export const fxGate = { demoPaused: false, demoMode: 'boot', inputFrozen: false, frames: 0 };
+/** Gate-state autopsy for the fxTicks+0 wedge: when the fx stage goes
+ *  silent with the loop alive, staleWatch convictions print this - the
+ *  mode that parked, who froze input, frame-count proof the loop lives. */
+function noteFxGate(demoPaused: boolean, demoManager: { mode: string } | null | undefined, player: { inputFrozen: boolean }): void {
+  fxGate.demoPaused = demoPaused;
+  fxGate.demoMode = demoManager?.mode ?? 'none';
+  fxGate.inputFrozen = player.inputFrozen;
+  fxGate.frames += 1;
+}
 /** One-time arena registration. Deadlines are backstops well past each
  *  design life (scorch 5s, splat 45s, blasts seconds) - healthy objects
  *  self-die exactly as before; the deadline only fires on broken ones. */
@@ -1382,6 +1394,7 @@ export function createGameLoop(deps: GameLoopDeps): { start(): void; whenStable(
     const frame: TickFrame = { dt, rawDt: Number.isFinite(rawElapsed) ? Math.min(Math.max(rawElapsed, 0), 2) : dt, player, networkManager, demoManager, bootReleased: st.bootWarmup.released };
     bindStatsSource(deps, perf, networkManager);
     const demoPaused = simTick(deps, perf, frame, terrain);
+    noteFxGate(demoPaused, demoManager, player);
     if (!demoPaused) {fxTick(deps, st, budget, fxDt);}
     perf.mark('fx');
     deps.remotes().updateScoreboard();

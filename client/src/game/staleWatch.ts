@@ -7,7 +7,7 @@
 // with zero user steps. Identity-tracked, not age-tracked, so the decal
 // classes don't need new fields.
 import { ChildLogger } from '../core/Logger.js';
-import { fxLaneProbe } from './gameLoop.js';
+import { fxLaneProbe, fxGate } from './gameLoop.js';
 import { arenaStats } from '../effects/arena.js';
 import type { WorldState } from './worldState.js';
 
@@ -33,7 +33,7 @@ const TRACKED: Tracked[] = [
 
 let started = false;
 let ringSurplusSweeps = 0;
-const probeSnap = { fxTicks: 0 };
+const probeSnap = { fxTicks: 0, frames: 0 };
 
 /** Terrain/deploy census: field rings (deployable range decals) have no
  *  lifetime - the owning deployable's dispose is the only release - so
@@ -87,7 +87,12 @@ function reportStale(t: Tracked, live: number, stale: object[], mem: Map<object,
   // or the entry bypassed arena ownership (tracked counts expose it).
   const dFx = fxLaneProbe.ticks - probeSnap.fxTicks;
   const arena = arenaStats()[t.name];
-  log.warn(`stale ${t.name}: ${stale.length}/${live} entries alive ${oldestSweeps * (SWEEP_MS / 1000)}s+ (design life exceeded) sample=${stale[0]?.constructor?.name ?? '?'} age=${inner?.age} dead=${inner?.dead} hasEntry=${Boolean(inner?.entry)} fxTicks+${dFx} arena=${arena ? `${arena.tracked}/${arena.live}tracked` : 'unregistered'}`, {
+  // fxTicks+0 with frames advancing convicts the demoPaused gate itself -
+  // the wedge that froze the 2026-12-14 sessions. gate carries the mode
+  // that parked and whether input was frozen with it (the freeze
+  // contradiction decides playback-park vs gate-logic breakage).
+  const gate = dFx === 0 ? ` gate=paused:${fxGate.demoPaused} mode:${fxGate.demoMode} frozen:${fxGate.inputFrozen} frames+${fxGate.frames - probeSnap.frames}` : '';
+  log.warn(`stale ${t.name}: ${stale.length}/${live} entries alive ${oldestSweeps * (SWEEP_MS / 1000)}s+ (design life exceeded) sample=${stale[0]?.constructor?.name ?? '?'} age=${inner?.age} dead=${inner?.dead} hasEntry=${Boolean(inner?.entry)} fxTicks+${dFx}${gate} arena=${arena ? `${arena.tracked}/${arena.live}tracked` : 'unregistered'}`, {
     system: t.name, convicted: stale.length, live, oldestSweeps, age: inner?.age, dead: inner?.dead, hasEntry: Boolean(inner?.entry), dFxTicks: dFx, arena,
   });
 }
@@ -103,5 +108,6 @@ export function startStaleWatch(world: WorldState, probes?: StaleProbes): void {
     for (const t of TRACKED) { sweepSystem(t, memory.get(t)!, world); }
     if (probes) { sweepFieldRings(probes); }
     probeSnap.fxTicks = fxLaneProbe.ticks;
+    probeSnap.frames = fxGate.frames;
   }, SWEEP_MS);
 }
