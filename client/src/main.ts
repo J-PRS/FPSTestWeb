@@ -68,6 +68,7 @@ import { applyDebugHooks } from './game/debugHooks.js';
 import { shipMatchResult } from './game/matchResults.js';
 import { startDemoStream, flushDemoStreamOnUnload, postDemoSave } from './game/demoStream.js';
 import { createWorldState } from './game/worldState.js';
+import { startStaleWatch } from './game/staleWatch.js';
 import { createCombat } from './game/combat.js';
 import { TeamBots } from './game/bots/index.js';
 import type { SoloConquest } from './game/soloConquest.js';
@@ -1240,6 +1241,13 @@ async function init(): Promise<void> {
   // compile overlap the connect/worldstate flight instead of stacking
   // after it (the terrain-swap machinery already runs mid-game).
   gameLoop = makeGameLoop();
+  startStaleWatch(world, {
+    fieldRings: () => {
+      const counts = terrain?.decalCounts?.();
+      return counts ? { count: counts.field, tints: counts.fieldTints } : null;
+    },
+    deployCount: () => entities.deployables.count + entities.deployables.remoteReplicas().size,
+  });
   profiler.markTime('initComplete');
   startFrameLoop(classicMode);
   const connP = connectPhase(netCtx, bootSaved?.map ?? null, classicMode, mode);

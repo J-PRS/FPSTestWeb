@@ -756,6 +756,19 @@ n += 1; sum += d; sumAbs += Math.abs(d);
     if (i !== -1) {this.splatList.splice(i, 1);}
   }
 
+  /** Decal slot census for the stale-FX watch: field rings have no
+   *  lifetime of their own (the owning deployable's dispose is the only
+   *  release), so a ring count that outlives its deployable population
+   *  is a leak by construction - the tint tally names the kind. */
+  decalCounts(): { scorch: number; splat: number; field: number; fieldTints: Record<string, number> } {
+    const fieldTints: Record<string, number> = {};
+    for (const f of this.fieldRingList) {
+      const key = f.tint.join(',');
+      fieldTints[key] = (fieldTints[key] ?? 0) + 1;
+    }
+    return { scorch: this.scorchList.length, splat: this.splatList.length, field: this.fieldRingList.length, fieldTints };
+  }
+
   // Projected field-ring decal - same contract as addScorch: mutate the
   // returned handle's intensity/tint to animate, pass it back to release.
   addFieldRing(x: number, z: number, r: number, tint: readonly [number, number, number], domeY?: number): FieldRing {
