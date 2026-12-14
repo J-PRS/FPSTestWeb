@@ -213,3 +213,14 @@
 - ~~**Reseat-drain cosmetic replay**~~ - CLOSED: during the wake/rejoin drain, cosmetics suppressed while truth applies - gib debris (87e88302), kill-feed/streak fanfares/lifesteal (b8e3d765). Invariant: volatileVisualsSeated() false = no cosmetic spawns; truth (roster dead flags, bookkeeping, own death overlay) unaffected. Tests: gibDrainSuppress 5/5.
 - ~~**Pickup park starvation**~~ - CLOSED: re-park kept refreshing the 800ms grace, so roster churn starved rolling drops forever (live-convicted persistent null-pos desync). Re-park now refreshes truth but keeps the original deadline (e9d900e1). Tests: pickupParkChurn 2/2 + corpseDrops regression 6/6.
 - ~~**Wake-flush at scale**~~ - VERIFIED e2e: 60s/10s freeze-thaw probes dropped 1300+ frozen shells per wake, zero GPU inflation post-wake, debris delta <=0 through the drain window (55f14ba3 instruments it: __debrisN + WAKE_FREEZE_MS).
+- **Visual-pollution audit inventory - EXHAUSTIVE as of 2026-12-14.** Every persistent visual class audited; closure type per class:
+  - Gib debris: drain-gated (87e88302) + persistent cap by design.
+  - Projectile shells: volatile purge on wake/rejoin - e2e-verified 1300+ dropped per wake, zero post-wake GPU inflation.
+  - Pickups: self-healing lane (streak>=2 conviction -> snapshotRequest -> roster replay; heal verified live in probe: convicted ids gone 2 ticks later). Edge loss survives lane rebuilds but heals in seconds - nothing permanent.
+  - Scorch/splat decals: shader-projected slot pools with self-eviction + seconds-scale fade.
+  - HUD elements of departed players: impossible-by-construction - all entity teardown routes through central onRemove hook (RemoteSet).
+  - Kill-feed / shot-feed DOM: bounded - rows hard-remove at 9s (hud.ts) and max-entries eviction + fade-remove (shotFeed.ts).
+  - Transient particle FX (puffs/implosions/impacts/lifesteal): incapable of persistent pollution by construction (decay in seconds) - no gate needed or built.
+  - ExplosionTracker / corpse-fling rings: time-windowed cleanup + hard caps (12).
+  - Session veil layering: z-order verified - covers feed/overlay during rejoin churn.
+  - Verdict: no code change remains that buys pollution protection; strongest residual sensor is real-machine Alt+Q dumps.
