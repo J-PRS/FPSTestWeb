@@ -66,8 +66,10 @@ function launchHop(pos: Vec3Like, h: HopperState, env: HopperEnv, g: number, tar
 
 // --- arc clearance (port of pathClear): 12-sample march of the solved
 // bolt against the heightfield - a terrain-eaten arc is a blocked shot ---
-function pathClear(pos: Vec3Like, muzzleY: number, vel: Vec3Like, g: number, env: HopperEnv): boolean {
-  const tEnd = Math.min(1.5, 2 * vel.y / g + 0.3);
+function pathClear(pos: Vec3Like, muzzleY: number, vel: Vec3Like, g: number, env: HopperEnv, flight: number): boolean {
+  // March only to impact. Sampling the full return-to-launch-height arc
+  // rejects every flat-ground hit after the bolt has already reached its target.
+  const tEnd = Math.min(1.5, flight);
   for (let i = 1; i <= 12; i += 1) {
     const tt = (i / 12) * tEnd;
     const x = pos.x + vel.x * tt;
@@ -125,7 +127,8 @@ function shootScan(pos: Vec3Like, h: HopperState, env: HopperEnv, owner: (Vec3Li
   }
 
   // --- arc clearance (port of pathClear): terrain-eaten arcs reposition ---
-  if (!pathClear(pos, muzzleY, vel, g, env)) {
+  const flight = dist / (v * cosT);
+  if (!pathClear(pos, muzzleY, vel, g, env, flight)) {
     if (h.dwell >= MIN_DWELL && owner) {
       launchHop(pos, h, env, g, owner, { x: owner.vx, y: owner.vy, z: owner.vz });
     } else {
@@ -135,7 +138,6 @@ function shootScan(pos: Vec3Like, h: HopperState, env: HopperEnv, owner: (Vec3Li
   }
 
   h.fireCd = REFIRE;
-  const flight = dist / (v * cosT);
   env.onFire(vel, { x: ax, y: ay, z: az }, flight);
 }
 

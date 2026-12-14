@@ -598,8 +598,12 @@ export function tickHopper(r: RoomDeployables, d: Deployed, dt: number): void {
     const st = h0
       ? { air: h0.air, vx: h0.vx, vy: h0.vy, vz: h0.vz, dwell: h0.dwell, fireCd: d.fireCd }
       : makeHopperState();
-    const wasAir = st.air;
-    tickHopperBrain(d.pos, st, {
+    // Roster/collision pos is the hull's ground base; the ported brain's
+    // pos is the Turretter body center. Run the brain in center space or
+    // the first hop/bolt solves launch half a radius below the visual.
+    const lift = DEPLOY_ITEMS.hopper.bodyR * 0.5;
+    const brainPos = { x: d.pos.x, y: d.pos.y + lift, z: d.pos.z };
+    tickHopperBrain(brainPos, st, {
       groundAt: (x, z) => (r.room.field ? hmHeight(r.room.field, x, z) : 0),
       owner: () => {
         const o = r.room.players.getPlayer(d.owner);
@@ -636,7 +640,9 @@ export function tickHopper(r: RoomDeployables, d: Deployed, dt: number): void {
         }) as ServerMessage);
       },
     }, dt);
+    d.pos.x = brainPos.x;
+    d.pos.y = brainPos.y - lift;
+    d.pos.z = brainPos.z;
     d.hop = { air: st.air, vx: st.vx, vy: st.vy, vz: st.vz, dwell: st.dwell };
     d.fireCd = st.fireCd;
-    void wasAir;
   }

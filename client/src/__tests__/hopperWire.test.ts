@@ -5,6 +5,8 @@
 import { describe, it, expect, vi } from 'vitest';
 import * as THREE from 'three';
 import { Hopper } from '../entities/Hopper.js';
+import { DeployAdopter } from '../game/deployAdopt.js';
+import type { Item } from '../game/deployables.js';
 import { GRAVITY } from '../core/config.js';
 
 vi.mock('../core/sfx.js', () => ({
@@ -24,6 +26,30 @@ function makeHopper(): Hopper {
   const scene = new THREE.Scene();
   return new Hopper(scene, flatTerrain, new THREE.Vector3(0, 0.6, 0));
 }
+
+describe('hopper adoption wire hooks', (): void => {
+  it('a locally planted hopper exposes hop/land hooks for server events', (): void => {
+    const h = makeHopper();
+    const items: Item[] = [];
+    const adopter = new DeployAdopter({
+      lazyNetworkManager: (): { isConnected: () => boolean } => ({ isConnected: (): boolean => true }),
+    } as never, {} as never, items, {
+      foesFor: (): never[] => [],
+      killItem: (): void => { return; },
+    });
+    adopter.adoptHopper(h);
+    const item = items.at(-1)!;
+    expect(item.hop).toBeTypeOf('function');
+    expect(item.land).toBeTypeOf('function');
+    item.hop!({ x: 0, y: 0.6, z: 0 }, { x: 12, y: 16, z: 0 });
+    expect(h.planted).toBe(false);
+    item.update(0.1);
+    expect(h.pos.x).toBeGreaterThan(0); // connected replicas integrate the wire arc locally
+    item.land!({ x: 8, y: 0.6, z: 0 });
+    expect(h.planted).toBe(true);
+    expect(h.pos.x).toBe(8);
+  });
+});
 
 describe('hopper wire replica', (): void => {
   it('hopFrom integrates the ballistic arc and lands on the terrain', (): void => {

@@ -96,6 +96,10 @@ export class DeployAdopter {
       // offline check froze the swarm instances entirely online. Only
       // the brain sim stands down connected (server authoritative).
       const offline = !this.deps.lazyNetworkManager().isConnected();
+      // brainDriven is mode state, not a ctor fact: online the wire arc
+      // needs Hopper.update's local ballistic integration, offline the
+      // shared brain owns pos and update must not double-step it.
+      h.brainDriven = offline;
       if (!offline) { h.update(dt, this.host.foesFor(owner)); return; }
       const terrain = this.deps.lazyTerrain();
       const ownerPos = owner?.pos ?? this.deps.lazyPlayer().pos;
@@ -133,6 +137,13 @@ export class DeployAdopter {
       // headYaw/headPitch at 0 forever (the barrel never tracked even
       // while bolts flew, found on the visual verification pass).
       h.update(dt, this.host.foesFor(owner));
+    }, {
+      // Own plants live in the local-items lane, but the server's hopper
+      // events resolve them through the same byId hooks a remote replica
+      // carries - without these the owner's hopper stayed welded to its
+      // plant spot while authority hopped and fired somewhere else.
+      hop: (pos, vel): void => h.hopFrom(pos, vel),
+      land: (pos): void => h.landAt(pos),
     });
   }
 

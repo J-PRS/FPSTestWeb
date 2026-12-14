@@ -28,9 +28,7 @@ describe('hopper server brain', () => {
     room.messages.handleMessage('p1', { type: 'deploy', kind: 'hopper', position: { x: 3, y: 0, z: 0 } });
     const foe = addAt(room, 'p2', 40, 0); // inside 65m range, outside the owner leash question
     foe.team = 'bravo';
-    foe.position.y = 8; // airborne - the bolt arc only clears terrain when the
-    // target isn't feet-flat on the ground (inherited verbatim from the
-    // creature: the 0.3 clearance margin eats any flat-ground solution)
+    foe.position.y = 2; // player pos is body-center height, not feet at terrain zero
     foe.protectedUntil = simMs(0);
     const msgs = spyBroadcasts(room);
     // arm delay 0.8s then refire cadence - 3s of ticks must produce a shot
@@ -67,10 +65,15 @@ describe('hopper server brain', () => {
     }
     expect(sawHop).toBe(true);
     expect(sawLand).toBe(true);
+    // Wire hop/land positions are body-center truth for the Turretter visual;
+    // the roster row stays hull-base truth for collisions and planting.
+    const hop = msgs.find((m) => (m as { type: string }).type === 'hopperHop') as { pos: { y: number } };
+    expect(hop.pos.y).toBeCloseTo(0.6, 5);
     // re-planted within the leash of the owner
     const snap = room.deployables.snapshot();
     const hopper = snap.find((d) => d.kind === 'hopper');
     expect(hopper).toBeDefined();
+    expect(hopper!.pos.y).toBeCloseTo(0, 5);
     const dist = Math.hypot(hopper!.pos.x - 120, hopper!.pos.z);
     expect(dist).toBeLessThan(75);
   });
