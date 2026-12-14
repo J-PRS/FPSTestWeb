@@ -59,6 +59,17 @@ export function wireMatchEvents(ctx: NetCtx): void {
     deps.lazyHud().setScoreboardVisible(false);
   };
 
+  const finishMatch = (endMsg: string, iWon: boolean, draw: boolean): void => {
+    deps.fragMessages.show(endMsg);
+    sfx.matchHorn(iWon ? 'win' : 'end');
+    let clip = 'announce_defeat';
+    if (draw) {clip = 'announce_gameover';}
+    else if (iWon) {clip = 'announce_victory';}
+    speakAnnounce(endMsg, clip);
+    deps.lazyHud().setScoreboardCountdown?.(15);
+    pinScoreboard();
+  };
+
   // Score-spam filter: teamScore broadcasts on EVERY scoring event - in
   // nuggets that's one line per gem banked, and the feed drowns. Announce
   // only lead changes, every 10-pt milestone, and the endgame stretch
@@ -112,11 +123,7 @@ else if (scores.alpha > scores.bravo) {lead = 'alpha';}
     let endMsg;
     if (winner === 'draw') {endMsg = 'DRAW';}
     else {endMsg = iWon ? 'VICTORY' : `${winner} WINS`;}
-    deps.fragMessages.show(endMsg);
-    sfx.matchHorn(iWon ? 'win' : 'end');
-    speakAnnounce(endMsg, winner === 'draw' ? 'announce_gameover' : iWon ? 'announce_victory' : 'announce_defeat');
-    deps.lazyHud().setScoreboardCountdown?.(15);
-    pinScoreboard();
+    finishMatch(endMsg, iWon, winner === 'draw');
   };
   networkManager.onMatchEnd = (winner, scores): void => {
     const iWon = winner === deps.world.localTeam;
@@ -126,11 +133,7 @@ else if (scores.alpha > scores.bravo) {lead = 'alpha';}
     let endMsg;
     if (winner === 'draw') {endMsg = 'DRAW';}
     else {endMsg = iWon ? 'VICTORY' : `${winner.toUpperCase()} WINS`;}
-    deps.fragMessages.show(endMsg);
-    sfx.matchHorn(iWon ? 'win' : 'end');
-    speakAnnounce(endMsg, winner === 'draw' ? 'announce_gameover' : iWon ? 'announce_victory' : 'announce_defeat');
-    deps.lazyHud().setScoreboardCountdown?.(15);
-    pinScoreboard();
+    finishMatch(endMsg, iWon, winner === 'draw');
   };
   // Signed result receipt → the in-progress recording. The demo's
   // SECTION_TOKEN trailer then carries demo+receipt as one artifact.

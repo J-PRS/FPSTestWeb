@@ -916,8 +916,8 @@ export class Deployables {
       // never ticked again) and blinded every IFF marker for frames
       // at a time. The error still names itself once per item.
       try { i.update(dt); }
-      catch (e) {
-        if (!i.errLogged) { i.errLogged = true; console.error(`deployable ${i.kind} update threw`, e); }
+      catch (error) {
+        if (!i.errLogged) { i.errLogged = true; this.deps.logger.error(`deployable ${i.kind} update threw`, error); }
       }
     }
     this.deps.lazyPlayer()?.movement.setTether(this.tetherFor());

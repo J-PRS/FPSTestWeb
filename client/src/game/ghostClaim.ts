@@ -25,7 +25,10 @@ export function noteGhostClaim(id: string, x: number, y: number, z: number, dire
   ghostClaim.at = performance.now();
   paintedAt.set(id, ghostClaim.at);
   if (paintedAt.size > 32) {
-    const oldest = [...paintedAt.entries()].sort((a, b) => a[1] - b[1])[0];
-    if (oldest) {paintedAt.delete(oldest[0]);}
+    const [oldest] = [...paintedAt.entries()].toSorted(([, atA], [, atB]) => atA - atB);
+    if (oldest) {
+      const [oldestId] = oldest;
+      paintedAt.delete(oldestId);
+    }
   }
 }

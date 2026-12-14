@@ -270,10 +270,15 @@ function pinVariantKey(mat: Record<string, unknown>, carrier?: unknown): string 
   return k;
 }
 
+function materialList(material: unknown): unknown[] {
+  if (Array.isArray(material)) {return material;}
+  return material ? [material] : [];
+}
+
 export function pinMaterials(root: { traverse(cb: (o: never) => void): void }, carriers?: object[]): void {
   root.traverse((o: never): void => {
     const obj = o as { material?: unknown };
-    const mats = Array.isArray(obj.material) ? obj.material : obj.material ? [obj.material] : [];
+    const mats = materialList(obj.material);
     let fresh = false;
     for (const m of mats) {
       const mat = m as { dispose(): void };

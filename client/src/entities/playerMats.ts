@@ -46,7 +46,7 @@ export function patchRimMat(m: THREE.Material, col: number): void {
     const hooks = (sm.userData.__shhooks as string[] | undefined) ?? [];
     if (!hooks.includes('rim')) {hooks.push('rim');}
     sm.userData.__shhooks = hooks;
-    sm.customProgramCacheKey = (): string => [...hooks].sort().join('+');
+    sm.customProgramCacheKey = (): string => [...hooks].toSorted().join('+');
     sm.onBeforeCompile = (sh, r): void => {
       prev?.(sh, r);
       sh.uniforms.uRim = U;
