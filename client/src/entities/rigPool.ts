@@ -1,6 +1,7 @@
 import type * as THREE from 'three';
 import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
 import { mkGltfLoader, loadGltfCached } from '../gltfLoad.js';
+import { Logger } from '../core/Logger.js';
 import { RIG_MANIFEST } from './playerClips.js';
 import type { PlayerModelVariant } from './PlayerModel.js';
 
@@ -15,7 +16,8 @@ const loader = mkGltfLoader();
 
 export function warmRig(variant: PlayerModelVariant, n = 1): void {
   const url = RIG_MANIFEST[variant]?.url;
-  if (!url) {return;}
+  if (!url || _warmed.has(variant)) {return;}
+  _warmed.add(variant);
   void loadGltfCached(loader, url).then((gltf): void => {
     let clones = _pool.get(variant);
     if (!clones) {clones = []; _pool.set(variant, clones);}
@@ -30,8 +32,10 @@ export function warmRig(variant: PlayerModelVariant, n = 1): void {
       if (clones!.length < n) {setTimeout(trickle, 0);}
     };
     trickle();
+  }).catch((error): void => {
+    _warmed.delete(variant);
+    Logger.warn('rig pool warm failed', { variant, error });
   });
-  _warmed.add(variant);
 }
 
 /** Grab a pre-cloned rig scene if the pool has one, else null (caller

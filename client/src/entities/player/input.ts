@@ -200,7 +200,8 @@ export class PlayerInput {
     // look-drag, FIRE/JET/JMP buttons). Not in feed mode - the clip
     // viewer is playback, not gameplay, and the overlay would sit on it.
     if (window.matchMedia('(pointer: coarse)').matches && !feedMode.on) {
-      void import('./touchControls.js').then((m): void => { this.touch = new m.TouchControls(this, h); });
+      void import('./touchControls.js').then((m): void => { this.touch = new m.TouchControls(this, h); })
+        .catch((error): void => { logger.warn('touch controls load failed', error); });
     }
 
   }
