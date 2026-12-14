@@ -91,7 +91,7 @@ function beamDamage(h: AttackHost, shooterId: string, targetId: string, perk: st
   const n = h.chargeBank.step(shooterId, targetId);
   const victim = h.playerManager.getPlayer(targetId);
   if (victim && !victim.isDead && !h.friendly(shooterId, targetId)) {h.chargeBank.bank(victim, h.chargeBank.withheldFor(n));}
-  return lgTickDamage(n) * perkMods(perk, perk2).directDamage;
+  return lgTickDamage(n) * blastPairedDirect(perkMods(perk, perk2).directDamage, getWeaponStats(WeaponType.Lightning)?.aoeRadius);
 }
 
 export function botAttack(h: AttackHost, shooterId: string, targetId: string, weaponType: number, airtime?: number, shotId?: string, gd?: number): void {

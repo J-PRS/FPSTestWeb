@@ -4,7 +4,7 @@ import type { PlayerManager } from './PlayerManager.ts';
 
 import {type WeaponStats, getWeaponStats, WeaponType,isInstagibWeapon} from '../../shared/weapons.ts';
 import { lgTickDamage, LG_TICK_BASE } from '../../shared/combat.ts';
-import { perkMods } from '../../shared/perks.ts';
+import { perkMods, blastPairedDirect } from '../../shared/perks.ts';
 import type { StructureCollider } from '../../shared/ballSim.ts';
 import { segSolidHit, type ColliderIndex } from '../../shared/solidWorld.ts';
 import type { ChargeBank } from './combatCharge.ts';
@@ -185,7 +185,7 @@ export class AoeClaims {
   // uses, so a held beam on one player decays identically either side.
   private beamTickHit(playerId: string, player: PlayerState, msg: Extract<ClientMessage, { type: 'aoeShot' }>, stats: WeaponStats, victim: PlayerState | null | undefined, n: number): void {
     if (!victim || victim.isDead) {return;}
-    const dmg = lgTickDamage(n) * perkMods(player.perk, player.perk2).directDamage * this.h.ddMult(player);
+    const dmg = lgTickDamage(n) * blastPairedDirect(perkMods(player.perk, player.perk2).directDamage, stats.aoeRadius) * this.h.ddMult(player);
     this.h.hb('aoe.beam.hit');
     this.h.blast.splashOne({
       shooterId: playerId, ping: player.ping, bot: Boolean(player.isBot), pos: msg.position,

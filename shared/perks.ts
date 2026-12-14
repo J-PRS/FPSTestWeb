@@ -133,10 +133,13 @@ export const CHAMBERED_MIN_INTERVAL = 0.45; // 0.4s guns (autocannon) evicted 20
  *  exists because the blast radius moves the other way. On a zero-radius
  *  weapon (chaingun, autocannon, shotgun, pistols) there is no blast to
  *  trade - applying the mod there reads as a free +20% hose buff with
- *  the cost line zeroed out (2026-12-14 field report). The mod is inert
- *  unless the shell actually carries a blast. */
+ *  the cost line zeroed out (2026-12-14 field report). Same story below
+ *  a meaningful blast: a 40% cut of the plasma gun's 2.5m or the beam's
+ *  1.6m nominal radius costs nothing, so the mod only lives on shells
+ *  with a real splash to lose. */
+export const BLAST_TRADEOFF_MIN_RADIUS = 4;
 export function blastPairedDirect(directMod: number, aoeRadius: number | undefined): number {
-  return (aoeRadius ?? 0) > 0 ? directMod : 1;
+  return (aoeRadius ?? 0) >= BLAST_TRADEOFF_MIN_RADIUS ? directMod : 1;
 }
 
 export function chamberedEligible(fireIntervalS: number | undefined, burst = 1): boolean {

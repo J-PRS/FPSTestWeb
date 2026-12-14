@@ -29,7 +29,7 @@ import { weaponStats } from './weaponStats.ts';
 import { wallNow , wallMs} from './wallClock.ts';
 import { tauntRand } from '../../shared/botRand.ts';
 import { lgTickDamage, lgChargeAt, LG_RANGE, LG_CHAIN_DMG_SCALE, LG_POP_CHARGE_MULT } from '../../shared/combat.ts';
-import { perkMods, chamberedEligible } from '../../shared/perks.ts';
+import { perkMods, chamberedEligible, blastPairedDirect } from '../../shared/perks.ts';
 
 
 /** What a beam intent's honest ray struck - the room resolves earliest
@@ -1483,7 +1483,7 @@ win.violations += 1;
     const n = this.chargeBank.step(playerId, c.playerId!);
     const victim = this.playerManager.getPlayer(c.playerId!);
     const scale = c.dmgScale ?? 1;
-    const dmg = lgTickDamage(n) * perkMods(player.perk, player.perk2).directDamage * scale
+    const dmg = lgTickDamage(n) * blastPairedDirect(perkMods(player.perk, player.perk2).directDamage, getWeaponStats(WeaponType.Lightning)?.aoeRadius) * scale
       * (this.deps.mods?.().igun === true ? IGUN_DIRECT_MULT : 1);
     if (victim && !victim.isDead && !this.friendly(playerId, c.playerId!)) {
       this.chargeBank.bank(victim, this.chargeBank.withheldFor(n) * scale);

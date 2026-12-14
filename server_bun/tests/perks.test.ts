@@ -114,5 +114,14 @@ describe('sharpshooter/bombardier blast pairing', () => {
       .toBeCloseTo(shellDamage(WeaponType.Disc, undefined, disc, none, {}) * 1.2, 5);
     expect(shellDamage(WeaponType.Disc, undefined, disc, bomb, {}))
       .toBeCloseTo(shellDamage(WeaponType.Disc, undefined, disc, none, {}) * 0.75, 5);
+    // Nominal splash is not a tradeoff: plasma gun (2.5m) and lightning
+    // (1.6m) read as free buffs at the zero gate - the tradeoff needs a
+    // real radius to lose, so both sit inert under the 4m floor.
+    const plasma = getWeaponStats(WeaponType.PlasmaGun)!;
+    expect(shellDamage(WeaponType.PlasmaGun, undefined, plasma, sharp, {}))
+      .toBe(shellDamage(WeaponType.PlasmaGun, undefined, plasma, none, {}));
+    const plasmaCannon = getWeaponStats(WeaponType.PlasmaCannon)!;
+    expect(shellDamage(WeaponType.PlasmaCannon, undefined, plasmaCannon, sharp, {}))
+      .toBeCloseTo(shellDamage(WeaponType.PlasmaCannon, undefined, plasmaCannon, none, {}) * 1.2, 5);
   });
 });
