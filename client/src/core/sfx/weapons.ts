@@ -220,13 +220,16 @@ const SHOT_LAYERS: Partial<Record<number, [name: string, gain: number, rate?: nu
     // texture under sustained fire, not a second transient.
     ['hg_tick', 0.18, 1.6, 3000, 0.03],
   ],
-  // Autocannon @ 2.5/s: the chaingun's crack pitched down into cannon
-  // territory - each trigger is ONE audible shell, so the cut relaxes
-  // and the punch drops an octave into a real thump.
+  // Autocannon @ 2.5/s: the audiogen heavy-caliber one-shot (soundlab's
+  // "low-pitched - heavier caliber read"), NOT a pitched-down chaingun
+  // crack - tape-slowing a bright crack just smears it muddy. At 0.4s
+  // cadence each shell is a single deliberate event, so the cut opens
+  // up and lets the tail ring; the body slam staggers 12ms behind the
+  // crack the way a real cannon's boom follows its muzzle snap.
   [WeaponType.Autocannon]: [
-    ['shot_chaingun', 1, 0.62, undefined, 0.12],
-    ['punch', 0.9, 0.34, 400, 0.14],
-    ['hg_tick', 0.22, 1.1, 2500, 0.04],
+    ['lab_mg_low', 1, 1, undefined, 0.22],
+    ['punch', 0.85, 0.42, 420, 0.16, 0.012],
+    ['hg_tick', 0.2, 1.2, 2500, 0.04],
   ],
 };
 
