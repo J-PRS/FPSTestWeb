@@ -1,4 +1,3 @@
-import { simMs } from './simClock.ts';
 import type { ServerWebSocket, Server } from 'bun';
 import { CONFIG } from './config.ts';
 import type { Room } from './Room.ts';
@@ -9,43 +8,24 @@ import type { WebSocketData } from './types.ts';
 import { logger } from './logger.ts';
 import { fileURLToPath } from 'node:url';
 import type { Heightfield } from '../../shared/heightfield.ts';
-import type { PickupKind } from '../../shared/pickups.ts';
 import { isWireFrame, decodePosition, decodeInputMove, decodeWireJson, decodePosClaim, decodeShot, WIRE_INPUTMOVE, WIRE_JSON, WIRE_JUMP, WIRE_JETPACK, WIRE_SHOT } from '../../shared/wire.ts';
 import { TickLoop } from './TickLoop.ts';
 import { evictEldest } from './evictEldest.ts';
 import { SessionManager } from './SessionManager.ts';
 import { MapCatalog } from './mapCatalog.ts';
 import { RoomFactory } from './roomFactory.ts';
+import { exportRestoreState, restoreFromState, type RestoreState } from './serverRestore.ts';
 import { MatchJournal } from './matchJournal.ts';
 import { RoomSwitcher } from './roomSwitch.ts';
 import { SessionRegistry } from './sessionRegistry.ts';
-import type { TeamScores,TeamId } from '../../shared/teams.ts';
-import type { DeployKind } from '../../shared/deployables.ts';
+import type { TeamScores } from '../../shared/teams.ts';
 import { wallNow } from './wallClock.ts';
 import { wireRx, BIN_KIND, rxCost } from './wireMeter.ts';
 import { ConnectionManager } from './ConnectionManager.ts';
 import { MessageHandler } from './MessageHandler.ts';
 import type { UdpLane } from './UdpLane.ts';
-import { roomModsOf, type ClientMessage, type RoomMods } from '../../shared/protocol.ts';
+import { type ClientMessage, type RoomMods } from '../../shared/protocol.ts';
 
-interface RestoreSeat {
-  id: string; name?: string; team?: TeamId; perk?: string; perk2?: string; armorClass?: string;
-  pendingClass?: string; pendingPerk?: string; pendingPerk2?: string;
-  pos: { x: number; y: number; z: number }; vel: { x: number; y: number; z: number };
-  yaw?: number; pitch?: number; health?: number; isDead?: boolean; token: string;
-}
-
-interface RestoreRoom extends RoomMods {
-  name: string; mode?: string; map?: string; bots?: number; epoch?: number;
-  players: RestoreSeat[];
-  // The pickup field rides the handoff too: seats-only restores wiped it
-  // server-side while clients kept the replicas - zombie-coin factory.
-  pickups?: { id: number; pos: { x: number; y: number; z: number }; kind: PickupKind; val: number; vel: { x: number; y: number; z: number } }[];
-  // Player-planted gear rides too - same zombie factory, one tier down.
-  deployables?: { id: number; owner: string; kind: DeployKind; pos: { x: number; y: number; z: number }; hp: number; armor: number; team?: TeamId }[];
-}
-
-interface RestoreState { v: 1; rooms: RestoreRoom[] }
 
 /** Ingest-fast-path message types: telemetry mutates no sim state (and
  *  its transit stamps are arrival-time by design); position/inputMove/
@@ -807,108 +787,22 @@ export class GameServer {
 
   /** Dev-restart seat snapshot - humans only, bots re-mint from spec.bots.
    *  Handed to the dev-watch parent (in-memory, no disk) so a respawned
-   *  child can re-seat reconnecting clients where they were. */
+   *  child can re-seat reconnecting clients where they were. The blob
+   *  shapes + logic live in serverRestore.ts (size extraction); these
+   *  delegates exist because the restore needs this class's privates. */
   exportRestore(): RestoreState {
-    const rooms: RestoreRoom[] = [];
-    for (const room of this.rooms.values()) {
-      const players: RestoreSeat[] = [];
-      for (const [id, p] of room.players.getAllPlayers()) {
-        if (p.isBot) {continue;}
-        const token = room.sessionTokens.get(id);
-        if (!token) {continue;} // pre-seat or bot - nothing to reclaim with
-        players.push({
-          id, name: p.name, team: p.team, perk: p.perk, perk2: p.perk2, armorClass: p.armorClass,
-          pendingClass: p.pendingClass, pendingPerk: p.pendingPerk, pendingPerk2: p.pendingPerk2,
-          pos: Object.assign({}, p.position), vel: Object.assign({}, p.velocity),
-          yaw: p.rotation.yaw, pitch: p.rotation.pitch,
-          health: p.health, isDead: p.isDead, token,
-        });
-      }
-      if (players.length > 0) {
-        rooms.push({ name: room.name, mode: room.mode, map: room.mapSrc, bots: room.spec.bots, epoch: room.epoch,
-          unlisted: room.mods.unlisted || undefined, noCreatures: room.mods.noCreatures || undefined,
-          noBalls: room.mods.noBalls || undefined, instagib: room.mods.instagib || undefined,
-          gungame: room.mods.gungame || undefined, igun: room.mods.igun || undefined, perkSlots: room.mods.perkSlots, players,
-          pickups: room.pickups?.snapshot(),
-          deployables: room.deployables?.snapshot() });
-      }
-    }
-    return { v: 1, rooms };
+    return exportRestoreState(this.rooms);
   }
 
-  /** Re-seat the exported snapshot: rebuild rooms, drop each human body
-   *  back at its saved spot, park the session in grace - the client's
-   *  normal reconnect then walks the existing reclaim path (token check,
-   *  resumeSeq replay, respawn re-arm) untouched. */
   restoreFrom(raw: unknown): void {
-    const s = raw as RestoreState | null;
-    if (!s || s.v !== 1 || !Array.isArray(s.rooms)) {return;}
-    let seated = 0;
-    for (const rs of s.rooms) {seated += this.restoreRoom(rs);}
-    if (seated) {logger.info('Restart restore complete', { seats: seated });}
-  }
-
-  /** One room out of the restart blob - seats, pickups, deployables.
-   *  Returns the seated count; a corrupt or unmintable room restores 0. */
-  private restoreRoom(rs: RestoreRoom): number {
-    if (!rs || typeof rs.name !== 'string' || !Array.isArray(rs.players)) {return 0;}
-    const room = this.factory.roomFor(rs.name, rs.mode ?? '', rs.map ?? '', rs.bots,
-      roomModsOf(rs as RoomMods), rs.epoch);
-    if (!room) {return 0;}
-    let seated = 0;
-    for (const ps of rs.players) {
-      if (ps && this.restoreSeat(room, ps)) {seated += 1;}
-    }
-    this.restoreRoomField(room, rs);
-    return seated;
-  }
-
-  /** The non-seat cargo of one restored room - pickups and player-planted
-   *  gear ride the handoff so clients don't keep zombie replicas. */
-  private restoreRoomField(room: Room, rs: RestoreRoom): void {
-    if (rs.pickups?.length) {room.pickups?.restore(rs.pickups);}
-    if (rs.deployables?.length) {room.deployables?.restore(rs.deployables);}
-    logger.info('Restored seats across restart', { room: room.name, players: rs.players.length, pickups: rs.pickups?.length ?? 0, deploys: rs.deployables?.length ?? 0 });
-  }
-
-  /** Shape gate for one restart seat: a corrupt blob must not seed NaN
-   *  bodies into a live room. */
-  private static badSeat(ps: RestoreSeat): boolean {
-    if (typeof ps.id !== 'string' || typeof ps.token !== 'string') {return true;}
-    if (!ps.pos || !Number.isFinite(ps.pos.x) || !Number.isFinite(ps.pos.y) || !Number.isFinite(ps.pos.z)) {return true;}
-    if (ps.vel && !(Number.isFinite(ps.vel.x) && Number.isFinite(ps.vel.y) && Number.isFinite(ps.vel.z))) {return true;}
-    return ps.health !== undefined && !Number.isFinite(ps.health);
-  }
-
-  /** One seat out of the restart blob - false skips the seat. */
-  private restoreSeat(room: Room, ps: RestoreSeat): boolean {
-    if (GameServer.badSeat(ps) || room.players.getPlayer(ps.id)) {return false;}
-    let armor = ps.armorClass ?? 'medium';
-    if (room.mods.instagib === true) {armor = 'light';}
-    else if (room.mods.igun === true) {armor = 'medium';}
-    const p = room.players.addPlayer(ps.id, ps.team, ps.perk ?? 'none', armor, false, ps.perk2 ?? 'none');
-    p.position = Object.assign({}, ps.pos);
-    p.velocity = Object.assign({}, ps.vel);
-    p.rotation.yaw = ps.yaw ?? 0;
-    p.rotation.pitch = ps.pitch ?? 0;
-    p.lastValidPosition = Object.assign({}, ps.pos);
-    if (typeof ps.health === 'number') {p.health = ps.health;}
-    p.isDead = ps.isDead === true;
-    p.pendingRespawn = p.isDead;
-    p.name = ps.name;
-    // Banked mid-match picks ride the blob - a restart must not eat the
-    // classUpdate/perkUpdate the player was owed at next life.
-    p.pendingClass = room.mods.instagib !== true && room.mods.igun !== true && (ps.pendingClass === 'light' || ps.pendingClass === 'medium' || ps.pendingClass === 'heavy') ? ps.pendingClass : undefined;
-    p.pendingPerk = ps.pendingPerk;
-    p.pendingPerk2 = ps.pendingPerk2;
-    // A mid-fight seat, not a fresh spawn - no protection bubble.
-    p.protectedUntil = simMs(0);
-    room.sessionTokens.set(ps.id, ps.token);
-    this.playerRoom.set(ps.id, room);
-    this.registry.seedGrace(ps.id, room.name, this.reconnectGraceMs,
-      (): void => this.removePlayerCompletely(room, ps.id, 'grace period'));
-    room.messages.onPlayerDisconnected(ps.id);
-    return true;
+    restoreFromState({
+      roomFor: (name, mode, map, bots, mods, epoch): Room | null => this.factory.roomFor(name, mode, map, bots, mods, epoch),
+      seatPlayer: (id, room): void => { this.playerRoom.set(id, room); },
+      grace: (id, room): void => {
+        this.registry.seedGrace(id, room.name, this.reconnectGraceMs,
+          (): void => this.removePlayerCompletely(room, id, 'grace period'));
+      },
+    }, raw);
   }
 
   stop(): void {

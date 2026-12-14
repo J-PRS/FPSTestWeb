@@ -2,7 +2,7 @@ import { describe, expect, it, beforeEach, afterEach } from 'bun:test';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { hmParseBin, type Heightfield } from '../../shared/heightfield.ts';
-import { centerMetrics, scoreCenter, pickArenaCenter, ringSpawns, ringShapeOf, roamSpec } from '../src/arenaRoam.ts';
+import { centerMetrics, scoreCenter, pickArenaCenter, ringSpawns, ringShapeOf, roamSpec, arenaCenterOf, ringAtCenter } from '../src/arenaRoam.ts';
 import { MatchClock, type MatchHost } from '../src/roomMatch.ts';
 import { simNow } from '../src/simClock.ts';
 import type { SpawnPoint } from '../../shared/mapSpec.ts';
@@ -16,6 +16,11 @@ import type { ServerMessage } from '../../shared/protocol.ts';
 const spec = JSON.parse(readFileSync(join(import.meta.dir, '..', '..', 'maps', 'headhunt.json'), 'utf8')) as { terrain: string; heightScale?: number; spawns: SpawnPoint[] };
 const rimrock = hmParseBin(new Uint8Array(readFileSync(join(import.meta.dir, '..', '..', 'maps', spec.terrain))), spec.heightScale ?? 1);
 const flat: Heightfield = { size: 4, data: new Uint8Array(16).fill(60), stride: 1 };
+
+/** Hoisted out of test bodies - the && chain trips no-conditional-in-test. */
+function isRelocateNotice(m: { type: string }): boolean {
+  return m.type === 'matchNotice' && 'text' in m && String((m as { text?: unknown }).text).includes('Arena relocated');
+}
 
 function lcg(seed = 42): () => number {
   let s = seed >>> 0 || 1;
@@ -168,9 +173,49 @@ describe('arenaRoam match lifecycle', () => {
       const cz = ring.reduce((a, s) => a + s.z, 0) / ring.length;
       expect(Math.hypot(cx, cz)).toBeGreaterThan(50);
       // And players hear about it.
-      expect(sent.some((m) => m.type === 'matchNotice' && 'text' in m && String(m.text).includes('Arena relocated'))).toBe(true);
+      expect(sent.some(isRelocateNotice)).toBe(true);
     } finally {
       delete process.env.FPS_ARENA_ROAM;
     }
+  });
+});
+
+describe('arena center restart round-trip', () => {
+  const authoredSpawns = spec.spawns;
+  const baseTarget = { spawns: authoredSpawns, terrain: spec.terrain, structures: [] as unknown[] };
+
+  beforeEach(() => { process.env.FPS_ARENA_ROAM = '1'; });
+  afterEach(() => { delete process.env.FPS_ARENA_ROAM; });
+
+  it('roam -> export center -> ringAtCenter rebuilds the same arena', () => {
+    const room = { spec: baseTarget, field: rimrock, rng: lcg(13) };
+    const roamed = roamSpec(room, baseTarget);
+    expect(roamed).not.toBeNull();
+    // The handoff blob's center is the last roam pick.
+    const center = arenaCenterOf(room);
+    expect(center).toBeDefined();
+    // Restore path: a freshly minted room (authored spec) re-centers.
+    const restored = ringAtCenter(baseTarget, center!, lcg(99));
+    expect(restored).not.toBeNull();
+    const rcx = restored!.spawns!.reduce((a, s) => a + s.x, 0) / restored!.spawns!.length;
+    const rcz = restored!.spawns!.reduce((a, s) => a + s.z, 0) / restored!.spawns!.length;
+    // Ring centroid lands on the roamed center, not the authored origin.
+    expect(Math.hypot(rcx - center!.x, rcz - center!.z)).toBeLessThan(1);
+    expect(Math.hypot(rcx, rcz)).toBeGreaterThan(50);
+    // And the shape survives: same count, same ring radius.
+    expect(restored!.spawns!.length).toBe(roamed!.spawns!.length);
+    for (const sp of restored!.spawns!) {
+      expect(Math.hypot(sp.x - center!.x, sp.z - center!.z)).toBeCloseTo(110, 0);
+    }
+  });
+
+  it('ringAtCenter honors the roam shape gates', () => {
+    expect(ringAtCenter({ spawns: authoredSpawns.slice(0, 2), terrain: spec.terrain }, { x: 1, z: 1 }, lcg(1))).toBeNull();
+    expect(ringAtCenter(Object.assign({}, baseTarget, { structures: [{ x: 0 }] }), { x: 1, z: 1 }, lcg(1))).toBeNull();
+    expect(ringAtCenter(Object.assign({}, baseTarget, { teamSpawns: {} }), { x: 1, z: 1 }, lcg(1))).toBeNull();
+  });
+
+  it('unroamed rooms export no center - authored layout restores untouched', () => {
+    expect(arenaCenterOf({ spec: baseTarget, field: rimrock, rng: lcg(3) })).toBeUndefined();
   });
 });

@@ -172,6 +172,40 @@ export function ringShapeOf(spawns: SpawnPoint[]): { count: number; ringR: numbe
  *  inherit a dead room's exclusions. */
 const memories = new WeakMap<object, { x: number; z: number }[]>();
 
+/** The center a room's ring currently orbits - the last roam pick, or
+ *  undefined when the room still plays the authored layout. Exported for
+ *  the restart handoff: seats ride the blob, the arena must ride with
+ *  them or a dev-watch restart silently teleports respawns back to the
+ *  map's center ring mid-match. */
+export function arenaCenterOf(room: object): { x: number; z: number } | undefined {
+  const mem = memories.get(room);
+  return mem && mem.length > 0 ? mem[mem.length - 1] : undefined;
+}
+
+/** Rebuild a spec's ring at a KNOWN center - the restore twin of
+ *  roamSpec: no picking, no memory, just the geometry. Shares roamSpec's
+ *  shape gates so a spec that could never roam never gets re-centered
+ *  either. Returns null when the spec doesn't qualify. */
+export function ringAtCenter(
+  target: Roamable['spec'],
+  center: { x: number; z: number },
+  rng: () => number,
+): { spawns?: SpawnPoint[] } | null {
+  const { spawns } = target;
+  if (!spawns || spawns.length < 4) {return null;}
+  if (target.teamSpawns) {return null;}
+  if ((target.structures as unknown[] | undefined)?.length) {return null;}
+  const shape = ringShapeOf(spawns);
+  return Object.assign({}, target, { spawns: ringSpawns(center.x, center.z, shape.count, shape.discR, rng, shape.ringR) });
+}
+
+/** Seed one center into a room's exclusion memory - the restore path
+ *  re-centers without roaming, and an unseeded memory lets the NEXT
+ *  round's pick land right back on the spot everyone just played. */
+export function seedArenaMemory(room: object, center: { x: number; z: number }): void {
+  memories.set(room, [center]);
+}
+
 export interface Roamable {
   spec: { spawns?: SpawnPoint[]; teamSpawns?: unknown; structures?: unknown[]; terrain?: string };
   field: Heightfield | null;
