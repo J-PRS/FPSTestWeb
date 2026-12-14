@@ -58,7 +58,7 @@ export function volatileVisualsSeated(): boolean {
  *  map after a 272s freeze, their aoe claims pre-flight-failing). Live
  *  ones re-seat as echo replicas off the projRoster that follows the
  *  resync reply, so nothing actually in flight is lost. */
-export function dropVolatileWorldFx(w: { projectiles: { isRemote: boolean; dispose(): void }[]; explosions: { dispose(): void }[]; implosions: { dead: boolean }[] }): number {
+export function dropVolatileWorldFx(w: { projectiles: { isRemote: boolean; dispose(): void }[]; explosions: { dispose(): void }[]; implosions: { dead: boolean }[]; scorches?: { dispose(): void }[]; splats?: { dispose(): void }[] }): number {
   lastRebaseAt = performance.now();
   let dropped = 0;
   // Splice in place - the dump/debug ctx captured world.projectiles by
@@ -74,6 +74,12 @@ dropped += 1;
   w.explosions.length = 0;
   for (const i of w.implosions) { i.dead = true; }
   w.implosions.length = 0;
+  // Terrain decals too: a scorch that survives the rebase unpurged keeps
+  // its ember rim burning into the terrain shader forever if anything in
+  // the fx tick path is wedged - field conviction 2026-12-14 showed rings
+  // outliving the session boundary that spawned them.
+  if (w.scorches) { for (const s of w.scorches) { s.dispose(); } dropped += w.scorches.length; w.scorches.length = 0; }
+  if (w.splats) { for (const s of w.splats) { s.dispose(); } w.splats.length = 0; }
   // The full volatile visual layer - a partial purge is why wake looked
   // broken for years: shells died but their smoke ribbons, blast residue
   // and trail particles rendered on for seconds. Other games nuke it ALL

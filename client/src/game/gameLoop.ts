@@ -556,7 +556,14 @@ function simTick(deps: GameLoopDeps, perf: ReturnType<typeof createPerfHud>, f: 
  *  load starves every list evenly instead of tail-dropping the last two.
  *  Skipped frames are absorbed by the dt-based decay. */
 const FX_MS_CAP = 1.2;
+/** Lane-heartbeat probe for the stale-FX inquest: counts fxTick calls and
+ *  per-lane runs + the last dt delivered. staleWatch reads deltas between
+ *  sweeps - frozen entries with advancing beats mean the objects broke,
+ *  frozen entries with frozen beats mean the lane died (the 2026-12-14
+ *  post-reseat freeze conviction couldn't tell these apart). */
+export const fxLaneProbe = { ticks: 0, beats: new Map<string, number>(), lastDt: new Map<string, number>() };
 function fxTick(deps: GameLoopDeps, st: LoopState, budget: ReturnType<typeof createFrameBudget>, fxDt: number): void {
+  fxLaneProbe.ticks += 1;
   // vfx runs OUTSIDE the rotation: batcher.update must tick every frame
   // (particles freeze otherwise) and its bookkeeping is what keeps the
   // sim bounded - deferring it under load let `live` balloon past the
@@ -645,6 +652,8 @@ function fxTick(deps: GameLoopDeps, st: LoopState, budget: ReturnType<typeof cre
     const last = st.fxJobLast.get(name) ?? (t0 - fxDt * 1000);
     const dt = Math.min((t0 - last) / 1000, 5);
     st.fxJobLast.set(name, t0);
+    fxLaneProbe.beats.set(name, (fxLaneProbe.beats.get(name) ?? 0) + 1);
+    fxLaneProbe.lastDt.set(name, dt);
     run(dt);
     fxJobSample(name, performance.now() - t0);
   });
