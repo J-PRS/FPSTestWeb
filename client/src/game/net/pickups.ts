@@ -60,10 +60,26 @@ const pendingDrops = new Map<number, {
 /** Park a scatter drop's spawn until its kill frame lands or the 800ms
  *  grace expires - the nugget is created once, at whichever truth wins. */
 function parkDrop(id: number, pos: { x: number; y: number; z: number }, kind: PickupKind, val: number, spawn: (corpse?: { x: number; y: number; z: number }) => void): void {
-  cancelParked(id); // a re-spawn replaces the entry - retire its timer
+  // Roster-churn re-park: refresh the truth in place but keep the ORIGINAL
+  // deadline. A fresh timer per re-park starved the drop whenever resync
+  // replays landed inside the grace window faster than it could fire
+  // (convicted live: pickup rolling at v1.87 re-parked across a lane-rebuild
+  // flap, never materialized - the persistent null-pos desync). 800ms after
+  // the first park the drop materializes no matter how often churn replays it.
+  const existing = pendingDrops.get(id);
+  if (existing) {
+    existing.pos = pos;
+    existing.kind = kind;
+    existing.val = val;
+    existing.spawn = spawn;
+    return;
+  }
   const timer = setTimeout(() => {
-    // Identity check: only OUR timer may consume this entry.
-    if (pendingDrops.get(id)?.timer === timer && pendingDrops.delete(id)) {spawn();}
+    // Identity check: only OUR timer may consume this entry. Spawn through
+    // the ENTRY's closure - re-parks refresh it, the deadline must not fire
+    // stale truth.
+    const e = pendingDrops.get(id);
+    if (e?.timer === timer && pendingDrops.delete(id)) {e.spawn();}
   }, 800);
   pendingDrops.set(id, { pos, timer, spawn, kind, val });
   if (pendingDrops.size > 32) {
