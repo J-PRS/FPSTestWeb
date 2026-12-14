@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { setTreeFrozen } from './viewmodel/vmMerge.js';
 import { FIST_JAB, FIST_OFF, FIST_ROT, HAMMER_ENTER, HAMMER_COCK, HAMMER_CONTACT, HAMMER_EXIT, HAMMER_ROT_ENTER, HAMMER_ROT_COCK, HAMMER_ROT_CONTACT, HAMMER_ROT_EXIT } from './viewmodel/weaponsGeo.js';
 
 // Animation envelopes - the three dip cycles (belt throw, weapon switch,
@@ -147,7 +148,7 @@ export class VmEnvelopes {
       // model still sits built-hidden, so arming BoltLauncher (wt 0)
       // would leave it invisible until the first real swap.
       const cur = this.h.weapons.get(index);
-      if (cur && !cur.visible) {cur.visible = true;}
+      if (cur && !cur.visible) {cur.visible = true; setTreeFrozen(cur, false);}
       return;
     }
     this.pendingWeapon = index;
@@ -238,11 +239,11 @@ export class VmEnvelopes {
       const swapped = this.pendingWeapon !== this.h.activeWeapon;
       if (swapped) {
         const prev = this.h.weapons.get(this.h.activeWeapon);
-        if (prev) {prev.visible = false;}
+        if (prev) {prev.visible = false; setTreeFrozen(prev, true);}
         this.h.activeWeapon = this.pendingWeapon;
       }
       const next = this.h.weapons.get(this.h.activeWeapon);
-      if (next) {next.visible = true;}
+      if (next) {next.visible = true; setTreeFrozen(next, false);}
       if (swapped) {
         // The field shell wraps the OLD gun's silhouette - re-wrap the new one.
         if (this.h.shieldShells.length > 0) { this.h.setShield(false); this.h.setShield(true, this.h.shellColor); }

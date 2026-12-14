@@ -17,6 +17,17 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
+/** Matrix-compose freeze for a holstered weapon subtree. Inactive weapon
+ *  groups sit invisible for minutes - but every part still recomposes its
+ *  local matrix every frame (matrixAutoUpdate default), which the cpuprof
+ *  brawl profile catches as a fat compose/updateMatrix slice across the
+ *  ~600 hidden vm parts. Nothing writes transforms while a weapon is
+ *  holstered, so freezing loses nothing and the unfreeze composes
+ *  bit-identical matrices before the first visible frame. */
+export function setTreeFrozen(root: THREE.Object3D, frozen: boolean): void {
+  root.traverse((o): void => { o.matrixAutoUpdate = !frozen; });
+}
+
 /** Names the animation/flash machinery looks up - merging these would
  *  break the envelope targets. Everything else static is fair game. */
 const KEEP_NAMES = new Set([
@@ -47,7 +58,7 @@ export function mergeWeaponStatics(weaponRoot: THREE.Group): number {
   // Depth-first: merge inside child groups first (inner statics), then
   // this level. A group never merges INTO its parent - pivots keep their
   // own transforms, which is what makes the merge pixel-identical.
-  for (const child of [...weaponRoot.children]) {
+  for (const child of weaponRoot.children) {
     if ((child as THREE.Group).isGroup || (child as THREE.Object3D).children.length > 0) {
       saved += mergeWeaponStatics(child as THREE.Group);
     }
@@ -57,7 +68,7 @@ export function mergeWeaponStatics(weaponRoot: THREE.Group): number {
 
 function mergeLevel(weaponRoot: THREE.Group): number {
   const victims: THREE.Mesh[] = [];
-  for (const child of [...weaponRoot.children]) {
+  for (const child of weaponRoot.children) {
     if (mergeable(child, weaponRoot)) {victims.push(child as THREE.Mesh);}
   }
   if (victims.length < 3) {return 0;} // nothing worth restructuring

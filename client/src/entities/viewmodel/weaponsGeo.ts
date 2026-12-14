@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { setTreeFrozen } from './vmMerge.js';
 import { WeaponType } from '../../../../shared/weapons.js';
 import { getMuzzleFlashTexture } from '../../effects/glowTexture.js';
 import { mkPlasmaCannon, mkPlasmaGun, mkSprinkler, mkRailgun, mkLightningGun, mkShocklance, mkHealBeam } from './weaponsGeoEnergy.js';
@@ -72,6 +73,10 @@ export function buildWeaponMeshes(parent: THREE.Group, muzzleZ: (wt: number) => 
   models.push([WeaponType.Autocannon, auto.g]);
   for (const [wt, g] of models) {
     weapons.set(wt, g);
+    // Built hidden - freeze matrix compose until the first arm unfreezes
+    // (vmEnvelopes swap edge). ~30 parts x ~20 weapons of invisible
+    // compose per frame otherwise.
+    setTreeFrozen(g, true);
     parent.add(g);
     const mz = new THREE.Object3D();
     // muzzleZ is GROUP-space (the flash parks on it raw) - divide out the
