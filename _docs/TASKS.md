@@ -208,3 +208,8 @@
   removed end-to-end (2f17566d) after facing-only proved unobservable.
   Revisit only if remote-body fidelity demands a real per-remote sim.
 - **Remove deprecated files** - `server/` old Node.js server, `.deprecated`/`.old` files - user's call when to remove
+
+## Painpoint ledger closures 2026-12-14 (zombie/visual-pollution sweep)
+- ~~**Reseat-drain cosmetic replay**~~ - CLOSED: during the wake/rejoin drain, cosmetics suppressed while truth applies - gib debris (87e88302), kill-feed/streak fanfares/lifesteal (b8e3d765). Invariant: volatileVisualsSeated() false = no cosmetic spawns; truth (roster dead flags, bookkeeping, own death overlay) unaffected. Tests: gibDrainSuppress 5/5.
+- ~~**Pickup park starvation**~~ - CLOSED: re-park kept refreshing the 800ms grace, so roster churn starved rolling drops forever (live-convicted persistent null-pos desync). Re-park now refreshes truth but keeps the original deadline (e9d900e1). Tests: pickupParkChurn 2/2 + corpseDrops regression 6/6.
+- ~~**Wake-flush at scale**~~ - VERIFIED e2e: 60s/10s freeze-thaw probes dropped 1300+ frozen shells per wake, zero GPU inflation post-wake, debris delta <=0 through the drain window (55f14ba3 instruments it: __debrisN + WAKE_FREEZE_MS).
