@@ -488,8 +488,10 @@ this.handlerThrows += 1;
     playerHit: (data): void => this.handlePlayerHit(data),
     buff: (data): void | undefined => this.h.onBuff?.(data),
     yourHealth: (data): void => {
-      this.h.lastHealthEventAt = Date.now();
-      this.h.onYourHealth?.(data.health, data.armor);
+      // NOT lastHealthEventAt: the vitals echo is continuous 2Hz state,
+      // not edge traffic - stamping it would hold the liveness freshness
+      // gates closed forever (they exist to detect reordering EDGES).
+      this.h.onYourHealth?.(data.health, data.armor, data.dead, data.pos);
     },
     yourCharge: (data): void | undefined => this.h.onYourCharge?.(data.charge),
     yourAmmo: (data): void | undefined => this.h.onYourAmmo?.(data.ammo),

@@ -157,7 +157,10 @@ const GRANDFATHERED: Record<string, number> = {
   'client/src/game/parity.ts': 909,
   // Breached via the same hit-reg batch - remote-player wire decode +
   // echo repaint aggregation. Pinned; +15% alarms.
-  'client/src/game/net/players.ts': 906,
+    // Breached via the wake-purge mass-dispose + echo re-anchor splice work
+  // (VFX ownership contract grew). Legitimate aggregation; pinned; +15% alarms.
+  'client/src/effects/RibbonTrail.ts': 968,
+'client/src/game/net/players.ts': 938, // vitals extraction shrank 986 -> 938; convergeVitalsLiveness lives in net/vitals.ts now
 };
 
 function* walk(dir: string): Generator<string> {

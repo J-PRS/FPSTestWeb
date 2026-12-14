@@ -39,7 +39,7 @@ describe('spawn pacing', () => {
     const joiner = ids[0]!;
     const sent: ServerMessage[] = [];
     const orig = room.connections.sendToPlayer;
-    room.connections.sendToPlayer = (pid, m): void => { if (pid === joiner) {sent.push(m);} else {orig(pid, m);} };
+    room.connections.sendToPlayer = (pid, m): void => { if (pid === joiner) {sent.push(m);} else {orig.call(room.connections, pid, m);} };
     seat(room, joiner);
 
     room.messages.sendWorldState(joiner);

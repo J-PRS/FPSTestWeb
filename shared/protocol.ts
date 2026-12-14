@@ -512,7 +512,12 @@ export type ServerMessage =
   // Server-owned heals (regen perk, mend channel, regen powerup) mutate
   // health silently every tick - self is excluded from tickUpdate, so
   // without this echo the owner's hp drifts until the next hit event.
-  | { type: 'yourHealth'; health: number; armor?: number }
+  // dead/pos ride the continuous 2Hz vitals heartbeat: liveness is STATE
+  // (Halo:Reach law - truth replicates continuously, edges are flavor),
+  // so a lost kill/respawn edge converges inside a second instead of
+  // waiting on the 5s hash probe. pos is the server body position,
+  // consumed only when a revive reseats the body.
+  | { type: 'yourHealth'; health: number; armor?: number; dead?: boolean; pos?: Vec3 }
   // Your own banked LG charge - own tick records exclude the carrier, so
   // the server echoes it directly while >0 (and once more at 0).
   | { type: 'yourCharge'; charge: number }

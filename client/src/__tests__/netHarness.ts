@@ -38,6 +38,8 @@ export interface NmWithDispatch {
 
   getPlayers(): Map<string, RemotePlayerState>;
 
+  lastHealthEventAt: number;
+
 }
 
 
@@ -77,6 +79,8 @@ export function makeDeps() {
       kitLocked: false,
     },
     heal: vi.fn((): void => { return; }), grantJetBoost: vi.fn((): void => { return; }), syncMovement(): void { return; }, markTeleport(): void { return; },
+    deadConfirmedByWire: false,
+    resetLifeState: vi.fn((): void => { player.isDead = false; player.health = 100; }),
 
     // Correction render-ease seam - a spy so tests can see the ease fired
 

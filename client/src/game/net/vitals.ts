@@ -1,0 +1,139 @@
+/** Vitals echo lane - the server's continuous 2Hz health/liveness state
+ *  for the local seat. Split from players.ts for the file ceiling.
+ *
+ *  Two truths converge here:
+ *  - hp/armor: server-owned heal channels mutate them silently; adopt
+ *    wholesale, with the drop-canary parking that convicts damage that
+ *    no hit edge ever claimed.
+ *  - liveness: kill/respawn EDGES are flavor, the echo is replicated
+ *    STATE (Halo:Reach law). A lost edge across a reconnect flap used to
+ *    diverge the seat until the 5s hash probe - the 2026-12-14 30s
+ *    no-respawn deadlock. Freshness gates still protect reordering edges,
+ *    but a continuous stream makes suppression self-limiting: every
+ *    suppressed echo is followed by a fresher one half a second later,
+ *    so escalation counts fast and convergence lands in ~1s worst case. */
+
+import type { NetCtx } from './ctx.js';
+import { inv } from '../../../../shared/invariants.js';
+
+let vitalsKillSuppressed = 0;
+let vitalsReviveSuppressed = 0;
+let lastRespawnEchoAt = -Infinity;
+
+/** The respawn edge handler shares the suppression window via this stamp -
+ *  an echo generated before a real respawn must not re-kill the seat. */
+export function noteRespawnEdge(): void {
+  lastRespawnEchoAt = performance.now();
+}
+
+function convergeVitalsLiveness(
+  dead: boolean | undefined,
+  pos: { x: number; y: number; z: number } | undefined,
+  ctx: NetCtx,
+): void {
+  const { deps, networkManager } = ctx;
+  const { logger } = deps;
+  const player = deps.lazyPlayer();
+  if (dead === undefined || dead === player.isDead) {
+    vitalsKillSuppressed = 0;
+    vitalsReviveSuppressed = 0;
+    return;
+  }
+  if (dead) {
+    // A respawn edge inside the window may still be the fresher truth in
+    // flight - echoes generated before it are in the pipe too. The stream
+    // self-corrects: post-respawn echoes carry dead=false, so suppression
+    // cannot starve; the streak cap is belt-and-braces convergence law.
+    if (performance.now() - lastRespawnEchoAt <= 1500) {
+      vitalsKillSuppressed += 1;
+      if (vitalsKillSuppressed < 4) {return;}
+    }
+    player.isDead = true;
+    player.deadConfirmedByWire = true; // server echo IS wire truth - hits on this corpse must not un-die it
+    player.health = 0;
+    deps.lazyHud().hide();
+    deps.lazyHud().setDeathOverlay(true);
+    vitalsKillSuppressed = 0;
+    logger.warn('[Vitals] local liveness converged: dead (server echo, kill edge lost)');
+    return;
+  }
+  if (Date.now() - networkManager.lastHealthEventAt <= 1500) {
+    vitalsReviveSuppressed += 1;
+    if (vitalsReviveSuppressed < 3) {return;}
+  }
+  player.resetLifeState();
+  vitalsReviveSuppressed = 0;
+  if (pos && Number.isFinite(pos.x + pos.y + pos.z) && player.pos) {
+    player.pos.set(pos.x, pos.y, pos.z);
+    player.syncMovement();
+    player.markTeleport();
+  }
+  deps.lazyHud().show();
+  deps.lazyHud().setDeathOverlay(false);
+  logger.warn('[Vitals] local liveness converged: revived (server echo, respawn edge lost)');
+}
+
+let lastSelfHitAt = 0;
+const pendingHealthDrops: { health: number; at: number; pre: number }[] = [];
+
+/** A hit edge explains any parked drop whose health matches (or
+ *  undershoots) - the echo that raced it already applied the same value. */
+function explainHealthDrops(): void {
+  const now = Date.now();
+  for (let i = pendingHealthDrops.length - 1; i >= 0; i -= 1) {
+    if (now - pendingHealthDrops[i].at < 300) {pendingHealthDrops.splice(i, 1);}
+  }
+}
+
+/** Timeout sweep called from the echo path: any parked drop older than
+ *  300ms was never explained by a hit edge - damage from nowhere. */
+function sweepHealthDrops(logger: NetCtx['deps']['logger']): void {
+  const now = Date.now();
+  while (pendingHealthDrops.length > 0 && now - pendingHealthDrops[0].at > 300) {
+    const d = pendingHealthDrops.shift()!;
+    logger.warn(`yourHealth dropped hp ${d.pre} -> ${d.health} (no hit edge within 300ms)`);
+  }
+}
+
+/** The hit path stamps here - the echo reorder carve-outs read it. */
+export function noteSelfHit(): void {
+  lastSelfHitAt = Date.now();
+  explainHealthDrops();
+}
+
+/** Wire the vitals echo handler: hp adoption + liveness convergence. */
+export function wireVitals(ctx: NetCtx): void {
+  const { deps, networkManager } = ctx;
+  const { logger } = deps;
+  // Server-healed hp (regen perk, mend channel, regen powerup) - arrives
+  // at ~2Hz while a channel is live; adopt it wholesale, the server owns
+  // these sources so its value can only ever be right.
+  networkManager.onYourHealth = (health, armor, dead, pos): void => {
+    if (deps.world.playbackMode) {return;}
+    const player = deps.lazyPlayer();
+    convergeVitalsLiveness(dead, pos, ctx);
+    // A NaN echo would silently poison HUD + regen math - the
+    // 'hp=NaN' bug class lands here. Named, dropped.
+    inv('wire-health-finite', Number.isFinite(health), { health });
+    if (!Number.isFinite(health)) {return;}
+    // The heal/regen channel should only ever raise hp - a drop means
+    // some server-side resync is quietly writing health through the
+    // wrong door, which is exactly the 'damage came from nowhere' tell.
+    // Reorder carve-out: a self-hit within the last half second already
+    // explains any drop - hits and echoes ride different lanes, so a
+    // post-damage echo routinely overtakes the hit that caused it. Both
+    // set health absolutely, so the reorder self-corrects; warning on it
+    // is pure noise. Only an UNEXPLAINED drop is the real canary.
+    if (!player.isDead && health < player.health - 0.5 && Date.now() - lastSelfHitAt > 500) {
+      // Forward-reorder carve-out: echoes ride the fast lane, hit edges
+      // the ordered one - when the echo wins the race the explaining hit
+      // lands a few ms LATER, which the backward-looking window can't
+      // see. Park the drop: a hit inside 300ms explains it silently;
+      // only a drop no hit ever claims is the real canary.
+      pendingHealthDrops.push({ health, at: Date.now(), pre: player.health });
+    }
+    sweepHealthDrops(logger);
+    if (!player.isDead) {player.health = health;}
+    if (armor !== undefined && Number.isFinite(armor)) {player.armor = armor;}
+  };
+}

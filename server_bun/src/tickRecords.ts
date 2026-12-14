@@ -333,6 +333,7 @@ export class TickFanout {
    *  merge, suppression, and the ensured lastSent snapshot. Returns
    *  null when the player contributes no record this tick. */
   private recordGate(room: Room, playerId: string, p: PlayerState, now: number, simT: number): RecGate | null {
+    this.tickVitalsEcho(room, playerId, p, now);
     if (this.skipRecord(room, playerId, p, now)) {return null;}
     this.tickServerHeals(room, playerId, p, now, simT);
     this.tickChargeEcho(room, playerId, p, now, simT);
@@ -545,6 +546,28 @@ this.metrics.recordsIdleReaped += 1;
     return true;
   }
 
+  /** Continuous vitals heartbeat: health/armor/dead/pos echoed per owner
+   *  at ~2Hz regardless of edge traffic. Liveness is replicated STATE,
+   *  not an event - the wire law (Halo:Reach) is that truth replicates
+   *  continuously and edges are flavor. A kill/respawn edge lost across
+   *  a reconnect flap or frozen tab converges in ~1s here instead of
+   *  starving on the client's 5s hash probe (the 2026-12-14 30s
+   *  no-respawn deadlock). Runs AHEAD of skipRecord on purpose: a quiet
+   *  seat (uplink stall, hidden tab) is exactly the one losing edges.
+   *  Shares healthEchoAt with the heal echo - one stamp, one cadence,
+   *  no double-sends. dead rides as undefined-when-alive so the steady
+   *  state payload stays small. */
+  private tickVitalsEcho(room: Room, playerId: string, p: PlayerState, now: number): void {
+    if (p.isBot || p.awaitingReady) {return;} // no socket / not yet seated
+    if (now - p.healthEchoAt < 500) {return;}
+    p.healthEchoAt = wallMs(now);
+    room.connections.sendToPlayer(playerId, {
+      type: 'yourHealth', health: p.health, armor: p.armor,
+      dead: p.isDead || undefined,
+      pos: { x: p.position.x, y: p.position.y, z: p.position.z },
+    });
+  }
+
   /** Health channels the server owns: medkit channel (flag), regenerator
    *  perk (passive), regen powerup (timed). All cap at the perk max.
    *  Server-owned heals never reach the owner -- self is excluded from
@@ -576,7 +599,11 @@ this.metrics.recordsIdleReaped += 1;
     // carrier is the one replica that can't see itself.
     if (now - p.healthEchoAt >= 500 || p.health >= p.maxHealth) {
       p.healthEchoAt = wallMs(now);
-      room.connections.sendToPlayer(playerId, { type: 'yourHealth', health: p.health, armor: p.armor });
+      room.connections.sendToPlayer(playerId, {
+        type: 'yourHealth', health: p.health, armor: p.armor,
+        dead: p.isDead || undefined,
+        pos: { x: p.position.x, y: p.position.y, z: p.position.z },
+      });
     }
   }
 

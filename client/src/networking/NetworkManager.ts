@@ -199,7 +199,7 @@ export class NetworkManager {
   public onBuff: ((msg: { kind: 'heal' | 'armor' | 'regen' | 'dd' | 'shield'; armor?: number; health?: number; until?: number }) => void) | null = null;
   /** Server-owned heal echo (regen/mend/powerup tick in the sim) - keeps
    *  local hp converged between discrete hit events. */
-  public onYourHealth: ((health: number, armor?: number) => void) | null = null;
+  public onYourHealth: ((health: number, armor?: number, dead?: boolean, pos?: { x: number; y: number; z: number }) => void) | null = null;
   /** Wall time of the last event-driven health write (playerHit or
    *  yourHealth). The stateHash-diff heal defers to it - its snapshot is
    *  a tick-interval stale and must not resurrect an older hp over a
