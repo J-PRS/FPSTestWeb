@@ -159,7 +159,9 @@ fi
 # outside its config and oxlint exits 1 with "No files found to lint".
 STAGED=$(git diff --cached --name-only --diff-filter=ACM | grep -E '^(client|server_bun|shared)/.*\.(ts|tsx)$' || true)
 if [ -n "$STAGED" ]; then
-  echo "$STAGED" | xargs -n 50 npx -y oxlint --fix || exit 1
+  # The repo-pinned binary, not floating npx-latest: lint rules are part of
+  # the tree's reproducible contract and must not change under a commit.
+  echo "$STAGED" | xargs -n 50 client/node_modules/.bin/oxlint --fix || exit 1
   # The fixer rewrites files - restage so the commit carries the fix.
   echo "$STAGED" | xargs -r git add
 fi
