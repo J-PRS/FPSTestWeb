@@ -1435,9 +1435,20 @@ function healLocalFromSnapshot(sp: SnapshotPlayer, ctx: StateDebugContext, netwo
  *  FOREVER (the remote roster has always had this flip heal; the local
  *  seat is exactly where the desync spam convicted it). Server owns
  *  liveness absolutely. */
+// Freshness-gate starvation escalation: the gate exists for reconnect-
+// flap reordering, but a diverged seat attracts fire - every hit on the
+// locally-dead body re-stamps lastHealthEventAt, so the 1.5s window can
+// never open while bots shoot the invisible standing corpse (the 30s
+// no-respawn deadlock of 2026-12-14: isDead desync persisted across 3+
+// probes with playerHit-on-dead-local rows interleaved). The divergence
+// generates the traffic that suppresses its own heal. One suppression is
+// the reorder grace; the NEXT probe in the same diverged state heals
+// regardless of freshness.
+let reviveSuppressedStreak = 0;
+
 function healLocalLiveness(sp: SnapshotPlayer, ctx: StateDebugContext, networkManager: NetworkManager, logger: ChildLogger): void {
   const player = ctx.getPlayer();
-  if (player.isDead === sp.isDead) {return;}
+  if (player.isDead === sp.isDead) {reviveSuppressedStreak = 0; return;}
   if (sp.isDead) {
     // A missed kill edge must not leave the seat visibly alive -
     // mirror the death edge's latch.
@@ -1449,7 +1460,11 @@ function healLocalLiveness(sp: SnapshotPlayer, ctx: StateDebugContext, networkMa
     logger.warn('[StateHash] local liveness healed: dead (server truth, kill edge lost)');
     return;
   }
-  if (Date.now() - networkManager.lastHealthEventAt <= 1500) {return;}
+  if (Date.now() - networkManager.lastHealthEventAt <= 1500) {
+    reviveSuppressedStreak += 1;
+    if (reviveSuppressedStreak < 2) {return;}
+    logger.warn('[StateHash] revive force-healed: freshness gate starved by hits on the diverged body', { streak: reviveSuppressedStreak });
+  }
   // Revive mirrors the respawn edge - including the corpse->spawn
   // reseat, since server truth has the body at the respawn point.
   // Freshness gate: a kill/respawn edge inside 1.5s means lanes may

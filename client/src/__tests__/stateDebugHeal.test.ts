@@ -151,4 +151,24 @@ describe('stateDebug snapshot heal', (): void => {
     expect(player.resetLifeState, 'a fresh edge must win this cycle').not.toHaveBeenCalled();
     expect(player.isDead).toBe(true);
   });
+
+  it('starvation escalation: hits on the diverged body cannot renew the gate forever', (): void => {
+    // 2026-12-14 deadlock: server alive / client dead, bots keep shooting
+    // the invisible standing body, every hit re-stamps lastHealthEventAt,
+    // the freshness window never opens - the user could not respawn for
+    // ~30s. The first suppressed probe is the reorder grace; the next
+    // probe in the same diverged state must heal regardless of freshness.
+    vi.useFakeTimers();
+    const { ctx, player, nm } = mk();
+    player.isDead = true;
+    const localId = nm.getLocalPlayerId();
+    nm.lastHealthEventAt = Date.now(); // hit traffic on the diverged body
+    driveSnapshot(ctx, [snap(localId, { x: 50, y: 5, z: 50 }, 100, false)]); // probe 1: suppressed (grace)
+    vi.advanceTimersByTime(6500);
+    nm.lastHealthEventAt = Date.now(); // hits keep landing - the starvation stamp
+    driveSnapshot(ctx, [snap(localId, { x: 50, y: 5, z: 50 }, 100, false)]); // probe 2: must force-heal
+    expect(player.resetLifeState, 'starved gate must escalate, not starve forever').toHaveBeenCalled();
+    expect(player.isDead).toBe(false);
+    expect(player.pos.set).toHaveBeenCalledWith(50, 5, 50);
+  });
 });
