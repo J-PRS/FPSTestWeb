@@ -5,31 +5,37 @@ type MaterialSlot = THREE.Material | THREE.Material[];
 
 // Ghost shimmer is a material SWAP, never a mutation: shared baked/GLB
 // materials serve every model, so mutating them would shimmer every gun
-// in the client. Each source+rim resolves to one shared translucent
-// variant while the mesh's original material rides the baseline map.
+// in the client. Variants are owned per ghost activation, not globally:
+// body materials are per-model clones, so a static source-uuid cache
+// ratcheted one immortal ghost material per ghosted corpse.
 export class PlayerGhost {
   private baseline: Map<THREE.Mesh, MaterialSlot> | null = null;
-  private static variants = new Map<string, THREE.Material>();
+  private variants = new Map<string, THREE.Material>();
 
-  private static ghostOf(m: THREE.Material, rim: number): THREE.Material {
-    // Keyed by source+rim: shared source mats can ghost under a red enemy
-    // rim and a green friendly one at once, and clone() drops
-    // onBeforeCompile - the fresnel rim is re-injected per variant.
+  private ghostOf(m: THREE.Material, rim: number): THREE.Material {
+    // Keyed by source+rim inside this activation: one source shared by
+    // many meshes still resolves to one translucent variant, while enemy
+    // and friendly rims never share a fresnel patch.
     const key = `${m.uuid}:${rim}`;
-    let g = PlayerGhost.variants.get(key);
+    let g = this.variants.get(key);
     if (!g) {
       g = m.clone();
       g.transparent = true;
       g.opacity = 0.28;
       g.depthWrite = false;
-      PlayerGhost.variants.set(key, g);
+      this.variants.set(key, g);
     }
     patchRimMat(g, rim);
     return g;
   }
 
-  private static swap(slot: MaterialSlot, rim: number): MaterialSlot {
-    return Array.isArray(slot) ? slot.map((m): THREE.Material => PlayerGhost.ghostOf(m, rim)) : PlayerGhost.ghostOf(slot, rim);
+  private swap(slot: MaterialSlot, rim: number): MaterialSlot {
+    return Array.isArray(slot) ? slot.map((m): THREE.Material => this.ghostOf(m, rim)) : this.ghostOf(slot, rim);
+  }
+
+  private disposeVariants(): void {
+    for (const g of this.variants.values()) {g.dispose();}
+    this.variants.clear();
   }
 
   set(on: boolean, model: THREE.Group | null, outlineMaterial: THREE.Material | null, rim: number): void {
@@ -45,7 +51,7 @@ export class PlayerGhost {
         // stay hostile-red exactly while their owner is stale/decloaking.
         if (mat === outlineMaterial) {return;}
         this.baseline!.set(mesh, mat);
-        mesh.material = PlayerGhost.swap(mat, rim);
+        mesh.material = this.swap(mat, rim);
       });
       return;
     }
@@ -56,12 +62,21 @@ export class PlayerGhost {
    *  clones when a late team mark changes that rim. */
   refreshRim(rim: number): void {
     if (!this.baseline) {return;}
-    for (const [mesh, mat] of this.baseline) {mesh.material = PlayerGhost.swap(mat, rim);}
+    const old = this.variants;
+    this.variants = new Map();
+    for (const [mesh, mat] of this.baseline) {mesh.material = this.swap(mat, rim);}
+    for (const g of old.values()) {g.dispose();}
   }
 
   restore(): void {
-    if (!this.baseline) {return;}
-    for (const [mesh, mat] of this.baseline) {mesh.material = mat;}
-    this.baseline = null;
+    if (this.baseline) {
+      for (const [mesh, mat] of this.baseline) {mesh.material = mat;}
+      this.baseline = null;
+    }
+    this.disposeVariants();
+  }
+
+  dispose(): void {
+    this.restore();
   }
 }

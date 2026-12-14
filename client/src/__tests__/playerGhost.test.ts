@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import * as THREE from 'three';
 import { PlayerGhost } from '../entities/playerGhost.ts';
 
@@ -23,9 +23,11 @@ describe('PlayerGhost', (): void => {
     expect((mesh.material as THREE.Material).transparent).toBe(true);
     expect((mesh.material as THREE.Material).opacity).toBeCloseTo(0.28);
     expect(source.transparent).toBe(false);
+    const disposeVariant = vi.spyOn(mesh.material as THREE.Material, 'dispose');
 
     ghost.set(false, model, outline, 0);
     expect(mesh.material).toBe(source);
+    expect(disposeVariant).toHaveBeenCalledTimes(1);
   });
 
   it('excludes the outline material and rekeys worn variants on rim refresh', (): void => {
@@ -35,8 +37,10 @@ describe('PlayerGhost', (): void => {
     ghost.set(true, model, outline, 0);
     expect(outlineMesh.material).toBe(outline);
     const first = mesh.material;
+    const disposeFirst = vi.spyOn(first as THREE.Material, 'dispose');
     ghost.refreshRim(16_711_680);
     expect(mesh.material).not.toBe(first);
+    expect(disposeFirst).toHaveBeenCalledTimes(1);
 
     ghost.set(false, model, outline, 16_711_680);
     expect(mesh.material).not.toBe(first);

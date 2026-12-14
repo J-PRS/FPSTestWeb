@@ -544,6 +544,26 @@ export class PlayerModel {
     });
   }
 
+  /** First fully processed instance becomes the pristine template every
+   *  later spawn clones. Materials are deep-copied so live flash/tint
+   *  mutations never reach the stash; the copies are never rendered, they
+   *  only feed ownMaterial cloning. The stash predates attachGun because
+   *  the gun is per-instance and would double-mount on every clone. */
+  private stashProcessedTemplate(): void {
+    if (processedTemplates.has(this.variant) || this._disposed || !this.model) {return;}
+    const tclone = SkeletonUtils.clone(this.model) as THREE.Group;
+    tclone.traverse((o): void => {
+      const mesh = o as THREE.Mesh;
+      if (!mesh.isMesh) {return;}
+      mesh.material = Array.isArray(mesh.material)
+        ? mesh.material.map((m): THREE.Material => m.clone())
+        : mesh.material.clone();
+    });
+    processedTemplates.set(this.variant, {
+      scene: tclone, modelScale: this.modelScale, feetOffsetY: this.feetOffsetY, lodGeoBuckets: this.lodGeoBuckets,
+    });
+  }
+
   private async onModelLoaded(gltf: { scene: THREE.Group; animations: THREE.AnimationClip[] }, mann: boolean, knight: boolean): Promise<void> {
     this.model = gltf.scene;
     await yieldFrame();
@@ -576,26 +596,7 @@ export class PlayerModel {
     const classBody = CLASS_BODY_SPEC[this.variant];
     this.fitModelScale(size, min);
 
-    // First instance of a variant stashes a pristine clone of its finished
-    // body as the template - every later spawn clones it and skips the
-    // whole geometry pipeline (~580ms CPU per spawn measured). Materials
-    // are deep-copied so live flash/tint mutations never reach the stash;
-    // the copies are never rendered, they only feed ownMaterial cloning.
-    // The stash predates attachGun deliberately: the gun is per-instance,
-    // and a template carrying one would double-mount on every clone.
-    if (!processedTemplates.has(this.variant) && !this._disposed) {
-      const tclone = SkeletonUtils.clone(this.model!) as THREE.Group;
-      tclone.traverse((o): void => {
-        const mesh = o as THREE.Mesh;
-        if (!mesh.isMesh) {return;}
-        mesh.material = Array.isArray(mesh.material)
-          ? mesh.material.map((m): THREE.Material => m.clone())
-          : mesh.material.clone();
-      });
-      processedTemplates.set(this.variant, {
-        scene: tclone, modelScale: this.modelScale, feetOffsetY: this.feetOffsetY, lodGeoBuckets: this.lodGeoBuckets,
-      });
-    }
+    this.stashProcessedTemplate();
 
     // Procedural gun: bone-mounted on rigs whose bones match the
     // rendered body (mannequin/robot), socket-mounted on class bodies
@@ -647,17 +648,8 @@ export class PlayerModel {
     if (!this._disposed) {this.finishLoad();}
   }
 
-  /** Template-adopt path: the clone arrives with geometry merged, bounds
-   *  padded, materials pristine and scale/yaw baked - the whole
-   *  processBodyGeometry chain is already done. What remains per instance
-   *  is capture (bones, mesh lists, per-instance material clones) plus
-   *  the mixer/clip/gun tail every animated body needs. */
-  private async onTemplateClone(gltf: { scene: THREE.Group; animations: THREE.AnimationClip[] }, mann: boolean, knight: boolean, tmpl: ProcessedTemplate): Promise<void> {
-    this.model = gltf.scene;
-    this.modelScale = tmpl.modelScale;
-    this.feetOffsetY = tmpl.feetOffsetY;
-    this.lodGeoBuckets = tmpl.lodGeoBuckets;
-    this.model.traverse((child): void => {
+  private captureTemplateMeshes(mann: boolean): void {
+    this.model!.traverse((child): void => {
       if ((child as THREE.Bone).isBone) {this.captureBone(child);}
       const mesh = child as THREE.Mesh;
       if (!mesh.isMesh) {return;}
@@ -668,18 +660,34 @@ export class PlayerModel {
         if ((sk.material as THREE.Material).userData?.atlasMat === true) {this.atlasParts.push(sk);}
       }
     });
-    // Rim/flash registration the merge/blacken steps did on first process:
-    // target the per-instance clones by their template-side names.
-    if (ATLAS_BLACK) {
-      const seen = new Set<THREE.Material>();
-      for (const sm of this.skinnedMeshes) {
-        const m = sm.material as THREE.Material;
-        if (seen.has(m) || (sm.name !== 'atlas-body' && m.name !== 'atlas-black')) {continue;}
-        seen.add(m);
-        this.mats.extraRim.push(m);
-        if (m instanceof THREE.MeshStandardMaterial) {this.mats.adopt(m);}
-      }
+  }
+
+  /** Rim/flash registration the merge/blacken steps did on first process:
+   *  target the per-instance clones by their template-side names. */
+  private registerTemplateRimMaterials(): void {
+    if (!ATLAS_BLACK) {return;}
+    const seen = new Set<THREE.Material>();
+    for (const sm of this.skinnedMeshes) {
+      const m = sm.material as THREE.Material;
+      if (seen.has(m) || (sm.name !== 'atlas-body' && m.name !== 'atlas-black')) {continue;}
+      seen.add(m);
+      this.mats.extraRim.push(m);
+      if (m instanceof THREE.MeshStandardMaterial) {this.mats.adopt(m);}
     }
+  }
+
+  /** Template-adopt path: the clone arrives with geometry merged, bounds
+   *  padded, materials pristine and scale/yaw baked - the whole
+   *  processBodyGeometry chain is already done. What remains per instance
+   *  is capture (bones, mesh lists, per-instance material clones) plus
+   *  the mixer/clip/gun tail every animated body needs. */
+  private async onTemplateClone(gltf: { scene: THREE.Group; animations: THREE.AnimationClip[] }, mann: boolean, knight: boolean, tmpl: ProcessedTemplate): Promise<void> {
+    this.model = gltf.scene;
+    this.modelScale = tmpl.modelScale;
+    this.feetOffsetY = tmpl.feetOffsetY;
+    this.lodGeoBuckets = tmpl.lodGeoBuckets;
+    this.captureTemplateMeshes(mann);
+    this.registerTemplateRimMaterials();
     this.computeDistalBones();
     const classBody = CLASS_BODY_SPEC[this.variant];
     if (this.handBone || classBody?.gunLocal) {this.attachGun();}
@@ -1642,6 +1650,7 @@ export class PlayerModel {
     logger.debug('DISPOSE called');
     this._disposed = true;
     this.releaseVeil();
+    this.ghost.dispose();
     if (this.model) {
       this.scene.remove(this.model);
       logger.debug('MODEL REMOVED from scene');
