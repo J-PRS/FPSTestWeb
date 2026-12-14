@@ -116,3 +116,24 @@ gating space on the ACTIVE playback mode only.
 Regression gate: _tools/devin_scratch/wedge-space-probe.cjs - headless
 reproduction of the full chain, mutation-verified (fails on the reverted
 one-liner with 'input froze on space in live play', passes fixed).
+
+## Tranche 3 partial close - gibs
+
+Gib pools grow-when-full with no eviction, so a wedged fx stage both froze
+gibs mid-air AND never recycled their slots. Closed with the laziest correct
+pattern: the wall-clock sweep substitute-ticks any pool whose own update
+has gone silent past 4s, driving the EXISTING death logic unchanged (stub
+terrain - physics fidelity is irrelevant in a wedge, only death matters).
+In health the tick refreshes lastTickMs every frame and the sweep is a
+no-op. No new arrays, no repack surgery, no per-slot stamps.
+
+## Quarks - examined, deliberately deferred
+
+three.quarks emitters age inside batcher.update(dt) in the fx tick. A
+wall-clock substitute is NOT trivially correct here: emitter removal is
+owner-driven and scattered across call sites, and force-advancing the
+batcher off-frame interacts with burst emission scheduling. The wedge is
+root-caused and fixed (spacebar), the arena covers every large-artifact
+class, and quark puffs are small ephemeral noise even in a fresh wedge.
+Revisit only if field evidence convicts them - the substitute-tick pattern
+(gibs) is the template if so.

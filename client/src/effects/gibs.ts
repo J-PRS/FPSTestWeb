@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 
 import { GRAVITY, BOUNCE_Y, FRICTION_XZ, SHRINK_DUR, GREY_DUR, BASE_SPEED, EXTRA_SPEED, LIFE_BASE, LIFE_RAND } from '../core/config.js';
+import { onWallClockSweep } from './arena.js';
 import { markProbe } from '../core/fxDiag.js';
 import { CapGovernor } from '../core/poolPolicy.js';
 import { fxPuff } from './vfx.js';
@@ -24,6 +25,26 @@ import type { SpeciesSwarm } from '../entities/swarm.js';
 
 // Cap per PART mesh. Crawler legs are 8/owner, so this is ~24 bodies' worth
 // of simultaneous gibbage per part - a queue, not a budget.
+// Wall-clock backstop for the wedge shape: pool aging is tick-driven, so a
+// dead fx stage froze gibs mid-air forever (and grow-on-full meant the
+// frozen slots never recycled). The sweep substitute-ticks any pool whose
+// own update has gone silent past the threshold - the existing death logic
+// runs unchanged, just driven by wall clock instead of the frame. The stub
+// terrain reports nothing-to-land-on: physics fidelity is irrelevant in a
+// wedged session, only death matters. In health the tick refreshes
+// lastTickMs every frame and the sweep is a no-op.
+const allMeshPools: { update(dt: number, t: never): void; lastTickMs: number; liveCount(): number }[] = [];
+const GIB_TICK_DEAD_MS = 4000;
+const FALLBACK_TERRAIN = { getHeight: (): number => -1e9 } as never;
+onWallClockSweep((): void => {
+  const now = performance.now();
+  for (const p of allMeshPools) {
+    const silentMs = now - p.lastTickMs;
+    if (silentMs < GIB_TICK_DEAD_MS || p.liveCount() === 0) { continue; }
+    try { p.update(silentMs / 1000, FALLBACK_TERRAIN); } catch { /* backstop must not throw through the sweep */ }
+  }
+});
+
 const GIB_CAP = 192;
 // Held under quarter-occupancy this long → buffers contract back to the
 // nearest GIB_CAP multiple covering 2× live (same keep-alive contract
@@ -68,6 +89,7 @@ class GibMeshPool {
   constructor(scene: THREE.Scene, geo: THREE.BufferGeometry, mat: THREE.Material, per: number) {
     this.per = per;
     this.mesh = new THREE.InstancedMesh(geo, mat, GIB_CAP);
+    allMeshPools.push(this as unknown as (typeof allMeshPools)[number]);
     this.mesh.matrixWorldAutoUpdate = false;
     this.mesh.count = 0;
     this.mesh.frustumCulled = false;
@@ -196,7 +218,11 @@ this.live += 1;
     this.vx[i] = vx; this.vy[i] = vy; this.vz[i] = vz;
   }
 
+  lastTickMs = 0;
+  liveCount(): number { return this.live; }
+
   update(dt: number, terrain: Terrain): void {
+    this.lastTickMs = performance.now();
     // Nothing alive: skip the slot walk AND the GPU buffer upload - with
     // ~20 species pools this is 20 dead matrix writes per frame otherwise
     if (this.live === 0) {return;}
