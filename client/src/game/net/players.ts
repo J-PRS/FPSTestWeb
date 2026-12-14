@@ -20,7 +20,7 @@ import { spawnHitPair } from '../../effects/hitViz.js';
 import { debugOverlaysOn } from '../../ui/hud/indicators.js';
 import { recCorrection } from '../../core/telemetry.js';
 import { lastWeaponByPlayer, clipMetaForShot } from './projectiles.js';
-import { shotScore, computeAccuracy } from '../../projectiles/index.js';
+import { shotScore, computeAccuracy, getProjectileConfig } from '../../projectiles/index.js';
 import { markLocalSeated, isSessionVeiled } from './world.js';
 import { msSinceRebase } from './resync.js';
 import { setIntel } from '../intel.js';
@@ -298,11 +298,21 @@ function recordWireHitDemo(ctx: NetCtx, shooterId: string, targetId: string, dam
 /** Our own shot echoed back: hitmarker + damage number unless the client
  *  already predicted it (double-paint reads as double damage). */
 function confirmLocalHit(ctx: NetCtx, targetId: string, damage: number, predicted?: boolean): void {
-  const { deps } = ctx;
+  const { deps, nm } = ctx;
   // Authority-simmed shells never run the client's predict path, so
   // the damage number has to live on the echo or it never appears.
+  // Tint it like the prediction would have been: color is weapon
+  // identity, not lane - a hardcoded echo yellow next to the weapon's
+  // own color read as random noise on one gun (autocannon orange vs
+  // yellow, 2026-12-14). Attribution is the shooter's last-fired weapon:
+  // the echo lands inside a few hundred ms of the pull, so a mid-flight
+  // swap mistinting is the negligible edge.
   const rp = deps.world.remotePlayers.get(targetId);
-  if (rp && !predicted) {deps.lazyDamageNumbers().spawn(rp.pos, damage, '#ffe08a', deps.lazyCamera());}
+  if (rp && !predicted) {
+    const wt = lastWeaponByPlayer.get(nm().getLocalPlayerId())?.wt;
+    const color = (wt === undefined ? undefined : getProjectileConfig(wt)?.damageColor) ?? '#ffe08a';
+    deps.lazyDamageNumbers().spawn(rp.pos, damage, color, deps.lazyCamera());
+  }
   deps.lazyHud().showHitMarker();
   sfx.hitMarker(false);
 }
