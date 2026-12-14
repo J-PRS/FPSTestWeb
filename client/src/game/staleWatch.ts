@@ -60,6 +60,30 @@ function sweepFieldRings(probes: StaleProbes): void {
   }
 }
 
+function sweepSystem(t: Tracked, mem: Map<object, number>, world: WorldState): void {
+  const list = t.list(world);
+  const present = new Set<object>(list);
+  // Drop entries that rotated out - healthy churn.
+  for (const key of mem.keys()) { if (!present.has(key)) { mem.delete(key); } }
+  for (const entry of list) { mem.set(entry, (mem.get(entry) ?? 0) + 1); }
+  const stale = list.filter((e) => (mem.get(e) ?? 0) >= t.sweepsToConvict);
+  if (stale.length === 0) { return; }
+  reportStale(t, list.length, stale, mem);
+}
+
+function reportStale(t: Tracked, live: number, stale: object[], mem: Map<object, number>): void {
+  let oldestSweeps = 0;
+  for (const e of stale) { oldestSweeps = Math.max(oldestSweeps, mem.get(e) ?? 0); }
+  // Autopsy the sample: age/dead are compile-time-private but the census
+  // needs them - a NaN age convicts dt poisoning, a small age on an old
+  // object convicts the lane (update not running), a large age past
+  // LIFETIME convicts the death edge itself.
+  const inner = stale[0] as { age?: number; dead?: boolean; entry?: unknown } | undefined;
+  log.warn(`stale ${t.name}: ${stale.length}/${live} entries alive ${oldestSweeps * (SWEEP_MS / 1000)}s+ (design life exceeded) sample=${stale[0]?.constructor?.name ?? '?'} age=${inner?.age} dead=${inner?.dead} hasEntry=${Boolean(inner?.entry)}`, {
+    system: t.name, convicted: stale.length, live, oldestSweeps, age: inner?.age, dead: inner?.dead, hasEntry: Boolean(inner?.entry),
+  });
+}
+
 export function startStaleWatch(world: WorldState, probes?: StaleProbes): void {
   if (started) { return; }
   started = true;
@@ -68,27 +92,7 @@ export function startStaleWatch(world: WorldState, probes?: StaleProbes): void {
   for (const t of TRACKED) { memory.set(t, new Map()); }
 
   setInterval((): void => {
-    for (const t of TRACKED) {
-      const mem = memory.get(t)!;
-      const list = t.list(world);
-      const present = new Set<object>(list);
-      // Drop entries that rotated out - healthy churn.
-      for (const key of mem.keys()) { if (!present.has(key)) { mem.delete(key); } }
-      let convicted = 0;
-      let oldestSweeps = 0;
-      for (const entry of list) {
-        const n = (mem.get(entry) ?? 0) + 1;
-        mem.set(entry, n);
-        if (n >= t.sweepsToConvict) { convicted += 1; }
-        if (n > oldestSweeps) { oldestSweeps = n; }
-      }
-      if (convicted > 0) {
-        const sample = list.find((e) => (mem.get(e) ?? 0) >= t.sweepsToConvict);
-        log.warn(`stale ${t.name}: ${convicted}/${list.length} entries alive ${oldestSweeps * (SWEEP_MS / 1000)}s+ (design life exceeded) sample=${sample?.constructor?.name ?? '?'}`, {
-          system: t.name, convicted, live: list.length, oldestSweeps,
-        });
-      }
-    }
+    for (const t of TRACKED) { sweepSystem(t, memory.get(t)!, world); }
     if (probes) { sweepFieldRings(probes); }
   }, SWEEP_MS);
 }
