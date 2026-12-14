@@ -520,10 +520,10 @@ export const WIRE: { [K in ClientMessage['type']]?: WireEntry<K> } = {
     // A held-corpse player hits respawn again to revive - L then a quick
     // click must both land. 3/s still refuses a stuck-key kill-feed flood.
     limit: { maxCount: 3, windowMs: 1000 },
-    validate: (obj): { success: true; data: { type: "respawn"; hold: true | undefined; }; } => {
-      return { success: true, data: { type: 'respawn', hold: obj.hold === true ? true : undefined } };
+    validate: (obj): { success: true; data: { type: "respawn"; hold: true | undefined; reviveOnly: true | undefined; }; } => {
+      return { success: true, data: { type: 'respawn', hold: obj.hold === true ? true : undefined, reviveOnly: obj.reviveOnly === true ? true : undefined } };
     },
-    handle: (h, id, m): void => h.combat.respawnRequest(id, m.hold === true),
+    handle: (h, id, m): void => h.combat.respawnRequest(id, m.hold === true, m.reviveOnly === true),
   },
 
   // Carried-flag throw: no payload - the arc derives from the shadow's

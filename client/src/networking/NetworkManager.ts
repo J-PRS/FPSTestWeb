@@ -1580,10 +1580,12 @@ this.sendDrops += 1;
 
   /** Deliberate respawn (K) - the server owns the kill; offline falls
    *  back to the local death path. `hold` (the L bind) parks the corpse:
-   *  no auto-respawn until a plain dead-state press releases it. */
-  sendRespawn(hold = false): void {
+   *  no auto-respawn until a plain dead-state press releases it.
+   *  `reviveOnly` marks dead-state presses: the server must never let
+   *  one suicide an alive seat (the liveness-desync phantom self-frag). */
+  sendRespawn(hold = false, reviveOnly = false): void {
     if (!this.connected) { this.localAuthority?.respawn?.(); return; }
-    this.send({ type: 'respawn', hold: hold || undefined });
+    this.send({ type: 'respawn', hold: hold || undefined, reviveOnly: reviveOnly || undefined });
   }
 
   /** Flag toss claim (G) - server resolves the arc. Offline the caller

@@ -311,7 +311,10 @@ function wireNetworkLocal(): void {
   networkManager.joinHeld = (): number => weaponDef(player.loadout[player.weaponIndex]).weaponType;
   networkManager.joinKit = (): number[] => player.loadout.map((wid): number => weaponDef(wid).weaponType);
   player.armory.onKitChanged = (kit): void => networkManager.sendKitUpdate(kit);
-  player.onRespawn = (hold): void => networkManager.sendRespawn(hold === true);
+  // Dead-state presses carry reviveOnly: a click/K that already believes
+  // in its own corpse can't intend suicide - the server drops the kill if
+  // its truth is alive (reconnect liveness desync) instead of fragging us.
+  player.onRespawn = (hold): void => networkManager.sendRespawn(hold === true, player.isDead);
   // G: online it's a wire claim the server resolves; offline the local
   // flag sims run the identical toss themselves (flagrun + CTF both).
   player.onThrowFlag = (): void => {

@@ -219,8 +219,11 @@ export type ClientMessage =
   // charge - rather than a teleport shortcut, so a pending class/perk
   // banks exactly like any other death. `hold` arms the respawn hold:
   // the kill stays dead until a plain (dead-state) respawn arrives -
-  // the L bind's die-and-spectate.
-  | { type: 'respawn'; hold?: boolean }
+  // the L bind's die-and-spectate. `reviveOnly` marks presses sent from
+  // a dead CLIENT state (dead-click/K-while-dead): the presser already
+  // believes they're dead, so suicide is never the intent - if the
+  // server truth is alive (liveness desync), the kill must not fire.
+  | { type: 'respawn'; hold?: boolean; reviveOnly?: boolean }
   // Tribes flag toss - the carrier hurls the objective along their look
   // dir (teammate hand-off or ditching it away from a collapsing defense).
   | { type: 'throwFlag' }

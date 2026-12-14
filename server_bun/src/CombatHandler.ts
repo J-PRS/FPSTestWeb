@@ -1546,7 +1546,7 @@ win.violations += 1;
    *  respawn timer, and any pending class/perk all behave identically.
    *  Damage is far over the kill line on purpose: shield/regen buffs
    *  shouldn't half-eat a player's own respawn request. */
-  respawnRequest(id: string, hold = false): void {
+  respawnRequest(id: string, hold = false, reviveOnly = false): void {
     const p = this.playerManager.getPlayer(id);
     if (p?.isDead) {
       // Dead press releases a die-and-spectate hold - it never skips a
@@ -1554,6 +1554,12 @@ win.violations += 1;
       this.respawner.respawnNow(id);
       return;
     }
+    // A dead-state press landing in an ALIVE window is liveness desync,
+    // never suicide intent (the presser can't mean "kill me" - they
+    // already think they're dead). The dead-click/K path marks presses
+    // reviveOnly; without this guard every reconnect flap ended in a
+    // phantom self-frag the instant the user touched the mouse.
+    if (reviveOnly) {return;}
     // Arm BEFORE the kill so the timer the death schedules inherits it.
     if (hold) {this.respawner.hold(id);}
     this.serverHit(id, id, 99_999, 'Respawn', { hb: 'respawn.req' });
