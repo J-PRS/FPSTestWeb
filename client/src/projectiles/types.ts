@@ -114,6 +114,9 @@ export interface ProjectileConfig {
   ribbonLife?: number;
   ribbonRampIn?: number; // emitter ramp-in seconds: streak spawns at 10% life+width, grows to full - the mesh spawn-grow applied to the trail
   ribbonColor?: number;
+  /** Keep full streak width even flying straight down the firer's view
+   *  axis (billboard view-angle suppression opt-out) - fat tracers. */
+  ribbonKeepWidth?: boolean;
   /** Quake-2 coil - a thin ribbon sub-sampled onto a helix around the
    *  flight path, layered over the straight core lanes (effects/railSpiral). */
   railSpiral?: boolean;

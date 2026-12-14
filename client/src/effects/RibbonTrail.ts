@@ -34,6 +34,12 @@ export interface RibbonOpts {
   life?: number;
   vOffset?: number;
   billboard?: boolean;
+  /** Opt out of the billboard view-angle width suppression (sf) - the
+   *  strip keeps full width even flying straight down the view axis.
+   *  Exists for fat tracer shells (autocannon) whose streak must read
+   *  for the firer; the suppression exists to hide the end-on wedge
+   *  flicker on thin lanes, which a wide short tracer doesn't suffer. */
+  keepWidth?: boolean;
   /** Owning subsystem for the census/aim probe - 'proj:disc', 'ball',
    *  'sentry'. A frozen streak names its owner, not a mystery slot. */
   tag?: string;
@@ -159,6 +165,7 @@ export class RibbonTrail {
   private lodScale = 1;
   private vOffset: number; // offset along the ribbon's in-plane "up" (⊥ side)
   private billboard: boolean; // width axis faces the camera each frame
+  private keepWidth = false;
   // Live emitter anchor: the head sample is one tick old by the time it
   // renders (drivers push from updateVfx AFTER the host's own update), so
   // the tip vertex trails a fast shell by a full frame of travel. When a
@@ -406,6 +413,7 @@ RibbonTrail.reapedStale += 1;
   }
 
   private reinit(scene: THREE.Scene, o: RibbonOpts): void {
+    this.keepWidth = o.keepWidth === true;
     this.width = o.width ?? 0.5;
     this.life = o.life ?? 0.3;
     this.vOffset = o.vOffset ?? 0;
@@ -435,6 +443,7 @@ RibbonTrail.reapedStale += 1;
   }
 
   private constructor(scene: THREE.Scene, o: RibbonOpts) {
+    this.keepWidth = o.keepWidth === true;
     this.width = o.width ?? 0.5;
     this.life = o.life ?? 0.3;
     this.vOffset = o.vOffset ?? 0;
@@ -888,15 +897,29 @@ RibbonTrail.nanPushes += 1;
     const len = Math.hypot(sx, sy, sz);
     // isFinite, not just >eps: NaN len passes `<=` comparisons (NaN < x
     // is false), so a NaN cross product used to normalize into NaN verts.
-    if (!Number.isFinite(len) || len <= 1e-6) {RibbonTrail.nanSides += 1; this.sf[s] = 0; return null; }
+    const o = RibbonTrail._s3;
+    if (!Number.isFinite(len) || len <= 1e-6) {
+      RibbonTrail.nanSides += 1;
+      if (!this.keepWidth) {this.sf[s] = 0; return null; }
+      // Degenerate (flying straight down the view axis): fall back to any
+      // axis perpendicular to the travel dir - the wpos pin-trail trick.
+      // Width stays on; the axis just can't camera-face in this cone.
+      const dxl = this.dx[s]!, dyl = this.dy[s]!, dzl = this.dz[s]!;
+      let fx = -dyl, fy = dxl, fz = 0; // cross(dir, z-up)
+      let fl = Math.hypot(fx, fy, fz);
+      if (fl <= 1e-6) { fx = 0; fy = -dzl; fz = dyl; fl = Math.hypot(fx, fy, fz); } // vertical flight: cross with x instead
+      if (fl <= 1e-6) {this.sf[s] = 0; return null; }
+      this.sf[s] = 1;
+      o[0] = fx / fl; o[1] = fy / fl; o[2] = fz / fl;
+      return o;
+    }
     // len = |d||v|·sinθ - the same cross-product magnitude the side axis
     // normalizes away. Below ~19° the strip is nearly end-on: fade width
     // with the angle instead of showing the whole face.
     const dlen = Math.hypot(this.dx[s]!, this.dy[s]!, this.dz[s]!);
     const vlen = Math.hypot(vx, vy, vz);
     const sin = len / Math.max(dlen * vlen, 1e-9);
-    this.sf[s] = Math.min(1, sin * 3);
-    const o = RibbonTrail._s3;
+    this.sf[s] = this.keepWidth ? 1 : Math.min(1, sin * 3);
     o[0] = sx / len; o[1] = sy / len; o[2] = sz / len;
     return o;
   }
