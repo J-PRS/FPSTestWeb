@@ -13,7 +13,9 @@ const PROGRESS_LOG = `${process.env.TEMP ?? '/tmp'}/zpprogress.log`;
 try { appendFileSync(PROGRESS_LOG, `\n=== run ${new Date().toISOString()} ===\n`); } catch { /* best-effort */ }
 
 const MINUTES = Number(process.argv[2] ?? 4);
-const URL = process.env.ZOMBIE_URL ?? 'http://localhost:5500/quickjoin?server=127.0.0.1:8000&bots=8&autopilot=1&debug=1';
+// Default to the isolated probe server, never JP's live :8000 game. Pass
+// ZOMBIE_URL explicitly when a live-server measurement is intentional.
+const URL = process.env.ZOMBIE_URL ?? 'http://localhost:5500/quickjoin?server=127.0.0.1:8002&bots=8&autopilot=1&debug=1';
 const client = await launchClient(URL);
 
 type Sample = { t: number; census: Record<string, number>; vfx: Record<string, unknown>; mem: Record<string, unknown>; origin?: { n: number; sig: string }; leaks?: { orphans: number; scanned: number; total: number } };

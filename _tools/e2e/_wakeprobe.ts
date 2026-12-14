@@ -5,7 +5,9 @@
 // fix end to end. Run: bun _tools/e2e/_wakeprobe.ts
 import { launchClient, closeClient } from './browser.ts';
 
-const URL = process.env.ZOMBIE_URL ?? 'http://localhost:5500/quickjoin?server=127.0.0.1:8000&bots=8&autopilot=1&debug=1';
+// Default to the isolated probe server, never JP's live :8000 game. Pass
+// ZOMBIE_URL explicitly when a live-server measurement is intentional.
+const URL = process.env.ZOMBIE_URL ?? 'http://localhost:5500/quickjoin?server=127.0.0.1:8002&bots=8&autopilot=1&debug=1';
 const client = await launchClient(URL);
 
 const lines: string[] = [];
