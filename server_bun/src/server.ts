@@ -377,6 +377,12 @@ async function wtTierBoot(): Promise<void> {
     let slowTries = 0;
     const slowRetry = setInterval((): void => {
       slowTries += 1;
+      // Only the process owning :PORT may keep trying - a child that lost
+      // the TCP race is a zombie-in-waiting, and letting IT win the UDP
+      // bind later would steer wt clients into a parallel-universe game
+      // (the main bind failure path exits 9, but tonight proved a loser
+      // can linger: gate every retry on still owning the game socket).
+      if (!server) {return;} // main bind unresolved/failed - zombies must never steal the UDP tier
       wtServer.start(wtOpts).then((ok): void => {
         if (ok) {
           clearInterval(slowRetry);
