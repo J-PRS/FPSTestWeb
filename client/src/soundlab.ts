@@ -100,7 +100,7 @@ const PRESETS: { name: string; desc: string; recipe: Row[] | SynthParams }[] = [
     desc: 'CoD anatomy: tick 0ms, crack +10ms, thump +18ms - peaks never stack',
     recipe: [
       ['hg_tick', 0.25, 1.6, 3000, 0.03],
-      ['shot_chaingun', 0.85, 1, undefined, 0.07, 0.010],
+      ['shot_chaingun', 0.85, 1, undefined, 0.07, 0.01],
       ['punch', 0.7, 0.55, 550, 0.09, 0.018],
     ],
   },
@@ -109,7 +109,7 @@ const PRESETS: { name: string; desc: string; recipe: Row[] | SynthParams }[] = [
     desc: 'staggered + shorter crack cut, pitched up - midrange pain zone minimized',
     recipe: [
       ['hg_tick', 0.25, 1.8, 3000, 0.03],
-      ['shot_chaingun', 0.85, 1.15, undefined, 0.055, 0.010],
+      ['shot_chaingun', 0.85, 1.15, undefined, 0.055, 0.01],
       ['punch', 0.7, 0.55, 500, 0.08, 0.018],
     ],
   },
@@ -118,7 +118,7 @@ const PRESETS: { name: string; desc: string; recipe: Row[] | SynthParams }[] = [
     desc: 'body lives in the sub zone (300hz lpf), crack quieter - weight not volume',
     recipe: [
       ['hg_tick', 0.2, 1.6, 3000, 0.03],
-      ['shot_chaingun', 0.65, 1, undefined, 0.07, 0.010],
+      ['shot_chaingun', 0.65, 1, undefined, 0.07, 0.01],
       ['punch', 0.85, 0.4, 300, 0.11, 0.018],
     ],
   },
@@ -136,7 +136,7 @@ const PRESETS: { name: string; desc: string; recipe: Row[] | SynthParams }[] = [
     desc: 'crack cut 135ms - half the shots overlap a tail, half stand alone',
     recipe: [
       ['hg_tick', 0.25, 1.6, 3000, 0.03],
-      ['shot_chaingun', 0.85, 1, undefined, 0.135, 0.010],
+      ['shot_chaingun', 0.85, 1, undefined, 0.135, 0.01],
       ['punch', 0.7, 0.55, 550, 0.09, 0.018],
     ],
   },
@@ -145,7 +145,7 @@ const PRESETS: { name: string; desc: string; recipe: Row[] | SynthParams }[] = [
     desc: 'crack cut 180ms = two tails always overlapping - glue or bed?',
     recipe: [
       ['hg_tick', 0.25, 1.6, 3000, 0.03],
-      ['shot_chaingun', 0.85, 1, undefined, 0.18, 0.010],
+      ['shot_chaingun', 0.85, 1, undefined, 0.18, 0.01],
       ['punch', 0.7, 0.55, 550, 0.09, 0.018],
     ],
   },
@@ -154,7 +154,7 @@ const PRESETS: { name: string; desc: string; recipe: Row[] | SynthParams }[] = [
     desc: 'crack cut 360ms = four overlapping - where the wall of noise starts',
     recipe: [
       ['hg_tick', 0.25, 1.6, 3000, 0.03],
-      ['shot_chaingun', 0.85, 1, undefined, 0.36, 0.010],
+      ['shot_chaingun', 0.85, 1, undefined, 0.36, 0.01],
       ['punch', 0.7, 0.55, 550, 0.09, 0.018],
     ],
   },
@@ -165,7 +165,7 @@ const PRESETS: { name: string; desc: string; recipe: Row[] | SynthParams }[] = [
     desc: 'staggered but punch on 40% of shots - sub bed broken, weight kept?',
     recipe: [
       ['hg_tick', 0.25, 1.6, 3000, 0.03],
-      ['shot_chaingun', 0.85, 1, undefined, 0.07, 0.010],
+      ['shot_chaingun', 0.85, 1, undefined, 0.07, 0.01],
       ['punch', 0.7, 0.55, 550, 0.09, 0.018, 0.4],
     ],
   },
@@ -174,7 +174,7 @@ const PRESETS: { name: string; desc: string; recipe: Row[] | SynthParams }[] = [
     desc: 'even sparser body - does the weight survive at 1-in-4?',
     recipe: [
       ['hg_tick', 0.25, 1.6, 3000, 0.03],
-      ['shot_chaingun', 0.85, 1, undefined, 0.07, 0.010],
+      ['shot_chaingun', 0.85, 1, undefined, 0.07, 0.01],
       ['punch', 0.9, 0.5, 500, 0.09, 0.018, 0.25],
     ],
   },
@@ -183,7 +183,7 @@ const PRESETS: { name: string; desc: string; recipe: Row[] | SynthParams }[] = [
     desc: 'RANKED BEST of Batch5: 16ms attack, 0% sub, 50% crack energy',
     recipe: [
       ['hg_tick', 0.25, 1.6, 3000, 0.03],
-      ['lab_mg_sharp', 0.9, 1, undefined, 0.11, 0.010],
+      ['lab_mg_sharp', 0.9, 1, undefined, 0.11, 0.01],
       ['punch', 0.6, 0.55, 500, 0.09, 0.018],
     ],
   },
@@ -192,7 +192,7 @@ const PRESETS: { name: string; desc: string; recipe: Row[] | SynthParams }[] = [
     desc: 'best crack + probability-thinned body - the full research stack',
     recipe: [
       ['hg_tick', 0.25, 1.6, 3000, 0.03],
-      ['lab_mg_sharp', 0.9, 1, undefined, 0.11, 0.010],
+      ['lab_mg_sharp', 0.9, 1, undefined, 0.11, 0.01],
       ['punch', 0.7, 0.55, 500, 0.09, 0.018, 0.4],
     ],
   },
@@ -201,7 +201,7 @@ const PRESETS: { name: string; desc: string; recipe: Row[] | SynthParams }[] = [
     desc: 'ranked #2: autocannon variation 4 (early attack, fast decay)',
     recipe: [
       ['hg_tick', 0.25, 1.6, 3000, 0.03],
-      ['lab_mg_ac4', 0.9, 1, undefined, 0.12, 0.010],
+      ['lab_mg_ac4', 0.9, 1, undefined, 0.12, 0.01],
       ['punch', 0.6, 0.55, 500, 0.09, 0.018],
     ],
   },
@@ -212,7 +212,7 @@ const PRESETS: { name: string; desc: string; recipe: Row[] | SynthParams }[] = [
     desc: 'Batch5 meaty autocannon crack, staggered stack',
     recipe: [
       ['hg_tick', 0.25, 1.6, 3000, 0.03],
-      ['lab_mg_meaty', 0.9, 1, undefined, 0.12, 0.010],
+      ['lab_mg_meaty', 0.9, 1, undefined, 0.12, 0.01],
       ['punch', 0.6, 0.55, 500, 0.09, 0.018],
     ],
   },
@@ -221,7 +221,7 @@ const PRESETS: { name: string; desc: string; recipe: Row[] | SynthParams }[] = [
     desc: 'Batch5 low-pitched autocannon - heavier caliber read',
     recipe: [
       ['hg_tick', 0.25, 1.6, 3000, 0.03],
-      ['lab_mg_low', 0.9, 1, undefined, 0.13, 0.010],
+      ['lab_mg_low', 0.9, 1, undefined, 0.13, 0.01],
       ['punch', 0.6, 0.55, 500, 0.09, 0.018],
     ],
   },
@@ -230,7 +230,7 @@ const PRESETS: { name: string; desc: string; recipe: Row[] | SynthParams }[] = [
     desc: 'Batch5 plain autocannon - the middle-of-road candidate',
     recipe: [
       ['hg_tick', 0.25, 1.6, 3000, 0.03],
-      ['lab_mg_autocannon', 0.9, 1, undefined, 0.12, 0.010],
+      ['lab_mg_autocannon', 0.9, 1, undefined, 0.12, 0.01],
       ['punch', 0.6, 0.55, 500, 0.09, 0.018],
     ],
   },
@@ -239,7 +239,7 @@ const PRESETS: { name: string; desc: string; recipe: Row[] | SynthParams }[] = [
     desc: 'Batch5 fast machinegun - brighter smaller-caliber crack',
     recipe: [
       ['hg_tick', 0.25, 1.6, 3000, 0.03],
-      ['lab_mg_fast', 0.9, 1, undefined, 0.10, 0.010],
+      ['lab_mg_fast', 0.9, 1, undefined, 0.1, 0.01],
       ['punch', 0.55, 0.6, 550, 0.08, 0.018],
     ],
   },
@@ -248,7 +248,7 @@ const PRESETS: { name: string; desc: string; recipe: Row[] | SynthParams }[] = [
     desc: 'Batch5 standard machinegun one-shot',
     recipe: [
       ['hg_tick', 0.25, 1.6, 3000, 0.03],
-      ['lab_mg_standard', 0.9, 1, undefined, 0.11, 0.010],
+      ['lab_mg_standard', 0.9, 1, undefined, 0.11, 0.01],
       ['punch', 0.6, 0.55, 500, 0.09, 0.018],
     ],
   },
@@ -257,7 +257,7 @@ const PRESETS: { name: string; desc: string; recipe: Row[] | SynthParams }[] = [
     desc: 'Batch5 explosive-energy - scifi bang, least realistic',
     recipe: [
       ['hg_tick', 0.25, 1.6, 3000, 0.03],
-      ['lab_mg_explosive', 0.9, 1, undefined, 0.11, 0.010],
+      ['lab_mg_explosive', 0.9, 1, undefined, 0.11, 0.01],
       ['punch', 0.6, 0.55, 500, 0.09, 0.018],
     ],
   },
@@ -266,8 +266,8 @@ const PRESETS: { name: string; desc: string; recipe: Row[] | SynthParams }[] = [
     desc: 'metal sear then cannon-ish thump - bolt-action machinery feel',
     recipe: [
       ['hg_clang', 0.3, 1.8, undefined, 0.05],
-      ['shot_chaingun', 0.8, 1.05, undefined, 0.065, 0.010],
-      ['thud_big', 0.55, 0.7, 600, 0.08, 0.020],
+      ['shot_chaingun', 0.8, 1.05, undefined, 0.065, 0.01],
+      ['thud_big', 0.55, 0.7, 600, 0.08, 0.02],
     ],
   },
 ];
@@ -306,7 +306,7 @@ function unlock(): void {
 function readRecipe(): Row[] | SynthParams | null {
   try {
     const r = JSON.parse(recipeBox.value) as Row[] | SynthParams;
-    if (Array.isArray(r) && !r.length) {throw new Error('empty');}
+    if (Array.isArray(r) && r.length === 0) {throw new Error('empty');}
     return r;
   } catch {
     status.textContent = 'recipe json broken - fix and refire';
@@ -337,8 +337,15 @@ export interface SynthParams {
   spread: number;      // per-shot randomization depth
 }
 
-function noiseBurst(c: BaseAudioContext, dest: AudioNode, t0: number, dur: number,
-    type: BiquadFilterType, f0: number, f1: number, q: number, peak: number): void {
+interface NoiseShape {
+  type: BiquadFilterType;
+  f0: number;
+  f1: number;
+  q: number;
+  peak: number;
+}
+
+function noiseBurst(c: BaseAudioContext, dest: AudioNode, t0: number, dur: number, shape: NoiseShape): void {
   const nb = audio.noise;
   if (!nb) {return;}
   const src = c.createBufferSource();
@@ -347,12 +354,12 @@ function noiseBurst(c: BaseAudioContext, dest: AudioNode, t0: number, dur: numbe
   // literally the same waveform and the whole point of synth is lost.
   const off = Math.random() * Math.max(0, nb.duration - dur - 0.05);
   const filt = c.createBiquadFilter();
-  filt.type = type; filt.Q.value = q;
-  filt.frequency.setValueAtTime(f0, t0);
-  filt.frequency.exponentialRampToValueAtTime(Math.max(20, f1), t0 + dur);
+  filt.type = shape.type; filt.Q.value = shape.q;
+  filt.frequency.setValueAtTime(shape.f0, t0);
+  filt.frequency.exponentialRampToValueAtTime(Math.max(20, shape.f1), t0 + dur);
   const g = c.createGain();
   g.gain.setValueAtTime(0.0001, t0);
-  g.gain.exponentialRampToValueAtTime(peak, t0 + 0.0015);
+  g.gain.exponentialRampToValueAtTime(shape.peak, t0 + 0.0015);
   g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
   src.connect(filt).connect(g).connect(dest);
   src.start(t0, off, dur + 0.02);
@@ -362,7 +369,7 @@ function driveCurve(amount: number): Float32Array<ArrayBuffer> {
   const n = 256;
   const curve = new Float32Array(n);
   const k = amount * 50;
-  for (let i = 0; i < n; i++) {
+  for (let i = 0; i < n; i += 1) {
     const x = (i / (n - 1)) * 2 - 1;
     curve[i] = Math.tanh(k * x) / Math.tanh(k);
   }
@@ -384,10 +391,15 @@ export function synthShot(p: SynthParams, dest: AudioNode): void {
   })();
 
   // 1. snap: 2ms full-spectrum click - the supersonic transient itself
-  noiseBurst(c, crackOut, t0, 0.0025, 'highpass', 4000, 6000, 0.5, p.snapGain * s());
+  noiseBurst(c, crackOut, t0, 0.0025, { type: 'highpass', f0: 4000, f1: 6000, q: 0.5, peak: p.snapGain * s() });
   // 2. crack: shaped noise burst, frequency swept down - the muzzle blast
-  noiseBurst(c, crackOut, t0, p.crackDecay, 'bandpass',
-    p.crackFreq * s(), Math.max(200, p.crackFreq * p.crackEnd) * s(), p.crackQ, p.crackGain * s());
+  noiseBurst(c, crackOut, t0, p.crackDecay, {
+    type: 'bandpass',
+    f0: p.crackFreq * s(),
+    f1: Math.max(200, p.crackFreq * p.crackEnd) * s(),
+    q: p.crackQ,
+    peak: p.crackGain * s(),
+  });
   // 3. body: pressure thump - sine pitch-drop, the kick-drum membrane
   const o = c.createOscillator();
   const og = c.createGain();
@@ -400,7 +412,9 @@ export function synthShot(p: SynthParams, dest: AudioNode): void {
   o.connect(og).connect(dest);
   o.start(t0); o.stop(t0 + p.bodyDecay + 0.02);
   // 4. mech: bolt click leading by a few ms - the sear releasing
-  noiseBurst(c, dest, c.currentTime, 0.004, 'bandpass', p.mechFreq * s(), p.mechFreq * 0.7, 6, p.mechGain * s());
+  noiseBurst(c, dest, c.currentTime, 0.004, {
+    type: 'bandpass', f0: p.mechFreq * s(), f1: p.mechFreq * 0.7, q: 6, peak: p.mechGain * s(),
+  });
 }
 
 /** One trigger pull through the same voice path as sfx shoot(). Array JSON
@@ -428,7 +442,7 @@ function burst(): void {
   const n = Number(shotsEl.value);
   const ms = Number(intervalEl.value);
   status.textContent = '';
-  for (let i = 0; i < n; i++) {
+  for (let i = 0; i < n; i += 1) {
     setTimeout((): void => fireOnce(recipe, jitter), i * ms);
   }
 }
@@ -442,20 +456,20 @@ const armed = {
 };
 function arm(btn: HTMLButtonElement, key: 'burst' | 'single'): void {
   btn.style.borderColor = armed[key] ? '#7ddf7d' : '#55aaff';
-  btn.oncontextmenu = (e): void => {
+  btn.addEventListener('contextmenu', (e): void => {
     e.preventDefault();
     armed[key] = !armed[key];
     localStorage.setItem(`soundlab.arm.${key}`, armed[key] ? '1' : '0');
     btn.style.borderColor = armed[key] ? '#7ddf7d' : '#55aaff';
     status.textContent = armed[key] ? `${btn.textContent} armed - presets auto-play` : 'disarmed';
-  };
+  });
 }
 
 for (const p of PRESETS) {
   const b = document.createElement('button');
   b.className = 'play';
   b.innerHTML = `<b>${p.name}</b><span class="d">${p.desc}</span>`;
-  b.onclick = (): void => {
+  b.addEventListener('click', (): void => {
     unlock();
     recipeBox.value = JSON.stringify(p.recipe, null, 1);
     if (sel) {sel.classList.remove('sel');}
@@ -466,20 +480,20 @@ for (const p of PRESETS) {
       const recipe = readRecipe();
       if (recipe) {fireOnce(recipe, Number(jitterEl.value) / 100);}
     }
-  };
-  board.appendChild(b);
+  });
+  board.append(b);
 }
 
 // Divider then the raw bank browser.
 const div = document.createElement('div');
 div.style.cssText = 'grid-column:1/-1;color:#9cf;padding:8px 0 2px;font-size:12px';
 div.textContent = 'SAMPLE BANK - naked auditions for recipe building';
-board.appendChild(div);
+board.append(div);
 for (const name of [...BANK, ...LAB_SAMPLES]) {
   const b = document.createElement('button');
   b.className = 'play';
   b.innerHTML = `<b>${name}</b>`;
-  b.onclick = (): void => {
+  b.addEventListener('click', (): void => {
     unlock();
     const c = ctx();
     const bus = audio.sfxBus;
@@ -487,32 +501,32 @@ for (const name of [...BANK, ...LAB_SAMPLES]) {
     const g = c.createGain(); g.connect(bus);
     if (!play(g, 0.3, undefined, 1)) {return;}
     if (!sample(name, g, 0.9)) {status.textContent = 'still loading - retry in a second';}
-  };
-  board.appendChild(b);
+  });
+  board.append(b);
 }
 
 function syncFireLabel(): void {
   fireBtn.textContent = `FIRE x${shotsEl.value} @ ${intervalEl.value}ms`;
 }
-for (const el of [shotsEl, intervalEl]) {el.oninput = syncFireLabel;}
+for (const el of [shotsEl, intervalEl]) {el.addEventListener('input', syncFireLabel);}
 syncFireLabel();
 
 for (const [el, out] of [['jitter', 'jitterv'], ['shots', 'shotsv'], ['interval', 'intervalv']] as const) {
-  (document.getElementById(el) as HTMLInputElement).oninput = (e): void => {
+  (document.getElementById(el) as HTMLInputElement).addEventListener('input', (e): void => {
     const v = (e.target as HTMLInputElement).value;
     document.getElementById(out)!.textContent = el === 'jitter' ? (Number(v) / 100).toFixed(2) : v;
     syncFireLabel();
-  };
+  });
 }
 
-fireBtn.onclick = burst;
+fireBtn.addEventListener('click', burst);
 fireBtn.title = 'right-click to arm: presets auto-play the burst';
 const fire1Btn = document.getElementById('fire1') as HTMLButtonElement;
-fire1Btn.onclick = (): void => {
+fire1Btn.addEventListener('click', (): void => {
   unlock();
   const recipe = readRecipe();
   if (recipe) {fireOnce(recipe, Number(jitterEl.value) / 100);}
-};
+});
 fire1Btn.title = 'right-click to arm: presets auto-play one shot';
 arm(fireBtn, 'burst');
 arm(fire1Btn, 'single');
