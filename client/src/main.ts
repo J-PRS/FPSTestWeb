@@ -1077,9 +1077,11 @@ async function init(): Promise<void> {
   // terrain swap and releases on stable frames + seat, sendReady firing
   // as the spawn gate exactly like the join path.
   networkManager.onSessionDrop = (): void => {
-    // Offline/menu sessions never dial, so any drop reaching here was
-    // mid-match by construction. Boot-armed veils no-op inside arm.
-    armSessionVeil('RECONNECTING', (): void => networkManager.sendReady(), true);
+    // JP 2026-12-14: no blackout+freeze on reconnect - he stays on the
+    // map with control; remotes vanish with the roster teardown and
+    // re-appear as rows re-seat (the pre-veil behavior he prefers).
+    // Veil-less seats release the spawn-hold on first seat via the
+    // gameState/respawn handlers ('ready' no-ops on unheld seats).
   };
   networkManager.armWireQueue();
   // Runs BEFORE the quickplay block rewrites the path to /s/<room> - the
