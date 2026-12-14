@@ -117,6 +117,8 @@ export class AudioEngine {
       // Shocklance zap - Laser Construction Kit, "Short bursts" folder.
       // Original filename kept so the source batch stays greppable.
       'UL_Short_burst_118.ogg',
+      // Autocannon crack - same kit, same provenance comment applies.
+      'UL_Short_burst_59.ogg',
     ];
     return Promise.all(names.map((n): Promise<Map<string, AudioBuffer> | undefined> => fetch(`/sfx/${n.includes('.') ? n : `${n}.ogg`}`)
       .then((res): Promise<ArrayBuffer> | undefined => res.ok ? res.arrayBuffer() : undefined)

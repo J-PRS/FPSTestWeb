@@ -48,6 +48,10 @@ _tools/dif2glb_in/
 # Unity Asset Store bodies — licensed, not owned; stay out of git
 client/public/assets/models/class_*.glb
 
+# Laser Construction Kit source WAVs - licensed Unity Asset Store pack,
+# raw masters live in assets/ locally only; shipped .ogg encodes are tracked.
+assets/*.wav
+
 # Announcer source WAVs — the WARLORD pack (VoiceBosch, CC BY-SA 4.0,
 # see LICENSES.md). Raw .wav masters stay local; the shipped .ogg
 # encodes are tracked on purpose.

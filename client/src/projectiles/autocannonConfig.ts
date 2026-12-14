@@ -66,7 +66,7 @@ export const AUTOCANNON_CONFIG: ProjectileConfig = {
   // unlike the particle trail, which cost ~1000 draw calls/sec.
   ribbonTrail: true,
   ribbonLanes: 1,
-  ribbonWidth: 0.55,
+  ribbonWidth: 1,
   ribbonLife: 0.055,
   // Streak grows in behind the slug - same 10%→full ramp as the bolt
   // mesh, applied to both width and trail length.
