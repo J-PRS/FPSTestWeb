@@ -25,9 +25,9 @@ export function registerCompileHook(fn: CompileFn): void {
 export function compileAtSpawn(obj: THREE.Object3D, targetScene?: THREE.Object3D, onDone?: () => void): void {
   if (!impl) {onDone?.(); return;}
   pendingSpawn.n += 1;
-  const done = (): void => { pendingSpawn.n -= 1; onDone?.(); };
-  try { void impl(obj, targetScene).then(done, done); }
-  catch { done(); }
+  const settle = (): void => { pendingSpawn.n -= 1; onDone?.(); };
+  try { void impl(obj, targetScene).catch((): void => {}).then((): void => { settle(); }); }
+  catch { settle(); }
 }
 
 export function compileHookActive(): boolean {
@@ -51,6 +51,6 @@ export function recentBirths(ms: number): string {
     if (now - b.t > ms) {continue;}
     counts.set(b.tag, (counts.get(b.tag) ?? 0) + 1);
   }
-  return [...counts.entries()].sort((a, b) => b[1] - a[1]).slice(0, 8)
+  return [...counts.entries()].toSorted((a, b) => b[1] - a[1]).slice(0, 8)
     .map(([tag, n]) => `${tag}x${n}`).join(' ');
 }

@@ -938,12 +938,12 @@ function wireDebugKeys(deps: GameLoopDeps, perf: ReturnType<typeof createPerfHud
     // Leak probes: ribbon zombie pushes + live driver count.
     import('../effects/RibbonTrail.js').then((m): void => {
       Object.defineProperty(window, '__zombiePushes', { get: (): number => m.RibbonTrail.zombiePushes });
-    });
+    }).catch((): void => {});
     import('../effects/vfxRuntime.js').then((m): void => {
       Object.defineProperty(window, '__driverCount', { get: (): number => m.trailDriverCount() });
       Object.defineProperty(window, '__vfxCounts', { get: (): object => m.vfxStats() });
       Object.defineProperty(window, '__renderSpikes', { get: (): object => renderSpikes.slice() });
-    });
+    }).catch((): void => {});
     // __bootState - live veil/warm-pipeline gate state for boot probes
     // (pendingHeavy/pendingWarm are module internals otherwise invisible).
     Object.defineProperty(window, '__bootState', {
