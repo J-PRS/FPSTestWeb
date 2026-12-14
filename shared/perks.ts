@@ -123,7 +123,7 @@ export const PERK_ORDER: PerkId[] = ['none', 'featherjets', 'plated', 'armored',
 
 /** Chambered applies only to deliberate guns - below this interval a
  *  pull neither fades the in-flight shell nor earns the ramp. */
-export const CHAMBERED_MIN_INTERVAL = 0.35;
+export const CHAMBERED_MIN_INTERVAL = 0.45; // 0.4s guns (autocannon) evicted 2026-12-14: its cadence is hose-adjacent, not deliberate - the ramp read as random bonus damage on a rotary
 
 /** Is this pull inside the perk's rules? Missing stats count as eligible
  *  (unknown weapons keep the old always-on behavior). Burst fans are not:
