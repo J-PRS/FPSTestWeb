@@ -22,6 +22,7 @@ export const WEAPON_VISUAL: Record<number, WeaponVisual> = {
   [WeaponType.FastDiscLauncher]: { muzzleZ: -0.55, recoil: BOLT_RECOIL, flash: { color: 0xC8_F4_FF, scale: 0.8, life: 0.7, light: 1 } },
   [WeaponType.Implodisc]:        { muzzleZ: -0.36, recoil: BOLT_RECOIL, flash: { color: 0x99_DD_FF, scale: 0.7, life: 0.7, light: 1 } },
   [WeaponType.Chaingun]:        { muzzleZ: -0.8,  recoil: { recover: 0.18, jitter: 0.02,  amp: 0.5,  back: 1 },  flash: { color: 0xFF_AA_44, scale: 0.9, life: 0.8, light: 0.15 } },
+  [WeaponType.Autocannon]:      { muzzleZ: -0.81, recoil: { recover: 0.3,  jitter: 0.03,  amp: 0.8,  back: 1 },  flash: { color: 0xFF_77_33, scale: 1.1, life: 0.9, light: 0.3 } },
   [WeaponType.Mortar]:          { muzzleZ: -0.28, recoil: { recover: 0.47, jitter: 0,     amp: 1,    back: 1 },  flash: { color: 0xFF_DD_99, scale: 1.6, life: 1.5, light: 1 } },
   [WeaponType.GrenadeLauncher]: { muzzleZ: -0.42, recoil: { recover: 0.3,  jitter: 0.03,  amp: 0.9,  back: 1 },  flash: { color: 0xFF_C8_66, scale: 0.8, life: 0.9, light: 1 } },
   [WeaponType.Flak]:            { muzzleZ: -0.28, recoil: { recover: 0.33, jitter: 0.09,  amp: 1.1,  back: 1 },  flash: { color: 0xFF_BB_55, scale: 1.3, life: 1,   light: 1 } },

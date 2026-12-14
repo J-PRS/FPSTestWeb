@@ -16,9 +16,9 @@ import { Logger } from '../core/Logger.js';
 /** Flat host surface - everything the swap reads or writes. */
 export interface BakedHost {
   readonly weapons: Map<number, THREE.Group>;
-  /** The chaingun spin group - re-pointed when the bake's barrels node
-   *  gets reseated under a bore-centered pivot. */
-  chainBarrels: THREE.Group | null;
+  /** Per-weapon rotary spin clusters - the chaingun entry is re-pointed
+   *  when the bake's barrels node gets reseated under a bore-centered pivot. */
+  readonly spinGroups: Map<number, THREE.Group>;
   /** Bore axis in the spin node's local space - recomputed on adoption
    *  (a Blender export node carries foreign axes; rotating .z cartwheels). */
   spinAxis: THREE.Vector3;
@@ -295,7 +295,7 @@ export class VmBaked {
     let node: THREE.Object3D | undefined = undefined;
     scene.traverse((o): void => { if (!node && o.name.startsWith('barrels')) {node = o;} });
     if (!node) {return null;}
-    this.h.chainBarrels = node as THREE.Group;
+    this.h.spinGroups.set(WeaponType.Chaingun, node as THREE.Group);
     let barrelMat: THREE.MeshLambertMaterial | null = null;
     const burl = await this.probeTex(`/weapons/w${wt}b_ao`);
     if (burl) {
@@ -330,6 +330,6 @@ export class VmBaked {
     // the pivot is unrotated, so this is just parent-space.
     this.h.spinAxis.set(0, 0, -1)
       .transformDirection(new THREE.Matrix4().copy(parentInv).multiply(g.matrixWorld));
-    this.h.chainBarrels = pivot;
+    this.h.spinGroups.set(WeaponType.Chaingun, pivot);
   }
 }

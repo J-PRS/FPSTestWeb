@@ -220,6 +220,14 @@ const SHOT_LAYERS: Partial<Record<number, [name: string, gain: number, rate?: nu
     // texture under sustained fire, not a second transient.
     ['hg_tick', 0.18, 1.6, 3000, 0.03],
   ],
+  // Autocannon @ 2.5/s: the chaingun's crack pitched down into cannon
+  // territory - each trigger is ONE audible shell, so the cut relaxes
+  // and the punch drops an octave into a real thump.
+  [WeaponType.Autocannon]: [
+    ['shot_chaingun', 1, 0.62, undefined, 0.12],
+    ['punch', 0.9, 0.34, 400, 0.14],
+    ['hg_tick', 0.22, 1.1, 2500, 0.04],
+  ],
 };
 
 const SHOT_SAMPLES: Partial<Record<number, [string, number, number?]>> = {
@@ -282,6 +290,11 @@ const SYNTH_SHOTS: Record<number, (g: GainNode) => void> = {
   [WeaponType.Disc]:      (g): void => { osc('sawtooth', 1400, 700, 0.18, 0.2, g); noise(0.1, 0.1, g, 'highpass', 3000, 4000); },
   [WeaponType.Implodisc]:  (g): void => { osc('sawtooth', 1400, 700, 0.18, 0.2, g); noise(0.1, 0.1, g, 'highpass', 3000, 4000); },
   [WeaponType.Chaingun]:  synthChaingun,
+  [WeaponType.Autocannon]: (g): void => {
+    const j = 1 + (Math.random() - 0.5) * 0.3;
+    noise(0.06, 0.28, g, 'bandpass', 1400 * j, 700 * j, 2);
+    osc('sine', 140 * j, 45, 0.1, 0.3, g);
+  },
   [WeaponType.Mortar]:    (g): void => { osc('sine', 180, 60, 0.25, 0.5, g); noise(0.15, 0.2, g, 'lowpass', 900, 200); },
   [WeaponType.GrenadeLauncher]: (g): void => { osc('triangle', 500, 150, 0.15, 0.35, g); noise(0.1, 0.15, g, 'bandpass', 1200, 400); },
   [WeaponType.Grenade]:   (g): void => { osc('triangle', 600, 200, 0.12, 0.3, g); },

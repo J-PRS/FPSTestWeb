@@ -3,6 +3,7 @@ import { WeaponType } from '../../../../shared/weapons.js';
 import { getMuzzleFlashTexture } from '../../effects/glowTexture.js';
 import { mkPlasmaCannon, mkPlasmaGun, mkSprinkler, mkRailgun, mkLightningGun, mkShocklance, mkHealBeam } from './weaponsGeoEnergy.js';
 import { mkPistol, mkRevolver, mkRepair, mkBlaster } from './weaponsGeoSidearm.js';
+import { mkAutocannon } from './weaponsGeoAutocannon.js';
 import { mkBolt, mkDisc, mkChaingun, mkMortar, mkGrenadeLauncher, mkSticky, mkFlak, mkShotgun, mkCannon, mkRpg, mkMrv, mkBombard, mkGonne, mkBasilisk, mkRocketLauncher, mkHowitzer, mkFastDisc } from './weaponsGeoBallistic.js';
 import { bodyMat } from './weaponKit.js';
 import { bakeVertexAO } from '../../effects/vertexAO.js';
@@ -15,10 +16,18 @@ import { mkGltfLoader, loadGlbOrMain } from '../../gltfLoad.js';
 // class keeps no build-time locals. Energy weapons and sidearms live in
 // their own builder files; this file keeps the ballistic launchers and
 // the assembly table.
+/** Rotary-spin weapons - the barrels cluster animates on the spool.
+ *  Both ends of the spin plumbing (fire spool-up, barrel kick, mesh
+ *  build) key off this set. */
+export const SPIN_WEAPONS: ReadonlySet<number> = new Set([WeaponType.Chaingun, WeaponType.Autocannon]);
+
 export interface WeaponMeshes {
   weapons: Map<number, THREE.Group>;
   muzzleNodes: Map<number, THREE.Object3D>;
-  chainBarrels: THREE.Group;
+  /** Per-weapon spin clusters keyed by weaponType - the active weapon's
+   *  group is the one that spins; shared spin state would rotate a
+   *  holstered gun's barrels. */
+  spinGroups: Map<number, THREE.Group>;
 }
 
 export const MODEL_BUILDERS: [number, () => THREE.Group][] = [
@@ -54,11 +63,13 @@ export const MODEL_BUILDERS: [number, () => THREE.Group][] = [
 export function buildWeaponMeshes(parent: THREE.Group, muzzleZ: (wt: number) => number): WeaponMeshes {
   const weapons = new Map<number, THREE.Group>();
   const muzzleNodes = new Map<number, THREE.Object3D>();
-  // Chaingun needs its barrels group back; Implodisc reuses the Disc group -
-  // neither can live in the plain builder table.
+  // The rotary guns need their barrels group back; Implodisc reuses the
+  // Disc group - neither can live in the plain builder table.
   const chain = mkChaingun();
+  const auto = mkAutocannon();
   const models: [number, THREE.Group][] = MODEL_BUILDERS.map(([wt, mk]): [number, THREE.Group<THREE.Object3DEventMap>] => [wt, mk()]);
   models.push([WeaponType.Chaingun, chain.g]);
+  models.push([WeaponType.Autocannon, auto.g]);
   for (const [wt, g] of models) {
     weapons.set(wt, g);
     parent.add(g);
@@ -66,9 +77,10 @@ export function buildWeaponMeshes(parent: THREE.Group, muzzleZ: (wt: number) => 
     // muzzleZ is GROUP-space (the flash parks on it raw) - divide out the
     // model scale so the node lands on the same group-space z.
     mz.position.z = muzzleZ(wt) / g.scale.z;
-    // Chaingun fires from the TOP barrel - the cluster indexes a barrel
+    // Rotary guns fire from the TOP barrel - the cluster indexes a barrel
     // to TDC each shot, so the flash rides the top of the cluster.
     if (wt === WeaponType.Chaingun) {mz.position.y = 0.088;}
+    if (wt === WeaponType.Autocannon) {mz.position.y = 0.115;}
     g.add(mz);
     muzzleNodes.set(wt, mz);
   }
@@ -77,7 +89,11 @@ export function buildWeaponMeshes(parent: THREE.Group, muzzleZ: (wt: number) => 
   pullMz.position.z = muzzleZ(WeaponType.Implodisc);
   weapons.get(WeaponType.Disc)!.add(pullMz);
   muzzleNodes.set(WeaponType.Implodisc, pullMz);
-  return { weapons, muzzleNodes, chainBarrels: chain.barrels };
+  const spinGroups = new Map<number, THREE.Group>([
+    [WeaponType.Chaingun, chain.barrels],
+    [WeaponType.Autocannon, auto.barrels],
+  ]);
+  return { weapons, muzzleNodes, spinGroups };
 }
 
 export interface HandFlash {

@@ -331,7 +331,7 @@ function paintRail(): void {
   }
   // MODEL_BUILDERS + Chaingun - the weapons map also carries the Implodisc
   // alias (same Disc group, pull muzzle node), which needs no rail pick.
-  const wts = [...MODEL_BUILDERS.map(([wt]) => wt), WeaponType.Chaingun].toSorted((a, b): number => a - b);
+  const wts = [...MODEL_BUILDERS.map(([wt]) => wt), WeaponType.Chaingun, WeaponType.Autocannon].toSorted((a, b): number => a - b);
   for (const wt of wts) {
     const b = document.createElement('button');
     b.textContent = `${wt} ${WeaponType[wt] ?? '?'}`;
@@ -952,7 +952,7 @@ addEventListener('keydown', (e: KeyboardEvent): void => {
       selectArchive(next[0], next[1]);
       return;
     }
-    const wts = [...MODEL_BUILDERS.map(([wt]) => wt), WeaponType.Chaingun].toSorted((a, b): number => a - b);
+    const wts = [...MODEL_BUILDERS.map(([wt]) => wt), WeaponType.Chaingun, WeaponType.Autocannon].toSorted((a, b): number => a - b);
     if (wts.length > 0) {
       const i = wts.indexOf(state.wt);
       select(wts[(i + step + wts.length) % wts.length]);

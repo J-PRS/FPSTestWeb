@@ -2,11 +2,14 @@ import * as THREE from 'three';
 import { WeaponType } from '../../../shared/weapons.js';
 import type { ViewModel } from './ViewModel.js';
 import { recoilFor, flashFor } from './viewmodel/weaponVisual.js';
+import { SPIN_WEAPONS } from './viewmodel/weaponsGeo.js';
 
-// Full spin: 3 barrels at 0.09s cadence. Cosmetic only - spin doesn't
-// owe the firerate honesty: 2× the index-per-shot rate (~15.6 rad/s ≈
-// 15°/frame at 60fps) still sits far under the 120°-symmetry strobe
-// band, but reads as a properly spooled chaingun instead of a lazy rev.
+// Full spin cap, calibrated on the chaingun's 3-barrel 0.09s cadence.
+// Cosmetic only - spin doesn't owe the firerate honesty: 2× the
+// index-per-shot rate (~15.6 rad/s ≈ 15°/frame at 60fps) still sits far
+// under the 120°-symmetry strobe band, but reads as a properly spooled
+// rotary instead of a lazy rev. The autocannon spools into the same cap
+// slower (0.4s cadence) - the heavy machine takes time to read as hot.
 const SPIN_MAX = (Math.PI * 2 / 9) / 0.09 * 2;
 const KICK_MAX_STEP = 1 / 120;
 const KICK_LIMIT = 0.85;
@@ -50,7 +53,7 @@ export function kickF(v: ViewModel, strength = 1): void {
     v.kickBack = r.back;
     v.kickX = (Math.random() - 0.5) * r.jitter;
     v.kickRoll = (Math.random() - 0.5) * r.jitter * 4 + strength * 0.04;
-    if (v.activeWeapon === WeaponType.Chaingun) {
+    if (SPIN_WEAPONS.has(v.activeWeapon)) {
       v.spinVel = Math.min(v.spinVel + strength * 140, SPIN_MAX);
     }
     // Sliding barrel (howitzer ONLY): snap the front tube back into the

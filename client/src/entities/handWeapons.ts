@@ -4,6 +4,7 @@ import { consolidateGeometryByMaterial } from './playerModelMerge.js';
 import { WeaponType } from '../../../shared/weapons.js';
 import { MODEL_BUILDERS } from './viewmodel/weaponsGeo.js';
 import { mkChaingun } from './viewmodel/weaponsGeoBallistic.js';
+import { mkAutocannon } from './viewmodel/weaponsGeoAutocannon.js';
 
 // Hand-prop weapon geometry - the remote/3P gun used to be one generic
 // box+cylinder silhouette for every weapon. The real per-weapon shapes
@@ -25,6 +26,7 @@ const ALIASES = new Map<number, number>([
 
 const builders = new Map<number, () => THREE.Group>(MODEL_BUILDERS);
 builders.set(WeaponType.Chaingun, (): THREE.Group<THREE.Object3DEventMap> => mkChaingun().g);
+builders.set(WeaponType.Autocannon, (): THREE.Group<THREE.Object3DEventMap> => mkAutocannon().g);
 
 export interface HandWeaponModel {
   geo: THREE.BufferGeometry;

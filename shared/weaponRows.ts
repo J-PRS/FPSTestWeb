@@ -128,6 +128,32 @@ export const WEAPONS: Record<number, WeaponStats> = {
     hitGrow: 0.25, // full 1m proxy by ~125m - mid-range is where the spray lives
     maxLifetime: 1.5, // ~375m of reach - every other fast slug carries a fuse; without one remote replicas streak to the 10s backstop
   },
+  [WeaponType.Autocannon]: {
+    aimAxis: 'track',
+    fireInterval: 0.4,
+    // Bloom is present but the ceiling is a third of the chaingun's: the
+    // autocannon is a precision rotary, not a spray hose. Per-shot growth
+    // runs faster than the chaingun's (0.4s cadence leaves room to spike)
+    // so the first shells are laser-true and sustained fire walks open.
+    bloomRate: 0.002,
+    bloomExp: 1.3,
+    bloomDecay: 0.8,
+    bloomMax: 0.03,
+    tier: 'heavy',
+    directDamage: 38, // 95 dps at 2.5/s - a hair over the chaingun's ~89, paid for in alpha weight per shell
+
+    aoeDamage: 0,
+    aoeRadius: 0,
+    knockbackForce: 0,
+    forceMode: 'push',
+    speed: 250,
+    gravity: false,
+    bodyRadius: 0.3,
+    hitMin: 0,
+    hitMax: 1.5, // fatter wake than a bullet, less than the chaingun's forgiving 2m - the per-shell alpha is high, so misses stay misses
+    hitGrow: 0.3,
+    maxLifetime: 1.5,
+  },
   [WeaponType.Mortar]: {
     aimAxis: 'arcJudge',
     fireInterval: 2,

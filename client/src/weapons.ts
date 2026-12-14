@@ -134,6 +134,9 @@ export const SLOT_DEFS: readonly WeaponDef[] = [
   // Howitzer - siege artillery: 5-charge drum, violent recoil kick.
   // Appended last; never reorder shipped entries.
   def(WeaponType.Howitzer, 3, 2.4),
+  // Autocannon - the heavy rotary: chaingun mechanics, 0.4s thumping
+  // slugs. Appended last; never reorder shipped entries.
+  def(WeaponType.Autocannon, undefined, 0.9, { auto: true }),
 ];
 
 /** wid of the shocklance def - the 'lance' sidearm pick binds this. */

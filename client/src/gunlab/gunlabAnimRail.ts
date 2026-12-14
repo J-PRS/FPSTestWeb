@@ -33,7 +33,7 @@ let bindHeld = false;
 function mkWeaponSel(deps: AnimRailDeps, hook: AnimHook): HTMLSelectElement {
   const wsel = document.createElement('select');
   wsel.className = 'wsel';
-  const wts = [...MODEL_BUILDERS.keys(), WeaponType.Chaingun].toSorted((a, b): number => a - b);
+  const wts = [...MODEL_BUILDERS.keys(), WeaponType.Chaingun, WeaponType.Autocannon].toSorted((a, b): number => a - b);
   for (const wt of wts) {
     const o = document.createElement('option');
     o.value = String(wt);

@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { WeaponType, vmTypeOf } from '../../../shared/weapons.js';
-import { buildWeaponMeshes, buildHandAndFlash } from './viewmodel/weaponsGeo.js';
+import { buildWeaponMeshes, buildHandAndFlash, SPIN_WEAPONS } from './viewmodel/weaponsGeo.js';
 import { darkMat } from './viewmodel/weaponKit.js';
 import { javelinGeometry } from '../effects/projectileVisuals.js';
 import { muzzleZFor } from './viewmodel/weaponVisual.js';
@@ -69,7 +69,12 @@ export class ViewModel {
   private muzzleNodes = new Map<number, THREE.Object3D>();
   // Muzzle Z per weapon (model space) - lives in weaponVisual.ts so the
   // flash sits AT the bore; read through muzzleZFor()/muzzleZ().
-  chainBarrels: THREE.Group | null = null; // public - VmBaked reseats the bake's pivot
+  /** Per-weapon rotary spin clusters (chaingun/autocannon) - keyed by
+   *  weaponType. Public - VmBaked reseats the chaingun bake's pivot. */
+  spinGroups = new Map<number, THREE.Group>();
+  /** The ACTIVE weapon's spin cluster - all spin consumers read through
+   *  here; a holstered rotary's barrels stay put. */
+  get chainBarrels(): THREE.Group | null { return this.spinGroups.get(this.activeWeapon) ?? null; }
   // Bore axis in the SPIN NODE's local space - procedural barrels run
   // along -Z, but an adopted bake node carries Blender's export axes, so
   // a blind rotation.z cartwheels the triad. Computed at adoption.
@@ -119,7 +124,7 @@ export class ViewModel {
     const built = buildWeaponMeshes(this.group, muzzleZFor);
     this.weapons = built.weapons;
     this.muzzleNodes = built.muzzleNodes;
-    this.chainBarrels = built.chainBarrels;
+    this.spinGroups = built.spinGroups;
     // Vertex AO is NOT baked here: the bake is 16 raycasts/vertex against an
     // unindexed merged mesh (~1-4s across all weapons), and weapons that end
     // up GLB-swapped discard the result entirely. loadBakedWeapons bakes AO
@@ -237,7 +242,7 @@ export class ViewModel {
   // character, not just shove depth (mortar heaves, pistol snaps).
   kick(strength = 1): void {
     kickF(this, strength);
-    if (this.activeWeapon === WeaponType.Chaingun) {this.startBarrelKick();}
+    if (SPIN_WEAPONS.has(this.activeWeapon)) {this.startBarrelKick();}
     if (this.activeWeapon === WeaponType.Disc || this.activeWeapon === WeaponType.Implodisc || this.activeWeapon === WeaponType.FastDiscLauncher) {
       // Spinfusor fake: the chambered disc IS the projectile - it's gone
       // the instant the shot breaks. The NEXT disc slides forward out of
@@ -326,11 +331,9 @@ export class ViewModel {
   // a barrel holds top for ~50ms - but it reads during spin-up.
   private barrelKickIdx = -1;
   private barrelKickT = 0;
-  private chainSpin = 0; // accumulated spin angle - the euler can't be
-                         // read back cleanly once roll is composed in
   private startBarrelKick(): void {
     if (!this.chainBarrels) {return;}
-    const phi = -this.chainSpin; // rotateOnAxis runs about local -Z
+    const phi = -((this.chainBarrels.userData.spin as number | undefined) ?? 0); // rotateOnAxis runs about local -Z
     let bi = -1, by = -Infinity;
     this.chainBarrels.children.forEach((c, i): void => {
       if (!c.userData.barrel) {return;}
@@ -600,7 +603,7 @@ export class ViewModel {
   private tickChainBarrels(dt: number): void {
     if (this.chainBarrels && this.spinVel > 0) {
       this.chainBarrels.rotateOnAxis(this.spinAxis, this.spinVel * dt);
-      this.chainSpin += this.spinVel * dt;
+      this.chainBarrels.userData.spin = ((this.chainBarrels.userData.spin as number | undefined) ?? 0) + this.spinVel * dt;
       this.spinVel *= Math.exp(-dt * 4);
       if (this.spinVel < 0.5) {this.spinVel = 0;}
     }

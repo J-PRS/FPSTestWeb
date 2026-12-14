@@ -47,6 +47,9 @@ const BOOM_SAMPLES: Partial<Record<number, [string, number, number?, number?, nu
   [WeaponType.RemoteRailgun]: [['shot_energy', 0.8, 0.8], ['explosion_small', 0.7, 1.1], ['sparks', 0.5, 1, undefined, 0.3]],
 
   [WeaponType.Chaingun]: [['explosion_small', 0.5, 1.6]],
+  // Autocannon shell strike - the chaingun pop dropped into a heavy
+  // caliber thunk; at 2.5/s each impact is a single audible event.
+  [WeaponType.Autocannon]: [['explosion_small', 0.7, 1], ['thud_big', 0.4, 1.1, undefined, 0.2]],
 
   // Spear strike: no powder - a deep impact thunk, the iron ring of the
 
