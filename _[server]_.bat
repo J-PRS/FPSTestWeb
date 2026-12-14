@@ -5,14 +5,18 @@ set "SERVER_DIR=%PROJECT_DIR%\server_bun"
 set "BUN_BIN=%USERPROFILE%\.bun\bin"
 
 echo Killing old server processes...
-REM Free the canonical port (child bun src/server.ts).
+REM Canonical reaper: whole trees, self-excluding, maintained in one
+REM place. The hand-rolled powershell this replaces never worked - the
+REM \$ escaping is a parse error in PowerShell (backslash is not an
+REM escape char there), so dev-watch parents silently survived every
+REM run and respawned a fresh child on :8000 before the new server bound.
+node "%PROJECT_DIR%\_tools\procs.mjs" --kill "dev-watch|src[\\/]server\.ts" >nul 2>&1
+REM Belt-and-braces: free both canonical ports outright in case a
+REM foreign (non-repo) process squats on either. :8001 matters as much
+REM as :8000 - a zombie holding the sidecar silently disables the seat
+REM handoff for the replacement (the degraded-start trap).
 for /f "tokens=5" %%a in ('netstat -ano ^| findstr ":8000.*LISTENING"') do taskkill /F /PID %%a >nul 2>&1
-REM Kill dev-watch parents (they are NOT on :8000 - they listen on :8001,
-REM so the port-kill above misses them; they'd respawn a child on the
-REM still-busy :8000 and spin a bind-fail loop).
-powershell -NoProfile -Command "Get-CimInstance Win32_Process -Filter \"Name='bun.exe'\" | Where-Object { \$_.CommandLine -match 'dev-watch\.ts' } | ForEach-Object { Stop-Process -Id \$_.ProcessId -Force -ErrorAction SilentlyContinue }" >nul 2>&1
-REM Also reap any orphaned bun src/server.ts that survived.
-powershell -NoProfile -Command "Get-CimInstance Win32_Process -Filter \"Name='bun.exe'\" | Where-Object { \$_.CommandLine -match 'src[\\\\/]server\.ts' } | ForEach-Object { Stop-Process -Id \$_.ProcessId -Force -ErrorAction SilentlyContinue }" >nul 2>&1
+for /f "tokens=5" %%a in ('netstat -ano ^| findstr ":8001.*LISTENING"') do taskkill /F /PID %%a >nul 2>&1
 
 REM Give the OS a moment to release the port (TIME_WAIT / handle cleanup).
 timeout /t 2 /nobreak >nul
