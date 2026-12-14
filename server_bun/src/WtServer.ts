@@ -60,6 +60,7 @@ export class WtSocketAdapter {
   // one per-IP join-throttle bucket (the same bug the RTC adapter had).
   readonly remoteAddress: string;
   private open = true;
+  private sawRotationClose = false;
   private writer: WritableStreamDefaultWriter<Uint8Array> | null = null;
   /** Stream-2 reliable-binary lane: length-prefixed u16 frames, no
    *  base64/newline tax, and HoL-isolated from the JSON stream - a big
@@ -82,7 +83,11 @@ export class WtSocketAdapter {
     // an unhandled rejection in the native addon's stream callbacks kills
     // the whole bun process, so each one is caught at its boundary.
     session.closed.then((info): void => {
-      logger.warn('wt session.closed resolved', { code: info?.closeCode, reason: info?.reason });
+      // 'rotation' = the client's deliberate pre-death cycle - everything
+      // else close-reasoned is worth a warn; rotations whisper.
+      if (info?.reason === 'rotation') { this.sawRotationClose = true; }
+      const log = info?.reason === 'rotation' ? logger.info : logger.warn;
+      log('wt session.closed resolved', { code: info?.closeCode, reason: info?.reason });
       this.die(`session.closed code=${info?.closeCode ?? '?'} ${info?.reason ?? ''}`);
     }).catch((error): void => this.die(`session.closed err: ${error instanceof Error ? error.message : error}`));
   }
@@ -98,7 +103,17 @@ export class WtSocketAdapter {
     try { metrics = (this.session.metricsSnapshot?.() ?? {}) as Record<string, unknown>; } catch { /* session already gone */ }
     // Age+identity convict the class: the ~100s transport death reads as
     // uniform age across victims; app-level kills land anywhere.
-    logger.warn('wt session died', { reason, ageS: Math.round((wallNow() - this.data.connectedAt) / 100) / 10, pid: this.data.playerId || undefined, ...metrics });
+    // Rotation closes are the client cycling ahead of the interop death -
+    // expected background noise at info, everything else is pathology.
+    const death = { reason, ageS: Math.round((wallNow() - this.data.connectedAt) / 100) / 10, pid: this.data.playerId || undefined, ...metrics };
+    // The pump usually detects the death before the session.closed promise
+    // resolves with its reason - deferring the log a beat lets a 'rotation'
+    // close land first so deliberate cycles don't read as pathology (and
+    // since they are deliberate, drop them entirely: the rotation rhythm
+    // would be pure noise even at info).
+    setTimeout((): void => {
+      if (!this.sawRotationClose) { logger.warn('wt session died', death); }
+    }, 150).unref?.();
     this.game.onClose(this.asSocket());
   }
 

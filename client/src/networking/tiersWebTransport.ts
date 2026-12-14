@@ -82,7 +82,10 @@ export class WebTransportGameTransport implements GameTransport {
       this.rotateTimer = setTimeout((): void => {
         if (!this.open) {return;}
         logger.warn('wt proactive rotation - fresh session before the ~100s interop death');
-        try { this.wt.close(); } catch { /* already gone */ }
+        // Distinct close reason: the server's wt-death warn can class
+        // rotation closes apart from real pathology instead of every
+        // 50s cycling looking like a kill.
+        try { this.wt.close({ closeCode: 1, reason: 'rotation' }); } catch { /* already gone */ }
         this.declareDead('proactive rotation');
       }, WebTransportGameTransport.ROTATE_MS + jitter);
       return;

@@ -6,6 +6,7 @@ import type { WebSocketData } from './types.ts';
 import { DemoStorage } from './DemoStorage.ts';
 import { WtServer } from './WtServer.ts';
 import { join } from 'node:path';
+import { existsSync } from 'node:fs';
 import { clientLogRoute, rotateLogs } from './clientLogs.ts';
 import { matchResultsRoute } from './matchResults.ts';
 import { ConnectionManager } from './ConnectionManager.ts';
@@ -108,16 +109,16 @@ setInterval((): void => {
 // after a crash - Windows never delivers SIGTERM to it. Reclaim only from
 // bun.exe holders; anything else is a real conflict and stays untouched.
 function killPortHolders(port: number): boolean {
-  const out = Bun.spawnSync(['netstat', '-ano', '-p', 'tcp']).stdout.toString();
+  const out = Bun.spawnSync([sysbin('netstat'), '-ano', '-p', 'tcp']).stdout.toString();
   const pids = [...out.matchAll(/^\s*TCP\s+\S+:(\d+)\s+\S+\s+LISTENING\s+(\d+)\s*$/gm)]
     .filter((m): boolean => Number(m[1]) === port).map((m): string => m[2]!);
   for (const pid of pids) {
-    const img = Bun.spawnSync(['tasklist', '/FI', `PID eq ${pid}`, '/FO', 'CSV', '/NH']).stdout.toString();
+    const img = Bun.spawnSync([sysbin('tasklist'), '/FI', `PID eq ${pid}`, '/FO', 'CSV', '/NH']).stdout.toString();
     // Same race as the UDP variant: dead-between-netstat-and-tasklist
     // reads empty - skip it, don't refuse.
     if (!img.trim()) {continue;}
     if (!/bun\.exe/i.test(img)) { logger.error(`:${port} held by non-bun pid ${pid} - refusing to kill`); return false; }
-    const r = Bun.spawnSync(['taskkill', '/F', '/PID', pid]);
+    const r = Bun.spawnSync([sysbin('taskkill'), '/F', '/PID', pid]);
     logger.warn(`stale bun (pid ${pid}) kill ${r.exitCode === 0 ? 'sent' : `FAILED (${r.exitCode})`} - it held :${port}`);
   }
   if (pids.length > 0) {Bun.sleepSync(250);} // let the socket fully release
@@ -127,17 +128,29 @@ function killPortHolders(port: number): boolean {
 /** UDP sibling of killPortHolders - the WT QUIC listener can't be probed
  *  like /metrics, so the same bun.exe-only guard stands in: a bun holding
  *  OUR wt port while another process owns the game port is an orphan. */
+// The supervised child's PATH can lack System32 (dev-watch spawn env),
+// so bare 'netstat'/'tasklist'/'taskkill' threw ENOENT and every wt
+// restart after the first died AddrInUse behind an orphan holder.
+// Resolve against WINDIR with the bare name as fallback.
+const SYS32 = `${process.env.WINDIR ?? 'C:/Windows'  }/System32/`;
+function sysbin(name: string): string {
+  try {
+    if (process.platform === 'win32' && existsSync(`${SYS32}${name}.exe`)) {return `${SYS32}${name}.exe`;}
+  } catch { /* fall through to PATH lookup */ }
+  return name;
+}
+
 function killUdpPortHolders(port: number): boolean {
-  const out = Bun.spawnSync(['netstat', '-ano', '-p', 'udp']).stdout.toString();
+  const out = Bun.spawnSync([sysbin('netstat'), '-ano', '-p', 'udp']).stdout.toString();
   const pids = [...out.matchAll(/^\s*UDP\s+\S+:(\d+)\s+\S+\s+(\d+)\s*$/gm)]
     .filter((m): boolean => Number(m[1]) === port).map((m): string => m[2]!);
   for (const pid of pids) {
-    const img = Bun.spawnSync(['tasklist', '/FI', `PID eq ${pid}`, '/FO', 'CSV', '/NH']).stdout.toString();
+    const img = Bun.spawnSync([sysbin('tasklist'), '/FI', `PID eq ${pid}`, '/FO', 'CSV', '/NH']).stdout.toString();
     // Race: a pid that died between netstat and tasklist returns empty - 
     // nothing to kill, but it's no reason to refuse the reclaim either.
     if (!img.trim()) {continue;}
     if (!/bun\.exe/i.test(img)) { logger.error(`udp:${port} held by non-bun pid ${pid} - refusing to kill`); return false; }
-    const r = Bun.spawnSync(['taskkill', '/F', '/PID', pid]);
+    const r = Bun.spawnSync([sysbin('taskkill'), '/F', '/PID', pid]);
     logger.warn(`stale bun (pid ${pid}) kill ${r.exitCode === 0 ? 'sent' : `FAILED (${r.exitCode})`} - it held udp:${port}`);
   }
   if (pids.length > 0) {Bun.sleepSync(250);}
@@ -354,7 +367,27 @@ async function wtTierBoot(): Promise<void> {
   // makes /wthash point clients at a dead UDP port (the flap-era
   // ERR_CONNECTION_RESET churn that looked like a transport bug).
   if (wtOk) {wtCertHash = createHash('sha256').update(new X509Certificate(certPem).raw).digest('base64');}
-  else {wtDisabledWhy = 'bind failed';}
+  else {
+    wtDisabledWhy = 'bind failed';
+    // The fast retries lose to a dev-watch restart cascade: overlapping
+    // generations keep the UDP port continuously owned for tens of
+    // seconds, and giving up parks the tier WS-only for the process's
+    // whole life (tonight's silent wt outage). Keep retrying slowly in
+    // the background - a late bind just starts advertising then.
+    let slowTries = 0;
+    const slowRetry = setInterval((): void => {
+      slowTries += 1;
+      wtServer.start(wtOpts).then((ok): void => {
+        if (ok) {
+          clearInterval(slowRetry);
+          wtCertHash = createHash('sha256').update(new X509Certificate(certPem).raw).digest('base64');
+          wtDisabledWhy = null;
+          logger.warn('wt bind recovered after slow retry', { tries: slowTries });
+        } else if (slowTries >= 8) { clearInterval(slowRetry); logger.error('wt bind never recovered - tier parked WS-only'); }
+      }).catch((): void => { /* next tick retries */ });
+    }, 15_000);
+    slowRetry.unref?.();
+  }
 }
 
 // Direct wss tier - opt-in via env (FPS_TLS_PORT + cert/key paths): a
