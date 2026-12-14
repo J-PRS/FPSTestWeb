@@ -360,7 +360,10 @@ function patchAndParkWarmRigs(deps: GameLoopDeps, st: LoopState): THREE.Object3D
     // and the first enemy materializing in a match compiles it live
     // (30-50ms first-draw validation per program). Build+show them here;
     // the validation sweep force-draws hidden meshes either way.
-    try { m.setOutline(0xF0_4A_4A); } catch { /* hulls stay lazy */ }
+    // Warm rigs are compiled/validated by the batch passes below; a late
+    // per-rig compile here would queue redundant serialized passes against
+    // the scratch-scene light context.
+    try { m.setOutline(0xF0_4A_4A, false); } catch { /* hulls stay lazy */ }
 
   }
   const parked = (st.warmModels ?? []).flatMap((m) => m.object3D ? [m.object3D] : []);
