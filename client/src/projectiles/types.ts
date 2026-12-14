@@ -87,6 +87,9 @@ export interface ProjectileConfig {
    *  geo is tuned for darts; heavy shells (mortar) bump this for a fat
    *  silo silhouette without forking the geometry. */
   meshScale?: number;
+  /** Skip the per-frame blob-shadow sliver - bright energy bolts
+   *  (autocannon) read wrong dragging a shadow. */
+  noShadow?: boolean;
   terrainOffset: number;
   needsServerTracking: boolean;
   maxLifetime?: number; // 0 or undefined = no auto-explode; >0 auto-explodes after age reaches this (seconds)

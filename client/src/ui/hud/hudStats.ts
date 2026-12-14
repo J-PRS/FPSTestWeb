@@ -96,7 +96,7 @@ export class HudStats {
   private static readonly WEAPON_SHORT = [
     'BL', 'DSC', 'CG', 'MTR', 'GL', 'FLK', 'PLM', 'RG', 'LG', 'SG', 'CAN', 'ML',
     'PST', 'REV', 'STK', 'PG', 'SPR', 'RPR', 'MRV', 'BMB',
-    'LAN', 'BLA', 'HLB', 'GON', 'BSK', 'FD', 'HOW',
+    'LAN', 'BLA', 'HLB', 'GON', 'BSK', 'FD', 'HOW', 'AC',
   ];
 
   constructor(private h: StatsHost) {}
