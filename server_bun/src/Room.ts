@@ -1070,17 +1070,19 @@ export class Room {
   // server-side systems (deployables, generators) register here instead
   // of editing the tick loop.
   private registerSims(): void {
-    // world:'empty' modes (duel) skip the ambient sims  -  a 2-seat room
-    // paying for wildlife it never renders is the 1v1 capacity penalty
-    // (_docs/2026-10-23_DUEL_CAPACITY L1). The OBJECTS still exist, so
-    // stateHash lanes emit empty rosters rather than undefined.
+    // world:'empty' modes (duel) skip the ambient sim STEPS  -  a 2-seat
+    // room paying for wildlife it never renders is the 1v1 capacity
+    // penalty (_docs/2026-10-23_DUEL_CAPACITY L1). The worldState replay
+    // registers either way: hopping ambient->duel otherwise emits no
+    // ballRoster/crawlRoster ever again, and the old room's replicas
+    // ghost forever client-side (roster reconcile is their only reaper).
+    // An empty room's roster is a trivially cheap empty frame.
     const ambient = this.modeSpec?.world !== 'empty';
+    const noopTick = (): void => { return; };
     // World sims step first  -  bots and downstream systems see post-step
     // wildlife positions inside the same tick.
-    if (ambient) {
-      this.sims.push({ name: 'balls', tick: (dt): void => this.ballSim.step(dt), worldState: () => [{ type: 'ballRoster', balls: this.ballSim.roster() }] });
-      this.sims.push({ name: 'crawl', tick: (dt): void => this.creatureSim.step(dt), worldState: () => [{ type: 'crawlRoster', crawlers: this.creatureSim.roster() }] });
-    }
+    this.sims.push({ name: 'balls', tick: ambient ? (dt): void => this.ballSim.step(dt) : noopTick, worldState: () => [{ type: 'ballRoster', balls: this.ballSim.roster() }] });
+    this.sims.push({ name: 'crawl', tick: ambient ? (dt): void => this.creatureSim.step(dt) : noopTick, worldState: () => [{ type: 'crawlRoster', crawlers: this.creatureSim.roster() }] });
     this.sims.push({ name: 'bots', tick: (dt): void => this.bots.tick(dt) });
     if (this.flags) {this.sims.push({ name: 'flags', tick: (dt): void => this.tickFlags(dt), worldState: () => [{ type: 'flagUpdate', flags: this.flags!.snapshot() }] });}
     // The pluggable mode's own sims (conquest's lattice, anything future

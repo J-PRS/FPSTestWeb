@@ -592,6 +592,12 @@ function pruneAsw(live: Set<string>): void {
   for (const id of wireRoster.keys()) {
     if (!live.has(id)) {wireRoster.delete(id);}
   }
+  // locoRing's only other eviction is the death edge - a leaver who quit
+  // ALIVE never ticks again, so without this the map grows one 16s ring
+  // per departed id forever (same class aliveSince/wireRoster prune for).
+  for (const id of locoRing.keys()) {
+    if (!live.has(id)) {locoRing.delete(id);}
+  }
 }
 
 /** Seconds alive, or null while dead. A first-seen-alive id stamps now -
@@ -726,8 +732,8 @@ function aimGhostFor(nm: NetworkManager, player: Player, remotes: Iterable<[stri
     // trusting reconstructed birth aging - immune to clock-bias
     // convergence, resend queueing and wake corruption by design.
     const sn = nm.serverNowMs?.();
-    const pt = sn !== undefined ? Math.round(sn - (performance.now() - ghostClaim.at)) : undefined;
-    if (wid !== undefined) {return { wid, x: ghostClaim.x, y: ghostClaim.y, z: ghostClaim.z, ...(ghostClaim.direct ? { d: 1 } : {}), ...(pt !== undefined ? { pt } : {}), ...(ghostClaim.shot !== undefined ? { shot: ghostClaim.shot } : {}) };}
+    const pt = sn === undefined ? undefined : Math.round(sn - (performance.now() - ghostClaim.at));
+    if (wid !== undefined) {return { wid, x: ghostClaim.x, y: ghostClaim.y, z: ghostClaim.z, ...(ghostClaim.direct ? { d: 1 } : {}), ...(pt === undefined ? {} : { pt }), ...(ghostClaim.shot === undefined ? {} : { shot: ghostClaim.shot }) };}
     ghostClaim.id = ''; ghostClaim.shot = undefined;
   }
   const cp = Math.cos(player.pitch);

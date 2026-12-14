@@ -22,7 +22,7 @@ describe('scenario: mid-match joiner gets the world', () => {
     room.pickups!.spawn({ x: 5, y: 31, z: 5 }, 'gem');
     const sent: ServerMessage[] = [];
     const orig = room.connections.sendToPlayer.bind(room.connections);
-    room.connections.sendToPlayer = (pid, m) => { if (pid === 'P1') sent.push(m); else orig(pid, m); };
+    room.connections.sendToPlayer = (pid, m) => { if (pid === 'P1') {sent.push(m);} else {orig(pid, m);} };
     room.messages.handleHandshake('P1');
 
     const gs = sent.find((m) => m.type === 'gameState') as Record<string, unknown> | undefined;
@@ -58,7 +58,7 @@ describe('scenario: mid-match joiner gets the world', () => {
     joiner.hasReceivedPosition = true;
     const sent: ServerMessage[] = [];
     const orig = room.connections.sendToPlayer.bind(room.connections);
-    room.connections.sendToPlayer = (pid, m) => { if (pid === 'JOINER') sent.push(m); else orig(pid, m); };
+    room.connections.sendToPlayer = (pid, m) => { if (pid === 'JOINER') {sent.push(m);} else {orig(pid, m);} };
     room.messages.handleHandshake('JOINER');
     const gs = sent.find((m) => m.type === 'gameState') as Record<string, unknown> | undefined;
     expect(gs).toBeTruthy();
@@ -71,7 +71,7 @@ describe('scenario: mid-match joiner gets the world', () => {
     expect(roster.length).toBe(live.size - 1);
     const byId = new Map(roster.map((r) => [r.id, r]));
     for (const [id, p] of live) {
-      if (id === 'JOINER') continue;
+      if (id === 'JOINER') {continue;}
       const row = byId.get(id);
       expect(row, `roster missing ${id}`).toBeTruthy();
       // Echoed position is the live sim position - the authority-mode
@@ -100,5 +100,30 @@ describe('scenario: mid-match joiner gets the world', () => {
       expect(snap, `flag snapshot missing ${f.team}`).toBeTruthy();
       expect(snap!.carrier ?? null).toBe(f.carrier);
     }
+  });
+});
+
+describe('scenario: world:empty rooms still emit creature rosters', () => {
+  // The roster reconcile is the client-side creatures' ONLY reaper. A
+  // duel room that emits nothing leaves the previous room's balls and
+  // crawlers ghosting forever after a room hop - empty frames are the
+  // teardown truth, so they must ship even when the sim never steps.
+  it('duel handshake carries empty ballRoster/crawlRoster, and the tick spawns no wildlife', () => {
+    const room = mkRoom({ mode: 'duel' }, 'duel');
+    room.players.addPlayer('P1');
+    const sent: ServerMessage[] = [];
+    const orig = room.connections.sendToPlayer.bind(room.connections);
+    room.connections.sendToPlayer = (pid, m) => { if (pid === 'P1') {sent.push(m);} else {orig(pid, m);} };
+    room.messages.handleHandshake('P1');
+    const br = sent.find((m) => m.type === 'ballRoster') as { balls: unknown[] } | undefined;
+    const cr = sent.find((m) => m.type === 'crawlRoster') as { crawlers: unknown[] } | undefined;
+    expect(br, 'duel rooms must still emit ballRoster').toBeTruthy();
+    expect(cr, 'duel rooms must still emit crawlRoster').toBeTruthy();
+    // Registered-but-never-stepped sims: no wildlife appears even after
+    // many ticks - the capacity saving the skip was for stays intact.
+    step(room, 100);
+    expect(room.ballSim.roster().length).toBe(0);
+    expect(room.creatureSim.roster().length).toBe(0);
+    expect(room.ballSim.simTime).toBe(0);
   });
 });
