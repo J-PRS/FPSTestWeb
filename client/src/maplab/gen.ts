@@ -226,15 +226,27 @@ export function erode(h: Float32Array, N: number, p: GenParams): void {
  *  channel terminate at a fake edge wall, which read as seams. Returns
  *  a filled copy - the caller keeps eroding the real field, flood is
  *  only for routing. */
-function priorityFlood(h: Float32Array, N: number): Float32Array {
+interface FloodFill { f: Float32Array; order: Int32Array }
+
+function priorityFlood(h: Float32Array, N: number): FloodFill {
   const f = h.slice();
+  const order = new Int32Array(N * N);
+  let orderN = 0;
   const done = new Uint8Array(N * N);
-  // Min-heap on [height, idx].
+  // Min-heap of cell indices ordered through f. Packing height+index
+  // into one double corrupted the low bits for ordinary fractional
+  // heights; every cell is pushed once, so the indirection costs nothing.
   const heap: number[] = [];
-  const push = (v: number): void => {
-    heap.push(v);
+  const less = (a: number, b: number): boolean => f[a]! < f[b]!;
+  const push = (idx: number): void => {
+    heap.push(idx);
     let i = heap.length - 1;
-    while (i > 0) { const p = (i - 1) >> 1; if (heap[p]! <= heap[i]!) { break; } [heap[p], heap[i]] = [heap[i]!, heap[p]!]; i = p; }
+    while (i > 0) {
+      const p = (i - 1) >> 1;
+      if (!less(heap[i]!, heap[p]!)) { break; }
+      [heap[p], heap[i]] = [heap[i]!, heap[p]!];
+      i = p;
+    }
   };
   const pop = (): number => {
     const top = heap[0]!, last = heap.pop()!;
@@ -244,10 +256,11 @@ function priorityFlood(h: Float32Array, N: number): Float32Array {
       for (;;) {
         const l = i * 2 + 1, r = l + 1;
         let s = i;
-        if (l < heap.length && heap[l]! < heap[s]!) { s = l; }
-        if (r < heap.length && heap[r]! < heap[s]!) { s = r; }
+        if (l < heap.length && less(heap[l]!, heap[s]!)) { s = l; }
+        if (r < heap.length && less(heap[r]!, heap[s]!)) { s = r; }
         if (s === i) { break; }
-        [heap[s], heap[i]] = [heap[i]!, heap[s]!]; i = s;
+        [heap[s], heap[i]] = [heap[i]!, heap[s]!];
+        i = s;
       }
     }
     return top;
@@ -256,10 +269,10 @@ function priorityFlood(h: Float32Array, N: number): Float32Array {
   // cell is the ocean every basin eventually spills toward.
   let lo = 0;
   for (let i = 1; i < N * N; i += 1) { if (f[i]! < f[lo]!) { lo = i; } }
-  done[lo] = 1; push(f[lo]! * 1e7 + lo);
+  done[lo] = 1; push(lo);
   while (heap.length > 0) {
-    const top = pop();
-    const i = Math.round(top % 1e7), ih = f[i]!;
+    const i = pop(), ih = f[i]!;
+    order[orderN] = i; orderN += 1;
     const x = i % N, z = Math.trunc(i / N);
     for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]]) {
       const nx = ((x + dx) % N + N) % N, nz = ((z + dz) % N + N) % N;
@@ -267,10 +280,11 @@ function priorityFlood(h: Float32Array, N: number): Float32Array {
       if (done[ni]) { continue; }
       done[ni] = 1;
       if (f[ni]! < ih) { f[ni] = ih + 1e-6; } // fill the pit to the spill level
-      push(f[ni]! * 1e7 + ni);
+      push(ni);
     }
   }
-  return f;
+  if (orderN !== N * N) {throw new Error(`priority flood visited ${orderN}/${N * N} cells`);}
+  return { f, order };
 }
 
 export interface Drainage {
@@ -279,7 +293,7 @@ export interface Drainage {
 }
 
 export function drainage(h: Float32Array, N: number): Drainage {
-  const f = priorityFlood(h, N);
+  const { f, order } = priorityFlood(h, N);
   const rec = new Int32Array(N * N).fill(-1);
   const acc = new Float32Array(N * N).fill(1);
   for (let z = 0; z < N; z += 1) {
@@ -294,10 +308,16 @@ export function drainage(h: Float32Array, N: number): Drainage {
       rec[i] = wn;
     }
   }
-  // Accumulate upstream→downstream: process cells by descending filled
-  // height - a cell always resolves before its receiver.
-  const order = [...Array(N * N).keys()].toSorted((a, b) => f[b]! - f[a]!);
-  for (const i of order) { const r = rec[i]; if (r >= 0) { acc[r] = acc[r]! + acc[i]!; } }
+  // Accumulate upstream→downstream: the flood pops cells in ascending
+  // filled height, so reversing its order is the same descending pass the
+  // sort produced without an O(N^2 log N) ordering step. Equal-height
+  // cells never receive from each other (the slope test is strict), so
+  // tie order cannot change the result.
+  for (let oi = order.length - 1; oi >= 0; oi -= 1) {
+    const i = order[oi]!;
+    const r = rec[i];
+    if (r >= 0) { acc[r] = acc[r]! + acc[i]!; }
+  }
   return { acc, rec };
 }
 
@@ -374,17 +394,58 @@ export function faultPass(h: Float32Array, N: number, p: GenParams): void {
   }
 }
 
-/** Lowest height in the wrapped wxw window around (x,z) - the polish
- *  target a glacial trough pulls toward. */
-function windowLow(src: Float32Array, x: number, z: number, w: number, N: number): number {
-  let lo = Infinity;
-  for (let dz = -w; dz <= w; dz += 1) {
-    for (let dx = -w; dx <= w; dx += 1) {
-      const v = src[(((z + dz) % N + N) % N) * N + (((x + dx) % N + N) % N)]!;
-      if (v < lo) { lo = v; }
+/** Sliding minima over one wrapped line. `firstEnd` is the duplicated-
+ *  line index where the first output window ends; outputs land strided
+ *  so rows and columns share the same scan. */
+interface MinOut { out: Float32Array; start: number; stride: number }
+
+function scanMinima(line: Float32Array, lineLen: number, width: number, firstEnd: number, count: number, dest: MinOut): void {
+  const cap = width + 1;
+  const dq = new Int32Array(cap);
+  let qh = 0, qn = 0, emitted = 0;
+  for (let j = 0; j < lineLen && emitted < count; j += 1) {
+    const start = j - width + 1;
+    while (qn > 0 && dq[qh]! < start) { qh = (qh + 1) % cap; qn -= 1; }
+    while (qn > 0) {
+      const back = (qh + qn - 1) % cap;
+      if (line[dq[back]!]! < line[j]!) { break; }
+      qn -= 1;
+    }
+    dq[(qh + qn) % cap] = j;
+    qn += 1;
+    if (j >= firstEnd) {
+      dest.out[dest.start + (j - firstEnd) * dest.stride] = line[dq[qh]!]!;
+      emitted += 1;
     }
   }
-  return lo;
+}
+
+/** Exact wrapped square-box minimum, separable horizontal+vertical.
+ *  `tmp` is horizontal-pass storage; out may not alias src. */
+function boxMinWrap(src: Float32Array, N: number, r: number, out: Float32Array, tmp: Float32Array): void {
+  const width = 2 * r + 1;
+  const lineLen = 2 * N + r;
+  const line = new Float32Array(lineLen);
+  const firstEnd = N + r;
+  const rowOut: MinOut = { out: tmp, start: 0, stride: 1 };
+  const colOut: MinOut = { out, start: 0, stride: N };
+  for (let z = 0; z < N; z += 1) {
+    for (let j = 0; j < lineLen; j += 1) {line[j] = src[z * N + (j % N)]!;}
+    rowOut.start = z * N;
+    scanMinima(line, lineLen, width, firstEnd, N, rowOut);
+  }
+  for (let x = 0; x < N; x += 1) {
+    for (let j = 0; j < lineLen; j += 1) {line[j] = tmp[(j % N) * N + x]!;}
+    colOut.start = x;
+    scanMinima(line, lineLen, width, firstEnd, N, colOut);
+  }
+}
+
+/** Test seam + standalone use: exact wrapped box minima for one radius. */
+export function boxMinimaWrap(src: Float32Array, N: number, r: number): Float32Array {
+  const out = new Float32Array(N * N);
+  boxMinWrap(src, N, r, out, new Float32Array(N * N));
+  return out;
 }
 
 /** Glacial-lite U-troughs - the cheap-but-true version: the D8 spine's
@@ -397,13 +458,25 @@ export function glacierPass(h: Float32Array, N: number, p: GenParams): void {
   let accMax = 1;
   for (const a of acc) { if (a > accMax) { accMax = a; } }
   const src = h.slice();
+  // Width depends on accumulation, so cache the exact separable box-min
+  // field lazily for each radius the distribution actually uses. This
+  // keeps the old window result bit-for-bit while replacing the per-cell
+  // 19x19 worst-case scan with O(N^2) passes.
+  const mins: (Float32Array | undefined)[] = [];
+  const tmp = new Float32Array(N * N);
   for (let z = 0; z < N; z += 1) {
     for (let x = 0; x < N; x += 1) {
       const i = z * N + x;
       const t = (acc[i]! / accMax) ** 0.3;
       if (t < 0.08) { continue; }
       const w = Math.round(2 + t * 7); // trunk channels polish widest
-      const lo = windowLow(src, x, z, w, N);
+      let layer = mins[w];
+      if (!layer) {
+        layer = new Float32Array(N * N);
+        boxMinWrap(src, N, w, layer, tmp);
+        mins[w] = layer;
+      }
+      const lo = layer[i]!;
       h[i] = src[i]! + (lo - src[i]!) * p.glacier * t;
     }
   }
@@ -652,7 +725,7 @@ export function snowPass(h: Float32Array, N: number, line = 0.55, amt = 0.05): v
 /** Lake - fill genuinely closed basins (priority-flood pits) to their
  *  spill level. Playa's complement: real water bodies, not flats. */
 export function lakePass(h: Float32Array, N: number, minFill = 0.006): void {
-  const f = priorityFlood(h, N);
+  const { f } = priorityFlood(h, N);
   for (let i = 0; i < N * N; i += 1) {
     const fill = f[i]! - h[i]!;
     if (fill > minFill) { h[i] = f[i]!; }
@@ -665,7 +738,7 @@ export function lakePass(h: Float32Array, N: number, minFill = 0.006): void {
  *  a borehole's neighborhood is mostly its rim so blur is high; a
  *  canyon floor's blur includes itself so it stays small. */
 export function pitPass(h: Float32Array, N: number, thresh = 0.06, R = 10): void {
-  const f = priorityFlood(h, N);
+  const { f } = priorityFlood(h, N);
   const src = h.slice();
   // Summed-area table: the local-mean mask was O(N²·R²) - ~1s at 513².
   // SAT turns each cell's box mean into 4 lookups regardless of R.
@@ -837,7 +910,7 @@ function findBasinRims(h: Float32Array, f: Float32Array, comp: Int32Array, nComp
  *  cell is cut to just below its spill level, then a short channel is
  *  carved downhill so the breach reads as a canyon gap, not a notch. */
 export function breachPass(h: Float32Array, N: number, minFill = 0.01, margin = 0.008): void {
-  const f = priorityFlood(h, N);
+  const { f } = priorityFlood(h, N);
   const pit = new Uint8Array(N * N);
   for (let i = 0; i < N * N; i += 1) { if (f[i]! - h[i]! > minFill) { pit[i] = 1; } }
   // Label pit components (4-conn, non-toroidal - edge basins still label fine).

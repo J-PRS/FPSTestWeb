@@ -111,3 +111,20 @@ they'd replace the bespoke verb pipeline that is the lab's point.
 The rail's per-verb `cells% Δavg% ms` is `verbCache` replay bookkeeping - 
 `ms` is when the verb *first* computed; mid-log edits invalidate the
 snapshot tail, which is why tweaking verb 6 re-runs 6→21.
+
+## 2026-12-15 follow-up: exact fixes landed
+
+The heap corruption diagnosed above was worse than the boundary case:
+`height*1e7+index` is not an index packing for ordinary fractional
+heights at all. `priorityFlood` now heaps cell indices ordered through
+the filled-height array. Drainage correctness is pinned by
+`client/src/__tests__/maplabGen.test.ts` (every receiver chain reaches
+the unique global minimum on toroidal deterministic fields).
+
+`glacierPass` now uses exact separable wrapped box-min fields, cached
+per accumulation-derived radius, and drainage reuses the flood's pop
+order instead of sorting every cell again. Both are output-exact, not
+approximations. `bun _tools/bench/maplab_gen_bench.ts` at 449x449:
+naive `[250.1,275.2]ms`, optimized `[65.4,54.6]ms`, `maxDiff=0`.
+The remaining glacier cost is mostly real priority-flood drainage, so
+the next win is the worker/draft-grid UX path, not more micro-tuning.

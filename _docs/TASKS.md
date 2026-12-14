@@ -202,7 +202,7 @@
 - ~~**Remote fire events for anim**~~ - DONE: `playerShot` relays hitscan/melee trigger-pulls with weaponType; observers get positional audio, recoil anim, weapon-tinted muzzle flash, LG beam flash.
 - **Launch audit leftovers** - `_docs/2026-11-04_LAUNCH_AUDIT.md`: one legal item, infra provisioning (CDN for the static client), live-verification debt, thin moderation.
 - **Clip-strip gap** - scifisoldier/vexa/polyart have no non-loco bone map after the clip migration (`_docs/2026-11-07_CLIP_STRIP_MIGRATION.md`); they stay clip-less until maps land.
-- **maplab regen perf** - the 1.9s@449² stall is all gen.ts field math; ranked fixes in `_docs/2026-11-07_MAPLAB_REGEN_PERF.md` (separable glacier min-filter, cached drainage, worker pool).
+- **maplab regen perf** - exact glacier/drainage fixes landed 2026-12-15 (see `_docs/2026-11-07_MAPLAB_REGEN_PERF.md` follow-up); remaining ranked wins are worker-pool regen and draft-grid scrubbing, not cached-drainage approximations.
 - **Tech-debt audit candidates** - `_docs/2026-11-08_TECH_DEBT_AUDIT.md` (knip output; verify before deleting).
 - ~~**C4 edge replay graduation**~~ - RESOLVED 11-08: the lane was
   removed end-to-end (2f17566d) after facing-only proved unobservable.
