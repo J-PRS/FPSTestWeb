@@ -101,6 +101,10 @@ export interface ProjectileConfig {
    *  crumble. The blast still runs the standard splash sphere; this only
    *  swaps the dome presentation for debris. */
   crumbles?: boolean;
+  /** Heavy solid-shot impact feedback: terrain hits kick a chunky dirt
+   *  geyser (clods + dust veil) instead of the bullet spark puff, and
+   *  no round bullet-pock decal is stamped - the 30mm strafe read. */
+  dirtKick?: boolean;
   /** Ember shell parked exactly on the live hitRadius (icosphere corners) -
    *  the collider's real-time size reads in play, not just in F1 debug. */
   wakeEmbers?: boolean;

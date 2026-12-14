@@ -61,9 +61,8 @@ export const AUTOCANNON_CONFIG: ProjectileConfig = {
   terrainOffset: 0.05,
   needsServerTracking: true,
   noExplosion: true,
-  // Hard-strike impact pop (railgun/javelin family) - a 35dmg cannon slug
-  // earning only the default bullet puff read pitifully weak in playtest.
-  vfx: 'kinetic',
+  // 30mm strafe impact: chunky dirt geyser, no explosion pop, no pock decal.
+  dirtKick: true,
   trailMeshType: 'sphere',
   // Very short thin ribbon = tracer streak. Cheap (one draw call per lane)
   // unlike the particle trail, which cost ~1000 draw calls/sec.

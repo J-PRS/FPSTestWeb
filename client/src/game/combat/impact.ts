@@ -29,6 +29,8 @@ import { burstGibs } from '../../entities/swarms.js';
 
 import { screenShake } from '../../effects/screenShake.js';
 
+import { dirtGeyser } from '../../effects/vfx.js';
+
 import * as sfx from '../../core/sfx.js';
 
 import { EXPLOSION_VFX_RADIUS, CHAINGUN_RATE, } from '../../core/config.js';
@@ -693,7 +695,7 @@ function kineticImpact(c: CombatCtx, p: Projectile): void {
 
   kineticHitFx(c.deps, p, hitPos);
 
-  if (!p.hitBall && !p.hitPlayerId && !p.config.crumbles) {deps.lazyEffects().spawnBulletMark(hitPos);}
+  if (!p.hitBall && !p.hitPlayerId && !p.config.crumbles && !p.config.dirtKick) {deps.lazyEffects().spawnBulletMark(hitPos);}
 }
 
 /** Blast claim resolution: whether this shell may claim at all, the
@@ -881,7 +883,7 @@ export function spawnVisualOnly(c: CombatCtx, p: Projectile): void {
 
     kineticHitFx(c.deps, p, pos);
 
-    if (!p.hitBall && !p.hitPlayerId && !p.config.crumbles) {deps.lazyEffects().spawnBulletMark(pos);}
+    if (!p.hitBall && !p.hitPlayerId && !p.config.crumbles && !p.config.dirtKick) {deps.lazyEffects().spawnBulletMark(pos);}
 
     return;
 
@@ -1136,6 +1138,14 @@ function spawnCrumbleShards(deps: ImpactFxDeps, p: Projectile, pos: THREE.Vector
 export function kineticHitFx(deps: ImpactFxDeps, p: Projectile, pos: THREE.Vector3): void {
 
   if (p.config.crumbles) {spawnCrumbleShards(deps, p, pos); return;}
+
+  if (p.config.dirtKick) {
+    // Heavy solid shot: clods + dust + a short spark spit, no explosion
+    // layer at all - the cannon round moves dirt, it doesn't pop.
+    dirtGeyser(pos, p.vel);
+    sfx.explosionAt(pos, false, p.config.weaponType, p.vel);
+    return;
+  }
 
   deps.lazyEffects().spawnImpact(pos, p.vel);
 

@@ -61,6 +61,50 @@ function normalMat(): THREE.MeshBasicMaterial {
   return _normalMat;
 }
 
+/** Heavy-shell terrain impact: chunky dirt clods, a compact low-alpha
+ *  dust veil, and a short spark spit - the 30mm strafe read (GAU-8
+ *  reference footage: kicked-up debris and lingering dust, NO fireball,
+ *  no scorch decal). Everything is deliberately short and chunky: long
+ *  stretched sparks at hose cadence white out the screen up close. */
+export function dirtGeyser(pos: THREE.Vector3, vel: THREE.Vector3): void {
+  if (!vfxReady()) {return;}
+  // Debris kicks UP off the ground, back-tilted along the incoming shot.
+  const up = vel.clone().normalize().negate();
+  up.y = Math.abs(up.y) + 0.9;
+  up.normalize();
+  // Clods - dense dirt chunks, heavy gravity, gone inside half a second.
+  blastBurst(pos, {
+    count: 12, dir: up, spread: 0.9,
+    spdMin: 7, spdMax: 16, vy: 0,
+    lifeMin: 0.28, lifeMax: 0.55,
+    sizeMin: 0.1, sizeMax: 0.24,
+    gravity: -25,
+    c1: [0.35, 0.26, 0.17], c2: [0.2, 0.14, 0.09],
+    opacity: 0.95, spin: 4,
+  }, false);
+  // Dust veil - big soft puffs at low alpha so point-blank hits don't
+  // white out the view; settles instead of lingering.
+  blastBurst(pos, {
+    count: 6, dir: up, spread: 1.2,
+    spdMin: 1.5, spdMax: 4, vy: 0,
+    lifeMin: 0.7, lifeMax: 1.2,
+    sizeMin: 0.5, sizeMax: 1.1,
+    gravity: -2,
+    c1: [0.52, 0.46, 0.35], c2: [0.38, 0.33, 0.25],
+    opacity: 0.32, spin: 1,
+  }, false);
+  // Spark spit - the incendiary flash: few, small, dead in 0.15s.
+  blastBurst(pos, {
+    count: 5, dir: up, spread: 0.5,
+    spdMin: 8, spdMax: 16, vy: 0,
+    lifeMin: 0.08, lifeMax: 0.15,
+    sizeMin: 0.05, sizeMax: 0.1,
+    gravity: -10,
+    c1: [1, 0.85, 0.45], c2: [1, 0.5, 0.15],
+    opacity: 0.9,
+  }, true);
+}
+
 /** Bullet-impact puff: a short cone of hot sparks kicked back along the
  *  shot direction + gravity. Replaces Effects.spawnImpact's per-particle
  *  meshes - one batched burst, ~0 allocation, one draw call shared with
