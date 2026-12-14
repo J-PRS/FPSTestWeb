@@ -3,7 +3,7 @@ import { mkGltfLoader, loadGltfCached, loadGlbOrMain } from '../gltfLoad';
 import { compileAtSpawn, compileHookActive } from '../core/compileHook.js';
 import { takeRig } from './rigPool.js';
 import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
-import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 import { PLAYER_RADIUS, CAPSULE_CYLINDER_HEIGHT, CAPSULE_CENTER_Y } from '../core/config.js';
 import { urlParams } from '../core/params.js';
@@ -23,6 +23,7 @@ import { PlayerGun } from './playerGun.js';
 import { PlayerDistal } from './playerDistal.js';
 import { PlayerModelLod, smoothShade } from './playerModelLod.js';
 import { PlayerMats, patchRimMat } from './playerMats.js';
+import { PlayerOutline, disposeHullWeld } from './playerOutline.js';
 import { PoseControl } from './playerPose.js';
 import { enhanceWeaponMaterial } from '../effects/vertexAO.js';
 import { processedTemplates, prefetchTemplate, ensureGunmetalBake, gunmetalBake, type ProcessedTemplate } from './playerTemplates.js';
@@ -256,6 +257,7 @@ export class PlayerModel {
   // (playerGun.ts) - the FX pass reads them through these delegates,
   // which keep the ModelFxHost surface stable.
   private readonly gunCtl = new PlayerGun();
+  private readonly outline = new PlayerOutline();
   get gun(): THREE.Group | null { return this.gunCtl.group; }
   get muzzleFlash(): THREE.Sprite | null { return this.gunCtl.muzzleFlash; }
   get gunUnit(): number { return this.gunCtl.unit; }
@@ -352,7 +354,7 @@ export class PlayerModel {
     // wireframe capture, so it reaches back through this hook.
     this.gunCtl.onGeoSwap = (): void => {
       if (this.mats.wireframeOn) {this.mats.captureWireframe(this.model);}
-      this.rebuildGunHulls(); // swapped prop geo invalidates its outline clones
+      this.outline.rebuildGunHulls(this.gunCtl.group); // swapped prop geo invalidates its outline clones
     };
   }
 
@@ -995,7 +997,7 @@ export class PlayerModel {
     this.skinnedMeshes.push(...kept, mm, ...rigid);
     this.atlasParts.length = 0;
     this.atlasParts.push(mm);
-    this.invalidateHulls(); // consumed meshes carried the hull clones
+    this.outline.invalidate(); // consumed meshes carried the hull clones
   }
 
   /** First-bake of the merged atlas geometry for this variant: anchor-
@@ -1131,7 +1133,7 @@ export class PlayerModel {
     this.skinnedMeshes.length = 0;
     this.skinnedMeshes.push(...merged);
     this.lodGeoBuckets = geoBuckets;
-    this.invalidateHulls(); // the swap removed the meshes hulls ride
+    this.outline.invalidate(); // the swap removed the meshes hulls ride
   }
 
   /** remapLod hook - merges the lod1 geo list into the same material
@@ -1570,10 +1572,10 @@ export class PlayerModel {
         const mesh = child as THREE.Mesh;
         const mat = mesh.material as THREE.Material | THREE.Material[] | undefined;
         if (!mat) {return;}
-        // The IFF hull rides this.hullMat - ghosting it fades the enemy
+        // The IFF hull rides the outline material - ghosting it fades the enemy
         // outline to 28% exactly when he's stale/half-cloaked (still a
         // live target). Body shimmers, the silhouette stays hostile-red.
-        if (mat === this.hullMat) {return;}
+        if (mat === this.outline.material) {return;}
         this.ghostBaseline!.set(mesh, mat);
         const rim = this.mats.rimColor;
         mesh.material = Array.isArray(mat) ? mat.map((m): THREE.Material<THREE.MaterialEventMap> => PlayerModel.ghostOf(m, rim)) : PlayerModel.ghostOf(mat, rim);
@@ -1633,202 +1635,23 @@ export class PlayerModel {
     }
   }
 
-  // Inverted-hull outline: per SkinnedMesh a clone sharing the SAME
-  // skeleton (animates for free, no geometry copy) with a flat BackSide
-  // material whose vertex shader puffs verts along normals - every
-  // plate expands on its own axes, which is the hull a hard-surface
-  // model needs (uniform scale would drift the parts apart).
-  private hullMat: THREE.MeshBasicMaterial | null = null;
   private pendingOutline: number | null | undefined;
   private pendingRim: number | null | undefined;
-  private readonly hulls: THREE.SkinnedMesh[] = [];
-  private readonly gunHulls: THREE.Mesh[] = [];
-
-  // Hull-only welded copies - owned by the rebuild, disposed on the next
-  // one. Everything else riding gunHulls is shared prop geometry.
-  private gunHullGeos: THREE.BufferGeometry[] = [];
-  // Same ownership for BODY hull welds (buildHulls) - invalidateHulls and
-  // dispose both drop them, or every outline rebuild leaked one per part.
-  private ownedHullGeos: THREE.BufferGeometry[] = [];
 
   // Instance-owned merged body geos (atlas clone, rigid-fold outputs) -
   // the GLB parts themselves are SkeletonUtils-shared across instances and
   // must never be disposed here; only what THIS instance baked/cloned.
   private ownedBodyGeos: THREE.BufferGeometry[] = [];
-  private disposeGunHullGeos(): void {
-    for (const g of this.gunHullGeos) {g.dispose();}
-    this.gunHullGeos.length = 0;
-    for (const g of this.ownedHullGeos) {g.dispose();}
-    this.ownedHullGeos.length = 0;
-  }
-
-  private rebuildGunHulls(): void {
-    for (const h of this.gunHulls) {h.parent?.remove(h);}
-    this.gunHulls.length = 0;
-    this.disposeGunHullGeos();
-    if (!this.hullMat || this.hulls.length === 0) {return;}
-    const g = this.gunCtl.group;
-    if (!g) {return;}
-    const src: THREE.Mesh[] = [];
-    g.traverse((o): void => {
-      const m = o as THREE.Mesh;
-      if (m.isMesh && !(m as THREE.SkinnedMesh).isSkinnedMesh) {src.push(m);}
-    });
-    for (const m of src) {
-      // Prop geos can ship without normals - that renders them flat black
-      // AND NaNs the hull's normal-extrude (invisible). computeVertexNormals
-      // fixes both; safe on the shared geo.
-      if (!m.geometry.attributes.normal) {m.geometry.computeVertexNormals();}
-      // Inverted hull cracks at hard edges when coincident verts carry
-      // SPLIT normals (each face copy extrudes its own way). Weld a
-      // hull-only copy BY POSITION ONLY (uv/face-normal splits would
-      // veto the merge) so the extrude directions are smooth.
-      // Body meshes skip this - they're already smooth-shaded and their
-      // normals get skinned (a welded clone wouldn't animate).
-      let hgeo = m.geometry;
-      if (!m.geometry.index) {
-        const cachedWeld = PlayerModel.hullWeldCache.get(m.geometry.uuid);
-        if (cachedWeld) {hgeo = cachedWeld;}
-        else {
-          const posOnly = new THREE.BufferGeometry();
-          posOnly.setAttribute('position', m.geometry.attributes.position);
-          const welded = mergeVertices(posOnly);
-          posOnly.dispose(); // mergeVertices clones - the soup input is dead weight
-          hgeo = welded;
-          PlayerModel.hullWeldCache.set(m.geometry.uuid, welded);
-        }
-      }
-      const h = new THREE.Mesh(hgeo, this.hullMat);
-      h.position.copy(m.position); h.quaternion.copy(m.quaternion); h.scale.copy(m.scale);
-      h.renderOrder = 2; h.frustumCulled = false;
-      (m.parent ?? g).add(h);
-      this.gunHulls.push(h);
-    }
-    for (const h of this.gunHulls) {h.visible = this.hulls[0]?.visible ?? false;}
-  }
-
-  /** The atlas/LOD mesh swaps above consume the meshes hull clones were
-   *  parented to - leave them and `hulls.length > 0` suppresses every
-   *  future rebuild (the "enemy with no outline" bug). Drop the orphans;
-   *  the next setOutline tick rebuilds on the live meshes. */
-  private invalidateHulls(): void {
-    if (this.hulls.length === 0 && this.gunHulls.length === 0) {return;}
-    for (const h of this.hulls) {h.removeFromParent();}
-    for (const h of this.gunHulls) {h.removeFromParent();}
-    this.hulls.length = 0;
-    this.gunHulls.length = 0;
-    this.disposeGunHullGeos();
-  }
 
   /** Enemy outline - hex shows a normal-extruded silhouette rim that
    *  occludes with the body; null hides. */
   setOutline(hex: number | null, opts: { compileLate?: boolean } = {}): void {
     if (!this.model) {this.pendingOutline = hex; return;}
-    const built = hex !== null && this.hulls.length === 0;
-    if (built) {this.buildHulls();}
-    if (this.hullMat && hex !== null) {this.hullMat.color.setHex(hex);}
-    for (const h of this.hulls) {h.visible = hex !== null;}
-    for (const h of this.gunHulls) {h.visible = hex !== null;}
+    const built = this.outline.set(hex, this.model, this.skinnedMeshes, this.gunCtl.group);
     // Late team assignment after reveal builds a fresh hull material family.
     // Compile it through the spawn hook now; waiting for the pin sweep can
     // lose the race to the very next visible frame.
     if (built && opts.compileLate !== false && this.model.visible) {compileAtSpawn(this.model, this.scene);}
-  }
-
-  // First outline ask builds the whole rim set: shared hull material,
-  // one cloned skinned mesh per body part, gun-prop hulls.
-  // Hull welds are deterministic per SOURCE geometry, and clones of a
-  // variant share geometry instances - keying the cache on the source
-  // uuid means the join wave welds once per variant instead of once per
-  // bot (11 bots x per-part mergeVertices was a join-wave CPU burst).
-  // Never disposed: bounded once-per-part-per-variant, same lifetime as
-  // the shared merge buffers.
-  private static hullWeldCache = new Map<string, THREE.BufferGeometry>();
-
-  private static weldHullGeometry(sk: THREE.SkinnedMesh): THREE.BufferGeometry {
-    const pos = sk.geometry.attributes.position;
-    if (!pos || !sk.geometry.attributes.skinIndex || (pos as THREE.BufferAttribute & { isInterleavedBufferAttribute?: boolean }).isInterleavedBufferAttribute) {return sk.geometry;}
-    // Quantized bakes ship normalized u16 positions - weld reads
-    // them fine but computeVertexNormals can't setX floats into a
-    // normalized int array. Dequantize the positions copy first;
-    // missing/odd attr types leave the hull on the source geometry.
-    try {
-      const cached = PlayerModel.hullWeldCache.get(sk.geometry.uuid);
-      if (cached) {return cached;}
-      const skin = new THREE.BufferGeometry();
-      const p = pos as THREE.BufferAttribute;
-      const parr = new Float32Array(p.count * 3);
-      for (let i = 0; i < p.count; i += 1) {parr[i * 3] = p.getX(i); parr[i * 3 + 1] = p.getY(i); parr[i * 3 + 2] = p.getZ(i);}
-      skin.setAttribute('position', new THREE.BufferAttribute(parr, 3));
-      skin.setAttribute('skinIndex', sk.geometry.attributes.skinIndex);
-      skin.setAttribute('skinWeight', sk.geometry.attributes.skinWeight);
-      const welded = mergeVertices(skin);
-      skin.dispose(); // mergeVertices clones - the un-welded input is dead weight
-      if (!welded.index) {welded.dispose(); return sk.geometry;}
-      welded.computeVertexNormals();
-      PlayerModel.hullWeldCache.set(sk.geometry.uuid, welded);
-      return welded;
-    } catch { /* hull is cosmetic - a failed weld drops the rim, not the game */ }
-    return sk.geometry;
-  }
-
-  private buildHulls(): void {
-    this.ensureHullMat();
-    // Clone nodes, not geometry: each hull shares the source's
-    // geometry + skeleton, only the material differs.
-    for (const sk of this.skinnedMeshes) {
-      // Same split-normal crack as the gun: plate hard edges carry
-      // divergent per-face normals, so the clip push shreds the ring.
-      // Weld a hull-only copy carrying the SKIN attributes (position
-      // alone won't merge uv/normal splits) - verts with different
-      // bone weights stay split, which is correct for animation.
-      const hgeo = PlayerModel.weldHullGeometry(sk);
-      const h = new THREE.SkinnedMesh(hgeo, this.hullMat!);
-      h.bind(sk.skeleton, sk.bindMatrix);
-      // Non-identity source node transforms would offset the hull.
-      h.position.copy(sk.position); h.quaternion.copy(sk.quaternion); h.scale.copy(sk.scale);
-      h.renderOrder = 2;
-      h.frustumCulled = false;
-      (sk.parent ?? this.model!).add(h);
-      this.hulls.push(h);
-    }
-    this.rebuildGunHulls(); // the held prop is part of the silhouette
-  }
-
-  private ensureHullMat(): void {
-    if (this.hullMat) {return;}
-    // Normal depth test: the inflated shell occludes behind the body
-    // so only the silhouette rim survives - and the rim hides behind
-    // walls with the body, matching the OW enemy rule (through-wall
-    // is an ally privilege; wallhack-red enemies would be broken).
-    this.hullMat = new THREE.MeshBasicMaterial({ side: THREE.BackSide, depthWrite: false, toneMapped: false });
-    this.hullMat.onBeforeCompile = (sh): void => {
-      // uHull stays tiny - only enough to un-z-fight the backfaces;
-      // it rides model scale so a small rig's ring vanishes if it
-      // does the visible work. uHullPx is NDC - same pixel rim on
-      // every body at every distance.
-      sh.uniforms.uHull = { value: 0.006 };
-      // Rim width ∝ √distance - constant-px reads fat when bodies
-      // shrink at range, world-constant vanishes; sqrt splits it.
-      // 0.019 → ~2.5px at 10m, ~1px at 60m, ~0.5px past 120m.
-      sh.uniforms.uHullPx = { value: 0.019 };
-      sh.vertexShader = `uniform float uHull;\nuniform float uHullPx;\n${sh.vertexShader}`.replace(
-        '#include <project_vertex>',
-        `// FLIP_SIDED is defined for BackSide materials and negates
-// transformedNormal - un-negate or the clip push shrinks the shell
-// INTO the body instead of ringing it.
-#if defined(USE_SKINNING) || defined(USE_ENVMAP)
-vec3 hullObjN = objectNormal; vec3 hullViewN = -transformedNormal;
-#else
-vec3 hullObjN = normal; vec3 hullViewN = normalize(normalMatrix * normal);
-#endif
-transformed += normalize(hullObjN) * uHull;
-#include <project_vertex>
-// World-space nudge alone is subpixel past ~20m - expand again in clip
-// space along the VIEW-space normal for a constant ~2px rim at range.
-vec4 hullN = projectionMatrix * vec4(hullViewN, 0.0);
-gl_Position.xy += normalize(hullN.xy + vec2(1e-6)) * uHullPx * sqrt(max(gl_Position.w, 0.25));`);
-    };
   }
 
   setColliderVisible(visible: boolean, force = false): void {
@@ -1874,7 +1697,7 @@ gl_Position.xy += normalize(hullN.xy + vec2(1e-6)) * uHullPx * sqrt(max(gl_Posit
       this.gibParts = null; // just (mesh, indices) - nothing GPU-owned here
       this.mats.dispose();
     }
-    this.disposeGunHullGeos();
+    this.outline.dispose();
     // Every clone carries its own skeletons (SkeletonUtils.clone re-bones
     // per instance - independent animation is the point), and each skeleton
     // allocates a bone DataTexture on first render. Nothing in the engine
@@ -1891,16 +1714,11 @@ gl_Position.xy += normalize(hullN.xy + vec2(1e-6)) * uHullPx * sqrt(max(gl_Posit
       // per corpse reap (the rebuildGunHulls/buildHulls long-soak drip).
       // Shared template geometry is never in ownedBodyGeos, so cross-instance
       // welds correctly survive.
-      const weld = PlayerModel.hullWeldCache.get(g.uuid);
-      if (weld) { weld.dispose(); PlayerModel.hullWeldCache.delete(g.uuid); }
+      disposeHullWeld(g.uuid);
       g.dispose();
     }
     this.ownedBodyGeos = [];
     this.collider.dispose();
     this.gunCtl.dispose();
-    // IFF outline shell material - fresh per model (its onBeforeCompile
-    // carries per-instance uniforms), orphaned every corpse reap before.
-    this.hullMat?.dispose();
-    this.hullMat = null;
   }
 }

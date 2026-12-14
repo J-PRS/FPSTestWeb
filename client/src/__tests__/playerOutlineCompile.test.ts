@@ -31,7 +31,6 @@ describe('player outline compile coverage', (): void => {
     const pm = new PlayerModel(new THREE.Scene(), 'scout') as unknown as {
       model: THREE.Group | null;
       skinnedMeshes: THREE.SkinnedMesh[];
-      hulls: THREE.Object3D[];
       setOutline(hex: number | null): void;
     };
     pm.model = root;
@@ -39,7 +38,7 @@ describe('player outline compile coverage', (): void => {
 
     pm.setOutline(16_711_680);
 
-    expect(pm.hulls.length).toBe(1);
+    expect(root.children.filter((o): boolean => o !== mesh && (o as THREE.SkinnedMesh).isSkinnedMesh).length).toBe(1);
     expect(compiled).toEqual([root]);
   });
 
@@ -50,7 +49,6 @@ describe('player outline compile coverage', (): void => {
     const pm = new PlayerModel(new THREE.Scene(), 'scout') as unknown as {
       model: THREE.Group | null;
       skinnedMeshes: THREE.SkinnedMesh[];
-      hulls: THREE.Object3D[];
       setOutline(hex: number | null, opts?: { compileLate?: boolean }): void;
     };
     pm.model = root;
@@ -58,7 +56,7 @@ describe('player outline compile coverage', (): void => {
 
     pm.setOutline(16_711_680, { compileLate: false });
 
-    expect(pm.hulls.length).toBe(1);
+    expect(root.children.filter((o): boolean => o !== mesh && (o as THREE.SkinnedMesh).isSkinnedMesh).length).toBe(1);
     expect(compiled).toEqual([]);
   });
 });
