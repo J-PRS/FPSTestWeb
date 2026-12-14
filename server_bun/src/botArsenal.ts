@@ -27,6 +27,7 @@ import { simNow } from './simClock.ts';
 import { weaponStats } from './weaponStats.ts';
 import { BotSelfBlast } from './botSelfBlast.ts';
 import { trackAim, deltaRide } from './botTrackAim.ts';
+import { dhypot2, dhypot3 } from '../../shared/dmath.ts';
 
 // Ordnance aim: expected-damage argmax (true) vs the grounded/airborne
 // heuristic (false). The heuristic stays as the cheap fallback - the EV
@@ -56,7 +57,7 @@ export function ordnanceAimY(aim: BotVec, gY: number, dist: number, wt: number):
   // A feet shot at a grounded target is direct-or-splash, not splash-only:
   // the shell still crosses the lower capsule when the target is nearly
   // level with the ground point (the direct share fades over ~3m of lift).
-  const eGround = aoeDamageAt(Math.hypot(gap, reachR * 0.3), wt)
+  const eGround = aoeDamageAt(dhypot2(gap, reachR * 0.3), wt)
     + eDirect * Math.max(0, 1 - gap / 3);
   return eGround > eDirect ? gY + 0.5 + drop : aim.y;
 }
@@ -73,7 +74,7 @@ export type BotBody = { id: string; position: Vec3; velocity: Vec3; armorClass: 
  *  shots launch along this: the model always faces where it shoots
  *  (Quake's rule - the crosshair IS the view, not a hidden aim var). */
 function normalize3(x: number, y: number, z: number): Vec3 {
-  const l = Math.hypot(x, y, z) || 1;
+  const l = dhypot3(x, y, z) || 1;
   return { x: x / l, y: y / l, z: z / l };
 }
 
@@ -368,7 +369,7 @@ s[kind] += 1; this.propels.set(id, s);
   private stampShot(p: BotBody, aim: Vec3, wt: number, dist: number): void {
     const recoil = getWeaponStats(wt).recoilImpulse ?? 0;
     if (recoil > 0 && aim) {
-      const dl = Math.hypot(aim.x - p.position.x, aim.y - (p.position.y + 1.4), aim.z - p.position.z) || 1;
+      const dl = dhypot3(aim.x - p.position.x, aim.y - (p.position.y + 1.4), aim.z - p.position.z) || 1;
       this.room.moveSim.applyImpulse(p.id, { x: -(aim.x - p.position.x) / dl * recoil, y: -(aim.y - (p.position.y + 1.4)) / dl * recoil, z: -(aim.z - p.position.z) / dl * recoil }, 3);
     }
     weaponStats.recordShot(this.room.mode, `w${wt}`, dist);
@@ -437,9 +438,9 @@ s[kind] += 1; this.propels.set(id, s);
     const { targetId } = tr;
     const muzzle0 = { x: p.position.x, y: p.position.y + 1.4, z: p.position.z };
     const cdx = aim.x - muzzle0.x, cdy = aim.y - muzzle0.y, cdz = aim.z - muzzle0.z;
-    const cdist = Math.hypot(cdx, cdy, cdz) || 1;
+    const cdist = dhypot3(cdx, cdy, cdz) || 1;
     const lo0 = this.loadouts.get(p.id) ?? BOT_LOADOUTS[0]!;
-    const wt0 = this.pickWeapon(lo0, Math.hypot(cdx, cdz), cdist, p.id);
+    const wt0 = this.pickWeapon(lo0, dhypot2(cdx, cdz), cdist, p.id);
     if (!this.shotGates(p, tr, wt0, aim)) {return;}
     // Launcher recoil: the kick is real movement, bots feel it too.
     const recoil0 = getWeaponStats(wt0).recoilImpulse ?? 0;
@@ -449,7 +450,7 @@ s[kind] += 1; this.propels.set(id, s);
     if (wt0 === WeaponType.Melee) {
       const stats = getWeaponStats(WeaponType.Melee);
       const bug = this.room.creatureSim.crawlerAt(Number(targetId.slice(2)));
-      if (bug && stats && Math.hypot(bug.x - muzzle0.x, bug.y - muzzle0.y, bug.z - muzzle0.z) <= stats.aoeRadius + 1.4) {
+      if (bug && stats && dhypot3(bug.x - muzzle0.x, bug.y - muzzle0.y, bug.z - muzzle0.z) <= stats.aoeRadius + 1.4) {
         const {killed} = this.room.creatureSim.handleHit(p.id, bug.id, isSuper(p.id) ? 300 : stats.aoeDamage);
         weaponStats.record(this.room.mode, `w${wt0}:prey`, stats.aoeDamage, killed, true);
       }
@@ -482,7 +483,7 @@ s[kind] += 1; this.propels.set(id, s);
     const bodyArmF = stF?.bodyArmTime ?? stF?.armTime ?? 0;
     if (bodyArmF <= 0 || stF.speed <= 0 || c.dist >= stF.speed * bodyArmF * 0.35 || c.dist <= 8) {return false;}
     const { target, aim } = c;
-    const tv = target.velocity, ts = Math.hypot(tv.x, tv.z);
+    const tv = target.velocity, ts = dhypot2(tv.x, tv.z);
     const lx = ts > 2 ? (tv.x / ts) * 10 : 0, lz = ts > 2 ? (tv.z / ts) * 10 : 0;
     this.serveGround(c, aim.x + lx, aim.z + lz, aim.y - 1.5);
     return true;
@@ -501,7 +502,7 @@ s[kind] += 1; this.propels.set(id, s);
     const lat = Math.abs(tv.x * -uz + tv.z * ux); // lateral speed across the aim axis
     const grounded = (this.room.field ? target.position.y - hmHeight(this.room.field, target.position.x, target.position.z) : 0) < 4;
     if (lat <= 8 || !grounded) {return false;}
-    const ts = Math.hypot(tv.x, tv.z) || 1;
+    const ts = dhypot2(tv.x, tv.z) || 1;
     this.serveGround(c, aim.x + (tv.x / ts) * 4, aim.z + (tv.z / ts) * 4, aim.y - 1.4);
     return true;
   }
@@ -540,7 +541,7 @@ s[kind] += 1; this.propels.set(id, s);
     const qy = target.position.y + 1.2 + tv.y * f - muzzle.y - p.velocity.y * inh * f + 0.5 * GRAVITY * f * f;
     const qz = target.position.z + tv.z * f - muzzle.z - p.velocity.z * inh * f;
     const sf = stF.speed * f;
-    const ul = Math.hypot(qx, qy, qz) / sf;
+    const ul = dhypot3(qx, qy, qz) / sf;
     if (ul < 0.85) {
       // Too close for the fuse solve? Pop the carrier on the GROUND
       // ~10m short of the led point - terrain contact detonates it
@@ -573,7 +574,7 @@ s[kind] += 1; this.propels.set(id, s);
     tr.track = stats.speed === 0 || (stats.speed > 0 && (WEAPON_FIRE_INTERVAL_S[wt as WeaponType] ?? 1) <= 0.3);
     if (!tr.track) {return;}
     const live = this.targetPos(tr.targetId);
-    const miss = live ? Math.hypot(aim.x - live.x, aim.y - live.y - 1.2, aim.z - live.z) : 1;
+    const miss = live ? dhypot3(aim.x - live.x, aim.y - live.y - 1.2, aim.z - live.z) : 1;
     tr.sig = Math.max(0.3, Math.min(1.5, miss * 0.5));
     tr.err.x = aim.x - (live?.x ?? aim.x);
     tr.err.y = aim.y - (live ? live.y + 1.2 : aim.y);
@@ -588,14 +589,14 @@ s[kind] += 1; this.propels.set(id, s);
   firePoint(p: BotBody, point: Vec3): void {
     const muzzle = { x: p.position.x, y: p.position.y + 1.4, z: p.position.z };
     const dx = point.x - muzzle.x, dy = point.y - muzzle.y, dz = point.z - muzzle.z;
-    const dist = Math.hypot(dx, dy, dz) || 1;
+    const dist = dhypot3(dx, dy, dz) || 1;
     const lo = this.loadouts.get(p.id) ?? BOT_LOADOUTS[0]!;
-    const wt = this.pickWeapon(lo, Math.hypot(dx, dz), dist, p.id);
+    const wt = this.pickWeapon(lo, dhypot2(dx, dz), dist, p.id);
     if (!this.rateOk(p.id, wt)) {return;}
     weaponStats.recordShot(this.room.mode, `w${wt}`, dist);
     this.room.events.emit({ type: 'botShot', id: p.id, weapon: wt });
     const dir = { x: dx / dist + j(), y: dy / dist + j(), z: dz / dist + j() };
-    const l = Math.hypot(dir.x, dir.y, dir.z) || 1;
+    const l = dhypot3(dir.x, dir.y, dir.z) || 1;
     dir.x /= l; dir.y /= l; dir.z /= l;
     faceLaunch(p, dir); // one-off shot - the throwing flick makes the look honest
     const me2 = this.room.players.getPlayer(p.id);
@@ -738,11 +739,11 @@ s[kind] += 1; this.propels.set(id, s);
    *  toss off target (see RoomProjectiles.spawn). */
   private lobDir(p: BotBody, aim: Vec3 & { vel?: BotVec }, stats: NonNullable<ReturnType<typeof getWeaponStats>>): Vec3 {
     let dx = aim.x - p.position.x, dz = aim.z - p.position.z;
-    let d = Math.hypot(dx, dz) || 1;
+    let d = dhypot2(dx, dz) || 1;
     if (aim.vel) {
       const flight = d / stats.speed;
       dx += aim.vel.x * flight; dz += aim.vel.z * flight;
-      d = Math.hypot(dx, dz) || 1;
+      d = dhypot2(dx, dz) || 1;
     }
     let pitch = 0.15;
     if (!stats.rayDelay) {
@@ -751,11 +752,11 @@ s[kind] += 1; this.propels.set(id, s);
       pitch = Math.asin(sin2t) / 2;
     }
     const dir = { x: dx / d, y: Math.tan(pitch), z: dz / d };
-    const len = Math.hypot(dir.x, dir.y, dir.z);
+    const len = dhypot3(dir.x, dir.y, dir.z);
     const vx = (dir.x / len) * stats.speed - p.velocity.x * 0.5;
     const vy = (dir.y / len) * stats.speed - p.velocity.y * 0.5;
     const vz = (dir.z / len) * stats.speed - p.velocity.z * 0.5;
-    const vl = Math.hypot(vx, vy, vz) || 1;
+    const vl = dhypot3(vx, vy, vz) || 1;
     return { x: vx / vl, y: vy / vl, z: vz / vl };
   }
 
@@ -802,7 +803,7 @@ s[kind] += 1; this.propels.set(id, s);
     const beltPull = getWeaponStats((this.loadouts.get(id) ?? BOT_LOADOUTS[0]!).belt)?.forceMode === 'pull';
     if (this.woundedPropelStop(id, p, sh, hp, carrying, beltPull)) {return;}
     const dx = goal.pos.x - p.position.x, dz = goal.pos.z - p.position.z;
-    const dist = Math.hypot(dx, dz);
+    const dist = dhypot2(dx, dz);
     const maxHp = this.room.players.getAllPlayers().get(id)?.maxHealth ?? 200;
     const c: PropelCtx = { id, p, out, goal, sh, now, surge, carrying, hp, maxHp, dist, dx, dz, lo: this.loadouts.get(id) ?? BOT_LOADOUTS[0]! };
     if (this.propelCadenceGates(c)) {return;}
@@ -902,7 +903,7 @@ s[kind] += 1; this.propels.set(id, s);
     const waveChain = !strike && c.goal.wave === true;
     const chainCap = strike ? 48 : 30;
     return (strike && c.dist < 80 || waveChain) &&
-      Math.hypot(c.sh.vel.x, c.sh.vel.z) < chainCap &&
+      dhypot2(c.sh.vel.x, c.sh.vel.z) < chainCap &&
       (this.propelT.get(c.id) ?? 0) < c.now + 1400;
   }
 
@@ -920,7 +921,7 @@ s[kind] += 1; this.propels.set(id, s);
     if (c.out.fire && !c.surge && c.dist < 60) {return true;}
     let movingCap = 12;
     if (c.surge) {movingCap = strike ? 50 : 55;}
-    if (Math.hypot(c.sh.vel.x, c.sh.vel.z) > movingCap) {return true;}
+    if (dhypot2(c.sh.vel.x, c.sh.vel.z) > movingCap) {return true;}
     if (!this.room.field) {return false;}
     const nx0 = c.dx / c.dist, nz0 = c.dz / c.dist;
     const drop40 = c.p.position.y - hmHeight(this.room.field, c.p.position.x + nx0 * 40, c.p.position.z + nz0 * 40);
@@ -957,7 +958,7 @@ s[kind] += 1; this.propels.set(id, s);
     const carrier = thief ? this.room.players.getAllPlayers().get(thief) : undefined;
     if (!carrier) {return carrying;}
     const gx = carrier.position.x - p.position.x, gz = carrier.position.z - p.position.z;
-    const gap = Math.hypot(gx, gz);
+    const gap = dhypot2(gx, gz);
     const sep = gap > 60;
     const pulling = gap > 1 &&
       ((carrier.velocity.x - sh.vel.x) * (gx / gap) + (carrier.velocity.z - sh.vel.z) * (gz / gap)) > 4;
@@ -996,7 +997,7 @@ s[kind] += 1; this.propels.set(id, s);
     const { p, sh, dist } = c;
     if (!this.room.field || dist < 60) {return;}
     if (floor < p.position.y - 18) {return;}         // too high already - blast can't reach the dirt
-    if (Math.hypot(sh.vel.x, sh.vel.z) < 8) {return;} // needs real run speed to mean anything
+    if (dhypot2(sh.vel.x, sh.vel.z) < 8) {return;} // needs real run speed to mean anything
     if (sh.vel.y < -2) {return;}                      // falling - the moment passed
     const wt = this.propelWeapon(c.lo);
     this.room.projectiles.spawn(c.id, wt,
@@ -1048,7 +1049,7 @@ s[kind] += 1; this.propels.set(id, s);
     const hx = p.position.x - nx * back - muzzle.x;
     const hy = p.position.y - drop - muzzle.y;
     const hz = p.position.z - nz * back - muzzle.z;
-    const len = Math.hypot(hx, hy, hz) || 1;
+    const len = dhypot3(hx, hy, hz) || 1;
     this.room.projectiles.spawn(id, wt, muzzle, { x: hx / len, y: hy / len, z: hz / len }, p.velocity);
     this.propelMark(id, 'heel', c.now);
   }
