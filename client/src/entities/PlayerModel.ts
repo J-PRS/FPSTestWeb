@@ -71,6 +71,16 @@ function classAnims(loader: ReturnType<typeof mkGltfLoader>): Promise<THREE.Anim
  *  intermediate states are invisible and the chain can yield between
  *  stages - cost spreads across frames instead of spiking one. */
 const yieldFrame = (): Promise<void> => new Promise((r): void => { setTimeout(r, 0); });
+const retryDelay = (ms: number): Promise<void> => new Promise((r): void => { setTimeout(r, ms); });
+
+type RigLoadCtx = {
+  loader: ReturnType<typeof mkGltfLoader>;
+  url: string;
+  atlasP: Promise<unknown>;
+  tmplP: Promise<unknown>;
+  mann: boolean;
+  knight: boolean;
+};
 
 const _atlasGeoCache = new Map<string, THREE.BufferGeometry>();
 const _atlasPrefetch = new Map<string, Promise<THREE.BufferGeometry | null>>();
@@ -378,12 +388,118 @@ export class PlayerModel {
     // past the load promise, and releasing at resolution let the veil
     // drop while roster rigs were still mid-pipeline - their first
     // visible frames then compiled live in the player's opening seconds.
-    if (gate) {this._veilHeld = true; pendingHeavy.n += 1;}
+    if (gate && !this._veilHeld) {this._veilHeld = true; pendingHeavy.n += 1;}
     // A rejecting load never reaches finishLoad and the sphere-gizmo
     // fallback never disposes either - release here or pendingHeavy
     // leaks and the veil hangs to its 20s wedged-loader cap.
     try { await this.loadInner(); }
     catch (error) { this.releaseVeil(); throw error; }
+  }
+
+  private async tryTemplateFastPath(ctx: RigLoadCtx): Promise<boolean> {
+    const { loader, url, atlasP, tmplP, mann, knight } = ctx;
+    // Template-with-animations fast path: the bake carries the processed
+    // body AND the surgered clips, so the class-rig GLB parse leaves the
+    // boot critical path entirely. It still loads in the background for
+    // the gunmetal bake+rearm, which is designed to land a beat late.
+    // A throw anywhere falls through to the class chain and its retries.
+    try {
+      const noTemplate = typeof globalThis.location?.search === 'string' && globalThis.location.search.includes('notemplate');
+      if (noTemplate || !await tmplP) {return false;}
+      const tmplFast = processedTemplates.get(this.variant);
+      if (!tmplFast?.animations?.length) {return false;}
+      if (this._disposed) {return true;}
+      const scene = SkeletonUtils.clone(tmplFast.scene) as THREE.Group;
+      performance.mark(`load:rigCloneDone:${this.variant}`);
+      await atlasP;
+      await this.onTemplateClone({ scene, animations: tmplFast.animations }, mann, knight, tmplFast);
+      performance.mark(`load:modelSetupDone:${this.variant}`);
+      const gunmetalBg = ATLAS_BLACK ? undefined : RIG_MANIFEST[this.variant]?.gunmetal;
+      if (gunmetalBg) {
+        void loadGltfCached(loader, url).then((gltf): void => {
+          ensureGunmetalBake(url, gltf);
+          this.rearmAfterBake(url);
+        }).catch((): void => {});
+      }
+      return true;
+    } catch { return false; }
+  }
+
+  private async buildLoadedModel(gltf: Awaited<ReturnType<typeof loadGltfCached>>, ctx: RigLoadCtx): Promise<void> {
+    const { loader, url, atlasP, tmplP, mann, knight } = ctx;
+    performance.mark(`load:rigParseDone:${this.variant}`);
+    if (this._disposed) {return;}
+    // Worn-gunmetal rigs: matte recipe is cheap - flatten the template's
+    // metalness synchronously so the clone inherits it. The AO+wear+grime
+    // BAKE is expensive (~1s), so it runs on the next macrotask and lands
+    // a beat later via mats.rearm.
+    const gunmetal = ATLAS_BLACK ? undefined : RIG_MANIFEST[this.variant]?.gunmetal;
+    if (gunmetal) {ensureGunmetalBake(url, gltf);}
+    // Pool first - a warmed clone is free; a live SkeletonUtils.clone on
+    // this frame was the w:player join spike. Processed-template clones
+    // skip the whole geometry pipeline.
+    await tmplP;
+    const tmpl = processedTemplates.get(this.variant);
+    const noTemplate = typeof globalThis.location?.search === 'string' && globalThis.location.search.includes('notemplate');
+    const scene = (tmpl && !noTemplate)
+      ? (SkeletonUtils.clone(tmpl.scene) as THREE.Group)
+      : takeRig(this.variant, gltf.scene) ?? (SkeletonUtils.clone(gltf.scene) as THREE.Group);
+    performance.mark(`load:rigCloneDone:${this.variant}`);
+    await atlasP; // bake file -> _atlasGeoCache or null (live-bake fallback)
+    const clips = gltf.animations.length > 0 ? gltf.animations : await classAnims(loader);
+    // Pack clips carry scout's root-motion track (scout.position) - each
+    // rig's root is named after its own variant, so rebind on the clone.
+    // Clone+rename+surgery are variant-deterministic, so one surgered set
+    // is cached per variant and every instance shares it.
+    const renameRoot = gltf.animations.length === 0 && this.variant !== 'scout';
+    const animations = variantClips(this.variant, clips, renameRoot);
+    if (tmpl && !noTemplate) {await this.onTemplateClone({ scene, animations }, mann, knight, tmpl);}
+    else {await this.onModelLoaded({ scene, animations }, mann, knight);}
+    performance.mark(`load:modelSetupDone:${this.variant}`);
+    if (gunmetal) {this.rearmAfterBake(url);}
+  }
+
+  private adoptFallbackRig(): void {
+    logger.warn('Rig missing from bundle, using fallback body', { variant: this.variant });
+    (this as { variant: PlayerModelVariant }).variant = this.variant === 'polyart' ? 'knight' : 'mannequin';
+    this.pose = new PoseControl(this.variant);
+    const fbShoot = CLASS_BODY_SPEC[this.variant]?.anims?.['shoot'];
+    this.pose.wantSpineLock = this.variant !== 'mannequin' && (!fbShoot || fbShoot.startsWith('UAL_'));
+  }
+
+  /** True means retry; false means the outer load is finished (disposed or
+   *  handed to the fallback rig). Fetch failure is the only path that can
+   *  convict a missing class rig - build failure may be transient state. */
+  private async handleLoadFailure(error: unknown, attempts: number, url: string): Promise<boolean> {
+    if (this._disposed) {return false;}
+    if (attempts <= 4) {
+      logger.warn(`Model load failed, retry ${attempts}/4`, error);
+      await retryDelay(600 * attempts);
+      return true;
+    }
+    // A rig absent from the deploy bundle (clean builds strip the class_*
+    // GLBs) permanently 404s - retrying can't help, so swap the variant
+    // once for a body the bundle always ships.
+    if (url.includes('/class_')) {
+      this.adoptFallbackRig();
+      await this.load();
+      return false;
+    }
+    if (attempts === 5) {logger.warn('Model load slow-retry watchdog engaged', { variant: this.variant });}
+    await retryDelay(10_000);
+    return true;
+  }
+
+  private async handleBuildFailure(error: unknown, attempts: number): Promise<boolean> {
+    if (this._disposed) {return false;}
+    if (attempts <= 4) {
+      logger.warn(`Model build failed, retry ${attempts}/4`, error);
+      await retryDelay(600 * attempts);
+      return true;
+    }
+    if (attempts === 5) {logger.warn('Model build slow-retry watchdog engaged', { variant: this.variant });}
+    await retryDelay(10_000);
+    return true;
   }
 
   private async loadInner(): Promise<void> {
@@ -402,146 +518,34 @@ export class PlayerModel {
       ? Promise.resolve(false)
       : prefetchTemplate(this.variant);
 
-    return new Promise((resolve, reject): void => {
-      let attempts = 0;
-      let fellBack = false;
-      const attempt = (): void => {
+    const ctx: RigLoadCtx = { loader, url, atlasP, tmplP, mann, knight };
+    let attempts = 0;
+    for (;;) {
       // One parse per rig URL for the whole session - SkeletonUtils.clone
       // hands each remote its own skeleton bound to shared geometry and
       // textures. A roomful of same-class bots used to pay a full GLB
       // decode + GPU upload apiece.
       performance.mark('load:rigParseStart');
-      void (async (): Promise<boolean> => {
-        // Template-with-animations fast path: the bake carries the
-        // processed body AND the surgered clips, so the class-rig GLB
-        // parse leaves the boot critical path entirely. It still loads in
-        // the background for the gunmetal bake+rearm, which is designed
-        // to land a beat late - the model shows immediately either way.
-        // A throw anywhere in here falls through to the class chain,
-        // whose retry logic then applies as before.
-        try {
-          const noTemplate = typeof globalThis.location?.search === 'string' && globalThis.location.search.includes('notemplate');
-          if (noTemplate || !await tmplP) {return false;}
-          const tmplFast = processedTemplates.get(this.variant);
-          if (!tmplFast?.animations?.length) {return false;}
-          if (this._disposed) { resolve(); return true; }
-          const scene = SkeletonUtils.clone(tmplFast.scene) as THREE.Group;
-          performance.mark(`load:rigCloneDone:${this.variant}`);
-          await atlasP;
-          await this.onTemplateClone({ scene, animations: tmplFast.animations }, mann, knight, tmplFast);
-          performance.mark(`load:modelSetupDone:${this.variant}`);
-          resolve();
-          const gunmetalBg = ATLAS_BLACK ? undefined : RIG_MANIFEST[this.variant]?.gunmetal;
-          if (gunmetalBg) {
-            void loadGltfCached(loader, url).then((gltf): void => {
-              ensureGunmetalBake(url, gltf);
-              this.rearmAfterBake(url);
-            }).catch((): void => {});
-          }
-          return true;
-        } catch { return false; }
-      })().then((handled): void => {
-        if (handled) {return;}
-      loadGltfCached(loader, url).then(
-        async (gltf): Promise<void> => {
-          performance.mark(`load:rigParseDone:${this.variant}`);
-          if (this._disposed) { resolve(); return; }
-          // Worn-gunmetal rigs: matte recipe is cheap - flatten the
-          // template's metalness synchronously so the clone inherits it.
-          // The AO+wear+grime BAKE is expensive (~1s), so it runs on the
-          // next macrotask: the model shows immediately, the grunge lands
-          // a beat later via mats.rearm (clones share baked geometry, and
-          // rearm copies the shader hook + tex refs onto material clones).
-          const gunmetal = ATLAS_BLACK ? undefined : RIG_MANIFEST[this.variant]?.gunmetal;
-          if (gunmetal) {ensureGunmetalBake(url, gltf);}
-          // Pool first - a warmed clone is free; a live SkeletonUtils.clone
-          // on this frame was the w:player join spike. When a processed
-          // template exists the pool's raw clones are useless anyway -
-          // clone the template and skip the whole geometry pipeline.
-          await tmplP;
-          const tmpl = processedTemplates.get(this.variant);
-          const noTemplate = typeof globalThis.location?.search === 'string' && globalThis.location.search.includes('notemplate');
-          const scene = (tmpl && !noTemplate)
-            ? (SkeletonUtils.clone(tmpl.scene) as THREE.Group)
-            : takeRig(this.variant, gltf.scene) ?? (SkeletonUtils.clone(gltf.scene) as THREE.Group);
-          performance.mark(`load:rigCloneDone:${this.variant}`);
-          await atlasP; // bake file → _atlasGeoCache or null (live-bake fallback)
-          const clips = gltf.animations.length > 0 ? gltf.animations : await classAnims(loader);
-          // Pack clips carry scout's root-motion track (scout.position) -
-          // each rig's root is named after its own variant, so rebind on
-          // the per-model CLONE (mutating the shared clip would poison
-          // every other variant's rename). Clone+rename+surgery are all
-          // variant-deterministic, so one surgered set is cached per
-          // variant and every instance shares it - registerClip skips
-          // mutation on the flagged clips (was O(clips x tracks x frames)
-          // per spawn, now once per variant per session).
-          const renameRoot = gltf.animations.length === 0 && this.variant !== 'scout';
-          const animations = variantClips(this.variant, clips, renameRoot);
-          if (tmpl && !noTemplate) {await this.onTemplateClone({ scene, animations }, mann, knight, tmpl);}
-          else {await this.onModelLoaded({ scene, animations }, mann, knight);}
-          performance.mark(`load:modelSetupDone:${this.variant}`);
-          resolve();
-          if (gunmetal) {this.rearmAfterBake(url);}
-        return; },
-        (error): void => {
-          // A dev-server restart (or any transient fetch failure) must not
-          // kill the model for the whole session - an invisible player is
-          // worse than a late one. Retry with backoff before giving up.
-          if (this._disposed) { resolve(); return; }
-          attempts += 1;
-          if (attempts <= 4) {
-            logger.warn(`Model load failed, retry ${attempts}/4`, error);
-            setTimeout(attempt, 600 * attempts);
-            return;
-          }
-          // Never terminal: past the fast budget, keep retrying on a slow
-          // timer - a transient asset outage (dev-server restart, tab-wake
-          // reseat) must not kill the mesh for the whole session. An
-          // invisible player is the worst outcome in the game; a late one
-          // is fine. Logged once, then quiet - the watchdog speaks if it
-          // eventually succeeds, not every failure.
-          // A rig absent from the deploy bundle (clean builds strip the
-          // class_* GLBs) permanently 404s - retrying can't help, so swap
-          // the variant once for a body the bundle always ships. This must
-          // run BEFORE the slow watchdog or a missing rig retries forever.
-          if (!fellBack && url.includes('/class_')) {
-            fellBack = true;
-            logger.warn('Rig missing from bundle, using fallback body', { variant: this.variant });
-            (this as { variant: PlayerModelVariant }).variant = this.variant === 'polyart' ? 'knight' : 'mannequin';
-            this.pose = new PoseControl(this.variant);
-            const fbShoot = CLASS_BODY_SPEC[this.variant]?.anims?.['shoot'];
-            this.pose.wantSpineLock = this.variant !== 'mannequin' && (!fbShoot || fbShoot.startsWith('UAL_'));
-            // oxlint-disable-next-line promise/no-nesting -- executor forwards the fallback rig's load outcome
-            this.load().then(resolve, reject).catch((): void => undefined);
-            return;
-          }
-          if (attempts === 5) {logger.warn('Model load slow-retry watchdog engaged', { variant: this.variant });}
-          setTimeout(attempt, 10_000);
-          return;
-        }
-      ).catch((error): void => {
-        // Never silent: a throw while BUILDING a body (before any clip is
-        // registered and before it joins the scene) used to be swallowed
-        // whole - the model simply never appeared and nothing was logged.
-        // And never final: the fetch retry above can't catch a build-path
-        // throw (atlas bake, clone, onModelLoaded), so without its own
-        // retry the player stays invisible for the rest of the session -
-        // the observed post-tab-wake reseat class. Shares the fetch
-        // budget: 4 retries total, whatever failed.
-        if (this._disposed) { resolve(); return; }
+      if (await this.tryTemplateFastPath(ctx)) {return;}
+
+      let gltf: Awaited<ReturnType<typeof loadGltfCached>>;
+      try {
+        gltf = await loadGltfCached(loader, url);
+      } catch (error) {
         attempts += 1;
-        if (attempts <= 4) {
-          logger.warn(`Model build failed, retry ${attempts}/4`, error);
-          setTimeout(attempt, 600 * attempts);
-          return;
-        }
-        if (attempts === 5) {logger.warn('Model build slow-retry watchdog engaged', { variant: this.variant });}
-        setTimeout(attempt, 10_000);
-      });
-      });
-      };
-      attempt();
-    });
+        if (await this.handleLoadFailure(error, attempts, url)) {continue;}
+        return;
+      }
+
+      try {
+        await this.buildLoadedModel(gltf, ctx);
+        return;
+      } catch (error) {
+        attempts += 1;
+        if (await this.handleBuildFailure(error, attempts)) {continue;}
+        return;
+      }
+    }
   }
 
   /** First fully processed instance becomes the pristine template every
@@ -610,42 +614,32 @@ export class PlayerModel {
     // ARE the UAL clips natively - registerClip aliases them under the
     // UAL_ names the state map prefers so ANIM_NAMES resolves without a
     // retarget pass.
-    await yieldFrame();
-    this.anim.attach(this.model);
-    performance.mark(`load:setup:attach:${this.variant}`);
-    for (const clip of gltf.animations) {this.anim.registerClip(clip, mann, knight, this.rootMotionNodes());}
-    performance.mark(`load:setup:clips:${this.variant}`);
-    await yieldFrame();
-    if (CLASS_BODY_SPEC[this.variant]) {this.anim.alignHipYaw();}
-    // Any variant whose clips carry Pistol_Aim_* gets the masked layer -
-    // mk() no-ops when the rig ships none (polyart, vexa). Mannequin gets
-    // the torso mask too: its locomotion clips yield spine/head quats at
-    // bake (same mask), so the aim pose owns the torso outright - no
-    // residual stride roll swinging the muzzle.
-    this.pose.buildAimLayer(this.anim.mixer!, this.anim.animations, mann || Boolean(RIG_MANIFEST[this.variant]?.aimMask));
-
-    logger.debug('Loaded animations:', Array.from(this.anim.animations.keys()));
-
-    this.snapshotRestPose();
-
-    this.anim.markLoaded();
-
-    // Retargeted UAL clips arrive async - a native clip plays until
-    // they land, then the current state re-resolves onto the better
-    // clip. Cached globally so only the first model pays the bake.
-    // The mannequin binds UAL clips natively and the knight ships
-    // its own set - neither pays a retarget pass.
-    // Robot bakes the full UAL set; the mannequin bakes the KevDev
-    // directional locomotion only (its UAL clips ship natively - the
-    // variants filter in playerUal skips the artifact-prone UAL2 pass).
-    // Knight/scifisoldier/polyart are native-only (their own rigs carry
-    // their own clip sets). Cybersoldier ships zero clips - it bakes the
-    // mannequin's state set AND the kevdev directionals; vexa bakes
-    // kevdev locomotion under her native states.
-    if ((RIG_MANIFEST[this.variant]?.sources.length ?? 0) > 0) {this.anim.retargetUAL();}
+    await this.setupAnimationPipeline(gltf.animations, mann, knight);
     // The time-sliced chain widened the leave-before-ready window - a
     // disposed model must never reach the scene.
     if (!this._disposed) {this.finishLoad();}
+  }
+
+  /** Mixer/clip/aim tail shared by raw and template-adopted bodies.
+   *  Retargeted UAL clips arrive async - a native clip plays until they
+   *  land, then the current state re-resolves onto the better clip. The
+   *  mannequin binds UAL clips natively and knight/scifisoldier/polyart
+   *  ship their own sets; cybersoldier bakes the mannequin state set and
+   *  the kevdev directionals, while vexa bakes kevdev locomotion under
+   *  her native states. */
+  private async setupAnimationPipeline(animations: THREE.AnimationClip[], mann: boolean, knight: boolean): Promise<void> {
+    await yieldFrame();
+    this.anim.attach(this.model!);
+    performance.mark(`load:setup:attach:${this.variant}`);
+    for (const clip of animations) {this.anim.registerClip(clip, mann, knight, this.rootMotionNodes());}
+    performance.mark(`load:setup:clips:${this.variant}`);
+    await yieldFrame();
+    if (CLASS_BODY_SPEC[this.variant]) {this.anim.alignHipYaw();}
+    this.pose.buildAimLayer(this.anim.mixer!, this.anim.animations, mann || Boolean(RIG_MANIFEST[this.variant]?.aimMask));
+    logger.debug('Loaded animations:', Array.from(this.anim.animations.keys()));
+    this.snapshotRestPose();
+    this.anim.markLoaded();
+    if ((RIG_MANIFEST[this.variant]?.sources.length ?? 0) > 0) {this.anim.retargetUAL();}
   }
 
   private captureTemplateMeshes(mann: boolean): void {
@@ -691,14 +685,7 @@ export class PlayerModel {
     this.computeDistalBones();
     const classBody = CLASS_BODY_SPEC[this.variant];
     if (this.handBone || classBody?.gunLocal) {this.attachGun();}
-    await yieldFrame();
-    this.anim.attach(this.model);
-    for (const clip of gltf.animations) {this.anim.registerClip(clip, mann, knight, this.rootMotionNodes());}
-    if (CLASS_BODY_SPEC[this.variant]) {this.anim.alignHipYaw();}
-    this.pose.buildAimLayer(this.anim.mixer!, this.anim.animations, mann || Boolean(RIG_MANIFEST[this.variant]?.aimMask));
-    this.snapshotRestPose();
-    this.anim.markLoaded();
-    if ((RIG_MANIFEST[this.variant]?.sources.length ?? 0) > 0) {this.anim.retargetUAL();}
+    await this.setupAnimationPipeline(gltf.animations, mann, knight);
     if (!this._disposed) {this.finishLoad();}
   }
 
