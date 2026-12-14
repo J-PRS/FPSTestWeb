@@ -336,6 +336,28 @@ const fmtBps = (b: number): string => {
   return `${Math.round(b)}B/s`;
 };
 
+function tickPopulation(deps: GameLoopDeps, dt: number, live: boolean, offline: boolean, bootReleased: boolean): void {
+  // Ambient population is an offline feature - connected rooms own
+  // their balls/creatures on the wire; the director spawning locals
+  // alongside them was the busy double-population on join.
+  // The director's clock is the visible match timer - gating on the
+  // same release that unfreezes the player keeps 'spawned' and 'clock
+  // started' as one event instead of a timer running behind the veil.
+  if (offline && bootReleased) {deps.waveDirector().update(dt);}
+  if (live) {deps.entities.updateNuggets(dt);}
+  // Offline roster is an offline feature - same gate as the waveDirector
+  // above: a roster seeded pre-connect (the armBotRoster race) otherwise
+  // keeps playing its match inside the online room until a team hits the
+  // win condition and 'ALPHA WINS' banners a live multiplayer game
+  if (offline) {deps.teamBots?.()?.update(dt);}
+  // Solo conquest lattice - offline only; connected rooms get nodeUpdate
+  // on the wire and this field stays unset.
+  deps.world.soloConquest?.tick(dt);
+  // Crystal idle motion - rosters arrive a few times a second, the
+  // affordance animates between them.
+  deps.world.nodeLayer?.tick(dt, performance.now());
+}
+
 function tickEntities(deps: GameLoopDeps, perf: ReturnType<typeof createPerfHud>, dt: number, demoPlaying: boolean, bootReleased: boolean, rawDt = dt): void {
   const {entities} = deps;
   entities.updateBalls(dt);
@@ -347,27 +369,11 @@ function tickEntities(deps: GameLoopDeps, perf: ReturnType<typeof createPerfHud>
     entities.updateDeployables(dt);
   }
   perf.mark('species');
-  // Ambient population is an offline feature - connected rooms own
-  // their balls/creatures on the wire; the director spawning locals
-  // alongside them was the busy double-population on join.
-  // The director's clock is the visible match timer - gating on the
-  // same release that unfreezes the player keeps 'spawned' and 'clock
-  // started' as one event instead of a timer running behind the veil.
-  if (!demoPlaying && !deps.lazyNetworkManager().isConnected() && bootReleased) {deps.waveDirector().update(dt);}
-  if (!demoPlaying) {entities.updateNuggets(dt);}
-  // Offline roster is an offline feature - same gate as the waveDirector
-  // above: a roster seeded pre-connect (the armBotRoster race) otherwise
-  // keeps playing its match inside the online room until a team hits the
-  // win condition and 'ALPHA WINS' banners a live multiplayer game
-  if (!demoPlaying && !deps.lazyNetworkManager().isConnected()) {deps.teamBots?.()?.update(dt);}
-  // Solo conquest lattice - offline only; connected rooms get nodeUpdate
-  // on the wire and this field stays unset.
-  deps.world.soloConquest?.tick(dt);
-  // Crystal idle motion - rosters arrive a few times a second, the
-  // affordance animates between them.
-  deps.world.nodeLayer?.tick(dt, performance.now());
+  const live = !demoPlaying;
+  const offline = live && !deps.lazyNetworkManager().isConnected();
+  tickPopulation(deps, dt, live, offline, bootReleased);
   perf.mark('bots');
-  if (!demoPlaying) {deps.combat()?.updateProjectiles(dt, rawDt);}
+  if (live) {deps.combat()?.updateProjectiles(dt, rawDt);}
   // Offline clip render steps this with demo-dt per output frame -
   // a wall-dt tick here would make shells fly at render speed.
   if (!deps.lazyDemoManager()?.offlineRender) {deps.demoLifecycle().updatePlaybackProjectiles(dt);}
