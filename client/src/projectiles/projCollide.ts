@@ -152,9 +152,9 @@ export class ProjCollide {
     // (GL excepted: bodiesLive=0 - it pops bodies while still bouncing
     // off dirt.) Bolts and shield domes still intercept: shooting it
     // down is counterplay, and a dome shouldn't let a dud inside.
-    if (!h.bodiesLive) {return this.checkObstacles(obstacles) || (terrHit && this.applyTerrain(terrain));}
+    if (!h.bodiesLive) {return this.checkObstacles(obstacles) || (terrHit && this.applyTerrain());}
     if (this.checkObstacles(obstacles) || this.checkBalls(balls, ballSweepPos) || this.checkPlayers(remotePlayers, playerClasses, terrain)) {return true;}
-    return terrHit && this.applyTerrain(terrain);
+    return terrHit && this.applyTerrain();
   }
 
   /** Map structures - walls stop shells like terrain does; without
@@ -179,9 +179,9 @@ export class ProjCollide {
     return true;
   }
 
-  private applyTerrain(terrain: Terrain): boolean {
+  private applyTerrain(): boolean {
     const {h} = this;
-    if (h.canBounce && this.bounceOffTerrain(terrain)) {return false;}
+    if (h.canBounce && this.bounceOffTerrain()) {return false;}
     h.worldContact = true;
     if (h.config.sticks) {
       h.stickAt(h.hitPoint);
@@ -223,7 +223,7 @@ export class ProjCollide {
   // Reflect velocity off the heightfield normal at hitPoint. Returns false
   // when the impact was too weak to bounce - caller should treat it as a
   // detonation instead of letting the shell sink or jitter in place.
-  bounceOffTerrain(terrain: Terrain): boolean {
+  bounceOffTerrain(): boolean {
     const {h} = this;
     h.bouncesTaken += 1;
     if (h.config.maxBounces !== undefined && h.bouncesTaken > h.config.maxBounces) {
@@ -268,19 +268,23 @@ export class ProjCollide {
     h.pos.set(simPos.x, simPos.y, simPos.z);
     h.vel.set(simVel.x, simVel.y, simVel.z);
     h.prevPos.copy(h.pos);
-    if (h.config.bounceSfx) {
-      if (graze) {
-        sfx.at(h.pos, h.config.bounceSfx, 0.5, 1.4, h.vel);
-      } else {
-        // Harder hits ping louder; weak grazes stay quiet - sells mass.
-        const gain = Math.min(1, -vn / 40);
-        sfx.at(h.pos, `ricochet${1 + Math.floor(Math.random() * 3)}`, gain, 1, h.vel);
-      }
-    }
+    this.playBounceSound(graze, vn);
     if (h.config.fuseAfterBounce !== undefined) {h.clampFuse(h.config.fuseAfterBounce);}
     _tNormal.set(_shN.x, _shN.y, _shN.z);
     h.onDemoBounce?.(h.pos, h.vel, _tNormal);
     return true;
+  }
+
+  private playBounceSound(graze: boolean, vn: number): void {
+    const {h} = this;
+    if (!h.config.bounceSfx) {return;}
+    if (graze) {
+      sfx.at(h.pos, h.config.bounceSfx, 0.5, 1.4, h.vel);
+      return;
+    }
+    // Harder hits ping louder; weak grazes stay quiet - sells mass.
+    const gain = Math.min(1, -vn / 40);
+    sfx.at(h.pos, `ricochet${1 + Math.floor(Math.random() * 3)}`, gain, 1, h.vel);
   }
 
   private checkBalls(balls?: Targetable[], ballSweepPos?: Map<Targetable, THREE.Vector3>): boolean {

@@ -70,7 +70,7 @@ export class CoolShotsPanel {
         // cold-loaded clip plays with no way to pause/seek/stop.
         this.demoManager.showUI();
         this.demoManager.togglePlayPause();
-      });}
+      }).catch((): void => undefined);}
       loadInput.value = '';
     });
     document.getElementById('cs-demo-load')?.addEventListener('click', (): void => loadInput.click());
@@ -91,7 +91,7 @@ export class CoolShotsPanel {
           setTimeout((): void => this.refreshVaultFoot(), 1500);
         }
         this.refreshVaultFoot();
-      });
+      }).catch((): void => undefined);
     });
     const syncRec = (): void => {
       if (!recBtn) {return;}
@@ -117,7 +117,7 @@ export class CoolShotsPanel {
   private refreshVaultFoot(): void {
     const el = document.getElementById('cs-vault-stats');
     if (!el) {return;}
-    void this.demoManager.vaultStats().then((s): void => {
+    void this.demoManager.vaultStats().then((s): Promise<void> => {
       const mb = s.bytes / (1024 * 1024);
       el.textContent = s.count === 0 ? 'vault: empty'
         : `vault: ${s.count} clip${s.count === 1 ? '' : 's'} · ${mb < 1 ? `${Math.round(s.bytes / 1024)}KB` : `${mb.toFixed(1)}MB`}`;
@@ -125,25 +125,30 @@ export class CoolShotsPanel {
       if (zip) {zip.style.display = s.count === 0 ? 'none' : '';}
       const dirBtn = document.getElementById('cs-save-dir');
       if (dirBtn) {dirBtn.textContent = `save: ${clipsDirName()}`;}
-      void this.renderVaultClips();
-    });
+      return this.renderVaultClips();
+    }).catch((): void => undefined);
   }
 
   private async exportVault(): Promise<void> {
     const btn = document.getElementById('cs-vault-zip');
     if (btn) {btn.textContent = '...';}
-    const files = await this.demoManager.vaultDump();
-    if (files.length === 0) {
-      if (btn) {btn.textContent = 'ZIP';}
-      return;
+    try {
+      const files = await this.demoManager.vaultDump();
+      if (files.length === 0) {return;}
+      const zipped = zipSync(Object.fromEntries(files.map((f): [string, Uint8Array] => [f.name, f.data])), { level: 6 });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(new Blob([zipped.buffer as ArrayBuffer], { type: 'application/zip' }));
+      a.download = `coolshots_${new Date().toISOString().slice(0, 10)}.zip`;
+      a.click();
+      setTimeout((): void => URL.revokeObjectURL(a.href), 10_000);
+    } catch {
+      if (btn) {
+        btn.textContent = 'ERR';
+        setTimeout((): void => { btn.textContent = 'ZIP'; }, 1500);
+      }
+    } finally {
+      if (btn && btn.textContent === '...') {btn.textContent = 'ZIP';}
     }
-    const zipped = zipSync(Object.fromEntries(files.map((f): [string, Uint8Array] => [f.name, f.data])), { level: 6 });
-    const a = document.createElement('a');
-    a.href = URL.createObjectURL(new Blob([zipped.buffer as ArrayBuffer], { type: 'application/zip' }));
-    a.download = `coolshots_${new Date().toISOString().slice(0, 10)}.zip`;
-    a.click();
-    setTimeout((): void => URL.revokeObjectURL(a.href), 10_000);
-    if (btn) {btn.textContent = 'ZIP';}
   }
 
   private timeAgo(ts: number): string {
@@ -402,7 +407,7 @@ export class CoolShotsPanel {
         e.preventDefault();
         this.showMenu(e.clientX, e.clientY, (act): void => {
           act('Download', (): void => { void exportClip(c.name); });
-          act('Delete', (): void => { void deleteClip(c.name).then((): Promise<void> => this.renderVaultClips()); });
+          act('Delete', (): void => { void deleteClip(c.name).then((): Promise<void> => this.renderVaultClips()).catch((): void => undefined); });
         });
       });
       host.append(item);

@@ -33,7 +33,7 @@ function contactFused(h: Projectile): boolean {
 /** Every terrain-contact gate: bounce budget, armed fuse, contact-fused,
  *  stick, embed. Returns true when the shell exploded this frame. */
 function hitTerrain(h: Projectile, terrain: Terrain): boolean {
-    if (h.canBounce && sweepBounceTerrain(h, terrain) && !h.collide.bounceOffTerrain(terrain)) {
+    if (h.canBounce && sweepBounceTerrain(h, terrain) && !h.collide.bounceOffTerrain()) {
       h.popClass = 'bounce';
       h.explode(); // bounce budget/graze exhausted - die like a local shard
       return true;

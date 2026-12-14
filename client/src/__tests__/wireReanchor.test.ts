@@ -289,15 +289,15 @@ describe('synced keyframe replay (wire level)', (): void => {
       projId: 88, position: { x: 12, y: 40, z: 0 }, velocity: { x: 25, y: 15, z: 0 },
       age: 0.5, t: serverNow! - 300,
     }));
-    const replay = 0.3;
-    // Tolerance 2 (+-0.5m / +-50ms age): the elapsed delta measures real
-    // wallclock between stamp and processing, which jitters ms under
-    // full-suite load - precision 1 failed on timing noise, never on the
-    // regression this guards (linear-vs-ballistic replay diverges by
-    // meters, far past any jitter band).
-    expect(replica!.pos.x).toBeCloseTo(12 + 25 * replay, 2);
-    expect(replica!.pos.y).toBeCloseTo(40 + 15 * replay + 0.5 * G * replay * replay, 2);
-    expect(replica!.vel.y).toBeCloseTo(15 + G * replay, 2);
-    expect(replica!.age).toBeCloseTo(0.8, 2);
+    // Measure the replay interval the wire clock actually applied instead
+    // of assuming 300ms wallclock - full-suite load jitters that handoff by
+    // milliseconds. The ballistic assertion remains exact: linear replay
+    // misses the gravity term in both position and velocity.
+    const replay = replica!.age - 0.5;
+    expect(replay).toBeGreaterThan(0.25);
+    expect(replay).toBeLessThan(0.35);
+    expect(replica!.pos.x).toBeCloseTo(12 + 25 * replay, 4);
+    expect(replica!.pos.y).toBeCloseTo(40 + 15 * replay + 0.5 * G * replay * replay, 4);
+    expect(replica!.vel.y).toBeCloseTo(15 + G * replay, 4);
   });
 });
