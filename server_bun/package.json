@@ -1,6 +1,6 @@
 {
   "name": "fps-server-bun",
-  "version": "0.1.455",
+  "version": "0.1.456",
   "type": "module",
   "scripts": {
     "dev": "bun dev-watch.ts",
