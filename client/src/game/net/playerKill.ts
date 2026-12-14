@@ -15,6 +15,7 @@ import { noteKill } from '../../core/stateDebug.js';
 import { ATLAS_BLACK } from '../../entities/PlayerModel.js';
 
 import { noteCorpseFling } from './pickups.js';
+import { volatileVisualsSeated } from './resync.js';
 import type { RemotePlayer } from '../../entities/RemotePlayer.js';
 import type { NetCtx } from './ctx.js';
 import type { WorldState } from '../worldState.js';
@@ -108,8 +109,15 @@ export function gibBurst(deps: GibBodyDeps, remotePlayer: RemotePlayer, team: Te
   const now = performance.now();
   const fullGib = now - lastFullGibAt >= FULL_GIB_GAP_MS;
   if (fullGib) {lastFullGibAt = now;}
+  // Rebase-drain kills are minutes-stale history replaying through the
+  // backlog: debris baked for them litters the re-seated world with
+  // shards from deaths the seat already superseded (and each deathParts
+  // bake is ~7ms the drain stacks into a rejoin hitch). Truth is
+  // unaffected - the ragdoll plays, the body hides, the roster/seat
+  // re-establishes who is dead. Only the persistent debris is suppressed.
+  const seated = volatileVisualsSeated();
   let parts: { geo: THREE.BufferGeometry; pos: THREE.Vector3 }[] | undefined = undefined;
-  if (nearEnough && fullGib) {
+  if (seated && nearEnough && fullGib) {
     try { parts = remotePlayer.model.deathParts() ?? undefined; }
     catch { /* fall through to generic shards */ }
   }
@@ -117,6 +125,7 @@ export function gibBurst(deps: GibBodyDeps, remotePlayer: RemotePlayer, team: Te
   // PlayerDebris ctor throw (degenerate part geo, NaN verts) used to
   // leave the body standing in its last pose.
   remotePlayer.hide();
+  if (!seated) {return;}
   try {
     deps.world.playerDebrisList.push(new PlayerDebris(
       deps.lazyScene(), deps.lazyTerrain(),
