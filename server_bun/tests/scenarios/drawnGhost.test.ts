@@ -393,3 +393,40 @@ describe('scenario: painted connect inside slack', () => {
     expect(room.health.get('shot.payStrict') ?? 0).toBeGreaterThan(0);
   });
 });
+
+describe('scenario: graveyard corpse consumption', () => {
+  it('a paid corpse is spent - repeated aim reports do not re-pay', () => {
+    const { room, vic } = pair();
+    room.wireIds.set('vic', 7);
+    room.widToId.set(7, 'vic');
+    const drawn = { x: vic.x, y: vic.y, z: vic.z + 4 };
+    const hp0 = hp(room, 'vic');
+    // Autocannon: zero splash - a lateral miss dies without a ledger
+    // entry, so the corpse sits in the graveyard for the retro test.
+    room.projectiles.spawn('sh', WeaponType.Autocannon,
+      { x: -30, y: 31.4, z: drawn.z }, { x: 1, y: 0, z: 0 }, { x: 0, y: 0, z: 0 });
+    step(room, 4); // ~0.2s - shell ~20m past the victim lane, still live
+    expect(hp(room, 'vic')).toBe(hp0);
+    // Pop it on the terrain behind the victim (the production shape:
+    // close-range terrain pops beat the report to death). directHitId
+    // unset - the corpse enters the graveyard adjudicable.
+    const {projs} = (room.projectiles as unknown as { projs: Map<number, { id: number; p: { pos: Vec3 } }> });
+    const shell = [...projs.values()][0]!;
+    (room.projectiles as unknown as { detonate(p: unknown, at: Vec3): void }).detonate(shell, Object.assign({}, shell.p.pos));
+    // The aim stream re-reports the same painted victim every position
+    // frame (~20Hz) - the report is not a one-shot event.
+    const report = (seq: number): void => {
+      room.messages.moves.handlePosition('sh', {
+        type: 'position',
+        position: { x: -30, y: 31, z: 0 }, rotation: { yaw: 0, pitch: 0 }, velocity: { x: 0, y: 0, z: 0 },
+        seq, aim: { wid: 7, x: drawn.x, y: drawn.y, z: drawn.z },
+      });
+    };
+    report(1);
+    const hpAfterFirst = hp(room, 'vic');
+    expect(hpAfterFirst).toBeLessThan(hp0);
+    report(2);
+    report(3);
+    expect(hp(room, 'vic')).toBe(hpAfterFirst);
+  });
+});

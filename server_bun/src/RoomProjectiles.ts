@@ -29,7 +29,7 @@ import { getWeaponStats, WeaponType, idSeed, jitteredTtl, roomDirectDamage, dire
 import { waterDomeDrag, type WaterDome } from '../../shared/deployItems.ts';
 import { GRAVITY } from '../../shared/movement.ts';
 import { dhypot3, segSegDistSq } from '../../shared/dmath.ts';
-import type { Vec3, ServerMessage } from './types.ts';
+import type { Vec3, ServerMessage, PlayerState } from './types.ts';
 import type { RoomMods } from '../../shared/protocol.ts';
 import { WORLD_MODEL, spawnPayload, verbPayload, eventPayload } from '../../shared/worldModel.ts';
 import type { PlayerManager } from './PlayerManager.ts';
@@ -543,7 +543,7 @@ export class RoomProjectiles {
    *  window otherwise can't be adjudicated at all - the voided-hit
    *  design gap (no splash fallback exists to upgrade). Corpses freeze
    *  pos/vel/age at death; diedAt makes the ballistic rewind death-aware. */
-  private readonly graveyard: { proj: LiveProj; diedAt: number }[] = [];
+  private readonly graveyard: { proj: LiveProj; diedAt: number; paid?: Set<string> }[] = [];
 
   plant(proj: LiveProj, at: Vec3): void {
     const vl = dhypot3(proj.p.vel.x, proj.p.vel.y, proj.p.vel.z) || 1;
@@ -734,20 +734,36 @@ export class RoomProjectiles {
       if (namedShot !== undefined && proj.pull !== namedShot) {continue;}
       if (ghostLateTry(this, proj, victimId, victim, pt)) {return;}
     }
-    // Corpses: the shell that already popped on terrain inside the
-    // report's transit window - exactly the hits the live loop can't see.
-    const nowW = wallNow();
-    while (this.graveyard.length > 0 && nowW - this.graveyard[0]!.diedAt > 600) {this.graveyard.shift();}
-    for (const c of this.graveyard) {
-      if (c.proj.ownerId !== shooterId) {continue;}
-      if (namedShot !== undefined && c.proj.pull !== namedShot) {continue;}
-      if (ghostLateTry(this, c.proj, victimId, victim, pt)) {return;}
-    }
+    if (this.corpsePay(shooterId, victimId, victim, pt, namedShot)) {return;}
     // No live shell threaded it - the common case at real ping is the
     // shell already popped as splash before the report landed. The blast
     // ledger carries that payment; a direct-bit report upgrades the tier
     // retroactively instead of stranding the partial.
     ghostTopUpTry(this, shooterId, victimId, victim, pt);
+  }
+
+  /** Corpses: the shell that already popped on terrain inside the
+   *  report's transit window - exactly the hits the live loop can't see.
+   *  One payment per victim per shell: the aim report is not a one-shot
+   *  event - it rides every position frame (~20Hz) until the crosshair
+   *  moves off the victim. Without the ledger an adjudicable corpse
+   *  re-paid the same victim every frame for its 600ms TTL (the
+   *  duplicated-instance bug: identical 52.5hp chunks landing exactly
+   *  one tick apart). A per-victim set rather than consuming the corpse
+   *  because pierce shells legitimately thread several. */
+  private corpsePay(shooterId: string, victimId: string, victim: PlayerState, pt: Vec3, namedShot: string | undefined): boolean {
+    const nowW = wallNow();
+    while (this.graveyard.length > 0 && nowW - this.graveyard[0]!.diedAt > 600) {this.graveyard.shift();}
+    for (const c of this.graveyard) {
+      if (c.proj.ownerId !== shooterId) {continue;}
+      if (namedShot !== undefined && c.proj.pull !== namedShot) {continue;}
+      if (c.paid?.has(victimId)) {continue;}
+      if (ghostLateTry(this, c.proj, victimId, victim, pt)) {
+        (c.paid ??= new Set()).add(victimId);
+        return true;
+      }
+    }
+    return false;
   }
 
   /** Fire the shell's hitscan beam along its velocity line. */
