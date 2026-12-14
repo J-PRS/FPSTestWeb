@@ -26,6 +26,7 @@ client.page.on('error', (): void => { detached = true; });
 
 const KEYS = ['remotes', 'rTick', 'rCosmetics', 'rSetClass', 'rStatusVis', 'rEnsure', 'rDeadEdge',
   'max:remotes', 'max:rTick', 'max:rCosmetics', 'max:rSetClass', 'max:rStatusVis', 'max:rEnsure',
+  'pPre', 'pUpd', 'pLife', 'pUpdF', 'pLifeF', 'pN', 'pPhys', 'pRib', 'pRope', 'pCells', 'max:pPre', 'max:pUpd', 'max:pLife', 'max:pUpdF', 'max:pLifeF', 'max:pPhys', 'max:pRib', 'max:pRope', 'max:pCells',
   'player', 'render', 'frame', 'fx', 'proj', 'draws', 'trisK', 'gpu'];
 
 async function sampleOnce(regime: string, i: number): Promise<boolean> {

@@ -17,9 +17,10 @@ import { ScorchDecal } from '../../effects/scorch.js';
 import * as sfx from '../../core/sfx.js';
 import { debugOverlaysOn } from '../../ui/hud/indicators.js';
 import { noteShellCorpse, bindVictimProbe } from '../parity.js';
-import { PLAYER_RADIUS, CAPSULE_CYLINDER_HEIGHT, CAPSULE_CENTER_Y } from '../../core/config.js';
+import { fxJobSample } from '../loopPerf.js';
+import { PLAYER_RADIUS, CAPSULE_CYLINDER_HEIGHT, CAPSULE_CENTER_Y,EXPLOSION_VFX_RADIUS,SCORCH_MAX } from '../../core/config.js';
 import { screenShake } from '../../effects/screenShake.js';
-import { EXPLOSION_VFX_RADIUS, SCORCH_MAX } from '../../core/config.js';
+
 import { urlParams } from '../../core/params.js';
 import { getWeaponStats, WeaponType, AOE_VFX_SCALE, ARMORNADE_ARMOR, RIDE_CATCH_R, canHostRide, BELT_MAX } from '../../../../shared/weapons.js';
 import { POWERUP } from '../../../../shared/pickups.js';
@@ -467,6 +468,13 @@ function trySpearHarvest(deps: CombatCtx['deps'], p: Projectile): void {
 
 export function updateProjectiles(c: CombatCtx, dt: number, rawDt = dt): void {
   const {deps} = c;
+  // fxJob subspans, same pattern as the remotes decomposition: the 'proj'
+  // phase was one opaque 8-13ms blur in bot brawls - pPre is the beam/
+  // sweep preamble, pUpd the per-shell physics+trail loop (per-CALL cost,
+  // multiply by shell count), pLife the per-shell lifecycle tail. Once-
+  // per-frame totals ride pUpdF/pLifeF so they compare to the phase
+  // directly without remote-count arithmetic.
+  const pre0 = performance.now();
   c.lg.tickBeam(dt); // beam fades ~80ms after the last tick
   pruneShots(c);
 
@@ -498,6 +506,8 @@ export function updateProjectiles(c: CombatCtx, dt: number, rawDt = dt): void {
   // more (orphan path that skipped dispose) still holds its slot + liveSet
   // entry forever - reclaim it so the pool and census reflect reality.
   RibbonTrail.sweepStale();
+  fxJobSample('pPre', performance.now() - pre0);
+  let updF = 0; let lifeF = 0;
   for (let i = deps.world.projectiles.length - 1; i >= 0; i -= 1) {
     const p = deps.world.projectiles[i];
     // Shells clock WALL time - the server shell doesn't slow down for
@@ -506,9 +516,29 @@ export function updateProjectiles(c: CombatCtx, dt: number, rawDt = dt): void {
     // of starving ~95% of a loafed frame (the traj-epoch / dmg-echo
     // starvation class). The local BODY stays on the clamped dt - only
     // shells mirror a server-side clock.
+    const u0 = performance.now();
     p.update(rawDt, deps.lazyTerrain(), deps.targets, remotePlayerPositions, obstacles, remotePlayerClasses);
+    const uMs = performance.now() - u0;
+    updF += uMs;
+    fxJobSample('pUpd', uMs);
+    const l0 = performance.now();
     tickShellLifecycle(c, p, i, remotePlayerPositions);
+    const lMs = performance.now() - l0;
+    lifeF += lMs;
+    fxJobSample('pLife', lMs);
   }
+  fxJobSample('pUpdF', updF);
+  fxJobSample('pLifeF', lifeF);
+  // Ribbon rewrite/flush census - the proj-cost decomposition (probe
+  // series pp4-pp8) lives here permanently so a rewrite-cost regression
+  // surfaces in any future dump instead of needing re-instrumentation.
+  fxJobSample('rbRW', RibbonTrail.perfRewriteMs); RibbonTrail.perfRewriteMs = 0;
+  fxJobSample('rbFL', RibbonTrail.perfFlushMs); RibbonTrail.perfFlushMs = 0;
+  fxJobSample('rbFull', RibbonTrail.perfFull); RibbonTrail.perfFull = 0;
+  fxJobSample('rbScan', RibbonTrail.perfScans); RibbonTrail.perfScans = 0;
+  // Shell census rides the job table as a pseudo-ms count - the probe
+  // reads it to scale per-call costs without a second round trip.
+  fxJobSample('pN', deps.world.projectiles.length);
   catchRiders(deps.world.projectiles);
 }
 

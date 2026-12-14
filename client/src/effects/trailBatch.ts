@@ -52,12 +52,21 @@ export class TrailBatch {
   private debugMesh: THREE.LineSegments | null = null;
   private debugPos = new Float32Array(MAX_TRAILS * RIBBON_SAMPLES * 8 * 3);
   private debugFrame = -1;
+  private lastDebugDrawAt = 0;
   debugTick(frame: number): void {
     if (!urlParams.debug) {
       if (this.debugMesh) {this.debugMesh.visible = false;}
       if (this.ghostMesh) {this.ghostMesh.visible = false;}
       return;
     }
+    // Redraw throttle: the caller's frame counter increments per ribbon
+    // update, not per game frame, so the frame-equality guard below
+    // almost never dedupes - without a wall-clock throttle every ribbon
+    // (~70 in a brawl) ran the full all-slots scan every frame, which
+    // was the entire measured ribbon-update cost in debug sessions.
+    const nowMs = performance.now();
+    if (nowMs - this.lastDebugDrawAt < 100) {return;}
+    this.lastDebugDrawAt = nowMs;
     if (frame === this.debugFrame) {return;}
     this.debugFrame = frame;
     const debugMesh = this.ensureDebugMesh();

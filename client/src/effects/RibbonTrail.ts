@@ -11,6 +11,18 @@ export { TrailBatch, RIBBON_TRIS_PER_SLOT } from './trailBatch.js';
 
 const MAX_SAMPLES = RIBBON_SAMPLES;
 
+// fps-ribbons toggle, cached: settings.get() hits localStorage
+// synchronously, which is a disaster inside a per-frame hot loop.
+// Invalidated by the same 'fps:set' event settings.set() fires.
+let ribbonsCached: boolean | null = null;
+function ribbonsVisible(): boolean {
+  if (ribbonsCached === null) {ribbonsCached = settings.get('fps-ribbons');}
+  return ribbonsCached;
+}
+window.addEventListener('fps:set', (e): void => {
+  if ((e as CustomEvent).detail?.key === 'fps-ribbons') {ribbonsCached = null;}
+});
+
 const _side = new THREE.Vector3();
 const _up = new THREE.Vector3(0, 1, 0);
 const _fwd = new THREE.Vector3(1, 0, 0);
@@ -99,6 +111,9 @@ export class RibbonTrail {
   // samples keep their positions and just fade.
   private pushed = 0;
   private time = 0;
+  /** Set when a fully-culled frame skipped the rewrite - recovery owes
+   *  one full pass or positions stay stale from before the cull. */
+  private _forceRewrite = false;
   private _camX = Number.NaN;
   private _camY = Number.NaN;
   private _camZ = Number.NaN;
@@ -165,6 +180,14 @@ export class RibbonTrail {
   /** Aux-lane hard distance cull (RibbonOpts.farCull). */
   farCull = false;
   private static debugFrame = 0;
+  /** Perf census - drained per frame into the job table from combat/
+   *  projectiles.ts: full-rewrite count, scan iterations, rewrite ms,
+   *  flush ms. Proves which half of update() the cost lives in. */
+  static perfFull = 0;
+  static perfScans = 0;
+  static perfRewriteMs = 0;
+  static perfFlushMs = 0;
+  static perfUpdates = 0;
 
   // Free-list - projectiles churn ribbons constantly; sample buffers are
   // fixed-size so reuse is free.
@@ -641,9 +664,12 @@ RibbonTrail.nanPushes += 1;
   }
 
   update(dt: number, camPos?: THREE.Vector3): void {
-    // Ribbon-batch kill switch - per-frame mesh visibility read so the
-    // LINES toggle isolates ribbons from the particle path.
-    this.batch.mesh.visible = settings.get('fps-ribbons');
+    // Ribbon-batch kill switch. The toggle read is event-cached, never
+    // per-call: settings.get() is a synchronous localStorage read, and
+    // running it per ribbon per frame (~70x) WAS the proj-phase cost -
+    // storage lock contention is also why the lane convoyed into 40-60ms
+    // spikes instead of spreading flat.
+    this.batch.mesh.visible = ribbonsVisible();
     this.lastUpdateAt = performance.now();
     RibbonTrail.debugFrame += 1;
     this.batch.debugTick(RibbonTrail.debugFrame);
@@ -671,21 +697,38 @@ RibbonTrail.nanPushes += 1;
       else {this.lodScale = Math.max(0.35, Math.min(1, (200 - d) / 50));}
     }
     this.emitScale = ramp * this.lodScale;
+    // Width-zero ribbons (aux lanes hard-culled past 150m) draw degenerate
+    // verts no matter what the rewrite would produce - skip the whole
+    // scan and force one full rewrite when the lane comes back into range.
+    if (this.emitScale <= 0) {this._forceRewrite = true; return;}
     if (this.follow && this.count > 0 && this.followGap()) {return;}
     if (!this.slotAlive() || this.count < 2) {return;}
+    this.rewriteTail(cam);
+  }
+
+  /** Vertex scan + upload - split from update() for the complexity gate;
+   *  the cadence/cull decisions all live there, this is the muscle. */
+  private rewriteTail(cam?: THREE.Vector3): void {
     const { camMoved, rebillboard } = this.cameraState(cam);
     const {pos} = this.batch;
     const base = this.slot * RIBBON_FLOATS_PER_SLOT;
     // Positions only move when new samples arrive (or a billboard needs
     // re-siding as the camera moves) - the rest of the ribbon is static,
     // only its colors fade.
-    const freshFrom = this.freshFromIndex(camMoved);
+    const freshFrom = this._forceRewrite ? 0 : this.freshFromIndex(camMoved);
+    this._forceRewrite = false;
     this.pushed = 0;
+    if (freshFrom <= 0) {RibbonTrail.perfFull += 1;}
+    RibbonTrail.perfScans += this.count - this.liveFrom;
+    const rw0 = performance.now();
     const wrote = this.rewriteSamples(base, pos, freshFrom, rebillboard);
+    RibbonTrail.perfRewriteMs += performance.now() - rw0;
     const dirty = this.glueBoundary(base, pos) || wrote;
     if (dirty) {
+      const fl0 = performance.now();
       this.batch.mark(base, base + this.count * 6);
       this.batch.flush();
+      RibbonTrail.perfFlushMs += performance.now() - fl0;
     }
   }
 
@@ -732,11 +775,18 @@ RibbonTrail.nanPushes += 1;
    *  cross-product entirely. */
   private cameraState(camPos?: THREE.Vector3): { camMoved: boolean; rebillboard?: THREE.Vector3 } {
     if (!camPos) {return { camMoved: true };}
-    const camMoved = this._camX !== camPos.x || this._camY !== camPos.y || this._camZ !== camPos.z;
-    this._camX = camPos.x; this._camY = camPos.y; this._camZ = camPos.z;
-    // No distance skip - an edge-on far ribbon renders as a thin flat
-    // line (the "not billboarded" artifact); a cross product per sample
-    // is trivial next to the frame cost.
+    // Billboard re-siding only matters when the camera's angular shift
+    // against the strip is visible: error ~ camShift/distance radians
+    // against a width already shrinking with distance. Below the
+    // threshold the old siding is indistinguishable, so the full
+    // rewrite is skipped - this is the dominant ribbon CPU cost in
+    // play, where the camera otherwise moves every single frame.
+    const dx = camPos.x - this._camX, dy = camPos.y - this._camY, dz = camPos.z - this._camZ;
+    const shiftSq = dx * dx + dy * dy + dz * dz;
+    const hd = this.count > 0 ? Math.hypot(camPos.x - this.px[this.head]!, camPos.y - this.py[this.head]!, camPos.z - this.pz[this.head]!) : 0;
+    const thresh = Math.max(0.3, hd * 0.04);
+    const camMoved = !(shiftSq <= thresh * thresh); // NaN priming counts as moved
+    if (camMoved) {this._camX = camPos.x; this._camY = camPos.y; this._camZ = camPos.z;}
     return { camMoved, rebillboard: this.billboard ? camPos : undefined };
   }
 
@@ -779,12 +829,16 @@ RibbonTrail.nanPushes += 1;
    *  forever (fades only fall), so the scan floor advances past them and
    *  dead slots stop costing iterations. */
   private applyFadeBucket(i: number, o: number, fade: number): boolean {
-    const fq = Math.trunc((fade * 255));
+    // 40 buckets, not 255: at trail lifetimes around half a second the
+    // fine quantizer retouched every sample's color EVERY frame - the
+    // write itself was the cost, and 6% alpha steps are invisible on an
+    // additive HDR streak.
+    const fq = Math.trunc((fade * 40));
     if (fq === 0 && i === this.liveFrom) {this.liveFrom = i + 1;}
     if (this._lf[i] === fq) {return false;}
     this._lf[i] = fq;
     const {col} = this.batch;
-    const v = EMIT_GAIN * (fq / 255);
+    const v = EMIT_GAIN * (fq / 40);
     col[o] = this.baseColor.r * v;
     col[o + 1] = this.baseColor.g * v;
     col[o + 2] = this.baseColor.b * v;
