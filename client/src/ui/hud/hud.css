@@ -256,7 +256,14 @@
   background: rgba(255,255,255,0.9);
   border-radius: 50%;
   box-shadow: 0 0 3px rgba(0,0,0,0.8);
+  /* #hud has z-index auto, so the reticle competes in the ROOT stacking
+   * context against body-level overlays like #healthbar-container, which
+   * mounts lazily after #hud and wins by DOM order when nothing declares
+   * z-index. 7 clears the vignette/overlay band (4-6), staying under the
+   * chrome layer (8+) so panels still cover aim. */
+  z-index: 7;
 }
+#bloom-arms, #hit-marker { z-index: 7; }
 /* Bloom cone affordance - CS/Valorant-style expanding arms: four short
    * ticks that push radially out from the dot as player.bloom grows. The
    * gap reads as "current spread" without covering the aim point. The
