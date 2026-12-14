@@ -741,6 +741,10 @@ export class PlayerModel {
     // The compile-below-reveal span is tracked separately (pendingSpawn,
     // incremented inside compileAtSpawn) - the LOAD span ends here.
     this.releaseVeil();
+    // Team marks must exist before the compile issue call: pending outlines
+    // build fresh hull meshes/materials, and replaying them after compile
+    // left exactly those variants to compile on the first visible frame.
+    this.replayTeamMarks();
     let revealed = false;
     const reveal = (): void => {
       if (revealed) {return;}
@@ -778,14 +782,12 @@ export class PlayerModel {
     // playerCollider.ts builds it against the FULL visual scale so
     // setScale() can't inflate the wire past the real sim capsule.
     this.collider.attach(this.model!, this.modelScale * this._visScale, this.feetOffsetY);
-
-    this.replayTeamMarks();
   }
 
   /** Team marks requested before the GLB landed (offline bots) - now
    *  that hulls/rim have meshes to ride, replay them once. */
   private replayTeamMarks(): void {
-    if (this.pendingOutline !== undefined) {const h = this.pendingOutline; this.pendingOutline = undefined; this.setOutline(h);}
+    if (this.pendingOutline !== undefined) {const h = this.pendingOutline; this.pendingOutline = undefined; this.setOutline(h, false);}
     if (this.pendingRim !== undefined) {const r = this.pendingRim; this.pendingRim = undefined; this.setRim(r);}
   }
 
@@ -1720,12 +1722,17 @@ export class PlayerModel {
 
   /** Enemy outline - hex shows a normal-extruded silhouette drawn
    *  through occluders (depthTest off = wallhack read), null hides. */
-  setOutline(hex: number | null): void {
+  setOutline(hex: number | null, compileLate = true): void {
     if (!this.model) {this.pendingOutline = hex; return;}
-    if (hex !== null && this.hulls.length === 0) {this.buildHulls();}
+    const built = hex !== null && this.hulls.length === 0;
+    if (built) {this.buildHulls();}
     if (this.hullMat && hex !== null) {this.hullMat.color.setHex(hex);}
     for (const h of this.hulls) {h.visible = hex !== null;}
     for (const h of this.gunHulls) {h.visible = hex !== null;}
+    // Late team assignment after reveal builds a fresh hull material family.
+    // Compile it through the spawn hook now; waiting for the pin sweep can
+    // lose the race to the very next visible frame.
+    if (built && compileLate && this.model.visible) {compileAtSpawn(this.model, this.scene);}
   }
 
   // First outline ask builds the whole rim set: shared hull material,
