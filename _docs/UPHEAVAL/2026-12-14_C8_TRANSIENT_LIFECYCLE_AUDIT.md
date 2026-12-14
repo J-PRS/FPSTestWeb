@@ -68,3 +68,38 @@ they produce a visible hiccup and a log line.
 - zombiePushes owner-hygiene: the reaper now closes the visible hole
   regardless, but owners that outlive ribbons still waste slots -
   the tag census (`reapedByTag`) names them when it happens.
+
+## Addendum - bootstrap independence (commit ecf9c5e0)
+
+Field evidence (fxTicks+0, arena=unregistered) exposed that the arena's
+own boot path still carried the inversion it was built to kill:
+registration ran inside fxTick, adoption only inside arenaTick, and the
+reaper armed at first registration - so in the exact wedge shape the
+arena exists for, the whole apparatus including its backstop was inert.
+
+Closed structurally:
+- reaper arms at module import, not first use
+- the wall-clock sweep adopts-before-reaping, so entries pushed into
+  registered arrays die at a bounded time even with zero ticks ever
+  (contract-tested: the wedge-zero shape)
+- registration moved to the top of the loop body, before the veil
+  early-return and the demoPaused gate
+
+Death of arena-owned transients is now independent of the frame loop,
+the veil state, the demo gate, and the order of boot. Remaining
+dependence-by-design: objects must be IN a registered array (spawn =
+push) and the arrays must keep stable identity (both verified: world
+state is created once in main.ts and purged in place).
+
+## The wedge inquest itself - status
+
+Gate autopsy shipped in 3a7624f9: fxGate records demoPaused/demoMode/
+inputFrozen/frame-count every frame; staleWatch convictions print it.
+Discrimination table for the next wedged session:
+- frames+0: the loop never passed the veil check - convicts veil re-arm
+  at reseat, not the demo system
+- frames+N demoPaused=true demoMode=paused: playback park wedge -
+  convicts the DemoManager terminal-park design (mp4 render end state,
+  natural playback end, or an involuntary playDemoData trigger)
+- frames+N demoPaused=false: logically impossible with fxTicks+0 -
+  would convict the probe wiring itself

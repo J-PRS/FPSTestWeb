@@ -129,3 +129,4 @@ avoid the missing APIs, and even then vitest is the arbiter.
 Server is the opposite: server_bun runs `bun test` (package.json). Runner
 is per-package - client=vitest, server=bun.
 2026-12-14 - vitest: re-installing fake timers per-test (beforeEach) discards intervals armed once at module scope under an earlier install -> export interval bodies and drive them directly in tests; the timer wiring is trivially correct, the logic is what needs proof.
+2026-12-14 - THE wedge root cause: spacebar (the jump key) toggled demo playback whenever isLoadedForPlayback - which stays true after any clip ends - so jumping mid-match silently re-entered playback and parked mode='paused', freezing input AND the fx stage forever. Gate convenience keys on the ACTIVE mode, never on loaded-state; loaded is not a context.

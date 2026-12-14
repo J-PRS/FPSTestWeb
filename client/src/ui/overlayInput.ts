@@ -196,7 +196,13 @@ export function wireOverlayInput(deps: OverlayInputDeps): { requestLock: () => v
     if (e.code === 'F6') {
       deps.lazyDemoManager()?.toggleUI();
     }
-    if (e.code === 'Space' && deps.lazyDemoManager()?.isLoadedForPlayback) {
+    // Space toggles playback only while playback is the ACTIVE mode
+    // (playing or paused). isLoadedForPlayback also covers idle-but-loaded,
+    // which made space - the jump key - silently restart a finished clip
+    // mid-live-match: involuntary playback, frozen input, terminal 'paused'
+    // park, wedged fx gate (the 2026-12-14 frozen-world inquest). Starting
+    // an idle clip is the panel play button's job - deliberate, visible.
+    if (e.code === 'Space' && deps.lazyDemoManager()?.isPlaying) {
       e.preventDefault();
       deps.lazyDemoManager()!.togglePlayPause();
       return;
