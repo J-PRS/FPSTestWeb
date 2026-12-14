@@ -645,6 +645,9 @@ export class Room {
     // (same room, resumed) from TRANSITION (reminted) without guessing.
     this.epoch = epoch;
     this.connections.setTopic(`room:${name}`);
+    // A capped ready-hold releases through the same funnel as a real
+    // 'ready' - dead seats re-arm their respawn instead of staying dead.
+    this.players.holdCapRelease = (pid): void => this.releaseReady(pid);
     this.field = field;
     this.moveAuthority = moveAuthority && Boolean(field);
     this.spec = spec ?? resolveMapSpec(null);

@@ -25,6 +25,14 @@ function nextInternalId(): string {
 
 export class PlayerManager {
   private players: Map<string, PlayerState> = new Map();
+  /** Cap timer per held seat - READY_HOLD_MS was declared but never
+   *  enforced, so resync churn could re-hold a seat faster than 'ready'
+   *  released it and wedge the player dead/off-spawn forever. The cap
+   *  makes "held forever" impossible by construction. */
+  private holdCaps: Map<string, ReturnType<typeof setTimeout>> = new Map();
+  /** Room wires the ready funnel so a capped hold releases through the
+   *  same path as a real 'ready' (dead seats re-arm their respawn). */
+  holdCapRelease?: (playerId: string) => void;
   // Kept as a counter, not a scan - Room.empty asks every room every tick.
   private humans = 0;
   /** Spawn anchors - map specs override, default is the config ring. */
@@ -179,6 +187,8 @@ export class PlayerManager {
   }
 
   removePlayer(playerId: string): PlayerState | undefined {
+    const cap = this.holdCaps.get(playerId);
+    if (cap) {clearTimeout(cap); this.holdCaps.delete(playerId);}
     const player = this.players.get(playerId);
     if (player) {
       if (!player.isBot) {this.humans -= 1;}
@@ -210,8 +220,22 @@ export class PlayerManager {
     // Bots have no 'ready' handshake - a held bot seat wedges dead
     // forever while the sim keeps shooting (frozen body + live shots).
     if (!p || p.awaitingReady || p.isBot) {return;}
-    p.awaitingReady = { at: wallNow(), dead: p.isDead, hp: p.health };
+    const ar = { at: wallNow(), dead: p.isDead, hp: p.health };
+    p.awaitingReady = ar;
     p.isDead = true;
+    const prev = this.holdCaps.get(playerId);
+    if (prev) {clearTimeout(prev);}
+    const cap = setTimeout((): void => {
+      this.holdCaps.delete(playerId);
+      const cur = this.players.get(playerId);
+      // Identity guard - a released-then-reheld seat is a NEW hold with
+      // its own cap; this stale timer must not release it early.
+      if (cur?.awaitingReady !== ar) {return;}
+      logger.warn('ready hold force-released at cap - client never reported ready', { playerId });
+      if (this.holdCapRelease) {this.holdCapRelease(playerId);}
+      else {this.releaseSpawn(playerId);}
+    }, PlayerManager.READY_HOLD_MS);
+    this.holdCaps.set(playerId, cap);
   }
 
   /** Release a held body back into the world: restore the snapshotted
@@ -223,6 +247,8 @@ export class PlayerManager {
     const p = this.players.get(playerId);
     const ar = p?.awaitingReady;
     if (!p || !ar) {return undefined;}
+    const cap = this.holdCaps.get(playerId);
+    if (cap) {clearTimeout(cap); this.holdCaps.delete(playerId);}
     p.awaitingReady = undefined;
     p.isDead = ar.dead;
     p.health = ar.hp;
