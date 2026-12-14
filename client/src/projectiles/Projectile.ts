@@ -978,7 +978,7 @@ export class Projectile {
     updateProjectileMesh(this.mesh, this.glowMesh, Projectile._renderPos, this.vel,
       this.config, this.age, this.hitRadius,
       { x: this.tumbleX, y: this.tumbleY, z: this.tumbleZ }, this.lastDt, this.fuseAge());
-    const shadows = getShadows();
+    const shadows = this.config.noShadow ? null : getShadows();
     if (shadows) {
       if (this.shadowSlot < 0) {this.shadowSlot = shadows.alloc(this);}
       const r = Math.max(this.config.bodyRadius, 0.15);

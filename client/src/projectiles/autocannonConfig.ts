@@ -45,6 +45,7 @@ export const AUTOCANNON_CONFIG: ProjectileConfig = {
   meshColor: 0xFF_88_44,
   meshType: 'rocket',
   meshScale: 1.9,
+  noShadow: true,
   // Wake cone available but off for now - flip glowShell to render the
   // same hitbox-coupled collar disc/bolt wear.
   glowShell: false,
@@ -65,8 +66,8 @@ export const AUTOCANNON_CONFIG: ProjectileConfig = {
   // unlike the particle trail, which cost ~1000 draw calls/sec.
   ribbonTrail: true,
   ribbonLanes: 1,
-  ribbonWidth: 0.38,
-  ribbonLife: 0.1,
+  ribbonWidth: 0.55,
+  ribbonLife: 0.055,
   // Streak grows in behind the slug - same 10%→full ramp as the bolt
   // mesh, applied to both width and trail length.
   ribbonRampIn: 0.2,
