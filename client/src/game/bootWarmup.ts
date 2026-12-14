@@ -244,10 +244,45 @@ const pinnedVariantKeys = new Set<string>();
 /** Permanent field census: whether post-pin shader mutation actually
  *  happens in live matches, or a regression reopens the lazy-compile path. */
 export const pinStats = { variants: 0, mutations: 0, carriers: 0 };
+
+type CompileKeyRow = { t?: number; at?: number; key: string };
+
+/** Diff compile-pipeline keys against post-veil first-seen programs.
+ *  A post-veil key absent from the pipeline log was never covered; a key
+ *  present there but first-seen again later is compile-release churn. */
+export function compileKeyDiagnostics(): Record<string, unknown> {
+  if (typeof window === 'undefined') {return {};}
+  const w = window as unknown as { __compileKeys?: CompileKeyRow[]; __postVeilProgs?: CompileKeyRow[] };
+  const compiled = new Set((w.__compileKeys ?? []).map((row): string => row.key));
+  let uncovered = 0;
+  let recompiled = 0;
+  const uncoveredLabels: string[] = [];
+  const recompiledLabels: string[] = [];
+  for (const row of w.__postVeilProgs ?? []) {
+    const label = `${row.at ?? row.t ?? '?'}s ${progLabel(row.key)}`;
+    if (compiled.has(row.key)) {
+      recompiled += 1;
+      if (recompiledLabels.length < 3) {recompiledLabels.push(label);}
+    } else {
+      uncovered += 1;
+      if (uncoveredLabels.length < 3) {uncoveredLabels.push(label);}
+    }
+  }
+  return {
+    compileKeyLog: compiled.size,
+    postVeilKeyLog: (w.__postVeilProgs ?? []).length,
+    postVeilUncovered: uncovered,
+    postVeilRecompiled: recompiled,
+    ...(uncoveredLabels.length > 0 ? { postVeilUncovered0: uncoveredLabels.join(' | ') } : {}),
+    ...(recompiledLabels.length > 0 ? { postVeilRecompiled0: recompiledLabels.join(' | ') } : {}),
+  };
+}
+
 registerDiag('warmup', (): Record<string, unknown> => ({
   pinVariants: pinStats.variants,
   pinMutations: pinStats.mutations,
   pinCarriers: pinStats.carriers,
+  ...compileKeyDiagnostics(),
 }));
 
 /** One immortal specimen per shader-variant key, not per material instance.
