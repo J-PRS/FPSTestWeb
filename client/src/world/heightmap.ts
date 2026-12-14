@@ -424,8 +424,8 @@ function packLodMin(src: Uint8ClampedArray): void {
       // point inside a vertex's +-s window (vertex bilinear touches texels
       // +-T of it, each lattice point touches +-T of itself): s+2T.
       const r = Math.ceil((LOD_SPACINGS_M[lod]! + 2 * texel) / texel);
-      poolMinAxis(src, 0, tmp, 0, r, true);
-      poolMinAxis(tmp, 0, src, lod, r, false);
+      poolMinHorizontalRGBA(src, 0, tmp, r);
+      poolMinVerticalFlat(tmp, src, lod, r);
     }
   }
   if (CDLOD_ON) {
@@ -447,46 +447,77 @@ function packLodMin(src: Uint8ClampedArray): void {
   hmPackedSrc = src;
 }
 
-/** One separable min-pool pass: horiz pools RGBA-field texels from
- *  `inChan` into a flat scratch row, vert pools that flat scratch back
- *  into the `outChan` RGBA lane. The strides are deliberately asymmetric
- *  (the intermediate is one byte per texel), so `inChan` applies only to
- *  the horizontal pass. Sliding-window minimum via a monotonic deque:
- *  O(N) per line instead of O(N*r), bit-identical to the naive scan.
- *  The field wraps, so the line is extended by r on each side before pooling. */
-export function poolMinAxis(inp: Uint8ClampedArray | Uint8Array, inChan: number, out: Uint8ClampedArray | Uint8Array, outChan: number, r: number, horiz: boolean, n = hmSize): void {
-  const N = n;
-  if (N <= 0) {return;}
+type PoolBuf = Uint8ClampedArray | Uint8Array;
+
+// Horizontal reads the RGBA source lane; vertical reads the flat
+// intermediate (the asymmetry the two exported half-pass names encode).
+function gatherPoolLine(inp: PoolBuf, inChan: number, line: Uint8Array, N: number, o: number, horiz: boolean): void {
+  for (let k = 0; k < N; k += 1) {
+    line[k] = horiz ? (inp[(o * N + k) * 4 + inChan] as number) : (inp[k * N + o] as number);
+  }
+}
+
+function poolLineMin(line: Uint8Array, pooled: Uint8Array, ext: Uint8Array, dq: Int32Array, r: number, N: number): void {
   const win = 2 * r + 1;
+  if (win >= N) {
+    let m = 255;
+    for (let k = 0; k < N; k += 1) { if (line[k]! < m) { m = line[k]!; } }
+    pooled.fill(m);
+    return;
+  }
+  for (let i = 0; i < N + 2 * r; i += 1) { ext[i] = line[((i - r) % N + N) % N]!; }
+  let head = 0, tail = 0;
+  for (let i = 0; i < ext.length; i += 1) {
+    while (tail > head && ext[dq[tail - 1]!]! >= ext[i]!) { tail -= 1; }
+    dq[tail] = i;
+    tail += 1;
+    while (dq[head]! <= i - win) { head += 1; }
+    const k = i - 2 * r;
+    if (k >= 0) { pooled[k] = ext[dq[head]!]!; }
+  }
+}
+
+function scatterPoolLine(out: PoolBuf, outChan: number, pooled: Uint8Array, N: number, o: number, horiz: boolean): void {
+  for (let k = 0; k < N; k += 1) {
+    if (horiz) { out[o * N + k] = pooled[k]!; } else { out[(k * N + o) * 4 + outChan] = pooled[k]!; }
+  }
+}
+
+interface PoolAxisArgs {
+  inp: PoolBuf;
+  inChan: number;
+  out: PoolBuf;
+  outChan: number;
+  r: number;
+  horiz: boolean;
+  n?: number;
+}
+
+function poolMinAxisImpl(args: PoolAxisArgs): void {
+  const N = args.n ?? hmSize;
+  if (N <= 0) {return;}
   const line = new Uint8Array(N);
   const pooled = new Uint8Array(N);
-  const ext = new Uint8Array(N + 2 * r);
-  const dq = new Int32Array(N + 2 * r);
+  const ext = new Uint8Array(N + 2 * args.r);
+  const dq = new Int32Array(N + 2 * args.r);
   for (let o = 0; o < N; o += 1) {
-    // Gather one ring: a texture row for horizontal, a column for vertical.
-    for (let k = 0; k < N; k += 1) {
-      line[k] = horiz ? (inp[(o * N + k) * 4 + inChan] as number) : (inp[k * N + o] as number);
-    }
-    if (win >= N) {
-      let m = 255;
-      for (let k = 0; k < N; k += 1) { if (line[k]! < m) { m = line[k]!; } }
-      pooled.fill(m);
-    } else {
-      for (let i = 0; i < N + 2 * r; i += 1) { ext[i] = line[((i - r) % N + N) % N]!; }
-      let head = 0, tail = 0;
-      for (let i = 0; i < ext.length; i += 1) {
-        while (tail > head && ext[dq[tail - 1]!]! >= ext[i]!) { tail -= 1; }
-        dq[tail++] = i;
-        while (dq[head]! <= i - win) { head += 1; }
-        const k = i - 2 * r;
-        if (k >= 0) { pooled[k] = ext[dq[head]!]!; }
-      }
-    }
-    // Scatter back into the same lane/stride the naive pass used.
-    for (let k = 0; k < N; k += 1) {
-      if (horiz) { out[o * N + k] = pooled[k]!; } else { out[(k * N + o) * 4 + outChan] = pooled[k]!; }
-    }
+    gatherPoolLine(args.inp, args.inChan, line, N, o, args.horiz);
+    poolLineMin(line, pooled, ext, dq, args.r, N);
+    scatterPoolLine(args.out, args.outChan, pooled, N, o, args.horiz);
   }
+}
+
+/** Horizontal half of the separable min-pool: RGBA `inChan` texels into
+ *  the flat one-byte intermediate. */
+export function poolMinHorizontalRGBA(inp: PoolBuf, inChan: number, out: PoolBuf, r: number, n = hmSize): void {
+  poolMinAxisImpl({ inp, inChan, out, outChan: 0, r, horiz: true, n });
+}
+
+/** Vertical half: flat intermediate back into the `outChan` RGBA lane.
+ *  Sliding-window minimum via a monotonic deque: O(N) per line instead of
+ *  O(N*r), bit-identical to the naive scan. The field wraps. */
+export function poolMinVerticalFlat(inp: PoolBuf, out: PoolBuf, outChan: number, r: number, n = hmSize): void {
+  poolMinAxisImpl({ inp, inChan: 0, out, outChan, r, horiz: false, n });
 }
 
 /** Min-pooled field read for clipmap level `lod` (1..3). Same texel-center
