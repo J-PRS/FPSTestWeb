@@ -1,3 +1,4 @@
+2026-12-14 - perf: freeze matrixAutoUpdate on holstered viewmodel weapons (158d4ce7) - ~600 hidden vm parts no longer recompose matrices every frame; cpuprof brawl (_tools/e2e/_cpuprof.ts) showed matrix math ~6.5% busy CPU, census (_scenecensus.ts) showed 581 hidden meshes dominated by holstered weapons
 2026-12-14 - TransientArena: one owner for self-expiring visuals - structural deadline death, per-object exception containment, scorchEarth single purge (C8 pilot: scorch/splat/explosion/implosion)
 ## 2026-12-14
 

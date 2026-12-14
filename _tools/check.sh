@@ -93,7 +93,16 @@ fi
 # Lint first - the fixer may rewrite files, so it runs before tests.
 # (The fixer leaves edits UNSTAGED; staging is the caller's business.)
 GATE=lint
-echo "$CHANGED" | xargs -r -n 50 npx -y oxlint --fix
+# oxlint exits 1 with "No files found" when every input is inside an
+# ignorePatterns path (_tools, _reports) - and xargs turns that into a
+# fatal 123 under set -e. Foreign in-flight probe scripts are exactly the
+# common case, so filter the lint-exempt roots out before invoking.
+LINTABLE=$(echo "$CHANGED" | grep -v -e '^_tools/' -e '^_reports/' || true)
+if [ -n "$LINTABLE" ]; then
+  echo "$LINTABLE" | xargs -r -n 50 npx -y oxlint --fix
+else
+  echo "check: no lintable changed files (all under lint-exempt roots) - skipping oxlint"
+fi
 
 # Debt ratchet: fail when the diff touches code carrying lint warnings
 # (function-scoped rules blame the whole function). Same gate pre-commit runs.
