@@ -20,9 +20,10 @@ import { ModelFx } from './modelFx.js';
 import { PlayerAnim } from './playerAnim.js';
 import { PlayerCollider } from './playerCollider.js';
 import { PlayerGun } from './playerGun.js';
+import { PlayerGhost } from './playerGhost.js';
 import { PlayerDistal } from './playerDistal.js';
 import { PlayerModelLod, smoothShade } from './playerModelLod.js';
-import { PlayerMats, patchRimMat } from './playerMats.js';
+import { PlayerMats } from './playerMats.js';
 import { PlayerOutline, disposeHullWeld } from './playerOutline.js';
 import { PoseControl } from './playerPose.js';
 import { enhanceWeaponMaterial } from '../effects/vertexAO.js';
@@ -258,6 +259,7 @@ export class PlayerModel {
   // which keep the ModelFxHost surface stable.
   private readonly gunCtl = new PlayerGun();
   private readonly outline = new PlayerOutline();
+  private readonly ghost = new PlayerGhost();
   get gun(): THREE.Group | null { return this.gunCtl.group; }
   get muzzleFlash(): THREE.Sprite | null { return this.gunCtl.muzzleFlash; }
   get gunUnit(): number { return this.gunCtl.unit; }
@@ -1539,52 +1541,8 @@ export class PlayerModel {
   }
   private _detached = false;
 
-  // Ghost shimmer - translucent material SWAP for the decloak-reveal.
-  // The meshes' real materials ride in ghostBaseline while each source
-  // mat resolves to one shared translucent variant, so nothing ever gets
-  // mutated - baked/GLB mats serve every model and the viewmodel palette
-  // alike, and mutating them would shimmer every gun in the client. This
-  // is also why hand-prop mats never need per-model clones.
-  private ghostBaseline: Map<THREE.Mesh, THREE.Material | THREE.Material[]> | null = null;
-  private static ghostVariants = new Map<string, THREE.Material>();
-  private static ghostOf(m: THREE.Material, rim: number): THREE.Material {
-    // Keyed by source+rim: shared source mats (prop recipes) can ghost
-    // under a red enemy rim and a green friendly one at once, and clone()
-    // drops onBeforeCompile - the fresnel rim is re-injected per variant.
-    const key = `${m.uuid}:${rim}`;
-    let g = this.ghostVariants.get(key);
-    if (!g) {
-      g = m.clone();
-      g.transparent = true;
-      g.opacity = 0.28;
-      g.depthWrite = false;
-      this.ghostVariants.set(key, g);
-    }
-    patchRimMat(g, rim);
-    return g;
-  }
   setGhost(on: boolean): void {
-    if (!this.model) {return;}
-    if (on) {
-      if (this.ghostBaseline) {return;}
-      this.ghostBaseline = new Map();
-      this.model.traverse((child): void => {
-        const mesh = child as THREE.Mesh;
-        const mat = mesh.material as THREE.Material | THREE.Material[] | undefined;
-        if (!mat) {return;}
-        // The IFF hull rides the outline material - ghosting it fades the enemy
-        // outline to 28% exactly when he's stale/half-cloaked (still a
-        // live target). Body shimmers, the silhouette stays hostile-red.
-        if (mat === this.outline.material) {return;}
-        this.ghostBaseline!.set(mesh, mat);
-        const rim = this.mats.rimColor;
-        mesh.material = Array.isArray(mat) ? mat.map((m): THREE.Material<THREE.MaterialEventMap> => PlayerModel.ghostOf(m, rim)) : PlayerModel.ghostOf(mat, rim);
-      });
-      return;
-    }
-    if (!this.ghostBaseline) {return;}
-    for (const [mesh, mat] of this.ghostBaseline) {mesh.material = mat;}
-    this.ghostBaseline = null;
+    this.ghost.set(on, this.model, this.outline.material, this.mats.rimColor);
   }
 
   /** Friend-or-foe tint on the debug hitbox - remotes recolor on team
@@ -1627,12 +1585,7 @@ export class PlayerModel {
     // ghosted before his first team mark wears a rim=0 clone that this
     // setRim never reaches (variants aren't in the clone registry).
     // Re-swap the worn clones onto the new rim key.
-    if (this.ghostBaseline) {
-      const rim = this.mats.rimColor;
-      for (const [mesh, mat] of this.ghostBaseline) {
-        mesh.material = Array.isArray(mat) ? mat.map((m): THREE.Material<THREE.MaterialEventMap> => PlayerModel.ghostOf(m, rim)) : PlayerModel.ghostOf(mat, rim);
-      }
-    }
+    this.ghost.refreshRim(this.mats.rimColor);
   }
 
   private pendingOutline: number | null | undefined;
