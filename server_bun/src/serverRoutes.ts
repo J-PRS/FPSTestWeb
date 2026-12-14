@@ -79,6 +79,15 @@ export function corsResponse(body: BodyInit | null, init?: ResponseInit): Respon
 
 const opsClosed = (): Response => corsResponse('unauthorized', { status: 401 });
 
+/** /dev/shutdown is a process-control surface, not an ops readout: unlike
+ *  metrics it is closed when the admin token is unset. Returns the denial
+ *  Response, or null when the key authorizes the shutdown. */
+export function devShutdownRefusal(key: string | null): Response | null {
+  if (!CONFIG.adminToken) {return corsResponse('admin disabled (FPS_ADMIN_TOKEN unset)', { status: 403 });}
+  if (key !== CONFIG.adminToken) {return corsResponse('unauthorized', { status: 401 });}
+  return null;
+}
+
 const JSON_HEADERS = { 'Content-Type': 'application/json' };
 const json = (data: unknown, init?: ResponseInit): Response =>
   corsResponse(JSON.stringify(data), Object.assign({}, init, {headers: JSON_HEADERS}));

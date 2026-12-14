@@ -1,6 +1,6 @@
 import { describe, it, expect, afterEach } from 'bun:test';
 import { rmSync } from 'node:fs';
-import { makeRoutes, adminRoute } from '../src/serverRoutes.ts';
+import { makeRoutes, adminRoute, devShutdownRefusal } from '../src/serverRoutes.ts';
 import type { HttpCtx } from '../src/serverRoutes.ts';
 import { CONFIG } from '../src/config.ts';
 import type { Room } from '../src/Room.ts';
@@ -82,6 +82,14 @@ describe('route guards', () => {
   it('ops routes stay open in dev when the token is unset', async () => {
     const routes = makeRoutes(ctx('9.9.9.4'));
     expect((await routes['/metrics']!(url('/metrics'), req('/metrics'))).status).toBe(200);
+  });
+
+  it('/dev/shutdown is closed without a token and key-gated with one', () => {
+    expect(devShutdownRefusal(null)?.status).toBe(403);
+    (CONFIG as unknown as { adminToken: string }).adminToken = 'tok';
+    expect(devShutdownRefusal(null)?.status).toBe(401);
+    expect(devShutdownRefusal('wrong')?.status).toBe(401);
+    expect(devShutdownRefusal('tok')).toBeNull();
   });
 
   it('admin API is closed without a token and 401s on a wrong one', async () => {

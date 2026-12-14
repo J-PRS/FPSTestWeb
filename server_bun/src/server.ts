@@ -9,7 +9,7 @@ import { join } from 'node:path';
 import { clientLogRoute, rotateLogs } from './clientLogs.ts';
 import { matchResultsRoute } from './matchResults.ts';
 import { ConnectionManager } from './ConnectionManager.ts';
-import { adminRoute, clipRoute, corsResponse, demoRoute, leaderboardRoute, makeRoutes, mapBinRoute } from './serverRoutes.ts';
+import { adminRoute, clipRoute, corsResponse, demoRoute, devShutdownRefusal, leaderboardRoute, makeRoutes, mapBinRoute } from './serverRoutes.ts';
 import { wallNow } from './wallClock.ts';
 import type { ServerWebSocket } from 'bun';
 
@@ -219,12 +219,11 @@ const serveOpts = {
       if (ip !== '127.0.0.1' && ip !== '::1' && ip !== '::ffff:127.0.0.1') {
         return corsResponse('loopback only', { status: 403 });
       }
-      // Tunnels (cloudflared/ngrok) forward remote traffic AS loopback - 
+      // Tunnels (cloudflared/ngrok) forward remote traffic AS loopback -
       // without the token, any tunnel visitor gets a free server restart.
       // Unset token = closed to strangers, same rule as /admin/*.
-      if (CONFIG.adminToken && url.searchParams.get('key') !== CONFIG.adminToken) {
-        return corsResponse('unauthorized', { status: 401 });
-      }
+      const refusal = devShutdownRefusal(url.searchParams.get('key'));
+      if (refusal) {return refusal;}
       setImmediate((): Promise<void> => shutdown());
       return corsResponse('shutting down', { status: 200 });
     }
