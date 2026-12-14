@@ -7,10 +7,10 @@
  *  the join/spawn transition. */
 import { scanNodeErrors } from './hmErrScan.ts';
 
-self.onmessage = (e: MessageEvent): void => {
+self.addEventListener('message', (e: MessageEvent): void => {
   const { src, N, ws, spacings, divs } = e.data as { src: Uint8ClampedArray; N: number; ws: number; spacings: number[]; divs: number };
   const r = scanNodeErrors(src, N, ws, spacings, divs);
   // Arrays are a few KB total (cols^2 bytes per level) - plain structured
   //  clone, no transfer choreography.
   (self as unknown as { postMessage(m: unknown): void }).postMessage({ errs: r.errs, cols: r.cols, texels: r.texels });
-};
+});

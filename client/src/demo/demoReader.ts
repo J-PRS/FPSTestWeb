@@ -293,8 +293,8 @@ function readJsonSection<T>(r: Reader, len: number, name: string): T {
   const text = new TextDecoder().decode(r.bytes(len));
   try {
     return JSON.parse(text) as T;
-  } catch (e) {
-    throw new Error(`Demo file corrupt: ${name} section is not valid JSON (${(e as Error).message.slice(0, 60)})`);
+  } catch (error) {
+    throw new Error(`Demo file corrupt: ${name} section is not valid JSON (${(error as Error).message.slice(0, 60)})`, { cause: error });
   }
 }
 

@@ -44,6 +44,10 @@ const ALWAYS_BAKE = new Set<number>([]);
 
 const yieldFrame = (): Promise<void> => new Promise<void>((r): NodeJS.Timeout => setTimeout(r, 0));
 
+function watchCosmeticBake(p: Promise<void>, label: string): void {
+  p.catch((error): void => { Logger.warn(`[vm] ${label} bake failed`, error); });
+}
+
 export class VmBaked {
   constructor(private h: BakedHost) {}
 
@@ -142,13 +146,13 @@ export class VmBaked {
       const ct = probe.headers.get('content-type') ?? '';
       if (!probe.ok || ct.includes('html')) {
         if (forced) {g.traverse((o): void => { if ((o as THREE.Mesh).isMesh) {o.visible = true;} });}
-        bakeVertexAO(g, { grime: GRIME_WEAPONS.has(wt), wearBoost: WEAR_BOOST.get(wt) });
+        watchCosmeticBake(bakeVertexAO(g, { grime: GRIME_WEAPONS.has(wt), wearBoost: WEAR_BOOST.get(wt) }), `w${wt} fallback`);
         return;
       }
       await this.swapBaked(wt, g, loader, texLoader);
     } catch (error) {
       if (forced) {g.traverse((o): void => { if ((o as THREE.Mesh).isMesh) {o.visible = true;} });}
-      bakeVertexAO(g, { grime: GRIME_WEAPONS.has(wt), wearBoost: WEAR_BOOST.get(wt) });
+      watchCosmeticBake(bakeVertexAO(g, { grime: GRIME_WEAPONS.has(wt), wearBoost: WEAR_BOOST.get(wt) }), `w${wt} fallback`);
       // A missing bake is the normal case - 404s surface as
       // Event/ProgressEvent (ImageLoader) or "Not Found"/404 Errors -
       // neither is worth a log line. Only a real parse/decode failure is.
@@ -213,7 +217,7 @@ export class VmBaked {
     // passes), run the FULL vertex bake so the mesh shades exactly like
     // the procedural weapons - same AO, same shader base.
     if (tex) {bakeWearOnly(gltf.scene as THREE.Group, { grime: GRIME_WEAPONS.has(wt), wearBoost: WEAR_BOOST.get(wt) });}
-    else {bakeVertexAO(gltf.scene as THREE.Group, { grime: GRIME_WEAPONS.has(wt), wearBoost: WEAR_BOOST.get(wt) });}
+    else {watchCosmeticBake(bakeVertexAO(gltf.scene as THREE.Group, { grime: GRIME_WEAPONS.has(wt), wearBoost: WEAR_BOOST.get(wt) }), `w${wt} baked`);}
     if (spin) {this.seatChainPivot(spin.node, g);}
     // A bake landing mid-cloak must join the ghost set - otherwise the
     // weapon pops back opaque while you're invisible.

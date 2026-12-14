@@ -1,9 +1,9 @@
 import * as THREE from 'three';
-import type { loadGltfCached } from '../gltfLoad';
-import { mkGltfLoader, loadGlbOrMain } from '../gltfLoad';
+import { mkGltfLoader, loadGlbOrMain, type loadGltfCached } from '../gltfLoad';
 import { pendingHeavy } from '../game/bootWarmup.js';
 import { bakeVertexAO } from '../effects/vertexAO.js';
 import { assetUrl } from '../core/assetUrl.js';
+import { Logger } from '../core/Logger.js';
 
 // Rig URLs whose cached template already carries the gunmetal bake -
 // the bake mutates shared geometry, so it must run exactly once per URL.
@@ -70,6 +70,7 @@ export function ensureGunmetalBake(url: string, gltf: Awaited<ReturnType<typeof 
       performance.mark('load:aoBakeStart');
       void (async (): Promise<void> => {
         try { await bakeVertexAO(gltf.scene as THREE.Group, { grime: true, wearBoost: 0.5, edgeAngle: 28 }); }
+        catch (error) { Logger.warn('gunmetal AO bake failed', error); }
         finally { pendingHeavy.n -= 1; res(); }
         performance.mark('load:aoBakeDone');
       })();

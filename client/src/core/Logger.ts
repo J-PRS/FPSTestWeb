@@ -220,8 +220,8 @@ lastFoldCount += 1;
   // window.__lastDump every N seconds so browser automation reads full game
   // state anytime (zero console noise, zero files). Off unless the param is
   // in the URL - no cost for normal players.
-  if (typeof window !== 'undefined' && typeof location !== 'undefined') {
-    const m = /[?&]autodump=(\d+)/.exec(location.search);
+  if (typeof window !== 'undefined') {
+    const m = /[?&]autodump=(\d+)/.exec(window.location.search);
     if (m) {
       const secs = Math.max(1, Number(m[1]) || 5);
       setInterval((): void => {

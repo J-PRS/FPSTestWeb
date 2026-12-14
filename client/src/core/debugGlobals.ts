@@ -16,6 +16,7 @@ import type { chatSink } from '../game/chat.js';
 import type { ViewModel } from '../entities/ViewModel.js';
 import type { createDemoLifecycle } from '../game/demoLifecycle.js';
 import type { HUD } from '../ui/hud.js';
+import type { LeakCensus } from './leakWatch.js';
 
 export interface TestHandle {
   player: Player;
@@ -61,7 +62,7 @@ declare global {
     __renderDump?: () => Record<string, unknown>;
     /** GPU-resource leak census - installed by leakWatch; growth of the
      *  orphan count across scans is the leak signature. */
-    __leaks?: () => import('./leakWatch.js').LeakCensus;
+    __leaks?: () => LeakCensus;
     /** Standalone dump bundles (posedump/vmdump/sfxdump) - screenshot
      *  harnesses read these once ready. */
     __pm?: unknown;
