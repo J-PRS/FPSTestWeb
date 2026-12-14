@@ -154,6 +154,7 @@ The project produces a lot of documentation. This file is the map.
 | `_docs/2026-12-11_THREE_SLOT_KITS.md` | **3-slot weapon kits (was 4)** - KIT_SLOTS single truth, server fire-gate validation scoped to primaries (belt/sidearm/melee exempt, fail-open undeclared), join+kitUpdate wire contract, instant-apply announce coverage map, truncation migration + heavy default curation (mortar kept), revert path |
 | `_docs/reports/2026-12-14_tribes-future-content.md` | **Tribes future-content menu** - genre systems analysis grounded in T1/T2 scripts and current Anabatic coverage; inventory station, tactical map, sensor/pack/vehicle/mode/base/PvE/meta candidates, anti-recommendations, recommended build order + coherent content packs |
 | `_docs/reports/2026-12-14_adjacent-shooter-content.md` | **Adjacent-shooter future-content menu** - cross-genre scan (Quake/UT/Halo/Titanfall/Apex/TF2/Destiny/The Finals/movement indies/browser shooters) grounded against existing overlap; smart pings, overtime, public events, route ghosts, timed powerups, projectile combos, equipment pickups, anti-imports + merged sequencing |
+| `_docs/reports/2026-12-14_shooter-second-wave-content.md` | **Second-wave shooter future-content menu** - horde/co-op/extraction/roguelite/stylish/tactical scan (Bulletstorm/L4D/DRG/Killing Floor/Doom/Serious Sam/Painkiller/Roboquest/Warframe/Hunt/Fortnite/Siege/Spellbreak/COD); adaptive director, skillshot taxonomy, audio ecology, mission contracts, siege geometry, anti-imports + merged sequencing |
 
 ## Agent memory (append-only, one line each)
 
