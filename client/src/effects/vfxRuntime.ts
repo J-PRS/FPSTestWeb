@@ -697,7 +697,20 @@ export class TrailDriver {
     const { pos, vel } = this.host;
     for (const e of this.emitters) {e.emitSegment(dt);}
     if (this.host.ribbonEmitting?.() ?? true) {
-      for (const r of this.ribbons) {r.push(pos, vel);}
+      for (const r of this.ribbons) {
+        // Dead handles are dropped, never pushed (the ownership contract
+        // from RibbonTrail, implemented once here instead of N owner
+        // call sites): a shell whose coil/armed layer was reaped or
+        // purge-disposed mid-flight keeps feeding its LIVE layers - the
+        // all-dead self-eject can't cover partial death, and pushing the
+        // dead slot is exactly the zombiePushes flood (online soak
+        // 2026-12-14: proj:plasmagun/disc over the wire). No splice -
+        // driver.ribbons IS the owner's array by design (driver.add
+        // relies on the sharing); an unprobeable handle defaults alive.
+        const probe = (r as { slotAlive?: () => boolean }).slotAlive;
+        if (probe !== undefined && !probe.call(r)) {continue;}
+        r.push(pos, vel);
+      }
     }
   }
 }
