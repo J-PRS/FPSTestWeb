@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 
 import { GRAVITY } from '../core/config.js';
+import { onWallClockSweep } from './arena.js';
 import { acquireBatch, retireBatch, type BatchMap } from '../core/batchPool.js';
 import { impactBurst, blastBurst } from './vfx.js';
 import * as du from './effectDust.js';
@@ -22,6 +23,7 @@ interface Particle {
   vel: THREE.Vector3;
   life: number;
   maxLife: number;
+  dieAtMs?: number;
   color: THREE.Color;
   opacity: number;
   noGravity?: boolean;
@@ -132,6 +134,7 @@ interface BeamFx {
   mat: THREE.MeshBasicMaterial;
   life: number;
   maxLife: number;
+  dieAtMs?: number;
 }
 
 export class EffectsManager {
@@ -165,6 +168,34 @@ export class EffectsManager {
       document.addEventListener('visibilitychange', (): void => {
         if (!document.hidden) {this.purgeTransient();}
       });
+    }
+    // Wedged-stage insurance: beams/particles age by life -= dt inside the
+    // fx tick, so a dead tick leaves a lit beam or particle cloud frozen
+    // on screen permanently (the 2026-12-14 frozen-laser class). Aging is
+    // backstopped by wall-clock: any entry past dieAtMs never had a healthy
+    // frame lose it, and reaping here does not care whether the tick runs.
+    onWallClockSweep((): void => { this.sweepOverdue(); });
+  }
+
+  /** Deadline reaper for the wall-clock heartbeat - mirrors the update()
+   *  retirement paths exactly, just driven by dieAtMs instead of life. */
+  private sweepOverdue(): void {
+    const now = performance.now();
+    for (let i = this.beams.length - 1; i >= 0; i -= 1) {
+      const b = this.beams[i]!;
+      if (b.dieAtMs === undefined || now < b.dieAtMs) {continue;}
+      this.scene.remove(b.mesh);
+      this.beamPool.push(b);
+      this.beams[i] = this.beams[this.beams.length - 1]!;
+      this.beams.pop();
+    }
+    for (let i = this.particles.length - 1; i >= 0; i -= 1) {
+      const pt = this.particles[i]!;
+      if (pt.dieAtMs === undefined || now < pt.dieAtMs) {continue;}
+      pt.bucket.give(pt.slot);
+      this.deadP.push(pt);
+      this.particles[i] = this.particles[this.particles.length - 1]!;
+      this.particles.pop();
     }
   }
 
@@ -230,6 +261,7 @@ export class EffectsManager {
     p.vel.copy(vel);
     p.maxLife = life;
     p.life = p.maxLife;
+    p.dieAtMs = performance.now() + (life + 2) * 1000; // wall-clock backstop - the tick normally retires it first
     p.color.copy(color);
     p.opacity = opts.opacity ?? 0.7;
     p.noGravity = opts.noGravity;
@@ -336,6 +368,7 @@ export class EffectsManager {
     b.mat.opacity = 0.85;
     b.maxLife = lifeS;
     b.life = b.maxLife;
+    b.dieAtMs = performance.now() + (lifeS + 2) * 1000; // wall-clock backstop - frozen-laser insurance
     this.scene.add(b.mesh);
     this.beams.push(b);
   }

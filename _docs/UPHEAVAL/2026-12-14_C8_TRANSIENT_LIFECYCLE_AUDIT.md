@@ -1,0 +1,70 @@
+# Transient Lifecycle Audit - 2026-12-14
+
+Full census of every visual-transient ownership surface in the client,
+graded against one question: **can this artifact outlive its welcome if
+its tick dies, its owner dies, or the session reseats under it?**
+
+The failure shape that motivated the audit (same day): scorch decals,
+explosions, beams, and shells frozen mid-air permanently after a double
+reseat - aging everywhere was tick-driven (`life -= dt`), reaping was
+owner-cooperative, and the reapers themselves depended on the health of
+the thing being reaped.
+
+## The structural law
+
+Every transient visual must satisfy one of:
+
+1. **Arena-owned** - registered array; wall-clock deadline reaps no
+   matter what; per-object exception containment; scorchEarth purge.
+2. **Wall-clock-backstopped pool** - tick-aged normally, but a shared
+   5s wall-clock heartbeat (`onWallClockSweep`) reaps anything overdue
+   even if the frame loop never ticks again.
+3. **Wire-state-convergent** - replicas whose teardown is a state diff
+   (roster reconcile), not an event edge - lossless by construction.
+
+Anything meeting none of the three is a convicted hole.
+
+## Census
+
+| Surface | Shape | Verdict | Mechanism |
+|---|---|---|---|
+| scorches/splats | world arrays | **CLOSED** | arena, deadline 8s/55s, caps 48/24 |
+| explosions/implosions | world arrays | **CLOSED** | arena, 10s/8s, explosion 48-cap + 260m rule kept |
+| debrisList/playerDebrisList | world arrays | **CLOSED** (this commit) | arena, 12s deadline, distance-tiered shard budget kept as registration tick |
+| aoeGizmos | debug array | **CLOSED** (this commit) | arena, 10s |
+| RibbonTrail slots | self-registered liveSet | **CLOSED** (this commit) | sweepStale now wall-clock driven at 2s (was game-tick call site - reaper died with the reaped); globalStall rebaseline capped at 5 consecutive sweeps - a wedged loop used to make frozen streaks immortal because the guard rebaselined forever |
+| beams (EffectsManager) | pool array | **CLOSED** (this commit) | dieAtMs stamped at spawn, sweepOverdue on wall-clock heartbeat - the frozen-laser class |
+| particles (EffectsManager) | pool buckets | **CLOSED** (this commit) | same dieAtMs backstop |
+| projectile replicas (shells) | wire replicas | **CLOSED** (pre-existing) | projRoster two-heartbeat state-diff teardown - lossless by construction; dropVolatileWorldFx at rebase |
+| deployables / fieldRings | wire replicas + terrain slots | **CONVERGENT** | snapshot reconcile drops what the server no longer lists; staleWatch fieldRing census guards the invariant ring-count <= deploy-count |
+| quarks/trail particle systems (vfxRuntime) | self-managed pools | **PARTIAL** | starve-reaper exists with self-healing detach semantics but is tick-driven; frozen residue is small-artifact noise, not geometry. Tranche 3: stamp systems, sweep stale ones wall-clock |
+| gibs (swarms.ts) | typed-array slot pools | **PARTIAL** | intrinsic per-slot life but tick-aged; a dead lane freezes instanced chunks mid-air. No memory leak (pool). Tranche 3 candidate - needs per-slot wall-clock stamps in the pool struct |
+| cam swipes (swingTrails) | module list of ribbon records | **COVERED-BY-PROXY** | the visible artifact is a RibbonTrail slot, reaped wall-clock now; dead records linger in a module array invisibly (memory-only, bounded small) |
+| hitViz flashes | small array | **LOW** | sub-second flashes; eviction path disposes correctly; worst case a frozen small flash |
+| damage numbers | pooled sprites | **LOW** | sub-second; hudTick-driven |
+| speedlines/ambient/birds | continuous, not transient | n/a | no expiry semantics to violate |
+| spawn gizmos/structures | persistent world geometry | n/a | not transient |
+
+## What "impossible by design" now means
+
+A permanent visible artifact requires ALL of these independent failures
+at once: the frame-loop fx stage dies, AND the object escapes arena
+deadline death (arrays), AND the wall-clock heartbeat interval dies
+(pools/ribbons), AND the reseat scorchEarth never runs, AND the wire
+roster never converges (replicas). The first four are independent
+mechanisms sharing no code path; the interval doesn't even share the
+rAF scheduler. Single points of failure no longer produce permanence -
+they produce a visible hiccup and a log line.
+
+## Open residuals (honest)
+
+- The wedge itself - whatever froze the fx stage post-reseat on
+  2026-12-14 - is now harmless-to-visuals but still unknown. The
+  fxLaneProbe/staleWatch instrumentation remains to convict it if it
+  recurs; with trash self-cleaning, the symptom becomes "fx hiccup"
+  instead of "permanent artifact archaeology".
+- Quarks/gibs tranche 3: same wall-clock stamp treatment, needs
+  per-system/per-slot semantics - small win, moderate care.
+- zombiePushes owner-hygiene: the reaper now closes the visible hole
+  regardless, but owners that outlive ribbons still waste slots -
+  the tag census (`reapedByTag`) names them when it happens.

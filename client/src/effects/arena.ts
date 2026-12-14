@@ -132,7 +132,20 @@ export function scorchEarth(): number {
 /** Wedged-stage backstop: if the fx tick stops running entirely (the
  *  2026-12-14 post-reseat freeze shape), trash must still die. dispose()
  *  is mesh removal - safe off the frame on the same thread. 5s cadence
- *  is invisible next to the deadlines it backstops. */
+ *  is invisible next to the deadlines it backstops. The interval doubles
+ *  as the wall-clock heartbeat for pooled systems (beams/particles/
+ *  ribbons) whose aging is tick-driven: their sweeps register here so
+ *  reaping never depends on the health of the thing being reaped. */
+const sweepHooks: (() => void)[] = [];
+
+/** Register a wall-clock sweep for a pooled visual system. Runs every 5s
+ *  regardless of frame-loop health - the structural answer to "the lane
+ *  died and the pool froze mid-air". Keep the sweep O(live), never alloc. */
+export function onWallClockSweep(fn: () => void): void {
+  sweepHooks.push(fn);
+  armReaper();
+}
+
 function armReaper(): void {
   if (reaperArmed) { return; }
   reaperArmed = true;
@@ -142,6 +155,9 @@ function armReaper(): void {
       if (now < m.deadline) { continue; }
       const idx = m.sys.arr.indexOf(obj);
       if (idx === -1) { meta.delete(obj); } else { reap(obj, m.sys.arr, idx); }
+    }
+    for (const hook of sweepHooks) {
+      try { hook(); } catch { /* a broken sweep must not mute the others */ }
     }
   }, 5000);
 }

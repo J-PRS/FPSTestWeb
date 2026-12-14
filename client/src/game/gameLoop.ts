@@ -18,7 +18,7 @@ import type { AmbientBirds } from '../effects/birds.js';
 import { screenShake } from '../effects/screenShake.js';
 import type { ProjectileMeshes } from '../effects/projectileVisuals.js';
 import { updateVfx, lastUpdateVfxMs } from '../effects/vfx.js';
-import { registerFxSystem, arenaTick } from '../effects/arena.js';
+import { registerFxSystem, arenaTick, type TransientFx } from '../effects/arena.js';
 import type { Explosion } from '../effects/explosion.js';
 import { updateHitViz } from '../effects/hitViz.js';
 import { collectDiag } from '../core/fxDiag.js';
@@ -108,14 +108,6 @@ const CLASSIC_MODE = urlParams.isClassic;
 // ?nanscan=1 - see fxTick; hunts the screen-covering-triangle flash.
 const NANSCAN = urlParams.get('nanscan') === '1';
 let nanProbeBound = false;
-
-// Dead-checkable effect list - update each, dispose+splice the finished.
-function updateDeadList<T extends { update(dt: number): void; dead: boolean; dispose(): void }>(list: T[], dt: number): void {
-  for (let i = list.length - 1; i >= 0; i -= 1) {
-    list[i]?.update(dt);
-    if (list[i]?.dead) { list[i]?.dispose(); list.splice(i, 1); }
-  }
-}
 
 const _aliveCount = (l: { dead: boolean }[]): number => { let n = 0; for (const e of l) {if (!e.dead) {n += 1;}} return n; };
 
@@ -583,6 +575,17 @@ function ensureFxArena(deps: GameLoopDeps): void {
     },
   });
   registerFxSystem({ name: 'implosions', arr: deps.world.implosions, ttlMs: 8000 });
+  // Debris keep their distance-tiered shard budget as a registration
+  // option; the wall-clock deadline is what makes the 6-8s parked-chunk
+  // class impossible rather than merely unlikely.
+  const debrisTick = (obj: TransientFx, dt: number, cam: { x: number; y: number; z: number }): void => {
+    const d = obj as unknown as { ox: number; oy: number; oz: number; update(dt: number, budget?: number): void };
+    const dx = d.ox - cam.x, dy = d.oy - cam.y, dz = d.oz - cam.z;
+    d.update(dt, dx * dx + dy * dy + dz * dz < VFX_NEAR_SQ ? 1.5 : 0.15);
+  };
+  registerFxSystem({ name: 'debris', arr: deps.world.debrisList as unknown as TransientFx[], ttlMs: 12_000, tick: debrisTick });
+  registerFxSystem({ name: 'playerDebris', arr: deps.world.playerDebrisList as unknown as TransientFx[], ttlMs: 12_000, tick: debrisTick });
+  registerFxSystem({ name: 'aoeGizmos', arr: deps.world.aoeGizmos, ttlMs: 10_000 });
 }
 function fxTick(deps: GameLoopDeps, st: LoopState, budget: ReturnType<typeof createFrameBudget>, fxDt: number): void {
   fxLaneProbe.ticks += 1;
@@ -616,36 +619,8 @@ function fxTick(deps: GameLoopDeps, st: LoopState, budget: ReturnType<typeof cre
   st.fxJobs.length = 0;
   st.fxJobs.push(
     ['effects', (dt: number): void => deps.lazyEffects().update(dt)],
-    ['debris', (dt: number): void => updateDeadList(deps.world.debrisList, dt)],
-    ['pdebris', (dt: number): void => {
-      const list = deps.world.playerDebrisList;
-      const cam = deps.camera.position;
-      // A nearby mass kill otherwise turns this one job into a 7ms+
-      // spike: past the cap, remaining debris take a ~zero deadline -
-      // the same resumable slice path far debris already use.
-      const t0 = performance.now();
-      let i = list.length - 1;
-      for (; i >= 0; i -= 1) {
-        const d = list[i]!;
-        const dx = d.ox - cam.x, dy = d.oy - cam.y, dz = d.oz - cam.z;
-        if (dx * dx + dy * dy + dz * dz < VFX_NEAR_SQ) {
-          // Resumable shard budget - one debris can't overdraw the cap.
-          d.update(dt, 1.5 - (performance.now() - t0));
-          if (performance.now() - t0 > 1.5) {i -= 1; break; }
-        } else {d.update(dt, 0.15);} // far: resumable ~1-shard slice -
-        // tickAge froze shards mid-air at spawn positions for their
-        // whole 6-8s life (same parked-ring bug as Explosion.tickAge)
-        if (d.dead) { d.dispose(); list.splice(i, 1); }
-      }
-      for (; i >= 0; i -= 1) {
-        const d = list[i]!;
-        d.update(dt, 0.05); // over-budget tail - one shard a frame still beats frozen chunks
-        if (d.dead) { d.dispose(); list.splice(i, 1); }
-      }
-    }],
     ['gibs', (dt: number): void => updateGibs(dt)],
     ['swipes', (dt: number): void => updateSwings(dt, deps.camera)],
-    ['aoegiz', (dt: number): void => updateDeadList(deps.world.aoeGizmos, dt)],
   );
   if (st.fxCursor > 0) {st.fxJobs.push(...st.fxJobs.splice(0, st.fxCursor));}
   st.fxCursor = (st.fxCursor + 1) % st.fxJobs.length;
