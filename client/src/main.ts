@@ -1409,6 +1409,32 @@ const { requestLock } = wireOverlayInput({
 
 wireDevFreshness(serverEndpoints);
 
+function wireDeadAuditProbe(): void {
+  void import('./core/deadAudit.js').then((m): void => {
+    const ins = (window as unknown as { __inspect: { census?: unknown; censusExemplars?: unknown } }).__inspect;
+    ins.census = m.censusScene;
+    ins.censusExemplars = m.censusExemplars;
+    (ins as { censusOrigin?: unknown }).censusOrigin = m.censusOrigin;
+  }).catch((): void => {});
+}
+
+function wireParityProbe(): void {
+  void import('./game/parity.js').then((m): void => {
+    (window as unknown as { __parityDump: unknown }).__parityDump = (): unknown => m.parityLines();
+  }).catch((): void => {});
+}
+
+function wireGhostClaimProbe(): void {
+  void import('./game/ghostClaim.js').then((m): void => {
+    (window as unknown as { __gcProbe: unknown }).__gcProbe = m.ghostClaim;
+    // paintedAt is the paint census - entries persist past the single
+    // slot's churn, so one probe read answers 'did ANY paint ever fire'
+    // without catching the 350ms window.
+    (window as unknown as { __paintCount: () => unknown }).__paintCount =
+      (): unknown => ({ n: m.paintedAt.size, ages: [...m.paintedAt.values()].map((v): number => Math.round(performance.now() - v)).slice(0, 10) });
+  }).catch((): void => {});
+}
+
 // Auto-start: init immediately, overlay stays hidden until ESC is pressed
 init().then(async (): Promise<void> => {
   gameStarted = true;
@@ -1485,12 +1511,7 @@ init().then(async (): Promise<void> => {
   // 'no scene' in real dumps). Read-only surface; the Alt+Q dump already
   // exposes richer state than this.
   (window as unknown as { __inspect: unknown }).__inspect = { scene, world };
-  void import('./core/deadAudit.js').then((m): void => {
-    const ins = (window as unknown as { __inspect: { census?: unknown; censusExemplars?: unknown } }).__inspect;
-    ins.census = m.censusScene;
-    ins.censusExemplars = m.censusExemplars;
-    (ins as { censusOrigin?: unknown }).censusOrigin = m.censusOrigin;
-  }).catch((): void => {});
+  wireDeadAuditProbe();
   // Debug wiring (window.__test, __playRec, stateDebug) - dev hosts only.
   if (devtoolsOn && isDevHost() && (import.meta.env.DEV || urlParams.debug)) {await wireDebugTools();}
   // ?autopilot rides EVERY host including prod - the bot-driven soak is
@@ -1504,9 +1525,7 @@ init().then(async (): Promise<void> => {
     // Probe surface for driverless diagnosis: why a soak stalls is
     // invisible without the input fields the pilot writes. Autopilot-
     // param gated - normal sessions expose nothing.
-    import('./game/parity.js').then((m) => {
-      (window as unknown as { __parityDump: unknown }).__parityDump = (): unknown => m.parityLines();
-    });
+    wireParityProbe();
     (window as unknown as { __pilotProbe: unknown }).__pilotProbe = (): unknown => {
       const gc = (window as unknown as { __gcProbe?: { id: string; shot?: string; at: number } }).__gcProbe;
       return {
@@ -1527,14 +1546,7 @@ init().then(async (): Promise<void> => {
     };
     // Attribution chain probe: the ghostClaim singleton decides whether
     // per-shell attribution can ever reach the wire - expose it live.
-    import('./game/ghostClaim.js').then((m): void => {
-      (window as unknown as { __gcProbe: unknown }).__gcProbe = m.ghostClaim;
-      // paintedAt is the paint census - entries persist past the single
-      // slot's churn, so one probe read answers 'did ANY paint ever fire'
-      // without catching the 350ms window.
-      (window as unknown as { __paintCount: () => unknown }).__paintCount =
-        (): unknown => ({ n: m.paintedAt.size, ages: [...m.paintedAt.values()].map((v): number => Math.round(performance.now() - v)).slice(0, 10) });
-    });
+    wireGhostClaimProbe();
   }
   // In-game log mirror - subscribes to Logger once so every later line
   // (and the Alt+Q/backquote/DEBUG-toggle reveals) has a live feed.
