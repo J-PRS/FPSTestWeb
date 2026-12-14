@@ -5,7 +5,7 @@
  * a deposit path dumping many particles into one spot. */
 import { describe, it, expect, vi } from 'vitest';
 import * as THREE from 'three';
-import { initVfx, updateVfx } from '../effects/vfxRuntime.js';
+import { initVfx, updateVfx, vfxBatcher } from '../effects/vfxRuntime.js';
 import { QuarksTrail } from '../effects/vfx.js';
 import { RKT_CONFIG } from '../projectiles/rocketLauncherConfig.js';
 
@@ -29,6 +29,8 @@ describe('missile trail particle bunching - sim flight', (): void => {
       age: (): number => age,
     });
     expect((trail as unknown as { ps: unknown }).ps).toBeTruthy();
+    const batch = vfxBatcher()?.batches[0] as { maxParticles?: number } | undefined;
+    expect(batch?.maxParticles).toBeGreaterThanOrEqual(8192);
 
     const dt = 1 / 60;
     const FRAME_N = Math.ceil(3.2 / dt); // ~3.2s flight (maxLife reach)

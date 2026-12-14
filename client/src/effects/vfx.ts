@@ -478,6 +478,12 @@ this.segCount += 1;
     // this owner rewrites it every emit, which is also what resets a
     // checkout's previously-scaled a/b back toward full config values.
     this.rampLife(config);
+    // Trails are continuous emitters, so bursts alone cannot bound the
+    // particle load: thin their density with the same pressure curve.
+    // ConstantValue is mutable by design; no allocation in the hot path.
+    if (this.ps.emissionOverDistance instanceof ConstantValue) {
+      this.ps.emissionOverDistance.value = config.trailParticlesPerUnit * vfxPressure();
+    }
     // Emit-time jump cut - the deposit is the segment the emitter
     // traveled, so ANY discontinuity (teleport, resync sweep, correction
     // glide) has to be refused HERE, inside emit, not left to every

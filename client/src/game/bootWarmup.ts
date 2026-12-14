@@ -3,6 +3,7 @@ import { ChildLogger } from '../core/Logger.js';
 import { pendingSpawn, recentBirths } from '../core/compileHook.js';
 import { pinMaterials, pinPrograms, pinStats } from '../core/materialPin.js';
 import { registerDiag } from '../core/fxDiag.js';
+import { lastUpdateVfxMs, vfxSpikes, vfxStats } from '../effects/vfxRuntime.js';
 
 const STABLE_FRAME_SECONDS = 0.035;
 const WINDOW_SIZE = 30;
@@ -19,6 +20,29 @@ const OBSERVE_SECONDS = 10;
 const HITCH_FRAME_SECONDS = 0.05;
 
 const logger = new ChildLogger('BootWarmup');
+
+function spikePart(info: Record<string, unknown> | undefined): string {
+  if (!info) {return '';}
+  const pick = (k: string): number => typeof info[k] === 'number' ? Math.round(info[k] as number) : 0;
+  return ` total${pick('total')}/sim${pick('sim')}/build${pick('build')}${info.buildWhat ? `:${String(info.buildWhat).slice(0, 24)}` : ''}/book${pick('book')}/q${pick('queue')}`;
+}
+
+function fxSnapshot(): string {
+  const st = vfxStats();
+  const now = performance.now();
+  const spike = vfxSpikes.toReversed().find((s): boolean => typeof s.t === 'number' && now - (s.t as number) < 300);
+  return `${Math.round(lastUpdateVfxMs)}ms/${st.systems}sys/${st.particles}p${spikePart(spike)}`;
+}
+
+function phaseSnapshot(phases: Record<string, number> | undefined): string | undefined {
+  if (!phases) {return undefined;}
+  const parts = Object.entries(phases)
+    .filter(([k, v]): boolean => k.startsWith('c:') && v >= 3)
+    .toSorted((a, b): number => b[1] - a[1])
+    .slice(0, 5)
+    .map(([k, v]): string => `${k.slice(2)}${v.toFixed(0)}`);
+  return parts.length > 0 ? parts.join('/') : undefined;
+}
 
 /** Heavy work still in flight that the veil must hide (GLB retarget
  *  bake ~7s on main thread). Callers ++ at start, -- at settle;
@@ -67,8 +91,9 @@ export class BootWarmup {
   private baselineSeeded = false;
   private worst = 0;
   private p50Samples: number[] = [];
-  private hitches: { dt: number; at: number; gpu?: { programs: number; textures: number; geometries: number }; newProgs?: string[]; born?: string }[] = [];
+  private hitches: { dt: number; at: number; gpu?: { programs: number; textures: number; geometries: number }; newProgs?: string[]; born?: string; fx?: string; phases?: string }[] = [];
   private seenProgs = new Set<object>();
+  private prevGpu: { programs: number; textures: number; geometries: number } | null = null;
 
   get released(): boolean { return this.ready; }
 
@@ -104,7 +129,7 @@ export class BootWarmup {
     return fresh.length > 0 ? fresh : undefined;
   }
 
-  private observe(frameSeconds: number, gpu?: { programs: number; textures: number; geometries: number; progs?: { cacheKey?: string }[] }): void {
+  private observe(frameSeconds: number, gpu?: { programs: number; textures: number; geometries: number; progs?: { cacheKey?: string }[] }, phases?: Record<string, number>): void {
     const dt = Number.isFinite(frameSeconds) && frameSeconds > 0 ? frameSeconds : 0;
     if (dt <= 0 || this.observeS >= OBSERVE_SECONDS) {return;}
     // A backgrounded tab resumes with one frame spanning the whole hidden
@@ -115,7 +140,17 @@ export class BootWarmup {
     this.worst = Math.max(this.worst, dt);
     this.p50Samples.push(dt);
     const newProgs = gpu?.progs ? this.scanPrograms(gpu.progs) : undefined;
-    if (dt > HITCH_FRAME_SECONDS) {this.hitches.push({ dt, at: this.observeS, gpu, newProgs, born: newProgs?.length ? recentBirths(1500) : undefined });}
+    const gpuDelta = gpu && this.prevGpu ? {
+      programs: gpu.programs - this.prevGpu.programs,
+      textures: gpu.textures - this.prevGpu.textures,
+      geometries: gpu.geometries - this.prevGpu.geometries,
+    } : undefined;
+    if (gpu) {this.prevGpu = { programs: gpu.programs, textures: gpu.textures, geometries: gpu.geometries };}
+    // Birth attribution must not depend on a fresh program: the remaining
+    // post-warm hitches are exactly the no-new-program cases (first-draw
+    // validation, geometry upload, rig clone/build), so object births are
+    // the only forensic signal they carry.
+    if (dt > HITCH_FRAME_SECONDS) {this.hitches.push({ dt, at: this.observeS, gpu: gpuDelta, newProgs, born: recentBirths(1500), fx: fxSnapshot(), phases: phaseSnapshot(phases) });}
     if (this.observeS >= OBSERVE_SECONDS) {this.report();}
   }
 
@@ -156,9 +191,9 @@ export class BootWarmup {
     return false;
   }
 
-  tick(frameSeconds: number, gpu?: { programs: number; textures: number; geometries: number; progs?: { cacheKey?: string }[] }): void {
+  tick(frameSeconds: number, gpu?: { programs: number; textures: number; geometries: number; progs?: { cacheKey?: string }[] }, phases?: Record<string, number>): void {
     if (this.ready) {
-      this.observe(frameSeconds, gpu);
+      this.observe(frameSeconds, gpu, phases);
       return;
     }
     const dt = Number.isFinite(frameSeconds) && frameSeconds > 0 ? frameSeconds : 0;
@@ -205,8 +240,9 @@ export class BootWarmup {
   private report(): void {
     const sorted = [...this.p50Samples].toSorted((a, b) => a - b);
     const p = (q: number): number => (sorted[Math.min(sorted.length - 1, Math.floor(sorted.length * q))] ?? 0) * 1000;
+    const signed = (n: number): string => (n >= 0 ? `+${n}` : `${n}`);
     const top = this.hitches.toSorted((a, b) => b.dt - a.dt).slice(0, 5)
-      .map((h) => `${(h.dt * 1000).toFixed(0)}ms@${h.at.toFixed(1)}s${h.gpu ? ` p${h.gpu.programs}/t${h.gpu.textures}/g${h.gpu.geometries}` : ''}${h.newProgs?.length ? ` +${h.newProgs.length}prog[${h.newProgs.slice(0, 4).join(',')}]` : ''}${h.born ? ` born=${h.born}` : ''}`).join(' ');
+      .map((h) => `${(h.dt * 1000).toFixed(0)}ms@${h.at.toFixed(1)}s${h.gpu ? ` p${signed(h.gpu.programs)}/t${signed(h.gpu.textures)}/g${signed(h.gpu.geometries)}` : ''}${h.fx ? ` fx=${h.fx}` : ''}${h.phases ? ` ph=${h.phases}` : ''}${h.newProgs?.length ? ` +${h.newProgs.length}prog[${h.newProgs.slice(0, 4).join(',')}]` : ''}${h.born ? ` born=${h.born}` : ''}`).join(' ');
     const n = this.hitches.length;
     const line = `post-veil ${OBSERVE_SECONDS}s pacing: p50=${p(0.5).toFixed(1)}ms p95=${p(0.95).toFixed(1)}ms worst=${(this.worst * 1000).toFixed(1)}ms hitches=${n}${n > 0 ? ` top=${top}` : ''}`;
     if (n === 0) {logger.info(line);} else {logger.warn(line);}

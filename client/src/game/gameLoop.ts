@@ -1403,7 +1403,7 @@ export function createGameLoop(deps: GameLoopDeps): { start(): void; whenStable(
     // its own renders separately; here we meter real frames.
     ensureFxArena(deps); // before every gate - the wedge shape is fxTick never running
     const gpuInfo = deps.rendererSetup.renderer.info;
-    st.bootWarmup.tick(rawElapsed, { programs: gpuInfo.programs?.length ?? 0, textures: gpuInfo.memory.textures, geometries: gpuInfo.memory.geometries, progs: st.bootWarmup.observing ? (gpuInfo.programs as { cacheKey?: string; name?: string; type?: string }[] | undefined) : undefined });
+    st.bootWarmup.tick(rawElapsed, { programs: gpuInfo.programs?.length ?? 0, textures: gpuInfo.memory.textures, geometries: gpuInfo.memory.geometries, progs: st.bootWarmup.observing ? (gpuInfo.programs as { cacheKey?: string; name?: string; type?: string }[] | undefined) : undefined }, perf.snapshot());
     if (!tickVeilState(deps, st, rawElapsed, (d): void => renderFrame(deps, st, d))) {return;}
     perf.begin(deps.rendererSetup.renderer);
 

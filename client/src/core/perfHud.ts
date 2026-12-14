@@ -79,6 +79,7 @@ export function createPerfHud() {
   function snapshot(): Record<string, number> {
     const o: Record<string, number> = {};
     for (const [k, v] of phases) {o[k] = Number(v.toFixed(2));}
+    for (const [k, v] of cur) {o[`c:${k}`] = Number(v.toFixed(2));}
     o.frame = Number(frameMs.toFixed(2));
     o['w:frame'] = Number(worstMs.toFixed(2));
     for (const [k, v] of worstPhases) {o[`w:${k}`] = Number(v.toFixed(2));}

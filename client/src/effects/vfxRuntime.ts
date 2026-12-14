@@ -320,9 +320,28 @@ export function returnSystem(ps: ParticleSystem, key: string): void {
   detachSystem(ps);
 }
 
+// Preallocate every batch past combat peak. The library starts at 1000
+// particles and expands by disposing/recreating the whole instanced
+// geometry in the middle of update(); doing that with in-use GPU resources
+// is a driver-stall risk even when the CPU fill is only a few ms. 8192
+// rounds up to a 16000-particle backing store (about 1MB per float32
+// stream), small enough that always paying it beats a mid-fight realloc.
+const VFX_BATCH_PREALLOC = 8192;
+
+function preexpandBatch(ps: ParticleSystem): void {
+  const index = batcher?.systemToBatchIndex.get(ps);
+  const batch = index === undefined ? undefined : batcher?.batches[index] as {
+    maxParticles?: number;
+    expandBuffers?(target: number): void;
+  } | undefined;
+  if (!batch || typeof batch.expandBuffers !== 'function') {return;}
+  if ((batch.maxParticles ?? 0) <= VFX_BATCH_PREALLOC) {batch.expandBuffers(VFX_BATCH_PREALLOC);}
+}
+
 export function attachSystem(ps: ParticleSystem): void {
   if (attached.has(ps)) {return;}
   batcher?.addSystem(ps);
+  if (batcher?.systemToBatchIndex.has(ps)) {preexpandBatch(ps);}
   scene?.add(ps.emitter);
   // Aim-probe tag - a crosshair hit on a live Points cloud resolves back
   // to the system (paused/particle count) instead of an anonymous blur.
@@ -509,8 +528,10 @@ function shrinkPools(now: number): void {
 function runBookkeeping(camPos?: THREE.Vector3): void {
   // Distance-pause BEFORE the batch sim: skip offscreen systems this frame.
   // Covers every attached system (live bursts AND projectile trails).
+  let particles = 0;
   if (batcher) {
     for (const ps of batcher.systemToBatchIndex.keys()) {
+      particles += ps.particleNum;
       // Trails are exempt from the 180m distance-pause: a suspended system
       // emits nothing, so the particle trail would freeze mid-flight even
       // while the projectile keeps going - and trails are cheap continuous
@@ -524,10 +545,10 @@ function runBookkeeping(camPos?: THREE.Vector3): void {
   // Prune finished one-shots - emission ends at `duration`; particles
   // may outlive it, but quarks keeps rendering them until they die, so
   // the system must stay attached until then. `particleNum` is the
-  // truth, not the clock.
-  let particles = 0;
+  // truth, not the clock. The pressure census above counts every attached
+  // system, including trails: they are most of the particle load and must
+  // not be invisible to the LOD curve.
   for (const ps of live) {
-    particles += ps.particleNum;
     if (ps.time >= ps.duration && ps.particleNum === 0) {
       const kind = kindOf.get(ps);
       if (kind) {
@@ -756,7 +777,7 @@ trailStats.teleportJumps += 1;
   lastUpdateVfxMs = total;
   if (total > 8) {
     const simMs = performance.now() - tBook;
-    vfxSpikeLog({ total: Math.round(total), drivers: Math.round(tDrv - t0), build: Math.round(tBld - tDrv), buildWhat: built, book: Math.round(tBook - tBld), sim: Math.round(simMs), systems: batcher ? batcher.systemToBatchIndex.size : 0, live: _liveParticles, queue: buildQueue.length });
+    vfxSpikeLog({ t: Math.round(performance.now()), total: Math.round(total), drivers: Math.round(tDrv - t0), build: Math.round(tBld - tDrv), buildWhat: built, book: Math.round(tBook - tBld), sim: Math.round(simMs), systems: batcher ? batcher.systemToBatchIndex.size : 0, live: _liveParticles, queue: buildQueue.length });
   }
 }
 
