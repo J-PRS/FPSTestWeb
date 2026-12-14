@@ -6,7 +6,8 @@
 // processedTemplates from that file - even the first-per-variant
 // pipeline cost never runs on a client again.
 import * as THREE from 'three';
-import { PlayerModel, getVariantClips } from './entities/PlayerModel.js';
+import { PlayerModel } from './entities/PlayerModel.js';
+import { getVariantClips } from './entities/playerRigAssets.js';
 import { getProcessedTemplate } from './entities/playerTemplates.js';
 
 const { GLTFExporter } = await import('three/examples/jsm/exporters/GLTFExporter.js');
