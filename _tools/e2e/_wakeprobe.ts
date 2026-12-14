@@ -70,6 +70,10 @@ try {
   await new Promise((r) => setTimeout(r, 2000));
   const drainDebris = await debrisNAt();
   console.log(`debris pre-freeze=${preDebris} at-drain+2s=${drainDebris} delta=${drainDebris - preDebris} (<=0 proves suppression; small positive = live post-seat kills)`);
+  // Veil-abolition verdict (4929b4d0): the reseat must not black out -
+  // no #session-veil element at any point after the wake.
+  const veilN = await client.page.evaluate('document.getElementById("session-veil") ? 1 : 0').catch((): number => -1);
+  console.log(`veil post-wake=${veilN} (0 = no blackout - the JP-steer behavior; 1 = veil still arms)`);
   await new Promise((r) => setTimeout(r, 23000));
 
   // Probe-visible coherence state after the wake: veil down? seated?
