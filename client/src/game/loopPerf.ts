@@ -33,6 +33,23 @@ export function noteVfxShellSpike(span: number, innerMs: number): void {
   if (vfxShellSpikes.length > 6) {vfxShellSpikes.shift();}
 }
 
+/** Full cache keys of compile batches convicted inside render stalls.
+ *  BootWarmup's own post-veil window ends too early for mid-match joins;
+ *  this ring is what lets the dump diff late stalls against compileParallel's
+ *  key log instead of guessing from the truncated renderStalls label. */
+function noteRenderCompileKeys(programs: unknown[]): void {
+  try {
+    const w = window as unknown as { __renderCompileKeys?: { at: number; key: string }[] };
+    w.__renderCompileKeys ??= [];
+    for (const pr of programs) {
+      const key = (pr as { cacheKey?: string }).cacheKey;
+      if (!key) {continue;}
+      w.__renderCompileKeys.push({ at: Number((performance.now() / 1000).toFixed(2)), key });
+      if (w.__renderCompileKeys.length > 256) {w.__renderCompileKeys.shift();}
+    }
+  } catch { /* forensic only */ }
+}
+
 /** Single-frame render stall attribution: program/geometry/texture count
  *  deltas across the span separate shader-compile/first-upload stalls
  *  (counts grow) from driver/GC pauses (counts untouched). */
@@ -44,7 +61,9 @@ export function noteRenderSpike(ms: number, info: { programs?: unknown[] | null;
   // Empty shaderName hides behind the join ('+++' in the dump) - fall
   // back to the cacheKey head, which carries the shader chunk signature
   // (defines + material class) so a mid-combat straggler names itself.
-  const newProgs = (info.programs ?? []).slice(prePrograms)
+  const tail = (info.programs ?? []).slice(prePrograms);
+  noteRenderCompileKeys(tail);
+  const newProgs = tail
     .map((pr): string => {
       const p = pr as { name?: string; cacheKey?: string };
       if (typeof p.name === 'string' && p.name.length > 0) {return p.name;}

@@ -252,13 +252,19 @@ type CompileKeyRow = { t?: number; at?: number; key: string };
  *  present there but first-seen again later is compile-release churn. */
 export function compileKeyDiagnostics(): Record<string, unknown> {
   if (typeof window === 'undefined') {return {};}
-  const w = window as unknown as { __compileKeys?: CompileKeyRow[]; __postVeilProgs?: CompileKeyRow[] };
+  const w = window as unknown as { __compileKeys?: CompileKeyRow[]; __postVeilProgs?: CompileKeyRow[]; __renderCompileKeys?: CompileKeyRow[] };
   const compiled = new Set((w.__compileKeys ?? []).map((row): string => row.key));
+  // Dedupe by key across the boot post-veil window and the permanent
+  // render-stall ring; counts classify distinct shader variants, not hits.
+  const stallRows = new Map<string, CompileKeyRow>();
+  for (const row of [...(w.__postVeilProgs ?? []), ...(w.__renderCompileKeys ?? [])]) {
+    if (!stallRows.has(row.key)) {stallRows.set(row.key, row);}
+  }
   let uncovered = 0;
   let recompiled = 0;
   const uncoveredLabels: string[] = [];
   const recompiledLabels: string[] = [];
-  for (const row of w.__postVeilProgs ?? []) {
+  for (const row of stallRows.values()) {
     const label = `${row.at ?? row.t ?? '?'}s ${progLabel(row.key)}`;
     if (compiled.has(row.key)) {
       recompiled += 1;
@@ -270,7 +276,7 @@ export function compileKeyDiagnostics(): Record<string, unknown> {
   }
   return {
     compileKeyLog: compiled.size,
-    postVeilKeyLog: (w.__postVeilProgs ?? []).length,
+    postVeilKeyLog: stallRows.size,
     postVeilUncovered: uncovered,
     postVeilRecompiled: recompiled,
     ...(uncoveredLabels.length > 0 ? { postVeilUncovered0: uncoveredLabels.join(' | ') } : {}),

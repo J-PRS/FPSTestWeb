@@ -110,21 +110,26 @@ describe('compileKeyDiagnostics', () => {
     const w = window as unknown as {
       __compileKeys?: { t: number; key: string }[];
       __postVeilProgs?: { at: number; key: string }[];
+      __renderCompileKeys?: { at: number; key: string }[];
     };
     w.__compileKeys = [{ t: 1, key: 'basic,old,hull' }];
     w.__postVeilProgs = [
       { at: 2, key: 'basic,old,hull' },
       { at: 3, key: 'lambert,new,rim' },
     ];
+    w.__renderCompileKeys = [{ at: 113, key: 'physical,late,grunge' }];
     try {
       const diag = compileKeyDiagnostics();
       expect(diag.postVeilRecompiled).toBe(1);
-      expect(diag.postVeilUncovered).toBe(1);
+      expect(diag.postVeilUncovered).toBe(2);
+      expect(diag.postVeilKeyLog).toBe(3);
       expect(String(diag.postVeilRecompiled0)).toContain('basic:hull');
       expect(String(diag.postVeilUncovered0)).toContain('lambert:rim');
+      expect(String(diag.postVeilUncovered0)).toContain('physical:grunge');
     } finally {
       delete w.__compileKeys;
       delete w.__postVeilProgs;
+      delete w.__renderCompileKeys;
     }
   });
 });
