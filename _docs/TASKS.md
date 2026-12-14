@@ -224,3 +224,10 @@
   - ExplosionTracker / corpse-fling rings: time-windowed cleanup + hard caps (12).
   - Session veil layering: z-order verified - covers feed/overlay during rejoin churn.
   - Verdict: no code change remains that buys pollution protection; strongest residual sensor is real-machine Alt+Q dumps.
+
+## 2026-12-14 - rejoin probe: crash-shape reconnect fully verdicted PASS
+End-to-end proof in the exact server-death shape (taskkill + restart):
+veil max=0 across 113 samples (no blackout ever - the JP steer), and the
+bandwidth arc shows detection in 500ms, flap-damper backoff, reseat with
+snapshots flowing ~10s after death (re-seat=PASS, final down=30KB/s).
+Harness: _tools/e2e/_rejoinprobe.ts; verdicts via window.__netBw expose.
