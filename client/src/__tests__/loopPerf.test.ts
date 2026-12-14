@@ -7,13 +7,16 @@ describe('noteRenderSpike', (): void => {
     w.__renderCompileKeys = [];
     renderSpikes.length = 0;
     try {
+      const oldProgram = { cacheKey: 'basic,old,hull' };
+      const droppedProgram = { cacheKey: 'basic,released,transient' };
       noteRenderSpike(30, {
-        programs: [{ cacheKey: 'basic,old,hull' }, { cacheKey: 'lambert,new,rim' }],
+        programs: [oldProgram, { cacheKey: 'lambert,new,rim' }],
         memory: { geometries: 0, textures: 0 },
         render: { calls: 0 },
-      }, 1, 0, 0);
+      }, new Set([oldProgram, droppedProgram]), 0, 0);
 
       expect(w.__renderCompileKeys?.map((row): string => row.key)).toEqual(['lambert,new,rim']);
+      expect(renderSpikes[0]?.['dProg']).toBe(1);
     } finally {
       delete w.__renderCompileKeys;
       renderSpikes.length = 0;

@@ -1307,7 +1307,7 @@ function renderFrame(deps: GameLoopDeps, st: LoopState, dt: number): void {
 
   // Render-stall forensics ride renderer.info deltas - see noteRenderSpike.
   const preInfo = renderer.info;
-  const prePrograms = preInfo.programs?.length ?? 0;
+  const prePrograms = new Set(preInfo.programs ?? []);
   const preGeo = preInfo.memory.geometries, preTex = preInfo.memory.textures;
   const r0 = performance.now();
   gpuBegin(renderer);

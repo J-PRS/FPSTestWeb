@@ -53,15 +53,16 @@ function noteRenderCompileKeys(programs: unknown[]): void {
 /** Single-frame render stall attribution: program/geometry/texture count
  *  deltas across the span separate shader-compile/first-upload stalls
  *  (counts grow) from driver/GC pauses (counts untouched). */
-export function noteRenderSpike(ms: number, info: { programs?: unknown[] | null; memory: { geometries: number; textures: number }; render: { calls: number } }, prePrograms: number, preGeo: number, preTex: number): void {
+export function noteRenderSpike(ms: number, info: { programs?: unknown[] | null; memory: { geometries: number; textures: number }; render: { calls: number } }, prePrograms: ReadonlySet<unknown>, preGeo: number, preTex: number): void {
   if (ms <= 25) {return;}
   // Name the NEW programs - counts say "9 compiled", names say what.
-  // Programs append monotonically once materials pin at boot, so the
-  // tail past the pre-count is the compile batch itself.
+  // Identity diff, not count-tail slicing: three's releaseProgram
+  // swap-removes entries, so a released transient can move an old program
+  // into the apparent tail and hide or misname the real compile batch.
   // Empty shaderName hides behind the join ('+++' in the dump) - fall
   // back to the cacheKey head, which carries the shader chunk signature
   // (defines + material class) so a mid-combat straggler names itself.
-  const tail = (info.programs ?? []).slice(prePrograms);
+  const tail = (info.programs ?? []).filter((pr): boolean => !prePrograms.has(pr));
   noteRenderCompileKeys(tail);
   const newProgs = tail
     .map((pr): string => {
@@ -72,7 +73,7 @@ export function noteRenderSpike(ms: number, info: { programs?: unknown[] | null;
       }
       return '?';
     });
-  const dProgN = (info.programs?.length ?? 0) - prePrograms;
+  const dProgN = tail.length;
   renderSpikes.push({ ms: Math.round(ms),
     dProg: dProgN,
     born: dProgN > 0 ? recentBirths(1500) : undefined,
