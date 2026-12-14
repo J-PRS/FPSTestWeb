@@ -943,6 +943,11 @@ function wireDebugKeys(deps: GameLoopDeps, perf: ReturnType<typeof createPerfHud
     import('../entities/remoteAnim.js').then((m): void => {
       (window as unknown as Record<string, unknown>).__forceRemoteLod = (l: 0 | 1 | null): void => m.setForcedRemoteLod(l);
     }).catch((): void => {});
+    // __debrisN - live kill-debris count for the drain-suppression probe:
+    // freeze accumulated kills must never add to it through the wake drain.
+    Object.defineProperty(window, '__debrisN', {
+      get: (): number => deps.world.playerDebrisList.length,
+    });
     // geoNaN watch - names the owner of any buffer whose bounding sphere
     // computes NaN (the spam was ownerless before this probe existed).
     installGeoNaNWatch(deps.sceneSetup.scene);

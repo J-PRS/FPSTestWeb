@@ -20,6 +20,7 @@ try {
   await client.page.waitForFunction('window.__perf', { timeout: 120000 });
   console.log('client up - stabilizing 30s');
   await new Promise((r) => setTimeout(r, 30000));
+  const debrisBefore = await client.page.evaluate('window.__debrisN ?? -1') as number;
 
   // JP's exact case: tab hidden AND chrome-frozen. The hidden override
   // lands first (the visibility handler records hiddenAt), the lifecycle
@@ -41,8 +42,9 @@ try {
     console.log('setWebLifecycleState unavailable:', String(e).slice(0, 80));
   }
   const frozenAt = Date.now();
-  console.log('hidden+frozen - holding 60s');
-  await new Promise((r) => setTimeout(r, 60000));
+  const freezeMs = Number(process.env.WAKE_FREEZE_MS ?? 60000);
+  console.log('hidden+frozen - holding', freezeMs / 1000, 's');
+  await new Promise((r) => setTimeout(r, freezeMs));
 
   if (froze) {
     try { await cdp.send('Page.setWebLifecycleState', { state: 'active' } as never); } catch { /* best-effort */ }
@@ -57,7 +59,18 @@ try {
     } catch (e) { return String(e); }
   })()`);
   console.log('thawed after', (Date.now() - frozenAt) / 1000, 's - capturing wake window 25s');
-  await new Promise((r) => setTimeout(r, 25000));
+  // Drain-suppression read: debris count right after the drain burst
+  // (~2s) must not exceed the pre-freeze count - freeze-accumulated kills
+  // are minutes-stale history and must never bake debris. Live post-seat
+  // kills can add later, so the early read is the verdict window.
+  const debrisNAt = async (): Promise<number> => {
+    try { return await client.page.evaluate('window.__debrisN ?? -1') as number; } catch { return -1; }
+  };
+  const preDebris = debrisBefore;
+  await new Promise((r) => setTimeout(r, 2000));
+  const drainDebris = await debrisNAt();
+  console.log(`debris pre-freeze=${preDebris} at-drain+2s=${drainDebris} delta=${drainDebris - preDebris} (<=0 proves suppression; small positive = live post-seat kills)`);
+  await new Promise((r) => setTimeout(r, 23000));
 
   // Probe-visible coherence state after the wake: veil down? seated?
   const post = await client.page.evaluate(`(() => {
