@@ -54,6 +54,10 @@ export interface StateDebugContext {
 
   getLastSentPos(): { x: number; y: number; z: number };
 
+  /** HUD death overlay/visibility - the local liveness heal mirrors the
+   *  respawn edge's HUD writes. Optional: devTools ctx has no HUD. */
+  hud?: { hide(): void; show(): void; setDeathOverlay(on: boolean): void };
+
   /** Match state - mode/team/scores/playback, for the diagnostics dump. */
 
   world?: { mode?: string; localTeam?: string; teamScores?: { alpha: number; bravo: number } | null; ffaScores?: Map<string, number>; matchEndsAt?: number | null; playbackMode?: boolean; flagStates?: Record<string, 'home' | 'carried' | 'dropped' | undefined>; flagMarkers?: Map<string, { carrier: string | null }>; netPickups?: Map<number, { kind: string }> };
@@ -1422,6 +1426,45 @@ function healLocalFromSnapshot(sp: SnapshotPlayer, ctx: StateDebugContext, netwo
     }
   }
 
+  healLocalLiveness(sp, ctx, networkManager, logger);
+
+}
+
+/** Liveness convergence: kill/respawn are one-shot edges - a loss or
+ *  mis-order across a reconnect flap leaves the local seat diverged
+ *  FOREVER (the remote roster has always had this flip heal; the local
+ *  seat is exactly where the desync spam convicted it). Server owns
+ *  liveness absolutely. */
+function healLocalLiveness(sp: SnapshotPlayer, ctx: StateDebugContext, networkManager: NetworkManager, logger: ChildLogger): void {
+  const player = ctx.getPlayer();
+  if (player.isDead === sp.isDead) {return;}
+  if (sp.isDead) {
+    // A missed kill edge must not leave the seat visibly alive -
+    // mirror the death edge's latch.
+    player.isDead = true;
+    player.deadConfirmedByWire = true; // the snapshot IS wire truth - hits on this corpse must not un-die it
+    player.health = 0;
+    ctx.hud?.hide();
+    ctx.hud?.setDeathOverlay(true);
+    logger.warn('[StateHash] local liveness healed: dead (server truth, kill edge lost)');
+    return;
+  }
+  if (Date.now() - networkManager.lastHealthEventAt <= 1500) {return;}
+  // Revive mirrors the respawn edge - including the corpse->spawn
+  // reseat, since server truth has the body at the respawn point.
+  // Freshness gate: a kill/respawn edge inside 1.5s means lanes may
+  // still be reordering around the flap - the edge wins this cycle
+  // and the next probe converges whatever settles.
+  player.resetLifeState();
+  player.health = Number.isFinite(sp.health) ? sp.health : player.health;
+  if (Number.isFinite(sp.position.x + sp.position.y + sp.position.z) && player.pos) {
+    player.pos.set(sp.position.x, sp.position.y, sp.position.z);
+    player.syncMovement();
+    player.markTeleport();
+  }
+  ctx.hud?.show();
+  ctx.hud?.setDeathOverlay(false);
+  logger.warn('[StateHash] local liveness healed: revived (server truth, respawn edge lost)');
 }
 
 

@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import {wireStateDebug, type StateDebugContext} from '../core/stateDebug.js';
 import { NetworkManager } from '../networking/NetworkManager.js';
 import type { RemotePlayer } from '../entities/RemotePlayer.js';
@@ -12,12 +12,25 @@ import type { SnapshotPlayer } from '../../../shared/protocol.js';
 
 const log = { debug: (): void => { return; }, info: (): void => { return; }, warn: vi.fn(), error: (): void => { return; } };
 
-function mk(): { nm: NetworkManager; ctx: StateDebugContext; remotePlayers: Map<string, RemotePlayer>; } {
+function mkPlayer(): Player {
+  return {
+    health: 100, isDead: false,
+    pos: { set: vi.fn() },
+    resetLifeState: vi.fn(function (this: { isDead: boolean }): void { this.isDead = false; }),
+    syncMovement: vi.fn(),
+    markTeleport: vi.fn(),
+  } as unknown as Player;
+}
+
+function mk(): { nm: NetworkManager; ctx: StateDebugContext; remotePlayers: Map<string, RemotePlayer>; player: Player; hud: { hide: ReturnType<typeof vi.fn>; show: ReturnType<typeof vi.fn>; setDeathOverlay: ReturnType<typeof vi.fn> }; } {
   const nm = new NetworkManager();
   const remotePlayers = new Map<string, RemotePlayer>();
+  const player = mkPlayer();
+  const hud = { hide: vi.fn(), show: vi.fn(), setDeathOverlay: vi.fn() };
   const ctx: StateDebugContext = {
     networkManager: nm,
-    getPlayer: (): Player => ({ health: 100, isDead: false }) as unknown as Player,
+    hud,
+    getPlayer: (): Player => player,
     remotePlayers: remotePlayers as StateDebugContext['remotePlayers'],
     projectiles: [],
     getLastSentPos: (): { x: number; y: number; z: number; } => ({ x: 0, y: 0, z: 0 }),
@@ -25,7 +38,7 @@ function mk(): { nm: NetworkManager; ctx: StateDebugContext; remotePlayers: Map<
     logger: log as unknown as StateDebugContext['logger'],
   };
   wireStateDebug(ctx);
-  return { nm, ctx, remotePlayers };
+  return { nm, ctx, remotePlayers, player, hud };
 }
 
 // A mismatch forces sendSnapshotRequest; reply via the onSnapshot hook.
@@ -46,6 +59,7 @@ function driveSnapshot(ctx: StateDebugContext, serverPlayers: SnapshotPlayer[]):
 
 describe('stateDebug snapshot heal', (): void => {
   beforeEach((): void => { vi.clearAllMocks(); });
+  afterEach((): void => { vi.useRealTimers(); });
 
   it('a player the server has but the client lacks gets roster-seeded', (): void => {
     const { nm, ctx } = mk();
@@ -91,5 +105,50 @@ describe('stateDebug snapshot heal', (): void => {
       snap('p1', { x: 0, y: 0, z: 0 }, 99, false),
     ]);
     expect(log.warn).not.toHaveBeenCalled();
+  });
+
+  it('local seat dead-but-server-alive revives like a respawn edge (respawn edge lost across flap)', (): void => {
+    vi.useFakeTimers();
+    const { ctx, player, hud, nm } = mk();
+    player.isDead = true;
+    nm.lastHealthEventAt = 0; // no recent edge traffic - the flap was seconds ago
+    const localId = nm.getLocalPlayerId();
+    driveSnapshot(ctx, [snap(localId, { x: 50, y: 5, z: 50 }, 100, false)]); // stamps firstSeenAt
+    vi.advanceTimersByTime(6500); // past the 1500ms young-id grace AND the 5000ms snapshot cooldown
+    driveSnapshot(ctx, [snap(localId, { x: 50, y: 5, z: 50 }, 100, false)]);
+    expect(player.resetLifeState, 'revive must mirror the respawn edge per-life reset').toHaveBeenCalled();
+    expect(player.isDead).toBe(false);
+    expect(player.pos.set, 'server truth has the body at the respawn point, not the corpse').toHaveBeenCalledWith(50, 5, 50);
+    expect(player.markTeleport).toHaveBeenCalled();
+    expect(hud.show).toHaveBeenCalled();
+    expect(hud.setDeathOverlay).toHaveBeenCalledWith(false);
+  });
+
+  it('local seat alive-but-server-dead latches dead (kill edge lost across flap)', (): void => {
+    const { ctx, player, hud, nm } = mk();
+    player.isDead = false;
+    const localId = nm.getLocalPlayerId();
+    vi.useFakeTimers();
+    driveSnapshot(ctx, [snap(localId, { x: 0, y: 0, z: 0 }, 0, true)]);
+    vi.advanceTimersByTime(6500);
+    driveSnapshot(ctx, [snap(localId, { x: 0, y: 0, z: 0 }, 0, true)]);
+    expect(player.isDead).toBe(true);
+    expect(player.health).toBe(0);
+    expect(hud.hide).toHaveBeenCalled();
+    expect(hud.setDeathOverlay).toHaveBeenCalledWith(true);
+  });
+
+  it('revive yields to a fresh health edge - lane reordering settles next probe', (): void => {
+    vi.useFakeTimers();
+    const { ctx, player, nm } = mk();
+    player.isDead = true;
+    nm.lastHealthEventAt = Date.now(); // edge traffic inside the freshness window
+    const localId = nm.getLocalPlayerId();
+    driveSnapshot(ctx, [snap(localId, { x: 50, y: 5, z: 50 }, 100, false)]);
+    vi.advanceTimersByTime(6500);
+    nm.lastHealthEventAt = Date.now(); // re-stamp AFTER the clock jump - still fresh
+    driveSnapshot(ctx, [snap(localId, { x: 50, y: 5, z: 50 }, 100, false)]);
+    expect(player.resetLifeState, 'a fresh edge must win this cycle').not.toHaveBeenCalled();
+    expect(player.isDead).toBe(true);
   });
 });

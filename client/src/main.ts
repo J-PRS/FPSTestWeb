@@ -1597,6 +1597,7 @@ init().then(async (): Promise<void> => {
   const stateDebug = await import('./core/stateDebug.js');
   const sdbgCtx = {
     networkManager,
+    hud,
     getPlayer: (): Player => player,
     remotePlayers: world.remotePlayers,
     projectiles: world.projectiles,
