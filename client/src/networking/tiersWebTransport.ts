@@ -25,6 +25,7 @@ export class WebTransportGameTransport implements GameTransport {
   // finalized into a stream close server-side (worker GC timing made this
   // sporadic - the reliable pump then reads a reset that looks like a
   // peer kill). Only reader/writer halves being referenced is NOT enough.
+  // oxlint-disable-next-line no-unused-private-class-members -- retention IS the use, see above
   private stream: WebTransportBidirectionalStream | null = null;
   // Stream-2 (caps.binLane): u16-framed raw binary, HoL-isolated from the
   // JSON lane - opened only when the server advertises it on gameState.
@@ -33,6 +34,16 @@ export class WebTransportGameTransport implements GameTransport {
   private rr: ReadableStreamDefaultReader<Uint8Array> | null = null;
   private dr: ReadableStreamDefaultReader<Uint8Array> | null = null;
   private preOpen: string[] = [];
+  // Proactive session rotation: Chrome-engine QUIC stacks kill wtransport
+  // sessions at 90-113s of age regardless of traffic (convicted 2026-12-14:
+  // node clients identical shape survive 230s+, browser dies even in empty
+  // rooms, even on the 1.0.0 nightly - the interop itself is broken, and
+  // input starvation starts tens of seconds BEFORE the death detection
+  // fires). Rotating at ~50s means the zombie phase never develops: the
+  // reconnect after a stable >10s session is a 150ms re-probe that lands
+  // back on a fresh wt session - a controlled blip instead of a dead lane.
+  private rotateTimer: ReturnType<typeof setTimeout> | null = null;
+  private static readonly ROTATE_MS = 50_000;
   private encoder = new TextEncoder();
   private decoder = new TextDecoder();
 
@@ -66,6 +77,14 @@ export class WebTransportGameTransport implements GameTransport {
       for (const d of this.preOpen) {this.flushDatagram(d);}
       this.preOpen.length = 0;
       this.config.onConnect?.();
+      // Jitter +-5s so a room of simultaneous joins doesn't rotate in lockstep.
+      const jitter = (Math.random() - 0.5) * 10_000;
+      this.rotateTimer = setTimeout((): void => {
+        if (!this.open) {return;}
+        logger.warn('wt proactive rotation - fresh session before the ~100s interop death');
+        try { this.wt.close(); } catch { /* already gone */ }
+        this.declareDead('proactive rotation');
+      }, WebTransportGameTransport.ROTATE_MS + jitter);
       return;
       } finally { clearTimeout(setupWatch); }
     }).catch((error): void => {
@@ -91,6 +110,7 @@ export class WebTransportGameTransport implements GameTransport {
     if (!this.open) {return;} // first detector wins; deliberate disconnect() leaves open=false
     logger.warn(`wt declareDead: ${reason}`);
     this.open = false;
+    if (this.rotateTimer) { clearTimeout(this.rotateTimer); this.rotateTimer = null; }
     this.config.onDisconnect?.(1006, reason);
   }
 
@@ -291,6 +311,7 @@ export class WebTransportGameTransport implements GameTransport {
    *  the lane died and reprobes. */
   disconnect(): void {
     this.open = false;
+    if (this.rotateTimer) { clearTimeout(this.rotateTimer); this.rotateTimer = null; }
     this.wantBinLane = false;
     this.stream = null; this.rr = null; this.dr = null; this.binStream = null; this.binWriter = null;
     this.wt?.close();

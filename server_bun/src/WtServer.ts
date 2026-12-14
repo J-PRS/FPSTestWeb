@@ -28,6 +28,7 @@ type WtSession = {
   incomingDatagrams(): AsyncIterable<Uint8Array>;
   incomingBidirectionalStreams: ReadableStream<WtDuplex>;
   createBidirectionalStream(): Promise<WtDuplex>;
+  metricsSnapshot?(): { datagramsIn: number; datagramsOut: number; streamsActive: number; queuedBytes: number };
 };
 type WtModule = {
   createServer(opts: {
@@ -40,6 +41,7 @@ type WtModule = {
       [k: string]: number | undefined;
     };
     onSession(session: WtSession): void;
+    log?(event: { level: 'debug' | 'info' | 'warn' | 'error'; msg: string; sessionId?: string; peerIp?: string; peerPort?: number; data?: Record<string, unknown> }): void;
   }): { address: { host: string; port: number }; close(): Promise<void> };
 };
 
@@ -92,7 +94,11 @@ export class WtSocketAdapter {
   private die(reason = 'unspecified'): void {
     if (!this.open) {return;}
     this.open = false;
-    logger.warn('wt session died', { reason });
+    let metrics: Record<string, unknown> = {};
+    try { metrics = (this.session.metricsSnapshot?.() ?? {}) as Record<string, unknown>; } catch { /* session already gone */ }
+    // Age+identity convict the class: the ~100s transport death reads as
+    // uniform age across victims; app-level kills land anywhere.
+    logger.warn('wt session died', { reason, ageS: Math.round((wallNow() - this.data.connectedAt) / 100) / 10, pid: this.data.playerId || undefined, ...metrics });
     this.game.onClose(this.asSocket());
   }
 
@@ -286,6 +292,13 @@ export class WtServer {
     try {
       const m = await import('@webtransport-bun/webtransport');
       mod = m as unknown as WtModule;
+      // Version in the startup line: interop bugs live in the native
+      // layer, so which build a process loaded is the first forensic.
+      const { readFileSync: rfSync } = await import('node:fs');
+      try {
+        const pj = JSON.parse(rfSync(new URL('../node_modules/@webtransport-bun/webtransport/package.json', import.meta.url), 'utf8')) as { version?: string };
+        logger.info('wt addon loaded', { version: pj.version });
+      } catch { /* version cosmetic only */ }
     } catch (error) {
       logger.warn('WebTransport addon unavailable - WT tier disabled', { error: (error as Error).message });
       return false;
@@ -302,6 +315,18 @@ export class WtServer {
         // decisions; the QUIC layer just shouldn't pre-empt them.
         limits: { idleTimeoutMs: 180_000, backpressureTimeoutMs: 30_000 },
         onSession: (session): void => this.onSession(session),
+        // The native QUIC layer knows WHY a session died (idle, backpressure,
+        // path failure) and only speaks through this callback - without it
+        // every death surfaced as an empty-reason E_SESSION_CLOSED. debug/info
+        // are handshake noise; warn/error carry the convicting lines.
+        log: (event): void => {
+          // Provisional firehose (2026-12-14, wt ~100s death hunt): the
+          // close cause never surfaced at warn/error - taking debug/info
+          // too until the killer names itself, then re-gate to warn+.
+          const data = { msg: event.msg, sessionId: event.sessionId, peer: event.peerIp, ...event.data };
+          if (event.level === 'debug' || event.level === 'info') {logger.info(`wt native ${event.level}`, data); return;}
+          logger[event.level]('wt native', data);
+        },
       });
       // The native addon throws E_SESSION_CLOSED inside its stream-start
       // callbacks on peer drop - if any of those escape our adapter

@@ -96,6 +96,11 @@ export async function launchClient(clientUrl: string, opts: LaunchOpts = {}): Pr
           // RTX 3070 Ti only appears with them).
           '--enable-gpu', '--ignore-gpu-blocklist',
           '--mute-audio', '--no-sandbox', '--start-maximized',
+          // Fill-rate measurements need real resolutions - headless
+          // defaults to 800x600, which understates bloom/particle
+          // overdraw ~4x vs a 1080p player. Opt-in so legacy layout
+          // assertions keep their 800x600 baseline.
+          ...(process.env.E2E_WIN ? [`--window-size=${process.env.E2E_WIN}`] : []),
           // Headed Chrome background-throttles rAF/timers - the game
           // boots off rAF, so an occluded window can stall the whole
           // join path before the first frame.
@@ -123,6 +128,10 @@ export async function launchClient(clientUrl: string, opts: LaunchOpts = {}): Pr
           // fps numbers become uncapped real rates.
           ...(process.env.E2E_UNCAP ? ['--disable-gpu-vsync', '--disable-frame-rate-limit'] : []),
           '--metrics-recording-only', '--disable-breakpad',
+          // E2E_NETLOG=path - chromium netlog capture (QUIC/session close
+          // forensics: the browser's own reason for killing a wt session
+          // never reaches JS, but the netlog names it).
+          ...(process.env.E2E_NETLOG ? [`--log-net-log=${process.env.E2E_NETLOG}`, '--net-log-capture-mode=Default'] : []),
           // Lifts the post-Spectre fuzzing on WebGL2 timer queries - 
           // ?gpuperf pass profiling reads exact GPU ms, not ~1ms steps.
           '--enable-webgl-developer-extensions',
@@ -162,7 +171,7 @@ export async function launchClient(clientUrl: string, opts: LaunchOpts = {}): Pr
           t = parts.join(' ');
         } catch { /* keep text */ }
       }
-      if (t.includes('WebSocket closed without opened') || t.includes('THREE.WebGLRenderer: Context Lost')) return;
+      if (t.includes('WebSocket closed without opened')) return;
       console.error(`[console.${m.type()}]`, t.slice(0, 1600));
     })();
   });

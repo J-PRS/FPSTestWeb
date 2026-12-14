@@ -5,7 +5,7 @@
     "": {
       "name": "fps-server-bun",
       "dependencies": {
-        "@webtransport-bun/webtransport": "^0.3.0",
+        "@webtransport-bun/webtransport": "1.0.0-nightly.20261207.gb83e50e",
         "node-datachannel": "^0.33.4",
         "smol-toml": "^1.9.1",
       },
@@ -37,7 +37,7 @@
 
     "@types/node": ["@types/node@26.1.0", "", { "dependencies": { "undici-types": "~8.3.0" } }, "sha512-O0A1G3xPGy4w7AgQdAQYUlQ+BKk2Oovw8eRpofyp5KdBZULnbe+WqaOVNrm705SHphCiG4XHsACrSmPu1f+Kgw=="],
 
-    "@webtransport-bun/webtransport": ["@webtransport-bun/webtransport@0.3.0", "", { "os": [ "linux", "win32", "darwin", ], "cpu": [ "x64", "arm64", ] }, "sha512-/OX/TCgBD64n/0BjMNytObq5NK2pAM0KOoXBEw49l3sTmbVXNTPP1ZRPIdIyV43agM+mKtZBaV3Er3k3YoB6sw=="],
+    "@webtransport-bun/webtransport": ["@webtransport-bun/webtransport@1.0.0-nightly.20261207.gb83e50e", "", { "os": [ "linux", "win32", "darwin", ], "cpu": [ "x64", "arm64", ] }, "sha512-99EVM0vpCWf13YLr80TSR8kqAKAyOan43Ojl4J2XjYU1BNL7HbSJX0EaxYg2ImLIclUe70s9wv2qCWCzxu8pmA=="],
 
     "bun-types": ["bun-types@1.3.14", "", { "dependencies": { "@types/node": "*" } }, "sha512-4N0ig0fEomHt5R0KCFWjovxow98rIoRwKolrYdCcknNwMekCXRnWEUvgu5soYV8QXtVsrUD8B95MBOZGPvr6KQ=="],
 
