@@ -9,4 +9,13 @@ describe('viewmodel recoil spring', (): void => {
     expect(Math.abs(amount)).toBeLessThanOrEqual(0.85);
     expect(amount).toBeGreaterThan(-0.3);
   });
+
+  it('clamps both excursion directions and turns velocity back inward', (): void => {
+    const pos = { kickVel: 1000, kickDecay: 20 };
+    expect(stepKickSpring(0, pos, 0.05)).toBe(0.85);
+    expect(pos.kickVel).toBeLessThanOrEqual(0);
+    const neg = { kickVel: -1000, kickDecay: 20 };
+    expect(stepKickSpring(0, neg, 0.05)).toBe(-0.85);
+    expect(neg.kickVel).toBeGreaterThanOrEqual(0);
+  });
 });

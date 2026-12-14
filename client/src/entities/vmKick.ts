@@ -30,13 +30,14 @@ export function stepKickSpring(kickAmount: number, v: { kickVel: number; kickDec
     const steps = Math.max(1, Math.ceil(dt / KICK_MAX_STEP));
     const h = dt / steps;
     const s = v.kickDecay * 2.2;
+    let kick = kickAmount;
     for (let i = 0; i < steps; i += 1) {
-      v.kickVel += (-kickAmount * s * s - v.kickVel * 1.1 * s) * h;
-      kickAmount += v.kickVel * h;
+      v.kickVel += (-kick * s * s - v.kickVel * 1.1 * s) * h;
+      kick += v.kickVel * h;
     }
-    if (kickAmount > KICK_LIMIT) {kickAmount = KICK_LIMIT; v.kickVel = Math.min(v.kickVel, 0);}
-    else if (kickAmount < -KICK_LIMIT) {kickAmount = -KICK_LIMIT; v.kickVel = Math.max(v.kickVel, 0);}
-    return kickAmount;
+    if (kick > KICK_LIMIT) {kick = KICK_LIMIT; v.kickVel = Math.min(v.kickVel, 0);}
+    else if (kick < -KICK_LIMIT) {kick = -KICK_LIMIT; v.kickVel = Math.max(v.kickVel, 0);}
+    return kick;
 }
 
 export function kickF(v: ViewModel, strength = 1): void {
