@@ -1,0 +1,158 @@
+// TransientArena - the single owner of every self-expiring visual object.
+//
+// The inversion this ends: historically each transient (scorch, explosion,
+// splat, debris) owned its own lifecycle - born at a random call site,
+// pushed into a world array, ticked by whatever lane remembered it,
+// disposed by whoever remembered it. The contract was social, and every
+// leak class in the field (frozen post-reseat generations, zombie rings,
+// purge enumerations that missed systems for years) was a violation of it.
+//
+// Here the array itself is owned: whatever appears in a registered array
+// is adopted, ticked, and structurally reaped at a wall-clock deadline no
+// matter what its update() does or fails to do. A persistent transient is
+// inexpressible - the worst a broken object can do is die on schedule.
+//
+// Failure containment, by design:
+// - one throwing update() kills only itself, never its lane neighbors
+//   (the prime suspect in the 2026-12-14 whole-generation freeze);
+// - a wedged fx stage can't leave permanent trash: a wall-clock reaper
+//   interval collects past-deadline entries even if tick() never runs;
+// - scorchEarth() is THE purge - reseat/rebase can't be partial because
+//   there is nothing left to enumerate.
+import { ChildLogger } from '../core/Logger.js';
+
+const log = new ChildLogger('FxArena');
+
+export interface TransientFx {
+  update(dt: number): void;
+  dead: boolean;
+  dispose(): void;
+}
+
+export interface ArenaSystem {
+  name: string;
+  arr: TransientFx[];
+  /** Hard wall-clock lifetime in ms - a BACKSTOP past the design life, so
+   *  healthy objects self-die first and the deadline only fires on broken
+   *  ones. Generosity is free; precision is not the point. */
+  ttlMs: number;
+  /** Live ceiling - oldest entries are force-dead past it (blast overdraw). */
+  cap?: number;
+  /** Custom per-entry update (explosion distance rule); default obj.update. */
+  tick?: (obj: TransientFx, dt: number, cam: { x: number; y: number; z: number }) => void;
+}
+
+interface Meta {
+  sys: ArenaSystem;
+  deadline: number;
+  threw: boolean;
+}
+
+const meta = new Map<TransientFx, Meta>();
+const systems: ArenaSystem[] = [];
+const adoptWarned = new Set<string>();
+let reaperArmed = false;
+
+/** Register a world array as arena-owned. Idempotent per array. Callers
+ *  keep pushing into the array exactly as before - the push IS the spawn. */
+export function registerFxSystem(sys: ArenaSystem): void {
+  if (systems.some((s) => s.arr === sys.arr)) { return; }
+  systems.push(sys);
+  armReaper();
+}
+
+function adopt(sys: ArenaSystem, obj: TransientFx, now: number): void {
+  meta.set(obj, { sys, deadline: now + sys.ttlMs, threw: false });
+  if (!adoptWarned.has(sys.name)) {
+    // First contact is always adoption (registration happens after some
+    // spawns in boot order) - only worth one line per system, ever.
+    adoptWarned.add(sys.name);
+  }
+}
+
+/** Per-frame tick from the fx stage. One pass, one dt, no lanes: the
+ *  rotation/wall-clock-compensation machinery existed only because tick
+ *  ownership was scattered; ownership centralized makes it dead code. */
+export function arenaTick(dt: number, cam: { x: number; y: number; z: number }): void {
+  const now = performance.now();
+  for (const sys of systems) {
+    const { arr } = sys;
+    if (sys.cap !== undefined && arr.length > sys.cap) {
+      const excess = arr.length - sys.cap;
+      for (let i = 0; i < excess; i += 1) { arr[i]!.dead = true; }
+    }
+    for (let i = arr.length - 1; i >= 0; i -= 1) {
+      tickEntry(sys, arr, i, dt, cam, now);
+    }
+  }
+}
+
+function tickEntry(sys: ArenaSystem, arr: TransientFx[], i: number, dt: number, cam: { x: number; y: number; z: number }, now: number): void {
+  const obj = arr[i];
+  if (!obj) { arr.splice(i, 1); return; }
+  let m = meta.get(obj);
+  if (!m) { adopt(sys, obj, now); m = meta.get(obj)!; }
+  const expired = now >= m.deadline;
+  if (!expired && !obj.dead) {
+    try {
+      if (sys.tick) { sys.tick(obj, dt, cam); } else { obj.update(dt); }
+    } catch (error) {
+      if (!m.threw) {
+        m.threw = true;
+        log.warn(`update threw in ${sys.name} (${obj.constructor?.name ?? '?'}) - object killed, lane unaffected`, { err: String(error) });
+      }
+      obj.dead = true;
+    }
+  }
+  if (expired || obj.dead) { reap(obj, arr, i); }
+}
+
+function reap(obj: TransientFx, arr: TransientFx[], idx: number): void {
+  try { obj.dispose(); } catch { /* disposal must never take the pass down */ }
+  arr.splice(idx, 1);
+  meta.delete(obj);
+}
+
+/** THE generation-boundary purge: every registered system dies at once.
+ *  Returns count for the resync log line. Partial purges are impossible
+ *  because there is no enumeration to keep complete. */
+export function scorchEarth(): number {
+  let n = 0;
+  for (const sys of systems) {
+    for (const obj of sys.arr) {
+      try { obj.dispose(); } catch { /* see reap */ }
+      meta.delete(obj);
+      n += 1;
+    }
+    sys.arr.length = 0;
+  }
+  return n;
+}
+
+/** Wedged-stage backstop: if the fx tick stops running entirely (the
+ *  2026-12-14 post-reseat freeze shape), trash must still die. dispose()
+ *  is mesh removal - safe off the frame on the same thread. 5s cadence
+ *  is invisible next to the deadlines it backstops. */
+function armReaper(): void {
+  if (reaperArmed) { return; }
+  reaperArmed = true;
+  setInterval((): void => {
+    const now = performance.now();
+    for (const [obj, m] of meta) {
+      if (now < m.deadline) { continue; }
+      const idx = m.sys.arr.indexOf(obj);
+      if (idx === -1) { meta.delete(obj); } else { reap(obj, m.sys.arr, idx); }
+    }
+  }, 5000);
+}
+
+/** Census readout for staleWatch/dumps: per-system live + tracked counts. */
+export function arenaStats(): Record<string, { live: number; tracked: number }> {
+  const out: Record<string, { live: number; tracked: number }> = {};
+  for (const sys of systems) {
+    let tracked = 0;
+    for (const obj of sys.arr) { if (meta.has(obj)) { tracked += 1; } }
+    out[sys.name] = { live: sys.arr.length, tracked };
+  }
+  return out;
+}

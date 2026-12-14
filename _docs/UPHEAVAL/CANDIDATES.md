@@ -381,6 +381,43 @@ still *decides* rather than predicts.
 
 ---
 
+### C8 - TransientArena: one owner for every self-expiring visual (2026-12-14, PILOT LANDED)
+- **Status**: PILOT SHIPPED same-day - scorch/splat/explosion/implosion
+  migrated. Spawn sites needed zero changes: whatever appears in a
+  registered array is adopted, ticked, and structurally reaped.
+- **Evidence base** (all one failure class - orphaned/frozen transients):
+  StaleWatch convictions of 18/18 scorches + 16/16 explosions frozen
+  mid-life across the 15:10 double-reseat; explosion frozen at age=0 born
+  after the freeze; zombiePushes 3385/47s in ribbon telemetry;
+  dropVolatileWorldFx missing scorches/splats for YEARS (the enumeration
+  approach provably can't stay complete); projRoster heartbeat invented
+  for frozen sky shells; five patch layers total guarding one inversion.
+- **The inversion**: objects owned their lifecycle; nothing owned the
+  objects. Lifecycle contract was social (documented rules in
+  client/AGENTS.md), so every leak class was a contract violation the
+  compiler couldn't see.
+- **The flip** (`client/src/effects/arena.ts`): registered arrays are
+  arena-owned. Death is structural - a wall-clock deadline reaps no
+  matter what update() does. Per-object try/catch: one thrower can never
+  freeze lane neighbors again (prime suspect in the freeze, previously
+  invisible). scorchEarth() is THE purge - partial purges inexpressible.
+  A 5s wall-clock reaper collects even if the whole fx stage wedges.
+- **What died**: scorch/explosions/implosions fx lanes + their rotation
+  rationale; spawn-site population-cap blocks x3 (caps are arena config);
+  the manual purge enumeration in dropVolatileWorldFx AND its years-old
+  scorch/splat blind spot; the probe question itself (lane starvation vs
+  object poison vs stage death is now irrelevant - all three self-clean).
+- **Honest costs**: demoLifecycle clearWorldFxLists keeps manual loops as
+  a no-op-in-prod fallback because test rigs construct unregistered
+  worlds; debris/playerDebris/gibs/swipes/aoegizmos still on lanes
+  (tranche 2); ribbons and wire-shells untouched (different ownership
+  shape, tranche 3); scorchEarth is global - per-world purge would matter
+  only if a second live world ever exists.
+- **Verdict metric**: zero StaleWatch convictions for the four systems
+  across any server-restart repro; rings die at the reseat boundary
+  visibly. If a conviction ever fires again, it convicts the fx stage
+  wholesale (fxTicks+0) rather than the objects.
+
 ## Pilot history
 
 - 2026-11-02 - C5 client-mirror pilot (ball kind): added client/src/game/kindMake.ts

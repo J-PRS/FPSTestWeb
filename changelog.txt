@@ -1,3 +1,4 @@
+2026-12-14 - TransientArena: one owner for self-expiring visuals - structural deadline death, per-object exception containment, scorchEarth single purge (C8 pilot: scorch/splat/explosion/implosion)
 ## 2026-12-14
 
 - server: enforced the ready-hold cap (READY_HOLD_MS was declared but never consumed) - resync churn could wedge a player dead/off-spawn forever; JP hit it live. Cap now force-releases through the ready funnel. Tests: readyHoldCap 5/5.

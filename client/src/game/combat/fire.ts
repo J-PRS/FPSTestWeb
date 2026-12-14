@@ -17,7 +17,7 @@ import type { ProjectileConfig } from '../../projectiles/types.js';
 import { THROW_RELEASE, SWING_CONTACT_T, SWING_STRIKE_T } from '../../entities/ViewModel.js';
 import { spawnDrift } from '../../debug/netProbe.js';
 import {
-  EXPLOSION_VFX_RADIUS, MELEE_RANGE, MELEE_ARC_DOT, MELEE_DAMAGE, SCORCH_MAX,
+  EXPLOSION_VFX_RADIUS, MELEE_RANGE, MELEE_ARC_DOT, MELEE_DAMAGE,
 } from '../../core/config.js';
 import { ScorchDecal } from '../../effects/scorch.js';
 import { fxPuff } from '../../effects/vfx.js';
@@ -218,7 +218,7 @@ function launchKinematics(deps: CombatDeps, config: ProjectileConfig, e: FireArg
     const jd = coneDir(e.dir, u1 * Math.PI * 2, Math.sqrt(u2) * e.bloomRadius);
     spawnDir = _flakDir.set(jd.x, jd.y, jd.z).clone();
   }
-  const mods = deps.lazyPlayer().mods;
+  const {mods} = deps.lazyPlayer();
   const cap = mods.projSpeedCap;
   const inherit = projectileInherit(config.inherit, mods);
   // maxLifetime scales by the same cut ratio so the capped shell keeps
@@ -573,7 +573,6 @@ function meleeSwingFx(deps: CombatDeps, e: FireArgs, fxPos: THREE.Vector3, groun
       screenShake.add(0.22);
     }
     if (groundHit) {
-      if (deps.world.scorches.length >= SCORCH_MAX) {deps.world.scorches.shift()!.dispose();}
       deps.world.scorches.push(new ScorchDecal(deps.lazyScene(), deps.lazyTerrain(), groundHit, 1.4));
       // Dirt spray kicked up off the fist - brown, gravity-bound, short.
       fxPuff(groundHit, {

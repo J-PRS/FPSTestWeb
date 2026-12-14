@@ -18,7 +18,7 @@ import * as sfx from '../../core/sfx.js';
 import { debugOverlaysOn } from '../../ui/hud/indicators.js';
 import { noteShellCorpse, bindVictimProbe } from '../parity.js';
 import { fxJobSample } from '../loopPerf.js';
-import { PLAYER_RADIUS, CAPSULE_CYLINDER_HEIGHT, CAPSULE_CENTER_Y,EXPLOSION_VFX_RADIUS,SCORCH_MAX } from '../../core/config.js';
+import { PLAYER_RADIUS, CAPSULE_CYLINDER_HEIGHT, CAPSULE_CENTER_Y,EXPLOSION_VFX_RADIUS } from '../../core/config.js';
 import { screenShake } from '../../effects/screenShake.js';
 
 import { urlParams } from '../../core/params.js';
@@ -93,9 +93,6 @@ function scorchMark(deps: CombatCtx['deps'], pos: THREE.Vector3, vfx: number, vf
   if (heightAbove > vfx) {return;}
   // Squared falloff - the linear form still reads too strong at half radius.
   const proximity = Math.max(0.1, 1 - heightAbove / vfx);
-  if (deps.world.scorches.length >= SCORCH_MAX) {
-    deps.world.scorches.shift()!.dispose();
-  }
   deps.world.scorches.push(new ScorchDecal(deps.lazyScene(), deps.lazyTerrain(), pos, vfx * 0.6, proximity * proximity));
 }
 

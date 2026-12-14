@@ -31,7 +31,7 @@ import { screenShake } from '../../effects/screenShake.js';
 
 import * as sfx from '../../core/sfx.js';
 
-import { EXPLOSION_VFX_RADIUS, CHAINGUN_RATE, SPLAT_MAX } from '../../core/config.js';
+import { EXPLOSION_VFX_RADIUS, CHAINGUN_RATE, } from '../../core/config.js';
 
 import { WeaponType, directHitAoeBonus, roomDirectDamage, getWeaponStats, serverSimmed, IGUN_AOE_MULT } from '../../../../shared/weapons.js';
 import { flyRampMult, mergeChamber } from '../../../../shared/perks.js';
@@ -169,7 +169,6 @@ function splatAt(c: CombatCtx, x: number, z: number, opts: { r: number; hex: num
 
   const {deps} = c;
 
-  if (deps.world.splats.length >= SPLAT_MAX) {deps.world.splats.shift()!.dispose();}
 
   _splatPos.set(x, 0, z);
 

@@ -8,6 +8,7 @@
 import type { NetCtx } from './ctx.js';
 import { RibbonTrail } from '../../effects/RibbonTrail.js';
 import { purgeVfxWorld } from '../../effects/vfxRuntime.js';
+import { scorchEarth } from '../../effects/arena.js';
 
 // Below this the normal prediction paths already bridge the gap fine - 
 // resync is for real alt-tabs, not a quick task switch.
@@ -58,7 +59,7 @@ export function volatileVisualsSeated(): boolean {
  *  map after a 272s freeze, their aoe claims pre-flight-failing). Live
  *  ones re-seat as echo replicas off the projRoster that follows the
  *  resync reply, so nothing actually in flight is lost. */
-export function dropVolatileWorldFx(w: { projectiles: { isRemote: boolean; dispose(): void }[]; explosions: { dispose(): void }[]; implosions: { dead: boolean }[]; scorches?: { dispose(): void }[]; splats?: { dispose(): void }[] }): number {
+export function dropVolatileWorldFx(w: { projectiles: { isRemote: boolean; dispose(): void }[] }): number {
   lastRebaseAt = performance.now();
   let dropped = 0;
   // Splice in place - the dump/debug ctx captured world.projectiles by
@@ -70,16 +71,11 @@ export function dropVolatileWorldFx(w: { projectiles: { isRemote: boolean; dispo
     w.projectiles.splice(i, 1);
 dropped += 1;
   }
-  for (const e of w.explosions) { e.dispose(); }
-  w.explosions.length = 0;
-  for (const i of w.implosions) { i.dead = true; }
-  w.implosions.length = 0;
-  // Terrain decals too: a scorch that survives the rebase unpurged keeps
-  // its ember rim burning into the terrain shader forever if anything in
-  // the fx tick path is wedged - field conviction 2026-12-14 showed rings
-  // outliving the session boundary that spawned them.
-  if (w.scorches) { for (const s of w.scorches) { s.dispose(); } dropped += w.scorches.length; w.scorches.length = 0; }
-  if (w.splats) { for (const s of w.splats) { s.dispose(); } w.splats.length = 0; }
+  // Arena-owned systems (explosions/implosions/scorches/splats) die in one
+  // scorchEarth - no enumeration to keep complete, so a partial purge is
+  // inexpressible. A scorch surviving the rebase unpurged was the frozen
+  // ember-ring class convicted 2026-12-14.
+  dropped += scorchEarth();
   // The full volatile visual layer - a partial purge is why wake looked
   // broken for years: shells died but their smoke ribbons, blast residue
   // and trail particles rendered on for seconds. Other games nuke it ALL
@@ -96,13 +92,10 @@ export function wireResync(ctx: NetCtx): void {
 
   const rebase = (why: string, hiddenMs: number): void => {
     if (deps.world.playbackMode) {return;}
-    // Industry readiness gate: the frozen backlog means NOTHING on screen
-    // is truth until the replay seats - veil the world rather than render
-    // the stale scene through recovery. The veil self-drops on stable
-    // frames once the resync gameState reseats (tickVeilDrop). Lazy import:
-    // world.ts already imports this module for dropVolatileWorldFx.
-    import('./world.js').then((w): void => { w.armSessionVeil('RECONNECTING'); }).catch((): void => {});
-
+    // JP 2026-12-14: no blackout on reseat - the veil+freeze was
+    // infuriating; players disappearing and re-seating is the preferred
+    // cost. The volatile purge + drain suppression carry the correctness
+    // the veil used to hide, so the world simply keeps rendering live.
     // Dedupe the starve-tick vs visibilitychange double-fire on regain
     // (order isn't guaranteed) - and a rebase the gameState handler just
     // ran means truth is already fresh.

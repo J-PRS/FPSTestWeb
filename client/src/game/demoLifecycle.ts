@@ -35,6 +35,7 @@ import { clearPlaybackMarkers, updatePlaybackFlags } from '../demo/playbackMarke
 import { hmapMatches, hmapToField } from '../demo/demoHmap.js';
 import { feedMode } from '../feed/feedMode.js';
 import { disposeSwings } from '../effects/swingTrails.js';
+import { scorchEarth } from '../effects/arena.js';
 import { getHeightfield, injectHeightmapBytes, applyHeightfieldScale } from '../world/heightmap.js';
 import * as sfxWorld from '../core/sfx/world.js';
 import type { ViewModel } from '../entities/ViewModel.js';
@@ -290,6 +291,8 @@ function clearPlaybackMarkersOwned(d: DemoLifecycleCtx): void {
 function clearWorldFxLists(d: DemoLifecycleCtx): void {
   for (const e of d.world.debrisList) {e.dispose();}
   d.world.debrisList.length = 0;
+  scorchEarth(); // arena-owned arrays die here; the loops below no-op in prod
+  // but cover test rigs whose worlds were never arena-registered.
   for (const e of d.world.explosions) {e.dispose();}
   d.world.explosions.length = 0;
   for (const i of d.world.implosions) {i.dispose();}

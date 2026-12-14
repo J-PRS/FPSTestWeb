@@ -8,6 +8,7 @@
 // classes don't need new fields.
 import { ChildLogger } from '../core/Logger.js';
 import { fxLaneProbe } from './gameLoop.js';
+import { arenaStats } from '../effects/arena.js';
 import type { WorldState } from './worldState.js';
 
 const log = new ChildLogger('StaleWatch');
@@ -32,7 +33,7 @@ const TRACKED: Tracked[] = [
 
 let started = false;
 let ringSurplusSweeps = 0;
-const probeSnap: { fxTicks: number; beats: Map<string, number> } = { fxTicks: 0, beats: new Map() };
+const probeSnap = { fxTicks: 0 };
 
 /** Terrain/deploy census: field rings (deployable range decals) have no
  *  lifetime - the owning deployable's dispose is the only release - so
@@ -73,16 +74,6 @@ function sweepSystem(t: Tracked, mem: Map<object, number>, world: WorldState): v
   reportStale(t, list.length, stale, mem);
 }
 
-function laneProbeDelta(laneName: string): { beats: number; dt: number | undefined; dFx: number; dBeats: number } {
-  const beats = fxLaneProbe.beats.get(laneName) ?? 0;
-  return {
-    beats,
-    dt: fxLaneProbe.lastDt.get(laneName),
-    dFx: fxLaneProbe.ticks - probeSnap.fxTicks,
-    dBeats: beats - (probeSnap.beats.get(laneName) ?? 0),
-  };
-}
-
 function reportStale(t: Tracked, live: number, stale: object[], mem: Map<object, number>): void {
   let oldestSweeps = 0;
   for (const e of stale) { oldestSweeps = Math.max(oldestSweeps, mem.get(e) ?? 0); }
@@ -91,15 +82,13 @@ function reportStale(t: Tracked, live: number, stale: object[], mem: Map<object,
   // object convicts the lane (update not running), a large age past
   // LIFETIME convicts the death edge itself.
   const inner = stale[0] as { age?: number; dead?: boolean; entry?: unknown } | undefined;
-  // Lane-heartbeat delta since the last conviction anywhere: fxTicks=0
-  // convicts the fx stage wholesale (demoPaused wedge / loop pathology);
-  // fxTicks advancing but this lane's beats flat convicts the rotation;
-  // both advancing convicts the objects themselves (dt poison/replaced
-  // entries). Static analysis cleared all three once - measure, don't argue.
-  const laneName = t.name === 'scorches' || t.name === 'splats' ? 'scorch' : t.name;
-  const { dt, dFx, dBeats } = laneProbeDelta(laneName);
-  log.warn(`stale ${t.name}: ${stale.length}/${live} entries alive ${oldestSweeps * (SWEEP_MS / 1000)}s+ (design life exceeded) sample=${stale[0]?.constructor?.name ?? '?'} age=${inner?.age} dead=${inner?.dead} hasEntry=${Boolean(inner?.entry)} fxTicks+${dFx} laneBeats+${dBeats} laneDt=${dt}`, {
-    system: t.name, convicted: stale.length, live, oldestSweeps, age: inner?.age, dead: inner?.dead, hasEntry: Boolean(inner?.entry), dFxTicks: dFx, dLaneBeats: dBeats, laneDt: dt,
+  // Post-arena, a conviction here should be impossible: deadline death is
+  // structural, so a survivor means the fx stage itself stopped (fxTicks+0)
+  // or the entry bypassed arena ownership (tracked counts expose it).
+  const dFx = fxLaneProbe.ticks - probeSnap.fxTicks;
+  const arena = arenaStats()[t.name];
+  log.warn(`stale ${t.name}: ${stale.length}/${live} entries alive ${oldestSweeps * (SWEEP_MS / 1000)}s+ (design life exceeded) sample=${stale[0]?.constructor?.name ?? '?'} age=${inner?.age} dead=${inner?.dead} hasEntry=${Boolean(inner?.entry)} fxTicks+${dFx} arena=${arena ? `${arena.tracked}/${arena.live}tracked` : 'unregistered'}`, {
+    system: t.name, convicted: stale.length, live, oldestSweeps, age: inner?.age, dead: inner?.dead, hasEntry: Boolean(inner?.entry), dFxTicks: dFx, arena,
   });
 }
 
@@ -114,6 +103,5 @@ export function startStaleWatch(world: WorldState, probes?: StaleProbes): void {
     for (const t of TRACKED) { sweepSystem(t, memory.get(t)!, world); }
     if (probes) { sweepFieldRings(probes); }
     probeSnap.fxTicks = fxLaneProbe.ticks;
-    probeSnap.beats = new Map(fxLaneProbe.beats);
   }, SWEEP_MS);
 }

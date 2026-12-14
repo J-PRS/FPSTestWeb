@@ -2,7 +2,7 @@ import { noteFrame } from '../core/frameHealth.js';
 import * as THREE from 'three';
 import Stats from 'stats.js';
 
-import { MAX_DELTA_TIME } from '../core/config.js';
+import { SCORCH_MAX, SPLAT_MAX, MAX_DELTA_TIME } from '../core/config.js';
 import { urlParams, isDevHost } from '../core/params.js';
 import type { DemoManager } from '../demo/index.js';
 import type { Player } from '../entities/Player.js';
@@ -18,6 +18,8 @@ import type { AmbientBirds } from '../effects/birds.js';
 import { screenShake } from '../effects/screenShake.js';
 import type { ProjectileMeshes } from '../effects/projectileVisuals.js';
 import { updateVfx, lastUpdateVfxMs } from '../effects/vfx.js';
+import { registerFxSystem, arenaTick } from '../effects/arena.js';
+import type { Explosion } from '../effects/explosion.js';
 import { updateHitViz } from '../effects/hitViz.js';
 import { collectDiag } from '../core/fxDiag.js';
 import { telemetry, recDrift } from '../core/telemetry.js';
@@ -562,6 +564,26 @@ const FX_MS_CAP = 1.2;
  *  frozen entries with frozen beats mean the lane died (the 2026-12-14
  *  post-reseat freeze conviction couldn't tell these apart). */
 export const fxLaneProbe = { ticks: 0, beats: new Map<string, number>(), lastDt: new Map<string, number>() };
+/** One-time arena registration. Deadlines are backstops well past each
+ *  design life (scorch 5s, splat 45s, blasts seconds) - healthy objects
+ *  self-die exactly as before; the deadline only fires on broken ones. */
+let fxArenaArmed = false;
+function ensureFxArena(deps: GameLoopDeps): void {
+  if (fxArenaArmed) { return; }
+  fxArenaArmed = true;
+  registerFxSystem({ name: 'scorches', arr: deps.world.scorches, ttlMs: 8000, cap: SCORCH_MAX });
+  registerFxSystem({ name: 'splats', arr: deps.world.splats, ttlMs: 55_000, cap: SPLAT_MAX });
+  registerFxSystem({
+    name: 'explosions', arr: deps.world.explosions, ttlMs: 10_000, cap: MAX_LIVE_EXPLOSIONS,
+    // Same 260m rule as the vfx sim-pause - a blast past it is sub-pixel,
+    // so it ages out without paying the layer/spark buffer writes.
+    tick: (obj, dt, cam): void => {
+      const e = obj as Explosion;
+      if (e.pos.distanceToSquared(cam as THREE.Vector3) < VFX_NEAR_SQ) { e.update(dt); } else { e.tickAge(dt); }
+    },
+  });
+  registerFxSystem({ name: 'implosions', arr: deps.world.implosions, ttlMs: 8000 });
+}
 function fxTick(deps: GameLoopDeps, st: LoopState, budget: ReturnType<typeof createFrameBudget>, fxDt: number): void {
   fxLaneProbe.ticks += 1;
   // vfx runs OUTSIDE the rotation: batcher.update must tick every frame
@@ -570,6 +592,11 @@ function fxTick(deps: GameLoopDeps, st: LoopState, budget: ReturnType<typeof cre
   // old cap (seen: 1201 systems → 10-24ms vfx frames).
   const v0 = performance.now();
   updateVfx(fxDt, deps.camera.position);
+  // TransientArena owns the self-expiring decal/blast systems - one tick,
+  // one dt, structural deadline death. Registered once here because the
+  // world arrays are stable identities; pushes elsewhere need no changes.
+  ensureFxArena(deps);
+  arenaTick(fxDt, deps.camera.position);
   updateHitViz(fxDt);
   tickUnderwaterGrade(deps.camera.position.y); // no-op on dry maps
   const vfxSpan = performance.now() - v0;
@@ -618,26 +645,6 @@ function fxTick(deps: GameLoopDeps, st: LoopState, budget: ReturnType<typeof cre
     }],
     ['gibs', (dt: number): void => updateGibs(dt)],
     ['swipes', (dt: number): void => updateSwings(dt, deps.camera)],
-    ['scorch', (dt: number): void => {
-      updateDeadList(deps.world.scorches, dt);
-      updateDeadList(deps.world.splats, dt);
-    }],
-    ['explosions', (dt: number): void => {
-      const ex = deps.world.explosions;
-      for (let i = 0; i <= ex.length - MAX_LIVE_EXPLOSIONS; i += 1) {ex[i]!.dead = true;}
-      // Same 260m rule as the vfx sim-pause - a blast past it is sub-pixel,
-      // so it ages out without paying the layer/spark buffer writes.
-      const cam = deps.camera.position;
-      for (let i = ex.length - 1; i >= 0; i -= 1) {
-        const e = ex[i]!;
-        if (!e.dead) {
-          if (e.pos.distanceToSquared(cam) < VFX_NEAR_SQ) {e.update(dt);}
-          else {e.tickAge(dt);}
-        }
-        if (e.dead) { e.dispose(); ex.splice(i, 1); }
-      }
-    }],
-    ['implosions', (dt: number): void => updateDeadList(deps.world.implosions, dt)],
     ['aoegiz', (dt: number): void => updateDeadList(deps.world.aoeGizmos, dt)],
   );
   if (st.fxCursor > 0) {st.fxJobs.push(...st.fxJobs.splice(0, st.fxCursor));}
