@@ -18,7 +18,7 @@ import type { AmbientBirds } from '../effects/birds.js';
 import { screenShake } from '../effects/screenShake.js';
 import type { ProjectileMeshes } from '../effects/projectileVisuals.js';
 import { updateVfx, lastUpdateVfxMs } from '../effects/vfx.js';
-import { registerFxSystem, arenaTick, type TransientFx } from '../effects/arena.js';
+import { registerFxSystem, arenaTick, setReaperPlaybackGate, type TransientFx } from '../effects/arena.js';
 import type { Explosion } from '../effects/explosion.js';
 import { updateHitViz } from '../effects/hitViz.js';
 import { collectDiag } from '../core/fxDiag.js';
@@ -575,6 +575,11 @@ let fxArenaArmed = false;
 function ensureFxArena(deps: GameLoopDeps): void {
   if (fxArenaArmed) { return; }
   fxArenaArmed = true;
+  // The reaper stands down only while playback is genuinely the scene -
+  // playing or paused both count: frozen frames are content there. Every
+  // playback entry point is deliberate post-spacebar-fix, so this cannot
+  // re-arm the wedge; the fxGate autopsy tripwires any regression.
+  setReaperPlaybackGate((): boolean => deps.lazyDemoManager()?.isPlaying ?? false);
   registerFxSystem({ name: 'scorches', arr: deps.world.scorches, ttlMs: 8000, cap: SCORCH_MAX });
   registerFxSystem({ name: 'splats', arr: deps.world.splats, ttlMs: 55_000, cap: SPLAT_MAX });
   registerFxSystem({

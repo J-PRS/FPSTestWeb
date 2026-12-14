@@ -148,6 +148,16 @@ export function scorchEarth(): number {
  *  reaping never depends on the health of the thing being reaped. */
 const sweepHooks: (() => void)[] = [];
 
+/** Playback-legitimacy gate: during deliberate demo playback (playing or
+ *  paused) frozen fx are the CONTENT - a paused frame's explosions and
+ *  scorches must not be reaped out from under the viewer. Since every
+ *  involuntary playback trigger is dead (the 2026-12-14 spacebar fix and
+ *  the trigger audit), mode-based suppression cannot wedge silently: a
+ *  paused mode IS a user watching a clip. In live play the gate is open
+ *  and the reaper is unconditional. */
+let playbackGate: (() => boolean) | null = null;
+export function setReaperPlaybackGate(fn: () => boolean): void { playbackGate = fn; }
+
 /** Register a wall-clock sweep for a pooled visual system. Runs every 5s
  *  regardless of frame-loop health - the structural answer to "the lane
  *  died and the pool froze mid-air". Keep the sweep O(live), never alloc. */
@@ -158,6 +168,7 @@ export function onWallClockSweep(fn: () => void): void {
 /** The interval body, exported so tests can drive it deterministically -
  *  the timer wiring itself is trivially correct; the logic is what needs proof. */
 export function wallClockSweepAll(): void {
+  if (playbackGate?.()) { return; } // a paused frame is content, not trash
   const now = performance.now();
   // Adopt-before-reap: entries pushed into registered arrays are normally
   // adopted on their first arenaTick, but adoption must not depend on the

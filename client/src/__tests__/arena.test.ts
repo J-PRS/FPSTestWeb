@@ -2,7 +2,7 @@
 // visual trash inexpressible. Each test uses fresh arrays (registration
 // is keyed by array identity) so module-global arena state needs no reset.
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { registerFxSystem, arenaTick, scorchEarth, arenaStats, onWallClockSweep, wallClockSweepAll, type TransientFx } from '../effects/arena.js';
+import { registerFxSystem, arenaTick, scorchEarth, arenaStats, onWallClockSweep, wallClockSweepAll, setReaperPlaybackGate, type TransientFx } from '../effects/arena.js';
 
 function fakeFx(): TransientFx & { updates: number; disposes: number } {
   return {
@@ -116,6 +116,36 @@ describe('TransientArena', () => {
     arenaTick(0.1, CAM);
     expect(arr.length).toBeLessThanOrEqual(2);
     expect(objs[0]!.dead).toBe(true); // oldest died first
+  });
+
+});
+
+describe('TransientArena gates and budgets', () => {
+  beforeEach(() => { vi.useFakeTimers(); });
+  afterEach(() => { vi.useRealTimers(); });
+
+  it('the playback gate preserves frozen frames - and reopening collects', () => {
+    // Deliberate demo pause: frozen fx are the CONTENT. The sweep must
+    // stand down while gated, then collect the overdue the moment the
+    // gate reopens (user ESCs back to live play).
+    const arr: TransientFx[] = [];
+    registerFxSystem({ name: 't-gate', arr, ttlMs: 100 });
+    arr.push(fakeFx());
+    setReaperPlaybackGate(() => true);
+    try {
+      vi.advanceTimersByTime(200); // well past deadline
+      wallClockSweepAll();
+      expect(arr).toHaveLength(1); // paused frame survives
+    } finally {
+      setReaperPlaybackGate(() => false);
+    }
+    // the gated sweeps never adopted it, so the first open sweep ADOPTS
+    // (deadline = now + ttl) - full grace, matching the wedge-zero contract
+    wallClockSweepAll();
+    expect(arr).toHaveLength(1);
+    vi.advanceTimersByTime(200);
+    wallClockSweepAll();
+    expect(arr).toHaveLength(0); // and now collection lands
   });
 
   it('msCap marks entries past the frame budget as exhausted', () => {

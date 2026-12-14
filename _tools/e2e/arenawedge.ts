@@ -1,13 +1,15 @@
-// Arena wedge-simulation probe - proves the wiring the unit tests can't:
-// in the REAL game, with the fx stage genuinely wedged (demoPaused gate
-// forced exactly as the spacebar bug did), objects in the real registered
-// arrays must still die by wall-clock sweep while receiving zero ticks.
+// Arena wedge-simulation probe - proves the wiring the unit tests can't,
+// now with playback-gate semantics (2026-12-14 late addition): while
+// playback is genuinely the scene (playing/paused), frozen fx are the
+// CONTENT of a paused frame and the wall-clock reaper stands down; the
+// moment playback exits, collection of the overdue resumes. In live play
+// (mode idle) a wedged fx stage still self-cleans - that contract is the
+// unit-tested wedge-zero shape; this probe verifies the E2E gate wiring:
 //
 // Chain: boot -> push instrumented fakes into world.scorches/explosions
-// (the REAL registered arrays - adoption-by-push means fakes ride the
-// exact production path) -> verify healthy ticking -> force mode='paused'
-// (the wedge gate itself) -> updates must freeze BUT dispose must still
-// fire inside ttl + sweep cadence. Pre-arena these objects lived forever.
+// (REAL registered arrays) -> verify healthy ticking -> force mode='paused'
+// -> frozen entries must SURVIVE past ttl (frame preservation) -> restore
+// mode='idle' -> overdue entries must be collected promptly.
 //
 // Run:  bun _tools/e2e/arenawedge.ts   (vite dev on :5400, E2E_GPU=1)
 import { launchClient, closeClient } from './browser.ts';
@@ -81,10 +83,25 @@ try {
   const wedgeFrozen = wedged.scorchUpdates.length === 0 || wedged.scorchUpdates.every((u): boolean => u <= preWedgeMax + 2);
   verdict(wedgeFrozen, 'wedge: fx stage genuinely frozen (zero new ticks)', { wedged, preWedgeMax });
 
-  // THE PROOF: scorch ttl is 8s, sweep cadence 5s - the fakes must be
-  // reaped (disposed AND spliced) despite never receiving another tick.
-  // Worst case ~14s from push; poll to 20s for headroom.
-  const deadline = Date.now() + 20_000;
+  // FRAME PRESERVATION: with the gate reading 'paused', the reaper stands
+  // down - the frozen entries must SURVIVE past their 8s scorch ttl.
+  // Worst case ~14s would have reaped them pre-gate; poll the full window.
+  const preserveDeadline = Date.now() + 14_000;
+  await new Promise((r) => setTimeout(r, 14_000));
+  void preserveDeadline;
+  const preserved = await client.page.evaluate((): unknown => {
+    const w = (window as unknown as { __test: { world: ProbeWorld } }).__test.world;
+    const fakish = (a: ProbeFx[]): ProbeFx[] => a.filter((o): boolean => typeof o.updates === 'number');
+    return { scorchesLeft: fakish(w.scorches).length, explosionsLeft: fakish(w.explosions).length };
+  }) as { scorchesLeft: number; explosionsLeft: number };
+  verdict(preserved.scorchesLeft === 2 && preserved.explosionsLeft === 1, 'gate: paused frame content SURVIVES past ttl', preserved);
+
+  // RELEASE: back to live play - the overdue must now collect promptly
+  // (they were adopted pre-pause, so deadlines are long past).
+  await client.page.evaluate((): void => {
+    (window as unknown as { __test: { demoManager: { mode: string } } }).__test.demoManager.mode = 'idle';
+  });
+  const deadline = Date.now() + 12_000;
   let final = { scorchesLeft: -1, explosionsLeft: -1, disposes: 0, maxUpdates: 0 };
   while (Date.now() < deadline) {
     final = await client.page.evaluate((): unknown => {
@@ -103,12 +120,7 @@ try {
     if (final.scorchesLeft === 0 && final.explosionsLeft === 0) { break; }
     await new Promise((r) => setTimeout(r, 1000));
   }
-  verdict(final.scorchesLeft === 0 && final.explosionsLeft === 0, 'WEDGE-PROOF: wedged entries reaped by wall-clock sweep alone', final);
-
-  // Restore the gate so the session isn't left wedged.
-  await client.page.evaluate((): void => {
-    (window as unknown as { __test: { demoManager: { mode: string } } }).__test.demoManager.mode = 'idle';
-  });
+  verdict(final.scorchesLeft === 0 && final.explosionsLeft === 0, 'release: overdue collected once the gate reopens', final);
 
   console.log(failures === 0 ? 'ARENA-WEDGE PASS' : `ARENA-WEDGE FAIL (${failures} verdicts)`);
   if (failures > 0) { process.exitCode = 1; }
