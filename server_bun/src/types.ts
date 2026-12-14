@@ -34,6 +34,10 @@ export interface WebSocketData {
    *  cap the socket closes. A legit client emits zero, so the budget is
    *  pure headroom for a buggy one. */
   badFrames?: number;
+  /** Wall-clock of the last garbage strike - the leaky bucket decays
+   *  strikes 1/s off it so a rare corruption burst can't accumulate
+   *  into a session kill (only a sustained flood reaches the cap). */
+  badFrameAt?: number;
   /** Effective client IP - behind the local reverse proxy every peer is
    *  127.0.0.1, so upgrade stamps the last X-Forwarded-For hop (the same
    *  rule serverRoutes uses for ops auth: XFF only when peer is loopback). */

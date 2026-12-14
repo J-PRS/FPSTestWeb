@@ -411,7 +411,10 @@ export class GameServer {
         this.handleBinaryFrame(existingId, u8, ws, ws.data, (): void => ws.close(1011, 'server error'));
         return;
       }
-      this.invalidWarn(ws.data.playerId, 'Unknown binary frame rejected');
+      this.invalidWarn(ws.data.playerId, 'Unknown binary frame rejected', {
+        len: u8.length,
+        hex: Array.from(u8.subarray(0, Math.min(24, u8.length)), (b): string => b.toString(16).padStart(2, '0')).join(''),
+      });
       this.garbageStrike(ws);
       return;
     }
@@ -944,10 +947,17 @@ export class GameServer {
   /** Garbage-frame strikes: a legit client emits zero invalid frames
    *  (the validator accepts everything it sends), so the cap is pure
    *  headroom for a buggy one. Past it the socket is a garbage pumper,
-   *  not a player: close it or the parse loop is free DoS. */
+   *  not a player: close it or the parse loop is free DoS. Strikes
+   *  decay 1/s - lifetime accumulation meant a rare corruption burst
+   *  (wt lane reseats misalign the u16 stream: measured ~20/burst at
+   *  ~40s spacing, 2026-12-14) eventually decapitated a healthy session
+   *  mid-fight. A true flood is hundreds/sec and still dies in seconds. */
   private static readonly GARBAGE_FRAME_CAP = 64;
   private garbageStrike(ws: ServerWebSocket<WebSocketData>): void {
-    ws.data.badFrames = (ws.data.badFrames ?? 0) + 1;
+    const now = wallNow();
+    const decay = Math.floor((now - (ws.data.badFrameAt ?? now)) / 1000);
+    ws.data.badFrames = Math.max(0, (ws.data.badFrames ?? 0) - decay) + 1;
+    ws.data.badFrameAt = now;
     const n = ws.data.badFrames;
     if (n >= GameServer.GARBAGE_FRAME_CAP) {
       logger.warn('Closing garbage-flood socket', { playerId: ws.data.playerId, badFrames: n });

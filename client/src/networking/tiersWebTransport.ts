@@ -143,11 +143,26 @@ export class WebTransportGameTransport implements GameTransport {
     try {
       // createBidirectionalStream can hang pending under stream-limit
       // backpressure - without a timeout the lane silently never opens
-      // and ticks stay on the ~33%-loss datagram lane forever.
+      // and ticks stay on the ~33%-loss datagram lane forever. The losing
+      // promise still resolves LATER: the orphan stream arrives server-side,
+      // gets pumpBin'd, rebinds the downlink binWriter onto a stream nobody
+      // reads, and the flow-control stall kills the session at the 30s
+      // backpressure timeout. Close the latecomer instead.
+      const creating = this.wt.createBidirectionalStream();
       const stream = await Promise.race([
-        this.wt.createBidirectionalStream(),
+        creating,
         new Promise<never>((_res, rej): void => { setTimeout((): void => rej(new Error('binLane open timeout')), 2000); }),
-      ]);
+      ]).catch((error): never => {
+        const reapLate = async (): Promise<void> => {
+          try {
+            const orphan = await creating;
+            try { await orphan.readable.cancel(); } catch { /* already gone */ }
+            try { await orphan.writable.close(); } catch { /* already gone */ }
+          } catch { /* creation never resolved */ }
+        };
+        void reapLate();
+        throw error;
+      });
       // A second stream could have been opened by a later gameState
       // (resync replays the caps) - keep the first, drop the extra.
       if (this.binStream) { stream.readable.cancel().catch((): void => { return; }); stream.writable.close().catch((): void => { return; }); return; }

@@ -417,6 +417,15 @@ export class NetworkManager {
           onConnect: (): void => {
             this.connected = true;
             this.connectedAtMs = Date.now();
+            // Per-connection byte counters - without the reset the
+            // bandwidth() first-read fallback divides the DEAD lane's
+            // lifetime bytes by the new lane's seconds, reporting a
+            // phantom uplink storm (~73KB/s measured on a ~2KB/s link).
+            this.txBytes = 0;
+            this.rxBytes = 0;
+            this.bwT = 0;
+            this.bwUp = 0;
+            this.bwDown = 0;
             this.tierRewarded = false;
             // A fresh socket counts as alive until proven silent - the
             // inner transport's own reconnect doesn't re-stamp this, so
