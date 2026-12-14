@@ -16,8 +16,12 @@ import { settings } from './settings.js';
  *  A public deploy is always behind TLS - http means the vite dev
  *  server, localhost, or a LAN build, all of which may show the tools.
  *  Gate on the protocol rather than a URL param strangers can flip. */
-export const isDevHost = (): boolean =>
-  Boolean(import.meta.env.DEV) || window.location.protocol !== 'https:';
+// Boot-folded: the protocol cannot change without navigation, yet hot
+// paths call this per frame - the location cross alone was 0.5% of all
+// main-thread samples in the brawl CPU profile (_tools/e2e/_cpuprof.ts).
+const devHost = Boolean(import.meta.env.DEV) ||
+  (typeof window !== 'undefined' && window.location.protocol !== 'https:');
+export const isDevHost = (): boolean => devHost;
 
 
 // Read live, not a boot snapshot: switchRoom() rewrites ?room/?map/?bots

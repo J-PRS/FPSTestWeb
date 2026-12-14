@@ -174,10 +174,29 @@ function sampleHeightmap(wx: number, wz: number): number {
   return h * HSCALE * hmScale;
 }
 
-// No quantization memo here - a cell-keyed cache returns a neighbor's
-// height (up to ~slope×cell error), and this feeds prediction ground
-// clamps: a wrong clamp reads as sim divergence → corrections. The
-// bilinear itself is ~20 ops; the callers' sweep budgets are the lever.
+// Lattice-corner memo: the 5m chord corners are EXACT discrete samples -
+// h(x0,z0) at a lattice point is a pure function of that point, so caching
+// it is not the quantization mistake warned about below (which would key
+// on the query cell and return a neighbor's height). Entities resample the
+// same handful of corners every frame - players, remotes, bots and shells
+// share cells - and sampleHeightmap was 1.9% of all main-thread samples in
+// the brawl CPU profile (_tools/e2e/_cpuprof.ts). Invalidate on any field
+// swap via invalidateField().
+const _cornerCache = new Map<number, number>();
+function latticeHeight(x: number, z: number): number {
+  const k = x * 131_072 + z;
+  let v = _cornerCache.get(k);
+  if (v === undefined) {
+    v = sampleHeightmap(x, z);
+    _cornerCache.set(k, v);
+  }
+  return v;
+}
+
+// No quantization memo on the QUERY position here - a cell-keyed cache
+// returns a neighbor's height (up to ~slope×cell error), and this feeds
+// prediction ground clamps: a wrong clamp reads as sim divergence →
+// corrections. Corner reads are exact, the interpolation stays per-query.
 export function sampleHeight(wx: number, wz: number): number {
   if (!hmData) {return 0;}
   // The L0 clipmap chord (two flat triangles per 5m cell, world-anchored
@@ -185,8 +204,8 @@ export function sampleHeight(wx: number, wz: number): number {
   // on the same surface the server sims AND the GPU draws.
   const s = 5;
   const x0 = Math.floor(wx / s) * s, z0 = Math.floor(wz / s) * s;
-  const h00 = sampleHeightmap(x0, z0), h10 = sampleHeightmap(x0 + s, z0);
-  const h01 = sampleHeightmap(x0, z0 + s), h11 = sampleHeightmap(x0 + s, z0 + s);
+  const h00 = latticeHeight(x0, z0), h10 = latticeHeight(x0 + s, z0);
+  const h01 = latticeHeight(x0, z0 + s), h11 = latticeHeight(x0 + s, z0 + s);
   const tx = (wx - x0) / s, tz = (wz - z0) / s;
   return tx + tz <= 1
     ? h00 + (h10 - h00) * tx + (h01 - h00) * tz
@@ -593,7 +612,11 @@ export function getHeightfield(): Heightfield | null {
 }
 /** Any module-state mutation must rebuild the cached field wrapper or
  *  stale size/scale leaks into physics sampling. */
-function invalidateField(): void { _fieldObj = null; }
+function invalidateField(): void {
+  _fieldObj = null;
+  _cornerCache.clear();
+  _hvc.clear(); // visual cache keyed on world cells - stale heights otherwise survive a map swap
+}
 
 // Full module state, restorable - demo playback swaps in the clip's
 // embedded terrain, then hands the live map back on stop.
