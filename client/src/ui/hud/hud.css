@@ -640,6 +640,10 @@ body:has(#hud.cm-open) #healthbar-container {
 #player-list .log-row.foe { color: #ffb08a; }
 #scoreboard {
   position: absolute; top: 50%; left: 50%;
+  /* chrome band (8) - one step over the reticle (7). z-auto here means the
+   * centered board loses to every positive-z overlay despite being a modal
+   * panel: the reticle dot + hit marker painted over the table. */
+  z-index: 8;
   transform: translate(-50%, -50%);
   min-width: 340px;
   background: rgba(8,12,18,0.85);

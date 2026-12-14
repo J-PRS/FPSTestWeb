@@ -58,6 +58,7 @@ export class CommandMap {
     this.canvas.style.cssText = `position: absolute; top: 50%; left: 50%;
       width: min(${DRAW}px, 82vmin); height: min(${DRAW}px, 82vmin);
       transform: translate(-50%, -50%); pointer-events: none; display: none;
+      z-index: 8; /* chrome band - over the reticle (7), same as #scoreboard */
       border: 1px solid rgba(255,255,255,0.3); border-radius: 6px;
       background: rgba(6,10,14,0.92);`;
     parent.append(this.canvas);
