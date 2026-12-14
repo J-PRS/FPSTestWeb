@@ -23,32 +23,56 @@ async function dump(wt: number): Promise<Dump> {
 
 const CMP_ATTRS = ['color', 'wear', 'grime', 'awear', 'abary', 'aedge', 'aalt', 'uv'] as const;
 
+interface GeomCmp {
+  max: number;
+  count: number;
+  details: string[];
+}
+
+function noteGeomMismatch(cmp: GeomCmp, detail: string): void {
+  cmp.max = Infinity;
+  cmp.count += 1;
+  if (cmp.details.length < 8) {cmp.details.push(detail);}
+}
+
+function compareAttr(meshIndex: number, name: string, av: THREE.BufferAttribute | undefined,
+    bv: THREE.BufferAttribute | undefined, cmp: GeomCmp): void {
+  if (!av && !bv) {return;}
+  if (!av || !bv) {
+    noteGeomMismatch(cmp, `${meshIndex}:${name}:${av ? 'a' : '--'}${bv ? 'b' : '--'}`);
+    return;
+  }
+  const aa = av.array as ArrayLike<number>, ba = bv.array as ArrayLike<number>;
+  if (aa.length !== ba.length) {
+    noteGeomMismatch(cmp, `${meshIndex}:${name}:len ${aa.length}/${ba.length}`);
+    return;
+  }
+  for (let k = 0; k < aa.length; k += 1) {
+    const dd = Math.abs(aa[k]! - ba[k]!);
+    if (dd > cmp.max) {cmp.max = dd;}
+    if (dd > 1e-6) {cmp.count += 1;}
+  }
+}
+
 /** Compare the full baked geometry state of two groups, mesh by mesh. */
 function compare(ref: THREE.Group, app: THREE.Group): { max: number; count: number; meshes: number; details: string[] } {
   const a: THREE.Mesh[] = [], b: THREE.Mesh[] = [];
   ref.traverse((o): void => { if ((o as THREE.Mesh).isMesh) { a.push(o as THREE.Mesh); } });
   app.traverse((o): void => { if ((o as THREE.Mesh).isMesh) { b.push(o as THREE.Mesh); } });
-  let max = 0, count = 0, hit = 0;
-  const details: string[] = [];
+  const cmp: GeomCmp = { max: 0, count: 0, details: [] };
+  let hit = 0;
   for (let i = 0; i < a.length; i += 1) {
     const mb = b[i];
-    if (!mb) { max = Infinity; count += 1; continue; }
+    if (!mb) {cmp.max = Infinity; cmp.count += 1; continue;}
     hit += 1;
     for (const name of CMP_ATTRS) {
-      const av = a[i]!.geometry.getAttribute(name) as THREE.BufferAttribute | undefined;
-      const bv = mb.geometry.getAttribute(name) as THREE.BufferAttribute | undefined;
-      if (!av && !bv) { continue; }
-      if (!av || !bv) { max = Infinity; count += 1; if (details.length < 8) { details.push(`${i}:${name}:${av ? 'a' : '--'}${bv ? 'b' : '--'}`); } continue; }
-      const aa = av.array as ArrayLike<number>, ba = bv.array as ArrayLike<number>;
-      if (aa.length !== ba.length) { max = Infinity; count += 1; if (details.length < 8) { details.push(`${i}:${name}:len ${aa.length}/${ba.length}`); } continue; }
-      for (let k = 0; k < aa.length; k += 1) {
-        const dd = Math.abs(aa[k]! - ba[k]!);
-        if (dd > max) { max = dd; }
-        if (dd > 1e-6) { count += 1; }
-      }
+      compareAttr(i, name,
+        a[i]!.geometry.getAttribute(name) as THREE.BufferAttribute | undefined,
+        mb.geometry.getAttribute(name) as THREE.BufferAttribute | undefined,
+        cmp);
     }
   }
-  return { max, count, meshes: hit, details };
+  return { ...cmp, meshes: hit };
 }
 
 async function pixelDiff(ref: THREE.Group, app: THREE.Group): Promise<{ max: number; count: number; lit: number }> {
@@ -57,9 +81,9 @@ async function pixelDiff(ref: THREE.Group, app: THREE.Group): Promise<{ max: num
   renderer.setSize(W, H);
   renderer.setPixelRatio(1);
   const scene = new THREE.Scene();
-  scene.background = new THREE.Color(0x000000);
-  scene.add(new THREE.AmbientLight(0xff_ff_ff, 1.2));
-  const dir = new THREE.DirectionalLight(0xff_ff_ff, 2);
+  scene.background = new THREE.Color(0x00_00_00);
+  scene.add(new THREE.AmbientLight(0xFF_FF_FF, 1.2));
+  const dir = new THREE.DirectionalLight(0xFF_FF_FF, 2);
   dir.position.set(2, 4, 3);
   scene.add(dir);
   const cam = new THREE.PerspectiveCamera(35, W / H, 0.01, 50);
@@ -104,7 +128,7 @@ async function pixelDiff(ref: THREE.Group, app: THREE.Group): Promise<{ max: num
     const app = build(wt);
     applyBakedAO(app, d);
     return { data: compare(ref, app), pixels: await pixelDiff(ref, app) };
-  } catch (e) { return { error: e instanceof Error ? `${e.message}\n${e.stack ?? ''}` : String(e) }; }
+  } catch (error) { return { error: error instanceof Error ? `${error.message}\n${error.stack ?? ''}` : String(error) }; }
 };
 (window as unknown as Record<string, unknown>).__weaponIds = (): number[] =>
   [...buildWeaponMeshes(new THREE.Group(), () => -0.3).weapons.keys()];

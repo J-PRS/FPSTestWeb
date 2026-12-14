@@ -16,18 +16,18 @@ function walk(node: Record<string, VgsNode>, chord: string, out: { chord: string
   }
 }
 const lines: { chord: string; line: string }[] = [];
-walk(TREE, '', []);
+walk(TREE, '', lines);
 lines.sort((a, b) => a.chord.localeCompare(b.chord));
 
 for (const { chord, line } of lines) {
   const b = document.createElement('button');
   b.className = 'play';
   b.innerHTML = `<b>${chord}</b> ${line}`;
-  b.onclick = (): void => {
+  b.addEventListener('click', (): void => {
     if (custom) {speakVgsTest(line, params);}
     else {speakVgs(line, 'ttslab');}
-  };
-  root.appendChild(b);
+  });
+  root.append(b);
 }
 
 // Voice controls: presets from the casting table + custom sliders.
@@ -45,7 +45,7 @@ const VOICES: [string, typeof params][] = [
 for (const [label, v] of VOICES) {
   const b = document.createElement('button');
   b.textContent = label;
-  b.onclick = (): void => {
+  b.addEventListener('click', (): void => {
     custom = true;
     Object.assign(params, v);
     for (const k of ['pitch', 'speed', 'mouth', 'throat'] as const) {
@@ -53,15 +53,17 @@ for (const [label, v] of VOICES) {
       (document.getElementById(`${k}v`)!).textContent = String(v[k]);
     }
     speakVgsTest('Shazbot!', params);
-  };
-  cast.appendChild(b);
+  });
+  cast.append(b);
 }
 for (const k of ['pitch', 'speed', 'mouth', 'throat'] as const) {
   const inp = document.getElementById(k) as HTMLInputElement;
-  inp.oninput = (): void => {
+  inp.addEventListener('input', (): void => {
     custom = true;
-    params[k] = +inp.value;
+    params[k] = Number(inp.value);
     document.getElementById(`${k}v`)!.textContent = inp.value;
-  };
+  });
 }
-(document.getElementById('test')!).onclick = (): void => { speakVgsTest((document.getElementById('text') as HTMLInputElement).value || 'Shazbot!', params); };
+(document.getElementById('test')!).addEventListener('click', (): void => {
+  speakVgsTest((document.getElementById('text') as HTMLInputElement).value || 'Shazbot!', params);
+});

@@ -309,7 +309,7 @@ function packLodNodeErr(src: Uint8ClampedArray, N: number): void {
     const w = new Worker(new URL('./hmErrWorker.ts', import.meta.url), { type: 'module' });
     errScanWorker = w;
     const scanSrc = src.slice(); // worker gets its own copy - the live field keeps mutating under bumps
-    w.onmessage = (e: MessageEvent): void => {
+    w.addEventListener('message', (e: MessageEvent): void => {
       if (errScanWorker !== w) {return;} // superseded by a newer map's scan
       // The scan arrived already-computed - pouring it into the tables
       // is a few KB of copies, nothing like the scan itself.
@@ -325,8 +325,9 @@ function packLodNodeErr(src: Uint8ClampedArray, N: number): void {
       if (bumpDirtyX1 >= bumpDirtyX0) {repackNodeErrRect(src, N);}
       w.terminate();
       if (errScanWorker === w) {errScanWorker = null;}
-    };
-    w.onerror = (): void => { if (errScanPending) {applySync();} };
+    });
+    w.addEventListener('error', (): void => { if (errScanPending) {applySync();} });
+    // oxlint-disable-next-line require-post-message-target-origin -- Worker.postMessage takes transfer/options, not a targetOrigin
     w.postMessage({ src: scanSrc, N, ws: hmWorldScale, spacings: [...CDLOD_SPACINGS_M], divs: CDLOD_NODE_DIVS });
   } catch {
     applySync();
