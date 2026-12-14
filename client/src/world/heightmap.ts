@@ -447,11 +447,13 @@ function packLodMin(src: Uint8ClampedArray): void {
   hmPackedSrc = src;
 }
 
-/** One separable min-pool pass: horiz pools R-field texels into a flat
- *  scratch row, vert pools scratch back into the `outChan` RGBA lane.
- *  Sliding-window minimum via a monotonic deque: O(N) per line instead of
- *  O(N*r), bit-identical to the naive window scan. The field wraps, so the
- *  line is extended by r on each side before pooling. */
+/** One separable min-pool pass: horiz pools RGBA-field texels from
+ *  `inChan` into a flat scratch row, vert pools that flat scratch back
+ *  into the `outChan` RGBA lane. The strides are deliberately asymmetric
+ *  (the intermediate is one byte per texel), so `inChan` applies only to
+ *  the horizontal pass. Sliding-window minimum via a monotonic deque:
+ *  O(N) per line instead of O(N*r), bit-identical to the naive scan.
+ *  The field wraps, so the line is extended by r on each side before pooling. */
 export function poolMinAxis(inp: Uint8ClampedArray | Uint8Array, inChan: number, out: Uint8ClampedArray | Uint8Array, outChan: number, r: number, horiz: boolean, n = hmSize): void {
   const N = n;
   if (N <= 0) {return;}

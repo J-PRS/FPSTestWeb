@@ -509,8 +509,11 @@ this.metrics.tickErrors += 1;
     // it would phantom every scatter. Null reads as in-flight on both
     // ends; the settle edge reseats truth inside the transience grace.
     const pickupLane = emitLane(WORLD_MODEL.pickup!, (room.pickups?.snapshot() ?? []).map((p): { id: number; pos: unknown; kind: typeof p.kind; val: number; vel: unknown } => ({
-      ...p,
+      id: p.id,
       pos: (p.vel.x === 0 && p.vel.y === 0 && p.vel.z === 0) ? p.pos : null,
+      kind: p.kind,
+      val: p.val,
+      vel: p.vel,
     })));
     const timestamp = wallNow();
 

@@ -793,7 +793,7 @@ export function enhanceWeaponMaterial(mat: THREE.Material): void {
   const hooks = (mat.userData.__shhooks as string[] | undefined) ?? [];
   if (!hooks.includes('grunge')) {hooks.push('grunge');}
   mat.userData.__shhooks = hooks;
-  mat.customProgramCacheKey = (): string => [...hooks].sort().join('+');
+  mat.customProgramCacheKey = (): string => [...hooks].toSorted().join('+');
   mat.onBeforeCompile = (sh, r): void => {
     prev?.(sh, r);
     if (WEARVIZ) {sh.defines = Object.assign({}, sh.defines, {WEARVIZ: 1});}
@@ -997,7 +997,7 @@ export function serializeBakedAO(group: THREE.Group): BakedAOData {
     out.push({
       attrs,
       unitScale: (m.geometry.userData.__unitScale as number) ?? 1,
-      sharpRefs: refs ? refs.map((r): { t: number; a: number; b: number } => ({ ...r })) : undefined,
+      sharpRefs: refs ? refs.map((r): { t: number; a: number; b: number } => ({ t: r.t, a: r.a, b: r.b })) : undefined,
     });
   });
   return { meshes: out };
