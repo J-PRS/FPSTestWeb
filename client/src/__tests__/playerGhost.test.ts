@@ -30,6 +30,25 @@ describe('PlayerGhost', (): void => {
     expect(disposeVariant).toHaveBeenCalledTimes(1);
   });
 
+  it('shares variants across simultaneous activations and disposes only at zero refs', (): void => {
+    const first = makeModel();
+    const secondModel = new THREE.Group();
+    const secondMesh = new THREE.Mesh(new THREE.BoxGeometry(), first.source);
+    secondModel.add(secondMesh);
+    const ghostA = new PlayerGhost();
+    const ghostB = new PlayerGhost();
+
+    ghostA.set(true, first.model, first.outline, 0);
+    ghostB.set(true, secondModel, null, 0);
+    expect(secondMesh.material).toBe(first.mesh.material);
+    const disposeVariant = vi.spyOn(first.mesh.material as THREE.Material, 'dispose');
+
+    ghostA.set(false, first.model, first.outline, 0);
+    expect(disposeVariant).not.toHaveBeenCalled();
+    ghostB.set(false, secondModel, null, 0);
+    expect(disposeVariant).toHaveBeenCalledTimes(1);
+  });
+
   it('excludes the outline material and rekeys worn variants on rim refresh', (): void => {
     const { model, mesh, outlineMesh, outline } = makeModel();
     const ghost = new PlayerGhost();
