@@ -81,4 +81,23 @@ describe('pinMaterials', () => {
     mat.dispose();
     expect(disposed.length).toBe(0);
   });
+
+  it('reports a carrier again when its pinned material mutates to a new shader key', async (): Promise<void> => {
+    const { pinMaterials } = await import('../game/bootWarmup.ts');
+    let hook = 'plain';
+    const mat = {
+      customProgramCacheKey: (): string => hook,
+      dispose(): void { return; },
+    };
+    const mesh = { material: mat };
+    const root = { traverse(cb: (o: unknown) => void): void { cb(mesh); } };
+    const first: object[] = [];
+    pinMaterials(root as never, first);
+    expect(first).toEqual([mesh]);
+
+    hook = 'team-rim';
+    const second: object[] = [];
+    pinMaterials(root as never, second);
+    expect(second).toEqual([mesh]);
+  });
 });

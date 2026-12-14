@@ -282,17 +282,22 @@ export function pinMaterials(root: { traverse(cb: (o: never) => void): void }, c
     let fresh = false;
     for (const m of mats) {
       const mat = m as { dispose(): void };
-      if (pinned.has(mat)) {continue;}
       const key = pinVariantKey(mat as unknown as Record<string, unknown>, obj);
       if (pinnedVariantKeys.has(key)) {continue;} // variant already immortal - this instance stays mortal
       pinnedVariantKeys.add(key);
-      pinned.add(mat);
-      mat.dispose = (): void => undefined;
+      // Disposal only needs neutering once, but the variant check must run
+      // even on an already-pinned material: team/rim/bake patches mutate
+      // customProgramCacheKey AFTER the first sweep, and skipping here meant
+      // the mutated shader compiled lazily on its first live draw.
+      if (!pinned.has(mat)) {
+        pinned.add(mat);
+        mat.dispose = (): void => undefined;
+      }
       fresh = true;
     }
-    // Carriers of never-before-pinned materials - the mid-match straggler
-    // precompile keys off these (one report per material instance, since
-    // pinning is permanent).
+    // Carriers of never-before-seen variants - the mid-match straggler
+    // precompile keys off these. Repeat reports for one material are
+    // deliberate when post-spawn patches mutate its shader key.
     if (fresh && carriers) {carriers.push(obj as object);}
   });
 }
