@@ -670,8 +670,19 @@ export class TrailDriver {
   // emitters left to drive - an owner that abandons its driver otherwise
   // ticks forever, pushing into reaped slots.
   private abandoned(): boolean {
-    return this.emitters.length === 0 && this.ribbons.length > 0
-      && this.ribbons.every((r) => !(r as { slotAlive?: () => boolean }).slotAlive?.());
+    // Every managed ribbon a dead slot = the owner's dispose ran (owner
+    // dispose always pairs with driver release) or a purge mass-disposed
+    // them - either way a still-ticking driver is leaked, and its
+    // emitters only deposit noise at a frozen position. The emitters
+    // non-empty exemption made this dead code for projectiles, whose
+    // drivers always carry [trail]: they leaked forever (zombiesoak
+    // 2026-12-14: pushes into pooled slots from live updateVfx ticks).
+    return this.ribbons.length > 0 && this.ribbons.every((r) => {
+      const probe = (r as { slotAlive?: () => boolean }).slotAlive;
+      // No liveness probe = death unprovable - default alive: a wrong
+      // eject kills live emission, a wrong keep only leaks a tick.
+      return probe !== undefined && !probe.call(r);
+    });
   }
 
   private shouldEmit(jump: boolean): boolean {

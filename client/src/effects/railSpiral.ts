@@ -108,6 +108,10 @@ export class RailSpiral implements DriveRibbon {
   update(dt: number): void { this.ribbon.update(dt); }
   stop(): void { this.ribbon.stop(); }
   dispose(): void { this.ribbon.dispose(); }
+  // TrailDriver.abandoned() probes slotAlive on managed ribbons - without
+  // the delegation a coil reads as a dead slot and the self-eject would
+  // kill live railgun drivers on their first tick.
+  slotAlive(): boolean { return this.ribbon.alive; }
   get done(): boolean { return this.ribbon.done; }
   dbg(): ReturnType<RibbonTrail['dbg']> { return this.ribbon.dbg(); }
 }

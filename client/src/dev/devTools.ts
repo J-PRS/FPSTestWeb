@@ -72,6 +72,10 @@ export async function wireDebugTools(c: DevToolsCtx): Promise<void> {
     networkManager: c.networkManager, demoManager: c.demoManager, hud: c.hud,
     rendererSetup: c.rendererSetup, demoLifecycle: c.demoLifecycle,
     teamBots: c.teamBots,
+    // The full Alt+Q census as a string - probes read the same weld-beam/
+    // pool/ribbons/leak vitals a manual dump shows instead of re-deriving
+    // each one through private handles.
+    diag: async (): Promise<string> => (await import('../core/diagDump.js')).diagLines(stateDebugCtx(c), true).join('\n'),
     chatSink: (await import('../game/chat.js')).chatSink,
     parity: (await import('../game/parity.js')).parityProbes,
     bloomSync: (await import('../game/combat/bloomSync.js')).bloomSyncStats,

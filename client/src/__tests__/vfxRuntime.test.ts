@@ -147,6 +147,25 @@ describe('TrailDriver', (): void => {
     d.release();
   });
 
+  it('self-ejects when every probe-bearing ribbon is a dead slot, keeps ticking while any lives', (): void => {
+    const host = { pos: new THREE.Vector3(0, 0, 0), vel: new THREE.Vector3(10, 0, 0) };
+    const layer = fakeLayer();
+    let slotAlive = true;
+    const rib = { pushes: 0, clears: 0,
+      push(): void {this.pushes += 1; }, clear(): void {this.clears += 1; },
+      slotAlive: (): boolean => slotAlive };
+    const d = new TrailDriver(host, [layer], [rib]);
+    host.pos.x += 1; d.tick(0.016);
+    expect(rib.pushes).toBe(1); // live slot - no eject
+    host.pos.x += 1; d.tick(0.016);
+    expect(rib.pushes).toBe(2);
+    slotAlive = false; // slot reaped/purged out from under the owner
+    host.pos.x += 1; d.tick(0.016);
+    const pushesAtEject = rib.pushes;
+    host.pos.x += 1; d.tick(0.016); host.pos.x += 1; d.tick(0.016);
+    expect(rib.pushes).toBe(pushesAtEject); // ejected - no more ticks, no zombie pushes
+  });
+
   it('release() unregisters - updateVfx no longer ticks it', (): void => {
     const host = { pos: new THREE.Vector3(), vel: new THREE.Vector3(1, 0, 0) };
     const layer = fakeLayer();

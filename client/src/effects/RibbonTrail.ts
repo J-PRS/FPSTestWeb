@@ -225,6 +225,7 @@ export class RibbonTrail {
   /** First zombie push per ribbon captures the owner hint (pid/age/rem/
    *  pos) - a bare tag count can't name WHICH shell outlived its slot. */
   static zombieHints = new Map<string, Record<string, unknown>>();
+  static zombieStacks = new Map<string, string>();
   /** follow re-pins refused as discontinuities - orphaned ribbons
    *  stretching to a recycled host pos. Trends 0; the smear canary. */
   static followJumps = 0;
@@ -482,6 +483,9 @@ RibbonTrail.reapedStale += 1;
           ...this.jumpHint?.(),
           inPool: this.inPool, stopped: this.stopped,
         });
+        if (!RibbonTrail.zombieStacks.has(this.tag)) {
+          RibbonTrail.zombieStacks.set(this.tag, (new Error('zombie-push')).stack?.split('\n').slice(1, 12).join(' | ') ?? '');
+        }
       }
       return;
     }
@@ -497,6 +501,14 @@ RibbonTrail.nanPushes += 1;
     _dir.copy(vel);
     const spd = _dir.length();
     if (spd * spd < 1e-6) {this.starvedPushes += 1; return; }
+    // A live push is proof of ownership life - stronger than update()'s
+    // stamp, since an orphaned ribbon (owner dead = driver released) is
+    // never pushed. sweepStale reads lastUpdateAt only, and the entity
+    // lane can starve update() while the fx lane keeps driving pushes
+    // (bootHold freeze): the reaper then stopped+disposed a live shell's
+    // ribbon mid-flight and the shell zombie-pushed the dead slot for
+    // the rest of its flight (zombiesoak 2026-12-14: belt/plasma/swipe).
+    this.lastUpdateAt = performance.now();
     _dir.normalize();
     this.lastSpd = spd;
     // Side vector: perpendicular to velocity, biased to the world-horizontal plane
@@ -961,6 +973,7 @@ registerDiag('ribbons', () => ({
   zombiePushes: RibbonTrail.zombiePushes,
   zombieByTag: Object.fromEntries(RibbonTrail.zombieByTag),
   zombieHints: Object.fromEntries(RibbonTrail.zombieHints),
+  zombieStacks: Object.fromEntries(RibbonTrail.zombieStacks),
   followJumps: RibbonTrail.followJumps,
   smearCuts,
 }));
