@@ -13,7 +13,7 @@
  *  Env: FPS_PORT (default 8001) FPS_MAP (optional map override).
  */
 
-import { readdirSync, unlinkSync } from 'node:fs';
+import { mkdirSync, readdirSync, unlinkSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 
 const arg = (k: string, d = ''): string => {
@@ -39,6 +39,7 @@ const CPUPROF = process.argv.includes('--cpuprof');
 const ATTACH = process.argv.includes('--attach');
 const KEEP = process.argv.includes('--keep');
 const BUN = process.execPath; // the bun binary running this script
+const PROF_DIR = '_scratch/profiles'; // ignored scratch - server_bun root must stay rootcheck-clean
 
 const kids: ReturnType<typeof Bun.spawn>[] = [];
 const sleep = (ms: number) => new Promise(r => setTimeout(r, ms));
@@ -158,7 +159,8 @@ try {
       await sleep(1200);
     }
 
-    const argv = [BUN, ...(CPUPROF ? ['--cpu-prof'] : []), ...(arg('preload', '') ? ['--preload', arg('preload')] : []), 'src/server.ts'];
+    if (CPUPROF) {mkdirSync(PROF_DIR, { recursive: true });}
+    const argv = [BUN, ...(CPUPROF ? ['--cpu-prof', `--cpu-prof-dir=../${PROF_DIR}`] : []), ...(arg('preload', '') ? ['--preload', arg('preload')] : []), 'src/server.ts'];
     // Retry on successive ports -- a holder that slips between the scan
     // and the bind (or a TIME_WAIT ghost netstat misses) is skipped, not fatal.
     for (let p = PORT || 8100; p < 8200; p++) {
@@ -278,8 +280,8 @@ try {
       // Wait for actual exit -- the cpuprofile flushes on process end, and a
       // fixed window raced killAll below (observed: boot-only profiles).
       for (let i = 0; i < 75 && srv && srv.exitCode === null; i++) {await sleep(200);}
-      const profs = readdirSync('server_bun').filter(f => f.endsWith('.cpuprofile')).sort();
-      log(`profile: server_bun/${profs[profs.length - 1]}`);
+      const profs = readdirSync(PROF_DIR).filter(f => f.endsWith('.cpuprofile')).sort();
+      log(`profile: ${PROF_DIR}/${profs[profs.length - 1]}`);
     } catch { /* shutdown raced the kill below -- non-fatal */ }
   }
   DONE = true;
