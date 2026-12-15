@@ -46,6 +46,14 @@ export function domeDrag(s: MoveState, eyeHeight: number, dm: { x: number; y: nu
   }
 }
 
+/** Is the body close enough vertically for the ground snare to reach it?
+ *  The trap has a planar ring AND a vertical band - without that half it
+ *  was an invisible drag column through the whole sky and floor. */
+export function tetherInVerticalReach(posY: number, eyeHeight: number, tt: { y: number }): boolean {
+  return posY - eyeHeight < tt.y + MOVEMENT_CONFIG.tetherHeight
+    && posY > tt.y - MOVEMENT_CONFIG.tetherHeight;
+}
+
 /** Tether snare: only the OUTWARD radial component inside the ring is
  *  bled - walking in and strafing along the ring are free, the drag
  *  lands when you try to leave. Full stop bleeds the whole radial push

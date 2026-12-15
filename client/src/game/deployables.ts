@@ -54,7 +54,9 @@ import type { TargetCandidate } from './targeting.js';
 
 import { DEPLOY_KINDS, DEPLOY_MAX, type DeployKind } from '../../../shared/deployables.js';
 import { RemoteDeployables } from './remoteDeployables.js';
-import { DEPLOY_ITEMS, deploySolid, type WaterDome } from '../../../shared/deployItems.js';
+import { DEPLOY_ITEMS, type WaterDome } from '../../../shared/deployItems.js';
+import { writeSolidCols } from './deploySolids.js';
+import { tetherInVerticalReach } from '../../../shared/movementForces.js';
 import { structureNormalAt, structureTopAt, structureSegHit } from './structureSpecs.js';
 import { canThrowPack, packCost, recyclesSeated } from './deployEconomy.js';
 import type { StructureCollider } from '../../../shared/ballCollide.js';
@@ -280,7 +282,14 @@ export class Deployables {
     // cost and the kind cap alike.
     const seated = this.items.filter((i): boolean => i.kind === def.kind && !i.dead);
     const airborne = this.pods.reduce((n, pod): number => n + ((pod.kind === def.kind && !pod.landed) ? 1 : 0), 0);
-    if (!canThrowPack(p.beltCharges, packCost(def.kind), seated.length, airborne, def.max)) {return;}
+    const cost = packCost(def.kind);
+    if (p.beltCharges < cost) {
+      // A dry pack press must not fail silently: the cost is the whole
+      // constraint, and without feedback it reads as a broken key.
+      this.deps.lazyHud().logEvent(`${DEPLOY_ITEMS[def.kind].label} needs ${cost} belt`, 'me');
+      return;
+    }
+    if (!canThrowPack(p.beltCharges, cost, seated.length, airborne, def.max)) {return;}
     // Belt-throw ceremony: weapon lowers, pod releases at THROW_RELEASE.
     p.throwLockT = THROW_TOTAL;
     this.deps.lazyViewModel?.()?.startThrow();
@@ -902,21 +911,10 @@ export class Deployables {
    *  handed to the MovementController once and rewritten in place when
    *  the gear census changes. */
   private readonly solidCols: StructureCollider[] = [];
-  private solidSig = -1;
   private solidMv?: { setDynamicCols(c: readonly StructureCollider[]): void };
 
   private refreshSolidCols(): void {
-    this.solidCols.length = 0;
-    const push = (i: Item): void => {
-      if (i.dead || !deploySolid(i.kind)) {return;}
-      const def = DEPLOY_ITEMS[i.kind];
-      this.solidCols.push({
-        cx: i.pos.x, cy: i.pos.y + def.bodyH / 2, cz: i.pos.z,
-        hx: def.bodyR, hy: def.bodyH / 2, hz: def.bodyR, cos: 1, sin: 0,
-      });
-    };
-    for (const i of this.items) {push(i);}
-    for (const i of this.remotes.values()) {push(i);}
+    writeSolidCols(this.items, this.remotes.values(), this.solidCols);
   }
 
   update(dt: number): void {
@@ -989,19 +987,17 @@ export class Deployables {
     for (const k of seen) {this.deployMarked.add(k);}
   }
 
-  /** Solid-hull + watersphere sync: a census signature catches every
-   *  add/remove/death; items never move once planted (drones are
-   *  excluded by deploySolid). Same live array feeds the shell sweep -
-   *  a planted generator stops a disc on contact instead of letting it
-   *  phase through to the wall. Watersphere domes hand off by reference
-   *  to Projectile.waterDomes (same pattern as dynColliders): EVERY
-   *  shell wades them - environmental obstacle, no team check, matching
-   *  the server. */
+  /** Solid-hull + watersphere sync. Refresh every tick: the old count
+   *  signature could cancel a remove+spawn in the same frame and leave
+   *  a dead hull as an invisible wall while the new visual had no body.
+   *  The row rewrite is a handful of static hulls - cheaper than a
+   *  collision-state fingerprint that can still lie. Same live array
+   *  feeds the shell sweep - a planted generator stops a disc on contact
+   *  instead of letting it phase through to the wall. Watersphere domes
+   *  hand off by reference to Projectile.waterDomes: EVERY shell wades
+   *  them - environmental obstacle, no team check, matching the server. */
   private syncColliders(): void {
-    let live = 0;
-    for (const i of this.items) {if (!i.dead) {live += 1;}}
-    const sig = this.items.length * 97 + live * 13 + this.remotes.size * 7;
-    if (sig !== this.solidSig) { this.solidSig = sig; this.refreshSolidCols(); }
+    this.refreshSolidCols();
     const mv = this.deps.lazyPlayer()?.movement as unknown as { setDynamicCols(c: readonly StructureCollider[]): void } | undefined;
     if (mv && mv !== this.solidMv) { mv.setDynamicCols(this.solidCols); this.solidMv = mv; }
     if (Projectile.dynColliders !== this.solidCols) {Projectile.dynColliders = this.solidCols;}
@@ -1114,7 +1110,9 @@ export class Deployables {
         if (i.kind !== 'tether' || i.dead || i.owner === undefined || i.owner === me) {continue;}
         if (i.team !== undefined && i.team === localTeam) {continue;}
         const dx = p.pos.x - i.pos.x, dz = p.pos.z - i.pos.z;
-        if (dx * dx + dz * dz < r * r) {return { x: i.pos.x, y: i.pos.y, z: i.pos.z, r };}
+        if (dx * dx + dz * dz < r * r && tetherInVerticalReach(p.pos.y, p.movement.eyeHeight, i.pos)) {
+          return { x: i.pos.x, y: i.pos.y, z: i.pos.z, r };
+        }
       }
     }
     return undefined;

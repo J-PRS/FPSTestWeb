@@ -22,6 +22,8 @@ import type { StructureCollider } from '../../shared/ballCollide.ts';
 import { deployRestY } from '../../shared/deployRest.ts';
 import { simNow } from './simClock.ts';
 import type { TeamId } from '../../shared/teams.ts';
+import { tetherInVerticalReach } from '../../shared/movementForces.ts';
+import { classCapsule } from '../../shared/botClasses.ts';
 /** Per-kind tick registry - tick fn + `standsDown` flag (true = the
  *  kind freezes while players are invulnerable/intermission; support
  *  kinds keep healing/pinging). One row per tickable kind. */
@@ -655,14 +657,15 @@ export class RoomDeployables {
 
   /** The hostile tether ring a body stands in, if any: enemy-only,
    *  owner-immune, first hit wins. */
-  private snareAt(pid: string, at: Vec3, team: string | undefined): Deployed | undefined {
+  private snareAt(pid: string, at: Vec3, team: string | undefined, cls?: string): Deployed | undefined {
     const def = DEPLOY_ITEMS.tether;
+    const { eye } = classCapsule(cls);
     for (const t of this.items.values()) {
       if (t.kind !== 'tether' || pid === t.owner) {continue;}
       const dTeam = this.teamOf(t);
       if (dTeam !== undefined && team === dTeam) {continue;}
       const dx = at.x - t.pos.x, dz = at.z - t.pos.z;
-      if (dx * dx + dz * dz < def.tetherRadius! * def.tetherRadius!) {return t;}
+      if (dx * dx + dz * dz < def.tetherRadius! * def.tetherRadius! && tetherInVerticalReach(at.y, eye, t.pos)) {return t;}
     }
     return undefined;
   }
@@ -672,7 +675,7 @@ export class RoomDeployables {
     this.pruneGoneTethers();
     for (const [pid, p] of this.room.players.getAllPlayers()) {
       const at = this.room.moveSim.simPos(pid);
-      const snare = !p.isDead && at ? this.snareAt(pid, at, p.team) : undefined;
+      const snare = !p.isDead && at ? this.snareAt(pid, at, p.team, p.armorClass) : undefined;
       if (snare) {this.snaredBy.set(pid, snare);} else {this.snaredBy.delete(pid);}
       // Read the slow the last step applied BEFORE the snare check: the step
       // that carries a body out of the ring is the one that bled it.

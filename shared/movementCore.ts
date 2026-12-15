@@ -136,6 +136,9 @@ export const MOVEMENT_CONFIG = {
   // Tether snare (the tether pack): outward speed bled per second by how
   // fast you're going - a full stop under tetherStopSpeed, 20% at
   // tetherMidSpeed, nothing at tetherFreeSpeed. Fast skiers blow through.
+  // It is a ground trap, not an invisible vertical column: only bodies
+  // within tetherHeight of the knot can be held.
+  tetherHeight: 3,
   tetherStopSpeed: 20,
   tetherMidSpeed: 60,
   tetherMidSlow: 0.2,

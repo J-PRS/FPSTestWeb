@@ -84,6 +84,7 @@ export class MovementController {
     this.sim.eyeHeight = eyeHeight;
     this.sim.bodyRadius = bodyRadius;
   }
+  get eyeHeight(): number { return this.sim.eyeHeight; }
   /** Sea-surface height - the map's water.level. Must mirror the server
    *  shadow or a swim reads as a divergence. Absent clears it. */
   setWaterLevel(level?: number): void { this.sim.waterLevel = level; }

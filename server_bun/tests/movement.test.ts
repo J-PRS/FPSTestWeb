@@ -149,6 +149,37 @@ describe('movement', () => {
   });
 });
 
+describe('movement - airborne drag boundaries', () => {
+  it('clean air has no horizontal drag - air control redirects but preserves speed', () => {
+    const s = mk({ pos: { x: 0, y: 500, z: 0 }, vel: { x: 30, y: 4, z: 0 }, onGround: false });
+    s.setInput({ forward: 1 }); // steering input must rotate momentum, not bleed it
+    run(s, 1);
+    expect(Math.hypot(s.state.vel.x, s.state.vel.z)).toBeCloseTo(30, 9);
+  });
+
+  it('a tether snare cannot reach a high airborne body', () => {
+    const s = mk({ pos: { x: 1, y: 10, z: 0 }, vel: { x: 30, y: 0, z: 0 }, onGround: false });
+    s.tether = { x: 0, y: 0, z: 0, r: 6 };
+    run(s, 0.2);
+    expect(Math.hypot(s.state.vel.x, s.state.vel.z)).toBeCloseTo(30, 9);
+    expect(s.tetherSlowNow).toBe(0);
+  });
+
+  it('a tether snare cannot reach a body far below it either', () => {
+    const s = mk({ pos: { x: 1, y: 5, z: 0 }, vel: { x: 30, y: 0, z: 0 }, onGround: false });
+    s.tether = { x: 0, y: 10, z: 0, r: 6 };
+    run(s, 0.2);
+    expect(Math.hypot(s.state.vel.x, s.state.vel.z)).toBeCloseTo(30, 9);
+    expect(s.tetherSlowNow).toBe(0);
+  });
+
+  it('a fast low hop inside the snap band stays airborne instead of entering ground physics', () => {
+    const s = mk({ pos: { x: 0, y: 2.3, z: 0 }, vel: { x: 30, y: 0, z: 0 }, onGround: false });
+    s.update(1 / 60);
+    expect(s.state.onGround).toBe(false);
+  });
+});
+
 describe('movement - water', () => {
   // Flat floor at y=0, sea surface at 5 → a real water column to fall into.
   const intoWater = (level = 5): MoveSim => {

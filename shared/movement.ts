@@ -11,7 +11,7 @@
 // Cross-engine replay: native trig/hypot differ by ULPs between JSC
 // (server) and V8 (client); dmath keeps prediction == shadow bitwise.
 import { datan2, dcos, dhypot2, dhypot3, dsin } from './dmath.ts';
-import { airControl, domeDrag, tetherDrag } from './movementForces.ts';
+import { airControl, domeDrag, tetherDrag, tetherInVerticalReach } from './movementForces.ts';
 
 // The config table, tether curve, and core types live in movementCore.ts
 // (the leaf both movement.ts and movementForces.ts import) - re-exported
@@ -502,7 +502,9 @@ export class MoveSim {
     // bled - walking in and strafing along the ring are free, the drag
     // lands when you try to leave. Full stop bleeds the whole radial push
     // so a crawl can't creep past the rim on drag rounding.
-    const tSlow = tetherDrag(s, this.tether, dt);
+    const tSlow = this.tether !== undefined && !tetherInVerticalReach(s.pos.y, this.eyeHeight, this.tether)
+      ? -1
+      : tetherDrag(s, this.tether, dt);
     if (tSlow >= 0) {this.tetherSlowNow = Math.max(this.tetherSlowNow, tSlow);}
     // T1 ground glue: while grounded AT CONTACT distance, cancel
     // gravity's into-surface share BEFORE integrating - the Torque
@@ -798,6 +800,7 @@ export class MoveSim {
       const velDotN = s.vel.x * n.x + s.vel.y * n.y + s.vel.z * n.z;
       const tx0 = s.vel.x - n.x * Math.max(velDotN, 0), tz0 = s.vel.z - n.z * Math.max(velDotN, 0);
       const stickSpeed = MOVEMENT_CONFIG.maxVelocityGround * this.speedScale * 1.5;
+      const slowStick = dhypot2(tx0, tz0) <= stickSpeed;
       // Inside the band the surface is still in contact range - grounded
       // persists (T1 contact distance) UNLESS the body is really taking
       // off: a world-up velocity past the launch gate is an impulse
@@ -811,7 +814,7 @@ export class MoveSim {
       // steep-face walker's vel.y > 3 is slope-parallel, not a launch.
       // An impulse's upward velocity IS a launch no matter its size -
       // impulseT keeps the blast shove from re-grounding in the band.
-      if (!takeoff && velDotN <= MOVEMENT_CONFIG.groundLaunchVel && !(this.impulseT > 0 && velDotN > 0)) {
+      if (!takeoff && velDotN <= MOVEMENT_CONFIG.groundLaunchVel && !(this.impulseT > 0 && velDotN > 0) && (dist <= 0.1 || slowStick)) {
         this.groundGraceT = MOVEMENT_CONFIG.groundGraceT;
         s.onGround = true;
       } else {
@@ -823,7 +826,7 @@ export class MoveSim {
       // real penetration: killing inward vel here (with the pos snap
       // gone) parachuted landings at ~0.5m/s inside the band and stalled
       // held-hop chains for seconds before the next contact.
-      if (velDotN <= MOVEMENT_CONFIG.groundLaunchVel && dhypot2(tx0, tz0) <= stickSpeed
+      if (velDotN <= MOVEMENT_CONFIG.groundLaunchVel && slowStick
         && !(takeoff && velDotN > 0)) {
         this.lastJumpableNormal.x = n.x; this.lastJumpableNormal.y = n.y; this.lastJumpableNormal.z = n.z;
         this.allowNextJump = true;
