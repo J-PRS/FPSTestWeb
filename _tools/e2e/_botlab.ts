@@ -39,7 +39,12 @@ interface Sample {
     wire: number[] | null;
     pos: number[] | null;
     ageMs: number;
+    dead: boolean;
+    sim: boolean;
+    conv: boolean;
     atCap: boolean;
+    wireSpd: number;
+    renderSpd: number;
     viewLagMs: number;
     renderDelayMs: number;
     underruns: number;
@@ -90,7 +95,12 @@ async function probe(c: Client): Promise<Sample | null> {
       wire: r.wirePosition ? [r.wirePosition.x, r.wirePosition.y, r.wirePosition.z] : null,
       pos: r.position ? [r.position.x, r.position.y, r.position.z] : null,
       ageMs: r.lastUpdateTime ? Date.now() - r.lastUpdateTime : -1,
+      dead: Boolean(r.isDead),
+      sim: Boolean(r.isSimulating),
+      conv: Boolean(r.interpConverging),
       atCap: Boolean(r.atCap),
+      wireSpd: r.serverVelocity ? Math.hypot(r.serverVelocity.x, r.serverVelocity.y, r.serverVelocity.z) : -1,
+      renderSpd: r.vel ? Math.hypot(r.vel.x, r.vel.y, r.vel.z) : -1,
       viewLagMs: r.viewLagMs ?? -1,
       renderDelayMs: r.renderDelayMs ?? -1,
       underruns: r.interpUnderruns ?? -1,
@@ -141,7 +151,7 @@ function crossCheck(samples: (Sample | null)[]): { line: string; wireBad: number
       maxRender = Math.max(maxRender, renderErr);
       oldest = Math.max(oldest, row.ageMs);
       if (wireErr > 8 || renderErr > 20) {
-        worst = ` worst=${truth.id.slice(0, 14)}->${observer.id.slice(0, 14)} wire=${wireErr.toFixed(1)} render=${renderErr.toFixed(1)} age=${Math.round(row.ageMs)} truth=${truth.pilot.pos.map((v): string => v.toFixed(0)).join(',')} wireAt=${row.wire.map((v): string => v.toFixed(0)).join(',')} tdead=${truth.pilot.dead ? 1 : 0}`;
+        worst = ` worst=${truth.id.slice(0, 14)}->${observer.id.slice(0, 14)} wire=${wireErr.toFixed(1)} render=${renderErr.toFixed(1)} age=${Math.round(row.ageMs)} odead=${row.dead ? 1 : 0} sim=${row.sim ? 1 : 0} conv=${row.conv ? 1 : 0} cap=${row.atCap ? 1 : 0} lag=${Math.round(row.viewLagMs)} delay=${Math.round(row.renderDelayMs)} wspd=${row.wireSpd.toFixed(0)} rspd=${row.renderSpd.toFixed(0)} truth=${truth.pilot.pos.map((v): string => v.toFixed(0)).join(',')} wireAt=${row.wire.map((v): string => v.toFixed(0)).join(',')} tdead=${truth.pilot.dead ? 1 : 0}`;
       }
       if (wireErr > 8) {wireBad += 1;}
       if (renderErr > 20) {renderBad += 1;}

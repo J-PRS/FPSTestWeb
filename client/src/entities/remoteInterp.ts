@@ -166,6 +166,13 @@ export class RemoteInterp {
   get underruns(): number { return this.net.underruns; }
   get extCapMs(): number { return this.net.extCapMsTotal; }
   get atCap(): boolean { return this.net.atExtCap; }
+  /** Raw render-clock overrun past the newest usable snapshot - unlike
+   *  atCap this also distinguishes a one-interval coast from a multi-
+   *  second post-gap fiction tail. */
+  get renderOvershootMs(): number { return this.net.renderOvershootMs; }
+  /** Age of the newest usable buffered snapshot; stale unordered rows
+   *  can refresh entity liveness without making this young. */
+  get newestSnapshotAgeMs(): number { return this.net.newestArrivalAgeMs; }
 
   /** One server position update arrived - push the snapshot, refresh
    *  velocity estimates, and (when the DR window allows) blend back.

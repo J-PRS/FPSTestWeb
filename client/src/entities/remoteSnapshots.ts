@@ -329,6 +329,23 @@ export class SnapshotBuffer {
    *  this to ask "where was the body when the shooter fired?" */
   get viewEpochT(): number { return this.lastRenderTime === -Infinity ? Number.NaN : this.lastRenderTime; }
 
+  /** Raw ms the render clock sits past the newest server snapshot. The
+   *  atExtCap boolean says "coasting"; this says how much fiction the
+   *  coast is drawing, including the post-gap recovery window where fresh
+   *  packets have resumed but the clock has not re-entered the buffer. */
+  get renderOvershootMs(): number {
+    const newest = this.snapshots[this.snapshots.length - 1];
+    if (!newest || this.lastRenderTime === -Infinity) {return 0;}
+    return Math.max(0, this.lastRenderTime - newest.t);
+  }
+
+  /** Wall age of the newest snapshot arrival for this remote, distinct
+   *  from stale-record liveness: unordered stale rows can refresh the
+   *  entity's lastUpdateTime while the buffer's usable truth is older. */
+  get newestArrivalAgeMs(): number {
+    return this.latestArrive > 0 ? Date.now() - this.latestArrive : -1;
+  }
+
   /** Epoch query - the buffered truth at server-time `t`, linear between
    *  the straddling snapshots, bounded extrapolation off the newest.
    *  Unlike sample(): no render clock, no slewing - a pure history read
