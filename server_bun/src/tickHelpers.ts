@@ -106,9 +106,9 @@ export interface TickRecord {
   /** Travel-budget cadence derived once per record per tick. Infinity
    *  means the mover is slow enough that distance tiering always wins. */
   speedTier: number;
-  /** Numeric key for the per-recipient tier map -- Map<number> hashes
-   *  ~3x cheaper than pid strings on the hot scan (2M+ lookups/s at
-   *  ~370 seats). A recycled wireId may inherit a stale tier for one
+  /** Numeric key for the per-recipient tier table -- array indexing avoids
+   *  pid-string or integer-keyed map hashing on the hot scan (2M+ lookups/s
+   *  at ~370 seats). A recycled wireId may inherit a stale tier for one
    *  eval, bounded because fresh mints are forced anyway. */
   wireId?: number;
   /** Wire-invisible cloak: emit skips this record for any recipient the

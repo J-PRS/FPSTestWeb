@@ -42,7 +42,7 @@ interface RcpCtx {
   aimX: number;
   aimZ: number;
   seq: number;
-  tiers: Map<number, number>;
+  tiers: number[];
   intro: boolean;
   introFull: boolean;
   pending: Set<string> | undefined;
@@ -187,7 +187,7 @@ export class TickFanout {
    *  boundary orbits need hysteresis or the send cadence flaps 20↔10Hz
    *  tick-to-tick. Increases require 15% past the boundary; decreases
    *  (closer) always apply immediately -- fresh data is never wrong. */
-  private readonly tierMem = new Map<string, Map<number, number>>();
+  private readonly tierMem = new Map<string, number[]>();
   /** Scratch basis for per-recipient intro fulls -- NEVER the shared
    *  v4Last ring (a second encode against it would double-step the basis
    *  receivers actually hold). forceFull makes every call fresh, so the
@@ -254,7 +254,7 @@ export class TickFanout {
    *  reused across the whole seat loop (zero per-seat allocation). */
   private readonly rctx: RcpCtx = {
     room: null!, players: null!, recipientId: '', rp: null!,
-    rx: 0, ry: 0, rz: 0, aimX: 0, aimZ: 1, seq: 0, tiers: new Map(), intro: false,
+    rx: 0, ry: 0, rz: 0, aimX: 0, aimZ: 1, seq: 0, tiers: [], intro: false,
     introFull: false, pending: undefined, engaged: undefined,
     recCap: 0, tScan: 0n,
   };
@@ -761,7 +761,7 @@ this.metrics.recordsIdleReaped += 1;
     c.rx = rp.position.x; c.ry = rp.position.y; c.rz = rp.position.z;
     c.aimX = Math.sin(rp.rotation.yaw); c.aimZ = Math.cos(rp.rotation.yaw);
     let tiers = this.tierMem.get(recipientId);
-    if (!tiers) {tiers = new Map(); this.tierMem.set(recipientId, tiers);}
+    if (!tiers) {tiers = []; this.tierMem.set(recipientId, tiers);}
     c.tiers = tiers;
     // Intro recipients decode from zero -- they get the per-socket FULL
     // copy of every record at full cadence for the window.
@@ -939,7 +939,9 @@ this.metrics.recordsIdleReaped += 1;
     // that CANNOT have upgraded skip tier+hysteresis entirely.
     // dSq stays cheap-every-tick so an inward crossing is still
     // discovered instantly; the bound keys on the distance tier.
-    const mem = c.tiers.get(r.wireId ?? -1);
+    // Index 0 is the undefined-wireId slot; live wireIds mint from 1.
+    const tierKey = r.wireId ?? 0;
+    const mem = c.tiers[tierKey];
     const spd = r.spd ?? 0;
     let emitEvery = mem ?? 1;
     if (r.speedTier < emitEvery) {emitEvery = r.speedTier;}
@@ -1017,7 +1019,7 @@ else if (dSq < 360_000) {tier = 3;} // 150m / 400m / 600m
     }
     // Map write only on change -- an unconditional set was a churn
     // write per recipient×record×tick in the cpuprofile hot loop.
-    if (mem !== tier) {c.tiers.set(r.wireId ?? -1, tier);}
+    if (mem !== tier) {c.tiers[r.wireId ?? 0] = tier;}
     // Travel-budget tier (ephemeral -- sits AFTER hysteresis so a
     // slowed bot falls back to its distance tier immediately): no
     // remote may cover >5m between records. At ~50ms/tick that's

@@ -145,6 +145,18 @@ moved from 496ms sampled self time
 moved 0.42 -> 0.47, so this is directional bookkeeping evidence only, not a
 total-CPU claim.
 
+Per-recipient tier memory then moved from integer-keyed Maps to plain arrays
+indexed by wireId, with index zero reserved for the undefined-wireId case
+(live ids mint from one). This preserves the recycled-id hysteresis contract
+while replacing two hash-table operations per candidate evaluation with
+direct indexes; high-id sparsity is left to the JS array rather than a fixed
+64K table per recipient. The same profload command's 59s profiles moved
+`recordTier` self time 1209ms -> 384ms
+(`server_bun/logs/CPU.20261215.022548.48896.0.001.cpuprofile` vs
+`server_bun/logs/CPU.20261215.023622.42868.0.001.cpuprofile`), with scanMs
+noise 0.47 -> 0.41. Directional evidence only; socket `send` still dominates
+total CPU.
+
 ## Prior context
 
 - 74-seat profile (`server_bun/CPU.20261030.165523.29252.0.001.cpuprofile`)

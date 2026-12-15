@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'bun:test';
 import { firstPlayer, mkRoom, pin, seat } from './scenarios/harness.ts';
 import { TickFanout, type FanoutMetrics } from '../src/tickRecords.ts';
+import type { TickRecord } from '../src/tickHelpers.ts';
 import { wallNow } from '../src/wallClock.ts';
 
 const metrics = (): FanoutMetrics => ({
@@ -28,5 +29,19 @@ describe('tick fanout travel tier cache', () => {
     rec = fanout.buildRecords(room, room.players.getAllPlayers(), wallNow()).find((r) => r.playerId === p.id);
     expect(rec?.spd).toBe(0);
     expect(rec?.speedTier).toBe(Infinity);
+  });
+
+  it('keeps missing and high wireIds in distinct tier-memory slots', () => {
+    const fanout = new TickFanout(metrics(), (r, pid, reason) => r.removePlayerCompletely(pid, reason, () => undefined));
+    const priv = fanout as unknown as {
+      recordTier(c: { tiers: number[] }, r: TickRecord, dSq: number, mem: number | undefined, aimed: boolean): number;
+    };
+    const c: { tiers: number[] } = { tiers: [] };
+    const slow = { speedTier: Infinity } as TickRecord;
+    expect(priv.recordTier(c, slow, 400_000, undefined, false)).toBe(8);
+    expect(c.tiers[0]).toBe(8); // undefined wireIds share the reserved zero slot
+    expect(priv.recordTier(c, { ...slow, wireId: 65_535 }, 400_000, undefined, false)).toBe(8);
+    expect(c.tiers[65_535]).toBe(8);
+    expect(c.tiers[1]).toBeUndefined();
   });
 });
