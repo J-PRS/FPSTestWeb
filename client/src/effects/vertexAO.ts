@@ -62,7 +62,20 @@ const SHARP_DIHEDRAL = 0.357;
  *  would leak into every tri touching it. Must run BEFORE vertex colors
  *  are baked (they're sized to the vertex count). */
 function ensureNonIndexed(mesh: THREE.Mesh): void {
-  if (mesh.geometry.index) {mesh.geometry = mesh.geometry.toNonIndexed();}
+  const geo = mesh.geometry;
+  if (!geo.index) {return;}
+  // Convert in place. Replacing mesh.geometry strands the original object:
+  // the carrier still points at the replacement, merge/dispose only knows
+  // the replacement, and the indexed original becomes write-only memory
+  // (leakWatch convicted hundreds of boot viewmodel boxes). In-place is
+  // visually identical and keeps shared/cached geometry identity stable.
+  const converted = geo.toNonIndexed();
+  for (const name of Object.keys(geo.attributes)) {geo.deleteAttribute(name);}
+  for (const [name, attr] of Object.entries(converted.attributes)) {geo.setAttribute(name, attr as THREE.BufferAttribute);}
+  geo.morphAttributes = converted.morphAttributes;
+  geo.morphTargetsRelative = converted.morphTargetsRelative;
+  geo.groups = converted.groups.map((g) => Object.assign({}, g));
+  geo.setIndex(null);
 }
 
 /** One geometric edge's triangle refs. t = tri index, c = the corner slot

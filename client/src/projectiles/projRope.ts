@@ -3,6 +3,7 @@
 // machine stays on the projectile.
 
 import * as THREE from 'three';
+import { markLeakMaterialRetained, markLeakRetained } from '../core/leakWatch.js';
 
 // Rope dart: shared geo/mat + scratch - one taut rod per live dart, so a
 // per-dart allocation would be churn for a 5-vert cylinder.
@@ -11,6 +12,8 @@ import * as THREE from 'three';
 export const ROPE_REEL_S = 0.2;
 const _ropeGeo = new THREE.CylinderGeometry(0.05, 0.05, 1, 5, 1, false);
 const _ropeMat = new THREE.MeshBasicMaterial({ color: 0x1A_14_0C });
+markLeakRetained(_ropeGeo, true);
+markLeakMaterialRetained(_ropeMat, true);
 const _ropeV = new THREE.Vector3();
 const _ropeUp = new THREE.Vector3(0, 1, 0);
 

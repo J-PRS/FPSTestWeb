@@ -26,10 +26,13 @@ plasmaThroat.position.z = -0.29;
 plasma.add(plasmaThroat);
 plasma.add(mkBore(0.085, -0.331));
 // Emitter core - big green iris recessed in the throat, wider than the
-// old ring so the muzzle reads HOT at viewmodel distance
+// old ring so the muzzle reads HOT at viewmodel distance. One material
+// instance feeds every same-color glow part: handWeaponGeo consolidates
+// by material parameters, so duplicate instances die as write-only junk.
+const plasmaGlowMat = new THREE.MeshBasicMaterial({ color: 0x33_FF_AA });
 const plasmaGlow = new THREE.Mesh(
   new THREE.CylinderGeometry(0.078, 0.078, 0.02, 14),
-  new THREE.MeshBasicMaterial({ color: 0x33_FF_AA })
+  plasmaGlowMat
 );
 plasmaGlow.rotation.x = Math.PI / 2;
 plasmaGlow.position.z = -0.332;
@@ -45,11 +48,12 @@ for (let i = 0; i < 4; i += 1) {
 }
 // Core slats - green glow strips along the body so the energy read
 // isn't only at the muzzle
+const plasmaSlatMat = new THREE.MeshBasicMaterial({ color: 0x22_CC_88 });
 for (let i = 0; i < 4; i += 1) {
   const a = (i / 4) * Math.PI * 2 + Math.PI / 4;
   const slat = new THREE.Mesh(
     new THREE.BoxGeometry(0.015, 0.015, 0.16),
-    new THREE.MeshBasicMaterial({ color: 0x22_CC_88 })
+    plasmaSlatMat
   );
   slat.position.set(Math.cos(a) * 0.125, Math.sin(a) * 0.125, 0);
   plasma.add(slat);
@@ -61,7 +65,7 @@ plasmaCell.position.y = -0.13;
 plasma.add(plasmaCell);
 const plasmaCellGlow = new THREE.Mesh(
   new THREE.CylinderGeometry(0.045, 0.045, 0.015, 10),
-  new THREE.MeshBasicMaterial({ color: 0x33_FF_AA })
+  plasmaGlowMat
 );
 plasmaCellGlow.rotation.x = Math.PI / 2;
 plasmaCellGlow.position.set(0, -0.13, -0.07);

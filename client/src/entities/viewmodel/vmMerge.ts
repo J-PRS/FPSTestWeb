@@ -16,6 +16,7 @@
  */
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { registerDiag } from '../../core/fxDiag.js';
 
 /** Matrix-compose freeze for a holstered weapon subtree. Inactive weapon
  *  groups sit invisible for minutes - but every part still recomposes its
@@ -34,6 +35,11 @@ const KEEP_NAMES = new Set([
   'bowBolt', 'bowDrum', 'bowString', 'armL', 'armR', 'strLegL', 'strLegR',
   'discAmmo', 'muzzle', 'flash', 'chainBarrels', 'loadedSpear',
 ]);
+
+/** Lifetime counters separating "merge never ran" from "retired geometry
+ *  stayed shared" from "dispose failed to deregister" in live leak probes. */
+export const vmMergeStats = { runs: 0, removed: 0, retired: 0, sharedKept: 0, mergeFailed: 0 };
+registerDiag('vmmerge', () => ({ vmmerge: { ...vmMergeStats } }));
 
 function mergeable(m: THREE.Object3D, root: THREE.Object3D): m is THREE.Mesh {
   if (!(m as THREE.Mesh).isMesh) {return false;}
@@ -54,6 +60,7 @@ function mergeable(m: THREE.Object3D, root: THREE.Object3D): m is THREE.Mesh {
  *  its exact transform while its static decoration welds into one mesh.
  *  Returns the mesh-count delta. */
 export function mergeWeaponStatics(weaponRoot: THREE.Group): number {
+  vmMergeStats.runs += 1;
   let saved = 0;
   // Depth-first: merge inside child groups first (inner statics), then
   // this level. A group never merges INTO its parent - pivots keep their
@@ -64,6 +71,29 @@ export function mergeWeaponStatics(weaponRoot: THREE.Group): number {
     }
   }
   return saved + mergeLevel(weaponRoot);
+}
+
+function geoUsedOutsideVictims(weaponRoot: THREE.Group, victims: THREE.Mesh[], geo: THREE.BufferGeometry): boolean {
+  let used = false;
+  weaponRoot.traverse((o): void => {
+    const mesh = o as THREE.Mesh;
+    if (mesh.isMesh && mesh.geometry === geo && !victims.includes(mesh)) {used = true;}
+  });
+  return used;
+}
+
+function retireVictim(weaponRoot: THREE.Group, victims: THREE.Mesh[], mesh: THREE.Mesh, retiredGeos: Set<THREE.BufferGeometry>): void {
+  weaponRoot.remove(mesh);
+  // The merge baked a clone; the victim's source geometry is otherwise
+  // write-only GPU memory. Shared geometry stays alive for its other user.
+  if (retiredGeos.has(mesh.geometry)) {return;}
+  if (geoUsedOutsideVictims(weaponRoot, victims, mesh.geometry)) {
+    vmMergeStats.sharedKept += 1;
+    return;
+  }
+  retiredGeos.add(mesh.geometry);
+  mesh.geometry.dispose();
+  vmMergeStats.retired += 1;
 }
 
 function mergeLevel(weaponRoot: THREE.Group): number {
@@ -89,12 +119,19 @@ function mergeLevel(weaponRoot: THREE.Group): number {
     byMat.set(mesh.material as THREE.Material, list);
   }
   let removed = 0, added = 0;
+  const retiredGeos = new Set<THREE.BufferGeometry>();
   for (const [mat, geos] of byMat) {
     const merged = mergeGeometries(geos, false);
     for (const g of geos) {g.dispose();}
-    if (!merged) {continue;} // attribute mismatch - victims stay individual
+    if (!merged) {
+      vmMergeStats.mergeFailed += 1;
+      continue;
+    } // attribute mismatch - victims stay individual
     for (const mesh of victims) {
-      if (mesh.material === mat) {weaponRoot.remove(mesh); removed += 1;}
+      if (mesh.material !== mat) {continue;}
+      retireVictim(weaponRoot, victims, mesh, retiredGeos);
+      vmMergeStats.removed += 1;
+      removed += 1;
     }
     const out = new THREE.Mesh(merged, mat);
     out.frustumCulled = false; // weapon-local bounds after bake are wrong-sized for cheap rejection; the vm pass draws it regardless

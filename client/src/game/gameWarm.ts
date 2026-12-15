@@ -430,7 +430,7 @@ function validateWarmPrograms(deps: GameLoopDeps, st: LoopState): void {
  *  get patched onBeforeCompile chains producing DISTINCT program keys the
  *  unpatched warm never compiles - the post-veil +10prog/490-650ms storms
  *  were exactly rim/hull variants compiling on first turn. */
-function patchWarmModel(m: PlayerModel, useRealWeapon: boolean): ReturnType<typeof makeContouredShield> {
+function patchWarmModel(m: PlayerModel, useRealWeapon: boolean, warmShield: boolean): ReturnType<typeof makeContouredShield> {
   // Real hand props are non-indexed baked geometry, unlike the indexed
   // generic placeholder gun. Inverted hulls weld real props position-only,
   // so their carriers compile a distinct no-normal program - exactly the
@@ -451,7 +451,7 @@ function patchWarmModel(m: PlayerModel, useRealWeapon: boolean): ReturnType<type
   try { m.setOutline(0xF0_4A_4A, { compileLate: false }); } catch { /* hulls stay lazy */ }
   // One skinned shield shell covers the VERT_SKINNED/FRAG program pair;
   // shielded remotes otherwise compile it when the first bubble appears.
-  if (!m.object3D) {return null;}
+  if (!warmShield || !m.object3D) {return null;}
   try {
     const probe = makeContouredShield(m.object3D);
     if (probe) {probe.mesh.visible = true;}
@@ -463,7 +463,7 @@ function patchAndParkWarmRigs(deps: GameLoopDeps, st: LoopState): { parked: THRE
   let shieldProbe: ReturnType<typeof makeContouredShield> = null;
   let weaponSwap = 0;
   for (const m of st.warmModels ?? []) {
-    const probe = patchWarmModel(m, (weaponSwap += 1) % 2 === 0);
+    const probe = patchWarmModel(m, (weaponSwap += 1) % 2 === 0, shieldProbe === null);
     shieldProbe ??= probe;
   }
   const parked = (st.warmModels ?? []).flatMap((m) => m.object3D ? [m.object3D] : []);

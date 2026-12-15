@@ -3,7 +3,7 @@
 // the growth verdict separates leaks from steady-state pool noise.
 import { describe, it, expect, beforeEach } from 'vitest';
 import * as THREE from 'three';
-import { installLeakWatch, isLeakRetained, leakCensus, leakScanIntervalMs, markLeakPooled, markLeakRetained, resetLeakWatch, scanLeakWatchNow } from '../core/leakWatch.js';
+import { installLeakWatch, isLeakRetained, leakCensus, leakScanIntervalMs, markLeakPooled, markLeakRetained, registerLeakWatchScene, resetLeakWatch, scanLeakWatchNow } from '../core/leakWatch.js';
 
 describe('leakWatch', () => {
   beforeEach(() => {
@@ -181,5 +181,24 @@ describe('leakWatch ownership carriers', () => {
     markLeakRetained(pooledRoot, true);
     scanLeakWatchNow();
     expect(leakCensus().orphansNow).toBe(0);
+  });
+
+  it('auxiliary render scenes count as live ownership before and after attachment', () => {
+    const scene = new THREE.Scene();
+    const overlay = new THREE.Scene();
+    const camera = new THREE.PerspectiveCamera();
+    overlay.add(camera);
+    const mesh = new THREE.Mesh(new THREE.BoxGeometry(), new THREE.MeshBasicMaterial());
+    camera.add(mesh);
+
+    installLeakWatch(scene);
+    registerLeakWatchScene(overlay);
+    scanLeakWatchNow();
+    expect(leakCensus().tracked).toBeGreaterThanOrEqual(2);
+    expect(leakCensus().orphansNow).toBe(0);
+
+    camera.remove(mesh);
+    scanLeakWatchNow();
+    expect(leakCensus().orphansNow).toBeGreaterThanOrEqual(2);
   });
 });

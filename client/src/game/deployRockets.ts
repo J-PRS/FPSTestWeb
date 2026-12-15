@@ -9,6 +9,7 @@ import { getGlowTexture } from '../effects/glowTexture.js';
 import { RibbonTrail, DyingRibbons } from '../effects/RibbonTrail.js';
 import { TrailDriver } from '../effects/vfxRuntime.js';
 import * as sfx from '../core/sfx.js';
+import { markLeakMaterialRetained, markLeakRetained } from '../core/leakWatch.js';
 import type { DeployDeps } from './deployables.js';
 
 const ROCKET_SPEED = 46;  // m/s cruise
@@ -26,6 +27,8 @@ const _rktGlowMat = new THREE.SpriteMaterial({
   map: getGlowTexture(), color: 0xFF_99_44, transparent: true,
   blending: THREE.AdditiveBlending, depthWrite: false,
 });
+for (const g of [_geoRktBody, _geoRktNose]) {markLeakRetained(g, true);}
+for (const m of [_rktBodyMat, _rktNoseMat, _rktGlowMat]) {markLeakMaterialRetained(m, true);}
 const _FWD = new THREE.Vector3(0, 0, 1);
 // Ribbon colors - hot orange band, white-hot core pair. Same 3-lane recipe
 // as live projectiles so a sentry rocket reads as the same class of threat.

@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { markLeakRetained } from '../core/leakWatch.js';
 
 // Shared radial-gradient sprite textures - generated once, reused by every
 // billboarded glow particle (trails, explosions, nuggets, impacts).
@@ -20,6 +21,7 @@ export function getGlowTexture(size = 64, falloff = 0.35, midA = 0.65): THREE.Te
     ctx.fillStyle = grad;
     ctx.fillRect(0, 0, size, size);
     tex = new THREE.CanvasTexture(c);
+    markLeakRetained(tex, true); // bounded module cache - shared by every glow sprite
     cache.set(key, tex);
   }
   return tex;
@@ -53,6 +55,7 @@ export function getPuffTexture(size = 128): THREE.Texture {
       ctx.fillRect(0, 0, size, size);
     }
     tex = new THREE.CanvasTexture(c);
+    markLeakRetained(tex, true); // bounded module cache - shared by every puff sprite
     puffCache.set(size, tex);
   }
   return tex;
@@ -101,6 +104,7 @@ export function getMuzzleFlashTexture(size = 128): THREE.Texture {
     ctx.fillStyle = grad;
     ctx.fillRect(-half, -half, size, size);
     tex = new THREE.CanvasTexture(c);
+    markLeakRetained(tex, true); // bounded module cache - shared by every flash sprite
     flashCache.set(size, tex);
   }
   return tex;

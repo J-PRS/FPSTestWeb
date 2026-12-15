@@ -5,6 +5,7 @@ import { tickUnfold, unfoldDone, healDeploy, damageDeploy } from './deployBody.j
 import type { Terrain } from '../world/terrain.js';
 import { DEPLOY_ITEMS } from '../../../shared/deployItems.js';
 import * as sfx from '../core/sfx.js';
+import { markLeakMaterialRetained, markLeakRetained } from '../core/leakWatch.js';
 
 // Spider mine - the ground-bound loiter. A low dome on stilt legs that
 // scuttles toward GROUNDED hostiles and detonates in reach. Air is the
@@ -15,6 +16,8 @@ const _shell = new THREE.MeshLambertMaterial({ color: 0x3A_2E_22 });
 const _legMat = new THREE.MeshLambertMaterial({ color: 0x16_12_0C });
 const _geoBody = new THREE.SphereGeometry(0.32, 8, 5, 0, Math.PI * 2, 0, Math.PI * 0.6);
 const _geoLeg = new THREE.BoxGeometry(0.06, 0.45, 0.06);
+for (const g of [_geoBody, _geoLeg]) {markLeakRetained(g, true);}
+for (const m of [_shell, _legMat]) {markLeakMaterialRetained(m, true);}
 
 export class DeploySpider {
   readonly id: number;

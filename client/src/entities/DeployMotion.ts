@@ -4,6 +4,7 @@ import { getGlowTexture } from '../effects/glowTexture.js';
 import { tickUnfold, unfoldDone, healDeploy, damageDeploy } from './deployBody.js';
 import type { Terrain, FieldRing } from '../world/terrain.js';
 import { DEPLOY_ITEMS } from '../../../shared/deployItems.js';
+import { markLeakMaterialRetained, markLeakRetained } from '../core/leakWatch.js';
 
 // Motion sensor - the deployable pack item. A stubby mast with a single
 // amber eye; the faint ring marks its detection envelope. It reads
@@ -16,6 +17,8 @@ const _dark = new THREE.MeshLambertMaterial({ color: 0x1E_1A_12 });
 const _geoMast = new THREE.CylinderGeometry(0.1, 0.22, 1.7, 6);
 const _geoEye = new THREE.SphereGeometry(0.3, 8, 6);
 const _geoLeg = new THREE.BoxGeometry(0.08, 0.7, 0.08);
+for (const g of [_geoMast, _geoEye, _geoLeg]) {markLeakRetained(g, true);}
+for (const m of [_metal, _dark]) {markLeakMaterialRetained(m, true);}
 
 export class DeployMotion {
   readonly id: number;

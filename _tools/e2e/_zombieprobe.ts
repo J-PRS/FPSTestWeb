@@ -18,7 +18,7 @@ const MINUTES = Number(process.argv[2] ?? 4);
 const URL = process.env.ZOMBIE_URL ?? 'http://localhost:5500/quickjoin?server=127.0.0.1:8002&bots=8&autopilot=1&debug=1&leakscan=5';
 const client = await launchClient(URL);
 
-type Sample = { t: number; census: Record<string, number>; vfx: Record<string, unknown>; mem: Record<string, unknown>; origin?: { n: number; sig: string }; leaks?: { orphans: number; scanned: number; total: number } };
+type Sample = { t: number; census: Record<string, number>; vfx: Record<string, unknown>; mem: Record<string, unknown>; origin?: { n: number; sig: string }; leaks?: { orphans: number; scanned: number; total: number }; shock?: string; gpu?: { geo: number; tex: number; progs: number }; vmmerge?: unknown };
 const samples: Sample[] = [];
 let evalErrOnce = false;
 try {
@@ -52,8 +52,8 @@ try {
             // primitives only - raw entries can carry Error objects whose
             // serialization rejects the whole evaluate (probe13: 0 samples).
             exemplars: lk.exemplars || [],
-            examples: (lk.orphanExamples || []).slice(0, 6).map((x) => ({ kind: String(x.kind), print: String(x.print).slice(0, 120), site: String(x.site).slice(0, 140), carriers: x.carriers, carrier: String(x.carrier).slice(0, 140), resourceRetained: x.resourceRetained === true })),
-            top: (lk.topSites || []).slice(0, 6).map((t) => ({ site: String(t.site).slice(0, 140), orphans: t.orphans, kind: String(t.kind) })),
+            examples: (lk.orphanExamples || []).slice(0, 6).map((x) => ({ kind: String(x.kind), print: String(x.print).slice(0, 120), site: String(x.site).slice(0, 300), carriers: x.carriers, carrier: String(x.carrier).slice(0, 180), resourceRetained: x.resourceRetained === true })),
+            top: (lk.topSites || []).slice(0, 6).map((t) => ({ site: String(t.site).slice(0, 300), orphans: t.orphans, kind: String(t.kind) })),
           }; }
         } catch { /* leak census best-effort */ }
         try {
@@ -63,10 +63,14 @@ try {
         try {
           if (window.__shockLife) { out.shock = window.__shockLife(); }
         } catch { /* shock counters best-effort */ }
+        try {
+          const td = window.__trailDump && window.__trailDump();
+          if (td && td.vmmerge) { out.vmmerge = td.vmmerge; }
+        } catch { /* vmmerge counters best-effort */ }
         return out;
       })()`);
       const lr = row as { leaks?: { orphans: number; scanned: number; total: number } };
-      samples.push({ t: Math.round((Date.now() - (endAt - MINUTES * 60_000)) / 1000), census: row.census as Record<string, number>, vfx: {}, mem: (row.mem ?? {}) as Record<string, unknown>, origin: row.origin as { n: number; sig: string } | undefined, leaks: lr.leaks, shock: (row as { shock?: string }).shock, gpu: (row as { gpu?: { geo: number; tex: number; progs: number } }).gpu });
+      samples.push({ t: Math.round((Date.now() - (endAt - MINUTES * 60_000)) / 1000), census: row.census as Record<string, number>, vfx: {}, mem: (row.mem ?? {}) as Record<string, unknown>, origin: row.origin as { n: number; sig: string } | undefined, leaks: lr.leaks, shock: (row as { shock?: string }).shock, gpu: (row as { gpu?: { geo: number; tex: number; progs: number } }).gpu, vmmerge: (row as { vmmerge?: unknown }).vmmerge });
       try {
         const sN = samples[samples.length - 1]!;
         appendFileSync(PROGRESS_LOG, `t=${sN.t} geo=${sN.gpu?.geo ?? '?'} tex=${sN.gpu?.tex ?? '?'} progs=${sN.gpu?.progs ?? '?'} orphans=${sN.leaks?.orphans ?? '?'}\n`);
@@ -161,4 +165,5 @@ if (gpuSeries.length > 1) {
   console.log(`GPU tex: ${gpuSeries.map((g) => g!.tex).join(',')}`);
   console.log(`GPU progs: ${gpuSeries.map((g) => g!.progs).join(',')}`);
 }
-console.log(JSON.stringify({ minutes: MINUTES, samples: samples.length, verdicts, exemplars, originSeries, lastOrigin, lastLeaks, firstLeaks, leakScans, leakVerdict, siteSeries, shockSeries: samples.map((s3) => (s3 as { shock?: string }).shock ?? null) }, null, 1));
+const vmmergeSeries = samples.map((s6) => s6.vmmerge ?? null);
+console.log(JSON.stringify({ minutes: MINUTES, samples: samples.length, verdicts, exemplars, originSeries, lastOrigin, lastLeaks, firstLeaks, leakScans, leakVerdict, siteSeries, vmmergeFirst: vmmergeSeries.find((v) => v !== null) ?? null, vmmergeLast: [...vmmergeSeries].reverse().find((v) => v !== null) ?? null, shockSeries: samples.map((s3) => s3.shock ?? null) }, null, 1));

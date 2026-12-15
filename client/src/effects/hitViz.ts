@@ -5,6 +5,7 @@
  *  from the victim it paid. */
 
 import * as THREE from 'three';
+import { markLeakRetained } from '../core/leakWatch.js';
 
 const HOLD_S = 1;
 const FADE_S = 0.2;
@@ -22,6 +23,7 @@ let sceneRef: THREE.Scene | null = null;
 const vicGeo = new THREE.SphereGeometry(0.9, 10, 8);
 const shellGeo = new THREE.SphereGeometry(0.55, 8, 6);
 const cylGeo = new THREE.CylinderGeometry(0.09, 0.09, 1, 6, 1, true);
+for (const g of [vicGeo, shellGeo, cylGeo]) {markLeakRetained(g, true);}
 
 function makeMat(color: number): THREE.MeshBasicMaterial {
   return new THREE.MeshBasicMaterial({ color, wireframe: true, transparent: true, depthTest: false });

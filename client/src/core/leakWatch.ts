@@ -87,10 +87,10 @@ function formatSite(err: Error | string): string {
     .slice(1)
     .map((l) => l.trim())
     .filter((l) => !l.includes('leakWatch') && !l.startsWith('Error'))
-    .slice(0, 3)
+    .slice(0, 6)
     .join(' < ')
     .replace(/https?:\/\/[^/]+\//g, '')
-    .slice(0, 220);
+    .slice(0, 420);
 }
 
 function siteStr(e: Entry): string {
@@ -256,6 +256,7 @@ function installDisposePatch(proto: object, kind: Entry['kind']): void {
 }
 
 let scene: THREE.Scene | null = null;
+const extraScenes = new Set<THREE.Scene>();
 let scanTimer = 0;
 let pinnedDropped = 0;
 const SCAN_MS = 20_000;
@@ -274,18 +275,22 @@ export function leakScanIntervalMs(): number {
 const history: { t: number; orphans: number }[] = [];
 
 function collectSceneUuids(): Set<string> {
-  // One traversal per scan, not one per entry - the scan itself must
-  // never become a jank source.
+  // One traversal per scene per scan, not one per entry - the scan itself
+  // must never become a jank source.
   const uuids = new Set<string>();
-  scene?.traverse((o): void => {
-    const anyO = o as unknown as { geometry?: { uuid: string }; material?: THREE.Material | THREE.Material[] };
-    if (anyO.geometry) {uuids.add(anyO.geometry.uuid);}
-    const mats = materialList(anyO.material);
-    for (const m of mats) {
-      uuids.add(m.uuid);
-      for (const t of texturesOf(m)) {uuids.add(t.uuid);}
-    }
-  });
+  const collect = (root: THREE.Scene | null): void => {
+    root?.traverse((o): void => {
+      const anyO = o as unknown as { geometry?: { uuid: string }; material?: THREE.Material | THREE.Material[] };
+      if (anyO.geometry) {uuids.add(anyO.geometry.uuid);}
+      const mats = materialList(anyO.material);
+      for (const m of mats) {
+        uuids.add(m.uuid);
+        for (const t of texturesOf(m)) {uuids.add(t.uuid);}
+      }
+    });
+  };
+  collect(scene);
+  for (const s of extraScenes) {collect(s);}
   return uuids;
 }
 
@@ -504,6 +509,17 @@ export function leakCensus(): LeakCensus {
   return { tracked: entries.size, orphansNow, convicted, growing, topSites, history: [...history], exemplars, orphanExamples: orphanExamples(), disposeTruth: `mat ${disposeTruth.material.hits}/${disposeTruth.material.calls} geo ${disposeTruth.geometry.hits}/${disposeTruth.geometry.calls} pinned=${pinnedDropped}` } as LeakCensus & { disposeTruth: string };
 }
 
+/** Register an auxiliary render scene (viewmodel overlay, HUD). These
+ *  scenes are real render ownership even though they are not the world
+ *  scene; without their catch-up pass, resources shared by a pre-existing
+ *  overlay mesh and a later clone convict the live overlay resource as an
+ *  orphan when the clone dies. */
+export function registerLeakWatchScene(auxScene: THREE.Scene): void {
+  if (auxScene === scene || extraScenes.has(auxScene)) {return;}
+  extraScenes.add(auxScene);
+  auxScene.traverse((o): void => scanObject(o, 'boot:auxscene'));
+}
+
 /** Install once at boot. Always-on: the hook cost is a WeakSet check per
  *  add plus one-time-per-resource bookkeeping - noise next to render. */
 export function installLeakWatch(targetScene: THREE.Scene): void {
@@ -560,6 +576,7 @@ export function resetLeakWatch(): void {
   scanTimer = 0;
   installed = false;
   scene = null;
+  extraScenes.clear();
 }
 
 /** Test seam - run one scan pass synchronously. */
