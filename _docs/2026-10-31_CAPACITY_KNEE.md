@@ -117,6 +117,21 @@ This is strong caller-level directional evidence, not a total-CPU claim:
 scanMs noise moved 0.41 -> 0.44 across those runs while combat mix and socket
 `send` still dominate.
 
+The terrain sampler then got the same treatment. The chord lattice cache now
+stores one duplicated wrap edge, so neighbor taps are plain +1 reads; in-tile
+samples skip both positive-modulo lanes entirely, while out-of-tile positions
+keep exact toroidal wrapping. `server_bun/tests/heightfield.test.ts` compares
+the optimized sampler bit-for-bit with the prior cached-lattice oracle across
+lattice seams, negatives, and wrap boundaries. The same profload command's
+59s cpuprofiles moved `hmChord` self time 1767ms -> 1135ms
+(`server_bun/logs/CPU.20261215.020253.33296.0.001.cpuprofile` vs
+`server_bun/logs/CPU.20261215.021412.47816.0.001.cpuprofile`), with scanMs
+noise 0.44 -> 0.42. This is directional evidence only. Two smaller exact
+cleanups rode the same pass: the human foe cone rearranged its negative-dot
+hypot/division test into a squared backward-branch comparison, and
+`classCapsule` uses direct frozen class constants instead of a three-entry
+string-keyed map. Neither smaller cleanup gets a timing claim from this run.
+
 ## Prior context
 
 - 74-seat profile (`server_bun/CPU.20261030.165523.29252.0.001.cpuprofile`)

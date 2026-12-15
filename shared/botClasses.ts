@@ -93,24 +93,29 @@ export const CLASS_STATS: Record<ArmorClass, ClassStats> = {
 /** Headroom above the eye - the helmet must live inside the capsule. */
 const HEADROOM = 0.2;
 
+type ClassCapsule = { eye: number; height: number; centerOff: number; half: number; radius: number };
+
+function mkCapsule(cls: ArmorClass): Readonly<ClassCapsule> {
+  const st = CLASS_STATS[cls];
+  const height = st.eyeHeight + HEADROOM;
+  // Frozen - callers get the shared instance, so nobody may scribble.
+  return Object.freeze({ eye: st.eyeHeight, height, centerOff: height / 2 - st.eyeHeight, half: Math.max(0, (height - 2 * st.radius) / 2), radius: st.radius });
+}
+
 /** Per-class hit capsule derived from the eye height. `centerOff` is the
  *  capsule center's offset FROM the eye position (always negative -
  *  the axis midpoint sits below the eyes); `half` is the cylinder
  *  half-height; `radius` is the class's own half-width - every hit test
  *  and the bodyblock resolve read it, so a narrower class is harder to
  *  hit AND harder to block. */
-const capsuleCache = new Map<string, Readonly<{ eye: number; height: number; centerOff: number; half: number; radius: number }>>();
-export function classCapsule(cls?: string): Readonly<{ eye: number; height: number; centerOff: number; half: number; radius: number }> {
-  const key = cls === 'light' || cls === 'medium' || cls === 'heavy' ? cls : 'medium';
-  let c = capsuleCache.get(key);
-  if (!c) {
-    const st = CLASS_STATS[key];
-    const height = st.eyeHeight + HEADROOM;
-    // Frozen - callers get the shared instance, so nobody may scribble.
-    c = Object.freeze({ eye: st.eyeHeight, height, centerOff: height / 2 - st.eyeHeight, half: Math.max(0, (height - 2 * st.radius) / 2), radius: st.radius });
-    capsuleCache.set(key, c);
-  }
-  return c;
+const LIGHT_CAPSULE = mkCapsule('light');
+const MEDIUM_CAPSULE = mkCapsule('medium');
+const HEAVY_CAPSULE = mkCapsule('heavy');
+
+export function classCapsule(cls?: string): Readonly<ClassCapsule> {
+  if (cls === 'light') {return LIGHT_CAPSULE;}
+  if (cls === 'heavy') {return HEAVY_CAPSULE;}
+  return MEDIUM_CAPSULE;
 }
 
 /** Sim mass for impulse scaling - jets and blast shoves divide by it. */

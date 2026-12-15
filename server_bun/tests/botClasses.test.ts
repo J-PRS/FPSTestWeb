@@ -46,9 +46,9 @@ describe('botClasses', () => {
   });
 
   it('minClassForWeapon: light-only reports light - the floor IS the ceiling', () => {
-    for (const w of LIGHT_ONLY_WEAPONS) expect(minClassForWeapon(w)).toBe('light');
-    for (const w of MEDIUM_ONLY_WEAPONS) expect(minClassForWeapon(w)).toBe('medium');
-    for (const w of HEAVY_ONLY_WEAPONS) expect(minClassForWeapon(w)).toBe('heavy');
+    for (const w of LIGHT_ONLY_WEAPONS) {expect(minClassForWeapon(w)).toBe('light');}
+    for (const w of MEDIUM_ONLY_WEAPONS) {expect(minClassForWeapon(w)).toBe('medium');}
+    for (const w of HEAVY_ONLY_WEAPONS) {expect(minClassForWeapon(w)).toBe('heavy');}
     expect(minClassForWeapon(16)).toBe('light');
   });
 
@@ -84,6 +84,8 @@ describe('botClasses', () => {
       expect(c.half).toBeGreaterThanOrEqual(0);
       expect(c.radius).toBe(st.radius);
     }
+    expect(classCapsule('goblin')).toBe(classCapsule('medium'));
+    expect(Object.isFrozen(classCapsule('light'))).toBe(true);
   });
 
   it('model scale stays consistent with eye heights - the silhouette is not a lie', () => {

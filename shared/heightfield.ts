@@ -62,26 +62,30 @@ function hmField(f: Heightfield, wx: number, wz: number): number {
 /** Chord corner cache: the 4 taps of every chord read are STATIC field
  *  values at fixed lattice points - hoisting them out of the hot loop
  *  drops ~4 modulo+floor bilinear taps per call down to 4 array reads.
- *  (ws/5)² f64s per field ≈ 720KB at the 1500m default - f64 is
- *  load-bearing: f32 corners drift heights ~4µm, which deterministic
- *  sims amplify into visible route differences over minutes. */
-const chordTaps = new WeakMap<Heightfield, { span: number; cache: Float64Array } | null>();
+ *  One duplicated edge row/column turns wraparound neighbor indices into
+ *  plain +1 reads. (ws/5+1)² f64s per field ≈ 725KB at the 1500m default
+ *  - f64 is load-bearing: f32 corners drift heights ~4µm, which
+ *  deterministic sims amplify into visible route differences over minutes. */
+const chordTaps = new WeakMap<Heightfield, { span: number; stride: number; cache: Float64Array } | null>();
 
-function chordCache(f: Heightfield): { span: number; cache: Float64Array } | null {
-  let e: { span: number; cache: Float64Array } | null | undefined = chordTaps.get(f);
+function chordCache(f: Heightfield): { span: number; stride: number; cache: Float64Array } | null {
+  let e: { span: number; stride: number; cache: Float64Array } | null | undefined = chordTaps.get(f);
   if (e === undefined) {
     const ws = f.worldScale ?? HM_WORLD_SCALE;
     // The chord lattice only tiles the wrap when ws is a multiple of the
     // step - a 2048m map drifts 2m per wrap, so it must keep live taps.
     const span = ws / CPU_STEP;
     if (Number.isInteger(span)) {
-      const cache = new Float64Array(span * span);
-      for (let j = 0; j < span; j += 1) {
-        for (let i = 0; i < span; i += 1) {
-          cache[j * span + i] = hmField(f, i * CPU_STEP, j * CPU_STEP);
+      const stride = span + 1;
+      const cache = new Float64Array(stride * stride);
+      for (let j = 0; j <= span; j += 1) {
+        for (let i = 0; i <= span; i += 1) {
+          // The extra edge duplicates the toroidal wrap tap exactly, so
+          // the hot read never needs a second modulo for xi1/zi1.
+          cache[j * stride + i] = hmField(f, (i % span) * CPU_STEP, (j % span) * CPU_STEP);
         }
       }
-      e = { span, cache };
+      e = { span, stride, cache };
     }
     else {e = null;}
     chordTaps.set(f, e);
@@ -91,14 +95,19 @@ function chordCache(f: Heightfield): { span: number; cache: Float64Array } | nul
 
 export function hmChord(f: Heightfield, wx: number, wz: number): number {
   const s = CPU_STEP;
-  const x0 = Math.floor(wx / s) * s, z0 = Math.floor(wz / s) * s;
+  const cx = Math.floor(wx / s), cz = Math.floor(wz / s);
+  const x0 = cx * s, z0 = cz * s;
   const cc = chordCache(f);
   let h00: number, h10: number, h01: number, h11: number;
   if (cc) {
-    const {span} = cc, {cache} = cc;
-    const xi0 = (((x0 / s) % span) + span) % span, zi0 = (((z0 / s) % span) + span) % span;
-    const xi1 = (xi0 + 1) % span, zi1 = (zi0 + 1) % span;
-    const b0 = zi0 * span, b1 = zi1 * span;
+    const {span, stride, cache} = cc;
+    // Most samples are inside the world tile: keep those branch-light and
+    // pay the exact positive-modulo wrap only for out-of-tile positions.
+    let xi0 = cx, zi0 = cz;
+    if (xi0 < 0 || xi0 >= span) {xi0 = ((xi0 % span) + span) % span;}
+    if (zi0 < 0 || zi0 >= span) {zi0 = ((zi0 % span) + span) % span;}
+    const xi1 = xi0 + 1, zi1 = zi0 + 1;
+    const b0 = zi0 * stride, b1 = zi1 * stride;
     h00 = cache[b0 + xi0]!; h10 = cache[b0 + xi1]!;
     h01 = cache[b1 + xi0]!; h11 = cache[b1 + xi1]!;
   } else {

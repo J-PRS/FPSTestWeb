@@ -66,7 +66,7 @@ describe('sheep meter', () => {
     };
     const p = { position: { x: 0, y: 60, z: 0 } };
     let debit = 0;
-    for (let t = 0; t <= 5000; t += 100) debit = bots.coverageDebit('BOT-VEKTOR-01', p, true, t);
+    for (let t = 0; t <= 5000; t += 100) {debit = bots.coverageDebit('BOT-VEKTOR-01', p, true, t);}
     expect(debit).toBe(20); // 5s window elapsed, zero real displacement
   });
 
@@ -110,6 +110,22 @@ describe('sheep meter', () => {
     room.bots.debugSetSheep('BOT-VEKTOR-01', 0); // meters spawn at 100 now
     bots.sheep.check('BOT-VEKTOR-01', p, firing, 0);
     expect(bots.sheep.of('BOT-VEKTOR-01')).toBeLessThanOrEqual(10); // only the idle debit, no foe charge
+  });
+
+  it('the human foe cone ignores only enemies truly behind the facing direction', () => {
+    const room = mkRoom({ bots: 1 });
+    const bots = room.bots as unknown as {
+      humanFoeNear(id: string, p: { position: { x: number; y: number; z: number }; rotation: { yaw: number }; team?: string }, players: Map<string, { position: { x: number; y: number; z: number }; team?: string; isDead?: boolean }>): boolean;
+    };
+    const me = { position: { x: 0, y: 60, z: 0 }, rotation: { yaw: 0 }, team: 'alpha' }; // yaw 0 faces +z
+    const players = new Map([
+      ['enemy', { position: { x: 0, y: 60, z: -10 }, team: 'bravo' }],
+    ]);
+    expect(bots.humanFoeNear('me', me, players)).toBe(false); // dead astern: outside the 113deg cone
+    players.get('enemy')!.position = { x: 10, y: 60, z: 0 };
+    expect(bots.humanFoeNear('me', me, players)).toBe(true); // beam-on passes the negative cone threshold
+    players.get('enemy')!.position = { x: 10, y: 60, z: -10 };
+    expect(bots.humanFoeNear('me', me, players)).toBe(false); // 45deg behind the side line is too far back
   });
 
   it('death and respawn reset the meter', () => {

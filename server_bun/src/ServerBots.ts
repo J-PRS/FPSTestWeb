@@ -1162,8 +1162,12 @@ export class ServerBots {
       if (q.team && p.team && q.team === p.team) {continue;}
       const dx = q.position.x - p.position.x, dy = q.position.y - p.position.y, dz = q.position.z - p.position.z;
       if (dx * dx + dy * dy + dz * dz >= br2) {continue;}
-      const gd = Math.hypot(dx, dz) || 1;
-      if ((dx * fx + dz * fz) / gd < FOE_CONE_MIN_DOT) {continue;}
+      const dot = dx * fx + dz * fz;
+      // FOE_CONE_MIN_DOT is negative: every forward or orthogonal vector
+      // passes; only a strongly backward one needs the squared comparison.
+      // This is the exact hypot/division test rearranged, with the old
+      // zero-length `|| 1` case preserved because dot === 0 is not backward.
+      if (dot < 0 && dot * dot > FOE_CONE_MIN_DOT * FOE_CONE_MIN_DOT * (dx * dx + dz * dz)) {continue;}
       return true;
     }
     return false;
