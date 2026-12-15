@@ -50,6 +50,7 @@ function effClientIp(srv: { requestIP?(req: Request): { address?: string } | nul
 }
 function wsUpgrade(srv: { upgrade(req: Request, opts: { data: WebSocketData }): boolean; requestIP?(req: Request): { address?: string } | null }, req: Request, data: WebSocketData): Response | undefined {
   data.clientIp = effClientIp(srv, req);
+  data.socketTransport = 'ws';
   if (srv.upgrade(req, { data })) {return undefined;}
   return new Response('Upgrade failed', { status: 400 });
 }

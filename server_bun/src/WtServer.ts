@@ -55,7 +55,7 @@ type WtModule = {
  * send/close/readyState/data.
  */
 export class WtSocketAdapter {
-  readonly data: WebSocketData = { playerId: '', connectedAt: wallNow() };
+  readonly data: WebSocketData = { playerId: '', connectedAt: wallNow(), socketTransport: 'wt' };
   // The session knows its peer - a literal string put EVERY WT client in
   // one per-IP join-throttle bucket (the same bug the RTC adapter had).
   readonly remoteAddress: string;

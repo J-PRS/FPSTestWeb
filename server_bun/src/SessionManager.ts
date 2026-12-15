@@ -12,7 +12,7 @@ import { simNow, simMs } from './simClock.ts';
 import { windowAllow } from './windowLimit.ts';
 import { roomWord } from './wire.ts';
 import { sanitizeKit } from '../../shared/weapons.ts';
-import { roomModsOf, type RoomMods } from '../../shared/protocol.ts';
+import { roomModsOf, type RoomMods, type TransportKind } from '../../shared/protocol.ts';
 import { roomPasswordAllowed } from './roomAccess.ts';
 
 /** Everything the socket lifecycle needs from GameServer  -  supplied as
@@ -81,14 +81,14 @@ function joinLoadout(room: { mods: { igun?: unknown; perkSlots?: number } }, han
 /** The join-time player prefs: name, declared skill (insta falls back
  *  to blink), opt-in spawn hold, and the transport tier the client
  *  arrived on. */
-function applyJoinPrefs(joinedPlayer: { name?: string; skill?: string; spawnHold?: boolean; transport?: string }, handshake: Record<string, unknown>, insta: boolean, name?: string): void {
+function applyJoinPrefs(joinedPlayer: { name?: string; skill?: string; spawnHold?: boolean; transport?: TransportKind }, handshake: Record<string, unknown>, insta: boolean, name?: string, socketTransport?: TransportKind): void {
   joinedPlayer.name = name;
   if (typeof handshake.skill === 'string' && handshake.skill.length <= 16) {joinedPlayer.skill = handshake.skill;}
   else if (insta) {joinedPlayer.skill = 'blink';}
   joinedPlayer.spawnHold = handshake.spawnHold === true;
-  if (handshake.transport === 'wt' || handshake.transport === 'rtc' || handshake.transport === 'ws') {
-    joinedPlayer.transport = handshake.transport;
-  }
+  const claimed = handshake.transport;
+  const transport = socketTransport ?? (claimed === 'wt' || claimed === 'rtc' || claimed === 'ws' ? claimed : undefined);
+  if (transport) {joinedPlayer.transport = transport;}
 }
 
 type ModFlags = { noBalls?: unknown; noCreatures?: unknown; instagib?: unknown; gungame?: unknown; igun?: unknown };
@@ -435,6 +435,10 @@ export class SessionManager {
     ws.data.playerId = playerId;
     ws.data.gen = this.d.registry.reclaim(playerId, 'reclaim');
     room.connections.register(playerId, ws);
+    // Transport is a socket fact, not session lore: a client whose first
+    // seat arrived on ws can reclaim over wt (or vice versa), and the
+    // handshake caps/bin lane must follow the live socket.
+    if (ws.data.socketTransport) {existingPlayer.transport = ws.data.socketTransport;}
     // Offset-cursor replay: reliable events the dead socket missed stream
     // back BEFORE the handshake reply, so gameState remains the final word.
     if (resumeSeq !== undefined) {room.connections.replayTo(playerId, ws, resumeSeq);}
@@ -617,7 +621,7 @@ this.d.ops.joins += 1;
     // Joins are a drift source too  -  a retiring bot or a counted seat can
     // still leave a lopsided room; bots absorb the swap, humans stay put.
     room.balanceTeams();
-    applyJoinPrefs(joinedPlayer, handshake, insta, name);
+    applyJoinPrefs(joinedPlayer, handshake, insta, name, ws.data.socketTransport);
     ws.data.gen = this.d.registry.seat(playerId, false, 'join');
     this.d.playerRoom.set(playerId, room);
     room.connections.register(playerId, ws);
@@ -638,7 +642,7 @@ this.d.ops.joins += 1;
     // localPlayerState the veil warms on.
     if (joinedPlayer.spawnHold) {room.players.holdSpawn(playerId);}
 this.d.ops.joins += 1;
-    this.countTransportTier(handshake.transport);
+    this.countTransportTier(ws.data.socketTransport ?? handshake.transport);
 
     logger.info('Player connected', { playerId, room: room.name, total: room.playerCount() });
   }
