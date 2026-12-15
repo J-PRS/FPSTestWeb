@@ -1,5 +1,86 @@
 export type LogLevel = 'debug' | 'info' | 'warn' | 'error';
 
+type AppendAsync = (file: string, data: string) => Promise<void>;
+type AppendSync = (file: string, data: string) => void;
+
+/** Gameplay ticks must never pay synchronous filesystem latency for a
+ *  diagnostic line. Lines batch for a few ms and drain through one
+ *  ordered async write chain; the sync append is reserved for the
+ *  process-exit flush. If the disk falls behind badly, diagnostics are
+ *  dropped rather than turning the logger itself into a memory leak. */
+export class LogFileSink {
+  private pending: string[] = [];
+  private writing = false;
+  private timer: ReturnType<typeof setTimeout> | null = null;
+  private dropped = 0;
+
+  constructor(
+    private readonly file: string,
+    private readonly appendAsync: AppendAsync,
+    private readonly appendSync: AppendSync,
+    private readonly flushMs = 25,
+  ) {}
+
+  write(line: string): void {
+    if (this.pending.length >= 512) {
+      this.dropped += 1;
+      return;
+    }
+    if (this.dropped > 0) {
+      this.pending.push(`[log] dropped ${this.dropped} lines while the disk was behind\n`);
+      this.dropped = 0;
+    }
+    this.pending.push(`${line}\n`);
+    if (this.pending.length >= 32) {this.flush(); return;}
+    if (!this.timer) {
+      this.timer = setTimeout((): void => {
+        this.timer = null;
+        this.flush();
+      }, this.flushMs);
+      (this.timer as { unref?: () => void }).unref?.();
+    }
+  }
+
+  flush(): void {
+    if (this.writing || this.pending.length === 0) {return;}
+    const chunk = this.pending.join('');
+    this.pending = [];
+    this.writing = true;
+    let write: Promise<void>;
+    try {write = this.appendAsync(this.file, chunk);}
+    catch {
+      this.writing = false;
+      return;
+    }
+    void write
+      .catch((): void => { /* the console copy already landed */ })
+      .finally((): void => {
+        this.writing = false;
+        // The batching timer may have fired while this write was in
+        // flight; flushing any remainder here is what keeps a partial
+        // batch from parking until some unrelated future warning.
+        if (this.pending.length > 0) {this.flush();}
+      });
+  }
+
+  /** Rare error lines keep the old write-before-return durability even
+   *  though hot warnings batch. Queued pending lines go with them,
+   *  preserving order for the common warn-then-error sequence. */
+  writeImmediate(line: string): void {
+    if (this.timer) {clearTimeout(this.timer); this.timer = null;}
+    const chunk = `${this.pending.join('')}${line}\n`;
+    this.pending = [];
+    try { this.appendSync(this.file, chunk); } catch { /* console copy already landed */ }
+  }
+
+  flushForExit(): void {
+    if (this.timer) {clearTimeout(this.timer); this.timer = null;}
+    if (this.pending.length === 0) {return;}
+    try { this.appendSync(this.file, this.pending.join('')); } catch { /* exit cannot report it */ }
+    this.pending = [];
+  }
+}
+
 const LEVEL_PRIORITY: Record<LogLevel, number> = {
   debug: 0,
   info: 1,
@@ -25,11 +106,12 @@ class Logger {
   constructor(level: LogLevel = 'info') {
     this.level = level;
     this.startTime = performance.now();
-    // File sink - warn+ always land on disk so degraded behavior is
-    // observable after the fact, not just in a live console. Bun-only:
-    // browser hosts (P2P embeds of PlayerManager/CombatHandler) have no
-    // fs, so resolve it through require at construction and stay quiet
-    // if it isn't there.
+    // File sink - warn+ mirror to disk so degraded behavior is
+    // observable after the fact, not just in a live console. Hot
+    // warnings batch for a few ms; rare errors write through before
+    // returning. The sink is Bun-only: browser hosts (P2P embeds of
+    // PlayerManager/CombatHandler) have no fs, so resolve it through
+    // require at construction and stay quiet if it isn't there.
     try {
       const g = globalThis as { Bun?: unknown };
       if (!g.Bun) {return;}
@@ -40,16 +122,26 @@ class Logger {
       import('node:fs').then((fs): undefined => {
         fs.mkdirSync('logs', { recursive: true });
         this.logFile = 'logs/server.log';
-        this.append = (line): void => fs.appendFileSync(this.logFile!, `${line  }\n`);
+        const sink = new LogFileSink(
+          this.logFile,
+          (file, data): Promise<void> => fs.promises.appendFile(file, data),
+          (file, data): void => fs.appendFileSync(file, data),
+        );
+        this.sink = sink;
+        const proc = (globalThis as { process?: { once?: (ev: string, cb: () => void) => void } }).process;
+        proc?.once?.('exit', (): void => sink.flushForExit());
         return undefined;
       }).catch((): void => { /* console-only */ });
     } catch { /* console-only */ }
   }
 
-  private append: ((line: string) => void) | null = null;
+  private sink: LogFileSink | null = null;
 
-  private toFile(line: string): void {
-    try { this.append?.(line); } catch { /* a bad disk write must never take a tick down */ }
+  private toFile(line: string, immediate = false): void {
+    try {
+      if (immediate) {this.sink?.writeImmediate(line);}
+      else {this.sink?.write(line);}
+    } catch { /* a bad disk write must never take a tick down */ }
   }
 
   setLevel(level: LogLevel): void {
@@ -133,7 +225,7 @@ burst.n += 1;
     const line = this.format('error', collapsed, data);
     // oxlint-disable-next-line no-console
     console.error(tint('error', line));
-    this.toFile(line);
+    this.toFile(line, true);
   }
 }
 

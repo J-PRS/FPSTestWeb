@@ -157,6 +157,18 @@ direct indexes; high-id sparsity is left to the JS array rather than a fixed
 noise 0.47 -> 0.41. Directional evidence only; socket `send` still dominates
 total CPU.
 
+The diagnostic file sink then stopped paying synchronous filesystem latency
+inside gameplay ticks. Hot warnings now batch through one ordered async
+append chain, with a bounded backlog and a process-exit flush; rare error
+lines keep synchronous write-before-return durability. Comparing the same
+profload command's 59s profiles, logger-owned `appendFileSync` moved from
+1023ms self / 1535ms total
+(`server_bun/logs/CPU.20261215.023622.42868.0.001.cpuprofile`) to no sampled
+`appendFileSync` row at all, with only 148ms self on the async `appendFile`
+entry point (`server_bun/logs/CPU.20261215.025254.6052.0.001.cpuprofile`).
+scanMs moved 0.41 -> 0.37 across the same two runs, but that remains noise-level
+directional evidence rather than a total-CPU claim.
+
 ## Prior context
 
 - 74-seat profile (`server_bun/CPU.20261030.165523.29252.0.001.cpuprofile`)
