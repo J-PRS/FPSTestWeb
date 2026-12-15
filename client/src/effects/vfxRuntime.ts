@@ -77,6 +77,7 @@ export function initVfx(s: THREE.Scene): void {
   scene = s;
   batcher = new BatchedRenderer();
   batcher.layers.enable(BLOOM_LAYER);
+  markProbe(batcher, { kind: 'quarks', label: 'quarksBatcher' });
   s.add(batcher);
   patchEmissionDistribution();
 }

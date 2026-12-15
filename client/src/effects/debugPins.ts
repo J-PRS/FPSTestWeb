@@ -2,6 +2,7 @@ import * as THREE from 'three';
 
 import { urlParams } from '../core/params.js';
 import { settings } from '../core/settings.js';
+import { markProbe } from '../core/fxDiag.js';
 /** On when F1 (urlParams.debug) OR the WPOS settings toggle - the
  *  latter keeps worldpos trails visible without the debug overlay. */
 const wposOn = (): boolean => urlParams.debug || settings.get('fps-wpos');
@@ -219,6 +220,7 @@ function ensureQuadMesh(scene: THREE.Scene): void {
   g.setAttribute('color', new THREE.BufferAttribute(quadCol, 3).setUsage(THREE.DynamicDrawUsage));
   // Non-indexed triangle pairs; no index buffer needed for quads-as-6-verts.
   quadMesh = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ vertexColors: true, blending: THREE.AdditiveBlending, transparent: true, depthWrite: false }));
+  markProbe(quadMesh, { kind: 'fxMesh', label: 'debugPins:quads' });
   quadMesh.frustumCulled = false;
   scene.add(quadMesh);
 }
@@ -236,6 +238,7 @@ export function flushDebugPins(scene: THREE.Scene, camPos?: { x: number; y: numb
     g.setAttribute('position', new THREE.BufferAttribute(pos, 3).setUsage(THREE.DynamicDrawUsage));
     g.setAttribute('color', new THREE.BufferAttribute(col, 3).setUsage(THREE.DynamicDrawUsage));
     mesh = new THREE.LineSegments(g, new THREE.LineBasicMaterial({ vertexColors: true, blending: THREE.AdditiveBlending, transparent: true, depthWrite: false }));
+    markProbe(mesh, { kind: 'fxMesh', label: 'debugPins:spine' });
     mesh.frustumCulled = false;
     scene.add(mesh);
   }
