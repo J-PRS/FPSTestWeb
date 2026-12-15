@@ -69,8 +69,8 @@ try {
         } catch { /* vmmerge counters best-effort */ }
         return out;
       })()`);
-      const lr = row as { leaks?: { orphans: number; scanned: number; total: number } };
-      samples.push({ t: Math.round((Date.now() - (endAt - MINUTES * 60_000)) / 1000), census: row.census as Record<string, number>, vfx: {}, mem: (row.mem ?? {}) as Record<string, unknown>, origin: row.origin as { n: number; sig: string } | undefined, leaks: lr.leaks, shock: (row as { shock?: string }).shock, gpu: (row as { gpu?: { geo: number; tex: number; progs: number } }).gpu, vmmerge: (row as { vmmerge?: unknown }).vmmerge });
+      const rr = row as { census?: Record<string, number>; mem?: Record<string, unknown>; origin?: { n: number; sig: string }; leaks?: { orphans: number; scanned: number; total: number } };
+      samples.push({ t: Math.round((Date.now() - (endAt - MINUTES * 60_000)) / 1000), census: rr.census ?? {}, vfx: {}, mem: rr.mem ?? {}, origin: rr.origin, leaks: rr.leaks, shock: (row as { shock?: string }).shock, gpu: (row as { gpu?: { geo: number; tex: number; progs: number } }).gpu, vmmerge: (row as { vmmerge?: unknown }).vmmerge });
       try {
         const sN = samples[samples.length - 1]!;
         appendFileSync(PROGRESS_LOG, `t=${sN.t} geo=${sN.gpu?.geo ?? '?'} tex=${sN.gpu?.tex ?? '?'} progs=${sN.gpu?.progs ?? '?'} orphans=${sN.leaks?.orphans ?? '?'}\n`);
@@ -79,6 +79,24 @@ try {
       if (!evalErrOnce) { evalErrOnce = true; console.log('eval err:', String(e).slice(0, 200)); }
     }
   }
+  // The leak scanner runs on its own phase, so its newest history row can
+  // postdate the last 5s census sample. Refresh only the leak row once
+  // before closing; otherwise the verdict reads a scan whose forensic
+  // examples were never captured and TRANSIENT-OPEN is unactionable.
+  try {
+    const finalLeaks = await client.page.evaluate(`(() => {
+      const lk = window.__leaks ? window.__leaks() : null;
+      if (!lk || typeof lk.orphansNow !== 'number') {return null;}
+      return {
+        orphans: lk.orphansNow, scanned: lk.tracked, total: lk.convicted, truth: String(lk.disposeTruth ?? ''), hist: (lk.history || []).map((h) => ({ t: Math.round(h.t), orphans: h.orphans, convicted: h.convicted ?? h.orphans })),
+        exemplars: lk.exemplars || [],
+        examples: (lk.orphanExamples || []).slice(0, 6).map((x) => ({ kind: String(x.kind), print: String(x.print).slice(0, 120), site: String(x.site).slice(0, 300), carriers: x.carriers, carrier: String(x.carrier).slice(0, 180), birthCarrier: String(x.birthCarrier).slice(0, 180), resourceRetained: x.resourceRetained === true })),
+        top: (lk.topSites || []).slice(0, 6).map((t) => ({ site: String(t.site).slice(0, 300), orphans: t.orphans, kind: String(t.kind) })),
+      };
+    })()`);
+    const last = samples[samples.length - 1];
+    if (last && finalLeaks) {last.leaks = finalLeaks as Sample['leaks'];}
+  } catch { /* final forensic refresh best-effort */ }
 } finally {
   await closeClient(client);
 }
@@ -91,6 +109,12 @@ try {
 // heating up late in the match, not leakage).
 const keys = new Set<string>();
 for (const s of samples) {for (const k of Object.keys(s.census)) {keys.add(k);}}
+// Hard pool caps owned by design. terrainCdlod entries are reused as a
+// high-watermark mesh pool (MAX_NODES in terrainCdlod.ts): first travel
+// into rough/ distant ground can step the mounted count upward, but the
+// entries cannot accumulate past the cap and hidden entries are reused,
+// not zombie garbage. Treat exceeding the cap as the real failure.
+const DESIGN_CAPS: Record<string, number> = { terrainCdlod: 400 };
 const verdicts: { cls: string; first: number; last: number; peak: number; floorRise: number; verdict: string; series: string }[] = [];
 for (const k of keys) {
   // Drop the 15s join ramp: aggregate classes (Mesh) warm up from zero and
@@ -110,7 +134,10 @@ for (const k of keys) {
   // owner cross-checks/leakWatch evidence, not census intensity guessing.
   const lateClimbing = lastT.every((v, i) => i === 0 || v >= lastT[i - 1]!) && lastT[lastT.length - 1]! > lastT[0]!;
   let verdict = 'BOUNDED';
-  if (lateClimbing && floorRise >= Math.max(4, peak * 0.3) && l > f + 2) {verdict = 'GROWTH';}
+  const designCap = DESIGN_CAPS[k];
+  if (designCap !== undefined) {
+    verdict = peak > designCap ? 'OVERCAP' : 'BOUNDED';
+  } else if (lateClimbing && floorRise >= Math.max(4, peak * 0.3) && l > f + 2) {verdict = 'GROWTH';}
   else if (lateClimbing && floorRise >= 3 && l > f + 2) {verdict = 'STEPPED';}
   verdicts.push({ cls: k, first: +f.toFixed(1), last: +l.toFixed(1), peak, floorRise, verdict, series: series.join(',') });
 }
