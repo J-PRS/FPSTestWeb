@@ -69,6 +69,24 @@ CPU is percent of one core-equivalent; fleet CPU sums matchmaker + workers.
 Interpretation: a single optimized server process now carries **384 observed
 active duel CCU at 94.7% of one core** in this harness with zero dropped or
 held tick frames; this is observed load, not a linear capacity projection.
+
+2026-12-15 unicast-publish A/B, same single-process shape (`384` bots across
+`192` duel rooms, 8 drivers, 15s measurement after 8s settle). The baseline
+was a detached clean worktree at `2f904442`; both runs carried ~7606
+batched sends/s and zero dropped/held frames. This is one matched loopback
+pair, not a statistical sweep:
+
+| lane | CPU | send invocation | tick avg/max | CCU/core |
+|---|---:|---:|---:|---:|
+| direct `ws.send` baseline | 92.1% | 35.8us/call | 0.14ms / 7.72ms | 417 |
+| unique-topic `server.publish` | 85.8% | 2.2us/call | 0.06ms / 6.36ms | 447 |
+
+Read the send column as invocation cost only: publish still does real
+transport work inside the native event loop, so the 93.9% invocation-cost
+reduction is deliberately not claimed as a 25% total-CPU win. The hardened
+claim is the matched process total: **6.3 percentage points less CPU at the
+same 384-player load and send rate**, with a corresponding 7.2% CCU/core
+increase in this pair.
 Fleet costs more total CPU at fixed load because every worker duplicates
 fixed process/runtime overhead, and these rows are not exact efficiency
 verdicts because combat frame counts differ by up to roughly a quarter. The

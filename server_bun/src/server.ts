@@ -426,12 +426,12 @@ if (CONFIG.tlsCertPath || CONFIG.tlsKeyPath) {
       // issued through ITS listener's server object. Register this
       // listener's publish alongside the primary's or TLS clients (the
       // ones /join advertises) silently lose every async broadcast.
-      let tlsPublish: ((topic: string, data: string | Uint8Array) => void) | null = null;
+      let tlsPublish: ((topic: string, data: string | Uint8Array) => number) | null = null;
       const registerTlsPublish = (): void => {
         if (tlsPublish) {ConnectionManager.publishFns.delete(tlsPublish); tlsPublish = null;}
         const srv = tlsServer;
         if (!srv) {return;}
-        tlsPublish = (topic: string, data: string | Uint8Array): void => { srv.publish(topic, data as string | Uint8Array<ArrayBuffer>); };
+        tlsPublish = (topic: string, data: string | Uint8Array): number => srv.publish(topic, data as string | Uint8Array<ArrayBuffer>);
         ConnectionManager.publishFns.add(tlsPublish);
       };
       registerTlsPublish();
