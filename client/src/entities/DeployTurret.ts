@@ -202,8 +202,19 @@ export class DeployTurret {
     return shot;
   }
 
+  /** Server-aim override for wired replicas: the turretShot wire names
+   *  the real target each shot, and the replica slews THERE instead of
+   *  scanning the client's foe pool - online that pool lacks remote
+   *  players entirely, so a scanned barrel points at creatures or empty
+   *  air while the server fires at a player. Never set offline. */
+  aimOverride: THREE.Vector3 | null = null;
+
   private stepFire(dt: number, enemies: { pos: THREE.Vector3; vel: THREE.Vector3; alive: boolean }[]):
       { muzzle: THREE.Vector3; target: { pos: THREE.Vector3; vel: THREE.Vector3; alive: boolean } } | null {
+
+    // Wired replica: track the server's victim, never self-fire - the
+    // server owns the trigger and the shot visual rides the wire.
+    if (this.aimOverride) { this.slewTo(this.aimOverride, dt); return null; }
 
     let best: (typeof enemies)[0] | null = null;
     let bestD2 = RANGE * RANGE;
