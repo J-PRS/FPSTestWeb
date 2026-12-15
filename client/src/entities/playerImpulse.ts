@@ -9,7 +9,7 @@ import { ChildLogger } from '../core/Logger.js';
 import { inv } from '../../../shared/invariants.js';
 import { finiteVec } from '../../../shared/wire.js';
 import { IMPULSE_VY_SCALE } from '../../../shared/movementCore.js';
-import { ammoOf, reloadOf, startReload, magReloadS, getWeaponStats, type WeaponType } from '../../../shared/weapons.js';
+import { ammoOf, reloadOf, startReload, magReloadS, getWeaponStats, type AmmoPool, type WeaponType } from '../../../shared/weapons.js';
 
 // Trigger + impulse family: weapon/belt fire intent and every
 // pos/vel writer that must sync back into the movement controller.
@@ -112,24 +112,42 @@ p.throwLockT = THROW_TOTAL * (p.beltItem === 'satchel' ? 1.9 : 1);
    *  sits below cap, auto when the trigger pulls on an empty one. The
    *  predicted startReload mirrors the server's intent stamp - the
    *  yourAmmo echo heals any skew. onReload carries the intent send +
-   *  the viewmodel dip; startReload returning false (already reloading,
-   *  full mag) means no edge, no send. */
+   *  the viewmodel dip. Manual-det rows are the exception: the press is
+   *  the detonator even when the mag is already full (old charges can
+   *  outlive a death/refit), so that no-cycle edge still reaches the
+   *  wire with cycling=false instead of faking a reload dip. */
+type ReloadEdge = 'none' | 'cycle' | 'det';
+
+/** The reload press is two different intents sharing one key: a magazine
+ *  cycle for ordinary guns, and the manual-detonator trigger for Hornet
+ *  rows. 'det' means the press must reach the wire but starts no local
+ *  cycle (typically because a refill/respawn already restored the mag
+ *  while older charges are still live). */
+function reloadEdge(pool: AmmoPool, wt: WeaponType, nowS: number, triggerPulled: boolean, wantManual: boolean): ReloadEdge {
+  const st = getWeaponStats(wt);
+  if (!st) {return 'none';}
+  const banked = ammoOf(pool, wt, nowS) ?? (st.ammoCap ?? 0);
+  if (wantManual && st.manualDet === true && reloadOf(pool, wt, nowS) === undefined) {
+    return banked < (st.ammoCap ?? 0) ? 'cycle' : 'det';
+  }
+  if (wantManual && banked < (st.ammoCap ?? 0)) {return 'cycle';}
+  // Manual-det rows (Hornet): auto-reload-on-empty-trigger would detonate
+  // the cluster the instant the last round leaves - the exact moment the
+  // infiltrator is still lining up sticks. Only a deliberate press may
+  // start that weapon's cycle.
+  if (triggerPulled && banked < 1 && st.manualDet !== true) {return 'cycle';}
+  return 'none';
+}
+
 function tickMagReload(p: Player, wtMag: WeaponType): void {
     if (magReloadS(wtMag) <= 0) {return;}
     const nowS = performance.now() / 1000;
-    const st = getWeaponStats(wtMag);
-    const banked = ammoOf(p.ammoPool, wtMag, nowS) ?? (st.ammoCap ?? 0);
     const triggerPulled = p.input.mouseHeld || p.input.firePending;
     const wantManual = p.input.reloadPending && p.armory.secondaryWid === null;
-    // Manual-det rows (Hornet): the reload key IS the detonator, so the
-    // auto-reload-on-empty-trigger would detonate the cluster the instant
-    // the last round leaves - the exact moment the infiltrator is still
-    // lining up sticks. Detonation timing is the weapon's whole skill
-    // expression: only a deliberate reload press may start the cycle.
-    const autoEmpty = triggerPulled && banked < 1 && st.manualDet !== true;
-    if ((wantManual && banked < (st.ammoCap ?? 0)) || autoEmpty) {
-      if (startReload(p.ammoPool, wtMag, nowS)) {p.onReload?.(wtMag);}
-    }
+    const edge = reloadEdge(p.ammoPool, wtMag, nowS, triggerPulled, wantManual);
+    if (edge === 'none') {return;}
+    const cycling = edge === 'cycle' && startReload(p.ammoPool, wtMag, nowS);
+    if (cycling || edge === 'det') {p.onReload?.(wtMag, cycling);}
   }
 
   /** Nugget pickup: half the tank back, no free-jet window - unlimited

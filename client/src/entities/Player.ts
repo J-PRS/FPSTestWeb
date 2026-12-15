@@ -327,9 +327,10 @@ export class Player {
   /** Trigger handler - receives the weapon's def so combat dispatches by
    *  kind (projectile / pellet fan / beam) instead of a per-weapon table. */
   onWeaponFire: ((def: WeaponDef, e: FireEvent) => void) | null = null;
-  /** Magazine reload started (reloadMult rows) - the wire hook sends the
-   *  intent and dips the viewmodel; the pool cell already stamped it. */
-  onReload: ((weaponType: number) => void) | null = null;
+  /** Magazine reload intent (reloadMult rows) - the wire hook sends it;
+   *  cycling=false is a manual-det trigger pull that starts no mag cycle
+   *  locally, so the viewmodel must not fake the reload dip. */
+  onReload: ((weaponType: number, cycling?: boolean) => void) | null = null;
   onJump: ((pos: THREE.Vector3) => void) | null = null;
   onLand: ((impactSpeed: number) => void) | null = null;
   /** Exposed for the audio engine: continuous loops follow these flags. */

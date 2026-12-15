@@ -6,7 +6,7 @@ import type { ServerMessage } from '../../../shared/protocol.ts';
 // Hornet victim-chain: the light-only infiltrator sticker. Charges
 // stick and sit ARMED - no fuse. The reload key is the detonator: one
 // press pops every live charge, and sticks on the SAME victim merge
-// into one amplified blast (stickAmp 0.3 curve: 2x=52, 3x=96, 6x=300).
+// into one amplified blast (stickAmp 1 curve: exact 20n^2 victim pay).
 // These tests pin the whole design card: no auto-pop, detonation on
 // the reload intent, victim-grouping (terrain sticks nearby do NOT
 // count), the amp damage math, the light-class lock, and the magazine.
@@ -97,6 +97,21 @@ describe('scenario: hornet victim chain', () => {
     // small pop may graze but must NOT double the payment. A merged
     // 2x amp would pay ~52 - anything near that convicts.
     expect(paid).toBeLessThan(45);
+  });
+
+  it('a refilled mag still carries the detonator press - old charges stay commanded', () => {
+    const { room, a, b } = setup();
+    const w = watch(room);
+    const hp = b.health;
+    fire(room, a.id);
+    step(room, 6);
+    // Death/respawn and station refits both clear the pool back to full.
+    // The charges themselves survive that transition; the trigger must too.
+    room.players.getPlayer(a.id)!.ammoPool.clear();
+    detonate(room, a.id);
+    step(room, 10);
+    expect(w.count('projectileDestroyed')).toBe(1);
+    expect(b.health).toBeLessThan(hp);
   });
 
   it('medium and heavy frames cannot fire it - the light lock holds', () => {

@@ -38,12 +38,12 @@ export function wirePlayerHooks(c: PlayerHookCtx): void {
   const { player, combat, effects, viewModel, speedLines, world, scene, terrain } = c;
   player.onWeaponFire = combat.onWeaponFire;
   player.onBelt = combat.onBelt;
-  // Magazine reload: the pool cell already stamped the start (impulse
-  // did it) - this hook is the wire intent + the lower/raise dip timed
-  // so the gun comes back exactly when the mag is ready.
-  player.onReload = (wt): void => {
+  // Magazine reload: this hook is the wire intent + the lower/raise dip
+  // timed so the gun comes back exactly when the mag is ready. cycling=false
+  // is a manual-det-only press - send it, but do not fake a mag cycle.
+  player.onReload = (wt, cycling = true): void => {
     c.sendReload(wt);
-    viewModel?.startReload(magReloadS(wt));
+    if (cycling) {viewModel?.startReload(magReloadS(wt));}
   };
   player.onWarpThrow = (pos): void => { effects.spawnImpact(pos, player.vel); sfx.warpThrow(); };
   player.onWarpTick = (pos): void => effects.spawnWarpTrail(pos); // spark trail ON the beacon

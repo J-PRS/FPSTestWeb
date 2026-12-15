@@ -686,7 +686,7 @@ export const WEAPONS: Record<number, WeaponStats> = {
     // mag is exactly one committed cluster plus one miss of slack, with
     // the post-detonation reload doubling as the escape window.
     ammoCap: 6,
-    reloadMult: 8, // 2s mag reload - sustained fighting is impossible by design
+    reloadMult: 6, // 1.5s mag reload - still a real escape-window cost, less punitive than the pilot
     directDamage: 20,
     aoeDamage: 20,
     aoeRadius: 5, // a small pop - the charge is shaped for contact, not zoning
