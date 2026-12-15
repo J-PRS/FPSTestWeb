@@ -19,7 +19,7 @@ export const earlyAlongDt: number[] = [];
  *  clock. Positive = replicas are born behind authority. */
 export const birthLeadBias = { seconds: 0, n: 0 };
 
-/** Smoothed one-way echo transit state. Per-message (serverNow - srvT)
- *  carries one-way jitter (+-10-30ms at prod); the smoother lives in
- *  trajProbe, this module only owns the mutable measurement. */
+/** Last exact one-way echo transit. The value is observability state;
+ *  the behavior intentionally uses each message's own elapsed lifetime
+ *  rather than a cross-shell smoother. */
 export const echoTransit = { seconds: -1, n: 0 };

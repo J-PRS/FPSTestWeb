@@ -976,7 +976,7 @@ export function parityLines(): string[] {
     const nB = parityProbes.bindSplices ?? 1;
     const alongAvg = ((parityProbes.bindAlongSum ?? 0) / nB).toFixed(1);
     const latAvg = ((parityProbes.bindLatSum ?? 0) / nB).toFixed(1);
-    lines.push(`  bind-splice: n=${parityProbes.bindSplices} avg=${avg}m max=${(parityProbes.bindSpliceMax ?? 0).toFixed(1)}m alongAvg=${alongAvg}m latAvg=${latAvg}m recent=${recentBinds.map(b => `${b.splice}/${b.dv}m${b.wt === undefined ? '' : ` w${b.wt}`}${b.sa === undefined ? '' : ` sa${b.sa}ce${b.ce}la${b.la}bw${b.bw}alS${b.alS}et${b.et ?? '-'}co${b.co ?? '-'}`}`).join(' ')} (along = birth-TIME error, lat = origin/velocity error; et = smoothed echo transit ms actually adopted, co = client clock offset ms)`);
+    lines.push(`  bind-splice: n=${parityProbes.bindSplices} avg=${avg}m max=${(parityProbes.bindSpliceMax ?? 0).toFixed(1)}m alongAvg=${alongAvg}m latAvg=${latAvg}m recent=${recentBinds.map(b => `${b.splice}/${b.dv}m${b.wt === undefined ? '' : ` w${b.wt}`}${b.sa === undefined ? '' : ` sa${b.sa}ce${b.ce}la${b.la}bw${b.bw}alS${b.alS}et${b.et ?? '-'}co${b.co ?? '-'}`}`).join(' ')} (along = birth-TIME error, lat = origin/velocity error; et = exact echo elapsed ms actually adopted, co = client clock offset ms)`);
   }
   lines.push(...shellObsLines());
   lines.push(...trajLines());
