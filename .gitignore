@@ -12,6 +12,7 @@ build/
 *.rar
 
 *.png
+!client/public/assets/icons/icon_star.png
 *.mp4
 
 # Rust

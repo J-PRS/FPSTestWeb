@@ -146,7 +146,9 @@ function getMeshGeo(meshType: string, bodyRadius: number): THREE.BufferGeometry 
       // normals read as fractured granite at 0.3m; a smooth sphere reads
       // as a featureless blob. Facet-to-facet value noise in the vertex
       // colors is the rock's speckle - no texture fetch needed.
-      const base = new THREE.IcosahedronGeometry(bodyRadius, 1).toNonIndexed();
+      // IcosahedronGeometry is already non-indexed; calling toNonIndexed
+      // here only makes THREE emit a console warning on every first rock.
+      const base = new THREE.IcosahedronGeometry(bodyRadius, 1);
       const posA = base.getAttribute('position');
       const hash = (x: number, y: number, z: number): number => {
         const s = Math.sin(x * 12.9898 + y * 78.233 + z * 37.719) * 43_758.547;

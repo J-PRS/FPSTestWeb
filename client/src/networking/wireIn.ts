@@ -665,7 +665,10 @@ dropCensus.total += 1;
     if (data.wireIds) {for (const [id, pid] of Object.entries(data.wireIds)) {this.wireIds.set(Number(id), pid);}}
     // wid-orphan forensics: an empty/absent seed followed by unminted
     // binary events means this gameState wiped the roster blind.
-    logger.warn(`gameState wids=${data.wireIds === undefined ? 'ABSENT' : Object.keys(data.wireIds).length} room=${String(data.room)}`);
+    const widLine = `gameState wids=${data.wireIds === undefined ? 'ABSENT' : Object.keys(data.wireIds).length} room=${String(data.room)}`;
+    // Routine reseeding belongs in Alt+Q; only a missing wid seed is a
+    // wire-contract break worth console/client-log severity.
+    if (data.wireIds === undefined) {logger.warn(widLine);} else {logger.info(widLine);}
     this.drainPendingWidEvents();
     this.h.remoteReset(data.players);
     return true;

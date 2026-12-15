@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { Logger } from './Logger.js';
 import { recentBirths } from './compileHook.js';
 import { pinMaterials, pinPrograms } from './materialPin.js';
 
@@ -36,8 +37,11 @@ function noteCompileCost(renderer: THREE.WebGLRenderer, obj: THREE.Object3D, com
   // of the last seconds - a wall=20000 line that can't name its
   // content is forensic noise.
   const o = obj as unknown as { type?: string; name?: string };
-  // oxlint-disable-next-line no-console -- forensic channel: probes read this line off console capture, there is no logger in scope here
-  console.warn(`compileParallel compile() wall=${compileMs.toFixed(0)}ms progs=${nProgs} fresh=${freshN} obj=${o.type ?? '?'}:${o.name ?? ''} births=[${recentBirths(2500)}] t=${(performance.now()/1000).toFixed(1)}s`);
+  const line = `compileParallel compile() wall=${compileMs.toFixed(0)}ms progs=${nProgs} fresh=${freshN} obj=${o.type ?? '?'}:${o.name ?? ''} births=[${recentBirths(2500)}] t=${(performance.now()/1000).toFixed(1)}s`;
+  // Routine compile evidence belongs in Alt+Q. Only a frame-scale driver
+  // compile is severe enough for WARN shipping/console severity.
+  if (compileMs >= 100) {Logger.warn(line);}
+  else {Logger.info(line);}
 }
 
 function materialList(material: unknown): unknown[] {

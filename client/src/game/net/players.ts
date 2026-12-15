@@ -358,7 +358,7 @@ let exactMisses = 0;
 let victimScanCount = 0;
 function victimProxScan(deps: NetCtx['deps'], shooterId: string, pos: THREE.Vector3, localId?: string, hitShotId?: string, gd?: number): void {
   victimScanCount += 1;
-  if (victimScanCount <= 3 || victimScanCount % 25 === 0) {deps.logger.warn(`victimhit scan #${victimScanCount} shotId=${hitShotId ?? 'NONE'} shooter=${shooterId}`);}
+  if (victimScanCount <= 3 || victimScanCount % 25 === 0) {deps.logger.info(`victimhit scan #${victimScanCount} shotId=${hitShotId ?? 'NONE'} shooter=${shooterId}`);}
   const scan = scanNearestShell(deps, shooterId, pos, hitShotId);
   noteScanCensus(deps, shooterId, pos, scan, hitShotId, gd);
   maybeWarnVictimHit(deps, shooterId, pos, scan, localId, hitShotId);
@@ -430,16 +430,7 @@ function noteScanCensus(deps: NetCtx['deps'], shooterId: string, pos: THREE.Vect
   }, 150);
 }
 
-function scanNearestShell(deps: NetCtx['deps'], shooterId: string, pos: THREE.Vector3, hitShotId?: string): ShellScan {
-  let best = Infinity;
-  let bestWt: number | undefined;
-  let shellCount = 0;
-  for (const p of deps.world.projectiles) {
-    if (p.shooterId !== shooterId || p.dead) {continue;}
-    shellCount += 1;
-    const d = (p.rendered ?? p.pos).distanceTo(pos);
-    if (d < best) {best = d; bestWt = p.config.weaponType;}
-  }
+function corpseForScan(deps: NetCtx['deps'], shooterId: string, pos: THREE.Vector3, hitShotId: string | undefined) {
   // The corpse competes with live shells, not just backstops them: a
   // spamming shooter always has a fresh shell near their own muzzle, and
   // preferring it over the killing shell's corpse measured the WRONG
@@ -450,8 +441,30 @@ function scanNearestShell(deps: NetCtx['deps'], shooterId: string, pos: THREE.Ve
   // its corpse IS that shell - nearest-guessing on a spamming shooter
   // measures some random other bolt (the 70m wt3 artifact class).
   const exact = hitShotId ? corpseByShotId(shooterId, hitShotId, pos.x, pos.y, pos.z) : undefined;
-  if (exact) {corpse = exact; src = 'exact'; exactHits += 1; if (exactHits === 1 || exactHits % 50 === 0) {deps.logger.warn(`victimhit exact-match #${exactHits} d=${exact.d.toFixed(1)}m`);}}
-  else if (hitShotId) {exactMisses += 1; if (exactMisses === 1 || exactMisses % 50 === 0) {deps.logger.warn(`victimhit exact-miss #${exactMisses}/${victimScanCount} shot=${hitShotId} ${corpseRingDebug(hitShotId)} hits=${exactHits}`);}}
+  if (exact) {
+    corpse = exact;
+    src = 'exact';
+    exactHits += 1;
+    if (exactHits === 1 || exactHits % 50 === 0) {deps.logger.info(`victimhit exact-match #${exactHits} d=${exact.d.toFixed(1)}m`);}
+  } else if (hitShotId) {
+    exactMisses += 1;
+    if (exactMisses === 1 || exactMisses % 50 === 0) {deps.logger.info(`victimhit exact-miss #${exactMisses}/${victimScanCount} shot=${hitShotId} ${corpseRingDebug(hitShotId)} hits=${exactHits}`);}
+  }
+  return { corpse, src };
+}
+
+function scanNearestShell(deps: NetCtx['deps'], shooterId: string, pos: THREE.Vector3, hitShotId?: string): ShellScan {
+  let best = Infinity;
+  let bestWt: number | undefined;
+  let shellCount = 0;
+  for (const p of deps.world.projectiles) {
+    if (p.shooterId !== shooterId || p.dead) {continue;}
+    shellCount += 1;
+    const d = (p.rendered ?? p.pos).distanceTo(pos);
+    if (d < best) {best = d; bestWt = p.config.weaponType;}
+  }
+  const { corpse, src: exactSrc } = corpseForScan(deps, shooterId, pos, hitShotId);
+  let src = exactSrc;
   if (corpse && corpse.d < best) {best = corpse.d; bestWt = corpse.wt; if (src !== 'exact') {src = 'corpse';}}
   return { best, bestWt, src, shellCount };
 }
@@ -520,7 +533,11 @@ function maybeWarnVictimHit(deps: NetCtx['deps'], shooterId: string, pos: THREE.
   lastWarnAt = performance.now();
   const inferWt = bestWt === undefined ? inferredVictimWt(shooterId, hitShotId) : undefined;
   const blastD = deps.explosionTracker.nearestBlast(pos.x, pos.y, pos.z, 500, shooterId);
-  deps.logger.warn(`victimhit-big d=${best.toFixed(1)}m src=${src} wt=${bestWt}${inferWt === undefined ? '' : ` iwt=${inferWt}`} shot=${hitShotId ? 1 : 0} blastD=${Number.isFinite(blastD) ? blastD.toFixed(1) : '-'}m myspd=${spd.toFixed(1)} shooter=${shooterId} shells=${scan.shellCount} shooterD=${shooterD.toFixed(1)} kb=${kbMs}ms rs=${rsMs}ms`);
+  const line = `victimhit-big d=${best.toFixed(1)}m src=${src} wt=${bestWt}${inferWt === undefined ? '' : ` iwt=${inferWt}`} shot=${hitShotId ? 1 : 0} blastD=${Number.isFinite(blastD) ? blastD.toFixed(1) : '-'}m myspd=${spd.toFixed(1)} shooter=${shooterId} shells=${scan.shellCount} shooterD=${shooterD.toFixed(1)} kb=${kbMs}ms rs=${rsMs}ms`;
+  // Every victimhit row is census decomposition for Alt+Q; even a finite
+  // exact/corpse excess is one sample of a hitreg aggregate, not a console
+  // incident by itself.
+  deps.logger.info(line);
 }
 
 /** playerHit on the LOCAL seat - corpse-revive, shield soak, hurt feedback. */

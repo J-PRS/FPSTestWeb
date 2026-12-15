@@ -72,10 +72,10 @@ function preload(id: string, name: string): string {
     localStorage.setItem('fps-name', ${JSON.stringify(name)});
     localStorage.setItem('fps-onboarded', '1');
     localStorage.setItem('fps-autoq', 'false');
-    // Harness-only uplinks are noise, not evidence: client-log/demo uploads
-    // hit prod rate limits and then Chrome prints ERR_FAILED as if a real
-    // asset died. Stub them before boot instead of aborting requests later.
-    const botlabBlocked = (u) => String(typeof u === 'string' ? u : u?.url ?? '').includes('/client-log') || String(typeof u === 'string' ? u : u?.url ?? '').includes('/demos/upload');
+    // Demo uploads are harness noise. client-log is NOT blocked: browser
+    // pilots exist precisely to contribute real client-side WARN/ERROR
+    // evidence to the prod log stream.
+    const botlabBlocked = (u) => String(typeof u === 'string' ? u : u?.url ?? '').includes('/demos/upload');
     const botlabFetch = window.fetch?.bind(window);
     if (botlabFetch) {
       window.fetch = (input, init) => botlabBlocked(input)

@@ -311,7 +311,16 @@ function echoExactAge(nm: NetCtx['nm'], lp: Projectile, srvAge: number | undefin
  *  (flown-to vs birth) and read as noise. birthErr near zero with a big
  *  splice means the server birth is right but the FF epoch or velocity
  *  diverged; birthErr large names the rewind/plausibility window itself. */
-function reportBindSpliceOutlier(deps: NetDeps, lp: Projectile, position: { x: number; y: number; z: number }, velocity: { x: number; y: number; z: number }, sa: number, spliceLen: number, pre?: { vx: number; vy: number; vz: number; age: number }): void {
+interface BindSpliceReport {
+  position: { x: number; y: number; z: number };
+  velocity: { x: number; y: number; z: number };
+  sa: number;
+  spliceLen: number;
+  pre?: { vx: number; vy: number; vz: number; age: number };
+}
+
+function reportBindSpliceOutlier(deps: NetDeps, lp: Projectile, report: BindSpliceReport): void {
+  const { position, velocity, sa, spliceLen, pre } = report;
   const ebx = position.x - velocity.x * sa;
   const eby = position.y - velocity.y * sa + (lp.config.gravity ? 0.5 * GRAVITY * sa * sa : 0); // back-projecting from the END velocity: y0 = y(sa) - vy(sa).sa + .5g.sa^2
   const ebz = position.z - velocity.z * sa;
@@ -330,7 +339,12 @@ function reportBindSpliceOutlier(deps: NetDeps, lp: Projectile, position: { x: n
     const perp = Math.sqrt(Math.max(0, dv * dv - along * along));
     velInfo = ` dv=${dv.toFixed(1)}m/s(along=${along.toFixed(1)},perp=${perp.toFixed(1)}) spd=${vl.toFixed(0)}`;
   }
-  deps.logger.warn(`bind-splice outlier ${spliceLen.toFixed(1)}m wt=${lp.config.weaponType} shot=${lp.shotId} birthErr=${birthErr.toFixed(1)}m${velInfo} echoBirth=(${ebx.toFixed(0)},${eby.toFixed(0)},${ebz.toFixed(0)}) origin=(${lp.shotOrigin.x.toFixed(0)},${lp.shotOrigin.y.toFixed(0)},${lp.shotOrigin.z.toFixed(0)}) player=(${deps.lazyPlayer().pos.x.toFixed(0)},${deps.lazyPlayer().pos.y.toFixed(0)},${deps.lazyPlayer().pos.z.toFixed(0)}) srvAge=${sa.toFixed(2)} age=${lp.age.toFixed(2)}`);
+  const line = `bind-splice outlier ${spliceLen.toFixed(1)}m wt=${lp.config.weaponType} shot=${lp.shotId} birthErr=${birthErr.toFixed(1)}m${velInfo} echoBirth=(${ebx.toFixed(0)},${eby.toFixed(0)},${ebz.toFixed(0)}) origin=(${lp.shotOrigin.x.toFixed(0)},${lp.shotOrigin.y.toFixed(0)},${lp.shotOrigin.z.toFixed(0)}) player=(${deps.lazyPlayer().pos.x.toFixed(0)},${deps.lazyPlayer().pos.y.toFixed(0)},${deps.lazyPlayer().pos.z.toFixed(0)}) srvAge=${sa.toFixed(2)} age=${lp.age.toFixed(2)}`;
+  // 15-40m rows are census evidence, not console incidents - the parity
+  // bind-splice aggregate keeps them. 40m+ is the visible shell-teleport
+  // class worth WARN shipping.
+  if (spliceLen >= 40) {deps.logger.warn(line);}
+  else {deps.logger.info(line);}
 }
 function reanchorToEcho(deps: NetDeps, nm: NetCtx['nm'], lp: Projectile, a: CreateArgs): void {
   const { position, velocity, srvAge, srvT } = a;
@@ -382,7 +396,7 @@ function noteEchoBindProbes(deps: NetDeps, nm: NetCtx['nm'], lp: Projectile, a: 
   // it names a broken birth derivation. Logged with both endpoints so the
   // match log can correlate it against respawn/death edges.
   const spliceLen = lp.renderOffset.length();
-  if (spliceLen > 15) {reportBindSpliceOutlier(deps, lp, position, velocity, srvAge ?? 0, spliceLen, pre);}
+  if (spliceLen > 15) {reportBindSpliceOutlier(deps, lp, { position, velocity, sa: srvAge ?? 0, spliceLen, pre });}
   const spLen = lp.renderOffset.length();
   const vLen = Math.hypot(lp.vel.x, lp.vel.y, lp.vel.z) || 1;
   const alS = spLen > 0 ? (lp.renderOffset.x * lp.vel.x + lp.renderOffset.y * lp.vel.y + lp.renderOffset.z * lp.vel.z) / vLen : 0;
