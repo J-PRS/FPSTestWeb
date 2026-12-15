@@ -5,6 +5,7 @@ import { tickUnfold, unfoldDone, healDeploy, damageDeploy } from './deployBody.j
 import type { Terrain, FieldRing } from '../world/terrain.js';
 import { DEPLOY_ITEMS } from '../../../shared/deployItems.js';
 import * as sfx from '../core/sfx.js';
+import { markLeakMaterialRetained, markLeakRetained } from '../core/leakWatch.js';
 
 // Loiter munition - a throw-down kamikaze dart. The pod lands, pops to
 // a hover above the plant spot, and circles until a hostile enters the
@@ -16,6 +17,8 @@ const _dark = new THREE.MeshLambertMaterial({ color: 0x1E_1A_14 });
 const _geoHull = new THREE.ConeGeometry(0.22, 0.9, 6);
 const _geoRing = new THREE.TorusGeometry(0.42, 0.05, 6, 10);
 const _geoFin = new THREE.BoxGeometry(0.08, 0.3, 0.5);
+for (const g of [_geoHull, _geoRing, _geoFin]) {markLeakRetained(g, true);}
+for (const m of [_metal, _dark]) {markLeakMaterialRetained(m, true);}
 
 export class DeployLoiter {
   readonly id: number;

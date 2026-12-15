@@ -3,7 +3,7 @@
 // the growth verdict separates leaks from steady-state pool noise.
 import { describe, it, expect, beforeEach } from 'vitest';
 import * as THREE from 'three';
-import { installLeakWatch, leakCensus, leakScanIntervalMs, markLeakPooled, markLeakRetained, resetLeakWatch, scanLeakWatchNow } from '../core/leakWatch.js';
+import { installLeakWatch, isLeakRetained, leakCensus, leakScanIntervalMs, markLeakPooled, markLeakRetained, resetLeakWatch, scanLeakWatchNow } from '../core/leakWatch.js';
 
 describe('leakWatch', () => {
   beforeEach(() => {
@@ -68,6 +68,7 @@ describe('leakWatch', () => {
     const c = leakCensus();
     expect(c.topSites.length).toBeGreaterThan(0);
     expect(c.topSites[0].orphans).toBeGreaterThan(0);
+    expect(c.orphanExamples?.[0]?.carrier).toContain('Mesh');
   });
 
   it('probe cadence override clamps inside the production interval', () => {
@@ -126,6 +127,58 @@ describe('leakWatch', () => {
     scanLeakWatchNow();
     expect(leakCensus().orphansNow).toBeGreaterThanOrEqual(2);
     markLeakRetained(root, true);
+    scanLeakWatchNow();
+    expect(leakCensus().orphansNow).toBe(0);
+  });
+});
+
+describe('leakWatch ownership carriers', () => {
+  beforeEach(() => {
+    resetLeakWatch();
+  });
+
+  it('marking an off-scene root registers its subtree as owned retention', () => {
+    const scene = new THREE.Scene();
+    installLeakWatch(scene);
+    const root = new THREE.Group();
+    root.add(new THREE.Mesh(new THREE.BoxGeometry(), new THREE.MeshBasicMaterial()));
+
+    markLeakRetained(root, true);
+    scanLeakWatchNow();
+    expect(leakCensus().tracked).toBeGreaterThanOrEqual(2);
+    expect(leakCensus().orphansNow).toBe(0);
+
+    markLeakRetained(root, false);
+    scanLeakWatchNow();
+    expect(leakCensus().orphansNow).toBeGreaterThanOrEqual(2);
+  });
+
+  it('retention is identity-based and does not propagate into clones', () => {
+    const root = new THREE.Group();
+    root.add(new THREE.Mesh(new THREE.BoxGeometry(), new THREE.MeshBasicMaterial()));
+    markLeakRetained(root, true);
+    const clonedRoot = root.clone();
+    expect(isLeakRetained(root)).toBe(true);
+    expect(isLeakRetained(clonedRoot)).toBe(false);
+
+    const mesh = root.children[0] as THREE.Mesh;
+    markLeakRetained(mesh.geometry, true);
+    expect(isLeakRetained(mesh.geometry.clone())).toBe(false);
+  });
+
+  it('shared resources follow every known carrier, not only the first one', () => {
+    const scene = new THREE.Scene();
+    installLeakWatch(scene);
+    const geo = new THREE.BoxGeometry();
+    const loose = new THREE.Mesh(geo, new THREE.MeshBasicMaterial());
+    scene.add(loose);
+    scene.remove(loose);
+    scanLeakWatchNow();
+    expect(leakCensus().orphansNow).toBeGreaterThanOrEqual(2);
+
+    const pooledRoot = new THREE.Group();
+    pooledRoot.add(new THREE.Mesh(geo, loose.material as THREE.Material));
+    markLeakRetained(pooledRoot, true);
     scanLeakWatchNow();
     expect(leakCensus().orphansNow).toBe(0);
   });

@@ -52,6 +52,7 @@ try {
             // primitives only - raw entries can carry Error objects whose
             // serialization rejects the whole evaluate (probe13: 0 samples).
             exemplars: lk.exemplars || [],
+            examples: (lk.orphanExamples || []).slice(0, 6).map((x) => ({ kind: String(x.kind), print: String(x.print).slice(0, 120), site: String(x.site).slice(0, 140), carriers: x.carriers, carrier: String(x.carrier).slice(0, 140), resourceRetained: x.resourceRetained === true })),
             top: (lk.topSites || []).slice(0, 6).map((t) => ({ site: String(t.site).slice(0, 140), orphans: t.orphans, kind: String(t.kind) })),
           }; }
         } catch { /* leak census best-effort */ }

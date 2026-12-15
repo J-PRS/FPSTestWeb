@@ -4,6 +4,7 @@
 // LightningBeam.makeGlowTexture from lightningBeam). Both now depend on
 // this leaf module, one direction only.
 import * as THREE from 'three';
+import { markLeakRetained } from '../core/leakWatch.js';
 
 export const SEGS = 16;
 export const SPARKS = 26; // hitpoint fountain particles
@@ -22,5 +23,6 @@ export function makeGlowTexture(): THREE.Texture {
   ctx.fillStyle = g;
   ctx.fillRect(0, 0, 64, 64);
   _glowTex = new THREE.CanvasTexture(c);
+  markLeakRetained(_glowTex, true); // module-level shared sprite texture
   return _glowTex;
 }

@@ -2,6 +2,7 @@ import type * as THREE from 'three';
 import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
 import { mkGltfLoader, loadGltfCached } from '../gltfLoad.js';
 import { Logger } from '../core/Logger.js';
+import { markLeakPooled } from '../core/leakWatch.js';
 import { RIG_MANIFEST } from './playerClips.js';
 import type { PlayerModelVariant } from './PlayerModel.js';
 
@@ -28,7 +29,9 @@ export function warmRig(variant: PlayerModelVariant, n = 1): void {
     // path already tolerates.
     const trickle = (): void => {
       if (clones!.length >= n) {return;}
-      clones!.push(SkeletonUtils.clone(gltf.scene) as THREE.Group);
+      const clone = SkeletonUtils.clone(gltf.scene) as THREE.Group;
+      markLeakPooled(clone, true);
+      clones!.push(clone);
       if (clones!.length < n) {setTimeout(trickle, 0);}
     };
     trickle();
@@ -44,6 +47,13 @@ export function takeRig(variant: PlayerModelVariant, source: THREE.Group): THREE
   const clones = _pool.get(variant);
   const out = clones && clones.length > 0 ? clones.pop()! : null;
   // Refill on a macrotask so a burst of joins doesn't stall the frame.
-  if (out) {setTimeout((): void => { clones!.push(SkeletonUtils.clone(source) as THREE.Group); }, 0);}
+  if (out) {
+    markLeakPooled(out, false);
+    setTimeout((): void => {
+      const clone = SkeletonUtils.clone(source) as THREE.Group;
+      markLeakPooled(clone, true);
+      clones!.push(clone);
+    }, 0);
+  }
   return out;
 }

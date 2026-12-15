@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { mkGltfLoader, loadGltfCached, loadGlbOrMain } from '../gltfLoad.js';
 import { assetUrl } from '../core/assetUrl.js';
+import { markLeakRetained } from '../core/leakWatch.js';
 import { ATLAS_BLACK } from './playerModelMerge.js';
 
 /** Shared class clip set: _tools/strip_anims.ts deduped the byte-identical
@@ -23,6 +24,14 @@ export function getAtlasGeometry(variant: string): THREE.BufferGeometry | undefi
 }
 
 export function stashAtlasGeometry(variant: string, geo: THREE.BufferGeometry): void {
+  // Cache ownership is identity-marked: instance clones of this geometry
+  // stay visible to leakWatch, while the permanent cache original does not
+  // read as an off-scene orphan.
+  markLeakRetained(geo, true);
+  for (const key of ['__aoTex', '__fxTex'] as const) {
+    const tex = geo.userData[key] as object | undefined;
+    if (tex) {markLeakRetained(tex, true);}
+  }
   atlasGeoCache.set(variant, geo);
 }
 
@@ -85,7 +94,7 @@ export function prefetchAtlas(variant: string): Promise<THREE.BufferGeometry | n
       for (const t of [aoT, fxT]) { if (t) { t.flipY = false; t.colorSpace = THREE.LinearSRGBColorSpace; } }
       bg.userData.__aoTex = aoT;
       bg.userData.__fxTex = fxT;
-      atlasGeoCache.set(variant, bg);
+      stashAtlasGeometry(variant, bg);
       performance.mark(`load:atlasBaked:${variant}`);
       return bg;
     })().catch((): null => null);

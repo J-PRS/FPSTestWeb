@@ -4,6 +4,7 @@ import { pendingHeavy } from '../game/bootWarmup.js';
 import { bakeVertexAO } from '../effects/vertexAO.js';
 import { assetUrl } from '../core/assetUrl.js';
 import { Logger } from '../core/Logger.js';
+import { markLeakTemplateResources } from '../core/leakWatch.js';
 
 // Rig URLs whose cached template already carries the gunmetal bake -
 // the bake mutates shared geometry, so it must run exactly once per URL.
@@ -30,7 +31,12 @@ export function getProcessedTemplate(variant: string): ProcessedTemplate | undef
  *  cache the first live process would - the runtime never pays even the
  *  first-per-variant pipeline when the bake file exists. */
 export function seedProcessedTemplate(variant: string, tmpl: ProcessedTemplate): void {
-  if (!processedTemplates.has(variant)) {processedTemplates.set(variant, tmpl);}
+  if (processedTemplates.has(variant)) {return;}
+  // Finished templates are permanent variant keyed clone sources. Mark
+  // their exact resources as cache-owned; instance clones stay visible
+  // because retention is identity-based rather than userData-copied.
+  markLeakTemplateResources(tmpl.scene, true);
+  processedTemplates.set(variant, tmpl);
 }
 
 // One baked-template fetch per variant per session - the parse seeds

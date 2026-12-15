@@ -46,14 +46,21 @@ interface Entry {
   /** consecutive scans seen alive off-scene undisposed */
   orphanScans: number;
   at: number;
-  /** first object carrying this resource - the parent chain at scan time
-   *  decides attachment, so overlay/viewmodel scenes count as attached.
-   *  WeakRef: a dead carrier must not keep the entry alive. */
-  carrier?: WeakRef<THREE.Object3D>;
+  /** objects known to carry this resource - rig clones share geometry and
+   *  materials, so one first-seen carrier cannot represent ownership. The
+   *  parent chain at scan time decides attachment, so overlay/viewmodel
+   *  scenes count as attached. WeakRefs: dead carriers must not keep the
+   *  entry alive. */
+  carriers: { uuid: string; ref: WeakRef<THREE.Object3D> }[];
+  carrierUuids: Set<string>;
 }
 
 const entries = new Map<string, Entry>();
 const live = new Map<string, object>();
+// Identity-based intentional retention. userData cannot carry this fact:
+// Object3D/BufferGeometry clone() copies userData, which would turn every
+// live clone of a cache-owned template into a false retained object.
+let retainedObjects = new WeakSet<object>();
 let installed = false;
 
 // FinalizationRegistry clears entries whose objects die cleanly - a
@@ -91,9 +98,21 @@ function siteStr(e: Entry): string {
   return e.site;
 }
 
+function noteCarrier(e: Entry, carrier: THREE.Object3D): void {
+  if (e.carrierUuids.has(carrier.uuid)) {return;}
+  e.carrierUuids.add(carrier.uuid);
+  e.carriers.push({ uuid: carrier.uuid, ref: new WeakRef(carrier) });
+}
+
 function registerResource(obj: object, uuid: string, kind: Entry['kind'], site: Error | string, carrier: THREE.Object3D): void {
-  if (entries.has(uuid)) {return;}
-  entries.set(uuid, { kind, err: site, disposed: false, inScene: true, pooled: false, orphanScans: 0, at: performance.now(), carrier: new WeakRef(carrier) });
+  const existing = entries.get(uuid);
+  if (existing) {
+    noteCarrier(existing, carrier);
+    return;
+  }
+  const e: Entry = { kind, err: site, disposed: false, inScene: true, pooled: false, orphanScans: 0, at: performance.now(), carriers: [], carrierUuids: new Set() };
+  entries.set(uuid, e);
+  noteCarrier(e, carrier);
   live.set(uuid, obj);
   try {
     fin.register(obj, uuid, obj);
@@ -106,14 +125,49 @@ function registerResource(obj: object, uuid: string, kind: Entry['kind'], site: 
  *  keepers are owned constant-size populations - without the marker they
  *  read as off-scene orphans for every scan until reuse, hiding real
  *  growth in noise. Set true while intentionally retained off-scene. */
-export function markLeakRetained(obj: { userData: Record<string, unknown> }, retained: boolean): void {
-  obj.userData.leakPooled = retained;
+export function markLeakRetained(obj: object, retained: boolean): void {
+  if (retained) {retainedObjects.add(obj);}
+  else {retainedObjects.delete(obj);}
+  // Off-scene pool/rig roots never pass through the scene-add hook while
+  //  shelved. Register their subtree at the ownership transition so the
+  //  ledger knows these carriers explicitly instead of depending on which
+  //  clone happened to be scene-added first.
+  const as3d = obj as THREE.Object3D;
+  if (retained && as3d.isObject3D) {
+    const site = siteOf();
+    as3d.traverse((o): void => scanObject(o, site));
+  }
+}
+
+/** Test/forensic readback for the identity-owned retention set. */
+export function isLeakRetained(obj: object): boolean {
+  return retainedObjects.has(obj);
 }
 
 /** Pool-owned variant of markLeakRetained, named at the call site so a
  *  free-list and a live-but-detached rig do not read as the same policy. */
 export function markLeakPooled(obj: THREE.Object3D, pooled: boolean): void {
   markLeakRetained(obj, pooled);
+}
+
+/** Mark a material plus every texture it references. Texture ownership
+ *  follows the cache-owned material; cloned instance materials make their
+ *  own retention decision as distinct object identities. */
+export function markLeakMaterialRetained(material: THREE.Material, retained: boolean): void {
+  markLeakRetained(material, retained);
+  for (const t of texturesOf(material)) {markLeakRetained(t, retained);}
+}
+
+/** Mark the render resources inside a template tree, not the root. GLTF
+ *  clone/copy operations inherit Object3D.userData, so a root marker would
+ *  leak into live clones; geometry/material/texture ownership is the true
+ *  cache-owned fact because clones share those resources. */
+export function markLeakTemplateResources(root: THREE.Object3D, retained: boolean): void {
+  root.traverse((o): void => {
+    const anyO = o as unknown as { geometry?: { userData: Record<string, unknown> }; material?: THREE.Material | THREE.Material[] };
+    if (anyO.geometry) {markLeakRetained(anyO.geometry, retained);}
+    for (const m of materialList(anyO.material)) {markLeakMaterialRetained(m, retained);}
+  });
 }
 
 function texturesOf(mat: THREE.Material): THREE.Texture[] {
@@ -235,25 +289,38 @@ function collectSceneUuids(): Set<string> {
   return uuids;
 }
 
+function pruneCarriers(e: Entry): void {
+  for (let i = e.carriers.length - 1; i >= 0; i -= 1) {
+    if (e.carriers[i]!.ref.deref()) {continue;}
+    e.carrierUuids.delete(e.carriers[i]!.uuid);
+    e.carriers.splice(i, 1);
+  }
+}
+
 function carrierAttached(e: Entry): boolean {
-  // Walk the carrier's parent chain: reaching ANY Scene (main, viewmodel
+  // Walk each carrier's parent chain: reaching ANY Scene (main, viewmodel
   // overlay, HUD) means attached. Carrier GC'd = treat as detached - the
   // resource itself is still tracked by its own liveness.
-  const c = e.carrier?.deref();
-  if (!c) {return false;}
-  for (let o: THREE.Object3D | null = c; o; o = o.parent) {
-    if ((o as THREE.Scene).isScene) {return true;}
+  for (const cr of e.carriers) {
+    const c = cr.ref.deref();
+    if (!c) {continue;}
+    for (let o: THREE.Object3D | null = c; o; o = o.parent) {
+      if ((o as THREE.Scene).isScene) {return true;}
+    }
   }
   return false;
 }
 
 function carrierPooled(e: Entry): boolean {
-  const c = e.carrier?.deref();
-  if (!c) {return false;}
   // Detached rigs mark their root; the resource carriers are meshes deep
-  // inside that root. Pool carriers tend to be the mesh itself.
-  for (let o: THREE.Object3D | null = c; o; o = o.parent) {
-    if (o.userData.leakPooled === true) {return true;}
+  // inside that root. Pool carriers tend to be the mesh itself. Shared
+  // resources only need one intentionally retained carrier to be owned.
+  for (const cr of e.carriers) {
+    const c = cr.ref.deref();
+    if (!c) {continue;}
+    for (let o: THREE.Object3D | null = c; o; o = o.parent) {
+      if (retainedObjects.has(o)) {return true;}
+    }
   }
   return false;
 }
@@ -283,8 +350,9 @@ function scan(): void {
       }
       continue;
     }
+    pruneCarriers(e);
     e.inScene = inSceneSet.has(uuid) || carrierAttached(e);
-    const resourceRetained = (obj as { userData?: Record<string, unknown> }).userData?.leakPooled === true;
+    const resourceRetained = retainedObjects.has(obj);
     e.pooled = !e.inScene && (resourceRetained || carrierPooled(e));
     if (e.inScene || e.pooled) {
       e.orphanScans = 0;
@@ -341,29 +409,70 @@ export interface LeakCensus {
   growing: boolean;
   topSites: { site: string; orphans: number; kind: string }[];
   history: { t: number; orphans: number }[];
+  /** bounded forensic samples for probe output - aggregate counts alone
+   *  cannot distinguish a bad carrier chain from a genuinely leaked clone. */
+  orphanExamples?: {
+    kind: string;
+    print: string;
+    site: string;
+    carriers: number;
+    carrier: string;
+    resourceRetained: boolean;
+  }[];
 }
 
 /** Orphan fingerprints: enough shape to NAME the object family without
  *  a heap snapshot. Skinned attributes convict body welds, plain position/
  *  normal convicts props, constructor names split spheres from raw clones. */
+function resourcePrint(obj: THREE.BufferGeometry & THREE.Material, kind: Entry['kind']): string {
+  if (kind === 'geometry') {
+    const attrs = Object.keys(obj.attributes ?? {}).join('+');
+    const pos = obj.attributes?.position?.count ?? 0;
+    return `${obj.constructor.name} v${pos} ${attrs}`;
+  }
+  return `${obj.constructor.name}${obj.name ? `:${obj.name}` : ''}`;
+}
+
 function fingerprintOrphans(): string[] {
   const byPrint = new Map<string, number>();
   for (const [uuid, e] of entries) {
     if (e.inScene || e.pooled) {continue;}
     const obj = live.get(uuid) as (THREE.BufferGeometry & THREE.Material) | undefined;
     if (!obj) {continue;}
-    let print: string;
-    if (e.kind === 'geometry') {
-      const attrs = Object.keys(obj.attributes ?? {}).join('+');
-      const pos = obj.attributes?.position?.count ?? 0;
-      print = `${obj.constructor.name} v${pos} ${attrs}`;
-    } else {
-      print = `${obj.constructor.name}${obj.name ? `:${obj.name}` : ''}`;
-    }
-    const key = `${e.kind} ${print}`;
+    const key = `${e.kind} ${resourcePrint(obj, e.kind)}`;
     byPrint.set(key, (byPrint.get(key) ?? 0) + 1);
   }
   return [...byPrint.entries()].toSorted((a, b) => b[1] - a[1]).slice(0, 8).map(([k, n]) => `${k} x${n}`);
+}
+
+function objectLabel(o: THREE.Object3D): string {
+  return `${o.constructor.name}${o.name ? `(${o.name})` : ''}`;
+}
+
+function carrierChain(o: THREE.Object3D): string {
+  const parts: string[] = [];
+  for (let cur: THREE.Object3D | null = o; cur && parts.length < 6; cur = cur.parent) {parts.push(objectLabel(cur));}
+  return parts.join('<');
+}
+
+function orphanExamples(): NonNullable<LeakCensus['orphanExamples']> {
+  const out: NonNullable<LeakCensus['orphanExamples']> = [];
+  for (const [uuid, e] of entries) {
+    if (out.length >= 8) {break;}
+    if (e.inScene || e.pooled) {continue;}
+    const obj = live.get(uuid) as (THREE.BufferGeometry & THREE.Material) | undefined;
+    if (!obj) {continue;}
+    const carrier = e.carriers.map((cr): THREE.Object3D | undefined => cr.ref.deref()).find((c): c is THREE.Object3D => c !== undefined);
+    out.push({
+      kind: e.kind,
+      print: resourcePrint(obj, e.kind),
+      site: siteStr(e),
+      carriers: e.carriers.length,
+      carrier: carrier ? carrierChain(carrier) : 'none/dead',
+      resourceRetained: retainedObjects.has(obj),
+    });
+  }
+  return out;
 }
 
 export function leakCensus(): LeakCensus {
@@ -392,7 +501,7 @@ export function leakCensus(): LeakCensus {
     growing = last > first * 1.25 + 2;
   }
   const exemplars = fingerprintOrphans();
-  return { tracked: entries.size, orphansNow, convicted, growing, topSites, history: [...history], exemplars, disposeTruth: `mat ${disposeTruth.material.hits}/${disposeTruth.material.calls} geo ${disposeTruth.geometry.hits}/${disposeTruth.geometry.calls} pinned=${pinnedDropped}` } as LeakCensus & { disposeTruth: string };
+  return { tracked: entries.size, orphansNow, convicted, growing, topSites, history: [...history], exemplars, orphanExamples: orphanExamples(), disposeTruth: `mat ${disposeTruth.material.hits}/${disposeTruth.material.calls} geo ${disposeTruth.geometry.hits}/${disposeTruth.geometry.calls} pinned=${pinnedDropped}` } as LeakCensus & { disposeTruth: string };
 }
 
 /** Install once at boot. Always-on: the hook cost is a WeakSet check per
@@ -445,6 +554,7 @@ export function installLeakWatch(targetScene: THREE.Scene): void {
 export function resetLeakWatch(): void {
   entries.clear();
   live.clear();
+  retainedObjects = new WeakSet();
   history.length = 0;
   if (scanTimer) {clearTimeout(scanTimer);}
   scanTimer = 0;

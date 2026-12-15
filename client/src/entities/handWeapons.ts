@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { consolidateGeometryByMaterial } from './playerModelMerge.js';
 import { WeaponType } from '../../../shared/weapons.js';
+import { markLeakMaterialRetained, markLeakRetained } from '../core/leakWatch.js';
 import { MODEL_BUILDERS } from './viewmodel/weaponsGeo.js';
 import { mkChaingun } from './viewmodel/weaponsGeoBallistic.js';
 import { mkAutocannon } from './viewmodel/weaponsGeoAutocannon.js';
@@ -91,6 +92,11 @@ export function handWeaponGeo(wt: number): HandWeaponModel | undefined {
   // contiguous run; the weapon drops to its real material count.
   const con = consolidateGeometryByMaterial(merged, mats);
   const out = con ? { geo: con.geometry, mats: con.materials } : { geo: merged, mats };
+  // Weapon-keyed cache entries are permanent shared silhouettes. Mark the
+  // exact resources, not the carrier meshes, so instance use/disposal stays
+  // visible while the intentional cache originals stop reading as orphans.
+  markLeakRetained(out.geo, true);
+  for (const m of out.mats) {markLeakMaterialRetained(m, true);}
   cache.set(id, out);
   return out;
 }

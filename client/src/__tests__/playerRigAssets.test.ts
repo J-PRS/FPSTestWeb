@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
 import { getAtlasGeometry, getVariantClips, stashAtlasGeometry, variantClips } from '../entities/playerRigAssets.ts';
+import { isLeakRetained } from '../core/leakWatch.js';
 
 describe('playerRigAssets', (): void => {
   it('caches renamed variant clips once per variant', (): void => {
@@ -16,9 +17,11 @@ describe('playerRigAssets', (): void => {
     expect(getVariantClips('vitest_rig')).toBe(first);
   });
 
-  it('stores atlas geometry by variant without cloning', (): void => {
+  it('stores atlas geometry by variant as identity-marked cache ownership', (): void => {
     const geo = new THREE.BufferGeometry();
     stashAtlasGeometry('vitest_atlas', geo);
     expect(getAtlasGeometry('vitest_atlas')).toBe(geo);
+    expect(isLeakRetained(geo)).toBe(true);
+    expect(isLeakRetained(geo.clone())).toBe(false);
   });
 });

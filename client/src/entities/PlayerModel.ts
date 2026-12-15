@@ -28,7 +28,7 @@ import { PlayerMats } from './playerMats.js';
 import { PlayerOutline, disposeHullWeld } from './playerOutline.js';
 import { PoseControl } from './playerPose.js';
 import { enhanceWeaponMaterial } from '../effects/vertexAO.js';
-import { processedTemplates, prefetchTemplate, ensureGunmetalBake, gunmetalBake, type ProcessedTemplate } from './playerTemplates.js';
+import { processedTemplates, prefetchTemplate, ensureGunmetalBake, gunmetalBake, seedProcessedTemplate, type ProcessedTemplate } from './playerTemplates.js';
 import { classAnims, getAtlasGeometry, prefetchAtlas, stashAtlasGeometry, variantClips } from './playerRigAssets.js';
 import { assetUrl } from '../core/assetUrl.js';
 import { denormGeo, cheapSkinnedBounds, resolveMergeScope, foldOneRigid, mirrorFlip, bakeBodyAO, tintGeo, rebuildTintAttrs, planBucketMerge, mergeKey, pickAtlasMaterial, pinSheetTextures, consolidateMultiMaterialMesh, expandMultiMaterialSkinnedParts, isGripBoneR, isGripBoneL, logModelBox, makeAtlasMat, vertexizeGeo, ATLAS_BLACK, ATLAS_BLACK_LIT } from './playerModelMerge.js';
@@ -446,7 +446,7 @@ export class PlayerModel {
         ? mesh.material.map((m): THREE.Material => m.clone())
         : mesh.material.clone();
     });
-    processedTemplates.set(this.variant, {
+    seedProcessedTemplate(this.variant, {
       scene: tclone, modelScale: this.modelScale, feetOffsetY: this.feetOffsetY, lodGeoBuckets: this.lodGeoBuckets,
     });
   }

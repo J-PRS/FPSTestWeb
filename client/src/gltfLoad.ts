@@ -2,6 +2,7 @@ import { GLTFLoader, type GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { glbWorkerOk, loadGlbWorker } from './glbWorkerLoad.js';
 import { ChildLogger } from './core/Logger.js';
+import { markLeakTemplateResources } from './core/leakWatch.js';
 
 const logger = new ChildLogger('Gltf');
 
@@ -39,7 +40,13 @@ export function loadGlbOrMain(loader: GLTFLoader, url: string): Promise<GLTF> {
 export function loadGltfCached(loader: GLTFLoader, url: string): Promise<GLTF> {
   let p = gltfCache.get(url);
   if (!p) {
-    p = loadGlbOrMain(loader, url);
+    p = loadGlbOrMain(loader, url).then((gltf): GLTF => {
+      // Successful cache entries are permanent clone sources by design.
+      // Mark the template tree once so leakWatch does not convict its
+      // intentional off-scene resources as zombie garbage.
+      markLeakTemplateResources(gltf.scene, true);
+      return gltf;
+    });
     gltfCache.set(url, p);
     p.catch((): void => { if (gltfCache.get(url) === p) {gltfCache.delete(url);} });
   }
