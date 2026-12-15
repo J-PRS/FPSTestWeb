@@ -1121,10 +1121,11 @@ export class ServerBots {
   private static readonly METER_DIV = 4;
 
   private meterHumans(dt: number): void {
-    const now = simNow();
-    let wall: number | null = null; // lazy: bot-only rooms must not pay a wall read per tick
-    const players = this.room.players.getAllPlayers();
     this.meterPhase = (this.meterPhase + 1) % ServerBots.METER_DIV;
+    if (this.room.players.getHumanCount() === 0) {return;} // bot-only rooms have nothing to meter
+    const now = simNow();
+    let wall: number | null = null; // lazy: silent humans gate the only wall read
+    const players = this.room.players.getAllPlayers();
     const phase = this.meterPhase, sdt = dt * ServerBots.METER_DIV;
     let i = 0;
     for (const [id, p] of players) {

@@ -73,7 +73,7 @@ export class TickLoop {
   private static PHASE_SAMPLE_EVERY = 10;
   private mark(name: string): void {
     if (!this.phaseSampling) {return;}
-    const now = wallNow();
+    const now = performance.now();
     const d = now - this.lastPhaseAt;
     this.lastPhaseAt = now;
     this.phases.set(name, (this.phases.get(name) ?? d) * 0.9 + d * 0.1);
@@ -84,8 +84,8 @@ export class TickLoop {
   /** Worst ticks this rollup window -- a bare tickMsMax never says WHICH
    *  phase held the spike, and "code vs GC/deschedule" is the whole
    *  question: a 200ms tick whose spans sum to 2ms is a runtime pause,
-   *  a 200ms 'fan' span is ours. Per-tick stamps are ~6 wallNow calls --
-   *  cheap vs the mark() EMA's measured cost. */
+   *  a 200ms 'fan' span is ours. Duration stamps are monotonic, never
+   *  wall-clock reads: only deltas are meaningful here. */
   private worstTicks: { ms: number; room: string; cmd: number; sims: number; auth: number; rec: number; fan: number; at: number }[] = [];
   bandwidthWindow(): typeof this.lastBw { return this.lastBw; }
   /** Rooms stopped for repeated tick failures -- /metrics surfaces this
@@ -294,7 +294,7 @@ this.metrics.tickErrors += 1;
   private tickRoom(room: Room, players: Players, now0: number): void {
     // Phase 0: drain the command buffer -- all client input lands before
     // any sim runs, in wire-arrival order.
-    const tickT0 = wallNow();
+    const tickT0 = performance.now();
     this.phaseSampling = (this.phaseTick += 1) % TickLoop.PHASE_SAMPLE_EVERY === 0;
     this.lastPhaseAt = tickT0;
     this.errPhase = 'cmd';
@@ -304,7 +304,7 @@ this.metrics.tickErrors += 1;
     room.connections.beginCollect();
     room.drainCommands();
     this.mark('cmd');
-    const tCmd = wallNow();
+    const tCmd = performance.now();
 
     // Server sims move first -- bot/flag writes land in this tick's
     // records. They get MEASURED elapsed, not the nominal step: setInterval
@@ -328,7 +328,7 @@ this.metrics.tickErrors += 1;
     // projectiles are different fix paths).
     for (const sim of room.sims) { this.errPhase = `sim:${sim.name ?? '?'}`; sim.tick(dt); this.mark(this.errPhase); }
     this.mark('sims');
-    const tSims = wallNow();
+    const tSims = performance.now();
 
     // Authority mode: the shadow sim's output is the broadcast truth.
     // Reports only fed it aim/liveness hints -- what every other player
@@ -349,17 +349,17 @@ this.metrics.tickErrors += 1;
         // the same amount it recovers on straights -- half centers the
         // systematic lag without doubling the turn error.
         const lead = Math.min(room.moveSim.transitOf(playerId) / 2000, 0.3);
-        p.position = { x: s.pos.x + s.vel.x * lead, y: s.pos.y + s.vel.y * lead, z: s.pos.z + s.vel.z * lead };
-        p.velocity = { x: s.vel.x, y: s.vel.y, z: s.vel.z };
+        p.position.x = s.pos.x + s.vel.x * lead; p.position.y = s.pos.y + s.vel.y * lead; p.position.z = s.pos.z + s.vel.z * lead;
+        p.velocity.x = s.vel.x; p.velocity.y = s.vel.y; p.velocity.z = s.vel.z;
       }
     }
     this.mark('auth');
-    const tAuth = wallNow();
+    const tAuth = performance.now();
 
     this.errPhase = 'records';
     const records = this.fanout.buildRecords(room, players, now0);
     this.mark('records');
-    const tRec = wallNow();
+    const tRec = performance.now();
 
 room.tickSeq += 1;
 this.metrics.ticks += 1;
@@ -374,9 +374,9 @@ this.metrics.ticks += 1;
     this.mark('fanout');
 
     this.errPhase = '?';
-    // Whole-tick wall cost -- the execution-side complement of tickLag
-    // (schedule-side). Rising avg = systemic load; spikes = GC/bursts.
-    const tEnd = wallNow();
+    // Whole-tick execution cost -- the complement of schedule-side tickLag.
+    // Rising avg = systemic load; spikes = GC/bursts.
+    const tEnd = performance.now();
     const tickMs = tEnd - tickT0;
     const w = this.worstTicks;
     if (w.length < 8 || tickMs > w[w.length - 1]!.ms) {

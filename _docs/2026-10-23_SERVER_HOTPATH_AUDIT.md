@@ -236,3 +236,18 @@ record the phase deltas here (append a "Measured" subsection per item).
   282 CCU/core. Treat capacity as directional noise; the hard claims are
   wallNow -37% in the same harness shape plus removal of two Vec3
   allocations per bot per tick by construction.
+- **TickLoop upkeep cleanup (2026-12-15)** - tick duration/phase
+  instrumentation now uses monotonic `performance.now()` instead of
+  wall-clock reads (the values are only ever deltas), authority position
+  writes mutate the player's rows in place, ping roster scans reuse a
+  non-retaining scratch array, and bot-only rooms skip human sheep
+  metering before scanning the roster. Command: `FPS_NO_STANDING=1 bun
+  _tools/profload.ts --bots 64 --roomspec duel=32 --mode duel --secs 30
+  --settle 8 --cpuprof`. Before `CPU.20261215.111051.63404.0.001`:
+  wallNow self 643ms with a direct tickRoom parent. After
+  `CPU.20261215.112406.23800.0.001`: wallNow self 373ms and the remaining
+  parents are dispatch/update/buffered/transit/judge paths - no tickRoom
+  parent. Capacity moved the wrong way in the noisy pair (0.354 -> 0.449
+  per client, 264 -> 223 CCU/core), so no CPU/capacity win is claimed;
+  the hard claims are removal of instrumentation wall reads plus exact
+  allocation removal by construction.
