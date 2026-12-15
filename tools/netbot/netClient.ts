@@ -152,6 +152,11 @@ export class NetClient {
   serverNowMs(): number | undefined {
     return this.clockSynced ? Date.now() + this.clockOffset : undefined;
   }
+  /** Clock-sync observability for harness reports - same meaning as the
+   *  browser dump's clk field. Undefined until the first server probe. */
+  get clockOffsetMs(): number | undefined {
+    return this.clockSynced ? this.clockOffset : undefined;
+  }
   closed = false;
   closeInfo = '';
 
@@ -521,6 +526,11 @@ export class NetClient {
           this.clockSynced = true;
         } else {
           this.clockOffset += (sample - this.clockOffset) * 0.2;
+        }
+        // Same asymmetric-link feedback the browser applies: small readings
+        // are queue noise, large persistent readings correct serverNow.
+        if (m.clk !== undefined && Number.isFinite(m.clk) && Math.abs(m.clk) >= 30) {
+          this.clockOffset += m.clk * 0.6;
         }
         break;
       }

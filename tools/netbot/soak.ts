@@ -29,6 +29,8 @@ const DROP_EVERY = arg('--drop-every', 0, num);
 const ROOM = arg('--room', '', String);
 const MODE = arg('--mode', '', String);
 const STAGGER = arg('--stagger', 50, num);
+const REPORT_EVERY = arg('--report-every', 0, num);
+const RECONNECT = arg('--reconnect', 1, num) !== 0;
 // RTC transport excised 2026-12-10 - all bots run ws (the only client lane left).
 
 console.log(`netbot soak: ${BOTS} bots → ${URL_} for ${SECONDS}s (ping=${PING}ms jitter=${JITTER}ms loss=${LOSS} net=ws${ROOM ? ` room=${ROOM}/${MODE}` : ''})`);
@@ -56,8 +58,34 @@ for (const b of bots) {
 console.log('all bots joined');
 for (const b of bots) {b.bot.start();}
 
+// Persistent harnesses must survive transient socket death: the bot's
+// intervals keep running while NetClient re-handshakes with its session
+// token, and gameplay sends stay gated until the fresh gameState lands.
+const reconnecting = new Set<string>();
+const reconnectTimer = RECONNECT ? setInterval(() => {
+  for (const { nc } of bots) {
+    if (!nc.closed || reconnecting.has(nc.id)) {continue;}
+    reconnecting.add(nc.id);
+    void nc.connect()
+      .then(() => console.log(`netbot ${nc.id} rejoined`))
+      .catch((error: unknown) => console.log(`netbot ${nc.id} rejoin failed: ${error instanceof Error ? error.message : String(error)}`))
+      .finally(() => reconnecting.delete(nc.id));
+  }
+}, 2000) : null;
+
+const reportTimer = REPORT_EVERY > 0 ? setInterval(() => {
+  const parts = bots.map(({ nc }) => {
+    const t = nc.tel;
+    const rejects = [...t.rejects.values()].reduce((a, n) => a + n, 0);
+    return `${nc.id.slice(-2)} sh=${t.shots} hit=${t.hitsDealt}/${t.hitsTaken} kd=${t.kills}/${t.deaths} rej=${rejects} corr=${t.corrections} tick=${t.ticks} clk=${nc.clockOffsetMs === undefined ? '-' : Math.round(nc.clockOffsetMs)}${nc.closed ? ' CLOSED' : ''}`;
+  });
+  console.log(`[netbot-report ${new Date().toISOString()}] ${parts.join(' | ')}`);
+}, REPORT_EVERY * 1000) : null;
+
 await new Promise((r) => setTimeout(r, SECONDS * 1000));
 
+if (reconnectTimer) {clearInterval(reconnectTimer);}
+if (reportTimer) {clearInterval(reportTimer);}
 for (const b of bots) { b.bot.stop(); b.nc.close(); }
 await new Promise((r) => setTimeout(r, 300)); // let the last wire events land
 
