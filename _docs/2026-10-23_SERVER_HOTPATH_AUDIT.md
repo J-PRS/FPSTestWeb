@@ -266,3 +266,19 @@ record the phase deltas here (append a "Measured" subsection per item).
   CCU/core, but sheep rows remain below combat-mix noise, so no
   production CPU claim is made. The hard claims are exact allocation
   removal by construction plus deterministic shared-math usage.
+- **Message/outbox wall-clock batching (2026-12-15)** - valid message
+  handling now uses one handling stamp for liveness plus the arrivedAt
+  fallback, position ingest no longer re-reads wall time after the
+  message/move-claim boundary already stamped liveness, and outbound
+  buffered sampling uses the tick collection stamp instead of reading
+  wall time per send. Command: `FPS_NO_STANDING=1 bun _tools/profload.ts
+  --bots 64 --roomspec duel=32 --mode duel --secs 30 --settle 8 --cpuprof`.
+  Before `CPU.20261215.113615.24152.0.001`: wallNow self 927ms with
+  updatePosition and per-send bufferedOf parents. After
+  `CPU.20261215.115210.59672.0.001`: wallNow self 635ms and both the
+  updatePosition/bufferedOf parent rows were absent; remaining parents
+  were dispatch/reconcile/tick/pong lanes. Total wallNow and capacity
+  remain combat-mix noisy (0.347 -> 0.385 per client, 288 -> 260
+  CCU/core), so no CPU/capacity claim is made. The hard claims are exact
+  wall-read removal by construction plus disappearance of the convicted
+  hot parent rows.

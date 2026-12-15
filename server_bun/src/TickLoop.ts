@@ -301,7 +301,7 @@ this.metrics.tickErrors += 1;
     // Everything this tick generates queues per-conn -- one merged send
     // per socket at flush instead of N (send-call count is the profile's
     // biggest slice).
-    room.connections.beginCollect();
+    room.connections.beginCollect(now0);
     room.drainCommands();
     this.mark('cmd');
     const tCmd = performance.now();
