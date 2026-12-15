@@ -66,8 +66,9 @@ const reconnectTimer = RECONNECT ? setInterval(() => {
   for (const { nc } of bots) {
     if (!nc.closed || reconnecting.has(nc.id)) {continue;}
     reconnecting.add(nc.id);
+    const priorClose = nc.closeInfo;
     void nc.connect()
-      .then(() => console.log(`netbot ${nc.id} rejoined`))
+      .then(() => console.log(`netbot ${nc.id} rejoined after ${priorClose}`))
       .catch((error: unknown) => console.log(`netbot ${nc.id} rejoin failed: ${error instanceof Error ? error.message : String(error)}`))
       .finally(() => reconnecting.delete(nc.id));
   }

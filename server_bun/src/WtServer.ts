@@ -86,7 +86,7 @@ export class WtSocketAdapter {
       // 'rotation' = the client's deliberate pre-death cycle - everything
       // else close-reasoned is worth a warn; rotations whisper.
       if (info?.reason === 'rotation') { this.sawRotationClose = true; }
-      const log = info?.reason === 'rotation' ? logger.info : logger.warn;
+      const log = info?.reason === 'rotation' ? logger.info.bind(logger) : logger.warn.bind(logger);
       log('wt session.closed resolved', { code: info?.closeCode, reason: info?.reason });
       this.die(`session.closed code=${info?.closeCode ?? '?'} ${info?.reason ?? ''}`);
     }).catch((error): void => this.die(`session.closed err: ${error instanceof Error ? error.message : error}`));

@@ -159,24 +159,29 @@ describe('WebTransport lane-death contract', (): void => {
     expect(config.onDisconnect).not.toHaveBeenCalled();
   });
 
-  it('shot claims bypass the ordered movement bin lane', (): void => {
+  it('shot claims stay reliable while volatile movement prefers datagrams', (): void => {
     const { wt } = fakeWt();
     const t = new WebTransportGameTransport(makeConfig(), wt);
     const reliable: string[] = [];
     const bin: Uint8Array[] = [];
+    const datagrams: Uint8Array[] = [];
     const priv = t as unknown as {
       open: boolean;
       writer: { write(chunk: Uint8Array): Promise<void> } | null;
       binWriter: { write(chunk: Uint8Array): Promise<void> } | null;
+      dgWriter: { write(chunk: Uint8Array): Promise<void> } | null;
     };
     priv.open = true;
     priv.writer = { write: async (chunk): Promise<void> => { reliable.push(new TextDecoder().decode(chunk)); } };
     priv.binWriter = { write: async (chunk): Promise<void> => { bin.push(chunk); } };
+    priv.dgWriter = { write: async (chunk): Promise<void> => { datagrams.push(chunk); } };
     expect(t.send(new Uint8Array([MAGIC, WIRE_SHOT, 1]))).toBe(true);
     expect(bin.length).toBe(0);
+    expect(datagrams.length).toBe(0);
     expect(reliable.length).toBe(1);
     expect(reliable[0]).toContain('"type":"bin"');
     expect(t.send(new Uint8Array([MAGIC, WIRE_POSITION, 1]))).toBe(true);
-    expect(bin.length).toBe(1);
+    expect(bin.length).toBe(0);
+    expect(datagrams.length).toBe(1);
   });
 });
