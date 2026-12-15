@@ -321,3 +321,15 @@ record the phase deltas here (append a "Measured" subsection per item).
   meterHumans, so no production CPU claim is made. The hard claims are
   exact allocation removal by construction plus disappearance of the
   extra sheep-meter simNow read.
+- **V4 tick encode quant rows (2026-12-15)** - `encodeTickPlayerV4` now
+  fills the quantization row inside each pooled `TickEncodeScratch` instead
+  of allocating a fresh object per record encode. Command: `FPS_NO_STANDING=1
+  bun _tools/profload.ts --bots 64 --roomspec duel=32 --mode duel --secs 30
+  --settle 8 --cpuprof`. Startup-trimmed before profile
+  `CPU.20261215.124904.60156.0.001.cpuprofile` (trim 8.5s): encodeTickPlayerV4
+  self 7/413 samples (1.7%). After `CPU.20261215.125835.4944.0.001.cpuprofile`
+  (trim 8.6s): encodeTickPlayerV4 self 4/406 samples (1.0%). Capacity moved
+  the wrong way in the noisy pair (263 -> 235 CCU/core) and socket `send`
+  still dominates both profiles, so no CPU/capacity claim is made; the hard
+  claim is exact allocation removal by construction, with the sample share
+  movement directional only.
