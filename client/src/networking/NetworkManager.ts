@@ -34,7 +34,7 @@ const logger = new ChildLogger('NetworkManager');
  *  tab's pick and mustn't leak into room mints (lobby ANY bug). */
 function joinCreationHints(): { room?: string; mode?: string; map?: string; bots?: number;
   unlisted?: boolean; noCreatures?: boolean; noBalls?: boolean;
-  instagib?: boolean; gungame?: boolean; igun?: boolean; perkSlots?: number } {
+  instagib?: boolean; gungame?: boolean; igun?: boolean; perkSlots?: number; roomPassword?: string } {
   return {
     room: urlParams.room ?? undefined,
     mode: urlParams.get('mode') ?? readJoinSpec().mode,
@@ -47,6 +47,7 @@ function joinCreationHints(): { room?: string; mode?: string; map?: string; bots
     gungame: urlParams.gungame || readJoinSpec().gungame || undefined,
     igun: urlParams.igun || readJoinSpec().igun || undefined,
     perkSlots: urlParams.perkSlots ?? readJoinSpec().perkSlots,
+    roomPassword: urlParams.roompass ?? undefined,
   };
 }
 
@@ -63,6 +64,7 @@ export interface SwitchRoomOpts {
   instagib?: boolean;
   gungame?: boolean;
   igun?: boolean;
+  roomPassword?: string;
 }
 
 export class NetworkManager {
@@ -346,6 +348,8 @@ export class NetworkManager {
   connect(url: string, makeTransport?: TransportFactory, resolveUrl?: () => Promise<string | null>): Promise<void> {
     this.onlineExpected = true;
     this.lastUrl = url;
+    this.maxInputAck = -1; // fresh session = fresh seq space - a stale
+    // high-watermark would eat the watchdog reset on the new lane
     serverStamp.url = url; // Alt+Q names the endpoint - "which box am I on"
     bindServerLanePoller((): string | null => {
       // ws(s)://host/ws -> http(s)://host - the /admin/diag lane counters
@@ -1016,6 +1020,7 @@ this.sendDrops += 1;
   private lastBinaryTxAt = 0;
   private stallRebuildAt = 0;
   private stallQuietNudges = 0;
+  private maxInputAck = -1;
   onUplinkStall(): void {
     if (!this.isConnected() || this.lastBinaryTxAt === 0) {return;}
     const silent = Date.now() - this.lastBinaryTxAt;
@@ -1045,15 +1050,24 @@ this.sendDrops += 1;
   }
 
   ackInputs(inputAck: number): void {
+    // Strictly-advancing consumption is the ONLY honest proof of life for
+    // the stall watchdog: on a flapping lane stale position acks keep
+    // arriving while the server starves, and resetting the nudge counter
+    // on those meant the rebuild escalation mathematically never fired
+    // (the permanent "nudge 1" field pattern, 2026-12-15).
+    if (inputAck > this.maxInputAck) {
+      this.maxInputAck = inputAck;
+      this.stallQuietNudges = 0;
+    }
     this.inputs.inputsAfter(inputAck);
   }
 
   ackPositionSeq(_seq: number): void {
     // Position history was dead bookkeeping (see note at field site) -
-    // the seam stays for wireIn. One live use: an ack IS proof the
-    // server sees our frames, so the uplink-stall quiet-nudge counter
-    // resets here or a healed lane would rebuild on stale suspicion.
-    this.stallQuietNudges = 0;
+    // the seam stays for wireIn. Deliberately NOT a stall-counter reset:
+    // these acks can be stale traffic squeaking through a flapping lane
+    // while the server's blindness clock never clears - real life is
+    // input consumption advancing (ackInputs).
   }
 
   confirmClaimHit(targetId: string, shotId?: string, lane?: string): void {
@@ -1597,7 +1611,7 @@ this.sendDrops += 1;
    *  to a reload join). */
   switchRoom(o: SwitchRoomOpts): boolean {
     if (!this.isConnected()) {return false;}
-    this.send({ type: 'switchRoom', room: o.room, map: o.map, bots: o.bots, mode: o.mode, unlisted: o.unlisted || undefined, noCreatures: o.noCreatures || undefined, noBalls: o.noBalls || undefined, instagib: o.instagib || undefined, gungame: o.gungame || undefined, igun: o.igun || undefined });
+    this.send({ type: 'switchRoom', room: o.room, map: o.map, bots: o.bots, mode: o.mode, unlisted: o.unlisted || undefined, noCreatures: o.noCreatures || undefined, noBalls: o.noBalls || undefined, instagib: o.instagib || undefined, gungame: o.gungame || undefined, igun: o.igun || undefined, roomPassword: o.roomPassword });
     return true;
   }
 
