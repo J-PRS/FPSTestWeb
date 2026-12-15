@@ -1,7 +1,7 @@
 import type { ServerMessage, Vec3, PlayerState } from './types.ts';
 import type { PlayerManager } from './PlayerManager.ts';
 import { WORLD_MODEL, eventPayload } from '../../shared/worldModel.ts';
-import {type WeaponStats, getWeaponStats, WeaponType, ARMORNADE_ARMOR, HEALNADE_HEAL, CONC_JET_DRAIN, IGUN_AOE_MULT} from '../../shared/weapons.ts';
+import { MELEE_ARC_DOT,type WeaponStats, getWeaponStats, WeaponType, ARMORNADE_ARMOR, HEALNADE_HEAL, CONC_JET_DRAIN, IGUN_AOE_MULT} from '../../shared/weapons.ts';
 import { healPool } from './healPool.ts';
 import { perkMods } from '../../shared/perks.ts';
 import { classMass } from '../../shared/botClasses.ts';
@@ -46,6 +46,10 @@ interface BlastCtx {
   pull: boolean;
   label: string;
   weapon?: number;
+  /** Melee cone: the swing's normalized aim - victims outside the
+   *  client-prediction cone (MELEE_ARC_DOT) are refused, so a punch
+   *  can't phantom-hit someone behind the swinger's back. */
+  coneDir?: Vec3;
   shotId?: string;
   air?: number; // projectile airtime - rides to the kill feed
   /** Terminal shell velocity at detonation - the top-up ledger's chord
@@ -109,7 +113,7 @@ export class BlastRunner {
     return renderLagBoundOf(this.h.deps.transitOf, this.h.deps.transitVarOf, playerId);
   }
 
-  processAOE(playerId: string, position: Vec3, excludeTargetId: string | null | undefined, stats: WeaponStats, opts: { weapon?: number; trusted?: boolean; shotId?: string; bound?: boolean; air?: number; vel?: Vec3 } = {}): void {
+  processAOE(playerId: string, position: Vec3, excludeTargetId: string | null | undefined, stats: WeaponStats, opts: { weapon?: number; trusted?: boolean; shotId?: string; bound?: boolean; air?: number; vel?: Vec3; dir?: Vec3 } = {}): void {
     const { weapon, trusted = false, bound = false } = opts;
     const player = this.h.playerManager.getPlayer(playerId);
     // Trusted server blasts still run from dead owners - a corpse's
@@ -181,7 +185,7 @@ export class BlastRunner {
   /** The blast adjudication context: lag-comp inputs, perk-modified
    *  envelope, banded base damage. One build per blast - every sweep
    *  (splash/plating/heals/emp) reads the same frozen numbers. */
-  private buildCtx(playerId: string, player: PlayerState, position: Vec3, stats: WeaponStats, opts: { weapon?: number; shotId?: string; air?: number; vel?: Vec3 }): BlastCtx {
+  private buildCtx(playerId: string, player: PlayerState, position: Vec3, stats: WeaponStats, opts: { weapon?: number; shotId?: string; air?: number; vel?: Vec3; dir?: Vec3 }): BlastCtx {
     const pull = stats.forceMode === 'pull';
     // Perk modifies the blast envelope, not the damage numbers - a
     // Sharpshooter's rocket lands tighter, not weaker.
@@ -200,7 +204,7 @@ export class BlastRunner {
       radius, baseDamage: (igun ? (stats.aoeDamage || stats.directDamage) * IGUN_AOE_MULT
         : (stats.directDamage || stats.aoeDamage)) * this.h.ddMult(player), scales: stats.aoeScales,
       impulse: stats.knockbackForce, pull,
-      label: pull ? 'disc AOE' : 'AOE', weapon: opts.weapon, shotId: opts.shotId, air: opts.air, shellVel: opts.vel,
+      label: pull ? 'disc AOE' : 'AOE', weapon: opts.weapon, shotId: opts.shotId, air: opts.air, shellVel: opts.vel, coneDir: opts.dir,
     };
   }
 
@@ -386,6 +390,17 @@ export class BlastRunner {
     if (!Number.isFinite(dist) || dist - t1Minbox(target.armorClass) > ctx.radius) {
       this.refuse('env', ctx, targetId, dist, { isBot: target.isBot, tpos, live: target.position });
       return;
+    }
+    // Melee cone: the blast center IS the shooter origin, so the cone
+    // test is a plain dot against the swing aim - same MELEE_ARC_DOT the
+    // client predicts with. Keeps behind-the-back hugs from phantom-
+    // hitting victims the swinger never saw (the victim-side WYSIWYG).
+    if (ctx.coneDir !== undefined && targetId !== ctx.shooterId && dist > 0.01) {
+      const dot = (tdx * ctx.coneDir.x + tdy * ctx.coneDir.y + tdz * ctx.coneDir.z) / dist;
+      if (dot < MELEE_ARC_DOT) {
+        this.refuse('cone', ctx, targetId, dist, { isBot: target.isBot, tpos, live: target.position });
+        return;
+      }
     }
     if (this.splashGated(ctx, targetId, target, tpos, dist)) {return;}
 

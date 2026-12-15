@@ -147,7 +147,7 @@ export type ClientMessage =
   // shotId is a client-generated nonce stamped at spawn and echoed on
   // every claim naming this shell - binding is explicit identity, not
   // the echo-race/FIFO inference it replaced.
-  | { type: 'aoeShot'; position: Vec3; weaponType?: number; excludeTargetId?: string | null; projectileId?: string | null; airtime?: number; power?: number; directHit?: boolean; shotId?: string; claimSeq?: number;
+  | { type: 'aoeShot'; position: Vec3; weaponType?: number; excludeTargetId?: string | null; projectileId?: string | null; airtime?: number; power?: number; directHit?: boolean; shotId?: string; claimSeq?: number; dir?: Vec3;
       // fireAt: the shooter's server-clock estimate of the trigger
       // instant - lets the server measure this claim's real uplink
       // transit instead of estimating it from the ping/pong EMA.
