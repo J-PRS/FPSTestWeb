@@ -668,7 +668,7 @@ export const WEAPONS: Record<number, WeaponStats> = {
     rides: true,
   },
   [WeaponType.Hornet]: {
-    sfxKey: WeaponType.Sticky, vmKey: WeaponType.Sticky, // pilot inherits the sticky's voice/model - own assets if it earns them
+    sfxKey: WeaponType.Sticky, // voice only - the vm is its own now (the magenta flash was the sticky's row leaking through vmKey)
     aimAxis: 'arcJudge',
     fireInterval: 0.25,
     tier: 'light',

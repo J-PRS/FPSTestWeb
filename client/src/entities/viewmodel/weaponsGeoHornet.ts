@@ -15,7 +15,7 @@ export function mkHornet(): THREE.Group {
 const hornet = new THREE.Group();
 // Drum geometry constants - everything keys off these so the barrel
 // alignment is arithmetic, not eyeballing.
-const drumY = -0.04, drumZ = -0.06, drumR = 0.125, ringR = 0.085;
+const drumY = -0.045, drumZ = -0.06, drumR = 0.145, ringR = 0.098;
 // Six-chamber cylinder, axis along the barrel. Chamber mouths are dark
 // holes ringing both faces - the bee-hive read, one cell per round in
 // the mag (ammoCap 6 IS this drum).
@@ -23,14 +23,14 @@ const drumY = -0.04, drumZ = -0.06, drumR = 0.125, ringR = 0.085;
 // problem was custom near-black mats killing every shading cue. Dark
 // cell mouths on light metal ARE the hive read; no custom mat needed.
 const drumMat = bodyMat;
-const drum = new THREE.Mesh(new THREE.CylinderGeometry(drumR, drumR, 0.13, 12), drumMat);
+const drum = new THREE.Mesh(new THREE.CylinderGeometry(drumR, drumR, 0.15, 12), drumMat);
 drum.rotation.x = Math.PI / 2;
 drum.position.set(0, drumY, drumZ);
 hornet.add(drum);
 const cellMat = new THREE.MeshLambertMaterial({ color: 0x0C_0E_10 });
 for (let i = 0; i < 6; i += 1) {
   const a = (i / 6) * Math.PI * 2 + Math.PI / 2; // chamber 0 dead on top - the barrel's cell
-  const cell = new THREE.Mesh(new THREE.CylinderGeometry(0.028, 0.028, 0.15, 8), cellMat);
+  const cell = new THREE.Mesh(new THREE.CylinderGeometry(0.033, 0.033, 0.17, 8), cellMat);
   cell.rotation.x = Math.PI / 2;
   cell.position.set(Math.cos(a) * ringR, drumY + Math.sin(a) * ringR, drumZ);
   hornet.add(cell);
@@ -45,40 +45,51 @@ hornet.add(hub);
 // revolver alignment is the whole read. Penlight-slim this time: half
 // the v1 radius, long enough to overhang the drum well past the frame.
 const barrelY = drumY + ringR;
-const barrel = mkTube(0.068, 0.075, 0.62, -0.27, bodyMat, 4);
+// Plain standard tube - the rib interest comes from separate meshes
+// lying ON the barrel skin, not a modulated profile (the loft ring
+// winding baked weird AO; standard geometry bakes standard).
+const barrel = mkTube(0.078, 0.082, 0.46, -0.19, bodyMat, 4);
 barrel.position.y = barrelY;
 hornet.add(barrel);
-// Muzzle - the autocannon's ringed-barrel tell, not a greeble pile: one
-// dark brake ring a hand's width back from the muzzle, one dark collar,
-// bore. The railgun lesson applies: detail is proportional contrast and
-// material accents, stacked rings/vents read as noise in frame.
+// Lengthwise ribs: 10 thin strips half-embedded in the barrel skin,
+// mid-run between jacket and brake. More of them, thin, so they read
+// as machined fluting instead of panel lines.
+const ribMat = darkMat;
+const ribGeo = new THREE.CylinderGeometry(0.007, 0.007, 0.21, 6); // hex prism - machined facet, not a rectangular strip
+ribGeo.rotateX(Math.PI / 2); // axis along z once, shared by every rib
+for (let i = 0; i < 10; i += 1) {
+  const a = (i / 10) * Math.PI * 2;
+  const rib = new THREE.Mesh(ribGeo, ribMat);
+  rib.position.set(Math.cos(a) * 0.079, barrelY + Math.sin(a) * 0.079, -0.28);
+  hornet.add(rib);
+}
 const steelMat = new THREE.MeshLambertMaterial({ color: 0x9A_A2_AA, emissive: 0x2A_2E_32 });
 // Ringed-barrel tell, same language as the autocannon: bright machined
 // rings on the dark tube - one a hand's width back, one at the jacket.
-const brake = mkAnnulus(profCircle(0.095, 8), profCircle(0.066, 8), -0.4, -0.44, steelMat);
+const brake = mkAnnulus(profCircle(0.096, 8), profCircle(0.068, 8), -0.375, -0.425, steelMat);
 brake.position.y = barrelY;
 hornet.add(brake);
-const jacket = mkTube(0.084, 0.084, 0.025, -0.16, steelMat);
+const jacket = mkTube(0.087, 0.087, 0.04, -0.16, steelMat);
 jacket.position.y = barrelY;
 hornet.add(jacket);
-const collar = mkTube(0.08, 0.076, 0.04, -0.56, darkMat); // muzzle collar
-collar.position.y = barrelY;
-hornet.add(collar);
-const bore = mkBore(0.058, -0.581);
+// No collar, no nozzle: the barrel ends flush INSIDE the brake ring,
+// bore recessed at the ring's throat - the autocannon's muzzle exactly.
+const bore = mkBore(0.06, -0.424);
+bore.rotation.y = Math.PI; // face outward off the capped muzzle face
 bore.position.y = barrelY;
 hornet.add(bore);
 // Amber detonator blister on the receiver top - unchanged from v1, it
 // was the one element that already read exactly right.
 const blisterMat = new THREE.MeshBasicMaterial({ color: 0xFF_AA_22 });
 const blister = new THREE.Mesh(new THREE.SphereGeometry(0.03, 8, 6), blisterMat);
-blister.position.set(0, 0.035, 0.17);
+blister.position.set(0, 0.038, 0.15);
 hornet.add(blister);
-const blisterBase = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.02, 0.08), darkMat);
-blisterBase.position.set(0, 0.018, 0.17);
+const blisterBase = new THREE.Mesh(new THREE.BoxGeometry(0.035, 0.015, 0.055), darkMat);
+blisterBase.position.set(0, 0.02, 0.15);
 hornet.add(blisterBase);
 // Stubby stock + grip - cut-down infiltrator stance
-const stock = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.08, 0.12), darkMat);
-stock.position.set(0, -0.06, 0.26);
+const stock = new THREE.Mesh(new THREE.BoxGeometry(0.035, 0.07, 0.09), darkMat);
+stock.position.set(0, -0.055, 0.245);
 hornet.add(stock);
 const grip = new THREE.Mesh(new THREE.BoxGeometry(0.045, 0.09, 0.05), darkMat);
 grip.position.set(0, -0.14, 0.08);
