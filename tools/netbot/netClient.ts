@@ -10,6 +10,7 @@ import { hmParseBin, type Heightfield } from '../../shared/heightfield.ts';
 import { FieldSurface } from '../../shared/fieldSurface.ts';
 import { SolidWorld } from '../../shared/solidWorld.ts';
 import type { StructureSpec } from '../../shared/mapSpec.ts';
+import { ServerClock } from '../../shared/serverClock.ts';
 
 import { fileURLToPath } from 'node:url';
 import { LatencyLink } from './latency.ts';
@@ -146,17 +147,22 @@ export class NetClient {
   private pingTimer: ReturnType<typeof setInterval> | null = null;
   private joinTimer: ReturnType<typeof setInterval> | null = null;
   pingMs = 0;
-  private clockOffset = 0;
-  private clockSynced = false;
+  private readonly serverClock = new ServerClock();
+  /** Server-measured ping/pong RTT - the reference uplinkBias subtracts,
+   *  distinct from the client-measured pingMs event-loop number. */
+  srvPingMs: number | undefined;
   /** Estimated server wall-clock now - the value fireAt claims carry. */
   serverNowMs(): number | undefined {
-    return this.clockSynced ? Date.now() + this.clockOffset : undefined;
+    return this.serverClock.serverNow(Date.now());
   }
   /** Clock-sync observability for harness reports - same meaning as the
    *  browser dump's clk field. Undefined until the first server probe. */
   get clockOffsetMs(): number | undefined {
-    return this.clockSynced ? this.clockOffset : undefined;
+    return this.serverClock.isSynced ? this.serverClock.offsetMs : undefined;
   }
+  get clockSampleMs(): number | undefined { return this.serverClock.sampleMs; }
+  get clockBiasMs(): number | undefined { return this.serverClock.biasMs; }
+  get clockBiasStreak(): number { return this.serverClock.biasStreak; }
   closed = false;
   closeInfo = '';
 
@@ -514,24 +520,15 @@ export class NetClient {
       }
       case 'pong': { this.pingMs = Date.now() - m.timestamp; break;
       }
+      case 'srvPing': { this.srvPingMs = m.rtt; break;
+      }
       // Server-issued RTT probe - echo verbatim like the browser's
       // pingReceived; the timestamp is the server's clock, not ours.
       // stamp + rtt/2 also seeds the clock offset fireAt rides on - 
       // same math as NetworkManager.pingReceived.
       case 'ping': {
         this.send({ type: 'pong', timestamp: m.timestamp });
-        const sample = m.timestamp + this.pingMs / 2 - Date.now();
-        if (!this.clockSynced || Math.abs(sample - this.clockOffset) > 200) {
-          this.clockOffset = sample;
-          this.clockSynced = true;
-        } else {
-          this.clockOffset += (sample - this.clockOffset) * 0.2;
-        }
-        // Same asymmetric-link feedback the browser applies: small readings
-        // are queue noise, large persistent readings correct serverNow.
-        if (m.clk !== undefined && Number.isFinite(m.clk) && Math.abs(m.clk) >= 30) {
-          this.clockOffset += m.clk * 0.6;
-        }
+        this.serverClock.pingReceived(m.timestamp, this.pingMs, Date.now(), m.clk);
         break;
       }
     }

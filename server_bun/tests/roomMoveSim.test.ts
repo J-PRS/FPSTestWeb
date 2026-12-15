@@ -554,6 +554,22 @@ describe('RoomMoveSim', () => {
     expect(b.avg).toBeGreaterThan(20);
     expect(b.maxAbs).toBeGreaterThan(20);
   });
+
+  test('pong floor keeps a sparse clean sample past stalled echoes', () => {
+    let now = 1_000_000;
+    setWallNow(() => now);
+    try {
+      const m = new RoomMoveSim(flat);
+      m.track('p1', { x: 0, y: 0, z: 0 }, 0);
+      m.feedTransit('p1', 40); // clean floor: uplink reference 20ms
+      now += 11_000; // past the old 10s window, still inside the sparse-ping window
+      m.feedTransit('p1', 500); // stalled echo must not replace the floor
+      for (let i = 0; i < 30; i++) {m.feedUplink('p1', 20);}
+      expect(Math.abs(m.uplinkBiasStats().avg)).toBeLessThan(5);
+    } finally {
+      setWallNow();
+    }
+  });
 });
 
 describe('sprint energy economy', () => {

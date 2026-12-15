@@ -77,7 +77,8 @@ const reportTimer = REPORT_EVERY > 0 ? setInterval(() => {
   const parts = bots.map(({ nc }) => {
     const t = nc.tel;
     const rejects = [...t.rejects.values()].reduce((a, n) => a + n, 0);
-    return `${nc.id.slice(-2)} sh=${t.shots} hit=${t.hitsDealt}/${t.hitsTaken} kd=${t.kills}/${t.deaths} rej=${rejects} corr=${t.corrections} tick=${t.ticks} clk=${nc.clockOffsetMs === undefined ? '-' : Math.round(nc.clockOffsetMs)}${nc.closed ? ' CLOSED' : ''}`;
+    const ms = (v: number | undefined): string => v === undefined ? '-' : String(Math.round(v));
+    return `${nc.id.slice(-2)} sh=${t.shots} hit=${t.hitsDealt}/${t.hitsTaken} kd=${t.kills}/${t.deaths} rej=${rejects} corr=${t.corrections} tick=${t.ticks} rtt=${Math.round(nc.pingMs)}/${ms(nc.srvPingMs)} clk=${ms(nc.clockOffsetMs)} smp=${ms(nc.clockSampleMs)} bias=${ms(nc.clockBiasMs)}/${nc.clockBiasStreak}${nc.closed ? ' CLOSED' : ''}`;
   });
   console.log(`[netbot-report ${new Date().toISOString()}] ${parts.join(' | ')}`);
 }, REPORT_EVERY * 1000) : null;

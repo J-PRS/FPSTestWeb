@@ -927,18 +927,17 @@ sh.gapStreak += 1;
     if (sh.pongRing.length > 240) {sh.pongRing.shift();}
   }
 
-  /** Min-filtered pong reference (10s window): the client echo turnaround
-   *  rides its render event loop, so a busy renderer inflates every pong
-   *  sample by half its frame stall - and the raw EMA then drags uplinkBias
-   *  negative by that much, inflating EVERY lag window by the artifact
-   *  (localhost forensics: bias -51.6 on a zero-offset clock turned a 67ms
-   *  raw window into 118ms - 2-7m of bloom-ahead along-arc). NTP practice:
-   *  the minimum occurs when the client loop is unstalled, so min-vs-min
-   *  comparison isolates the true clock offset. The EMA stays for the
-   *  transit consumers that need typical values; only the bias reference
-   *  reads the floor. */
+  /** Min-filtered pong reference (60s window): the client echo turnaround
+   *  rides its network worker/event loop, so a busy client inflates pong
+   *  samples with queue wait that is not wire transit. NTP practice: the
+   *  minimum occurs when the loop is unstalled, so min-vs-min comparison
+   *  isolates the clock-relevant floor. The window is long because pings
+   *  round-robin sparse per player; 10s often held only one or two stalled
+   *  samples, which made uplinkBias persistently negative and pumped the
+   *  client clock feedback loop. The EMA stays for transit consumers that
+   *  need typical values; only the bias reference reads the floor. */
   private pongFloor(sh: Shadow): number {
-    const cutoff = wallNow() - 10_000;
+    const cutoff = wallNow() - 60_000;
     let min = Infinity;
     for (const e of sh.pongRing) {if (e.at >= cutoff && e.tr < min) {min = e.tr;}}
     return min === Infinity ? 0 : min;
