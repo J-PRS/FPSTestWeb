@@ -3,7 +3,7 @@ import type { BrainOut } from '../../shared/botBrain.ts';
 import type { Room } from './Room.ts';
 import { logger } from './logger.ts';
 import { appendFileSync } from 'node:fs';
-import { SheepCore, type SheepVec } from '../../shared/botSheep.ts';
+import { SheepCore, type SheepSample, type SheepVec } from '../../shared/botSheep.ts';
 import { isBotId } from '../../shared/botNames.ts';
 
 /** Wire-side sheep adapter - the meter itself lives in
@@ -13,6 +13,11 @@ import { isBotId } from '../../shared/botNames.ts';
  *  the server-specific logging (file divert + 'high' info line). */
 export class BotSheepMeter {
   private core = new SheepCore();
+  /** Reused synchronously for every check; SheepCore reads but never retains it. */
+  private readonly sample: SheepSample = {
+    pos: { x: 0, y: 0, z: 0 }, vel: { x: 0, y: 0, z: 0 },
+    height: 0, dt: 0, foe: false, hasDest: false,
+  };
   /** Last sim-ms each body's maxed warn fired - a true llama re-maxes
    *  every life, so the alarm needs a cooldown or it floods anyway. */
   private maxWarnedAt = new Map<string, number>();
@@ -41,17 +46,19 @@ export class BotSheepMeter {
     // way a human's claim does - an engaged bot in legal volley cadence
     // isn't refusing to shoot.
     if (m.out.fire?.targetId) {this.core.noteFire(id);}
-    const v = this.core.tick(id, {
-      pos: p.position,
-      vel: p.velocity,
-      height: m.height ?? 0,
-      dt: m.dt,
-      foe: Boolean(m.foe),
-      hasDest: m.hasDest,
-      dest: m.out.dest,
-      jetting: Boolean(m.out.move?.jet),
-      repair: Boolean(m.out.repair),
-    });
+    const s = this.sample;
+    s.pos = p.position;
+    s.vel = p.velocity;
+    s.height = m.height ?? 0;
+    s.dt = m.dt;
+    s.foe = Boolean(m.foe);
+    s.hasDest = m.hasDest;
+    s.dest = m.out.dest;
+    s.jetting = Boolean(m.out.move?.jet);
+    s.repair = Boolean(m.out.repair);
+    s.busy = undefined;
+    s.refusingFire = undefined;
+    const v = this.core.tick(id, s);
     // Humans get metered for the scoreboard but never warned: a parked
     // human is a playstyle observation, not a broken-agent signal, and
     // the warn channel is for the latter.

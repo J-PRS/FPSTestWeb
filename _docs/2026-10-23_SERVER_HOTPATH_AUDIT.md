@@ -251,3 +251,18 @@ record the phase deltas here (append a "Measured" subsection per item).
   per client, 264 -> 223 CCU/core), so no CPU/capacity win is claimed;
   the hard claims are removal of instrumentation wall reads plus exact
   allocation removal by construction.
+- **Sheep-meter hot-path cleanup (2026-12-15)** - shared sheep distance
+  checks now use deterministic fixed-arity `dhypot2`/`dhypot3`, energy
+  diagnostics refresh one stable row per body instead of allocating a
+  fresh `{ke,pe,mech}` object every tick, and both server/client adapters
+  reuse one synchronous sample row instead of allocating an object per
+  body check. Microbenchmark producer: `_tools/devin_scratch/benchSheep.ts`
+  generated the before implementation from `git show HEAD:shared/botSheep.ts`
+  and the after implementation from the working copy, then ran best-of-4
+  batches of 200k ticks; 14.209ms -> 11.441ms (-19.5%). Production-load
+  command: `FPS_NO_STANDING=1 bun _tools/profload.ts --bots 64 --roomspec
+  duel=32 --mode duel --secs 30 --settle 8 --cpuprof`; after profile
+  `CPU.20261215.113615.24152.0.001` measured 0.347%/client and 288
+  CCU/core, but sheep rows remain below combat-mix noise, so no
+  production CPU claim is made. The hard claims are exact allocation
+  removal by construction plus deterministic shared-math usage.

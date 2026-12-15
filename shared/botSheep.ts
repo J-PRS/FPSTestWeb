@@ -21,6 +21,8 @@
  * Sim time only - wall clock lies whenever a frame or tick is throttled.
  */
 
+import { dhypot2, dhypot3 } from './dmath.ts';
+
 export interface SheepVec { x: number; y: number; z: number }
 
 export interface SheepSample {
@@ -122,6 +124,7 @@ export class SheepCore {
   /** No ticks on record = unproven = full meter. */
   of(id: string): number { return Math.round(this.meter.get(id) ?? 100); }
   set(id: string, v: number): void { this.meter.set(id, v); }
+  /** Latest diagnostic row; identity is stable and values refresh in place. */
   energyOf(id: string): { ke: number; pe: number; mech: number } | undefined {
     return this.eParts.get(id);
   }
@@ -174,7 +177,7 @@ export class SheepCore {
    *  Proven play excuses the meter for 20s after the fact. */
   private atPostOrProven(id: string, s: SheepSample): boolean {
     const atPost = s.hasDest && s.dest !== undefined &&
-      Math.hypot(s.pos.x - s.dest.x, s.pos.z - s.dest.z) < 14;
+      dhypot2(s.pos.x - s.dest.x, s.pos.z - s.dest.z) < 14;
     return atPost || this.simMs < (this.provenUntil.get(id) ?? 0);
   }
 
@@ -212,7 +215,9 @@ export class SheepCore {
     const speedSq = v.x * v.x + v.y * v.y + v.z * v.z;
     const pe = speedSq > 4 ? 4.9 * Math.max(0, s.height - 2) : 0;
     const mech = 0.5 * speedSq + pe;
-    this.eParts.set(id, { ke: 0.5 * speedSq, pe, mech });
+    let parts = this.eParts.get(id);
+    if (!parts) { parts = { ke: 0, pe: 0, mech: 0 }; this.eParts.set(id, parts); }
+    parts.ke = 0.5 * speedSq; parts.pe = pe; parts.mech = mech;
     const ePrev = this.eSm.get(id) ?? mech;
     const eSm = ePrev + (mech - ePrev) * Math.min(1, s.dt * 5);
     this.eSm.set(id, eSm);
@@ -243,7 +248,7 @@ export class SheepCore {
     if (!w) { w = { start: atMs, dist: 0, lx: pos.x, ly: pos.y, lz: pos.z }; this.cov.set(id, w); }
     // 3D displacement - XZ-only reads a body grinding up a steep
     // slope (half of every T2 port) as covering no ground.
-    w.dist += Math.hypot(pos.x - w.lx, pos.y - w.ly, pos.z - w.lz);
+    w.dist += dhypot3(pos.x - w.lx, pos.y - w.ly, pos.z - w.lz);
     w.lx = pos.x; w.ly = pos.y; w.lz = pos.z;
     if (atMs - w.start < 5000) {return 0;}
     const owed = hasDest && w.dist < 30 ? 20 : 0;
