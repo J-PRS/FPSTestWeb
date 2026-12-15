@@ -271,7 +271,7 @@ describe('world model <-> protocol conformance', () => {
     // a key there with no declared field can never be written by wire
     // data (dead slot); a declared field with no key can never land.
     const nm = readFileSync(
-      resolve(import.meta.dir, '../../client/src/networking/NetworkManager.ts'), 'utf8');
+      resolve(import.meta.dir, '../../client/src/networking/remoteRoster.ts'), 'utf8');
     const body = nm.match(/export interface RemotePlayerState \{([\s\S]*?)\n\}/)![1]!;
     const keys = new Set([...body.matchAll(/^  (\w+)\??:/gm)].map((m) => m[1]));
     // 'id' keys the replica; 'posAt' is client-local metadata (drift
