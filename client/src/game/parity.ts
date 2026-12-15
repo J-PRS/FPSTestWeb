@@ -203,6 +203,23 @@ export function noteVictimHitProx(d: number, shooter: string, wt?: number, bd?: 
   if (victimHitProx.length > 40) {victimHitProx.shift();}
 }
 
+type VictimHitRow = typeof victimHitProx[number];
+/** Legitimate victim-vs-blast/shell separation the raw census must not
+ *  count as divergence: splash-radius geometry plus the server's rewind
+ *  gap. This uses the base weapon radius because the hit edge does not
+ *  carry the shooter's perk-scaled radius; treat it as a classified
+ *  measurement, not a server adjudication replay. */
+function victimhitLegitGap(v: Pick<VictimHitRow, 'wt' | 'gd'>): number {
+  const aoe = v.wt === undefined ? 0 : (WEAPONS[v.wt]?.aoeRadius ?? 0);
+  return aoe + Math.max(0, v.gd ?? 0);
+}
+function victimhitShellExcess(v: VictimHitRow): number {
+  return Math.max(0, v.d - victimhitLegitGap(v));
+}
+function victimhitBlastExcess(v: VictimHitRow): number | undefined {
+  return v.bd === undefined ? undefined : Math.max(0, v.bd - victimhitLegitGap(v));
+}
+
 // Shell corpse ring: shells die AT the victim, so the destroy echo
 // reaps the replica before the hit edge processes - scanning only live
 // shells measures nothing (the all-noshell victimhit population). The
@@ -893,17 +910,26 @@ function victimhitLines(): string[] {
   const bds = withBd.map(v => v.bd!);
   const bAvg = bds.length > 0 ? bds.reduce((a, b) => a + b, 0) / bds.length : 0;
   const bOver2 = bds.filter(d => d > 2).length;
+  const bxs = withBd.map(v => victimhitBlastExcess(v)!);
+  const bxAvg = bxs.length > 0 ? bxs.reduce((a, b) => a + b, 0) / bxs.length : 0;
+  const bxOver2 = bxs.filter(d => d > 2).length;
   // Exact-match rows are the honest measurement - the hit edge's shotId
   // found its own corpse. Fallback rows nearest-guess any corpse of the
   // shooter, which is garbage noise when the killer's corpse evicted or
   // never recorded (the 70-380m giant-row class): splitting them keeps
-  // the census readable instead of dropping data.
-  const exactRows = judgeable.filter(v => v.src === 'exact' && v.d >= 0).map(v => v.d);
-  const fbRows = judgeable.filter(v => v.src !== 'exact' && v.d >= 0).map(v => v.d);
-  const xAvg = exactRows.length > 0 ? exactRows.reduce((a, b) => a + b, 0) / exactRows.length : 0;
-  const fAvg = fbRows.length > 0 ? fbRows.reduce((a, b) => a + b, 0) / fbRows.length : 0;
-  const split = exactRows.length + fbRows.length > 0 ? ` | exact: n=${exactRows.length} avg=${xAvg.toFixed(2)}m max=${exactRows.length > 0 ? Math.max(...exactRows).toFixed(1) : '-'} >2m=${exactRows.filter(d => d > 2).length} fb: n=${fbRows.length} avg=${fAvg.toFixed(2)}m` : '';
-  return [`  victimhit: n=${judgeable.length}${quarantined > 0 ? ` q=${quarantined}` : ''} noshell=${missing} avg=${vAvg.toFixed(2)}m max=${found.length > 0 ? Math.max(...found).toFixed(2) : '-'}m >2m=${vOver2}${split} | blast: n=${withBd.length} avg=${bAvg.toFixed(2)}m >2m=${bOver2} (shell/blast-vs-me when hit landed - BLAST is the truth criterion)`];
+  // the census readable instead of dropping data. Raw distances include
+  // legitimate splash radius; sx/bx are the conviction numbers after
+  // subtracting radius + server rewind gap.
+  const exactRows = judgeable.filter(v => v.src === 'exact' && v.d >= 0);
+  const fbRows = judgeable.filter(v => v.src !== 'exact' && v.d >= 0);
+  const exactDs = exactRows.map(v => v.d);
+  const fbDs = fbRows.map(v => v.d);
+  const exactXs = exactRows.map(v => victimhitShellExcess(v));
+  const xAvg = exactDs.length > 0 ? exactDs.reduce((a, b) => a + b, 0) / exactDs.length : 0;
+  const sxAvg = exactXs.length > 0 ? exactXs.reduce((a, b) => a + b, 0) / exactXs.length : 0;
+  const fAvg = fbDs.length > 0 ? fbDs.reduce((a, b) => a + b, 0) / fbDs.length : 0;
+  const split = exactDs.length + fbDs.length > 0 ? ` | exact: n=${exactDs.length} avg=${xAvg.toFixed(2)}m max=${exactDs.length > 0 ? Math.max(...exactDs).toFixed(1) : '-'} >2m=${exactDs.filter(d => d > 2).length} sxAvg=${sxAvg.toFixed(2)}m sxMax=${exactXs.length > 0 ? Math.max(...exactXs).toFixed(1) : '-'} sx>2m=${exactXs.filter(d => d > 2).length} fb: n=${fbDs.length} avg=${fAvg.toFixed(2)}m` : '';
+  return [`  victimhit: n=${judgeable.length}${quarantined > 0 ? ` q=${quarantined}` : ''} noshell=${missing} avg=${vAvg.toFixed(2)}m max=${found.length > 0 ? Math.max(...found).toFixed(2) : '-'}m >2m=${vOver2}${split} | blast: n=${withBd.length} avg=${bAvg.toFixed(2)}m >2m=${bOver2} bxAvg=${bxAvg.toFixed(2)}m bxMax=${bxs.length > 0 ? Math.max(...bxs).toFixed(1) : '-'} bx>2m=${bxOver2} (raw includes splash radius; sx/bx are excess over base radius+rewind - the conviction numbers)`];
 }
 
 /** Dump section - the census line leads, recent misses follow
@@ -948,26 +974,40 @@ registerDiag('parity', () => ({
   // the replication-gap count, >2m the WYSIWYG-break count.
   vh: (() => {
     const judgeable = victimHitProx.filter(v => v.d !== -2 && v.d !== -3 && v.d !== -4);
-    const found = judgeable.filter(v => v.d >= 0).map(v => v.d);
+    const shellRows = judgeable.filter(v => v.d >= 0);
+    const found = shellRows.map(v => v.d);
+    const shellXs = shellRows.map(v => victimhitShellExcess(v));
+    const blastRows = judgeable.filter(v => v.bd !== undefined);
+    const blastXs = blastRows.map(v => victimhitBlastExcess(v)!);
+    const exactRows = shellRows.filter(v => v.src === 'exact');
+    const exactXs = exactRows.map(v => victimhitShellExcess(v));
+    const avg = (xs: number[]): number => xs.length > 0 ? Math.round(xs.reduce((a, b) => a + b, 0) / xs.length * 100) / 100 : 0;
+    const max = (xs: number[]): number => xs.length > 0 ? Math.round(Math.max(...xs) * 100) / 100 : 0;
     return {
       n: judgeable.length,
       noshell: judgeable.length - found.length,
-      avg: found.length > 0 ? Math.round(found.reduce((a, b) => a + b, 0) / found.length * 100) / 100 : 0,
-      max: found.length > 0 ? Math.round(Math.max(...found) * 100) / 100 : 0,
+      avg: avg(found),
+      max: max(found),
       over2: found.filter(d => d > 2).length,
-      blastN: judgeable.filter(v => v.bd !== undefined).length,
-      blastAvg: (() => { const b = judgeable.filter(v => v.bd !== undefined).map(v => v.bd!); return b.length > 0 ? Math.round(b.reduce((x, y) => x + y, 0) / b.length * 100) / 100 : 0; })(),
-      blastOver2: judgeable.filter(v => v.bd !== undefined && v.bd! > 2).length,
-      // Excess over rewind: gd is the server-measured rewind-ghost gap
-      // (how far the victim was rewound for THIS hit) - the shell dying
-      // gd meters behind the victim is correct lagcomp geometry, only
-      // the excess is true replication divergence. THE conviction number.
-      excessN: judgeable.filter(v => v.gd !== undefined && v.d >= 0).length,
-      excessAvg: (() => { const rows = judgeable.filter(v => v.gd !== undefined && v.d >= 0).map(v => Math.max(0, v.d - v.gd!)); return rows.length > 0 ? Math.round(rows.reduce((x, y) => x + y, 0) / rows.length * 100) / 100 : 0; })(),
-      excessOver2: judgeable.filter(v => v.gd !== undefined && v.d >= 0 && v.d - v.gd! > 2).length,
-      exactN: judgeable.filter(v => v.src === 'exact' && v.d >= 0).length,
-      exactAvg: (() => { const rows = judgeable.filter(v => v.src === 'exact' && v.d >= 0).map(v => v.d); return rows.length > 0 ? Math.round(rows.reduce((x, y) => x + y, 0) / rows.length * 100) / 100 : 0; })(),
-      exactOver2: judgeable.filter(v => v.src === 'exact' && v.d > 2).length,
+      blastN: blastRows.length,
+      blastAvg: avg(blastRows.map(v => v.bd!)),
+      blastOver2: blastRows.filter(v => v.bd! > 2).length,
+      blastExcessAvg: avg(blastXs),
+      blastExcessMax: max(blastXs),
+      blastExcessOver2: blastXs.filter(d => d > 2).length,
+      // Excess over base splash radius + rewind gap: raw shell/victim
+      // distance counts legitimate rim hits as divergence. These are the
+      // conviction numbers, with the radius caveat named on the helper.
+      excessN: shellRows.length,
+      excessAvg: avg(shellXs),
+      excessMax: max(shellXs),
+      excessOver2: shellXs.filter(d => d > 2).length,
+      exactN: exactRows.length,
+      exactAvg: avg(exactRows.map(v => v.d)),
+      exactOver2: exactRows.filter(v => v.d > 2).length,
+      exactExcessAvg: avg(exactXs),
+      exactExcessMax: max(exactXs),
+      exactExcessOver2: exactXs.filter(d => d > 2).length,
     };
   })(),
   byKind: Object.fromEntries([...counts.entries()].map(([k, n]) => [k, `${n}/${stamps.get(k) ?? 0}`])),

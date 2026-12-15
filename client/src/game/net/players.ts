@@ -416,13 +416,13 @@ function noteScanCensus(deps: NetCtx['deps'], shooterId: string, pos: THREE.Vect
   // shotId-carrying misses qualify: anything else already measured
   // something meaningful (or correctly nothing).
   if (hitShotId === undefined || (scan.best !== Infinity && scan.src === 'exact')) {
-    noteVictimHitProx(scanCensusD(scan, hitShotId, pos), shooterId, scan.bestWt, deps.explosionTracker.nearestBlast(pos.x, pos.y, pos.z), gd, scan.src, stalledRecently());
+    noteVictimHitProx(scanCensusD(scan, hitShotId, pos), shooterId, scan.bestWt, deps.explosionTracker.nearestBlast(pos.x, pos.y, pos.z, 500, shooterId), gd, scan.src, stalledRecently());
     return;
   }
   const victimNow = pos.clone();
   setTimeout(() => {
     const retry = scanNearestShell(deps, shooterId, victimNow, hitShotId);
-    noteVictimHitProx(scanCensusD(retry, hitShotId, victimNow), shooterId, retry.bestWt, deps.explosionTracker.nearestBlast(victimNow.x, victimNow.y, victimNow.z), gd, retry.src, stalledRecently());
+    noteVictimHitProx(scanCensusD(retry, hitShotId, victimNow), shooterId, retry.bestWt, deps.explosionTracker.nearestBlast(victimNow.x, victimNow.y, victimNow.z, 500, shooterId), gd, retry.src, stalledRecently());
   }, 150);
 }
 

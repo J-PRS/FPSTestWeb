@@ -63,11 +63,12 @@ export class ExplosionTracker {
    *  victimhit WYSIWYG criterion: the blast paints at server truth, so
    *  victim-to-blast distance is what the hit LOOKED like, untainted by
    *  the wireDriven render lag a corpse measurement carries. */
-  nearestBlast(x: number, y: number, z: number, maxAgeMs = 500): number {
+  nearestBlast(x: number, y: number, z: number, maxAgeMs = 500, shooterId?: string): number {
     const now = Date.now();
     let best = Infinity;
     for (const e of this.getRecentExplosions()) {
       if (now - e.timestamp > maxAgeMs) {continue;}
+      if (shooterId !== undefined && e.shooterId !== shooterId) {continue;}
       const d = Math.hypot(e.position.x - x, e.position.y - y, e.position.z - z);
       if (d < best) {best = d;}
     }

@@ -4,7 +4,7 @@ import {
   expectDamageEcho, confirmDamageEcho, hasPendingEcho,
   noteVictimDeath, noteVictimRespawn,
   noteShellFate, parityLines, parityProbes, sweepDamageEchoes, voidPendingEchoes,
-  noteConeDivergence, noteBlastEvent, nearestBlastEvent,
+  noteConeDivergence, noteBlastEvent, nearestBlastEvent, noteVictimHitProx,
 } from '../game/parity.js';
 import { WEAPONS } from '../../../shared/weapons.js';
 import { RemoteInterp, type InterpHost } from '../entities/remoteInterp.js';
@@ -304,6 +304,20 @@ describe('displacement voids', (): void => {
     const voidedBefore = parityProbes.echoesVoided ?? 0;
     sweepDamageEchoes(performance.now() + 15_000, 0);
     expect((parityProbes.echoesVoided ?? 0) - voidedBefore).toBeGreaterThanOrEqual(1);
+  });
+});
+
+describe('victimhit census truthfulness', (): void => {
+  it('reports shell and blast error as excess over splash radius plus rewind gap', (): void => {
+    // Disc splash radius is 10m: a 14m victim-to-blast reading is a 4m
+    // WYSIWYG break, not a 14m one. Raw averages made ordinary rim hits
+    // look like catastrophic projectile divergence.
+    noteVictimHitProx(14, 'shooter-x', 1, 14, 0, 'exact', false);
+    const line = parityLines().find((l): boolean => l.includes('victimhit:')) ?? '';
+    expect(line).toContain('exact: n=1 avg=14.00m');
+    expect(line).toContain('sxAvg=4.00m');
+    expect(line).toContain('blast: n=1 avg=14.00m');
+    expect(line).toContain('bxAvg=4.00m');
   });
 });
 

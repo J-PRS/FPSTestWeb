@@ -45,6 +45,14 @@ describe('ExplosionTracker', (): void => {
     expect(got[0].position.x).toBe(1);
   });
 
+  it('nearestBlast can attribute to the hitting shooter instead of any nearby blast', (): void => {
+    const t = new ExplosionTracker();
+    t.addExplosion(new THREE.Vector3(2, 0, 0), 100, 'other');
+    t.addExplosion(new THREE.Vector3(12, 0, 0), 100, 'shooter');
+    expect(t.nearestBlast(0, 0, 0)).toBeCloseTo(2, 5);
+    expect(t.nearestBlast(0, 0, 0, 500, 'shooter')).toBeCloseTo(12, 5);
+  });
+
   it('expires entries past FRAG_MESSAGE_DURATION', (): void => {
     vi.useFakeTimers();
     try {
