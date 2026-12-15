@@ -161,16 +161,24 @@ function detPop(c: CombatCtx, stats: WeaponStats, weaponType: number, p: Project
   p.explode();
 }
 
+/** Own live manual-detonation shells. `shooterId === null` is the local
+ *  prediction contract; wire replicas of other players' shells are
+ *  stamped with their owner in wireRemoteIdentity, so an unfiltered
+ *  press would visually pop someone else's Hornet cluster too. */
+export function ownLiveManualShells(shells: Iterable<Projectile>, weaponType: number): Projectile[] {
+  const live: Projectile[] = [];
+  for (const p of shells) {
+    if (p.shooterId === null && !p.exploded && !p.dead && p.config.weaponType === weaponType) {live.push(p);}
+  }
+  return live;
+}
+
 function liveManualShells(c: CombatCtx, weaponType: number): Projectile[] {
   const reg = c.deps.world.projectileRegistry;
   const shells = new Set<Projectile>();
   for (const p of reg.byId.values()) {shells.add(p);}
   for (const p of reg.byShotId.values()) {shells.add(p);}
-  const live: Projectile[] = [];
-  for (const p of shells) {
-    if (!p.exploded && !p.dead && p.config.weaponType === weaponType) {live.push(p);}
-  }
-  return live;
+  return ownLiveManualShells(shells, weaponType);
 }
 
 /** Group victim-glued shells by victim; everything else (terrain-stuck,
