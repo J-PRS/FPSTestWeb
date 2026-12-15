@@ -68,6 +68,7 @@ import { wallNow, wallMs, type WallMs } from './wallClock.ts';
 import type { SessionRegistry } from './sessionRegistry.ts';
 import { SimJournal } from './simJournal.ts';
 import { RoomDemo } from './roomDemo.ts';
+import { RoomHealth } from './roomHealth.ts';
 
 export class Room {
   readonly name: string;
@@ -184,10 +185,11 @@ export class Room {
 
   /** Rolling health counters for the room heartbeat  -  every subsystem
    *  bumps tagged keys (shot claims, rejects, corrections, desyncs,
-   *  implausible damage) and healthTick flushes them to one INFO line
-   *  every ~15s so a soak log answers "did anything weird happen" at a
-   *  glance instead of needing per-event archaeology. */
-  readonly health = new Map<string, number>();
+   *  implausible damage) and the health meter flushes them to one INFO
+   *  line every ~15s so a soak log answers "did anything weird happen"
+   *  at a glance instead of needing per-event archaeology. */
+  private readonly healthMeter: RoomHealth;
+  get health(): Map<string, number> { return this.healthMeter.current; }
   /** Mutual engagement for the fanout cap: victim -> attacker -> expiry
    *  (wall ms). A player who's shooting you must never lose the record
    *  lottery to a distant idle - the cap scorer boosts engaged records
@@ -211,44 +213,12 @@ export class Room {
   }
   /** Since-boot totals  -  the rollup window clears per flush, so /metrics
    *  reads this cumulative mirror instead of racing it. */
-  readonly healthTotal = new Map<string, number>();
+  get healthTotal(): Map<string, number> { return this.healthMeter.total; }
   /** Domain-event channel  -  combat/chat notifications (kill/hit/fire/
    *  botSpoke/chat) fan out to subscribers wired in the ctor. */
   readonly events = new EventBus();
   healthBump(key: string, n = 1): void {
-    this.health.set(key, (this.health.get(key) ?? 0) + n);
-  }
-  private healthTimer = 0;
-  private healthTick(dt: number): void {
-    this.healthTimer += dt;
-    if (this.healthTimer < 15) {return;}
-    this.healthTimer = 0;
-    if (this.health.size === 0) {return;}
-    logger.debug('Room health', Object.assign({room: this.name,humans: this.players.getHumanCount()}, Object.fromEntries(this.health)));
-    // Fold the window into since-boot totals. *Max keys are gauges (the
-    // worst single sample), not counters  -  merge by max, not sum.
-    for (const [k, v] of this.health) {
-      this.healthTotal.set(k, k.endsWith('Max')
-        ? Math.max(this.healthTotal.get(k) ?? 0, v)
-        : (this.healthTotal.get(k) ?? 0) + v);
-    }
-    // Watchdog: counters only help if someone reads them - synthesize one
-    // warn when a damage-registration key spikes, so journald/logTail
-    // surfaces the rot without anyone watching rates. frameStale is a
-    // phantom-arc spawn, so even one is a red flag. In the spacetime-gate
-    // regime refusal VOLUME is correct hygiene (phantom payment attempts
-    // refused by design - measured 23/15s in healthy bot combat), so the
-    // rot signature is refusals flowing while NOTHING pays: evaluation
-    // traffic exists but no hit ever connects.
-    const h = this.health;
-    const stale = h.get('shot.frameStale') ?? 0;
-    let refuse = h.get('shot.bodyRefuse') ?? 0;
-    for (const [k, v] of h) {if (k.startsWith('aoeRefuse.')) {refuse += v;}}
-    const paid = (h.get('shot.payStrict') ?? 0) + (h.get('shot.latePay') ?? 0) + (h.get('shot.aoePay') ?? 0);
-    if (this.players.getHumanCount() > 0 && (stale > 0 || (refuse >= 5 && paid === 0))) {
-      logger.warn(`health watchdog ${this.name}: frameStale=${stale} refuses=${refuse} paid=${paid} in 15s window - hit registration degrading, capture /admin/diag`);
-    }
-    this.health.clear();
+    this.healthMeter.bump(key, n);
   }
 
   /** Buried-body failsafe sweep (RoomUnbury): every sim path should pull a
@@ -640,6 +610,7 @@ export class Room {
     // exposes them as inv:<name> totals next to the existing tallies.
     setInvariantSink((n, ctx): void => { this.healthBump(`inv:${n}`); logger.warn(`INVARIANT ${n}`, ctx ?? {}); });
     this.name = name;
+    this.healthMeter = new RoomHealth(name, (): number => this.players.getHumanCount());
     // Room-instance identity: one number per construction, carried through
     // the restart handoff so a reconnecting client can tell CONTINUATION
     // (same room, resumed) from TRANSITION (reminted) without guessing.
@@ -1133,7 +1104,7 @@ export class Room {
     if (ambient) {this.sims.push({ name: 'deploy', tick: (dt): void => this.deployables.tick(dt), worldState: (): ServerMessage[] => this.deployables.snapshot().map((d) => ({ type: 'deploySpawn', id: d.id, owner: d.owner, kind: d.kind, pos: d.pos, team: d.team }) as ServerMessage) });}
     this.sims.push({ name: 'proj', tick: (dt): void => this.projectiles.tick(dt) });
     this.sims.push({ name: 'move', tick: (dt): void => this.moveSim.tick(dt) });
-    this.sims.push({ name: 'health', tick: (dt): void => this.healthTick(dt) });
+    this.sims.push({ name: 'health', tick: (dt): void => this.healthMeter.tick(dt) });
     // Server-side RTT probe: round-robin one human per cadence tick so
     // the move shadow's transit EMA has a channel the client can't
     // fabricate (it cross-checks the ping riding position frames).

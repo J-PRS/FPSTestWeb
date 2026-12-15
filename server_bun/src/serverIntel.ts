@@ -145,36 +145,49 @@ export class RoomIntel {
   // mates' shared memory plus the observer's own perk-scaled window.
   private sweepObserver(v: Row, players: Row[], teams: boolean, sight2: number, now: number): void {
     (this.ctx as { team?: string }).team = v.team;
+    const mates = this.sweepPlayers(v, players, teams, sight2, now);
+    this.sweepDeploys(v, players, teams, sight2, now, mates);
+  }
+
+  private sweepPlayers(v: Row, players: Row[], teams: boolean, sight2: number, now: number): Row[] | null {
     let mates: Row[] | null = null;
     for (const t of players) {
-      if (t.id === v.id || t.isDead) {continue;}
-      // Cloaked hosts stay dark to pulse sight too - only his own
-      // gunfire (shootRevealed) re-opens him, same rule bots use.
-      if ((t.status & STATUS.CLOAK) !== 0 && !shootRevealed(t.lastFireSim, now)) {continue;}
-      if (teams ? t.team === v.team : false) {continue;}
-      const dx = t.position.x - v.position.x, dy = t.position.y - v.position.y, dz = t.position.z - v.position.z;
-      if (dx * dx + dy * dy + dz * dz > sight2) {continue;}
-      if (!losClear(this.ctx as BrainCtx, v.position, t.position)) {continue;}
-      if (!mates) {mates = this.matesOf(v, players, teams);}
+      if (!this.playerVisible(v, t, teams, sight2, now)) {continue;}
+      mates ??= this.matesOf(v, players, teams);
       const base = now + BASE_LINGER_MS;
       for (const m of mates) {this.touch(m.id, t.id, t.position, base, now);}
       // The observer's own eyes get the perk-scaled window - the only
       // place intelLinger applies; teammates keep base memory of it.
       this.touch(v.id, t.id, t.position, now + BASE_LINGER_MS * perkMods(v.perk, v.perk2).intelLinger, now);
     }
-    // Enemy deployables: static targets, so one honest sighting is a
-    // long-lived contact - they cannot walk out of their last-known.
-    // Keyed `deploy:<id>` to share the client's marker namespace; the
-    // wire shape (id+xyz) needed no new channel.
+    return mates;
+  }
+
+  private playerVisible(v: Row, t: Row, teams: boolean, sight2: number, now: number): boolean {
+    if (t.id === v.id || t.isDead) {return false;}
+    // Cloaked hostiles stay dark to pulse sight too - only their own
+    // gunfire (shootRevealed) re-opens them, same rule bots use.
+    if ((t.status & STATUS.CLOAK) !== 0 && !shootRevealed(t.lastFireSim, now)) {return false;}
+    if (teams && t.team === v.team) {return false;}
+    const dx = t.position.x - v.position.x, dy = t.position.y - v.position.y, dz = t.position.z - v.position.z;
+    return dx * dx + dy * dy + dz * dz <= sight2 && losClear(this.ctx as BrainCtx, v.position, t.position);
+  }
+
+  /** Enemy deployables: static targets, so one honest sighting is a
+   *  long-lived contact - they cannot walk out of their last-known.
+   *  Keyed `deploy:<id>` to share the client's marker namespace; the
+   *  wire shape (id+xyz) needs no new channel. */
+  private sweepDeploys(v: Row, players: Row[], teams: boolean, sight2: number, now: number, mates: Row[] | null): void {
+    let share = mates;
     for (const d of this.room.deployables.items.values()) {
       if (teams ? (d.team !== undefined && d.team === v.team) : d.owner === v.id) {continue;}
       const dx = d.pos.x - v.position.x, dy = d.pos.y - v.position.y, dz = d.pos.z - v.position.z;
       if (dx * dx + dy * dy + dz * dz > sight2) {continue;}
       if (!losClear(this.ctx as BrainCtx, v.position, d.pos)) {continue;}
-      if (!mates) {mates = this.matesOf(v, players, teams);}
+      share ??= this.matesOf(v, players, teams);
       const key = `deploy:${d.id}`;
       const linger = now + DEPLOY_LINGER_MS;
-      for (const m of mates) {this.touch(m.id, key, d.pos, linger, now);}
+      for (const m of share) {this.touch(m.id, key, d.pos, linger, now);}
       this.touch(v.id, key, d.pos, linger, now);
     }
   }
