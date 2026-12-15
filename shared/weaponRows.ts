@@ -690,7 +690,7 @@ export const WEAPONS: Record<number, WeaponStats> = {
     directDamage: 20,
     aoeDamage: 20,
     aoeRadius: 5, // a small pop - the charge is shaped for contact, not zoning
-    knockbackForce: 15,
+    knockbackForce: 10, // terrain-stuck shells each pop their own blast and impulses stack - kept low so a ground cluster never outlaunches a disc jump (45)
     forceMode: 'push',
     speed: 120,
     gravity: true,
