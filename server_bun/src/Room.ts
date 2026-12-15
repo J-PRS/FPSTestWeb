@@ -200,11 +200,11 @@ export class Room {
     if (!m) {m = new Map(); this.engagedBy.set(victimId, m);}
     m.set(shooterId, wallNow() + Room.ENGAGE_MS);
   }
-  /** Attackers currently engaged with `victimId` (expired pruned on read). */
-  engagementOf(victimId: string): Map<string, number> | undefined {
+  /** Attackers currently engaged with `victimId` (expired pruned on read).
+   *  Hot callers pass one tick timestamp; standalone readers default to a fresh one. */
+  engagementOf(victimId: string, now: number = wallNow()): Map<string, number> | undefined {
     const m = this.engagedBy.get(victimId);
     if (!m) {return undefined;}
-    const now = wallNow();
     for (const [k, t] of m) {if (t < now) {m.delete(k);}}
     if (m.size === 0) {this.engagedBy.delete(victimId); return undefined;}
     return m;

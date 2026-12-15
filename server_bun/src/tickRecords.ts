@@ -39,6 +39,8 @@ interface RcpCtx {
   rx: number;
   ry: number;
   rz: number;
+  aimX: number;
+  aimZ: number;
   seq: number;
   tiers: Map<number, number>;
   intro: boolean;
@@ -252,7 +254,7 @@ export class TickFanout {
    *  reused across the whole seat loop (zero per-seat allocation). */
   private readonly rctx: RcpCtx = {
     room: null!, players: null!, recipientId: '', rp: null!,
-    rx: 0, ry: 0, rz: 0, seq: 0, tiers: new Map(), intro: false,
+    rx: 0, ry: 0, rz: 0, aimX: 0, aimZ: 1, seq: 0, tiers: new Map(), intro: false,
     introFull: false, pending: undefined, engaged: undefined,
     recCap: 0, tScan: 0n,
   };
@@ -342,7 +344,7 @@ export class TickFanout {
     // comparing it to simT only coincides while both clocks read
     // Date.now(): a warped sim clock would never lapse the window and
     // a frozen one never engages it.
-    const forceSend = wallNow() < p.forceSendUntil;
+    const forceSend = now < p.forceSendUntil;
     const lastSent = room.lastSentPositions.get(playerId);
     const sheep = room.bots.sheepOf(playerId);
     // Buff bits are server-owned (stripped from client claims at
@@ -682,9 +684,10 @@ this.metrics.recordsIdleReaped += 1;
    *  smoothness on targets that are visually specks anyway. */
   fanoutRecords(room: Room, players: Players, records: TickRecord[]): void {
     const seq = room.tickSeq;
+    const now = wallNow();
     this.bucketRecords(records);
     for (const [recipientId, rp] of players) {
-      this.fanoutRecipient(room, players, recipientId, rp, seq);
+      this.fanoutRecipient(room, players, recipientId, rp, seq, now);
     }
     // tierMem is keyed by live recipients -- a departed player's map
     // would otherwise linger (and a rejoiner gets a fresh one anyway).
@@ -719,7 +722,7 @@ this.metrics.recordsIdleReaped += 1;
    *  return before any record work -- bots are seats, not clients:
    *  no socket ever drains a frame, so encoding one per bot was pure
    *  waste (a 1-human/11-bot room read ~12x its real egress). */
-  private fanoutRecipient(room: Room, players: Players, recipientId: string, rp: PlayerState, seq: number): void {
+  private fanoutRecipient(room: Room, players: Players, recipientId: string, rp: PlayerState, seq: number, now: number): void {
     // Grace-period entries have no socket -- record filtering for them
     // is wasted work
     if (room.sessions?.state(recipientId) === 'grace') {return;}
@@ -728,6 +731,7 @@ this.metrics.recordsIdleReaped += 1;
     const c = this.rctx;
     c.room = room; c.players = players; c.recipientId = recipientId; c.rp = rp; c.seq = seq;
     c.rx = rp.position.x; c.ry = rp.position.y; c.rz = rp.position.z;
+    c.aimX = Math.sin(rp.rotation.yaw); c.aimZ = Math.cos(rp.rotation.yaw);
     let tiers = this.tierMem.get(recipientId);
     if (!tiers) {tiers = new Map(); this.tierMem.set(recipientId, tiers);}
     c.tiers = tiers;
@@ -747,7 +751,7 @@ this.metrics.recordsIdleReaped += 1;
     if (pending) {this.drainAdmits(room, recipientId, pending);}
     // Who's actively shooting this recipient - refreshed per fanout
     // so a new attacker wins the cap the same tick it engages.
-    c.engaged = room.engagementOf(recipientId);
+    c.engaged = room.engagementOf(recipientId, now);
     // Strained conns get a halved cap - a link already shedding frames
     // pays half the encode work and egress, so it sheds even less.
     c.recCap = room.connections.isStrained(recipientId) ? TickFanout.STRAIN_RECORDS : TickFanout.MAX_RECORDS;
@@ -851,11 +855,19 @@ this.metrics.recordsIdleReaped += 1;
   /** +-45deg view-sector test shared by cap scoring and aim-promotion:
    *  the aim sector that wins the cap is the same one that earns
    *  cadence -- two thresholds would let a target outrank the cap
-   *  while still dead-reckoning. */
+   *  while still dead-reckoning. Dot-product form: the far scan calls
+   *  this per recipient x record, and atan2 was a measured profile row
+   *  (`profload --cpuprof`, 2026-12-15). */
   private inAimCone(c: RcpCtx, dx: number, dz: number): boolean {
-    let d = Math.atan2(dx, dz) - c.rp.rotation.yaw;
-    if (d > Math.PI) {d -= 2 * Math.PI;} else if (d < -Math.PI) {d += 2 * Math.PI;}
-    return Math.abs(d) < TickFanout.CONE_HALF;
+    const lenSq = dx * dx + dz * dz;
+    if (lenSq === 0) {
+      // atan2(0,0)=0 in the old form; preserve even that degenerate edge.
+      let d = -c.rp.rotation.yaw;
+      if (d > Math.PI) {d -= 2 * Math.PI;} else if (d < -Math.PI) {d += 2 * Math.PI;}
+      return Math.abs(d) < TickFanout.CONE_HALF;
+    }
+    const dot = dx * c.aimX + dz * c.aimZ;
+    return dot > 0 && dot * dot > lenSq * 0.5;
   }
 
   /** Cutoff-bounded eval (Halo fill-until-budget on the scan itself):
@@ -940,7 +952,7 @@ this.metrics.recordsIdleReaped += 1;
     // at once; join bursts were shipping ~300-record frames).
     if (r.force) {this.scratchOthers.push(variant); return;}
     this.candRecs.push(variant);
-    this.candScore.push(this.recordScore(c, r, e.dSq, e.dx, e.dz));
+    this.candScore.push(this.recordScore(c, r, e.dSq, e.aimed));
   }
 
   /** Distance tier + hysteresis + travel-budget clamp for one
@@ -1051,13 +1063,9 @@ else if (dSq < 360_000) {tier = 3;} // 150m / 400m / 600m
    *  outranks every bystander - the shooter-first cap contract.
    *  Score drops to ~2% of distance so only another engaged
    *  record competes. */
-  private recordScore(c: RcpCtx, r: TickRecord, dSq: number, dx: number, dz: number): number {
+  private recordScore(c: RcpCtx, r: TickRecord, dSq: number, aimed: boolean): number {
     let score = dSq;
-    if (dSq > 22_500) {
-      let d = Math.atan2(dx, dz) - c.rp.rotation.yaw;
-      if (d > Math.PI) {d -= 2 * Math.PI;} else if (d < -Math.PI) {d += 2 * Math.PI;}
-      if (d < TickFanout.CONE_HALF && d > -TickFanout.CONE_HALF) {score *= TickFanout.CONE_BOOST;}
-    }
+    if (dSq > 22_500 && aimed) {score *= TickFanout.CONE_BOOST;}
     if (c.engaged?.get(r.playerId!) !== undefined) {score *= TickFanout.ENGAGE_BOOST;}
     return score;
   }

@@ -57,6 +57,27 @@ double-punishing: O(N²) per tick AND O(N) per joiner's frames.
    core vs one process); raises the box total but each process's knee
    stays at #1 until the index lands.
 
+## 2026-12-15 follow-up: the first two fixes already landed
+
+Items 1 and 2 are no longer pending: spatial indexing/staggered far emit
+landed in `ac14d053`, and paced admit/intro caps landed in `ca74d31a`.
+The "fix order" above is therefore historical context, not the current
+queue. A same-tool validation run
+(`FPS_MAX_PLAYERS=500 FPS_GLOBAL_MAX_PLAYERS=2000 bun _tools/profload.ts
+--bots 64 --secs 40 --cpuprof`, 75 seats) measured cpuPct 23.2,
+tickMsAvg 1.39, fanout 0.63ms/tick (scanMs 0.55, frameMs 0.11),
+sendsPerSec 1260, ccuPerCore 324. This is a different seat count from
+the 368-seat knee, so it is directional evidence rather than a new knee.
+
+The follow-up aim-cone cleanup was measured with the same command: the
+baseline cpuprofile had atan2 at 13/900 samples, and the rerun after the
+dot-product form had 0/811 atan2 samples with scanMs 0.50 vs 0.55. Total
+cpuPct moved the wrong way (23.2 to 27.9) because combat mix and room
+composition varied, so no total-CPU win is claimed. The dominant remaining
+profile row is still socket `send`; quiet-frame cadence reduction remains
+valuable but protocol-sensitive because client loss telemetry and ackSeq
+pruning currently key on every-tick arrival.
+
 ## Prior context
 
 - 74-seat profile (`server_bun/CPU.20261030.165523.29252.0.001.cpuprofile`)
