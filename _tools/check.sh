@@ -84,7 +84,10 @@ node _tools/docnames.mjs --check || {
 # Changelog convention: code changes should ship a changelog.txt entry
 # (prepend 'YYYY-MM-DD - <summary>'). Warn only - not a hard gate, since
 # the agent batches many iterations before the final commit.
-if ! git diff --name-only HEAD | grep -qx 'changelog.txt'; then
+# Fastest is the pre-push/quick probe shape: at that point a finished
+# commit has already absorbed its own changelog entry, so a worktree diff
+# can only see foreign in-flight files and the warning misattributes them.
+if [ "$FASTEST" -eq 0 ] && ! git diff --name-only HEAD | grep -qx 'changelog.txt'; then
   if git diff --name-only HEAD -- 'shared/' 'server_bun/src/' 'client/src/' 'maps/' | grep -q .; then
     echo "check: WARNING - code changed but changelog.txt not updated (prepend 'YYYY-MM-DD - <summary>')"
   fi

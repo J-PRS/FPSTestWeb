@@ -26,7 +26,11 @@ try {
   console.log('census hook live - sampling');
   const endAt = Date.now() + MINUTES * 60_000;
   while (Date.now() < endAt) {
-    await new Promise((r) => setTimeout(r, 10_000));
+    // 5s cadence: a 60s probe still leaves nine post-warmup samples,
+    // enough for the floor-of-thirds verdict to separate a ratchet from
+    // ordinary combat intensity. 10s sampling made one-minute probes
+    // compare single samples and cry wolf on active explosions.
+    await new Promise((r) => setTimeout(r, 5_000));
     try {
       const row = await client.page.evaluate(`(() => {
         const ins = window.__inspect;
@@ -84,7 +88,7 @@ const keys = new Set<string>();
 for (const s of samples) {for (const k of Object.keys(s.census)) {keys.add(k);}}
 const verdicts: { cls: string; first: number; last: number; peak: number; floorRise: number; verdict: string; series: string }[] = [];
 for (const k of keys) {
-  // Drop the 30s join ramp: aggregate classes (Mesh) warm up from zero and
+  // Drop the 15s join ramp: aggregate classes (Mesh) warm up from zero and
   // their first-third floor is meaningless until the world is populated.
   const series = samples.map((s) => (s.census as Record<string, number>)[k] ?? 0).slice(3);
   const third = Math.max(1, Math.floor(series.length / 3));
@@ -94,9 +98,15 @@ for (const k of keys) {
   const l = lastT.reduce((a, b) => a + b, 0) / third;
   const peak = Math.max(...series);
   const floorRise = Math.min(...lastT) - Math.min(...firstT);
+  // Elevated plateaus are not convictions: continuous combat can hold a
+  // transient class high for the whole final third (active debris, a live
+  // body after a dead streak). The automatic signature is a floor that is
+  // STILL climbing inside the final third; single-step retention needs the
+  // owner cross-checks/leakWatch evidence, not census intensity guessing.
+  const lateClimbing = lastT.every((v, i) => i === 0 || v >= lastT[i - 1]!) && lastT[lastT.length - 1]! > lastT[0]!;
   let verdict = 'BOUNDED';
-  if (floorRise >= Math.max(4, peak * 0.3) && l > f + 2) {verdict = 'GROWTH';}
-  else if (floorRise >= 3 && l > f + 2) {verdict = 'STEPPED';}
+  if (lateClimbing && floorRise >= Math.max(4, peak * 0.3) && l > f + 2) {verdict = 'GROWTH';}
+  else if (lateClimbing && floorRise >= 3 && l > f + 2) {verdict = 'STEPPED';}
   verdicts.push({ cls: k, first: +f.toFixed(1), last: +l.toFixed(1), peak, floorRise, verdict, series: series.join(',') });
 }
 verdicts.sort((a, b) => (a.verdict === b.verdict ? b.peak - a.peak : a.verdict < b.verdict ? -1 : 1));
@@ -113,7 +123,13 @@ if (leakSeries.length > 1) {
   const midFloor = Math.min(...leakSeries.slice(third, third * 2));
   const lateFloor = Math.min(...leakSeries.slice(-third));
   const floorRise = lateFloor - midFloor;
-  const verdict = floorRise >= 8 ? 'LEAK SUSPECT' : 'FLAT';
+  // A short probe cannot use the instrument's own sustained-growth rule
+  // (that needs ~140s of scanner history), and pooled free-lists warm up
+  // in exactly the first minute. Convict early only on the real drip
+  // signature - strict increase at every sample - and call a floor step
+  // inconclusive instead of crying leak on pool warm-up/combat churn.
+  const strictRise = leakSeries.every((v, i) => i === 0 || v > leakSeries[i - 1]!);
+  const verdict = strictRise && growth >= 40 ? 'LEAK SUSPECT' : floorRise >= 8 ? 'WARMUP/INCONCLUSIVE' : 'FLAT';
   console.log(`leakWatch orphans: ${leakSeries.join(',')} -> growth ${growth}, floorRise ${floorRise} (${verdict})`);
 }
 const lastLeaks = samples[samples.length - 1]?.leaks ?? null;
