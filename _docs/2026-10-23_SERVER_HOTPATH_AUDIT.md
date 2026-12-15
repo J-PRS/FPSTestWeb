@@ -8,6 +8,19 @@ run. Ordering is by expected payoff per unit of risk, not by severity.
 
 **Status legend:** `[ ]` todo · `[~]` started, unlanded · `[x]` done
 
+> **Measurement correction (2026-12-15):** `_tools/cpuprof_sum.ts` used to
+> weight V8 `hitCount` samples by `timeDeltas`. Those deltas are wall time
+> since the previous sample and include idle event-loop gaps, so the old
+> "ms" columns were not absolute CPU cost and cross-profile millisecond
+> comparisons were invalid. Within one profile the ordering was still
+> sample-proportional, row disappearance remains meaningful, and the
+> profload cpuPct/CCU numbers were measured independently. The summarizer
+> now reports raw sample counts and sample percentages instead. It also
+> accepts an optional startup-trim seconds argument because whole-process
+> profiles otherwise mix one-time boot work (log rotation, certificate
+> reads, room minting) into steady-state hot-path attribution. `profload`
+> prints the trim hint measured from server spawn to measurement start.
+
 ---
 
 ## 1. `projStep` allocates a `Vec3` per projectile per tick  `[x]`
@@ -226,3 +239,97 @@ record the phase deltas here (append a "Measured" subsection per item).
   `RoomFlags.snapshot()` is edge-triggered - cold paths, left as-is.
 - **#6** - deferred: AOE-clone rate is ~blast-rate (~50/s), below the
   run noise floor.
+- **ServerBots wall/row batching (2026-12-15)** - bot heartbeat, rewind,
+  and lastValid upkeep now share one wall stamp per room tick and refresh
+  lastValid Vec3 rows in place. Command: `FPS_NO_STANDING=1 bun
+  _tools/profload.ts --bots 64 --roomspec duel=32 --mode duel --secs 30
+  --settle 8 --cpuprof`. Before `CPU.20261215.110045.52140.0.001`:
+  wallNow self 13/504 samples (2.6%), 0.379%/client, 264 CCU/core. After
+  `CPU.20261215.111051.63404.0.001`: wallNow self 8/497 samples (1.6%),
+  0.354%/client, 282 CCU/core. Treat both capacity and sample movement as
+  directional noise; the hard claims are removal of repeated wall reads
+  plus two Vec3 allocations per bot per tick by construction.
+- **TickLoop upkeep cleanup (2026-12-15)** - tick duration/phase
+  instrumentation now uses monotonic `performance.now()` instead of
+  wall-clock reads (the values are only ever deltas), authority position
+  writes mutate the player's rows in place, ping roster scans reuse a
+  non-retaining scratch array, and bot-only rooms skip human sheep
+  metering before scanning the roster. Command: `FPS_NO_STANDING=1 bun
+  _tools/profload.ts --bots 64 --roomspec duel=32 --mode duel --secs 30
+  --settle 8 --cpuprof`. Before `CPU.20261215.111051.63404.0.001`:
+  wallNow self 8/497 samples (1.6%) with a direct tickRoom parent. After
+  `CPU.20261215.112406.23800.0.001`: wallNow self 5/526 samples (1.0%)
+  and the remaining parents are dispatch/update/buffered/transit/judge
+  paths - no tickRoom parent. Capacity moved the wrong way in the noisy pair (0.354 -> 0.449
+  per client, 264 -> 223 CCU/core), so no CPU/capacity win is claimed;
+  the hard claims are removal of instrumentation wall reads plus exact
+  allocation removal by construction.
+- **Sheep-meter hot-path cleanup (2026-12-15)** - shared sheep distance
+  checks now use deterministic fixed-arity `dhypot2`/`dhypot3`, energy
+  diagnostics refresh one stable row per body instead of allocating a
+  fresh `{ke,pe,mech}` object every tick, and both server/client adapters
+  reuse one synchronous sample row instead of allocating an object per
+  body check. Microbenchmark producer: `_tools/devin_scratch/benchSheep.ts`
+  generated the before implementation from `git show HEAD:shared/botSheep.ts`
+  and the after implementation from the working copy, then ran best-of-4
+  batches of 200k ticks; 14.209ms -> 11.441ms (-19.5%). Production-load
+  command: `FPS_NO_STANDING=1 bun _tools/profload.ts --bots 64 --roomspec
+  duel=32 --mode duel --secs 30 --settle 8 --cpuprof`; after profile
+  `CPU.20261215.113615.24152.0.001` measured 0.347%/client and 288
+  CCU/core, but sheep rows remain below combat-mix noise, so no
+  production CPU claim is made. The hard claims are exact allocation
+  removal by construction plus deterministic shared-math usage.
+- **Message/outbox wall-clock batching (2026-12-15)** - valid message
+  handling now uses one handling stamp for liveness plus the arrivedAt
+  fallback, position ingest no longer re-reads wall time after the
+  message/move-claim boundary already stamped liveness, and outbound
+  buffered sampling uses the tick collection stamp instead of reading
+  wall time per send. Command: `FPS_NO_STANDING=1 bun _tools/profload.ts
+  --bots 64 --roomspec duel=32 --mode duel --secs 30 --settle 8 --cpuprof`.
+  Before `CPU.20261215.113615.24152.0.001`: wallNow self 9/380 samples
+  (2.4%) with updatePosition and per-send bufferedOf parents. After
+  `CPU.20261215.115210.59672.0.001`: wallNow self 8/491 samples (1.6%)
+  and both the updatePosition/bufferedOf parent rows were absent; remaining parents
+  were dispatch/reconcile/tick/pong lanes. Total wallNow and capacity
+  remain combat-mix noisy (0.347 -> 0.385 per client, 288 -> 260
+  CCU/core), so no CPU/capacity claim is made. The hard claims are exact
+  wall-read removal by construction plus disappearance of the convicted
+  hot parent rows.
+- **Startup-trimmed steady-state profile (2026-12-15)** - command:
+  `FPS_NO_STANDING=1 bun _tools/profload.ts --bots 64 --roomspec duel=32
+  --mode duel --secs 30 --settle 8 --cpuprof`, profile
+  `_scratch/profiles/CPU.20261215.124904.60156.0.001.cpuprofile`, trim
+  8.5s reported by profload. Steady-state evidence: 413 samples over
+  30.7s; socket `send` 158/413 samples (38.3%), `encodeTickPlayerV4`
+  7/413 (1.7%), `stringify` 6/413 (1.5%), hitreg-sensitive `bodySweep`
+  5/413 (1.2%); boot-only log-rotation/cert rows disappear. Interpretation:
+  the next real server lever remains transport/frame cadence or multi-process
+  placement, not RateLimiter, roster scans, or startup file IO.
+- **Bot/human sheep input rows (2026-12-15)** - server sheep checks now
+  reuse one synchronous input row for bot drive, bot mpc mirror, and human
+  metering instead of allocating outer/nested objects per check; humans
+  use a dedicated intent-less BrainOut row so they cannot mutate a bot
+  brain output through the shared scratch. The same lane removes the
+  mobility watchdog's per-tick sample object, drops the unused sheep
+  simNow stamp, and uses deterministic `dhypot2` for mobility distance.
+  Command: `FPS_NO_STANDING=1 bun _tools/profload.ts --bots 64 --roomspec
+  duel=32 --mode duel --secs 30 --settle 8 --cpuprof`. Before
+  `CPU.20261215.115210.59672.0.001` simNow self was 4/491 samples (0.8%)
+  across two sampled call rows; after `CPU.20261215.120544.46776.0.001`
+  simNow self was 1/475 samples (0.2%) on the remaining single call row. Capacity stayed inside the
+  noisy band (260 -> 265 CCU/core) and combat-mix noise still dominates
+  meterHumans, so no production CPU claim is made. The hard claims are
+  exact allocation removal by construction plus disappearance of the
+  extra sheep-meter simNow read.
+- **V4 tick encode quant rows (2026-12-15)** - `encodeTickPlayerV4` now
+  fills the quantization row inside each pooled `TickEncodeScratch` instead
+  of allocating a fresh object per record encode. Command: `FPS_NO_STANDING=1
+  bun _tools/profload.ts --bots 64 --roomspec duel=32 --mode duel --secs 30
+  --settle 8 --cpuprof`. Startup-trimmed before profile
+  `CPU.20261215.124904.60156.0.001.cpuprofile` (trim 8.5s): encodeTickPlayerV4
+  self 7/413 samples (1.7%). After `CPU.20261215.125835.4944.0.001.cpuprofile`
+  (trim 8.6s): encodeTickPlayerV4 self 4/406 samples (1.0%). Capacity moved
+  the wrong way in the noisy pair (263 -> 235 CCU/core) and socket `send`
+  still dominates both profiles, so no CPU/capacity claim is made; the hard
+  claim is exact allocation removal by construction, with the sample share
+  movement directional only.

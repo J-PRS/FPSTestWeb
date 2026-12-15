@@ -149,7 +149,7 @@ export function updateSwings(dt: number, camera?: THREE.Camera): void {
  *  variants compile behind the veil instead of on the first shots of a
  *  fight. Caller renders the frame right after, then disposes the beam. */
 export function spawnWarmTransients(scene: THREE.Scene, camera: THREE.Camera, pos: THREE.Vector3): LightningBeam | null {
-  let beam: LightningBeam | null = null;
+  let beam: LightningBeam | null;
   try {
     beam = new LightningBeam(scene);
     beam.group.position.copy(pos);

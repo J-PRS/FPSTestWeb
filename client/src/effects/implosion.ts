@@ -5,6 +5,7 @@ import type { Terrain } from '../world/terrain.js';
 import { TerrainRing } from './TerrainRing.js';
 import { implodeBurst, blastBurst } from './vfx.js';
 import { markProbe } from '../core/fxDiag.js';
+import { markLeakPooled, markLeakRetained } from '../core/leakWatch.js';
 
 // ---- Shared GPU resources (never disposed) ----
 const GEO_SHOCK  = new THREE.SphereGeometry(0.3, 16, 16);
@@ -13,6 +14,7 @@ const GEO_HOLE   = new THREE.SphereGeometry(1, 16, 16);
 // Accretion swirl: a tilted luminous ring spinning fast at the point -
 // the "gravity well" read from every stylized void-collapse breakdown.
 const GEO_SWIRL  = new THREE.RingGeometry(0.55, 1, 32);
+for (const g of [GEO_SHOCK, GEO_CORE, GEO_HOLE, GEO_SWIRL]) {markLeakRetained(g, true);} // bounded module-static pool geometry
 const ARC_SEGS   = 8;
 const ARC_POINTS = ARC_SEGS + 1;
 const _snapPos = new THREE.Vector3();
@@ -48,25 +50,25 @@ const HOLE_POOL_KEEP = 4;
 const SNAP_T = 0.3;
 function releaseShock(sw: Shock): void {
   if (shockPool.length >= SHOCK_POOL_KEEP) {sw.mat.dispose();}
-  else {shockPool.push(sw);}
+  else {markLeakPooled(sw.mesh, true); shockPool.push(sw);}
 }
 function releaseCore(c: Core): void {
   if (corePool.length >= CORE_POOL_KEEP) {c.mat.dispose();}
-  else {corePool.push(c);}
+  else {markLeakPooled(c.mesh, true); corePool.push(c);}
 }
 function releaseArc(a: Arc): void {
   if (arcPool.length >= ARC_POOL_KEEP) { a.mat.dispose(); a.line.geometry.dispose(); }
-  else {arcPool.push(a);}
+  else {markLeakPooled(a.line, true); arcPool.push(a);}
 }
 const holePool: Hole[] = [];
 function releaseHole(h: Hole): void {
   if (holePool.length >= HOLE_POOL_KEEP) {h.mat.dispose();}
-  else {holePool.push(h);}
+  else {markLeakPooled(h.mesh, true); holePool.push(h);}
 }
 const swirlPool: Swirl[] = [];
 function releaseSwirl(s: Swirl): void {
   if (swirlPool.length >= HOLE_POOL_KEEP) {s.mat.dispose();}
-  else {swirlPool.push(s);}
+  else {markLeakPooled(s.mesh, true); swirlPool.push(s);}
 }
 
 /** Layers 1-3 + debris + streaks: glow rings converging inward - one
@@ -131,6 +133,7 @@ export class Implosion {
     // SNAP_T into the collapse flash.
     let hole = holePool.pop();
     if (hole) {
+      markLeakPooled(hole.mesh, false);
       this.scene.add(hole.mesh);
     } else {
       const mat = new THREE.MeshBasicMaterial({ color: 0x00_00_08 });
@@ -150,6 +153,7 @@ export class Implosion {
     for (const tilt of [0.5, -0.35]) {
       let sw2 = swirlPool.pop();
       if (sw2) {
+        markLeakPooled(sw2.mesh, false);
         this.scene.add(sw2.mesh);
       } else {
         const mat = new THREE.MeshBasicMaterial({
@@ -174,6 +178,7 @@ export class Implosion {
     // Layer 5: Shockwave - expanding cyan sphere
     let sw = shockPool.pop();
     if (sw) {
+      markLeakPooled(sw.mesh, false);
       this.scene.add(sw.mesh);
     } else {
       const mat = new THREE.MeshBasicMaterial({
@@ -198,6 +203,7 @@ export class Implosion {
     // Layer 6: Collapsing core - bright white sphere that shrinks
     let core = corePool.pop();
     if (core) {
+      markLeakPooled(core.mesh, false);
       this.scene.add(core.mesh);
     } else {
       const mat = new THREE.MeshBasicMaterial({
@@ -217,12 +223,16 @@ export class Implosion {
     this.core = core;
 
     // Layer 7: Electric arcs - lightning lines spiraling inward
-    const arcCount = Math.floor(8 * timeScale);
+    this.spawnArcs(Math.floor(8 * timeScale));
+  }
+
+  private spawnArcs(arcCount: number): void {
     for (let i = 0; i < arcCount; i += 1) {
       const startRadius = 3 + Math.random() * 2;
 
       let arc = arcPool.pop();
       if (arc) {
+        markLeakPooled(arc.line, false);
         this.scene.add(arc.line);
       } else {
         const geo = new THREE.BufferGeometry();
@@ -382,10 +392,10 @@ alive += 1;
 
       // Shrink arc points toward center - rewrite the preallocated attribute
       const arr = arc.posAttr.array as Float32Array;
-      for (let i = 0; i < ARC_POINTS; i += 1) {
-        arr[i * 3]     = this.ox + arc.basePts[i * 3] * ft;
-        arr[i * 3 + 1] = this.oy + arc.basePts[i * 3 + 1] * ft;
-        arr[i * 3 + 2] = this.oz + arc.basePts[i * 3 + 2] * ft;
+      for (let j = 0; j < ARC_POINTS; j += 1) {
+        arr[j * 3]     = this.ox + arc.basePts[j * 3] * ft;
+        arr[j * 3 + 1] = this.oy + arc.basePts[j * 3 + 1] * ft;
+        arr[j * 3 + 2] = this.oz + arc.basePts[j * 3 + 2] * ft;
       }
       arc.posAttr.needsUpdate = true;
       arc.mat.opacity = ft * 0.8;

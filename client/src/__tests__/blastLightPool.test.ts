@@ -13,17 +13,17 @@ describe('blast light pool', (): void => {
     const mk = (): InstanceType<typeof ExplosionLayers> =>
       new ExplosionLayers(scene, null as never, new THREE.Color(), false);
     const a = mk();
-    a.spawnLight(new THREE.Vector3(), 0xff0000, 50, 10);
+    a.spawnLight(new THREE.Vector3(), 0xFF_00_00, 50, 10);
     const afterFirst = countLights();
     const b = mk();
-    b.spawnLight(new THREE.Vector3(), 0xff0000, 50, 10);
+    b.spawnLight(new THREE.Vector3(), 0xFF_00_00, 50, 10);
     expect(countLights()).toBe(afterFirst); // second blast adds NO new light
     // expire both - count must not drop either
     for (let i = 0; i < 40; i += 1) {a.update(0.016); b.update(0.016);}
     expect(countLights()).toBe(afterFirst);
     // pool slots recycle: a third spawn reuses, count still constant
     const c = mk();
-    c.spawnLight(new THREE.Vector3(), 0xff0000, 50, 10);
+    c.spawnLight(new THREE.Vector3(), 0xFF_00_00, 50, 10);
     expect(countLights()).toBe(afterFirst);
   });
 });

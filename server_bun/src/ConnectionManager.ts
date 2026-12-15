@@ -143,7 +143,10 @@ export class ConnectionManager {
     if (!a) {a = tickFrameScratch(); this.frameArenas.set(pid, a);}
     return a;
   }
-  beginCollect(): void { this.collecting = true; this.ticksRunning = true; }
+  /** Wall stamp captured once per collection window; buffered-sample caching
+   *  only needs tick-window precision, not a native clock read per send. */
+  private collectStamp = 0;
+  beginCollect(at: number = wallNow()): void { this.collectStamp = at; this.collecting = true; this.ticksRunning = true; }
   private push(pid: string, frame: Uint8Array): void {
     // evScratch views are only valid until the ring wraps (128 encodes)
     // -- a queued frame would otherwise flush as a DIFFERENT event
@@ -530,7 +533,7 @@ export class ConnectionManager {
     if (!this.collecting) {
       return (ws as unknown as { getBufferedAmount?(): number }).getBufferedAmount?.() ?? 0;
     }
-    const now = wallNow();
+    const now = this.collectStamp;
     if (now - (this.bufSampleAt.get(pid) ?? -1e12) < 50) {return this.bufSampleVal.get(pid) ?? 0;}
     const v = (ws as unknown as { getBufferedAmount?(): number }).getBufferedAmount?.() ?? 0;
     this.bufSampleAt.set(pid, now);

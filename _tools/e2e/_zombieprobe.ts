@@ -48,11 +48,11 @@ try {
         try {
           const lk = window.__leaks ? window.__leaks() : null;
           if (lk && typeof lk.orphansNow === 'number') { out.leaks = {
-            orphans: lk.orphansNow, scanned: lk.tracked, total: lk.convicted, truth: String(lk.disposeTruth ?? ''), hist: (lk.history || []).map((h) => ({ t: Math.round(h.t), orphans: h.orphans })),
+            orphans: lk.orphansNow, scanned: lk.tracked, total: lk.convicted, truth: String(lk.disposeTruth ?? ''), hist: (lk.history || []).map((h) => ({ t: Math.round(h.t), orphans: h.orphans, convicted: h.convicted ?? h.orphans })),
             // primitives only - raw entries can carry Error objects whose
             // serialization rejects the whole evaluate (probe13: 0 samples).
             exemplars: lk.exemplars || [],
-            examples: (lk.orphanExamples || []).slice(0, 6).map((x) => ({ kind: String(x.kind), print: String(x.print).slice(0, 120), site: String(x.site).slice(0, 300), carriers: x.carriers, carrier: String(x.carrier).slice(0, 180), resourceRetained: x.resourceRetained === true })),
+            examples: (lk.orphanExamples || []).slice(0, 6).map((x) => ({ kind: String(x.kind), print: String(x.print).slice(0, 120), site: String(x.site).slice(0, 300), carriers: x.carriers, carrier: String(x.carrier).slice(0, 180), birthCarrier: String(x.birthCarrier).slice(0, 180), resourceRetained: x.resourceRetained === true })),
             top: (lk.topSites || []).slice(0, 6).map((t) => ({ site: String(t.site).slice(0, 300), orphans: t.orphans, kind: String(t.kind) })),
           }; }
         } catch { /* leak census best-effort */ }
@@ -118,7 +118,7 @@ verdicts.sort((a, b) => (a.verdict === b.verdict ? b.peak - a.peak : a.verdict <
 const exemplars = (samples[samples.length - 1]?.mem as { exemplars?: unknown } | undefined)?.exemplars ?? null;
 const originSeries = samples.map((s2) => s2.origin?.n ?? -1);
 const lastOrigin = samples[samples.length - 1]?.origin ?? null;
-type LeakScan = { t: number; orphans: number };
+type LeakScan = { t: number; orphans: number; convicted?: number };
 const lastLeakSample = [...samples].reverse().find((sm) => sm.leaks);
 const rawHist = (lastLeakSample?.leaks as { hist?: (LeakScan | number)[] } | undefined)?.hist ?? [];
 // leakWatch production scans on a 20s cadence; this probe opts into
@@ -129,7 +129,10 @@ const leakScans: LeakScan[] = rawHist.map((h) => typeof h === 'number' ? { t: 0,
   .filter((h, i, arr) => h.t !== 0 && arr.findIndex((x) => x.t === h.t) === i);
 let leakVerdict = 'NO-SCANS';
 if (leakScans.length > 0) {
-  const leakSeries = leakScans.map((h) => h.orphans);
+  // Raw orphans count carrier-live load/frustum transients; convicted
+  // rows require persistence across three scanner passes. A real leak
+  // cannot resolve itself, so convicted is the proof series.
+  const leakSeries = leakScans.map((h) => h.convicted ?? h.orphans);
   const growth = leakSeries[leakSeries.length - 1]! - leakSeries[0]!;
   const strictRise = leakSeries.every((v, i) => i === 0 || v > leakSeries[i - 1]!);
   let floorRise = 0;
@@ -144,10 +147,14 @@ if (leakScans.length > 0) {
   // 5s; pooled retention is explicitly owned now, so strict growth across
   // accelerated scans is meaningful probe evidence rather than repeated
   // reads of one scanner step.
+  const finalConvicted = leakSeries[leakSeries.length - 1]!;
+  const finalRaw = leakScans[leakScans.length - 1]!.orphans;
   leakVerdict = leakScans.length < 5 ? 'INSUFFICIENT-SCANS'
-    : strictRise && growth >= 40 ? 'LEAK SUSPECT'
-      : floorRise >= 8 ? 'WARMUP/INCONCLUSIVE' : 'FLAT';
-  console.log(`leakWatch scans: ${leakScans.map((h) => `${h.orphans}@${Math.round(h.t / 1000)}s`).join(',')} -> growth ${growth}, floorRise ${floorRise} (${leakVerdict})`);
+    : strictRise && growth >= 20 ? 'LEAK SUSPECT'
+      : finalConvicted > 0 ? 'CONVICTED-RESIDUE'
+        : finalRaw > 0 ? 'TRANSIENT-OPEN'
+          : floorRise >= 8 ? 'WARMUP/INCONCLUSIVE' : 'FLAT';
+  console.log(`leakWatch scans: raw ${leakScans.map((h) => `${h.orphans}@${Math.round(h.t / 1000)}s`).join(',')} | convicted ${leakScans.map((h) => `${h.convicted ?? h.orphans}@${Math.round(h.t / 1000)}s`).join(',')} -> growth ${growth}, floorRise ${floorRise} (${leakVerdict})`);
 }
 const lastLeaks = samples[samples.length - 1]?.leaks ?? null;
 const firstLeaks = samples.find((sm) => sm.leaks)?.leaks ?? null;

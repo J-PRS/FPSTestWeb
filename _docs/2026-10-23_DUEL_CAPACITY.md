@@ -30,6 +30,10 @@ Rules learned the hard way (two earlier runs were thrown away):
   the profiled duel run read 0.759 %/client (132 CCU/core) against
   0.572 %/client (175 CCU/core) unprofiled. Profiles are for *attribution*,
   not for the number.
+- **Profile ms before 2026-12-15 are not CPU time.** `_cpuprof_sum.ts` used
+  wall-clock `timeDeltas` that include idle event-loop gaps; old ms values
+  are directional sample ordering only. Current summaries use sample
+  counts/shares, and absolute CPU claims belong to this cpuPct method.
 - **Wait for the port.** `profload` kills its children but the listener can
   linger a second on Windows; the next run then dies with
   `Only one usage of each socket address` because two servers fight over the
@@ -202,6 +206,14 @@ is a stateless matchmaker handing out room placement (Colyseus-style seat
 reservation) so duel rooms are created where there is headroom rather than
 where a name hash lands.
 
+2026-12-15 status: this placement plane now exists in `server_bun/src/fleet.ts`
+and `fleetDir.ts` - workers heartbeat CCU/rooms, first joins pin placement
+with short-lived claims, tied mints spread by counting pending claims like
+seats, draining workers are skipped, and dead-worker rooms re-open for
+placement. `tests/fleetDir.test.ts` plus `tests/scenarios/fleetFuzz.test.ts`
+are green (12/12 targeted). What remains unmeasured is production multi-core
+capacity under deployment, not the placement state machine itself.
+
 ## 6. Projection
 
 Arithmetic from §4, with per-client shrinking because L1/L3 remove records
@@ -281,7 +293,7 @@ gap between 175 and ~570 is the price of that world, not of the players.
   `cd server_bun && bun test tests/moveBodyRows.test.ts` 2/2 and full server
   suite 1889 passed/12 skipped/0 failed. Profile evidence from
   `bun _tools/profload.ts --bots 64 --roomspec duel=32 --mode duel --secs 30
-  --settle 8 --cpuprof`, summarized by `_tools/_cpuprof_sum.ts`: `RoomMoveSim.tick`
+  --settle 8 --cpuprof`, summarized by `_tools/cpuprof_sum.ts`: `RoomMoveSim.tick`
   self 1912 ms -> 64 ms and total 5525 ms -> 2049 ms, `bodiesNear` 637 ms ->
   no sampled row, while `tickShadow` total 3241 ms -> 1473 ms. Total cpuPct
   moved 37.4 -> 40.1 in the same noisy pair, so no whole-server CPU win is

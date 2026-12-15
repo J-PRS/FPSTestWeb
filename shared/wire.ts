@@ -448,12 +448,13 @@ export function encodeTickPlayer(p: WireTickPlayer): Uint8Array {
 export const TICK_PLAYER_V3_BYTES = 2 + 12 + 6 + 2 + 2 + 2 + 1 + 1 + 1;
 /** Reusable encode target for hot paths (one per pooled record slot):
  *  the returned Uint8Array aliases `into.buf` until the next encode. */
-export interface TickEncodeScratch { buf: ArrayBuffer; u8: Uint8Array; d: DataView }
+interface V4Quant { velX: number; velY: number; velZ: number; yaw: number; pitch: number; hp: number; pingB: number; flags: number; sheepJet: number }
+export interface TickEncodeScratch { buf: ArrayBuffer; u8: Uint8Array; d: DataView; q: V4Quant }
 export function tickEncodeScratch(): TickEncodeScratch {
   // Sized for the largest record any encoder writes - v4's mask byte
   // pushes a full record to 30B (one over v3's fixed 29).
   const buf = new ArrayBuffer(TICK_PLAYER_V3_BYTES + 1);
-  return { buf, u8: new Uint8Array(buf), d: new DataView(buf) };
+  return { buf, u8: new Uint8Array(buf), d: new DataView(buf), q: { velX: 0, velY: 0, velZ: 0, yaw: 0, pitch: 0, hp: 0, pingB: 0, flags: 0, sheepJet: 0 } };
 }
 
 /** v3 record: u16 wireId replaces the idLen+string prefix (29B total). */
@@ -839,7 +840,7 @@ export function encodeTickPlayerV4(wireId: number, p: WireTickPlayer, into: Tick
   const { buf, u8, d } = into;
   // Quantize first - the mask compares wire values, so sub-LSB wiggle
   // doesn't churn bytes for nothing.
-  const q = quantV4(p);
+  const q = quantV4(p, into.q);
   const { velX, velY, velZ, yaw, pitch, hp, pingB, flags, sheepJet } = q;
   const basis = last.slots[last.ringPos]!;
   const fresh = forceFull || basis.wireId !== wireId || basis.hp < 0;
@@ -859,7 +860,7 @@ export function encodeTickPlayerV4(wireId: number, p: WireTickPlayer, into: Tick
 
 /** flags and sheepJet share the group: one byte each, splitting buys
  *  1B at the cost of another mask bit. */
-function v4Mask(fresh: boolean, basis: V4Last['slots'][number], q: ReturnType<typeof quantV4>): number {
+function v4Mask(fresh: boolean, basis: V4Last['slots'][number], q: V4Quant): number {
   let mask = 0;
   if (fresh || basis.velX !== q.velX || basis.velY !== q.velY || basis.velZ !== q.velZ) {mask |= V4_MASK_VEL;}
   if (fresh || basis.yaw !== q.yaw || basis.pitch !== q.pitch) {mask |= V4_MASK_ROT;}
@@ -870,21 +871,21 @@ function v4Mask(fresh: boolean, basis: V4Last['slots'][number], q: ReturnType<ty
 
 /** Quantize to wire resolution first - the mask compares wire values,
  *  so sub-LSB wiggle doesn't churn bytes for nothing. */
-function quantV4(p: WireTickPlayer): { velX: number; velY: number; velZ: number; yaw: number; pitch: number; hp: number; pingB: number; flags: number; sheepJet: number } {
-  const velX = Math.round(p.velocity.x * 10), velY = Math.round(p.velocity.y * 10), velZ = Math.round(p.velocity.z * 10);
-  const yaw = Math.round(((p.rotation.yaw % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2) * (65_535 / (Math.PI * 2)));
-  const pitch = Math.round(Math.max(-Math.PI, Math.min(Math.PI, p.rotation.pitch)) * (32_767 / Math.PI));
-  const hp = Math.max(0, Math.min(65_535, Math.round(p.health)));
-  const pingB = p.ping === undefined ? 0 : Math.max(0, Math.min(255, Math.round(p.ping)));
-  const flags = (p.isDead ? 1 : 0) | (p.ski ? 2 : 0) | ((p.status ?? 0) & STATUS_MASK);
-  const sheepJet = Math.max(0, Math.min(100, Math.round(p.sheep ?? 0))) | (p.jet ? 0x80 : 0);
-  return { velX, velY, velZ, yaw, pitch, hp, pingB, flags, sheepJet };
+function quantV4(p: WireTickPlayer, out: V4Quant): V4Quant {
+  out.velX = Math.round(p.velocity.x * 10); out.velY = Math.round(p.velocity.y * 10); out.velZ = Math.round(p.velocity.z * 10);
+  out.yaw = Math.round(((p.rotation.yaw % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2) * (65_535 / (Math.PI * 2)));
+  out.pitch = Math.round(Math.max(-Math.PI, Math.min(Math.PI, p.rotation.pitch)) * (32_767 / Math.PI));
+  out.hp = Math.max(0, Math.min(65_535, Math.round(p.health)));
+  out.pingB = p.ping === undefined ? 0 : Math.max(0, Math.min(255, Math.round(p.ping)));
+  out.flags = (p.isDead ? 1 : 0) | (p.ski ? 2 : 0) | ((p.status ?? 0) & STATUS_MASK);
+  out.sheepJet = Math.max(0, Math.min(100, Math.round(p.sheep ?? 0))) | (p.jet ? 0x80 : 0);
+  return out;
 }
 
 /** A fresh basis reseeds every slot so subsequent deltas mask against
  *  THIS state - the K-send redundancy window starts clean, not against
  *  whatever the retired owner's history still held. */
-function seedV4Basis(last: V4Last, basis: V4Last['slots'][number], wireId: number, q: ReturnType<typeof quantV4>, fresh: boolean): void {
+function seedV4Basis(last: V4Last, basis: V4Last['slots'][number], wireId: number, q: V4Quant, fresh: boolean): void {
   if (fresh) {
     for (const s of last.slots) {
       s.wireId = wireId; s.velX = q.velX; s.velY = q.velY; s.velZ = q.velZ;

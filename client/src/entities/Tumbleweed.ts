@@ -12,6 +12,7 @@ import type { Terrain } from '../world/terrain.js';
 import type { Targetable } from './balls.js';
 import { allocSlots, freeSlots, getSwarm, getShadows } from './swarms.js';
 import type { SwarmPart, SwarmSlotOwner } from './swarm.js';
+import { markLeakMaterialRetained, markLeakRetained } from '../core/leakWatch.js';
 
 const _dir = new THREE.Vector3();
 const _axis = new THREE.Vector3();
@@ -108,12 +109,16 @@ function buildTumbleweedGeometry(): THREE.BufferGeometry {
   // Keep ~20 evenly-spread twigs as the debris pool (same squash so shard
   // silhouettes match the live weed - merge copies data, so scale separately)
   _twigPool = twigs.filter((_, i): boolean => i % 4 === 0);
-  for (const t of _twigPool) {t.scale(1, 0.88, 1);}
+  for (const t of _twigPool) {
+    t.scale(1, 0.88, 1);
+    markLeakRetained(t, true); // bounded module-static debris template shared by every weed burst
+  }
   geo.computeBoundingSphere();
   return geo;
 }
 
 const _geo = buildTumbleweedGeometry();
+markLeakRetained(_geo, true); // bounded module-static swarm geometry
 
 let _mat: THREE.MeshLambertMaterial | null = null;
 
@@ -121,6 +126,7 @@ let _mat: THREE.MeshLambertMaterial | null = null;
 export function weedParts(): SwarmPart[] {
   if (!_mat) {
     _mat = new THREE.MeshLambertMaterial({ color: 0xFF_FF_FF });
+    markLeakMaterialRetained(_mat, true);
   }
   return [{ geometry: _geo, material: _mat, castShadow: false }];
 }

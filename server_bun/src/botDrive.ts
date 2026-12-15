@@ -12,7 +12,7 @@ import { hmHeight, hmChord, type Heightfield } from '../../shared/heightfield.ts
 import { classCapsule } from '../../shared/botClasses.ts';
 import type { BrainOut } from '../../shared/botBrain.ts';
 import { MOVEMENT_CONFIG, type MoveState } from '../../shared/movement.ts';
-import type { BotSheepMeter } from './botSheep.ts';
+import type { BotSheepMeter, BotSheepCheckInput } from './botSheep.ts';
 import type { BotArsenal } from './botArsenal.ts';
 import { isSuper } from './superBot.ts';
 import { inv } from '../../shared/invariants.ts';
@@ -28,6 +28,10 @@ const SPEED = 14;          // m/s ground move (legacy path)
 export interface DriveHost {
   room: Room;
   sheep: BotSheepMeter;
+  /** ServerBots-owned synchronous scratch - overwritten before every check. */
+  readonly sheepMeterIn: BotSheepCheckInput;
+  /** Same synchronous-scratch contract for the mobility watchdog sample. */
+  readonly mobilityIn: MobilitySample;
   arsenal: BotArsenal;
   watchdog: MobilityWatchdog;
   readonly foeNear: Map<string, number>;
@@ -133,7 +137,14 @@ export function driveMove(h: DriveHost, id: string, p: { position: Vec3; velocit
     h.room.moveSim.structureTop(p.position.x, p.position.z),
   );
   const sheepHeight = Number.isFinite(sheepGround) ? Math.max(0, p.position.y - classCapsule(p.armorClass).eye - sheepGround) : 0;
-  h.sheep.check(id, p, { out, airborne: !sh.onGround, hasDest: dist >= 0.5, foe: (h.foeNear.get(id) ?? 0) > now, dt, height: sheepHeight }, now);
+  const input = h.sheepMeterIn;
+  input.out = out;
+  input.airborne = !sh.onGround;
+  input.hasDest = dist >= 0.5;
+  input.foe = (h.foeNear.get(id) ?? 0) > now;
+  input.dt = dt;
+  input.height = sheepHeight;
+  h.sheep.check(id, p, input);
   faceAim(h, id, p, out, dt);
   if (needsLandingFlare(out, sh, sheepHeight)) { out.move!.jet = true; }
   // Travel intent in world space → yaw-relative keys, so aiming and
@@ -147,7 +158,13 @@ export function driveMove(h: DriveHost, id: string, p: { position: Vec3; velocit
   // 'trying' needs reach, not intent: out.dest re-rolls each think and
   // can hover a meter off the position (steerer micro-orbit), which
   // would count a bot that has effectively arrived as grinding forever.
-  h.checkSheep(id, p, { trying: dist >= 2 && !out.move?.park, ski: Boolean(out.move?.ski), airborne: !sh.onGround, jetting: Boolean(out.move?.jet), dt }, now);
+  const mobility = h.mobilityIn;
+  mobility.trying = dist >= 2 && !out.move?.park;
+  mobility.ski = Boolean(out.move?.ski);
+  mobility.airborne = !sh.onGround;
+  mobility.jetting = Boolean(out.move?.jet);
+  mobility.dt = dt;
+  h.checkSheep(id, p, mobility, now);
   // The shadow's write is the bot's whole wire truth  -  a NaN/Infinity
   // here broadcasts poison to every observer with no warn. Named once.
   inv('bot-pos-finite',

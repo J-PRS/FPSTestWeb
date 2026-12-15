@@ -248,6 +248,7 @@ export class PlayerModel {
     // The gun controller owns the mesh; a baked-geo swap invalidates the
     // wireframe capture, so it reaches back through this hook.
     this.gunCtl.onGeoSwap = (): void => {
+      if (this.model) {this.mats.disposeUnused(this.model);} // a weapon swap can orphan the rimmed generic-prop clone
       if (this.mats.wireframeOn) {this.mats.captureWireframe(this.model);}
       this.outline.rebuildGunHulls(this.gunCtl.group); // swapped prop geo invalidates its outline clones
     };
@@ -599,6 +600,7 @@ export class PlayerModel {
     const tAtlas = performance.now();
     await yieldFrame();
     if (ATLAS_BLACK) {this.blackenAtlas();}
+    this.mats.disposeUnused(this.model!);
     this.computeDistalBones();
     const tEnd = performance.now();
     pipeCpu.skeleton += tSkel - t0; pipeCpu.vertexize += tVert - tSkel;
@@ -1079,15 +1081,19 @@ export class PlayerModel {
    *  textures post-merge - blacken every skinned mesh so the silhouette
    *  rule holds on ALL bodies, merged or not. */
   private blackenAtlas(): void {
-    const black = ATLAS_BLACK_LIT
-      ? new THREE.MeshStandardMaterial({ color: 0x33_33_33, roughness: 1, metalness: 0, name: 'atlas-black' })
-      : new THREE.MeshBasicMaterial({ color: 0x00_00_00, name: 'atlas-black' });
-    this.mats.extraRim.push(black); // rim patch skips non-Standard mats - lit black rides extraRim
-    if (black instanceof THREE.MeshStandardMaterial) {this.mats.adopt(black);} // damageFlash reach
+    let black: THREE.Material | null = null;
     for (const sm of this.skinnedMeshes) {
-      if ((sm.material as THREE.Material).userData.atlasMat !== true && sm.name !== 'atlas-body') {sm.material = black;}
+      if ((sm.material as THREE.Material).userData.atlasMat === true || sm.name === 'atlas-body') {continue;}
+      if (!black) {
+        black = ATLAS_BLACK_LIT
+          ? new THREE.MeshStandardMaterial({ color: 0x33_33_33, roughness: 1, metalness: 0, name: 'atlas-black' })
+          : new THREE.MeshBasicMaterial({ color: 0x00_00_00, name: 'atlas-black' });
+        black.userData.atlasMat = true;
+        this.mats.extraRim.push(black); // rim patch skips non-Standard mats - lit black rides extraRim
+        if (black instanceof THREE.MeshStandardMaterial) {this.mats.adopt(black);} // damageFlash reach
+      }
+      sm.material = black;
     }
-    black.userData.atlasMat = true;
   }
 
   /** Class bodies fit their capsule eye height - the body IS the class

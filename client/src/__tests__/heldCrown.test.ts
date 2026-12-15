@@ -124,7 +124,7 @@ describe('HeldCrown', () => {
     const scene = new THREE.Scene();
     const c = new HeldCrown(scene);
     c.set(27);
-    const emit = (c as unknown as { coins: { emit: { r: number; g: number; b: number } }[] }).coins[0]!.emit;
+    const { emit } = (c as unknown as { coins: { emit: { r: number; g: number; b: number } }[] }).coins[0]!;
     const expected = shaftColor(tokenTier(27).color).multiplyScalar(EMIT_GAIN);
     expect(emit.r).toBeCloseTo(expected.r, 3);
     expect(emit.g).toBeCloseTo(expected.g, 3);

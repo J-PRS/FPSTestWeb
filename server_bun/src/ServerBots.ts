@@ -31,7 +31,7 @@ import { type BotLoadout } from '../../shared/botLoadouts.ts';
 import { classCapsule } from '../../shared/botClasses.ts';
 import { MobilityWatchdog, type MobilitySample } from './botMobility.ts';
 import { BotArsenal } from './botArsenal.ts';
-import { BotSheepMeter } from './botSheep.ts';
+import { BotSheepMeter, type BotSheepCheckInput } from './botSheep.ts';
 import { ServerBotSenses } from './serverSenses.ts';
 import type { BotRole } from '../../shared/flagGoals.ts';
 import { BotRoster } from './botRoster.ts';
@@ -39,7 +39,7 @@ import { driveMove as driveMoveInto, legacyMove as legacyMoveInto } from './botD
 import { BotMpc } from './botMpc.ts';
 import { BotGreedy } from './botGreedy.ts';
 import { simNow } from './simClock.ts';
-import { wallNow } from './wallClock.ts';
+import { wallNow, wallMs, type WallMs } from './wallClock.ts';
 import { botRand } from '../../shared/botRand.ts';
 import { WeaponType, HEALBEAM_ENERGY, HEALBEAM_RANGE, BELT_MAX, BELT_THROW_COST, idSeed } from '../../shared/weapons.ts';
 import { ENERGY, type MoveState } from '../../shared/movement.ts';
@@ -920,6 +920,9 @@ export class ServerBots {
     }
   }
 
+  /** Wall stamp shared by every bot upkeep row in the current tick. */
+  private wallTick: WallMs = wallMs(0);
+
   /** The per-tick tail: quarter-phase stuck probe, lastValid mirror,
    *  seq bump, and the rewind feed (bots never send positions, so
    *  nothing else fills their rewind buffer). */
@@ -927,15 +930,15 @@ export class ServerBots {
     // The stuck leash is 2.5-5s - sampling every 4 ticks keeps the
     // alarm honest without paying a map probe per bot per tick.
     if ((this.room.tickSeq & 3) === ((this.thinkPhase.get(id) ?? 0) & 3)) {this.checkStuck(id, p, brain, now);}
-    p.lastValidPosition = Object.assign({}, p.position);
-    p.lastValidVelocity = Object.assign({}, p.velocity);
+    p.lastValidPosition.x = p.position.x; p.lastValidPosition.y = p.position.y; p.lastValidPosition.z = p.position.z;
+    p.lastValidVelocity.x = p.velocity.x; p.lastValidVelocity.y = p.velocity.y; p.lastValidVelocity.z = p.velocity.z;
     p.lastSeq += 1; // tick stream keys staleness off seq
     // Bots never send positions, so nothing else feeds their rewind
     // buffer - without samples, hit validation rewinds to the stale
     // spawn seed and legit shots at moving bots get rejected.
     // history.t is wall domain (receive-time) - simNow() would drift
     // the samples away from what rewinds compare against under warp.
-    pushRewindSample(p, wallNow());
+    pushRewindSample(p, this.wallTick);
   }
 
   /** Transit legs: mid-range rollout ownership - stale-park override,
@@ -990,13 +993,16 @@ export class ServerBots {
     // Meter tick parity with driveMove: MPC bots skip driveMove, so
     // without this they never tick and of() reads the unproven
     // default (100) - every capper displaying max sheep forever.
-    this.sheep.check(id, p, {
-      out, airborne: !sh.onGround, hasDest: true,
-      foe: (this.foeNear.get(id) ?? 0) > now, dt,
-      height: Math.max(0, p.position.y - classCapsule(p.armorClass).eye - Math.max(
-        this.room.moveSim.structureTop(p.position.x, p.position.z),
-        this.field ? hmHeight(this.field, p.position.x, p.position.z) : p.position.y)),
-    }, now);
+    const input = this.sheepMeterIn;
+    input.out = out;
+    input.airborne = !sh.onGround;
+    input.hasDest = true;
+    input.foe = (this.foeNear.get(id) ?? 0) > now;
+    input.dt = dt;
+    input.height = Math.max(0, p.position.y - classCapsule(p.armorClass).eye - Math.max(
+      this.room.moveSim.structureTop(p.position.x, p.position.z),
+      this.field ? hmHeight(this.field, p.position.x, p.position.z) : p.position.y));
+    this.sheep.check(id, p, input);
     // Stuck-run watchdog: divergence only kills OFF-LINE runs - a bot
     // pinned against a wall ON its track replays forward+ski into it
     // forever (vmax=0, reads diverged=false). Net <3m over 5s of MPC
@@ -1051,6 +1057,7 @@ export class ServerBots {
     if (this.brains.size === 0) {return;}
     this.thinkPhaseNow = (this.thinkPhaseNow + 1) % ServerBots.THINK_DIV;
     const now = simNow();
+    this.wallTick = wallNow(); // one tick stamp feeds every bot heartbeat/rewind row
     // 10s window roll (same pattern as the TickLoop phase rollup): the
     // cumulative prof counters diff into a per-second rate /metrics can
     // show - bot CPU on a live server was only measurable in soaks.
@@ -1065,7 +1072,7 @@ export class ServerBots {
       const p = this.room.players.getPlayer(id);
       if (!p) {continue;}
       if (this.corpseWatch(id, brain, p, now)) {continue;}
-      p.lastSeen = wallNow(); // wall domain - skipRecord/idle reaper
+      p.lastSeen = this.wallTick; // wall domain - skipRecord/idle reaper
         // compare it against wallNow, so stamping simNow here makes a
         // frozen-clock harness read every bot as permanently silent.
         // or the idle reaper would cull them on schedule
@@ -1115,12 +1122,21 @@ export class ServerBots {
    *  The humans×players foe scan was a named cpuprofile line. */
   private meterPhase = 0;
   private static readonly METER_DIV = 4;
+  /** Reused synchronously for each metered body; BotSheepMeter reads but never retains it. */
+  readonly sheepMeterIn: BotSheepCheckInput = {
+    out: { dest: { x: 0, y: 0, z: 0 } },
+    airborne: false, hasDest: true, foe: false, dt: 0, height: 0,
+  };
+  /** Humans synthesize an intent-less BrainOut; bots must never inherit it through the scratch row. */
+  private readonly humanOut: BrainOut = { dest: { x: 0, y: 0, z: 0 } };
+  /** Synchronous mobility evidence row; the watchdog reads but never retains it. */
+  readonly mobilityIn: MobilitySample = { trying: false, ski: false, airborne: false, jetting: false, dt: 0 };
 
   private meterHumans(dt: number): void {
-    const now = simNow();
-    const wall = wallNow(); // lastSeen is wall domain; one sample is enough for a 2s silence gate
-    const players = this.room.players.getAllPlayers();
     this.meterPhase = (this.meterPhase + 1) % ServerBots.METER_DIV;
+    if (this.room.players.getHumanCount() === 0) {return;} // bot-only rooms have nothing to meter
+    let wall: number | null = null; // lazy: silent humans gate the only wall read
+    const players = this.room.players.getAllPlayers();
     const phase = this.meterPhase, sdt = dt * ServerBots.METER_DIV;
     let i = 0;
     for (const [id, p] of players) {
@@ -1130,21 +1146,25 @@ export class ServerBots {
       // A closed socket freezes the last position but the player is
       // gone - charging sheep to a corpse-of-a-session just spams
       // maxed warns through the grace window.
+      wall ??= wallNow(); // lastSeen is wall domain; sample only when a metered human exists
       if (wall - p.lastSeen > 2000) {continue;}
       const sh = this.room.moveSim.simState(id);
+      const capsule = classCapsule(p.armorClass);
       const ground = Math.max(
         this.room.moveSim.structureTop(p.position.x, p.position.z),
-        p.position.y - classCapsule(p.armorClass).eye - 2, // parked high = sleeping on deposit, not airborne
+        p.position.y - capsule.eye - 2, // parked high = sleeping on deposit, not airborne
       );
       const foe = this.humanFoeNear(id, p, players);
-      this.sheep.check(id, p, {
-        out: { dest: p.position },
-        airborne: sh ? !sh.onGround : Math.abs(p.velocity.y) > 2,
-        hasDest: true,
-        foe,
-        dt: sdt,
-        height: Math.max(0, p.position.y - classCapsule(p.armorClass).eye - ground),
-      }, now);
+      const input = this.sheepMeterIn;
+      const out = this.humanOut;
+      out.dest = p.position;
+      input.out = out;
+      input.airborne = sh ? !sh.onGround : Math.abs(p.velocity.y) > 2;
+      input.hasDest = true;
+      input.foe = foe;
+      input.dt = sdt;
+      input.height = Math.max(0, p.position.y - capsule.eye - ground);
+      this.sheep.check(id, p, input);
     }
   }
 

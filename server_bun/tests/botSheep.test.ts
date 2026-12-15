@@ -113,7 +113,19 @@ it('the coverage window debits a body claiming a dest it never reaches', () => {
   expect(c.coverageDebit('a', parked.pos, true, 5001)).toBe(20);
   // Window reset: real displacement clears the next period.
   expect(c.coverageDebit('a', { x: 40, y: 0, z: 0 }, true, 5002)).toBe(0);
-  expect(c.coverageDebit('a', { x: 80, y: 0, z: 0 }, true, 10003)).toBe(0); // 80m covered
+  expect(c.coverageDebit('a', { x: 80, y: 0, z: 0 }, true, 10_003)).toBe(0); // 80m covered
+});
+
+it('energy diagnostics refresh one stable row per body', () => {
+  const c = new SheepCore();
+  c.step(1);
+  c.tick('a', tribesing);
+  const row = c.energyOf('a')!;
+  const firstKe = row.ke;
+  c.step(1);
+  c.tick('a', { ...tribesing, vel: { x: 20, y: 0, z: 0 } });
+  expect(c.energyOf('a')).toBe(row);
+  expect(row.ke).not.toBe(firstKe);
 });
 
 it('clear() is a fresh leash - every per-id cell resets', () => {

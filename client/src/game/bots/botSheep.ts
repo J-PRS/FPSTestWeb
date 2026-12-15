@@ -1,5 +1,5 @@
 import type { Terrain } from '../../world/terrain.js';
-import { SheepCore, type SheepVec } from '../../../../shared/botSheep.js';
+import { SheepCore, type SheepSample, type SheepVec } from '../../../../shared/botSheep.js';
 import { isBotId } from '../../../../shared/botNames.js';
 
 /** The meter only reads body state - the same tick runs on bots and on
@@ -26,6 +26,11 @@ interface SheepHost {
 
 export class SheepMeter {
   private core = new SheepCore();
+  /** Reused synchronously for every body; SheepCore reads but never retains it. */
+  private readonly sample: SheepSample = {
+    pos: { x: 0, y: 0, z: 0 }, vel: { x: 0, y: 0, z: 0 },
+    height: 0, dt: 0, foe: false, hasDest: false,
+  };
 
   constructor(private h: SheepHost) {}
 
@@ -58,19 +63,19 @@ export class SheepMeter {
   } = {}): void {
     const sh = terrain.getHeight(bot.pos.x, bot.pos.z);
     const height = Number.isFinite(sh) ? Math.max(0, bot.pos.y - sh) : 0;
-    const v = this.core.tick(bot.playerId, {
-      pos: bot.pos,
-      vel: bot.vel,
-      height,
-      dt,
-      foe: s.foe ?? false,
-      hasDest: s.hasDest ?? false,
-      dest: s.dest,
-      jetting: s.jetting,
-      repair: s.repair,
-      busy: s.busy,
-      refusingFire: s.ignoring,
-    });
+    const { sample } = this;
+    sample.pos = bot.pos;
+    sample.vel = bot.vel;
+    sample.height = height;
+    sample.dt = dt;
+    sample.foe = s.foe ?? false;
+    sample.hasDest = s.hasDest ?? false;
+    sample.dest = s.dest;
+    sample.jetting = s.jetting;
+    sample.repair = s.repair;
+    sample.busy = s.busy;
+    sample.refusingFire = s.ignoring;
+    const v = this.core.tick(bot.playerId, sample);
     bot.sheep = v.meter;
     // ~2s trailing average for display - the raw meter jitters ±10/s
     // around the fill/drain boundary, which reads as flicker.

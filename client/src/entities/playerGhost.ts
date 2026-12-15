@@ -1,4 +1,5 @@
 import type * as THREE from 'three';
+import { releaseLeakResource, retainLeakResource } from '../core/leakWatch.js';
 import { patchRimMat } from './playerMats.js';
 
 type MaterialSlot = THREE.Material | THREE.Material[];
@@ -73,6 +74,7 @@ export class PlayerGhost {
         // stay hostile-red exactly while their owner is stale/decloaking.
         if (mat === outlineMaterial) {return;}
         this.baseline!.set(mesh, mat);
+        eachMaterial(mat, (m): void => { retainLeakResource(m); });
         mesh.material = this.acquireSlot(mat, rim);
       });
       return;
@@ -95,6 +97,7 @@ export class PlayerGhost {
     for (const [mesh, mat] of this.baseline) {
       mesh.material = mat;
       this.releaseSlot(mat, this.activeRim);
+      eachMaterial(mat, (m): void => { releaseLeakResource(m); });
     }
     this.baseline = null;
   }

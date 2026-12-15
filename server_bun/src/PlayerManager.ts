@@ -350,7 +350,8 @@ export class PlayerManager {
       player.position.x = position.x; player.position.y = position.y; player.position.z = position.z;
       player.rotation.yaw = rotation.yaw; player.rotation.pitch = rotation.pitch;
       player.velocity.x = velocity.x; player.velocity.y = velocity.y; player.velocity.z = velocity.z;
-      player.lastSeen = wallNow();
+      // Liveness is stamped once at the message boundary - re-reading wall
+      // time here would duplicate the same proof for the hottest ingest.
       if (seq !== undefined && seq > player.lastSeq) {
         player.lastSeq = seq;
         player.lastValidPosition.x = position.x; player.lastValidPosition.y = position.y; player.lastValidPosition.z = position.z;

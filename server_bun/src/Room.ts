@@ -1146,6 +1146,7 @@ export class Room {
    *  each player's transit EMA refreshes every ~500ms×roster. Bots are
    *  skipped  -  their shadow lives on this box, transit is zero. */
   private pingCycle = 0;
+  private readonly pingScratch: PlayerState[] = [];
   /** Stamp of the ping each player last received  -  the pong must echo
    *  an actually-issued stamp or it could spoof an RTT (a client sending
    *  `pong{timestamp: now}` unprompted measures rtt≈0  -  the lowball
@@ -1153,13 +1154,16 @@ export class Room {
   readonly lastPingStamp = new Map<string, number>();
   private pingTick(): void {
     if ((this.pingCycle += 1) % 10 !== 0) {return;}
-    const humans = [...this.players.getAllPlayers().values()].filter((p): boolean => !p.isBot);
+    const humans = this.pingScratch;
+    humans.length = 0;
+    for (const p of this.players.getAllPlayers().values()) {if (!p.isBot) {humans.push(p);}}
     if (humans.length === 0) {return;}
     // Unmeasured humans jump the queue  -  the client channel stands alone
     // until the first pong lands, and join grace shouldn't outlast a
     // full round-robin sweep in a big room.
     const target = humans.find((p): boolean => !this.lastPingStamp.has(p.id))
       ?? humans[(Math.trunc(this.pingCycle / 10)) % humans.length]!;
+    humans.length = 0; // scratch must not retain departed seats while the room hibernates
     const stamp = wallNow();
     this.lastPingStamp.set(target.id, stamp);
     this.healthBump('ping.sent');

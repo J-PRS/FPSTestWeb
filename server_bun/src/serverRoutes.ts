@@ -204,6 +204,28 @@ export function makeRoutes(ctx: HttpCtx): Record<string, (url: URL, req?: Reques
   };
 }
 
+/** One-shot diagnostics bundle: metrics + every room's rolling health
+ *  counters + the server warn tail - the server half of a client diag
+ *  paste, so a bug report carries both worlds without journalctl access. */
+function adminDiag(ctx: HttpCtx): Response {
+  // Warn/error tail rides inside the bundle: refuses and rejects are
+  // the evidence half of a bug report - one call now carries them.
+  let tailLines: string[] = [];
+  try {
+    const p = join(LOGS_DIR, 'server.log');
+    if (existsSync(p)) {
+      const lines = readFileSync(p, 'utf-8').trim().split(String.fromCharCode(10));
+      tailLines = lines.slice(-150);
+    }
+  } catch { /* best-effort - counters still ship */ }
+  return json({
+    at: new Date().toISOString(),
+    metrics: ctx.gameServer.getMetrics(),
+    health: ctx.gameServer.roomHealth(),
+    logTail: tailLines,
+  });
+}
+
 // Admin API - bearer-token guarded (FPS_ADMIN_TOKEN). Unset = closed.
 //   POST /admin/reload?room=X   re-read maps/X.json into the live room
 //   POST /admin/kick?player=X   boot a player
@@ -222,43 +244,23 @@ export function adminRoute(ctx: HttpCtx, req: Request, url: URL): Response | Pro
   const got = req.headers.get('authorization')?.replace(/^bearer\s+/i, '') ?? (url.searchParams.get('key') ?? undefined);
   if (got !== want) {return corsResponse('unauthorized', { status: 401 });}
 
-  if (url.pathname === '/admin/rooms' && req.method === 'GET') {
-    return json(ctx.gameServer.listRooms(true));
-  }
-  // Live pickup truth per room - id/pos/kind/val rows straight from the
-  // authority. Exists so a client-rendered coin population can be diffed
-  // against server truth: ids the client renders that aren't here are
-  // zombies, position mismatches are replica desync - the two classes
-  // behind "coins on the floor I can't pick up" read apart in one call.
-  if (url.pathname === '/admin/pickups' && req.method === 'GET') {
-    const room = ctx.gameServer.rooms.get(url.searchParams.get('room') ?? '');
-    if (!room) {return corsResponse('no-room', { status: 404 });}
-    return json(room.pickups?.snapshot() ?? []);
-  }
-  if (url.pathname === '/admin/logtail' && req.method === 'GET') {
-    return logTail(url);
-  }
-  // One-shot diagnostics bundle: metrics + every room's rolling health
-  // counters + the server warn tail - the server half of a client diag
-  // paste, so a bug report carries both worlds without journalctl access.
-  if (url.pathname === '/admin/diag' && req.method === 'GET') {
-    // Warn/error tail rides inside the bundle: refuses and rejects are
-    // the evidence half of a bug report - one call now carries them.
-    let tailLines: string[] = [];
-    try {
-      const p = join(LOGS_DIR, 'server.log');
-      if (existsSync(p)) {
-        const lines = readFileSync(p, 'utf-8').trim().split(String.fromCharCode(10));
-        tailLines = lines.slice(-150);
-      }
-    } catch { /* best-effort - counters still ship */ }
-    return json({
-      at: new Date().toISOString(),
-      metrics: ctx.gameServer.getMetrics(),
-      health: ctx.gameServer.roomHealth(),
-      logTail: tailLines,
-    });
-  }
+  const ADMIN_GETS: Record<string, () => Response> = {
+    '/admin/rooms': (): Response => json(ctx.gameServer.listRooms(true)),
+    // Live pickup truth per room - id/pos/kind/val rows straight from the
+    // authority. Exists so a client-rendered coin population can be diffed
+    // against server truth: ids the client renders that aren't here are
+    // zombies, position mismatches are replica desync - the two classes
+    // behind "coins on the floor I can't pick up" read apart in one call.
+    '/admin/pickups': (): Response => {
+      const room = ctx.gameServer.rooms.get(url.searchParams.get('room') ?? '');
+      if (!room) {return corsResponse('no-room', { status: 404 });}
+      return json(room.pickups?.snapshot() ?? []);
+    },
+    '/admin/logtail': (): Response => logTail(url),
+    '/admin/diag': (): Response => adminDiag(ctx),
+  };
+  const getAction = req.method === 'GET' ? ADMIN_GETS[url.pathname] : undefined;
+  if (getAction) {return getAction();}
 
   if (req.method !== 'POST') {return corsResponse('POST only', { status: 405 });}
 

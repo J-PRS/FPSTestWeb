@@ -2,8 +2,14 @@
 
 > Reference for post-stress optimization direction. Researched 2026-10-28
 > after `_tools/profload.ts --cpuprof` attribution at 490 clients
-> (CPU.*.cpuprofile + `_tools/_cpuprof_sum.ts`). Companion to
+> (CPU.*.cpuprofile + `_tools/cpuprof_sum.ts`). Companion to
 > `_docs/2026-10-23_DUEL_CAPACITY.md` and `_docs/2026-10-23_SERVER_HOTPATH_AUDIT.md`.
+>
+> 2026-12-15 correction: the old summarizer's millisecond columns weighted
+> samples by wall-clock `timeDeltas` (which include idle event-loop gaps),
+> so they were not absolute CPU time. Treat old ms values as directional
+> sample ordering only; current summaries report raw sample counts/shares,
+> and absolute CPU claims must come from profload cpuPct/CCU measurements.
 
 ## Where we actually stand
 
