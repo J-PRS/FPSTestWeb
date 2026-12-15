@@ -197,9 +197,10 @@ export function noteWireHitGap(gap: number, spd: number, victim: string, predict
 // was in the registry at all (destroy-edge race or replication cull) -
 // itself diagnostic: the hitting shell already snapped+deleted before
 // the hit edge landed.
-export const victimHitProx: { d: number; shooter: string; wt?: number; bd?: number; gd?: number; src?: string; q?: boolean }[] = [];
-export function noteVictimHitProx(d: number, shooter: string, wt?: number, bd?: number, gd?: number, src?: string, q?: boolean): void {
-  victimHitProx.push({ d: Number(d.toFixed(2)), shooter, wt, bd: bd !== undefined && Number.isFinite(bd) ? Number(bd.toFixed(2)) : undefined, gd, src, q });
+export const victimHitProx: { d: number; shooter: string; wt?: number; iwt?: number; bd?: number; gd?: number; src?: string; q?: boolean }[] = [];
+export function noteVictimHitProx(row: { d: number; shooter: string; wt?: number; iwt?: number; bd?: number; gd?: number; src?: string; q?: boolean }): void {
+  const { d, shooter, wt, iwt, bd, gd, src, q } = row;
+  victimHitProx.push({ d: Number(d.toFixed(2)), shooter, wt, iwt, bd: bd !== undefined && Number.isFinite(bd) ? Number(bd.toFixed(2)) : undefined, gd, src, q });
   if (victimHitProx.length > 40) {victimHitProx.shift();}
 }
 
@@ -425,6 +426,11 @@ export function noteShotWt(shotId: string, wt: number | undefined): void {
     for (const k of drop) {shotWtMap.delete(k);}
   }
 }
+/** Weapon memory for a shot nonce, own or wire-echoed. Victimhit uses
+ *  this only as attribution context; hit edges themselves carry no wt. */
+export function wtForShot(shotId: string | undefined): number | undefined {
+  return shotId === undefined ? undefined : shotWtMap.get(shotId);
+}
 /** Weapon-type decomposition for the unpainted-but-credited class:
  *  blast weapons at the envelope rim are benign taxonomy; DIRECT weapons
  *  unpainted are the true anti-WYSIWYG violation. */
@@ -457,12 +463,12 @@ export const parityProbes: {
   bindAlongSum?: number; bindLatSum?: number;
 } = { fatesSeen: 0, echoesStamped: 0, echoesConfirmed: 0, destroysSeen: 0, deadOnArrival: 0, msgSeen: {} };
 
-const recentBinds: { splice: number; dv: number; wt?: number; shot?: string; sa?: number; ce?: number; la?: number; bw?: number; alS?: number }[] = [];
+const recentBinds: { splice: number; dv: number; wt?: number; shot?: string; sa?: number; ce?: number; la?: number; bw?: number; alS?: number; et?: number; co?: number }[] = [];
 /** reanchorToEcho reports each owned-shell bind: how far the server's
  *  birth record moved the prediction. splice ~0 + dv ~0 = births agree
  *  (divergence is post-bind physics/measurement); big splice/dv = the
  *  birth inputs themselves differ (origin/aim/inherit). */
-export function noteBindSplice(splice: number, dv: number, wt?: number, shot?: string, along?: number, probe?: { sa?: number; ce?: number; la?: number; bw?: number; alS?: number }): void {
+export function noteBindSplice(splice: number, dv: number, wt?: number, shot?: string, along?: number, probe?: { sa?: number; ce?: number; la?: number; bw?: number; alS?: number; et?: number; co?: number }): void {
   parityProbes.bindSplices = (parityProbes.bindSplices ?? 0) + 1;
   parityProbes.bindSpliceSum = (parityProbes.bindSpliceSum ?? 0) + splice;
   parityProbes.bindSpliceMax = Math.max(parityProbes.bindSpliceMax ?? 0, splice);
@@ -473,7 +479,7 @@ export function noteBindSplice(splice: number, dv: number, wt?: number, shot?: s
     parityProbes.bindAlongSum = (parityProbes.bindAlongSum ?? 0) + along;
     parityProbes.bindLatSum = (parityProbes.bindLatSum ?? 0) + Math.sqrt(Math.max(0, splice * splice - along * along));
   }
-  recentBinds.push({ splice: Number(splice.toFixed(1)), dv: Number(dv.toFixed(1)), wt, shot, sa: probe?.sa, ce: probe?.ce, la: probe?.la, bw: probe?.bw, alS: probe?.alS });
+  recentBinds.push({ splice: Number(splice.toFixed(1)), dv: Number(dv.toFixed(1)), wt, shot, sa: probe?.sa, ce: probe?.ce, la: probe?.la, bw: probe?.bw, alS: probe?.alS, et: probe?.et, co: probe?.co });
   if (recentBinds.length > 5) {recentBinds.shift();}
 }
 
@@ -885,6 +891,21 @@ function wiregapLines(): string[] {
   return [`  wiregap: n=${wireHitGaps.length} avg=${gAvg.toFixed(2)}m max=${Math.max(...gs).toFixed(2)}m >2m=${gOver2} LEADING=${leading} worst=${gWorst.map(w => `${w.gap}m@${w.spd}m/s${w.air ? 'AIR' : 'gnd'}${w.along > leadFloor(w) ? '+LEAD' : ''}${w.predicted ? '' : ' UNPRED'}`).join(' ')} (model-vs-truth at hit; LEADING must be 0)`];
 }
 
+function victimhitWtKey(v: VictimHitRow): string {
+  if (v.wt !== undefined) {return `w${v.wt}`;}
+  if (v.iwt !== undefined) {return `w${v.iwt}?`;}
+  return 'w?';
+}
+
+function victimhitWtSummary(hitRows: readonly VictimHitRow[]): string {
+  const wtCounts = new Map<string, number>();
+  for (const v of hitRows) {
+    const key = victimhitWtKey(v);
+    wtCounts.set(key, (wtCounts.get(key) ?? 0) + 1);
+  }
+  return [...wtCounts.entries()].toSorted((a, b) => b[1] - a[1]).slice(0, 6).map(([k, n]) => `${k}:${n}`).join(' ');
+}
+
 function victimhitLines(): string[] {
   if (victimHitProx.length === 0) {return [];}
   // d=-2 rows are blast-attributed (mine damage has no shell by design),
@@ -929,7 +950,8 @@ function victimhitLines(): string[] {
   const sxAvg = exactXs.length > 0 ? exactXs.reduce((a, b) => a + b, 0) / exactXs.length : 0;
   const fAvg = fbDs.length > 0 ? fbDs.reduce((a, b) => a + b, 0) / fbDs.length : 0;
   const split = exactDs.length + fbDs.length > 0 ? ` | exact: n=${exactDs.length} avg=${xAvg.toFixed(2)}m max=${exactDs.length > 0 ? Math.max(...exactDs).toFixed(1) : '-'} >2m=${exactDs.filter(d => d > 2).length} sxAvg=${sxAvg.toFixed(2)}m sxMax=${exactXs.length > 0 ? Math.max(...exactXs).toFixed(1) : '-'} sx>2m=${exactXs.filter(d => d > 2).length} fb: n=${fbDs.length} avg=${fAvg.toFixed(2)}m` : '';
-  return [`  victimhit: n=${judgeable.length}${quarantined > 0 ? ` q=${quarantined}` : ''} noshell=${missing} avg=${vAvg.toFixed(2)}m max=${found.length > 0 ? Math.max(...found).toFixed(2) : '-'}m >2m=${vOver2}${split} | blast: n=${withBd.length} avg=${bAvg.toFixed(2)}m >2m=${bOver2} bxAvg=${bxAvg.toFixed(2)}m bxMax=${bxs.length > 0 ? Math.max(...bxs).toFixed(1) : '-'} bx>2m=${bxOver2} (raw includes splash radius; sx/bx are excess over base radius+rewind - the conviction numbers)`];
+  const wts = victimhitWtSummary(judgeable);
+  return [`  victimhit: n=${judgeable.length}${quarantined > 0 ? ` q=${quarantined}` : ''} noshell=${missing} avg=${vAvg.toFixed(2)}m max=${found.length > 0 ? Math.max(...found).toFixed(2) : '-'}m >2m=${vOver2} wts=${wts || '-'}${split} | blast: n=${withBd.length} avg=${bAvg.toFixed(2)}m >2m=${bOver2} bxAvg=${bxAvg.toFixed(2)}m bxMax=${bxs.length > 0 ? Math.max(...bxs).toFixed(1) : '-'} bx>2m=${bxOver2} (raw includes splash radius; sx/bx are excess over base radius+rewind - the conviction numbers; ?wt = inferred from shot memory/last fire, not carried by hit edge)`];
 }
 
 /** Dump section - the census line leads, recent misses follow
@@ -954,7 +976,7 @@ export function parityLines(): string[] {
     const nB = parityProbes.bindSplices ?? 1;
     const alongAvg = ((parityProbes.bindAlongSum ?? 0) / nB).toFixed(1);
     const latAvg = ((parityProbes.bindLatSum ?? 0) / nB).toFixed(1);
-    lines.push(`  bind-splice: n=${parityProbes.bindSplices} avg=${avg}m max=${(parityProbes.bindSpliceMax ?? 0).toFixed(1)}m alongAvg=${alongAvg}m latAvg=${latAvg}m recent=${recentBinds.map(b => `${b.splice}/${b.dv}m${b.wt === undefined ? '' : ` w${b.wt}`}${b.sa === undefined ? '' : ` sa${b.sa}ce${b.ce}la${b.la}bw${b.bw}alS${b.alS}`}`).join(' ')} (along = birth-TIME error, lat = origin/velocity error)`);
+    lines.push(`  bind-splice: n=${parityProbes.bindSplices} avg=${avg}m max=${(parityProbes.bindSpliceMax ?? 0).toFixed(1)}m alongAvg=${alongAvg}m latAvg=${latAvg}m recent=${recentBinds.map(b => `${b.splice}/${b.dv}m${b.wt === undefined ? '' : ` w${b.wt}`}${b.sa === undefined ? '' : ` sa${b.sa}ce${b.ce}la${b.la}bw${b.bw}alS${b.alS}et${b.et ?? '-'}co${b.co ?? '-'}`}`).join(' ')} (along = birth-TIME error, lat = origin/velocity error; et = smoothed echo transit ms actually adopted, co = client clock offset ms)`);
   }
   lines.push(...shellObsLines());
   lines.push(...trajLines());

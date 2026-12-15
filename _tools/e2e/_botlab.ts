@@ -20,7 +20,10 @@ const PASS = process.env.BOTLAB_PASS ?? ((): string => {
 })();
 const NETPIN = process.env.BOTLAB_NET ? `&net=${process.env.BOTLAB_NET}` : '&net=ws';
 const passPart = PASS ? `&roompass=${encodeURIComponent(PASS)}` : '';
-const base = `https://anabatic.gg/pub/${encodeURIComponent(ROOM)}?autopilot=1${passPart}${NETPIN}`;
+// Origin override lets the botlab run a local preview build against the real
+// prod room, so client-side observability can be validated before deploy.
+const ORIGIN = process.env.BOTLAB_ORIGIN ?? 'https://anabatic.gg';
+const base = `${ORIGIN}/pub/${encodeURIComponent(ROOM)}?autopilot=1${passPart}${NETPIN}`;
 
 interface Sample {
   id: string;

@@ -10,8 +10,8 @@ import { WeaponType, BELT_MAX, jitter01, coneDir } from '../../../../shared/weap
 import { idSeed } from '../../../../shared/weaponTable.js';
 import { solveBloomSeq, bloomSyncStats } from '../combat/bloomSync.js';
 import { GRAVITY } from '../../core/config.js';
-import { noteBindSplice, noteConeDivergence, noteEchoYouth, noteShellCorpse, noteShellFate, parityProbes, projWireAt } from '../parity.js';
-import { birthLeadBias, smoothEchoTransit, snapToContact, localTrajProbe, noteTrajOutcome, keyframeReseat, noteOwnBirthReseat } from './trajProbe.js';
+import { noteBindSplice, noteConeDivergence, noteEchoYouth, noteShellCorpse, noteShellFate, noteShotWt, parityProbes, projWireAt } from '../parity.js';
+import { birthLeadBias, echoTransit, smoothEchoTransit, snapToContact, localTrajProbe, noteTrajOutcome, keyframeReseat, noteOwnBirthReseat } from './trajProbe.js';
 import { histAt } from '../combat/fire.js';
 import { paintLgBeam, paintLanceBolt, meleeFlash, ghostBodyBlast } from './wirePaint.js';
 import { bufferC6Keyframe, snapKeyframeUnsynced, countOrphanKeyframe, noteShellId } from './wireKeyframes.js';
@@ -359,7 +359,7 @@ function reanchorToEcho(deps: NetDeps, nm: NetCtx['nm'], lp: Projectile, a: Crea
  *  inflation) vs window error (sa itself) - the over/under-aging
  *  contradiction can't resolve without the split. ms units, signed alS:
  *  positive = the reseat jumped the shell FORWARD along its arc. */
-function bindSpliceMeta(nm: NetCtx['nm'], lp: Projectile, srvAge: number | undefined, srvT: number | undefined, preAge: number, alS: number): { sa?: number; ce?: number; la: number; bw: number; alS: number } {
+function bindSpliceMeta(nm: NetCtx['nm'], lp: Projectile, srvAge: number | undefined, srvT: number | undefined, preAge: number, alS: number): { sa?: number; ce?: number; la: number; bw: number; alS: number; et?: number; co?: number } {
   const nowMs = nm().serverNowMs?.();
   return {
     sa: srvAge === undefined ? undefined : Math.round(srvAge * 1000),
@@ -367,6 +367,11 @@ function bindSpliceMeta(nm: NetCtx['nm'], lp: Projectile, srvAge: number | undef
     la: Math.round(preAge * 1000),
     bw: Math.round((lp as unknown as { bindWallDelta?: number }).bindWallDelta ?? -1),
     alS: Number(alS.toFixed(1)),
+    // et is the smoothed echo-transit value actually added to srvAge;
+    // co is the client clock offset. ce alone cannot distinguish a true
+    // stalled echo from clock/sync error, which is the birth-splice fork.
+    et: echoTransit.seconds >= 0 ? Math.round(echoTransit.seconds * 1000) : undefined,
+    co: nm().clockIsSynced ? Math.round(nm().clockOffsetMs) : undefined,
   };
 }
 
@@ -774,6 +779,10 @@ export function wireProjectiles(ctx: NetCtx): void {
     // zombies (the 2026-12-11 post-restore sky). Own echoes pass: they
     // bind the hit pipeline and barely exist (inputs were starved too).
     if (ownerId !== nm().getLocalPlayerId() && !volatileVisualsSeated()) {return;}
+    // Hit edges do not carry weaponType. Remember the spawn echo's nonce
+    // mapping for victimhit attribution even when this exact shell's
+    // corpse is gone before the hit edge arrives.
+    if (shotId !== undefined) {noteShotWt(shotId, weaponType);}
     handleProjectileCreated(deps, nm, remoteProjectiles, { projectileId, ownerId, position, velocity, weaponType, shotId, pellet, srvAge, srvT, variant, bloomSeq });
   };
 

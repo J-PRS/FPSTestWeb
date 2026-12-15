@@ -14,7 +14,7 @@ import { getWeaponStats } from '../../../../shared/weapons.js';
 import { onPlayerKill } from './playerKill.js';
 import { noteLocalSnap } from '../gameLoop.js';
 import { initNetProbe, bindStats, attachScene, corr as probeCorr, corrGhost } from '../../debug/netProbe.js';
-import { parityMiss, kbEchoHorizon, kbStampDeadline, noteWireHitGap, noteVictimHitProx, nearestShellCorpse, corpseByShotId, corpseRingDebug, nearestBlastEvent } from '../parity.js';
+import { parityMiss, kbEchoHorizon, kbStampDeadline, noteWireHitGap, noteVictimHitProx, nearestShellCorpse, corpseByShotId, corpseRingDebug, nearestBlastEvent, wtForShot } from '../parity.js';
 import { stalledRecently } from '../../core/frameHealth.js';
 import { spawnHitPair } from '../../effects/hitViz.js';
 import { debugOverlaysOn } from '../../ui/hud/indicators.js';
@@ -406,6 +406,10 @@ function scanCensusD(scan: ShellScan, hitShotId: string | undefined, pos: { x: n
  *  victim distance meaningless, so recording them poisons the census
  *  with artifact. Frame-stall rows count as quarantined, never as
  *  divergence. */
+function inferredVictimWt(shooterId: string, hitShotId: string | undefined): number | undefined {
+  return wtForShot(hitShotId) ?? lastWeaponByPlayer.get(shooterId)?.wt;
+}
+
 function noteScanCensus(deps: NetCtx['deps'], shooterId: string, pos: THREE.Vector3, scan: ShellScan, hitShotId: string | undefined, gd: number | undefined): void {
   if (performance.now() - lastKbAt < 400 || performance.now() - lastRespawnAt < 600) {return;}
   // Ordering-gap retry: the hit edge can land BEFORE the destroy edge
@@ -416,13 +420,13 @@ function noteScanCensus(deps: NetCtx['deps'], shooterId: string, pos: THREE.Vect
   // shotId-carrying misses qualify: anything else already measured
   // something meaningful (or correctly nothing).
   if (hitShotId === undefined || (scan.best !== Infinity && scan.src === 'exact')) {
-    noteVictimHitProx(scanCensusD(scan, hitShotId, pos), shooterId, scan.bestWt, deps.explosionTracker.nearestBlast(pos.x, pos.y, pos.z, 500, shooterId), gd, scan.src, stalledRecently());
+    noteVictimHitProx({ d: scanCensusD(scan, hitShotId, pos), shooter: shooterId, wt: scan.bestWt, bd: deps.explosionTracker.nearestBlast(pos.x, pos.y, pos.z, 500, shooterId), gd, src: scan.src, q: stalledRecently(), iwt: scan.bestWt === undefined ? inferredVictimWt(shooterId, hitShotId) : undefined });
     return;
   }
   const victimNow = pos.clone();
   setTimeout(() => {
     const retry = scanNearestShell(deps, shooterId, victimNow, hitShotId);
-    noteVictimHitProx(scanCensusD(retry, hitShotId, victimNow), shooterId, retry.bestWt, deps.explosionTracker.nearestBlast(victimNow.x, victimNow.y, victimNow.z, 500, shooterId), gd, retry.src, stalledRecently());
+    noteVictimHitProx({ d: scanCensusD(retry, hitShotId, victimNow), shooter: shooterId, wt: retry.bestWt, bd: deps.explosionTracker.nearestBlast(victimNow.x, victimNow.y, victimNow.z, 500, shooterId), gd, src: retry.src, q: stalledRecently(), iwt: retry.bestWt === undefined ? inferredVictimWt(shooterId, hitShotId) : undefined });
   }, 150);
 }
 
@@ -514,7 +518,9 @@ function maybeWarnVictimHit(deps: NetCtx['deps'], shooterId: string, pos: THREE.
   if (key === lastWarnKey && performance.now() - lastWarnAt < 1500) {return;}
   lastWarnKey = key;
   lastWarnAt = performance.now();
-  deps.logger.warn(`victimhit-big d=${best.toFixed(1)}m src=${src} wt=${bestWt} myspd=${spd.toFixed(1)} shooter=${shooterId} shells=${scan.shellCount} shooterD=${shooterD.toFixed(1)} kb=${kbMs}ms rs=${rsMs}ms`);
+  const inferWt = bestWt === undefined ? inferredVictimWt(shooterId, hitShotId) : undefined;
+  const blastD = deps.explosionTracker.nearestBlast(pos.x, pos.y, pos.z, 500, shooterId);
+  deps.logger.warn(`victimhit-big d=${best.toFixed(1)}m src=${src} wt=${bestWt}${inferWt === undefined ? '' : ` iwt=${inferWt}`} shot=${hitShotId ? 1 : 0} blastD=${Number.isFinite(blastD) ? blastD.toFixed(1) : '-'}m myspd=${spd.toFixed(1)} shooter=${shooterId} shells=${scan.shellCount} shooterD=${shooterD.toFixed(1)} kb=${kbMs}ms rs=${rsMs}ms`);
 }
 
 /** playerHit on the LOCAL seat - corpse-revive, shield soak, hurt feedback. */
