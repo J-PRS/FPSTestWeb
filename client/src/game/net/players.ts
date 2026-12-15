@@ -210,7 +210,7 @@ function handleWireHit(ctx: NetCtx, shooterId: string, targetId: string, damage:
   // correct-by-design noise: the shell dies at their own feet by intent,
   // and blast self-shove displaces the victim before the scan reads pos.
   const scanVic = deps.world.remotePlayers.get(targetId);
-  if (scanVic && targetId !== shooterId) {victimProxScan(deps, shooterId, scanVic.pos, undefined, shotId, gd);}
+  if (scanVic && targetId !== shooterId) {victimProxScan(deps, shooterId, scanVic.pos, { hitShotId: shotId, gd, victimId: targetId });}
 
   deps.lazyHealthBarSystem().spawn(targetId, damage, health, armor);
   deps.world.remotePlayers.get(targetId)?.flinch();
@@ -356,17 +356,31 @@ let exactHits = 0;
 let exactMisses = 0;
 
 let victimScanCount = 0;
-function victimProxScan(deps: NetCtx['deps'], shooterId: string, pos: THREE.Vector3, localId?: string, hitShotId?: string, gd?: number): void {
+function victimContext(deps: NetCtx['deps'], victimId: string | undefined): string | undefined {
+  if (victimId === undefined) {return undefined;}
+  const tag = victimId.slice(-4);
+  const vic = deps.world.remotePlayers.get(victimId);
+  if (!vic) {return `${tag} missing`;}
+  const vv = vic.velocity;
+  const spd = Math.hypot(vv.x, vv.y, vv.z);
+  const wireAge = vic.lastUpdateTime > 0 ? Date.now() - vic.lastUpdateTime : -1;
+  const renderGap = vic.pos.distanceTo(vic.wirePosition);
+  return `${tag} dead${vic.isDead ? 1 : 0} spd${spd.toFixed(1)} wa${wireAge} rg${renderGap.toFixed(1)}`;
+}
+
+type VictimScanOpts = { localId?: string; hitShotId?: string; gd?: number; victimId?: string };
+
+function victimProxScan(deps: NetCtx['deps'], shooterId: string, pos: THREE.Vector3, opts: VictimScanOpts): void {
   victimScanCount += 1;
-  if (victimScanCount <= 3 || victimScanCount % 25 === 0) {deps.logger.info(`victimhit scan #${victimScanCount} shotId=${hitShotId ?? 'NONE'} shooter=${shooterId}`);}
-  const scan = scanNearestShell(deps, shooterId, pos, hitShotId);
-  noteScanCensus(deps, shooterId, pos, scan, hitShotId, gd);
-  maybeWarnVictimHit(deps, shooterId, pos, scan, localId, hitShotId);
+  if (victimScanCount <= 3 || victimScanCount % 25 === 0) {deps.logger.info(`victimhit scan #${victimScanCount} shotId=${opts.hitShotId ?? 'NONE'} shooter=${shooterId}`);}
+  const scan = scanNearestShell(deps, shooterId, pos, opts.hitShotId);
+  noteScanCensus(deps, shooterId, pos, scan, { hitShotId: opts.hitShotId, gd: opts.gd, vc: victimContext(deps, opts.victimId) });
+  maybeWarnVictimHit(deps, shooterId, pos, scan, opts.localId, opts.hitShotId);
   // Backquote debug viz: victim + hitting-shell centers joined by a line.
   // Exact corpse when the id matches, nearest otherwise - same chain the
   // scan uses, so the picture IS the measurement.
   if ((debugOverlaysOn() || urlParams.debug) && !deps.world.playbackMode) {
-    const exactC = hitShotId ? corpseByShotId(shooterId, hitShotId, pos.x, pos.y, pos.z) : undefined;
+    const exactC = opts.hitShotId ? corpseByShotId(shooterId, opts.hitShotId, pos.x, pos.y, pos.z) : undefined;
     const c = exactC ?? nearestShellCorpse(shooterId, pos.x, pos.y, pos.z);
     const shellPos = c && c.x !== undefined ? new THREE.Vector3(c.x, c.y ?? 0, c.z ?? 0) : null;
     spawnHitPair(deps.lazyScene(), pos.clone(), shellPos);
@@ -414,7 +428,8 @@ function inferredVictimWt(shooterId: string, hitShotId: string | undefined): num
   return wtForShot(hitShotId) ?? lastWeaponByPlayer.get(shooterId)?.wt;
 }
 
-function noteScanCensus(deps: NetCtx['deps'], shooterId: string, pos: THREE.Vector3, scan: ShellScan, hitShotId: string | undefined, gd: number | undefined): void {
+function noteScanCensus(deps: NetCtx['deps'], shooterId: string, pos: THREE.Vector3, scan: ShellScan, opts: VictimScanOpts & { vc?: string }): void {
+  const { hitShotId, gd, vc } = opts;
   if (performance.now() - lastKbAt < 400 || performance.now() - lastRespawnAt < 600) {return;}
   // Ordering-gap retry: the hit edge can land BEFORE the destroy edge
   // of the same death (they travel as separate messages), so an exact-
@@ -424,13 +439,13 @@ function noteScanCensus(deps: NetCtx['deps'], shooterId: string, pos: THREE.Vect
   // shotId-carrying misses qualify: anything else already measured
   // something meaningful (or correctly nothing).
   if (hitShotId === undefined || (scan.best !== Infinity && scan.src === 'exact')) {
-    noteVictimHitProx({ d: scanCensusD(scan, hitShotId, pos), shooter: shooterId, wt: scan.bestWt, bd: deps.explosionTracker.nearestBlast(pos.x, pos.y, pos.z, 500, shooterId), gd, src: scan.src, q: stalledRecently(), iwt: scan.bestWt === undefined ? inferredVictimWt(shooterId, hitShotId) : undefined });
+    noteVictimHitProx({ d: scanCensusD(scan, hitShotId, pos), shooter: shooterId, wt: scan.bestWt, bd: deps.explosionTracker.nearestBlast(pos.x, pos.y, pos.z, 500, shooterId), gd, src: scan.src, q: stalledRecently(), iwt: scan.bestWt === undefined ? inferredVictimWt(shooterId, hitShotId) : undefined, vc });
     return;
   }
   const victimNow = pos.clone();
   setTimeout(() => {
     const retry = scanNearestShell(deps, shooterId, victimNow, hitShotId);
-    noteVictimHitProx({ d: scanCensusD(retry, hitShotId, victimNow), shooter: shooterId, wt: retry.bestWt, bd: deps.explosionTracker.nearestBlast(victimNow.x, victimNow.y, victimNow.z, 500, shooterId), gd, src: retry.src, q: stalledRecently(), iwt: retry.bestWt === undefined ? inferredVictimWt(shooterId, hitShotId) : undefined });
+    noteVictimHitProx({ d: scanCensusD(retry, hitShotId, victimNow), shooter: shooterId, wt: retry.bestWt, bd: deps.explosionTracker.nearestBlast(victimNow.x, victimNow.y, victimNow.z, 500, shooterId), gd, src: retry.src, q: stalledRecently(), iwt: retry.bestWt === undefined ? inferredVictimWt(shooterId, hitShotId) : undefined, vc });
   }, 150);
 }
 
@@ -560,7 +575,7 @@ function wireHitSelf(ctx: NetCtx, shooterId: string, damage: number, health: num
   const { deps } = ctx;
   const {logger} = deps;
   const player = deps.lazyPlayer();
-  victimProxScan(deps, shooterId, player.pos, ctx.nm().getLocalPlayerId(), opts?.shotId, opts?.gd);
+  victimProxScan(deps, shooterId, player.pos, { localId: ctx.nm().getLocalPlayerId(), hitShotId: opts?.shotId, gd: opts?.gd });
   if (player.isDead) {deadSeatHit(ctx, shooterId, damage, health);}
   if (opts?.armor !== undefined && Number.isFinite(opts.armor)) {player.armor = opts.armor;}
   // Shielded hits route to the energy tank (server kept health
