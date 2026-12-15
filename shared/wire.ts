@@ -350,33 +350,36 @@ export function encodeInputMove(seq: number, input: NonNullable<WireInputMove['i
   return new Uint8Array(buf);
 }
 
-function readInputEdge(d: DataView, o: number, stamped: boolean): InputEdge | null {
+function readInputEdge(u8: Uint8Array, o: number, stamped: boolean): InputEdge | null {
   const stride = stamped ? 10 : 8;
-  if (d.byteLength < o + stride) {return null;}
-  const seq = d.getUint32(o, true);
-  const forward = d.getInt8(o + 4), right = d.getInt8(o + 5);
-  const flags = d.getUint8(o + 6);
-  const status = d.getUint8(o + 7);
+  if (u8.byteLength < o + stride) {return null;}
+  // Fixed-width little-endian reads by hand - the per-packet DataView
+  // wrapper was pure allocation on a ~10Hz/player input lane.
+  const seq = (u8[o]! | (u8[o + 1]! << 8) | (u8[o + 2]! << 16) | (u8[o + 3]! << 24)) >>> 0;
+  const f = u8[o + 4]!, r = u8[o + 5]!;
+  const forward = f < 128 ? f : f - 256;
+  const right = r < 128 ? r : r - 256;
+  const flags = u8[o + 6]!;
+  const status = u8[o + 7]!;
   const e: InputEdge = { seq, rotation: { yaw: 0, pitch: 0 },
     input: { forward, right, jump: (flags & 1) ? 1 : 0, ski: (flags & 2) ? 1 : 0, jet: (flags & 4) ? 1 : 0, sprint: (flags & 8) ? 1 : 0, status } };
-  if (stamped) {e.ageMs = d.getUint16(o + 8, true);}
+  if (stamped) {e.ageMs = u8[o + 8]! | (u8[o + 9]! << 8);}
   return e;
 }
 
 export function decodeInputMove(u8: Uint8Array): WireInputMove | null {
   if (u8.length < 11 || u8[0] !== MAGIC || u8[1] !== WIRE_INPUTMOVE) {return null;}
-  const d = new DataView(u8.buffer, u8.byteOffset, u8.byteLength);
   // Frame shapes: stamped 13/23 bytes, legacy 11/19 - anything else is
   // not a well-formed inputMove.
   const stamped = u8.length === 13 || u8.length === 23;
   if (!stamped && u8.length !== 11 && u8.length !== 19) {return null;}
-  const cur = readInputEdge(d, 2, stamped);
+  const cur = readInputEdge(u8, 2, stamped);
   if (!cur || !Number.isFinite(cur.input.forward + cur.input.right)) {return null;}
   const msg: WireInputMove = { type: 'inputMove', seq: cur.seq, ageMs: cur.ageMs, input: cur.input, rotation: { yaw: 0, pitch: 0 } };
   const prevAt = stamped ? 13 : 11;
   const flagAt = stamped ? 12 : 10;
-  if (u8.length > prevAt && d.getUint8(flagAt) === 1) {
-    const prev = readInputEdge(d, prevAt, stamped);
+  if (u8.length > prevAt && u8[flagAt] === 1) {
+    const prev = readInputEdge(u8, prevAt, stamped);
     if (prev) {msg.prev = prev;}
   }
   return msg;
@@ -930,10 +933,13 @@ export function encodeBatch(frames: Uint8Array[], into?: Uint8Array): Uint8Array
   // is overwritten by the next batch, so it's only safe where the send
   // copies at call time (uWS does).
   const out = into && into.byteLength >= n ? into.subarray(0, n) : new Uint8Array(n);
-  const d = new DataView(out.buffer, out.byteOffset, out.byteLength);
   out[0] = MAGIC; out[1] = WIRE_BATCH;
   let o = 2;
-  for (const f of frames) {d.setUint16(o, f.length, true); o += 2; out.set(f, o); o += f.length;}
+  // u16le by hand - a DataView wrapper per batched send was pure allocation.
+  for (const f of frames) {
+    out[o] = f.length & 0xFF; out[o + 1] = f.length >>> 8; o += 2;
+    out.set(f, o); o += f.length;
+  }
   return out;
 }
 

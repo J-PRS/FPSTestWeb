@@ -110,6 +110,12 @@ describe('inputMove binary round-trip', (): void => {
     expect(d.prev!.input.ski).toBe(1);
   });
 
+  it('round-trips high sequence numbers through unsigned little-endian bytes', (): void => {
+    const seq = 0xF0_00_00_2A;
+    const d = decodeInputMove(encodeInputMove(seq, input))!;
+    expect(d.seq).toBe(seq);
+  });
+
   it('rejects non-wire and truncated frames', (): void => {
     expect(decodeInputMove(new Uint8Array([0x00, 0x08]))).toBeNull();
     expect(decodeInputMove(encodeInputMove(1, input).slice(0, 5))).toBeNull();

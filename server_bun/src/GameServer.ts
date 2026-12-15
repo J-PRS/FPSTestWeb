@@ -377,9 +377,9 @@ export class GameServer {
     // string per frame was ~50K throwaway allocs/s at load.
     let u8: Uint8Array | undefined;
     if (typeof message !== 'string') {
-      u8 = message instanceof ArrayBuffer
-        ? new Uint8Array(message)
-        : new Uint8Array(message.buffer, message.byteOffset, message.byteLength);
+      // Bun already hands binary ws frames as Uint8Array/Buffer views;
+      // re-viewing the same buffer allocated one wrapper per input report.
+      u8 = message instanceof ArrayBuffer ? new Uint8Array(message) : message;
     }
     wireRx(ws.data.playerId, typeof message === 'string' ? Buffer.byteLength(message) : message.byteLength,
       u8 === undefined ? `j:${/^.{0,30}?"type":"?([a-zA-Z]+)/.exec(message as string)?.[1] ?? '?'}` : BIN_KIND[u8[1]!]!);

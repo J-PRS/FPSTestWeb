@@ -8,7 +8,7 @@
 
 import { describe, it, expect } from 'bun:test';
 import { ConnectionManager } from '../../src/ConnectionManager.ts';
-import { evScratch, iterBatch } from '../../../shared/wire.ts';
+import { encodeBatch, evScratch, iterBatch } from '../../../shared/wire.ts';
 import { FakeWs } from './chaos.ts';
 import type { ServerWebSocket } from 'bun';
 import type { WebSocketData, ServerMessage } from '../../src/types.ts';
@@ -179,6 +179,17 @@ describe('netcode chaos: frame aliasing + journal replay', () => {
     for (const sub of iterBatch(sent)) {seen.push(sub[0] ?? -1);}
     expect(seen.length).toBe(200);
     expect(seen).toEqual(originals);
+  });
+
+  it('batch frame lengths encode little-endian above one byte', () => {
+    const a = new Uint8Array(300).fill(7);
+    const b = new Uint8Array([9, 8]);
+    const batch = encodeBatch([a, b]);
+    const parts = [...iterBatch(batch)];
+    expect(parts.length).toBe(2);
+    expect(parts[0]!.length).toBe(300);
+    expect(parts[0]![0]).toBe(7);
+    expect(Array.from(parts[1]!)).toEqual([9, 8]);
   });
 
   it('journaled binary events replay verbatim, interleaved in seq order with JSON', () => {
