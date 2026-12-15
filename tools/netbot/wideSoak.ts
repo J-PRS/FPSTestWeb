@@ -34,7 +34,9 @@ const PARK = process.argv.includes('--park');
 // server (SessionManager). Lets a single-box fleet burst instead of
 // pacing. --pace still spreads handshakes; 5-50ms is plenty with it.
 const KEY = arg('--key', process.env.FPS_ADMIN_TOKEN ?? '', String);
-const TAG = Date.now().toString(36);
+// Player ids are global across the server, not room-scoped: parallel
+// driver processes need pid uniqueness or they reclaim each other's seats.
+const TAG = `${process.pid.toString(36)}${Date.now().toString(36)}`;
 const LINKS = [
   { pingMs: 40, jitterMs: 30, lossRate: 0 },
   { pingMs: 80, jitterMs: 60, lossRate: 0 },
@@ -74,12 +76,32 @@ for (const [r, room] of roomNames.entries()) {
 console.log(`wide soak: ${bots.length} bots → ${ROOMS} rooms × ${PER}, pace ${PACE}ms → ~${Math.ceil(bots.length * PACE / 60_000)}min join phase`);
 
 let joined = 0;
+const connectErrors = new Map<string, number>();
 const t0 = Date.now();
 const joinMs: number[] = [];
 const joinOne = async (b: (typeof bots)[0]): Promise<void> => {
   const c0 = Date.now();
-  try { await b.nc.connect(); joined += 1; if (!PARK) {b.bot.start();} }
-  catch { /* socket error - count at the end */ }
+  let lastError: unknown;
+  // Loopback load drivers all share one source IP and hit the server's
+  // unseated-socket flood cap (8 pending, growing only after proven joins).
+  // A real client retries the failed upgrade; the measurement must too,
+  // or it prices the anti-flood gate instead of steady-state capacity.
+  for (let attempt = 0; attempt < 8; attempt += 1) {
+    try {
+      await b.nc.connect();
+      joined += 1;
+      if (!PARK) {b.bot.start();}
+      lastError = undefined;
+      break;
+    } catch (error) {
+      lastError = error;
+      await new Promise((r) => setTimeout(r, 100 + attempt * 100));
+    }
+  }
+  if (lastError !== undefined) {
+    const key = lastError instanceof Error ? lastError.message : String(lastError);
+    connectErrors.set(key, (connectErrors.get(key) ?? 0) + 1);
+  }
   // Time-to-first-gameState is the user-facing "how fast am I in" - but
   // waiting for it serializes the wave (a slow server turns every wave
   // into join latency × bots/parallel). Detach the poll: the join phase
@@ -96,7 +118,8 @@ for (let w = 0; w < bots.length; w += JOIN_PAR) {
 }
 joinMs.sort((a, b) => a - b);
 const jq = (q: number): number => joinMs[Math.min(joinMs.length - 1, Math.floor(joinMs.length * q))]!;
-console.log(`join phase done: ${joined}/${bots.length} connected in ${((Date.now() - t0) / 1000).toFixed(0)}s - first-gameState p50=${jq(0.5)}ms p95=${jq(0.95)}ms max=${joinMs[joinMs.length - 1]}ms`);
+const errText = [...connectErrors.entries()].map(([r, n]) => `${r} x${n}`).join(', ') || 'none';
+console.log(`join phase done: ${joined}/${bots.length} connected in ${((Date.now() - t0) / 1000).toFixed(0)}s - first-gameState p50=${jq(0.5)}ms p95=${jq(0.95)}ms max=${joinMs[joinMs.length - 1]}ms connectErrors=${errText}`);
 await new Promise((r) => setTimeout(r, SECONDS * 1000));
 
 // Snapshot BEFORE teardown - b.nc.close() is what sets nc.closed, so

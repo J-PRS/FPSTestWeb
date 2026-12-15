@@ -7,7 +7,7 @@ import { join, relative } from 'node:path';
  *  fail outright over the ceiling; existing giants are pinned at their
  *  current size + 15% - in-flight edits get room, but a real blow-up
  *  trips the alarm before the file needs a burn-down. */
-const GROWTH_ALLOWANCE = 1.15;
+const GROWTH_ALLOWANCE_PERCENT = 15;
 const CEILING = 900;
 const GRANDFATHERED: Record<string, number> = {
   // Re-pinned at the worker-crash-escalation size - still alarms at +15%.
@@ -181,7 +181,10 @@ for (const dir of ['shared', 'server_bun/src', 'client/src']) {
     const n = src.split('\n').length - (src.endsWith('\n') ? 1 : 0);
     const pinned = GRANDFATHERED[rel];
     if (pinned !== undefined) {
-      if (n > Math.floor(pinned * GROWTH_ALLOWANCE)) {grown.push(`${rel} ${n} > pinned ${pinned} (+15%)`);}
+      // Integer percent arithmetic: pinned*1.15 loses exactness at the
+      // boundary (1300*1.15 is 1494.999... in binary floating point).
+      const growthCap = pinned + Math.floor((pinned * GROWTH_ALLOWANCE_PERCENT) / 100);
+      if (n > growthCap) {grown.push(`${rel} ${n} > pinned ${pinned} (+15%)`);}
     } else if (n > CEILING) {offenders.push(`${rel} ${n} lines`);}
   }
 }

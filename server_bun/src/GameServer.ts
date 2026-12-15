@@ -377,9 +377,9 @@ export class GameServer {
     // string per frame was ~50K throwaway allocs/s at load.
     let u8: Uint8Array | undefined;
     if (typeof message !== 'string') {
-      u8 = message instanceof ArrayBuffer
-        ? new Uint8Array(message)
-        : new Uint8Array(message.buffer, message.byteOffset, message.byteLength);
+      // Bun already hands binary ws frames as Uint8Array/Buffer views;
+      // re-viewing the same buffer allocated one wrapper per input report.
+      u8 = message instanceof ArrayBuffer ? new Uint8Array(message) : message;
     }
     wireRx(ws.data.playerId, typeof message === 'string' ? Buffer.byteLength(message) : message.byteLength,
       u8 === undefined ? `j:${/^.{0,30}?"type":"?([a-zA-Z]+)/.exec(message as string)?.[1] ?? '?'}` : BIN_KIND[u8[1]!]!);
@@ -780,9 +780,9 @@ export class GameServer {
     this.bunServer = server;
     // uWS topic fanout: reliable broadcast frames publish once to every
     // subscribed ws instead of a send-per-conn loop (send was ~25% of
-    // CPU at 64 sockets). Per-conn paths (ticks, sendToPlayer, excludes)
-    // stay direct.
-    ConnectionManager.publishFns.add((topic: string, data: string | Uint8Array): void => { server.publish(topic, data as string | Uint8Array<ArrayBuffer>); });
+    // CPU at 64 sockets). Per-conn frames also ride one-subscriber topics
+    // through ConnectionManager.sendWire; adapters/tests fall back direct.
+    ConnectionManager.publishFns.add((topic: string, data: string | Uint8Array): number => server.publish(topic, data as string | Uint8Array<ArrayBuffer>));
   }
 
   /** Dev-restart seat snapshot - humans only, bots re-mint from spec.bots.

@@ -76,6 +76,9 @@ const EXEMPT: Record<string, string> = {
   jetpack: 'remote anim relay',
   knockback: 'impulse echo - remote frames carry the result',
   padBoing: 'launch FX relay - remote frames carry the resulting velocity',
+  invUse: 'root window relay - the pin pos + duration reproduce the freeze from the wire edge',
+  invBreak: 'channel-cancel relay - position truth rides the normal sim channel',
+  invDone: 'refit relay - class/perk truth arrives through the roster echo',
   loiterDive: 'dive FX relay - the blast arrives through the mineBoom funnel',
 
   projRide: 'cosmetic pairing relay - destroy events carry the contact pos',

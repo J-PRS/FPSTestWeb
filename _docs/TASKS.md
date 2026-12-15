@@ -172,7 +172,10 @@
 - **Capacity knee** - `_docs/2026-10-31_CAPACITY_KNEE.md`: spatial
   indexing/staggered far emit and paced intro caps have landed; the current
   measured hot row is socket send/quiet-frame cadence. L8 matchmaker
-  placement exists; only saturated multi-core capacity evidence remains open.
+  placement exists; loopback fleet scaling evidence now exists in
+  `_docs/2026-10-23_DUEL_CAPACITY.md` (768 active duel CCU across 8
+  workers, zero dropped/held frames). Production deployment evidence remains
+  ops evidence, not missing harness proof.
   OCI reality check:
   `_docs/2026-10-31_OCI_CAPACITY_INVESTIGATION.md` (~1000 CCU today,
   Caddy TLS the top process).
@@ -181,7 +184,7 @@
   - [x] **L2 quiet-room tick** - heartbeat at ~4 Hz when fully suppressed, instead of an unconditional frame per tick. Loss-metric + stateHash semantics pinned in scenario tests; measured 279 CCU/core parked vs 199 active in the fixed 2026-12-15 harness (see `_docs/2026-10-23_DUEL_CAPACITY.md`).
   - [x] **L5 sample phase marks** - DONE: every 10th room-tick (all-or-none). Measured 27.0%/237 CCU vs L1's 26.6%/240 - sub-noise, kept anyway (strictly less work).
   - [x] **L6 frame arena** - DONE (correctness fix): shared frameArena views were retained in outboxes until flush - every queued frame aliased the last-encoded one. Per-conn arenas via `frameArenaFor`. Measured **259 CCU/core**.
-  - [x] **L8 matchmaker placement** - DONE: `server_bun/src/fleet.ts` + `fleetDir.ts` place rooms on the least-CCU live non-draining worker, pin first-join placement with short-lived pending claims, release rooms on worker death, and spread tied mints by weighing claims like seats. Targeted validation 2026-12-15: `cd server_bun && bun test tests/fleetDir.test.ts tests/scenarios/fleetFuzz.test.ts` 12/12 green. Multi-core production capacity validation remains deployment/ops evidence, not missing placement logic.
+  - [x] **L8 matchmaker placement** - DONE: `server_bun/src/fleet.ts` + `fleetDir.ts` place rooms on the least-CCU live non-draining worker, pin first-join placement with short-lived pending claims, release rooms on worker death, and spread tied mints by weighing claims like seats. Targeted validation 2026-12-15: `cd server_bun && bun test tests/fleetDir.test.ts tests/scenarios/fleetFuzz.test.ts` 12/12 green. Loopback scaling evidence 2026-12-15: 768 active duel CCU across 8 workers with zero dropped/held frames; production deployment evidence remains ops evidence.
   - [ ] **Record every run** in the report with command + activity mix (a run without its ball/creature setting is not comparable).
 - **Server hot-path footgun audit** - see `_docs/2026-10-23_SERVER_HOTPATH_AUDIT.md`. Suggested order:
   - [x] **#1 `projStep` scratch** - DONE (f7e962bd): `into?: Vec3` in `shared/projSim.ts`; one `stepScratch` per `RoomProjectiles` covers from/detonate.

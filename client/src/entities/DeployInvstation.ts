@@ -1,0 +1,122 @@
+import * as THREE from 'three';
+import { nextTargetId } from './targetIds.js';
+import { getGlowTexture } from '../effects/glowTexture.js';
+import { unfoldDone as bodyUnfoldDone, tickUnfold, damageDeploy, healDeploy } from './deployBody.js';
+import type { Terrain } from '../world/terrain.js';
+import { DEPLOY_ITEMS } from '../../../shared/deployItems.js';
+
+// Inventory station platform - the Tribes refit deck: step on slow, get
+// rooted for the channel, come out with the banked loadout applied. A
+// flat step-upon plate with an amber trim ring (the healing pad owns
+// green) and four holo posts that flare while someone channels.
+// Server owns the refit logic entirely - this class is the visual body.
+// Rare enough (cap 1/player) that plain meshes beat a part pool.
+
+const _plateMat = new THREE.MeshLambertMaterial({ color: 0x4A_42_38 });
+const _darkMat = new THREE.MeshLambertMaterial({ color: 0x24_20_1C });
+const _trimMat = new THREE.MeshBasicMaterial({ color: 0xFF_AA_33 });
+const _postMat = new THREE.MeshBasicMaterial({
+  color: 0xFF_CC_66, transparent: true, opacity: 0.55,
+  blending: THREE.AdditiveBlending, depthWrite: false,
+});
+const _geoPlate = new THREE.CylinderGeometry(1.2, 1.35, 0.3, 8);
+const _geoTrim = new THREE.TorusGeometry(1.1, 0.07, 6, 8);
+const _geoPost = new THREE.BoxGeometry(0.1, 1.4, 0.1);
+const _geoStep = new THREE.BoxGeometry(0.5, 0.12, 0.28);
+
+export class DeployInvstation {
+  readonly id: number;
+  readonly candId: string;
+  readonly pos = new THREE.Vector3();
+  readonly vel = new THREE.Vector3(); // bolted down - knockback no-ops
+  dead = false;
+  health = DEPLOY_ITEMS.invstation.hp;
+  maxHealth = DEPLOY_ITEMS.invstation.hp;
+  armor = 0;
+
+  readonly group = new THREE.Group();
+  private readonly trim: THREE.Mesh;
+  private readonly posts: THREE.Mesh[] = [];
+  private readonly glow: THREE.Sprite;
+  private animT = Math.random() * 10;
+  /** Channel flare 0..1 - the wire/local path drives active, the visual
+   *  eases toward it: posts brighten and the deck pulse quickens while
+   *  a body is rooted on the plate. */
+  private channel = 0;
+  private channelActive = false;
+  unfoldT = 0;
+  private readonly scene: THREE.Scene;
+
+  constructor(scene: THREE.Scene, terrain: Terrain, pos: THREE.Vector3) {
+    this.scene = scene;
+    this.id = nextTargetId();
+    this.candId = `dep:${this.id}`;
+    this.pos.copy(pos);
+    const bg = terrain.getHeight(pos.x, pos.z);
+    if (Number.isFinite(bg)) {this.pos.y = bg;}
+
+    const plate = new THREE.Mesh(_geoPlate, _plateMat);
+    plate.position.y = 0.15;
+    plate.castShadow = true;
+    this.group.add(plate);
+    this.trim = new THREE.Mesh(_geoTrim, _trimMat);
+    this.trim.rotation.x = Math.PI / 2;
+    this.trim.position.y = 0.31;
+    this.group.add(this.trim);
+    // Entry step lip - the "small platform you step on" read.
+    const step = new THREE.Mesh(_geoStep, _darkMat);
+    step.position.set(0, 0.06, 1.35);
+    this.group.add(step);
+    for (let i = 0; i < 4; i += 1) {
+      const a = (i / 4) * Math.PI * 2 + Math.PI / 4;
+      const post = new THREE.Mesh(_geoPost, _postMat);
+      post.position.set(Math.cos(a) * 0.95, 0.9, Math.sin(a) * 0.95);
+      this.group.add(post);
+      this.posts.push(post);
+    }
+    this.glow = new THREE.Sprite(new THREE.SpriteMaterial({
+      map: getGlowTexture(), color: 0xFF_AA_33, transparent: true,
+      blending: THREE.AdditiveBlending, depthWrite: false, opacity: 0.4,
+    }));
+    this.glow.scale.setScalar(1.2);
+    this.glow.position.y = 0.6;
+    this.group.add(this.glow);
+
+    this.group.position.copy(this.pos);
+    scene.add(this.group);
+  }
+
+  /** Unfold beat while the thrown pod is airborne - same contract as
+   *  DeployStation so the pod path treats every seated kit identically. */
+  tickUnfold(dt: number): void { tickUnfold(this, dt); }
+
+  unfoldDone(): void { bodyUnfoldDone(this); }
+
+  /** Channel open/closed - invUse/invBreak/invDone on the wire, or the
+   *  offline mirror. Purely visual: the posts say someone is inside. */
+  setChannel(active: boolean): void { this.channelActive = active; }
+
+  update(dt: number): void {
+    if (this.dead) {return;}
+    tickUnfold(this, dt);
+    this.animT += dt;
+    this.channel += ((this.channelActive ? 1 : 0) - this.channel) * Math.min(1, dt * 6);
+    const pulse = Math.sin(this.animT * (2 + this.channel * 5)) * 0.5 + 0.5;
+    this.trim.scale.setScalar(1 + pulse * 0.04 + this.channel * 0.08);
+    for (const post of this.posts) {
+      post.scale.y = 1 + this.channel * 0.5 + pulse * 0.05;
+    }
+    this.glow.material.opacity = 0.3 + pulse * 0.15 + this.channel * 0.5;
+    this.glow.scale.setScalar(1.1 + this.channel * 0.9);
+  }
+
+  takeDamage(dmg: number): void { damageDeploy(this, dmg); }
+  heal(amt: number): void { healDeploy(this, amt); }
+
+  dispose(scene: THREE.Scene): void {
+    (scene ?? this.scene).remove(this.group);
+    // Geometries/materials are module-shared - nothing per-instance to
+    // dispose except the sprite's material (unique per station).
+    this.glow.material.dispose();
+  }
+}

@@ -28,7 +28,7 @@ import { DEPLOY_KINDS, type DeployKind } from '../../shared/deployables.ts';
 import { perkBanksAtRespawn, isPerkId } from '../../shared/perks.ts';
 import { CLASS_STATS, type ArmorClass } from '../../shared/botClasses.ts';
 import { CLIENT_STATUS_MASK } from '../../shared/status.ts';
-import { WEAPONS, sanitizeKit } from '../../shared/weapons.ts';
+import { WEAPONS, sanitizeKit, getWeaponStats, magReloadS } from '../../shared/weapons.ts';
 import { wallNow } from './wallClock.ts';
 
 /** weaponType is a claim the cadence law and belt costs key off - an
@@ -69,6 +69,16 @@ const optWeaponType = (v: unknown): { ok: boolean; v?: number } => {
   if (Number.isInteger(v) && (v as number) in WEAPONS) {return { ok: true, v: v as number };}
   return { ok: false };
 };
+
+/** Manual-det trigger pull (Hornet): the reload key IS the detonator.
+ *  Lives at the reload-intent boundary because the pop must commit before
+ *  the mag cycle starts; a dead seat or a no-cycle weapon never triggers. */
+function manualDetTrigger(h: MessageHandler, playerId: string, weaponType: number): void {
+  if (getWeaponStats(weaponType)?.manualDet !== true || magReloadS(weaponType) <= 0) {return;}
+  const player = h.playerManager.getPlayer(playerId);
+  if (!player || player.isDead) {return;}
+  h.roomInfo.detonateSticks?.(playerId, weaponType);
+}
 
 export interface RateLimit {
   maxCount: number;
@@ -499,7 +509,10 @@ export const WIRE: { [K in ClientMessage['type']]?: WireEntry<K> } = {
       const fireAt = typeof obj.fireAt === 'number' && Number.isFinite(obj.fireAt) ? obj.fireAt as number : undefined;
       return { success: true, data: { type: 'reload', weaponType: w as number, fireAt } };
     },
-    handle: (h, id, m): void => h.combat.reload(id, m.weaponType, (m as { fireAt?: number }).fireAt),
+    handle: (h, id, m): void => {
+      manualDetTrigger(h, id, m.weaponType);
+      h.combat.reload(id, m.weaponType, (m as { fireAt?: number }).fireAt);
+    },
   },
 
   snapshotRequest: {

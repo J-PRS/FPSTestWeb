@@ -9,7 +9,7 @@
 import { WeaponType } from './weaponTable.ts';
 import { WEAPONS } from './weaponRows.ts';
 
-export type DeployKind = 'turret' | 'mortar' | 'cgturret' | 'mine' | 'station' | 'drone' | 'shield' | 'nugget' | 'beacon' | 'watersphere' | 'tether' | 'pad' | 'loiter' | 'spider' | 'jammer' | 'motion' | 'hopper'
+export type DeployKind = 'turret' | 'mortar' | 'cgturret' | 'mine' | 'station' | 'drone' | 'shield' | 'nugget' | 'beacon' | 'watersphere' | 'tether' | 'pad' | 'loiter' | 'spider' | 'jammer' | 'motion' | 'hopper' | 'invstation'
   // Authored-only base assets - cap 0 means a player can never plant one;
   // they exist only via the map spec `deploys` block.
   | 'generator' | 'sensor' | 'baseturret';
@@ -109,6 +109,13 @@ export const DEPLOY_ITEMS: Record<DeployKind, DeployItemDef> = {
   hopper:  { label: 'Hopper', cap: 1, hp: 100, ttlS: 180, cost: 5, range: 65, fireInterval: 1.6, damage: 12, blastRadius: 5, knockback: 8, projSpeed: 60, relaunchRange: 75, minDwell: 3, hopT: 1.6, armS: 0.8, bodyR: 1.2, bodyH: 1.8 },
   mine:    { label: 'Mine',    cap: 6, hp: 20,  ttlS: 120, cost: 2, armS: 1, triggerDist: 3.2, blastRadius: 6, blastDamage: 22, knockback: 12, bodyR: 0.5, bodyH: 0.35 },
   station: { label: 'Healing Pad', cap: 1, hp: 80,  ttlS: 240, cost: 2, range: 9, fireInterval: 0.5, healRate: 0.09, bodyR: 1.4, bodyH: 1.1 },
+  // Inventory station - the Tribes refit platform: step on slow, rooted
+  // for the channel, come out with banked class/perk picks applied and
+  // ammo/belt refilled - no death, no spawn teleport. Low flat plate so
+  // it reads as a step-upon deck, not a kiosk. triggerDist is the use
+  // ring; the channel/cooldown numbers live in deployTuning (server
+  // behavior, not menu facts).
+  invstation: { label: 'Inventory Station', cap: 1, hp: 100, ttlS: 300, cost: 4, armS: 1, triggerDist: 2.2, bodyR: 1.2, bodyH: 0.45 },
   drone:   { label: 'Drone',   cap: 2, hp: 40,  ttlS: 90,  cost: 2, range: 35, fireInterval: 1.6, damage: 9, hoverUp: 2.5, bodyR: 0.7, bodyH: 0.6 },
   // Barrier: the dome is an energy FIELD - it stops shells, not bodies.
   // The bodyR/bodyH here is just the emitter post it unfolds from.

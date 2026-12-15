@@ -5,6 +5,7 @@
 import type { NetCtx } from './ctx.js';
 import { reconcileReplicas } from '../replicas.js';
 import type { DeployKind } from '../../../../shared/deployables.js';
+import type { ArmorClass } from '../../../../shared/botClasses.js';
 
 export function wireDeployables(ctx: NetCtx): void {
   const { deps, networkManager } = ctx;
@@ -61,6 +62,19 @@ export function wireDeployables(ctx: NetCtx): void {
   networkManager.onPadBoing = (id, pos, n): void => {
     if (!Number.isFinite(pos.x + pos.y + pos.z + n.x + n.y + n.z)) {deps.logger.warn(`padBoing #${id} dropped: non-finite payload`); return;}
     mgr().padBoing(id, pos, n);
+  };
+  networkManager.onInvUse = (id, pid, pos, durS): void => {
+    if (!Number.isFinite(pos.x + pos.y + pos.z + durS)) {deps.logger.warn(`invUse #${id} dropped: non-finite payload`); return;}
+    mgr().invChannel(id, true);
+    if (pid === localId()) {deps.lazyPlayer().stationFreeze(pos, durS);}
+  };
+  networkManager.onInvBreak = (id, pid): void => {
+    mgr().invChannel(id, false);
+    if (pid === localId()) {deps.lazyPlayer().stationRelease();}
+  };
+  networkManager.onInvDone = (id, pid, cls): void => {
+    mgr().invChannel(id, false);
+    if (pid === localId()) {deps.lazyPlayer().applyStationRefit(cls as ArmorClass);}
   };
   networkManager.onLoiterDive = (id, pos, vel): void => {
     if (!Number.isFinite(pos.x + pos.y + pos.z + vel.x + vel.y + vel.z)) {deps.logger.warn(`loiterDive #${id} dropped: non-finite payload`); return;}

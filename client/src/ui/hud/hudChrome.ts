@@ -156,7 +156,7 @@ export function setSpectatorHint(h: HUD, on: boolean): void {
   /* Status effects (cloak/shield/mend) share one chrome shape: a top-center
      chip + a full-screen edge vignette. Colors/offsets live in hud.css - 
      these methods just flip elements on and off. */
-export function setStatusFx(h: HUD, kind: 'cloak' | 'shield' | 'mend', label: string, on: boolean): void {
+export function setStatusFx(h: HUD, kind: 'cloak' | 'shield' | 'mend' | 'refit', label: string, on: boolean): void {
     const fx = h.statusFx.get(kind);
     if (on && !fx) {
       const vig = document.createElement('div');

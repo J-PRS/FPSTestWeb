@@ -333,3 +333,30 @@ record the phase deltas here (append a "Measured" subsection per item).
   still dominates both profiles, so no CPU/capacity claim is made; the hard
   claim is exact allocation removal by construction, with the sample share
   movement directional only.
+- **Binary ingress/egress wrappers (2026-12-15)** - websocket binary ingress
+  now uses Bun's incoming Uint8Array/Buffer view directly, inputMove decoding
+  reads fixed-width little-endian bytes without a per-packet DataView, and
+  batch encoding writes u16 length prefixes directly. Command: `FPS_NO_STANDING=1
+  bun _tools/profload.ts --bots 64 --roomspec duel=32 --mode duel --secs 30
+  --settle 8 --cpuprof`. After profile
+  `_scratch/profiles/CPU.20261215.144301.28868.0.001.cpuprofile` (trim 8.5s,
+  311 steady-state samples): no sampled DataView/decodeInputMove/encodeBatch
+  rows and no onMessage-owned buffer-wrap parent row; `onMessage` total was
+  63/311 samples (20.3%) versus 36/114 (31.6%) in the prior short noisy
+  profile, but the sample counts and combat mix are too different for a CPU
+  claim. Capacity measured 272 CCU/core with zero dropped/held frames, inside
+  the noisy band. The hard claim is exact wrapper/allocation removal by
+  construction plus disappearance of the convicted profile rows.
+- **Tick-frame retention/view churn (2026-12-15)** - tick callers now mark
+  per-conn arena frames stable through the collect window, skipping the
+  generic evScratch ring classification only on that provenance-safe lane;
+  generic binary sends keep the copy-on-ring-wrap protection. Tick arenas
+  also cache the sized view when consecutive frames share a byte length.
+  Command: `FPS_NO_STANDING=1 bun _tools/profload.ts --bots 64 --roomspec
+  duel=32 --mode duel --secs 30 --settle 8 --cpuprof`. After profile
+  `_scratch/profiles/CPU.20261215.145602.4524.0.001.cpuprofile` (trim 8.5s,
+  200 steady-state samples): no isEvScratch samples under the tick path,
+  encodeTickFrame self 1/200 samples (0.5%), and capacity measured 307
+  CCU/core with zero dropped/held frames. Capacity is inside the noisy
+  band, so the hard claims are exact native-call/allocation removal by
+  construction plus disappearance of the convicted tick-path rows.

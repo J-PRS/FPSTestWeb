@@ -8,7 +8,7 @@
  *  Usage:
  *    bun _tools/profload.ts --bots 64 --rooms prof1,prof2
  *    bun _tools/profload.ts --bots 64 --cpuprof --secs 60
- *    bun _tools/profload.ts --bots 64 --fleet 4 --secs 60
+ *    bun _tools/profload.ts --bots 64 --fleet 4 --drivers 4 --secs 60
  *    bun _tools/profload.ts --attach 8001 --secs 30   # measure a live server only
  *
  *  Env: FPS_PORT (default 8001) FPS_MAP (optional map override).
@@ -34,8 +34,10 @@ const MODE = arg('mode', 'ctf');
 const PARK = process.argv.includes('--park');
 const SECS = Number.parseInt(arg('secs', '60'), 10);
 const SETTLE = Number.parseInt(arg('settle', '18'), 10);
-const JOINPAR = arg('join-parallel', '1'); // waves of N concurrent connects
+const JOINPAR = arg('join-parallel', '1'); // waves of N concurrent connects per driver
 const JOINPACE = arg('join-pace', '10');
+const DRIVERS = Number.parseInt(arg('drivers', '1'), 10);
+if (!Number.isInteger(DRIVERS) || DRIVERS < 1 || DRIVERS > 16) {throw new Error('--drivers must be an integer 1..16');}
 const CPUPROF = process.argv.includes('--cpuprof');
 const ATTACH = process.argv.includes('--attach');
 const FLEET = Number.parseInt(arg('fleet', '0'), 10);
@@ -138,6 +140,27 @@ async function wireKindsSum(ports: number[]): Promise<WireKinds | null> {
     }
   }
   return any ? out : null;
+}
+
+async function workerMetricRows(ports: number[]): Promise<Record<string, unknown>[] | undefined> {
+  if (ports.length === 0) {return undefined;}
+  const rows: Record<string, unknown>[] = [];
+  for (const port of ports) {
+    const m = await metrics(port) as { players?: number; bandwidth?: { tickMs?: { avg?: number; max?: number }; tickFramesDroppedPerSec?: number; tickFramesHeldPerSec?: number; sendsPerSec?: number; scanMs?: number; frameMs?: number } } | null;
+    if (!m) {continue;}
+    rows.push({
+      port,
+      players: m.players,
+      tickMsAvg: m.bandwidth?.tickMs?.avg,
+      tickMsMax: m.bandwidth?.tickMs?.max,
+      dropped: m.bandwidth?.tickFramesDroppedPerSec,
+      held: m.bandwidth?.tickFramesHeldPerSec,
+      sendsPerSec: m.bandwidth?.sendsPerSec,
+      scanMs: m.bandwidth?.scanMs,
+      frameMs: m.bandwidth?.frameMs,
+    });
+  }
+  return rows.length > 0 ? rows : undefined;
 }
 
 async function fleetWorkers(port: number): Promise<{ id: string; port: number; up: boolean; ccu: number; rooms: string[] }[] | null> {
@@ -271,15 +294,23 @@ try {
     return ((await metrics(PORT)) as { players?: number } | null)?.players ?? 0;
   };
 
-  // wideSoak is the live driver (server_bun/tools/netBot.ts was retired):
-  // one proc, --rooms N --bots PER. Loopback is throttle-exempt, so pace 5ms.
-  try { unlinkSync('_tools/devin_scratch/profload_rooms.log'); } catch { /* none yet */ }
-  track(Bun.spawn(
-    [BUN, '../tools/netbot/wideSoak.ts', '--rooms', String(ROOMS.length), '--bots', String(Math.ceil(BOTS / ROOMS.length)),
-      '--seconds', String(SETTLE + SECS + 150), '--pace', JOINPACE, '--join-parallel', JOINPAR, '--url', `ws://localhost:${PORT}/ws`, '--roombase', ROOMS[0] ?? 'prof', '--roomlist', ROOMS.join(','), '--mode', MODE, '--key', KEY, ...(PARK ? ['--park'] : []), ...(FLEET > 0 ? ['--resolve'] : [])],
-    { cwd: 'server_bun', stdout: Bun.file(`_tools/devin_scratch/profload_rooms.log`), stderr: Bun.file(`_tools/devin_scratch/profload_rooms.log`), stdin: 'ignore' },
-  ), 'netBot');
-  log(`${BOTS} bots across ${ROOMS.length} rooms -- settling ${SETTLE}s`);
+  // wideSoak is the live driver (server_bun/tools/netBot.ts was retired).
+  // High-CCU runs split rooms across driver processes so the measurement is
+  // not capped by one client harness event loop before the server saturates.
+  const driverCount = Math.min(DRIVERS, ROOMS.length);
+  for (let d = 0; d < driverCount; d += 1) {
+    const start = Math.floor((d * ROOMS.length) / driverCount);
+    const end = Math.floor(((d + 1) * ROOMS.length) / driverCount);
+    const chunk = ROOMS.slice(start, end);
+    const logPath = `_tools/devin_scratch/profload_rooms${driverCount > 1 ? `_${d}` : ''}.log`;
+    try { unlinkSync(logPath); } catch { /* none yet */ }
+    track(Bun.spawn(
+      [BUN, '../tools/netbot/wideSoak.ts', '--rooms', String(chunk.length), '--bots', String(Math.ceil(BOTS / ROOMS.length)),
+        '--seconds', String(SETTLE + SECS + 150), '--pace', JOINPACE, '--join-parallel', JOINPAR, '--url', `ws://localhost:${PORT}/ws`, '--roombase', chunk[0] ?? 'prof', '--roomlist', chunk.join(','), '--mode', MODE, '--key', KEY, ...(PARK ? ['--park'] : []), ...(FLEET > 0 ? ['--resolve'] : [])],
+      { cwd: 'server_bun', stdout: Bun.file(logPath), stderr: Bun.file(logPath), stdin: 'ignore' },
+    ), `netBot${d}`);
+  }
+  log(`${BOTS} bots across ${ROOMS.length} rooms via ${driverCount} driver(s) -- settling ${SETTLE}s`);
   await sleep(SETTLE * 1000);
 
   // Serial-paced joins outrun the settle window at any real bot count
@@ -315,6 +346,7 @@ try {
   const bw = (m1 as { bandwidth?: { tickMs?: { avg?: number; max?: number }; phaseMs?: Record<string, number>; tickFramesDroppedPerSec?: number; tickFramesHeldPerSec?: number } } | null)?.bandwidth;
   players = await readPlayers();
   const fleetEnd = FLEET > 0 ? await fleetWorkers(PORT) : null;
+  const workerMetrics = await workerMetricRows(measurePorts);
   if (rx) {log(`rxByKind: ${JSON.stringify(rx.rx)}\ntxByKind: ${JSON.stringify(rx.tx)}`);}
   console.log(JSON.stringify({
     cpuPct: +measured.total.toFixed(1),
@@ -346,7 +378,9 @@ try {
     ccuPerCore: players ? +(100 / (measured.total / players)).toFixed(0) : null,
     profileSkipSeconds: CPUPROF ? +profileSkipSeconds.toFixed(1) : undefined,
     fleet: FLEET > 0 ? FLEET : undefined,
+    drivers: driverCount,
     workers: fleetEnd ?? undefined,
+    workerMetrics,
     mode: MODE,
     parked: PARK,
   }, null, 1));

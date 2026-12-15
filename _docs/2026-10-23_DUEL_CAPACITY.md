@@ -43,6 +43,60 @@ Rules learned the hard way (two earlier runs were thrown away):
   the number more than room shape does at these sizes. Bots fight, so all
   runs below are "everyone in combat", which is the worst case.
 
+### 2026-12-15 high-CCU multi-driver / fleet measurements
+
+The harness now measures the real join and fleet planes instead of stopping
+at the client-driver bottleneck: `profload --drivers N` partitions the room
+list across independent wideSoak processes, wideSoak retries failed websocket
+upgrades because loopback drivers share one source IP and therefore hit the
+server's intentional unseated-socket flood cap (8 pending joins, growing only
+after proven joins), and NetClient ignores close events from stale retry
+sockets. Final join evidence was clean in every run below: each driver
+connected 48/48 bots with `connectErrors=none`.
+
+All rows are active empty-world duel rooms, all bots in combat, loopback
+clients, no TLS/Caddy/browser render cost, 15s measurement after 8s settle.
+CPU is percent of one core-equivalent; fleet CPU sums matchmaker + workers.
+
+| shape | players | CPU | worst worker tick max | dropped/held |
+|---|---:|---:|---:|---:|
+| single process, 96 rooms | 192 | 59.0% | 48.05ms | 0 / 0 |
+| fleet 4, 96 rooms | 192 | 94.5% total (workers 20.7-26.3%, matchmaker 0.6%) | 4.14-8.55ms | 0 / 0 |
+| single process, 192 rooms | 384 | 94.7% | 14.29ms | 0 / 0 |
+| fleet 4, 192 rooms | 384 | 162.9% total (workers 38.8-42.5%, matchmaker 1.0%) | 4.22-10.66ms | 0 / 0 |
+| fleet 8, 384 rooms | 768 | 317.3% total (workers 36.9-44.3%, matchmaker 0.9%) | 10.50-16.42ms | 0 / 0 |
+
+Interpretation: a single optimized server process now carries **384 observed
+active duel CCU at 94.7% of one core** in this harness with zero dropped or
+held tick frames; this is observed load, not a linear capacity projection.
+
+2026-12-15 unicast-publish A/B, same single-process shape (`384` bots across
+`192` duel rooms, 8 drivers, 15s measurement after 8s settle). The baseline
+was a detached clean worktree at `2f904442`; both runs carried ~7606
+batched sends/s and zero dropped/held frames. This is one matched loopback
+pair, not a statistical sweep:
+
+| lane | CPU | send invocation | tick avg/max | CCU/core |
+|---|---:|---:|---:|---:|
+| direct `ws.send` baseline | 92.1% | 35.8us/call | 0.14ms / 7.72ms | 417 |
+| unique-topic `server.publish` | 85.8% | 2.2us/call | 0.06ms / 6.36ms | 447 |
+
+Read the send column as invocation cost only: publish still does real
+transport work inside the native event loop, so the 93.9% invocation-cost
+reduction is deliberately not claimed as a 25% total-CPU win. The hardened
+claim is the matched process total: **6.3 percentage points less CPU at the
+same 384-player load and send rate**, with a corresponding 7.2% CCU/core
+increase in this pair.
+Fleet costs more total CPU at fixed load because every worker duplicates
+fixed process/runtime overhead, and these rows are not exact efficiency
+verdicts because combat frame counts differ by up to roughly a quarter. The
+fleet's value is the horizontal ceiling removal the table shows directly:
+768 active duel CCU stayed clean across eight workers at roughly 3.17
+core-equivalents total server CPU, with every worker's worst tick below
+17ms and zero drops/held. Production capacity remains lower than these
+loopback numbers because TLS/proxying, WAN retransmit/loss, real client
+behavior, and browser render competition are outside the harness.
+
 ## 2. Measured baseline
 
 | shape | players | core | room tick | per client | CCU/core |

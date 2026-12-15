@@ -8,6 +8,7 @@ import * as THREE from 'three';
 import type { DeployTurret } from '../entities/DeployTurret.js';
 import type { Mine } from '../entities/Mine.js';
 import {type DeployStation, DeployStation as StationClass} from '../entities/DeployStation.js';
+import type { DeployInvstation } from '../entities/DeployInvstation.js';
 import type { DeployDrone } from '../entities/DeployDrone.js';
 import type { DeployShield } from '../entities/DeployShield.js';
 import type { DeployBeacon } from '../entities/DeployBeacon.js';
@@ -281,6 +282,13 @@ export class DeployAdopter {
   /** Recharge pad - standing in the envelope refills energy fast and
    *  health slowly. Aggro bait by design: it's a dep: candidate, so the
    *  wildlife gnaws it while it works. */
+  /** Inventory station - online the server owns the whole refit (the
+   *  invUse/invDone wire edges drive freeze + application); offline the
+   *  platform is visual-only for now, so the adopt is pure animation. */
+  adoptInvstation(b: DeployInvstation, owner?: DeployOwner): void {
+    this.mkItem('invstation', b, owner, (dt): void => { b.update(dt); });
+  }
+
   adoptStation(s: DeployStation, owner?: DeployOwner): void {
     const p = this.deps.lazyPlayer();
     const item: Item = {

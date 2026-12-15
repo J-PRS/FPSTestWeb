@@ -196,7 +196,11 @@ export class NetClient {
         if (typeof ev.data === 'string') {this.onMessage(JSON.parse(ev.data) as ServerMessage);}
         else {this.onBinary(new Uint8Array(ev.data as ArrayBuffer));}
       };
-      ws.onclose = (ev: { code: number; reason: string }) => { this.closed = true; this.closeInfo = `${ev.code} ${ev.reason}`; };
+      ws.onclose = (ev: { code: number; reason: string }) => {
+        // Retried connects can overlap a stale failure's close event; only
+        // the current socket may poison the live client state.
+        if (this.ws === ws) {this.closed = true; this.closeInfo = `${ev.code} ${ev.reason}`;}
+      };
       ws.onerror = () => reject(new Error(`netbot ${this.id} ${transport} error`));
       // RtcGameSocket.dial resolves only after a channel opened - the open
       // event fired before these handlers existed, so re-arm manually.

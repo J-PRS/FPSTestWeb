@@ -556,6 +556,35 @@ export class Room {
     this.applyClassScale(playerId);
   }
 
+  /** Inventory-station refit - the channel completed, so the banked
+   *  next-life picks apply mid-life in place: no death, no spawn
+   *  teleport. Reuses the reconnect path's mid-life application (the
+   *  chassis health delta + shadow scale ride along), then resupplies
+   *  ammo and belt. Health is NOT refilled - a free heal is what the
+   *  respawn bank exists to prevent, and the healing pad owns that job.
+   *  Returns the applied state for the wire echo, null if the seat is
+   *  gone/dead (the channel break already broadcast by then). */
+  applyStationRefit(playerId: string): { cls: string; perk: string; perk2: string } | null {
+    const p = this.players.getPlayer(playerId);
+    if (!p || p.isDead) {return null;}
+    if (p.pendingClass) {
+      const pick = p.pendingClass;
+      this.applyClaimedClass(playerId, pick);
+      p.pendingClass = undefined;
+    }
+    if (p.pendingPerk || p.pendingPerk2) {
+      this.applyClaimedPerk(playerId, p.pendingPerk ?? p.perk ?? 'none', p.pendingPerk2 ?? p.perk2);
+    }
+    // The shadow's jet/energy economy rederives from the LIVE perks -
+    // the reconnect path never needed this line (the shadow reseats
+    // wholesale), the mid-life seam does or a featherjets swap would
+    // stay cosmetic client-only.
+    this.moveSim.setPerk(playerId, p.perk, p.perk2);
+    p.ammoPool.clear(); // absent cell reads full - clear IS the refill
+    p.beltCharges = BELT_MAX;
+    return { cls: p.armorClass, perk: p.perk ?? 'none', perk2: p.perk2 ?? 'none' };
+  }
+
   /** Same stale-claim seam for perks: the seat's perk came from the blob,
    *  the handshake carries what the rejoiner actually picked. */
   applyClaimedPerk(playerId: string, claim: string, claim2?: string): void {

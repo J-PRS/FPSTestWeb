@@ -8,12 +8,18 @@
 
 import { describe, it, expect } from 'bun:test';
 import { ConnectionManager } from '../../src/ConnectionManager.ts';
-import { evScratch, iterBatch } from '../../../shared/wire.ts';
+import { encodeBatch, evScratch, iterBatch } from '../../../shared/wire.ts';
 import { FakeWs } from './chaos.ts';
 import type { ServerWebSocket } from 'bun';
 import type { WebSocketData, ServerMessage } from '../../src/types.ts';
 
 const asWs = (w: FakeWs) => w as unknown as ServerWebSocket<WebSocketData>;
+
+class SubscribingFakeWs extends FakeWs {
+  subscriptions = new Set<string>();
+  subscribe(topic: string): void { this.subscriptions.add(topic); }
+  unsubscribe(topic: string): void { this.subscriptions.delete(topic); }
+}
 
 const evOf = (data: string | Uint8Array): number =>
   (JSON.parse(data as string) as { ev: number }).ev;
@@ -50,6 +56,76 @@ describe('netcode chaos: wire layer', () => {
     const bTypes = wsB.sentRaw.map(d => (JSON.parse(d as string) as { text: string }).text);
     expect(aTypes).toEqual(['for-a', 'for-all']);          // exclude honored, other's only hidden
     expect(bTypes).toEqual(['for-b', 'for-all', 'not-for-a']);
+  });
+
+});
+
+describe('netcode chaos: unicast publish lane', () => {
+  it('unicast publish treats the nonzero owning listener as authoritative', () => {
+    const cm = new ConnectionManager();
+    cm.setTopic('room');
+    const miss = (): number => 0;
+    const owner = (): number => -1; // queued under backpressure - still not a drop
+    ConnectionManager.publishFns.add(miss);
+    ConnectionManager.publishFns.add(owner);
+    try {
+      const ws = new SubscribingFakeWs('a');
+      cm.register('a', asWs(ws));
+      cm.sendToPlayer('a', { type: 'chat', playerId: 'x', text: 'multi-listener' } as ServerMessage);
+      expect(ws.closed).toBeNull();
+      cm.unregister('a');
+    } finally {
+      ConnectionManager.publishFns.delete(miss);
+      ConnectionManager.publishFns.delete(owner);
+    }
+  });
+
+  it('re-registering a seat mints a fresh unicast topic', () => {
+    const cm = new ConnectionManager();
+    cm.setTopic('room');
+    const calls: string[] = [];
+    const pub = (topic: string): number => {
+      calls.push(topic);
+      return 1;
+    };
+    ConnectionManager.publishFns.add(pub);
+    try {
+      const oldSock = new SubscribingFakeWs('a');
+      const newSock = new SubscribingFakeWs('a');
+      cm.register('a', asWs(oldSock));
+      const oldTopic = [...oldSock.subscriptions].find((t) => t !== 'room');
+      cm.register('a', asWs(newSock));
+      const newTopic = [...newSock.subscriptions].find((t) => t !== 'room');
+      expect(newTopic).not.toBe(oldTopic);
+      cm.sendToPlayer('a', { type: 'chat', playerId: 'x', text: 'new-owner-only' } as ServerMessage);
+      expect(calls).toEqual([newTopic!]);
+    } finally {
+      ConnectionManager.publishFns.delete(pub);
+    }
+  });
+
+  it('per-player sends prefer the socket unicast topic over ws.send', () => {
+    const cm = new ConnectionManager();
+    cm.setTopic('room');
+    const calls: { topic: string; data: string | Uint8Array }[] = [];
+    const pub = (topic: string, data: string | Uint8Array): number => {
+      calls.push({ topic, data });
+      return 1;
+    };
+    ConnectionManager.publishFns.add(pub);
+    try {
+      const ws = new SubscribingFakeWs('a');
+      cm.register('a', asWs(ws));
+      const unicast = [...ws.subscriptions].find((t) => t !== 'room')!;
+      cm.sendToPlayer('a', { type: 'chat', playerId: 'x', text: 'fast-lane' } as ServerMessage);
+      expect(calls.length).toBe(1);
+      expect(calls[0]!.topic).toBe(unicast);
+      expect(ws.sentRaw.length).toBe(0);
+      cm.unregister('a');
+      expect(ws.subscriptions.has(unicast!)).toBe(false);
+    } finally {
+      ConnectionManager.publishFns.delete(pub);
+    }
   });
 
 });
@@ -103,6 +179,17 @@ describe('netcode chaos: frame aliasing + journal replay', () => {
     for (const sub of iterBatch(sent)) {seen.push(sub[0] ?? -1);}
     expect(seen.length).toBe(200);
     expect(seen).toEqual(originals);
+  });
+
+  it('batch frame lengths encode little-endian above one byte', () => {
+    const a = new Uint8Array(300).fill(7);
+    const b = new Uint8Array([9, 8]);
+    const batch = encodeBatch([a, b]);
+    const parts = [...iterBatch(batch)];
+    expect(parts.length).toBe(2);
+    expect(parts[0]!.length).toBe(300);
+    expect(parts[0]![0]).toBe(7);
+    expect(Array.from(parts[1]!)).toEqual([9, 8]);
   });
 
   it('journaled binary events replay verbatim, interleaved in seq order with JSON', () => {

@@ -263,6 +263,26 @@ export const WORLD_MODEL: Record<string, WorldKindDecl> = {
         { name: 'team', wire: 'str', channel: 'edge', absent: null },
         { name: 'targets', wire: 'arr', channel: 'edge' },
       ],
+      // Inventory station channel: invUse opens it (pid + pin pos + the
+      // freeze duration - the local client roots itself for the window,
+      // remotes paint the channel), invBreak cancels early (blast
+      // knockback, death, the victim leaving the pin), invDone is the
+      // completed refit carrying the server's applied class/perks so the
+      // local client wears exactly what the authority installed.
+      invUse: [
+        { name: 'pid', wire: 'str', channel: 'edge' },
+        { name: 'pos', wire: 'vec3', channel: 'sim' },
+        { name: 'durS', wire: 'num', channel: 'sim' },
+      ],
+      invBreak: [
+        { name: 'pid', wire: 'str', channel: 'edge' },
+      ],
+      invDone: [
+        { name: 'pid', wire: 'str', channel: 'edge' },
+        { name: 'cls', wire: 'str', channel: 'edge' },
+        { name: 'perk', wire: 'str', channel: 'edge' },
+        { name: 'perk2', wire: 'str', channel: 'edge' },
+      ],
     },
     // gameState deployables[] row - hp/armor/team ride optional on the
     // snapshot row; spawn edges always carry the full set.

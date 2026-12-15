@@ -93,7 +93,7 @@ export class ConnectionManager {
    *  pubbed, skipped by sendReliable) silently lose every async
    *  broadcast -- the missing-playerRespawn desync. Set in server.ts
    *  after each Bun.serve; absent in tests → the per-conn path stands. */
-  static publishFns = new Set<(topic: string, data: string | Uint8Array) => void>();
+  static publishFns = new Set<(topic: string, data: string | Uint8Array) => number>();
   /** UDP volatile lane (native-shell clients): returns true when the
    *  tick frame rode out over the bound datagram lane -- the ws path is
    *  skipped entirely (control/reliable traffic never touches this).
@@ -108,12 +108,21 @@ export class ConnectionManager {
   /** Pids whose socket took a subscribe (real uWS ws) -- adapters (wt/rtc
    *  lanes) never join the topic and keep per-conn sends. */
   private readonly pubbed = new Set<string>();
+  /** One-subscriber topic per live socket. uWS publish() is an order of
+   *  magnitude cheaper than the ws.send() wrapper even at fanout=1 on Bun
+   *  1.4 (scratch bench: ~1us vs ~12-15us per 40B-1KB frame); routing the
+   *  hot per-conn lane through it preserves one recipient while moving the
+   *  send loop into the native topic path. Topics carry a process-unique
+   *  generation rather than the player id, so a reclaim overlap can never
+   *  duplicate frames into the stale socket still closing. */
+  private readonly unicastTopics = new Map<string, string>();
+  private static unicastSeq = 0;
 
   setTopic(topic: string): void { this.topic = topic; }
 
   /** Per-conn tick coalescing: between beginCollect/flushOutboxes every
-   *  outbound frame queues per recipient; the flush ships ONE ws.send
-   *  per conn carrying [in-tick events..., tick frame] as a WIRE_BATCH.
+   *  outbound frame queues per recipient; the flush ships ONE transport
+   *  write per conn carrying [in-tick events..., tick frame] as a WIRE_BATCH.
    *  Outside the window sends stay immediate -- no latency change for
    *  async events (joins, reclaims, timers). The batch framing bytes
    *  (~4B/subframe) aren't metered; per-frame kind detail is kept by
@@ -147,13 +156,15 @@ export class ConnectionManager {
    *  only needs tick-window precision, not a native clock read per send. */
   private collectStamp = 0;
   beginCollect(at: number = wallNow()): void { this.collectStamp = at; this.collecting = true; this.ticksRunning = true; }
-  private push(pid: string, frame: Uint8Array): void {
+  private push(pid: string, frame: Uint8Array, frameStable = false): void {
     // evScratch views are only valid until the ring wraps (128 encodes)
     // -- a queued frame would otherwise flush as a DIFFERENT event
     // (a playerHit arriving as a knock: the missing-damage class).
     // Copy only what needs retention; immediate ws.send consumes the
-    // scratch synchronously and stays alloc-free.
-    const retained = isEvScratch(frame) ? frame.slice() : frame;
+    // scratch synchronously and stays alloc-free. Tick callers mark
+    // frameStable because their per-conn arena already survives exactly
+    // until this collect window flushes.
+    const retained = !frameStable && isEvScratch(frame) ? frame.slice() : frame;
     let q = this.outbox.get(pid);
     if (!q) {q = []; this.outbox.set(pid, q);}
     q.push(retained);
@@ -178,7 +189,7 @@ export class ConnectionManager {
       const ws = this.connections.get(pid);
       if (ws && ws.readyState === 1 && ((this.flushCount & 3) !== 0 || this.drownCheck(pid, ws) === 'ok')) {
         const t0 = process.hrtime.bigint();
-        const status = ws.send(q.length === 1 ? q[0]! : encodeBatch(q, this.batchScratch));
+        const status = this.sendWire(pid, ws, q.length === 1 ? q[0]! : encodeBatch(q, this.batchScratch));
         this.sendsNs += Number(process.hrtime.bigint() - t0);
         this.sendsCount += 1;
         if (status === 0) {
@@ -302,10 +313,34 @@ export class ConnectionManager {
    *  socket stays open while events vanish, and the journal only
    *  replays on reclaim. A drop means this socket can't be trusted:
    *  close it so the client reclaims and replays honestly. */
+  /** Hot per-conn write: prefer the socket's one-subscriber uWS topic.
+   *  Bun's ws.send wrapper measured ~12-15us per invocation while
+   *  server.publish() to a single subscriber measured ~1us and delivered
+   *  every frame in the scratch bench. The same scratch lane verified
+   *  alternating cross-topic publish order, copy-before-return frame
+   *  ownership, and send-like backpressure statuses (+bytes/-1 queued/0
+   *  dropped) behind a non-reading client. Multiple publish fns exist only
+   *  because plaintext/TLS listeners do not share topic tables; exactly
+   *  one owns the subscriber, so any nonzero status is the real send
+   *  result and zeros from the other listener are just no-subscriber
+   *  misses. Falls back to direct send for adapters/tests. */
+  private sendWire(playerId: string, ws: ServerWebSocket<WebSocketData>, data: string | Uint8Array): number {
+    const topic = this.unicastTopics.get(playerId);
+    if (topic !== undefined && ConnectionManager.publishFns.size > 0) {
+      let status = 0;
+      for (const pub of ConnectionManager.publishFns) {
+        const st = pub(topic, data);
+        if (st !== 0) {status = st;}
+      }
+      return status;
+    }
+    return ws.send(data);
+  }
+
   private sendReliable(playerId: string, ws: ServerWebSocket<WebSocketData>, data: string | Uint8Array, kind?: string): void {
     wireTx(playerId, typeof data === 'string' ? Buffer.byteLength(data) : data.byteLength,
       kind ?? (typeof data === 'string' ? `j:${/^.{0,30}?"type":"?([a-zA-Z]+)/.exec(data)?.[1] ?? '?'}` : BIN_KIND[data[1]!]!));
-    const status = ws.send(data);
+    const status = this.sendWire(playerId, ws, data);
     if (status === 0) {
       this.reliableDropped += 1;
       this.onReliableDropped?.(playerId);
@@ -406,9 +441,14 @@ export class ConnectionManager {
     this.introAt.set(playerId, wallNow());
     this.tickDrained.delete(playerId); // joins re-arm the intro hold
     this.heldPhase.delete(playerId);   // ...and its grace count
-    if (this.topic && ConnectionManager.publishFns.size > 0 && typeof ws.subscribe === 'function') {
-      ws.subscribe(this.topic);
-      this.pubbed.add(playerId);
+    if (ConnectionManager.publishFns.size > 0 && typeof ws.subscribe === 'function') {
+      const unicast = `u${(ConnectionManager.unicastSeq += 1)}`;
+      ws.subscribe(unicast);
+      this.unicastTopics.set(playerId, unicast);
+      if (this.topic) {
+        ws.subscribe(this.topic);
+        this.pubbed.add(playerId);
+      }
     }
     logger.info(`Connection registered`, { playerId, total: this.connections.size });
   }
@@ -430,6 +470,9 @@ export class ConnectionManager {
       const ft = this.floodTimers.get(playerId);
       if (ft) {clearTimeout(ft); this.floodTimers.delete(playerId);}
       if (this.topic && typeof ws.unsubscribe === 'function') {ws.unsubscribe(this.topic);}
+      const unicast = this.unicastTopics.get(playerId);
+      if (unicast !== undefined && typeof ws.unsubscribe === 'function') {ws.unsubscribe(unicast);}
+      this.unicastTopics.delete(playerId);
       wireClose(playerId); // drop the /wire conn entry -- ghosts otherwise list forever
       ConnectionManager.onUnreg?.(playerId);
       logger.info(`Connection unregistered`, { playerId, total: this.connections.size });
@@ -463,8 +506,11 @@ export class ConnectionManager {
    *  is the intro gate (counted separately, not a loss); 'backlogged' is
    *  a real shed; 'sparse' is the 1-in-SHED_KEEPALIVE keepalive that still
    *  rode through on a backlogged socket (sent, but the socket is
-   *  degraded); a closing socket isn't a dropped frame. */
-  sendBinaryToPlayer(playerId: string, data: Uint8Array): 'sent' | 'held' | 'backlogged' | 'sparse' | 'gone' {
+   *  degraded); a closing socket isn't a dropped frame. `frameStable` is
+   *  only for tick frames encoded into the recipient's per-conn arena:
+   *  those bytes cannot be rewritten before the same collect window
+   *  flushes, so the hot path skips the evScratch ring classification. */
+  sendBinaryToPlayer(playerId: string, data: Uint8Array, frameStable = false): 'sent' | 'held' | 'backlogged' | 'sparse' | 'gone' {
     const ws = this.connections.get(playerId);
     if (!ws || ws.readyState !== 1) {return 'gone';}
     const buffered = this.bufferedOf(playerId, ws);
@@ -480,7 +526,7 @@ export class ConnectionManager {
         // drains at all. Pinning it at 'held' starves the client of every
         // tick AND never starts the drown clock (the bigSoak alive-but-
         // stalled signature): degrade it to the sparse lane like a backlog.
-        if (h > HELD_GRACE_TICKS) {return this.sparseOrShed(playerId, ws, data);}
+        if (h > HELD_GRACE_TICKS) {return this.sparseOrShed(playerId, ws, data, frameStable);}
         return 'held';
       }
       this.heldPhase.delete(playerId);
@@ -488,11 +534,11 @@ export class ConnectionManager {
       const introT0 = this.introAt.get(playerId);
       if (introT0 !== undefined) {this.introAt.delete(playerId); this.onIntroDrained?.(playerId, wallNow() - introT0);}
     }
-    if (buffered > MAX_TICK_BACKLOG) {return this.sparseOrShed(playerId, ws, data);}
+    if (buffered > MAX_TICK_BACKLOG) {return this.sparseOrShed(playerId, ws, data, frameStable);}
     this.strained.delete(playerId); // clean sample drains the marker
     wireTxBin(playerId, data.byteLength, data[1]!);
-    if (this.collecting) {this.push(playerId, data); return 'sent';}
-    ws.send(data);
+    if (this.collecting) {this.push(playerId, data, frameStable); return 'sent';}
+    this.sendWire(playerId, ws, data);
     return 'sent';
   }
 
@@ -500,14 +546,14 @@ export class ConnectionManager {
    *  through at degrade cadence. Backlogged sockets ALSO feed the drown
    *  clock -- the cap sheds frames but a reader that never drains must
    *  still be closed, or a tick-only client lingers below DROWN_BYTES. */
-  private sparseOrShed(playerId: string, ws: ServerWebSocket<WebSocketData>, data: Uint8Array): 'backlogged' | 'sparse' {
+  private sparseOrShed(playerId: string, ws: ServerWebSocket<WebSocketData>, data: Uint8Array, frameStable = false): 'backlogged' | 'sparse' {
     this.strained.add(playerId); // fanout reads this: strained conns get a halved record cap
     this.drownCheck(playerId, ws);
     const n = (this.shedPhase.get(playerId) ?? 0) + 1;
     if (n < SHED_KEEPALIVE) {this.shedPhase.set(playerId, n); return 'backlogged';}
     this.shedPhase.set(playerId, 0);
     wireTxBin(playerId, data.byteLength, data[1]!);
-    if (this.collecting) {this.push(playerId, data);} else {ws.send(data);}
+    if (this.collecting) {this.push(playerId, data, frameStable);} else {this.sendWire(playerId, ws, data);}
     return 'sparse';
   }
 

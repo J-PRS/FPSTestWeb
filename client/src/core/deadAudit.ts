@@ -146,6 +146,48 @@ export function censusHudLine(scene: THREE.Scene): string {
     top ? ` <span class="dim">${top}</span>` : ''}${org}`;
 }
 
+// Sub-bucket census: an untagged bucket holding thousands of objects is
+// a population, not a thing - 'Mesh:8293' convicts nobody. Group each
+// oversized bucket's members by geometry/material/root-parent so the
+// leak names its own shape (3000x Sprite/SpriteMaterial under Scene
+// reads as one system, not 3000 objects). Runs only in the verbose
+// census - a second traverse over a big scene costs real ms.
+function subKeyOf(o: THREE.Object3D): string {
+  const [geo, mat] = geoMat(o);
+  // Root parent identity: which top-level group the object hangs under
+  // separates viewmodel debris from world debris from HUD debris.
+  let root = o;
+  while (root.parent && root.parent.type !== 'Scene') {root = root.parent;}
+  const rootTag = root === o ? 'self' : (tagAt(root) ?? root.name ?? root.type);
+  return `${geo}/${mat}@${rootTag}`;
+}
+
+function subExemplar(o: THREE.Object3D): string {
+  let chain = '';
+  for (let p = o.parent, d = 0; p && d < 2; p = p.parent, d += 1) {chain += `${p.type}${p.name ? `(${p.name})` : ''}<`;}
+  const pos = o.position;
+  return `@${Math.round(pos.x)},${Math.round(pos.y)},${Math.round(pos.z)} up:${chain || 'root'}`;
+}
+
+function subCensusOne(o: THREE.Object3D, bigTags: Set<string>, out: Map<string, Map<string, { n: number; ex: string }>>): void {
+  if (!(o as THREE.Mesh).isMesh && !(o as THREE.Line).isLine && !(o as THREE.Sprite).isSprite && !(o as THREE.Points).isPoints) {return;}
+  const t = tagOf(o);
+  if (!bigTags.has(t)) {return;}
+  let sub = out.get(t);
+  if (!sub) {sub = new Map(); out.set(t, sub);}
+  const key = subKeyOf(o);
+  const hit = sub.get(key);
+  if (hit) {hit.n += 1; return;}
+  sub.set(key, { n: 1, ex: subExemplar(o) });
+}
+
+function subCensus(scene: THREE.Scene, bigTags: Set<string>): Map<string, Map<string, { n: number; ex: string }>> {
+  const out = new Map<string, Map<string, { n: number; ex: string }>>();
+  if (bigTags.size === 0) {return out;}
+  scene.traverse((o): void => {subCensusOne(o, bigTags, out);});
+  return out;
+}
+
 registerDiag('deadAudit', (): { deadAudit: string } => {
   const hook = (window as unknown as { __inspect?: { scene?: THREE.Scene; world?: InspectWorld } }).__inspect;
   const scene = hook?.scene ?? (window as unknown as { __test?: { scene?: THREE.Scene } }).__test?.scene;
@@ -154,6 +196,17 @@ registerDiag('deadAudit', (): { deadAudit: string } => {
   const rows = [...counts.entries()].toSorted((a, b) => b[1] - a[1]);
   const total = rows.reduce((s, [, n]) => s + n, 0);
   const top = rows.slice(0, 14).map(([t, n]) => `${t}:${n}`).join(' ');
+  // Populations past design scale get broken down - 100 loose meshes is
+  // already beyond anything a healthy frame legitimately mounts.
+  const big = new Set(rows.filter(([, n]) => n >= 100).map(([t]) => t));
+  const subs = subCensus(scene, big);
+  const subRows: string[] = [];
+  for (const [t, sub] of subs) {
+    const parts = [...sub.entries()].toSorted((a, b) => b[1].n - a[1].n).slice(0, 3)
+      .map(([k, v]) => `${v.n}x${k}${v.ex}`).join(' ');
+    subRows.push(`${t}[${parts}]`);
+  }
+  const subBit = subRows.length > 0 ? ` | sub ${subRows.join(' ')}` : '';
   // Cross-checks: classes with a logical truth the scene count must match.
   const cross: string[] = [];
   const w = hook?.world;
@@ -166,5 +219,5 @@ registerDiag('deadAudit', (): { deadAudit: string } => {
     }
   }
   const orgBit = originN > 0 ? ` | org:${originN}(${originSig})` : '';
-  return { deadAudit: `${total} objs | ${cross.join(' ')} | ${top}${orgBit}` };
+  return { deadAudit: `${total} objs | ${cross.join(' ')} | ${top}${orgBit}${subBit}` };
 });
