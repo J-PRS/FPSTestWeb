@@ -254,6 +254,25 @@ gap between 175 and ~570 is the price of that world, not of the players.
 
 ### Runs
 
+- **L2 landed + measured (2026-12-15):** quiet-room heartbeat, with the
+  harness fixed to remove standing-room ambient noise and diff wire counters
+  inside the measurement window. Parked command:
+  `bun _tools/profload.ts --bots 64 --roomspec duel=32 --mode duel --secs 30
+  --settle 8 --park`; activity: 64 real WS clients seated and ready across
+  32 empty-world duel rooms, no movement/combat inputs. Result: **23.0 % of
+  a core, 0.359 %/client, 279 CCU/core**. The diffed wire meter carried
+  8 192 V5 tick frames in 30 s (~4.3 Hz/client), matching the ~4 Hz
+  heartbeat plus small non-empty variation; sends/sec was 415 because
+  health/ping/hash/intel traffic still batches independently. This is within
+  noise of the ~286 projection, but it is not directly comparable to the
+  older 259 CCU/core active-combat number.
+- **L2 control (same harness, active bots):** same command without `--park`;
+  activity: movement + combat claims. Result: **32.1 % of a core,
+  0.502 %/client, 199 CCU/core**. The diffed wire meter carried 38 689 V5
+  tick frames in 30 s (~20.2 Hz/client), proving quiet suppression does not
+  activate when records exist. The active/parked inversion against earlier
+  projections is a reminder that CPU on this loaded Windows box has
+  run-to-run noise; the frame-count semantics are the hard proof.
 - **L6 landed + measured:** per-conn tick-frame arenas. Also a CORRECTNESS
   fix - the shared frameArena's views are retained in the outbox until
   flush, so every queued frame aliased the last-encoded one (wrong

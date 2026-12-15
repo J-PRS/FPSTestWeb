@@ -188,7 +188,7 @@ export class GameServer {
     // 'duel-1' would shadow the same-named room on its siblings (duplicate
     // /rooms rows, joiners split across invisible instances). The
     // matchmaker routes joins to w0 for those rooms.
-    if (!process.env.FPS_FLEET_REPORT || process.env.FPS_WORKER_ID === 'w0') {
+    if (!process.env.FPS_NO_STANDING && (!process.env.FPS_FLEET_REPORT || process.env.FPS_WORKER_ID === 'w0')) {
       for (const name of this.maps.standingRooms()) {this.factory.roomFor(name);}
     }
   }

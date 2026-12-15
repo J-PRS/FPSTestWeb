@@ -1,26 +1,31 @@
 import { wallMs } from '../../src/wallClock.ts';
 import { describe, expect, it } from 'bun:test';
 import { TickLoop } from '../../src/TickLoop.ts';
+import { decodeTickFrame } from '../../../shared/wire.ts';
 import { mkRoom, pin, seat } from './harness.ts';
 
-// Frame cadence: a tick frame must reach every player EVERY tick, even
-// when suppression emptied the record set - the client's loss metric
-// reads arrival cadence (a silent stream is ~100% loss) and ackSeq
-// pruning rides each frame. Regression for the fanout gate that skipped
-// quiet ticks entirely.
+// Quiet-room cadence: a record-empty tick must NOT ship every frame.
+// The staggered heartbeat keeps ack/input pruning alive while the V5
+// quiet count proves the missing seqs were intentional silence, not loss.
 describe('fanout cadence', () => {
-  it('an all-suppressed tick still ships an (empty) frame', () => {
+  it('record-empty ticks heartbeat instead of shipping every frame', () => {
     const room = mkRoom({ bots: 1 });
     const id = 'BOT-VEKTOR-01';
     seat(room, id);
     pin(room, id, { x: 0, y: 60, z: 0 });
-    let frames = 0;
-    room.connections.sendBinaryToPlayer = () => { frames++; return 'sent' as const; };
+    const frames: { seq: number; quiet: number }[] = [];
+    room.connections.sendBinaryToPlayer = (_pid, data) => {
+      const f = decodeTickFrame(data);
+      if (f) {frames.push({ seq: f.tickSeq, quiet: f.quiet });}
+      return 'sent' as const;
+    };
     const loop = new TickLoop(new Map([['t', room]]), { tickLagMsMax: 0, tickLagMsSum: 0, tickLagSamples: 0, lastTickAt: 0 }, () => {});
-    // Tick 1 builds the first record (lastSent absent); tick 2+ find the
-    // bot still on its extrapolated path → suppressed → zero records.
-    // The frame count must keep climbing regardless.
-    for (let i = 0; i < 4; i++) {loop.tickRoomNow(room, wallMs(Date.now() + i * 50));}
-    expect(frames).toBeGreaterThanOrEqual(4);
+    for (let i = 0; i < 10; i += 1) {loop.tickRoomNow(room, wallMs(Date.now() + i * 50));}
+    expect(frames.length).toBeGreaterThanOrEqual(2);
+    expect(frames.length).toBeLessThanOrEqual(4);
+    for (let i = 1; i < frames.length; i += 1) {
+      const quietDelta = (frames[i]!.quiet - frames[i - 1]!.quiet + 256) % 256;
+      expect(quietDelta).toBe(frames[i]!.seq - frames[i - 1]!.seq - 1);
+    }
   });
 });

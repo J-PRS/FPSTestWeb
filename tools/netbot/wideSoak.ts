@@ -25,6 +25,11 @@ const PACE = arg('--pace', 3400, Number); // ms between connects, global
 // serial pace the flood guard expects).
 const JOIN_PAR = arg('--join-parallel', 1, Number);
 const ROOMBASE = arg('--roombase', 'stress', String);
+const ROOMLIST = arg('--roomlist', '', String);
+const MODE = arg('--mode', 'ctf', String);
+// Parked bots join and ready their seats but never start movement/combat
+// timers - the quiet-room capacity shape (live sockets, silent inputs).
+const PARK = process.argv.includes('--park');
 // Ops admin token - bypasses the 20/min/IP join flood guard on the
 // server (SessionManager). Lets a single-box fleet burst instead of
 // pacing. --pace still spreads handshakes; 5-50ms is plenty with it.
@@ -37,15 +42,15 @@ const LINKS = [
   { pingMs: 250, jitterMs: 150, lossRate: 0.03 },
 ];
 
+const roomNames = ROOMLIST ? ROOMLIST.split(',') : Array.from({ length: ROOMS }, (_, r) => `${ROOMBASE}-${r + 1}`);
 const bots: { nc: NetClient; bot: NetBot; room: string }[] = [];
 let g = 0;
-for (let r = 0; r < ROOMS; r++) {
-  const room = `${ROOMBASE}-${r + 1}`;
+for (const [r, room] of roomNames.entries()) {
   for (let i = 0; i < PER; i++) {
     const lo = BOT_LOADOUTS[g % BOT_LOADOUTS.length]!;
     const li = LINKS[g % LINKS.length]!;
     const nc = new NetClient(URL_, `nb${TAG}_${r}_${i}`, new LatencyLink(li),
-      { transport: 'ws', room, mode: 'ctf', armorClass: botClassForLoadout(lo), ...(KEY ? { adminKey: KEY } : {}) });
+      { transport: 'ws', room, mode: MODE, armorClass: botClassForLoadout(lo), ...(KEY ? { adminKey: KEY } : {}) });
     bots.push({ nc, bot: new NetBot(nc, { loadout: lo }), room });
     g++;
   }
@@ -57,7 +62,7 @@ const t0 = Date.now();
 const joinMs: number[] = [];
 const joinOne = async (b: (typeof bots)[0]): Promise<void> => {
   const c0 = Date.now();
-  try { await b.nc.connect(); joined++; b.bot.start(); }
+  try { await b.nc.connect(); joined++; if (!PARK) {b.bot.start();} }
   catch { /* socket error - count at the end */ }
   // Time-to-first-gameState is the user-facing "how fast am I in" - but
   // waiting for it serializes the wave (a slow server turns every wave

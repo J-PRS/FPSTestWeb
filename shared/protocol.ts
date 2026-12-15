@@ -16,7 +16,7 @@ import type { DeployKind } from './deployables.js';
 import type { TeamId } from './teams.ts';
 import type { AtmosphereSpec, SpawnPoint, StructureSpec, WaterSpec, WeatherSpec } from './mapSpec.ts';
 import type { ResultToken } from './resultToken.ts';
-export const PROTOCOL_VERSION = 15; // +intel IFF contacts - stale clients must not gate-free render
+export const PROTOCOL_VERSION = 16; // +V5 cumulative quiet-tick counter - stale clients misread intentional silence as loss
 
 export interface Vec3 {
   x: number;

@@ -20,7 +20,7 @@
  */
 
 import { STATUS_MASK } from './status.js';
-import { MAGIC, ENC, DEC, WIRE_BATCH, WIRE_SHOT, WIRE_POSITION, WIRE_INPUTMOVE, WIRE_JSON, WIRE_TICK, WIRE_TICK_V1, WIRE_TICK_V3, WIRE_TICK_V4, type WireVec3, type WireRot } from './wireCore.js';
+import { MAGIC, ENC, DEC, WIRE_BATCH, WIRE_SHOT, WIRE_POSITION, WIRE_INPUTMOVE, WIRE_JSON, WIRE_TICK, WIRE_TICK_V1, WIRE_TICK_V3, WIRE_TICK_V4, WIRE_TICK_V5, type WireVec3, type WireRot } from './wireCore.js';
 
 // Codec families re-exported so every consumer keeps a single import
 // surface - the format table is one versioned document even though the
@@ -476,7 +476,11 @@ export function encodeTickPlayerV3(wireId: number, p: WireTickPlayer, into?: Tic
  *  under an unordered transport receivers drop tickSeq <= lastTickSeq.
  *  inputAck is the tick-set confirm (Quantum-style): the highest inputMove
  *  seq the server has consumed for this recipient - the client prunes its
- *  input journal against it and detects a starving command stream. */
+ *  input journal against it and detects a starving command stream.
+ *  v5 adds byte15: the recipient's cumulative quiet-frame counter modulo
+ *  256. Record-empty ticks may be intentionally unsent; the counter delta
+ *  across a sequence hole proves how many missing seqs were quiet cadence,
+ *  even if the heartbeat that first carried the proof was itself lost. */
 /** Reusable frame target - the fanout builds every recipient's frame
  *  into ONE arena because each transport's send() consumes the bytes
  *  synchronously before the next recipient's encode overwrites them.
@@ -487,8 +491,19 @@ export function tickFrameScratch(cap = 2048): TickFrameScratch {
   return { buf, u8: new Uint8Array(buf), d: new DataView(buf) };
 }
 
-export function encodeTickFrame(ackSeq: number, tickSeq: number, inputAck: number, records: Uint8Array[], type: number = WIRE_TICK, into?: TickFrameScratch): Uint8Array {
-  let total = 15;
+type TickFrameTarget = TickFrameScratch | { into?: TickFrameScratch; quiet?: number };
+
+function resolveTickFrameTarget(target: TickFrameTarget | undefined): { into?: TickFrameScratch; quiet: number } {
+  if (target === undefined) {return { quiet: 0 };}
+  if ('buf' in target) {return { into: target, quiet: 0 };}
+  return { into: target.into, quiet: target.quiet ?? 0 };
+}
+
+export function encodeTickFrame(ackSeq: number, tickSeq: number, inputAck: number, records: Uint8Array[], type: number = WIRE_TICK, target?: TickFrameTarget): Uint8Array {
+  const { into, quiet } = resolveTickFrameTarget(target);
+  const v5 = type === WIRE_TICK_V5;
+  const header = v5 ? 16 : 15;
+  let total = header;
   for (const r of records) {total += r.length;}
   // oxlint-disable-next-line init-declarations -- assigned later (callback/beforeEach)
   // oxlint-disable-next-line init-declarations -- assigned later
@@ -514,7 +529,8 @@ export function encodeTickFrame(ackSeq: number, tickSeq: number, inputAck: numbe
   d.setUint32(6, tickSeq >>> 0, true);
   d.setUint32(10, inputAck >>> 0, true);
   u8[14] = records.length;
-  let o = 15;
+  if (v5) {u8[15] = quiet;}
+  let o = header;
   for (const r of records) {
     u8.set(r, o);
     o += r.length;
@@ -542,11 +558,22 @@ export interface TickDecodePool {
 }
 
 function isTickKind(b: number): boolean {
-  return b === WIRE_TICK || b === WIRE_TICK_V1 || b === WIRE_TICK_V3 || b === WIRE_TICK_V4;
+  return b === WIRE_TICK || b === WIRE_TICK_V1 || b === WIRE_TICK_V3 || b === WIRE_TICK_V4 || b === WIRE_TICK_V5;
 }
 
-export function decodeTickFrame(u8: Uint8Array, pool?: TickDecodePool): { ackSeq: number; tickSeq: number; inputAck: number; updates: WireTickPlayer[]; count: number } | null {
-  if (u8.length < 15 || u8[0] !== MAGIC || !isTickKind(u8[1]!)) {return null;}
+function tickHeaderLen(b: number): number {
+  if (b === WIRE_TICK_V5) {return 16;}
+  return isTickKind(b) ? 15 : 0;
+}
+
+function isV4TickKind(b: number): boolean {
+  return b === WIRE_TICK_V4 || b === WIRE_TICK_V5;
+}
+
+export function decodeTickFrame(u8: Uint8Array, pool?: TickDecodePool): { ackSeq: number; tickSeq: number; inputAck: number; updates: WireTickPlayer[]; count: number; quiet: number } | null {
+  const header = tickHeaderLen(u8[1]!);
+  if (u8.length < header || u8[0] !== MAGIC || header === 0) {return null;}
+  const v5 = u8[1] === WIRE_TICK_V5;
   const d = new DataView(u8.buffer, u8.byteOffset, u8.byteLength);
   const ackSeq = d.getUint32(2, true);
   const tickSeq = d.getUint32(6, true);
@@ -554,7 +581,8 @@ export function decodeTickFrame(u8: Uint8Array, pool?: TickDecodePool): { ackSeq
   const count = u8[14]!;
   const v1 = u8[1] === WIRE_TICK_V1;
   const v3 = u8[1] === WIRE_TICK_V3;
-  const v4 = u8[1] === WIRE_TICK_V4;
+  const v4 = isV4TickKind(u8[1]!);
+  const quiet = v5 ? u8[15]! : 0;
   // Minimum guaranteed bytes after the id - covers the whole record
   // minus the optional sheep byte (v1 f32 pos: 12+6+4+2+1+1, v2 i32
   // pos: 12+6+4+2+1+1 - coincidentally both 26).
@@ -570,7 +598,7 @@ export function decodeTickFrame(u8: Uint8Array, pool?: TickDecodePool): { ackSeq
     for (const id of touched) {pool?.byId?.delete(id);}
     return null;
   };
-  let o = 15;
+  let o = header;
   for (let i = 0; i < count; i += 1) {
     if (o >= u8.length) {return fail();}
     const head = resolveWireHead(d, u8, o, { v3, v4, tail }, pool);
@@ -593,7 +621,7 @@ export function decodeTickFrame(u8: Uint8Array, pool?: TickDecodePool): { ackSeq
   }
   // No slice: the pooled slots array outlives the frame - consumers loop
   // to `count` so a fresh updates[] per 30Hz frame stops being an alloc.
-  return { ackSeq, tickSeq, inputAck, updates: slots, count };
+  return { ackSeq, tickSeq, inputAck, updates: slots, count, quiet };
 }
 
 /** v4 decodes into the per-wireId slot so masked groups inherit the

@@ -15,7 +15,8 @@
   distance-tiered fanout; hot lanes are binary (WIRE_BATCH tick
   coalescing, WIRE_HIT playerHit, claim/event/projectile families);
   sub-tick input edges (C1) + C4 remote edge replay pilot; players are
-  the only always-on stream (20Hz). PROTOCOL_VERSION=15.
+  the only continuous state stream (20Hz live, quiet-empty heartbeat ~4Hz).
+  PROTOCOL_VERSION=16.
   `ROADMAP.md` is the living manifesto - read first.
 - **Testing:** `server_bun/tests/` ~1500 bun tests incl. `tests/scenarios/`
   one-file-per-staged-interaction suite (harness.ts); client vitest (99);
@@ -176,7 +177,7 @@
   Caddy TLS the top process).
 - **1v1 capacity** - see `_docs/2026-10-23_DUEL_CAPACITY.md`. Measured baseline: 32 duel rooms × 64 players = 36.6 % of a core (175 CCU/core) vs 2 × 32 = 24.1 % (266 CCU/core). Ordered:
   - [x] **L1 empty-world duel mode** - DONE: ModeSpec `world:'empty'` on duel; `registerSims` skips balls/crawl/pickups/deploy/influence; deploy claims refuse `'nomode'`; profload gains `--mode`. Measured 32×2: 26.6% core, **240 CCU/core** (baseline 36.6%/175, target ≥220).
-  - [ ] **L2 quiet-room tick** - heartbeat at ~4 Hz when fully suppressed, instead of an unconditional frame per tick (`TickLoop.ts:334`). Pin loss-metric + stateHash semantics in scenario tests first. Target ~286 CCU/core.
+  - [x] **L2 quiet-room tick** - heartbeat at ~4 Hz when fully suppressed, instead of an unconditional frame per tick. Loss-metric + stateHash semantics pinned in scenario tests; measured 279 CCU/core parked vs 199 active in the fixed 2026-12-15 harness (see `_docs/2026-10-23_DUEL_CAPACITY.md`).
   - [x] **L5 sample phase marks** - DONE: every 10th room-tick (all-or-none). Measured 27.0%/237 CCU vs L1's 26.6%/240 - sub-noise, kept anyway (strictly less work).
   - [x] **L6 frame arena** - DONE (correctness fix): shared frameArena views were retained in outboxes until flush - every queued frame aliased the last-encoded one. Per-conn arenas via `frameArenaFor`. Measured **259 CCU/core**.
   - [ ] **L8 matchmaker placement** - stateless seat reservation so duel rooms are placed by headroom (Colyseus/Photon pattern), not name hash.

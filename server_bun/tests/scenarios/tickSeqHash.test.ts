@@ -6,17 +6,17 @@ import type { ServerMessage } from '../../../shared/protocol.ts';
 import type { Room } from '../../src/Room.ts';
 
 // Regression: the state-hash broadcast once did `room.tickSeq++` to tag
-// itself, consuming a sequence number no tick frame ever carries. Every
-// client then counted a phantom dropped frame (~2-3% bogus "loss" at the
-// hash cadence). The hash must tag the last EMITTED seq instead.
+// itself, consuming a sequence number no sim tick owned. The hash is a
+// canonical sim-state stamp: it tags the current room tick and must not
+// advance the sequence itself, even when quiet-frame suppression means
+// that tick intentionally shipped no binary frame.
 describe('scenario: state hash tags, never consumes, tickSeq', () => {
-  it('tickSeq advances only by emitted frames across hash broadcasts', () => {
+  it('hash broadcasts tag the current sim tick without consuming sequence', () => {
     const room = mkRoom({ bots: 1 });
     const [bot] = [...room.players.getAllPlayers().values()];
     seat(room, bot!.id);
     freeze(room, bot!.id, { x: 0, y: 60, z: 0 });
-    let frames = 0;
-    room.connections.sendBinaryToPlayer = () => { frames++; return 'sent' as const; };
+    room.connections.sendBinaryToPlayer = () => 'sent' as const;
     const sent: ServerMessage[] = [];
     room.connections.broadcast = (m) => { sent.push(m); };
 
@@ -26,16 +26,17 @@ describe('scenario: state hash tags, never consumes, tickSeq', () => {
     const seq0 = room.tickSeq;
     loop.tickRoomNow(room, wallMs(Date.now()));
     loop.tickRoomNow(room, wallMs(Date.now() + 50));
+    const beforeFirstHash = room.tickSeq;
     broadcastHash();
+    expect(room.tickSeq).toBe(beforeFirstHash);
     loop.tickRoomNow(room, wallMs(Date.now() + 100));
+    const beforeSecondHash = room.tickSeq;
     broadcastHash();
+    expect(room.tickSeq).toBe(beforeSecondHash);
 
     const hashes = sent.filter((m) => m.type === 'stateHash') as Extract<ServerMessage, { type: 'stateHash' }>[];
     expect(hashes.length).toBe(2);
-    // The old bug: each hash bumped tickSeq - the total would exceed the
-    // frames sent by exactly the hash count.
-    expect(room.tickSeq - seq0).toBe(frames);
-    // Each hash tags the seq of the frame that already shipped.
+    expect(room.tickSeq - seq0).toBe(3);
     expect(hashes[0]!.tick).toBe(seq0 + 2);
     expect(hashes[1]!.tick).toBe(seq0 + 3);
   });

@@ -58,6 +58,7 @@ export class WireIn {
   }
 
   private lastTickSeq = -1; // highest server tickSeq applied - stale frames drop
+  private lastTickQuiet = -1; // cumulative quiet-counter byte from that frame
   /** Seqs counted as missed that a late (reordered) arrival can cancel -
    *  unordered lanes reorder constantly; without this every reorder reads
    *  as packet loss in the HUD + telemetry. */
@@ -65,7 +66,6 @@ export class WireIn {
   /** Seqs the drain coalescer intentionally shed (superseded frames) -
    *  skipped in gap accounting: nothing was lost, so they are not loss. */
   private readonly shedSeqs = new Set<number>();
-
   /** WorkerTransport coalescer shed these seqs deliberately. They never
    *  arrive, so without this note their seq holes would count as packet
    *  loss forever - the "39% loss" readings on a stalled main thread
@@ -129,6 +129,7 @@ export class WireIn {
    *  watermark would silently drop every hit/tick of the next session. */
   resetForReconnect(): void {
     this.lastTickSeq = -1;
+    this.lastTickQuiet = -1;
     this.lastHitSeq = 0;
     this.pendingMissed.clear();
     this.hadSeat = false; // new session, new seat - stale demote memory would double-join
@@ -435,6 +436,18 @@ this.handlerThrows += 1;
     if (WireIn.dropEvery > 0 && (WireIn.dropCounter += 1) >= WireIn.dropEvery) { WireIn.dropCounter = 0; return; }
     const tick = decodeTickFrame(data, this.tickPool);
     if (!tick) {return;}
+    const quietForArrival = this.tickGap(tick);
+    this.lastTickSeq = tick.tickSeq;
+    this.lastTickQuiet = tick.quiet;
+    // Same containment as the JSON path - a throwing tick handler at 20Hz
+    // would otherwise hit onError and reconnect the socket every frame.
+    try { this.handleTickUpdate(tick, quietForArrival); }
+    catch (error) {this.handlerThrows += 1; logger.warn(`Handler threw for tickUpdate: ${error instanceof Error ? (error.stack ?? error.message) : String(error)}`); }
+  }
+
+  /** Loss/nack accounting for one accepted tick frame. Returns the
+   *  protocol-quiet slots that must also excuse the arrival-cadence gap. */
+  private tickGap(tick: { tickSeq: number; quiet: number }): number {
     // A real loss (the <= drop above already ate reorders): masked fields
     // in the gap are stale until each wireId's staggered full lands -
     // ask for a full-record window instead of waiting out the ~750ms.
@@ -443,24 +456,28 @@ this.handlerThrows += 1;
     // loss - it used to count thousands of phantom misses into seqWindow
     // (100% packetLoss for the session's first 5s) and nack a burst the
     // roster-intro fulls already cover.
-    if (this.lastTickSeq >= 0 && tick.tickSeq - this.lastTickSeq > 1) {
-      // Intentionally-shed seqs (drain coalescer) are not loss and don't
-      // need a nack - skip them in both the accounting and the request.
-      let gap = tick.tickSeq - this.lastTickSeq - 1;
-      // Remember the seqs counted as missed - a late arrival (unordered
-      // datagram lane) cancels its own miss instead of reporting loss.
-      for (let s = this.lastTickSeq + 1; s < tick.tickSeq; s += 1) {
-        if (this.shedSeqs.delete(s)) {gap -= 1; continue;}
-        this.pendingMissed.add(s);
-      }
-      if (this.pendingMissed.size > 256) {this.pendingMissed.clear();}
-      if (gap > 0) {this.h.onTickGap?.(gap);}
+    if (this.lastTickSeq < 0 || tick.tickSeq - this.lastTickSeq <= 1) {return 0;}
+    // Intentionally-shed seqs (drain coalescer) are not loss and don't
+    // need a nack - skip them in both the accounting and the request.
+    let gap = tick.tickSeq - this.lastTickSeq - 1;
+    // Remember the seqs counted as missed - a late arrival (unordered
+    // datagram lane) cancels its own miss instead of reporting loss.
+    // The V5 quiet byte is cumulative modulo 256, so its delta covers
+    // empty ticks even when the heartbeat that first carried them was
+    // lost or shed. Shed bookkeeping is exact per seq, so apply it first;
+    // quiet then cancels the earliest remaining holes (the exact positions
+    // are ambiguous across real loss, but the aggregate count is exact).
+    const quietDelta = this.lastTickQuiet >= 0 ? (tick.quiet - this.lastTickQuiet + 256) % 256 : 0;
+    const quietForArrival = Math.min(quietDelta, gap);
+    let quietLeft = quietForArrival;
+    for (let s = this.lastTickSeq + 1; s < tick.tickSeq; s += 1) {
+      if (this.shedSeqs.delete(s)) {gap -= 1; continue;}
+      if (quietLeft > 0) {quietLeft -= 1; gap -= 1; continue;}
+      this.pendingMissed.add(s);
     }
-    this.lastTickSeq = tick.tickSeq;
-    // Same containment as the JSON path - a throwing tick handler at 20Hz
-    // would otherwise hit onError and reconnect the socket every frame.
-    try { this.handleTickUpdate(tick); }
-    catch (error) {this.handlerThrows += 1; logger.warn(`Handler threw for tickUpdate: ${error instanceof Error ? (error.stack ?? error.message) : String(error)}`); }
+    if (this.pendingMissed.size > 256) {this.pendingMissed.clear();}
+    if (gap > 0) {this.h.onTickGap?.(gap);}
+    return quietForArrival;
   }
 
   private readonly handlers: { [K in ServerMessage['type']]: (data: Extract<ServerMessage, { type: K }>) => void } = {
@@ -614,6 +631,7 @@ dropCensus.total += 1;
   private resetRoomEpoch(data: Extract<ServerMessage, { type: 'gameState' }>): boolean {
     this.lastHitSeq = 0;
     this.lastTickSeq = -1;
+    this.lastTickQuiet = -1;
     this.pendingMissed.clear();
     this.h.dropClaims(false);
     this.h.clearResyncQuiet(); // truth landed - position claims are judged fresh
@@ -749,8 +767,8 @@ dropCensus.total += 1;
     return false;
   }
 
-  private handleTickUpdate(data: { updates: TickUpdatePlayer[]; count?: number; ackSeq?: number; inputAck?: number; tickSeq?: number }): void {
-    this.h.tickArrived();
+  private handleTickUpdate(data: { updates: TickUpdatePlayer[]; count?: number; ackSeq?: number; inputAck?: number; tickSeq?: number; quiet?: number }, quiet = data.quiet ?? 0): void {
+    this.h.tickArrived(quiet);
     // Batched player updates from server (delta compressed)
     if (data.ackSeq !== undefined && data.ackSeq > 0) {
       this.h.ackPositionSeq(data.ackSeq);

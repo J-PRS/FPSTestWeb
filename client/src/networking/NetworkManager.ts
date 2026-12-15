@@ -934,8 +934,8 @@ this.sendDrops += 1;
 
   /** Tick-arrival cadence - host loopback delivers ticks in per-frame
    *  bursts, which would read as fake packet loss in the gap tracker. */
-  tickArrived(): void {
-    if (this.ws?.tier !== 'host') {this.telemetry.onTickArrival(Date.now());}
+  tickArrived(quiet = 0): void {
+    if (this.ws?.tier !== 'host') {this.telemetry.onTickArrival(Date.now(), quiet);}
   }
 
   pongReceived(timestamp: number): void {

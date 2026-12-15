@@ -65,6 +65,7 @@ export const WIRE_TICK = 0x04; // v2: positions are i16-quantized (POS_Q)
 export const WIRE_TICK_V1 = 0x02; // legacy f32 positions - decode-only,
 export const WIRE_TICK_V3 = 0x06;
 export const WIRE_TICK_V4 = 0x07;
+export const WIRE_TICK_V5 = 0x1B;
 export const WIRE_BALLSEG = 0x03;
 export const WIRE_BALLBATCH = 0x0A; // 0x04/0x05 are tick-family tags - lane routers treat them as tickUpdate
 export const WIRE_PROJSPAWN = 0x0B;

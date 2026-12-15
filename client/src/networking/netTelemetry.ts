@@ -56,11 +56,13 @@ export class NetTelemetry {
 
   // "Loss" over a reliable WS transport isn't packet loss - what players
   // feel is delivery gaps. Track the tick stream: a frame arriving
-  // >1 expected-interval late counts the skipped slots as missed.
-  onTickArrival(now: number): void {
+  // >1 expected-interval late counts the skipped slots as missed. Server-
+  // suppressed empty ticks are protocol-explicit non-loss: the frame's
+  // quiet count cancels exactly those slots while real lateness remains.
+  onTickArrival(now: number, quiet = 0): void {
     if (this.lastTickAt > 0) {
       const gap = now - this.lastTickAt;
-      const missed = Math.max(0, Math.round(gap / this.expectedTickMs) - 1);
+      const missed = Math.max(0, Math.round(gap / this.expectedTickMs) - 1 - quiet);
       if (missed > 0) {this.tickWindow.push({ t: now, missed });}
       while (this.tickWindow.length > 0 && now - this.tickWindow[0]!.t > TICK_WINDOW_MS) {this.tickWindow.shift();}
     }

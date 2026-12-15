@@ -14,13 +14,13 @@ import type { ServerMessage } from '../../../shared/protocol.js';
 import type { NetLogLevel } from './netLog.js';
 import { urlParams } from '../core/params.js';
 import { ChildLogger } from '../core/Logger.js';
-import { WIRE_TICK, WIRE_TICK_V1, WIRE_TICK_V3, WIRE_TICK_V4 } from '../../../shared/wire.js';
+import { WIRE_TICK, WIRE_TICK_V1, WIRE_TICK_V3, WIRE_TICK_V4, WIRE_TICK_V5 } from '../../../shared/wire.js';
 
 const logger = new ChildLogger('NetW');
 
 /** Wire frame kinds that carry whole-world tick state - only the newest
  *  is ever worth applying (see shared/wire.ts header layout). */
-const TICK_KINDS = new Set([WIRE_TICK, WIRE_TICK_V1, WIRE_TICK_V3, WIRE_TICK_V4]);
+const TICK_KINDS = new Set([WIRE_TICK, WIRE_TICK_V1, WIRE_TICK_V3, WIRE_TICK_V4, WIRE_TICK_V5]);
 const MAGIC = 0x54; // 'T' - shared/wire.ts frame magic
 
 type Ev =
@@ -39,6 +39,15 @@ type Ev =
   | { kind: 'ready' }
   | { kind: 'nlog'; level: NetLogLevel; name: string; msg: string; ctx?: unknown };
 
+function tickFrameBytes(e: Ev): Uint8Array | undefined {
+  if (e.kind !== 'ev' || e.b === undefined || e.b.length < 10 || e.b[0] !== MAGIC || !TICK_KINDS.has(e.b[1]!)) {return undefined;}
+  return e.b;
+}
+
+function tickFrameSeq(b: Uint8Array): number {
+  return new DataView(b.buffer, b.byteOffset).getUint32(6, true);
+}
+
 /** Drop every queued tick frame but the newest - a stall backlog replays
  *  history the server already superseded. Returns the filtered list,
  *  preserving order of everything else.
@@ -49,18 +58,48 @@ type Ev =
  *  rubber-banding on a healthy link. Only coalesce when the backlog is
  *  deep enough that the oldest frame is stale anyway (>3 queued ticks
  *  ≈ >150ms behind); 2-3 frame batches play through in order instead. */
-export function coalesceTickFrames(evs: Ev[], stalled: boolean): Ev[] {
+function scanTickFrames(evs: Ev[]): { lastTick: number; tickCount: number } {
   let lastTick = -1;
   let maxSeq = -1;
   let tickCount = 0;
   for (let i = 0; i < evs.length; i += 1) {
-    const e = evs[i]!;
-    if (e.kind === 'ev' && e.b !== undefined && e.b.length >= 10 && e.b[0] === MAGIC && TICK_KINDS.has(e.b[1]!)) {
-      tickCount += 1;
-      const seq = new DataView(e.b.buffer, e.b.byteOffset).getUint32(6, true);
-      if (seq > maxSeq) { maxSeq = seq; lastTick = i; }
-    }
+    const b = tickFrameBytes(evs[i]!);
+    if (b === undefined) {continue;}
+    tickCount += 1;
+    const seq = tickFrameSeq(b);
+    if (seq > maxSeq) { maxSeq = seq; lastTick = i; }
   }
+  return { lastTick, tickCount };
+}
+
+function lastIntelIndex(evs: Ev[]): number {
+  let last = -1;
+  for (let i = 0; i < evs.length; i += 1) {
+    const e = evs[i]!;
+    if (e.kind === 'ev' && (e.j as { type?: string } | undefined)?.type === 'intel') {last = i;}
+  }
+  return last;
+}
+
+function filterCoalesced(evs: Ev[], lastTick: number, lastIntel: number): { out: Ev[]; shedSeqs: number[] } {
+  const shedSeqs: number[] = [];
+  const out: Ev[] = [];
+  for (let i = 0; i < evs.length; i += 1) {
+    const e = evs[i]!;
+    if (e.kind !== 'ev') {out.push(e); continue;}
+    if (i !== lastIntel && (e.j as { type?: string } | undefined)?.type === 'intel') {continue;}
+    const b = tickFrameBytes(e);
+    if (b !== undefined && i !== lastTick) {
+      shedSeqs.push(tickFrameSeq(b));
+      continue;
+    }
+    out.push(e);
+  }
+  return { out, shedSeqs };
+}
+
+export function coalesceTickFrames(evs: Ev[], stalled: boolean): Ev[] {
+  const { lastTick, tickCount } = scanTickFrames(evs);
   // Only coalesce a REAL stall - backlog measured against the drain's own
   // cadence, not a fixed depth. A busy-but-healthy burst (>3 frames from a
   // coalesced server batch) plays through; dropping it starves the interp
@@ -70,28 +109,13 @@ export function coalesceTickFrames(evs: Ev[], stalled: boolean): Ev[] {
   // stale copy just delays the fresh one at the queue tail - and the
   // client's 2.5s staleness gate hides enemy markers the whole time
   // (the "tab back in, no enemy markers" report).
-  let lastIntel = -1;
-  for (let i = 0; i < evs.length; i += 1) {
-    const e = evs[i]!;
-    if (e.kind === 'ev' && (e.j as { type?: string } | undefined)?.type === 'intel') {lastIntel = i;}
-  }
+  const lastIntel = lastIntelIndex(evs);
   if (!stalled || lastTick < 0 || tickCount <= 3) {return evs;}
   // Shed frames carry superseded state - nothing is lost, so their seqs
   // must not count as packet loss downstream. Emit them as a marker at
   // the FRONT of the batch: it must reach wireIn before the surviving
   // frame's gap accounting runs, wherever that frame sits in the batch.
-  const shedSeqs: number[] = [];
-  const out: Ev[] = [];
-  for (let i = 0; i < evs.length; i += 1) {
-    const e = evs[i]!;
-    if (e.kind !== 'ev') {out.push(e); continue;}
-    if (i !== lastIntel && (e.j as { type?: string } | undefined)?.type === 'intel') {continue;}
-    if (e.b !== undefined && i !== lastTick && e.b.length >= 10 && e.b[0] === MAGIC && TICK_KINDS.has(e.b[1]!)) {
-      shedSeqs.push(new DataView(e.b.buffer, e.b.byteOffset).getUint32(6, true));
-      continue;
-    }
-    out.push(e);
-  }
+  const { out, shedSeqs } = filterCoalesced(evs, lastTick, lastIntel);
   if (shedSeqs.length > 0) {out.unshift({ kind: 'shed', seqs: shedSeqs });}
   return out;
 }

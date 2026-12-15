@@ -3,7 +3,7 @@ import type { WireTickPlayer } from '../../../shared/wire.js';
 import {
   encodePosition, decodePosition, encodeInputMove, decodeInputMove,
   encodeTickPlayer, encodeTickPlayerV3, encodeTickPlayerV4, encodeTickFrame, decodeTickFrame,
-  isWireFrame, WIRE_POSITION, WIRE_TICK_V3, WIRE_TICK_V4, WireIdRoster,
+  isWireFrame, WIRE_POSITION, WIRE_TICK_V3, WIRE_TICK_V4, WIRE_TICK_V5, WireIdRoster,
   tickEncodeScratch, v4Last,encodeBallSegment,decodeBallSegment,sparseV4Record
 } from '../../../shared/wire';
 
@@ -169,6 +169,18 @@ describe('tick frame round-trip', (): void => {
       expect(Math.abs(q.y - pos.y)).toBeLessThanOrEqual(0.02);
       expect(Math.abs(q.z - pos.z)).toBeLessThanOrEqual(0.02);
     }
+  });
+
+  it('v5 tick frames carry the count of intentionally suppressed quiet seqs', (): void => {
+    const frame = encodeTickFrame(77, 900, 41, [], WIRE_TICK_V5, { quiet: 4 });
+    expect(frame.length).toBe(16);
+    const decoded = decodeTickFrame(frame)!;
+    expect(decoded.ackSeq).toBe(77);
+    expect(decoded.tickSeq).toBe(900);
+    expect(decoded.inputAck).toBe(41);
+    expect(decoded.count).toBe(0);
+    expect(decoded.quiet).toBe(4);
+    expect(decodeTickFrame(encodeTickFrame(77, 900, 41, [], WIRE_TICK_V4))!.quiet).toBe(0);
   });
 
   it('rejects truncated frames', (): void => {

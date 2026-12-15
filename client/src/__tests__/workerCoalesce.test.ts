@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { coalesceTickFrames } from '../networking/WorkerTransport.js';
-import { WIRE_TICK_V4, WIRE_BALLSEG } from '../../../shared/wire.js';
+import { WIRE_TICK_V4, WIRE_TICK_V5, WIRE_BALLSEG } from '../../../shared/wire.js';
 
 const MAGIC = 0x54;
 
@@ -32,6 +32,19 @@ describe('coalesceTickFrames', (): void => {
     expect(out[1]).toEqual(j('playerHit'));
     expect(new DataView((out[2] as { b: Uint8Array }).b.buffer).getUint32(6, true)).toBe(13);
     expect(out[3]).toEqual(j('chat'));
+  });
+
+  it('keeps cumulative quiet proof on the surviving v5 frame instead of copying it into shed markers', (): void => {
+    const quietHeartbeat = tickFrame(12);
+    quietHeartbeat[1] = WIRE_TICK_V5;
+    quietHeartbeat[15] = 4;
+    const newest = tickFrame(14);
+    newest[1] = WIRE_TICK_V5;
+    newest[15] = 8;
+    const evs = [b(tickFrame(10)), b(quietHeartbeat), b(tickFrame(13)), b(newest)];
+    const out = coalesceTickFrames(evs, true);
+    expect(out[0]).toEqual({ kind: 'shed', seqs: [10, 12, 13] });
+    expect((out[1] as { b: Uint8Array }).b[15]).toBe(8);
   });
 
   it('passes through non-tick frames and order', (): void => {

@@ -6,7 +6,8 @@
  * "what leaves the room this tick".
  */
 import type { Room } from './Room.ts';
-import { encodeTickPlayerV4, encodeTickFrame, WIRE_TICK_V4, tickEncodeScratch, v4Last, sparseV4Record, type TickEncodeScratch, type WireTickPlayer } from '../../shared/wire.ts';
+import { encodeTickPlayerV4, encodeTickFrame, WIRE_TICK_V5, tickEncodeScratch, v4Last, sparseV4Record, type TickEncodeScratch, type WireTickPlayer } from '../../shared/wire.ts';
+import { QuietCadence } from './tickQuiet.ts';
 import { STATUS, SHOOT_REVEAL_S } from '../../shared/status.ts';
 import { lgChargeAt } from '../../shared/combat.ts';
 import { heldBuffRates, POWERUP } from '../../shared/pickups.ts';
@@ -188,6 +189,7 @@ export class TickFanout {
    *  tick-to-tick. Increases require 15% past the boundary; decreases
    *  (closer) always apply immediately -- fresh data is never wrong. */
   private readonly tierMem = new Map<string, number[]>();
+  private readonly quiet = new QuietCadence(TickFanout.QUIET_EVERY);
   /** Scratch basis for per-recipient intro fulls -- NEVER the shared
    *  v4Last ring (a second encode against it would double-step the basis
    *  receivers actually hold). forceFull makes every call fresh, so the
@@ -218,6 +220,10 @@ export class TickFanout {
   /** Seats a joiner's world admits per fanout tick -- 4/tick drains a
    *  30-seat roster in ~350ms (the burst becomes a trickle). */
   private static readonly ADMIT_PER_TICK = 4;
+  /** Record-empty frames heartbeat at ~4Hz instead of every tick. The
+   *  wireId phase spreads heartbeats across the room instead of aligning
+   *  every quiet seat on the same tick. */
+  private static readonly QUIET_EVERY = Math.max(1, Math.round(CONFIG.tickRate / 4));
   /** Hard bound on records per recipient per tick. Without it egress is
    *  ~quadratic in roster: every seat gets everything its interest
    *  tiers admit, so a 500-seat room ships ~roster-sized frames to every
@@ -706,6 +712,10 @@ this.metrics.recordsIdleReaped += 1;
     if (pending.size === 0) {room.admitPending.delete(recipientId);}
   }
 
+  forgetRoom(name: string): void {
+    this.quiet.forgetRoom(name);
+  }
+
   /** Interest management: distance-tiered update rate per recipient.
    *  <150m (engagement range) every tick · <400m half rate · beyond 1/4.
    *  Hits/kills travel on reliable events, so stale far ghosts only lose
@@ -720,6 +730,7 @@ this.metrics.recordsIdleReaped += 1;
     // tierMem is keyed by live recipients -- a departed player's map
     // would otherwise linger (and a rejoiner gets a fresh one anyway).
     for (const rid of this.tierMem.keys()) {if (!players.has(rid)) {this.tierMem.delete(rid);}}
+    this.quiet.sweep(room, players);
     this.fanoutSpectators(room, seq, records);
   }
 
@@ -1098,11 +1109,9 @@ else if (dSq < 360_000) {tier = 3;} // 150m / 400m / 600m
     return score;
   }
 
-  /** Scored cap + frame encode + send for one recipient. Always sends
-   *  -- even an empty frame: the client's loss telemetry keys on
-   *  tick-frame ARRIVAL cadence (a silent link reads as 100% loss),
-   *  and ackSeq rides this frame: a quiet room would starve
-   *  stateHistory pruning entirely. ~10B × 20Hz is free. */
+  /** Scored cap + frame encode + send for one recipient. Empty frames
+   *  heartbeat at ~4Hz; the cumulative quiet counter on every frame proves
+   *  which missing tickSeqs were intentional silence rather than loss. */
   private capSendFrame(c: RcpCtx): void {
     // Scored cap: bound each recipient's frame at MAX_RECORDS.
     // A quickselect pass finds the cutoff score; ties at the edge
@@ -1118,6 +1127,11 @@ else if (dSq < 360_000) {tier = 3;} // 150m / 400m / 600m
       for (const v of this.candRecs) {this.scratchOthers.push(v);}
     }
     this.candRecs.length = 0; this.candScore.length = 0;
+    if (this.quiet.suppress(c.room, c.recipientId, c.seq, this.scratchOthers.length === 0, c.intro)) {
+      this.metrics.scanNs += Number(process.hrtime.bigint() - c.tScan);
+      return;
+    }
+    const quiet = this.quiet.count(c.room, c.recipientId);
     const tFrame = process.hrtime.bigint();
     const frame = encodeTickFrame(
       c.room.players.getLastSeq(c.recipientId),
@@ -1126,10 +1140,10 @@ else if (dSq < 360_000) {tier = 3;} // 150m / 400m / 600m
       // the client prunes its input journal and sees a starving stream.
       c.room.moveSim.inputSeqOf(c.recipientId),
       this.scratchOthers,
-      WIRE_TICK_V4,
+      WIRE_TICK_V5,
       // Per-conn arena -- the queued view survives until flush; a shared
       // one aliases every queued frame to the last-encoded.
-      c.room.connections.frameArenaFor(c.recipientId),
+      { into: c.room.connections.frameArenaFor(c.recipientId), quiet },
     );
     // Dropped frames surface as tickSeq gaps client-side -- count them
     // here so a consumer that can't drain reads as rising loss, not
@@ -1144,6 +1158,7 @@ else if (dSq < 360_000) {tier = 3;} // 150m / 400m / 600m
     // (reported separately, never sent), 'backlogged' is a shed, and a
     // 'gone' recipient must not pad the egress metric.
     if (st === 'sent' || st === 'sparse') {
+      this.quiet.sent(c.room, c.recipientId);
       this.metrics.recordsSent += this.scratchOthers.length;
       this.metrics.bytesSent += frame.byteLength;
     }
@@ -1174,11 +1189,16 @@ else if (dSq < 360_000) {tier = 3;} // 150m / 400m / 600m
         for (const r of records) {all.push(intro && r.full !== undefined ? r.full : r.data);}
         allFulls = intro;
       }
+      if (this.quiet.suppress(room, id, seq, all.length === 0, intro)) {continue;}
+      const quiet = this.quiet.count(room, id);
       // Same ackSeq contract as player frames -- a spectator who spawns
       // mid-session must not carry a synthetic seq into history pruning.
-      const frame = encodeTickFrame(room.players.getLastSeq(id), seq, room.moveSim.inputSeqOf(id), all, WIRE_TICK_V4, room.connections.frameArenaFor(id));
-      this.metrics.bytesSent += frame.byteLength;
-      room.connections.sendBinaryToPlayer(id, frame);
+      const frame = encodeTickFrame(room.players.getLastSeq(id), seq, room.moveSim.inputSeqOf(id), all, WIRE_TICK_V5, { into: room.connections.frameArenaFor(id), quiet });
+      const st = room.connections.sendBinaryToPlayer(id, frame);
+      if (st === 'sent' || st === 'sparse') {
+        this.quiet.sent(room, id);
+        this.metrics.bytesSent += frame.byteLength;
+      }
     }
   }
 }

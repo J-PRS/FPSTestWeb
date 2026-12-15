@@ -98,7 +98,15 @@ describe('wire conformance fuzz', () => {
                 // no wire path can produce.
                 if (p.health === 0) { p.isDead = true; p.pendingRespawn = true; }
               }
-              else if (f === 4) {p.isDead = !p.isDead;}
+              else if (f === 4) {
+                p.isDead = !p.isDead;
+                // The raw toggle must model both edges: death means hp0,
+                // resurrection means a positive pool. Toggling a hp0 corpse
+                // back to alive without health is a state no wire path can
+                // produce, not a wire invariant violation.
+                if (p.isDead) {p.health = 0; p.pendingRespawn = true;}
+                else if (p.health <= 0) {p.health = p.maxHealth; p.pendingRespawn = false;}
+              }
               else if (f === 5) {p.status = Math.floor(rng() * 16);}
               else { p.skiing = rng() < 0.5 ? 1 : 0; p.jetting = rng() < 0.5 ? 1 : 0; }
               // Death strips channels/held keys at the kill edge - the

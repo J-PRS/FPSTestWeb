@@ -23,12 +23,14 @@ describe('scenario: cloak wire secrecy', () => {
   it('a cloaked enemy emits no record; a teammate still sees the ghost', () => {
     const room = mkRoom({ bots: 3 });
     const [a, b] = twoPlayers(room);
+    const carrier = [...room.players.getAllPlayers().values()][2]!;
     const c = room.players.addPlayer('p3', 'bravo');
     seat(room, a.id); seat(room, b.id); seat(room, c.id);
-    a.team = 'alpha'; b.team = 'bravo'; c.team = 'bravo';
+    a.team = 'alpha'; b.team = 'bravo'; c.team = 'bravo'; carrier.team = 'bravo';
     pin(room, a.id, { x: 0, y: 31, z: 0 });
     pin(room, b.id, { x: 20, y: 31, z: 0 });
     pin(room, c.id, { x: -20, y: 31, z: 0 });
+    pin(room, carrier.id, { x: 10, y: 31, z: 0 });
     b.status = STATUS.CLOAK;
     b.lastFireSim = simMs(-1e9); // long past the shoot-reveal window
 
@@ -52,6 +54,7 @@ describe('scenario: cloak wire secrecy', () => {
     const players = room.players.getAllPlayers();
     const tick = () => {
       b.position.z = (room.tickSeq % 2) * 2; // keep B out of suppression
+      carrier.position.z = ((room.tickSeq + 1) % 2) * 2; // visible carrier: quiet frames would otherwise skip A entirely
       room.tickSeq += 1;
       seen.clear();
       fanout.fanoutRecords(room, players, fanout.buildRecords(room, players, wallNow()));

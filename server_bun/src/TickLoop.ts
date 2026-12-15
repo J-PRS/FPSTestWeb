@@ -100,6 +100,7 @@ export class TickLoop {
   forgetRoom(name: string): void {
     this.tickErrStreak.delete(name);
     this.tickQuarantined.delete(name);
+    this.fanout.forgetRoom(name);
   }
 
   private readonly fanout: TickFanout;
@@ -363,11 +364,10 @@ this.metrics.tickErrors += 1;
 room.tickSeq += 1;
 this.metrics.ticks += 1;
 
-    // Unconditional -- even an all-suppressed tick must ship an empty
-    // frame. The client's loss metric reads arrival CADENCE (a silent
-    // stream is ~100% loss) and ackSeq rides every frame, so skipping
-    // quiet ticks both lies about link health and starves stateHistory
-    // pruning.
+    // Fanout owns the quiet-room contract: record-empty frames drop to a
+    // staggered ~4Hz heartbeat, and every V5 frame carries the cumulative
+    // quiet counter so client loss telemetry can tell protocol silence
+    // from loss even across a lost heartbeat.
     this.errPhase = 'fanout';
     this.fanout.fanoutRecords(room, players, records);
     room.connections.flushOutboxes();
@@ -484,10 +484,9 @@ this.metrics.tickErrors += 1;
     const playerCount = room.playerCount();
     if (playerCount === 0) {return;}
 
-    // tag the hash with the last EMITTED tick -- consuming a fresh
-    // tickSeq here would ship a seq no frame ever carries, and every
-    // client's loss telemetry counts that phantom skip as a dropped
-    // frame (~3% bogus loss at the hash cadence).
+    // Tag the hash with the current sim tick; never consume a fresh
+    // tickSeq here. Quiet suppression may mean this tick intentionally
+    // shipped no binary frame - the hash stamps sim state, not delivery.
     const hash = this.computeStateHash(room);
     // §4.7 replica lanes -- one emit body per kind instead of five copies:
     // hash the roster + ship per-id fields for the client's diff pass,

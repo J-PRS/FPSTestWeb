@@ -25,10 +25,16 @@ const arg = (k: string, d = ''): string => {
 // server on :8000 or a leftover profload server on :8001.
 const PINNED = arg('port', '');
 const BOTS = Number.parseInt(arg('bots', '64'), 10);
-const ROOMS = arg('rooms', 'prof1,prof2').split(',');
+const ROOMSPEC = arg('roomspec', '');
+const ROOMS = ROOMSPEC
+  ? Array.from({ length: Number.parseInt(ROOMSPEC.split('=')[1] ?? '1', 10) }, (_, i) => `${ROOMSPEC.split('=')[0]}-${i + 1}`)
+  : arg('rooms', 'prof1,prof2').split(',');
+const MODE = arg('mode', 'ctf');
+const PARK = process.argv.includes('--park');
 const SECS = Number.parseInt(arg('secs', '60'), 10);
 const SETTLE = Number.parseInt(arg('settle', '18'), 10);
 const JOINPAR = arg('join-parallel', '1'); // waves of N concurrent connects
+const JOINPACE = arg('join-pace', '10');
 const CPUPROF = process.argv.includes('--cpuprof');
 const ATTACH = process.argv.includes('--attach');
 const KEEP = process.argv.includes('--keep');
@@ -91,7 +97,7 @@ async function metrics(port: number): Promise<Record<string, unknown> | null> {
   } catch { return null; }
 }
 
-async function wireKinds(port: number): Promise<{ rx: Record<string, number> | null; tx: Record<string, number> | null } | null> {
+async function wireKinds(port: number): Promise<{ rx: Record<string, { b?: number; f?: number }> | null; tx: Record<string, { b?: number; f?: number }> | null } | null> {
   try {
     const r = await fetch(`http://127.0.0.1:${port}/wire?key=${KEY}`, { signal: AbortSignal.timeout(3000) });
     if (!r.ok) {return null;}
@@ -165,7 +171,7 @@ try {
       srv = Bun.spawn(argv,
         {
           cwd: 'server_bun',
-          env: { ...process.env, FPS_PORT: String(PORT), FPS_NO_WT: '1', FPS_BOOT: BOOT, FPS_ADMIN_TOKEN: KEY },
+          env: { ...process.env, FPS_PORT: String(PORT), FPS_NO_WT: '1', FPS_NO_STANDING: '1', FPS_BOOT: BOOT, FPS_ADMIN_TOKEN: KEY },
           stdout: file,
           stderr: file,
           stdin: 'ignore',
@@ -194,9 +200,10 @@ try {
 
   // wideSoak is the live driver (server_bun/tools/netBot.ts was retired):
   // one proc, --rooms N --bots PER. Loopback is throttle-exempt, so pace 5ms.
+  try { unlinkSync('_tools/devin_scratch/profload_rooms.log'); } catch { /* none yet */ }
   track(Bun.spawn(
     [BUN, '../tools/netbot/wideSoak.ts', '--rooms', String(ROOMS.length), '--bots', String(Math.ceil(BOTS / ROOMS.length)),
-      '--seconds', String(SETTLE + SECS + 150), '--pace', '5', '--join-parallel', JOINPAR, '--url', `ws://localhost:${PORT}/ws`, '--roombase', ROOMS[0] ?? 'prof'],
+      '--seconds', String(SETTLE + SECS + 150), '--pace', JOINPACE, '--join-parallel', JOINPAR, '--url', `ws://localhost:${PORT}/ws`, '--roombase', ROOMS[0] ?? 'prof', '--roomlist', ROOMS.join(','), '--mode', MODE, '--key', KEY, ...(PARK ? ['--park'] : [])],
     { cwd: 'server_bun', stdout: Bun.file(`_tools/devin_scratch/profload_rooms.log`), stderr: Bun.file(`_tools/devin_scratch/profload_rooms.log`), stdin: 'ignore' },
   ), 'netBot');
   log(`${BOTS} bots across ${ROOMS.length} rooms -- settling ${SETTLE}s`);
@@ -216,11 +223,22 @@ try {
   }
   if (players < Math.ceil(BOTS * 0.75)) {log(`WARNING players=${players} < expected ${BOTS} after extended settle -- bots died or never joined (see profload_*.log); measurement is suspect`);}
   const m0 = await metrics(PORT);
+  const w0 = await wireKinds(PORT);
   log(`players=${players} -- measuring ${SECS}s`);
   measured = await cpuPct(serverPid, SECS, srv);
   const m1 = await metrics(PORT);
 
-  const rx = await wireKinds(PORT);
+  const w1 = await wireKinds(PORT);
+  const diffKinds = (a: Record<string, { b?: number; f?: number }> | null | undefined, b: Record<string, { b?: number; f?: number }> | null | undefined): Record<string, { b: number; f: number }> | null => {
+    if (!b) {return null;}
+    const out: Record<string, { b: number; f: number }> = {};
+    for (const [k, v] of Object.entries(b)) {
+      const d = { b: (v.b ?? 0) - (a?.[k]?.b ?? 0), f: (v.f ?? 0) - (a?.[k]?.f ?? 0) };
+      if (d.b !== 0 || d.f !== 0) {out[k] = d;}
+    }
+    return out;
+  };
+  const rx = w1 ? { rx: diffKinds(w0?.rx, w1.rx), tx: diffKinds(w0?.tx, w1.tx) } : null;
   const bw = (m1 as { bandwidth?: { tickMs?: { avg?: number; max?: number }; phaseMs?: Record<string, number>; tickFramesDroppedPerSec?: number; tickFramesHeldPerSec?: number } } | null)?.bandwidth;
   if (rx) {log(`rxByKind: ${JSON.stringify(rx.rx)}\ntxByKind: ${JSON.stringify(rx.tx)}`);}
   console.log(JSON.stringify({
@@ -250,6 +268,8 @@ try {
     })(),
     perClientCorePct: players ? +(measured / players).toFixed(3) : null,
     ccuPerCore: players ? +(100 / (measured / players)).toFixed(0) : null,
+    mode: MODE,
+    parked: PARK,
   }, null, 1));
 } finally {
   if (CPUPROF && !ATTACH) {
