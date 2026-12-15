@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { LIFE_BASE, LIFE_RAND, PLAYER_RADIUS } from '../core/config.js';
 import { pickShardGeo, pickShardPrim, shardLaunch, SMOKE_INTERVAL, type DebrisOptions, type DebrisPart } from './debrisShards.js';
 import { markProbe } from '../core/fxDiag.js';
+import { markLeakPooled } from '../core/leakWatch.js';
 import { gibFlow, gibBake, gibDispose } from './gibFlow.js';
 import type { Terrain } from '../world/terrain.js';
 import { stepShard, greyShard, shrinkLanded } from './debrisStep.js';
@@ -147,6 +148,7 @@ this.paintBudget -= 1;
     this.ghostMat.color.setRGB(Math.min(1, color.r + 0.6), Math.min(1, color.g + 0.6), Math.min(1, color.b + 0.6));
     this.ghostMat.opacity = 0.95;
     this.ghost = pooled ? pooled.mesh : new THREE.Mesh();
+    markLeakPooled(this.ghost, false);
     markProbe(this.ghost, { kind: 'fxMesh', label: 'debrisGhost' });
     this.ghost.geometry = new THREE.IcosahedronGeometry(shellRadius, 0);
     gibBake(this.ghost.geometry.uuid);
@@ -195,7 +197,11 @@ this.paintBudget -= 1;
     const pool = Debris.instPool.get(prim);
     if (pool) {
       for (let i = pool.length - 1; i >= 0; i -= 1) {
-        if (pool[i]!.instanceMatrix.count >= cap) {return pool.splice(i, 1)[0]!;}
+        if (pool[i]!.instanceMatrix.count >= cap) {
+          const pooledMesh = pool.splice(i, 1)[0]!;
+          markLeakPooled(pooledMesh, false);
+          return pooledMesh;
+        }
       }
     }
     return new THREE.InstancedMesh(Debris.primGeos[prim]!, Debris.primMat, cap);
@@ -305,7 +311,7 @@ this.paintBudget -= 1;
         this.scene.remove(this.ghost);
         gibDispose(this.ghost.geometry.uuid);
         this.ghost.geometry.dispose();
-        if (Debris.ghostPool.length < Debris.GHOST_POOL_KEEP) {Debris.ghostPool.push({ mesh: this.ghost, mat: this.ghostMat });}
+        if (Debris.ghostPool.length < Debris.GHOST_POOL_KEEP) {markLeakPooled(this.ghost, true); Debris.ghostPool.push({ mesh: this.ghost, mat: this.ghostMat });}
         else {this.ghostMat.dispose();}
         this.ghost = null; this.ghostMat = null;
       }
@@ -370,6 +376,7 @@ this.paintBudget -= 1;
   private allocShardMesh(geo: THREE.BufferGeometry, cr: number, cg: number, cb: number) {
     const pooled = Debris.shardPool.pop();
     const mesh = pooled ? pooled.mesh : new THREE.Mesh();
+    markLeakPooled(mesh, false);
     markProbe(mesh, { kind: 'fxMesh', label: 'debrisShard' });
     const mat = pooled ? pooled.mat : new THREE.MeshLambertMaterial();
     mesh.geometry = geo;
@@ -386,7 +393,7 @@ this.paintBudget -= 1;
     if (s.mesh && s.mat) {
       this.scene.remove(s.mesh);
       if (!s.sharedGeo) {gibDispose(s.mesh.geometry.uuid); s.mesh.geometry.dispose();}
-      if (Debris.shardPool.length < Debris.SHARD_POOL_KEEP) {Debris.shardPool.push({ mesh: s.mesh, mat: s.mat });}
+      if (Debris.shardPool.length < Debris.SHARD_POOL_KEEP) {markLeakPooled(s.mesh, true); Debris.shardPool.push({ mesh: s.mesh, mat: s.mat });}
       else {s.mat.dispose();}
     } else {
       const b = this.insts[s.inst];
@@ -406,7 +413,7 @@ this.paintBudget -= 1;
       this.scene.remove(this.ghost);
       gibDispose(this.ghost.geometry.uuid);
       this.ghost.geometry.dispose();
-      if (Debris.ghostPool.length < Debris.GHOST_POOL_KEEP) {Debris.ghostPool.push({ mesh: this.ghost, mat: this.ghostMat });}
+      if (Debris.ghostPool.length < Debris.GHOST_POOL_KEEP) {markLeakPooled(this.ghost, true); Debris.ghostPool.push({ mesh: this.ghost, mat: this.ghostMat });}
       else {this.ghostMat.dispose();}
       this.ghost = null; this.ghostMat = null;
     }
@@ -423,7 +430,7 @@ this.paintBudget -= 1;
       const i = this.insts.indexOf(b);
       let pool = Debris.instPool.get(i);
       if (!pool) {Debris.instPool.set(i, pool = []);}
-      if (pool.length < Debris.INST_POOL_KEEP) {pool.push(b.mesh);}
+      if (pool.length < Debris.INST_POOL_KEEP) {markLeakPooled(b.mesh, true); pool.push(b.mesh);}
       else {b.mesh.dispose();}
     }
     this.insts = [];

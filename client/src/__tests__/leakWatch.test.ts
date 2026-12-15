@@ -3,7 +3,7 @@
 // the growth verdict separates leaks from steady-state pool noise.
 import { describe, it, expect, beforeEach } from 'vitest';
 import * as THREE from 'three';
-import { installLeakWatch, leakCensus, resetLeakWatch, scanLeakWatchNow } from '../core/leakWatch.js';
+import { installLeakWatch, leakCensus, markLeakPooled, resetLeakWatch, scanLeakWatchNow } from '../core/leakWatch.js';
 
 describe('leakWatch', () => {
   beforeEach(() => {
@@ -68,5 +68,21 @@ describe('leakWatch', () => {
     const c = leakCensus();
     expect(c.topSites.length).toBeGreaterThan(0);
     expect(c.topSites[0].orphans).toBeGreaterThan(0);
+  });
+
+  it('explicit pool ownership parks off-scene resources outside the orphan census', () => {
+    const scene = new THREE.Scene();
+    installLeakWatch(scene);
+    const mesh = new THREE.Mesh(new THREE.BoxGeometry(), new THREE.MeshBasicMaterial());
+    scene.add(mesh);
+    scene.remove(mesh);
+    scanLeakWatchNow();
+    expect(leakCensus().orphansNow).toBeGreaterThanOrEqual(2);
+    markLeakPooled(mesh, true);
+    scanLeakWatchNow();
+    expect(leakCensus().orphansNow).toBe(0);
+    markLeakPooled(mesh, false);
+    scanLeakWatchNow();
+    expect(leakCensus().orphansNow).toBeGreaterThanOrEqual(2);
   });
 });

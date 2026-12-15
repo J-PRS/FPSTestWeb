@@ -7,6 +7,7 @@ import type { ExplosionSparks } from './explosionSparks.js';
 import { BlastVariants, type BurstLayer, type VariantHost } from './blastVariants.js';
 import { waterSplashAt } from './waterSplash.js';
 import { markProbe,registerDiag } from '../core/fxDiag.js';
+import { markLeakPooled } from '../core/leakWatch.js';
 
 import { getGlowTexture } from './glowTexture.js';
 
@@ -82,7 +83,11 @@ function releaseShock(sw: Shockwave): void {
     try { sw.mat.dispose(); shockLife.matDisposed += 1; sw.coreMat.dispose(); shockLife.matDisposed += 1; }
     catch { shockLife.dropErr += 1; }
   }
-  else {shockPool.push(sw);}
+  else {
+    markLeakPooled(sw.mesh, true);
+    markLeakPooled(sw.core, true);
+    shockPool.push(sw);
+  }
 }
 
 const _c = new THREE.Color();
@@ -317,6 +322,8 @@ else if (l.kind === 'solid') {sMul = 2;}
     let sw = shockPool.pop();
     if (sw) {
       shockLife.reused += 1;
+      markLeakPooled(sw.mesh, false);
+      markLeakPooled(sw.core, false);
       sw.mesh.geometry = GEO_SHOCK;
       this.scene.add(sw.mesh);
       this.scene.add(sw.core);

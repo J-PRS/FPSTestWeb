@@ -40,6 +40,9 @@ interface Entry {
   site?: string;
   disposed: boolean;
   inScene: boolean;
+  /** carrier is currently inside an explicit free-list pool - intentional
+   *  retention, not an orphan. Reset each scan from the carrier marker. */
+  pooled: boolean;
   /** consecutive scans seen alive off-scene undisposed */
   orphanScans: number;
   at: number;
@@ -90,13 +93,21 @@ function siteStr(e: Entry): string {
 
 function registerResource(obj: object, uuid: string, kind: Entry['kind'], site: Error | string, carrier: THREE.Object3D): void {
   if (entries.has(uuid)) {return;}
-  entries.set(uuid, { kind, err: site, disposed: false, inScene: true, orphanScans: 0, at: performance.now(), carrier: new WeakRef(carrier) });
+  entries.set(uuid, { kind, err: site, disposed: false, inScene: true, pooled: false, orphanScans: 0, at: performance.now(), carrier: new WeakRef(carrier) });
   live.set(uuid, obj);
   try {
     fin.register(obj, uuid, obj);
   } catch {
     // registration is best-effort - never break a render for bookkeeping
   }
+}
+
+/** Explicit pool ownership marker. Free-list keepers are intentional,
+ *  constant-size retention - without the marker they read as off-scene
+ *  orphans for every scan until reuse, which hides real growth in noise.
+ *  Set true when the object enters the pool, false when it leaves. */
+export function markLeakPooled(obj: THREE.Object3D, pooled: boolean): void {
+  obj.userData.leakPooled = pooled;
 }
 
 function texturesOf(mat: THREE.Material): THREE.Texture[] {
@@ -218,6 +229,10 @@ function carrierAttached(e: Entry): boolean {
   return false;
 }
 
+function carrierPooled(e: Entry): boolean {
+  return e.carrier?.deref()?.userData.leakPooled === true;
+}
+
 function scan(): void {
   if (!scene) {return;}
   const inSceneSet = collectSceneUuids();
@@ -244,7 +259,8 @@ function scan(): void {
       continue;
     }
     e.inScene = inSceneSet.has(uuid) || carrierAttached(e);
-    if (e.inScene) {
+    e.pooled = !e.inScene && carrierPooled(e);
+    if (e.inScene || e.pooled) {
       e.orphanScans = 0;
     } else {
       e.orphanScans += 1;
@@ -307,7 +323,7 @@ export interface LeakCensus {
 function fingerprintOrphans(): string[] {
   const byPrint = new Map<string, number>();
   for (const [uuid, e] of entries) {
-    if (e.inScene) {continue;}
+    if (e.inScene || e.pooled) {continue;}
     const obj = live.get(uuid) as (THREE.BufferGeometry & THREE.Material) | undefined;
     if (!obj) {continue;}
     let print: string;
@@ -329,7 +345,7 @@ export function leakCensus(): LeakCensus {
   let convicted = 0;
   const bySite = new Map<string, { orphans: number; kind: string }>();
   for (const e of entries.values()) {
-    if (e.inScene) {continue;}
+    if (e.inScene || e.pooled) {continue;}
     orphansNow += 1;
     if (e.orphanScans >= 3) {convicted += 1;}
     const st = siteStr(e);
