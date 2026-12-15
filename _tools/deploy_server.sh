@@ -21,7 +21,7 @@ BUILD=$(git rev-parse --short HEAD)
 echo "deploy: stamping build $BUILD"
 
 tar -czf /tmp/kribes_sync.tgz \
-  server_bun/src server_bun/tests server_bun/package.json \
+  server_bun/src server_bun/tests server_bun/package.json server_bun/bun.lock \
   shared client/src/demo maps/rimrock.json maps/rimrock.bin \
   maps/duel.json maps/headhunt.json maps/botlab.json maps/igunffa.json \
   maps/igunffa_rimrock.json maps/escalade_test.json maps/escalade.bin \
@@ -36,6 +36,10 @@ scp -i "$KEY" /tmp/kribes_sync.tgz /tmp/kribes_build.txt _tools/deploy_drain.py 
 ssh -i "$KEY" "$HOST" "
   cd ~/$RDIR && tar -xzf /tmp/kribes_sync.tgz &&
   cp /tmp/kribes_build.txt server_bun/build.txt &&
+  # Dependencies are part of the server artifact too. In particular the
+  # WT JS/native pair must move together; installing before arming drain
+  # means a dependency failure leaves the old live server untouched.
+  (cd ~/$RDIR/server_bun && ~/$BUN install --frozen-lockfile >/tmp/kribes-bun-install.log 2>&1) || { echo 'deploy: bun install failed'; tail -30 /tmp/kribes-bun-install.log; exit 1; } &&
   if systemctl cat kribes-fleet >/dev/null 2>&1; then
     # Drain-deploy: arm the flag on every worker -> joins refused,
     # humans finish or leave, then restart. Empty workers self-exit on
