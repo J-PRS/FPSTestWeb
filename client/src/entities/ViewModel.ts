@@ -50,6 +50,8 @@ const SWITCH_DIP_ROT = -0.35; // muzzle tips down as it holsters
 // tipping down. The full holster dip would sink it past the frustum
 // floor (rest y already sits near the bottom edge at this depth).
 const EMPTY_DIP_Y = -0.09;
+const LB_CANT_Y = -0.045; // undrawn bow rides low, out of the ski sightline
+const LB_CANT_ROLL = 0.42; // Hanzo carry cant - presence cue at the frame edge
 const EMPTY_DIP_ROT = -0.45;
 
 const PUNCH_X = 0.18;    // gun swings right
@@ -465,6 +467,12 @@ export class ViewModel {
    *  loop from the ammo pool; lerped in update(). 1 = fully empty. */
   emptyDipTarget = 0;
   private emptyDip = 0;
+  /** Longbow draw state - set per-frame by the game loop from the
+   *  player's banked draw: -1 idle (bow rides canted/low), 0..1 the
+   *  charge fraction while held. Presentation only - the server owns
+   *  what the charge actually pays. */
+  bowCharge = -1;
+  private lbRaise = 0;
 
   startReload(durS: number): void {
     this.env.startReload(durS);
@@ -530,12 +538,19 @@ export class ViewModel {
     // viewport, which is the whole "your charges are armed, the trigger
     // is the reload key" tell. External target, lerped here.
     this.emptyDip += (this.emptyDipTarget - this.emptyDip) * Math.min(dt * 8, 1);
+    // Longbow carry pose: undrawn the bow rides low and canted out of
+    // the sightline (Hanzo's carry - at ski speed the frame real estate
+    // is the cost). Starting a draw swings it up into frame over
+    // ~150ms, so the draw state is peripheral-vision readable.
+    const isLb = vmTypeOf(this.activeWeapon) === WeaponType.Longbow;
+    this.lbRaise += ((isLb && this.bowCharge >= 0 ? 1 : 0) - this.lbRaise) * Math.min(dt * 9, 1);
+    const lbCant = isLb ? (1 - this.lbRaise) : 0;
     const lowDip = Math.max(switchDip, reload);
     const totalDip = Math.max(dip, lowDip);
 
     const target = this.tmpDir.set(
       this.restX() + moveX + bobX + fallX + this.kickX * this.kickAmount + punch * PUNCH_X,
-      REST_POS.y + moveY + bobY + fallY + kickY + dip * THROW_DIP_Y + lowDip * SWITCH_DIP_Y + this.emptyDip * EMPTY_DIP_Y + punch * PUNCH_Y + thrust * THRUST_Y,
+      REST_POS.y + moveY + bobY + fallY + kickY + dip * THROW_DIP_Y + lowDip * SWITCH_DIP_Y + this.emptyDip * EMPTY_DIP_Y + punch * PUNCH_Y + thrust * THRUST_Y + lbCant * LB_CANT_Y,
       REST_POS.z + fallZ + kickZ + dip * THROW_DIP_Z + punch * PUNCH_Z + thrust * THRUST_Z
     );
     // Kick contribution isolated for inspect consumers: the recoil is
@@ -551,7 +566,7 @@ export class ViewModel {
     // (×0.55, was 0.28 → ~10° at full strength, mortar/cannon more)
     this.group.rotation.x = this.baseRotX + this.kickAmount * 0.7 * this.kickAmp + dip * THROW_DIP_ROT + lowDip * SWITCH_DIP_ROT + this.emptyDip * EMPTY_DIP_ROT + punch * PUNCH_ROT + thrust * THRUST_ROT;
     this.group.rotation.z = this.baseRotZ + totalDip * THROW_DIP_ROLL + punch * PUNCH_ROLL
-      + this.kickRoll * this.kickAmount;
+      + this.kickRoll * this.kickAmount + lbCant * LB_CANT_ROLL;
     // Post-write truth: lerped position and instant rotations resolve to
     // the group's actual transform - that delta IS the pose.
     this.poseDeltaPos.copy(this.group.position);
@@ -574,6 +589,7 @@ export class ViewModel {
     this.tickBarrelSlide(dt);
     this.tickDiscAmmo(dt);
     this.tickBow(dt);
+    this.tickLongbow();
 
     // Flash decay - sqrt curve: bright spike, fast falloff. The two quads
     // grow/shrink in opposite directions (Effekseer's recipe - mirrored
@@ -734,6 +750,75 @@ export class ViewModel {
         leg.scale.set(1, len, 1);
         leg.quaternion.setFromUnitVectors(ViewModel.UP_Y, this.strD.multiplyScalar(1 / len));
       }
+    }
+  }
+
+  /** Longbow draw cycle. Unlike the crossbow's fire-triggered snap this
+   *  is continuous state: the string vertex tracks bowCharge (server-
+   *  measured draw, client-clock presentation), the limbs flex forward
+   *  as tension builds, and the nocked arrow rides the vertex. Release
+   *  needs no snap envelope - a loosed string jumping straight back to
+   *  the rest line in one frame IS what a released bow looks like. */
+  private lbParts: {
+    armU: THREE.Object3D | null; armD: THREE.Object3D | null;
+    strU: THREE.Object3D | null; strD: THREE.Object3D | null;
+    string: THREE.Object3D | null; arrow: THREE.Object3D | null;
+    geom: { armY: number; sweep: number; camDist: number; camR: number; nockY: number; nockZ0: number; drawMax: number } | null;
+  } | null = null;
+
+  private initLongbowParts(): void {
+    if (this.lbParts) {return;}
+    const w = this.weapons.get(WeaponType.Longbow);
+    this.lbParts = w ? {
+      armU: w.getObjectByName('armU') ?? null,
+      armD: w.getObjectByName('armD') ?? null,
+      strU: w.getObjectByName('strLegU') ?? null,
+      strD: w.getObjectByName('strLegD') ?? null,
+      string: w.getObjectByName('bowString') ?? null,
+      arrow: w.getObjectByName('bowArrow') ?? null,
+      geom: (w.userData.bowGeomV as NonNullable<typeof this.lbParts>['geom'] | undefined) ?? null,
+    } : null;
+  }
+
+  private tickLongbow(): void {
+    this.initLongbowParts();
+    const p = this.lbParts;
+    if (!p?.geom) {return;}
+    const g = p.geom;
+    const c = Math.max(this.bowCharge, 0);
+    // Limb flex: drawing pulls the cam tips back toward the shooter -
+    // rotation.x magnitude shrinks from the rest sweep by the flex
+    // travel. Full draw keeps most of the sweep (compound cams do the
+    // work; the limbs read tense, not folded).
+    const a = g.sweep - c * 0.3;
+    if (p.armU) {p.armU.rotation.x = -a;}
+    if (p.armD) {p.armD.rotation.x = a;}
+    const nockZ = g.nockZ0 + g.drawMax * c;
+    if (p.string) {p.string.position.z = nockZ;}
+    if (p.arrow) {
+      p.arrow.visible = this.bowCharge >= 0;
+      p.arrow.position.z = nockZ - 0.15; // shaft tail rides the nock point
+    }
+    // String legs: cam rim -> nock, re-solved per frame in bow space.
+    // Arm pivot (0, +-armY, -0.02); cam at local (0, +-camDist, 0) swung
+    // by rotation.x - the y/z resolve to pivot + (+-camDist*cos, -camDist*sin).
+    for (const [leg, side] of [[p.strU, 1], [p.strD, -1]] as const) {
+      if (!leg) {continue;}
+      const camY = side * (g.armY + g.camDist * Math.cos(a));
+      const camZ = -0.02 - g.camDist * Math.sin(a);
+      this.strA.set(0, camY, camZ);
+      this.strB.set(0, g.nockY, nockZ);
+      this.strD.subVectors(this.strB, this.strA);
+      const full = this.strD.length();
+      if (full < 1e-6) {continue;}
+      // Rim attach: pull the anchor camR along the leg so the string
+      // reads wrapped on the wheel edge, not spearing its center.
+      this.strA.addScaledVector(this.strD, g.camR / full);
+      this.strD.subVectors(this.strB, this.strA);
+      const len = this.strD.length();
+      leg.position.copy(this.strA).addScaledVector(this.strD, 0.5);
+      leg.scale.set(1, len, 1);
+      leg.quaternion.setFromUnitVectors(ViewModel.UP_Y, this.strD.multiplyScalar(1 / len));
     }
   }
 

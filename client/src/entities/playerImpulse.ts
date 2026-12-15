@@ -107,7 +107,24 @@ function chargeDrawTick(p: Player, wid: number, def: ReturnType<typeof weaponDef
     if (!chargeGatesOpen(p, def.weaponType, nowS)) {return;}
     p.fireTimer = def.rate;
     p.shootAnimTimer = 0.3;
-    p.onWeaponFire?.(def, { origin: p.pos.clone(), dir: p.getAimDir(), playerVel: p.vel.clone() });
+    // Client-measured charge scales the PREDICTED shell's speed so it
+    // flies the server's server-measured arc. Symmetric transit means
+    // the two measurements agree to within jitter; the echo reanchor
+    // eats the rest. Damage never rides this - payment is server truth.
+    const cd = getWeaponStats(def.weaponType)?.chargeDraw;
+    const st = getWeaponStats(def.weaponType);
+    const frac = cd === undefined ? 1 : Math.min((nowS - p.bowDrawAt) / cd.time, 1);
+    const speedMult = cd === undefined || st === undefined ? 1
+      : (cd.minSpeed + (st.speed - cd.minSpeed) * frac) / st.speed;
+    p.onWeaponFire?.(def, { origin: p.pos.clone(), dir: p.getAimDir(), playerVel: p.vel.clone(), speedMult });
+  }
+
+  /** Per-frame probe for the vm's draw pose: -1 idle, else the client-clock
+   *  charge fraction in [0,1]. Presentation only - payment is server truth. */
+export function bowChargeProbe(p: Player): number {
+    if (p.bowDrawWid === null) {return -1;}
+    const cd = getWeaponStats(weaponDef(p.bowDrawWid).weaponType)?.chargeDraw;
+    return Math.min((performance.now() / 1000 - p.bowDrawAt) / (cd?.time ?? 0.7), 1);
   }
 
   // Weapon triggers: selected weapon (LMB) plus C/F belt throws.

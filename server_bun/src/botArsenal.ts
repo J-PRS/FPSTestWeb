@@ -134,6 +134,11 @@ export class BotArsenal implements BeamHost {
   /** Last shot time per bot - the weapon-rate gate that keeps a fast
    *  brain cadence from out-shooting the drawn weapon's legal rate. */
   private lastShot = new Map<string, number>();
+  /** Banked bow draws: botId -> clock ms when the draw started. chargeDraw
+   *  weapons invert the pull - first contact banks, a later pull looses
+   *  once the hold matures, so the bot pays the same draw-time cadence
+   *  cost a player pays instead of firing instant full-charge shots. */
+  private bowBank = new Map<string, number>();
   /** Cumulative self-damage budget per bot - decrements on splash fire,
    *  regenerates over time (+10 HP/sim-second, capped at 100). Prevents
    *  gradual self-destruction from repeated self-splash hits that
@@ -332,6 +337,9 @@ s[kind] += 1; this.propels.set(id, s);
     const serve = this.aimServe({ p, target, aim, muzzle, dist, dx0, dz0 }, wt);
     if (serve === 'veto') {return;}
     const fuseSolved = serve === 'fuse';
+    const bowGate = this.bowDrawGate(p, target, wt, dist);
+    if (bowGate === 'hold') {return;}
+    const bow = bowGate;
     if (!this.shotGates(p, tr, wt, aim)) {return;}
     this.stampShot(p, aim, wt, dist);
     if (wt === WeaponType.Melee) {
@@ -359,9 +367,45 @@ s[kind] += 1; this.propels.set(id, s);
     const me0 = this.room.players.getPlayer(p.id);
     if (me0) {this.bloomCone(me0, dir, wt);}
     if (this.selfBlast.selfBlastVeto(p, target, targetId, { muzzle, dir, wt, dist })) {return;}
-    if (!this.room.projectiles.spawn(p.id, wt, muzzle, dir, p.velocity)) {
+    if (!this.room.projectiles.spawn(p.id, wt, muzzle, dir, p.velocity, bow)) {
       fireSpeedless(this, p.id, muzzle, dir, wt);
     }
+  }
+
+  /** chargeDraw inversion: the FIRST pull only banks the draw - no shot
+   *  leaves, no cadence stamps. A later pull looses once the hold matures
+   *  at the bot's chosen draw depth, scaling speed+damage like a player's
+   *  server-measured charge. Bots bank in plain sight: the settle gate
+   *  already held the pull until the body faced the shot, so the draw
+   *  time is real exposure, not free charge. 'hold' = no shot this pull. */
+  private bowDrawGate(p: BotBody, target: PlayerState, wt: number, dist: number): 'hold' | { dmgMult: number; speedMult: number } | undefined {
+    const cd = getWeaponStats(wt).chargeDraw;
+    if (cd === undefined) {
+      this.bowBank.delete(p.id); // non-charge pull - no bank survives the swap
+      return undefined;
+    }
+    const banked = this.bowBank.get(p.id);
+    if (banked === undefined) { this.bowBank.set(p.id, this.clock); return 'hold'; }
+    const frac = Math.min((this.clock - banked) / 1000 / cd.time, 1);
+    if (frac < this.bowDrawFrac(target, dist)) {return 'hold';} // still drawing - the aim keeps tracking
+    this.bowBank.delete(p.id);
+    const st = getWeaponStats(wt);
+    return {
+      speedMult: (cd.minSpeed + (st.speed - cd.minSpeed) * frac) / st.speed,
+      dmgMult: (cd.minDamage + (st.directDamage - cd.minDamage) * frac) / st.directDamage,
+    };
+  }
+
+  /** The bot's draw-depth decision, in [0,1] of full draw. The longbow
+   *  is the light-hunter: enough charge to kill the target's CURRENT hp
+   *  plus a margin, but never less than a third (tap-lobs are for panic)
+   *  and biased long at range where the arc needs speed more than time.
+   *  A heavy or a healthy medium always earns the full draw - the bot
+   *  can't one-shot them anyway, so maximum per-hit damage is correct. */
+  private bowDrawFrac(target: PlayerState, dist: number): number {
+    const killFrac = Math.max(0, Math.min(1, (target.health - 25) / 85));
+    const rangeFrac = Math.max(0, Math.min(1, (dist - 60) / 80));
+    return Math.min(1, Math.max(0.33, killFrac + 0.15, rangeFrac * 0.7 + 0.3));
   }
 
   /** Recoil + telemetry stamped once the gates pass: the launcher kick
@@ -593,6 +637,7 @@ s[kind] += 1; this.propels.set(id, s);
     const lo = this.loadouts.get(p.id) ?? BOT_LOADOUTS[0]!;
     const wt = this.pickWeapon(lo, dhypot2(dx, dz), dist, p.id);
     if (!this.rateOk(p.id, wt)) {return;}
+    const bowExt = this.bowLooseExt(wt);
     weaponStats.recordShot(this.room.mode, `w${wt}`, dist);
     this.room.events.emit({ type: 'botShot', id: p.id, weapon: wt });
     const dir = { x: dx / dist + j(), y: dy / dist + j(), z: dz / dist + j() };
@@ -609,9 +654,25 @@ s[kind] += 1; this.propels.set(id, s);
     // or urgent exception applies: just survive the blast and keep
     // inside the self-damage budget.
     if (this.selfBlast.pointHpVeto(p, wt, dist)) {return;}
-    if (!this.room.projectiles.spawn(p.id, wt, muzzle, dir, p.velocity)) {
+    if (!this.room.projectiles.spawn(p.id, wt, muzzle, dir, p.velocity, bowExt)) {
       fireSpeedless(this, p.id, muzzle, dir, wt);
     }
+  }
+
+  /** chargeDraw scaling for the non-aimed paths (suppression chip fire):
+   *  a fixed 60% loose. The victim-aimed path banks a REAL draw with
+   *  real exposure; a shot at a wall has no target to decide depth
+   *  against, but it still never leaves at instant full charge - the
+   *  honest middle, documented rather than simulated. */
+  private bowLooseExt(wt: number): { dmgMult: number; speedMult: number } | undefined {
+    const st = getWeaponStats(wt);
+    const cd = st?.chargeDraw;
+    if (cd === undefined) {return undefined;}
+    const frac = 0.6;
+    return {
+      speedMult: (cd.minSpeed + (st.speed - cd.minSpeed) * frac) / st.speed,
+      dmgMult: (cd.minDamage + (st.directDamage - cd.minDamage) * frac) / st.directDamage,
+    };
   }
 
 

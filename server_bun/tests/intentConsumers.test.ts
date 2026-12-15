@@ -15,7 +15,7 @@ import type { ClientMessage } from '../../shared/protocol.ts';
  */
 
 const ALL_CLIENT_TYPES = [
-  'aoeShot', 'chat', 'classUpdate', 'clientStats', 'crawlerHit', 'creatureHit',
+  'aoeShot', 'bowDraw', 'chat', 'classUpdate', 'clientStats', 'crawlerHit', 'creatureHit',
   'deploy', 'environmentDamage', 'heal', 'held', 'inputMove', 'jetpack', 'join', 'jump',
   'kitUpdate', 'loadItem', 'perkUpdate', 'ping', 'pong', 'position', 'projectileDestroy', 'ready', 'repair', 'respawn',
   'resync', 'reload', 'shotFired', 'skillUse', 'slam', 'snapshotRequest', 'switchRoom',

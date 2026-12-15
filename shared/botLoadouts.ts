@@ -60,7 +60,7 @@ export function botClassForLoadout(lo: BotLoadout): ArmorClass {
 
 export const BOT_LOADOUTS: BotLoadout[] = [
   { perk: 'featherjets', near: WeaponType.Chaingun, mid: WeaponType.Disc,      far: WeaponType.BoltLauncher,        belt: WeaponType.Grenade,       side: WeaponType.Pistol,
-    alts: { near: [WeaponType.Shotgun], mid: [WeaponType.Cannon, WeaponType.Gonne], far: [WeaponType.Railgun, WeaponType.FastDiscLauncher], belt: [WeaponType.ImpactGrenade, WeaponType.Concussion], side: [WeaponType.Revolver] },
+    alts: { near: [WeaponType.Shotgun], mid: [WeaponType.Cannon, WeaponType.Gonne], far: [WeaponType.Railgun, WeaponType.FastDiscLauncher, WeaponType.Longbow], belt: [WeaponType.ImpactGrenade, WeaponType.Concussion], side: [WeaponType.Revolver] },
   },  // chaser - light frame, so no medium-locked PlasmaGun
   { perk: 'bombardier',  near: WeaponType.Chaingun, mid: WeaponType.Disc,      far: WeaponType.BoltLauncher,        belt: WeaponType.RemoteRailgun, side: WeaponType.Pistol,
     alts: { near: [WeaponType.Shotgun], mid: [WeaponType.Cannon, WeaponType.Basilisk, WeaponType.GrenadeLauncher], far: [WeaponType.Mortar, WeaponType.Howitzer, WeaponType.GrenadeLauncher], belt: [WeaponType.ClusterBomb, WeaponType.EMP], side: [WeaponType.Revolver] },
@@ -75,7 +75,7 @@ export const BOT_LOADOUTS: BotLoadout[] = [
     alts: { near: [WeaponType.Flak], mid: [WeaponType.PlasmaGun, WeaponType.GrenadeLauncher], far: [WeaponType.BoltLauncher], belt: [WeaponType.ImpactGrenade, WeaponType.ClusterBomb, WeaponType.SatchelCharge], side: [WeaponType.Revolver] },
   },  // hose - area denial; sprinkler is a <15m weapon, not mid
   { perk: 'armored',      near: WeaponType.Shotgun,  mid: WeaponType.Bombard,   far: WeaponType.BoltLauncher,       belt: WeaponType.Javelin,       side: WeaponType.Revolver,
-    alts: { near: [WeaponType.Chaingun, WeaponType.Autocannon], mid: [WeaponType.PlasmaCannon, WeaponType.Bombard, WeaponType.Basilisk], far: [WeaponType.Mortar, WeaponType.Howitzer], belt: [WeaponType.ClusterBomb, WeaponType.MRVLauncher], side: [WeaponType.Pistol, WeaponType.Shotgun] },
+    alts: { near: [WeaponType.Chaingun, WeaponType.Autocannon], mid: [WeaponType.PlasmaCannon, WeaponType.Bombard, WeaponType.Basilisk], far: [WeaponType.Mortar, WeaponType.Howitzer, WeaponType.Longbow], belt: [WeaponType.ClusterBomb, WeaponType.MRVLauncher], side: [WeaponType.Pistol, WeaponType.Shotgun] },
   },  // bruiser - big slugs (Railgun is light-frame gear, Cannon medium)
   { perk: 'featherjets', near: WeaponType.Flak,     mid: WeaponType.GrenadeLauncher, far: WeaponType.BoltLauncher, belt: WeaponType.ImpactGrenade, side: WeaponType.Pistol,
     alts: { near: [WeaponType.Chaingun, WeaponType.Shotgun], mid: [WeaponType.PlasmaGun], far: [WeaponType.Disc], belt: [WeaponType.Grenade, WeaponType.ClusterBomb, WeaponType.BeltDisc], side: [WeaponType.Revolver, WeaponType.Shocklance] },
@@ -132,7 +132,7 @@ export const WILDCARD_SLOTS: Record<LoadoutSlot, WeaponType[]> = {
   // GL earns a far draw too: forced bench conversion peaks at 60-120m
   // (7.1%/shot vs 5.2% at 25-60) - the skipping shell covers ground the
   // mid triangle (dead past ~57m) could never open for it.
-  far: [WeaponType.BoltLauncher, WeaponType.Disc, WeaponType.Mortar, WeaponType.Howitzer, WeaponType.Railgun, WeaponType.GrenadeLauncher],
+  far: [WeaponType.BoltLauncher, WeaponType.Disc, WeaponType.Mortar, WeaponType.Howitzer, WeaponType.Railgun, WeaponType.GrenadeLauncher, WeaponType.Longbow],
   // Every player belt throw (derived from beltThrow markers) + MRV -
   //  the carrier isn't a throw type but fields through this slot.
   //  Parity both ways: a wildcard bot fields what a player can equip.

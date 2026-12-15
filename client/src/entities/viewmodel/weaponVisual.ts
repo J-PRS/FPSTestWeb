@@ -18,6 +18,8 @@ const BOLT_FLASH = { color: 0xFF_C8_66, scale: 0, life: 0.5, light: 0 };
 
 export const WEAPON_VISUAL: Record<number, WeaponVisual> = {
   [WeaponType.BoltLauncher]:    { muzzleZ: -0.36, recoil: BOLT_RECOIL, flash: BOLT_FLASH },
+  [WeaponType.Longbow]:        { muzzleZ: -0.4,  recoil: { recover: 0.8,  jitter: 0.02,  amp: 0.5,  back: 0.6 }, flash: { color: 0xCC_EE_FF, scale: 0.4, life: 0.5, light: 0.5 } },
+
   [WeaponType.Disc]:            { muzzleZ: -0.36, recoil: BOLT_RECOIL, flash: { color: 0x99_DD_FF, scale: 0.7, life: 0.7, light: 1 } },
   [WeaponType.FastDiscLauncher]: { muzzleZ: -0.55, recoil: BOLT_RECOIL, flash: { color: 0xC8_F4_FF, scale: 0.8, life: 0.7, light: 1 } },
   [WeaponType.Implodisc]:        { muzzleZ: -0.36, recoil: BOLT_RECOIL, flash: { color: 0x99_DD_FF, scale: 0.7, life: 0.7, light: 1 } },

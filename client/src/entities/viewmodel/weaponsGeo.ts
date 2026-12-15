@@ -7,6 +7,7 @@ import { mkPistol, mkRevolver, mkRepair, mkBlaster } from './weaponsGeoSidearm.j
 import { mkAutocannon } from './weaponsGeoAutocannon.js';
 import { mkBolt, mkDisc, mkChaingun, mkMortar, mkGrenadeLauncher, mkSticky, mkFlak, mkShotgun, mkCannon, mkRpg, mkMrv, mkBombard, mkGonne, mkBasilisk, mkRocketLauncher, mkHowitzer, mkFastDisc } from './weaponsGeoBallistic.js';
 import { mkHornet } from './weaponsGeoHornet.js';
+import { mkLongbow } from './weaponsGeoLongbow.js';
 import { bodyMat } from './weaponKit.js';
 import { bakeVertexAO } from '../../effects/vertexAO.js';
 import { assetUrl } from '../../core/assetUrl.js';
@@ -61,6 +62,7 @@ export const MODEL_BUILDERS: [number, () => THREE.Group][] = [
   [WeaponType.Shocklance, mkShocklance],
   [WeaponType.Blaster, mkBlaster],
   [WeaponType.HealBeam, mkHealBeam],
+  [WeaponType.Longbow, mkLongbow],
 ];
 
 export function buildWeaponMeshes(parent: THREE.Group, muzzleZ: (wt: number) => number): WeaponMeshes {
