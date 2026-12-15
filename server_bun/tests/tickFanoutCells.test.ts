@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'bun:test';
 import { TickFanout } from '../src/tickRecords.ts';
 
-type FanoutStatics = typeof TickFanout & {
+type FanoutStatics = {
   CELL_OFFSETS: Int8Array;
   CELL_SPAN: number;
   CELL: number;

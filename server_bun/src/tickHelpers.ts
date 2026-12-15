@@ -101,6 +101,9 @@ export interface TickRecord {
   /** Precomputed |vel| -- fanout bumps fast movers off the sparse far
    *  tier so their DR seed and interp tangents stay honest. */
   spd?: number;
+  /** Travel-budget cadence derived once per record per tick. Infinity
+   *  means the mover is slow enough that distance tiering always wins. */
+  speedTier: number;
   /** Numeric key for the per-recipient tier map -- Map<number> hashes
    *  ~3x cheaper than pid strings on the hot scan (2M+ lookups/s at
    *  ~370 seats). A recycled wireId may inherit a stale tier for one

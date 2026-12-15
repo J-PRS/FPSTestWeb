@@ -454,7 +454,7 @@ this.metrics.recordsSuppressed += 1;
     }
     let rec = records[bctx.recN];
     if (!rec) {
-      rec = { playerId: '', data: new Uint8Array(0), pos: { x: 0, y: 0, z: 0 }, force: false, enc: tickEncodeScratch() };
+      rec = { playerId: '', data: new Uint8Array(0), pos: { x: 0, y: 0, z: 0 }, force: false, speedTier: Infinity, enc: tickEncodeScratch() };
       records.push(rec);
     }
     rec.playerId = playerId;
@@ -464,6 +464,7 @@ this.metrics.recordsSuppressed += 1;
     // skips the hypot on everyone parked (Math.hypot is ~10x sqrt).
     const vsq = p.velocity.x * p.velocity.x + p.velocity.y * p.velocity.y + p.velocity.z * p.velocity.z;
     rec.spd = vsq > 144 ? Math.sqrt(vsq) : 0;
+    rec.speedTier = rec.spd > 12 ? Math.max(1, Math.floor((5 / rec.spd) / 0.05)) : Infinity;
     // The delta basis is per-wireId and shared across recipients, but
     // fanout skips records per-recipient by distance tier -- a field the
     // far client never received stays stale in its decode pool FOREVER
@@ -941,10 +942,7 @@ this.metrics.recordsIdleReaped += 1;
     const mem = c.tiers.get(r.wireId ?? -1);
     const spd = r.spd ?? 0;
     let emitEvery = mem ?? 1;
-    if (spd > 12) {
-      const st = Math.max(1, Math.floor((5 / spd) / 0.05));
-      if (st < emitEvery) {emitEvery = st;}
-    }
+    if (r.speedTier < emitEvery) {emitEvery = r.speedTier;}
     if (!c.introFull && !r.force && c.seq % emitEvery !== 0 && dSq >= this.lazyBound(mem)) {
       this.metrics.recordsTierSkipped += 1;
       return;
@@ -959,7 +957,7 @@ this.metrics.recordsIdleReaped += 1;
    *  stop-tier verdict, variant pick, then force-bypass or scored
    *  cap push. Split from the gate head so each stays readable. */
   private emitEval(c: RcpCtx, r: TickRecord, e: EvalGeom): void {
-    const tier = this.recordTier(c, r, e.dSq, e.mem, e.spd, e.aimed);
+    const tier = this.recordTier(c, r, e.dSq, e.mem, e.aimed);
     if (!(c.introFull || r.force || c.seq % tier === 0)) {this.metrics.recordsTierSkipped += 1; return;}
     // Stopped (far AND under ~12m/s): zero replication -- the
     // receiver dead-reckons a ~0-vel ghost either way, so every
@@ -987,7 +985,7 @@ this.metrics.recordsIdleReaped += 1;
    *  candidate. Writes the tier memory only on change -- an
    *  unconditional set was a churn write per recipient×record×tick
    *  in the cpuprofile hot loop. */
-  private recordTier(c: RcpCtx, r: TickRecord, dSq: number, mem: number | undefined, spd: number, aimed: boolean): number {
+  private recordTier(c: RcpCtx, r: TickRecord, dSq: number, mem: number | undefined, aimed: boolean): number {
     // Tier 4 (200ms spacing) read as mini-warps even through the
     // interpolation buffer -- a skiing bot covers ~8m between records.
     // 150ms is the worst a body ever gets; hits/kills ride reliable
@@ -1028,10 +1026,7 @@ else if (dSq < 360_000) {tier = 3;} // 150m / 400m / 600m
     // record's own speed, not a guessed constant -- the dual-diff
     // showed 24m/gap ghosts on 2.5Hz far tiers, and the client
     // can't render truth inside a gap that big by any technique.
-    if (spd > 12) {
-      const speedTier = Math.max(1, Math.floor((5 / spd) / 0.05));
-      if (speedTier < tier) {tier = speedTier;}
-    }
+    if (r.speedTier < tier) {tier = r.speedTier;}
     return tier;
   }
 

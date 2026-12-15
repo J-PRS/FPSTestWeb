@@ -91,6 +91,16 @@ over 59s (`server_bun/logs/CPU.20261215.011139.51916.0.001.cpuprofile` vs
 bot combat mix still varies; the algorithmic reduction in scanned cells and
 map lookups is exact.
 
+The travel-budget cadence is now derived once per record build instead of
+once per recipient x record evaluation; `spd` was already cached there, so
+the division/floor pair now rides the same per-tick record slot. The same
+profload command measured scanMs 0.47 -> 0.41 and cpuprofile self time for
+`recordTier` 1423ms -> 894ms over 59s
+(`server_bun/logs/CPU.20261215.013512.38632.0.001.cpuprofile` vs
+`server_bun/logs/CPU.20261215.014306.5448.0.001.cpuprofile`). This is still
+directional wall-clock evidence; the exact part is removal of duplicated
+cadence derivation, not a claimed total-CPU reduction.
+
 ## Prior context
 
 - 74-seat profile (`server_bun/CPU.20261030.165523.29252.0.001.cpuprofile`)
