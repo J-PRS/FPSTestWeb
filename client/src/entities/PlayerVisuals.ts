@@ -7,6 +7,7 @@ import { pickLocomotionAnim } from './locomotionAnim.js';
 import type { AnimationState, PlayerModel } from './PlayerModel.js';
 import { BallTrailDots } from '../effects/ballTrails.js';
 import { UNGRADE_GLSL } from '../core/gradeGlsl.js';
+import { markProbe } from '../core/fxDiag.js';
 
 const _airP = new THREE.Vector3();
 const _airTint = new THREE.Color(0.75, 0.85, 1);
@@ -82,6 +83,7 @@ export class PlayerVisuals {
     // blob gets, where the ring's span outruns the +0.05 lift.
     const gizmoMat = new THREE.MeshBasicMaterial({ color: 0x66_FF_CC, transparent: true, opacity: 0.55, side: THREE.DoubleSide, depthWrite: false, depthTest: true, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 });
     this.groundGizmo = new THREE.Mesh(gizmoGeo, gizmoMat);
+    markProbe(this.groundGizmo, { kind: 'fxMesh', label: 'playerFeetMarker' });
     // Same slot as the shadow blob - after terrain, before overlays.
     this.groundGizmo.renderOrder = 0;
     scene.add(this.groundGizmo);

@@ -94,8 +94,7 @@ export function bakeDeathParts(model: THREE.Group, parts: GibPart[]): { geo: THR
       const c = g.boundingSphere!.center.clone();
       g.translate(-c.x, -c.y, -c.z);
       gibBake(g.uuid);
-      gibBake(g.uuid);
-    out.push({ geo: g, pos: c });
+      out.push({ geo: g, pos: c });
       continue;
     }
     const pos = p.mesh.geometry.getAttribute('position');
@@ -129,6 +128,7 @@ export function bakeDeathParts(model: THREE.Group, parts: GibPart[]): { geo: THR
     g.computeBoundingSphere();
     const c = g.boundingSphere!.center.clone();
     g.translate(-c.x, -c.y, -c.z);
+    gibBake(g.uuid);
     out.push({ geo: g, pos: c });
   }
   return out;

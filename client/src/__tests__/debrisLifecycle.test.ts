@@ -7,6 +7,7 @@ import { describe, it, expect } from 'vitest';
 import * as THREE from 'three';
 import { BallDebris, PlayerDebris } from '../effects/debris.js';
 import { gibFlow, gibBake } from '../effects/gibFlow.js';
+import { bakeDeathParts, buildGibParts } from '../entities/playerGibs.js';
 import type { Terrain } from '../world/terrain.js';
 
 const flatTerrain = { getHeight: (): number => -100, getHeightVisual: (): number => -100 } as unknown as Terrain;
@@ -20,7 +21,45 @@ function runToDeath(d: BallDebris | PlayerDebris, cap = 4000): void {
   for (let i = 0; i < cap && !d.dead; i += 1) {d.update(0.05);}
 }
 
+function makeGibRig(mixed: boolean): THREE.Group {
+  const pos: number[] = [];
+  const si: number[] = [];
+  const sw: number[] = [];
+  for (let t = 0; t < 6; t += 1) {
+    for (let c = 0; c < 3; c += 1) {
+      pos.push(c, t, 0);
+      const bone = mixed && t >= 3 ? 1 : 0;
+      si.push(bone, 0, 0, 0);
+      sw.push(1, 0, 0, 0);
+    }
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(pos), 3));
+  geo.setAttribute('skinIndex', new THREE.BufferAttribute(new Uint16Array(si), 4));
+  geo.setAttribute('skinWeight', new THREE.BufferAttribute(new Float32Array(sw), 4));
+  const mesh = new THREE.SkinnedMesh(geo, new THREE.MeshBasicMaterial());
+  const b0 = new THREE.Bone();
+  const b1 = new THREE.Bone();
+  mesh.add(b0, b1);
+  mesh.bind(new THREE.Skeleton([b0, b1]));
+  const root = new THREE.Group();
+  root.add(mesh);
+  return root;
+}
+
 describe('debris geometry lifecycle', () => {
+
+  it('bakeDeathParts accounts exactly one bake per emitted rigid or skinned part', () => {
+    for (const mixed of [false, true]) {
+      const root = makeGibRig(mixed);
+      const parts = buildGibParts(root)!;
+      expect(parts.length).toBeGreaterThan(0);
+      const pre = gibFlow.baked;
+      const baked = bakeDeathParts(root, parts);
+      expect(gibFlow.baked - pre).toBe(baked.length);
+      for (const p of baked) {p.geo.dispose();}
+    }
+  });
 
   it('BallDebris rock: every instanced kill fully disposes the instance', () => {
     const scene = new THREE.Scene();
