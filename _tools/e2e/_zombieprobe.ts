@@ -48,7 +48,7 @@ try {
         try {
           const lk = window.__leaks ? window.__leaks() : null;
           if (lk && typeof lk.orphansNow === 'number') { out.leaks = {
-            orphans: lk.orphansNow, scanned: lk.tracked, total: lk.convicted, truth: String(lk.disposeTruth ?? ''), hist: (lk.history || []).map((h) => h.orphans),
+            orphans: lk.orphansNow, scanned: lk.tracked, total: lk.convicted, truth: String(lk.disposeTruth ?? ''), hist: (lk.history || []).map((h) => ({ t: Math.round(h.t), orphans: h.orphans })),
             // primitives only - raw entries can carry Error objects whose
             // serialization rejects the whole evaluate (probe13: 0 samples).
             exemplars: lk.exemplars || [],
@@ -113,24 +113,34 @@ verdicts.sort((a, b) => (a.verdict === b.verdict ? b.peak - a.peak : a.verdict <
 const exemplars = (samples[samples.length - 1]?.mem as { exemplars?: unknown } | undefined)?.exemplars ?? null;
 const originSeries = samples.map((s2) => s2.origin?.n ?? -1);
 const lastOrigin = samples[samples.length - 1]?.origin ?? null;
-const leakSeries = samples.map((sm) => sm.leaks?.orphans ?? -1).filter((n) => n >= 0);
-if (leakSeries.length > 1) {
+type LeakScan = { t: number; orphans: number };
+const lastLeakSample = [...samples].reverse().find((sm) => sm.leaks);
+const rawHist = (lastLeakSample?.leaks as { hist?: (LeakScan | number)[] } | undefined)?.hist ?? [];
+// leakWatch scans on its own 20s cadence. Sampling `orphansNow` every 5s
+// repeats the same scan several times, so the old probe treated scanner
+// steps as if they were fresh evidence and then divided those repeats into
+// bogus thirds. The scan timestamps are the real evidence series.
+const leakScans: LeakScan[] = rawHist.map((h) => typeof h === 'number' ? { t: 0, orphans: h } : h)
+  .filter((h, i, arr) => h.t !== 0 && arr.findIndex((x) => x.t === h.t) === i);
+let leakVerdict = 'NO-SCANS';
+if (leakScans.length > 0) {
+  const leakSeries = leakScans.map((h) => h.orphans);
   const growth = leakSeries[leakSeries.length - 1]! - leakSeries[0]!;
-  // Same floor logic as the class verdicts, warm-up excluded: compare the
-  // middle-third floor against the last-third floor. A ratcheting floor is
-  // the drip signature; oscillation noise floors flat.
-  const third = Math.max(1, Math.floor(leakSeries.length / 3));
-  const midFloor = Math.min(...leakSeries.slice(third, third * 2));
-  const lateFloor = Math.min(...leakSeries.slice(-third));
-  const floorRise = lateFloor - midFloor;
-  // A short probe cannot use the instrument's own sustained-growth rule
-  // (that needs ~140s of scanner history), and pooled free-lists warm up
-  // in exactly the first minute. Convict early only on the real drip
-  // signature - strict increase at every sample - and call a floor step
-  // inconclusive instead of crying leak on pool warm-up/combat churn.
   const strictRise = leakSeries.every((v, i) => i === 0 || v > leakSeries[i - 1]!);
-  const verdict = strictRise && growth >= 40 ? 'LEAK SUSPECT' : floorRise >= 8 ? 'WARMUP/INCONCLUSIVE' : 'FLAT';
-  console.log(`leakWatch orphans: ${leakSeries.join(',')} -> growth ${growth}, floorRise ${floorRise} (${verdict})`);
+  let floorRise = 0;
+  if (leakSeries.length >= 3) {
+    const third = Math.max(1, Math.floor(leakSeries.length / 3));
+    const midFloor = Math.min(...leakSeries.slice(third, third * 2));
+    const lateFloor = Math.min(...leakSeries.slice(-third));
+    floorRise = lateFloor - midFloor;
+  }
+  // The instrument's real conviction needs roughly 140s of strict scanner
+  // growth. A <=60s probe has only warm-up scans and must say so instead
+  // of numerically pretending repeated 5s reads were independent evidence.
+  leakVerdict = leakScans.length < 5 ? 'INSUFFICIENT-SCANS'
+    : strictRise && growth >= 40 ? 'LEAK SUSPECT'
+      : floorRise >= 8 ? 'WARMUP/INCONCLUSIVE' : 'FLAT';
+  console.log(`leakWatch scans: ${leakScans.map((h) => `${h.orphans}@${Math.round(h.t / 1000)}s`).join(',')} -> growth ${growth}, floorRise ${floorRise} (${leakVerdict})`);
 }
 const lastLeaks = samples[samples.length - 1]?.leaks ?? null;
 const firstLeaks = samples.find((sm) => sm.leaks)?.leaks ?? null;
@@ -148,4 +158,4 @@ if (gpuSeries.length > 1) {
   console.log(`GPU tex: ${gpuSeries.map((g) => g!.tex).join(',')}`);
   console.log(`GPU progs: ${gpuSeries.map((g) => g!.progs).join(',')}`);
 }
-console.log(JSON.stringify({ minutes: MINUTES, samples: samples.length, verdicts, exemplars, originSeries, lastOrigin, lastLeaks, firstLeaks, siteSeries, shockSeries: samples.map((s3) => (s3 as { shock?: string }).shock ?? null) }, null, 1));
+console.log(JSON.stringify({ minutes: MINUTES, samples: samples.length, verdicts, exemplars, originSeries, lastOrigin, lastLeaks, firstLeaks, leakScans, leakVerdict, siteSeries, shockSeries: samples.map((s3) => (s3 as { shock?: string }).shock ?? null) }, null, 1));
