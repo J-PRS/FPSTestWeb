@@ -14,6 +14,7 @@ import { ServerClock } from '../../shared/serverClock.ts';
 
 import { fileURLToPath } from 'node:url';
 import { LatencyLink } from './latency.ts';
+import { WtBotSocket } from './wtSocket.ts';
 /** The slice of the WebSocket surface NetClient actually uses - a real
  *  WebSocket satisfies it unchanged. */
 export interface BotSocket {
@@ -166,14 +167,16 @@ export class NetClient {
   closed = false;
   closeInfo = '';
 
-  constructor(private url: string, id: string, link?: LatencyLink, private joinOpts: { room?: string; mode?: string; map?: string; transport?: 'ws'; bots?: number; armorClass?: string; adminKey?: string; name?: string } = {}) {
+  constructor(private url: string, id: string, link?: LatencyLink, private joinOpts: { room?: string; mode?: string; map?: string; transport?: 'ws' | 'wt'; bots?: number; armorClass?: string; adminKey?: string; name?: string } = {}) {
     this.id = id;
     this.link = link ?? new LatencyLink({ pingMs: 0, jitterMs: 0, lossRate: 0 });
   }
 
   async connect(): Promise<void> {
     const transport = this.joinOpts.transport ?? 'ws';
-    const ws: AnySocket = new WebSocket(this.url);
+    const ws: AnySocket = transport === 'wt'
+      ? await WtBotSocket.dial(this.url) as unknown as AnySocket
+      : new WebSocket(this.url) as AnySocket;
     if (ws instanceof WebSocket) {ws.binaryType = 'arraybuffer';}
     this.ws = ws;
     this.joined = false;

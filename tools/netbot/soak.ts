@@ -31,9 +31,9 @@ const MODE = arg('--mode', '', String);
 const STAGGER = arg('--stagger', 50, num);
 const REPORT_EVERY = arg('--report-every', 0, num);
 const RECONNECT = arg('--reconnect', 1, num) !== 0;
-// RTC transport excised 2026-12-10 - all bots run ws (the only client lane left).
+const TRANSPORT = arg('--transport', 'ws', String) === 'wt' ? 'wt' as const : 'ws' as const;
 
-console.log(`netbot soak: ${BOTS} bots → ${URL_} for ${SECONDS}s (ping=${PING}ms jitter=${JITTER}ms loss=${LOSS} net=ws${ROOM ? ` room=${ROOM}/${MODE}` : ''})`);
+console.log(`netbot soak: ${BOTS} bots → ${URL_} for ${SECONDS}s (ping=${PING}ms jitter=${JITTER}ms loss=${LOSS} net=${TRANSPORT}${ROOM ? ` room=${ROOM}/${MODE}` : ''})`);
 
 // Unique ids per run - the server pins each playerId to an HMAC identity
 // token permanently (anti-impersonation), so reusing netbot_N across runs
@@ -43,7 +43,7 @@ const RUN_TAG = Date.now().toString(36);
 const bots: { nc: NetClient; bot: NetBot }[] = [];
 for (let i = 0; i < BOTS; i++) {
   const lo = BOT_LOADOUTS[i % BOT_LOADOUTS.length]!;
-  const nc = new NetClient(URL_, `nb${RUN_TAG}_${i}`, new LatencyLink({ pingMs: PING, jitterMs: JITTER, lossRate: LOSS }), { ...(ROOM ? { room: ROOM, mode: MODE } : {}), armorClass: botClassForLoadout(lo), name: `NETBOT-${i}` });
+  const nc = new NetClient(URL_, `nb${RUN_TAG}_${i}`, new LatencyLink({ pingMs: PING, jitterMs: JITTER, lossRate: LOSS }), { ...(ROOM ? { room: ROOM, mode: MODE } : {}), armorClass: botClassForLoadout(lo), name: `NETBOT-${i}`, transport: TRANSPORT });
   const bot = new NetBot(nc, { hopEveryMs: HOP_EVERY > 0 ? HOP_EVERY : undefined, dropEveryMs: DROP_EVERY > 0 ? DROP_EVERY : undefined, loadout: lo });
   bots.push({ nc, bot });
 }
