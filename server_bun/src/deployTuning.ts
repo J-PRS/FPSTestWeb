@@ -44,3 +44,10 @@ export const INV_TRIGGER_SPEED2 = 6 * 6;
 // Pin tolerance - blast knockback (the counterplay) carries a body well
 // past this; the band only absorbs report jitter while frozen.
 export const INV_PIN_TOL2 = 1.5 * 1.5;
+// Step-on vertical band measured at the FEET, not the eye-position wire
+// coordinates: a medium standing on the low deck has its eye ~2.45m above
+// the station origin, outside the old 2.2m 3D trigger sphere even when
+// perfectly centered. The band is generous enough for the deck lip and
+// shallow terrain, tight enough that flying overhead doesn't count.
+export const INV_STEP_MIN_DY = -0.6;
+export const INV_STEP_MAX_DY = 1.4;

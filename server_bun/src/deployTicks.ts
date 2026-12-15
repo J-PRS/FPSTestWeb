@@ -10,6 +10,7 @@ import {
   DRONE_HOVER_UP, DRONE_RANGE, DRONE_DAMAGE, DRONE_FIRE_INTERVAL,
   HOPPER_DAMAGE, HOPPER_BLAST_RADIUS, HOPPER_KNOCKBACK,
   INV_USE_MS, INV_REUSE_MS, INV_TRIGGER_SPEED2, INV_PIN_TOL2,
+  INV_STEP_MIN_DY, INV_STEP_MAX_DY,
 } from './deployTuning.ts';
 import { healPool } from './healPool.ts';
 import { DEPLOY_ITEMS } from '../../shared/deployItems.ts';
@@ -19,6 +20,7 @@ import { hmNormal, hmHeight } from '../../shared/heightfield.ts';
 import { simNow, simMs } from './simClock.ts';
 import { wallNow , wallMs} from './wallClock.ts';
 import { STATUS, shootRevealed } from '../../shared/status.ts';
+import { classCapsule } from '../../shared/botClasses.ts';
 
   /** Structure LOS for the gun scan - a sentry indoors shouldn't plink
    *  players outside through the wall. Target at chest height. */
@@ -320,8 +322,14 @@ export function tickInvstation(r: RoomDeployables, d: Deployed, dt: number): voi
       if (p.isDead) {continue;}
       if (dTeam === undefined ? pid !== d.owner : p.team !== dTeam) {continue;}
       if (now < (p.invCdUntil ?? 0)) {continue;}
-      const dx = p.position.x - d.pos.x, dy = p.position.y - d.pos.y, dz = p.position.z - d.pos.z;
-      if (dx * dx + dy * dy + dz * dz >= tr * tr) {continue;}
+      const dx = p.position.x - d.pos.x, dz = p.position.z - d.pos.z;
+      if (dx * dx + dz * dz >= tr * tr) {continue;}
+      // Player positions are eye-height wire coordinates. The deck trigger
+      // is a step-on ring at the feet: planar radius plus a shallow vertical
+      // band, never a 3D sphere centered on the base origin.
+      const footY = p.position.y - classCapsule(p.armorClass).eye;
+      const dy = footY - d.pos.y;
+      if (dy < INV_STEP_MIN_DY || dy > INV_STEP_MAX_DY) {continue;}
       const v = p.velocity;
       if (v.x * v.x + v.y * v.y + v.z * v.z > INV_TRIGGER_SPEED2) {continue;}
       d.invUse = { pid, endAt: now + INV_USE_MS, pin: Object.assign({}, p.position) };

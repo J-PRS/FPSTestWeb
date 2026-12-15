@@ -121,7 +121,13 @@ function tickMagReload(p: Player, wtMag: WeaponType): void {
     const banked = ammoOf(p.ammoPool, wtMag, nowS) ?? (st.ammoCap ?? 0);
     const triggerPulled = p.input.mouseHeld || p.input.firePending;
     const wantManual = p.input.reloadPending && p.armory.secondaryWid === null;
-    if ((wantManual && banked < (st.ammoCap ?? 0)) || (triggerPulled && banked < 1)) {
+    // Manual-det rows (Hornet): the reload key IS the detonator, so the
+    // auto-reload-on-empty-trigger would detonate the cluster the instant
+    // the last round leaves - the exact moment the infiltrator is still
+    // lining up sticks. Detonation timing is the weapon's whole skill
+    // expression: only a deliberate reload press may start the cycle.
+    const autoEmpty = triggerPulled && banked < 1 && st.manualDet !== true;
+    if ((wantManual && banked < (st.ammoCap ?? 0)) || autoEmpty) {
       if (startReload(p.ammoPool, wtMag, nowS)) {p.onReload?.(wtMag);}
     }
   }
@@ -170,4 +176,17 @@ export function applyPull(p: Player, to: THREE.Vector3, force: number, yank = fa
     p.onGround = false;
     p.syncMovement();
   }
+
+
+/** Manual-det empty pose probe: a dry mag on a manualDet weapon drops
+ *  the gun to the half-lowered inactive stance until the reload press
+ *  (which is the detonation). 1 = fully empty, 0 = anything else. */
+export function manualDetEmptyProbe(player: { armory?: { secondaryWid: number | null }; loadout: number[]; weaponIndex: number; ammoPool: Parameters<typeof ammoOf>[0] }): number {
+  const widNow = player.armory?.secondaryWid ?? player.loadout[player.weaponIndex];
+  const wtNow = widNow === undefined ? undefined : weaponDef(widNow).weaponType;
+  const stw = wtNow === undefined ? undefined : getWeaponStats(wtNow);
+  if (stw?.manualDet !== true) {return 0;}
+  const banked = wtNow === undefined ? undefined : ammoOf(player.ammoPool, wtNow, performance.now() / 1000);
+  return (banked ?? 1) < 1 ? 1 : 0;
+}
 

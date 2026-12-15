@@ -64,6 +64,7 @@ import { fpsWatchdog, resetAutoQuality, fxJobSample, fxJobStats, seedGpuTier, se
 import { createRenderScan } from './renderScan.js';
 import { settings } from '../core/settings.js';
 import { WeaponType } from '../../../shared/weapons.js';
+import { manualDetEmptyProbe } from '../entities/playerImpulse.js';
 import { classCapsule, classMass } from '../../../shared/botClasses.js';
 import type { BodyCapsule } from '../../../shared/movement.js';
 import { isBotId } from '../../../shared/botNames.js';
@@ -888,6 +889,7 @@ function tickViewModelAndBars(deps: GameLoopDeps, st: LoopState, perf: ReturnTyp
   // replays keep real-time gun envelopes over dilated projectile motion.
   // Reverse clamps to zero: reverse playback re-plants seek state each step.
   const vmDt = demoManager?.isPaused ? 0 : dt * (demoManager?.isPlaying ? Math.max(0, demoManager.player.playbackSpeed) : 1);
+  viewModel.emptyDipTarget = manualDetEmptyProbe(player);
   viewModel.update(vmDt, yawDelta, player.pitch - st.lastPitch, player.vel, camera, player.shootAnimTimer > 0);
   st.lastYaw = player.yaw;
   st.lastPitch = player.pitch;

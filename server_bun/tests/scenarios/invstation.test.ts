@@ -1,6 +1,8 @@
 import { describe, it, expect } from 'bun:test';
 import { mkRoom, pin, watch, firstPlayer, freeze, step } from './harness.ts';
 import { BELT_MAX } from '../../../shared/weapons.ts';
+import { classCapsule } from '../../../shared/botClasses.ts';
+import { DEPLOY_ITEMS } from '../../../shared/deployItems.ts';
 
 // Scenario: the inventory station - a slow friendly body stepping on the
 // deck is rooted for the channel, then the banked next-life picks apply
@@ -10,10 +12,16 @@ function plantAndStand(mode = 'dm'): { room: ReturnType<typeof mkRoom>; w: Retur
   const room = mkRoom({ mode, bots: 1 });
   const w = watch(room);
   const bot = firstPlayer(room);
+  bot.armorClass = 'medium';
   bot.beltCharges = 99;
-  pin(room, bot.id, { x: 0, y: 31, z: 0 });
+  // Stand in eye-height wire coordinates on the deck top - the live
+  // regression this scenario must pin. A 3D sphere around the station
+  // origin misses this even at horizontal center because the eye sits
+  // higher than triggerDist above the base.
+  const eyeY = 31 + DEPLOY_ITEMS.invstation.bodyH + classCapsule(bot.armorClass).eye;
+  pin(room, bot.id, { x: 0, y: eyeY, z: 0 });
   bot.velocity = { x: 0, y: 0, z: 0 };
-  freeze(room, bot.id, { x: 0, y: 31, z: 0 });
+  freeze(room, bot.id, { x: 0, y: eyeY, z: 0 });
   bot.velocity = { x: 0, y: 0, z: 0 };
   expect(room.deployables.handleDeploy(bot.id, 'invstation', { x: 0, y: 31, z: 2 })).toBe(true);
   return { room, w, bot };
@@ -22,8 +30,7 @@ function plantAndStand(mode = 'dm'): { room: ReturnType<typeof mkRoom>; w: Retur
 describe('scenario: inventory station', () => {
   it('a slow step-on opens the channel and the refit lands in place', () => {
     const { room, w, bot } = plantAndStand();
-    const clsBefore = bot.armorClass;
-    bot.pendingClass = (clsBefore === 'heavy' ? 'light' : 'heavy') as never;
+    bot.pendingClass = 'heavy' as never;
     const posBefore = Object.assign({}, bot.position);
     bot.beltCharges = 1;
     // Arm delay is 1s; the first scan after it should open the channel.
@@ -33,7 +40,7 @@ describe('scenario: inventory station', () => {
     expect(w.count('invBreak')).toBe(0);
     // The refit: banked class applied mid-life, belt refilled, and the
     // body never moved to a spawn - the whole point of the platform.
-    expect(bot.armorClass).toBe(clsBefore === 'heavy' ? 'light' : 'heavy');
+    expect(bot.armorClass).toBe('heavy');
     expect(bot.pendingClass).toBeUndefined();
     expect(bot.beltCharges).toBe(BELT_MAX);
     expect(Math.abs(bot.position.x - posBefore.x)).toBeLessThan(1);

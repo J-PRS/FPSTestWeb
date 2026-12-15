@@ -137,6 +137,10 @@ export const SLOT_DEFS: readonly WeaponDef[] = [
   // Autocannon - the heavy rotary: chaingun mechanics, 0.4s thumping
   // slugs. Appended last; never reorder shipped entries.
   def(WeaponType.Autocannon, undefined, 0.9, { auto: true }),
+  // Hornet - the light frame's infiltrator sticky launcher: fast small
+  // charges, victim-grouped chain blast. rate falls back to the shared
+  // row's 0.25s fireInterval like autocannon. Appended last.
+  def(WeaponType.Hornet, undefined, 0.7),
 ];
 
 /** wid of the shocklance def - the 'lance' sidearm pick binds this. */

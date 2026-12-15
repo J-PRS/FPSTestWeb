@@ -454,6 +454,11 @@ export class ViewModel {
 
   /** Magazine reload dip - durS is the reload's whole length, the raise
    *  lands exactly when the mag is ready (vmEnvelopes owns the shape). */
+  /** Manual-det dry-mag pose target (0..1) - set per-frame by the game
+   *  loop from the ammo pool; lerped in update(). 1 = fully empty. */
+  emptyDipTarget = 0;
+  private emptyDip = 0;
+
   startReload(durS: number): void {
     this.env.startReload(durS);
   }
@@ -513,7 +518,12 @@ export class ViewModel {
     const { dip, switchDip, punch, thrust, swing, reload } = this.env.tick(dt);
     // The reload dip rides the switch pose constants - lower down, back
     // when ready is the same read as a holster/draw cycle.
-    const lowDip = Math.max(switchDip, reload);
+    // Manual-det empty pose: a dry Hornet sits half-lowered until the
+    // detonation press - the gun reads INACTIVE without leaving the
+    // viewport, which is the whole "your charges are armed, the trigger
+    // is the reload key" tell. External target, lerped here.
+    this.emptyDip += (this.emptyDipTarget - this.emptyDip) * Math.min(dt * 8, 1);
+    const lowDip = Math.max(switchDip, reload, this.emptyDip * 0.55);
     const totalDip = Math.max(dip, lowDip);
 
     const target = this.tmpDir.set(

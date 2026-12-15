@@ -124,7 +124,7 @@ export const WILDCARD_SLOTS: Record<LoadoutSlot, WeaponType[]> = {
   near: [WeaponType.Shotgun, WeaponType.Flak, WeaponType.Sprinkler],
   // Bombard lives in mid - a 160dmg... a direct-hit slug has no business
   // in the far band where only splash reach matters.
-  mid: [WeaponType.Chaingun, WeaponType.Lightning, WeaponType.Disc, WeaponType.Cannon, WeaponType.Gonne, WeaponType.Basilisk, WeaponType.GrenadeLauncher, WeaponType.Sticky, WeaponType.PlasmaGun, WeaponType.Bombard, WeaponType.MissileLauncher],
+  mid: [WeaponType.Chaingun, WeaponType.Lightning, WeaponType.Disc, WeaponType.Cannon, WeaponType.Gonne, WeaponType.Basilisk, WeaponType.GrenadeLauncher, WeaponType.Sticky, WeaponType.PlasmaGun, WeaponType.Bombard, WeaponType.MissileLauncher, WeaponType.Hornet],
   // MRV stays out of far: its ~82m fuse carry exceeds the 45m acquire
   // cap - a far-slot draw was a weapon the bot could never legally pull
   // (fuse-solve refuses under-carry targets). Belt keeps it: lobAt's

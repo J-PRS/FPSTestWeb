@@ -667,6 +667,39 @@ export const WEAPONS: Record<number, WeaponStats> = {
     stick: true,
     rides: true,
   },
+  [WeaponType.Hornet]: {
+    sfxKey: WeaponType.Sticky, vmKey: WeaponType.Sticky, // pilot inherits the sticky's voice/model - own assets if it earns them
+    aimAxis: 'arcJudge',
+    fireInterval: 0.25,
+    tier: 'light',
+    // Hornet: the infiltrator's sticky launcher. Fast small arced charges
+    // that glue to whatever they touch and sit ARMED - no fuse. The
+    // trigger pull is the reload key: one press detonates every live
+    // charge at once. One stick is a mosquito bite; the weapon is the
+    // victim-grouped chain - sticks on one victim merge into a single
+    // blast scaled by the count (stickAmp 0.3: 1x=20, 2x=52, 3x=96,
+    // 4x=152, 5x=220, 6x=300). Six arced hits on one victim is close to
+    // the hardest feat in the game, so the payoff is a delete - and the
+    // mag is exactly one committed cluster plus one miss of slack, with
+    // the post-detonation reload doubling as the escape window.
+    ammoCap: 6,
+    reloadMult: 8, // 2s mag reload - sustained fighting is impossible by design
+    directDamage: 20,
+    aoeDamage: 20,
+    aoeRadius: 5, // a small pop - the charge is shaped for contact, not zoning
+    knockbackForce: 15,
+    forceMode: 'push',
+    speed: 120,
+    gravity: true,
+    bodyRadius: 0.18,
+    hitMin: 0,
+    hitMax: 0.25, // same honest contact envelope as the sticky - no wake sticks
+    hitGrow: 0.5,
+    maxLifetime: 20, // no fuse - the safety cleanup window. Stuck charges sit armed until the owner detonates; expiry is a silent fizzle
+    stick: true,
+    stickAmp: 0.3,
+    manualDet: true,
+  },
   [WeaponType.ClusterBomb]: {
     aimAxis: 'arcJudge',
     fireInterval: 1,

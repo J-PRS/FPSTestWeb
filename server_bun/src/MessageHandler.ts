@@ -253,6 +253,7 @@ export interface RoomInfo {
   fireProjectile?: (ownerId: string, weaponType: number, origin: Vec3, dir: Vec3, ownerVel: Vec3, ext?: { shotId?: string; lagS?: number; dmgMult?: number; variant?: number }) => string | null;
   /** Chambered perk: any admitted pull fades the shooter's live shells. */
   fizzleProjectiles?: (ownerId: string) => void;
+  detonateSticks?: (ownerId: string, weaponType: number) => void;
   /** Late drawn-ghost report: retroactively test the reporter's live
    *  shells whose flight may already have swept past the drawn body. */
   ghostSweep?: (playerId: string, victimId: string, pt: Vec3) => void;
@@ -465,7 +466,7 @@ export class MessageHandler {
 
   /** Server-simulated projectile blast (bot rockets etc.) - combat's
    *  trusted AOE path; the sim placed the pop, no cheat check needed. */
-  serverBlast(ownerId: string, pos: Vec3, weaponType: number, excludeTargetId: string | null, opts?: { shotId?: string; attribWeaponType?: number; power?: number; air?: number; radiusScale?: number; vel?: Vec3 }): void {
+  serverBlast(ownerId: string, pos: Vec3, weaponType: number, excludeTargetId: string | null, opts?: { shotId?: string; attribWeaponType?: number; power?: number; air?: number; radiusScale?: number; vel?: Vec3; dmgScale?: number }): void {
     this.combat.serverBlast(ownerId, pos, weaponType, excludeTargetId, opts);
   }
 

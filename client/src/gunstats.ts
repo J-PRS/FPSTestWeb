@@ -43,6 +43,7 @@ const NAME_OVERRIDES = new Map<number, string>([
   [WeaponType.Disc, 'Disc Launcher'],
   [WeaponType.FastDiscLauncher, 'Fast Disc'],
   [WeaponType.Sticky, 'Sticky Gun'],
+  [WeaponType.Hornet, 'Hornet'],
 ]);
 
 const COLS: Col[] = [

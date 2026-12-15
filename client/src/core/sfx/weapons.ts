@@ -166,6 +166,11 @@ const SHOT_LAYERS: Partial<Record<number, [name: string, gain: number, rate?: nu
     ['punch', 0.45, 0.9, 1500, 0.08],
     ['hg_tick', 0.3, 0.6, 1200, 0.18, 0.04], // venting hiss, slightly delayed
   ],
+  [WeaponType.Hornet]: [
+    ['thud_big', 0.9, 0.65, 500, 0.2],
+    ['punch', 0.45, 0.9, 1500, 0.08],
+    ['hg_tick', 0.3, 0.6, 1200, 0.18, 0.04], // venting hiss, slightly delayed
+  ],
   // Javelin: a THROWN spear - pure whoosh sell. hg_throw carries a
   // launcher clunk baked in (read as a weird second sound), so the throw
   // is the dash whoosh + a fast rising air-streak whistle over it.

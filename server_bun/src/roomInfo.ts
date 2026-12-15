@@ -115,6 +115,7 @@ function infoPing(room: Room): Partial<RoomInfo> {
     floodPause: (pid, ms): void => room.connections.floodPause(pid, ms),
     fireProjectile: (pid, wt, origin, dir, vel, ext): string | null => room.projectiles.spawn(pid, wt, origin, dir, vel, ext),
     fizzleProjectiles: (pid): void => room.projectiles.fizzleOwner(pid),
+    detonateSticks: (pid, wt): void => room.projectiles.detonateSticks(pid, wt),
     ghostSweep: (pid, victimId, pt): void => room.projectiles.ghostLateSweep(pid, victimId, pt),
     beamSweep: (pid, muzzle, dir, range, beam): BeamContact | null => room.beamSweep(pid, muzzle, dir, range, beam),
     ballHit: (pid, id, dmg) => room.ballSim.handleHit(pid, id, dmg),
