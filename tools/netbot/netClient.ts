@@ -46,6 +46,9 @@ export interface NetTelemetry {
   gameStates: number;
   /** Accepted tick frames - stream-liveness signal per client. */
   ticks: number;
+  /** Skipped tick sequence numbers - packet/frame loss or held ticks. */
+  tickGaps: number;
+  tickGapMax: number;
   hops: number;
   dedupDrops: number;
   /** Brain fire intents and which gate each died on - the difference
@@ -73,7 +76,7 @@ export class NetClient {
   tel: NetTelemetry = {
     hitsDealt: 0, hitsTaken: 0, kills: 0, deaths: 0,
     shots: 0, claims: 0, rejects: new Map(), corrections: 0,
-    gameStates: 0, ticks: 0, hops: 0, dedupDrops: 0,
+    gameStates: 0, ticks: 0, tickGaps: 0, tickGapMax: 0, hops: 0, dedupDrops: 0,
     fireIntents: 0, fireBlocked: new Map(),
   };
 
@@ -100,6 +103,8 @@ export class NetClient {
    *  on every gameState so a room hop can't drop the new seq space. */
   private lastHitSeq = 0;
   private lastTickSeq = -1;
+  private lastTickQuiet = -1;
+  private readonly pendingTickMissed = new Set<number>();
   /** True between switchRoom and the new room's gameState - gameplay
    *  sends during the gap carry the OLD room's position, which the new
    *  room's server rightly rejects as an implausible spawn. */
@@ -167,15 +172,15 @@ export class NetClient {
   closed = false;
   closeInfo = '';
 
-  constructor(private url: string, id: string, link?: LatencyLink, private joinOpts: { room?: string; mode?: string; map?: string; transport?: 'ws' | 'wt'; bots?: number; armorClass?: string; adminKey?: string; name?: string } = {}) {
+  constructor(private url: string, id: string, link?: LatencyLink, private joinOpts: { room?: string; mode?: string; map?: string; transport?: 'ws' | 'wt' | 'wt-nobin'; bots?: number; armorClass?: string; adminKey?: string; name?: string } = {}) {
     this.id = id;
     this.link = link ?? new LatencyLink({ pingMs: 0, jitterMs: 0, lossRate: 0 });
   }
 
   async connect(): Promise<void> {
     const transport = this.joinOpts.transport ?? 'ws';
-    const ws: AnySocket = transport === 'wt'
-      ? await WtBotSocket.dial(this.url) as unknown as AnySocket
+    const ws: AnySocket = transport.startsWith('wt')
+      ? await WtBotSocket.dial(this.url, { binLane: transport !== 'wt-nobin' }) as unknown as AnySocket
       : new WebSocket(this.url) as AnySocket;
     if (ws instanceof WebSocket) {ws.binaryType = 'arraybuffer';}
     this.ws = ws;
@@ -191,7 +196,8 @@ export class NetClient {
         // Join retries until the first gameState lands - a swallowed or
         // throttled join would otherwise leave the bot a silent ghost,
         // the same failure a real client's retry button papers over.
-        const joinMsg = JSON.stringify({ type: 'join', playerId: this.id, transport, token: this.sessionToken, room: this.joinOpts.room, mode: this.joinOpts.mode, map: this.joinOpts.map, bots: this.joinOpts.bots, armorClass: this.joinOpts.armorClass, adminKey: this.joinOpts.adminKey, name: this.joinOpts.name });
+        const wireTransport = transport.startsWith('wt') ? 'wt' : transport;
+        const joinMsg = JSON.stringify({ type: 'join', playerId: this.id, transport: wireTransport, token: this.sessionToken, room: this.joinOpts.room, mode: this.joinOpts.mode, map: this.joinOpts.map, bots: this.joinOpts.bots, armorClass: this.joinOpts.armorClass, adminKey: this.joinOpts.adminKey, name: this.joinOpts.name });
         ws.send(joinMsg);
         let tries = 0;
         this.joinTimer = setInterval(() => {
@@ -331,10 +337,34 @@ export class NetClient {
     }
     // Stale-check BEFORE decode - v4 decode mutates the byId baseline,
     // so a reordered frame must never reach the decoder (see wireIn).
-    if (u8.byteLength >= 15 && new DataView(u8.buffer, u8.byteOffset, u8.byteLength).getUint32(6, true) <= this.lastTickSeq) {return;}
+    const frameSeq = u8.byteLength >= 15 ? new DataView(u8.buffer, u8.byteOffset, u8.byteLength).getUint32(6, true) : -1;
+    if (frameSeq >= 0 && frameSeq <= this.lastTickSeq) {
+      if (this.pendingTickMissed.delete(frameSeq)) {this.tel.tickGaps = Math.max(0, this.tel.tickGaps - 1);}
+      return;
+    }
     const tick = decodeTickFrame(u8, this.tickPool as never);
     if (!tick) {return;}
+    if (this.lastTickSeq >= 0 && tick.tickSeq > this.lastTickSeq + 1) {
+      const rawGap = tick.tickSeq - this.lastTickSeq - 1;
+      // V5 quiet is cumulative empty-tick truth, not loss. Browser wireIn
+      // subtracts it before seq accounting; netbots must do the same or
+      // intentional sparse cadence masquerades as WT packet loss.
+      const quietDelta = this.lastTickQuiet >= 0 ? (tick.quiet - this.lastTickQuiet + 256) % 256 : 0;
+      let quietLeft = Math.min(quietDelta, rawGap);
+      let gap = 0;
+      for (let s = this.lastTickSeq + 1; s < tick.tickSeq; s += 1) {
+        if (quietLeft > 0) {quietLeft -= 1; continue;}
+        this.pendingTickMissed.add(s);
+        gap += 1;
+      }
+      if (this.pendingTickMissed.size > 256) {this.pendingTickMissed.clear();}
+      if (gap > 0) {
+        this.tel.tickGaps += gap;
+        this.tel.tickGapMax = Math.max(this.tel.tickGapMax, gap);
+      }
+    }
     this.lastTickSeq = tick.tickSeq;
+    this.lastTickQuiet = tick.quiet;
     this.tel.ticks++;
     this.applyTick(tick.updates, tick.count);
   }
@@ -375,6 +405,8 @@ export class NetClient {
         // harness exists to catch lived in forgetting this.
         this.lastHitSeq = 0;
         this.lastTickSeq = -1;
+        this.lastTickQuiet = -1;
+        this.pendingTickMissed.clear();
         this.roster.clear();
         for (const p of m.players) {
           if (p.id === this.id) {continue;}

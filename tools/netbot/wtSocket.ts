@@ -36,7 +36,7 @@ export class WtBotSocket {
 
   private constructor(private session: Session) {}
 
-  static async dial(wsUrl: string): Promise<WtBotSocket> {
+  static async dial(wsUrl: string, opts?: { binLane?: boolean }): Promise<WtBotSocket> {
     const httpBase = wsUrl.replace(/^wss?:/, `http${wsUrl.startsWith('wss') ? 's' : ''}:`).replace(/\/ws$/, '');
     const info = await (await fetch(`${httpBase}/wthash`, { signal: AbortSignal.timeout(4000) })).json() as { enabled?: boolean; port?: number; sha256?: string };
     if (!info.enabled || !info.port || !info.sha256) {throw new Error('wt disabled');}
@@ -60,13 +60,16 @@ export class WtBotSocket {
     await session.ready;
     const sock = new WtBotSocket(session);
     // Stream order is protocol: first reliable JSON, second raw binary.
+    // Omitting the second stream is the control experiment for the
+    // server's datagram-tick fallback: with no binWriter server-side,
+    // small ticks ride QUIC datagrams exactly as browsers did pre-binLane.
     const reliable = await session.createBidirectionalStream();
-    const bin = await session.createBidirectionalStream();
+    const bin = opts?.binLane === false ? null : await session.createBidirectionalStream();
     sock.writer = reliable.writable.getWriter();
-    sock.binWriter = bin.writable.getWriter();
+    if (bin) {sock.binWriter = bin.writable.getWriter();}
     try { sock.dgWriter = session.datagrams.writable.getWriter(); } catch { sock.dgWriter = null; }
     void sock.pumpText(reliable);
-    void sock.pumpBin(bin);
+    if (bin) {void sock.pumpBin(bin);}
     void sock.pumpDatagrams();
     session.closed.then((info): void => sock.closed(info.closeCode ?? 1006, info.reason ?? 'wt closed')).catch((error: unknown): void => {
       const detail = error instanceof Error ? `${error.name} ${error.message}` : String(error);
@@ -127,6 +130,7 @@ export class WtBotSocket {
           this.emitMessage(frame.buffer.slice(frame.byteOffset, frame.byteOffset + frame.byteLength) as ArrayBuffer);
         });
         carry = drained.rest;
+        if (drained.dropped > 0) {console.log(`[wt-bin-resync] dropped=${drained.dropped}`);}
       }
     } catch { /* bin lane loss degrades; reliable lane owns session death */ }
   }
