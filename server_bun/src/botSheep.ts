@@ -11,6 +11,15 @@ import { isBotId } from '../../shared/botNames.ts';
  *  player's own readout all get the same verdict on the same inputs.
  *  This file only translates Room state into SheepSamples and owns
  *  the server-specific logging (file divert + 'high' info line). */
+export interface BotSheepCheckInput {
+  out: BrainOut;
+  airborne: boolean;
+  hasDest: boolean;
+  foe?: boolean;
+  dt: number;
+  height?: number;
+}
+
 export class BotSheepMeter {
   private core = new SheepCore();
   /** Reused synchronously for every check; SheepCore reads but never retains it. */
@@ -41,7 +50,7 @@ export class BotSheepMeter {
   of(id: string): number { return this.core.of(id); }
   set(id: string, v: number): void { this.core.set(id, v); }
 
-  check(id: string, p: { position: Vec3; velocity: Vec3 }, m: { out: BrainOut; airborne: boolean; hasDest: boolean; foe?: boolean; dt: number; height?: number }, _now: number): void {
+  check(id: string, p: { position: Vec3; velocity: Vec3 }, m: BotSheepCheckInput): void {
     // The bot's own fire intent refreshes the recency window the same
     // way a human's claim does - an engaged bot in legal volley cadence
     // isn't refusing to shoot.

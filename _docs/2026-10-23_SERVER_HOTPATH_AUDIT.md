@@ -282,3 +282,19 @@ record the phase deltas here (append a "Measured" subsection per item).
   CCU/core), so no CPU/capacity claim is made. The hard claims are exact
   wall-read removal by construction plus disappearance of the convicted
   hot parent rows.
+- **Bot/human sheep input rows (2026-12-15)** - server sheep checks now
+  reuse one synchronous input row for bot drive, bot mpc mirror, and human
+  metering instead of allocating outer/nested objects per check; humans
+  use a dedicated intent-less BrainOut row so they cannot mutate a bot
+  brain output through the shared scratch. The same lane removes the
+  mobility watchdog's per-tick sample object, drops the unused sheep
+  simNow stamp, and uses deterministic `dhypot2` for mobility distance.
+  Command: `FPS_NO_STANDING=1 bun _tools/profload.ts --bots 64 --roomspec
+  duel=32 --mode duel --secs 30 --settle 8 --cpuprof`. Before
+  `CPU.20261215.115210.59672.0.001` simNow self was 317.5ms across two
+  sampled call rows; after `CPU.20261215.120544.46776.0.001` simNow self
+  was 82.5ms on the remaining single call row. Capacity stayed inside the
+  noisy band (260 -> 265 CCU/core) and combat-mix noise still dominates
+  meterHumans, so no production CPU claim is made. The hard claims are
+  exact allocation removal by construction plus disappearance of the
+  extra sheep-meter simNow read.

@@ -1,6 +1,7 @@
 import type { Vec3 } from './types.ts';
 import type { BotBrain } from '../../shared/botBrain.ts';
 import { logger } from './logger.ts';
+import { dhypot2 } from '../../shared/dmath.ts';
 
 // Stuck leash: ~2m of travel re-arms; a flag carrier gets the short leash
 // because a parked carrier stalls the whole match.
@@ -141,7 +142,7 @@ export class MobilityWatchdog {
     const dx = pos.x - s.lx, dz = pos.z - s.lz;
     s.lx = pos.x; s.lz = pos.z;
     if (m.trying) {
-s.ticks += 1; s.dist += Math.hypot(dx, dz);
+s.ticks += 1; s.dist += dhypot2(dx, dz);
       if (m.ski || m.airborne) {s.skiAir += 1;}
       // airPct is the honest "dynamic Tribes bot" number - skiHeld on the
       // ground counts as ski, but only real altitude counts as air.

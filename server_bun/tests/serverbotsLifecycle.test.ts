@@ -17,4 +17,14 @@ describe('ServerBots lifecycle rows', () => {
     expect(p.lastValidPosition.x).toBe(p.position.x);
     expect(p.lastValidVelocity.z).toBe(p.velocity.z);
   });
+
+  it('human sheep metering never mutates a bot brain output through the shared scratch row', () => {
+    const room = new Room('t', null, '', resolveMapSpec({ bots: 0 }));
+    room.players.addPlayer('human');
+    const botOut = { dest: { x: 1, y: 2, z: 3 } };
+    room.bots.sheepMeterIn.out = botOut;
+    const meter = room.bots as unknown as { meterHumans(dt: number): void };
+    for (let i = 0; i < 4; i += 1) {meter.meterHumans(0.05);}
+    expect(botOut.dest).toEqual({ x: 1, y: 2, z: 3 });
+  });
 });

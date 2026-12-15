@@ -31,7 +31,7 @@ import { type BotLoadout } from '../../shared/botLoadouts.ts';
 import { classCapsule } from '../../shared/botClasses.ts';
 import { MobilityWatchdog, type MobilitySample } from './botMobility.ts';
 import { BotArsenal } from './botArsenal.ts';
-import { BotSheepMeter } from './botSheep.ts';
+import { BotSheepMeter, type BotSheepCheckInput } from './botSheep.ts';
 import { ServerBotSenses } from './serverSenses.ts';
 import type { BotRole } from '../../shared/flagGoals.ts';
 import { BotRoster } from './botRoster.ts';
@@ -993,13 +993,16 @@ export class ServerBots {
     // Meter tick parity with driveMove: MPC bots skip driveMove, so
     // without this they never tick and of() reads the unproven
     // default (100) - every capper displaying max sheep forever.
-    this.sheep.check(id, p, {
-      out, airborne: !sh.onGround, hasDest: true,
-      foe: (this.foeNear.get(id) ?? 0) > now, dt,
-      height: Math.max(0, p.position.y - classCapsule(p.armorClass).eye - Math.max(
-        this.room.moveSim.structureTop(p.position.x, p.position.z),
-        this.field ? hmHeight(this.field, p.position.x, p.position.z) : p.position.y)),
-    }, now);
+    const input = this.sheepMeterIn;
+    input.out = out;
+    input.airborne = !sh.onGround;
+    input.hasDest = true;
+    input.foe = (this.foeNear.get(id) ?? 0) > now;
+    input.dt = dt;
+    input.height = Math.max(0, p.position.y - classCapsule(p.armorClass).eye - Math.max(
+      this.room.moveSim.structureTop(p.position.x, p.position.z),
+      this.field ? hmHeight(this.field, p.position.x, p.position.z) : p.position.y));
+    this.sheep.check(id, p, input);
     // Stuck-run watchdog: divergence only kills OFF-LINE runs - a bot
     // pinned against a wall ON its track replays forward+ski into it
     // forever (vmax=0, reads diverged=false). Net <3m over 5s of MPC
@@ -1119,11 +1122,19 @@ export class ServerBots {
    *  The humans×players foe scan was a named cpuprofile line. */
   private meterPhase = 0;
   private static readonly METER_DIV = 4;
+  /** Reused synchronously for each metered body; BotSheepMeter reads but never retains it. */
+  readonly sheepMeterIn: BotSheepCheckInput = {
+    out: { dest: { x: 0, y: 0, z: 0 } },
+    airborne: false, hasDest: true, foe: false, dt: 0, height: 0,
+  };
+  /** Humans synthesize an intent-less BrainOut; bots must never inherit it through the scratch row. */
+  private readonly humanOut: BrainOut = { dest: { x: 0, y: 0, z: 0 } };
+  /** Synchronous mobility evidence row; the watchdog reads but never retains it. */
+  readonly mobilityIn: MobilitySample = { trying: false, ski: false, airborne: false, jetting: false, dt: 0 };
 
   private meterHumans(dt: number): void {
     this.meterPhase = (this.meterPhase + 1) % ServerBots.METER_DIV;
     if (this.room.players.getHumanCount() === 0) {return;} // bot-only rooms have nothing to meter
-    const now = simNow();
     let wall: number | null = null; // lazy: silent humans gate the only wall read
     const players = this.room.players.getAllPlayers();
     const phase = this.meterPhase, sdt = dt * ServerBots.METER_DIV;
@@ -1138,19 +1149,22 @@ export class ServerBots {
       wall ??= wallNow(); // lastSeen is wall domain; sample only when a metered human exists
       if (wall - p.lastSeen > 2000) {continue;}
       const sh = this.room.moveSim.simState(id);
+      const capsule = classCapsule(p.armorClass);
       const ground = Math.max(
         this.room.moveSim.structureTop(p.position.x, p.position.z),
-        p.position.y - classCapsule(p.armorClass).eye - 2, // parked high = sleeping on deposit, not airborne
+        p.position.y - capsule.eye - 2, // parked high = sleeping on deposit, not airborne
       );
       const foe = this.humanFoeNear(id, p, players);
-      this.sheep.check(id, p, {
-        out: { dest: p.position },
-        airborne: sh ? !sh.onGround : Math.abs(p.velocity.y) > 2,
-        hasDest: true,
-        foe,
-        dt: sdt,
-        height: Math.max(0, p.position.y - classCapsule(p.armorClass).eye - ground),
-      }, now);
+      const input = this.sheepMeterIn;
+      const out = this.humanOut;
+      out.dest = p.position;
+      input.out = out;
+      input.airborne = sh ? !sh.onGround : Math.abs(p.velocity.y) > 2;
+      input.hasDest = true;
+      input.foe = foe;
+      input.dt = sdt;
+      input.height = Math.max(0, p.position.y - capsule.eye - ground);
+      this.sheep.check(id, p, input);
     }
   }
 
