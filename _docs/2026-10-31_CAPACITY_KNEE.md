@@ -169,6 +169,16 @@ entry point (`server_bun/logs/CPU.20261215.025254.6052.0.001.cpuprofile`).
 scanMs moved 0.41 -> 0.37 across the same two runs, but that remains noise-level
 directional evidence rather than a total-CPU claim.
 
+Candidate gathering then got an exact occupancy early-out: most ring cells are
+empty on a sparse roster, and an empty cell's near/far classification cannot
+change either emit loop, so bucket existence/length is checked before center
+and nearest-corner math. Comparing the same profload command's 59s profiles,
+`gatherCandidates` self time moved 2070ms -> 623ms
+(`server_bun/logs/CPU.20261215.025254.6052.0.001.cpuprofile` vs
+`server_bun/logs/CPU.20261215.030140.56520.0.001.cpuprofile`), with scanMs
+0.37 -> 0.25. Treat the timing as directional because combat mix still varies;
+the exact part is that empty cells are skipped without changing output.
+
 ## Prior context
 
 - 74-seat profile (`server_bun/CPU.20261030.165523.29252.0.001.cpuprofile`)

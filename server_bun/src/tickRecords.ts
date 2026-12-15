@@ -813,6 +813,12 @@ this.metrics.recordsIdleReaped += 1;
     for (let oi = 0; oi < offsets.length; oi += 2) {
       const cx = ccx + offsets[oi]!;
       const cz = ccz + offsets[oi + 1]!;
+      const key = (cx + 4096) * 8192 + cz + 4096;
+      const bucket = this.cells.get(key);
+      // Most ring cells are empty on a sparse roster. Their near/far
+      // classification cannot change either emit loop, so occupancy is
+      // a semantics-preserving early-out before the center/corner math.
+      if (bucket === undefined || bucket.length === 0) {continue;}
       const dxc = (cx + 0.5) * TickFanout.CELL - c.rx;
       const dzc = (cz + 0.5) * TickFanout.CELL - c.rz;
       if (dxc * dxc + dzc * dzc > TickFanout.NEAR_CELL_SQ) {continue;}
@@ -820,10 +826,7 @@ this.metrics.recordsIdleReaped += 1;
       // true lower bound on any record inside, center is not one.
       const nx = Math.max(0, Math.abs(dxc) - TickFanout.CELL / 2);
       const nz = Math.max(0, Math.abs(dzc) - TickFanout.CELL / 2);
-      const key = (cx + 4096) * 8192 + cz + 4096;
       nearKeys.add(key);
-      const bucket = this.cells.get(key);
-      if (bucket === undefined || bucket.length === 0) {continue;}
       cbuckets.push(bucket);
       cmins.push(nx * nx + nz * nz);
     }
