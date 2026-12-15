@@ -469,7 +469,7 @@ export type ServerMessage =
   // as pickupRoster, applied to the shell population.
   | { type: 'projRoster'; ids: string[] }
   | { type: 'deploySpawn'; id: number; owner: string; kind: DeployKind; pos: Vec3; team?: TeamId }
-  | { type: 'deployGone'; id: number }
+  | { type: 'deployGone'; id: number; cause?: string }
   // Base-asset lifecycle - authored gear goes DOWN (not gone) on death
   // and back UP on respawn/repair; clients paint wreck→live transitions.
   | { type: 'deployDown'; id: number; kind: DeployKind; team?: string; respawnS: number }

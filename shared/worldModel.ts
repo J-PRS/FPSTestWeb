@@ -187,7 +187,12 @@ export const WORLD_MODEL: Record<string, WorldKindDecl> = {
       { name: 'armor', wire: 'num', channel: 'echo' },
       { name: 'src', wire: 'str', channel: 'echo' },
     ],
-    goneFields: [],
+    // cause: 'destroyed' when damage/detonation killed the item - the
+    // client crumbles those into debris; silent removals (ttl, cap
+    // recycle, owner cleanup, round reset) carry nothing and vanish.
+    goneFields: [
+      { name: 'cause', wire: 'str', channel: 'edge', absent: '' },
+    ],
     // deployDown/deployUp are lifecycle notifies - a wreck flips DOWN
     // and back UP without leaving the roster.
     events: {

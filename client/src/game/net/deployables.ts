@@ -24,8 +24,8 @@ export function wireDeployables(ctx: NetCtx): void {
     // reads as a throw, not a teleporting object.
     deps.world.remotePlayers.get(owner)?.playThrow();
   };
-  networkManager.onDeployGone = (id): void => {
-    mgr().remoteRemove(id);
+  networkManager.onDeployGone = (id, cause): void => {
+    mgr().remoteRemove(id, cause);
     deps.lazyDemoManager?.()?.recordDeployGone(id);
   };
   networkManager.onDeployDown = (id): void => {

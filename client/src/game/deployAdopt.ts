@@ -47,7 +47,7 @@ const _padN = new THREE.Vector3();
 
 export interface AdoptHost {
   foesFor(owner?: DeployOwner): Foe[];
-  killItem(item: Item): void;
+  killItem(item: Item, crumble?: boolean): void;
 }
 
 export class DeployAdopter {
@@ -75,7 +75,7 @@ export class DeployAdopter {
       ...extra,
     };
     const {hurt} = item;
-    item.hurt = (dmg): void => { hurt(dmg); if (body.dead) {this.host.killItem(item);} };
+    item.hurt = (dmg): void => { hurt(dmg); if (body.dead) {this.host.killItem(item, true);} };
     this.items.push(item);
     return item;
   }
@@ -177,7 +177,7 @@ export class DeployAdopter {
       team: owner?.team,
     };
     const {hurt} = item;
-    item.hurt = (dmg): void => { hurt(dmg); if (d.dead) {this.host.killItem(item);} };
+    item.hurt = (dmg): void => { hurt(dmg); if (d.dead) {this.host.killItem(item, true);} };
     this.items.push(item);
   }
 
@@ -270,7 +270,7 @@ export class DeployAdopter {
         if (bd === Infinity) {return;} // nothing hostile alive - stay dormant
         nearest.set(bx, by, bz);
         m.update(dt, nearest);
-        if (m.dead) {this.host.killItem(item);}
+        if (m.dead) {this.host.killItem(item, true);}
       },
       dispose: (): void => m.dispose(),
       owner: owner?.id,
@@ -312,7 +312,7 @@ export class DeployAdopter {
       team: owner?.team,
     };
     const {hurt} = item;
-    item.hurt = (dmg): void => { hurt(dmg); if (s.dead) {this.host.killItem(item);} };
+    item.hurt = (dmg): void => { hurt(dmg); if (s.dead) {this.host.killItem(item, true);} };
     this.items.push(item);
   }
 
@@ -331,7 +331,7 @@ export class DeployAdopter {
       beacon: b,
     };
     const {hurt} = item;
-    item.hurt = (dmg): void => { hurt(dmg); if (b.dead) {this.host.killItem(item);} };
+    item.hurt = (dmg): void => { hurt(dmg); if (b.dead) {this.host.killItem(item, true);} };
     this.items.push(item);
   }
 
@@ -462,7 +462,7 @@ export class DeployAdopter {
       }
       // killItem, not bare dead=true - the flag alone left the body
       // standing where it went off (the visible corpse bug).
-      this.host.killItem(item);
+      this.host.killItem(item, true);
     });
   }
 
@@ -481,7 +481,7 @@ export class DeployAdopter {
       flash: (): void => s.flash(),
     };
     const {hurt} = item;
-    item.hurt = (dmg): void => { hurt(dmg); if (s.dead) {this.host.killItem(item);} };
+    item.hurt = (dmg): void => { hurt(dmg); if (s.dead) {this.host.killItem(item, true);} };
     this.items.push(item);
   }
 }

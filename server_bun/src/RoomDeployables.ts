@@ -466,7 +466,7 @@ export class RoomDeployables {
         if (d.kind === 'generator') {this.room.refreshPowerStructures();} // grid drops - gate fields go dark
       } else {
         logger.info('Deploy destroyed', { id: d.id, kind: d.kind, owner: d.owner, by });
-        this.remove(d.id);
+        this.remove(d.id, 'destroyed');
       }
     }
   }
@@ -578,7 +578,7 @@ export class RoomDeployables {
     return true;
   }
 
-  remove(id: number): void {
+  remove(id: number, cause?: 'destroyed'): void {
     const gone = this.items.get(id);
     if (!this.items.delete(id)) {return;}
     // Dead ids must drop their rate-limit keys - otherwise every planted
@@ -591,7 +591,9 @@ export class RoomDeployables {
     if (gone?.kind === 'watersphere') {
       for (const pid of this.room.moveSim.shadowIds()) {this.room.moveSim.setWaterDome(pid, undefined);}
     }
-    this.room.broadcast(verbPayload(WORLD_MODEL.deploy!, 'gone', 'id', id, {}) as ServerMessage);
+    const vals: Record<string, unknown> = {};
+    if (cause !== undefined) {vals.cause = cause;}
+    this.room.broadcast(verbPayload(WORLD_MODEL.deploy!, 'gone', 'id', id, vals) as ServerMessage);
     this.refreshSolids();
   }
 

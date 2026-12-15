@@ -39,6 +39,7 @@ import { CHAINGUN_CONFIG } from '../projectiles/chaingunConfig.js';
 import { fxPuff } from '../effects/vfx.js';
 import { structureNormalAt } from './structureSpecs.js';
 import type { DeployDeps,Item } from './deployables.js';
+import { spawnDeployCrumble } from '../effects/deployCrumble.js';
 
 import type { DeployRockets } from './deployRockets.js';
 import { noteBlastEvent } from './parity.js';
@@ -621,11 +622,18 @@ export class RemoteDeployables {
     w.beam.fire(this._weldFrom, item.pos, this.deps.lazyPlayer().pos, 3);
   }
 
-  remove(id: number): void {
+  remove(id: number, cause?: string): void {
     this.byId.delete(id);
     const item = this.remote.get(id);
     if (!item) {return;}
     this.remote.delete(id);
+    // Destruction deaths burst into hull shards (bombard read) BEFORE the
+    // body vanishes; silent removals - ttl, cap recycle, owner cleanup,
+    // round reset - just vanish. Mine/loiter detonations ride this too:
+    // their blast is the ordnance, the shards are the frame coming apart.
+    if (cause === 'destroyed') {
+      spawnDeployCrumble(this.deps.scene, this.deps.lazyTerrain(), this.deps.world.debrisList, item.pos, item.kind);
+    }
     item.dispose();
   }
 

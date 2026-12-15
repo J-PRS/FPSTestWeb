@@ -169,7 +169,7 @@ export class NetworkManager {
   // Server-owned deployables - rendered as dumb visuals client-side;
   // the sim (firing/damage) stays authoritative on the server.
   public onDeploySpawn: ((id: number, owner: string, kind: DeployKind, pos: { x: number; y: number; z: number }, team?: TeamId) => void) | null = null;
-  public onDeployGone: ((id: number) => void) | null = null;
+  public onDeployGone: ((id: number, cause?: string) => void) | null = null;
   /** Base asset shelled into a hulk / stood back up - wreck↔live visuals. */
   public onDeployDown: ((id: number, kind: DeployKind, team: string | undefined, respawnS: number) => void) | null = null;
   public onDeployUp: ((id: number) => void) | null = null;

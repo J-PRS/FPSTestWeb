@@ -32,6 +32,7 @@ import { DeployJammer } from '../entities/DeployJammer.js';
 import { DeployMotion } from '../entities/DeployMotion.js';
 import { Hopper } from '../entities/Hopper.js';
 import { urlParams } from '../core/params.js';
+import { spawnDeployCrumble } from '../effects/deployCrumble.js';
 import { intelContact } from './intel.js';
 import { debugOverlaysOn } from '../ui/hud/indicators.js';
 import type { Terrain } from '../world/terrain.js';
@@ -686,14 +687,14 @@ export class Deployables {
     this.remotes.remoteWeld(srcId, serverId);
   }
 
-  remoteRemove(id: number): void {
-    this.remotes.remove(id);
+  remoteRemove(id: number, cause?: string): void {
+    this.remotes.remove(id, cause);
     // Own plants are registered by server-id via ackLocal but never join
     // the remotes map - without this their deployGone (server cap-recycle,
     // blast kill) leaves the item alive in items forever: a ghost mesh
     // that also keeps hashing into netEntries against the server roster.
     for (const i of this.items) {
-      if (i.serverId === id) {this.killItem(i);}
+      if (i.serverId === id) {this.killItem(i, cause === 'destroyed');}
     }
   }
 
@@ -775,9 +776,14 @@ export class Deployables {
     }
   }
 
-  private killItem(item: Item): void {
+  private killItem(item: Item, crumble = false): void {
     if (item.dead) {return;}
     item.dead = true;
+    // Destruction deaths burst into hull shards (bombard read); silent
+    // removals - ttl, cap recycle, owner cleanup - just vanish.
+    if (crumble) {
+      spawnDeployCrumble(this.deps.scene, this.deps.lazyTerrain(), this.deps.world.debrisList, item.pos, item.kind);
+    }
     if (item.kind === 'station' || item.kind === 'drone' || item.kind === 'shield') {
       // Fizzle-pop - smaller than the turret's, still tells you it died.
       let tint = 0x55_FF_CC;

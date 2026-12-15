@@ -37,6 +37,26 @@ describe('scenario: deployables take real damage', () => {
     room.deployables.applyBlast({ x: t.pos.x + 2, y: t.pos.y, z: t.pos.z }, 200, 8, 'raider');
     expect(room.deployables.items.has(t.id)).toBe(false);
     expect(w.count('deployGone')).toBe(1);
+    // The destruction edge names itself - clients crumble only these.
+    const gone = w.msgs.find((m) => (m as { type: string }).type === 'deployGone') as { cause?: string };
+    expect(gone.cause).toBe('destroyed');
+  });
+
+  it('silent removals carry no cause - ttl expiry must not crumble', () => {
+    const room = mkRoom({}, 'dm');
+    room.players.addPlayer('p1', 'alpha', 'none', 'medium');
+    const p = room.players.getPlayer('p1')!;
+    pin(room, 'p1', { x: 20, y: 0, z: 0 });
+    p.beltCharges = 10;
+    expect(room.deployables.handleDeploy('p1', 'turret', { x: 30, y: 0, z: 0 })).toBe(true);
+    const t = items(room, 'turret')[0]!;
+    t.ttl = 0.05; // fast-forward the lifetime clock instead of waiting it out
+    const w = watch(room);
+    step(room, 0.1);
+    expect(room.deployables.items.has(t.id)).toBe(false);
+    const gone = w.msgs.find((m) => (m as { type: string }).type === 'deployGone') as { cause?: string };
+    expect(gone).toBeDefined();
+    expect(gone.cause ?? '').not.toBe('destroyed');
   });
 
   it('a base turret goes DOWN like the gen - hulk, not removal', () => {
