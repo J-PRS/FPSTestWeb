@@ -154,6 +154,23 @@ describe('netcode chaos: frame aliasing + journal replay', () => {
     expect(bFirst[0]).toBe(0xBB);
   });
 
+  it('volatile-capable sockets bypass tick batching before the outbox', () => {
+    const cm = new ConnectionManager();
+    class VolatileWs extends FakeWs {
+      volatile: Uint8Array[] = [];
+      sendVolatile(frame: Uint8Array): boolean { this.volatile.push(frame); return true; }
+    }
+    const ws = new VolatileWs('a');
+    cm.register('a', asWs(ws));
+    cm.beginCollect();
+    const frame = new Uint8Array([0x54, 0x1B, 1, 2, 3]);
+    expect(cm.sendBinaryToPlayer('a', frame)).toBe('sent');
+    cm.flushOutboxes();
+    expect(ws.volatile.length).toBe(1);
+    expect(ws.volatile[0]).toBe(frame);
+    expect(ws.sentRaw.length).toBe(0);
+  });
+
   it('queued evScratch frames survive a ring wrap - bytes must not morph mid-window', () => {
     // The 128-slot evScratch ring recycles - a collect window queuing
     // >128 distinct event frames wraps and overwrites the queued views:

@@ -71,6 +71,10 @@ export class WtSocketAdapter {
   private reliableChain: Promise<void> = Promise.resolve();
   private binChain: Promise<void> = Promise.resolve();
   private chainedWriteBytes = 0;
+  private dgIn = 0;
+  private dgOut = 0;
+  private dgSendErr = 0;
+  private lastDgErrLog = 0;
   private encoder = new TextEncoder();
   private decoder = new TextDecoder();
 
@@ -109,7 +113,7 @@ export class WtSocketAdapter {
     // uniform age across victims; app-level kills land anywhere.
     // Rotation closes are the client cycling ahead of the interop death -
     // expected background noise at info, everything else is pathology.
-    const death = { reason, ageS: Math.round((wallNow() - this.data.connectedAt) / 100) / 10, pid: this.data.playerId || undefined, ...metrics };
+    const death = { reason, ageS: Math.round((wallNow() - this.data.connectedAt) / 100) / 10, pid: this.data.playerId || undefined, ...metrics, appDgIn: this.dgIn, appDgOut: this.dgOut, appDgErr: this.dgSendErr };
     // The pump usually detects the death before the session.closed promise
     // resolves with its reason - deferring the log a beat lets a 'rotation'
     // close land first so deliberate cycles don't read as pathology (and
@@ -201,6 +205,7 @@ export class WtSocketAdapter {
 
   private async pumpDatagrams(): Promise<void> {
     for await (const dg of this.session.incomingDatagrams()) {
+      this.dgIn += 1;
       // Feed the same binary path /ws frames take.
       this.game.onMessage(this.asSocket(), new Uint8Array(dg));
     }
@@ -224,6 +229,28 @@ export class WtSocketAdapter {
       (msg[1] === WIRE_TICK || msg[1] === WIRE_TICK_V3 || msg[1] === WIRE_TICK_V4 || msg[1] === WIRE_TICK_V5);
   }
 
+  /** ConnectionManager volatile fast path: a small tick must bypass the
+   *  reliable collect/outbox entirely, not just change lanes after it has
+   *  already been batched behind events. Returns false for frames that
+   *  still need the ordinary ordered path. */
+  sendVolatile(msg: string | Uint8Array): boolean {
+    return this.open && this.sendTickDatagram(msg);
+  }
+
+  private sendTickDatagram(msg: string | Uint8Array): boolean {
+    if (!WtSocketAdapter.isTickFrame(msg) || msg.byteLength > WT_MAX_DATAGRAM) {return false;}
+    this.dgOut += 1;
+    this.session.sendDatagram(msg).catch((): void => {
+      this.dgSendErr += 1;
+      const now = wallNow();
+      if (now - this.lastDgErrLog > 5000) {
+        this.lastDgErrLog = now;
+        logger.warn('wt datagram send rejected', { pid: this.data.playerId || undefined, n: this.dgSendErr });
+      }
+    });
+    return true;
+  }
+
   send(msg: string | Uint8Array): number {
     if (!this.open) {return 0;}
     // Volatile seq'd tick frames use QUIC datagrams whenever they fit.
@@ -235,11 +262,7 @@ export class WtSocketAdapter {
     // not actually stronger here. Stream-2 remains for rare oversized
     // ticks; other binary (ballSeg etc.) must STAY on stream 1 because
     // its order against JSON spawn/roster events is load-bearing.
-    const isTick = WtSocketAdapter.isTickFrame(msg);
-    if (isTick && msg.byteLength <= WT_MAX_DATAGRAM) {
-      this.session.sendDatagram(msg).catch((): void => { return; });
-      return msg.byteLength;
-    }
+    if (typeof msg !== 'string' && this.sendTickDatagram(msg)) {return msg.byteLength;}
     // Stream-2 (caps.binLane opt-in): oversized TICK frames only - raw
     // u16-framed, no base64 tax, and HoL-isolated so a 1300B tick can't
     // stall an event behind it. Tick frames were already unordered vs
