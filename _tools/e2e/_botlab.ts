@@ -64,6 +64,20 @@ function preload(id: string, name: string): string {
     localStorage.setItem('fps-name', ${JSON.stringify(name)});
     localStorage.setItem('fps-onboarded', '1');
     localStorage.setItem('fps-autoq', 'false');
+    // Harness-only uplinks are noise, not evidence: client-log/demo uploads
+    // hit prod rate limits and then Chrome prints ERR_FAILED as if a real
+    // asset died. Stub them before boot instead of aborting requests later.
+    const botlabBlocked = (u) => String(typeof u === 'string' ? u : u?.url ?? '').includes('/client-log') || String(typeof u === 'string' ? u : u?.url ?? '').includes('/demos/upload');
+    const botlabFetch = window.fetch?.bind(window);
+    if (botlabFetch) {
+      window.fetch = (input, init) => botlabBlocked(input)
+        ? Promise.resolve(new Response('', { status: 204 }))
+        : botlabFetch(input, init);
+    }
+    const botlabBeacon = navigator.sendBeacon?.bind(navigator);
+    if (botlabBeacon) {
+      navigator.sendBeacon = (url, data) => botlabBlocked(url) ? true : botlabBeacon(url, data);
+    }
   `;
 }
 
@@ -100,7 +114,7 @@ async function probe(c: Client): Promise<Sample | null> {
   })()`).catch(() => null) as Promise<Sample | null>;
 }
 
-function crossCheck(samples: (Sample | null)[]): { line: string; wireBad: number; renderBad: number; missing: number } {
+function crossCheck(samples: (Sample | null)[]): { line: string; wireBad: number; renderBad: number; missing: number; pairs: number; deadSkipped: number } {
   let maxWire = 0;
   let maxRender = 0;
   let wireBad = 0;
@@ -108,13 +122,14 @@ function crossCheck(samples: (Sample | null)[]): { line: string; wireBad: number
   let missing = 0;
   let checked = 0;
   let oldest = 0;
+  let deadSkipped = 0;
   let worst = '';
   for (const truth of samples) {
     if (!truth?.pilot) {missing += 1; continue;}
     // Dead seats stop broadcasting movement; comparing the respawned or
     // corpse-frame truth against the last live wire row manufactures a
     // huge transient error that is not a replication anomaly.
-    if (truth.pilot.dead) {continue;}
+    if (truth.pilot.dead) {deadSkipped += 1; continue;}
     for (const observer of samples) {
       if (!observer || observer.id === truth.id) {continue;}
       const row = observer.remotes.find((r): boolean => r.id === truth.id);
@@ -133,20 +148,12 @@ function crossCheck(samples: (Sample | null)[]): { line: string; wireBad: number
     }
   }
   return {
-    line: `pairs=${checked} maxWire=${maxWire.toFixed(1)}m maxRender=${maxRender.toFixed(1)}m oldest=${Math.round(oldest)}ms missing=${missing}${worst}`,
-    wireBad, renderBad, missing,
+    line: `pairs=${checked} maxWire=${maxWire.toFixed(1)}m maxRender=${maxRender.toFixed(1)}m oldest=${Math.round(oldest)}ms missing=${missing} deadSkipped=${deadSkipped}${worst}`,
+    wireBad, renderBad, missing, pairs: checked, deadSkipped,
   };
 }
 
 const glitchLines = new Map<string, number>();
-async function blockUploadNoise(c: Client): Promise<void> {
-  await c.page.setRequestInterception(true);
-  c.page.on('request', (r): void => {
-    if (r.url().includes('/client-log') || r.url().includes('/demos/upload')) {void r.abort(); return;}
-    void r.continue();
-  });
-}
-
 function tapConsole(label: string, c: Client): void {
   c.page.on('console', (m): void => {
     const t = m.text();
@@ -169,13 +176,13 @@ for (let i = 0; i < COUNT; i += 1) {
     noReap: i > 0,
   });
   tapConsole(label, client);
-  await blockUploadNoise(client);
   rows.push({ label, id, client });
 }
 
 let wireBad = 0;
 let renderBad = 0;
 let missing = 0;
+let pairChecks = 0;
 try {
   console.log(`botlab room=${ROOM} clients=${COUNT} secs=${SECS} net=${process.env.BOTLAB_NET ?? 'ws'}`);
   await Promise.all(rows.map((r): Promise<unknown> => r.client.page.waitForFunction(`window.__pilotProbe && window.__pilotProbe().connected`, { timeout: 120000 })));
@@ -188,6 +195,7 @@ try {
     wireBad += rel.wireBad;
     renderBad += rel.renderBad;
     missing += rel.missing;
+    pairChecks += rel.pairs;
     const states = samples.map((s, i): string => `${rows[i]!.label}:${s?.pilot ? `${s.pilot.connected ? 'c' : 'x'}${s.pilot.dead ? 'd' : 'a'}${s.pilot.jetPending ? 'j' : '-'} v${s.pilot.vel.toFixed(0)}` : '?'}`).join(' ');
     console.log(`t+${Math.round((Date.now() - t0) / 1000)}s ${rel.line} ${states}`);
   }
@@ -202,11 +210,12 @@ try {
     console.log(`=== parity ${row.label} ===`);
     for (const line of dump as string[]) {console.log(line.slice(0, 500));}
   }
-  console.log(`=== verdict: ${missing === 0 && wireBad === 0 ? 'PASS' : 'ANOMALIES'} missing=${missing} wireBad=${wireBad} renderBad=${renderBad} console=${[...glitchLines.entries()].map(([k, n]) => `${k}:${n}`).join(' ') || '0'}`);
+  const noEvidence = pairChecks === 0 ? ' noEvidence=1' : '';
+  console.log(`=== verdict: ${missing === 0 && wireBad === 0 && renderBad === 0 && pairChecks > 0 ? 'PASS' : 'ANOMALIES'} missing=${missing} wireBad=${wireBad} renderBad=${renderBad} pairChecks=${pairChecks}${noEvidence} console=${[...glitchLines.entries()].map(([k, n]) => `${k}:${n}`).join(' ') || '0'}`);
 } finally {
   if (process.env.BOTLAB_KEEP === '1') {
     console.log('=== keeping squad browsers alive (BOTLAB_KEEP=1)');
-    setInterval((): void => undefined, 60_000);
+    await new Promise((): void => undefined);
   } else {
     await Promise.allSettled(rows.map((r): Promise<void> => closeClient(r.client)));
   }
