@@ -2,7 +2,7 @@ import type { ServerWebSocket } from 'bun';
 import type { WebSocketData, ServerMessage } from './types.ts';
 import { logger } from './logger.ts';
 import { wallNow } from './wallClock.ts';
-import { wireTx, wireClose, BIN_KIND } from './wireMeter.ts';
+import { wireTx, wireTxBin, wireClose, BIN_KIND } from './wireMeter.ts';
 import { encodeBatch, encodeWireJson, tickFrameScratch, isEvScratch, type TickFrameScratch } from '../../shared/wire.ts';
 
 /** Tick frames are drop-safe (peers extrapolate), so a socket that can't
@@ -487,7 +487,7 @@ export class ConnectionManager {
     }
     if (buffered > MAX_TICK_BACKLOG) {return this.sparseOrShed(playerId, ws, data);}
     this.strained.delete(playerId); // clean sample drains the marker
-    wireTx(playerId, data.byteLength, BIN_KIND[data[1]!]!);
+    wireTxBin(playerId, data.byteLength, data[1]!);
     if (this.collecting) {this.push(playerId, data); return 'sent';}
     ws.send(data);
     return 'sent';
@@ -503,7 +503,7 @@ export class ConnectionManager {
     const n = (this.shedPhase.get(playerId) ?? 0) + 1;
     if (n < SHED_KEEPALIVE) {this.shedPhase.set(playerId, n); return 'backlogged';}
     this.shedPhase.set(playerId, 0);
-    wireTx(playerId, data.byteLength, BIN_KIND[data[1]!]!);
+    wireTxBin(playerId, data.byteLength, data[1]!);
     if (this.collecting) {this.push(playerId, data);} else {ws.send(data);}
     return 'sparse';
   }
@@ -593,7 +593,7 @@ export class ConnectionManager {
    *  `only` so a reclaim replays it to the victim alone. */
   sendBinToPlayerReliable(playerId: string, data: Uint8Array, journaled: boolean | 'volatile' = false): void {
     if (journaled) {this.journalBinary(data, playerId, undefined, journaled === 'volatile');}
-    if (this.collecting || (this.ticksRunning && journaled === 'volatile')) {this.push(playerId, data); wireTx(playerId, data.byteLength, BIN_KIND[data[1]!]!); return;}
+    if (this.collecting || (this.ticksRunning && journaled === 'volatile')) {this.push(playerId, data); wireTxBin(playerId, data.byteLength, data[1]!); return;}
     const ws = this.connections.get(playerId);
     if (ws && ws.readyState === 1 && this.drownCheck(playerId, ws) === 'ok') {this.sendReliable(playerId, ws, data, BIN_KIND[data[1]!]!);}
   }

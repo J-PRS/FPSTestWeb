@@ -132,6 +132,19 @@ hypot/division test into a squared backward-branch comparison, and
 `classCapsule` uses direct frozen class constants instead of a three-entry
 string-keyed map. Neither smaller cleanup gets a timing claim from this run.
 
+Wire metering then lost its per-send string-kind hash: binary callers pass
+the wire type byte directly into fixed slots, and the cold `/wire` snapshot
+folds those slots back into the historical `bin:N` shape. The same pass
+fixed a real observability bug the new regression test exposed: snapshots
+used to share the live cumulative objects, so two probe reads could not be
+diffed honestly. In the same profload command's 59s profiles, `wireTx`
+moved from 496ms sampled self time
+(`server_bun/logs/CPU.20261215.021412.47816.0.001.cpuprofile`) to no sampled
+`wireTx`/`wireTxBin` row at all
+(`server_bun/logs/CPU.20261215.022548.48896.0.001.cpuprofile`). scanMs noise
+moved 0.42 -> 0.47, so this is directional bookkeeping evidence only, not a
+total-CPU claim.
+
 ## Prior context
 
 - 74-seat profile (`server_bun/CPU.20261030.165523.29252.0.001.cpuprofile`)

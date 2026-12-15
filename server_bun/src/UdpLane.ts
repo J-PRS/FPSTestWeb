@@ -1,5 +1,5 @@
 import { logger } from './logger.ts';
-import { wireRx, wireTx, BIN_KIND } from './wireMeter.ts';
+import { wireRx, wireTxBin, BIN_KIND } from './wireMeter.ts';
 
 /**
  * Raw-UDP volatile lane (native-shell clients). The ws session owns the
@@ -94,7 +94,7 @@ export class UdpLane {
   /** Volatile lane send - tick frames to a bound session's addr. */
   sendTo(playerId: string, bytes: Uint8Array): void {
     const a = this.addrOf.get(playerId);
-    if (a && this.sock) { wireTx(playerId, bytes.byteLength, BIN_KIND[bytes[1]!]!); this.sock.send(bytes, a.port, a.host); }
+    if (a && this.sock) { wireTxBin(playerId, bytes.byteLength, bytes[1]!); this.sock.send(bytes, a.port, a.host); }
   }
 
   /** Per-source datagram budget: forged floods pay a counter read, not
