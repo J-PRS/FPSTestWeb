@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { getHeightmapData, getHeightfield, getWorldScale, getHeightScale, sampleHeight, sampleNormal, sampleHeightVisual, sampleHeightLod, CDLOD_NODE_DIVS } from './heightmap.js';
-import { registerDiag } from '../core/fxDiag.js';
+import { registerDiag, markProbe } from '../core/fxDiag.js';
 import { terrainVert, terrainFrag, SCORCH_N, SPLAT_N, FIELD_N } from './terrainShaders.js';
 import { mkTerrainOccluder } from './terrainWire.js';
 import { urlParams } from '../core/params.js';
@@ -304,11 +304,13 @@ export class Terrain {
       wire.matrixAutoUpdate = false;
       wire.matrixWorldAutoUpdate = false;
       wire.updateMatrixWorld(true);
+      markProbe(wire, { kind: 'fxMesh', label: 'terrainClipmapWire' });
       scene.add(wire);
       this.wireMeshes.push(wire);
       // Depth-only clone of the displaced surface - F1's occluded
       // wireframe half (see terrainWire.ts for the why).
       const occl = mkTerrainOccluder(i >= 2 ? outerGeo : gridGeo, material.uniforms);
+      markProbe(occl, { kind: 'fxMesh', label: 'terrainClipmapOccluder' });
       scene.add(occl);
       this.occlMeshes.push(occl);
       mesh.receiveShadow = true;
@@ -323,6 +325,7 @@ export class Terrain {
       mesh.matrixAutoUpdate = false;
       mesh.matrixWorldAutoUpdate = false;
       mesh.updateMatrixWorld(true);
+      markProbe(mesh, { kind: 'fxMesh', label: 'terrainClipmap' });
       scene.add(mesh);
 
       this.levels.push({

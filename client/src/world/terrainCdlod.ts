@@ -24,6 +24,7 @@ import {
 } from './heightmap.js';
 import { terrainVert } from './terrainShaders.js';
 import { urlParams } from '../core/params.js';
+import { markProbe } from '../core/fxDiag.js';
 
 const LEVEL_COUNT = CDLOD_SPACINGS_M.length;
 const EXTENTS = CDLOD_SPACINGS_M.map((s): number => s * CDLOD_NODE_DIVS); // 160/320/640/1280m
@@ -212,6 +213,7 @@ export class TerrainCdlod {
     mesh.matrixWorldAutoUpdate = false;
     mesh.updateMatrixWorld(true);
     mesh.visible = false;
+    markProbe(mesh, { kind: 'fxMesh', label: 'terrainCdlod' });
     this.scene.add(mesh);
     const surf: ClipmapSurfaceLevel = {
       originX: 0, originZ: 0, halfSize: 0, levelScale: 0,
