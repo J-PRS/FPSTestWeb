@@ -179,6 +179,16 @@ and nearest-corner math. Comparing the same profload command's 59s profiles,
 0.37 -> 0.25. Treat the timing as directional because combat mix still varies;
 the exact part is that empty cells are skipped without changing output.
 
+Keyless rooms no longer feed the result signer at all. The leaderboard rejects
+unsigned tokens, so canonicalizing every shot/blast on a server with no
+`ANABATIC_SIGN_KEY`/`KRIBES_SIGN_KEY` was pure dead work; keyed rooms keep the
+same receipt chain unchanged. Comparing the same profload command's 59s
+profiles, the `resultSigner` canonicalization subtree moved from 692ms total
+(`server_bun/logs/CPU.20261215.030140.56520.0.001.cpuprofile`) to no sampled
+`resultSigner`/`canon` rows (`server_bun/logs/CPU.20261215.030659.56720.0.001.cpuprofile`).
+scanMs noise moved 0.25 -> 0.30 across those runs, so this is exact dead-work
+removal plus directional profile evidence, not a total-CPU claim.
+
 ## Prior context
 
 - 74-seat profile (`server_bun/CPU.20261030.165523.29252.0.001.cpuprofile`)

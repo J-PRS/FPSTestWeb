@@ -234,10 +234,14 @@ export class RoomFactory {
     this.applyGates(room, spec, gates);
     room.sessions = this.host.sessions;
     room.mapSrc = src; // spec source filename - scoreboard map title fallback
-    // Leaderboard receipt: one signer per room, fed by every bus event.
-    // mint() at matchEnd carries the whole match's outcome chain.
-    room.resultSigner = new ResultSigner(SIGN_SECRET, () => nextMatchId(room.name));
-    room.events.on((e): void => { room.resultSigner?.feed(e); });
+    // Leaderboard receipt: one signer per keyed room, fed by every bus
+    // event. A keyless server cannot attest anything (the leaderboard
+    // rejects unsigned tokens), so dev rooms must not canonicalize every
+    // shot/blast for a receipt they will never use.
+    if (SIGN_SECRET) {
+      room.resultSigner = new ResultSigner(SIGN_SECRET, () => nextMatchId(room.name));
+      room.events.on((e): void => { room.resultSigner?.feed(e); });
+    }
     room.onMatchEnd = (rec): void => this.host.recordEnd(rec);
     // Judge mode counts divergences instead of correcting - the kick
     // only fires on repeated teleport-scale gaps honest drift can't
