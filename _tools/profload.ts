@@ -146,6 +146,8 @@ if (process.argv.includes('--sweep')) {
 
 let serverPid = 0;
 let measured = -1;
+let serverSpawnedAt = 0;
+let profileSkipSeconds = 0;
 let srv: ReturnType<typeof Bun.spawn> | null = null;
 try {
   if (!ATTACH) {
@@ -170,6 +172,7 @@ try {
       const attemptLog = serverLog.replace(/\.log$/, `_${p}.log`);
       try { unlinkSync(attemptLog); } catch { /* none yet */ }
       const file = Bun.file(attemptLog);
+      serverSpawnedAt = Date.now();
       srv = Bun.spawn(argv,
         {
           cwd: 'server_bun',
@@ -227,6 +230,7 @@ try {
   const m0 = await metrics(PORT);
   const w0 = await wireKinds(PORT);
   log(`players=${players} -- measuring ${SECS}s`);
+  profileSkipSeconds = serverSpawnedAt > 0 ? Math.max(0, (Date.now() - serverSpawnedAt) / 1000) : 0;
   measured = await cpuPct(serverPid, SECS, srv);
   const m1 = await metrics(PORT);
 
@@ -270,6 +274,7 @@ try {
     })(),
     perClientCorePct: players ? +(measured / players).toFixed(3) : null,
     ccuPerCore: players ? +(100 / (measured / players)).toFixed(0) : null,
+    profileSkipSeconds: CPUPROF ? +profileSkipSeconds.toFixed(1) : undefined,
     mode: MODE,
     parked: PARK,
   }, null, 1));
@@ -281,7 +286,7 @@ try {
       // fixed window raced killAll below (observed: boot-only profiles).
       for (let i = 0; i < 75 && srv && srv.exitCode === null; i++) {await sleep(200);}
       const profs = readdirSync(PROF_DIR).filter(f => f.endsWith('.cpuprofile')).sort();
-      log(`profile: ${PROF_DIR}/${profs[profs.length - 1]}`);
+      log(`profile: ${PROF_DIR}/${profs[profs.length - 1]} (steady-state trim: bun _tools/cpuprof_sum.ts <file> 40 ${profileSkipSeconds.toFixed(1)})`);
     } catch { /* shutdown raced the kill below -- non-fatal */ }
   }
   DONE = true;

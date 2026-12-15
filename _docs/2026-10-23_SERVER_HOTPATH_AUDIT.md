@@ -15,7 +15,11 @@ run. Ordering is by expected payoff per unit of risk, not by severity.
 > comparisons were invalid. Within one profile the ordering was still
 > sample-proportional, row disappearance remains meaningful, and the
 > profload cpuPct/CCU numbers were measured independently. The summarizer
-> now reports raw sample counts and sample percentages instead.
+> now reports raw sample counts and sample percentages instead. It also
+> accepts an optional startup-trim seconds argument because whole-process
+> profiles otherwise mix one-time boot work (log rotation, certificate
+> reads, room minting) into steady-state hot-path attribution. `profload`
+> prints the trim hint measured from server spawn to measurement start.
 
 ---
 
@@ -291,6 +295,16 @@ record the phase deltas here (append a "Measured" subsection per item).
   CCU/core), so no CPU/capacity claim is made. The hard claims are exact
   wall-read removal by construction plus disappearance of the convicted
   hot parent rows.
+- **Startup-trimmed steady-state profile (2026-12-15)** - command:
+  `FPS_NO_STANDING=1 bun _tools/profload.ts --bots 64 --roomspec duel=32
+  --mode duel --secs 30 --settle 8 --cpuprof`, profile
+  `_scratch/profiles/CPU.20261215.124904.60156.0.001.cpuprofile`, trim
+  8.5s reported by profload. Steady-state evidence: 413 samples over
+  30.7s; socket `send` 158/413 samples (38.3%), `encodeTickPlayerV4`
+  7/413 (1.7%), `stringify` 6/413 (1.5%), hitreg-sensitive `bodySweep`
+  5/413 (1.2%); boot-only log-rotation/cert rows disappear. Interpretation:
+  the next real server lever remains transport/frame cadence or multi-process
+  placement, not RateLimiter, roster scans, or startup file IO.
 - **Bot/human sheep input rows (2026-12-15)** - server sheep checks now
   reuse one synchronous input row for bot drive, bot mpc mirror, and human
   metering instead of allocating outer/nested objects per check; humans

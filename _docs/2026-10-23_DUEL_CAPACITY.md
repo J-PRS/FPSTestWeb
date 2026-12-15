@@ -206,6 +206,14 @@ is a stateless matchmaker handing out room placement (Colyseus-style seat
 reservation) so duel rooms are created where there is headroom rather than
 where a name hash lands.
 
+2026-12-15 status: this placement plane now exists in `server_bun/src/fleet.ts`
+and `fleetDir.ts` - workers heartbeat CCU/rooms, first joins pin placement
+with short-lived claims, tied mints spread by counting pending claims like
+seats, draining workers are skipped, and dead-worker rooms re-open for
+placement. `tests/fleetDir.test.ts` plus `tests/scenarios/fleetFuzz.test.ts`
+are green (12/12 targeted). What remains unmeasured is production multi-core
+capacity under deployment, not the placement state machine itself.
+
 ## 6. Projection
 
 Arithmetic from §4, with per-client shrinking because L1/L3 remove records
