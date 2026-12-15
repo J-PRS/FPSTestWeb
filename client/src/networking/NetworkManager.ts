@@ -188,6 +188,9 @@ export class NetworkManager {
   /** Server's jump pad discharged - launch FX only; the body's new
    *  velocity arrives through the normal sim/impulse channel. */
   public onPadBoing: ((id: number, pos: { x: number; y: number; z: number }, n: { x: number; y: number; z: number }) => void) | null = null;
+  public onInvUse: ((id: number, pid: string, pos: { x: number; y: number; z: number }, durS: number) => void) | null = null;
+  public onInvBreak: ((id: number, pid: string) => void) | null = null;
+  public onInvDone: ((id: number, pid: string, cls: string, perk: string, perk2: string) => void) | null = null;
   public onLoiterDive: ((id: number, pos: { x: number; y: number; z: number }, vel: { x: number; y: number; z: number }) => void) | null = null;
   public onHopperHop: ((id: number, pos: { x: number; y: number; z: number }, vel: { x: number; y: number; z: number }) => void) | null = null;
   public onHopperLand: ((id: number, pos: { x: number; y: number; z: number }) => void) | null = null;

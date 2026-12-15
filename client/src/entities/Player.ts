@@ -24,6 +24,7 @@ import { PlayerEmit } from './playerEmit.js';
 import { PlayerLoadout, type SidearmId } from './playerLoadout.js';
 import { PACK_KINDS, type DeployKind } from '../../../shared/deployables.js';
 import { BELT_MAX, BELT_REGEN_S, type AmmoPool } from '../../../shared/weapons.js';
+import { StationRefit } from './player/stationRefit.js';
 import { heldBuffRates, POWERUP } from '../../../shared/pickups.js';
 import { ENERGY, MOVEMENT_CONFIG } from '../../../shared/movement.js';
 import { PlayerVisuals } from './PlayerVisuals.js';
@@ -186,6 +187,8 @@ export class Player {
   onCloak: ((on: boolean) => void) | null = null;
   onShield: ((on: boolean) => void) | null = null;
   onMend: ((on: boolean) => void) | null = null;
+  /** Rooted at an inventory station - HUD chip rides the edge. */
+  onStationRoot: ((on: boolean) => void) | null = null;
   /** Live connectivity probe - in MP the server ticks the heal, not us.
    *  Queried per-frame rather than latched: a mid-match disconnect must
    *  hand health authority back to the client. */
@@ -547,9 +550,6 @@ export class Player {
     }
   }
 
-  private getForwardXZ(): THREE.Vector2 { return read.getForwardXZ(this); }
-  private getRightXZ(): THREE.Vector2 { return read.getRightXZ(this); }
-
   getInputState(): { forward: number; right: number; jumpPressed: boolean; jumpHeld: boolean; skiHeld: boolean; firePressed: boolean; jetHeld: boolean; beltHeld: boolean } {
     return read.getInputState(this);
   }
@@ -613,6 +613,15 @@ export class Player {
     });
   }
 
+  // ---- Inventory station channel --------------------------------------
+  // Logic lives in player/stationRefit.ts (size-pin extraction) - these
+  // stay one-line delegates because the wire handlers call them.
+  private readonly station = new StationRefit(this);
+  stationFreeze(pos: { x: number; y: number; z: number }, durS: number): void { this.station.freeze(pos, durS); }
+  stationRelease(): void { this.station.release(); }
+  get stationRooted(): boolean { return this.station.rooted; }
+  applyStationRefit(cls: ArmorClass): void { this.station.applyRefit(cls); }
+
   update(dt: number): void {
     if (this.observeGates(dt)) {return;}
     this.tickTimers(dt);
@@ -620,7 +629,13 @@ export class Player {
     if (this.skills.updateBlink(dt)) {return;}
 
     const input = this.readMoveInput();
+    // Station channel root: zero the stick, pin the body post-step.
+    const pin = this.station.gateInput(input);
     this.stepMovement(dt, input);
+    if (pin) {
+      this.pos.set(pin.x, pin.y, pin.z);
+      this.vel.set(0, 0, 0);
+    }
     const isJetting = this.tickEnergy(dt);
 
     // Snap ease: the offset decays exponentially (~100ms to sub-mm); the
@@ -777,8 +792,10 @@ export class Player {
       jumpPressed: input.jumpHeld, jumpHeld: input.jumpHeld, // autoHop: pressed = held
       skiHeld: input.skiHeld,
       // Jet thrust lives inside the sim so the server's shadow replay
-      // produces the same trajectory the client renders.
-      jetHeld: this.jetWanted,
+      // produces the same trajectory the client renders. Rooted at an
+      // inventory station the jets stay cold - burning the tank against
+      // the pin would just tax the refit.
+      jetHeld: this.jetWanted && !this.stationRooted,
       // Sprint is a held input (not a status toggle) so the edge journal
       // replays it deterministically on both ends.
       sprint: this.skills.sprinting,

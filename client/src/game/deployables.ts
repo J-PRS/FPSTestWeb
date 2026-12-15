@@ -19,6 +19,7 @@ import { DeployMortar } from '../entities/DeployMortar.js';
 import { DeployCg } from '../entities/DeployCg.js';
 import { Mine } from '../entities/Mine.js';
 import { DeployStation } from '../entities/DeployStation.js';
+import { DeployInvstation } from '../entities/DeployInvstation.js';
 import { DeployDrone } from '../entities/DeployDrone.js';
 import { DeployShield } from '../entities/DeployShield.js';
 import { DeployBeacon } from '../entities/DeployBeacon.js';
@@ -108,6 +109,7 @@ interface Pod {
 
 type PodBody = DeployTurret | DeployMortar | DeployCg | DeployStation
   | DeployDrone | DeployShield | DeployBeacon | DeployTether | DeployWatersphere | DeployPad | DeployLoiter | DeploySpider
+  | DeployInvstation
   | DeployJammer | DeployMotion | Hopper;
 
 /** Seated-kinds registry - one entry per bolted-down kit: ctor + the
@@ -122,6 +124,7 @@ const SEATED: Partial<Record<DeployKind, {
   mortar:      { make: (s, t, p) => new DeployMortar(s, t, p),      adopt: (a, b, o) => a.adoptMortar(b as DeployMortar, o) },
   cgturret:    { make: (s, t, p) => new DeployCg(s, t, p),          adopt: (a, b, o) => a.adoptCg(b as DeployCg, o) },
   station:     { make: (s, t, p) => new DeployStation(s, t, p),     adopt: (a, b, o) => a.adoptStation(b as DeployStation, o) },
+  invstation:  { make: (s, t, p) => new DeployInvstation(s, t, p),  adopt: (a, b, o) => a.adoptInvstation(b as DeployInvstation, o) },
   drone:       { make: (s, t, p) => new DeployDrone(s, t, p),       adopt: (a, b, o) => a.adoptDrone(b as DeployDrone, o) },
   shield:      { make: (s, t, p) => new DeployShield(s, t, p),      adopt: (a, b, o) => a.adoptShield(b as DeployShield, o) },
   beacon:      { make: (s, t, p) => new DeployBeacon(s, t, p),      adopt: (a, b, o) => a.adoptBeacon(b as DeployBeacon, o) },
@@ -726,6 +729,15 @@ export class Deployables {
   hopperShot(id: number, owner: string, vx: number, vy: number, vz: number): void { this.remotes.hopperShot(id, owner, vx, vy, vz); }
   remoteMineBoom(id: number, pos: { x: number; y: number; z: number }): void { this.remotes.mineBoom(id, pos); }
   padBoing(id: number, pos: { x: number; y: number; z: number }, n: { x: number; y: number; z: number }): void { this.remotes.padBoing(id, pos, n); }
+  /** Channel flare on whichever visual owns the wire id - own plants
+   *  live in the local items list, everyone else's in the replica map. */
+  invChannel(id: number, active: boolean): void {
+    this.remotes.invChannel(id, active);
+    for (const it of this.items) {
+      if (it.serverId !== id) {continue;}
+      (it.v as { setChannel?: (a: boolean) => void }).setChannel?.(active);
+    }
+  }
   loiterDive(id: number, pos: { x: number; y: number; z: number }, vel: { x: number; y: number; z: number }): void { this.remotes.loiterDive(id, pos, vel); }
 
 

@@ -30,3 +30,17 @@ export const HOPPER_RELAUNCH = DEPLOY_ITEMS.hopper.relaunchRange!;
 export const HOPPER_MIN_DWELL = DEPLOY_ITEMS.hopper.minDwell!;
 export const HOPPER_HOP_T = DEPLOY_ITEMS.hopper.hopT!;
 
+export const INV_TRIGGER_DIST = DEPLOY_ITEMS.invstation.triggerDist!;
+// Channel length - the Tribes root-in-place cost. Long enough to be a
+// commitment in a fight, short enough that a safe base visit is a beat.
+export const INV_USE_MS = 2500;
+// Per-player reuse cooldown after a completed refit - without it a body
+// parked on the deck re-tops ammo+belt every channel for free.
+export const INV_REUSE_MS = 8000;
+// Step-on speed gate: the platform serves bodies stepping onto it, not
+// skiers clipping the ring at mach - a fly-through root would read as a
+// bug, and the freeze snap at speed is exactly that.
+export const INV_TRIGGER_SPEED2 = 6 * 6;
+// Pin tolerance - blast knockback (the counterplay) carries a body well
+// past this; the band only absorbs report jitter while frozen.
+export const INV_PIN_TOL2 = 1.5 * 1.5;

@@ -372,7 +372,7 @@ export class HUD {
   /* Status effects (cloak/shield/mend) share one chrome shape: a top-center
      chip + a full-screen edge vignette. */
   statusFx = new Map<string, { hint: HTMLDivElement; vig: HTMLDivElement }>();
-  private setStatusFx(kind: 'cloak' | 'shield' | 'mend', label: string, on: boolean): void {
+  private setStatusFx(kind: 'cloak' | 'shield' | 'mend' | 'refit', label: string, on: boolean): void {
     ch.setStatusFx(this, kind, label, on);
   }
 
@@ -381,6 +381,9 @@ export class HUD {
   setCloak(on: boolean): void { this.setStatusFx('cloak', 'CLOAKED', on); }
   setShield(on: boolean): void { this.setStatusFx('shield', 'SHIELDED', on); }
   setMend(on: boolean): void { this.setStatusFx('mend', 'MENDING', on); }
+  // Inventory station channel: amber - a root, not a boon, so it must not
+  // read as one of the green/cyan self-buffs.
+  setRefit(on: boolean): void { this.setStatusFx('refit', 'REFITTING', on); }
   /** Local player took damage - vignette pulse scaled to the hit, plus a
    *  directional arc pointing at the source when we know where it is. */
   showDamage(fromPos: THREE.Vector3 | null, damage: number): void {

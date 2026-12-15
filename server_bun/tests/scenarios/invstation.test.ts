@@ -1,0 +1,83 @@
+import { describe, it, expect } from 'bun:test';
+import { mkRoom, pin, watch, firstPlayer, freeze, step } from './harness.ts';
+import { BELT_MAX } from '../../../shared/weapons.ts';
+
+// Scenario: the inventory station - a slow friendly body stepping on the
+// deck is rooted for the channel, then the banked next-life picks apply
+// mid-life in place (no death, no spawn teleport) and ammo/belt refill.
+
+function plantAndStand(mode = 'dm'): { room: ReturnType<typeof mkRoom>; w: ReturnType<typeof watch>; bot: ReturnType<typeof firstPlayer> } {
+  const room = mkRoom({ mode, bots: 1 });
+  const w = watch(room);
+  const bot = firstPlayer(room);
+  bot.beltCharges = 99;
+  pin(room, bot.id, { x: 0, y: 31, z: 0 });
+  bot.velocity = { x: 0, y: 0, z: 0 };
+  freeze(room, bot.id, { x: 0, y: 31, z: 0 });
+  bot.velocity = { x: 0, y: 0, z: 0 };
+  expect(room.deployables.handleDeploy(bot.id, 'invstation', { x: 0, y: 31, z: 2 })).toBe(true);
+  return { room, w, bot };
+}
+
+describe('scenario: inventory station', () => {
+  it('a slow step-on opens the channel and the refit lands in place', () => {
+    const { room, w, bot } = plantAndStand();
+    const clsBefore = bot.armorClass;
+    bot.pendingClass = (clsBefore === 'heavy' ? 'light' : 'heavy') as never;
+    const posBefore = Object.assign({}, bot.position);
+    bot.beltCharges = 1;
+    // Arm delay is 1s; the first scan after it should open the channel.
+    step(room, 45, 0.1); // 4.5s - arm 1s + channel 2.5s + margin
+    expect(w.count('invUse')).toBe(1);
+    expect(w.count('invDone')).toBe(1);
+    expect(w.count('invBreak')).toBe(0);
+    // The refit: banked class applied mid-life, belt refilled, and the
+    // body never moved to a spawn - the whole point of the platform.
+    expect(bot.armorClass).toBe(clsBefore === 'heavy' ? 'light' : 'heavy');
+    expect(bot.pendingClass).toBeUndefined();
+    expect(bot.beltCharges).toBe(BELT_MAX);
+    expect(Math.abs(bot.position.x - posBefore.x)).toBeLessThan(1);
+    expect(Math.abs(bot.position.z - posBefore.z)).toBeLessThan(1);
+    expect(bot.isDead).toBe(false);
+  });
+
+  it('a fly-through at speed never opens the channel', () => {
+    const { room, w, bot } = plantAndStand();
+    bot.velocity = { x: 30, y: 0, z: 0 }; // skiing across the deck
+    step(room, 30, 0.1);
+    expect(w.count('invUse')).toBe(0);
+    expect(w.count('invDone')).toBe(0);
+  });
+
+  it('leaving the pin mid-channel breaks the refit - blast counterplay', () => {
+    const { room, w, bot } = plantAndStand();
+    step(room, 14, 0.1); // arm + channel open
+    expect(w.count('invUse')).toBe(1);
+    // Blast shove: the victim leaves the deck before the deadline.
+    pin(room, bot.id, { x: 20, y: 31, z: 0 });
+    step(room, 20, 0.1);
+    expect(w.count('invBreak')).toBe(1);
+    expect(w.count('invDone')).toBe(0);
+    expect(bot.beltCharges).toBe(95); // untouched - no refit happened (99 - 4 plant cost)
+  });
+
+  it('the reuse cooldown keeps a parked body from re-topping every channel', () => {
+    const { room, w } = plantAndStand();
+    step(room, 45, 0.1); // arm + full channel
+    expect(w.count('invDone')).toBe(1);
+    // Still standing on the deck: the cooldown must hold the trigger
+    // off well past the next arm-length window.
+    step(room, 20, 0.1); // +2s - inside the 8s reuse cooldown
+    expect(w.count('invUse')).toBe(1);
+  });
+
+  it('nothing banked still resupplies ammo and belt', () => {
+    const { room, w, bot } = plantAndStand();
+    bot.beltCharges = 0;
+    const clsBefore = bot.armorClass;
+    step(room, 45, 0.1); // arm 1s + channel 2.5s + margin
+    expect(w.count('invDone')).toBe(1);
+    expect(bot.armorClass).toBe(clsBefore); // no pick, no swap
+    expect(bot.beltCharges).toBe(BELT_MAX);
+  });
+});

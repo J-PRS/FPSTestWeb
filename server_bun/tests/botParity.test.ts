@@ -52,7 +52,7 @@ const BOT_SKILLS = new Set(['blink', 'dash', 'slam', 'warp', 'bounce', 'cloak', 
 // a new human item shipped bots can't reach (add it) or a gap closed (drop it).
 const KNOWN_GAPS = {
   weapons: [],
-  deployKinds: ['nugget', 'generator', 'sensor', 'baseturret'],
+  deployKinds: ['nugget', 'generator', 'sensor', 'baseturret', 'invstation'], // invstation: bots never bank class/perk picks - no customer
   perks: [] as string[],
   skills: [] as string[],
 };

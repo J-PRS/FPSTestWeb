@@ -222,6 +222,10 @@ export interface PlayerState {
   /** Last time this player took a hit (sim clock) - the regenerator
    *  perk's ramp counts unhurt seconds from here and resets on damage. */
   lastDamageAt: SimMs;
+  /** Inventory-station reuse cooldown: while simNow() < invCdUntil the
+   *  platform ignores this body - without it parking on the deck re-tops
+   *  ammo+belt every channel for free. */
+  invCdUntil?: SimMs;
   // LG pop-charge banked ON this victim by enemy beams - the walking bomb.
   // `charge` is the bank at `chargeT` (epoch s); reads decay lazily via
   // lgChargeAt (5× drain), so no ticking needed. Any non-LG hit detonates

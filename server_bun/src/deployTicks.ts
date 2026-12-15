@@ -9,13 +9,14 @@ import {
   STATION_RANGE, STATION_HEAL_CD, STATION_HP_RATE,
   DRONE_HOVER_UP, DRONE_RANGE, DRONE_DAMAGE, DRONE_FIRE_INTERVAL,
   HOPPER_DAMAGE, HOPPER_BLAST_RADIUS, HOPPER_KNOCKBACK,
+  INV_USE_MS, INV_REUSE_MS, INV_TRIGGER_SPEED2, INV_PIN_TOL2,
 } from './deployTuning.ts';
 import { healPool } from './healPool.ts';
 import { DEPLOY_ITEMS } from '../../shared/deployItems.ts';
 import { GRAVITY } from '../../shared/movement.ts';
 import { tickHopperBrain, makeHopperState } from '../../shared/hopperBrain.ts';
 import { hmNormal, hmHeight } from '../../shared/heightfield.ts';
-import { simNow } from './simClock.ts';
+import { simNow, simMs } from './simClock.ts';
 import { wallNow , wallMs} from './wallClock.ts';
 import { STATUS, shootRevealed } from '../../shared/status.ts';
 
@@ -270,6 +271,68 @@ export function tickStation(r: RoomDeployables, d: Deployed, dt: number): void {
       if (p.health >= p.maxHealth) {continue;}
       healPool(p, p.maxHealth * STATION_HP_RATE * STATION_HEAL_CD);
       p.forceSendUntil = wallMs(wallNow() + FORCE_SEND_MS);
+    }
+  }
+
+  /** Inventory station: a slow friendly body stepping on the deck opens
+   *  the refit channel - rooted in place for INV_USE_MS, then the banked
+   *  class/perk picks apply mid-life and ammo+belt refill. Movement
+   *  enforcement is forfeiture, not force: a cheater (or a blast victim)
+   *  leaving the pin simply loses the refit, so no correction machinery
+   *  is needed. One customer at a time - the queue IS the Tribes pileup
+   *  at the base kiosk. */
+export function tickInvstation(r: RoomDeployables, d: Deployed, dt: number): void {
+    if (d.invUse) {invChannelTick(r, d, d.invUse); return;}
+    d.fireCd -= dt; // doubles as the arm timer - same convention as pad/mine
+    if (d.fireCd > 0) {return;}
+    invTryOpen(r, d);
+  }
+
+  /** Active channel phase: break on departure/death, complete at the
+   *  deadline. Movement enforcement is forfeiture, not force - a cheater
+   *  or blast victim leaving the pin simply loses the refit, so no
+   *  correction machinery is needed. */
+  function invChannelTick(r: RoomDeployables, d: Deployed, ch: NonNullable<Deployed['invUse']>): void {
+    const p = r.room.players.getPlayer(ch.pid);
+    const dx = p ? p.position.x - ch.pin.x : 99, dy = p ? p.position.y - ch.pin.y : 99, dz = p ? p.position.z - ch.pin.z : 99;
+    if (!p || p.isDead || dx * dx + dy * dy + dz * dz > INV_PIN_TOL2) {
+      d.invUse = undefined;
+      r.room.broadcast(eventPayload(WORLD_MODEL.deploy!, 'invBreak', 'id', d.id, { pid: ch.pid }) as ServerMessage);
+      return;
+    }
+    if (simNow() < ch.endAt) {return;}
+    d.invUse = undefined;
+    const refit = r.room.applyStationRefit(ch.pid);
+    if (refit) {
+      p.invCdUntil = simMs(simNow() + INV_REUSE_MS);
+      r.room.broadcast(eventPayload(WORLD_MODEL.deploy!, 'invDone', 'id', d.id, { pid: ch.pid, ...refit }) as ServerMessage);
+    }
+  }
+
+  /** Scan phase: a slow friendly body inside the trigger ring opens the
+   *  channel. One customer at a time - the queue IS the Tribes pileup
+   *  at the base kiosk. */
+  function invTryOpen(r: RoomDeployables, d: Deployed): void {
+    const tr = DEPLOY_ITEMS.invstation.triggerDist!;
+    const dTeam = r.teamOf(d);
+    const now = simNow();
+    for (const [pid, p] of r.room.players.getAllPlayers()) {
+      if (p.isDead) {continue;}
+      if (dTeam === undefined ? pid !== d.owner : p.team !== dTeam) {continue;}
+      if (now < (p.invCdUntil ?? 0)) {continue;}
+      const dx = p.position.x - d.pos.x, dy = p.position.y - d.pos.y, dz = p.position.z - d.pos.z;
+      if (dx * dx + dy * dy + dz * dz >= tr * tr) {continue;}
+      const v = p.velocity;
+      if (v.x * v.x + v.y * v.y + v.z * v.z > INV_TRIGGER_SPEED2) {continue;}
+      d.invUse = { pid, endAt: now + INV_USE_MS, pin: Object.assign({}, p.position) };
+      // Pin the move shadow: zeroed input + the anchor reset means the
+      // frozen client's honest reports match the shadow instead of
+      // banking false divergences, while a mover still accrues them.
+      r.room.moveSim.resync(pid, p.position, p.rotation.yaw);
+      r.room.broadcast(eventPayload(WORLD_MODEL.deploy!, 'invUse', 'id', d.id, {
+        pid, pos: Object.assign({}, p.position), durS: INV_USE_MS / 1000,
+      }) as ServerMessage);
+      return; // one customer at a time
     }
   }
 

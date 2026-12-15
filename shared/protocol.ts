@@ -500,6 +500,12 @@ export type ServerMessage =
   // Jump pad discharged - launch FX only; the body's new velocity
   // arrives through the normal sim channel. nx/ny/nz = launch dir.
   | { type: 'padBoing'; id: number; pos: Vec3; nx: number; ny: number; nz: number }
+  // Inventory station channel edges - invUse pins the user for the
+  // channel window, invBreak ends it early with nothing applied,
+  // invDone carries the server-installed class/perks for the refit.
+  | { type: 'invUse'; id: number; pid: string; pos: Vec3; durS: number }
+  | { type: 'invBreak'; id: number; pid: string }
+  | { type: 'invDone'; id: number; pid: string; cls: string; perk: string; perk2: string }
   | { type: 'loiterDive'; id: number; pos: Vec3; vx: number; vy: number; vz: number }
   | { type: 'hopperHop'; id: number; owner: string; pos: Vec3; vel: Vec3 }
   | { type: 'hopperLand'; id: number; owner: string; pos: Vec3 }
