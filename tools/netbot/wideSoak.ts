@@ -4,8 +4,8 @@
 //   bun tools/netbot/wideSoak.ts --url wss://play.jprice.app:8443/ws \
 //       --rooms 10 --bots 24 --seconds 90 --pace 3400
 // NOTE (fleet, 2026-11-07): play.jprice.app/ws on :443 is the DIRECTOR - 
-// it 404s. Resolve a real worker first: GET
-// https://play.jprice.app/join?room=X → {url:"wss://host:8443/ws",...}.
+// it 404s. Pass --resolve and this harness resolves each room through
+// /join?room=X before opening that room's worker socket.
 import { LatencyLink } from './latency.ts';
 import { NetClient } from './netClient.ts';
 import { NetBot } from './bot.ts';
@@ -42,17 +42,33 @@ const LINKS = [
   { pingMs: 250, jitterMs: 150, lossRate: 0.03 },
 ];
 
+const RESOLVE = process.argv.includes('--resolve');
+async function workerUrl(room: string): Promise<string> {
+  if (!RESOLVE) {return URL_;}
+  const u = new URL(URL_);
+  u.protocol = u.protocol === 'wss:' ? 'https:' : 'http:';
+  u.pathname = '/join';
+  u.search = `?room=${encodeURIComponent(room)}`;
+  const r = await fetch(u, { signal: AbortSignal.timeout(5000) });
+  if (!r.ok) {throw new Error(`resolve ${room}: HTTP ${r.status}`);}
+  const j = await r.json() as { url?: string };
+  if (!j.url) {throw new Error(`resolve ${room}: no worker url in /join response`);}
+  return j.url;
+}
+
 const roomNames = ROOMLIST ? ROOMLIST.split(',') : Array.from({ length: ROOMS }, (_, r) => `${ROOMBASE}-${r + 1}`);
+const roomUrls = new Map<string, string>();
+for (const room of roomNames) {roomUrls.set(room, await workerUrl(room));}
 const bots: { nc: NetClient; bot: NetBot; room: string }[] = [];
 let g = 0;
 for (const [r, room] of roomNames.entries()) {
-  for (let i = 0; i < PER; i++) {
+  for (let i = 0; i < PER; i += 1) {
     const lo = BOT_LOADOUTS[g % BOT_LOADOUTS.length]!;
     const li = LINKS[g % LINKS.length]!;
-    const nc = new NetClient(URL_, `nb${TAG}_${r}_${i}`, new LatencyLink(li),
+    const nc = new NetClient(roomUrls.get(room)!, `nb${TAG}_${r}_${i}`, new LatencyLink(li),
       { transport: 'ws', room, mode: MODE, armorClass: botClassForLoadout(lo), ...(KEY ? { adminKey: KEY } : {}) });
     bots.push({ nc, bot: new NetBot(nc, { loadout: lo }), room });
-    g++;
+    g += 1;
   }
 }
 console.log(`wide soak: ${bots.length} bots → ${ROOMS} rooms × ${PER}, pace ${PACE}ms → ~${Math.ceil(bots.length * PACE / 60_000)}min join phase`);
@@ -62,14 +78,14 @@ const t0 = Date.now();
 const joinMs: number[] = [];
 const joinOne = async (b: (typeof bots)[0]): Promise<void> => {
   const c0 = Date.now();
-  try { await b.nc.connect(); joined++; if (!PARK) {b.bot.start();} }
+  try { await b.nc.connect(); joined += 1; if (!PARK) {b.bot.start();} }
   catch { /* socket error - count at the end */ }
   // Time-to-first-gameState is the user-facing "how fast am I in" - but
   // waiting for it serializes the wave (a slow server turns every wave
   // into join latency × bots/parallel). Detach the poll: the join phase
   // runs at connect speed and we still keep the latency stat.
   void (async (): Promise<void> => {
-    for (let i = 0; i < 50 && b.nc.tel.gameStates === 0; i++) {await new Promise((r) => setTimeout(r, 60));}
+    for (let i = 0; i < 50 && b.nc.tel.gameStates === 0; i += 1) {await new Promise((r) => setTimeout(r, 60));}
     if (b.nc.tel.gameStates > 0) {joinMs.push(Date.now() - c0);}
   })();
 };
@@ -93,10 +109,10 @@ const perRoom = new Map<string, { n: number; gs: number; ticks: number; shots: n
 for (const s of snap) {
   const {t} = s;
   const r = perRoom.get(s.room) ?? { n: 0, gs: 0, ticks: 0, shots: 0, hits: 0, kills: 0, deaths: 0, rejects: new Map(), closed: 0, corr: 0 };
-  r.n++; r.gs += t.gameStates; r.ticks += t.ticks; r.shots += t.shots; r.hits += t.hitsDealt;
+  r.n += 1; r.gs += t.gameStates; r.ticks += t.ticks; r.shots += t.shots; r.hits += t.hitsDealt;
   r.kills += t.kills; r.deaths += t.deaths; r.corr += t.corrections;
   for (const [reason, n] of t.rejects) {r.rejects.set(reason, (r.rejects.get(reason) ?? 0) + n);}
-  if (s.closed) {r.closed++;}
+  if (s.closed) {r.closed += 1;}
   perRoom.set(s.room, r);
 }
 console.log('\n=== per-room ===');

@@ -6,9 +6,10 @@
  *  it spawns and kills them in `finally` -- zombies are impossible.
  *
  *  Usage:
- *    bun _tools/devin_scratch/profload.ts --bots 64 --rooms prof1,prof2
- *    bun _tools/devin_scratch/profload.ts --bots 64 --cpuprof --secs 60
- *    bun _tools/devin_scratch/profload.ts --attach 8001 --secs 30   # measure a live server only
+ *    bun _tools/profload.ts --bots 64 --rooms prof1,prof2
+ *    bun _tools/profload.ts --bots 64 --cpuprof --secs 60
+ *    bun _tools/profload.ts --bots 64 --fleet 4 --secs 60
+ *    bun _tools/profload.ts --attach 8001 --secs 30   # measure a live server only
  *
  *  Env: FPS_PORT (default 8001) FPS_MAP (optional map override).
  */
@@ -37,6 +38,10 @@ const JOINPAR = arg('join-parallel', '1'); // waves of N concurrent connects
 const JOINPACE = arg('join-pace', '10');
 const CPUPROF = process.argv.includes('--cpuprof');
 const ATTACH = process.argv.includes('--attach');
+const FLEET = Number.parseInt(arg('fleet', '0'), 10);
+if (!Number.isInteger(FLEET) || FLEET < 0 || FLEET > 16) {throw new Error('--fleet must be an integer 0..16');}
+if (FLEET > 0 && CPUPROF) {throw new Error('--fleet cannot combine with --cpuprof yet: the flag would profile only the matchmaker, not the workers');}
+if (FLEET > 0 && ATTACH) {throw new Error('--fleet spawns its own fleet; attach mode measures a single existing server');}
 const KEEP = process.argv.includes('--keep');
 const BUN = process.execPath; // the bun binary running this script
 const PROF_DIR = '_scratch/profiles'; // ignored scratch - server_bun root must stay rootcheck-clean
@@ -79,6 +84,13 @@ function taskkill(pid: number): void {
   spawnSync('taskkill', ['/F', '/PID', String(pid)]);
 }
 
+function portRangeFree(start: number, count: number): boolean {
+  for (let p = start; p < start + count; p += 1) {
+    if (portHolders(p).length > 0) {return false;}
+  }
+  return true;
+}
+
 async function healthOk(port: number, boot?: string): Promise<boolean> {
   try {
     const r = await fetch(`http://127.0.0.1:${port}/health`, { signal: AbortSignal.timeout(1500) });
@@ -98,32 +110,64 @@ async function metrics(port: number): Promise<Record<string, unknown> | null> {
   } catch { return null; }
 }
 
-async function wireKinds(port: number): Promise<{ rx: Record<string, { b?: number; f?: number }> | null; tx: Record<string, { b?: number; f?: number }> | null } | null> {
+type WireKinds = { rx: Record<string, { b?: number; f?: number }> | null; tx: Record<string, { b?: number; f?: number }> | null };
+
+async function wireKinds(port: number): Promise<WireKinds | null> {
   try {
     const r = await fetch(`http://127.0.0.1:${port}/wire?key=${KEY}`, { signal: AbortSignal.timeout(3000) });
     if (!r.ok) {return null;}
-    const j = await r.json() as { rxByKind?: Record<string, { bytes?: number }>; txByKind?: Record<string, { bytes?: number }> };
+    const j = await r.json() as { rxByKind?: Record<string, { b?: number; f?: number }>; txByKind?: Record<string, { b?: number; f?: number }> };
     return { rx: j.rxByKind ?? null, tx: j.txByKind ?? null };
   } catch { return null; }
 }
 
+async function wireKindsSum(ports: number[]): Promise<WireKinds | null> {
+  const out: WireKinds = { rx: {}, tx: {} };
+  let any = false;
+  for (const port of ports) {
+    const w = await wireKinds(port);
+    if (!w) {continue;}
+    any = true;
+    for (const lane of ['rx', 'tx'] as const) {
+      for (const [kind, row] of Object.entries(w[lane] ?? {})) {
+        const acc = out[lane]![kind] ?? { b: 0, f: 0 };
+        acc.b = (acc.b ?? 0) + (row.b ?? 0);
+        acc.f = (acc.f ?? 0) + (row.f ?? 0);
+        out[lane]![kind] = acc;
+      }
+    }
+  }
+  return any ? out : null;
+}
+
+async function fleetWorkers(port: number): Promise<{ id: string; port: number; up: boolean; ccu: number; rooms: string[] }[] | null> {
+  try {
+    const r = await fetch(`http://127.0.0.1:${port}/fleet`, { signal: AbortSignal.timeout(1500) });
+    if (!r.ok) {return null;}
+    const j = await r.json() as { workers?: { id: string; port: number; up: boolean; ccu: number; rooms: string[] }[] };
+    return j.workers ?? null;
+  } catch { return null; }
+}
+
 /** Server CPU% of one core over `secs` wall -- (CPU time delta)/wall.
- *  Aborts when the measured process dies mid-window: a dead server's
- *  delta reads as a negative/garbage number, not a measurement. */
-async function cpuPct(pid: number, secs: number, srv?: ReturnType<typeof Bun.spawn>): Promise<number> {
+ *  Aborts when the measured parent dies mid-window: a dead server's
+ *  delta reads as a negative/garbage number, not a measurement. Fleet
+ *  mode sums matchmaker + worker CPU so ccuPerCore prices the whole plane. */
+async function cpuPct(pids: number[], secs: number, srv?: ReturnType<typeof Bun.spawn>): Promise<{ total: number; parts: number[] }> {
   const cpuOf = (p: number): number => {
     const out = spawnSync('powershell', ['-NoProfile', '-Command', `(Get-Process -Id ${p}).CPU`]).stdout.toString().trim();
     return Number.parseFloat(out) || 0;
   };
-  const a = cpuOf(pid);
+  const a = pids.map(cpuOf);
   const deadline = secs * 1000;
   const t0 = Date.now();
   while (Date.now() - t0 < deadline) {
     if (srv && srv.exitCode !== null) {throw new Error(`server exited ${srv.exitCode} mid-measurement -- see ${serverLog}`);}
     await sleep(250);
   }
-  const b = cpuOf(pid);
-  return ((b - a) / secs) * 100;
+  const b = pids.map(cpuOf);
+  const parts = b.map((end, i): number => ((end - a[i]!) / secs) * 100);
+  return { total: parts.reduce((n, x): number => n + x, 0), parts };
 }
 
 const serverLog = `_tools/devin_scratch/profload_server.log`;
@@ -145,28 +189,35 @@ if (process.argv.includes('--sweep')) {
 }
 
 let serverPid = 0;
-let measured = -1;
+let measured = { total: -1, parts: [] as number[] };
 let serverSpawnedAt = 0;
 let profileSkipSeconds = 0;
 let srv: ReturnType<typeof Bun.spawn> | null = null;
+let workerPorts: number[] = [];
 try {
   if (!ATTACH) {
     // Preflight on a PINNED port only -- holders are stale servers from
     // prior rounds. An auto-picked port is already free by construction.
     if (PINNED) {
-      for (const pid of portHolders(PORT)) {
-        log(`killing stale :${PORT} holder pid=${pid}`);
-        taskkill(pid);
+      for (let p = PORT; p <= PORT + FLEET; p += 1) {
+        for (const pid of portHolders(p)) {
+          log(`killing stale :${p} holder pid=${pid}`);
+          taskkill(pid);
+        }
       }
       await sleep(1200);
     }
 
     if (CPUPROF) {mkdirSync(PROF_DIR, { recursive: true });}
-    const argv = [BUN, ...(CPUPROF ? ['--cpu-prof', `--cpu-prof-dir=../${PROF_DIR}`] : []), ...(arg('preload', '') ? ['--preload', arg('preload')] : []), 'src/server.ts'];
+    const argv = [BUN, ...(CPUPROF ? ['--cpu-prof', `--cpu-prof-dir=../${PROF_DIR}`] : []), ...(arg('preload', '') ? ['--preload', arg('preload')] : []), FLEET > 0 ? 'src/fleet.ts' : 'src/server.ts'];
     // Retry on successive ports -- a holder that slips between the scan
     // and the bind (or a TIME_WAIT ghost netstat misses) is skipped, not fatal.
-    for (let p = PORT || 8100; p < 8200; p++) {
+    // Fleet mode needs consecutive ports: matchmaker on PORT, workers on +1..+N.
+    const span = FLEET + 1;
+    for (let p = PORT || 8100; p <= 8200 - span; p++) {
+      if (!PINNED && !portRangeFree(p, span)) {continue;}
       PORT = p;
+      workerPorts = FLEET > 0 ? Array.from({ length: FLEET }, (_, i) => PORT + i + 1) : [];
       // Per-port log -- a shared file clobbers the failed attempt's exit
       // reason (observed: 8100 died code=1, its log was never preserved).
       const attemptLog = serverLog.replace(/\.log$/, `_${p}.log`);
@@ -176,7 +227,7 @@ try {
       srv = Bun.spawn(argv,
         {
           cwd: 'server_bun',
-          env: { ...process.env, FPS_PORT: String(PORT), FPS_NO_WT: '1', FPS_NO_STANDING: '1', FPS_BOOT: BOOT, FPS_ADMIN_TOKEN: KEY },
+          env: { ...process.env, FPS_PORT: String(PORT), FPS_NO_WT: '1', FPS_NO_STANDING: '1', FPS_BOOT: BOOT, FPS_ADMIN_TOKEN: KEY, ...(FLEET > 0 ? { FPS_FLEET_WORKERS: String(FLEET) } : {}) },
           stdout: file,
           stderr: file,
           stdin: 'ignore',
@@ -184,18 +235,24 @@ try {
       );
       track(srv, 'server');
       serverPid = srv.pid;
-      log(`server pid=${serverPid} (cpuprof=${CPUPROF}, port=${PORT}) -- waiting for /health`);
+      log(`server pid=${serverPid} (cpuprof=${CPUPROF}, fleet=${FLEET || 'off'}, port=${PORT}) -- waiting for /health`);
+      const ready = async (): Promise<boolean> => {
+        if (!(await healthOk(PORT, FLEET > 0 ? undefined : BOOT))) {return false;}
+        if (FLEET === 0) {return true;}
+        return (await fleetWorkers(PORT))?.filter((w): boolean => w.up).length === FLEET;
+      };
       const t0 = Date.now();
-      while (!(await healthOk(PORT, BOOT))) {
+      while (!(await ready())) {
         if (srv.exitCode !== null) {break;}
         if (Date.now() - t0 > 20000) {throw new Error('server never came up -- see ' + attemptLog);}
         await sleep(500);
       }
-      if (await healthOk(PORT, BOOT)) {break;}
+      if (await ready()) {break;}
       if (!PINNED) {log(`port ${PORT} failed (server exited ${srv.exitCode}) -- trying next`); continue;}
       throw new Error(`server exited ${srv.exitCode} -- see ${attemptLog}`);
     }
-    if (!(await healthOk(PORT, BOOT))) {throw new Error('no bindable port -- see _tools/devin_scratch/profload_server_*.log');}
+    const up = await healthOk(PORT, FLEET > 0 ? undefined : BOOT);
+    if (!up) {throw new Error('no bindable port -- see _tools/devin_scratch/profload_server_*.log');}
     log('server up');
   } else {
     serverPid = portHolders(PORT)[0] ?? 0;
@@ -203,12 +260,23 @@ try {
     log(`attached to :${PORT} server pid=${serverPid}`);
   }
 
+  const workerPids = workerPorts.map((p): number => portHolders(p)[0] ?? 0);
+  if (workerPids.some((p): boolean => p === 0)) {throw new Error(`fleet worker port/pid mismatch: ports=${workerPorts.join(',')} pids=${workerPids.join(',')}`);}
+  const measurePids = [serverPid, ...workerPids];
+  const measurePorts = FLEET > 0 ? workerPorts : [PORT];
+  const readPlayers = async (): Promise<number> => {
+    if (FLEET > 0) {
+      return (await fleetWorkers(PORT))?.filter((w): boolean => w.up).reduce((n, w): number => n + w.ccu, 0) ?? 0;
+    }
+    return ((await metrics(PORT)) as { players?: number } | null)?.players ?? 0;
+  };
+
   // wideSoak is the live driver (server_bun/tools/netBot.ts was retired):
   // one proc, --rooms N --bots PER. Loopback is throttle-exempt, so pace 5ms.
   try { unlinkSync('_tools/devin_scratch/profload_rooms.log'); } catch { /* none yet */ }
   track(Bun.spawn(
     [BUN, '../tools/netbot/wideSoak.ts', '--rooms', String(ROOMS.length), '--bots', String(Math.ceil(BOTS / ROOMS.length)),
-      '--seconds', String(SETTLE + SECS + 150), '--pace', JOINPACE, '--join-parallel', JOINPAR, '--url', `ws://localhost:${PORT}/ws`, '--roombase', ROOMS[0] ?? 'prof', '--roomlist', ROOMS.join(','), '--mode', MODE, '--key', KEY, ...(PARK ? ['--park'] : [])],
+      '--seconds', String(SETTLE + SECS + 150), '--pace', JOINPACE, '--join-parallel', JOINPAR, '--url', `ws://localhost:${PORT}/ws`, '--roombase', ROOMS[0] ?? 'prof', '--roomlist', ROOMS.join(','), '--mode', MODE, '--key', KEY, ...(PARK ? ['--park'] : []), ...(FLEET > 0 ? ['--resolve'] : [])],
     { cwd: 'server_bun', stdout: Bun.file(`_tools/devin_scratch/profload_rooms.log`), stderr: Bun.file(`_tools/devin_scratch/profload_rooms.log`), stdin: 'ignore' },
   ), 'netBot');
   log(`${BOTS} bots across ${ROOMS.length} rooms -- settling ${SETTLE}s`);
@@ -221,20 +289,19 @@ try {
   let players = 0;
   const seatDeadline = Date.now() + 120_000;
   for (;;) {
-    const m = await metrics(PORT);
-    players = (m as { players?: number } | null)?.players ?? 0;
+    players = await readPlayers();
     if (players >= Math.ceil(BOTS * 0.75) || Date.now() > seatDeadline) {break;}
     await sleep(2000);
   }
   if (players < Math.ceil(BOTS * 0.75)) {log(`WARNING players=${players} < expected ${BOTS} after extended settle -- bots died or never joined (see profload_*.log); measurement is suspect`);}
-  const m0 = await metrics(PORT);
-  const w0 = await wireKinds(PORT);
-  log(`players=${players} -- measuring ${SECS}s`);
+  const m0 = FLEET > 0 ? null : await metrics(PORT);
+  const w0 = await wireKindsSum(measurePorts);
+  log(`players=${players} -- measuring ${SECS}s across ${measurePids.length} process(es)`);
   profileSkipSeconds = serverSpawnedAt > 0 ? Math.max(0, (Date.now() - serverSpawnedAt) / 1000) : 0;
-  measured = await cpuPct(serverPid, SECS, srv);
-  const m1 = await metrics(PORT);
+  measured = await cpuPct(measurePids, SECS, srv);
+  const m1 = FLEET > 0 ? null : await metrics(PORT);
 
-  const w1 = await wireKinds(PORT);
+  const w1 = await wireKindsSum(measurePorts);
   const diffKinds = (a: Record<string, { b?: number; f?: number }> | null | undefined, b: Record<string, { b?: number; f?: number }> | null | undefined): Record<string, { b: number; f: number }> | null => {
     if (!b) {return null;}
     const out: Record<string, { b: number; f: number }> = {};
@@ -246,10 +313,13 @@ try {
   };
   const rx = w1 ? { rx: diffKinds(w0?.rx, w1.rx), tx: diffKinds(w0?.tx, w1.tx) } : null;
   const bw = (m1 as { bandwidth?: { tickMs?: { avg?: number; max?: number }; phaseMs?: Record<string, number>; tickFramesDroppedPerSec?: number; tickFramesHeldPerSec?: number } } | null)?.bandwidth;
+  players = await readPlayers();
+  const fleetEnd = FLEET > 0 ? await fleetWorkers(PORT) : null;
   if (rx) {log(`rxByKind: ${JSON.stringify(rx.rx)}\ntxByKind: ${JSON.stringify(rx.tx)}`);}
   console.log(JSON.stringify({
-    cpuPct: +measured.toFixed(1),
-    players: (m1 as { players?: number } | null)?.players ?? players,
+    cpuPct: +measured.total.toFixed(1),
+    processCpuPct: Object.fromEntries(measured.parts.map((p, i): [string, number] => [FLEET > 0 ? (i === 0 ? 'matchmaker' : `w${i - 1}`) : 'server', +p.toFixed(1)])),
+    players,
     tickMsAvg: bw?.tickMs?.avg,
     tickMsMax: bw?.tickMs?.max,
     dropped: bw?.tickFramesDroppedPerSec,
@@ -272,9 +342,11 @@ try {
       return b.map((t): { comm: string; cpuMs: number } => ({ comm: t.comm, cpuMs: t.cpuMs - (aMap.get(t.tid)?.cpuMs ?? 0) }))
         .filter((t): boolean => t.cpuMs > 10);
     })(),
-    perClientCorePct: players ? +(measured / players).toFixed(3) : null,
-    ccuPerCore: players ? +(100 / (measured / players)).toFixed(0) : null,
+    perClientCorePct: players ? +(measured.total / players).toFixed(3) : null,
+    ccuPerCore: players ? +(100 / (measured.total / players)).toFixed(0) : null,
     profileSkipSeconds: CPUPROF ? +profileSkipSeconds.toFixed(1) : undefined,
+    fleet: FLEET > 0 ? FLEET : undefined,
+    workers: fleetEnd ?? undefined,
     mode: MODE,
     parked: PARK,
   }, null, 1));
@@ -290,6 +362,13 @@ try {
     } catch { /* shutdown raced the kill below -- non-fatal */ }
   }
   DONE = true;
-  if (!KEEP) {killAll('done');}
-  else {log(`--keep: leaving ${kids.length} children running`);}
+  if (!KEEP) {
+    killAll('done');
+    // Fleet workers are grandchildren of profload (children of the
+    // matchmaker), so killAll cannot see them. The measured ports were
+    // verified free before spawn, making their final holders ours.
+    let workerKills = 0;
+    for (const p of workerPorts) {for (const pid of portHolders(p)) {taskkill(pid); workerKills += 1;}}
+    if (workerKills > 0) {log(`killed ${workerKills} fleet workers`);}
+  } else {log(`--keep: leaving ${kids.length} children running`);}
 }

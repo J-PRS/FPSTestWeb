@@ -214,6 +214,21 @@ placement. `tests/fleetDir.test.ts` plus `tests/scenarios/fleetFuzz.test.ts`
 are green (12/12 targeted). What remains unmeasured is production multi-core
 capacity under deployment, not the placement state machine itself.
 
+2026-12-15 measurement harness: `bun _tools/profload.ts --fleet N` now spawns
+the real matchmaker/worker plane on consecutive isolated ports, makes
+wideSoak resolve every room through `/join?room=X`, waits for every worker
+heartbeat, sums CPU across matchmaker + worker processes, aggregates worker
+wire counters, reports per-process CPU, and cleans the worker ports in
+`finally`. Validation: `--fleet 2` seated 8 bots as 4/4 with alternating
+room ownership; `--fleet 4` seated 64 bots as 16/16/16/16, with rooms
+distributed round-robin 8/8/8/8 and useful per-process CPU output. The
+64-bot active-duel smoke measured 41.1% total core-equivalent CPU across
+matchmaker + four workers. That is not a capacity verdict: the same shape
+does not saturate one process, fleet duplicates per-worker fixed overhead,
+and the metric prices total CPU rather than the single-thread bottleneck
+fleet exists to remove. Saturated production-shaped measurement remains
+the open evidence.
+
 ## 6. Projection
 
 Arithmetic from §4, with per-client shrinking because L1/L3 remove records
