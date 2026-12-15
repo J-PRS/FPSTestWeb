@@ -61,3 +61,23 @@ ssh -i "$KEY" "$HOST" "
   grep -ci 'failed to start' ~/$RDIR/server.log || true" </dev/null
 echo "deploy: verifying..."
 curl -s --max-time 8 "https://${FPS_DEPLOY_URL:-play.jprice.app}/health"
+echo
+
+# Public /health is an aggregate and can look correct while one orphaned
+# worker keeps serving the old build (2026-12-15: b88 worker held the live
+# room behind a new aggregate stamp). Verify every fleet worker directly.
+bad=0
+for port in 8001 8002 8003; do
+  health=$(ssh -i "$KEY" "$HOST" "curl -s -m 3 http://127.0.0.1:$port/health" </dev/null 2>/dev/null || true)
+  echo "deploy: worker :$port $health"
+  case "$health" in
+    *"\"build\":\"$BUILD\""*) ;;
+    *) bad=1 ;;
+  esac
+done
+active=$(ssh -i "$KEY" "$HOST" "systemctl is-active kribes-fleet 2>/dev/null" </dev/null 2>/dev/null || true)
+echo "deploy: fleet service $active"
+if [ "$bad" != 0 ] || [ "$active" != "active" ]; then
+  echo "deploy: FAILED - fleet is not uniformly on $BUILD; inspect orphan fleet/worker processes before trusting prod"
+  exit 1
+fi

@@ -43,7 +43,7 @@ const RUN_TAG = Date.now().toString(36);
 const bots: { nc: NetClient; bot: NetBot }[] = [];
 for (let i = 0; i < BOTS; i++) {
   const lo = BOT_LOADOUTS[i % BOT_LOADOUTS.length]!;
-  const nc = new NetClient(URL_, `nb${RUN_TAG}_${i}`, new LatencyLink({ pingMs: PING, jitterMs: JITTER, lossRate: LOSS }), { ...(ROOM ? { room: ROOM, mode: MODE } : {}), armorClass: botClassForLoadout(lo) });
+  const nc = new NetClient(URL_, `nb${RUN_TAG}_${i}`, new LatencyLink({ pingMs: PING, jitterMs: JITTER, lossRate: LOSS }), { ...(ROOM ? { room: ROOM, mode: MODE } : {}), armorClass: botClassForLoadout(lo), name: `NETBOT-${i}` });
   const bot = new NetBot(nc, { hopEveryMs: HOP_EVERY > 0 ? HOP_EVERY : undefined, dropEveryMs: DROP_EVERY > 0 ? DROP_EVERY : undefined, loadout: lo });
   bots.push({ nc, bot });
 }
