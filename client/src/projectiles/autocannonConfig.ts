@@ -75,4 +75,8 @@ export const AUTOCANNON_CONFIG: ProjectileConfig = {
   // mesh, applied to both width and trail length.
   ribbonRampIn: 0.2,
   ribbonColor: 0xFF_66_33,
+  // Distance-LOD opt-out: at 250 m/s the shell crosses the 150m lod fade
+  // in 0.6s, so the compression read as the trail shrinking mid-flight.
+  // The fat short streak IS this shell's visibility - keep it full length.
+  ribbonNoLod: true,
 };

@@ -384,6 +384,43 @@ export function rampInScale(config: ProjectileConfig, age: number): number {
   return start + (1 - start) * Math.min(age / dur, 1);
 }
 
+/** Ribbon lanes for one shell - extracted from buildProjectileMeshes:
+ *  the lane/ramp branching is self-contained and the parent's complexity
+ *  ratchet was already at the ceiling. */
+function buildProjectileRibbons(scene: THREE.Scene, config: ProjectileConfig): RibbonTrail[] {
+  // Default ON - a config must opt OUT (`ribbonTrail: false`); opt-in
+  // left nine shell types flying trail-less (grenades, GL, cannon...).
+  if (config.ribbonTrail === false) {return [];}
+  const color = config.ribbonColor ?? config.trailColors[0]?.getHex() ?? 0xFF_FF_FF;
+  const width = config.ribbonWidth ?? 0.5;
+  const life = config.ribbonLife ?? 0.3;
+  // 3 lanes: wide outer band + thin bright core pair offset above/below -
+  // reads as a glowing energy streak with depth instead of a flat line
+  const coreColor = new THREE.Color(color).lerp(new THREE.Color(0xFF_FF_FF), 0.6).getHex();
+  // billboard=true: the strip re-sides to face the camera each frame -
+  // the fixed-horizontal variant was edge-on to every level shot and
+  // rendered as a zero-pixel line (ball ribbons already do this).
+  const tag = `proj:${config.name}`;
+  const keepWidth = config.ribbonKeepWidth === true;
+  const noLod = config.ribbonNoLod === true;
+  let ribbons: RibbonTrail[];
+  if (config.ribbonLanes === 1) {
+    ribbons = [RibbonTrail.acquire(scene, { color, width, life, billboard: true, keepWidth, noLod, tag })];
+  } else {
+    ribbons = [
+      RibbonTrail.acquire(scene, { color, width, life, billboard: true, noLod, tag }),
+      RibbonTrail.acquire(scene, { color: coreColor, width: width * 0.35, life: life * 0.8, vOffset: width * 0.07, billboard: true, keepWidth, noLod, tag }),
+      RibbonTrail.acquire(scene, { color: coreColor, width: width * 0.35, life: life * 0.8, vOffset: -width * 0.07, billboard: true, keepWidth, noLod, tag }),
+    ];
+  }
+  // Unset ribbonRampIn falls back to the mesh's own spawn-grow window:
+  // the streak and the shell ramp in together instead of the trail
+  // flashing full width from the first frame. Explicit 0 opts out.
+  const ramp = config.ribbonRampIn ?? (config.meshRampIn === true ? (config.meshRampInDuration ?? RAMP_IN_DUR) : 0);
+  if (ramp > 0) {for (const r of ribbons) {r.rampIn(ramp);}}
+  return ribbons;
+}
+
 export function buildProjectileMeshes(
   scene: THREE.Scene, config: ProjectileConfig, pos: THREE.Vector3,
 ): ProjectileMeshes {
@@ -413,37 +450,7 @@ export function buildProjectileMeshes(
 
   const glowMesh = config.glowShell ? buildGlowMesh(scene, config, pos) : null;
 
-  let ribbons: RibbonTrail[] = [];
-  // Default ON - a config must opt OUT (`ribbonTrail: false`); opt-in
-  // left nine shell types flying trail-less (grenades, GL, cannon...).
-  if (config.ribbonTrail !== false) {
-    const color = config.ribbonColor ?? config.trailColors[0]?.getHex() ?? 0xFF_FF_FF;
-    const width = config.ribbonWidth ?? 0.5;
-    const life = config.ribbonLife ?? 0.3;
-    // 3 lanes: wide outer band + thin bright core pair offset above/below - 
-    // reads as a glowing energy streak with depth instead of a flat line
-    const coreColor = new THREE.Color(color).lerp(new THREE.Color(0xFF_FF_FF), 0.6).getHex();
-    // billboard=true: the strip re-sides to face the camera each frame - 
-    // the fixed-horizontal variant was edge-on to every level shot and
-    // rendered as a zero-pixel line (ball ribbons already do this).
-    const tag = `proj:${config.name}`;
-    const keepWidth = config.ribbonKeepWidth === true;
-    if (config.ribbonLanes === 1) {
-      ribbons = [RibbonTrail.acquire(scene, { color, width, life, billboard: true, keepWidth, tag })];
-    } else {
-      ribbons = [
-        RibbonTrail.acquire(scene, { color, width, life, billboard: true, tag }),
-        RibbonTrail.acquire(scene, { color: coreColor, width: width * 0.35, life: life * 0.8, vOffset: width * 0.07, billboard: true, keepWidth, tag }),
-        RibbonTrail.acquire(scene, { color: coreColor, width: width * 0.35, life: life * 0.8, vOffset: -width * 0.07, billboard: true, keepWidth, tag }),
-      ];
-    }
-    // Unset ribbonRampIn falls back to the mesh's own spawn-grow window:
-    // the streak and the shell ramp in together instead of the trail
-    // flashing full width from the first frame. Explicit 0 opts out.
-    const ramp = config.ribbonRampIn ?? (config.meshRampIn === true ? (config.meshRampInDuration ?? RAMP_IN_DUR) : 0);
-    if (ramp > 0) {for (const r of ribbons) {r.rampIn(ramp);}}
-  }
-  return { mesh, glowMesh, ribbons };
+  return { mesh, glowMesh, ribbons: buildProjectileRibbons(scene, config) };
 }
 
 function buildGlowMesh(scene: THREE.Scene, config: ProjectileConfig, pos: THREE.Vector3): THREE.Mesh {

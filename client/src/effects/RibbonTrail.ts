@@ -46,6 +46,11 @@ export interface RibbonOpts {
   /** Auxiliary lane (thin accent ribbon next to the main streak) -
    *  culled entirely past ~150m; the main ribbon only fades. */
   farCull?: boolean;
+  /** Distance-LOD opt-out - the trail keeps full length/width at any
+   *  range. For fat tracers (autocannon) where the streak IS the shell's
+   *  read: at 250 m/s the lod compression shrinks it almost immediately,
+   *  so the fade-to-half-life reads as a broken trail, not a far one. */
+  noLod?: boolean;
 }
 
 /**
@@ -95,7 +100,6 @@ export function longestGaps(): { tag: string; slot: number; gapM: number }[] { r
 
 export class RibbonTrail {
   private batch!: TrailBatch;
-  private lastSpd = 0;
   private lastPushMs = 0;
   private slot = -1;
   // Generation word from TrailBatch.claim - a stale instance whose slot
@@ -127,6 +131,7 @@ export class RibbonTrail {
   // Wall-clock of the last update() call - the orphan detector: every
   // owner ticks its ribbons each frame, so a stale stamp means the owner
   // died without dispose (leaked slot + frozen streak on screen).
+  // oxlint-disable-next-line no-unused-private-class-members -- read cross-instance (r.lastUpdateAt) in the static sweep/dump/orphan scans, which the rule doesn't track
   private lastUpdateAt = 0;
 
   // Direction per sample - needed by billboard mode to derive the camera-facing
@@ -186,6 +191,8 @@ export class RibbonTrail {
   tag = '?';
   /** Aux-lane hard distance cull (RibbonOpts.farCull). */
   farCull = false;
+  /** Distance-LOD opt-out (RibbonOpts.noLod). */
+  private noLod = false;
   private static debugFrame = 0;
   /** Perf census - drained per frame into the job table from combat/
    *  projectiles.ts: full-rewrite count, scan iterations, rewrite ms,
@@ -413,6 +420,7 @@ RibbonTrail.reapedStale += 1;
     retireBatchIfOverflow(b);
   }
 
+  // oxlint-disable-next-line no-unused-private-class-members -- called cross-instance (r.reinit) in static acquire(), which the rule doesn't track
   private reinit(scene: THREE.Scene, o: RibbonOpts): void {
     this.keepWidth = o.keepWidth === true;
     this.width = o.width ?? 0.5;
@@ -420,6 +428,7 @@ RibbonTrail.reapedStale += 1;
     this.vOffset = o.vOffset ?? 0;
     this.tag = o.tag ?? '?';
     this.farCull = o.farCull === true;
+    this.noLod = o.noLod === true;
     this.baseColor.setHex(o.color);
     this.stopped = false;
     this.time = 0;
@@ -451,6 +460,7 @@ RibbonTrail.reapedStale += 1;
     this.billboard = o.billboard ?? false;
     this.tag = o.tag ?? '?';
     this.farCull = o.farCull === true;
+    this.noLod = o.noLod === true;
     this.baseColor = new THREE.Color(o.color);
     this.claimSlot(scene);
   }
@@ -510,7 +520,6 @@ RibbonTrail.nanPushes += 1;
     // the rest of its flight (zombiesoak 2026-12-14: belt/plasma/swipe).
     this.lastUpdateAt = performance.now();
     _dir.normalize();
-    this.lastSpd = spd;
     // Side vector: perpendicular to velocity, biased to the world-horizontal plane
     _side.crossVectors(_dir, Math.abs(_dir.y) < 0.95 ? _up : _fwd).normalize();
 
@@ -706,7 +715,7 @@ RibbonTrail.nanPushes += 1;
     // Distance LOD: aux ribbons (thin accent lanes next to the main
     // streak) cull hard past 150m - they rasterize as thin lines across
     // the sky. The main ribbon only fades, keeping the body readable.
-    if (cam && this.count > 0) {
+    if (cam && this.count > 0 && !this.noLod) {
       const dx = cam.x - this.px[this.head]!, dy = cam.y - this.py[this.head]!, dz = cam.z - this.pz[this.head]!;
       const d = Math.hypot(dx, dy, dz);
       if (this.farCull) {this.lodScale = Math.max(0, Math.min(1, (150 - d) / 25));}

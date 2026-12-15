@@ -121,6 +121,10 @@ export interface ProjectileConfig {
   /** Keep full streak width even flying straight down the firer's view
    *  axis (billboard view-angle suppression opt-out) - fat tracers. */
   ribbonKeepWidth?: boolean;
+  /** Distance-LOD opt-out: the streak keeps full length+width at any
+   *  range. For shells fast enough that the 150m lod compression kicks
+   *  in within a fraction of a second and reads as a broken trail. */
+  ribbonNoLod?: boolean;
   /** Quake-2 coil - a thin ribbon sub-sampled onto a helix around the
    *  flight path, layered over the straight core lanes (effects/railSpiral). */
   railSpiral?: boolean;
