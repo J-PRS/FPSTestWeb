@@ -394,8 +394,12 @@ function victimhitUnreliableWt(wt: number | undefined): boolean {
  *  pellets share one shotId - the exact match can marry any sibling
  *  corpse). Positive = shell-vs-victim distance, the measurement. */
 function scanCensusD(scan: ShellScan, hitShotId: string | undefined, pos: { x: number; y: number; z: number }): number {
-  if (scan.best !== Infinity) {return victimhitUnreliableWt(scan.bestWt) ? -4 : scan.best;}
+  // Without the killing shotId there is no attribution chain at all;
+  // nearest shells are especially meaningless here because melee and
+  // hitscan fire correctly mint no shell while projectile spam may be
+  // flying nearby. Unknown is honest evidence; a guess is not.
   if (hitShotId === undefined) {return -3;}
+  if (scan.best !== Infinity) {return victimhitUnreliableWt(scan.bestWt) ? -4 : scan.best;}
   return nearestBlastEvent(pos.x, pos.y, pos.z) < 10 ? -2 : -1;
 }
 
@@ -453,17 +457,28 @@ function corpseForScan(deps: NetCtx['deps'], shooterId: string, pos: THREE.Vecto
   return { corpse, src };
 }
 
-function scanNearestShell(deps: NetCtx['deps'], shooterId: string, pos: THREE.Vector3, hitShotId?: string): ShellScan {
+export function scanNearestShell(deps: NetCtx['deps'], shooterId: string, pos: THREE.Vector3, hitShotId?: string): ShellScan {
   let best = Infinity;
   let bestWt: number | undefined;
   let shellCount = 0;
+  let exactLive: { d: number; wt: number | undefined } | undefined;
   for (const p of deps.world.projectiles) {
     if (p.shooterId !== shooterId || p.dead) {continue;}
     shellCount += 1;
     const d = (p.rendered ?? p.pos).distanceTo(pos);
+    if (hitShotId !== undefined && p.shotId === hitShotId) {exactLive = { d, wt: p.config.weaponType };}
     if (d < best) {best = d; bestWt = p.config.weaponType;}
   }
   const { corpse, src: exactSrc } = corpseForScan(deps, shooterId, pos, hitShotId);
+  // A shotId-carrying hit is exact-attribution measurement or unknown -
+  // never nearest-guess evidence. The giant fallback rows were random
+  // sibling/spam shells married to the hit merely because the killing
+  // shell's corpse had not landed (or had already aged out).
+  if (hitShotId !== undefined) {
+    if (exactLive) {return { best: exactLive.d, bestWt: exactLive.wt, src: 'exact', shellCount };}
+    if (exactSrc === 'exact' && corpse) {return { best: corpse.d, bestWt: corpse.wt, src: 'exact', shellCount };}
+    return { best: Infinity, bestWt: undefined, src: 'exact-miss', shellCount };
+  }
   let src = exactSrc;
   if (corpse && corpse.d < best) {best = corpse.d; bestWt = corpse.wt; if (src !== 'exact') {src = 'corpse';}}
   return { best, bestWt, src, shellCount };
