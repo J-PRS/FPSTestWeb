@@ -119,6 +119,9 @@ export class RemoteInterp {
    *  Diagnostics that mean "the server sank this body" must read this,
    *  not the blended host position. */
   get wirePosition(): THREE.Vector3 { return this.lastServerPosition; }
+  /** Server-timeline stamp of that raw wire position (tickSeq×50 when
+   *  the frame carried it; arrival wall time only for legacy callers). */
+  get wireServerMs(): number { return this.lastServerUpdateMs; }
   /** The render delay this remote's buffer settled on - reported via
    *  clientStats so lag-comp validates at the ghost the shooter saw,
    *  not a fixed 200ms constant that understates jittered links. */

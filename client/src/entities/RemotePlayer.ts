@@ -84,6 +84,9 @@ export class RemotePlayer {
   /** Last raw wire position - diagnostics only (render code reads the
    *  blended `position`). */
   get wirePosition(): THREE.Vector3 { return this.interp.wirePosition; }
+  /** Server-timeline stamp of `wirePosition`, for harness measurements
+   *  that need to separate intentional transport lag from replication error. */
+  get wireServerMs(): number { return this.interp.wireServerMs; }
   // Alias for the Forceable interface (Player/Ball use `pos`, we use `position`)
   get pos(): THREE.Vector3 { return this.position; }
   get isDead(): boolean { return this._isDead; }

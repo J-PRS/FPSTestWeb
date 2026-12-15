@@ -36,10 +36,12 @@ interface Sample {
     keys: string[];
     mouseHeld: boolean;
     jetPending?: boolean;
+    serverNow?: number;
   };
   remotes: {
     id: string;
     wire: number[] | null;
+    wireT?: number;
     pos: number[] | null;
     ageMs: number;
     dead: boolean;
@@ -96,6 +98,7 @@ async function probe(c: Client): Promise<Sample | null> {
     const remotes = world?.remotePlayers ? [...world.remotePlayers.entries()].map(([id, r]) => ({
       id,
       wire: r.wirePosition ? [r.wirePosition.x, r.wirePosition.y, r.wirePosition.z] : null,
+      wireT: r.wireServerMs,
       pos: r.position ? [r.position.x, r.position.y, r.position.z] : null,
       ageMs: r.lastUpdateTime ? Date.now() - r.lastUpdateTime : -1,
       dead: Boolean(r.isDead),
@@ -153,11 +156,26 @@ function crossCheck(samples: (Sample | null)[]): { line: string; wireBad: number
       maxWire = Math.max(maxWire, wireErr);
       maxRender = Math.max(maxRender, renderErr);
       oldest = Math.max(oldest, row.ageMs);
-      if (wireErr > 8 || renderErr > 20) {
-        worst = ` worst=${truth.id.slice(0, 14)}->${observer.id.slice(0, 14)} wire=${wireErr.toFixed(1)} render=${renderErr.toFixed(1)} age=${Math.round(row.ageMs)} odead=${row.dead ? 1 : 0} sim=${row.sim ? 1 : 0} conv=${row.conv ? 1 : 0} cap=${row.atCap ? 1 : 0} lag=${Math.round(row.viewLagMs)} delay=${Math.round(row.renderDelayMs)} wspd=${row.wireSpd.toFixed(0)} rspd=${row.renderSpd.toFixed(0)} truth=${truth.pilot.pos.map((v): string => v.toFixed(0)).join(',')} wireAt=${row.wire.map((v): string => v.toFixed(0)).join(',')} tdead=${truth.pilot.dead ? 1 : 0}`;
+      // Absolute distance to LIVE truth is not a replication error by
+      // itself: the wire/rendered body intentionally represents an older
+      // epoch. Subtract the motion that epoch lag explains; only the
+      // excess is a verdict-grade anomaly. serverNow and wireT share the
+      // server timeline, so sa is the exact wire snapshot age when the
+      // clock is synced. The wall-age fallback adds one tick+transit.
+      const serverNow = observer.pilot.serverNow;
+      const wireAgeMs = serverNow !== undefined && row.wireT !== undefined && row.wireT > 0
+        ? Math.max(0, serverNow - row.wireT)
+        : Math.max(0, row.ageMs + 75);
+      const wireBudget = 2 + Math.max(0, row.wireSpd) * wireAgeMs / 1000;
+      const wireX = Math.max(0, wireErr - wireBudget);
+      const renderLagMs = wireAgeMs + Math.max(0, row.renderDelayMs);
+      const renderBudget = 3 + Math.max(0, row.renderSpd) * renderLagMs / 1000;
+      const renderX = Math.max(0, renderErr - renderBudget);
+      if (wireX > 4 || renderX > 8) {
+        worst = ` worst=${truth.id.slice(0, 14)}->${observer.id.slice(0, 14)} wire=${wireErr.toFixed(1)}x${wireX.toFixed(1)} render=${renderErr.toFixed(1)}x${renderX.toFixed(1)} age=${Math.round(row.ageMs)} sa=${Math.round(wireAgeMs)} odead=${row.dead ? 1 : 0} sim=${row.sim ? 1 : 0} conv=${row.conv ? 1 : 0} cap=${row.atCap ? 1 : 0} lag=${Math.round(row.viewLagMs)} delay=${Math.round(row.renderDelayMs)} wspd=${row.wireSpd.toFixed(0)} rspd=${row.renderSpd.toFixed(0)} truth=${truth.pilot.pos.map((v): string => v.toFixed(0)).join(',')} wireAt=${row.wire.map((v): string => v.toFixed(0)).join(',')} tdead=${truth.pilot.dead ? 1 : 0}`;
       }
-      if (wireErr > 8) {wireBad += 1;}
-      if (renderErr > 20) {renderBad += 1;}
+      if (wireX > 4) {wireBad += 1;}
+      if (renderX > 8) {renderBad += 1;}
     }
   }
   return {
