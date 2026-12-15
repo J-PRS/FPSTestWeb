@@ -2,6 +2,7 @@ import type { ConnectionConfig } from './WebSocketConnection.js';
 import type { ServerMessage } from '../../../shared/protocol.js';
 import type { GameTransport } from './transport.js';
 import { netLogger } from './netLog.js';
+import { MAGIC, WIRE_SHOT } from '../../../shared/wireCore.js';
 
 const logger = netLogger('NetWt');
 
@@ -277,7 +278,16 @@ export class WebTransportGameTransport implements GameTransport {
     // retransmitted). Datagrams remain the pre-binLane fallback - 
     // superseding state, so a drop costs one frame's staleness.
     if (data instanceof Uint8Array) {
-      if (this.binWriter && data.byteLength <= 0xFF_FF) {
+      // Discrete shot claims must not sit behind retransmitted position/
+      // input frames on the ordered bin stream: one lost movement frame
+      // otherwise delays the claim by hundreds of milliseconds and the
+      // authority shell is born already old (prod WT echo spikes). They
+      // fall through to the low-rate reliable JSON lane as base64 - still
+      // reliable, but HoL-isolated from movement. Superseding movement
+      // frames tolerate that stream's HoL because a newer frame replaces
+      // the stalled older truth.
+      const shotClaim = data.length > 1 && data[0] === MAGIC && data[1] === WIRE_SHOT;
+      if (!shotClaim && this.binWriter && data.byteLength <= 0xFF_FF) {
         // One concatenated write - a shared u16 scratch can be
         // overwritten before the earlier write() flushes (see WtServer).
         const frame = new Uint8Array(2 + data.byteLength);
@@ -293,7 +303,7 @@ export class WebTransportGameTransport implements GameTransport {
         });
         return true;
       }
-      if (this.dgWriter && data.byteLength <= WT_MAX_DATAGRAM) {
+      if (!shotClaim && this.dgWriter && data.byteLength <= WT_MAX_DATAGRAM) {
         this.dgWriter.write(data).catch((): void => { return; });
         return true;
       }

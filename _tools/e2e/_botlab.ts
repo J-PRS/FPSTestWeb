@@ -130,16 +130,18 @@ async function probe(c: Client): Promise<Sample | null> {
   })()`).catch(() => null) as Promise<Sample | null>;
 }
 
-function crossCheck(samples: (Sample | null)[]): { line: string; wireBad: number; renderBad: number; missing: number; pairs: number; deadSkipped: number } {
+function crossCheck(samples: (Sample | null)[]): { line: string; wireBad: number; renderBad: number; staleBad: number; missing: number; pairs: number; deadSkipped: number } {
   let maxWire = 0;
   let maxRender = 0;
   let wireBad = 0;
   let renderBad = 0;
+  let staleBad = 0;
   let missing = 0;
   let checked = 0;
   let oldest = 0;
   let deadSkipped = 0;
   let worst = '';
+  let worstScore = 0;
   for (const truth of samples) {
     if (!truth?.pilot) {missing += 1; continue;}
     // Dead seats stop broadcasting movement; comparing the respawned or
@@ -171,16 +173,21 @@ function crossCheck(samples: (Sample | null)[]): { line: string; wireBad: number
       const renderLagMs = wireAgeMs + Math.max(0, row.renderDelayMs);
       const renderBudget = 3 + Math.max(0, row.renderSpd) * renderLagMs / 1000;
       const renderX = Math.max(0, renderErr - renderBudget);
-      if (wireX > 4 || renderX > 8) {
+      const score = wireX + renderX;
+      if ((wireX > 4 || renderX > 8) && score > worstScore) {
+        worstScore = score;
         worst = ` worst=${truth.id.slice(0, 14)}->${observer.id.slice(0, 14)} wire=${wireErr.toFixed(1)}x${wireX.toFixed(1)} render=${renderErr.toFixed(1)}x${renderX.toFixed(1)} age=${Math.round(row.ageMs)} sa=${Math.round(wireAgeMs)} odead=${row.dead ? 1 : 0} sim=${row.sim ? 1 : 0} conv=${row.conv ? 1 : 0} cap=${row.atCap ? 1 : 0} lag=${Math.round(row.viewLagMs)} delay=${Math.round(row.renderDelayMs)} wspd=${row.wireSpd.toFixed(0)} rspd=${row.renderSpd.toFixed(0)} truth=${truth.pilot.pos.map((v): string => v.toFixed(0)).join(',')} wireAt=${row.wire.map((v): string => v.toFixed(0)).join(',')} tdead=${truth.pilot.dead ? 1 : 0}`;
       }
       if (wireX > 4) {wireBad += 1;}
       if (renderX > 8) {renderBad += 1;}
+      // A position row this old is replication starvation even when the
+      // last recorded velocity makes the positional excess look small.
+      if (row.ageMs > 1000) {staleBad += 1;}
     }
   }
   return {
     line: `pairs=${checked} maxWire=${maxWire.toFixed(1)}m maxRender=${maxRender.toFixed(1)}m oldest=${Math.round(oldest)}ms missing=${missing} deadSkipped=${deadSkipped}${worst}`,
-    wireBad, renderBad, missing, pairs: checked, deadSkipped,
+    wireBad, renderBad, staleBad, missing, pairs: checked, deadSkipped,
   };
 }
 
@@ -212,6 +219,7 @@ for (let i = 0; i < COUNT; i += 1) {
 
 let wireBad = 0;
 let renderBad = 0;
+let staleBad = 0;
 let missing = 0;
 let pairChecks = 0;
 try {
@@ -225,6 +233,7 @@ try {
     const rel = crossCheck(samples);
     wireBad += rel.wireBad;
     renderBad += rel.renderBad;
+    staleBad += rel.staleBad;
     missing += rel.missing;
     pairChecks += rel.pairs;
     const states = samples.map((s, i): string => `${rows[i]!.label}:${s?.pilot ? `${s.pilot.connected ? 'c' : 'x'}${s.pilot.dead ? 'd' : 'a'}${s.pilot.jetPending ? 'j' : '-'} v${s.pilot.vel.toFixed(0)}` : '?'}`).join(' ');
@@ -244,7 +253,7 @@ try {
     for (const line of dump as string[]) {console.log(line.slice(0, 500));}
   }
   const noEvidence = pairChecks === 0 ? ' noEvidence=1' : '';
-  console.log(`=== verdict: ${missing === 0 && wireBad === 0 && renderBad === 0 && pairChecks > 0 ? 'PASS' : 'ANOMALIES'} missing=${missing} wireBad=${wireBad} renderBad=${renderBad} pairChecks=${pairChecks}${noEvidence} console=${[...glitchLines.entries()].map(([k, n]) => `${k}:${n}`).join(' ') || '0'}`);
+  console.log(`=== verdict: ${missing === 0 && wireBad === 0 && renderBad === 0 && staleBad === 0 && pairChecks > 0 ? 'PASS' : 'ANOMALIES'} missing=${missing} wireBad=${wireBad} renderBad=${renderBad} staleBad=${staleBad} pairChecks=${pairChecks}${noEvidence} console=${[...glitchLines.entries()].map(([k, n]) => `${k}:${n}`).join(' ') || '0'}`);
 } finally {
   if (process.env.BOTLAB_KEEP === '1') {
     console.log('=== keeping squad browsers alive (BOTLAB_KEEP=1)');
