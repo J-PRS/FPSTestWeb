@@ -108,6 +108,7 @@ function crossCheck(samples: (Sample | null)[]): { line: string; wireBad: number
   let missing = 0;
   let checked = 0;
   let oldest = 0;
+  let worst = '';
   for (const truth of samples) {
     if (!truth?.pilot) {missing += 1; continue;}
     // Dead seats stop broadcasting movement; comparing the respawned or
@@ -124,12 +125,15 @@ function crossCheck(samples: (Sample | null)[]): { line: string; wireBad: number
       maxWire = Math.max(maxWire, wireErr);
       maxRender = Math.max(maxRender, renderErr);
       oldest = Math.max(oldest, row.ageMs);
+      if (wireErr > 8 || renderErr > 20) {
+        worst = ` worst=${truth.id.slice(0, 14)}->${observer.id.slice(0, 14)} wire=${wireErr.toFixed(1)} render=${renderErr.toFixed(1)} age=${Math.round(row.ageMs)} truth=${truth.pilot.pos.map((v): string => v.toFixed(0)).join(',')} wireAt=${row.wire.map((v): string => v.toFixed(0)).join(',')} tdead=${truth.pilot.dead ? 1 : 0}`;
+      }
       if (wireErr > 8) {wireBad += 1;}
       if (renderErr > 20) {renderBad += 1;}
     }
   }
   return {
-    line: `pairs=${checked} maxWire=${maxWire.toFixed(1)}m maxRender=${maxRender.toFixed(1)}m oldest=${Math.round(oldest)}ms missing=${missing}`,
+    line: `pairs=${checked} maxWire=${maxWire.toFixed(1)}m maxRender=${maxRender.toFixed(1)}m oldest=${Math.round(oldest)}ms missing=${missing}${worst}`,
     wireBad, renderBad, missing,
   };
 }
@@ -146,6 +150,8 @@ async function blockUploadNoise(c: Client): Promise<void> {
 function tapConsole(label: string, c: Client): void {
   c.page.on('console', (m): void => {
     const t = m.text();
+    const url = m.location()?.url ?? '';
+    if (url.includes('/client-log') || url.includes('/demos/upload')) {return;}
     if (!t.includes('[GLITCH:') && m.type() !== 'error') {return;}
     const key = `${label}:${/GLITCH:([a-z-]+)/.exec(t)?.[1] ?? (m.type() === 'error' ? 'pageerror' : 'console')}`;
     glitchLines.set(key, (glitchLines.get(key) ?? 0) + 1);
