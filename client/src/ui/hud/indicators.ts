@@ -104,8 +104,11 @@ export class PlayerIndicators {
 
     this.refreshCamera(camera);
 
-    // Position is at feet - point to center (feet + 1.0)
-    const targetPos = _targetPos.set(position.x, position.y + 1, position.z);
+    // Position is at feet - players point to capsule center (+1.0);
+    // deployables float above the item's head so the dot never overlaps
+    // the silhouette it marks (a turret body is ~1.7 tall).
+    const lift = variant === 'deploy' ? 2.4 : 1;
+    const targetPos = _targetPos.set(position.x, position.y + lift, position.z);
     const toTarget = _toTarget.subVectors(targetPos, _cameraPos);
 
     const behind = toTarget.angleTo(_cameraDir) > Math.PI / 2;
@@ -142,7 +145,11 @@ export class PlayerIndicators {
       const MIN_SIZE = 6;
       const MAX_SIZE = 12;
       const scale = REF_DIST / Math.sqrt(Math.max(distance, 1));
-      const size = Math.round(Math.max(MIN_SIZE, Math.min(MAX_SIZE, 12 * scale)));
+      let size = Math.round(Math.max(MIN_SIZE, Math.min(MAX_SIZE, 12 * scale)));
+      // Deployables are equipment, not players - a step smaller so a
+      // clustered base doesn't read as a crowd of hostiles.
+      if (indicator.classList.contains('deploy')) {size = Math.max(4, Math.round(size * 0.65));}
+
       if (this.lastSize.get(playerId) !== size) {
         this.lastSize.set(playerId, size);
         indicator.style.width = `${size}px`;
