@@ -1524,6 +1524,15 @@ this.sendDrops += 1;
     this.send({ type: 'throwFlag' });
   }
 
+  /** Roster-fill request (see projRoster.ts): the heartbeat diff found
+   *  shells the server holds live but no replica exists here - the
+   *  spawn edge was dropped in a hidden/unseated window or pre-dated
+   *  the join. Server re-emits their create edges at this seat only. */
+  sendProjRosterReq(ids: string[]): void {
+    if (!this.connected) {return;}
+    this.send({ type: 'projRosterReq', ids });
+  }
+
   /** Self-inflicted environment damage (crawler pounce, etc.) - the server
    *  clamps and applies it, then broadcasts the authoritative health. */
   sendEnvironmentDamage(amount: number, attacker?: string): void {

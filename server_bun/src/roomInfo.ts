@@ -222,6 +222,7 @@ function infoWire(room: Room): Partial<RoomInfo> {
       return true;
     },
     onThrowFlag: (pid): void | undefined => room.flags?.throwFor(pid),
+    resendProjSpawns: (pid, ids): void => room.projectiles.resendSpawnTo(pid, ids),
     energyOf: (pid): number | null => room.moveSim.energyOf(pid),
     groundedOf: (pid): boolean => room.moveSim.simState(pid)?.onGround ?? false,
     // Wire-invisible cloak predicate - same terms as the tickRecords

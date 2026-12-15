@@ -228,6 +228,12 @@ export type ClientMessage =
   // dir (teammate hand-off or ditching it away from a collapsing defense).
   | { type: 'throwFlag' }
   | { type: 'snapshotRequest' }
+  // Roster-fill request: the projRoster heartbeat diff found live shells
+  // this client never replicated (spawn edge dropped in an unseated/
+  // hidden window, join mid-flight) - the server re-emits their create
+  // edges targeted at this seat. ids are 'sp-N' shell keys, capped
+  // client-side per request.
+  | { type: 'projRosterReq'; ids: string[] }
   // Spawn gate: the seat's body stays out of the world until the client
   // reports ready (session veil dropped = rendering stable). Join and
   // reclaim both hold; the server's READY_HOLD_MS timeout covers a

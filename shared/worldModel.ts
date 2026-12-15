@@ -880,6 +880,7 @@ export const CLIENT_INTENTS: Record<string, IntentFieldDecl[]> = {
   throwFlag: [],
   tickNack: [],
   snapshotRequest: [],
+  projRosterReq: [{ name: 'ids', wire: 'arr' }],
   resync: [],
   classUpdate: [{ name: 'armorClass', wire: 'str' }],
   perkUpdate: [{ name: 'perk', wire: 'str' }, { name: 'perk2', wire: 'str', absent: null }],

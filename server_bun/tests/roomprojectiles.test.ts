@@ -280,3 +280,65 @@ describe('RoomProjectiles', () => {
       { x: 0, y: 0, z: 0 }, { x: 1, y: 0, z: 0 }, { x: 0, y: 0, z: 0 })).toBeNull();
   });
 });
+
+describe('spawn replay / roster fill', () => {
+  it('spawnReplay emits every live shell as a projectileCreated with live state', () => {
+    const { room, shooter } = arena();
+    room.projectiles.spawn(shooter.id, WeaponType.PlasmaGun,
+      { x: 0, y: FLOOR + 1.4, z: 0 }, { x: 1, y: 0, z: 0 }, { x: 0, y: 0, z: 0 });
+    room.projectiles.spawn(shooter.id, WeaponType.PlasmaGun,
+      { x: 0, y: FLOOR + 1.4, z: 10 }, { x: 0, y: 0, z: 1 }, { x: 0, y: 0, z: 0 });
+    for (let i = 0; i < 4; i++) {room.projectiles.tick(0.05);}
+    const replay = room.projectiles.spawnReplay() as unknown as {
+      type: string; projectileId: string; ownerId: string; weaponType: number;
+      position: { x: number; y: number; z: number }; velocity: { x: number };
+      age: number; t: number; shotId: string;
+    }[];
+    expect(replay.length).toBe(2);
+    for (const row of replay) {
+      expect(row.type).toBe('projectileCreated');
+      expect(row.ownerId).toBe(shooter.id);
+      expect(row.weaponType).toBe(WeaponType.PlasmaGun);
+      // The age+t epoch pair is what client replicas fast-forward off -
+      // a replay stamped at birth-age would double-fly the shell.
+      expect(row.age).toBeGreaterThan(0.1);
+      expect(row.t).toBeGreaterThan(0);
+      // shotId rides even for bots (pull falls back to the shell id) -
+      // hit edges attribute by pull, so replicas must know it.
+      expect(row.shotId).toBe(row.projectileId);
+    }
+    // Positions moved with the sim - the -z shell leads in x, the other in z.
+    const xs = replay.map((r) => r.position.x).toSorted((a, b) => a - b);
+    expect(xs[1]!).toBeGreaterThan(1);
+  });
+
+  it('spawnReplay is empty once every shell died', () => {
+    const { room, shooter } = arena();
+    room.projectiles.spawn(shooter.id, WeaponType.PlasmaGun,
+      { x: 0, y: FLOOR + 1.4, z: 0 }, { x: 1, y: 0, z: 0 }, { x: 0, y: 0, z: 0 });
+    for (let i = 0; i < 200; i++) {room.projectiles.tick(0.05);}
+    expect(room.projectiles.spawnReplay().length).toBe(0);
+  });
+
+  it('resendSpawnTo targets live ids at the requester and skips dead ones', () => {
+    const { room, shooter } = arena();
+    const id = room.projectiles.spawn(shooter.id, WeaponType.PlasmaGun,
+      { x: 0, y: FLOOR + 1.4, z: 0 }, { x: 1, y: 0, z: 0 }, { x: 0, y: 0, z: 0 });
+    expect(id).toBeTruthy();
+    const sent: unknown[] = [];
+    const conns = room.connections as unknown as { sendToPlayer?: (pid: string, msg: unknown) => void };
+    const orig = conns.sendToPlayer?.bind(room.connections);
+    conns.sendToPlayer = (pid: string, msg: unknown): void => { sent.push([pid, msg]); if (orig) {orig(pid, msg);} };
+    room.projectiles.resendSpawnTo('human', [id!, 'sp-999999']);
+    expect(sent.length).toBe(1);
+    const [pid, msg] = sent[0] as [string, { type: string; projectileId: string }];
+    expect(pid).toBe('human');
+    expect(msg.type).toBe('projectileCreated');
+    expect(msg.projectileId).toBe(id!)
+    // A dead shell is skipped - its gone edge is independently on the wire.
+    for (let i = 0; i < 200; i++) {room.projectiles.tick(0.05);}
+    sent.length = 0;
+    room.projectiles.resendSpawnTo('human', [id!]);
+    expect(sent.length).toBe(0);
+  });
+});

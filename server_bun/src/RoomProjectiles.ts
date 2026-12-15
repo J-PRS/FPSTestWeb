@@ -31,14 +31,15 @@ import { GRAVITY } from '../../shared/movement.ts';
 import { dhypot3, segSegDistSq } from '../../shared/dmath.ts';
 import type { Vec3, ServerMessage, PlayerState } from './types.ts';
 import type { RoomMods } from '../../shared/protocol.ts';
-import { WORLD_MODEL, spawnPayload, verbPayload, eventPayload } from '../../shared/worldModel.ts';
+import { WORLD_MODEL, verbPayload, eventPayload } from '../../shared/worldModel.ts';
 import type { PlayerManager } from './PlayerManager.ts';
 import type { MessageHandler } from './MessageHandler.ts';
 import { stepContact, dischargeRay, ghostLateTry, ghostTopUpTry } from './projContact.ts';
+import { emitSpawnEdge, projSpawnReplay, projResendSpawnTo } from './projReplay.ts';
 import { manualDetFizzle, victimMergeAbsorb, detonateSticks as detonateSticksCluster, stickyChain } from './projManualDet.ts';
 import { perkMods, perkModsReadonly, flyRampMult, chamberedEligible, mergeChamber, projectileInherit } from '../../shared/perks.ts';
 import { weaponStats } from './weaponStats.ts';
-import { encodeProjSpawn, encodeProjGone, encodeProjBounce } from '../../shared/wire.ts';
+import { encodeProjGone, encodeProjBounce } from '../../shared/wire.ts';
 import { CONFIG } from './config.ts';
 import { wallNow } from "./wallClock.js";
 
@@ -94,6 +95,9 @@ export interface LiveProj {
    *  shell's own id when not (bots carry no nonce). All pellets of one
    *  fan share it - the ledger dedupes per-pull connects on it. */
   pull: string;
+  /** Spawn-time modifier (PROJVAR_*) - kept on the rec so the resync
+   *  replay / roster-fill echo can rebuild the same replica. */
+  variant?: number;
   /** Periodic keyframes emitted so far - schedule lives at the tick site. */
   kfCount?: number;
   /** Belt-sticky combo: this shell caught a ridable bomb - no wait,
@@ -157,7 +161,14 @@ export interface ProjHost {
   broadcast(msg: unknown, exclude?: string): void;
   /** Binary edge lane (dedicated). Absent on the P2P host - its edges
    *  stay JSON, small rooms don't need the byte win. */
-  connections?: { broadcastBinaryReliable(data: Uint8Array): void };
+  connections?: {
+    broadcastBinaryReliable(data: Uint8Array): void;
+    /** Targeted lanes for the roster-fill answer - both absent on the
+     *  P2P host, whose seats ride the every-seat JSON broadcast room
+     *  anyway (small rooms don't need the byte win). */
+    sendBinToPlayerReliable?(playerId: string, data: Uint8Array): void;
+    sendToPlayer?(playerId: string, msg: unknown): void;
+  };
   /** playerId → wireId - needed to name the shooter on binary spawns. */
   wireIds?: Map<string, number>;
   rng(): number;
@@ -203,10 +214,11 @@ function burstShape(stats: ReturnType<typeof getWeaponStats>): { burst: number; 
  *  vel, not the post-ff gravity-bent one - receivers project the arc
  *  forward through age themselves). ttl scales by the same cut ratio -
  *  capped shells keep range. */
-function mkProjRec(id: string, stats: NonNullable<ReturnType<typeof getWeaponStats>>, ext: { ownerId: string; weaponType: number; birthPos: Vec3; vel: Vec3; terrainAt: number; origin: Vec3; launchVel: Vec3; ownerVel: Vec3; lagS: number; shotId?: string; ownerTeam: LiveProj['ownerTeam']; speedRatio: number; capped: boolean; dmgMult: number }): LiveProj {
-  const { ownerId, weaponType, birthPos, vel, terrainAt, origin, launchVel, ownerVel, lagS, shotId, ownerTeam, speedRatio, capped, dmgMult } = ext;
+function mkProjRec(id: string, stats: NonNullable<ReturnType<typeof getWeaponStats>>, ext: { ownerId: string; weaponType: number; birthPos: Vec3; vel: Vec3; terrainAt: number; origin: Vec3; launchVel: Vec3; ownerVel: Vec3; lagS: number; shotId?: string; ownerTeam: LiveProj['ownerTeam']; speedRatio: number; capped: boolean; dmgMult: number; variant?: number }): LiveProj {
+  const { ownerId, weaponType, birthPos, vel, terrainAt, origin, launchVel, ownerVel, lagS, shotId, ownerTeam, speedRatio, capped, dmgMult, variant } = ext;
   return {
     id, ownerId, weaponType, stats, p: { pos: birthPos, vel, age: 0 }, terrainAt,
+    variant: variant || undefined,
     birth: { o: [origin.x, origin.y, origin.z], v: [launchVel.x, launchVel.y, launchVel.z],
       owv: [ownerVel.x, ownerVel.y, ownerVel.z], lag: lagS },
     pull: shotId ?? id,
@@ -406,7 +418,7 @@ export class RoomProjectiles {
     if (this.room.health) {this.room.health.set('shot.spawned', (this.room.health.get('shot.spawned') ?? 0) + 1);}
     const rec = mkProjRec(id, stats, {
       ownerId, weaponType, birthPos, vel, terrainAt,
-      origin, launchVel, ownerVel, lagS, shotId, ownerTeam: owner.team, speedRatio, capped, dmgMult,
+      origin, launchVel, ownerVel, lagS, shotId, ownerTeam: owner.team, speedRatio, capped, dmgMult, variant,
     });
     this.projs.set(id, rec);
     // Age accrues through the same projStep the tick uses, so the record
@@ -436,7 +448,7 @@ export class RoomProjectiles {
     const echoVel: Vec3 = { x: rec.p.vel.x, y: rec.p.vel.y, z: rec.p.vel.z };
     // shotId/pellet are the intent's nonce - the shooter's predicted
     // shell binds its server identity off this echo (linkOwnProjectile).
-    this.edgeSpawn(id, ownerId, echoPos, echoVel, weaponType, { shotId, pellet, lagS, variant });
+    emitSpawnEdge(this.room, { id, ownerId, origin: echoPos, vel: echoVel, weaponType, shotId, pellet, lagS, variant });
     return id;
   }
 
@@ -467,34 +479,11 @@ export class RoomProjectiles {
     return true;
   }
 
-  /** Binary edge (~46B+shotId vs ~200B JSON) - the create/gone pair was
-   *  ~44% of client egress at a full room. Owner wireId is how receivers
-   *  resolve the shooter; an owner with no wireId yet (first-tick fire)
-   *  or a host without the binary lane falls back to JSON. */
-  private edgeSpawn(id: string, ownerId: string, origin: Vec3, vel: Vec3, weaponType: number, ext: { shotId?: string; pellet?: number; lagS?: number; variant?: number }): void {
-    const { shotId, pellet, lagS = 0, variant = 0 } = ext;
-    const bin = this.room.connections;
-    const ownerWireId = this.room.wireIds?.get(ownerId);
-    if (bin && ownerWireId !== undefined) {
-      // Stamp the owner's post-tick bloom counter on claimed shots only:
-      // the owner's client re-locks its predicted counter off this echo
-      // (dropped/expired claims skew it permanently otherwise - the 35m
-      // chaingun ghost-hit class). Bot/unclaimed shells have no client
-      // prediction to correct, so they skip the 6 bytes.
-      const bs = shotId === undefined ? undefined : this.room.players.getPlayer(ownerId)?.bloomSeq;
-      bin.broadcastBinaryReliable(encodeProjSpawn({
-        projId: Number(id.slice(3)), ownerWireId, weaponType, pellet,
-        age: lagS, t: Date.now(),
-        position: Object.assign({}, origin), velocity: vel, shotId,
-        variant: variant || undefined,
-        bloomSeq: bs,
-      }));
-      return;
-    }
-    this.room.broadcast(spawnPayload(WORLD_MODEL.projectile!, id, 'projectileId', {
-      ownerId, position: Object.assign({}, origin), velocity: vel, weaponType, shotId, pellet, age: lagS || undefined, t: Date.now(), variant: variant || undefined,
-    }) as ServerMessage);
-  }
+  /** Join/resync worldState replay + roster-fill answers - emission
+   *  machinery lives in projReplay (size ratchet); these are the
+   *  cluster-visible entry points. */
+  spawnReplay(): ServerMessage[] { return projSpawnReplay(this.projs); }
+  resendSpawnTo(playerId: string, ids: string[]): void { projResendSpawnTo(this.room, this.projs, playerId, ids); }
 
   /** Chambered fizzle: retire every live shell this owner has flying -
    *  gone edge with the fizzle flag, no blast, no noise, no chain pops. */

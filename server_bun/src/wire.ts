@@ -502,6 +502,20 @@ export const WIRE: { [K in ClientMessage['type']]?: WireEntry<K> } = {
     handle: (h, id, m): void => { h.combat.reload(id, m.weaponType, (m as { fireAt?: number }).fireAt); },
   },
 
+  projRosterReq: {
+    // Fill answers are a few small spawn edges targeted at the requester,
+    // but a forged request still costs a lookup+encode per id - cap both.
+    limit: { maxCount: 4, windowMs: 5000 },
+    validate: (obj) => {
+      const {ids} = obj;
+      if (!Array.isArray(ids) || ids.length > 64 || ids.some((i): boolean => typeof i !== 'string' || (i as string).length > 24)) {
+        return { success: false, error: 'ids must be <=64 short strings' };
+      }
+      return { success: true, data: { type: 'projRosterReq', ids: ids as string[] } };
+    },
+    handle: (h, id, m): void | undefined => h.roomInfo.resendProjSpawns?.(id, (m as { ids: string[] }).ids),
+  },
+
   snapshotRequest: {
     // Each request reserializes + resends the whole world state - the
     // most expensive message per byte a client can send. Legit uses are
