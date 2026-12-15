@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { releaseProjectileInstance, syncProjectileInstance, syncProjectileInstanceColor } from '../effects/projectileVisuals.js';
 import type { ProjectileConfig } from './types.js';
+import { bindToVictim, resolveBinding, type BoneBinding } from './stickRig.js';
 import type { Targetable } from '../entities/balls.js';
 
 /**
@@ -37,6 +38,7 @@ export interface StuckHost {
   worldContact: boolean;
   readonly config: ProjectileConfig;
   age: number;
+  lastDt: number;
   exploded: boolean;
   stuck: boolean;
   mesh: THREE.Mesh;
@@ -66,9 +68,21 @@ export class ProjStuck {
   private stuckPlayerId: string | null = null;
   private stuckMap: Map<string, THREE.Vector3> | null = null;
   private readonly stuckOffset = new THREE.Vector3();
+  // Bone-true attachment: bound at stick time, ridden per frame. The
+  // migration residual (err) decays over MIGRATE_S so the charge slides
+  // from the raw capsule contact onto the mesh surface instead of
+  // snapping - see stickRig.ts for why.
+  private binding: BoneBinding | null = null;
+  private readonly migrateErr = new THREE.Vector3();
+  private migrateT = 1; // 1 = migration done
   /** Age at first contact - arming moment. Stays set if the bomb later
    *  unglues (victim died): once armed it stays armed. */
   armAge: number | undefined;
+
+  /** Public read for manual-detonation prediction: the victim this bomb
+   *  glued to (null for terrain/world sticks) - the client's detonation
+   *  echo groups same-victim shells exactly like the server's merge. */
+  get victimId(): string | null { return this.stuckPlayerId; }
 
   constructor(private h: StuckHost) {}
 
@@ -77,6 +91,7 @@ export class ProjStuck {
   stickAt(p: THREE.Vector3, ball?: Targetable, playerId?: string,
           remotePlayers?: Map<string, THREE.Vector3>): void {
     const {h} = this;
+    const flightDir = h.vel.clone(); // zeroed below - the skinned ray walks back along this line
     h.stuck = true;
     h.pos.copy(p);
     h.prevPos.copy(p);
@@ -90,6 +105,19 @@ export class ProjStuck {
     this.stuckMap = remotePlayers ?? null;
     const anchor = ball ? ball.pos : (playerId && remotePlayers?.get(playerId));
     if (anchor) {this.stuckOffset.copy(p).sub(anchor);}
+    // Bone binding: player victims only - balls are spheres, their
+    // pivot-offset ride is already exact. vel hasn't been read since
+    // the hard stop, but hitDir-of-travel is recoverable from the
+    // swept contact line either way; zero-length falls back inside.
+    this.binding = null;
+    this.migrateT = 1;
+    if (playerId && !ball) {
+      this.binding = bindToVictim(playerId, p, flightDir);
+      if (this.binding) {
+        this.migrateErr.copy(this.binding.err);
+        this.migrateT = 0;
+      }
+    }
     // Arming is a contact event - the fuse and the armed-light ramp both
     // start here, so flight time doesn't burn the 3s down.
     this.armAge ??= h.age;
@@ -107,7 +135,21 @@ export class ProjStuck {
     else if (this.stuckPlayerId) {anchor = this.stuckMap?.get(this.stuckPlayerId) ?? null;}
     if (this.stuckTo || this.stuckPlayerId) {
       if (anchor) {
-        h.pos.copy(anchor).add(this.stuckOffset);
+        if (this.binding) {
+          // Bone ride: the charge tracks the animated mesh surface, not
+          // the collision capsule - plus the decaying migration error
+          // that slides it the last centimeters into place. MIGRATE_S
+          // is short enough to read as settling, not sliding.
+          const MIGRATE_S = 0.2;
+          resolveBinding(this.binding, h.pos);
+          if (this.migrateT < 1) {
+            this.migrateT = Math.min(1, this.migrateT + (h.lastDt ?? 0.016) / MIGRATE_S);
+            const k = 1 - this.migrateT;
+            h.pos.addScaledVector(this.migrateErr, k * k);
+          }
+        } else {
+          h.pos.copy(anchor).add(this.stuckOffset);
+        }
         h.prevPos.copy(h.pos);
         h.rendered.copy(h.pos); // mesh rides the victim too - contact zeroed the splice
         h.hitPoint.copy(h.pos); // blast follows the ride, not the contact point
@@ -116,6 +158,7 @@ export class ProjStuck {
         h.stuck = false;
         this.stuckTo = null;
         this.stuckPlayerId = null;
+        this.binding = null;
       }
     }
     if (!h.stuck) {return false;} // dropped - fall through into physics with zero velocity

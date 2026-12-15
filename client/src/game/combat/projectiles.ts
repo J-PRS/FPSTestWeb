@@ -23,6 +23,7 @@ import { screenShake } from '../../effects/screenShake.js';
 
 import { urlParams } from '../../core/params.js';
 import { getWeaponStats, WeaponType, AOE_VFX_SCALE, ARMORNADE_ARMOR, RIDE_CATCH_R, canHostRide, BELT_MAX } from '../../../../shared/weapons.js';
+import type { WeaponStats } from '../../../../shared/weaponTable.js';
 import { POWERUP } from '../../../../shared/pickups.js';
 import { segSegDistSq } from '../../../../shared/dmath.js';
 import { handleProjectileImpact, handlePlayerHit, handleBallHit } from './impact.js';
@@ -125,6 +126,86 @@ export function processProjectileExplosion(c: CombatCtx, a: ExplosionArgs): void
   if (networkManager && networkManager.isConnected() && a.sendAOE) {
     a.sendAOE({ x: pos.x, y: pos.y, z: pos.z }, a.directHitTargetId ?? null);
   }
+}
+
+/** Manual-detonation prediction (Hornet): the reload press IS the
+ *  trigger pull, so the LAN zero-ping pillar applies in full - own live
+ *  charges pop NOW, locally, and the server's authoritative blast
+ *  confirms. Grouping mirrors the server's victimMergeAbsorb: shells
+ *  stuck on one victim merge into a single blast at the victim's live
+ *  rendered position; terrain sticks and in-flight shells pop solo
+ *  where they sit. Radius/force stay at the single-charge envelope
+ *  (the merge is damage-only, and damage is the server's job here -
+ *  no claims, authority owns every point). Shell corpses explode()
+ *  idempotently, so the wire destroy edges land as no-ops; the blast
+ *  echo reconciliation rides the same stamps any contact blast uses. */
+function detPop(c: CombatCtx, stats: WeaponStats, weaponType: number, p: Projectile, at: THREE.Vector3, merged: boolean): void {
+  processProjectileExplosion(c, {
+    pos: at.clone(),
+    radius: stats.aoeRadius,
+    force: stats.knockbackForce,
+    forceMode: 'push',
+    aoeDamage: stats.aoeDamage,
+    forceMultiplier: 1,
+    weaponType,
+    shooterId: c.deps.lazyNetworkManager()?.getLocalPlayerId() ?? undefined,
+    // The stamp IS the reconciliation: without it the server's blast
+    // echo reads as an unpredicted knockback (the 'knockback applied
+    // without prediction stamp' census conviction). Merged groups
+    // stamp their painting shell; sibling corpses still explode()
+    // silently into the same fate ledger.
+    shotId: p.shotId,
+    vfxRadius: stats.aoeRadius * AOE_VFX_SCALE * (merged ? 1.5 : 1),
+  });
+  p.popClass = 'manualDet';
+  p.explode();
+}
+
+function liveManualShells(c: CombatCtx, weaponType: number): Projectile[] {
+  const reg = c.deps.world.projectileRegistry;
+  const shells = new Set<Projectile>();
+  for (const p of reg.byId.values()) {shells.add(p);}
+  for (const p of reg.byShotId.values()) {shells.add(p);}
+  const live: Projectile[] = [];
+  for (const p of shells) {
+    if (!p.exploded && !p.dead && p.config.weaponType === weaponType) {live.push(p);}
+  }
+  return live;
+}
+
+/** Group victim-glued shells by victim; everything else (terrain-stuck,
+ *  in-flight) pops solo where it sits. */
+function victimGroups(live: Projectile[]): [Map<string, Projectile[]>, Projectile[]] {
+  const groups = new Map<string, Projectile[]>();
+  const solo: Projectile[] = [];
+  for (const p of live) {
+    const vid = p.stuck ? p.glue.victimId : null;
+    if (vid) {
+      const g = groups.get(vid) ?? [];
+      g.push(p);
+      groups.set(vid, g);
+    } else {solo.push(p);}
+  }
+  return [groups, solo];
+}
+
+export function detonateManual(c: CombatCtx, weaponType: number): void {
+  const stats = getWeaponStats(weaponType);
+  if (!stats?.manualDet) {return;}
+  const live = liveManualShells(c, weaponType);
+  if (live.length === 0) {return;}
+  const [groups, solo] = victimGroups(live);
+  for (const [vid, group] of groups) {
+    // Blast centers on the victim's live rendered position, same as the
+    // server's live-pivot rule - never the stale attach point.
+    const rp = c.deps.world.remotePlayers.get(vid);
+    const at = rp ? rp.position.clone() : group[0]!.pos.clone();
+    for (const p of group) {
+      if (p === group[0]) {detPop(c, stats, weaponType, p, at, group.length > 1);}
+      else {p.popClass = 'manualDet'; p.explode();}
+    }
+  }
+  for (const p of solo) {detPop(c, stats, weaponType, p, p.pos, false);}
 }
 
 // Q-skill Slam landing - the "explosion" is the player hitting terrain.
