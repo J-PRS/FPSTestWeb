@@ -46,9 +46,12 @@ export interface NetTelemetry {
   gameStates: number;
   /** Accepted tick frames - stream-liveness signal per client. */
   ticks: number;
-  /** Skipped tick sequence numbers - packet/frame loss or held ticks. */
+  /** Tick seqs missing past the reorder window - permanent loss. */
   tickGaps: number;
+  /** Longest confirmed permanent-loss streak. */
   tickGapMax: number;
+  /** Hole seqs that did arrive inside the reorder window. */
+  tickReorders: number;
   hops: number;
   dedupDrops: number;
   /** Brain fire intents and which gate each died on - the difference
@@ -76,7 +79,7 @@ export class NetClient {
   tel: NetTelemetry = {
     hitsDealt: 0, hitsTaken: 0, kills: 0, deaths: 0,
     shots: 0, claims: 0, rejects: new Map(), corrections: 0,
-    gameStates: 0, ticks: 0, tickGaps: 0, tickGapMax: 0, hops: 0, dedupDrops: 0,
+    gameStates: 0, ticks: 0, tickGaps: 0, tickGapMax: 0, tickReorders: 0, hops: 0, dedupDrops: 0,
     fireIntents: 0, fireBlocked: new Map(),
   };
 
@@ -105,6 +108,8 @@ export class NetClient {
   private lastTickSeq = -1;
   private lastTickQuiet = -1;
   private readonly pendingTickMissed = new Set<number>();
+  private lastConfirmedTickLoss = -1;
+  private tickLossStreak = 0;
   /** True between switchRoom and the new room's gameState - gameplay
    *  sends during the gap carry the OLD room's position, which the new
    *  room's server rightly rejects as an implausible spawn. */
@@ -339,7 +344,7 @@ export class NetClient {
     // so a reordered frame must never reach the decoder (see wireIn).
     const frameSeq = u8.byteLength >= 15 ? new DataView(u8.buffer, u8.byteOffset, u8.byteLength).getUint32(6, true) : -1;
     if (frameSeq >= 0 && frameSeq <= this.lastTickSeq) {
-      if (this.pendingTickMissed.delete(frameSeq)) {this.tel.tickGaps = Math.max(0, this.tel.tickGaps - 1);}
+      if (this.pendingTickMissed.delete(frameSeq)) {this.tel.tickReorders += 1;}
       return;
     }
     const tick = decodeTickFrame(u8, this.tickPool as never);
@@ -351,22 +356,33 @@ export class NetClient {
       // intentional sparse cadence masquerades as WT packet loss.
       const quietDelta = this.lastTickQuiet >= 0 ? (tick.quiet - this.lastTickQuiet + 256) % 256 : 0;
       let quietLeft = Math.min(quietDelta, rawGap);
-      let gap = 0;
       for (let s = this.lastTickSeq + 1; s < tick.tickSeq; s += 1) {
         if (quietLeft > 0) {quietLeft -= 1; continue;}
         this.pendingTickMissed.add(s);
-        gap += 1;
       }
       if (this.pendingTickMissed.size > 256) {this.pendingTickMissed.clear();}
-      if (gap > 0) {
-        this.tel.tickGaps += gap;
-        this.tel.tickGapMax = Math.max(this.tel.tickGapMax, gap);
-      }
     }
+    this.confirmTickLosses(tick.tickSeq);
     this.lastTickSeq = tick.tickSeq;
     this.lastTickQuiet = tick.quiet;
     this.tel.ticks++;
     this.applyTick(tick.updates, tick.count);
+  }
+
+  /** Datagram reordering means a hole is only a loss after newer truth
+   *  has had several ticks to arrive. Confirming late avoids counting
+   *  ordinary QUIC reorder bursts as permanent packet loss. */
+  private confirmTickLosses(newestSeq: number): void {
+    const due: number[] = [];
+    for (const s of this.pendingTickMissed) {if (s <= newestSeq - 8) {due.push(s);}}
+    due.sort((a, b): number => a - b);
+    for (const s of due) {
+      this.pendingTickMissed.delete(s);
+      this.tel.tickGaps += 1;
+      this.tickLossStreak = this.lastConfirmedTickLoss === s - 1 ? this.tickLossStreak + 1 : 1;
+      this.lastConfirmedTickLoss = s;
+      this.tel.tickGapMax = Math.max(this.tel.tickGapMax, this.tickLossStreak);
+    }
   }
 
   private applyTick(updates: TickUpdatePlayer[], count = updates.length): void {
@@ -407,6 +423,8 @@ export class NetClient {
         this.lastTickSeq = -1;
         this.lastTickQuiet = -1;
         this.pendingTickMissed.clear();
+        this.lastConfirmedTickLoss = -1;
+        this.tickLossStreak = 0;
         this.roster.clear();
         for (const p of m.players) {
           if (p.id === this.id) {continue;}
