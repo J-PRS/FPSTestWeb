@@ -211,7 +211,7 @@ describe('ballistic projection sign conventions', (): void => {
   const G = -20;
 
   it('forward projection of a rising shell peaks then descends', (): void => {
-    const y0 = 100, vy0 = 10, t = 1.0;
+    const y0 = 100, vy0 = 10, t = 1;
     const y = y0 + vy0 * t + 0.5 * G * t * t;
     expect(y).toBeCloseTo(100 + 10 - 10, 9); // back to launch height at t=1
     const yHalf = y0 + vy0 * 0.5 + 0.5 * G * 0.25;

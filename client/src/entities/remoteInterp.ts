@@ -447,9 +447,9 @@ export class RemoteInterp {
     const w = this.lastServerPosition;
     let targetLead = 0;
     if (this.h.terrain && w.lengthSq() > 0 && !this.net.atExtCap) {
-      const eye = classCapsule(this.h.armorClass).eye;
+      const { eye } = classCapsule(this.h.armorClass);
       const feetAbove = (w.y - eye) - this.h.terrain.getHeight(w.x, w.z);
-      const sv = this.h.serverVelocity;
+      const { serverVelocity: sv } = this.h;
       const spd = sv.lengthSq() > 1 ? sv.length() : this.h.velocity.length();
       // STRICT candidacy - the loose gate rubberbanded: skiers cresting
       // terrain flickered across feetAbove=1 at 20Hz, and terrain-following

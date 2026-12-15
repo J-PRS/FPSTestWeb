@@ -76,11 +76,7 @@ export class BotRoster {
       const wildcard = botRand() < 0.125;
       const insta = this.room.mods.instagib === true;
       const loadout = this.rollLoadout(insta, wildcard, kitIdx);
-      let altSlots: Partial<Record<LoadoutSlot, WeaponType[]>>;
-      if (insta) {altSlots = {};}
-      else if (wildcard) {altSlots = WILDCARD_SLOTS;}
-      else {altSlots = BOT_ALT_SLOTS[kitIdx] ?? {};}
-      this.alts.set(id, altSlots);
+      this.alts.set(id, this.altSlotsFor(insta, wildcard, kitIdx));
       // Kit picks the body, then the squad's weighted fill picks the
       // job - plated/mortar kits anchor heavy, featherjets flies light,
       // everything else runs medium until rebalance assigns a role.
@@ -99,12 +95,7 @@ export class BotRoster {
       p.weapon = loadout.near; // best guess until a real shell spawns - the roster carries it
       this.applyClass(p, cls);
       p.isBot = true;
-      // Q-skill: a per-class pool so lights favor mobility teleports,
-      // heavies favor the dive/endurance - a seat without a declared
-      // skill has nothing legal to press at all.
-      if (cls === 'light') {p.skill = botRand() < 0.6 ? 'blink' : 'dash';}
-      else if (cls === 'heavy') {p.skill = botRand() < 0.5 ? 'slam' : 'medkit';}
-      else {p.skill = (['dash', 'bounce', 'warp', 'shield'] as const)[Math.floor(botRand() * 4)]!;}
+      p.skill = this.rollSkillId(cls);
       if (isSuper(id)) {p.health = 400;} // superbot tanks a beating
       p.lastSeen = wallNow();
       this.room.assignTeam(p);
@@ -142,6 +133,21 @@ export class BotRoster {
       this.room.moveSim.track(id, p.position, p.rotation.yaw, { perk: p.perk, perk2: p.perk2, team: p.team, bot: true, armorClass: cls });
     }
     if (n > 0) {logger.info('Bots spawned', { room: this.room.name, count: n });}
+  }
+
+  private altSlotsFor(insta: boolean, wildcard: boolean, kitIdx: number): Partial<Record<LoadoutSlot, WeaponType[]>> {
+    if (insta) {return {};}
+    if (wildcard) {return WILDCARD_SLOTS;}
+    return BOT_ALT_SLOTS[kitIdx] ?? {};
+  }
+
+  /** Q-skill: a per-class pool so lights favor mobility teleports,
+   *  heavies favor the dive/endurance - a seat without a declared
+   *  skill has nothing legal to press at all. */
+  private rollSkillId(cls: ArmorClass): 'blink' | 'dash' | 'slam' | 'medkit' | 'bounce' | 'warp' | 'shield' {
+    if (cls === 'light') {return botRand() < 0.6 ? 'blink' : 'dash';}
+    if (cls === 'heavy') {return botRand() < 0.5 ? 'slam' : 'medkit';}
+    return (['dash', 'bounce', 'warp', 'shield'] as const)[Math.floor(botRand() * 4)]!;
   }
 
   /** Spawn-roll the kit. Instagib fields an all-railgun table (the belt

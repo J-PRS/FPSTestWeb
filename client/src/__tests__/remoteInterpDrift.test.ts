@@ -177,7 +177,7 @@ describe('remoteInterp simStep - stale frozen-feed ghost', (): void => {
   it('glides the render back to the frozen wire record', (): void => {
     const ri = staleRi();
     (ri as any).h.position.set(30, 80, 0); // 36m diverged - the flyaway state
-    for (let i = 0; i < 240; i++) { step(ri, 1 / 60); } // 4s of frames - tau 0.6s exponential needs ~3s to settle sub-meter
+    for (let i = 0; i < 240; i += 1) { step(ri, 1 / 60); } // 4s of frames - tau 0.6s exponential needs ~3s to settle sub-meter
     const d = (ri as any).h.position.distanceTo(new THREE.Vector3(0, 60, 0));
     expect(d).toBeLessThan(1); // settled on the truth the rewind validates
   });

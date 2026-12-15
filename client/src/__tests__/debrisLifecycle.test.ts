@@ -25,7 +25,7 @@ describe('debris geometry lifecycle', () => {
   it('BallDebris rock: every instanced kill fully disposes the instance', () => {
     const scene = new THREE.Scene();
     const pre = snap();
-    const d = new BallDebris(scene, flatTerrain, { x: 0, y: 50, z: 0 }, new THREE.Color(0x8899aa), 1, { bodyRadius: 0.5, kind: 'rock' });
+    const d = new BallDebris(scene, flatTerrain, { x: 0, y: 50, z: 0 }, new THREE.Color(0x88_99_AA), 1, { bodyRadius: 0.5, kind: 'rock' });
     runToDeath(d);
     expect(d.dead).toBe(true);
     d.dispose();
@@ -48,7 +48,7 @@ describe('debris geometry lifecycle', () => {
       const orig = p.geo.dispose.bind(p.geo);
       p.geo.dispose = () => { disposed.set(p.geo.uuid, (disposed.get(p.geo.uuid) ?? 0) + 1); orig(); };
     }
-    const d = new PlayerDebris(scene, flatTerrain, { x: 0, y: 50, z: 0 }, new THREE.Color(0x4466ff), { parts });
+    const d = new PlayerDebris(scene, flatTerrain, { x: 0, y: 50, z: 0 }, new THREE.Color(0x44_66_FF), { parts });
     runToDeath(d);
     expect(d.dead).toBe(true);
     d.dispose();
@@ -65,7 +65,7 @@ describe('debris geometry lifecycle', () => {
       const orig = g.dispose.bind(g);
       g.dispose = () => { disposeCount += 1; orig(); };
     }
-    const d = new BallDebris(scene, flatTerrain, { x: 0, y: 50, z: 0 }, new THREE.Color(0x8899aa), 1, { shardGeos: borrowed });
+    const d = new BallDebris(scene, flatTerrain, { x: 0, y: 50, z: 0 }, new THREE.Color(0x88_99_AA), 1, { shardGeos: borrowed });
     runToDeath(d);
     expect(d.dead).toBe(true);
     d.dispose();
@@ -81,7 +81,7 @@ describe('debris geometry lifecycle', () => {
     }));
     // parts are baked outside the debris - count them as bakeDeathParts does
     for (const p of parts) {gibBake(p.geo.uuid);}
-    const d = new PlayerDebris(scene, flatTerrain, { x: 0, y: 50, z: 0 }, new THREE.Color(0x4466ff), { parts });
+    const d = new PlayerDebris(scene, flatTerrain, { x: 0, y: 50, z: 0 }, new THREE.Color(0x44_66_FF), { parts });
     runToDeath(d);
     d.dispose();
     const post = snap();

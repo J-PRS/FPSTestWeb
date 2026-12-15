@@ -8,6 +8,7 @@ vi.hoisted((): void => {
   (window as unknown as { location: { search: string } }).location.search = '?terrainlod=ring';
 });
 
+// oxlint-disable-next-line import/first -- the hoisted terrain mode pin must land before heightmap module evaluation
 import { injectHeightmapBytes, getHeightmapData, sampleHeight, sampleHeightLod, clearTerrainBumps } from '../world/heightmap.js';
 
 // The C6 ground invariant: a coarse clipmap vertex (10/40/80m chords)

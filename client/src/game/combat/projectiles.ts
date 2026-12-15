@@ -310,7 +310,7 @@ function pushTrailPoint(t: GhostTrail, x: number, y: number, z: number): void {
   // Rewrite the line buffer oldest-to-newest so the strip is continuous.
   const attr = (t.line.geometry as THREE.BufferGeometry).getAttribute('position') as THREE.BufferAttribute;
   const arr = attr.array as Float32Array;
-  for (let i = 0; i < t.count; i++) {
+  for (let i = 0; i < t.count; i += 1) {
     const idx = (t.head - (t.count - 1 - i) + TRAIL_N * 2) % TRAIL_N;
     arr[i * 3] = t.ring[idx * 3]; arr[i * 3 + 1] = t.ring[idx * 3 + 1]; arr[i * 3 + 2] = t.ring[idx * 3 + 2];
   }
