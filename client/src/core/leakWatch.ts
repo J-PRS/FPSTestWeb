@@ -53,6 +53,7 @@ interface Entry {
    *  entry alive. */
   carriers: { uuid: string; ref: WeakRef<THREE.Object3D> }[];
   carrierUuids: Set<string>;
+  birthCarrier: string;
 }
 
 const entries = new Map<string, Entry>();
@@ -61,6 +62,9 @@ const live = new Map<string, object>();
 // Object3D/BufferGeometry clone() copies userData, which would turn every
 // live clone of a cache-owned template into a false retained object.
 let retainedObjects = new WeakSet<object>();
+// Temporary non-graph ownership can overlap (ghost baselines across
+// shared materials/meshes). Boolean marks cannot express that; refs can.
+const retainedRefs = new Map<object, number>();
 let installed = false;
 
 // FinalizationRegistry clears entries whose objects die cleanly - a
@@ -104,13 +108,19 @@ function noteCarrier(e: Entry, carrier: THREE.Object3D): void {
   e.carriers.push({ uuid: carrier.uuid, ref: new WeakRef(carrier) });
 }
 
+function dropCarrier(e: Entry, carrier: THREE.Object3D): void {
+  if (!e.carrierUuids.delete(carrier.uuid)) {return;}
+  const idx = e.carriers.findIndex((cr) => cr.uuid === carrier.uuid);
+  if (idx !== -1) {e.carriers.splice(idx, 1);}
+}
+
 function registerResource(obj: object, uuid: string, kind: Entry['kind'], site: Error | string, carrier: THREE.Object3D): void {
   const existing = entries.get(uuid);
   if (existing) {
     noteCarrier(existing, carrier);
     return;
   }
-  const e: Entry = { kind, err: site, disposed: false, inScene: true, pooled: false, orphanScans: 0, at: performance.now(), carriers: [], carrierUuids: new Set() };
+  const e: Entry = { kind, err: site, disposed: false, inScene: true, pooled: false, orphanScans: 0, at: performance.now(), carriers: [], carrierUuids: new Set(), birthCarrier: carrierChain(carrier) };
   entries.set(uuid, e);
   noteCarrier(e, carrier);
   live.set(uuid, obj);
@@ -135,13 +145,31 @@ export function markLeakRetained(obj: object, retained: boolean): void {
   const as3d = obj as THREE.Object3D;
   if (retained && as3d.isObject3D) {
     const site = siteOf();
-    as3d.traverse((o): void => scanObject(o, site));
+    as3d.traverse((o): void => {scanObject(o, site);});
   }
+}
+
+/** Add one temporary ownership reference for a resource currently
+ *  detached from every mesh. Pair every call with releaseLeakResource.
+ *  Used for controller-owned baselines (ghost shimmer) where ownership
+ *  is real but there is no Object3D carrier chain to walk. */
+export function retainLeakResource(obj: object): void {
+  retainedRefs.set(obj, (retainedRefs.get(obj) ?? 0) + 1);
+}
+
+export function releaseLeakResource(obj: object): void {
+  const n = retainedRefs.get(obj) ?? 0;
+  if (n <= 1) {retainedRefs.delete(obj);}
+  else {retainedRefs.set(obj, n - 1);}
+}
+
+function resourceRetained(obj: object): boolean {
+  return retainedObjects.has(obj) || retainedRefs.has(obj);
 }
 
 /** Test/forensic readback for the identity-owned retention set. */
 export function isLeakRetained(obj: object): boolean {
-  return retainedObjects.has(obj);
+  return resourceRetained(obj);
 }
 
 /** Pool-owned variant of markLeakRetained, named at the call site so a
@@ -189,27 +217,26 @@ function materialList(material: THREE.Material | THREE.Material[] | undefined): 
   return material ? [material] : [];
 }
 
-function scanObject(obj: THREE.Object3D, site: Error | string): void {
+function scanObject(obj: THREE.Object3D, site: Error | string): Set<string> {
   const anyObj = obj as unknown as { geometry?: THREE.BufferGeometry; material?: THREE.Material | THREE.Material[] };
-  let have = seen.get(obj);
-  if (!have) {seen.set(obj, have = new Set());}
-  if (anyObj.geometry && !have.has(anyObj.geometry.uuid)) {
-    have.add(anyObj.geometry.uuid);
-    registerResource(anyObj.geometry, anyObj.geometry.uuid, 'geometry', site, obj);
+  const current = new Set<string>();
+  const have = seen.get(obj) ?? new Set<string>();
+  const use = (target: object, uuid: string, kind: Entry['kind']): void => {
+    current.add(uuid);
+    if (!have.has(uuid)) {registerResource(target, uuid, kind, site, obj);}
+  };
+  if (anyObj.geometry) {use(anyObj.geometry, anyObj.geometry.uuid, 'geometry');}
+  for (const m of materialList(anyObj.material)) {
+    use(m, m.uuid, 'material');
+    for (const t of texturesOf(m)) {use(t, t.uuid, 'texture');}
   }
-  const mats = materialList(anyObj.material);
-  for (const m of mats) {
-    if (!have.has(m.uuid)) {
-      have.add(m.uuid);
-      registerResource(m, m.uuid, 'material', site, obj);
-    }
-    for (const t of texturesOf(m)) {
-      if (!have.has(t.uuid)) {
-        have.add(t.uuid);
-        registerResource(t, t.uuid, 'texture', site, obj);
-      }
-    }
+  for (const stale of have) {
+    if (current.has(stale)) {continue;}
+    const e = entries.get(stale);
+    if (e) {dropCarrier(e, obj);}
   }
+  seen.set(obj, current);
+  return current;
 }
 
 let hookInstalled = false;
@@ -222,7 +249,7 @@ function installAddHook(): void {
     let site: Error | null = null;
     for (const obj of args) {
       site ??= siteOf();
-      obj.traverse((o): void => scanObject(o, site as Error));
+      obj.traverse((o): void => {scanObject(o, site as Error);});
     }
     return out;
   };
@@ -280,13 +307,10 @@ function collectSceneUuids(): Set<string> {
   const uuids = new Set<string>();
   const collect = (root: THREE.Scene | null): void => {
     root?.traverse((o): void => {
-      const anyO = o as unknown as { geometry?: { uuid: string }; material?: THREE.Material | THREE.Material[] };
-      if (anyO.geometry) {uuids.add(anyO.geometry.uuid);}
-      const mats = materialList(anyO.material);
-      for (const m of mats) {
-        uuids.add(m.uuid);
-        for (const t of texturesOf(m)) {uuids.add(t.uuid);}
-      }
+      // Rescanning each live object is what keeps carrier ownership exact:
+      // a mesh that swaps geometry/material stops vouching for the stale
+      // resource and starts vouching for the replacement.
+      for (const uuid of scanObject(o, 'scan:scene')) {uuids.add(uuid);}
     });
   };
   collect(scene);
@@ -357,8 +381,8 @@ function scan(): void {
     }
     pruneCarriers(e);
     e.inScene = inSceneSet.has(uuid) || carrierAttached(e);
-    const resourceRetained = retainedObjects.has(obj);
-    e.pooled = !e.inScene && (resourceRetained || carrierPooled(e));
+    const ownedResource = resourceRetained(obj);
+    e.pooled = !e.inScene && (ownedResource || carrierPooled(e));
     if (e.inScene || e.pooled) {
       e.orphanScans = 0;
     } else {
@@ -422,6 +446,7 @@ export interface LeakCensus {
     site: string;
     carriers: number;
     carrier: string;
+    birthCarrier: string;
     resourceRetained: boolean;
   }[];
 }
@@ -474,7 +499,8 @@ function orphanExamples(): NonNullable<LeakCensus['orphanExamples']> {
       site: siteStr(e),
       carriers: e.carriers.length,
       carrier: carrier ? carrierChain(carrier) : 'none/dead',
-      resourceRetained: retainedObjects.has(obj),
+      birthCarrier: e.birthCarrier,
+      resourceRetained: resourceRetained(obj),
     });
   }
   return out;
@@ -517,7 +543,7 @@ export function leakCensus(): LeakCensus {
 export function registerLeakWatchScene(auxScene: THREE.Scene): void {
   if (auxScene === scene || extraScenes.has(auxScene)) {return;}
   extraScenes.add(auxScene);
-  auxScene.traverse((o): void => scanObject(o, 'boot:auxscene'));
+  auxScene.traverse((o): void => {scanObject(o, 'boot:auxscene');});
 }
 
 /** Install once at boot. Always-on: the hook cost is a WeakSet check per
@@ -529,7 +555,7 @@ export function installLeakWatch(targetScene: THREE.Scene): void {
   installAddHook();
   // Catch-up pass: content added before install (terrain/boot meshes)
   // still gets tagged - one traversal, boot-time cost only.
-  targetScene.traverse((o): void => scanObject(o, 'boot:preinstall'));
+  targetScene.traverse((o): void => {scanObject(o, 'boot:preinstall');});
   installDisposePatch(THREE.BufferGeometry.prototype, 'geometry');
   installDisposePatch(THREE.Material.prototype, 'material');
   installDisposePatch(THREE.Texture.prototype, 'texture');
@@ -571,6 +597,7 @@ export function resetLeakWatch(): void {
   entries.clear();
   live.clear();
   retainedObjects = new WeakSet();
+  retainedRefs.clear();
   history.length = 0;
   if (scanTimer) {clearTimeout(scanTimer);}
   scanTimer = 0;

@@ -8,6 +8,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 import { ChildLogger } from '../core/Logger.js';
+import { markLeakMaterialRetained, markLeakRetained } from '../core/leakWatch.js';
 import { ModelFx } from './modelFx.js';
 import { handWeaponGeo } from './handWeapons.js';
 import type { RigManifest } from './playerClips.js';
@@ -83,6 +84,7 @@ export class PlayerGun {
   private static shared(): void {
     if (!PlayerGun.mat) {
       PlayerGun.mat = new THREE.MeshStandardMaterial({ color: 0x2A_2E_33, roughness: 0.55, metalness: 0.6, emissive: 0x33_44_55, emissiveIntensity: 0.8 });
+      markLeakMaterialRetained(PlayerGun.mat, true); // module-static prop material shared by every remote
     }
     if (!PlayerGun.geo) {
       const body = new THREE.BoxGeometry(0.16, 0.26, 0.9);
@@ -92,6 +94,7 @@ export class PlayerGun {
       barrel.translate(0, 0.05, 0.75);
       PlayerGun.geo = mergeGeometries([body, barrel], false)!;
       body.dispose(); barrel.dispose();
+      markLeakRetained(PlayerGun.geo, true); // module-static prop geometry shared by every remote
     }
   }
 

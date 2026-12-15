@@ -2,6 +2,7 @@ import * as THREE from 'three';
 
 import { metalMat } from './procMetal.js';
 import { enhanceWeaponMaterial } from '../effects/vertexAO.js';
+import { isLeakRetained } from '../core/leakWatch.js';
 
 // Mannequin re-skin (cached shared recipes - each PlayerModel still
 // clones via ownMaterial so damage-flash stays per-instance).
@@ -228,6 +229,39 @@ export class PlayerMats {
     // Materials adopted after a setRim call patch themselves on entry - 
     // a late black/atlas body can't sit rim-less while siblings glow.
     if (this.rimCol) {this.setRim(this.rimCol);}
+  }
+
+  /** Drop per-instance clones the merge/blacken pipeline has already
+   *  replaced. They are not template resources and they are not flash or
+   *  tint targets anymore - keeping them in the clone map until model
+   *  death is exactly the dead-carrier residue leakWatch convicts. */
+  disposeUnused(model: THREE.Object3D): void {
+    const used = new Set<THREE.Material>();
+    model.traverse((o): void => {
+      const mesh = o as THREE.Mesh;
+      if (!mesh.isMesh) {return;}
+      for (const m of Array.isArray(mesh.material) ? mesh.material : [mesh.material]) {used.add(m);}
+    });
+    const dead = new Set<THREE.Material>();
+    for (const [src, clone] of this.clones) {
+      if (used.has(clone) || isLeakRetained(clone)) {continue;}
+      clone.dispose();
+      dead.add(clone);
+      this.clones.delete(src);
+      this.baseCols.delete(clone);
+      for (let i = this.flashMats.length - 1; i >= 0; i -= 1) {
+        if (this.flashMats[i]!.m === clone) {this.flashMats.splice(i, 1);}
+      }
+    }
+    // extraRim entries are per-model materials too (rimmed gun clone,
+    // atlas black). One that no mesh carries anymore is write-only even
+    // though patchRim would keep mutating it.
+    for (let i = this.extraRim.length - 1; i >= 0; i -= 1) {
+      const m = this.extraRim[i]!;
+      if (used.has(m) || isLeakRetained(m)) {continue;}
+      if (!dead.has(m)) {m.dispose();}
+      this.extraRim.splice(i, 1);
+    }
   }
 
   /** Per-model material clones - frees their GPU program refs; shared

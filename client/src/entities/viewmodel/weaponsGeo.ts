@@ -189,11 +189,16 @@ parent.add(fistGroup);
 const hammerGroup = new THREE.Group();
 void loadGlbOrMain(mkGltfLoader(), assetUrl('/assets/models/mace.glb')).then(async (gltf): Promise<void> => {
   const mace = gltf.scene;
+  const replaced = new Set<THREE.Material>();
   mace.traverse((o): void => {
     const mesh = o as THREE.Mesh;
     if (!mesh.isMesh) {return;}
+    for (const m of Array.isArray(mesh.material) ? mesh.material : [mesh.material]) {replaced.add(m);}
     mesh.material = bodyMat;
   });
+  // This uncached single-use GLB's authored materials are fully replaced
+  // by the viewmodel body material; without disposal they are write-only.
+  for (const m of replaced) {m.dispose();}
   await bakeVertexAO(mace);
   hammerGroup.add(mace);
 }).catch((error): void => {

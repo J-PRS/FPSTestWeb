@@ -3,7 +3,7 @@
 // the growth verdict separates leaks from steady-state pool noise.
 import { describe, it, expect, beforeEach } from 'vitest';
 import * as THREE from 'three';
-import { installLeakWatch, isLeakRetained, leakCensus, leakScanIntervalMs, markLeakPooled, markLeakRetained, registerLeakWatchScene, resetLeakWatch, scanLeakWatchNow } from '../core/leakWatch.js';
+import { installLeakWatch, isLeakRetained, leakCensus, leakScanIntervalMs, markLeakPooled, markLeakRetained, registerLeakWatchScene, releaseLeakResource, resetLeakWatch, retainLeakResource, scanLeakWatchNow } from '../core/leakWatch.js';
 
 describe('leakWatch', () => {
   beforeEach(() => {
@@ -135,6 +135,49 @@ describe('leakWatch', () => {
 describe('leakWatch ownership carriers', () => {
   beforeEach(() => {
     resetLeakWatch();
+  });
+
+  it('resource replacement drops the stale carrier and registers the replacement', () => {
+    const scene = new THREE.Scene();
+    installLeakWatch(scene);
+    const oldGeo = new THREE.BoxGeometry();
+    const mesh = new THREE.Mesh(oldGeo, new THREE.MeshBasicMaterial());
+    scene.add(mesh);
+    scanLeakWatchNow();
+    expect(leakCensus().tracked).toBe(2);
+
+    mesh.geometry = new THREE.BoxGeometry();
+    scanLeakWatchNow();
+    expect(leakCensus().tracked).toBe(3);
+    expect(leakCensus().orphansNow).toBe(1); // the old geo, not the live carrier mesh
+
+    oldGeo.dispose();
+    scanLeakWatchNow();
+    expect(leakCensus().orphansNow).toBe(0);
+  });
+
+  it('refcounted retention covers overlapping off-mesh ownership', () => {
+    const scene = new THREE.Scene();
+    installLeakWatch(scene);
+    const oldMat = new THREE.MeshBasicMaterial();
+    const mesh = new THREE.Mesh(new THREE.BoxGeometry(), oldMat);
+    scene.add(mesh);
+    scanLeakWatchNow();
+
+    mesh.material = new THREE.MeshBasicMaterial();
+    scanLeakWatchNow();
+    expect(leakCensus().orphansNow).toBe(1);
+
+    retainLeakResource(oldMat);
+    retainLeakResource(oldMat);
+    scanLeakWatchNow();
+    expect(leakCensus().orphansNow).toBe(0);
+    releaseLeakResource(oldMat);
+    scanLeakWatchNow();
+    expect(leakCensus().orphansNow).toBe(0);
+    releaseLeakResource(oldMat);
+    scanLeakWatchNow();
+    expect(leakCensus().orphansNow).toBe(1);
   });
 
   it('marking an off-scene root registers its subtree as owned retention', () => {
