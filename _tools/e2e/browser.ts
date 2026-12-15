@@ -54,6 +54,10 @@ export interface LaunchOpts {
    *  are read once at boot; a post-load write is too late). Specs that
    *  need deterministic quality use it to pin `fps-autoq` off. */
   preload?: string;
+  /** Skip the puppeteer-chrome reaper - multi-client probes (churnsoak)
+   *  launch siblings whose browsers the reaper would kill. The FIRST
+   *  launch of a run should still reap leftovers from crashed probes. */
+  noReap?: boolean;
 }
 
 export async function launchClient(clientUrl: string, opts: LaunchOpts = {}): Promise<Client> {
@@ -66,7 +70,7 @@ export async function launchClient(clientUrl: string, opts: LaunchOpts = {}): Pr
   // "browser is already running". Reap leftovers first; they are probe
   // instances by construction (the match is the puppeteer profile flag),
   // never the user's browser.
-  if (!headed && process.platform === 'win32') {
+  if (!headed && process.platform === 'win32' && !opts.noReap) {
     try {
       const { execSync } = await import('node:child_process');
       execSync('powershell -NoProfile -Command "Get-CimInstance Win32_Process -Filter \\"Name=\'chrome.exe\'\\" | Where-Object { $_.CommandLine -match \'puppeteer_dev_chrome_profile\' } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }"', { stdio: 'ignore', timeout: 20000 });
