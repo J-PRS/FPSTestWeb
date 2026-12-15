@@ -245,7 +245,7 @@ export class TickFanout {
    *  cutoff can early-out the rest. */
   private readonly candList: TickRecord[] = [];
   private readonly candListMin: number[] = [];
-  private readonly cellKeys: number[] = [];
+  private readonly cellBuckets: TickRecord[][] = [];
   private readonly cellMinSq: number[] = [];
   /** Cells a recipient's near circle actually included this tick --
    *  the far emit iterates every OTHER cell. */
@@ -267,6 +267,33 @@ export class TickFanout {
   private static readonly CELL = 350;
   private static readonly CELL_SPAN = 3;
   private static readonly NEAR_CELL_SQ = 950 * 950;
+  /** Ring offsets in approximately nearest-first order, minus cells whose
+   *  centers can never enter the engagement circle no matter where the
+   *  recipient sits inside its own cell. Pre-ordering the scan removes
+   *  most inversions before the exact insertion pass; `profload --cpuprof`
+   *  put gatherCandidates on the hot list. */
+  private static readonly CELL_OFFSETS = ((): Int8Array => {
+    const rows: [number, number, number][] = [];
+    const radiusCellsSq = TickFanout.NEAR_CELL_SQ / (TickFanout.CELL * TickFanout.CELL);
+    for (let dx = -TickFanout.CELL_SPAN; dx <= TickFanout.CELL_SPAN; dx += 1) {
+      for (let dz = -TickFanout.CELL_SPAN; dz <= TickFanout.CELL_SPAN; dz += 1) {
+        // Recipient cell-local position varies center distance by at most
+        // half a cell per axis. If even that best case misses the circle,
+        // the runtime distance test can never pass for this offset.
+        const gx = Math.max(0, Math.abs(dx) - 0.5);
+        const gz = Math.max(0, Math.abs(dz) - 0.5);
+        if (gx * gx + gz * gz > radiusCellsSq) {continue;}
+        rows.push([dx, dz, dx * dx + dz * dz]);
+      }
+    }
+    rows.sort((a, b): number => a[2] - b[2]);
+    const out = new Int8Array(rows.length * 2);
+    for (let i = 0; i < rows.length; i += 1) {
+      out[i * 2] = rows[i]![0]!;
+      out[i * 2 + 1] = rows[i]![1]!;
+    }
+    return out;
+  })();
   /** Score far-cell emits compete under -- they always lose to anything
    *  in-engagement (that's the point of a cap), so an honest ordering
    *  inside the far set is unnecessary. */
@@ -776,39 +803,40 @@ this.metrics.recordsIdleReaped += 1;
     for (const r of this.fastRecords) {list.push(r); listMin.push(0);}
     const nearKeys = this.nearCellKeys;
     nearKeys.clear();
-    const ckeys = this.cellKeys;
+    const cbuckets = this.cellBuckets;
     const cmins = this.cellMinSq;
-    ckeys.length = 0; cmins.length = 0;
+    cbuckets.length = 0; cmins.length = 0;
     const ccx = Math.floor(c.rx / TickFanout.CELL);
     const ccz = Math.floor(c.rz / TickFanout.CELL);
-    const SPAN = TickFanout.CELL_SPAN;
-    for (let cx = ccx - SPAN; cx <= ccx + SPAN; cx += 1) {
-      for (let cz = ccz - SPAN; cz <= ccz + SPAN; cz += 1) {
-        const dxc = (cx + 0.5) * TickFanout.CELL - c.rx;
-        const dzc = (cz + 0.5) * TickFanout.CELL - c.rz;
-        if (dxc * dxc + dzc * dzc > TickFanout.NEAR_CELL_SQ) {continue;}
-        // Nearest-corner distance -- the early-out bound needs a
-        // true lower bound on any record inside, center is not one.
-        const nx = Math.max(0, Math.abs(dxc) - TickFanout.CELL / 2);
-        const nz = Math.max(0, Math.abs(dzc) - TickFanout.CELL / 2);
-        const key = (cx + 4096) * 8192 + cz + 4096;
-        nearKeys.add(key);
-        ckeys.push(key);
-        cmins.push(nx * nx + nz * nz);
-      }
+    const offsets = TickFanout.CELL_OFFSETS;
+    for (let oi = 0; oi < offsets.length; oi += 2) {
+      const cx = ccx + offsets[oi]!;
+      const cz = ccz + offsets[oi + 1]!;
+      const dxc = (cx + 0.5) * TickFanout.CELL - c.rx;
+      const dzc = (cz + 0.5) * TickFanout.CELL - c.rz;
+      if (dxc * dxc + dzc * dzc > TickFanout.NEAR_CELL_SQ) {continue;}
+      // Nearest-corner distance -- the early-out bound needs a
+      // true lower bound on any record inside, center is not one.
+      const nx = Math.max(0, Math.abs(dxc) - TickFanout.CELL / 2);
+      const nz = Math.max(0, Math.abs(dzc) - TickFanout.CELL / 2);
+      const key = (cx + 4096) * 8192 + cz + 4096;
+      nearKeys.add(key);
+      const bucket = this.cells.get(key);
+      if (bucket === undefined || bucket.length === 0) {continue;}
+      cbuckets.push(bucket);
+      cmins.push(nx * nx + nz * nz);
     }
-    // Nearest-cell-first (~25 entries -- insertion sort beats a sort
-    // call's overhead): lets the cap cutoff early-out far cells the
-    // moment the pool can't be beaten even under the cone boost.
+    // Finish to exact nearest-corner order. The static ring order is already
+    // close, so this insertion pass is near-linear instead of row-major
+    // quadratic-ish; exact order still protects the cap early-out.
     for (let i = 1; i < cmins.length; i += 1) {
-      const k = ckeys[i]!, m = cmins[i]!;
+      const b = cbuckets[i]!, m = cmins[i]!;
       let j = i - 1;
-      while (j >= 0 && cmins[j]! > m) {ckeys[j + 1] = ckeys[j]!; cmins[j + 1] = cmins[j]!; j -= 1;}
-      ckeys[j + 1] = k; cmins[j + 1] = m;
+      while (j >= 0 && cmins[j]! > m) {cbuckets[j + 1] = cbuckets[j]!; cmins[j + 1] = cmins[j]!; j -= 1;}
+      cbuckets[j + 1] = b; cmins[j + 1] = m;
     }
-    for (let i = 0; i < ckeys.length; i += 1) {
-      const bucket = this.cells.get(ckeys[i]!);
-      if (bucket !== undefined) {for (const r of bucket) {list.push(r); listMin.push(cmins[i]!);}}
+    for (let i = 0; i < cbuckets.length; i += 1) {
+      for (const r of cbuckets[i]!) {list.push(r); listMin.push(cmins[i]!);}
     }
   }
 

@@ -168,10 +168,10 @@
 - **Demo download:** Right-click on cool shot tiles in ESC menu downloads the `.demo` file (local or from server)
 
 ## Next Tasks
-- **Capacity knee** - `_docs/2026-10-31_CAPACITY_KNEE.md`: ~350-370
-  seats/process; fanout is O(N²) in CPU (dSq per seat×record) and intro
-  seats bypass the record cap. Spatial-index fix order documented there
-  is the path to thousands-per-box. OCI reality check:
+- **Capacity knee** - `_docs/2026-10-31_CAPACITY_KNEE.md`: spatial
+  indexing/staggered far emit and paced intro caps have landed; the current
+  measured hot row is socket send/quiet-frame cadence, with L8 matchmaker
+  placement still open. OCI reality check:
   `_docs/2026-10-31_OCI_CAPACITY_INVESTIGATION.md` (~1000 CCU today,
   Caddy TLS the top process).
 - **1v1 capacity** - see `_docs/2026-10-23_DUEL_CAPACITY.md`. Measured baseline: 32 duel rooms × 64 players = 36.6 % of a core (175 CCU/core) vs 2 × 32 = 24.1 % (266 CCU/core). Ordered:

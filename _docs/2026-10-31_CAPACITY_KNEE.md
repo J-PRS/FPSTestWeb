@@ -78,6 +78,19 @@ profile row is still socket `send`; quiet-frame cadence reduction remains
 valuable but protocol-sensitive because client loss telemetry and ackSeq
 pruning currently key on every-tick arrival.
 
+A second follow-up tightened candidate gathering itself. The cell scan now
+uses a preordered exact subset of the 7x7 ring: 12 of 49 offsets cannot
+enter the 950m center circle from any recipient position inside the center
+cell, and `tests/tickFanoutCells.test.ts` proves that boundary geometry.
+Occupied bucket references are sorted directly instead of sorting cell keys
+and looking every bucket up a second time. The same profload command's
+cpuprofiles showed `gatherCandidates` self time moving from 2184ms to 949ms
+over 59s (`server_bun/logs/CPU.20261215.011139.51916.0.001.cpuprofile` vs
+`server_bun/logs/CPU.20261215.013512.38632.0.001.cpuprofile`), with scanMs
+0.50 -> 0.47. Treat this as directional rather than total-CPU proof because
+bot combat mix still varies; the algorithmic reduction in scanned cells and
+map lookups is exact.
+
 ## Prior context
 
 - 74-seat profile (`server_bun/CPU.20261030.165523.29252.0.001.cpuprofile`)
