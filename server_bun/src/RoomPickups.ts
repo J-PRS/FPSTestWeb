@@ -94,9 +94,8 @@ export class RoomPickups {
 
   /** Dev-watch restart handoff: re-seat the exported field with ids
    *  intact and the counter pushed past them, so post-restart spawns
-   *  can't collide. Clears first - a fresh room's constructor seeds
-   *  (headhunt's spawn-point tokens) are bogus duplicates of the
-   *  pre-restart truth, and silent because the reconnecting clients
+   *  can't collide. Clears first - any fresh-room seeds would be bogus
+   *  duplicates of the pre-restart truth, and silent because the reconnecting clients
    *  resync from gameState/rosters anyway. Without this every dev
    *  restart orphan-wiped the field: clients kept rendering replicas
    *  no server entity backed - the ungrabbable-zombie-coin class.

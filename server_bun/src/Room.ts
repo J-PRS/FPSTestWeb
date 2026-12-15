@@ -1292,7 +1292,7 @@ export class Room {
       // two paths from double-speaking the same bot.
       onEnded: (w): void => { this.bots.notice('gg', 'match'); this.bots.matchEnd(w); },
       // The opener half of the beat  -  gl-hf as the round goes live.
-      onStarted: (): void => { this.bots.matchStart(); this.seedHeadhunt(); },
+      onStarted: (): void => { this.bots.matchStart(); },
       // Intermission godmode: the scoreboard is up but the game runs on
       //  -  blasts still shove, nobody can deal damage (Overwatch-style).
       setIntermission: (on): void => { self.players.invulnerable = on; },
@@ -1316,22 +1316,6 @@ export class Room {
 
   endMatch(w: string): void { // public  -  ScoreHost calls it on a win
     this.matchClock.end(w);
-  }
-
-  /** Match-start token seeding  -  a field with zero tokens stays 0-0 to
-   *  the horn, so every spawn point gets a pair scattered near it. */
-  private seedHeadhunt(): void {
-    if (this.mode !== 'headhunt' || !this.pickups) {return;}
-    const spawns = this.players.spawnPoints ?? [];
-    for (const s of spawns) {
-      for (let i = 0; i < 2; i += 1) {
-        this.pickups.spawn({
-          x: s.x + (this.rng() - 0.5) * 12,
-          y: s.y,
-          z: s.z + (this.rng() - 0.5) * 12,
-        }, 'token');
-      }
-    }
   }
 
   /** Team point from a server-observed objective (flag cap, gem touch). */
