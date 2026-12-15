@@ -8,6 +8,15 @@ run. Ordering is by expected payoff per unit of risk, not by severity.
 
 **Status legend:** `[ ]` todo · `[~]` started, unlanded · `[x]` done
 
+> **Measurement correction (2026-12-15):** `_tools/cpuprof_sum.ts` used to
+> weight V8 `hitCount` samples by `timeDeltas`. Those deltas are wall time
+> since the previous sample and include idle event-loop gaps, so the old
+> "ms" columns were not absolute CPU cost and cross-profile millisecond
+> comparisons were invalid. Within one profile the ordering was still
+> sample-proportional, row disappearance remains meaningful, and the
+> profload cpuPct/CCU numbers were measured independently. The summarizer
+> now reports raw sample counts and sample percentages instead.
+
 ---
 
 ## 1. `projStep` allocates a `Vec3` per projectile per tick  `[x]`
