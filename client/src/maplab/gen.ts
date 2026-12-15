@@ -53,6 +53,12 @@ export const DEFAULTS: GenParams = {
 };
 
 const WORLD = 1500;
+// Flat module constants: an array tuple literal inside a cell loop allocates
+// eight fresh arrays per visited cell, which dominates the flood/talus scans.
+const DIRS4 = [1, 0, -1, 0, 0, 1, 0, -1] as const;
+const DIRS8 = [1, 0, -1, 0, 0, 1, 0, -1, 1, 1, 1, -1, -1, 1, -1, -1] as const;
+const SQRT2 = Math.sqrt(2);
+const DIRS8DIST = [1, 1, 1, 1, SQRT2, SQRT2, SQRT2, SQRT2] as const;
 
 function lattice(ix: number, iz: number, oct: number, seed: number): number {
   const s = Math.sin(ix * 127.1 + iz * 311.7 + oct * 74.7 + seed * 19.3) * 43_758.5453;
@@ -236,30 +242,38 @@ function priorityFlood(h: Float32Array, N: number): FloodFill {
   // Min-heap of cell indices ordered through f. Packing height+index
   // into one double corrupted the low bits for ordinary fractional
   // heights; every cell is pushed once, so the indirection costs nothing.
-  const heap: number[] = [];
+  const heap = new Int32Array(N * N);
+  let heapN = 0;
   const less = (a: number, b: number): boolean => f[a]! < f[b]!;
   const push = (idx: number): void => {
-    heap.push(idx);
-    let i = heap.length - 1;
+    heap[heapN] = idx;
+    heapN += 1;
+    let i = heapN - 1;
     while (i > 0) {
       const p = (i - 1) >> 1;
       if (!less(heap[i]!, heap[p]!)) { break; }
-      [heap[p], heap[i]] = [heap[i]!, heap[p]!];
+      const t = heap[p]!;
+      heap[p] = heap[i]!;
+      heap[i] = t;
       i = p;
     }
   };
   const pop = (): number => {
-    const top = heap[0]!, last = heap.pop()!;
-    if (heap.length > 0) {
+    const top = heap[0]!;
+    heapN -= 1;
+    const last = heap[heapN]!;
+    if (heapN > 0) {
       heap[0] = last;
       let i = 0;
       for (;;) {
         const l = i * 2 + 1, r = l + 1;
         let s = i;
-        if (l < heap.length && less(heap[l]!, heap[s]!)) { s = l; }
-        if (r < heap.length && less(heap[r]!, heap[s]!)) { s = r; }
+        if (l < heapN && less(heap[l]!, heap[s]!)) { s = l; }
+        if (r < heapN && less(heap[r]!, heap[s]!)) { s = r; }
         if (s === i) { break; }
-        [heap[s], heap[i]] = [heap[i]!, heap[s]!];
+        const t = heap[s]!;
+        heap[s] = heap[i]!;
+        heap[i] = t;
         i = s;
       }
     }
@@ -270,12 +284,17 @@ function priorityFlood(h: Float32Array, N: number): FloodFill {
   let lo = 0;
   for (let i = 1; i < N * N; i += 1) { if (f[i]! < f[lo]!) { lo = i; } }
   done[lo] = 1; push(lo);
-  while (heap.length > 0) {
+  for (let pops = 0; pops < N * N; pops += 1) {
     const i = pop(), ih = f[i]!;
     order[orderN] = i; orderN += 1;
     const x = i % N, z = Math.trunc(i / N);
-    for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]]) {
-      const nx = ((x + dx) % N + N) % N, nz = ((z + dz) % N + N) % N;
+    for (let k = 0; k < DIRS8.length; k += 2) {
+      const dx = DIRS8[k]!, dz = DIRS8[k + 1]!;
+      const xw = x + dx, zw = z + dz;
+      let nx = xw;
+      if (nx < 0) { nx = N - 1; } else if (nx === N) { nx = 0; }
+      let nz = zw;
+      if (nz < 0) { nz = N - 1; } else if (nz === N) { nz = 0; }
       const ni = nz * N + nx;
       if (done[ni]) { continue; }
       done[ni] = 1;
@@ -289,7 +308,7 @@ function priorityFlood(h: Float32Array, N: number): FloodFill {
 
 export interface Drainage {
   acc: Float32Array;   // upstream cell count per cell
-  rec: Int32Array;     // receiver index per cell (-1 = edge outlet)
+  rec: Int32Array;     // receiver index per cell (-1 = no downhill neighbor; the torus outlet)
 }
 
 export function drainage(h: Float32Array, N: number): Drainage {
@@ -300,9 +319,15 @@ export function drainage(h: Float32Array, N: number): Drainage {
     for (let x = 0; x < N; x += 1) {
       const i = z * N + x;
       let worst = 0, wn = -1;
-      for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]]) {
-        const ni = (((z + dz) % N + N) % N) * N + (((x + dx) % N + N) % N);
-        const d = (f[i]! - f[ni]!) / Math.hypot(dx, dz);
+      for (let k = 0; k < DIRS8.length; k += 2) {
+        const dx = DIRS8[k]!, dz = DIRS8[k + 1]!;
+        const xw = x + dx, zw = z + dz;
+        let nx = xw;
+        if (nx < 0) { nx = N - 1; } else if (nx === N) { nx = 0; }
+        let nz = zw;
+        if (nz < 0) { nz = N - 1; } else if (nz === N) { nz = 0; }
+        const ni = nz * N + nx;
+        const d = (f[i]! - f[ni]!) / DIRS8DIST[k >> 1]!;
         if (d > worst) { worst = d; wn = ni; }
       }
       rec[i] = wn;
@@ -350,7 +375,8 @@ export function streamPower(h: Float32Array, N: number, p: GenParams): void {
 function talusCell(h: Float32Array, src: Float32Array, x: number, z: number, N: number, angle: number): void {
   const i = z * N + x;
   let worst = 0, wn = -1;
-  for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+  for (let k = 0; k < DIRS4.length; k += 2) {
+    const dx = DIRS4[k]!, dz = DIRS4[k + 1]!;
     const ni = (((z + dz) % N + N) % N) * N + (((x + dx) % N + N) % N);
     const d = src[i]! - src[ni]!;
     if (d > worst) { worst = d; wn = ni; }
@@ -392,6 +418,20 @@ export function faultPass(h: Float32Array, N: number, p: GenParams): void {
       h[z * N + x] = h[z * N + x]! + (d > 0 ? 1 : -1) * p.fault * 0.5 * s;
     }
   }
+}
+
+/** Lowest height in the wrapped wxw window around (x,z). Kept for
+ *  sparse radii: rasterizing a whole separable layer costs more than a
+ *  handful of direct windows there. */
+function windowLow(src: Float32Array, x: number, z: number, w: number, N: number): number {
+  let lo = Infinity;
+  for (let dz = -w; dz <= w; dz += 1) {
+    for (let dx = -w; dx <= w; dx += 1) {
+      const v = src[(((z + dz) % N + N) % N) * N + (((x + dx) % N + N) % N)]!;
+      if (v < lo) { lo = v; }
+    }
+  }
+  return lo;
 }
 
 /** Sliding minima over one wrapped line. `firstEnd` is the duplicated-
@@ -458,25 +498,48 @@ export function glacierPass(h: Float32Array, N: number, p: GenParams): void {
   let accMax = 1;
   for (const a of acc) { if (a > accMax) { accMax = a; } }
   const src = h.slice();
-  // Width depends on accumulation, so cache the exact separable box-min
-  // field lazily for each radius the distribution actually uses. This
-  // keeps the old window result bit-for-bit while replacing the per-cell
-  // 19x19 worst-case scan with O(N^2) passes.
+  // Width depends on accumulation. Count the radius distribution first:
+  // a dense radius wins as an exact separable whole-field layer, while a
+  // sparse radius is cheaper as the old direct windows. Both branches are
+  // exact, so the crossover is a cost model rather than an approximation.
+  const widths = new Uint8Array(N * N);
+  const polish = new Float64Array(N * N);
+  const counts = new Uint32Array(10);
+  for (let i = 0; i < N * N; i += 1) {
+    const t = (acc[i]! / accMax) ** 0.3;
+    if (t < 0.08) { continue; }
+    const w = Math.round(2 + t * 7); // trunk channels polish widest
+    widths[i] = w;
+    polish[i] = t;
+    counts[w] = counts[w]! + 1;
+  }
+  // The layer is about four line scans per cell, but each scan step is
+  // costlier than one direct window read; measured crossover is nearer 8.
+  const layerCost = 8 * N * N;
+  const useLayer: boolean[] = [];
+  for (let w = 2; w <= 9; w += 1) {
+    useLayer[w] = counts[w]! * (2 * w + 1) * (2 * w + 1) > layerCost;
+  }
   const mins: (Float32Array | undefined)[] = [];
   const tmp = new Float32Array(N * N);
   for (let z = 0; z < N; z += 1) {
     for (let x = 0; x < N; x += 1) {
       const i = z * N + x;
-      const t = (acc[i]! / accMax) ** 0.3;
-      if (t < 0.08) { continue; }
-      const w = Math.round(2 + t * 7); // trunk channels polish widest
-      let layer = mins[w];
-      if (!layer) {
-        layer = new Float32Array(N * N);
-        boxMinWrap(src, N, w, layer, tmp);
-        mins[w] = layer;
+      const w = widths[i]!;
+      if (w === 0) { continue; }
+      let lo: number;
+      if (useLayer[w]) {
+        let layer = mins[w];
+        if (!layer) {
+          layer = new Float32Array(N * N);
+          boxMinWrap(src, N, w, layer, tmp);
+          mins[w] = layer;
+        }
+        lo = layer[i]!;
+      } else {
+        lo = windowLow(src, x, z, w, N);
       }
-      const lo = layer[i]!;
+      const t = polish[i]!;
       h[i] = src[i]! + (lo - src[i]!) * p.glacier * t;
     }
   }
@@ -582,7 +645,8 @@ export function fanPass(h: Float32Array, N: number, thresh = 0.012, rate = 0.35)
     for (let x = 0; x < N; x += 1) {
       const i = z * N + x;
       let wn = -1, worst = 0;
-      for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]]) {
+      for (let k = 0; k < DIRS8.length; k += 2) {
+        const dx = DIRS8[k]!, dz = DIRS8[k + 1]!;
         const ni = (((z + dz) % N + N) % N) * N + (((x + dx) % N + N) % N);
         const d = src[i]! - src[ni]!;
         if (d > worst) { worst = d; wn = ni; }
@@ -854,7 +918,8 @@ function carveBreachChannel(h: Float32Array, r: number, N: number, margin: numbe
   let prevH = h[r]!;
   for (let s = 0; s < Math.round(N / 6); s += 1) {
     let bn = -1, best = 0;
-    for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]]) {
+    for (let k = 0; k < DIRS8.length; k += 2) {
+      const dx = DIRS8[k]!, dz = DIRS8[k + 1]!;
       const ni = (((z + dz) % N + N) % N) * N + (((x + dx) % N + N) % N);
       const d = h[z * N + x]! - h[ni]!;
       if (d > best) { best = d; bn = ni; }
@@ -876,7 +941,8 @@ function labelPitComponents(pit: Uint8Array, N: number): { comp: Int32Array; nCo
     while (stack.length > 0) {
       const i = stack.pop()!;
       const x = i % N, z = Math.trunc(i / N);
-      for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+      for (let k = 0; k < DIRS4.length; k += 2) {
+        const dx = DIRS4[k]!, dz = DIRS4[k + 1]!;
         const ni = (((z + dz) % N + N) % N) * N + (((x + dx) % N + N) % N);
         if (pit[ni] && comp[ni] < 0) { comp[ni] = nComp; stack.push(ni); }
       }
@@ -897,7 +963,8 @@ function findBasinRims(h: Float32Array, f: Float32Array, comp: Int32Array, nComp
     if (c < 0) { continue; }
     spill[c] = f[i]!;
     const x = i % N, z = Math.trunc(i / N);
-    for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]]) {
+    for (let k = 0; k < DIRS8.length; k += 2) {
+      const dx = DIRS8[k]!, dz = DIRS8[k + 1]!;
       const ni = (((z + dz) % N + N) % N) * N + (((x + dx) % N + N) % N);
       if (comp[ni] !== c && h[ni]! < rimH[c]!) { rimH[c] = h[ni]!; rim[c] = ni; }
     }

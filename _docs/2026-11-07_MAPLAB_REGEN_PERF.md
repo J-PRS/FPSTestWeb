@@ -121,10 +121,21 @@ the filled-height array. Drainage correctness is pinned by
 `client/src/__tests__/maplabGen.test.ts` (every receiver chain reaches
 the unique global minimum on toroidal deterministic fields).
 
-`glacierPass` now uses exact separable wrapped box-min fields, cached
-per accumulation-derived radius, and drainage reuses the flood's pop
-order instead of sorting every cell again. Both are output-exact, not
-approximations. `bun _tools/bench/maplab_gen_bench.ts` at 449x449:
-naive `[250.1,275.2]ms`, optimized `[65.4,54.6]ms`, `maxDiff=0`.
-The remaining glacier cost is mostly real priority-flood drainage, so
-the next win is the worker/draft-grid UX path, not more micro-tuning.
+`glacierPass` now chooses per radius between exact direct wrapped windows
+and exact separable wrapped box-min layers. Dense radii rasterize a layer;
+sparse radii stay direct because rasterizing the whole field costs more
+than a handful of windows. Drainage reuses the flood's pop order instead
+of sorting every cell again, and the flood uses a typed index heap plus
+allocation-free direction scans. All branches are output-exact, not
+approximations.
+
+Important correction: the first version of
+`_tools/bench/maplab_gen_bench.ts` called `synthField` with the wrong
+signature, so its early timings measured malformed empty fields. The fixed
+bench now asserts the field length and includes a dense flat-field worst
+case. Current `bun _tools/bench/maplab_gen_bench.ts` at 449x449:
+noisy-field naive `[43.3,47.3]ms`, adaptive `[48.3,46.2]ms`, `maxDiff=0`;
+dense flat-field naive `[162.2,182.3]ms`, adaptive `[27.4,25.3]ms`,
+`denseMaxDiff=0`. Read: the adaptive layer is a worst-case guard, not a
+magic win on ordinary noisy fields; real priority-flood drainage is now
+the dominant ordinary cost, so the next UX win is the worker path.

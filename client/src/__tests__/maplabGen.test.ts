@@ -24,6 +24,23 @@ function naiveBoxMin(src: Float32Array, N: number, x: number, z: number, r: numb
   return lo;
 }
 
+function naiveGlacierPass(h: Float32Array, N: number, glacier: number): void {
+  const { acc } = drainage(h, N);
+  let accMax = 1;
+  for (const a of acc) {if (a > accMax) {accMax = a;}}
+  const src = h.slice();
+  for (let z = 0; z < N; z += 1) {
+    for (let x = 0; x < N; x += 1) {
+      const i = z * N + x;
+      const t = (acc[i]! / accMax) ** 0.3;
+      if (t < 0.08) {continue;}
+      const w = Math.round(2 + t * 7);
+      const lo = naiveBoxMin(src, N, x, z, w);
+      h[i] = src[i]! + (lo - src[i]!) * glacier * t;
+    }
+  }
+}
+
 describe('maplab gen drainage', (): void => {
   it('routes every cell to the unique global minimum on the torus', (): void => {
     for (const N of [17, 31]) {
@@ -76,20 +93,17 @@ describe('maplab box minima', (): void => {
     glacierPass(optimized, N, p);
 
     const reference = src0.slice();
-    const { acc } = drainage(reference, N);
-    let accMax = 1;
-    for (const a of acc) {if (a > accMax) {accMax = a;}}
-    const src = reference.slice();
-    for (let z = 0; z < N; z += 1) {
-      for (let x = 0; x < N; x += 1) {
-        const i = z * N + x;
-        const t = (acc[i]! / accMax) ** 0.3;
-        if (t < 0.08) {continue;}
-        const w = Math.round(2 + t * 7);
-        const lo = naiveBoxMin(src, N, x, z, w);
-        reference[i] = src[i]! + (lo - src[i]!) * p.glacier * t;
-      }
-    }
+    naiveGlacierPass(reference, N, p.glacier);
+    expect([...optimized]).toEqual([...reference]);
+  });
+
+  it('keeps exact parity when dense radii choose whole-field min layers', (): void => {
+    const N = 33;
+    const p: GenParams = { ...DEFAULTS, size: N, glacier: 0.5 };
+    const optimized = new Float32Array(N * N).fill(0.5);
+    glacierPass(optimized, N, p);
+    const reference = new Float32Array(N * N).fill(0.5);
+    naiveGlacierPass(reference, N, p.glacier);
     expect([...optimized]).toEqual([...reference]);
   });
 });
